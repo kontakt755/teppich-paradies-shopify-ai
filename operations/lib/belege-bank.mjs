@@ -73,6 +73,7 @@ export function spaltenErkennen(felder) {
     glaeubiger: erste(/glaeubiger/),
     mandat: erste(/mandat/),
     waehrung: erste(/^(waehrung|whrg)\b/),
+    quelle: erste(/^quelle$/), // nur eigene Ergaenzung aus Lexware (lexware-umsaetze.mjs)
   };
   const betragDa = spalten.betrag >= 0 || spalten.soll >= 0 || spalten.haben >= 0;
   return spalten.datum >= 0 && betragDa ? spalten : null;
@@ -162,6 +163,7 @@ export function csvLesen(text) {
       datum, betrag: rundeCent(betrag), waehrung: wert(f, spalten.waehrung) || 'EUR',
       name: wert(f, spalten.name), iban: wert(f, spalten.iban).replace(/\s+/g, '').toUpperCase(), zweck,
       art: artErkennen({ text: wert(f, spalten.art) || zweck, mandat, glaeubiger }),
+      ...(wert(f, spalten.quelle) ? { quelle: wert(f, spalten.quelle) } : {}),
     });
   }
   return { format: 'csv', buchungen, nichtLesbar, unlesbareBuchungen, vorgemerkt };

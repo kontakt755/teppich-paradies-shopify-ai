@@ -77,6 +77,7 @@
     "belege:hand": "node operations/scripts/belege-hand.mjs",
     "belege:eingang": "node operations/scripts/belege-eingang.mjs",
     "belege:bank": "node operations/scripts/belege-bank.mjs",
+    "bank:lexware": "node operations/scripts/bank-lexware.mjs",
     "belege:mappe": "node operations/scripts/belege-mappe.mjs",
     "zahlung:sammeldatei": "node operations/scripts/zahlung-sammeldatei.mjs",
     "zahlung:freigeben": "node operations/scripts/zahlung-freigeben.mjs",
