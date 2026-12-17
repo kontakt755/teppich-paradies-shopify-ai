@@ -1835,7 +1835,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     },
 
     /** Rein lesende Aggregate, ohne Kundennamen oder zweite Bestellablage. */
-    kundenMusterwirkung() {
+    kundenMusterwirkung(benutzer = null) {
       const dir = privatDirPath || privatDir();
       const datei = path.join(dir, 'bestelluebersicht', 'orders.json');
       const daten = readJsonGecacht(datei);
@@ -1843,7 +1843,13 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         if (leseFehler(datei)) throw new ApiError(500, 'Die Bestelldaten für die Musteranalyse sind nicht lesbar. Bitte die Datenquelle prüfen.');
         return { verfuegbar: false, hinweis: 'Die Bestelldaten für die Musteranalyse fehlen. Bitte die Bestelldaten aktualisieren.' };
       }
-      return musterwirkung(daten, { jetzt: now() });
+      let wirtschaft = null;
+      if (benutzer?.rolle === 'inhaber' && darfOnlineshop(benutzer)) {
+        try {
+          wirtschaft = this.onlineshopGewinn(benutzer, daten)?.musterBasis ?? null;
+        } catch { /* Die Quoten bleiben auch ohne Kostenquellen lesbar. */ }
+      }
+      return musterwirkung(daten, { jetzt: now(), wirtschaft });
     },
 
     /** Bestellung abhaken bzw. Haken zuruecknehmen - gemeinsam fuer alle, ohne Shopify-Buchung. */
@@ -3555,11 +3561,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      * Auftragsfluss-Status und die privaten Stammdaten. Fehlende Dateien sind
      * kein Fehler - `modell` ist dann null, die Stammdaten "nicht hinterlegt".
      */
-    _lieferantenKontext() {
+    _lieferantenKontext(musterDaten = null) {
       const dir = privatDirPath || privatDir();
       const stammdaten = leseStammdaten(stammdatenPfad(dir));
       const ordersDatei = path.join(dir, 'bestelluebersicht', 'orders.json');
-      const daten = readJsonIfExists(ordersDatei);
+      const daten = musterDaten ?? readJsonIfExists(ordersDatei);
       let modell = null;
       let hinweis = null;
       if (!daten) hinweis = leseFehler(ordersDatei) || 'orders.json fehlt - Bestelldaten noch nicht exportiert (npm run daten:aktualisieren).';
@@ -4788,12 +4794,12 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      * Preise) und die Belegsammlung der neuesten Rentabilitaetsrechnung (rentabilitaet-*): Kosten je Kauf
      * aus Rechnung/AB und belegte Zahlungsgebuehren. Rechenregeln: operations/lib/onlineshop-gewinn.mjs.
      */
-    onlineshopGewinn(benutzer = null) {
+    onlineshopGewinn(benutzer = null, musterDaten = null) {
       if (!darfOnlineshop(benutzer)) return onlineshopFuerRolle(null, benutzer);
       const dir = privatDirPath || privatDir();
-      const k = this._lieferantenKontext();
+      const k = this._lieferantenKontext(musterDaten);
       if (!k.modell) return { verfuegbar: false, hinweis: k.hinweis };
-      const roh = new Map((exportOrders(readJsonIfExists(path.join(dir, 'bestelluebersicht', 'orders.json'))) || []).map(o => [o?.id, o]));
+      const roh = new Map((exportOrders(musterDaten ?? readJsonIfExists(path.join(dir, 'bestelluebersicht', 'orders.json'))) || []).map(o => [o?.id, o]));
       const kosten = leseLieferkosten(stammdatenPfad(dir));
       const ek = leseEkListe(dir);
       const tarif = kettelTarife(path.join(dir, 'versandkosten', 'tarife.json')).tarif ?? null;
@@ -4845,6 +4851,19 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const art = kaufArt(auftrag, o);
         if (art !== 'ware') { ausgeschlossen[art] = (ausgeschlossen[art] || 0) + 1; continue; }
         zeilen.push(gewinnJeKauf({ auftrag, roh: o, warnungFuer, beleg: belege?.kauefe?.[auftrag.name] ?? null, belegTarife: t ?? {}, gebuehr: gebuehren[auftrag.name] ?? null, gebuehrTarif }));
+      }
+      if (musterDaten) {
+        const a = gemeinkosten?.annahmen ?? {};
+        const kosten = stueck => {
+          if (![t?.stundensatz, a.minuten_muster, a.muster_porto, a.muster_umschlag,
+            a.muster_anteil_lieferant_a, a.muster_material_je_stueck].every(v => Number.isFinite(v) && v >= 0)
+            || a.muster_anteil_lieferant_a > 1) return null;
+          return a.minuten_muster / 60 * t.stundensatz + a.muster_porto + a.muster_umschlag
+            + stueck * a.muster_anteil_lieferant_a * a.muster_material_je_stueck;
+        };
+        const kaeufe = new Map();
+        for (const z of zeilen) kaeufe.set(z.orderId, kaeufe.has(z.orderId) ? null : z);
+        return { musterBasis: { kosten, kaeufe } };
       }
       zeilen.sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
       const produkte = this._lexikonProdukte();

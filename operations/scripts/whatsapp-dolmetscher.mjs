@@ -25,7 +25,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { leseZugang, sendeText, sendeVorlage, reicheVorlageEin, vorlagenStatus } from '../lib/whatsapp-api.mjs';
 import {
-  signaturGueltig, nachrichtenAus, rollenAus, einordnen, uebersetze, auftragstext, textAnAbholer, vorlageAuftragParams,
+  signaturGueltig, nachrichtenAus, rollenAus, einordnen, uebersetze, auftragstext, textAnAbholer, vorlageAuftragParams, VORLAGE_SPRACHE,
   textAnVerkaeufer, vorlageAntwortParams, hinweisAnVerkaeufer, VORLAGEN, VORLAGE_AUFTRAG, VORLAGE_ANTWORT,
   leererZustand, aufraeumen, fensterOffen,
 } from '../lib/whatsapp-dolmetscher.mjs';
@@ -59,12 +59,12 @@ function protokolliere(privat, eintrag) {
  * Freier Text, wenn das 24-Stunden-Fenster offen ist; sonst (oder bei Meta-Fehler 131047) die Vorlage.
  * Rueckgabe {ok, id, weg:'text'|'vorlage', fehler}.
  */
-export async function sendeMitFenster({ zugang, zustand, an, text, vorlage, params, jetzt = Date.now(), fetchFn = fetch }) {
+export async function sendeMitFenster({ zugang, zustand, an, text, vorlage, sprache = 'de', params, jetzt = Date.now(), fetchFn = fetch }) {
   if (fensterOffen(zustand, an, jetzt)) {
     const r = await sendeText({ zugang, an, text, fetchFn });
     if (r.ok || r.code !== 131047) return { ...r, weg: 'text' };
   }
-  const r = await sendeVorlage({ zugang, an, name: vorlage, params, fetchFn });
+  const r = await sendeVorlage({ zugang, an, name: vorlage, params, sprache, fetchFn });
   return { ...r, weg: 'vorlage' };
 }
 
@@ -84,10 +84,10 @@ async function sendeAuftrag({ verkaeufer, text, nachricht, postId = null }, { zu
     return { art: 'auftrag', ok: false, von: verkaeufer.name, fehler: u.fehler, original: text, nachricht, ...kennung };
   }
   const daten = { abholerName, verkaeufer: verkaeufer.name, de: u.de, tr: u.tr };
-  const s = await sendeMitFenster({ zugang, zustand, an: rollen.abholer.nummer, text: textAnAbholer(daten), vorlage: VORLAGE_AUFTRAG, params: vorlageAuftragParams(daten), jetzt, fetchFn });
+  const s = await sendeMitFenster({ zugang, zustand, an: rollen.abholer.nummer, text: textAnAbholer(daten), vorlage: VORLAGE_AUFTRAG, sprache: VORLAGE_SPRACHE[VORLAGE_AUFTRAG], params: vorlageAuftragParams(daten), jetzt, fetchFn });
   if (s.ok) {
     zustand.auftraege.push({ nachricht, verkaeufer: verkaeufer.name, verkaeuferNummer: verkaeufer.nummer, abholer: rollen.abholer.nummer, gesendetId: s.id, zeit: jetzt, ...kennung });
-    if (meldeVerkaeufer) await sendeText({ zugang, an: verkaeufer.nummer, text: `An ${abholerName} gesendet:\n\n${textAnAbholer(daten)}`, fetchFn });
+    if (meldeVerkaeufer) await sendeText({ zugang, an: verkaeufer.nummer, text: `An ${abholerName} gesendet (auf Türkisch):\n\n${textAnAbholer(daten)}\n\nAuf Deutsch: ${u.de}`, fetchFn });
   } else if (meldeVerkaeufer) {
     await sendeText({ zugang, an: verkaeufer.nummer, text: `Nachricht an ${abholerName} ging NICHT raus (${s.fehler}). Bitte direkt schreiben.`, fetchFn });
   }
@@ -255,7 +255,7 @@ async function main(argv) {
     const st = await vorlagenStatus({ zugang });
     for (const [name, v] of Object.entries(VORLAGEN)) {
       if (st[name]) { console.log(`${name}: schon da (${st[name]})`); continue; }
-      const r = await reicheVorlageEin({ zugang, name, text: v.text, beispiel: v.beispiel });
+      const r = await reicheVorlageEin({ zugang, name, text: v.text, beispiel: v.beispiel, sprache: v.sprache });
       console.log(`${name}: eingereicht (${r.status}, ${r.kategorie})`);
     }
     return 0;

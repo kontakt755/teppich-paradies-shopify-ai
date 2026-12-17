@@ -36,7 +36,7 @@ export const HEUTE_BLOECKE = [
   ['Packstation', 'Umschläge packen, was wartet und was zu klären ist; darunter „Kunden nach Produkt fragen“. Muster bestellt die Musterautomatik selbst.'],
   ['Versand & Kunden nachfassen', 'Versandbuchungen, die geprüft werden müssen, versandte Bestellungen ohne Empfangsbeleg und Warnungen zu den Nachfrage-Mails (Fehler im Versand, Postfach-Suche). Der normale Stand der Nachfrage-Mails steht unter „Kunden nach Produkt fragen“.'],
   ['Im Hintergrund', 'Ruhige Zeilen: was die Musterautomatik in 7 Tagen bestellt hat und wie alt die Daten sind, mit „Jetzt aktualisieren“.'],
-  ['Weitere Bereiche', 'Zum Aufklappen: Laden & Anfragen, Aufgaben, Shop & Technik (nur Inhaber) und die Gesamtübersicht.'],
+  ['Weitere Bereiche', 'Zum Aufklappen: Laden & Anfragen, Aufgaben, Technik (nur Inhaber) und „Alles auf einer Seite“.'],
 ];
 /** Bloecke, die nur erscheinen, wenn es dort etwas gibt (dieselben Namen wie auf der Seite). */
 export const HEUTE_BEI_BEDARF = ['Von uns abschicken', 'Musterautomatik', 'Alte Bestellungen aufräumen', 'Versand & Kunden nachfassen'];

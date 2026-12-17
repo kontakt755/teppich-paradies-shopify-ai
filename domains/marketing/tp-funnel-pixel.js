@@ -65,6 +65,19 @@ themeEvents.forEach(function (name) {
   analytics.subscribe(name, function (e) { gtag('event', name, Object.assign({}, e.customData || {}, { page_location: e.context.document.location.href })); });
 });
 
+// Saubere Warenkorb-Zaehlung (Issue 2996/3009): Das add_to_cart der Google-&-YouTube-App feuert je Zeile, bei
+// Kettel- und Massteppichen also mehrfach (Teppich, Kettelservice, Formzuschlag) und mit der Menge in cm.
+// tp_haupt_in_warenkorb zaehlt nur die Hauptposition: ohne Menge, ohne Musterprodukte (eigene Zaehlung ueber
+// tp_muster_im_warenkorb) und ohne Produkttyp Service (Kettelservice, Formzuschlag, Wunschmass-Pauschale,
+// Laeufer-Einfassung). Traegt intern wie die Bestellereignisse.
+analytics.subscribe('product_added_to_cart', function (e) {
+  const line = (e.data && e.data.cartLine) || {};
+  const v = line.merchandise || {};
+  const p = v.product || {};
+  if (!p.title || p.type === 'Service' || istMuster({ variant: v })) return;
+  gtag('event', 'tp_haupt_in_warenkorb', mitIntern({ item_id: String(v.sku || p.id || ''), item_name: p.title || '', page_location: e.context.document.location.href }));
+});
+
 analytics.subscribe('checkout_completed', function (e) {
   const co = e.data.checkout;
   const items = co.lineItems || [];

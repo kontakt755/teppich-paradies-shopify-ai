@@ -2,6 +2,11 @@
    Section-Bundle (compiled_assets/styles.css) und wurde auf jeder Seite geladen.
    Jetzt laedt es nur die Seite, die die Section/den Block rendert. */
 .tp-vs {
+  /* Raster wie Kopf und alle anderen Seiten (Rundgang 2026-12-17, Befund 33): Horizon-Seitenbreite
+     liess den Inhalt am Desktop bei x=40 statt x=124 beginnen. Gleicher Kniff wie
+     assets/tp-start-abschnitte.css (Restrollen) und sections/main-collection.liquid. */
+  --page-content-width: calc(var(--tp-container, 1240px) - 2 * var(--tp-pad, 24px));
+  --page-width: calc(var(--page-content-width) + var(--page-margin) * 2);
   --tp-vs-ton: 141 113 76;
   --tp-vs-gruen: 29 107 71;
   --tp-vs-linie: rgb(var(--color-foreground-rgb, 34 34 34) / 0.12);
@@ -28,11 +33,12 @@
   max-width: none;
 }
 
-/* Eyebrows wie auf der Startseite: klein, Grossbuchstaben, gesperrt. */
+/* Eyebrows wie auf der Startseite: klein, Grossbuchstaben, gesperrt. Grau wie alle
+   Kleinueberschriften (Rundgang 2026-12-17, Befund 34; vorher Goldbraun). */
 .tp-vs__marke,
 .tp-vs__eyebrow {
   margin: 0 0 12px;
-  color: #8d714c;
+  color: var(--tp-muted, #595959);
   font-size: var(--tp-fs-sm);
   font-weight: 700;
   letter-spacing: 0.08em;

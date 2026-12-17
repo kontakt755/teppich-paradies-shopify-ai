@@ -48,6 +48,11 @@
       assign tp_canonical_url = tp_canonical_url | split: '?' | first
     endif
   endif
+  # Die Kontaktseite wird von Produktseiten mit ?handle=<Produkt> verlinkt.
+  # Das Canonical zeigt auf die Seite ohne Parameter (Theme-Audit 2026-12-17, B2).
+  if request.page_type == 'page' and tp_canonical_url contains '?handle='
+    assign tp_canonical_url = tp_canonical_url | split: '?' | first
+  endif
   assign og_url = tp_canonical_url
   assign og_type = 'website'
   # Ohne eigene SEO-Beschreibung nimmt Shopify die ersten 320 Zeichen des

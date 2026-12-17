@@ -253,8 +253,8 @@ function viewShop() {
       <nav class="chips" aria-label="Weitere Bereiche">
         <a class="chip" href="#/heute?sicht=laden">Laden &amp; Anfragen</a>
         <a class="chip" href="#/organisation">Aufgaben</a>
-        ${darfAnsicht('arbeit') ? '<a class="chip" href="#/arbeit">Shop &amp; Technik</a>' : ''}
-        <a class="chip" href="#/heute?sicht=alles">Gesamtübersicht</a>
+        ${darfAnsicht('arbeit') ? '<a class="chip" href="#/arbeit">Technik</a>' : ''}
+        <a class="chip" href="#/heute?sicht=alles">Alles auf einer Seite</a>
       </nav>
     </details>
   </div>`;

@@ -277,3 +277,84 @@ einem Probelauf; nach K1 ist sie belastbar.
 - Ob die gekürzten Kartentitel vom entfernten `product-title-truncation.js` abhängen.
 - Wie stark das Weihnachtsgeschäft im Shop tatsächlich ist; die Terminempfehlung nimmt es als
   gegeben an und stützt sich nicht auf Umsatzzahlen.
+
+## Nachtrag 17.12.2026: Kern-Dateien seit dem Plan weiter verändert
+
+Stand `origin/main` gegen `63ff8fd3` (Basis des Plans): **71 Dateien** in `assets blocks sections snippets layout config`
+ohne `tp-` im Namen sind seither geändert worden (Befehl: `git diff --name-only 63ff8fd3 origin/main -- assets blocks sections snippets layout config | grep -v tp-`).
+Das ist eine Obergrenze für neue Doppeländerungen: Eigene Dateien ohne `tp-`-Präfix (z. B. `b2b-struktur`, `hero_split`,
+`teppichboden-verlegen`, `live-chat-widget`, `final-cta`, `paket-auswahl`) sind darin mitgezählt, ob eine Datei im Hersteller-Kern liegt, ist **nicht geprüft**.
+Folge für Schritt V1 (Vergleichswerkzeug): vor dem Start neu rechnen; die Zahl „128 echte Doppeländerungen“ ist veraltet.
+Abweichungen nach Größe und Risiko je Punkt: `docs/weiterentwicklung/horizon-migration-vorbereitung.md` (zählt seit dem älteren Basis-Commit `eb5a5dc8`).
+
+- `assets/base.css`
+- `assets/cart-drawer.js`
+- `assets/live-chat-widget.css`
+- `assets/live-chat-widget.js`
+- `assets/media-gallery.js`
+- `assets/paginated-list.js`
+- `assets/predictive-search.js`
+- `assets/slideshow.js`
+- `assets/sticky-add-to-cart.js`
+- `assets/zoom-dialog.js`
+- `blocks/_cart-summary.liquid`
+- `blocks/_header-menu.liquid`
+- `blocks/_hotspot-product.liquid`
+- `blocks/_product-card-gallery.liquid`
+- `blocks/_product-details.liquid`
+- `blocks/_product-list-button.liquid`
+- `blocks/_product-media-gallery.liquid`
+- `blocks/buy-buttons.liquid`
+- `blocks/color-swatch-picker.liquid`
+- `blocks/filters.liquid`
+- `blocks/paket-auswahl.liquid`
+- `blocks/price.liquid`
+- `blocks/price_custom.liquid`
+- `config/settings_data.json`
+- `config/settings_schema.json`
+- `layout/theme.liquid`
+- `sections/b2b-struktur.liquid`
+- `sections/contact-form.liquid`
+- `sections/featured-product-information.liquid`
+- `sections/final-cta.liquid`
+- `sections/footer-group.json`
+- `sections/footer.liquid`
+- `sections/header-group.json`
+- `sections/header.liquid`
+- `sections/hero_split.liquid`
+- `sections/main-404.liquid`
+- `sections/main-cart.liquid`
+- `sections/main-collection.liquid`
+- `sections/product-information.liquid`
+- `sections/product-list.liquid`
+- `sections/product-recommendations.liquid`
+- `sections/search-header.liquid`
+- `sections/search-results.liquid`
+- `sections/teppichboden-verlegen.liquid`
+- `sections/vinylboden-verlegen.liquid`
+- `snippets/card-gallery.liquid`
+- `snippets/cart-products.liquid`
+- `snippets/cart-summary.liquid`
+- `snippets/fonts.liquid`
+- `snippets/header-actions.liquid`
+- `snippets/header-drawer.liquid`
+- `snippets/list-filter.liquid`
+- `snippets/live-chat-widget.liquid`
+- `snippets/meta-tags.liquid`
+- `snippets/predictive-search-empty-state.liquid`
+- `snippets/predictive-search-products-list.liquid`
+- `snippets/predictive-search-resource-carousel.liquid`
+- `snippets/price.liquid`
+- `snippets/product-card.liquid`
+- `snippets/product-grid.liquid`
+- `snippets/product-information-content.liquid`
+- `snippets/product-media-gallery-content-styles.liquid`
+- `snippets/product-media-gallery-content.liquid`
+- `snippets/quantity-selector.liquid`
+- `snippets/scripts.liquid`
+- `snippets/search-modal.liquid`
+- `snippets/slideshow-controls.liquid`
+- `snippets/slideshow.liquid`
+- `snippets/sorting.liquid`
+- `snippets/theme-styles-variables.liquid`
+- `snippets/variant-main-picker.liquid`
