@@ -117,8 +117,13 @@ function seite({ gespeichert, suche = '', server = (ids) => Promise.resolve(such
   };
   class DOMParser {
     parseFromString(text) {
-      const ids = text ? text.split(',') : [];
+      const istSection = !text.startsWith('<'); // '<...' = Fehlerseite ohne Kartencontainer
+      const ids = istSection && text ? text.split(',') : [];
       return {
+        querySelector: (sel) => {
+          assert.equal(sel, '[data-tp-za-karten]');
+          return istSection ? new El('ul', {}) : null;
+        },
         querySelectorAll: (sel) => {
           assert.equal(sel, '[data-tp-za-karten] > li[data-product-id]');
           return ids.map((id) => {
@@ -200,6 +205,30 @@ test('U19#2: Ein gescheiterter Abruf verhindert das Loeschen, auch wenn dazwisch
   warten.forEach((weiter) => weiter());
   await ruhe();
   assert.deepEqual(s.gespeichert().p, gemerkt, 'kein gemerktes Produkt geloescht');
+});
+
+test('Antwort mit HTTP 200, aber ohne Kartencontainer loescht nichts', async () => {
+  const gemerkt = nummern(6);
+  const s = seite({ gespeichert: { p: gemerkt, m: [] }, server: () => Promise.resolve(ok('<html>Wartung</html>')) });
+  await ruhe();
+  assert.deepEqual(s.gespeichert().p, gemerkt);
+});
+
+test('Verspaetete aeltere Antwort ueberschreibt die neuere Liste nicht und loescht nichts', async () => {
+  const offen = [];
+  const server = (ids) => new Promise((r) => offen.push((fehlend = []) => r(suchAntwort(ids, fehlend))));
+  const s = seite({ gespeichert: { p: ['1001', '1002'], m: [] }, server });
+  await ruhe();
+  const alt = offen.splice(0);
+  s.andererTab({ p: ['1003', '1001', '1002'], m: [] });
+  await ruhe();
+  offen.splice(0).forEach((weiter) => weiter());
+  await ruhe();
+  assert.deepEqual(s.ids(s.el.meineListe), ['1003', '1001', '1002']);
+  alt.forEach((weiter) => weiter(['1001']));
+  await ruhe();
+  assert.deepEqual(s.ids(s.el.meineListe), ['1003', '1001', '1002']);
+  assert.deepEqual(s.gespeichert().p, ['1003', '1001', '1002']);
 });
 
 test('U19#1: Uebernommene Liste steht sofort unter "Gemerkt"', async () => {

@@ -64,6 +64,8 @@
       var nachId = {};
       texte.forEach(function (text) {
         var dok = new DOMParser().parseFromString(text, 'text/html');
+        // Ohne Kartencontainer ist es keine leere Suche, sondern eine kaputte Antwort.
+        if (!dok.querySelector('[data-tp-za-karten]')) fehler = true;
         dok.querySelectorAll('[data-tp-za-karten] > li[data-product-id]').forEach(function (li) {
           nachId[li.getAttribute('data-product-id')] = li;
         });
@@ -82,9 +84,17 @@
     });
   }
 
+  // Laufnummer je Liste: Nur die Antwort auf den juengsten Abruf darf zeichnen
+  // und loeschen, eine verspaetete aeltere wird verworfen.
+  var laeufe = { p: 0, m: 0, g: 0 };
+
   function fuellen(liste, ids, art) {
+    var lauf = ++laeufe[art];
     return karten(ids).then(function (r) {
-      var neu = r.lis.map(function (li) {
+      if (lauf !== laeufe[art]) return { n: 0, fehler: true, veraltet: true };
+      // Waehrend des Abrufs entfernte Produkte nicht wieder anzeigen.
+      var lis = art === 'p' ? r.lis.filter(function (li) { return api.hat(li.getAttribute('data-product-id')); }) : r.lis;
+      var neu = lis.map(function (li) {
         saeubern(li);
         var id = li.getAttribute('data-product-id');
         var knopf = document.createElement('button');
@@ -117,7 +127,7 @@
     if (geteilt.length > 0 && el.geteiltListe && el.geteiltListe.getAttribute('data-ids') !== geteilt.join(',')) {
       el.geteiltListe.setAttribute('data-ids', geteilt.join(','));
       fuellen(el.geteiltListe, geteilt, 'g').then(function (r) {
-        if (r.n === 0) zeigen(el.geteilt, false);
+        if (r.n === 0 && !r.veraltet) zeigen(el.geteilt, false);
       });
     }
 
@@ -130,11 +140,12 @@
           if (r.n < meine.length && !r.fehler) {
             var vorhanden = [];
             el.meineListe.querySelectorAll('[data-product-id]').forEach(function (li) { vorhanden.push(li.getAttribute('data-product-id')); });
-            meine.forEach(function (id) { if (vorhanden.indexOf(id) === -1) api.entfernen(id, 'p'); });
+            meine.forEach(function (id) { if (vorhanden.indexOf(id) === -1 && api.hat(id)) api.entfernen(id, 'p'); });
           }
           zeigen(el.leer, api.liste().length === 0 && geteilt.length === 0);
         });
       } else {
+        laeufe.p += 1;
         el.meineListe.replaceChildren();
       }
     }
@@ -145,7 +156,7 @@
     if (schluesselM !== gerendertM) {
       gerendertM = schluesselM;
       if (muster.length > 0) fuellen(el.musterListe, muster, 'm');
-      else el.musterListe.replaceChildren();
+      else { laeufe.m += 1; el.musterListe.replaceChildren(); }
     }
     zeigen(el.muster, muster.length > 0);
   }
