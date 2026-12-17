@@ -151,6 +151,7 @@ export async function pruefeNeuheitenA(produkte, dir, vorlauf, hoechstens, sitzu
   if (a.fehler) return { geprueft: 0, fehler: liste.length, ausfall: a.fehler, kandidaten: vorlauf ?? [], neu: [] };
   const kandidaten = [];
   let fehler = 0;
+  const gelesen = [];
   for (const stamm of liste) {
     try {
       const treffer = [];
@@ -161,6 +162,7 @@ export async function pruefeNeuheitenA(produkte, dir, vorlauf, hoechstens, sitzu
         await warte(250);
       }
       kandidaten.push(...neueArtikel(stamm, treffer, bekannt));
+      gelesen.push(stamm);
     } catch {
       fehler++;
     }
@@ -169,8 +171,9 @@ export async function pruefeNeuheitenA(produkte, dir, vorlauf, hoechstens, sitzu
   a.schliessen();
   const ausfall = liste.length && fehler / liste.length > AUSFALL_GRENZE ? `${fehler} von ${liste.length} Suchen gescheitert` : null;
   if (ausfall) return { geprueft: liste.length, fehler, ausfall, kandidaten: vorlauf ?? [], neu: [] };
-  const vollstaendig = liste.length === staemme.length;
-  return { geprueft: liste.length, fehler, ausfall: null, kandidaten: vergleichsliste(kandidaten, vorlauf, liste, vollstaendig), neu: neuSeitVorlauf(kandidaten, vorlauf), teillauf: !vollstaendig };
+  // Gescheiterte Suchen zaehlen wie nicht geprueft: ihre Kandidaten bleiben aus dem Vorlauf.
+  const vollstaendig = gelesen.length === staemme.length;
+  return { geprueft: liste.length, fehler, ausfall: null, kandidaten: vergleichsliste(kandidaten, vorlauf, gelesen, vollstaendig), neu: neuSeitVorlauf(kandidaten, vorlauf), teillauf: !vollstaendig };
 }
 
 /** Lieferant I: Verlauf lesen. Fehlt er oder ist er kaputt, meldet teilAusVerlauf eine Stoerung. */

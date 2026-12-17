@@ -193,15 +193,20 @@ test('paketeSchreiben: Paketordner enthaelt nur die Dateien des aktuellen Laufs'
     fs.writeFileSync(path.join(ordner, 'notiz.txt'), 'bleibt');
     paketeSchreiben(ordner, diff(120, false));
     fs.writeFileSync(path.join(ordner, 'ergebnis-1.json'), '{}');
+    const alterRollback = fs.readFileSync(path.join(ordner, 'rollback-loeschen.json'), 'utf8');
     assert.ok(fs.existsSync(path.join(ordner, 'setzen-5.json')));
     assert.ok(fs.existsSync(path.join(ordner, 'rollback-loeschen.json')));
     // Naechster Lauf: 30 Abweichungen, alle mit Feld - kein setzen-3..5, kein rollback-loeschen mehr
-    const { weg } = paketeSchreiben(ordner, diff(30, true));
+    const { weg, archiv } = paketeSchreiben(ordner, diff(30, true));
+    assert.equal(fs.readFileSync(path.join(archiv, 'rollback-loeschen.json'), 'utf8'), alterRollback, 'Ruecksicherung bleibt im Archiv');
+    assert.ok(fs.existsSync(path.join(archiv, 'ergebnis-1.json')) && fs.existsSync(path.join(archiv, 'diff.json')));
     assert.ok(weg.includes('setzen-5.json') && weg.includes('rollback-loeschen.json') && weg.includes('ergebnis-1.json'));
-    assert.deepEqual(fs.readdirSync(ordner).sort(), ['diff.json', 'loeschen.graphql', 'notiz.txt', 'rollback-setzen-1.json', 'rollback-setzen-2.json', 'setzen-1.json', 'setzen-2.json', 'setzen.graphql']);
+    assert.deepEqual(fs.readdirSync(ordner).sort(), ['archiv', 'diff.json', 'loeschen.graphql', 'notiz.txt', 'rollback-setzen-1.json', 'rollback-setzen-2.json', 'setzen-1.json', 'setzen-2.json', 'setzen.graphql']);
     // Lauf ohne Abweichungen: keine ausfuehrbaren Pakete mehr im Ordner
     const leer = paketeSchreiben(ordner, []);
     assert.equal(leer.p, null);
+    assert.notEqual(leer.archiv, archiv);
+    assert.ok(fs.existsSync(path.join(leer.archiv, 'rollback-setzen-2.json')));
     assert.ok(!fs.readdirSync(ordner).some((f) => /^(rollback-)?setzen-\d+\.json$/.test(f)));
   } finally { fs.rmSync(ordner, { recursive: true, force: true }); }
 });

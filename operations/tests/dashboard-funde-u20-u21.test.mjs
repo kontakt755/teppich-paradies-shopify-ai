@@ -83,6 +83,7 @@ test('U20#1: "KW n" ohne Jahr landet am Jahreswechsel im naechstliegenden Jahr, 
   assert.equal(parseDate('KW 52', '2027-01-05'), '2026-12-21');
   assert.equal(parseDate('KW 20', '2026-12-17'), '2026-05-11', 'rund 30 Wochen alt: bleibt ueberfaellig');
   assert.equal(parseDate('KW 37', '2026-09-08'), '2026-09-07');
+  assert.equal(parseDate('KW 40', '2026-06-01'), '2026-09-28', 'langfristige Frist bleibt in der Zukunft');
   assert.equal(parseDate('KW 2 2026', '2026-12-17'), '2026-01-05', 'mit Jahr gilt das Jahr');
   const t = normalizeTask({ number: 7, title: 'Beispiel', state: 'open', labels: ['status:geplant', 'priority:p2', 'area:google'],
     created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-16T00:00:00Z', body: '## Frist\nKW 2' }, { now: new Date('2026-12-17T10:00:00Z') });

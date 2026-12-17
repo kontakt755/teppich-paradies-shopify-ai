@@ -258,16 +258,18 @@ export function oeffne(datei = dbPfad(), { jetzt = () => new Date() } = {}) {
         : sql.prepare('UPDATE beitrag SET status = ?, aktualisiert = ? WHERE id = ? AND status = ? AND aktualisiert = ?').run(BEITRAG_STATUS.IN_ARBEIT, iso(jetzt()), id, BEITRAG_STATUS.GEPLANT, stand);
       return Number(r.changes) === 1;
     },
+    /** Wie beitragAendernWennUnveraendert, nur fuer GEPLANT. Fuer Ruecksetzungen des Publishers. */
+    geplantAendernWennUnveraendert: (id, stand, felder) => db.beitragAendernWennUnveraendert(id, { status: BEITRAG_STATUS.GEPLANT, aktualisiert: stand }, felder),
     /**
-     * Aendert einen geplanten Beitrag nur, wenn er seit dem Lesen (`stand` = `aktualisiert`) unveraendert
-     * GEPLANT ist - in einer Anweisung. true = geaendert. Fuer Ruecksetzungen des Publishers.
+     * Aendert einen Beitrag nur, wenn er seit dem Lesen (`alt`: status, aktualisiert) unveraendert ist -
+     * in einer Anweisung, damit kein gleichzeitiger Lauf ueberschrieben wird. true = geaendert.
      */
-    geplantAendernWennUnveraendert(id, stand, felder) {
-      if (felder.status) pruefeBeitragWechsel(BEITRAG_STATUS.GEPLANT, felder.status);
+    beitragAendernWennUnveraendert(id, alt, felder) {
+      if (felder.status) pruefeBeitragWechsel(alt.status, felder.status);
       const f = rein('beitrag', { ...felder, aktualisiert: iso(jetzt()) });
       const namen = Object.keys(f);
       const r = sql.prepare(`UPDATE beitrag SET ${namen.map(n => `${n} = ?`).join(', ')} WHERE id = ? AND status = ? AND aktualisiert = ?`)
-        .run(...namen.map(n => f[n]), id, BEITRAG_STATUS.GEPLANT, stand);
+        .run(...namen.map(n => f[n]), id, alt.status, alt.aktualisiert);
       return Number(r.changes) === 1;
     },
     /** Beitraege, die seit `seit` in Arbeit haengen - ein abgebrochener Lauf. */

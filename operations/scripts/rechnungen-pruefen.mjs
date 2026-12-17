@@ -152,6 +152,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(2);
   }
   rechnungenPruefen({ monat, schreiben: args.includes('--schreiben') })
-    .then(e => console.log(JSON.stringify(e)))
+    .then(e => { console.log(JSON.stringify(e)); if (e.mailFehler) process.exitCode = 1; })
     .catch((e) => { console.error(String(e?.message || e)); process.exitCode = 1; });
 }

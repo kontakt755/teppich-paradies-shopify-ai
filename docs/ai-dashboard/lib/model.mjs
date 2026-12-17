@@ -104,7 +104,7 @@ function kwMontag(year, week) {
  * Erkennt ISO (2026-09-30), deutsch (30.09.2026, 30.9.26) und "KW 37 2026" (Montag der KW).
  * "KW 2" ohne Jahr gilt im Jahr von `heute` (Berliner Kalendertag JJJJ-MM-TT); nur um den Jahreswechsel
  * rutscht sie ins Nachbarjahr: liegt der Montag mehr als 40 Wochen zurueck, ist das naechste Jahr gemeint,
- * mehr als 12 Wochen voraus das vorige. So bleibt eine echt ueberfaellige Frist ("KW 20" im Dezember) rot.
+ * mehr als 40 Wochen voraus das vorige. So bleibt eine echt ueberfaellige Frist ("KW 20" im Dezember) rot.
  */
 export function parseDate(text, heute = kalendertag(new Date())) {
   if (!text) return null;
@@ -125,7 +125,7 @@ export function parseDate(text, heute = kalendertag(new Date())) {
     const montag = kwMontag(year, week);
     const abstand = daysBetween(tag, montag);
     if (abstand < -40 * 7) return kwMontag(year + 1, week);
-    if (abstand > 12 * 7) return kwMontag(year - 1, week);
+    if (abstand > 40 * 7) return kwMontag(year - 1, week);
     return montag;
   }
   return null;

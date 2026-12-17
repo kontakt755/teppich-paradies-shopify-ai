@@ -353,6 +353,12 @@ test('vergleichen: Preis und Menge zugleich hoeher - Mehrmenge zum AB-Preis, nic
   assert.equal(e.abweichungen.reduce((s, x) => s + x.differenz, 0), 100);
 });
 
+test('vergleichen: mehr geliefert, aber billiger - Mehrmenge zum berechneten Preis', () => {
+  const ab = [{ menge: 10, preis: 20, betrag: 200, art: null, text: 'Ware', kennungen: kennung }];
+  const re = [{ menge: 12, preis: 15, betrag: 180, art: null, text: 'Ware', kennungen: kennung }];
+  assert.deepEqual(vergleichen(re, ab).abweichungen.map(x => [x.art, x.differenz]), [['menge', 30]]);
+});
+
 test('vergleichen: Preis je Stueck in der AB - die vertauschte Lesart darf die Stueckzahl treffen', () => {
   const ab = [{ menge: 1, preis: 50, betrag: 50, nurStueck: true, art: null, text: 'Zuschnitt', kennungen: kennung }];
   const re = [{ menge: 50, preis: 1, betrag: 50, alternativ: { menge: 1, preis: 50 }, art: null, text: 'Zuschnitt', kennungen: kennung }];

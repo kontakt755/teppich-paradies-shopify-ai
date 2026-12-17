@@ -473,7 +473,11 @@ async function main(args) {
   if (args.includes('--schreiben')) {
     try {
       const { rechnungenPruefen } = await import('./rechnungen-pruefen.mjs');
-      console.log(JSON.stringify({ rechnungspruefung: await rechnungenPruefen({ privatDir: privat, monat, schreiben: true }) }));
+      const r = await rechnungenPruefen({ privatDir: privat, monat, schreiben: true });
+      console.log(JSON.stringify({ rechnungspruefung: r }));
+      // Nur melden, kein Exit 1: den wertet belegeAbruf (zahlung-sammeldatei.mjs) als gescheiterten Abruf und
+      // hielte die Sammelueberweisung auf. Die Mail geht beim naechsten Lauf erneut raus.
+      if (r.mailFehler) console.error(`Rechnungsprüfung: Meldemail nicht versendet (${r.mailFehler})`);
     } catch (f) { console.error(`Rechnungsprüfung: ${String(f?.message || f)}`); }
     try {
       const { lauf: istkosten } = await import('./versand-istkosten.mjs');

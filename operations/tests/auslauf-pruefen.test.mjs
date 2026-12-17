@@ -71,3 +71,16 @@ test('Neuheiten: archivierte Nummern aus lex.archiviert sind bekannt und kommen 
   assert.deepEqual(n.kandidaten.map(k => k.nr), ['ABC_3']);
   assert.deepEqual(n.neu.map(k => k.nr), ['ABC_3']);
 });
+
+test('pruefeNeuheitenA: einzelne gescheiterte Suche unter der Ausfallgrenze behaelt ihre Kandidaten', async () => {
+  const namen = Array.from({ length: 20 }, (_, i) => `ST${String.fromCharCode(65 + i)}`);
+  const produkte = namen.map(n => produkt(n, 'ACTIVE', `${n}_1`));
+  const vorlauf = [{ stamm: 'STB', nr: 'STB_5', name: 'b' }];
+  const s = attrappe({ STB: ['STB_1', 'STB_5'] });
+  const kaputt = { ...s, suche: (stamm, seite) => { if (stamm === 'STB') throw new Error('Zeitueberschreitung'); return s.suche(stamm, seite); } };
+  const n = await pruefeNeuheitenA(produkte, null, vorlauf, Infinity, kaputt);
+  assert.equal(n.ausfall, null);
+  assert.equal(n.fehler, 1);
+  assert.deepEqual(n.kandidaten.map(k => k.nr), ['STB_5']);
+  assert.deepEqual((await pruefeNeuheitenA(produkte, null, n.kandidaten, Infinity, s)).neu, []);
+});

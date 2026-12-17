@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { oeffne } from '../lib/db.mjs';
-import { autoFreigabeMoeglich, bearbeiten, freigeben, FreigabeFehler, pruefe, verwerfen, zurueckholen } from '../lib/freigabe.mjs';
+import { autoFreigabeMoeglich, bearbeiten, freigeben, FreigabeFehler, holeGeplanteZurueck, pruefe, verwerfen, zurueckholen } from '../lib/freigabe.mjs';
 import { REPO } from '../lib/pfade.mjs';
 import { StatusFehler } from '../lib/status.mjs';
 import { zeigeStatus } from '../scripts/social.mjs';
@@ -66,6 +66,25 @@ test('Baustellenbilder ohne Sichtung sperren die Freigabe', (t) => {
   const frei = freigeben(db, b, { von: 'Ahmet' });
   assert.equal(frei.status, 'GEPLANT'); assert.equal(frei.freigabe_von, 'Ahmet');
   assert.equal(zurueckholen(db, b).status, 'FREIGABE');
+});
+
+test('Zurueckholen, Bearbeiten und Verwerfen ueberschreiben keinen Beitrag, den der Publisher gerade nimmt', (t) => {
+  const db = testDb(t);
+  const { id, m, b } = baustelle(db);
+  db.mediumAendern(m, { datenschutz: 'ok' });
+  freigeben(db, b, { von: 'Ahmet' });
+  // Nach dem Lesen, vor dem Schreiben: der Publisher nimmt den Beitrag
+  const dazwischen = new Proxy(db, {
+    get: (ziel, name) => (name === 'beitragAendernWennUnveraendert' ? (...a) => { ziel.beanspruche(b); return ziel[name](...a); } : ziel[name]),
+  });
+  for (const tun of [() => zurueckholen(dazwischen, b), () => bearbeiten(dazwischen, b, { hashtags: '#neu' }), () => verwerfen(dazwischen, b)]) {
+    db.beanspruche(b); db.beitragAendern(b, { status: 'GEPLANT' });
+    assert.throws(tun, (e) => e instanceof FreigabeFehler && /gerade veröffentlicht/.test(e.message));
+    assert.equal(db.beitrag(b).status, 'IN_ARBEIT');
+  }
+  db.beitragAendern(b, { status: 'GEPLANT' });
+  assert.deepEqual(holeGeplanteZurueck(dazwischen, id, 'Bild gesperrt'), []);
+  assert.equal(db.beitrag(b).status, 'IN_ARBEIT');
 });
 
 test('Ohne Einwilligung keine Freigabe; verworfene Adresse und Angebot erzeugen Hinweise', (t) => {
