@@ -110,3 +110,7 @@ zusätzlich `ffmpeg`, für Produkt-Reels `uv` (`brew install uv`; holt numpy, Op
 und Pillow beim ersten Lauf selbst) sowie Schrift und Logo unter
 `$TP_PRIVAT_DIR/social/werkzeug/` (Inter-Variable als `inter-variable-font.woff2`,
 Logo als `logo.png`, 400 px breit, transparent).
+
+## Löschfrist für Absendernamen (Benutzer 17.12.2026)
+
+Der tägliche `lauf` ersetzt den Namen des Einreichers (Feld `eingereicht_von`, Titel, Ereignisse) 90 Tage nach dem letzten Beitrag eines Inhalts durch „Bodenleger“ (`lib/loeschfrist.mjs`). Inhalte mit offenem Beitrag und eigene Quellen (Shop-Scout, Referenzgalerie, redaktion, Büro) bleiben unberührt; Beiträge, Fotos und Kennzahlen ändern sich nicht.
