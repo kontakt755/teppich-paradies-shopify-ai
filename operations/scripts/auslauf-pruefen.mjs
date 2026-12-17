@@ -148,7 +148,7 @@ export async function pruefeNeuheitenA(produkte, dir, vorlauf, hoechstens, sitzu
   const { staemme, bekannt } = neuheitenZiele(produkte);
   const liste = staemme.slice(0, hoechstens);
   const a = sitzung ?? sitzungA(dir);
-  if (a.fehler) return { geprueft: 0, fehler: liste.length, ausfall: a.fehler, kandidaten: vorlauf ?? [], neu: [] };
+  if (a.fehler) return { geprueft: 0, fehler: liste.length, ausfall: a.fehler, kandidaten: vorlauf ?? null, neu: [] };
   const kandidaten = [];
   let fehler = 0;
   const gelesen = [];
@@ -170,7 +170,7 @@ export async function pruefeNeuheitenA(produkte, dir, vorlauf, hoechstens, sitzu
   }
   a.schliessen();
   const ausfall = liste.length && fehler / liste.length > AUSFALL_GRENZE ? `${fehler} von ${liste.length} Suchen gescheitert` : null;
-  if (ausfall) return { geprueft: liste.length, fehler, ausfall, kandidaten: vorlauf ?? [], neu: [] };
+  if (ausfall) return { geprueft: liste.length, fehler, ausfall, kandidaten: vorlauf ?? null, neu: [] };
   // Gescheiterte Suchen zaehlen wie nicht geprueft: ihre Kandidaten bleiben aus dem Vorlauf.
   const vollstaendig = gelesen.length === staemme.length;
   return { geprueft: liste.length, fehler, ausfall: null, kandidaten: vergleichsliste(kandidaten, vorlauf, gelesen, vollstaendig), neu: neuSeitVorlauf(kandidaten, vorlauf), teillauf: !vollstaendig };
@@ -257,9 +257,10 @@ export async function main(argv = process.argv.slice(2)) {
     const vorlauf = alt?.neuheiten?.kandidaten ?? null;
     const t0 = Date.now();
     const n = await pruefeNeuheitenA(neuheitenProdukte(lex), dir, vorlauf, a.hoechstens);
-    if (n.kandidaten) stand.neuheiten = { lieferant: 'A', ...n, grundbestand: vorlauf === null };
+    // Ausfall ohne Vorlauf: den Ausfall zeigen, aber keine leere Vergleichsliste (sonst gilt spaeter alles als neu).
+    if (n.kandidaten || n.ausfall) stand.neuheiten = { lieferant: 'A', ...n, grundbestand: vorlauf === null };
     else if (alt?.neuheiten) stand.neuheiten = alt.neuheiten;
-    console.log(`${new Date().toISOString()} Neuheiten A: ${n.geprueft} Staemme${n.teillauf ? ' (Teillauf)' : ''}, ${n.kandidaten ? `${n.kandidaten.length} nicht im Shop, davon ${n.neu.length} neu seit dem letzten Lauf` : 'Teillauf ohne Vorlauf - Vergleichsliste nicht gespeichert'}${n.ausfall ? ` - AUSFALL: ${n.ausfall}` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`);
+    console.log(`${new Date().toISOString()} Neuheiten A: ${n.geprueft} Staemme${n.teillauf ? ' (Teillauf)' : ''}, ${n.kandidaten ? `${n.kandidaten.length} nicht im Shop, davon ${n.neu.length} neu seit dem letzten Lauf` : 'ohne Vorlauf nicht vollstaendig - Vergleichsliste nicht gespeichert'}${n.ausfall ? ` - AUSFALL: ${n.ausfall}` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`);
     for (const k of n.neu) console.log(`  neu: ${k.nr} ${k.name}`);
     stand.dauerSek = Math.round((Date.now() - start) / 1000);
   } else if (alt?.neuheiten) {

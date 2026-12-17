@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import { oeffne } from '../lib/db.mjs';
 import { autoFreigabeMoeglich, bearbeiten, freigeben, FreigabeFehler, holeGeplanteZurueck, pruefe, verwerfen, zurueckholen } from '../lib/freigabe.mjs';
@@ -75,7 +78,7 @@ test('Zurueckholen, Bearbeiten und Verwerfen ueberschreiben keinen Beitrag, den 
   freigeben(db, b, { von: 'Ahmet' });
   // Nach dem Lesen, vor dem Schreiben: der Publisher nimmt den Beitrag
   const dazwischen = new Proxy(db, {
-    get: (ziel, name) => (name === 'beitragAendernWennUnveraendert' ? (...a) => { ziel.beanspruche(b); return ziel[name](...a); } : ziel[name]),
+    get: (ziel, name) => (['beitragAendernWennUnveraendert', 'transaktion'].includes(name) ? (...a) => { ziel.beanspruche(b); return ziel[name](...a); } : ziel[name]),
   });
   for (const tun of [() => zurueckholen(dazwischen, b), () => bearbeiten(dazwischen, b, { hashtags: '#neu' }), () => verwerfen(dazwischen, b)]) {
     db.beanspruche(b); db.beitragAendern(b, { status: 'GEPLANT' });
@@ -85,6 +88,29 @@ test('Zurueckholen, Bearbeiten und Verwerfen ueberschreiben keinen Beitrag, den 
   db.beitragAendern(b, { status: 'GEPLANT' });
   assert.deepEqual(holeGeplanteZurueck(dazwischen, id, 'Bild gesperrt'), []);
   assert.equal(db.beitrag(b).status, 'IN_ARBEIT');
+});
+
+test('Zurueckholen: Status und Ereignis werden nur gemeinsam sichtbar, bei Fehler keins von beiden', (t) => {
+  // Datei statt Speicher: der zweite Lauf hat eine eigene Verbindung
+  const datei = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tp-social-tx-')), 'social.db');
+  const db = oeffne(datei);
+  const { m, b } = baustelle(db);
+  db.mediumAendern(m, { datenschutz: 'ok' });
+  freigeben(db, b, { von: 'Ahmet' });
+  const zweite = oeffne(datei);
+  t.after(() => { zweite.schliessen(); db.schliessen(); fs.rmSync(path.dirname(datei), { recursive: true, force: true }); });
+  let dazwischen = null;
+  const beobachtet = new Proxy(db, {
+    get: (ziel, name) => (name === 'ereignis' ? (...a) => { dazwischen = zweite.beitrag(b).status; return ziel[name](...a); } : ziel[name]),
+  });
+  zurueckholen(beobachtet, b, { von: 'Ahmet' });
+  assert.equal(dazwischen, 'GEPLANT', 'ein anderer Lauf sieht den neuen Status nicht ohne das Ereignis');
+  assert.equal(zweite.beitrag(b).status, 'FREIGABE');
+  assert.ok(zweite.zurueckgehalten(b));
+  freigeben(db, b, { von: 'Ahmet' });
+  const kaputt = new Proxy(db, { get: (ziel, name) => (name === 'ereignis' ? () => { throw new Error('Platte voll'); } : ziel[name]) });
+  assert.throws(() => zurueckholen(kaputt, b), /Platte voll/);
+  assert.equal(zweite.beitrag(b).status, 'GEPLANT', 'zurueckgerollt');
 });
 
 test('Ohne Einwilligung keine Freigabe; verworfene Adresse und Angebot erzeugen Hinweise', (t) => {

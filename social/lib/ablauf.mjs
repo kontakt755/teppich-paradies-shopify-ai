@@ -114,9 +114,12 @@ export function holeVerschwundeneZurueck(db, { produkte, stand = db.produktStand
       auslauf.length ? `Tag „auslauf“: ${auslauf.slice(0, 5).join(', ')}${auslauf.length > 5 ? ` und ${auslauf.length - 5} weitere` : ''}` : null,
     ].filter(Boolean).join(' · ');
     const text = `Shop-Abgleich ${tag}: ${grund} – neu bauen oder verwerfen.`;
-    db.beitragAendern(b.id, { status: BEITRAG_STATUS.FREIGABE, fehler: text });
-    db.ereignis('shop-scout', 'beitrag-zurueckgeholt', `beitrag:${b.id}`, { grund: text });
-    zurueck.push(b.id);
+    const geholt = db.transaktion(() => {
+      if (!db.beitragAendernWennUnveraendert(b.id, b, { status: BEITRAG_STATUS.FREIGABE, fehler: text })) return false;
+      db.ereignis('shop-scout', 'beitrag-zurueckgeholt', `beitrag:${b.id}`, { grund: text });
+      return true;
+    });
+    if (geholt) zurueck.push(b.id);
   }
   return { zurueck };
 }
@@ -308,11 +311,15 @@ export async function veroeffentlicheFaellige(db, { env = process.env, jetzt = n
     }
     if (sperren.length) {
       if (!trocken) {
-        if (!db.geplantAendernWennUnveraendert(beitrag.id, beitrag.aktualisiert, { status: BEITRAG_STATUS.FREIGABE, fehler: `Nach der Freigabe gesperrt: ${sperren.join(' · ')}` })) {
+        const gesperrt = db.transaktion(() => {
+          if (!db.geplantAendernWennUnveraendert(beitrag.id, beitrag.aktualisiert, { status: BEITRAG_STATUS.FREIGABE, fehler: `Nach der Freigabe gesperrt: ${sperren.join(' · ')}` })) return false;
+          db.ereignis('publisher', 'gesperrt', `beitrag:${beitrag.id}`, { sperren });
+          return true;
+        });
+        if (!gesperrt) {
           bericht.uebersprungen.push(beitrag.id);
           continue;
         }
-        db.ereignis('publisher', 'gesperrt', `beitrag:${beitrag.id}`, { sperren });
       }
       bericht.zurueck.push(beitrag.id);
       continue;

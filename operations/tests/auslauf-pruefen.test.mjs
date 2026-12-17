@@ -84,3 +84,25 @@ test('pruefeNeuheitenA: einzelne gescheiterte Suche unter der Ausfallgrenze beha
   assert.deepEqual(n.kandidaten.map(k => k.nr), ['STB_5']);
   assert.deepEqual((await pruefeNeuheitenA(produkte, null, n.kandidaten, Infinity, s)).neu, []);
 });
+
+test('Neuheiten: Ausfall beim Erstlauf legt keine leere Vergleichsliste an, der naechste Lauf meldet nichts als neu', async () => {
+  const produkte = [produkt('p1', 'ACTIVE', 'ABC_1')];
+  const gut = attrappe({ ABC: ['ABC_1', 'ABC_5'] });
+  const kaputt = { ...gut, suche() { throw new Error('Zeitueberschreitung'); } };
+  for (const sitzung of [kaputt, { fehler: 'kein Zugang' }]) {
+    const erst = await pruefeNeuheitenA(produkte, null, null, Infinity, sitzung);
+    assert.ok(erst.ausfall);
+    assert.equal(erst.kandidaten, null);
+    const danach = await pruefeNeuheitenA(produkte, null, erst.kandidaten, Infinity, gut);
+    assert.deepEqual([danach.neu.length, danach.kandidaten.map(k => k.nr)], [0, ['ABC_5']]);
+  }
+});
+
+test('Neuheiten: Ausfall beim Erstlauf steht mit Grund in der Ablage', async () => {
+  await imPrivatordner(async (dir) => {
+    await main(['--nur', 'A']); // ohne Zugangsdatei
+    const { neuheiten } = JSON.parse(fs.readFileSync(path.join(dir, 'auslauf', 'status.json'), 'utf8'));
+    assert.ok(neuheiten.ausfall);
+    assert.equal(neuheiten.kandidaten, null);
+  });
+});

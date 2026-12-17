@@ -156,9 +156,12 @@ export function zurueckholen(db, id, { von = null, grund = '' } = {}) {
   if (!alt) throw new FreigabeFehler('Beitrag nicht gefunden');
   if (alt.status === BEITRAG_STATUS.IN_ARBEIT) throw new FreigabeFehler('Der Beitrag wird gerade veröffentlicht');
   const text = String(grund ?? '').trim().slice(0, 300);
-  const aus = aendernOderKonflikt(db, alt, { status: BEITRAG_STATUS.FREIGABE, ...(text ? { fehler: text } : {}) });
-  db.ereignis(von, 'beitrag-zurueckgeholt', `beitrag:${id}`, text ? { grund: text } : null);
-  return aus;
+  // Zusammen: saehe die Automatik den Status ohne das Ereignis, gaebe sie den Beitrag gleich wieder frei.
+  return db.transaktion(() => {
+    const aus = aendernOderKonflikt(db, alt, { status: BEITRAG_STATUS.FREIGABE, ...(text ? { fehler: text } : {}) });
+    db.ereignis(von, 'beitrag-zurueckgeholt', `beitrag:${id}`, text ? { grund: text } : null);
+    return aus;
+  });
 }
 
 export function bearbeiten(db, id, { text, textFacebook, geplantAm, plattformen, hashtags } = {}, { von = null } = {}) {
@@ -198,9 +201,12 @@ export function holeGeplanteZurueck(db, inhaltId, grund, { von = null } = {}) {
   const zurueck = [];
   for (const b of db.beitraegeZuInhalt(inhaltId)) {
     if (b.status !== BEITRAG_STATUS.GEPLANT) continue;
-    if (!db.beitragAendernWennUnveraendert(b.id, b, { status: BEITRAG_STATUS.FREIGABE, fehler: grund })) continue;
-    db.ereignis(von, 'beitrag-zurueckgeholt', `beitrag:${b.id}`, { grund });
-    zurueck.push(b.id);
+    const geholt = db.transaktion(() => {
+      if (!db.beitragAendernWennUnveraendert(b.id, b, { status: BEITRAG_STATUS.FREIGABE, fehler: grund })) return false;
+      db.ereignis(von, 'beitrag-zurueckgeholt', `beitrag:${b.id}`, { grund });
+      return true;
+    });
+    if (geholt) zurueck.push(b.id);
   }
   return zurueck;
 }

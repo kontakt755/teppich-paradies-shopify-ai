@@ -188,6 +188,19 @@ export function oeffne(datei = dbPfad(), { jetzt = () => new Date() } = {}) {
     sql,
     schliessen: () => sql.close(),
 
+    /** Mehrere Schreibvorgaenge, die andere Laeufe nur gemeinsam sehen duerfen (z. B. Status und Ereignis). */
+    transaktion(fn) {
+      sql.exec('BEGIN IMMEDIATE');
+      try {
+        const aus = fn();
+        sql.exec('COMMIT');
+        return aus;
+      } catch (e) {
+        sql.exec('ROLLBACK');
+        throw e;
+      }
+    },
+
     ereignis(akteur, aktion, objekt = null, details = null) {
       einfuegen('ereignis', { zeit: iso(jetzt()), akteur: akteur ?? 'system', aktion, objekt, details });
     },
