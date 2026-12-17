@@ -166,6 +166,17 @@
     }
     perAnker();
     window.addEventListener('hashchange', perAnker);
+    /* Doppeltes Tippen schickte zwei gleiche Anfragen. Der Knopf bleibt aktiv
+       (kein disabled), nur das zweite Absenden entfaellt; Zurueck gibt frei. */
+    var formular = card.querySelector('form');
+    if (formular) {
+      var gesendet = false;
+      formular.addEventListener('submit', function (e) {
+        if (gesendet) { e.preventDefault(); return; }
+        if (!e.defaultPrevented) gesendet = true;
+      });
+      window.addEventListener('pageshow', function (e) { if (e.persisted) gesendet = false; });
+    }
   })();
 {% endjavascript %}
 

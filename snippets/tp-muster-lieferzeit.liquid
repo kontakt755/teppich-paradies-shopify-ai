@@ -53,8 +53,14 @@
           assign tpml_sku = tpml_sku | remove_first: 'M-'
         endif
       endif
-      if tpml_alter <= 7200 and tpml_meta.skus contains tpml_sku
-        assign tpml_fall = 'lager'
+      if tpml_alter <= 7200
+        if tpml_meta.skus contains tpml_sku
+          assign tpml_fall = 'lager'
+        elsif line_item.properties._Muster_Lager == '1'
+          # Sammelprodukt: die Zeile traegt eine eigene SKU, der Konfigurator hat
+          # die Quell-SKU geprueft und "Muster auf Lager" zugesagt.
+          assign tpml_fall = 'lager'
+        endif
       endif
     endif
   -%}

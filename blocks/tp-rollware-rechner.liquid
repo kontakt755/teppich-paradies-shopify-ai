@@ -187,8 +187,10 @@
   capture tp_rc_aktion_raw
     render 'tp-aktion-laufend', product: product
   endcapture
-  assign tp_rc_aktion_prozent = tp_rc_aktion_raw | strip | split: '|' | first | plus: 0
-  assign tp_rc_aktion_ende = tp_rc_aktion_raw | strip | split: '|' | last | date: '%d.%m.'
+  # Felder: prozent|JJJJ-MM-TT|promille|service - das Ende ist Feld 2, nicht das letzte.
+  assign tp_rc_aktion_teile = tp_rc_aktion_raw | strip | split: '|'
+  assign tp_rc_aktion_prozent = tp_rc_aktion_teile[0] | plus: 0
+  assign tp_rc_aktion_ende = tp_rc_aktion_teile[1] | date: '%d.%m.'
   # K1: Streichpreis auf den Art-Karten nur, wenn das gemeinsame Snippet ihn
   # freigibt (Dauerrabatt oder laufende Aktion) - wie auf Karte und Preisblock.
   capture tp_rc_rabatt
@@ -978,7 +980,7 @@
             <div>
               <label class="tp-rwc-label" for="tp-rwc-lm-{{ tp_rc_id }}" data-leiste-meter-label data-label-stueck="{{ 'tp_roll_context.length_label' | t | escape }}" data-label-raum="{{ 'tp_roll_context.room_perimeter_label' | t | escape }}">{{ 'tp_roll_context.length_label' | t }}</label>
               <div class="tp-rwc-input-wrap">
-                <input type="number" id="tp-rwc-lm-{{ tp_rc_id }}" class="tp-rwc-input" inputmode="decimal" min="0.5" step="0.1" placeholder="z. B. 18,5" data-leiste-meter>
+                <input type="text" id="tp-rwc-lm-{{ tp_rc_id }}" class="tp-rwc-input" inputmode="decimal" autocomplete="off" placeholder="z. B. 18,5" data-leiste-meter>
                 <span class="tp-rwc-unit">m</span>
               </div>
             </div>
