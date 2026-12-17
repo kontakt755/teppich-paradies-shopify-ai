@@ -28,7 +28,7 @@
  * ist freiwillig (Benutzer 20.11.2026): was nach der letzten Buchung bezahlt wurde, kennt die Vormerkliste,
  * deshalb werden Lieferantenrechnungen nicht mehr von Hand ueberwiesen.
  * Rechnungen nicht eingetragener Absender (ab PDF_AB) stehen mit Namen als UNKLAR in der Pruefliste.
- * Fehlen Betrag, Waehrung oder Nummer, liest pdftotext das PDF ein zweites Mal; widersprechen sich beide Leser, bleibt die Rechnung UNKLAR.
+ * Fehlt nur die Waehrung, liest pdftotext das PDF ein zweites Mal; bestaetigt es den Archivbetrag nicht in EUR, bleibt die Rechnung UNKLAR.
  * Die Ausgabe nennt nur Zahlen.
  */
 
@@ -74,21 +74,17 @@ export function layoutText(pfad) {
 }
 
 /**
- * Text des zweiten Lesers anhaengen, nur wenn Betrag, Waehrung oder Nummer fehlen (im Archiv und beim ersten Leser).
- * Widerspricht er dem Archiv oder dem ersten Leser, steht das Feld in `widerspruch`: dann wird nie gezahlt.
+ * Der zweite Leser bestaetigt nur, er liefert nie Betrag oder Nummer (sonst kaeme eine Nachbarspalte in die Zahlung).
+ * Einsatz nur, wenn Betrag und Nummer im Archiv stehen und allein die Waehrung fehlt. Nennt er genau diesen Betrag
+ * (mit Vorzeichen) eindeutig in EUR, gilt EUR und sein Text wird mitgeprueft; sonst bleibt alles wie ohne ihn (UNKLAR).
  */
 export function mitZweitleser(text, archiv, pfad, layout) {
-  const eins = pdfTextLesen(text);
-  const bekannt = feld => archiv[feld] ?? eins[feld] ?? null;
-  if (['brutto', 'waehrung', 'nummer'].every(f => bekannt(f) !== null)) return { text, widerspruch: null };
+  const ohne = { text, waehrung: archiv.waehrung };
+  if (archiv.waehrung || !archiv.nummer || typeof archiv.brutto !== 'number' || pdfTextLesen(text).waehrung) return ohne;
   const zweiter = layout(pfad);
-  if (!zweiter.trim()) return { text, widerspruch: null };
   const zwei = pdfTextLesen(zweiter);
-  const gleich = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.round(Math.abs(a) * 100) === Math.round(Math.abs(b) * 100) : nurIban(a) === nurIban(b));
-  const namen = { brutto: 'Betrag', waehrung: 'Währung', nummer: 'Rechnungsnummer' };
-  const strittig = Object.keys(namen).filter(f => zwei[`${f === 'brutto' ? 'betrag' : f}Mehrdeutig`]
-    || (zwei[f] !== null && [archiv[f], eins[f]].some(w => w !== null && w !== undefined && !gleich(w, zwei[f]))));
-  return { text: `${text}\n${zweiter}`, widerspruch: strittig.length ? strittig.map(f => namen[f]).join(', ') : null };
+  if (zwei.waehrung !== 'EUR' || zwei.brutto === null || Math.round(zwei.brutto * 100) !== Math.round(archiv.brutto * 100)) return ohne;
+  return { text: `${text}\n${zweiter}`, waehrung: 'EUR' };
 }
 
 /** PDF-Text; fehlt die erwartete IBAN (oder der Betrag) darin, wird zusaetzlich die Texterkennung angehaengt. */
@@ -128,9 +124,9 @@ function belegeLesen(privat, lieferanten, pdf, ocr = ocrText, layout = layoutTex
           const roh = b.pdfLesbar && fs.existsSync(pdfPfad) ? String(pdf(fs.readFileSync(pdfPfad))?.text || '') : '';
           // Ohne Betrag im Archiv steht er meist nur im Bild: dann ebenfalls Texterkennung.
           const archiv = { brutto: b.brutto ?? null, waehrung: b.waehrung || null, nummer: b.rechnungsnummer || null };
-          const gelesen = roh ? mitZweitleser(roh, archiv, pdfPfad, layout) : { text: '', widerspruch: null };
+          const gelesen = roh ? mitZweitleser(roh, archiv, pdfPfad, layout) : { text: '', waehrung: archiv.waehrung };
           const text = roh && mitOcr(gelesen.text, lieferanten[b.anbieterSchluessel].iban, pdfPfad, ocr, b.brutto == null);
-          belege.push({ schluessel: b.anbieterSchluessel, datei: b.datei, xml: null, pdf: { text, widerspruch: gelesen.widerspruch, ...archiv, datum: tag || null, rechnungsdatum: b.rechnungsdatum || null } });
+          belege.push({ schluessel: b.anbieterSchluessel, datei: b.datei, xml: null, pdf: { text, ...archiv, waehrung: gelesen.waehrung, datum: tag || null, rechnungsdatum: b.rechnungsdatum || null } });
           continue;
         }
         // Fehlt in der XML das Empfaengerkonto, darf es im PDF derselben Mail stehen (nur bei Bedarf gelesen).

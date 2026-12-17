@@ -636,24 +636,24 @@ test('IBAN nur als Bild im PDF: Texterkennung nur dann, und nur ihr Ergebnis zae
   assert.equal(pdfRechnungPruefen({ text: mitOcr('Rechnung Nr. 700099 Gesamtbetrag 50,00', LIEFER, 'x.pdf', ocr), nummer: '700099', brutto: 50, waehrung: 'EUR' }, { iban: LIEFER }).status, 'ok');
 });
 
-test('Zweiter PDF-Leser: nur bei fehlendem Feld, Widerspruch wird nie gezahlt', () => {
+test('Zweiter PDF-Leser: bestaetigt nur die Waehrung, liefert nie Betrag oder Nummer', () => {
   const ohneTabelle = `Rechnung Nr. 700099\nIBAN ${LIEFER}`;
   const archiv = { brutto: 50, waehrung: null, nummer: '700099' };
   let aufrufe = 0;
-  const leser = text => () => { aufrufe += 1; return text; };
-  const pruefen = (layout, a = archiv, t = ohneTabelle) => { const g = mitZweitleser(t, a, 'x.pdf', leser(layout)); return pdfRechnungPruefen({ ...a, ...g }, { iban: LIEFER }); };
-  // Alles bekannt: der zweite Leser laeuft nicht
-  assert.equal(mitZweitleser(ohneTabelle, { ...archiv, waehrung: 'EUR' }, 'x.pdf', leser('egal')).text, ohneTabelle);
+  const pruefen = (layout, a = archiv) => {
+    const g = mitZweitleser(ohneTabelle, a, 'x.pdf', () => { aufrufe += 1; return layout; });
+    return pdfRechnungPruefen({ ...a, ...g }, { iban: LIEFER });
+  };
+  const GUT = 'Rechnung Nr. 700099\nRechnungsbetrag: 50,00 €';
+  // Waehrung bekannt, Betrag oder Nummer fehlt: er laeuft gar nicht
+  pruefen(GUT, { ...archiv, waehrung: 'EUR' });
+  assert.equal(pruefen(GUT, { ...archiv, brutto: null }).status, 'unklar');
+  assert.equal(pruefen('Datum   Rechnungsnummer\n01.12.2026   700099\nRechnungsbetrag: 50,00 €', { ...archiv, nummer: null }).status, 'unklar');
   assert.equal(aufrufe, 0);
-  assert.equal(pruefen('').status, 'unklar');
-  assert.equal(pruefen('Rechnung Nr. 700099\nRechnungsbetrag: 50,00 €').status, 'ok');
-  assert.match(pruefen('Rechnung Nr. 700099\nRechnungsbetrag: 60,00 €').grund, /widersprechen sich: Betrag/);
-  assert.match(pruefen('Rechnung Nr. 700098\nRechnungsbetrag: 50,00 €').grund, /widersprechen sich: Rechnungsnummer/);
-  // Zwei verschiedene Betraege beim zweiten Leser, auch wenn einer passt
-  assert.match(pruefen('Rechnungsbetrag: 50,00 €\nRechnungsbetrag: 60,00 €').grund, /widersprechen sich: Betrag/);
-  assert.equal(pruefen('Rechnungsbetrag: 50,00 CHF').status, 'unklar');
-  // Der erste Leser zaehlt auch ohne Archivwert
-  assert.match(pruefen('Rechnungsbetrag: 60,00 €', { brutto: null, waehrung: null, nummer: '700099' }, `${ohneTabelle}\nGesamtbetrag 50,00`).grund, /widersprechen sich: Betrag/);
+  assert.equal(pruefen(GUT).status, 'ok');
+  for (const schlecht of ['', 'Rechnungsbetrag: 60,00 €', 'Rechnungsbetrag: -50,00 €', 'Rechnungsbetrag: 50,00 CHF', 'Konto EUR\nPreise in CHF\nRechnungsbetrag: 50,00',
+    'Rechnungsbetrag: 50,00 €      Offener Saldo 500,00 €', 'Rechnungsbetrag: 50,00 €\nRechnungsbetrag: 60,00 €', `${GUT}\nGutschrift`, `${GUT}\nDer Betrag wird per SEPA-Lastschrift eingezogen.`])
+    assert.equal(pruefen(schlecht).status, 'unklar', schlecht);
 });
 
 test('Spaltensatz aus der Texterkennung: Brutto nur ueber die Rechenprobe Netto + MwSt', () => {
