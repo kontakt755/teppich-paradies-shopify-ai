@@ -58,6 +58,19 @@
   .tp-card-actions__sample:active {
     scale: 0.97;
   }
+
+  /* 4. Hover-Feedback: Kategoriekarten (Horizon collection-card) reagierten bei
+     card_hover_effect = none gar nicht. Wie bei den Startseiten-Kacheln waechst
+     nur das Bild leicht, der Rahmen bleibt (overflow hidden), kein Layoutversatz. */
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .collection-card__image { overflow: hidden; }
+    .collection-card__image .resource-image__image {
+      transition: transform var(--tp-dauer-3, 320ms) var(--tp-kurve, ease-out);
+    }
+    .collection-card:hover .collection-card__image .resource-image__image {
+      transform: scale(1.04);
+    }
+  }
 </style>
 
 <script>
