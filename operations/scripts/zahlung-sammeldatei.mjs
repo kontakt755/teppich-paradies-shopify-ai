@@ -282,6 +282,8 @@ export async function laufMailen({ privat, ergebnis, senden = sendeMail, pruefen
   const liste = fs.readFileSync(path.join(ordner, ergebnis.pruefliste));
   const inhalt = mailInhalt(liste.toString('utf8'), { lauf: ergebnis.lauf, datei: ergebnis.datei, zahlungen: ergebnis.zahlungen, summe: ergebnis.summe });
   const pruef = ergebnis.datei ? pruefen(privat, ergebnis.datei) : null;
+  // Fuer autoLauf: ein „NICHT HOCHLADEN“ darf nicht als Versand gelten (S03#2). Vor dem Senden gesetzt, damit es auch bei Sendefehler da ist.
+  ergebnis.pruefFrei = pruef ? pruef.frei : null;
   const betreff = pruef && !pruef.frei ? `NICHT HOCHLADEN – ${inhalt.betreff}` : inhalt.betreff;
   const text = pruef ? `${pruef.frei ? '' : 'Der Zwischenprüfer hat Fehler gefunden: diese Datei NICHT hochladen.\n\n'}${inhalt.text}\n\n${pruef.bericht}` : inhalt.text;
   const anhaenge = [{ name: ergebnis.pruefliste, typ: 'text/csv', inhalt: liste }];
@@ -354,7 +356,8 @@ export async function autoLauf({ privat, jetzt = new Date(), downloads = null, l
   const faellig = wochentag !== 5 || stunde >= 10;
   if (!aktuell && !faellig) return { schritt: 'nichts', grund: 'noch nicht faellig' };
 
-  if (aktuell?.stand === 'wartet-freigabe') {
+  // Ein Entwurf ohne Zahlungen hat keine Karte und laesst sich nicht freigeben: dann jede Stunde neu rechnen (S03#0).
+  if (aktuell?.stand === 'wartet-freigabe' && aktuell.zahlungen > 0) {
     // Haken im Control Center oder Freigabe per Wort (Telegram/KI, Benutzer 11.12.2026) fuer genau diesen Entwurf.
     // Nur ein echter Status zaehlt (ein Eintrag mit blosser Zustaendigkeit verdraengt die Wortfreigabe nicht, Codex #2979).
     const eintrag = liesAbgehakt(privat)[freigabeNummer('zahlung', aktuell.id)];
@@ -369,12 +372,21 @@ export async function autoLauf({ privat, jetzt = new Date(), downloads = null, l
         } catch (e) { ergebnis.mail = `FEHLER: ${String(e?.message || e).slice(0, 120)}`; }
         // Nur eine wirklich gesendete Mail gilt als versendet (#2773). Sonst eigener Stand: die Datei liegt schon
         // und ist vorgemerkt, also kein zweiter Schreiblauf - ein Mensch schickt sie und bekommt den Hinweis.
-        const gesendet = /^gesendet/.test(String(ergebnis.mail || ''));
+        // Meldet der Zwischenpruefer Fehler (oder lief er nicht), ist die Datei nicht versendet, auch wenn die Mail
+        // „NICHT HOCHLADEN“ rausging: Stand wie mail-fehlt (Karte bleibt, Exit 1), die Vormerkung nimmt ein Mensch zurueck (S03#2).
+        const pruefFehler = ergebnis.pruefFrei === false;
+        const gemailt = /^gesendet/.test(String(ergebnis.mail || ''));
+        const gesendet = gemailt && !pruefFehler;
         const stand = gesendet ? 'versendet' : 'mail-fehlt';
-        schreibeEntwurf(privat, { ...aktuell, stand, am: jetzt.toISOString(), datei: ergebnis.datei, mail: ergebnis.mail });
-        ergebnis.telegram = await telegram(privat, gesendet
-          ? `Sammelüberweisung freigegeben: ${ergebnis.zahlungen} Zahlungen, ${euro(ergebnis.summe)}. Datei und Druckliste sind an verkauf@ gegangen.`
-          : `Sammelüberweisung freigegeben, aber NICHT gemailt (${mailFehlerArt(ergebnis.mail)}). Die Datei ${ergebnis.datei} (${ergebnis.zahlungen} Zahlungen, ${euro(ergebnis.summe)}) liegt im Zahlungsordner – bitte selbst ins Banking laden.`, telegramSenden);
+        schreibeEntwurf(privat, { ...aktuell, stand, am: jetzt.toISOString(), datei: ergebnis.datei, mail: ergebnis.mail, ...(pruefFehler ? { pruefer: 'fehler' } : {}) });
+        const prueferText = `der Zwischenprüfer hat Fehler gefunden – Datei ${ergebnis.datei} (${ergebnis.zahlungen} Zahlungen, ${euro(ergebnis.summe)}) NICHT hochladen.`;
+        ergebnis.telegram = await telegram(privat, pruefFehler
+          ? (gemailt
+            ? `Sammelüberweisung gemailt, aber ${prueferText} Bericht in der Mail; wird sie verworfen, die Einträge aus vorgemerkt.json löschen.`
+            : `Sammelüberweisung NICHT gemailt (${mailFehlerArt(ergebnis.mail)}), und ${prueferText} Wird sie verworfen, die Einträge aus vorgemerkt.json löschen.`)
+          : gesendet
+            ? `Sammelüberweisung freigegeben: ${ergebnis.zahlungen} Zahlungen, ${euro(ergebnis.summe)}. Datei und Druckliste sind an verkauf@ gegangen.`
+            : `Sammelüberweisung freigegeben, aber NICHT gemailt (${mailFehlerArt(ergebnis.mail)}). Die Datei ${ergebnis.datei} (${ergebnis.zahlungen} Zahlungen, ${euro(ergebnis.summe)}) liegt im Zahlungsordner – bitte selbst ins Banking laden.`, telegramSenden);
         return { schritt: stand, ...ergebnis };
       }
       // Seit dem Entwurf hat sich etwas geaendert (neue Rechnung, Zahlung im Auszug): neuer Entwurf, neue Freigabe.
@@ -384,21 +396,35 @@ export async function autoLauf({ privat, jetzt = new Date(), downloads = null, l
   }
 
   const ergebnis = lauf({ privat, schreiben: false, jetzt, downloads, liste: false });
-  const auszugFehlt = auszugZuAlt(ergebnis.auszugBis, heute);
+  // Gesperrter Auszug (Luecke, nicht eindeutig, unlesbare Datei oder Zeile) zaehlt wie ein fehlender: sonst steht jede
+  // offene Rechnung still auf unklar, der Entwurf hat 0 Zahlungen und niemand erfaehrt davon (S03#0).
+  // Telegram nennt nur Zahlen und Daten, keine Dateinamen (die Exporte heissen nach der IBAN).
+  const dateienNichtLesbar = ergebnis.bankDateienNichtLesbar || 0;
+  const zeilenNichtLesbar = ergebnis.bankZeilenNichtLesbar || 0;
+  const unlesbar = [dateienNichtLesbar ? `${dateienNichtLesbar} Datei${dateienNichtLesbar === 1 ? '' : 'en'}` : '', zeilenNichtLesbar ? `${zeilenNichtLesbar} Buchungszeile${zeilenNichtLesbar === 1 ? '' : 'n'}` : ''].filter(Boolean).join(' und ');
+  const sperre = [
+    unlesbar ? `${unlesbar} im Ordner bank-export nicht lesbar: bitte dort entfernen oder durch einen neuen Commerzbank-CSV-Export ersetzen` : '',
+    ergebnis.bankLuecke ? `Kontoauszug lückenhaft (${ergebnis.bankLuecke}): bitte Commerzbank-Umsätze der letzten 30 Tage als CSV hier im Chat senden oder in Downloads speichern` : '',
+  ].filter(Boolean).join('; ') || null;
+  const auszugFehlt = auszugZuAlt(ergebnis.auszugBis, heute) || Boolean(sperre);
   const neu = entwurfAus({ woche, ergebnis, zeilen: ergebnis.zeilen, jetzt, auszugFehlt });
-  const auszugBitte = `bitte Commerzbank-Umsätze als CSV hier im Chat senden oder in Downloads speichern (letzte Buchung ${ergebnis.auszugBis || 'unbekannt'}). Danach entsteht der Entwurf von selbst.`;
+  const auszugBitte = sperre
+    ? `${sperre} (letzte Buchung ${ergebnis.auszugBis || 'unbekannt'}). Danach entsteht der Entwurf von selbst.`
+    : `bitte Commerzbank-Umsätze als CSV hier im Chat senden oder in Downloads speichern (letzte Buchung ${ergebnis.auszugBis || 'unbekannt'}). Danach entsteht der Entwurf von selbst.`;
+  // Fuer die Karte im Control Center; undefined faellt beim Schreiben weg.
+  const auszugHinweis = auszugFehlt && sperre ? sperre : undefined;
   if (aktuell && aktuell.id === neu.id && aktuell.stand === neu.stand) {
     // Fehlt der Auszug weiter: einmal am Tag erinnern (Benutzer 04.12.2026), nur tagsueber.
     const erinnern = aktuell.stand === 'auszug-fehlt' && aktuell.erinnertAm !== heute && stunde >= ERINNERUNG_AB_STUNDE && stunde < ERINNERUNG_BIS_STUNDE;
-    schreibeEntwurf(privat, { ...aktuell, geprueftAm: jetzt.toISOString(), auszugBis: neu.auszugBis, ...(erinnern ? { erinnertAm: heute } : {}) });
-    if (erinnern) return { schritt: 'erinnert', stand: aktuell.stand, telegram: await telegram(privat, `Erinnerung Sammelüberweisung: Kontoauszug fehlt noch – ${auszugBitte}`, telegramSenden) };
+    schreibeEntwurf(privat, { ...aktuell, geprueftAm: jetzt.toISOString(), auszugBis: neu.auszugBis, auszugHinweis, ...(erinnern ? { erinnertAm: heute } : {}) });
+    if (erinnern) return { schritt: 'erinnert', stand: aktuell.stand, telegram: await telegram(privat, `Erinnerung Sammelüberweisung: ${sperre ? 'Kontoauszug gesperrt' : 'Kontoauszug fehlt noch'} – ${auszugBitte}`, telegramSenden) };
     return { schritt: 'unveraendert', stand: aktuell.stand };
   }
-  schreibeEntwurf(privat, auszugFehlt ? { ...neu, erinnertAm: heute } : neu);
+  schreibeEntwurf(privat, auszugFehlt ? { ...neu, erinnertAm: heute, auszugHinweis } : neu);
   // Nichts zu zahlen: keine Karte, keine Nachricht; der naechste Lauf prueft wieder (neue Rechnungen).
   if (!auszugFehlt && !neu.zahlungen) return { schritt: 'nichts-zu-zahlen', id: neu.id };
   const text = auszugFehlt
-    ? `Sammelüberweisung: Kontoauszug fehlt – ${auszugBitte}`
+    ? `Sammelüberweisung: ${sperre ? 'Kontoauszug gesperrt' : 'Kontoauszug fehlt'} – ${auszugBitte}`
     : `Sammelüberweisung wartet auf Freigabe: ${neu.zahlungen} Zahlungen, ${euro(neu.summe)}, ${neu.vonHand} von Hand. Antworte „freigeben“ oder Control Center → Freigaben. [Z-${neu.id}]`;
   return { schritt: neu.stand, id: neu.id, zahlungen: neu.zahlungen, summe: neu.summe, telegram: await telegram(privat, text, telegramSenden) };
 }

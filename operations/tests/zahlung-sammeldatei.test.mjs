@@ -408,6 +408,8 @@ test('Mail an den Laden: Text aus der Pruefliste, Datei und Liste im Anhang; ohn
   await laufMailen({ privat, ergebnis: e, senden: async (zugang, mail) => { gesendet = mail; }, pruefen: () => ({ frei: false, bericht: 'FEHLER x' }) });
   assert.match(gesendet.betreff, /^NICHT HOCHLADEN – Sammelüberweisung/);
   assert.match(gesendet.text, /^Der Zwischenprüfer hat Fehler gefunden/);
+  // autoLauf erfaehrt davon (S03#2): sonst gaelte die Datei trotz „NICHT HOCHLADEN“ als versendet
+  assert.equal(e.pruefFrei, false);
   const { betreff } = mailInhalt('', { lauf: '2026-11-13', datei: null, zahlungen: 0, summe: 0 });
   assert.equal(betreff, 'Sammelüberweisung 2026-11-13: keine Datei');
 });

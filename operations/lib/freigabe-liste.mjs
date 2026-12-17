@@ -65,6 +65,7 @@ export const ART_ZAHLUNG = Object.freeze({
   freigabe: 'Sammelüberweisung freigeben',
   auszug: 'Kontoauszug fehlt – Commerzbank-CSV in Downloads legen',
   mailFehlt: 'Sammelüberweisung nicht gemailt – Datei selbst ins Banking laden',
+  prueferFehler: 'Sammelüberweisung NICHT hochladen – Zwischenprüfer hat Fehler gefunden',
 });
 /** Bestell-Nachlauf (Inhaber 2026-12-04): Wortlaut je Art aus operations/lib/bestell-nachlauf.mjs. */
 export const ART_NACHLAUF = Object.freeze({
@@ -357,10 +358,14 @@ function zahlungQuelle(privat) {
   if (!e) return { vorschlaege: [], zeit: null, hinweis: 'noch kein Lauf' };
   const vorschlaege = [];
   if (e.stand === 'auszug-fehlt') {
-    vorschlaege.push({ nummer: freigabeNummer('zahlung', `${e.id}:auszug`), quelle: 'zahlung', art: ART_ZAHLUNG.auszug, zusatz: `letzte Buchung ${e.auszugBis || 'unbekannt'}: Umsätze als CSV in Downloads speichern`, seit: e.erstelltAm, link: '', intern: true, abhakbar: false });
+    vorschlaege.push({ nummer: freigabeNummer('zahlung', `${e.id}:auszug`), quelle: 'zahlung', art: ART_ZAHLUNG.auszug, zusatz: `letzte Buchung ${e.auszugBis || 'unbekannt'}: ${e.auszugHinweis || 'Umsätze als CSV in Downloads speichern'}`, seit: e.erstelltAm, link: '', intern: true, abhakbar: false });
   } else if (e.stand === 'wartet-freigabe' && e.zahlungen > 0) {
     const summe = `${Number(e.summe).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
     vorschlaege.push({ nummer: freigabeNummer('zahlung', e.id), quelle: 'zahlung', art: ART_ZAHLUNG.freigabe, zusatz: `${e.zahlungen} Zahlungen, ${summe}${e.karte ? `: ${e.karte}` : ''}${e.vonHand ? ` (${e.vonHand} von Hand prüfen)` : ''}`, seit: e.erstelltAm, link: '', intern: true, abhakbar: true });
+  } else if (e.stand === 'mail-fehlt' && e.pruefer === 'fehler') {
+    // Zwischenpruefer meldet „NICHT HOCHLADEN“ (S03#2): die Rechnungen sind schon vorgemerkt. Abhaken, sobald die Datei
+    // geprueft ist oder ihre Eintraege aus vorgemerkt.json geloescht sind.
+    vorschlaege.push({ nummer: freigabeNummer('zahlung', `${e.id}:pruefer`), quelle: 'zahlung', art: ART_ZAHLUNG.prueferFehler, zusatz: `${e.datei || 'Datei'}, ${e.zahlungen} Zahlungen: Bericht in der Mail; wird sie verworfen, die Einträge aus vorgemerkt.json löschen`, seit: e.am || e.erstelltAm, link: '', intern: true, abhakbar: true });
   } else if (e.stand === 'mail-fehlt') {
     // Freigegeben, Datei liegt, Mail kam nicht an (#2773): abhaken, sobald die Datei im Banking ist.
     vorschlaege.push({ nummer: freigabeNummer('zahlung', `${e.id}:mail`), quelle: 'zahlung', art: ART_ZAHLUNG.mailFehlt, zusatz: `${e.datei || 'Datei'} im Zahlungsordner, ${e.zahlungen} Zahlungen`, seit: e.am || e.erstelltAm, link: '', intern: true, abhakbar: true });

@@ -129,6 +129,8 @@ def skonto_stufen(text, rechnungsdatum):
         return stufen
     tage = re.findall(r"#SKONTO#TAGE=(\d{1,3})#PROZENT=(\d{1,2}(?:\.\d{1,2})?)#", text, re.I)
     tage += re.findall(r"(\d{1,3})\s+Tag(?:e|en)\s+(?:mit\s+|abz\w*\s+)?-?\s*(\d{1,2}(?:,\d{1,2})?)\s*%\s*Skonto", text, re.I)
+    # Auch umgekehrt wie im Erzeuger: „2% Skonto innerhalb 8 Tagen“ (niederlaendischer Lieferant, S03#1).
+    tage += [(n, satz) for satz, n in re.findall(r"(?<![0-9,])(\d{1,2}(?:,\d{1,2})?)\s*%\s*Skonto\s+innerhalb\s+(?:von\s+)?(\d{1,3})\s+Tag(?:e|en)", text, re.I)]
     for n, satz in tage:
         if float(satz.replace(",", ".")) > 0:
             stufen.append((date.fromordinal(start.toordinal() + int(n)).isoformat(), float(satz.replace(",", ".")), None))
@@ -151,7 +153,24 @@ def skonto_basis(xml_text, brutto_cent):
     return 0  # Basis ungeklaert: der Erzeuger zahlt dann voll, jeder Abzug ist ein Fehler
 
 
-def skonto_pruefen(text, rechnungsdatum, abzug, brutto_cent, heute, teilbasis_sperrt=True):
+TEILBASIS = r"ausgenommen|ausgeschlossen|exkl|skontof(?:ä|ae)hig|skontierf|nicht\s+skont|nicht\s+abzugsf|material|waren|nur\s+auf|teilbetrag|\(\s*(?:ohne|nicht|exkl)"
+
+
+def fracht_ausgenommen(text, bedingungen):
+    """Wie frachtAusgenommen im Erzeuger (Vorlage frachtImGesamt): Fracht darf nur als Position („Frachtkosten“ direkt
+    vor einer Zahl) und als „Versanddatum“ vorkommen; jede andere Erwaehnung sperrt, ebenso ein Ausschlusswort im
+    selben Satz wie Fracht, Versand oder Porto (bestaetigte Bedingungen der Vorlage vorher herausgenommen)."""
+    flach = re.sub(r"\s+", " ", text)
+    for m in re.finditer(r"[^\W\d_]*(?:fracht|versand|porto)[^\W\d_]*", flach, re.I):
+        if re.fullmatch(r"versanddatum", m.group(0), re.I) or (re.fullmatch(r"frachtkosten", m.group(0), re.I) and re.match(r" \d", flach[m.end():])):
+            continue
+        return True
+    rest = " ".join(flach.split(bedingungen)) if bedingungen else flach
+    return any(re.search(r"fracht|versand|porto", s, re.I) and re.search(r"ohne|kein|nicht|abzug|abz(?:ü|ue)g|netto|exkl|ausgen|zzgl|zuz(?:ü|ue)gl|voll|unverk(?:ü|ue)rzt|ungek(?:ü|ue)rzt", s, re.I)
+               for s in re.split(r"(?<=[.!?;])\s+", rest))
+
+
+def skonto_pruefen(text, rechnungsdatum, abzug, brutto_cent, heute, teilbasis_sperrt=True, vorlage=None):
     """@returns (None, frist) wenn der Abzug zu einer noch laufenden Stufe passt, sonst (Grund, None).
     Satz und Frist gehoeren zusammen: eine abgelaufene hoehere Stufe zaehlt nicht."""
     if brutto_cent <= 0:
@@ -159,7 +178,11 @@ def skonto_pruefen(text, rechnungsdatum, abzug, brutto_cent, heute, teilbasis_sp
     stufen = skonto_stufen(text, rechnungsdatum)
     # Nur fuer reine PDF-Rechnungen (wie der Erzeuger): bei XML rechnet der Erzeuger die Basis aus den Summen
     # (z. B. Skonto nur auf den Warenanteil ohne Fracht); dort zaehlt nur die Obergrenze Satz x Rechnungsbetrag.
-    if teilbasis_sperrt and re.search(r"ausgenommen|ausgeschlossen|exkl|skontof(?:ä|ae)hig|skontierf|nicht\s+skont|nicht\s+abzugsf|material|waren|fracht|versand|porto|nur\s+auf|teilbetrag|\(\s*(?:ohne|nicht|exkl)", text, re.I) and not any(b is not None for _, _, b in stufen):
+    # Vorlage frachtImGesamt (S03#1): Fracht als Rechnungsposition gehoert zur Basis, jede andere Erwaehnung sperrt weiter.
+    fracht_frei = teilbasis_sperrt and (vorlage or {}).get("frachtImGesamt") is True
+    bed = re.sub(r"\s+", " ", str((vorlage or {}).get("bedingungen") or "")).strip()
+    teilbasis = re.search(TEILBASIS if fracht_frei else TEILBASIS + r"|fracht|versand|porto", text, re.I) and not any(b is not None for _, _, b in stufen)
+    if teilbasis_sperrt and (teilbasis or (fracht_frei and fracht_ausgenommen(text, bed))):
         return "Skonto nur auf einen Teil des Betrags: selbst pruefen", None
     if not stufen:
         return "Skontobedingung auf der Rechnung nicht lesbar", None
@@ -197,6 +220,33 @@ def rechnungsdatum_aus_text(text, vor=None):
         return None
     d = {f"{j}-{MONATE.index(m.lower().replace('ä', 'ae')) + 1:02d}-{int(t):02d}"
          for t, m, j in re.findall(rf"(?:^|\n)[ \t]*{re.escape(vor)},?[ \t]+(\d{{1,2}})\.[ \t]*(Januar|Februar|März|Maerz|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)[ \t]+(\d{{4}})", text, re.I)}
+    if len(d) != 1:
+        return None
+    tag = d.pop()
+    try:
+        date.fromisoformat(tag)
+    except ValueError:
+        return None
+    return tag
+
+
+def zeilen_datum(text, vor):
+    """Wie zeilenDatum im Erzeuger (Vorlage datumZeile, S03#1): genau ein „<Beschriftung> : TT-MM-JJJJ“, sonst None.
+    Positivliste: jedes Wort mit datum/date ausser der Beschriftung, Faelligkeits-, Versand- und Lieferdatum sperrt.
+    Die Beschriftung steht genau einmal mit Doppelpunkt und nur dort vor einer Zahl; das Datum muss es geben."""
+    vor = str(vor or "").strip()
+    if not vor:
+        return None
+    ort = re.escape(vor)
+    t = str(text or "")
+    erlaubt = {vor.lower(), "fälligkeitsdatum", "faelligkeitsdatum", "versanddatum", "lieferdatum"}
+    if any(m.group(0).lower() not in erlaubt for m in re.finditer(r"[^\W\d_]*(?:datum|date)[^\W\d_]*", t, re.I)):
+        return None
+    if len(re.findall(rf"(?<![^\W_]){ort}[ \t]*:", t)) != 1:
+        return None
+    if len(re.findall(rf"(?<![^\W_]){ort}[ \t]*:?[ \t]*\d", t)) != 1:
+        return None
+    d = {f"{j}-{m}-{tg}" for tg, m, j in re.findall(rf"(?<![^\W_]){ort}[ \t]*:[ \t]*(\d{{2}})-(\d{{2}})-(\d{{4}})(?![0-9])", t)}
     if len(d) != 1:
         return None
     tag = d.pop()
@@ -370,7 +420,9 @@ def datei_pruefen(name, xml, *, lieferanten, belege, buchungen, andere, heute=No
                 elif not b.get("xml") and (len(gesamt) > 1 or (gesamt and cent(gesamt.pop().replace(".", "").replace(",", ".")) != cent(b["brutto"]))):
                     fehler.append(f"{wer}: widerspruechliche Gesamtbetraege auf der Rechnung")
                 # Skontofrist nur ab belegtem Rechnungsdatum (Archiv oder ausgeschrieben im Text), nie ab dem Maileingang.
-                grund, frist = skonto_pruefen(text, b.get("rechnungsdatum") or rechnungsdatum_aus_text(text, vorlage.get("datumVor")), abzug, skonto_basis(text, cent(b["brutto"])) if b.get("xml") else cent(b["brutto"]), heute, teilbasis_sperrt=not b.get("xml"))
+                # Reihenfolge wie im Erzeuger: beschriftet, hinter dem Ort (datumVor), zuletzt die Zeile der Vorlage (datumZeile).
+                rdatum = b.get("rechnungsdatum") or rechnungsdatum_aus_text(text, vorlage.get("datumVor")) or zeilen_datum(text, vorlage.get("datumZeile"))
+                grund, frist = skonto_pruefen(text, rdatum, abzug, skonto_basis(text, cent(b["brutto"])) if b.get("xml") else cent(b["brutto"]), heute, teilbasis_sperrt=not b.get("xml"), vorlage=vorlage)
                 if abzug > cent(b["brutto"]) * SKONTO_MAX or genannt not in z["zweck"] or grund:
                     fehler.append(f"{wer}: Abzug {genannt} EUR nicht als Skonto belegt (Rechnung {b['brutto']:.2f}){': ' + grund if grund else ''}")
                 else:
