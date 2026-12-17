@@ -97,6 +97,15 @@
   if tpb_masswahl != blank
     assign tpb_aufraeumen = true
   endif
+  # Verlegeanfrage und Nachfrage-Einwilligung gelten nur, solange ihre Frage
+  # gestellt wird (Ware mit Verlegeservice bzw. reine Musterbestellung). Sonst
+  # bliebe z. B. "Verlegung: Angefragt" stehen und Flow setzte VERLEGUNG-ANGEFRAGT.
+  if tpb_verlegt != blank and tpb_verlegung == false
+    assign tpb_aufraeumen = true
+  endif
+  if tpb_nachfrage_wert != blank and tpb_nachfrage == false
+    assign tpb_aufraeumen = true
+  endif
   if tpb_frage == false
     if tpb_beratung != blank or tpb_zeit != blank or tpb_thema != blank
       assign tpb_aufraeumen = true

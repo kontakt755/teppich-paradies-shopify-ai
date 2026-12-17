@@ -45,7 +45,10 @@ const themeEvents = ['tp_farbe_gewaehlt', 'tp_masse_eingegeben', 'tp_muster_cta_
   'tp_in_den_warenkorb_konfiguriert', 'tp_lead_call', 'tp_lead_whatsapp', 'tp_lead_mail', 'tp_lead_form_submit',
   'tp_beratung_ja', 'tp_beratung_nein', 'tp_masspruefung_ja', 'tp_verlegung_angefragt', 'tp_newsletter_anmeldung_erfolg',
   'tp_ratgeber_cta_klick', 'tp_lead_form_open', 'tp_preisklasse_klick', 'tp_warenkorb_ansicht', 'tp_kasse_klick',
-  'tp_mass_gueltig', 'tp_endpreis_sichtbar'];
+  'tp_mass_gueltig', 'tp_endpreis_sichtbar', 'tp_rabattcode_eingegeben', 'tp_newsletter_anmeldung_abgeschickt',
+  'tp_bodenwissen_problem_gewaehlt', 'tp_bodenwissen_lexikon', 'tp_bodenwissen_rechner'];
+// tp_bodenwissen_suche und tp_bodenwissen_suche_leer (assets/tp-bodenwissen-suche.js) fehlen bewusst:
+// sie tragen den Freitext der Suche (begriff); Weitergabe an GA4 erst nach Freigabe.
 themeEvents.forEach(function (name) {
   analytics.subscribe(name, function (e) { gtag('event', name, Object.assign({}, e.customData || {}, { page_location: e.context.document.location.href })); });
 });

@@ -164,6 +164,31 @@ test('ohne Preis, ohne Laenge oder mit Vorbelegung wird nichts gemessen', () => 
   }
 });
 
+// T10#2: jedes tp_-Ereignis aus dem Funnel-Snippet wird abonniert und erreicht GA4.
+// tp-lead-events.liquid und die Suche (Freitext, Freigabe offen) gehoeren nicht dazu.
+test('Pixel abonniert jedes publish(tp_...) aus tp-funnel-events.liquid', () => {
+  const snippet = readFileSync(new URL('../../snippets/tp-funnel-events.liquid', import.meta.url), 'utf8');
+  const namen = [...new Set([...snippet.matchAll(/publish\('(tp_[a-z_]+)'/g)].map((m) => m[1]))];
+  assert.ok(namen.includes('tp_rabattcode_eingegeben') && namen.includes('tp_bodenwissen_rechner'));
+  const handler = {};
+  const el = { parentNode: { insertBefore() {} } };
+  const ctx = {
+    document: { createElement: () => ({}), head: { appendChild() {} }, getElementsByTagName: () => [el] },
+    init: { customerPrivacy: {}, context: { document: { location: { href: 'https://x/' } } } },
+    analytics: { subscribe: (name, fn) => { handler[name] = fn; } },
+  };
+  ctx.window = ctx;
+  vm.runInNewContext(quelle, ctx);
+  const fehlend = namen.filter((n) => typeof handler[n] !== 'function');
+  assert.deepEqual(fehlend, []);
+  handler.tp_rabattcode_eingegeben({ customData: { erfolg: false }, context: { document: { location: { href: 'https://x/cart' } } } });
+  const ev = Array.from(ctx.dataLayer, (a) => Array.from(a)).find((a) => a[0] === 'event' && a[1] === 'tp_rabattcode_eingegeben');
+  assert.equal(ev[2].erfolg, false);
+  // Freitext der Suche geht ohne Freigabe nicht an GA4.
+  assert.equal(handler.tp_bodenwissen_suche, undefined);
+  assert.equal(handler.tp_bodenwissen_suche_leer, undefined);
+});
+
 test('Pixel reicht Mass- und Preis-Ereignis an GA4 weiter', () => {
   for (const name of ['tp_mass_gueltig', 'tp_endpreis_sichtbar']) assert.match(quelle, new RegExp(`'${name}'`));
 });
