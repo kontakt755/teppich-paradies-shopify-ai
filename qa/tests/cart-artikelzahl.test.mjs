@@ -142,8 +142,8 @@ test('N: Flaechenzeile zeigt m² und behaelt den Mengenwaehler im Formular', () 
   const waehler = produkte.indexOf("render 'quantity-selector'");
   assert.ok(flaeche > 0 && flaeche < waehler, 'Flaeche steht vor dem Mengenwaehler');
   // Der Warenkorb verzweigt nicht selbst auf Flaechenware: Der Mengenwaehler
-  // (updates[] fuer den Checkout-Knopf) steht fuer jede Zeile im Formular,
-  // sonst verschoebe sich die Menge jeder folgenden Zeile.
+  // (updates[Zeilen-Key] fuer den Checkout-Knopf) steht fuer jede Zeile im
+  // Formular.
   assert.doesNotMatch(ohneKommentare(produkte), /preis_pro_001_qm/);
 
   const snippet = lies('snippets/tp-cart-flaeche.liquid');

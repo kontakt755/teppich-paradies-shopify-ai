@@ -171,7 +171,10 @@ test('H: Liquid-Seite kennt dieselben Property-Namen und Texte wie das JS', () =
   }
   assert.ok(liquid.includes('wird gemeinsam entfernt'));
   assert.ok(liquid.includes('data-tp-cart-gesperrt'), 'Sperrmarke fuer JS/CSS');
-  assert.match(liquid, /name="updates\[\]"/, 'feste Menge bleibt im Formular an ihrer Position');
+  // Frueher updates[] nach Reihenfolge - das verschob bei veralteter Seite die
+  // Menge in eine andere Zeile (T07#0). Jetzt ueber den Zeilen-Key.
+  assert.match(liquid, /name="updates\[\{\{ line_item\.key \}\}\]"/, 'feste Menge bleibt im Formular an ihrer Zeile');
+  assert.doesNotMatch(liquid, /name="updates\[\]"/);
 });
 
 test('I: cart-products.liquid bindet Sperre, Menge und Hinweis ein; Mengenwaehler bleibt im Formular', () => {
