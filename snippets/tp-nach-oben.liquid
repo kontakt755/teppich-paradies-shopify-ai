@@ -124,6 +124,14 @@
 
     window.addEventListener('scroll', planen, { passive: true });
     window.addEventListener('resize', planen, { passive: true });
+    // Die Kaufleiste kann erst spaeter erscheinen als die letzte Messung nach dem
+    // Scrollen (Tablet): jede Aenderung an einer Leiste misst neu.
+    if (window.MutationObserver) {
+      var waechter = new MutationObserver(planen);
+      document.querySelectorAll(LEISTEN).forEach(function (el) {
+        waechter.observe(el, { attributes: true, attributeFilter: ['class', 'data-stuck'] });
+      });
+    }
     pruefen();
 
     knopf.addEventListener('click', function () {

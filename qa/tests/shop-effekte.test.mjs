@@ -26,6 +26,8 @@ test('Nach-oben-Knopf: Button, 48 px, Label, Fokusring, Leisten-Ausweichen', () 
   for (const leiste of ['#tp-sticky', '.sticky-add-to-cart__bar', '.tp-cart-kasse']) {
     assert.ok(nachOben.includes(leiste), `Leiste ${leiste} fehlt`);
   }
+  assert.match(nachOben, /new MutationObserver\(planen\)/, 'misst neu, wenn eine Leiste spaeter erscheint');
+  assert.match(nachOben, /attributeFilter: \['class', 'data-stuck'\]/);
   assert.doesNotMatch(nachOben, /#c8102e|--tp-hauptaktion|--tp-preis/i, 'kein Rot');
   assert.doesNotMatch(nachOben, /font-size:\s*\d/, 'Schrift nur aus der Skala');
 });
