@@ -34,6 +34,7 @@
  *   npm run social -- takt            (alle 15 Minuten: Eingang pruefen, Faelliges veroeffentlichen)
  */
 
+import { anonymisiereAbsender } from '../lib/loeschfrist.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -441,6 +442,8 @@ async function main(argv) {
           const k = await holeKennzahlen(db, { env, dir });
           console.log(`Auswertung: ${k.gemessen} Messwerte, ${k.archiviert} archiviert${k.hinweis ? ` (${k.hinweis})` : ''}`);
         } catch (e) { console.log(`Auswertung ausgefallen: ${e.message}`); }
+        const anon = anonymisiereAbsender(db);
+        if (anon.length) console.log(`Absendernamen nach 90 Tagen entfernt: ${anon.length} Inhalt(e)`);
         sichereDatenbank(db, { dir });
         zeigeStatus(db, { highlights: highlightBericht(db, { stand: liesHighlightStand(dir) }) });
         break;
