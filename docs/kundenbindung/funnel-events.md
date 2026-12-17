@@ -23,7 +23,8 @@ Besuch -> Produkt angesehen -> Farbe gewaehlt -> Masse eingegeben
 | Farbe gewaehlt | `tp_farbe_gewaehlt` | dieses Snippet |
 | Masse eingegeben | `tp_masse_eingegeben` | dieses Snippet |
 | Maß gültig, Preis gesehen | `tp_mass_gueltig`, `tp_endpreis_sichtbar` | dieses Snippet, nur Kettelteppich und Rollenware |
-| Muster | `tp_muster_cta_klick`, `tp_muster_im_warenkorb` | dieses Snippet |
+| Muster | `tp_muster_cta_klick`, `tp_muster_seite_geoeffnet`, `tp_muster_farbkarte_gewaehlt`, `tp_muster_absenden_klick`, `tp_muster_absenden_scheitert`, `tp_muster_im_warenkorb` | dieses Snippet (Musterweg, siehe unten) |
+| Boden-Finder (Einstieg vor dem Produkt) | `tp_finder_start`, `tp_finder_ergebnis`, `tp_finder_anfrage` | `assets/tp-boden-finder.js` |
 | Beratung | `tp_lead_call`, `tp_lead_whatsapp`, `tp_lead_mail`, `tp_lead_contact_click`, `tp_lead_form_submit` | `tp-lead-events.liquid` |
 | Warenkorb | `product_added_to_cart` (Shopify Standard) + `tp_in_den_warenkorb_konfiguriert` | Shopify Standard + dieses Snippet |
 | Warenkorb-Pflege | `tp_warenkorb_ansicht` | Aufruf von `/cart` oder Oeffnen des Warenkorb-Drawers (`dialog:open`, Capture-Phase), nur bei nicht leerem Warenkorb | `page`, `korb` (`muster`\|`mass`\|`boden`\|`teppich`\|`zubehoer`\|`misch`, aus dem Produkttyp; `Service` zaehlt nicht), `zeilen`, `ort` (`seite`\|`drawer`) | Warenkorb (#2996) |
@@ -46,6 +47,13 @@ Besuch -> Produkt angesehen -> Farbe gewaehlt -> Masse eingegeben
 | `tp_endpreis_sichtbar` | Wie oben, und die Mitte des Preises im Rechner liegt unverdeckt im Fenster (geprüft nach 800 ms Ruhe). Der Preis in der Kaufleiste zählt nicht. Einmal je Rechner und Seitenaufruf | wie oben, keine Maße oder Beträge | Preis gesehen (#2996) |
 | `tp_muster_cta_klick` | Klick auf einen Link zu `/pages/muster`, den Muster-Knopf (`tp-muster-cta.liquid`) oder den Muster-Link im Rollenware-Rechner (`data-muster-link`) | `page`, `product_handle`, `ort` (`leiste` = Knopf „Muster“ in der Kaufleiste unten, sonst `seite`) | Muster |
 | `tp_muster_im_warenkorb` | erfolgreiches `/cart/add.js` im Musterkonfigurator (`tp:muster-warenkorb`), Uebergabe per sessionStorage an `/cart`, nur mit Analyse-Einwilligung (siehe Risiken) | `page`, `anzahl` (hinzugefuegte Farben) | Muster |
+| `tp_muster_seite_geoeffnet` | Aufruf der Musterseite (`[data-tp-sample-checkout]`), einmal je Seitenaufruf, nur mit Analyse-Einwilligung | `page`, `herkunft` (`direkt`\|`extern`\|`startseite`\|`produktseite`\|`kategorie`\|`warenkorb`\|`muster`\|`sonstige`, nur ein Wort aus dem Referrer-Pfad), `product_handle` (aus `?produkt=`, fehlt ohne gueltigen Wert) | Muster (Musterweg, Dez. 2026) |
+| `tp_muster_farbkarte_gewaehlt` | Farbkarte auf der Musterseite angetippt und dadurch gewaehlt (`tp:muster-farbkarte`); Abwahl und Vorauswahl aus `?farbe=` zaehlen nicht | `page`, `product_handle`, `position` (Nummer der Karte, ab 1), `anzahl_ausgewaehlt` (nach der Wahl) | Muster |
+| `tp_muster_absenden_klick` | Absenden-Knopf mit mindestens einer Farbe (`tp:muster-absenden`), vor dem Pruefen des Warenkorbs | `page`, `product_handle`, `anzahl_muster` | Muster |
+| `tp_muster_absenden_scheitert` | Absenden scheitert oder die Grenze greift (`tp:muster-scheitert`) | `page`, `product_handle`, `grund` (`grenze`\|`fehler`\|`sonstiges`), `stelle` (`absenden`\|`karte`), `anzahl_muster` | Muster |
+| `tp_finder_start` | Boden-Finder gestartet (`melden()` in `assets/tp-boden-finder.js`) | `page`, `art` | Finder (seit 17.12.2026 im Pixel, vorher in GA4 nie angekommen) |
+| `tp_finder_ergebnis` | Ergebnisliste des Finders gezeigt | `page`, `art`, `farbe`, `optik`, `budget_modus`, `raum_angabe`, `treffer`, `gezeigt` (Filterwahlen, kein Freitext) | Finder |
+| `tp_finder_anfrage` | Beratungsanfrage des Finders abgeschickt (nur Wahlen, keine Formularinhalte) | `page`, `art`, `weg`, `herkunft` | Finder |
 | `tp_in_den_warenkorb_konfiguriert` | erfolgreicher Warenkorbzugang eines Rechners auf einer Produktseite (`tp:rechner-warenkorb` aus laengen inkl. Laeufer, einfassung, rollware, paket, wunschmass; zubehoer: `cart:update` des Theme-Formulars mit eingetragener Variante und Menge) | `page`, `product_handle`, `rechner` (laengen\|einfassung\|rollware\|paket\|wunschmass\|zubehoer) | Warenkorb (Zusatzkontext) |
 | `tp_rabattcode_eingegeben` | `submit` auf dem Rabattcode-Formular im Warenkorb | `page`, `erfolg` (true\|false\|unknown) | Warenkorb-Pflege |
 | `tp_newsletter_anmeldung_abgeschickt` | `submit` auf `form[data-tp-newsletter-form]` | `page`, `quelle` (`data-tp-newsletter-quelle`) | Newsletter |
@@ -60,6 +68,57 @@ Alle `tp_`-Ereignisse tragen `intern: '1'`, wenn das Geraet einmal `?tp_intern=1
 Die Seite meldet dazu `tp_intern_sitzung` (`wert` 1/0); das Custom Pixel merkt es sich und setzt `intern` auf
 `tp_bestellung_typ` und `sample_order`. add_to_cart, begin_checkout und purchase kommen von der
 Google-&-YouTube-App und tragen es nicht: Testkauf = `tp_bestellung_typ` mit `intern` 1, gleiche `transaction_id`.
+
+## Musterweg: vier Ereignisse (Dezember 2026)
+
+Zwischen dem Klick auf „Muster“ und `tp_muster_im_warenkorb` gab es nur `page_view`;
+ohne Zwischenschritte war nicht zu erklaeren, wo Handy-Kunden im Musterweg abspringen
+(52 % gegen 89 % haengt am falschen Nenner). Neu, in dieser Reihenfolge:
+
+1. `tp_muster_seite_geoeffnet` - Musterseite offen, mit `herkunft` und `product_handle`.
+2. `tp_muster_farbkarte_gewaehlt` - eine Farbe gewaehlt (`position`, `anzahl_ausgewaehlt`).
+3. `tp_muster_absenden_klick` - Absenden gedrueckt (`anzahl_muster`).
+4. `tp_muster_absenden_scheitert` - Absenden gescheitert oder Grenze erreicht (`grund`: `grenze` = Grenze der Musterzahl, `fehler` = Warenkorb-Zugang abgelehnt oder Netzwerkfehler, `sonstiges` = z. B. Farbe liegt inzwischen schon im Warenkorb; `stelle`: `karte` = Tipp auf eine wegen der Grenze gesperrte Karte, einmal je Seitenaufruf; `absenden` = beim Absenden).
+
+Aufbau: `assets/tp-sample-checkout.js` meldet nur per `document.dispatchEvent` (`tp:muster-farbkarte`,
+`tp:muster-absenden`, `tp:muster-scheitert`), jeder Aufruf in `try/catch`; das Absenden
+wird nie verzoegert oder blockiert. `snippets/tp-funnel-events.liquid` hoert zu, uebernimmt
+nur Felder einer festen Liste in festen Formen (Handle `[a-z0-9-]`, ganze Zahl bis 999,
+Aufzaehlung) und sendet mit der bestehenden `publish`-Funktion. **Strenger als die uebrigen
+Ereignisse:** gesendet wird nur, wenn `Shopify.customerPrivacy.analyticsProcessingAllowed()`
+im Moment des Ereignisses „ja“ sagt; ohne Einwilligung geht weder an
+`Shopify.analytics.publish` noch an `dataLayer` etwas. Keine neuen Cookies oder
+Speicherwerte. Kein Personenbezug: kein Referrer-Volltext (nur das Wort `herkunft`), kein
+Farbname, keine E-Mail, Adresse oder Name. Test: `qa/tests/tp-funnel-musterweg.test.mjs`.
+
+**Zahlen vor dem 17.12.2026 sind nicht vergleichbar:** Die vier Ereignisse gibt es erst ab
+dem Livegang; fuer die Zeit davor existiert nur `page_view`. Der Nenner „Musterseite
+geoeffnet“ gilt nur fuer Kunden mit Analyse-Einwilligung, `page_view` in GA4 zaehlt
+dagegen auch ohne (Consent Mode). Beide Zahlen deshalb nie unmittelbar teilen; Vergleiche
+innerhalb der neuen Ereignisse (Seite geoeffnet -> Farbkarte -> Absenden -> im Warenkorb)
+sind sauber. Ein erneutes Laden der Seite (auch das automatische Neuladen beim Zurueck
+aus dem Browser-Cache) zaehlt als neuer Aufruf.
+
+**GA4 (Hinweis, Einrichtung macht jemand anders):** Das Pixel reicht `customData`
+komplett weiter. Damit die Werte in Berichten und Trichtern erscheinen, muessen sie in GA4
+als benutzerdefinierte Dimensionen (Bereich Ereignis) angelegt werden: `herkunft`,
+`product_handle`, `grund`, `stelle`; dazu aus bestehenden Ereignissen `quelle` (Newsletter),
+`rechner`, `ort`. Zahlen (`position`, `anzahl_ausgewaehlt`, `anzahl_muster`, Finder:
+`treffer`, `gezeigt`) als benutzerdefinierte Messwerte. Das Custom Pixel im Admin muss
+mit dem Inhalt von `domains/marketing/tp-funnel-pixel.js` neu gespeichert werden, sonst
+kommen die Ereignisse nicht in GA4 an.
+
+## Boden-Finder: drei Ereignisse im Pixel (Dezember 2026)
+
+`assets/tp-boden-finder.js` (`melden()`) sendet `tp_finder_start`, `tp_finder_ergebnis` und
+`tp_finder_anfrage` schon laenger, sie standen aber nicht in der Liste `themeEvents` des
+Pixels - in GA4 gab es 0 Zeilen (Oktober bis Dezember). Seit der Aufnahme in
+`domains/marketing/tp-funnel-pixel.js` kommen sie an; **Zahlen davor existieren nicht.**
+Parameter sind ausschliesslich Filterwahlen: `art`, `farbe`, `optik`, `budget_modus`
+(`qm`\|`ohne`), `raum_angabe` (`masse`\|`flaeche`\|`keine`), `treffer`, `gezeigt`, `weg`,
+`herkunft`; kein Freitext, kein Personenbezug (nicht die Formularfelder der Anfrage). Der
+Finder sendet unveraendert ohne eigene Einwilligungspruefung; die Datenschutz-Einstellung
+des Pixels entscheidet.
 
 ## Custom Pixel (fertig zum Einfuegen)
 

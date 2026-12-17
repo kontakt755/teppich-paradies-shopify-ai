@@ -17,6 +17,13 @@ Muster **nicht** als Umsatz werten, kein doppeltes `purchase`, UTMs erhalten.
   neu (M5): `tp_beratung_ja`, `tp_beratung_nein`, `tp_masspruefung_ja`,
   `tp_verlegung_angefragt`.
 
+**Nachtrag 17.12.2026:** Neu in `themeEvents` (massgeblich ist `tp-funnel-pixel.js`, diese Liste
+unten zieht nach): `tp_muster_seite_geoeffnet`, `tp_muster_farbkarte_gewaehlt`,
+`tp_muster_absenden_klick`, `tp_muster_absenden_scheitert` (Musterweg) sowie `tp_finder_start`,
+`tp_finder_ergebnis`, `tp_finder_anfrage` (Boden-Finder, kamen in GA4 nie an). Parameter und
+Vergleichbarkeit: `docs/kundenbindung/funnel-events.md`. Im Admin muss der Inhaber den Code
+des Pixels neu speichern; vorher kommen die Ereignisse nicht in GA4.
+
 ## Zuordnung Theme-Event → Sollname (Auftrag § 26)
 
 | Soll | Quelle |
@@ -135,7 +142,9 @@ function istMuster(li) {
 // Theme-Events 1:1 weiterreichen
 const themeEvents = ['tp_farbe_gewaehlt','tp_masse_eingegeben','tp_muster_cta_klick','tp_muster_im_warenkorb',
   'tp_in_den_warenkorb_konfiguriert','tp_lead_call','tp_lead_whatsapp','tp_lead_mail','tp_lead_form_submit',
-  'tp_beratung_ja','tp_beratung_nein','tp_masspruefung_ja','tp_verlegung_angefragt','tp_newsletter_anmeldung_erfolg'];
+  'tp_beratung_ja','tp_beratung_nein','tp_masspruefung_ja','tp_verlegung_angefragt','tp_newsletter_anmeldung_erfolg',
+  'tp_muster_seite_geoeffnet','tp_muster_farbkarte_gewaehlt','tp_muster_absenden_klick','tp_muster_absenden_scheitert',
+  'tp_finder_start','tp_finder_ergebnis','tp_finder_anfrage'];
 themeEvents.forEach((name) => analytics.subscribe(name, (e) => gtag('event', name, e.customData || {})));
 
 // Kauf: Muster getrennt vom Warenkauf. KEIN zweites purchase senden – das

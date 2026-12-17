@@ -13,6 +13,9 @@
   tp_muster_im_warenkorb, tp_in_den_warenkorb_konfiguriert,
   tp_rabattcode_eingegeben, tp_newsletter_anmeldung_abgeschickt,
   tp_newsletter_anmeldung_erfolg, tp_ratgeber_cta_klick, tp_preisklasse_klick.
+  Musterweg (Dezember 2026): tp_muster_seite_geoeffnet, tp_muster_farbkarte_gewaehlt,
+  tp_muster_absenden_klick, tp_muster_absenden_scheitert - nur mit Analyse-Einwilligung,
+  Felder nur aus fester Liste; Beschreibung in docs/kundenbindung/funnel-events.md.
   tp_preisklasse_klick (w-609 Punkt 3, 09.12.2026): Tipp auf eine Kachel der
   Preisklassen (sections/tp-preisklassen.liquid) oder "Alle Preise zeigen";
   klasse = Name der Kachel bzw. "alle", abwahl = Kachel war schon gewaehlt.
@@ -332,6 +335,65 @@
     }, { capture: true, passive: true });
     // Auf der Musterseite die Einwilligungs-API vorab laden, damit sie beim Erfolg des Zugangs da ist.
     if (document.querySelector('[data-sample-submit]')) mitEinwilligungsApi(function () {});
+    // Musterweg (Dezember 2026): vier Ereignisse zwischen Muster-Klick und tp_muster_im_warenkorb.
+    // tp_muster_seite_geoeffnet (herkunft, product_handle), tp_muster_farbkarte_gewaehlt (product_handle, position,
+    // anzahl_ausgewaehlt), tp_muster_absenden_klick (product_handle, anzahl_muster), tp_muster_absenden_scheitert
+    // (product_handle, grund, stelle, anzahl_muster). Strenger als die uebrigen Ereignisse: gesendet wird nur mit
+    // Analyse-Einwilligung. Es werden nur Felder einer festen Liste in festen Formen weitergegeben (Handle, kleine
+    // ganze Zahl, Aufzaehlung) - nie Freitext, nie Adresse oder Name. Ein Fehler hier darf den Musterweg nie stoeren.
+    function musterWert(art, v) {
+      if (art === 'h') return typeof v === 'string' && /^[a-z0-9-]{1,100}$/.test(v) ? v : null;
+      if (art === 'n') return typeof v === 'number' && v >= 0 && v <= 999 && v === Math.floor(v) ? v : null;
+      if (Array.isArray(art)) return art.indexOf(v) !== -1 ? v : null;
+      return null;
+    }
+    function musterMelden(name, felder, detail) {
+      try {
+        var payload = {};
+        for (var k in felder) {
+          if (!Object.prototype.hasOwnProperty.call(felder, k)) continue;
+          var w = musterWert(felder[k], detail && detail[k]);
+          if (w !== null) payload[k] = w;
+        }
+        mitEinwilligungsApi(function () {
+          try { if (analyseErlaubt()) publish(name, payload); } catch (e) {}
+        });
+      } catch (e) {}
+    }
+    var MUSTER = {
+      'tp:muster-farbkarte': ['tp_muster_farbkarte_gewaehlt', { product_handle: 'h', position: 'n', anzahl_ausgewaehlt: 'n' }],
+      'tp:muster-absenden': ['tp_muster_absenden_klick', { product_handle: 'h', anzahl_muster: 'n' }],
+      'tp:muster-scheitert': ['tp_muster_absenden_scheitert', { product_handle: 'h', grund: ['grenze', 'fehler', 'sonstiges'], stelle: ['karte', 'absenden'], anzahl_muster: 'n' }]
+    };
+    Object.keys(MUSTER).forEach(function (typ) {
+      document.addEventListener(typ, function (event) {
+        try { musterMelden(MUSTER[typ][0], MUSTER[typ][1], event && event.detail); } catch (e) {}
+      }, { passive: true });
+    });
+    // Herkunft grob aus dem Referrer: nur ein Wort, nie die Adresse.
+    function musterHerkunft() {
+      try {
+        var m = /^https?:\/\/([^\/?#]+)(\/[^?#]*)?/i.exec(String(document.referrer || ''));
+        if (!m) return 'direkt';
+        var loc = window.location;
+        var eigen = String(loc.host || String(loc.origin || '').replace(/^https?:\/\//, '')).toLowerCase();
+        if (!eigen || m[1].toLowerCase() !== eigen) return 'extern';
+        var p = (m[2] || '/').toLowerCase();
+        if (p === '/') return 'startseite';
+        if (/^\/products\//.test(p)) return 'produktseite';
+        if (/^\/collections\//.test(p)) return 'kategorie';
+        if (/^\/cart/.test(p)) return 'warenkorb';
+        if (/^\/pages\/muster/.test(p)) return 'muster';
+        return 'sonstige';
+      } catch (e) { return 'direkt'; }
+    }
+    try {
+      if (document.querySelector('[data-tp-sample-checkout]')) {
+        musterMelden('tp_muster_seite_geoeffnet',
+          { herkunft: ['direkt', 'extern', 'startseite', 'produktseite', 'kategorie', 'warenkorb', 'muster', 'sonstige'], product_handle: 'h' },
+          { herkunft: musterHerkunft(), product_handle: new URLSearchParams(window.location.search).get('produkt') });
+      }
+    } catch (e) {}
     // Einmalig beim Laden (Snippet nahe am Ende von layout/theme.liquid, DOM bereits geparst).
     try {
       var erfolgEl = document.querySelector('[data-tp-newsletter-erfolg]');
