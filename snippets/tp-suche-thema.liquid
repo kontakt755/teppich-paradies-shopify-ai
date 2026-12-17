@@ -63,6 +63,38 @@
     endif
   endfor
 
+  # Flor-Begriffe (Vorschlag B, 2026-12-17): nur Teppichboden. "hochflor teppich"
+  # meint den Wohnteppich und bleibt bei der normalen Suche.
+  assign tp_st_flor_ok = true
+  if tp_st_text contains 'teppich' and tp_st_text contains 'teppichboden'
+    assign tp_st_flor_ok = true
+  elsif tp_st_text contains 'teppich'
+    assign tp_st_flor_ok = false
+  endif
+  if tp_st_flor_ok
+    assign tp_st_woerter = 'velours' | split: ','
+    for tp_st_wort in tp_st_woerter
+      if tp_st_text contains tp_st_wort
+        assign tp_st_kategorien = 'teppichboden-velours'
+        break
+      endif
+    endfor
+    assign tp_st_woerter = 'schlinge' | split: ','
+    for tp_st_wort in tp_st_woerter
+      if tp_st_text contains tp_st_wort
+        assign tp_st_kategorien = 'teppichboden-schlinge'
+        break
+      endif
+    endfor
+    assign tp_st_woerter = 'hochflor' | split: ','
+    for tp_st_wort in tp_st_woerter
+      if tp_st_text contains tp_st_wort
+        assign tp_st_kategorien = 'teppichboden-hochflor'
+        break
+      endif
+    endfor
+  endif
+
   if tp_st_kategorien != ''
     assign tp_st_k_liste = ''
     assign tp_st_erste = ''
