@@ -256,6 +256,39 @@ test('#26 Versandbestaetigung: Teillieferung der Fussleiste zeigt die versandte 
   assert.match(voll, /<li>Gekettelte Fußleiste – 6 cm \(12 m\)<\/li>/);
 });
 
+// U01: Zwei gleiche Meterware-/Raummass-Stuecke fasst Shopify zu einer Zeile zusammen (Warenkorb "2 × 12,00 m²").
+const qmProd = (h) => ({ metafields: { custom: { preis_pro_001_qm: h } } });
+const meterZeile = (quantity, product = qmProd(false), b = '400 cm', l = '300 cm') => ({ title: 'Testvelours Teppichboden', quantity, variant_title: 'Sand / 400 cm',
+  properties: P({ Art: 'Meterware', Rollenbreite: b, 'Gewünschte Länge': l, 'Fläche (aufgerundet)': '12,00 m²' }), ...(product ? { product } : {}) });
+const raumZeile = (quantity, product = qmProd(true), b = '365 cm', l = '302 cm') => ({ title: 'Testvelours Raummaß', quantity, variant_title: 'Sand / 400 cm',
+  properties: P({ Art: 'Raummaß', 'Ihre Breite': b, 'Aus Rolle': '400 cm', 'Gewünschte Länge': l, 'Fläche': '11,02 m²' }), ...(product ? { product } : {}) });
+
+test('U01 Bestellbestaetigung: zusammengefasste gleiche Masszeile zeigt die Stueckzahl, sonst 1', async () => {
+  const out = await eng.parseAndRender(standardListe, { line_items: [
+    { ...meterZeile(24), title: 'A' },
+    { ...meterZeile(25, qmProd(false), '400 cm', '625 cm'), title: 'B' },
+    { ...meterZeile(13), title: 'C' },
+    { ...meterZeile(12), title: 'D' },
+    { ...raumZeile(2204), title: 'E' },
+    { ...raumZeile(1102), title: 'F' },
+    { ...raumZeile(2204, qmProd({ value: true })), title: 'G' },
+    { ...meterZeile(24, null), title: 'H' },
+    { ...raumZeile(1200, null, '400 cm', '300 cm'), title: 'I' },
+  ] });
+  assert.equal(out, '[A × 2][B × 1][C × 1][D × 1][E × 2][F × 1][G × 2][H × 1][I × 1]');
+});
+
+test('U01 Versandbestaetigung: zusammengefasste gleiche Masszeile nennt die versandten Stuecke', async () => {
+  const zeile = async (versandt, z) => (await eng.parseAndRender(versand, vctx([{ quantity: versandt, line_item: z }]))).match(/<li>(.*?)<\/li>/)[1];
+  assert.equal(await zeile(24, meterZeile(24)), '2 × Testvelours Teppichboden – Sand / 400 cm (400 × 300 cm, 12,00 m²)');
+  assert.equal(await zeile(12, meterZeile(24)), '1 × Testvelours Teppichboden – Sand / 400 cm (400 × 300 cm, 12,00 m²)', 'Teillieferung');
+  assert.equal(await zeile(13, meterZeile(13)), '1 × Testvelours Teppichboden – Sand / 400 cm (400 × 300 cm, 12,00 m²)', 'kein Vielfaches');
+  assert.equal(await zeile(24, meterZeile(24, null)), '1 × Testvelours Teppichboden – Sand / 400 cm (400 × 300 cm, 12,00 m²)', 'ohne Produkt');
+  assert.equal(await zeile(2204, raumZeile(2204)), '2 × Testvelours Raummaß – Sand / 400 cm (365 × 302 cm, 11,02 m²)');
+  assert.equal(await zeile(1102, raumZeile(2204)), '1 × Testvelours Raummaß – Sand / 400 cm (365 × 302 cm, 11,02 m²)');
+  assert.equal(await zeile(1200, raumZeile(1200, null, '400 cm', '300 cm')), '1 × Testvelours Raummaß – Sand / 400 cm (400 × 300 cm, 11,02 m²)', 'ohne Produkt keine m²-Rechnung');
+});
+
 // ---- Musterkasten in der Versandbestaetigung: am 06.12.2026 entfernt (w-275, brachte 0 Sitzungen)
 const mfl = (sku, title, variant_title, props = {}, handle = '') => ({ quantity: 1, line_item: { sku, title, variant_title, properties: P(props), product: { handle }, variant: { metafields: {} } } });
 

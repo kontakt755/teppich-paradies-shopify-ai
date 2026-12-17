@@ -184,6 +184,28 @@ test('pakete: je 25, Rollback setzt alte Werte zurueck oder loescht', () => {
   assert.equal(p.rollbackLoeschen.length, 27);
 });
 
+test('paketeSchreiben: Paketordner enthaelt nur die Dateien des aktuellen Laufs', async () => {
+  const { paketeSchreiben } = await import('../../scripts/teppich-basis-daten.mjs');
+  const os = await import('node:os');
+  const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'tbd-pakete-'));
+  const diff = (n, mitFeld) => Array.from({ length: n }, (_, i) => ({ id: i + 1, handle: `h${i}`, soll: { v: 1, gruppe: 'weich' }, ist: mitFeld ? { v: 1, gruppe: 'robust' } : null }));
+  try {
+    fs.writeFileSync(path.join(ordner, 'notiz.txt'), 'bleibt');
+    paketeSchreiben(ordner, diff(120, false));
+    fs.writeFileSync(path.join(ordner, 'ergebnis-1.json'), '{}');
+    assert.ok(fs.existsSync(path.join(ordner, 'setzen-5.json')));
+    assert.ok(fs.existsSync(path.join(ordner, 'rollback-loeschen.json')));
+    // Naechster Lauf: 30 Abweichungen, alle mit Feld - kein setzen-3..5, kein rollback-loeschen mehr
+    const { weg } = paketeSchreiben(ordner, diff(30, true));
+    assert.ok(weg.includes('setzen-5.json') && weg.includes('rollback-loeschen.json') && weg.includes('ergebnis-1.json'));
+    assert.deepEqual(fs.readdirSync(ordner).sort(), ['diff.json', 'loeschen.graphql', 'notiz.txt', 'rollback-setzen-1.json', 'rollback-setzen-2.json', 'setzen-1.json', 'setzen-2.json', 'setzen.graphql']);
+    // Lauf ohne Abweichungen: keine ausfuehrbaren Pakete mehr im Ordner
+    const leer = paketeSchreiben(ordner, []);
+    assert.equal(leer.p, null);
+    assert.ok(!fs.readdirSync(ordner).some((f) => /^(rollback-)?setzen-\d+\.json$/.test(f)));
+  } finally { fs.rmSync(ordner, { recursive: true, force: true }); }
+});
+
 test('argumente: Standard-Kollektionen, Fehler bei Unbekanntem', () => {
   assert.deepEqual(argumente([]).kollektionen, KOLLEKTIONEN);
   assert.deepEqual(argumente(['--handles', 'a, b']).handles, ['a', 'b']);

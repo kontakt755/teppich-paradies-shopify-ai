@@ -167,8 +167,8 @@ function tpAngebotBerechnen(vorgang, stamm) {
       melde('offen', 'Verlegung mit Dämmunterlage gewählt, aber kein Dämmunterlage-Artikel angegeben', name);
     }
 
-    // Regel 8: Silikon bei Vinyl/Designbelag
-    if (cfg.designbelag) {
+    // Regel 8: Silikon bei Vinyl/Designbelag; ausdruecklich eingetragene Mengen bei jeder Bodenart
+    if (cfg.designbelag || r.silikon) {
       var s = r.silikon;
       if (!s) {
         melde('offen', 'Silikon an Türzargen/Anschlüssen/Randbereichen prüfen (Regel 8)', name);
@@ -400,8 +400,10 @@ function tpAngebotBerechnen(vorgang, stamm) {
     if (!gruppen[g]) gruppen[g] = { bodenart: ba, art: art, raeume: [] };
     gruppen[g].raeume.push(x);
     var fix = x.raum.fixierung;
-    if (K.bodenarten[ba].art === 'rolle' && (art === 'lose' || art === 'band') && !fix) {
-      melde('offen', 'Fixierung bei Rollenware zusätzlich prüfen/anbieten (Regel 4)', x.name);
+    if (K.bodenarten[ba].art === 'rolle' && (art === 'lose' || art === 'band') && fix !== 'nein') {
+      // Ohne Aktion gibt es keine Fixier-Zusatzposition; TB-020/PVC-020 sind volle Verlegepositionen.
+      if (fix === 'optional') melde('offen', 'Optionale Fixierung ohne Aktion nicht automatisch angesetzt – als optionale Zusatzposition erfassen (Regel 4)', x.name);
+      else melde('offen', 'Fixierung bei Rollenware zusätzlich prüfen/anbieten (Regel 4)', x.name);
     }
   });
   Object.keys(gruppen).forEach(function (g) {
@@ -440,7 +442,7 @@ function tpAngebotBerechnen(vorgang, stamm) {
         position(K.artikel.aktionKlettband, { menge: x.netto, kategorie: 'fixierung', bezug: x.name, details: det });
       } else if (art === 'lose' || art === 'aktion') {
         if (fix === 'optional') position(K.artikel.aktionFixierung, { menge: x.netto, kategorie: 'fixierung', bezug: x.name, details: det, optional: true });
-        else if (!fix) melde('offen', 'Fixierung bei Rollenware zusätzlich prüfen/anbieten (Regel 4)', x.name);
+        else if (fix !== 'nein') melde('offen', 'Fixierung bei Rollenware zusätzlich prüfen/anbieten (Regel 4)', x.name);
       } else {
         melde('konflikt', 'Verlegeart „' + art + '“ ist bei aktiver 649-€-Aktion nicht über eine vorhandene Zusatzposition abbildbar – Vorgabe nötig', x.name);
       }

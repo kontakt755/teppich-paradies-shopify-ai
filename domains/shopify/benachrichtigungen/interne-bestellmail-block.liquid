@@ -430,6 +430,14 @@
             endif
             if line.quantity < tp_mp_grenze
               assign tp_mp_status = 'abweichung'
+            elsif tp_mp_masse == '' and tp_mp_soll > 0
+              # Dasselbe Mass zweimal im Warenkorb: Shopify macht daraus eine Zeile.
+              # Glattes Vielfaches = mehrere Stuecke, sonst bliebe eins ungeschnitten.
+              assign tp_mp_rest = line.quantity | modulo: tp_mp_soll
+              assign tp_mp_stueck = line.quantity | divided_by: tp_mp_soll | floor
+              if tp_mp_rest == 0 and tp_mp_stueck > 1
+                assign tp_mp_status = 'mehrfach'
+              endif
             endif
           endif
         elsif tp_mp_wm_einzel != '' or tp_mp_wm_breite != ''
@@ -795,6 +803,8 @@
         elsif tp_mp_status == 'zu-gross'
           assign tp_mp_gross = true
           assign tp_mp_rot = true
+        elsif tp_mp_status == 'mehrfach'
+          assign tp_mp_rot = true
         endif
       -%}
       <tr>
@@ -814,6 +824,7 @@
         <td style="padding:6px;border:1px solid #d8d6d2;{% if tp_mp_rot %}background:#fde8e8;{% endif %}">
           {% case tp_mp_status %}
             {% when 'ok' %}<span style="color:#1d6b35;">passt</span><br><span style="color:#6b6b6b;font-size:12px;">Soll {{ tp_mp_soll_art }} {{ tp_mp_soll }} {{ tp_mp_einheit }}</span>
+            {% when 'mehrfach' %}<strong style="color:#a62020;">{{ tp_mp_stueck }} STÜCK à {{ tp_mp_w }} × {{ tp_mp_l }} cm</strong><br><span style="font-size:12px;">{{ tp_mp_stueck }}-mal zuschneiden, je Stück {{ tp_mp_soll }} {{ tp_mp_einheit }}</span>
             {% when 'abweichung' %}<strong style="color:#a62020;">MENGE ZU KLEIN</strong><br><span style="font-size:12px;">bestellt {{ line.quantity }}, zum Maß gehören {{ tp_mp_soll_art }} {{ tp_mp_soll }} {{ tp_mp_einheit }}</span>
             {% when 'zu-gross' %}<strong style="color:#a62020;">MENGE ZU GROSS</strong><br><span style="font-size:12px;">bestellt {{ line.quantity }}, zum Zuschnitt gehören genau {{ tp_mp_soll }} {{ tp_mp_einheit }}</span>
             {% when 'fehlt' %}<strong style="color:#a62020;">Maßangabe fehlt</strong><br><span style="font-size:12px;">„Länge je Stück“ fehlt – Zuschnitt beim Kunden erfragen</span>
