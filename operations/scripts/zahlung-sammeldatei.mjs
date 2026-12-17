@@ -41,7 +41,7 @@ import { belegeOrdner, berlinTag, istPdf, istEigen, pdfTextLesen } from '../lib/
 import { pdfAnalyse } from './belege-monat.mjs';
 import { auszugLesen } from '../lib/belege-bank.mjs';
 import { nurFehlende } from '../lib/lexware-umsaetze.mjs';
-import { konfigPruefen, auswaehlen, painBauen, pruefliste, umsatzPdfLesen, tagPlus, mailInhalt, lastschriftFazit } from '../lib/zahlung-sammeldatei.mjs';
+import { pdfRechnungPruefen, pdfTextGlaetten, konfigPruefen, auswaehlen, painBauen, pruefliste, umsatzPdfLesen, tagPlus, mailInhalt, lastschriftFazit } from '../lib/zahlung-sammeldatei.mjs';
 import { lesePostfach, postfachPfad } from '../lib/nachfass-versand.mjs';
 import { sendeMail } from '../lib/smtp.mjs';
 import { auswahlSchluessel, drucklisteHtml, liesEntwurf, schreibeEntwurf, laufWoche, berlin, auszugZuAlt, entwurfAus, euro, wortFreigabe } from '../lib/zahlung-freigabe.mjs';
@@ -73,23 +73,26 @@ export function layoutText(pfad) {
   return r.status === 0 ? String(r.stdout || '') : '';
 }
 
-const ANDERE_WAEHRUNG = /[$£¥]|\b(?:USD|GBP|CHF|SFr|PLN|CZK|DKK|SEK|NOK|HUF|TRY|JPY|Franken|Dollar|Pfund|Zloty|Kronen)\b/i;
-// Der zweite Text wird nicht uebernommen; nennt er so etwas, entscheidet ein Mensch.
-const VON_HAND = /gutschrift|storno|korrektur|lastschrift|einzug|eingezogen|abgebucht|bezahlt|beglichen|dankend|erhalten|vorkasse|anzahlung/i;
+const ANDERE_WAEHRUNG = /[$£¥]|\b(?:USD|GBP|CHF|SFr|PLN|CZK|DKK|SEK|NOK|HUF|TRY|JPY|Franken|Dollar|Zloty|Kronen)\b/i;
 
 /**
- * Der zweite Leser bestaetigt nur die Waehrung, wenn Betrag und Nummer im Archiv stehen und allein sie fehlt. Er muss
- * genau diesen Betrag mit EUR direkt daneben nennen, und kein Text (auch nicht die Texterkennung) eine andere Waehrung.
- * Uebernommen wird nur diese eine Zeile, nie Nummer, Datum oder Bedingungen. Sonst bleibt alles wie ohne ihn (UNKLAR).
+ * Der zweite Leser bestaetigt nur die Waehrung, wenn Betrag und Nummer im Archiv stehen und allein sie fehlt. Sein Text
+ * muss dafuer allein die ganze Rechnungspruefung bestehen (IBAN, Nummer, Betrag, Zahlungsart, Gutschrift, Skonto) und den
+ * Archivbetrag mit EUR direkt daneben nennen; kein Text darf eine andere Waehrung, einen anderen Betrag oder Skonto
+ * nennen, das der erste nicht kennt. Uebernommen wird nur die Betragszeile. Sonst bleibt es wie ohne ihn (UNKLAR).
  */
-export function mitZweitleser(text, archiv, pfad, layout) {
+export function mitZweitleser(text, archiv, pfad, layout, lieferant) {
   const ohne = { text, waehrung: archiv.waehrung };
-  if (archiv.waehrung || !archiv.nummer || !(archiv.brutto > 0) || pdfTextLesen(text).waehrung) return ohne;
-  const zweiter = layout(pfad);
-  if ([text, zweiter].some(t => ANDERE_WAEHRUNG.test(t)) || VON_HAND.test(zweiter) || pdfTextLesen(zweiter).brutto !== archiv.brutto) return ohne;
+  if (archiv.waehrung || !archiv.nummer || !(archiv.brutto > 0)) return ohne;
+  const eins = pdfTextLesen(pdfTextGlaetten(text));
+  if (eins.waehrung || eins.betragMehrdeutig || (eins.brutto !== null && eins.brutto !== archiv.brutto)) return ohne;
+  const zweiter = pdfTextGlaetten(layout(pfad));
+  if ([text, zweiter].some(t => ANDERE_WAEHRUNG.test(t)) || pdfTextLesen(zweiter).brutto !== archiv.brutto) return ohne;
+  if (/skonto/i.test(zweiter) && !/skonto/i.test(text)) return ohne;
+  if (pdfRechnungPruefen({ ...archiv, text: zweiter, waehrung: 'EUR' }, lieferant).status !== 'ok') return ohne;
   const [ganz, rest] = archiv.brutto.toFixed(2).split('.');
   const betrag = `${ganz.replace(/\B(?=(\d{3})+$)/g, '\\.?')},${rest}`;
-  if (!new RegExp(`(?<![\\d.,-])(?<!-\\s)(?:(?:€|\\bEUR) ?${betrag}(?![\\d-])|${betrag} ?(?:€|EUR\\b))`).test(zweiter)) return ohne;
+  if (!new RegExp(`(?<![\\d.,−–—-])(?<![−–—-]\\s)(?:(?:€|\\bEUR) ?${betrag}(?![\\d−–—-])|${betrag} ?(?:€|EUR\\b|Euro\\b))`).test(zweiter)) return ohne;
   return { text: `${text}\nRechnungsbetrag: ${archiv.brutto.toFixed(2).replace('.', ',')} EUR`, waehrung: 'EUR' };
 }
 
@@ -129,10 +132,10 @@ function belegeLesen(privat, lieferanten, pdf, ocr = ocrText, layout = layoutTex
           const pdfPfad = path.join(ordner, b.datei);
           const roh = b.pdfLesbar && fs.existsSync(pdfPfad) ? String(pdf(fs.readFileSync(pdfPfad))?.text || '') : '';
           // Ohne Betrag im Archiv steht er meist nur im Bild: dann ebenfalls Texterkennung.
-          const archiv = { brutto: b.brutto ?? null, waehrung: b.waehrung || null, nummer: b.rechnungsnummer || null };
+          const archiv = { brutto: b.brutto ?? null, waehrung: b.waehrung || null, nummer: b.rechnungsnummer || null, datum: tag || null, rechnungsdatum: b.rechnungsdatum || null };
           const mitBild = roh && mitOcr(roh, lieferanten[b.anbieterSchluessel].iban, pdfPfad, ocr, b.brutto == null);
-          const gelesen = mitBild ? mitZweitleser(mitBild, archiv, pdfPfad, layout) : { text: '', waehrung: archiv.waehrung };
-          belege.push({ schluessel: b.anbieterSchluessel, datei: b.datei, xml: null, pdf: { ...archiv, ...gelesen, datum: tag || null, rechnungsdatum: b.rechnungsdatum || null } });
+          const gelesen = mitBild ? mitZweitleser(mitBild, archiv, pdfPfad, layout, lieferanten[b.anbieterSchluessel]) : { text: '', waehrung: archiv.waehrung };
+          belege.push({ schluessel: b.anbieterSchluessel, datei: b.datei, xml: null, pdf: { ...archiv, ...gelesen } });
           continue;
         }
         // Fehlt in der XML das Empfaengerkonto, darf es im PDF derselben Mail stehen (nur bei Bedarf gelesen).
