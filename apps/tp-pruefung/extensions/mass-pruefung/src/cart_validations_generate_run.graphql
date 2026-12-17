@@ -1,0 +1,20 @@
+query CartValidationsInput {
+  cart {
+    lines {
+      id
+      quantity
+      masse: attribute(key: "Maße") { value }
+      masseFest: attribute(key: "_Maße") { value }
+      gruppe: attribute(key: "_Gruppe") { value }
+      zuTeppich: attribute(key: "Zu Teppich") { value }
+      merchandise {
+        __typename
+        ... on ProductVariant {
+          product {
+            istMass: hasAnyTag(tags: ["teppich-nach-mass"])
+          }
+        }
+      }
+    }
+  }
+}
