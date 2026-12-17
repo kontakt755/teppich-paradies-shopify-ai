@@ -50,3 +50,17 @@ test('neue Rohdatei ersetzt den Analysecache; Aggregate enthalten keine Kundenda
   fs.writeFileSync(datei, JSON.stringify({ orders: [{ id: 'unvollstaendig' }] }));
   assert.equal(api.kundenMusterwirkung().verfuegbar, false, 'semantisch defekt ist nicht echte Null');
 });
+
+test('nur Inhaber erhält aggregierte Werte der Gewinnrechnung', t => {
+  const { api, datei } = umgebung(t);
+  const o = { id: 'muster-geheim', customer: { id: 'kunde-geheim' }, createdAt: '2026-09-01T10:00:00Z',
+    displayFinancialStatus: 'PAID', lineItems: { nodes: [{ sku: 'TP-MUSTER-TEST', quantity: 1 }] } };
+  fs.writeFileSync(datei, JSON.stringify({ orders: [o], exportiertAm: '2026-10-22T10:00:00Z' }));
+  let aufrufe = 0;
+  api.onlineshopGewinn = () => { aufrufe++; return { musterBasis: { kosten: () => 2.5, kaeufe: new Map() } }; };
+  for (const rolle of [null, { rolle: 'team' }]) assert.doesNotMatch(JSON.stringify(api.kundenMusterwirkung(rolle)), /musterkosten|rohertrag|geheim/i);
+  assert.equal(aufrufe, 0);
+  const r = api.kundenMusterwirkung({ rolle: 'inhaber' });
+  assert.equal(r.kohorten[0].fenster[0].musterkosten, 2.5);
+  assert.doesNotMatch(JSON.stringify(r), /geheim/);
+});
