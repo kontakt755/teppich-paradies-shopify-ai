@@ -227,7 +227,7 @@ async function main(argv) {
       }
 
       case 'freigeben': {
-        const b = freigeben(db, Number(rest[0]), { von: typeof flags.von === 'string' ? flags.von : 'Inhaber (Kommandozeile)', geplantAm: typeof flags.am === 'string' ? flags.am : null });
+        const b = freigeben(db, Number(rest[0]), { von: typeof flags.von === 'string' ? flags.von : 'Inhaber (Kommandozeile)', geplantAm: typeof flags.am === 'string' ? flags.am : null, nurZukunft: true });
         console.log(`Beitrag #${b.id} freigegeben, erscheint ${zeit(b.geplant_am)}`);
         break;
       }
@@ -452,7 +452,9 @@ async function main(argv) {
       // Alle 15 Minuten: neue Uploads pruefen und Faelliges veroeffentlichen.
       case 'takt': {
         // 20 Minuten Abstand: ein Upload, der gerade laeuft, wird nicht halb geprueft.
-        const wa = uebernimmWhatsApp(db, { env, dir });
+        // Ein Fehler beim Uebernehmen (etwa volle Platte) darf Eingang und Veroeffentlichen nicht aufhalten.
+        let wa = null;
+        try { wa = uebernimmWhatsApp(db, { env, dir }); } catch (e) { console.log(`${new Date().toISOString()} whatsapp: Übernahme abgebrochen: ${e.message}`); }
         if (wa?.neuerFehler) console.log(`${new Date().toISOString()} whatsapp: ${wa.fehler}`);
         const eingang = verarbeiteEingang(db, { dir, mindestAlterMs: 20 * 60 * 1000 });
         planeOffene(db, { dir });

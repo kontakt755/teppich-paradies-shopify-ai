@@ -220,7 +220,7 @@ export function erstelleZentrale({ db, env = process.env, dir = socialDir(), anm
       if (!darfFreigeben) throw new HttpFehler(403, 'Freigeben und Ändern macht der Inhaber.');
       const id = Number(m[1]); const body = await liesJson(req);
       if (m[2] === 'bearbeiten') bearbeiten(db, id, body, { von: wer });
-      if (m[2] === 'freigeben') { if (body.text !== undefined || body.plattformen || body.geplantAm) bearbeiten(db, id, body, { von: wer }); freigeben(db, id, { von: wer }); }
+      if (m[2] === 'freigeben') { if (body.text !== undefined || body.plattformen || body.geplantAm) bearbeiten(db, id, body, { von: wer }); freigeben(db, id, { von: wer, nurZukunft: true }); }
       if (m[2] === 'verwerfen') verwerfen(db, id, { von: wer, grund: body.grund });
       if (m[2] === 'zurueck') zurueckholen(db, id, { von: wer });
       return sende(res, 200, { ok: true, beitrag: beitragAnsicht(db, db.beitrag(id)) });

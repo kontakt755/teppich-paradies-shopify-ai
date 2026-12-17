@@ -266,7 +266,11 @@ export async function veroeffentlicheFaellige(db, { env = process.env, jetzt = n
   for (const beitrag of faellig) {
     const ueberfaellig = (jetzt.getTime() - new Date(beitrag.geplant_am).getTime()) / STUNDE;
     if (ueberfaellig > 36 && !trocken) {
-      db.beitragAendern(beitrag.id, { status: BEITRAG_STATUS.FREIGABE, geplant_am: null, fehler: 'Termin verpasst (System war nicht erreichbar) – bitte neu freigeben.' });
+      // Ruecksetzungen nur auf dem gelesenen Stand: hat die Zentrale ihn inzwischen geaendert, gilt ihr Stand.
+      if (!db.geplantAendernWennUnveraendert(beitrag.id, beitrag.aktualisiert, { status: BEITRAG_STATUS.FREIGABE, geplant_am: null, fehler: 'Termin verpasst (System war nicht erreichbar) – bitte neu freigeben.' })) {
+        bericht.uebersprungen.push(beitrag.id);
+        continue;
+      }
       db.ereignis('publisher', 'termin-verpasst', `beitrag:${beitrag.id}`);
       bericht.zurueck.push(beitrag.id);
       continue;
@@ -304,7 +308,10 @@ export async function veroeffentlicheFaellige(db, { env = process.env, jetzt = n
     }
     if (sperren.length) {
       if (!trocken) {
-        db.beitragAendern(beitrag.id, { status: BEITRAG_STATUS.FREIGABE, fehler: `Nach der Freigabe gesperrt: ${sperren.join(' · ')}` });
+        if (!db.geplantAendernWennUnveraendert(beitrag.id, beitrag.aktualisiert, { status: BEITRAG_STATUS.FREIGABE, fehler: `Nach der Freigabe gesperrt: ${sperren.join(' · ')}` })) {
+          bericht.uebersprungen.push(beitrag.id);
+          continue;
+        }
         db.ereignis('publisher', 'gesperrt', `beitrag:${beitrag.id}`, { sperren });
       }
       bericht.zurueck.push(beitrag.id);
@@ -314,7 +321,10 @@ export async function veroeffentlicheFaellige(db, { env = process.env, jetzt = n
     const dateien = beitrag.medien.map(m => ({ datei: medienPfad(m.pfad, dir), relativ: m.pfad, art: m.art }));
     const fehlt = dateien.find(d => !fs.existsSync(d.datei));
     if (fehlt) {
-      if (!trocken) db.beitragAendern(beitrag.id, { status: BEITRAG_STATUS.FEHLER, fehler: `Bilddatei fehlt: ${path.basename(fehlt.datei)}` });
+      if (!trocken && !db.geplantAendernWennUnveraendert(beitrag.id, beitrag.aktualisiert, { status: BEITRAG_STATUS.FEHLER, fehler: `Bilddatei fehlt: ${path.basename(fehlt.datei)}` })) {
+        bericht.uebersprungen.push(beitrag.id);
+        continue;
+      }
       bericht.fehler.push({ id: beitrag.id, meldung: 'Bilddatei fehlt' });
       continue;
     }
@@ -325,8 +335,10 @@ export async function veroeffentlicheFaellige(db, { env = process.env, jetzt = n
       continue;
     }
 
-    // Ab hier gehoert der Beitrag diesem Lauf - oder einem anderen, dann Finger weg.
-    if (!db.beanspruche(beitrag.id)) { bericht.uebersprungen.push(beitrag.id); continue; }
+    // Ab hier gehoert der Beitrag diesem Lauf - oder einem anderen, dann Finger weg. Ebenso, wenn ihn die
+    // Zentrale seit dem Lesen der Liste geaendert hat (Text, Plattformen, Termin): dann gilt im naechsten
+    // Takt der frische Stand.
+    if (!db.beanspruche(beitrag.id, beitrag.aktualisiert)) { bericht.uebersprungen.push(beitrag.id); continue; }
     const { ergebnis, fehler, fertig } = await veroeffentliche(meta.client, {
       beitrag, dateien, texte: texteFuer(beitrag), bisher: beitrag.ergebnis ?? {}, produktTags,
       merke: stand => db.beitragAendern(beitrag.id, { ergebnis: stand }),

@@ -40,6 +40,10 @@ test('Rollenware mit Raummass: nur wenn alle regulaeren Varianten reduziert sind
   assert.equal(rabattSichtbar(p(mf, nurRaum), HEUTE), false);
   const mitOpc = [...beide, v('1.00', null, ['opc-123'], true, 'opc-123')];
   assert.equal(rabattSichtbar(p(mf, mitOpc), HEUTE), true, 'Rechnervarianten zaehlen nicht');
+  // Wie tp-rabatt-sichtbar ("== blank or <="): Wunschmass ohne Vergleichspreis ist nicht reduziert
+  const ohneVergleich = [v('30.00', '35.00', ['Grau', '400 cm']), v('40.00', null, ['Grau', 'Wunschmaß'])];
+  assert.equal(rabattSichtbar(p(mf, ohneVergleich), HEUTE), false);
+  assert.equal(plan([{ ...p(mf, ohneVergleich), id: 'w' }], { heute: HEUTE }).setzen.length, 0, 'kein Tag angebot ohne sichtbaren Rabatt');
 });
 
 test('Sonderposten sind nie ein Angebot', () => {

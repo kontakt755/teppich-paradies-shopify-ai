@@ -324,8 +324,16 @@ export async function laufzettelLauf({ dir, jetzt = new Date(), trocken = false,
     }
     // PDF noch nicht gelesen (Postfach-Abruf fehlgeschlagen): naechster Lauf versucht es erneut.
     if (!z.nr && !texte[b.id] && deps.holePdfTexte && jetzt.getTime() - Date.parse(b.aufgenommenAm || b.datum) < 2 * TAG_MS) continue;
-    reg.belege[b.id] = { ergebnis: z.nr ? 'zugeordnet' : 'offen', nr: z.nr || null, quelle: z.quelle || null, grund: z.grund || null, am: jetzt.toISOString() };
+    // zettel 'offen': bei Schalter an steht der Zettel aus, bis reg.auftraege[nr] gesetzt ist (siehe unten).
+    reg.belege[b.id] = { ergebnis: z.nr ? 'zugeordnet' : 'offen', nr: z.nr || null, quelle: z.quelle || null, grund: z.grund || null, am: jetzt.toISOString(), zettel: z.nr && aktiv ? 'offen' : undefined };
     if (z.nr) { bericht.zugeordnet += 1; if (!ausAb.has(z.nr)) ausAb.set(z.nr, b); } else bericht.offen.push(`${b.betreff?.slice(0, 50) || b.id}: ${z.grund}`);
+  }
+  // AB-Zettel aus frueheren Laeufen, die nicht durchkamen (Dropbox-Fehler, mehr als ZETTEL_JE_LAUF faellig):
+  // erneut als Anlass "ab", bis der Auftrag im Register steht. Zuordnungen bei Schalter aus loesen nichts aus.
+  for (const [id, x] of Object.entries(reg.belege)) {
+    const termin = jeNr.get(x.nr);
+    if (x.ergebnis === 'zugeordnet' && x.zettel === 'offen' && x.nr && !reg.auftraege[x.nr] && !ausAb.has(x.nr)
+      && !(termin?.start && termin.start.slice(0, 10) <= heute)) ausAb.set(x.nr, { id });
   }
 
   // Faellige Zettel: aus AB (sofort) oder Kalender (vorlauf Tage vor dem Termin)

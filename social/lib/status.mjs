@@ -51,7 +51,8 @@ const INHALT_WEGE = {
 const BEITRAG_WEGE = {
   FREIGABE: ['GEPLANT', 'VERWORFEN'],
   GEPLANT: ['IN_ARBEIT', 'FREIGABE', 'VERWORFEN', 'FEHLER'],
-  IN_ARBEIT: ['VEROEFFENTLICHT', 'GEPLANT', 'FREIGABE', 'FEHLER'],
+  // Kein Weg zurueck in die Freigabe: den Beitrag haelt der Publisher (siehe IN_ARBEIT oben).
+  IN_ARBEIT: ['VEROEFFENTLICHT', 'GEPLANT', 'FEHLER'],
   FEHLER: ['GEPLANT', 'FREIGABE', 'VERWORFEN'],
   VEROEFFENTLICHT: ['ARCHIV'],
   ARCHIV: [],

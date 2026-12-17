@@ -13,6 +13,7 @@
  * Kein Bot, kein Versand: der WhatsApp-Knopf oeffnet nur eine fertige Nachricht.
  */
 import { lieferwegVon } from './lieferweg.mjs';
+import { kalendertag } from './kalendertage.mjs';
 
 /** Ab dieser kuerzeren Seite geht ein Teppich per Spedition (gleiche Grenze wie beim Kettler). */
 export const SPEDITION_AB_CM = 200;
@@ -88,7 +89,9 @@ export function absprachestand(auftrag, statusAlle = {}, termin = null, heute = 
     gemeldet: Boolean(t.gemeldet),
   };
   const fertig = schritte.termin && schritte.gemeldet;
-  const ab = seit && String(seit).slice(0, 10) > STARTTAG ? seit : STARTTAG;
+  // Gezaehlt ab dem Berliner Kalendertag der Bestellung (wie heute), nicht ab dem UTC-Tag: 23:30 Z ist hier schon morgen.
+  const tag = seit ? kalendertag(seit) : '';
+  const ab = tag && tag > STARTTAG ? tag : STARTTAG;
   const alterTage = heute ? Math.max(0, tageZwischen(ab, heute)) : 0;
   return {
     orderId: String(auftrag.id), orderName: auftrag.name || null,

@@ -73,6 +73,18 @@ test('KI scheitert dreimal: ein Hinweis ohne Link, danach Ruhe', async () => {
   assert.equal(a.meldungen[0].url, undefined);
 });
 
+test('Telegram dreimal gestoert: Nachricht bleibt sichtbar (Bericht, spaetere Erinnerung)', async () => {
+  const a = aufbau([ev(1, roh(KUNDE, 'Haben Sie Sisal?', 'm1'))]);
+  const gestoert = { melde: async () => { throw new Error('Telegram nicht erreichbar'); } };
+  for (let i = 2; i < 6; i++) await a.lauf(T0 + i * RUHE_MS, gestoert);
+  assert.equal(a.aufrufe.filter(x => x.pfad === '/link').length, 3, 'nach drei Versuchen ist Schluss');
+  assert.deepEqual(offeneFuerBericht(a.privat, new Date(T0 + 10 * RUHE_MS)), { zeilen: [{ zeile: 'WhatsApp von 11:00 Uhr: noch nicht angesehen, Antwort liegt bereit' }] });
+  await a.lauf(T0 + ERINNERN_MS + 1);
+  assert.equal(a.meldungen.length, 1);
+  assert.match(a.meldungen[0].text, /^Noch offen: WhatsApp auf der 0176 von 11:00 Uhr/);
+  assert.equal(a.meldungen[0].url, 'https://w.test/a/abc');
+});
+
 test('Rueckfall auf die zweite KI; Stammdaten-Nummern werden verschachtelt gefunden', async () => {
   const chat = { nachrichten: [{ zeit: T0, name: null, text: 'Hallo' }] };
   const e = await entwerfe(chat, { jetzt: T0, ki: [['a', async () => 'kein json'], ...ki('Hallo zurueck')] });

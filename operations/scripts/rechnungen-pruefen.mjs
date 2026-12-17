@@ -106,13 +106,21 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
   // frueheren Laeufen, die noch keine Mail hatten (Schalter spaeter eingeschaltet).
   const alle = { ...ablage.rechnungen, ...neu };
   let gemeldet = 0;
+  let mailFehler = null;
   if (schreiben && einst.mailAnVerkauf && einst.verkaufAn) {
     const pf = lesePostfach(postfachPfad(privat));
     const ab = jetzt.getTime() - MAIL_NACHHOLEN_TAGE * TAG_MS;
     for (const e of Object.values(alle).filter(x => x.ergebnis === 'abweichung' && !x.gemeldetAm && Date.parse(x.eingang) >= ab)) {
       if (!pf.zugang) break;
       const m = rechnungMail(e);
-      await senden(pf.zugang, { von: { name: pf.zugang.absenderName, adresse: pf.zugang.absender }, an: [einst.verkaufAn], betreff: m.betreff, text: m.text });
+      try {
+        await senden(pf.zugang, { von: { name: pf.zugang.absenderName, adresse: pf.zugang.absender }, an: [einst.verkaufAn], betreff: m.betreff, text: m.text });
+      } catch (err) {
+        // Abbrechen, aber die Ergebnisse unten trotzdem schreiben: schon gesendete Mails bleiben vermerkt und gehen
+        // nicht noch einmal raus; der Rest kommt beim naechsten Lauf.
+        mailFehler = String(err?.message || err);
+        break;
+      }
       e.gemeldetAm = jetzt.toISOString();
       gemeldet += 1;
     }
@@ -123,12 +131,12 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
   fs.mkdirSync(path.dirname(pfad), { recursive: true, mode: 0o700 });
   const daten = {
     version: 1, rechnungen: alle,
-    laeufe: [...ablage.laeufe, { am: jetzt.toISOString(), ...zahlen, gemeldet }].slice(-LAEUFE_MAX),
+    laeufe: [...ablage.laeufe, { am: jetzt.toISOString(), ...zahlen, gemeldet, ...(mailFehler ? { mailFehler } : {}) }].slice(-LAEUFE_MAX),
   };
   const temp = `${pfad}.${process.pid}.tmp`;
   fs.writeFileSync(temp, `${JSON.stringify(daten, null, 1)}\n`, { mode: 0o600 });
   fs.renameSync(temp, pfad);
-  return { ...zahlen, gemeldet };
+  return { ...zahlen, gemeldet, ...(mailFehler ? { mailFehler } : {}) };
 }
 
 function argWert(args, name) {

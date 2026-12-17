@@ -155,3 +155,41 @@ test('Dropbox-Fehler: nichts im Register, naechster Lauf versucht erneut', async
   const reg = JSON.parse(fs.readFileSync(registerPfad(dir), 'utf8'));
   assert.equal(reg.auftraege.AG408, undefined);
 });
+
+test('Dropbox-Fehler beim AB-Zettel: naechster Lauf holt ihn mit Anlass ab nach', async () => {
+  // vorlaufTage 5: der Kalenderweg greift fuer AG408 (17.12.) noch nicht, nur die AB kann den Zettel ausloesen.
+  const dir = privatMit({ einst: { aktiv: true, kalenderIcs: ['k'], ab: '2026-12-01', vorlaufTage: 5 }, belege: { b2: BELEGE.b2 } });
+  const d = deps([]); d.dropbox.dateianfrage = async () => { throw new Error('503'); };
+  const r1 = await laufzettelLauf({ dir, jetzt: JETZT, deps: d });
+  assert.ok(r1.fehler.some(f => f.startsWith('AG408')));
+  let reg = JSON.parse(fs.readFileSync(registerPfad(dir), 'utf8'));
+  assert.equal(reg.belege.b2.nr, 'AG408');
+  assert.equal(reg.auftraege.AG408, undefined);
+
+  const log = [];
+  const r2 = await laufzettelLauf({ dir, jetzt: new Date('2026-12-08T10:00:00Z'), deps: deps(log) });
+  assert.deepEqual(r2.neu, ['AG408']);
+  assert.ok(log.includes('ordner /Aufträge/2026/AG408 Hahn'));
+  assert.ok(log.some(l => l.startsWith('mail [LAUFZETTEL] AG408 · Hahn')));
+  reg = JSON.parse(fs.readFileSync(registerPfad(dir), 'utf8'));
+  assert.equal(reg.auftraege.AG408.status, 'gesendet');
+  assert.equal(reg.auftraege.AG408.anlass, 'ab');
+  assert.equal(reg.auftraege.AG408.beleg, 'b2');
+
+  // Danach kein zweiter Zettel.
+  const log3 = [];
+  await laufzettelLauf({ dir, jetzt: new Date('2026-12-08T11:00:00Z'), deps: deps(log3) });
+  assert.deepEqual(log3, []);
+});
+
+test('Zuordnung aus einem Lauf mit Schalter aus loest nach dem Einschalten keinen AB-Zettel aus', async () => {
+  const einst = { kalenderIcs: ['k'], ab: '2026-12-01', vorlaufTage: 5 };
+  const dir = privatMit({ einst, belege: { b2: BELEGE.b2 } });
+  await laufzettelLauf({ dir, jetzt: JETZT, deps: deps([]) });
+  assert.equal(JSON.parse(fs.readFileSync(registerPfad(dir), 'utf8')).belege.b2.nr, 'AG408');
+  fs.writeFileSync(einstellungenPfad(dir), JSON.stringify({ ...einst, aktiv: true }));
+  const log = [];
+  const r = await laufzettelLauf({ dir, jetzt: new Date('2026-12-08T10:00:00Z'), deps: deps(log) });
+  assert.deepEqual(r.neu, []);
+  assert.deepEqual(log, []);
+});

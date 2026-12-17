@@ -2584,7 +2584,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Postfach-Abgleich VOR dem Versand. Ohne Postfach (nur in der Probe moeglich) gibt es nichts zu suchen.
       if (pf.zugang) {
         let abgleich;
-        const suchen = () => postfachAbgleich({ zugang: pf.zugang, sendungen: versand.sendungen, ...(nachfassPostfachLesen ? { lesen: nachfassPostfachLesen } : {}) });
+        // Das Suchfenster reicht bis zur aeltesten Sendung im Protokoll, auch nach einer langen Pause des Laufs.
+        const suchen = () => postfachAbgleich({ zugang: pf.zugang, sendungen: versand.sendungen, jetzt, ...(nachfassPostfachLesen ? { lesen: nachfassPostfachLesen } : {}) });
         try {
           try {
             abgleich = await suchen();
@@ -2646,15 +2647,24 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Bestellung+Stufe+Zeit): "Jetzt senden" im Dienst schreibt waehrend des Laufs in dieselbe Datei - dessen
       // Eintraege (auch "sendet" mit unklarem Ausgang) sind die Sperre gegen eine zweite Mail und duerfen nicht verschwinden.
       const eigene = [];
+      // Nachgetragene fremde Eintraege (z. B. von "Jetzt senden"): Status, den der Lauf zuletzt in der Datei sah.
+      // Hat ihn inzwischen jemand anders geaendert ("fehler", "gesendet"), schreibt der Lauf ihn nicht mehr ueber.
+      const fremdGesehen = new Map();
       let ersterVersand = null;
       const sichern = ({ lauf = null } = {}) => {
         if (probe) return;
         const frisch = leseVersand(versandPfad(dir));
-        for (const eintrag of eigene) {
+        for (const eintrag of [...eigene]) {
           const i = frisch.sendungen.findIndex(s => s && (eintrag.id
             ? s.id === eintrag.id
             : !s.id && String(s.orderId) === String(eintrag.orderId) && s.stufe === eintrag.stufe && s.am === eintrag.am));
+          if (fremdGesehen.has(eintrag) && i >= 0 && frisch.sendungen[i].status !== fremdGesehen.get(eintrag)) {
+            eigene.splice(eigene.indexOf(eintrag), 1);
+            fremdGesehen.delete(eintrag);
+            continue;
+          }
           if (i >= 0) frisch.sendungen[i] = eintrag; else frisch.sendungen.push(eintrag);
+          if (fremdGesehen.has(eintrag)) fremdGesehen.set(eintrag, eintrag.status);
         }
         if (ersterVersand && !frisch.ersterVersandAm) frisch.ersterVersandAm = ersterVersand;
         if (lauf) {
@@ -2677,12 +2687,23 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const vorher = schonVerschickt(versand, e.orderId, e.stufe);
         if (vorher) {
           // Mail ging schon raus, nur der Zeitleisten-Schritt fehlt (Abbruch im letzten Lauf): nachtragen, nicht neu senden.
+          // Ein frischer "sendet"-Eintrag ohne unklaren Ausgang ist ein Versand, der gerade laeuft ("Jetzt senden" im
+          // Dienst wartet noch auf den Mailserver): liegen lassen, sonst stuende eine Nachfrage zweimal in der Zeitleiste.
+          if (!eigene.includes(vorher) && vorher.status === 'sendet' && !vorher.unklar && jetzt.getTime() - Date.parse(vorher.am) < 15 * 60_000) {
+            ergebnis.uebersprungen.push({ ...kurz, grund: 'Versand läuft gerade' });
+            continue;
+          }
           if (probe) { ergebnis.nachgetragen.push({ ...kurz, am: vorher.am }); continue; }
           try {
             // Blieb beim Versand die Antwort des Mailservers aus, steht das auch in der Zeitleiste (#2651).
             await schrittSetzen(e, vorher.betreff || STUFE_LABEL[e.stufe], vorher.unklar ? ' – Zustellung unklar, bitte im Postfach nachsehen' : '');
-            vorher.status = 'vermerkt';
-            if (!eigene.includes(vorher)) eigene.push(vorher);
+            if (eigene.includes(vorher)) vorher.status = 'vermerkt';
+            else {
+              // Fremder Eintrag: nur eine Kopie uebernehmen und den gelesenen Status merken (sichern()).
+              const kopie = { ...vorher, status: 'vermerkt' };
+              fremdGesehen.set(kopie, vorher.status);
+              eigene.push(kopie);
+            }
             ergebnis.nachgetragen.push({ ...kurz, am: vorher.am });
           } catch (err) {
             ergebnis.fehler.push({ ...kurz, fehler: `Zeitleiste nicht nachgetragen: ${err?.message || err}` });

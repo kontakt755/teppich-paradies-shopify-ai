@@ -250,8 +250,24 @@ export function oeffne(datei = dbPfad(), { jetzt = () => new Date() } = {}) {
      * Nimmt einen geplanten Beitrag in Arbeit - in einer einzigen Anweisung, damit
      * von zwei gleichzeitigen Laeufen genau einer gewinnt. true = dieser Lauf hat ihn.
      */
-    beanspruche(id) {
-      const r = sql.prepare('UPDATE beitrag SET status = ?, aktualisiert = ? WHERE id = ? AND status = ?').run(BEITRAG_STATUS.IN_ARBEIT, iso(jetzt()), id, BEITRAG_STATUS.GEPLANT);
+    beanspruche(id, stand = null) {
+      // Mit `stand` (gelesenes `aktualisiert`): nur, wenn seit dem Lesen niemand den Beitrag geaendert hat -
+      // sonst ginge ein alter Text, alte Plattformen oder ein alter Termin hinaus.
+      const r = stand == null
+        ? sql.prepare('UPDATE beitrag SET status = ?, aktualisiert = ? WHERE id = ? AND status = ?').run(BEITRAG_STATUS.IN_ARBEIT, iso(jetzt()), id, BEITRAG_STATUS.GEPLANT)
+        : sql.prepare('UPDATE beitrag SET status = ?, aktualisiert = ? WHERE id = ? AND status = ? AND aktualisiert = ?').run(BEITRAG_STATUS.IN_ARBEIT, iso(jetzt()), id, BEITRAG_STATUS.GEPLANT, stand);
+      return Number(r.changes) === 1;
+    },
+    /**
+     * Aendert einen geplanten Beitrag nur, wenn er seit dem Lesen (`stand` = `aktualisiert`) unveraendert
+     * GEPLANT ist - in einer Anweisung. true = geaendert. Fuer Ruecksetzungen des Publishers.
+     */
+    geplantAendernWennUnveraendert(id, stand, felder) {
+      if (felder.status) pruefeBeitragWechsel(BEITRAG_STATUS.GEPLANT, felder.status);
+      const f = rein('beitrag', { ...felder, aktualisiert: iso(jetzt()) });
+      const namen = Object.keys(f);
+      const r = sql.prepare(`UPDATE beitrag SET ${namen.map(n => `${n} = ?`).join(', ')} WHERE id = ? AND status = ? AND aktualisiert = ?`)
+        .run(...namen.map(n => f[n]), id, BEITRAG_STATUS.GEPLANT, stand);
       return Number(r.changes) === 1;
     },
     /** Beitraege, die seit `seit` in Arbeit haengen - ein abgebrochener Lauf. */

@@ -413,8 +413,9 @@ function abweichungenPosition(r, a, abText) {
     aus.push({ position: r.text, art: hinweis ? 'zuschlag-hinweis' : 'preis', ab: r2(pa), rechnung: r2(pr), differenz: diffPreis, menge: r.menge });
   }
   // Weniger als bestaetigt ist eine Teillieferung; mehr kostet Geld. Zuschnitt-Rundung: 0,5 %.
+  // Mehrmenge zum AB-Preis: ein hoeherer Preis steckt schon in der Preisabweichung (ueber die ganze Menge).
   if (r.menge > a.menge * 1.005 + 0.01) {
-    aus.push({ position: r.text, art: 'menge', ab: a.menge, rechnung: r.menge, differenz: r2((r.menge - a.menge) * pr) });
+    aus.push({ position: r.text, art: 'menge', ab: a.menge, rechnung: r.menge, differenz: r2((r.menge - a.menge) * pa) });
   }
   return aus;
 }

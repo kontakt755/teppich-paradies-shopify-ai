@@ -46,6 +46,20 @@ test('Erkennung: Restposten ja, normale Ware, Muster, Eigenleistung, Einzelstuec
   assert.deepEqual(f[0].positionen.map(p => p.lineItemId), ['a', 'f']);
 });
 
+test('Erkennung: Rollen-Komponente eines Bundles (Bestandsabgang) wird nicht zum Schneiden geschickt', async t => {
+  const teppich = position({ lineItemId: 'k1', sku: 'TPR0001-VOR-KETTEL', titel: 'Testteppich Kettelteppich nach Maß' });
+  const komponente = position({ lineItemId: 'k2', sku: 'TPR0001-VOR-ROLLE', titel: 'Testrolle – Restposten, 400 cm', menge: 8, kundenmenge: '8 Stk.', ausfuehrung: [], masspruefung: { status: 'bestand', hinweis: 'Bestandsabgang – nicht separat zuschneiden' } });
+  const f = zuschnittFaelle({ daten: { verfuegbar: true, zeilen: [zeile('o1', '#T1', [teppich, komponente])] }, jetzt: JETZT });
+  assert.deepEqual(f[0].positionen.map(p => p.lineItemId), ['k1']);
+  // Eine direkt verkaufte Restrolle (ohne Bundle) bleibt dabei.
+  assert.deepEqual(zuschnittFaelle({ daten: { verfuegbar: true, zeilen: [zeile('o1', '#T1', [position({ masspruefung: { status: 'ok' } })])] }, jetzt: JETZT })[0].positionen.length, 1);
+  const u = umgebung(t, { zeilen: [zeile('o1', '#T1', [teppich, komponente])] });
+  await u.lauf();
+  assert.equal(u.mails.length, 1);
+  assert.doesNotMatch(u.mails[0].betreff, /weitere/);
+  assert.equal(leseAufgaben(ladenAufgabenPfad(u.dir)).length, 1);
+});
+
 test('Erkennung: Storno, unbezahlt, Test, schon zugeschnitten und raus nie', () => {
   const p = position();
   const daten = { verfuegbar: true, zeilen: [

@@ -95,6 +95,17 @@ test('Bewerten mit Status vom Dienst: kein Scan, kein Fortschritt, Problem, Avis
   assert.equal(bewerte(mit({ zustand: 'zugestellt', zugestelltAm: '2026-12-08T09:00:00Z' }), { jetzt: am('2026-12-20') }).zustand, 'zugestellt');
 });
 
+test('GEL: kein erster Scan erst nach dem regulaeren Abholtag (Abholauftrag gilt schon als Uebergabe)', () => {
+  // Abholauftrag Donnerstag 16:00, die Spedition holt am Freitag ab; die GEL-Seite zeigt bis dahin „Sendung wird abgeholt“.
+  const gel = sendung({ schluessel: 'GEL:1:1', dienst: 'GEL', nummer: '1', uebergabeAm: '2026-12-10T15:00:00Z', stand: gelStandAusSeite(gelSeite('Sendung wird abgeholt', '10.12.2026 um 16:00 Uhr')) });
+  assert.equal(bewerte(gel, { jetzt: new Date('2026-12-11T08:15:00Z') }).zustand, 'ok', 'Freitag 9:15: Abholtag, noch kein Alarm');
+  assert.equal(bewerte(gel, { jetzt: am('2026-12-11') }).zustand, 'ok');
+  assert.deepEqual(bewerte(gel, { jetzt: am('2026-12-14') }).befunde.map(b => [b.stufe, b.nachfragen]), [['kein-scan', true]], 'Montag: auch am Werktag nach dem Abholauftrag kein Scan');
+  const eigene = { ...SCHWELLEN, GEL: { ...SCHWELLEN.GEL, ersterScanWerktage: 1 } };
+  assert.deepEqual(bewerte(gel, { jetzt: am('2026-12-11'), schwellen: eigene }).befunde.map(b => b.stufe), ['kein-scan'], 'Schwelle bleibt einstellbar');
+  assert.equal(SCHWELLEN.GLS.ersterScanWerktage, 1, 'GLS: Uebergabe ist die Abholung');
+});
+
 test('Planen: je Sendung und Stufe nur einmal, zugestellt und abgehakt nehmen aus der Ueberwachung', () => {
   const s = sendung();
   const eins = plane({ sendungen: [s], journal: null, jetzt: am('2026-12-10') });

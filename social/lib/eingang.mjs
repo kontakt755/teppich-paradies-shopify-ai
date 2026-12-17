@@ -74,8 +74,9 @@ export function bereinigeOrt(eingabe, orte = ORTE) {
     return [...orte].sort((a, b) => b.length - a.length).find(o => gesucht.includes(` ${norm(o)} `));
   };
   // Bei einer Adresse steht der Ort hinten ("Berliner Straße 3, Nauen") - die
-  // Teile mit Strassenwort oder Hausnummer scheiden aus.
-  const teile = adresse ? roh.split(/[,;]/).map(t => t.trim()).filter(t => t && !/\d/.test(t) && !strasse.test(t)) : [roh];
+  // Teile mit Strassenwort oder Hausnummer scheiden aus. Die Postleitzahl vor dem Ort
+  // ("16515 Oranienburg") ist keine Hausnummer: sie faellt vorher weg.
+  const teile = adresse ? roh.split(/[,;]/).map(t => t.replace(/\b\d{5}\b/g, '').trim()).filter(t => t && !/\d/.test(t) && !strasse.test(t)) : [roh];
   for (const teil of teile.reverse()) {
     const treffer = finde(teil);
     if (treffer) return { ort: treffer, bekannt: true, verworfen: false };

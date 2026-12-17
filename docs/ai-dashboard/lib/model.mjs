@@ -94,8 +94,19 @@ export function daysBetween(from, to) {
   return Math.floor((b.getTime() - a.getTime()) / DAY);
 }
 
-/** Erkennt ISO (2026-09-30), deutsch (30.09.2026, 30.9.26) und "KW 37 2026" (Montag der KW). */
-export function parseDate(text) {
+/** Montag der ISO-Woche: Montag der Woche 1 ist der Montag der Woche mit dem 4. Januar. */
+function kwMontag(year, week) {
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  return new Date(jan4.getTime() - ((jan4.getUTCDay() + 6) % 7) * DAY + (week - 1) * 7 * DAY).toISOString().slice(0, 10);
+}
+
+/**
+ * Erkennt ISO (2026-09-30), deutsch (30.09.2026, 30.9.26) und "KW 37 2026" (Montag der KW).
+ * "KW 2" ohne Jahr gilt im Jahr von `heute` (Berliner Kalendertag JJJJ-MM-TT); nur um den Jahreswechsel
+ * rutscht sie ins Nachbarjahr: liegt der Montag mehr als 40 Wochen zurueck, ist das naechste Jahr gemeint,
+ * mehr als 12 Wochen voraus das vorige. So bleibt eine echt ueberfaellige Frist ("KW 20" im Dezember) rot.
+ */
+export function parseDate(text, heute = kalendertag(new Date())) {
   if (!text) return null;
   const s = String(text).trim();
   let m = s.match(/(\d{4})-(\d{2})-(\d{2})/);
@@ -107,12 +118,15 @@ export function parseDate(text) {
   }
   m = s.match(/KW\s*(\d{1,2})(?:[^\d]{1,5}(\d{4}))?/i);
   if (m) {
-    const year = m[2] ? Number(m[2]) : new Date().getUTCFullYear();
     const week = Number(m[1]);
-    // ISO-Woche: Montag der Woche 1 ist der Montag der Woche mit dem 4. Januar.
-    const jan4 = new Date(Date.UTC(year, 0, 4));
-    const monday = new Date(jan4.getTime() - ((jan4.getUTCDay() + 6) % 7) * DAY + (week - 1) * 7 * DAY);
-    return monday.toISOString().slice(0, 10);
+    if (m[2]) return kwMontag(Number(m[2]), week);
+    const tag = /^\d{4}-\d{2}-\d{2}$/.test(String(heute || '')) ? String(heute) : kalendertag(new Date());
+    const year = Number(tag.slice(0, 4));
+    const montag = kwMontag(year, week);
+    const abstand = daysBetween(tag, montag);
+    if (abstand < -40 * 7) return kwMontag(year + 1, week);
+    if (abstand > 12 * 7) return kwMontag(year - 1, week);
+    return montag;
   }
   return null;
 }
@@ -202,8 +216,9 @@ function parseRefs(text) {
 /**
  * Zerlegt einen Issue-Body in Felder. Toleriert Markdown-Ueberschriften,
  * fette Labels und "Feld: Wert"-Zeilen. Unbekannte Abschnitte werden ignoriert.
+ * `heute` (Berliner Kalendertag) ordnet Kalenderwochen ohne Jahr ein, siehe parseDate.
  */
-export function parseBody(body) {
+export function parseBody(body, { heute = kalendertag(new Date()) } = {}) {
   const out = {
     goal: null, description: null, nextStep: null, executor: null, owner: null,
     due: null, start: null, blocker: null, statusText: null, dependencies: [],
@@ -235,8 +250,8 @@ export function parseBody(body) {
   out.nextStep = firstLine(sections.nextStep);
   out.executor = firstLine(sections.executor);
   out.owner = firstLine(sections.owner);
-  out.due = parseDate(sections.due) || null;
-  out.start = parseDate(sections.start) || null;
+  out.due = parseDate(sections.due, heute) || null;
+  out.start = parseDate(sections.start, heute) || null;
   out.risk = firstLine(sections.risk);
   out.size = firstLine(sections.size);
   out.project = firstLine(sections.project);
@@ -297,6 +312,13 @@ export function mitBlockerAbschnitt(body, grund) {
       imBlocker = false;
     }
     if (h?.field === 'blocker') {
+      // Kurzform "Blocker: …" ist ein einzeiliges Feld: nur diese Zeile wird ersetzt, was danach ohne eigene
+      // Ueberschrift kommt (Checkliste, Kommentare), bleibt stehen. Als "## Blocker" geschrieben, fiele es
+      // beim naechsten Blockieren als alter Grund weg - deshalb bleibt die Kurzform eine Zeile.
+      if (h.inline) {
+        if (!eingefuegt) { raus.push(`Blocker: ${text}`); eingefuegt = true; }
+        continue;
+      }
       imBlocker = true;
       if (!eingefuegt) { raus.push('## Blocker', text, ''); eingefuegt = true; }
       continue;
@@ -348,7 +370,7 @@ function isAgentName(text) {
  */
 export function normalizeTask(raw, { now = new Date() } = {}) {
   const labels = raw.labels || [];
-  const fields = raw.fields || parseBody(raw.body);
+  const fields = raw.fields || parseBody(raw.body, { heute: kalendertag(now) });
   const st = statusOf(raw);
   const status = STATUS_BY_KEY[st.key];
   const priorityKey = labelValue(labels, 'priority:');

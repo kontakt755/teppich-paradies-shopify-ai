@@ -123,10 +123,31 @@ async function pruefeA(ziele, dir) {
  * sammeln, was wir nicht fuehren. Scheitern mehr als AUSFALL_GRENZE der Staemme,
  * bleibt der Vorlauf stehen - sonst gaelte beim naechsten Mal alles als neu.
  */
-async function pruefeNeuheitenA(produkte, dir, vorlauf, hoechstens) {
+/**
+ * Produkte fuer die Neuheitensuche: seit dem 24.11.2026 stehen archivierte Produkte im Lexikon
+ * getrennt unter `archiviert`. Ihre Nummern muessen trotzdem als bekannt gelten (neuheitenZiele
+ * nimmt ARCHIVED nur in `bekannt` auf), sonst kaeme eine archivierte Nummer als "neu" zurueck.
+ */
+export function neuheitenProdukte(lex) {
+  return [...(lex?.produkte ?? []), ...(lex?.archiviert ?? [])];
+}
+
+/**
+ * Teillauf (--hoechstens): nur ein Teil der Staemme wurde geprueft. Die uebrigen behalten ihre
+ * Kandidaten aus dem Vorlauf - sonst gaelten sie beim naechsten vollen Lauf alle als neu.
+ * Ohne Vorlauf gibt es nichts zu ergaenzen: null, die Liste wird dann nicht gespeichert.
+ */
+export function vergleichsliste(kandidaten, vorlauf, geprueft, vollstaendig) {
+  if (vollstaendig) return kandidaten;
+  if (!Array.isArray(vorlauf)) return null;
+  const g = new Set(geprueft);
+  return [...vorlauf.filter(k => !g.has(k.stamm)), ...kandidaten];
+}
+
+export async function pruefeNeuheitenA(produkte, dir, vorlauf, hoechstens, sitzung = null) {
   const { staemme, bekannt } = neuheitenZiele(produkte);
   const liste = staemme.slice(0, hoechstens);
-  const a = sitzungA(dir);
+  const a = sitzung ?? sitzungA(dir);
   if (a.fehler) return { geprueft: 0, fehler: liste.length, ausfall: a.fehler, kandidaten: vorlauf ?? [], neu: [] };
   const kandidaten = [];
   let fehler = 0;
@@ -148,7 +169,8 @@ async function pruefeNeuheitenA(produkte, dir, vorlauf, hoechstens) {
   a.schliessen();
   const ausfall = liste.length && fehler / liste.length > AUSFALL_GRENZE ? `${fehler} von ${liste.length} Suchen gescheitert` : null;
   if (ausfall) return { geprueft: liste.length, fehler, ausfall, kandidaten: vorlauf ?? [], neu: [] };
-  return { geprueft: liste.length, fehler, ausfall: null, kandidaten, neu: neuSeitVorlauf(kandidaten, vorlauf) };
+  const vollstaendig = liste.length === staemme.length;
+  return { geprueft: liste.length, fehler, ausfall: null, kandidaten: vergleichsliste(kandidaten, vorlauf, liste, vollstaendig), neu: neuSeitVorlauf(kandidaten, vorlauf), teillauf: !vollstaendig };
 }
 
 /** Lieferant I: Verlauf lesen. Fehlt er oder ist er kaputt, meldet teilAusVerlauf eine Stoerung. */
@@ -223,15 +245,22 @@ export async function main(argv = process.argv.slice(2)) {
   });
   stand.lexikonStand = lex.erstellt || fs.statSync(lexikon).mtime.toISOString();
   const ziel = a.ziel || path.join(dir, 'auslauf', 'status.json');
+  // Die Vergleichsliste der Neuheiten lebt in derselben Datei: Laeufe ohne Neuheitensuche
+  // (--nur ohne A, --ohne-neuheiten) uebernehmen sie unveraendert, sonst gaelte beim naechsten
+  // Volllauf alles Zwischenzeitliche als Grundbestand und wuerde nie gemeldet.
+  let alt = null;
+  try { alt = JSON.parse(fs.readFileSync(ziel, 'utf8')); } catch { /* erster Lauf */ }
   if (a.neuheiten && a.nur.includes('A')) {
-    let vorlauf = null;
-    try { vorlauf = JSON.parse(fs.readFileSync(ziel, 'utf8')).neuheiten?.kandidaten ?? null; } catch { /* erster Lauf */ }
+    const vorlauf = alt?.neuheiten?.kandidaten ?? null;
     const t0 = Date.now();
-    const n = await pruefeNeuheitenA(lex.produkte, dir, vorlauf, a.hoechstens);
-    stand.neuheiten = { lieferant: 'A', ...n, grundbestand: vorlauf === null };
-    console.log(`${new Date().toISOString()} Neuheiten A: ${n.geprueft} Staemme, ${n.kandidaten.length} nicht im Shop, davon ${n.neu.length} neu seit dem letzten Lauf${n.ausfall ? ` - AUSFALL: ${n.ausfall}` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`);
+    const n = await pruefeNeuheitenA(neuheitenProdukte(lex), dir, vorlauf, a.hoechstens);
+    if (n.kandidaten) stand.neuheiten = { lieferant: 'A', ...n, grundbestand: vorlauf === null };
+    else if (alt?.neuheiten) stand.neuheiten = alt.neuheiten;
+    console.log(`${new Date().toISOString()} Neuheiten A: ${n.geprueft} Staemme${n.teillauf ? ' (Teillauf)' : ''}, ${n.kandidaten ? `${n.kandidaten.length} nicht im Shop, davon ${n.neu.length} neu seit dem letzten Lauf` : 'Teillauf ohne Vorlauf - Vergleichsliste nicht gespeichert'}${n.ausfall ? ` - AUSFALL: ${n.ausfall}` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`);
     for (const k of n.neu) console.log(`  neu: ${k.nr} ${k.name}`);
     stand.dauerSek = Math.round((Date.now() - start) / 1000);
+  } else if (alt?.neuheiten) {
+    stand.neuheiten = alt.neuheiten;
   }
   fs.mkdirSync(path.dirname(ziel), { recursive: true });
   fs.writeFileSync(ziel, `${JSON.stringify(stand, null, 2)}\n`);

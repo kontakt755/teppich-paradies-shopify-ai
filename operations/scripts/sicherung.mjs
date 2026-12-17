@@ -180,6 +180,16 @@ export const SICHERUNGSPFADE = Object.freeze([
   // Lieferanten-Stammdaten (Bestellweg, Ansprechperson, Kundennummer), die Basisadresse von
   // Lieferant A und die privaten Versandtarife - von Hand gepflegt, nirgends sonst.
   'lieferanten/stammdaten.json',
+  // Lagerware-Regeln (#1995, operations/lib/lagerware.mjs): von Hand gepflegt, nur hier - fehlt die Datei,
+  // geht Ware aus der eigenen Rolle wieder als Bestellung an den Lieferanten.
+  'lieferanten/lagerware.json',
+  // Fragen von Claude unter "Entscheidungen" samt Antworten (operations/lib/werkbank-fragen.mjs): nur hier.
+  'werkbank-fragen.json',
+  // Rot-Verlauf der Heute-Ansicht ("seit N Tagen rot", operations/lib/rotstand.mjs): Vergangenheit nicht neu messbar.
+  'heute-rotstand.json',
+  // Rechnungspruefer (operations/lib/rechnungspruefung.mjs): einstellungen.json mit der von Hand gepflegten
+  // Zuordnung der Warenlieferanten und der Freigabe fuer verkauf@, ergebnisse.json mit dem Meldestand.
+  'rechnungspruefung',
   // Von Hand gepflegte Zusatz-Domains fuer `postfach:zustellung -- --lieferanten` (optional).
   'lieferanten-domains.json',
   'lieferantendaten/lieferant-a.env',
@@ -284,6 +294,7 @@ export const NICHT_GESICHERT = Object.freeze({
   '.ausser-haus-': 'Zwischendateien der Kopie ausser Haus - jeder Lauf raeumt sie weg',
   'sicherungen': 'die Sicherungen selbst',
   'altexporte-papierkorb': 'alte Bestellexporte auf dem Weg zur Loeschung - im Archiv lebten sie 30 Tage weiter',
+  'linkpruefung-2026-11-11': 'Arbeitsordner der einmaligen, nur lesenden Linkpruefung (w-363, operations/scripts/linkpruefung.mjs) - kein Betriebsdatum',
 });
 
 export function parseArgs(argv, env = process.env) {
@@ -293,7 +304,12 @@ export function parseArgs(argv, env = process.env) {
     if (a === '--privat-dir') out.privatDir = argv[++i];
     else if (a === '--ziel') out.ziel = argv[++i];
     else if (a === '--kopie') out.kopie = argv[++i];
-    else if (a === '--aufbewahren') out.aufbewahrenTage = Number(argv[++i]);
+    else if (a === '--aufbewahren') {
+      // 0, negativ oder Bruchteile wuerden auch das Archiv von heute loeschen.
+      const n = Number(argv[++i]);
+      if (!Number.isInteger(n) || n < 1) throw new Error('--aufbewahren braucht eine ganze Zahl >= 1');
+      out.aufbewahrenTage = n;
+    }
   }
   return out;
 }
@@ -526,14 +542,18 @@ export function fehlerVermerken(privatDir, vermerk) {
   } catch { fs.rmSync(tmp, { force: true }); /* volle Platte: das Log behaelt den Fehler */ }
 }
 
-/** Loescht Sicherungsdateien <datum>.tar.gz, deren Datum aelter als aufbewahrenTage ist. */
-export function alteSicherungenAufraeumen({ ziel, aufbewahrenTage = STANDARD_AUFBEWAHRUNG_TAGE, jetzt = new Date() }) {
+/**
+ * Loescht Sicherungsdateien <datum>.tar.gz, deren Datum aelter als aufbewahrenTage ist.
+ * `behalten` (Dateiname des Archivs dieses Laufs) bleibt immer liegen, wie in sicherung-ausser-haus.mjs.
+ */
+export function alteSicherungenAufraeumen({ ziel, aufbewahrenTage = STANDARD_AUFBEWAHRUNG_TAGE, jetzt = new Date(), behalten = null }) {
   if (!fs.existsSync(ziel)) return { geloescht: [] };
   const grenze = new Date(jetzt.getTime() - aufbewahrenTage * 24 * 60 * 60 * 1000);
   const geloescht = [];
   for (const name of fs.readdirSync(ziel)) {
     const match = /^(\d{4}-\d{2}-\d{2})\.tar\.gz$/.exec(name);
     if (!match) continue; // fremde Dateien im Ordner unangetastet lassen
+    if (name === behalten) continue;
     const datum = new Date(`${match[1]}T00:00:00.000Z`);
     if (Number.isNaN(datum.getTime())) continue;
     if (datum < grenze) {
@@ -545,7 +565,15 @@ export function alteSicherungenAufraeumen({ ziel, aufbewahrenTage = STANDARD_AUF
 }
 
 async function main() {
-  const { privatDir, ziel, kopie, aufbewahrenTage, jetzt } = parseArgs(process.argv.slice(2));
+  let argumente;
+  try {
+    argumente = parseArgs(process.argv.slice(2));
+  } catch (err) {
+    console.error(err.message);
+    process.exitCode = 2;
+    return;
+  }
+  const { privatDir, ziel, kopie, aufbewahrenTage, jetzt } = argumente;
   const zielDir = ziel || path.join(privatDir, 'sicherungen');
 
   // Jede Zeile mit Uhrzeit: das launchd-Log sammelt alle Laeufe in einer Datei.
@@ -572,7 +600,7 @@ async function main() {
   }
   for (const r of ergebnis.repos) (r.ok ? console.log : console.warn)(`${zeit()} ${repoMeldung(r)}`);
 
-  const { geloescht } = alteSicherungenAufraeumen({ ziel: zielDir, aufbewahrenTage, jetzt });
+  const { geloescht } = alteSicherungenAufraeumen({ ziel: zielDir, aufbewahrenTage, jetzt, behalten: path.basename(ergebnis.archiv) });
   if (geloescht.length > 0) {
     console.log(`Alte Sicherungen geloescht (> ${aufbewahrenTage} Tage): ${geloescht.join(', ')}`);
   } else {
@@ -584,7 +612,7 @@ async function main() {
       const k = kopieAblegen(ergebnis.archiv, kopie);
       kopieVermerken(privatDir, { ziel: path.resolve(kopie), ok: true, am: jetzt.toISOString(), bytes: k.bytes });
       console.log(`Kopie geschrieben: ${k.ziel}`);
-      const alt = alteSicherungenAufraeumen({ ziel: path.resolve(kopie), aufbewahrenTage, jetzt }).geloescht;
+      const alt = alteSicherungenAufraeumen({ ziel: path.resolve(kopie), aufbewahrenTage, jetzt, behalten: path.basename(ergebnis.archiv) }).geloescht;
       if (alt.length) console.log(`Alte Kopien geloescht (> ${aufbewahrenTage} Tage): ${alt.join(', ')}`);
     } catch (err) {
       kopieVermerken(privatDir, { ziel: path.resolve(kopie), ok: false, am: jetzt.toISOString(), fehler: err.message });

@@ -107,7 +107,11 @@ export function freigebenAutomatisch(db, { env = process.env, jetzt = new Date()
   return frei;
 }
 
-export function freigeben(db, id, { von = null, geplantAm = null, jetzt = new Date() } = {}) {
+/**
+ * `nurZukunft`: ein Mensch gibt frei (Zentrale, Kommandozeile) - ein abgelaufener Termin wird dann
+ * abgelehnt statt sofort oder gar nicht zu posten. Die Automatik laesst vergangene Termine selbst aus.
+ */
+export function freigeben(db, id, { von = null, geplantAm = null, jetzt = new Date(), nurZukunft = false } = {}) {
   const beitrag = db.beitrag(id);
   if (!beitrag) throw new FreigabeFehler('Beitrag nicht gefunden');
   if (![BEITRAG_STATUS.FREIGABE, BEITRAG_STATUS.FEHLER].includes(beitrag.status)) throw new FreigabeFehler(`Beitrag ist im Status ${beitrag.status}`);
@@ -117,6 +121,7 @@ export function freigeben(db, id, { von = null, geplantAm = null, jetzt = new Da
   const termin = geplantAm ?? beitrag.geplant_am;
   if (!termin) throw new FreigabeFehler('Kein Termin – bitte Datum wählen');
   if (Number.isNaN(new Date(termin).getTime())) throw new FreigabeFehler('Termin ist kein gültiges Datum');
+  if (nurZukunft && new Date(termin) <= jetzt) throw new FreigabeFehler('Termin liegt in der Vergangenheit – bitte über „Bearbeiten“ einen neuen Termin wählen');
   const aus = db.beitragAendern(id, {
     status: BEITRAG_STATUS.GEPLANT, geplant_am: new Date(termin).toISOString(),
     freigabe_von: von ?? 'Inhaber', freigabe_am: jetzt.toISOString(), fehler: null, versuche: 0,
@@ -138,6 +143,9 @@ export function verwerfen(db, id, { von = null, grund = '' } = {}) {
  * automatische Freigabe gibt ihn danach nicht wieder frei (db.zurueckgehalten); das tut ein Mensch.
  */
 export function zurueckholen(db, id, { von = null, grund = '' } = {}) {
+  const alt = db.beitrag(id);
+  if (!alt) throw new FreigabeFehler('Beitrag nicht gefunden');
+  if (alt.status === BEITRAG_STATUS.IN_ARBEIT) throw new FreigabeFehler('Der Beitrag wird gerade veröffentlicht');
   const text = String(grund ?? '').trim().slice(0, 300);
   const aus = db.beitragAendern(id, { status: BEITRAG_STATUS.FREIGABE, ...(text ? { fehler: text } : {}) });
   db.ereignis(von, 'beitrag-zurueckgeholt', `beitrag:${id}`, text ? { grund: text } : null);

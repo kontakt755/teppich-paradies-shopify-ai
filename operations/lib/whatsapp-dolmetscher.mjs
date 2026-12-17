@@ -53,10 +53,12 @@ export function nachrichtenAus(body, phoneNumberId = null) {
       const namen = Object.fromEntries((v.contacts || []).map(c => [c.wa_id, c.profile?.name || null]));
       for (const m of v.messages || []) {
         if (!m?.id || !m?.from) continue;
+        // Reaktion: kein context, die Bezugsnachricht steht in reaction.message_id; Emoji leer = Reaktion entfernt.
+        const reaktion = m.type === 'reaction';
         aus.push({
           id: m.id, von: String(m.from), zeit: Number(m.timestamp || 0) * 1000, typ: m.type || 'unbekannt',
-          text: m.type === 'text' ? String(m.text?.body ?? '') : (m.type === 'button' ? String(m.button?.text ?? '') : null),
-          zitiert: m.context?.id || null, name: namen[m.from] || null,
+          text: m.type === 'text' ? String(m.text?.body ?? '') : (m.type === 'button' ? String(m.button?.text ?? '') : (reaktion ? String(m.reaction?.emoji ?? '') : null)),
+          zitiert: (reaktion ? m.reaction?.message_id : m.context?.id) || null, name: namen[m.from] || null,
         });
       }
     }
@@ -97,6 +99,9 @@ export function auftragstext(text, rufname) {
  * @returns {{art:'auftrag', verkaeufer, text} | {art:'antwort', auftrag} | {art:'ignorieren', grund}}
  */
 export function einordnen(n, { rollen, auftraege = [], jetzt = Date.now() }) {
+  // Systemereignisse und nicht unterstuetzte Nachrichten sind keine Antwort; eine entfernte Reaktion auch nicht.
+  if (['system', 'unsupported'].includes(n.typ)) return { art: 'ignorieren', grund: `kein Inhalt (${n.typ})` };
+  if (n.typ === 'reaction' && !String(n.text || '').trim()) return { art: 'ignorieren', grund: 'Reaktion entfernt' };
   const verkaeufer = rollen.verkaeufer.find(v => v.nummer === n.von);
   if (verkaeufer) {
     const text = n.typ === 'text' ? auftragstext(n.text, rollen.rufname) : null;
@@ -104,6 +109,11 @@ export function einordnen(n, { rollen, auftraege = [], jetzt = Date.now() }) {
     if (text) return { art: 'auftrag', verkaeufer, text };
   }
   if (rollen.abholer && n.von === rollen.abholer.nummer) {
+    // Eine Reaktion gehoert nur zu genau dem Auftrag, auf den sie sich bezieht - nie zum neuesten.
+    if (n.typ === 'reaction') {
+      const bezug = n.zitiert && auftraege.find(a => a.gesendetId === n.zitiert);
+      return bezug ? { art: 'antwort', auftrag: bezug } : { art: 'ignorieren', grund: 'Reaktion ohne bekannten Auftrag' };
+    }
     const passend = (n.zitiert && auftraege.find(a => a.gesendetId === n.zitiert))
       || [...auftraege].filter(a => a.abholer === n.von && jetzt - a.zeit < ANTWORT_ZUORDNUNG_MS).sort((x, y) => y.zeit - x.zeit)[0];
     if (passend) return { art: 'antwort', auftrag: passend };
