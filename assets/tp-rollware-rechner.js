@@ -1465,7 +1465,7 @@ window.tpRwcInit = function (tpRcCfg) {
     }
     // Sobald die Eingabe stimmt, verschwindet die rote Markierung von selbst -
     // der Kunde soll nicht erst erneut klicken muessen, um sie loszuwerden.
-    if (ctaReady) clearInvalid();
+    if (ctaReady) { clearInvalid(); cta.removeAttribute('data-geklickt'); }
     // K6: Statuszeile unter dem gedaempften Knopf - was fehlt als Naechstes.
     if (!ctaReady && !inFlight && ctaHint) {
       var fehltJetzt = fehlendesFeld();
@@ -1482,6 +1482,11 @@ window.tpRwcInit = function (tpRcCfg) {
       else if (fehltJetzt && fehltJetzt.feld === 'breite') ctaHint.textContent = 'Bitte Breite eingeben';
       else if (fehltJetzt) ctaHint.textContent = 'Bitte Länge eingeben';
       else ctaHint.textContent = 'Diese Farbe ist in dieser Breite derzeit nicht lieferbar';
+      // Rundgang 2026-12-17 #10: Ein noch leeres Feld ("... eingeben") ist nur
+      // ein grauer Hinweis (is-hinweis), bis der Kunde auf den Knopf tippt
+      // (data-geklickt am Knopf, CSS). Echte Fehleingaben bleiben rot.
+      var nurLeer = !!fehltJetzt && /eingeben$/.test(ctaHint.textContent);
+      if (ctaHint.classList) ctaHint.classList.toggle('is-hinweis', nurLeer);
       ctaHint.hidden = false;
     }
 
@@ -1629,6 +1634,8 @@ window.tpRwcInit = function (tpRcCfg) {
     // vier Pruefungen stumm zurueck - ein Klick tat dann schlicht nichts.
     var fehlt = fehlendesFeld();
     if (fehlt) {
+      // Nach dem Klick ist der Hinweis auf das leere Feld rot (CSS, Rundgang 2026-12-17 #10).
+      cta.setAttribute('data-geklickt', '');
       clearInvalid();
       markInvalid(fehlt.el, true);
       if (errLeer) errLeer.hidden = !(fehlt.el === lengthInput && !lengthInput.value.trim());
