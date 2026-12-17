@@ -111,6 +111,16 @@ test('Suchfarbe gewaehlt: Kettelfoto einer anderen Farbe aendert keinen Link', a
   assert.deepEqual(l, { bild: '/products/test', titel: '/products/test', flaeche: '/products/test' });
 });
 
+test('Breitenfilter hat Grau/400 gewaehlt: kein Wechsel auf Sand/500 (Codex-Befund PR 3228)', async () => {
+  const p = kettelteppich();
+  p.selected_variant = p.variants[0];
+  assert.deepEqual(await links(p), { bild: '/products/test', titel: '/products/test', flaeche: '/products/test' });
+  const bild = () => engine.parseAndRender("{% render 'tp-kettel-kartenbild', product: product, variant: product.variants[0] %}", { product: p }).then((s) => s.trim());
+  assert.equal(await bild(), '', 'auch kein Bild einer anderen Farbe');
+  p.media[1].alt = 'Test Teppich nach Maß gekettelte Kante';
+  assert.equal(await bild(), '1', 'Kettelfoto ohne Farbangabe bleibt erlaubt');
+});
+
 test('Raumbild als aktuelles Bild: dieselbe Rangpruefung wie das Kartenbild', async () => {
   // Raumbild ist schon ein Kettelfoto (Sand): nichts tauschen, alle bleiben bei Grau.
   const medien = [

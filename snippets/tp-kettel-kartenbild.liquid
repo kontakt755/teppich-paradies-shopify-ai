@@ -129,6 +129,12 @@
     if tp_kk_teile.size > 1
       assign tp_kk_andere = tp_kk_teile[1] | split: ' |' | first | strip
     endif
+    # Ein Filter (z. B. Breite) hat die Variante gewaehlt: Dann bleiben Bild und
+    # Link bei ihr, kein Wechsel auf eine andere Farbe.
+    if tp_kk_andere != blank and product.selected_variant != blank
+      assign tp_kk_bildpos = -1
+      assign tp_kk_andere = ''
+    endif
   endif
 
   if variante
