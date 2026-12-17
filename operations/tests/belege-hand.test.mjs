@@ -62,6 +62,37 @@ test('vorhandenes Manifest bleibt erhalten; Nicht-PDF wird uebersprungen', () =>
   assert.deepEqual([m.monat, m.belege.length, m.belege[0].sha256], ['2026-11', 2, 'alt']);
 });
 
+test('schreibt belege:monat waehrend der Analyse das Manifest, gehen dessen Eintraege nicht verloren (S04#0)', () => {
+  const u = umgebung();
+  const ordner = path.join(u.privat, 'belege-archiv', '2026', '11');
+  const pfad = path.join(ordner, 'manifest.json');
+  fs.mkdirSync(ordner, { recursive: true });
+  fs.writeFileSync(pfad, JSON.stringify({ monat: '2026-11', belege: [{ mailId: 'm1', sha256: 'alt' }] }));
+  const mitMonatslauf = (inhalt) => {
+    // Gleichzeitiger Monatslauf: neuer Mail-Beleg und neue Summen landen zwischen Lesen und Schreiben.
+    fs.writeFileSync(pfad, JSON.stringify({ monat: '2026-11', gesamt: 12, belege: [{ mailId: 'm1', sha256: 'alt' }, { mailId: 'm2', sha256: 'neu' }] }));
+    return analyse(inhalt);
+  };
+  const r = handAblegen({ monat: '2026-11', anbieter: 'Google', dateien: [u.datei('a.pdf', pdf('Rechnung'))], privat: u.privat, schreiben: true, analyse: mitMonatslauf });
+  const m = u.manifest();
+  assert.deepEqual(m.belege.map(b => b.sha256), ['alt', 'neu', r.abgelegt[0].sha256]);
+  assert.equal(m.gesamt, 12);
+  assert.equal(fs.existsSync(`${pfad}.lock`), false, 'Sperre wieder frei');
+});
+
+test('verwaiste Sperre eines abgestuerzten Laufs haelt das Ablegen nicht auf', () => {
+  const u = umgebung();
+  const ordner = path.join(u.privat, 'belege-archiv', '2026', '11');
+  const sperre = path.join(ordner, 'manifest.json.lock');
+  fs.mkdirSync(ordner, { recursive: true });
+  fs.writeFileSync(sperre, JSON.stringify({ pid: 2 ** 30, kennung: 'alt' }));
+  const vorEinerStunde = new Date(Date.now() - 3_600_000);
+  fs.utimesSync(sperre, vorEinerStunde, vorEinerStunde);
+  handAblegen({ monat: '2026-11', anbieter: 'Google', dateien: [u.datei('a.pdf', pdf('Rechnung'))], privat: u.privat, schreiben: true, analyse });
+  assert.equal(u.manifest().belege.length, 1);
+  assert.equal(fs.existsSync(sperre), false);
+});
+
 test('--rolle beilage: Bericht ohne Rechnungscharakter liegt im Archiv, aber nicht als Rechnung', () => {
   const u = umgebung();
   const r = handAblegen({ monat: '2026-11', anbieter: 'SumUp', rolle: 'beilage', dateien: [u.datei('p.pdf', pdf('Auszahlungsbericht'))], privat: u.privat, schreiben: true, analyse });

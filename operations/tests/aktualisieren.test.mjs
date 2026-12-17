@@ -201,6 +201,33 @@ test('teilBestellungen: bricht das Schreiben ab (Platte voll), bleibt die alte o
   assert.deepEqual(fs.readdirSync(path.dirname(ziel)).filter((n) => n.endsWith('.tmp')), []);
 });
 
+test('teilBestellungen: scheitern Rollenbreiten oder Festpreis-Quellen, sagt es der Hinweis (S05#2)', async () => {
+  const dir = tmpDir();
+  const order = bestellungMitMuster(8, 'c1', null);
+  // Teppich nach Mass mit verknuepftem Teppichboden: die Rollen werden nachgeladen.
+  order.lineItems.nodes[0].variant.product.einfassBasis = { namespace: 'service', key: 'einfass_basis', type: 'product_reference', value: 'gid://shopify/Product/77' };
+  // Festpreis-Zeile: die Quellvariante wird nachgeladen.
+  const fp = bestellungMitMuster(9, 'c1', null).lineItems.nodes[0];
+  fp.sku = 'FP-123-R-200x300-K';
+  fp.variant.sku = 'FP-123-R-200x300-K';
+  fp.variant.product.handle = 'fp-test';
+  order.lineItems.nodes.push(fp);
+  const basis = shopifyMit([order]);
+  const fetchFn = async (url, init) => {
+    const { query } = JSON.parse(init.body);
+    const fehler = message => ({ ok: true, status: 200, text: async () => '', json: async () => ({ errors: [{ message }] }) });
+    if (query.includes('OpsBasisRollen')) return fehler('Netzfehler Rollen');
+    if (query.includes('OpsFestpreisQuellen')) return fehler('Netzfehler Festpreis');
+    return basis(url, init);
+  };
+  const r = await mitShopify(fetchFn, () => TEIL_FN.bestellungen(dir));
+  assert.match(r.hinweis, /Rollenbreiten nicht geladen.*Netzfehler Rollen/);
+  assert.match(r.hinweis, /Festpreis-Quellen nicht geladen: .*Netzfehler Festpreis/);
+  // Ohne Fehler bleibt der Hinweis wie bisher.
+  const still = await mitShopify(shopifyMit([bestellungMitMuster(7, 'c1', null)]), () => TEIL_FN.bestellungen(tmpDir()));
+  assert.doesNotMatch(still.hinweis, /Rollenbreiten|Festpreis/);
+});
+
 test('teilBestellungen bricht sauber ab, wenn kein Zugang eingerichtet ist', async () => {
   const dir = tmpDir();
   const alterToken = process.env.SHOPIFY_ADMIN_TOKEN;

@@ -199,6 +199,21 @@ test('Zuordnung: unklarer Beleg zaehlt nur mit Nummer und Betrag', () => {
   assert.equal(guete({ betrag: -50, name: 'X', zweck: 'Abschlag 01.10.2026' }, [BELEG({ rolle: 'unklar', rechnungsnummer: '2026', brutto: 88.5 })]), null);
 });
 
+test('Zuordnung: kurze Rechnungsnummer im Datum einer fremden Lastschrift nimmt der echten Zahlung den Beleg nicht weg (S04#1)', () => {
+  const handwerker = BELEG({ datei: 'handwerker', anbieter: 'Muster Bau', anbieterSchluessel: 'muster-bau.example', rechnungsnummer: '1020', brutto: 1500 });
+  const ueberweisung = { datum: '2026-10-05', betrag: -1500, name: 'Muster Bau', zweck: 'RE 1020' };
+  for (const zweck of ['Abschlag 01.10.2026', 'Abschlag 2026-10-20']) {
+    // Die Lastschrift steht im Auszug vor der Ueberweisung.
+    const r = zuordnen([{ datum: '2026-10-01', betrag: -39.99, name: 'Beispiel Telefon GmbH', zweck }, ueberweisung], [handwerker]);
+    assert.equal(r.buchungen[0].beleg, null, zweck);
+    assert.deepEqual([r.buchungen[1].beleg?.datei, r.buchungen[1].beleg?.guete], ['handwerker', 'nummer'], zweck);
+    assert.deepEqual(r.ohneBuchung, []);
+  }
+  // Kurze Nummer: Betrag oder Name bestaetigt sie, allein reicht sie nicht.
+  assert.equal(guete({ datum: '2026-10-05', betrag: -1500, name: 'Fremde Bank AG', zweck: 'RE 1020' }, [handwerker]), 'nummer');
+  assert.equal(guete({ datum: '2026-10-05', betrag: -39.99, name: 'Beispiel Telefon GmbH', zweck: 'RE 1020' }, [handwerker]), null);
+});
+
 test('Zuordnung: Beleg ohne lesbaren Betrag ueber Nummer im Dateinamen und Name', () => {
   const beleg = [BELEG({ anbieter: 'Muster Kettelei', anbieterSchluessel: 'kettelei@mail.example', originalName: ' RE-4711 01.10.2026 19_01_07.pdf' })];
   const zahlung = (name, zweck) => guete({ betrag: -1300.5, name, zweck }, beleg);

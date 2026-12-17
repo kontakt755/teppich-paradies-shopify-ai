@@ -416,6 +416,10 @@ export function ausschreibungFristen(privat, jetzt = new Date(), tage = 3) {
   const liste = [...(Array.isArray(status?.treffer) ? status.treffer : []), ...(Array.isArray(status?.neu) ? status.neu : [])];
   const tag = d => { const [j, m, t] = d.split('-').map(Number); return Date.UTC(j, m - 1, t) / 86_400_000; };
   const heute = tag(berlinZeit(jetzt).datum);
+  // Als "nicht noetig" abgehakte Karten bekommen keine Fristwarnung mehr ("erledigt" heisst nur angesehen: bleibt).
+  // Eine beschaedigte freigaben.json meldet schon die Quelle Freigaben; dann die Fristen lieber alle melden.
+  let stand = {};
+  try { stand = liesAbgehakt(privat); } catch { stand = {}; }
   const gesehen = new Map();
   for (const n of liste) {
     if (!n || typeof n !== 'object') continue;
@@ -423,7 +427,9 @@ export function ausschreibungFristen(privat, jetzt = new Date(), tage = 3) {
     const frist = text(n.frist).slice(0, 10);
     if (!kennung || !/^\d{4}-\d{2}-\d{2}$/.test(frist)) continue;
     const rest = tag(frist) - heute;
-    if (rest >= 0 && rest <= tage) gesehen.set(freigabeNummer('ausschreibung', kennung), rest);
+    const nummer = freigabeNummer('ausschreibung', kennung);
+    if (stand[nummer]?.status === 'nicht-noetig') continue;
+    if (rest >= 0 && rest <= tage) gesehen.set(nummer, rest);
   }
   return [...gesehen].map(([nummer, rest]) => ({ nummer, tage: rest })).sort((a, b) => a.tage - b.tage || a.nummer.localeCompare(b.nummer));
 }

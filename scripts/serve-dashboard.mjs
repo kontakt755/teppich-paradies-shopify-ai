@@ -144,7 +144,7 @@ export function ersetzeShopifyZugang(fabrik) { shopifyZugangErsatz = fabrik; }
 export const api = createApi({
   root: REPO_ROOT,
   rebuild,
-  sitzungenVerwerfen: (kuerzel) => auth.sitzungenVerwerfen(kuerzel),
+  sitzungenVerwerfen: (kuerzel, opt) => auth.sitzungenVerwerfen(kuerzel, opt),
   shopifyZugang: () => (shopifyZugangErsatz ? shopifyZugangErsatz() : null),
   // Systemzustand: warnt, wenn der Gedaechtnis-Vault dieses Macs nicht hochgeladen wird.
   gedaechtnisDir: gedaechtnisOrdner(),
@@ -527,7 +527,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     else if (simple === 'team/liste') result = { ...api.teamListe(), angemeldeteGeraete: auth.required ? auth.sitzungenAnzahl() : null };
     else if (simple === 'sitzungen/abmelden') result = andereGeraeteAbmelden(req, benutzer);
     else if (simple === 'team/aendern') result = { ...api.teamAendern(await readJson(req), { benutzer }), angemeldeteGeraete: auth.required ? auth.sitzungenAnzahl() : null };
-    else if (simple === 'mein-passwort') result = api.eigenesPasswort(await readJson(req), { benutzer });
+    else if (simple === 'mein-passwort') result = api.eigenesPasswort(await readJson(req), { benutzer, sitzung: parseCookies(req)[SESSION_COOKIE] || null });
     else if (simple === 'org/analyse') result = api.orgAnalyse({ text: (await readJson(req))?.text || '', benutzer });
     else if (simple === 'org/neu') result = api.orgNeu(await readJson(req), { benutzer });
     else if (simple === 'org/aendern') result = api.orgAendern(await readJson(req), { benutzer });

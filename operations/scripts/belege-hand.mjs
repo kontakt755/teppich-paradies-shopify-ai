@@ -20,7 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { privatDir } from '../lib/routinen.mjs';
 import { sha256, belegeOrdner, istPdf, istRechnungsXml, ablegenUnveraenderlich, archivName, belegFelder, berlinTag } from '../lib/belege.mjs';
-import { pdfAnalyse } from './belege-monat.mjs';
+import { pdfAnalyse, manifestSperre } from './belege-monat.mjs';
 
 export function leseArgumente(argv) {
   const a = { dateien: [], schreiben: false, herkunft: 'portal', rolle: 'rechnung' };
@@ -80,9 +80,18 @@ export function handAblegen({ monat, anbieter, schluessel, herkunft = 'portal', 
     abgelegt.push(meta);
   }
   if (schreiben && abgelegt.length) {
-    const tmp = `${manifestPfad}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, `${JSON.stringify({ ...manifest, belege }, null, 2)}\n`, { mode: 0o600 });
-    fs.renameSync(tmp, manifestPfad);
+    // Erst unter der Sperre neu lesen (belege:monat schreibt dasselbe Manifest) und nur anhaengen, was fehlt.
+    // PDF-Analyse und Ablegen laufen oben ohne Sperre, damit niemand darauf wartet.
+    manifestSperre(manifestPfad, () => {
+      let frisch = {};
+      try { frisch = JSON.parse(fs.readFileSync(manifestPfad, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+      const da = new Set((frisch.belege || []).map(b => b.sha256));
+      const dazu = abgelegt.filter(b => !da.has(b.sha256));
+      if (!dazu.length) return;
+      const tmp = `${manifestPfad}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, `${JSON.stringify({ ...frisch, belege: [...(frisch.belege || []), ...dazu] }, null, 2)}\n`, { mode: 0o600 });
+      fs.renameSync(tmp, manifestPfad);
+    });
   }
   return { abgelegt, uebersprungen };
 }

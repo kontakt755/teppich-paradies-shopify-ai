@@ -54,7 +54,9 @@ ${VARIANTE_FELDER}          }`;
 
 export const ORDERS_QUERY = `
 query OpsOrders($first: Int!, $after: String, $query: String) {
-  orders(first: $first, after: $after, query: $query, sortKey: UPDATED_AT) {
+  # Sortiert nach ID, nicht nach UPDATED_AT: eine waehrend des Blaetterns geaenderte Bestellung rutschte sonst
+  # hinter den Cursor, kam ein zweites Mal und brach den Abgleich mit "doppelte Bestellkennung" ab.
+  orders(first: $first, after: $after, query: $query, sortKey: ID) {
     pageInfo { hasNextPage endCursor }
     nodes {
       id name createdAt updatedAt cancelledAt closedAt note tags test
@@ -494,10 +496,12 @@ export const STANDARD_TAGE_FENSTER = 90;
  * nur weil sie aelter als das Zeitfenster ist. Dasselbe gilt fuer bereits
  * versandte, aber noch nicht bezahlte Bestellungen - genau das war der Auftrag
  * des Inhabers: Vollstaendigkeit statt fester Obergrenze von 50 Bestellungen.
+ * Dazu alles, was im Fenster GEAENDERT wurde (updated_at): eine alte, offene Bestellung, die inzwischen
+ * versendet oder bezahlt ist, passt sonst auf keinen Teil mehr, und mitArchiv behielte ihren alten Stand.
  */
 export function baueRelevantQuery(tageFenster = STANDARD_TAGE_FENSTER, jetzt = () => Date.now()) {
   const cutoff = new Date(jetzt() - tageFenster * 24 * 60 * 60 * 1000).toISOString();
-  return `(created_at:>='${cutoff}') OR (fulfillment_status:unfulfilled) OR (fulfillment_status:partial) OR (financial_status:pending) OR (financial_status:authorized) OR (financial_status:partially_paid)`;
+  return `(created_at:>='${cutoff}') OR (fulfillment_status:unfulfilled) OR (fulfillment_status:partial) OR (financial_status:pending) OR (financial_status:authorized) OR (financial_status:partially_paid) OR (updated_at:>='${cutoff}')`;
 }
 
 /**

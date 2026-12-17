@@ -567,6 +567,11 @@ export function resolveLineItem({ lineItem, variant, alleZeilen = [], bestelltAm
       ? { status: 'unlesbar', soll: stueck, einheit: '', ist: stueck, hinweis: 'Festpreis-Zeile: Quellprodukt nicht lesbar – Artikel und Farbe von Hand klaeren' }
       : { status: 'ok', soll: stueck, einheit: '', ist: stueck, hinweis: `Festpreis-Zeile ${lineItem.festpreis.sku ?? ''}: Maß aus der Artikelnummer`.replace('  ', ' ') };
   }
+  // Wunschmass-Pauschale (tp-einfass-konfigurator.js): Eigenleistung je Teppich, Menge = Stueck.
+  // Sie traegt "Maße" nur zur Anzeige; erkannt am Produkt, nie an Properties (die setzt der Kunde).
+  if (variant?.product?.handle === 'wunschmass-pauschale') {
+    pruefung = { status: '', soll: 0, einheit: '', ist: Number(lineItem.quantity) || 0 };
+  }
 
   // Bundle-Komponente (lineItemGroup): nur die Rollenware unter "Zuschnitt
   // von der Rolle" (Produkt mit custom.max_roll_laenge_cm) ist ein reiner

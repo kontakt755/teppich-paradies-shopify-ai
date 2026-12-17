@@ -359,6 +359,34 @@ function zeigeMeldung(form, text) {
   ziel.hidden = false;
 }
 
+/** Anzahl beim Einlagern: leer = 1, sonst ganze Zahl 1-999; null = ungueltig (mit 0 eingelagert liefe es als vorraetig). */
+export function einlagernAnzahl(eingabe) {
+  const roh = String(eingabe ?? '').trim();
+  if (roh === '') return 1;
+  const n = Number(roh);
+  return Number.isInteger(n) && n >= 1 && n <= 999 ? n : null;
+}
+
+/**
+ * Anfrage fuer "Bearbeiten" bzw. "Wieder da"; {fehler} = Eingabe ungueltig.
+ * Einzelmuster: eingetippt wird, was in der Schublade liegt; gespeichert wird die Gesamtzahl
+ * (schon verschickte + noch da), damit das Abzaehlen weiter stimmt.
+ * Zuschnitt-Stueck auf 0 heisst leer (wie lagerKorrektur): ohne "leer" liefe es weiter als vorraetig.
+ */
+export function bearbeitenAnfrage(e, { anzahl = '', art, ort = '', notiz = '', wieder = false } = {}) {
+  const body = { aktion: 'aendern', id: e.id, art, ort: String(ort ?? '').trim(), notiz: String(notiz ?? '').trim() };
+  if (wieder) body.leer = false;
+  const roh = String(anzahl ?? '').trim();
+  if (roh === '') return body;
+  const n = Number(roh);
+  if (!Number.isInteger(n) || n < 0 || n > 999) return { fehler: 'Anzahl muss eine ganze Zahl zwischen 0 und 999 sein.' };
+  if (zaehlbar({ art })) body.anzahl = gesamtAusNochDa(n, e);
+  else if (n > 0) body.anzahl = n;
+  else if (wieder) return { fehler: 'Wieder da: Anzahl muss mindestens 1 sein.' };
+  else body.leer = true;
+  return body;
+}
+
 function artFelder(gewaehlt) {
   return `<fieldset class="zl-wahl"><legend>Was liegt da?</legend>
     ${Object.entries(arten()).map(([k, l]) => `<label><input type="radio" name="art" value="${esc(k)}"${k === gewaehlt ? ' checked' : ''} required><span class="ml-art-text"><span>${esc(l)}</span><span class="small muted">${esc(ART_HINWEIS[k] || '')}</span></span></label>`).join('')}
@@ -512,7 +540,9 @@ function oeffneEinlagern(vorgabe = null) {
   form.addEventListener('submit', async ev => {
     ev.preventDefault();
     const fd = new FormData(form);
-    const basis = { aktion: 'einlagern', art: fd.get('art'), anzahl: fd.get('anzahl') || 1, ort: (fd.get('ort') || '').trim(), notiz: (fd.get('notiz') || '').trim() };
+    const anzahl = einlagernAnzahl(fd.get('anzahl'));
+    if (anzahl === null) { zeigeMeldung(form, 'Anzahl muss eine ganze Zahl zwischen 1 und 999 sein.'); return; }
+    const basis = { aktion: 'einlagern', art: fd.get('art'), anzahl, ort: (fd.get('ort') || '').trim(), notiz: (fd.get('notiz') || '').trim() };
     const body = vorgabe
       ? { ...basis, schluessel: vorgabe.schluesselAlle?.length ? vorgabe.schluesselAlle : [vorgabe.schluessel], titel: vorgabe.titel, farbe: vorgabe.farbe, handle: vorgabe.handle }
       : { ...basis, handle: produkt?.handle, farben: gewaehlteFarben() };
@@ -560,14 +590,8 @@ function oeffneBearbeiten(e, { wieder = false } = {}) {
   form.addEventListener('submit', async ev => {
     ev.preventDefault();
     const fd = new FormData(form);
-    const eingabe = String(fd.get('anzahl') ?? '').trim();
-    const art = fd.get('art');
-    // Einzelmuster: eingetippt wird, was in der Schublade liegt; gespeichert wird die Gesamtzahl
-    // (schon verschickte + noch da), damit das Abzaehlen weiter stimmt.
-    const anzahl = eingabe === '' ? undefined : zaehlbar({ art }) ? gesamtAusNochDa(eingabe, e) : Number(eingabe);
-    const body = { aktion: 'aendern', id: e.id, art, ort: (fd.get('ort') || '').trim(), notiz: (fd.get('notiz') || '').trim() };
-    if (wieder) body.leer = false;
-    if (anzahl !== undefined) body.anzahl = anzahl;
+    const body = bearbeitenAnfrage(e, { anzahl: fd.get('anzahl'), art: fd.get('art'), ort: fd.get('ort') || '', notiz: fd.get('notiz') || '', wieder });
+    if (body.fehler) { zeigeMeldung(form, body.fehler); return; }
     const r = await schreibe(body);
     if (!r.ok) { zeigeMeldung(form, r.text); return; }
     $('#dialogRoot').innerHTML = '';

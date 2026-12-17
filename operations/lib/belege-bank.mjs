@@ -319,8 +319,16 @@ const betragGleich = (x, b) => hatBetrag(b) && Math.abs(Math.abs(x.betrag) - Mat
 /** Zahlung = Rechnung minus 2, 3 oder 4 % Skonto, auf den Cent gerundet. */
 const mitSkonto = (x, b) => hatBetrag(b) && [2, 3, 4].some(p => Math.abs(Math.abs(x.betrag) - Math.abs(b.brutto) * (100 - p) / 100) < 0.0051);
 const gelesen = (b) => { const n = nurZeichen(b.rechnungsnummer); return n.length >= 4 && /\d/.test(n) ? n : null; };
-/** Der Auszug bricht Nummern um („11 72766“): verglichen wird ohne Leer- und Satzzeichen. */
-const nummerImZweck = (x, b) => Boolean(gelesen(b)) && nurZeichen(x.zweck).includes(gelesen(b));
+/** Datumsangaben („01.10.2026“, „2026-10-20“) aus dem Zweck nehmen: ohne Trennzeichen sahen sie wie eine Nummer aus. */
+const ohneDatum = z => String(z ?? '').replace(/(?<!\d)(?:\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})?|\d{4}-\d{2}-\d{2})(?!\d)/g, ' ');
+/**
+ * Der Auszug bricht Nummern um („11 72766“): verglichen wird ohne Leer- und Satzzeichen, aber ohne Datum.
+ * Eine kurze Nummer (unter 6 Zeichen) steht leicht zufaellig im Zweck: sie zaehlt nur mit Betrag, Skonto oder Name.
+ */
+const nummerImZweck = (x, b) => {
+  const n = gelesen(b);
+  return Boolean(n) && nurZeichen(ohneDatum(x.zweck)).includes(n) && (n.length >= 6 || betragGleich(x, b) || mitSkonto(x, b) || namePasst(x.name, b));
+};
 const dateiNummerImZweck = (x, b) => !gelesen(b) && nummernAusDateiname(b.originalName).some(n => nurZeichen(x.zweck).includes(n));
 
 /**

@@ -1,7 +1,7 @@
 // Versand in Shopify buchen (operations/lib/versand.mjs) - nur gegen die Attrappe.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bucheVersand, fehlendeLinks, ordneZu, buchungsEingaben, offeneMengen, versandNachzuholen, versandGebucht, VersandFehler, VERSANDDIENSTE, RECHT_FEHLT_VERSAND } from '../lib/versand.mjs';
+import { bucheVersand, fehlendeLinks, ordneZu, buchungsEingaben, offeneMengen, versandNachzuholen, versandGebucht, andereBestellungenMitSendung, VersandFehler, VERSANDDIENSTE, RECHT_FEHLT_VERSAND } from '../lib/versand.mjs';
 import { VERSANDDIENSTE as DIENSTE_BROWSER } from '../../docs/ai-dashboard/lib/versand.mjs';
 import { versandAttrappe, fo, li, BESTELLUNG } from './versand-attrappe.mjs';
 
@@ -258,4 +258,17 @@ test('fehlendeLinks: fremder Link, mehrere Nummern, andere Dienste und storniert
   const mitNummer = fehlendeLinks(order, { sendungsnummer: '1775000004', versanddienst: 'GEL' });
   assert.deepEqual(mitNummer.map(x => x.fulfillmentId), ['a', 'f']);
   assert.deepEqual(mitNummer[1].trackingInfoInput, { number: '1775 000 004', company: 'GEL', url: 'https://www.gel-express.de/de/sendungsverfolgung/?snr=1775000004' });
+});
+
+test('andereBestellungenMitSendung: Bindestriche, Leerzeichen und Gross/klein zaehlen nicht, eigene Bestellung ist kein Treffer', () => {
+  const A = 'gid://shopify/Order/101', B = 'gid://shopify/Order/102';
+  const statusAlle = {
+    [`${A}::x`]: { orderId: A, lineItemId: 'x', status: 'raus', sendungsnummer: '1234-5678-901' },
+    [`${B}::y`]: { orderId: B, lineItemId: 'y', status: 'raus', sendungsnummer: 'jjd 0001' },
+  };
+  // Dialog speichert mit Bindestrichen, Telegram schickt ohne: dieselbe Nummer.
+  assert.deepEqual(andereBestellungenMitSendung(statusAlle, { orderId: B, sendungsnummer: '12345678901' }), [A]);
+  assert.deepEqual(andereBestellungenMitSendung(statusAlle, { orderId: A, sendungsnummer: 'JJD-0001' }), [B]);
+  assert.deepEqual(andereBestellungenMitSendung(statusAlle, { orderId: A, sendungsnummer: '1234 5678 901' }), []);
+  assert.deepEqual(andereBestellungenMitSendung(statusAlle, { orderId: B, sendungsnummer: '' }), []);
 });
