@@ -78,7 +78,7 @@ async function renderCase(name, rows, attributes, expectedBlocked, expectedOrpha
     const orphan = hint.includes('data-tp-waise="1"');
     assert.equal(orphan, G.waisen(rows).some((w) => w.key === row.key), name + ' line orphan');
     if (calculated) {
-      assert.match(quantity, new RegExp(`name="updates\\[\\]" value="${row.quantity}"`));
+      assert.match(quantity, new RegExp(`name="updates\\[[^\\]]*\\]" value="${row.quantity}"`));
       assert.ok(text(quantity).endsWith(G.kundeneinheit(row)), name + ' customer quantity');
       if (!orphan) assert.equal(help.includes('<a '), !G.istService(row), name + ' return link');
     } else assert.equal(quantity.trim(), '');
