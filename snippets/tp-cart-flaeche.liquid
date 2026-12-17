@@ -9,8 +9,9 @@
   fuehrt Shopify beide zu einer Zeile zusammen - dann steht "2 x 10,00 m2" da.
 
   Der Mengenwaehler bleibt im Formular und wird nur ausgeblendet. Er traegt
-  updates[] fuer den Checkout-Knopf; fehlte er, verschoebe sich die Menge
-  jeder folgenden Zeile. Schritte von 0,01 m2 wuerden ausserdem die Zeile von
+  die Menge als updates[<Zeilen-Key>] fuer den Checkout-Knopf (siehe
+  snippets/quantity-selector.liquid); die Zuordnung haengt am Key, nicht an
+  der Reihenfolge. Schritte von 0,01 m2 wuerden ausserdem die Zeile von
   ihren Massangaben loesen.
 
   Gibt nichts aus, wenn das Produkt keine Flaechenware ist.
@@ -70,7 +71,7 @@
     white-space: nowrap;
   }
 
-  /* Mengenwaehler bleibt im Formular (updates[] je Zeile), nur unsichtbar. */
+  /* Mengenwaehler bleibt im Formular (updates[Zeilen-Key]), nur unsichtbar. */
   .cart-items__quantity-controls:has(> .cart-items__flaeche) > .quantity-selector-wrapper {
     display: none;
   }

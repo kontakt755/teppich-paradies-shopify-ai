@@ -3,14 +3,14 @@
   "live": {
     "themeId": "204438208846",
     "name": "preview-main-2026-09-15",
-    "verifiedAt": "2026-12-16T12:46:29Z",
-    "verifiedBy": "Oeffentlicher Shop ohne Preview (Shopify.theme role main) und Admin API (MAIN) nach workflow:live von PR #3194."
+    "verifiedAt": "2026-12-17T11:38:46Z",
+    "verifiedBy": "Admin API (MAIN) und Rollenabfrage am 17.12.2026 nach einem Livegang vor PR #3226; Rollen von Hand gegen Shopify geprueft."
   },
   "preview": {
     "themeId": "204436144462",
     "name": "Kopie von preview-main-2026-09-04",
-    "verifiedAt": "2026-12-16T12:46:29Z",
-    "verifiedBy": "Nach workflow:live von PR #3194 als Preview getauscht; Admin API Rolle UNPUBLISHED."
+    "verifiedAt": "2026-12-17T11:38:46Z",
+    "verifiedBy": "Admin API Rolle UNPUBLISHED, als Preview getauscht."
   },
   "fallback": {
     "themeId": "206590509390",

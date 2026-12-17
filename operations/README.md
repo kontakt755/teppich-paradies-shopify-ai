@@ -1143,6 +1143,25 @@ beide Teile, weil die claude.ai-Konnektoren im Hintergrundlauf nicht luden. Jetz
   1 von 325 Claude-Belegen fehlte. Service-Anfragen: dieselben Mails wie im echten Bestand bis auf eine.
 - Offen (Stufe 3): Antwort-Entwürfe (`postfach-entwuerfe`) und das Anlegen von Gmail-Entwürfen brauchen weiter den Konnektor.
 
+## GPS-Fahrten des Vortags (täglich, ohne KI, 16.12.2026)
+
+`npm run -s fahrten:abrufen` holt nur lesend die Positionen des Vortags je Fahrzeug aus dem PAJ-Portal und legt Fahrten,
+Standzeiten ab 10 Minuten, Kilometer und Fahrzeit in `$TP_PRIVAT_DIR/fahrten/JJJJ-MM-TT.json` ab (Rechte 600, nach
+90 Tagen gelöscht, nicht in der Sicherung). Zweck ist die Auftragskalkulation, keine Leistungskontrolle. Die Dateien
+enthalten Orte: nie ins Repository, in PRs oder Issues. Plan, Regeln und Gegenprobe:
+`docs/weiterentwicklung/gps-fahrten-je-auftrag.md`, Abschnitt 6.
+
+- Probelauf ohne Schreiben: `npm run -s fahrten:abrufen -- --tag JJJJ-MM-TT --trocken`.
+- Zugang: Schlüsselbund, Dienst `tp-paj-gps`. Eine abgelehnte Anmeldung wiederholt das Skript nie, sonst höchstens ein
+  zweiter Versuch je Lauf. Mehrere Probeläufe kurz hintereinander beantwortete das Portal am 16.12. mit HTTP 400, einige
+  Minuten später ging es wieder: zwischen Läufen warten.
+- Dieselpreis: Schlüsselbund, Dienst `tp-tankerkoenig`; Umkreis und Verbrauch je Fahrzeug in `fahrten/einstellungen.json`
+  (Aufbau im Kopf des Skripts). Fehlt etwas, bleiben die Kosten leer; nachgeholte Tage bekommen keinen Preis.
+- Störung: `routinen/fahrten/status.json`, rotes To-do im Control Center. Ohne brauchbare Antwort entsteht keine Datei.
+- Dienst: `bash operations/scripts/dienste-einrichten.sh --fahrten` (täglich 9:20, Log
+  `~/Library/Logs/teppich-paradies-fahrten.log`). **Erst einschalten, wenn die Monteure informiert sind.** Der erste Lauf
+  holt nur den Vortag, spätere holen bis zu sieben fehlende Tage nach.
+
 ## Preisverlauf für den 30-Tage-Tiefstpreis (täglich, ohne KI, 15.12.2026)
 
 Bei einer Preisermäßigung muss der bisherige Preis der niedrigste der letzten 30 Tage sein (§ 11 PAngV). Das Theme zeigt
@@ -1746,12 +1765,13 @@ tragen den Kunden in der Praxis aber selten. Je AG-Nummer genau ein Zettel (`lau
 Dropbox-Zugang läuft er nur trocken. Einrichten: `npm run -s laufzettel -- dropbox-start <AppKey>`, Link öffnen,
 `-- dropbox-code <Code>`. Probe: `npm run -s laufzettel -- lauf --trocken`, Stand: `-- status`.
 
-**Postfach-Entwürfe** (`net.teppich-paradies.postfach-entwuerfe`, stündlich :05, Mo–Sa 7–19 Uhr, Inhaber 03.11.2026;
+**Postfach-Entwürfe** (`net.teppich-paradies.postfach-entwuerfe`, Mo–Sa zweimal am Tag vor dem 8- und dem 14-Uhr-Bericht:
+7:05, 7:30, 7:55 und 13:05, 13:30, 13:55; Inhaber 03.11.2026, Takt Benutzer 17.12.2026, vorher stündlich;
 eigener Schalter `dienste-einrichten.sh --postfach-entwuerfe`, nicht Teil von `--routinen`): Claude
 ordnet neue Mails ein und legt in den freigegebenen Klassen einen Antwort-Entwurf am Verlauf an, den
 ein Mensch prüft und selbst sendet. Vorprüfung per IMAP nur mit Kennungen, From und Reply-To (nie Betreff oder Text); ohne neue Kennung startet
 Claude nicht, auch nicht einmal am Tag. Geht die Vorprüfung nicht, startet Claude ebenfalls nicht
-(Störung „vorpruefung“). Höchstens 15 Verläufe je Lauf, der Rest kommt im nächsten Takt.
+(Störung „vorpruefung“). Höchstens 15 Verläufe je Lauf, der Rest kommt im nächsten Takt (deshalb drei Starts je Block).
 
 - *Nie senden:* Gmail-Werkzeuge nur `search_threads`, `get_thread`, `get_message`, `list_drafts`,
   `create_draft`, `label_thread`. `create_draft` kann nicht senden und hängt mit `replyToMessageId` am
@@ -1936,6 +1956,14 @@ npm run -s belege:bank -- <kontoauszug.csv|camt053.xml|kontoauszug.pdf> # Liste 
   (SumUp-Auszahlungsbericht). Ein spaeterer `belege:monat`-Lauf behaelt solche Eintraege aktiv (bis
   11.12.2026 wurden sie als „nicht mehr gefunden“ markiert und fielen aus Druck und Bankabgleich).
   `--anbieter` so waehlen, wie der Empfaenger im Kontoauszug beginnt.
+
+- **Bankumsaetze aus Lexware (seit 17.12.2026, von Hand):** Ist der letzte CSV-Export der Bank alt, liest
+  Claude in Chrome die Seiten unter Finanzen > Umsaetze (nur lesen, ab Seite 1, bis sich der Zeitraum mit dem
+  Export ueberschneidet) und legt den Seitentext als Datei ab. `npm run -s bank:lexware -- <datei> [...]`
+  vergleicht, `--schreiben` legt `bank-export/lexware_<von>_<bis>.csv` ab. Geschrieben wird nur, wenn beide
+  Seiten im gemeinsamen Zeitraum dieselben Buchungen kennen. Sammeldatei und Belegmappe nehmen daraus nur, was
+  im Bank-Export fehlt (Tag, Betrag, Name und Zweck); Widersprüchliches sperrt den Abgleich; `belege:eingang` nutzt weiter nur den Bank-Export.
+  Grenze: Lexware nennt keine IBAN des Empfaengers und keine Umsatzart, und der laufende Tag fehlt.
 
 - **Belege-Eingang (Dropbox, halbstuendlich):** Wer eine Rechnung ohne Mail hat (Amazon, andere
   Portale), legt sie von irgendeinem Rechner in `~/Dropbox/Buchhaltung/Belege-Eingang/`, bei

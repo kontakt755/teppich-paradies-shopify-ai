@@ -593,7 +593,18 @@ export function merkeVersandBefehl(privat, befehl, { jetzt = new Date(), maxEint
   const datei = befehlePfad(privat);
   const alle = leseJson(datei, () => []);
   if (!Array.isArray(alle)) throw new Error('versand-befehle.json: Aufbau ungültig');
-  const id = befehlsId(befehl);
+  let id = befehlsId(befehl);
+  if (befehl.art === 'abgeholt') {
+    // "V3 abgeholt" hat keine Nummer: bei Teilversand kommt derselbe Text fuer die naechste Lieferung wieder. Doppelt ist
+    // nur ein gleicher Eintrag, der noch nicht abgearbeitet ist (oder, wenn der Zustand nicht lesbar ist, einer der
+    // letzten 10 Minuten). Sonst eigene ID - eine spaete Wiederholung endet beim Abarbeiten in "nichts bereit".
+    let erledigt = null;
+    try { erledigt = leseZustand(privat).befehle || {}; } catch { erledigt = null; }
+    const gleich = alle.find(e => e?.art === 'abgeholt' && e.ziel?.typ === befehl.ziel.typ && String(e.ziel?.wert || '').toLowerCase() === befehl.ziel.wert.toLowerCase()
+      && (erledigt ? !erledigt[e.id] : jetzt.getTime() - Date.parse(e.eingang) < 10 * 60_000));
+    if (gleich) return { neu: false, id: gleich.id };
+    id = `b-${fingerabdruck(befehl.ziel.typ, befehl.ziel.wert.toLowerCase(), befehl.art, jetzt.toISOString())}`;
+  }
   if (alle.some(e => e.id === id)) return { neu: false, id };
   alle.push({ id, ziel: befehl.ziel, art: befehl.art, dienst: befehl.dienst || null, nummer: befehl.nummer || null, eingang: jetzt.toISOString() });
   schreibeJson(datei, alle.slice(-maxEintraege));
@@ -627,6 +638,9 @@ export async function verarbeiteBefehle({ privat, jetzt = new Date(), auftraege 
   const eingang = leseJson(befehlePfad(privat), () => []);
   if (!Array.isArray(eingang)) throw new Error('versand-befehle.json: Aufbau ungültig');
   const ergebnisse = [];
+  // statusAlle ist der Stand vor dem Takt. Was ein Befehl in diesem Takt gebucht hat, gilt fuer die folgenden als "raus" -
+  // sonst bucht ein zweiter Befehl derselben Bestellung ins Leere und meldet "in Shopify nicht gebucht".
+  const stat = { ...statusAlle };
   const protokolliere = (b, nr, bestellung, status, textZeile, extra = {}) => {
     aendereZustand(privat, (z) => {
       z.befehle[b.id] = { ...(z.befehle[b.id] || {}), status, am: jetzt.toISOString(), nr: nr || null, bestellung: bestellung || null, dienst: b.dienst, nummer: b.nummer, text: textZeile, ...extra };
@@ -656,16 +670,20 @@ export async function verarbeiteBefehle({ privat, jetzt = new Date(), auftraege 
     const bestellung = auftrag ? bestellNr(auftrag) : (b.ziel.typ === 'bestellung' ? b.ziel.wert : null);
     const kopf = `${nr || b.ziel.wert}${bestellung && bestellung !== b.ziel.wert ? ` · ${bestellung}` : ''}`;
     if (!auftrag) { protokolliere(b, nr, bestellung, 'fehler', `${kopf}: Bestellung nicht gefunden – nichts gebucht.`, { grund: 'unbekannt' }); continue; }
-    const stand = bewerteAuftrag(auftrag, statusAlle);
+    const stand = bewerteAuftrag(auftrag, stat);
     if (!stand?.bereit) { protokolliere(b, nr, bestellung, 'fehler', `${kopf}: keine Position ist versandbereit (schon raus, nicht angekommen oder kein Versand von uns) – nichts gebucht.`, { grund: 'nichts-bereit' }); continue; }
     const norm = normNummer(b.nummer);
-    const schonDa = norm && Object.values(statusAlle).some(e => e?.orderId === auftrag.id && normNummer(e.sendungsnummer) === norm);
+    const schonDa = norm && Object.values(stat).some(e => e?.orderId === auftrag.id && normNummer(e.sendungsnummer) === norm);
     if (schonDa) { protokolliere(b, nr, bestellung, 'doppelt', `${kopf}: ${b.dienst} ${endeNummer(b.nummer)} steht schon an dieser Bestellung – nichts doppelt gebucht.`, { grund: 'nummer-schon-da' }); continue; }
     // Erst merken, dann buchen: ein Absturz dazwischen darf nie zu einer zweiten Buchung fuehren.
     aendereZustand(privat, (z) => { z.befehle[b.id] = { status: 'laeuft', am: jetzt.toISOString(), nr, bestellung }; }, { jetzt });
     try {
       // eslint-disable-next-line no-await-in-loop -- Befehle nacheinander: dieselbe Bestellung nie gleichzeitig.
       const r = await buche({ orderId: auftrag.id, lineItemIds: stand.lineItemIds, dienst: b.dienst, nummer: b.nummer, abgeholt: b.art === 'abgeholt', notiz: b.art === 'abgeholt' ? 'Abgeholt (Telegram)' : `Versand per Telegram gemeldet: ${b.dienst} ${endeNummer(b.nummer)}` });
+      for (const li of stand.lineItemIds) {
+        const key = positionKey(auftrag.id, li);
+        stat[key] = { ...stat[key], orderId: auftrag.id, lineItemId: li, status: 'raus', ...(b.nummer ? { sendungsnummer: b.nummer } : {}) };
+      }
       const s = r?.shopify?.status;
       const teilweise = !stand.vollstaendig;
       const was = b.art === 'abgeholt' ? 'abgeholt' : `${b.dienst} ${endeNummer(b.nummer)}`;

@@ -122,6 +122,14 @@
     } catch (e) { /* ohne Speicher geht es auch */ }
   }
 
+  // Laenge, die ein Stueck von der gemeinsamen Rolle braucht (wie
+  // TPMass.rollenZuschnitt): gegen die Rollenbreite, bei Cover 10 cm breiter
+  // als das groesste Kundenmass f.w.
+  function rollenVerbrauch(t, f, w, l) {
+    if (t.laengs === true) return l;
+    return Math.max(w, l) <= (t.zs_rolle || f.w) ? Math.min(w, l) : Math.max(w, l);
+  }
+
   // Preis eines Teppichs fuer w x l: guenstigste Farbe, die das Mass hergibt.
   // Ergebnis: summe = angezeigter Preis (bei zentraler Aktion nach Abzug), alt = Streichpreis.
   // servicePromille: Satz, mit dem die laufende Aktion Kettelservice und Pauschale reduziert.
@@ -159,7 +167,12 @@
     (t.farben || []).forEach(function (f) {
       if (!f || !(f.p > 0)) return;
       if (f.w > besteW) besteW = f.w;
-      if (!(f.w > 0) || kurz > f.w || !(t.max_l > 0) || lang > t.max_l) return;
+      if (!(f.w > 0) || !(t.max_l > 0)) return;
+      // Gerichtete Restrolle ("laengs"): Breite quer zur Rolle, kein Drehen.
+      if (t.laengs === true ? (w > f.w || l > t.max_l) : (kurz > f.w || lang > t.max_l)) return;
+      // Zuschnitt aus gemeinsamem Rollenbestand: "zs_max" ist die laengste noch
+      // lieferbare Laenge.
+      if (typeof t.zs_max === 'number' && rollenVerbrauch(t, f, w, l) > t.zs_max) return;
       var menge = M.mengeMitMindestpreis(flaeche, f.p, rest);
       var voll = menge * f.p + kettelCent;
       // Abzug auf die Flaeche wie im Konfigurator (assets/tp-einfass-konfigurator.js): nicht
@@ -189,7 +202,7 @@
       best.passt = true;
       return best;
     }
-    return { passt: false, grund: 'mass', maxKurz: besteW, maxLang: t.max_l };
+    return { passt: false, grund: 'mass', maxKurz: besteW, maxLang: typeof t.zs_max === 'number' ? Math.min(t.max_l, t.zs_max) : t.max_l };
   }
 
   // Mehrere Masse (Knopf "+ Weiteres Maß", Inhaber 2026-12-06): Preis je Teppich fuer alle
@@ -206,6 +219,8 @@
     (t.farben || []).forEach(function (f) {
       if (!f) return;
       var nurFarbe = Object.assign({}, t, { farben: [f] });
+      // Alle Stuecke kommen von derselben Rolle: zusammen muss es reichen.
+      if (typeof t.zs_max === 'number' && masse.reduce(function (n, m) { return n + rollenVerbrauch(t, f, m.w, m.l); }, 0) > t.zs_max) return;
       var teile = [];
       var summe = 0;
       var altSumme = 0;
@@ -227,7 +242,7 @@
       var grund = preisFuer(M, t, kettel, masse[j].w, masse[j].l, pauschale, servicePromille);
       if (!grund.passt) return grund;
     }
-    return { passt: false, grund: 'farbe' };
+    return { passt: false, grund: typeof t.zs_max === 'number' ? 'rolle' : 'farbe' };
   }
 
   function el(tag, cls, text) {
@@ -289,7 +304,7 @@
   }
 
   // Weitere Datenquellen: seit 2026-12-07 die Seiten 2 ff. derselben Kollektion (JAB und
-  // Vorwerk stehen jetzt in teppich-nach-mass, zusammen mehr als 250 Teppiche).
+  // Vorwerk stehen jetzt in teppich-nach-mass, zusammen mehr als 100 Teppiche).
   // data-tp-rechner-zusatz traegt ihre Datenadressen (dieselbe Ansicht teppiche-rechner),
   // durch Komma getrennt. Faellt eine aus, rechnet die Liste ohne sie weiter.
   function zusatzQuellen(datenEl) {
@@ -351,7 +366,7 @@
     if (!teppiche.length) {
       // Diese Kategorie zeigt alle Qualitaeten in Gruppen statt auf Rasterseiten.
       // Alte direkte ?page=2-Links waehlen dennoch die leere zweite Seite aller
-      // 250er-Paginationsbloecke. Nur dann zur gefuellten Seite zurueckkehren;
+      // 100er-Paginationsbloecke. Nur dann zur gefuellten Seite zurueckkehren;
       // andere Filter, Sortierung und das Fragment bleiben im URL-Objekt erhalten.
       var ziel = new URL(window.location.href);
       if (Number(ziel.searchParams.get('page')) > 1 && Number(daten.gesamt) > 0) {
@@ -575,7 +590,9 @@
           (r.mindest ? ' · Mindestpreis' : '')));
       } else if (r.grund === 'mass') {
         text.appendChild(el('span', 'tp-tep-rechner__grund',
-          r.maxKurz > 0 ? 'Nur bis ' + r.maxKurz + ' × ' + r.maxLang + ' cm' : 'Dieses Maß ist hier nicht möglich'));
+          r.maxKurz > 0 && r.maxLang > 0 ? 'Nur bis ' + r.maxKurz + ' × ' + r.maxLang + ' cm' : 'Dieses Maß ist hier nicht möglich'));
+      } else if (r.grund === 'rolle') {
+        text.appendChild(el('span', 'tp-tep-rechner__grund', 'Restrolle reicht nicht für alle Maße'));
       } else if (r.grund === 'farbe') {
         text.appendChild(el('span', 'tp-tep-rechner__grund', 'Nicht alle Maße in einer Farbe'));
       } else {
@@ -807,7 +824,7 @@
     if (form) form.addEventListener('submit', frueh);
     // Seit 2026-12-07 zeigt die Seite ein normales Raster mit 24 Teppichen je Seite
     // (?page=2 ist dort eine echte Seite). Die Rechnerdaten lesen deshalb immer ab
-    // Seite 1 ihrer eigenen 250er-Bloecke; die weiteren Bloecke sind die Zusatzquellen.
+    // Seite 1 ihrer eigenen 100er-Bloecke; die weiteren Bloecke sind die Zusatzquellen.
     var zusatz = zusatzQuellen(datenEl);
     Promise.all([textHolen(quelle), zusatzHolen(zusatz, '')])
       .then(function (texte) {

@@ -592,6 +592,11 @@
     this.aktuell = null;
     this.zaehlNr = 0;
     this.preisNr = 0;
+    // Laufnummer des Ergebnisses: spaete Antworten zu einer frueheren
+    // Auswahl werden verworfen (wie zaehlNr und preisNr).
+    this.ergebnisNr = 0;
+    // Zuletzt selbst ins Feld Raummasse eingesetzter Wert (zeigeAnfrage).
+    this.masseAuto = '';
     // Preisliste der Paketware aus preiseZeigen() fuer preiseBetraege().
     this.preisDaten = null;
     if (cfg.vorwahl) this.s.art = this.artFuer(cfg.vorwahl);
@@ -1047,6 +1052,7 @@
     var titel = this.q('[data-bf-ergebnis-titel]');
     var raum = this.raum();
     var qmBudget = this.budgetQm();
+    var nr = ++this.ergebnisNr;
     this.zusammenfassungZeigen();
     ziel.textContent = '';
     ziel.setAttribute('aria-busy', 'true');
@@ -1059,7 +1065,8 @@
     status.textContent = 'Vorschläge werden geladen …';
     var auswahl = this.auswahl();
     if (this.rechnet() && qmBudget) {
-      this.ergebnisGerechnet(qmBudget).catch(function () {
+      this.ergebnisGerechnet(qmBudget, nr).catch(function () {
+        if (nr !== self.ergebnisNr) return;
         ziel.removeAttribute('aria-busy');
         status.textContent = '';
         self.fehlerZeigen(ziel, function () { self.zeigeErgebnis(); });
@@ -1067,6 +1074,7 @@
       return;
     }
     holen(filterUrl(art.url, auswahl, { view: 'boden-finder-treffer', preisBis: qmBudget })).then(function (daten) {
+      if (nr !== self.ergebnisNr) return null;
       // Regulaere Ware vor Auslaufkollektionen, sonst Shop-Reihenfolge.
       var zeigen = daten.produkte.filter(function (p) { return !p.auslauf; })
         .concat(daten.produkte.filter(function (p) { return p.auslauf; }))
@@ -1089,6 +1097,7 @@
       status.before(sonder);
       titel.textContent = 'In Ihrem Preisrahmen ist online nichts dabei';
       return holen(filterUrl(art.url, auswahl, { view: 'boden-finder-treffer', sort: 'price-ascending' })).then(function (ohne) {
+        if (nr !== self.ergebnisNr) return;
         var guenstig = ohne.produkte.slice(0, 3);
         var ab = '';
         var erstes = guenstig[0];
@@ -1107,6 +1116,7 @@
         self.ergebnisMelden(0, guenstig.length);
       });
     }).catch(function () {
+      if (nr !== self.ergebnisNr) return;
       ziel.removeAttribute('aria-busy');
       status.textContent = '';
       self.fehlerZeigen(ziel, function () { self.zeigeErgebnis(); });
@@ -1118,7 +1128,8 @@
   // auf denen diese Produkte stehen (gleiche Filter, gleiche Reihenfolge).
   // Die Kategorie selbst kann nicht nach Preis je m² filtern - weitere
   // Treffer zeigt deshalb der Knopf "Weitere Vorschlaege" hier im Finder.
-  Finder.prototype.ergebnisGerechnet = function (qmBudget) {
+  // nr: Laufnummer aus zeigeErgebnis(); veraltete Antworten aendern nichts.
+  Finder.prototype.ergebnisGerechnet = function (qmBudget, nr) {
     var self = this;
     var art = this.s.art;
     var wort = art.wort || 'Produkte';
@@ -1130,6 +1141,7 @@
     var auswahl = this.auswahl();
     var trefferUrl = function (seite) { return filterUrl(art.url, auswahl, { view: 'boden-finder-treffer', seite: seite }); };
     return Promise.all([this.preisListe(), holen(trefferUrl(1))]).then(function (r) {
+      if (nr !== self.ergebnisNr) return null;
       var anzahl = r[0].anzahl;
       var liste = r[0].liste;
       var proSeite = r[1].pro_seite || 8;
@@ -1142,12 +1154,13 @@
         alle.hidden = false;
       };
       return self.kartenLaden(passend, 0, proSeite, trefferUrl).then(function (gefunden) {
+        if (nr !== self.ergebnisNr) return null;
         if (gefunden.zeigen.length) {
           status.textContent = passend.length <= gefunden.zeigen.length
             ? 'Passend zu Ihren Angaben bis ' + stufeText(qmBudget) + ':'
             : passend.length + ' ' + wort + ' passen bis ' + stufeText(qmBudget) + '. Hier die ersten ' + gefunden.zeigen.length + ':';
           self.kartenZeigen(ziel, gefunden.zeigen, gefunden, false);
-          self.mehrAnbieten(passend, gefunden.naechster, proSeite, trefferUrl);
+          self.mehrAnbieten(passend, gefunden.naechster, proSeite, trefferUrl, nr);
           linkZeigen(passend.length);
           sonder.hidden = gefunden.zeigen.length >= 3;
           self.ergebnisMelden(passend.length, gefunden.zeigen.length);
@@ -1160,6 +1173,7 @@
         var guenstig = liste.filter(function (e) { return e.qm > 0; })
           .sort(function (x, y) { return x.qm - y.qm || x.pos - y.pos; });
         return self.kartenLaden(guenstig, 0, proSeite, trefferUrl).then(function (ohne) {
+          if (nr !== self.ergebnisNr) return;
           status.textContent = ohne.zeigen.length
             ? 'Online liegen die günstigsten passenden ' + wort + ' darüber' + self.abText(ohne.zeigen[0]) + ':'
             : 'Zu Ihrer Auswahl haben wir online gerade nichts.';
@@ -1183,14 +1197,19 @@
   };
 
   // "Weitere Vorschlaege": die naechsten drei Treffer anhaengen.
-  Finder.prototype.mehrAnbieten = function (eintraege, ab, proSeite, url) {
+  // nr: Laufnummer des Ergebnisses; Antworten zu einer frueheren Liste
+  // haengen nichts an.
+  Finder.prototype.mehrAnbieten = function (eintraege, ab, proSeite, url, nr) {
     var self = this;
     var mehr = this.q('[data-bf-mehr]');
     var ziel = this.q('[data-bf-treffer]');
     mehr.hidden = ab >= eintraege.length;
+    // Ein verworfener Klick zur frueheren Liste gibt den Knopf nicht frei.
+    mehr.disabled = false;
     mehr.onclick = function () {
       mehr.disabled = true;
       self.kartenLaden(eintraege, ab, proSeite, url).then(function (weitere) {
+        if (nr !== self.ergebnisNr) return;
         mehr.disabled = false;
         var erste = ziel.children.length;
         self.kartenZeigen(ziel, weitere.zeigen, weitere, false, true);
@@ -1208,8 +1227,9 @@
           letzte.setAttribute('tabindex', '-1');
           letzte.focus({ preventScroll: true });
         }
-        self.mehrAnbieten(eintraege, weitere.naechster, proSeite, url);
+        self.mehrAnbieten(eintraege, weitere.naechster, proSeite, url, nr);
       }, function () {
+        if (nr !== self.ergebnisNr) return;
         mehr.disabled = false;
         var af = document.activeElement;
         if (!af || af === document.body) mehr.focus({ preventScroll: true });
@@ -1437,7 +1457,13 @@
       ? 'Wir schauen im Laden nach passenden Resten und Sonderposten und schicken Ihnen Fotos und Preise.'
       : 'Wir suchen Ihnen 3 passende Angebote heraus – auch aus Resten und Sonderposten im Laden – und melden uns persönlich bei Ihnen.';
     var masse = this.q('[data-bf-masse]');
-    if (this.raumText() && !masse.value) masse.value = this.raumText();
+    // Selbst eingesetzte Maße mit den aktuellen Finder-Maßen erneuern; nur
+    // was der Kunde selbst getippt hat, bleibt stehen.
+    var masseNeu = this.raumText();
+    if (!masse.value || masse.value === this.masseAuto) {
+      masse.value = masseNeu;
+      this.masseAuto = masseNeu;
+    }
     var hinweis = this.q('[data-bf-uebernahme]');
     var hatAngaben = this.s.art && (this.s.farben.length || this.s.optiken.length || this.preisText() || this.raumText());
     hinweis.hidden = !hatAngaben;

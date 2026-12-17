@@ -2682,6 +2682,12 @@
         "id": "tp_hauptaktion_hover",
         "label": "Hauptaktion beim Darueberfahren",
         "default": "#962836"
+      },
+      {
+        "type": "checkbox",
+        "id": "tp_eigener_mauszeiger",
+        "label": "Eigener Mauszeiger (nur Geräte mit Maus)",
+        "default": false
       }
     ]
   }

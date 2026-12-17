@@ -41,17 +41,31 @@ async function holen(url) {
 export async function laufe({ datei = dateiPfad(privatDir()), id = null, basis, holenFn = holen, jetzt = new Date() } = {}) {
   const daten = lies(datei);
   // Erst die faelligen Wiederholungen anlegen, dann pruefen - so taucht eine
-  // monatliche Aufgabe am Stichtag von selbst wieder auf.
+  // monatliche Aufgabe am Stichtag von selbst wieder auf. Gleich speichern:
+  // zwischen Lesen und Schreiben darf kein await liegen.
   const wiederholt = id ? [] : erzeugeWiederholungen(daten, { jetzt });
+  if (wiederholt.length) schreib(daten, datei);
   const kandidaten = pruefbar(daten.eintraege).filter(e => !id || e.id === id);
-  const ergebnisse = [];
+  // Messen dauert (bis zu 15 s je Seite). Waehrenddessen schreibt das Dashboard
+  // weiter in dieselbe Datei (neue Aufgaben, Kommentare, Anhaenge, Fotos) - deshalb
+  // erst alle Ergebnisse sammeln, dann frisch lesen und nur diese eintragen.
+  const messungen = [];
   for (const aufgabe of kandidaten) {
-    const vorher = aufgabe.status;
-    const ergebnis = await pruefeAufgabe(aufgabe, { holen: holenFn, basis });
-    haltePruefungFest(aufgabe, ergebnis, { jetzt, pruefer: 'Aufgabenwächter' });
-    ergebnisse.push({ id: aufgabe.id, titel: aufgabe.titel, vorher, nachher: aufgabe.status, ...ergebnis });
+    messungen.push({ id: aufgabe.id, ergebnis: await pruefeAufgabe(aufgabe, { holen: holenFn, basis }) });
   }
-  if (ergebnisse.length || wiederholt.length) schreib(daten, datei);
+  const ergebnisse = [];
+  if (messungen.length) {
+    const frisch = lies(datei);
+    for (const { id: eintragId, ergebnis } of messungen) {
+      const aufgabe = frisch.eintraege.find(e => e.id === eintragId);
+      // Inzwischen geloescht oder nicht mehr pruefbar: das Ergebnis gilt nicht mehr.
+      if (!aufgabe || !pruefbar([aufgabe]).length) continue;
+      const vorher = aufgabe.status;
+      haltePruefungFest(aufgabe, ergebnis, { jetzt, pruefer: 'Aufgabenwächter' });
+      ergebnisse.push({ id: aufgabe.id, titel: aufgabe.titel, vorher, nachher: aufgabe.status, ...ergebnis });
+    }
+    if (ergebnisse.length) schreib(frisch, datei);
+  }
   return {
     geprueftAm: jetzt.toISOString(),
     wiederholt: wiederholt.length,

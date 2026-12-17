@@ -95,6 +95,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   'lieferzeitanfragen.json',
   // Musterlager: welche Muster wir selbst da haben (operations/lib/musterlager.mjs).
   'musterlager.json',
+  // Lagerliste je Tag, dauerhaft (lagerTagAblegen, Issue 3220) - auch die Tagesarchive tragen sie mit.
+  'musterlager-tage',
   // Gemeinsam vorgemerkte Musteretiketten samt Druckauftraegen.
   'muster-druckliste.json',
   // Mustersperre: im Shop gesperrte Muster samt Stand vor der Sperre (operations/lib/mustersperre.mjs).
@@ -245,6 +247,7 @@ export const NICHT_GESICHERT = Object.freeze({
   'sperren/storefront.lock': 'Sperre gegen gleichzeitige Storefront-Abrufe (bot-sperre.mjs) - fluechtig, entsteht je Lauf neu',
   'google-antworten/lauf.lock': 'Sperre gegen Doppelstart - entsteht je Lauf neu',
   sekretaer: 'Telegram-Zugang des Sekretaer-Berichts (neu anlegen, Bot bei BotFather) sowie Zustand und Ersatzberichte - entstehen mit dem naechsten Lauf neu',
+  fahrten: 'GPS-Fahrten, auf Mitarbeiter beziehbar: nach 90 Tagen geloescht, im Archiv lebten sie laenger - im Portal 365 Tage abrufbar',
   'mail-entwuerfe': 'Durchgangsordner fuer Entwurfsauftraege - die Entwuerfe liegen in Gmail, vorlagen/ sind Kopien leerer Formulare',
   'laden-postfach.json': 'Zugang zum Laden-Postfach - neu anlegen',
   'laden-mails.json': 'Zwischenspeicher der Laden-Mails - wird beim naechsten Abruf neu aufgebaut',
@@ -440,7 +443,33 @@ export function sichern({ privatDir = STANDARD_PRIVAT_DIR, ziel = null, jetzt = 
   const standTmp = `${stand}.${process.pid}.tmp`;
   fs.writeFileSync(standTmp, JSON.stringify({ letzterErfolg: jetzt.toISOString(), bytes, quellenAnzahl: quellen.length, ...(bundles.length ? { repos: bundles } : {}) }), { mode: 0o600 });
   fs.renameSync(standTmp, stand);
-  return { archiv, quellen, uebersprungen, bytes, dienste, repos: bundles };
+  let lagerTag = null;
+  try { lagerTag = lagerTagAblegen({ privatDir, jetzt }); } catch { /* Messhilfe, darf die Sicherung nie kippen */ }
+  return { archiv, quellen, uebersprungen, bytes, dienste, repos: bundles, lagerTag };
+}
+
+/**
+ * Issue 3220 (Messung in 2071): Die Lagerliste je Tag dauerhaft ablegen, damit "Lagerfarbe am
+ * Bestelltag" exakt statt als Naeherung auswertbar ist. Die Tagesarchive laufen nach 30 Tagen ab,
+ * diese Kopien nicht (rund 220 KB je Tag, nur Lagerdaten, keine Kundendaten).
+ * Ablage: $TP_PRIVAT_DIR/musterlager-tage/<datum>.json; je Tag eine Datei, ein zweiter Lauf am
+ * selben Tag ueberschreibt sie. Fehlt musterlager.json, passiert nichts. Gibt den Pfad oder null.
+ */
+export function lagerTagAblegen({ privatDir = STANDARD_PRIVAT_DIR, jetzt = new Date() } = {}) {
+  const quelle = path.join(privatDir, 'musterlager.json');
+  if (!fs.existsSync(quelle)) return null;
+  const dir = path.join(privatDir, 'musterlager-tage');
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const ziel = path.join(dir, `${datumSlug(jetzt)}.json`);
+  const tmp = `${ziel}.${process.pid}.tmp`;
+  try {
+    fs.copyFileSync(quelle, tmp);
+    fs.chmodSync(tmp, 0o600);
+    fs.renameSync(tmp, ziel);
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+  return ziel;
 }
 
 /**

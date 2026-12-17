@@ -382,6 +382,10 @@
               endif
             endif
           endif
+        elsif line.product.handle == 'wunschmass-pauschale'
+          # Wunschmass-Pauschale: Eigenleistung je Teppich, Menge = Stueck. "Maße" steht
+          # nur zur Anzeige daran; erkannt am Produkt, nie an Properties. Keine Pruefung.
+          assign tp_mp_status = ''
         elsif tp_mp_masse != '' or tp_mp_laenge != ''
           # Hauptzeile: Flaeche aus den Massen.
           if tp_mp_masse != ''

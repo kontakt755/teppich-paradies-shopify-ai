@@ -115,6 +115,17 @@ test('Festpreis-Zeile: kein Alarm, Hinweis auf das Quellprodukt, erkannt nur an 
   assert.ok(!fremd.includes('Maß und Preis stehen fest am Artikel'));
 });
 
+test('Wunschmass-Pauschale mit "Maße": kein Alarm "MENGE ZU KLEIN", erkannt nur am Handle', async () => {
+  const pausch = (handle) => ({ ...line('Wunschmaß-Pauschale', 1, { 'Zu Teppich': 'Wovena', Farbe: 'Sand', 'Maße': '200 × 300 cm', _Gruppe: 'K1' }), product: { handle, metafields: { custom: {}, grosshandel: {} } } });
+  const html = await eng.parseAndRender(tpl, { line_items: [mass(600), kettel(1000), pausch('wunschmass-pauschale')] });
+  assert.ok(!html.includes('MENGE ZU KLEIN'));
+  assert.ok(!html.includes('NICHT ZUSCHNEIDEN'));
+  assert.equal((html.match(/>passt</g) || []).length, 2, 'Teppich und Kettel werden weiter geprueft');
+  // Ein anderes Produkt mit denselben Properties bleibt eine gepruefte Hauptzeile.
+  const fremd = await eng.parseAndRender(tpl, { line_items: [mass(600), kettel(1000), pausch('anderes-produkt')] });
+  assert.ok(fremd.includes('MENGE ZU KLEIN'));
+});
+
 test('gerechnet wird aus den Massen, nie aus der Flaechen-Property', () => {
   const pruefung = tpl.slice(tpl.indexOf('Masspruefung. Alles in ganzen Zahlen'));
   assert.doesNotMatch(pruefung, /when 'Fläche/);

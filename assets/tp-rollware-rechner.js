@@ -1309,6 +1309,9 @@ window.tpRwcInit = function (tpRcCfg) {
     // Laenger als das Zuschnitt-Bundle reicht: nur als Meterware moeglich.
     var restZuLang = !!(raum && target && target.rest_raum && len > 0 && !restZuschnittFuer(len));
     if (restZuLang) ok = false;
+    // Farbe nur als ganze Rolle (lieferant.wunschmass = false): der Knopf ist
+    // per CSS weg, die Kaufleiste richtet sich aber nach aria-disabled.
+    if (target && !serviceFor(target).wunschmass) ok = false;
     // Nur Anzeige: die Grenze schon vor der Eingabe am Laengenfeld nennen.
     var restGrenze = root.querySelector('[data-rest-raum-grenze]');
     if (restGrenze) {
@@ -1601,6 +1604,14 @@ window.tpRwcInit = function (tpRcCfg) {
     // und 3 s danach ("... m² hinzugefuegt").
     if (inFlight || cta.tpGesperrt) return;
 
+    // Vor der Feldpruefung: bei einer Farbe nur als ganze Rolle sind die
+    // Felder ausgeblendet, der Klick kommt dann aus der Kaufleiste.
+    if (target && !serviceFor(target).wunschmass) {
+      applyServiceState();
+      if (serviceHint && serviceHint.scrollIntoView) serviceHint.scrollIntoView({ block: 'center' });
+      return;
+    }
+
     // Rundgang R2 #76: Sperre ohne echtes disabled. Ein disabled-Knopf
     // verliert den Tastaturfokus; der Warenkorb-Dialog merkte sich dann
     // <body> als Ruecksprungziel, und nach Esc stand der Fokus am
@@ -1778,9 +1789,20 @@ window.tpRwcInit = function (tpRcCfg) {
       inFlight = true;
       sperren(true);
       cta.textContent = 'Wird hinzugefügt …';
+      // Aendert der Kunde waehrend der Pruefung etwas, ist das Paket veraltet:
+      // dann nichts senden, der Knopf steht mit dem neuen Mass wieder bereit.
+      var standVorher = eingabeStand();
       liegtSchonImKorb(massSig).then(function (schon) {
         inFlight = false;
         sperren(false);
+        if (eingabeStand() !== standVorher) {
+          calculate();
+          if (ctaHint) {
+            ctaHint.textContent = 'Ihre Angaben haben sich geändert. Bitte prüfen und noch einmal auf „In den Warenkorb“ tippen.';
+            ctaHint.hidden = false;
+          }
+          return;
+        }
         if (!schon) { senden(); return; }
         calculate();
         doppeltFreigabe = massSig;
@@ -1804,6 +1826,15 @@ window.tpRwcInit = function (tpRcCfg) {
     }
     doppeltFreigabe = '';
     senden();
+
+    // Alles, was in die Warenkorbzeilen eingeht: Farbe, Mass, Zubehoer.
+    function eingabeStand() {
+      var felder = Array.prototype.map.call(root.querySelectorAll('input, select'), function (f) {
+        return (f.type === 'checkbox' || f.type === 'radio') ? (f.checked ? '1' : '0') : f.value;
+      });
+      var aktuell = findVariant(selectedWidth());
+      return [artMode(), selectedWidth(), getEffectiveLengthCm(), aktuell && aktuell.id].concat(felder).join('|');
+    }
 
     function senden() {
     inFlight = true;

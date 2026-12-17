@@ -498,3 +498,14 @@ test('Rollenwechsel behaelt den Lieferanten, der nur aus lieferant_a_artikelnumm
   assert.equal(r.grosshaendlerId, 'A5');
   assert.equal(lieferantFuer({ einkauf: r.einkauf, grosshaendlerIdQuelle: r.grosshaendlerIdQuelle }, {}), 'A');
 });
+
+test('Wunschmass-Pauschale mit "Maße" ist keine Hauptzeile: Masspruefung bleibt leer', () => {
+  const attrs = [{ key: 'Zu Teppich', value: 'Testteppich' }, { key: 'Farbe', value: 'Sand' }, { key: 'Maße', value: '200 × 300 cm' }, { key: '_Gruppe', value: 'W1' }];
+  const variante = (handle) => ({ id: 'v', sku: 'TEST-PAUSCH', metafields: [], product: { id: 'p', handle, metafields: [] } });
+  const pauschale = { id: 'wp', sku: 'TEST-PAUSCH', quantity: 1, customAttributes: attrs, variant: variante('wunschmass-pauschale') };
+  const r = resolveLineItem({ lineItem: pauschale, variant: pauschale.variant, alleZeilen: [pauschale] });
+  assert.deepEqual(r.masspruefung, { status: '', soll: 0, einheit: '', ist: 1 });
+  // Erkannt nur am Produkt: dieselben Properties an einem anderen Produkt werden weiter geprueft.
+  const fremd = { ...pauschale, variant: variante('anderes-produkt') };
+  assert.equal(resolveLineItem({ lineItem: fremd, variant: fremd.variant, alleZeilen: [fremd] }).masspruefung.status, 'abweichung');
+});

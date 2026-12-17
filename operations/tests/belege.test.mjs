@@ -10,6 +10,7 @@ import {
   manifestZusammenfuehren, monatsGrenzen, monatDavor, berlinTag, anbieterSchluessel, anbieterName, sha256, absenderSuchen, LABEL_SUCHEN,
 } from '../lib/belege.mjs';
 import { mailAuswerten, lauf, deckblattHtml, pdfAnalyse } from '../scripts/belege-monat.mjs';
+import { handAblegen } from '../scripts/belege-hand.mjs';
 
 const ANBIETER = { name: 'Muster Anbieter GmbH', adresse: 'rechnung@post.muster-anbieter.example' };
 const CII = `<?xml version="1.0"?><rsm:CrossIndustryInvoice xmlns:rsm="x" xmlns:ram="y"><rsm:ExchangedDocument><ram:ID>RE-2026-77</ram:ID><ram:TypeCode>380</ram:TypeCode><ram:IssueDateTime><udt:DateTimeString format="102">20261015</udt:DateTimeString></ram:IssueDateTime></rsm:ExchangedDocument><ram:SellerTradeParty><ram:Name>Muster Anbieter GmbH</ram:Name></ram:SellerTradeParty><ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode><ram:SpecifiedTradeSettlementHeaderMonetarySummation><ram:TaxBasisTotalAmount>100.00</ram:TaxBasisTotalAmount><ram:TaxTotalAmount currencyID="EUR">19.00</ram:TaxTotalAmount><ram:GrandTotalAmount>119.00</ram:GrandTotalAmount></ram:SpecifiedTradeSettlementHeaderMonetarySummation></rsm:CrossIndustryInvoice>`;
@@ -225,6 +226,36 @@ test('Lauf: Probelauf schreibt nichts; --schreiben legt ab, zweiter Lauf aendert
   assert.equal(fs.statSync(path.join(ordner, dateien[0])).mtimeMs, zeit);
   fs.chmodSync(ordner, 0o700);
   fs.rmSync(privat, { recursive: true, force: true });
+});
+
+test('Lauf: ein Handbeleg, den belege-eingang waehrend des Laufs ablegt, bleibt im Manifest (S04#0)', async () => {
+  const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'belege-lauf-hand-'));
+  const quelle = fs.mkdtempSync(path.join(os.tmpdir(), 'belege-lauf-hand-q-'));
+  const handDatei = path.join(quelle, 'portal.pdf');
+  fs.writeFileSync(handDatei, '%PDF-HANDBELEG');
+  const sitzungOeffnen = async (_z, arbeit) => arbeit({
+    suche: async q => (q.startsWith('label:08') && q.includes('after:2026/09/30') ? [1] : []),
+    daten: async uids => uids.map(u => ({ uid: u, id: `m${u}`, thread: `t${u}`, labels: [], eingang: null })),
+    kopf: async () => Buffer.from(''),
+    nachricht: async () => mailRoh({ teile: [{ typ: 'application/pdf', name: 'rechnung.pdf', inhalt: '%PDF-a' }] }),
+  });
+  // Der Handlauf faellt zwischen das Lesen des Manifests und das Schreiben (erster Zeitstempel des Laufs).
+  const jetzt = new Date('2026-10-30T10:30:00Z');
+  let hand = null;
+  jetzt.toISOString = function () {
+    if (!hand) hand = handAblegen({ monat: '2026-10', anbieter: 'Muster Portal', dateien: [handDatei], privat, schreiben: true, analyse });
+    return Date.prototype.toISOString.call(this);
+  };
+  await lauf({ monat: '2026-10', privat, zugang: {}, sitzungOeffnen, analyse, drucken: false, schreiben: true, jetzt });
+  assert.equal(hand.abgelegt.length, 1);
+  const ordner = path.join(privat, 'belege-archiv', '2026', '10');
+  const manifest = JSON.parse(fs.readFileSync(path.join(ordner, 'manifest.json'), 'utf8'));
+  assert.deepEqual(manifest.belege.map(b => b.mailId).sort(), ['m1', null].sort());
+  assert.ok(manifest.belege.some(b => b.sha256 === sha256(Buffer.from('%PDF-HANDBELEG'))), 'Handbeleg steht im Manifest');
+  assert.equal(fs.existsSync(path.join(ordner, 'manifest.json.lock')), false, 'Sperre wieder frei');
+  fs.chmodSync(ordner, 0o700);
+  fs.rmSync(privat, { recursive: true, force: true });
+  fs.rmSync(quelle, { recursive: true, force: true });
 });
 
 test('Deckblatt: fremde Betreffe werden maskiert, unvollstaendige Summe wird gesagt', () => {

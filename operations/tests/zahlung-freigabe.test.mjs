@@ -64,7 +64,7 @@ test('Entwurf → Karte → Freigabe → Datei mit Druckliste, nur nach dem Hake
   const privat = privatOrdner();
   const { lauf, aufrufe } = fakeLauf();
   const mails = [];
-  const mailen = async ({ ergebnis }) => { mails.push(ergebnis); return 'gesendet'; };
+  const mailen = async ({ ergebnis }) => { ergebnis.pruefFrei = true; mails.push(ergebnis); return 'gesendet'; };
   const druck = () => 'druckliste-2026-12-04-100000.pdf';
 
   const r1 = await autoLauf({ privat, jetzt: FREITAG_10, lauf, mailen, druck, telegramSenden: ohneTelegram });
@@ -201,12 +201,95 @@ test('mail-fehlt: Karte im Control Center, abhakbar (#2773, Review)', async () =
   await autoLauf({ privat, jetzt: FREITAG_10, lauf, telegramSenden: ohneTelegram });
   const karte = offeneFreigaben(privat, FREITAG_10).offen.find(k => k.quelle === 'zahlung');
   hakeAb(privat, { nummer: karte.nummer, status: 'erledigt', von: 'test', jetzt: FREITAG_10 });
-  await autoLauf({ privat, jetzt: new Date('2026-12-04T11:00:00Z'), lauf, mailen: async () => 'keine Mail: x', druck: () => 'd.pdf', telegramSenden: async () => {} });
+  await autoLauf({ privat, jetzt: new Date('2026-12-04T11:00:00Z'), lauf, mailen: async ({ ergebnis }) => { ergebnis.pruefFrei = true; return 'keine Mail: x'; }, druck: () => 'd.pdf', telegramSenden: async () => {} });
   const neu = offeneFreigaben(privat, FREITAG_10).offen.filter(k => k.quelle === 'zahlung');
   assert.equal(neu.length, 1);
   assert.equal(neu[0].art, ART_ZAHLUNG.mailFehlt);
   assert.match(neu[0].zusatz, /sammeldatei-2026-12-04-100000\.xml/);
 });
+
+test('S03#0: Entwurf ohne Zahlungen sperrt nicht – neue Rechnung am selben Tag → Freigabe-Entwurf mit Telegram', async () => {
+  const privat = privatOrdner();
+  const leer = fakeLauf({ zeilen: ZEILEN.slice(2) });
+  assert.equal((await autoLauf({ privat, jetzt: FREITAG_10, lauf: leer.lauf, telegramSenden: ohneTelegram })).schritt, 'nichts-zu-zahlen');
+  assert.equal(liesEntwurf(privat).zahlungen, 0);
+  // Gleiche Lage: neu gerechnet, aber unveraendert und still
+  assert.equal((await autoLauf({ privat, jetzt: new Date('2026-12-04T10:00:00Z'), lauf: leer.lauf, telegramSenden: ohneTelegram })).schritt, 'unveraendert');
+  assert.equal(leer.aufrufe.length, 2, 'jede Stunde ein neuer Probelauf');
+  // Nachmittags kommt eine Rechnung dazu (oder eine Entscheidung, ein neuer Auszug): neuer Entwurf, Karte, Telegram
+  mitTelegram(privat);
+  const texte = [];
+  const r = await autoLauf({ privat, jetzt: new Date('2026-12-04T13:00:00Z'), lauf: fakeLauf().lauf, telegramSenden: async m => { texte.push(m.text); } });
+  assert.equal(r.schritt, 'wartet-freigabe');
+  assert.equal(r.zahlungen, 2);
+  assert.match(texte[0], /^Sammelüberweisung wartet auf Freigabe: 2 Zahlungen/);
+  assert.equal(offeneFreigaben(privat, FREITAG_10).offen.filter(k => k.quelle === 'zahlung' && k.art === ART_ZAHLUNG.freigabe).length, 1);
+});
+
+const mitFeldern = (lauf, felder) => opt => Object.assign(lauf(opt), felder);
+
+test('S03#0: frischer, aber gesperrter Auszug (Lücke) meldet sich per Telegram und Karte wie ein fehlender', async () => {
+  const privat = mitTelegram(privatOrdner());
+  const texte = [];
+  // Mit Luecke stellt die Auswahl jede offene Rechnung auf unklar: 0 Zahlungen
+  const lauf = mitFeldern(fakeLauf({ auszugBis: '2026-12-03', zeilen: ZEILEN.slice(2) }).lauf, { bankLuecke: '2026-11-20 bis 2026-11-25', bankDateienNichtLesbar: 0, bankZeilenNichtLesbar: 0 });
+  const r = await autoLauf({ privat, jetzt: FREITAG_10, lauf, telegramSenden: async m => { texte.push(m.text); } });
+  assert.equal(r.schritt, 'auszug-fehlt');
+  assert.equal(texte.length, 1);
+  assert.match(texte[0], /^Sammelüberweisung: Kontoauszug gesperrt – Kontoauszug lückenhaft \(2026-11-20 bis 2026-11-25\): bitte Commerzbank-Umsätze ab 2026-11-20 bis heute als CSV/);
+  const karte = offeneFreigaben(privat, FREITAG_10).offen.find(k => k.quelle === 'zahlung');
+  assert.equal(karte.art, ART_ZAHLUNG.auszug);
+  assert.match(karte.zusatz, /lückenhaft \(2026-11-20 bis 2026-11-25\)/);
+  // Erinnerung am naechsten Tag nennt weiter die Luecke
+  assert.equal((await autoLauf({ privat, jetzt: new Date('2026-12-05T08:00:00Z'), lauf, telegramSenden: async m => { texte.push(m.text); } })).schritt, 'erinnert');
+  assert.match(texte[1], /^Erinnerung Sammelüberweisung: Kontoauszug gesperrt – Kontoauszug lückenhaft/);
+  // Neuer 30-Tage-Export schliesst die Luecke: Freigabe-Entwurf
+  const r2 = await autoLauf({ privat, jetzt: new Date('2026-12-05T09:00:00Z'), lauf: fakeLauf({ auszugBis: '2026-12-04' }).lauf, telegramSenden: async m => { texte.push(m.text); } });
+  assert.equal(r2.schritt, 'wartet-freigabe');
+  assert.ok(!/DE\d{2}/.test(texte.join(' ')), 'keine IBAN');
+});
+
+test('S03#0: unlesbare Datei im Ordner bank-export: Telegram verlangt Entfernen oder Ersetzen, ohne Dateinamen', async () => {
+  const privat = mitTelegram(privatOrdner());
+  const texte = [];
+  const lauf = mitFeldern(fakeLauf({ auszugBis: '2026-12-03', zeilen: ZEILEN.slice(2) }).lauf, { bankLuecke: null, bankDateienNichtLesbar: 1, bankZeilenNichtLesbar: 2 });
+  const r = await autoLauf({ privat, jetzt: FREITAG_10, lauf, telegramSenden: async m => { texte.push(m.text); } });
+  assert.equal(r.schritt, 'auszug-fehlt');
+  assert.match(texte[0], /Kontoauszug gesperrt – 1 Datei und 2 Buchungszeilen nicht lesbar: bitte die Datei im Ordner bank-export und in Downloads löschen \(sonst kommt sie von dort zurück\), dann einen neuen Commerzbank-CSV-Export speichern \(letzte Buchung 2026-12-03\)/);
+  assert.ok(!/\.csv|DE\d{2}/i.test(texte[0]), texte[0]);
+  const frei = zahlungFreigeben(privat, { von: 'test', anstossen: () => {} });
+  assert.equal(frei.ok, false, 'nicht freigebbar');
+  assert.match(frei.text, /nicht lesbar: bitte die Datei/, 'nennt denselben Grund wie Telegram und Karte');
+  assert.doesNotMatch(frei.text, /Kontoauszug fehlt/);
+});
+
+for (const [name, mailen, erwartet] of [
+  ['Mail gesendet', async ({ ergebnis }) => { ergebnis.pruefFrei = false; return 'gesendet an x'; }, /^Sammelüberweisung gemailt, aber der Zwischenprüfer hat Fehler gefunden – Datei sammeldatei-2026-12-04-100000\.xml \(2 Zahlungen, 363,29 €\) NICHT hochladen\. .*vorgemerkt\.json/],
+  ['Sendefehler', async ({ ergebnis }) => { ergebnis.pruefFrei = false; throw new Error('SMTP weg'); }, /^Sammelüberweisung NICHT gemailt .*Zwischenprüfer hat Fehler gefunden .*NICHT hochladen/],
+]) {
+  test(`S03#2: Zwischenprüfer „NICHT HOCHLADEN“ (${name}): nie versendet, Karte bleibt, Telegram warnt`, async () => {
+    const privat = privatOrdner();
+    const { lauf } = fakeLauf();
+    await autoLauf({ privat, jetzt: FREITAG_10, lauf, telegramSenden: ohneTelegram });
+    const karte = offeneFreigaben(privat, FREITAG_10).offen.find(k => k.quelle === 'zahlung');
+    hakeAb(privat, { nummer: karte.nummer, status: 'erledigt', von: 'test', jetzt: FREITAG_10 });
+    mitTelegram(privat);
+    const texte = [];
+    const r = await autoLauf({ privat, jetzt: new Date('2026-12-04T11:00:00Z'), lauf, mailen, druck: () => 'd.pdf', telegramSenden: async m => { texte.push(m.text); } });
+    assert.equal(r.schritt, 'mail-fehlt');
+    const e = liesEntwurf(privat);
+    assert.equal(e.stand, 'mail-fehlt');
+    assert.equal(e.pruefer, 'fehler');
+    assert.equal(texte.length, 1);
+    assert.match(texte[0], erwartet);
+    assert.ok(!/an verkauf@ gegangen|ins Banking laden/.test(texte[0]), texte[0]);
+    const offen = offeneFreigaben(privat, FREITAG_10).offen.filter(k => k.quelle === 'zahlung');
+    assert.equal(offen.length, 1);
+    assert.equal(offen[0].art, ART_ZAHLUNG.prueferFehler);
+    assert.match(offen[0].zusatz, /sammeldatei-2026-12-04-100000\.xml, 2 Zahlungen: .*vorgemerkt\.json/);
+    assert.equal((await autoLauf({ privat, jetzt: new Date('2026-12-04T12:00:00Z'), lauf, mailen, druck: () => 'd.pdf', telegramSenden: ohneTelegram })).schritt, 'nichts', 'kein zweiter Schreiblauf');
+  });
+}
 
 test('Telegram bei Mailfehler nennt keine rohe Fehlermeldung (Review)', async () => {
   const privat = privatOrdner();
@@ -232,7 +315,7 @@ test('Freigabe per Wort: gleicher Weg wie der Haken, nur für den wartenden Entw
   const privat = privatOrdner();
   const { lauf, aufrufe } = fakeLauf();
   const mails = [];
-  const mailen = async ({ ergebnis }) => { mails.push(ergebnis); return 'gesendet'; };
+  const mailen = async ({ ergebnis }) => { ergebnis.pruefFrei = true; mails.push(ergebnis); return 'gesendet'; };
   const druck = () => 'druckliste.pdf';
   const angestossen = [];
   const anstossen = () => angestossen.push(1);
@@ -341,6 +424,31 @@ test('Codex #2979: alte Nachricht, Antwort auf alte Ankündigung, Weiterleitung 
   assert.equal(zahlungFreigeben(privat, { von: 't', bezug: `Sammelüberweisung wartet auf Freigabe: 2 Zahlungen, 363,29 €, 1 von Hand. [Z-${e.id}]`, nachrichtAm: new Date(Date.parse(e.erstelltAm) + 1000), anstossen: nix }).ok, true);
   const { freigabeNummer } = await import('../lib/freigabe-liste.mjs');
   fs.writeFileSync(path.join(privat, 'sekretaer', 'freigaben.json'), JSON.stringify({ [freigabeNummer('zahlung', e.id)]: { zustaendig: { wer: 'tobias', seit: FREITAG_10.toISOString() } } }));
-  const r2 = await autoLauf({ privat, jetzt: new Date('2026-12-04T10:00:00Z'), lauf, mailen: async () => 'gesendet', druck: () => 'd.pdf', telegramSenden: ohneTelegram });
+  const r2 = await autoLauf({ privat, jetzt: new Date('2026-12-04T10:00:00Z'), lauf, mailen: async ({ ergebnis }) => { ergebnis.pruefFrei = true; return 'gesendet'; }, druck: () => 'd.pdf', telegramSenden: ohneTelegram });
   assert.equal(r2.schritt, 'versendet');
+});
+
+test('Prueferwarnung bleibt ueber den Wochenwechsel offen, bis sie abgehakt ist (Codex #3217)', async () => {
+  const privat = privatOrdner();
+  const { lauf } = fakeLauf();
+  const telegramSenden = async () => {};
+  await autoLauf({ privat, jetzt: FREITAG_10, lauf, telegramSenden });
+  const karte = offeneFreigaben(privat, FREITAG_10).offen.find(k => k.quelle === 'zahlung');
+  hakeAb(privat, { nummer: karte.nummer, status: 'erledigt', von: 'test', jetzt: FREITAG_10 });
+  await autoLauf({ privat, jetzt: new Date('2026-12-04T11:00:00Z'), lauf, mailen: async ({ ergebnis }) => { ergebnis.pruefFrei = false; return 'keine Mail: x'; }, druck: () => 'd.pdf', telegramSenden });
+  const warnungen = wann => offeneFreigaben(privat, wann).offen.filter(k => k.art === ART_ZAHLUNG.prueferFehler);
+  const [w] = warnungen(FREITAG_10);
+  assert.match(w.zusatz, /keine Mail mit Bericht/);
+  // Zwei neue Wochen: die Warnung steht weiter neben dem neuen Entwurf.
+  for (const [tag, bis] of [['2026-12-11', '2026-12-10'], ['2026-12-18', '2026-12-17']]) {
+    const jetzt = new Date(`${tag}T09:30:00Z`);
+    await autoLauf({ privat, jetzt, lauf: fakeLauf({ auszugBis: bis }).lauf, telegramSenden });
+    assert.equal(liesEntwurf(privat).stand, 'wartet-freigabe', tag);
+    assert.deepEqual(warnungen(jetzt).map(k => k.nummer), [w.nummer], tag);
+  }
+  const danach = new Date('2026-12-25T09:30:00Z');
+  hakeAb(privat, { nummer: w.nummer, status: 'erledigt', von: 'test', jetzt: danach });
+  await autoLauf({ privat, jetzt: danach, lauf: fakeLauf({ auszugBis: '2026-12-24' }).lauf, telegramSenden });
+  assert.equal(warnungen(danach).length, 0);
+  assert.equal(liesEntwurf(privat).offeneWarnungen, undefined);
 });

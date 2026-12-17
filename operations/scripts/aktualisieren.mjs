@@ -275,7 +275,9 @@ async function teilBestellungen(dir) {
   // festes Limit mehr (vorher: letzte 50 Bestellungen, seit 2026-09 zu wenig
   // fuer den taeglichen Betrieb).
   const fensterAb = new Date(Date.now() - STANDARD_TAGE_FENSTER * 24 * 60 * 60 * 1000).toISOString();
-  const { orders: frisch, seiten, gesammelt, agreements } = await fetchOrdersRelevant(proxy);
+  // basisRollen/festpreis sind nur bei einem Fehler gesetzt; dann muss der Hinweis es sagen, sonst wird
+  // ein Teppich nach Mass still mit der verknuepften (zu schmalen) Rolle bestellt.
+  const { orders: frisch, seiten, gesammelt, agreements, basisRollen, festpreis } = await fetchOrdersRelevant(proxy);
   if (gesammelt) throw new Error('Kein Zugang (Sammelmodus) - Bestellungen konnten nicht geladen werden');
   // Archiv: aeltere, abgeschlossene Bestellungen aus dem bisherigen Stand behalten (mitArchiv).
   const ziel = path.join(dir, 'bestelluebersicht', 'orders.json');
@@ -318,7 +320,7 @@ async function teilBestellungen(dir) {
 
   return {
     anzahl: orders.length,
-    hinweis: `${seiten} Seite(n) · ${archiviert} ältere aus dem Archiv · ${quellvarianten.length}/${ids.length} Quellvarianten der Muster geladen · ${erfuellung.versendet} versendet · ${erfuellung.erstattet} erstattet${agreements?.fehler ? ` · Nachbestellungen nicht geladen: ${agreements.fehler}` : ''}${unlesbar ? ` · orders.json war unlesbar, alter Stand samt Archiv liegt in ${unlesbar}` : ''}`,
+    hinweis: `${seiten} Seite(n) · ${archiviert} ältere aus dem Archiv · ${quellvarianten.length}/${ids.length} Quellvarianten der Muster geladen · ${erfuellung.versendet} versendet · ${erfuellung.erstattet} erstattet${agreements?.fehler ? ` · Nachbestellungen nicht geladen: ${agreements.fehler}` : ''}${basisRollen?.fehler ? ` · Rollenbreiten nicht geladen, Teppiche nach Maß nicht mit der verknüpften Rolle bestellen: ${basisRollen.fehler}` : ''}${festpreis?.fehler ? ` · Festpreis-Quellen nicht geladen: ${festpreis.fehler}` : ''}${unlesbar ? ` · orders.json war unlesbar, alter Stand samt Archiv liegt in ${unlesbar}` : ''}`,
   };
 }
 

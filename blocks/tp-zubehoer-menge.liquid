@@ -329,12 +329,17 @@
             setTimeout(() => this.render(), 500);
           };
           document.addEventListener('change', this.onChange);
+          // Laedt Horizon laenger als 500 ms, steht die neue Varianten-ID erst
+          // mit diesem Ereignis im Kaufformular (sonst bliebe die alte Menge).
+          this.onVariant = () => setTimeout(() => this.render(), 0);
+          document.addEventListener('variant:update', this.onVariant);
 
           this.render();
         }
 
         disconnectedCallback() {
           if (this.onChange) document.removeEventListener('change', this.onChange);
+          if (this.onVariant) document.removeEventListener('variant:update', this.onVariant);
         }
 
         // Die aktuelle Variante steht im Kaufformular selbst - das Theme bleibt

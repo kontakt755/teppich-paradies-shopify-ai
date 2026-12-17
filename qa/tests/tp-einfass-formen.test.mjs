@@ -413,12 +413,13 @@ test('Warenkorb-Rueckweg fuer die neuen Formen', async () => {
   assert.equal(ecken.searchParams.get('radius'), '20');
 });
 
-function wechsel(form, radius) {
+function wechsel(form, radius, vorbelegt = false) {
   const script = slice(read('blocks/tp-einfass-wechsel.liquid'), '        function aktualisieren() {', "        document.addEventListener('change'")
     .replace(/{% if tp_ew_rollenmodus %}|{% endif %}/g, '');
   const attribute = { href: '/products/ziel', 'data-ew-ziel': '12' };
   const link = { style: {}, getAttribute: (n) => attribute[n], setAttribute: (n, v) => { attribute[n] = v; } };
   const konfig = {
+    hasAttribute: (n) => vorbelegt && n === 'data-tp-ek-vorbelegt',
     querySelector: (s) => {
       if (s.startsWith('input[name^="tp-ek-form-"]')) return { value: form };
       if (s.startsWith('input[name^="tp-ek-radius-"]')) return radius ? { value: radius } : null;
@@ -442,6 +443,9 @@ test('Wechsel Raummass/Gekettelt nimmt die neuen Formen mit', () => {
   assert.equal(wechsel('abgerundete-ecken', '30').get('radius'), '30');
   assert.equal(wechsel('dreieck', '30').get('radius'), null);
   assert.equal(wechsel('organisch').get('form'), null);
+  // Das vorbelegte Beispielmass gaelte auf der Zielseite als Kundenmass.
+  const beispiel = wechsel('rechteck', null, true);
+  assert.deepEqual([beispiel.get('variant'), beispiel.get('breite'), beispiel.get('laenge')], ['121', null, null]);
 });
 
 test('Unterlage-Vorschlag rechnet beim Halbrund mit der Tiefe', () => {

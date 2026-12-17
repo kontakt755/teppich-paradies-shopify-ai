@@ -268,6 +268,65 @@ function jsonLesen(pfad, ersatz) {
   try { return JSON.parse(fs.readFileSync(pfad, 'utf8')); } catch { return ersatz; }
 }
 
+const SPERRE_WARTEN_MS = 10_000;
+const SPERRE_ALT_MS = 30_000;
+const warte = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const sperreLesen = sperre => { try { return JSON.parse(fs.readFileSync(sperre, 'utf8')); } catch { return null; } };
+function lebt(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; }
+}
+
+/** Verwaiste Sperre (aelter als 30 s, Prozess tot) unter einer eigenen Raeum-Sperre entfernen; true = neu versuchen. */
+function verwaisteSperreRaeumen(sperre) {
+  const wache = `${sperre}.raeumen`;
+  let fd;
+  try { fd = fs.openSync(wache, 'wx', 0o600); } catch (e) {
+    if (e?.code !== 'EEXIST') throw e;
+    try { if (Date.now() - fs.statSync(wache).mtimeMs > SPERRE_ALT_MS) fs.unlinkSync(wache); } catch { /* schon weg */ }
+    return false;
+  }
+  try {
+    if (Date.now() - fs.statSync(sperre).mtimeMs <= SPERRE_ALT_MS || lebt(sperreLesen(sperre)?.pid)) return false;
+    fs.unlinkSync(sperre);
+    return true;
+  } catch { return true; /* Sperre ist schon weg */ } finally {
+    fs.closeSync(fd);
+    try { fs.unlinkSync(wache); } catch { /* schon weg */ }
+  }
+}
+
+/**
+ * Lesen-Mischen-Schreiben eines Monats-Manifests unter `manifest.json.lock` (Muster: mitSperre in
+ * lib/lieferbelege.mjs). Zwei Schreiber: dieser Lauf (freitags ueber die Sammeldatei) und belege:hand
+ * (auch halbstuendlich ueber belege-eingang). Ohne Sperre verloere der spaetere die Eintraege des anderen.
+ * Synchron und kurz: `arbeit` liest das Manifest selbst, und zwar erst unter der Sperre.
+ */
+export function manifestSperre(pfad, arbeit) {
+  fs.mkdirSync(path.dirname(pfad), { recursive: true, mode: 0o700 });
+  const sperre = `${pfad}.lock`;
+  const kennung = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const bis = Date.now() + SPERRE_WARTEN_MS;
+  let fd = null;
+  while (fd === null) {
+    try {
+      fd = fs.openSync(sperre, 'wx', 0o600);
+      fs.writeSync(fd, JSON.stringify({ pid: process.pid, kennung, am: new Date().toISOString() }));
+    } catch (e) {
+      if (e?.code !== 'EEXIST') throw e;
+      if (verwaisteSperreRaeumen(sperre)) continue;
+      if (Date.now() > bis) throw new Error(`${path.basename(pfad)} ist gerade gesperrt (ein anderer Lauf schreibt) – bitte gleich noch einmal versuchen`);
+      warte(50);
+    }
+  }
+  try {
+    return arbeit();
+  } finally {
+    fs.closeSync(fd);
+    if (sperreLesen(sperre)?.kennung === kennung) { try { fs.unlinkSync(sperre); } catch { /* schon weg */ } }
+  }
+}
+
 /**
  * Der Lauf. `sitzungOeffnen` und `analyse` lassen sich in Tests ersetzen.
  * @returns zahlen fuer die Ausgabe (keine Namen)
@@ -383,9 +442,14 @@ export async function lauf({ monat, schreiben = false, privat, zugang, sitzungOe
     druck = druckBauen({ ordner, monat, daten, belegeFuerDruck, seitenVon: p => pythonHelfer('seiten', { arg: p }).seiten });
     for (const f of druck.fehler) fehler.push({ was: `Druck ${f.datei}`, fehler: f.fehler });
   }
-  const temp = `${pfad}.${process.pid}.tmp`;
-  fs.writeFileSync(temp, `${JSON.stringify({ ...daten, liste: undefined, suchen, mails, belege, druck, erzeugt: jetzt.toISOString() }, null, 1)}\n`, { mode: 0o600 });
-  fs.renameSync(temp, pfad);
+  // Unter der Sperre neu lesen und mischen: Handbelege, die belege-eingang waehrend des Abrufs und des
+  // Drucks abgelegt hat, bleiben im Manifest. Summen und Druck gelten bis zum naechsten Lauf fuer den Stand oben.
+  manifestSperre(pfad, () => {
+    const frisch = manifestZusammenfuehren(jsonLesen(pfad, {}).belege, neu);
+    const temp = `${pfad}.${process.pid}.tmp`;
+    fs.writeFileSync(temp, `${JSON.stringify({ ...daten, liste: undefined, suchen, mails, belege: frisch, druck, erzeugt: jetzt.toISOString() }, null, 1)}\n`, { mode: 0o600 });
+    fs.renameSync(temp, pfad);
+  });
   return { ...ergebnis, neuAbgelegt, druckSeiten: druck?.seiten ?? null, deckblattSeiten: druck?.deckblatt ?? null, fehler: fehler.length, ordner };
 }
 

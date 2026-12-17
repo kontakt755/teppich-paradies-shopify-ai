@@ -1110,6 +1110,51 @@ test('„B3 raus“ schliesst einen unklaren Versand: nur vermerken, nie senden;
   assert.equal(rueckmeldungen(u.privat).at(-1).art, 'bestellt');
 });
 
+test('Abbruch waehrend des Versands: offenes „sendet“ wird beim naechsten Lauf unklar, „B1 raus“ vermerkt es', async t => {
+  const u = umgebung(t);
+  u.schalter(); u.vorschlaege(); u.ja(1);
+  await u.lauf({ senden: async () => { throw new Error('Zeitlimit'); } });
+  // Zustand nach einem Neustart mitten in senden(): Journal steht auf „sendet“, das Ja ist noch nicht verarbeitet.
+  const j = JSON.parse(fs.readFileSync(u.pfade.journal, 'utf8'));
+  j.sendungen[0].status = 'sendet';
+  j.verarbeitet = {};
+  fs.writeFileSync(u.pfade.journal, JSON.stringify(j));
+  fs.rmSync(u.pfade.rueckmeldungen);
+  await u.lauf();
+  assert.equal(u.mails.length, 0, 'nie erneut senden');
+  const journal = JSON.parse(fs.readFileSync(u.pfade.journal, 'utf8'));
+  assert.deepEqual(journal.sendungen.map(s => [s.status, s.abgebrochen]), [['unklar', true]]);
+  const m = rueckmeldungen(u.privat);
+  assert.deepEqual(m.map(x => x.art), ['unklar'], 'genau eine Meldung, kein „Nichts gesendet“ hinterher');
+  assert.match(m[0].text, /B1 · #1001: Mailversand nicht sicher bestätigt.*„B1 raus“.*„B1 selbst“/);
+  u.vorschlaege();
+  const r = merkeEntscheidung(u.privat, { nr: 1, aktion: 'raus' }, { jetzt: JETZT });
+  assert.equal(r.ok, true, r.text);
+  await u.lauf();
+  assert.equal(u.mails.length, 0);
+  assert.deepEqual(JSON.parse(fs.readFileSync(u.pfade.journal, 'utf8')).sendungen.map(s => s.status), ['vermerkt']);
+  const a = u.modell.auftraege.find(x => x.name === '#1001');
+  assert.equal(leseAlle(u.statusFile)[positionKey(a.id, a.positionen[0].lineItemId)].status, 'bestellt');
+});
+
+test('Rueckmeldungen eines Laufs haben streng steigende Zeitstempel: keine geht am Telegram-Cursor verloren', async t => {
+  const u = umgebung(t);
+  u.schalter(); u.vorschlaege(); u.ja(1);
+  assert.equal(merkeEntscheidung(u.privat, { nr: 2, aktion: 'selbst' }, { jetzt: JETZT }).ok, true);
+  await u.lauf();
+  const m = rueckmeldungen(u.privat);
+  assert.deepEqual(m.map(x => x.art).sort(), ['bestellt', 'selbst']);
+  assert.ok(Date.parse(m[1].am) > Date.parse(m[0].am), 'zweite Meldung spaeter als die erste');
+  // Telegram hat die erste schon gemeldet und den Cursor auf ihren Zeitstempel gesetzt.
+  assert.deepEqual(rueckmeldungen(u.privat, { nach: m[0].am }).map(x => x.id), [m[1].id]);
+});
+
+test('erkenneBefehl: Kurznummern ab B1000 werden erkannt', () => {
+  const r = erkenneBefehl('B1000 ja', { bekannt: [1000] });
+  assert.deepEqual(r.befehle.map(b => [b.nr, b.aktion]), [[1000, 'ja']]);
+  assert.deepEqual(erkenneBefehl('b2000 selbst und B1066 2').befehle.map(b => [b.nr, b.aktion, b.option ?? null]), [[2000, 'selbst', null], [1066, 'option', 2]]);
+});
+
 test('„raus“ ohne unklaren Versand wird abgelehnt, und „B3 ja raus“ ist widerspruechlich', t => {
   const u = umgebung(t);
   u.schalter(); u.vorschlaege(); u.zeigen();
