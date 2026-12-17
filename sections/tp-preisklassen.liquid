@@ -98,6 +98,8 @@
     assign k_aktiv = false
     assign k_teil = false
     assign k_params = ''
+    # Aktive Bereiche anderer Klassen: bleiben beim Abwaehlen dieser Klasse gesetzt.
+    assign k_rest_aktiv = ''
     for v in pk_filter.values
       if k_werte contains v.value
         if v.active
@@ -111,6 +113,9 @@
           assign pk_vw = v.value | url_encode
           assign k_params = k_params | append: '&' | append: pk_param | append: '=' | append: pk_vw
         endif
+      elsif v.active
+        assign pk_vw = v.value | url_encode
+        assign k_rest_aktiv = k_rest_aktiv | append: '&' | append: pk_param | append: '=' | append: pk_vw
       endif
     endfor
     # Gewaehlt ist eine Klasse nur, wenn alle ihre Bereiche gesetzt sind. Ist nur
@@ -122,7 +127,7 @@
     if k_summe > 0 or k_aktiv
       assign pk_anzahl_klassen = pk_anzahl_klassen | plus: 1
       if k_aktiv
-        assign k_query = pk_rest
+        assign k_query = k_rest_aktiv | append: pk_rest
       else
         assign k_query = k_params | append: pk_rest
       endif

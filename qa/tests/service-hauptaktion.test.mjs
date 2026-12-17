@@ -73,6 +73,43 @@ test('Pruefung 05.11.: Anfrageknoepfe mit eigenem Formular laufen ueber den Anke
   assert.ok(!read('sections/tp-verlegegebiet.liquid').includes('data-cta-url="{{ section.settings.cta_link'));
 });
 
+test('"Wohnort pruefen" fuehrt immer zu einer Ortspruefung, auch auf Seiten ohne eigene', async () => {
+  const { Liquid } = await import('liquidjs');
+  const snippetQuelle = (datei) => read(datei)
+    .replace(/{%-?\s*doc\s*-?%}[\s\S]*?{%-?\s*enddoc\s*-?%}/, '')
+    .replace(/{%-?\s*stylesheet\s*-?%}[\s\S]*?{%-?\s*endstylesheet\s*-?%}/, '');
+  const engine = new Liquid({
+    fs: {
+      readFileSync: (f) => snippetQuelle(f),
+      readFile: async (f) => snippetQuelle(f),
+      existsSync: () => true,
+      exists: async () => true,
+      resolve: (_dir, file, ext) => join('snippets', file + ext),
+    },
+    extname: '.liquid',
+  });
+  const hauptaktion = snippetQuelle('snippets/tp-service-hauptaktion.liquid');
+  const umgebung = { settings: {}, routes: { root_url: '/' }, template: { name: 'page', suffix: 'verlegeservice' } };
+  const gebietHref = (html) => html.match(/<a href="([^"]*)">Wohnort prüfen<\/a>/)[1];
+  assert.equal(gebietHref(await engine.parseAndRender(hauptaktion, umgebung)), '#tp-verlegegebiet');
+
+  const hatOrtspruefung = (vorlage) => Object.values(template(`page.${vorlage}`).sections)
+    .some((s) => s.type === 'tp-verlegegebiet' && !s.disabled);
+  assert.ok(hatOrtspruefung('verlegeservice'), 'Ziel /pages/liefer-verlegeservice hat keine Ortspruefung mehr');
+  for (const [vorlage, datei] of Object.entries(SEITEN)) {
+    const code = read(datei);
+    const aufruf = code.match(/render 'tp-service-hauptaktion'[^%]*/)[0];
+    if (hatOrtspruefung(vorlage)) continue;
+    const parameter = aufruf.match(/gebiet_link: (\w+)/);
+    assert.ok(parameter, `${datei}: Seite ohne Ortspruefung, "Wohnort pruefen" springt ins Leere`);
+    const zuweisung = code.match(new RegExp(`assign ${parameter[1]} = [^%]*`))[0].replace(/\s*-$/, '');
+    const ziel = (await engine.parseAndRender(`{%- ${zuweisung} -%}{{ ${parameter[1]} }}`, { pages: {} })).trim();
+    assert.equal(ziel, '/pages/liefer-verlegeservice#tp-verlegegebiet', datei);
+    const html = await engine.parseAndRender(hauptaktion, { ...umgebung, gebiet_link: ziel });
+    assert.equal(gebietHref(html), ziel);
+  }
+});
+
 test('Pruefung 05.11.: das Herkunftsfeld fuellt das Layout, auch auf der Kontaktseite', () => {
   assert.match(read('layout/theme.liquid'), /render 'tp-herkunft'/);
   assert.doesNotMatch(read('sections/tp-start-kontakt.liquid'), /URLSearchParams/);
