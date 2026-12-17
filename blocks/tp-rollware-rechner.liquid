@@ -767,7 +767,7 @@
   (assets/sticky-add-to-cart.js), gesetzt von calculate(). Leer heisst noch
   offen - die Leiste zeigt dann nicht die Startvariante.
 {%- endcomment -%}
-<div class="tp-rwc-{{ tp_rc_id }} tp-kaufweg" id="tp-rwc-{{ tp_rc_id }}" data-product-id="{{ product.id }}" {% if tp_rc_dielen %}data-muster="{{ tp_rc_muster }}"{% endif %} data-max-laenge-cm="{{ tp_rc_max_laenge_cm }}" data-laenge-fest="{{ tp_rc_rolle_cm }}" data-tp-breite="" data-tp-laenge="" {{ block.shopify_attributes }}>
+<div class="tp-rwc-{{ tp_rc_id }} tp-kaufweg" id="tp-rwc-{{ tp_rc_id }}" data-product-id="{{ product.id }}" {% if tp_rc_dielen %}data-muster="{{ tp_rc_muster }}"{% endif %} data-max-laenge-cm="{{ tp_rc_max_laenge_cm }}" data-min-laenge-cm="{{ tp_rc_rolle_cm | default: tp_rc_min_laenge_cm | at_least: 100 }}" data-laenge-fest="{{ tp_rc_rolle_cm }}" data-tp-breite="" data-tp-laenge="" {{ block.shopify_attributes }}>
 
   {%- comment -%}
     Faehrt eine Farbe nur noch ueber den Zweitlieferanten, gibt es dafuer

@@ -24,6 +24,10 @@
   Damit zeigt die Liste den Preis, den der Warenkorb berechnet. Ohne laufende Aktion fehlen
   alle drei Felder, die Ausgabe ist dann dieselbe wie vorher.
 
+  Restrollen: "zs_max" (laengste noch lieferbare Zuschnittlaenge in cm, nur mit
+  custom.zuschnitt_von_rolle), "zs_rolle" (Breite der Rolle in cm) und "laengs" (custom.rollenzuschnitt_richtung: Breite quer
+  zur Rolle, kein Drehen). Nicht freigegebene gerichtete Rollen fehlen in der Liste.
+
   Rechnet nichts selbst; die Formel steht allein in assets/tp-masstepich-rechnung.js.
 
   Schnellauswahl und Filter (Inhaber 2026-12-06): "g" ist die Kundengruppe des Teppichs
@@ -91,13 +95,44 @@
     endif
     assign tpr_zentral = ''
     assign tpr_zs = false
+    assign tpr_rolle = false
+    assign tpr_zs_max = 0
+    assign tpr_zs_rolle = 0
+    assign tpr_laengs = false
     if tpr_ok
       capture tpr_zentral
         render 'tp-aktion-laufend', product: tpr_p
       endcapture
       assign tpr_zentral = tpr_zentral | strip
-      if tpr_p.metafields.custom.zuschnitt_von_rolle.value.variants.first.price > 0
-        assign tpr_zs = true
+      assign tpr_zs_feld = tpr_p.metafields.custom.zuschnitt_von_rolle
+      if tpr_zs_feld != nil and tpr_zs_feld != blank
+        assign tpr_rolle = true
+        assign tpr_zs_b = tpr_zs_feld.value
+        if tpr_zs_b.variants.first.price > 0
+          assign tpr_zs = true
+        endif
+        for tpr_bv in tpr_p.metafields.service.einfass_basis.value.variants
+          assign tpr_rb = tpr_bv.metafields.custom.rollenbreite.value | times: 100 | round
+          if tpr_rb > tpr_zs_rolle
+            assign tpr_zs_rolle = tpr_rb
+          endif
+        endfor
+        for tpr_zv in tpr_zs_b.variants
+          assign tpr_zv_cm = tpr_zv.option1 | remove: 'cm' | strip | times: 1
+          if tpr_zv.available and tpr_zv_cm > tpr_zs_max
+            assign tpr_zs_max = tpr_zv_cm
+          endif
+        endfor
+      endif
+      if tpr_p.metafields.custom.rollenzuschnitt_richtung.value != blank
+        assign tpr_laengs = true
+        capture tpr_frei
+          render 'tp-restrolle-freigegeben', product: tpr_p, erlaube_alt: true
+        endcapture
+        assign tpr_frei = tpr_frei | strip
+        if tpr_frei != 'ja'
+          assign tpr_ok = false
+        endif
       endif
     endif
   -%}
@@ -105,7 +140,7 @@
   {"id": {{ tpr_p.id | json }}, "titel": {{ tpr_p.title | json }}, "url": {{ tpr_p.url | json }},
    "bild": {% if tpr_p.featured_image %}{{ tpr_p.featured_image | image_url: width: 600 | json }}{% else %}null{% endif %},
    "qualitaet": {{ tpr_qualitaet | strip | json }}, "g": {{ tpr_gruppe | json }}, "art": {{ tpr_art | json }}, "kante_inkl": {{ tpr_kante_inkl | json }},
-   "max_l": {{ tpr_max_l | json }}, "mindest": {{ tpr_mindest | json }},{% if tpr_zentral != blank %} "aktion": {{ tpr_zentral | json }}, "zs": {{ tpr_zs | json }},{% endif %}
+   "max_l": {{ tpr_max_l | json }}, "mindest": {{ tpr_mindest | json }},{% if tpr_zentral != blank %} "aktion": {{ tpr_zentral | json }}, "zs": {{ tpr_zs | json }},{% endif %}{% if tpr_rolle %} "zs_max": {{ tpr_zs_max | json }}, "zs_rolle": {{ tpr_zs_rolle | json }},{% endif %}{% if tpr_laengs %} "laengs": true,{% endif %}
    "kg_qm": {{ tpr_p.metafields.service.kg_pro_qm.value | default: 0 | json }}, "max_kg": {{ tpr_p.metafields.service.max_gewicht_kg.value | default: 0 | json }},
    "farben": [
     {%- for tpr_v in tpr_p.variants -%}
