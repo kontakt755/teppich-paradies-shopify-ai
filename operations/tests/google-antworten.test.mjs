@@ -45,7 +45,7 @@ test('einstufen: Sicherheitsnetz', () => {
   const b = (sterne, text = 'Alles prima', erstellt = '2026-12-01T09:00:00Z') => ({ sterne, text, erstellt });
   assert.equal(einstufen(b(5), { jetzt: JETZT }).weg, 'auto');
   assert.equal(einstufen(b(4), { jetzt: JETZT }).weg, 'auto');
-  assert.equal(einstufen(b(3), { jetzt: JETZT }).weg, 'auto');
+  assert.equal(einstufen(b(3), { jetzt: JETZT }).weg, 'entwurf');
   assert.equal(einstufen(b(2), { jetzt: JETZT }).weg, 'entwurf');
   assert.equal(einstufen(b(1, ''), { jetzt: JETZT }).weg, 'entwurf');
   assert.equal(einstufen(b(5, 'Toll, aber die Reklamation dauerte'), { jetzt: JETZT }).weg, 'entwurf');
