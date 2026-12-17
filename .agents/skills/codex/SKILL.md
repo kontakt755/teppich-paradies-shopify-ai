@@ -11,6 +11,18 @@ PATH), angemeldet mit dem ChatGPT-Konto. Kein API-Key, nichts im Repository.
 Das Skript `scripts/ki-austausch.mjs` findet die CLI selbst
 (sonst `CODEX_BIN` setzen) und merkt sich die Gespraeche.
 
+## Shopanalyse mit Gemini
+
+Wähle die passendste Teilfrage. Für mobile Bedienung nutze `mobil`, für Suchintention `seo`, für Herstellerangaben `produkt`, für Fehlersuche `code`, für sichtbare Bildqualität `bild` und für Wettbewerber `vergleich`. Nur Quellen angeben, die Gemini tatsächlich lesen darf. Fehlende Bild- oder Quellenzugriffe offen benennen.
+
+```bash
+npm run -s ki:frag -- status
+npm run -s ki:frag -- analyse mobil raumliste "Prüfe die Bedienung beim Laden in assets/tp-raummass.js"
+npm run -s ki:frag -- weiter gemini --faden analyse-raumliste "Welcher Test deckt das ab?"
+```
+
+Je Auftrag eigenes Thema (kleine Buchstaben, Ziffern, Bindestrich, maximal 48 Zeichen). Bereinigten Diff bei Bedarf über stdin übergeben. Für unabhängige Arbeit mit `--hintergrund` starten und die ausgegebene ID mit `npm run -s ki:frag -- warten <id> --bis 900` abholen. Die Analyse nutzt das automatisch erkannte Gemini-High-Modell im Planmodus. Keine weiteren Modelloptionen nötig.
+
 ## Aufruf
 
 ```bash

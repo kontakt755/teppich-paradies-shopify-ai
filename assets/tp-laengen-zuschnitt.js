@@ -656,7 +656,7 @@
     // Sperrgut-Zuschlag inzwischen im Warenkorb steht.
     function hinzufuegen() {
       if (inFlight || !stand) return;
-      if (sperrgut && stand.erg.sperrgutCent && typeof fetch === 'function') {
+      if (sperrgut && stand.erg.sperrgut && typeof fetch === 'function') {
         inFlight = true;
         fetch('/cart.js', { headers: { Accept: 'application/json' } })
           .then(function (r) { return r.ok ? r.json() : null; })
@@ -786,6 +786,8 @@
     window.addEventListener('popstate', function () { gewaehlt = null; zeigen(); });
     // Zuschlag schon im Warenkorb? Beim Laden und nach jeder Warenkorbaenderung.
     document.addEventListener('cart:update', function () { setTimeout(warenkorbLesen, 300); });
+    // Zurueck-Taste: die Seite kommt fertig aus dem Speicher, der Warenkorb kann neuer sein.
+    window.addEventListener('pageshow', function (e) { if (e.persisted) warenkorbLesen(); });
     zeigen();
     warenkorbLesen();
   }

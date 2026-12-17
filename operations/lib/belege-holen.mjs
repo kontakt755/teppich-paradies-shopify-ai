@@ -15,9 +15,9 @@ export const MAX_VERLAEUFE = 40;
 /** Laengerer Text bringt nichts: erkannt wird an Betreff, Anfang und Anhaengen. */
 export const TEXT_MAX = 30_000;
 
-/** Quelle je Suche, in der Reihenfolge von suchenLieferbelege: 2 Labels, Absender-Gruppen, 2 Stichwortsuchen. */
-export function quellenJeSuche(domains = []) {
-  return ['label', 'label', ...Array.from({ length: Math.ceil(domains.length / 20) }, () => 'lieferant'), 'stichwort', 'stichwort'];
+/** Quelle je Suche, in der Reihenfolge von suchenLieferbelege: 2 Labels, Absender-Gruppen, Dienstleister (je Regel), 2 Stichwortsuchen. */
+export function quellenJeSuche(domains = [], dienstleister = []) {
+  return ['label', 'label', ...Array.from({ length: Math.ceil(domains.length / 20) }, () => 'lieferant'), ...dienstleister.map(() => 'lieferant'), 'stichwort', 'stichwort'];
 }
 
 const systemLabel = (labels, name) => labels.some(l => String(l).replace(/^\\/, '').toLowerCase() === name);
@@ -88,6 +88,6 @@ export async function sammle(s, { suchen, quellen, bekannteIds = [], eigeneDomai
 }
 
 /** Die Suchen des Laufs samt Quellen. */
-export function suchplan({ domains = [], letzterLauf = null } = {}) {
-  return { suchen: suchenLieferbelege({ domains, letzterLauf }), quellen: quellenJeSuche(domains) };
+export function suchplan({ domains = [], dienstleister = [], letzterLauf = null } = {}) {
+  return { suchen: suchenLieferbelege({ domains, dienstleister, letzterLauf }), quellen: quellenJeSuche(domains, dienstleister) };
 }

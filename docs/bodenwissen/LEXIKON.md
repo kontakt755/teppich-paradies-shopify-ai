@@ -135,8 +135,8 @@ eindeutig einem Lexikonbegriff entspricht, mit dem passenden Handle unter
 `content/lexikon/`. Die Zuordnung ist bewusst manuell und unvollstaendig -
 kein automatisches Ableiten aus dem Feldnamen, damit nichts geraten wird.
 Aktuell zugeordnet: Florhoehe, Gesamtstaerke, Poleneinsatzgewicht,
-Nutzungsklassen, Fussbodenheizung, Trittschallverbesserung und
-Rueckenausstattung (-> `ruecken`).
+Nutzungsklasse (EN ISO 10874), Fussbodenheizung geeignet,
+Trittschallverbesserung und Ruecken (-> `ruecken`).
 
 Neue Zeile mit Lexikonbezug hinzufuegen:
 

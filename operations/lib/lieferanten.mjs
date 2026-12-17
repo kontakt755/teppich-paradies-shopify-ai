@@ -124,6 +124,18 @@ function pruefer(fehler, ort) {
       const n = Number(roh);
       return Number.isInteger(n) && n >= 1 && n <= 365 ? n : melde(feld, 'muss eine ganze Zahl von 1 bis 365 sein');
     },
+    dienstleister(roh, feld) {
+      if (roh === undefined || roh === null) return [];
+      if (!Array.isArray(roh)) { melde(feld, 'muss eine Liste sein'); return []; }
+      const ok = [];
+      for (const e of roh.slice(0, 5)) {
+        const domain = this.domains([istObjekt(e) ? e.domain : null], `${feld}.domain`)[0];
+        const kennzeichen = [...new Set((istObjekt(e) && Array.isArray(e.kennzeichen) ? e.kennzeichen : []).map(k => String(k ?? '').trim()).filter(k => k.length >= 3 && k.length <= 60))].slice(0, 10);
+        if (domain && kennzeichen.length) ok.push({ domain, kennzeichen });
+        else melde(feld, 'braucht domain und mindestens ein Kennzeichen (3 bis 60 Zeichen) - die Domain allein wuerde jede Firma des Dienstleisters zulassen');
+      }
+      return ok;
+    },
     domains(roh, feld) {
       if (roh === undefined || roh === null) return [];
       if (!Array.isArray(roh)) { melde(feld, 'muss eine Liste sein'); return []; }
@@ -211,6 +223,10 @@ function pruefeLieferant(id, roh, fehler) {
     // Absenderdomains im Postfach, falls ABs und Lieferscheine von anderen Adressen kommen als
     // die Bestellungen hingehen (Lieferantenbelege, docs/ai-dashboard/lib/lieferbelege.mjs).
     postfachDomains: p.domains(roh.postfachDomains, 'postfachDomains'),
+    // Dienstleister, die Rechnungen im Namen vieler Firmen verschicken (Rechnungsportal): [{ domain, kennzeichen }].
+    // Eine Mail zaehlt nur, wenn Absenderdomain UND ein Kennzeichen (Kundennummer, Markenname) passen; die Domain
+    // wird nie als Lieferantendomain gelernt. Ohne Kennzeichen ist der Eintrag ungueltig.
+    postfachDienstleister: p.dienstleister(roh.postfachDienstleister, 'postfachDienstleister'),
     lieferzeitWerktage: p.werktage(roh.lieferzeitWerktage, 'lieferzeitWerktage'),
     // Schickt der Lieferant seine Rechnung am Versandtag? true: eine sicher zugeordnete Rechnung zeigt an der
     // Position "vermutlich versendet" (docs/ai-dashboard/lib/belegvermerke.mjs); false (Grosshaendler): die

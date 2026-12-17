@@ -171,6 +171,8 @@ export function einlagern(file, { titel, farbe, handle = null, schluessel = [], 
   const t = clip(titel, 160);
   if (!t) throw new MusterlagerFehler('Produkt fehlt');
   const n = anzahlAus(anzahl) ?? 1;
+  // Mit 0 einlagern ergibt keinen Sinn: ein Zuschnitt-Stueck mit 0 liefe sonst als vorraetig weiter.
+  if (n === 0) throw new MusterlagerFehler('Anzahl muss mindestens 1 sein');
   const am = jetzt.toISOString();
   const lager = leseLager(file);
   const vorhanden = lager.eintraege.find(e => e.art === art && e.schluessel.some(k => keys.includes(k)));
@@ -235,6 +237,13 @@ export function aendern(file, id, felder = {}, { actor, jetzt = new Date() } = {
   if ('ort' in felder) { const o = clip(felder.ort, 80) || null; if (o !== e.ort) { e.ort = o; was.push(o ? `Platz: ${o}` : 'Platz entfernt'); } }
   if ('notiz' in felder) { const nz = clip(felder.notiz, 300) || null; if (nz !== e.notiz) { e.notiz = nz; was.push('Notiz'); } }
   if ('leer' in felder) { const l = !!felder.leer; if (l !== !!e.leer) { e.leer = l; was.push(l ? 'leer' : 'wieder da'); if (!l) neuGezaehlt = true; } }
+  // Zuschnitt-Stueck auf 0 heisst leer (wie lagerKorrektur im Lexikon): sonst liefe es weiter als
+  // vorraetig, und neue Musterbestellungen kaemen aus dem leeren Lager statt vom Lieferanten.
+  if (!ZAEHLBAR.includes(e.art) && e.anzahl === 0 && !e.leer) {
+    if ('leer' in felder) throw new MusterlagerFehler('Wieder da: Anzahl muss mindestens 1 sein');
+    e.leer = true;
+    was.push('leer');
+  }
   if (!was.length) return e;
   const am = jetzt.toISOString();
   // Zuschnitt-Stueck neu gezaehlt oder wieder aufgefuellt: was vorher abgeschnitten wurde, zaehlt
@@ -356,8 +365,11 @@ export function wendeLagerAn(modell, lager, { statusAlle = {} } = {}) {
   // Wer ausdruecklich "haben wir da" gewaehlt hat, nimmt ein Stueck in die Hand - das geht vor, sonst
   // wuerde dasselbe letzte Muster zweimal versprochen. Danach die aelteste Bestellung zuerst.
   kandidaten.sort((x, y) => y.gewaehlt - x.gewaehlt || x.datum.localeCompare(y.datum));
+  // Frei: Einzelmuster mit Rest; Zuschnitt-Stueck nicht leer und nicht ausdruecklich auf 0 gezaehlt
+  // (aeltere Eintraege mit Anzahl 0 ohne "leer").
+  const frei = x => !x.leer && (ZAEHLBAR.includes(x.art) ? rest.get(x.id) > 0 : x.anzahl !== 0);
   for (const { a, p, test, passend, gewaehlt } of kandidaten) {
-    const e = passend.find(x => !x.leer && (!ZAEHLBAR.includes(x.art) || rest.get(x.id) > 0)) || null;
+    const e = passend.find(frei) || null;
     if (!e && gewaehlt) continue; // Die Wahl bleibt, aus dem Lager kommt dieses Muster aber nicht.
     if (!e) {
       const leer = passend[0];
@@ -381,7 +393,7 @@ export function wendeLagerAn(modell, lager, { statusAlle = {} } = {}) {
   // Nach der Verteilung: nur was dann noch uebrig ist, darf ein Packer von Hand nehmen.
   for (const { a, p, passend } of spaeter) {
     if (p.musterLager) continue;
-    const e = passend.find(x => !x.leer && (!ZAEHLBAR.includes(x.art) || rest.get(x.id) > 0));
+    const e = passend.find(frei);
     if (!e) continue;
     p.musterLagerMoeglich = { id: e.id, artLabel: LAGER_ARTEN[e.art], ort: e.ort || null };
     gesetzt.set(posKey(a.id, p.lineItemId), { ...gesetzt.get(posKey(a.id, p.lineItemId)), musterLagerMoeglich: p.musterLagerMoeglich });

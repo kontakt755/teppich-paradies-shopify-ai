@@ -388,6 +388,28 @@ test('Fristen: Ausschreibungen mit Frist in höchstens 3 Tagen, nur Nummer und T
   assert.deepEqual(ausschreibungFristen(tmp(), JETZT), [], 'ohne Datei keine Fristen');
 });
 
+test('Fristen: als "nicht nötig" abgehakte Ausschreibung ohne Fristwarnung, "erledigt" weiter gemeldet, kaputte freigaben.json meldet alle', () => {
+  const privat = tmp();
+  schreibeStatus(privat, {
+    geprueftAm: vorTagen(1),
+    treffer: [
+      { id: 'a-7', titel: 'Abgelehnt', frist: '2026-12-03' },
+      { id: 'a-8', titel: 'Angesehen', frist: '2026-12-04' },
+    ],
+    neu: [{ id: 'a-7', titel: 'Abgelehnt', frist: '2026-12-03' }],
+  });
+  const n7 = freigabeNummer('ausschreibung', 'a-7');
+  const n8 = freigabeNummer('ausschreibung', 'a-8');
+  fs.mkdirSync(path.dirname(freigabenPfad(privat)), { recursive: true });
+  fs.writeFileSync(freigabenPfad(privat), JSON.stringify({
+    [n7]: { status: 'nicht-noetig', grund: 'nicht-relevant', quelle: 'ausschreibung', am: vorTagen(1), von: 'Ina Inhaber' },
+    [n8]: { status: 'erledigt', quelle: 'ausschreibung', am: vorTagen(1), von: 'Ina Inhaber' },
+  }));
+  assert.deepEqual(ausschreibungFristen(privat, JETZT, 3), [{ nummer: n8, tage: 1 }]);
+  fs.writeFileSync(freigabenPfad(privat), '{kaputt');
+  assert.deepEqual(ausschreibungFristen(privat, JETZT, 3), [{ nummer: n7, tage: 0 }, { nummer: n8, tage: 1 }].sort((a, b) => a.tage - b.tage));
+});
+
 test('Auswertung: Zahlen je Art, Gründe, Quote; alter Stand und Einträge ohne Art zählen unter "unbekannt"', () => {
   const am = tage => new Date(JETZT.getTime() - tage * 86_400_000).toISOString();
   const stand = {

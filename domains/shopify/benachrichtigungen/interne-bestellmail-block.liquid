@@ -382,6 +382,10 @@
               endif
             endif
           endif
+        elsif line.product.handle == 'wunschmass-pauschale'
+          # Wunschmass-Pauschale: Eigenleistung je Teppich, Menge = Stueck. "Maße" steht
+          # nur zur Anzeige daran; erkannt am Produkt, nie an Properties. Keine Pruefung.
+          assign tp_mp_status = ''
         elsif tp_mp_masse != '' or tp_mp_laenge != ''
           # Hauptzeile: Flaeche aus den Massen.
           if tp_mp_masse != ''
@@ -668,7 +672,22 @@
             assign tp_rz_komponente = true
           endif
         endif
-        if tp_rz_komponente
+        # Festpreis-Teppich von der Restrolle (apps/tp-festpreis, w-672): ein Bundle, von dem
+        # hier nur die Rollenware ankommt. Seine Gruppe traegt den Titel des Festpreis-Artikels
+        # samt Mass (vergibt der Server, nicht der Kunde). Sein Abgang gehoert nur zu ihm und
+        # deckt nie den Zuschnitt eines anderen Teppichs.
+        assign tp_fp_rolle = ''
+        assign tp_fp_rolle_stueck = ''
+        if tp_rz_komponente and line.groups.size > 0
+          assign tp_fp_gruppe = line.groups | first
+          if tp_fp_gruppe.title contains ', gekettelt'
+            assign tp_fp_rolle = tp_fp_gruppe.title
+            assign tp_fp_rolle_stueck = tp_fp_gruppe.quantity
+          endif
+        endif
+        if tp_fp_rolle != ''
+          assign tp_mp_status = 'festpreis-rolle'
+        elsif tp_rz_komponente
           assign tp_rz_gebucht = tp_rz_gebucht | plus: line.quantity
           assign tp_mp_status = 'bestand'
         elsif tp_rz_zeile_cm != ''
@@ -801,6 +820,7 @@
             {% when 'unlesbar' %}<strong style="color:#a62020;">Maß fehlt oder nicht lesbar</strong><br><span style="font-size:12px;">von Hand nachrechnen</span>
             {% when 'waise' %}<strong style="color:#a62020;">Service ohne Teppich</strong><br><span style="font-size:12px;">zugehörige Zeile fehlt</span>
             {% when 'bestand' %}<strong>Bestandsabgang zum Maßteppich</strong><br><span style="font-size:12px;">nicht separat zuschneiden</span>
+            {% when 'festpreis-rolle' %}<strong>Festpreis-Teppich von der Restrolle</strong><br>{% if tp_fp_rolle_stueck != blank %}{{ tp_fp_rolle_stueck }} Stück: {% endif %}{{ tp_fp_rolle | escape }}<br><span style="font-size:12px;">{{ line.quantity }} m² Rollenbestand dafür abgebucht. Zuschnitt nach diesem Maß, Prüfung im Control Center.</span>
             {% when 'festpreis' %}<span style="color:#1d6b35;">Festpreis-Zeile</span><br><span style="color:#6b6b6b;font-size:12px;">Maß und Preis stehen fest am Artikel, Menge = Stück</span>
             {% when 'formzuschlag' %}<strong>Formzuschlag</strong><br><span style="font-size:12px;">keine Ware, nichts zuzuschneiden</span>
             {% else %}–
@@ -831,6 +851,10 @@
       endfor
       for tp_rz_q_line in line_items
         assign tp_rz_q_line_id = tp_rz_q_line.product.id | append: ''
+        assign tp_rz_q_gruppe = tp_rz_q_line.groups | first
+        if tp_rz_q_gruppe.title contains ', gekettelt'
+          continue
+        endif
         if tp_rz_q_line_id == tp_rz_q_id and tp_rz_q_line.groups.size > 0
           assign tp_rz_q_ist = tp_rz_q_ist | plus: tp_rz_q_line.quantity
         endif

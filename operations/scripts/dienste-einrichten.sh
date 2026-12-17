@@ -360,7 +360,7 @@ postfach_entwuerfe_einrichten() {
     return 1
   fi
   vorlage_einrichten "${label}" || return 1
-  ok "Eingerichtet und geladen: stuendlich Mo-Sa 7-19 Uhr, Claude nur bei neuen Mails."
+  ok "Eingerichtet und geladen: Mo-Sa ab 7:05 und ab 13:05 Uhr (je bis zu drei Laeufe), Claude nur bei neuen Mails."
   hinweis "Bremse: touch ${ordner}/postfach-entwuerfe/aus  (loeschen schaltet wieder ein)"
   hinweis "Auswertung: npm run -s entwuerfe -- auswerten"
 }

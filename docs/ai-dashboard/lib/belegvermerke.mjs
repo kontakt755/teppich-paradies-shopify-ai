@@ -164,14 +164,23 @@ const MENGEN_TOLERANZ = 0.02;
 const FLAECHE = /^(m2|m²|qm|mtk)$/i;
 const LAENGE = /^(m|lm|lfm|lfdm|lmt|mtr)$/i;
 /**
- * Sicher gelesene Belegmenge, die deutlich unter der bestellten liegt. Verglichen wird nur in derselben Einheit:
- * `mengeBestellt` ist die Shopify-Stueckzahl (bei Raummass 0,01-m2-Schritte, bei Paketware Pakete) und taugt nur gegen
- * Stueck; m2 und lfm brauchen `p.soll` (kandidatenAus). Ohne lesbare oder vergleichbare Menge: false.
+ * Bestellte Menge in der Einheit der Belegzeile, sonst null. `mengeBestellt` ist die Shopify-Stueckzahl (bei Raummass
+ * 0,01-m2-Schritte, bei Paketware Pakete) und taugt nie gegen m2/lfm - und gegen Stueck nur, wenn `p.soll` keine
+ * Stueck-Sollmenge traegt (Position nicht aus kandidatenAus). Ein Massteppich (600 x 0,01 m2 = 1 Stueck) zaehlt
+ * ueber `p.soll.stueck`.
+ */
+function sollFuer(z, p) {
+  const einheit = String(z?.einheit || '');
+  if (STUECK.test(einheit)) return p?.soll && 'stueck' in p.soll ? p.soll.stueck : p?.mengeBestellt;
+  return FLAECHE.test(einheit) ? p?.soll?.m2 : LAENGE.test(einheit) ? p?.soll?.lfm : null;
+}
+/**
+ * Sicher gelesene Belegmenge, die deutlich unter der bestellten liegt. Verglichen wird nur in derselben Einheit
+ * (sollFuer). Ohne lesbare oder vergleichbare Menge: false.
  */
 function zuWenig(z, p) {
-  const einheit = String(z?.einheit || '');
-  const stueck = STUECK.test(einheit);
-  const soll = stueck ? p?.mengeBestellt : FLAECHE.test(einheit) ? p?.soll?.m2 : LAENGE.test(einheit) ? p?.soll?.lfm : null;
+  const stueck = STUECK.test(String(z?.einheit || ''));
+  const soll = sollFuer(z, p);
   if (!Number.isFinite(z?.menge) || !Number.isFinite(soll)) return false;
   return z.menge < (stueck ? soll : soll * (1 - MENGEN_TOLERANZ));
 }
@@ -298,7 +307,9 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
         if (zuWenig(z, p)) { halt('Teilmenge: weniger als bestellt'); continue; }
         menge = Number.isFinite(z.menge) ? z.menge : null;
         // Nur eine Belegzeile mit mindestens der bestellten Menge belegt "alles da" - Voraussetzung fuers stille Abhaken.
-        mengeGeprueft = menge !== null && Number.isFinite(p.mengeBestellt) && menge >= p.mengeBestellt;
+        // Verglichen in derselben Einheit, ohne Toleranz (die gilt nur fuer den Teilmengen-Stopp).
+        const soll = sollFuer(z, p);
+        mengeGeprueft = menge !== null && Number.isFinite(soll) && menge >= soll;
       }
       const v = { orderId: k.orderId, lineItemId: p.lineItemId, art, belegId: b.id, datum: b.datum, menge, grund: String(b.zuordnung.grund || b.zuordnung.stufe).slice(0, 160) };
       if (art === 'ab' && /^\d{4}-\d{2}-\d{2}$/.test(String(b.liefertermin || ''))) v.liefertermin = b.liefertermin;
@@ -494,9 +505,11 @@ export function planeDirektBuchungen({ belege = [], kandidaten = [], stammdaten 
       const z = zeileFuer(p);
       // Der Beleg nennt Zeilen, aber keine zu dieser Position: nicht buchen (Codex-Review #2640).
       if (!z) return false;
-      if (!Number.isFinite(z.menge) || !Number.isFinite(p.mengeBestellt)) return !streng;
+      // Streng: nur mit Sollmenge in der Einheit der Zeile (11,05 m2 sind nicht "10 Pakete").
+      const soll = sollFuer(z, p);
+      if (!Number.isFinite(z.menge) || !Number.isFinite(soll)) return !streng;
       if (zuWenig(z, p)) return false;
-      return streng ? z.menge >= p.mengeBestellt : true;
+      return streng ? z.menge >= soll : true;
     };
     if (!ware.every(mengeOk)) continue;
     const dazu = (k.positionen || []).filter(p => offen(p) && p.eigenleistung);

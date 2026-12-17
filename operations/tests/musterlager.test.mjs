@@ -162,6 +162,46 @@ test('wendeLagerAn: leer gesetzt heisst wieder beim Lieferanten bestellen', () =
   assert.equal(p.musterLagerLeer.artLabel, LAGER_ARTEN.probestueck);
 });
 
+test('Zuschnitt-Stueck auf Anzahl 0 heisst leer: neue Musterbestellungen gehen wieder an den Lieferanten', () => {
+  const file = musterlagerPfad(tmp());
+  const { eintrag } = einlagern(file, { titel: 'Testlino', farbe: 'Grau', schluessel: ['LINTEST_1'], art: 'probestueck', anzahl: 2, actor: 'x', jetzt: AM });
+  const e = aendern(file, eintrag.id, { anzahl: 0 }, { actor: 'x', jetzt: AM });
+  assert.equal(e.anzahl, 0);
+  assert.equal(e.leer, true);
+  assert.match(e.verlauf.at(-1).was, /leer/);
+  const m = modellMit([auftrag('O1', '2026-10-11', [muster('O1', 'L1', 'M-LINTEST_1')])]);
+  const stand = wendeLagerAn(m, leseLager(file));
+  const p = m.auftraege[0].positionen[0];
+  assert.equal(p.musterHerkunft, undefined, 'nicht aus dem leeren Lager');
+  assert.equal(p.musterLagerLeer.id, eintrag.id);
+  assert.equal(stand.get(eintrag.id).reserviert, 0);
+  // "Wieder da" mit 0 widerspricht sich; Einzelmuster mit 0 bleiben gezaehlt, nicht leer.
+  assert.throws(() => aendern(file, eintrag.id, { leer: false, anzahl: 0 }, { actor: 'x', jetzt: AM }), MusterlagerFehler);
+  assert.equal(aendern(file, eintrag.id, { leer: false, anzahl: 1 }, { actor: 'x', jetzt: AM }).leer, false);
+  const einzel = einlagern(file, { titel: 'T', schluessel: ['TESTVEL4_101'], art: 'einzel', anzahl: 1, actor: 'x', jetzt: AM }).eintrag;
+  assert.equal(aendern(file, einzel.id, { anzahl: 0 }, { actor: 'x', jetzt: AM }).leer, false);
+});
+
+test('Einlagern mit Anzahl 0 wird abgewiesen, auch als Text', () => {
+  const file = musterlagerPfad(tmp());
+  for (const anzahl of [0, '0']) {
+    assert.throws(() => einlagern(file, { titel: 'Testlino', schluessel: ['LINTEST_1'], art: 'probestueck', anzahl, actor: 'x', jetzt: AM }), MusterlagerFehler);
+  }
+  assert.equal(leseLager(file).eintraege.length, 0);
+});
+
+test('wendeLagerAn: gespeichertes Zuschnitt-Stueck mit Anzahl 0 ohne leer wird nicht mehr vergeben', () => {
+  const lager = { eintraege: [{ id: 'ml-alt', titel: 'Testlino', art: 'probestueck', anzahl: 0, leer: false, schluessel: ['LINTEST_1'], ort: 'Regal C' }] };
+  const neu = muster('O1', 'L1', 'M-LINTEST_1');
+  const bestellt = muster('O2', 'L1', 'M-LINTEST_1');
+  const m = modellMit([auftrag('O1', '2026-10-11', [neu]), auftrag('O2', '2026-10-12', [bestellt])]);
+  wendeLagerAn(m, lager, { statusAlle: { 'O2::L1': { status: 'bestellt' } } });
+  const [p1, p2] = m.auftraege.map(a => a.positionen[0]);
+  assert.equal(p1.musterHerkunft, undefined);
+  assert.equal(p1.musterLagerLeer.id, 'ml-alt');
+  assert.equal(p2.musterLagerMoeglich, undefined, 'kein Angebot "aus dem Lager genommen"');
+});
+
 test('Verschicken haelt die Zuordnung fest: Ereignis mit lagerId, danach zaehlt es als verbraucht', () => {
   const dir = tmp();
   const lagerDatei = musterlagerPfad(dir);

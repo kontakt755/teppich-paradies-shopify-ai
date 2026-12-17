@@ -9,7 +9,7 @@
   window.Shopify.analytics.publish UND window.dataLayer.push. Ein Custom
   Pixel im Admin kann die Ereignisse mit analytics.subscribe abonnieren.
 
-  Ereignisse: tp_farbe_gewaehlt, tp_masse_eingegeben, tp_muster_cta_klick,
+  Ereignisse: tp_farbe_gewaehlt, tp_masse_eingegeben, tp_muster_cta_klick, tp_muster_lager_ansicht,
   tp_muster_im_warenkorb, tp_in_den_warenkorb_konfiguriert,
   tp_rabattcode_eingegeben, tp_newsletter_anmeldung_abgeschickt,
   tp_newsletter_anmeldung_erfolg, tp_ratgeber_cta_klick, tp_preisklasse_klick.
@@ -49,13 +49,22 @@
     // Eigene Testsitzungen (Issue 3009): ?tp_intern=1 merkt sich das Geraet, ?tp_intern=0 vergisst es.
     // Jedes tp_-Ereignis traegt dann intern: '1' (in GA4 als Filter nutzbar). Kein Personenbezug.
     var intern = false;
+    var tpIWert = null;
     try {
       var tpI = new URLSearchParams(window.location.search).get('tp_intern');
+      tpIWert = tpI;
       if (tpI === '1') window.localStorage.setItem('tpIntern', '1');
       if (tpI === '0') window.localStorage.removeItem('tpIntern');
       intern = window.localStorage.getItem('tpIntern') === '1';
     } catch (e) {}
+    // Das Custom Pixel (eigene Sandbox, kein Zugriff auf localStorage der Seite) erfaehrt die interne Sitzung
+    // nur ueber dieses Ereignis und merkt sie sich fuer die Kasse; wert '0' hebt es dort auf.
+    var internGemeldet = false;
     function publish(name, payload) {
+      if (!internGemeldet && (intern || tpIWert === '0')) {
+        internGemeldet = true;
+        publish('tp_intern_sitzung', { wert: intern ? '1' : '0' });
+      }
       var data = copy(payload, { page: page });
       if (intern) data.intern = '1';
       try {
@@ -66,6 +75,28 @@
         window.dataLayer.push(copy(data, { event: name }));
       } catch (e) {}
     }
+    // tp_muster_lager_ansicht (Issue 3219, Messung in 2071): Die Zeile "Muster dieser Farbe auf Lager"
+    // (snippets/tp-muster-lager) wird im Sichtfeld sichtbar. Einmal je Seitenaufruf und Farbe.
+    // Beobachtet nur, aendert die Zeile nicht; ohne IntersectionObserver kein Ereignis.
+    var lagerGemeldet = {};
+    function lagerAnsicht() {
+      try {
+        if (!('IntersectionObserver' in window)) return;
+        var io = new IntersectionObserver(function (eintraege) {
+          eintraege.forEach(function (e) {
+            if (!e.isIntersecting) return;
+            var farbe = String(e.target.getAttribute('data-tp-ms-aktiv') || e.target.getAttribute('data-tp-ms-option') || '');
+            var schluessel = handle() + '|' + farbe;
+            if (lagerGemeldet[schluessel]) return;
+            lagerGemeldet[schluessel] = true;
+            publish('tp_muster_lager_ansicht', { product_handle: handle() });
+          });
+        }, { threshold: 0.6 });
+        document.querySelectorAll('[data-tp-ms-zeile]').forEach(function (z) { io.observe(z); });
+      } catch (e) {}
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', lagerAnsicht);
+    else lagerAnsicht();
     // Einmal je Seitenaufruf, siehe Klick-Delegation weiter unten.
     var bwRechnerGemeldet = false;
     function handle() {
@@ -155,7 +186,7 @@
           var href = link.getAttribute('href') || '';
           // data-muster-link: Muster im Rollenware-Rechner, absolute Adresse - bis 10/2026 nicht gezaehlt
           if (href.indexOf('/pages/muster') === 0 || href.indexOf('thema=muster') !== -1 || link.hasAttribute('data-muster-link') || link.closest('[class*="tp-muster-cta"]')) {
-            publish('tp_muster_cta_klick', { product_handle: handle(), ort: link.getAttribute('data-tp-klick-ort') || 'seite' });
+            publish('tp_muster_cta_klick', { product_handle: handle(), ort: link.getAttribute('data-tp-klick-ort') || 'seite', lager_hinweis: !!document.querySelector('[data-tp-ms-zeile]:not([hidden])') });
           }
           var kachel = link.closest('.tp-pk__kachel, .tp-pk__alle');
           if (kachel) {

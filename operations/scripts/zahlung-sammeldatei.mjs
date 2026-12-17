@@ -28,6 +28,7 @@
  * ist freiwillig (Benutzer 20.11.2026): was nach der letzten Buchung bezahlt wurde, kennt die Vormerkliste,
  * deshalb werden Lieferantenrechnungen nicht mehr von Hand ueberwiesen.
  * Rechnungen nicht eingetragener Absender (ab PDF_AB) stehen mit Namen als UNKLAR in der Pruefliste.
+ * Fehlt nur die Waehrung, liest pdftotext das PDF ein zweites Mal; bestaetigt es den Archivbetrag nicht in EUR, bleibt die Rechnung UNKLAR.
  * Die Ausgabe nennt nur Zahlen.
  */
 
@@ -36,10 +37,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { belegeOrdner, berlinTag, istPdf, istEigen } from '../lib/belege.mjs';
+import { belegeOrdner, berlinTag, istPdf, istEigen, pdfTextLesen } from '../lib/belege.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
 import { auszugLesen } from '../lib/belege-bank.mjs';
-import { konfigPruefen, auswaehlen, painBauen, pruefliste, umsatzPdfLesen, tagPlus, mailInhalt, lastschriftFazit } from '../lib/zahlung-sammeldatei.mjs';
+import { nurFehlende } from '../lib/lexware-umsaetze.mjs';
+import { pdfRechnungPruefen, pdfTextGlaetten, konfigPruefen, auswaehlen, painBauen, pruefliste, umsatzPdfLesen, tagPlus, mailInhalt, lastschriftFazit } from '../lib/zahlung-sammeldatei.mjs';
 import { lesePostfach, postfachPfad } from '../lib/nachfass-versand.mjs';
 import { sendeMail } from '../lib/smtp.mjs';
 import { auswahlSchluessel, drucklisteHtml, liesEntwurf, schreibeEntwurf, laufWoche, berlin, auszugZuAlt, entwurfAus, euro, wortFreigabe } from '../lib/zahlung-freigabe.mjs';
@@ -61,12 +63,49 @@ export function ocrText(pfad) {
   return r.status === 0 ? String(r.stdout || '') : '';
 }
 
+/**
+ * Zweiter PDF-Leser (poppler, Benutzer 17.12.2026) fuer Rechnungen, bei denen der erste die Betragszeile nicht liefert,
+ * der Betrag aber im Archiv steht. Fehlt pdftotext (CI) oder scheitert es: leerer Text, dann bleibt es beim ersten Leser.
+ */
+export function layoutText(pfad) {
+  const umgebung = { ...process.env, PATH: `${process.env.PATH || ''}${path.delimiter}/opt/homebrew/bin${path.delimiter}/usr/local/bin` };
+  const r = spawnSync('pdftotext', ['-layout', pfad, '-'], { encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * 1024 * 1024, env: umgebung });
+  return r.status === 0 ? String(r.stdout || '') : '';
+}
+
+const ANDERE_WAEHRUNG = /[$£¥]|\b(?:USD|GBP|CHF|SFr|PLN|CZK|DKK|SEK|NOK|HUF|TRY|JPY|Franken|Dollar|Zloty|Kronen)\b/i;
+
+/**
+ * Der zweite Leser bestaetigt nur die Waehrung, wenn Betrag und Nummer im Archiv stehen und allein sie fehlt. Sein Text
+ * muss dafuer allein die ganze Rechnungspruefung bestehen (IBAN, Nummer, Betrag, Zahlungsart, Gutschrift, Skonto) und EUR
+ * in der Zeile des Rechnungsbetrags nennen; kein Text darf eine andere Waehrung oder einen anderen Betrag nennen, und
+ * Skonto nennen beide oder keiner. Uebernommen wird nur die Betragszeile. Sonst bleibt es wie ohne ihn (UNKLAR).
+ */
+export function mitZweitleser(text, archiv, pfad, layout, lieferant) {
+  const ohne = { text, waehrung: archiv.waehrung };
+  if (archiv.waehrung || !archiv.nummer || !(archiv.brutto > 0)) return ohne;
+  const erster = pdfTextGlaetten(text);
+  const eins = pdfTextLesen(erster);
+  if (eins.waehrung || eins.betragMehrdeutig || (eins.brutto !== null && eins.brutto !== archiv.brutto)) return ohne;
+  const zweiter = pdfTextGlaetten(layout(pfad));
+  if ([erster, zweiter].some(t => ANDERE_WAEHRUNG.test(t)) || pdfTextLesen(zweiter).brutto !== archiv.brutto) return ohne;
+  if (/skonto/i.test(zweiter) !== /skonto/i.test(erster)) return ohne;
+  if (pdfRechnungPruefen({ ...archiv, text: zweiter, waehrung: 'EUR' }, lieferant).status !== 'ok') return ohne;
+  const [ganz, rest] = archiv.brutto.toFixed(2).split('.');
+  const betrag = `${ganz.replace(/\B(?=(\d{3})+$)/g, '\\.?')},${rest}`;
+  // Jede Zeile mit dem Rechnungsbetrag besteht nur aus Beschriftung, Betrag und EUR (kein Vorzeichen, keine Nachbarspalte).
+  const nurEur = new RegExp(`^[\\s\\p{L}:.]*(?:(?:€|\\bEUR)\\s*${betrag}|\\s${betrag}\\s*(?:€|EUR|Euro))\\s*$`, 'u');
+  const zeilen = zweiter.split(/\r?\n/).filter(z => pdfTextLesen(z).brutto !== null);
+  if (!zeilen.length || !zeilen.every(z => nurEur.test(z))) return ohne;
+  return { text: `${text}\nRechnungsbetrag: ${archiv.brutto.toFixed(2).replace('.', ',')} EUR`, waehrung: 'EUR' };
+}
+
 /** PDF-Text; fehlt die erwartete IBAN (oder der Betrag) darin, wird zusaetzlich die Texterkennung angehaengt. */
 export const mitOcr = (text, iban, pfad, ocr, betragFehlt = false) => ((!iban || nurIban(text).includes(iban)) && !betragFehlt ? text : `${text}\n${ocr(pfad)}`);
 const nurIban = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 /** Rechnungen aller archivierten Monate; XML- bzw. PDF-Text nur fuer konfigurierte Lieferanten. */
-function belegeLesen(privat, lieferanten, pdf, ocr = ocrText) {
+function belegeLesen(privat, lieferanten, pdf, ocr = ocrText, layout = layoutText) {
   const wurzel = belegeOrdner(privat);
   const belege = [];
   const fremde = [];
@@ -97,8 +136,10 @@ function belegeLesen(privat, lieferanten, pdf, ocr = ocrText) {
           const pdfPfad = path.join(ordner, b.datei);
           const roh = b.pdfLesbar && fs.existsSync(pdfPfad) ? String(pdf(fs.readFileSync(pdfPfad))?.text || '') : '';
           // Ohne Betrag im Archiv steht er meist nur im Bild: dann ebenfalls Texterkennung.
-          const text = roh && mitOcr(roh, lieferanten[b.anbieterSchluessel].iban, pdfPfad, ocr, b.brutto == null);
-          belege.push({ schluessel: b.anbieterSchluessel, datei: b.datei, xml: null, pdf: { text, nummer: b.rechnungsnummer || null, brutto: b.brutto ?? null, waehrung: b.waehrung || null, datum: tag || null, rechnungsdatum: b.rechnungsdatum || null } });
+          const archiv = { brutto: b.brutto ?? null, waehrung: b.waehrung || null, nummer: b.rechnungsnummer || null, datum: tag || null, rechnungsdatum: b.rechnungsdatum || null };
+          const mitBild = roh && mitOcr(roh, lieferanten[b.anbieterSchluessel].iban, pdfPfad, ocr, b.brutto == null);
+          const gelesen = mitBild ? mitZweitleser(mitBild, archiv, pdfPfad, layout, lieferanten[b.anbieterSchluessel]) : { text: '', waehrung: archiv.waehrung };
+          belege.push({ schluessel: b.anbieterSchluessel, datei: b.datei, xml: null, pdf: { ...archiv, ...gelesen } });
           continue;
         }
         // Fehlt in der XML das Empfaengerkonto, darf es im PDF derselben Mail stehen (nur bei Bedarf gelesen).
@@ -136,20 +177,24 @@ export function exporteHolen(ordner, iban, downloads) {
  * Mehrere Exporte ueberlappen sich: eine Buchung zaehlt so oft, wie sie in einer einzelnen Datei
  * vorkommt, nie doppelt. Liegt zwischen zwei Exporten eine Luecke, fehlen dort vielleicht
  * Zahlungen: dann ist der Auszug nicht vollstaendig.
+ * Umsaetze aus Lexware (Spalte „Quelle“) ergaenzen nur, was in keinem Export der Bank steht.
  */
 export function exporteZusammenfuehren(jeDatei) {
-  const schluessel = b => [b.datum, b.betrag, b.name, b.iban, b.zweck].join('|');
+  const schluessel = b => [b.quelle || '', b.datum, b.betrag, b.name, b.iban, b.zweck].join('|');
   const genommen = new Map();
   const buchungen = [];
+  const ausLexware = [];
   for (const liste of jeDatei) {
     const hier = new Map();
     for (const b of liste) {
       const k = schluessel(b);
       const n = (hier.get(k) || 0) + 1;
       hier.set(k, n);
-      if (n > (genommen.get(k) || 0)) { genommen.set(k, n); buchungen.push(b); }
+      if (n > (genommen.get(k) || 0)) { genommen.set(k, n); (b.quelle === 'Lexware' ? ausLexware : buchungen).push(b); }
     }
   }
+  const ergaenzt = nurFehlende(ausLexware, buchungen);
+  buchungen.push(...ergaenzt.fehlt);
   const spannen = jeDatei.filter(l => l.length).map(l => l.map(b => b.datum).sort()).map(d => [d[0], d.at(-1)]).sort((a, b) => a[0].localeCompare(b[0]));
   // Gebucht wird nur an Banktagen: Luecke erst, wenn ein Werktag zwischen zwei Exporten fehlt.
   // shortcut: der CSV-Export nennt keinen Zeitraum, also zaehlen Buchungstage. Ein Feiertag oder ein Werktag ohne
@@ -159,7 +204,8 @@ export function exporteZusammenfuehren(jeDatei) {
     for (let t = tagPlus(a, 1); t < b; t = tagPlus(t, 1)) if (![0, 6].includes(new Date(`${t}T12:00:00Z`).getUTCDay())) return true;
     return false;
   };
-  let luecke = null;
+  // Nicht eindeutig zuordenbar wirkt wie eine Luecke: ein neuer Export der Bank loest beides auf.
+  let luecke = ergaenzt.mehrdeutig.length ? `gleich hohe Umsätze am ${ergaenzt.mehrdeutig[0]} nicht eindeutig` : null;
   let bis = spannen[0]?.[1];
   for (const [von, ende] of spannen.slice(1)) {
     if (von > bis && werktagDazwischen(bis, von) && !luecke) luecke = `${bis} bis ${von}`;
@@ -192,7 +238,7 @@ function bankLesen(privat, pdf, heute, { iban, downloads }) {
 }
 
 /** @returns zahlen fuer die Ausgabe (keine Namen, keine IBAN) */
-export function sammelLauf({ privat, schreiben = false, jetzt = new Date(), pdf = pdfAnalyse, downloads = null, ocr = ocrText, liste: listeSchreiben = true, nurWenn = null }) {
+export function sammelLauf({ privat, schreiben = false, jetzt = new Date(), pdf = pdfAnalyse, downloads = null, ocr = ocrText, layout = layoutText, liste: listeSchreiben = true, nurWenn = null }) {
   const ordner = path.join(privat, 'zahlungen');
   const konfigPfad = path.join(ordner, 'konfiguration.json');
   if (!fs.existsSync(konfigPfad)) throw new Error(`Konfiguration fehlt: ${konfigPfad} (Aufbau steht im Kopf des Skripts)`);
@@ -200,7 +246,7 @@ export function sammelLauf({ privat, schreiben = false, jetzt = new Date(), pdf 
   const vorgemerktPfad = path.join(ordner, 'vorgemerkt.json');
   const vorgemerkt = jsonLesen(vorgemerktPfad, []);
   const heute = berlinTag(jetzt.toISOString());
-  const { belege, fremde, andere, vorStart } = belegeLesen(privat, konfig.lieferanten, pdf, ocr);
+  const { belege, fremde, andere, vorStart } = belegeLesen(privat, konfig.lieferanten, pdf, ocr, layout);
   const abgleich = bankLesen(privat, pdf, heute, { iban: konfig.auftraggeber.iban, downloads });
   // zahlungen/erledigt.json: { "<Belegdatei>": "Grund" } fuer Belege, die keine Zahlung brauchen (Anschreiben, Anhang, eigene Rechnung).
   const erledigt = jsonLesen(path.join(ordner, 'erledigt.json'), {});
@@ -268,6 +314,10 @@ export function zwischenpruefen(privat, datei) {
  * Nachfassens. Ohne `mailAn` oder Postfach: keine Mail, nur ein Hinweis im Ergebnis.
  */
 export async function laufMailen({ privat, ergebnis, senden = sendeMail, pruefen = zwischenpruefen }) {
+  // Zuerst pruefen, auch wenn danach keine Mail geht: sonst hiesse es „selbst ins Banking laden“ fuer eine ungepruefte Datei.
+  // Fuer autoLauf: ein „NICHT HOCHLADEN“ darf nicht als Versand gelten (S03#2).
+  const pruef = ergebnis.datei ? pruefen(privat, ergebnis.datei) : null;
+  ergebnis.pruefFrei = pruef ? pruef.frei : null;
   const konfig = konfigPruefen(JSON.parse(fs.readFileSync(path.join(privat, 'zahlungen', 'konfiguration.json'), 'utf8')));
   if (!konfig.mailAn) return 'keine Mail: mailAn fehlt in der Konfiguration';
   const pf = lesePostfach(postfachPfad(privat));
@@ -275,7 +325,6 @@ export async function laufMailen({ privat, ergebnis, senden = sendeMail, pruefen
   const ordner = path.join(privat, 'zahlungen');
   const liste = fs.readFileSync(path.join(ordner, ergebnis.pruefliste));
   const inhalt = mailInhalt(liste.toString('utf8'), { lauf: ergebnis.lauf, datei: ergebnis.datei, zahlungen: ergebnis.zahlungen, summe: ergebnis.summe });
-  const pruef = ergebnis.datei ? pruefen(privat, ergebnis.datei) : null;
   const betreff = pruef && !pruef.frei ? `NICHT HOCHLADEN – ${inhalt.betreff}` : inhalt.betreff;
   const text = pruef ? `${pruef.frei ? '' : 'Der Zwischenprüfer hat Fehler gefunden: diese Datei NICHT hochladen.\n\n'}${inhalt.text}\n\n${pruef.bericht}` : inhalt.text;
   const anhaenge = [{ name: ergebnis.pruefliste, typ: 'text/csv', inhalt: liste }];
@@ -348,7 +397,8 @@ export async function autoLauf({ privat, jetzt = new Date(), downloads = null, l
   const faellig = wochentag !== 5 || stunde >= 10;
   if (!aktuell && !faellig) return { schritt: 'nichts', grund: 'noch nicht faellig' };
 
-  if (aktuell?.stand === 'wartet-freigabe') {
+  // Ein Entwurf ohne Zahlungen hat keine Karte und laesst sich nicht freigeben: dann jede Stunde neu rechnen (S03#0).
+  if (aktuell?.stand === 'wartet-freigabe' && aktuell.zahlungen > 0) {
     // Haken im Control Center oder Freigabe per Wort (Telegram/KI, Benutzer 11.12.2026) fuer genau diesen Entwurf.
     // Nur ein echter Status zaehlt (ein Eintrag mit blosser Zustaendigkeit verdraengt die Wortfreigabe nicht, Codex #2979).
     const eintrag = liesAbgehakt(privat)[freigabeNummer('zahlung', aktuell.id)];
@@ -363,12 +413,21 @@ export async function autoLauf({ privat, jetzt = new Date(), downloads = null, l
         } catch (e) { ergebnis.mail = `FEHLER: ${String(e?.message || e).slice(0, 120)}`; }
         // Nur eine wirklich gesendete Mail gilt als versendet (#2773). Sonst eigener Stand: die Datei liegt schon
         // und ist vorgemerkt, also kein zweiter Schreiblauf - ein Mensch schickt sie und bekommt den Hinweis.
-        const gesendet = /^gesendet/.test(String(ergebnis.mail || ''));
+        // Meldet der Zwischenpruefer Fehler (oder lief er nicht), ist die Datei nicht versendet, auch wenn die Mail
+        // „NICHT HOCHLADEN“ rausging: Stand wie mail-fehlt (Karte bleibt, Exit 1), die Vormerkung nimmt ein Mensch zurueck (S03#2).
+        const pruefFehler = ergebnis.pruefFrei !== true;
+        const gemailt = /^gesendet/.test(String(ergebnis.mail || ''));
+        const gesendet = gemailt && !pruefFehler;
         const stand = gesendet ? 'versendet' : 'mail-fehlt';
-        schreibeEntwurf(privat, { ...aktuell, stand, am: jetzt.toISOString(), datei: ergebnis.datei, mail: ergebnis.mail });
-        ergebnis.telegram = await telegram(privat, gesendet
-          ? `Sammelüberweisung freigegeben: ${ergebnis.zahlungen} Zahlungen, ${euro(ergebnis.summe)}. Datei und Druckliste sind an verkauf@ gegangen.`
-          : `Sammelüberweisung freigegeben, aber NICHT gemailt (${mailFehlerArt(ergebnis.mail)}). Die Datei ${ergebnis.datei} (${ergebnis.zahlungen} Zahlungen, ${euro(ergebnis.summe)}) liegt im Zahlungsordner – bitte selbst ins Banking laden.`, telegramSenden);
+        schreibeEntwurf(privat, { ...aktuell, stand, am: jetzt.toISOString(), datei: ergebnis.datei, mail: ergebnis.mail, ...(pruefFehler ? { pruefer: 'fehler' } : {}) });
+        const prueferText = `der Zwischenprüfer hat ${ergebnis.pruefFrei === false ? 'Fehler gefunden' : 'die Datei nicht geprüft'} – Datei ${ergebnis.datei} (${ergebnis.zahlungen} Zahlungen, ${euro(ergebnis.summe)}) NICHT hochladen.`;
+        ergebnis.telegram = await telegram(privat, pruefFehler
+          ? (gemailt
+            ? `Sammelüberweisung gemailt, aber ${prueferText} Bericht in der Mail; wird sie verworfen, die Einträge aus vorgemerkt.json löschen.`
+            : `Sammelüberweisung NICHT gemailt (${mailFehlerArt(ergebnis.mail)}), und ${prueferText} Wird sie verworfen, die Einträge aus vorgemerkt.json löschen.`)
+          : gesendet
+            ? `Sammelüberweisung freigegeben: ${ergebnis.zahlungen} Zahlungen, ${euro(ergebnis.summe)}. Datei und Druckliste sind an verkauf@ gegangen.`
+            : `Sammelüberweisung freigegeben, aber NICHT gemailt (${mailFehlerArt(ergebnis.mail)}). Die Datei ${ergebnis.datei} (${ergebnis.zahlungen} Zahlungen, ${euro(ergebnis.summe)}) liegt im Zahlungsordner – bitte selbst ins Banking laden.`, telegramSenden);
         return { schritt: stand, ...ergebnis };
       }
       // Seit dem Entwurf hat sich etwas geaendert (neue Rechnung, Zahlung im Auszug): neuer Entwurf, neue Freigabe.
@@ -378,21 +437,44 @@ export async function autoLauf({ privat, jetzt = new Date(), downloads = null, l
   }
 
   const ergebnis = lauf({ privat, schreiben: false, jetzt, downloads, liste: false });
-  const auszugFehlt = auszugZuAlt(ergebnis.auszugBis, heute);
+  // Gesperrter Auszug (Luecke, nicht eindeutig, unlesbare Datei oder Zeile) zaehlt wie ein fehlender: sonst steht jede
+  // offene Rechnung still auf unklar, der Entwurf hat 0 Zahlungen und niemand erfaehrt davon (S03#0).
+  // Telegram nennt nur Zahlen und Daten, keine Dateinamen (die Exporte heissen nach der IBAN).
+  const dateienNichtLesbar = ergebnis.bankDateienNichtLesbar || 0;
+  const zeilenNichtLesbar = ergebnis.bankZeilenNichtLesbar || 0;
+  const unlesbar = [dateienNichtLesbar ? `${dateienNichtLesbar} Datei${dateienNichtLesbar === 1 ? '' : 'en'}` : '', zeilenNichtLesbar ? `${zeilenNichtLesbar} Buchungszeile${zeilenNichtLesbar === 1 ? '' : 'n'}` : ''].filter(Boolean).join(' und ');
+  // Der neue Export muss vor der Luecke beginnen; feste 30 Tage schliessen eine aeltere nie.
+  const lueckeAb = /\d{4}-\d{2}-\d{2}/.exec(String(ergebnis.bankLuecke || ''))?.[0] || 'vor 30 Tagen';
+  const sperre = [
+    unlesbar ? `${unlesbar} nicht lesbar: bitte die Datei im Ordner bank-export und in Downloads löschen (sonst kommt sie von dort zurück), dann einen neuen Commerzbank-CSV-Export speichern` : '',
+    ergebnis.bankLuecke ? `Kontoauszug lückenhaft (${ergebnis.bankLuecke}): bitte Commerzbank-Umsätze ab ${lueckeAb} bis heute als CSV hier im Chat senden oder in Downloads speichern` : '',
+  ].filter(Boolean).join('; ') || null;
+  const auszugFehlt = auszugZuAlt(ergebnis.auszugBis, heute) || Boolean(sperre);
   const neu = entwurfAus({ woche, ergebnis, zeilen: ergebnis.zeilen, jetzt, auszugFehlt });
-  const auszugBitte = `bitte Commerzbank-Umsätze als CSV hier im Chat senden oder in Downloads speichern (letzte Buchung ${ergebnis.auszugBis || 'unbekannt'}). Danach entsteht der Entwurf von selbst.`;
+  const auszugBitte = sperre
+    ? `${sperre} (letzte Buchung ${ergebnis.auszugBis || 'unbekannt'}). Danach entsteht der Entwurf von selbst.`
+    : `bitte Commerzbank-Umsätze als CSV hier im Chat senden oder in Downloads speichern (letzte Buchung ${ergebnis.auszugBis || 'unbekannt'}). Danach entsteht der Entwurf von selbst.`;
+  // Fuer die Karte im Control Center; undefined faellt beim Schreiben weg.
+  const auszugHinweis = auszugFehlt && sperre ? sperre : undefined;
   if (aktuell && aktuell.id === neu.id && aktuell.stand === neu.stand) {
     // Fehlt der Auszug weiter: einmal am Tag erinnern (Benutzer 04.12.2026), nur tagsueber.
     const erinnern = aktuell.stand === 'auszug-fehlt' && aktuell.erinnertAm !== heute && stunde >= ERINNERUNG_AB_STUNDE && stunde < ERINNERUNG_BIS_STUNDE;
-    schreibeEntwurf(privat, { ...aktuell, geprueftAm: jetzt.toISOString(), auszugBis: neu.auszugBis, ...(erinnern ? { erinnertAm: heute } : {}) });
-    if (erinnern) return { schritt: 'erinnert', stand: aktuell.stand, telegram: await telegram(privat, `Erinnerung Sammelüberweisung: Kontoauszug fehlt noch – ${auszugBitte}`, telegramSenden) };
+    schreibeEntwurf(privat, { ...aktuell, geprueftAm: jetzt.toISOString(), auszugBis: neu.auszugBis, auszugHinweis, ...(erinnern ? { erinnertAm: heute } : {}) });
+    if (erinnern) return { schritt: 'erinnert', stand: aktuell.stand, telegram: await telegram(privat, `Erinnerung Sammelüberweisung: ${sperre ? 'Kontoauszug gesperrt' : 'Kontoauszug fehlt noch'} – ${auszugBitte}`, telegramSenden) };
     return { schritt: 'unveraendert', stand: aktuell.stand };
   }
-  schreibeEntwurf(privat, auszugFehlt ? { ...neu, erinnertAm: heute } : neu);
+  // Eine offene Prueferwarnung ueberlebt den Wochenwechsel: ihre Rechnungen sind vorgemerkt und fielen sonst still aus
+  // allen weiteren Laeufen. Sie faellt erst weg, wenn der Inhaber die Karte abhakt (Codex #3217).
+  const abgehakt = alt?.pruefer === 'fehler' || alt?.offeneWarnungen?.length ? liesAbgehakt(privat) : {};
+  const offeneWarnungen = [
+    ...(alt?.offeneWarnungen || []),
+    ...(alt?.stand === 'mail-fehlt' && alt.pruefer === 'fehler' ? [{ id: alt.id, datei: alt.datei, zahlungen: alt.zahlungen, mail: alt.mail, am: alt.am || alt.erstelltAm }] : []),
+  ].filter(w => !['erledigt', 'nicht-noetig'].includes(abgehakt[freigabeNummer('zahlung', `${w.id}:pruefer`)]?.status));
+  schreibeEntwurf(privat, { ...neu, ...(auszugFehlt ? { erinnertAm: heute, auszugHinweis } : {}), ...(offeneWarnungen.length ? { offeneWarnungen } : {}) });
   // Nichts zu zahlen: keine Karte, keine Nachricht; der naechste Lauf prueft wieder (neue Rechnungen).
   if (!auszugFehlt && !neu.zahlungen) return { schritt: 'nichts-zu-zahlen', id: neu.id };
   const text = auszugFehlt
-    ? `Sammelüberweisung: Kontoauszug fehlt – ${auszugBitte}`
+    ? `Sammelüberweisung: ${sperre ? 'Kontoauszug gesperrt' : 'Kontoauszug fehlt'} – ${auszugBitte}`
     : `Sammelüberweisung wartet auf Freigabe: ${neu.zahlungen} Zahlungen, ${euro(neu.summe)}, ${neu.vonHand} von Hand. Antworte „freigeben“ oder Control Center → Freigaben. [Z-${neu.id}]`;
   return { schritt: neu.stand, id: neu.id, zahlungen: neu.zahlungen, summe: neu.summe, telegram: await telegram(privat, text, telegramSenden) };
 }

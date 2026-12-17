@@ -71,7 +71,7 @@ Nachfragen; beide sofort im Warenkorb und in der Kasse kaufbar.
    Theme/Server ueber viele Masse, Rueckfall.
 2. Bestellabwicklung (Mail, Control Center, Flow) im Testshop mit Testbestellung.
 3. Live fuer ein Produkt, eine Woche beobachten, dann alle Kettelteppiche.
-4. Restrollen (Bundle), danach Raummass. Rund und Oval samt Formzuschlag laufen seit Issue 2998 mit
+4. Restrollen (Bundle): gebaut, abgeschaltet, Bedingungen zum Einschalten in `apps/tp-festpreis/README.md`, Stufe 4. Danach Raummass. Rund und Oval samt Formzuschlag laufen seit Issue 2998 mit
    (`apps/tp-festpreis/README.md`, Stufe 2); alle Sonderformen mit Preis folgen in Stufe 3 (`apps/tp-festpreis/README.md`); nur Anfrageformen bleiben aussen vor.
 
 ## Freigaben, die der Inhaber geben muss

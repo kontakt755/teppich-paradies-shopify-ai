@@ -183,23 +183,21 @@
       # Kollektionstitel ("Teppiche nach Maß"), der Rueckfall griff nach der
       # groessten Kollektion - bei JAB war das "JAB Anstoetz Designboden".
       # Gleiche Stufen wie auf der Kategorieseite: Teppiche > Teppich nach Maß
-      # bzw. Vorwerk & JAB Teppiche nach Maß (Markenware, auch Paspel/Cover).
+      # bzw. die Markenkategorie (Vorwerk / JAB Anstoetz, auch Paspel/Cover).
       if product.type == 'Teppich nach Maß' and collections['teppiche'] != blank
         assign tp_crumb_1 = collections['teppiche']
+        # Rueckfall ist immer "Teppich nach Maß": die Mischseite "Vorwerk & JAB"
+        # ist seit 2026-12-17 ausgeblendet (w-603), dort stehen ohnehin alle.
+        assign tp_crumb_2 = collections['teppich-nach-mass']
+        # Seit 2026-10-19 je Marke eine eigene Kategorie (Menue: Vorwerk / JAB Anstoetz nach Mass)
+        # Auch die Einfassungsarten (Paspel/Cover, Tag marken-einfassung) liegen
+        # unter der Marke: sonst springt die Brotkrume beim Kantenwechsel.
         if product.tags contains 'marken-teppich-nach-mass' or product.tags contains 'marken-einfassung'
-          assign tp_crumb_2 = collections['marken-teppiche-nach-mass']
-          # Seit 2026-10-19 je Marke eine eigene Kategorie (Menue: Vorwerk / JAB Anstoetz nach Mass)
-          # Auch die Einfassungsarten (Paspel/Cover, Tag marken-einfassung) liegen
-          # unter der Marke: sonst springt die Brotkrume beim Kantenwechsel.
-          if product.tags contains 'marken-teppich-nach-mass' or product.tags contains 'marken-einfassung'
-            if product.vendor == 'Vorwerk' and collections['vorwerk-teppiche-nach-mass'].id != blank
-              assign tp_crumb_2 = collections['vorwerk-teppiche-nach-mass']
-            elsif product.vendor == 'JAB Anstoetz' and collections['jab-anstoetz-teppiche-nach-mass'].id != blank
-              assign tp_crumb_2 = collections['jab-anstoetz-teppiche-nach-mass']
-            endif
+          if product.vendor == 'Vorwerk' and collections['vorwerk-teppiche-nach-mass'].id != blank
+            assign tp_crumb_2 = collections['vorwerk-teppiche-nach-mass']
+          elsif product.vendor == 'JAB Anstoetz' and collections['jab-anstoetz-teppiche-nach-mass'].id != blank
+            assign tp_crumb_2 = collections['jab-anstoetz-teppiche-nach-mass']
           endif
-        else
-          assign tp_crumb_2 = collections['teppich-nach-mass']
         endif
         if tp_crumb_2.id == blank
           assign tp_crumb_2 = null

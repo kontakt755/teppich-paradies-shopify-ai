@@ -996,6 +996,11 @@ bestellt nichts, ändert nichts in Shopify, Lexware oder Gmail.
   (Zugang, IMAP, Antwort mit falscher Länge) lässt alle Karten offen. „Lieferung überfällig“ schließt der Nachlauf schon
   selbst, sobald ein Lieferschein oder eine Rechnung zugeordnet ist (`lib/bestell-nachlauf.mjs`); einen Abgleich mit dem
   Shopify-Versandstatus gibt es bewusst nicht (Stichprobe 15.12.: die überfälligen Bestellungen standen dort fast alle auf „nicht erfüllt“, der Status trägt also nicht).
+- **Freigaben-Abgleich, Antworten aus verkauf@ (16.12.2026):** Zeigt der Gmail-Verlauf keine Antwort, prüft derselbe
+  Lauf „Gesendete Objekte“ von verkauf@ (`lib/freigabe-abgleich-laden.mjs`, Zugang `laden-postfach.json`, nur EXAMINE und
+  Kopfzeilen). Geschlossen wird nur bei einer Mail nach dem Eingang an genau die Kundenadresse, die entweder per
+  In-Reply-To/References auf die Kundenmail zeigt oder ohne jeden Bezug denselben Betreff trägt und zu genau einer offenen
+  Karte passt. Alles andere bleibt offen, auch eine neue Mail mit anderem Betreff (typisch nach Kontaktformular).
 - **Freigabe-Liste, Stufe 3 (03.12.2026):** (a) „Einkauf klären“ zeigt nur **bezahlte** Bestellungen
   (`einkaufOffenErgebnis` in `lib/einkauf-offen.mjs`: Feld `bezahlt`, Werte `PAID` und `PARTIALLY_REFUNDED`); gilt auch für
   den Sekretär-Befund „Einkauf offen“ und damit die Stand-Datei. Fehlt der Zahlstatus im ganzen Export (alter Export),
@@ -1760,12 +1765,13 @@ tragen den Kunden in der Praxis aber selten. Je AG-Nummer genau ein Zettel (`lau
 Dropbox-Zugang läuft er nur trocken. Einrichten: `npm run -s laufzettel -- dropbox-start <AppKey>`, Link öffnen,
 `-- dropbox-code <Code>`. Probe: `npm run -s laufzettel -- lauf --trocken`, Stand: `-- status`.
 
-**Postfach-Entwürfe** (`net.teppich-paradies.postfach-entwuerfe`, stündlich :05, Mo–Sa 7–19 Uhr, Inhaber 03.11.2026;
+**Postfach-Entwürfe** (`net.teppich-paradies.postfach-entwuerfe`, Mo–Sa zweimal am Tag vor dem 8- und dem 14-Uhr-Bericht:
+7:05, 7:30, 7:55 und 13:05, 13:30, 13:55; Inhaber 03.11.2026, Takt Benutzer 17.12.2026, vorher stündlich;
 eigener Schalter `dienste-einrichten.sh --postfach-entwuerfe`, nicht Teil von `--routinen`): Claude
 ordnet neue Mails ein und legt in den freigegebenen Klassen einen Antwort-Entwurf am Verlauf an, den
 ein Mensch prüft und selbst sendet. Vorprüfung per IMAP nur mit Kennungen, From und Reply-To (nie Betreff oder Text); ohne neue Kennung startet
 Claude nicht, auch nicht einmal am Tag. Geht die Vorprüfung nicht, startet Claude ebenfalls nicht
-(Störung „vorpruefung“). Höchstens 15 Verläufe je Lauf, der Rest kommt im nächsten Takt.
+(Störung „vorpruefung“). Höchstens 15 Verläufe je Lauf, der Rest kommt im nächsten Takt (deshalb drei Starts je Block).
 
 - *Nie senden:* Gmail-Werkzeuge nur `search_threads`, `get_thread`, `get_message`, `list_drafts`,
   `create_draft`, `label_thread`. `create_draft` kann nicht senden und hängt mit `replyToMessageId` am
@@ -1950,6 +1956,14 @@ npm run -s belege:bank -- <kontoauszug.csv|camt053.xml|kontoauszug.pdf> # Liste 
   (SumUp-Auszahlungsbericht). Ein spaeterer `belege:monat`-Lauf behaelt solche Eintraege aktiv (bis
   11.12.2026 wurden sie als „nicht mehr gefunden“ markiert und fielen aus Druck und Bankabgleich).
   `--anbieter` so waehlen, wie der Empfaenger im Kontoauszug beginnt.
+
+- **Bankumsaetze aus Lexware (seit 17.12.2026, von Hand):** Ist der letzte CSV-Export der Bank alt, liest
+  Claude in Chrome die Seiten unter Finanzen > Umsaetze (nur lesen, ab Seite 1, bis sich der Zeitraum mit dem
+  Export ueberschneidet) und legt den Seitentext als Datei ab. `npm run -s bank:lexware -- <datei> [...]`
+  vergleicht, `--schreiben` legt `bank-export/lexware_<von>_<bis>.csv` ab. Geschrieben wird nur, wenn beide
+  Seiten im gemeinsamen Zeitraum dieselben Buchungen kennen. Sammeldatei und Belegmappe nehmen daraus nur, was
+  im Bank-Export fehlt (Tag, Betrag, Name und Zweck); Widersprüchliches sperrt den Abgleich; `belege:eingang` nutzt weiter nur den Bank-Export.
+  Grenze: Lexware nennt keine IBAN des Empfaengers und keine Umsatzart, und der laufende Tag fehlt.
 
 - **Belege-Eingang (Dropbox, halbstuendlich):** Wer eine Rechnung ohne Mail hat (Amazon, andere
   Portale), legt sie von irgendeinem Rechner in `~/Dropbox/Buchhaltung/Belege-Eingang/`, bei

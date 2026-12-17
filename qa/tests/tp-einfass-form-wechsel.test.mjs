@@ -143,6 +143,7 @@ function wechselLink({ form, search = '' }) {
   const attribute = { href: '/products/ziel', 'data-ew-ziel': '12' };
   const link = { style: {}, getAttribute: (n) => attribute[n], setAttribute: (n, v) => { attribute[n] = v; } };
   const konfig = {
+    hasAttribute: () => false,
     querySelector: (s) => {
       if (s.startsWith('input[name^="tp-ek-form-"]')) return form ? { value: form } : null;
       return { value: s === '[data-breite]' ? '123' : '456' };

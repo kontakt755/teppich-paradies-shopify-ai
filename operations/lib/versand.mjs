@@ -515,10 +515,11 @@ export function versandNachzuholen(auftrag, statusAlle = {}) {
  * Bestellungen, an denen dieselbe Sendungsnummer schon haengt - ausser `orderId` selbst
  * (zweites Paket derselben Bestellung ist kein Fehler). Am 15.10. bekamen zwei verschiedene
  * Musterbestellungen binnen zwei Minuten dieselbe Nummer, und Shopify schickte beiden Kunden
- * denselben Verfolgungslink. Leerzeichen und Gross/klein zaehlen nicht. Leer = frei.
+ * denselben Verfolgungslink. Leerzeichen, Bindestriche und Gross/klein zaehlen nicht (Telegram-Befehle
+ * kommen ohne Bindestriche an, der Dialog speichert sie mit). Leer = frei.
  */
 export function andereBestellungenMitSendung(statusAlle = {}, { orderId = null, sendungsnummer = null } = {}) {
-  const norm = v => String(v ?? '').replace(/\s+/g, '').toUpperCase();
+  const norm = v => String(v ?? '').replace(/[\s-]+/g, '').toUpperCase();
   const ziel = norm(sendungsnummer);
   if (!ziel) return [];
   const treffer = new Set();

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { bekannt, bekanntAktuell, BEKANNT_VERLAEUFE_TAGE, GRUND_GESCHEITERT, gesendetZaehlen, liesMessung, messungPfad, nachDerMail, pruefeZeile, uebernehmen, vergleichen, zahlen } from '../lib/postfach-entwuerfe.mjs';
 import { absenderPfad, adressMerkmal, liesSpuren, merkeEntwurf, spurPfad } from '../lib/routine-wache.mjs';
-import { auftragPfad, entwuerfeBremsePfad, entwuerfeOrdner, ENTWUERFE_LABELS, liesStatus, sperrPfad } from '../lib/routinen.mjs';
+import { auftragPfad, entwuerfeBremsePfad, entwuerfeOrdner, ENTWUERFE_LABELS, fensterMinuten, liesStatus, sperrPfad, STATUS_DATEIEN } from '../lib/routinen.mjs';
 import { main as lauf } from '../scripts/claude-lauf.mjs';
 import { main as skript } from '../scripts/postfach-entwuerfe.mjs';
 
@@ -269,4 +269,17 @@ test('Lauf: abgelehnter Wortlaut ist bei belegtem Ergebnis keine Stoerung, fremd
 
 test('Spurdatei liegt privat im Ordner des Laufs', () => {
   assert.equal(path.dirname(spurPfad('/p')), entwuerfeOrdner('/p'));
+});
+
+test('Takt: zwei Bloecke am Tag sind kein Alarm, ein ganzer Tag ohne Lauf schon', () => {
+  const def = STATUS_DATEIEN.find(d => d.id === 'postfach-entwuerfe');
+  const plist = fs.readFileSync(new URL('../launchagents/net.teppich-paradies.postfach-entwuerfe.plist.vorlage', import.meta.url), 'utf8');
+  const starts = [...plist.matchAll(/<key>Hour<\/key><integer>(\d+)<\/integer><key>Minute<\/key><integer>(\d+)<\/integer>/g)].map(m => `${m[1]}:${m[2]}`);
+  assert.deepEqual(starts, ['7:5', '7:30', '7:55', '13:5', '13:30', '13:55']);
+  const min = (von, bis) => fensterMinuten(new Date(von), new Date(bis), def.fenster);
+  // Winterzeit: 06:55Z = 7:55 Uhr. Vormittag -> Mittag, Mittag -> naechster Morgen, Samstag -> Montag.
+  for (const [von, bis] of [['2026-12-16T06:55:00Z', '2026-12-16T12:25:00Z'], ['2026-12-16T12:55:00Z', '2026-12-17T06:25:00Z'], ['2026-12-19T12:55:00Z', '2026-12-21T06:25:00Z']]) {
+    assert.ok(min(von, bis) < def.stummNachMin, `${von} -> ${bis}`);
+  }
+  assert.ok(min('2026-12-16T06:55:00Z', '2026-12-17T06:55:00Z') > def.stummNachMin, 'ein ganzer Tag ohne Lauf faellt auf');
 });

@@ -198,7 +198,7 @@ test('Leiste traegt den Muster-Knopf, versteckt und mit Klick-Verdrahtung', () =
 
 test('Klickmessung: Muster mit ort, auch der Rechner-Link zaehlt', () => {
   const funnel = readFileSync(new URL('../../snippets/tp-funnel-events.liquid', import.meta.url), 'utf8');
-  assert.match(funnel, /publish\('tp_muster_cta_klick', \{ product_handle: handle\(\), ort: link\.getAttribute\('data-tp-klick-ort'\) \|\| 'seite' \}\)/);
+  assert.match(funnel, /publish\('tp_muster_cta_klick', \{ product_handle: handle\(\), ort: link\.getAttribute\('data-tp-klick-ort'\) \|\| 'seite', lager_hinweis: !!document\.querySelector\('\[data-tp-ms-zeile\]:not\(\[hidden\]\)'\) \}\)/);
   assert.match(funnel, /link\.hasAttribute\('data-muster-link'\)/);
 });
 

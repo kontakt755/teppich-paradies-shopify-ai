@@ -34,7 +34,7 @@
 
   @param {object} [line_item] - Warenkorbposition (fuer teil berechnet|menge|hinweis)
   @param {string} teil - 'berechnet' (gibt "ja" aus), 'menge' (Mengentext +
-    updates[]-Ersatz), 'mengenhinweis' (Hinweis unter der gesperrten Menge,
+    updates[<Zeilen-Key>]-Ersatz), 'mengenhinweis' (Hinweis unter der gesperrten Menge,
     Link zur Produktseite nur an der Hauptzeile),
     'hinweis' (Gruppenhinweis / Waisenwarnung), 'sperre'
     (Checkout-Sperre fuer den ganzen Warenkorb, ohne line_item)
@@ -283,10 +283,12 @@
   -%}
   {%- comment -%}
     Der Mengenwaehler dieser Zeile ist deaktiviert (can_update_quantity false)
-    und wird nicht mitgesendet. Damit updates[] fuer den Checkout-Knopf je
-    Zeile an seiner Position bleibt, steht hier die feste Menge.
+    und wird nicht mitgesendet. Hier steht die feste Menge, adressiert ueber
+    den Zeilen-Key wie im Mengenwaehler (snippets/quantity-selector.liquid):
+    updates[] nach Reihenfolge koennte bei veralteter Seite einer anderen
+    Zeile zugeordnet werden.
   {%- endcomment -%}
-  <input type="hidden" name="updates[]" value="{{ line_item.quantity }}">
+  <input type="hidden" name="updates[{{ line_item.key }}]" value="{{ line_item.quantity }}">
   <span
     class="tp-cart-menge cart-primary-typography"
     data-tp-gruppe="{{ tp_gz_gruppe | escape }}"
