@@ -1746,12 +1746,13 @@ tragen den Kunden in der Praxis aber selten. Je AG-Nummer genau ein Zettel (`lau
 Dropbox-Zugang läuft er nur trocken. Einrichten: `npm run -s laufzettel -- dropbox-start <AppKey>`, Link öffnen,
 `-- dropbox-code <Code>`. Probe: `npm run -s laufzettel -- lauf --trocken`, Stand: `-- status`.
 
-**Postfach-Entwürfe** (`net.teppich-paradies.postfach-entwuerfe`, stündlich :05, Mo–Sa 7–19 Uhr, Inhaber 03.11.2026;
+**Postfach-Entwürfe** (`net.teppich-paradies.postfach-entwuerfe`, Mo–Sa zweimal am Tag vor dem 8- und dem 14-Uhr-Bericht:
+7:05, 7:30, 7:55 und 13:05, 13:30, 13:55; Inhaber 03.11.2026, Takt Benutzer 17.12.2026, vorher stündlich;
 eigener Schalter `dienste-einrichten.sh --postfach-entwuerfe`, nicht Teil von `--routinen`): Claude
 ordnet neue Mails ein und legt in den freigegebenen Klassen einen Antwort-Entwurf am Verlauf an, den
 ein Mensch prüft und selbst sendet. Vorprüfung per IMAP nur mit Kennungen, From und Reply-To (nie Betreff oder Text); ohne neue Kennung startet
 Claude nicht, auch nicht einmal am Tag. Geht die Vorprüfung nicht, startet Claude ebenfalls nicht
-(Störung „vorpruefung“). Höchstens 15 Verläufe je Lauf, der Rest kommt im nächsten Takt.
+(Störung „vorpruefung“). Höchstens 15 Verläufe je Lauf, der Rest kommt im nächsten Takt (deshalb drei Starts je Block).
 
 - *Nie senden:* Gmail-Werkzeuge nur `search_threads`, `get_thread`, `get_message`, `list_drafts`,
   `create_draft`, `label_thread`. `create_draft` kann nicht senden und hängt mit `replyToMessageId` am
