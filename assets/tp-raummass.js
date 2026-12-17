@@ -96,6 +96,13 @@
     return g.max > 0 && cm > g.max ? 0 : cm;
   }
 
+  // Raumlaenge plus Zugabe. Passt der Raum, nur die Zugabe nicht mehr ganz,
+  // wird sie auf die verfuegbare Laenge gekuerzt statt das Stueck zu streichen.
+  function mitZugabe(raum, z, grenzen) {
+    var max = grenzen && grenzen.max > 0 ? grenzen.max : 0;
+    return max && raum <= max ? Math.min(raum + z, max) : raum + z;
+  }
+
   // Alle Meterware-Stuecke fuer Raum b x l: jede Rolle, beide Ausrichtungen,
   // quer muss in die Rolle passen. Zugabe z nur auf die Laenge - die Breite
   // kommt von der Rolle.
@@ -104,11 +111,13 @@
     (rollen || []).forEach(function (rolle) {
       [[b, l, false], [l, b, true]].forEach(function (o) {
         if (o[0] > rolle) return;
-        var laenge = inGrenzen(o[1] + z, grenzen);
+        var roh = mitZugabe(o[1], z, grenzen);
+        var laenge = inGrenzen(roh, grenzen);
         if (!laenge) return;
         var k = { art: 'meter', breite: rolle, laenge: laenge, gedreht: o[2], m2: m2(rolle, laenge) };
         // roh: Laenge vor dem Anheben, fuer die Aufteilung auf schmale Rollen.
-        if (laenge > o[1] + z) { k.angehoben = true; k.roh = o[1] + z; }
+        if (laenge > roh) { k.angehoben = true; k.roh = roh; }
+        if (roh < o[1] + z) k.gekuerzt = true;
         out.push(k);
       });
     });
@@ -128,10 +137,12 @@
     for (var i = 0; i < opts.length; i++) {
       var quer = opts[i][0] + z;
       if (quer <= maxRaum) {
-        var laenge = inGrenzen(opts[i][1] + z, grenzen);
+        var roh = mitZugabe(opts[i][1], z, grenzen);
+        var laenge = inGrenzen(roh, grenzen);
         if (!laenge) continue;
         var k = { art: 'raum', breite: quer, laenge: laenge, gedreht: opts[i][0] !== b, m2: m2(quer, laenge) };
-        if (laenge > opts[i][1] + z) k.angehoben = true;
+        if (laenge > roh) k.angehoben = true;
+        if (roh < opts[i][1] + z) k.gekuerzt = true;
         return k;
       }
     }
@@ -672,6 +683,7 @@ if (typeof document !== 'undefined') (function () {
 
     function erklaerung(v, z) {
       if (v.angehoben) return 'Auf die Mindestlänge von ' + RM.fmtZahl(v.laenge, 0) + ' cm angehoben.';
+      if (v.gekuerzt) return 'Mehr als ' + RM.fmtZahl(v.laenge, 0) + ' cm Länge sind nicht verfügbar, die Zugabe ist deshalb kleiner als ' + z + ' cm. Bitte genau nachmessen.';
       return v.art === 'meter'
         ? 'Inkl. ' + z + ' cm Zugabe zum Anpassen an die Wand.'
         : 'Inkl. je ' + z + ' cm Zugabe an Breite und Länge.';
@@ -685,12 +697,18 @@ if (typeof document !== 'undefined') (function () {
 
     // Bahnen aus schmaleren Rollen (z. B. 2 x 200 statt 1 x 400): fuer Kunden,
     // die eine breite Rolle nicht ins Haus oder die Treppe hoch bekommen.
-    function teilungsText(t) {
-      return 'Wir liefern ' + t.bahnen + ' einzelne Rollen à ' + t.breite + ' × ' + t.bahnLaenge +
-        ' cm – leichter zu tragen. Beim Verlegen entsteht eine Naht.';
+    // Wird das breite Stueck auf die Mindestlaenge angehoben, koennen schmale
+    // Rollen guenstiger sein. Dann steht die Ersparnis dabei.
+    function teilungSpart(e, t) {
+      var d = e && t && e.preis > 0 && t.preis > 0 ? e.preis - t.preis : 0;
+      return d >= 0.01 ? d : 0;
     }
-    function teilungsZeile(t) {
-      return zeile(t.bahnen + ' schmale Rollen statt einer breiten', t, teilungsText(t), 'Diese Variante übernehmen', false);
+    function teilungsText(t, e) {
+      return 'Wir liefern ' + t.bahnen + ' einzelne Rollen à ' + t.breite + ' × ' + t.bahnLaenge +
+        ' cm – leichter zu tragen' + (teilungSpart(e, t) ? ' und ' + euro(teilungSpart(e, t)) + ' günstiger' : '') + '. Beim Verlegen entsteht eine Naht.';
+    }
+    function teilungsZeile(t, e) {
+      return zeile(t.bahnen + ' schmale Rollen statt einer breiten', t, teilungsText(t, e), 'Diese Variante übernehmen', false);
     }
 
     function mehrBox(weitere) {
@@ -858,7 +876,7 @@ if (typeof document !== 'undefined') (function () {
         var t2 = document.createElement('p');
         t2.className = 'tp-rm__teilung';
         t2.appendChild(document.createTextNode('Lieber ' + v.teilung.bahnen + ' schmale Rollen à ' + v.teilung.breite +
-          ' cm? Leichter zu tragen, mit Naht. '));
+          ' cm? Leichter zu tragen' + (teilungSpart(e, v.teilung) ? ', ' + euro(teilungSpart(e, v.teilung)) + ' günstiger' : '') + ', mit Naht. '));
         var so = document.createElement('button');
         so.type = 'button';
         so.className = 'tp-rm__link';
@@ -931,7 +949,7 @@ if (typeof document !== 'undefined') (function () {
         if (alt && alt.preis > 0 && e.preis > 0 && alt.preis - e.preis >= 0.01) {
           warum += ' ' + euro(alt.preis - e.preis) + ' günstiger als ' + (alt.art === 'meter' ? 'Meterware' : 'Raummaß') + '.';
         }
-        aus.appendChild(zeile('Empfohlen – günstigster Weg', e, warum, 'Dieses Maß übernehmen', true));
+        aus.appendChild(zeile(teilungSpart(e, v.teilung) ? 'Empfohlen – aus einem Stück' : 'Empfohlen – günstigster Weg', e, warum, 'Dieses Maß übernehmen', true));
       }
       // Nur die Empfehlung steht offen (Inhaber 2026-10-02: eine Entscheidung,
       // nicht drei). Alternative und zentimetergenau liegen aufklappbar
@@ -942,7 +960,7 @@ if (typeof document !== 'undefined') (function () {
           alt.art === 'raum' ? 'Nur so breit wie nötig, höherer m²-Preis.' : 'Volle Rollenbreite, günstigerer m²-Preis.',
           'Stattdessen übernehmen', false));
       }
-      if (v.teilung) weitere.push(teilungsZeile(v.teilung));
+      if (v.teilung) weitere.push(teilungsZeile(v.teilung, e));
       if (v.genau) {
         weitere.push(zeile('Zentimetergenau – ohne Zugabe', v.genau,
           'Genau Ihre Maße – nur, wenn Sie sehr exakt gemessen haben.', 'Ohne Zugabe übernehmen', false));

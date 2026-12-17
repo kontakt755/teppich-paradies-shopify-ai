@@ -1604,6 +1604,14 @@ window.tpRwcInit = function (tpRcCfg) {
     // und 3 s danach ("... m² hinzugefuegt").
     if (inFlight || cta.tpGesperrt) return;
 
+    // Vor der Feldpruefung: bei einer Farbe nur als ganze Rolle sind die
+    // Felder ausgeblendet, der Klick kommt dann aus der Kaufleiste.
+    if (target && !serviceFor(target).wunschmass) {
+      applyServiceState();
+      if (serviceHint && serviceHint.scrollIntoView) serviceHint.scrollIntoView({ block: 'center' });
+      return;
+    }
+
     // Rundgang R2 #76: Sperre ohne echtes disabled. Ein disabled-Knopf
     // verliert den Tastaturfokus; der Warenkorb-Dialog merkte sich dann
     // <body> als Ruecksprungziel, und nach Esc stand der Fokus am
@@ -1655,11 +1663,6 @@ window.tpRwcInit = function (tpRcCfg) {
         ctaHint.hidden = false;
       }
       markInvalid(raumOrder ? wunschInput : widthSeg, true);
-      return;
-    }
-    if (!serviceFor(target).wunschmass) {
-      applyServiceState();
-      if (serviceHint && serviceHint.scrollIntoView) serviceHint.scrollIntoView({ block: 'center' });
       return;
     }
     if (raumOrder && !raumMoeglich(target)) {

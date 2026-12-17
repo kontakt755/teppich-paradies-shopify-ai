@@ -122,6 +122,14 @@
     } catch (e) { /* ohne Speicher geht es auch */ }
   }
 
+  // Laenge, die ein Stueck von der gemeinsamen Rolle braucht (wie
+  // TPMass.rollenZuschnitt): gegen die Rollenbreite, bei Cover 10 cm breiter
+  // als das groesste Kundenmass f.w.
+  function rollenVerbrauch(t, f, w, l) {
+    if (t.laengs === true) return l;
+    return Math.max(w, l) <= (t.zs_rolle || f.w) ? Math.min(w, l) : Math.max(w, l);
+  }
+
   // Preis eines Teppichs fuer w x l: guenstigste Farbe, die das Mass hergibt.
   // Ergebnis: summe = angezeigter Preis (bei zentraler Aktion nach Abzug), alt = Streichpreis.
   // servicePromille: Satz, mit dem die laufende Aktion Kettelservice und Pauschale reduziert.
@@ -163,9 +171,8 @@
       // Gerichtete Restrolle ("laengs"): Breite quer zur Rolle, kein Drehen.
       if (t.laengs === true ? (w > f.w || l > t.max_l) : (kurz > f.w || lang > t.max_l)) return;
       // Zuschnitt aus gemeinsamem Rollenbestand: "zs_max" ist die laengste noch
-      // lieferbare Laenge, Verbrauch wie TPMass.rollenZuschnitt gegen die Rollenbreite
-      // (bei Cover 10 cm breiter als das groesste Kundenmass f.w).
-      if (typeof t.zs_max === 'number' && (t.laengs === true ? l : (lang <= (t.zs_rolle || f.w) ? kurz : lang)) > t.zs_max) return;
+      // lieferbare Laenge.
+      if (typeof t.zs_max === 'number' && rollenVerbrauch(t, f, w, l) > t.zs_max) return;
       var menge = M.mengeMitMindestpreis(flaeche, f.p, rest);
       var voll = menge * f.p + kettelCent;
       // Abzug auf die Flaeche wie im Konfigurator (assets/tp-einfass-konfigurator.js): nicht
@@ -212,6 +219,8 @@
     (t.farben || []).forEach(function (f) {
       if (!f) return;
       var nurFarbe = Object.assign({}, t, { farben: [f] });
+      // Alle Stuecke kommen von derselben Rolle: zusammen muss es reichen.
+      if (typeof t.zs_max === 'number' && masse.reduce(function (n, m) { return n + rollenVerbrauch(t, f, m.w, m.l); }, 0) > t.zs_max) return;
       var teile = [];
       var summe = 0;
       var altSumme = 0;
@@ -233,7 +242,7 @@
       var grund = preisFuer(M, t, kettel, masse[j].w, masse[j].l, pauschale, servicePromille);
       if (!grund.passt) return grund;
     }
-    return { passt: false, grund: 'farbe' };
+    return { passt: false, grund: typeof t.zs_max === 'number' ? 'rolle' : 'farbe' };
   }
 
   function el(tag, cls, text) {
@@ -582,6 +591,8 @@
       } else if (r.grund === 'mass') {
         text.appendChild(el('span', 'tp-tep-rechner__grund',
           r.maxKurz > 0 && r.maxLang > 0 ? 'Nur bis ' + r.maxKurz + ' × ' + r.maxLang + ' cm' : 'Dieses Maß ist hier nicht möglich'));
+      } else if (r.grund === 'rolle') {
+        text.appendChild(el('span', 'tp-tep-rechner__grund', 'Restrolle reicht nicht für alle Maße'));
       } else if (r.grund === 'farbe') {
         text.appendChild(el('span', 'tp-tep-rechner__grund', 'Nicht alle Maße in einer Farbe'));
       } else {

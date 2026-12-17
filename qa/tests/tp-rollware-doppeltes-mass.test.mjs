@@ -178,4 +178,8 @@ test('Farbe nur als ganze Rolle: der Klick der Kaufleiste bestellt keinen Zuschn
   await r.klick();
   assert.equal(r.adds.length, 0);
   assert.equal(gezeigt, 1);
+  // Auch ohne Laenge: die Felder sind bei dieser Farbe ausgeblendet.
+  r.context.lengthInput.value = '';
+  await r.klick();
+  assert.equal(gezeigt, 2);
 });

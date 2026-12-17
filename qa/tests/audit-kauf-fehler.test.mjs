@@ -58,8 +58,8 @@ test('Rechner gibt beide Grenzen an die Raumhilfe', () => {
 });
 
 const src = lies('assets/tp-teppich-rechner.js');
-const start = src.indexOf('  function preisFuer(');
-const preisFuer = vm.runInNewContext('(' + src.slice(start, src.indexOf('\n  }\n', start) + 4).trim().replace(/^function preisFuer/, 'function') + ')');
+const start = src.indexOf('  function rollenVerbrauch(');
+const { preisFuer, preisFuerMasse } = vm.runInNewContext('(function(){' + src.slice(start, src.indexOf('\n  function el(', start)) + '\nreturn { preisFuer, preisFuerMasse }; })()');
 const rolle = { art: 'cover', max_l: 1000, mindest: 0, kg_qm: 0, max_kg: 0, farben: [{ id: 1, p: 50, alt: 0, w: 400 }] };
 const passt = (t, w, l) => preisFuer(M, t, null, w, l, null).passt;
 
@@ -112,4 +112,24 @@ test('Massrechner: Cover-Restrolle rechnet den Verbrauch gegen die Rolle, nicht 
     const z = M.rollenZuschnitt('rechteck', w, l, 400, [{ cm: 300, available: true }, { cm: 500, available: false }], '');
     assert.equal(passt(t, w, l), !!(z && z.ausreichend), w + 'x' + l);
   }
+});
+
+test('Massrechner: mehrere Teppiche muessen zusammen auf die Restrolle passen', () => {
+  const zwei = [{ w: 300, l: 350 }, { w: 300, l: 350 }];
+  const t = { ...rolle, zs_max: 400, zs_rolle: 400 };
+  assert.equal(preisFuerMasse(M, t, null, zwei.slice(0, 1), null).passt, true);
+  const r = preisFuerMasse(M, t, null, zwei, null);
+  assert.deepEqual([r.passt, r.grund], [false, 'rolle']);
+  assert.equal(preisFuerMasse(M, { ...t, zs_max: 600 }, null, zwei, null).passt, true);
+  assert.equal(preisFuerMasse(M, rolle, null, zwei, null).passt, true, 'ohne Restrolle wie bisher');
+});
+
+test('Raumhilfe: passt nur die Zugabe nicht mehr, wird sie gekuerzt statt das Stueck gestrichen', () => {
+  const e = { ...basis, raum: false, rollen: [400], maxLaenge: 750, breite: 350, laenge: 745 };
+  for (const v of [RM.rolleVorschlag(e), RM.rolleVorschlag({ ...e, richtung: 'laenge' })]) {
+    assert.deepEqual([v.empfohlen.laenge, v.empfohlen.gekuerzt], [750, true]);
+    assert.equal(v.zwei, null);
+  }
+  const ganz = RM.rolleVorschlag({ ...e, rollen: [200], minLaenge: 1400, maxLaenge: 1400, breite: 190, laenge: 1395 });
+  assert.equal(ganz.empfohlen.laenge, 1400);
 });
