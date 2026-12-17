@@ -31,6 +31,9 @@ const globals = {
     restposten: kategorie(['rest-a']),
     'reste-sonderposten': kategorie(['rest-a']),
     'zubehoer-verlegeunterlagen': kategorie(['egal']),
+    'teppichboden-velours': kategorie(['vel-a']),
+    'teppichboden-schlinge': kategorie(['schl-a']),
+    'teppichboden-hochflor': kategorie(['hoch-a']),
   },
   all_products: {
     'antirutsch-unterlage-fuer-teppiche-rollenware': produkt('antirutsch-unterlage-fuer-teppiche-rollenware'),
@@ -50,6 +53,12 @@ test('Kundenwoerter fuehren zu Kategorie und Produkten, Schreibweise egal', asyn
   for (const b of ['teppichläufer', 'Teppichlaeufer', 'flurläufer', 'FLURLÄUFER', 'teppichläufer nach maß']) {
     assert.ok((await thema(b)).startsWith('laeufer-nach-mass,teppich-nach-mass,|'), b);
   }
+});
+
+test('velours, schlinge, hochflor: jeweilige Teppichboden-Kategorie zuerst', async () => {
+  assert.equal(await thema('Velours Teppichboden'), 'teppichboden-velours,|vel-a,');
+  assert.equal(await thema('schlingenteppich'), 'teppichboden-schlinge,|schl-a,');
+  assert.equal(await thema('Hochflor grau'), 'teppichboden-hochflor,|hoch-a,');
 });
 
 test('teppichunterlage rutschfest: Antirutsch-Unterlage zuerst, nur Lieferbares', async () => {

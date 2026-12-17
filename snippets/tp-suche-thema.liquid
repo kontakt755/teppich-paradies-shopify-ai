@@ -55,6 +55,30 @@
     endif
   endfor
 
+  assign tp_st_woerter = 'velours,veloursteppich,veloursboden' | split: ','
+  for tp_st_wort in tp_st_woerter
+    if tp_st_text contains tp_st_wort
+      assign tp_st_kategorien = 'teppichboden-velours'
+      break
+    endif
+  endfor
+
+  assign tp_st_woerter = 'schlinge,schlingenteppich,schlingenboden' | split: ','
+  for tp_st_wort in tp_st_woerter
+    if tp_st_text contains tp_st_wort
+      assign tp_st_kategorien = 'teppichboden-schlinge'
+      break
+    endif
+  endfor
+
+  assign tp_st_woerter = 'hochflor' | split: ','
+  for tp_st_wort in tp_st_woerter
+    if tp_st_text contains tp_st_wort
+      assign tp_st_kategorien = 'teppichboden-hochflor'
+      break
+    endif
+  endfor
+
   assign tp_st_woerter = 'teppichrest,teppich rest,teppichboden rest,bodenrest,restrolle,reststuck,restposten' | split: ','
   for tp_st_wort in tp_st_woerter
     if tp_st_text contains tp_st_wort
