@@ -278,7 +278,7 @@ export function zeilenDatum(text, vor) {
   return d.size === 1 && echterIsoTag([...d][0]) ? [...d][0] : null;
 }
 
-export function pdfRechnungPruefen({ text, nummer, brutto, waehrung, datum, rechnungsdatum }, { iban, vorlage = null, entscheidung = null }) {
+export function pdfRechnungPruefen({ text, nummer, brutto, waehrung, datum, rechnungsdatum, widerspruch = null }, { iban, vorlage = null, entscheidung = null }) {
   const t = pdfTextGlaetten(text);
   // Skontofrist nur ab einem belegten Rechnungsdatum (Archiv oder Text), nie ab dem Eingangstag der Mail.
   // Aus dem Text nur das beschriftete Datum oder ein ausgeschriebenes direkt hinter dem Ort der Vorlage („Berlin 23. November 2026“).
@@ -303,6 +303,7 @@ export function pdfRechnungPruefen({ text, nummer, brutto, waehrung, datum, rech
     : '';
   const unklar = grund => ({ ...kopf, status: 'unklar', grund: grund + vorschlag });
   if (!t.trim()) return unklar('PDF-Text nicht lesbar');
+  if (widerspruch) return unklar(`Zwei PDF-Leser widersprechen sich: ${widerspruch}`);
   if (waehrung !== 'EUR') return unklar('Währung nicht eindeutig EUR');
   if (!/^[A-Za-z0-9][A-Za-z0-9/._-]{2,29}$/.test(nummer || '') || !nurZeichen(t).includes(nurZeichen(nummer))) return unklar('Rechnungsnummer nicht sicher im PDF');
   if (typeof brutto !== 'number' || !(brutto > 0) || !betragImText(t, brutto)) return unklar('Rechnungsbetrag nicht sicher im PDF');

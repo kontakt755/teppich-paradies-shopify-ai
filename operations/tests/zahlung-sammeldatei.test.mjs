@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { auswaehlen, konfigPruefen, schonBezahltLesen, ibanGueltig, naechsterLauf, zahlungsbedingungenLesen, rechnungPruefen, pdfRechnungPruefen, painGegenpruefen, umsatzPdfLesen, xrechnungSkontoLesen, mailInhalt, lastschriftFazit, bruttoAusSummen } from '../lib/zahlung-sammeldatei.mjs';
-import { sammelLauf, belegeAbruf, laufMailen, exporteHolen, exporteZusammenfuehren, mitOcr } from '../scripts/zahlung-sammeldatei.mjs';
+import { sammelLauf, belegeAbruf, laufMailen, exporteHolen, exporteZusammenfuehren, mitOcr, mitZweitleser } from '../scripts/zahlung-sammeldatei.mjs';
 
 // Alle Daten erfunden. IBANs aus Fantasie-Kontonummern mit gerechneter Pruefziffer.
 function erfundeneIban(konto) {
@@ -634,6 +634,26 @@ test('IBAN nur als Bild im PDF: Texterkennung nur dann, und nur ihr Ergebnis zae
   // Erkennt die Texterkennung nichts, bleibt die IBAN unbelegt
   assert.equal(pdfRechnungPruefen({ text: mitOcr('Rechnung Nr. 700099 Gesamtbetrag 50,00', LIEFER, 'x.pdf', () => ''), nummer: '700099', brutto: 50, waehrung: 'EUR' }, { iban: LIEFER }).status, 'unklar');
   assert.equal(pdfRechnungPruefen({ text: mitOcr('Rechnung Nr. 700099 Gesamtbetrag 50,00', LIEFER, 'x.pdf', ocr), nummer: '700099', brutto: 50, waehrung: 'EUR' }, { iban: LIEFER }).status, 'ok');
+});
+
+test('Zweiter PDF-Leser: nur bei fehlendem Feld, Widerspruch wird nie gezahlt', () => {
+  const ohneTabelle = `Rechnung Nr. 700099\nIBAN ${LIEFER}`;
+  const archiv = { brutto: 50, waehrung: null, nummer: '700099' };
+  let aufrufe = 0;
+  const leser = text => () => { aufrufe += 1; return text; };
+  const pruefen = (layout, a = archiv, t = ohneTabelle) => { const g = mitZweitleser(t, a, 'x.pdf', leser(layout)); return pdfRechnungPruefen({ ...a, ...g }, { iban: LIEFER }); };
+  // Alles bekannt: der zweite Leser laeuft nicht
+  assert.equal(mitZweitleser(ohneTabelle, { ...archiv, waehrung: 'EUR' }, 'x.pdf', leser('egal')).text, ohneTabelle);
+  assert.equal(aufrufe, 0);
+  assert.equal(pruefen('').status, 'unklar');
+  assert.equal(pruefen('Rechnung Nr. 700099\nRechnungsbetrag: 50,00 €').status, 'ok');
+  assert.match(pruefen('Rechnung Nr. 700099\nRechnungsbetrag: 60,00 €').grund, /widersprechen sich: Betrag/);
+  assert.match(pruefen('Rechnung Nr. 700098\nRechnungsbetrag: 50,00 €').grund, /widersprechen sich: Rechnungsnummer/);
+  // Zwei verschiedene Betraege beim zweiten Leser, auch wenn einer passt
+  assert.match(pruefen('Rechnungsbetrag: 50,00 €\nRechnungsbetrag: 60,00 €').grund, /widersprechen sich: Betrag/);
+  assert.equal(pruefen('Rechnungsbetrag: 50,00 CHF').status, 'unklar');
+  // Der erste Leser zaehlt auch ohne Archivwert
+  assert.match(pruefen('Rechnungsbetrag: 60,00 €', { brutto: null, waehrung: null, nummer: '700099' }, `${ohneTabelle}\nGesamtbetrag 50,00`).grund, /widersprechen sich: Betrag/);
 });
 
 test('Spaltensatz aus der Texterkennung: Brutto nur ueber die Rechenprobe Netto + MwSt', () => {

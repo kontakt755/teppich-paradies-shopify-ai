@@ -28,6 +28,7 @@
  * ist freiwillig (Benutzer 20.11.2026): was nach der letzten Buchung bezahlt wurde, kennt die Vormerkliste,
  * deshalb werden Lieferantenrechnungen nicht mehr von Hand ueberwiesen.
  * Rechnungen nicht eingetragener Absender (ab PDF_AB) stehen mit Namen als UNKLAR in der Pruefliste.
+ * Fehlen Betrag, Waehrung oder Nummer, liest pdftotext das PDF ein zweites Mal; widersprechen sich beide Leser, bleibt die Rechnung UNKLAR.
  * Die Ausgabe nennt nur Zahlen.
  */
 
@@ -36,7 +37,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { belegeOrdner, berlinTag, istPdf, istEigen } from '../lib/belege.mjs';
+import { belegeOrdner, berlinTag, istPdf, istEigen, pdfTextLesen } from '../lib/belege.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
 import { auszugLesen } from '../lib/belege-bank.mjs';
 import { nurFehlende } from '../lib/lexware-umsaetze.mjs';
@@ -62,12 +63,40 @@ export function ocrText(pfad) {
   return r.status === 0 ? String(r.stdout || '') : '';
 }
 
+/**
+ * Zweiter PDF-Leser (poppler, Benutzer 17.12.2026): der erste uebersieht bei manchen Rechnungen die ganze
+ * Betragstabelle. Fehlt pdftotext (CI) oder scheitert es: leerer Text, dann bleibt es beim ersten Leser.
+ */
+export function layoutText(pfad) {
+  const umgebung = { ...process.env, PATH: `${process.env.PATH || ''}${path.delimiter}/opt/homebrew/bin${path.delimiter}/usr/local/bin` };
+  const r = spawnSync('pdftotext', ['-layout', pfad, '-'], { encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * 1024 * 1024, env: umgebung });
+  return r.status === 0 ? String(r.stdout || '') : '';
+}
+
+/**
+ * Text des zweiten Lesers anhaengen, nur wenn Betrag, Waehrung oder Nummer fehlen (im Archiv und beim ersten Leser).
+ * Widerspricht er dem Archiv oder dem ersten Leser, steht das Feld in `widerspruch`: dann wird nie gezahlt.
+ */
+export function mitZweitleser(text, archiv, pfad, layout) {
+  const eins = pdfTextLesen(text);
+  const bekannt = feld => archiv[feld] ?? eins[feld] ?? null;
+  if (['brutto', 'waehrung', 'nummer'].every(f => bekannt(f) !== null)) return { text, widerspruch: null };
+  const zweiter = layout(pfad);
+  if (!zweiter.trim()) return { text, widerspruch: null };
+  const zwei = pdfTextLesen(zweiter);
+  const gleich = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.round(Math.abs(a) * 100) === Math.round(Math.abs(b) * 100) : nurIban(a) === nurIban(b));
+  const namen = { brutto: 'Betrag', waehrung: 'Währung', nummer: 'Rechnungsnummer' };
+  const strittig = Object.keys(namen).filter(f => zwei[`${f === 'brutto' ? 'betrag' : f}Mehrdeutig`]
+    || (zwei[f] !== null && [archiv[f], eins[f]].some(w => w !== null && w !== undefined && !gleich(w, zwei[f]))));
+  return { text: `${text}\n${zweiter}`, widerspruch: strittig.length ? strittig.map(f => namen[f]).join(', ') : null };
+}
+
 /** PDF-Text; fehlt die erwartete IBAN (oder der Betrag) darin, wird zusaetzlich die Texterkennung angehaengt. */
 export const mitOcr = (text, iban, pfad, ocr, betragFehlt = false) => ((!iban || nurIban(text).includes(iban)) && !betragFehlt ? text : `${text}\n${ocr(pfad)}`);
 const nurIban = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 /** Rechnungen aller archivierten Monate; XML- bzw. PDF-Text nur fuer konfigurierte Lieferanten. */
-function belegeLesen(privat, lieferanten, pdf, ocr = ocrText) {
+function belegeLesen(privat, lieferanten, pdf, ocr = ocrText, layout = layoutText) {
   const wurzel = belegeOrdner(privat);
   const belege = [];
   const fremde = [];
@@ -98,8 +127,10 @@ function belegeLesen(privat, lieferanten, pdf, ocr = ocrText) {
           const pdfPfad = path.join(ordner, b.datei);
           const roh = b.pdfLesbar && fs.existsSync(pdfPfad) ? String(pdf(fs.readFileSync(pdfPfad))?.text || '') : '';
           // Ohne Betrag im Archiv steht er meist nur im Bild: dann ebenfalls Texterkennung.
-          const text = roh && mitOcr(roh, lieferanten[b.anbieterSchluessel].iban, pdfPfad, ocr, b.brutto == null);
-          belege.push({ schluessel: b.anbieterSchluessel, datei: b.datei, xml: null, pdf: { text, nummer: b.rechnungsnummer || null, brutto: b.brutto ?? null, waehrung: b.waehrung || null, datum: tag || null, rechnungsdatum: b.rechnungsdatum || null } });
+          const archiv = { brutto: b.brutto ?? null, waehrung: b.waehrung || null, nummer: b.rechnungsnummer || null };
+          const gelesen = roh ? mitZweitleser(roh, archiv, pdfPfad, layout) : { text: '', widerspruch: null };
+          const text = roh && mitOcr(gelesen.text, lieferanten[b.anbieterSchluessel].iban, pdfPfad, ocr, b.brutto == null);
+          belege.push({ schluessel: b.anbieterSchluessel, datei: b.datei, xml: null, pdf: { text, widerspruch: gelesen.widerspruch, ...archiv, datum: tag || null, rechnungsdatum: b.rechnungsdatum || null } });
           continue;
         }
         // Fehlt in der XML das Empfaengerkonto, darf es im PDF derselben Mail stehen (nur bei Bedarf gelesen).
@@ -198,7 +229,7 @@ function bankLesen(privat, pdf, heute, { iban, downloads }) {
 }
 
 /** @returns zahlen fuer die Ausgabe (keine Namen, keine IBAN) */
-export function sammelLauf({ privat, schreiben = false, jetzt = new Date(), pdf = pdfAnalyse, downloads = null, ocr = ocrText, liste: listeSchreiben = true, nurWenn = null }) {
+export function sammelLauf({ privat, schreiben = false, jetzt = new Date(), pdf = pdfAnalyse, downloads = null, ocr = ocrText, layout = layoutText, liste: listeSchreiben = true, nurWenn = null }) {
   const ordner = path.join(privat, 'zahlungen');
   const konfigPfad = path.join(ordner, 'konfiguration.json');
   if (!fs.existsSync(konfigPfad)) throw new Error(`Konfiguration fehlt: ${konfigPfad} (Aufbau steht im Kopf des Skripts)`);
@@ -206,7 +237,7 @@ export function sammelLauf({ privat, schreiben = false, jetzt = new Date(), pdf 
   const vorgemerktPfad = path.join(ordner, 'vorgemerkt.json');
   const vorgemerkt = jsonLesen(vorgemerktPfad, []);
   const heute = berlinTag(jetzt.toISOString());
-  const { belege, fremde, andere, vorStart } = belegeLesen(privat, konfig.lieferanten, pdf, ocr);
+  const { belege, fremde, andere, vorStart } = belegeLesen(privat, konfig.lieferanten, pdf, ocr, layout);
   const abgleich = bankLesen(privat, pdf, heute, { iban: konfig.auftraggeber.iban, downloads });
   // zahlungen/erledigt.json: { "<Belegdatei>": "Grund" } fuer Belege, die keine Zahlung brauchen (Anschreiben, Anhang, eigene Rechnung).
   const erledigt = jsonLesen(path.join(ordner, 'erledigt.json'), {});
