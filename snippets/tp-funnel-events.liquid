@@ -49,13 +49,22 @@
     // Eigene Testsitzungen (Issue 3009): ?tp_intern=1 merkt sich das Geraet, ?tp_intern=0 vergisst es.
     // Jedes tp_-Ereignis traegt dann intern: '1' (in GA4 als Filter nutzbar). Kein Personenbezug.
     var intern = false;
+    var tpIWert = null;
     try {
       var tpI = new URLSearchParams(window.location.search).get('tp_intern');
+      tpIWert = tpI;
       if (tpI === '1') window.localStorage.setItem('tpIntern', '1');
       if (tpI === '0') window.localStorage.removeItem('tpIntern');
       intern = window.localStorage.getItem('tpIntern') === '1';
     } catch (e) {}
+    // Das Custom Pixel (eigene Sandbox, kein Zugriff auf localStorage der Seite) erfaehrt die interne Sitzung
+    // nur ueber dieses Ereignis und merkt sie sich fuer die Kasse; wert '0' hebt es dort auf.
+    var internGemeldet = false;
     function publish(name, payload) {
+      if (!internGemeldet && (intern || tpIWert === '0')) {
+        internGemeldet = true;
+        publish('tp_intern_sitzung', { wert: intern ? '1' : '0' });
+      }
       var data = copy(payload, { page: page });
       if (intern) data.intern = '1';
       try {

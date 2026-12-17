@@ -57,6 +57,9 @@ Besuch -> Produkt angesehen -> Farbe gewaehlt -> Masse eingegeben
 
 Alle `tp_`-Ereignisse tragen `intern: '1'`, wenn das Geraet einmal `?tp_intern=1` aufgerufen hat
 (eigene Testsitzungen, #3009; `?tp_intern=0` hebt es auf). In GA4 danach filtern.
+Die Seite meldet dazu `tp_intern_sitzung` (`wert` 1/0); das Custom Pixel merkt es sich und setzt `intern` auf
+`tp_bestellung_typ` und `sample_order`. add_to_cart, begin_checkout und purchase kommen von der
+Google-&-YouTube-App und tragen es nicht: Testkauf = `tp_bestellung_typ` mit `intern` 1, gleiche `transaction_id`.
 
 ## Custom Pixel (fertig zum Einfuegen)
 

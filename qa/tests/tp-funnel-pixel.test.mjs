@@ -200,3 +200,23 @@ test('Kauf vor Ablauf der Wartezeit erfasst den sichtbaren Preis vor dem Drawer 
   s.ruhe();
   assert.equal(s.namen().length, 2);
 });
+
+// Issue 3009: interne Sitzung kommt ueber tp_intern_sitzung und landet auf den Bestellereignissen.
+test('interne Sitzung: tp_bestellung_typ und sample_order tragen intern, sonst nicht', () => {
+  const lauf2 = (intern) => {
+    const handler = {};
+    const el = { parentNode: { insertBefore() {} } };
+    const ctx = {
+      document: { createElement: () => ({}), head: { appendChild() {} }, getElementsByTagName: () => [el] },
+      init: { customerPrivacy: {}, context: { document: { location: { href: 'https://x/' } } } },
+      analytics: { subscribe: (n, fn) => { handler[n] = fn; } },
+    };
+    ctx.window = ctx;
+    vm.runInNewContext(quelle, ctx);
+    if (intern) handler.tp_intern_sitzung({ customData: { wert: '1' } });
+    handler.checkout_completed({ data: { checkout: bestellung([zeile('Musterservice', 'M-X')], 0) }, context: { document: { location: { href: 'https://x/t' } } } });
+    return Array.from(ctx.dataLayer, (a) => Array.from(a)).filter((a) => a[0] === 'event' && (a[1] === 'tp_bestellung_typ' || a[1] === 'sample_order'));
+  };
+  assert.ok(lauf2(true).length === 2 && lauf2(true).every((a) => a[2].intern === '1'));
+  assert.ok(lauf2(false).every((a) => a[2].intern === undefined));
+});
