@@ -4530,6 +4530,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const zugang = await sperrZugang();
         const letzter = s.auftraege.at(-1) || {};
         const ev = await sperreEine({ dir, sku, info, orderId: letzter.orderId || null, orderName: letzter.orderName || null, zugang, actor });
+        // null: eine gleichzeitige Anfrage (zweites Fenster) hat die Sperre schon gesetzt und protokolliert - No-op.
+        if (ev === null) return { ok: true, meldung: `${name}: war im Shop schon gesperrt` };
         if (!ev?.shopify?.geschrieben) throw new ApiError(502, ev?.shopify?.fehler || 'Im Shop nicht gesperrt.');
         merke(benutzer, actor, 'Muster im Shop gesperrt', `${name} (nachgeholt)`);
         return { ok: true, meldung: ev.shopify.bereits ? `${name}: war im Shop schon gesperrt` : `${name}: im Shop gesperrt` };
