@@ -222,12 +222,15 @@
      Position (unten, Mitte, Ecken), keine kompakte Form. Nur Layout, Texte und
      Funktion bleiben - Akzeptieren und Ablehnen sind gleich gross und gleich
      gestaltet. Die Regeln beginnen mit der ID, damit sie die Shopify-Stile
-     schlagen, egal wann diese eingefuegt werden. Desktop bleibt unberuehrt.
-     Solange das Banner steht, haelt scroll-padding per Tab angesprungene
-     Ziele unter der Leiste (Audit 07.12., B14). */
+     schlagen, egal wann diese eingefuegt werden. Desktop bleibt unberuehrt. */
   @media screen and (max-width: 480px) {
-    html:has(#shopify-pc__banner[style*="block"]) {
-      scroll-padding-top: 136px;
+    /* Am Handy scrollt das Banner mit der Seite weg (Rundgang 17.12., Befund 7):
+       fest oben verdeckte es Logo, Suche und Warenkorb, solange nicht
+       entschieden war. Bewusst kein Platzhalter am Body: das Banner erscheint
+       nach dem ersten Bild, 136 px Innenabstand waeren ein Layoutsprung von
+       0,16 bei jedem neuen Besucher (gemessen 17.12., Grenzwert 0,1). */
+    #shopify-pc__banner.shopify-pc__banner__dialog {
+      position: absolute !important;
     }
 
     #shopify-pc__banner.shopify-pc__banner__dialog {
