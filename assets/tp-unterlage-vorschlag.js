@@ -133,10 +133,19 @@
         box.querySelector('[data-uv-text]').textContent = 'Für Ihr Maß: ' + text(k);
         box.querySelector('[data-uv-preis]').textContent = euro(k.cent);
         var knopf = box.querySelector('[data-uv-knopf]');
+        // Andere Variante oder Menge: "Im Warenkorb" und ein alter Grund gehoeren zum alten Vorschlag.
+        var neu = knopf.dataset.id !== String(k.id) || knopf.dataset.menge !== String(k.menge);
+        if (neu && !knopf.disabled) {
+          clearTimeout(knopf.tpTimer);
+          knopf.classList.remove('is-done');
+          var g = grundFeld(knopf);
+          if (g) { g.textContent = ''; g.hidden = true; }
+        }
         knopf.dataset.id = String(k.id);
         knopf.dataset.menge = String(k.menge);
         grundFeld(knopf);
-        if (!knopf.classList.contains('is-done')) knopf.textContent = 'Mit in den Warenkorb';
+        // Laeuft die Anfrage noch, bleibt "Wird hinzugefuegt" stehen.
+        if (!knopf.disabled && !knopf.classList.contains('is-done')) knopf.textContent = 'Mit in den Warenkorb';
       });
     }
 
@@ -176,6 +185,9 @@
       var hatteFokus = document.activeElement === knopf;
       knopf.disabled = true;
       knopf.textContent = 'Wird hinzugefügt …';
+      // Aendert sich das Mass waehrend der Anfrage, gilt das Ergebnis nicht fuer den neuen Vorschlag.
+      var gesendet = knopf.dataset.id + '|' + knopf.dataset.menge;
+      function nochGleich() { return knopf.dataset.id + '|' + knopf.dataset.menge === gesendet; }
       fetch('/cart/add.js', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -183,15 +195,20 @@
       })
         .then(function (r) { if (!r.ok) return ablehnung(r); return r.json(); })
         .then(function (erg) {
-          knopf.textContent = 'Im Warenkorb';
-          knopf.tpTimer = setTimeout(function () { knopf.classList.remove('is-done'); knopf.textContent = 'Mit in den Warenkorb'; }, 3000);
-          knopf.classList.add('is-done');
+          if (nochGleich()) {
+            knopf.textContent = 'Im Warenkorb';
+            knopf.tpTimer = setTimeout(function () { knopf.classList.remove('is-done'); knopf.textContent = 'Mit in den Warenkorb'; }, 3000);
+            knopf.classList.add('is-done');
+          } else {
+            knopf.textContent = 'Mit in den Warenkorb';
+          }
           document.dispatchEvent(new CustomEvent('cart:update', {
             bubbles: true,
             detail: { resource: erg, sourceId: block.id, data: { source: 'product-form-component' } }
           }));
         })
         .catch(function (err) {
+          if (!nochGleich()) { knopf.textContent = 'Mit in den Warenkorb'; return; }
           var grund = err && err.grund;
           // Ohne Grund bleibt der Fehler stehen, bis erneut geklickt wird.
           knopf.textContent = grund ? 'Nicht hinzugefügt' : 'Nicht hinzugefügt – bitte erneut versuchen';

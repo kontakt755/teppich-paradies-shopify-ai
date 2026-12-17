@@ -110,6 +110,26 @@ test('andere aktive Filter und Sortierung bleiben erhalten; aktive Klasse nimmt 
   assert.match(html, /Alle Preise zeigen/);
 });
 
+test('zwei aktive Klassen: Abwaehlen der einen laesst die anderen gesetzten Bereiche stehen', async () => {
+  const html = await render(sammlung({ sort: 'price-ascending', werte: [
+    wert('40 bis 60 €/m²', 12, true), wert('80 bis 100 €/m²', 5, true),
+    wert('100 bis 150 €/m²', 4), wert('ab 150 €/m²', 3, true),
+  ] }));
+  const k = kacheln(html);
+  const komfort = k.find((x) => x.name === 'Komfort');
+  const premium = k.find((x) => x.name === 'Premium');
+  assert.equal(komfort.aktiv, true);
+  assert.equal(premium.aktiv, true);
+  const ohneKomfort = new URL(komfort.href, 'https://x.test');
+  assert.deepEqual(ohneKomfort.searchParams.getAll(PARAM), ['80 bis 100 €/m²', 'ab 150 €/m²']);
+  assert.equal(ohneKomfort.searchParams.get('sort_by'), 'price-ascending');
+  const ohnePremium = new URL(premium.href, 'https://x.test');
+  assert.deepEqual(ohnePremium.searchParams.getAll(PARAM), ['40 bis 60 €/m²', 'ab 150 €/m²']);
+  // "Alle Preise zeigen" nimmt weiterhin alle Bereiche heraus.
+  const alle = html.match(/<a class="tp-pk__alle" href="([^"]*)"/)[1].replace(/&amp;/g, '&');
+  assert.deepEqual(new URL(alle, 'https://x.test').searchParams.getAll(PARAM), []);
+});
+
 test('ohne Filter oder mit weniger als zwei Klassen erscheint nichts, die leere Huelle bleibt fuer die naechste Filteraenderung', async () => {
   const leer = '<tp-preisklassen section-id="template--1__tp_preisklassen"></tp-preisklassen>';
   assert.equal((await render({ url: '/collections/x', filters: [], sort_by: 'manual', default_sort_by: 'manual' })).trim(), leer);

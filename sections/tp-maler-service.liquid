@@ -41,7 +41,9 @@
         <p class="tp-maler__sub">{{ section.settings.sub | escape }}</p>
       {%- endif -%}
       <div class="tp-maler__aktionen">
-        {%- render 'tp-service-hauptaktion', label: section.settings.anfrage_knopf, ziel: '/pages/boden-und-wand-oranienburg#tp-anfrage' -%}
+        {%- comment -%} Diese Seite hat keine Ortspruefung: "Wohnort pruefen" fuehrt zum Verlegeservice {%- endcomment -%}
+        {%- assign tp_maler_gebiet = pages['liefer-verlegeservice'].url | default: '/pages/liefer-verlegeservice' | append: '#tp-verlegegebiet' -%}
+        {%- render 'tp-service-hauptaktion', label: section.settings.anfrage_knopf, ziel: '/pages/boden-und-wand-oranienburg#tp-anfrage', gebiet_link: tp_maler_gebiet -%}
       </div>
     </header>
 

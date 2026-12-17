@@ -1,0 +1,264 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import vm from 'node:vm';
+
+// Merkliste (Werkbank w-583): assets/tp-merkliste.js und die Seite
+// assets/tp-merkliste-seite.js laufen hier in einer kleinen DOM-Attrappe.
+// Die Suche (Section Rendering API) ist ein Ersatz, der wie
+// sections/tp-zuletzt-angesehen.liquid im Karten-Modus hoechstens so viele
+// Karten liefert, wie dort `limit:` erlaubt. Nichts geht ins Netz.
+
+const root = path.resolve(import.meta.dirname, '../..');
+const lies = (datei) => fs.readFileSync(path.join(root, datei), 'utf8');
+const merklisteQuelle = lies('assets/tp-merkliste.js');
+const seiteQuelle = lies('assets/tp-merkliste-seite.js');
+const KARTEN_LIMIT = Number(lies('sections/tp-zuletzt-angesehen.liquid').match(/for tp_za_produkt in tp_za_produkte limit: (\d+)/)[1]);
+const KEY = 'tp-merkliste';
+
+function passt(e, sel) {
+  const m = sel.match(/^([a-z0-9]*)((?:\[[^\]]+\])*)$/i);
+  if (!m) throw new Error(`Selektor in der Attrappe nicht vorgesehen: ${sel}`);
+  if (m[1] && e.tagName !== m[1].toUpperCase()) return false;
+  for (const [, name, wert] of m[2].matchAll(/\[([\w-]+)(?:="([^"]*)")?\]/g)) {
+    const ist = e.getAttribute(name);
+    if (ist === null || (wert !== undefined && ist !== wert)) return false;
+  }
+  return true;
+}
+
+class El {
+  constructor(tag, attrs = {}) {
+    this.tagName = tag.toUpperCase();
+    this.attrs = { ...attrs };
+    this.children = [];
+    this.parent = null;
+    this.hidden = false;
+    this.textContent = '';
+    this.hoerer = {};
+  }
+  getAttribute(n) { return Object.hasOwn(this.attrs, n) ? this.attrs[n] : null; }
+  setAttribute(n, v) { this.attrs[n] = String(v); }
+  removeAttribute(n) { delete this.attrs[n]; }
+  appendChild(k) { k.remove(); k.parent = this; this.children.push(k); return k; }
+  replaceChildren(...kinder) {
+    for (const k of this.children) k.parent = null;
+    this.children = [];
+    kinder.forEach((k) => this.appendChild(k));
+  }
+  remove() {
+    if (!this.parent) return;
+    this.parent.children = this.parent.children.filter((k) => k !== this);
+    this.parent = null;
+  }
+  get isConnected() { let e = this; while (e.parent) e = e.parent; return e.tagName === 'HTML'; }
+  alle() { return this.children.flatMap((k) => [k, ...k.alle()]); }
+  querySelectorAll(sel) { return this.alle().filter((e) => passt(e, sel)); }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] ?? null; }
+  closest(sel) { for (let e = this; e; e = e.parent) if (passt(e, sel)) return e; return null; }
+  addEventListener(typ, fn) { (this.hoerer[typ] ??= []).push(fn); }
+  focus() {}
+}
+
+const ok = (text) => ({ ok: true, status: 200, text: async () => text, json: async () => JSON.parse(text) });
+const kaputt = (status = 503) => ({ ok: false, status, text: async () => '', json: async () => ({}) });
+
+/** Suche wie im Karten-Modus: nur vorhandene Produkte, hoechstens KARTEN_LIMIT. */
+const suchAntwort = (ids, fehlt = []) => ok(ids.filter((id) => !fehlt.includes(id)).slice().reverse().slice(0, KARTEN_LIMIT).join(','));
+
+function seite({ gespeichert, suche = '', server = (ids) => Promise.resolve(suchAntwort(ids)), warenkorbAdd, mitSeite = true } = {}) {
+  const daten = new Map();
+  if (gespeichert) daten.set(KEY, JSON.stringify(gespeichert));
+  const localStorage = { getItem: (k) => (daten.has(k) ? daten.get(k) : null), setItem: (k, v) => daten.set(k, String(v)) };
+
+  const html = new El('html');
+  const wurzel = html.appendChild(new El('div', { 'data-tp-ml': '', 'data-search-url': '/search' }));
+  const teil = (eltern, attr, tag = 'div') => eltern.appendChild(new El(tag, { [attr]: '' }));
+  wurzel.appendChild(new El('h1'));
+  const el = {};
+  el.leer = teil(wurzel, 'data-tp-ml-leer');
+  el.meine = teil(wurzel, 'data-tp-ml-meine');
+  el.meineListe = teil(el.meine, 'data-tp-ml-meine-liste', 'ul');
+  el.teilen = teil(el.meine, 'data-tp-ml-teilen', 'button');
+  el.status = teil(wurzel, 'data-tp-ml-status');
+  el.muster = teil(wurzel, 'data-tp-ml-muster');
+  el.musterListe = teil(el.muster, 'data-tp-ml-muster-liste', 'ul');
+  el.geteilt = teil(wurzel, 'data-tp-ml-geteilt');
+  el.geteiltListe = teil(el.geteilt, 'data-tp-ml-geteilt-liste', 'ul');
+  el.uebernehmen = teil(el.geteilt, 'data-tp-ml-uebernehmen', 'button');
+  html.appendChild(new El('span', { 'data-tp-merkliste-karten': 'abschnitt-1' }));
+
+  const dokHoerer = {};
+  const fensterHoerer = {};
+  const abrufe = [];
+  const location = { origin: 'https://shop.example', pathname: '/pages/merkliste', search: suche };
+  const document = {
+    readyState: 'complete',
+    documentElement: html,
+    body: html,
+    activeElement: null,
+    querySelector: (s) => html.querySelector(s),
+    querySelectorAll: (s) => html.querySelectorAll(s),
+    createElement: (t) => new El(t),
+    addEventListener: (t, fn) => (dokHoerer[t] ??= []).push(fn),
+    dispatchEvent: (ev) => { (dokHoerer[ev.type] ?? []).forEach((fn) => fn(ev)); return true; },
+  };
+  const fetch = (ziel) => {
+    const url = new URL(String(ziel), location.origin);
+    if (url.pathname === '/cart.js') return Promise.resolve(ok('{"items":[]}'));
+    if (url.pathname === '/cart/add.js') return warenkorbAdd();
+    if (url.pathname === '/search') {
+      const ids = [...url.searchParams.get('q').matchAll(/id:(\d+)/g)].map((m) => m[1]);
+      abrufe.push(ids);
+      return server(ids);
+    }
+    throw new Error(`unerwarteter Abruf ${url}`);
+  };
+  class DOMParser {
+    parseFromString(text) {
+      const ids = text ? text.split(',') : [];
+      return {
+        querySelectorAll: (sel) => {
+          assert.equal(sel, '[data-tp-za-karten] > li[data-product-id]');
+          return ids.map((id) => {
+            const li = new El('li', { 'data-product-id': id });
+            li.appendChild(new El('a', { href: `/products/p${id}?_pos=1&_sid=x` }));
+            return li;
+          });
+        },
+      };
+    }
+  }
+  const fenster = {
+    document,
+    localStorage,
+    location,
+    fetch,
+    DOMParser,
+    URL,
+    URLSearchParams,
+    CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init && init.detail; } },
+    MutationObserver: class { observe() {} },
+    history: { replaceState: (_a, _b, ziel) => { const u = new URL(ziel, location.origin); location.pathname = u.pathname; location.search = u.search; } },
+    setTimeout: () => 0,
+    navigator: {},
+    addEventListener: (t, fn) => (fensterHoerer[t] ??= []).push(fn),
+  };
+  fenster.window = fenster;
+  vm.createContext(fenster);
+  vm.runInContext(merklisteQuelle, fenster);
+  if (mitSeite) vm.runInContext(seiteQuelle, fenster);
+
+  return {
+    fenster,
+    el,
+    abrufe,
+    api: fenster.TPMerkliste,
+    gespeichert: () => JSON.parse(daten.get(KEY) ?? '{"p":[],"m":[]}'),
+    ids: (liste) => liste.querySelectorAll('li[data-product-id]').map((li) => li.getAttribute('data-product-id')),
+    klick: (ziel) => (wurzel.hoerer.click ?? []).forEach((fn) => fn({ target: ziel })),
+    andererTab: (neu) => { daten.set(KEY, JSON.stringify(neu)); (fensterHoerer.storage ?? []).forEach((fn) => fn({ key: KEY })); },
+  };
+}
+
+const ruhe = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)); };
+const nummern = (anzahl, ab = 1001) => Array.from({ length: anzahl }, (_, i) => String(ab + i));
+
+test('U19#0: Mehr gemerkte Produkte als Karten je Antwort - nichts wird geloescht, alle stehen da', async () => {
+  for (const anzahl of [6, 40]) {
+    const gemerkt = nummern(anzahl);
+    const s = seite({ gespeichert: { p: gemerkt, m: [] } });
+    await ruhe();
+    assert.deepEqual(s.gespeichert().p, gemerkt, `${anzahl} gemerkt: Speicher unveraendert`);
+    assert.deepEqual(s.ids(s.el.meineListe), gemerkt, `${anzahl} gemerkt: alle Karten in Reihenfolge der Liste`);
+    for (const abruf of s.abrufe) assert.ok(abruf.length <= KARTEN_LIMIT, `je Abruf hoechstens ${KARTEN_LIMIT} IDs (limit der Section)`);
+  }
+});
+
+test('U19#0: Was es wirklich nicht mehr gibt, faellt weiter aus der Liste', async () => {
+  const gemerkt = nummern(6);
+  const s = seite({ gespeichert: { p: gemerkt, m: [] }, server: (ids) => Promise.resolve(suchAntwort(ids, ['1003'])) });
+  await ruhe();
+  assert.deepEqual(s.gespeichert().p, gemerkt.filter((id) => id !== '1003'));
+  assert.deepEqual(s.ids(s.el.meineListe), gemerkt.filter((id) => id !== '1003'));
+});
+
+test('U19#2: Ein gescheiterter Abruf verhindert das Loeschen, auch wenn dazwischen ein anderer laeuft', async () => {
+  const gemerkt = nummern(16);
+  const warten = [];
+  const server = (ids) => {
+    if (ids.includes('9001')) return Promise.resolve(suchAntwort(ids)); // Muster-Abruf klappt
+    if (ids.includes('1001')) return Promise.resolve(kaputt(429)); // erster Block scheitert sofort
+    return new Promise((r) => warten.push(() => r(suchAntwort(ids)))); // die anderen laufen noch
+  };
+  const s = seite({ gespeichert: { p: gemerkt, m: [] }, server });
+  await ruhe();
+  s.api.musterMerken('9001'); // z. B. Muster aus /cart.js: loest einen neuen Abruf aus
+  await ruhe();
+  assert.deepEqual(s.ids(s.el.musterListe), ['9001']);
+  warten.forEach((weiter) => weiter());
+  await ruhe();
+  assert.deepEqual(s.gespeichert().p, gemerkt, 'kein gemerktes Produkt geloescht');
+});
+
+test('U19#1: Uebernommene Liste steht sofort unter "Gemerkt"', async () => {
+  const s = seite({ suche: '?m=1001,1002' });
+  await ruhe();
+  assert.deepEqual(s.ids(s.el.geteiltListe).sort(), ['1001', '1002']);
+  s.klick(s.el.uebernehmen);
+  await ruhe();
+  assert.deepEqual(s.gespeichert().p, ['1001', '1002']);
+  assert.deepEqual(s.ids(s.el.meineListe), ['1001', '1002']);
+  assert.equal(s.el.meine.hidden, false);
+  assert.equal(s.el.geteilt.hidden, true);
+});
+
+test('U19#1: In einem anderen Tab gemerktes Produkt erscheint ohne Neuladen', async () => {
+  const s = seite({ gespeichert: { p: ['1001'], m: [] } });
+  await ruhe();
+  assert.deepEqual(s.ids(s.el.meineListe), ['1001']);
+  s.andererTab({ p: ['1002', '1001'], m: [] });
+  await ruhe();
+  assert.deepEqual(s.ids(s.el.meineListe), ['1002', '1001']);
+});
+
+test('U19#1: Entfernen zeichnet nicht neu und ruft die Suche nicht erneut ab', async () => {
+  const s = seite({ gespeichert: { p: ['1001', '1002', '1003'], m: [] } });
+  await ruhe();
+  const vorher = s.abrufe.length;
+  s.klick(s.el.meineListe.querySelector('[data-tp-ml-weg="1002"]'));
+  await ruhe();
+  assert.equal(s.abrufe.length, vorher);
+  assert.deepEqual(s.gespeichert().p, ['1001', '1003']);
+  assert.deepEqual(s.ids(s.el.meineListe), ['1001', '1003']);
+});
+
+const musterBody = JSON.stringify({ items: [{ id: 1, quantity: 1, properties: { _Quellprodukt_ID: '5551' } }] });
+
+test('U19#3: Muster wird bei abgelehntem /cart/add nicht gemerkt', async () => {
+  const s = seite({ mitSeite: false, warenkorbAdd: () => Promise.resolve(kaputt(422)) });
+  const r = await s.fenster.fetch('/cart/add.js', { method: 'POST', body: musterBody });
+  await ruhe();
+  assert.equal(r.status, 422, 'Antwort unveraendert beim Aufrufer');
+  assert.deepEqual([...s.api.muster()], []);
+  assert.deepEqual(s.gespeichert().m, []);
+});
+
+test('U19#3: Muster wird bei Netzfehler nicht gemerkt, der Fehler erreicht den Aufrufer', async () => {
+  const s = seite({ mitSeite: false, warenkorbAdd: () => Promise.reject(new Error('netz')) });
+  await assert.rejects(s.fenster.fetch('/cart/add.js', { method: 'POST', body: musterBody }), /netz/);
+  await ruhe();
+  assert.deepEqual([...s.api.muster()], []);
+});
+
+test('U19#3: Nach Erfolg gemerkt, bevor der Aufrufer weiterleitet; Promise unveraendert', async () => {
+  const roh = Promise.resolve(ok('{}'));
+  const s = seite({ mitSeite: false, warenkorbAdd: () => roh });
+  const antwort = s.fenster.fetch('/cart/add.js', { method: 'POST', body: musterBody });
+  assert.equal(antwort, roh, 'dasselbe Promise wie vom echten fetch');
+  assert.deepEqual([...s.api.muster()], [], 'vor der Antwort noch nicht gemerkt');
+  const imThen = await antwort.then(() => [...s.api.muster()]);
+  assert.deepEqual(imThen, ['5551']);
+  assert.deepEqual(s.gespeichert().m, ['5551']);
+});

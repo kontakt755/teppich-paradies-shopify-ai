@@ -155,19 +155,29 @@
   if (window.fetch) {
     var original = window.fetch;
     window.fetch = function (ziel, optionen) {
+      var ids = [];
       try {
         var url = typeof ziel === 'string' ? ziel : ziel && ziel.url;
         if (url && /\/cart\/add/.test(url) && optionen && typeof optionen.body === 'string') {
           var daten = JSON.parse(optionen.body);
           (daten.items || []).forEach(function (position) {
             var id = position && position.properties && position.properties._Quellprodukt_ID;
-            if (id) musterMerken(id);
+            if (id) ids.push(id);
           });
         }
       } catch (e) {
         /* nie den Warenkorb stoeren */
       }
-      return original.apply(this, arguments);
+      var antwort = original.apply(this, arguments);
+      // Erst merken, wenn der Warenkorb das Muster angenommen hat. Seitenzweig:
+      // Das Ergebnis fuer den Aufrufer bleibt dasselbe Promise; er laeuft vor
+      // dessen then und ist damit vor einer Weiterleitung gespeichert.
+      if (ids.length && antwort && typeof antwort.then === 'function') {
+        antwort.then(function (r) {
+          if (r && r.ok) ids.forEach(function (id) { try { musterMerken(id); } catch (e) { /* nie den Warenkorb stoeren */ } });
+        }, function () { /* Fehler meldet der Aufrufer */ });
+      }
+      return antwort;
     };
   }
 

@@ -51,7 +51,11 @@
   endif
 -%}
 
-<div class="tp-price-per-sqm">
+{%- comment -%}
+  ref="priceContainer": assets/product-price.js tauscht nach dem Variantenwechsel
+  den ganzen Block gegen den frisch gerenderten aus (wie snippets/price.liquid).
+{%- endcomment -%}
+<div class="tp-price-per-sqm" ref="priceContainer">
   {% if show_compare_price %}
     <div class="tp-price-per-sqm__compare">
       <span class="visually-hidden">statt </span>{{ compare_per_sqm | money_without_currency }}&nbsp;€/m²

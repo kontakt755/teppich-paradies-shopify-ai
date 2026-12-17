@@ -33,7 +33,9 @@
 
   function pruefe(cart) {
     if (!document.querySelector('[data-tp-muster-grenze]')) return;
-    var laden = cart && Array.isArray(cart.items)
+    // Nur ein ganzer Warenkorb zaehlt: /cart/add.js mit items liefert nur die neuen
+    // Zeilen ohne item_count, dann /cart.js nachladen (wie tp-cart-artikelzahl.js).
+    var laden = cart && Array.isArray(cart.items) && Number.isInteger(cart.item_count)
       ? Promise.resolve(cart)
       : fetch('/cart.js', { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; });
     laden.then(function (c) {

@@ -195,13 +195,40 @@ test('tp-muster-grenze.js schaltet nach einer Warenkorb-Aenderung um', async () 
   const window = { addEventListener() {} };
   vm.runInNewContext(read('assets/tp-muster-grenze.js'), { window, document, fetch: async () => ({ ok: false }), Promise });
   // Drawer entfernt ein Vinyl-Muster: 1 von 2 -> Link wieder da
-  listeners['cart:update']({ detail: { resource: { items: [muster('a', 'vinyl'), muster('t')] } } });
+  listeners['cart:update']({ detail: { resource: { item_count: 2, items: [muster('a', 'vinyl'), muster('t')] } } });
   await new Promise((r) => setImmediate(r));
   assert.deepEqual([offen.every((e) => !e.hidden), voll.every((e) => e.hidden), box.attrs['data-tp-muster-grenze']], [true, true, 'vinyl']);
   // wieder 2 Vinyl-Muster -> Knopf deaktiviert sichtbar
-  listeners['cart:update']({ detail: { resource: { items: [muster('a', 'vinyl'), muster('b', 'vinyl')] } } });
+  listeners['cart:update']({ detail: { resource: { item_count: 2, items: [muster('a', 'vinyl'), muster('b', 'vinyl')] } } });
   await new Promise((r) => setImmediate(r));
   assert.deepEqual([offen.every((e) => e.hidden), voll.every((e) => !e.hidden), box.attrs['data-tp-muster-grenze']], [true, true, 'voll']);
+});
+
+test('tp-muster-grenze.js: Antwort von /cart/add.js mit items (nur neue Zeilen) zaehlt nicht als Warenkorb', async () => {
+  const el = () => ({ hidden: false });
+  const offen = [el()];
+  const voll = [el()];
+  const box = {
+    attrs: { 'data-tp-muster-grenze': 'voll' },
+    setAttribute(k, v) { this.attrs[k] = v; },
+    querySelectorAll: (sel) => (sel === '[data-tp-mg-offen]' ? offen : voll),
+  };
+  offen[0].hidden = true;
+  const listeners = {};
+  const document = {
+    querySelector: () => box,
+    querySelectorAll: () => [box],
+    addEventListener: (t, fn) => { listeners[t] = fn; },
+  };
+  const geladen = [];
+  const ganzerKorb = { item_count: 4, items: [muster('a', 'vinyl'), muster('b', 'vinyl'), { quantity: 2, properties: {} }] };
+  const fetch = async (url) => { geladen.push(url); return { ok: true, json: async () => ganzerKorb }; };
+  vm.runInNewContext(read('assets/tp-muster-grenze.js'), { window: { addEventListener() {} }, document, fetch, Promise });
+  // Belag und Fussleiste zusammen in den Warenkorb: Antwort enthaelt nur diese Zeilen, ohne item_count.
+  listeners['cart:update']({ detail: { resource: { items: [{ quantity: 4, properties: {} }, { quantity: 1, properties: {} }] } } });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(geladen, ['/cart.js'], 'ganzer Warenkorb wird nachgeladen');
+  assert.deepEqual([offen[0].hidden, voll[0].hidden, box.attrs['data-tp-muster-grenze']], [true, false, 'voll']);
 });
 
 // --- Ablauf im Konfigurator: 3 Vinyl-Muster liegen schon im Warenkorb ---
