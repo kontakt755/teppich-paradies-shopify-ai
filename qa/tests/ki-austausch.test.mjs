@@ -369,3 +369,18 @@ console.log(JSON.stringify({ conversation_id: 'c', status: 'SUCCESS', response: 
   const m = require_spawn(['gemini', '--modell', 'gemini-9-high', 'Hallo'], { cwd: repo, env });
   assert.equal(m.code, 0, m.err);
 });
+
+test('Shopanalyse geht als lesende Frage an Gemini und bleibt im eigenen Faden', () => {
+  const a = argumente(['analyse', 'mobil', 'pr-3201', 'Ladephase prüfen', '--hintergrund']);
+  assert.equal(a.befehl, 'gemini');
+  assert.equal(a.faden, 'analyse-pr-3201');
+  assert.equal(a.aufwand, undefined);
+  assert.ok(a.hintergrund);
+  assert.match(a.frage, /390 px.*Ladephase prüfen/s);
+  for (const art of ['seo', 'produkt', 'code', 'bild', 'vergleich']) {
+    assert.equal(argumente(['analyse', art, 'test', 'Ziel']).befehl, 'gemini');
+  }
+  for (const args of [['review','test','Ziel'], ['mobil','../x','Ziel'], ['mobil','test'], ['mobil','test','Ziel','--durch','claude']]) {
+    assert.throws(() => argumente(['analyse', ...args]));
+  }
+});
