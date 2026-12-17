@@ -11,11 +11,6 @@
     flex: 1;
     min-width: 300px;
   }
-  .kontakt-info h2 {
-    font-size: var(--tp-fs-xl);
-    margin-bottom: 20px;
-    color: #333;
-  }
   .kontakt-info p {
     font-size: var(--tp-fs-md);
     margin: 6px 0;
@@ -502,7 +497,8 @@
 
 <section class="kontakt-section">
   <div class="kontakt-info">
-    <h2>Kontaktieren Sie uns</h2>
+    {%- comment -%} Keine eigene Ueberschrift: die Seite traegt schon die H1 "Kontakt" (templates/page.contact.json).
+      Doppelte Ueberschrift entfernt (Rundgang 2026-12-17, Befund 27). {%- endcomment -%}
     {%- comment -%} Kontaktwege als grosse Tippflaechen direkt unter der Ueberschrift (Service-Audit 06.12., Befund 3). {%- endcomment -%}
     <ul class="tp-kontaktwege" role="list">
       <li>
