@@ -94,6 +94,7 @@
       </div>
       {%- if section.settings.zeiten != blank -%}<p class="tp-s-note">{{ section.settings.zeiten | escape }}</p>{%- endif -%}
       {%- render 'tp-sondertage', ausgabe: 'hinweis' -%}
+    {%- render 'tp-sondertage', ausgabe: 'pause' -%}
       {{ tp_kon_formular }}
     </div>
   </div>
