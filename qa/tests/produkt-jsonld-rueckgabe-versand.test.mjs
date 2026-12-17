@@ -168,6 +168,21 @@ test('Rollenware: Mindestzuschnitt 1 m (bzw. Mindestlaenge) ueber die Rollenbrei
   assert.equal(lang.shippingDetails.shippingRate.value, 0);
 });
 
+test('Zentimetergenaue Rollenware (preis_pro_001_qm): Mindestzuschnitt mit dem Preis je m2', async () => {
+  const rolle = (o) => produkt({ suffix: 'rolle', type: 'Teppichboden', per001: true, ...o });
+  // 28 ct je 0,01 m2 = 28,00 EUR/m2 x 4 m x 1 m = 112,00 EUR -> versandfrei
+  // (vorher 28 ct x 4 x 1 = 1,12 EUR -> faelschlich 4,99 EUR Versand)
+  const [frei] = await offers(rolle({ variants: [variante({ price: 28, rollenbreite: 4 })] }));
+  assert.equal(frei.price, 28);
+  assert.equal(frei.shippingDetails.shippingRate.value, 0);
+  // Gegenprobe: 12,00 EUR/m2 x 4 m x 1 m = 48,00 EUR -> Versandkosten
+  const [billig] = await offers(rolle({ variants: [variante({ price: 12, rollenbreite: 4 })] }));
+  assert.equal(billig.shippingDetails.shippingRate.value, 4.99);
+  // Knapp ueber der Grenze: 13,00 EUR/m2 x 4 m x 1 m = 52,00 EUR -> versandfrei
+  const [knapp] = await offers(rolle({ variants: [variante({ price: 13, rollenbreite: 4 })] }));
+  assert.equal(knapp.shippingDetails.shippingRate.value, 0);
+});
+
 test('Mass-Ware: Mindestseite und Mindestpreis wie im Konfigurator', async () => {
   const mass = (o = {}) => {
     const p = produkt({ per001: true, suffix: 'einfassung', lieferzeit: 'ca. 5–8 Werktage inkl. Ketteln', variants: [variante({ price: o.preis ?? 89 })] });

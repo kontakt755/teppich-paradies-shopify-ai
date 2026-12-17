@@ -119,6 +119,22 @@
             assign tp_ct_swatch = tp_ct_swatch | strip
           endif
         endunless
+
+        # Link getrennt vom Bild: erste verfuegbare Variante dieser Farbe, auch
+        # ohne eigenes Bild - sonst oeffnete das Feld eine ausverkaufte Breite.
+        # Ist keine verfuegbar, bleibt die Variante von Bild bzw. Farbfeld.
+        assign tp_ct_link = tp_ct_match
+        unless tp_ct_match
+          assign tp_ct_link = tp_ct_fallback
+        endunless
+        unless tp_ct_link.available
+          for tp_ct_variant in tp_ct_product.variants
+            if tp_ct_variant.options[tp_ct_index] == tp_ct_value and tp_ct_variant.available
+              assign tp_ct_link = tp_ct_variant
+              break
+            endif
+          endfor
+        endunless
       -%}
 
       {%- if tp_ct_match == null and tp_ct_swatch != blank -%}
@@ -126,7 +142,7 @@
         <a
           class="tp-card-color-thumbs__item tp-card-color-thumbs__item--farbe{% if tp_ct_ist_aktiv %} tp-card-color-thumbs__item--aktiv{% endif %}"
           {% if tp_ct_ist_aktiv %}aria-current="true"{% endif %}
-          href="{{ tp_ct_fallback.url }}"
+          href="{{ tp_ct_link.url }}"
           tabindex="-1"
           title="{{ tp_ct_value | escape }}"
           aria-label="{{ tp_ct_value | escape }}"
@@ -146,7 +162,7 @@
         <a
           class="tp-card-color-thumbs__item{% if tp_ct_ist_aktiv %} tp-card-color-thumbs__item--aktiv{% endif %}"
           {% if tp_ct_ist_aktiv %}aria-current="true"{% endif %}
-          href="{{ tp_ct_match.url }}"
+          href="{{ tp_ct_link.url }}"
           tabindex="-1"
           title="{{ tp_ct_value | escape }}"
           aria-label="{{ tp_ct_value | escape }}"

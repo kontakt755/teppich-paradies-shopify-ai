@@ -79,6 +79,19 @@
     endif
   endif
 
+  # Kettelbild einer anderen Farbe: dieselbe Variante wie Kartenbild und Titel
+  # (snippets/tp-kettel-kartenbild mit variante: true)
+  if tp_suchvariante == nil
+    capture tp_kettel_variante
+      render 'tp-kettel-kartenbild', product: product, variant: variant_to_link, variante: true
+    endcapture
+    assign tp_kettel_variante = tp_kettel_variante | strip
+    if tp_kettel_variante != blank
+      assign tp_kettel_variante_pos = tp_kettel_variante | plus: 0
+      assign variant_to_link = product.variants[tp_kettel_variante_pos]
+    endif
+  endif
+
   # Standardvariante -> saubere Produktadresse, andere Farbe -> ?variant= (Audit 2026-12-07, B2)
   capture tp_kartenlink
     render 'tp-kartenlink', product: product, variant: variant_to_link

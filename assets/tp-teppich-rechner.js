@@ -143,13 +143,17 @@
     if (mitKettel && !(kettel > 0)) return { passt: false, grund: 'preis' };
     // Art "fertig": Pauschale je Teppich (Pflicht) und Gewichtsgrenze fuer den Paketversand -
     // dieselben Regeln wie im Konfigurator (blocks/tp-einfass-konfigurator.liquid).
-    var istFertig = t.art === 'fertig';
+    // Die Pauschale nur mit "pauschale_ja" aus den Daten: die Vorlage einfassung hat kein
+    // pauschale_produkt (Premium-Teppiche, Issue 2929), wie in snippets/tp-teppich-ab-preis.
+    var istFertig = t.art === 'fertig' && t.pauschale_ja === true;
     if (istFertig && !(pauschale > 0)) return { passt: false, grund: 'preis' };
     if (t.max_kg > 0 && t.kg_qm > 0 && flaeche * t.kg_qm > t.max_kg + 1e-9) return { passt: false, grund: 'mass' };
     var kanteEinheiten = mitKettel ? M.kanteEinheiten(M.umfangM('rechteck', w, l)) : 0;
-    var kettelCent = (mitKettel ? kanteEinheiten * kettel : 0) +
-      (istFertig ? pauschale : 0);
-    var rest = Math.max(0, (t.mindest || 0) - kettelCent);
+    var kanteCent = mitKettel ? kanteEinheiten * kettel : 0;
+    var pauschaleCent = istFertig ? pauschale : 0;
+    var kettelCent = kanteCent + pauschaleCent;
+    // Mindestpreis wie M.rechnung: nur die Kante zaehlt mit, die Pauschale liegt nicht darin.
+    var rest = Math.max(0, (t.mindest || 0) - kanteCent);
     // Zentrale Aktion des Teppichs: Abrechnungssatz in Promille und ob der Rabatt auch
     // Kettelservice und Pauschale trifft. Leer = keine Aktion, dann kein Abzug.
     var aktion = String(t.aktion || '').split('|');
@@ -160,7 +164,7 @@
     var promilleService = Math.max(Number(servicePromille) || 0, aktion[3] === 'ja' ? promille : 0);
     var abzugService = M.aktionAbzugCent({
       menge: 0, preisCent: 0, kanteEinheiten: kanteEinheiten, kettelCent: mitKettel ? kettel : 0,
-      pauschaleCent: istFertig ? pauschale : 0, promille: promilleService, service: true
+      pauschaleCent: pauschaleCent, promille: promilleService, service: true
     });
     var besteW = 0;
     var best = null;
@@ -582,7 +586,8 @@
       var text = el('span', 'tp-tep-rechner__text');
       text.appendChild(el('span', 'tp-tep-rechner__titel', t.titel));
       if (t.qualitaet) text.appendChild(el('span', 'tp-tep-rechner__qualitaet', t.qualitaet));
-      var kante = t.art === 'ketteln' ? 'inkl. Kettelung' : t.art === 'fertig' ? 'inkl. Einfassung und Pauschale' : 'inkl. Einfassung';
+      // Pauschale nur nennen, wo preisFuer sie rechnet (Daten "pauschale_ja").
+      var kante = t.art === 'ketteln' ? 'inkl. Kettelung' : t.art === 'fertig' && t.pauschale_ja === true ? 'inkl. Einfassung und Pauschale' : 'inkl. Einfassung';
       if (r.passt) {
         text.appendChild(preisZeile(r));
         text.appendChild(el('span', 'tp-tep-rechner__grund',
