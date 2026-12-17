@@ -254,7 +254,7 @@ function viewShop() {
         <a class="chip" href="#/heute?sicht=laden">Laden &amp; Anfragen</a>
         <a class="chip" href="#/organisation">Aufgaben</a>
         ${darfAnsicht('arbeit') ? '<a class="chip" href="#/arbeit">Shop &amp; Technik</a>' : ''}
-        <a class="chip" href="#/heute?sicht=alles">Bisherige Gesamtübersicht</a>
+        <a class="chip" href="#/heute?sicht=alles">Gesamtübersicht</a>
       </nav>
     </details>
   </div>`;
