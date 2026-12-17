@@ -36,14 +36,14 @@
 {%- if s.rechner and collection != blank -%}{%- assign tp_th_rechner = true -%}{%- endif -%}
 {%- liquid
   # Seit 2026-12-07 (Inhaber: alle Massteppiche in einer Kategorie) stehen JAB und Vorwerk in
-  # teppich-nach-mass selbst. Die Rechnerdaten lesen je Abruf hoechstens 250 Teppiche
+  # teppich-nach-mass selbst. Die Rechnerdaten lesen je Abruf hoechstens 100 Teppiche (seit 2026-12-17 nicht mehr 250: kalte Abrufe liefen in den Render-Timeout, HTTP 500)
   # (paginate); weitere Seiten derselben Ansicht kommen als Zusatzquellen dazu, das Skript
   # fuehrt sie je Produkt einmal zusammen. Die Handles bleiben fuer tp-mass-querverweise,
   # damit dort keine Links auf Kategorien stehen, deren Teppiche schon in der Liste sind.
   assign tp_th_zusatz = ''
   assign tp_th_zusatz_handles = 'jab-anstoetz-teppiche-nach-mass,vorwerk-teppiche-nach-mass'
   if tp_th_rechner
-    assign tp_th_seiten = collection.products_count | plus: 249 | divided_by: 250
+    assign tp_th_seiten = collection.products_count | plus: 99 | divided_by: 100
     if tp_th_seiten > 1
       for tp_th_seite in (2..tp_th_seiten)
         if tp_th_zusatz != ''
@@ -205,7 +205,7 @@
     </div>
     {%- comment -%}
       Daten kommen nach dem Laden aus templates/collection.teppiche-rechner (Renderzeit).
-      Zusatz: die Seiten 2 ff. derselben Ansicht, sobald die Kollektion mehr als 250 Teppiche hat.
+      Zusatz: die Seiten 2 ff. derselben Ansicht, sobald die Kollektion mehr als 100 Teppiche hat.
     {%- endcomment -%}
     <script type="application/json" data-tp-rechner-daten data-tp-rechner-quelle="{{ collection.url }}?view=teppiche-rechner"{% if tp_th_zusatz != '' %} data-tp-rechner-zusatz="{{ tp_th_zusatz }}"{% endif %}></script>
     <script src="{{ 'tp-masstepich-rechnung.js' | asset_url }}" defer></script>
