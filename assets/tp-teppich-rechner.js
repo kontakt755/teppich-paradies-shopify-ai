@@ -163,8 +163,9 @@
       // Gerichtete Restrolle ("laengs"): Breite quer zur Rolle, kein Drehen.
       if (t.laengs === true ? (w > f.w || l > t.max_l) : (kurz > f.w || lang > t.max_l)) return;
       // Zuschnitt aus gemeinsamem Rollenbestand: "zs_max" ist die laengste noch
-      // lieferbare Laenge, Verbrauch wie TPMass.rollenZuschnitt.
-      if (typeof t.zs_max === 'number' && (t.laengs === true ? l : (lang <= f.w ? kurz : lang)) > t.zs_max) return;
+      // lieferbare Laenge, Verbrauch wie TPMass.rollenZuschnitt gegen die Rollenbreite
+      // (bei Cover 10 cm breiter als das groesste Kundenmass f.w).
+      if (typeof t.zs_max === 'number' && (t.laengs === true ? l : (lang <= (t.zs_rolle || f.w) ? kurz : lang)) > t.zs_max) return;
       var menge = M.mengeMitMindestpreis(flaeche, f.p, rest);
       var voll = menge * f.p + kettelCent;
       // Abzug auf die Flaeche wie im Konfigurator (assets/tp-einfass-konfigurator.js): nicht

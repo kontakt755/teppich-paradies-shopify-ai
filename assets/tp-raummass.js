@@ -107,7 +107,8 @@
         var laenge = inGrenzen(o[1] + z, grenzen);
         if (!laenge) return;
         var k = { art: 'meter', breite: rolle, laenge: laenge, gedreht: o[2], m2: m2(rolle, laenge) };
-        if (laenge > o[1] + z) k.angehoben = true;
+        // roh: Laenge vor dem Anheben, fuer die Aufteilung auf schmale Rollen.
+        if (laenge > o[1] + z) { k.angehoben = true; k.roh = o[1] + z; }
         out.push(k);
       });
     });
@@ -175,9 +176,11 @@
     for (var i = 0; i < schmal.length; i++) {
       var w = schmal[i];
       var n = Math.ceil(quer / w);
-      if (n >= 2 && n * w <= k.breite && inGrenzen(n * k.laenge, grenzen)) {
-        var t = { art: 'meter', breite: w, laenge: n * k.laenge, bahnen: n, bahnLaenge: k.laenge,
-          gedreht: k.gedreht, m2: m2(w, n * k.laenge) };
+      // Die Mindestlaenge gilt fuer die eine Bestellzeile, nicht je Bahn.
+      var bahn = Math.ceil(inGrenzen(n * (k.roh || k.laenge), grenzen) / n);
+      if (n >= 2 && n * w <= k.breite && bahn && inGrenzen(n * bahn, grenzen)) {
+        var t = { art: 'meter', breite: w, laenge: n * bahn, bahnen: n, bahnLaenge: bahn,
+          gedreht: k.gedreht, m2: m2(w, n * bahn) };
         t.preis = typeof preis === 'function' ? preis('meter', t.breite, t.laenge) : 0;
         if (typeof preis === 'function' && !(t.preis > 0)) continue;
         return t;
@@ -739,7 +742,8 @@ if (typeof document !== 'undefined') (function () {
       }
       t('tp-rm__preis', 'Zusammen ' + RM.flaecheText(zw.m2, zwBer) + (zwPreis > 0 ? ' · ' + euro(zwPreis) : ''));
       div.appendChild(skizze(b, l, { stuecke: zw.stuecke, gedreht: zw.gedreht, breite: zw.stuecke[0].breite, laenge: zw.stuecke[0].laenge }));
-      t('tp-rm__info', (passtQuer(b, l, rollen()) ? 'Aus einem Stück reicht die verfügbare Länge nicht.' : 'Ihr Raum ist breiter als die breiteste Rolle.') + ' Die Stücke werden nebeneinander verlegt, dazwischen entsteht eine Naht. Inkl. ' + RM.ZUGABE_CM + ' cm Zugabe.');
+      t('tp-rm__info', (!passtQuer(b, l, rollen()) ? 'Ihr Raum ist breiter als die breiteste Rolle.'
+        : (muster ? 'In dieser Richtung ist Ihr Raum breiter als die breiteste Rolle.' : 'Aus einem Stück reicht die verfügbare Länge nicht.')) + ' Die Stücke werden nebeneinander verlegt, dazwischen entsteht eine Naht. Inkl. ' + RM.ZUGABE_CM + ' cm Zugabe.');
       var rundung = zw.gemischt && Math.abs(zwBer[0] + zwBer[1] - zw.m2) >= 0.005 ? RM.stueckeRundungText(zwBer) : '';
       if (rundung) t('tp-rm__info', rundung);
       if (zw.gemischt) {

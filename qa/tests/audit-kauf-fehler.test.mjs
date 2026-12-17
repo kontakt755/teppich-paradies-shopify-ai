@@ -94,3 +94,22 @@ test('Treppenkante: vor dem Absenden zaehlt der echte Warenkorb, nicht der alte 
   assert.equal(gesendet, 0, 'nicht ohne Blick in den Warenkorb senden');
   assert.match(lz, /addEventListener\('pageshow', function \(e\) \{ if \(e\.persisted\) warenkorbLesen\(\); \}\)/);
 });
+
+test('Raumhilfe: schmale Rollen - Mindestlaenge gilt fuer die Zeile, nicht je Bahn', () => {
+  const v = RM.rolleVorschlag({ ...basis, raum: false, rollen: [200, 400], minLaenge: 800, breite: 380, laenge: 450 });
+  assert.equal(v.empfohlen.laenge, 800);
+  assert.deepEqual([v.teilung.breite, v.teilung.bahnen, v.teilung.bahnLaenge, v.teilung.laenge], [200, 2, 460, 920]);
+  assert.equal(v.teilung.preis, 19 * 55.9);
+  const flur = RM.rolleVorschlag({ ...basis, raum: false, rollen: [200, 400], breite: 380, laenge: 50 });
+  assert.deepEqual([flur.empfohlen.laenge, flur.teilung.laenge], [100, 120]);
+  const eng = RM.rolleVorschlag({ ...basis, raum: false, rollen: [200, 400], maxLaenge: 900, breite: 380, laenge: 450 });
+  assert.equal(eng.teilung, null, '920 cm gibt es nicht');
+});
+
+test('Massrechner: Cover-Restrolle rechnet den Verbrauch gegen die Rolle, nicht gegen das Kundenmass', () => {
+  const t = { ...rolle, farben: [{ id: 1, p: 50, alt: 0, w: 390 }], zs_max: 300, zs_rolle: 400 };
+  for (const [w, l] of [[300, 395], [300, 401], [310, 395], [200, 300]]) {
+    const z = M.rollenZuschnitt('rechteck', w, l, 400, [{ cm: 300, available: true }, { cm: 500, available: false }], '');
+    assert.equal(passt(t, w, l), !!(z && z.ausreichend), w + 'x' + l);
+  }
+});
