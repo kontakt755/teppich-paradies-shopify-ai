@@ -15,8 +15,10 @@ und fasst Abweichungen, aufgeschobene Punkte und Risiko je Punkt zusammen.
   - 144 geändert (M) = Abweichung vom Kern oder von früheren eigenen Dateien
   - 1 umbenannt (R061)
   - 1 umbenannt (R084)
-- Maßgeblich bleibt der Dreiwege-Vergleich im Plan (Basis 3.5.1 / unser Stand / 4.1.3): **128 echte
-  Doppeländerungen, 71 Dateien mit Textkonflikt**. Die Zahlen oben sind eine grobe Gegenprobe aus
+- Der Dreiwege-Vergleich im Plan (Basis 3.5.1 / unser Stand / 4.1.3) kam auf 128 echte Doppeländerungen
+  und 71 Dateien mit Textkonflikt. Diese Zahlen sind überholt und in V1 neu zu rechnen: Seit dem Plan
+  (`63ff8fd3`) haben sich weitere Dateien geändert, Liste im Nachtrag von `horizon-migration.md`. Die Zahlen oben
+  zählen dagegen seit dem älteren Basis-Commit `eb5a5dc8`; sie sind eine grobe Gegenprobe aus
   der Git-Historie, ohne Hersteller-Repository.
 
 ## Abweichungen vom Kern nach Größe (Zeilenänderung seit Basis, ohne `tp-`)
@@ -32,7 +34,7 @@ Die größten sind die teuersten beim Zusammenführen:
 | 1317 | `templates/collection.teppichboden-mittelflor.json` | eigene (ohne Präfix) |
 | 1186 | `templates/collection.teppichboden-buero-gewerbe.json` | eigene (ohne Präfix) |
 | 1106 | `templates/collection.teppichboden-nadelvlies.json` | Kern |
-| 1045 | `blocks/paket-auswahl.liquid` | Kern |
+| 1045 | `blocks/paket-auswahl.liquid` | eigene (ohne Präfix) |
 | 919 | `templates/collection.teppiche-reihen.json` | eigene (ohne Präfix) |
 | 838 | `assets/sticky-add-to-cart.js` | Kern |
 | 712 | `templates/product.laeufer-nach-mass.json` | eigene (ohne Präfix) |
@@ -40,8 +42,8 @@ Die größten sind die teuersten beim Zusammenführen:
 | 686 | `templates/product.zubehoer.json` | eigene (ohne Präfix) |
 | 677 | `templates/collection.zubehoer.json` | eigene (ohne Präfix) |
 | 672 | `templates/product.einfassung.json` | eigene (ohne Präfix) |
-| 661 | `sections/treppenverlegun.liquid` | Kern |
-| 660 | `blocks/color-swatch-picker.liquid` | Kern |
+| 661 | `sections/treppenverlegun.liquid` | eigene (ohne Präfix) |
+| 660 | `blocks/color-swatch-picker.liquid` | eigene (ohne Präfix) |
 | 640 | `templates/collection.teppichboden.json` | Kern |
 | 621 | `sections/header-group.json` | Kern |
 | 605 | `templates/product.rolle.json` | Kern |
