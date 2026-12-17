@@ -247,6 +247,7 @@ export const NICHT_GESICHERT = Object.freeze({
   'sperren/storefront.lock': 'Sperre gegen gleichzeitige Storefront-Abrufe (bot-sperre.mjs) - fluechtig, entsteht je Lauf neu',
   'google-antworten/lauf.lock': 'Sperre gegen Doppelstart - entsteht je Lauf neu',
   sekretaer: 'Telegram-Zugang des Sekretaer-Berichts (neu anlegen, Bot bei BotFather) sowie Zustand und Ersatzberichte - entstehen mit dem naechsten Lauf neu',
+  fahrten: 'GPS-Fahrten, auf Mitarbeiter beziehbar: nach 90 Tagen geloescht, im Archiv lebten sie laenger - im Portal 365 Tage abrufbar',
   'mail-entwuerfe': 'Durchgangsordner fuer Entwurfsauftraege - die Entwuerfe liegen in Gmail, vorlagen/ sind Kopien leerer Formulare',
   'laden-postfach.json': 'Zugang zum Laden-Postfach - neu anlegen',
   'laden-mails.json': 'Zwischenspeicher der Laden-Mails - wird beim naechsten Abruf neu aufgebaut',

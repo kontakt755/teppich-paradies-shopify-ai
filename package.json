@@ -140,6 +140,7 @@
     "spiegel:waechter": "node operations/scripts/spiegel-waechter.mjs",
     "gewichte:abrufen": "node operations/scripts/gewichte-abrufen.mjs",
     "gewichte:schreiben": "node operations/scripts/gewichte-schreiben.mjs",
+    "fahrten:abrufen": "node scripts/paj-fahrten.mjs",
     "gel-diesel:nachtragen": "node operations/scripts/gel-diesel-nachtragen.mjs",
     "sendungswaechter": "node operations/scripts/sendungswaechter.mjs",
     "versand-istkosten": "node operations/scripts/versand-istkosten.mjs",
