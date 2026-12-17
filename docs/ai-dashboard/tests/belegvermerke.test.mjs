@@ -634,7 +634,7 @@ test('kandidatenAus: Sollmenge in m2 und lfm statt Shopify-Stueckzahl', async ()
     { lineItemId: 'b', mengeBestellt: 6, masspruefung: { einheit: 'm\u00b2' }, bestellmenge: { menge: 1, einheit: 'stueck' } },
     { lineItemId: 'c', mengeBestellt: 8, bestellmenge: { menge: 8, einheit: 'paket' } },
   ] } }]);
-  assert.deepEqual(k.positionen.map(p => p.soll), [{ m2: 20, lfm: 5 }, { m2: 6, lfm: null }, { m2: null, lfm: null }]);
+  assert.deepEqual(k.positionen.map(p => p.soll), [{ m2: 20, lfm: 5, stueck: null }, { m2: 6, lfm: null, stueck: 1 }, { m2: null, lfm: null, stueck: 8 }]);
 });
 
 test('AB ueber ein Rollenstueck fuer mehrere Teppiche: Termin fuer alle nur, wenn jede Etikettnummer in der AB steht', () => {

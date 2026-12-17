@@ -89,15 +89,28 @@ const MUSTER_TEXT = {
   hinweis: 'Musterautomatik meldet einen Hinweis (im Control Center lesen)',
 };
 
-/** Bestellungen: neue bezahlte seit `seit` und Bestellungen mit offenem/ungeklaertem Einkauf. */
-export function bewerteBestellungen(export_, { jetzt = new Date(), seit }) {
+/** Bezahlte Vorgangsnummern, nach `ab` angelegt, aelteste zuerst. */
+const bezahlteNummern = (echt, ab = -Infinity) => echt
+  .filter(x => istBezahlt(x) && Date.parse(x.datum) > ab)
+  .sort((p, q) => Date.parse(p.datum) - Date.parse(q.datum))
+  .map(x => x.name);
+
+/** "Neu bezahlt" schaut hoechstens so viele Tage zurueck (Anlagedatum) ... */
+export const NEU_BEZAHLT_TAGE = 30;
+/** ... und merkt sich so viele schon gemeldete Nummern (zuletzt.bestellungenGemeldet). */
+export const GEMELDET_MAX = 300;
+
+/**
+ * Bestellungen: neu bezahlte und Bestellungen mit offenem/ungeklaertem Einkauf. Mit `gemeldet` (Nummern, die schon in
+ * einem Bericht standen) zaehlt jede bezahlte Bestellung der letzten NEU_BEZAHLT_TAGE, die noch nicht gemeldet ist -
+ * egal wann sie angelegt wurde (Vorkasse, Sync-Verzug). Ohne `gemeldet` (alter Stand) gilt das Anlagedatum nach `seit`.
+ */
+export function bewerteBestellungen(export_, { jetzt = new Date(), seit, gemeldet = null }) {
   // Dieselbe Ermittlung wie in der Freigabe-Liste (einkauf-offen.mjs): keine zweite Logik.
   const echt = echteBestellungen(export_, { jetzt });
-  const zeit = Date.parse(seit);
-  const neu = echt
-    .filter(x => istBezahlt(x) && Date.parse(x.datum) > zeit)
-    .sort((p, q) => Date.parse(p.datum) - Date.parse(q.datum))
-    .map(x => x.name);
+  const schon = Array.isArray(gemeldet) ? new Set(gemeldet) : null;
+  const zeit = schon ? jetzt.getTime() - NEU_BEZAHLT_TAGE * 86_400_000 : Date.parse(seit);
+  const neu = bezahlteNummern(echt, zeit).filter(name => !schon?.has(name));
   const ergebnis = einkaufOffenErgebnis(echt);
   const einkaufOffen = ergebnis.bestellungen.map(x => x.name);
   // Der Hinweis steht nur im Rueckgabewert, wenn der Export keinen Zahlstatus kennt (alter Export).
@@ -117,7 +130,8 @@ const nummern = liste => {
  * eine kleine Aenderung macht einen Befund nicht "neu"), `sofort` (nur echte Eskalation: Frist in weniger als 24 h),
  * `technik` (Dienste, Quellen, KI-Staende: nur im Tagesbericht, zusammengefasst) und `neu` (noch nie in einem Bericht gezeigt). Alles andere wartet auf den
  * naechsten Slot; Stehendes steht nur im Tagesbericht um 8 Uhr, mit Alter.
- * `neueBestellungen` sind bezahlte Bestellungen seit dem letzten Bericht: Info, kein Befund.
+ * `neueBestellungen` sind bezahlte Bestellungen, die noch in keinem Bericht standen: Info, kein Befund.
+ * `bezahlteBestellungen` (alle bezahlten Nummern, null bei unlesbaren Bestelldaten) braucht schreibeZuletzt.
  * `dienstZustand` (aus `dienst-zustand.json`) traegt die Entprellung: {id: {seit, laeufe, zeit}}.
  */
 export function bewerte(sammlung, { jetzt = new Date(), zuletzt = null, dienstZustand = {} } = {}) {
@@ -170,16 +184,19 @@ export function bewerte(sammlung, { jetzt = new Date(), zuletzt = null, dienstZu
   if (!cg.ok) add(`codex:${cg.art}`, String(cg.meldung).slice(0, 200));
 
   let neueBestellungen = [];
+  // null = Bestelldaten in diesem Lauf nicht auswertbar: dann merkt schreibeZuletzt nichts als gemeldet.
+  let bezahlteBestellungen = null;
   const b = sammlung.bestellungen;
   if (b.fehler || !b.daten) add('quelle:bestellungen', 'Bestellungen: Bestelldaten nicht lesbar (Sync-Dienst prüfen)');
   else {
     const ab = zuletzt?.bestellungenSeit || zuletzt?.am;
     const seit = ab && Number.isFinite(Date.parse(ab)) ? ab : new Date(jetzt.getTime() - 86_400_000).toISOString();
     let r;
-    try { r = bewerteBestellungen(b.daten, { jetzt, seit }); } catch { r = null; }
+    try { r = bewerteBestellungen(b.daten, { jetzt, seit, gemeldet: zuletzt?.bestellungenGemeldet ?? null }); } catch { r = null; }
     if (!r) add('quelle:bestellungen', 'Bestellungen: Bestelldaten nicht lesbar (Sync-Dienst prüfen)');
     else {
       neueBestellungen = r.neu;
+      try { bezahlteBestellungen = bezahlteNummern(echteBestellungen(b.daten, { jetzt })); } catch { bezahlteBestellungen = null; }
       // Schluessel ohne Nummernmenge: nur die Anzahl im Text aendert sich, der Befund bleibt derselbe.
       if (r.einkaufOffen.length) add('einkauf:offen', `Einkauf offen/ungeklärt: ${r.einkaufOffen.length} Bestellung(en), ${nummern(r.einkaufOffen)}`);
       if (r.einkaufHinweis) add('einkauf:zahlstatus', `Einkauf: ${r.einkaufHinweis}`);
@@ -209,7 +226,7 @@ export function bewerte(sammlung, { jetzt = new Date(), zuletzt = null, dienstZu
     const sofort = fr.tage <= FRIST_SOFORT_TAGE;
     add(sofort ? `frist:${fr.nummer}:sofort` : `frist:${fr.nummer}`, `Ausschreibung: Frist ${wann} (${fr.nummer})`, sofort);
   }
-  return { befunde, neueBestellungen, belegZeile: belegZeile(sammlung.belegvermerke?.daten, jetzt), dienstZustand: neuerDienstZustand };
+  return { befunde, neueBestellungen, bezahlteBestellungen, belegZeile: belegZeile(sammlung.belegvermerke?.daten, jetzt), dienstZustand: neuerDienstZustand };
 }
 
 /**
@@ -586,7 +603,7 @@ export function schreibeDienstZustand(privat, zustand) {
  * `zeilen` (gezeigte Abschnittszeilen, damit Gleiches nicht noch einmal gemeldet wird), `slots` (heute bediente
  * Slots). Befunde, die es nicht mehr gibt, fallen heraus (kommen sie wieder, gelten sie als neu).
  */
-export function schreibeZuletzt(privat, { jetzt, befunde, art, vorher, slot = null, keys = null, zeilen = [], abschnitte = null }) {
+export function schreibeZuletzt(privat, { jetzt, befunde, art, vorher, slot = null, keys = null, zeilen = [], abschnitte = null, bezahlt }) {
   const z = berlinZeit(jetzt);
   const alt = bekanntMap(vorher);
   const gezeigt = new Set(keys ?? befunde.map(b => b.key));
@@ -601,13 +618,25 @@ export function schreibeZuletzt(privat, { jetzt, befunde, art, vorher, slot = nu
   const bekannteZeilen = [...new Set(aktuell.filter(t => gezeigteZeilen.has(t) || vorherZeilen.has(t)))].slice(0, 200);
   const stunden = vorher?.slots?.datum === z.datum ? [...(vorher.slots.stunden || [])] : [];
   if (slot !== null) for (const s of SLOTS) if (s.stunde <= slot && !stunden.includes(s.stunde)) stunden.push(s.stunde);
+  // "Neu bezahlt" wird nur im Tagesbericht/Buendel gezeigt und nur fortgeschrieben, wenn die Bestelldaten in diesem
+  // Lauf auswertbar waren (`bezahlt` = null: nicht lesbar; nicht angegeben: alter Aufruf, nur bestellungenSeit).
+  const bestellFort = ['tag', 'buendel'].includes(art) && bezahlt !== null;
+  const vorherGemeldet = Array.isArray(vorher?.bestellungenGemeldet) ? vorher.bestellungenGemeldet : null;
+  // Nach dem Bericht gilt jede jetzt bezahlte Nummer als gemeldet (die neuen standen gerade drin, beim ersten Lauf
+  // mit Liste zaehlen die aelteren als gemeldet). Aktuelle Nummern ans Ende, damit die Kuerzung nur Altes trifft.
+  let gemeldet = vorherGemeldet;
+  if (bestellFort && Array.isArray(bezahlt)) {
+    const aktuell = new Set(bezahlt);
+    gemeldet = [...new Set([...(vorherGemeldet || []).filter(n => !aktuell.has(n)), ...bezahlt])].slice(-GEMELDET_MAX);
+  }
   schreibeDatei(zuletztPfad(privat), `${JSON.stringify({
     am: jetzt.toISOString(),
     gesehen,
     zeilen: bekannteZeilen,
     slots: { datum: z.datum, stunden },
     // "Neu bezahlt" zaehlt ab dem letzten Tagesbericht/Buendel, nicht ab einer Sofort- oder Zusatznachricht.
-    bestellungenSeit: ['tag', 'buendel'].includes(art) ? jetzt.toISOString() : (vorher?.bestellungenSeit || vorher?.am || null),
+    bestellungenSeit: bestellFort ? jetzt.toISOString() : (vorher?.bestellungenSeit || vorher?.am || null),
+    ...(gemeldet ? { bestellungenGemeldet: gemeldet } : {}),
     tagesbericht: art === 'tag' ? z.datum : (vorher?.tagesbericht || null),
   }, null, 2)}\n`);
 }

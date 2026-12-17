@@ -58,7 +58,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const sammlung = sammle({ privat, jetzt, codexDir: env.TP_CODEX_DIR || path.join(home, '.codex') }, deps.quellen || {});
   const abschnitte = await sammleAbschnitte({ privat, jetzt }, deps.abschnitte || {});
   const zuletzt = leseZuletzt(privat);
-  const { befunde, neueBestellungen, belegZeile, dienstZustand } = bewerte(sammlung, { jetzt, zuletzt, dienstZustand: leseDienstZustand(privat) });
+  const { befunde, neueBestellungen, bezahlteBestellungen, belegZeile, dienstZustand } = bewerte(sammlung, { jetzt, zuletzt, dienstZustand: leseDienstZustand(privat) });
   // Entprellung der Dienste: der Stand wird bei jedem Lauf fortgeschrieben, nicht nur beim Senden.
   if (!trocken) schreibeDienstZustand(privat, dienstZustand);
   const entscheidung = entscheide({ jetzt, zuletzt, befunde, abschnitte, erzwingen });
@@ -78,7 +78,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     return 0;
   }
 
-  const speichern = () => schreibeZuletzt(privat, { jetzt, befunde, art: entscheidung.art, vorher: zuletzt, slot: entscheidung.slot ?? null, keys: bericht.keys, zeilen: bericht.zeilen, abschnitte });
+  const speichern = () => schreibeZuletzt(privat, { jetzt, befunde, art: entscheidung.art, vorher: zuletzt, slot: entscheidung.slot ?? null, keys: bericht.keys, zeilen: bericht.zeilen, abschnitte, bezahlt: bezahlteBestellungen });
   if (!telegram.ok) {
     ablegen({ privat, jetzt, text, melde });
     speichern();

@@ -417,6 +417,42 @@ test('schreibeZuletzt: gesehene Befunde mit Datum, Slots bis zur Stunde, Zeilen 
   assert.deepEqual(s.gesehen, { a: '2026-12-02' }, 'bekanntes bleibt, Datum des ersten Berichts');
 });
 
+test('Neu bezahlt: jede Bestellung genau einmal, auch wenn sie vor dem letzten Bericht angelegt und erst danach bezahlt oder synchronisiert wurde', () => {
+  const privat = tmp();
+  const quellen = orders => ({ ...ruhigeQuellen(), bestellungen: () => exportMit(orders) });
+  const speichern = (r, jetzt, art, vorher) => schreibeZuletzt(privat, { jetzt, befunde: r.befunde, art, vorher, slot: null, keys: [], zeilen: [], bezahlt: r.bezahlteBestellungen });
+  // 08:20, alter Stand ohne Merkliste: #1300 ist Vorkasse (noch PENDING), #1301 steht noch nicht im Export.
+  const morgen = sammeln(quellen([bestellung(1066, [klar(1)], { createdAt: vorMin(120) }), bestellung(1300, [klar(2)], { createdAt: vorMin(60), displayFinancialStatus: 'PENDING' })]), { am: vorMin(24 * 60) });
+  assert.deepEqual(morgen.neueBestellungen, ['#1066']);
+  speichern(morgen, JETZT, 'tag', { am: vorMin(24 * 60) });
+  const z1 = leseZuletzt(privat);
+  assert.deepEqual(z1.bestellungenGemeldet, ['#1066'], 'beim ersten Lauf zählen alle bezahlten als gemeldet');
+  // 14:30: #1300 ist inzwischen bezahlt, #1301 (vor 08:20 angelegt) kam mit Verzug aus dem Sync; dazu eine alte, nie gemeldete.
+  const spaeter = [
+    bestellung(1066, [klar(1)], { createdAt: vorMin(120) }),
+    bestellung(1300, [klar(2)], { createdAt: vorMin(60) }),
+    bestellung(1301, [klar(3)], { createdAt: vorMin(6) }),
+    bestellung(1200, [klar(4)], { createdAt: vorMin(40 * 24 * 60) }),
+  ];
+  const mittag = sammeln(quellen(spaeter), z1, NACHMITTAG);
+  assert.deepEqual(mittag.neueBestellungen, ['#1300', '#1301'], 'nach dem Bericht bezahlt oder synchronisiert, vorher angelegt');
+  // Unlesbare Bestelldaten schreiben nichts fort.
+  const kaputt = sammeln({ ...ruhigeQuellen(), bestellungen: () => { throw new Error('kaputt'); } }, z1, NACHMITTAG);
+  assert.equal(kaputt.bezahlteBestellungen, null);
+  speichern(kaputt, NACHMITTAG, 'buendel', z1);
+  const z2 = leseZuletzt(privat);
+  assert.deepEqual(z2.bestellungenGemeldet, ['#1066']);
+  assert.equal(z2.bestellungenSeit, z1.bestellungenSeit);
+  assert.deepEqual(sammeln(quellen(spaeter), z2, NACHMITTAG).neueBestellungen, ['#1300', '#1301'], 'kommen im nächsten lesbaren Bericht');
+  // Gemeldet: danach nie wieder.
+  speichern(mittag, NACHMITTAG, 'buendel', z2);
+  const z3 = leseZuletzt(privat);
+  assert.deepEqual(sammeln(quellen(spaeter), z3, new Date(NACHMITTAG.getTime() + 18 * 3_600_000)).neueBestellungen, []);
+  // Eine Sofort-Nachricht zeigt "Neu bezahlt" nicht und ändert die Merkliste nicht.
+  speichern(sammeln(quellen([...spaeter, bestellung(1302, [klar(5)], { createdAt: vorMin(-400) })]), z3, NACHMITTAG), NACHMITTAG, 'sofort', z3);
+  assert.deepEqual(leseZuletzt(privat).bestellungenGemeldet, z3.bestellungenGemeldet);
+});
+
 test('WhatsApp offen steht ganz oben und ist um 14 Uhr ein Anlass; leise setzt nur den Telegram-Schalter', async () => {
   const module = { bestellAssistent: FAKE.bestellAssistent, versand: null, zuschnitt: null, kunden: null, montage: null, whatsapp: { offeneFuerBericht: () => ({ zeilen: [{ zeile: 'WhatsApp von 10:42 Uhr: noch offen' }] }) } };
   const abschnitte = await sammleAbschnitte({ privat: '/nicht/benutzt', jetzt: JETZT }, { module, posteingang: () => null });

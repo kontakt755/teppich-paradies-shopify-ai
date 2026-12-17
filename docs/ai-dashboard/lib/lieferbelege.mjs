@@ -304,13 +304,15 @@ export function lieferantZurDomain(domain, { stammdaten = null, absender = {} } 
 
 /**
  * Bestellte Menge in den Einheiten der Belege (Teilmengen-Pruefung in belegvermerke.mjs): m2 aus der Massrechnung,
- * lfm aus der Einkaufsmenge der Rollenware. null = nicht belegt, dann wird nicht verglichen.
+ * lfm aus der Einkaufsmenge der Rollenware, Stueck aus der Einkaufsmenge in Stueck (Massteppich: 1 Stueck, nicht die
+ * 0,01-m2-Schritte) oder bei Ware ohne Massrechnung aus der Shopify-Menge. null = nicht belegt, dann wird nicht verglichen.
  */
 function sollMengen(p) {
   const n = typeof p.mengeBestellt === 'number' ? p.mengeBestellt : null;
   const e = p.masspruefung?.einheit;
   const lfm = p.bestellmenge?.einheit === 'lfm' && typeof p.bestellmenge.menge === 'number' ? p.bestellmenge.menge : null;
-  return { m2: n === null ? null : e === '× 0,01 m²' ? n / 100 : e === 'm²' ? n : null, lfm };
+  const stueck = /^(stueck|stk|st)$/i.test(String(p.bestellmenge?.einheit || '')) && typeof p.bestellmenge.menge === 'number' ? p.bestellmenge.menge : !e ? n : null;
+  return { m2: n === null ? null : e === '× 0,01 m²' ? n / 100 : e === 'm²' ? n : null, lfm, stueck };
 }
 
 /**

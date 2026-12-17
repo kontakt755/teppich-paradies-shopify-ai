@@ -292,7 +292,9 @@ function lageVon({ z, a, offen }, { statusAlle, rueckrufJeOrder, heute, jetzt, s
       return { spalte: 'lieferant', art: 'bestellt', schritt: `${artWort(bestellt)} kommt bis ${termin.split('-').reverse().join('.')}`, termin, alterTage: null, positionen: bestellt };
     }
     // Verzug: ab 7 Tagen ohne Wareneingang nachhaken (lib/ampel.mjs, wie im Einkauf "Je Auftrag").
-    if (ohneTermin.some(x => verzugAmpel(x.eintrag, jetzt) !== null)) return { spalte: 'wir', art: 'nachhaken', schritt: 'Nachhaken', alterTage: maxTage(ohneTermin, 'bestelltAm'), positionen: bestellt };
+    // Alter in Kalendertagen wie die Ampel (lib/kalendertage.mjs) - sonst stuende rot "13 Tage" unter der 14-Tage-Schwelle.
+    const verzugTage = ohneTermin.map(x => verzugAmpel(x.eintrag, jetzt)).filter(Boolean).map(a => a.tage ?? 0);
+    if (verzugTage.length) return { spalte: 'wir', art: 'nachhaken', schritt: 'Nachhaken', alterTage: Math.max(...verzugTage), positionen: bestellt };
     // Nennt die Auftragsbestaetigung einen Termin, ist die Position im Plan (warteAmpel 'imPlan'): sie zaehlt nicht
     // zum Alter - sonst stuende eine ruhige Bestellung mit "20 Tage" rot oben in "Wartet auf andere".
     const plan = x => { const a = warteAmpel(x.eintrag, { jetzt }); return a.grund === 'imPlan' ? a.abBis || a.termin : null; };
@@ -466,7 +468,8 @@ function ausBestellungen(quellen, k) {
         const termin = x.eintrag?.beschaffung?.liefertermin;
         const verzug = termin ? null : verzugAmpel(x.eintrag, k.jetzt);
         if (!x.p.istMuster && lieferantenStand(x.eintrag, { jetzt: k.jetzt }).abweichungen.length) sammle(abAbweichung, z.orderId, pos);
-        if (verzug) sammle(nachhaken, x.p.lieferant ?? UNGEKLAERT, { ...pos, tage, ampel: verzug });
+        // Tage aus der Ampel (Kalendertage), damit die Marke dieselbe Zahl nennt wie Stufe und Einkauf.
+        if (verzug) sammle(nachhaken, x.p.lieferant ?? UNGEKLAERT, { ...pos, tage: verzug.tage ?? tage, ampel: verzug });
         // Nur wenn die Belege geladen sind: ohne sie ist "kein Beleg" nicht belegt. Ab 2 Werktagen ohne AB
         // nachfassen (Inhaber 06.11.2026, vorher 3 Kalendertage); eine eingegangene, ungepruefte AB meldet
         // der Belegbereich ("Auftragsbestaetigung pruefen"), eine gepruefte AB beendet das Nachfassen.
