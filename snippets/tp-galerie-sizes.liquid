@@ -8,6 +8,7 @@
 {% enddoc %}
 {%- liquid
   assign faktor = 1.0
+  assign box = '100vw'
   assign teile = einstellungen.aspect_ratio_mobile | append: '' | split: '/'
   assign ratio = einstellungen.aspect_ratio | append: ''
 
@@ -24,13 +25,15 @@
     # TP (Issue 662): Hochformat (2:3) in quadratischer Box, sizes behauptete 100vw,
     # geladen wurden 832 statt ~500 px (262 KB, LCP 7,1 s).
     assign faktor = bild_verhaeltnis
+    # 05.10.2026: Diese Box ist um den Seitenrand schmaler als 100vw (354 von
+    # 412 px). Ohne den Abzug lag der Bedarf knapp ueber dem 480er-Kandidaten.
+    # Mit aspect_ratio_mobile reicht sie ueber die volle Breite (390 von 390).
+    assign box = '(100vw - 32px)'
   endif
 
-  # 05.10.2026: Die Box ist um den Seitenrand schmaler als 100vw (gemessen 354
-  # von 412 px). Ohne den Abzug lag der Bedarf knapp ueber dem 480er-Kandidaten.
   if faktor < 1
     assign faktor = faktor | round: 2
-    assign handy = 'calc((100vw - 32px) * ' | append: faktor | append: ')'
+    assign handy = 'calc(' | append: box | append: ' * ' | append: faktor | append: ')'
     assign sizes = sizes | replace_last: '100vw', handy
   endif
   echo sizes
