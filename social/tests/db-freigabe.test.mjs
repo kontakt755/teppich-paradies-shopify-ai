@@ -107,7 +107,8 @@ test('Zurueckholen: Status und Ereignis werden nur gemeinsam sichtbar, bei Fehle
   assert.equal(dazwischen, 'GEPLANT', 'ein anderer Lauf sieht den neuen Status nicht ohne das Ereignis');
   assert.equal(zweite.beitrag(b).status, 'FREIGABE');
   assert.ok(zweite.zurueckgehalten(b));
-  freigeben(db, b, { von: 'Ahmet' });
+  freigeben(beobachtet, b, { von: 'Ahmet' });
+  assert.equal(dazwischen, 'FREIGABE', 'auch die Freigabe wird erst mit ihrem Ereignis sichtbar');
   const kaputt = new Proxy(db, { get: (ziel, name) => (name === 'ereignis' ? () => { throw new Error('Platte voll'); } : ziel[name]) });
   assert.throws(() => zurueckholen(kaputt, b), /Platte voll/);
   assert.equal(zweite.beitrag(b).status, 'GEPLANT', 'zurueckgerollt');
