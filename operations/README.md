@@ -1937,6 +1937,14 @@ npm run -s belege:bank -- <kontoauszug.csv|camt053.xml|kontoauszug.pdf> # Liste 
   11.12.2026 wurden sie als „nicht mehr gefunden“ markiert und fielen aus Druck und Bankabgleich).
   `--anbieter` so waehlen, wie der Empfaenger im Kontoauszug beginnt.
 
+- **Bankumsaetze aus Lexware (seit 17.12.2026, von Hand):** Ist der letzte CSV-Export der Bank alt, liest
+  Claude in Chrome die Seiten unter Finanzen > Umsaetze (nur lesen, ab Seite 1, bis sich der Zeitraum mit dem
+  Export ueberschneidet) und legt den Seitentext als Datei ab. `npm run -s bank:lexware -- <datei> [...]`
+  vergleicht, `--schreiben` legt `bank-export/lexware_<von>_<bis>.csv` ab. Geschrieben wird nur, wenn beide
+  Seiten im gemeinsamen Zeitraum dieselben Buchungen kennen. Sammeldatei und Belegmappe nehmen daraus nur, was
+  im Bank-Export fehlt (gleicher Tag, gleicher Betrag); `belege:eingang` nutzt weiter nur den Bank-Export.
+  Grenze: Lexware nennt keine IBAN des Empfaengers und keine Umsatzart, und der laufende Tag fehlt.
+
 - **Belege-Eingang (Dropbox, halbstuendlich):** Wer eine Rechnung ohne Mail hat (Amazon, andere
   Portale), legt sie von irgendeinem Rechner in `~/Dropbox/Buchhaltung/Belege-Eingang/`, bei
   unbekanntem Anbieter in einen Unterordner mit dessen Namen (`Belege-Eingang/Amazon/` geht auch).

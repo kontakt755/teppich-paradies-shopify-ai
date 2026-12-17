@@ -39,6 +39,7 @@ import { spawnSync } from 'node:child_process';
 import { belegeOrdner, berlinTag, istPdf, istEigen } from '../lib/belege.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
 import { auszugLesen } from '../lib/belege-bank.mjs';
+import { nurFehlende } from '../lib/lexware-umsaetze.mjs';
 import { konfigPruefen, auswaehlen, painBauen, pruefliste, umsatzPdfLesen, tagPlus, mailInhalt, lastschriftFazit } from '../lib/zahlung-sammeldatei.mjs';
 import { lesePostfach, postfachPfad } from '../lib/nachfass-versand.mjs';
 import { sendeMail } from '../lib/smtp.mjs';
@@ -136,20 +137,23 @@ export function exporteHolen(ordner, iban, downloads) {
  * Mehrere Exporte ueberlappen sich: eine Buchung zaehlt so oft, wie sie in einer einzelnen Datei
  * vorkommt, nie doppelt. Liegt zwischen zwei Exporten eine Luecke, fehlen dort vielleicht
  * Zahlungen: dann ist der Auszug nicht vollstaendig.
+ * Umsaetze aus Lexware (Spalte „Quelle“) ergaenzen nur, was in keinem Export der Bank steht.
  */
 export function exporteZusammenfuehren(jeDatei) {
   const schluessel = b => [b.datum, b.betrag, b.name, b.iban, b.zweck].join('|');
   const genommen = new Map();
   const buchungen = [];
+  const ausLexware = [];
   for (const liste of jeDatei) {
     const hier = new Map();
     for (const b of liste) {
       const k = schluessel(b);
       const n = (hier.get(k) || 0) + 1;
       hier.set(k, n);
-      if (n > (genommen.get(k) || 0)) { genommen.set(k, n); buchungen.push(b); }
+      if (n > (genommen.get(k) || 0)) { genommen.set(k, n); (b.quelle === 'Lexware' ? ausLexware : buchungen).push(b); }
     }
   }
+  buchungen.push(...nurFehlende(ausLexware, buchungen));
   const spannen = jeDatei.filter(l => l.length).map(l => l.map(b => b.datum).sort()).map(d => [d[0], d.at(-1)]).sort((a, b) => a[0].localeCompare(b[0]));
   // Gebucht wird nur an Banktagen: Luecke erst, wenn ein Werktag zwischen zwei Exporten fehlt.
   // shortcut: der CSV-Export nennt keinen Zeitraum, also zaehlen Buchungstage. Ein Feiertag oder ein Werktag ohne
