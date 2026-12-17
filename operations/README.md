@@ -1942,7 +1942,7 @@ npm run -s belege:bank -- <kontoauszug.csv|camt053.xml|kontoauszug.pdf> # Liste 
   Export ueberschneidet) und legt den Seitentext als Datei ab. `npm run -s bank:lexware -- <datei> [...]`
   vergleicht, `--schreiben` legt `bank-export/lexware_<von>_<bis>.csv` ab. Geschrieben wird nur, wenn beide
   Seiten im gemeinsamen Zeitraum dieselben Buchungen kennen. Sammeldatei und Belegmappe nehmen daraus nur, was
-  im Bank-Export fehlt (gleicher Tag, gleicher Betrag); `belege:eingang` nutzt weiter nur den Bank-Export.
+  im Bank-Export fehlt (Tag, Betrag, Name und Zweck); Widersprüchliches sperrt den Abgleich; `belege:eingang` nutzt weiter nur den Bank-Export.
   Grenze: Lexware nennt keine IBAN des Empfaengers und keine Umsatzart, und der laufende Tag fehlt.
 
 - **Belege-Eingang (Dropbox, halbstuendlich):** Wer eine Rechnung ohne Mail hat (Amazon, andere

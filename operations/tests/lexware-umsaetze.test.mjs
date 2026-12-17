@@ -48,7 +48,7 @@ const bank = [
   { datum: '2026-12-11', betrag: 200, name: 'KUNDE A', iban: 'DE1', zweck: 'RE3000 End-to-End' },
   { datum: '2026-12-10', betrag: -50, name: 'LIEFERANT B GMBH', iban: 'DE2', zweck: 'RG 5 Mandat' },
   { datum: '2026-12-10', betrag: -50, name: 'LIEFERANT B GMBH', iban: 'DE2', zweck: 'RG 6 Mandat' },
-  { datum: '2026-12-09', betrag: 10, name: 'KUNDE C', iban: '', zweck: 'x' },
+  { datum: '2026-12-09', betrag: 10, name: '', iban: '', zweck: 'RE2999 End-to-End' },
   { datum: '2026-12-09', betrag: 99, name: 'vor der ersten Lexware-Zeile', iban: '', zweck: 'x' },
 ];
 
@@ -92,20 +92,32 @@ test('gleich hohe Zahlungen: die zweite geht in keiner Reihenfolge verloren (Cod
 test('gleich hohe Zahlungen ohne eindeutigen Zweck sperren und behalten alles', () => {
   const faelle = [
     [[b('A', 'ganz anderer Text')], [b('A', 'RE 1001', 'Lexware'), b('B', 'RE 2002', 'Lexware')]],
-    [[b('A', '')], [b('A', '', 'Lexware'), b('B', '', 'Lexware')]],
-    // „RE 1001 2026“ enthaelt ohne Leerzeichen auch „RE 10012“: nicht eindeutig.
-    [[b('A', 'RE 1001 2026')], [b('A', 'RE 1001', 'Lexware'), b('B', 'RE 10012', 'Lexware')]],
+    // Bank ohne Namen: „RE 1001 2026“ enthaelt ohne Leerzeichen auch „RE 10012“.
+    [[b('', 'RE 1001 2026')], [b('A', 'RE 1001', 'Lexware'), b('B', 'RE 10012', 'Lexware')]],
+    [[b('', 'RE 1001')], [b('B', 'RE 1001', 'Lexware'), b('A', 'RE 1001', 'Lexware')]],
+    // Gleiche Anzahl, aber ein anderer Umsatz (Codex P1, Runde 2).
+    [[b('A', 'RE 1001')], [b('B', 'RE 2002', 'Lexware')]],
+    [[b('A', 'RE 1001')], [b('A', 'RE 2002', 'Lexware')]],
   ];
   for (const [bankListe, lex] of faelle) {
     for (const r of beide(bankListe, lex)) {
       assert.match(r.luecke, /nicht eindeutig/);
-      assert.ok(r.buchungen.some(x => x.name === 'B'));
+      assert.equal(r.buchungen.length, bankListe.length + lex.length);
+    }
+  }
+});
+
+test('gleicher Zweck, anderer Empfaenger: beide bleiben, ohne Sperre (Codex P1, Runde 2)', () => {
+  for (const lex of [[b('B', 'RE 1001', 'Lexware'), b('A', 'RE 1001', 'Lexware')], [b('A', 'RE 1001', 'Lexware'), b('B', 'RE 1001', 'Lexware')]]) {
+    for (const r of beide([b('A', 'RE 1001')], lex)) {
+      assert.deepEqual(r.buchungen.map(x => x.name).sort(), ['A', 'B']);
+      assert.equal(r.luecke, null);
     }
   }
 });
 
 test('zwei voellig gleiche Zeilen in Lexware, eine bei der Bank: eine kommt dazu', () => {
-  for (const r of beide([b('PayPal', 'x')], [b('PayPal', 'PP', 'Lexware'), b('PayPal', 'PP', 'Lexware')])) {
+  for (const r of beide([b('PayPal', 'PP Mandat')], [b('PayPal', 'PP', 'Lexware'), b('PayPal', 'PP', 'Lexware')])) {
     assert.equal(r.buchungen.length, 2);
     assert.equal(r.luecke, null);
   }

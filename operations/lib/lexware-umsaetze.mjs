@@ -62,7 +62,16 @@ const gruppen = (liste) => {
   return raus;
 };
 const zeichen = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9ÄÖÜ]/g, '');
-const text = b => zeichen(b.zweck);
+const kennung = b => `${zeichen(b.name)}|${zeichen(b.zweck)}`;
+
+/**
+ * Kann die Lexware-Zeile `x` die Bankzeile `b` sein? Gemessen am 17.12.2026 an 64 Paaren: der Name passt
+ * immer (bei Eingaengen laesst ihn die Bank leer), der Zweck der Bank enthaelt den aus Lexware.
+ */
+function vereinbar(x, b) {
+  const [xn, bn, xz, bz] = [x.name, b.name, x.zweck, b.zweck].map(zeichen);
+  return (!bn || xn.startsWith(bn) || bn.startsWith(xn)) && (xz ? bz.includes(xz) : !bz);
+}
 
 /** Was in `a` ueber die Zahl gleicher Buchungen (Tag und Betrag) in `b` hinausgeht. Nur zum Zaehlen. */
 const ueberzaehlig = (a, b) => {
@@ -71,33 +80,29 @@ const ueberzaehlig = (a, b) => {
 };
 
 /**
- * Umsaetze aus Lexware, die im Bank-Export fehlen. Beide schreiben Namen und Zweck verschieden, deshalb
- * zaehlen Buchungstag und Betrag. Kennt Lexware davon mehr als die Bank (zwei gleich hohe Zahlungen am Tag
- * des Exports), entscheidet der Zweck, welche schon da ist. Ist das nicht eindeutig, wird nicht geraten:
- * eine verschluckte Zahlung koennte eine bezahlte Rechnung wieder als offen zeigen. Der Tag steht dann in
- * `mehrdeutig` und sperrt den Abgleich.
+ * Umsaetze aus Lexware, die im Bank-Export fehlen. Dieselbe Buchung ist es nur, wenn Tag, Betrag, Name und
+ * Zweck zusammenpassen. Passt eine Bankzeile zu verschiedenen Lexware-Zeilen oder widersprechen sich zwei
+ * gleich hohe Umsaetze eines Tages, wird nicht geraten: eine verschluckte Zahlung koennte eine bezahlte
+ * Rechnung wieder als offen zeigen. Dann bleibt alles stehen, und der Tag in `mehrdeutig` sperrt den Abgleich.
  * @returns {{ fehlt: object[], mehrdeutig: string[] }}
  */
 export function nurFehlende(lexware, bank) {
   const da = gruppen(bank);
   const fehlt = [];
-  const mehrdeutig = [];
+  const mehrdeutig = new Set();
   for (const [k, liste] of gruppen(lexware)) {
-    const gegen = da.get(k) || [];
-    if (liste.length <= gegen.length) continue;
     const rest = [...liste];
-    let klar = true;
-    for (const b of gegen) {
-      const treffer = rest.filter(x => text(x).length >= 4 && text(b).includes(text(x)));
-      if (new Set(treffer.map(text)).size !== 1) { klar = false; break; }
-      rest.splice(rest.indexOf(treffer[0]), 1);
+    let nurBank = 0;
+    let unklar = false;
+    for (const b of da.get(k) || []) {
+      const passend = new Set(liste.filter(x => vereinbar(x, b)).map(kennung));
+      if (passend.size > 1) unklar = true;
+      const n = rest.findIndex(x => passend.has(kennung(x)));
+      if (n >= 0) rest.splice(n, 1); else nurBank += 1;
     }
-    // Lauter gleiche Zeilen: egal, welche davon schon da ist.
-    if (!klar && new Set(liste.map(x => `${zeichen(x.name)}|${text(x)}`)).size === 1) { klar = true; rest.splice(0, rest.length, ...liste.slice(gegen.length)); }
-    if (klar) fehlt.push(...rest);
-    else { mehrdeutig.push(liste[0].datum); fehlt.push(...liste); }
+    if (unklar || (rest.length && nurBank)) { mehrdeutig.add(liste[0].datum); fehlt.push(...liste); } else fehlt.push(...rest);
   }
-  return { fehlt, mehrdeutig: [...new Set(mehrdeutig)].sort() };
+  return { fehlt, mehrdeutig: [...mehrdeutig].sort() };
 }
 
 /**
