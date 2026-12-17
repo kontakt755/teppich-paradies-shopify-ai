@@ -1,0 +1,61 @@
+{
+  "id": "RAT-TB-038",
+  "handle": "teppichboden-druckstellen-moebel",
+  "title": "Druckstellen im Teppichboden: Vermeiden und mildern",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Fehler vermeiden"
+  ],
+  "cluster": "teppichboden/probleme",
+  "parent": "ratgeber-teppichboden",
+  "intent": "problem",
+  "frage": "Gehen Druckstellen von Möbeln wieder raus?",
+  "begriff": "teppichboden druckstellen",
+  "nebenfragen": [
+    "Warum entstehen Druckstellen?",
+    "Gehen Druckstellen wieder raus?",
+    "Wie vermeide ich Druckstellen?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "teppichboden-pflegen-und-flecken-entfernen",
+    "schlinge-oder-velours",
+    "teppichfliesen-im-buero"
+  ],
+  "naechster_schritt": "teppichboden-pflegen-und-flecken-entfernen",
+  "lexikon": [],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Machart und technische Daten je Produkt im Shop",
+      "url": "/collections/teppichboden"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-15",
+    "grund": "Produktangaben und Sortiment aendern sich mit dem Angebot"
+  },
+  "expert_input": [],
+  "excerpt": "Warum Möbel Druckstellen im Flor hinterlassen, was beim Mildern hilft und wie Untersetzer und Umstellen sie vermeiden.",
+  "seo": {
+    "title": "Druckstellen im Teppichboden: vermeiden und mildern",
+    "description": "Druckstellen von Möbeln im Teppichboden: Warum sie entstehen, was beim Aufrichten des Flors hilft und wie Sie sie vermeiden."
+  },
+  "metafields": {
+    "kurzantwort": "Druckstellen entstehen, wenn Möbel den Flor dauerhaft zusammendrücken. Ob sie sich zurückbilden, hängt vom Produkt ab. Versetzen Sie das Möbel, richten Sie den Flor vorsichtig auf und setzen Sie künftig Untersetzer unter schwere Möbel.",
+    "art": "Pflege",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster"
+    ],
+    "kollektion": "teppichboden",
+    "zubehoer_kollektion": "zubehoer-verlegeband",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

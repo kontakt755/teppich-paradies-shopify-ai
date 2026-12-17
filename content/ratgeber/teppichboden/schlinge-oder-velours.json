@@ -1,0 +1,64 @@
+{
+  "id": "RAT-TB-036",
+  "handle": "schlinge-oder-velours",
+  "title": "Schlinge oder Velours: Unterschied, Optik und Eignung",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "teppichboden/auswahl",
+  "parent": "ratgeber-teppichboden",
+  "intent": "kaufberatung",
+  "frage": "Was ist der Unterschied zwischen Schlinge und Velours?",
+  "begriff": "schlinge oder velours",
+  "nebenfragen": [
+    "Was ist der Unterschied zwischen Schlinge und Velours?",
+    "Welche Machart hält länger?",
+    "Fallen Fußspuren bei Schlinge weniger auf?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "nutzungsklassen-teppichboden",
+    "welcher-teppichboden-fuer-welchen-raum",
+    "teppichboden-flur"
+  ],
+  "naechster_schritt": "welcher-teppichboden-fuer-welchen-raum",
+  "lexikon": [
+    "schlinge",
+    "velours"
+  ],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Machart und technische Daten je Produkt im Shop",
+      "url": "/collections/teppichboden"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-15",
+    "grund": "Produktangaben und Sortiment aendern sich mit dem Angebot"
+  },
+  "expert_input": [],
+  "excerpt": "Bei Schlinge sind die Garnschlaufen geschlossen, bei Velours aufgeschnitten: der Unterschied in Optik, Eignung und Auswahl.",
+  "seo": {
+    "title": "Schlinge oder Velours: Unterschied und Auswahl",
+    "description": "Schlinge oder Velours? Der Unterschied in Oberfläche und Optik, wann welche Machart passt und warum die Nutzungsklasse mehr zählt."
+  },
+  "metafields": {
+    "kurzantwort": "Bei Schlingenware sind die Garnschlaufen geschlossen, bei Velours aufgeschnitten. Schlinge wirkt strukturiert und zeigt Fußspuren wenig, Velours dicht und ebenmäßig. Wie belastbar ein Boden ist, sagt die Nutzungsklasse des einzelnen Produkts, nicht die Machart.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster"
+    ],
+    "kollektion": "teppichboden",
+    "zubehoer_kollektion": "zubehoer-verlegeband",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}
