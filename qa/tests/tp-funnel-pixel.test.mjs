@@ -220,3 +220,28 @@ test('interne Sitzung: tp_bestellung_typ und sample_order tragen intern, sonst n
   assert.ok(lauf2(true).length === 2 && lauf2(true).every((a) => a[2].intern === '1'));
   assert.ok(lauf2(false).every((a) => a[2].intern === undefined));
 });
+
+// Issue 2996/3009: ein Klick auf einen Massteppich legt mehrere Zeilen an, gezaehlt wird nur die Hauptposition.
+test('tp_haupt_in_warenkorb: nur Hauptposition, ohne Service und Muster, mit intern', () => {
+  const handler = {};
+  const el = { parentNode: { insertBefore() {} } };
+  const ctx = {
+    document: { createElement: () => ({}), head: { appendChild() {} }, getElementsByTagName: () => [el] },
+    init: { customerPrivacy: {}, context: { document: { location: { href: 'https://x/' } } } },
+    analytics: { subscribe: (n, fn) => { handler[n] = fn; } },
+  };
+  ctx.window = ctx;
+  vm.runInNewContext(quelle, ctx);
+  const legen = (type, title, sku, quantity = 1) => handler.product_added_to_cart({
+    data: { cartLine: { quantity, merchandise: { sku, product: { id: '1', title, type } } } },
+    context: { document: { location: { href: 'https://x/p' } } },
+  });
+  legen('Teppich nach Maß', 'Testteppich', 'T-1', 540);
+  for (const t of ['Kettelservice', 'Formzuschlag', 'Fertigungspauschale Wunschmaß', 'Einfassung der Schnittkanten (Läufer)']) legen('Service', t, null, 460);
+  legen('Musterservice', 'Muster', 'M-X');
+  handler.product_added_to_cart({ data: { cartLine: null }, context: { document: { location: { href: 'https://x/p' } } } });
+  handler.tp_intern_sitzung({ customData: { wert: '1' } });
+  legen('Teppichboden', 'Testboden', 'B-1');
+  const ev = Array.from(ctx.dataLayer, (a) => Array.from(a)).filter((a) => a[1] === 'tp_haupt_in_warenkorb').map((a) => a[2]);
+  assert.deepEqual(ev.map((e) => [e.item_id, e.intern, 'quantity' in e]), [['T-1', undefined, false], ['B-1', '1', false]]);
+});

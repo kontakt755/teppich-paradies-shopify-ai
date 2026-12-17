@@ -64,7 +64,7 @@ Besuch -> Produkt angesehen -> Farbe gewaehlt -> Masse eingegeben
 | `tp_bodenwissen_lexikon` | Aufklappen eines Fachbegriffs (`summary` ueber `[data-tp-bw-lexikon]`) oder Sprung in der Lexikon-Navigation | `page`, `begriff`, `von` (`produkt`\|`ratgeber`\|`lexikon`) | Ratgeber |
 | `tp_bodenwissen_rechner` | erster Klick auf `[data-berechnen]` im Bedarfsrechner, einmal je Seitenaufruf | `page`, `rechner` | Ratgeber |
 
-`tp_haupt_in_warenkorb` (Custom Pixel, aus `product_added_to_cart`): zaehlt nur die Hauptposition, ohne Kettelservice, Formzuschlag und Muster, Menge immer 1; fuer Quoten statt dem `add_to_cart` der Google-App (zaehlt je Zeile, Menge in cm).
+`tp_haupt_in_warenkorb` (Custom Pixel, aus `product_added_to_cart`): zaehlt nur die Hauptposition, ohne Muster und ohne Produkttyp `Service` (Kettelservice, Formzuschlag, Wunschmass-Pauschale, Laeufer-Einfassung), ohne Menge; fuer Quoten statt dem `add_to_cart` der Google-App (zaehlt je Zeile, Menge in cm).
 
 Alle `tp_`-Ereignisse tragen `intern: '1'`, wenn das Geraet einmal `?tp_intern=1` aufgerufen hat
 (eigene Testsitzungen, #3009; `?tp_intern=0` hebt es auf). In GA4 danach filtern.
