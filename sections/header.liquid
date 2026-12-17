@@ -435,6 +435,8 @@
       endfor
     -%}
     {% if tp_schema_profile != '' %}"sameAs": [{{ tp_schema_profile }}],{% endif %}
+    {%- comment -%} hasMap: Link auf das Google-Unternehmensprofil (Audit lokales SEO) {%- endcomment -%}
+    {% if settings.tp_google_profil != blank %}"hasMap": {{ settings.tp_google_profil | strip | json }},{% endif %}
     "priceRange": "€€"
   }
 </script>
