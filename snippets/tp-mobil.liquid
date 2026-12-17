@@ -226,8 +226,17 @@
      Solange das Banner steht, haelt scroll-padding per Tab angesprungene
      Ziele unter der Leiste (Audit 07.12., B14). */
   @media screen and (max-width: 480px) {
-    html:has(#shopify-pc__banner[style*="block"]) {
-      scroll-padding-top: 136px;
+    /* Am Handy scrollt das Banner mit der Seite weg (Rundgang 17.12., Befund 7):
+       fest oben verdeckte es Logo, Suche und Warenkorb, solange nicht
+       entschieden war. absolute statt fixed, der Body hat Platz in Bannerhoehe
+       (gemessen 135 px bei 390 px Breite). Nur Position, Text und Knoepfe
+       bleiben. */
+    #shopify-pc__banner.shopify-pc__banner__dialog {
+      position: absolute !important;
+    }
+
+    body:has(#shopify-pc__banner[style*="block"]) {
+      padding-top: 136px;
     }
 
     #shopify-pc__banner.shopify-pc__banner__dialog {
