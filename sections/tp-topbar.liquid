@@ -4,7 +4,80 @@
   auf dem Telefon nur die erste. Keine Versandkosten-Zusage: die Regel ist offen.
 {%- endcomment -%}
 
-<div class="tp-tb" role="region" aria-label="Vorteile">
+{%- liquid
+  comment
+    Saison-Effekt: kleine Canvas-Animation hinter dem Text (Skript assets/tp-saison-NAME.js, nur der aktive Anlass wird geladen), ohne eigenen Text.
+    auto, in dieser Reihenfolge: 30.12.-01.01. Silvester (Feuerwerk) · 23.-26.12. Weihnachten (Sterne) ·
+    30.-31.10. Halloween (Fledermaeuse) · 13.-14.02. Valentinstag (Herzen) · Karfreitag bis Ostermontag
+    Ostern (Eier, wird jedes Jahr berechnet) · sonst nach Monat: Dez-Feb Schnee, Maerz-Mai Blueten,
+    Juni-Aug Schmetterlinge, Sep-Nov Blaetter. Aus bei "Bewegung reduzieren" und per Einstellung "aus".
+  endcomment
+  assign tp_tb_saison = section.settings.saison
+  assign tp_tb_monat = 'now' | date: '%-m' | plus: 0
+  assign tp_tb_md = 'now' | date: '%m%d' | plus: 0
+  if tp_tb_saison == 'auto'
+    assign tp_tb_saison = ''
+    assign tp_tb_y = 'now' | date: '%Y' | plus: 0
+    assign tp_o_a = tp_tb_y | modulo: 19
+    assign tp_o_b = tp_tb_y | divided_by: 100 | floor
+    assign tp_o_c = tp_tb_y | modulo: 100
+    assign tp_o_d = tp_o_b | divided_by: 4 | floor
+    assign tp_o_e = tp_o_b | modulo: 4
+    assign tp_o_f = tp_o_b | plus: 8 | divided_by: 25 | floor
+    assign tp_o_g = tp_o_b | minus: tp_o_f | plus: 1 | divided_by: 3 | floor
+    assign tp_o_h = tp_o_a | times: 19 | plus: tp_o_b | minus: tp_o_d | minus: tp_o_g | plus: 15 | modulo: 30
+    assign tp_o_i = tp_o_c | divided_by: 4 | floor
+    assign tp_o_k = tp_o_c | modulo: 4
+    assign tp_o_l = tp_o_e | times: 2 | plus: 32 | plus: tp_o_i | plus: tp_o_i | minus: tp_o_h | minus: tp_o_k | modulo: 7
+    assign tp_o_h11 = tp_o_h | times: 11
+    assign tp_o_l22 = tp_o_l | times: 22
+    assign tp_o_m = tp_o_a | plus: tp_o_h11 | plus: tp_o_l22 | divided_by: 451 | floor
+    assign tp_o_m7 = tp_o_m | times: 7
+    assign tp_o_t = tp_o_h | plus: tp_o_l | minus: tp_o_m7 | plus: 114
+    assign tp_o_mon = tp_o_t | divided_by: 31 | floor
+    assign tp_o_tag = tp_o_t | modulo: 31 | plus: 1
+    assign tp_o_tag2 = tp_o_tag | prepend: '0' | slice: -2, 2
+    assign tp_o_datum = tp_tb_y | append: '-0' | append: tp_o_mon | append: '-' | append: tp_o_tag2
+    assign tp_o_tag_im_jahr = tp_o_datum | date: '%j' | plus: 0
+    assign tp_heute_im_jahr = 'now' | date: '%j' | plus: 0
+    assign tp_o_diff = tp_heute_im_jahr | minus: tp_o_tag_im_jahr
+    if tp_tb_md == 1231 or tp_tb_md == 1230 or tp_tb_md == 101
+      assign tp_tb_saison = 'silvester'
+    elsif tp_tb_md >= 1223 and tp_tb_md <= 1226
+      assign tp_tb_saison = 'weihnachten'
+    elsif tp_tb_md == 1030 or tp_tb_md == 1031
+      assign tp_tb_saison = 'halloween'
+    elsif tp_tb_md == 213 or tp_tb_md == 214
+      assign tp_tb_saison = 'valentin'
+    elsif tp_o_diff >= -2 and tp_o_diff <= 1
+      assign tp_tb_saison = 'ostern'
+    elsif tp_tb_monat == 12 or tp_tb_monat <= 2
+      assign tp_tb_saison = 'winter'
+    elsif tp_tb_monat >= 3 and tp_tb_monat <= 5
+      assign tp_tb_saison = 'fruehling'
+    elsif tp_tb_monat >= 6 and tp_tb_monat <= 8
+      assign tp_tb_saison = 'sommer'
+    else
+      assign tp_tb_saison = 'herbst'
+    endif
+  endif
+  if tp_tb_saison == 'aus'
+    assign tp_tb_saison = ''
+  endif
+-%}
+<div class="tp-tb{% if tp_tb_saison != blank %} tp-tb--{{ tp_tb_saison }}{% endif %}" role="region" aria-label="Vorteile">
+  {%- if tp_tb_saison != blank -%}
+    <div class="tp-tb__saison tp-tb__saison--{{ tp_tb_saison }}" aria-hidden="true"></div>
+    {%- comment -%} Animation: ein kleines Canvas-Skript, nur fuer den aktiven Anlass, nicht bei "Daten sparen". {%- endcomment -%}
+    <script>
+      if (!matchMedia('(prefers-reduced-data: reduce)').matches) {
+        var s = document.createElement('script');
+        s.src = {{ 'tp-saison-' | append: tp_tb_saison | append: '.js' | asset_url | json }};
+        s.defer = true;
+        document.head.appendChild(s);
+      }
+    </script>
+  {%- endif -%}
   <div class="tp-s-wrap tp-tb__wrap">
     {%- liquid
       assign tp_tb_aktion = ''
@@ -55,6 +128,38 @@
 </div>
 
 {% stylesheet %}
+  /* Saison-Ebene (Grundlage fuer alle Anlaesse): liegt HINTER dem Text (z-index 0, Text-Wrapper z-index 1), klickt nicht.
+     Grosse Formen nur oben (0-14 px) oder unten (ab 38 px); was durch die Textzeile zieht, blendet die Maske dort auf 35 % ab.
+     Nur transform/opacity, Desktop hoechstens 40 Animationen, Handy 14 (Klasse tp-tb__nd = nur Desktop).
+     Aus bei "Bewegung reduzieren" und "Daten sparen". Farben ueber Kurzvariablen aus den Shop-Tokens. */
+  .tp-tb { position: relative; overflow: hidden; }
+  .tp-tb__wrap { position: relative; z-index: 1; }
+  .tp-tb--winter { --s1: var(--tp-saison-bg-winter, #172a43); --s2: var(--tp-saison-eis, #bfe3ff); }
+  .tp-tb--weihnachten { --s1: var(--tp-saison-bg-weihnachten, #3a1519); --s2: var(--tp-saison-gold, #e6b13c); }
+  .tp-tb--silvester { --s1: var(--tp-saison-bg-silvester, #0f1733); --s2: var(--tp-saison-violett, #8d6bc4); }
+  .tp-tb--halloween { --s1: var(--tp-saison-bg-halloween, #25133a); --s2: var(--tp-saison-orange, #d9731f); }
+  .tp-tb--herbst { --s1: var(--tp-saison-bg-herbst, #3d2412); --s2: var(--tp-saison-orange, #d9731f); }
+  .tp-tb--fruehling { --s1: var(--tp-saison-bg-fruehling, #1f3b2d); --s2: var(--tp-saison-rosa, #f4b6c4); }
+  .tp-tb--sommer { --s1: var(--tp-saison-bg-sommer, #0f3a46); --s2: var(--tp-saison-gold, #e6b13c); }
+  .tp-tb--ostern { --s1: var(--tp-saison-bg-ostern, #2b2a4c); --s2: var(--tp-saison-rosa, #f4b6c4); }
+  .tp-tb--valentin { --s1: var(--tp-saison-bg-valentin, #3b1521); --s2: var(--tp-saison-rosa, #f4b6c4); }
+  /* Nachthimmel oben, heller Horizont unten; hinter der Textzeile bleibt es dunkel (weiss > 7:1) */
+  .tp-tb.tp-tb--winter, .tp-tb.tp-tb--weihnachten, .tp-tb.tp-tb--silvester, .tp-tb.tp-tb--halloween, .tp-tb.tp-tb--herbst,
+  .tp-tb.tp-tb--fruehling, .tp-tb.tp-tb--sommer, .tp-tb.tp-tb--ostern, .tp-tb.tp-tb--valentin {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--s1) 72%, #000) 0%, var(--s1) 58%, color-mix(in srgb, var(--s1) 74%, var(--s2)) 100%); }
+  .tp-tb[class*="tp-tb--"] .tp-tb__wrap { min-height: 60px; }
+  .tp-tb__saison ~ .tp-tb__wrap { text-shadow: 0 1px 2px rgba(0, 0, 0, .55), 0 0 9px rgba(0, 0, 0, .4); }
+  .tp-tb__saison ~ .tp-tb__wrap .tp-tb__badge { text-shadow: none; }
+  .tp-tb__saison { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; z-index: 0; overflow: hidden; contain: layout paint style;
+    --gold: var(--tp-saison-gold, #e6b13c); --rosa: var(--tp-saison-rosa, #f4b6c4); --eis: var(--tp-saison-eis, #bfe3ff); --rot: var(--tp-saison-rot, #c23b22);
+    --rot2: color-mix(in srgb, var(--tp-saison-rot, #c23b22) 75%, #fff); --orange: var(--tp-saison-orange, #d9731f); --braun: var(--tp-saison-braun, #9a6330);
+    --violett: var(--tp-saison-violett, #8d6bc4); --aurora: var(--tp-saison-aurora, #5fe0b0); --mond: var(--tp-saison-mond, #f3ead2);
+    --dunkel: color-mix(in srgb, var(--s1) 45%, #000); }
+  @media (prefers-reduced-data: reduce) { .tp-tb__saison { display: none; } }
+  @media (max-width: 767px) {
+    .tp-tb[class*="tp-tb--"] .tp-tb__wrap { min-height: 50px; }
+    .tp-tb__saison .tp-tb__nd { display: none; }
+  }
   .tp-tb { background: var(--tp-ink, #1d1a17); color: #fff; font-size: var(--tp-fs-sm); }
   .tp-tb__wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; }
   .tp-tb__list { list-style: none; margin: 0; padding: 0; display: flex; gap: 28px; min-width: 0; }
@@ -82,6 +187,9 @@
     .tp-tb__wrap { justify-content: center; min-height: 32px; }
     .tp-tb__item:not(:first-child), .tp-tb__tel { display: none; }
   }
+
+  /* Canvas-Ebene der Saison-Animation (das Skript legt das <canvas> hier an) */
+  .tp-tb__saison canvas { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; display: block; }
 {% endstylesheet %}
 
 {% schema %}
@@ -92,6 +200,20 @@
     { "type": "text", "id": "telefon", "label": "Telefon (fuer tel:-Link)", "default": "03301 573 37 20" },
     { "type": "text", "id": "telefon_anzeige", "label": "Telefon, wie angezeigt", "default": "03301 573 37 20" },
     { "type": "text", "id": "zeiten", "label": "Oeffnungszeiten (nur ab 1600 px, nicht waehrend einer Aktion)", "default": "Mo–Fr 8:30–18 · Sa 8:30–14:30" },
+    { "type": "select", "id": "saison", "label": "Saison-Effekt (dezente Bewegung in der Leiste)", "default": "auto",
+      "options": [
+        { "value": "auto", "label": "Automatisch nach Datum und Feiertag" },
+        { "value": "winter", "label": "Winter: Schnee" },
+        { "value": "fruehling", "label": "Fruehling: Blueten" },
+        { "value": "herbst", "label": "Herbst: Blaetter" },
+        { "value": "silvester", "label": "Silvester: Feuerwerk" },
+        { "value": "weihnachten", "label": "Weihnachten: funkelnde Sterne" },
+        { "value": "ostern", "label": "Ostern: bunte Eier" },
+        { "value": "valentin", "label": "Valentinstag: Herzen" },
+        { "value": "halloween", "label": "Halloween: Fledermaeuse" },
+        { "value": "sommer", "label": "Sommer: Schmetterlinge" },
+        { "value": "aus", "label": "Aus" }
+      ] },
     { "type": "checkbox", "id": "aktion_zeigen", "label": "Laufende Aktion (Aktion (TP)) automatisch vorn zeigen", "default": false }
   ],
   "blocks": [
