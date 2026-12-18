@@ -1223,6 +1223,50 @@ window.tpRwcInit = function (tpRcCfg) {
     bahnenHint.appendChild(eins);
   }
 
+  // Entwurf w-761: haeufige Laengen zum Antippen, mit Gesamtpreis. Nur
+  // Anzeige und Eingabehilfe: Der Tipp schreibt die Laenge ins Feld, den
+  // Warenkorb-Preis rechnet weiter der Rechner (root.tpRwcPreis, Aktion wie
+  // in der Preisbox). Ohne Preis (nicht lieferbar, Angebotsware) keine Chips.
+  var schnellBox = root.querySelector('[data-laengen-schnell]');
+  var SCHNELL_CM = [300, 400, 500, 600];
+  function updateSchnell(w, raum, wErr) {
+    if (!schnellBox) return;
+    var minCm = Math.max(100, MIN_BESTELL_CM || 0);
+    var offen = !(w > 0) || !!wErr || lengthInput.readOnly || lengthInput.disabled ||
+      !target || !target.available || target.quote_only || target.rest_raum;
+    var liste = offen ? [] : SCHNELL_CM.filter(function (cm) { return cm >= minCm && cm <= MAX_LENGTH_CM; });
+    while (schnellBox.firstChild) schnellBox.removeChild(schnellBox.firstChild);
+    var aktuell = getEffectiveLengthCm();
+    var gesetzt = 0;
+    liste.forEach(function (cm) {
+      var preis = root.tpRwcPreis(raum ? 'raum' : 'meter', w, cm);
+      if (!(preis > 0)) return;
+      if (aktionProzent > 0) {
+        var qty = cmExact ? roundedHundredthsQty(w, cm) : Math.ceil((w * cm) / 10000);
+        preis -= Math.round(qty * aktionAbzugJe(Math.round(parseFloat(target.price)))) / 100;
+      }
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tp-rwc-schnell__chip';
+      b.setAttribute('aria-pressed', aktuell === cm ? 'true' : 'false');
+      var l = document.createElement('span');
+      l.className = 'tp-rwc-schnell__laenge';
+      l.textContent = (cm / 100).toLocaleString('de-DE') + '\u00a0m';
+      var pr = document.createElement('span');
+      pr.className = 'tp-rwc-schnell__preis';
+      pr.textContent = fmt(preis) + '\u00a0€';
+      b.appendChild(l);
+      b.appendChild(pr);
+      b.addEventListener('click', function () {
+        lengthInput.value = String(cm);
+        lengthInput.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      schnellBox.appendChild(b);
+      gesetzt++;
+    });
+    schnellBox.hidden = gesetzt === 0;
+  }
+
   function calculate() {
     // Die Freigabe fuer ein zweites Stueck desselben Masses gilt nur, solange
     // der Hinweis dazu steht - jede neue Eingabe fragt wieder nach.
@@ -1322,6 +1366,7 @@ window.tpRwcInit = function (tpRcCfg) {
     }
     updateEinfassChips();
     updateMuster();
+    updateSchnell(w, raum, wErr);
 
     if (blocked) {
       errStock.hidden = true;
