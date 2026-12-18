@@ -441,15 +441,14 @@
     width: 100%;
     height: 120px;
     max-width: 100%;
-    border: 2px solid #1d6b47;
+    border: 2px solid var(--tp-ink, #1d1a17);
     border-radius: 8px;
-    background: linear-gradient(135deg, rgba(29, 107, 71, 0.14), rgba(29, 107, 71, 0.04));
-    box-shadow: 0 4px 14px rgba(29, 107, 71, 0.18);
+    background: #f3ede4;
     transition: width .2s ease, height .2s ease;
   }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-piece--dielen {
-    background-color: rgba(29, 107, 71, 0.06);
-    background-image: repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--tp-diele, 10px) - 1px), rgba(29, 107, 71, 0.38) calc(var(--tp-diele, 10px) - 1px), rgba(29, 107, 71, 0.38) var(--tp-diele, 10px));
+    background-color: #f3ede4;
+    background-image: repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--tp-diele, 10px) - 1px), rgba(29, 26, 23, 0.28) calc(var(--tp-diele, 10px) - 1px), rgba(29, 26, 23, 0.28) var(--tp-diele, 10px));
   }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-laufrichtung {
     position: absolute;
@@ -539,7 +538,7 @@
      Fehlerrot (#b3261e auf Weiss, 6,5:1). */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-incomplete,
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-incomplete:hover { background: #ececec; color: #595959; border: 1px solid #cfcfcf; opacity: 1; cursor: not-allowed; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta-hint { margin-top: 6px; font-size: var(--tp-fs-sm); font-weight: 600; text-align: center; color: var(--tp-fehler, #b3261e); }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta-hint { margin-top: 6px; font-size: var(--tp-fs-sm); font-weight: 600; color: var(--tp-fehler, #b3261e); }
   /* Rundgang 2026-12-17 #10: leeres Feld vor dem ersten Klick nur grau */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta:not([data-geklickt]) ~ .tp-rwc-cta-hint.is-hinweis { color: var(--tp-ink-2, #4a443f); }
 
@@ -632,7 +631,7 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-muster:hover { background: rgb(0 0 0 / 0.04); }
   /* Vinyl-Grenze (snippets/tp-muster-grenze): Hinweis darunter, bei 2 von 2 deaktiviert */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-muster:disabled { width: 100%; font-family: inherit; background: transparent; opacity: .5; cursor: not-allowed; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-muster-grenze { margin: 6px 0 0; font-size: var(--tp-fs-sm); line-height: 1.4; text-align: center; color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.72); }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-muster-grenze { margin: 6px 0 0; font-size: var(--tp-fs-sm); line-height: 1.4; color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.72); }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-muster-grenze--voll { color: var(--tp-rwc-ink); }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-muster-grenze a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 
