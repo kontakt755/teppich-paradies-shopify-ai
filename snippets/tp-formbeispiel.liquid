@@ -1,0 +1,56 @@
+{%- doc -%}
+  Gepruefte Formbeispiele je Produkt und Farbvariante. Nur auf Anfrage laden.
+  @param {product} product - Aktueller Massartikel
+{%- enddoc -%}
+{%- liquid
+  case product.id
+    when 16314644496718
+      assign beispiel_id = '61915576631630'
+      assign beispiel_url = 'tp-organisch-61915576631630.webp' | asset_url
+    when 16136023507278
+      assign beispiel_id = '61154771992910'
+      assign beispiel_url = 'tp-organisch-61154771992910.webp' | asset_url
+    when 16136022131022
+      assign beispiel_id = '61154764947790'
+      assign beispiel_url = 'tp-organisch-61154764947790.webp' | asset_url
+    when 16136021770574
+      assign beispiel_id = '61154762981710'
+      assign beispiel_url = 'tp-organisch-61154762981710.webp' | asset_url
+    when 16136021344590
+      assign beispiel_id = '61154759835982'
+      assign beispiel_url = 'tp-organisch-61154759835982.webp' | asset_url
+    when 16136020132174
+      assign beispiel_id = '61154755346766'
+      assign beispiel_url = 'tp-organisch-61154755346766.webp' | asset_url
+    when 16136019935566
+      assign beispiel_id = '61154753806670'
+      assign beispiel_url = 'tp-organisch-61154753806670.webp' | asset_url
+    when 16136018690382
+      assign beispiel_id = '61154749579598'
+      assign beispiel_url = 'tp-organisch-61154749579598.webp' | asset_url
+    when 16136018002254
+      assign beispiel_id = '61154745549134'
+      assign beispiel_url = 'tp-organisch-61154745549134.webp' | asset_url
+    when 16136016986446
+      assign beispiel_id = '61154740896078'
+      assign beispiel_url = 'tp-organisch-61154740896078.webp' | asset_url
+    when 16136016691534
+      assign beispiel_id = '61154739224910'
+      assign beispiel_url = 'tp-organisch-61154739224910.webp' | asset_url
+    when 16136016560462
+      assign beispiel_id = '61154738471246'
+      assign beispiel_url = 'tp-organisch-61154738471246.webp' | asset_url
+    when 16136016396622
+      assign beispiel_id = '61154738110798'
+      assign beispiel_url = 'tp-organisch-61154738110798.webp' | asset_url
+    when 16136016167246
+      assign beispiel_id = '61154736767310'
+      assign beispiel_url = 'tp-organisch-61154736767310.webp' | asset_url
+  endcase
+-%}
+{%- if beispiel_url != blank -%}
+  <figure class="tp-ek__beispiel" data-formbeispiel="{{ beispiel_id }}" hidden>
+    <a href="{{ beispiel_url }}" target="_blank" rel="noopener" aria-label="Formbeispiel in voller Größe öffnen"></a>
+    <figcaption class="tp-ek__anfrage-text">KI-Formbeispiel · Die Kontur richtet sich nach Ihrer Skizze.</figcaption>
+  </figure>
+{%- endif -%}

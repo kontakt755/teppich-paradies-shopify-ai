@@ -605,6 +605,7 @@
       {%- assign tp_ek_form_id = 'TPEinfassAnfrage-' | append: tp_ek_id -%}
       <div class="tp-ek__anfrage" data-anfrage hidden>
         <p class="tp-ek__anfrage-titel" data-anfrage-titel></p>
+        {% render 'tp-formbeispiel', product: product %}
         <p class="tp-ek__anfrage-text" data-anfrage-text></p>
         {%- if tp_ek_wa != blank -%}
           <a class="tp-ek__whatsapp" href="https://wa.me/{{ tp_ek_wa | url_encode }}" target="_blank" rel="noopener" data-whatsapp data-wa="{{ tp_ek_wa | escape }}">

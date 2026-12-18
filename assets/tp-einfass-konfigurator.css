@@ -419,3 +419,7 @@
   /* Der Haken sitzt oben rechts in der Karte: der Name laeuft nicht darunter. */
   .tp-ek__kante.is-aktiv .tp-ek__kante-kopf { padding-right: 40px; }
 }
+
+.tp-ek__beispiel { margin: 0; min-width: 0; }
+.tp-ek__beispiel img { display: block; width: 100%; height: auto; border-radius: var(--tp-ek-r-karte); }
+.tp-ek__beispiel figcaption { margin-top: 6px; }
