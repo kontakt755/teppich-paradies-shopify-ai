@@ -200,6 +200,14 @@ class CartItemsComponent extends Component {
           return;
         }
 
+        // Veralteter Warenkorb (Zeile in einem anderen Tab entfernt, Shopify
+        // antwortet 422 ohne sections): Seite neu laden statt Fehlerseite
+        // (Issue 3249).
+        if (!parsedResponseText.sections) {
+          window.location.reload();
+          return;
+        }
+
         const newSectionHTML = new DOMParser().parseFromString(
           parsedResponseText.sections[this.sectionId],
           'text/html'
