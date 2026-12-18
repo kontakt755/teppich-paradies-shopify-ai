@@ -4,7 +4,53 @@
   auf dem Telefon nur die erste. Keine Versandkosten-Zusage: die Regel ist offen.
 {%- endcomment -%}
 
+{%- liquid
+  comment
+    Saison-Effekt: reine CSS-Animation (nur transform/opacity), ohne Skript und ohne Text.
+    auto = nach Kalendermonat: Dez-Feb Schnee, Maerz-Mai Blueten, Sep-Nov Blaetter, Sommer keiner.
+    Silvester (31.12. und 01.01.) zeigt kleines Feuerwerk. Aus bei "Bewegung reduzieren" und per Einstellung "aus".
+  endcomment
+  assign tp_tb_saison = section.settings.saison
+  assign tp_tb_monat = 'now' | date: '%-m' | plus: 0
+  assign tp_tb_md = 'now' | date: '%m%d' | plus: 0
+  if tp_tb_saison == 'auto'
+    assign tp_tb_saison = ''
+    if tp_tb_md == 1231 or tp_tb_md == 101
+      assign tp_tb_saison = 'silvester'
+    elsif tp_tb_monat == 12 or tp_tb_monat <= 2
+      assign tp_tb_saison = 'winter'
+    elsif tp_tb_monat >= 3 and tp_tb_monat <= 5
+      assign tp_tb_saison = 'fruehling'
+    elsif tp_tb_monat >= 9 and tp_tb_monat <= 11
+      assign tp_tb_saison = 'herbst'
+    endif
+  endif
+  if tp_tb_saison == 'aus'
+    assign tp_tb_saison = ''
+  endif
+-%}
 <div class="tp-tb" role="region" aria-label="Vorteile">
+  {%- if tp_tb_saison != blank -%}
+    <div class="tp-tb__saison tp-tb__saison--{{ tp_tb_saison }}" aria-hidden="true">
+      {%- if tp_tb_saison == 'silvester' -%}
+        {%- for i in (1..6) -%}
+          <b class="tp-tb__b tp-tb__b--f{{ i | modulo: 3 }}" style="--x:{{ i | times: 17 | plus: 4 | modulo: 92 }}%;--d:{{ i | times: 7 | modulo: 13 | divided_by: 5.0 }}s"></b>
+        {%- endfor -%}
+      {%- else -%}
+      {%- for i in (1..18) -%}
+        {%- liquid
+          assign tp_x = i | times: 37 | modulo: 100
+          assign tp_d = i | times: 13 | modulo: 70 | divided_by: 10.0 | times: -1
+          assign tp_t = i | times: 7 | modulo: 40 | divided_by: 10.0 | plus: 6
+          assign tp_g = i | modulo: 3 | plus: 3
+          assign tp_dx = i | modulo: 5 | minus: 2 | times: 7
+          assign tp_f = i | modulo: 3
+        -%}
+        <i class="tp-tb__p tp-tb__p--f{{ tp_f }}" style="--x:{{ tp_x }}%;--d:{{ tp_d }}s;--t:{{ tp_t }}s;--g:{{ tp_g }}px;--dx:{{ tp_dx }}px"></i>
+      {%- endfor -%}
+      {%- endif -%}
+    </div>
+  {%- endif -%}
   <div class="tp-s-wrap tp-tb__wrap">
     {%- liquid
       assign tp_tb_aktion = ''
@@ -55,6 +101,43 @@
 </div>
 
 {% stylesheet %}
+  /* Saison-Ebene: hinter dem Inhalt, klickt nicht, bewegt nur transform/opacity */
+  .tp-tb { position: relative; overflow: hidden; }
+  .tp-tb__wrap { position: relative; z-index: 1; }
+  .tp-tb__saison { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; z-index: 0; display: none; }
+  @media (prefers-reduced-motion: no-preference) { .tp-tb__saison { display: block; } }
+  .tp-tb__p { position: absolute; top: 0; left: var(--x); width: var(--g); height: var(--g); opacity: 0; will-change: transform, opacity;
+    animation: tp-tb-fall var(--t) linear var(--d) infinite; }
+  .tp-tb__saison--winter .tp-tb__p { border-radius: 50%; background: #fff; }
+  /* Blatt und Bluete als Raute (clip-path): keine festen Radien; Farben aus den Shop-Tokens */
+  .tp-tb__saison--herbst .tp-tb__p, .tp-tb__saison--fruehling .tp-tb__p { width: calc(var(--g) * 2); height: calc(var(--g) * 2); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+  .tp-tb__saison--herbst .tp-tb__p--f0 { background: var(--tp-sand, #e9c8a1); }
+  .tp-tb__saison--herbst .tp-tb__p--f1 { background: color-mix(in srgb, var(--tp-preis, #b3261e) 60%, var(--tp-sand, #e9c8a1)); }
+  .tp-tb__saison--herbst .tp-tb__p--f2 { background: color-mix(in srgb, var(--tp-sand, #e9c8a1) 70%, var(--tp-muted, #655e57)); }
+  .tp-tb__saison--fruehling .tp-tb__p--f0 { background: color-mix(in srgb, var(--tp-preis, #b3261e) 22%, #fff); }
+  .tp-tb__saison--fruehling .tp-tb__p--f1 { background: color-mix(in srgb, var(--tp-preis, #b3261e) 10%, #fff); }
+  .tp-tb__saison--fruehling .tp-tb__p--f2 { background: var(--tp-sand, #e9c8a1); }
+  /* Silvester: kleine Strahlen-Burste, wachsen und verblassen, gestaffelt */
+  .tp-tb__b { position: absolute; top: 50%; left: var(--x); width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; opacity: 0;
+    background: repeating-conic-gradient(var(--c, #fff) 0 4deg, transparent 4deg 30deg);
+    -webkit-mask: radial-gradient(circle, transparent 22%, #000 24%); mask: radial-gradient(circle, transparent 22%, #000 24%);
+    animation: tp-tb-burst 2.6s ease-out var(--d) infinite; will-change: transform, opacity; }
+  .tp-tb__b--f0 { --c: var(--tp-sand, #e9c8a1); }
+  .tp-tb__b--f1 { --c: #fff; }
+  .tp-tb__b--f2 { --c: color-mix(in srgb, var(--tp-preis, #b3261e) 55%, #fff); }
+  @keyframes tp-tb-burst {
+    0% { transform: scale(.15) rotate(0deg); opacity: 0; }
+    10% { opacity: .65; }
+    55% { opacity: .4; }
+    100% { transform: scale(1.25) rotate(25deg); opacity: 0; }
+  }
+  @keyframes tp-tb-fall {
+    0% { transform: translate3d(0, -14px, 0) rotate(0deg); opacity: 0; }
+    12% { opacity: .7; }
+    88% { opacity: .7; }
+    100% { transform: translate3d(var(--dx), 42px, 0) rotate(200deg); opacity: 0; }
+  }
+  @media (max-width: 767px) { .tp-tb__p:nth-child(n+11) { display: none; } }
   .tp-tb { background: var(--tp-ink, #1d1a17); color: #fff; font-size: var(--tp-fs-sm); }
   .tp-tb__wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; }
   .tp-tb__list { list-style: none; margin: 0; padding: 0; display: flex; gap: 28px; min-width: 0; }
@@ -92,6 +175,15 @@
     { "type": "text", "id": "telefon", "label": "Telefon (fuer tel:-Link)", "default": "03301 573 37 20" },
     { "type": "text", "id": "telefon_anzeige", "label": "Telefon, wie angezeigt", "default": "03301 573 37 20" },
     { "type": "text", "id": "zeiten", "label": "Oeffnungszeiten (nur ab 1600 px, nicht waehrend einer Aktion)", "default": "Mo–Fr 8:30–18 · Sa 8:30–14:30" },
+    { "type": "select", "id": "saison", "label": "Saison-Effekt (dezente Bewegung in der Leiste)", "default": "auto",
+      "options": [
+        { "value": "auto", "label": "Automatisch nach Jahreszeit" },
+        { "value": "winter", "label": "Winter: Schnee" },
+        { "value": "fruehling", "label": "Fruehling: Blueten" },
+        { "value": "herbst", "label": "Herbst: Blaetter" },
+        { "value": "silvester", "label": "Silvester: kleines Feuerwerk" },
+        { "value": "aus", "label": "Aus" }
+      ] },
     { "type": "checkbox", "id": "aktion_zeigen", "label": "Laufende Aktion (Aktion (TP)) automatisch vorn zeigen", "default": false }
   ],
   "blocks": [
