@@ -450,7 +450,14 @@ async function auftragAusfuehren(a, { datei, faeden, tiefe, aord }) {
   const art = auftragsArt(a);
   const an = art === 'frage' ? a.befehl : (a.durch || 'codex');
   const thema = a.thema ?? (art === 'review' ? `pr-${a.pr}${an === 'claude' ? '-claude' : ''}` : (a.faden || an));
-  a.zusatz = await stdinText(); // gehoert zum Auftragstext (Wiederholungsschutz, Hintergrundkind)
+  // gehoert zum Auftragstext (Wiederholungsschutz, Hintergrundkind). Das Hintergrundkind liest
+  // seine Eingabedatei direkt: process.stdin.destroy() auf einer Datei schliesst fd 0 und bricht
+  // unter Node 24 mit "uv__close: Assertion fd > STDERR_FILENO" ab (Issue 3282).
+  if (a.auftrag) {
+    try { a.zusatz = fs.readFileSync(path.join(aord, `${a.auftrag}.eingabe`), 'utf8'); } catch { a.zusatz = ''; }
+  } else {
+    a.zusatz = await stdinText();
+  }
 
   let auftrag;
   const token = a.hintergrund && !a.auftrag ? crypto.randomBytes(8).toString('hex') : null;
