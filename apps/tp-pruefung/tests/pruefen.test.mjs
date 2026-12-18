@@ -29,3 +29,15 @@ test('andere Produkte und Nicht-Varianten bleiben bestellbar', () => {
   assert.deepEqual(lauf(z({ typ: 'CustomProduct' })), []);
 });
 test('leere Eingabe: nichts', () => assert.deepEqual(pruefen({}).operations, []));
+test('Meterware, Muster, Paketware, Zubehoer und Restrolle ohne Tag bleiben bestellbar', () => {
+  // Diese Produkte tragen den Tag teppich-nach-mass nicht (istMass false), auch ohne Eigenschaften.
+  const ohneTag = ['Meterware', 'Muster', 'Paketware', 'Zubehoer', 'Restrolle'].map(() => z({ istMass: false, menge: 1 }));
+  assert.deepEqual(lauf(...ohneTag), []);
+});
+test('Restrolle mit Tag und Rollenzuschnitt-Gruppe passt, ohne Angaben nicht', () => {
+  assert.deepEqual(lauf(z({ gruppe: 'R7', menge: 1 })), []);
+  assert.equal(lauf(z({ menge: 1 })).length, 1);
+});
+test('Meldung ist deutsch und nennt Breite und Laenge', () => {
+  assert.match(MELDUNG, /Maßangabe.*Breite und Länge/);
+});
