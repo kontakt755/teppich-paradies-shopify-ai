@@ -127,6 +127,26 @@
   </div>
 </div>
 
+<script>
+  /* Handy: die Aussagen der Top-Leiste wechseln alle 4,5 s (nicht bei "Bewegung reduzieren", nicht im Hintergrund-Tab) */
+  (function () {
+    var l = document.querySelector('.tp-tb__list');
+    if (!l) return;
+    var mq = matchMedia('(max-width: 767px)'), rm = matchMedia('(prefers-reduced-motion: reduce)');
+    var it = [].filter.call(l.querySelectorAll('.tp-tb__item'), function (e) { return getComputedStyle(e).display !== 'none'; });
+    if (it.length < 2) return;
+    var i = 0;
+    l.classList.add('is-js');
+    it[0].classList.add('is-aktiv');
+    setInterval(function () {
+      if (!mq.matches || rm.matches || document.hidden) return;
+      it[i].classList.remove('is-aktiv');
+      i = (i + 1) % it.length;
+      it[i].classList.add('is-aktiv');
+    }, 4500);
+  })();
+</script>
+
 {% stylesheet %}
   /* Saison-Ebene (Grundlage fuer alle Anlaesse): liegt HINTER dem Text (z-index 0, Text-Wrapper z-index 1), klickt nicht.
      Grosse Formen nur oben (0-14 px) oder unten (ab 38 px); was durch die Textzeile zieht, blendet die Maske dort auf 35 % ab.
@@ -196,26 +216,6 @@
   /* Canvas-Ebene der Saison-Animation (das Skript legt das <canvas> hier an) */
   .tp-tb__saison canvas { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; display: block; }
 {% endstylesheet %}
-
-{% javascript %}
-  /* Handy: die Aussagen der Top-Leiste wechseln alle 4,5 s (nicht bei "Bewegung reduzieren", nicht im Hintergrund-Tab) */
-  (function () {
-    var l = document.querySelector('.tp-tb__list');
-    if (!l) return;
-    var mq = matchMedia('(max-width: 767px)'), rm = matchMedia('(prefers-reduced-motion: reduce)');
-    var it = [].filter.call(l.querySelectorAll('.tp-tb__item'), function (e) { return getComputedStyle(e).display !== 'none'; });
-    if (it.length < 2) return;
-    var i = 0;
-    l.classList.add('is-js');
-    it[0].classList.add('is-aktiv');
-    setInterval(function () {
-      if (!mq.matches || rm.matches || document.hidden) return;
-      it[i].classList.remove('is-aktiv');
-      i = (i + 1) % it.length;
-      it[i].classList.add('is-aktiv');
-    }, 4500);
-  })();
-{% endjavascript %}
 
 {% schema %}
 {
