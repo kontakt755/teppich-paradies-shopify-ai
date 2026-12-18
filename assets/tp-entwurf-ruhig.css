@@ -365,3 +365,29 @@ html:not(#tp-e) :is(.tp-card-aktion__badge, .tp-rabatt-badge, .tp-lph__badge, .t
 
 /* 9. Reste, die der Selektor-Lauf nicht erfasst (Plaketten aus Snippets, Navigationschips) */
 html:not(#tp-e) :is(.tp-rabatt-badge, .tp-nav-chip, .tp-nav-link, .tp-footer-links__widerruf, .tp-hero__rating, .tp-kat__n) { border-radius: var(--tp-r-karte, 2px); }
+
+/* ===== Stufe 2: sichtbar ruhiger (Weissraum, Typo, flache Flaechen) ===== */
+
+/* 10. Weissraum: grosse Marken lassen den Bildern Platz */
+@media (min-width: 1024px) {
+  :root { --tp-sec: 96px; --tp-sec-kompakt: 48px; --tp-fs-xl: 34px; --tp-fs-2xl: 52px; }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  :root { --tp-sec: 64px; --tp-fs-2xl: 44px; }
+}
+
+/* 11. Ueberschriften: leichter und etwas enger, wie bei Premium-Marken */
+html:not(#tp-e) :is(h1, h2) { font-weight: 500; letter-spacing: -0.01em; line-height: 1.15; }
+html:not(#tp-e) :is(h3, h4) { font-weight: 500; }
+
+/* 12. Flaechen: keine Sandkaesten mehr, Trennung nur durch eine feine Linie */
+html:not(#tp-e) .tp-s-sec--band { background: transparent; border-block: 1px solid var(--tp-linie, #e6e0d8); }
+html:not(#tp-e) .tp-bf__band { background: transparent; border: 0; border-block: 1px solid var(--tp-linie, #e6e0d8); }
+html:not(#tp-e) .tp-hero--kompakt { background: transparent; }
+
+/* 13. Produktkarten flach: kein Rahmen, das Foto traegt die Karte */
+html:not(#tp-e) .product-card__content { border: 0; background: transparent; box-shadow: none; }
+
+/* 14. Navigations-Chips im Menue: Textlinks statt Kaesten */
+html:not(#tp-e) .tp-nav-chip { border-color: transparent; background: transparent; }
+html:not(#tp-e) .tp-nav-chip:hover { text-decoration: underline; text-underline-offset: 3px; }
