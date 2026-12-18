@@ -42,6 +42,7 @@ import { viewAusschreibungen } from './ansichten/ausschreibungen.mjs';
 import { viewOnlineshop } from './ansichten/onlineshop.mjs';
 import { viewSonderposten } from './ansichten/sonderposten.mjs';
 import { viewBildrechte } from './ansichten/bildrechte.mjs';
+import { viewForderungen } from './ansichten/forderungen.mjs';
 import { viewSocial } from './ansichten/social.mjs';
 import { viewShopwache } from './ansichten/shopwache.mjs';
 import { viewRatgeber } from './ansichten/ratgeber.mjs';
@@ -65,7 +66,7 @@ import { starteNachOben } from './bausteine/nach-oben.mjs';
 import { kundenMenueZahl } from './lib/serviceanfragen.mjs';
 import { faelleFuerMenue } from './ansichten/kunden/faelle.mjs';
 
-const VIEWS = { heute: viewHeute, zuschnitt: viewZuschnitt, laden: viewLaden,prozesse: viewProzesse, fotos: viewFotos, sonderposten: viewSonderposten, akquise: viewAkquise, hausverwaltungen: viewHausverwaltungen, ausschreibungen: viewAusschreibungen, onlineshop: viewOnlineshop, bildrechte: viewBildrechte, social: viewSocial, team: viewTeam, hilfe: viewHilfe, organisation: viewOrganisation, shopwache: viewShopwache, arbeit: viewArbeit, freigaben: viewFreigaben, bereiche: viewBereiche, insights: viewInsights, dolmetscher: viewDolmetscher, aktivitaet: viewAktivitaet, einkauf: viewEinkauf, kunden: viewKunden, lexikon: viewLexikon, ratgeber: viewRatgeber };
+const VIEWS = { heute: viewHeute, zuschnitt: viewZuschnitt, laden: viewLaden,prozesse: viewProzesse, fotos: viewFotos, sonderposten: viewSonderposten, akquise: viewAkquise, hausverwaltungen: viewHausverwaltungen, ausschreibungen: viewAusschreibungen, onlineshop: viewOnlineshop, bildrechte: viewBildrechte, forderungen: viewForderungen, social: viewSocial, team: viewTeam, hilfe: viewHilfe, organisation: viewOrganisation, shopwache: viewShopwache, arbeit: viewArbeit, freigaben: viewFreigaben, bereiche: viewBereiche, insights: viewInsights, dolmetscher: viewDolmetscher, aktivitaet: viewAktivitaet, einkauf: viewEinkauf, kunden: viewKunden, lexikon: viewLexikon, ratgeber: viewRatgeber };
 
 async function init() {
   registriereAnsichten(VIEWS);
