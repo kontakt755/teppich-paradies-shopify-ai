@@ -8,7 +8,7 @@
   comment
     Saison-Effekt: reine CSS-Animation (nur transform/opacity), ohne Skript und ohne Text.
     auto = nach Kalendermonat: Dez-Feb Schnee, Maerz-Mai Blueten, Sep-Nov Blaetter, Sommer keiner.
-    Silvester (31.12. und 01.01.) zeigt kleines Feuerwerk. Aus bei "Bewegung reduzieren" und per Einstellung "aus".
+    Silvester (31.12. und 01.01.) zeigt Feuerwerk (Rakete, Strahlen, Funken). Aus bei "Bewegung reduzieren" und per Einstellung "aus".
   endcomment
   assign tp_tb_saison = section.settings.saison
   assign tp_tb_monat = 'now' | date: '%-m' | plus: 0
@@ -29,25 +29,33 @@
     assign tp_tb_saison = ''
   endif
 -%}
-<div class="tp-tb" role="region" aria-label="Vorteile">
+<div class="tp-tb{% if tp_tb_saison != blank %} tp-tb--{{ tp_tb_saison }}{% endif %}" role="region" aria-label="Vorteile">
   {%- if tp_tb_saison != blank -%}
     <div class="tp-tb__saison tp-tb__saison--{{ tp_tb_saison }}" aria-hidden="true">
       {%- if tp_tb_saison == 'silvester' -%}
-        {%- for i in (1..6) -%}
-          <b class="tp-tb__b tp-tb__b--f{{ i | modulo: 3 }}" style="--x:{{ i | times: 17 | plus: 4 | modulo: 92 }}%;--d:{{ i | times: 7 | modulo: 13 | divided_by: 5.0 }}s"></b>
+        {%- for i in (1..10) -%}
+          {%- liquid
+            assign tp_x = i | times: 23 | plus: 5 | modulo: 94
+            assign tp_y = i | times: 11 | modulo: 30 | plus: 35
+            assign tp_s = i | times: 7 | modulo: 19 | plus: 38
+            assign tp_d = i | times: 17 | modulo: 38 | divided_by: 10.0 | times: -1
+            assign tp_t = i | times: 5 | modulo: 14 | divided_by: 10.0 | plus: 3.2
+          -%}
+          <b class="tp-tb__b tp-tb__b--f{{ i | modulo: 5 }}" style="--x:{{ tp_x }}%;--y:{{ tp_y }}%;--s:{{ tp_s }}px;--d:{{ tp_d }}s;--t:{{ tp_t }}s"><s></s><i></i><u></u></b>
         {%- endfor -%}
       {%- else -%}
-      {%- for i in (1..18) -%}
-        {%- liquid
-          assign tp_x = i | times: 37 | modulo: 100
-          assign tp_d = i | times: 13 | modulo: 70 | divided_by: 10.0 | times: -1
-          assign tp_t = i | times: 7 | modulo: 40 | divided_by: 10.0 | plus: 6
-          assign tp_g = i | modulo: 3 | plus: 3
-          assign tp_dx = i | modulo: 5 | minus: 2 | times: 7
-          assign tp_f = i | modulo: 3
-        -%}
-        <i class="tp-tb__p tp-tb__p--f{{ tp_f }}" style="--x:{{ tp_x }}%;--d:{{ tp_d }}s;--t:{{ tp_t }}s;--g:{{ tp_g }}px;--dx:{{ tp_dx }}px"></i>
-      {%- endfor -%}
+        {%- for i in (1..30) -%}
+          {%- liquid
+            assign tp_x = i | times: 37 | modulo: 100
+            assign tp_d = i | times: 13 | modulo: 70 | divided_by: 10.0 | times: -1
+            assign tp_t = i | times: 7 | modulo: 40 | divided_by: 10.0 | plus: 4.5
+            assign tp_g = i | modulo: 4 | times: 2 | plus: 11
+            assign tp_dx = i | modulo: 7 | minus: 3 | times: 9
+            assign tp_f = i | modulo: 4
+            assign tp_k = i | modulo: 4
+          -%}
+          <i class="tp-tb__p tp-tb__p--f{{ tp_f }}{% if tp_k == 0 %} tp-tb__p--k{% endif %}" style="--x:{{ tp_x }}%;--d:{{ tp_d }}s;--t:{{ tp_t }}s;--g:{{ tp_g }}px;--dx:{{ tp_dx }}px"><u></u></i>
+        {%- endfor -%}
       {%- endif -%}
     </div>
   {%- endif -%}
@@ -101,43 +109,91 @@
 </div>
 
 {% stylesheet %}
-  /* Saison-Ebene: hinter dem Inhalt, klickt nicht, bewegt nur transform/opacity */
+  /* Saison-Ebene: hinter dem Inhalt, klickt nicht, bewegt nur transform/opacity.
+     Formen per SVG-Maske (Blatt, Bluete, Schneeflocke), Farben aus den Shop-Tokens. */
   .tp-tb { position: relative; overflow: hidden; }
   .tp-tb__wrap { position: relative; z-index: 1; }
+  /* Hintergrund je Jahreszeit (Text bleibt weiss, Kontrast ueber 10:1) und etwas mehr Hoehe fuer den Effekt */
+  .tp-tb.tp-tb--winter { background: var(--tp-saison-bg-winter, #172a43); }
+  .tp-tb.tp-tb--fruehling { background: var(--tp-saison-bg-fruehling, #1f3b2d); }
+  .tp-tb.tp-tb--herbst { background: var(--tp-saison-bg-herbst, #3d2412); }
+  .tp-tb.tp-tb--silvester { background: var(--tp-saison-bg-silvester, #0f1733); }
+  .tp-tb--winter .tp-tb__wrap, .tp-tb--fruehling .tp-tb__wrap, .tp-tb--herbst .tp-tb__wrap, .tp-tb--silvester .tp-tb__wrap { min-height: 42px; }
   .tp-tb__saison { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; z-index: 0; display: none; }
   @media (prefers-reduced-motion: no-preference) { .tp-tb__saison { display: block; } }
   .tp-tb__p { position: absolute; top: 0; left: var(--x); width: var(--g); height: var(--g); opacity: 0; will-change: transform, opacity;
     animation: tp-tb-fall var(--t) linear var(--d) infinite; }
-  .tp-tb__saison--winter .tp-tb__p { border-radius: 50%; background: #fff; }
-  /* Blatt und Bluete als Raute (clip-path): keine festen Radien; Farben aus den Shop-Tokens */
-  .tp-tb__saison--herbst .tp-tb__p, .tp-tb__saison--fruehling .tp-tb__p { width: calc(var(--g) * 2); height: calc(var(--g) * 2); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
-  .tp-tb__saison--herbst .tp-tb__p--f0 { background: var(--tp-sand, #e9c8a1); }
-  .tp-tb__saison--herbst .tp-tb__p--f1 { background: color-mix(in srgb, var(--tp-preis, #b3261e) 60%, var(--tp-sand, #e9c8a1)); }
-  .tp-tb__saison--herbst .tp-tb__p--f2 { background: color-mix(in srgb, var(--tp-sand, #e9c8a1) 70%, var(--tp-muted, #655e57)); }
-  .tp-tb__saison--fruehling .tp-tb__p--f0 { background: color-mix(in srgb, var(--tp-preis, #b3261e) 22%, #fff); }
-  .tp-tb__saison--fruehling .tp-tb__p--f1 { background: color-mix(in srgb, var(--tp-preis, #b3261e) 10%, #fff); }
-  .tp-tb__saison--fruehling .tp-tb__p--f2 { background: var(--tp-sand, #e9c8a1); }
-  /* Silvester: kleine Strahlen-Burste, wachsen und verblassen, gestaffelt */
-  .tp-tb__b { position: absolute; top: 50%; left: var(--x); width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; opacity: 0;
-    background: repeating-conic-gradient(var(--c, #fff) 0 4deg, transparent 4deg 30deg);
-    -webkit-mask: radial-gradient(circle, transparent 22%, #000 24%); mask: radial-gradient(circle, transparent 22%, #000 24%);
-    animation: tp-tb-burst 2.6s ease-out var(--d) infinite; will-change: transform, opacity; }
-  .tp-tb__b--f0 { --c: var(--tp-sand, #e9c8a1); }
-  .tp-tb__b--f1 { --c: #fff; }
-  .tp-tb__b--f2 { --c: color-mix(in srgb, var(--tp-preis, #b3261e) 55%, #fff); }
-  @keyframes tp-tb-burst {
-    0% { transform: scale(.15) rotate(0deg); opacity: 0; }
-    10% { opacity: .65; }
-    55% { opacity: .4; }
-    100% { transform: scale(1.25) rotate(25deg); opacity: 0; }
-  }
+  .tp-tb__p u { display: block; width: 100%; height: 100%; will-change: transform; animation: tp-tb-wirbel calc(var(--t) / 2.4) ease-in-out infinite alternate; }
+  /* Winter: runde Flocken, jede vierte eine sechsarmige Schneeflocke */
+  .tp-tb__saison--winter .tp-tb__p { width: calc(var(--g) * .45); height: calc(var(--g) * .45); }
+  .tp-tb__saison--winter .tp-tb__p u { border-radius: 50%; background: #fff; animation: none; box-shadow: 0 0 5px rgb(255 255 255 / .7); }
+  .tp-tb__saison--winter .tp-tb__p--k { width: var(--g); height: var(--g); }
+  .tp-tb__saison--winter .tp-tb__p--k u { border-radius: 0; box-shadow: none; animation: tp-tb-dreh calc(var(--t) * 1.2) linear infinite;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; }
+  /* Herbst: Blaetter mit Mittelrippe, taumeln beim Fallen */
+  .tp-tb__saison--herbst .tp-tb__p u {
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 1C4 6 2 14 12 23c10-9 8-17 0-22zM11.4 7h1.2v14h-1.2z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 1C4 6 2 14 12 23c10-9 8-17 0-22zM11.4 7h1.2v14h-1.2z'/%3E%3C/svg%3E") center / contain no-repeat; }
+  .tp-tb__saison--herbst .tp-tb__p--f0 u { background: var(--tp-saison-orange, #d9731f); }
+  .tp-tb__saison--herbst .tp-tb__p--f1 u { background: var(--tp-saison-rot, #c23b22); }
+  .tp-tb__saison--herbst .tp-tb__p--f2 u { background: var(--tp-saison-gold, #e6b13c); }
+  .tp-tb__saison--herbst .tp-tb__p--f3 u { background: var(--tp-saison-braun, #9a6330); }
+  /* Fruehling: Blueten-Blaetter */
+  .tp-tb__saison--fruehling .tp-tb__p u {
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1C18 7 21 13 12 23 3 13 6 7 12 1z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1C18 7 21 13 12 23 3 13 6 7 12 1z'/%3E%3C/svg%3E") center / contain no-repeat; }
+  .tp-tb__saison--fruehling .tp-tb__p--f0 u { background: var(--tp-saison-rosa, #f4b6c4); }
+  .tp-tb__saison--fruehling .tp-tb__p--f1 u { background: #fff; }
+  .tp-tb__saison--fruehling .tp-tb__p--f2 u { background: color-mix(in srgb, var(--tp-saison-rosa, #f4b6c4) 55%, #fff); }
+  .tp-tb__saison--fruehling .tp-tb__p--f3 u { background: var(--tp-saison-gold, #e6b13c); }
   @keyframes tp-tb-fall {
-    0% { transform: translate3d(0, -14px, 0) rotate(0deg); opacity: 0; }
-    12% { opacity: .7; }
-    88% { opacity: .7; }
-    100% { transform: translate3d(var(--dx), 42px, 0) rotate(200deg); opacity: 0; }
+    0% { transform: translate3d(0, -18px, 0); opacity: 0; }
+    10% { opacity: 1; }
+    25% { transform: translate3d(calc(var(--dx) * .8), 0, 0); }
+    50% { transform: translate3d(calc(var(--dx) * .2), 14px, 0); }
+    75% { transform: translate3d(calc(var(--dx) * .9), 28px, 0); opacity: 1; }
+    100% { transform: translate3d(var(--dx), 54px, 0); opacity: 0; }
   }
-  @media (max-width: 767px) { .tp-tb__p:nth-child(n+11) { display: none; } }
+  @keyframes tp-tb-wirbel {
+    0% { transform: rotate(-40deg) scaleX(1); }
+    100% { transform: rotate(40deg) scaleX(.3); }
+  }
+  @keyframes tp-tb-dreh { to { transform: rotate(360deg); } }
+  /* Silvester: Rakete steigt, Strahlen und Funken oeffnen sich in Gold, Weiss, Rot, Eis und Rosa */
+  .tp-tb__b { position: absolute; top: var(--y); left: var(--x); width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); }
+  .tp-tb__b s, .tp-tb__b i, .tp-tb__b u { position: absolute; display: block; text-decoration: none; opacity: 0; will-change: transform, opacity; }
+  .tp-tb__b s { left: 50%; top: 50%; width: 2px; height: 16px; margin: -8px 0 0 -1px; background: linear-gradient(to top, transparent, var(--c, #fff)); animation: tp-tb-rakete var(--t) ease-out var(--d) infinite; }
+  .tp-tb__b i { inset: 0; border-radius: 50%; background: repeating-conic-gradient(var(--c, #fff) 0 6.5deg, transparent 6.5deg 22.5deg);
+    -webkit-mask: radial-gradient(circle, transparent 12%, #000 14%, #000 62%, transparent 66%); mask: radial-gradient(circle, transparent 12%, #000 14%, #000 62%, transparent 66%);
+    animation: tp-tb-strahl var(--t) ease-out var(--d) infinite; }
+  .tp-tb__b u { inset: 0; border-radius: 50%; background: repeating-conic-gradient(from 11deg, var(--c, #fff) 0 3.5deg, transparent 3.5deg 22.5deg);
+    -webkit-mask: radial-gradient(circle, transparent 62%, #000 65%, #000 92%, transparent 96%); mask: radial-gradient(circle, transparent 62%, #000 65%, #000 92%, transparent 96%);
+    animation: tp-tb-funken var(--t) ease-out var(--d) infinite; }
+  .tp-tb__b--f0 { --c: var(--tp-saison-gold, #e6b13c); }
+  .tp-tb__b--f1 { --c: #fff; }
+  .tp-tb__b--f2 { --c: color-mix(in srgb, var(--tp-saison-rot, #c23b22) 70%, #fff); }
+  .tp-tb__b--f3 { --c: var(--tp-saison-eis, #bfe3ff); }
+  .tp-tb__b--f4 { --c: var(--tp-saison-rosa, #f4b6c4); }
+  @keyframes tp-tb-rakete {
+    0% { transform: translateY(26px); opacity: 0; }
+    4% { opacity: 1; }
+    15% { transform: translateY(0); opacity: 1; }
+    17%, 100% { transform: translateY(0); opacity: 0; }
+  }
+  @keyframes tp-tb-strahl {
+    0%, 15% { transform: scale(.1) rotate(0deg); opacity: 0; }
+    19% { opacity: 1; }
+    62% { opacity: .9; }
+    100% { transform: scale(1.35) rotate(18deg); opacity: 0; }
+  }
+  @keyframes tp-tb-funken {
+    0%, 17% { transform: scale(.2) translateY(0); opacity: 0; }
+    22% { opacity: 1; }
+    70% { opacity: .8; }
+    100% { transform: scale(1.6) translateY(9px); opacity: 0; }
+  }
+  @media (max-width: 767px) { .tp-tb__p:nth-child(n+17), .tp-tb__b:nth-child(n+6) { display: none; } }
   .tp-tb { background: var(--tp-ink, #1d1a17); color: #fff; font-size: var(--tp-fs-sm); }
   .tp-tb__wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; }
   .tp-tb__list { list-style: none; margin: 0; padding: 0; display: flex; gap: 28px; min-width: 0; }
