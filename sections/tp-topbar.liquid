@@ -127,6 +127,26 @@
   </div>
 </div>
 
+<script>
+  /* Handy: die Aussagen der Top-Leiste wechseln alle 4,5 s (nicht bei "Bewegung reduzieren", nicht im Hintergrund-Tab) */
+  (function () {
+    var l = document.querySelector('.tp-tb__list');
+    if (!l) return;
+    var mq = matchMedia('(max-width: 767px)'), rm = matchMedia('(prefers-reduced-motion: reduce)');
+    var it = [].filter.call(l.querySelectorAll('.tp-tb__item'), function (e) { return getComputedStyle(e).display !== 'none'; });
+    if (it.length < 2) return;
+    var i = 0;
+    l.classList.add('is-js');
+    it[0].classList.add('is-aktiv');
+    setInterval(function () {
+      if (!mq.matches || rm.matches || document.hidden) return;
+      it[i].classList.remove('is-aktiv');
+      i = (i + 1) % it.length;
+      it[i].classList.add('is-aktiv');
+    }, 4500);
+  })();
+</script>
+
 {% stylesheet %}
   /* Saison-Ebene (Grundlage fuer alle Anlaesse): liegt HINTER dem Text (z-index 0, Text-Wrapper z-index 1), klickt nicht.
      Grosse Formen nur oben (0-14 px) oder unten (ab 38 px); was durch die Textzeile zieht, blendet die Maske dort auf 35 % ab.
@@ -185,7 +205,12 @@
   @media (max-width: 767px) {
     .tp-tb { font-size: var(--tp-fs-xs); }
     .tp-tb__wrap { justify-content: center; min-height: 32px; }
-    .tp-tb__item:not(:first-child), .tp-tb__tel { display: none; }
+    .tp-tb__tel { display: none; }
+    /* Aussagen wechseln im Takt (Skript unten): uebereinander gestapelt, immer eine sichtbar. Alle bleiben im Quelltext. */
+    .tp-tb__list { display: grid; justify-items: center; }
+    .tp-tb__list .tp-tb__item:nth-child(n) { display: flex; grid-area: 1 / 1; opacity: 0; pointer-events: none; transition: opacity .6s ease; }
+    .tp-tb__list .tp-tb__item.is-aktiv, .tp-tb__list:not(.is-js) .tp-tb__item:first-child { opacity: 1; pointer-events: auto; }
+    .tp-tb__list.is-js .tp-tb__item:first-child:not(.is-aktiv) { opacity: 0; pointer-events: none; }
   }
 
   /* Canvas-Ebene der Saison-Animation (das Skript legt das <canvas> hier an) */
