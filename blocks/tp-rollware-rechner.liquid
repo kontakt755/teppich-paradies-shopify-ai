@@ -273,7 +273,7 @@
     font-size: var(--tp-fs-md);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    border-radius: 6px;
+    border-radius: var(--tp-r-knopf, 8px);
     cursor: pointer;
   }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-seg input:checked + .tp-rwc-opt {
@@ -337,7 +337,7 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-art input:focus-visible + .tp-rwc-art-card { outline: 2px solid var(--tp-rwc-ink); outline-offset: 2px; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-art input:disabled + .tp-rwc-art-card { display: none; }
 
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-note-tipp { padding: 8px 10px; border-radius: 6px; background: var(--tp-rwc-material); font-size: var(--tp-fs-sm); line-height: 1.45; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-note-tipp { padding: 8px 10px; border-radius: var(--tp-r-knopf, 8px); background: var(--tp-rwc-material); font-size: var(--tp-fs-sm); line-height: 1.45; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-linkbtn {
     display: inline;
     padding: 0;
@@ -379,7 +379,7 @@
     width: 100%;
     padding: 10px 42px 10px 12px;
     border: 1px solid var(--tp-rwc-feld);
-    border-radius: 6px;
+    border-radius: var(--tp-r-knopf, 8px);
     background: var(--tp-rwc-surface);
     font-size: var(--tp-fs-md);
     font-variant-numeric: tabular-nums;
@@ -418,7 +418,7 @@
     margin: 0 0 16px;
     padding: 12px 14px;
     border: 1px solid var(--tp-rwc-line);
-    border-radius: 6px;
+    border-radius: var(--tp-r-knopf, 8px);
     background: var(--tp-rwc-material);
     color: var(--tp-rwc-ink);
     font-size: var(--tp-fs-sm);
@@ -442,7 +442,7 @@
     height: 120px;
     max-width: 100%;
     border: 2px solid var(--tp-ink, #1d1a17);
-    border-radius: 8px;
+    border-radius: var(--tp-r-knopf, 8px);
     background: #f3ede4;
     transition: width .2s ease, height .2s ease;
   }
@@ -614,7 +614,7 @@
     box-shadow: 0 0 0 2px rgba(166, 32, 32, 0.18);
   }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-seg.is-invalid {
-    border-radius: 8px;
+    border-radius: var(--tp-r-knopf, 8px);
     box-shadow: 0 0 0 2px rgba(166, 32, 32, 0.35);
   }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-done { background: #8a2532; }
@@ -637,7 +637,7 @@
 
   .tp-rwc-{{ tp_rc_id }} [hidden] { display: none !important; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-select {
-    width: 100%; max-width: 280px; padding: 12px; border: 1px solid var(--tp-rwc-feld); border-radius: 6px;
+    width: 100%; max-width: 280px; padding: 12px; border: 1px solid var(--tp-rwc-feld); border-radius: var(--tp-r-knopf, 8px);
     background: var(--tp-rwc-surface); color: var(--tp-rwc-ink); font: inherit; font-size: var(--tp-fs-md);
   }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-wunsch { margin: 0; padding: 0; border: 0; }
@@ -649,7 +649,7 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-calc-extras { display: grid; gap: 4px; font-size: var(--tp-fs-sm); font-variant-numeric: tabular-nums; color: var(--tp-rwc-muted); }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-karte {
     display: grid; grid-template-columns: 20px 1fr auto; gap: 10px; align-items: center;
-    padding: 8px 12px; min-height: 44px; border: 1px solid var(--tp-rwc-line); border-radius: 8px;
+    padding: 8px 12px; min-height: 44px; border: 1px solid var(--tp-rwc-line); border-radius: var(--tp-r-knopf, 8px);
     background: var(--tp-rwc-surface); cursor: pointer; transition: border-color .15s, background-color .15s;
   }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-karte:hover { border-color: var(--tp-rwc-ink); }
@@ -696,7 +696,7 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-tip__knopf { display: inline-flex; align-items: center; min-height: 44px; padding: 4px 0; border: 0; background: none; color: var(--tp-rwc-ink); font: inherit; font-size: var(--tp-fs-sm); text-decoration: underline; text-underline-offset: 3px; cursor: help; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-tip__text {
     position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 5; width: min(280px, 80vw);
-    padding: 10px 12px; border-radius: 6px; background: #1d1d1d; color: #fff; font-size: var(--tp-fs-sm); line-height: 1.45;
+    padding: 10px 12px; border-radius: var(--tp-r-knopf, 8px); background: #1d1d1d; color: #fff; font-size: var(--tp-fs-sm); line-height: 1.45;
     opacity: 0; visibility: hidden; transition: opacity .15s;
   }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-tip:hover .tp-rwc-tip__text,
