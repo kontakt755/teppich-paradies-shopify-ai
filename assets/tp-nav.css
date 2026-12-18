@@ -833,7 +833,7 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
    sonst macht die fill-Regel der Kachel eine Flaeche daraus.
    ------------------------------------------------------------------ */
 .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card__icon--phone {
-  background: linear-gradient(135deg, #3b342e, #1d1a17);
+  background: #1d1a17;
 }
 
 .header-menu .mega-menu__grid .mega-menu__list .tp-mm-card__icon--pin {
