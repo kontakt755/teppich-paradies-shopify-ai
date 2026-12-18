@@ -1082,26 +1082,6 @@
       }
     }
 
-    function formbeispielZeigen(f) {
-      var bild = q('[data-formbeispiel]');
-      if (!bild || !bild.dataset?.formbeispiel) return;
-      var link = bild.querySelector('a');
-      if (f !== 'organisch' || !target || String(target.id) !== bild.dataset.formbeispiel) {
-        bild.hidden = true;
-        link.replaceChildren();
-        return;
-      }
-      if (link.firstElementChild) return;
-      var foto = new Image();
-      foto.alt = d.produkt + ' – organische Form, ' + target.farbe;
-      foto.onload = function () {
-        if (link.contains(foto)) bild.hidden = false;
-      };
-      foto.onerror = function () { foto.remove(); };
-      link.appendChild(foto);
-      foto.src = link.href;
-    }
-
     /*
       Kantenkacheln auf Farbe und Mass bringen: Link mit der Variante derselben
       Farbe (service.basisvariante) und den Massen, Preis je m2 und - bei gueltigem
@@ -1329,7 +1309,10 @@
       if (vorbelegt && (inBreite.value !== String(vorMass.w) || inLaenge.value !== String(vorMass.l))) vorbelegungEnde(false);
       maxW = (target && Number(target.max_breite_cm) > 0) ? Number(target.max_breite_cm) : d.max_breite_cm;
       var f = form();
-      formbeispielZeigen(f);
+      var beispiel = q('[data-formbeispiel]');
+      if (beispiel && beispiel.dataset?.formbeispiel) {
+        beispiel.dataset.auswahl = f === 'organisch' && target ? String(target.id) : '';
+      }
       // Fail closed: fremde oder nicht freigegebene Variante - weder Angebot noch Anfrage.
       if (formSchritt) formSchritt.hidden = !target || formSchrittAus;
       if (!target) {

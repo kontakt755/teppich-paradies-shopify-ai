@@ -49,8 +49,5 @@
   endcase
 -%}
 {%- if beispiel_url != blank -%}
-  <figure class="tp-ek__beispiel" data-formbeispiel="{{ beispiel_id }}" hidden>
-    <a href="{{ beispiel_url }}" target="_blank" rel="noopener" aria-label="Formbeispiel in voller Größe öffnen"></a>
-    <figcaption class="tp-ek__anfrage-text">KI-Formbeispiel · Die Kontur richtet sich nach Ihrer Skizze.</figcaption>
-  </figure>
+  {% render 'tp-yasmin-form', variante: beispiel_id, quelle: beispiel_url, titel: product.title %}
 {%- endif -%}
