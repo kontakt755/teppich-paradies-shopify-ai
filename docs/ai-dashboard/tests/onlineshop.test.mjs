@@ -202,3 +202,32 @@ test('Ansicht: Monatsrechnung aufklappbar je Karte, Hinweise, Eingaben escaped, 
   const block = quelltext.slice(quelltext.indexOf('Monatsrechnung (nur Simulation)'), quelltext.indexOf('Gewinn je Kauf\n'));
   assert.doesNotMatch(block, /fetch|localStorage|XMLHttp/, 'Simulation ohne Netz und Speicher');
 });
+
+const vergleich = { version: 1, zone: 'Europe/Berlin', von: '2025-03-29', bis: '2025-03-30',
+  web: 4, treffer: 3, ohneTreffer: 1, importiert: 1, nichtGesetzt: 1, mehrdeutig: 0, mitQuelle: 1, gaOhneWeb: 2, shopOhneQuelle: 3 };
+
+test('Messung zeigt fehlende Treffer getrennt von unbekannter Herkunft', () => {
+  const html = ansicht({ ...DATEN, messung: vergleich });
+  assert.match(html, /3 von 4 Webbestellungen \(75,0 %\)/);
+  assert.match(html, /Bei 2 bleibt die Herkunft offen/);
+  assert.match(html, /29.03.2025 bis 30.03.2025/);
+  assert.match(ansicht(DATEN), /Messquote ist offen/);
+  assert.doesNotMatch(ansicht({ ...DATEN, messung: vergleich }, 'teil=preise'), /Webbestellungen und GA4/);
+});
+
+test('Privater Messbericht gibt nur validierte Summen an Inhaber aus', async t => {
+  const { createApi } = await import('../../../scripts/dashboard-api.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-mess-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const name of ['kennzahlen', 'bestelluebersicht']) fs.mkdirSync(path.join(dir, name));
+  fs.writeFileSync(path.join(dir, 'bestelluebersicht', 'orders.json'), JSON.stringify({ orders: [], exportiertAm: '2025-04-04T10:00:00Z' }));
+  const file = path.join(dir, 'kennzahlen', 'web-messabgleich.json');
+  const api = createApi({ privatDirPath: dir, now: () => new Date('2025-04-05T00:00:00Z') });
+  const lesen = () => api.onlineshopGewinn({ rolle: 'inhaber' }).messung;
+  assert.equal(lesen(), null);
+  fs.writeFileSync(file, JSON.stringify({ ...vergleich, rows: ['geheim'] }));
+  assert.deepEqual(lesen(), vergleich);
+  for (const b of [null, { rolle: 'lesen' }, { rolle: 'mitarbeiter' }]) assert.ok(!api.onlineshopGewinn(b).messung);
+  fs.writeFileSync(file, JSON.stringify({ ...vergleich, web: 42 }));
+  assert.equal(lesen(), null);
+});

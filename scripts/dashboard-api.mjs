@@ -90,6 +90,7 @@ import {
 } from '../operations/lib/benutzer.mjs';
 import { bestellliste } from '../operations/lib/bestellliste.mjs';
 import { warnungenAnhaengen, bestellWarnung, leseEkListe, leseLieferkosten } from '../operations/lib/bestellwarnung.mjs';
+import { pruefeMessung } from '../operations/lib/web-messabgleich.mjs';
 import { kaufArt, gewinnJeKauf, monatsKopf, monatsVorschlaege, musterJeMonat, berlinTag, preisIndex, preisKontrolleKaeufe, preisKontrolleSortiment, KANTE_REFERENZ, fuerRolle as onlineshopFuerRolle, darfOnlineshop, ZIEL_ROHERTRAG } from '../operations/lib/onlineshop-gewinn.mjs';
 import { leseWartende, setzeWartend, hebeWartendAuf, markiereWartende, BestellWartenFehler } from '../operations/lib/bestell-warten.mjs';
 import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, kettlerBestellmass, bestellmassFuerAuswahl, zuschnittAusGruppenmass, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
@@ -4902,9 +4903,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const monateMitVorschlag = monateKopf.map(m => ({ ...m, vorschlag: vorschlaege[m.monat] ?? null }));
       if (!ek.verfuegbar) hinweise.push('EK-Liste fehlt: ohne sie gibt es weder Schätzung noch Sortimentsprüfung.');
       if (!produkte.length) hinweise.push('Lexikon-Export fehlt: heutige Preise unbekannt.');
+      const messung = benutzer?.rolle === 'inhaber'
+        ? pruefeMessung(readJsonIfExists(path.join(dir, 'kennzahlen', 'web-messabgleich.json')), now()) : null;
       return onlineshopFuerRolle({
         verfuegbar: true, ziel: ZIEL_ROHERTRAG, stand: { bestellungen: k.modell.erstellt ?? null, ekListe: ek.stand ?? null, belege: belegStand },
-        hinweise, ausgeschlossen, monate: monateMitVorschlag, kanteReferenz: KANTE_REFERENZ,
+        hinweise, ausgeschlossen, messung, monate: monateMitVorschlag, kanteReferenz: KANTE_REFERENZ,
         kaeufe: zeilen.map(({ positionen, orderId, ...z }) => ({ ...z, titel: [...new Set(positionen.map(p => p.titel))].join(', ') })),
         kaeufeKontrolle: preisKontrolleKaeufe(zeilen, { preise, ekAufschlag, gebuehrTarif }),
         sortiment,
