@@ -6,10 +6,10 @@
 
 {%- liquid
   comment
-    Saison-Effekt: reine CSS-Animation (nur transform/opacity), ohne Skript und ohne Text.
+    Saison-Effekt: kleine Canvas-Animation hinter dem Text (Skript assets/tp-saison-NAME.js, nur der aktive Anlass wird geladen), ohne eigenen Text.
     auto, in dieser Reihenfolge: 30.12.-01.01. Silvester (Feuerwerk) · 23.-26.12. Weihnachten (Sterne) ·
     30.-31.10. Halloween (Fledermaeuse) · 13.-14.02. Valentinstag (Herzen) · Karfreitag bis Ostermontag
-    (Eier, Ostern wird jedes Jahr berechnet) · sonst nach Monat: Dez-Feb Schnee, Maerz-Mai Blueten,
+    Ostern (Eier, wird jedes Jahr berechnet) · sonst nach Monat: Dez-Feb Schnee, Maerz-Mai Blueten,
     Juni-Aug Schmetterlinge, Sep-Nov Blaetter. Aus bei "Bewegung reduzieren" und per Einstellung "aus".
   endcomment
   assign tp_tb_saison = section.settings.saison
