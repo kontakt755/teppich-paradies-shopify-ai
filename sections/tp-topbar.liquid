@@ -7,21 +7,57 @@
 {%- liquid
   comment
     Saison-Effekt: reine CSS-Animation (nur transform/opacity), ohne Skript und ohne Text.
-    auto = nach Kalendermonat: Dez-Feb Schnee, Maerz-Mai Blueten, Sep-Nov Blaetter, Sommer keiner.
-    Silvester (31.12. und 01.01.) zeigt Feuerwerk (Rakete, Strahlen, Funken). Aus bei "Bewegung reduzieren" und per Einstellung "aus".
+    auto, in dieser Reihenfolge: 30.12.-01.01. Silvester (Feuerwerk) · 23.-26.12. Weihnachten (Sterne) ·
+    30.-31.10. Halloween (Fledermaeuse) · 13.-14.02. Valentinstag (Herzen) · Karfreitag bis Ostermontag
+    (Eier, Ostern wird jedes Jahr berechnet) · sonst nach Monat: Dez-Feb Schnee, Maerz-Mai Blueten,
+    Juni-Aug Schmetterlinge, Sep-Nov Blaetter. Aus bei "Bewegung reduzieren" und per Einstellung "aus".
   endcomment
   assign tp_tb_saison = section.settings.saison
   assign tp_tb_monat = 'now' | date: '%-m' | plus: 0
   assign tp_tb_md = 'now' | date: '%m%d' | plus: 0
   if tp_tb_saison == 'auto'
     assign tp_tb_saison = ''
-    if tp_tb_md == 1231 or tp_tb_md == 101
+    assign tp_tb_y = 'now' | date: '%Y' | plus: 0
+    assign tp_o_a = tp_tb_y | modulo: 19
+    assign tp_o_b = tp_tb_y | divided_by: 100 | floor
+    assign tp_o_c = tp_tb_y | modulo: 100
+    assign tp_o_d = tp_o_b | divided_by: 4 | floor
+    assign tp_o_e = tp_o_b | modulo: 4
+    assign tp_o_f = tp_o_b | plus: 8 | divided_by: 25 | floor
+    assign tp_o_g = tp_o_b | minus: tp_o_f | plus: 1 | divided_by: 3 | floor
+    assign tp_o_h = tp_o_a | times: 19 | plus: tp_o_b | minus: tp_o_d | minus: tp_o_g | plus: 15 | modulo: 30
+    assign tp_o_i = tp_o_c | divided_by: 4 | floor
+    assign tp_o_k = tp_o_c | modulo: 4
+    assign tp_o_l = tp_o_e | times: 2 | plus: 32 | plus: tp_o_i | plus: tp_o_i | minus: tp_o_h | minus: tp_o_k | modulo: 7
+    assign tp_o_h11 = tp_o_h | times: 11
+    assign tp_o_l22 = tp_o_l | times: 22
+    assign tp_o_m = tp_o_a | plus: tp_o_h11 | plus: tp_o_l22 | divided_by: 451 | floor
+    assign tp_o_m7 = tp_o_m | times: 7
+    assign tp_o_t = tp_o_h | plus: tp_o_l | minus: tp_o_m7 | plus: 114
+    assign tp_o_mon = tp_o_t | divided_by: 31 | floor
+    assign tp_o_tag = tp_o_t | modulo: 31 | plus: 1
+    assign tp_o_tag2 = tp_o_tag | prepend: '0' | slice: -2, 2
+    assign tp_o_datum = tp_tb_y | append: '-0' | append: tp_o_mon | append: '-' | append: tp_o_tag2
+    assign tp_o_tag_im_jahr = tp_o_datum | date: '%j' | plus: 0
+    assign tp_heute_im_jahr = 'now' | date: '%j' | plus: 0
+    assign tp_o_diff = tp_heute_im_jahr | minus: tp_o_tag_im_jahr
+    if tp_tb_md == 1231 or tp_tb_md == 1230 or tp_tb_md == 101
       assign tp_tb_saison = 'silvester'
+    elsif tp_tb_md >= 1223 and tp_tb_md <= 1226
+      assign tp_tb_saison = 'weihnachten'
+    elsif tp_tb_md == 1030 or tp_tb_md == 1031
+      assign tp_tb_saison = 'halloween'
+    elsif tp_tb_md == 213 or tp_tb_md == 214
+      assign tp_tb_saison = 'valentin'
+    elsif tp_o_diff >= -2 and tp_o_diff <= 1
+      assign tp_tb_saison = 'ostern'
     elsif tp_tb_monat == 12 or tp_tb_monat <= 2
       assign tp_tb_saison = 'winter'
     elsif tp_tb_monat >= 3 and tp_tb_monat <= 5
       assign tp_tb_saison = 'fruehling'
-    elsif tp_tb_monat >= 9 and tp_tb_monat <= 11
+    elsif tp_tb_monat >= 6 and tp_tb_monat <= 8
+      assign tp_tb_saison = 'sommer'
+    else
       assign tp_tb_saison = 'herbst'
     endif
   endif
@@ -44,9 +80,18 @@
           <b class="tp-tb__b tp-tb__b--f{{ i | modulo: 5 }}" style="--x:{{ tp_x }}%;--y:{{ tp_y }}%;--s:{{ tp_s }}px;--d:{{ tp_d }}s;--t:{{ tp_t }}s"><s></s><i></i><u></u></b>
         {%- endfor -%}
       {%- else -%}
-        {%- for i in (1..30) -%}
+        {%- liquid
+          assign tp_anzahl = 30
+          if tp_tb_saison == 'weihnachten'
+            assign tp_anzahl = 18
+          elsif tp_tb_saison == 'sommer' or tp_tb_saison == 'halloween'
+            assign tp_anzahl = 12
+          endif
+        -%}
+        {%- for i in (1..tp_anzahl) -%}
           {%- liquid
             assign tp_x = i | times: 37 | modulo: 100
+            assign tp_y = i | times: 29 | modulo: 60 | plus: 10
             assign tp_d = i | times: 13 | modulo: 70 | divided_by: 10.0 | times: -1
             assign tp_t = i | times: 7 | modulo: 40 | divided_by: 10.0 | plus: 4.5
             assign tp_g = i | modulo: 4 | times: 2 | plus: 11
@@ -54,7 +99,7 @@
             assign tp_f = i | modulo: 4
             assign tp_k = i | modulo: 4
           -%}
-          <i class="tp-tb__p tp-tb__p--f{{ tp_f }}{% if tp_k == 0 %} tp-tb__p--k{% endif %}" style="--x:{{ tp_x }}%;--d:{{ tp_d }}s;--t:{{ tp_t }}s;--g:{{ tp_g }}px;--dx:{{ tp_dx }}px"><u></u></i>
+          <i class="tp-tb__p tp-tb__p--f{{ tp_f }}{% if tp_k == 0 %} tp-tb__p--k{% endif %}" style="--x:{{ tp_x }}%;--y:{{ tp_y }}%;--d:{{ tp_d }}s;--t:{{ tp_t }}s;--g:{{ tp_g }}px;--dx:{{ tp_dx }}px"><u></u></i>
         {%- endfor -%}
       {%- endif -%}
     </div>
@@ -119,6 +164,12 @@
   .tp-tb.tp-tb--herbst { background: var(--tp-saison-bg-herbst, #3d2412); }
   .tp-tb.tp-tb--silvester { background: var(--tp-saison-bg-silvester, #0f1733); }
   .tp-tb--winter .tp-tb__wrap, .tp-tb--fruehling .tp-tb__wrap, .tp-tb--herbst .tp-tb__wrap, .tp-tb--silvester .tp-tb__wrap { min-height: 42px; }
+  .tp-tb.tp-tb--sommer { background: var(--tp-saison-bg-sommer, #0f3a46); }
+  .tp-tb.tp-tb--ostern { background: var(--tp-saison-bg-ostern, #2b2a4c); }
+  .tp-tb.tp-tb--valentin { background: var(--tp-saison-bg-valentin, #3b1521); }
+  .tp-tb.tp-tb--halloween { background: var(--tp-saison-bg-halloween, #25133a); }
+  .tp-tb.tp-tb--weihnachten { background: var(--tp-saison-bg-weihnachten, #3a1519); }
+  .tp-tb--sommer .tp-tb__wrap, .tp-tb--ostern .tp-tb__wrap, .tp-tb--valentin .tp-tb__wrap, .tp-tb--halloween .tp-tb__wrap, .tp-tb--weihnachten .tp-tb__wrap { min-height: 42px; }
   .tp-tb__saison { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; z-index: 0; display: none; }
   @media (prefers-reduced-motion: no-preference) { .tp-tb__saison { display: block; } }
   .tp-tb__p { position: absolute; top: 0; left: var(--x); width: var(--g); height: var(--g); opacity: 0; will-change: transform, opacity;
@@ -193,6 +244,63 @@
     70% { opacity: .8; }
     100% { transform: scale(1.6) translateY(9px); opacity: 0; }
   }
+  /* Weitere Anlaesse: Sommer, Weihnachten, Ostern, Valentinstag, Halloween (gleiche Technik, andere Formen) */
+  .tp-tb__saison--ostern { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 1C6.500 1 3 9.500 3 15a9 9 0 0 0 18 0C21 9.500 17.500 1 12 1zM4 13.500h16v2H4z'/%3E%3C/svg%3E"); }
+  .tp-tb__saison--valentin { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21.500C4 15 1 10.500 1 7.400A5.400 5.400 0 0 1 12 6a5.400 5.400 0 0 1 11 1.400C23 10.500 20 15 12 21.500z'/%3E%3C/svg%3E"); }
+  .tp-tb__saison--weihnachten { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0l2.700 9.300L24 12l-9.300 2.700L12 24l-2.700-9.300L0 12l9.300-2.700z'/%3E%3C/svg%3E"); }
+  .tp-tb__saison--sommer { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 12C9 3 2 2 2 7c0 4 5 6 10 5-6 1-8 5-6 8 2 3 6 0 6-8 0 8 4 11 6 8 2-3 0-7-6-8 5 1 10-1 10-5 0-5-7-4-10 5z'/%3E%3C/svg%3E"); }
+  .tp-tb__saison--halloween { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 16'%3E%3Cpath d='M16 4l1.500 2.200c3-2 8-2.800 14.500-.5-2.500 1.700-2.800 4-2.200 7-2-1.800-3.500-2-5.500-.8-1 2-2 3-3 3.500L16 12l-2.800 2.400c-1-.5-2-1.500-3-3.500-2-1.200-3.500-1-5.500.8C4.100 9.700 3.800 7.400 1.300 5.700 7.800 3.400 12.800 4.200 14.500 6.200z'/%3E%3C/svg%3E"); }
+  .tp-tb__saison--ostern .tp-tb__p u, .tp-tb__saison--valentin .tp-tb__p u, .tp-tb__saison--weihnachten .tp-tb__p u, .tp-tb__saison--sommer .tp-tb__p u, .tp-tb__saison--halloween .tp-tb__p u {
+    -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
+  /* Ostern: bunte Eier fallen */
+  .tp-tb__saison--ostern .tp-tb__p--f0 u { background: var(--tp-saison-rosa, #f4b6c4); }
+  .tp-tb__saison--ostern .tp-tb__p--f1 u { background: var(--tp-saison-eis, #bfe3ff); }
+  .tp-tb__saison--ostern .tp-tb__p--f2 u { background: var(--tp-saison-gold, #e6b13c); }
+  .tp-tb__saison--ostern .tp-tb__p--f3 u { background: #fff; }
+  .tp-tb__saison--ostern .tp-tb__p { width: calc(var(--g) * 1.15); height: calc(var(--g) * 1.15); }
+  .tp-tb__saison--ostern .tp-tb__p u { animation: tp-tb-wiegen 1.6s ease-in-out infinite alternate; }
+  /* Valentinstag: Herzen steigen auf und pulsieren */
+  .tp-tb__saison--valentin .tp-tb__p { top: auto; bottom: 0; animation-name: tp-tb-steig; }
+  .tp-tb__saison--valentin .tp-tb__p u { animation: tp-tb-puls .9s ease-in-out infinite alternate; }
+  .tp-tb__saison--valentin .tp-tb__p--f0 u { background: var(--tp-saison-rosa, #f4b6c4); }
+  .tp-tb__saison--valentin .tp-tb__p--f1 u { background: color-mix(in srgb, var(--tp-saison-rot, #c23b22) 80%, #fff); }
+  .tp-tb__saison--valentin .tp-tb__p--f2 u { background: #fff; }
+  .tp-tb__saison--valentin .tp-tb__p--f3 u { background: var(--tp-saison-rosa, #f4b6c4); }
+  /* Weihnachten: Sterne funkeln, bleiben an ihrem Platz */
+  .tp-tb__saison--weihnachten .tp-tb__p { top: var(--y); animation: tp-tb-funkeln var(--t) ease-in-out var(--d) infinite; }
+  .tp-tb__saison--weihnachten .tp-tb__p u { animation: none; }
+  .tp-tb__saison--weihnachten .tp-tb__p--f0 u, .tp-tb__saison--weihnachten .tp-tb__p--f2 u { background: var(--tp-saison-gold, #e6b13c); }
+  .tp-tb__saison--weihnachten .tp-tb__p--f1 u, .tp-tb__saison--weihnachten .tp-tb__p--f3 u { background: #fff; }
+  /* Sommer und Halloween: Schmetterlinge bzw. Fledermaeuse fliegen quer durch die Leiste */
+  .tp-tb__saison--sommer .tp-tb__p, .tp-tb__saison--halloween .tp-tb__p { top: var(--y); left: 0; animation: tp-tb-flug calc(var(--t) * 3.2) linear calc(var(--d) * 2.6) infinite; }
+  .tp-tb__saison--sommer .tp-tb__p u, .tp-tb__saison--halloween .tp-tb__p u { animation: tp-tb-flattern .45s ease-in-out infinite alternate; }
+  .tp-tb__saison--halloween .tp-tb__p { width: calc(var(--g) * 1.8); height: calc(var(--g) * .9); }
+  .tp-tb__saison--sommer .tp-tb__p--f0 u { background: var(--tp-saison-gold, #e6b13c); }
+  .tp-tb__saison--sommer .tp-tb__p--f1 u { background: #fff; }
+  .tp-tb__saison--sommer .tp-tb__p--f2 u { background: var(--tp-saison-eis, #bfe3ff); }
+  .tp-tb__saison--sommer .tp-tb__p--f3 u { background: var(--tp-saison-rosa, #f4b6c4); }
+  .tp-tb__saison--halloween .tp-tb__p--f0 u, .tp-tb__saison--halloween .tp-tb__p--f2 u { background: var(--tp-saison-orange, #d9731f); }
+  .tp-tb__saison--halloween .tp-tb__p--f1 u, .tp-tb__saison--halloween .tp-tb__p--f3 u { background: var(--tp-saison-violett, #8d6bc4); }
+  @keyframes tp-tb-steig {
+    0% { transform: translate3d(0, 20px, 0); opacity: 0; }
+    15% { opacity: 1; }
+    100% { transform: translate3d(var(--dx), -56px, 0); opacity: 0; }
+  }
+  @keyframes tp-tb-wiegen { 0% { transform: rotate(-25deg); } 100% { transform: rotate(25deg); } }
+  @keyframes tp-tb-puls { to { transform: scale(1.25); } }
+  @keyframes tp-tb-funkeln {
+    0%, 100% { transform: scale(.4) rotate(0deg); opacity: .15; }
+    50% { transform: scale(1.15) rotate(20deg); opacity: 1; }
+  }
+  @keyframes tp-tb-flug {
+    0% { transform: translate3d(-6vw, 0, 0); opacity: 0; }
+    6%, 94% { opacity: 1; }
+    25% { transform: translate3d(24vw, -6px, 0); }
+    50% { transform: translate3d(52vw, 7px, 0); }
+    75% { transform: translate3d(80vw, -5px, 0); }
+    100% { transform: translate3d(108vw, 3px, 0); opacity: 0; }
+  }
+  @keyframes tp-tb-flattern { 0% { transform: scaleY(1); } 100% { transform: scaleY(.35); } }
   @media (max-width: 767px) { .tp-tb__p:nth-child(n+17), .tp-tb__b:nth-child(n+6) { display: none; } }
   .tp-tb { background: var(--tp-ink, #1d1a17); color: #fff; font-size: var(--tp-fs-sm); }
   .tp-tb__wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; }
@@ -233,11 +341,16 @@
     { "type": "text", "id": "zeiten", "label": "Oeffnungszeiten (nur ab 1600 px, nicht waehrend einer Aktion)", "default": "Mo–Fr 8:30–18 · Sa 8:30–14:30" },
     { "type": "select", "id": "saison", "label": "Saison-Effekt (dezente Bewegung in der Leiste)", "default": "auto",
       "options": [
-        { "value": "auto", "label": "Automatisch nach Jahreszeit" },
+        { "value": "auto", "label": "Automatisch nach Datum und Feiertag" },
         { "value": "winter", "label": "Winter: Schnee" },
         { "value": "fruehling", "label": "Fruehling: Blueten" },
         { "value": "herbst", "label": "Herbst: Blaetter" },
-        { "value": "silvester", "label": "Silvester: kleines Feuerwerk" },
+        { "value": "silvester", "label": "Silvester: Feuerwerk" },
+        { "value": "weihnachten", "label": "Weihnachten: funkelnde Sterne" },
+        { "value": "ostern", "label": "Ostern: bunte Eier" },
+        { "value": "valentin", "label": "Valentinstag: Herzen" },
+        { "value": "halloween", "label": "Halloween: Fledermaeuse" },
+        { "value": "sommer", "label": "Sommer: Schmetterlinge" },
         { "value": "aus", "label": "Aus" }
       ] },
     { "type": "checkbox", "id": "aktion_zeigen", "label": "Laufende Aktion (Aktion (TP)) automatisch vorn zeigen", "default": false }
