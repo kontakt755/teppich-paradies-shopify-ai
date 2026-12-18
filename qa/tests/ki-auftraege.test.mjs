@@ -290,7 +290,8 @@ test('e2e Hintergrund: ID sofort, status laeuft, abbrechen beendet Kind und Auft
   assert.match(id, /^a\d{14}-[0-9a-f]{4}$/);
   assert.match(lauf(['status']).out, /(wartet|laeuft)\s+(mensch|codex|claude)/);
   assert.equal(lauf(['ergebnis', id]).code, 2, 'noch nicht fertig: Exit 2');
-  assert.equal(lauf(['warten', id, '--bis', '1']).code, 2);
+  const wartet = lauf(['warten', id, '--bis', '1']);
+  assert.equal(wartet.code, 2, `Auftrag schon beendet (Ursache fuer wackelnden Test, Issue 3282): warten=${JSON.stringify(wartet)} status=${lauf(['status', id]).out}`);
   const doppelt = lauf(['claude', '--hintergrund', '--faden', 'bg', 'andere Frage']);
   assert.equal(doppelt.code, 1);
   assert.match(doppelt.err, /Doppelte Bearbeitung/);
