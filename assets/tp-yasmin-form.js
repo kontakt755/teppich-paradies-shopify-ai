@@ -11,7 +11,8 @@ if (!customElements.get('tp-formraum')) {
 
     groesse(gross) {
       this.knopf.setAttribute('aria-expanded', String(gross));
-      this.knopf.setAttribute('aria-label', gross ? 'Raumbild verkleinern' : 'Raumbild vergrößern');
+      this.knopf.setAttribute('aria-label', 'KI-Bild ' + this.dataset.titel + ' – ' + this.dataset.auswahl +
+        (gross ? ' verkleinern' : ' vergrößern'));
     }
 
     attributeChangedCallback() { if (this.knopf) this.anzeigen(); }
@@ -19,22 +20,23 @@ if (!customElements.get('tp-formraum')) {
     anzeigen() {
       const form = this.dataset.auswahl;
       const quelle = ['organisch', 'rund', 'oval'].includes(form) && this.dataset[form];
-      if (quelle && this.foto?.getAttribute('src') === quelle) return;
+      if (quelle && this.quelle === quelle) return;
+      this.quelle = quelle;
       this.hidden = true;
       this.foto?.remove();
       this.foto = null;
       this.groesse(false);
       if (!quelle) return;
 
-      const ziel = this.closest('[data-tp-ek]').querySelector(
-        form === 'organisch' ? '[data-formraum-anfrage]' : '[data-formraum-kauf]'
-      );
-      if (!ziel) return;
       const foto = new Image();
       this.foto = foto;
       foto.alt = this.dataset.titel + ' – ' + form;
       foto.onload = () => {
         if (this.foto !== foto) return;
+        const root = this.closest('[data-tp-ek]');
+        const anfrage = root?.querySelector('[data-anfrage]');
+        const ziel = root?.querySelector(anfrage && !anfrage.hidden ? '[data-formraum-anfrage]' : '[data-formraum-kauf]');
+        if (!ziel) return;
         this.knopf.prepend(foto);
         ziel.after(this);
         this.hidden = false;
