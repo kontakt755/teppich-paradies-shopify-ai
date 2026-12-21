@@ -1615,14 +1615,11 @@
           ? 'statt UVP ' + euro(uvpM2Cent) + '/m² · bei ' + fmt(uvpEinheiten / 100) + '\u00a0m² sparen Sie ' + euro(uvpSparCent)
           : '';
       }
-      // Der Endpreis enthaelt den Zuschlag; der Hinweis nennt ihn, nur wenn er faellig ist.
+      // Nur den Endpreis zeigen. Bei Aktionen die eingeschraenkte Rabattbasis nennen.
       var zh = q('[data-zuschlag-hinweis]');
       if (zh) {
-        // Der Rabattsatz nur bei zentral gesteuerter Aktion (Rabatt im Warenkorb).
-        zh.textContent = zuschlagCent > 0
-          ? 'Enthält ' + euro(zuschlagCent) + ' Formzuschlag.' + (aktionLaeuft ? ' Der Aktionsrabatt gilt nicht für den Formzuschlag.' : '')
-          : '';
-        zh.hidden = !(zuschlagCent > 0);
+        zh.hidden = !(aktionLaeuft && zuschlagCent > 0);
+        zh.textContent = zh.hidden ? '' : 'Der Aktionsrabatt gilt nur für den Teppich, nicht für den zusätzlichen Formzuschnitt.';
       }
       rechnung.hidden = false;
 

@@ -89,7 +89,7 @@ test('Preishinweis: Kettelung bei Ketteln, Einfassung nur bei den Bandarten', as
   assert.match(kettel, /Inklusive Zuschnitt und Kettelung rundum\.<\/p>\s*<p class="tp-ek__preishinweis tp-ek__mwst">Inkl\. MwSt\./);
   assert.doesNotMatch(kettel, /Einfassung/);
   const inklusive = await rendern({ kanteInklusive: true });
-  assert.match(inklusive, /Kettelung rundum – die Kettelung ist im Quadratmeterpreis bereits enthalten\./);
+  assert.match(inklusive, /Zuschnitt und Kettelung inklusive\./);
   for (const art of ['Einfassband', 'Paspelband', 'Cover']) {
     const html = await rendern({ art });
     assert.match(html, /Inklusive Zuschnitt und Einfassung rundum\./, art);
