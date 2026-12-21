@@ -18,6 +18,7 @@
       assign beispiel_url = 'tp-organisch-61154762981710.webp' | asset_url
     when 16136021344590
       assign beispiel_id = '61154759835982'
+      assign rund_url = 'tp-rund-61154759835982.webp' | asset_url
       assign beispiel_url = 'tp-organisch-61154759835982.webp' | asset_url
     when 16136020132174
       assign beispiel_id = '61154755346766'
@@ -45,9 +46,10 @@
       assign beispiel_url = 'tp-organisch-61154738110798.webp' | asset_url
     when 16136016167246
       assign beispiel_id = '61154736767310'
+      assign oval_url = 'tp-oval-61154736767310.webp' | asset_url
       assign beispiel_url = 'tp-organisch-61154736767310.webp' | asset_url
   endcase
 -%}
 {%- if beispiel_url != blank -%}
-  {% render 'tp-yasmin-form', variante: beispiel_id, quelle: beispiel_url, titel: product.title %}
+  {% render 'tp-yasmin-form', variante: beispiel_id, quelle: beispiel_url, rund: rund_url, oval: oval_url, titel: product.title %}
 {%- endif -%}
