@@ -1,5 +1,5 @@
 (()=>{
-const bar=document.querySelector('.tp-tb--halloween'),cv=bar&&bar.querySelector('.tp-tb__saison canvas'),mq=s=>matchMedia(s).matches;
+const bar=document.querySelector('.tp-tb--halloween'),host=bar&&bar.querySelector('.tp-tb__saison'),cv=host&&(host.querySelector('canvas')||host.appendChild(document.createElement('canvas'))),mq=s=>matchMedia(s).matches;
 if(!cv||mq('(prefers-reduced-data: reduce)'))return;
 const RM=mq('(prefers-reduced-motion: reduce)');
 const cx=cv.getContext('2d'),M=Math,R=M.random,P2=M.PI*2,S=window.__tpHa={n:0,ms:0};
