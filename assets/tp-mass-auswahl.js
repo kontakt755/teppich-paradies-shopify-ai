@@ -5,7 +5,7 @@
     const q = sel => root.querySelector(sel);
     const eltern = root.parentElement;
     const picker = eltern.querySelector('[data-tp-farbwahl][data-product-id="' + root.dataset.tpAuswahl + '"]');
-    const farben = Array.from(picker?.querySelectorAll('[data-farb-item] input') || []);
+    const farben = Array.from(picker?.querySelectorAll('[data-farb-item] input') || []).filter(input => !input.disabled);
     const aktuell = () => farben.find(input => input.checked);
     const form = () => q('[data-formen] input:checked');
     const formen = q('[data-schritt="form"]');
@@ -30,7 +30,9 @@
     const bild = zoom.firstElementChild;
     const wechsel = foto.lastElementChild;
     const raum = q('[data-formbeispiel]');
-    const swatch = input => input?.closest('[data-farb-item]')?.querySelector('img');
+    const alt = Array.from(eltern.children).find(e => e.localName === 'tp-farbauswahl' && e.dataset.host?.toLowerCase() === picker.localName);
+    const optionen = new Map(Array.from(alt?.querySelectorAll('[data-tp-fa-option]') || [], option => [option.dataset.wert, option]));
+    const swatch = input => optionen.get(input.value)?.querySelector('[data-tp-fa-bild] img') || input?.closest('[data-farb-item]')?.querySelector('img');
     let struktur = false;
     let ausgewaehlt = false;
     const auswahl = (name, ziel) => {
@@ -76,7 +78,11 @@
       zeile(formZeile, 2, ausgewaehlt ? name : 'Form wählen', ausgewaehlt);
       zeile(massZeile, 3, anfrage ? 'Angebot anfragen' : 'Maße eingeben', false);
       const variante = daten.varianten.find(v => v.optionen?.includes(farbe.value));
-      const muster = variante?.bild || swatch(farbe)?.src;
+      const probe = swatch(farbe)?.src;
+      // Auch bei einem Raumfoto als Variantenbild die flache Stoffprobe nutzen.
+      const muster = probe?.includes('/cdn/') || probe?.includes('cdn.shopify.com/')
+        ? probe.replace(/([?&])width=\d+/, '$1width=480')
+        : probe || variante?.bild;
       formen.querySelectorAll('pattern image').forEach(image => {
         if (muster) image.setAttribute('href', muster);
         else image.removeAttribute('href');
@@ -113,7 +119,11 @@
       b.title = input.value;
       b.setAttribute('aria-label', input.value);
       const probe = swatch(input);
-      if (probe) b.append(probe.cloneNode());
+      if (probe) {
+        const bildchen = probe.cloneNode();
+        bildchen.alt = '';
+        b.append(bildchen);
+      }
       else b.textContent = input.value;
       b.disabled = input.disabled;
       b.onclick = () => {
@@ -124,6 +134,26 @@
       };
       raster.append(b);
     });
+    if (farben.length >= 12) {
+      const suche = document.createElement('details');
+      suche.className = 'tp-wahl__option';
+      suche.innerHTML = '<summary>Farbe suchen</summary><input type="search" aria-label="Farbname oder Nummer" placeholder="Farbname oder Nummer"><p role="status"></p>';
+      const filtern = () => {
+        const begriff = suche.open ? suche.querySelector('input').value.trim().toLowerCase() : '';
+        let anzahl = 0;
+        farben.forEach((input, i) => {
+          const text = optionen.get(input.value)?.dataset.suchtext || input.value;
+          const passt = text.toLowerCase().includes(begriff);
+          raster.children[i].hidden = !passt;
+          if (passt) anzahl++;
+        });
+        raster.classList.toggle('filtert', !!begriff);
+        suche.querySelector('p').textContent = anzahl ? '' : 'Keine passende Farbe gefunden.';
+      };
+      suche.addEventListener('input', filtern);
+      suche.addEventListener('toggle', filtern);
+      raster.before(suche);
+    }
     if (farben.length > 21) {
       const mehr = knopf('Alle ' + farben.length + ' Farben', 'tp-wahl__mehr');
       raster.classList.add('ist-kurz');
@@ -183,14 +213,43 @@
       details.innerHTML = '<summary>Kante ändern · Gekettelt</summary>';
       kante.before(details);
       details.append(kante);
-      if (location.hash === '#tp-ek-kanten') details.open = true;
+      const vergleichen = () => {
+        if (!root.isConnected) return;
+        zeigen('mass', false);
+        details.open = true;
+        details.scrollIntoView({ block: 'center' });
+      };
+      eltern.querySelectorAll('a[href="#tp-ek-kanten"]').forEach(link => link.addEventListener('click', vergleichen));
+      window.addEventListener('hashchange', () => {
+        if (location.hash === '#tp-ek-kanten') vergleichen();
+      });
+      if (location.hash === '#tp-ek-kanten') requestAnimationFrame(vergleichen);
+    }
+    const preis = document.createElement('div');
+    preis.className = 'tp-wahl__beispielpreis';
+    massZeile.after(preis);
+    const summe = q('[data-summe]');
+    const beispielpreis = () => {
+      const b = q('[data-breite]').value;
+      const l = q('[data-laenge]')?.value;
+      const rund = form()?.value === 'rund';
+      const wert = summe?.textContent.trim();
+      preis.hidden = !b || (!rund && !l) || !wert || wert === '–' || q('[data-rechnung]')?.hidden || q('[data-konfig]').hidden;
+      if (preis.hidden) return;
+      const betrag = document.createElement('strong');
+      betrag.textContent = wert;
+      preis.replaceChildren('Beispiel ' + (rund ? 'Ø ' + b : b + ' × ' + l) + ' cm', betrag);
+    };
+    if (summe) {
+      const observer = new MutationObserver(beispielpreis);
+      observer.observe(summe, { childList: true, subtree: true, characterData: true });
+      observer.observe(root, { attributes: true, attributeFilter: ['data-phase'] });
     }
     const params = new URLSearchParams(location.search);
     const direkt = ['breite','laenge','masse','form'].some(key => params.has(key)) ||
       q('[data-anfrage-status]') || location.hash === '#tp-ek-kanten' || q('[data-breite]').value && !root.hasAttribute('data-tp-ek-vorbelegt');
     zeigen(direkt ? 'mass' : farben.length === 1 ? 'form' : 'farbe', false);
     picker.classList.add('tp-wahl-alt');
-    const alt = Array.from(eltern.children).find(e => e.localName === 'tp-farbauswahl' && e.dataset.host?.toLowerCase() === picker.localName);
     alt?.classList.add('tp-wahl-alt');
     const schritt = Array.from(eltern.children).find(e => e.classList.contains('tp-step') && e.textContent.includes('Farbe'));
     schritt?.classList.add('tp-wahl-alt');
