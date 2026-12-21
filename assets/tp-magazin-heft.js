@@ -69,7 +69,7 @@
       gross.src = src.href;
       s.append(gross);
     }
-    s.append(el('h2', '', link.querySelector('.tp-mg__name').textContent));
+    s.append(el('h2', '', link.querySelector('.tp-mg__name').dataset.titel || link.querySelector('.tp-mg__name').textContent));
     const rumpf = el('div', 'tp-heft__rumpf');
     rumpf.textContent = 'Seite wird aufgeschlagen …';
     s.append(rumpf);
@@ -93,9 +93,33 @@
         t.replaceWith(huelle);
         huelle.append(t);
       });
+      const label = kurz && kurz.querySelector('.tp-rg-kurz__label');
+      if (label) label.textContent = 'Das Wichtigste';
+      /* Der erste Absatz wiederholt meist die Kurzantwort */
+      const erster = text.firstElementChild;
+      if (kurz && erster && erster.tagName === 'P' && erster.nextElementSibling && erster.nextElementSibling.tagName === 'H2') erster.remove();
       rumpf.replaceChildren(...(kurz ? [kurz] : []), text);
+      const passend = [...d.querySelectorAll('.tp-rg-passend .tp-rg-cta__link')];
+      if (passend.length) {
+        const kasten = el('nav', 'tp-heft__passend');
+        kasten.append(el('h2', '', 'Passend dazu'));
+        passend.forEach((c) => {
+          const a = el('a', '', (c.querySelector('.tp-rg-cta__titel') || c).textContent.trim());
+          a.href = c.getAttribute('href');
+          kasten.append(a);
+        });
+        rumpf.append(kasten);
+      }
+      const telefon = document.querySelector('[data-telefon]')?.dataset.telefon;
+      if (telefon) {
+        const hilfe = el('p', 'tp-heft__hilfe', 'Noch eine Frage? Rufen Sie uns an: ');
+        const nummer = el('a', '', telefon);
+        nummer.href = 'tel:' + telefon.replace(/[^0-9+]/g, '');
+        hilfe.append(nummer);
+        rumpf.append(hilfe);
+      }
       if (i < N) {
-        const w = el('button', 'tp-heft__naechste', 'Weiter: ' + links[i].querySelector('.tp-mg__name').textContent.split(':')[0] + ' ›');
+        const w = el('button', 'tp-heft__naechste', 'Weiter: ' + links[i].querySelector('.tp-mg__name').textContent + ' ›');
         w.type = 'button';
         w.dataset.h = 'weiter';
         rumpf.append(w);
@@ -145,6 +169,12 @@
   document.addEventListener('click', (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
     if (e.target.closest('[data-heft-start]')) { e.preventDefault(); auf(0); return; }
+    const frage = e.target.closest('a[data-heft-seite]');
+    if (frage) {
+      const i = links.findIndex((a) => a.pathname === frage.pathname);
+      if (i >= 0) { e.preventDefault(); auf(i + 1); }
+      return;
+    }
     const zeile = e.target.closest('a[data-mag-url]');
     if (zeile) {
       const i = links.findIndex((a) => a.getAttribute('href') === zeile.getAttribute('href'));
@@ -158,7 +188,7 @@
       else zeige(was === 'inhalt' ? 0 : n + (was === 'weiter' ? 1 : -1));
       return;
     }
-    const verweis = e.target.closest('.tp-heft__rumpf a');
+    const verweis = e.target.closest('.tp-heft__rumpf a[href^="/blogs/"]');
     if (verweis) {
       const i = links.findIndex((a) => verweis.pathname === a.pathname);
       if (i >= 0) { e.preventDefault(); zeige(i + 1); }

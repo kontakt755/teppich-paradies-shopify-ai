@@ -12,9 +12,11 @@
   assign mg_nr = 0
   assign mg_erster = ''
   assign mg_chips = ''
+  assign mg_namen = 'Welcher Teppichboden?|Für welchen Raum?|Vinyl, Laminat und Parkett|Ausmessen und Planen|Bevor es losgeht|Selbst verlegen oder verlegen lassen|Rand und Zuschnitt|Reinigen und Pflegen|Wenn etwas nicht stimmt|Sonstiges' | split: '|'
 -%}
 {%- capture mg_toc -%}
   {%- for mg_gruppe in mg_gruppen -%}
+    {%- assign mg_anzeige = mg_namen[forloop.index0] -%}
     {%- capture mg_zeilen -%}
       {%- for mg_handle in mg_blogs -%}
         {%- for a in blogs[mg_handle].articles -%}
@@ -67,7 +69,9 @@
                 {%- else -%}
                   <span class="tp-mg__bild"></span>
                 {%- endif -%}
-                <span class="tp-mg__name">{{ a.title | escape }}</span>
+                {%- assign kurz = a.title | split: ':' | first -%}
+                {%- if slug contains 'ketteln' -%}{%- assign kurz = a.title -%}{%- endif -%}
+                <span class="tp-mg__name" data-titel="{{ a.title | escape }}">{{ kurz | escape }}</span>
                 <span class="tp-mg__punkte" aria-hidden="true"></span>
                 <span class="tp-mg__nr">{{ mg_nr }}</span>
               </a>
@@ -78,10 +82,10 @@
     {%- endcapture -%}
     {%- if mg_zeilen != blank -%}
       {%- assign mg_id = mg_gruppe | handleize | prepend: 'thema-' -%}
-      {%- capture mg_chip -%}<li><a href="#{{ mg_id }}">{{ mg_gruppe | escape }}</a></li>{%- endcapture -%}
+      {%- capture mg_chip -%}<li><a href="#{{ mg_id }}">{{ mg_anzeige | escape }}</a></li>{%- endcapture -%}
       {%- assign mg_chips = mg_chips | append: mg_chip -%}
       <section class="tp-mg__gruppe" id="{{ mg_id }}">
-        <h2>{{ mg_gruppe | escape }}</h2>
+        <h2>{{ mg_anzeige | escape }}</h2>
         <ul>{{ mg_zeilen }}</ul>
       </section>
     {%- endif -%}
@@ -100,7 +104,17 @@
       {%- if mg_erster != blank -%}<a class="tp-mg__knopf" href="{{ mg_erster }}" data-heft-start>Heft durchblättern</a>{%- endif -%}
     </div>
   </header>
-  <input class="tp-mg__suche" type="search" placeholder="Thema suchen, z. B. reinigen" aria-label="Im Magazin suchen">
+  <div class="tp-mg__fragen">
+    <h2>Häufig gefragt</h2>
+    <ul>
+      <li><a href="/blogs/ratgeber-teppichboden/teppichboden-pflegen-und-flecken-entfernen" data-heft-seite>Wie bekomme ich einen Fleck raus?</a></li>
+      <li><a href="/blogs/ratgeber-teppichboden/teppichboden-richtig-ausmessen" data-heft-seite>Wie messe ich richtig aus?</a></li>
+      <li><a href="/blogs/ratgeber-teppichboden/welcher-teppichboden-fuer-welchen-raum" data-heft-seite>Welcher Teppichboden für welchen Raum?</a></li>
+      <li><a href="/blogs/ratgeber-vinylboden/vinylboden-im-bad" data-heft-seite>Geht Vinyl auch im Bad?</a></li>
+      <li><a href="/blogs/ratgeber-teppichboden/teppichboden-wirft-wellen" data-heft-seite>Mein Teppich wirft Wellen. Was tun?</a></li>
+    </ul>
+  </div>
+  <input data-telefon="{{ section.settings.telefon | escape }}" class="tp-mg__suche" type="search" placeholder="Was suchen Sie? Zum Beispiel Rotwein" aria-label="Im Magazin suchen">
   <ul class="tp-mg__chips">{{ mg_chips }}</ul>
   <ul class="tp-mg__treffer" hidden></ul>
   <p class="tp-mg__leer" hidden>Dazu gibt es noch keinen Beitrag.</p>
@@ -152,6 +166,8 @@
   .tp-mg__knopf { display: inline-block; margin-top: 8px; background: #fff; color: var(--tp-ink, #1d1a17); border-radius: var(--tp-r-pille, 999px); padding: 10px 20px; font-weight: 600; font-size: var(--tp-fs-md); text-decoration: none; }
   .tp-mg__suche { width: 100%; margin: 20px 0 14px; padding: 12px 18px; border: 1px solid var(--tp-line-2, #d5cec4); border-radius: var(--tp-r-pille, 999px); font-size: var(--tp-fs-md); background: #fff; }
   .tp-mg ul { list-style: none; margin: 0; padding: 0; }
+  .tp-mg__fragen h2 { font-size: var(--tp-fs-lg); margin: 22px 0 6px; }
+  .tp-mg__fragen a { display: block; padding: 11px 0; border-bottom: 1px solid var(--tp-line-2, #d5cec4); color: var(--tp-ink, #1d1a17); font-size: var(--tp-fs-md); text-decoration: none; }
   .tp-mg .tp-mg__chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
   .tp-mg__chips a { display: block; border: 1px solid var(--tp-line-2, #d5cec4); border-radius: var(--tp-r-pille, 999px); padding: 7px 14px; font-size: var(--tp-fs-sm); color: var(--tp-ink, #1d1a17); text-decoration: none; }
   .tp-mg__toc { columns: 2 360px; column-gap: 44px; }
@@ -164,7 +180,7 @@
   .tp-mg__punkte { flex: 1; min-width: 12px; border-bottom: 1px dotted var(--tp-line-2, #a99c8c); }
   .tp-mg__nr { font-weight: 600; }
   .tp-mg__bereiche { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 20px; font-size: var(--tp-fs-sm); }
-  @media (max-width: 600px) { .tp-mg__punkte { display: none; } .tp-mg__name { flex: 1; } }
+  @media (max-width: 600px) { .tp-mg .tp-mg__chips { flex-wrap: nowrap; overflow-x: auto; margin-right: -16px; padding-right: 16px; } .tp-mg__chips a { white-space: nowrap; } .tp-mg__punkte { display: none; } .tp-mg__name { flex: 1; } }
 {% endstylesheet %}
 
 {% schema %}
@@ -173,7 +189,8 @@
   "enabled_on": { "templates": ["page"] },
   "settings": [
     { "type": "text", "id": "titel", "label": "Titel", "default": "Das Bodenmagazin" },
-    { "type": "text", "id": "text", "label": "Unterzeile", "default": "Auswählen, messen, verlegen, pflegen – aus dem Fachgeschäft." },
+    { "type": "text", "id": "text", "label": "Unterzeile", "default": "Antworten aus unserem Laden in Oranienburg: messen, verlegen, reinigen." },
+    { "type": "text", "id": "telefon", "label": "Telefon unter jeder Heftseite", "default": "03301 573 37 20" },
     { "type": "image_picker", "id": "bild", "label": "Titelbild" },
     { "type": "text", "id": "ersatzbilder", "label": "Ersatzbilder (Artikel ohne Titelbild)", "info": "Handles mit Komma; je Handle eine Datei assets/tp-magazin-<handle>.jpg" }
   ],

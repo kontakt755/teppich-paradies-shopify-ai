@@ -21,7 +21,7 @@
         if (!a) return;
         const el = nav.querySelector(s);
         el.href = a.getAttribute('href');
-        el.textContent = vor + a.querySelector('.tp-mg__name').textContent.split(':')[0] + nach;
+        el.textContent = vor + a.querySelector('.tp-mg__name').textContent + nach;
         el.hidden = false;
       });
     }).catch(() => {});
