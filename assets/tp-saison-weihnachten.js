@@ -1,7 +1,7 @@
 /* Saison-Leiste Weihnachten: Canvas-Ebene hinter dem Text.
    Oben: Lichterkette, Sterne, Rentierschlitten. Unten: verschneites Dorf (Kirche, Haeuser, Tannen mit Lichtern),
    Geschenke, Zuckerstangen, Lebkuchenmaenner, Schneemann. Dazwischen nur Schnee (Textzeile bleibt frei). */
-(()=>{const S=document.querySelector('.tp-tb__saison--weihnachten'),c=S&&S.querySelector('canvas');if(!c||!c.getContext)return;
+(()=>{const S=document.querySelector('.tp-tb__saison--weihnachten'),c=S&&(S.querySelector('canvas')||S.appendChild(document.createElement('canvas')));if(!c||!c.getContext)return;
 const R=matchMedia('(prefers-reduced-motion: reduce)'),x=c.getContext('2d'),A=Math.random,PI=Math.PI,sin=Math.sin,cos=Math.cos,
 oc=(w,h)=>{const o=document.createElement('canvas');o.width=w;o.height=h;return o},
 spr=(r,col)=>{const o=oc(r*2,r*2),g=o.getContext('2d'),q=g.createRadialGradient(r,r,0,r,r,r);q.addColorStop(0,col+'1)');q.addColorStop(.22,col+'.5)');q.addColorStop(1,col+'0)');g.fillStyle=q;g.fillRect(0,0,r*2,r*2);return o},
