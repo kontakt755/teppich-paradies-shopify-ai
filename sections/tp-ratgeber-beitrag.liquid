@@ -123,7 +123,7 @@
 {%- comment -%} Vinyl und Laminat bieten die Verlegung immer mit an, auch wenn am Artikel nur Muster steht. {%- endcomment -%}
 {%- liquid
   assign rg_cta_liste = rg_cta | join: ',' | downcase
-  if blog.handle == 'ratgeber-vinylboden' or article.handle contains 'laminat' or article.handle contains 'parkett'
+  if blog.handle == 'ratgeber-vinylboden' or article.handle contains 'laminat'
     unless rg_cta_liste contains 'verlegeservice'
       assign rg_cta_liste = rg_cta_liste | append: ',verlegeservice'
     endunless
