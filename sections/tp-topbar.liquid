@@ -7,8 +7,8 @@
 {%- liquid
   comment
     Saison-Effekt: kleine Canvas-Animation hinter dem Text (Skript assets/tp-saison-NAME.js, nur der aktive Anlass wird geladen), ohne eigenen Text.
-    auto, in dieser Reihenfolge: 30.12.-01.01. Silvester (Feuerwerk) · 23.-26.12. Weihnachten (Sterne) ·
-    30.-31.10. Halloween (Fledermaeuse) · 13.-14.02. Valentinstag (Herzen) · Karfreitag bis Ostermontag
+    auto, in dieser Reihenfolge: 28.12.-02.01. Silvester (Feuerwerk) · 20.-26.12. Weihnachten (Schlitten, Dorf) ·
+    25.-31.10. Halloween (Fledermaeuse) · 12.-14.02. Valentinstag (Herzen) · eine Woche vor Ostern bis Ostermontag
     Ostern (Eier, wird jedes Jahr berechnet) · sonst nach Monat: Dez-Feb Schnee, Maerz-Mai Blueten,
     Juni-Aug Schmetterlinge, Sep-Nov Blaetter. Aus bei "Bewegung reduzieren" und per Einstellung "aus".
   endcomment
@@ -41,15 +41,15 @@
     assign tp_o_tag_im_jahr = tp_o_datum | date: '%j' | plus: 0
     assign tp_heute_im_jahr = 'now' | date: '%j' | plus: 0
     assign tp_o_diff = tp_heute_im_jahr | minus: tp_o_tag_im_jahr
-    if tp_tb_md == 1231 or tp_tb_md == 1230 or tp_tb_md == 101
+    if tp_tb_md >= 1228 or tp_tb_md <= 102
       assign tp_tb_saison = 'silvester'
-    elsif tp_tb_md >= 1223 and tp_tb_md <= 1226
+    elsif tp_tb_md >= 1220 and tp_tb_md <= 1226
       assign tp_tb_saison = 'weihnachten'
-    elsif tp_tb_md == 1030 or tp_tb_md == 1031
+    elsif tp_tb_md >= 1025 and tp_tb_md <= 1031
       assign tp_tb_saison = 'halloween'
-    elsif tp_tb_md == 213 or tp_tb_md == 214
+    elsif tp_tb_md >= 212 and tp_tb_md <= 214
       assign tp_tb_saison = 'valentin'
-    elsif tp_o_diff >= -2 and tp_o_diff <= 1
+    elsif tp_o_diff >= -7 and tp_o_diff <= 1
       assign tp_tb_saison = 'ostern'
     elsif tp_tb_monat == 12 or tp_tb_monat <= 2
       assign tp_tb_saison = 'winter'
@@ -77,6 +77,10 @@
         document.head.appendChild(s);
       }
     </script>
+    {%- comment -%} Nur Startseite: die Effekte fallen hinter Kopf und Suche weiter (Benutzer 21.12.2026). {%- endcomment -%}
+    {%- if request.page_type == 'index' -%}
+      <script src="{{ 'tp-saison-hauch.js' | asset_url }}" defer></script>
+    {%- endif -%}
   {%- endif -%}
   <div class="tp-s-wrap tp-tb__wrap">
     {%- liquid
