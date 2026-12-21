@@ -7,6 +7,7 @@
     "restrolle:plan": "node operations/restrolle-neu.mjs",
     "qa": "node qa/run-qa.mjs",
     "themecheck:guard": "node qa/run-themecheck-guard.mjs",
+    "qa:mass-auswahl": "node qa/run-mass-auswahl.mjs",
     "qa:visual": "node qa/run-qa.mjs --visual-evidence",
     "qa:unit:test": "node scripts/abhaengigkeiten.mjs && node scripts/test-temp.mjs --test qa/tests/*.test.mjs",
     "qa:evidence:test": "node scripts/test-temp.mjs --test qa/tests/evidence-filter.test.mjs qa/tests/url-sanitizer.test.mjs qa/tests/console-classification.test.mjs qa/tests/browser-infra.test.mjs",

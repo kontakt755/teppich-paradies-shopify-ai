@@ -182,13 +182,17 @@
       svg.prepend(pattern);
       svg.style.fill = 'url(#' + pattern.id + ')';
     });
+    let pfeiltaste = false;
     formen.addEventListener('click', event => {
       if (!event.target.matches('input[type="radio"]')) return;
       struktur = false;
       // Erst den normalen change-Handler rechnen lassen. Pfeiltasten bleiben im Raster.
-      if (event.detail || !event.isTrusted) setTimeout(() => zeigen('mass', true), 0);
+      // Auch Safari-Klicks vom Label und Aktivierungen mit Vorlesehilfe haben detail 0.
+      if (!pfeiltaste) setTimeout(() => zeigen('mass', true), 0);
     });
     formen.addEventListener('keydown', event => {
+      pfeiltaste = event.key.startsWith('Arrow');
+      if (pfeiltaste) setTimeout(() => { pfeiltaste = false; }, 0);
       if (event.target.matches('input') && ['Enter', ' '].includes(event.key)) {
         event.preventDefault();
         event.target.click();
@@ -238,7 +242,8 @@
       if (preis.hidden) return;
       const betrag = document.createElement('strong');
       betrag.textContent = wert;
-      preis.replaceChildren('Beispiel ' + (rund ? 'Ø ' + b : b + ' × ' + l) + ' cm', betrag);
+      const label = root.hasAttribute('data-tp-ek-vorbelegt') ? 'Beispiel ' : 'Ihr Maß ';
+      preis.replaceChildren(label + (rund ? 'Ø ' + b : b + ' × ' + l) + ' cm', betrag);
     };
     if (summe) {
       const observer = new MutationObserver(beispielpreis);
