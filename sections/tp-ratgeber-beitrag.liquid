@@ -120,8 +120,19 @@
   Vor dem Artikel erfasst, weil die Karten auf Wunsch auch oben stehen
   (Kaufbox nach der Kurzantwort, Einstellung passend_oben).
 {%- endcomment -%}
+{%- comment -%} Vinyl und Laminat bieten die Verlegung immer mit an, auch wenn am Artikel nur Muster steht. {%- endcomment -%}
+{%- liquid
+  assign rg_cta_liste = rg_cta | join: ',' | downcase
+  if blog.handle == 'ratgeber-vinylboden' or article.handle contains 'laminat'
+    unless rg_cta_liste contains 'verlegeservice'
+      assign rg_cta_liste = rg_cta_liste | append: ',verlegeservice'
+    endunless
+  endif
+  assign rg_cta_werte = rg_cta_liste | split: ','
+-%}
+
 {%- capture rg_cta_html -%}
-  {%- for rg_cta_wert in rg_cta -%}
+  {%- for rg_cta_wert in rg_cta_werte -%}
     {%- liquid
       assign rg_cta_typ = rg_cta_wert | strip | downcase
       assign rg_cta_titel = ''
@@ -139,7 +150,16 @@
         when 'verlegeservice'
           assign rg_cta_titel = section.settings.verlege_titel
           assign rg_cta_text = section.settings.verlege_text
-          assign rg_cta_link = section.settings.verlege_link | default: '/pages/liefer-verlegeservice'
+          # Ziel je Thema (21.12.2026): die allgemeine Seite gilt der Rollenware.
+          assign rg_verlege_ziel = '/pages/liefer-verlegeservice'
+          if article.handle contains 'treppe'
+            assign rg_verlege_ziel = '/pages/treppenverlegung'
+          elsif blog.handle == 'ratgeber-vinylboden' or article.handle contains 'laminat' or article.handle contains 'parkett'
+            assign rg_verlege_ziel = '/pages/vinylboden-verlegen'
+          elsif blog.handle == 'ratgeber-teppichboden'
+            assign rg_verlege_ziel = '/pages/teppichboden-verlegen-lassen'
+          endif
+          assign rg_cta_link = section.settings.verlege_link | default: rg_verlege_ziel
         when 'zubehoer'
           assign rg_cta_titel = section.settings.zubehoer_titel
           assign rg_cta_text = section.settings.zubehoer_text
@@ -582,7 +602,7 @@
     { "type": "url", "id": "muster_link", "label": "Muster: Link", "info": "Leer = /pages/muster" },
     { "type": "text", "id": "verlege_titel", "label": "Verlegeservice: Titel", "default": "Verlegen lassen" },
     { "type": "text", "id": "verlege_text", "label": "Verlegeservice: Text", "default": "Aufmaß, Lieferung und Verlegung durch unser Team – in Oranienburg, Oberhavel und im Norden Berlins." },
-    { "type": "url", "id": "verlege_link", "label": "Verlegeservice: Link", "info": "Leer = /pages/liefer-verlegeservice" },
+    { "type": "url", "id": "verlege_link", "label": "Verlegeservice: Link", "info": "Leer = Ziel je nach Thema" },
     { "type": "text", "id": "zubehoer_titel", "label": "Zubehoer: Titel", "default": "Passendes Zubehör" },
     { "type": "text", "id": "zubehoer_text", "label": "Zubehoer: Text", "default": "Was Sie für die Verlegung zusätzlich brauchen." },
     { "type": "url", "id": "zubehoer_link", "label": "Zubehoer: Link", "info": "Nur wenn der Artikel keine Zubehoer-Kollektion nennt. Leer = /collections/zubehoer" },
