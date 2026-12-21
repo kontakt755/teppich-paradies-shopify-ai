@@ -1,0 +1,10 @@
+{% doc %}
+  Schrittweise Auswahl nur fuer gekettelte Massartikel.
+  @param {string} art - Einfassart
+  @param {string} wort - Produktart
+  @param {number} produkt_id - Produkt fuer die Farbwahl
+{% enddoc %}
+{% if art == 'ketteln' and wort != 'matte' %}
+  {{ 'tp-mass-auswahl.css' | asset_url | stylesheet_tag }}
+  <script data-tp-auswahl-id="{{ produkt_id }}" src="{{ 'tp-mass-auswahl.js' | asset_url }}" defer></script>
+{% endif %}

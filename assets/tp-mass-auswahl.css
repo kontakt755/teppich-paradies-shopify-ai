@@ -1,0 +1,60 @@
+/* Erst nach erfolgreicher Initialisierung die bisherigen Bedienelemente einklappen. */
+.tp-wahl-alt,
+[data-tp-auswahl]:not([data-phase]) .tp-wahl,
+[data-phase="farbe"] .tp-wahl__zeile[data-ziel="farbe"],
+[data-phase]:not([data-phase="farbe"]) .tp-wahl__farben,
+[data-phase="form"] .tp-wahl__zeile[data-ziel="form"],
+[data-phase]:not([data-phase="form"]) [data-schritt="form"],
+[data-phase="mass"] .tp-wahl__zeile[data-ziel="mass"],
+[data-phase]:not([data-phase="mass"]) > :is([data-konfig],[data-anfrage]),
+[data-phase] tp-formraum,
+body:has([data-tp-auswahl][data-phase]:not([data-phase="mass"])) sticky-add-to-cart { display: none !important; }
+.tp-wahl__foto { position: relative; margin-bottom: 12px; }
+.tp-wahl__foto button, .tp-wahl__zeile, .tp-wahl__farbe, .tp-wahl__mehr {
+  border: none; background: none; padding: 0; color: inherit; font: inherit; cursor: pointer;
+}
+.tp-wahl__foto button:first-child { display: block; width: 100%; cursor: zoom-in; }
+.tp-wahl__foto img { display: block; width: 100%; height: clamp(165px, 30svh, 320px); object-fit: cover; object-position: center 80%; border-radius: var(--tp-r-karte, 10px); }
+.tp-wahl__foto [aria-expanded="true"] img { height: auto; cursor: zoom-out; }
+.tp-wahl__foto .tp-wahl__wechsel { position: absolute; top: 12px; left: 12px; background: var(--tp-ek-surface); border-radius: var(--tp-r-pille, 999px); padding: 10px 16px; font-size: var(--tp-fs-sm); }
+.tp-wahl__kopf, .tp-ek .tp-wahl__zeile, [data-phase] :is([data-schritt="form"],[data-schritt="masse"]) > .tp-step-heading {
+  width: 100%; display: flex; align-items: center; gap: 10px; min-height: 50px; border-top: 1px solid var(--tp-ek-line); margin: 0; text-align: left; font-size: var(--tp-fs-sm);
+}
+.tp-wahl__kopf span, .tp-wahl__zeile u { margin-left: auto; font-size: var(--tp-fs-xs); color: var(--tp-ek-muted); }
+.tp-wahl__zeile.ist-fertig u { color: var(--tp-ek-kauf); text-underline-offset: 3px; }
+.tp-wahl__kopf::before, .tp-wahl__zeile > span, [data-phase] .tp-step-heading__number {
+  display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; background: var(--tp-ek-kauf); color: white; font-size: var(--tp-fs-xs); font-weight: 600;
+}
+.tp-wahl__kopf::before { content: '1'; }
+.tp-wahl__zeile > span { background: var(--tp-ek-soft); color: var(--tp-ek-muted); }
+.tp-wahl__zeile.ist-fertig > span { background: var(--tp-ek-green-soft); color: var(--tp-ek-green); }
+[data-phase] .tp-step-heading__number::after { content: none; }
+[data-phase] .tp-step-heading__label { text-transform: none; letter-spacing: normal; }
+.tp-wahl__raster { display: grid; grid-template-columns: repeat(auto-fit,minmax(40px,1fr)); gap: 10px 8px; margin: 5px 3px 17px; }
+.tp-wahl__raster.ist-kurz > :nth-child(n+22):not([aria-pressed="true"]) { display: none; }
+.tp-wahl__raster .tp-wahl__farbe { position: relative; width: 100%; max-width: 62px; aspect-ratio: 1; font-size: var(--tp-fs-xs); overflow-wrap: anywhere; }
+.tp-wahl__farbe:has(img) { border-radius: 50%; }
+.tp-wahl__farbe img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.tp-wahl__farbe[aria-pressed="true"] { outline: 2px solid var(--tp-ek-kauf); outline-offset: 2px; }
+.tp-wahl__farbe[aria-pressed="true"]::after { content: '✓'; position: absolute; bottom: -3px; right: -3px; width: 18px; line-height: 18px; color: white; border-radius: 50%; background: var(--tp-ek-kauf); }
+.tp-wahl__mehr { text-decoration: underline; margin-bottom: 12px; }
+[data-phase] .tp-ek__formen.tp-ek__formen--kurz:not(.is-offen):not(:has(.tp-ek__form--weitere input:checked)) { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
+[data-phase] .tp-ek__formen .tp-ek__formen-mehr { grid-column: 1/-1; min-height: 42px; flex-direction: row; }
+[data-phase] .tp-ek__formen .tp-ek__form-karte { min-height: 90px; font-size: var(--tp-fs-xs); padding: 8px 2px; overflow-wrap: anywhere; }
+[data-phase] .tp-ek__form-karte svg { width: 78%; height: 44px; }
+[data-phase] .tp-ek__form input:checked + .tp-ek__form-karte { border-color: var(--tp-ek-kauf); box-shadow: inset 0 0 0 1px var(--tp-ek-kauf); }
+[data-phase] .tp-ek__schritt { margin-bottom: 12px; }
+[data-phase] .tp-ek__preis { border: 0; border-top: 1px solid var(--tp-ek-line); border-radius: 0; padding: 12px 0 0; }
+[data-phase] .tp-ek__preis :is(.tp-ek__inklusive,.tp-ek__preishinweis) { font-size: var(--tp-fs-sm); line-height: 1.4; font-weight: normal; margin: 5px 0; }
+.tp-wahl__option { margin: 8px 0; }
+.tp-wahl__option summary { cursor: pointer; font-size: var(--tp-fs-sm); padding: 10px 0; }
+.tp-wahl__option .tp-step-heading { display: none; }
+[data-phase] .tp-ek__anfrage-kopf { display: block; }
+.tp-wahl__zeile:not(.ist-fertig) u { text-decoration: none; }
+[data-phase] .tp-ek__formen .tp-ek__form-karte svg { stroke-width: .5; stroke: var(--tp-ek-muted); }
+[data-phase] .tp-ek__formen--viele { grid-auto-rows: auto; }
+[data-phase] .tp-wahl__option:has(> [data-groessen-wrap][hidden]) { display: none; }
+[data-phase] [tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
+[data-phase] .tp-wahl__option { margin: 0; }
+[data-phase] .tp-wahl__option summary { padding: 8px 0; }
+[data-phase] .tp-ek__grenzen { font-size: var(--tp-fs-xs); }
