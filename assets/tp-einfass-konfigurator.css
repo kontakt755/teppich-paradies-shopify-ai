@@ -428,4 +428,3 @@
 .tp-ek__beispiel button { position: relative; display: block; width: 100%; background: none; padding: 0; border: 0; cursor: zoom-in; }
 .tp-ek__beispiel button[aria-expanded="true"] { cursor: zoom-out; }
 .tp-ek__beispiel img { display: block; width: 100%; height: auto; border-radius: var(--tp-ek-r-karte); }
-.tp-ek__beispiel span { position: absolute; bottom: 4px; left: 4px; padding: 1px 5px; border-radius: 4px; color: white; background: #000a; font-size: var(--tp-fs-xs); }

@@ -34,7 +34,7 @@ test('Formraum lädt pro Auswahl einmal und folgt dem sichtbaren Bereich', () =>
   bilder[1].onload();
   assert.equal(ziel, '[data-formraum-anfrage]');
   knopf.onclick();
-  assert.match(attribute['aria-label'], /KI-Bild Test.*organisch verkleinern/);
+  assert.match(attribute['aria-label'], /Formbeispiel Test.*organisch verkleinern/);
   wechseln('rund');
   anfrage.hidden = true;
   bilder[2].onload();
