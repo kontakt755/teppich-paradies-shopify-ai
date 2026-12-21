@@ -11,7 +11,7 @@ if (!customElements.get('tp-formraum')) {
 
     groesse(gross) {
       this.knopf.setAttribute('aria-expanded', String(gross));
-      this.knopf.setAttribute('aria-label', 'KI-Bild ' + this.dataset.titel + ' – ' + this.dataset.auswahl +
+      this.knopf.setAttribute('aria-label', 'Formbeispiel ' + this.dataset.titel + ' – ' + this.dataset.auswahl +
         (gross ? ' verkleinern' : ' vergrößern'));
     }
 
