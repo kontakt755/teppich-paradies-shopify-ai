@@ -40,7 +40,7 @@ function ginger(g,X,B){const s=.9+A()*.3;g.save();g.translate(X+4*s,B);g.scale(s
  g.fillStyle='#fff';g.fillRect(-.9,-9.2,.6,.6);g.fillRect(.3,-9.2,.6,.6);g.fillRect(-.3,-5.6,.6,.6);g.fillRect(-.3,-4,.6,.6);g.strokeStyle='#fff';g.lineWidth=.45;g.beginPath();g.arc(0,-8.4,1,.3,PI-.3);g.stroke();g.restore();return 8*s}
 function snowman(g,X,B){g.fillStyle=SNOW;g.beginPath();g.arc(X+4,B-3,3.4,0,7);g.arc(X+4,B-8,2.4,0,7);g.fill();g.fillStyle='#1a0a09';g.fillRect(X+2.3,B-11.4,3.4,2.4);g.fillRect(X+1.6,B-9.3,4.8,.7);
  g.fillStyle='#ff8a2a';g.beginPath();g.moveTo(X+4,B-8.2);g.lineTo(X+6.6,B-7.7);g.lineTo(X+4,B-7.4);g.fill();g.fillStyle='#c23b22';g.fillRect(X+1.8,B-6.2,4.4,1);return 9}
-function lay(){const b=S.getBoundingClientRect();W=Math.round(b.width);H=Math.round(b.height);if(!W||!H)return;m=W<768;D=Math.min(2,devicePixelRatio||1);
+function lay(){const b=S.getBoundingClientRect();W=Math.round(b.width);H=Math.round(b.height);if(!W||!H)return;m=W<768;D=Math.min(m?1.5:2,devicePixelRatio||1);
 c.width=W*D;c.height=H*D;bg=oc(W*D,H*D);vl=oc(W*D,H*D);const g=bg.getContext('2d'),v=vl.getContext('2d');g.scale(D,D);v.scale(D,D);
 let q=g.createLinearGradient(0,0,0,H);q.addColorStop(0,'#1f080a');q.addColorStop(.55,'#3a1316');q.addColorStop(1,'#4a1c16');g.fillStyle=q;g.fillRect(0,0,W,H);
 q=g.createRadialGradient(W*.5,H*1.2,0,W*.5,H*1.2,W*.6);q.addColorStop(0,'rgba(255,150,70,.22)');q.addColorStop(1,'rgba(255,150,70,0)');g.fillStyle=q;g.fillRect(0,0,W,H);
@@ -105,7 +105,9 @@ if(sx>-len&&sx<W+len){for(const o of T)if(o.l<=0&&A()<dt*(m?20:34)){o.x=sx+A()*4
 x.globalAlpha=.55;x.drawImage(BK,sx-14,sy-32*ss/1.54,len+20,40*ss/1.54);x.globalAlpha=1;x.globalCompositeOperation='source-over';sleigh(sx,sy,ss);x.globalCompositeOperation='lighter'}
 for(const o of T)if(o.l>0){o.l-=dt;o.vy+=14*dt;o.x+=o.vx*dt;o.y+=o.vy*dt;const a=o.l/o.m,s=1+a*1.5;if(o.y>ty-12)continue;x.globalAlpha=a;x.drawImage(G[(o.m*10|0)%2?1:3],o.x-s*2,o.y-s*2,s*4,s*4)}
 x.globalAlpha=1;x.globalCompositeOperation='source-over'}
-function loop(n){raf=0;if(!vis||document.hidden||R.matches)return;const dt=Math.min(.05,lt?(n-lt)/1e3:0);lt=n;t+=dt;draw(dt);raf=requestAnimationFrame(loop)}
+function loop(n){raf=0;if(!vis||document.hidden||R.matches)return;
+/* hoechstens 30 Bilder je Sekunde: halbiert die Last am Handy */
+if(lt&&n-lt<32){raf=requestAnimationFrame(loop);return}const dt=Math.min(.05,lt?(n-lt)/1e3:0);lt=n;t+=dt;draw(dt);raf=requestAnimationFrame(loop)}
 function go(){if(!raf&&vis&&!document.hidden&&!R.matches&&W){lt=0;raf=requestAnimationFrame(loop)}}
 new ResizeObserver(()=>{lay();if(W)draw(0);go()}).observe(S);
 new IntersectionObserver(e=>{vis=e[0].isIntersecting;go()}).observe(S);document.addEventListener('visibilitychange',go);R.addEventListener('change',()=>{lay();if(W)draw(0);go()})})();
