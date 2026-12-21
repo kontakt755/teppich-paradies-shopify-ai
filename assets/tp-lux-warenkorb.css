@@ -1,0 +1,345 @@
+/* tp-lux-warenkorb.css - Luxus-Entwurf 2026-12-18 (nur Entwicklungs-Theme)
+   Seitentyp: Warenkorb und Warenkorb-Schublade (auf jeder Seite geladen)
+   Geladen in layout/theme.liquid nach tp-luxus.css (global).
+   Regeln: nur Tokens var(--tp-...) aus snippets/tp-gestaltung.liquid,
+   Schrift nur var(--tp-fs-*), keine festen Farben/Radien, keine Schatten.
+   Konventionen: scratchpad/entwurf/FUNDAMENT.md
+   Nur Darstellung: Mengen, Preise, Rechner, Muster- und Warenkorblogik bleiben
+   unveraendert (Mengenwaehler, Formulare und Kasse-Knopf nur umgestaltet). */
+
+/* ---------- 1  Kasse-Knopf ----------
+   tp-luxus.css macht .button-text zum Textlink in Tinte. Im dunklen Knopf
+   "Zur Kasse" stand die Schrift dadurch Tinte auf Tinte (unsichtbar). */
+html body .cart__checkout-button {
+  min-height: var(--tp-knopf-h);
+  width: 100%;
+  font-size: var(--tp-fs-md);
+}
+html body .cart__checkout-button .button-text {
+  color: inherit;
+  text-decoration: none;
+  padding: 0;
+}
+
+/* ---------- 2  Schublade: 480 px, Papier, ruhiger Kopf ---------- */
+html body .cart-drawer {
+  --cart-drawer-padding: var(--tp-abstand-5) var(--tp-abstand-5);
+  --cart-drawer-padding-desktop: var(--tp-abstand-6) calc(var(--tp-abstand-6) + var(--tp-abstand-2));
+}
+@media screen and (min-width: 750px) {
+  html body .cart-drawer__dialog {
+    width: 480px;
+    max-width: 100vw;
+  }
+}
+html body .cart-drawer__header {
+  border-block-end: 1px solid var(--tp-linie);
+  background: var(--tp-papier);
+}
+html body .cart-drawer__heading {
+  font-family: var(--tp-serif);
+  font-weight: 300;
+  font-size: var(--tp-fs-xl);
+  letter-spacing: var(--tp-lauf-serif);
+  line-height: 1.1;
+}
+/* Anzahl im Titel als leise Zahl in Klammern statt Kreis */
+html body :is(.cart-drawer__heading, .cart-title h1) .cart-bubble,
+html body :is(.cart-drawer__heading, .cart-title h1) .cart-bubble[data-maintain-ratio] {
+  width: auto;
+  padding: 0;
+  height: auto;
+  min-width: 0;
+  aspect-ratio: auto;
+  border-radius: 0;
+  background: transparent;
+  color: var(--tp-muted);
+}
+html body :is(.cart-drawer__heading, .cart-title h1) .cart-bubble__background { display: none; }
+html body :is(.cart-drawer__heading, .cart-title h1) .cart-bubble__text {
+  color: var(--tp-muted);
+  font-family: var(--tp-sans);
+  font-size: var(--tp-fs-sm);
+  font-weight: 400;
+}
+html body :is(.cart-drawer__heading, .cart-title h1) .cart-bubble__text-count::before { content: '('; }
+html body :is(.cart-drawer__heading, .cart-title h1) .cart-bubble__text-count::after { content: ')'; }
+html body .cart-drawer__close-button {
+  min-width: var(--tp-knopf-h-klein);
+  min-height: var(--tp-knopf-h-klein);
+}
+
+/* ---------- 3  Positionen (Schublade und Seite) ---------- */
+html body .tp-lieferpause {
+  margin: 0;
+  padding-block: var(--tp-abstand-3);
+  border-block-end: 1px solid var(--tp-linie);
+  color: var(--tp-muted);
+  font-size: var(--tp-fs-sm);
+  line-height: 1.5;
+}
+html body .cart-items .cart-items__table-row {
+  border-color: var(--tp-linie);
+}
+html body .cart-items .cart-items__media-container,
+html body .cart-items .cart-items__media-image {
+  border-radius: var(--tp-r-karte);
+  border: 0;
+  background: var(--tp-flaeche-3);
+}
+/* Groessere Miniatur: erste Rasterspalte (Horizon: clamp(2.5rem, 15cqi, 7.5rem)) */
+html body .cart-items__table-row {
+  grid-template-columns: clamp(72px, 24cqi, 112px) minmax(0, 1fr) minmax(var(--cart-item-price-width), auto);
+}
+html body .cart-drawer .cart-items__table-row--full-width-variants {
+  grid-template-columns: clamp(72px, 24cqi, 112px) minmax(0, 1fr) auto;
+}
+@container cart-items (min-width: 720px) {
+  html body .cart-items__table-row {
+    grid-template-columns: 140px minmax(0, 1.6fr) minmax(0, 1fr) minmax(var(--cart-item-price-width), auto);
+  }
+}
+html body .cart-items .cart-items__media-image {
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+}
+html body .cart-items .cart-items__title {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+  font-size: var(--tp-fs-lg);
+  letter-spacing: var(--tp-lauf-serif);
+  line-height: 1.2;
+  color: var(--tp-ink);
+  text-decoration: none;
+}
+html body .cart-items .cart-items__title:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+html body .cart-items :is(.cart-items__variants, .cart-items__unit-price-wrapper, .tp-lieferzeit--warenkorb) {
+  color: var(--tp-muted);
+  font-size: var(--tp-fs-sm);
+}
+html body .cart-items .cart-items__price > text-component {
+  font-weight: 500;
+  color: var(--tp-ink);
+  font-variant-numeric: tabular-nums;
+}
+html body .cart-items .cart-items__price-unit {
+  color: var(--tp-muted);
+  font-size: var(--tp-fs-xs);
+}
+/* Mengenwaehler: 1-px-Linie, eckig, 44 px */
+html body .cart-items .quantity-selector {
+  border: 1px solid var(--tp-linie-eingabe);
+  border-radius: var(--tp-r-knopf);
+  background: transparent;
+}
+/* Entfernen: Textlink statt Muelleimer. Der vorhandene versteckte Text bleibt
+   fuer Screenreader; das sichtbare Wort kommt per ::after mit leerem Alt-Text. */
+html body .cart-items .cart-items__remove {
+  width: auto;
+  min-width: var(--tp-knopf-h-klein);
+  min-height: var(--tp-knopf-h-klein);
+  padding-inline: var(--tp-abstand-2);
+  background: transparent;
+  border: 0;
+  color: var(--tp-muted);
+}
+html body .cart-items .cart-items__remove > :is(svg, .svg-wrapper) { display: none; }
+html body .cart-items .cart-items__remove::after {
+  content: 'Entfernen' / '';
+  font-size: var(--tp-fs-sm);
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+html body .cart-items .cart-items__remove:hover { color: var(--tp-ink); }
+
+/* ---------- 4  Hinweise: flach, durch Linien getrennt ---------- */
+html body .cart-discount__summary {
+  min-height: var(--tp-knopf-h-klein);
+  padding-block: var(--tp-abstand-3);
+  border-block: 1px solid var(--tp-linie);
+  font-size: var(--tp-fs-sm);
+}
+html body .cart-discount__label { font-weight: 400; }
+html body .cart-discount__input {
+  border-radius: var(--tp-r-knopf);
+  background: var(--tp-weiss);
+  border-color: var(--tp-linie-eingabe);
+}
+html body .cart-discount__button {
+  background: transparent;
+  color: var(--tp-ink);
+  border: 1px solid var(--tp-ink);
+}
+html body .tp-cart-versand {
+  padding: var(--tp-abstand-4) 0;
+  border-radius: 0;
+  background: transparent;
+  border-block-end: 1px solid var(--tp-linie);
+}
+html body .tp-cart-versand .tp-cart-shipping-note {
+  color: var(--tp-muted);
+  font-size: var(--tp-fs-sm);
+  line-height: 1.55;
+}
+html body .tp-cart-versand .tp-cart-shipping-note strong {
+  color: var(--tp-ink);
+  font-weight: 500;
+}
+html body .tp-cart-versand > .tp-cart-shipping-note + .tp-cart-shipping-note {
+  border-block-start: 0;
+  padding-block-start: 0;
+}
+html body .tp-cart-shipping-note a {
+  color: var(--tp-ink);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+/* Rueckruf/Verlegung: ohne Kasten */
+html body .tp-beratung {
+  padding-block: var(--tp-abstand-4);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html body .tp-beratung__option {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding-inline: 0;
+  font-size: var(--tp-fs-sm);
+  color: var(--tp-ink);
+}
+html body .tp-zahlung-abholung--warenkorb {
+  color: var(--tp-muted);
+  font-size: var(--tp-fs-xs);
+}
+
+/* ---------- 5  Summe und Kasse ---------- */
+html body .cart-drawer__dialog .cart-drawer__summary {
+  border-block-start: 1px solid var(--tp-ink);
+  background: var(--tp-papier);
+}
+@media screen and (min-width: 750px) {
+  /* Kassenblock lag als weisser Kasten auf der Flaeche */
+  html body .cart-page__summary .tp-cart-kasse { background: transparent; }
+  html body .cart-page__summary .tp-cart-kasse .cart-totals {
+    border-block-start: 1px solid var(--tp-ink);
+    padding-block-start: var(--tp-abstand-5);
+  }
+}
+html body :is(.tp-cart-kasse, .tp-drawer-kasse) .cart-totals .cart-totals__total {
+  align-items: baseline;
+  font-weight: 400;
+}
+html body :is(.tp-cart-kasse, .tp-drawer-kasse) .cart-totals .cart-totals__total-label {
+  color: var(--tp-ink);
+  font-size: var(--tp-fs-md);
+  font-weight: 400;
+}
+html body :is(.tp-cart-kasse, .tp-drawer-kasse) .cart-totals .cart-totals__total-value {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+  font-size: var(--tp-fs-xl);
+  letter-spacing: var(--tp-lauf-serif);
+  line-height: 1.1;
+  color: var(--tp-ink);
+}
+html body :is(.tp-cart-kasse, .tp-drawer-kasse) .cart-totals .cart-totals__tax-note {
+  color: var(--tp-muted);
+  font-size: var(--tp-fs-xs);
+}
+html body :is(.tp-cart-kasse, .tp-drawer-kasse) .cart-totals .cart-totals__tax-note a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+@media screen and (max-width: 749px) {
+  html body :is(.tp-cart-kasse, .tp-drawer-kasse) .cart-totals .cart-totals__total-label {
+    color: var(--tp-muted);
+    font-size: var(--tp-fs-xs);
+  }
+  html body :is(.tp-cart-kasse, .tp-drawer-kasse) .cart-totals .cart-totals__total-value {
+    font-size: var(--tp-fs-lg);
+  }
+}
+
+/* ---------- 6  Warenkorb-Seite ---------- */
+html body .cart-page .cart-title h1 {
+  font-family: var(--tp-serif);
+  font-weight: 300;
+  font-size: var(--tp-fs-2xl);
+  letter-spacing: var(--tp-lauf-serif);
+  line-height: 1.05;
+}
+html body .cart-page__summary .cart-summary {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* ---------- 7  Merkliste ruhig ---------- */
+html body .tp-ml__titel {
+  font-family: var(--tp-serif);
+  font-weight: 300;
+  font-size: var(--tp-fs-2xl);
+  letter-spacing: var(--tp-lauf-serif);
+}
+html body .tp-ml__unter {
+  font-family: var(--tp-sans);
+  font-weight: 500;
+  font-size: var(--tp-fs-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+}
+html body .tp-ml__block {
+  border-block-start: 1px solid var(--tp-linie);
+  padding-block-start: var(--tp-abstand-6);
+}
+html body .tp-ml__knopf:not(.tp-ml__knopf--voll) {
+  border: 0;
+  padding-inline: 0;
+  min-height: var(--tp-knopf-h-klein);
+  background: transparent;
+  color: var(--tp-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+html body .tp-ml__knopf--voll {
+  border-radius: var(--tp-r-knopf);
+  min-height: var(--tp-knopf-h);
+}
+html body .tp-ml__wege { gap: var(--tp-abstand-5); }
+html body .tp-ml__wege a {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  font-size: var(--tp-fs-md);
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* Abnahme 2026-12-18: leerer Warenkorb - Bereiche als Textlinks statt Pillen */
+html body .tp-cart-leer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tp-knopf-h-klein);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--tp-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}

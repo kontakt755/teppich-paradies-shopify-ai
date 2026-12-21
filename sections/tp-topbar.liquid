@@ -4,7 +4,14 @@
   auf dem Telefon nur die erste. Keine Versandkosten-Zusage: die Regel ist offen.
 {%- endcomment -%}
 
-<div class="tp-tb" role="region" aria-label="Vorteile">
+{%- if section.settings.saison != 'aus' -%}
+  {{ 'tp-saison-banner.css' | asset_url | stylesheet_tag }}
+  <script src="{{ 'tp-saison-banner.js' | asset_url }}" defer></script>
+  {%- if request.page_type == 'index' -%}
+    <script src="{{ 'tp-saison-hauch.js' | asset_url }}" defer></script>
+  {%- endif -%}
+{%- endif -%}
+<div class="tp-tb" role="region" aria-label="Vorteile"{% if section.settings.saison != 'aus' %} data-tp-sb="{{ section.settings.saison }}"{% endif %}>
   <div class="tp-s-wrap tp-tb__wrap">
     {%- liquid
       assign tp_tb_aktion = ''
@@ -82,6 +89,8 @@
     .tp-tb__wrap { justify-content: center; min-height: 32px; }
     .tp-tb__item:not(:first-child), .tp-tb__tel { display: none; }
   }
+  /* 320 px: die Aussage ist 288 px breit, der Rand liess nur 280 - sonst wird das Euro-Zeichen abgeschnitten */
+  @media (max-width: 359px) { .tp-tb { --tp-pad: 8px; } }
 {% endstylesheet %}
 
 {% schema %}
@@ -92,6 +101,19 @@
     { "type": "text", "id": "telefon", "label": "Telefon (fuer tel:-Link)", "default": "03301 573 37 20" },
     { "type": "text", "id": "telefon_anzeige", "label": "Telefon, wie angezeigt", "default": "03301 573 37 20" },
     { "type": "text", "id": "zeiten", "label": "Oeffnungszeiten (nur ab 1600 px, nicht waehrend einer Aktion)", "default": "Mo–Fr 8:30–18 · Sa 8:30–14:30" },
+    { "type": "select", "id": "saison", "label": "Saison-Animation der Leiste", "default": "auto", "options": [
+        { "value": "auto", "label": "Automatisch nach Datum" },
+        { "value": "aus", "label": "Aus" },
+        { "value": "silvester", "label": "Silvester" },
+        { "value": "weihnachten", "label": "Weihnachten" },
+        { "value": "winter", "label": "Winter" },
+        { "value": "valentin", "label": "Valentin" },
+        { "value": "fruehling", "label": "Fruehling" },
+        { "value": "ostern", "label": "Ostern" },
+        { "value": "sommer", "label": "Sommer" },
+        { "value": "halloween", "label": "Halloween" },
+        { "value": "herbst", "label": "Herbst" }
+    ] },
     { "type": "checkbox", "id": "aktion_zeigen", "label": "Laufende Aktion (Aktion (TP)) automatisch vorn zeigen", "default": false }
   ],
   "blocks": [

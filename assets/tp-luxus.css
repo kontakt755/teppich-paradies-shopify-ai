@@ -1,0 +1,629 @@
+/* tp-luxus.css - Luxus-Entwurf 2026-12-18 (nur Entwicklungs-Theme)
+   Global, in layout/theme.liquid nach content_for_header geladen (also nach den
+   Section-Stilen). Danach folgen nur noch die Seitendateien tp-lux-<seite>.css.
+
+   Leitlinien (25 Referenzshops): ruhige Papierflaechen, grosse Bilder, wenig
+   Text, Serif-Ueberschriften 300/400, Textlinks statt Pillen, flache Karten ohne
+   Schatten, Radius 0-2 px, ein Akzent, EIN dunkler Hauptknopf, Rot nur fuer
+   Preis und Aktion. Nur Gestaltung: keine Logik, keine Inhalte.
+
+   Werte kommen aus snippets/tp-gestaltung.liquid (Tokens). Schriftgroessen nur
+   var(--tp-fs-*). Konventionen fuer die Seiten-Agenten: scratchpad FUNDAMENT.md.
+
+   Gliederung
+   1  Horizon-Farbschemata und Formen auf die Luxus-Palette
+   2  Grundtypografie (Serif-Ueberschriften, Fliesstext, Links)
+   3  Knoepfe (ein dunkler Hauptknopf, Nebenknopf als Linie, Textlink)
+   4  Chips, Pillen, Plaketten, Badges
+   5  Formularfelder, Filter, Sortierung
+   6  Brotkrumen
+   7  Produktkarten (global)
+   8  Kopf: Ankuendigungsleiste, Logo-Zeile, Suche, Menue
+   9  Fuss: Beratungskasten, Linklisten, Newsletter, Kontaktleiste
+   10 Schwebendes: Schubladen, Popover, Cookie-Banner, Nach-oben
+   11 Bewegung und Hover-Details
+   12 Hilfsklassen tp-lux-* fuer die Seiten-Agenten
+*/
+
+/* ---------- 1  Farbschemata und Formen ---------- */
+:root,
+.color-scheme-1 {
+  --color-background: var(--tp-papier);
+  --color-background-rgb: 247 244 239;
+  --color-foreground: var(--tp-ink);
+  --color-foreground-rgb: 27 24 21;
+  --color-foreground-heading: var(--tp-ink);
+  --color-foreground-heading-rgb: 27 24 21;
+  --color-foreground-muted: var(--tp-muted);
+  --color-border: var(--tp-linie);
+  --color-border-rgb: 221 214 203;
+  --color-primary: var(--tp-ink);
+  --color-primary-rgb: 27 24 21;
+  --color-primary-hover: var(--tp-ink-2);
+  --color-primary-button-text: var(--tp-weiss);
+  --color-primary-button-background: var(--tp-ink);
+  --color-primary-button-border: var(--tp-ink);
+  --color-primary-button-hover-text: var(--tp-weiss);
+  --color-primary-button-hover-background: var(--tp-ink-2);
+  --color-primary-button-hover-border: var(--tp-ink-2);
+  --color-secondary-button-text: var(--tp-ink);
+  --color-secondary-button-background: transparent;
+  --color-secondary-button-border: var(--tp-ink);
+  --color-secondary-button-hover-text: var(--tp-ink);
+  --color-secondary-button-hover-background: var(--tp-flaeche-2);
+  --color-secondary-button-hover-border: var(--tp-ink);
+  --color-input-background: var(--tp-weiss);
+  --color-input-border: var(--tp-linie-eingabe);
+  --color-input-text: var(--tp-ink);
+  --color-variant-background: transparent;
+  --color-variant-border: var(--tp-linie);
+  --color-variant-text: var(--tp-ink);
+  --color-variant-hover-background: transparent;
+  --color-variant-hover-border: var(--tp-ink);
+  --color-variant-hover-text: var(--tp-ink);
+  --color-selected-variant-background: var(--tp-ink);
+  --color-selected-variant-border: var(--tp-ink);
+  --color-selected-variant-text: var(--tp-weiss);
+  --color-selected-variant-hover-background: var(--tp-ink-2);
+  --color-selected-variant-hover-border: var(--tp-ink-2);
+  --color-selected-variant-hover-text: var(--tp-weiss);
+  --color-shadow: transparent;
+}
+.color-scheme-2 {
+  --color-background: var(--tp-flaeche-2);
+  --color-background-rgb: 239 233 224;
+}
+
+/* Horizon-Formen: eckig, keine Schatten */
+:root {
+  --style-border-radius-xs: var(--tp-r-karte);
+  --style-border-radius-sm: var(--tp-r-karte);
+  --style-border-radius-md: var(--tp-r-karte);
+  --style-border-radius-lg: var(--tp-r-karte);
+  --style-border-radius-inputs: var(--tp-r-knopf);
+  --style-border-radius-pills: var(--tp-r-pille);
+  --style-border-radius-popover: var(--tp-r-karte);
+  --style-border-radius-buttons-primary: var(--tp-r-knopf);
+  --style-border-radius-buttons-secondary: var(--tp-r-knopf);
+  --shadow-popover: none;
+  --shadow-drawer: none;
+  --shadow-blur: 0px;
+}
+
+/* Raster: Kartenraster und Suchkopf buendig mit Kopf und Inhalt. Die Regel in
+   sections/search-results und search-header rechnet "- 16px" fuer 24 px Rand;
+   allgemein gilt: (Breite - Container) / 2 + Rand - Horizon-Rand (40 px). */
+@media screen and (min-width: 1100px) {
+  html body .product-grid-container,
+  html body .section--page-width:has(> .search-page__header) {
+    padding-inline: max(0px, calc((100% - var(--tp-container)) / 2 + var(--tp-pad) - var(--page-margin, 40px)));
+  }
+}
+
+html,
+body {
+  background-color: var(--tp-papier);
+  color: var(--tp-ink);
+}
+
+/* ---------- 2  Typografie ---------- */
+html body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+html body main p { line-height: 1.6; }
+
+/* Serif fuer h1-h3 (Seiteninhalt, Fuss, Schubladen). Gewicht 400, eng gesetzt.
+   Produktkarten-Titel (.h4) und Kleinueberschriften bleiben in der Grundschrift. */
+html body :is(main, footer, .cart-drawer, dialog) :is(h1, h2, h3, .h1, .h2, .h3),
+html body .tp-lux-serif {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+  letter-spacing: var(--tp-lauf-serif);
+  line-height: var(--tp-zh-eng);
+  font-style: normal;
+}
+html body main :is(h1, .h1) {
+  font-size: var(--tp-fs-2xl);
+  line-height: 1.08;
+}
+html body main :is(h2, .h2) { font-size: var(--tp-fs-xl); }
+html body main :is(h3, .h3) { font-size: var(--tp-fs-lg); }
+/* Fett gibt es in Ueberschriften nicht mehr; im Text hoechstens 600. */
+html body :is(main, footer) :is(h1, h2, h3) :is(b, strong) { font-weight: 400; }
+html body :where(main) :where(b, strong) { font-weight: 600; }
+
+/* Links im Fliesstext: Unterstrich mit Luft, Hover dunkler */
+html body main :where(p, li, dd) a:where(:not([class])) {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--tp-linie-eingabe);
+  transition: text-decoration-color var(--tp-dauer-2) var(--tp-kurve);
+}
+html body main :where(p, li, dd) a:where(:not([class])):hover {
+  text-decoration-color: currentColor;
+}
+
+/* Rubrik (Versalien-Kleintext) - nur fuer Rubriken ueber Ueberschriften */
+html body .tp-lux-rubrik {
+  font-family: var(--tp-sans);
+  font-size: var(--tp-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+}
+
+/* ---------- 3  Knoepfe ---------- */
+/* Hauptknopf: Tinte gefuellt, weiss, eckig (2 px), 52 px. Die Farben kommen
+   aus den Schema-Variablen oben, hier nur Form und Schrift. */
+html body :is(.button:not(.button-unstyled, .close-button, .slideshow-control, .button-secondary), .add-to-cart-button) {
+  border-radius: var(--tp-r-knopf);
+  min-height: var(--tp-knopf-h-klein);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  box-shadow: none;
+  transition: background-color var(--tp-dauer-2) var(--tp-kurve), color var(--tp-dauer-2) var(--tp-kurve), border-color var(--tp-dauer-2) var(--tp-kurve);
+}
+html body .add-to-cart-button { min-height: var(--tp-knopf-h); }
+/* Nebenknopf: 1-px-Linie in Tinte, ohne Fuellung */
+html body .button-secondary:not(.skip-to-content-link) {
+  border-radius: var(--tp-r-knopf);
+  font-weight: 500;
+  background: transparent;
+}
+/* Eigene tp-Knoepfe: Hauptknoepfe dunkel, Nebenknoepfe als Linie */
+html body :is(.tp-s-btn--primary, .final-btn-primary, .tp-nl__button, .tp-muster__cta, .tp-ek__cta, .tp-br__button, .tp-se__cta, .tp-zw__cta, .tp-bk-button) {
+  background: var(--tp-ink);
+  border-color: var(--tp-ink);
+  color: var(--tp-weiss);
+  border-radius: var(--tp-r-knopf);
+  box-shadow: none;
+  font-weight: 500;
+}
+html body :is(.tp-s-btn--primary, .final-btn-primary, .tp-nl__button, .tp-muster__cta, .tp-ek__cta, .tp-br__button, .tp-se__cta, .tp-zw__cta, .tp-bk-button):is(:hover, :focus-visible) {
+  background: var(--tp-ink-2);
+  border-color: var(--tp-ink-2);
+  color: var(--tp-weiss);
+}
+html body .tp-s-btn--ghost {
+  background: transparent;
+  color: var(--tp-ink);
+  border: 1px solid var(--tp-ink);
+  border-radius: var(--tp-r-knopf);
+  box-shadow: none;
+}
+/* Textlink-Knopf (Sekundaeraktion nach Entwurf): Unterstrich 3 px Abstand */
+html body :is(.tp-lux-textlink, .button-text, .final-btn-secondary, .final-btn-whatsapp, .tp-s-btn--wa).tp-s-btn,
+html body :is(.tp-lux-textlink, .button-text, .final-btn-secondary, .final-btn-whatsapp, .tp-s-btn--wa) {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--tp-ink);
+  padding-inline: 0;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  font-weight: 500;
+}
+html body :is(.tp-lux-textlink, .button-text, .final-btn-secondary, .final-btn-whatsapp, .tp-s-btn--wa) svg { display: none; }
+
+/* ---------- 4  Chips, Pillen, Plaketten, Badges ---------- */
+/* Chips werden flache Linien oder Textlinks. Die Pille-Rundung kommt schon
+   ueber --tp-r-pille (2 px); hier Hintergrund und Schatten weg. */
+html body :is([class*='__chip'], .tp-pk__kachel) {
+  border-radius: var(--tp-r-pille);
+  box-shadow: none;
+}
+/* Suchvorschlaege, Schnellwahl: reine Textlinks */
+html body :is(.tp-se__chip, .tp-hs__chip) {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--tp-linie);
+  border-radius: 0;
+  padding-inline: 0;
+  margin-inline-end: var(--tp-abstand-4);
+  color: var(--tp-ink);
+  font-weight: 400;
+}
+html body :is(.tp-se__chip, .tp-hs__chip):hover { border-bottom-color: var(--tp-ink); background: transparent; }
+html body .tp-hs__chip--rot { color: var(--tp-preis); }
+
+/* Plaketten auf Bildern: kleines, eckiges Papierschild, keine Pille */
+html body :is(.tp-auslauf-plakette, .product-badges__badge, .product-badge) {
+  border-radius: 0;
+  background: var(--tp-papier);
+  color: var(--tp-ink);
+  font-size: var(--tp-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  box-shadow: none;
+  padding: 4px 8px;
+}
+/* Aktion/Rabatt bleibt rot (einzige Ausnahme), aber flach und eckig */
+html body :is(.tp-rabatt-badge, .tp-rabatt-badge--karte, .product-badges__badge--sale) {
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--tp-preis);
+  color: var(--tp-weiss);
+  font-weight: 500;
+}
+
+/* ---------- 5  Formularfelder, Filter, Sortierung ---------- */
+html body :is(input[type='text'], input[type='email'], input[type='tel'], input[type='search'], input[type='number'], input[type='password'], textarea, select):not(.tp-hs__input) {
+  border-radius: var(--tp-r-knopf);
+  box-shadow: none;
+}
+html body :is(.tp-nl__input) {
+  background: var(--tp-weiss);
+  border: 1px solid var(--tp-linie-eingabe);
+  border-radius: var(--tp-r-knopf);
+}
+html body :is(input[type='checkbox'], input[type='radio']) { accent-color: var(--tp-ink); }
+html body .facets .checkbox__input {
+  border-radius: 0;
+  border-color: var(--tp-linie-eingabe);
+}
+html body :is(.facets__summary, .facets__label) { font-weight: 400; }
+html body .facets :is(.facets__heading, h2, h3) {
+  font-family: var(--tp-sans);
+  font-size: var(--tp-fs-sm);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tp-ink);
+}
+html body .facets :is(details, .facets__item) { border-color: var(--tp-linie); }
+html body .sorting-filter :is(summary, .facets__summary) { font-size: var(--tp-fs-sm); color: var(--tp-ink); }
+/* Aktive Filter (Entfernen-Knoepfe): Textzeile mit Kreuz statt Pillen */
+html body :is(.facets-remove, .filter-remove-buttons) :is(a, button, .button) {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  border-bottom: 1px solid var(--tp-linie-eingabe);
+  padding-inline: 0;
+  margin-inline-end: var(--tp-abstand-4);
+}
+/* Auswahl-Dropdowns (tp-dropdown, Unterkategorien): flach, eckig */
+html body :is(.tp-dropdown, .tp-dd, [class*='unterkat']) :is(summary, button):not(.button) {
+  border-radius: var(--tp-r-knopf);
+  box-shadow: none;
+}
+
+/* ---------- 6  Brotkrumen ---------- */
+html body :is(.tp-bc, .tp-product-breadcrumb) {
+  font-size: var(--tp-fs-xs);
+  letter-spacing: 0.02em;
+  color: var(--tp-muted);
+}
+html body :is(.tp-bc__link, .tp-product-breadcrumb a) {
+  color: var(--tp-muted);
+  text-decoration: none;
+  transition: color var(--tp-dauer-2) var(--tp-kurve);
+}
+html body :is(.tp-bc__link, .tp-product-breadcrumb a):hover {
+  color: var(--tp-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media screen and (max-width: 767px) {
+  html body .tp-bc { padding-inline: var(--tp-pad); }
+}
+html body .tp-bc__stufe:last-child,
+html body .tp-bc [aria-current] { color: var(--tp-ink); }
+
+/* ---------- 7  Produktkarten ---------- */
+/* Foto traegt die Karte: kein Rahmen, kein Schatten, kein weisser Kasten,
+   darunter Name (Grundschrift) und Preis (immer sichtbar). */
+/* Dreifache Klasse: snippets/tp-kartenraster und product-recommendations
+   setzen den weissen Kasten mit (0,3,0). --tp-karte-innen 0: kein Innenrand,
+   das Bild steht buendig, Text buendig darunter. */
+html body .product-card__content.product-card__content.product-card__content,
+html body .resource-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  --tp-karte-innen: 0px;
+}
+html body product-card :is(.card-gallery, .product-media-container, .product-media, img) {
+  border-radius: 0;
+}
+html body product-card .card-gallery { background: var(--tp-flaeche-3); overflow: hidden; }
+html body product-card :is(.tp-card-title__link, .h4) {
+  font-family: var(--tp-sans);
+  font-size: var(--tp-fs-md);
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--tp-ink);
+}
+html body product-card :is(.tp-card-product-kind, .tp-card-roll-widths, .tp-card-roll-widths__label) {
+  color: var(--tp-muted);
+  font-weight: 400;
+}
+html body product-card :is(.price, .price-item, .price-card-from, .price-card-per-unit).price-item,
+html body product-card .price.price { color: var(--tp-ink); font-weight: 500; }
+html body product-card .price__sale .price-item--sale.price-item { color: var(--tp-preis); }
+/* Farb-Vorschau in Karten: eckig, ohne Schatten */
+html body .tp-card-color-thumbs__item,
+html body .tp-card-color-thumbs__image,
+html body .tp-card-color-thumbs__more {
+  border-radius: 0;
+  box-shadow: none;
+}
+html body .tp-card-color-thumbs__more { background: transparent; color: var(--tp-muted); }
+/* Merken-Herz: kein Schatten, Papierquadrat */
+html body .tp-merken {
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--tp-papier);
+}
+html body .tp-merken:hover { background: var(--tp-weiss); }
+/* Karussellpfeile flach */
+html body :is(.slideshow-control, slideshow-arrows .button).slideshow-control,
+html body slideshow-arrows .button {
+  box-shadow: none;
+  border-radius: 0;
+}
+html body .slideshow-control.slideshow-control--shape-circle,
+html body .slideshow-control.slideshow-control--shape-square {
+  border: 1px solid var(--tp-linie);
+  background: var(--tp-papier);
+}
+
+/* ---------- 8  Kopf ---------- */
+/* Ankuendigungsleiste: ruhig, kleine Schrift, ohne Haken-Symbole. Farbe und
+   Saison-Effekte bleiben, wie sie sind. */
+html body .tp-tb {
+  font-size: var(--tp-fs-xs);
+  letter-spacing: 0.02em;
+}
+html body .tp-tb__item > svg { display: none; }
+html body .tp-tb__list { gap: var(--tp-abstand-6); }
+html body .tp-tb__tel { font-weight: 500; }
+html body .tp-tb__badge { border-radius: 0; }
+
+/* Kopf: Papier, eine feine Linie statt Flaechenwechsel */
+html body #header-component,
+html body #header-component .header__row--top,
+html body #header-component:not([data-menu-style='drawer']):not([transparent]) .header__row--bottom {
+  background-color: var(--tp-papier);
+  box-shadow: none;
+}
+html body #header-component .header__row--top { border-bottom: 1px solid var(--tp-linie); }
+html body #header-component:not([data-menu-style='drawer']):not([transparent]) .header__row--bottom {
+  border-bottom: 1px solid var(--tp-linie);
+}
+/* Hauptmenue: Textlinks in Normalgewicht; der Unterstrich (tp-nav.css) wird
+   1 px in Tinte statt 2 px Rot. */
+html body .header-menu .menu-list:not(.menu-list--mobile) .menu-list__link {
+  font-weight: 400;
+  color: var(--tp-ink);
+  letter-spacing: 0.01em;
+}
+html body .header-menu .menu-list:not(.menu-list--mobile) .menu-list__link :is(.menu-list__link-title, .menu-link-title) {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.6em;
+  transition: text-decoration-color var(--tp-dauer-2) var(--tp-kurve);
+}
+html body .header-menu .menu-list:not(.menu-list--mobile) .menu-list__list-item .menu-list__link:is(:hover, :focus-visible, [aria-expanded='true'], .menu-list__link--active) .menu-list__link-title {
+  color: var(--tp-ink);
+  text-decoration-color: var(--tp-ink);
+}
+/* Schublade am Telefon: Marke "Sie sind hier" in Tinte statt Rot */
+html body .menu-drawer .tp-dn-row.is-active .tp-dn-row__title::after {
+  background: var(--tp-ink);
+  border-radius: 0;
+}
+
+/* Suche im Kopf: Linie statt Pille, Lupe ohne Kreis */
+html body .tp-hs__form {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--tp-linie-eingabe);
+  border-radius: 0;
+  box-shadow: none;
+}
+html body .tp-hs__form:focus-within { border-bottom-color: var(--tp-ink); box-shadow: none; }
+html body .tp-hs__input { background: transparent; border-radius: 0; }
+/* Telefon: "Kategorien" unter der Suche als Textzeile mit Linie statt Pille */
+html body .tp-hs__dd-knopf {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--tp-linie);
+  border-radius: 0;
+  padding-inline: 0;
+  font-weight: 500;
+}
+html body .tp-hs__input::placeholder { color: var(--tp-muted); }
+html body .tp-hs__btn {
+  background: transparent;
+  color: var(--tp-ink);
+  border-radius: 0;
+  box-shadow: none;
+}
+html body .tp-hs__btn:hover { background: transparent; color: var(--tp-ink-2); }
+html body .tp-hs__panel {
+  border-radius: 0;
+  box-shadow: none;
+  border: 1px solid var(--tp-linie);
+  background: var(--tp-papier);
+}
+/* Warenkorb-Zaehler: kleine Tintenmarke statt Kreis in Farbe */
+html body .cart-bubble__background { background: var(--tp-ink); }
+html body .tp-merk-kopf__zahl { background: var(--tp-ink); color: var(--tp-weiss); }
+
+/* Mega-Menue und Schublade: Papier, Linie statt Schatten */
+html body :is(.header__underlay, .mega-menu, .menu-list__submenu, .menu-drawer) {
+  --color-background: var(--tp-papier);
+  box-shadow: none;
+}
+html body .menu-drawer { background: var(--tp-papier); }
+
+/* ---------- 9  Fuss ---------- */
+/* Beratungskasten: ruhige Flaeche ohne Rahmen und Rundung, Serif-Titel */
+html body .final-cta-card {
+  background: var(--tp-flaeche-2);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+html body .final-cta-card :is(h2, h3) { font-size: var(--tp-fs-xl); }
+html body .final-cta-text { color: var(--tp-muted); }
+
+/* Fusszeile: Papier, feine Linie oben, Rubriken als Versalien-Kleintext */
+html body footer .section-wrapper {
+  border-top: 1px solid var(--tp-linie);
+}
+html body footer :is(.tp-footer-links__heading, .tp-nl__heading, .menu__heading, .menu__heading__default):is(.tp-footer-links__heading, .tp-nl__heading, .menu__heading, .menu__heading__default),
+html body footer .payment-icons :is(h2, h3, p:first-child) {
+  font-family: var(--tp-sans);
+  font-size: var(--tp-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+}
+html body footer .tp-footer-links a:not(.tp-footer-links__widerruf) {
+  font-size: var(--tp-fs-sm);
+  color: var(--tp-ink);
+  text-decoration: none;
+  transition: color var(--tp-dauer-2) var(--tp-kurve);
+}
+html body footer .tp-footer-links a:not(.tp-footer-links__widerruf):hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+html body footer .tp-footer-links :is(p, address, li) { font-size: var(--tp-fs-sm); }
+/* Widerrufsbutton bleibt ein sichtbarer Knopf (Pflicht), aber in Tinte, eckig */
+html body footer .tp-footer-links a.tp-footer-links__widerruf {
+  color: var(--tp-ink);
+  border: 1px solid var(--tp-ink);
+  border-radius: var(--tp-r-knopf);
+  font-weight: 500;
+}
+html body footer :is(.tp-nl__text, .tp-nl__hinweis) { color: var(--tp-muted); }
+
+/* Kontaktleiste unten (Telefon/WhatsApp): flach, Papier, feine Linie */
+html body .tp-sticky {
+  background: var(--tp-papier);
+  box-shadow: none;
+  border-top: 1px solid var(--tp-linie);
+}
+
+/* ---------- 10  Schwebendes ---------- */
+html body :is(.cart-drawer__dialog, .dialog-drawer, .dialog-modal, .quick-add-modal, .search-modal__content) {
+  box-shadow: none;
+  border-radius: 0;
+}
+html body .cart-drawer__dialog {
+  background: var(--tp-papier);
+  border-left: 1px solid var(--tp-linie);
+}
+
+/* Cookie-Banner (Shopify): schmale Leiste unten statt Kasten oben */
+html body #shopify-pc__banner {
+  top: auto !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+}
+html body .shopify-pc__banner__dialog {
+  top: auto !important;
+  bottom: 0 !important;
+  max-height: 40vh;
+  overflow: auto;
+  box-shadow: none !important;
+  border-top: 1px solid var(--tp-linie);
+  background: var(--tp-papier) !important;
+  color: var(--tp-ink) !important;
+  padding: var(--tp-abstand-4) var(--tp-pad) !important;
+  font-size: var(--tp-fs-sm);
+}
+html body .shopify-pc__banner__dialog h2 {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+  font-size: var(--tp-fs-lg) !important;
+  margin: 0 0 var(--tp-abstand-1) !important;
+}
+html body .shopify-pc__banner__dialog p { font-size: var(--tp-fs-sm) !important; line-height: 1.5; margin: 0 !important; }
+html body .shopify-pc__banner__dialog button {
+  border-radius: var(--tp-r-knopf) !important;
+  min-height: 44px;
+  padding-block: 0 !important;
+  font-size: var(--tp-fs-sm) !important;
+  font-weight: 500;
+}
+html body .shopify-pc__banner__dialog :is(.shopify-pc__banner__btn-accept, .shopify-pc__banner__btn-decline) {
+  background: transparent !important;
+  color: var(--tp-ink) !important;
+  border: 1px solid var(--tp-ink) !important;
+}
+html body .shopify-pc__banner__dialog .shopify-pc__banner__btn-manage-prefs {
+  background: transparent !important;
+  border: 0 !important;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--tp-ink) !important;
+}
+
+/* Nach-oben-Knopf: Quadrat mit Linie */
+html body :is(.tp-nach-oben, [class*='tp-nach-oben__']) {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* ---------- 11  Bewegung und Hover-Details ---------- */
+/* Bildzoom 1.03 beim Ueberfahren von Karten (nur Geraete mit Maus) */
+@media (hover: hover) and (pointer: fine) {
+  html body :is(product-card, .resource-card, .tp-lux-bild) img {
+    transition: transform var(--tp-dauer-bild) var(--tp-kurve);
+    will-change: auto;
+  }
+  html body :is(product-card, .resource-card, .tp-lux-bild):hover img {
+    transform: scale(1.03);
+  }
+  html body product-card:hover :is(.tp-card-title__link, .h4) {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+}
+/* Keine Hebe-Effekte, keine Schatten beim Ueberfahren */
+html body :is(product-card, .resource-card, .button, [class*='__kachel'], [class*='-karte']):hover {
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  html body :is(product-card, .resource-card, .tp-lux-bild):hover img { transform: none; }
+  html body .menu-list__link :is(.menu-list__link-title, span) { transition: none; }
+}
+
+/* ---------- 12  Hilfsklassen fuer die Seiten-Agenten ---------- */
+/* Abschnitt mit Luxus-Weissraum */
+html body .tp-lux-abschnitt { padding-block: var(--tp-sec); }
+html body .tp-lux-abschnitt--flaeche { background: var(--tp-flaeche-2); }
+/* Inhaltsbreite 1320 px, 48 px Rand (Telefon 20 px) */
+html body .tp-lux-wrap {
+  max-width: var(--tp-container);
+  margin-inline: auto;
+  padding-inline: var(--tp-pad);
+}
+/* Grosser Titel (Startseite) */
+html body .tp-lux-titel {
+  font-family: var(--tp-serif);
+  font-weight: 300;
+  font-size: var(--tp-fs-3xl);
+  line-height: 1.04;
+  letter-spacing: var(--tp-lauf-serif);
+}
+/* Feine Trennlinie */
+html body .tp-lux-linie { border: 0; border-top: 1px solid var(--tp-linie); margin: 0; }
+/* Preiszeile: immer Tinte, Aktion rot */
+html body .tp-lux-preis { font-weight: 500; color: var(--tp-ink); font-variant-numeric: tabular-nums; }
+html body .tp-lux-preis--aktion { color: var(--tp-preis); }
+/* Gedaempfter Begleittext */
+html body .tp-lux-leise { color: var(--tp-muted); font-size: var(--tp-fs-sm); }

@@ -1,0 +1,95 @@
+{%- comment -%}
+  TP Lux Beliebt (Luxus-Entwurf 2026-12-18): wenige ausgewaehlte Produkte mit
+  grossem Raumbild, Name und Preis. Der Preis kommt unveraendert aus
+  snippets/price.liquid (dieselbe Logik wie die Produktkarten: Preis je m2 bei
+  Rollenware, Paketumrechnung, Streichpreis) - hier wird nichts gerechnet.
+  Bild: Blockbild, sonst das erste Produktbild mit "raum" im Dateinamen,
+  sonst das Hauptbild des Produkts.
+{%- endcomment -%}
+<section class="tp-lux-beliebt" aria-labelledby="tp-lux-beliebt-h2-{{ section.id }}">
+  <div class="tp-lux-wrap">
+    <div class="tp-lux-beliebt__kopf">
+      <h2 id="tp-lux-beliebt-h2-{{ section.id }}" class="tp-lux-beliebt__h2">{{ section.settings.heading | escape }}</h2>
+      {%- if section.settings.link_label != blank -%}
+        <a class="tp-lux-textlink tp-lux-beliebt__alle" href="{{ section.settings.link | default: '/collections/teppichboden' }}">{{ section.settings.link_label | escape }}</a>
+      {%- endif -%}
+    </div>
+    <ul class="tp-lux-beliebt__liste" role="list">
+      {%- for block in section.blocks -%}
+        {%- liquid
+          assign p = block.settings.produkt
+          if p == blank
+            continue
+          endif
+          assign bild = block.settings.bild
+          if bild == blank
+            for m in p.media
+              if m.media_type == 'image'
+                assign m_src = m.preview_image.src | downcase
+                if m_src contains 'raum'
+                  assign bild = m.preview_image
+                  break
+                endif
+              endif
+            endfor
+          endif
+          if bild == blank
+            assign bild = p.featured_image
+          endif
+          assign titel = block.settings.titel | default: p.title
+          assign bild_alt = bild.alt | default: p.title
+        -%}
+        <li class="tp-lux-beliebt__karte" {{ block.shopify_attributes }}>
+          <a class="tp-lux-beliebt__link" href="{{ p.url }}" aria-label="{{ p.title | escape }}">
+            <span class="tp-lux-bild tp-lux-beliebt__bild">
+              {%- if bild != blank -%}
+                {{ bild | image_url: width: 900 | image_tag: loading: 'lazy', widths: '300, 400, 500, 600, 700, 900', sizes: '(max-width: 767px) 45vw, (min-width: 1416px) 320px, 23vw', alt: bild_alt, class: 'tp-lux-beliebt__img' }}
+              {%- else -%}
+                {{ 'product-1' | placeholder_svg_tag: 'tp-lux-beliebt__img' }}
+              {%- endif -%}
+            </span>
+            {%- comment -%} Sichtbar der Kurzname, Linktext fuer Suchmaschinen und
+              Screenreader der volle Produkttitel (Abnahme 2026-12-18) {%- endcomment -%}
+            {%- if titel == p.title -%}
+              <span class="tp-lux-beliebt__name">{{ titel | escape }}</span>
+            {%- else -%}
+              <span class="tp-lux-beliebt__name" aria-hidden="true">{{ titel | escape }}</span>
+              <span class="visually-hidden">{{ p.title | escape }}</span>
+            {%- endif -%}
+          </a>
+          <div class="tp-lux-beliebt__preis">{%- render 'price', product_resource: p -%}</div>
+        </li>
+      {%- endfor -%}
+    </ul>
+    {%- if section.settings.hinweis != blank -%}
+      <p class="tp-lux-leise tp-lux-beliebt__hinweis">{{ section.settings.hinweis | escape }}</p>
+    {%- endif -%}
+  </div>
+</section>
+
+{% schema %}
+{
+  "name": "TP Lux Beliebt",
+  "tag": "div",
+  "class": "tp-lux-beliebt-section",
+  "settings": [
+    { "type": "text", "id": "heading", "label": "Ueberschrift (H2)", "default": "Beliebte Teppichböden" },
+    { "type": "text", "id": "link_label", "label": "Textlink", "default": "Alle Teppichböden ansehen" },
+    { "type": "url", "id": "link", "label": "Textlink Ziel" },
+    { "type": "text", "id": "hinweis", "label": "Hinweis unter den Produkten", "default": "Jeder Teppichboden auch als kostenloses Muster, bis zu zwei je Bestellung." }
+  ],
+  "blocks": [
+    {
+      "type": "produkt",
+      "name": "Produkt",
+      "settings": [
+        { "type": "product", "id": "produkt", "label": "Produkt" },
+        { "type": "text", "id": "titel", "label": "Kurzname (leer = Produkttitel)" },
+        { "type": "image_picker", "id": "bild", "label": "Bild (leer = Raumbild des Produkts)" }
+      ]
+    }
+  ],
+  "max_blocks": 8,
+  "presets": [ { "name": "TP Lux Beliebt" } ]
+}
+{% endschema %}

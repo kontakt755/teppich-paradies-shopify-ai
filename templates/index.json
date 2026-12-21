@@ -24,10 +24,10 @@
         "rating_wert": "",
         "rating_text": "",
         "rating_link": "https://maps.google.com/?cid=787042219843486388",
-        "bild": "shopify://shop_images/Teppichboden_Kurzflor.png",
-        "bild_alt": "Helles Wohnzimmer mit beigem Teppichboden",
+        "bild": "shopify://shop_images/jab-anstoetz-punto-teppichboden-400cm-beige-hell-097-raumbild.jpg",
+        "bild_alt": "Heller Teppichboden im Wohnzimmer mit Bücherregal, Sofa und Tageslicht",
         "bild_caption": "",
-        "layout": "kompakt"
+        "layout": "bild"
       }
     },
     "tp_start_kategorien": {
@@ -2005,12 +2005,62 @@
         "band_link": "/collections/reste-sonderposten#laden",
         "band_link_label": "Laden & Reste ansehen"
       }
+    },
+    "tp_lux_beliebt": {
+      "type": "tp-lux-beliebt",
+      "settings": {
+        "heading": "Beliebte Teppichböden",
+        "link_label": "Alle Teppichböden ansehen",
+        "link": "shopify://collections/teppichboden",
+        "hinweis": "Jeder Teppichboden auch als kostenloses Muster, bis zu zwei je Bestellung."
+      },
+      "blocks": {
+        "b1": {
+          "type": "produkt",
+          "settings": {
+            "produkt": "vorwerk-modena-teppichboden-400cm-500cm",
+            "titel": "Modena",
+            "bild": "shopify://shop_images/vorwerk-modena-teppichboden-400cm-500cm-nougat-hell-8a80-raumansicht.jpg"
+          }
+        },
+        "b2": {
+          "type": "produkt",
+          "settings": {
+            "produkt": "rivena-teppichboden-400cm",
+            "titel": "Rivena",
+            "bild": "shopify://shop_images/rivena-teppichboden-greige-026-raumansicht.jpg"
+          }
+        },
+        "b3": {
+          "type": "produkt",
+          "settings": {
+            "produkt": "vallora-teppichboden-400cm-500cm",
+            "titel": "Vallora",
+            "bild": "shopify://shop_images/vallora-teppichboden-schiefergrau-075-raumansicht.jpg"
+          }
+        },
+        "b4": {
+          "type": "produkt",
+          "settings": {
+            "produkt": "eiger-elite-91-beige-teppichboden-400-cm-restrolle",
+            "titel": "Eiger Elite 91 · Restposten",
+            "bild": "shopify://shop_images/restrolle-tpr0011-rolle-ecke-dielen.jpg"
+          }
+        }
+      },
+      "block_order": [
+        "b1",
+        "b2",
+        "b3",
+        "b4"
+      ]
     }
   },
   "order": [
     "tp_start_hero",
     "tp_start_trust",
     "tp_start_kategorien",
+    "tp_lux_beliebt",
     "tp_boden_finder",
     "start_restrollen",
     "tp_angebote_tabs",

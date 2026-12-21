@@ -67,6 +67,30 @@
     {% endif %}
 
     {{ content_for_header }}
+    {%- comment -%}
+      Luxus-Entwurf (2026-12-18, nur Entwicklungs-Theme): globale Luxus-Gestaltung
+      und je Seitentyp eine eigene Datei. Nach content_for_header, damit sie nach
+      den Section-Stilen stehen. Zuruecknehmen: diesen Block entfernen.
+    {%- endcomment -%}
+    {{ 'tp-luxus.css' | asset_url | stylesheet_tag }}
+    {%- case request.page_type -%}
+      {%- when 'index' -%}
+        {{ 'tp-lux-start.css' | asset_url | stylesheet_tag }}
+      {%- when 'collection', 'search', 'list-collections' -%}
+        {{ 'tp-lux-kategorie.css' | asset_url | stylesheet_tag }}
+      {%- when 'product' -%}
+        {{ 'tp-lux-produkt.css' | asset_url | stylesheet_tag }}
+        {{ 'tp-lux-paket.css' | asset_url | stylesheet_tag }}
+      {%- when 'page' -%}
+        {{ 'tp-lux-service.css' | asset_url | stylesheet_tag }}
+      {%- when 'article', 'blog' -%}
+        {{ 'tp-lux-ratgeber.css' | asset_url | stylesheet_tag }}
+    {%- endcase -%}
+    {%- comment -%} Warenkorb-Schublade gibt es auf jeder Seite. {%- endcomment -%}
+    {{ 'tp-lux-warenkorb.css' | asset_url | stylesheet_tag }}
+    {%- unless request.page_type == 'password' -%}{{ 'tp-lux-sonstiges.css' | asset_url | stylesheet_tag }}{%- endunless -%}
+    {{ 'tp-lux-navigation.css' | asset_url | stylesheet_tag }}
+    {%- if request.page_type == 'product' or collection.handle contains 'teppich' -%}{{ 'tp-lux-massteppich.css' | asset_url | stylesheet_tag }}{%- endif -%}
     {% # theme-check-enable RemoteAsset %}
 
   </head>

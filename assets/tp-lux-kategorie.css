@@ -1,0 +1,543 @@
+/* tp-lux-kategorie.css - Luxus-Entwurf 2026-12-18 (nur Entwicklungs-Theme)
+   Seitentyp: Kategorie- und Suchseiten (collection, search, list-collections)
+   Geladen in layout/theme.liquid nach tp-luxus.css (global).
+   Regeln: nur Tokens var(--tp-...) aus snippets/tp-gestaltung.liquid,
+   Schrift nur var(--tp-fs-*), keine festen Farben/Radien, keine Schatten.
+   Konventionen: scratchpad/entwurf/FUNDAMENT.md
+   Nur Gestaltung: Ueberschriften, Linktexte, Filter-, Preis- und Warenkorblogik
+   bleiben unveraendert. Die Filter stehen per Template-Einstellung waagerecht
+   (filter_style horizontal) statt als Seitenspalte. */
+
+/* ---------- 1  Kategorie-Kopf: grosser Serif-Titel, ruhiger Absatz ---------- */
+html body main .section-content-wrapper:has(> .text-block h1) {
+  --padding-block-start: var(--tp-sec-kompakt);
+  --padding-block-end: var(--tp-abstand-6);
+  gap: var(--tp-abstand-4);
+}
+html body main .text-block:has(> h1) { --max-width: none; max-width: none; }
+html body main .text-block > h1 { max-width: 15em; }
+html body main .section-content-wrapper:has(> .text-block h1) h1 {
+  font-family: var(--tp-serif);
+  font-weight: 300;
+  font-size: var(--tp-fs-3xl);
+  line-height: 1.04;
+  letter-spacing: var(--tp-lauf-serif);
+  margin: 0;
+  text-wrap: balance;
+}
+html body main .section-content-wrapper:has(> .text-block h1) > .tp-kategorie-text {
+  --max-width: 60ch;
+  max-width: 60ch;
+  margin-block-start: var(--tp-abstand-2);
+}
+html body main .section-content-wrapper:has(> .text-block h1) > .tp-kategorie-text p {
+  color: var(--tp-muted);
+  font-size: var(--tp-fs-md);
+  line-height: 1.6;
+}
+/* "mehr" und "Direkt zu den Produkten": leise Textlinks */
+html body :is(.tp-mk-mehr, .tp-kategorie-produktsprung) {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  min-height: var(--tp-knopf-h-klein);
+  display: inline-flex;
+  align-items: center;
+  color: var(--tp-ink);
+  font-size: var(--tp-fs-sm);
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* Unterkategorien: Textzeile mit Linie statt Pillenknopf */
+html body .tp-uk__knopf.tp-uk__knopf {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--tp-ink);
+  border-radius: 0;
+  padding-inline: 0;
+  gap: var(--tp-abstand-3);
+  font-size: var(--tp-fs-sm);
+}
+html body .tp-uk__knopf-label { color: var(--tp-muted); font-weight: 400; }
+html body .tp-uk__knopf-wert { color: var(--tp-ink); font-weight: 500; }
+html body .tp-uk__list {
+  border-radius: 0;
+  box-shadow: none;
+  border-color: var(--tp-linie);
+  background: var(--tp-papier);
+}
+html body .tp-uk__pill.tp-uk__pill {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html body .tp-uk__pill--aktiv.tp-uk__pill--aktiv { text-decoration: underline; text-underline-offset: 3px; }
+html body .tp-uk__media, html body .tp-uk__image { border-radius: 0; }
+
+/* ---------- 2  Preisklassen: Textspalten mit Linie statt Kacheln ---------- */
+html body .tp-pk__titel {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+  font-size: var(--tp-fs-xl);
+  letter-spacing: var(--tp-lauf-serif);
+}
+html body .tp-pk__lead { color: var(--tp-muted); }
+@media screen and (min-width: 750px) {
+  html body .tp-pk__liste.tp-pk__liste {
+    gap: 0;
+    border-block: 1px solid var(--tp-linie);
+  }
+  html body .tp-pk__liste > li + li .tp-pk__kachel { border-inline-start: 1px solid var(--tp-linie); }
+  html body .tp-pk__kachel.tp-pk__kachel {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: var(--tp-abstand-4) var(--tp-abstand-5);
+    min-height: var(--tp-knopf-h);
+    transition: background-color var(--tp-dauer-2) var(--tp-kurve);
+  }
+  html body .tp-pk__liste > li:first-child .tp-pk__kachel { padding-inline-start: 0; }
+  html body .tp-pk__kachel.tp-pk__kachel:hover { background: var(--tp-flaeche-2); }
+  html body .tp-pk__kachel:hover .tp-pk__name { text-decoration: underline; text-underline-offset: 3px; }
+}
+html body .tp-pk__name { font-weight: 500; }
+html body .tp-pk__bereich { font-weight: 400; color: var(--tp-ink); }
+html body .tp-pk__anzahl { color: var(--tp-muted); }
+html body .tp-pk__kachel--aktiv.tp-pk__kachel--aktiv {
+  background: transparent;
+  color: var(--tp-ink);
+}
+html body .tp-pk__kachel--aktiv .tp-pk__name { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+html body .tp-pk__kachel--aktiv .tp-pk__anzahl { color: var(--tp-muted); }
+
+/* Telefon: Auswahlknopf "Preisklasse" als Textzeile mit Linie */
+html body .tp-mdd__knopf.tp-mdd__knopf {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--tp-ink);
+  border-radius: 0;
+  box-shadow: none;
+  padding-inline: 0;
+  min-height: var(--tp-knopf-h-klein);
+  font-size: var(--tp-fs-sm);
+}
+html body .tp-mdd__label { color: var(--tp-muted); font-weight: 400; }
+html body .tp-mdd__wert { font-weight: 500; }
+html body .tp-mdd__inhalt { border-radius: 0; box-shadow: none; background: var(--tp-papier); }
+@media screen and (max-width: 749px) {
+  html body .tp-pk--kompakt .tp-pk__kachel.tp-pk__kachel {
+    border-radius: 0;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--tp-linie);
+    padding-inline: 0;
+  }
+}
+
+/* Boden-Finder-Band unter den Preisklassen: Linie */
+html body .tp-bf__band.tp-bf__band {
+  border-radius: 0;
+  border-color: var(--tp-linie);
+  box-shadow: none;
+}
+/* Musterkasten im Raster (Teppichboden): flach, eckig */
+html body :is(.tp-tbk, .tp-tbk__inner) { border-radius: 0; box-shadow: none; }
+
+/* ---------- 3  Filterzeile: Textlinks in einer Zeile ---------- */
+html body .facets--horizontal {
+  border-bottom: 1px solid var(--tp-linie);
+  margin-block-end: var(--tp-abstand-7);
+}
+html body .facets--horizontal .facets__form { gap: 0 var(--tp-abstand-6); align-items: center; }
+html body .facets--horizontal :is(.facets__summary, .sorting-filter .facets__summary) {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding-inline: 0;
+  min-height: var(--tp-knopf-h-klein);
+  font-size: var(--tp-fs-sm);
+  font-weight: 400;
+  color: var(--tp-ink);
+  letter-spacing: 0;
+  text-transform: none;
+}
+html body .facets--horizontal .facets__summary:hover .facets__label,
+html body .facets--horizontal details[open] > .facets__summary .facets__label {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+html body .facets--horizontal .facets__label { font-size: var(--tp-fs-sm); text-transform: none; letter-spacing: 0; }
+html body .facets--horizontal .facets__status { color: var(--tp-muted); font-size: var(--tp-fs-xs); }
+/* Aufklappfeld: Papier, Linie, eckig */
+html body .facets--horizontal .facets__panel-content {
+  background: var(--tp-papier);
+  border: 1px solid var(--tp-linie);
+  border-radius: 0;
+  box-shadow: none;
+}
+html body .facets--horizontal .facets__item { border: 0; }
+html body .products-count-wrapper { color: var(--tp-muted); font-size: var(--tp-fs-sm); }
+html body .facets--filters-title { display: none; }
+
+/* Telefon: Filter und Sortieren als feste Textzeile oben (gut erreichbar,
+   Issue 2999), Knoepfe 44 px hoch */
+html body .facets-toggle__button {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  min-height: var(--tp-knopf-h-klein);
+  padding-inline: 0;
+  color: var(--tp-ink);
+  font-size: var(--tp-fs-sm);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+@media screen and (max-width: 749px) {
+  html body .facets-toggle {
+    position: sticky;
+    top: var(--header-height, 0px);
+    z-index: 3;
+    background: var(--tp-papier);
+    border-block: 1px solid var(--tp-linie);
+    margin-block-end: var(--tp-abstand-5);
+  }
+}
+
+/* ---------- 4  Kartenraster: vier Spalten, viel Luft ---------- */
+@media screen and (min-width: 1200px) {
+  html body main .product-grid.product-grid--grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: var(--tp-abstand-5);
+  }
+  /* Musterkasten steht nach dem 6. Produkt (fuer drei Spalten gebaut). Bei vier
+     Spalten per order nach dem 8. Produkt, damit keine halbe Reihe entsteht. */
+  html body main .product-grid > .tp-raster-einschub-breit { order: 1; }
+  html body main .product-grid > .tp-raster-einschub-breit ~ * { order: 2; }
+  html body main .product-grid > .tp-raster-einschub-breit + .product-grid__item,
+  html body main .product-grid > .tp-raster-einschub-breit + .product-grid__item + .product-grid__item { order: 0; }
+}
+@media screen and (min-width: 750px) and (max-width: 1199px) {
+  html body main .product-grid.product-grid--grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: var(--tp-abstand-5);
+  }
+}
+/* Bild im Hochformat 4:5 */
+html body main .product-grid .card-gallery > * { --gallery-aspect-ratio: 0.8; }
+
+/* Ab Tablet: Plakette als Textmarke unter dem Bild, Abstand der Kartenreihen.
+   Am Telefon bleibt die flache Listenkarte (Bild links, Angaben rechts,
+   Benutzer 2026-12-11, snippets/tp-kartenraster); dort steht die Plakette als
+   ruhiges Papierband unten im Bild. */
+@media screen and (min-width: 750px) {
+  /* Kein row-gap setzen: die Karten sind Subgrids ueber 16 Zeilen, jeder
+     Zeilenabstand wuerde zwischen allen Kartenzeilen wirken. Abstand zur naechsten
+     Kartenreihe ueber den Rand der letzten Zeile (Farbpunkte). */
+  html body main .product-grid product-card .tp-card-color-thumbs { padding-block-end: var(--tp-abstand-6); }
+
+  /* Plakette (Empfehlung, Auslauf, Restrolle) als Textmarke unter dem Bild statt
+     Schild auf dem Foto; jede Karte haelt die Zeile frei, die Titel stehen buendig. */
+  html body main .product-grid .card-gallery.card-gallery {
+    overflow: visible;
+    margin-block-end: calc(var(--tp-abstand-4) + var(--tp-fs-xs) * 1.4);
+  }
+  html body main .product-grid .tp-auslauf-plakette-ort {
+    position: absolute;
+    inset: calc(100% + var(--tp-abstand-2)) auto auto 0;
+    padding: 0;
+    margin: 0;
+  }
+  html body main .product-grid .tp-auslauf-plakette.tp-auslauf-plakette {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    color: var(--tp-muted);
+    font-size: var(--tp-fs-xs);
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+
+}
+@media screen and (max-width: 749px) {
+  html body main .product-grid .tp-auslauf-plakette.tp-auslauf-plakette {
+    background: var(--tp-papier);
+    color: var(--tp-ink);
+    border: 0;
+    font-size: var(--tp-fs-xs);
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    text-transform: none;
+  }
+}
+
+/* Titel: Serif, ruhig; Zusatzzeilen leise */
+html body main .product-grid product-card :is(.tp-card-title__link, .tp-card-title__link p) {
+  font-family: var(--tp-serif);
+  font-size: var(--tp-fs-lg);
+  font-weight: 400;
+  letter-spacing: var(--tp-lauf-serif);
+  line-height: 1.25;
+}
+html body main .product-grid product-card :is(.tp-card-product-kind, .tp-card-roll-widths) {
+  font-size: var(--tp-fs-sm);
+  color: var(--tp-muted);
+  margin-block: 0;
+}
+/* Preis immer sichtbar, in Preisrot */
+html body main .product-grid product-card product-price { margin-block-start: var(--tp-abstand-2); }
+html body main .product-grid product-card :is(.price, .price-item, .price-card-from, .price-card-per-unit).price-item,
+html body main .product-grid product-card :is(.price.price, .price-card-from, .price-card-per-unit) {
+  color: var(--tp-preis);
+  font-weight: 500;
+  font-size: var(--tp-fs-md);
+  font-variant-numeric: tabular-nums;
+}
+html body main .product-grid product-card :is(.price__compare, s, del, .compare-at-price) {
+  color: var(--tp-muted);
+  font-weight: 400;
+  font-size: var(--tp-fs-sm);
+}
+/* Farbpunkte */
+html body main .product-grid .tp-card-color-thumbs { margin-block-start: var(--tp-abstand-2); }
+html body main .product-grid .tp-card-color-thumbs__more { font-size: var(--tp-fs-xs); }
+
+/* Titel-Absatz traegt eigene Schriftvariablen aus dem Block (Inline-Stil) */
+html body main .product-grid product-card .tp-card-title__link .text-block {
+  --font-family: var(--tp-serif);
+  --font-weight: 400;
+  --font-size: var(--tp-fs-lg);
+}
+html body main .product-grid product-card .tp-card-title__link .text-block p[role] {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+  font-size: var(--tp-fs-lg);
+  line-height: 1.25;
+}
+/* Farbvorschau am Rechner mit Maus kleiner (am Telefon bleiben 44 px) */
+@media (hover: hover) and (pointer: fine) {
+  html body main .product-grid .tp-card-color-thumbs__item {
+    width: calc(var(--tp-abstand-7) - var(--tp-abstand-4));
+    height: calc(var(--tp-abstand-7) - var(--tp-abstand-4));
+  }
+}
+/* Abstand Unterkategorien -> Preisklassen */
+html body .tp-pk { padding-block-start: var(--tp-abstand-6); }
+
+/* ---------- 5  Weitere Abschnitte der Kategorien ---------- */
+/* Verlegearten-Karussell (Vinyl): Serif-Titel, Bild ohne Rahmen, Knoepfe als
+   Textlinks (ein dunkler Hauptknopf je Bereich) */
+html body main .section:has(.tp-category-copy) .text-block > p > strong:only-child {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+  font-size: var(--tp-fs-xl);
+  letter-spacing: var(--tp-lauf-serif);
+}
+html body main :is(.tp-category-image, .tp-category-image__image) { border-radius: 0; }
+html body main .card__inner:has(.tp-category-copy) {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+html body main .card__inner:has(.tp-category-copy) .button-secondary {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding-inline: 0;
+  min-height: var(--tp-knopf-h-klein);
+  width: auto;
+  justify-content: flex-start;
+  color: var(--tp-ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+html body main .tp-category-copy__label {
+  font-size: var(--tp-fs-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+}
+html body main .tp-category-copy__benefit {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+  font-size: var(--tp-fs-lg);
+}
+
+/* Boden-Finder-Kasten: flach, eckig, Stichworte als leise Textmarken */
+html body main :is(.tp-bf, .tp-bf__band, .tp-bf-art, .tp-bf-art__bild) { border-radius: 0; box-shadow: none; }
+html body main .tp-bf-chips > * {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding-inline: 0;
+  margin-inline-end: var(--tp-abstand-3);
+  color: var(--tp-muted);
+}
+
+/* SEO-Text unten: ruhige Spalte, Serif-Zwischentitel, Textlinks */
+html body main .shopify-section:not(:first-child) .tp-kategorie-text {
+  --max-width: 68ch;
+  max-width: 68ch;
+}
+html body main .shopify-section:not(:first-child) .tp-kategorie-text :is(h2, h3) {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+  margin-block: var(--tp-abstand-7) var(--tp-abstand-3);
+}
+html body main .shopify-section:not(:first-child) .tp-kategorie-text p { color: var(--tp-ink-2); }
+
+/* Fragen und Antworten: Linien statt Kaesten */
+html body main .tp-tbk-faq__item,
+html body main details:has(> summary) :is(.faq, .tp-faq) {
+  border: 0;
+  border-bottom: 1px solid var(--tp-linie);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html body main .tp-tbk-faq__item > summary {
+  min-height: var(--tp-knopf-h);
+  font-weight: 400;
+}
+html body main .tp-tbk-faq h2 { font-family: var(--tp-serif); font-weight: 400; }
+
+/* Kopf der Boden-Kategorien (Laminat, Parkett ...): Papier statt Kasten,
+   grosser Serif-Titel, ein dunkler Knopf, zweite Aktion als Textlink */
+html body main .tp-bk-hero,
+html body main .tp-bk-hero__inner {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+html body main .tp-bk-hero h1 {
+  font-family: var(--tp-serif);
+  font-weight: 300;
+  font-size: var(--tp-fs-3xl);
+  line-height: 1.04;
+  letter-spacing: var(--tp-lauf-serif);
+}
+html body main :is(.tp-bk-eyebrow, .tp-ba__header .tp-bk-eyebrow) {
+  font-size: var(--tp-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+}
+html body main .tp-bk-hero__lead { color: var(--tp-muted); }
+html body main .tp-bk-hero__visual,
+html body main .tp-bk-hero__visual :is(img, figcaption) { border-radius: 0; box-shadow: none; }
+html body main .tp-bk-button { border-radius: var(--tp-r-knopf); box-shadow: none; min-height: var(--tp-knopf-h); }
+html body main .tp-bk-button--secondary.tp-bk-button--secondary {
+  background: transparent;
+  border: 0;
+  color: var(--tp-ink);
+  padding-inline: var(--tp-abstand-3);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+html body main .tp-bk-hero__points { color: var(--tp-muted); font-size: var(--tp-fs-sm); }
+
+/* Schnellauswahl (Staerke, Dekor): Textlinks statt Chips */
+html body main .tp-ba,
+html body main .tp-ba__inner { background: transparent; border-radius: 0; box-shadow: none; }
+html body main .tp-ba__chips { gap: var(--tp-abstand-2) var(--tp-abstand-5); }
+html body main .tp-ba__chip.tp-ba__chip {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--tp-linie-eingabe);
+  border-radius: 0;
+  box-shadow: none;
+  padding-inline: 0;
+  min-height: var(--tp-knopf-h-klein);
+  display: inline-flex;
+  align-items: center;
+  color: var(--tp-ink);
+  font-weight: 400;
+}
+html body main .tp-ba__chip.tp-ba__chip:hover,
+html body main .tp-ba__chip[aria-current] { border-bottom-color: var(--tp-ink); }
+
+/* Ratgeber-Block unten (Laminat ...): flach, Linien */
+html body main :is(.tp-bk-guide, .tp-bk-guide__inner, .tp-bk-guide__cards > *, .tp-bk-guide__faq, .tp-bk-guide__faq details, .tp-bk-guide__contact) {
+  border-radius: 0;
+  box-shadow: none;
+}
+html body main .tp-bk-guide h2 { font-family: var(--tp-serif); font-weight: 400; }
+
+/* Abnahme 2026-12-18: Zubehoer-Kopf - Kacheln flach und eckig wie die Karten */
+html:not(#tp-lux) body .tp-zh__tile {
+  border-radius: 0;
+  box-shadow: none;
+}
+html:not(#tp-lux) body .tp-zh__tile:is(:hover, :focus-within) {
+  box-shadow: none;
+}
+
+/* Abnahme 2026-12-18 (2): Sortier-Aufklappfeld ohne Schatten, mit Linie */
+html:not(#tp-lux) body .sorting-filter__options,
+html:not(#tp-lux) body .facets__panel floating-panel-component {
+  box-shadow: none;
+  border: 1px solid var(--tp-linie);
+  border-radius: var(--tp-r-karte);
+  background: var(--tp-papier);
+}
+/* Boden-Finder-Muster (Vinyl): Farbmuster flach, Linie statt Schatten */
+html:not(#tp-lux) body .tp-bf__muster span {
+  box-shadow: none;
+  outline: 1px solid var(--tp-linie);
+  outline-offset: -1px;
+}
+/* Kategoriekopf mit Bild (Klickvinyl u. a., hero-feature-split): Papier statt
+   Weiss, Unterzeile in Tinte statt Gruen (Gruen nur fuer Status) */
+html:not(#tp-lux) body main [class^='hero-feature-split-template'] {
+  background: var(--tp-papier);
+}
+html:not(#tp-lux) body main [class^='hero-feature-split__subheading'] {
+  color: var(--tp-ink-2);
+}
+
+/* Abnahme 2026-12-18: "Muster kostenlos" ohne Luecke. tp-mobil setzt per
+   [class*='tp-card-actions'] auch auf dem Knopf selbst gap: 8px. */
+html body [class~='tp-card-actions__sample'] {
+  gap: 0;
+}
+
+/* Abnahme 2026-12-18 (5): Tippflaechen am Telefon >= 44 px */
+@media screen and (max-width: 749px) {
+  html:not(#tp-lux) body .tp-kategorie-text-kompakt__mehr {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tp-knopf-h-klein);
+    min-width: var(--tp-knopf-h-klein);
+  }
+  html:not(#tp-lux) body :is(.tp-bc, .tp-product-breadcrumb) a {
+    position: relative;
+    z-index: 1;
+  }
+  html:not(#tp-lux) body :is(.tp-bc, .tp-product-breadcrumb) a::after {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--tp-abstand-3)) calc(-1 * var(--tp-abstand-2));
+  }
+}
+/* Zubehoer: Knopf "Zubehoer nach Bereich" in Tinte statt reinem Schwarz */
+html:not(#tp-lux) body main .button:not(.button-secondary):not(.button-unstyled) {
+  background-color: var(--tp-ink);
+  border-color: var(--tp-ink);
+}

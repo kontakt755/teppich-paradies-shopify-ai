@@ -1,0 +1,485 @@
+/* tp-lux-sonstiges.css - Luxus-Entwurf 2026-12-18 (nur Entwicklungs-Theme)
+   Sonstige Seiten: 404, Suche (Kopf, Leerzustand, Keine-Treffer-Hinweis),
+   Merkliste, Kontaktseite, Vertrauens-Zeilen, Bewertungen (Judge.me ruhig),
+   Fuss-Newsletter und der Beratungskasten.
+   Nur Darstellung: keine Logik, keine Texte, keine Zaehler. Werte aus den
+   Tokens in snippets/tp-gestaltung.liquid; Schriftgroessen nur var(--tp-fs-*).
+   Geladen nach tp-luxus.css (layout/theme.liquid). Seiten werden ueber
+   main[data-template] eingegrenzt, damit die Seiten-Dateien nicht kollidieren. */
+
+/* ---------- 1  Wege weiter (404 und Suche ohne Treffer) ---------- */
+/* Bereiche als ruhige Textlinks in Serif statt Kaesten */
+html body .tp-auswege { max-width: 52rem; }
+html body .tp-auswege__liste {
+  gap: var(--tp-abstand-3) var(--tp-abstand-6);
+  margin: var(--tp-abstand-6) 0;
+}
+html body .tp-auswege__liste a {
+  min-height: var(--tp-knopf-h-klein);
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--tp-linie);
+  border-radius: var(--tp-r-karte);
+  background: transparent;
+  font-family: var(--tp-serif);
+  font-size: var(--tp-fs-lg);
+  font-weight: 400;
+  letter-spacing: var(--tp-lauf-serif);
+  transition: border-color var(--tp-dauer-2) var(--tp-kurve);
+}
+html body .tp-auswege__liste a:is(:hover, :focus-visible) {
+  background: transparent;
+  border-bottom-color: var(--tp-ink);
+}
+html body .tp-auswege__hilfe {
+  color: var(--tp-muted);
+  font-size: var(--tp-fs-sm);
+}
+html body .tp-auswege__hilfe a {
+  color: var(--tp-ink);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* ---------- 2  404 ---------- */
+html body main[data-template='404'] .section-wrapper:first-child .section-content-wrapper {
+  padding-block: var(--tp-sec) var(--tp-sec-kompakt);
+}
+/* .text-block.h3 :is(h1) aus base.css ist spezifischer: Klasse doppeln */
+html body main[data-template='404'] .text-block.text-block h1 {
+  font-size: var(--tp-fs-3xl);
+  font-weight: 300;
+  line-height: 1.04;
+}
+html body main[data-template='404'] h1 + * ,
+html body main[data-template='404'] .text-block p { color: var(--tp-muted); }
+/* Produktliste darunter: Titel als Serif, ruhig */
+html body main[data-template='404'] .ui-test-product-list .section-resource-list__header .text-block.text-block > :is(p, h2, h3) {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+  font-size: var(--tp-fs-xl);
+  letter-spacing: var(--tp-lauf-serif);
+}
+
+/* ---------- 3  Suche ---------- */
+html body main[data-template='search'] .search-page__header {
+  gap: var(--tp-abstand-4);
+  padding-block-start: var(--tp-abstand-7);
+}
+html body main[data-template='search'] .search-page__header h1 {
+  font-size: var(--tp-fs-3xl);
+  font-weight: 300;
+  line-height: 1.04;
+}
+html body main[data-template='search'] .tp-sh__begriff {
+  color: var(--tp-muted);
+  font-size: var(--tp-fs-md);
+  max-width: 70ch;
+}
+/* Suchfeld der Seite: eine Linie statt Kasten */
+html body main[data-template='search'] search-page-input-component {
+  --size-style-width: min(100%, 40rem);
+}
+html body main[data-template='search'] .search-page-input {
+  min-height: var(--tp-knopf-h);
+  border: 0;
+  border-bottom: 1px solid var(--tp-ink);
+  border-radius: var(--tp-r-karte);
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--tp-fs-lg);
+}
+html body main[data-template='search'] .search-page-input:focus-visible {
+  outline: 0;
+  border-bottom-width: 2px;
+}
+/* Wege-Zeilen ueber den Treffern (Farbe, Groesse, Laeufer, Ratgeber):
+   Titel als leise Rubrik, Ziele als Textlinks statt Kaesten */
+html body main[data-template='search'] .tp-sr-zeile { gap: var(--tp-abstand-2) var(--tp-abstand-5); }
+html body main[data-template='search'] .tp-sr-zeile .tp-sr-zeile__titel {
+  font-family: var(--tp-sans);
+  font-size: var(--tp-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+}
+html body main[data-template='search'] .tp-sr-zeile__liste { gap: var(--tp-abstand-2) var(--tp-abstand-5); }
+html body main[data-template='search'] .tp-sr-zeile__liste a {
+  min-height: var(--tp-knopf-h-klein);
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--tp-linie);
+  border-radius: var(--tp-r-karte);
+  background: transparent;
+  color: var(--tp-ink);
+  font-size: var(--tp-fs-sm);
+  font-weight: 400;
+}
+html body main[data-template='search'] .tp-sr-zeile__liste a:is(:hover, :focus-visible) {
+  background: transparent;
+  border-bottom-color: var(--tp-ink);
+}
+/* Keine Treffer / leere Suche */
+html body .tp-suche-leer { margin-block: var(--tp-abstand-7) var(--tp-sec-kompakt); }
+html body .tp-suche-leer__titel {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+  font-size: var(--tp-fs-xl);
+  letter-spacing: var(--tp-lauf-serif);
+}
+html body .tp-suche-leer > p { color: var(--tp-muted); }
+/* Hinweis ueber aehnlichen Treffern: flache Flaeche, Bereiche als Textlinks */
+html body .tp-suche-leer--hinweis {
+  border-radius: var(--tp-r-karte);
+  background: transparent;
+  border-top: 1px solid var(--tp-linie);
+  border-bottom: 1px solid var(--tp-linie);
+  padding: var(--tp-abstand-5) 0;
+}
+html body .tp-suche-leer--hinweis .tp-suche-leer__titel { font-size: var(--tp-fs-lg); }
+html body .tp-suche-leer__liste { gap: var(--tp-abstand-2) var(--tp-abstand-5); }
+html body .tp-suche-leer__liste a {
+  min-height: var(--tp-knopf-h-klein);
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--tp-linie);
+  border-radius: var(--tp-r-karte);
+  background: transparent;
+  font-weight: 400;
+}
+html body .tp-suche-leer__liste a:is(:hover, :focus-visible) { border-bottom-color: var(--tp-ink); }
+
+/* ---------- 4  Merkliste ---------- */
+html body .tp-ml { padding-block: var(--tp-sec-kompakt) var(--tp-sec); }
+html body .tp-ml.section { display: block; padding-inline: 0; }
+html body .tp-ml__innen {
+  width: calc(100% - 2 * var(--tp-pad));
+  max-width: calc(var(--tp-container) - 2 * var(--tp-pad));
+  padding-inline: 0;
+}
+html body .tp-ml__kopf {
+  padding-block-end: var(--tp-abstand-5);
+  border-bottom: 1px solid var(--tp-linie);
+}
+html body .tp-ml .tp-ml__titel.tp-ml__titel {
+  font-size: var(--tp-fs-3xl);
+  font-weight: 300;
+  line-height: 1.04;
+}
+html body .tp-ml__unter {
+  font-family: var(--tp-sans);
+  font-size: var(--tp-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+  margin-block-end: var(--tp-abstand-4);
+}
+html body .tp-ml__block { margin-block-start: var(--tp-abstand-7); }
+html body .tp-ml__leer { margin-block-start: var(--tp-abstand-7); }
+html body .tp-ml__leer .tp-ml__text {
+  font-family: var(--tp-serif);
+  font-size: var(--tp-fs-xl);
+  letter-spacing: var(--tp-lauf-serif);
+  line-height: 1.3;
+  max-width: 30ch;
+}
+html body .tp-ml__wege {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tp-abstand-2) var(--tp-abstand-6);
+  margin: var(--tp-abstand-6) 0 0;
+  padding: 0;
+  list-style: none;
+}
+html body .tp-ml__wege a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tp-knopf-h-klein);
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--tp-linie);
+  border-radius: var(--tp-r-karte);
+  background: transparent;
+  color: var(--tp-ink);
+  font-size: var(--tp-fs-md);
+  font-weight: 400;
+  text-decoration: none;
+  transition: border-color var(--tp-dauer-2) var(--tp-kurve);
+}
+html body .tp-ml__wege a::after { content: '\2009\2192'; }
+html body .tp-ml__wege a:is(:hover, :focus-visible) { border-bottom-color: var(--tp-ink); }
+html body .tp-ml__knopf {
+  border-radius: var(--tp-r-knopf);
+  font-weight: 500;
+}
+html body .tp-ml__knopf--voll {
+  min-height: var(--tp-knopf-h);
+  background: var(--tp-ink);
+  border-color: var(--tp-ink);
+  color: var(--tp-weiss);
+}
+html body .tp-ml__knopf--voll:is(:hover, :focus-visible) { background: var(--tp-ink-2); }
+
+/* ---------- 5  Kontaktseite ---------- */
+html body main[data-template='page.contact'] .text-block.text-block h1 {
+  font-size: var(--tp-fs-3xl);
+  font-weight: 300;
+  line-height: 1.04;
+}
+html body main[data-template='page.contact'] .kontakt-section {
+  gap: var(--tp-abstand-8);
+  padding-block: var(--tp-abstand-6) var(--tp-sec-kompakt);
+}
+/* Kontaktwege: drei ruhige Zeilen mit Linien statt Kacheln (kein zweiter dunkler Knopf) */
+html body .tp-kontaktwege {
+  gap: 0;
+  border-top: 1px solid var(--tp-linie);
+}
+html body .tp-kontaktwege__weg,
+html body .tp-kontaktwege__weg--tel {
+  min-height: calc(var(--tp-knopf-h) + var(--tp-abstand-4));
+  padding: var(--tp-abstand-4) 0;
+  border: 0;
+  border-bottom: 1px solid var(--tp-linie);
+  border-radius: var(--tp-r-karte);
+  background: transparent;
+  color: var(--tp-ink);
+  box-shadow: none;
+  transition: border-color var(--tp-dauer-2) var(--tp-kurve);
+}
+html body .tp-kontaktwege__weg:is(:hover, :focus-visible),
+html body .tp-kontaktwege__weg--tel:is(:hover, :focus-visible) {
+  background: transparent;
+  color: var(--tp-ink);
+  border-bottom-color: var(--tp-ink);
+}
+html body .tp-kontaktwege__weg svg { color: var(--tp-muted); }
+html body .tp-kontaktwege__label {
+  font-size: var(--tp-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+}
+html body .tp-kontaktwege__wert {
+  font-family: var(--tp-serif);
+  font-size: var(--tp-fs-lg);
+  font-weight: 400;
+  letter-spacing: var(--tp-lauf-serif);
+  color: var(--tp-ink);
+}
+html body .kontakt-info > p { color: var(--tp-ink-2); }
+html body .kontakt-info > p strong { font-weight: 500; color: var(--tp-ink); }
+html body .tp-sondertag {
+  padding-inline-start: var(--tp-abstand-4);
+  border-inline-start: 2px solid var(--tp-akzent);
+  color: var(--tp-muted);
+  font-size: var(--tp-fs-sm);
+}
+/* Formular: Beschriftungen klein, Felder weiss mit feiner Linie, ein dunkler Knopf */
+html body .kontakt-formular label {
+  font-size: var(--tp-fs-sm);
+  font-weight: 500;
+  color: var(--tp-ink);
+}
+html body .kontakt-formular :is(input[type='text'], input[type='email'], input[type='tel'], textarea) {
+  min-height: var(--tp-knopf-h-klein);
+  border: 1px solid var(--tp-linie-eingabe);
+  border-radius: var(--tp-r-knopf);
+  background: var(--tp-weiss);
+  box-shadow: none;
+}
+html body .kontakt-formular :is(input, textarea):focus-visible {
+  outline: 1px solid var(--tp-ink);
+  outline-offset: 0;
+  border-color: var(--tp-ink);
+}
+html body .kontakt-formular button[type='submit'] {
+  min-height: var(--tp-knopf-h);
+  border: 0;
+  border-radius: var(--tp-r-knopf);
+  background: var(--tp-ink);
+  color: var(--tp-weiss);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  transition: background-color var(--tp-dauer-2) var(--tp-kurve);
+}
+html body .kontakt-formular button[type='submit']:is(:hover, :focus-visible) { background: var(--tp-ink-2); }
+html body :is(.tp-kontakt-datenschutz, .tp-kontakt-feldhinweis, .tp-produktwahl__hinweis) {
+  color: var(--tp-muted);
+  font-size: var(--tp-fs-xs);
+}
+html body .tp-contact-service-links ul { padding-inline-start: 0; list-style: none; }
+html body .tp-contact-service-links li { margin-block: var(--tp-abstand-2); }
+html body .tp-contact-service-links a { text-underline-offset: 3px; }
+html body .tp-contact-service-links a::after { content: '\2009\2192'; }
+/* Kartenplatzhalter: eine flache Flaeche, kein Rahmen im Rahmen */
+html body .tp-karte { background: transparent; box-shadow: none; }
+html body .tp-karte:not(.is-geladen) .tp-karte__flaeche {
+  border: 0;
+  border-radius: var(--tp-r-karte);
+  background: var(--tp-flaeche-2);
+}
+html body .tp-karte :is(button, .button) { border-radius: var(--tp-r-knopf); font-weight: 500; }
+
+/* ---------- 6  Vertrauens-Zeilen ---------- */
+/* Streifen ausserhalb der Startseite: Papier statt Weiss, Linien, gedaempfte Haken */
+html body main:not([data-template='index']) .tp-trust {
+  background: transparent;
+  border-color: var(--tp-linie);
+}
+html body main:not([data-template='index']) .tp-trust__beleg { border-color: var(--tp-linie); }
+html body main:not([data-template='index']) .tp-trust__list li {
+  font-weight: 400;
+  color: var(--tp-ink);
+}
+html body main:not([data-template='index']) .tp-trust__list svg { color: var(--tp-akzent); }
+html body main:not([data-template='index']) .tp-trust__g {
+  border-color: var(--tp-linie);
+  border-radius: var(--tp-r-karte);
+  background: transparent;
+}
+html body main:not([data-template='index']) .tp-trust__rating b {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+  font-size: var(--tp-fs-lg);
+}
+html body .tp-trust__stars { color: var(--tp-ink); letter-spacing: 0.08em; }
+/* Vertrauenszeile am Produkt (Bloecke tp-vertrauen-<id>): Linie, keine Kaesten */
+html body [class^='tp-vertrauen-'],
+html body [class*=' tp-vertrauen-'] {
+  background: transparent;
+  border-radius: var(--tp-r-karte);
+  box-shadow: none;
+}
+html body :is([class^='tp-vertrauen-'], [class*=' tp-vertrauen-']) svg { color: var(--tp-muted); }
+/* Hinweis zur Bewertung: leise */
+html body .tp-bewertungshinweis {
+  color: var(--tp-muted);
+  font-size: var(--tp-fs-xs);
+}
+
+/* ---------- 7  Bewertungen (Judge.me) ruhig ---------- */
+html body :is(.jdgm-widget, .jdgm-rev-widg, .jdgm-all-reviews-widget) {
+  --jdgm-primary-color: var(--tp-ink);
+  --jdgm-secondary-color: var(--tp-flaeche-2);
+  --jdgm-star-color: var(--tp-ink);
+  font-family: var(--tp-sans);
+  color: var(--tp-ink);
+}
+html body :is(.jdgm-star, .jdgm-star::before) { color: var(--tp-ink); }
+html body :is(.jdgm-rev-widg__title, .jdgm-all-reviews__header h1, .jdgm-rev-widg h2) {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+  letter-spacing: var(--tp-lauf-serif);
+}
+html body .jdgm-rev {
+  border-top: 1px solid var(--tp-linie);
+  border-radius: var(--tp-r-karte);
+  background: transparent;
+  box-shadow: none;
+}
+html body .jdgm-rev__title { font-weight: 500; }
+html body :is(.jdgm-rev__timestamp, .jdgm-rev__author, .jdgm-rev__buyer-badge) {
+  color: var(--tp-muted);
+  font-size: var(--tp-fs-xs);
+}
+html body .jdgm-rev__buyer-badge {
+  background: transparent;
+  border: 0;
+  border-radius: var(--tp-r-karte);
+  padding: 0;
+}
+html body :is(.jdgm-write-rev-link, .jdgm-ask-question-btn, .jdgm-btn, .jdgm-paginate__page) {
+  border-radius: var(--tp-r-knopf);
+  box-shadow: none;
+  background: transparent;
+  color: var(--tp-ink);
+  border: 1px solid var(--tp-ink);
+  font-weight: 500;
+}
+html body :is(.jdgm-histogram__bar-content) { background: var(--tp-ink); }
+html body :is(.jdgm-histogram__bar) { background: var(--tp-flaeche-2); border-radius: var(--tp-r-karte); }
+
+/* ---------- 8  Beratungskasten (ueber dem Fuss) ---------- */
+/* Nebenaktion "Direkt anrufen" bekam als Linienknopf keinen Innenabstand:
+   wie WhatsApp als Textlink - ein dunkler Hauptknopf, zwei Textlinks. */
+html body .final-cta-buttons .final-btn-secondary {
+  min-height: var(--tp-knopf-h-klein);
+  padding: 0;
+  border: 0;
+  border-radius: var(--tp-r-karte);
+  background: transparent;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+html body .final-cta-buttons .final-btn-secondary svg { display: none; }
+html body .final-cta-buttons .final-btn-primary { min-height: var(--tp-knopf-h); }
+html body .final-cta-buttons { gap: var(--tp-abstand-6); align-items: center; }
+
+/* ---------- 9  Fuss-Newsletter ---------- */
+html body footer .tp-nl__row {
+  gap: 0;
+  align-items: stretch;
+}
+html body footer .tp-nl__input {
+  min-height: var(--tp-knopf-h);
+  border-color: var(--tp-linie-eingabe);
+  border-inline-end: 0;
+  border-radius: var(--tp-r-knopf) 0 0 var(--tp-r-knopf);
+  background: var(--tp-weiss);
+}
+html body footer .tp-nl__input:focus-visible {
+  outline: 1px solid var(--tp-ink);
+  outline-offset: -1px;
+}
+html body footer .tp-nl__button {
+  min-height: var(--tp-knopf-h);
+  border-radius: 0 var(--tp-r-knopf) var(--tp-r-knopf) 0;
+  padding-inline: var(--tp-abstand-5);
+  white-space: nowrap;
+}
+html body footer .tp-nl__hinweis {
+  font-size: var(--tp-fs-xs);
+  line-height: 1.55;
+  max-width: 60ch;
+}
+html body footer .tp-nl__status { font-size: var(--tp-fs-sm); }
+
+/* ---------- 10  Telefon ---------- */
+@media (max-width: 767px) {
+  html body main[data-template='404'] .section-wrapper:first-child .section-content-wrapper {
+    padding-block: var(--tp-sec-kompakt) var(--tp-abstand-6);
+  }
+  html body .tp-auswege__liste { gap: var(--tp-abstand-1) var(--tp-abstand-5); }
+  html body .tp-auswege__liste a { font-size: var(--tp-fs-md); }
+  html body main[data-template='page.contact'] .kontakt-section { gap: var(--tp-abstand-7); }
+  html body .tp-ml__leer .tp-ml__text { font-size: var(--tp-fs-lg); }
+  html body main:not([data-template='index']) .tp-trust__list li { font-size: var(--tp-fs-sm); }
+  /* Telefon: Feld und Knopf stehen untereinander - beide eigenstaendig eckig */
+  html body footer .tp-nl__row { gap: var(--tp-abstand-2); }
+  html body footer .tp-nl__input {
+    border-inline-end: 1px solid var(--tp-linie-eingabe);
+    border-radius: var(--tp-r-knopf);
+  }
+  html body footer .tp-nl__button { border-radius: var(--tp-r-knopf); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body :is(.tp-auswege__liste a, .tp-ml__wege a, .tp-kontaktwege__weg, .kontakt-formular button[type='submit']) {
+    transition: none;
+  }
+}
+
+/* Abnahme 2026-12-18 (5): 404/Suche - Hilfe-Links mit 44-px-Tippflaeche */
+@media screen and (max-width: 749px) {
+  html body main .tp-auswege__hilfe a {
+    display: inline-block;
+    padding-block: calc(var(--tp-abstand-3) + var(--tp-abstand-1));
+    margin-block: calc(-1 * (var(--tp-abstand-3) + var(--tp-abstand-1)));
+  }
+}

@@ -2688,6 +2688,12 @@
         "id": "tp_eigener_mauszeiger",
         "label": "Eigener Mauszeiger (nur Geräte mit Maus)",
         "default": false
+      },
+      {
+        "type": "font_picker",
+        "id": "tp_lux_serif",
+        "label": "Serif fuer Ueberschriften (Luxus-Entwurf)",
+        "default": "newsreader_n4"
       }
     ]
   }
