@@ -518,7 +518,8 @@ test('Lauf: unbeantwortete Frage -> Stoerung; nach dem zweiten Versuch kurze Abs
   const a = frageEinreihen(privat, { text: 'Hat Kunde X schon bezahlt?', nachricht: 1 });
   const gesendet = [];
   const mitteilungen = [];
-  const deps = grunddeps(env, { starte: async () => antwort('Sekretär-Fragen: 0 beantwortet.'), senden: async m => { gesendet.push(m); }, melde: (t, m) => mitteilungen.push([t, m]) });
+  // Die Bereinigung vergleicht den Abschluss mit der Systemzeit (14 Tage).
+  const deps = grunddeps(env, { jetzt: new Date(), starte: async () => antwort('Sekretär-Fragen: 0 beantwortet.'), senden: async m => { gesendet.push(m); }, melde: (t, m) => mitteilungen.push([t, m]) });
   assert.equal(await laufMain(['sekretaer-frage'], deps), 1);
   assert.equal(liesStatus(privat, 'sekretaer-frage').art, 'nicht-beantwortet');
   assert.equal(frageLesen(privat, a.id).versuche, 1);

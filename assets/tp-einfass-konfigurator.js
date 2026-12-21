@@ -1311,7 +1311,7 @@
       var f = form();
       var beispiel = q('[data-formbeispiel]');
       if (beispiel && beispiel.dataset?.formbeispiel) {
-        beispiel.dataset.auswahl = f === 'organisch' && target ? String(target.id) : '';
+        beispiel.dataset.auswahl = target && String(target.id) === beispiel.dataset.formbeispiel ? f : '';
       }
       // Fail closed: fremde oder nicht freigegebene Variante - weder Angebot noch Anfrage.
       if (formSchritt) formSchritt.hidden = !target || formSchrittAus;

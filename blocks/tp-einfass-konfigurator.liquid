@@ -582,6 +582,7 @@
           <script type="application/json" data-tp-unterlage-daten>{"plaetze": [{{ tp_ek_uv_json }}]}</script>
         </aside>
       {%- endif -%}
+      <div data-formraum-kauf hidden></div>
       <details class="tp-ek__vorschau" data-vorschau hidden>
           <summary>
             <span class="tp-ek__vorschau-titel">Ihr Maß <span>Schematische Darstellung</span></span>
@@ -604,9 +605,14 @@
     {%- if tp_ek_mit_anfrage -%}
       {%- assign tp_ek_form_id = 'TPEinfassAnfrage-' | append: tp_ek_id -%}
       <div class="tp-ek__anfrage" data-anfrage hidden>
-        <p class="tp-ek__anfrage-titel" data-anfrage-titel></p>
+        <div class="tp-ek__anfrage-kopf">
+          <div>
+            <p class="tp-ek__anfrage-titel" data-anfrage-titel></p>
+            <p class="tp-ek__anfrage-text" data-anfrage-text></p>
+          </div>
+          <div data-formraum-anfrage hidden></div>
+        </div>
         {% render 'tp-formbeispiel', product: product %}
-        <p class="tp-ek__anfrage-text" data-anfrage-text></p>
         {%- if tp_ek_wa != blank -%}
           <a class="tp-ek__whatsapp" href="https://wa.me/{{ tp_ek_wa | url_encode }}" target="_blank" rel="noopener" data-whatsapp data-wa="{{ tp_ek_wa | escape }}">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z"/><path d="M9 9.5c.3 2 2.2 4.1 4.6 4.6l1.2-1.1 2 .9-.5 1.9c-3.9.2-8.1-4-7.9-7.9l1.9-.5.9 2z"/></svg>
