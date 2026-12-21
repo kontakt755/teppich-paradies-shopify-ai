@@ -390,7 +390,8 @@
         # Ueber alle vier Ratgeber-Blogs suchen: Verweise duerfen den Bereich wechseln.
         assign rg_blog_handles = 'ratgeber-teppichboden,ratgeber-vinylboden,ratgeber-untergrund,ratgeber-weitere-boeden' | split: ','
         for rg_blog_handle in rg_blog_handles
-          assign rg_naechster_kandidat = blogs[rg_blog_handle].articles[rg_naechster_handle]
+          assign rg_voll = rg_blog_handle | append: '/' | append: rg_naechster_handle
+          assign rg_naechster_kandidat = articles[rg_voll]
           if rg_naechster_kandidat.id != blank and rg_naechster_kandidat.id != article.id
             assign rg_naechster_artikel = rg_naechster_kandidat
             break
@@ -435,7 +436,8 @@
           {%- assign rg_v_kandidat = blank -%}
           {%- assign rg_v_blogs = 'ratgeber-teppichboden,ratgeber-vinylboden,ratgeber-untergrund,ratgeber-weitere-boeden' | split: ',' -%}
           {%- for rg_v_blog in rg_v_blogs -%}
-            {%- assign rg_v_probe_artikel = blogs[rg_v_blog].articles[rg_v_handle] -%}
+            {%- assign rg_v_voll = rg_v_blog | append: '/' | append: rg_v_handle -%}
+            {%- assign rg_v_probe_artikel = articles[rg_v_voll] -%}
             {%- if rg_v_probe_artikel.id != blank -%}
               {%- assign rg_v_kandidat = rg_v_probe_artikel -%}
               {%- break -%}
