@@ -9,77 +9,14 @@
  */
 {
   "sections": {
-    "suche": {
-      "type": "tp-bodenwissen-suche",
-      "blocks": {
-        "teppichboden": {
-          "type": "bereich",
-          "settings": {
-            "blog": "ratgeber-teppichboden"
-          }
-        }
-      },
-      "block_order": [
-        "teppichboden"
-      ],
+    "magazin": {
+      "type": "tp-ratgeber-magazin",
       "settings": {
-        "titel": "Was möchten Sie über Ihren Boden wissen?",
-        "platzhalter": "z. B. Teppichboden ausmessen",
-        "lexikon_seite": "",
-        "probleme_seite": ""
+        "titel": "Das Bodenmagazin",
+        "text": "Auswählen, messen, verlegen, pflegen – aus dem Fachgeschäft.",
+        "bild": "shopify://shop_images/ratgeber-teppichboden-wohnzimmer-titel.png",
+        "ersatzbilder": "nutzungsklassen-teppichboden,schlinge-oder-velours,teppichboden-mietwohnung,teppichboden-flur,teppichboden-allergiker,teppichboden-treppe,teppichboden-haustiere,teppichboden-fussbodenheizung,teppichboden-trittschall,teppichboden-druckstellen-moebel,vinyl-fussbodenheizung,vinyl-oder-teppich,vinylboden-im-bad,laminat-kaufen"
       }
-    },
-    "main": {
-      "type": "tp-ratgeber-bereiche",
-      "blocks": {
-        "teppichboden": {
-          "type": "bereich",
-          "settings": {
-            "blog": "ratgeber-teppichboden",
-            "titel": "Teppichboden",
-            "text": "Auswählen, planen, verlegen und pflegen – Schritt für Schritt erklärt.",
-            "bald": false,
-            "bild": "shopify://shop_images/ratgeber-teppichboden-wohnzimmer-titel.png"
-          }
-        },
-        "vinylboden": {
-          "type": "bereich",
-          "settings": {
-            "titel": "Vinylboden",
-            "text": "Klick-, Klebe- und Rollenvinyl: Auswahl, Untergrund und Verlegung.",
-            "bald": false,
-            "blog": "ratgeber-vinylboden",
-            "bild": "shopify://shop_images/ratgeber-klick-oder-klebevinyl-titel.png"
-          }
-        },
-        "untergrund": {
-          "type": "bereich",
-          "settings": {
-            "blog": "ratgeber-untergrund",
-            "titel": "Untergrund",
-            "text": "Prüfen, ausgleichen, vorbereiten – damit jeder Belag hält.",
-            "bald": false,
-            "bild": "shopify://shop_images/ratgeber-untergrund-pruefen-titel.png"
-          }
-        },
-        "weitere-boeden": {
-          "type": "bereich",
-          "settings": {
-            "blog": "ratgeber-weitere-boeden",
-            "titel": "Weitere Böden",
-            "text": "Linoleum, Kautschuk, Kork, Kunstrasen und Sauberlauf: verlegen und pflegen.",
-            "bald": false,
-            "bild": "shopify://shop_images/suberra-kork-natur-korkboden-10-5mm-raum-63d763.jpg"
-          }
-        }
-      },
-      "block_order": [
-        "teppichboden",
-        "vinylboden",
-        "untergrund",
-        "weitere-boeden"
-      ],
-      "settings": {}
     },
     "einstiege": {
       "type": "tp-bodenwissen-einstiege",
@@ -185,8 +122,7 @@
     }
   },
   "order": [
-    "suche",
-    "main",
+    "magazin",
     "einstiege"
   ]
 }

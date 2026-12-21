@@ -24,10 +24,15 @@
         "nur_artikel": "teppichboden-richtig-ausmessen, rollenbreite-und-bahnen-planen, verschnitt-bei-teppichboden",
         "ziel_kollektion": "teppichboden"
       }
+    },
+    "blaettern": {
+      "type": "tp-ratgeber-blaettern",
+      "settings": {}
     }
   },
   "order": [
     "main",
-    "rechner"
+    "rechner",
+    "blaettern"
   ]
 }

@@ -1,0 +1,45 @@
+{%- comment -%}
+  Blaettern im Ratgeber-Magazin: Zum Inhalt, voriger und naechster Beitrag.
+  Die Reihenfolge steht im Inhaltsverzeichnis der Ratgeber-Seite und wird
+  von dort gelesen, damit sie nur an einer Stelle gepflegt wird.
+{%- endcomment -%}
+<nav class="tp-mgb" aria-label="Im Magazin blättern" data-inhalt="{{ section.settings.inhalt | default: '/pages/ratgeber' }}">
+  <a class="tp-mgb__zurueck" hidden></a>
+  <a class="tp-mgb__inhalt" href="{{ section.settings.inhalt | default: '/pages/ratgeber' }}">Zum Inhalt</a>
+  <a class="tp-mgb__weiter" hidden></a>
+</nav>
+<script>
+  (() => {
+    const nav = document.currentScript.parentElement.querySelector('.tp-mgb');
+    const ziel = nav.dataset.inhalt + location.search;
+    fetch(ziel).then((r) => r.text()).then((html) => {
+      const links = [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('.tp-mg__toc [data-mag-url]')];
+      const hier = decodeURIComponent(location.pathname).split('/').pop();
+      const i = links.findIndex((a) => a.getAttribute('href').split('/').pop() === hier);
+      if (i < 0) return;
+      [['.tp-mgb__zurueck', links[i - 1], '‹ ', ''], ['.tp-mgb__weiter', links[i + 1], '', ' ›']].forEach(([s, a, vor, nach]) => {
+        if (!a) return;
+        const el = nav.querySelector(s);
+        el.href = a.getAttribute('href');
+        el.textContent = vor + a.querySelector('.tp-mg__name').textContent.split(':')[0] + nach;
+        el.hidden = false;
+      });
+    }).catch(() => {});
+  })();
+</script>
+{% stylesheet %}
+  .tp-mgb { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; max-width: 760px; margin: 0 auto; padding: 16px; border-top: 2px solid var(--tp-ink, #1d1a17); }
+  .tp-mgb a { color: var(--tp-ink, #1d1a17); text-decoration: none; font-size: var(--tp-fs-sm); line-height: 1.35; }
+  .tp-mgb [hidden] { display: none; }
+  .tp-mgb__zurueck { grid-column: 1; grid-row: 1; }
+  .tp-mgb__inhalt { grid-column: 2; grid-row: 1; border: 1px solid var(--tp-line-2, #d5cec4); border-radius: var(--tp-r-pille, 999px); padding: 9px 16px; font-weight: 600; }
+  .tp-mgb__weiter { grid-column: 3; grid-row: 1; justify-self: end; text-align: right; }
+{% endstylesheet %}
+{% schema %}
+{
+  "name": "TP Ratgeber Blaettern",
+  "enabled_on": { "templates": ["article"] },
+  "settings": [{ "type": "text", "id": "inhalt", "label": "Adresse der Inhaltsseite", "default": "/pages/ratgeber" }],
+  "presets": [{ "name": "TP Ratgeber Blaettern" }]
+}
+{% endschema %}
