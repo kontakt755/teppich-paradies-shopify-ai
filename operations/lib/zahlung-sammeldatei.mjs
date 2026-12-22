@@ -10,6 +10,7 @@
  * Kontodaten, Namen und Betraege stehen nur im Privatordner.
  */
 
+import { istLauftag } from './zahlung-freigabe.mjs';
 import { xmlRechnungLesen, betragLesen, pdfTextLesen } from './belege.mjs';
 import { datumLesen, namePasst, csvFeld, csvZeile, abschnitte, ersterAbschnitt as abschnitt, blatt } from './belege-bank.mjs';
 
@@ -28,11 +29,11 @@ export function ibanGueltig(iban) {
 
 export const tagPlus = (iso, tage) => new Date(Date.parse(`${iso}T00:00:00Z`) + tage * 86_400_000).toISOString().slice(0, 10);
 
-/** Naechster Lauftag nach `heute`: Freitag (Benutzer 19.11.2026, vorher Montag und Donnerstag). */
+/** Naechster Lauftag nach `heute`: Freitag (Benutzer 19.11.2026, vorher Montag und Donnerstag), an Feiertagen der Ersatztag. */
 export function naechsterLauf(heute) {
-  for (let i = 1; i <= 7; i += 1) {
+  for (let i = 1; i <= 21; i += 1) {
     const tag = tagPlus(heute, i);
-    if (new Date(`${tag}T00:00:00Z`).getUTCDay() === 5) return tag;
+    if (istLauftag(tag)) return tag;
   }
   throw new Error(`kein Lauftag nach ${heute}`);
 }
