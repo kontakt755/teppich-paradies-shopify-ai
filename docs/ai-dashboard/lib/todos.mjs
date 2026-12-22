@@ -251,7 +251,7 @@ function kundenLink(z) {
  * Wo steht eine laufende Bestellung - und wer ist dran? Der schwaechste Schritt aller
  * offenen Positionen bestimmt die Lage (wie fortschritt() in operations/lib/bestellliste.mjs).
  */
-function lageVon({ z, a, offen }, { statusAlle, rueckrufJeOrder, heute, jetzt, schwellen }) {
+function lageVon({ z, a, offen }, { statusAlle, rueckrufJeOrder, heute, jetzt, schwellen, lieferzeitFuer }) {
   const seitBestellung = tageSeit(z.datum, jetzt);
   if (a.ampel === 'rot') return { spalte: 'wir', art: 'blockiert', schritt: 'Zuerst klären', alterTage: seitBestellung };
   if (rueckrufFaellig(rueckrufJeOrder.get(z.orderId), heute)) return { spalte: 'wir', art: 'rueckruf', schritt: 'Zurückrufen', alterTage: seitBestellung };
@@ -293,7 +293,7 @@ function lageVon({ z, a, offen }, { statusAlle, rueckrufJeOrder, heute, jetzt, s
     }
     // Verzug: ab 7 Tagen ohne Wareneingang nachhaken (lib/ampel.mjs, wie im Einkauf "Je Auftrag").
     // Alter in Kalendertagen wie die Ampel (lib/kalendertage.mjs) - sonst stuende rot "13 Tage" unter der 14-Tage-Schwelle.
-    const verzugTage = ohneTermin.map(x => verzugAmpel(x.eintrag, jetzt)).filter(Boolean).map(a => a.tage ?? 0);
+    const verzugTage = ohneTermin.map(x => verzugAmpel(x.eintrag, jetzt, { lieferzeitWerktage: lieferzeitFuer?.(x.p?.lieferant) ?? null, art: x.p?.istMuster ? 'muster' : 'ware' })).filter(Boolean).map(a => a.tage ?? 0);
     if (verzugTage.length) return { spalte: 'wir', art: 'nachhaken', schritt: 'Nachhaken', alterTage: Math.max(...verzugTage), positionen: bestellt };
     // Nennt die Auftragsbestaetigung einen Termin, ist die Position im Plan (warteAmpel 'imPlan'): sie zaehlt nicht
     // zum Alter - sonst stuende eine ruhige Bestellung mit "20 Tage" rot oben in "Wartet auf andere".
@@ -319,7 +319,9 @@ function kontext(quellen, opt) {
   // Ohne Stammdaten (Tests, Pages): dieselbe Ersatzanzeige wie ueberall - "Lieferant A" bzw. "Lieferant nicht zugeordnet".
   const lieferantName = opt.lieferantName || (id => lieferantAnzeige(id));
   const klartext = opt.klartext || (h => h);
-  return { jetzt, heute: alsTag(jetzt), statusAlle, schwellen, rueckrufJeOrder, lieferantName, klartext };
+  // Uebliche Lieferzeit je Lieferant (Stammdaten, nur Ware): dieselbe Funktion wie in der Bestellliste.
+  const lieferzeitFuer = opt.lieferzeitFuer || (id => { const l = (quellen.lieferanten || []).find(x => x?.id === id); return l?.lieferzeitWerktage ?? l?.stammdaten?.lieferzeitWerktage ?? null; });
+  return { jetzt, heute: alsTag(jetzt), statusAlle, schwellen, rueckrufJeOrder, lieferantName, klartext, lieferzeitFuer };
 }
 
 /**
@@ -466,7 +468,7 @@ function ausBestellungen(quellen, k) {
       else if (status === 'bestellt') {
         const tage = tageSeit(x.eintrag.bestelltAm, k.jetzt);
         const termin = x.eintrag?.beschaffung?.liefertermin;
-        const verzug = termin ? null : verzugAmpel(x.eintrag, k.jetzt);
+        const verzug = termin ? null : verzugAmpel(x.eintrag, k.jetzt, { lieferzeitWerktage: k.lieferzeitFuer?.(x.p.lieferant) ?? null, art: x.p.istMuster ? 'muster' : 'ware' });
         if (!x.p.istMuster && lieferantenStand(x.eintrag, { jetzt: k.jetzt }).abweichungen.length) sammle(abAbweichung, z.orderId, pos);
         // Tage aus der Ampel (Kalendertage), damit die Marke dieselbe Zahl nennt wie Stufe und Einkauf.
         if (verzug) sammle(nachhaken, x.p.lieferant ?? UNGEKLAERT, { ...pos, tage: verzug.tage ?? tage, ampel: verzug });

@@ -104,6 +104,7 @@ function quellen() {
     // Null, solange die Belege fehlen: dann sagt kein To-do "kein zugeordneter Beleg".
     belegZeilen: darfAnsicht('einkauf') && belege.daten?.verfuegbar ? belege.daten.zeilen : null,
     schwellen: heuteDaten.lieferanten?.schwellen,
+    lieferanten: heuteDaten.lieferanten?.lieferanten || [],
     rueckrufe: kunden.rueckrufe?.verfuegbar ? kunden.rueckrufe.zeilen : [],
     faelle: kunden.faelle?.verfuegbar ? kunden.faelle.faelle : [],
     serviceanfragen: kunden.serviceanfragen?.eintraege || [],
