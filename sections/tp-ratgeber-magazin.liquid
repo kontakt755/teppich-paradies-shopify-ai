@@ -122,9 +122,6 @@
   <ul class="tp-mg__treffer" hidden></ul>
   <p class="tp-mg__leer" hidden>Dazu gibt es noch keinen Beitrag.</p>
   <div class="tp-mg__toc">{{ mg_toc }}</div>
-  <nav class="tp-mg__bereiche" aria-label="Ratgeber nach Boden">
-    {%- for mg_handle in mg_blogs -%}{%- if blogs[mg_handle] != blank -%}<a href="{{ blogs[mg_handle].url }}">{{ blogs[mg_handle].title | escape }}</a>{%- endif -%}{%- endfor -%}
-  </nav>
 </div>
 
 <script>
@@ -185,7 +182,6 @@
   .tp-mg__bild { flex: none; width: 64px; height: 48px; object-fit: cover; border-radius: var(--tp-r-knopf, 6px); background: var(--tp-bg-3, #ede7de); }
   .tp-mg__punkte { flex: 1; min-width: 12px; border-bottom: 1px dotted var(--tp-line-2, #a99c8c); }
   .tp-mg__nr { font-weight: 600; }
-  .tp-mg__bereiche { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 20px; font-size: var(--tp-fs-sm); }
   @media (max-width: 600px) { .tp-mg .tp-mg__chips { flex-wrap: nowrap; overflow-x: auto; margin-right: -16px; padding-right: 16px; } .tp-mg__chips a { white-space: nowrap; } .tp-mg__punkte { display: none; } .tp-mg__name { flex: 1; } }
 {% endstylesheet %}
 
