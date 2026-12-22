@@ -42,14 +42,6 @@
           "type": "tp-kategorie-produktsprung",
           "settings": {}
         },
-        "tp_unterkategorien": {
-          "type": "tp-unterkategorien",
-          "settings": {
-            "menu": "main-menu",
-            "label": "Unterkategorien"
-          },
-          "blocks": {}
-        },
         "tp_kategorie_einleitung": {
           "type": "tp-kategorie-text",
           "settings": {
@@ -61,8 +53,7 @@
       "block_order": [
         "text_tqQTNE",
         "tp_kategorie_produktsprung",
-        "tp_kategorie_einleitung",
-        "tp_unterkategorien"
+        "tp_kategorie_einleitung"
       ],
       "name": "Collection heading",
       "settings": {
@@ -89,8 +80,8 @@
         "overlay_color": "#00000026",
         "overlay_style": "solid",
         "gradient_direction": "to top",
-        "padding-block-start": 48,
-        "padding-block-end": 48
+        "padding-block-start": 24,
+        "padding-block-end": 16
       }
     },
     "main": {
@@ -443,10 +434,67 @@
         "padding-block-start": 16,
         "padding-block-end": 16
       }
+    },
+    "tp_reste_finder": {
+      "type": "tp-reste-finder",
+      "blocks": {
+        "g_rollen": {
+          "type": "gruppe",
+          "settings": {
+            "titel": "Restrollen",
+            "ziel": "reste-sonderposten"
+          }
+        },
+        "g_boden": {
+          "type": "gruppe",
+          "settings": {
+            "titel": "Auslauf Teppichboden",
+            "ziel": "auslauf"
+          }
+        },
+        "g_mass": {
+          "type": "gruppe",
+          "settings": {
+            "titel": "Auslauf Teppich nach Maß",
+            "ziel": "auslauf-teppich-nach-mass"
+          }
+        },
+        "g_fliesen": {
+          "type": "gruppe",
+          "settings": {
+            "titel": "Auslauf Teppichfliesen",
+            "ziel": "auslauf-teppichfliesen"
+          }
+        },
+        "g_vinyl": {
+          "type": "gruppe",
+          "settings": {
+            "titel": "Auslauf Vinylboden",
+            "ziel": "auslauf-vinylboden"
+          }
+        },
+        "g_laden": {
+          "type": "gruppe",
+          "settings": {
+            "titel": "Reste-Regal im Laden",
+            "link": "#laden"
+          }
+        }
+      },
+      "block_order": [
+        "g_rollen",
+        "g_boden",
+        "g_mass",
+        "g_fliesen",
+        "g_vinyl",
+        "g_laden"
+      ],
+      "settings": {}
     }
   },
   "order": [
     "section",
+    "tp_reste_finder",
     "main",
     "tp_kategorie_beschreibung",
     "tp_laden"
