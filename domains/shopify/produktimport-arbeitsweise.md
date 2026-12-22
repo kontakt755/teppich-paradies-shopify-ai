@@ -28,6 +28,7 @@ Farbnamen nach dem Schema `Grundton + Stufe`.
 | Farbname | deutsch, `Grundton + Stufe`, ohne Nummer, ohne Englisch, pro Produkt eindeutig |
 | Farbnummer | nur in SKU (`{PREFIX}_{NUMMER}`) und `custom.farbcode` |
 | Bilddateiname | eigener Name `<handle>[-<farbe>]-farbansicht.<ext>` bzw. `-raumbild`, beim Anlegen über `files[].filename` in `productSet` — nie der Dateiname des Lieferanten (`PB_…`, `RB_…`): er landet sonst in der CDN-URL und im Quelltext jeder Produktseite |
+| Bildgröße | vor dem Upload höchstens 2400 px an der langen Kante, JPG Qualität ≈ 82, Bild nur verkleinern, nie vergrößern; Hauptbild mindestens 1000 px lang. Größere Lieferantenbilder erst lokal verkleinern (z. B. `sips -Z 2400 -s format jpeg -s formatOptions 82`), dann hochladen — nicht die Lieferanten-URL direkt an `productCreateMedia` geben (Bilder-Audit 17.12.2026: 4162 Dateien über 2 MB). `import:pruefen` meldet ein Hauptbild außerhalb dieser Grenzen als Hinweis `hauptbild-groesse` |
 | Material, Umweltangaben | je Artikel aus der Lieferantenspezifikation, nie pauschal je Warengruppe — ein „Vinyl“-Sortiment kann PVC-freie Ware enthalten, „phthalatfrei“ fehlt bei einzelnen Qualitäten |
 
 **Ein bestehendes, fertiges Produkt ist die Spezifikation.** Vor dem Anlegen eines neuen
@@ -178,10 +179,12 @@ Gilt seit 2026-11-06 (Aufgabe #1966). Nicht jede Ware bekommt ein Musterprodukt:
   Musterprodukt wird **nicht** angelegt. Ausgenommen sind Restposten (Tag `sonderposten`): sie
   liegen bei uns, ihr Muster schneiden wir selbst. Kommt ein Lieferant dazu, der dort Muster
   abgibt, wird die Regel hier und in `operations/lib/import-pruefung.mjs` geändert.
-- **Gibt es für eine Farbe einer Kollektion kein Muster, hat die ganze Kollektion keinen
+- **Teppichboden: Bei einer Muster-Absage nur die betroffene Farbe sperren** (Dashboard-Mustersperre),
+  die Linie bleibt mit ihren übrigen Mustern im Shop (Benutzer 2026-12-03, löst dort die folgende Regel ab).
+- **Übrige Kollektionen: Gibt es für eine Farbe kein Muster, hat die ganze Kollektion keinen
   Musterservice.** Liefert der Lieferant eine Farbe nicht als Muster (Absage, „nur in Format“,
   Meldung aus der Packstation), wird nicht nur diese Farbe gesperrt: Jedes Warenprodukt der
-  Kollektion – Teppichboden, Teppich nach Maß und alle weiteren – bekommt den Tag `ohne-muster`,
+  Kollektion bekommt den Tag `ohne-muster`,
   und jedes zugehörige Musterprodukt geht von UNLISTED auf DRAFT. Steht das beim Import schon
   fest, wird die Kollektion gleich ohne Musterprodukt angelegt.
 

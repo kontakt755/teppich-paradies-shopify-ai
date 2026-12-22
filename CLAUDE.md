@@ -1,7 +1,5 @@
 # TeppichParadies — Claude Code
 
-**Modellwahl:** so guenstig wie moeglich, so stark wie noetig, je Aufgabe und Subagent nach Skill `model-routing`.
-
 @AGENTS.md
 
 Alles Verbindliche steht in `AGENTS.md` (gilt fuer Claude und Codex) und wird
@@ -9,8 +7,7 @@ oben eingebunden. Hier steht nur, was Claude Code zusaetzlich betrifft.
 
 ## Sitzung
 
-- **Hauptmodell** kommt aus `~/.claude/settings.json`; Subagenten waehlen ihr
-  Modell nach der Regel oben.
+- **Hauptmodell** kommt aus `~/.claude/settings.json`; Modellwahl: `AGENTS.md`, „Grundsaetzliche Arbeitsweise“.
 - **Sitzungen im Repository starten**, nicht auf dem Schreibtisch oder im
   Home-Ordner — sonst fehlen Hooks, Skills und das Projekt-Gedaechtnis.
   App-Worktrees liegen unter `.claude/worktrees/`; die Regeln zu Arbeitskopien
@@ -32,14 +29,14 @@ oben eingebunden. Hier steht nur, was Claude Code zusaetzlich betrifft.
 | `lieferant-a-recherche` | Artikel- und Farbnummern bei Lieferant A belegt klaeren |
 | `shopify-massendaten` | viele Metafelder/Tags auf einmal, mit Plan und Rollback; GraphQL-Fallen der Admin-API (falsche Felder, gesperrte Mutationen) |
 | `raumbilder-recherche` | Produkte ohne Raumbild: Hersteller hinter dem Lieferantenprodukt finden, farbgenaue Raumbilder aus erlaubten Quellen suchen |
-| `restrollen-bilder` | Zusatzbilder fuer Restrollen (flach vor Wand, Kante mit Lupe, Kettelkante, weiter weg): echte Fotopixel plus Gemini-Hintergrund, Sichtfreigabe, Upload |
+| `restrollen-bilder` | Zusatzbilder fuer Restrollen (Kante mit Lupe, Kettelkante, weiter weg): echte Fotopixel plus Gemini-Hintergrund, Sichtfreigabe, Upload |
 | `theme-regeln` | vor jeder Theme-Aenderung: Bloecke/Schemata, fertige Funktionen, Menue, Produktkarten, UX/Design, Bilder, Schrift/Rot, Testumfang |
 | `preislogik` | Preise, Streich-/Vergleichspreise, Aktionen, Fussleiste, Paketprodukte (€/m²), Vinyl-Preisfilter |
 | `werkzeuge` | alle `npm run`-Guards, Doctors und Pruefungen mit Zweck und Zeitpunkt |
 | `theme-audit` | nur lesendes Audit (Performance, SEO, JSON-LD, KI-Abrufbarkeit, App-Last) ergaenzend zu den Guards; Bericht nach `docs/audits/` |
 | `codex` | „frag Codex“, zweite Meinung, Diff/Plan gegenlesen, Review-Blick vor kritischen Merges (`npm run -s ki:frag`) |
 | `tp-ship` | `/tp-ship <PR-Nummer>`, „merge #N“: Freigabe fuer genau diesen PR - Review bei kritischen Aenderungen, CI, `deploy:frei`, Merge-Commit, `pr:doctor`, Theme-/Dashboard-Deploy, eigene Arbeitskopie entfernen |
-| `handoff` | „Uebergabe“, „handoff“, „Prompt fuer neuen Chat“, Kontext wird voll (Auto-Compact bei 50 %, vorher anbieten): `npm run -s handoff` ergaenzen und als einen Block ausgeben |
+| `handoff` | „Uebergabe“, „handoff“, „Prompt fuer neuen Chat“, Kontext wird voll und viel ist offen: `npm run -s handoff` ergaenzen und als einen Block ausgeben |
 
 ## Review
 

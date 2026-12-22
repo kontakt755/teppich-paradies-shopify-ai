@@ -95,6 +95,13 @@ test('Alle Zubehoer-Kategorien bieten keine Preissortierung an', async () => {
   }
 });
 
+test('Bodenleisten bieten keine Preissortierung an: Stangenpreis und EUR/m passen nicht zur Shopify-Reihenfolge', async () => {
+  assert.ok(gesperrt(await renderKategorie('bodenleisten')));
+  for (const handle of ['angebote-leisten-zubehoer', 'teppichboden']) {
+    assert.ok(!gesperrt(await renderKategorie(handle)), handle);
+  }
+});
+
 test('Teppich nach Mass: gesperrt, solange eine laufende Aktion Teppich nach Mass enthaelt', async () => {
   const laeuft = aktion(['Teppich nach Maß']);
   for (const handle of ['wollteppich-nach-mass', 'sisal-kokos-teppiche-nach-mass', 'vorwerk-teppiche-nach-mass', 'auslauf-teppich-nach-mass']) {

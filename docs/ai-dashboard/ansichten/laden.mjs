@@ -127,7 +127,7 @@ function wareAbschnitt(w, lesen) {
 }
 
 /**
- * Rechnungspruefung (Probebetrieb, w-414): die Wochenzeile als Lebenszeichen und, eingeklappt, Rechnungen, die der
+ * Rechnungspruefung (w-414): die Wochenzeile als Lebenszeichen und, eingeklappt, Rechnungen, die der
  * Pruefer nicht sicher lesen oder keiner AB zuordnen konnte. Abweichungen stehen rot unter "Zu tun".
  */
 function rechnungAbschnitt(r, lesen) {

@@ -1164,9 +1164,26 @@ Server nötig; `tests/server.test.mjs` hält MIME-Typ und `no-store` für jedes 
 Netzmodus verlangt jede Moduldatei die Sitzung – Modul-Skripte derselben Herkunft schicken das
 Cookie mit.
 
-**Ladezeit.** Statt einer Anfrage sind es rund 50 kleine; über Tailscale am Handy kostet die
-Importkette einige Umläufe mehr. Falls das spürbar wird: `<link rel="modulepreload">` in
-`index.html` – bewusst noch nicht eingebaut, weil die Liste eine neue gemeinsame Datei wäre.
+**Ladezeit.** Statt einer Anfrage sind es viele kleine (gemessen 22.12.2026 auf „Heute“: 186 Module);
+über Tailscale am Handy kostet die Importkette einige Umläufe mehr. Falls das spürbar wird:
+`<link rel="modulepreload">` in `index.html` – bewusst noch nicht eingebaut, weil die Liste eine neue
+gemeinsame Datei wäre.
+
+**Stylesheets in einem Abruf (seit 2026-12-22).** `index.html` führt weiter je Datei eine `<link>`-Zeile
+(`app.css`, `stile/*.css`) – das ist die eine Liste und gilt unverändert, wenn die Datei ohne Server
+geöffnet wird. `handleStatic()` liefert daraus eine einzige Zeile (`mitStilBuendel()`) und unter
+`/stile-gebuendelt.css` alle Dateien hintereinander in derselben Reihenfolge (`stilBuendel()`, bei jedem
+Abruf frisch gelesen, kein Build, `no-store` wie alles). Vorher 25 Abrufe bei jedem Öffnen, jetzt einer.
+Die Einzeldateien bleiben abrufbar (eine vor dem Update geöffnete Seite lädt sie weiter).
+`tests/server.test.mjs` prüft Vollständigkeit, Reihenfolge und ausgeglichene Klammern je Datei.
+
+**Arbeitsdaten beim Start nur einmal (seit 2026-12-22).** `app.js` fragt `/api/aktualisierung/status`
+vor dem ersten Zeichnen (neben `issues.json`, höchstens 1,5 s Wartezeit). Kommt der Stand an, bevor eine
+Arbeitsquelle geladen oder unterwegs ist, gilt er als Ausgangspunkt (`lib/arbeitsdaten.mjs`): alles
+danach Geholte ist mindestens so neu. Vorher kam der erste Stand nach den ersten Antworten an und holte
+alle schon geladenen Quellen ein zweites Mal (Bestellungen, Auftragsstatus, Packliste – zusammen mehrere
+MB). Der eigene Abruf `/api/aktualisierung` entfällt dabei, weil der Stand schon da ist. Ist die Seite
+beim Start verdeckt oder der Abruf langsam, bleibt es beim bisherigen sicheren Nachladen.
 
 ## 13. Sonderposten und „Im Laden verkauft“ (seit 2026-10-08)
 
@@ -1436,6 +1453,24 @@ Befunde einer Prüfung am 2026-10-12, alle mit Test (`tests/robustheit.test.mjs`
   eine eigene Prozessgruppe abgekoppelte Testkinder gehören nicht zur verwalteten Gruppe.
 - **Handy.** Der Fuß des „Mehr“-Blatts (Datenstand, Fehler melden, Passwort, Abmelden) bleibt unten
   stehen, zweispaltig; Rückmeldungen erscheinen bei offenem Blatt oben statt darüber.
+
+### Antworten trotz Rechenlast (seit 2026-12-22, #3397)
+
+Der Dienst rechnet seine Takte im selben Thread, der die Seiten ausliefert. Damit er unter Last trotzdem
+antwortet, gelten drei Regeln:
+
+- **Takte laufen über die Takt-Reihe** (`scripts/dashboard-takt.mjs`, `einreihen(...)` in
+  `scripts/serve-dashboard.mjs`): je Durchgang der Ereignisschleife startet genau ein Lauf, dazwischen kommen
+  wartende Anfragen dran; ein Lauf, der schon wartet, wird nicht doppelt eingereiht. Ein neuer Takt wird immer
+  mit `einreihen` angelegt, nie direkt an `setInterval` gehängt.
+- **Das Bestellmodell wird geteilt** (`bestellModellGeteilt` in `scripts/dashboard-api.mjs`): neu gebaut wird
+  nur, wenn sich der Inhalt einer Eingabedatei ändert (Liste `modellEingaben`) oder eine neue Minute beginnt.
+  Es ist eingefroren – wer etwas daran ändern will, baut eine Kopie der Stelle. Eine weitere Eingabedatei in
+  `bereiteBestellModell` gehört in `modellEingaben`.
+- **Kein Vergleich „jeder mit jedem“ mit teurer Zerlegung im Inneren** (Datum, Nummer, Adresse): je Text einmal
+  rechnen (`gemerkt` in `docs/ai-dashboard/lib/lieferbelege.mjs`).
+
+Nachmessen: `node --cpu-prof` gegen eine Kopie der Betriebsdaten; Test `tests/dienst-antwortet-unter-last.test.mjs`.
 
 ## 17. „An Kunden raus“ bucht den Versand in Shopify (seit 2026-10-13)
 
@@ -3293,7 +3328,9 @@ Neue Staende von main kamen bis zum 26.10. nur per Hand oder KI-Lauf hinein (Ski
    HEAD von vorher in `.nachziehen-module-head`; nach einem Abbruch holt `moduleReste` die alten
    Bibliotheken zurueck, wenn node_modules fehlt oder HEAD noch auf dieser Marke steht. Konflikt, rote Probe und gescheiterter Neustart
    sperren genau diesen main-Stand, bis main weiterzieht; eine schmutzige Arbeitskopie oder ein
-   falscher Zweig wird bei jedem Lauf neu geprueft.
+   falscher Zweig wird bei jedem Lauf neu geprueft. Wird eine Probe-Suite am Zeitlimit (15 Minuten) beendet,
+   ist das kein roter Test: der Lauf meldet „wartet“ (Rechner ausgelastet), sperrt nichts und prueft
+   denselben Stand beim naechsten Lauf noch einmal ganz; uebernommen wird weiter nur nach gruener Probe.
 
 Zustand in `$TP_PRIVAT_DIR/betrieb-nachziehen.json` (Stand, Grund, Verlauf mit hoechstens 30
 Wechseln). `betriebszustand()` liefert daraus `nachziehen`; der Systemzustand zeigt eine Zeile
@@ -3307,7 +3344,7 @@ auch wenn jemand `npm run -s betrieb:nachziehen` von Hand startet.
 
 Fehlermeldungen → Werkbank, Postfach (Lieferbelege, Service-Anfragen) und die stündliche Prüfung des
 Datenstands laufen per launchd statt als geplante Aufgaben der Claude-App: Skript zuerst, Claude
-(`claude -p`, Sonnet, feste Werkzeugliste, Wache als PreToolUse-Hook) nur bei echter Arbeit, der
+(`claude -p`, Opus, feste Werkzeugliste, Wache als PreToolUse-Hook) nur bei echter Arbeit, der
 Datenstand ganz ohne Claude. Das Nachziehen von `~/tp-dashboard` macht `net.teppich-paradies.nachziehen`
 (Abschnitt oben); es wartet, solange eine Routine-Sperre frisch ist (`routineLaeuft`), und eine
 Routine startet nicht, solange dessen Sperre frisch ist. Einzelheiten, Werkzeuglisten und
@@ -3755,7 +3792,10 @@ Benutzer beantwortet sie unter „Entscheidungen“, der nächste Lauf macht wei
 - **Ansicht:** Abschnitt oben in `ansichten/freigaben.mjs`; Zahl über `registriereNavZaehler({ freigaben })` im Zähler
   „Weitere Bereiche“/„Mehr“, auf Heute eine Zeile (`werkbankFragenZeile`). Geladen nur, wenn `darfAnsicht('freigaben')`.
 
-## 36. Rechnungsprüfung im Probebetrieb (24.11.2026, Werkbank w-414, #2301)
+## 36. Rechnungsprüfung (24.11.2026, Werkbank w-414, #2301)
+
+Fester Betrieb seit 22.12.2026 (Entscheidung des Inhabers). „Nicht prüfbar“ heißt weiter: ein Mensch sieht die
+Rechnung an – am 18.12. waren das 19 von 22.
 
 Jede Warenrechnung aus dem Rechnungsarchiv wird der Auftragsbestätigung (AB) desselben Lieferantenauftrags zugeordnet
 und Position für Position verglichen (Artikel, Menge, Einzelpreis, Fracht und Zuschläge). Die Absprache mit dem

@@ -1,0 +1,74 @@
+{%- comment -%}
+  Blaettern im Ratgeber-Magazin unter jedem Artikel: voriger Beitrag, Inhalt,
+  naechster Beitrag. Die Reihenfolge kommt aus tp-ratgeber-heftfolge (dieselbe
+  wie im Inhaltsverzeichnis) und wird auf dem Server gerechnet: echte Links,
+  kein Nachladen der Uebersicht.
+{%- endcomment -%}
+{%- liquid
+  capture mgb_roh
+    render 'tp-ratgeber-heftfolge', modus: 'folge', ersatzbilder: section.settings.ersatzbilder
+  endcapture
+  assign mgb_folge = mgb_roh | strip | split: '§'
+  assign mgb_inhalt = section.settings.inhalt | default: '/pages/ratgeber'
+  assign mgb_i = -1
+  for mgb_satz in mgb_folge
+    assign mgb_feld = mgb_satz | split: '¦'
+    if mgb_feld[0] == article.url
+      assign mgb_i = forloop.index0
+      break
+    endif
+  endfor
+-%}
+{%- comment -%} Eigene kleine CSS-Datei, nur auf Ratgeber-Artikeln geladen (nicht im Section-Bundle aller Seiten). {%- endcomment -%}
+{{ 'tp-magazin-blaettern.css' | asset_url | stylesheet_tag }}
+<nav class="tp-mgb" aria-label="Im Magazin blättern">
+  {%- if mgb_i >= 0 -%}
+    {%- liquid
+      assign mgb_seite = mgb_i | plus: 1
+      assign mgb_vor_i = mgb_i | minus: 1
+      assign mgb_nach_i = mgb_i | plus: 1
+      assign mgb_vor = ''
+      assign mgb_nach = ''
+      if mgb_i > 0
+        assign mgb_vor = mgb_folge[mgb_vor_i] | split: '¦'
+      endif
+      if mgb_nach_i < mgb_folge.size
+        assign mgb_nach = mgb_folge[mgb_nach_i] | split: '¦'
+      endif
+    -%}
+    <p class="tp-mgb__stand"><a href="{{ mgb_inhalt }}">Das Bodenmagazin</a> · Seite {{ mgb_seite }} von {{ mgb_folge.size }}</p>
+    <div class="tp-mgb__karten">
+      {%- if mgb_vor != blank -%}
+        <a class="tp-mgb__karte tp-mgb__karte--zurueck" href="{{ mgb_vor[0] }}" rel="prev">
+          {%- if mgb_vor[3] != blank -%}<img class="tp-mgb__bild" src="{{ mgb_vor[3] }}" alt="" loading="lazy" decoding="async" width="240" height="180">{%- endif -%}
+          <span class="tp-mgb__text"><span class="tp-mgb__dach">Vorherige Seite · {{ mgb_vor[2] }}</span><span class="tp-mgb__titel">{{ mgb_vor[1] }}</span></span>
+        </a>
+      {%- endif -%}
+      {%- if mgb_nach != blank -%}
+        <a class="tp-mgb__karte tp-mgb__karte--weiter" href="{{ mgb_nach[0] }}" rel="next">
+          {%- if mgb_nach[3] != blank -%}<img class="tp-mgb__bild" src="{{ mgb_nach[3] }}" alt="" loading="lazy" decoding="async" width="240" height="180">{%- endif -%}
+          <span class="tp-mgb__text"><span class="tp-mgb__dach">Nächste Seite · {{ mgb_nach[2] }}</span><span class="tp-mgb__titel">{{ mgb_nach[1] }}</span></span>
+        </a>
+      {%- endif -%}
+    </div>
+  {%- endif -%}
+  <a class="tp-mgb__inhalt" href="{{ mgb_inhalt }}">Zum Inhalt</a>
+</nav>
+{%- comment -%}
+  Das Heft der Uebersicht setzt Artikeladressen in den Verlauf (pushState).
+  Wird dort neu geladen, gehoeren diese Eintraege zu dieser Artikelseite:
+  Zurueck aendert dann nur die Adresse, nicht den Inhalt. Deshalb neu laden,
+  sobald die Adresse nicht mehr zu dieser Seite gehoert.
+{%- endcomment -%}
+<script>(function () { var pfad = location.pathname; addEventListener('popstate', function () { if (location.pathname !== pfad) location.reload(); }); })();</script>
+{% schema %}
+{
+  "name": "TP Ratgeber Blaettern",
+  "enabled_on": { "templates": ["article"] },
+  "settings": [
+    { "type": "text", "id": "inhalt", "label": "Adresse der Inhaltsseite", "default": "/pages/ratgeber" },
+    { "type": "text", "id": "ersatzbilder", "label": "Ersatzbilder (wie auf der Inhaltsseite)", "info": "Handles mit Komma; je Handle eine Datei assets/tp-magazin-<handle>.jpg." }
+  ],
+  "presets": [{ "name": "TP Ratgeber Blaettern" }]
+}
+{% endschema %}

@@ -35,8 +35,7 @@
       "settings": {
         "heading": "Womit möchten Sie starten?",
         "text": "",
-        "link_label": "Alle Produkte ansehen",
-        "link": "shopify://collections/all",
+        "link_label": "",
         "gross_vorne": true
       },
       "blocks": {
@@ -296,8 +295,7 @@
         "service_telefon": "03301 573 37 20",
         "service_telefon_label": "03301 573 37 20",
         "plz_pruefung": true
-      },
-      "disabled": false
+      }
     },
     "tp_start_projekte": {
       "type": "tp-start-projekte",

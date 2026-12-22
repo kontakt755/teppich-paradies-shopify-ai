@@ -13,7 +13,7 @@ import { LABELS, NAMESPACE, KEY } from '../../scripts/preisfilter-abgleich.mjs';
 const root = path.resolve(import.meta.dirname, '../..');
 const lies = (d) => fs.readFileSync(path.join(root, d), 'utf8');
 const ohneDoc = (s) => s.replace(/{%-?\s*doc\s*-?%}[\s\S]*?{%-?\s*enddoc\s*-?%}/, '');
-const ohneScript = (s) => s.replace(/<script[^>]*tp-preisklassen\.js[^>]*><\/script>/, '').replace(/<script[^>]*tp-unterkategorien-leiste\.js[^>]*><\/script>\n/, '');
+const ohneScript = (s) => s.replace(/<script[^>]*tp-preisklassen\.js[^>]*><\/script>/, '').replace(/<script>\s*\(function \(src\) \{[\s\S]*?tp-unterkategorien-leiste\.js[\s\S]*?<\/script>\n/, '');
 const ohneBloecke = (s) => s
   .replace(/\{\{ 'tp-preisklassen\.css' \| asset_url \| stylesheet_tag \}\}\n/, '')
   .replace(/\{\{ 'tp-dropdown\.css' \| asset_url \| stylesheet_tag \}\}\n/, '')
@@ -264,4 +264,11 @@ test('nur ein Bereich einer Klasse gesetzt: Kachel bleibt ungewaehlt und fuehrt 
   assert.deepEqual(ziel.searchParams.getAll(PARAM), ['100 bis 150 €/m²', 'ab 150 €/m²']);
   assert.match(html, /Alle Preise zeigen/);
   assert.match(html, /data-tp-mdd-wert="ab 150 €\/m²"/);
+});
+
+test('Dropdown-Skript wird nicht doppelt eingebunden: nur nachladen, wenn die Seite es noch nicht hat', () => {
+  const roh = lies('sections/tp-preisklassen.liquid');
+  assert.doesNotMatch(roh, /<script src="{{ 'tp-unterkategorien-leiste\.js'/, 'kein fester Script-Tag, die Unterkategorien-Leiste laedt es schon');
+  assert.match(roh, /document\.querySelector\('script\[src\*="\/tp-unterkategorien-leiste\.js"\]'\)/);
+  assert.match(roh, /\{\{ 'tp-unterkategorien-leiste\.js' \| asset_url \| json \}\}/);
 });

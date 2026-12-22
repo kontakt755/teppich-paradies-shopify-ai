@@ -94,14 +94,17 @@
     var e = { W: 0, H: 0, T: 0, mob: false, zonen: [], ty0: 0, ty1: 0, D: 1 }, hi, vo, raf = 0, letzt = 0, sicht = true, text = [], stand = '';
     for (var k in HILFE) e[k] = HILFE[k];
 
-    /* Hoehe der Schrift selbst, nicht des Kastens: am Handy haben Links groessere Tippflaechen */
-    function zeile(n) { var w = document.createTreeWalker(n, 4), r = document.createRange(), o = 1e4, u = 0, q; while (w.nextNode()) { r.selectNodeContents(w.currentNode); q = r.getBoundingClientRect(); if (q.width) { o = Math.min(o, q.top); u = Math.max(u, q.bottom); } } return [o, u]; }
+    /* Hoehe der Schrift selbst, nicht des Kastens: am Handy haben Links groessere Tippflaechen.
+       Startwerte weit aussen: ist die Leiste weggescrollt, sind alle Koordinaten negativ */
+    function zeile(n) { var w = document.createTreeWalker(n, 4), r = document.createRange(), o = 1e6, u = -1e6, q; while (w.nextNode()) { r.selectNodeContents(w.currentNode); q = r.getBoundingClientRect(); if (q.width) { o = Math.min(o, q.top); u = Math.max(u, q.bottom); } } return [o, u]; }
     /* wo steht Text? daraus die freien Zonen; am Handy liegen alle Aussagen uebereinander */
     function zonen() {
       var b = bar.getBoundingClientRect(), p = 0; text = []; e.zonen = []; e.ty0 = e.H; e.ty1 = 0;
       bar.querySelectorAll('.tp-tb__item, .tp-tb__tel').forEach(function (n) {
         var q = n.getBoundingClientRect(); if (!q.width) return;
-        var h = zeile(n), o = h[0] - b.top, u = h[1] - b.top;
+        var h = zeile(n); if (h[1] < h[0]) h = [q.top, q.bottom]; /* kein Textknoten messbar: der Kasten zaehlt */
+        /* immer innerhalb der Leiste, sonst rechnen die Szenen mit negativen Hoehen (22.12.: Tab fror ein) */
+        var o = Math.max(0, Math.min(e.H, h[0] - b.top)), u = Math.max(0, Math.min(e.H, h[1] - b.top));
         text.push({ l: q.left - b.left, r: q.right - b.left, o: o, u: u }); e.ty0 = Math.min(e.ty0, o); e.ty1 = Math.max(e.ty1, u);
       });
       text.sort(function (a, b2) { return a.l - b2.l; });
