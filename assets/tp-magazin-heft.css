@@ -38,7 +38,7 @@
 .tp-heft__titel { margin: 0; font-size: var(--tp-fs-xl); font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
 .tp-heft__untertitel { margin: 10px 0 0; font-size: var(--tp-fs-lg); font-weight: 400; line-height: 1.35; color: var(--tp-ink-2, #4a443f); }
 .tp-heft__text--inhalt .tp-heft__titel { margin-bottom: 16px; }
-.tp-heft__laedt { color: var(--tp-muted, #595959); }
+.tp-heft__rumpf .tp-heft__laedt { margin-top: 8px; color: var(--tp-muted, #595959); }
 
 /* Fliesstext aus der Artikelseite */
 .tp-heft__rumpf p { margin: 0 0 16px; }
@@ -74,8 +74,8 @@
 .tp-heft__passend a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 10px 0; border-bottom: 1px solid var(--tp-linie-2, #d5cec4); font-weight: 600; text-decoration: none; }
 .tp-heft__passend a::after { content: "→"; }
 .tp-heft__passend a:hover { text-decoration: underline; }
-.tp-heft__hilfe { margin: 28px 0 0; }
-.tp-heft__hilfe a { font-weight: 600; }
+.tp-heft__rumpf .tp-heft__hilfe { margin: 28px 0 0; }
+.tp-heft__hilfe a { font-weight: 600; white-space: nowrap; }
 .tp-heft__naechste { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; width: 100%; margin-top: 32px; padding: 14px 16px; border: 0; border-radius: var(--tp-r-karte, 12px); background: var(--tp-flaeche-2, #f6f2ec); color: var(--tp-ink, #1d1a17); text-align: left; transition: background var(--tp-dauer-2, 200ms); }
 .tp-heft__naechste:hover { background: var(--tp-flaeche-3, #ede7de); }
 .tp-heft__naechste img { width: 88px; height: 66px; object-fit: cover; border-radius: var(--tp-r-knopf, 8px); }
@@ -83,7 +83,7 @@
 .tp-heft__naechste .tp-heft__dach { margin: 0 0 2px; }
 .tp-heft__naechstetitel { font-size: var(--tp-fs-lg); font-weight: 700; line-height: 1.25; }
 .tp-heft__pfeil { grid-column: 3; font-size: var(--tp-fs-xl); line-height: 1; }
-.tp-heft__folio { margin: 28px 0 0; text-align: center; font-size: var(--tp-fs-sm); color: var(--tp-muted, #595959); }
+.tp-heft__rumpf .tp-heft__folio { margin: 28px 0 0; text-align: center; font-size: var(--tp-fs-sm); color: var(--tp-muted, #595959); }
 
 /* Inhalt im Heft */
 .tp-heft__suche { width: 100%; height: 48px; margin-bottom: 8px; padding: 0 16px; border: 1px solid var(--tp-linie-eingabe, #857d74); border-radius: var(--tp-r-knopf, 8px); background: #fff; font-size: var(--tp-fs-md); }
