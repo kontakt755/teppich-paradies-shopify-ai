@@ -162,9 +162,9 @@ Reihenfolge nach erwartetem Nutzen. Nichts davon ist im Entwurf enthalten.
 
 | Schritt | Inhalt | Wer | Hängt an |
 |---|---|---|---|
-| 1 | Entwurf ansehen, Wortlaut entscheiden | Inhaber | dieser PR |
+| 1 | Entwurf ansehen, Wortlaut entscheiden: erledigt 22.12. | Benutzer | dieser PR |
 | 2 | Messpunkte ergänzen: Finder benutzt, Trefferzahl, Klick auf Treffer (`snippets/tp-funnel-events.liquid`, nur mit Einwilligung) | Technik | Schritt 1 |
-| 3 | Merge und Deploy, Vorlage `sonderposten` auch an die vier Auslauf-Kollektionen, damit die Gruppenleiste dort bleibt | Technik | Schritt 2 |
+| 3 | Merge und Deploy, danach Menüpunkt umstellen (Abschnitt 7, nach Bestätigung), Vorlage `sonderposten` auch an die vier Auslauf-Kollektionen, damit die Gruppenleiste dort bleibt | Technik | Schritt 2 |
 | 4 | Farb-Tags an 5 Rollen, 4 Entwurfsrollen fotografieren (w-337), Rückseiten für die Bauart (w-249) | Laden, Technik | Fotos |
 | 5 | Verweis auf Produktseiten und Zeile in der Kategorie | Technik | Schritt 3, Issue 2999 |
 | 6 | Einzelstücke: 10 Stücke erfassen (w-014), Gruppe und Finder erweitern | Laden, Technik | Schritt 3 |
@@ -183,13 +183,20 @@ Vier Wochen nach dem Livegang gegen die 60 Tage oben:
 Bei rund 130 Einstiegen im Monat sind das wenige Fälle: Die Richtung ist ablesbar, ein Beweis ist
 es nicht.
 
-## 7. Offene Entscheidungen
+## 7. Entscheidungen
 
-Je mit Empfehlung zuerst; gefragt wird gesammelt am Ende der Sitzung.
+Benutzer am 22.12.2026, alle drei wie vorgeschlagen:
 
 1. **Wortlaut:** „Passt ein Rest in Ihren Raum?“ mit Knopf „Passende Reste zeigen“.
-2. **Ein Einstieg:** Menü und Startseite auf `reste-sonderposten`.
-3. **Bild:** Finder ohne Bild (schnell, ruhig). Alternative ist ein echtes Foto der Rollen im
-   Lager; bisher gilt, dass der Laden nicht mit Fotos beworben wird.
+2. **Ein Einstieg:** Menü und Startseite auf `reste-sonderposten`. Die Startseite führt schon
+   dorthin (Restrollen-Band und Laden-Band). Im Menü wechselt nur der Hauptpunkt „Angebote &
+   Reste“; der Plan liegt in `domains/shopify/menue-reste-einstieg-2026-12.json` und ist nicht
+   angewendet.
+3. **Bild:** Finder ohne Bild.
+
+**Vor dem Umstellen des Menüs zu bestätigen:** Punkt 2 weicht von der Inhaber-Entscheidung vom
+10.11. ab (Nr. 3: Einstiegsseite bleibt `restposten`, `sonderposten.md` 12.3). Das war beim
+Fragen nicht genannt. Der Finder und die Gruppenleiste stehen auf beiden Seiten, der Livegang des
+Finders hängt also nicht daran.
 
 Preisfragen wirft der Entwurf nicht auf.
