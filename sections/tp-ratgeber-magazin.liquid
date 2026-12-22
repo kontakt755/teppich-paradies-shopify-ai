@@ -93,17 +93,20 @@
 {%- endcapture -%}
 
 <div class="tp-mg">
+  {%- comment -%} Wie bisher auf der Ratgeber-Seite: Breadcrumb samt BreadcrumbList, Seitentitel in der H1, Einleitung der Seite. {%- endcomment -%}
+  {%- render 'tp-ratgeber-breadcrumb' -%}
   <header class="tp-mg__kopf">
     {%- if section.settings.bild -%}
       {{- section.settings.bild | image_url: width: 2000 | image_tag: alt: '', loading: 'eager', fetchpriority: 'high', widths: '600,900,1400,2000', sizes: '100vw' -}}
     {%- endif -%}
     <div class="tp-mg__titel">
       <p>Teppich Paradies Oranienburg</p>
-      <h1>{{ section.settings.titel | escape }}</h1>
+      <h1><span class="tp-mg__seite">{{ page.title | escape }}</span> {{ section.settings.titel | escape }}</h1>
       <p>{{ section.settings.text | escape }}</p>
       {%- if mg_erster != blank -%}<a class="tp-mg__knopf" href="{{ mg_erster }}" data-heft-start>Heft durchblättern</a>{%- endif -%}
     </div>
   </header>
+  {%- if page.content != blank -%}<div class="tp-mg__intro">{{ page.content }}</div>{%- endif -%}
   <div class="tp-mg__fragen">
     <h2>Häufig gefragt</h2>
     <ul>
@@ -163,6 +166,9 @@
   .tp-mg__titel { position: relative; width: 100%; padding: 56px 20px 20px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.75)); color: #fff; }
   .tp-mg__titel p { margin: 0 0 6px; font-size: var(--tp-fs-sm); }
   .tp-mg__titel h1 { margin: 0 0 6px; color: #fff; font-size: var(--tp-fs-2xl); }
+  .tp-mg__seite { display: block; font-size: var(--tp-fs-md); font-weight: 600; }
+  .tp-mg__intro { margin-top: 16px; font-size: var(--tp-fs-md); }
+  .tp-mg__intro p { margin: 0; }
   .tp-mg__knopf { display: inline-block; margin-top: 8px; background: #fff; color: var(--tp-ink, #1d1a17); border-radius: var(--tp-r-pille, 999px); padding: 10px 20px; font-weight: 600; font-size: var(--tp-fs-md); text-decoration: none; }
   .tp-mg__suche { width: 100%; margin: 20px 0 14px; padding: 12px 18px; border: 1px solid var(--tp-line-2, #d5cec4); border-radius: var(--tp-r-pille, 999px); font-size: var(--tp-fs-md); background: #fff; }
   .tp-mg ul { list-style: none; margin: 0; padding: 0; }
