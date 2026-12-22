@@ -65,7 +65,8 @@ test('Sortierung: Preis, Abstand zur UVP, Restlaenge', () => {
 test('Section liest nur gesicherten Bestand und belegte UVP, Finder steht vor dem Raster', () => {
   const s = lies('sections/tp-reste-finder.liquid');
   assert.match(s, /render 'tp-rollenrest', product: p/);
-  assert.match(s, /preis\.vergleich_ist_uvp/);
+  assert.match(s, /render 'tp-rabatt-sichtbar', product: p/);
+  assert.match(s, /if trf_uvp_aktion == 'uvp' and trf_v\.compare_at_price/);
   const t = lies('templates/collection.sonderposten.json');
   const d = JSON.parse(t.slice(t.indexOf('*/') + 2));
   assert.ok(d.order.indexOf('tp_reste_finder') < d.order.indexOf('main'));

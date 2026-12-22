@@ -19,8 +19,8 @@
 
   Preise rechnet assets/tp-reste-finder.js mit den vorhandenen Funktionen von
   Rollenrechner (TPRaummass) und Kettel-Konfigurator (TPMass); hier steht keine
-  eigene Preisregel. UVP nur mit preis.vergleich_ist_uvp, Aktion nur ueber
-  snippets/tp-aktion-laufend.
+  eigene Preisregel. UVP nur, wenn snippets/tp-rabatt-sichtbar "uvp" meldet,
+  Aktion nur ueber snippets/tp-aktion-laufend.
 
   shortcut: Liquid liest hoechstens 50 Produkte ohne Paginierung = 25 Rollen
   mit Kettelteppich; darueber paginate ergaenzen (wie sections/main-collection).
@@ -54,7 +54,11 @@
       assign trf_max = p.metafields.custom.max_roll_laenge_cm.value | times: 1 | at_most: trf_rest_cm
       assign trf_min = p.metafields.custom.mindestlaenge_lfm.value | times: 100 | round | at_least: 100
       assign trf_uvp = 0
-      if p.metafields.preis.vergleich_ist_uvp.value == true and trf_v.compare_at_price > trf_v.price
+      capture trf_uvp_aktion
+        render 'tp-rabatt-sichtbar', product: p
+      endcapture
+      assign trf_uvp_aktion = trf_uvp_aktion | strip
+      if trf_uvp_aktion == 'uvp' and trf_v.compare_at_price > trf_v.price
         assign trf_uvp = trf_v.compare_at_price
       endif
       capture trf_aktion
