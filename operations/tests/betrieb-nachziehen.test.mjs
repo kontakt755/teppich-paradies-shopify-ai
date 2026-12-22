@@ -113,8 +113,9 @@ function aufbau() {
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
   execFileSync('git', ['clone', '-q', origin, dev], { stdio: 'ignore' });
   const zaehler = path.join(root, 'probe-laeufe.txt');
-  // Die Probe-"Tests" schlagen fehl, sobald die Datei ROT im Stand liegt, und zaehlen ihre Laeufe.
-  const testSkript = "node -e \"require('fs').appendFileSync(process.env.TP_PROBE_ZAEHLER,'x');process.exit(require('fs').existsSync('ROT')?1:0)\"";
+  // Die Probe-"Tests" schlagen fehl, sobald die Datei ROT im Stand liegt, brauchen mit der Datei
+  // LANGSAM drei Sekunden und zaehlen ihre Laeufe.
+  const testSkript = "node -e \"require('fs').appendFileSync(process.env.TP_PROBE_ZAEHLER,'x');setTimeout(()=>process.exit(require('fs').existsSync('ROT')?1:0),require('fs').existsSync('LANGSAM')?3000:0)\"";
   fs.writeFileSync(path.join(dev, 'package.json'), JSON.stringify({ name: 'probe', private: true, scripts: { 'dashboard:test': testSkript, 'operations:test': testSkript } }, null, 2));
   fs.mkdirSync(path.join(dev, 'docs', 'ai-dashboard'), { recursive: true });
   fs.writeFileSync(path.join(dev, 'docs', 'ai-dashboard', 'app.js'), 'eins\n');
@@ -192,6 +193,25 @@ test('Ablauf: nichts Neues bleibt still, Neuerung wird getestet, vorgespult und 
   u.aufMain('sections/x.liquid', 'theme\n');
   assert.equal((await lauf(u, s)).nachgezogen, true);
   assert.equal(s.neustarts.length, 1);
+});
+
+test('Ablauf: Probe am Zeitlimit (ausgelasteter Rechner) ist kein roter Test - wartet, sperrt den Stand nicht, naechster Lauf prueft neu', async () => {
+  const u = aufbau();
+  const s = steuerung();
+  const vorher = u.kopf();
+  u.aufMain('LANGSAM', 'x');
+  const r = await lauf(u, s, { probeZeitlimitMs: 200 });
+  assert.equal(r.stand, 'wartet');
+  assert.match(r.grund, /dashboard:test.*Zeitlimit/);
+  assert.equal(u.kopf(), vorher, 'ohne gruene Probe wird nichts uebernommen');
+  assert.equal(s.neustarts.length, 0);
+  const z = JSON.parse(fs.readFileSync(path.join(u.privat, 'betrieb-nachziehen.json'), 'utf8'));
+  assert.equal(z.gesperrt ?? null, null, 'ein Zeitlimit sperrt den main-Stand nicht');
+  assert.equal(z.getestet ?? null, null);
+  // Derselbe main-Stand, Rechner wieder ruhig: die Probe laeuft noch einmal ganz und wird uebernommen.
+  const danach = await lauf(u, s);
+  assert.equal(danach.nachgezogen, true);
+  assert.notEqual(u.kopf(), vorher);
 });
 
 test('Ablauf: rote Probe und Konflikt lassen den Dienst unberuehrt und werden fuer diesen main-Stand nicht wiederholt', async () => {
