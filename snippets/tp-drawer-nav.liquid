@@ -113,7 +113,7 @@
         endfor
         if tp_dn_sub == ''
           capture tp_dn_sub
-            render 'tp-produktzahl', anzahl: link.object.all_products_count
+            render 'tp-produktzahl', anzahl: link.object.all_products_count, handle: link.object.handle
           endcapture
         endif
       else
@@ -138,7 +138,7 @@
         endif
         if tp_dn_sub == '' and link.type == 'collection_link'
           capture tp_dn_sub
-            render 'tp-produktzahl', anzahl: link.object.all_products_count
+            render 'tp-produktzahl', anzahl: link.object.all_products_count, handle: link.object.handle
           endcapture
         endif
       endif

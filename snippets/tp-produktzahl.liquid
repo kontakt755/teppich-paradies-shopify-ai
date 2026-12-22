@@ -11,13 +11,20 @@
   Gibt bei 0 Produkten bewusst nichts zurueck - "0 Produkte" unter einem
   Menuepunkt ist keine Hilfe, sondern eine Absage.
 
+  Bei den Restrollen nichts: all_products_count zaehlt dort die nicht gelisteten
+  Raummass- und Kettelprodukte mit (22.12.2026: Menue 36, Seite 18).
+
   @param {number} anzahl - all_products_count der Kollektion
+  @param {string} [handle] - Handle der Kollektion
 
   @example
   {%- capture tp_sub -%}{%- render 'tp-produktzahl', anzahl: link.object.all_products_count -%}{%- endcapture -%}
 {%- enddoc -%}
 {%- liquid
   assign tp_pz = anzahl | default: 0 | plus: 0
+  if handle == 'reste-sonderposten'
+    assign tp_pz = 0
+  endif
   if tp_pz == 1
     echo '1 Produkt'
   elsif tp_pz > 1
