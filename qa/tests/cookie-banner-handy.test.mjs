@@ -11,7 +11,7 @@ const root = path.resolve(import.meta.dirname, '../..');
 const quelle = fs.readFileSync(path.join(root, 'snippets/tp-mobil.liquid'), 'utf8');
 const block = quelle.slice(quelle.indexOf('/* cookie-hinweis-anfang */'), quelle.indexOf('/* cookie-hinweis-ende */'));
 const ohneKommentar = block.replace(/\/\*[\s\S]*?\*\//g, '');
-const handyStart = ohneKommentar.indexOf('@media screen and (max-width: 480px)');
+const handyStart = ohneKommentar.indexOf('@media screen and (max-width: 749px)');
 const desktop = ohneKommentar.slice(0, handyStart);
 const handy = ohneKommentar.slice(handyStart);
 const regel = (css, selektor) => {
@@ -20,22 +20,22 @@ const regel = (css, selektor) => {
   return css.slice(i, css.indexOf('}', i));
 };
 
-test('Block ist vorhanden und die Handy-Regeln stehen nur im Media-Query bis 480 px', () => {
-  assert.ok(handyStart > 0, 'Media-Query bis 480 px fehlt');
-  assert.ok(!/position:\s*fixed/.test(desktop), 'Desktop-Teil darf nichts festsetzen');
+test('Block ist vorhanden, Handy-Regeln stehen im Media-Query bis 749 px', () => {
+  assert.ok(handyStart > 0, 'Media-Query bis 749 px fehlt');
 });
 
-test('Desktop bleibt oben (PR 3053)', () => {
+test('Alle Breiten: schmale Leiste fest unten, nie oben ueber Logo, Suche und Menue (Benutzer 22.12.2026)', () => {
   const r = regel(desktop, '#shopify-pc__banner.shopify-pc__banner__dialog');
-  assert.match(r, /top:\s*0/);
-  assert.match(r, /bottom:\s*auto/);
-});
-
-test('Handy: fest am unteren Rand, nicht absolut und nicht oben', () => {
-  const r = regel(handy, '#shopify-pc__banner.shopify-pc__banner__dialog');
   assert.match(r, /position:\s*fixed\s*!important/);
   assert.match(r, /inset:\s*auto 0 0 0\s*!important/);
-  assert.ok(!/position:\s*absolute/.test(handy), 'absolut scrollt weg (PR 3266)');
+  assert.ok(!/position:\s*absolute/.test(r), 'absolut scrollt weg (PR 3266)');
+  assert.ok(!/(?:^|[\s;{])top:\s*0/.test(ohneKommentar), 'oben verdeckt der Hinweis den Seitenkopf');
+});
+
+test('Desktop: Kaufleiste (77 px) bleibt frei, Seitenfuss bekommt Platz', () => {
+  const r = regel(desktop, "body:has(.sticky-add-to-cart__bar[data-stuck='true']) #shopify-pc__banner.shopify-pc__banner__dialog");
+  assert.ok(Number(/bottom:\s*(\d+)px/.exec(r)?.[1]) >= 77);
+  assert.match(regel(desktop, "body:has(> #shopify-pc__banner[style*='block']) > footer"), /padding-block-end:\s*1[2-9]\dpx/);
 });
 
 test('Handy: Warenkorbseite und Kaufleiste bleiben frei (Banner steht darueber)', () => {
@@ -78,7 +78,7 @@ test('Alle unten festen Leisten des Themes sind beim Banner erfasst', () => {
   assert.match(lies('sections/product-information.liquid'), /\.sticky-add-to-cart__bar \{\s*position: fixed;\s*inset: auto 0 0/);
   assert.match(lies('blocks/_cart-summary.liquid'), /\.cart-page__summary \.tp-cart-kasse \{\s*position: fixed;[^}]*bottom: 0/);
   for (const sel of ['.tp-sticky--show', '.sticky-add-to-cart__bar', '.tp-cart-kasse']) assert.ok(handy.includes(sel), `Banner kennt ${sel} nicht`);
-  // 4. Nach-oben-Knopf: unter 768 px gar nicht da (der Banner steht nur bis 480 px unten)
+  // 4. Nach-oben-Knopf: unter 768 px gar nicht da, darueber weicht er dem Hinweis selbst aus (MEIDEN)
   assert.match(lies('snippets/tp-nach-oben.liquid'), /@media \(max-width: 767px\) \{\s*\.tp-nach-oben \{ display: none; \}/);
   // 5. Boden-Finder-Fusszeile (.tp-bf-fuss): klebt nur innerhalb des Vollbild-Dialogs, der per showModal in der obersten Ebene liegt
   assert.match(lies('assets/tp-boden-finder.js'), /\.showModal\(\)/);
