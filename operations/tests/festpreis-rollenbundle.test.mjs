@@ -16,7 +16,9 @@ const zeile = () => ({
     customAttributes: [{ key: '_RollenverbrauchCm', value: '100' }, { key: '_Maße', value: '1 × 1 cm' }] },
 });
 async function umstellen(nodes, daten = [eltern, quelle]) {
-  await ergaenzeFestpreisQuellen({ execute: async () => ({ nodes: daten }) }, [{ lineItems: { nodes } }]);
+  // Wie Shopify: nur liefern, was angefragt wurde - sonst bliebe eine vergessene ID unbemerkt.
+  const execute = async (_abfrage, { ids }) => ({ nodes: daten.filter(d => ids.includes(d.id)) });
+  await ergaenzeFestpreisQuellen({ execute }, [{ lineItems: { nodes } }]);
   return nodes[0];
 }
 function status(li) {
