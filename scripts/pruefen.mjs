@@ -195,7 +195,11 @@ async function main() {
   let schritte;
   try { schritte = auswahl(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(2); }
   // TP_PRUEFEN_DRAN: ein Aufruf aus einem laufenden Lauf wuerde auf sich selbst warten.
-  const frei = brauchtWarteschlange(schritte) && !process.env.TP_PRUEFEN_DRAN ? await anstellen() : () => {};
+  const schwer = brauchtWarteschlange(schritte) && !process.env.TP_PRUEFEN_DRAN;
+  // Erst die Rechnerlast, dann die Warteschlange: wer auf einen ruhigeren Rechner wartet, haelt keinen Platz besetzt.
+  // Erst hier geladen: eine Kopie dieser Datei (Test des Programmeinstiegs) hat die Nachbardatei nicht.
+  if (schwer) await (await import('./last-warten.mjs')).wartenBisRuhig();
+  const frei = schwer ? await anstellen() : () => {};
   process.env.TP_PRUEFEN_DRAN = '1';
   const ergebnisse = await Promise.all(schritte.map((s) => (s.ausgelassen ? s : starte(s))));
   frei();

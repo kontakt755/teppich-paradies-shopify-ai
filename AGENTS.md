@@ -126,7 +126,7 @@ Aktionen und Streichpreise bei Teppichboden, Preisstufen der gekettelten Fußlei
 
 ## Tests
 
-`npm test` startet alle Suiten in einem Lauf (rund 25 s), `npm run -s pruefen` zusaetzlich alle Guards und Theme Check, alle Schritte gleichzeitig. Je Rechner läuft nur ein `pruefen` mit Tests oder Theme Check; weitere warten mit der Meldung `WARTET` (bei knappem Zeitlimit im Hintergrund starten, nicht abbrechen). Was je Änderung risikobasiert zu prüfen ist (Desktop, Mobile ca. 390 px, Warenkorb, Muster …) und welche weiteren Checks es gibt: Skill `theme-regeln`.
+`npm test` startet alle Suiten in einem Lauf (rund 25 s), `npm run -s pruefen` zusaetzlich alle Guards und Theme Check, alle Schritte gleichzeitig. Je Rechner läuft nur ein `pruefen` mit Tests oder Theme Check; weitere warten mit der Meldung `WARTET` (bei knappem Zeitlimit im Hintergrund starten, nicht abbrechen). Ist der Rechner überlastet (Last ab 6 je Kern), wartet `pruefen` von selbst bis zu 15 Minuten; vor jedem eigenen Browser-Lauf (Playwright, Aufnahmen, Messungen) steht `npm run -s last:warten`, und es läuft nur ein Test-Browser je Sitzung. Was je Änderung risikobasiert zu prüfen ist (Desktop, Mobile ca. 390 px, Warenkorb, Muster …) und welche weiteren Checks es gibt: Skill `theme-regeln`.
 
 ## Gedächtnis, Übergaben und Review
 
