@@ -3817,6 +3817,9 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   Gutschrift, kein Einzug, keine Vorkasse), danach Vormerkliste und Bankabgleich wie jede lesbare Rechnung. Der
   Zwischenprüfer liest dieselbe Datei und prüft Zahlbetrag, Frist und fehlende IBAN ebenso (Codex-Review #3037).
   Passt etwas nicht, bleibt sie unklar mit „Entscheidung in entschieden.json nicht angewendet: …“.
+  Ausnahme für den Einzug (22.12.2026): `trotzLastschrift: { auszugAb, seit? }` (JJJJ-MM-TT) überweist eine Rechnung mit
+  Lastschrift-Vermerk, aber erst, wenn der Kontoauszug bis zu diesem Tag reicht und seit `seit`
+  (sonst Rechnungsdatum) jede Buchung an den Lieferanten genau den darin genannten anderen Rechnungen entspricht.
 - **Mail an verkauf@:** seit 24.11. eingeschaltet (Ja des Benutzers). Mit `mailAnVerkauf: true` geht je Rechnung mit
   Abweichung genau eine Mail mit Beträgen an `verkaufAn`, auch für noch nicht gemeldete der letzten 30 Tage
   (`gemeldetAm`). Nie eine Mail an Lieferanten.
