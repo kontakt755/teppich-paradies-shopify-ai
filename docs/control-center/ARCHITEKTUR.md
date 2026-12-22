@@ -3344,7 +3344,7 @@ auch wenn jemand `npm run -s betrieb:nachziehen` von Hand startet.
 
 Fehlermeldungen → Werkbank, Postfach (Lieferbelege, Service-Anfragen) und die stündliche Prüfung des
 Datenstands laufen per launchd statt als geplante Aufgaben der Claude-App: Skript zuerst, Claude
-(`claude -p`, Sonnet, feste Werkzeugliste, Wache als PreToolUse-Hook) nur bei echter Arbeit, der
+(`claude -p`, Opus, feste Werkzeugliste, Wache als PreToolUse-Hook) nur bei echter Arbeit, der
 Datenstand ganz ohne Claude. Das Nachziehen von `~/tp-dashboard` macht `net.teppich-paradies.nachziehen`
 (Abschnitt oben); es wartet, solange eine Routine-Sperre frisch ist (`routineLaeuft`), und eine
 Routine startet nicht, solange dessen Sperre frisch ist. Einzelheiten, Werkzeuglisten und
