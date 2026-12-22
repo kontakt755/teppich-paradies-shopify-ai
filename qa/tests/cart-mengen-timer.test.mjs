@@ -42,7 +42,7 @@ function aufbau(keys) {
     return row;
   };
   const env = {
-    Component, Node, HTMLElement, HTMLTemplateElement, document,
+    Component, Node, Element: HTMLElement, HTMLElement, HTMLTemplateElement, document,
     window: { location: { pathname: '/cart', reload() {} } },
     ThemeEvents: { cartUpdate: 'c', discountUpdate: 'd', quantitySelectorUpdate: 'q' },
     CartUpdateEvent: class {}, DiscountUpdateEvent: class {}, CartAddEvent: class {}, QuantitySelectorUpdateEvent: class {},

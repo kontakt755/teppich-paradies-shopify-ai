@@ -68,7 +68,11 @@ class CartItemsComponent extends Component {
     // Cart items require a line number
     if (!cartLine) return;
 
-    const key = this.refs.cartItemRows?.[cartLine - 1]?.dataset.key;
+    // Die Zeile des Feldes selbst; die Nummer stammt vom Server und kann nach
+    // einem Entfernen schon veraltet sein.
+    const row = event.target instanceof Element ? event.target.closest('[data-key]') : null;
+    const key =
+      (row instanceof HTMLElement && row.dataset.key) || this.refs.cartItemRows?.[cartLine - 1]?.dataset.key;
     if (!key) return;
 
     clearTimeout(this.#mengenTimer.get(key));
@@ -224,7 +228,7 @@ class CartItemsComponent extends Component {
     cartTotal?.shimmer();
 
     this.#warteschlange = this.#warteschlange
-      .then(() => fetch(`${url}`, fetchConfig('json', { body })))
+      .then(() => fetch(`${url}`, { ...fetchConfig('json', { body }), signal: AbortSignal.timeout?.(20000) }))
       .then((response) => {
         return response.text();
       })

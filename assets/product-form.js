@@ -403,6 +403,7 @@ class ProductFormComponent extends Component {
 
     fetch(Theme.routes.cart_add_url, {
       ...fetchCfg,
+      signal: AbortSignal.timeout?.(20000), // sonst bliebe die Sperre bei haengender Anfrage
       headers: {
         ...fetchCfg.headers,
         Accept: 'text/html',
