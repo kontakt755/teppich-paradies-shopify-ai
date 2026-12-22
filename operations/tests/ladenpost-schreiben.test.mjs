@@ -107,10 +107,10 @@ test('Vorgang: Stand, Zustaendige, Notiz; beschaedigte Datei wird nie ueberschri
   assert.throws(() => setzeVorgang(file, { ...o, aktion: 'uebernehmen', wer: 'Person B' }), /Person A kümmert sich schon/);
   let v = setzeVorgang(file, { ...o, aktion: 'meldet-sich', text: 'nach Neujahr', wer: 'Person B' });
   assert.deepEqual([v.stand.art, v.nachfassenAm, v.eintraege.at(-1).text], ['kunde', '2026-12-29', 'Kunde meldet sich: nach Neujahr']);
-  v = setzeVorgang(file, { ...o, aktion: 'nachfassen', standArt: 'kunde', wer: 'Person A', nachfassenAm: '2027-01-05' });
+  v = setzeVorgang(file, { ...o, aktion: 'nachfassen', bisher: v.stand, wer: 'Person A', nachfassenAm: '2027-01-05' });
   assert.deepEqual([v.nachfassenAm, v.wer], ['2027-01-05', 'Person B'], 'eine Notiz aendert die Zustaendigkeit nicht');
   assert.equal(setzeVorgang(file, { ...o, aktion: 'gesendet', wer: 'Person A', lieferant: true }).stand.art, 'lieferant');
-  for (const f of [{ aktion: 'notiz', text: ' ' }, { aktion: 'constructor' }, { aktion: 'erledigt', wer: 'Fremd' }, { aktion: 'nachfassen', standArt: 'wir', nachfassenAm: '2027-01-05' }, { aktion: 'meldet-sich', nachfassenAm: '2026-12-01' }, { aktion: 'erledigt', adresse: '__proto__' }]) assert.throws(() => setzeVorgang(file, { ...o, wer: 'Person A', ...f }));
+  for (const f of [{ aktion: 'notiz', text: ' ' }, { aktion: 'constructor' }, { aktion: 'erledigt', wer: 'Fremd' }, { aktion: 'nachfassen', bisher: { art: 'wir' }, nachfassenAm: '2027-01-05' }, { aktion: 'meldet-sich', nachfassenAm: '2026-12-01' }, { aktion: 'erledigt', adresse: '__proto__' }]) assert.throws(() => setzeVorgang(file, { ...o, wer: 'Person A', ...f }));
   assert.deepEqual(Object.keys(leseVorgaenge(file)), ['kunde.a@example.com']);
   fs.writeFileSync(file, '{kaputt');
   assert.throws(() => setzeVorgang(file, { ...o, aktion: 'erledigt', wer: 'Person A' }), /beschädigt/);
@@ -171,6 +171,8 @@ test('Text: alle Stuecke einer Handy-Mail, je Fassung nur eine, nie der Text ein
 test('praeparierte HTML-Mail haelt den Dienst nicht an', () => {
   const start = Date.now();
   for (const s of ['<', '<br', '<script ', '<style>', '</head']) ohneHtml(s.repeat(400_000 / s.length));
+  koepfe(Buffer.from(`From: "${'\\"'.repeat(100_000)}\r\n`));
+  entwurfAus(JSON.stringify({ kurz: 'k', entwurf: 'zig'.repeat(2000), heikel: false }));
   assert.ok(Date.now() - start < 3000, `${Date.now() - start} ms`);
   assert.equal(ohneHtml('<HEAD><title>x</title></HEAD><style>a</style><p>Hallo</p><script>b</script>Welt'), 'Hallo\n Welt');
 });

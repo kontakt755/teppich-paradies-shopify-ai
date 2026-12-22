@@ -181,7 +181,7 @@ export function koepfe(roh) {
   const aus = {};
   for (const zeile of text.split(/\r?\n/)) {
     const m = /^([A-Za-z-]+):\s*(.*)$/.exec(zeile);
-    if (m) aus[m[1].toLowerCase()] ??= (ADRESSFELDER.includes(m[1].toLowerCase()) ? adressKopf(m[2]) : wortDekodieren(m[2])).slice(0, 4000);
+    if (m) aus[m[1].toLowerCase()] ??= (ADRESSFELDER.includes(m[1].toLowerCase()) ? adressKopf(m[2].slice(0, 8000)) : wortDekodieren(m[2].slice(0, 8000))).slice(0, 4000);
   }
   return aus;
 }

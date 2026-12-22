@@ -342,7 +342,7 @@ export async function mailsMit(zugang, adresse, { tage = 365, max = 30, jetzt = 
   // IMAP sucht Teilstuecke: "anna@x" findet auch "hanna@x". Fremde Mails duerfen hier nie auftauchen.
   const dabei = e => [person(e.von).adresse, person(e.antwortAn).adresse, ...alleAdressen(`${e.an},${e.kopie}`)].includes(adresse.toLowerCase());
   const vonUns = e => (istEigen ? istEigen(person(e.von).adresse) : person(e.von).adresse !== adresse.toLowerCase());
-  return (await seiteHolen(zugang, treffer, 0, max, (box, e) => (dabei(e) ? { ...zeile(box, e), vonUns: vonUns(e) } : { am: null }), o)).filter(m => m.id);
+  return (await seiteHolen(zugang, treffer, 0, max * 2, (box, e) => (dabei(e) ? { ...zeile(box, e), vonUns: vonUns(e) } : { am: null }), o)).filter(m => m.id).slice(0, max);
 }
 
 const EIGENE_SAETZE = /^(Diese|Der Anhang)/;

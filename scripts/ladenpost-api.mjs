@@ -260,7 +260,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       zugang();
       if (['gesendet', 'weitergeleitet'].includes(aktion)) throw new ApiError(400, 'Unbekannte Aktion');
       const { adresse, lieferant } = await werIst(id);
-      eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse, aktion, text, wer, personen: personen(), nachfassenAm: nachfassenAm || null, standArt: aktion === 'nachfassen' ? vorgangFuer(adresse, { lieferant })?.stand?.art : null, jetzt: now() }));
+      eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse, aktion, text, wer, personen: personen(), nachfassenAm: nachfassenAm || null, bisher: aktion === 'nachfassen' ? vorgangFuer(adresse, { lieferant })?.stand : null, jetzt: now() }));
       return vorgangFuer(adresse, { lieferant });
     },
 

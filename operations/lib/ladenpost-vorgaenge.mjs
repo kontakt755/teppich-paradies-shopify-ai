@@ -54,7 +54,7 @@ export function schreibeJson(file, wert) {
 }
 
 /** Traegt eine Aktion ein. Wer schneller uebernommen hat, bleibt stehen. */
-export function setzeVorgang(file, { adresse, aktion, text = '', wer, personen, nachfassenAm = null, lieferant = false, standArt = null, jetzt = new Date() } = {}) {
+export function setzeVorgang(file, { adresse, aktion, text = '', wer, personen, nachfassenAm = null, lieferant = false, bisher = null, jetzt = new Date() } = {}) {
   const key = String(adresse || '').trim().toLowerCase();
   if (!ADRESSE.test(key)) throw new VorgangFehler('Zu dieser Mail gibt es keine Adresse, an der die Notiz hängen kann.');
   const a = Object.hasOwn(AKTIONEN, aktion) ? AKTIONEN[aktion] : null;
@@ -64,15 +64,16 @@ export function setzeVorgang(file, { adresse, aktion, text = '', wer, personen, 
   if (aktion === 'notiz' && !zusatz) throw new VorgangFehler('Bitte erst eine Notiz schreiben.');
   if (zusatz.length > NOTIZ_MAX) throw new VorgangFehler(`Bitte höchstens ${NOTIZ_MAX} Zeichen.`);
   if (nachfassenAm !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(String(nachfassenAm)) || Number.isNaN(Date.parse(nachfassenAm)) || nachfassenAm < tagVon(jetzt))) throw new VorgangFehler('Bitte für das Nachfassen einen Tag ab heute wählen.');
-  if (aktion === 'nachfassen' && (!nachfassenAm || !['kunde', 'lieferant'].includes(standArt))) throw new VorgangFehler('Nachfassen geht nur, solange wir auf eine Antwort warten.');
+  if (aktion === 'nachfassen' && (!nachfassenAm || !['kunde', 'lieferant'].includes(bisher?.art))) throw new VorgangFehler('Nachfassen geht nur, solange wir auf eine Antwort warten.');
   const alle = leseVorgaenge(file);
   const v = Object.hasOwn(alle, key) ? alle[key] : { wer: null, stand: null, nachfassenAm: null, eintraege: [] };
   if (aktion === 'uebernehmen' && v.wer && v.wer !== wer && v.stand?.art !== 'erledigt') throw new VorgangFehler(`${v.wer} kümmert sich schon darum.`);
   const eintrag = { id: crypto.randomBytes(5).toString('hex'), am: jetzt.toISOString(), wer, art: aktion, text: [aktion === 'nachfassen' ? `Nachfassen am ${nachfassenAm.split('-').reverse().join('.')}` : a.text, zusatz].filter(Boolean).join(': ') };
   v.eintraege = [...v.eintraege, eintrag].slice(-EINTRAEGE_MAX);
-  const stand = aktion === 'gesendet' && lieferant ? 'lieferant' : aktion === 'nachfassen' ? standArt : a.stand;
+  const stand = aktion === 'gesendet' && lieferant ? 'lieferant' : aktion === 'nachfassen' ? bisher.art : a.stand;
   if (stand) {
-    v.stand = { art: stand, am: eintrag.am };
+    // Ein neuer Termin ist kein neues Ereignis: mit der Klickzeit verdeckte er eine Kundenmail, die gerade erst ankam.
+    v.stand = { art: stand, am: aktion === 'nachfassen' ? bisher.am : eintrag.am };
     v.nachfassenAm = ['kunde', 'lieferant'].includes(stand) ? nachfassenAm || tagPlus(jetzt, NACHFASSEN_TAGE) : null;
   }
   if (aktion === 'zurueckgeben' || aktion === 'erledigt') v.wer = null;

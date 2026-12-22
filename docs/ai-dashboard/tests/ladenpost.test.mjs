@@ -176,4 +176,7 @@ test('Nachfassdatum: wird auch gespeichert, wenn bisher niemand etwas geklickt h
   assert.equal((await post.vorgaenge()).vorgaenge[0].stand.faellig, true);
   const v = await post.vorgang({ id: 'a', aktion: 'nachfassen', wer: 'Person A', nachfassenAm: '2027-01-11' });
   assert.deepEqual([v.stand.art, v.stand.nachfassenAm, v.stand.faellig], ['kunde', '2027-01-11', false]);
+  // Kundenmail kam vor dem Klick an, die Uebersicht kannte sie noch nicht: sie muss trotzdem gewinnen.
+  const gespeichert = leseVorgaenge(vorgaengePfad(dir))['kunde@example.com'];
+  assert.equal(vorgangStand({ vorgang: gespeichert, jetzt, mails: [{ am: '2026-12-22T09:59:30Z', vonUns: false }] }).art, 'wir');
 });

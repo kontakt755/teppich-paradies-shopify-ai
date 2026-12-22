@@ -53,7 +53,8 @@ ${mail.alt ? fremd('frueher', String(mail.alt).slice(0, 4000)) : ''}`;
  * erst senden, wenn ein Mensch hingesehen hat. Die Regel im Prompt allein waere nur eine Bitte.
  * Das faengt das Uebliche ab, ersetzt aber nicht das Lesen vor dem Senden.
  */
-const GELD = /(\d+(?:[.,]\d+)*)(?:,[-–])?\s?(?:€|Euro\b|EUR\b)|€\s?(\d+(?:[.,]\d+)*)|(\d+),[-–]|[a-zäöüß]*(?:zehn|zig|ßig|hundert|tausend)[a-zäöüß]*\s?(?:€|Euro\b)/gi;
+const GELD = /(\d+(?:[.,]\d+)*)(?:,[-–])?\s?(?:€|Euro\b|EUR\b)|€\s?(\d+(?:[.,]\d+)*)|(\d+),[-–]|(?<![a-zäöüß])[a-zäöüß]{3,40}\s?(?:€|Euro\b)/gi;
+const ZAHLWORT = /zehn|zig|ßig|hundert|tausend/i;
 const PROZENT = /(\d+(?:,\d+)?)\s?(?:%|Prozent\b)/gi;
 const DATUM = /\b\d{1,2}\.\s?(?:\d{1,2}\.(?:\s?\d{2,4})?|(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\b(?:\s\d{4})?)/g;
 const zahl = s => String(s || '').replace(/\./g, '').replace(/,00$/, '');
@@ -70,7 +71,7 @@ function absichern(text, stichworte) {
     .replace(/\[[^\[\]\n]+\]|[^[]+|\[/g, stueck => (stueck.startsWith('[') ? stueck : stueck
       .replace(/\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,}(?:\s?[A-Z0-9]{1,4})?\b/g, '\u0001Bankverbindung prüfen\u0002')
       .replace(/(?<![\w@.-])(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?![\w.-]*@)\b(?:[/?#][^\s<>()]*)?/gi, u => (/^(?:https?:\/\/)?(?:www\.)?teppich-paradies\.net(?:[/?#]|$)/i.test(u) ? u : '\u0001Link prüfen\u0002'))
-      .replace(GELD, (g, a, b, c) => (preise.has(zahl(a || b || c) || g.toLowerCase()) ? g : `\u0001Preis prüfen: ${g.trim()}\u0002`))
+      .replace(GELD, (g, a, b, c) => ((!(a || b || c) && !ZAHLWORT.test(g)) || preise.has(zahl(a || b || c) || g.toLowerCase()) ? g : `\u0001Preis prüfen: ${g.trim()}\u0002`))
       .replace(PROZENT, (g, a) => (prozente.has(a) ? g : `\u0001Angabe prüfen: ${g}\u0002`))
       .replace(DATUM, g => (tage.has(tag(g)) ? g : `\u0001Termin prüfen: ${g}\u0002`))
       .replace(/\u0001/g, '[').replace(/\u0002/g, ']')));
