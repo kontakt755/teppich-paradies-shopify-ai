@@ -55,6 +55,7 @@ import { ladeAktivitaetsdaten, viewAktivitaet } from './ansichten/aktivitaet.mjs
 import { viewHeute } from './ansichten/heute.mjs';
 import { viewProzesse } from './ansichten/prozesse.mjs';
 import { viewLaden, ladenRouteAbgleichen } from './ansichten/laden.mjs';
+import { viewPost, postRouteAbgleichen } from './ansichten/post.mjs';
 import { viewZuschnitt, zuschnittOffen } from './ansichten/zuschnitt.mjs';
 import { bindEvents } from './ereignisse.mjs';
 import { pruefeAntworten } from './bausteine/fehler-melden.mjs';
@@ -65,7 +66,7 @@ import { starteNachOben } from './bausteine/nach-oben.mjs';
 import { kundenMenueZahl } from './lib/serviceanfragen.mjs';
 import { faelleFuerMenue } from './ansichten/kunden/faelle.mjs';
 
-const VIEWS = { heute: viewHeute, zuschnitt: viewZuschnitt, laden: viewLaden,prozesse: viewProzesse, fotos: viewFotos, sonderposten: viewSonderposten, akquise: viewAkquise, hausverwaltungen: viewHausverwaltungen, ausschreibungen: viewAusschreibungen, onlineshop: viewOnlineshop, bildrechte: viewBildrechte, social: viewSocial, team: viewTeam, hilfe: viewHilfe, organisation: viewOrganisation, shopwache: viewShopwache, arbeit: viewArbeit, freigaben: viewFreigaben, bereiche: viewBereiche, insights: viewInsights, dolmetscher: viewDolmetscher, aktivitaet: viewAktivitaet, einkauf: viewEinkauf, kunden: viewKunden, lexikon: viewLexikon, ratgeber: viewRatgeber };
+const VIEWS = { heute: viewHeute, zuschnitt: viewZuschnitt, laden: viewLaden, post: viewPost, prozesse: viewProzesse, fotos: viewFotos, sonderposten: viewSonderposten, akquise: viewAkquise, hausverwaltungen: viewHausverwaltungen, ausschreibungen: viewAusschreibungen, onlineshop: viewOnlineshop, bildrechte: viewBildrechte, social: viewSocial, team: viewTeam, hilfe: viewHilfe, organisation: viewOrganisation, shopwache: viewShopwache, arbeit: viewArbeit, freigaben: viewFreigaben, bereiche: viewBereiche, insights: viewInsights, dolmetscher: viewDolmetscher, aktivitaet: viewAktivitaet, einkauf: viewEinkauf, kunden: viewKunden, lexikon: viewLexikon, ratgeber: viewRatgeber };
 
 async function init() {
   registriereAnsichten(VIEWS);
@@ -76,6 +77,7 @@ async function init() {
   registriereNavZaehler({ freigaben: werkbankFragenOffen, zuschnitt: zuschnittOffen, bestellungen: () => bestellungenOffen({ art: 'ware' }),packen: musterPackenOffen, fragen: musterAnrufeOffen, kunden: () => kundenMenueZahl(faelleFuerMenue(), kunden.serviceanfragen) });
   parseRoute();
   ladenRouteAbgleichen();
+  postRouteAbgleichen();
   bindEvents();
   renderThemeButton();
   await loadSession();

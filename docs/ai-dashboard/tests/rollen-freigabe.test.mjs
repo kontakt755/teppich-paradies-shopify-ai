@@ -124,6 +124,11 @@ const MITARBEITER_ERLAUBT = [
   'sonderposten/verkauft',
   'bildrechte/liste',
   'laden/zahlen',
+  'laden/post-ordner', // Rolle "lesen" bekommt im Server 403
+  'laden/post-liste',
+  'laden/post-mail',
+  'laden/post-anhang',
+  'laden/post-kunde',
   'laden/uebersicht',
   'laden/zustaendig',
   'laden/aufgabe-erledigt',
