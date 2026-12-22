@@ -9,25 +9,15 @@
  */
 {
   "sections": {
-    "suche": {
-      "type": "tp-bodenwissen-suche",
-      "blocks": {
-        "teppichboden": {
-          "type": "bereich",
-          "settings": {
-            "blog": "ratgeber-teppichboden"
-          }
-        }
-      },
-      "block_order": [
-        "teppichboden"
-      ],
+    "magazin": {
+      "type": "tp-ratgeber-magazin",
       "settings": {
-        "seitenkopf": true,
-        "titel": "Was möchten Sie über Ihren Boden wissen?",
-        "platzhalter": "z. B. Teppichboden ausmessen",
-        "lexikon_seite": "",
-        "probleme_seite": ""
+        "titel": "Das Bodenmagazin",
+        "text": "Antworten aus unserem Laden in Oranienburg: messen, verlegen, reinigen.",
+        "bild": "shopify://shop_images/ratgeber-teppichboden-wohnzimmer-titel.png",
+        "ersatzbilder": "nutzungsklassen-teppichboden,teppichboden-mietwohnung,teppichboden-flur,teppichboden-allergiker,teppichboden-treppe,teppichboden-haustiere,teppichboden-fussbodenheizung,teppichboden-druckstellen-moebel,vinyl-fussbodenheizung,teppichboden-trittschall,vinyl-oder-teppich,vinylboden-im-bad,laminat-kaufen,schlinge-oder-velours,teppichboden-homeoffice-buerostuhl",
+        "aufmacher_titel": "Titelthemen",
+        "aufmacher": "teppichboden-richtig-ausmessen,vinylboden-verlegen,teppichboden-pflegen-und-flecken-entfernen"
       }
     },
     "main": {
@@ -188,7 +178,7 @@
     }
   },
   "order": [
-    "suche",
+    "magazin",
     "main",
     "einstiege"
   ]
