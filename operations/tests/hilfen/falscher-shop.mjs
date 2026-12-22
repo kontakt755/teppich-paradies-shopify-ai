@@ -33,15 +33,23 @@ function jsonAus(html, muster) {
 }
 
 /** Markup der Teppich-nach-Mass-Seite: aufgezeichneter Block plus die echten Skripte des Themes. */
-export function einfassSeite(basis, { ausverkauft = false, schritte = false } = {}) {
+export function einfassSeite(basis, { ausverkauft = false, kaufweg = '' } = {}) {
   let html = lies('warenkorbwache-einfass.html').replace('https://festpreis.test/festpreis', `${basis}/festpreis`);
   if (ausverkauft) html = html.replaceAll('"available": true', '"available": false');
   const skripte = ['tp-masstepich-rechnung.js', 'tp-zuschnitt-abgleich.js', 'tp-warenkorb-abschnitte.js', 'tp-einfass-konfigurator.js']
     .map(n => `<script src="/assets/${n}" defer></script>`).join('\n');
   const daten = jsonAus(html, /(<script type="application\/json" data-tp-ek-daten>)([\s\S]*?)<\/script>/);
-  if (!schritte) return { html: `${html}\n${skripte}`, daten };
-  // Gekettelte Teppiche mit Farbwahl: Das echte tp-mass-auswahl.js blendet die Massfelder aus, bis der Kunde
-  // "Maße eingeben" antippt. Der Farbwaehler davor ist auf das Noetige gekuerzt (blocks/color-swatch-picker.liquid).
+  if (!kaufweg) return { html: `${html}\n${skripte}`, daten };
+  // Kaufweg mit Schritten (Shop vor PR #3346), auf das Noetige nachgebaut: Massfelder zu, bis "Maße eingeben" angetippt ist.
+  if (kaufweg === 'schritte') return { html: `${html}\n${skripte}
+    <script>{
+      const ek = document.querySelector('[data-tp-ek]'), feld = ek.querySelector('[data-breite]').closest('.tp-ek__schritt') || ek.querySelector('[data-breite]').parentElement;
+      const zeile = Object.assign(document.createElement('button'), { type: 'button', className: 'tp-wahl__zeile', textContent: 'Maße eingeben' });
+      zeile.dataset.ziel = 'mass'; ek.dataset.phase = 'farbe'; feld.style.display = 'none'; ek.prepend(zeile);
+      zeile.addEventListener('click', () => { ek.dataset.phase = 'mass'; feld.style.display = ''; });
+    }</script>`, daten };
+  // Heutiger Kaufweg: das echte tp-mass-auswahl.js. Der Farbwaehler davor ist auf das Noetige gekuerzt
+  // (blocks/color-swatch-picker.liquid).
   const farben = daten.varianten.filter(Boolean).map((v, i) => `<label data-farb-item><input type="radio" name="farbe" value="${v.optionen[0]}"${i ? '' : ' checked'}>${v.optionen[0]}</label>`).join('');
   return {
     html: `<link rel="stylesheet" href="/assets/tp-mass-auswahl.css"><div data-tp-farbwahl data-product-id="1">${farben}</div>\n${html}\n${skripte}
@@ -74,14 +82,14 @@ export function rollwareSeite({ aktion = 0 } = {}) {
  *   aktion    Prozent einer laufenden Rabattaktion (0 = keine); wirkt auf Meterware und Paketware
  *   ausverkauft  true: nach dem letzten Export ausverkauft (Rollenrechner sperrt den Knopf nicht, der
  *             Konfigurator meldet "nicht lieferbar")
- *   schritte  true: Teppich nach Mass mit der Schrittfuehrung Farbe, Form, Maße (tp-mass-auswahl.js)
+ *   kaufweg   '' (nur Konfigurator) | 'offen' (mit echtem tp-mass-auswahl.js) | 'schritte' (Shop vor PR #3346)
  *   festpreisMs  so lange braucht der Festpreis-Dienst (ms)
  *   spaeteSperre  '' | 'produkt-js-429' | 'produkt-js-200' | 'add-200' | 'add-429': die Seite kommt noch durch, erst die
  *             Folgeanfrage trifft auf die Bot-Pruefung
  *   festpreis 'ok' (Dienst antwortet, Festpreis-Zeile) | 'aus' (Dienst nicht erreichbar) | 'abgelehnt' (Shopify lehnt die Zeile ab)
  */
 export function startShop() {
-  const zustand = { modus: 'ok', aktion: 0, ausverkauft: false, schritte: false, spaeteSperre: '', korbAbrufe: 0, festpreisMs: 0, festpreis: 'ok', korb: [], adds: 0, seiten: [], intern: [], attribute: {}, preise: {}, anfragenFestpreis: [] };
+  const zustand = { modus: 'ok', aktion: 0, ausverkauft: false, kaufweg: '', spaeteSperre: '', korbAbrufe: 0, festpreisMs: 0, festpreis: 'ok', korb: [], adds: 0, seiten: [], intern: [], attribute: {}, preise: {}, anfragenFestpreis: [] };
   const korbAntwort = () => ({
     items: zustand.korb, item_count: zustand.korb.reduce((s, z) => s + z.quantity, 0),
     total_price: zustand.korb.reduce((s, z) => s + z.final_line_price, 0), attributes: zustand.attribute,
@@ -91,6 +99,8 @@ export function startShop() {
     const basis = `http://${req.headers.host}`;
     const html = (body, status = 200) => { res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><meta charset="utf-8"><title>Shop</title><main>${body}</main>`); };
     const json = (obj, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
+    // Das Seitensymbol holt der Browser von selbst nach, je nach Tempo vor oder nach dem Ende des Wegs: kein Seitenabruf.
+    if (url.pathname === '/favicon.ico') { res.writeHead(404); return res.end(); }
     if (!url.pathname.startsWith('/cart') && !url.pathname.startsWith('/assets/') && url.pathname !== '/festpreis') zustand.seiten.push(url.pathname);
     if (url.searchParams.get('tp_intern')) zustand.intern.push(url.pathname);
     if (zustand.modus === 'sperre' && !url.pathname.startsWith('/cart')) {
@@ -169,7 +179,7 @@ export function startShop() {
     }
     if (m && m[1].endsWith('teppich-nach-mass')) {
       if (zustand.modus === 'ohne-rechner') return html('<p>kein Rechner</p>');
-      const { html: seite, daten } = einfassSeite(basis, { ausverkauft: zustand.ausverkauft, schritte: zustand.schritte });
+      const { html: seite, daten } = einfassSeite(basis, { ausverkauft: zustand.ausverkauft, kaufweg: zustand.kaufweg });
       for (const v of daten.varianten) zustand.preise[v.id] = v.price;
       return html(seite);
     }

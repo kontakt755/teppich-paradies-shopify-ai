@@ -444,7 +444,7 @@
     // Masse und Betraege. Geprueft wird, sobald 800 ms Ruhe ist.
     var MESSEN = [
       { n: 'einfassung', r: '[data-tp-ek]', i: '[data-breite], [data-laenge]', k: '[data-groessen] button', p: '[data-summe]' },
-      { n: 'rollware', r: '.tp-kaufweg:not([data-tp-ek])', i: '[data-length-input], [data-wunsch-input], [data-tp-rm-rolle] input', k: '[data-tp-rm-rolle] button', p: '[data-total]' }
+      { n: 'rollware', r: '.tp-kaufweg:not([data-tp-ek])', i: '[data-length-input], [data-wunsch-input], [data-tp-rm-rolle] input', k: '[data-tp-rm-rolle] button, [data-laengen-schnell] button', p: '[data-total]' }
     ];
     var benutzt = Object.create(null), gemessen = Object.create(null), messTimer = 0;
     // Mitte des Preises liegt im Fenster und nichts (Kopfzeile, Kaufleiste, Dialog) verdeckt sie.
