@@ -210,6 +210,13 @@ html body :is(.tp-lux-textlink, .button-text, .final-btn-secondary, .final-btn-w
   font-weight: 500;
 }
 html body :is(.tp-lux-textlink, .button-text, .final-btn-secondary, .final-btn-whatsapp, .tp-s-btn--wa) svg { display: none; }
+/* .button-text ist in Horizon auch der innere Text gefuellter Knoepfe (leerer Warenkorb
+   "Weiter einkaufen", Kasse): dort gilt die Schriftfarbe des Knopfs, sonst steht Tinte auf Tinte. */
+html body :is(.button, button) > .button-text {
+  color: inherit;
+  text-decoration: none;
+  padding: 0;
+}
 
 /* ---------- 4  Chips, Pillen, Plaketten, Badges ---------- */
 /* Chips werden flache Linien oder Textlinks. Die Pille-Rundung kommt schon

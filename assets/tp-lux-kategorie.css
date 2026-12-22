@@ -75,7 +75,8 @@ html body .tp-uk__pill.tp-uk__pill {
   background: transparent;
   box-shadow: none;
 }
-html body .tp-uk__pill--aktiv.tp-uk__pill--aktiv { text-decoration: underline; text-underline-offset: 3px; }
+/* Grundtheme: weisse Schrift auf dunkler Pille. Ohne Flaeche muss die Schrift Tinte sein, sonst steht Weiss auf Papier. */
+html body .tp-uk__pill--aktiv.tp-uk__pill--aktiv { color: var(--tp-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 html body .tp-uk__media, html body .tp-uk__image { border-radius: 0; }
 
 /* ---------- 2  Preisklassen: Textspalten mit Linie statt Kacheln ---------- */
