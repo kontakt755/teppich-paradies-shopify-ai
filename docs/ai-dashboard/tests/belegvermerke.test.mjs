@@ -647,3 +647,77 @@ test('AB ueber ein Rollenstueck fuer mehrere Teppiche: Termin fuer alle nur, wen
   const rechnung = plane([beleg('m1', 'rechnung', ['1001'], masse(['#1001-1', '#1001-3']))], k);
   assert.deepEqual(rechnung.setzen, []);
 });
+
+// ---------------------------------------------------------------- Lieferort laut Lieferschein und Trockenlauf im Einzelnen (w-568)
+
+const lsPos = (ueber, extra = {}) => pos('l1', { eintrag: { status: 'bestellt', bestelltAm: '2026-12-01T09:00:00.000Z', ueber, belegvermerke: { versand: { belegId: 'ls', datum: '2026-12-03T10:00:00.000Z' } } }, ...extra });
+const schein = (ort, extra = {}) => beleg('ls', 'lieferschein', ['1001'], { ...(ort === undefined ? {} : { lieferort: ort && { ort } }), ...extra });
+const stillMit = async (belege, kandidaten, schalter = {}) => {
+  const { planeStillBuchungen } = await import('../lib/belegvermerke.mjs');
+  return planeStillBuchungen({ plan: plane(belege, kandidaten), kandidaten, ...schalter });
+};
+
+test('w-568: Lieferschein nennt Abholung, Laden oder Kettler - nie gebucht, auch bei vermerktem Lieferziel Kunde und mit Schalter', async () => {
+  const k = [auftrag('1001', [lsPos('kunde')])];
+  assert.equal((await stillMit([schein('kunde')], k)).length, 1, 'Grundfall');
+  for (const ort of ['abholung', 'laden', 'kettler']) for (const lieferortZaehlt of [false, true]) {
+    assert.deepEqual(await stillMit([schein(ort)], k, { lieferortZaehlt }), [], ort);
+  }
+  assert.equal((await stillMit([schein('unklar')], k)).length, 1, 'unklar: der Vermerk beim Bestellen gilt wie bisher');
+});
+
+test('w-568: schon (teilweise) in Shopify versendet - nie gebucht', async () => {
+  assert.deepEqual(await stillMit([schein('kunde')], [auftrag('1001', [lsPos('kunde', { shopifyOffen: false })])]), []);
+  assert.deepEqual(await stillMit([schein('kunde')], [auftrag('1001', [lsPos('kunde', { shopifyOffen: true, shopifyTeil: true })])]), []);
+});
+
+test('w-568: Lieferort Kunde ersetzt das vermerkte Lieferziel nur mit Schalter - dann ohne Kundenmail', async () => {
+  const k = [auftrag('1001', [lsPos(undefined)])];
+  assert.deepEqual(await stillMit([schein('kunde')], k), [], 'Schalter aus: wie bisher');
+  const [b] = await stillMit([schein('kunde')], k, { lieferortZaehlt: true });
+  assert.deepEqual([b.lineItemId, b.belegId, b.zugestellt], ['l1', 'ls', true]);
+  assert.match(b.notiz, /geliefert laut Lieferschein vom 03\.12\./);
+  const an = { lieferortZaehlt: true };
+  assert.deepEqual(await stillMit([schein('unklar')], k, an), []);
+  assert.deepEqual(await stillMit([schein(null)], k, an), []);
+  for (const ueber of ['laden', 'kettler']) assert.deepEqual(await stillMit([schein('kunde')], [auftrag('1001', [lsPos(ueber)])], an), [], `vermerkt: ${ueber}`);
+  assert.deepEqual(await stillMit([schein('kunde')], [auftrag('1001', [lsPos(undefined), pos('l9', { eigenleistung: true, eintrag: null })])], an), [], 'offene Eigenleistung');
+  assert.deepEqual(await stillMit([schein('kunde', { betreff: 'Teillieferung' })], k, an), [], 'Teillieferung');
+  assert.deepEqual(await stillMit([schein('kunde'), beleg('s', 'storno', ['1001'])], k, an), [], 'Storno');
+  assert.deepEqual(await stillMit([schein('kunde', { zuordnung: { stufe: 'vorschlag', orderIds: ['1001'] } })], k, an), [], 'nur Vorschlag');
+  assert.deepEqual(await stillMit([schein('kunde', { zuordnung: { stufe: 'sicher', orderIds: ['1001', '1002'] } })], [...k, auftrag('1002', [pos('l2')])], an), [], 'Sammelbeleg');
+  assert.deepEqual(await stillMit([schein('kunde')], [auftrag('1001', [lsPos(undefined), pos('l2')])], an), [], 'mehrere Positionen ohne lesbare Mengen');
+});
+
+test('w-568: Mit Schalter wartet die Buchung, bis das Lieferschein-PDF gelesen ist', async () => {
+  const k = [auftrag('1001', [lsPos('kunde')])];
+  const neu = schein(undefined, { anhaenge: ['LS.pdf'] });
+  assert.deepEqual(await stillMit([neu], k, { lieferortZaehlt: true }), []);
+  assert.equal((await stillMit([neu], k)).length, 1, 'ohne Schalter wie bisher');
+});
+
+test('w-568: Direktbuchung laut Rechnung - Lieferschein mit Abholung oder Teilversand in Shopify haelt an', async () => {
+  const { planeDirektBuchungen } = await import('../lib/belegvermerke.mjs');
+  const r = beleg('r1', 'rechnung', ['1001'], { pdf: { am: 'x', lieferPlz: ['10115'] } });
+  const direkt = (belege, extra = {}) => {
+    const kandidaten = [auftrag('1001', [pos('l1', { eintrag: null, ...extra })], { plz: '10115', datum: '2026-12-01T09:00:00.000Z' })];
+    return planeDirektBuchungen({ belege, kandidaten, stammdaten: STAMM, plan: plane(belege, kandidaten) });
+  };
+  assert.equal(direkt([r]).length, 1, 'Grundfall');
+  assert.deepEqual(direkt([r, schein('abholung')]), []);
+  assert.deepEqual(direkt([r], { shopifyOffen: false }), []);
+  assert.deepEqual(direkt([r], { shopifyOffen: true, shopifyTeil: true }), []);
+});
+
+test('w-568: Trockenlauf nennt je Versandbeleg den Grund', async () => {
+  const { stillUebersicht } = await import('../lib/belegvermerke.mjs');
+  const kandidaten = [auftrag('1001', [lsPos('kunde')]), auftrag('1002', [pos('l2', { eintrag: { status: 'raus' } })]), auftrag('1003', [pos('l3')])];
+  const belege = [schein('abholung'), beleg('b2', 'avis', ['1002']), beleg('b3', 'lieferschein', ['1003'], { zuordnung: { stufe: 'vorschlag', orderIds: ['1003'] } }),
+    beleg('b4', 'lieferschein', ['9999']), beleg('b5', 'lieferschein', []), beleg('b6', 'ab', ['1003'])];
+  const u = stillUebersicht({ belege, kandidaten, plan: plane(belege, kandidaten), buchungen: [] });
+  assert.deepEqual(u.gruende, { 'Lieferschein nennt nicht den Kunden als Ziel (abholung)': 1, 'schon als versendet gebucht': 1, 'Zuordnung nur ein Vorschlag': 1,
+    'Bestellung storniert oder nicht in den Bestelldaten': 1, 'keine Shop-Bestellung erkannt': 1 });
+  const gut = [schein('kunde')];
+  const plan = plane(gut, kandidaten);
+  assert.deepEqual(stillUebersicht({ belege: gut, kandidaten, plan, buchungen: [{ orderId: '1001', lineItemId: 'l1', belegId: 'ls' }] }).zeilen.map(z => [z.orderName, z.bucht]), [['#1001', true]]);
+});

@@ -2198,6 +2198,17 @@ Kunden**, Sendungsnummer nur, wenn der Beleg sie nennt. Höchstens fünf Buchung
 bestätigten Vorschlag. Rückweg: Schalter auf `aus`; eine Buchung selbst nimmt „Zurück auf offen“ lokal zurück, die
 Versandmail an den Kunden nicht.
 
+**Lieferort laut Lieferschein und Trockenlauf im Einzelnen (22.12.2026, w-568).** Der Lieferort steht seit jeher am Beleg
+(`lieferort`, aus dem PDF), wurde beim Buchen aber nicht gelesen. Seitdem, ohne Schalter: Nennt ein sicher zugeordneter
+Lieferschein Abholung, Laden oder Kettler, bucht weder der Weg über den Vermerk noch die Direktbuchung; ebenso nie, wenn
+Shopify die Position schon ganz oder teilweise als versendet führt. Mit Schalter `lieferortZaehlt`
+(`npm run -s belege -- schalter lieferort [aus|scharf]`, **Standard aus**, nie schärfer als `still`): Lieferort „Kunde“
+belegt das Lieferziel auch ohne Vermerk beim Bestellen (nicht bei offener Eigenleistung), und weil der Schein bei der
+Übergabe entsteht, geht keine Versandmail mehr raus (Benutzer 22.12.2026: geliefert = abhaken ohne Mail). Ist das PDF noch
+nicht gelesen, wartet die Buchung. Jede Buchung schreibt eine Protokollzeile `still-gebucht` (Bestellung, Beleg, Mail,
+Shopify-Ergebnis). `npm run -s belege -- still --einzeln [--lieferort]` zeigt ohne zu schreiben, welche Bestellung gebucht
+würde, ob der Kunde eine Mail bekäme und warum die übrigen Belege nichts auslösen (`stillUebersicht`).
+
 **Hersteller-Rechnung lesen und direkt buchen (Benutzer 04.12.2026: „wenn Rechnung vom Hersteller kommt, ist es
 immer schon raus – immer automatisch abhaken“).** Anlass: Eine Bestellung blieb offen, obwohl die Rechnung da war –
 die Nummer stand nur im PDF, ohne „#“. Seitdem liest `belege -- uebernehmen` aus jedem Beleg-PDF (Stand `pdf.v: 2`,

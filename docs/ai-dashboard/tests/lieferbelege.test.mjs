@@ -947,3 +947,58 @@ test('belegStillBuchen laut GLS: unterwegs bucht mit Sendungsnummer und Kundenma
   assert.match(mitBeleg.rausNotiz, /Versandmeldung/);
   assert.notEqual(mitBeleg.versandMail, true, 'zugestellt: keine Mail, auch wenn der Beleg bucht');
 });
+
+test('w-568: Lieferort laut Lieferschein - ohne Schalter nichts, mit Schalter einmal, ohne Kundenmail, mit Protokollzeile; Trockenlauf schreibt nichts; storniert nie', async () => {
+  const { setzeStatus, leseAlle, auftragsstatusPfad } = await import('../../../operations/lib/auftragsstatus.mjs');
+  const { lieferorteSetzen } = await import('../../../operations/lib/lieferbelege.mjs');
+  const ziel = { orderId: 'gid://shopify/Order/9001', lineItemId: 'gid://shopify/LineItem/1' };
+  const dir = privat();
+  const f = auftragsstatusPfad(dir);
+  const schalter = s => fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify(s));
+  setzeStatus(f, { ...ziel, status: 'bestellt', actor: 'Person Eins', jetzt: new Date('2026-10-12T08:00:00Z') });
+  lieferorteSetzen({ m3: 'kunde' }, { privatDir: dir, jetzt: JETZT });
+  schalter({ vermerke: 'scharf', still: 'scharf' });
+  const api = apiFuer(dir);
+  api.belegvermerkeNachziehen();
+  assert.equal((await api.belegStillBuchen()).geplant, 0, 'Schalter aus');
+
+  const vorher = fs.readFileSync(f, 'utf8');
+  const u = api.belegStillUebersicht({ lieferort: true });
+  assert.deepEqual(u.buchungen.map(b => [b.orderName, b.positionen, b.mail]), [['#9001', 1, false]]);
+  assert.equal(api.belegStillUebersicht().buchungen.length, 0);
+  assert.equal(fs.readFileSync(f, 'utf8'), vorher, 'der Trockenlauf schreibt nichts');
+
+  // In Shopify storniert: aus der Zuordnung heraus, nichts zu buchen.
+  const od = path.join(dir, 'bestelluebersicht', 'orders.json');
+  const orders = fs.readFileSync(od, 'utf8');
+  const o = JSON.parse(orders);
+  o.orders[0].cancelledAt = '2026-10-15T09:00:00Z';
+  fs.writeFileSync(od, JSON.stringify(o));
+  assert.equal(apiFuer(dir).belegStillUebersicht({ lieferort: true }).buchungen.length, 0, 'storniert');
+  fs.writeFileSync(od, orders);
+
+  schalter({ vermerke: 'scharf', still: 'scharf', lieferortZaehlt: true });
+  const r = await api.belegStillBuchen();
+  assert.deepEqual([r.geplant, r.gebucht, r.ohneMail, r.fehler], [1, 1, 1, 0]);
+  const e = leseAlle(f)[`${ziel.orderId}::${ziel.lineItemId}`];
+  assert.deepEqual([e.status, e.rausVon, e.versandMail], ['raus', 'Belegdienst', false]);
+  assert.equal((await api.belegStillBuchen()).geplant, 0, 'nur einmal');
+  const protokoll = fs.readFileSync(path.join(dir, '.router', 'control-center-audit.jsonl'), 'utf8').trim().split('\n').map(z => JSON.parse(z)).filter(z => z.action === 'still-gebucht');
+  assert.deepEqual(protokoll.map(z => [z.actor, z.orderId, z.belegId, z.mail]), [['Belegdienst', ziel.orderId, 'm3', false]]);
+});
+
+test('w-568: hoechstens fuenf Buchungen je Lauf, der naechste Lauf macht weiter', async () => {
+  const { setzeStatus, auftragsstatusPfad } = await import('../../../operations/lib/auftragsstatus.mjs');
+  const dir = privat();
+  const nummern = [9011, 9012, 9013, 9014, 9015, 9016];
+  fs.writeFileSync(path.join(dir, 'bestelluebersicht', 'orders.json'), JSON.stringify({ orders: nummern.map(n => bestellung(n, `Test Person${n}`, [position(n, 'A')])) }));
+  uebernehmen(nummern.map(n => mail(`ls${n}`, `Lieferschein ${n}7 #${n}`, { datum: '2026-10-15T08:00:00Z' })), { privatDir: dir, jetzt: JETZT, lieferantenDomains: ['lieferant-a.example'] });
+  for (const n of nummern) setzeStatus(auftragsstatusPfad(dir), { orderId: `gid://shopify/Order/${n}`, lineItemId: `gid://shopify/LineItem/${n}`, status: 'bestellt', ueber: 'kunde', actor: 'Person Eins', jetzt: new Date('2026-10-12T08:00:00Z') });
+  fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify({ vermerke: 'scharf', still: 'scharf' }));
+  const api = apiFuer(dir);
+  api.belegvermerkeNachziehen();
+  const r1 = await api.belegStillBuchen();
+  assert.deepEqual([r1.geplant, r1.gebucht, r1.rest], [6, 5, 1]);
+  const r2 = await api.belegStillBuchen();
+  assert.deepEqual([r2.geplant, r2.gebucht, r2.rest], [1, 1, 0]);
+});
