@@ -45,6 +45,7 @@ import { pdfAnalyse } from './belege-monat.mjs';
 import { domainVon, FREEMAIL, pdfNummern, klassifiziere, ARTEN, dienstleisterRegeln as regelnAus } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
 import { sammle, suchplan } from '../lib/belege-holen.mjs';
 import { teilImPdf, pdfLieferziel, pdfLieferPlz, pdfSendung } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { bloeckeAusText } from '../../docs/ai-dashboard/lib/sammelbeleg.mjs';
 import { masseAusText } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 import { abAngabenAusText } from '../../docs/ai-dashboard/lib/ab-termin.mjs';
 import { leseBelegEinstellungen, einstellungenPfad, MODI } from '../lib/belegvermerke.mjs';
@@ -160,7 +161,9 @@ export async function pdfAngabenNachtragen({ privatDir, jetzt = new Date(), sitz
     return [id, { nummern: pdfNummern(text), liefertermin: lieferung?.liefertermin || null, angaben: lieferung?.angaben || null, teil: teilImPdf(text), unlesbar: !pdfs.length || pdfs.some(t => !String(t ?? '').trim()),
       ...(pdfLieferziel(text) ? { anKunde: pdfLieferziel(text) === 'kunde' } : {}), lieferPlz: pdfLieferPlz(text), sendung: pdfSendung(text),
       // Seitenmasse fuer die Pruefung auf dem Kettler-Weg (Issue #2927): nur Zahlen, nie Text.
-      ...(['ab', 'lieferschein', 'avis'].includes(b?.art) ? { masse: masseAusText(text) } : {}) }];
+      ...(['ab', 'lieferschein', 'avis'].includes(b?.art) ? { masse: masseAusText(text) } : {}),
+      // Lieferschein-Bloecke einer Sammelrechnung (nur Nummern, Datum, Lieferart, Artikel und Mengen - nie Preise oder Namen).
+      ...(['rechnung', 'lieferschein'].includes(b?.art) ? { bloecke: bloeckeAusText(text) } : {}) }];
   }));
   for (const b of offen) if (!Object.hasOwn(angaben, b.id)) angaben[b.id] = { nichtGefunden: true };
   const n = pdfAngabenSetzen(angaben, { privatDir, jetzt });
@@ -284,19 +287,20 @@ async function main(argv) {
   if (befehl === 'schalter') {
     // `schalter [wert]` = Belegvermerke, `schalter still [wert]` = stilles Abhaken; der jeweils andere Wert bleibt.
     // `schalter ab-bestellt [wert]` = "Bestellt laut AB" (09.12.2026), `schalter avis-mail [wert]` = Terminmail laut Avisierung.
-    const feld = rest[0] === 'still' ? 'still' : rest[0] === 'ab-bestellt' ? 'abBestellt' : rest[0] === 'avis-mail' ? 'avisMail' : 'vermerke';
+    // `schalter sammel-buchen [aus|scharf]` = Lieferschein-Bloecke aus Sammelrechnungen stillbuchen (Versand mit Kundenmail), Standard aus.
+    const feld = rest[0] === 'sammel-buchen' ? 'sammelBuchen' : rest[0] === 'still' ? 'still' : rest[0] === 'ab-bestellt' ? 'abBestellt' : rest[0] === 'avis-mail' ? 'avisMail' : 'vermerke';
     const wert = feld === 'vermerke' ? rest[0] : rest[1];
     if (wert === undefined) { console.log(leseBelegEinstellungen(privatDir)[feld]); return 0; }
-    if (!MODI.includes(wert)) { console.error(`Erlaubt: ${MODI.join(' | ')}`); return 2; }
+    if (!(feld === 'sammelBuchen' ? ['aus', 'scharf'] : MODI).includes(wert)) { console.error(`Erlaubt: ${MODI.join(' | ')}`); return 2; }
     const datei = einstellungenPfad(privatDir);
     let bisher = {};
     try { const d = JSON.parse(fs.readFileSync(datei, 'utf8')); if (d && typeof d === 'object' && !Array.isArray(d)) bisher = d; } catch { /* fehlt oder unlesbar: neu anlegen */ }
     fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(datei, `${JSON.stringify({ ...(MODI.includes(bisher.vermerke) ? { vermerke: bisher.vermerke } : {}), ...(MODI.includes(bisher.still) ? { still: bisher.still } : {}), ...(MODI.includes(bisher.abBestellt) ? { abBestellt: bisher.abBestellt } : {}), ...(MODI.includes(bisher.avisMail) ? { avisMail: bisher.avisMail } : {}), ...(bisher.stillStreng === true ? { stillStreng: true } : {}), [feld]: wert, geaendertAm: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
-    console.log(`${feld === 'still' ? 'Stilles Abhaken' : feld === 'abBestellt' ? 'Bestellt laut AB' : feld === 'avisMail' ? 'Terminmail laut Avisierung' : 'Belegvermerke'}: ${wert}`);
+    fs.writeFileSync(datei, `${JSON.stringify({ ...(MODI.includes(bisher.vermerke) ? { vermerke: bisher.vermerke } : {}), ...(MODI.includes(bisher.still) ? { still: bisher.still } : {}), ...(MODI.includes(bisher.abBestellt) ? { abBestellt: bisher.abBestellt } : {}), ...(MODI.includes(bisher.avisMail) ? { avisMail: bisher.avisMail } : {}), ...(bisher.stillStreng === true ? { stillStreng: true } : {}), ...(bisher.sammelBuchen === true && feld !== 'sammelBuchen' ? { sammelBuchen: true } : {}), [feld]: feld === 'sammelBuchen' ? wert === 'scharf' : wert, geaendertAm: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
+    console.log(`${feld === 'sammelBuchen' ? 'Sammelbelege stillbuchen' : feld === 'still' ? 'Stilles Abhaken' : feld === 'abBestellt' ? 'Bestellt laut AB' : feld === 'avisMail' ? 'Terminmail laut Avisierung' : 'Belegvermerke'}: ${wert}`);
     return 0;
   }
-  console.error('Befehle: vermerke | ab-bestellt | avis-mail | messung | lieferzeiten | schalter [still|ab-bestellt|avis-mail] [aus|trocken|scharf] | pdf-angaben [--tage n] [--max n] | bekannt | uebernehmen --datei <json> [--bereiche a,b] [--unvollstaendig] | lieferorte | preise');
+  console.error('Befehle: vermerke | ab-bestellt | avis-mail | messung | lieferzeiten | schalter [still|ab-bestellt|avis-mail|sammel-buchen] [aus|trocken|scharf] | pdf-angaben [--tage n] [--max n] | bekannt | uebernehmen --datei <json> [--bereiche a,b] [--unvollstaendig] | lieferorte | preise');
   return 2;
 }
 

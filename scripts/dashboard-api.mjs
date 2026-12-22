@@ -3365,7 +3365,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const vermerkPlan = planeVermerke(kontext);
       // Zwei Wege: ueber den Belegvermerk (Lieferziel beim Bestellen vermerkt) und direkt ueber die Hersteller-Rechnung,
       // deren PDF den Kunden als Lieferziel nennt (planeDirektBuchungen) - jede Position hoechstens einmal.
-      const ueberVermerk = planeStillBuchungen({ plan: vermerkPlan, kandidaten: kontext.kandidaten, streng: leseBelegEinstellungen(dir).stillStreng });
+      const ueberVermerk = planeStillBuchungen({ plan: vermerkPlan, kandidaten: kontext.kandidaten, streng: leseBelegEinstellungen(dir).stillStreng, sammelBuchen: leseBelegEinstellungen(dir).sammelBuchen });
       const schon = new Set(ueberVermerk.map(b => `${b.orderId}::${b.lineItemId}`));
       const direkt = planeDirektBuchungen({ belege: kontext.belege, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan, streng: leseBelegEinstellungen(dir).stillStreng })
         .filter(b => !schon.has(`${b.orderId}::${b.lineItemId}`));
