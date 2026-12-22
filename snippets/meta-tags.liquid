@@ -266,6 +266,14 @@
   <meta name="robots" content="noindex,follow">
 {%- endif -%}
 
+{%- comment -%}
+  Warenkorb: persoenliche Seite ohne eigenen Inhalt, Shopify liefert dort kein
+  robots-Meta (seo:check 2026-12-22, NOINDEX_UNCLEAR). Verfolgen ja, indexieren nein.
+{%- endcomment -%}
+{%- if request.page_type == 'cart' -%}
+  <meta name="robots" content="noindex,follow">
+{%- endif -%}
+
 {%- if request.page_type == 'metaobject' and metaobject.system.type == 'tp_teppichfarbe' -%}
   {%- comment -%} Farbseite ohne Produkt oder Variante (archiviert, geloescht) ist leer: nicht indexieren {%- endcomment -%}
   {%- if metaobject.produkt.value == blank or metaobject.variante.value == blank -%}

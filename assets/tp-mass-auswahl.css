@@ -63,7 +63,11 @@
 .tp-kaufweg-neu .tp-ek__mal { padding: 0; }
 .tp-kaufweg-neu .tp-ek__masse:has(> .tp-ek__mal[hidden]) { grid-template-columns: 1fr; max-width: none; }
 /* Beispielmass: grau, damit es nicht wie eine eigene Eingabe aussieht. */
-.tp-kaufweg-neu[data-tp-ek-vorbelegt] .tp-ek__eingabe input { color: var(--tp-ek-muted); font-weight: 400; }
+.tp-kaufweg-neu[data-tp-ek-vorbelegt] .tp-ek__eingabe input { padding-left: 50px; color: color-mix(in srgb, var(--tp-ek-muted) 85%, white); font-size: var(--tp-fs-md); font-weight: 400; }
+.tp-kaufweg-neu[data-tp-ek-vorbelegt] .tp-ek__eingabe::before {
+  content: "z. B."; position: absolute; z-index: 1; bottom: 8px; left: 15px; color: color-mix(in srgb, var(--tp-ek-muted) 85%, white); font-size: var(--tp-fs-md); line-height: 1.5; pointer-events: none;
+}
+.tp-kaufweg-neu .tp-ek__eingabe input::placeholder { color: color-mix(in srgb, var(--tp-ek-muted) 85%, white); opacity: 1; font-size: var(--tp-fs-md); }
 .tp-kaufweg-neu .tp-ek__grenzen { margin: 6px 0 0; }
 
 /* Groessenvorschlaege als Preisleiter */
@@ -102,15 +106,18 @@
 .tp-kaufweg-mehr[open] { padding-bottom: 16px; }
 
 /* ---- Preis: eine Zahl, direkt ueber dem Knopf ---- */
-.tp-kaufweg-neu .tp-ek__preis { margin: 0 0 12px; padding: 0; border: 0; border-radius: 0; background: none; font-size: var(--tp-fs-xs); line-height: 1.45; }
+.tp-kaufweg-neu .tp-ek__preis { margin: 0 0 12px; padding: 12px 14px; border: 0; border-radius: var(--tp-ek-r-karte); background: var(--tp-flaeche-2, #f6f2ec); font-size: var(--tp-fs-xs); line-height: 1.45; }
 .tp-kaufweg-neu .tp-ek__summe { align-items: baseline; }
 .tp-kaufweg-neu .tp-ek__summe > [data-summe-label] { font-size: var(--tp-fs-sm); font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--tp-ek-ink); }
-.tp-kaufweg-neu .tp-ek__summe strong { font-size: var(--tp-fs-xl); font-weight: 700; line-height: 1.15; }
-.tp-kaufweg-neu[data-tp-ek-vorbelegt] .tp-ek__summe strong { font-weight: 500; }
+.tp-kaufweg-neu.tp-kaufweg-neu .tp-ek__summe .tp-ek__summe-werte strong { font-size: var(--tp-fs-2xl); font-weight: 700; line-height: 1.1; }
 .tp-kaufweg-neu .tp-ek__rechenzeile { margin: 0; }
 .tp-kaufweg-neu .tp-ek__inklusive,
 .tp-kaufweg-neu .tp-ek__mwst { display: inline; font-size: var(--tp-fs-xs); font-weight: 400; line-height: 1.45; color: var(--tp-ek-muted); }
-.tp-kaufweg-neu .tp-lieferpause { margin: 2px 0 0; font-size: var(--tp-fs-xs); line-height: 1.45; color: var(--tp-ek-muted); }
+/* Lieferung in Stichpunkten unter dem Knopf, nie zwischen Preis und Knopf */
+.tp-lieferpunkte { display: grid; gap: 4px; margin: 12px 0; }
+.tp-lieferpunkte:empty { display: none; }
+.tp-lieferpunkte .tp-lieferpunkt { position: relative; margin: 0; padding-left: 22px; font-size: var(--tp-fs-sm); line-height: 1.4; color: var(--tp-ek-ink); }
+.tp-lieferpunkte .tp-lieferpunkt::before { content: "→" / ""; position: absolute; left: 0; color: rgb(var(--tp-vs-gruen, 29 107 71)); font-weight: 700; }
 .tp-kaufweg-neu .tp-ek__preishinweis { margin: 6px 0 0; font-size: var(--tp-fs-xs); }
 .tp-kaufweg-neu .tp-ek__cta { min-height: 52px; }
 /* Naechster Schritt statt grauem Knopf: dunkel und tippbar, Rot bleibt dem Kauf. */

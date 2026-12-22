@@ -33,9 +33,10 @@
 #   - Sichtbarkeit: nach pull/push wird der Abstand zu origin/main geprueft; liegt der
 #     Vault vor oder hinter dem Fernstand, steht eine Zeile da (beim pull auf stdout
 #     = im Sitzungskontext). Sauberer, aktueller Stand: keine Ausgabe.
-#   - Sperre: mkdir-Sperre mit Prozessnummer in .git des Vaults (verwaist erst, wenn
+#   - Sperre: Sperrordner mit Prozessnummer in .git des Vaults (verwaist erst, wenn
 #     aelter als 5 Minuten und der Besitzer nicht mehr laeuft),
-#     damit zwei gleichzeitige Laeufe sich nicht in die Quere kommen.
+#     damit zwei gleichzeitige Laeufe sich nicht in die Quere kommen. Besitzer ist,
+#     wer die pid-Datei exklusiv angelegt hat (nimm_sperre), nicht wessen mkdir gelang.
 #   - Aufruf: gedaechtnis-sync.sh [--streng] pull|push [ordner]. Ordner-Standard ist
 #     der Gedaechtnis-Ordner des Hauptcheckouts unter ~/.claude/projects.
 set -u
@@ -115,8 +116,18 @@ SPERRE="$GITDIR/gedaechtnis-sync.lock"
 # des ersten (Codex-Review #2581, Runde 2). Bleibt die Uebernahme-Sperre selbst
 # liegen (Prozess mittendrin beendet), wird nichts geraten: Meldung, kein Sync.
 UEBERNAHME="$SPERRE.uebernahme"
+# Sperrordner nehmen. `mkdir` allein entscheidet den Besitz nicht: unter Ubuntu
+# 26.04 (uutils coreutils 0.10, auch der CI-Runner) melden zwei gleichzeitige
+# `mkdir` auf denselben Ordner beide Erfolg. Dann hielten zwei Laeufe die Sperre
+# und stiessen an .git/index.lock zusammen ("git add/commit fehlgeschlagen",
+# CI 2026-12-22). Den Besitz entscheidet deshalb die pid-Datei, die die Shell
+# selbst exklusiv anlegt (noclobber = O_EXCL) - unabhaengig von den Systemwerkzeugen.
+nimm_sperre() {
+  mkdir "$1" 2>/dev/null || return 1
+  ( set -o noclobber; echo "$$" > "$1/pid" ) 2>/dev/null
+}
 if [ -d "$SPERRE" ] && [ -n "$(find "$SPERRE" -maxdepth 0 -mmin +5 2>/dev/null)" ]; then
-  if mkdir "$UEBERNAHME" 2>/dev/null; then
+  if nimm_sperre "$UEBERNAHME"; then
     if [ -d "$SPERRE" ] && [ -n "$(find "$SPERRE" -maxdepth 0 -mmin +5 2>/dev/null)" ]; then
       BESITZER=$(cat "$SPERRE/pid" 2>/dev/null)
       case "$BESITZER" in ''|*[!0-9]*) BESITZER='' ;; esac
@@ -125,6 +136,7 @@ if [ -d "$SPERRE" ] && [ -n "$(find "$SPERRE" -maxdepth 0 -mmin +5 2>/dev/null)"
         rmdir "$SPERRE" 2>/dev/null
       fi
     fi
+    rm -f "$UEBERNAHME/pid" 2>/dev/null
     rmdir "$UEBERNAHME" 2>/dev/null
   elif [ -n "$(find "$UEBERNAHME" -maxdepth 0 -mmin +5 2>/dev/null)" ]; then
     melde "liegengebliebene Uebernahme-Sperre $UEBERNAHME - nichts veraendert. Laeuft kein Sync mehr: Ordner von Hand entfernen."
@@ -132,7 +144,7 @@ if [ -d "$SPERRE" ] && [ -n "$(find "$SPERRE" -maxdepth 0 -mmin +5 2>/dev/null)"
 fi
 SPERRE_MEINE=0
 for _ in 1 2 3 4 5 6 7 8 9 10; do
-  if mkdir "$SPERRE" 2>/dev/null; then SPERRE_MEINE=1; echo "$$" > "$SPERRE/pid" 2>/dev/null; break; fi
+  if nimm_sperre "$SPERRE"; then SPERRE_MEINE=1; break; fi
   sleep 1
 done
 [ "$SPERRE_MEINE" = 1 ] || melde "anderer Sync-Lauf aktiv (Sperre $SPERRE) - nichts veraendert, naechster Lauf holt es nach."

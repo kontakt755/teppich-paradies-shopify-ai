@@ -298,14 +298,27 @@ test('zwei gleichzeitige Starter vor einer verwaisten Sperre: beide laufen nache
     writeFileSync(join(a, `r${runde}.md`), `r${runde}\n`);
     writeFileSync(join(a, '.git', 'info', 'attributes'), '*.md merge=union\n*.png binary\n');
     const start = () => new Promise((fertig) => {
+      const beginn = Date.now();
       const k = spawn('bash', [HOOK, '--streng', 'push', a], { env: { ...process.env, ...GIT_ENV } });
       let err = '';
       k.stderr.on('data', (d) => { err += d; });
-      k.on('close', (status) => fertig({ status, err }));
+      k.on('close', (status) => fertig({ status, err, ms: Date.now() - beginn }));
     });
-    const [x, y] = await Promise.all([start(), start()]);
-    assert.equal(x.status, 0, x.err);
-    assert.equal(y.status, 0, y.err);
+    const laeufe = await Promise.all([start(), start()]);
+    // Der Hook wartet bewusst nur ca. 10 s auf die Sperre (Hook darf nicht blockieren). Unter
+    // Last 300-600 haelt der erste Lauf sie laenger, dann gibt der zweite mit "anderer
+    // Sync-Lauf aktiv" auf (22.12.2026). Das ist nur zulaessig, wenn der andere Lauf
+    // nachweislich laenger als diese Wartezeit lief und selbst sauber durchkam - also die
+    // Sperre respektiert wurde. Der aufgebende Lauf muss danach allein durchlaufen.
+    const aufgegeben = laeufe.filter((l) => l.status !== 0);
+    assert.ok(aufgegeben.length <= 1, laeufe.map((l) => l.err).join('\n'));
+    if (aufgegeben.length === 1) {
+      const [anderer] = laeufe.filter((l) => l.status === 0);
+      assert.match(aufgegeben[0].err, /anderer Sync-Lauf aktiv/, aufgegeben[0].err);
+      assert.ok(anderer.ms >= 9000, `Aufgabe nur nach abgelaufener Wartezeit, anderer Lauf dauerte ${anderer.ms} ms`);
+      const r = sync('push', a, '--streng');
+      assert.equal(r.status, 0, r.stderr);
+    }
     assert.ok(!existsSync(sperre), 'Sperre frei');
     assert.ok(!existsSync(`${sperre}.uebernahme`), 'Uebernahme-Sperre frei');
     assert.ok(!existsSync(join(a, '.git', 'rebase-merge')), 'kein haengender Rebase');
@@ -327,4 +340,50 @@ test('liegengebliebene Uebernahme-Sperre: Meldung, nichts veraendert', () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /liegengebliebene Uebernahme-Sperre/);
   assert.equal(git(a, 'log', '-1', '--format=%s'), 'start');
+});
+
+// Ubuntu 26.04 (uutils coreutils 0.10, auch der CI-Runner): zwei gleichzeitige `mkdir` auf
+// denselben Ordner melden beide Erfolg - gemessen 2151 von 3000 Versuchen. Die Sperre hielten
+// dann zwei Laeufe zugleich und stiessen an .git/index.lock zusammen (CI 22.12.2026, im Container
+// nachgestellt: 22 von 154 Runden). Hier steht dieses mkdir dauerhaft im PATH statt nur im
+// Wettlauf-Fenster: es meldet Erfolg, obwohl der Ordner schon da ist. `sleep` kehrt sofort
+// zurueck, damit die zehn Wartesekunden des Hooks den Test nicht bremsen.
+function nachgiebigesMkdir() {
+  const bin = mkdtempSync(join(tmpdir(), 'gs-bin-'));
+  writeFileSync(join(bin, 'mkdir'), '#!/bin/bash\n/bin/mkdir "$@" 2>/dev/null || [ -d "${!#}" ]\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'sleep'), '#!/bin/bash\nexit 0\n', { mode: 0o755 });
+  return { ...process.env, ...GIT_ENV, PATH: `${bin}:${process.env.PATH}` };
+}
+
+test('mkdir meldet Erfolg trotz vorhandener Sperre (Ubuntu 26.04): der laufende Besitzer behaelt sie', () => {
+  const { a } = aufbau();
+  writeFileSync(join(a, 'n.md'), 'n\n');
+  const sperre = join(a, '.git', 'gedaechtnis-sync.lock');
+  mkdirSync(sperre);
+  writeFileSync(join(sperre, 'pid'), `${process.pid}\n`);
+  const r = spawnSync('bash', [HOOK, '--streng', 'push', a], { encoding: 'utf8', env: nachgiebigesMkdir() });
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /anderer Sync-Lauf aktiv/);
+  assert.equal(readFileSync(join(sperre, 'pid'), 'utf8'), `${process.pid}\n`, 'Besitzer nicht ueberschrieben, Sperre nicht abgeraeumt');
+  assert.equal(git(a, 'log', '-1', '--format=%s'), 'start', 'nichts committet');
+  assert.equal(git(a, 'status', '--porcelain'), '?? n.md', 'nichts in den Index gelegt');
+});
+
+test('mkdir meldet Erfolg trotz laufender Uebernahme (Ubuntu 26.04): die verwaiste Sperre raeumt nur einer ab', () => {
+  const { a } = aufbau();
+  writeFileSync(join(a, 'n.md'), 'n\n');
+  const sperre = join(a, '.git', 'gedaechtnis-sync.lock');
+  mkdirSync(sperre);
+  writeFileSync(join(sperre, 'pid'), '999999\n');
+  const alt = new Date(Date.now() - 10 * 60 * 1000);
+  utimesSync(sperre, alt, alt);
+  // Ein anderer Starter ist gerade in der Uebernahme (frischer Ordner mit seiner Prozessnummer).
+  mkdirSync(`${sperre}.uebernahme`);
+  writeFileSync(join(`${sperre}.uebernahme`, 'pid'), `${process.pid}\n`);
+  const r = spawnSync('bash', [HOOK, '--streng', 'push', a], { encoding: 'utf8', env: nachgiebigesMkdir() });
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /anderer Sync-Lauf aktiv/);
+  assert.equal(readFileSync(join(sperre, 'pid'), 'utf8'), '999999\n', 'verwaiste Sperre nicht angefasst');
+  assert.equal(readFileSync(join(`${sperre}.uebernahme`, 'pid'), 'utf8'), `${process.pid}\n`, 'fremde Uebernahme-Sperre bleibt');
+  assert.equal(git(a, 'log', '-1', '--format=%s'), 'start', 'nichts committet');
 });

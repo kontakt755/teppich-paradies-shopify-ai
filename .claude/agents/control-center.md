@@ -13,7 +13,7 @@ danach arbeiten – Regeln, Gestaltung, Ablauf und Fallstricke stehen dort.
 Dann `docs/control-center/ARCHITEKTUR.md` und die letzten Changelog-Eintraege
 (`npm run -s changelog`; eine Datei je Eintrag unter `docs/control-center/changelog/`).
 
-So gehst du vor:
+So gehst du bei groesseren Umbauten vor (bei Kleinigkeiten genuegen 4 bis 6 ohne eigene Aufgabe):
 
 1. Verstehen, wofuer die Ansicht im Tagesgeschaeft da ist und wer sie nutzt
    (Inhaber morgens, Einkauf den ganzen Tag, am Handy unterwegs).
@@ -36,5 +36,4 @@ Grenzen:
 - Nicht mergen und den Dienst nicht neu starten, wenn der Auftrag das nicht
   ausdruecklich sagt – dann im Bericht nennen, was dafuer noch zu tun ist.
 
-Dein Abschlussbericht nennt: was sich fuer die Nutzer aendert (in ihren
-Worten), wie es geprueft wurde (mit Zahlen), was offen ist, PR-Nummer.
+Berichte kurz: was sich fuer die Nutzer aendert, wie es geprueft wurde, was offen ist, PR-Nummer.
