@@ -5,6 +5,7 @@
   @param {string} sizes - bisheriger sizes-Wert, endet auf 100vw
   @param {number} bild_verhaeltnis - Breite / Hoehe des Bilds
   @param {object} einstellungen - Block-Einstellungen der Galerie
+  @param {boolean} [fuellt] - Bild fuellt die Box am Handy (cover, Klasse tp-bild-fuellt)
 {% enddoc %}
 {%- liquid
   assign faktor = 1.0
@@ -31,7 +32,15 @@
     assign box = '(100vw - 32px)'
   endif
 
-  if faktor < 1
+  # Fuellendes Bild: breiter als die Box braucht es mehr als 100vw, sonst ist es
+  # unscharf; hoechstens 1,4-fach, damit das erste Bild schnell bleibt.
+  if fuellt
+    if faktor > 1
+      assign faktor = faktor | at_most: 1.4 | round: 2
+      assign handy = 'calc(100vw * ' | append: faktor | append: ')'
+      assign sizes = sizes | replace_last: '100vw', handy
+    endif
+  elsif faktor < 1
     assign faktor = faktor | round: 2
     assign handy = 'calc(' | append: box | append: ' * ' | append: faktor | append: ')'
     assign sizes = sizes | replace_last: '100vw', handy

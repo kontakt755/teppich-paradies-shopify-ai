@@ -1,10 +1,13 @@
 {% doc %}
-  Schrittweise Auswahl nur fuer gekettelte Massartikel.
-  @param {string} art - Einfassart
-  @param {string} wort - Produktart
-  @param {number} produkt_id - Produkt fuer die Farbwahl
+  Kaufweg der Vorlage einfassung (Teppich nach Mass): Gestaltung und kleine Helfer
+  ueber dem Konfigurator. Rechnung, Variante und Warenkorb bleiben in
+  assets/tp-einfass-konfigurator.js.
+  @param {string} teil - 'css' vor dem Konfigurator, 'js' an seinem Ende
 {% enddoc %}
-{% if art == 'ketteln' and wort != 'matte' %}
-  {{ 'tp-mass-auswahl.css' | asset_url | stylesheet_tag }}
-  <script data-tp-auswahl-id="{{ produkt_id }}" src="{{ 'tp-mass-auswahl.js' | asset_url }}" defer></script>
+{% if product.template_suffix == 'einfassung' %}
+  {% if teil == 'css' %}
+    {{ 'tp-mass-auswahl.css' | asset_url | stylesheet_tag }}
+  {% else %}
+    <script src="{{ 'tp-mass-auswahl.js' | asset_url }}" defer></script>
+  {% endif %}
 {% endif %}

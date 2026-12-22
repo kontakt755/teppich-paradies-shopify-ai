@@ -437,6 +437,9 @@
     var target = null;
     var stand = null;
     var vorbelegt = false;
+    // Vorlage einfassung (2026-12-22): Das vorbelegte Beispielmass zeigt nur den Preis.
+    // Gekauft wird erst mit selbst gesetztem Mass, der Knopf fuehrt solange zum Feld.
+    var beispielFragen = !!(root.dataset && root.dataset.tpEkBeispiel === 'fragen');
     // Erst nach einer eigenen Masseingabe wird der Festpreis-Artikel vorab angelegt (festpreisVorab).
     var massEingegeben = false;
     var vorMass = null;
@@ -696,11 +699,25 @@
     function preisLeeren() {
       var summeFeld = q('[data-summe]');
       if (summeFeld) summeFeld.textContent = '–';
+      preisTitel('Ihr Preis');
       ['[data-summe-alt]', '[data-rechenzeile]', '[data-uvp-ersparnis]', '[data-zuschlag-hinweis]', '[data-rund-hinweis]', '[data-mindest-hinweis]'].forEach(function (sel) {
         var el = q(sel);
         if (el) el.hidden = true;
       });
+      // Gleiche Hoehe wie mit Preis: die Zeile sagt solange, wann er kommt. Sonst
+      // springt der Kaufknopf, sobald das zweite Mass steht.
+      var zeile = beispielFragen && !kettel && !pauschale ? q('[data-rechenzeile]') : null;
+      if (zeile) {
+        zeile.textContent = 'sofort nach Ihrer Maßeingabe';
+        zeile.hidden = false;
+      }
       rechnung.hidden = false;
+    }
+
+    // Beschriftung neben dem Preis: Beispiel oder eigenes Mass (nur Vorlage einfassung).
+    function preisTitel(text) {
+      var titel = beispielFragen ? q('[data-summe-label]') : null;
+      if (titel) titel.textContent = text;
     }
 
     // Platzhalter an der Stelle des verborgenen Kaufknopfs: sagt, was fehlt.
@@ -1205,6 +1222,8 @@
       if (vorbelegt || art === 'raummass' || !inBreite || !inLaenge || inBreite.value || inLaenge.value) return;
       if (form() !== 'rechteck' || konfig.hidden) return;
       var v = d.wort === 'matte' ? VORBELEGUNG.matte : VORBELEGUNG.teppich;
+      // Hoeheres Mindestmass (z. B. 100 cm): wie im ab-Preis rueckt das Beispiel nach.
+      if (beispielFragen) v = { w: Math.max(v.w, minCm), l: Math.max(v.l, minCm) };
       if (M.pruefeMasse({ form: 'rechteck', w: v.w, l: v.l, maxW: maxW, maxL: maxL, minW: minCm, minL: minCm, richtung: rollenRichtung }).length) return;
       inBreite.value = String(v.w);
       inLaenge.value = String(v.l);
@@ -1348,6 +1367,7 @@
         ? 'Möglich: Ø ' + minCm + ' bis ' + maxW + ' cm'
         : einMass ? einMassGrenzen
         : rollenRichtung === 'laengs' ? 'Möglich: Breite bis ' + maxW + ' cm, Länge bis ' + maxL + ' cm.'
+        : beispielFragen ? 'Möglich: ' + minCm + ' bis ' + maxW + ' cm, die längere Seite bis ' + maxL + ' cm'
         : 'Möglich: kürzere Seite bis ' + maxW + ' cm, längere bis ' + maxL + ' cm (Reihenfolge egal)';
       groessenAufbauen(rund ? 'rund' : !einMass ? 'eckig' : eingabeArt === 'durchmesser' ? 'durchmesser' : 'keine');
 
@@ -1622,6 +1642,14 @@
         zh.textContent = zh.hidden ? '' : 'Der Aktionsrabatt gilt nur für den Teppich, nicht für den zusätzlichen Formzuschnitt.';
       }
       rechnung.hidden = false;
+      preisTitel(vorbelegt ? 'Beispiel ' + masse : 'Ihr Preis für ' + masse);
+      if (vorbelegt && beispielFragen) {
+        stand = null;
+        cta.hidden = true;
+        cta.disabled = true;
+        hinweisKnopf('Ihr Maß eingeben');
+        return;
+      }
 
       stand = {
         form: f, w: b.wert, l: l.wert, flaeche: abgerechnet, menge: menge,
@@ -2012,6 +2040,26 @@
         if (w > 0 && w < minCm) rechnen();
       });
     });
+    // Beispielmass: Antippen eines Felds leert beide, damit nie ein halbes Beispiel im
+    // eigenen Mass steckt. Verlaesst der Kunde die Felder leer, kommt das Beispiel zurueck.
+    if (beispielFragen && inBreite && inLaenge) {
+      [inBreite, inLaenge].forEach(function (i) {
+        i.addEventListener('focus', function () {
+          if (!vorbelegt) return;
+          vorbelegungEnde(true);
+          rechnen();
+        });
+        i.addEventListener('blur', function () {
+          setTimeout(function () {
+            var da = document.activeElement;
+            if (da === inBreite || da === inLaenge || inBreite.value || inLaenge.value || eigeneMasse.length) return;
+            if (inBreite.validity && inBreite.validity.badInput || inLaenge.validity && inLaenge.validity.badInput) return;
+            vorbelegen();
+            if (vorbelegt) rechnen();
+          }, 0);
+        });
+      });
+    }
     cta.addEventListener('click', hinzufuegen);
     // Platzhalter-Knopf: fuehrt zum ersten leeren oder beanstandeten Massfeld.
     if (ctaHinweis) {
