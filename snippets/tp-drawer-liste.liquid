@@ -6,7 +6,8 @@
 
   Der Einstieg ist der Unterpunkt mit demselben Ziel wie der Oberpunkt oder mit
   "Alle"/"Alles" am Anfang. Fehlt er, fuehrt der Knopf zum Oberpunkt selbst.
-  Unterpunkte mit eigener dritter Ebene zeigen diese als Chips unter der Zeile.
+  Unterpunkte mit eigener dritter Ebene zeigen darunter "Alle ..." und die Auswahl
+  als Felder in zwei Spalten (tp-dn-wahl).
 
   @param {object} parent_link - Menuepunkt der ersten Ebene
   @param {string} [kacheln] - Datensaetze der Bildkacheln
@@ -99,11 +100,25 @@
     -%}
     {%- render 'tp-drawer-zeile', url: c.url, title: c_title, sub: c_sub, count: c_count, image_html: c_img, icon: c_icon, current: c.active -%}
     {%- if c.links != blank -%}
+      {%- comment -%}
+        Benutzer 2026-12-22: Unter "Teppich nach Mass" standen nur Marken und Arten, als
+        gaebe es nichts anderes. Zuerst "Alle ..." ueber die ganze Breite, darunter die
+        Auswahl als gleich breite Felder in zwei Spalten.
+      {%- endcomment -%}
+      {%- assign c_alle = c_title | strip | replace: 'Teppich nach', 'Teppiche nach' | replace: 'boden', 'böden' -%}
       <li class="tp-dn-list__sub">
-        <ul class="tp-nav-chips list-unstyled" role="list" aria-label="{{ c.title | escape }}">
+        <ul class="tp-dn-wahl" role="list" aria-label="{{ c.title | escape }}">
+          <li>
+            <a class="tp-dn-wahl__link tp-dn-wahl__link--alle" href="{{ c.url }}"{% if c.current %} aria-current="page"{% endif %}>
+              <span>Alle {{ c_alle }}</span>
+              {%- if c_count > 0 -%}
+                <span class="tp-dn-row__count">{{ c_count }}<span class="visually-hidden"> Produkte</span></span>
+              {%- endif -%}
+            </a>
+          </li>
           {%- for g in c.links -%}
             <li>
-              <a class="tp-nav-chip" href="{{ g.url }}">{%- render 'tp-menu-label', link: g -%}</a>
+              <a class="tp-dn-wahl__link" href="{{ g.url }}"{% if g.current %} aria-current="page"{% endif %}><span>{%- render 'tp-menu-label', link: g -%}</span></a>
             </li>
           {%- endfor -%}
         </ul>
