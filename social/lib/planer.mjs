@@ -103,6 +103,27 @@ export function termine(raster, jetzt, { tage = 28, vorlaufStunden = 3 } = {}) {
 
 const gruppeVon = (typ) => TYPEN[typ]?.gruppe ?? 'sonst';
 
+/** Zaehlt Themen mit Wochengrenze (RASTER.jeWoche) - Beitrag und Story zum selben Inhalt gelten als eines. */
+function wochenGrenzen(raster, belegt) {
+  const gezaehlt = new Map();
+  const thema = b => (b.vorlage === 'frage' ? 'frage' : b.typ);
+  const inhalte = (b, zeit) => {
+    const k = `${thema(b)}|${woche(zeit)}`;
+    if (!gezaehlt.has(k)) gezaehlt.set(k, new Set());
+    return gezaehlt.get(k);
+  };
+  const nummer = b => b.inhalt ?? b.id ?? b;
+  const merke = (b, zeit) => inhalte(b, zeit).add(nummer(b));
+  for (const b of belegt) if (b.geplantAm) merke(b, new Date(b.geplantAm));
+  return {
+    merke,
+    frei: (b, zeit) => {
+      const grenze = raster.jeWoche?.[thema(b)];
+      return grenze === undefined || inhalte(b, zeit).has(nummer(b)) || inhalte(b, zeit).size < grenze;
+    },
+  };
+}
+
 /** Wie dringend ist ein Beitrag? Frisches von der Baustelle zuerst, Befristetes vor Zeitlosem. */
 export function dringlichkeit(b, jetzt, lernstand = null) {
   let p = Number(b.punkte) || 0;
@@ -128,6 +149,7 @@ export function dringlichkeit(b, jetzt, lernstand = null) {
 export function plane({ offen = [], belegt = [], jetzt = new Date(), raster = RASTER, lernstand = null } = {}) {
   const plan = new Map();
   const istStory = b => b.format === 'story';
+  const grenzen = wochenGrenzen(raster, belegt);
   // Alle Termine mit ihren Quellbildern - Feed und Storys zusammen, auch was dieser Lauf neu vergibt.
   const bildTermine = belegt.filter(b => b.geplantAm).map(b => ({ zeit: new Date(b.geplantAm), inhalt: b.inhalt, bilder: b.bilder ?? [] }));
 
@@ -135,12 +157,8 @@ export function plane({ offen = [], belegt = [], jetzt = new Date(), raster = RA
   const beitraege = offen.filter(b => !istStory(b)).map(b => ({ ...b, prio: dringlichkeit(b, jetzt, lernstand) })).sort((a, b) => b.prio - a.prio || a.id - b.id);
   const kalender = belegt.filter(b => !istStory(b) && b.geplantAm).map(b => ({ zeit: new Date(b.geplantAm), typ: b.typ }));
   const tagBelegt = new Set(kalender.map(k => tagSchluessel(k.zeit)));
-  const jeWoche = {}; const angeboteJeWoche = {};
-  for (const k of kalender) {
-    const w = woche(k.zeit);
-    jeWoche[w] = (jeWoche[w] ?? 0) + 1;
-    if (k.typ === 'angebot') angeboteJeWoche[w] = (angeboteJeWoche[w] ?? 0) + 1;
-  }
+  const jeWoche = {};
+  for (const k of kalender) jeWoche[woche(k.zeit)] = (jeWoche[woche(k.zeit)] ?? 0) + 1;
   const slots = termine(raster.beitrag, jetzt);
   const festeSlots = slots.filter(s => s.fest).length;
 
@@ -157,7 +175,7 @@ export function plane({ offen = [], belegt = [], jetzt = new Date(), raster = RA
     const danach = [...kalender].filter(k => k.zeit > slot.zeit).sort((a, b) => a.zeit - b.zeit)[0];
     const nachbarn = new Set([davor, danach].filter(Boolean).map(k => gruppeVon(k.typ)));
 
-    const erlaubt = b => !(b.typ === 'angebot' && (angeboteJeWoche[w] ?? 0) >= raster.maxAngeboteJeWoche) && bildFrei(b, slot.zeit, bildTermine);
+    const erlaubt = b => grenzen.frei(b, slot.zeit) && bildFrei(b, slot.zeit, bildTermine);
     const kandidaten = beitraege.filter(erlaubt);
     if (!kandidaten.length) continue;
     // Nicht zweimal hintereinander dasselbe Thema - ausser es gibt nichts anderes.
@@ -169,7 +187,7 @@ export function plane({ offen = [], belegt = [], jetzt = new Date(), raster = RA
     bildTermine.push({ zeit: slot.zeit, inhalt: wahl.inhalt, bilder: wahl.bilder ?? [] });
     tagBelegt.add(tag);
     jeWoche[w] = (jeWoche[w] ?? 0) + 1;
-    if (wahl.typ === 'angebot') angeboteJeWoche[w] = (angeboteJeWoche[w] ?? 0) + 1;
+    grenzen.merke(wahl, slot.zeit);
   }
 
   // --- Storys: haeufiger, eine je Termin ---------------------------------
@@ -179,12 +197,13 @@ export function plane({ offen = [], belegt = [], jetzt = new Date(), raster = RA
   for (const slot of termine(raster.story, jetzt, { tage: 14, vorlaufStunden: 1 })) {
     if (!storys.length) break;
     if (storyBelegt.has(slot.zeit.getTime())) continue;
-    const frei = storys.filter(s => bildFrei(s, slot.zeit, bildTermine));
+    const frei = storys.filter(s => grenzen.frei(s, slot.zeit) && bildFrei(s, slot.zeit, bildTermine));
     // Auch Storys wechseln das Thema: nicht zweimal hintereinander Produkt, solange es anderes gibt.
     const davor = storyKalender.filter(k => k.zeit < slot.zeit).sort((a, b) => b.zeit - a.zeit)[0];
     const wahl = frei.find(s => !davor || gruppeVon(s.typ) !== gruppeVon(davor.typ)) ?? frei[0];
     if (!wahl) continue;
     storyKalender.push({ zeit: slot.zeit, typ: wahl.typ });
+    grenzen.merke(wahl, slot.zeit);
     storys.splice(storys.indexOf(wahl), 1);
     plan.set(wahl.id, slot.zeit);
     bildTermine.push({ zeit: slot.zeit, inhalt: wahl.inhalt, bilder: wahl.bilder ?? [] });

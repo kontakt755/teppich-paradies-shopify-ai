@@ -141,3 +141,19 @@ test('Vorlage Angebot: Doppelbild, Streichpreis nur mit Vergleichspreis, Feed un
   assert.match(baue('angebot', d, 'story').html, /grid-template-rows:1fr 1fr/);
   assert.equal(/line-through/.test(baue('angebot', { ...d, preisAlt: null }, 'feed').html), false, 'ohne Vergleichspreis kein Streichpreis');
 });
+
+test('Clips kommen nur aus gesichteten Videos des Inhalts, nie ueber einen freien Pfad', async (t) => {
+  const db = testDb(t); const dir = tmpDir(t); const geschnitten = [];
+  const { id } = db.inhaltAnlegen({ quelle: 'baustelle', typ: 'kundenprojekt', titel: 'x', bodenart: 'Klebevinyl', einwilligung: true, daten: {} });
+  const foto = db.mediumAnlegen(id, { art: 'bild', pfad: 'medien/1/a.jpg', rolle: 'nachher', pruefung: 'ok', datenschutz: 'ok' });
+  const gut = db.mediumAnlegen(id, { art: 'video', pfad: 'medien/1/gut.mp4', rolle: 'arbeit', pruefung: 'unsicher', datenschutz: 'ok' });
+  const offen = db.mediumAnlegen(id, { art: 'video', pfad: 'medien/1/offen.mp4', rolle: 'arbeit', pruefung: 'unsicher' });
+  const text = 'Neuer Klebevinyl, vom vorbereiteten Untergrund bis zur fertigen Fläche verlegt.';
+  const baue3 = mitte => erstelleEntwurf(db, { inhaltId: id, format: 'reel', text, folien: [{ vorlage: 'story_foto', daten: { bild: { medium: foto }, titel: 'a' } }, mitte, { vorlage: 'story_foto', daten: { bild: { medium: foto }, titel: 'b' } }] },
+    { rendere: scheinRendern, schneide: async (teile, ziel) => { geschnitten.push(teile); fs.writeFileSync(ziel, 'mp4'); }, dir, env: {} });
+  await assert.rejects(baue3({ vorlage: 'clip', daten: { clip: { medium: offen } } }), /gesichtetes Video/);
+  await assert.rejects(baue3({ vorlage: 'clip', daten: { clip: { quelle: '/tmp/fremd.mp4' } } }), /gesichtetes Video/);
+  await assert.rejects(baue3({ vorlage: 'story_foto', daten: { bild: { medium: foto }, clip: { quelle: '/tmp/fremd.mp4' } } }), /nur mit der Vorlage clip/);
+  await baue3({ vorlage: 'clip', daten: { clip: { medium: gut, quelle: '/tmp/fremd.mp4' }, titel: 'Bei der Arbeit' } });
+  assert.equal(geschnitten.length, 1); assert.equal(geschnitten[0][1].clip, path.join(dir, 'medien/1/gut.mp4'), 'der freie Pfad daneben zaehlt nicht');
+});

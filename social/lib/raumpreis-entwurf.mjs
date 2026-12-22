@@ -7,7 +7,7 @@
  */
 
 import { produktLive } from './live-pruefung.mjs';
-import { boedenAusProdukt, guenstigsterRaumpreis, ladeLexwarePreise, ladeServicePreise, raumpreisBild, RaumpreisFehler, raumpreisText, raumText, rollenbreite } from './raumpreis.mjs';
+import { boedenAusProdukt, farbeVon, guenstigsterRaumpreis, ladeLexwarePreise, ladeServicePreise, raumpreisBild, RaumpreisFehler, raumpreisText, raumText, rollenbreite } from './raumpreis.mjs';
 import { normalisiere } from './shop-quelle.mjs';
 import { INHALT_STATUS } from './status.mjs';
 import { erstelleEntwurf, farbName, kurzTitel } from './werkstatt.mjs';
@@ -23,9 +23,7 @@ const schreibweisen = s => [...new Set([wort(s), wort(String(s ?? '').toLowerCas
  */
 export function raumbilderMitFarbe(feed) {
   const p = normalisiere(feed);
-  const position = (feed.options ?? []).find(o => /^(farbe|dekor|design)$/i.test(o.name))?.position;
-  const farbeVon = v => (position ? v[`option${position}`] : null);
-  const farben = [...new Set((feed.variants ?? []).map(farbeVon))];
+  const farben = [...new Set((feed.variants ?? []).map(v => farbeVon(feed, v)))];
   const aus = [];
   for (const b of p.bilder.filter(x => x.rolle === 'raum' && x.tauglich)) {
     const datei = `-${wort(b.src.split('?')[0].split('/').pop().replace(/\.\w+$/, ''))}-`;
@@ -33,7 +31,7 @@ export function raumbilderMitFarbe(feed) {
     // "Sand" steckt auch in "Sand Hell": der laengste passende Name gewinnt.
     const laenge = Math.max(...treffer.map(f => String(f ?? '').length));
     treffer = treffer.filter(f => String(f ?? '').length === laenge);
-    if (treffer.length === 1) aus.push({ src: b.src, farbe: treffer[0], varianten: feed.variants.filter(v => farbeVon(v) === treffer[0] && v.available) });
+    if (treffer.length === 1) aus.push({ src: b.src, farbe: treffer[0], varianten: feed.variants.filter(v => farbeVon(feed, v) === treffer[0] && v.available) });
   }
   return aus;
 }
@@ -71,23 +69,31 @@ export async function erstelleRaumpreis(db, { feed, raum, farbe = null, formate 
   const live = await produktLive(feed.handle, { holen });
   if (live.zustand !== 'aktiv') throw new RaumpreisFehler('Das Produkt ist nicht mehr im Shop');
   if ((live.produkt.tags ?? []).some(t => String(t).toLowerCase() === 'auslauf')) throw new RaumpreisFehler('Auslaufware wird nicht beworben');
-  const varianten = bilder[0].varianten.map(v => String(v.id));
-  const { boden, ergebnis } = guenstigsterRaumpreis({ raum, boeden: boedenAusProdukt(live.produkt, varianten), ...q, jetzt });
+  // Wie bei den Kandidaten: die erste Farbe mit Raumbild, fuer die sich ein Raumpreis rechnen laesst.
+  let gewaehlt = null; let grund = null;
+  for (const b of bilder) {
+    try { gewaehlt = { bild: b, ...guenstigsterRaumpreis({ raum, boeden: boedenAusProdukt(live.produkt, b.farbe), ...q, jetzt }) }; break; } catch (e) {
+      if (!(e instanceof RaumpreisFehler)) throw e;
+      grund ??= e;
+    }
+  }
+  if (!gewaehlt) throw grund;
+  const { bild, boden, ergebnis } = gewaehlt;
 
   const p = normalisiere(feed);
-  const titel = [kurzTitel(feed.title), farbName(bilder[0].farbe)].filter(Boolean).join(', ');
+  const titel = [kurzTitel(feed.title), farbName(bild.farbe)].filter(Boolean).join(', ');
   const { id } = db.inhaltAnlegen({
     quelle: 'shopify', typ: 'raumpreis', titel: `Raumpreis: ${titel}, ${raumText(raum)}`, einwilligung: true, eingereicht_von: von, punkte: 60,
     produkt_handle: feed.handle, produkt_titel: feed.title, bodenart: feed.product_type,
     schluessel: `raumpreis:${feed.handle}:${boden.id}:${raum.breiteM}x${raum.laengeM}:${jetzt.toISOString().slice(0, 10)}`,
-    daten: { url: p.url, gruppe: feed.product_type, familie: p.familie, familienName: p.familienName, produkte: [feed.handle], raum, varianten, ergebnis },
+    daten: { url: p.url, gruppe: feed.product_type, familie: p.familie, familienName: p.familienName, produkte: [feed.handle], raum, farbe: bild.farbe, ergebnis },
   });
   if (db.inhalt(id).status === INHALT_STATUS.NEU) db.inhaltAendern(id, { status: INHALT_STATUS.IN_PRUEFUNG });
   const beitraege = [];
   for (const format of formate) {
     beitraege.push(await erstelleEntwurf(db, {
       inhaltId: id, format, von, text: raumpreisText({ raum, ergebnis, titel, preisM2: boden.preisM2 }),
-      folien: [{ vorlage: 'raumpreis', daten: raumpreisBild({ raum, ergebnis, bild: { quelle: bilder[0].src }, titel, typ: null, preisM2: boden.preisM2, jetzt }) }],
+      folien: [{ vorlage: 'raumpreis', daten: raumpreisBild({ raum, ergebnis, bild: { quelle: bild.src }, titel, typ: null, preisM2: boden.preisM2, jetzt }) }],
     }, { rendere, szene, dir, env }));
   }
   return { inhaltId: id, ergebnis, beitraege };

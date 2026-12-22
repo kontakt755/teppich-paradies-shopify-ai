@@ -3,7 +3,7 @@
 // falsche Zahlen, eine angekuendigte Farbe ohne Bild.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { shopAbgleich } from '../lib/ablauf.mjs';
+import { planeOffene, shopAbgleich } from '../lib/ablauf.mjs';
 import { anlassFamilien, gleichesBild, neueFarbeGezeigt, quellBilder, szenenSchluessel, zahlenAmBautag, zahlenAusText, zahlenImText } from '../lib/doppelungen.mjs';
 import { plane } from '../lib/planer.mjs';
 import { findeKandidaten, serienBeschriftung } from '../lib/produkt-auswahl.mjs';
@@ -180,4 +180,17 @@ test('Dieselbe Szene mit anderem Boden (Aurelia, Azurella, Barena, Bordana): erk
   const { id } = db.inhaltAnlegen({ quelle: 'shopify', typ: 'raumidee', titel: 'Aurelia Wohnteppich', produkt_handle: 'aurelia', daten: { bilder: [{ src: 'https://cdn.shopify.com/aurelia-raum.jpg?v=1' }], gruppe: 'Wohnteppich', produkte: ['aurelia'] } });
   const b = await erstelleEntwurf(db, { inhaltId: id, format: 'story' }, { rendere: scheinRendern, szene: () => zimmer((x, y) => 128 + 90 * Math.sin(x * 1.3 + y * 0.7)), dir, env: {} });
   assert.deepEqual(quellBilder(b, db.inhalt(id)), ['aurelia-raum.jpg', a]);
+});
+
+test('Die Motivsperre sieht auch, was vor drei Wochen erschienen ist', (t) => {
+  const jetzt = new Date(2026, 9, 21, 8, 0); const db = testDb(t, () => jetzt); const szene = 'szene:0123456789abcdef0123456789abcdef';
+  const beitrag = (titel, felder) => {
+    const { id } = db.inhaltAnlegen({ quelle: 'shopify', typ: 'raumidee', titel, produkt_handle: titel, daten: {} });
+    return db.beitragAnlegen({ inhalt_id: id, format: 'feed', plattformen: ['instagram'], text: 'x', medien: [{ pfad: 'x.jpg', art: 'bild', bilder: [`${titel}.jpg`], szene }], ...felder });
+  };
+  const alt = beitrag('aurelia', { geplant_am: new Date(2026, 9, 1, 18).toISOString() });
+  db.beitragAendern(alt, { status: 'GEPLANT' }); db.beitragAendern(alt, { status: 'IN_ARBEIT' }); db.beitragAendern(alt, { status: 'VEROEFFENTLICHT', veroeffentlicht_am: new Date(2026, 9, 1, 18).toISOString() });
+  const neu = beitrag('azurella', {});
+  planeOffene(db, { jetzt, dir: tmpDir(t) });
+  assert.ok(new Date(db.beitrag(neu).geplant_am) >= new Date(2026, 9, 29, 18), `geplant fuer ${db.beitrag(neu).geplant_am}`);
 });

@@ -66,7 +66,8 @@ export const RASTER = Object.freeze({
     { tag: 4, zeit: '12:00' }, { tag: 5, zeit: '12:00' },
   ],
   maxBeitraegeJeWoche: 3,
-  maxAngeboteJeWoche: 1,
+  // Hoechstens so viele Themen je Woche, Beitraege und Storys zusammen; Beitrag und Story zum selben Inhalt zaehlen einmal.
+  jeWoche: { angebot: 1, raumpreis: 1, produkt_reel: 1, frage: 1 },
 });
 
 /** Meta Graph API. Version bewusst einstellbar - Meta schaltet alte Versionen nach rund zwei Jahren ab. */

@@ -15,6 +15,7 @@ import { autoFreigabeMoeglich, pruefe } from './freigabe.mjs';
 import { INHALT_STATUS, PLATTFORMEN } from './status.mjs';
 import { grundtext, hashtags, pruefeText, shopLink } from './texte.mjs';
 import { baueReel, clipsVon, reelReihenfolge, videoDauerMs } from './reel.mjs';
+import { euroText } from './raumpreis.mjs';
 import { RenderFehler } from './rendern.mjs';
 import { baue, dezenterFilter } from './vorlagen.mjs';
 import { BETRIEB } from './konfig.mjs';
@@ -186,7 +187,7 @@ function loeseAuf(wert, medienNachId, inhalt, quellen, dir, bilder = new Set()) 
     if (m.datenschutz === 'bedenken') throw new WerkstattFehler(`Medium ${m.id} hat Datenschutz-Bedenken und darf nicht verwendet werden`);
     quellen.add(m.id);
     bilder.add(mediumSchluessel(m));
-    const { medium, ...rest } = wert;
+    const { medium, quelle: _fremd, ...rest } = wert;   // die Datei kommt immer vom gesichteten Medium
     return {
       quelle: m.pfad ? medienPfad(m.pfad, dir) : m.url,
       // Korrektur nur fuer eigene Fotos und nur die Helligkeit - Herstellerbilder bleiben unberuehrt.
@@ -240,11 +241,19 @@ export async function erstelleEntwurf(db, { inhaltId, format = null, folien = nu
     const daten = loeseAuf(folie.daten, medienNachId, inhalt, quellen, dir, bilder);
     // Die Einzelbilder eines Reels ('rahmen') werden nie selbst veroeffentlicht, nur geschnitten.
     const datei = path.join(ordner, `${reel ? 'rahmen-' : ''}${String(i + 1).padStart(2, '0')}.jpg`);
-    if (folie.vorlage === 'clip') {
-      if (!reel) throw new WerkstattFehler('Die Vorlage clip gibt es nur im Reel');
-      if (medienNachId.get(Number(folie.daten?.clip?.medium))?.art !== 'video') throw new WerkstattFehler('Die Vorlage clip braucht ein Video des Inhalts: "clip": {"medium": <id>}');
+    // Clips gehen nur ueber ein gesichtetes Video dieses Inhalts in den Schnitt - nie ueber einen freien Pfad.
+    let clip = null;
+    if (folie.vorlage === 'clip' || folie.daten?.clip !== undefined) {
+      if (!reel || folie.vorlage !== 'clip') throw new WerkstattFehler('Ein Videoclip geht nur im Reel und nur mit der Vorlage clip');
+      const video = clipsVon(medien).find(m => m.id === Number(folie.daten?.clip?.medium));
+      if (!video) throw new WerkstattFehler('Die Vorlage clip braucht ein gesichtetes Video des Inhalts (Datenschutz ok): "clip": {"medium": <id>}');
+      clip = medienPfad(video.pfad, dir);
     }
-    auftraege.push({ ...baue(folie.vorlage, daten, groesse), datei, clip: daten?.clip?.quelle ?? null });
+    // Ein Gesamtpreis steht nur im Bild, wenn raumpreis.mjs ihn fuer genau diesen Inhalt gerechnet hat.
+    if ((folie.vorlage === 'raumpreis' || daten?.raumpreis !== undefined) && (folie.vorlage !== 'raumpreis' || inhalt.typ !== 'raumpreis' || daten?.raumpreis !== euroText(inhalt.daten?.ergebnis?.preis ?? 0))) {
+      throw new WerkstattFehler('Einen Raumpreis baut nur der Befehl raumpreis – nie von Hand in einen Bauplan schreiben');
+    }
+    auftraege.push({ ...baue(folie.vorlage, daten, groesse), datei, clip });
     // Nur das Titelbild vom Shop: dort kommt dasselbe Zimmer mit wechselndem Boden vor.
     const titelbild = i === 0 && szene && /^https:/.test(daten?.bild?.quelle ?? '') ? szenenSchluessel(szene(daten.bild.quelle)) : null;
     // bilder: Quellbilder fuer die Bildruhe des Planers; preis/preisAlt: was im Bild steht, damit der

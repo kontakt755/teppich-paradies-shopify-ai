@@ -129,8 +129,9 @@ export function raumpreis({ raum, boden, lexware, service, jetzt = new Date(), r
   let erg = genau; let laengeCm = Math.round(noetigM * 100);
   if (!erg.aktion.gilt || shopBoden(erg) < service.schwelle) {
     // Auffuellen: so viel laenger zuschneiden, dass die Schwelle im Shop und in Lexware erreicht ist.
-    laengeCm = Math.max(laengeCm, Math.floor((service.schwelle / boden.preisM2 / boden.rollenbreiteM) * 100));
-    do { laengeCm += 1; erg = rechne({ laengeM: laengeCm / 100 }); } while (!erg.aktion.gilt || shopBoden(erg) < service.schwelle);
+    laengeCm = Math.max(laengeCm, Math.ceil((service.schwelle / boden.preisM2 / boden.rollenbreiteM) * 100 - 1e-6));
+    erg = rechne({ laengeM: laengeCm / 100 });
+    while (!erg.aktion.gilt || shopBoden(erg) < service.schwelle) { laengeCm += 1; erg = rechne({ laengeM: laengeCm / 100 }); }
   }
 
   const mg = erg.positionen.find(p => p.artikel.nr === 'MG-010');
@@ -185,10 +186,18 @@ export function rollenbreite(variante) {
   return cm > 0 ? cm / 100 : null;
 }
 
-/** Boden-Angaben der bestellbaren Varianten (alle Breiten einer Farbe) aus /products/<handle>.js, Preise in Cent. */
-export function boedenAusProdukt(produkt, variantenIds) {
-  const ids = new Set(variantenIds.map(String));
-  const boeden = (produkt?.variants ?? []).filter(v => ids.has(String(v.id)) && v.available)
+/** Farbe einer Variante, null ohne Farboption - gilt fuer den Produktfeed und fuer /products/<handle>.js. */
+export function farbeVon(produkt, variante) {
+  const i = (produkt?.options ?? []).findIndex(o => /^(farbe|dekor|design)$/i.test(o?.name ?? ''));
+  return i < 0 ? null : variante[`option${produkt.options[i].position ?? i + 1}`] ?? null;
+}
+
+/**
+ * Boden-Angaben aller jetzt bestellbaren Breiten einer Farbe aus /products/<handle>.js, Preise in Cent.
+ * Immer ueber die Farbe, nicht ueber gemerkte Varianten: kommt eine guenstigere Breite wieder herein, zaehlt sie mit.
+ */
+export function boedenAusProdukt(produkt, farbe) {
+  const boeden = (produkt?.variants ?? []).filter(v => v.available && farbeVon(produkt, v) === farbe)
     .map(v => ({ id: String(v.id), typ: produkt.type, preisM2: v.price / 100, rollenbreiteM: rollenbreite(v), reduziert: Number(v.compare_at_price) > Number(v.price) }));
   if (!boeden.length) throw new RaumpreisFehler('Die gezeigte Farbe ist im Shop nicht mehr bestellbar');
   return boeden;
@@ -227,7 +236,7 @@ export function raumpreisText({ raum, ergebnis, titel, preisM2 }) {
 export function pruefeRaumpreis({ daten, produkt, texte = '', gedruckt = null, jetzt = new Date(), laden = {} }) {
   try {
     const lexware = laden.lexware ?? ladeLexwarePreise({ jetzt });
-    const { ergebnis: neu } = guenstigsterRaumpreis({ raum: daten.raum, boeden: boedenAusProdukt(produkt, daten.varianten ?? []), lexware, service: laden.service ?? ladeServicePreise(), jetzt });
+    const { ergebnis: neu } = guenstigsterRaumpreis({ raum: daten.raum, boeden: boedenAusProdukt(produkt, daten.farbe ?? null), lexware, service: laden.service ?? ladeServicePreise(), jetzt });
     const sperren = [];
     if (gedruckt !== euroText(neu.preis)) sperren.push(`Raumpreis im Bild ${gedruckt ?? 'fehlt'}, gerechnet sind es jetzt ${euroText(neu.preis)}`);
     const erlaubt = new Set([neu.preis, neu.boden, neu.bodenGenau, neu.materialReinigung, neu.schwelle].map(euroText));

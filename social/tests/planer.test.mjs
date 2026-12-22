@@ -59,6 +59,17 @@ test('Storys wechseln das Thema, solange es Auswahl gibt', () => {
   assert.deepEqual([...plan].sort((x, y) => x[1] - y[1]).map(([id]) => id), [1, 3, 2, 4]);
 });
 
+test('Wochengrenzen: ein Raumpreis, ein Produkt-Reel, eine Frage - Story zum selben Inhalt zaehlt nicht doppelt', () => {
+  const raum = (id, inhalt, format) => b(id, 'raumpreis', { inhalt, format, quelle: 'shopify' });
+  const plan = plane({ offen: [raum(1, 10, 'feed'), raum(2, 10, 'story'), raum(3, 11, 'story'), b(4, 'raumidee', { inhalt: 12, format: 'story', vorlage: 'frage' }), b(5, 'raumidee', { inhalt: 13, format: 'story', vorlage: 'frage' })], jetzt: JETZT });
+  assert.equal(woche(plan.get(1)), woche(plan.get(2)), 'Beitrag und Story zum selben Raum duerfen in eine Woche');
+  assert.notEqual(woche(plan.get(3)), woche(plan.get(1)));
+  assert.notEqual(woche(plan.get(4)), woche(plan.get(5)));
+  const reel = (id) => b(id, 'produkt_reel', { inhalt: id, format: 'reel' });
+  const reels = plane({ offen: [reel(1), reel(2)], belegt: [{ geplantAm: new Date(2026, 8, 29, 18).toISOString(), typ: 'produkt_reel', format: 'reel', inhalt: 9 }], jetzt: JETZT });
+  assert.deepEqual([1, 2].map(id => woche(reels.get(id))), ['2026-W41', '2026-W42'], 'diese Woche ist das Produkt-Reel schon erschienen');
+});
+
 test('Reels gehen vor: sie erreichen Leute, die uns noch nicht folgen', () => {
   const plan = plane({ offen: [b(1, 'raumidee', { punkte: 60 }), b(2, 'produkt_reel', { punkte: 50, format: 'reel' })], jetzt: JETZT });
   assert.ok(plan.get(2) < plan.get(1));

@@ -9,6 +9,7 @@ import { pruefeBeitragLive } from '../lib/live-pruefung.mjs';
 import { guenstigsterRaumpreis, ladeLexwarePreise, ladeServicePreise, leseRaum, raumpreis, RaumpreisFehler, raumpreisText } from '../lib/raumpreis.mjs';
 import { erstelleRaumpreis, raumbilderMitFarbe, raumpreisKandidaten } from '../lib/raumpreis-entwurf.mjs';
 import { pruefeText } from '../lib/texte.mjs';
+import { erstelleEntwurf } from '../lib/werkstatt.mjs';
 import { feedProdukt, scheinRendern, scheinShop, testDb, tmpDir } from './_hilfe.mjs';
 
 const JETZT = new Date('2026-12-22T08:00:00Z');
@@ -35,6 +36,11 @@ test('Knapp darunter wird auf 649 € aufgefuellt statt Verlegung und Anfahrt zu
   assert.equal(e.bodenGenau, 622.2);
   assert.ok(e.boden >= 649 && e.boden < 651, `Boden ${e.boden}`); assert.equal(e.preis, 720);
   assert.ok(e.aufgefuelltM > 0 && e.einzeln > 780, 'einzeln waeren es 622,20 + 179 + 39');
+});
+
+test('Trifft der Zuschnitt die Grenze genau, kommt kein Zentimeter dazu', () => {
+  const e = rechne('4x4,8', teppich(32.45));   // 4,90 m noetig, 5,00 m sind genau 649,00 €
+  assert.equal(e.boden, 649); assert.equal(e.zuschnitt.laengeM, 5);
 });
 
 test('Kein Raumpreis, wo der einzelne Weg guenstiger ist, bei reduzierter Ware und mit Naht', () => {
@@ -94,7 +100,8 @@ const FEED = feedProdukt({
   images: [bild('muster-teppichboden-sand-hell-raumbild')],
   variants: [{ id: 1, title: 'Sand (1) / 400 cm', option1: 'Sand (1)', price: '45.00', compare_at_price: null, available: true }, { id: 2, title: 'Sand Hell (2) / 400 cm', option1: 'Sand Hell (2)', price: '30.50', compare_at_price: null, available: true }],
 });
-const shop = (cent, extra = {}) => scheinShop({ 'muster-teppichboden': { preis: cent, ...extra, varianten: [{ id: 2, title: 'Sand Hell (2) / 400 cm', price: cent, compare_at_price: null, available: true, ...extra.variante }] } });
+const variante = (id, breite, price, extra = {}) => ({ id, title: `Sand Hell (2) / ${breite} cm`, option1: 'Sand Hell (2)', price, compare_at_price: null, available: true, ...extra });
+const shop = (cent, { variante: v = {}, dazu = [] } = {}) => scheinShop({ 'muster-teppichboden': { preis: cent, farben: ['Sand (1)', 'Sand Hell (2)'], varianten: [variante(2, 400, cent, v), { ...variante(1, 400, 1000), option1: 'Sand (1)' }, ...dazu] } });
 
 test('Die berechnete Farbe ist die auf dem Raumbild; ohne klare Farbe kein Beitrag', () => {
   const [b] = raumbilderMitFarbe(FEED);
@@ -116,5 +123,28 @@ test('Entwurf: wartet auf einen Menschen und wird vor dem Posten neu gerechnet',
   assert.match((await live(shop(1990))).join(), /günstiger/);
   assert.match((await live(shop(3050, { variante: { compare_at_price: 3990 } }))).join(), /Reduzierte Ware/);
   assert.match((await live(shop(3050, { variante: { available: false } }))).join(), /nicht mehr bestellbar/);
+  // Wieder lieferbar, aber beim Entwurf nicht dabei: die 5-m-Rolle ist jetzt billiger - einzeln waere guenstiger.
+  assert.match((await live(shop(3050, { dazu: [variante(3, 500, 1500)] }))).join(), /günstiger/);
   assert.match((await live(shop(3050), { text: `${beitrag.text}\n\nJetzt nur 599 €.` })).join(), /599 €.*passt nicht/);
+});
+
+test('Zeigt das erste Raumbild eine Farbe ohne Raumpreis, nimmt der Entwurf dieselbe wie die Kandidatenliste', async (t) => {
+  const feed = { ...FEED, images: [bild('muster-teppichboden-sand-1-raumbild', [1]), bild('muster-teppichboden-sand-hell-raumbild', [2])], variants: [{ ...FEED.variants[0], price: '10.00' }, FEED.variants[1]] };
+  const raum = leseRaum('4x5', 'Schlafzimmer');
+  const [k] = raumpreisKandidaten({ feed: [feed], raum, jetzt: JETZT, quellen: Q });
+  const opt = { rendere: scheinRendern, dir: tmpDir(t), env: {}, jetzt: JETZT, quellen: Q, holen: shop(3050).holen };
+  const db = testDb(t, () => JETZT);
+  const r = await erstelleRaumpreis(db, { feed, raum }, opt);
+  assert.equal(k.farbe, 'Sand Hell (2)'); assert.equal(db.inhalt(r.inhaltId).daten.farbe, k.farbe);
+  await assert.rejects(erstelleRaumpreis(db, { feed, raum, farbe: 'Sand' }, opt), /günstiger/, 'ausdruecklich gewaehlte Farbe wird nicht still getauscht');
+});
+
+test('Ein Gesamtpreis laesst sich nicht von Hand in einen Bauplan schreiben', async (t) => {
+  const db = testDb(t, () => JETZT); const opt = { rendere: scheinRendern, dir: tmpDir(t), env: { SOCIAL_AUTO_FREIGABE: '2' } };
+  const daten = { bild: { quelle: 'https://cdn.shopify.com/a.jpg' }, kicker: 'Wohnzimmer', raumpreis: '199 €', titel: 'x', fuss: '' };
+  const text = 'Ein ruhiger Boden für Wohnzimmer und Flur. Muster bekommen Sie kostenlos über den Shop.';
+  const { id } = db.inhaltAnlegen({ quelle: 'shopify', typ: 'raumidee', titel: 'x', produkt_handle: 'muster-teppichboden', einwilligung: true, daten: { produkte: ['muster-teppichboden'] } });
+  for (const vorlage of ['raumpreis', 'produkt']) await assert.rejects(erstelleEntwurf(db, { inhaltId: id, format: 'story', text, folien: [{ vorlage, daten }] }, opt), /nur der Befehl raumpreis/);
+  const r = await erstelleRaumpreis(db, { feed: FEED, raum: leseRaum('4x5', 'Flur') }, { ...opt, jetzt: JETZT, quellen: Q, holen: shop(3050).holen });
+  await assert.rejects(erstelleEntwurf(db, { inhaltId: r.inhaltId, format: 'story', text, folien: [{ vorlage: 'raumpreis', daten }] }, opt), /nur der Befehl raumpreis/, 'auch nicht mit falschem Betrag');
 });
