@@ -161,7 +161,7 @@ if (typeof document !== 'undefined') (function () {
       mehr.hidden = alleZeigen || treffer.length <= ZUERST;
       mehr.textContent = 'Alle ' + treffer.length + ' passenden Reste zeigen';
       q('[data-rf-anzahl]').textContent = (treffer.length === 1 ? '1 Restrolle reicht' : treffer.length + ' Restrollen reichen') +
-        ' für ' + mass.b + ' × ' + mass.l + ' cm';
+        ' für ' + (mass.b + ' × ' + mass.l + ' cm').replace(/ /g, '\u00a0');
       q('[data-rf-wahl]').hidden = !alle.length;
       q('[data-rf-leer]').hidden = treffer.length > 0;
       var hinweis = q('[data-rf-hinweis]');
