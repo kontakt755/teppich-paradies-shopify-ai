@@ -92,7 +92,7 @@ import {
 import { bestellliste } from '../operations/lib/bestellliste.mjs';
 import { warnungenAnhaengen, bestellWarnung, leseEkListe, leseLieferkosten } from '../operations/lib/bestellwarnung.mjs';
 import { kaufArt, gewinnJeKauf, monatsKopf, monatsVorschlaege, musterJeMonat, berlinTag, preisIndex, preisKontrolleKaeufe, preisKontrolleSortiment, KANTE_REFERENZ, fuerRolle as onlineshopFuerRolle, darfOnlineshop, ZIEL_ROHERTRAG } from '../operations/lib/onlineshop-gewinn.mjs';
-import { leseWartende, setzeWartend, hebeWartendAuf, markiereWartende, BestellWartenFehler } from '../operations/lib/bestell-warten.mjs';
+import { leseWartende, setzeWartend, hebeWartendAuf, markiereWartende, BestellWartenFehler, bestellWartenPfad } from '../operations/lib/bestell-warten.mjs';
 import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, kettlerBestellmass, bestellmassFuerAuswahl, zuschnittAusGruppenmass, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
 import { markiereGlsPaket } from '../operations/lib/gls-paket.mjs';
 import {
@@ -236,11 +236,63 @@ const KUNDEN_FILTER = Object.freeze(['', 'in_arbeit', 'fertig', 'rueckruf_offen'
 
 /** Laedt und bereitet orders.json auf (dieselbe Logik wie einkaufBestellungen()); null wenn nicht vorhanden/kaputt. */
 function ladeBestellModell(dir) {
-  const file = path.join(dir, 'bestelluebersicht', 'orders.json');
-  const daten = readJsonIfExists(file);
-  if (!daten) return null;
-  try { return bereiteBestellModell(daten, dir, new Date()); }
-  catch { return null; }
+  return bestellModellGeteilt(dir, new Date()).modell;
+}
+
+/**
+ * Bestellmodell je Privatordner, solange sich seine Eingaben nicht aendern.
+ *
+ * Bis 22.12.2026 baute JEDER Aufruf das Modell neu: orders.json (rund 7 MB) lesen, zerlegen, noch einmal als Text
+ * schreiben und zerlegen, kopieren und zweimal aufbereiten - rund 0,35 s Rechenzeit, synchron auf dem Hauptthread.
+ * Die Minutentakte des Dienstes und jede Bestellansicht riefen das mehrfach hintereinander auf; war der Rechner
+ * ausgelastet, kam der Dienst aus dem Rechnen nicht mehr heraus und beantwortete minutenlang keine Anfrage.
+ *
+ * Der Schluessel ist der INHALT der Eingabedateien (nicht Groesse und Zeit: zwei Schreibvorgaenge im selben
+ * Zeittakt des Dateisystems saehen sonst gleich aus) plus die Minute von `jetzt` (Alter und Fristen im Modell).
+ * Wer eine weitere Datei in bereiteBestellModell liest, traegt sie in modellEingaben ein - sonst zeigt das Modell
+ * deren Aenderung bis zu eine Minute zu spaet.
+ *
+ * Das Modell wird zwischen Aufrufen geteilt und ist deshalb eingefroren: wer es aendern will, baut eine Kopie
+ * der Stelle (`{ ...auftrag }`), sonst wirft die Zuweisung - in den Tests, nicht erst still im Betrieb.
+ */
+const modellSpeicher = new Map();
+const MODELL_SPEICHER_MAX = 2;
+const modellEingaben = dir => [
+  path.join(dir, 'bestelluebersicht', 'orders.json'),
+  musterherkunftPfad(dir), musterlagerPfad(dir), auftragsstatusPfad(dir), lagerwarePfad(dir), stammdatenPfad(dir), bestellWartenPfad(dir),
+];
+
+function tiefEinfrieren(wert) {
+  if (wert === null || typeof wert !== 'object' || Object.isFrozen(wert)) return wert;
+  Object.freeze(wert);
+  for (const k of Reflect.ownKeys(wert)) tiefEinfrieren(wert[k]);
+  return wert;
+}
+
+/** @returns {{daten: object|null, modell: object|null, fehler: Error|null}} wirft nie */
+function bestellModellGeteilt(dir, jetzt) {
+  const ordersDatei = path.join(dir, 'bestelluebersicht', 'orders.json');
+  const hash = createHash('sha1');
+  for (const f of modellEingaben(dir)) {
+    try { hash.update(fs.readFileSync(f)); } catch (e) { hash.update(`[${e?.code || 'fehler'}]`); }
+    hash.update('\0');
+  }
+  // Lexikon (rund 27 MB): readJsonGecacht haelt es schon vor; ein neuer Export ist ein neues Objekt.
+  let lexikon = null;
+  try { lexikon = readJsonGecacht(path.join(dir, 'lexikon', 'produkte.json')); } catch { /* wie in bereiteBestellModell: ohne Lexikon kein GLS-Vorschlag */ }
+  const marke = hash.digest('hex');
+  const platz = `${dir}|${Math.floor(jetzt.getTime() / 60_000)}`;
+  const treffer = modellSpeicher.get(platz);
+  if (treffer && treffer.marke === marke && treffer.lexikon === lexikon) return { daten: treffer.daten, modell: treffer.modell, fehler: null };
+  const daten = readJsonIfExists(ordersDatei);
+  if (!daten) return { daten: null, modell: null, fehler: null };
+  let modell;
+  try { modell = bereiteBestellModell(daten, dir, jetzt); } catch (fehler) { return { daten, modell: null, fehler }; }
+  tiefEinfrieren(modell);
+  modellSpeicher.delete(platz);
+  modellSpeicher.set(platz, { marke, lexikon, daten, modell });
+  while (modellSpeicher.size > MODELL_SPEICHER_MAX) modellSpeicher.delete(modellSpeicher.keys().next().value);
+  return { daten, modell, fehler: null };
 }
 
 /**
@@ -1686,13 +1738,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const dir = privatDirPath || privatDir();
       shopifyAbgleichen(dir);
       const file = path.join(dir, 'bestelluebersicht', 'orders.json');
-      const daten = readJsonIfExists(file);
-      if (!daten) return { verfuegbar: false, quelle: file, hinweis: 'orders.json fehlt - siehe operations/lib/bestelluebersicht.mjs bzw. den Export-Lauf dafuer.' };
-      let modell;
       // Der Export der Admin API liegt als {data:{orders:{nodes}}} vor;
-      // ladeExport bringt beide Formen auf {orders, quellvarianten}.
-      try { modell = bereiteBestellModell(daten, dir, now()); }
-      catch (e) { return { verfuegbar: false, quelle: file, hinweis: `orders.json konnte nicht ausgewertet werden: ${e.message}` }; }
+      // ladeExport bringt beide Formen auf {orders, quellvarianten}. Geteiltes Modell: nur lesen.
+      const { daten, modell, fehler } = bestellModellGeteilt(dir, now());
+      if (!daten) return { verfuegbar: false, quelle: file, hinweis: 'orders.json fehlt - siehe operations/lib/bestelluebersicht.mjs bzw. den Export-Lauf dafuer.' };
+      if (fehler) return { verfuegbar: false, quelle: file, hinweis: `orders.json konnte nicht ausgewertet werden: ${fehler.message}` };
       // "Kunde informiert" je Auftrag (Einkauf "Je Auftrag") - aus dem Auftragsverlauf, nur lesend.
       const verlauf = leseVerlauf(auftragsverlaufPfad(dir));
       const kundeInformiert = {};
@@ -3621,14 +3671,15 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const dir = privatDirPath || privatDir();
       const stammdaten = leseStammdaten(stammdatenPfad(dir));
       const ordersDatei = path.join(dir, 'bestelluebersicht', 'orders.json');
-      const daten = musterDaten ?? readJsonIfExists(ordersDatei);
+      // Ohne mitgegebene Daten das geteilte Modell (bestellModellGeteilt): es wird nur neu gebaut, wenn sich eine Eingabe aendert.
+      let daten = musterDaten;
       let modell = null;
+      let fehler = null;
+      if (musterDaten) { try { modell = bereiteBestellModell(musterDaten, dir, now()); } catch (e) { fehler = e; } }
+      else ({ daten, modell, fehler } = bestellModellGeteilt(dir, now()));
       let hinweis = null;
       if (!daten) hinweis = leseFehler(ordersDatei) || 'orders.json fehlt - Bestelldaten noch nicht exportiert (npm run daten:aktualisieren).';
-      else {
-        try { modell = bereiteBestellModell(daten, dir, now()); }
-        catch (e) { hinweis = `orders.json konnte nicht ausgewertet werden: ${e.message}`; }
-      }
+      else if (fehler) hinweis = `orders.json konnte nicht ausgewertet werden: ${fehler.message}`;
       return {
         modell, hinweis, stammdaten,
         // Der bisherige Loader normalisiert fehlende GraphQL-nodes zu []. Fuer Belege
