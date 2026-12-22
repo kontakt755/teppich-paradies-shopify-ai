@@ -1,16 +1,16 @@
 {
   "_comment": "Einzige Quelle fuer Theme-IDs. Nirgends sonst darf eine Theme-ID als Fakt in Prosa stehen - qa/run-live-theme-guard.mjs erzwingt das. Nach jedem Theme-Wechsel hier aktualisieren, dann faellt der Guard wieder gruen aus.",
   "live": {
-    "themeId": "204438208846",
-    "name": "preview-main-2026-09-15",
-    "verifiedAt": "2026-12-22T14:05:49.000Z",
-    "verifiedBy": "Shopify Admin API: live nach workflow:live von main 673a33a87 (PR #3342 Startseite Teppich nach Mass, #3371, #3364, #3368, #3384). Oeffentlicher Shop ohne Preview-Parameter geprueft."
-  },
-  "preview": {
     "themeId": "204436144462",
     "name": "Kopie von preview-main-2026-09-04",
-    "verifiedAt": "2026-12-22T14:05:49.000Z",
-    "verifiedBy": "Shopify Admin API: unpublished nach workflow:live von main 673a33a87 (PR #3342 Startseite Teppich nach Mass, #3371, #3364, #3368, #3384)."
+    "verifiedAt": "2026-12-22T14:34:36.000Z",
+    "verifiedBy": "Shopify Admin API: live nach workflow:live von main 1278cf126 (PR #3387 SEO-Reste, #3391 Silvester-Banner, #3399 PVC-Boden Meterware, #3402 Teppichleisten-Vorlage). Oeffentlicher Shop ohne Preview-Parameter geprueft."
+  },
+  "preview": {
+    "themeId": "204438208846",
+    "name": "preview-main-2026-09-15",
+    "verifiedAt": "2026-12-22T14:34:36.000Z",
+    "verifiedBy": "Shopify Admin API: unpublished nach workflow:live von main 1278cf126 (PR #3387 SEO-Reste, #3391 Silvester-Banner, #3399 PVC-Boden Meterware, #3402 Teppichleisten-Vorlage)."
   },
   "fallback": {
     "themeId": "206590509390",
