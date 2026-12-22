@@ -3,14 +3,14 @@
   "live": {
     "themeId": "204438208846",
     "name": "preview-main-2026-09-15",
-    "verifiedAt": "2026-12-22T17:35:11.000Z",
-    "verifiedBy": "Shopify Admin API: live nach workflow:live von main d90782c36 (PR #3412 Saison-Banner friert den Tab nicht mehr ein). Oeffentlicher Shop ohne Preview-Parameter geprueft."
+    "verifiedAt": "2026-12-22T19:47:04.000Z",
+    "verifiedBy": "Shopify Admin API: live nach workflow:live von main 44642d5c9 (PR #3373 Ratgeber-Heft, PR #3415 Links, PR #3417 Startbilder; davor e55a0fda9 mit PR #3416). Oeffentlicher Shop ohne Preview-Parameter geprueft."
   },
   "preview": {
     "themeId": "204436144462",
     "name": "Kopie von preview-main-2026-09-04",
-    "verifiedAt": "2026-12-22T17:35:11.000Z",
-    "verifiedBy": "Shopify Admin API: unpublished nach workflow:live von main d90782c36 (PR #3412 Saison-Banner friert den Tab nicht mehr ein)."
+    "verifiedAt": "2026-12-22T19:47:04.000Z",
+    "verifiedBy": "Shopify Admin API: unpublished nach workflow:live von main 44642d5c9."
   },
   "fallback": {
     "themeId": "206590509390",
