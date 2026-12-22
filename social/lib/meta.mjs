@@ -173,10 +173,10 @@ export function erstelleClient({ token, pageId, igUserId = null, version = 'v24.
      * Tags ab, geht der Beitrag ohne sie raus - der Container ist noch nicht veroeffentlicht,
      * der zweite Versuch kann also nichts doppelt zeigen.
      */
-    async instagram({ format, text, fotos, videoDatei = null, produktTags = [] }) {
+    async instagram({ format, text, fotos, videoDatei = null, titelbildMs = null, produktTags = [] }) {
       if (!igUserId) throw new MetaFehler('Instagram-Konto nicht verknüpft (META_IG_USER_ID fehlt)', { zugang: true });
       const tags = format === 'story' ? [] : [...new Set(produktTags.map(String))].slice(0, 5);
-      let getaggt = 0; let tagFehler = null;
+      let getaggt = 0; let tagFehler = null; let titelbildFehler = null;
       const mitPosition = () => JSON.stringify(tags.map((product_id, i) => ({ product_id, x: Number(((i + 1) / (tags.length + 1)).toFixed(2)), y: 0.85 })));
       async function anlegen(params, tagWert) {
         if (!tags.length) return graph('POST', `/${igUserId}/media`, params);
@@ -193,7 +193,15 @@ export function erstelleClient({ token, pageId, igUserId = null, version = 'v24.
       let container;
       if (format === 'reel') {
         if (!videoDatei) throw new MetaFehler('Reel ohne Videodatei');
-        container = await anlegen({ media_type: 'REELS', upload_type: 'resumable', caption: text }, JSON.stringify(tags.map(product_id => ({ product_id }))));
+        const titelbild = Number.isInteger(titelbildMs) && titelbildMs > 0 ? { thumb_offset: String(titelbildMs) } : {};
+        const reel = { media_type: 'REELS', upload_type: 'resumable', caption: text };
+        const reelTags = JSON.stringify(tags.map(product_id => ({ product_id })));
+        try { container = await anlegen({ ...reel, ...titelbild }, reelTags); } catch (e) {
+          // Lehnt Meta nur den Titelbild-Zeitpunkt ab, geht das Reel trotzdem raus (Container ist noch nicht oeffentlich).
+          if (e.zugang || e.voruebergehend || !titelbild.thumb_offset) throw e;
+          titelbildFehler = e.message;
+          container = await anlegen(reel, reelTags);
+        }
         await igVideoHochladen(container, videoDatei);
         // Videos brauchen bei Instagram Minuten; bis zu zehn Minuten warten, dann spaeterer Versuch.
         await igWarte(container.id, { versuche: 120 });
@@ -215,7 +223,7 @@ export function erstelleClient({ token, pageId, igUserId = null, version = 'v24.
       }
       const r = await graph('POST', `/${igUserId}/media_publish`, { creation_id: container.id }, { heikel: true });
       const info = await graph('GET', `/${r.id}`, { fields: 'permalink' }).catch(() => ({}));
-      return { id: r.id, permalink: info.permalink ?? null, ...(tags.length ? { produktTags: getaggt, ...(tagFehler ? { tagFehler } : {}) } : {}) };
+      return { id: r.id, permalink: info.permalink ?? null, ...(tags.length ? { produktTags: getaggt, ...(tagFehler ? { tagFehler } : {}) } : {}), ...(titelbildFehler ? { titelbildFehler } : {}) };
     },
 
     // --- Kennzahlen ------------------------------------------------------
@@ -317,7 +325,7 @@ export async function veroeffentliche(client, { beitrag, dateien, texte, bisher 
       if (plattform === 'facebook') {
         ergebnis.facebook = await client.facebook({ format: beitrag.format, text: texte.facebook, fotos, videoDatei: video?.datei ?? null });
       } else if (plattform === 'instagram') {
-        ergebnis.instagram = await client.instagram({ format: beitrag.format, text: texte.instagram, fotos, videoDatei: video?.datei ?? null, produktTags });
+        ergebnis.instagram = await client.instagram({ format: beitrag.format, text: texte.instagram, fotos, videoDatei: video?.datei ?? null, titelbildMs: video?.titelbildMs ?? null, produktTags });
       }
       // Sofort festhalten, nicht erst am Ende: stirbt der Lauf danach, weiss der naechste, was schon draussen ist.
       merke({ ...ergebnis });

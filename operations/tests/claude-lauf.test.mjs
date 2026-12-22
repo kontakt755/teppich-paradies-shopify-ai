@@ -123,6 +123,24 @@ test('Fehlermeldungen: Stand laufender Meldungen -> genau ein claude-Lauf nur zu
   assert.doesNotMatch(fs.readFileSync(path.join(env.TP_PRIVAT_DIR, 'routinen', 'fehlermeldungen', 'laeufe', protokolle[0]), 'utf8'), /GEHEIM123/, 'Auftragstext steht nicht im Protokoll');
 });
 
+test('Fehlermeldungen: dauerhaft laufender, unveraenderter Eintrag startet nach dem ersten Lauf nichts mehr; neuer Eintrag sofort', async () => {
+  const { env } = umgebung();
+  let starts = 0;
+  let stand = { ...leer, laufend: [{ id: 'F-005', werkbankId: 'F-005' }] };
+  const deps = { env, jetzt: IM_FENSTER, aus: () => {}, melde: () => {}, abgleich: () => stand, einreihen: () => ({ neu: [], dringend: [], offen: 0 }), starte: async () => { starts += 1; return antwort('nichts zu tun – F-005 unverändert'); } };
+  assert.equal(await main(['fehlermeldungen'], deps), 0);
+  assert.equal(starts, 1);
+  assert.deepEqual(liesStatus(env.TP_PRIVAT_DIR, 'fehlermeldungen').letzterStand, ['F-005|F-005|laufend']);
+  const spaeter = h => ({ ...deps, jetzt: new Date(IM_FENSTER.getTime() + h * 3_600_000) });
+  // Neun Stunden spaeter (frueher: zweiter Lauf), Stand gleich: kein Start.
+  assert.equal(await main(['fehlermeldungen'], spaeter(9)), 0);
+  assert.equal(starts, 1);
+  // Echte Aenderung: neuer laufender Eintrag startet sofort, schon 10 Minuten nach dem Lauf.
+  stand = { ...leer, laufend: [{ id: 'F-005', werkbankId: 'F-005' }, { id: 'F-008', werkbankId: 'F-008' }] };
+  assert.equal(await main(['fehlermeldungen'], { ...deps, jetzt: new Date(IM_FENSTER.getTime() + 10 * 60_000) }), 0);
+  assert.equal(starts, 2);
+});
+
 test('Fehlermeldungen --erzwingen: Claude startet auch ohne Arbeit und ausserhalb der Zeit', async () => {
   const { env } = umgebung();
   let starts = 0;

@@ -57,6 +57,7 @@ Alle Befehle stehen im Kopf von `scripts/social.mjs`. Die wichtigsten:
 | `takt` | alle 15 Minuten: Uploads prüfen, Fälliges veröffentlichen |
 | `offen --json` | Arbeitsliste der Redaktion |
 | `entwurf <inhalt>` | Beitrag rendern und in die Freigabe legen |
+| `raumpreis [handle] --raum 4x5` | Preis für den ganzen Raum nach Lexware-Regeln: passende Böden zeigen bzw. Entwurf bauen |
 | `zugang anlegen "Name"` | persönlichen Upload-Link für einen Bodenleger erzeugen (gilt 180 Tage) |
 | `veroeffentlichen --trocken` | zeigen, was der Publisher täte |
 | `meta-pruefen` | Meta-Zugang prüfen |

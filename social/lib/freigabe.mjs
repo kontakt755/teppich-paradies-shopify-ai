@@ -12,7 +12,7 @@
  * nachtraeglich rein und korrigiert). Produkt-Reels (Standbild-Zoom mit Preis) laufen wie
  * "Produkt der Woche" mit, weil der Publisher den Preis im Video direkt vor dem Posten live
  * prueft - aber nur mit echtem Foto und bestandener Schaerfepruefung; ein KI-bearbeitetes oder
- * umgefaerbtes Raumbild sieht immer ein Mensch. Nie automatisch: Angebote (Preisangaben), alles
+ * umgefaerbtes Raumbild sieht immer ein Mensch. Nie automatisch: Angebote und Raumpreise, alles
  * mit Sperre oder einem Hinweis, der einen Menschen braucht.
  */
 
@@ -48,6 +48,7 @@ export function pruefe({ beitrag, inhalt, medien }) {
     else if (inhalt.ort && inhalt.daten?.ortBekannt === false) hinweise.push(`Ort „${inhalt.ort}“ ist nicht in der Ortsliste – bitte Schreibweise prüfen.`);
   }
   if (inhalt.typ === 'angebot') hinweise.push('Angebot mit Preis oder Rabatt – Angaben gegen den Shop prüfen (Preisangabenverordnung).');
+  if (inhalt.typ === 'raumpreis') hinweise.push('Raumpreis – gerechnet wie das Lexware-Angebot (Zuschnitt mit Zugabe, Material und Grobreinigung, Verlege-Aktion); wird direkt vor dem Veröffentlichen neu gerechnet.');
   if (inhalt.typ === 'produkt_reel') {
     const d = inhalt.daten ?? {};
     if (d.pruefung?.ok !== true) sperren.push('Schärfeprüfung des Videos fehlt oder ist nicht bestanden.');

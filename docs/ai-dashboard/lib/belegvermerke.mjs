@@ -2,6 +2,7 @@ import { nummernSchluessel, normalisiere } from './lieferbelege.mjs';
 import { lieferwegVon, kettlerAbholort } from './lieferweg.mjs';
 import { abTerminAusText, saubereAngaben, DIENSTE } from './ab-termin.mjs';
 import { saubereMasse } from './kettel-masspruefung.mjs';
+import { entsammeln } from './sammelbeleg.mjs';
 /**
  * Beleg-gestuetztes Abhaken (Benutzer 04.12.2026, mit Codex und Gemini abgestimmt).
  *
@@ -16,7 +17,8 @@ import { saubereMasse } from './kettel-masspruefung.mjs';
  *   "raus" buchen darf (sichere Versandmeldung oder Rechnung am Versandtag, Lieferziel Kunde vermerkt).
  *
  * Was die Automatik stoppt (dann bleibt alles wie bisher: To-do und Klick): Zuordnung nur als
- * Vorschlag, Sammelbeleg, unbekannter Absender, offener Storno, Teillieferung/Teilrechnung, mehrere
+ * Vorschlag, Sammelbeleg (ausser eine Sammelrechnung mit lesbaren Lieferschein-Bloecken, lib/sammelbeleg.mjs: dann je Block
+ * eine Bestellung, bei Eindeutigkeit nur als Vermerk; gebucht wird daraus nur mit Schalter `sammelBuchen`), unbekannter Absender, offener Storno, Teillieferung/Teilrechnung, mehrere
  * verschiedene Belege derselben Art, eine Position, die nicht auf dem Beleg steht, mehrere Positionen
  * ohne lesbare Mengen, ein Beleg von vor der Bestellung, eine zurueckgenommene Automatik.
  *
@@ -205,9 +207,18 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
   const setzen = [];
   const gestoppt = [];
   const jeOrder = new Map(kandidaten.map(k => [k.orderId, k]));
-  const fest = belege.filter(b => FEST.includes(b.zuordnung?.stufe) && b.zuordnung.orderIds?.length);
   const vonWem = b => b.entscheidung?.lieferant || b.lieferant || null;
   const stopp = (b, orderId, lineItemId, grund) => gestoppt.push({ orderId, lineItemId, belegId: b.id, art: VERMERK_VON[b.art] || b.art, grund });
+  // Sammelrechnung/-lieferschein (22.12.2026): je Lieferschein-Block ein eigener Beleg fuer genau eine Bestellung, wenn
+  // Nummer, Artikel/Menge und Lieferart eindeutig sind (lib/sammelbeleg.mjs); alles andere bleibt gestoppt, mit Grund.
+  const fest = [];
+  for (const b of belege.filter(x => FEST.includes(x.zuordnung?.stufe) && x.zuordnung.orderIds?.length)) {
+    if (b.zuordnung.orderIds.length > 1 && ['rechnung', 'lieferschein'].includes(b.art)) {
+      const e = entsammeln(b, jeOrder);
+      fest.push(...e.belege);
+      for (const s of e.stopps) stopp(b, s.orderId, null, s.grund);
+    } else fest.push(b);
+  }
 
   // Offener Storno: sperrt die Positionen seines Lieferanten; ohne erkannten Absender die ganze Bestellung.
   const storno = new Set();
@@ -321,6 +332,8 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
       if (pdfUngeprueft(b)) v.pdfOffen = true;
       if (mengeGeprueft) v.mengeGeprueft = true;
       if (sammel) v.sammel = true;
+      // Aus einem Sammelbeleg (Lieferschein-Block): merkt Lieferschein und Lieferart. Das stille Abhaken bucht daraus nur mit Schalter `sammelBuchen`.
+      if (art === 'versand' && b.sammelBlock) v.sammelBlock = b.sammelBlock;
       if (art === 'versand' && b.sendung?.nummer) v.sendung = { nummer: String(b.sendung.nummer).slice(0, 40), dienst: b.sendung.dienst || null };
       // Seitenmasse aus dem PDF (AB, Lieferschein) fuer die Pruefung auf dem Kettler-Weg (Issue #2927).
       if (['ab', 'versand'].includes(art) && b.pdf?.masse?.length) v.masse = saubereMasse(b.pdf.masse);
@@ -539,14 +552,20 @@ const verworfen = v => v?.vorschlag?.entscheidung === 'verworfen';
  * Nie: Muster, Eigenleistung, Ware zu uns/zum Kettler/aus dem Lager, gesperrte Vermerke, und nie, wenn jemand an
  * einem der Belege "stimmt nicht" gesagt hat. Teilbelege, Storno, Sammelbelege stoppt schon planeVermerke.
  */
-export function stillBuchung(p, eintrag) {
+export function stillBuchung(p, eintrag, { sammelBuchen = false } = {}) {
   if (!p || p.istMuster || p.eigenleistung || !eintrag || eintrag.status !== 'bestellt') return null;
   const lw = lieferwegVon(p, eintrag, { vorschlag: false });
-  if (!lw?.belegt || !['hersteller', 'baustelle'].includes(lw.weg)) return null;
   const { rechnung: r, versand: v } = eintrag.belegvermerke || {};
+  // Sammelrechnung mit der Kundenanschrift im Lieferschein-Block: das Lieferziel ist belegt, auch ohne Vermerk beim Bestellen.
+  const ausBlock = v?.sammelBlock?.weg === 'kunde' && sammelBuchen;
+  if (lw?.belegt ? !['hersteller', 'baustelle'].includes(lw.weg) : !ausBlock) return null;
   // Belegartuebergreifend: ein "stimmt nicht" oder ein gesperrter Vermerk (Teilmenge, Storno, Zuordnung geloest) haelt an.
   if (verworfen(r) || verworfen(v) || r?.gesperrt || v?.gesperrt) return null;
-  if (v) return { art: 'versand', belegId: v.belegId, datum: v.datum, sendung: v.sendung?.nummer ? v.sendung : null, notiz: `Still abgehakt laut Beleg: Versandmeldung vom ${tagKurz(v.datum)}` };
+  // Versandmeldung aus einem Sammelbeleg (Lieferschein-Block): nur mit Schalter `sammelBuchen` und nur bei Lieferung an den Kunden.
+  // Ohne Schalter bleibt es beim Vermerk - kein Shopify-Versand, keine Kundenmail (Auftrag 22.12.2026).
+  if (v?.sammelBlock && (!sammelBuchen || v.sammelBlock.weg !== 'kunde')) return null;
+  // Die Sammelrechnung kommt nach der Lieferung: abhaken ohne Kundenmail (Benutzer 22.12.2026).
+  if (v) return { ...(v.sammelBlock ? { zugestellt: true, ausSammel: true } : {}), art: 'versand', belegId: v.belegId, datum: v.datum, sendung: v.sendung?.nummer ? v.sendung : null, notiz: `Still abgehakt laut Beleg: Versandmeldung vom ${tagKurz(v.datum)}` };
   if (r && r.amVersandtag === true) return { art: 'rechnung', belegId: r.belegId, datum: r.datum, sendung: null, notiz: `Still abgehakt laut Beleg: Rechnung vom ${tagKurz(r.datum)}` };
   return null;
 }
@@ -562,14 +581,17 @@ export function stillBuchung(p, eintrag) {
  *   - irgendein Stopp an der Position oder der ganzen Bestellung - gleich welcher Belegart (Teillieferung laut
  *     Lieferschein, Storno, Sammelbeleg, Widerspruch) - haelt auch die Buchung ueber den anderen Beleg an.
  */
-export function planeStillBuchungen({ plan, kandidaten = [], eintragVon = (k, p) => p.eintrag, streng = false } = {}) {
+export function planeStillBuchungen({ plan, kandidaten = [], eintragVon = (k, p) => p.eintrag, streng = false, sammelBuchen = false } = {}) {
   const gueltig = new Set((plan?.setzen || []).filter(v => !streng || v.mengeGeprueft).map(v => `${v.orderId}|${v.lineItemId}|${v.art}|${v.belegId}`));
   const pdfOffen = new Set((plan?.setzen || []).filter(v => streng && v.pdfOffen).map(v => `${v.orderId}|${v.lineItemId}`));
   const gestoppt = new Set((plan?.gestoppt || []).map(g => `${g.orderId}|${g.lineItemId ?? '*'}`));
+  const mengeOk = new Set((plan?.setzen || []).filter(v => v.mengeGeprueft).map(v => `${v.orderId}|${v.lineItemId}|${v.belegId}`));
   const liste = [];
   for (const k of kandidaten) for (const p of k.positionen || []) {
     if (!p?.lineItemId || gestoppt.has(`${k.orderId}|${p.lineItemId}`) || gestoppt.has(`${k.orderId}|*`) || pdfOffen.has(`${k.orderId}|${p.lineItemId}`)) continue;
-    const b = stillBuchung(p, eintragVon(k, p));
+    const b = stillBuchung(p, eintragVon(k, p), { sammelBuchen });
+    // Sammelbeleg: ohne nachgewiesene volle Menge nie, auch in der lockeren Fassung.
+    if (b?.ausSammel && !mengeOk.has(`${k.orderId}|${p.lineItemId}|${b.belegId}`)) continue;
     if (b && gueltig.has(`${k.orderId}|${p.lineItemId}|${b.art}|${b.belegId}`)) liste.push({ orderId: k.orderId, lineItemId: p.lineItemId, ...b });
   }
   return liste;

@@ -273,6 +273,7 @@ export const NICHT_GESICHERT = Object.freeze({
   'social/social.db': 'laufende Datenbank; gesichert wird ihr stimmiger Abzug social/sicherung.db',
   'social/medien': 'Fotos und Videos - zu gross fuer das Tagesarchiv',
   'social/lernstand.json': 'wird aus der Datenbank neu berechnet',
+  'social/lexware-preise.json': 'fuenf Preise aus Lexware fuer den Raumpreis - nach 35 Tagen ohnehin neu abzurufen (social/REDAKTION.md, 3e)',
   'social/highlights': 'Titelbilder der Highlights - entstehen neu (npm run social -- highlights)',
   'anreicherung': 'Plan- und Batchdateien der Anreicherung - jeder Lauf schreibt sie neu (npm run daten:anreichern)',
   'lieferant-i/bestand-status.json': 'Stand des letzten Bestandsabgleichs - der naechste Lauf schreibt ihn neu',

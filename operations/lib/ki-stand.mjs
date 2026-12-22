@@ -9,6 +9,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn as echtesSpawn } from 'node:child_process';
 
 export const CODEX_WARN_PROZENT = 80;
 export const CODEX_DATEN_MAX_STUNDEN = 36;
@@ -67,6 +68,81 @@ function letzterStandInDatei(datei) {
     };
   }
   return null;
+}
+
+export const CODEX_SERVER_ZEITLIMIT_MS = 15_000;
+export const CODEX_APP_BIN = '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex';
+
+/**
+ * Kontingent beim lokalen `codex app-server` lesen (JSON-RPC ueber stdio, Schema aus
+ * `codex app-server generate-json-schema`): initialize, Benachrichtigung initialized, dann
+ * `account/rateLimits/read`. Nur diese lesende Abfrage; keine Aufgabe, keine Zugangsdaten (die liest
+ * allein Codex selbst). Der Prozess gehoert diesem Aufruf und wird immer beendet (SIGTERM, nach 2 s SIGKILL).
+ * Gibt dieselbe Form wie `letzteCodexLimits` zurueck; wirft mit Klartext, wenn Start, Antwort oder Format nicht passen.
+ */
+export function codexLimitsVomServer({ bin = CODEX_APP_BIN, zeitlimitMs = CODEX_SERVER_ZEITLIMIT_MS, spawnFn = echtesSpawn, jetzt = new Date() } = {}) {
+  return new Promise((resolve, reject) => {
+    let kind;
+    let fertig = false;
+    let puffer = '';
+    const ende = (fehler, wert) => {
+      if (fertig) return;
+      fertig = true;
+      clearTimeout(uhr);
+      try { kind?.stdin?.end(); } catch { /* schon zu */ }
+      try { kind?.kill('SIGTERM'); } catch { /* schon beendet */ }
+      const hart = setTimeout(() => { try { kind?.kill('SIGKILL'); } catch { /* schon beendet */ } }, 2000);
+      hart.unref?.();
+      kind?.once?.('exit', () => clearTimeout(hart));
+      if (fehler) reject(fehler instanceof Error ? fehler : new Error(fehler)); else resolve(wert);
+    };
+    const uhr = setTimeout(() => ende(`Codex-Server antwortet nicht innerhalb von ${Math.round(zeitlimitMs / 1000)} s`), zeitlimitMs);
+    const senden = obj => kind.stdin.write(`${JSON.stringify(obj)}\n`);
+    try {
+      kind = spawnFn(bin, ['app-server', '--listen', 'stdio://'], { stdio: ['pipe', 'pipe', 'ignore'] });
+    } catch (e) { ende(`Codex-Server nicht startbar: ${e.code || e.message}`); return; }
+    kind.on('error', e => ende(`Codex-Server nicht startbar: ${e.code || e.message}`));
+    kind.on('exit', code => ende(`Codex-Server beendet (Exit ${code})`));
+    kind.stdin?.on?.('error', () => {});
+    kind.stdout.on('data', stueck => {
+      puffer += stueck;
+      let i;
+      while ((i = puffer.indexOf('\n')) >= 0) {
+        const zeile = puffer.slice(0, i);
+        puffer = puffer.slice(i + 1);
+        let m;
+        try { m = JSON.parse(zeile); } catch { continue; }
+        if (m.id === 1) {
+          if (m.error) { ende('Codex-Server lehnt initialize ab'); return; }
+          senden({ method: 'initialized' });
+          senden({ id: 2, method: 'account/rateLimits/read' });
+        } else if (m.id === 2) {
+          if (m.error) { ende('Codex-Server: Kontingent-Abfrage abgelehnt'); return; }
+          const r = m.result?.rateLimitsByLimitId?.codex || m.result?.rateLimits;
+          const w = r?.secondary;
+          if (!w || !Number.isFinite(w.usedPercent)) { ende('Antwort des Codex-Servers ohne Wochenwert (Format geändert)'); return; }
+          ende(null, {
+            zeit: jetzt.toISOString(), woche: w.usedPercent, fuenfStunden: Number.isFinite(r.primary?.usedPercent) ? r.primary.usedPercent : null,
+            resetWoche: Number.isFinite(w.resetsAt) ? new Date(w.resetsAt * 1000).toISOString() : null,
+            plan: r.planType || null, erreicht: r.rateLimitReachedType || null,
+          });
+          return;
+        }
+      }
+    });
+    try { senden({ id: 1, method: 'initialize', params: { clientInfo: { name: 'tp-ki-stand', version: '1' } } }); } catch (e) { ende(e); }
+  });
+}
+
+/**
+ * Quelle waehlen: erst der Codex-Server, die alten Protokolle nur als Rueckfall und nur frisch (seit 17.12.2026
+ * schreibt Codex keine rollout-Dateien mehr). Gibt keine Quelle her: "Format geaendert" statt "nicht lesbar".
+ */
+export function bestimmeCodex({ server, serverFehler, protokoll }, jetzt = new Date()) {
+  if (server) return bewerteCodex(server, jetzt);
+  const alter = protokoll ? (jetzt.getTime() - Date.parse(protokoll.zeit)) / 3_600_000 : Infinity;
+  if (alter <= CODEX_DATEN_MAX_STUNDEN) return bewerteCodex(protokoll, jetzt);
+  return { ok: false, art: 'format-geaendert', meldung: `Codex-Kontingent: Format geändert, keine lesbare Quelle (Server: ${serverFehler || 'unbekannt'}; Protokolle: ${protokoll ? 'veraltet' : 'keine'}). Nach Codex-Update die Quelle neu prüfen.` };
 }
 
 const tag = iso => (iso ? new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit' }).format(new Date(iso)) : 'unbekannt');

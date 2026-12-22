@@ -417,13 +417,15 @@ export function setzeBelegvermerke(file, vermerke = [], { jetzt = new Date(), tr
     // Ein Rollenstueck fuer mehrere Positionen: die Kettel-Nachrichten nennen dann kein Liefermass je Teppich.
     if (v.art === 'ab' && v.sammel === true) neu.sammel = true;
     if (v.art === 'versand' && typeof v.sendung?.nummer === 'string' && v.sendung.nummer) neu.sendung = { nummer: clip(v.sendung.nummer, 40), dienst: clip(v.sendung.dienst, 40) || null };
+    // Versandmeldung aus einem Sammelbeleg (Lieferschein-Block, 22.12.2026): nur Lieferschein und Lieferart; das stille Abhaken bucht daraus nur mit Schalter.
+    if (v.art === 'versand' && ['kunde', 'uns'].includes(v.sammelBlock?.weg)) neu.sammelBlock = { lieferschein: clip(String(v.sammelBlock.lieferschein ?? '').replace(/\D/g, ''), 12), weg: v.sammelBlock.weg };
     if (v.art === 'rechnung') neu.amVersandtag = v.amVersandtag === true ? true : v.amVersandtag === false ? false : null;
     // Seitenmasse aus AB/Lieferschein (Kettler-Weg, Issue #2927): nur Zahlen und Referenz.
     const masse = ['ab', 'versand'].includes(v.art) ? saubereMasse(v.masse) : [];
     if (masse.length) neu.masse = masse;
     const alt = bv[v.art];
     const gleich = alt && ['belegId', 'datum', 'menge', 'liefertermin', 'amVersandtag'].every(f => (alt[f] ?? null) === (neu[f] ?? null)) && (alt.sendung?.nummer ?? null) === (neu.sendung?.nummer ?? null) && angabenGleich(alt.angaben, neu.angaben)
-      && JSON.stringify(alt.masse ?? null) === JSON.stringify(neu.masse ?? null);
+      && JSON.stringify(alt.masse ?? null) === JSON.stringify(neu.masse ?? null) && JSON.stringify(alt.sammelBlock ?? null) === JSON.stringify(neu.sammelBlock ?? null);
     if (gleich && !alt.gesperrt) { unveraendert += 1; continue; }
     // "Stimmt nicht" gilt dem Beleg: kommt derselbe mit anderem Inhalt noch einmal, bleibt die Entscheidung.
     if (alt?.vorschlag && alt.belegId === belegId) neu.vorschlag = alt.vorschlag;
