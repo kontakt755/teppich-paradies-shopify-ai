@@ -1,188 +1,189 @@
 {%- comment -%}
-  TP Ratgeber als Magazin (page.ratgeber-start): Heftkopf, Suche und ein
-  Inhaltsverzeichnis ueber alle Ratgeber-Blogs, nach Themen sortiert.
-  Artikel behalten ihre Adressen; "Heft durchblaettern" springt zum ersten.
+  TP Ratgeber als Magazin (page.ratgeber-start): Titelseite mit Heftkopf,
+  Titelthemen, haeufige Fragen, Suche und das Inhaltsverzeichnis ueber alle
+  Ratgeber-Blogs. Reihenfolge, Themen und Seitenzahlen kommen aus
+  snippets/tp-ratgeber-heftfolge.liquid. Artikel behalten ihre Adressen:
+  jeder Eintrag ist ein echter Link, das Heft (assets/tp-magazin-heft.js)
+  legt sich nur darueber. Ohne JavaScript bleibt alles lesbar und verlinkt;
+  die Suche fuehrt dann zur Shop-Suche.
 {%- endcomment -%}
 {%- liquid
-  assign mg_gruppen = 'Teppichboden wählen|Räume & Wohnen|Vinyl, Laminat & Parkett|Planen & Messen|Vorbereiten|Verlegen|Ketteln & Zuschneiden|Pflege|Fehler vermeiden|Weitere Themen' | split: '|'
-  assign mg_raum = ',teppichboden-schlafzimmer,teppichboden-kinderzimmer,teppichboden-flur,teppichboden-treppe,teppichfliesen-im-buero,teppichboden-mietwohnung,teppichboden-haustiere,teppichboden-allergiker,teppichboden-fussbodenheizung,teppichboden-trittschall,'
-  assign mg_verlegen = ',klebevinyl-verlegen,vinyl-auf-fliesen-verlegen,'
-  assign mg_ersatz = section.settings.ersatzbilder | replace: ' ', '' | prepend: ',' | append: ','
-  assign mg_blogs = 'ratgeber-teppichboden,ratgeber-vinylboden,ratgeber-untergrund,ratgeber-weitere-boeden' | split: ','
-  assign mg_nr = 0
-  assign mg_erster = ''
-  assign mg_chips = ''
-  assign mg_namen = 'Welcher Teppichboden?|Für welchen Raum?|Vinyl, Laminat und Parkett|Ausmessen und Planen|Bevor es losgeht|Selbst verlegen oder verlegen lassen|Rand und Zuschnitt|Reinigen und Pflegen|Wenn etwas nicht stimmt|Sonstiges' | split: '|'
+  capture mg_roh
+    render 'tp-ratgeber-heftfolge', modus: 'karten', ersatzbilder: section.settings.ersatzbilder, aufmacher: section.settings.aufmacher
+  endcapture
+  assign mg_teile = mg_roh | split: '<!--mg-->'
+  assign mg_toc = mg_teile[0]
+  assign mg_chips = mg_teile[1]
+  assign mg_auf = mg_teile[2]
+  assign mg_zahlen = mg_teile[3] | strip | split: '¦'
+  assign mg_erster = mg_zahlen[0]
 -%}
-{%- capture mg_toc -%}
-  {%- for mg_gruppe in mg_gruppen -%}
-    {%- assign mg_anzeige = mg_namen[forloop.index0] -%}
-    {%- capture mg_zeilen -%}
-      {%- for mg_handle in mg_blogs -%}
-        {%- for a in blogs[mg_handle].articles -%}
-          {%- liquid
-            assign slug = a.handle | split: '/' | last
-            assign probe = ',' | append: slug | append: ','
-            assign g = 'Weitere Themen'
-            if a.tags contains 'Auswahl & Kaufberatung'
-              if mg_raum contains probe
-                assign g = 'Räume & Wohnen'
-              elsif mg_handle == 'ratgeber-teppichboden'
-                assign g = 'Teppichboden wählen'
-              else
-                assign g = 'Vinyl, Laminat & Parkett'
-              endif
-            elsif a.tags contains 'Planen & Messen'
-              assign g = 'Planen & Messen'
-            elsif a.tags contains 'Vorbereiten'
-              assign g = 'Vorbereiten'
-            elsif a.tags contains 'Verlegen'
-              assign g = 'Verlegen'
-            elsif a.tags contains 'Abschluss & Leisten'
-              assign g = 'Ketteln & Zuschneiden'
-            elsif a.tags contains 'Pflege'
-              assign g = 'Pflege'
-            elsif a.tags contains 'Fehler vermeiden'
-              assign g = 'Fehler vermeiden'
-            endif
-            if mg_verlegen contains probe
-              assign g = 'Verlegen'
-            elsif slug == 'vinylboden-im-bad'
-              assign g = 'Vinyl, Laminat & Parkett'
-            elsif slug == 'sauberlauf-richtig-auslegen-und-pflegen'
-              assign g = 'Pflege'
-            endif
-          -%}
-          {%- if g == mg_gruppe -%}
-            {%- liquid
-              assign mg_nr = mg_nr | plus: 1
-              if mg_erster == blank
-                assign mg_erster = a.url
-              endif
-            -%}
-            <li data-text="{{ a.title | append: ' ' | append: g | append: ' ' | append: a.metafields.ratgeber.kurzantwort.value | strip_html | escape }}">
-              <a class="tp-mg__zeile" href="{{ a.url }}" data-mag-url>
-                {%- if a.image -%}
-                  {{- a.image | image_url: width: 160 | image_tag: alt: '', loading: 'lazy', width: 64, height: 48, class: 'tp-mg__bild' -}}
-                {%- elsif mg_ersatz contains probe -%}
-                  <img class="tp-mg__bild" src="{{ 'tp-magazin-' | append: slug | append: '.jpg' | asset_url }}" alt="" loading="lazy" width="64" height="48">
-                {%- else -%}
-                  <span class="tp-mg__bild"></span>
-                {%- endif -%}
-                {%- assign kurz = a.title | split: ':' | first -%}
-                {%- if slug contains 'ketteln' -%}{%- assign kurz = a.title -%}{%- endif -%}
-                <span class="tp-mg__name" data-titel="{{ a.title | escape }}">{{ kurz | escape }}</span>
-                <span class="tp-mg__punkte" aria-hidden="true"></span>
-                <span class="tp-mg__nr">{{ mg_nr }}</span>
-              </a>
-            </li>
-          {%- endif -%}
-        {%- endfor -%}
-      {%- endfor -%}
-    {%- endcapture -%}
-    {%- if mg_zeilen != blank -%}
-      {%- assign mg_id = mg_gruppe | handleize | prepend: 'thema-' -%}
-      {%- capture mg_chip -%}<li><a href="#{{ mg_id }}">{{ mg_anzeige | escape }}</a></li>{%- endcapture -%}
-      {%- assign mg_chips = mg_chips | append: mg_chip -%}
-      <section class="tp-mg__gruppe" id="{{ mg_id }}">
-        <h2>{{ mg_anzeige | escape }}</h2>
-        <ul>{{ mg_zeilen }}</ul>
-      </section>
-    {%- endif -%}
-  {%- endfor -%}
-{%- endcapture -%}
 
-<div class="tp-mg">
+<div class="tp-mg" data-telefon="{{ section.settings.telefon | escape }}">
   {%- comment -%} Wie bisher auf der Ratgeber-Seite: Breadcrumb samt BreadcrumbList, Seitentitel in der H1, Einleitung der Seite. {%- endcomment -%}
   {%- render 'tp-ratgeber-breadcrumb' -%}
-  <header class="tp-mg__kopf">
-    {%- if section.settings.bild -%}
-      {{- section.settings.bild | image_url: width: 2000 | image_tag: alt: '', loading: 'eager', fetchpriority: 'high', widths: '600,900,1400,2000', sizes: '100vw' -}}
-    {%- endif -%}
-    <div class="tp-mg__titel">
-      <p>Teppich Paradies Oranienburg</p>
-      <h1><span class="tp-mg__seite">{{ page.title | escape }}</span> {{ section.settings.titel | escape }}</h1>
-      <p>{{ section.settings.text | escape }}</p>
-      {%- if mg_erster != blank -%}<a class="tp-mg__knopf" href="{{ mg_erster }}" data-heft-start>Heft durchblättern</a>{%- endif -%}
+  <div class="tp-mg__auftakt">
+    <header class="tp-mg__kopf">
+      {%- if section.settings.bild -%}
+        {{- section.settings.bild | image_url: width: 1600 | image_tag: alt: '', loading: 'eager', fetchpriority: 'high', widths: '480,720,960,1280,1600', sizes: '(min-width: 1000px) 500px, 100vw', class: 'tp-mg__titelbild' -}}
+      {%- endif -%}
+      <div class="tp-mg__titel">
+        <p class="tp-mg__marke">Teppich Paradies Oranienburg</p>
+        <h1 class="tp-mg__h1"><span class="tp-mg__seite">{{ page.title | escape }}</span> {{ section.settings.titel | escape }}</h1>
+        <p class="tp-mg__unterzeile">{{ section.settings.text | escape }}</p>
+        {%- if mg_erster != blank -%}<a class="tp-mg__knopf" href="{{ mg_erster }}" data-heft-start>Heft durchblättern</a>{%- endif -%}
+      </div>
+    </header>
+    <div class="tp-mg__neben">
+      {%- if page.content != blank -%}<div class="tp-mg__intro">{{ page.content }}</div>{%- endif -%}
+      {%- if mg_zahlen[1] != blank -%}<p class="tp-mg__umfang">{{ mg_zahlen[1] }} Beiträge · {{ mg_zahlen[2] }} Themen</p>{%- endif -%}
+      <section class="tp-mg__fragen" aria-labelledby="tp-mg-fragen">
+        <h2 class="tp-mg__h2" id="tp-mg-fragen">Häufig gefragt</h2>
+        <ul class="tp-mg__fragenliste">
+          <li><a class="tp-mg__frage" href="/blogs/ratgeber-teppichboden/teppichboden-pflegen-und-flecken-entfernen" data-heft-seite><span class="tp-mg__fragetext">Wie bekomme ich einen Fleck raus?</span><span class="tp-mg__antwort" data-antwort>Antwort lesen</span></a></li>
+          <li><a class="tp-mg__frage" href="/blogs/ratgeber-teppichboden/teppichboden-richtig-ausmessen" data-heft-seite><span class="tp-mg__fragetext">Wie messe ich richtig aus?</span><span class="tp-mg__antwort" data-antwort>Antwort lesen</span></a></li>
+          <li><a class="tp-mg__frage" href="/blogs/ratgeber-teppichboden/welcher-teppichboden-fuer-welchen-raum" data-heft-seite><span class="tp-mg__fragetext">Welcher Teppichboden für welchen Raum?</span><span class="tp-mg__antwort" data-antwort>Antwort lesen</span></a></li>
+          <li><a class="tp-mg__frage" href="/blogs/ratgeber-vinylboden/vinylboden-im-bad" data-heft-seite><span class="tp-mg__fragetext">Geht Vinyl auch im Bad?</span><span class="tp-mg__antwort" data-antwort>Antwort lesen</span></a></li>
+          <li><a class="tp-mg__frage" href="/blogs/ratgeber-teppichboden/teppichboden-wirft-wellen" data-heft-seite><span class="tp-mg__fragetext">Mein Teppich wirft Wellen. Was tun?</span><span class="tp-mg__antwort" data-antwort>Antwort lesen</span></a></li>
+        </ul>
+      </section>
     </div>
-  </header>
-  {%- if page.content != blank -%}<div class="tp-mg__intro">{{ page.content }}</div>{%- endif -%}
-  <div class="tp-mg__fragen">
-    <h2>Häufig gefragt</h2>
-    <ul>
-      <li><a href="/blogs/ratgeber-teppichboden/teppichboden-pflegen-und-flecken-entfernen" data-heft-seite>Wie bekomme ich einen Fleck raus?</a></li>
-      <li><a href="/blogs/ratgeber-teppichboden/teppichboden-richtig-ausmessen" data-heft-seite>Wie messe ich richtig aus?</a></li>
-      <li><a href="/blogs/ratgeber-teppichboden/welcher-teppichboden-fuer-welchen-raum" data-heft-seite>Welcher Teppichboden für welchen Raum?</a></li>
-      <li><a href="/blogs/ratgeber-vinylboden/vinylboden-im-bad" data-heft-seite>Geht Vinyl auch im Bad?</a></li>
-      <li><a href="/blogs/ratgeber-teppichboden/teppichboden-wirft-wellen" data-heft-seite>Mein Teppich wirft Wellen. Was tun?</a></li>
-    </ul>
   </div>
-  <input data-telefon="{{ section.settings.telefon | escape }}" class="tp-mg__suche" type="search" placeholder="Was suchen Sie? Zum Beispiel Rotwein" aria-label="Im Magazin suchen">
-  <ul class="tp-mg__chips">{{ mg_chips }}</ul>
-  <ul class="tp-mg__treffer" hidden></ul>
-  <p class="tp-mg__leer" hidden>Dazu gibt es noch keinen Beitrag.</p>
-  <div class="tp-mg__toc">{{ mg_toc }}</div>
-</div>
 
-<script>
-  (() => {
-    const w = document.currentScript.closest('.shopify-section');
-    const q = (s) => w.querySelector(s);
-    const zeilen = [...w.querySelectorAll('.tp-mg__toc li')];
-    const norm = (t) => t.toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss');
-    const fuell = 'wie was wo ich im in am an der die das den dem ein eine einen mit auf aus und oder fur zu kann man mein meine bei vom von ist es'.split(' ');
-    const syn = [[/^mess|^ausmess/, ['mess']], [/rein|putz|saub|wisch/, ['rein', 'pfleg']], [/fleck|wein|kaffee|kaugummi|wachs/, ['fleck']], [/teppich/, ['teppich']], [/verleg/, ['verleg']], [/bad|nass|feucht/, [' bad', 'feucht']]];
-    q('.tp-mg__suche').addEventListener('input', (e) => {
-      const woerter = norm(e.target.value).split(/[^a-z0-9]+/).filter((v) => v.length > 1 && !fuell.includes(v))
-        .map((v) => (syn.find((s) => s[0].test(v)) || [0, [v.length > 5 ? v.slice(0, -2) : v]])[1]);
-      const hat = (t, a) => a.some((v) => t.includes(v));
-      const treffer = zeilen.map((li) => {
-        const titel = ' ' + norm(li.querySelector('.tp-mg__name').textContent);
-        const text = ' ' + norm(li.dataset.text);
-        return { li, alle: woerter.every((a) => hat(text, a)), p: woerter.reduce((s, a) => s + (hat(titel, a) ? 10 : 0), 0) };
-      }).filter((t) => woerter.length && t.alle).sort((a, b) => b.p - a.p);
-      const aktiv = woerter.length > 0;
-      const liste = q('.tp-mg__treffer');
-      liste.replaceChildren(...treffer.slice(0, 10).map((t) => t.li.cloneNode(true)));
-      liste.hidden = !aktiv;
-      q('.tp-mg__toc').hidden = aktiv;
-      q('.tp-mg__chips').hidden = aktiv;
-      q('.tp-mg__leer').hidden = !(aktiv && !treffer.length);
-    });
-  })();
-</script>
+  {%- if mg_auf != blank -%}
+    <section class="tp-mg__block" aria-labelledby="tp-mg-titelthemen">
+      <h2 class="tp-mg__h2" id="tp-mg-titelthemen">{{ section.settings.aufmacher_titel | escape }}</h2>
+      <ul class="tp-mg__aufmacher">{{ mg_auf }}</ul>
+    </section>
+  {%- endif -%}
+
+  <section class="tp-mg__block" aria-labelledby="tp-mg-inhalt">
+    <div class="tp-mg__inhaltkopf">
+      <h2 class="tp-mg__h2" id="tp-mg-inhalt">Inhalt</h2>
+      {%- comment -%} Sofort filtern per Skript; Enter und "keine Treffer" fuehren zur Shop-Suche (wie auf der bisherigen Uebersicht). {%- endcomment -%}
+      <form class="tp-mg__suchform" role="search" action="{{ routes.search_url }}" method="get" data-mag-suche>
+        <label class="tp-mg__suchlabel" for="tp-mg-suche-{{ section.id }}">Im Ratgeber suchen</label>
+        <input type="hidden" name="type" value="article,page,product">
+        <input id="tp-mg-suche-{{ section.id }}" class="tp-mg__suche" type="search" name="q" autocomplete="off" placeholder="Zum Beispiel Rotwein">
+        <button class="tp-mg__suchknopf" type="submit">Suchen</button>
+      </form>
+    </div>
+    <nav class="tp-mg__themen" aria-label="Themen" data-mag-themen>
+      <ul class="tp-mg__chips">{{ mg_chips }}</ul>
+    </nav>
+    <p class="tp-mg__status visually-hidden" role="status" data-mag-status></p>
+    <ul class="tp-mg__liste tp-mg__treffer" data-mag-treffer hidden></ul>
+    <p class="tp-mg__leer" data-mag-leer hidden>Dazu gibt es noch keinen Beitrag. <a href="{{ routes.search_url }}" data-mag-shopsuche>Im ganzen Shop suchen</a></p>
+    <div class="tp-mg__toc">{{ mg_toc }}</div>
+  </section>
+</div>
 
 {{ 'tp-magazin-heft.css' | asset_url | stylesheet_tag }}
 <script src="{{ 'tp-magazin-heft.js' | asset_url }}" defer></script>
 
 {% stylesheet %}
-  .tp-mg { max-width: 1100px; margin: 0 auto; padding: 16px 16px 40px; }
+  .tp-mg { max-width: var(--tp-container, 1240px); margin: 0 auto; padding: 16px var(--tp-pad, 24px) 48px; color: var(--tp-ink, #1d1a17); }
   .tp-mg [hidden] { display: none; }
-  .tp-mg__kopf { position: relative; border-radius: var(--tp-r, 10px); overflow: hidden; background: var(--tp-ink, #1d1a17); min-height: 260px; display: flex; align-items: flex-end; }
-  .tp-mg__kopf > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .tp-mg__titel { position: relative; width: 100%; padding: 56px 20px 20px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.75)); color: #fff; }
-  .tp-mg__titel p { margin: 0 0 6px; font-size: var(--tp-fs-sm); }
-  .tp-mg__titel h1 { margin: 0 0 6px; color: #fff; font-size: var(--tp-fs-2xl); }
-  .tp-mg__seite { display: block; font-size: var(--tp-fs-md); font-weight: 600; }
-  .tp-mg__intro { margin-top: 16px; font-size: var(--tp-fs-md); }
+  .tp-mg ul, .tp-mg__liste { list-style: none; margin: 0; padding: 0; }
+  .tp-mg a:focus-visible, .tp-mg button:focus-visible, .tp-mg input:focus-visible { outline: 2px solid var(--tp-ink, #1d1a17); outline-offset: 2px; }
+
+  /* Titelblatt im Hochformat: Foto, Heftkopf unten auf dunklem Auslauf (der einzige Verlauf im Heft) */
+  .tp-mg__auftakt { display: grid; gap: 28px; margin-top: 8px; }
+  .tp-mg__kopf { position: relative; display: flex; align-items: flex-end; aspect-ratio: 4 / 5; max-height: 640px; width: 100%; overflow: hidden; border-radius: var(--tp-r-karte, 12px); background: var(--tp-ink, #1d1a17); }
+  .tp-mg__titelbild { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .tp-mg__titel { position: relative; width: 100%; padding: 96px 24px 28px; background: linear-gradient(rgba(29, 26, 23, 0), rgba(29, 26, 23, 0.82) 42%); color: #fff; }
+  .tp-mg__marke { margin: 0 0 12px; font-size: var(--tp-fs-sm); font-weight: 500; }
+  .tp-mg__h1 { margin: 0 0 12px; font-size: var(--tp-fs-2xl); font-weight: 700; line-height: 1.05; letter-spacing: -0.01em; color: #fff; }
+  .tp-mg__seite { display: block; margin-bottom: 8px; font-size: var(--tp-fs-md); font-weight: 500; letter-spacing: 0; }
+  .tp-mg__unterzeile { margin: 0 0 20px; font-size: var(--tp-fs-md); line-height: 1.45; }
+  .tp-mg__knopf { display: inline-flex; align-items: center; min-height: var(--tp-knopf-h, 48px); padding: 0 24px; background: #fff; color: var(--tp-ink, #1d1a17); border-radius: var(--tp-r-knopf, 8px); font-size: var(--tp-fs-md); font-weight: 600; text-decoration: none; transition: background var(--tp-dauer-2, 200ms); }
+  .tp-mg__knopf:hover { background: var(--tp-flaeche-3, #ede7de); color: var(--tp-ink, #1d1a17); }
+  .tp-mg .tp-mg__knopf:focus-visible { outline-color: #fff; }
+  .tp-mg__intro { font-size: var(--tp-fs-lg); line-height: 1.5; color: var(--tp-ink-2, #4a443f); }
   .tp-mg__intro p { margin: 0; }
-  .tp-mg__knopf { display: inline-block; margin-top: 8px; background: #fff; color: var(--tp-ink, #1d1a17); border-radius: var(--tp-r-pille, 999px); padding: 10px 20px; font-weight: 600; font-size: var(--tp-fs-md); text-decoration: none; }
-  .tp-mg__suche { width: 100%; margin: 20px 0 14px; padding: 12px 18px; border: 1px solid var(--tp-line-2, #d5cec4); border-radius: var(--tp-r-pille, 999px); font-size: var(--tp-fs-md); background: #fff; }
-  .tp-mg ul { list-style: none; margin: 0; padding: 0; }
-  .tp-mg__fragen h2 { font-size: var(--tp-fs-lg); margin: 22px 0 6px; }
-  .tp-mg__fragen a { display: block; padding: 11px 0; border-bottom: 1px solid var(--tp-line-2, #d5cec4); color: var(--tp-ink, #1d1a17); font-size: var(--tp-fs-md); text-decoration: none; }
-  .tp-mg .tp-mg__chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
-  .tp-mg__chips a { display: block; border: 1px solid var(--tp-line-2, #d5cec4); border-radius: var(--tp-r-pille, 999px); padding: 7px 14px; font-size: var(--tp-fs-sm); color: var(--tp-ink, #1d1a17); text-decoration: none; }
-  .tp-mg__toc { columns: 2 360px; column-gap: 44px; }
-  .tp-mg__gruppe { margin-bottom: 26px; scroll-margin-top: 90px; }
-  .tp-mg__gruppe h2 { font-size: var(--tp-fs-lg); border-bottom: 2px solid var(--tp-ink, #1d1a17); padding-bottom: 6px; margin: 0 0 4px; break-after: avoid; }
-  .tp-mg li { break-inside: avoid; }
-  .tp-mg__zeile { display: flex; align-items: center; gap: 10px; padding: 7px 0; color: var(--tp-ink, #1d1a17); text-decoration: none; font-size: var(--tp-fs-md); line-height: 1.35; }
-  .tp-mg__zeile:hover .tp-mg__name { text-decoration: underline; }
-  .tp-mg__bild { flex: none; width: 64px; height: 48px; object-fit: cover; border-radius: var(--tp-r-knopf, 6px); background: var(--tp-bg-3, #ede7de); }
-  .tp-mg__punkte { flex: 1; min-width: 12px; border-bottom: 1px dotted var(--tp-line-2, #a99c8c); }
-  .tp-mg__nr { font-weight: 600; }
-  @media (max-width: 600px) { .tp-mg .tp-mg__chips { flex-wrap: nowrap; overflow-x: auto; margin-right: -16px; padding-right: 16px; } .tp-mg__chips a { white-space: nowrap; } .tp-mg__punkte { display: none; } .tp-mg__name { flex: 1; } }
+  .tp-mg__umfang { margin: 8px 0 28px; font-size: var(--tp-fs-sm); color: var(--tp-muted, #595959); }
+
+  .tp-mg__block { margin-top: 48px; }
+  .tp-mg__h2 { margin: 0 0 20px; padding-top: 14px; border-top: 2px solid var(--tp-ink, #1d1a17); font-size: var(--tp-fs-xl); font-weight: 700; line-height: 1.2; }
+  .tp-mg__meta { display: block; font-size: var(--tp-fs-sm); font-weight: 400; color: var(--tp-muted, #595959); }
+  .tp-mg__dach { display: block; font-size: var(--tp-fs-sm); font-weight: 500; color: var(--tp-muted, #595959); }
+
+  /* Titelthemen: ein grosser Aufmacher, daneben zwei kleinere */
+  .tp-mg__aufmacher { display: grid; gap: 28px; }
+  .tp-mg__auflink { display: grid; gap: 14px; height: 100%; align-content: start; color: inherit; text-decoration: none; }
+  .tp-mg__aufbild { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--tp-r-karte, 12px); background: var(--tp-flaeche-3, #ede7de); }
+  .tp-mg__auftext { display: grid; gap: 6px; }
+  .tp-mg__auftitel { font-size: var(--tp-fs-lg); font-weight: 700; line-height: 1.25; }
+  .tp-mg__aufkurz { font-size: var(--tp-fs-md); line-height: 1.5; color: var(--tp-ink-2, #4a443f); }
+  .tp-mg__auflink:hover .tp-mg__auftitel { text-decoration: underline; text-underline-offset: 3px; }
+
+  /* Haeufig gefragt: Fragekarten mit Seitenverweis */
+  .tp-mg__fragenliste { display: grid; gap: 10px; }
+  .tp-mg__frage { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 14px 18px; background: var(--tp-flaeche-2, #f6f2ec); border-radius: var(--tp-r-karte, 12px); color: inherit; text-decoration: none; transition: background var(--tp-dauer-2, 200ms); }
+  .tp-mg__frage:hover { background: var(--tp-flaeche-3, #ede7de); }
+  .tp-mg__fragetext { font-size: var(--tp-fs-md); font-weight: 600; line-height: 1.3; }
+  .tp-mg__antwort { flex: none; font-size: var(--tp-fs-sm); color: var(--tp-ink-2, #4a443f); white-space: nowrap; }
+  .tp-mg__antwort::after { content: " →"; }
+
+  /* Inhalt: Suche, Themen, Verzeichnis */
+  .tp-mg__inhaltkopf { display: grid; gap: 4px; }
+  .tp-mg__suchform { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 16px; }
+  .tp-mg__suchlabel { flex: 0 0 100%; font-size: var(--tp-fs-sm); font-weight: 500; }
+  .tp-mg__suche { flex: 1; min-width: 0; height: var(--tp-knopf-h, 48px); padding: 0 16px; border: 1px solid var(--tp-linie-eingabe, #857d74); border-radius: var(--tp-r-knopf, 8px); background: #fff; color: var(--tp-ink, #1d1a17); font-size: var(--tp-fs-md); }
+  .tp-mg__suchknopf { flex: none; height: var(--tp-knopf-h, 48px); padding: 0 20px; border: 1px solid var(--tp-ink, #1d1a17); border-radius: var(--tp-r-knopf, 8px); background: #fff; color: var(--tp-ink, #1d1a17); font-size: var(--tp-fs-md); font-weight: 600; cursor: pointer; }
+  .tp-mg__suchknopf:hover { background: var(--tp-flaeche-2, #f6f2ec); }
+  .tp-mg .tp-mg__chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .tp-mg__chips a { display: inline-flex; align-items: center; min-height: var(--tp-knopf-h-klein, 44px); padding: 0 16px; border: 1px solid var(--tp-linie-2, #d5cec4); border-radius: var(--tp-r-pille, 999px); font-size: var(--tp-fs-sm); font-weight: 500; color: var(--tp-ink, #1d1a17); text-decoration: none; }
+  .tp-mg__chips a:hover { border-color: var(--tp-ink, #1d1a17); }
+  .tp-mg__leer { margin: 16px 0; font-size: var(--tp-fs-md); }
+  .tp-mg__leer a { color: var(--tp-ink, #1d1a17); font-weight: 600; }
+
+  .tp-mg__gruppe { margin-top: 36px; scroll-margin-top: 96px; }
+  .tp-mg__rubrik { padding-bottom: 10px; border-bottom: 1px solid var(--tp-ink, #1d1a17); }
+  .tp-mg__rubriktitel { margin: 0; font-size: var(--tp-fs-lg); font-weight: 700; line-height: 1.25; }
+  .tp-mg__rubrikzahl { margin: 2px 0 0; font-size: var(--tp-fs-sm); color: var(--tp-muted, #595959); }
+  .tp-mg__zeile--ohne { grid-template-columns: 2.4em minmax(0, 1fr); }
+  .tp-mg__zeile { display: grid; grid-template-columns: 2.4em minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 76px; padding: 10px 0; border-bottom: 1px solid var(--tp-linie, #e6e0d8); color: var(--tp-ink, #1d1a17); text-decoration: none; }
+  .tp-mg__nr { font-size: var(--tp-fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--tp-muted, #595959); }
+  .tp-mg__inhalt { display: grid; gap: 2px; }
+  .tp-mg__name { font-size: var(--tp-fs-md); font-weight: 600; line-height: 1.3; }
+  .tp-mg__zeile:hover .tp-mg__name { text-decoration: underline; text-underline-offset: 3px; }
+  .tp-mg__zeile:hover .tp-mg__nr { color: var(--tp-ink, #1d1a17); }
+  .tp-mg__bild { display: block; width: 76px; height: 57px; object-fit: cover; border-radius: var(--tp-r-knopf, 8px); background: var(--tp-flaeche-3, #ede7de); }
+  .tp-mg__treffer { margin-top: 8px; }
+
+  @media (max-width: 699px) {
+    /* Themen am Handy als ruhige zweispaltige Liste statt neun gestapelter Pillen */
+    .tp-mg .tp-mg__chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+    .tp-mg__chips a { display: flex; padding: 6px 0; border: 0; border-bottom: 1px solid var(--tp-linie, #e6e0d8); border-radius: 0; line-height: 1.3; }
+  }
+  @media (min-width: 700px) {
+    .tp-mg__aufmacher { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tp-mg__auf:first-child { grid-column: 1 / -1; }
+    .tp-mg__auf:first-child .tp-mg__auflink { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 28px; align-items: center; }
+    .tp-mg__auf:first-child .tp-mg__auftitel { font-size: var(--tp-fs-xl); line-height: 1.2; }
+    .tp-mg__liste { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
+    .tp-mg__inhaltkopf { grid-template-columns: minmax(0, 1fr) minmax(0, 520px); align-items: start; gap: 24px; }
+  }
+  @media (min-width: 1000px) {
+    .tp-mg__auftakt { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: stretch; }
+    .tp-mg__kopf { box-shadow: var(--tp-schatten, 0 10px 30px rgba(29, 26, 23, 0.1)); }
+    .tp-mg__titel { padding: 120px 32px 36px; }
+    .tp-mg__neben { display: flex; flex-direction: column; justify-content: center; }
+    .tp-mg__block { margin-top: 64px; }
+    .tp-mg__aufmacher { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); grid-template-rows: auto auto; column-gap: 40px; row-gap: 28px; }
+    .tp-mg__auf:first-child { grid-column: 1; grid-row: 1 / span 2; }
+    .tp-mg__auf:first-child .tp-mg__auflink { grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+    .tp-mg__auf:not(:first-child) .tp-mg__auflink { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 20px; align-items: start; }
+    .tp-mg__auf:not(:first-child) .tp-mg__aufbild { aspect-ratio: 4 / 3; }
+    .tp-mg__auf:not(:first-child) .tp-mg__aufkurz { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+    .tp-mg__gruppe { display: grid; grid-template-columns: 240px minmax(0, 1fr); column-gap: 40px; align-items: start; margin-top: 0; padding-top: 28px; }
+    .tp-mg__gruppe + .tp-mg__gruppe { margin-top: 20px; }
+    .tp-mg__rubrik { position: sticky; top: 96px; padding: 14px 0 0; border-bottom: 0; border-top: 1px solid var(--tp-ink, #1d1a17); }
+    .tp-mg__gruppe > .tp-mg__liste { border-top: 1px solid var(--tp-ink, #1d1a17); }
+    .tp-mg__bild { width: 88px; height: 66px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .tp-mg__knopf, .tp-mg__frage { transition: none; } }
 {% endstylesheet %}
 
 {% schema %}
@@ -194,7 +195,9 @@
     { "type": "text", "id": "text", "label": "Unterzeile", "default": "Antworten aus unserem Laden in Oranienburg: messen, verlegen, reinigen." },
     { "type": "text", "id": "telefon", "label": "Telefon unter jeder Heftseite", "default": "03301 573 37 20" },
     { "type": "image_picker", "id": "bild", "label": "Titelbild" },
-    { "type": "text", "id": "ersatzbilder", "label": "Ersatzbilder (Artikel ohne Titelbild)", "info": "Handles mit Komma; je Handle eine Datei assets/tp-magazin-<handle>.jpg" }
+    { "type": "text", "id": "aufmacher_titel", "label": "Ueberschrift der Aufmacher", "default": "Titelthemen" },
+    { "type": "text", "id": "aufmacher", "label": "Aufmacher (grosse Karten)", "default": "teppichboden-richtig-ausmessen,vinylboden-verlegen,teppichboden-pflegen-und-flecken-entfernen", "info": "Zwei oder drei Artikel-Handles mit Komma; der erste wird gross." },
+    { "type": "text", "id": "ersatzbilder", "label": "Ersatzbilder (Artikel ohne Titelbild)", "info": "Handles mit Komma; je Handle eine Datei assets/tp-magazin-<handle>.jpg. Ohne Bild erscheint der Eintrag ohne Bild." }
   ],
   "presets": [{ "name": "TP Ratgeber Magazin" }]
 }

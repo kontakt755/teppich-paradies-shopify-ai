@@ -27,7 +27,9 @@
     },
     "blaettern": {
       "type": "tp-ratgeber-blaettern",
-      "settings": {}
+      "settings": {
+        "ersatzbilder": "nutzungsklassen-teppichboden,teppichboden-mietwohnung,teppichboden-flur,teppichboden-allergiker,teppichboden-treppe,teppichboden-haustiere,teppichboden-fussbodenheizung,teppichboden-trittschall,teppichboden-druckstellen-moebel,vinyl-fussbodenheizung,laminat-kaufen"
+      }
     }
   },
   "order": [
