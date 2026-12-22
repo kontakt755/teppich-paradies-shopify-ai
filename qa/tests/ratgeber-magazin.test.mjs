@@ -186,3 +186,15 @@ test('Heft: Aufzaehlungen behalten ihre Punkte, Bewegung ist abschaltbar, kein K
   assert.match(heftCss, /prefers-reduced-motion: reduce/);
   assert.doesNotMatch(heftCss, /rotateY/);
 });
+
+test('Ersatzbilder: jede genannte Datei liegt in assets/, beide Vorlagen nennen dieselbe Liste', () => {
+  const json = rel => { const roh = lies(rel); return JSON.parse(roh.slice(roh.indexOf('{', roh.indexOf('*/')))); };
+  const start = json('templates/page.ratgeber-start.json').sections.magazin.settings.ersatzbilder;
+  const artikelSeite = json('templates/article.ratgeber.json').sections.blaettern.settings.ersatzbilder;
+  assert.equal(artikelSeite, start, 'Uebersicht und Blaetterleiste muessen dieselben Bilder zeigen');
+  for (const slug of start.split(',')) {
+    assert.doesNotThrow(() => readFileSync(join(root, 'assets', `tp-magazin-${slug}.jpg`)), `assets/tp-magazin-${slug}.jpg fehlt`);
+  }
+  // Ohne Herkunftsnachweis aus dem Heft genommen (Benutzer 2026-12-22)
+  assert.doesNotMatch(start, /teppichboden-trittschall|laminat-kaufen/);
+});
