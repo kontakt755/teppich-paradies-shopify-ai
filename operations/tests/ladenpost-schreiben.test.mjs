@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { idBauen, juengsteMails } from '../lib/ladenpost.mjs';
+import { idBauen, juengsteMails, mailsMit, person } from '../lib/ladenpost.mjs';
+import { koepfe, ohneHtml, parseListe, teileAus, textTeile } from '../lib/mime-struktur.mjs';
+import { offenerPlatzhalter } from '../../docs/ai-dashboard/lib/ladenpost.mjs';
 import { adressListe, dateiName, markiereGelesen, schreibErlaubt, sendeEinmal, sendeLadenmail, verschiebe } from '../lib/ladenpost-schreiben.mjs';
 import { leseVorgaenge, setzeVorgang, vorgaengePfad } from '../lib/ladenpost-vorgaenge.mjs';
 import { CLAUDE_ARGS, entwurfAus, promptFuer } from '../lib/ladenpost-entwurf.mjs';
@@ -105,10 +107,10 @@ test('Vorgang: Stand, Zustaendige, Notiz; beschaedigte Datei wird nie ueberschri
   assert.throws(() => setzeVorgang(file, { ...o, aktion: 'uebernehmen', wer: 'Person B' }), /Person A kümmert sich schon/);
   let v = setzeVorgang(file, { ...o, aktion: 'meldet-sich', text: 'nach Neujahr', wer: 'Person B' });
   assert.deepEqual([v.stand.art, v.nachfassenAm, v.eintraege.at(-1).text], ['kunde', '2026-12-29', 'Kunde meldet sich: nach Neujahr']);
-  v = setzeVorgang(file, { ...o, aktion: 'notiz', text: 'x', wer: 'Person A', nachfassenAm: '2027-01-05' });
+  v = setzeVorgang(file, { ...o, aktion: 'nachfassen', standArt: 'kunde', wer: 'Person A', nachfassenAm: '2027-01-05' });
   assert.deepEqual([v.nachfassenAm, v.wer], ['2027-01-05', 'Person B'], 'eine Notiz aendert die Zustaendigkeit nicht');
   assert.equal(setzeVorgang(file, { ...o, aktion: 'gesendet', wer: 'Person A', lieferant: true }).stand.art, 'lieferant');
-  for (const f of [{ aktion: 'notiz', text: ' ' }, { aktion: 'constructor' }, { aktion: 'erledigt', wer: 'Fremd' }, { aktion: 'meldet-sich', nachfassenAm: '2026-12-01' }, { aktion: 'erledigt', adresse: '__proto__' }]) assert.throws(() => setzeVorgang(file, { ...o, wer: 'Person A', ...f }));
+  for (const f of [{ aktion: 'notiz', text: ' ' }, { aktion: 'constructor' }, { aktion: 'erledigt', wer: 'Fremd' }, { aktion: 'nachfassen', standArt: 'wir', nachfassenAm: '2027-01-05' }, { aktion: 'meldet-sich', nachfassenAm: '2026-12-01' }, { aktion: 'erledigt', adresse: '__proto__' }]) assert.throws(() => setzeVorgang(file, { ...o, wer: 'Person A', ...f }));
   assert.deepEqual(Object.keys(leseVorgaenge(file)), ['kunde.a@example.com']);
   fs.writeFileSync(file, '{kaputt');
   assert.throws(() => setzeVorgang(file, { ...o, aktion: 'erledigt', wer: 'Person A' }), /beschädigt/);
@@ -132,4 +134,50 @@ test('Entwurf: Preise und Links ohne Stichwort werden Platzhalter, Heikles bleib
   assert.deepEqual(aus('Text', { heikel: true }), { kurz: 'k', entwurf: '', heikel: true });
   assert.throws(() => entwurfAus('kein JSON'));
   assert.throws(() => entwurfAus('{"is_error":true,"result":"Limit"}'));
+});
+
+test('Mail ist raus, aber das Protokoll laesst sich nicht schreiben: kein Fehler, keine zweite Mail', async () => {
+  const d = dir(); const datei = path.join(d, 'gesendet.json');
+  let n = 0;
+  const arbeit = async () => { n++; fs.chmodSync(d, 0o500); return { hinweis: null }; };
+  const r = await sendeEinmal(datei, 'abcdefgh-12345678', arbeit);
+  fs.chmodSync(d, 0o700);
+  assert.match(r.hinweis, /nicht noch einmal senden/);
+  await assert.rejects(sendeEinmal(datei, 'abcdefgh-12345678', arbeit), e => e.unklar === true);
+  assert.equal(n, 1);
+});
+
+test('Verlauf: aehnliche Adressen anderer Kunden bleiben draussen', async () => {
+  const p = postfach(); p.INBOX = { 1: mail(['From: anna@example.com', 'To: laden@example.invalid', 'Subject: eigene']), 2: mail(['From: hanna@example.com', 'To: laden@example.invalid', 'Subject: fremde']) };
+  const l = await mailsMit(ZUGANG, 'anna@example.com', { istEigen, jetzt: new Date('2026-12-22T10:00:00Z'), ...mailserver(p) });
+  assert.deepEqual(l.map(m => [m.betreff, m.vonUns]), [['eigene', false]]);
+});
+
+test('Anzeigename kann keine fremde Adresse vortaeuschen', () => {
+  for (const von of ['=?utf-8?Q?Anna_<anna@example.com>?= <angreifer@example.org>', '"Anna <anna@example.com>" <angreifer@example.org>', '"=?utf-8?Q?Anna_<anna@example.com>?=" <angreifer@example.org>']) assert.equal(person(koepfe(Buffer.from(`From: ${von}\r\n`)).from).adresse, 'angreifer@example.org', von);
+  assert.deepEqual(person(koepfe(Buffer.from('From: =?utf-8?Q?J=C3=BCrgen?= =?utf-8?Q?_Test?= <j@example.com>\r\n')).from), { name: 'Jürgen Test', adresse: 'j@example.com' });
+  assert.deepEqual(adressListe("'max@example.com', Max@example.com"), ['Max@example.com']);
+});
+
+test('Text: alle Stuecke einer Handy-Mail, je Fassung nur eine, nie der Text einer angehaengten Mail', () => {
+  const t = (art, extra = '') => `("TEXT" "${art}" NIL NIL NIL "7BIT" 5 1${extra})`;
+  const jpg = '("IMAGE" "JPEG" ("NAME" "a.jpg") NIL NIL "BASE64" 9)';
+  const nrn = s => textTeile(teileAus(parseListe(s))).map(x => x.nr);
+  assert.deepEqual(nrn(`(${t('PLAIN')}${jpg}${t('PLAIN')} "MIXED")`), ['1', '3']);
+  assert.deepEqual(nrn(`((${t('PLAIN')}(${t('HTML')}${jpg} "RELATED") "ALTERNATIVE")${t('HTML')} "MIXED")`), ['1.1', '2']);
+  assert.deepEqual(nrn(`(${t('HTML')}("MESSAGE" "RFC822" NIL NIL NIL "7BIT" 99 (NIL NIL) ${t('PLAIN')} 4) "MIXED")`), ['1']);
+});
+
+test('praeparierte HTML-Mail haelt den Dienst nicht an', () => {
+  const start = Date.now();
+  for (const s of ['<', '<br', '<script ', '<style>', '</head']) ohneHtml(s.repeat(400_000 / s.length));
+  assert.ok(Date.now() - start < 3000, `${Date.now() - start} ms`);
+  assert.equal(ohneHtml('<HEAD><title>x</title></HEAD><style>a</style><p>Hallo</p><script>b</script>Welt'), 'Hallo\n Welt');
+});
+
+test('Entwurf: Prozente, Termine, Bankdaten, nackte Domains und eigene Klammern sperren das Senden', () => {
+  const aus = (entwurf, stichworte = '') => entwurfAus(JSON.stringify({ kurz: 'k', entwurf, heikel: false }), { stichworte }).entwurf;
+  for (const s of ['Zahlen Sie auf boese.example/zahlen', 'IBAN DE02 1203 0000 0000 2020 51', 'Sie bekommen 20 % Rabatt', 'nur 49,- pro m²', 'neunzig Euro', 'Lieferung am 24.12.', 'Lieferung am 3. Januar', 'am [Datum]']) assert.ok(offenerPlatzhalter(aus(s)), `${s} -> ${aus(s)}`);
+  assert.ok(offenerPlatzhalter(aus('Das kostet 10 €', 'um 10 Uhr')));
+  for (const [s, st] of [['Lieferung am 24.12.2026', 'Termin 24.12.'], ['20 % Rabatt', '20% geben'], ['Schreiben Sie an kunde.a@example.com, z. B. heute.', '']]) assert.equal(aus(s, st), s);
 });

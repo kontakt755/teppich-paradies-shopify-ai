@@ -22,8 +22,10 @@ function merke() {
 export function briefVerwerfen() { brief = null; merke(); }
 /** Die angefangene Mail zu dieser Mail-ID; null = neue Mail ohne Bezug. */
 export const briefFuer = id => (brief && brief.id === id ? brief : null);
+export const netzText = e => (e.status ? e.message : 'Keine Verbindung zum Dashboard am Mac. Bitte gleich noch einmal versuchen.');
+const neueKennung = () => crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
 
-const adressen = s => String(s || '').match(/[^\s<>,;"]+@[^\s<>,;"]+/g) || [];
+const adressen = s => (String(s || '').match(/[^\s<>,;"]+@[^\s<>,;"]+/g) || []).map(a => a.replace(/^'+|'+$/g, ''));
 
 /** Beginnt eine Mail; false, wenn der Benutzer seine angefangene behalten will. */
 export function briefBeginnen(art, mail, { an = '' } = {}) {
@@ -34,7 +36,7 @@ export function briefBeginnen(art, mail, { an = '' } = {}) {
   const uns = String(mail?.postfach || '').toLowerCase();
   const kopie = art === 'allen' ? [...new Set(adressen(`${mail.an},${mail.kopie}`).map(a => a.toLowerCase()))].filter(a => a !== ziel && a !== uns) : [];
   brief = {
-    art, id: mail?.id || null, sendeId: crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join(''),
+    art, id: mail?.id || null, sendeId: neueKennung(),
     empfaenger: mail?.gegenueber?.name || mail?.von?.name || '', an: art === 'weiter' ? '' : art === 'neu' ? an : ziel, kopie: kopie.join(', '),
     betreff: art === 'neu' ? '' : betreffMit(art === 'weiter' ? 'WG' : 'AW', mail.betreff), text: '', dateien: [], dateienWeg: false,
     original: art === 'weiter' ? mail.dateien.map(d => ({ teil: d.teil, name: d.name, mit: true })) : [],
@@ -45,9 +47,14 @@ export function briefBeginnen(art, mail, { an = '' } = {}) {
 }
 
 /** Zeile ueber den Spalten, wenn eine angefangene Mail gerade nicht zu sehen ist. */
-export function briefHinweis(wahl) {
-  if (!brief || brief.id === null || brief.id === wahl) return '';
+export function briefHinweis(wahl, neuOffen) {
+  if (!brief || (brief.id === null ? neuOffen : brief.id === wahl)) return '';
   return `<div class="notice post-angefangen" role="status">Angefangene Mail${brief.an ? ` an ${esc(brief.an)}` : ''} <button type="button" class="btn btn-sm" data-brief-zeigen>Weiterschreiben</button> <button type="button" class="btn btn-sm" data-brief-weg>Verwerfen</button></div>`;
+}
+
+/** Die Ursprungsmail ist weg (z. B. in Outlook verschoben): Text retten und als eigene Mail weiterschreiben. */
+export function briefOhneMail(b) {
+  return `<div class="notice warn" role="status">Die Mail, auf die du antwortest, liegt nicht mehr hier. Dein Text ist noch da. <button type="button" class="btn btn-sm" data-brief-loesen>Als neue Mail weiterschreiben</button>${b.art === 'weiter' ? ' Die weitergeleitete Mail und ihre Anhänge sind dann nicht dabei.' : ''}</div>`;
 }
 
 export function briefMaske(b) {
@@ -111,7 +118,7 @@ async function entwurf(zeichne) {
     // Wer in der Zwischenzeit selbst weitergeschrieben hat, behaelt seinen Text.
     if (r.entwurf && b.text === vorher) b.text = r.entwurf;
     else if (r.entwurf) toast('Du hast inzwischen selbst geschrieben, dein Text bleibt stehen.');
-  } catch (err) { b.fehler = err.message; }
+  } catch (err) { b.fehler = netzText(err); }
   b.ki.laeuft = false;
   if (brief === b) merke();
   zeichne();
@@ -133,6 +140,8 @@ async function senden({ wer, zeichne, gesendet }) {
     gesendet(b);
   } catch (err) {
     b.laeuft = false;
+    // Erste Fassung ist raus: der naechste Klick ist eine bewusste zweite Mail.
+    if (err.status === 409) b.sendeId = neueKennung();
     // Ohne Antwort vom Dashboard ist offen, ob die Mail raus ist. Dieselbe Sendekennung verhindert eine zweite.
     b.fehler = err.status ? err.message : 'Keine Verbindung zum Dashboard. Bitte gleich noch einmal auf „Senden“ klicken, die Mail geht dabei nicht doppelt raus.';
     merke(); zeichne();
@@ -146,6 +155,7 @@ export function briefKlick(e, { wer, zeichne, gesendet, oeffne }) {
   if (von('data-brief-senden')) { if (!brief.laeuft) senden({ wer, zeichne, gesendet }); return true; }
   if (von('data-brief-ki')) { if (!brief.ki.laeuft) entwurf(zeichne); return true; }
   if (von('data-brief-zeigen')) { oeffne(brief.id); return true; }
+  if (von('data-brief-loesen')) { Object.assign(brief, { art: 'neu', id: null, original: [], fehler: '' }); merke(); oeffne(null); return true; }
   if (von('data-brief-weg')) { if (!brief.laeuft && (!brief.text.trim() || window.confirm('Angefangene Mail verwerfen?'))) { briefVerwerfen(); zeichne(); } return true; }
   if ((el = von('data-brief-datei-weg'))) { brief.dateien.splice(Number(el.dataset.briefDateiWeg), 1); merke(); zeichne(); return true; }
   return false;

@@ -9,19 +9,32 @@ import { fetchEinkauf, orgSchreiben } from '../kern/api.mjs';
 import { render } from '../kern/render.mjs';
 import { kundenLinkWert } from '../lib/kunden-linkwert.mjs';
 import { STAENDE, kurzZeit, sortiereVorgaenge, tagPlus, tagVon, teileZitat, verlaufMit } from '../lib/ladenpost.mjs';
-import { briefBeginnen, briefEingabe, briefFuer, briefHinweis, briefKlick, briefMaske } from './post-schreiben.mjs';
+import { briefBeginnen, briefEingabe, briefFuer, briefHinweis, briefKlick, briefMaske, briefOhneMail, netzText } from './post-schreiben.mjs';
 
 const NEU_LADEN_MS = 60 * 1000;
 const WER_KEY = 'tp-post-wer';
-const leer = () => ({ arbeit: null, bereich: null, notiz: '', bucht: false, ordner: null, liste: null, wahl: null, mail: null, kunde: null, schluessel: '', q: '', laedtListe: false, laedtMehr: false, timer: null, anfrage: 0 });
+const leer = () => ({ arbeit: null, bereich: null, neu: Boolean(briefFuer(null)), datum: null, ordner: null, liste: null, wahl: null, mail: null, kunde: null, schluessel: '', q: '', laedtListe: false, laedtMehr: false, timer: null, anfrage: 0 });
 let post = leer();
+// Getippte Notizen je Mail: sie bleiben beim Umschalten und Verlassen der Ansicht stehen.
+const notizen = new Map();
+const hol = pfad => fetchEinkauf(pfad, { servertext: true });
 
 const hier = () => state.route.view === 'post';
-const zeichne = () => { if (hier()) render(); };
+/** Neu zeichnen, ohne dass der Tastaturfokus auf dem Knopf verloren geht. */
+function zeichne() {
+  if (!hier()) return;
+  const el = document.activeElement?.closest?.('#main button, #main select');
+  const merkmal = el && [...el.attributes].find(a => /^data-(post|brief)-/.test(a.name));
+  const spalte = el?.closest('[data-post-rolle]')?.dataset.postRolle;
+  render();
+  if (!merkmal || document.activeElement !== document.body) return;
+  const neu = document.querySelector(`#main [${merkmal.name}="${CSS.escape(merkmal.value)}"]`) || (spalte && document.querySelector(`#main [data-post-rolle="${spalte}"] button`));
+  neu?.focus({ preventScroll: true });
+}
 const adr = (pfad, p) => `/api/laden/${pfad}?${new URLSearchParams(p)}`;
 
 export const werBinIch = () => { try { const w = localStorage.getItem(WER_KEY) || ''; return personen().includes(w) ? w : ''; } catch { return ''; } };
-const personen = () => post.arbeit?.personen || post.kunde?.personen || [];
+const personen = () => post.arbeit?.personen || post.ordner?.personen || post.kunde?.personen || [];
 
 /** Beim Betreten und Verlassen der Route (gleiche Stellen wie ladenRouteAbgleichen). */
 export function postRouteAbgleichen() {
@@ -31,7 +44,7 @@ export function postRouteAbgleichen() {
 
 async function holeOrdner() {
   const p = post;
-  const d = await fetchEinkauf('/api/laden/post-ordner');
+  const d = await hol('/api/laden/post-ordner');
   if (p !== post) return;
   // Ein Aussetzer beim stillen Auffrischen nimmt die vorhandenen Ordner nicht weg.
   if (!d.fehler || !post.ordner) post.ordner = d;
@@ -40,30 +53,38 @@ async function holeOrdner() {
 
 async function holeArbeit() {
   const p = post;
-  const d = await fetchEinkauf('/api/laden/post-vorgaenge');
+  const d = await hol('/api/laden/post-vorgaenge');
   if (p !== post) return;
   if (!d.fehler || !post.arbeit) post.arbeit = d;
   zeichne();
 }
 
-/** Eine Aktion mit Rueckmeldung; true, wenn sie geklappt hat. Nie zwei gleichzeitig. */
-async function tu(pfad, rumpf, gut) {
-  if (post.bucht) return null;
-  const p = post;
-  post.bucht = true;
-  try {
-    const r = await orgSchreiben(`/api/laden/${pfad}`, rumpf);
-    if (gut) toast(typeof gut === 'function' ? gut(r) : gut);
-    return r;
-  } catch (e) { toast(e.message, 'err'); return null; } finally { p.bucht = false; }
+/** Aktionen laufen nacheinander, keine geht verloren; nur derselbe Klick noch einmal wird uebergangen. */
+let kette = Promise.resolve();
+const offen = new Set();
+function tu(pfad, rumpf, gut) {
+  const schluessel = JSON.stringify([pfad, rumpf]);
+  if (offen.has(schluessel)) return Promise.resolve(null);
+  offen.add(schluessel);
+  const lauf = kette.then(async () => {
+    try {
+      const r = await orgSchreiben(`/api/laden/${pfad}`, rumpf);
+      toast(gut(r));
+      return r;
+    } catch (e) { toast(netzText(e), 'err'); return null; } finally { offen.delete(schluessel); }
+  });
+  kette = lauf;
+  return lauf;
 }
 
 async function vorgang(aktion, { text = '', nachfassenAm = null } = {}) {
   const id = post.wahl;
   if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return; }
-  const v = await tu('post-vorgang', { id, aktion, text, wer: werBinIch(), nachfassenAm }, 'Eingetragen');
+  const name = post.kunde?.name || '';
+  const v = await tu('post-vorgang', { id, aktion, text, wer: werBinIch(), nachfassenAm }, () => `Eingetragen${name ? ` bei ${name}` : ''}`);
   if (!v) return;
-  if (post.wahl === id && post.kunde) { post.kunde.vorgang = v; if (text) post.notiz = ''; }
+  if (text && (notizen.get(id) || '').trim() === text) notizen.delete(id);
+  if (post.wahl === id && post.kunde) { post.kunde.vorgang = v; post.datum = null; }
   zeichne();
   holeArbeit();
 }
@@ -74,11 +95,11 @@ async function verschiebe(ziel) {
   if (post.liste?.mails) post.liste = { ...post.liste, mails: post.liste.mails.filter(m => m.id !== id) };
   if (post.wahl === id) Object.assign(post, { wahl: null, mail: null, kunde: null });
   zeichne();
-  holeOrdner(); holeListe({ still: true }); holeArbeit();
+  holeOrdner(); if (!(post.liste?.mails?.length > 40)) holeListe({ still: true }); holeArbeit();
 }
 
 async function markiere(id, gelesen) {
-  try { await orgSchreiben('/api/laden/post-gelesen', { id, gelesen }); } catch (e) { if (!gelesen) toast(e.message, 'err'); return; }
+  try { await orgSchreiben('/api/laden/post-gelesen', { id, gelesen }); } catch (e) { if (!gelesen) toast(netzText(e), 'err'); return; }
   for (const m of [post.mail, ...(post.liste?.mails || [])]) if (m?.id === id) m.gelesen = gelesen;
   if (!gelesen) toast('Als ungelesen markiert');
   zeichne();
@@ -90,7 +111,7 @@ export function nachDemSenden(brief) {
   if (!hier()) return;
   if (post.mail && post.wahl === brief.id && brief.art !== 'weiter') post.mail.beantwortet = true;
   if (post.wahl) holeKunde(post.wahl);
-  holeOrdner(); holeListe({ still: true }); holeArbeit();
+  holeOrdner(); if (!(post.liste?.mails?.length > 40)) holeListe({ still: true }); holeArbeit();
 }
 
 async function holeListe({ mehr = false, still = false } = {}) {
@@ -98,7 +119,7 @@ async function holeListe({ mehr = false, still = false } = {}) {
   const nr = ++post.anfrage;
   if (mehr) post.laedtMehr = true; else if (!still) { post.liste = null; post.laedtListe = true; }
   if (!still) zeichne();
-  const d = await fetchEinkauf(adr('post-liste', { ordner: post.schluessel, q: post.q, versatz: mehr ? post.liste.weiter : 0 }));
+  const d = await hol(adr('post-liste', { ordner: post.schluessel, q: post.q, versatz: mehr ? post.liste.weiter : 0 }));
   // Eine spaetere Auswahl hat Vorrang vor einer langsamen frueheren Antwort.
   if (p !== post || nr !== post.anfrage) return;
   Object.assign(post, { laedtListe: false, laedtMehr: false });
@@ -110,9 +131,10 @@ async function holeListe({ mehr = false, still = false } = {}) {
 
 async function oeffne(id) {
   const p = post;
-  Object.assign(post, { wahl: id, mail: null, kunde: null, notiz: '' });
+  Object.assign(post, { wahl: id, mail: null, kunde: null, datum: null, neu: id === null });
   zeichne();
-  const mail = await fetchEinkauf(adr('post-mail', { id }));
+  if (id === null) return;
+  const mail = await hol(adr('post-mail', { id }));
   if (p !== post || post.wahl !== id) return;
   post.mail = mail;
   zeichne();
@@ -123,7 +145,7 @@ async function oeffne(id) {
 
 async function holeKunde(id) {
   const p = post;
-  const kunde = await fetchEinkauf(adr('post-kunde', { id }));
+  const kunde = await hol(adr('post-kunde', { id }));
   if (p !== post || post.wahl !== id) return;
   post.kunde = kunde;
   zeichne();
@@ -203,13 +225,15 @@ function leiste(m) {
   </div>`;
 }
 
+/** Eine neue Mail ist offen, solange niemand eine andere Mail oder die Liste waehlt. */
+const neuOffen = () => Boolean(post.neu && !post.wahl && briefFuer(null));
+
 function lesen() {
   const m = post.mail;
-  const neu = briefFuer(null);
-  if (neu) return briefMaske(neu);
+  if (neuOffen()) return briefMaske(briefFuer(null));
   if (!post.wahl) return '<p class="post-hinweis">Links eine Mail auswählen.</p>';
   if (!m) return '<p class="post-hinweis">Lade Mail …</p>';
-  if (m.fehler) return stoerung(m);
+  if (m.fehler) { const b = briefFuer(post.wahl); return b ? `${m.status === 404 ? briefOhneMail(b) : stoerung(m)}${briefMaske(b)}` : stoerung(m); }
   const { neu: text, alt } = teileZitat(m.text);
   const brief = briefFuer(m.id);
   const dateien = m.dateien.map(d => `<a class="btn btn-sm" href="${esc(adr('post-anhang', { id: m.id, teil: d.teil }))}" target="_blank" rel="noopener">${esc(d.name)} <span class="muted">${d.kb > 1024 ? `${(d.kb / 1024).toFixed(1).replace('.', ',')} MB` : `${d.kb} KB`}</span></a>`).join('');
@@ -239,8 +263,8 @@ function standBlock(k) {
     <div class="post-knoepfe">${wer && wer === ich ? b('zurueckgeben', 'Zurückgeben') : !wer || art === 'erledigt' ? b('uebernehmen', 'Ich übernehme') : ''}${art === 'erledigt' ? b('oeffnen', 'Wieder öffnen') : b('erledigt', 'Erledigt')}${k.art === 'lieferant' ? b('warten-lieferant', 'Warten auf Lieferant') : ''}</div>
     <h3>Was ist passiert?</h3>
     <div class="post-knoepfe">${(k.art === 'lieferant' ? AKTIONEN.slice(0, 2) : AKTIONEN).map(([a, t]) => b(a, k.art === 'lieferant' && a === 'angerufen' ? 'Lieferant angerufen' : t)).join('')}${k.art === 'lieferant' ? '' : b('warten-lieferant', 'Warten auf Lieferant')}</div>
-    <label class="post-notiz"><span class="small muted">Notiz (freiwillig, kommt zum Klick dazu)</span><textarea id="postNotiz" rows="2" maxlength="500" data-focus-erhalten>${esc(post.notiz)}</textarea></label>
-    <div class="post-knoepfe">${b('notiz', 'Nur Notiz speichern')}${wartet ? `<label class="small">Nachfassen am <input type="date" id="postNachfassen" value="${esc(stand.nachfassenAm)}" min="${tagVon(new Date())}" max="${tagPlus(new Date(), 180)}" data-post-nachfassen></label>` : ''}</div>
+    <label class="post-notiz"><span class="small muted">Notiz (freiwillig, kommt zum Klick dazu)</span><textarea id="postNotiz" rows="2" maxlength="500" data-focus-erhalten>${esc(notizen.get(post.wahl) || '')}</textarea></label>
+    <div class="post-knoepfe">${b('notiz', 'Nur Notiz speichern')}${wartet ? `<label class="small">Nachfassen am <input type="date" id="postNachfassen" value="${esc(post.datum ?? stand.nachfassenAm)}" min="${tagVon(new Date())}" max="${tagPlus(new Date(), 180)}" data-focus-erhalten></label>${b('nachfassen', 'Datum speichern')}` : ''}</div>
     ${eintraege.length ? '' : '<p class="small muted">Noch keine Notiz.</p>'}
   </div>`;
 }
@@ -285,11 +309,11 @@ export function viewPost() {
       <form class="post-suche" data-post-form role="search"><input type="search" id="postSuche" name="q" value="${esc(getippt)}" placeholder="In allen Ordnern suchen" aria-label="In allen Ordnern suchen" minlength="3" autocomplete="off" data-focus-erhalten><button type="submit" class="btn">Suchen</button>${post.q ? '<button type="button" class="btn" data-post-suche-weg>Suche beenden</button>' : ''}</form>
       ${personen().length ? `<label class="post-wer">Ich bin <select id="postWer" data-post-wer><option value="">bitte wählen</option>${personen().map(n => `<option${n === werBinIch() ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
       <a class="btn" href="#/laden">Zu tun im Laden</a></div>
-    ${briefHinweis(post.wahl)}
-    <div class="post-raster${post.wahl || briefFuer(null) ? ' post-offen-mail' : ''}">
+    ${briefHinweis(post.wahl, neuOffen())}
+    <div class="post-raster${post.wahl || neuOffen() ? ' post-offen-mail' : ''}">
       ${spalte('ordner', 'Aufgaben und Ordner', 'o', arbeitSpalte() + ordnerSpalte())}
       ${spalte('mails', 'Mails', `${post.bereich}|${post.schluessel}|${post.q}`, mailSpalte())}
-      ${spalte('lesen', 'Mail', post.wahl || '', `${post.wahl ? '<button type="button" class="btn post-zurueck" data-post-zurueck>Zurück zur Liste</button>' : ''}${lesen()}`)}
+      ${spalte('lesen', 'Mail', post.wahl || '', `${post.wahl || neuOffen() ? '<button type="button" class="btn post-zurueck" data-post-zurueck>Zurück zur Liste</button>' : ''}${lesen()}`)}
       ${spalte('kunde', 'Kunde', post.wahl || '', kundenSpalte())}
     </div>`;
 }
@@ -299,17 +323,24 @@ export function postKlick(e) {
   const von = a => e.target.closest(`[${a}]`);
   let el;
   if (briefKlick(e, { wer: werBinIch(), zeichne, gesendet: nachDemSenden, oeffne })) return true;
-  if ((el = von('data-post-schreib'))) { const art = el.dataset.postSchreib; if (briefBeginnen(art, art === 'neu' ? null : post.mail, { an: art === 'neu' && post.kunde?.art !== 'lieferant' ? post.kunde?.adresse || '' : '' })) { zeichne(); document.querySelector(art === 'antwort' || art === 'allen' ? '#briefText' : '#briefAn')?.focus(); } return true; }
-  if ((el = von('data-post-aktion'))) { vorgang(el.dataset.postAktion, { text: post.notiz.trim() }); return true; }
+  if ((el = von('data-post-schreib'))) { const art = el.dataset.postSchreib; if (briefBeginnen(art, art === 'neu' ? null : post.mail, { an: art === 'neu' && post.kunde?.art !== 'lieferant' ? post.kunde?.adresse || '' : '' })) { if (art === 'neu') Object.assign(post, { neu: true, wahl: null, mail: null, kunde: null }); zeichne(); document.querySelector(art === 'antwort' || art === 'allen' ? '#briefText' : '#briefAn')?.focus(); } return true; }
+  if ((el = von('data-post-aktion'))) {
+    const aktion = el.dataset.postAktion;
+    const feld = document.querySelector('#postNachfassen');
+    if (aktion !== 'nachfassen') vorgang(aktion, { text: (notizen.get(post.wahl) || '').trim() });
+    else if (!feld.value || !feld.checkValidity()) toast('Bitte einen Tag ab heute wählen, höchstens ein halbes Jahr voraus.', 'err');
+    else vorgang(aktion, { nachfassenAm: feld.value });
+    return true;
+  }
   if (von('data-post-ungelesen')) { markiere(post.wahl, false); return true; }
   if ((el = von('data-post-korb'))) { verschiebe(el.dataset.postKorb); return true; }
-  if ((el = von('data-post-bereich'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { bereich: el.dataset.postBereich, q: '', wahl: null, mail: null, kunde: null }); zeichne(); return true; }
+  if ((el = von('data-post-bereich'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: false, bereich: el.dataset.postBereich, q: '', wahl: null, mail: null, kunde: null }); zeichne(); return true; }
   if ((el = von('data-post-adresse'))) { document.querySelector('#postSuche').value = el.dataset.postAdresse; Object.assign(post, { q: el.dataset.postAdresse, wahl: null, mail: null, kunde: null }); holeListe(); return true; }
   if ((el = von('data-post-mail'))) { oeffne(el.dataset.postMail); return true; }
-  if ((el = von('data-post-ordner'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { bereich: null, schluessel: el.dataset.postOrdner, q: '', wahl: null, mail: null, kunde: null }); holeListe(); return true; }
+  if ((el = von('data-post-ordner'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: false, bereich: null, schluessel: el.dataset.postOrdner, q: '', wahl: null, mail: null, kunde: null }); holeListe(); return true; }
   if (von('data-post-mehr')) { if (!post.laedtMehr) holeListe({ mehr: true }); return true; }
   if (von('data-post-suche-weg')) { document.querySelector('#postSuche').value = ''; post.q = ''; if (post.bereich) zeichne(); holeListe(); return true; }
-  if (von('data-post-zurueck')) { Object.assign(post, { wahl: null, mail: null, kunde: null }); zeichne(); return true; }
+  if (von('data-post-zurueck')) { Object.assign(post, { neu: false, wahl: null, mail: null, kunde: null }); zeichne(); return true; }
   if (von('data-post-neu')) { if (post.ordner?.fehler) { post.ordner = null; holeOrdner(); } if (post.arbeit?.fehler) { post.arbeit = null; holeArbeit(); } if (post.liste?.fehler) holeListe(); if (post.mail?.fehler) oeffne(post.wahl); return true; }
   return false;
 }
@@ -318,7 +349,7 @@ export function postAbsenden(e) {
   const form = e.target.closest?.('[data-post-form]');
   if (!form) return false;
   e.preventDefault();
-  Object.assign(post, { q: form.elements.q.value.trim(), wahl: null, mail: null, kunde: null });
+  Object.assign(post, { neu: false, q: form.elements.q.value.trim(), wahl: null, mail: null, kunde: null });
   holeListe();
   return true;
 }
@@ -327,12 +358,11 @@ export function postAbsenden(e) {
 export function postEingabe(e) {
   if (!hier()) return false;
   const el = e.target;
-  if (el.id === 'postNotiz') { post.notiz = el.value; return true; }
+  if (el.id === 'postNotiz') { notizen.set(post.wahl, el.value); return true; }
+  if (el.id === 'postNachfassen') { post.datum = el.value; return true; }
   if (briefEingabe(e, { zeichne })) return true;
   if (e.type !== 'change') return false;
   if (el.matches('[data-post-wer]')) { try { localStorage.setItem(WER_KEY, el.value); } catch { /* dann eben jedes Mal neu */ } zeichne(); return true; }
   if (el.matches('[data-post-ziel]')) { const ziel = el.value; el.value = ''; if (ziel) verschiebe(ziel); return true; }
-  // Das Datumsfeld meldet beim Tippen auch halbe Eingaben; gespeichert wird nur ein gueltiger Tag ab heute.
-  if (el.matches('[data-post-nachfassen]')) { if (el.value && el.checkValidity()) vorgang('notiz', { text: `Nachfassen am ${fmtDate(el.value)}`, nachfassenAm: el.value }); return true; }
   return false;
 }

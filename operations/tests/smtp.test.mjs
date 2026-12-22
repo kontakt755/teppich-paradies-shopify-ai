@@ -103,3 +103,13 @@ test('Nachricht mit Anhang: multipart/mixed, Anhang base64, ungueltiger Dateinam
   assert.ok(daten.includes(Buffer.from('a;b\n1;2').toString('base64')));
   assert.throws(() => baueNachricht({ von: 'a@example.com', an: ['b@example.com'], betreff: 'x', text: 'y', anhaenge: [{ name: '../boese', typ: 'text/csv', inhalt: '' }] }), SmtpFehler);
 });
+
+test('Server nimmt an und schweigt: Zeitlimit gilt schon beim Verbindungsaufbau', async () => {
+  const net = await import('node:net');
+  const offen = [];
+  const s = net.createServer(k => { offen.push(k); k.on('error', () => {}); });
+  await new Promise(r => s.listen(0, 'localhost', r));
+  try {
+    await assert.rejects(sendeMail({ host: 'localhost', port: s.address().port, sicherheit: 'tls' }, { von: 'a@example.com', an: ['b@example.com'], betreff: 'x', text: 'y' }, { zeitLimitMs: 300 }), e => /antwortet nicht/.test(e.message) && !e.unklar);
+  } finally { offen.forEach(k => k.destroy()); await new Promise(r => s.close(r)); }
+});

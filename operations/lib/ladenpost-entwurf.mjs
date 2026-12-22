@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { offenerPlatzhalter } from '../../docs/ai-dashboard/lib/ladenpost.mjs';
 
 const MAIL_MAX = 8000;
 export class EntwurfFehler extends Error {}
@@ -48,14 +49,31 @@ ${mail.alt ? fremd('frueher', String(mail.alt).slice(0, 4000)) : ''}`;
 }
 
 /**
- * Preise und fremde Links, die nicht aus den Stichworten kommen, werden zu Platzhaltern: damit laesst sich die Mail
+ * Preise, Prozente, Termine, Bankdaten und fremde Links, die nicht aus den Stichworten kommen, werden zu Platzhaltern: damit laesst sich die Mail
  * erst senden, wenn ein Mensch hingesehen hat. Die Regel im Prompt allein waere nur eine Bitte.
+ * Das faengt das Uebliche ab, ersetzt aber nicht das Lesen vor dem Senden.
  */
+const GELD = /(\d+(?:[.,]\d+)*)(?:,[-–])?\s?(?:€|Euro\b|EUR\b)|€\s?(\d+(?:[.,]\d+)*)|(\d+),[-–]|[a-zäöüß]*(?:zehn|zig|ßig|hundert|tausend)[a-zäöüß]*\s?(?:€|Euro\b)/gi;
+const PROZENT = /(\d+(?:,\d+)?)\s?(?:%|Prozent\b)/gi;
+const DATUM = /\b\d{1,2}\.\s?(?:\d{1,2}\.(?:\s?\d{2,4})?|(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\b(?:\s\d{4})?)/g;
+const zahl = s => String(s || '').replace(/\./g, '').replace(/,00$/, '');
 function absichern(text, stichworte) {
-  const zahlen = new Set((String(stichworte).match(/\d+(?:[.,]\d+)*/g) || []).map(z => z.replace(/\./g, '').replace(/,00$/, '')));
+  const aus = String(stichworte);
+  const erlaubt = (muster, wert) => new Set([...aus.matchAll(muster)].map(wert));
+  const geld = m => zahl(m[1] || m[2] || m[3]) || m[0].toLowerCase();
+  const preise = erlaubt(GELD, geld); const prozente = erlaubt(PROZENT, m => m[1]);
+  const tag = s => s.replace(/\s/g, '').split('.').slice(0, 2).map(x => x.replace(/^0/, '').replace(/\d{4}$/, '')).join('.');
+  const tage = erlaubt(DATUM, m => tag(m[0]));
   return text
-    .replace(/(\d+(?:[.,]\d+)*)\s?(?:€|Euro\b|EUR\b)|€\s?(\d+(?:[.,]\d+)*)/gi, (ganz, a, b) => (zahlen.has((a || b).replace(/\./g, '').replace(/,00$/, '')) ? ganz : `[Preis prüfen: ${ganz.trim()}]`))
-    .replace(/(?:https?:\/\/|www\.)[^\s<>()\[\]]+/gi, u => (/^(?:https?:\/\/)?(?:www\.)?teppich-paradies\.net(?:[/?#]|[.,;:!]?$)/i.test(u) ? u : '[Link prüfen]'));
+    // Eigene Klammern von Claude ("[Datum]") sperren das Senden erst mit einem der bekannten Woerter.
+    .replace(/\[([^\[\]\n]+)\]/g, (g, s) => (offenerPlatzhalter(g) ? g : `[${s} eintragen]`))
+    .replace(/\[[^\[\]\n]+\]|[^[]+|\[/g, stueck => (stueck.startsWith('[') ? stueck : stueck
+      .replace(/\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,}(?:\s?[A-Z0-9]{1,4})?\b/g, '\u0001Bankverbindung prüfen\u0002')
+      .replace(/(?<![\w@.-])(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?![\w.-]*@)\b(?:[/?#][^\s<>()]*)?/gi, u => (/^(?:https?:\/\/)?(?:www\.)?teppich-paradies\.net(?:[/?#]|$)/i.test(u) ? u : '\u0001Link prüfen\u0002'))
+      .replace(GELD, (g, a, b, c) => (preise.has(zahl(a || b || c) || g.toLowerCase()) ? g : `\u0001Preis prüfen: ${g.trim()}\u0002`))
+      .replace(PROZENT, (g, a) => (prozente.has(a) ? g : `\u0001Angabe prüfen: ${g}\u0002`))
+      .replace(DATUM, g => (tage.has(tag(g)) ? g : `\u0001Termin prüfen: ${g}\u0002`))
+      .replace(/\u0001/g, '[').replace(/\u0002/g, ']')));
 }
 
 /** Ergebnis pruefen: was nicht passt, wird abgelehnt statt halb angezeigt. */

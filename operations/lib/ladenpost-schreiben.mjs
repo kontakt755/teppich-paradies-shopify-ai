@@ -61,9 +61,9 @@ export async function verschiebe(zugang, { id, ziel }, o) {
 
 /** "a@x.de; b@y.de" -> Liste; eine ungueltige Adresse wirft, statt still wegzufallen. */
 export function adressListe(wert) {
-  const teile = String(wert ?? '').split(/[,;]/).map(s => s.trim()).filter(Boolean).map(s => /<([^<>]+)>$/.exec(s)?.[1] || s);
+  const teile = String(wert ?? '').split(/[,;]/).map(s => s.trim()).filter(Boolean).map(s => /<([^<>]+)>$/.exec(s)?.[1] || s).map(s => s.replace(/^'+|'+$/g, ''));
   for (const t of teile) if (!adresse(t) || !/^[\x21-\x7e]+$/.test(t)) throw new ImapFehler(`Diese Adresse stimmt nicht: ${t.slice(0, 80)}`);
-  return [...new Set(teile)];
+  return [...new Map(teile.map(t => [t.toLowerCase(), t])).values()];
 }
 
 /** Dateiname, den jeder Mailserver annimmt; die Endung bleibt. */
@@ -98,9 +98,10 @@ export async function sendeLadenmail(zugang, { an, kopie = [], betreff, text, an
 
 /**
  * Sorgt dafuer, dass ein Klick auf "Senden" hoechstens eine Mail ausloest, auch bei Doppelklick, Neuladen oder
- * Neustart mittendrin. Datei: { "<sendeId>": { stand: 'laeuft'|'gesendet'|'unklar', am, hinweis? } }, ohne Inhalte.
+ * Neustart mittendrin. Datei: { "<sendeId>": { stand: 'laeuft'|'gesendet'|'unklar', am, pruef?, hinweis? } }, ohne Inhalte.
+ * `pruef` ist die Pruefsumme der Mail: so faellt auf, wenn nach einer verlorenen Antwort eine geaenderte Fassung kommt.
  */
-export async function sendeEinmal(file, sendeId, arbeit, { jetzt = new Date() } = {}) {
+export async function sendeEinmal(file, sendeId, arbeit, { jetzt = new Date(), pruef = null } = {}) {
   if (!/^[A-Za-z0-9-]{16,64}$/.test(String(sendeId || ''))) throw new ImapFehler('Diese Mail hat keine gültige Sendekennung. Bitte die Seite neu laden.');
   const lies = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (e?.code === 'ENOENT') return {}; throw new Error(`${path.basename(file)} ist nicht lesbar oder beschädigt – bitte aus der Sicherung holen`); } };
   const setze = wert => {
@@ -109,16 +110,18 @@ export async function sendeEinmal(file, sendeId, arbeit, { jetzt = new Date() } 
     schreibeJson(file, Object.fromEntries(Object.entries(alle).slice(-500)));
   };
   const alt = lies()[sendeId];
-  if (alt?.stand === 'gesendet') return { schon: true, hinweis: alt.hinweis || null };
+  if (alt?.stand === 'gesendet') return { schon: true, anders: (alt.pruef || null) !== pruef, hinweis: alt.hinweis || null };
   if (alt) throw Object.assign(new Error('unklar'), { unklar: true });
   setze({ stand: 'laeuft', am: jetzt.toISOString() });
-  try {
-    const r = await arbeit();
-    setze({ stand: 'gesendet', am: jetzt.toISOString(), hinweis: r.hinweis || undefined });
-    return r;
-  } catch (e) {
+  let r;
+  try { r = await arbeit(); } catch (e) {
     // Nur eine eindeutige Ablehnung gibt die Kennung wieder frei.
     setze(e?.unklar ? { stand: 'unklar', am: jetzt.toISOString() } : null);
     throw e;
   }
+  // Ab hier ist die Mail raus. Scheitert das Speichern, bleibt die Kennung auf "laeuft" und damit gesperrt.
+  try { setze({ stand: 'gesendet', am: jetzt.toISOString(), pruef: pruef || undefined, hinweis: r.hinweis || undefined }); } catch {
+    return { ...r, hinweis: r.hinweis || 'Die Mail ist raus. Nur das Protokoll am Mac konnte nicht gespeichert werden. Bitte nicht noch einmal senden.' };
+  }
+  return r;
 }

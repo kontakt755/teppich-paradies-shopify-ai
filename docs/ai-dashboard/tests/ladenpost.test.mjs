@@ -37,7 +37,7 @@ test('Zeit: heute Uhrzeit, sonst Datum', () => {
 });
 
 test('Kunde: Akte ueber die Adresse, bei Shop-Mails ueber die Bestellnummer; Ausfall einer Quelle wird gesagt', async () => {
-  const mails = { a: { gegenueber: { name: 'T', adresse: 'kunde@example.com' }, betreff: 'Frage' }, b: { gegenueber: { name: '', adresse: 'automat@example.org' }, betreff: 'Bestellung #1000' }, c: { gegenueber: { name: 'Neu', adresse: 'neu@example.org' }, betreff: 'Hallo' } };
+  const mails = { a: { gegenueber: { name: 'T', adresse: 'kunde@example.com' }, betreff: 'Frage' }, b: { gegenueber: { name: '', adresse: 'mailer@shopify.com' }, betreff: 'Bestellung #1000' }, c: { gegenueber: { name: 'Neu', adresse: 'neu@example.org' }, betreff: 'Hallo' } };
   const gefragt = [];
   const lib = { ...echt, mailLesen: async (_, { id }) => mails[id], mailsMit: async (_, adresse) => { gefragt.push(adresse); if (adresse === 'neu@example.org') throw new Error('Zeitlimit'); return [{ id: 'a', am: '2026-11-02T10:00:00Z', betreff: 'Frage', vonUns: false }]; } };
   const api = { kundenDetail: ({ key }) => (key === 'email:kunde@example.com' ? AKTE : { verfuegbar: false }), kundenSuche: () => ({ treffer: [{ key: 'email:kunde@example.com', bestellungen: [{ name: '#1000' }] }] }) };
@@ -112,6 +112,9 @@ test('Stand: das juengste Ereignis entscheidet, wer dran ist', () => {
   assert.equal(st({ vorgang: hand('erledigt', '2026-12-13T10:00:00Z'), mails: [ein('2026-12-14T10:00:00Z')] }).art, 'wir', 'neue Mail oeffnet wieder');
   assert.equal(st({ lieferant: true, mails: [aus('2026-12-20T10:00:00Z')] }), null);
   assert.equal(st({ vorgang: hand('kunde', '2026-12-20T10:00:00Z', { nachfassenAm: '2027-01-10' }), mails: [aus('2026-12-20T10:00:05Z')] }).nachfassenAm, '2027-01-10', 'Ablage der eigenen Mail ueberschreibt den Termin nicht');
+  const termin = hand('kunde', '2026-12-10T10:00:00Z', { nachfassenAm: '2027-01-10' });
+  assert.equal(st({ vorgang: termin, mails: [aus('2026-12-20T10:00:00Z')] }).nachfassenAm, '2027-01-10', 'spaetere eigene Mail zieht den Termin nicht vor');
+  assert.equal(st({ vorgang: termin, mails: [ein('2026-12-15T10:00:00Z'), aus('2026-12-20T10:00:00Z')] }).nachfassenAm, '2026-12-27', 'nach einer Antwort des Kunden zaehlt neu');
 });
 
 test('Verlauf, Betreff und Platzhalter', () => {
@@ -136,6 +139,7 @@ test('Senden: prueft vor dem Versand, traegt danach den Stand ein, zweiter Klick
   assert.equal(gesendet.length, 0);
   await post.senden(gut);
   await post.senden(gut);
+  await assert.rejects(post.senden({ ...gut, text: 'Nein.' }), e => e.status === 409 && /schon raus/.test(e.message));
   assert.equal(gesendet.length, 1);
   assert.match(gesendet[0].text, /^Ja\.\n\nMit freundlichen Grüßen\nTestladen\n\nAm .* schrieb T:\n> Passt das\?$/);
   assert.deepEqual([gesendet[0].inReplyTo, gesendet[0].antwortAuf], ['<a@example.com>', 'a']);
@@ -153,4 +157,23 @@ test('Entwurf: Claude bekommt Mail und Akte, sendet nie', async () => {
   assert.match(prompts[0], /Passt das\?[\s\S]*/);
   assert.match(prompts[0], /Bestellung #1000/);
   assert.doesNotMatch(prompts[0], /Beim Lieferanten bestellen/, 'interner Schritt bleibt draussen');
+});
+
+test('Bestellnummer im Betreff eines Fremden oeffnet nie die Akte des Bestellkunden', async () => {
+  const dir = ordner();
+  const lib = { ...echt, mailLesen: async () => ({ gegenueber: { name: 'Fremd', adresse: 'fremd@example.org' }, betreff: 'Frage zu #1000', text: 'Hallo' }), mailsMit: async () => [] };
+  const api = { kundenDetail: ({ key }) => (key === 'email:kunde@example.com' ? AKTE : { verfuegbar: false }), kundenSuche: () => ({ treffer: [{ key: 'email:kunde@example.com', bestellungen: [{ name: '#1000' }] }] }) };
+  const k = await createLadenpost({ api, dir: () => dir, lib }).kunde({ id: 'x' });
+  assert.deepEqual([k.art, k.adresse, k.bestellungen.length], ['unbekannt', 'fremd@example.org', 0]);
+});
+
+test('Nachfassdatum: wird auch gespeichert, wenn bisher niemand etwas geklickt hat', async () => {
+  const dir = ordner();
+  fs.writeFileSync(path.join(dir, 'laden-personen.json'), '["Person A"]');
+  const jetzt = new Date('2026-12-22T10:00:00Z');
+  const lib = { ...echt, mailLesen: async () => ({ gegenueber: { name: 'T', adresse: 'kunde@example.com' }, betreff: 'Angebot', text: '' }), juengsteMails: async () => [{ id: 'a', am: '2026-12-12T10:00:00Z', adresse: 'kunde@example.com', name: 'T', betreff: 'Angebot', vonUns: true }] };
+  const post = createLadenpost({ api: { kundenDetail: () => ({}), kundenSuche: () => ({}) }, dir: () => dir, lib, now: () => jetzt });
+  assert.equal((await post.vorgaenge()).vorgaenge[0].stand.faellig, true);
+  const v = await post.vorgang({ id: 'a', aktion: 'nachfassen', wer: 'Person A', nachfassenAm: '2027-01-11' });
+  assert.deepEqual([v.stand.art, v.stand.nachfassenAm, v.stand.faellig], ['kunde', '2027-01-11', false]);
 });

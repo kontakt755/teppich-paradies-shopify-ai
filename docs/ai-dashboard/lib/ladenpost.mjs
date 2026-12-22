@@ -32,7 +32,7 @@ const frist = (nachfassenAm, jetzt) => ({ nachfassenAm, faellig: Boolean(nachfas
 
 /** Kalendertag im Laden (nicht UTC): "heute faellig" soll um Mitternacht hier umspringen. */
 export const tagVon = d => new Date(d).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
-export const tagPlus = (d, tage) => tagVon(new Date(new Date(d).getTime() + tage * TAG_MS));
+export const tagPlus = (d, tage) => new Date(Date.parse(tagVon(d)) + tage * TAG_MS).toISOString().slice(0, 10);
 
 /**
  * Wer ist dran? Das juengste Ereignis entscheidet: eine Mail vom Kunden -> wir, eine Mail von uns -> Kunde,
@@ -63,8 +63,10 @@ export function vorgangStand({ vorgang = null, mails = [], lieferant = false, je
   else return null;
   if (!vorgang && art === 'kunde' && new Date(jetzt).getTime() - max > OHNE_VORGANG_TAGE * TAG_MS) return null;
   const wartet = WARTET.includes(art);
-  // Ein von Hand gesetzter Termin gilt nur, solange nach dem Klick nichts Neues passiert ist.
-  const nachfassenAm = !wartet ? null : hand && zeit(hand) === max && vorgang.nachfassenAm ? vorgang.nachfassenAm : tagPlus(new Date(max), NACHFASSEN_TAGE);
+  // Ein im Laden gesetzter Termin gilt, bis der Kunde schreibt. Eine weitere Mail von uns schiebt ihn hoechstens nach hinten.
+  const termin = wartet && hand?.art === art && zeit(ein) <= zeit(hand) ? vorgang.nachfassenAm : null;
+  const ueblich = tagPlus(new Date(max), NACHFASSEN_TAGE);
+  const nachfassenAm = !wartet ? null : termin && (zeit(hand) === max || termin > ueblich) ? termin : ueblich;
   return { art, grund, am: new Date(max).toISOString(), wer: art === 'neu' ? null : vorgang?.wer || null, ...frist(nachfassenAm, jetzt) };
 }
 

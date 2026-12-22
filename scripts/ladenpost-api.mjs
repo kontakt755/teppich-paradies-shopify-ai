@@ -6,6 +6,7 @@
  * Gesendet, verschoben und markiert wird nur auf einen Klick; Claude schreibt nur Entwuerfe.
  */
 import { ApiError } from './dashboard-api.mjs';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as post from '../operations/lib/ladenpost.mjs';
@@ -26,7 +27,9 @@ const VERLAUF_TAGE = 365;
 const STAND_TAGE = 30;
 const STAND_FRISCH_MS = 90_000;
 const HAUPT_FRISCH_MS = 10 * 60_000;
+const HAUPT_WARTEN_MS = 10_000;
 const EMPFAENGER_MAX = 10;
+const hoechstens = (arbeit, ms) => { let uhr; return Promise.race([arbeit, new Promise((_, nein) => { uhr = setTimeout(() => nein(new Error('Zeitlimit')), ms); })]).finally(() => clearTimeout(uhr)); };
 const ANHANG_MAX = 15 * 1024 * 1024;
 const AUTOMAT = /^(?:no[-_.]?reply|do[-_.]?not[-_.]?reply|nicht[-_.]?antworten|newsletter|news|mailer-daemon|postmaster|bounces?|notifications?)\b|@(?:[a-z0-9-]+\.)*shopify(?:email)?\.com$/i;
 
@@ -36,6 +39,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   const bekannt = new Map(); // Koepfe der letzten Wochen (juengsteMails)
   let index = null; // { am, mails }
   let indexLauf = null;
+  let indexNr = 0; // steigt mit jedem Verschieben: ein Abruf von vorher gilt dann als veraltet
   let hauptLauf = null;
   let hauptStand = null;
   let entwurfLaeuft = false;
@@ -72,7 +76,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   async function mail(id) {
     const z = zugang();
     const m = await hole(() => lib.mailLesen(z, { id }, { istEigen: istEigen(z) }));
-    merke(id, { gegenueber: m.gegenueber, betreff: m.betreff });
+    merke(id, { gegenueber: m.gegenueber, betreff: m.betreff, vomShop: !m.gegenueber || post.SHOP_ABSENDER.test(m.gegenueber.adresse) });
     return { ...m, postfach: z.benutzer };
   }
 
@@ -84,11 +88,14 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     } catch { return null; }
   }
 
-  /** Kundenakte ueber die Mailadresse, sonst ueber eine Bestellnummer im Betreff ("#1234", z. B. Shop-Mails). */
-  function akte(adresse, betreff) {
+  /**
+   * Kundenakte ueber die Mailadresse. Ueber die Bestellnummer im Betreff nur bei Mails des Shops selbst: jeder Fremde
+   * kann eine Nummer in den Betreff schreiben und saehe sonst (im Antwort-Entwurf) die Daten eines anderen Kunden.
+   */
+  function akte(adresse, betreff, vomShop) {
     const perMail = adresse ? api.kundenDetail({ key: `email:${adresse}` }) : null;
     if (perMail?.verfuegbar) return { ...perMail, ueber: 'mail' };
-    const nummer = /#\d{3,6}\b/.exec(betreff || '')?.[0];
+    const nummer = vomShop ? /#\d{3,6}\b/.exec(betreff || '')?.[0] : null;
     if (!nummer) return null;
     const t = (api.kundenSuche({ q: nummer }).treffer || []).filter(k => (k.bestellungen || []).some(b => b.name === nummer));
     const d = t.length === 1 ? api.kundenDetail({ key: t[0].key }) : null;
@@ -110,10 +117,10 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   /** Mail einer Bestellmail des Shops zaehlt fuer den Kunden der Bestellung, sonst fuer das Gegenueber. */
   async function werIst(id) {
     if (!gemerkt.has(id)) await mail(id);
-    const { gegenueber, betreff } = gemerkt.get(id);
+    const { gegenueber, betreff, vomShop } = gemerkt.get(id);
     const adresse = gegenueber?.adresse || null;
     const lieferant = adresse ? lieferantVon(adresse) : null;
-    const a = lieferant ? null : akte(adresse, betreff);
+    const a = lieferant ? null : akte(adresse, betreff, vomShop);
     const roh = a?.ueber === 'nummer' ? String(a.kunde.kunde?.email || '').toLowerCase() : adresse;
     return { gegenueber, lieferant, akte: a, adresse: roh && roh.includes('@') ? roh : null };
   }
@@ -133,8 +140,9 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   }
   function indexHolen(z) {
     indexLauf ??= (async () => {
+      const nr = indexNr;
       const mails = await lib.juengsteMails(z, { tage: STAND_TAGE, jetzt: now(), istEigen: istEigen(z), bekannt });
-      index = { am: now(), mails };
+      index = { am: nr === indexNr ? now() : new Date(0), mails };
       // Das Hauptpostfach braucht viel laenger: die Liste steht schon, der Abgleich kommt nach.
       hauptLauf ??= hauptAntworten(mails).finally(() => { hauptLauf = null; });
       return index;
@@ -183,7 +191,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (fehlt) return fehlt;
       const z = zugang();
       if (!ordnerCache || now() - ordnerCache.am > ORDNER_FRISCH_MS) ordnerCache = { am: now(), liste: await hole(() => lib.ordnerListe(z)) };
-      return { ordner: ordnerCache.liste, stand: ordnerCache.am.toISOString() };
+      return { ordner: ordnerCache.liste, personen: personen(), stand: ordnerCache.am.toISOString() };
     },
     async liste({ ordner = '', q = '', versatz = 0 } = {}) {
       const fehlt = ohneZugang();
@@ -203,8 +211,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       const hinweise = [];
       const haupt = !lieferant && kundenMail ? hauptZugang() : null;
       const [gefunden, antworten] = await Promise.all([
-        kundenMail ? lib.mailsMit(z, kundenMail, { tage: VERLAUF_TAGE, jetzt: now() }).catch(() => { hinweise.push('Frühere Mails konnten gerade nicht geladen werden.'); return []; }) : [],
-        haupt ? hauptGesendet([kundenMail], { hauptZugang: haupt, tage: VERLAUF_TAGE }).catch(() => { hinweise.push('Ob schon aus dem Hauptpostfach geantwortet wurde, ist gerade nicht bekannt.'); return []; }) : [],
+        kundenMail ? lib.mailsMit(z, kundenMail, { tage: VERLAUF_TAGE, jetzt: now(), istEigen: istEigen(z) }).catch(() => { hinweise.push('Frühere Mails konnten gerade nicht geladen werden.'); return []; }) : [],
+        haupt ? hoechstens(hauptGesendet([kundenMail], { hauptZugang: haupt, tage: VERLAUF_TAGE }).then(l => l.filter(g => !g.an || g.an.some(x => String(x).toLowerCase() === kundenMail))), HAUPT_WARTEN_MS).catch(() => { hinweise.push('Ob schon aus dem Hauptpostfach geantwortet wurde, ist gerade nicht bekannt.'); return []; }) : [],
       ]);
       // Formular-Mails findet die Adresssuche nicht (der Kunde steht nur in der Antwortadresse), die Uebersicht schon.
       const mails = [...gefunden, ...(index?.mails || []).filter(m => m.adresse === kundenMail && !gefunden.some(g => g.id === m.id))];
@@ -227,7 +235,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     async vorgaenge() {
       const fehlt = ohneZugang();
       if (fehlt) return fehlt;
-      const { mails } = await indexStand(zugang());
+      const { mails, am } = await indexStand(zugang());
       const haupt = hauptStand?.liste || [];
       const hinweise = [hauptStand?.hinweis, !hauptStand && hauptLauf && hauptZugang() && 'Antworten aus dem Hauptpostfach werden noch abgeglichen.'].filter(Boolean);
       const alle = leseVorgaenge(vorgaengePfad(dir()));
@@ -245,14 +253,14 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         const echte = m.filter(x => x.id).sort((a, b) => String(b.am).localeCompare(String(a.am)));
         liste.push({ id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand });
       }
-      return { vorgaenge: liste, personen: personen(), hinweise, stand: index.am.toISOString() };
+      return { vorgaenge: liste, personen: personen(), hinweise, stand: am.toISOString() };
     },
 
     async vorgang({ id, aktion, text, wer, nachfassenAm = null } = {}) {
       zugang();
       if (['gesendet', 'weitergeleitet'].includes(aktion)) throw new ApiError(400, 'Unbekannte Aktion');
       const { adresse, lieferant } = await werIst(id);
-      eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse, aktion, text, wer, personen: personen(), nachfassenAm: nachfassenAm || null, jetzt: now() }));
+      eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse, aktion, text, wer, personen: personen(), nachfassenAm: nachfassenAm || null, standArt: aktion === 'nachfassen' ? vorgangFuer(adresse, { lieferant })?.stand?.art : null, jetzt: now() }));
       return vorgangFuer(adresse, { lieferant });
     },
 
@@ -269,7 +277,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       // Der naechste Abruf der Uebersicht soll den neuen Ordner sehen.
       ordnerCache = null;
       bekannt.delete(id);
-      if (index) index = { ...index, am: new Date(0), mails: index.mails.filter(m => m.id !== id) };
+      indexNr += 1;
+      index = null;
       return r;
     },
 
@@ -301,13 +310,14 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         r = await schreiben.sendeEinmal(path.join(dir(), 'ladenpost-gesendet.json'), sendeId, () => schreiben.sendeLadenmail(z, {
           an: empfaenger, kopie: kopien, betreff: titel, text: rumpf, anhaenge,
           antwortAuf: antwort ? id : null, inReplyTo: antwort ? m.messageId : null, references: antwort && m.messageId ? [...m.referenzen, m.messageId].slice(-20) : [],
-        }), { jetzt: now() });
+        }), { jetzt: now(), pruef: crypto.createHash('sha256').update(JSON.stringify([sendeId, empfaenger, kopien, titel, eigen, (dateien || []).map(d => [d.name, d.inhalt]), teile])).digest('hex') });
       } catch (e) {
         if (e instanceof ApiError) throw e;
         if (e?.unklar) throw new ApiError(503, 'Es ist nicht sicher, ob die Mail rausging. Bitte nicht noch einmal senden, sondern beim Empfänger nachfragen.');
         const text = e instanceof post.ImapFehler && /^Diese /.test(e.message) ? e.message : typeof e?.code === 'number' ? 'Der Mailserver hat die Mail abgelehnt. Bitte die Adresse und die Größe der Anhänge prüfen.' : 'Der Mailserver antwortet gerade nicht. Bitte gleich noch einmal versuchen.';
         throw new ApiError(typeof e?.code === 'number' ? 400 : 503, `Die Mail wurde nicht gesendet. ${text}`);
       }
+      if (r.anders) throw new ApiError(409, 'Die erste Fassung dieser Mail ist schon raus. Soll die geänderte Fassung zusätzlich rausgehen, klicke noch einmal auf „Senden“. Sonst auf „Verwerfen“.');
       let hinweis = r.hinweis || null;
       if (!r.schon) {
         // Die Mail ist raus: ab hier darf nichts mehr wie ein Sendefehler aussehen.
