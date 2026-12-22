@@ -99,3 +99,10 @@ test('Buchung laut Beleg: GLS-Zustellung nur bei gleicher oder fehlender Sendung
   assert.equal(mit({ nummer: '4000 0000 001', dienst: 'GLS' }).zugestellt, true);
   assert.equal(mit({ nummer: '49999999999', dienst: 'GLS' }).zugestellt, undefined);
 });
+
+test('Mehrere Stueck nie, auch mit Schalter; zwei Sendungen zur selben Bestellung heben sich auf', () => {
+  assert.equal(plane([auftrag('1', [pos('a', { mengeBestellt: 2 })])], undefined, { mehrere: true }).liste.length, 0);
+  const zwei = plane([auftrag('1', [pos('a')])], ablageAus([unterwegs(), TAG], [unterwegs('40000000002'), '2026-12-16T17:00:00.000Z']));
+  assert.deepEqual([zwei.liste.length, zwei.info.length], [0, 0]);
+  assert.match(zwei.offen.at(-1).grund, /mehrere GLS-Sendungen/);
+});

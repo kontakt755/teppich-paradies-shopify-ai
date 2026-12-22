@@ -130,7 +130,8 @@ export function entsammeln(b, jeOrder) {
     // Rechnung und Lieferschein sind hier dieselbe Meldung: der Block ist ein Lieferschein mit Datum.
     if (!['rechnung', 'lieferschein'].includes(b.art)) { stopp('Sammelbeleg über mehrere Bestellungen'); continue; }
     const { bloecke: _weg, ...pdf } = b.pdf;
-    belege.push({ ...b, art: 'lieferschein', datum: `${block.lieferdatum}T12:00:00.000Z`, zuordnung: { ...b.zuordnung, orderIds: [orderId] },
+    // Eine Sendungsnummer des Gesamtbelegs gehoert zu keinem bestimmten Block.
+    belege.push({ ...b, sendung: null, art: 'lieferschein', datum: `${block.lieferdatum}T12:00:00.000Z`, zuordnung: { ...b.zuordnung, orderIds: [orderId] },
       preise: { positionen: block.zeilen }, pdf: { ...pdf, ...(block.plz ? { lieferPlz: [block.plz] } : {}), anKunde: weg === 'kunde' },
       sammelBlock: { lieferschein: block.lieferschein, weg } });
   }

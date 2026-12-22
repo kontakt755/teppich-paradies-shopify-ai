@@ -57,6 +57,8 @@ test('Sammelrechnung: Block mit eindeutiger Nummer, passendem Artikel/Menge und 
   const r = plane(beleg(['9002', '9001']), [auftrag('9002', [pos('l2', '2059-000128', 4.25)]), auftrag('9001', [pos('l1', '2059-000128', 2.5)])]);
   assert.deepEqual(r.setzen.map(v => [v.orderId, v.art, v.sammelBlock?.weg, v.datum, v.menge]), [['9002', 'versand', 'kunde', '2026-12-17T12:00:00.000Z', 4.25]]);
   assert.equal(r.setzen[0].sammelBlock.lieferschein, '2000000002');
+  const mitNummer = plane(beleg(['9002', '9001'], { sendung: { nummer: '40000000009', dienst: 'GLS' } }), [auftrag('9002', [pos('l2', '2059-000128', 4.25)])]);
+  assert.equal(mitNummer.setzen[0].sendung, undefined, 'Sendungsnummer des Gesamtbelegs gehoert zu keinem Block');
   const abholung = r.gestoppt.find(g => g.orderId === '9001');
   assert.match(abholung.grund, /Abholung/);
 });

@@ -91,7 +91,8 @@ function versenderPasst(versender, lieferant, stammdaten, glsVersender) {
 /**
  * Welche Positionen bucht eine GLS-Meldung? Nur wenn PLZ und Strasse zu genau einer Bestellung mit offener Ware passen,
  * die Ware von einem Lieferanten kommt und der Versender nachweislich dieser Lieferant ist.
- * GLS nennt den Inhalt nicht: Sind mehrere Positionen oder mehr als ein Stueck offen, bucht nur der Schalter `mehrere` (glsMehrere).
+ * GLS nennt den Inhalt nicht: Mehrere Positionen bucht nur der Schalter `mehrere` (glsMehrere), mehr als ein Stueck
+ * einer Position oder mehrere GLS-Sendungen zur selben Bestellung nie.
  * Nie: Paket an uns, eigenes Paket, Bestellung nach der Meldung, noch offenes Muster an derselben Anschrift (das Paket
  * koennte das Muster sein), Eigenleistung (Ware kommt erst zu uns), gesperrter oder verworfener Vermerk, Stopp im Plan,
  * vermerkter Lieferweg zu uns oder zum Kettler, schon ein Teil in Shopify versendet.
@@ -103,6 +104,7 @@ export function planeGlsBuchungen({ meldungen = {}, kandidaten = [], stammdaten 
   const info = [];
   const offen = [];
   const schon = new Set();
+  const mehrfach = new Set();
   // Eine AB sagt nichts zum Versand; ein Beleg eines unbeteiligten Absenders auch nicht. Jeder andere Stopp haelt an.
   const gestoppt = new Map((plan?.gestoppt || []).filter(g => g.art !== 'ab' && !/^Absender liefert/.test(g.grund || '')).map(g => [`${g.orderId}|${g.lineItemId ?? '*'}`, g.grund || 'gestoppt']));
   const istOffen = p => p.shopifyOffen !== false && [undefined, null, 'bestellt'].includes(p.eintrag?.status);
@@ -117,7 +119,6 @@ export function planeGlsBuchungen({ meldungen = {}, kandidaten = [], stammdaten 
     if (mitWare.length > 1) { nein('mehrere offene Bestellungen an dieser Anschrift'); continue; }
     if (da.some(k => k.positionen.some(p => p.istMuster && istOffen(p)))) { nein('an dieser Anschrift ist noch ein Muster offen'); continue; }
     const k = mitWare[0];
-    if (schon.has(k.orderId)) continue;
     const ware = k.positionen.filter(p => !p.istMuster && !p.eigenleistung && istOffen(p));
     if (ware.some(p => p.lagerware === true)) { nein(`${k.orderName}: enthält Lagerware`); continue; }
     const stopp = [k.orderId + '|*', ...ware.map(p => `${k.orderId}|${p.lineItemId}`)].map(x => gestoppt.get(x)).find(Boolean);
@@ -130,7 +131,9 @@ export function planeGlsBuchungen({ meldungen = {}, kandidaten = [], stammdaten 
     const wegPasst = p => { const lw = p.eintrag ? lieferwegVon(p, p.eintrag, { vorschlag: false }) : null; return !lw?.belegt || ['hersteller', 'baustelle'].includes(lw.weg); };
     if (!ware.every(wegPasst)) { nein(`${k.orderName}: Lieferweg laut Bestellung nicht zum Kunden`); continue; }
     if (ware.some(p => p.shopifyTeil === true)) { nein(`${k.orderName}: ein Teil ist schon versendet`); continue; }
-    const bucht = mehrere || (ware.length === 1 && !(ware[0].mengeBestellt > 1));
+    // Zweite Sendung zur selben Bestellung: welche Ware in welchem Paket liegt, sagt GLS nicht - dann gilt keine.
+    if (schon.has(k.orderId)) { mehrfach.add(k.orderId); nein(`${k.orderName}: mehrere GLS-Sendungen zu dieser Bestellung`); continue; }
+    const bucht = (ware.length === 1 || mehrere) && !ware.some(p => p.mengeBestellt > 1);
     if (!bucht) nein(`${k.orderName}: mehrere Positionen oder Stück offen, GLS nennt den Inhalt nicht`);
     schon.add(k.orderId);
     const tag = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -140,7 +143,8 @@ export function planeGlsBuchungen({ meldungen = {}, kandidaten = [], stammdaten 
       if (bucht) liste.push(info.at(-1));
     }
   }
-  return { liste, info, offen };
+  const eine = b => !mehrfach.has(b.orderId);
+  return { liste: liste.filter(eine), info: info.filter(eine), offen };
 }
 
 /** Buchungen laut Beleg um Sendungsnummer und "zugestellt" ergaenzen - nie, wenn der Beleg eine andere Sendungsnummer nennt. */
