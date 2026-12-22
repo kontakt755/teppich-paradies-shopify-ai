@@ -25,7 +25,6 @@ const block = read('blocks/tp-muster-cta.liquid')
   .replace("render 'tp-musteroption', product: product", 'echo tp_test_url')
   .replace("render 'tp-muster-grenze', product: product", 'echo tp_test_grenze')
   .replace("render 'tp-muster-hinweis', kontext: 'produkt'", "echo ''")
-  .replace("render 'tp-muster-lager', product: product", "echo ''")
   .replace("render 'tp-muster-satz', product: product", "echo ''")
   .replace("render 'tp-kein-muster', product: product", "echo 'TP-KEIN-MUSTER'");
 assert.ok(block.includes('echo tp_test_url'), 'Snippet-Aufruf im Block nicht gefunden');

@@ -1205,8 +1205,6 @@
       <a class="tp-rwc-muster" href="{{ tp_rc_muster_url }}" data-muster-link data-muster-vorlage="{{ tp_rc_muster_vorlage | escape }}" data-muster-fallback-farbe="{{ tp_rc_start_farbe | escape }}" data-muster-ohne-farbe="{{ tp_rc_muster_ohne_farbe | escape }}"{% if tp_rc_muster_grenze != blank %} data-tp-mg-offen{% endif %}{% if tp_rc_muster_grenze == 'voll' %} hidden{% endif %}>
         {{- tp_rc_muster_text | escape -}}
       </a>
-      {%- comment -%} Muster dieser Farbe im Musterlager: sofort lieferbar (09.11.2026, snippets/tp-muster-lager) {%- endcomment -%}
-      {%- render 'tp-muster-lager', product: product -%}
       {%- comment -%} Paket D: Musterangebot in einem Satz (Anzahl, Groesse, Versand); Vinyl hat die Grenzzeile darunter {%- endcomment -%}
       {%- render 'tp-muster-satz', product: product, grenze: tp_rc_muster_grenze -%}
       {%- if tp_rc_muster_grenze != blank -%}

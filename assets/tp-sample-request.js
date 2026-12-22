@@ -303,8 +303,8 @@
 
     feld('Betreff', betreff || 'Anfrage zum Produkt');
     feld('Produkt', produkt);
-    // Verlegung und Angebot brauchen den Ort (Einzugsgebiet) und fuer das
-    // Aufmass einen Rueckruf: PLZ und Telefon einblenden, beide freiwillig
+    // Verlegung und Angebot brauchen den Ort (Einzugsgebiet): PLZ einblenden,
+    // freiwillig; das Telefonfeld ist immer sichtbar
     // (Rundgang 26.10.2026; ob die PLZ Pflicht wird, entscheidet der Inhaber).
     if (thema === 'verlegung' || thema === 'angebot' || thema === 'maler') root.setAttribute('data-anfrage-felder', '');
     // Reklamation: Feld Bestellnummer zeigen und freischalten. Freiwillig,
