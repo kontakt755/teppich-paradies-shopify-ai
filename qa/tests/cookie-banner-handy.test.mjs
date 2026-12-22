@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+// Cookie-Banner am Handy (Issue 2996): fest unten im Bild, bis entschieden ist,
+// ohne die Rueckfaelle (Zur Kasse verdeckt, Kopfzeile verdeckt, Layoutsprung)
+// und mit gleichwertigen Knoepfen Akzeptieren/Ablehnen. Geprueft wird der
+// CSS-Block zwischen den Markern in snippets/tp-mobil.liquid.
+const root = path.resolve(import.meta.dirname, '../..');
+const quelle = fs.readFileSync(path.join(root, 'snippets/tp-mobil.liquid'), 'utf8');
+const block = quelle.slice(quelle.indexOf('/* cookie-hinweis-anfang */'), quelle.indexOf('/* cookie-hinweis-ende */'));
+const ohneKommentar = block.replace(/\/\*[\s\S]*?\*\//g, '');
+const handyStart = ohneKommentar.indexOf('@media screen and (max-width: 480px)');
+const desktop = ohneKommentar.slice(0, handyStart);
+const handy = ohneKommentar.slice(handyStart);
+const regel = (css, selektor) => {
+  const i = css.indexOf(selektor + ' {');
+  assert.ok(i >= 0, `Regel fehlt: ${selektor}`);
+  return css.slice(i, css.indexOf('}', i));
+};
+
+test('Block ist vorhanden und die Handy-Regeln stehen nur im Media-Query bis 480 px', () => {
+  assert.ok(handyStart > 0, 'Media-Query bis 480 px fehlt');
+  assert.ok(!/position:\s*fixed/.test(desktop), 'Desktop-Teil darf nichts festsetzen');
+});
+
+test('Desktop bleibt oben (PR 3053)', () => {
+  const r = regel(desktop, '#shopify-pc__banner.shopify-pc__banner__dialog');
+  assert.match(r, /top:\s*0/);
+  assert.match(r, /bottom:\s*auto/);
+});
+
+test('Handy: fest am unteren Rand, nicht absolut und nicht oben', () => {
+  const r = regel(handy, '#shopify-pc__banner.shopify-pc__banner__dialog');
+  assert.match(r, /position:\s*fixed\s*!important/);
+  assert.match(r, /inset:\s*auto 0 0 0\s*!important/);
+  assert.ok(!/position:\s*absolute/.test(handy), 'absolut scrollt weg (PR 3266)');
+});
+
+test('Handy: Warenkorbseite und Kaufleiste bleiben frei (Banner steht darueber)', () => {
+  const korb = regel(handy, "html:has(.tp-cart-kasse) #shopify-pc__banner.shopify-pc__banner__dialog");
+  const hoehe = Number(/bottom:\s*(\d+)px/.exec(korb)?.[1]);
+  assert.ok(hoehe >= 105, 'Abstand muss die Kasse-Leiste (105 px) einschliessen');
+  const leiste = regel(handy, "html:has(.sticky-add-to-cart__bar[data-stuck='true']) #shopify-pc__banner.shopify-pc__banner__dialog");
+  assert.ok(Number(/calc\((\d+)px/.exec(leiste)?.[1]) >= 71, 'Abstand muss die Kaufleiste (71 px) einschliessen');
+});
+
+test('Handy: kein Platzhalter am Body oder html (Layoutsprung), Text nicht groesser als 12 px', () => {
+  assert.ok(!/(body|html)[^{]*\{[^}]*padding/.test(handy.replace(/#shopify-pc__banner[^{]*\{/g, '#x{')), 'Body-Platz waere ein Layoutsprung');
+  for (const m of handy.matchAll(/font-size:\s*([^;]+);/g)) assert.equal(m[1], 'var(--tp-fs-xs)', 'nur Schriftskala, 12 px');
+});
+
+test('Tippziele mindestens 44 px, Akzeptieren und Ablehnen exakt gleich geregelt', () => {
+  assert.match(regel(handy, '#shopify-pc__banner button'), /min-height:\s*44px/);
+  const a = 'flex: 1 1 0;';
+  const gemeinsam = regel(handy, '#shopify-pc__banner button.shopify-pc__banner__btn-accept,\n    #shopify-pc__banner button.shopify-pc__banner__btn-decline');
+  assert.ok(gemeinsam.includes(a));
+  // keine Regel nur fuer einen der beiden Knoepfe: Farbe, Rahmen, Groesse bleiben Shopifys gleiche Vorgabe
+  const einzeln = handy.split('\n').filter((z) => /btn-(accept|decline)/.test(z) && !/btn-accept,|btn-decline\s*\{/.test(z));
+  assert.deepEqual(einzeln, [], 'Akzeptieren und Ablehnen nur gemeinsam gestalten');
+  assert.ok(!/display:\s*none|visibility:\s*hidden|opacity:\s*0/.test(handy), 'kein Knopf darf versteckt werden');
+});
