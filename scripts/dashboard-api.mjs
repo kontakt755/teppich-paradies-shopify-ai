@@ -135,7 +135,11 @@ import { leseListe as leseSonderposten, verkaufeImLaden, verkaufeVonRolle, korri
 import { ohneUeberholtenFehler } from '../operations/scripts/aktualisieren.mjs';
 import { fragenPfad, leseFragen, frageBeantworten, fragenUebersicht, WerkbankFrageFehler } from '../operations/lib/werkbank-fragen.mjs';
 import { nachlaufEintraege, schreibeNachlauf } from '../operations/lib/bestell-nachlauf.mjs';
-import { vorschlaege as bestellVorschlaege, leseVorschlagsDatei, bestellLauf as bestellAssistentSenden, postfachAbgleich as bestellPostfachAbgleich } from '../operations/lib/bestell-assistent.mjs';
+import { pruefeOhneMail, ohneMailJeBestellung } from '../operations/lib/bestellt-ohne-mail.mjs';
+import { leseTreffer as lesePostfachTreffer } from '../operations/lib/bestell-postfachabgleich.mjs';
+import { gesendetAusLaden } from '../operations/lib/freigabe-abgleich-laden.mjs';
+import { leseLadenZugang, ladenPostfachPfad } from '../operations/lib/laden-mails.mjs';
+import { vorschlaege as bestellVorschlaege, leseVorschlagsDatei, bestellLauf as bestellAssistentSenden, postfachAbgleich as bestellPostfachAbgleich, leseJournal as leseBestellJournal } from '../operations/lib/bestell-assistent.mjs';
 import { baueAuskunft, schreibeAuskunft } from '../operations/lib/sekretaer-auskunft.mjs';
 import { verarbeiteAbhaken, abhakenRueckmeldung, offeneRueckmeldungen, markiereGemeldet } from '../operations/lib/abhaken-befehle.mjs';
 import { verarbeiteMailEntscheidungen, offeneMailRueckmeldungen, markiereMailGemeldet, mailRueckmeldung } from '../operations/lib/sekretaer-mail.mjs';
@@ -1870,7 +1874,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Gesperrte Muster je Bestellung fuers To-do "Kunde informieren"; ist die Ablage kaputt, meldet das das Musterlager.
       const sperre = sperrBereinigung(dir, statusAlle);
       const gesperrteMuster = z => sperre.ids(z.auftrag);
-      const zeilen = bestellliste(modell, { statusAlle, rueckrufeAlle }).map(sperre.zeile).map(z => ({ ...z, auftrag: z.auftrag ? { ...z.auftrag, ...kettelFelder(z.auftrag, statusAlle) } : z.auftrag, gesperrteMuster: gesperrteMuster(z), musterAutomatik: musterAutomatik.auftraege[z.orderId] || null, abgehakt: haken[z.orderId] || null, lieferzeitAnfrage: lieferzeitAnfragen[z.orderId] || null, musterKaufLinks: musterKaufLinks(z.auftrag?.positionen, katalog), ...zeitleistenFelder(zl.get(z.orderId)), ...versandFelder(z.auftrag, statusAlle) }));
+      const ohneMail = ohneMailJeBestellung(dir, now());
+      const zeilen = bestellliste(modell, { statusAlle, rueckrufeAlle }).map(sperre.zeile).map(z => ({ ...z, auftrag: z.auftrag ? { ...z.auftrag, ...kettelFelder(z.auftrag, statusAlle) } : z.auftrag, gesperrteMuster: gesperrteMuster(z), ohneBestellmail: ohneMail.get(z.orderId) || null, musterAutomatik: musterAutomatik.auftraege[z.orderId] || null, abgehakt: haken[z.orderId] || null, lieferzeitAnfrage: lieferzeitAnfragen[z.orderId] || null, musterKaufLinks: musterKaufLinks(z.auftrag?.positionen, katalog), ...zeitleistenFelder(zl.get(z.orderId)), ...versandFelder(z.auftrag, statusAlle) }));
       // Liefertermin mit dem Kunden (Speditionsware): Stand fuer die Ampel der Zeile (termin_offen).
       // Lieferzeit laut Produktseite je Warenposition (Lexikon): die Bestellliste gleicht sie mit dem Termin der
       // Auftragsbestaetigung ab (lib/lieferzeit-abgleich.mjs). Fehlt das Lexikon, fehlt nur dieser Abgleich.
@@ -3889,7 +3894,13 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (!k.modell || !k.exportGueltig) return { geprueft: 0, hinweis: k.hinweis || 'Bestelldaten nicht auswertbar' };
       const r = await bestellPostfachAbgleich({ privat: dir, kontext: k, jetzt: now() });
       this.bestellAssistentAktualisieren();
-      return r;
+      // Danach: was ist als bestellt vermerkt, ohne dass eine Bestellmail existiert? Frisch lesen, der Abgleich hakt selbst ab.
+      const f = this._lieferantenKontext();
+      const l = leseLadenZugang(ladenPostfachPfad(dir));
+      const ohneMail = await pruefeOhneMail({ privat: dir, jetzt: now(), modell: f.modell, statusAlle: f.statusAlle, stammdaten: f.stammdaten,
+        postfach: lesePostfachTreffer(dir), sendungen: leseBestellJournal(dir).sendungen,
+        laden: l.zugang ? seit => gesendetAusLaden(l.zugang, seit) : null });
+      return { ...r, ohneMail };
     },
 
     /**

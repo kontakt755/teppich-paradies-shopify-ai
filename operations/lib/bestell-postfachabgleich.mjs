@@ -165,7 +165,7 @@ export function domainKarte(stammdaten) {
 /** Eigene Absender-Domains (nur Mails von hier gelten als "gesendet"); Tests nutzen die .example-Domain. */
 export const EIGENE_DOMAINS = ['teppich-paradies.net', 'teppich-paradies.example'];
 
-const lieferantenFuer = (karte, adresse) => {
+export const lieferantenFuer = (karte, adresse) => {
   const gefunden = new Set(karte.adressen.get(adresse) || []);
   const domain = adresse.slice(adresse.lastIndexOf('@') + 1);
   for (const [d, k] of karte.domains) if (domain === d || domain.endsWith(`.${d}`)) for (const x of k) gefunden.add(x);
