@@ -130,6 +130,14 @@ test('manuelles Wiedereroeffnen loest keine doppelte Bestellung aus; geaenderte 
   await u.lauf(); assert.equal(u.mails.length, 1);
   assert.match(musterAutomatikAnzeige(u.dir, u.kontext(), u.katalog).auftraege.o1.klaeren[0].grund, /geändert/);
 });
+test('Teillieferung: erfuelltes Muster bei offener Bestellung ist kein geaenderter Umfang, Erstattung schon', async t => {
+  const u = umgebung(t); u.p.mengeBestellt = 1; await u.lauf(); assert.equal(u.mails.length, 1);
+  // Muster erfuellt, Bestellung bleibt offen (PARTIALLY_FULFILLED): offene Menge 0, bestellt bleibt 1.
+  u.p.bestellmenge.menge = 0;
+  assert.equal(musterAutomatikAnzeige(u.dir, u.kontext(), u.katalog).auftraege.o1.klaeren.length, 0);
+  u.p.mengeBestellt = 0;
+  assert.match(musterAutomatikAnzeige(u.dir, u.kontext(), u.katalog).auftraege.o1.klaeren[0].grund, /geändert/);
+});
 test('gesperrte oder kaputte Betriebsdateien werden nicht als leer interpretiert', async t => {
   const u = umgebung(t); fs.writeFileSync(path.join(u.dir, 'musterlager.json'), '{kaputt');
   await assert.rejects(u.lauf(), /Ablage/); assert.equal(u.mails.length, 0);

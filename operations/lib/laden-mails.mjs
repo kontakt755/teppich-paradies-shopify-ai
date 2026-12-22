@@ -176,7 +176,9 @@ const suchBetreff = t => String(t ?? '').replace(/^(\s*(re|aw|fwd?|wg)\s*:)+/i, 
  */
 export async function gesendetAn(adressen, { hauptZugang, mitNurLesenFn = mitNurLesen, tage, verbindenHaupt, betreffe = [] }) {
   const sauber = [...new Set(adressen.filter(a => a && /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$/.test(a)))];
-  const themen = [...new Set(betreffe.map(suchBetreff).filter(t => t.length >= 6))].slice(0, 50);
+  // Nur druckbares ASCII: die Suche geht ohne Literal an IMAP (imapText), ein Umlaut liesse sonst die ganze Markierung
+  // scheitern. Solche Betreffe fallen nur aus der Betreffsuche; Adresse und In-Reply-To/References greifen weiter.
+  const themen = [...new Set(betreffe.map(suchBetreff).filter(t => t.length >= 6 && /^[\x20-\x7e]+$/.test(t)))].slice(0, 50);
   if (!sauber.length) return [];
   return mitNurLesenFn(hauptZugang, async s => {
     const suchen = [...sauber.map(a => `to:${a}`), ...themen.map(t => `subject:"${t}"`)];

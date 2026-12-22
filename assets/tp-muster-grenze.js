@@ -31,13 +31,19 @@
     });
   }
 
+  // Nur die juengste Pruefung darf schalten, ein verspaeteter Abruf nicht mehr.
+  var lauf = 0;
+
   function pruefe(cart) {
     if (!document.querySelector('[data-tp-muster-grenze]')) return;
-    var laden = cart && Array.isArray(cart.items)
+    var dieser = ++lauf;
+    // Nur ein ganzer Warenkorb zaehlt: /cart/add.js mit items liefert nur die neuen
+    // Zeilen ohne item_count, dann /cart.js nachladen (wie tp-cart-artikelzahl.js).
+    var laden = cart && Array.isArray(cart.items) && Number.isInteger(cart.item_count)
       ? Promise.resolve(cart)
       : fetch('/cart.js', { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; });
     laden.then(function (c) {
-      if (c) setze(vinylMuster(c) >= VINYL_MAX);
+      if (c && dieser === lauf) setze(vinylMuster(c) >= VINYL_MAX);
     }).catch(function () {});
   }
 

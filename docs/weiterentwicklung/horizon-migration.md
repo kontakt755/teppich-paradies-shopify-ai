@@ -258,6 +258,28 @@ einem Probelauf; nach K1 ist sie belastbar.
 | **E6** | Farben: die sechs heutigen Schemata 1:1 nachbilden oder die Gelegenheit für eine Bereinigung nutzen? | 1:1 nachbilden. Jede optische Änderung erschwert den Vorher/Nachher-Vergleich. |
 | **E7** | Neue 4.x-Funktionen einschalten (Produkt-Pflichthinweise, umsortierbarer Blogbeitrag)? | Vorerst nicht; nach der Migration einzeln entscheiden. |
 
+### Entschieden am 22.12.2026 (Benutzer im Chat, E2 und E4–E7: „Ja, wie empfohlen“)
+
+Diese Fassung gilt, wo sie von der Tabelle oben oder den Schritten K1–K4 abweicht. Umgestellt ist damit noch nichts.
+
+| Nr. | Entscheidung |
+|---|---|
+| **E2** | Neueste 4.x zum Start von K1 (am 22.12. ist das 4.5.1 vom 14.12.2026), danach einfrieren: Neuere Versionen warten bis nach dem Livegang. |
+| **E3** (Termin) | Livegang K4 Dienstag bis Donnerstag, **02. bis 04.02.2027**, nach dem Ende der Winterschluss-Aktion (07. bis 31.01.). Ausweichtermin 09. bis 11.02. Start der Vorarbeiten bleibt der 04.01.2027. |
+| **E4** | `settings_data.json` darf in K4 **einmal** gezielt hochgeladen werden: vorher beide Fassungen (Live und Preview) sichern und vergleichen, danach den Live-Shop ohne Preview-Parameter prüfen, Schritt protokollieren. Keine Ausnahme darüber hinaus. |
+| **E5** | Kern-Ruhe statt voller Theme-Ruhe: Von K1 bis sieben Tage nach dem Livegang (etwa vier Wochen) ruhen die Hersteller-Kern-Dateien (rund 70, Liste kommt aus V1). Eigene `tp-`Dateien laufen weiter und werden täglich in den Migrationszweig gezogen. In den **sieben Tagen nach dem Livegang gar kein Theme-Deploy**, außer im Notfall, sonst ist der Rückweg weg. |
+| **E6** | Farben 1:1 nachbilden, Aufräumen später als eigener Auftrag. |
+| **E7** | Alle neuen Funktionen bleiben aus und werden nach dem Livegang einzeln entschieden. In K1 in den Produktvorlagen ausdrücklich `show_physical_stores: false` setzen: 4.5.0 zeigt sonst von selbst Läden mit Bestand. |
+
+**Was sich seit dem Plan geändert hat** (nachgerechnet am 22.12.2026 auf `291f3ea61`):
+
+- Neueste Version ist 4.5.1, nicht 4.4.0. 4.1.3 → 4.5.1: 223 Dateien, +7 013 / −2 919 Zeilen.
+- Konfliktdateien bei Ziel 4.5.1: 91 plus 10 Sprachdateien (Ziel 4.1.3 heute: 74 plus 10; im Plan 71 plus 10).
+- 68 Hersteller-Kern-Dateien sind bei uns seit dem 10.11. weiter geändert worden.
+- `config/settings_data.json` enthält **sieben** Farbschemata (eines unbenutzt), nicht sechs. K2 muss alle sieben abbilden; in `templates` und `sections` stehen 570 `color_scheme`-Werte in 93 Dateien.
+- `snippets/fonts.liquid` hat der Hersteller nach 4.1.3 ebenfalls entfernt; bei uns ist sie geändert und in `layout/theme.liquid` und `layout/password.liquid` eingebunden.
+- Schritt N1 (`aria-current` in der Galerie, w-312) ist seit dem 05.12.2026 erledigt.
+
 ## Ungeprüft
 
 - Es wurde **nichts zusammengeführt, gebaut oder im Browser getestet**. Konfliktzahlen stammen
@@ -277,3 +299,84 @@ einem Probelauf; nach K1 ist sie belastbar.
 - Ob die gekürzten Kartentitel vom entfernten `product-title-truncation.js` abhängen.
 - Wie stark das Weihnachtsgeschäft im Shop tatsächlich ist; die Terminempfehlung nimmt es als
   gegeben an und stützt sich nicht auf Umsatzzahlen.
+
+## Nachtrag 17.12.2026: Kern-Dateien seit dem Plan weiter verändert
+
+Stand `origin/main` gegen `63ff8fd3` (Basis des Plans): **71 Dateien** in `assets blocks sections snippets layout config`
+ohne `tp-` im Namen sind seither geändert worden (Befehl: `git diff --name-only 63ff8fd3 origin/main -- assets blocks sections snippets layout config | grep -v tp-`).
+Das ist eine Obergrenze für neue Doppeländerungen: Eigene Dateien ohne `tp-`-Präfix (z. B. `b2b-struktur`, `hero_split`,
+`teppichboden-verlegen`, `live-chat-widget`, `final-cta`, `paket-auswahl`) sind darin mitgezählt, ob eine Datei im Hersteller-Kern liegt, ist **nicht geprüft**.
+Folge für Schritt V1 (Vergleichswerkzeug): vor dem Start neu rechnen; die Zahl „128 echte Doppeländerungen“ ist veraltet.
+Abweichungen nach Größe und Risiko je Punkt: `docs/weiterentwicklung/horizon-migration-vorbereitung.md` (zählt seit dem älteren Basis-Commit `eb5a5dc8`).
+
+- `assets/base.css`
+- `assets/cart-drawer.js`
+- `assets/live-chat-widget.css`
+- `assets/live-chat-widget.js`
+- `assets/media-gallery.js`
+- `assets/paginated-list.js`
+- `assets/predictive-search.js`
+- `assets/slideshow.js`
+- `assets/sticky-add-to-cart.js`
+- `assets/zoom-dialog.js`
+- `blocks/_cart-summary.liquid`
+- `blocks/_header-menu.liquid`
+- `blocks/_hotspot-product.liquid`
+- `blocks/_product-card-gallery.liquid`
+- `blocks/_product-details.liquid`
+- `blocks/_product-list-button.liquid`
+- `blocks/_product-media-gallery.liquid`
+- `blocks/buy-buttons.liquid`
+- `blocks/color-swatch-picker.liquid`
+- `blocks/filters.liquid`
+- `blocks/paket-auswahl.liquid`
+- `blocks/price.liquid`
+- `blocks/price_custom.liquid`
+- `config/settings_data.json`
+- `config/settings_schema.json`
+- `layout/theme.liquid`
+- `sections/b2b-struktur.liquid`
+- `sections/contact-form.liquid`
+- `sections/featured-product-information.liquid`
+- `sections/final-cta.liquid`
+- `sections/footer-group.json`
+- `sections/footer.liquid`
+- `sections/header-group.json`
+- `sections/header.liquid`
+- `sections/hero_split.liquid`
+- `sections/main-404.liquid`
+- `sections/main-cart.liquid`
+- `sections/main-collection.liquid`
+- `sections/product-information.liquid`
+- `sections/product-list.liquid`
+- `sections/product-recommendations.liquid`
+- `sections/search-header.liquid`
+- `sections/search-results.liquid`
+- `sections/teppichboden-verlegen.liquid`
+- `sections/vinylboden-verlegen.liquid`
+- `snippets/card-gallery.liquid`
+- `snippets/cart-products.liquid`
+- `snippets/cart-summary.liquid`
+- `snippets/fonts.liquid`
+- `snippets/header-actions.liquid`
+- `snippets/header-drawer.liquid`
+- `snippets/list-filter.liquid`
+- `snippets/live-chat-widget.liquid`
+- `snippets/meta-tags.liquid`
+- `snippets/predictive-search-empty-state.liquid`
+- `snippets/predictive-search-products-list.liquid`
+- `snippets/predictive-search-resource-carousel.liquid`
+- `snippets/price.liquid`
+- `snippets/product-card.liquid`
+- `snippets/product-grid.liquid`
+- `snippets/product-information-content.liquid`
+- `snippets/product-media-gallery-content-styles.liquid`
+- `snippets/product-media-gallery-content.liquid`
+- `snippets/quantity-selector.liquid`
+- `snippets/scripts.liquid`
+- `snippets/search-modal.liquid`
+- `snippets/slideshow-controls.liquid`
+- `snippets/slideshow.liquid`
+- `snippets/sorting.liquid`
+- `snippets/theme-styles-variables.liquid`
+- `snippets/variant-main-picker.liquid`

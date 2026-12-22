@@ -40,7 +40,9 @@ export function portoTarif(heute = kalendertag(new Date())) {
 /** Grossbrief bis 31.12.2026 - fuer den Abgleich mit operations/lib/internetmarke.mjs. */
 export const GROSSBRIEF = Object.freeze({ ...PORTO_TARIFE[0].produkte[0], preis: euro(PORTO_TARIFE[0].produkte[0].cent), bis: PORTO_TARIFE[0].bis });
 
-const zahl = v => typeof v === 'number' ? v : typeof v === 'string' && /^\d+(?:[.,]\d+)?$/.test(v.trim()) ? Number(v.trim().replace(',', '.')) : NaN;
+// "1.200" ist mehrdeutig (Tausenderpunkt = 1200 g oder 1,2 g): lieber neu eintragen lassen als eine zu billige Marke nennen.
+const tausender = v => typeof v === 'string' && /^\d{1,3}\.\d{3}$/.test(v.trim());
+const zahl = v => typeof v === 'number' ? v : typeof v === 'string' && !tausender(v) && /^\d+(?:[.,]\d+)?$/.test(v.trim()) ? Number(v.trim().replace(',', '.')) : NaN;
 const inland = v => /^(DE|DEU|Deutschland|Germany)$/i.test(String(v || '').trim());
 const positiv = v => Number.isFinite(v) && v > 0;
 const cm = mm => String(mm / 10).replace('.', ',');

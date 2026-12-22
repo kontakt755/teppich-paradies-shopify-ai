@@ -43,6 +43,7 @@ import { kundeInformiertAus } from '../docs/ai-dashboard/lib/auftrags-ablauf.mjs
 import { grenzeFuer } from '../docs/ai-dashboard/lib/datenstand.mjs';
 import { postfachPfad, stopplistePfad, versandPfad, lieferterminVersandPfad, avisVersandPfad, lesePostfach, leseStoppliste, abgemeldeteAdressen, trageAbmeldungEin, leseVersand, schreibeVersand, schonVerschickt, kopieNoetig, versandStand as nachfassVersandStand, hinweisePfad, leseHinweise, merkeAbgleich, aktuelleHinweise, AUTOMATISCH, UNTERSCHRIFT_STANDARD, NachfassFehler } from '../operations/lib/nachfass-versand.mjs';
 import { postfachAbgleich } from '../operations/lib/nachfass-antworten.mjs';
+import { unklareAbgleichen } from '../operations/lib/nachfass-unklar.mjs';
 import { sendeMail as smtpSenden, adresse } from '../operations/lib/smtp.mjs';
 import { toIssueRecord } from './build-dashboard-data.mjs';
 import { aufbereiten } from '../operations/lib/bestelluebersicht.mjs';
@@ -111,6 +112,7 @@ import { lieferbelegePfad, leseBelege, entscheide as belegEntscheiden, Lieferbel
 import { lieferterminAusText } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad, merkeStillLauf, abBestelltLauf } from '../operations/lib/belegvermerke.mjs';
 import { planeStillBuchungen, planeVermerke, planeDirektBuchungen } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { ergaenzeUmGls, planeGlsBuchungen } from '../docs/ai-dashboard/lib/gls-meldung.mjs';
 import { planeAvisMails } from '../docs/ai-dashboard/lib/avis-termin.mjs';
 import { archivBezuege, mitArchiv } from '../operations/lib/lieferbeleg-archiv.mjs';
 import { kandidatenAus, domainVon, lieferantZurDomain, lieferantZumBeleg, ordneAlleZu, neuBewertet, abgleich as belegAbgleich } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
@@ -1835,7 +1837,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     },
 
     /** Rein lesende Aggregate, ohne Kundennamen oder zweite Bestellablage. */
-    kundenMusterwirkung() {
+    kundenMusterwirkung(benutzer = null) {
       const dir = privatDirPath || privatDir();
       const datei = path.join(dir, 'bestelluebersicht', 'orders.json');
       const daten = readJsonGecacht(datei);
@@ -1843,7 +1845,13 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         if (leseFehler(datei)) throw new ApiError(500, 'Die Bestelldaten für die Musteranalyse sind nicht lesbar. Bitte die Datenquelle prüfen.');
         return { verfuegbar: false, hinweis: 'Die Bestelldaten für die Musteranalyse fehlen. Bitte die Bestelldaten aktualisieren.' };
       }
-      return musterwirkung(daten, { jetzt: now() });
+      let wirtschaft = null;
+      if (benutzer?.rolle === 'inhaber' && darfOnlineshop(benutzer)) {
+        try {
+          wirtschaft = this.onlineshopGewinn(benutzer, daten)?.musterBasis ?? null;
+        } catch { /* Die Quoten bleiben auch ohne Kostenquellen lesbar. */ }
+      }
+      return musterwirkung(daten, { jetzt: now(), wirtschaft });
     },
 
     /** Bestellung abhaken bzw. Haken zuruecknehmen - gemeinsam fuer alle, ohne Shopify-Buchung. */
@@ -2557,7 +2565,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     async kundenNachfassenSenden({ probe = false, senden = smtpSenden } = {}) {
       const dir = privatDirPath || privatDir();
       const jetzt = now();
-      const ergebnis = { status: 'ok', probe, hinweis: null, kopie: null, geplant: [], verschickt: [], nachgetragen: [], uebersprungen: [], fehler: [] };
+      const ergebnis = { status: 'ok', probe, hinweis: null, kopie: null, geplant: [], verschickt: [], nachgetragen: [], uebersprungen: [], fehler: [], unklar: [] };
       const abbruch = (status, hinweis) => ({ ...ergebnis, status, hinweis });
 
       const vorlage = this.kundenMusterTexte();
@@ -2578,7 +2586,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Postfach-Abgleich VOR dem Versand. Ohne Postfach (nur in der Probe moeglich) gibt es nichts zu suchen.
       if (pf.zugang) {
         let abgleich;
-        const suchen = () => postfachAbgleich({ zugang: pf.zugang, sendungen: versand.sendungen, ...(nachfassPostfachLesen ? { lesen: nachfassPostfachLesen } : {}) });
+        // Das Suchfenster reicht bis zur aeltesten Sendung im Protokoll, auch nach einer langen Pause des Laufs.
+        const suchen = () => postfachAbgleich({ zugang: pf.zugang, sendungen: versand.sendungen, jetzt, ...(nachfassPostfachLesen ? { lesen: nachfassPostfachLesen } : {}) });
         try {
           try {
             abgleich = await suchen();
@@ -2623,6 +2632,30 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         ergebnis.abgleich = { geprueft: true, gelesen: abgleich.gelesen, ohneOrdner: abgleich.ohneOrdner, neu: neue.map(a => ({ email: a.email, orderName: a.orderName, grund: a.grund })), hinweise: abgleich.hinweise.length };
       } else ergebnis.abgleich = { geprueft: false };
 
+      // Unklare Zustellungen aus frueheren Laeufen: nur lesend gegen "Gesendet" abgleichen, nie erneut senden.
+      // Gefunden -> als gesendet eintragen (die Zeitleiste holt der Lauf unten nach); nicht gefunden -> bleibt
+      // unklar und wird genau einmal gemeldet, ohne jeden Lauf rot zu faerben.
+      if (!probe && pf.zugang) {
+        try {
+          const ab = await unklareAbgleichen({ zugang: pf.zugang, sendungen: versand.sendungen, ...(nachfassPostfachLesen ? { lesen: nachfassPostfachLesen } : {}) });
+          const neuGemeldet = [];
+          if (ab.gefunden.length || ab.offen.length) {
+            const frischV = leseVersand(versandPfad(dir));
+            for (const s of frischV.sendungen) {
+              if (!s?.id || s.status !== 'sendet' || s.unklar !== true) continue;
+              if (ab.gefunden.includes(s.id)) { s.status = 'gesendet'; delete s.unklar; s.fehler = null; s.abgeglichenAm = jetzt.toISOString(); }
+              else if (ab.offen.includes(s.id) && !s.unklarGemeldet) { s.unklarGemeldet = true; neuGemeldet.push({ orderName: s.orderName, stufe: s.stufe, an: s.an }); }
+            }
+            schreibeVersand(versandPfad(dir), frischV);
+            versand = frischV;
+          }
+          ergebnis.unklar = neuGemeldet;
+          if (ab.fehler) ergebnis.hinweis = `Gesendet-Abgleich nicht möglich (${ab.fehler})`;
+        } catch (e) {
+          ergebnis.hinweis = `Gesendet-Abgleich nicht möglich (${String(e?.message || e).slice(0, 160)})`;
+        }
+      }
+
       const bestellungen = this.kundenBestellungen();
       if (!bestellungen.verfuegbar) return abbruch('keine-daten', bestellungen.hinweis || 'Bestelldaten fehlen.');
 
@@ -2640,15 +2673,24 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Bestellung+Stufe+Zeit): "Jetzt senden" im Dienst schreibt waehrend des Laufs in dieselbe Datei - dessen
       // Eintraege (auch "sendet" mit unklarem Ausgang) sind die Sperre gegen eine zweite Mail und duerfen nicht verschwinden.
       const eigene = [];
+      // Nachgetragene fremde Eintraege (z. B. von "Jetzt senden"): Status, den der Lauf zuletzt in der Datei sah.
+      // Hat ihn inzwischen jemand anders geaendert ("fehler", "gesendet"), schreibt der Lauf ihn nicht mehr ueber.
+      const fremdGesehen = new Map();
       let ersterVersand = null;
       const sichern = ({ lauf = null } = {}) => {
         if (probe) return;
         const frisch = leseVersand(versandPfad(dir));
-        for (const eintrag of eigene) {
+        for (const eintrag of [...eigene]) {
           const i = frisch.sendungen.findIndex(s => s && (eintrag.id
             ? s.id === eintrag.id
             : !s.id && String(s.orderId) === String(eintrag.orderId) && s.stufe === eintrag.stufe && s.am === eintrag.am));
+          if (fremdGesehen.has(eintrag) && i >= 0 && frisch.sendungen[i].status !== fremdGesehen.get(eintrag)) {
+            eigene.splice(eigene.indexOf(eintrag), 1);
+            fremdGesehen.delete(eintrag);
+            continue;
+          }
           if (i >= 0) frisch.sendungen[i] = eintrag; else frisch.sendungen.push(eintrag);
+          if (fremdGesehen.has(eintrag)) fremdGesehen.set(eintrag, eintrag.status);
         }
         if (ersterVersand && !frisch.ersterVersandAm) frisch.ersterVersandAm = ersterVersand;
         if (lauf) {
@@ -2671,12 +2713,23 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const vorher = schonVerschickt(versand, e.orderId, e.stufe);
         if (vorher) {
           // Mail ging schon raus, nur der Zeitleisten-Schritt fehlt (Abbruch im letzten Lauf): nachtragen, nicht neu senden.
+          // Ein frischer "sendet"-Eintrag ohne unklaren Ausgang ist ein Versand, der gerade laeuft ("Jetzt senden" im
+          // Dienst wartet noch auf den Mailserver): liegen lassen, sonst stuende eine Nachfrage zweimal in der Zeitleiste.
+          if (!eigene.includes(vorher) && vorher.status === 'sendet' && !vorher.unklar && jetzt.getTime() - Date.parse(vorher.am) < 15 * 60_000) {
+            ergebnis.uebersprungen.push({ ...kurz, grund: 'Versand läuft gerade' });
+            continue;
+          }
           if (probe) { ergebnis.nachgetragen.push({ ...kurz, am: vorher.am }); continue; }
           try {
             // Blieb beim Versand die Antwort des Mailservers aus, steht das auch in der Zeitleiste (#2651).
             await schrittSetzen(e, vorher.betreff || STUFE_LABEL[e.stufe], vorher.unklar ? ' – Zustellung unklar, bitte im Postfach nachsehen' : '');
-            vorher.status = 'vermerkt';
-            if (!eigene.includes(vorher)) eigene.push(vorher);
+            if (eigene.includes(vorher)) vorher.status = 'vermerkt';
+            else {
+              // Fremder Eintrag: nur eine Kopie uebernehmen und den gelesenen Status merken (sichern()).
+              const kopie = { ...vorher, status: 'vermerkt' };
+              fremdGesehen.set(kopie, vorher.status);
+              eigene.push(kopie);
+            }
             ergebnis.nachgetragen.push({ ...kurz, am: vorher.am });
           } catch (err) {
             ergebnis.fehler.push({ ...kurz, fehler: `Zeitleiste nicht nachgetragen: ${err?.message || err}` });
@@ -2744,7 +2797,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           const grund = String(err?.message || err).slice(0, 300);
           const fehler = unklar ? `Unklar, ob die E-Mail rausging (${grund}) – wird nicht noch einmal gesendet, bitte im Postfach nachsehen.` : grund;
           for (const { e, eintrag } of posten) {
-            if (unklar) eintrag.unklar = true;
+            // Diese Meldung ist die eine Meldung: der Abgleich im naechsten Lauf meldet sie nicht noch einmal.
+            if (unklar) { eintrag.unklar = true; eintrag.unklarGemeldet = true; }
             else eintrag.status = 'fehler';
             eintrag.fehler = grund;
             ergebnis.fehler.push({ ...kurzVon(e), fehler });
@@ -3338,14 +3392,21 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const vermerkPlan = planeVermerke(kontext);
       // Zwei Wege: ueber den Belegvermerk (Lieferziel beim Bestellen vermerkt) und direkt ueber die Hersteller-Rechnung,
       // deren PDF den Kunden als Lieferziel nennt (planeDirektBuchungen) - jede Position hoechstens einmal.
-      const ueberVermerk = planeStillBuchungen({ plan: vermerkPlan, kandidaten: kontext.kandidaten, streng: leseBelegEinstellungen(dir).stillStreng });
+      const ueberVermerk = planeStillBuchungen({ plan: vermerkPlan, kandidaten: kontext.kandidaten, streng: leseBelegEinstellungen(dir).stillStreng, sammelBuchen: leseBelegEinstellungen(dir).sammelBuchen });
       const schon = new Set(ueberVermerk.map(b => `${b.orderId}::${b.lineItemId}`));
       const direkt = planeDirektBuchungen({ belege: kontext.belege, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan, streng: leseBelegEinstellungen(dir).stillStreng })
         .filter(b => !schon.has(`${b.orderId}::${b.lineItemId}`));
-      const plan = [...ueberVermerk, ...direkt]
+      // Dritter Weg: GLS meldet das Paket des Herstellers an den Kunden (lib/gls-meldung.mjs). Ist die Position schon ueber
+      // einen Beleg geplant, liefert GLS Sendungsnummer und "zugestellt" dazu (dann keine Versandmail mehr).
+      const einst = leseBelegEinstellungen(dir);
+      const glsPlan = planeGlsBuchungen({ meldungen: kontext.ablage.gls, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan, glsVersender: einst.glsVersender, mehrere: einst.glsMehrere });
+      const ueberBeleg = ergaenzeUmGls([...ueberVermerk, ...direkt], glsPlan.info);
+      const direktIds = new Set(direkt.map(b => `${b.orderId}::${b.lineItemId}`));
+      const vergeben = new Set(ueberBeleg.map(b => `${b.orderId}::${b.lineItemId}`));
+      const plan = [...ueberBeleg, ...glsPlan.liste.filter(b => !vergeben.has(`${b.orderId}::${b.lineItemId}`))]
         .filter(b => !stillBlockiert.has(`${b.orderId}::${b.lineItemId}`));
       const arten = plan.reduce((z, b) => { z[b.art] = (z[b.art] || 0) + 1; return z; }, {});
-      const ergebnis = { modus: m, geplant: plan.length, direkt: plan.filter(b => direkt.includes(b)).length, gebucht: 0, shopifyOffen: 0, fehler: 0, rest: 0, arten };
+      const ergebnis = { modus: m, geplant: plan.length, direkt: plan.filter(b => direktIds.has(`${b.orderId}::${b.lineItemId}`)).length, ...(glsPlan.offen.length ? { glsOffen: glsPlan.offen.length } : {}), gebucht: 0, shopifyOffen: 0, fehler: 0, rest: 0, arten };
       if (m === 'scharf') {
         // Je Bestellung und Beleg EINE Buchung (eine Versandmail), nicht eine je Position.
         const gruppen = new Map();
@@ -3359,7 +3420,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           try {
             const dienst = b.sendung?.dienst ? VERSANDDIENSTE.find(d => d.toLowerCase().startsWith(String(b.sendung.dienst).toLowerCase())) || null : null;
             // Die Versandmail geht nur raus, solange der Beleg frisch ist - drei Wochen nach dem Versand verwirrt sie nur.
-            const frisch = now().getTime() - Date.parse(b.datum) <= STILL_MAIL_TAGE * 86400000;
+            // Ist die Ware schon beim Kunden, geht keine Versandmail mehr raus (Benutzer 22.12.2026).
+            const frisch = !b.zugestellt && now().getTime() - Date.parse(b.datum) <= STILL_MAIL_TAGE * 86400000;
             const r = await auftragsSchrittSetzen({ orderId: b.orderId, schritt: 'raus', lineItemIds: b.lineItemIds, notiz: b.notiz,
               versand: { benachrichtigen: frisch, ...(b.sendung?.nummer && dienst ? { sendungsnummer: b.sendung.nummer, versanddienst: dienst } : {}) } }, null, BELEG_ACTOR);
             ergebnis.gebucht += b.lineItemIds.length;
@@ -3555,11 +3617,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      * Auftragsfluss-Status und die privaten Stammdaten. Fehlende Dateien sind
      * kein Fehler - `modell` ist dann null, die Stammdaten "nicht hinterlegt".
      */
-    _lieferantenKontext() {
+    _lieferantenKontext(musterDaten = null) {
       const dir = privatDirPath || privatDir();
       const stammdaten = leseStammdaten(stammdatenPfad(dir));
       const ordersDatei = path.join(dir, 'bestelluebersicht', 'orders.json');
-      const daten = readJsonIfExists(ordersDatei);
+      const daten = musterDaten ?? readJsonIfExists(ordersDatei);
       let modell = null;
       let hinweis = null;
       if (!daten) hinweis = leseFehler(ordersDatei) || 'orders.json fehlt - Bestelldaten noch nicht exportiert (npm run daten:aktualisieren).';
@@ -4788,12 +4850,12 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      * Preise) und die Belegsammlung der neuesten Rentabilitaetsrechnung (rentabilitaet-*): Kosten je Kauf
      * aus Rechnung/AB und belegte Zahlungsgebuehren. Rechenregeln: operations/lib/onlineshop-gewinn.mjs.
      */
-    onlineshopGewinn(benutzer = null) {
+    onlineshopGewinn(benutzer = null, musterDaten = null) {
       if (!darfOnlineshop(benutzer)) return onlineshopFuerRolle(null, benutzer);
       const dir = privatDirPath || privatDir();
-      const k = this._lieferantenKontext();
+      const k = this._lieferantenKontext(musterDaten);
       if (!k.modell) return { verfuegbar: false, hinweis: k.hinweis };
-      const roh = new Map((exportOrders(readJsonIfExists(path.join(dir, 'bestelluebersicht', 'orders.json'))) || []).map(o => [o?.id, o]));
+      const roh = new Map((exportOrders(musterDaten ?? readJsonIfExists(path.join(dir, 'bestelluebersicht', 'orders.json'))) || []).map(o => [o?.id, o]));
       const kosten = leseLieferkosten(stammdatenPfad(dir));
       const ek = leseEkListe(dir);
       const tarif = kettelTarife(path.join(dir, 'versandkosten', 'tarife.json')).tarif ?? null;
@@ -4845,6 +4907,19 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const art = kaufArt(auftrag, o);
         if (art !== 'ware') { ausgeschlossen[art] = (ausgeschlossen[art] || 0) + 1; continue; }
         zeilen.push(gewinnJeKauf({ auftrag, roh: o, warnungFuer, beleg: belege?.kauefe?.[auftrag.name] ?? null, belegTarife: t ?? {}, gebuehr: gebuehren[auftrag.name] ?? null, gebuehrTarif }));
+      }
+      if (musterDaten) {
+        const a = gemeinkosten?.annahmen ?? {};
+        const kosten = stueck => {
+          if (![t?.stundensatz, a.minuten_muster, a.muster_porto, a.muster_umschlag,
+            a.muster_anteil_lieferant_a, a.muster_material_je_stueck].every(v => Number.isFinite(v) && v >= 0)
+            || a.muster_anteil_lieferant_a > 1) return null;
+          return a.minuten_muster / 60 * t.stundensatz + a.muster_porto + a.muster_umschlag
+            + stueck * a.muster_anteil_lieferant_a * a.muster_material_je_stueck;
+        };
+        const kaeufe = new Map();
+        for (const z of zeilen) kaeufe.set(z.orderId, kaeufe.has(z.orderId) ? null : z);
+        return { musterBasis: { kosten, kaeufe } };
       }
       zeilen.sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
       const produkte = this._lexikonProdukte();
@@ -5971,10 +6046,16 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Betriebsdaten-Sicherung (operations/scripts/sicherung.mjs): verpasst oder gescheitert wird ein To-do.
       const sicherung = sicherungsstand(path.join(dir, 'sicherungsstand.json'), now());
       const sicherungAusserHaus = ausserHausStand(path.join(dir, 'sicherung-ausser-haus.json'), now());
+      // Warenkorb-Test am Handy (operations/scripts/warenkorbwache.mjs, taeglich): dieselbe To-do-Quelle.
+      const wk = readJsonIfExists(path.join(dir, 'shopwache', 'warenkorb.json'));
+      const warenkorb = wk?.geprueftAm
+        ? { geprueftAm: wk.geprueftAm, ergebnis: wk.ergebnis, alarm: Boolean(wk.alarm), hinweis: Boolean(wk.hinweis), versuche: wk.versuche || 1, letzterOk: wk.letzterOk || null,
+          wege: (wk.wege || []).map(w => ({ id: w.id, name: w.name, ergebnis: w.ergebnis, produkt: w.produkt || null, befunde: w.befunde || [], hinweise: w.hinweise || [], grund: w.grund || null, unbestaetigt: Boolean(w.unbestaetigt), nichtPruefbarTage: w.nichtPruefbarTage || 0, kaputtSeit: w.kaputtSeit || null })) }
+        : null;
       if (!daten || !daten.geprueftAm) {
-        return { verfuegbar: false, quelle: file, hinweis: 'Shop-Wache noch nie gelaufen.', befehl: 'npm run shop:wache', tailscale: ts, auslauf, produktpruefung, adresspruefung, googleBewertung, googleAntworten, routinen, sicherung, sicherungAusserHaus };
+        return { verfuegbar: false, quelle: file, hinweis: 'Shop-Wache noch nie gelaufen.', befehl: 'npm run shop:wache', warenkorb, tailscale: ts, auslauf, produktpruefung, adresspruefung, googleBewertung, googleAntworten, routinen, sicherung, sicherungAusserHaus };
       }
-      return { verfuegbar: true, quelle: file, ...daten, tailscale: ts, auslauf, produktpruefung, adresspruefung, googleBewertung, googleAntworten, routinen, sicherung, sicherungAusserHaus };
+      return { verfuegbar: true, quelle: file, ...daten, warenkorb, tailscale: ts, auslauf, produktpruefung, adresspruefung, googleBewertung, googleAntworten, routinen, sicherung, sicherungAusserHaus };
     },
 
     /**

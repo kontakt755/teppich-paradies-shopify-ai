@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { gelKandidat, gelLauf, gelHochladen, leseGelJournal, gelMeldungenQuittieren, gelMeldungenPortion } from '../lib/gel-portal.mjs';
+import { gelKandidat, gelLauf, gelHochladen, leseGelJournal, gelMeldungenQuittieren, gelMeldungenPortion, alsWin1252 } from '../lib/gel-portal.mjs';
 
 const jetzt = new Date('2026-12-09T10:00:00Z');
 const privat = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gel-portal-'));
@@ -262,6 +262,68 @@ test('Hochladen: 5xx vor dem Speichern ist wiederholbar, Abbruch beim Speichern 
   const beimSpeichern = await lauf('speichern');
   assert.equal(beimSpeichern.wiederholbar, false);
   assert.equal(beimSpeichern.unklar, true);
+});
+
+test('Windows-1252: Umlaute und 1252-Zeichen korrekt, Fremdes lesbar ersetzt statt unteres Byte', () => {
+  const b = t => [...alsWin1252(t)];
+  assert.deepEqual(alsWin1252('Jürgen Müller, Straße, München'), Buffer.from('Jürgen Müller, Straße, München', 'latin1'));
+  assert.deepEqual(b('Łukasz Wójcik'), [...Buffer.from('Lukasz Wójcik', 'latin1')], 'Ł nicht "A"');
+  assert.deepEqual(b('Gülşen Yılmaz'), [...Buffer.from('Gülsen Yilmaz', 'latin1')], 'ş nicht "_", ı nicht "1"');
+  assert.deepEqual(b('Dvořák'), [...Buffer.from('Dvorák', 'latin1')], 'ř nicht "Y"');
+  assert.deepEqual(b('O’Neill'), [0x4f, 0x92, 0x4e, 0x65, 0x69, 0x6c, 0x6c], '’ ist 0x92, kein Steuerzeichen 0x19');
+  assert.deepEqual(b('€„“–ŠŽŒŸ'), [0x80, 0x84, 0x93, 0x96, 0x8a, 0x8e, 0x8c, 0x9f]);
+  assert.deepEqual(b('Đ đ'), [0x44, 0x20, 0x64]);
+  assert.deepEqual(b('a😀b'), [0x61, 0x3f, 0x62], 'Emoji ist ein "?", nicht zwei');
+  assert.deepEqual(b('Mu\u0308ller'), [...Buffer.from('Müller', 'latin1')], 'zerlegtes ü (macOS) wird zu 0xFC');
+});
+
+test('CSV-Datei und Upload: dieselben Windows-1252-Bytes', async () => {
+  const dir = privat();
+  const rohUmlaut = { ...roh, shippingAddress: { ...roh.shippingAddress, name: 'Jürgen Müller', address1: 'Hauptstraße 3', city: 'München' } };
+  const k = gelKandidat({ auftrag: auftrag(), roh: rohUmlaut, datenFuer: daten, jetzt });
+  assert.ok(k.csv);
+  await gelLauf({ privat: dir, kandidaten: [k], passwortLesen: () => 'x', jetzt });
+  const [datei] = fs.readdirSync(path.join(dir, 'gel'));
+  const bytes = fs.readFileSync(path.join(dir, 'gel', datei));
+  assert.ok(bytes.includes(Buffer.from('Jürgen Müller', 'latin1')), 'Umlaut als ein Byte 0xFC');
+  assert.ok(bytes.includes(Buffer.from('München', 'latin1')));
+  assert.ok(!bytes.includes(Buffer.from([0xc3, 0xbc])), 'kein UTF-8 (wird im Portal "Ã¼")');
+  let hochgeladen = null;
+  const fetchImpl = async (url, opt) => {
+    if (url.endsWith('/gel/dologinCustomer')) return new Response('', { status: 302, headers: { location: '/gel/customer/start.jsp', 'set-cookie': 'JSESSIONID=abc; Path=/gel' } });
+    if (url.endsWith('/SShipmentUpload')) { hochgeladen = Buffer.from(await opt.body.get('shipment_data_file_name').arrayBuffer()); return new Response('', { status: 302, headers: { location: 'shipmentimport_display.jsp' } }); }
+    if (url.endsWith('/gel/customer/shipmentimport_display.jsp')) return new Response('<td id="sts_1_idx">1</td><td id="sts_1" class="valid">OK</td>Anzahl Sendungsdaten: 1', { status: 200 });
+    if (url.includes('a=store&id=1')) return new Response('<r><status>OK</status><snr>1</snr></r>', { status: 200 });
+    return new Response('unerwartet', { status: 404 });
+  };
+  await gelHochladen({ csv: k.csv, dateiname: datei, passwort: 'p', fetchImpl });
+  assert.deepEqual(hochgeladen, bytes, 'von Hand hochgeladene Datei = automatischer Upload');
+});
+
+test('Lauf: fehlendes Passwort verhindert nur den Upload, die Bestellungen dahinter laufen weiter', async () => {
+  const dir = privat();
+  fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), '{"aktiv": true}');
+  const mitCsv = gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt });
+  const ohneTelefon = gelKandidat({ auftrag: auftrag({ id: 'gid://shopify/Order/2', name: '#9002' }), roh: { ...roh, shippingAddress: { ...roh.shippingAddress, phone: null } }, datenFuer: daten, jetzt });
+  const ohneGewicht = gelKandidat({ auftrag: auftrag({ id: 'gid://shopify/Order/3', name: '#9003' }), roh, datenFuer: () => ({ ...daten(), gewichtGm2: null }), jetzt });
+  const nochEine = gelKandidat({ auftrag: auftrag({ id: 'gid://shopify/Order/4', name: '#9004' }), roh, datenFuer: daten, jetzt });
+  assert.ok(mitCsv.csv && nochEine.csv && !ohneTelefon.csv && ohneTelefon.telefonFehlt && !ohneGewicht.csv);
+  let gelesen = 0; let hoch = 0;
+  const abgelegt = [];
+  const r = await gelLauf({
+    privat: dir, kandidaten: [mitCsv, ohneTelefon, ohneGewicht, nochEine], jetzt,
+    passwortLesen: () => { gelesen += 1; return null; }, hochladen: async () => { hoch += 1; },
+    zugangLesen: () => ({ absender: 'laden@example.com', absenderName: 'Laden' }), ablegen: async (_z, d) => { abgelegt.push(String(d)); },
+  });
+  assert.deepEqual([gelesen, hoch], [1, 0], 'Schluesselbund nur einmal je Lauf gefragt, nichts hochgeladen');
+  assert.deepEqual(r.fehler, ['GEL-Passwort fehlt im Schlüsselbund']);
+  const j = leseGelJournal(dir).sendungen;
+  assert.deepEqual([j[mitCsv.orderId].status, j[ohneTelefon.orderId].status, j[ohneGewicht.orderId].status, j[nochEine.orderId].status],
+    ['csv-bereit', 'telefon-angefragt', 'daten-fehlen', 'csv-bereit']);
+  assert.equal(abgelegt.length, 1, 'Telefon-Anfrage trotz fehlendem Passwort');
+  assert.match(r.meldungen.join(), /#9003: GEL-Sendung noch nicht angelegt, es fehlt: Gesamtgewicht/);
+  assert.equal(fs.readdirSync(path.join(dir, 'gel')).length, 2);
 });
 
 test('Meldungen: Portion passt in eine Nachricht, nichts geht verloren', () => {

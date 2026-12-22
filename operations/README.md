@@ -875,7 +875,7 @@ keine Antwort); dort antwortet weiter ein Mensch in der WhatsApp-Business-App (C
   per `agy`. Geprüft wird, dass alle Zahlen und Auftragsnummern erhalten bleiben. Scheitern beide, geht nichts an den
   Abholer und der Verkäufer bekommt einen Hinweis.
 - 24-Stunden-Fenster: Hat der Empfänger in den letzten 23,5 h geschrieben, geht freier Text; sonst (oder bei
-  Meta-Fehler 131047) die Utility-Vorlagen `laden_auftrag` bzw. `laden_antwort` (Texte in
+  Meta-Fehler 131047) die Utility-Vorlagen `laden_auftrag_tr` (nur Türkisch, seit 14.12.) bzw. `laden_antwort` (Texte in
   `operations/lib/whatsapp-dolmetscher.mjs`, `VORLAGEN`; einreichen mit `--vorlagen-einreichen`, Stand mit
   `--vorlagen-status`).
 - Zuordnung der Antwort: zitiert der Abholer eine Nachricht, gilt dieser Auftrag; sonst der jüngste der letzten 48 h.
@@ -1138,6 +1138,13 @@ beide Teile, weil die claude.ai-Konnektoren im Hintergrundlauf nicht luden. Jetz
   Zugang in `nachfassen/postfach.json`, altes Skript im Dienst-Checkout, IMAP-Fehler), läuft alles wie bisher mit Claude.
   **Abschalten:** `TP_POSTFACH_OHNE_KI=aus` in der Plist. `--erzwingen` nimmt immer den Weg über Claude.
 - Höchstens 40 Verläufe je Lauf (wie bisher), der Rest beim nächsten Takt. Text je Mail auf 30.000 Zeichen gekappt.
+- **GLS-Meldungen (22.12.2026):** Der Abruf liest auch die Mails von gls-pakete.de („unterwegs“, „kommt heute“, „zugestellt“).
+  Passt die Anschrift zu genau einer offenen Bestellung, bucht der Dienst den Versand mit Sendungsnummer und Kundenmail
+  (Schalter `still`); ist das Paket schon zugestellt, ohne Mail. Der Versender muss als Lieferant belegt sein: Name in
+  `lieferbelege/einstellungen.json` unter `glsVersender` (`{ "<Kennung>": ["Name"] }`). Mehrere offene Positionen bucht
+  nur `npm run -s belege -- schalter gls-mehrere scharf`, weil GLS den Inhalt nicht nennt. Regeln: `docs/ai-dashboard/lib/gls-meldung.mjs`.
+- **Sammelrechnungen:** Schalter `npm run -s belege -- schalter sammel-buchen scharf` hakt Lieferungen an den Kunden laut
+  Lieferschein-Block ab, immer ohne Kundenmail (die Rechnung kommt nach der Lieferung).
 - Messung vor der Umstellung (15.12.2026, nur lesend, 30 Tage): 391 Mails gesammelt; bei den 345 mit gespeichertem Beleg
   stimmt die Belegart in 335 Fällen überein, 10 weichen ab (überwiegend ältere Einordnung „Beleg“, heute „Rechnung“),
   1 von 325 Claude-Belegen fehlte. Service-Anfragen: dieselben Mails wie im echten Bestand bis auf eine.
@@ -1389,11 +1396,11 @@ Regeln für den Text (in `pruefeAntwort` hart geprüft, nicht nur im Prompt):
 - Geht auf den Text ein; nur Sterne = kurzer Dank. Die letzten Antworten gehen als „nicht
   wiederholen“ in den Prompt, eine wortgleiche Antwort wird abgelehnt.
 
-Sicherheitsnetz (`einstufen`): Nie automatisch gepostet, sondern Entwurf werden 1–2 Sterne,
+Sicherheitsnetz (`einstufen`): Nie automatisch gepostet, sondern Entwurf werden 1–3 Sterne,
 Vorwürfe im Text (Reklamation, Mangel, Schaden, Anwalt/Gericht, Betrug, Erstattung …),
 Bewertungen, die länger als 45 Tage unbeantwortet liegen, und Texte, die auch im zweiten Versuch
-gegen eine Regel verstoßen. **3–4 Sterne gehen vorläufig automatisch raus** (Entscheidung
-03.12.2026, `AUTO_AB_STERNEN`); auf 5 setzen, wenn auch sie ein Mensch sehen soll.
+gegen eine Regel verstoßen. **4 und 5 Sterne gehen automatisch raus** (Inhaber 17.12.2026,
+`AUTO_AB_STERNEN`; vorher ab 3); auf 5 setzen, wenn auch 4 Sterne ein Mensch sehen soll.
 Bewertungen vom 03.08.2025 und früher (`AB_DATUM`) bleiben ganz außerhalb der Automatik.
 
 Entwürfe stehen rot im Control Center auf „Heute“ (auch in der Inhaber-Sicht) und kommen als
@@ -1681,9 +1688,14 @@ Lauf. Gemessen: ein Fehlermeldungs-Lauf ohne Arbeit braucht 3 Runden, 8 s, rund 
 Das Nachziehen von `~/tp-dashboard` auf main macht nicht dieser Dienst, sondern
 `net.teppich-paradies.nachziehen` (#1715, Abschnitt oben). Zusammenspiel: Das Nachziehen
 wartet, solange eine Routine-Sperre frisch ist (`routineLaeuft` aus `lib/routinen.mjs` in seiner
-Ruhe-Prüfung); eine Routine startet nicht, solange `betrieb-nachziehen.lock` frisch ist (bis zu
-4 Min. Warten, dann dieser Takt übersprungen mit Hinweis „wartet auf Nachziehen“, keine Störung).
-Die Routine nimmt erst die eigene Sperre und prüft dann noch einmal – so sieht immer einer den anderen.
+Ruhe-Prüfung); eine Routine startet nicht, solange die Tausch-Marke `routinen/betrieb-nachziehen.tausch`
+frisch ist (bis zu 4 Min. Warten, dann dieser Takt übersprungen mit Hinweis „wartet auf Nachziehen“,
+keine Störung). Die Marke steht nur in der kritischen Phase (Bibliotheken tauschen, vorspulen,
+Neustart samt Gesundheitsprüfung und Rückweg); Fetch, Probe und Warten auf Ruhe halten nur
+`betrieb-nachziehen.lock` und lassen Routinen laufen. Die Routine nimmt erst die eigene Sperre und
+prüft dann noch einmal, das Nachziehen setzt erst die Marke und prüft dann noch einmal – so sieht
+immer einer den anderen. Die Routine-Sperre zählt ab dem Nehmen und deckt beim Postfach auch das
+Holen ohne KI, die Werkzeugprobe und die IMAP-Schritte ab (`sperrAlterMs`: 90 Min., Entwürfe 45 Min.).
 
 **Vorprüfung des Postfach-Laufs** (`lib/postfach-vorpruefung.mjs`, `lib/imap-lesen.mjs`, seit
 28.10.2026): Bis dahin startete Claude bei jedem Takt für beide Teile, auch ohne neue Mail
@@ -2082,6 +2094,50 @@ beginnt jede Logzeile (`aufgaben-waechter.log`) mit der Uhrzeit. Stand 26.10.202
 solche Aufgabe; alle 31 Laeufe meldeten „0 geprueft“. Den Dienst pausiert man ohne Loeschen mit
 `launchctl bootout gui/$(id -u)/net.teppich-paradies.aufgaben` (die Plist bleibt liegen). Wieder
 einschalten: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.teppich-paradies.aufgaben.plist`.
+
+## Warenkorb-Wache (Werkbank w-746)
+
+`npm run shop:warenkorb` (Vorlage `launchagents/net.teppich-paradies.warenkorbwache.plist.vorlage`, einmal
+taeglich 5:47) fuehrt vier Kaufwege am Handy (390 px) bis in den Warenkorb: **Meterware mit Laenge**
+(Vinyl von der Rolle, 4 m Rolle, 250 cm), **Teppich nach Mass rechteckig** (200 x 300 cm), **Paketware mit
+Flaeche** (Klick- oder Klebevinyl, 10 m²) und **Muster**. Nie die Kasse, danach wird der Warenkorb geleert.
+Je Weg wird geprueft: Zeile liegt im Korb, Mass bzw. Menge stimmt, Preis im Korb gleich dem angezeigten.
+Massstab ist immer die Anzeige der Seite gegen den Korb (`final_line_price`); der Variantenpreis wird nur ohne
+laufende Rabattaktion zusaetzlich gegengerechnet.
+Der Massteppich laeuft ueber den Einfassungs-Konfigurator (`blocks/tp-einfass-konfigurator.liquid`): erlaubt sind
+die Festpreis-Zeile (eine Zeile, Menge 1, Angaben versteckt) und der Rueckfall (Teppich plus Zusatzzeilen).
+Bis zum Kaufweg-Umbau (PR #3346) stehen die Massfelder erst nach „Maße eingeben“ offen; die Wache kann beide Staende.
+Am 22.12.2026 beobachtet gegen den Live-Shop gefahren: alle vier Wege ok.
+
+- **Testprodukte** kommen aus dem Lexikon-Export (`lexikon/produkte.json`), je Weg bis zu vier; ausverkauft
+  oder ohne Rechner geht automatisch zum naechsten. Meterware, Paket und Muster wechseln das Produkt von Tag
+  zu Tag, der Massteppich bleibt beim selben Produkt und Mass (jedes neue Mass legt eine Festpreis-Variante
+  an, Issue #3078). Ist die 4-m-Rolle laut Produkt ausverkauft, geht Meterware zum naechsten Produkt.
+  Fehlt der Rechner auf mindestens zwei Testprodukten und gelang keins, ist der Weg kaputt; gelang eins, steht
+  der Weg auf ok und der Stand nennt die uebersprungenen Produkte als Hinweis (Tabelle der Shop-Kontrolle).
+- **Messung sauber:** Besuche tragen `?tp_intern=1` (Issue #3009), die Einwilligung wird abgelehnt, die
+  Messanfragen werden beantwortet statt gesendet (`qa/tracking-sperre.mjs`).
+- **Drei Ergebnisse:** `ok`, `kaputt`, `nicht_pruefbar` (Bot-Sperre, 429/403, Netz, kein brauchbares
+  Testprodukt). Nach einer Sperre werden die uebrigen Wege nicht mehr abgerufen; die Pruefung laeuft unter
+  der gemeinsamen Storefront-Sperre (`lib/bot-sperre.mjs`).
+- **Sparsam abrufen:** `/cart.js` und `/products/<handle>.js` liest die Wache aus der Seite heraus und erst nach der
+  Antwort von `/cart/add`. Zwei Abrufe je Sekunde am Browser vorbei endeten am 22.12.2026 mit HTTP 429.
+- **Alarm** erst, wenn ein kaputter Weg auch beim zweiten Versuch 5 Minuten spaeter kaputt ist
+  (`--wartezeit`). "Nicht pruefbar" ist nie ein Alarm; je Weg erst ab drei Kalendertagen in Folge gibt es
+  einen Hinweis. War ein Weg zuletzt bestaetigt kaputt und ist jetzt nicht pruefbar, bleibt er kaputt
+  (`unbestaetigt`).
+- **Dateien:** `$TP_PRIVAT_DIR/shopwache/warenkorb.json` (Stand), `warenkorb-verlauf.jsonl` (eine Zeile je
+  Lauf). Das Control Center liest den Stand ueber `/api/shopwache/status` (Feld `warenkorb`), zeigt ihn unter
+  „Shop-Kontrolle“ und legt bei einem Alarm ein rotes To-do an (`ausWarenkorbwache`). Exit 2 = kaputt (sauberer
+  Lauf, Vorlage nutzt `--ok 0,2`), Dienststatus `dienst-warenkorbwache` meldet einen ausgefallenen Dienst.
+- Einzeln pruefen: `npm run shop:warenkorb -- --nur paket --wartezeit 0`. Ein Lauf mit `--nur` laesst die
+  uebrigen Wege im Stand unveraendert (sie zaehlen nicht als weiterer Tag "nicht pruefbar").
+- **Probelauf ohne Schreiben:** `npm run shop:warenkorb -- --nur massteppich --trocken --wartezeit 0` fuehrt den
+  Weg gegen den Live-Shop aus, nennt Messwerte und Versuche und schreibt weder Stand noch Verlauf.
+- **Tests:** `tests/warenkorbwache-browser.test.mjs` fuehrt Teppich nach Mass und Meterware mit den echten
+  Skripten des Themes gegen aufgezeichnetes Markup (`tests/fixtures/`, bereinigt) aus; Paketware und Muster
+  sind von Hand nachgestellt, ihre Selektoren prueft `tests/warenkorbwache-selektoren.test.mjs` gegen die echten
+  Bloecke. Der Hilfsserver liegt in `tests/hilfen/falscher-shop.mjs`.
 
 ## Ausfall des Mac mini: nach einem Neustart pruefen, wiederherstellen, Plan B
 

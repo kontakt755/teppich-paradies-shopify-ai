@@ -1,0 +1,51 @@
+{% doc %}
+  sizes-Wert eines Galeriebilds: ersetzt das letzte "100vw" durch die Breite,
+  die das Bild am Handy wirklich hat, damit nicht zu grosse Dateien laden.
+
+  @param {string} sizes - bisheriger sizes-Wert, endet auf 100vw
+  @param {number} bild_verhaeltnis - Breite / Hoehe des Bilds
+  @param {object} einstellungen - Block-Einstellungen der Galerie
+  @param {string} [fuellt] - nicht leer: Bild fuellt die Box am Handy (cover, snippets/tp-mass-bild-fuellt)
+{% enddoc %}
+{%- liquid
+  assign faktor = 1.0
+  assign box = '100vw'
+  assign teile = einstellungen.aspect_ratio_mobile | append: '' | split: '/'
+  assign ratio = einstellungen.aspect_ratio | append: ''
+
+  # 17.12.2026: Am Handy bestimmt "aspect_ratio_mobile" (z. B. 5 / 4) die Box,
+  # nicht das Quadrat. Bei contain ist das Bild Bildverhaeltnis x Hoehe / Breite
+  # der Box breit; bei cover fuellt es die Box, dann nie verkleinern.
+  if teile.size == 2
+    assign breite = teile[0] | strip | times: 1.0
+    assign hoehe = teile[1] | strip | times: 1.0
+    if einstellungen.media_fit != 'cover' and breite > 0
+      assign faktor = bild_verhaeltnis | times: hoehe | divided_by: breite
+    endif
+  elsif ratio == '1'
+    # TP (Issue 662): Hochformat (2:3) in quadratischer Box, sizes behauptete 100vw,
+    # geladen wurden 832 statt ~500 px (262 KB, LCP 7,1 s).
+    assign faktor = bild_verhaeltnis
+    # 05.10.2026: Diese Box ist um den Seitenrand schmaler als 100vw (354 von
+    # 412 px). Ohne den Abzug lag der Bedarf knapp ueber dem 480er-Kandidaten.
+    # Mit aspect_ratio_mobile reicht sie ueber die volle Breite (390 von 390).
+    assign box = '(100vw - 32px)'
+  endif
+
+  # Fuellendes Bild: breiter als die Box braucht es mehr als 100vw, sonst ist es
+  # unscharf. Grenzen fuer ein schnelles erstes Bild: hoechstens 1,25-fach, und
+  # hochkant oder quadratisch 0,92-fach (720 statt 832 px, 20 % weniger Daten).
+  if fuellt != blank
+    assign faktor = faktor | at_least: 0.92 | at_most: 1.25 | round: 2
+    if bild_verhaeltnis <= 1
+      assign faktor = 0.92
+    endif
+    assign handy = 'calc(100vw * ' | append: faktor | append: ')'
+    assign sizes = sizes | replace_last: '100vw', handy
+  elsif faktor < 1
+    assign faktor = faktor | round: 2
+    assign handy = 'calc(' | append: box | append: ' * ' | append: faktor | append: ')'
+    assign sizes = sizes | replace_last: '100vw', handy
+  endif
+  echo sizes
+-%}

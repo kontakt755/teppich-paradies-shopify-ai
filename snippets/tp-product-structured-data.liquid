@@ -190,6 +190,14 @@
     assign tp_sd_is_roll = false
   endif
 
+  # Sonderposten (Restrollen, Restposten) sind Stueckware zum Festpreis:
+  # kopierte Rollen-/Paket-Metafelder vom Ursprungsprodukt duerfen weder
+  # Grundpreis noch Rueckgabe- und Versandangaben verfaelschen (Issue 3247).
+  if product_resource.type == 'Sonderposten'
+    assign tp_sd_is_roll = false
+    assign tp_sd_is_paket = false
+  endif
+
   assign tp_sd_is_wunschmass_legacy = false
   assign tp_sd_wm_width = product_resource.metafields.custom.wunschmass_mindestbreite_cm.value | times: 1
   if tp_sd_wm_width > 0

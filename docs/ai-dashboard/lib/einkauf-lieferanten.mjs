@@ -120,6 +120,7 @@ export function lieferantenKarten({ gruppen = [], musterGruppen = [], lieferante
     return je.get(id);
   };
   for (const l of lieferanten || []) if (l?.id) fuer(l.id);
+  const lieferzeit = id => { const l = (lieferanten || []).find(x => x?.id === id); return l?.lieferzeitWerktage ?? l?.stammdaten?.lieferzeitWerktage ?? null; };
   const verteile = (liste, art) => {
     for (const g of liste || []) {
       const ziel = fuer(g.lieferant || UNGEKLAERT);
@@ -135,10 +136,12 @@ export function lieferantenKarten({ gruppen = [], musterGruppen = [], lieferante
           jetzt, schwellen,
           blockiert: stufe === 'zuBestellen' && !musterEigen(pos) && Boolean(blockiert(pos)),
           gesperrt: offen && Boolean(gesperrt(pos)),
+          // Uebliche Lieferzeit nur fuer Ware (lib/ampel.mjs); Muster bleiben bei 7/14.
+          lieferzeitWerktage: lieferzeit(g.lieferant), art,
         });
         // Ueberschrittener Liefertermin ist rot, egal wie lange schon bestellt (vorher erst ab 14 Tagen
         // nach dem Termin). Ein gesperrtes Muster kommt nicht mehr: kein Nachfassen beim Lieferanten.
-        const ws = ampel.grund === 'gesperrt' ? null : ampel.grund === 'termin' ? 'crit' : warnstufe(ampel.tage, schwellen);
+        const ws = ampel.grund === 'gesperrt' ? null : ampel.grund === 'termin' ? 'crit' : warnstufe(ampel.tage, ampel.schwellen || schwellen);
         ziel[art][(stufe === 'zuBestellen' && musterEigen(pos)) || ausLager ? 'eigen' : stufe].push({ pos, eintrag, wartetage: ampel.tage, warnstufe: ws, ampel });
       }
     }

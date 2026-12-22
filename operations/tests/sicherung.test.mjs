@@ -236,6 +236,12 @@ function ablagenImCode() {
       if (rel === 'teppich-paradies-analyse' || rel === 'social/') continue; // der Standardordner selbst
       if (!gefunden.has(rel)) gefunden.set(rel, datei);
     }
+    // path.join(privatDir || process.env.TP_PRIVAT_DIR || path.join(os.homedir(), 'teppich-paradies-analyse'), '<ablage>', ...):
+    // das erste Muster scheitert an der Klammer im ersten Argument - die Ablage steht direkt hinter dem Standardordner.
+    for (const m of text.matchAll(/'teppich-paradies-analyse'\)\s*,\s*((?:'[^'\n]+'\s*,\s*)*'[^'\n]+')\s*\)/g)) {
+      const rel = [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]).join('/');
+      if (!gefunden.has(rel)) gefunden.set(rel, datei);
+    }
   }
   return gefunden;
 }
@@ -251,6 +257,45 @@ test('jede lokale Ablage im Code ist gesichert oder bewusst ausgelassen (mit Gru
   const liste = [...SICHERUNGSPFADE, ...Object.keys(NICHT_GESICHERT)];
   const offen = [...ablagen].filter(([rel]) => !entschieden(rel, liste)).map(([rel, datei]) => `${rel} (${datei})`);
   assert.deepEqual(offen, [], 'Neue lokale Ablage: in SICHERUNGSPFADE oder NICHT_GESICHERT (operations/scripts/sicherung.mjs) eintragen');
+});
+
+test('Ablagen mit Standardordner als Rueckfall werden erkannt und sind gesichert', () => {
+  const ablagen = ablagenImCode();
+  for (const rel of ['lieferanten/lagerware.json', 'werkbank-fragen.json', 'heute-rotstand.json', 'rechnungspruefung']) {
+    assert.ok(ablagen.has(rel), `${rel} wird im Code nicht gefunden - Muster im Test pruefen`);
+    assert.ok(SICHERUNGSPFADE.includes(rel), `${rel} fehlt in der Sicherung`);
+  }
+});
+
+test('Lagerware-Regeln, Werkbank-Fragen, Rot-Verlauf und Rechnungspruefer kommen ins Archiv', () => {
+  const dir = beispielPrivatDir();
+  fs.mkdirSync(path.join(dir, 'lieferanten'));
+  fs.writeFileSync(path.join(dir, 'lieferanten', 'lagerware.json'), JSON.stringify({ regeln: [{ artikel: 'TEST-1' }] }));
+  fs.writeFileSync(path.join(dir, 'werkbank-fragen.json'), '{"fragen":[]}');
+  fs.writeFileSync(path.join(dir, 'heute-rotstand.json'), '{"tage":{}}');
+  fs.mkdirSync(path.join(dir, 'rechnungspruefung'));
+  fs.writeFileSync(path.join(dir, 'rechnungspruefung', 'einstellungen.json'), '{}');
+  const { archiv } = sichern({ privatDir: dir, jetzt: new Date('2026-12-18T21:30:00Z') });
+  const liste = execFileSync('tar', ['-tzf', archiv], { encoding: 'utf8' }).split('\n');
+  for (const rel of ['lieferanten/lagerware.json', 'werkbank-fragen.json', 'heute-rotstand.json', 'rechnungspruefung/einstellungen.json']) {
+    assert.ok(liste.includes(rel), `${rel} fehlt im Archiv`);
+  }
+});
+
+test('--aufbewahren: nur ganze Zahlen ab 1', () => {
+  assert.equal(parseArgs(['--aufbewahren', '14'], {}).aufbewahrenTage, 14);
+  for (const w of ['0', '-3', '0.5', 'abc', undefined]) {
+    assert.throws(() => parseArgs(w === undefined ? ['--aufbewahren'] : ['--aufbewahren', w], {}), /ganze Zahl >= 1/, String(w));
+  }
+});
+
+test('alteSicherungenAufraeumen: das Archiv des laufenden Laufs bleibt immer liegen', () => {
+  const ziel = tmpDir();
+  fs.writeFileSync(path.join(ziel, '2026-12-18.tar.gz'), 'heute');
+  fs.writeFileSync(path.join(ziel, '2026-12-01.tar.gz'), 'alt');
+  const { geloescht } = alteSicherungenAufraeumen({ ziel, aufbewahrenTage: 0, jetzt: new Date('2026-12-18T21:30:00Z'), behalten: '2026-12-18.tar.gz' });
+  assert.deepEqual(geloescht, ['2026-12-01.tar.gz']);
+  assert.ok(fs.existsSync(path.join(ziel, '2026-12-18.tar.gz')));
 });
 
 test('die Listen widersprechen sich nicht, jede Ausnahme hat einen Grund, Zugaenge bleiben draussen', () => {

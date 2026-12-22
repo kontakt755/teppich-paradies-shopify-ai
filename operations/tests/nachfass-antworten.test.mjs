@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { erkenneAbmeldung, eigenerText, leseMail, fehlgeschlageneAdressen, werteAus, kopfPasst, kopfText, postfachAbgleich, SUCHE_ANTWORTEN, SUCHE_UNZUSTELLBAR } from '../lib/nachfass-antworten.mjs';
+import { erkenneAbmeldung, eigenerText, leseMail, fehlgeschlageneAdressen, werteAus, kopfPasst, kopfText, postfachAbgleich, suchTage, SUCH_TAGE, SUCHE_ANTWORTEN, SUCHE_UNZUSTELLBAR } from '../lib/nachfass-antworten.mjs';
 import { nachrichtenNurLesend, ImapFehler } from '../lib/imap-lesen.mjs';
 
 // Nur erfundene Daten: Adressen unter example.invalid, erfundene Betreffe.
@@ -216,6 +216,24 @@ test('postfachAbgleich: reicht den Lesefehler weiter - der Lauf darf dann nichts
     return { nachrichten: [{ id: 'a', roh: antwort('Abmelden') }], ohneOrdner: ['Junk'] };
   } });
   assert.deepEqual([r.geprueft, r.gelesen, r.ohneOrdner, r.abmeldungen.length], [true, 1, ['Junk'], 1]);
+});
+
+test('postfachAbgleich: nach langer Pause reicht die Suche bis zur aeltesten Sendung im Protokoll', async () => {
+  // Klick-Mail am 05.11., Lauf ruht, erster Lauf am 10.01.: 60 Tage reichten nur bis 11.11.
+  const alt = { ...SENDUNG, am: '2026-11-05T10:00:00.000Z' };
+  const fehlversuch = { ...SENDUNG, orderId: 'gid://shopify/Order/2', am: '2026-09-01T10:00:00.000Z', status: 'fehler' };
+  const jetzt = new Date('2027-01-10T08:00:00Z');
+  let gesucht = null;
+  const r = await postfachAbgleich({ zugang: { benutzer: 'kontakt@example.invalid', absender: 'kontakt@example.invalid', kopie: null }, sendungen: [fehlversuch, alt], jetzt, lesen: async (_z, suchen) => {
+    gesucht = suchen;
+    return { nachrichten: [{ id: 'a', roh: antwort('Abmelden') }], ohneOrdner: [] };
+  } });
+  assert.deepEqual(gesucht, ['(abmelden OR abmeldung) -from:me newer_than:67d', 'from:(mailer-daemon OR postmaster) newer_than:67d']);
+  assert.deepEqual(r.abmeldungen.map(a => a.email), ['kunde@example.invalid']);
+  // Junges Protokoll: es bleibt bei mindestens 60 Tagen; ohne Datum ebenso.
+  assert.equal(suchTage([{ ...SENDUNG, am: '2027-01-01T10:00:00.000Z' }], jetzt), SUCH_TAGE);
+  assert.equal(suchTage([SENDUNG], jetzt), SUCH_TAGE);
+  assert.equal(suchTage([], jetzt), SUCH_TAGE);
 });
 
 // --- IMAP: Holen, nur lesend ------------------------------------------------

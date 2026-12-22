@@ -48,6 +48,19 @@
   Meterware (docs/weiterentwicklung/rollenbestand.md).
 {% enddoc %}
 
+{%- comment -%}
+  Vorlage einfassung: Muster (Inhaber 06.12.: direkt unter dem Kaufknopf), Bewertung und
+  Haekchenliste. Einmal gerendert, damit sie auch dann stehen, wenn sich der Artikel
+  gerade nicht konfigurieren laesst (Ausgabe unten im elsif). Hier product, nicht
+  closest.product: dort ist template_suffix in diesem Block leer (geprueft 2026-12-22).
+{%- endcomment -%}
+{%- if product.template_suffix == 'einfassung' -%}
+  {%- capture tp_ek_fuss -%}
+    {% content_for 'block', type: 'tp-muster-cta', id: 'kaufweg-muster' %}
+    {% content_for 'block', type: 'tp-bewertungsbeleg', id: 'kaufweg-bewertung' %}
+    {% render 'tp-mass-vertrauen', product: product %}
+  {%- endcapture -%}
+{%- endif -%}
 {%- liquid
   assign tp_ek_id = block.id | replace: '_', '' | downcase
   assign tp_ek_art = product.metafields.service.einfassung.value | strip | downcase
@@ -279,15 +292,6 @@
       assign tp_ek_nr_masse = tp_ek_nr_form | plus: 1
     endif
     assign tp_ek_nr_kante = tp_ek_nr_masse | plus: 1
-    # Fuenf Hauptformen stehen sofort da, der Rest hinter "Weitere Formen"
-    # (nur ab Tablet-Breite; am Handy bleibt die wischbare Zeile).
-    assign tp_ek_haupt = 'rechteck,rund,oval,halbrund,abgerundete-ecken' | split: ','
-    assign tp_ek_weitere = 0
-    for tp_ek_f in tp_ek_formen
-      unless tp_ek_haupt contains tp_ek_f
-        assign tp_ek_weitere = tp_ek_weitere | plus: 1
-      endunless
-    endfor
   -%}
   {%- if tp_ek_band_wahl -%}
     {%- comment -%}
@@ -314,25 +318,18 @@
     {%- endif -%}
   {%- endif -%}
 
-  <div class="tp-ek tp-kaufweg tp-ek--mass" id="tp-ek-{{ tp_ek_id }}" data-tp-ek {{ block.shopify_attributes }}>
+  {%- comment -%}
+    Vorlage einfassung (2026-12-22): alles auf einen Blick, Rechteck vorgewaehlt, keine
+    Pflichtreihenfolge. data-tp-ek-beispiel="fragen": das vorbelegte Beispielmass kann
+    nicht versehentlich in den Warenkorb, der Knopf fuehrt zuerst zum Massfeld.
+  {%- endcomment -%}
+  {%- assign tp_ek_neu = false -%}
+  {%- if product.template_suffix == 'einfassung' -%}{%- assign tp_ek_neu = true -%}{%- endif -%}
+  {% render 'tp-mass-auswahl', teil: 'css' %}
+  <div class="tp-ek tp-kaufweg tp-ek--mass{% if tp_ek_neu %} tp-kaufweg-neu{% endif %}" id="tp-ek-{{ tp_ek_id }}" data-tp-ek{% if tp_ek_neu %} data-tp-ek-beispiel="fragen"{% endif %} {{ block.shopify_attributes }}>
     <div class="tp-ek__schritt" data-schritt="form"{% if tp_ek_formen.size < 2 %} hidden{% endif %}>
       {% render 'tp-step-heading', number: tp_ek_nr_form, label: 'Form' %}
-      <div class="tp-ek__formen{% if tp_ek_formen_viele %} tp-ek__formen--viele{% endif %}{% if tp_ek_weitere > 2 %} tp-ek__formen--kurz{% endif %}" role="radiogroup" aria-label="Form" data-formen>
-        {%- for tp_ek_f in tp_ek_formen -%}
-          <label class="tp-ek__form{% if tp_ek_weitere > 2 %}{% unless tp_ek_haupt contains tp_ek_f %} tp-ek__form--weitere{% endunless %}{% endif %}">
-            <input type="radio" name="tp-ek-form-{{ tp_ek_id }}" value="{{ tp_ek_f }}"{% if forloop.first %} checked{% endif %}>
-            <span class="tp-ek__form-karte">
-              {%- render 'tp-mass-form-kachel', form: tp_ek_f -%}
-            </span>
-          </label>
-        {%- endfor -%}
-        {%- if tp_ek_weitere > 2 -%}
-          <button type="button" class="tp-ek__formen-mehr" data-formen-mehr>
-            <span class="tp-ek__formen-plus" aria-hidden="true"></span>
-            <span>Weitere Formen</span>
-          </button>
-        {%- endif -%}
-      </div>
+      {% render 'tp-mass-formen-wahl', formen: tp_ek_formen, id: tp_ek_id, viele: tp_ek_formen_viele, neu: tp_ek_neu %}
     </div>
 
     <div class="tp-ek__konfig" data-konfig>
@@ -373,7 +370,7 @@
           <p class="tp-ek__groessen-label" data-groessen-label>Beliebte Maßvorschläge</p>
           <div class="tp-ek__groessen" data-groessen></div>
           {%- comment -%} Mehrere Masse (Inhaber 2026-12-06): merkt das eingetragene Mass, je Mass eine Warenkorbzeile {%- endcomment -%}
-          <button type="button" class="tp-ek__plus-mass" data-plus-mass hidden><span aria-hidden="true">+</span> Weiteres Maß</button>
+          {%- unless tp_ek_neu -%}<button type="button" class="tp-ek__plus-mass" data-plus-mass hidden><span aria-hidden="true">+</span> Weiteres Maß</button>{%- endunless -%}
         </div>
         <p class="tp-ek__grenzen" id="tp-ek-grenzen-{{ tp_ek_id }}" data-grenzen></p>
         {%- unless tp_ek_wort == 'matte' -%}
@@ -457,7 +454,7 @@
         Inhabers 2026-09-20); gerechnet wird unveraendert im Skript.
       {%- endcomment -%}
       <div class="tp-ek__preis" aria-live="polite" data-rechnung hidden>
-        <div class="tp-ek__summe"><span>Gesamtpreis für Ihr Maß</span><span class="tp-ek__summe-werte"><s class="tp-ek__summe-alt" data-summe-alt hidden></s><strong data-summe>–</strong></span></div>
+        <div class="tp-ek__summe"><span data-summe-label>Gesamtpreis für Ihr Maß</span><span class="tp-ek__summe-werte"><s class="tp-ek__summe-alt" data-summe-alt hidden></s><strong data-summe>–</strong></span></div>
         {%- comment -%}
           Rechenzeile "Flaeche x Preis je m2" (2026-10-12, Vorlage Fachhandel) - nur, wenn
           der Endpreis genau das ist: Kante im m2-Preis, keine Pauschale, kein Mindestpreis.
@@ -465,9 +462,9 @@
         {%- endcomment -%}
         <p class="tp-ek__rechenzeile" data-rechenzeile hidden></p>
         <p class="tp-ek__uvp-ersparnis" data-uvp-ersparnis hidden></p>
-        {%- comment -%} Formzuschlag: nur wenn faellig, Text aus dem Skript (Endpreis enthaelt ihn) {%- endcomment -%}
+        {%- comment -%} Hinweis bei Aktionen mit eingeschraenktem Rabatt {%- endcomment -%}
         <p class="tp-ek__preishinweis" data-zuschlag-hinweis hidden></p>
-        <p class="tp-ek__inklusive">{% if tp_ek_art == 'raummass' %}Inklusive Zuschnitt nach Maß, ohne Einfassung.{% elsif tp_ek_art == 'fertig' %}Vom Hersteller nach Ihrem Maß {{ tp_ek_ph[4] }}{% if tp_ek_pauschale_v %}, inklusive Fertigungspauschale{% endif %}.{% elsif tp_ek_kante_inkl %}Inklusive Zuschnitt und Kettelung rundum – die Kettelung ist im Quadratmeterpreis bereits enthalten.{% elsif tp_ek_art == 'ketteln' %}Inklusive Zuschnitt und Kettelung rundum.{% else %}Inklusive Zuschnitt und Einfassung rundum.{% endif %}</p>
+        <p class="tp-ek__inklusive">{% if tp_ek_art == 'raummass' %}Inklusive Zuschnitt nach Maß, ohne Einfassung.{% elsif tp_ek_art == 'fertig' %}Vom Hersteller nach Ihrem Maß {{ tp_ek_ph[4] }}{% if tp_ek_pauschale_v %}, inklusive Fertigungspauschale{% endif %}.{% elsif tp_ek_kante_inkl %}Zuschnitt und Kettelung inklusive.{% elsif tp_ek_art == 'ketteln' %}Inklusive Zuschnitt und Kettelung rundum.{% else %}Inklusive Zuschnitt und Einfassung rundum.{% endif %}</p>
         <p class="tp-ek__preishinweis tp-ek__mwst">Inkl. MwSt.; <a href="{{ pages['versand-lieferung'].url | default: '/pages/versand-lieferung' }}">Versand</a> in Deutschland ab {{ settings.tp_versand_frei_ab }} € Bestellwert kostenlos.</p>
         {%- if tp_ek_lieferzeit != blank -%}<p class="tp-ek__preishinweis tp-ek__lieferzeit">Lieferzeit: {{ tp_ek_lieferzeit | escape }}.</p>{%- endif -%}
         {%- comment -%}
@@ -506,6 +503,16 @@
         fuehrt zum Massfeld. Er legt nichts in den Warenkorb.
       {%- endcomment -%}
       <button type="button" class="tp-ek__cta tp-ek__cta--offen" data-cta-hinweis hidden>Bitte Maße eingeben</button>
+      {%- if tp_ek_neu -%}
+        {%- comment -%}
+          "Weiteres Maß" unter dem Kaufknopf statt darueber: es erscheint erst mit einem
+          gueltigen Mass und darf den Knopf dann nicht verschieben.
+          data-kaufweg-fuss: bei Anfrageformen ist der Konfigurator verborgen, dann rueckt
+          assets/tp-mass-auswahl.js diesen Teil unter das Anfrageformular.
+        {%- endcomment -%}
+        <button type="button" class="tp-ek__plus-mass" data-plus-mass hidden><span aria-hidden="true">+</span> Weiteres Maß</button>
+        <div class="tp-kaufweg-fuss" data-kaufweg-fuss>{{ tp_ek_fuss }}</div>
+      {%- endif -%}
       {%- comment -%}
         Befestigungs-Tipp bei allen selbst zugeschnittenen Kanten (Inhaber 2026-10-12:
         erst gekettelt, dann auch Einfassband, Paspel, Cover): frisch ausgerollt ist der
@@ -582,6 +589,7 @@
           <script type="application/json" data-tp-unterlage-daten>{"plaetze": [{{ tp_ek_uv_json }}]}</script>
         </aside>
       {%- endif -%}
+      <div data-formraum-kauf hidden></div>
       <details class="tp-ek__vorschau" data-vorschau hidden>
           <summary>
             <span class="tp-ek__vorschau-titel">Ihr Maß <span>Schematische Darstellung</span></span>
@@ -604,8 +612,14 @@
     {%- if tp_ek_mit_anfrage -%}
       {%- assign tp_ek_form_id = 'TPEinfassAnfrage-' | append: tp_ek_id -%}
       <div class="tp-ek__anfrage" data-anfrage hidden>
-        <p class="tp-ek__anfrage-titel" data-anfrage-titel></p>
-        <p class="tp-ek__anfrage-text" data-anfrage-text></p>
+        <div class="tp-ek__anfrage-kopf">
+          <div>
+            <p class="tp-ek__anfrage-titel" data-anfrage-titel></p>
+            <p class="tp-ek__anfrage-text" data-anfrage-text></p>
+          </div>
+          <div data-formraum-anfrage hidden></div>
+        </div>
+        {% render 'tp-formbeispiel', product: product %}
         {%- if tp_ek_wa != blank -%}
           <a class="tp-ek__whatsapp" href="https://wa.me/{{ tp_ek_wa | url_encode }}" target="_blank" rel="noopener" data-whatsapp data-wa="{{ tp_ek_wa | escape }}">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z"/><path d="M9 9.5c.3 2 2.2 4.1 4.6 4.6l1.2-1.1 2 .9-.5 1.9c-3.9.2-8.1-4-7.9-7.9l1.9-.5.9 2z"/></svg>
@@ -737,7 +751,11 @@
     <script src="{{ 'tp-unterlage-vorschlag.js' | asset_url }}" defer></script>
     <script src="{{ 'tp-warenkorb-abschnitte.js' | asset_url }}" defer></script>
     <script src="{{ 'tp-einfass-konfigurator.js' | asset_url }}" defer></script>
+    {% render 'tp-mass-auswahl', teil: 'js' %}
   </div>
+{%- elsif tp_ek_fuss != blank -%}
+  {% render 'tp-mass-auswahl', teil: 'css' %}
+  <div class="tp-ek tp-kaufweg-fuss">{{ tp_ek_fuss }}</div>
 {%- endif -%}
 
 {{ 'tp-einfass-konfigurator.css' | asset_url | stylesheet_tag }}

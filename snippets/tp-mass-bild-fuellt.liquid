@@ -1,0 +1,21 @@
+{%- doc -%}
+  Gibt die Klasse "tp-bild-fuellt" aus, wenn ein Galeriebild bei Teppichen nach Mass
+  (Vorlage einfassung) seine Flaeche fuellt, damit kein grauer Rand neben dem Teppich
+  steht. Kantenskizzen und der Kantenvergleich tragen Schrift bis zum Rand und
+  bleiben ganz sichtbar: dann (und bei allen anderen Vorlagen) keine Ausgabe.
+
+  @param {object} product - Produkt der Galerie
+  @param {object} media - Medium der Galerie
+{%- enddoc -%}
+{%- liquid
+  assign tbf_anfang = media.alt | append: '' | slice: 0, 5
+  if product.template_suffix != 'einfassung' or media.media_type != 'image'
+    assign tbf_anfang = 'Kante'
+  endif
+  if media.alt contains 'Einfassung'
+    assign tbf_anfang = 'Kante'
+  endif
+  if tbf_anfang != 'Kante'
+    echo 'tp-bild-fuellt'
+  endif
+-%}

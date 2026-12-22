@@ -1,0 +1,64 @@
+{
+  "id": "RAT-TB-037",
+  "handle": "nutzungsklassen-teppichboden",
+  "title": "Nutzungsklassen bei Teppichboden verstehen: Welche brauche ich?",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "teppichboden/auswahl",
+  "parent": "ratgeber-teppichboden",
+  "intent": "begriff",
+  "frage": "Welche Nutzungsklasse brauche ich?",
+  "begriff": "nutzungsklasse teppichboden",
+  "nebenfragen": [
+    "Was bedeutet Nutzungsklasse 23?",
+    "Welche Nutzungsklasse für Wohnzimmer und Flur?",
+    "Wo finde ich die Nutzungsklasse?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "schlinge-oder-velours",
+    "welcher-teppichboden-fuer-welchen-raum",
+    "teppichboden-flur"
+  ],
+  "naechster_schritt": "welcher-teppichboden-fuer-welchen-raum",
+  "lexikon": [
+    "nutzungsklasse",
+    "polgewicht"
+  ],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Machart und technische Daten je Produkt im Shop",
+      "url": "/collections/teppichboden"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-15",
+    "grund": "Produktangaben und Sortiment aendern sich mit dem Angebot"
+  },
+  "expert_input": [],
+  "excerpt": "Was die zwei Ziffern der Nutzungsklasse bedeuten, welche Klasse zu Wohnraum, Flur und Gewerbe passt und wo Sie sie beim Produkt finden.",
+  "seo": {
+    "title": "Nutzungsklasse Teppichboden: Welche brauche ich?",
+    "description": "Nutzungsklasse bei Teppichboden einfach erklärt: Was die zwei Ziffern bedeuten, welche Klasse für Wohnraum und Flur passt und wo Sie sie finden."
+  },
+  "metafields": {
+    "kurzantwort": "Die Nutzungsklasse hat zwei Ziffern: Die erste steht für den Bereich (2 Wohnen, 3 gewerblich, 4 industriell), die zweite für die Beanspruchung (1 mäßig bis 4 sehr stark). Für stark genutzte Wohnräume gelten 22+ oder 23 als passend. Die Klasse steht in den technischen Daten des Produkts.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster"
+    ],
+    "kollektion": "teppichboden",
+    "zubehoer_kollektion": "zubehoer-verlegeband",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

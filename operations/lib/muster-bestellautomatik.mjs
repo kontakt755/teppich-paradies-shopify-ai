@@ -136,7 +136,8 @@ export function musterAutomatikAnzeige(dir, k, katalog, jetzt = new Date()) {
       if (a?.storniert || (a && a.bezahlt !== 'PAID')) z.klaeren.push({ grund: 'Kundenbestellung nach Musterbestellung storniert oder Zahlung geändert. Lieferantenbestellung prüfen.' });
       for (const p of s.positionen) {
         const aktuell = a?.positionen?.find(x => x.lineItemId === p.lineItemId);
-        if (['gesendet', 'vermerkt'].includes(s.status) && a?.offen && aktuell && (aktuell.bestellmenge?.menge !== p.menge || aktuell.grosshaendlerId !== p.artikelnummer)) z.klaeren.push({ grund: 'Bestellumfang nach dem Mailversand geändert. Bereits bestellte Muster vor Nachbestellung prüfen.' });
+        // Bestellte statt offener Menge: ein inzwischen erfuelltes Muster (Teillieferung) ist kein geaenderter Umfang.
+        if (['gesendet', 'vermerkt'].includes(s.status) && a?.offen && aktuell && ((aktuell.mengeBestellt ?? aktuell.bestellmenge?.menge) !== p.menge || aktuell.grosshaendlerId !== p.artikelnummer)) z.klaeren.push({ grund: 'Bestellumfang nach dem Mailversand geändert. Bereits bestellte Muster vor Nachbestellung prüfen.' });
       }
       if (!['gesendet', 'vermerkt'].includes(s.status)) z.klaeren.push({ lineItemIds: s.positionen.map(p => p.lineItemId), seit: s.am, grund: 'Mailversand nicht sicher bestätigt. Vor erneutem Bestellen im Postfach prüfen.' });
     }

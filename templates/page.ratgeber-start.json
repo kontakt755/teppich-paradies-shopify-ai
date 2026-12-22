@@ -23,6 +23,7 @@
         "teppichboden"
       ],
       "settings": {
+        "seitenkopf": true,
         "titel": "Was möchten Sie über Ihren Boden wissen?",
         "platzhalter": "z. B. Teppichboden ausmessen",
         "lexikon_seite": "",
@@ -79,7 +80,9 @@
         "untergrund",
         "weitere-boeden"
       ],
-      "settings": {}
+      "settings": {
+        "ohne_kopf": true
+      }
     },
     "einstiege": {
       "type": "tp-bodenwissen-einstiege",

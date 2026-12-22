@@ -374,3 +374,14 @@ test('Rechte: Mitarbeiter und lesen bekommen keine Betraege, Inhaber und Notzuga
     assert.equal(r.nurInhaber, true);
   }
 });
+
+test('Fehlender Wareneinkauf ist keine Null, geschätzte Nebenkosten bleiben erkennbar', () => {
+  const versand = { art: 'versand', klasse: 'G', betrag: 5 };
+  const ware = { art: 'ware', klasse: 'R', betrag: 0 };
+  const rechne = kosten => gewinnJeKauf({ auftrag: auftrag([pos('l1')]), roh: roh(),
+    warnungFuer: () => null, beleg: { klasse: 'R', kosten }, gebuehr: 1 });
+  for (const kosten of [[], [versand]]) assert.equal(rechne(kosten).rohertrag, null);
+  assert.equal(rechne([ware]).rohertrag, 99);
+  assert.equal(rechne([ware, versand]).kostenGeschaetzt, true);
+  assert.equal(rechne([ware, { ...versand, klasse: 'R' }]).kostenGeschaetzt, false);
+});

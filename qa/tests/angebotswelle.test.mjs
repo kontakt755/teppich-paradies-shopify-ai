@@ -255,6 +255,23 @@ test('Ausschluss zaehlt je ID einmal, auch bei doppelter Exportzeile', () => {
   assert.equal(r.warnungen.length, 1, 'doppelte Zeile verdeckt die Teil-Warnung nicht');
 });
 
+test('doppelte Exportzeile: je Variante genau eine Zeile in plan und ende, abweichende Preise brechen ab', () => {
+  const zeile = { id: 'gid://shopify/ProductVariant/7', title: 'A / 400 cm', sku: 'S7', price: '50.15', compareAtPrice: '59.00', product: { id: 'gid://shopify/Product/9', handle: 'h', productType: 'Teppichboden', status: 'ACTIVE', ende: '2026-11-01', klasse: 'preisanker' } };
+  const varianten = ladeExport(JSON.stringify([zeile, zeile]));
+  assert.equal(varianten.length, 1);
+  const r = ende(varianten, { stichtag: '2026-11-02' });
+  assert.equal(r.csv.length, 1);
+  assert.deepEqual(r.zurueck.get('gid://shopify/Product/9'), [{ id: 'gid://shopify/ProductVariant/7', price: '59.00', compareAtPrice: null }]);
+  const ohneAktion = { ...zeile, compareAtPrice: null, product: { ...zeile.product, ende: null, klasse: null } };
+  const p = plane(ladeExport(JSON.stringify([ohneAktion, ohneAktion])), { ...opt, start: '2026-12-10', ende: '2026-12-20' });
+  assert.equal(p.csv.length, 1);
+  assert.equal(p.setzen.get('gid://shopify/Product/9').length, 1);
+  assert.equal(p.zurueck.get('gid://shopify/Product/9').length, 1);
+  // gleiche Zeile mit anderem Preis (Export ueber eine Preisaenderung hinweg): nicht still die erste nehmen
+  assert.throws(() => ladeExport(JSON.stringify([zeile, { ...zeile, price: '59.00' }])), /doppelt im Export mit abweichenden Preisen/);
+  assert.equal(ladeExport(JSON.stringify([zeile, { ...zeile, price: '50.150' }])).length, 1, 'gleicher Betrag in anderer Schreibweise ist kein Widerspruch');
+});
+
 test('CLI ende: Fehler laesst den Zielordner unveraendert, Erfolg ersetzt alte Ausschluss-Dateien', async () => {
   const { spawnSync } = await import('node:child_process');
   const fs = await import('node:fs');

@@ -1,0 +1,6 @@
+## 2026-12-22 · Warenkorb-Wache: taeglicher Test der vier Kaufwege am Handy (w-746)
+
+- **Geändert:** Der neue Test `npm run shop:warenkorb` legt einmal taeglich (5:47, Mac-Dienst `net.teppich-paradies.warenkorbwache`) Meterware, Teppich nach Mass, Paketware und Muster am Handy (390 px) bis in den Warenkorb, vergleicht Mass, Menge und Preis mit der Anzeige und leert den Warenkorb wieder. Nie die Kasse. Die Shop-Kontrolle zeigt das Ergebnis je Weg; ist ein Weg auch beim zweiten Versuch kaputt, steht ein rotes To-do auf "Heute" (`operations/lib/warenkorbwache.mjs`, `operations/lib/warenkorbwache-browser.mjs`, `docs/ai-dashboard/lib/todos.mjs`, `docs/ai-dashboard/ansichten/shopwache.mjs`). Die Plakette "kaputt"/"weicht ab" in der Shop-Kontrolle ist jetzt rot hinterlegt (`.badge.crit` fehlte in `app.css`).
+- **Getestet:** 40 Wache-Tests, Teppich nach Mass und Meterware mit den echten Theme-Skripten; beobachteter Lauf gegen den Live-Shop: alle vier Wege ok, Preis im Korb gleich Anzeige.
+- **Risiken/Annahmen:** Eine Bot-Sperre von Shopify (429/403) gilt als "nicht pruefbar", erst nach drei Tagen in Folge gibt es einen Hinweis. Das feste Mass 200 x 300 cm legt hoechstens einmal eine Festpreis-Variante an.
+- **Nächste Stufe:** Nach einer Woche pruefen, ob der Lauf um 5:47 ohne Bot-Sperre durchkommt; sonst Uhrzeit aendern.

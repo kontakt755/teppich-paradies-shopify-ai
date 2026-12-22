@@ -22,7 +22,7 @@ import { lesePostfach } from '../lib/nachfass-versand.mjs';
 import {
   LABEL_SUCHEN, absenderSuchen, PORTALE, WORT_RECHNUNG, sha256, belegeOrdner, monatsGrenzen, monatDavor, berlinTag,
   anbieterSchluessel, anbieterName, istPdf, istXml, istRechnungsXml, einordnen, einordnenKopf,
-  ablegenUnveraenderlich, archivName, belegFelder, xmlRechnungLesen, dublettenMarkieren, druckReihenfolge,
+  ablegenUnveraenderlich, archivName, belegFelder, xmlRechnungLesen, dublettenMarkieren, dublettenErgaenzen, druckReihenfolge,
   summenJeAnbieter, wiederkehrend, pruefKandidaten, manifestZusammenfuehren, eur,
 } from '../lib/belege.mjs';
 
@@ -398,6 +398,8 @@ export async function lauf({ monat, schreiben = false, privat, zugang, sitzungOe
   const pfad = path.join(ordner, 'manifest.json');
   const alt = jsonLesen(pfad, {}).belege;
   const belege = manifestZusammenfuehren(alt, neu);
+  // Doppel ueber Laeufe hinweg (derselbe Beleg kommt spaeter ein zweites Mal): nur kennzeichnen, vorhandene Markierungen bleiben.
+  dublettenErgaenzen(belege.filter(b => !b.nichtMehrGefunden));
   const aktiv = belege.filter(b => !b.nichtMehrGefunden);
 
   const summen = summenJeAnbieter(aktiv);
@@ -473,7 +475,11 @@ async function main(args) {
   if (args.includes('--schreiben')) {
     try {
       const { rechnungenPruefen } = await import('./rechnungen-pruefen.mjs');
-      console.log(JSON.stringify({ rechnungspruefung: await rechnungenPruefen({ privatDir: privat, monat, schreiben: true }) }));
+      const r = await rechnungenPruefen({ privatDir: privat, monat, schreiben: true });
+      console.log(JSON.stringify({ rechnungspruefung: r }));
+      // Nur melden, kein Exit 1: den wertet belegeAbruf (zahlung-sammeldatei.mjs) als gescheiterten Abruf und
+      // hielte die Sammelueberweisung auf. Die Mail geht beim naechsten Lauf erneut raus.
+      if (r.mailFehler) console.error(`Rechnungsprüfung: Meldemail nicht versendet (${r.mailFehler})`);
     } catch (f) { console.error(`Rechnungsprüfung: ${String(f?.message || f)}`); }
     try {
       const { lauf: istkosten } = await import('./versand-istkosten.mjs');

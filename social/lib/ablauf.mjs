@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { erkenntnisse, lernstand as berechneLernstand, punkte, vereinheitliche } from './auswertung.mjs';
-import { quellBilder } from './doppelungen.mjs';
+import { BILD_RUHE_TAGE, quellBilder, SZENEN_RUHE_TAGE } from './doppelungen.mjs';
 import { medienZuBeitrag, pruefe } from './freigabe.mjs';
 import { metaBereit, metaKonfig } from './konfig.mjs';
 import { erstelleClient, veroeffentliche } from './meta.mjs';
@@ -21,6 +21,7 @@ import { lernstandPfad, medienPfad, socialDir } from './pfade.mjs';
 import { plane } from './planer.mjs';
 import { produktReelSperren } from './produkt-reel.mjs';
 import { produktTagsSuchen } from './produkt-tags.mjs';
+import { titelbildMs } from './reel.mjs';
 import { findeKandidaten, REGELN, standAus } from './produkt-auswahl.mjs';
 import { ladeLexikonPreise, ladeMusterNachfrage, ladeProdukte, normalisiere } from './shop-quelle.mjs';
 import { BEITRAG_STATUS, INHALT_STATUS, TYPEN } from './status.mjs';
@@ -114,9 +115,12 @@ export function holeVerschwundeneZurueck(db, { produkte, stand = db.produktStand
       auslauf.length ? `Tag „auslauf“: ${auslauf.slice(0, 5).join(', ')}${auslauf.length > 5 ? ` und ${auslauf.length - 5} weitere` : ''}` : null,
     ].filter(Boolean).join(' · ');
     const text = `Shop-Abgleich ${tag}: ${grund} – neu bauen oder verwerfen.`;
-    db.beitragAendern(b.id, { status: BEITRAG_STATUS.FREIGABE, fehler: text });
-    db.ereignis('shop-scout', 'beitrag-zurueckgeholt', `beitrag:${b.id}`, { grund: text });
-    zurueck.push(b.id);
+    const geholt = db.transaktion(() => {
+      if (!db.beitragAendernWennUnveraendert(b.id, b, { status: BEITRAG_STATUS.FREIGABE, fehler: text })) return false;
+      db.ereignis('shop-scout', 'beitrag-zurueckgeholt', `beitrag:${b.id}`, { grund: text });
+      return true;
+    });
+    if (geholt) zurueck.push(b.id);
   }
   return { zurueck };
 }
@@ -168,7 +172,7 @@ export function planeOffene(db, { jetzt = new Date(), dir = socialDir() } = {}) 
   const mitInhalt = b => {
     const i = db.inhalt(b.inhalt_id);
     // inhalt und bilder: dasselbe Quellbild kommt aus verschiedenen Inhalten hoechstens einmal in 14 Tagen.
-    return { id: b.id, format: b.format, typ: i.typ, quelle: i.quelle, punkte: i.punkte, erstellt: b.erstellt, geplantAm: b.geplant_am, inhalt: b.inhalt_id, bilder: quellBilder(b, i, db.medien(b.inhalt_id)) };
+    return { id: b.id, format: b.format, vorlage: b.vorlage, typ: i.typ, quelle: i.quelle, punkte: i.punkte, erstellt: b.erstellt, geplantAm: b.geplant_am, inhalt: b.inhalt_id, bilder: quellBilder(b, i, db.medien(b.inhalt_id)) };
   };
   const roh = db.beitraege({ status: BEITRAG_STATUS.FREIGABE });
   // Zurueckgeholtes und Gesperrtes bekommt keinen neuen Termin - das entscheidet ein Mensch.
@@ -176,8 +180,8 @@ export function planeOffene(db, { jetzt = new Date(), dir = socialDir() } = {}) 
   const entwuerfe = roh.map(mitInhalt);
   const offen = entwuerfe.filter(b => (!b.geplantAm || new Date(b.geplantAm) <= jetzt) && !gehalten.has(b.id));
   // Auch was schon erschienen ist, belegt seinen Tag und zaehlt fuer die Woche -
-  // sonst plant der Planer ein zweites Angebot in dieselbe Woche. 14 Tage zurueck wegen der Bildruhe.
-  const erschienen = db.veroeffentlichtSeit(new Date(jetzt.getTime() - 14 * 24 * STUNDE)).map(b => ({ ...mitInhalt(b), geplantAm: b.veroeffentlicht_am }));
+  // sonst plant der Planer ein zweites Angebot in dieselbe Woche. So weit zurueck, wie dieselbe Szene ruht.
+  const erschienen = db.veroeffentlichtSeit(new Date(jetzt.getTime() - Math.max(BILD_RUHE_TAGE, SZENEN_RUHE_TAGE) * 24 * STUNDE)).map(b => ({ ...mitInhalt(b), geplantAm: b.veroeffentlicht_am }));
   const belegt = [
     ...db.beitraege({ status: [BEITRAG_STATUS.GEPLANT, BEITRAG_STATUS.IN_ARBEIT] }).map(mitInhalt),
     ...entwuerfe.filter(b => !offen.includes(b) && !gehalten.has(b.id)),
@@ -239,7 +243,7 @@ function texteFuer(beitrag) {
  *   - Hoechstens ein Feed-Beitrag je Lauf; was laenger als 36 Stunden
  *     ueberfaellig ist, geht zurueck in die Freigabe.
  */
-export async function veroeffentlicheFaellige(db, { env = process.env, jetzt = new Date(), trocken = false, dir = socialDir(), client = null, melde = () => {}, holen = globalThis.fetch, shopPauseMs = LIVE_REGELN.pauseMs } = {}) {
+export async function veroeffentlicheFaellige(db, { env = process.env, jetzt = new Date(), trocken = false, dir = socialDir(), client = null, melde = () => {}, holen = globalThis.fetch, shopPauseMs = LIVE_REGELN.pauseMs, raumpreisQuellen = {} } = {}) {
   const meta = client ? { client, bereit: true } : clientAus(env, { trocken, protokoll: melde });
   const bericht = { faellig: 0, veroeffentlicht: [], fehler: [], zurueck: [], uebersprungen: [], wartet: [], trocken };
   const shopCache = new Map();   // ein Abruf je Produkt und Lauf
@@ -266,7 +270,11 @@ export async function veroeffentlicheFaellige(db, { env = process.env, jetzt = n
   for (const beitrag of faellig) {
     const ueberfaellig = (jetzt.getTime() - new Date(beitrag.geplant_am).getTime()) / STUNDE;
     if (ueberfaellig > 36 && !trocken) {
-      db.beitragAendern(beitrag.id, { status: BEITRAG_STATUS.FREIGABE, geplant_am: null, fehler: 'Termin verpasst (System war nicht erreichbar) – bitte neu freigeben.' });
+      // Ruecksetzungen nur auf dem gelesenen Stand: hat die Zentrale ihn inzwischen geaendert, gilt ihr Stand.
+      if (!db.geplantAendernWennUnveraendert(beitrag.id, beitrag.aktualisiert, { status: BEITRAG_STATUS.FREIGABE, geplant_am: null, fehler: 'Termin verpasst (System war nicht erreichbar) – bitte neu freigeben.' })) {
+        bericht.uebersprungen.push(beitrag.id);
+        continue;
+      }
       db.ereignis('publisher', 'termin-verpasst', `beitrag:${beitrag.id}`);
       bericht.zurueck.push(beitrag.id);
       continue;
@@ -293,7 +301,7 @@ export async function veroeffentlicheFaellige(db, { env = process.env, jetzt = n
       if (bleibend.length && !trocken) db.inhaltAendern(inhalt.id, { daten: { ...inhalt.daten, liveFehler: bleibend.join(' · ') } });
     } else if (!sperren.length && produktHandles(inhalt).length) {
       // Story, Feed, Karussell mit Produkt: noch im Shop, kein Auslauf, Preis im Bild wie im Shop?
-      const live = await pruefeBeitragLive({ beitrag, inhalt }, { holen, cache: shopCache, pauseMs: shopPauseMs });
+      const live = await pruefeBeitragLive({ beitrag, inhalt }, { holen, cache: shopCache, pauseMs: shopPauseMs, jetzt, raumpreisQuellen });
       sperren.push(...live.sperren.map(s => `Live-Prüfung: ${s}`));
       warten = live.warten;
     }
@@ -304,17 +312,27 @@ export async function veroeffentlicheFaellige(db, { env = process.env, jetzt = n
     }
     if (sperren.length) {
       if (!trocken) {
-        db.beitragAendern(beitrag.id, { status: BEITRAG_STATUS.FREIGABE, fehler: `Nach der Freigabe gesperrt: ${sperren.join(' · ')}` });
-        db.ereignis('publisher', 'gesperrt', `beitrag:${beitrag.id}`, { sperren });
+        const gesperrt = db.transaktion(() => {
+          if (!db.geplantAendernWennUnveraendert(beitrag.id, beitrag.aktualisiert, { status: BEITRAG_STATUS.FREIGABE, fehler: `Nach der Freigabe gesperrt: ${sperren.join(' · ')}` })) return false;
+          db.ereignis('publisher', 'gesperrt', `beitrag:${beitrag.id}`, { sperren });
+          return true;
+        });
+        if (!gesperrt) {
+          bericht.uebersprungen.push(beitrag.id);
+          continue;
+        }
       }
       bericht.zurueck.push(beitrag.id);
       continue;
     }
 
-    const dateien = beitrag.medien.map(m => ({ datei: medienPfad(m.pfad, dir), relativ: m.pfad, art: m.art }));
+    const dateien = beitrag.medien.map(m => ({ datei: medienPfad(m.pfad, dir), relativ: m.pfad, art: m.art, ...(m.art === 'video' ? { titelbildMs: titelbildMs(beitrag.medien) } : {}) }));
     const fehlt = dateien.find(d => !fs.existsSync(d.datei));
     if (fehlt) {
-      if (!trocken) db.beitragAendern(beitrag.id, { status: BEITRAG_STATUS.FEHLER, fehler: `Bilddatei fehlt: ${path.basename(fehlt.datei)}` });
+      if (!trocken && !db.geplantAendernWennUnveraendert(beitrag.id, beitrag.aktualisiert, { status: BEITRAG_STATUS.FEHLER, fehler: `Bilddatei fehlt: ${path.basename(fehlt.datei)}` })) {
+        bericht.uebersprungen.push(beitrag.id);
+        continue;
+      }
       bericht.fehler.push({ id: beitrag.id, meldung: 'Bilddatei fehlt' });
       continue;
     }
@@ -325,8 +343,10 @@ export async function veroeffentlicheFaellige(db, { env = process.env, jetzt = n
       continue;
     }
 
-    // Ab hier gehoert der Beitrag diesem Lauf - oder einem anderen, dann Finger weg.
-    if (!db.beanspruche(beitrag.id)) { bericht.uebersprungen.push(beitrag.id); continue; }
+    // Ab hier gehoert der Beitrag diesem Lauf - oder einem anderen, dann Finger weg. Ebenso, wenn ihn die
+    // Zentrale seit dem Lesen der Liste geaendert hat (Text, Plattformen, Termin): dann gilt im naechsten
+    // Takt der frische Stand.
+    if (!db.beanspruche(beitrag.id, beitrag.aktualisiert)) { bericht.uebersprungen.push(beitrag.id); continue; }
     const { ergebnis, fehler, fertig } = await veroeffentliche(meta.client, {
       beitrag, dateien, texte: texteFuer(beitrag), bisher: beitrag.ergebnis ?? {}, produktTags,
       merke: stand => db.beitragAendern(beitrag.id, { ergebnis: stand }),

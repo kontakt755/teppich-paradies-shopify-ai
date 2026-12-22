@@ -321,9 +321,24 @@ test('Mehrfachausführung: gleicher Inhalt gleicher Fingerabdruck, kein zweiter 
 
 test('Lexware-Datum: Sommer- und Winterzeit Europe/Berlin', () => {
   assert.equal(tp.tpLexDatum('2026-10-24'), '2026-10-24T00:00:00.000+02:00');
-  assert.equal(tp.tpLexDatum('2026-10-25'), '2026-10-25T00:00:00.000+01:00');
-  assert.equal(tp.tpLexDatum('2026-03-29'), '2026-03-29T00:00:00.000+02:00');
+  // Umstellungstage: um 00:00 gilt noch die alte Zeit (Umstellung erst nachts)
+  assert.equal(tp.tpLexDatum('2026-10-25'), '2026-10-25T00:00:00.000+02:00');
+  assert.equal(tp.tpLexDatum('2026-10-26'), '2026-10-26T00:00:00.000+01:00');
+  assert.equal(tp.tpLexDatum('2026-03-28'), '2026-03-28T00:00:00.000+01:00');
+  assert.equal(tp.tpLexDatum('2026-03-29'), '2026-03-29T00:00:00.000+01:00');
+  assert.equal(tp.tpLexDatum('2026-03-30'), '2026-03-30T00:00:00.000+02:00');
   assert.equal(tp.tpLexDatum('2026-01-05'), '2026-01-05T00:00:00.000+01:00');
+});
+
+test('Lexware-Datum: Zeitpunkt liegt in Berlin immer am angegebenen Kalendertag', () => {
+  const berlinTag = (s) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date(s));
+  for (const tag of ['2026-03-29', '2027-03-28', '2026-10-25', '2027-10-31', '2026-06-15', '2026-12-31']) {
+    assert.equal(berlinTag(tp.tpLexDatum(tag)), tag, tag);
+  }
+  // Gültig bis am letzten Märzsonntag: 2027-02-26 + 30 Tage = 2027-03-28
+  const v = kopie(tp.TP_BEISPIELE.verlegung);
+  v.datum = '2027-02-26';
+  assert.equal(tp.tpLexwarePayload(v, rechne(v)).expirationDate, '2027-03-28T00:00:00.000+01:00');
 });
 
 test('Lexware-Fehlerantworten werden lesbar, 5xx/Netzfehler gelten als unklar', () => {
@@ -459,6 +474,70 @@ test('Berlin-Fahrt als Zusatzposition zählt als Anfahrt, keine zweite automatis
   assert.equal(fest[fest.length - 1].kategorie, 'anfahrt');
   assert.equal(fahrten.length, 1);
   assert.ok(fahrten.reduce((a, p) => a + p.menge, 0) <= pos(ohne, '62f3ffa4-fa7c-4e3d-a2b4-af024f6253bb').menge);
+});
+
+test('Fixierung „optional“ ohne Aktion geht nicht still verloren', () => {
+  const erg = rechne(teppichVorgang([{ name: 'WZ', laengeM: 4.9, breiteM: 3.9, verlegeart: 'lose', fixierung: 'optional' }], { aktion649: 'aus' }));
+  assert.equal(erg.aktion.angewendet, false);
+  assert.ok(pos(erg, 'TB-080'));
+  assert.ok(!pos(erg, 'TB-020'), 'keine volle Verlegeposition als Fixier-Ersatz');
+  assert.ok(stufen(erg, 'offen').some((t) => /Optionale Fixierung ohne Aktion nicht automatisch angesetzt.*Regel 4/.test(t)));
+  const ja = rechne(teppichVorgang([{ name: 'WZ', laengeM: 4.9, breiteM: 3.9, verlegeart: 'lose', fixierung: 'ja' }], { aktion649: 'aus' }));
+  assert.ok(stufen(ja, 'offen').some((t) => /Fixierung bei Rollenware zusätzlich prüfen/.test(t)));
+  const nein = rechne(teppichVorgang([{ name: 'WZ', laengeM: 4.9, breiteM: 3.9, verlegeart: 'lose', fixierung: 'nein' }], { aktion649: 'aus' }));
+  assert.ok(!nein.meldungen.some((m) => /Fixierung/.test(m.text)));
+});
+
+test('Fixierung „ja“ bei aktiver Aktion und loser Verlegung wird gemeldet', () => {
+  const erg = rechne(teppichVorgang([{ name: 'WZ', laengeM: 4.9, breiteM: 3.9, verlegeart: 'lose', fixierung: 'ja' }]));
+  assert.equal(erg.aktion.angewendet, true);
+  assert.ok(stufen(erg, 'offen').some((t) => /Fixierung bei Rollenware zusätzlich prüfen/.test(t)));
+  const nein = rechne(teppichVorgang([{ name: 'WZ', laengeM: 4.9, breiteM: 3.9, verlegeart: 'lose', fixierung: 'nein' }]));
+  assert.ok(!nein.meldungen.some((m) => /Fixierung/.test(m.text)));
+});
+
+test('Silikon und Türzargen werden auch bei Laminat übernommen, Regel-8-Erinnerung nur bei Designbelag', () => {
+  const v = teppichVorgang([]);
+  v.raeume = [{ name: 'Küche', laengeM: 4, breiteM: 3, bodenart: 'laminat', silikon: { zusatzLfm: 4, tuerzargen: 2 } }];
+  const erg = rechne(v);
+  assert.equal(pos(erg, 'SL-102').menge, 4);
+  assert.equal(pos(erg, 'TZ-020').menge, 2);
+  const ohne = teppichVorgang([]);
+  ohne.raeume = [{ name: 'Küche', laengeM: 4, breiteM: 3, bodenart: 'parkett' }];
+  const e2 = rechne(ohne);
+  assert.ok(!pos(e2, 'SL-102') && !pos(e2, 'TZ-020'));
+  assert.ok(!e2.meldungen.some((m) => /Regel 8\)/.test(m.text)));
+});
+
+test('Prozentzellen aus Google Sheets: „8%“ (0,08 im Prozentformat) wird als 8 % Verschnitt gelesen', () => {
+  const g = lade();
+  const sheetsVorgang = (vorgang, zellen) => {
+    const t = tp.tpVorgangZuTabellen(vorgang);
+    const kopfz = t.raeume[0];
+    const formate = t.raeume.map((z) => z.map(() => '0.###############'));
+    for (const [titel, wert, format] of zellen) {
+      const i = kopfz.indexOf(titel);
+      for (let z = 1; z < t.raeume.length; z++) { t.raeume[z][i] = wert; formate[z][i] = format; }
+    }
+    const blatt = (werte, f) => ({ getLastRow: () => werte.length, getDataRange: () => ({ getValues: () => werte, getNumberFormats: () => f || werte.map((z) => z.map(() => '')) }) });
+    const blaetter = { 'Kopf': blatt([['Feld', 'Wert']].concat(t.kopf)), 'Räume': blatt(t.raeume, formate), 'Zusatz': blatt(t.zusatz) };
+    g.SpreadsheetApp = { getActive: () => ({ getSheetByName: (n) => blaetter[n] || null }) };
+    return g.tpVorgangLesen();
+  };
+  const basis = kopie(tp.TP_BEISPIELE.umfangreich);
+  basis.raeume.forEach((r) => { r.sockelleiste.verschnittProzent = 10; });
+  const gelesen = sheetsVorgang(basis, [['Verschnitt %', 0.08, '0%'], ['Sockelleiste Verschnitt %', 0.1, '0.00%']]);
+  assert.equal(gelesen.raeume[0].belag.verschnittProzent, 8);
+  assert.equal(gelesen.raeume[1].sockelleiste.verschnittProzent, 10);
+  const erg = rechne(kopie(gelesen));
+  assert.equal(pos(erg, '5ce6248b-f867-4e72-b88c-254bd53b698f').menge, 33.7); // 10 Pakete wie mit 8 %
+  assert.equal(pos(erg, 'SL-010').menge, 13); // 27,5 m + 10 % -> 13 Leisten
+  assert.equal(erg.summen.netto, rechne(kopie(basis)).summen.netto);
+  // Ohne Prozentformat (bzw. "%" nur als Text im Format) bleibt die Zahl, wie sie ist
+  assert.equal(sheetsVorgang(basis, [['Verschnitt %', 8, '0"%"']]).raeume[0].belag.verschnittProzent, 8);
+  assert.equal(sheetsVorgang(basis, [['Verschnitt %', 7, '0.00']]).raeume[0].belag.verschnittProzent, 7);
+  assert.equal(sheetsVorgang(basis, [['Verschnitt %', 0.07, '0%']]).raeume[0].belag.verschnittProzent, 7);
+  assert.equal(sheetsVorgang(basis, [['Verschnitt %', '8%', '@']]).raeume[0].belag.verschnittProzent, 8);
 });
 
 test('Rollenware bauseits (nur Verlegung) blockiert die Pflichtkontrolle nicht wegen Bestellmaß', () => {

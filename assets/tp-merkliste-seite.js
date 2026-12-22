@@ -19,7 +19,10 @@
   var marke = document.querySelector('[data-tp-merkliste-karten]');
   var abschnittId = marke ? marke.getAttribute('data-tp-merkliste-karten') : '';
   var suchUrl = wurzel.getAttribute('data-search-url') || '/search';
-  var TEIL = 12;
+  // Je Abruf hoechstens so viele IDs, wie sections/tp-zuletzt-angesehen.liquid
+  // im Karten-Modus ausgibt (limit: 4). Mehr IDs je Abruf lieferten nur einen
+  // Teil der Karten, und der Rest wuerde als "nicht mehr verkaeuflich" geloescht.
+  var TEIL = 4;
 
   var el = {
     leer: wurzel.querySelector('[data-tp-ml-leer]'),
@@ -41,11 +44,12 @@
     }).slice(0, api.maximum);
   }
 
-  var fehler = false;
-
+  // Fehlerstand je Aufruf: Ein spaeterer Abruf (etwa fuer die Muster) darf den
+  // Fehler eines noch laufenden nicht zuruecksetzen - sonst wuerden intakte
+  // Produkte als "nicht mehr verkaeuflich" geloescht.
   function karten(ids) {
-    fehler = false;
-    if (!abschnittId) { fehler = true; return Promise.resolve([]); }
+    if (!abschnittId) return Promise.resolve({ lis: [], fehler: true });
+    var fehler = false;
     var stuecke = [];
     for (var i = 0; i < ids.length; i += TEIL) stuecke.push(ids.slice(i, i + TEIL));
     return Promise.all(stuecke.map(function (stueck) {
@@ -60,11 +64,13 @@
       var nachId = {};
       texte.forEach(function (text) {
         var dok = new DOMParser().parseFromString(text, 'text/html');
+        // Ohne Kartencontainer ist es keine leere Suche, sondern eine kaputte Antwort.
+        if (!dok.querySelector('[data-tp-za-karten]')) fehler = true;
         dok.querySelectorAll('[data-tp-za-karten] > li[data-product-id]').forEach(function (li) {
           nachId[li.getAttribute('data-product-id')] = li;
         });
       });
-      return ids.map(function (id) { return nachId[id]; }).filter(Boolean);
+      return { lis: ids.map(function (id) { return nachId[id]; }).filter(Boolean), fehler: fehler };
     });
   }
 
@@ -78,8 +84,16 @@
     });
   }
 
+  // Laufnummer je Liste: Nur die Antwort auf den juengsten Abruf darf zeichnen
+  // und loeschen, eine verspaetete aeltere wird verworfen.
+  var laeufe = { p: 0, m: 0, g: 0 };
+
   function fuellen(liste, ids, art) {
-    return karten(ids).then(function (lis) {
+    var lauf = ++laeufe[art];
+    return karten(ids).then(function (r) {
+      if (lauf !== laeufe[art]) return { n: 0, fehler: true, veraltet: true };
+      // Waehrend des Abrufs entfernte Produkte nicht wieder anzeigen.
+      var lis = art === 'p' ? r.lis.filter(function (li) { return api.hat(li.getAttribute('data-product-id')); }) : r.lis;
       var neu = lis.map(function (li) {
         saeubern(li);
         var id = li.getAttribute('data-product-id');
@@ -93,7 +107,7 @@
         return li;
       });
       liste.replaceChildren.apply(liste, neu);
-      return neu.length;
+      return { n: neu.length, fehler: r.fehler };
     });
   }
 
@@ -112,8 +126,8 @@
     zeigen(el.geteilt, geteilt.length > 0);
     if (geteilt.length > 0 && el.geteiltListe && el.geteiltListe.getAttribute('data-ids') !== geteilt.join(',')) {
       el.geteiltListe.setAttribute('data-ids', geteilt.join(','));
-      fuellen(el.geteiltListe, geteilt, 'g').then(function (n) {
-        if (n === 0) zeigen(el.geteilt, false);
+      fuellen(el.geteiltListe, geteilt, 'g').then(function (r) {
+        if (r.n === 0 && !r.veraltet) zeigen(el.geteilt, false);
       });
     }
 
@@ -121,16 +135,17 @@
     if (schluesselP !== gerendertP) {
       gerendertP = schluesselP;
       if (meine.length > 0) {
-        fuellen(el.meineListe, meine, 'p').then(function (n) {
+        fuellen(el.meineListe, meine, 'p').then(function (r) {
           // Nicht mehr verkaeufliche Produkte aus der Liste nehmen.
-          if (n < meine.length && !fehler) {
+          if (r.n < meine.length && !r.fehler) {
             var vorhanden = [];
             el.meineListe.querySelectorAll('[data-product-id]').forEach(function (li) { vorhanden.push(li.getAttribute('data-product-id')); });
-            meine.forEach(function (id) { if (vorhanden.indexOf(id) === -1) api.entfernen(id, 'p'); });
+            meine.forEach(function (id) { if (vorhanden.indexOf(id) === -1 && api.hat(id)) api.entfernen(id, 'p'); });
           }
           zeigen(el.leer, api.liste().length === 0 && geteilt.length === 0);
         });
       } else {
+        laeufe.p += 1;
         el.meineListe.replaceChildren();
       }
     }
@@ -141,7 +156,7 @@
     if (schluesselM !== gerendertM) {
       gerendertM = schluesselM;
       if (muster.length > 0) fuellen(el.musterListe, muster, 'm');
-      else el.musterListe.replaceChildren();
+      else { laeufe.m += 1; el.musterListe.replaceChildren(); }
     }
     zeigen(el.muster, muster.length > 0);
   }
@@ -206,7 +221,11 @@
     el.meineListe.querySelectorAll('li[data-product-id]').forEach(function (li) {
       if (!api.hat(li.getAttribute('data-product-id'))) li.remove();
     });
-    gerendertP = api.liste().join(',');
+    // Nur reine Entfernungen gelten als schon gezeichnet. Kam etwas hinzu
+    // (Uebernehmen, anderer Tab), zeichnet aufbauen() die Liste neu.
+    var neu = api.liste();
+    var alt = gerendertP.split(',');
+    if (neu.every(function (id) { return alt.indexOf(id) !== -1; })) gerendertP = neu.join(',');
     aufbauen();
   });
 

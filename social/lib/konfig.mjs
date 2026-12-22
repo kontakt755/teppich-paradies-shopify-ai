@@ -50,28 +50,24 @@ export const RAEUME = Object.freeze([
 ]);
 
 /**
- * Veroeffentlichungsraster. Drei feste Beitragstage, zwei weitere nur, wenn
- * genug guter Vorrat da ist - Ziel sind 3-5 gute Beitraege je Woche, nicht ein
- * voller Kalender. Wochentag nach Date.getDay(): 0 = Sonntag.
+ * Veroeffentlichungsraster. Benutzerentscheidung 22.12.2026: weniger, dafuer besser - drei Beitraege
+ * (moeglichst Reels) und fuenf Storys je Woche statt sechs und zwoelf (01.10.2026). Grund: Reels
+ * erreichten in vier Wochen 204 fremde Konten, Storys genau eines; und mittags sahen im Schnitt 29
+ * Leute eine Story, um 17:30 Uhr 24. Wochentag nach Date.getDay(): 0 = Sonntag.
  */
 export const RASTER = Object.freeze({
-  // Inhaberentscheidung 01.10.2026: ein Beitrag je Werktag und zwei Storys am Tag.
   beitrag: [
     { tag: 2, zeit: '18:00', fest: true },   // Dienstag
     { tag: 4, zeit: '18:00', fest: true },   // Donnerstag
     { tag: 6, zeit: '10:30', fest: true },   // Samstag
-    { tag: 1, zeit: '18:00', fest: true },   // Montag
-    { tag: 3, zeit: '18:00', fest: true },   // Mittwoch
-    { tag: 5, zeit: '17:00', fest: true },   // Freitag
   ],
   story: [
     { tag: 1, zeit: '12:00' }, { tag: 2, zeit: '12:00' }, { tag: 3, zeit: '12:00' },
-    { tag: 4, zeit: '12:00' }, { tag: 5, zeit: '12:00' }, { tag: 6, zeit: '09:30' },
-    { tag: 1, zeit: '17:30' }, { tag: 2, zeit: '17:30' }, { tag: 3, zeit: '17:30' },
-    { tag: 4, zeit: '17:30' }, { tag: 5, zeit: '16:30' }, { tag: 6, zeit: '14:00' },
+    { tag: 4, zeit: '12:00' }, { tag: 5, zeit: '12:00' },
   ],
-  maxBeitraegeJeWoche: 6,
-  maxAngeboteJeWoche: 1,
+  maxBeitraegeJeWoche: 3,
+  // Hoechstens so viele Themen je Woche, Beitraege und Storys zusammen; Beitrag und Story zum selben Inhalt zaehlen einmal.
+  jeWoche: { angebot: 1, raumpreis: 1, produkt_reel: 1, frage: 1 },
 });
 
 /** Meta Graph API. Version bewusst einstellbar - Meta schaltet alte Versionen nach rund zwei Jahren ab. */

@@ -188,6 +188,29 @@ test('Vorpruefung: Claude nie fuer neue Meldungen (Warteschlange), nur alle acht
   assert.equal(vorpruefung({ ...leer, laufend: [{ id: 'F-004', werkbankId: 'F-004' }] }, { letzterClaudeLauf: vor(490), letzterClaudeOk: false }, jetzt).starten, true);
 });
 
+test('Vorpruefung: mit bekanntem Stand zaehlt nur Neues oder Geaendertes, Sicherheitsabgleich nach drei Tagen', () => {
+  const jetzt = new Date('2026-12-22T10:00:00Z');
+  const vor = min => new Date(jetzt.getTime() - min * 60_000).toISOString();
+  const leer = { neu: [], laufend: [], kuerzlichErledigt: [] };
+  const f5 = { id: 'F-005', werkbankId: 'F-005' };
+  const status = { letzterClaudeLauf: vor(600), letzterClaudeOk: true, letzterStand: ['F-005|F-005|laufend'] };
+  const gleich = vorpruefung({ ...leer, laufend: [f5] }, status, jetzt);
+  assert.equal(gleich.starten, false);
+  assert.match(gleich.grund, /unverändert/);
+  // Neue Meldung (neu uebernommen): sofort, auch kurz nach dem letzten Lauf.
+  const neu = vorpruefung({ ...leer, laufend: [f5, { id: 'F-009', werkbankId: 'F-009' }] }, { ...status, letzterClaudeLauf: vor(10) }, jetzt);
+  assert.equal(neu.starten, true);
+  assert.match(neu.grund, /F-009/);
+  // Geaenderter Stand (laufend -> behoben) zaehlt ebenfalls; ein entfallener Eintrag nicht.
+  assert.equal(vorpruefung({ ...leer, kuerzlichErledigt: [{ ...f5, status: 'behoben' }] }, status, jetzt).starten, true);
+  assert.equal(vorpruefung({ ...leer, laufend: [f5] }, { ...status, letzterStand: ['F-005|F-005|laufend', 'F-001|F-001|behoben'] }, jetzt).starten, false);
+  // Sicherheitsabgleich, weil die Werkbank nur Claude lesen kann.
+  assert.equal(vorpruefung({ ...leer, laufend: [f5] }, { ...status, letzterClaudeLauf: vor(3 * 1440 + 1) }, jetzt).starten, true);
+  // Nach Fehlschlag gilt weiter die Pause, auch bei neuem Eintrag.
+  assert.equal(vorpruefung({ ...leer, laufend: [f5, { id: 'F-009' }] }, { ...status, letzterClaudeLauf: vor(20), letzterClaudeOk: false }, jetzt).starten, false);
+  assert.equal(vorpruefung(leer, status, jetzt).grund, 'nichts zu tun');
+});
+
 test('Status: seit bleibt, solange ok gleich bleibt; Mitteilung nur bei neuem Fehler', () => {
   const dir = tmp();
   const t = h => new Date(Date.UTC(2026, 9, 26, h));
@@ -270,7 +293,9 @@ test('Sperre verfaellt nach Zeitlimit plus Puffer - auch bei fremder PID (EPERM)
   const jetzt = new Date('2026-10-26T10:00:00Z');
   const max = sperrAlterMs('fehlermeldungen');
   assert.equal(max, 25 * 60_000, '15 Min. Zeitlimit + 10 Min. Puffer');
-  assert.equal(sperrAlterMs('postfach'), 50 * 60_000, 'zwei Teile je 20 Min. + 10 Min.');
+  // Holen ohne KI (2 x 15 Min.), Werkzeugprobe und IMAP laufen unter derselben Sperre: frueher 50 Min., zu knapp.
+  assert.equal(sperrAlterMs('postfach'), 90 * 60_000, 'zwei Teile je 20 Min. + 40 Min. Vorlauf + 10 Min.');
+  assert.equal(sperrAlterMs('postfach-entwuerfe'), 45 * 60_000, '20 Min. + 15 Min. Vorlauf + 10 Min.');
   // PID 1 (launchd) gehoert root: process.kill(1, 0) meldet EPERM - "lebt", aber nur bis zur Altersgrenze.
   fs.mkdirSync(path.dirname(datei), { recursive: true });
   fs.writeFileSync(datei, JSON.stringify({ pid: 1, seit: new Date(jetzt.getTime() - 10 * 60_000).toISOString() }));
@@ -293,7 +318,9 @@ test('routineLaeuft: fuer das Nachziehen (#1715) zaehlt jede frische Routine-Spe
   assert.equal(routineLaeuft(privat, { jetzt }), null);
   const s = nimmSperre(sperrPfad(privat, 'postfach'), { jetzt });
   assert.equal(routineLaeuft(privat, { jetzt }), 'postfach');
-  assert.equal(routineLaeuft(privat, { jetzt: new Date(jetzt.getTime() + 51 * 60_000) }), null, 'nach Zeitlimit plus Puffer nicht mehr');
+  // Holen haengt 2 x 15 Min., dann Claude: nach 60 Min. laeuft der Lauf noch, das Nachziehen darf nicht neu starten.
+  assert.equal(routineLaeuft(privat, { jetzt: new Date(jetzt.getTime() + 60 * 60_000) }), 'postfach', 'mit Vorlauf ohne KI noch belegt');
+  assert.equal(routineLaeuft(privat, { jetzt: new Date(jetzt.getTime() + 91 * 60_000) }), null, 'nach Zeitlimit, Vorlauf und Puffer nicht mehr');
   s.freigeben();
   assert.equal(routineLaeuft(privat, { jetzt }), null);
   fs.writeFileSync(sperrPfad(privat, 'postfach'), JSON.stringify({ pid: 999_999_99, seit: jetzt.toISOString() }));

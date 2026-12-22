@@ -335,7 +335,7 @@
                   "type": "tp-category-image",
                   "name": "TP Kategoriebild",
                   "settings": {
-                    "asset_filename": "tp-vinyl-klickvinyl-kategorie-2026.jpg",
+                    "asset_filename": "tp-vinyl-klickvinyl-kategorie-2026.webp",
                     "alt": "Klickvinyl-Planken mit sichtbarer Klickverbindung",
                     "link": "shopify://collections/vinylboden-klickvinyl"
                   },
@@ -432,7 +432,7 @@
                   "type": "tp-category-image",
                   "name": "TP Kategoriebild",
                   "settings": {
-                    "asset_filename": "tp-vinyl-klebevinyl-kategorie-2026.jpg",
+                    "asset_filename": "tp-vinyl-klebevinyl-kategorie-2026.webp",
                     "alt": "Sehr dünne Klebevinyl-Planke auf vorbereitetem Untergrund",
                     "link": "shopify://collections/vinylboden-klebevinyl"
                   },

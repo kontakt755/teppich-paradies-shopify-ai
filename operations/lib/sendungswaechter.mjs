@@ -34,7 +34,8 @@ export const SCHWELLEN = Object.freeze({
   GLS: Object.freeze({ ersterScanWerktage: 1, stillstandWerktage: 2, laufzeitWerktage: 2, avisWerktage: null, nachfrageNachWerktagen: 2 }),
   // GEL Express: 48 Stunden (2 Werktage) plus 1 Werktag fuer das Avis (Depot ruft den Kunden an). Steht die Sendung
   // 2 Werktage in der Avisierung, hat das Depot den Kunden offenbar nicht erreicht.
-  GEL: Object.freeze({ ersterScanWerktage: 1, stillstandWerktage: 2, laufzeitWerktage: 3, avisWerktage: 2, nachfrageNachWerktagen: 2 }),
+  // Erster Scan: gezaehlt ab Abholauftrag (gel-abholung bucht dann "raus"), Abholung bis zum naechsten Werktag.
+  GEL: Object.freeze({ ersterScanWerktage: 2, stillstandWerktage: 2, laufzeitWerktage: 3, avisWerktage: 2, nachfrageNachWerktagen: 2 }),
 });
 export const GEL_SEITE = 'https://www.gel-express.de/de/sendungsverfolgung/';
 /** So oft am Tag darf der Status einer offenen GEL-Sendung hoechstens abgerufen werden. */

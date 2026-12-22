@@ -22,7 +22,9 @@ export const STUNDE = 3600_000;
 export const FENSTER_MS = 23.5 * STUNDE;
 /** So lange gehoert eine Antwort des Abholers ohne Zitat zum letzten Auftrag. */
 export const ANTWORT_ZUORDNUNG_MS = 48 * STUNDE;
-export const VORLAGE_AUFTRAG = 'laden_auftrag';
+// Seit 2026-12-14 nur noch Tuerkisch an den Abholer (Wunsch Inhaber: sonst zu viel Text). Die zweisprachige Vorlage laden_auftrag bleibt bei Meta ungenutzt.
+export const VORLAGE_AUFTRAG = 'laden_auftrag_tr';
+export const VORLAGE_SPRACHE = { [VORLAGE_AUFTRAG]: 'tr' };
 export const VORLAGE_ANTWORT = 'laden_antwort';
 
 // --- Signatur -----------------------------------------------------------------
@@ -51,10 +53,12 @@ export function nachrichtenAus(body, phoneNumberId = null) {
       const namen = Object.fromEntries((v.contacts || []).map(c => [c.wa_id, c.profile?.name || null]));
       for (const m of v.messages || []) {
         if (!m?.id || !m?.from) continue;
+        // Reaktion: kein context, die Bezugsnachricht steht in reaction.message_id; Emoji leer = Reaktion entfernt.
+        const reaktion = m.type === 'reaction';
         aus.push({
           id: m.id, von: String(m.from), zeit: Number(m.timestamp || 0) * 1000, typ: m.type || 'unbekannt',
-          text: m.type === 'text' ? String(m.text?.body ?? '') : (m.type === 'button' ? String(m.button?.text ?? '') : null),
-          zitiert: m.context?.id || null, name: namen[m.from] || null,
+          text: m.type === 'text' ? String(m.text?.body ?? '') : (m.type === 'button' ? String(m.button?.text ?? '') : (reaktion ? String(m.reaction?.emoji ?? '') : null)),
+          zitiert: (reaktion ? m.reaction?.message_id : m.context?.id) || null, name: namen[m.from] || null,
         });
       }
     }
@@ -95,6 +99,9 @@ export function auftragstext(text, rufname) {
  * @returns {{art:'auftrag', verkaeufer, text} | {art:'antwort', auftrag} | {art:'ignorieren', grund}}
  */
 export function einordnen(n, { rollen, auftraege = [], jetzt = Date.now() }) {
+  // Systemereignisse und nicht unterstuetzte Nachrichten sind keine Antwort; eine entfernte Reaktion auch nicht.
+  if (['system', 'unsupported'].includes(n.typ)) return { art: 'ignorieren', grund: `kein Inhalt (${n.typ})` };
+  if (n.typ === 'reaction' && !String(n.text || '').trim()) return { art: 'ignorieren', grund: 'Reaktion entfernt' };
   const verkaeufer = rollen.verkaeufer.find(v => v.nummer === n.von);
   if (verkaeufer) {
     const text = n.typ === 'text' ? auftragstext(n.text, rollen.rufname) : null;
@@ -102,6 +109,11 @@ export function einordnen(n, { rollen, auftraege = [], jetzt = Date.now() }) {
     if (text) return { art: 'auftrag', verkaeufer, text };
   }
   if (rollen.abholer && n.von === rollen.abholer.nummer) {
+    // Eine Reaktion gehoert nur zu genau dem Auftrag, auf den sie sich bezieht - nie zum neuesten.
+    if (n.typ === 'reaction') {
+      const bezug = n.zitiert && auftraege.find(a => a.gesendetId === n.zitiert);
+      return bezug ? { art: 'antwort', auftrag: bezug } : { art: 'ignorieren', grund: 'Reaktion ohne bekannten Auftrag' };
+    }
     const passend = (n.zitiert && auftraege.find(a => a.gesendetId === n.zitiert))
       || [...auftraege].filter(a => a.abholer === n.von && jetzt - a.zeit < ANTWORT_ZUORDNUNG_MS).sort((x, y) => y.zeit - x.zeit)[0];
     if (passend) return { art: 'antwort', auftrag: passend };
@@ -248,22 +260,14 @@ export async function uebersetze(art, text, { ki = [['claude', kiClaude], ['gemi
 
 // --- Texte -----------------------------------------------------------------------
 
-/** Freier Text an den Abholer (im 24-Stunden-Fenster). */
-export function textAnAbholer({ abholerName, verkaeufer, de, tr }) {
-  return [
-    `Hallo ${abholerName}, Nachricht von ${verkaeufer} (Teppich Paradies):`,
-    de,
-    'Danke!',
-    '',
-    `Merhaba ${abholerName}, ${trVon(verkaeufer)} mesaj:`,
-    tr,
-    'Teşekkürler!',
-  ].join('\n');
+/** Freier Text an den Abholer (im 24-Stunden-Fenster): nur Tuerkisch, mit dem Namen des Absenders. */
+export function textAnAbholer({ abholerName, verkaeufer, tr }) {
+  return [`Merhaba ${abholerName}, ${trVon(verkaeufer)} mesaj:`, tr, 'Teşekkürler!'].join('\n');
 }
 
-/** Parameter der Vorlage laden_auftrag (Meta: keine Zeilenumbrueche in Platzhaltern). */
-export const vorlageAuftragParams = ({ abholerName, verkaeufer, de, tr }) =>
-  [abholerName, verkaeufer, einzeilig(de).replace(/\n/g, ' '), einzeilig(tr).replace(/\n/g, ' ')];
+/** Parameter der Vorlage laden_auftrag_tr (Meta: keine Zeilenumbrueche in Platzhaltern). */
+export const vorlageAuftragParams = ({ abholerName, verkaeufer, tr }) =>
+  [abholerName, verkaeufer, einzeilig(tr).replace(/\n/g, ' ')];
 
 const SPRACHE = { tr: 'Türkisch', bg: 'Bulgarisch', de: 'Deutsch', andere: 'einer anderen Sprache' };
 
@@ -289,9 +293,9 @@ export function hinweisAnVerkaeufer(art, abholerName) {
 /** Texte der Utility-Vorlagen, wie sie bei Meta eingereicht werden (Reihenfolge = Parameter oben). */
 export const VORLAGEN = {
   [VORLAGE_AUFTRAG]: {
-    // Jeder Platzhalter nur einmal und genug fester Text drumherum (erste Fassung: Meta INVALID_FORMAT).
-    text: 'Hallo {{1}}, neuer Auftrag von {{2}} aus dem Laden Teppich Paradies. Auftrag: {{3}} Vielen Dank!\n\nMerhaba, Teppich Paradies mağazasından yeni bir iş var. İş: {{4}} Çok teşekkürler!',
-    beispiel: ['Mert', 'Paul', 'Bitte morgen (Mi 09.12.) 2 Rollen Teppichboden beim Großhandel abholen, für #1290.', 'Lütfen yarın (Çarşamba 09.12.) toptancıdan 2 rulo halıfleks al, #1290 için.'],
+    sprache: 'tr',
+    text: 'Merhaba {{1}}, Teppich Paradies mağazasından {{2}} yeni bir iş gönderdi. İş: {{3}} Çok teşekkürler!',
+    beispiel: ['Mert', 'Paul', 'Lütfen yarın (Çarşamba 09.12.) toptancıdan 2 rulo halıfleks al, #1290 için.'],
   },
   [VORLAGE_ANTWORT]: {
     text: 'Antwort von {{1}} zu Ihrem Auftrag: {{2}} (übersetzt, Teppich Paradies)',

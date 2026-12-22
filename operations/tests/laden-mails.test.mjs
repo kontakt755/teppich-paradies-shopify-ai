@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { ImapFehler } from '../lib/imap-lesen.mjs';
+import { ImapFehler, imapText } from '../lib/imap-lesen.mjs';
 import {
   abrufenNurLesend, abrufenUndSpeichern, angebotAngenommen, leseLadenZugang, ladenPostfachPfad, ladenMailsPfad, dekodiereKopf, absenderAusFrom, internaldate,
 } from '../lib/laden-mails.mjs';
@@ -133,10 +133,28 @@ test('Beantwortet: Thread-Abgleich - Antwort an andere Adresse zaehlt, wenn In-R
       ? 'To: andere@example.com\r\nIn-Reply-To: <x@example.com>\r\nReferences: <x@example.com> <ABC@example.com>\r\nDate: Mon, 16 Nov 2026 12:00:00 +0100\r\n\r\n'
       : 'To: dritte@example.com\r\nDate: Mon, 16 Nov 2026 13:00:00 +0100\r\n\r\n'),
   });
-  const r = await abrufenNurLesend(ZUGANG, { verbinden: falscherServer().verbinden, jetzt: JETZT, hauptZugang: { benutzer: 'a', passwort: 'b' }, mitNurLesenFn });
-  assert.match(gefragt[0], /subject:"Anfrage Läufer Grüße"/);
+  const r = await abrufenNurLesend(ZUGANG, { verbinden: falscherServer({ uids: [5, 7, 8] }).verbinden, jetzt: JETZT, hauptZugang: { benutzer: 'a', passwort: 'b' }, mitNurLesenFn });
+  // Ein ASCII-Betreff wird weiter gesucht; der Umlaut-Betreff nicht - die Suche geht ohne Literal an IMAP.
+  assert.match(gefragt[0], /subject:"Angebot AG324 von Teppich Paradies"/);
+  assert.doesNotMatch(gefragt[0], /Läufer/);
   assert.equal(r.eintraege.find(e => e.adresse === 'kunde.a@example.com').beantwortetAm, '2026-11-16T11:00:00.000Z');
   assert.equal(r.eintraege.find(e => e.adresse === 'kunde-b@example.com').beantwortetAm, undefined, 'fremde Mail ohne Bezug zaehlt nicht');
+});
+
+test('Beantwortet: ein Umlaut im Betreff laesst die Markierung nicht scheitern (echte imapText-Pruefung)', async () => {
+  const gefragt = [];
+  // Wie die echte Sitzung (imap-lesen.mjs): die Suche geht durch imapText, das bei Nicht-ASCII wirft.
+  const mitNurLesenFn = async (zugang, arbeit) => arbeit({
+    suche: async (q) => { gefragt.push(imapText(q)); return [31, 32]; },
+    kopf: async uid => Buffer.from(uid === 31
+      ? 'To: Kunde.A@example.com\r\nDate: Mon, 16 Nov 2026 12:00:00 +0100\r\n\r\n'
+      : 'To: kunde-b@example.com\r\nDate: Wed, 18 Nov 2026 12:00:00 +0100\r\n\r\n'),
+  });
+  const r = await abrufenNurLesend(ZUGANG, { verbinden: falscherServer().verbinden, jetzt: JETZT, hauptZugang: { benutzer: 'a', passwort: 'b' }, mitNurLesenFn });
+  assert.equal(r.markierungFehler, null);
+  assert.equal(gefragt.length, 1);
+  assert.equal(r.eintraege.find(e => e.adresse === 'kunde.a@example.com').beantwortetAm, '2026-11-16T11:00:00.000Z');
+  assert.equal(r.eintraege.find(e => e.adresse === 'kunde-b@example.com').beantwortetAm, '2026-11-18T11:00:00.000Z', 'auch der ASCII-Eintrag wird markiert');
 });
 
 test('Beantwortet: scheitert das Hauptpostfach, bleibt der Abruf gueltig', async () => {

@@ -201,7 +201,8 @@
               "type": "color-swatch-picker",
               "name": "Farb-Swatches",
               "settings": {
-                "darstellung": "kreise"
+                "darstellung": "kreise",
+                "schritt_eins": true
               },
               "blocks": {}
             },

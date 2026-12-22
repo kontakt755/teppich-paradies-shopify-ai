@@ -119,7 +119,9 @@ export function zuschnittFaelle({ daten, statusAlle = null, jetzt = new Date() }
   const frisch = statusAlle?.positionen && typeof statusAlle.positionen === 'object' ? statusAlle.positionen : null;
   for (const z of zuschnittZeilen(daten)) {
     for (const p of z.auftrag?.positionen || []) {
-      if (!p?.lineItemId || p.istMuster || p.eigenleistung || (p.menge ?? 1) <= 0) continue;
+      // Bundle-Komponente "Zuschnitt von der Rolle" (masspruefung 'bestand'): nur Bestandsabgang, steckt schon im
+      // Teppich - wie im Einkauf nicht separat schneiden lassen.
+      if (!p?.lineItemId || p.istMuster || p.eigenleistung || (p.menge ?? 1) <= 0 || p.masspruefung?.status === 'bestand') continue;
       const sku = text(p.sku);
       const rest = ZUSCHNITT_SCHNITT_SKU.test(sku) || (p.restposten === true && !/^SP-/i.test(sku));
       if (!rest) continue;

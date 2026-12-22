@@ -118,6 +118,43 @@ export function pakete(diff) {
   return { setzen, rollbackSetzen, rollbackLoeschen };
 }
 
+// Pakete, Rollbacks und Ergebnisse eines frueheren Laufs: nach "--pakete" duerfen nur die
+// Dateien des aktuellen Laufs im Ordner liegen, sonst schriebe "alle setzen-*.json ausfuehren"
+// veraltete Werte zurueck bzw. ein Rollback loeschte Felder unbeteiligter Produkte.
+const ALTE_PAKETE = /^(rollback-)?setzen-\d+\.json$|^rollback-loeschen\.json$|^ergebnis-\d+\.json$|^diff\.json$/;
+
+/**
+ * Verschiebt Paketdateien eines frueheren Laufs nach archiv/<Zeit>/ - nie loeschen: der Rollback
+ * ist die einzige Ruecksicherung schon geschriebener Werte. Gibt Dateinamen und Archivordner zurueck.
+ */
+export function altePaketeArchivieren(ordner, jetzt = new Date()) {
+  const weg = fs.existsSync(ordner) ? fs.readdirSync(ordner).filter((f) => ALTE_PAKETE.test(f)).sort() : [];
+  if (!weg.length) return { weg, archiv: null };
+  fs.mkdirSync(path.join(ordner, 'archiv'), { recursive: true });
+  // mkdtemp: eigener Ordner auch bei zwei Laeufen in derselben Sekunde
+  const archiv = fs.mkdtempSync(path.join(ordner, 'archiv', `${jetzt.toISOString().slice(0, 19).replace(/:/g, '-')}-`));
+  for (const f of weg) fs.renameSync(path.join(ordner, f), path.join(archiv, f));
+  return { weg, archiv };
+}
+
+/**
+ * --pakete: erst alte Paketdateien archivieren (auch ohne Abweichungen), dann bei Abweichungen
+ * Mutationen, diff.json, Schreibpakete und Rollback ablegen. p ist null ohne Abweichungen.
+ */
+export function paketeSchreiben(ordner, diff) {
+  const { weg, archiv } = altePaketeArchivieren(ordner);
+  if (!diff.length) return { p: null, weg, archiv };
+  fs.mkdirSync(ordner, { recursive: true });
+  const p = pakete(diff);
+  fs.writeFileSync(path.join(ordner, 'setzen.graphql'), MUTATION_SETZEN);
+  fs.writeFileSync(path.join(ordner, 'loeschen.graphql'), MUTATION_LOESCHEN);
+  fs.writeFileSync(path.join(ordner, 'diff.json'), `${JSON.stringify(diff, null, 2)}\n`);
+  p.setzen.forEach((v, n) => fs.writeFileSync(path.join(ordner, `setzen-${n + 1}.json`), JSON.stringify(v)));
+  p.rollbackSetzen.forEach((v, n) => fs.writeFileSync(path.join(ordner, `rollback-setzen-${n + 1}.json`), JSON.stringify(v)));
+  if (p.rollbackLoeschen.length) fs.writeFileSync(path.join(ordner, 'rollback-loeschen.json'), JSON.stringify({ metafields: p.rollbackLoeschen }));
+  return { p, weg, archiv };
+}
+
 export const MUTATION_SETZEN = `mutation Setzen($metafields: [MetafieldsSetInput!]!) {
   metafieldsSet(metafields: $metafields) { metafields { id } userErrors { field message code } }
 }
@@ -223,19 +260,17 @@ async function main(argv) {
   if (diff.length > 15) console.log(`  ... und ${diff.length - 15} weitere`);
   for (const f of fehler) console.error(`FEHLER ${f}`);
 
-  if (o.pakete && diff.length) {
+  if (o.pakete && fehler.length) {
+    console.error('Keine Pakete geschrieben: erst die Fehler oben beheben. Vorhandene Pakete bleiben unveraendert.');
+  } else if (o.pakete) {
     const ordner = path.resolve(o.pakete);
-    fs.mkdirSync(ordner, { recursive: true });
-    const p = pakete(diff);
-    fs.writeFileSync(path.join(ordner, 'setzen.graphql'), MUTATION_SETZEN);
-    fs.writeFileSync(path.join(ordner, 'loeschen.graphql'), MUTATION_LOESCHEN);
-    fs.writeFileSync(path.join(ordner, 'diff.json'), `${JSON.stringify(diff, null, 2)}\n`);
-    p.setzen.forEach((v, n) => fs.writeFileSync(path.join(ordner, `setzen-${n + 1}.json`), JSON.stringify(v)));
-    p.rollbackSetzen.forEach((v, n) => fs.writeFileSync(path.join(ordner, `rollback-setzen-${n + 1}.json`), JSON.stringify(v)));
-    if (p.rollbackLoeschen.length) fs.writeFileSync(path.join(ordner, 'rollback-loeschen.json'), JSON.stringify({ metafields: p.rollbackLoeschen }));
-    console.log(`\n${p.setzen.length} Schreibpaket(e) in ${ordner}. Je Paket einzeln:`);
-    console.log(`  shopify store execute -s sjjyq1-6w.myshopify.com -j --allow-mutations --query-file ${path.join(ordner, 'setzen.graphql')} --variable-file ${path.join(ordner, 'setzen-1.json')} --output-file ${path.join(ordner, 'ergebnis-1.json')}`);
-    console.log('Rollback: rollback-setzen-*.json mit setzen.graphql, rollback-loeschen.json mit loeschen.graphql.');
+    const { p, weg, archiv } = paketeSchreiben(ordner, diff);
+    if (weg.length) console.log(`${weg.length} Datei(en) eines frueheren Laufs verschoben nach ${archiv}`);
+    if (p) {
+      console.log(`\n${p.setzen.length} Schreibpaket(e) in ${ordner}. Je Paket einzeln:`);
+      console.log(`  shopify store execute -s sjjyq1-6w.myshopify.com -j --allow-mutations --query-file ${path.join(ordner, 'setzen.graphql')} --variable-file ${path.join(ordner, 'setzen-1.json')} --output-file ${path.join(ordner, 'ergebnis-1.json')}`);
+      console.log('Rollback: rollback-setzen-*.json mit setzen.graphql, rollback-loeschen.json mit loeschen.graphql.');
+    }
   }
   return diff.length || fehler.length ? 1 : 0;
 }

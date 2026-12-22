@@ -191,7 +191,7 @@ function netVerbindung(host, port) {
  * @param {{host: string, port: number, sicherheit?: 'tls'|'starttls'|'keine', benutzer?: string, passwort?: string}} zugang
  * @param {{von: string|{name?: string, adresse: string}, an: string[], bcc?: string[], betreff: string, text: string, messageId?: string, datum?: Date}} mail
  */
-export async function sendeMail(zugang, mail, { zeitLimitMs = 30_000, eigenerName = os.hostname() || 'localhost' } = {}) {
+export async function sendeMail(zugang, mail, { zeitLimitMs = 60_000, eigenerName = os.hostname() || 'localhost' } = {}) {
   const host = String(zugang?.host ?? '').trim();
   const port = Number(zugang?.port);
   const sicherheit = zugang?.sicherheit || (port === 465 ? 'tls' : 'starttls');

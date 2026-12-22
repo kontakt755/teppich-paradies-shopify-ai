@@ -9,7 +9,9 @@ import {
   nachziehenBuendeln, nachziehStand, neustartNoetig, privatRuhe, probeTests, prZeilen, zustandNach,
 } from '../lib/betrieb-nachziehen.mjs';
 import { betriebszustand } from '../lib/betriebszustand.mjs';
-import { nachziehen, sperreNehmen, sperreVerwaist, SPERRE_ALT_MS } from '../scripts/betrieb-nachziehen.mjs';
+import { nachziehen, sperreNehmen, sperreVerwaist, SPERRE_ALT_MS, tauschMarke } from '../scripts/betrieb-nachziehen.mjs';
+import { nachziehenAktiv } from '../scripts/claude-lauf.mjs';
+import { nimmSperre, sperrPfad } from '../lib/routinen.mjs';
 import { spawnSync } from 'node:child_process';
 
 const tmp = name => fs.mkdtempSync(path.join(os.tmpdir(), `tp-nachziehen-test-${name}-`));
@@ -246,6 +248,64 @@ test('Ablauf: ohne Ruhe wird gewartet, der gruene Test gilt beim naechsten Lauf 
   assert.equal(s.neustarts.length, 0);
   assert.equal((await lauf(u, s)).nachgezogen, true);
   assert.equal(u.probeLaeufe(), 1, 'derselbe Baum wird nicht noch einmal getestet');
+});
+
+test('Tausch-Marke: Probe und Warten auf Ruhe halten keine Routine auf, Tausch und Neustart schon', async () => {
+  const u = aufbau();
+  const s = steuerung();
+  const waehrendWarten = [];
+  let beimNeustart = null;
+  s.neustart = l => { beimNeustart = nachziehenAktiv(u.privat); s.neustarts.push(l); };
+  let runden = 0;
+  const ruhe = () => {
+    waehrendWarten.push(nachziehenAktiv(u.privat));
+    return (runden += 1) > 1 ? { ruhig: true } : { ruhig: false, grund: 'Eingabe im Dashboard' };
+  };
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  const r = await lauf(u, s, { ruhe, warteMs: 60000 });
+  assert.equal(r.nachgezogen, true);
+  assert.deepEqual(waehrendWarten, [false, false], 'beim Warten auf Ruhe darf eine Routine starten');
+  assert.equal(beimNeustart, true, 'beim Neustart setzt eine Routine aus');
+  assert.equal(nachziehenAktiv(u.privat), false);
+  assert.ok(!fs.existsSync(tauschMarke(u.privat)), 'Marke nach dem Lauf weg');
+});
+
+test('Tausch-Marke: nimmt eine Routine ihre Sperre zwischen Ruhe-Pruefung und Marke, wartet das Nachziehen', async () => {
+  const u = aufbau();
+  const s = steuerung();
+  const vorher = u.kopf();
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  let routine = null;
+  const ruhe = () => { routine ||= nimmSperre(sperrPfad(u.privat, 'fehlermeldungen')); return { ruhig: true }; };
+  const w = await lauf(u, s, { ruhe });
+  assert.equal(w.stand, 'wartet');
+  assert.match(w.grund, /Claude-Routine fehlermeldungen läuft/);
+  assert.equal(u.kopf(), vorher);
+  assert.equal(s.neustarts.length, 0);
+  assert.ok(!fs.existsSync(tauschMarke(u.privat)), 'Marke wieder frei');
+  routine.freigeben();
+  assert.equal((await lauf(u, s)).nachgezogen, true);
+  assert.equal(u.probeLaeufe(), 1, 'der gruene Test gilt weiter');
+});
+
+test('Tausch-Marke: auch der Zuruecktausch nach einem Abbruch sieht eine eben gestartete Routine', async () => {
+  const u = aufbau();
+  const stand = () => fs.readFileSync(path.join(u.betrieb, 'node_modules', 'stand.txt'), 'utf8');
+  fs.mkdirSync(path.join(u.betrieb, 'node_modules'));
+  fs.writeFileSync(path.join(u.betrieb, 'node_modules', 'stand.txt'), 'alt');
+  fs.mkdirSync(path.join(u.betrieb, MODULE_NEU));
+  fs.writeFileSync(path.join(u.betrieb, MODULE_NEU, 'stand.txt'), 'neu');
+  moduleTauschen(u.betrieb, { head: u.kopf() });
+  let routine = null;
+  const ruhe = () => { routine ||= nimmSperre(sperrPfad(u.privat, 'fehlermeldungen')); return { ruhig: true }; };
+  const w = await lauf(u, steuerung(), { ruhe });
+  assert.equal(w.stand, 'wartet');
+  assert.match(w.grund, /abgebrochenen Laufs/);
+  assert.equal(stand(), 'neu', 'waehrend der Routine wird nichts getauscht');
+  assert.ok(!fs.existsSync(tauschMarke(u.privat)));
+  routine.freigeben();
+  assert.equal((await lauf(u, steuerung())).stand, 'aktuell');
+  assert.equal(stand(), 'alt');
 });
 
 test('Ablauf: eigene Aenderungen im Dienst-Ordner, falscher Zweig und Probe von Hand aendern nichts', async () => {

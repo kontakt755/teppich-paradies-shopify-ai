@@ -29,7 +29,8 @@
     <p class="tp-rm__hilfe" data-rm-finder hidden>Ihre Raummaße aus dem Boden-Finder sind vorausgefüllt und hier änderbar. Prüfen Sie die Maße und übernehmen Sie anschließend die Fläche.</p>
     <p class="tp-rm__hilfe">Breite und Länge je Raum in cm oder m (z. B. 350 oder 3,5 m). Ein L-förmiger Raum lässt sich als zwei Rechtecke eintragen.</p>
     <div class="tp-rm__liste" data-rm-liste></div>
-    <button type="button" class="tp-rm__add" data-rm-add>+ Weiteren Raum hinzufügen</button>
+    <button type="button" class="tp-rm__add" data-rm-add disabled>+ Weiteren Raum hinzufügen</button>
+    <p class="tp-rm__hilfe tp-rm__ladehinweis" role="status">Bis die Raumliste bereit ist, können Sie die Fläche direkt in m² eintragen.</p>
     <p class="tp-rm__fehler" data-rm-fehler role="alert" hidden></p>
     <div class="tp-rm__summe">
       <span>Gesamtfläche</span>
@@ -283,6 +284,8 @@
     color: inherit;
     cursor: pointer;
   }
+  .tp-rm__add:disabled,
+  .tp-rm__add:enabled + .tp-rm__ladehinweis { display: none; }
   .tp-rm__summe {
     display: flex;
     justify-content: space-between;
