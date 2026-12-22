@@ -55,6 +55,7 @@ export default class PaginatedList extends Component {
       });
     }
 
+    this.#springeZurKarte();
     this.#fetchPage('next');
     this.#fetchPage('previous');
     this.#observeViewMore();
@@ -71,6 +72,35 @@ export default class PaginatedList extends Component {
     }
     // Remove the filter update listener
     document.removeEventListener(ThemeEvents.FilterUpdate, this.#handleFilterUpdate);
+  }
+
+  /**
+   * TP: Rueckkehr vom Produkt. product-card.js hat Seite und Karten-ID in den
+   * Verlaufseintrag geschrieben; hier kommt die Karte wieder in die Bildmitte.
+   * Bis die Seite fertig geladen ist, wird nachgezogen, danach und bei jeder
+   * eigenen Bewegung des Kunden nicht mehr.
+   */
+  #springeZurKarte() {
+    if (!history.state?.tpRuecksprung || !window.location.hash) return;
+    const karte = document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.closest('[data-page]');
+    if (!karte || !this.contains(karte)) return;
+
+    const ereignisse = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
+    const springe = () => karte.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const ende = () => {
+      window.removeEventListener('load', fertig);
+      for (const name of ereignisse) window.removeEventListener(name, ende);
+      history.scrollRestoration = 'auto';
+    };
+    const fertig = () => {
+      springe();
+      ende();
+    };
+
+    springe();
+    if (document.readyState === 'complete') return ende();
+    window.addEventListener('load', fertig);
+    for (const name of ereignisse) window.addEventListener(name, ende, { passive: true });
   }
 
   #observeViewMore() {
@@ -219,7 +249,8 @@ export default class PaginatedList extends Component {
 
     this.#aspectRatioHelper.processNewElements();
 
-    history.pushState('', '', nextPage.url.toString());
+    // TP: ersetzen statt anhaengen - sonst braucht "Zurueck" je nachgeladener Seite einen Druck.
+    history.replaceState(history.state, '', nextPage.url.toString());
 
     requestIdleCallback(() => {
       this.#fetchPage('next');
@@ -264,7 +295,7 @@ export default class PaginatedList extends Component {
 
     this.#aspectRatioHelper.processNewElements();
 
-    history.pushState('', '', previousPage.url.toString());
+    history.replaceState(history.state, '', previousPage.url.toString());
 
     // Calculate and adjust scroll position to maintain the same view
     if (firstElement) {
