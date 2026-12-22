@@ -13,8 +13,8 @@
       "type": "tp-start-hero",
       "settings": {
         "eyebrow": "",
-        "headline": "<p>Bodenbeläge nach Maß, vom Fachgeschäft in Oranienburg.</p>",
-        "subline": "<p>Böden zugeschnitten, geliefert und auf Wunsch verlegt.</p>",
+        "headline": "<p>Teppich nach Maß online bestellen – vom Fachgeschäft in Oranienburg.</p>",
+        "subline": "<p>Zentimetergenau zugeschnitten und eingefasst, deutschlandweit geliefert. Böden verlegen wir auf Wunsch bis 50 km.</p>",
         "cta1_label": "Teppich nach Maß berechnen",
         "cta1_link": "shopify://collections/teppich-nach-mass",
         "cta2_label": "Verlegung anfragen (bis 50 km)",
@@ -277,15 +277,17 @@
     "tp_zwei_wege_home": {
       "type": "tp-zwei-wege",
       "settings": {
-        "gewichtung": "gleich",
+        "gewichtung": "online_groesser",
         "mobil_zuerst": "online",
-        "online_link": "#tp-kategorien",
+        "online_link": "shopify://collections/teppich-nach-mass",
         "service_link": "/pages/liefer-verlegeservice",
-        "online_eyebrow": "Online-Shop · deutschlandweit",
-        "online_titel": "Boden aussuchen, Maß eingeben, liefern lassen",
-        "online_text": "Meterware im Wunschmaß zugeschnitten, Paketware nach Fläche berechnet. Versand in ganz Deutschland, Meterware per Spedition frei Bordsteinkante. In Deutschland ab [versandfrei] € Bestellwert versandkostenfrei.",
-        "online_punkte": "Meterware im Wunschmaß, Bis zu zwei Muster je Bestellung kostenlos, Versand deutschlandweit",
-        "online_cta": "Zum Sortiment",
+        "online_eyebrow": "Teppich nach Maß · deutschlandweit",
+        "online_titel": "Teppich nach Maß online berechnen und bestellen",
+        "online_text": "Wunschmaß in Zentimetern eingeben, Preis sofort sehen, Kante wählen. Versand in ganz Deutschland. In Deutschland ab [versandfrei] € Bestellwert versandkostenfrei.",
+        "online_mobil_titel": "Teppich nach Maß online",
+        "online_mobil_text": "Wunschmaß eingeben, Preis sofort sehen, zugeschnitten und eingefasst liefern lassen.",
+        "online_punkte": "Zentimetergenau zugeschnitten und eingefasst, Bis zu zwei Muster je Bestellung kostenlos, Versand deutschlandweit",
+        "online_cta": "Teppich nach Maß berechnen",
         "service_eyebrow": "Verlegeservice · bis 50 km um Oranienburg",
         "service_titel": "Aufmaß, Lieferung, Untergrund, Verlegung, Leisten",
         "service_text": "Teppichboden von der Rolle liefern und verlegen wir rund um Oranienburg – ab 649 € Warenwert im Nahbereich kostenlos, sonst zu fairen Festpreisen. Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis. Fixierung oder Verklebung auf Wunsch.",
@@ -294,8 +296,7 @@
         "service_telefon": "03301 573 37 20",
         "service_telefon_label": "03301 573 37 20",
         "plz_pruefung": true
-      },
-      "disabled": true
+      }
     },
     "tp_start_projekte": {
       "type": "tp-start-projekte",
@@ -2009,6 +2010,7 @@
   },
   "order": [
     "tp_start_hero",
+    "tp_zwei_wege_home",
     "tp_start_trust",
     "tp_start_kategorien",
     "tp_boden_finder",
@@ -2021,7 +2023,6 @@
     "angebote_leisten",
     "tp_start_so_gehts",
     "tp_laden_band",
-    "tp_zwei_wege_home",
     "tp_start_muster",
     "tp_start_projekte",
     "tp_start_bewertungen",

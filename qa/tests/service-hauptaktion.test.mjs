@@ -137,7 +137,7 @@ test('Pruefung 05.11.: Verlegeseiten ohne eigenes Formular oeffnen die Kontaktse
 
 // --- Ziel zaehlen: snippets/tp-lead-events.liquid in einer Mini-Umgebung -----
 
-function umgebung({ adresse = '/pages/vinylboden-verlegen', speicher = new Map() } = {}) {
+function umgebung({ adresse = '/pages/vinylboden-verlegen', speicher = new Map(), shopify = {} } = {}) {
   const gemeldet = [];
   const lauscher = {};
   const herkunft = { value: '' };
@@ -162,12 +162,12 @@ function umgebung({ adresse = '/pages/vinylboden-verlegen', speicher = new Map()
   };
   const window = {
     location: { pathname: adresse },
-    Shopify: { analytics: { publish: (name, daten) => gemeldet.push({ name, ...daten }) } },
+    Shopify: { analytics: { publish: (name, daten) => gemeldet.push({ name, ...daten }) }, ...shopify },
   };
   const code = read('snippets/tp-lead-events.liquid').match(/<script>([\s\S]*?)<\/script>/)[1];
   const laden = () => vm.runInNewContext(code, { window, document, sessionStorage, Object, JSON, String });
   return {
-    gemeldet, speicher, herkunft, anliegen, form, laden,
+    gemeldet, speicher, herkunft, anliegen, form, laden, window,
     bestaetigen() { bestaetigt = true; },
     absenden() { for (const fn of lauscher.submit || []) fn({ target: form }); },
     klick(href) { for (const fn of lauscher.click || []) fn({ target: { closest: () => ({ getAttribute: (a) => (a === 'href' ? href : null), textContent: 'Anfrage senden' }) } }); },
@@ -190,6 +190,7 @@ test('Ziel: der Klick auf Absenden zaehlt nicht, erst die bestaetigte Anfrage - 
   assert.deepEqual(nachher.gemeldet[0], {
     name: 'tp_lead_form_submit',
     page: '/pages/vinylboden-verlegen',
+    seite_typ: 'verlegung',
     form: 'tp-start-anfrage',
     herkunft: 'Google-Anzeige · Kampagne Vinyl verlegen',
     anliegen: 'Boden verlegen lassen',
@@ -260,4 +261,63 @@ test('w-480: Seite boden-und-wand-oranienburg meldet tp_lead_form_submit genau e
   neu.bestaetigen();
   neu.laden();
   assert.deepEqual(neu.gemeldet, []);
+});
+
+// Bericht 2026-12-17-verlege-anfragen-messung: dataLayer nur mit Analyse-Einwilligung, seite_typ auf Verlege-Seiten.
+const layer = (u) => Array.from(u.window.dataLayer || [], (e) => e.event);
+
+test('Einwilligung: dataLayer nur bei analyticsProcessingAllowed, publish an den Pixel bleibt', () => {
+  const erlaubt = umgebung({ shopify: { customerPrivacy: { analyticsProcessingAllowed: () => true } } });
+  erlaubt.laden();
+  erlaubt.klick('tel:+493301123456');
+  assert.deepEqual(layer(erlaubt), ['tp_lead_call']);
+  assert.equal(erlaubt.window.dataLayer[0].seite_typ, 'verlegung');
+
+  const abgelehnt = umgebung({ shopify: { customerPrivacy: { analyticsProcessingAllowed: () => false } } });
+  abgelehnt.laden();
+  abgelehnt.klick('tel:+493301123456');
+  assert.deepEqual(layer(abgelehnt), [], 'ohne Einwilligung kein dataLayer-Eintrag');
+  assert.deepEqual(abgelehnt.gemeldet.map((e) => e.name), ['tp_lead_call'], 'Pixel filtert selbst');
+});
+
+test('Einwilligung: ohne Privacy-API kein dataLayer-Eintrag; nachgeladene API wird beim Melden gefragt', () => {
+  const ohne = umgebung();
+  ohne.laden();
+  ohne.klick('tel:+493301123456');
+  assert.deepEqual(layer(ohne), []);
+
+  const zustand = { erlaubt: true };
+  const geladen = [];
+  const nachladen = umgebung({ shopify: { loadFeatures(features, fertig) {
+    geladen.push(features[0].name);
+    this.customerPrivacy = { analyticsProcessingAllowed: () => zustand.erlaubt };
+    fertig();
+  } } });
+  nachladen.laden();
+  nachladen.klick('https://wa.me/493301123456');
+  assert.deepEqual(geladen, ['consent-tracking-api']);
+  assert.deepEqual(layer(nachladen), ['tp_lead_whatsapp']);
+  zustand.erlaubt = false;
+  nachladen.klick('mailto:info@example.com');
+  assert.deepEqual(layer(nachladen), ['tp_lead_whatsapp'], 'Widerruf gilt ab dem naechsten Ereignis');
+
+  const fehler = umgebung({ shopify: { loadFeatures: (f, fertig) => fertig(new Error('nicht geladen')) } });
+  fehler.laden();
+  fehler.klick('tel:+493301123456');
+  assert.deepEqual(layer(fehler), []);
+});
+
+test('seite_typ: verlegung nur auf Verlege- und Treppenseiten', () => {
+  for (const [adresse, typ] of [
+    ['/pages/verlegeservice', 'verlegung'],
+    ['/pages/treppenverlegung', 'verlegung'],
+    ['/pages/verlegung-berlin-nord', 'verlegung'],
+    ['/pages/kontakt', undefined],
+    ['/products/vinyl-eiche', undefined],
+  ]) {
+    const u = umgebung({ adresse });
+    u.laden();
+    u.klick('tel:+493301123456');
+    assert.equal(u.gemeldet[0].seite_typ, typ, adresse);
+  }
 });

@@ -57,7 +57,8 @@ URLs als `lieferant-a.example`. Rohdaten nur unter `~/teppich-paradies-analyse/l
    Einkaufsfelder. Nie bei Massanfertigung (`einfassung`, `wunschmass-fertig`):
    die tragen ihre eigene Lieferzeit (z. B. "ca. 2–3 Wochen", "ca. 14 Tage").
 7. **Medien:** `productCreateMedia` mit der Lieferanten-URL, 15-20 je Aufruf; danach
-   Variantenbild per `productVariantsBulkUpdate` mit `mediaId`.
+   Variantenbild per `productVariantsBulkUpdate` mit `mediaId`. Bildgroesse vorher
+   pruefen (hoechstens 2400 px, JPG ≈ 82): Regel "Bildgröße" in Abschnitt 1 der Arbeitsweise.
 8. **Veroeffentlichen:** `status: ACTIVE` reicht nicht - `publishablePublish` auf die
    Verkaufskanaele des Referenzprodukts (IDs aus Schritt 1 lesen, nicht aus dem Gedaechtnis).
 9. **Gegenprobe nach jedem Schreibvorgang:** Variantenzahl, SKU, Optionswerte,
