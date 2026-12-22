@@ -341,3 +341,49 @@ test('liegengebliebene Uebernahme-Sperre: Meldung, nichts veraendert', () => {
   assert.match(r.stderr, /liegengebliebene Uebernahme-Sperre/);
   assert.equal(git(a, 'log', '-1', '--format=%s'), 'start');
 });
+
+// Ubuntu 26.04 (uutils coreutils 0.10, auch der CI-Runner): zwei gleichzeitige `mkdir` auf
+// denselben Ordner melden beide Erfolg - gemessen 2151 von 3000 Versuchen. Die Sperre hielten
+// dann zwei Laeufe zugleich und stiessen an .git/index.lock zusammen (CI 22.12.2026, im Container
+// nachgestellt: 22 von 154 Runden). Hier steht dieses mkdir dauerhaft im PATH statt nur im
+// Wettlauf-Fenster: es meldet Erfolg, obwohl der Ordner schon da ist. `sleep` kehrt sofort
+// zurueck, damit die zehn Wartesekunden des Hooks den Test nicht bremsen.
+function nachgiebigesMkdir() {
+  const bin = mkdtempSync(join(tmpdir(), 'gs-bin-'));
+  writeFileSync(join(bin, 'mkdir'), '#!/bin/bash\n/bin/mkdir "$@" 2>/dev/null || [ -d "${!#}" ]\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'sleep'), '#!/bin/bash\nexit 0\n', { mode: 0o755 });
+  return { ...process.env, ...GIT_ENV, PATH: `${bin}:${process.env.PATH}` };
+}
+
+test('mkdir meldet Erfolg trotz vorhandener Sperre (Ubuntu 26.04): der laufende Besitzer behaelt sie', () => {
+  const { a } = aufbau();
+  writeFileSync(join(a, 'n.md'), 'n\n');
+  const sperre = join(a, '.git', 'gedaechtnis-sync.lock');
+  mkdirSync(sperre);
+  writeFileSync(join(sperre, 'pid'), `${process.pid}\n`);
+  const r = spawnSync('bash', [HOOK, '--streng', 'push', a], { encoding: 'utf8', env: nachgiebigesMkdir() });
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /anderer Sync-Lauf aktiv/);
+  assert.equal(readFileSync(join(sperre, 'pid'), 'utf8'), `${process.pid}\n`, 'Besitzer nicht ueberschrieben, Sperre nicht abgeraeumt');
+  assert.equal(git(a, 'log', '-1', '--format=%s'), 'start', 'nichts committet');
+  assert.equal(git(a, 'status', '--porcelain'), '?? n.md', 'nichts in den Index gelegt');
+});
+
+test('mkdir meldet Erfolg trotz laufender Uebernahme (Ubuntu 26.04): die verwaiste Sperre raeumt nur einer ab', () => {
+  const { a } = aufbau();
+  writeFileSync(join(a, 'n.md'), 'n\n');
+  const sperre = join(a, '.git', 'gedaechtnis-sync.lock');
+  mkdirSync(sperre);
+  writeFileSync(join(sperre, 'pid'), '999999\n');
+  const alt = new Date(Date.now() - 10 * 60 * 1000);
+  utimesSync(sperre, alt, alt);
+  // Ein anderer Starter ist gerade in der Uebernahme (frischer Ordner mit seiner Prozessnummer).
+  mkdirSync(`${sperre}.uebernahme`);
+  writeFileSync(join(`${sperre}.uebernahme`, 'pid'), `${process.pid}\n`);
+  const r = spawnSync('bash', [HOOK, '--streng', 'push', a], { encoding: 'utf8', env: nachgiebigesMkdir() });
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /anderer Sync-Lauf aktiv/);
+  assert.equal(readFileSync(join(sperre, 'pid'), 'utf8'), '999999\n', 'verwaiste Sperre nicht angefasst');
+  assert.equal(readFileSync(join(`${sperre}.uebernahme`, 'pid'), 'utf8'), `${process.pid}\n`, 'fremde Uebernahme-Sperre bleibt');
+  assert.equal(git(a, 'log', '-1', '--format=%s'), 'start', 'nichts committet');
+});
