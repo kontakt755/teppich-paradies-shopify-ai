@@ -59,7 +59,7 @@ test('fehlendes oder leeres Ziel: keine Weiterleitung', async () => {
 
 // Steuerbare Umgebung: Zeit und Ereignisse laufen von Hand, damit der Ablauf
 // (nach DOMContentLoaded, Abbruch bei Kundenhandlung, Adresse erst beim Ausloesen) pruefbar ist.
-function umgebung(ziel, suche, readyState = 'interactive') {
+function umgebung(ziel, suche, readyState = 'interactive', vorher = () => {}) {
   const aufrufe = [];
   const lauscher = [];
   const timer = [];
@@ -72,6 +72,7 @@ function umgebung(ziel, suche, readyState = 'interactive') {
     removeEventListener: (name, f) => { const i = lauscher.findIndex((l) => l.name === name && l.f === f); if (i >= 0) lauscher.splice(i, 1); },
   };
   win.window = win;
+  vorher(win, lauscher);
   const doc = { readyState, currentScript: { dataset: { ziel } }, addEventListener: win.addEventListener, removeEventListener: win.removeEventListener };
   vm.runInNewContext(lies('assets/tp-suche-umleitung.js').replace(/typeof window !== 'undefined' \? window : globalThis/, 'window'), { window: win, document: doc, URLSearchParams });
   return {
@@ -144,6 +145,29 @@ test('Abbruch bei jeder Kundenhandlung vor dem Wechsel', () => {
     u.weiter(5000);
     assert.deepEqual(u.aufrufe, [], name);
   }
+});
+
+test('Handlung vor dem Start des defer-Skripts zaehlt: das Inline-Skript der Trefferseite merkt sie sich', () => {
+  const s = lies('sections/search-results.liquid');
+  const inline = s.match(/<script>\s*(\[[\s\S]*?)<\/script>/)[1];
+  assert.ok(s.indexOf(inline) < s.indexOf("'tp-suche-umleitung.js' | asset_url"), 'steht vor dem defer-Skript');
+  assert.ok(s.indexOf(inline) < s.indexOf('<results-list'), 'und vor der ersten Karte');
+  const namen = lies('assets/tp-suche-umleitung.js').match(/HANDLUNGEN = \[([^\]]*)\]/)[1].match(/'(\w+)'/g).map((n) => n.slice(1, -1));
+  const laeuft = (win) => vm.runInNewContext(inline, { window: win });
+  for (const name of namen) {
+    const u = umgebung('/collections/jab', '?q=jab', 'loading', (win, lauscher) => {
+      laeuft(win);
+      lauscher.filter((l) => l.name === name).forEach((l) => l.f({ type: name }));
+    });
+    u.ereignis('DOMContentLoaded');
+    u.ereignis('load');
+    u.weiter(5000);
+    assert.deepEqual(u.aufrufe, [], name);
+  }
+  const ruhig = umgebung('/collections/jab', '?q=jab', 'loading', laeuft);
+  ruhig.ereignis('DOMContentLoaded');
+  ruhig.weiter(5000);
+  assert.deepEqual(ruhig.aufrufe, ['/collections/jab'], 'ohne Handlung wird gewechselt');
 });
 
 test('Adresse wird erst beim Ausloesen neu geprueft: Filter per pushState vor dem Wechsel', () => {

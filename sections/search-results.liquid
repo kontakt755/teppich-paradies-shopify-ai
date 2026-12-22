@@ -14,6 +14,15 @@
   {%- capture tp_sr_umleitung -%}{%- render 'tp-suche-umleitung', begriff: search.terms -%}{%- endcapture -%}
   {%- assign tp_sr_umleitung = tp_sr_umleitung | strip -%}
   {%- if tp_sr_umleitung != blank -%}
+    {%- comment -%}
+      Merkt Handlungen vor dem Start des defer-Skripts: auf langsamen Handys ist die
+      erste Karte Sekunden vorher zu sehen. Wer schon wischt, bleibt auf der Liste.
+    {%- endcomment -%}
+    <script>
+      ['pointerdown', 'touchstart', 'keydown', 'wheel', 'scroll'].forEach(function (name) {
+        window.addEventListener(name, function () { window.tpSucheHandlung = true; }, { capture: true, passive: true, once: true });
+      });
+    </script>
     <script src="{{ 'tp-suche-umleitung.js' | asset_url }}" data-ziel="{{ tp_sr_umleitung | escape }}" defer></script>
   {%- endif -%}
 {%- endif -%}

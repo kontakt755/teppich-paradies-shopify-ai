@@ -13,7 +13,9 @@
 //   load frueher, folgt der Wechsel kurz danach. Nicht auf load warten: auf
 //   langsamen Handys liegt es Sekunden nach der ersten sichtbaren Karte.
 // - Jede Kundenhandlung (Tippen, Taste, Scrollen, Mausrad) bricht die
-//   Weiterleitung fuer diesen Aufruf ab.
+//   Weiterleitung fuer diesen Aufruf ab. Dieses Skript startet erst nach dem
+//   Laden der Seite (defer); was davor geschieht, merkt sich das kleine
+//   Inline-Skript in sections/search-results.liquid (tpSucheHandlung).
 // - Die Adresse wird erst beim Ausloesen neu geprueft: Filter und Sortierung
 //   setzen facets.js/paginated-list.js per pushState ohne Neuladen.
 // - Shopifys Suchmessung: das Ereignis search_submitted steht fertig im
@@ -51,7 +53,7 @@
   function start() {
     const skript = document.currentScript;
     const ziel = skript && skript.dataset ? skript.dataset.ziel : '';
-    if (!umleitungsUrl(ziel, global.location.search)) return;
+    if (global.tpSucheHandlung || !umleitungsUrl(ziel, global.location.search)) return;
     const pfad = global.location.pathname;
     const zeitgeber = [];
     let erledigt = false;
