@@ -28,7 +28,7 @@
     "blaettern": {
       "type": "tp-ratgeber-blaettern",
       "settings": {
-        "ersatzbilder": "nutzungsklassen-teppichboden,teppichboden-mietwohnung,teppichboden-flur,teppichboden-allergiker,teppichboden-treppe,teppichboden-haustiere,teppichboden-fussbodenheizung,teppichboden-druckstellen-moebel,vinyl-fussbodenheizung"
+        "ersatzbilder": "nutzungsklassen-teppichboden,teppichboden-mietwohnung,teppichboden-flur,teppichboden-allergiker,teppichboden-treppe,teppichboden-haustiere,teppichboden-fussbodenheizung,teppichboden-druckstellen-moebel,vinyl-fussbodenheizung,teppichboden-trittschall,vinyl-oder-teppich,vinylboden-im-bad,laminat-kaufen,schlinge-oder-velours,teppichboden-homeoffice-buerostuhl"
       }
     }
   },

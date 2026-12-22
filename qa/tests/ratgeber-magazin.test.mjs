@@ -238,8 +238,11 @@ test('Ersatzbilder: jede genannte Datei liegt in assets/, beide Vorlagen nennen 
   for (const slug of start.split(',')) {
     assert.doesNotThrow(() => readFileSync(join(root, 'assets', `tp-magazin-${slug}.jpg`)), `assets/tp-magazin-${slug}.jpg fehlt`);
   }
-  // Ohne Herkunftsnachweis aus dem Heft genommen (Benutzer 2026-12-22)
-  assert.doesNotMatch(start, /teppichboden-trittschall|laminat-kaufen/);
+  // Trittschall und Laminat kaufen waren ohne Herkunftsnachweis entfernt; seit der Sichtfreigabe des
+  // Inhabers (2026-12-22) haben sie und vier weitere Artikel belegte Herstellerbilder.
+  for (const slug of ['teppichboden-trittschall', 'vinyl-oder-teppich', 'vinylboden-im-bad', 'laminat-kaufen', 'schlinge-oder-velours', 'teppichboden-homeoffice-buerostuhl']) {
+    assert.ok(start.split(',').includes(slug), `${slug} fehlt in der Bilderliste`);
+  }
 });
 
 // --- Gegenpruefung SEO 22.12. ---
