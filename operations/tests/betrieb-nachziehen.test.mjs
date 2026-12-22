@@ -214,6 +214,28 @@ test('Ablauf: Probe am Zeitlimit (ausgelasteter Rechner) ist kein roter Test - w
   assert.notEqual(u.kopf(), vorher);
 });
 
+test('Ablauf: Zeitlimit mit Exit-Code 0 (Prozess faengt TERM ab) gilt nie als gruen - wartet, nichts uebernommen', async () => {
+  const u = aufbau();
+  const s = steuerung();
+  const vorher = u.kopf();
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  // Ein npm, das auf TERM mit Exit 0 endet: spawnSync meldet dann ETIMEDOUT und zugleich Status 0.
+  const falsch = tmp('npm-term0');
+  fs.writeFileSync(path.join(falsch, 'npm'), "#!/bin/sh\ntrap 'exit 0' TERM\nwhile :; do sleep 0.1; done\n", { mode: 0o755 });
+  const pfad = process.env.PATH;
+  process.env.PATH = `${falsch}${path.delimiter}${pfad}`;
+  let r;
+  try { r = await lauf(u, s, { probeZeitlimitMs: 1500 }); }
+  finally { process.env.PATH = pfad; }
+  assert.equal(r.stand, 'wartet');
+  assert.match(r.grund, /dashboard:test.*Zeitlimit/);
+  assert.equal(u.kopf(), vorher, 'abgebrochene Probe wird nie uebernommen');
+  assert.equal(s.neustarts.length, 0);
+  const z = JSON.parse(fs.readFileSync(path.join(u.privat, 'betrieb-nachziehen.json'), 'utf8'));
+  assert.equal(z.getestet ?? null, null, 'kein gruener Teststand gemerkt');
+  assert.equal(z.gesperrt ?? null, null);
+});
+
 test('Ablauf: rote Probe und Konflikt lassen den Dienst unberuehrt und werden fuer diesen main-Stand nicht wiederholt', async () => {
   const u = aufbau();
   const s = steuerung();

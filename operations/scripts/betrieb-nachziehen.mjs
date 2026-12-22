@@ -71,9 +71,10 @@ function git(repo, args, { erlaubt = [0] } = {}) {
 
 function npm(cwd, args, { env = process.env, timeoutMs = 15 * 60000 } = {}) {
   const r = spawnSync('npm', args, { cwd, env, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 });
-  // Am Zeitlimit beendet (kein Exit-Code): das ist kein roter Test, sondern ein nicht fertig gewordener Lauf.
+  // Am Zeitlimit beendet: kein roter Test, sondern ein nicht fertig gewordener Lauf. Faengt der Prozess
+  // TERM ab, meldet spawnSync ETIMEDOUT und zugleich Exit-Code 0 - gruen ist deshalb nur ein Lauf ohne error.
   const zeitlimit = r.error?.code === 'ETIMEDOUT';
-  return { ok: r.status === 0, zeitlimit, ende: `${r.stdout || ''}${r.stderr || ''}`.trim().split('\n').slice(-25).join('\n') };
+  return { ok: !r.error && r.status === 0, zeitlimit, ende: `${r.stdout || ''}${r.stderr || ''}`.trim().split('\n').slice(-25).join('\n') };
 }
 
 /** Echte Dienststeuerung ueber launchd; Tests geben eigene Funktionen mit. */
