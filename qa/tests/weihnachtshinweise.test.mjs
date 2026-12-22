@@ -18,16 +18,20 @@ async function am(zeit, vorlage, daten = {}) {
   mock.timers.enable({ apis: ['Date'], now: new Date(zeit) });
   try { return await engine.parseAndRender(vorlage, daten, { globals: { settings } }); } finally { mock.timers.reset(); }
 }
-const tage = html => [...html.matchAll(/, (\d\d\.\d\d\.) \(/g)].map(t => t[1]);
 const hinweis = "{% render 'tp-sondertage', ausgabe: 'hinweis' %}";
 
-test('Feiertagshinweis nennt jeden Sondertag der naechsten 7 Tage', async () => {
+test('Feiertagshinweis nennt alle geschlossenen Tage der naechsten 10 Tage in einem Satz', async () => {
   const html = await am('2026-12-22T09:00:00+01:00', hinweis);
-  assert.deepEqual(tage(html), ['24.12.', '25.12.', '26.12.']);
-  assert.match(html, /Donnerstag, 24\.12\. \(Heiligabend\), ist unser Fachgeschäft nur von 8:30 bis 12:00 Uhr geöffnet/);
-  assert.match(html, /Freitag, 25\.12\. \(1\. Weihnachtsfeiertag\), ist unser Fachgeschäft geschlossen/);
-  assert.deepEqual(tage(await am('2026-12-25T09:00:00+01:00', hinweis)), ['25.12.', '26.12.', '31.12.', '01.01.']);
-  assert.deepEqual(tage(await am('2026-12-10T09:00:00+01:00', hinweis)), []);
+  assert.match(html, /geschlossen am 24\.12\. \(Heiligabend\), 25\.12\. \(1\. Weihnachtsfeiertag\), 26\.12\. \(2\. Weihnachtsfeiertag\), 31\.12\. \(Silvester\) und 01\.01\. \(Neujahr\)\./);
+  assert.ok(!html.includes('12:00 Uhr'));
+  assert.ok(!(await am('2026-12-10T09:00:00+01:00', hinweis)).includes('geschlossen'));
+});
+
+test('Top-Leiste meldet Heiligabend und Silvester als geschlossen', async () => {
+  const leiste = "{% render 'tp-sondertage', ausgabe: 'leiste' %}";
+  assert.match(await am('2026-12-22T09:00:00+01:00', leiste), /24\.12\. und 31\.12\. geschlossen/);
+  assert.match(await am('2026-12-25T09:00:00+01:00', leiste), />31\.12\. geschlossen/);
+  assert.ok(!(await am('2027-01-01T09:00:00+01:00', leiste)).includes('geschlossen'));
 });
 
 const mass = "{% render 'tp-lieferzeit', text: text, product: product, kontext: 'mass' %}";

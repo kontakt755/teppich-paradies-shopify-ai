@@ -93,6 +93,7 @@
       endif
     -%}
     <ul class="tp-tb__list">
+      {%- render 'tp-sondertage', ausgabe: 'leiste' -%}
       {%- comment -%}
         Laufende Aktion (Metaobjekt tp_aktion) steht automatisch vorn - auf dem
         Telefon ist sie damit die einzige Aussage. Ohne Aktion bleibt die Leiste
@@ -205,6 +206,10 @@
      Darum mit Aktion auf jeder Breite ohne vierte Aussage und ohne Zeiten,
      und der Aktionstext behaelt eine Mindestbreite. */
   .tp-tb__list:has(.tp-tb__item--aktion) .tp-tb__item:nth-child(4) { display: none; }
+  /* Feiertagshinweis (vorn): eine Aussage weniger und keine Zeiten */
+  .tp-tb__list:has(.tp-tb__item--zu) .tp-tb__item:nth-child(n+4) { display: none; }
+  .tp-tb__list:has(.tp-tb__item--zu) ~ .tp-tb__tel .tp-tb__zeiten { display: none; }
+  .tp-tb__item--zu { font-weight: 700; }
   .tp-tb__list:has(.tp-tb__item--aktion) ~ .tp-tb__tel .tp-tb__zeiten { display: none; }
   @media (min-width: 768px) { .tp-tb__item--aktion { min-width: 12em; } }
   @media (max-width: 1599px) { .tp-tb__zeiten { display: none; } }
