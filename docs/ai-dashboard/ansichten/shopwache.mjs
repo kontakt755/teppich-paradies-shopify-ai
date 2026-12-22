@@ -49,7 +49,7 @@ export function viewShopwache() {
   const warenkorb = wk ? `<section class="card" style="margin-bottom:14px"><div class="card-head"><h2>Warenkorb-Test am Handy</h2></div>
       <p class="small muted" style="margin:0 0 8px">Zuletzt: ${esc(fmtDateTime(wk.geprueftAm))} · jeder Weg legt ein Testprodukt in den Warenkorb (nie zur Kasse) und vergleicht Zeile, Maß und Preis. „Nicht prüfbar“ (Bot-Sperre, Netz) ist kein Alarm.</p>
       <div class="table-scroll"><table class="tasks"><thead><tr><th>Kaufweg</th><th>Ergebnis</th><th>Testprodukt</th><th>Befund</th></tr></thead>
-      <tbody>${(wk.wege || []).map(w => `<tr><td>${esc(w.name)}</td><td>${wkBadge(w)}</td><td class="small muted mono">${esc(w.produkt || '–')}</td><td class="small">${esc((w.befunde || []).join('; ') || w.grund || '')}</td></tr>`).join('')}</tbody></table></div>
+      <tbody>${(wk.wege || []).map(w => `<tr><td>${esc(w.name)}</td><td>${wkBadge(w)}</td><td class="small muted mono">${esc(w.produkt || '–')}</td><td class="small">${esc((w.befunde || []).join('; ') || w.grund || '')}${(w.hinweise || []).length ? `<div class="muted">Hinweis: ${esc(w.hinweise.join('; '))}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>
     </section>` : '';
   if (!d || !d.verfuegbar) {
     return kopf + tailscale + routinen + sicherung + warenkorb + emptyState('Die Shop-Kontrolle ist noch nie gelaufen.', `Auf dem Mac starten: ${d?.befehl || 'npm run shop:wache'}`);

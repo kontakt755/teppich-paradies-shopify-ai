@@ -135,8 +135,10 @@ export function korbBefunde(cart, erwartung) {
     if (ist !== soll) raus.push(`${name}: im Warenkorb „${ist ?? 'fehlt'}“ statt „${soll}“`);
   }
   const summe = zeilenSumme(zeile);
-  if (erwartung.einzelCent !== undefined && zeile.price !== erwartung.einzelCent) {
-    raus.push(`Einzelpreis im Warenkorb ${alsEuro(zeile.price ?? 0)} € statt ${alsEuro(erwartung.einzelCent)} €`);
+  // Einzelpreis nach Abzug einer laufenden Aktion: `final_price` (price bleibt der Preis davor).
+  const einzel = Number.isFinite(zeile.final_price) ? zeile.final_price : zeile.price;
+  if (erwartung.einzelCent !== undefined && einzel !== erwartung.einzelCent) {
+    raus.push(`Einzelpreis im Warenkorb ${alsEuro(einzel ?? 0)} € statt ${alsEuro(erwartung.einzelCent)} €`);
   }
   if (erwartung.summeCent !== undefined && summe !== erwartung.summeCent) {
     raus.push(`Preis im Warenkorb ${summe === null ? 'unlesbar' : `${alsEuro(summe)} €`}, erwartet ${alsEuro(erwartung.summeCent)} €`);
@@ -150,35 +152,75 @@ export function korbBefunde(cart, erwartung) {
   return raus;
 }
 
+/** Eigenschaft einer Zeile, sichtbar oder versteckt (mit Unterstrich, so legt die Festpreis-Zeile sie an). */
+function eigenschaft(zeile, name) {
+  return zeile?.properties?.[name] ?? zeile?.properties?.[`_${name}`];
+}
+
+/**
+ * Korb des Massteppichs (Block tp-einfass-konfigurator). Zwei Faelle sind erlaubt:
+ *   Festpreis-Zeile: eine Zeile, Menge 1, Angaben versteckt (_Form, _Maße)
+ *   Rueckfall:       Teppich mit Menge in 0,01 m² (hier mindestens 599) und sichtbaren Angaben,
+ *                    dazu ggf. Kettelservice und Pauschale als weitere Zeilen
+ * In beiden gilt: Die Summe aller Zeilen ist der angezeigte Preis; Form und Mass stimmen.
+ * @returns {string[]} Befunde, leer = in Ordnung
+ */
+export function massKorbBefunde(cart, { breiteCm, laengeCm, angezeigtCent }) {
+  const zeilen = cart?.items || [];
+  if (!zeilen.length) return ['Die Zeile liegt nicht im Warenkorb (Warenkorb leer)'];
+  const raus = [];
+  const haupt = zeilen.find(z => eigenschaft(z, 'Form') !== undefined);
+  if (!haupt) {
+    raus.push('Keine Zeile mit der Angabe „Form“ im Warenkorb');
+  } else {
+    const festpreis = haupt.properties?.Form === undefined;
+    if (eigenschaft(haupt, 'Form') !== 'Rechteck') raus.push(`Form: im Warenkorb „${eigenschaft(haupt, 'Form')}“ statt „Rechteck“`);
+    const masse = `${breiteCm} × ${laengeCm} cm`;
+    if (eigenschaft(haupt, 'Maße') !== masse) raus.push(`Maße: im Warenkorb „${eigenschaft(haupt, 'Maße') ?? 'fehlt'}“ statt „${masse}“`);
+    const mengeMin = Math.round((breiteCm * laengeCm) / 100) - 1;
+    if (festpreis && haupt.quantity !== 1) raus.push(`Festpreis-Zeile mit Menge ${haupt.quantity} statt 1`);
+    if (!festpreis && !(haupt.quantity >= mengeMin)) raus.push(`Menge im Warenkorb ${haupt.quantity}, erwartet mindestens ${mengeMin}`);
+  }
+  const summe = zeilen.reduce((s, z) => (s === null || zeilenSumme(z) === null ? null : s + zeilenSumme(z)), 0);
+  if (angezeigtCent === null || angezeigtCent === undefined) raus.push('Angezeigter Preis auf der Seite nicht lesbar');
+  else if (summe !== angezeigtCent) raus.push(`Preis im Warenkorb ${summe === null ? 'unlesbar' : `${alsEuro(summe)} €`}, angezeigt waren ${alsEuro(angezeigtCent)} €`);
+  return raus;
+}
+
 // --- Ablauf: Testprodukte durchgehen, zweiter Versuch ------------------------------------
 
 /**
  * Ein Weg ueber seine Testprodukte. `fahre(weg, produkt)` liefert
- * `{ ergebnis, befunde?, grund?, art? }`; `art: 'unpassend'` heisst "dieses Produkt taugt nicht"
- * (ausverkauft, Rechner fehlt) und geht zum naechsten. `sperre: true` stoppt alle weiteren Abrufe.
+ * `{ ergebnis, befunde?, grund?, art?, rechnerFehlt? }`; `art: 'unpassend'` heisst "dieses Produkt taugt nicht"
+ * (ausverkauft, nicht gefunden, Rechner fehlt) und geht zum naechsten. `sperre: true` stoppt alle weiteren Abrufe.
  *
- * Unpassend auf allen Testprodukten: fehlt der Rechner ueberall, ist der Weg kaputt; sonst
- * (ausverkauft, nicht gefunden, keine Produkte) ist er nicht pruefbar.
+ * Fehlt der Rechner auf mindestens zwei Testprodukten und gelang keins, ist der Weg kaputt - auch wenn ein
+ * anderes Produkt nur ausverkauft oder nicht gefunden war. Gelang ein Produkt, steht der Weg auf ok, die
+ * uebersprungenen mit fehlendem Rechner stehen als Hinweis dabei (`hinweise`). Sonst (ausverkauft,
+ * nicht gefunden, keine Produkte) ist der Weg nicht pruefbar.
  */
 export async function fuehreWegAus(weg, kandidaten, fahre) {
   const versuche = [];
   if (!kandidaten.length) {
     return { id: weg.id, name: weg.name, ergebnis: 'nicht_pruefbar', produkt: null, befunde: [], grund: 'Kein Testprodukt im Lexikon-Export gefunden', versuche };
   }
+  const fehlt = () => versuche.filter(v => v.rechnerFehlt);
+  const hinweisFehlt = () => (fehlt().length ? [`Rechner fehlt auf ${fehlt().length} von ${kandidaten.length} Testprodukten: ${fehlt().map(v => v.handle).join(', ')}`] : []);
   for (const produkt of kandidaten) {
     let r;
     try { r = await fahre(weg, produkt); } catch (e) { r = { ergebnis: 'kaputt', befunde: [`Unerwarteter Fehler: ${e?.message || e}`] }; }
-    versuche.push({ handle: produkt.handle, ergebnis: r.ergebnis, art: r.art ?? null, grund: r.grund ?? null });
+    versuche.push({ handle: produkt.handle, ergebnis: r.ergebnis, art: r.art ?? null, grund: r.grund ?? null, rechnerFehlt: Boolean(r.rechnerFehlt || r.grund?.startsWith('Rechner fehlt')) });
     if (r.art === 'unpassend') continue;
-    return { id: weg.id, name: weg.name, ergebnis: r.ergebnis, produkt: produkt.handle, befunde: r.befunde || [], grund: r.grund ?? null, messwerte: r.messwerte, sperre: Boolean(r.sperre), versuche };
+    const hinweise = hinweisFehlt();
+    return { id: weg.id, name: weg.name, ergebnis: r.ergebnis, produkt: produkt.handle, befunde: r.befunde || [], grund: r.grund ?? null, messwerte: r.messwerte, sperre: Boolean(r.sperre), ...(hinweise.length ? { hinweise } : {}), versuche };
   }
-  const fehltRechner = versuche.every(v => v.grund?.startsWith('Rechner fehlt'));
+  const kaputt = fehlt().length >= 2 || fehlt().length === versuche.length;
   return {
     id: weg.id, name: weg.name,
-    ergebnis: fehltRechner ? 'kaputt' : 'nicht_pruefbar',
+    ergebnis: kaputt ? 'kaputt' : 'nicht_pruefbar',
     produkt: kandidaten[0].handle,
-    befunde: fehltRechner ? [`Rechner fehlt auf allen ${versuche.length} Testprodukten`] : [],
-    grund: fehltRechner ? null : `Alle ${versuche.length} Testprodukte unbrauchbar (${versuche.map(v => v.grund || '?').join('; ')})`,
+    befunde: kaputt ? [`Rechner fehlt auf ${fehlt().length} von ${versuche.length} Testprodukten: ${fehlt().map(v => v.handle).join(', ')}`] : [],
+    grund: kaputt ? null : `Alle ${versuche.length} Testprodukte unbrauchbar (${versuche.map(v => v.grund || '?').join('; ')})`,
     versuche,
   };
 }
@@ -248,6 +290,8 @@ export function neuerStand(vorher, lauf) {
   const tag = berlinTag(lauf.geprueftAm);
   const alt = Object.fromEntries((vorher?.wege || []).map(w => [w.id, w]));
   const wege = lauf.wege.map(w => {
+    // Bei einem Lauf mit --nur: nicht gefahrene Wege bleiben, wie sie waren (zaehlen nicht als weiterer Tag).
+    if (w.nichtGefahren) { const { nichtGefahren, ...unveraendert } = w; return unveraendert; }
     const v = alt[w.id];
     let tage = 0;
     let weg = { ...w };

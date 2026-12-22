@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  WEGE, parseEuroCent, alsEuro, korbBefunde, testprodukte, fuehreWegAus, pruefeWarenkorb, neuerStand, verlaufZeile,
+  WEGE, parseEuroCent, alsEuro, korbBefunde, massKorbBefunde, testprodukte, fuehreWegAus, pruefeWarenkorb, neuerStand, verlaufZeile,
 } from '../lib/warenkorbwache.mjs';
 import { argumente, pruefeZiel, standAblegen } from '../scripts/warenkorbwache.mjs';
 import { leiteTodosAb } from '../../docs/ai-dashboard/lib/todos.mjs';
@@ -85,7 +85,7 @@ test('Weg: alle ausverkauft = nicht pruefbar; Rechner fehlt ueberall = kaputt; k
   assert.equal(aus.ergebnis, 'nicht_pruefbar');
   const fehlt = await fuehreWegAus(weg, [{ handle: 'a' }, { handle: 'b' }], async () => ({ ergebnis: 'nicht_pruefbar', art: 'unpassend', grund: 'Rechner fehlt: Feld Länge' }));
   assert.equal(fehlt.ergebnis, 'kaputt');
-  assert.match(fehlt.befunde[0], /Rechner fehlt auf allen 2/);
+  assert.match(fehlt.befunde[0], /Rechner fehlt auf 2 von 2 Testprodukten: a, b/);
   const leer = await fuehreWegAus(weg, [], async () => { throw new Error('nie'); });
   assert.equal(leer.ergebnis, 'nicht_pruefbar');
   assert.match(leer.grund, /Lexikon/);
@@ -208,4 +208,68 @@ test('To-do: Alarm rot mit Weg und Befund, Hinweis erst ab drei Tagen, ok und ni
   assert.equal(hinweis[0].ton, 'warn');
   assert.match(hinweis[0].titel, /seit 3 Tagen nicht prüfbar/);
   assert.deepEqual(leiteTodosAb({ shopwache: { verfuegbar: true, ampel: 'gruen', geprueftAm: JETZT.toISOString(), befunde: [] } }, { sicht: 'website', jetzt: JETZT }).filter(t => t.id === 'warenkorbwache'), []);
+});
+
+const FEHLT = { ergebnis: 'nicht_pruefbar', art: 'unpassend', grund: 'Rechner fehlt: Maßrechner', rechnerFehlt: true };
+const NICHT_DA = { ergebnis: 'nicht_pruefbar', art: 'unpassend', grund: 'Produkt nicht gefunden (404)' };
+
+test('Weg: Rechner fehlt auf drei Produkten und das vierte ist 404 = kaputt, nicht "nicht pruefbar"', async () => {
+  const r = await fuehreWegAus(WEGE[1], [{ handle: 'a' }, { handle: 'b' }, { handle: 'c' }, { handle: 'd' }], async (_, p) => (p.handle === 'd' ? NICHT_DA : FEHLT));
+  assert.equal(r.ergebnis, 'kaputt');
+  assert.match(r.befunde[0], /Rechner fehlt auf 3 von 4 Testprodukten: a, b, c/);
+});
+
+test('Weg: Rechner fehlt nur auf einem Produkt und das zweite ist 404 = nicht pruefbar (kein Alarm auf einen Einzelfall)', async () => {
+  const r = await fuehreWegAus(WEGE[1], [{ handle: 'a' }, { handle: 'b' }], async (_, p) => (p.handle === 'a' ? FEHLT : NICHT_DA));
+  assert.equal(r.ergebnis, 'nicht_pruefbar');
+});
+
+test('Weg: Rechner fehlt auf drei Produkten, das vierte klappt = ok mit Hinweis in der Tabelle', async () => {
+  const r = await fuehreWegAus(WEGE[1], [{ handle: 'a' }, { handle: 'b' }, { handle: 'c' }, { handle: 'd' }], async (_, p) => (p.handle === 'd' ? { ergebnis: 'ok', befunde: [] } : FEHLT));
+  assert.equal(r.ergebnis, 'ok');
+  assert.equal(r.produkt, 'd');
+  assert.deepEqual(r.hinweise, ['Rechner fehlt auf 3 von 4 Testprodukten: a, b, c']);
+  const stand = neuerStand(null, { geprueftAm: JETZT.toISOString(), versuche: 1, wege: [r] });
+  assert.equal(stand.alarm, false);
+  assert.deepEqual(stand.wege[0].hinweise, r.hinweise, 'der Hinweis bleibt im Stand');
+});
+
+test('Lauf mit --nur: nicht gefahrene Wege bleiben unveraendert und zaehlen nicht als weiterer Tag', () => {
+  const nicht = (id, tage, tagText) => ({ id, name: id, ergebnis: 'nicht_pruefbar', grund: 'Netz', tag: tagText, nichtPruefbarTage: tage });
+  const vorher = { geprueftAm: JETZT.toISOString(), versuche: 1, wege: [nicht('meterware', 2, '2026-12-22'), nicht('massteppich', 0, '2026-12-22')] };
+  const morgen = tag(1);
+  const neu = neuerStand(vorher, {
+    geprueftAm: morgen.toISOString(), versuche: 1,
+    wege: [{ ...vorher.wege[0], nichtGefahren: true }, { id: 'massteppich', name: 'massteppich', ergebnis: 'ok', produkt: 'x', befunde: [] }],
+  });
+  const meter = neu.wege.find(w => w.id === 'meterware');
+  assert.equal(meter.nichtPruefbarTage, 2, 'bleibt bei 2 Tagen');
+  assert.equal(meter.tag, '2026-12-22');
+  assert.equal('nichtGefahren' in meter, false);
+  assert.equal(neu.hinweis, false, 'kein Hinweis durch einen Lauf, der den Weg gar nicht gefahren ist');
+  assert.equal(neu.wege.find(w => w.id === 'massteppich').ergebnis, 'ok');
+});
+
+test('Korb-Vergleich: Einzelpreis zaehlt nach Abzug einer Aktion (final_price), nicht der Preis davor', () => {
+  const zeile = { quantity: 4, price: 13250, final_price: 11263, final_line_price: 45052, properties: {} };
+  assert.deepEqual(korbBefunde({ items: [zeile], item_count: 4 }, { menge: 4, einzelCent: 11263, summeCent: 45052, angezeigtCent: 45052 }), []);
+  assert.match(korbBefunde({ items: [zeile], item_count: 4 }, { einzelCent: 13250 })[0], /Einzelpreis im Warenkorb 112,63 € statt 132,50 €/);
+});
+
+test('Korb Massteppich: Festpreis-Zeile und Rueckfall sind erlaubt, Fehler werden benannt', () => {
+  const fest = { items: [{ quantity: 1, price: 29400, final_price: 29400, final_line_price: 29400, properties: { _Form: 'Rechteck', _Maße: '200 × 300 cm' } }], item_count: 1 };
+  const m = { breiteCm: 200, laengeCm: 300, angezeigtCent: 29400 };
+  assert.deepEqual(massKorbBefunde(fest, m), []);
+  const rueck = { items: [
+    { quantity: 599, price: 49, final_price: 49, final_line_price: 29351, properties: { Form: 'Rechteck', 'Maße': '200 × 300 cm' } },
+    { quantity: 49, price: 1, final_price: 1, final_line_price: 49, properties: { 'Zu Teppich': 'x' } },
+  ], item_count: 648 };
+  assert.deepEqual(massKorbBefunde(rueck, m), []);
+  assert.match(massKorbBefunde({ items: [], item_count: 0 }, m)[0], /Warenkorb leer/);
+  assert.match(massKorbBefunde({ items: [{ ...fest.items[0], quantity: 2 }] }, m).join(' '), /Menge 2 statt 1/);
+  assert.match(massKorbBefunde(fest, { ...m, angezeigtCent: 28000 }).join(' '), /294,00 €, angezeigt waren 280,00 €/);
+  assert.match(massKorbBefunde(fest, { ...m, laengeCm: 250 }).join(' '), /Maße: im Warenkorb „200 × 300 cm“ statt „200 × 250 cm“/);
+  assert.match(massKorbBefunde(fest, { ...m, angezeigtCent: null }).join(' '), /nicht lesbar/);
+  const klein = { items: [{ quantity: 12, price: 49, final_price: 49, final_line_price: 588, properties: { Form: 'Rechteck', 'Maße': '200 × 300 cm' } }] };
+  assert.match(massKorbBefunde(klein, { ...m, angezeigtCent: 588 }).join(' '), /Menge im Warenkorb 12, erwartet mindestens 599/);
 });

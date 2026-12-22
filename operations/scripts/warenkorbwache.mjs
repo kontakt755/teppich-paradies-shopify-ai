@@ -6,6 +6,7 @@
  *   npm run shop:warenkorb -- --nur paket        # nur ein Weg (meterware, massteppich, paket, muster)
  *   npm run shop:warenkorb -- --basis https://…  # anderer Shop (Vorschau/Test)
  *   npm run shop:warenkorb -- --wartezeit 5      # Minuten bis zum zweiten Versuch bei kaputtem Weg
+ *   npm run shop:warenkorb -- --nur massteppich --trocken   # Probelauf: zeigt alles, schreibt keinen Stand
  *
  * Jeder Weg legt ein Testprodukt aus dem Lexikon-Export in den Warenkorb (nie weiter, nie die Kasse),
  * prueft Zeile, Mass bzw. Menge und Preis und leert den Warenkorb wieder. Ergebnis je Weg: ok, kaputt,
@@ -36,7 +37,7 @@ export function privatDir() {
 }
 
 export function argumente(argv) {
-  const a = { basis: STANDARD_BASIS, nur: null, wartezeit: WARTEZEIT_MIN, abstand: 10, ziel: null, hilfe: false };
+  const a = { basis: STANDARD_BASIS, nur: null, wartezeit: WARTEZEIT_MIN, abstand: 10, ziel: null, trocken: false, hilfe: false };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--basis') a.basis = argv[++i];
@@ -44,6 +45,7 @@ export function argumente(argv) {
     else if (k === '--wartezeit') a.wartezeit = Number(argv[++i]);
     else if (k === '--abstand') a.abstand = Number(argv[++i]);
     else if (k === '--ziel') a.ziel = argv[++i];
+    else if (k === '--trocken') a.trocken = true;
     else if (k === '--help' || k === '-h') a.hilfe = true;
     else throw new Error(`Unbekanntes Argument: ${k}`);
   }
@@ -92,7 +94,7 @@ async function main() {
   const protokoll = mitZeitstempel(console);
   const a = argumente(process.argv.slice(2));
   if (a.hilfe) {
-    console.log('npm run shop:warenkorb -- [--nur meterware,massteppich,paket,muster] [--basis <url>] [--wartezeit <min>] [--abstand <sek>] [--ziel <datei>]');
+    console.log('npm run shop:warenkorb -- [--nur meterware,massteppich,paket,muster] [--basis <url>] [--wartezeit <min>] [--abstand <sek>] [--ziel <datei>] [--trocken]');
     return;
   }
   const dir = privatDir();
@@ -115,18 +117,25 @@ async function main() {
     }
   }, { melde: m => protokoll.log(`  ${m}`) });
 
-  // Bei --nur bleiben die nicht gefahrenen Wege aus dem letzten Stand erhalten.
+  // Bei --nur bleiben die nicht gefahrenen Wege aus dem letzten Stand unveraendert (zaehlen nicht als weiterer Tag).
   let ablage = lauf;
   if (a.nur) {
     let vorher = null;
     try { vorher = JSON.parse(fs.readFileSync(ziel, 'utf8')); } catch { vorher = null; }
-    const uebrig = (vorher?.wege || []).filter(w => !a.nur.includes(w.id));
+    const uebrig = (vorher?.wege || []).filter(w => !a.nur.includes(w.id)).map(w => ({ ...w, nichtGefahren: true }));
     ablage = { ...lauf, wege: [...WEGE.map(w => lauf.wege.find(x => x.id === w.id) || uebrig.find(x => x.id === w.id)).filter(Boolean)] };
   }
-  const stand = standAblegen(ziel, ablage);
-  protokoll.log(`Warenkorb-Wache: ${stand.ergebnis.toUpperCase()} · ${stand.versuche} Versuch(e) · ${ziel}`);
+  // Probelauf: derselbe Stand wie sonst, aber nichts wird geschrieben (weder Stand noch Verlauf).
+  let vorherStand = null;
+  if (a.trocken) { try { vorherStand = JSON.parse(fs.readFileSync(ziel, 'utf8')); } catch { vorherStand = null; } }
+  const stand = a.trocken ? neuerStand(vorherStand, ablage) : standAblegen(ziel, ablage);
+  if (a.trocken) {
+    protokoll.log('PROBELAUF (--trocken): es wird nichts in den Betriebsstand geschrieben.');
+    for (const w of lauf.wege) protokoll.log(`  Messwerte ${w.id}: ${JSON.stringify(w.messwerte ?? null)} · Versuche: ${JSON.stringify(w.versuche ?? [])}`);
+  }
+  protokoll.log(`Warenkorb-Wache: ${stand.ergebnis.toUpperCase()} · ${stand.versuche} Versuch(e)${a.trocken ? ' · Probelauf' : ` · ${ziel}`}`);
   for (const w of stand.wege) {
-    protokoll.log(`  [${w.ergebnis}] ${w.name}${w.produkt ? ` (${w.produkt})` : ''}${(w.befunde || []).length ? `: ${w.befunde.join('; ')}` : ''}${w.grund ? `: ${w.grund}` : ''}`);
+    protokoll.log(`  [${w.ergebnis}] ${w.name}${w.produkt ? ` (${w.produkt})` : ''}${(w.befunde || []).length ? `: ${w.befunde.join('; ')}` : ''}${w.grund ? `: ${w.grund}` : ''}${(w.hinweise || []).length ? ` (Hinweis: ${w.hinweise.join('; ')})` : ''}`);
   }
   if (stand.hinweis) protokoll.log('  Hinweis: ein Weg ist seit drei Tagen in Folge nicht prüfbar');
   process.exitCode = stand.alarm ? 2 : 0;

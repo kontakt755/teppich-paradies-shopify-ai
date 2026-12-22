@@ -6015,7 +6015,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const wk = readJsonIfExists(path.join(dir, 'shopwache', 'warenkorb.json'));
       const warenkorb = wk?.geprueftAm
         ? { geprueftAm: wk.geprueftAm, ergebnis: wk.ergebnis, alarm: Boolean(wk.alarm), hinweis: Boolean(wk.hinweis), versuche: wk.versuche || 1, letzterOk: wk.letzterOk || null,
-          wege: (wk.wege || []).map(w => ({ id: w.id, name: w.name, ergebnis: w.ergebnis, produkt: w.produkt || null, befunde: w.befunde || [], grund: w.grund || null, unbestaetigt: Boolean(w.unbestaetigt), nichtPruefbarTage: w.nichtPruefbarTage || 0, kaputtSeit: w.kaputtSeit || null })) }
+          wege: (wk.wege || []).map(w => ({ id: w.id, name: w.name, ergebnis: w.ergebnis, produkt: w.produkt || null, befunde: w.befunde || [], hinweise: w.hinweise || [], grund: w.grund || null, unbestaetigt: Boolean(w.unbestaetigt), nichtPruefbarTage: w.nichtPruefbarTage || 0, kaputtSeit: w.kaputtSeit || null })) }
         : null;
       if (!daten || !daten.geprueftAm) {
         return { verfuegbar: false, quelle: file, hinweis: 'Shop-Wache noch nie gelaufen.', befehl: 'npm run shop:wache', warenkorb, tailscale: ts, auslauf, produktpruefung, adresspruefung, googleBewertung, googleAntworten, routinen, sicherung, sicherungAusserHaus };

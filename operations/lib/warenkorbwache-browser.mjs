@@ -14,8 +14,8 @@
  */
 
 import { sperreTracking } from '../../qa/tracking-sperre.mjs';
-import { antwortIstBotSperre } from './bot-sperre.mjs';
-import { FESTE_MASSE, alsEuro, korbBefunde, parseEuroCent } from './warenkorbwache.mjs';
+import { istBotSperre } from './bot-sperre.mjs';
+import { FESTE_MASSE, alsEuro, korbBefunde, massKorbBefunde, parseEuroCent } from './warenkorbwache.mjs';
 
 export const VIEWPORT_HANDY = Object.freeze({ width: 390, height: 844 });
 const ZEIT_SEITE = 30_000;
@@ -32,6 +32,17 @@ export class NichtPruefbar extends Error {
 export class Unpassend extends Error {
   constructor(text, { rechnerFehlt = false } = {}) { super(text); this.name = 'Unpassend'; this.rechnerFehlt = rechnerFehlt; }
 }
+
+/**
+ * Selektoren der Wache je Block. Der Test `selektoren-im-block.test.mjs` prueft, dass jede dieser Angaben im
+ * Quelltext des echten Blocks steht: Aendert jemand den Block, schlaegt der Test an, nicht erst die Wache.
+ */
+export const SELEKTOREN = Object.freeze({
+  massteppich: { quellen: ['blocks/tp-einfass-konfigurator.liquid', 'assets/tp-einfass-konfigurator.js'], attribute: ['data-tp-ek', 'data-breite', 'data-laenge', 'data-summe', 'data-cta', 'data-fehler'] },
+  meterware: { quellen: ['blocks/tp-rollware-rechner.liquid', 'assets/tp-rollware-rechner.js'], attribute: ['data-width-seg', 'data-length-input', 'data-total', 'data-cta', 'data-rwc-data-'], texte: ['name="laenge"', 'aktion_prozent'] },
+  paket: { quellen: ['blocks/paket-auswahl.liquid'], attribute: ['data-sqm-input', 'data-waste-checkbox', 'data-total-display', 'data-package-display', 'data-sqm-per-package', 'data-package-price-cents'], texte: ['tp-paket-auswahl'] },
+  muster: { quellen: ['sections/tp-sample-checkout.liquid', 'assets/tp-sample-checkout.js'], attribute: ['data-tp-sample-checkout', 'data-sample-color', 'data-sample-submit'] },
+});
 
 const kurz = e => String(e?.message || e).split('\n')[0].slice(0, 200);
 
@@ -75,10 +86,20 @@ async function oeffne(page, url) {
   return antwort;
 }
 
+/** Kopf `cf-mitigated: challenge` oder Titel der Pruefseite (nur bei HTML, nur der Anfang). */
+async function antwortIstSperre(antwort) {
+  let kopf = {};
+  try { kopf = typeof antwort.headers === 'function' ? antwort.headers() : antwort.headers; } catch { kopf = {}; }
+  if (istBotSperre({ headers: kopf })) return true;
+  if (!/html/i.test(String(kopf?.['content-type'] ?? 'html'))) return false;
+  try { return istBotSperre({ text: (await antwort.text()).slice(0, 8000) }); } catch { return false; }
+}
+
 async function pruefeAntwort(antwort, url = '') {
   if (!antwort) return;
   const status = antwort.status();
-  if (status === 429 || status === 403 || await antwortIstBotSperre(antwort)) {
+  // Die Bot-Pruefung kommt auch mit Status 200. Bei Playwright ist headers() eine Funktion, daher selbst auslesen.
+  if (status === 429 || status === 403 || await antwortIstSperre(antwort)) {
     throw new NichtPruefbar(`Shopify antwortet mit Sperre (HTTP ${status}) bei ${url}`, { sperre: true });
   }
   if (status === 404) throw new Unpassend('Produkt nicht gefunden (404)');
@@ -128,6 +149,16 @@ async function meterware({ page, context, basis, produkt }) {
   await oeffne(page, `${basis}/products/${produkt.handle}`);
   const breite = page.locator(`main input[type="radio"][value^="${breiteCm}"]`);
   await warteAuf(breite, `Rollenbreite ${breiteCm} cm`);
+  // Preis und Bestand der gewaehlten Breite aus dem Produkt (Shopify liefert die Optionen je Variante).
+  const variante = await page.evaluate(async (cm) => {
+    const r = await fetch(`${location.pathname.replace(/\/$/, '')}.js`, { credentials: 'same-origin' });
+    const p = await r.json();
+    const v = p.variants.find(x => (x.options || [x.title]).some(o => new RegExp(`^${cm}\\b`).test(String(o)))) || null;
+    return v ? { preis: v.price, verfuegbar: v.available !== false } : null;
+  }, breiteCm);
+  if (!variante || !Number.isInteger(variante.preis) || variante.preis <= 0) throw new Error(`Variantenpreis ${breiteCm} cm nicht lesbar`);
+  // Nach dem letzten Export ausverkauft: der Rechner sperrt den Knopf dann nicht, der Klick sendet nichts.
+  if (!variante.verfuegbar) throw new Unpassend(`Rollenbreite ${breiteCm} cm ausverkauft`);
   await breite.first().check({ timeout: ZEIT_ELEMENT });
   await page.waitForTimeout(1000);
   const laenge = page.locator('main input[name="laenge"]');
@@ -137,59 +168,80 @@ async function meterware({ page, context, basis, produkt }) {
   await laenge.dispatchEvent('change');
   const knopf = page.locator('main button[data-cta]');
   await warteAuf(knopf, 'Warenkorb-Knopf des Rollenrechners');
-  // Erwartung aus dem aktuellen Variantenpreis der gewaehlten Breite, nicht aus festen Betraegen.
-  const einzelCent = await page.evaluate(async (cm) => {
-    const r = await fetch(`${location.pathname.replace(/\/$/, '')}.js`, { credentials: 'same-origin' });
-    const p = await r.json();
-    const v = p.variants.find(x => new RegExp(`^${cm}`).test(x.title)) || null;
-    return v ? v.price : null;
-  }, breiteCm);
-  if (!Number.isInteger(einzelCent) || einzelCent <= 0) throw new Error(`Variantenpreis ${breiteCm} cm nicht lesbar`);
+  const einzelCent = variante.preis;
   const menge = Math.ceil((breiteCm * laengeCm) / 10_000 - 1e-9);
   const summeCent = einzelCent * menge;
   try {
-    await page.waitForFunction(t => (document.querySelector('[data-total]')?.textContent || '').includes(t), alsEuro(summeCent), { timeout: 10_000 });
+    await page.waitForFunction(() => (document.querySelector('[data-total]')?.textContent || '').trim() !== '–', null, { timeout: 10_000 });
   } catch { /* die Anzeige wird unten gelesen und verglichen */ }
   const angezeigtCent = parseEuroCent(await page.locator('[data-total]').first().textContent({ timeout: 3000 }).catch(() => ''));
+  // Laeuft eine Rabattaktion (aktion_prozent in den Daten des Rechners), zeigt er den Preis nach Abzug;
+  // der Variantenpreis ist dann nicht der Massstab, nur Anzeige gegen Korb.
+  const aktion = await page.evaluate(() => {
+    const el = [...document.querySelectorAll('script[type="application/json"]')].find(e => e.getAttributeNames().some(n => n.startsWith('data-rwc-data-')));
+    try { return Number(JSON.parse(el.textContent).aktion_prozent) > 0; } catch { return false; }
+  });
   const zugabe = erwarteZugabe(page);
   await mittigKlicken(knopf.first());
   pruefeZugabe(await zugabe.catch(() => null));
   const cart = await leseKorb(context, basis);
   const befunde = korbBefunde(cart, {
-    menge, einzelCent, summeCent, angezeigtCent,
+    menge, angezeigtCent,
+    ...(aktion ? {} : { einzelCent, summeCent }),
     eigenschaften: { Rollenbreite: `${breiteCm} cm`, 'Gewünschte Länge': `${laengeCm} cm` },
   });
-  return { befunde, messwerte: { menge, angezeigtCent, summeCent, imKorbCent: cart?.items?.[0]?.final_line_price ?? null } };
+  return { befunde, messwerte: { menge, aktion, angezeigtCent, summeCent: aktion ? null : summeCent, imKorbCent: cart?.items?.[0]?.final_line_price ?? null } };
+}
+
+/** Alle POST-Antworten von /cart/add (mit Festpreis-Zeile und Rueckfall koennen es zwei sein). */
+function beobachteZugaben(page) {
+  const antworten = [];
+  const ein = r => { if (r.url().includes('/cart/add') && r.request().method() === 'POST') antworten.push(r.status()); };
+  page.on('response', ein);
+  return { antworten, ende: () => page.off('response', ein) };
 }
 
 async function massteppich({ page, context, basis, produkt }) {
   const { breiteCm, laengeCm } = FESTE_MASSE.massteppich;
   await oeffne(page, `${basis}/products/${produkt.handle}`);
-  const block = page.locator('[data-shape="rechteck"]');
-  await warteAuf(block, 'Maßrechner (rechteckig)');
-  const breite = block.locator('[data-input="width"]').first();
-  const laenge = block.locator('[data-input="length"]').first();
+  // Der Rechner dieser Produkte ist der Einfassungs-Konfigurator (blocks/tp-einfass-konfigurator.liquid).
+  const wurzel = page.locator('[data-tp-ek]').first();
+  await warteAuf(wurzel, 'Maßrechner (Einfassung)');
+  const breite = wurzel.locator('[data-breite]').first();
+  const laenge = wurzel.locator('[data-laenge]').first();
+  await warteAuf(breite, 'Feld Breite');
   await breite.fill(String(breiteCm));
   await laenge.fill(String(laengeCm));
   await laenge.dispatchEvent('change');
-  const preis = block.locator('[data-price-display]').first();
+  const knopf = wurzel.locator('button[data-cta]').first();
   try {
-    await page.waitForFunction(() => { const t = document.querySelector('[data-shape="rechteck"] [data-price-display]')?.textContent?.trim(); return t && t !== '–'; }, null, { timeout: 10_000 });
-  } catch { throw new Error('Maßrechner zeigt nach der Eingabe keinen Preis'); }
-  const angezeigtCent = parseEuroCent(await preis.textContent());
-  const flaeche = (await block.locator('[data-area-display]').first().textContent().catch(() => '')).trim();
-  const knopf = block.locator('[data-add-to-cart]').first();
-  if (await knopf.isDisabled()) throw new Error('Warenkorb-Knopf bleibt trotz gültigem Maß gesperrt');
-  const zugabe = erwarteZugabe(page);
-  await mittigKlicken(knopf);
-  pruefeZugabe(await zugabe.catch(() => null));
-  const cart = await leseKorb(context, basis);
-  const flaecheErwartet = (breiteCm * laengeCm) / 10_000;
-  const befunde = korbBefunde(cart, {
-    mengeMin: Math.round(flaecheErwartet * 100), angezeigtCent,
-    eigenschaften: { Form: 'Rechteck', Breite: `${breiteCm} cm`, Länge: `${laengeCm} cm`, 'Fläche (berechnet)': `${alsEuro(Math.round(flaecheErwartet * 100))} m²` },
-  });
-  return { befunde, messwerte: { flaeche, angezeigtCent, imKorbCent: cart?.items?.[0]?.final_line_price ?? null, menge: cart?.items?.[0]?.quantity ?? null } };
+    await page.waitForFunction(() => {
+      const b = document.querySelector('[data-tp-ek] button[data-cta]');
+      return Boolean(b) && !b.hidden && !b.disabled;
+    }, null, { timeout: 10_000 });
+  } catch {
+    const meldung = ((await wurzel.locator('[data-fehler]').first().textContent().catch(() => '')) || '').replace(/\s+/g, ' ').trim();
+    if (/nicht lieferbar/i.test(meldung)) throw new Unpassend(`Farbe nicht lieferbar: ${meldung}`);
+    throw new Error(`Warenkorb-Knopf bleibt trotz gültigem Maß gesperrt${meldung ? ` (${meldung.slice(0, 120)})` : ''}`);
+  }
+  const angezeigtCent = parseEuroCent(await wurzel.locator('[data-summe]').first().textContent({ timeout: 3000 }).catch(() => ''));
+  const beobachter = beobachteZugaben(page);
+  let cart;
+  try {
+    await mittigKlicken(knopf);
+    // Festpreis-Zeile (eine Zeile, Menge 1) oder Rueckfall (Teppich plus Zusatzzeilen): beides ist in Ordnung.
+    cart = await leseKorb(context, basis, { versuche: 24 });
+  } finally { beobachter.ende(); }
+  if (!cart?.item_count) {
+    const s = beobachter.antworten.find(x => x === 429 || x === 403);
+    if (s) throw new NichtPruefbar(`/cart/add antwortet mit HTTP ${s}`, { sperre: true });
+    if (!beobachter.antworten.length) throw new Error('Keine Antwort von /cart/add');
+    throw new Error(`Zugabe zum Warenkorb scheitert mit HTTP ${beobachter.antworten[beobachter.antworten.length - 1]}`);
+  }
+  const befunde = massKorbBefunde(cart, { breiteCm, laengeCm, angezeigtCent });
+  const imKorbCent = cart.items.reduce((s, z) => s + (z.final_line_price ?? 0), 0);
+  const haupt = cart.items.find(z => (z.properties?.Form ?? z.properties?._Form) !== undefined);
+  return { befunde, messwerte: { angezeigtCent, imKorbCent, zeilen: cart.items.length, festpreisZeile: Boolean(haupt && haupt.properties?.Form === undefined), menge: haupt?.quantity ?? null, zugaben: beobachter.antworten } };
 }
 
 async function paket({ page, context, basis, produkt }) {
@@ -292,7 +344,7 @@ export function erzeugeFahrer({ browser, basis, viewport = VIEWPORT_HANDY }) {
     } catch (e) {
       if (context) await leereKorb(context, wurzel).catch(() => {});
       if (e instanceof NichtPruefbar) return { ergebnis: 'nicht_pruefbar', grund: e.message, sperre: e.sperre };
-      if (e instanceof Unpassend) return { ergebnis: 'nicht_pruefbar', art: 'unpassend', grund: e.message };
+      if (e instanceof Unpassend) return { ergebnis: 'nicht_pruefbar', art: 'unpassend', grund: e.message, rechnerFehlt: e.rechnerFehlt };
       return { ergebnis: 'kaputt', befunde: [kurz(e)] };
     } finally {
       await context?.close().catch(() => {});
