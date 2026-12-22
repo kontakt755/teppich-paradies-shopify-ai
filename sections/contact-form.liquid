@@ -568,7 +568,9 @@
           {{- 'icon-checkmark.svg' | inline_asset_content -}}
           <span>Vielen Dank! Ihre Musteranfrage ist bei uns eingegangen – wir senden Ihnen das Muster schnellstmöglich zu.</span>
         </div>
-      {%- endif -%}
+      {%- else -%}
+      {%- comment -%} Nach dem Absenden nur die Meldung zeigen: das leere Formular darunter
+        sah aus, als sei nichts passiert (wie sections/tp-start-kontakt, w-111). {%- endcomment -%}
 
       {%- if form.errors -%}
         <div class="tp-form-error" role="alert" tabindex="-1">
@@ -630,7 +632,7 @@
 
       <div data-sample-field data-anfrage-feld>
         <label for="ContactFormZip">PLZ</label>
-        <input type="text" id="ContactFormZip" name="contact[PLZ]" autocomplete="postal-code" inputmode="numeric">
+        <input type="text" id="ContactFormZip" name="contact[PLZ]" autocomplete="postal-code" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" title="Fünf Ziffern">
       </div>
 
       <div data-sample-field>
@@ -649,6 +651,7 @@
       <p class="tp-kontakt-datenschutz">{% render 'tp-datenschutz-hinweis' %}</p>
 
       <button type="submit">Nachricht senden</button>
+      {%- endif -%}
     {%- endform -%}
   </div>
 </section>

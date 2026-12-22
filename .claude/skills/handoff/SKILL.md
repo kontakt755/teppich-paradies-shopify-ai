@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Uebergabetext fuer eine neue Sitzung erzeugen (npm run -s handoff), um "Was als Naechstes" und offene Entscheidungen ergaenzen, als einen kopierbaren Block ausgeben. Verwenden bei "Uebergabe", "handoff", "Prompt fuer neuen Chat", "neuer Chat", wenn der Kontext voll wird (Auto-Compact greift bei 50 %) - und von sich aus anbieten, bevor es so weit ist. Uebergaben an Codex laufen nur auf ausdruecklichen Auftrag ueber den Vault (Zusammenarbeit/).
+description: Uebergabetext fuer eine neue Sitzung erzeugen (npm run -s handoff), um "Was als Naechstes" und offene Entscheidungen ergaenzen, als einen kopierbaren Block ausgeben. Verwenden bei "Uebergabe", "handoff", "Prompt fuer neuen Chat", "neuer Chat", oder wenn der Kontext voll wird und noch viel offen ist. Uebergaben an Codex laufen nur auf ausdruecklichen Auftrag ueber den Vault (Zusammenarbeit/).
 ---
 
 # Uebergabe an eine neue Sitzung
@@ -23,9 +23,8 @@ Auftragsstand; die Platzhalter bleiben nur, wenn es keinen gibt.
 ## Wann
 
 - Der Benutzer sagt „Uebergabe“, „handoff“, „Prompt fuer neuen Chat“ o. ae.
-- **Von sich aus anbieten**, in einem Satz: sobald der Kontext sich der Grenze
-  naehert oder ein Teilziel erreicht ist und der Rest eine frische Sitzung
-  lohnt - vor dem Auto-Compact, nicht danach.
+- Von sich aus nur, wenn der Kontext voll wird und noch viel offen ist. Sonst
+  wird der Auftrag in seiner Sitzung fertig.
 - `ki:frag` endet mit Exit 3 oder das eigene Limit naht: Stand sichern und
   Uebergabe (Skill `codex`, „Zusammenarbeit Claude und Codex“).
 

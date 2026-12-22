@@ -504,7 +504,11 @@ export class ProductCard extends ProductCardLink {
       }
 
       yieldToMainThread().then(() => {
-        history.replaceState({}, '', url.toString());
+        history.replaceState({ tpRuecksprung: true }, '', url.toString());
+        // TP: Nach "Zurueck" liegt nur diese eine Seite im Raster. Die alte
+        // Scrollhoehe stammt aus der laengeren Liste und traefe falsche Ware;
+        // assets/paginated-list.js springt stattdessen zur Karte.
+        history.scrollRestoration = 'manual';
       });
     }
 

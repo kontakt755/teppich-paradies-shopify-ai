@@ -1,5 +1,5 @@
 /**
- * Rechnungspruefer im Probebetrieb (Benutzer 24.11.2026, Werkbank w-414): jede Warenrechnung gegen die
+ * Rechnungspruefer (Benutzer 24.11.2026, fester Betrieb seit 22.12.2026, Werkbank w-414): jede Warenrechnung gegen die
  * Auftragsbestaetigung (AB) desselben Lieferantenauftrags, Position fuer Position. Die Absprache mit dem
  * Vertreter prueft weiter ein Mensch an der AB - hier geht es nur um den mechanischen Teil.
  *

@@ -36,6 +36,7 @@ Besuch -> Produkt angesehen -> Farbe gewaehlt -> Masse eingegeben
 | Ratgeber (Einstieg vor dem Produkt) | `tp_ratgeber_cta_klick` | dieses Snippet |
 | Bodenwissen (Einstieg vor dem Produkt) | `tp_bodenwissen_problem_gewaehlt`, `tp_bodenwissen_lexikon`, `tp_bodenwissen_rechner` | dieses Snippet |
 | Bodenwissen-Suche | `tp_bodenwissen_suche`, `tp_bodenwissen_suche_leer` | `assets/tp-bodenwissen-suche.js` |
+| Ratgeber-Heft (Lesen im Heft der Uebersicht) | `tp_ratgeber_heft_seite` | `assets/tp-magazin-heft.js` |
 
 ## Ereignisse
 
@@ -59,7 +60,8 @@ Besuch -> Produkt angesehen -> Farbe gewaehlt -> Masse eingegeben
 | `tp_rabattcode_eingegeben` | `submit` auf dem Rabattcode-Formular im Warenkorb | `page`, `erfolg` (true\|false\|unknown) | Warenkorb-Pflege |
 | `tp_newsletter_anmeldung_abgeschickt` | `submit` auf `form[data-tp-newsletter-form]` | `page`, `quelle` (`data-tp-newsletter-quelle`) | Newsletter |
 | `tp_newsletter_anmeldung_erfolg` | Seitenaufruf mit `[data-tp-newsletter-erfolg]` oder `?customer_posted=true` | `page` | Newsletter |
-| `tp_ratgeber_cta_klick` | Klick auf einen Link innerhalb `[data-tp-rg-cta]` | `page`, `ziel` (Pfad ohne Query), `cta_typ` (Wert von `data-tp-rg-cta`), `ort` (`oben` = Kaufbox nach der Kurzantwort, `unten` = „Passend dazu“) | Ratgeber |
+| `tp_ratgeber_cta_klick` | Klick auf einen Link innerhalb `[data-tp-rg-cta]` | `page`, `ziel` (Pfad ohne Query), `cta_typ` (Wert von `data-tp-rg-cta`), `ort` (`oben` = Kaufbox nach der Kurzantwort, `unten` = „Passend dazu“, `heft` = im Heft der Ratgeber-Uebersicht; dort auch `cta_typ` `beitrag` = Link zur ganzen Artikelseite) | Ratgeber |
+| `tp_ratgeber_heft_seite` | Heftseite aufgeschlagen (Klick im Verzeichnis, Blaettern, Zurueck/Vorwaerts) in `assets/tp-magazin-heft.js`; ersetzt den Seitenaufruf, den das Heft nicht ausloest. `dataLayer` nur mit Analyse-Einwilligung | `page`, `ziel` (Pfad des Artikels), `seite` (Seitenzahl im Heft) | Ratgeber |
 | `tp_bodenwissen_problem_gewaehlt` | Klick auf `.tp-bp__link` im Problem-Finder | `page`, `belag`, `symptom`, `ziel` | Ratgeber |
 | `tp_bodenwissen_lexikon` | Aufklappen eines Fachbegriffs (`summary` ueber `[data-tp-bw-lexikon]`) oder Sprung in der Lexikon-Navigation | `page`, `begriff`, `von` (`produkt`\|`ratgeber`\|`lexikon`) | Ratgeber |
 | `tp_bodenwissen_rechner` | erster Klick auf `[data-berechnen]` im Bedarfsrechner, einmal je Seitenaufruf | `page`, `rechner` | Ratgeber |

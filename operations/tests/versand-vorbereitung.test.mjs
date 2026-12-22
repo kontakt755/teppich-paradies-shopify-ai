@@ -591,6 +591,14 @@ test('naechsterWerktag ueberspringt Feiertage in Brandenburg (#2775)', () => {
   assert.equal(naechsterWerktag(new Date('2027-10-29T10:00:00Z')), '2027-11-01'); // 31.10. Sonntag
 });
 
+test('naechsterWerktag ueberspringt die Ladenschliesstage 24.12. und 31.12.2026', () => {
+  assert.equal(naechsterWerktag(new Date('2026-12-23T10:00:00Z')), '2026-12-28');
+  assert.equal(naechsterWerktag(new Date('2026-12-30T10:00:00Z')), '2027-01-04');
+  assert.equal(naechsterWerktag(new Date('2026-12-22T23:30:00Z')), '2026-12-28'); // 00:30 Berlin = 23.12.
+  assert.equal(naechsterWerktag(new Date('2027-01-05T10:00:00Z')), '2027-01-06'); // normaler Dienstag
+  assert.equal(naechsterWerktag(new Date('2027-01-08T10:00:00Z')), '2027-01-11'); // Freitag -> Montag
+});
+
 test('GLS-Grenzen: Laenge, Gewicht, Seiten und Gurtmass; in portale.json ueberschreibbar; fehlende Masse sind kein Grund', (t) => {
   assert.equal(glsGrund(pack(190)), null);
   assert.equal(glsGrund(pack(206)), null);

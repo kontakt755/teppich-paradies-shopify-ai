@@ -1,0 +1,83 @@
+{
+  "id": "RAT-VI-023",
+  "handle": "vinylboden-in-der-kueche",
+  "title": "Vinylboden in der Küche: Was er aushält und worauf Sie achten sollten",
+  "blog": "ratgeber-vinylboden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "vinylboden/raum",
+  "parent": "ratgeber-vinylboden",
+  "intent": "kaufberatung",
+  "frage": "Ist Vinylboden für die Küche geeignet?",
+  "begriff": "vinylboden küche",
+  "nebenfragen": [
+    "Kann eine Einbauküche auf Klickvinyl stehen?",
+    "Klickvinyl oder Klebevinyl in der Küche?",
+    "Ist Vinyl in der Küche rutschig?",
+    "Was passiert bei Wasser unter dem Vinylboden?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "vinylboden-im-bad",
+    "klickvinyl-oder-klebevinyl",
+    "vinyl-oder-pvc-von-der-rolle"
+  ],
+  "naechster_schritt": "klickvinyl-oder-klebevinyl",
+  "lexikon": [
+    "klickvinyl",
+    "klebevinyl",
+    "nutzungsklasse",
+    "nutzschicht"
+  ],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Kategorie Vinylboden für die Küche: Produktdaten je Boden",
+      "url": "/collections/vinylboden-kueche"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Veröffentlichte Ratgeber Klick-Vinyl verlegen (Einbauküche auf schwimmendem Boden) und Vinylboden im Bad",
+      "url": "/blogs/ratgeber-vinylboden/vinylboden-verlegen"
+    }
+  ],
+  "bilder": [
+    {
+      "zweck": "Küche mit Vinylboden, Boden endet vor der Sockelblende",
+      "status": "offen"
+    }
+  ],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-22",
+    "grund": "Sortiment der Kategorie Vinylboden für die Küche ändert sich"
+  },
+  "expert_input": [
+    "Wie gehen Sie bei Klickvinyl und Einbauküche vor: Küche zuerst, oder gibt es Böden im Sortiment mit Freigabe für Küchen darauf?",
+    "Stimmt der Hinweis zu Gummifüßen und Matten mit Gummirücken für unser Sortiment?",
+    "Dampfreiniger auf Vinyl: generell abraten oder je nach Hersteller?",
+    "Sind Angaben zur Rutschhemmung bei den Böden im Shop gepflegt?"
+  ],
+  "excerpt": "Vinyl ist wischbar, fußwarm und leise und passt gut in die Küche. Welche Verlegeart sich eignet, ob die Küchenzeile auf dem Boden stehen darf und was Vinyl nicht aushält.",
+  "seo": {
+    "title": "Vinylboden in der Küche: geeignet? Darauf achten",
+    "description": "Vinyl in der Küche: Klick, Klebevinyl oder Rolle, ob die Einbauküche auf dem Boden stehen darf, was bei Wasser, Hitze und Gummifüßen zu beachten ist."
+  },
+  "metafields": {
+    "kurzantwort": "Vinyl eignet sich gut für die Küche: Es nimmt kein Wasser auf, lässt sich wischen und ist angenehm zum Stehen. Bei Klickvinyl wird die Küchenzeile in der Regel zuerst aufgebaut und der Boden bis davor verlegt, weil ein schwimmender Boden nicht belastet festgehalten werden darf. Klebevinyl und verklebte Rollenware können in der Regel unter der Küche durchlaufen. Heiße Töpfe und Gummifüße verträgt Vinyl nicht.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "verlegeservice"
+    ],
+    "kollektion": "vinylboden-kueche",
+    "zubehoer_kollektion": "zubehoer-reinigungsmittel",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

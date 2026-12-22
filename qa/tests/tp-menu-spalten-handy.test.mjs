@@ -7,6 +7,7 @@ import path from 'node:path';
 // 18 Chips untereinander, das Panel war bei 390 x 844 1,46 Bildschirme hoch.
 const root = path.resolve(import.meta.dirname, '..', '..');
 const spalten = readFileSync(path.join(root, 'snippets/tp-menu-spalten.liquid'), 'utf8');
+const gruppen = readFileSync(path.join(root, 'snippets/tp-menu-gruppen.liquid'), 'utf8');
 const css = readFileSync(path.join(root, 'assets/tp-nav.css'), 'utf8');
 const [, drawer = '', desktop = ''] = spalten.match(/\{%- if variant == 'drawer' -%\}([\s\S]*)\{%- else -%\}([\s\S]*)\{%- endif -%\}\s*$/) ?? [];
 
@@ -20,7 +21,7 @@ test('Handy: hoechstens sechs Kacheln, der Rest als Chips unter "Weitere"', () =
 // Seit 2026-12-11 (Rundgang, #3005) brechen die Chip-Gruppen um: nichts im
 // Menue soll nur durch seitliches Wischen erreichbar sein.
 test('Handy: Chip-Gruppen brechen um statt zu wischen, Sprungmarken entfallen', () => {
-  assert.match(spalten, /tp-nav-chips tp-nav-chips--wisch/);
+  assert.match(gruppen, /tp-nav-chips tp-nav-chips--wisch/);
   assert.doesNotMatch(spalten, /tp-dn-sprung/);
   assert.doesNotMatch(css, /tp-dn-sprung/);
   assert.match(css, /\.menu-drawer \.tp-nav-chips--wisch \{[^}]*flex-wrap: wrap/);

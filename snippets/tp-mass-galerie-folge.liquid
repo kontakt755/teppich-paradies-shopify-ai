@@ -1,6 +1,6 @@
 {%- doc -%}
-  Reihenfolge der Galerie bei Teppichen nach Mass (Vorlage einfassung) als
-  Medien-IDs mit Komma: Startbild (fertiger Teppich), Materialfoto der gewaehlten
+  Reihenfolge der Galerie bei Teppichen nach Mass (Vorlagen einfassung und
+  wunschmass-fertig) als Medien-IDs mit Komma: Startbild (fertiger Teppich), Materialfoto der gewaehlten
   Farbe, uebrige Bilder in ihrer Folge, Kantenskizzen und Kantenvergleich zuletzt.
   Andere Vorlagen: keine Ausgabe, dann bleibt die Galerie, wie sie ist.
 
@@ -10,7 +10,11 @@
   @param {number} material_id - Medien-ID des Variantenbilds (Materialfoto) oder 0
 {%- enddoc -%}
 {%- liquid
-  if product.template_suffix == 'einfassung' and start_id > 0
+  assign tgf_mass = false
+  if product.template_suffix == 'einfassung' or product.template_suffix == 'wunschmass-fertig'
+    assign tgf_mass = true
+  endif
+  if tgf_mass and start_id > 0
     echo start_id
     if material_id > 0 and material_id != start_id
       echo ','

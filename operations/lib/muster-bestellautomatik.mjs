@@ -7,6 +7,7 @@ import { vorbereitungStand } from './bestellvorbereitung.mjs';
 import { LAGER_ART_WERTE, musterSchluessel } from './musterlager.mjs';
 import { mustersperrePfad, leseSperren, stand as sperrStand } from './mustersperre.mjs';
 import { musterOhneLieferant } from './musterherkunft.mjs';
+import { kundenSchluessel } from './kundensuche.mjs';
 import { auftragsstatusPfad, positionKey, leseAlle, schreibeAlle, setzeStatusPositionen } from './auftragsstatus.mjs';
 import { lesePostfach, postfachPfad } from './nachfass-versand.mjs';
 import { sendeMail, adresse } from './smtp.mjs';
@@ -75,6 +76,36 @@ function vorlageFuer(k, a, lieferant, positionen) {
   const modell = { ...k.modell, auftraege: [a], gruppen: [], musterGruppen: k.modell.musterGruppen.map(g => ({ ...g, positionen: g.positionen.filter(p => ids.has(positionKey(p.orderId, p.lineItemId))) })).filter(g => g.positionen.length) };
   return bestellmail({ modell, lieferant, art: 'muster', statusAlle: k.statusAlle, stammdaten: k.stammdaten }).mails[0];
 }
+/** So lange gilt dasselbe Muster fuer denselben Kunden als doppelt; danach ist eine neue Anfrage gewollt. */
+export const DOPPELT_TAGE = 30;
+/**
+ * Dasselbe Muster in einer frueheren Bestellung desselben Kunden? Gibt deren Nummer zurueck, sonst null. Anlass:
+ * am 05.12.2026 gingen zwei gleiche Musterbestellungen eines Kunden im Abstand von Minuten an den Hersteller.
+ * Eine stornierte oder unbezahlte fruehere Bestellung zaehlt nur, wenn ihr Muster schon bestellt ist.
+ */
+function doppelteAnfrage(auftraege, statusAlle, versucht) {
+  const jeMuster = new Map();
+  for (const a of auftraege || []) {
+    const t = Date.parse(a.datum), kunde = kundenSchluessel(a);
+    // Nur der Name reicht nicht: zwei Kunden koennen gleich heissen.
+    if (a.testbestellung || !Number.isFinite(t) || kunde.startsWith('name:')) continue;
+    for (const p of a.positionen || []) {
+      const muster = p.istMuster ? musterSchluessel(p) : null;
+      if (!muster) continue;
+      const key = positionKey(a.id, p.lineItemId);
+      if ((a.storniert || a.bezahlt !== 'PAID') && offen(statusAlle[key]) && !versucht.has(key)) continue;
+      const platz = `${kunde}|${muster}`;
+      if (!jeMuster.has(platz)) jeMuster.set(platz, []);
+      jeMuster.get(platz).push({ id: String(a.id), name: a.name, t });
+    }
+  }
+  return (a, p) => {
+    const t = Date.parse(a.datum), id = String(a.id);
+    const frueher = (jeMuster.get(`${kundenSchluessel(a)}|${musterSchluessel(p)}`) || [])
+      .filter(x => x.id !== id && (x.t < t || (x.t === t && x.id < id)) && t - x.t <= DOPPELT_TAGE * 86_400_000);
+    return frueher.sort((x, y) => y.t - x.t)[0]?.name ?? null;
+  };
+}
 export function musterAutomatikPlan(k, katalog, konfig, journal, sperren) {
   const geplant = [], klaeren = [];
   if (konfig.aktiv !== true) return { geplant, klaeren };
@@ -82,6 +113,7 @@ export function musterAutomatikPlan(k, katalog, konfig, journal, sperren) {
   if (!(sperren instanceof Map)) throw new Error('Musterautomatik: Sperrliste fehlt.');
   const katalogMap = new Map(katalog.map(p => [p.handle, p]));
   const versucht = new Set(journal.sendungen.flatMap(s => s.positionen.map(p => positionKey(p.orderId, p.lineItemId))));
+  const doppeltZu = doppelteAnfrage(k.modell?.auftraege, k.statusAlle, versucht);
   for (const a of k.modell?.auftraege || []) {
     if (!a.offen || a.storniert || a.testbestellung) continue;
     const gruppen = new Map();
@@ -94,10 +126,12 @@ export function musterAutomatikPlan(k, katalog, konfig, journal, sperren) {
       const st = k.stammdaten.lieferanten[g.lieferant]?.muster;
       const schluessel = musterSchluessel(p);
       let grund = null;
+      const doppelt = doppeltZu(a, p);
       // Zuerst: kein anderer Klaerfall darf verdecken, warum dieses Muster nie angefragt wird.
       if (schluessel && sperren.has(`M-${schluessel}`)) grund = 'Im Shop gesperrt: wird beim Lieferanten nicht angefragt';
       else if (Date.parse(a.datum) < Date.parse(konfig.ab) || !Number.isFinite(Date.parse(a.datum))) grund = 'Ältere Anfrage: bisherigen Bestellstand prüfen';
       else if (a.bezahlt !== 'PAID') grund = 'Zahlung oder Rückerstattung prüfen';
+      else if (doppelt) grund = `Doppelt: gleiches Muster schon in ${doppelt} angefragt`;
       else if (e?.uebernahme || e?.zurueckGesetztAm || e?.beschaffung) grund = 'Bereits in Bearbeitung: bitte prüfen';
       else if (!regel || regel.kostenlos !== true || !Array.isArray(regel.produktgruppen) || !regel.produktgruppen.includes(quelle?.produktgruppe)) grund = 'Musterweg oder Kosten noch zu klären';
       else if (!st || st.weg !== 'mail' || !adresse(st.mail) || st.mail !== regel.empfaenger || st.lieferung !== regel.lieferziel) grund = 'Empfänger oder Lieferziel geändert: bitte prüfen';

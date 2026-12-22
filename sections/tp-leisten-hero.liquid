@@ -61,7 +61,7 @@
   {%- if section.settings.show_breadcrumb -%}
     <nav class="tp-lhero__breadcrumb" aria-label="Brotkrumen-Navigation">
       <ol>
-        <li><a href="{{ routes.root_url }}">Startseite</a></li>
+        <li><a href="{{ routes.root_url }}">Start</a></li>
         {%- if section.settings.breadcrumb_parent != blank -%}
           <li><a href="{{ section.settings.breadcrumb_parent.url }}">{{ section.settings.breadcrumb_parent.title | escape }}</a></li>
         {%- endif -%}

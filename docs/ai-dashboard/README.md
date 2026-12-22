@@ -95,7 +95,7 @@ Das Frontend erkennt die Betriebsart über `GET /api/capabilities`.
 ```
 docs/ai-dashboard/
   index.html, app.css           Seite und Gestaltung (kein Build, keine Abhängigkeiten)
-  stile/                        Styles einzelner Bereiche (einkauf-lieferanten.css, zeitleiste.css), nutzen die Tokens aus app.css – je eine <link>-Zeile in index.html
+  stile/                        Styles einzelner Bereiche (einkauf-lieferanten.css, zeitleiste.css), nutzen die Tokens aus app.css – je eine <link>-Zeile in index.html (der Server liefert alle in einem Abruf: /stile-gebuendelt.css)
   app.js                        Einstieg: Tabelle der Ansichten, Start – lädt alles Weitere per import
   ereignisse.mjs                zentrale Ereignisverteilung (Klick, Änderung, Tastatur, Hash-Wechsel)
   kern/                         Zustand, Helfer, API-Zugriff, Sitzung, Router, Zeichnen – kennt keine Ansicht

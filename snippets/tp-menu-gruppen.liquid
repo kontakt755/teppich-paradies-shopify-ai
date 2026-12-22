@@ -1,0 +1,52 @@
+{%- doc -%}
+  Filterspalten eines Untermenues: jeder Unterpunkt mit Link "#" und eigenen
+  Unterpunkten wird eine Gruppe (Farbe, Raum, Preisklasse ...). Desktop als Spalte
+  mit Links, Handy als Chips. Genutzt von tp-menu-spalten, tp-menu-listen und
+  tp-drawer-liste.
+
+  Farbpunkte: Gruppen, deren Titel mit "Farb" beginnt, zeigen vor jedem Eintrag
+  einen Punkt in der Farbe der Shopify-Farbfilter (dieselben Werte wie die
+  Farbmuster auf der Kategorieseite). Unbekannte Farben bleiben ohne Punkt.
+
+  @param {object} parent_link - Menuepunkt der ersten Ebene
+  @param {string} [variant] - 'drawer' fuer das Handy-Menue, sonst Desktop-Megamenue
+{%- enddoc -%}
+
+{%- liquid
+  assign tp_ms_farben = 'beige:234 216 171|braun:154 86 48|grau:128 128 128|schwarz:0 0 0|blau:0 91 211|grün:5 170 61|rot:246 31 31|orange:255 138 0|gelb:255 229 0|weiß:255 255 255|rosa:255 192 203|violett:165 77 207' | split: '|'
+-%}
+
+{%- for g in parent_link.links -%}
+  {%- unless g.links != blank and g.url == '#' -%}{%- continue -%}{%- endunless -%}
+  {%- assign g_farbe = false -%}
+  {%- assign g_t = g.title | downcase -%}
+  {%- if g_t contains 'farb' -%}{%- assign g_farbe = true -%}{%- endif -%}
+  <div class="tp-ms-gruppe{% if g_farbe %} tp-ms-gruppe--farbe{% endif %}">
+    <p class="tp-nav-group" id="tp-ms-{{ variant | default: 'mm' }}-{{ parent_link.handle | default: 'x' }}-{{ forloop.index }}">{{ g.title | escape }}</p>
+    <ul class="{% if variant == 'drawer' %}tp-nav-chips tp-nav-chips--wisch{% else %}tp-nav-links{% endif %} list-unstyled" role="list" aria-labelledby="tp-ms-{{ variant | default: 'mm' }}-{{ parent_link.handle | default: 'x' }}-{{ forloop.index }}">
+      {%- for l in g.links -%}
+        {%- capture tp_mls -%}{%- render 'tp-menu-link-sichtbar', link: l -%}{%- endcapture -%}
+        {%- if tp_mls contains 'nein' -%}{%- continue -%}{%- endif -%}
+        {%- liquid
+          assign l_rgb = ''
+          if g_farbe
+            assign l_t = l.title | strip | downcase
+            for f in tp_ms_farben
+              assign f_name = f | split: ':' | first
+              if f_name == l_t
+                assign l_rgb = f | split: ':' | last
+                break
+              endif
+            endfor
+          endif
+        -%}
+        <li>
+          <a class="{% if variant == 'drawer' %}tp-nav-chip{% else %}tp-nav-link{% endif %}" href="{{ l.url }}">
+            {%- if l_rgb != blank -%}<span class="tp-farbpunkt" style="--tp-farbe: rgb({{ l_rgb }});" aria-hidden="true"></span>{%- endif -%}
+            <span class="tp-nav-link__text">{%- render 'tp-menu-label', link: l -%}</span>
+          </a>
+        </li>
+      {%- endfor -%}
+    </ul>
+  </div>
+{%- endfor -%}

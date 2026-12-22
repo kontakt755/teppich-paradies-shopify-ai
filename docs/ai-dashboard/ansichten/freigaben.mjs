@@ -128,7 +128,7 @@ export function werkbankFragenZeile() {
   const n = fragen?.offen?.length || 0;
   const fehler = fehlerWartendListe();
   const dringend = fehler.filter(f => f.dringend).length;
-  const frageZeile = n ? `<p class="notice warn werkbank-fragen-zeile"><a href="#/freigaben"><b>${esc(plural(n, 'Frage', 'Fragen'))} von Claude</b> – Claude kommt bei einer Werkbank-Aufgabe ohne deine Antwort nicht weiter. Beantworten →</a></p>` : '';
+  const frageZeile = n ? `<p class="notice warn werkbank-fragen-zeile"><a href="#/freigaben"><b>${esc(plural(n, 'Frage', 'Fragen'))} von Claude</b> – Claude kommt ohne deine Antwort nicht weiter. Beantworten →</a></p>` : '';
   const fehlerZeile = fehler.length
     ? `<p class="notice ${dringend ? 'crit' : 'warn'} fehler-wartet-zeile"><a href="#/freigaben"><b>${esc(plural(fehler.length, 'Fehlermeldung wartet', 'Fehlermeldungen warten'))} auf Übernahme</b>${dringend ? ` (${dringend} dringend)` : ''} – noch nicht in der Werkbank. Ansehen →</a></p>`
     : '';
@@ -151,10 +151,10 @@ function fragenBlock() {
   const { offen = [], beantwortet = [] } = fragen;
   const wartend = fehlerWartendBlock();
   if (!offen.length && !beantwortet.length) return wartend;
-  return wartend + `<section class="card werkbank-fragen"><div class="card-head"><h2>Fragen von Claude (${offen.length})</h2><span class="more muted">zu Werkbank-Aufgaben</span></div>
+  return wartend + `<section class="card werkbank-fragen"><div class="card-head"><h2>Fragen von Claude (${offen.length})</h2><span class="more muted">aus Werkbank und Chats</span></div>
     ${offen.length ? `<div class="grid grid-2">${offen.map(frageKarte).join('')}</div>` : '<p class="small muted">Keine offene Frage – Claude arbeitet weiter.</p>'}
-    ${beantwortet.length ? `<details class="werkbank-beantwortet"><summary>Beantwortet (${beantwortet.length}) – Claude macht beim nächsten Lauf weiter</summary>
-      <div class="rows">${beantwortet.map(f => `<div class="row"><div><div class="t">${esc(f.werkbankId)} · ${esc(f.frage)}</div><div class="m"><span>Antwort: <b>${esc(f.antwort.label || '')}</b>${f.antwort.freitext ? ` – ${esc(f.antwort.freitext)}` : ''}</span><span>${esc(f.antwort.von || '')}, ${fmtDate(f.antwort.am)}</span><span>${f.uebernommen ? 'von Claude übernommen' : 'wartet auf den nächsten Lauf'}</span></div></div></div>`).join('')}</div>
+    ${beantwortet.length ? `<details class="werkbank-beantwortet"><summary>Zuletzt entschieden (${beantwortet.length}) – gilt für alle Chats</summary>
+      <div class="rows">${beantwortet.map(f => `<div class="row"><div><div class="t">${esc(f.werkbankId || f.titel || 'Aus einem Chat')}${f.werkbankId || f.frage !== f.titel ? ` · ${esc(f.frage)}` : ''}</div><div class="m"><span>Antwort: <b>${esc(f.antwort.label || f.antwort.freitext || '')}</b>${f.antwort.label && f.antwort.freitext ? ` – ${esc(f.antwort.freitext)}` : ''}</span><span>${esc(f.antwort.von || '')}, ${fmtDate(f.antwort.am)}</span>${f.werkbankId ? `<span>${f.uebernommen ? 'von Claude übernommen' : 'wartet auf den nächsten Lauf'}</span>` : ''}</div></div></div>`).join('')}</div>
     </details>` : ''}
   </section>`;
 }
@@ -162,7 +162,7 @@ function fragenBlock() {
 function frageKarte(f) {
   // Die Empfehlung ist vorgewaehlt: wer ihr folgt, braucht nur "Antwort senden".
   return `<form class="card werkbank-frage" style="box-shadow:none" data-werkbank-frage="${esc(f.id)}">
-    <div class="card-head"><h3>${esc(f.werkbankId)}${f.titel ? ` · ${esc(f.titel)}` : ''}</h3><span class="small muted">gefragt ${since(f.gestellt)}</span></div>
+    <div class="card-head"><h3>${esc([f.werkbankId, f.titel].filter(Boolean).join(' · '))}</h3><span class="small muted">gefragt ${since(f.gestellt)}</span></div>
     <fieldset class="zl-wahl"><legend>${esc(f.frage)}</legend>
       ${f.optionen.map(o => `<label><input type="radio" name="label" value="${esc(o.label)}"${o.label === f.empfehlung ? ' checked' : ''}><span class="zl-wahl-text"><span>${esc(o.label)}${o.label === f.empfehlung ? ' <span class="badge p3">Empfehlung</span>' : ''}</span>${o.beschreibung ? `<span class="small muted">${esc(o.beschreibung)}</span>` : ''}</span></label>`).join('')}
     </fieldset>

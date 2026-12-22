@@ -95,8 +95,17 @@ test('Allgemeine Musteranfrage ohne Produkt behaelt den vorhandenen Kontext', ()
   assert.equal(p.fields.get('Produkt').value, '');
 });
 
-test('Andere Themen und selbstbedienter Mustermodus erhalten keinen Einstiegssprung', () => {
-  for (const thema of ['', 'angebot', 'beratung', 'verlegung', 'muster', 'unbekannt']) {
+test('Alle bekannten Anfragethemen springen zum vorbelegten Formular (Pruefung 22.12.2026)', () => {
+  for (const thema of ['angebot', 'beratung', 'verlegung', 'maler', 'reklamation']) {
+    const p = seite({ search: '?thema=' + thema });
+    p.flush();
+    assert.deepEqual(p.focus.map(x => x.target), ['hint'], thema);
+    assert.equal(p.scroll.length, 1, thema);
+  }
+});
+
+test('Ohne oder mit unbekanntem Thema und im selbstbedienten Mustermodus kein Einstiegssprung', () => {
+  for (const thema of ['', 'muster', 'unbekannt']) {
     const p = seite({ search: thema ? '?thema=' + thema : '' });
     p.flush();
     assert.equal(p.focus.length, 0, thema);
