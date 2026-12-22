@@ -89,11 +89,11 @@ export function quellBilder(beitrag, inhalt, medien = []) {
   if (aufgezeichnet.length) return [...new Set([...aufgezeichnet, ...szenen])];
   const nachId = new Map(medien.map(m => [m.id, m]));
   const ids = [...new Set(eintraege.flatMap(m => m.quellen ?? []))];
-  if (ids.length) return [...new Set(ids.map(id => mediumSchluessel(nachId.get(id) ?? { id })))];
+  if (ids.length) return [...new Set([...ids.map(id => mediumSchluessel(nachId.get(id) ?? { id })), ...szenen])];
   const d = inhalt?.daten ?? {};
-  if (inhalt?.quelle !== 'shopify') return [];
+  if (inhalt?.quelle !== 'shopify') return [...new Set(szenen)];
   const liste = beitrag?.vorlage === 'farben_titel' ? (d.farbBilder ?? []).slice(0, 6) : [d.bilder?.[0]];
-  return [...new Set(liste.map(b => b?.src).filter(Boolean).map(bildSchluessel))];
+  return [...new Set([...liste.map(b => b?.src).filter(Boolean).map(bildSchluessel), ...szenen])];
 }
 
 /**

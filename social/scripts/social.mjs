@@ -357,7 +357,7 @@ async function main(argv) {
         const { beitrag, pruefung } = await erstelleProduktReel(db, {
           auftrag, text, von: typeof flags.von === 'string' ? flags.von : 'redaktion',
           plattformen: typeof flags.plattformen === 'string' ? flags.plattformen.split(',') : undefined,
-        }, { dir, env });
+        }, { szene: szenenWerte, dir, env });
         planeOffene(db, { dir });
         const fertig = db.beitrag(beitrag.id);
         const g = pruefung.ganzes_video;

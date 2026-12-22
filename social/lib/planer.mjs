@@ -194,14 +194,21 @@ export function plane({ offen = [], belegt = [], jetzt = new Date(), raster = RA
   const storys = offen.filter(istStory).map(b => ({ ...b, prio: dringlichkeit(b, jetzt, lernstand) })).sort((a, b) => b.prio - a.prio || a.id - b.id);
   const storyKalender = belegt.filter(b => istStory(b) && b.geplantAm).map(b => ({ zeit: new Date(b.geplantAm), typ: b.typ }));
   const storyBelegt = new Set(storyKalender.map(k => k.zeit.getTime()));
+  // Das Wochenziel ist die Zahl der Termine im Raster. Was noch zu alten Zeiten geplant ist, zaehlt mit.
+  const storysJeWoche = new Map();
+  for (const k of storyKalender) storysJeWoche.set(woche(k.zeit), (storysJeWoche.get(woche(k.zeit)) ?? 0) + 1);
   for (const slot of termine(raster.story, jetzt, { tage: 14, vorlaufStunden: 1 })) {
     if (!storys.length) break;
-    if (storyBelegt.has(slot.zeit.getTime())) continue;
+    const w = woche(slot.zeit);
+    if (storyBelegt.has(slot.zeit.getTime()) || (storysJeWoche.get(w) ?? 0) >= raster.story.length) continue;
     const frei = storys.filter(s => grenzen.frei(s, slot.zeit) && bildFrei(s, slot.zeit, bildTermine));
     // Auch Storys wechseln das Thema: nicht zweimal hintereinander Produkt, solange es anderes gibt.
     const davor = storyKalender.filter(k => k.zeit < slot.zeit).sort((a, b) => b.zeit - a.zeit)[0];
-    const wahl = frei.find(s => !davor || gruppeVon(s.typ) !== gruppeVon(davor.typ)) ?? frei[0];
+    const danach = storyKalender.filter(k => k.zeit > slot.zeit).sort((a, b) => a.zeit - b.zeit)[0];
+    const nachbarn = new Set([davor, danach].filter(Boolean).map(k => gruppeVon(k.typ)));
+    const wahl = frei.find(s => !nachbarn.has(gruppeVon(s.typ))) ?? frei[0];
     if (!wahl) continue;
+    storysJeWoche.set(w, (storysJeWoche.get(w) ?? 0) + 1);
     storyKalender.push({ zeit: slot.zeit, typ: wahl.typ });
     grenzen.merke(wahl, slot.zeit);
     storys.splice(storys.indexOf(wahl), 1);

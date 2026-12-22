@@ -180,6 +180,9 @@ test('Dieselbe Szene mit anderem Boden (Aurelia, Azurella, Barena, Bordana): erk
   const { id } = db.inhaltAnlegen({ quelle: 'shopify', typ: 'raumidee', titel: 'Aurelia Wohnteppich', produkt_handle: 'aurelia', daten: { bilder: [{ src: 'https://cdn.shopify.com/aurelia-raum.jpg?v=1' }], gruppe: 'Wohnteppich', produkte: ['aurelia'] } });
   const b = await erstelleEntwurf(db, { inhaltId: id, format: 'story' }, { rendere: scheinRendern, szene: () => zimmer((x, y) => 128 + 90 * Math.sin(x * 1.3 + y * 0.7)), dir, env: {} });
   assert.deepEqual(quellBilder(b, db.inhalt(id)), ['aurelia-raum.jpg', a]);
+  // Auch ohne aufgezeichnete Bildnamen (Produkt-Reel: nur Quellen-IDs) bleibt der Schluessel erhalten.
+  assert.deepEqual(quellBilder({ medien: [{ quellen: [7], szene: a }] }, {}, [{ id: 7 }]), ['medium:7', a]);
+  assert.deepEqual(quellBilder({ medien: [{ szene: a }] }, { quelle: 'baustelle' }), [a]);
 });
 
 test('Die Motivsperre sieht auch, was vor drei Wochen erschienen ist', (t) => {

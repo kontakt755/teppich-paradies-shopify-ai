@@ -101,7 +101,6 @@ export function raumpreis({ raum, boden, lexware, service, jetzt = new Date(), r
   const bodenart = BODENART[boden.typ];
   if (!bodenart) throw new RaumpreisFehler(`Raumpreis gibt es nur für Teppichboden und Vinyl von der Rolle, nicht für „${boden.typ}“`);
   if (bodenart === 'pvc' && regeln.vinylPauseMonate.includes(jetzt.getMonth() + 1)) throw new RaumpreisFehler('Vinyl von der Rolle wird bei Kälte vorab angeliefert und diese Fahrt berechnet – in den Wintermonaten nur Teppichboden mit Raumpreis zeigen');
-  if (boden.reduziert) throw new RaumpreisFehler('Reduzierte Ware zählt nicht für die Verlege-Aktion – kein Raumpreis');
   if (!(boden.preisM2 > 0) || !(boden.rollenbreiteM > 0)) throw new RaumpreisFehler('Quadratmeterpreis oder Rollenbreite fehlt');
   const aktion = tp.TP_KONFIG.aktion649;
   if (service.schwelle !== aktion.grenzeBrutto || service.radiusKm !== aktion.maxEntfernungKm) throw new RaumpreisFehler(`Shop (${service.schwelle} €, ${service.radiusKm} km) und Lexware-Regel (${aktion.grenzeBrutto} €, ${aktion.maxEntfernungKm} km) nennen verschiedene Grenzen – erst klären`);
@@ -125,6 +124,13 @@ export function raumpreis({ raum, boden, lexware, service, jetzt = new Date(), r
   // Der Shop rechnet Quadratmeterpreis x Zuschnitt; das ist der Betrag, den der Kunde im Warenkorb sieht.
   const shopBoden = erg => runden(erg.raeume[0].bestellung.flaeche * boden.preisM2);
   const genau = rechne();
+  // Gegenrechnung ohne Aktion, einmal nach Lexware und einmal nach der Verlegeseite im Shop.
+  const einzeln = Math.min(
+    rechne({ ohneAktion: true }).summen.brutto,
+    shopBoden(genau) + Math.max(service.loseMindest, raum.breiteM * raum.laengeM * service.loseM2) + service.anfahrt,
+  );
+  // Kein eigener Raumpreis, aber der einzelne Weg zaehlt beim Vergleich mit den anderen Breiten der Farbe.
+  if (boden.reduziert) throw new RaumpreisFehler('Reduzierte Ware zählt nicht für die Verlege-Aktion – kein Raumpreis', { einzeln });
   const noetigM = genau.raeume[0].bestellung.bahnen[0].laengeM;
   let erg = genau; let laengeCm = Math.round(noetigM * 100);
   if (!erg.aktion.gilt || shopBoden(erg) < service.schwelle) {
@@ -139,12 +145,6 @@ export function raumpreis({ raum, boden, lexware, service, jetzt = new Date(), r
   const materialReinigung = runden(mg.preisNetto * 1.19);
   const preis = Math.ceil(Math.max(shopBoden(erg) + materialReinigung, erg.summen.brutto) - 1e-9);
 
-  // Gegenrechnung ohne Aktion, einmal nach Lexware und einmal nach der Verlegeseite im Shop.
-  const flaeche = raum.breiteM * raum.laengeM;
-  const einzeln = Math.min(
-    rechne({ ohneAktion: true }).summen.brutto,
-    shopBoden(genau) + Math.max(service.loseMindest, flaeche * service.loseM2) + service.anfahrt,
-  );
   if (einzeln < preis) throw new RaumpreisFehler(`Für ${raumText(raum)} ist Boden plus einzeln berechnete Verlegung günstiger (${euroText(runden(einzeln))} statt ${euroText(preis)}) – größeren Raum oder anderen Boden zeigen`, { einzeln });
 
   const zuschnitt = erg.raeume[0].bestellung;
@@ -174,7 +174,9 @@ export function guenstigsterRaumpreis({ boeden, ...rest }) {
       if (e.einzeln) einzeln.push(e.einzeln);
     }
   }
-  if (!beste || Math.min(...einzeln) < beste.ergebnis.preis) throw fehler.find(e => e.einzeln) ?? fehler[0] ?? new RaumpreisFehler('Keine bestellbare Rollenbreite');
+  if (!beste) throw fehler.find(e => e.einzeln) ?? fehler[0] ?? new RaumpreisFehler('Keine bestellbare Rollenbreite');
+  const guenstigster = Math.min(...einzeln);
+  if (guenstigster < beste.ergebnis.preis) throw new RaumpreisFehler(`Eine andere Rollenbreite derselben Farbe ist mit einzeln berechneter Verlegung günstiger (${euroText(runden(guenstigster))} statt ${euroText(beste.ergebnis.preis)}) – größeren Raum oder anderen Boden zeigen`, { einzeln: guenstigster });
   return beste;
 }
 

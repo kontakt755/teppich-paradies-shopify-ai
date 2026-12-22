@@ -70,6 +70,8 @@ test('Alle Rollenbreiten einer Farbe zaehlen: gibt es einen guenstigeren einzeln
   const nimm = (raum, ...boeden) => guenstigsterRaumpreis({ raum: leseRaum(raum), boeden, ...Q, jetzt: JETZT });
   assert.throws(() => nimm('4x6', teppich(16.49, 4), teppich(16.49, 5)), /günstiger/, 'Gerbera: 5-m-Rolle aufgefuellt 721 €, 4-m-Rolle einzeln 656 €');
   assert.equal(nimm('4x6,5', teppich(25.9, 5), teppich(25.9, 4)).boden.rollenbreiteM, 4, 'sonst die Rolle mit dem kleineren Zuschnitt');
+  assert.throws(() => nimm('4x6', teppich(27.9, 5), teppich(12.9, 4, { reduziert: true })), /andere Rollenbreite.*günstiger/, 'reduzierte 4-m-Rolle mit einzelner Verlegung schlaegt den Raumpreis');
+  assert.equal(nimm('4x6,5', teppich(25.9, 4), teppich(25.9, 5, { reduziert: true })).boden.rollenbreiteM, 4, 'reduziert, aber nicht guenstiger: bleibt');
 });
 
 test('Preisquellen: alter oder fehlender Lexware-Stand bricht ab, Servicepreise kommen aus dem Theme', (t) => {

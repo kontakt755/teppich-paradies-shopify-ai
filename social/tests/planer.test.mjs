@@ -59,6 +59,18 @@ test('Storys wechseln das Thema, solange es Auswahl gibt', () => {
   assert.deepEqual([...plan].sort((x, y) => x[1] - y[1]).map(([id]) => id), [1, 3, 2, 4]);
 });
 
+test('Fuenf Storys je Woche: noch geplante Abendtermine des alten Rasters zaehlen mit', () => {
+  const abend = tag => ({ geplantAm: new Date(2026, 9, tag, 17, 30).toISOString(), typ: 'raumidee', format: 'story' });
+  const plan = plane({ offen: Array.from({ length: 6 }, (_, i) => b(i + 1, 'kundenprojekt', { format: 'story' })), belegt: [5, 6, 7].map(abend), jetzt: JETZT });
+  assert.equal([...plan.values()].filter(z => woche(z) === '2026-W41').length, RASTER.story.length - 3);
+});
+
+test('Auch vor einer schon geplanten Produkt-Story kommt etwas anderes', () => {
+  const s = (id, typ, punkte) => b(id, typ, { format: 'story', punkte, quelle: 'shopify' });
+  const plan = plane({ offen: [s(1, 'raumidee', 90), s(2, 'referenz', 10)], belegt: [{ geplantAm: new Date(2026, 9, 2, 12).toISOString(), typ: 'produkt_woche', format: 'story' }], jetzt: JETZT });
+  assert.equal(plan.get(2).getDate(), 1, 'Donnerstag: Referenz vor dem Produkt am Freitag');
+});
+
 test('Wochengrenzen: ein Raumpreis, ein Produkt-Reel, eine Frage - Story zum selben Inhalt zaehlt nicht doppelt', () => {
   const raum = (id, inhalt, format) => b(id, 'raumpreis', { inhalt, format, quelle: 'shopify' });
   const plan = plane({ offen: [raum(1, 10, 'feed'), raum(2, 10, 'story'), raum(3, 11, 'story'), b(4, 'raumidee', { inhalt: 12, format: 'story', vorlage: 'frage' }), b(5, 'raumidee', { inhalt: 13, format: 'story', vorlage: 'frage' })], jetzt: JETZT });
