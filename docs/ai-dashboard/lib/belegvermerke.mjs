@@ -363,37 +363,19 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
 
 // Laut Lieferschein nicht beim Kunden: abgeholt, bei uns oder beim Kettler angeliefert.
 const NICHT_KUNDE = ['abholung', 'laden', 'kettler'];
-const ohneLieferant = p => !p.lieferant || p.lieferant === 'UNGEKLAERT';
 
 /**
- * Lieferscheine eines Lieferanten zu einer Bestellung, die ein anderes Ziel als den Kunden nennen. Je Lieferscheinnummer
- * zaehlt die juengste GELESENE Fassung: ungelesen, unklar oder fremdes Format hebt eine aeltere Sperre nicht auf.
- */
-function sperrScheine(belege, orderId, von) {
-  const je = new Map();
-  for (const b of belege) {
-    if (b.art !== 'lieferschein' || !FEST.includes(b.zuordnung?.stufe) || b.zuordnung.orderIds?.length !== 1 || b.zuordnung.orderIds[0] !== orderId) continue;
-    if ((b.entscheidung?.lieferant || b.lieferant || null) !== von || ![...NICHT_KUNDE, 'kunde'].includes(b.lieferort?.ort)) continue;
-    const key = nummernSchluessel(b.refs?.belegnummer) || `id:${b.id}`;
-    if (!je.has(key) || String(je.get(key).datum) < String(b.datum)) je.set(key, b);
-  }
-  return [...je.values()].filter(b => NICHT_KUNDE.includes(b.lieferort.ort));
-}
-
-/**
- * Der Lieferschein, der diese Position sperrt, sonst null. Ein Schein von vor der aktuellen Bestellung gehoert zu einem
- * frueheren Durchlauf (wie in planeVermerke). Laesst sich jede seiner Zeilen genau einer Ware zuordnen, sperrt er nur
- * diese; sonst mit Absicht alle Ware dieses Lieferanten - welcher Teil abgeholt wurde, ist dann nicht belegt. Eine
- * Eigenleistung ist gesperrt, sobald Ware dieses Lieferanten gesperrt ist: sie koennte dazu gehoeren.
+ * Der Lieferschein, der diese Position sperrt, sonst null. Jeder Schein dieses Lieferanten mit Abholung/Laden/Kettler sperrt
+ * alle seine Ware in der Bestellung samt Eigenleistung, auch wenn ein anderer den Kunden nennt: welcher Schein welchen
+ * ersetzt, ist nicht belegt (refs.belegnummer ist dort der Vorgang). Ein korrigierter Schein heisst also: von Hand buchen.
+ * Nicht gezaehlt wird nur ein Schein von vor der Kundenbestellung oder vor dem Zuruecksetzen der Position - `bestelltAm`
+ * taugt dafuer nicht, der Klick kommt oft Tage zu spaet.
  */
 function gesperrtDurch(belege, k, p, von) {
-  const ware = (k?.positionen || []).filter(x => !x.istMuster && !x.eigenleistung && (x.lieferant === von || ohneLieferant(x)));
-  if (p.eigenleistung) return ware.map(x => gesperrtDurch(belege, k, x, von)).find(Boolean) || null;
-  return sperrScheine(belege, k.orderId, von).find((b) => {
-    if (p.eintrag?.bestelltAm && Date.parse(b.datum) < Date.parse(p.eintrag.bestelltAm) - TAG_MS) return false;
-    const treffer = (b.preise?.positionen || []).map(z => ware.filter(x => gleich(x.sku) === gleich(z.artikel) || zeilePasstZurSku(z, x)));
-    return !treffer.length || treffer.some(t => t.length !== 1) || treffer.some(t => t[0].lineItemId === p.lineItemId);
-  }) || null;
+  const ab = Math.max(...[k.datum, p.eintrag?.zurueckGesetztAm].map(d => Date.parse(d) || 0));
+  return belege.find(b => b.art === 'lieferschein' && NICHT_KUNDE.includes(b.lieferort?.ort) && FEST.includes(b.zuordnung?.stufe)
+    && b.zuordnung.orderIds?.length === 1 && b.zuordnung.orderIds[0] === k.orderId
+    && (b.entscheidung?.lieferant || b.lieferant || null) === von && !(Date.parse(b.datum) < ab)) || null;
 }
 
 /**
@@ -416,8 +398,8 @@ export function nachLieferort(buchungen, { belege = [], kandidaten = [] } = {}) 
   });
 }
 
-/** In Shopify noch ganz offen? Schon (teilweise) Versendetes bucht der Dienst nie nach - welcher Teil jetzt kam, sagt der Beleg nicht. */
-const inShopifyOffen = p => p.shopifyOffen !== false && p.shopifyTeil !== true;
+/** Teilweise Versendetes bucht der Dienst nie nach - welcher Teil jetzt kam, sagt der Beleg nicht. Ganz Versendetes zieht er lokal nach (ohne Mail). */
+const nichtTeilversendet = p => p.shopifyTeil !== true;
 
 // ---------------------------------------------------------------- Stufe 2: Hinweis an der Position
 
@@ -550,8 +532,8 @@ export function planeDirektBuchungen({ belege = [], kandidaten = [], stammdaten 
     const offen = p => !p.istMuster && p.lagerware !== true && wegPasst(p) && [undefined, null, 'bestellt'].includes(p.eintrag?.status)
       && !gestoppt.has(`${k.orderId}|${p.lineItemId}`) && !verworfen(p.eintrag?.belegvermerke?.rechnung) && !verworfen(p.eintrag?.belegvermerke?.versand);
     const ware = (k.positionen || []).filter(p => offen(p) && !p.eigenleistung && (p.lieferant === von || !p.lieferant || p.lieferant === 'UNGEKLAERT'));
-    // Schon (teilweise) Versendetes bleibt aus; die uebrigen brauchen dann ihre eigene Belegzeile (ware.length zaehlt alle).
-    const buchbar = ware.filter(inShopifyOffen);
+    // Teilweise Versendetes bleibt aus; die uebrigen brauchen dann ihre eigene Belegzeile (ware.length zaehlt alle).
+    const buchbar = ware.filter(nichtTeilversendet);
     if (!buchbar.length) continue;
     // Mengen wie beim Vermerk, unabhaengig vom Schritt: mehrere Positionen brauchen je eine Belegzeile; eine Zeile mit
     // weniger Stueck als bestellt ist eine Teilmenge. `streng` verlangt die Belegzeile mit voller Menge immer.
@@ -643,7 +625,7 @@ export function stillBuchung(p, eintrag, { sammelBuchen = false } = {}) {
  *     PDF-Pruefung. Schalter `stillStreng` in lieferbelege/einstellungen.json stellt die strenge Fassung ein;
  *   - irgendein Stopp an der Position oder der ganzen Bestellung - gleich welcher Belegart (Teillieferung laut
  *     Lieferschein, Storno, Sammelbeleg, Widerspruch) - haelt auch die Buchung ueber den anderen Beleg an;
- *   - nie, wenn Shopify die Position schon (teilweise) versendet fuehrt.
+ *   - nie, wenn Shopify die Position schon teilweise versendet fuehrt.
  * Was der Lieferort laut Lieferschein sperrt oder an der Kundenmail aendert, entscheidet danach nachLieferort - fuer alle Wege gleich.
  */
 export function planeStillBuchungen({ plan, kandidaten = [], eintragVon = (k, p) => p.eintrag, streng = false, sammelBuchen = false } = {}) {
@@ -654,7 +636,7 @@ export function planeStillBuchungen({ plan, kandidaten = [], eintragVon = (k, p)
   const liste = [];
   for (const k of kandidaten) for (const p of k.positionen || []) {
     if (!p?.lineItemId || gestoppt.has(`${k.orderId}|${p.lineItemId}`) || gestoppt.has(`${k.orderId}|*`) || pdfOffen.has(`${k.orderId}|${p.lineItemId}`)) continue;
-    if (!inShopifyOffen(p)) continue;
+    if (!nichtTeilversendet(p)) continue;
     const b = stillBuchung(p, eintragVon(k, p), { sammelBuchen });
     // Sammelbeleg: ohne nachgewiesene volle Menge nie, auch in der lockeren Fassung.
     if (b?.ausSammel && !mengeOk.has(`${k.orderId}|${p.lineItemId}|${b.belegId}`)) continue;
@@ -684,8 +666,8 @@ export function stillUebersicht({ belege = [], kandidaten = [], plan = null, buc
     const stopp = (plan?.gestoppt || []).find(g => g.orderId === id && g.belegId === b.id) || (plan?.gestoppt || []).find(g => g.orderId === id && g.art !== 'ab');
     if (stopp) return stopp.grund;
     const schein = ware.map(p => gesperrtDurch(belege, k, p, von)).find(Boolean);
-    if (schein) return `Lieferschein nennt nicht den Kunden als Ziel (${schein.lieferort.ort})`;
-    if (!ware.every(inShopifyOffen)) return 'in Shopify schon (teilweise) versendet';
+    if (schein) return `Lieferschein nennt nicht den Kunden als Ziel (${schein.lieferort.ort}) – von Hand buchen`;
+    if (!ware.every(nichtTeilversendet)) return 'in Shopify schon teilweise versendet';
     if (ware.some(p => { const lw = lieferwegVon(p, p.eintrag, { vorschlag: false }); return lw?.belegt && !['hersteller', 'baustelle'].includes(lw.weg); })) return 'Ware geht laut Bestellung zu uns oder zum Kettler';
     const block = (plan?.setzen || []).find(v => v.orderId === id && v.belegId === b.id && v.sammelBlock)?.sammelBlock;
     if (block) return block.weg === 'kunde' ? 'Sammelbeleg: volle Menge nicht nachgewiesen oder Schalter aus' : 'Sammelbeleg: Lieferung an uns';

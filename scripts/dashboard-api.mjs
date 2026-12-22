@@ -3433,7 +3433,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     /**
      * Was das stille Abhaken jetzt buchen wuerde - gemeinsam fuer den Dienstlauf und den Trockenlauf im Einzelnen. Liest nur.
      * `mail`: Versandmail an den Kunden nur, solange der Beleg frisch ist (drei Wochen spaeter verwirrt sie nur) und die Ware
-     * noch nicht beim Kunden ist (Benutzer 22.12.2026).
+     * noch nicht beim Kunden ist (Benutzer 22.12.2026) - und nie, wenn Shopify die Ware der Buchung schon ganz versendet fuehrt.
      */
     _stillPlan(kontext, einst) {
       // Blockierte Positionen dieses Prozesses ueberspringen, damit sie die naechsten nicht aufhalten.
@@ -3454,7 +3454,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const buchungen = nachLieferort([...ueberBeleg, ...glsPlan.liste.filter(b => !vergeben.has(`${b.orderId}::${b.lineItemId}`))],
         { belege: kontext.belege, kandidaten: kontext.kandidaten })
         .filter(b => !stillBlockiert.has(`${b.orderId}::${b.lineItemId}`));
-      const mail = b => !b.zugestellt && now().getTime() - Date.parse(b.datum) <= STILL_MAIL_TAGE * 86400000;
+      const versendet = new Set(kontext.kandidaten.flatMap(k => k.positionen.filter(p => p.shopifyOffen === false).map(p => `${k.orderId}::${p.lineItemId}`)));
+      const nochOffen = new Set(buchungen.filter(b => !versendet.has(`${b.orderId}::${b.lineItemId}`)).map(b => `${b.orderId}|${b.belegId}`));
+      const mail = b => !b.zugestellt && nochOffen.has(`${b.orderId}|${b.belegId}`) && now().getTime() - Date.parse(b.datum) <= STILL_MAIL_TAGE * 86400000;
       return { vermerkPlan, glsPlan, direktIds, plan: buchungen.map(b => ({ ...b, mail: mail(b) })) };
     },
 

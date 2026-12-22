@@ -1015,3 +1015,23 @@ test('w-568: auch die GLS-Meldung bucht nicht, wenn der Lieferschein Abholung, L
   assert.equal(await lauf(null), 1, 'Grundfall');
   for (const ort of ['abholung', 'laden', 'kettler']) assert.equal(await lauf(ort), 0, ort);
 });
+
+test('w-568: in Shopify schon ganz versendet - lokal auf "raus", ohne geplante Kundenmail', async () => {
+  const { setzeStatus, leseAlle, auftragsstatusPfad } = await import('../../../operations/lib/auftragsstatus.mjs');
+  const ziel = { orderId: 'gid://shopify/Order/9001', lineItemId: 'gid://shopify/LineItem/1' };
+  const lauf = async (versendet) => {
+    const dir = privat();
+    setzeStatus(auftragsstatusPfad(dir), { ...ziel, status: 'bestellt', ueber: 'kunde', actor: 'Person Eins', jetzt: new Date('2026-10-12T08:00:00Z') });
+    fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify({ vermerke: 'scharf', still: 'scharf' }));
+    const api = apiFuer(dir);
+    api.belegvermerkeNachziehen();
+    const kontext = api._belegKontext.bind(api);
+    api._belegKontext = () => { const c = kontext(); for (const k of c.kandidaten) for (const p of k.positionen) p.shopifyOffen = !versendet; return c; };
+    const mail = api.belegStillUebersicht().buchungen.map(b => b.mail);
+    const r = await api.belegStillBuchen();
+    const e = leseAlle(auftragsstatusPfad(dir))[`${ziel.orderId}::${ziel.lineItemId}`];
+    return [mail, r.gebucht, e.status, e.versandMail];
+  };
+  assert.deepEqual(await lauf(false), [[true], 1, 'raus', true], 'Grundfall');
+  assert.deepEqual(await lauf(true), [[false], 1, 'raus', false]);
+});

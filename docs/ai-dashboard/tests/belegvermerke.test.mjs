@@ -693,50 +693,49 @@ test('w-568: ohne Kundenmail nur, wenn der ausloesende Lieferschein selbst den K
   assert.equal(nachLieferort(gls, { belege: [schein('kunde')], kandidaten: k })[0].zugestellt, false);
 });
 
-test('w-568: juengste gelesene Fassung zaehlt - ungelesen, unklar, fremdes Format oder ohne PDF hebt keine Sperre auf', async () => {
+test('w-568: jeder Schein mit Abholung/Laden/Kettler sperrt, auch neben einem Schein mit Ziel Kunde', async () => {
   const k = [auftrag('1001', [lsPos('kunde')])];
-  const fassung = { refs: { belegnummer: '352961' } };
-  const alt = ort => schein(ort, { ...fassung, id: 'alt', datum: '2026-12-02T10:00:00.000Z' });
-  assert.equal((await stillMit([alt('abholung'), schein('kunde', fassung)], k)).length, 1, 'korrigierter Schein');
-  for (const neu of [schein(undefined, fassung), schein(null, fassung), schein('unklar', fassung), schein(undefined, { ...fassung, anhaenge: [] })]) {
-    assert.deepEqual(await stillMit([alt('abholung'), neu], k), []);
-  }
-  assert.deepEqual(await stillMit([alt('kunde'), schein('abholung', fassung)], k), [], 'umgekehrt sperrt die neue Fassung');
+  // Gleiche Nummer: beim einzigen Format mit Lieferort ist das der Vorgang, nicht der Lieferschein.
+  const gleicheNummer = { refs: { belegnummer: '352961' } };
+  const alt = ort => schein(ort, { ...gleicheNummer, id: 'alt', datum: '2026-12-02T10:00:00.000Z' });
+  assert.equal((await stillMit([alt('kunde'), schein('kunde', gleicheNummer)], k)).length, 1, 'Grundfall');
+  assert.deepEqual(await stillMit([alt('abholung'), schein('kunde', gleicheNummer)], k), []);
+  assert.deepEqual(await stillMit([alt('kunde'), schein('abholung', gleicheNummer)], k), []);
 });
 
-test('w-568: ein Lieferschein von vor der aktuellen Bestellung der Position sperrt nicht', async () => {
+test('w-568: ein Schein zaehlt nur nicht, wenn er vor der Kundenbestellung oder vor dem Zuruecksetzen der Position liegt', async () => {
   const { nachLieferort } = await import('../lib/belegvermerke.mjs');
-  const kandidaten = [auftrag('1001', [pos('l1', { eintrag: { status: 'bestellt', bestelltAm: '2026-12-03T08:00:00.000Z', ueber: 'kunde' } })])];
-  const buchung = [{ orderId: '1001', lineItemId: 'l1', belegId: 'r1', datum: '2026-12-03T10:00:00.000Z' }];
-  const mit = datum => nachLieferort(buchung, { belege: [schein('abholung', { datum })], kandidaten });
-  assert.equal(mit('2026-11-20T10:00:00.000Z').length, 1, 'frueherer Durchlauf');
-  assert.deepEqual(mit('2026-12-03T10:00:00.000Z'), []);
+  const mit = (scheinAm, eintrag = {}) => nachLieferort([{ orderId: '1001', lineItemId: 'l1', belegId: 'r1', datum: '2026-12-08T10:00:00.000Z' }], {
+    belege: [schein('abholung', { datum: scheinAm })],
+    kandidaten: [auftrag('1001', [pos('l1', { eintrag: { status: 'bestellt', bestelltAm: '2026-12-07T08:00:00.000Z', ueber: 'kunde', ...eintrag } })], { datum: '2026-12-01T09:00:00.000Z' })],
+  }).length;
+  assert.equal(mit('2026-12-03T10:00:00.000Z'), 0, 'Klick "Bestellt" kam erst nach dem Schein');
+  assert.equal(mit('2026-11-20T10:00:00.000Z'), 1, 'vor der Kundenbestellung');
+  assert.equal(mit('2026-12-03T10:00:00.000Z', { zurueckGesetztAm: '2026-12-05T10:00:00.000Z' }), 1, 'vor dem Zuruecksetzen');
+  assert.equal(mit('2026-12-06T10:00:00.000Z', { zurueckGesetztAm: '2026-12-05T10:00:00.000Z' }), 0);
 });
 
-test('w-568: nennt der Lieferschein lesbar Positionen, sperrt er nur diese; sonst alle dieses Lieferanten', async () => {
-  const zwei = () => [pos('l1', { eintrag: null }), pos('l2', { eintrag: null })];
+test('w-568: die Sperre gilt fuer alle Ware dieses Lieferanten in der Bestellung samt Eigenleistung', async () => {
+  const zwei = [pos('l1', { eintrag: null }), pos('l2', { eintrag: null }), pos('e1', { eigenleistung: true, eintrag: null })];
   const r = re({ preise: { positionen: [zeile('SKU-l1'), zeile('SKU-l2')] } });
-  const abholung = (...artikel) => schein('abholung', artikel.length ? { preise: { positionen: artikel.map(a => zeile(a)) } } : {});
-  assert.deepEqual(ids(await direktMit([r], zwei())), ['l1', 'l2'], 'Grundfall');
-  assert.deepEqual(ids(await direktMit([r, abholung('SKU-l1')], zwei())), ['l2']);
-  assert.deepEqual(await direktMit([r, abholung()], zwei()), [], 'ohne Zeilen: alle');
-  assert.deepEqual(await direktMit([r, abholung('SKU-l1', 'FREMD-99')], zwei()), [], 'eine Zeile nicht zuordenbar: alle');
-  const mitKettel = [...zwei(), pos('e1', { eigenleistung: true, eintrag: null })];
-  assert.deepEqual(ids(await direktMit([r], mitKettel)), ['l1', 'l2', 'e1']);
-  assert.deepEqual(ids(await direktMit([r, abholung('SKU-l1')], mitKettel)), ['l2'], 'die Eigenleistung koennte zur gesperrten Ware gehoeren');
+  assert.deepEqual(ids(await direktMit([r], zwei)), ['l1', 'l2', 'e1'], 'Grundfall');
+  assert.deepEqual(await direktMit([r, schein('abholung')], zwei), []);
+  assert.deepEqual(ids(await direktMit([r, schein('abholung', { lieferant: 'A' })], [...zwei, pos('l3', { lieferant: 'A' })])), ['l1', 'l2', 'e1'], 'Schein eines anderen Lieferanten');
 });
 
-test('w-568: schon (teilweise) in Shopify versendet - nur diese Position faellt weg', async () => {
+test('w-568: teilweise Versendetes faellt weg, ganz Versendetes wird lokal nachgezogen', async () => {
   const rechnung = (...artikel) => re(artikel.length ? { preise: { positionen: artikel.map(a => zeile(a)) } } : {});
-  for (const zu of [{ shopifyOffen: false }, { shopifyOffen: true, shopifyTeil: true }]) {
-    assert.deepEqual(await stillMit([schein('kunde')], [auftrag('1001', [lsPos('kunde', zu)])]), []);
-    assert.deepEqual(await direktMit([re()], [pos('l1', { eintrag: null, ...zu })]), []);
-    const zwei = [pos('l1', { eintrag: null, ...zu }), pos('l2', { eintrag: null })];
-    assert.deepEqual(ids(await direktMit([rechnung('SKU-l1', 'SKU-l2')], zwei)), ['l2']);
-    assert.deepEqual(ids(await direktMit([rechnung('SKU-l2')], zwei)), ['l2'], 'die uebrige hat ihre eigene Zeile');
-    assert.deepEqual(await direktMit([rechnung('SKU-l1')], zwei), [], 'die uebrige steht nicht auf der Rechnung');
-    assert.deepEqual(await direktMit([rechnung()], zwei), [], 'ohne lesbare Zeilen keine');
-  }
+  const teil = { shopifyOffen: true, shopifyTeil: true }, ganz = { shopifyOffen: false };
+  assert.deepEqual(await stillMit([schein('kunde')], [auftrag('1001', [lsPos('kunde', teil)])]), []);
+  assert.equal((await stillMit([schein('kunde')], [auftrag('1001', [lsPos('kunde', ganz)])])).length, 1);
+  assert.deepEqual(await direktMit([re()], [pos('l1', { eintrag: null, ...teil })]), []);
+  assert.equal((await direktMit([re()], [pos('l1', { eintrag: null, ...ganz })])).length, 1);
+  const zwei = zu => [pos('l1', { eintrag: null, ...zu }), pos('l2', { eintrag: null })];
+  assert.deepEqual(ids(await direktMit([rechnung('SKU-l1', 'SKU-l2')], zwei(teil))), ['l2']);
+  assert.deepEqual(ids(await direktMit([rechnung('SKU-l2')], zwei(teil))), ['l2'], 'die uebrige hat ihre eigene Zeile');
+  assert.deepEqual(await direktMit([rechnung('SKU-l1')], zwei(teil)), [], 'die uebrige steht nicht auf der Rechnung');
+  assert.deepEqual(await direktMit([rechnung()], zwei(teil)), [], 'ohne lesbare Zeilen keine');
+  assert.deepEqual(ids(await direktMit([rechnung('SKU-l1', 'SKU-l2')], zwei(ganz))), ['l1', 'l2']);
 });
 
 test('w-568: Trockenlauf nennt je Versandbeleg den Grund', async () => {
@@ -745,7 +744,7 @@ test('w-568: Trockenlauf nennt je Versandbeleg den Grund', async () => {
   const belege = [schein('abholung'), beleg('b2', 'avis', ['1002']), beleg('b3', 'lieferschein', ['1003'], { zuordnung: { stufe: 'vorschlag', orderIds: ['1003'] } }),
     beleg('b4', 'lieferschein', ['9999']), beleg('b5', 'lieferschein', []), beleg('b6', 'ab', ['1003'])];
   const u = stillUebersicht({ belege, kandidaten, plan: plane(belege, kandidaten), buchungen: [] });
-  assert.deepEqual(u.gruende, { 'Lieferschein nennt nicht den Kunden als Ziel (abholung)': 1, 'schon als versendet gebucht': 1, 'Zuordnung nur ein Vorschlag': 1,
+  assert.deepEqual(u.gruende, { 'Lieferschein nennt nicht den Kunden als Ziel (abholung) – von Hand buchen': 1, 'schon als versendet gebucht': 1, 'Zuordnung nur ein Vorschlag': 1,
     'Bestellung storniert oder nicht in den Bestelldaten': 1, 'keine Shop-Bestellung erkannt': 1 });
   const gut = [schein('kunde')];
   const plan = plane(gut, kandidaten);
