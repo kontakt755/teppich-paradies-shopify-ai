@@ -405,7 +405,9 @@ test('raeumeVerwaist: toter Halter wird geraeumt, ein inzwischen erneuerter Halt
 });
 
 test('standard(): Enkel, der SIGTERM ignoriert und die Pipes offen haelt, wird beim Timeout trotzdem beendet', async () => {
-  const kind = "const { spawn } = require('node:child_process'); const e = spawn(process.execPath, ['-e', \"process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);\"], { stdio: 'inherit' }); console.log('enkel ' + e.pid); setInterval(() => {}, 1000);";
+  // Der Enkel meldet sich selbst, erst wenn sein SIGTERM-Handler steht (geerbte Pipe): sonst bestuende der Test auch ohne SIGKILL.
+  const enkelCode = "process.on('SIGTERM', () => {}); console.log('enkel ' + process.pid); setInterval(() => {}, 1000);";
+  const kind = `const { spawn } = require('node:child_process'); spawn(process.execPath, ['-e', ${JSON.stringify(enkelCode)}], { stdio: 'inherit' }); setInterval(() => {}, 1000);`;
   const enkel = await zeitueberschreitungMitEnkel(kind);
   assert.ok(enkel, 'der Enkel hat sich gemeldet');
   assert.ok(await warteBis(() => !lebt(enkel)), 'auch der SIGTERM-feste Enkel ist weg, bevor standard() zurueckkehrt oder kurz danach');
