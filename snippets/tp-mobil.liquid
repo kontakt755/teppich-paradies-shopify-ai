@@ -224,9 +224,11 @@
      Warum unten und nicht oben: fest oben verdeckt die Kopfzeile, absolut oben
      steht beim Laden ueber ihr und verschwindet beim ersten Scrollen; fixed
      erzeugt keinen Layoutsprung (kein Body-Platz noetig) und nimmt dem Inhalt
-     nichts weg. Die zwei festen Leisten unten bleiben frei:
-       - Warenkorbseite: "Zur Kasse"-Leiste (.tp-cart-kasse, 105 px) -> Banner
-         steht darueber.
+     nichts weg. Die festen Leisten unten bleiben frei:
+       - Startseite, Kategorien, Ratgeber: Kontaktleiste (#tp-sticky, 53 px,
+         nur eingeblendet) -> Banner steht darueber.
+       - Warenkorbseite: "Zur Kasse"-Leiste (.tp-cart-kasse, 105 bis 124 px,
+         gemessen) -> Banner steht darueber.
        - Produktseite: Kaufleiste (.sticky-add-to-cart__bar, 71 px), sobald sie
          eingeblendet ist (data-stuck) -> Banner steht darueber.
        - Menue oder Schublade offen: :root[scroll-lock] blendet das Banner aus
@@ -247,9 +249,20 @@
       box-shadow: 0 -6px 18px rgb(0 0 0 / 0.22);
     }
 
-    /* Warenkorbseite: ueber der festen "Zur Kasse"-Leiste (105 px) */
+    /* Warenkorbseite: ueber der festen "Zur Kasse"-Leiste. Ihre Hoehe misst
+       blocks/_cart-summary.liquid (105 px bei 390 px, 124 px bei 320 px);
+       105 px gilt nur, solange das Skript noch nicht gemessen hat. */
     html:has(.tp-cart-kasse) #shopify-pc__banner.shopify-pc__banner__dialog {
-      bottom: 108px !important;
+      bottom: calc(var(--tp-cart-kasse-hoehe, 105px) + 3px) !important;
+    }
+
+    /* Kontaktleiste "Anrufen / WhatsApp / Anfrage" (#tp-sticky, 53 px hoch,
+       sections/tp-sticky-kontakt.liquid): erscheint nach 600 px Scrollen auf
+       Startseite, Kategorien, Ratgeber und Serviceseiten und lag sonst ganz
+       unter dem Banner. Auf Produkt-, Warenkorb- und Suchseite gibt es sie nicht,
+       die drei Leisten stehen also nie gleichzeitig. */
+    html:has(.tp-sticky--show) #shopify-pc__banner.shopify-pc__banner__dialog {
+      bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
     }
 
     /* Produktseite: ueber der Kaufleiste (71 px), sobald sie eingeblendet ist */

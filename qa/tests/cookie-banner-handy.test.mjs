@@ -40,8 +40,8 @@ test('Handy: fest am unteren Rand, nicht absolut und nicht oben', () => {
 
 test('Handy: Warenkorbseite und Kaufleiste bleiben frei (Banner steht darueber)', () => {
   const korb = regel(handy, "html:has(.tp-cart-kasse) #shopify-pc__banner.shopify-pc__banner__dialog");
-  const hoehe = Number(/bottom:\s*(\d+)px/.exec(korb)?.[1]);
-  assert.ok(hoehe >= 105, 'Abstand muss die Kasse-Leiste (105 px) einschliessen');
+  // Die Kasse-Leiste ist bei 320 px 124 px hoch: die gemessene Hoehe (blocks/_cart-summary.liquid) nutzen, nicht eine feste Zahl
+  assert.match(korb, /bottom:\s*calc\(var\(--tp-cart-kasse-hoehe,\s*10[5-9]px\)\s*\+\s*\d+px\)\s*!important/, 'Kasse-Leiste: gemessene Hoehe plus Luft');
   const leiste = regel(handy, "html:has(.sticky-add-to-cart__bar[data-stuck='true']) #shopify-pc__banner.shopify-pc__banner__dialog");
   assert.ok(Number(/calc\((\d+)px/.exec(leiste)?.[1]) >= 71, 'Abstand muss die Kaufleiste (71 px) einschliessen');
 });
@@ -60,4 +60,27 @@ test('Tippziele mindestens 44 px, Akzeptieren und Ablehnen exakt gleich geregelt
   const einzeln = handy.split('\n').filter((z) => /btn-(accept|decline)/.test(z) && !/btn-accept,|btn-decline\s*\{/.test(z));
   assert.deepEqual(einzeln, [], 'Akzeptieren und Ablehnen nur gemeinsam gestalten');
   assert.ok(!/display:\s*none|visibility:\s*hidden|opacity:\s*0/.test(handy), 'kein Knopf darf versteckt werden');
+});
+
+test('Handy: Kontaktleiste (#tp-sticky, 53 px) bleibt frei, sobald sie eingeblendet ist', () => {
+  const r = regel(handy, 'html:has(.tp-sticky--show) #shopify-pc__banner.shopify-pc__banner__dialog');
+  const m = /bottom:\s*calc\((\d+)px/.exec(r);
+  assert.ok(m && Number(m[1]) >= 53, 'Abstand muss die Kontaktleiste (4 + 44 + 4 + 1 px Rand) einschliessen');
+  assert.match(r, /!important/);
+  assert.match(r, /safe-area-inset-bottom/);
+});
+
+test('Alle unten festen Leisten des Themes sind beim Banner erfasst', () => {
+  const lies = (d) => fs.readFileSync(path.join(root, d), 'utf8');
+  // 1. Kontaktleiste: fest unten bis 767 px -> Regel oben
+  assert.match(lies('sections/tp-sticky-kontakt.liquid'), /\.tp-sticky \{ position: fixed;[^}]*bottom: 0/);
+  // 2. Kaufleiste der Produktseite, 3. Kasse im Warenkorb -> Regeln oben
+  assert.match(lies('sections/product-information.liquid'), /\.sticky-add-to-cart__bar \{\s*position: fixed;\s*inset: auto 0 0/);
+  assert.match(lies('blocks/_cart-summary.liquid'), /\.cart-page__summary \.tp-cart-kasse \{\s*position: fixed;[^}]*bottom: 0/);
+  for (const sel of ['.tp-sticky--show', '.sticky-add-to-cart__bar', '.tp-cart-kasse']) assert.ok(handy.includes(sel), `Banner kennt ${sel} nicht`);
+  // 4. Nach-oben-Knopf: unter 768 px gar nicht da (der Banner steht nur bis 480 px unten)
+  assert.match(lies('snippets/tp-nach-oben.liquid'), /@media \(max-width: 767px\) \{\s*\.tp-nach-oben \{ display: none; \}/);
+  // 5. Boden-Finder-Fusszeile (.tp-bf-fuss): klebt nur innerhalb des Vollbild-Dialogs, der per showModal in der obersten Ebene liegt
+  assert.match(lies('assets/tp-boden-finder.js'), /\.showModal\(\)/);
+  assert.match(lies('assets/tp-boden-finder.css'), /\.tp-bf-fuss \{\s*position: sticky; bottom: 0/);
 });
