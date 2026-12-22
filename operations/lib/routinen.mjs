@@ -2,7 +2,7 @@
  * Mac-Dienst fuer die Routinelaeufe (Inhaber 2026-10-26): was frueher als geplante
  * Aufgabe der Claude-App lief und dort bei jedem Start rund 105k Tokens Kontext kostete,
  * laeuft jetzt per launchd. Ein Skript prueft zuerst ohne KI, Claude startet nur bei
- * echter Arbeit - per `claude -p` mit Abo-Anmeldung, Sonnet und fester Werkzeugliste.
+ * echter Arbeit - per `claude -p` mit Abo-Anmeldung, Opus und fester Werkzeugliste.
  *
  * Hier steht nur Logik ohne Seiteneffekte nach aussen (Zeitfenster, Vorpruefung,
  * Werkzeuglisten, Prompt-Kopf, Statusdateien, Sperre, Datenstand); die Laeufe selbst stehen
@@ -475,7 +475,7 @@ export function wacheEinstellungen(lauf, { privat, dienst, node = process.execPa
  * Argumente fuer `claude -p`. Der Prompt kommt als letztes Argument (nach `--`), damit ein
  * Auftragstext, der mit "-" beginnt, nie als Option gelesen wird.
  */
-export function claudeArgumente(lauf, { dienst, arbeit, privat, prompt, modell = 'sonnet', effort = 'medium', node, skript, mcpGesperrt = [] }) {
+export function claudeArgumente(lauf, { dienst, arbeit, privat, prompt, modell = 'opus', effort = 'medium', node, skript, mcpGesperrt = [] }) {
   const def = LAEUFE[lauf];
   const ctx = { dienst, arbeit, privat };
   return [
