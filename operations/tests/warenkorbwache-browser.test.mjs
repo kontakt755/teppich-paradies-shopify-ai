@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { resolveBrowserExecutable } from '../../qa/browser-resolver.mjs';
-import { erzeugeFahrer, setzeElementZeit } from '../lib/warenkorbwache-browser.mjs';
+import { erzeugeFahrer, leereKorb, setzeElementZeit } from '../lib/warenkorbwache-browser.mjs';
 import { WEGE, pruefeWarenkorb } from '../lib/warenkorbwache.mjs';
 import { startShop } from './hilfen/falscher-shop.mjs';
 
@@ -251,4 +251,23 @@ test('Skript: Probelauf (--trocken) fuehrt den Weg aus und schreibt keinen Stand
     await new Promise(r => shop.server.close(r));
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('Korb leeren: Ein Seitenwechsel waehrend des Abrufs (Musterseite geht zum Warenkorb) wird einmal wiederholt, eine Sperre nicht', async () => {
+  const seite = antworten => ({
+    abrufe: 0,
+    async evaluate() { const a = antworten[this.abrufe++]; if (a instanceof Error) throw a; return a; },
+    async waitForLoadState() {},
+  });
+  const leer = { status: 200, kopf: {}, text: '{"item_count":0}' };
+  const wechsel = new Error('Execution context was destroyed, most likely because of a navigation');
+  const a = seite([wechsel, leer]);
+  assert.equal(await leereKorb(a), true);
+  assert.equal(a.abrufe, 2);
+  const b = seite([{ status: 429, kopf: {}, text: 'Too many requests' }, leer]);
+  assert.equal(await leereKorb(b), false);
+  assert.equal(b.abrufe, 1, 'nach einer Sperre kein zweiter Abruf');
+  const c = seite([wechsel, wechsel, leer]);
+  assert.equal(await leereKorb(c), false);
+  assert.equal(c.abrufe, 2);
 });
