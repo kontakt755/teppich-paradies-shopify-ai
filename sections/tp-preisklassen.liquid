@@ -1,6 +1,20 @@
 {{ 'tp-preisklassen.css' | asset_url | stylesheet_tag }}
 {{ 'tp-dropdown.css' | asset_url | stylesheet_tag }}
-<script src="{{ 'tp-unterkategorien-leiste.js' | asset_url }}" defer="defer"></script>
+{%- comment -%}
+  Skript fuer das Handy-Dropdown nur nachladen, wenn die Seite es nicht schon
+  einbindet (die Unterkategorien-Leiste im Kopf der Kategorie steht davor und
+  laedt es selbst; Sections teilen keine Liquid-Variablen, deshalb die Pruefung
+  im Browser). Ohne JavaScript bleibt die Liste ohnehin offen.
+{%- endcomment -%}
+<script>
+  (function (src) {
+    if (document.querySelector('script[src*="/tp-unterkategorien-leiste.js"]')) return;
+    var s = document.createElement('script');
+    s.src = src;
+    s.defer = true;
+    document.head.appendChild(s);
+  })({{ 'tp-unterkategorien-leiste.js' | asset_url | json }});
+</script>
 {%- comment -%}
   Preisklassen fuer Teppichboden (Inhaber 2026-11-04): fuenf Kacheln direkt
   unter dem Kopf der Kategorie, damit Kunden zuerst ihr Budget waehlen und
