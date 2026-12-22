@@ -1,0 +1,75 @@
+{
+  "id": "RAT-TB-039",
+  "handle": "teppichboden-homeoffice-buerostuhl",
+  "title": "Teppichboden im Homeoffice: Bürostuhl, Rollen und Verlegung",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "teppichboden/auswahl",
+  "parent": "ratgeber-teppichboden",
+  "intent": "kaufberatung",
+  "frage": "Welcher Teppichboden eignet sich fürs Homeoffice mit Bürostuhl?",
+  "begriff": "teppichboden bürostuhl",
+  "nebenfragen": [
+    "Was bedeutet stuhlrollengeeignet bei Teppichboden?",
+    "Welche Rollen gehören auf Teppichboden, Typ H oder Typ W?",
+    "Teppichboden im Arbeitszimmer kleben oder lose verlegen?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "teppichfliesen-im-buero",
+    "teppichboden-verlegen-lose-fixieren-oder-kleben",
+    "welcher-teppichboden-fuer-welchen-raum"
+  ],
+  "naechster_schritt": "teppichboden-richtig-ausmessen",
+  "lexikon": [
+    "nutzungsklasse",
+    "florhoehe"
+  ],
+  "quellen": [
+    {
+      "art": "fachquelle",
+      "titel": "Baunetz Wissen Boden: Stuhlrolleneignung (Rollen nach DIN EN 12529)",
+      "url": "https://www.baunetzwissen.de/boden/fachwissen/glossar-a-z/stuhlrolleneignung-953155"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Baunetz Wissen Boden: Einsatzbereiche textiler Beläge (EN 1307, Klassen Wohn-/Objektbereich)",
+      "url": "https://www.baunetzwissen.de/boden/fachwissen/textile-bodenbelaege/einsatzbereiche-von-textilen-belaegen-959259"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Technische Daten der Teppichboeden im Shop",
+      "url": "/collections/teppichboden-kurzflor"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-22",
+    "grund": "Normangaben und Herstellerhinweise zur Stuhlrolleneignung koennen sich aendern"
+  },
+  "expert_input": [],
+  "excerpt": "Stuhlrollengeeignet, vollflächig verklebt, harte Rollen: worauf es bei Teppichboden im Homeoffice mit Bürostuhl ankommt.",
+  "seo": {
+    "title": "Teppichboden Bürostuhl: stuhlrollengeeignet, Rollen Typ H",
+    "description": "Teppichboden im Homeoffice: was stuhlrollengeeignet heißt, welche Rollen (Typ H) auf Teppich gehören, wie Sie verlegen und was bei fehlender Eignung hilft."
+  },
+  "metafields": {
+    "kurzantwort": "Unter einem Bürostuhl eignet sich nur Teppichboden mit der Angabe „stuhlrollengeeignet“ in den technischen Daten, am besten vollflächig verklebt. Auf Teppichboden gehören harte Rollen (Typ H nach DIN EN 12529). Fehlt die Eignung, hilft eine Schutzmatte.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "rechner"
+    ],
+    "kollektion": "teppichboden-kurzflor",
+    "zubehoer_kollektion": "",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}
