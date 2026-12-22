@@ -328,6 +328,14 @@
   {%- assign tp_ab_lz_datum = false -%}
   {%- if tp_ab_lz_klein contains 'werktag' -%}{%- assign tp_ab_lz_datum = true -%}{%- endif -%}
   {%- if product.tags contains 'auslauf' -%}{%- assign tp_ab_lz_datum = false -%}{%- endif -%}
+  {%- comment -%}
+    Kopf der Vorlage einfassung: eine kurze Zeile. Zusaetze in Klammern oder nach dem
+    Komma ("(Zuschnitt und Kettelung), Lieferung vor Weihnachten ...") stehen
+    ungekuerzt im Preiskasten beim Kaufknopf.
+  {%- endcomment -%}
+  {%- if kopf and product.template_suffix == 'einfassung' and tp_ab_lz_datum == false -%}
+    {%- assign tp_ab_lieferzeit = tp_ab_lieferzeit | split: ' (' | first | split: ', ' | first | strip -%}
+  {%- endif -%}
   {%- capture tp_ab_lz_pause -%}{%- render 'tp-lieferpause', product: product, ausgabe: 'attr' -%}{%- endcapture -%}
   {%- if kopf and tp_ab_lieferzeit != blank -%}
     <span class="tp-ab-preis__lieferzeit">
@@ -380,7 +388,7 @@
         <s class="tp-ab-preis__alt"><span class="visually-hidden">statt </span>{{ tp_ab_m2_alt_cent | money_without_currency | remove: ',00' }}&nbsp;€/m²</s>
       {%- endif -%}
     </span>
-    <span class="tp-ab-preis__grund"><span class="tp-ab-preis__inkl">{% if tp_ab_raummass %}inkl. Zuschnitt, ohne Kettelung{% else %}inkl. {{ tp_ab_kante_wort }} rundum{% endif %}</span>{% if kopf %} · Endpreis nach Ihrem Maß im Konfigurator{% endif %}</span>
+    <span class="tp-ab-preis__grund"><span class="tp-ab-preis__inkl">{% if tp_ab_raummass %}inkl. Zuschnitt, ohne Kettelung{% else %}inkl. {{ tp_ab_kante_wort }} rundum{% endif %}</span></span>
     {{- tp_ab_lieferzeit_zeile -}}
   </span>
 {%- elsif tp_ab_belegt and tp_ab_cent > 0 -%}

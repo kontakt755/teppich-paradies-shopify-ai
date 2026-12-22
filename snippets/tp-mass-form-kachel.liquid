@@ -3,6 +3,7 @@
   Name der Form.
 
   @param {string} form - Schluessel aus snippets/tp-mass-formen
+  @param {boolean} [kurz] - kurzer Name fuer die einzeilige Formwahl (Vorlage einfassung)
 {%- enddoc -%}
 {%- liquid
   case form
@@ -51,4 +52,5 @@
     {%- when 'skizze' -%}<path d="M6 21 C10 8, 16 24, 21 12 S31 6, 34 18"/><path d="M29 4 l5 5 -11 11 -6 1 1 -6 z"/>
   {%- endcase -%}
 </svg>
+{%- if kurz and form == 'organisch' -%}{%- assign tmfk_name = 'Organisch' -%}{%- endif -%}
 <span>{{ tmfk_name }}</span>
