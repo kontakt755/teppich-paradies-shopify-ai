@@ -54,6 +54,9 @@
   assign tp_dl_count = 0
   if parent_link.type == 'collection_link'
     assign tp_dl_count = parent_link.object.all_products_count
+    if parent_link.object.handle == 'reste-sonderposten'
+      assign tp_dl_count = 0
+    endif
   endif
 -%}
 

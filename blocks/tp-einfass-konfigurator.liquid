@@ -285,7 +285,8 @@
     # Schrittnummern stehen schon im HTML richtig (ohne Farbwahl beginnt die
     # Zaehlung bei 1); das Skript zaehlt nur noch nach, wenn ein Schritt wegfaellt.
     assign tp_ek_nr_form = 2
-    if product.has_only_default_variant
+    # Matten waehlen Ausfuehrung/Staerke im normalen Variantenfeld ohne Nummer.
+    if product.has_only_default_variant or product.template_suffix == 'matte-nach-mass'
       assign tp_ek_nr_form = 1
     endif
     assign tp_ek_nr_masse = tp_ek_nr_form
@@ -668,7 +669,7 @@
         "wort": {{ tp_ek_wort | json }},
         "mindestpreis_cent": {{ tp_ek_mindest_cent | json }},
         "uvp_m2_cent": {{ tp_ek_uvp_m2_cent | json }},
-        "erster_schritt": {% if product.has_only_default_variant %}1{% else %}2{% endif %},
+        "erster_schritt": {{ tp_ek_nr_form | json }},
         {%- comment -%} Preis je 0,01 lfm Kante, Rollenbreiten in cm {%- endcomment -%}
         "kettel": {% if tp_ek_kettel_v %}{ "id": {{ tp_ek_kettel_v.id | json }}, "price": {{ tp_ek_kettel_v.price | json }} }{% else %}null{% endif %},
         "kettel_service_failed": {{ tp_ek_kettel_service_failed | json }},

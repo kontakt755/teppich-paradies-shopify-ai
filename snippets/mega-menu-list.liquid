@@ -211,7 +211,7 @@
         endif
         if tp_card_sub == blank and link.type == 'collection_link'
           capture tp_card_sub
-            render 'tp-produktzahl', anzahl: link.object.all_products_count
+            render 'tp-produktzahl', anzahl: link.object.all_products_count, handle: link.object.handle
           endcapture
         endif
         if tp_card_sub == blank and link.title == 'Kontakt'

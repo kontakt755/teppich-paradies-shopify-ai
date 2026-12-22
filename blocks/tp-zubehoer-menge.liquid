@@ -81,6 +81,12 @@
     endif
   endfor
 
+  # Laeuferstangen kauft man je Stufe, nicht nach Gesamtlaenge: die Laenge ist
+  # die Breite des Laeufers. "Benoetigte Meter" ergaebe eine falsche Stueckzahl.
+  if tp_zm_product.type == 'Läuferstangen'
+    assign tp_zm_len_pos = 0
+  endif
+
   for tp_zm_v in tp_zm_product.variants
     # "qm" ist dieselbe Einheit wie m2, nur anders geschrieben. Genau eine
     # Variante im Shop nutzt sie (UZIN U 3000 "Set - 125 qm, 16 kg"), und die
@@ -406,9 +412,15 @@
           const info = this.map[this.variantId()];
           const menge = parseFloat(String(this.input.value).replace(',', '.'));
           // Messung (snippets/tp-funnel-events.liquid): gilt nur fuer die hier eingetragene Menge.
+          const vorher = this.dataset.tpMenge;
           delete this.dataset.tpMenge;
           if (!info || !(menge > 0)) {
-            this.result.textContent = '';
+            // Ohne gueltige Eingabe darf die zuvor eingetragene Menge nicht stehen
+            // bleiben. Eine von Hand geaenderte Menge bleibt unberuehrt.
+            const feld = this.quantityInput();
+            if (vorher && feld && String(feld.value) === vorher) this.setQuantity(1);
+            this.result.textContent = info && String(this.input.value).trim()
+              ? 'Bitte eine Zahl größer als 0 eingeben.' : '';
             return;
           }
 

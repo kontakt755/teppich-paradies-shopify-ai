@@ -108,6 +108,9 @@
     assign tp_ms_count = 0
     if parent_link.type == 'collection_link'
       assign tp_ms_count = parent_link.object.all_products_count
+      if parent_link.object.handle == 'reste-sonderposten'
+        assign tp_ms_count = 0
+      endif
     endif
   -%}
   <a class="tp-dn-cta" href="{{ tp_ms_cta_url }}">
@@ -161,7 +164,7 @@
           <span class="tp-dn-kachel__body">
             <span class="tp-dn-kachel__title">{%- render 'tp-menu-label', link: c -%}</span>
             {%- if c_count > 0 -%}
-              <span class="tp-dn-kachel__count">{%- render 'tp-produktzahl', anzahl: c_count -%}</span>
+              <span class="tp-dn-kachel__count">{%- render 'tp-produktzahl', anzahl: c_count, handle: c.object.handle -%}</span>
             {%- endif -%}
           </span>
         </a>
@@ -200,7 +203,7 @@
           endif
           if c_sub == blank and c.type == 'collection_link'
             capture c_sub
-              render 'tp-produktzahl', anzahl: c.object.all_products_count
+              render 'tp-produktzahl', anzahl: c.object.all_products_count, handle: c.object.handle
             endcapture
           endif
           capture c_img

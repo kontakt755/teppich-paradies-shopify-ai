@@ -550,6 +550,11 @@
     if collection.handle == 'vendors' or collection.handle == 'types' or collection.handle == 'all' or request.path == '/collections/all' or request.path == '/collections/vendors' or request.path == '/collections/types'
       assign tp_shopify_sammel = true
     endif
+    # Leere Seite "Angebote" (nur zwischen Aktionen): nicht indexieren, sobald
+    # wieder Artikel drin sind, von selbst wieder ja (Pruefung 2026-12-22)
+    if collection.handle == 'angebote' and collection.all_products_count == 0
+      assign tp_shopify_sammel = true
+    endif
   -%}
   {%- if tp_shopify_sammel or tp_noindex_handles contains collection.handle or current_tags != blank -%}
     <meta
