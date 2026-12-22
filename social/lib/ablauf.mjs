@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { erkenntnisse, lernstand as berechneLernstand, punkte, vereinheitliche } from './auswertung.mjs';
-import { quellBilder } from './doppelungen.mjs';
+import { BILD_RUHE_TAGE, quellBilder, SZENEN_RUHE_TAGE } from './doppelungen.mjs';
 import { medienZuBeitrag, pruefe } from './freigabe.mjs';
 import { metaBereit, metaKonfig } from './konfig.mjs';
 import { erstelleClient, veroeffentliche } from './meta.mjs';
@@ -172,7 +172,7 @@ export function planeOffene(db, { jetzt = new Date(), dir = socialDir() } = {}) 
   const mitInhalt = b => {
     const i = db.inhalt(b.inhalt_id);
     // inhalt und bilder: dasselbe Quellbild kommt aus verschiedenen Inhalten hoechstens einmal in 14 Tagen.
-    return { id: b.id, format: b.format, typ: i.typ, quelle: i.quelle, punkte: i.punkte, erstellt: b.erstellt, geplantAm: b.geplant_am, inhalt: b.inhalt_id, bilder: quellBilder(b, i, db.medien(b.inhalt_id)) };
+    return { id: b.id, format: b.format, vorlage: b.vorlage, typ: i.typ, quelle: i.quelle, punkte: i.punkte, erstellt: b.erstellt, geplantAm: b.geplant_am, inhalt: b.inhalt_id, bilder: quellBilder(b, i, db.medien(b.inhalt_id)) };
   };
   const roh = db.beitraege({ status: BEITRAG_STATUS.FREIGABE });
   // Zurueckgeholtes und Gesperrtes bekommt keinen neuen Termin - das entscheidet ein Mensch.
@@ -180,8 +180,8 @@ export function planeOffene(db, { jetzt = new Date(), dir = socialDir() } = {}) 
   const entwuerfe = roh.map(mitInhalt);
   const offen = entwuerfe.filter(b => (!b.geplantAm || new Date(b.geplantAm) <= jetzt) && !gehalten.has(b.id));
   // Auch was schon erschienen ist, belegt seinen Tag und zaehlt fuer die Woche -
-  // sonst plant der Planer ein zweites Angebot in dieselbe Woche. 14 Tage zurueck wegen der Bildruhe.
-  const erschienen = db.veroeffentlichtSeit(new Date(jetzt.getTime() - 14 * 24 * STUNDE)).map(b => ({ ...mitInhalt(b), geplantAm: b.veroeffentlicht_am }));
+  // sonst plant der Planer ein zweites Angebot in dieselbe Woche. So weit zurueck, wie dieselbe Szene ruht.
+  const erschienen = db.veroeffentlichtSeit(new Date(jetzt.getTime() - Math.max(BILD_RUHE_TAGE, SZENEN_RUHE_TAGE) * 24 * STUNDE)).map(b => ({ ...mitInhalt(b), geplantAm: b.veroeffentlicht_am }));
   const belegt = [
     ...db.beitraege({ status: [BEITRAG_STATUS.GEPLANT, BEITRAG_STATUS.IN_ARBEIT] }).map(mitInhalt),
     ...entwuerfe.filter(b => !offen.includes(b) && !gehalten.has(b.id)),
@@ -243,7 +243,7 @@ function texteFuer(beitrag) {
  *   - Hoechstens ein Feed-Beitrag je Lauf; was laenger als 36 Stunden
  *     ueberfaellig ist, geht zurueck in die Freigabe.
  */
-export async function veroeffentlicheFaellige(db, { env = process.env, jetzt = new Date(), trocken = false, dir = socialDir(), client = null, melde = () => {}, holen = globalThis.fetch, shopPauseMs = LIVE_REGELN.pauseMs } = {}) {
+export async function veroeffentlicheFaellige(db, { env = process.env, jetzt = new Date(), trocken = false, dir = socialDir(), client = null, melde = () => {}, holen = globalThis.fetch, shopPauseMs = LIVE_REGELN.pauseMs, raumpreisQuellen = {} } = {}) {
   const meta = client ? { client, bereit: true } : clientAus(env, { trocken, protokoll: melde });
   const bericht = { faellig: 0, veroeffentlicht: [], fehler: [], zurueck: [], uebersprungen: [], wartet: [], trocken };
   const shopCache = new Map();   // ein Abruf je Produkt und Lauf
@@ -301,7 +301,7 @@ export async function veroeffentlicheFaellige(db, { env = process.env, jetzt = n
       if (bleibend.length && !trocken) db.inhaltAendern(inhalt.id, { daten: { ...inhalt.daten, liveFehler: bleibend.join(' · ') } });
     } else if (!sperren.length && produktHandles(inhalt).length) {
       // Story, Feed, Karussell mit Produkt: noch im Shop, kein Auslauf, Preis im Bild wie im Shop?
-      const live = await pruefeBeitragLive({ beitrag, inhalt }, { holen, cache: shopCache, pauseMs: shopPauseMs });
+      const live = await pruefeBeitragLive({ beitrag, inhalt }, { holen, cache: shopCache, pauseMs: shopPauseMs, jetzt, raumpreisQuellen });
       sperren.push(...live.sperren.map(s => `Live-Prüfung: ${s}`));
       warten = live.warten;
     }
