@@ -1223,6 +1223,67 @@ window.tpRwcInit = function (tpRcCfg) {
     bahnenHint.appendChild(eins);
   }
 
+  // w-761: haeufige Laengen zum Antippen, mit Gesamtpreis. Nur Anzeige und
+  // Eingabehilfe: Der Tipp schreibt die Laenge ins Feld, den Warenkorb-Preis
+  // rechnet weiter der Rechner. Preis = Teppichboden wie in der Preisbox
+  // (gleiche Menge, gleicher Satz, Aktion je Einheit abgerundet); Zubehoer
+  // steht nur in der Summe der Preisbox. Ohne Preis (nicht lieferbar,
+  // Angebotsware, Restzuschnitt) und ausserhalb Mindest-/Hoechstlaenge gibt
+  // es keine Chips. Die Knoepfe bleiben bestehen und werden nur umgeschrieben,
+  // damit der Tastaturfokus nach dem Tipp nicht verloren geht.
+  var schnellBox = root.querySelector('[data-laengen-schnell]');
+  var SCHNELL_CM = [300, 400, 500, 600];
+  var schnellChips = [];
+  function schnellPreis(w, raum, cm) {
+    var preis = root.tpRwcPreis(raum ? 'raum' : 'meter', w, cm);
+    if (!(preis > 0)) return 0;
+    if (aktionProzent > 0) {
+      var qty = cmExact ? roundedHundredthsQty(w, cm) : Math.ceil((w * cm) / 10000);
+      preis -= Math.round(qty * aktionAbzugJe(Math.round(parseFloat(target.price)))) / 100;
+    }
+    return Math.round(preis * 100) / 100;
+  }
+  function baueSchnellChips() {
+    SCHNELL_CM.forEach(function (cm) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tp-rwc-schnell__chip';
+      var l = document.createElement('span');
+      l.className = 'tp-rwc-schnell__laenge';
+      l.textContent = (cm / 100).toLocaleString('de-DE') + '\u00a0m';
+      var pr = document.createElement('span');
+      pr.className = 'tp-rwc-schnell__preis';
+      b.appendChild(l);
+      b.appendChild(pr);
+      b.addEventListener('click', function () {
+        lengthInput.value = String(cm);
+        lengthInput.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      schnellBox.appendChild(b);
+      schnellChips.push({ cm: cm, el: b, preis: pr });
+    });
+  }
+  function updateSchnell(w, raum, wErr) {
+    if (!schnellBox) return;
+    if (!schnellChips.length) baueSchnellChips();
+    var minCm = Math.max(100, MIN_BESTELL_CM || 0);
+    var offen = !(w > 0) || !!wErr || lengthInput.readOnly || lengthInput.disabled ||
+      !target || !target.available || target.quote_only || target.rest_raum;
+    var aktuell = getEffectiveLengthCm();
+    var gesetzt = 0;
+    schnellChips.forEach(function (c) {
+      var preis = (offen || c.cm < minCm || c.cm > MAX_LENGTH_CM) ? 0 : schnellPreis(w, raum, c.cm);
+      c.el.hidden = !(preis > 0);
+      if (!(preis > 0)) return;
+      var text = fmt(preis) + '\u00a0€';
+      c.preis.textContent = text;
+      c.el.setAttribute('aria-pressed', aktuell === c.cm ? 'true' : 'false');
+      c.el.setAttribute('aria-label', (c.cm / 100).toLocaleString('de-DE') + ' Meter Länge, ' + text.replace('\u00a0', ' ') + ' Teppichboden');
+      gesetzt++;
+    });
+    schnellBox.hidden = gesetzt === 0;
+  }
+
   function calculate() {
     // Die Freigabe fuer ein zweites Stueck desselben Masses gilt nur, solange
     // der Hinweis dazu steht - jede neue Eingabe fragt wieder nach.
@@ -1322,6 +1383,7 @@ window.tpRwcInit = function (tpRcCfg) {
     }
     updateEinfassChips();
     updateMuster();
+    updateSchnell(w, raum, wErr);
 
     if (blocked) {
       errStock.hidden = true;

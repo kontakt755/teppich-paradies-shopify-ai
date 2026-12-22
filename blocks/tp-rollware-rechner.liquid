@@ -338,6 +338,15 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-art input:disabled + .tp-rwc-art-card { display: none; }
 
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-note-tipp { padding: 8px 10px; border-radius: var(--tp-r-knopf, 8px); background: var(--tp-rwc-material); font-size: var(--tp-fs-sm); line-height: 1.45; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-schnell { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-schnell[hidden] { display: none; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-schnell__chip { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 52px; min-width: 44px; box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--tp-rwc-feld); border-radius: var(--tp-r-knopf, 8px); background: var(--tp-rwc-surface); color: var(--tp-ink, #1d1a17); font: inherit; text-align: left; cursor: pointer; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-schnell__chip[hidden] { display: none; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-schnell__chip:focus-visible { outline: 2px solid var(--tp-ink, #1d1a17); outline-offset: 2px; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-schnell__chip[aria-pressed="true"] { border-color: var(--tp-ink, #1d1a17); box-shadow: inset 0 0 0 1px var(--tp-ink, #1d1a17); }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-schnell__laenge { font-size: var(--tp-fs-md); font-weight: 600; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-schnell__preis { font-size: var(--tp-fs-sm); color: #595959; }
+  @media (min-width: 750px) { .tp-rwc-{{ tp_rc_id }} .tp-rwc-schnell { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-linkbtn {
     display: inline;
     padding: 0;
@@ -883,6 +892,8 @@
           data-length-input>
         <span class="tp-rwc-unit" data-mass-unit>cm</span>
       </div>
+      {%- comment -%} w-761: haeufige Laengen mit Gesamtpreis, befuellt von assets/tp-rollware-rechner.js (updateSchnell) {%- endcomment -%}
+      <div class="tp-rwc-schnell" role="group" aria-label="Häufige Längen mit Gesamtpreis für den Teppichboden" data-laengen-schnell hidden></div>
       <p class="tp-rwc-note tp-rwc-gegen" id="tp-rwc-len-echo-{{ tp_rc_id }}" data-length-echo hidden></p>
       {%- comment -%}
         Shop Next Level, Paket 7: Klick auf den Kaufknopf ohne Laenge. Die
