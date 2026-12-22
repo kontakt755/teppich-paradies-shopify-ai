@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { privatDir } from '../lib/routinen.mjs';
 import { lesePostfach } from '../lib/nachfass-versand.mjs';
 import { leseLadenZugang, ladenPostfachPfad } from '../lib/laden-mails.mjs';
-import { vergleiche, erwartetAusGmail, erwartetAusGmailLieferanten, angekommenAusLaden, berichtText, STANDARD_TAGE } from '../lib/zustellung-abgleich.mjs';
+import { vergleiche, erwartetAusGmail, erwartetAusGmailLieferanten, angekommenAusLaden, berichtText, mitEinemNeuversuch, STANDARD_TAGE } from '../lib/zustellung-abgleich.mjs';
 
 export function argumente(argv) {
   const a = { tage: STANDARD_TAGE, json: false, lieferanten: false, domains: [], ohne: [] };
@@ -57,12 +57,13 @@ export async function main(argv = process.argv.slice(2)) {
         domainsOhne = [...domainsOhne, ...nurText(datei?.ohne)];
       } catch { /* Datei ist optional */ }
     }
-    const [gm, postfach] = await Promise.all([
+    // Beide Abrufe lesen nur; bei Zeitlimit oder Verbindungsabbruch einmal neu statt den Lauf rot zu beenden.
+    const [gm, postfach] = await mitEinemNeuversuch(() => Promise.all([
       a.lieferanten
         ? erwartetAusGmailLieferanten(gmail.zugang, { tage: a.tage, domainsExtra, domainsOhne })
         : erwartetAusGmail(gmail.zugang, { tage: a.tage }).then(erwartet => ({ erwartet })),
       angekommenAusLaden(laden.zugang, { tage: a.tage }),
-    ]);
+    ]), { melde: e => console.error(`Abruf gestoert, zweiter Versuch: ${String(e?.message || e).slice(0, 120)}`) });
     erg = vergleiche({ erwartet: gm.erwartet, angekommen: postfach.ids, kopien: postfach.kopien });
     if (gm.domains) erg.domains = gm.domains;
   } catch (e) {
