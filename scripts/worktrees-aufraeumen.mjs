@@ -33,6 +33,8 @@
 //   - kein LaunchAgent verweist hinein: der Betriebs-Checkout (~/tp-dashboard)
 //     wuerde sonst entfernt, sobald sein Branch in main steckt und gerade kein
 //     Dienst laeuft (zeitgesteuerte Jobs wie die Sicherung um 22:30).
+// Der Statuslauf nutzt --no-optional-locks: ein normales `git status` schreibt den Index neu und
+// wuerde die Ruhezeit (index-mtime) jeder geprueften Kopie selbst auf "jetzt" setzen.
 // Der Branch bleibt bestehen; zurueckholen mit `git worktree add <pfad> <branch>`.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -227,10 +229,24 @@ function launchAgents() {
   } catch { return null; }
 }
 
+/**
+ * Jungste Aenderungszeit (ms) der Git-Dateien einer Kopie. Ursache fuer "unbekannt": Kopien ohne
+ * Reflog (`logs/HEAD` fehlt, z. B. von der Desktop-App angelegt und seither ohne Commit/Checkout)
+ * - dort bleiben nur HEAD, index, ORIG_HEAD, FETCH_HEAD und der Kopie-Ordner selbst.
+ * `mtime(pfad)` liefert ms oder null; Quellen ohne Zeit zaehlen nicht, ohne jede Zeit: null (Kopie bleibt).
+ */
+export function aktivitaetAus(gitdir, ordner, mtime) {
+  const zeiten = [
+    ...['logs/HEAD', 'HEAD', 'index', 'ORIG_HEAD', 'FETCH_HEAD'].map((d) => mtime(path.join(gitdir, d))),
+    mtime(ordner),
+  ].filter((t) => Number.isFinite(t));
+  return zeiten.length ? Math.max(...zeiten) : null;
+}
+
 function letzteAktivitaet(pfad) {
   try {
     const gitdir = git(['rev-parse', '--path-format=absolute', '--git-dir'], pfad).trim();
-    return fs.statSync(path.join(gitdir, 'logs', 'HEAD')).mtimeMs;
+    return aktivitaetAus(gitdir, pfad, (p) => { try { return fs.statSync(p).mtimeMs; } catch { return null; } });
   } catch { return null; }
 }
 
@@ -299,7 +315,7 @@ function main() {
     if (!fs.existsSync(w.pfad)) { bleibt.push([w, 'Ordner fehlt (git worktree prune)']); continue; }
     const durch = erledigtDurch(w, haupt, prsGemergt);
     const gemergt = durch !== null;
-    const status = gemergt ? git(['status', '--porcelain', '--ignored'], w.pfad).split('\n').filter(Boolean) : [];
+    const status = gemergt ? git(['--no-optional-locks', 'status', '--porcelain', '--ignored'], w.pfad).split('\n').filter(Boolean) : [];
     const { geaendert, ignoriert, regenerierbar, sichern } = statusAuswerten(status, { kennt: versionierteQuellen(w.pfad, haupt), dateienIn: (o) => dateienIn(w.pfad, o), gleichWieHaupt: (d) => dateiGleich(path.join(w.pfad, d), path.join(haupt, d)) });
     const g = grund(w, { haupt, eigene, gemergt, geaendert, ignoriert, letzteAktivitaet: letzteAktivitaet(w.pfad), prozessCwds, dienste, jetzt });
     (g ? bleibt : weg).push([w, g, { regenerierbar, sichern, durch }]);

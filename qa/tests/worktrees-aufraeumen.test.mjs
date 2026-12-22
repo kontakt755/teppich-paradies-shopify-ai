@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { worktrees, grund, dienstPfade, inMainEnthalten, inhaltAufMain, gemergtePrs, erledigtDurch, ableitbar, statusAuswerten, dateienIn, versionierteQuellen, sichereProtokolle, sicherungsOrdner, dateiGleich } from '../../scripts/worktrees-aufraeumen.mjs';
+import { worktrees, grund, dienstPfade, inMainEnthalten, inhaltAufMain, aktivitaetAus, gemergtePrs, erledigtDurch, ableitbar, statusAuswerten, dateienIn, versionierteQuellen, sichereProtokolle, sicherungsOrdner, dateiGleich } from '../../scripts/worktrees-aufraeumen.mjs';
 
 const JETZT = Date.parse('2026-10-24T12:00:00Z');
 const basis = (w = {}) => ({
@@ -261,4 +261,13 @@ test('erledigtDurch: Merge-Probe erkennt Squash ueber mehrere Commits, gemergter
     assert.equal(erledigtDurch({ branch: 'offen', head: offenHead }, tmp, gemergtePrs([{ headRefName: 'offen', headRefOid: 'andere', number: 3 }]), 'main'), null, 'PR mit anderem Head zaehlt nicht');
     assert.match(erledigtDurch({ branch: 'offen', head: offenHead }, tmp, gemergtePrs([{ headRefName: 'offen', headRefOid: offenHead, number: 3 }]), 'main'), /PR #3/);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('aktivitaetAus: ohne Reflog zaehlt die juengste Zeit von HEAD/index/ORIG_HEAD/FETCH_HEAD und Ordner; ohne jede Zeit null', () => {
+  const zeiten = { '/g/HEAD': 100, '/g/index': 500, '/g/FETCH_HEAD': 300, '/k': 200 };
+  const m = (p) => zeiten[p] ?? null;
+  assert.equal(aktivitaetAus('/g', '/k', m), 500, 'kein logs/HEAD: index ist die juengste Zeit');
+  assert.equal(aktivitaetAus('/g', '/k', (p) => (p === '/g/logs/HEAD' ? 900 : m(p))), 900, 'Reflog zaehlt weiter mit');
+  assert.equal(aktivitaetAus('/g', '/k', (p) => (p === '/k' ? 700 : m(p))), 700, 'Ordner kann juenger sein');
+  assert.equal(aktivitaetAus('/g', '/k', () => null), null, 'nicht bestimmbar: Kopie bleibt');
 });
