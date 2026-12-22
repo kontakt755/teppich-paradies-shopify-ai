@@ -2,7 +2,8 @@
  * API der Ladenpost (#/post, #3427): verbindet das Laden-Postfach (operations/lib/ladenpost.mjs) mit der Kundenakte.
  * Mailinhalte werden nirgends abgelegt; im Arbeitsspeicher stehen nur die Ordnerliste, Absender und Betreff der
  * letzten Wochen und je geoeffneter Mail die Gegenadresse, damit keine Kundenadresse in einer URL landet.
- * Auf Platte (privat): Notizen und Staende (ladenpost-vorgaenge.json), Sendekennungen (ladenpost-gesendet.json).
+ * Auf Platte (privat): Notizen und Staende (ladenpost-vorgaenge.json), Sendekennungen (ladenpost-gesendet.json),
+ * Textbausteine (ladenpost-bausteine.json).
  * Gesendet, verschoben und markiert wird nur auf einen Klick; Claude schreibt nur Entwuerfe.
  */
 import { ApiError } from './dashboard-api.mjs';
@@ -11,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as post from '../operations/lib/ladenpost.mjs';
 import * as schreib from '../operations/lib/ladenpost-schreiben.mjs';
-import { VorgangFehler, leseVorgaenge, setzeVorgang, vorgaengePfad } from '../operations/lib/ladenpost-vorgaenge.mjs';
+import { VorgangFehler, leseVorgaenge, merkeAntworten, schreibeJson, setzeVorgang, vorgaengePfad } from '../operations/lib/ladenpost-vorgaenge.mjs';
 import { EntwurfFehler, entwurfAus, frageClaude, promptFuer } from '../operations/lib/ladenpost-entwurf.mjs';
 import { ladenPersonenPfad, lesePersonen } from '../operations/lib/laden.mjs';
 import { offenerPlatzhalter, tagVon, teileZitat, vorgangStand } from '../docs/ai-dashboard/lib/ladenpost.mjs';
@@ -29,6 +30,14 @@ const STAND_FRISCH_MS = 90_000;
 const HAUPT_FRISCH_MS = 10 * 60_000;
 const HAUPT_WARTEN_MS = 10_000;
 const EMPFAENGER_MAX = 10;
+const WEITER_MAX = 60;
+const VORSCHLAEGE_MAX = 400;
+const BAUSTEINE_MAX = 60;
+/**
+ * Bis wann der Bildschirm die Mails eines Kunden kennt: die neueste gezeigte, mindestens aber eine Minute vor dem Abruf.
+ * Der Abstand faengt ab, dass Mailserver nur volle Sekunden kennen und ihre Uhr abweichen kann.
+ */
+const kenntBis = (jetzt, mails) => [new Date(jetzt.getTime() - 60_000).toISOString(), ...mails.filter(m => m.am && !m.vonUns).map(m => m.am)].sort().at(-1);
 const hoechstens = (arbeit, ms) => { let uhr; return Promise.race([arbeit, new Promise((_, nein) => { uhr = setTimeout(() => nein(new Error('Zeitlimit')), ms); })]).finally(() => clearTimeout(uhr)); };
 const ANHANG_MAX = 15 * 1024 * 1024;
 const AUTOMAT = /^(?:no[-_.]?reply|do[-_.]?not[-_.]?reply|nicht[-_.]?antworten|newsletter|news|mailer-daemon|postmaster|bounces?|notifications?)\b|@(?:[a-z0-9-]+\.)*shopify(?:email)?\.com$/i;
@@ -43,6 +52,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   let hauptLauf = null;
   let hauptStand = null;
   let entwurfLaeuft = false;
+  const antwortLaeuft = new Map(); // Mail-ID -> Sendekennung, solange eine Antwort darauf rausgeht
 
   function zugang() {
     const z = leseLadenZugang(ladenPostfachPfad(dir()));
@@ -77,7 +87,19 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     const z = zugang();
     const m = await hole(() => lib.mailLesen(z, { id }, { istEigen: istEigen(z) }));
     merke(id, { gegenueber: m.gegenueber, betreff: m.betreff, vomShop: !m.gegenueber || post.SHOP_ABSENDER.test(m.gegenueber.adresse) });
-    return { ...m, postfach: z.benutzer };
+    // Bestellmail des Shops ohne Antwortadresse: die Antwort soll zum Kunden der Bestellung, nicht zum Automaten.
+    let antwortAn = m.antwortAn || [];
+    if (!antwortAn.length) try { const w = await werIst(id); if (w.akte?.ueber === 'nummer' && w.adresse) antwortAn = [w.adresse]; } catch { /* dann bleibt das Feld leer */ }
+    return { ...m, antwortAn, postfach: z.benutzer, gesehen: kenntBis(now(), [m]) };
+  }
+
+  const bausteinePfad = () => path.join(dir(), 'ladenpost-bausteine.json');
+  function leseBausteine() {
+    let t;
+    try { t = fs.readFileSync(bausteinePfad(), 'utf8'); } catch (e) { if (e?.code === 'ENOENT') return []; throw e; }
+    let d; try { d = JSON.parse(t); } catch { d = null; }
+    if (!Array.isArray(d?.bausteine)) throw new ApiError(503, 'Die Textbausteine sind nicht lesbar. Bitte dem Inhaber Bescheid geben.');
+    return d.bausteine;
   }
 
   function lieferantVon(adresse) {
@@ -162,7 +184,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     const alle = leseVorgaenge(vorgaengePfad(dir()));
     const v = Object.hasOwn(alle, adresse) ? alle[adresse] : null;
     const ereignisse = [...mails, ...[...(index?.mails || []), ...(hauptStand?.liste || [])].filter(m => m.adresse === adresse)].filter(imFenster);
-    return { stand: vorgangStand({ vorgang: v, mails: ereignisse, lieferant: Boolean(lieferant), jetzt: now() }), wer: v?.wer || null, eintraege: v?.eintraege || [] };
+    return { adresse, stand: vorgangStand({ vorgang: v, mails: ereignisse, lieferant: Boolean(lieferant), jetzt: now() }), wer: v?.wer || null, eintraege: v?.eintraege || [] };
   }
 
   function signatur() {
@@ -179,7 +201,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       const b64 = String(d?.inhalt || '');
       if (!b64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) throw new ApiError(400, 'Eine Datei konnte nicht gelesen werden. Bitte noch einmal auswählen.');
       const typ = String(d.typ || '');
-      return { name: String(d.name || 'anhang'), typ: /^(?!message\/|multipart\/)[a-z]+\/[a-z0-9.+-]+$/i.test(typ) ? typ : 'application/octet-stream', inhalt: Buffer.from(b64, 'base64') };
+      return { name: String(d.name || 'anhang'), typ, inhalt: Buffer.from(b64, 'base64') };
     });
   }
   const zitat = m => `Am ${new Date(m.am || now()).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Berlin' })} schrieb ${m.von.name || m.von.adresse}:\n${m.text.split('\n').map(x => `> ${x}`).join('\n')}`;
@@ -191,14 +213,16 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (fehlt) return fehlt;
       const z = zugang();
       if (!ordnerCache || now() - ordnerCache.am > ORDNER_FRISCH_MS) ordnerCache = { am: now(), liste: await hole(() => lib.ordnerListe(z)) };
-      return { ordner: ordnerCache.liste, personen: personen(), stand: ordnerCache.am.toISOString() };
+      let bausteine = [];
+      try { bausteine = leseBausteine(); } catch { /* Mails gehen auch ohne */ }
+      return { ordner: ordnerCache.liste, personen: personen(), bausteine, stand: ordnerCache.am.toISOString() };
     },
-    async liste({ ordner = '', q = '', versatz = 0 } = {}) {
+    async liste({ ordner = '', q = '', nach = '', ungelesen = false } = {}) {
       const fehlt = ohneZugang();
       if (fehlt) return fehlt;
       const z = zugang();
       if (q && String(q).trim().length < 3) throw new ApiError(400, 'Bitte mindestens 3 Zeichen eingeben.');
-      return { ...(await hole(() => lib.mailListe(z, { ordner, q, versatz }, { istEigen: istEigen(z) }))), stand: now().toISOString() };
+      return { ...(await hole(() => lib.mailListe(z, { ordner, q, nach, ungelesen }, { istEigen: istEigen(z) }))), stand: now().toISOString() };
     },
     mail: ({ id }) => mail(id),
     async anhang({ id, teil }) { const z = zugang(); return hole(() => lib.anhangLesen(z, { id, teil })); },
@@ -207,6 +231,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     async kunde({ id }) {
       const z = zugang();
       const { gegenueber, lieferant, akte: a, adresse: kundenMail } = await werIst(id);
+      const abruf = now();
       const bestellungen = (a?.kunde?.auftraege || []).filter(b => !b.testbestellung).slice(0, 12).map(bestellungAus);
       const hinweise = [];
       const haupt = !lieferant && kundenMail ? hauptZugang() : null;
@@ -217,10 +242,13 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       // Formular-Mails findet die Adresssuche nicht (der Kunde steht nur in der Antwortadresse), die Uebersicht schon.
       const mails = [...gefunden, ...(index?.mails || []).filter(m => m.adresse === kundenMail && !gefunden.some(g => g.id === m.id))];
       const ausHaupt = antworten.map(x => ({ am: new Date(x.am).toISOString(), vonUns: true }));
+      // Frischer als der Abgleich alle zehn Minuten: auch die Uebersicht soll es gleich wissen.
+      if (hauptStand) for (const x of ausHaupt) if (!hauptStand.liste.some(h => h.adresse === kundenMail && h.am === x.am)) hauptStand.liste.push({ adresse: kundenMail, ...x });
+      const intern = Boolean(kundenMail && istEigen(z)(kundenMail));
       const k = a?.kunde?.kunde || {};
       const echt = v => (v && v !== '–' ? v : null);
       return {
-        art: lieferant ? 'lieferant' : a ? 'kunde' : 'unbekannt',
+        art: lieferant ? 'lieferant' : intern ? 'intern' : a ? 'kunde' : 'unbekannt', gesehen: kenntBis(abruf, mails),
         name: lieferant || echt(k.name) || gegenueber?.name || kundenMail || 'Unbekannt',
         adresse: kundenMail || null, telefon: echt(k.telefon) || echt(a?.kunde?.lieferadresse?.telefon) || null,
         key: a?.kunde?.key || null, ueberNummer: a?.ueber === 'nummer' ? a.nummer : null,
@@ -244,23 +272,29 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       let stammdaten = null;
       try { stammdaten = leseStammdaten(stammdatenPfad(dir())); } catch { /* dann gilt niemand als Lieferant */ }
       const liste = [];
+      const antworten = new Map();
       for (const [adresse, m] of jeAdresse) {
         const v = Object.hasOwn(alle, adresse) ? alle[adresse] : null;
         const lieferant = Boolean(stammdaten && lieferantZurDomain(domainVon(adresse), { stammdaten }));
-        if (!v && (lieferant || AUTOMAT.test(adresse))) continue;
+        // Kollegen, Lieferanten und Automaten nur, wenn jemand den Vorgang angelegt hat.
+        if (!v && (lieferant || AUTOMAT.test(adresse) || m.some(x => x.intern))) continue;
         const stand = vorgangStand({ vorgang: v, mails: m, lieferant, jetzt: now() });
         if (!stand) continue;
+        if (v) antworten.set(adresse, stand.grund ? stand.am : null);
         const echte = m.filter(x => x.id).sort((a, b) => String(b.am).localeCompare(String(a.am)));
         liste.push({ id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand });
       }
-      return { vorgaenge: liste, personen: personen(), hinweise, stand: am.toISOString() };
+      try { merkeAntworten(vorgaengePfad(dir()), antworten); } catch { /* beim naechsten Abruf wieder */ }
+      const adressen = new Map();
+      for (const m of [...mails].sort((a, b) => String(b.am).localeCompare(String(a.am)))) if (m.adresse && !AUTOMAT.test(m.adresse) && !adressen.get(m.adresse)) adressen.set(m.adresse, m.name || '');
+      return { vorgaenge: liste, adressen: [...adressen].slice(0, VORSCHLAEGE_MAX).map(([adresse, name]) => ({ adresse, name })), personen: personen(), hinweise, stand: am.toISOString() };
     },
 
-    async vorgang({ id, aktion, text, wer, nachfassenAm = null } = {}) {
+    async vorgang({ id, aktion, text, wer, nachfassenAm = null, gesehen = null } = {}) {
       zugang();
       if (['gesendet', 'weitergeleitet'].includes(aktion)) throw new ApiError(400, 'Unbekannte Aktion');
       const { adresse, lieferant } = await werIst(id);
-      eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse, aktion, text, wer, personen: personen(), nachfassenAm: nachfassenAm || null, bisher: aktion === 'nachfassen' ? vorgangFuer(adresse, { lieferant })?.stand : null, jetzt: now() }));
+      eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse, aktion, text, wer, personen: personen(), nachfassenAm: nachfassenAm || null, gesehen, bisher: aktion === 'nachfassen' ? vorgangFuer(adresse, { lieferant })?.stand : null, jetzt: now() }));
       return vorgangFuer(adresse, { lieferant });
     },
 
@@ -283,7 +317,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     },
 
     /** Sendet genau eine Mail. Ausgeloest nur vom Knopf in der Ansicht, nie von Claude oder einem Zeitplan. */
-    async senden({ sendeId, art, id = null, an, kopie, betreff, text, dateien, original: teile = [], wer } = {}) {
+    async senden({ sendeId, art, id = null, an, kopie, betreff, text, dateien, original: teile = [], wer, gesehen = null, beantwortet = false } = {}) {
       const z = zugang();
       if (!['antwort', 'allen', 'weiter', 'neu'].includes(art)) throw new ApiError(400, 'Unbekannte Aktion');
       if (!personen().includes(wer)) throw new ApiError(400, 'Bitte oben auswählen, wer du bist.');
@@ -297,24 +331,37 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       const empfaenger = await hole(() => schreiben.adressListe(an));
       const kopien = (await hole(() => schreiben.adressListe(kopie))).filter(a => !empfaenger.includes(a));
       if (!empfaenger.length) throw new ApiError(400, 'Bitte einen Empfänger eintragen.');
+      const stumm = ['antwort', 'allen'].includes(art) && empfaenger.find(a => post.KEINE_ANTWORT.test(a));
+      if (stumm) throw new ApiError(400, `Diese Adresse liest keine Antworten: ${stumm}. Bitte bei „An“ die Adresse des Kunden eintragen.`);
       if (empfaenger.length + kopien.length > EMPFAENGER_MAX) throw new ApiError(400, `Bitte höchstens ${EMPFAENGER_MAX} Empfänger.`);
       const fuss = signatur();
       const anhaenge = dateienAus(dateien);
       const m = art === 'neu' ? null : await hole(() => lib.mailLesen(z, { id }, { istEigen: istEigen(z) }));
-      if (art === 'weiter') for (const teil of (Array.isArray(teile) ? teile : []).slice(0, 20)) anhaenge.push(await hole(() => lib.anhangLesen(z, { id, teil })));
+      const mit = art === 'weiter' && Array.isArray(teile) ? teile : [];
+      if (mit.length > WEITER_MAX) throw new ApiError(400, `Bitte höchstens ${WEITER_MAX} Anhänge mitschicken.`);
+      if (mit.length) anhaenge.push(...await hole(() => lib.anhaengeLesen(z, { id, teile: mit })));
       if (anhaenge.reduce((s, a) => s + a.inhalt.length, 0) > ANHANG_MAX) throw new ApiError(400, 'Die Anhänge sind zusammen größer als 15 MB.');
       const rumpf = [eigen, fuss, m && (art === 'weiter' ? original(m) : zitat(m))].filter(Boolean).join('\n\n');
       const antwort = m && art !== 'weiter';
+      // Erst nach der Pruefung der Sendekennung: ein zweiter Versuch derselben Mail ist keine zweite Antwort.
+      const versand = async () => {
+        if (antwort && ((m.beantwortet && !beantwortet) || antwortLaeuft.has(id))) throw new ApiError(409, 'Auf diese Mail hat inzwischen schon jemand geantwortet. Deine Mail ist noch nicht raus. Soll sie zusätzlich rausgehen, klicke noch einmal auf „Senden“.');
+        if (antwort) antwortLaeuft.set(id, sendeId);
+        try {
+          return await schreiben.sendeLadenmail(z, {
+            an: empfaenger, kopie: kopien, betreff: titel, text: rumpf, anhaenge,
+            antwortAuf: antwort ? id : null, inReplyTo: antwort ? m.messageId : null, references: antwort && m.messageId ? [...m.referenzen, m.messageId].slice(-20) : [],
+          });
+        } finally { if (antwort) antwortLaeuft.delete(id); }
+      };
       let r;
       try {
-        r = await schreiben.sendeEinmal(path.join(dir(), 'ladenpost-gesendet.json'), sendeId, () => schreiben.sendeLadenmail(z, {
-          an: empfaenger, kopie: kopien, betreff: titel, text: rumpf, anhaenge,
-          antwortAuf: antwort ? id : null, inReplyTo: antwort ? m.messageId : null, references: antwort && m.messageId ? [...m.referenzen, m.messageId].slice(-20) : [],
-        }), { jetzt: now(), pruef: crypto.createHash('sha256').update(JSON.stringify([sendeId, empfaenger, kopien, titel, eigen, (dateien || []).map(d => [d.name, d.inhalt]), teile])).digest('hex') });
+        r = await schreiben.sendeEinmal(path.join(dir(), 'ladenpost-gesendet.json'), sendeId, versand, { jetzt: now(), pruef: crypto.createHash('sha256').update(JSON.stringify([sendeId, empfaenger, kopien, titel, eigen, (dateien || []).map(d => [d.name, d.inhalt]), teile])).digest('hex') });
       } catch (e) {
         if (e instanceof ApiError) throw e;
         if (e?.unklar) throw new ApiError(503, 'Es ist nicht sicher, ob die Mail rausging. Bitte nicht noch einmal senden, sondern beim Empfänger nachfragen.');
-        const text = e instanceof post.ImapFehler && /^Diese /.test(e.message) ? e.message : typeof e?.code === 'number' ? 'Der Mailserver hat die Mail abgelehnt. Bitte die Adresse und die Größe der Anhänge prüfen.' : 'Der Mailserver antwortet gerade nicht. Bitte gleich noch einmal versuchen.';
+        const abgelehnt = /^Empfänger (\S+)/.exec(e?.schritt || '')?.[1];
+        const text = e instanceof post.ImapFehler && /^Diese /.test(e.message) ? e.message : e?.schritt === 'Anmeldung' ? 'Das Postfach hat die Anmeldung zum Senden abgelehnt. Bitte dem Inhaber Bescheid geben.' : typeof e?.code === 'number' && abgelehnt ? `Der Mailserver nimmt die Adresse ${abgelehnt} nicht an. Bitte die Schreibweise prüfen.` : typeof e?.code === 'number' ? 'Der Mailserver hat die Mail abgelehnt. Bitte die Größe der Anhänge prüfen.' : 'Der Mailserver antwortet gerade nicht. Bitte gleich noch einmal versuchen.';
         throw new ApiError(typeof e?.code === 'number' ? 400 : 503, `Die Mail wurde nicht gesendet. ${text}`);
       }
       if (r.anders) throw new ApiError(409, 'Die erste Fassung dieser Mail ist schon raus. Soll die geänderte Fassung zusätzlich rausgehen, klicke noch einmal auf „Senden“. Sonst auf „Verwerfen“.');
@@ -323,11 +370,25 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         // Die Mail ist raus: ab hier darf nichts mehr wie ein Sendefehler aussehen.
         try {
           const ziel = art === 'weiter' ? (await werIst(id)).adresse : empfaenger.find(a => !istEigen(z)(a.toLowerCase()));
-          if (ziel) setzeVorgang(vorgaengePfad(dir()), { adresse: ziel, aktion: art === 'weiter' ? 'weitergeleitet' : 'gesendet', text: (art === 'weiter' ? `an ${empfaenger.join(', ')}` : titel).slice(0, 400), wer, personen: personen(), lieferant: Boolean(lieferantVon(ziel.toLowerCase())), jetzt: now() });
+          if (ziel) setzeVorgang(vorgaengePfad(dir()), { adresse: ziel, aktion: art === 'weiter' ? 'weitergeleitet' : 'gesendet', text: (art === 'weiter' ? `an ${empfaenger.join(', ')}` : titel).slice(0, 400), wer, personen: personen(), lieferant: Boolean(lieferantVon(ziel.toLowerCase())), gesehen, jetzt: now() });
         } catch { hinweis = [hinweis, 'Die Mail ist raus, nur der Stand beim Kunden konnte nicht eingetragen werden.'].filter(Boolean).join(' '); }
         ordnerCache = null;
       }
       return { gesendet: true, hinweis };
+    },
+
+    /** Textbaustein merken oder (ohne Text) entfernen; gleicher Titel ersetzt. */
+    async baustein({ titel, text = '' } = {}) {
+      zugang();
+      const t = String(titel || '').replace(/\s+/g, ' ').trim();
+      const inhalt = String(text || '').trim();
+      if (!t || t.length > 60) throw new ApiError(400, 'Bitte einen kurzen Namen für den Textbaustein eingeben (höchstens 60 Zeichen).');
+      if (inhalt.length > 5000) throw new ApiError(400, 'Der Textbaustein ist zu lang (höchstens 5.000 Zeichen).');
+      const rest = leseBausteine().filter(b => b.titel.toLowerCase() !== t.toLowerCase());
+      if (inhalt && rest.length >= BAUSTEINE_MAX) throw new ApiError(400, `Es gibt schon ${BAUSTEINE_MAX} Textbausteine. Bitte erst einen entfernen.`);
+      const bausteine = (inhalt ? [...rest, { titel: t, text: inhalt }] : rest).sort((a, b) => a.titel.localeCompare(b.titel, 'de'));
+      schreibeJson(bausteinePfad(), { version: 1, bausteine });
+      return { bausteine };
     },
 
     /** Entwurf von Claude, nur auf Klick. Ergebnis landet im Textfeld, nie in einem Postfach. */

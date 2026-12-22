@@ -1,19 +1,20 @@
 /**
  * Ansicht "Ladenpost" (#/post): Laden-Postfach im Vollbild. Vier Spalten: Arbeit und Ordner, Mails, Mail, Kunde.
  * Das Schreibfenster steht in ansichten/post-schreiben.mjs. Gesendet wird nur mit dem Knopf "Senden".
- * Mails erscheinen ausschliesslich als Text (kein fremdes HTML, keine nachgeladenen Bilder, keine Links).
+ * Mails erscheinen ausschliesslich als Text (kein fremdes HTML, nichts wird von aussen nachgeladen). Links und Nummern
+ * macht lib/ladenpost.mjs anklickbar; Bilder sind Anhaenge aus dem Postfach und kommen erst auf Klick.
  */
 import { state } from '../kern/zustand.mjs';
 import { esc, fmtDate, fmtDateTime, toast } from '../kern/helfer.mjs';
 import { fetchEinkauf, orgSchreiben } from '../kern/api.mjs';
 import { render } from '../kern/render.mjs';
 import { kundenLinkWert } from '../lib/kunden-linkwert.mjs';
-import { STAENDE, kurzZeit, sortiereVorgaenge, tagPlus, tagVon, teileZitat, verlaufMit } from '../lib/ladenpost.mjs';
+import { STAENDE, kurzZeit, sortiereVorgaenge, tagPlus, tagVon, teileZitat, verlaufMit, verlinkt } from '../lib/ladenpost.mjs';
 import { briefBeginnen, briefEingabe, briefFuer, briefHinweis, briefKlick, briefMaske, briefOhneMail, netzText } from './post-schreiben.mjs';
 
 const NEU_LADEN_MS = 60 * 1000;
 const WER_KEY = 'tp-post-wer';
-const leer = () => ({ arbeit: null, bereich: null, neu: Boolean(briefFuer(null)), datum: null, ordner: null, liste: null, wahl: null, mail: null, kunde: null, schluessel: '', q: '', laedtListe: false, laedtMehr: false, timer: null, anfrage: 0 });
+const leer = () => ({ arbeit: null, bereich: null, neu: Boolean(briefFuer(null)), datum: null, ordner: null, liste: null, wahl: null, mail: null, kunde: null, bilder: null, schluessel: '', ungelesen: false, q: '', laedtListe: false, laedtMehr: false, timer: null, anfrage: 0 });
 let post = leer();
 // Getippte Notizen je Mail: sie bleiben beim Umschalten und Verlassen der Ansicht stehen.
 const notizen = new Map();
@@ -27,19 +28,27 @@ function zeichne() {
   const merkmal = el && [...el.attributes].find(a => /^data-(post|brief)-/.test(a.name));
   const spalte = el?.closest('[data-post-rolle]')?.dataset.postRolle;
   render();
+  titelSetzen();
   if (!merkmal || document.activeElement !== document.body) return;
   const neu = document.querySelector(`#main [${merkmal.name}="${CSS.escape(merkmal.value)}"]`) || (spalte && document.querySelector(`#main [data-post-rolle="${spalte}"] button`));
   neu?.focus({ preventScroll: true });
 }
+/** Zahl im Reitertitel: neue Arbeit faellt auch auf, wenn gerade eine andere Seite offen ist. */
+function titelSetzen() {
+  if (!hier() || !post.arbeit) return;
+  const n = ['neu', 'wir', 'faellig'].reduce((s, a) => s + imBereich(a).length, 0);
+  document.title = `${n ? `(${n}) ` : ''}Ladenpost · Teppich Dashboard`;
+}
 const adr = (pfad, p) => `/api/laden/${pfad}?${new URLSearchParams(p)}`;
 
-export const werBinIch = () => { try { const w = localStorage.getItem(WER_KEY) || ''; return personen().includes(w) ? w : ''; } catch { return ''; } };
+/** Gilt nur fuer heute: am gemeinsamen Rechner stuende sonst morgen noch der Name von gestern. */
+export const werBinIch = () => { try { const [tag, w] = JSON.parse(localStorage.getItem(WER_KEY) || '[]'); return tag === tagVon(new Date()) && personen().includes(w) ? w : ''; } catch { return ''; } };
 const personen = () => post.arbeit?.personen || post.ordner?.personen || post.kunde?.personen || [];
 
 /** Beim Betreten und Verlassen der Route (gleiche Stellen wie ladenRouteAbgleichen). */
 export function postRouteAbgleichen() {
   if (hier() && !post.timer) post.timer = setInterval(auffrischen, NEU_LADEN_MS);
-  if (!hier() && post.timer) { clearInterval(post.timer); post = leer(); }
+  if (!hier() && post.timer) { clearInterval(post.timer); bilderWeg(); post = leer(); }
 }
 
 async function holeOrdner() {
@@ -51,13 +60,18 @@ async function holeOrdner() {
   zeichne();
 }
 
-async function holeArbeit() {
+async function holeArbeit({ still = false } = {}) {
   const p = post;
   const d = await hol('/api/laden/post-vorgaenge');
   if (p !== post) return;
   if (!d.fehler || !post.arbeit) post.arbeit = d;
+  if (still) { titelSetzen(); return; }
   zeichne();
+  // Kam zum offenen Kunden etwas Neues, die rechte Spalte nachziehen.
+  const v = post.kunde?.vorgang?.adresse && post.arbeit.vorgaenge?.find(x => x.adresse === post.kunde.vorgang.adresse);
+  if (v && v.stand.am > (post.kunde.vorgang.stand?.am || '') && nachgezogen !== `${post.wahl}|${v.stand.am}`) { nachgezogen = `${post.wahl}|${v.stand.am}`; holeKunde(post.wahl); }
 }
+let nachgezogen = '';
 
 /** Aktionen laufen nacheinander, keine geht verloren; nur derselbe Klick noch einmal wird uebergangen. */
 let kette = Promise.resolve();
@@ -77,11 +91,14 @@ function tu(pfad, rumpf, gut) {
   return lauf;
 }
 
+/** Bis wann die Mails dieses Kunden auf dem Bildschirm stehen (Uhr des Servers). */
+const gesehen = () => post.kunde?.gesehen || post.mail?.gesehen || null;
+
 async function vorgang(aktion, { text = '', nachfassenAm = null } = {}) {
   const id = post.wahl;
   if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return; }
   const name = post.kunde?.name || '';
-  const v = await tu('post-vorgang', { id, aktion, text, wer: werBinIch(), nachfassenAm }, () => `Eingetragen${name ? ` bei ${name}` : ''}`);
+  const v = await tu('post-vorgang', { id, aktion, text, wer: werBinIch(), nachfassenAm, gesehen: gesehen() }, () => `Eingetragen${name ? ` bei ${name}` : ''}`);
   if (!v) return;
   if (text && (notizen.get(id) || '').trim() === text) notizen.delete(id);
   if (post.wahl === id && post.kunde) { post.kunde.vorgang = v; post.datum = null; }
@@ -95,7 +112,7 @@ async function verschiebe(ziel) {
   if (post.liste?.mails) post.liste = { ...post.liste, mails: post.liste.mails.filter(m => m.id !== id) };
   if (post.wahl === id) Object.assign(post, { wahl: null, mail: null, kunde: null });
   zeichne();
-  holeOrdner(); if (!(post.liste?.mails?.length > 40)) holeListe({ still: true }); holeArbeit();
+  holeOrdner(); holeListe({ still: true }); holeArbeit();
 }
 
 async function markiere(id, gelesen) {
@@ -111,7 +128,7 @@ export function nachDemSenden(brief) {
   if (!hier()) return;
   if (post.mail && post.wahl === brief.id && brief.art !== 'weiter') post.mail.beantwortet = true;
   if (post.wahl) holeKunde(post.wahl);
-  holeOrdner(); if (!(post.liste?.mails?.length > 40)) holeListe({ still: true }); holeArbeit();
+  holeOrdner(); holeListe({ still: true }); holeArbeit();
 }
 
 async function holeListe({ mehr = false, still = false } = {}) {
@@ -119,18 +136,24 @@ async function holeListe({ mehr = false, still = false } = {}) {
   const nr = ++post.anfrage;
   if (mehr) post.laedtMehr = true; else if (!still) { post.liste = null; post.laedtListe = true; }
   if (!still) zeichne();
-  const d = await hol(adr('post-liste', { ordner: post.schluessel, q: post.q, versatz: mehr ? post.liste.weiter : 0 }));
+  const d = await hol(adr('post-liste', { ordner: post.schluessel, q: post.q, nach: mehr ? post.liste.weiter : '', ungelesen: post.ungelesen && !post.q ? '1' : '' }));
   // Eine spaetere Auswahl hat Vorrang vor einer langsamen frueheren Antwort.
   if (p !== post || nr !== post.anfrage) return;
   Object.assign(post, { laedtListe: false, laedtMehr: false });
   if (still && d.fehler) return;
   if (mehr && !d.fehler) post.liste = { ...d, mails: [...post.liste.mails, ...d.mails] };
-  else if (!mehr) post.liste = d;
+  else if (!mehr) {
+    // Stilles Auffrischen holt nur die erste Seite; schon geladene aeltere Mails bleiben darunter stehen.
+    const grenze = still && d.weiter && post.liste?.mails?.length > d.mails.length ? d.mails.at(-1)?.am : null;
+    const aelter = grenze ? post.liste.mails.filter(m => m.am < grenze && !d.mails.some(x => x.id === m.id)) : [];
+    post.liste = aelter.length ? { ...d, weiter: post.liste.weiter, mails: [...d.mails, ...aelter] } : d;
+  }
   zeichne();
 }
 
 async function oeffne(id) {
   const p = post;
+  bilderWeg();
   Object.assign(post, { wahl: id, mail: null, kunde: null, datum: null, neu: id === null });
   zeichne();
   if (id === null) return;
@@ -151,12 +174,34 @@ async function holeKunde(id) {
   zeichne();
 }
 
+/** Bilder der Mail einmal holen und im Reiter behalten: jedes Neuzeichnen lud sie sonst erneut aus dem Postfach. */
+function bilderWeg() { for (const b of post.bilder || []) if (b.url) URL.revokeObjectURL(b.url); post.bilder = null; }
+async function holeBilder() {
+  const { wahl, mail } = post;
+  const meine = mail.dateien.filter(zeigbar).map(d => ({ ...d, url: '', fehler: false }));
+  post.bilder = meine;
+  zeichne();
+  for (const b of meine) {
+    try {
+      const r = await fetch(adr('post-anhang', { id: wahl, teil: b.teil }));
+      if (!r.ok) throw new Error(String(r.status));
+      const url = URL.createObjectURL(await r.blob());
+      if (post.bilder !== meine) { URL.revokeObjectURL(url); return; }
+      b.url = url;
+    } catch { b.fehler = true; }
+    if (post.bilder !== meine) return;
+    zeichne();
+  }
+}
+const zeigbar = d => !d.klein && /^image\/(jpeg|png|gif|webp)$/.test(d.typ);
+
 function auffrischen() {
-  if (document.hidden) return;
+  // Im Hintergrund nur die Zahl im Reitertitel nachziehen.
+  if (document.hidden) { holeArbeit({ still: true }); return; }
   // Wer gerade tippt oder ein Auswahlfeld offen hat, soll nicht unterbrochen werden.
   if (document.activeElement?.matches?.('#main textarea, #main input, #main select')) return;
   holeArbeit();
-  if (post.laedtListe || post.laedtMehr || post.q || post.liste?.mails?.length > 40) return;
+  if (post.laedtListe || post.laedtMehr || post.q) return;
   holeOrdner();
   holeListe({ still: true });
 }
@@ -184,16 +229,21 @@ function arbeitSpalte() {
   }).join('')}</ul>${post.arbeit.hinweise.map(h => `<p class="post-hinweis small">${esc(h)}</p>`).join('')}`;
 }
 
-const LEER = { neu: 'Keine neue Mail. Alles gesehen.', wir: 'Gerade wartet niemand auf uns.', faellig: 'Heute muss niemand erinnert werden.', kunde: 'Kein Kunde ist gerade dran.', lieferant: 'Kein Lieferant ist gerade dran.', erledigt: 'Noch nichts erledigt.' };
+/** "Neu" zeigt nur Kunden: sagen, was sonst noch ungelesen im Posteingang liegt. */
+function restImPosteingang() {
+  const n = post.bereich === 'neu' && !post.ordner?.fehler ? post.ordner?.ordner?.find(o => o.art === 'eingang')?.ungelesen || 0 : 0;
+  return `${post.bereich === 'neu' ? '<p class="post-hinweis small">Hier stehen Kundenmails der letzten 30 Tage.</p>' : ''}${n ? `<p class="post-hinweis small">Im Posteingang ${n === 1 ? 'ist 1 Mail' : `sind ${n} Mails`} ungelesen, auch von Kollegen, Lieferanten und Automaten. <button type="button" class="btn btn-sm" data-post-ungelesene>Ungelesene zeigen</button></p>` : ''}`;
+}
+const LEER = { neu: 'Keine neue Kundenmail.', wir: 'Gerade wartet niemand auf uns.', faellig: 'Heute muss niemand erinnert werden.', kunde: 'Kein Kunde ist gerade dran.', lieferant: 'Kein Lieferant ist gerade dran.', erledigt: 'Noch nichts erledigt.' };
 function vorgangListe() {
   if (!post.arbeit) return '<p class="post-hinweis">Lade …</p>';
   const liste = sortiereVorgaenge(imBereich(post.bereich), post.bereich).slice(0, 200);
-  if (!liste.length) return `<p class="post-hinweis">${LEER[post.bereich]}</p>`;
+  if (!liste.length) return `<p class="post-hinweis">${LEER[post.bereich]}</p>${restImPosteingang()}`;
   return `<ul class="post-liste">${liste.map(v => `<li><button type="button" class="post-zeile" ${v.id ? `data-post-mail="${esc(v.id)}"` : `data-post-adresse="${esc(v.adresse)}"`}${v.id && v.id === post.wahl ? ' aria-current="true"' : ''}>
       <span class="post-kopf"><span class="post-name">${esc(v.name)}</span><time>${esc(kurzZeit(v.stand.am))}</time></span>
       <span class="post-betreff">${esc(v.betreff)}</span>
       ${v.stand.wer || v.stand.grund || v.stand.nachfassenAm ? `<span class="post-marken">${[v.stand.grund, v.stand.wer, v.stand.nachfassenAm && `nachfassen ${fmtDate(v.stand.nachfassenAm)}`].filter(Boolean).map(esc).join(' · ')}</span>` : ''}
-    </button></li>`).join('')}</ul>`;
+    </button></li>`).join('')}</ul>${restImPosteingang()}`;
 }
 
 function mailSpalte() {
@@ -201,8 +251,9 @@ function mailSpalte() {
   if (!post.liste) return `<p class="post-hinweis">Lade ${post.q ? 'Suche' : 'Mails'} …</p>`;
   if (post.liste.fehler) return stoerung(post.liste);
   const { mails, gesamt, weiter } = post.liste;
-  if (!mails.length) return `<p class="post-hinweis">${post.q ? 'Keine Mail gefunden. Andere Schreibweise oder einen Teil des Namens versuchen.' : 'In diesem Ordner liegt keine Mail.'}</p>`;
-  return `${post.q ? `<p class="post-hinweis">${gesamt === 1 ? '1 Mail' : `${gesamt} Mails`} zu „${esc(post.q)}“</p>` : ''}
+  const filter = post.q ? '' : `<label class="post-filter small"><input type="checkbox" data-post-nur-ungelesen${post.ungelesen ? ' checked' : ''}> Nur ungelesene</label>`;
+  if (!mails.length) return `${filter}<p class="post-hinweis">${post.q ? 'Keine Mail gefunden. Andere Schreibweise oder einen Teil des Namens versuchen.' : post.ungelesen ? 'In diesem Ordner ist alles gelesen.' : 'In diesem Ordner liegt keine Mail.'}</p>`;
+  return `${filter}${post.q ? `<p class="post-hinweis">${gesamt === 1 ? '1 Mail' : `${gesamt} Mails`} zu „${esc(post.q)}“</p>` : ''}
     <ul class="post-liste">${mails.map(m => `<li><button type="button" class="post-zeile${m.gelesen ? '' : ' post-ungelesen'}" data-post-mail="${esc(m.id)}"${m.id === post.wahl ? ' aria-current="true"' : ''}>
       <span class="post-kopf"><span class="post-name">${esc(m.name)}</span><time>${esc(kurzZeit(m.am))}</time></span>
       <span class="post-betreff">${esc(m.betreff)}</span>
@@ -219,6 +270,7 @@ function leiste(m) {
     <button type="button" class="btn btn-primary" data-post-schreib="antwort">Antworten</button>
     ${mehrere ? '<button type="button" class="btn" data-post-schreib="allen">Allen antworten</button>' : ''}
     <button type="button" class="btn" data-post-schreib="weiter">Weiterleiten</button>
+    <button type="button" class="btn" data-post-drucken>Drucken</button>
     <button type="button" class="btn" data-post-ungelesen>Als ungelesen markieren</button>
     ${ordner.length ? `<select id="postZiel" data-post-ziel aria-label="In einen Ordner legen"><option value="">In Ordner legen …</option>${ordner.map(o => `<option value="${esc(o.schluessel)}">${esc(o.name)}</option>`).join('')}</select>` : ''}
     ${korb ? `<button type="button" class="btn" data-post-korb="${esc(korb.schluessel)}">In den Papierkorb</button>` : ''}
@@ -228,22 +280,40 @@ function leiste(m) {
 /** Eine neue Mail ist offen, solange niemand eine andere Mail oder die Liste waehlt. */
 const neuOffen = () => Boolean(post.neu && !post.wahl && briefFuer(null));
 
+const maske = b => briefMaske(b, { vorschlaege: post.arbeit?.adressen || [], bausteine: post.ordner?.bausteine || [] });
+
+/** Schrieb der Kunde nach dieser Mail noch einmal, steht es ueber der Mail. */
+function neuereMail(m) {
+  const v = (post.kunde?.verlauf || []).find(x => x.art === 'ein' && x.id && x.id !== m.id && m.am && x.am > m.am);
+  return v ? `<div class="notice post-neuere" role="status">Es gibt eine neuere Mail von ${esc(post.kunde.name)} vom ${esc(fmtDateTime(v.am))}. <button type="button" class="btn btn-sm" data-post-mail="${esc(v.id)}">Neuere Mail öffnen</button></div>` : '';
+}
+
+function anhangBlock(m) {
+  const knopf = d => `<a class="btn btn-sm" href="${esc(adr('post-anhang', { id: m.id, teil: d.teil }))}" target="_blank" rel="noopener">${esc(d.name)} <span class="muted">${d.kb > 1024 ? `${(d.kb / 1024).toFixed(1).replace('.', ',')} MB` : `${d.kb} KB`}</span></a>`;
+  const gross = m.dateien.filter(d => !d.klein); const klein = m.dateien.filter(d => d.klein);
+  const n = gross.filter(zeigbar).length;
+  return `${gross.length ? `<div class="post-dateien" aria-label="Anhänge">${gross.map(knopf).join('')}${n && !post.bilder ? `<button type="button" class="btn btn-sm" data-post-bilder>${n === 1 ? 'Bild ansehen' : `${n} Bilder ansehen`}</button>` : ''}</div>` : ''}
+    ${post.bilder ? `<div class="post-bilder">${post.bilder.map(b => (b.url ? `<a href="${esc(b.url)}" target="_blank" rel="noopener"><img src="${esc(b.url)}" alt="${esc(b.name)}"></a>` : `<p class="small muted">${esc(b.name)}: ${b.fehler ? 'konnte nicht geladen werden' : 'lädt …'}</p>`)).join('')}</div>` : ''}
+    ${gross.some(d => /^winmail\.dat$/i.test(d.name)) ? '<p class="notice small">Die Datei „winmail.dat“ lässt sich hier nicht öffnen. Bitte den Absender um ein PDF bitten.</p>' : ''}
+    ${klein.length ? `<details class="post-alt post-klein"><summary>${klein.length === 1 ? '1 kleines Bild' : `${klein.length} kleine Bilder`} aus der Mail, meist Logos</summary><div class="post-dateien">${klein.map(knopf).join('')}</div></details>` : ''}`;
+}
+
 function lesen() {
   const m = post.mail;
-  if (neuOffen()) return briefMaske(briefFuer(null));
+  if (neuOffen()) return maske(briefFuer(null));
   if (!post.wahl) return '<p class="post-hinweis">Links eine Mail auswählen.</p>';
   if (!m) return '<p class="post-hinweis">Lade Mail …</p>';
-  if (m.fehler) { const b = briefFuer(post.wahl); return b ? `${m.status === 404 ? briefOhneMail(b) : stoerung(m)}${briefMaske(b)}` : stoerung(m); }
+  if (m.fehler) { const b = briefFuer(post.wahl); return b ? `${m.status !== 404 ? stoerung(m) : b.mailWeg ? '' : briefOhneMail(b)}${maske(b)}` : stoerung(m); }
   const { neu: text, alt } = teileZitat(m.text);
   const brief = briefFuer(m.id);
-  const dateien = m.dateien.map(d => `<a class="btn btn-sm" href="${esc(adr('post-anhang', { id: m.id, teil: d.teil }))}" target="_blank" rel="noopener">${esc(d.name)} <span class="muted">${d.kb > 1024 ? `${(d.kb / 1024).toFixed(1).replace('.', ',')} MB` : `${d.kb} KB`}</span></a>`).join('');
-  return `${brief ? briefMaske(brief) : leiste(m)}
+  return `${neuereMail(m)}${brief ? maske(brief) : leiste(m)}
     <h2 class="post-titel">${esc(m.betreff)}</h2>
     <p class="post-von"><strong>${esc(m.von.name || m.von.adresse || 'Unbekannt')}</strong>${m.von.name && m.von.adresse ? ` <span class="muted">${esc(m.von.adresse)}</span>` : ''}<br>
       <span class="small muted">${m.am ? esc(fmtDateTime(m.am)) : ''} · an ${esc(m.an || '–')}${m.kopie ? ` · Kopie ${esc(m.kopie)}` : ''}${m.beantwortet ? ' · Beantwortet' : ''}</span></p>
-    ${dateien ? `<div class="post-dateien" aria-label="Anhänge">${dateien}</div>` : ''}
-    <div class="post-text">${esc(text) || '<span class="muted">Diese Mail enthält keinen Text.</span>'}</div>
-    ${alt ? `<details class="post-alt"><summary>Früherer Verlauf in dieser Mail</summary><div class="post-text">${esc(alt)}</div></details>` : ''}
+    ${m.termin ? `<p class="notice small"><strong>Termin: ${esc(m.termin.titel)}</strong><br>${esc(m.termin.beginn)}${m.termin.ende ? ` bis ${esc(m.termin.ende)}` : ''}${m.termin.ort ? ` · ${esc(m.termin.ort)}` : ''}</p>` : ''}
+    ${anhangBlock(m)}
+    <div class="post-text">${verlinkt(text, esc) || '<span class="muted">Diese Mail enthält keinen Text.</span>'}</div>
+    ${alt ? `<details class="post-alt"><summary>Früherer Verlauf in dieser Mail</summary><div class="post-text">${verlinkt(alt, esc)}</div></details>` : ''}
     ${m.gekuerzt ? '<p class="small muted">Diese Mail ist sehr lang und wird hier gekürzt gezeigt.</p>' : ''}`;
 }
 
@@ -260,7 +330,7 @@ function standBlock(k) {
   return `<div class="post-stand">
     <p class="post-standzeile${stand?.faellig || art === 'neu' || art === 'wir' ? ' post-offen' : ''}">${esc(zeile)}</p>
     ${wer ? `<p class="small">${esc(wer)} kümmert sich</p>` : ''}
-    <div class="post-knoepfe">${wer && wer === ich ? b('zurueckgeben', 'Zurückgeben') : !wer || art === 'erledigt' ? b('uebernehmen', 'Ich übernehme') : ''}${art === 'erledigt' ? b('oeffnen', 'Wieder öffnen') : b('erledigt', 'Erledigt')}${k.art === 'lieferant' ? b('warten-lieferant', 'Warten auf Lieferant') : ''}</div>
+    <div class="post-knoepfe">${wer && wer === ich ? b('zurueckgeben', 'Zurückgeben') : !wer || art === 'erledigt' ? b('uebernehmen', 'Ich übernehme') : b('abloesen', `Von ${esc(wer)} übernehmen`)}${art === 'erledigt' ? b('oeffnen', 'Wieder öffnen') : b('erledigt', 'Erledigt')}${k.art === 'lieferant' ? b('warten-lieferant', 'Warten auf Lieferant') : ''}</div>
     <h3>Was ist passiert?</h3>
     <div class="post-knoepfe">${(k.art === 'lieferant' ? AKTIONEN.slice(0, 2) : AKTIONEN).map(([a, t]) => b(a, k.art === 'lieferant' && a === 'angerufen' ? 'Lieferant angerufen' : t)).join('')}${k.art === 'lieferant' ? '' : b('warten-lieferant', 'Warten auf Lieferant')}</div>
     <label class="post-notiz"><span class="small muted">Notiz (freiwillig, kommt zum Klick dazu)</span><textarea id="postNotiz" rows="2" maxlength="500" data-focus-erhalten>${esc(notizen.get(post.wahl) || '')}</textarea></label>
@@ -278,7 +348,7 @@ function kundenSpalte() {
   const verlauf = verlaufMit(k.verlauf, k.vorgang?.eintraege);
   const tel = k.telefon ? `<a href="tel:${esc(k.telefon.replace(/[^\d+]/g, ''))}">${esc(k.telefon)}</a>` : k.art === 'kunde' ? 'Keine Telefonnummer hinterlegt' : '';
   return `<h2 class="post-titel">${esc(k.name)}</h2>
-    <p class="small muted">${[k.art === 'lieferant' ? 'Lieferant' : k.art === 'unbekannt' ? 'Keine Bestellung zu dieser Adresse' : '', k.ueberNummer ? `gefunden über Bestellung ${esc(k.ueberNummer)}` : '', esc(k.adresse || '')].filter(Boolean).join(' · ')}</p>
+    <p class="small muted">${[k.art === 'lieferant' ? 'Lieferant' : k.art === 'intern' ? 'Eigene Adresse' : k.art === 'unbekannt' ? 'Keine Bestellung zu dieser Adresse' : '', k.ueberNummer ? `gefunden über Bestellung ${esc(k.ueberNummer)}` : '', esc(k.adresse || '')].filter(Boolean).join(' · ')}</p>
     ${tel ? `<p class="post-tel">${tel}</p>` : ''}
     ${k.hinweise.map(h => `<p class="notice warn small">${esc(h)}</p>`).join('')}
     ${standBlock(k)}
@@ -322,8 +392,8 @@ export function postKlick(e) {
   if (!hier()) return false;
   const von = a => e.target.closest(`[${a}]`);
   let el;
-  if (briefKlick(e, { wer: werBinIch(), zeichne, gesendet: nachDemSenden, oeffne })) return true;
-  if ((el = von('data-post-schreib'))) { const art = el.dataset.postSchreib; if (briefBeginnen(art, art === 'neu' ? null : post.mail, { an: art === 'neu' && post.kunde?.art !== 'lieferant' ? post.kunde?.adresse || '' : '' })) { if (art === 'neu') Object.assign(post, { neu: true, wahl: null, mail: null, kunde: null }); zeichne(); document.querySelector(art === 'antwort' || art === 'allen' ? '#briefText' : '#briefAn')?.focus(); } return true; }
+  if (briefKlick(e, { wer: werBinIch(), zeichne, gesendet: nachDemSenden, oeffne, bausteine: post.ordner?.bausteine, neueBausteine: l => { if (post.ordner) post.ordner.bausteine = l; zeichne(); } })) return true;
+  if ((el = von('data-post-schreib'))) { const art = el.dataset.postSchreib; if (briefBeginnen(art, art === 'neu' ? null : post.mail, { an: art === 'neu' && post.kunde?.art !== 'lieferant' ? post.kunde?.adresse || '' : '', gesehen: gesehen() })) { if (art === 'neu') Object.assign(post, { neu: true, wahl: null, mail: null, kunde: null }); zeichne(); document.querySelector(art === 'antwort' || art === 'allen' ? '#briefText' : '#briefAn')?.focus(); } return true; }
   if ((el = von('data-post-aktion'))) {
     const aktion = el.dataset.postAktion;
     const feld = document.querySelector('#postNachfassen');
@@ -332,12 +402,15 @@ export function postKlick(e) {
     else vorgang(aktion, { nachfassenAm: feld.value });
     return true;
   }
+  if (von('data-post-drucken')) { window.print(); return true; }
+  if (von('data-post-bilder')) { holeBilder(); return true; }
+  if (von('data-post-ungelesene')) { Object.assign(post, { bereich: null, schluessel: '', ungelesen: true, wahl: null, mail: null, kunde: null }); holeListe(); return true; }
   if (von('data-post-ungelesen')) { markiere(post.wahl, false); return true; }
   if ((el = von('data-post-korb'))) { verschiebe(el.dataset.postKorb); return true; }
   if ((el = von('data-post-bereich'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: false, bereich: el.dataset.postBereich, q: '', wahl: null, mail: null, kunde: null }); zeichne(); return true; }
   if ((el = von('data-post-adresse'))) { document.querySelector('#postSuche').value = el.dataset.postAdresse; Object.assign(post, { q: el.dataset.postAdresse, wahl: null, mail: null, kunde: null }); holeListe(); return true; }
   if ((el = von('data-post-mail'))) { oeffne(el.dataset.postMail); return true; }
-  if ((el = von('data-post-ordner'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: false, bereich: null, schluessel: el.dataset.postOrdner, q: '', wahl: null, mail: null, kunde: null }); holeListe(); return true; }
+  if ((el = von('data-post-ordner'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: false, bereich: null, ungelesen: false, schluessel: el.dataset.postOrdner, q: '', wahl: null, mail: null, kunde: null }); holeListe(); return true; }
   if (von('data-post-mehr')) { if (!post.laedtMehr) holeListe({ mehr: true }); return true; }
   if (von('data-post-suche-weg')) { document.querySelector('#postSuche').value = ''; post.q = ''; if (post.bereich) zeichne(); holeListe(); return true; }
   if (von('data-post-zurueck')) { Object.assign(post, { neu: false, wahl: null, mail: null, kunde: null }); zeichne(); return true; }
@@ -358,11 +431,12 @@ export function postAbsenden(e) {
 export function postEingabe(e) {
   if (!hier()) return false;
   const el = e.target;
-  if (el.id === 'postNotiz') { notizen.set(post.wahl, el.value); return true; }
+  if (el.id === 'postNotiz') { if (e.type === 'input') notizen.set(post.wahl, el.value); return true; }
   if (el.id === 'postNachfassen') { post.datum = el.value; return true; }
-  if (briefEingabe(e, { zeichne })) return true;
+  if (briefEingabe(e, { zeichne, bausteine: post.ordner?.bausteine })) return true;
   if (e.type !== 'change') return false;
-  if (el.matches('[data-post-wer]')) { try { localStorage.setItem(WER_KEY, el.value); } catch { /* dann eben jedes Mal neu */ } zeichne(); return true; }
+  if (el.matches('[data-post-wer]')) { try { localStorage.setItem(WER_KEY, JSON.stringify([tagVon(new Date()), el.value])); } catch { /* dann eben jedes Mal neu */ } zeichne(); return true; }
+  if (el.matches('[data-post-nur-ungelesen]')) { post.ungelesen = el.checked; holeListe(); return true; }
   if (el.matches('[data-post-ziel]')) { const ziel = el.value; el.value = ''; if (ziel) verschiebe(ziel); return true; }
   return false;
 }

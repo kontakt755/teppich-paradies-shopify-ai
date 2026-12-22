@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { betreffMit, kurzZeit, offenerPlatzhalter, teileZitat, verlaufMit, vorgangStand } from '../lib/ladenpost.mjs';
+import { betreffMit, kurzZeit, offenerPlatzhalter, teileZitat, verlaufMit, verlinkt, vorgangStand } from '../lib/ladenpost.mjs';
 import { createLadenpost } from '../../../scripts/ladenpost-api.mjs';
 import * as echt from '../../../operations/lib/ladenpost.mjs';
 import * as schreib from '../../../operations/lib/ladenpost-schreiben.mjs';
@@ -87,7 +87,7 @@ test('Server: ohne Anmeldung nichts, Rolle "lesen" bekommt keine Mails', async (
       assert.equal((await fetch(`${base}/api/laden/${p}`, { headers: { cookie: lena } })).status, 403, p);
       assert.equal((await fetch(`${base}/api/laden/${p}`, { headers: { cookie: mona } })).status, /ordner|liste/.test(p) ? 200 : 503, `${p}: darf, aber ohne Zugangsdatei`);
     }
-    for (const p of ['post-vorgang', 'post-senden', 'post-verschieben', 'post-gelesen', 'post-entwurf']) {
+    for (const p of ['post-vorgang', 'post-senden', 'post-verschieben', 'post-gelesen', 'post-entwurf', 'post-baustein']) {
       const ruf = cookie => fetch(`${base}/api/laden/${p}`, { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: '{}' });
       assert.equal((await ruf(lena)).status, 403, p);
       assert.equal((await ruf(mona)).status, 503, `${p}: darf, aber ohne Zugangsdatei`);
@@ -179,4 +179,81 @@ test('Nachfassdatum: wird auch gespeichert, wenn bisher niemand etwas geklickt h
   // Kundenmail kam vor dem Klick an, die Uebersicht kannte sie noch nicht: sie muss trotzdem gewinnen.
   const gespeichert = leseVorgaenge(vorgaengePfad(dir))['kunde@example.com'];
   assert.equal(vorgangStand({ vorgang: gespeichert, jetzt, mails: [{ am: '2026-12-22T09:59:30Z', vonUns: false }] }).art, 'wir');
+});
+
+test('Zitat: Antworten zwischen den Zeilen bleiben sichtbar', () => {
+  const t = 'Hallo, meine Antworten:\n\nAm 01.12.2026 schrieb Laden im Test:\n> Wann passt es?\nBitte Dienstag, nie vormittags\n> Welche Farbe?\nSand';
+  assert.deepEqual(teileZitat(t), { neu: t, alt: '' });
+  assert.match(teileZitat('Ja.\n\nVon: Laden\nGesendet: Montag\n\nText\n> alt\nText').alt, /^Von: Laden/);
+});
+
+test('Links und Nummern: anklickbar, echtes Ziel sichtbar, nichts aus der Mail wird HTML', () => {
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  assert.match(verlinkt('Plan (https://example.com/a?b=1&c=2).', esc), /^Plan \(<a href="https:\/\/example\.com\/a\?b=1&amp;c=2" target="_blank" rel="noopener noreferrer"[^>]*>[^<]*<\/a>\)\.$/);
+  assert.match(verlinkt(`https://boese.example/${'a'.repeat(200)}`, esc), />boese\.example\/…<\/a>$/);
+  assert.match(verlinkt('https://bank.example@boese.example/x', esc), />boese\.example\/…<\/a>$/);
+  assert.match(verlinkt('Tel. 03301 / 12 34 56', esc), /<a href="tel:03301123456">03301 \/ 12 34 56<\/a>$/);
+  assert.match(verlinkt('+49 170 1234567', esc), /href="tel:\+491701234567"/);
+  for (const s of ['DE02120300000000202051', '01.12.2026', '<img src=x onerror=1>', 'javascript:alert(1)', '200 x 300']) assert.doesNotMatch(verlinkt(s, esc), /<(?:a|img)/, s);
+  const start = Date.now();
+  for (const x of ['http://', '0 1', '(', '030 ', 'https://a)']) verlinkt(x.repeat(60_000 / x.length), esc);
+  assert.ok(Date.now() - start < 2000, `${Date.now() - start} ms`);
+});
+
+test('Stand: eine Mail, die beim Klick noch niemand kannte, bleibt offen', () => {
+  const jetzt = new Date('2026-12-22T12:00:00Z');
+  const v = { stand: { art: 'erledigt', am: '2026-12-22T10:05:00Z', gesehen: '2026-12-22T10:00:00Z' }, wer: null };
+  const ein = am => ({ am, vonUns: false, posteingang: true });
+  assert.deepEqual([vorgangStand({ vorgang: v, jetzt, mails: [ein('2026-12-22T10:03:00Z')] })].map(s => [s.art, s.grund])[0], ['wir', 'Antwort da']);
+  assert.equal(vorgangStand({ vorgang: v, jetzt, mails: [ein('2026-12-22T09:59:00Z')] }).art, 'erledigt');
+  const gesendet = { ...v, stand: { ...v.stand, art: 'kunde' } };
+  assert.equal(vorgangStand({ vorgang: gesendet, jetzt, mails: [ein('2026-12-22T10:03:00Z'), { am: '2026-12-22T10:05:04Z', vonUns: true }] }).art, 'wir');
+  assert.equal(vorgangStand({ vorgang: gesendet, jetzt, mails: [ein('2026-12-22T10:03:00Z'), { am: '2026-12-22T11:00:00Z', vonUns: true }] }).art, 'kunde', 'spaeter doch beantwortet');
+  assert.equal(vorgangStand({ vorgang: { ...v, antwortAm: '2026-12-22T11:00:00Z' }, jetzt, mails: [] }).art, 'wir', 'aelter als das Fenster der Uebersicht');
+});
+
+const sendeAufbau = (mail = {}, sende = async () => ({ hinweis: null })) => {
+  const dir = ordner();
+  fs.writeFileSync(path.join(dir, 'laden-personen.json'), '["Person A"]');
+  fs.writeFileSync(path.join(dir, 'ladenpost-signatur.txt'), 'Testladen');
+  const gesendet = [];
+  const m = { gegenueber: { name: 'T', adresse: 'kunde@example.com' }, antwortAn: ['kunde@example.com'], von: { name: 'T', adresse: 'kunde@example.com' }, betreff: 'Frage', am: '2026-12-20T10:00:00Z', text: 'x', an: 'laden@example.invalid', messageId: '<a@example.com>', referenzen: [], dateien: [], beantwortet: false, ...mail };
+  const post = createLadenpost({ api: { kundenDetail: ({ key }) => (key === 'email:kunde@example.com' ? AKTE : { verfuegbar: false }), kundenSuche: () => ({ treffer: [{ key: 'email:kunde@example.com', bestellungen: [{ name: '#1000' }] }] }) }, dir: () => dir, lib: { ...echt, mailLesen: async () => m, juengsteMails: async () => [] }, schreiben: { ...schreib, sendeLadenmail: async (_, x) => { gesendet.push(x); return sende(); } } });
+  return { post, m, gesendet, gut: { sendeId: 'abcdefgh-12345678', art: 'antwort', id: 'a', an: 'kunde@example.com', kopie: '', betreff: 'AW: Frage', text: 'Ja.', wer: 'Person A' } };
+};
+
+test('Senden: schon beantwortet fragt nach, auch bei zwei gleichzeitigen Antworten; Wiederholung derselben Mail nicht', async () => {
+  let frei; const warte = new Promise(r => { frei = r; });
+  const a = sendeAufbau({}, () => warte);
+  const erste = a.post.senden(a.gut);
+  await new Promise(r => { setTimeout(r, 20); });
+  await assert.rejects(a.post.senden({ ...a.gut, sendeId: 'zweiter0-12345678' }), e => e.status === 409 && /noch nicht raus/.test(e.message));
+  frei({ hinweis: null }); await erste;
+  a.m.beantwortet = true;
+  assert.equal((await a.post.senden(a.gut)).gesendet, true, 'gleiche Sendekennung: schon raus, keine Rueckfrage');
+  await assert.rejects(a.post.senden({ ...a.gut, sendeId: 'dritter0-12345678' }), e => e.status === 409);
+  await a.post.senden({ ...a.gut, sendeId: 'vierter0-12345678', beantwortet: true });
+  assert.equal(a.gesendet.length, 2);
+});
+
+test('Bestellmail des Shops: Antwort an den Kunden der Bestellung, nie an den Automaten', async () => {
+  const a = sendeAufbau({ gegenueber: { name: 'Shop', adresse: 'mailer@shopify.com' }, antwortAn: [], betreff: 'Bestellung #1000' });
+  assert.deepEqual((await a.post.mail({ id: 'a' })).antwortAn, ['kunde@example.com']);
+  await assert.rejects(a.post.senden({ ...a.gut, an: 'mailer@shopify.com' }), e => e.status === 400 && /liest keine Antworten/.test(e.message));
+  assert.equal(a.gesendet.length, 0);
+});
+
+test('Senden: Ablehnung nennt den Grund', async () => {
+  for (const [fehler, satz] of [[{ code: 535, schritt: 'Anmeldung' }, /Anmeldung zum Senden/], [{ code: 550, schritt: 'Empfänger kunde@example.com' }, /Adresse kunde@example\.com nicht an/], [{ code: 552, schritt: 'Übergabe' }, /Größe der Anhänge/]]) {
+    const a = sendeAufbau({}, () => { throw Object.assign(new Error('x'), fehler); });
+    await assert.rejects(a.post.senden(a.gut), e => satz.test(e.message), JSON.stringify(fehler));
+  }
+});
+
+test('Textbausteine: merken, ersetzen, entfernen; beschaedigte Datei wird nicht ueberschrieben', async () => {
+  const a = sendeAufbau();
+  await a.post.baustein({ titel: 'Muster', text: 'Ihr Muster ist unterwegs.' });
+  assert.deepEqual((await a.post.baustein({ titel: ' muster ', text: 'Neu.' })).bausteine, [{ titel: 'muster', text: 'Neu.' }]);
+  assert.deepEqual((await a.post.baustein({ titel: 'Muster' })).bausteine, []);
+  await assert.rejects(a.post.baustein({ titel: '', text: 'x' }), e => e.status === 400);
 });

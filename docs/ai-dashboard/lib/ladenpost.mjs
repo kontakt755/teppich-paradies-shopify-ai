@@ -10,6 +10,9 @@ export function teileZitat(text) {
     || (KOPFBLOCK.test(z.trim()) && zeilen.slice(n + 1, n + 5).some(x => /^(?:Gesendet|Sent|Datum|Date):/i.test(x.trim()))));
   // Steht das Zitat ganz oben (weitergeleitete Mail), ist es der Inhalt und bleibt offen.
   if (i < 0 || !zeilen.slice(0, i).join('').trim()) return { neu: String(text || '').trim(), alt: '' };
+  // Antworten zwischen den Zitatzeilen: dann gehoert alles zur neuen Nachricht.
+  const danach = zeilen.slice(zeilen[i].trim().startsWith('>') ? i : i + 1).map(z => z.trim()).filter(Boolean);
+  if (danach[0]?.startsWith('>') && danach.some(z => !z.startsWith('>'))) return { neu: String(text).trim(), alt: '' };
   return { neu: zeilen.slice(0, i).join('\n').trim(), alt: zeilen.slice(i).join('\n').trim() };
 }
 
@@ -40,11 +43,12 @@ export const tagPlus = (d, tage) => new Date(Date.parse(tagVon(d)) + tage * TAG_
  * null = gehoert in keine Liste (z. B. laengst abgelegte Mail, zu der es nie einen Vorgang gab).
  *
  * @param {object} p
- * @param {{stand?: {art: string, am: string}, wer?: string|null, nachfassenAm?: string|null}|null} p.vorgang
+ * @param {{stand?: {art: string, am: string, gesehen?: string}, wer?: string|null, nachfassenAm?: string|null, antwortAm?: string}|null} p.vorgang
  * @param {{am: string, vonUns: boolean, posteingang?: boolean}[]} p.mails  Mails mit dieser Adresse
  */
 export function vorgangStand({ vorgang = null, mails = [], lieferant = false, jetzt = new Date() } = {}) {
-  const neueste = vonUns => mails.filter(m => m.am && Boolean(m.vonUns) === vonUns).sort((a, b) => new Date(b.am) - new Date(a.am))[0] || null;
+  const alle = vorgang?.antwortAm ? [...mails, { am: vorgang.antwortAm, vonUns: false }] : mails;
+  const neueste = vonUns => alle.filter(m => m.am && Boolean(m.vonUns) === vonUns).sort((a, b) => new Date(b.am) - new Date(a.am))[0] || null;
   const ein = neueste(false);
   // Bestellungen und Rueckfragen bei Lieferanten zaehlen nur, wenn jemand den Vorgang bewusst angelegt hat.
   const aus = lieferant && !vorgang ? null : neueste(true);
@@ -52,6 +56,8 @@ export function vorgangStand({ vorgang = null, mails = [], lieferant = false, je
   const hand = vorgang?.stand || null;
   const max = Math.max(zeit(ein), zeit(aus), zeit(hand));
   if (max < 0) return null;
+  // Kam die Kundenmail, waehrend noch die alte offen war, hat sie beim Klick auf "Erledigt" oder "Senden" niemand gesehen.
+  if (hand?.gesehen && zeit(ein) > new Date(hand.gesehen).getTime() && zeit(ein) <= zeit(hand) && zeit(aus) <= zeit(hand) + 120_000) return { art: 'wir', grund: 'Antwort da', am: new Date(ein.am).toISOString(), wer: vorgang.wer || null, ...frist(null, jetzt) };
   let art; let grund = null;
   // Senden traegt den Vorgang ein, kurz bevor die Ablage der Mail ihre eigene Uhrzeit bekommt: das ist ein Ereignis, kein zweites.
   if (hand && WARTET.includes(hand.art) && zeit(aus) === max && max - zeit(hand) <= 120_000) return { art: hand.art, grund: null, am: new Date(max).toISOString(), wer: vorgang.wer || null, ...frist(vorgang.nachfassenAm || tagPlus(new Date(max), NACHFASSEN_TAGE), jetzt) };
@@ -92,4 +98,38 @@ export function verlaufMit(verlauf, eintraege = []) {
     if (mail) mail.wer = e.wer; else aus.push({ art: 'notiz', am: e.am, text: e.text, wer: e.wer });
   }
   return aus.sort((a, b) => new Date(b.am) - new Date(a.am));
+}
+
+const LINK = /\bhttps?:\/\/[^\s<>"]+/gi;
+const TELEFON = /(?<![\w/.,+-])(?:\+49|0049|0[1-9])[\d ()/-]{6,18}\d(?![\w-])/g;
+/** Satzzeichen am Ende gehoeren zum Satz, nicht zur Adresse; eine schliessende Klammer nur, wenn sie im Link geoeffnet wurde. */
+function linkEnde(s) {
+  let u = s.replace(/[.,;:!?'*\]]+$/, '');
+  while (u.endsWith(')') && u.split(')').length > u.split('(').length) u = u.slice(0, -1).replace(/[.,;:!?]+$/, '');
+  return u;
+}
+/** Mailtext als sicheres HTML: Links und Telefonnummern anklickbar, das echte Ziel bleibt sichtbar. `esc` maskiert Text. */
+export function verlinkt(text, esc) {
+  const s = String(text || '');
+  const nummern = t => {
+    let aus = ''; let ab = 0;
+    for (const m of t.matchAll(TELEFON)) {
+      const ziffern = m[0].replace(/\D/g, '');
+      if (ziffern.length < 8 || ziffern.length > 15) continue;
+      aus += `${esc(t.slice(ab, m.index))}<a href="tel:${m[0].startsWith('+') ? '+' : ''}${ziffern}">${esc(m[0])}</a>`;
+      ab = m.index + m[0].length;
+    }
+    return aus + esc(t.slice(ab));
+  };
+  let aus = ''; let ab = 0;
+  for (const m of s.matchAll(LINK)) {
+    const u = linkEnde(m[0]);
+    let url;
+    try { url = new URL(u); } catch { continue; }
+    // Lange Adressen gekuerzt, aber immer mit dem Rechnernamen, zu dem der Link wirklich fuehrt.
+    const zeigen = u.length <= 90 && !url.username ? u : `${url.host}/…`;
+    aus += `${nummern(s.slice(ab, m.index))}<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(u.slice(0, 500))}">${esc(zeigen)}</a>`;
+    ab = m.index + u.length;
+  }
+  return aus + nummern(s.slice(ab));
 }

@@ -2,7 +2,7 @@
  * Ladenpost: was mit einem Kunden passiert ist - Notizen, wer sich kuemmert, wer dran ist.
  *
  * $TP_PRIVAT_DIR/ladenpost-vorgaenge.json, nie im Repository (Kundenadressen und Notizen):
- *   { version: 1, vorgaenge: { "<mailadresse>": { wer, stand: { art, am }, nachfassenAm, eintraege: [{ id, am, wer, art, text }] } } }
+ *   { version: 1, vorgaenge: { "<mailadresse>": { wer, stand: { art, am, gesehen? }, nachfassenAm, antwortAm?, eintraege: [{ id, am, wer, art, text }] } } }
  * Ein Vorgang gehoert zur Mailadresse, nicht zur einzelnen Mail: Mails wandern in Ordner und verlieren ihre Kennung.
  * Wie in laden.mjs gilt nur eine FEHLENDE Datei als leer; eine beschaedigte wirft.
  */
@@ -26,6 +26,7 @@ export const AKTIONEN = Object.freeze({
   'meldet-sich': { text: 'Kunde meldet sich', stand: 'kunde' },
   'im-laden': { text: 'Kunde war im Laden', stand: 'wir' },
   uebernehmen: { text: 'kümmert sich', stand: 'wir' },
+  abloesen: { text: 'übernimmt', stand: 'wir' },
   zurueckgeben: { text: 'hat zurückgegeben', stand: 'wir' },
   'warten-kunde': { text: 'Warten auf Kunde', stand: 'kunde' },
   'warten-lieferant': { text: 'Warten auf Lieferant', stand: 'lieferant' },
@@ -54,7 +55,7 @@ export function schreibeJson(file, wert) {
 }
 
 /** Traegt eine Aktion ein. Wer schneller uebernommen hat, bleibt stehen. */
-export function setzeVorgang(file, { adresse, aktion, text = '', wer, personen, nachfassenAm = null, lieferant = false, bisher = null, jetzt = new Date() } = {}) {
+export function setzeVorgang(file, { adresse, aktion, text = '', wer, personen, nachfassenAm = null, lieferant = false, bisher = null, gesehen = null, jetzt = new Date() } = {}) {
   const key = String(adresse || '').trim().toLowerCase();
   if (!ADRESSE.test(key)) throw new VorgangFehler('Zu dieser Mail gibt es keine Adresse, an der die Notiz hängen kann.');
   const a = Object.hasOwn(AKTIONEN, aktion) ? AKTIONEN[aktion] : null;
@@ -68,12 +69,15 @@ export function setzeVorgang(file, { adresse, aktion, text = '', wer, personen, 
   const alle = leseVorgaenge(file);
   const v = Object.hasOwn(alle, key) ? alle[key] : { wer: null, stand: null, nachfassenAm: null, eintraege: [] };
   if (aktion === 'uebernehmen' && v.wer && v.wer !== wer && v.stand?.art !== 'erledigt') throw new VorgangFehler(`${v.wer} kümmert sich schon darum.`);
-  const eintrag = { id: crypto.randomBytes(5).toString('hex'), am: jetzt.toISOString(), wer, art: aktion, text: [aktion === 'nachfassen' ? `Nachfassen am ${nachfassenAm.split('-').reverse().join('.')}` : a.text, zusatz].filter(Boolean).join(': ') };
+  const vorher = v.wer;
+  const eintrag = { id: crypto.randomBytes(5).toString('hex'), am: jetzt.toISOString(), wer, art: aktion, text: [aktion === 'nachfassen' ? `Nachfassen am ${nachfassenAm.split('-').reverse().join('.')}` : aktion === 'abloesen' && vorher && vorher !== wer ? `übernimmt von ${vorher}` : a.text, zusatz].filter(Boolean).join(': ') };
   v.eintraege = [...v.eintraege, eintrag].slice(-EINTRAEGE_MAX);
   const stand = aktion === 'gesendet' && lieferant ? 'lieferant' : aktion === 'nachfassen' ? bisher.art : a.stand;
   if (stand) {
     // Ein neuer Termin ist kein neues Ereignis: mit der Klickzeit verdeckte er eine Kundenmail, die gerade erst ankam.
-    v.stand = { art: stand, am: aktion === 'nachfassen' ? bisher.am : eintrag.am };
+    // `gesehen`: bis wann der Klickende die Mails kannte. Was danach kam, bleibt offen (vorgangStand).
+    const bis = aktion === 'nachfassen' ? v.stand?.gesehen : Number.isFinite(Date.parse(gesehen)) ? new Date(Math.min(Date.parse(gesehen), jetzt.getTime())).toISOString() : null;
+    v.stand = { art: stand, am: aktion === 'nachfassen' ? bisher.am : eintrag.am, ...(bis ? { gesehen: bis } : {}) };
     v.nachfassenAm = ['kunde', 'lieferant'].includes(stand) ? nachfassenAm || tagPlus(jetzt, NACHFASSEN_TAGE) : null;
   }
   if (aktion === 'zurueckgeben' || aktion === 'erledigt') v.wer = null;
@@ -81,4 +85,20 @@ export function setzeVorgang(file, { adresse, aktion, text = '', wer, personen, 
   alle[key] = v;
   schreibeJson(file, { version: 1, vorgaenge: alle });
   return v;
+}
+
+/**
+ * Merkt sich, dass eine Antwort des Kunden offen ist (Map adresse -> Zeitpunkt, null = beantwortet). Die Uebersicht
+ * kennt nur die letzten Wochen: ohne diesen Vermerk fiele eine liegen gebliebene Antwort danach still auf "Erledigt" zurueck.
+ */
+export function merkeAntworten(file, offen) {
+  if (!offen.size) return;
+  const alle = leseVorgaenge(file);
+  let neu = false;
+  for (const [adresse, am] of offen) {
+    if (!Object.hasOwn(alle, adresse) || (alle[adresse].antwortAm || null) === am) continue;
+    if (am) alle[adresse].antwortAm = am; else delete alle[adresse].antwortAm;
+    neu = true;
+  }
+  if (neu) schreibeJson(file, { version: 1, vorgaenge: alle });
 }

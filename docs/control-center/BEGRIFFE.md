@@ -413,6 +413,9 @@ gebraeuchlich), Erfassen.
 - **Was ist zu tun** (Ladenpost, 22.12.) = je Kunde genau eine Liste: **Neu** (noch niemand dran), **Wir sind dran**, **Nachfassen**
   (Termin erreicht), **Warten auf Kunde**, **Warten auf Lieferant**, **Erledigt**. Das jüngste Ereignis entscheidet, eine neue Mail
   öffnet Erledigtes wieder. **Entwurf von Claude** = Vorschlag im Textfeld, gesendet wird nur mit „Senden“.
+- **Textbaustein** (Ladenpost, 23.12.) = gespeicherte Antwort zum Einfügen, gilt für alle. **Angefangene Mail** = noch nicht
+  gesendeter Text an diesem Rechner. **Von <Name> übernehmen** = ein Kollege ist nicht da, jemand anderes kümmert sich.
+  **Eigene Adresse** = Mail von uns selbst oder einem Kollegen, kein Kunde.
 - **Ware unterwegs / Gesehen (11.11.)** = Abschnitt in der Ansicht Laden: von diesem Lieferanten ist in den letzten
   7 Tagen eine Rechnung gekommen, die Ware ist dann meist schon verladen. „Gesehen“ blendet die Zeile aus.
 - **Abholung <Ort>, dann zum Kettler (05.12.)** = Kettler-Weg, bei dem der Lieferant nicht liefert, sondern die Ware an

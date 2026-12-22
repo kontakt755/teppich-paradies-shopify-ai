@@ -62,11 +62,12 @@ button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--
 /* Stufe 2 und 3: Arbeitsliste, Stand beim Kunden, Schreibfenster. */
 .post-gruppe { margin: 10px 10px 4px; font-size: var(--tp-fs-sm); color: var(--text-2); }
 .post-wer { display: inline-flex; align-items: center; gap: 8px; }
-.post-wer select, .post-leiste select, .post-feld input, .post-feld textarea, .post-notiz textarea, .post-knoepfe input[type=date] { min-height: 40px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.post-wer select, .post-leiste select, .post-brief select, .post-feld input, .post-feld textarea, .post-notiz textarea, .post-knoepfe input[type=date] { min-height: 40px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
 .post-leiste, .post-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .post-leiste { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .post-leiste select { max-width: 100%; }
-.post-angefangen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.post-angefangen { display: grid; gap: 8px; margin-bottom: 10px; overflow-wrap: anywhere; }
+.post-neuere { margin-bottom: 14px; }
 .post-stand { margin: 14px 0; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .post-standzeile { font-weight: 700; }
 .post-stand .post-knoepfe { margin-top: 8px; }
@@ -85,3 +86,17 @@ button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--
 .post-dateiwahl input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .post-dateiwahl:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 860px) { .post-feld { grid-template-columns: 1fr; gap: 4px; } }
+.post-brief select { max-width: 100%; }
+.post-bausteine > summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; color: var(--text-2); text-decoration: underline; }
+.post-bausteine[open] { display: flex; flex-wrap: wrap; gap: 8px; }
+.post-filter { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; }
+.post-bilder { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.post-bilder img { display: block; max-width: min(100%, 360px); max-height: 300px; border: 1px solid var(--line); border-radius: 8px; }
+.post-klein { margin: 0 0 14px; }
+/* Drucken: nur die offene Mail mit Kopf, Anhangnamen und Text. */
+@media print {
+  .post-seitenkopf, .post-angefangen, .post-neuere, .post-leiste, .post-brief, .post-klein, .post-zurueck, .post-spalte.post-ordner, .post-spalte.post-mails, .post-spalte.post-kunde, .post-dateien button { display: none !important; }
+  .post-raster { display: block; height: auto; min-height: 0; border: 0; overflow: visible; }
+  .post-spalte.post-lesen { padding: 0; border: 0; overflow: visible; }
+  .post-text { max-width: none; }
+}

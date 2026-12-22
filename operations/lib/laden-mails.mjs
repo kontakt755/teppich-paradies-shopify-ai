@@ -187,7 +187,7 @@ export async function gesendetAn(adressen, { hauptZugang, mitNurLesenFn = mitNur
     for (const uid of uids) {
       const k = kopfzeilen((await s.kopf(uid)).toString('utf8'));
       const am = new Date(k.date || '').getTime();
-      if (Number.isFinite(am)) aus.push({ an: empfaenger(k.to), am, bezug: bezugIds(k) });
+      if (Number.isFinite(am)) aus.push({ an: [...empfaenger(k.to), ...empfaenger(k.cc)], am, bezug: bezugIds(k) });
     }
     return aus;
   }, { verbinden: verbindenHaupt });

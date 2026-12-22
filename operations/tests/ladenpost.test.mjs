@@ -70,8 +70,8 @@ function server({ readOnly = true } = {}) {
 }
 
 test('nur lesende Befehle kommen durch', () => {
-  for (const b of ['UID STORE 1 +FLAGS (\\Seen)', 'UID MOVE 1 "x"', 'EXPUNGE', 'SELECT "INBOX"', 'APPEND "x"', 'UID FETCH 1 (BODY[1])', 'EXAMINE "a" "b"', 'UID SEARCH SINCE 1-Nov-2026 OR FROM "a" TO "b" DELETED']) assert.equal(nurLesend(b), false, b);
-  for (const b of ['EXAMINE "03 Auftr&AOQ-ge"', 'UID FETCH 1,2 (UID INTERNALDATE)', 'UID FETCH 1 (BODY.PEEK[1.2]<0.400000>)', 'UID SEARCH SINCE 1-Nov-2026 OR FROM "a@example.com" TO "a@example.com"']) assert.equal(nurLesend(b), true, b);
+  for (const b of ['UID STORE 1 +FLAGS (\\Seen)', 'UID MOVE 1 "x"', 'EXPUNGE', 'SELECT "INBOX"', 'APPEND "x"', 'UID FETCH 1 (BODY[1])', 'EXAMINE "a" "b"', 'UID SEARCH SINCE 1-Nov-2026 OR OR OR FROM "a" TO "a" CC "a" HEADER REPLY-TO "a" DELETED']) assert.equal(nurLesend(b), false, b);
+  for (const b of ['EXAMINE "03 Auftr&AOQ-ge"', 'UID FETCH 1,2 (UID INTERNALDATE)', 'UID FETCH 1 (BODY.PEEK[1.2]<0.400000>)', 'UID SEARCH SINCE 1-Nov-2026 OR OR OR FROM "a@example.com" TO "a@example.com" CC "a@example.com" HEADER REPLY-TO "a@example.com"']) assert.equal(nurLesend(b), true, b);
 });
 
 test('Ordner: Umlaute lesbar, Posteingang zuerst, Sonderordner hinten', async () => {

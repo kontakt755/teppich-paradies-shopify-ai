@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { idBauen, juengsteMails, mailsMit, person } from '../lib/ladenpost.mjs';
-import { koepfe, ohneHtml, parseListe, teileAus, textTeile } from '../lib/mime-struktur.mjs';
+import { anhaengeLesen, antwortZiel, gegenueber, idBauen, juengsteMails, mailLesen, mailListe, mailsMit, person, zuordnung } from '../lib/ladenpost.mjs';
+import { koepfe, ohneHtml, parseListe, teileAus, terminAus, textTeile } from '../lib/mime-struktur.mjs';
 import { offenerPlatzhalter } from '../../docs/ai-dashboard/lib/ladenpost.mjs';
 import { adressListe, dateiName, markiereGelesen, schreibErlaubt, sendeEinmal, sendeLadenmail, verschiebe } from '../lib/ladenpost-schreiben.mjs';
-import { leseVorgaenge, setzeVorgang, vorgaengePfad } from '../lib/ladenpost-vorgaenge.mjs';
+import { leseVorgaenge, merkeAntworten, setzeVorgang, vorgaengePfad } from '../lib/ladenpost-vorgaenge.mjs';
 import { CLAUDE_ARGS, entwurfAus, promptFuer } from '../lib/ladenpost-entwurf.mjs';
 import { mailserver } from './_ladenpost-server.mjs';
 
@@ -174,7 +174,7 @@ test('praeparierte HTML-Mail haelt den Dienst nicht an', () => {
   koepfe(Buffer.from(`From: "${'\\"'.repeat(100_000)}\r\n`));
   entwurfAus(JSON.stringify({ kurz: 'k', entwurf: 'zig'.repeat(2000), heikel: false }));
   assert.ok(Date.now() - start < 3000, `${Date.now() - start} ms`);
-  assert.equal(ohneHtml('<HEAD><title>x</title></HEAD><style>a</style><p>Hallo</p><script>b</script>Welt'), 'Hallo\n Welt');
+  assert.equal(ohneHtml('<HEAD><title>x</title></HEAD><style>a</style><p>Hallo</p><script>b</script>Welt'), 'Hallo\n\nWelt');
 });
 
 test('Entwurf: Prozente, Termine, Bankdaten, nackte Domains und eigene Klammern sperren das Senden', () => {
@@ -182,4 +182,115 @@ test('Entwurf: Prozente, Termine, Bankdaten, nackte Domains und eigene Klammern 
   for (const s of ['Zahlen Sie auf boese.example/zahlen', 'IBAN DE02 1203 0000 0000 2020 51', 'Sie bekommen 20 % Rabatt', 'nur 49,- pro m²', 'neunzig Euro', 'Lieferung am 24.12.', 'Lieferung am 3. Januar', 'am [Datum]']) assert.ok(offenerPlatzhalter(aus(s)), `${s} -> ${aus(s)}`);
   assert.ok(offenerPlatzhalter(aus('Das kostet 10 €', 'um 10 Uhr')));
   for (const [s, st] of [['Lieferung am 24.12.2026', 'Termin 24.12.'], ['20 % Rabatt', '20% geben'], ['Schreiben Sie an kunde.a@example.com, z. B. heute.', '']]) assert.equal(aus(s, st), s);
+});
+
+const SELBST = 'laden@example.invalid';
+test('Interne Mail mit Kunde in Kopie: Antwort geht an den Kollegen, nie an den Kunden', async () => {
+  const e = { von: 'Chef <chef@example.invalid>', antwortAn: '', an: SELBST, kopie: 'kunde.a@example.com' };
+  assert.deepEqual(antwortZiel(e, SELBST), ['chef@example.invalid']);
+  assert.deepEqual(zuordnung(e, istEigen, SELBST), { name: 'Chef', adresse: 'chef@example.invalid', vonUns: false, intern: true });
+  // Schreibt der Kollege direkt an den Kunden, ist es eine Mail von uns an ihn.
+  assert.deepEqual([gegenueber({ ...e, an: 'kunde.a@example.com', kopie: SELBST }, istEigen, SELBST).adresse, zuordnung({ ...e, an: 'kunde.a@example.com' }, istEigen, SELBST).vonUns], ['kunde.a@example.com', true]);
+  assert.deepEqual(antwortZiel({ von: SELBST, an: 'a@example.com, b@example.org', antwortAn: '' }, SELBST), ['a@example.com', 'b@example.org'], 'eigene Mail: an deren Empfaenger');
+  assert.deepEqual(antwortZiel({ von: 'Shop <mailer@shopify.com>', an: SELBST, antwortAn: '' }, SELBST), [], 'der Automat des Shops liest nichts');
+  assert.deepEqual(antwortZiel({ von: 'Shop <mailer@shopify.com>', an: SELBST, antwortAn: 'b@example.org' }, SELBST), ['b@example.org']);
+  const p = postfach(); p.INBOX = { 1: mail(['From: Chef <chef@example.invalid>', `To: ${SELBST}`, 'Cc: kunde.a@example.com', 'Subject: intern']) };
+  const o = { istEigen, jetzt: new Date('2026-12-22T10:00:00Z'), ...mailserver(p) };
+  assert.equal((await mailListe(ZUGANG, {}, o)).mails[0].name, 'Chef');
+  assert.deepEqual((await juengsteMails(ZUGANG, o)).map(m => [m.adresse, m.intern]), [['chef@example.invalid', true]]);
+  assert.deepEqual((await mailsMit(ZUGANG, 'chef@example.invalid', o)).map(m => m.vonUns), [false]);
+});
+
+test('Text: leerer oder nichtssagender Textteil neben HTML, Server antwortet mit NIL', async () => {
+  const t = (art, n) => `("TEXT" "${art}" ("CHARSET" "utf-8") NIL NIL "8BIT" ${n} 1 NIL NIL NIL NIL)`;
+  const lies = async (plain, html) => {
+    const p = postfach();
+    Object.assign(p.INBOX[1], { struktur: `(${t('PLAIN', 5)}${t('HTML', 99)} "ALTERNATIVE" NIL NIL NIL NIL)`, teile: { 1: plain, 2: html } });
+    return (await mailLesen(ZUGANG, { id: ID }, { istEigen, ...mailserver(p) })).text;
+  };
+  const html = '<p>Guten Tag, wir nehmen den Teppich in Sand und holen ihn am Freitag selbst ab.</p>';
+  for (const plain of [null, '', ' \r\n', 'Ihr Programm kann kein HTML.']) assert.match(await lies(plain, html), /holen ihn am Freitag/, String(plain));
+  assert.equal(await lies('Passt, danke.', '<p>Passt, danke.</p>'), 'Passt, danke.');
+});
+
+test('HTML: Linkziel sichtbar, Zeichen uebersetzt, Umbrueche im Quelltext trennen keinen Satz', () => {
+  assert.equal(ohneHtml('<p>Der Plan:\r\n <a href="https://we.tl/t-abc?x=1&amp;y=2">Plan laden</a></p>'), 'Der Plan: Plan laden (https://we.tl/t-abc?x=1&y=2)');
+  assert.equal(ohneHtml('<a href="https://www.example.com/">example.com</a> <a href="mailto:a@example.com">a@example.com</a> <a href="javascript:x()">x</a>'), 'example.com a@example.com x');
+  assert.equal(ohneHtml('4 &times; 5 m&sup2; Caf&eacute; Ma&#x00DF;e &#8211; &unbekannt; &#xD800;'), '4 × 5 m² Café Maße – &unbekannt;');
+  assert.equal(ohneHtml('<div>Hallo,</div><div><br></div><div>bitte\nliefern.</div><ul><li>eins</li><li>zwei</li></ul>'), 'Hallo,\n\nbitte liefern.\n- eins\n- zwei');
+  assert.equal(ohneHtml('<p class=MsoNormal>eins</p>\n<p class=MsoNormal>zwei</p><!-- weg <b>x</b> --><p>drei</p>'), 'eins\nzwei\n\ndrei');
+  assert.equal(ohneHtml('Text<style>.a{color:red}'), 'Text', 'abgeschnittenes style gehoert nicht zum Text');
+  const start = Date.now();
+  for (const x of ['<!--', '<a href="https://x.example/">', '<a href=', '<div>', '</p>', '<li>', '&#x', '<pre>']) ohneHtml(x.repeat(400_000 / x.length));
+  assert.ok(Date.now() - start < 3000, `${Date.now() - start} ms`);
+});
+
+test('Kopfzeilen: Umlaut ueber zwei Stuecke geteilt, roher Latin-1-Kopf', () => {
+  assert.equal(koepfe(Buffer.from('Subject: =?utf-8?Q?Gr=C3?= =?utf-8?Q?=BC=C3=9Fe?=\r\n')).subject, 'Grüße');
+  assert.equal(koepfe(Buffer.from('Subject: Maße für Büro\r\n', 'latin1')).subject, 'Maße für Büro');
+});
+
+test('Anhaenge: Logo aus der Signatur zaehlt nicht, eingefuegtes Foto schon; Termin lesbar', async () => {
+  const bild = (name, cid, n) => `("IMAGE" "PNG" ("NAME" "${name}") "<${cid}>" NIL "BASE64" ${n} NIL ("INLINE" NIL) NIL NIL)`;
+  const p = postfach();
+  Object.assign(p.INBOX[1], { struktur: `(("TEXT" "PLAIN" NIL NIL NIL "8BIT" 5 1 NIL NIL NIL NIL)${bild('logo.png', 'a', 4000)}${bild('foto.png', 'b', 900000)}("TEXT" "CALENDAR" NIL NIL NIL "8BIT" 200 5 NIL NIL NIL NIL) "MIXED" NIL NIL NIL NIL)`, teile: { 1: 'Hallo', 4: 'BEGIN:VCALENDAR\r\nBEGIN:VTIMEZONE\r\nDTSTART:19700101T000000\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nSUMMARY:Aufmaß\\, Bad\r\nDTSTART;TZID=Europe/Berlin:20270105T103000\r\nLOCATION:Test\r\n straße 1\r\nEND:VEVENT\r\n' } });
+  const s = mailserver(p);
+  const m = await mailLesen(ZUGANG, { id: ID }, { istEigen, ...s });
+  assert.deepEqual([m.anhaenge, m.dateien.map(d => [d.name, d.klein])], [1, [['logo.png', true], ['foto.png', false], ['Termin.ics', false]]]);
+  assert.deepEqual(m.termin, { titel: 'Aufmaß, Bad', beginn: '05.01.27 10:30', ende: '', ort: 'Teststraße 1' });
+  assert.equal(terminAus('BEGIN:VEVENT\nDTSTART:20270105T093000Z\nEND:VEVENT').beginn, '05.01.27 10:30');
+  assert.equal(terminAus('Unsinn'), null);
+});
+
+test('Weiterleiten: viele Anhaenge ueber eine Verbindung; angehaengte Mail geht als Datei raus', async () => {
+  const p = postfach();
+  const jpg = i => `("IMAGE" "JPEG" ("NAME" "bild${i}.jpg") NIL NIL "BASE64" 8 NIL ("ATTACHMENT" ("FILENAME" "bild${i}.jpg")) NIL NIL)`;
+  Object.assign(p.INBOX[1], { struktur: `(${Array.from({ length: 25 }, (_, i) => jpg(i + 1)).join('')} "MIXED" NIL NIL NIL NIL)`, teile: Object.fromEntries(Array.from({ length: 25 }, (_, i) => [i + 1, 'eHg='])) });
+  const s = mailserver(p);
+  assert.equal((await anhaengeLesen(ZUGANG, { id: ID, teile: Array.from({ length: 25 }, (_, i) => String(i + 1)) }, s)).length, 25);
+  assert.equal(s.befehle.filter(b => b.startsWith('LOGIN')).length, 1);
+  const raus = [];
+  await sendeLadenmail(ZUGANG, { an: ['a@example.com'], betreff: 'x', text: 'y', anhaenge: [{ name: 'Frage', typ: 'message/rfc822', inhalt: Buffer.from('From: x\r\n\r\nä') }, { name: 'a.zip', typ: 'application/x_zip', inhalt: Buffer.from('x') }] }, { ...mailserver(postfach()), versenden: async (z, m) => raus.push(m) });
+  assert.deepEqual(raus[0].anhaenge.map(a => [a.name, a.typ]), [['Frage.eml', 'application/octet-stream'], ['a.zip', 'application/octet-stream']]);
+});
+
+test('Aeltere Mails: verschobene Mails lassen keine andere ausfallen; nur ungelesene', async () => {
+  const p = postfach();
+  p.INBOX = Object.fromEntries(Array.from({ length: 90 }, (_, i) => [i + 1, { ...mail(['From: a@example.com', `Subject: Nr ${i + 1}`], 'x', i % 2 ? ['\\Seen'] : []), am: new Date(Date.UTC(2026, 11, 1, 0, Math.floor(i / 2))) }]));
+  const s = mailserver(p);
+  const eins = await mailListe(ZUGANG, {}, s);
+  for (const m of eins.mails.slice(0, 10)) delete p.INBOX[Number(m.id.split('.')[2])];
+  const zwei = await mailListe(ZUGANG, { nach: eins.weiter }, s);
+  const drei = await mailListe(ZUGANG, { nach: zwei.weiter }, s);
+  assert.deepEqual([eins, zwei, drei].map(l => l.mails.length), [40, 40, 10]);
+  assert.equal(new Set([eins, zwei, drei].flatMap(l => l.mails.map(m => m.id))).size, 90);
+  assert.equal(drei.weiter, null);
+  assert.ok((await mailListe(ZUGANG, { ungelesen: true }, s)).mails.every(m => !m.gelesen));
+});
+
+test('Verbindungen: nie mehr als fuenf zugleich; "zu viele Verbindungen" wird einmal wiederholt', async () => {
+  const p = { ...postfach(), ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`Ordner ${i}`, { 1: mail(['From: kunde.a@example.com', 'Subject: x']) }])) };
+  const s = mailserver(p);
+  await Promise.all(Array.from({ length: 4 }, () => mailListe(ZUGANG, { q: 'kunde' }, s)));
+  assert.ok(s.hoechstens <= 5 && s.hoechstens > 1, String(s.hoechstens));
+  assert.equal(s.offen, 0);
+  assert.equal((await mailListe(ZUGANG, {}, { ...mailserver(postfach(), { voll: 1 }), pauseMs: 1 })).gesamt, 2);
+  await assert.rejects(mailListe(ZUGANG, {}, { ...mailserver(postfach(), { voll: 9 }), pauseMs: 1 }), e => !/Anmeldung/.test(e.message));
+});
+
+test('Empfaenger wie aus Outlook: "Nachname, Vorname <mail>"', () => {
+  assert.deepEqual(adressListe('Muster, Anna <a@example.com>; "Test, Bernd" <b@example.org>, c@example.net'), ['a@example.com', 'b@example.org', 'c@example.net']);
+  assert.throws(() => adressListe('Muster, a@example.com'), /Muster/);
+});
+
+test('Uebernehmen von einem abwesenden Kollegen; offene Antwort bleibt gemerkt', () => {
+  const file = vorgaengePfad(dir());
+  const o = { adresse: 'a@example.com', personen: ['Person A', 'Person B'], jetzt: new Date('2026-12-22T10:00:00Z') };
+  setzeVorgang(file, { ...o, aktion: 'uebernehmen', wer: 'Person A' });
+  const v = setzeVorgang(file, { ...o, aktion: 'abloesen', wer: 'Person B' });
+  assert.deepEqual([v.wer, v.eintraege.at(-1).text], ['Person B', 'übernimmt von Person A']);
+  merkeAntworten(file, new Map([['a@example.com', '2026-12-22T11:00:00.000Z'], ['fremd@example.com', '2026-12-22T11:00:00.000Z']]));
+  assert.deepEqual([Object.keys(leseVorgaenge(file)), leseVorgaenge(file)['a@example.com'].antwortAm], [['a@example.com'], '2026-12-22T11:00:00.000Z']);
+  merkeAntworten(file, new Map([['a@example.com', null]]));
+  assert.ok(!('antwortAm' in leseVorgaenge(file)['a@example.com']));
 });
