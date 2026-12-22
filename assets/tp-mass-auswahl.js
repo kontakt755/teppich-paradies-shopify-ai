@@ -31,9 +31,10 @@
 
     // ---- Groessenvorschlaege mit Endpreis ----
     const groessen = q('[data-groessen]');
-    // Gewaehlte Farbvariante nach einem Wechsel: bis die Serverausgabe dieser Farbe da ist
-    // (assets/tp-mass-kaufangaben.js), steht kein Preis auf den Vorschlaegen - nie der alte.
-    let variante = '';
+    // Nach einem Farbwechsel, bis die Serverausgabe dieser Farbe da ist
+    // (assets/tp-mass-kaufangaben.js verwirft veraltete Antworten): der Preis bleibt leer,
+    // nie der alte. Die Zeile behaelt ihre Hoehe, damit nichts springt.
+    let wartet = false;
     function preise() {
       if (!groessen) return;
       const liste = new Map();
@@ -42,7 +43,6 @@
         const wert = zeile.querySelector('td strong')?.textContent.trim();
         if (!link || !wert) return;
         const sp = new URL(link.href, location.href).searchParams;
-        if (variante && sp.get('variant') !== variante) return;
         liste.set(sp.get('breite') + 'x' + sp.get('laenge'), wert);
       });
       // Eigene Masse des Kunden (mehrere Raeume) sind keine Vorschlaege.
@@ -62,12 +62,16 @@
           feld.className = 'tp-ek__groesse-preis';
           knopf.append(feld);
         }
-        if (feld.textContent !== wert) feld.textContent = wert;
+        const text = wartet ? '\u00a0' : wert;
+        if (feld.textContent !== text) feld.textContent = text;
       });
       groessen.classList.toggle('mit-preis', !!groessen.querySelector('.tp-ek__groesse-preis'));
     }
     if (groessen) new MutationObserver(preise).observe(groessen, { childList: true });
-    section.querySelectorAll('[data-tp-mass-neu]').forEach((el) => new MutationObserver(preise).observe(el, { childList: true }));
+    section.querySelectorAll('[data-tp-mass-neu]').forEach((el) => new MutationObserver(() => {
+      wartet = false;
+      preise();
+    }).observe(el, { childList: true }));
 
     // ---- Struktur der gewaehlten Farbe in den Formkacheln ----
     const formen = q('[data-formen]');
@@ -185,8 +189,8 @@
     // Der Konfigurator setzt data-auswahl beim Rechnen: nur bei genau dieser Farbvariante.
     if (raum) new MutationObserver(() => formbild(true)).observe(raum, { attributes: true, attributeFilter: ['data-auswahl'] });
     formen?.addEventListener('change', () => queueMicrotask(() => alles(true)));
-    document.addEventListener('tp:farbe-wechsel', (e) => {
-      variante = String(e.detail?.variantId || '');
+    document.addEventListener('tp:farbe-wechsel', () => {
+      wartet = true;
       queueMicrotask(() => alles(false));
     });
     // Farbwechsel holt die Galerie neu: das Formbild gehoert dann wieder an den Anfang.

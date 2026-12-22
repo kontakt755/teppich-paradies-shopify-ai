@@ -91,14 +91,13 @@ for (const engine of engines) {
       await page.locator('[value=Grau]').dispatchEvent('click');
       await page.evaluate(() => document.dispatchEvent(new CustomEvent('tp:farbe-wechsel', { detail: { variantId: '2' } })));
       await page.waitForFunction(() => /grau\.png/.test(document.querySelector('pattern image').getAttribute('href')));
-      assert.equal(await page.locator('.tp-ek__groesse-preis').count(), 0);
-      assert.equal(await page.locator('[data-w="160"]').getAttribute('hidden'), null);
+      assert.equal((await page.textContent('[data-w="160"] .tp-ek__groesse-preis')).trim(), '');
+      assert.equal(await page.locator('[data-w="999"]').getAttribute('hidden'), '');
       await page.evaluate(() => {
         const el = document.querySelector('[data-tp-mass-neu]');
         el.innerHTML = el.innerHTML.replace('variant=1', 'variant=2').replace('423,20', '399,00');
       });
-      await page.waitForSelector('[data-w="160"] .tp-ek__groesse-preis');
-      assert.equal(await page.textContent('[data-w="160"] .tp-ek__groesse-preis'), '399,00 €');
+      await page.waitForFunction(() => document.querySelector('[data-w="160"] .tp-ek__groesse-preis').textContent === '399,00 €');
 
       // Eigenes Mass des Kunden (mehrere Raeume): bleibt stehen, auch ohne Preis in der Tabelle.
       await page.evaluate(() => {
