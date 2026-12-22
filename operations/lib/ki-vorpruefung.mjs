@@ -23,7 +23,7 @@ import { routinenDir } from './routinen.mjs';
 export const VORPRUEFUNGEN = Object.freeze([
   { id: 'ki-lernen-youtube', aufgabe: 'ki-lernen-youtube', titel: 'KI-Lernen (YouTube)', takt: 'täglich 21:00' },
   { id: 'auslauf-sammlungen', aufgabe: 'auslauf-sammlungen-abgleichen', titel: 'Auslauf-Sammlungen abgleichen', takt: 'montags' },
-  { id: 'gmail-aufraeumen', aufgabe: 'gmail-aufraeumen', titel: 'Postfach aufräumen', takt: 'täglich 7:00 und 13:00' },
+  { id: 'gmail-aufraeumen', aufgabe: 'gmail-aufraeumen', titel: 'Postfach aufräumen', takt: 'stündlich 7–19 Uhr' },
 ]);
 
 /** So lange (Minuten) darf `ausstehend` bis zur Bestaetigung alt sein; danach gilt es als abgebrochener Lauf. */

@@ -2330,7 +2330,7 @@ naechste Takt startet wieder.
 |---|---|---|---|
 | `ki-lernen-youtube` (taeglich 21:00) | `ki-lernen:vorpruefung` | `abruf.sh liste` (yt-dlp, oeffentlich, merkt nichts) | die Liste Videos enthaelt oder der Abruf nicht sauber lief |
 | `auslauf-sammlungen-abgleichen` (montags) | `auslauf-sammlungen:vorpruefung` | Admin API lesend: aktive Produkte mit Tag `auslauf` (Zugang des Sync-Dienstes) | eine der vier Kategorien zwischen leer und gefuellt wechselt, Auslaufware ohne Kategorie neu ist, kein Lauf vermerkt oder 28 Tage Pflichtlauf (das Menue liest die Vorpruefung nicht) |
-| `gmail-aufraeumen` (taeglich 7:00, 13:00) | `gmail-aufraeumen:vorpruefung` | IMAP nur lesend (`imap-lesen.mjs`, nur Kennungen), Zugang `nachfassen/postfach.json` | eine Mail im Posteingang der letzten 2 Tage (ohne Shopify-Bestellmails und eigene Domain) beim letzten abgeschlossenen Lauf noch nicht dabei war oder 48 Std. Pflichtlauf |
+| `gmail-aufraeumen` (stuendlich 7-19 Uhr) | `gmail-aufraeumen:vorpruefung` | IMAP nur lesend (`imap-lesen.mjs`, nur Kennungen), Zugang `nachfassen/postfach.json` | eine Mail im Posteingang der letzten 2 Tage (ohne Shopify-Bestellmails und eigene Domain) beim letzten abgeschlossenen Lauf noch nicht dabei war (hoechstens jede zweite Stunde, `SORTIER_STUNDEN`), Telegram-Antworten offen sind oder 48 Std. Pflichtlauf |
 
 Die Skripte aendern nichts im Shop und im Postfach; Labeln, Archivieren und Menue bleiben bei der KI. Einzurichten ist nichts
 (kein Dienst, keine Plist): die Zeile in der `SKILL.md` der Aufgabe als ersten und letzten Schritt reicht.
