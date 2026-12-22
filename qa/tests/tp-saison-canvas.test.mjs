@@ -11,11 +11,11 @@ const wurzel = path.resolve(import.meta.dirname, '../..');
 const lies = (p) => fs.readFileSync(path.join(wurzel, p), 'utf8');
 const szenen = fs.readdirSync(path.join(wurzel, 'assets')).map((f) => /^tp-saison-(?!hauch)(.*)\.js$/.exec(f)?.[1]).filter(Boolean);
 
-function malen(name, breite, hoehe) {
+function malen(name, breite, hoehe, bilder = 60, dt = 0.2, nur = null) {
   let rufe = 0;
   const kontext = () => new Proxy({}, {
     get: (o, k) => (k in o ? o[k] : (...a) => {
-      rufe += 1;
+      if (!nur || k === nur) rufe += 1;
       for (const w of a) if (typeof w === 'number') assert.ok(Number.isFinite(w), `${name} ${breite}px: ${String(k)}(${a.join(', ')})`);
       if (/arc|ellipse|createRadialGradient/.test(String(k))) for (const r of k === 'arc' ? [a[2]] : k === 'ellipse' ? [a[2], a[3]] : [a[2], a[5]]) assert.ok(r >= 0, `${name}: negativer Radius in ${String(k)}`);
       return { addColorStop: (p) => assert.ok(p >= 0 && p <= 1, `${name}: Farbstufe ${p}`) };
@@ -48,8 +48,8 @@ function malen(name, breite, hoehe) {
   vm.runInContext(lies(`assets/tp-saison-${name}.js`), fenster);
   assert.equal(kinder.length, 1, `${name}: genau eine Zeichenflaeche`);
   rufe = 0;
-  for (let i = 0; i < 60; i++) leiste.tpSaison.bild(0.2);
-  return rufe / 60;
+  for (let i = 0; i < bilder; i++) leiste.tpSaison.bild(dt);
+  return rufe / bilder;
 }
 
 test('jede Saison legt ihre Zeichenflaeche an und malt auf Handy, Tablet und Desktop', () => {
@@ -58,6 +58,14 @@ test('jede Saison legt ihre Zeichenflaeche an und malt auf Handy, Tablet und Des
     const rufe = malen(name, b, h);
     assert.ok(rufe > 5, `${name} ${b}px malt nichts`);
     assert.ok(rufe < 4000, `${name} ${b}px: ${Math.round(rufe)} Zeichenbefehle je Bild sind zu viel`);
+  }
+});
+
+// Einzeln gemalte Funken kosteten am Handy 130 bis 160 Striche je Bild (22.12.), gebuendelt sind es rund 40.
+test('Silvester: Funken werden gebuendelt gemalt, nicht jeder mit eigenem Strich', () => {
+  for (const [b, h] of [[390, 50], [1440, 60]]) {
+    const striche = malen('silvester', b, h, 900, 1 / 60, 'stroke');
+    assert.ok(striche > 5 && striche < 90, `silvester ${b}px: ${Math.round(striche)} Striche je Bild`);
   }
 });
 
