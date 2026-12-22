@@ -287,17 +287,18 @@ async function main(argv) {
   if (befehl === 'schalter') {
     // `schalter [wert]` = Belegvermerke, `schalter still [wert]` = stilles Abhaken; der jeweils andere Wert bleibt.
     // `schalter ab-bestellt [wert]` = "Bestellt laut AB" (09.12.2026), `schalter avis-mail [wert]` = Terminmail laut Avisierung.
-    // `schalter sammel-buchen [aus|scharf]` = Lieferschein-Bloecke aus Sammelrechnungen stillbuchen (Versand mit Kundenmail), Standard aus.
-    const feld = rest[0] === 'sammel-buchen' ? 'sammelBuchen' : rest[0] === 'still' ? 'still' : rest[0] === 'ab-bestellt' ? 'abBestellt' : rest[0] === 'avis-mail' ? 'avisMail' : 'vermerke';
+    // `schalter sammel-buchen [aus|scharf]` = Lieferschein-Bloecke aus Sammelrechnungen stillbuchen (Versand ohne Kundenmail), Standard aus.
+    // `schalter gls-mehrere [aus|scharf]` = GLS-Paket auch bei mehreren offenen Positionen buchen, Standard aus.
+    const feld = rest[0] === 'sammel-buchen' ? 'sammelBuchen' : rest[0] === 'gls-mehrere' ? 'glsMehrere' : rest[0] === 'still' ? 'still' : rest[0] === 'ab-bestellt' ? 'abBestellt' : rest[0] === 'avis-mail' ? 'avisMail' : 'vermerke';
     const wert = feld === 'vermerke' ? rest[0] : rest[1];
     if (wert === undefined) { console.log(leseBelegEinstellungen(privatDir)[feld]); return 0; }
-    if (!(feld === 'sammelBuchen' ? ['aus', 'scharf'] : MODI).includes(wert)) { console.error(`Erlaubt: ${MODI.join(' | ')}`); return 2; }
+    if (!(['sammelBuchen', 'glsMehrere'].includes(feld) ? ['aus', 'scharf'] : MODI).includes(wert)) { console.error(`Erlaubt: ${MODI.join(' | ')}`); return 2; }
     const datei = einstellungenPfad(privatDir);
     let bisher = {};
     try { const d = JSON.parse(fs.readFileSync(datei, 'utf8')); if (d && typeof d === 'object' && !Array.isArray(d)) bisher = d; } catch { /* fehlt oder unlesbar: neu anlegen */ }
     fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(datei, `${JSON.stringify({ ...(MODI.includes(bisher.vermerke) ? { vermerke: bisher.vermerke } : {}), ...(MODI.includes(bisher.still) ? { still: bisher.still } : {}), ...(MODI.includes(bisher.abBestellt) ? { abBestellt: bisher.abBestellt } : {}), ...(MODI.includes(bisher.avisMail) ? { avisMail: bisher.avisMail } : {}), ...(bisher.stillStreng === true ? { stillStreng: true } : {}), ...(bisher.sammelBuchen === true && feld !== 'sammelBuchen' ? { sammelBuchen: true } : {}), [feld]: feld === 'sammelBuchen' ? wert === 'scharf' : wert, geaendertAm: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
-    console.log(`${feld === 'sammelBuchen' ? 'Sammelbelege stillbuchen' : feld === 'still' ? 'Stilles Abhaken' : feld === 'abBestellt' ? 'Bestellt laut AB' : feld === 'avisMail' ? 'Terminmail laut Avisierung' : 'Belegvermerke'}: ${wert}`);
+    fs.writeFileSync(datei, `${JSON.stringify({ ...(MODI.includes(bisher.vermerke) ? { vermerke: bisher.vermerke } : {}), ...(MODI.includes(bisher.still) ? { still: bisher.still } : {}), ...(MODI.includes(bisher.abBestellt) ? { abBestellt: bisher.abBestellt } : {}), ...(MODI.includes(bisher.avisMail) ? { avisMail: bisher.avisMail } : {}), ...(bisher.stillStreng === true ? { stillStreng: true } : {}), ...(bisher.sammelBuchen === true ? { sammelBuchen: true } : {}), ...(bisher.glsMehrere === true ? { glsMehrere: true } : {}), ...(bisher.glsVersender ? { glsVersender: bisher.glsVersender } : {}), [feld]: ['sammelBuchen', 'glsMehrere'].includes(feld) ? wert === 'scharf' : wert, geaendertAm: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
+    console.log(`${feld === 'sammelBuchen' ? 'Sammelbelege stillbuchen' : feld === 'glsMehrere' ? 'GLS-Paket mit mehreren Positionen buchen' : feld === 'still' ? 'Stilles Abhaken' : feld === 'abBestellt' ? 'Bestellt laut AB' : feld === 'avisMail' ? 'Terminmail laut Avisierung' : 'Belegvermerke'}: ${wert}`);
     return 0;
   }
   console.error('Befehle: vermerke | ab-bestellt | avis-mail | messung | lieferzeiten | schalter [still|ab-bestellt|avis-mail|sammel-buchen] [aus|trocken|scharf] | pdf-angaben [--tage n] [--max n] | bekannt | uebernehmen --datei <json> [--bereiche a,b] [--unvollstaendig] | lieferorte | preise');

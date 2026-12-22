@@ -33,7 +33,7 @@ export function leseBelegEinstellungen(privatDir) {
   let roh;
   try { roh = fs.readFileSync(einstellungenPfad(privatDir), 'utf8'); } catch (e) {
     const m = e?.code === 'ENOENT' ? 'trocken' : 'aus';
-    return { vermerke: m, still: m, abBestellt: m, avisMail: m, stillStreng: false, sammelBuchen: false };
+    return { vermerke: m, still: m, abBestellt: m, avisMail: m, stillStreng: false, sammelBuchen: false, glsMehrere: false, glsVersender: {} };
   }
   try {
     const d = JSON.parse(roh);
@@ -48,8 +48,11 @@ export function leseBelegEinstellungen(privatDir) {
     return { vermerke, still: hoechstens(still), abBestellt: hoechstens(ab), avisMail: hoechstens(avis), stillStreng: d?.stillStreng === true,
       // Sammelbelege (22.12.2026): bucht das stille Abhaken auch Lieferschein-Bloecke einer Sammelrechnung (Shopify-Versand MIT Kundenmail)?
       // Standard AUS - ohne den Schalter bleibt es beim Vermerk. Nie schaerfer als `still`.
-      sammelBuchen: d?.sammelBuchen === true && hoechstens(still) === 'scharf' };
-  } catch { return { vermerke: 'aus', still: 'aus', abBestellt: 'aus', avisMail: 'aus', stillStreng: false, sammelBuchen: false }; }
+      sammelBuchen: d?.sammelBuchen === true && hoechstens(still) === 'scharf',
+      // GLS-Meldungen (lib/gls-meldung.mjs): mehrere offene Positionen als ein Paket buchen? Und welcher Versendername zu welcher Kennung gehoert.
+      glsMehrere: d?.glsMehrere === true,
+      glsVersender: Object.fromEntries(Object.entries(d?.glsVersender && typeof d.glsVersender === 'object' ? d.glsVersender : {}).map(([id, n]) => [id, (Array.isArray(n) ? n : [n]).filter(x => typeof x === 'string')])) };
+  } catch { return { vermerke: 'aus', still: 'aus', abBestellt: 'aus', avisMail: 'aus', stillStreng: false, sammelBuchen: false, glsMehrere: false, glsVersender: {} }; }
 }
 
 /** Letzter Stand des Laufs oder null (fehlt/kaputt: der Bericht laesst die Zeile dann weg). */

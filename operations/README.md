@@ -1140,7 +1140,9 @@ beide Teile, weil die claude.ai-Konnektoren im Hintergrundlauf nicht luden. Jetz
 - Höchstens 40 Verläufe je Lauf (wie bisher), der Rest beim nächsten Takt. Text je Mail auf 30.000 Zeichen gekappt.
 - **GLS-Meldungen (22.12.2026):** Der Abruf liest auch die Mails von gls-pakete.de („unterwegs“, „kommt heute“, „zugestellt“).
   Passt die Anschrift zu genau einer offenen Bestellung, bucht der Dienst den Versand mit Sendungsnummer und Kundenmail
-  (Schalter `still`); ist das Paket schon zugestellt, ohne Mail. Regeln: `docs/ai-dashboard/lib/gls-meldung.mjs`.
+  (Schalter `still`); ist das Paket schon zugestellt, ohne Mail. Der Versender muss als Lieferant belegt sein: Name in
+  `lieferbelege/einstellungen.json` unter `glsVersender` (`{ "<Kennung>": ["Name"] }`). Mehrere offene Positionen bucht
+  nur `npm run -s belege -- schalter gls-mehrere scharf`, weil GLS den Inhalt nicht nennt. Regeln: `docs/ai-dashboard/lib/gls-meldung.mjs`.
 - **Sammelrechnungen:** Schalter `npm run -s belege -- schalter sammel-buchen scharf` hakt Lieferungen an den Kunden laut
   Lieferschein-Block ab, immer ohne Kundenmail (die Rechnung kommt nach der Lieferung).
 - Messung vor der Umstellung (15.12.2026, nur lesend, 30 Tage): 391 Mails gesammelt; bei den 345 mit gespeichertem Beleg

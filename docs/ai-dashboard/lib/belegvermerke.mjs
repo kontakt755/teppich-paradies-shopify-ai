@@ -565,7 +565,7 @@ export function stillBuchung(p, eintrag, { sammelBuchen = false } = {}) {
   // Ohne Schalter bleibt es beim Vermerk - kein Shopify-Versand, keine Kundenmail (Auftrag 22.12.2026).
   if (v?.sammelBlock && (!sammelBuchen || v.sammelBlock.weg !== 'kunde')) return null;
   // Die Sammelrechnung kommt nach der Lieferung: abhaken ohne Kundenmail (Benutzer 22.12.2026).
-  if (v) return { ...(v.sammelBlock ? { zugestellt: true } : {}), art: 'versand', belegId: v.belegId, datum: v.datum, sendung: v.sendung?.nummer ? v.sendung : null, notiz: `Still abgehakt laut Beleg: Versandmeldung vom ${tagKurz(v.datum)}` };
+  if (v) return { ...(v.sammelBlock ? { zugestellt: true, ausSammel: true } : {}), art: 'versand', belegId: v.belegId, datum: v.datum, sendung: v.sendung?.nummer ? v.sendung : null, notiz: `Still abgehakt laut Beleg: Versandmeldung vom ${tagKurz(v.datum)}` };
   if (r && r.amVersandtag === true) return { art: 'rechnung', belegId: r.belegId, datum: r.datum, sendung: null, notiz: `Still abgehakt laut Beleg: Rechnung vom ${tagKurz(r.datum)}` };
   return null;
 }
@@ -585,10 +585,13 @@ export function planeStillBuchungen({ plan, kandidaten = [], eintragVon = (k, p)
   const gueltig = new Set((plan?.setzen || []).filter(v => !streng || v.mengeGeprueft).map(v => `${v.orderId}|${v.lineItemId}|${v.art}|${v.belegId}`));
   const pdfOffen = new Set((plan?.setzen || []).filter(v => streng && v.pdfOffen).map(v => `${v.orderId}|${v.lineItemId}`));
   const gestoppt = new Set((plan?.gestoppt || []).map(g => `${g.orderId}|${g.lineItemId ?? '*'}`));
+  const mengeOk = new Set((plan?.setzen || []).filter(v => v.mengeGeprueft).map(v => `${v.orderId}|${v.lineItemId}|${v.belegId}`));
   const liste = [];
   for (const k of kandidaten) for (const p of k.positionen || []) {
     if (!p?.lineItemId || gestoppt.has(`${k.orderId}|${p.lineItemId}`) || gestoppt.has(`${k.orderId}|*`) || pdfOffen.has(`${k.orderId}|${p.lineItemId}`)) continue;
     const b = stillBuchung(p, eintragVon(k, p), { sammelBuchen });
+    // Sammelbeleg: ohne nachgewiesene volle Menge nie, auch in der lockeren Fassung.
+    if (b?.ausSammel && !mengeOk.has(`${k.orderId}|${p.lineItemId}|${b.belegId}`)) continue;
     if (b && gueltig.has(`${k.orderId}|${p.lineItemId}|${b.art}|${b.belegId}`)) liste.push({ orderId: k.orderId, lineItemId: p.lineItemId, ...b });
   }
   return liste;

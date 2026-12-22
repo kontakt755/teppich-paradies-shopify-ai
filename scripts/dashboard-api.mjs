@@ -3396,14 +3396,21 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const schon = new Set(ueberVermerk.map(b => `${b.orderId}::${b.lineItemId}`));
       const direkt = planeDirektBuchungen({ belege: kontext.belege, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan, streng: leseBelegEinstellungen(dir).stillStreng })
         .filter(b => !schon.has(`${b.orderId}::${b.lineItemId}`));
-      // Dritter Weg: GLS meldet das Paket des Herstellers an den Kunden (lib/gls-meldung.mjs).
-      for (const b of direkt) schon.add(`${b.orderId}::${b.lineItemId}`);
-      const gls = planeGlsBuchungen({ meldungen: kontext.ablage.gls, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan }).liste
-        .filter(b => !schon.has(`${b.orderId}::${b.lineItemId}`));
-      const plan = [...ueberVermerk, ...direkt, ...gls]
+      // Dritter Weg: GLS meldet das Paket des Herstellers an den Kunden (lib/gls-meldung.mjs). Ist die Position schon ueber
+      // einen Beleg geplant, liefert GLS Sendungsnummer und "zugestellt" dazu (dann keine Versandmail mehr).
+      const einst = leseBelegEinstellungen(dir);
+      const glsPlan = planeGlsBuchungen({ meldungen: kontext.ablage.gls, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan, glsVersender: einst.glsVersender, mehrere: einst.glsMehrere });
+      const glsVon = new Map(glsPlan.info.map(b => [`${b.orderId}::${b.lineItemId}`, b]));
+      const ueberBeleg = [...ueberVermerk, ...direkt].map(b => {
+        const g = glsVon.get(`${b.orderId}::${b.lineItemId}`);
+        return g ? { ...b, sendung: b.sendung || g.sendung, zugestellt: b.zugestellt || g.zugestellt } : b;
+      });
+      const direktIds = new Set(direkt.map(b => `${b.orderId}::${b.lineItemId}`));
+      const vergeben = new Set(ueberBeleg.map(b => `${b.orderId}::${b.lineItemId}`));
+      const plan = [...ueberBeleg, ...glsPlan.liste.filter(b => !vergeben.has(`${b.orderId}::${b.lineItemId}`))]
         .filter(b => !stillBlockiert.has(`${b.orderId}::${b.lineItemId}`));
       const arten = plan.reduce((z, b) => { z[b.art] = (z[b.art] || 0) + 1; return z; }, {});
-      const ergebnis = { modus: m, geplant: plan.length, direkt: plan.filter(b => direkt.includes(b)).length, gebucht: 0, shopifyOffen: 0, fehler: 0, rest: 0, arten };
+      const ergebnis = { modus: m, geplant: plan.length, direkt: plan.filter(b => direktIds.has(`${b.orderId}::${b.lineItemId}`)).length, ...(glsPlan.offen.length ? { glsOffen: glsPlan.offen.length } : {}), gebucht: 0, shopifyOffen: 0, fehler: 0, rest: 0, arten };
       if (m === 'scharf') {
         // Je Bestellung und Beleg EINE Buchung (eine Versandmail), nicht eine je Position.
         const gruppen = new Map();

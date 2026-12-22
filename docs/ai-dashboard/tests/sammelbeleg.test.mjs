@@ -96,6 +96,8 @@ test('Stilles Abhaken: Sammel-Vermerk bucht nie ohne Schalter, mit Schalter nur 
   const an = planeStillBuchungen({ plan, kandidaten: kand, eintragVon: mit('kunde'), sammelBuchen: true });
   assert.deepEqual(an.map(b => [b.orderId, b.art, b.zugestellt]), [['9002', 'versand', true]], 'Rechnung kommt nach der Lieferung: ohne Kundenmail');
   assert.deepEqual(planeStillBuchungen({ plan, kandidaten: kand, eintragVon: mit('uns'), sammelBuchen: true }), []);
+  const ohneMenge = { ...plan, setzen: plan.setzen.map(v => ({ ...v, mengeGeprueft: undefined })) };
+  assert.deepEqual(planeStillBuchungen({ plan: ohneMenge, kandidaten: kand, eintragVon: mit('kunde'), sammelBuchen: true }), [], 'ohne nachgewiesene Menge nie');
 });
 
 test('entsammeln: Beleg ohne Rechnung/Lieferschein-Art wird nicht geteilt', () => {

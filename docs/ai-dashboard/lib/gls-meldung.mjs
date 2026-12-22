@@ -22,14 +22,17 @@ export const istGlsMail = von => { const d = domainVon(von) || ''; return d === 
 export const ohneLinks = t => String(t ?? '').replace(/\(\s*https?:\/\/[^\s)]+\s*\)/g, '').replace(/https?:\/\/\S+/g, '');
 
 const adressKern = t => normalisiere(t).replace(/strasse|str\./g, 'str').replace(/[^a-z0-9]/g, '');
-/** Strasse mit Hausnummer; Shopify fuehrt oft einen Zusatz davor ("Firma, Strasse 1"): der letzte Teil mit Ziffer zaehlt. */
-const strasseVon = t => adressKern(String(t ?? '').split(',').map(x => x.trim()).filter(x => /\d/.test(x)).pop() ?? '');
-
-/** Gleiche Strasse mit Hausnummer? GLS haengt manchmal den Namen an ("Musterweg 11 Will"); "11a" und "110" sind andere Haeuser. */
-const strasseGleich = (gls, strasse) => {
-  const s = strasseVon(strasse);
-  return s.length >= 4 && /\d/.test(s) && gls.startsWith(s) && !/^(?:\d|[a-z]$)/.test(gls.slice(s.length));
+/**
+ * Strasse mit Hausnummer samt Zusatz ("14a", "14 a"); Shopify fuehrt oft einen Zusatz davor ("Firma, Strasse 1"): der letzte
+ * Teil mit Ziffer zaehlt. Was GLS hinter die Hausnummer haengt ("Musterweg 11 Will"), faellt weg.
+ */
+const strasseVon = t => {
+  const teil = String(t ?? '').split(',').map(x => x.trim()).filter(x => /\d/.test(x)).pop() ?? '';
+  const m = /^(.*\D)(\d+)\s*([a-z](?![a-zäöüß]))?/i.exec(teil);
+  return m ? adressKern(`${m[1]}${m[2]}${m[3] || ''}`) : '';
 };
+
+const strasseGleich = (gls, strasse) => { const s = strasseVon(strasse); return s.length >= 4 && gls === s; };
 
 /** Name und Anschrift aus den Zeilen nach einer Ueberschrift ("Empfänger", "Zustellort", "Versender"). */
 function abschnitt(zeilen, titel) {
@@ -73,30 +76,35 @@ export function merkeMeldung(ablage, m, { id, datum }) {
   if (alle.length > GLS_MAX) for (const x of alle.sort((a, b) => a.gemeldetAm.localeCompare(b.gemeldetAm)).slice(0, alle.length - GLS_MAX)) delete ablage[x.nummer];
 }
 
-/** Bekannter Lieferant zum Versendernamen (erstes tragendes Wort des Anzeigenamens) oder null. */
-function lieferantZuVersender(versender, stammdaten) {
+/**
+ * Gehoert der Versender zu diesem Lieferanten? Namen aus `glsVersender` (lieferbelege/einstellungen.json, privat:
+ * { "<Kennung>": ["Name"] }), sonst das erste tragende Wort des Anzeigenamens. Ohne Beleg: nein.
+ */
+function versenderPasst(versender, lieferant, stammdaten, glsVersender) {
   const v = normalisiere(versender);
-  const treffer = Object.entries(stammdaten?.lieferanten || {}).filter(([, l]) => {
-    const wort = normalisiere(l?.anzeigename).split(/[^a-z0-9]+/).find(w => w.length >= 4);
-    return wort && new RegExp(`\\b${wort}\\b`).test(v);
-  });
-  return treffer.length === 1 ? treffer[0][0] : null;
+  const wort = normalisiere(stammdaten?.lieferanten?.[lieferant]?.anzeigename).split(/[^a-z0-9]+/).find(w => w.length >= 4);
+  const namen = [...(glsVersender?.[lieferant] || []).map(normalisiere).filter(n => n.length >= 4), ...(wort ? [wort] : [])];
+  return Boolean(v) && namen.some(n => ` ${v.replace(/[^a-z0-9]+/g, ' ')} `.includes(` ${n.replace(/[^a-z0-9]+/g, ' ').trim()} `));
 }
 
 /**
  * Welche Positionen bucht eine GLS-Meldung? Nur wenn PLZ und Strasse zu genau einer Bestellung mit offener Ware passen,
- * die Ware von einem Lieferanten kommt und der Versender ihm nicht widerspricht.
+ * die Ware von einem Lieferanten kommt und der Versender nachweislich dieser Lieferant ist.
+ * GLS nennt den Inhalt nicht: Sind mehrere Positionen offen, bucht nur der Schalter `mehrere` (glsMehrere).
  * Nie: Paket an uns, eigenes Paket, Bestellung nach der Meldung, noch offenes Muster an derselben Anschrift (das Paket
- * koennte das Muster sein), "stimmt nicht" oder ein Stopp an der Bestellung.
- * @returns {{liste: object[], offen: {nummer:string, grund:string}[]}}
+ * koennte das Muster sein), Eigenleistung (Ware kommt erst zu uns), gesperrter oder verworfener Vermerk, Stopp im Plan.
+ * @returns {{liste: object[], info: object[], offen: {nummer:string, grund:string}[]}}
+ *   info: wie `liste`, aber auch fuer Bestellungen mit mehreren Positionen - ergaenzt nur Buchungen, die ein Beleg schon traegt
  */
-export function planeGlsBuchungen({ meldungen = {}, kandidaten = [], stammdaten = null, plan = null } = {}) {
+export function planeGlsBuchungen({ meldungen = {}, kandidaten = [], stammdaten = null, plan = null, glsVersender = {}, mehrere = false } = {}) {
   const liste = [];
+  const info = [];
   const offen = [];
   const schon = new Set();
-  const gestoppt = new Set((plan?.gestoppt || []).filter(g => g.art === 'storno' || /storn/i.test(g.grund || '')).map(g => g.orderId));
+  // Eine AB sagt nichts zum Versand; ein Beleg eines unbeteiligten Absenders auch nicht. Jeder andere Stopp haelt an.
+  const gestoppt = new Map((plan?.gestoppt || []).filter(g => g.art !== 'ab' && !/^Absender liefert/.test(g.grund || '')).map(g => [`${g.orderId}|${g.lineItemId ?? '*'}`, g.grund || 'gestoppt']));
   const istOffen = p => p.shopifyOffen !== false && [undefined, null, 'bestellt'].includes(p.eintrag?.status);
-  const gesperrt = p => ['rechnung', 'versand'].some(a => p.eintrag?.belegvermerke?.[a]?.vorschlag?.entscheidung === 'verworfen');
+  const gesperrt = p => ['rechnung', 'versand'].some(a => p.eintrag?.belegvermerke?.[a]?.vorschlag?.entscheidung === 'verworfen' || p.eintrag?.belegvermerke?.[a]?.gesperrt);
   for (const m of Object.values(meldungen).sort((a, b) => a.gemeldetAm.localeCompare(b.gemeldetAm))) {
     if (!m.plz || !m.strasse || m.strasse.length < 4 || EIGEN.test(normalisiere(m.versender))) continue;
     if (m.plz === UNSERE_PLZ && m.strasse.startsWith(UNSERE_STRASSE)) continue;
@@ -107,21 +115,25 @@ export function planeGlsBuchungen({ meldungen = {}, kandidaten = [], stammdaten 
     if (mitWare.length > 1) { nein('mehrere offene Bestellungen an dieser Anschrift'); continue; }
     if (da.some(k => k.positionen.some(p => p.istMuster && istOffen(p)))) { nein('an dieser Anschrift ist noch ein Muster offen'); continue; }
     const k = mitWare[0];
-    if (gestoppt.has(k.orderId)) { nein(`${k.orderName}: Storno offen`); continue; }
     if (schon.has(k.orderId)) continue;
     const ware = k.positionen.filter(p => !p.istMuster && !p.eigenleistung && istOffen(p));
     if (ware.some(p => p.lagerware === true)) { nein(`${k.orderName}: enthält Lagerware`); continue; }
-    if (ware.some(gesperrt)) { nein(`${k.orderName}: Beleg wurde als falsch gemeldet`); continue; }
+    const stopp = [k.orderId + '|*', ...ware.map(p => `${k.orderId}|${p.lineItemId}`)].map(x => gestoppt.get(x)).find(Boolean);
+    if (stopp) { nein(`${k.orderName}: ${stopp}`); continue; }
+    if (ware.some(gesperrt)) { nein(`${k.orderName}: Beleg gesperrt oder als falsch gemeldet`); continue; }
+    if (k.positionen.some(p => p.eigenleistung && istOffen(p))) { nein(`${k.orderName}: Eigenleistung offen`); continue; }
     const von = new Set(ware.map(p => p.lieferant || 'UNGEKLAERT'));
     if (von.size > 1) { nein(`${k.orderName}: Ware von mehreren Lieferanten offen`); continue; }
-    const bekannt = lieferantZuVersender(m.versender, stammdaten);
-    if (bekannt && !von.has(bekannt) && !von.has('UNGEKLAERT')) { nein(`${k.orderName}: Versender passt nicht zum Lieferanten`); continue; }
+    if (!versenderPasst(m.versender, [...von][0], stammdaten, glsVersender)) { nein(`${k.orderName}: Versender ist nicht als Lieferant der Ware belegt`); continue; }
+    const bucht = ware.length === 1 || mehrere;
+    if (!bucht) nein(`${k.orderName}: mehrere Positionen offen, GLS nennt den Inhalt nicht`);
     schon.add(k.orderId);
     const tag = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric' });
     const notiz = m.zugestelltAm ? `Still abgehakt laut GLS: zugestellt am ${tag.format(new Date(m.zugestelltAm))}` : `Still abgehakt laut GLS: unterwegs seit ${tag.format(new Date(m.gemeldetAm))}`;
-    for (const p of [...ware, ...k.positionen.filter(x => x.eigenleistung && istOffen(x))]) {
-      liste.push({ orderId: k.orderId, lineItemId: p.lineItemId, art: 'versand', belegId: `gls:${m.nummer}`, datum: m.gemeldetAm, sendung: { nummer: m.nummer, dienst: 'GLS' }, zugestellt: Boolean(m.zugestelltAm), notiz });
+    for (const p of ware) {
+      info.push({ orderId: k.orderId, lineItemId: p.lineItemId, art: 'versand', belegId: `gls:${m.nummer}`, datum: m.gemeldetAm, sendung: { nummer: m.nummer, dienst: 'GLS' }, zugestellt: Boolean(m.zugestelltAm), notiz });
+      if (bucht) liste.push(info.at(-1));
     }
   }
-  return { liste, offen };
+  return { liste, info, offen };
 }
