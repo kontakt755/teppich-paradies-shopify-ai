@@ -17,7 +17,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { privatDir, routinenDir, schreibStatus, liesStatus } from '../lib/routinen.mjs';
 import { musterAutomatikDaten } from '../lib/muster-bestellautomatik.mjs';
-import { letzteCodexLimits, bewerteCodex, bewerteMuster, bewerteClaude, claudeAbgleichFaellig, changelogSeit, vorschlagPrompt } from '../lib/ki-stand.mjs';
+import { letzteCodexLimits, codexLimitsVomServer, bestimmeCodex, CODEX_APP_BIN, bewerteMuster, bewerteClaude, claudeAbgleichFaellig, changelogSeit, vorschlagPrompt } from '../lib/ki-stand.mjs';
 import { claudeUmgebung, mitteilung } from './claude-lauf.mjs';
 import { stoerungMitteilung } from '../lib/mac-mitteilung.mjs';
 
@@ -70,7 +70,11 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     if (mitteilen) meldeStoerung(TITEL[id], g.meldung);
   };
 
-  ablegen('codex-stand', bewerteCodex(letzteCodexLimits(env.TP_CODEX_DIR || path.join(home, '.codex'), jetzt), jetzt));
+  let server = null;
+  let serverFehler = null;
+  try { server = await (deps.codexServer || (() => codexLimitsVomServer({ bin: env.TP_CODEX_BIN || (fs.existsSync(CODEX_APP_BIN) ? CODEX_APP_BIN : 'codex'), jetzt })))(); } catch (e) { serverFehler = e.message; }
+  const protokoll = server ? null : letzteCodexLimits(env.TP_CODEX_DIR || path.join(home, '.codex'), jetzt);
+  ablegen('codex-stand', bestimmeCodex({ server, serverFehler, protokoll }, jetzt));
 
   let muster;
   try { muster = bewerteMuster(musterAutomatikDaten(privat), jetzt); } catch (e) { muster = { ok: false, art: 'unlesbar', meldung: e.message }; }

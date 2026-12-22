@@ -29,8 +29,8 @@ test('Produktvergleich: erster Lauf merkt, danach werden neue, entfernte und Sta
   assert.equal(zweiter.mitteilung, '1 Produkt(e) aus dem Lexikon verschwunden: Beta');
   const [eintrag] = JSON.parse(fs.readFileSync(path.join(ordner, 'produkte-aenderungen.json'), 'utf8'));
   assert.deepEqual([eintrag.neu, eintrag.entfernt, eintrag.statuswechsel], [['Gamma'], ['Beta'], ['Alpha: ACTIVE → DRAFT']]);
-  // Derselbe Lexikonstand wird nicht noch einmal gemeldet.
-  assert.deepEqual(nacharbeit(privat), { zeilen: [], mitteilung: null, fehler: null });
+  // Derselbe Lexikonstand wird nicht noch einmal gemeldet. Eigene Zeit: in derselben Millisekunde zaehlten Befunde noch als neu.
+  assert.deepEqual(nacharbeit(privat, { jetzt: new Date(Date.now() + 60_000) }), { zeilen: [], mitteilung: null, fehler: null });
 });
 
 test('--trocken schreibt nichts', () => {
