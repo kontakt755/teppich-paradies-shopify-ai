@@ -8,6 +8,7 @@ import { closeBrowserSafely, closeContextSafely, dismissPreviewBar, installHardP
 import { isKnownShopifyLoginXFrameWarning } from './console-classification.mjs';
 import { sanitizeDeep, sanitizeText, sanitizeUrl } from '../automation/core/url-sanitizer.mjs';
 import { configuredBaseUrl, targetUrl } from './target-url.mjs';
+import { hauptKaufknopf } from './kaufknopf.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 
@@ -259,7 +260,7 @@ async function packageFlow({ page, context, result, setPhase }) {
   setPhase('add-to-cart');
   await freieSicht(page);
   const addResponse = erwarteAntwort(page, response => response.url().includes('/cart/add') && response.status() === 200, { timeout: 30_000 });
-  await zentriertKlicken(page.getByRole('button', { name: 'In den Warenkorb', exact: true }), { timeout: 15_000 });
+  await zentriertKlicken(hauptKaufknopf(page), { timeout: 15_000 });
   await addResponse;
   const cart = await getCart(context);
   const line = cart.items[0];

@@ -369,3 +369,26 @@ test('zuordnen: bei gleichem Betrag die zeitlich naechste Rechnung vor der Abbuc
   const { buchungen } = zuordnen([B('2026-11-27'), B('2026-10-28')], [R('nov', '2026-11-19'), R('okt', '2026-10-20')]);
   assert.deepEqual(buchungen.map(x => x.beleg?.datei), ['nov', 'okt']);
 });
+
+test('Ratenrechnung: zwoelf gleiche Raten gehoeren zur Jahresrechnung, nur bei gleichem Anbieter und centgenau', () => {
+  const jahr = BELEG({ datei: 'jahr', anbieter: 'Muster Jahresdienst', anbieterSchluessel: 'jahresdienst.example', rechnungsnummer: 'J-2026-1', brutto: 12000.12 });
+  const rate = (datum, betrag, name = 'Muster Jahresdienst GmbH') => ({ datum, betrag, name, zweck: 'Abschlag ohne Nummer' });
+  const r = zuordnen([rate('2026-11-14', -1000.01), rate('2026-12-14', -1000.01), rate('2026-12-15', -1000.02), rate('2026-12-16', -1000.01, 'Fremde Firma AG')], [jahr]);
+  assert.deepEqual(r.buchungen.map(x => x.beleg && [x.beleg.datei, x.beleg.guete]), [['jahr', 'rate'], ['jahr', 'rate'], null, null], 'ein Cent daneben und fremder Name zaehlen nicht');
+  assert.deepEqual(r.ohneBuchung, [], 'die Jahresrechnung ist nicht mehr „ohne Buchung“');
+  // Die Bank schreibt den Namen anders: die Rechnungsnummer im Zweck weist den Anbieter aus; die erste Rate geht ueber die Nummer, die weiteren ueber „rate“.
+  const anders = zuordnen([1, 2, 3].map(i => ({ datum: `2026-1${i - 1}-14`, betrag: -1000.01, name: 'Voellig Anderer Name', zweck: 'J 2026 1 Rate ' + i + ' J-2026-1' })), [jahr]);
+  assert.deepEqual(anders.buchungen.map(x => x.beleg?.guete), ['nummer', 'rate', 'rate']);
+  // Mehr als zwoelf Raten gibt es nicht.
+  const dreizehn = zuordnen(Array.from({ length: 13 }, (_, i) => rate(`2026-12-${String(i + 1).padStart(2, '0')}`, -1000.01)), [jahr]);
+  assert.equal(dreizehn.buchungen.filter(x => x.beleg).length, 12);
+  // Rechnung laesst sich nicht in 12 gleiche Cent-Raten teilen: keine Rate.
+  assert.equal(guete(rate('2026-12-14', -1000.01), [{ ...jahr, brutto: 12000.13 }]), null);
+  // Zwei Jahresrechnungen mit derselben Rate: nicht raten.
+  assert.equal(guete(rate('2026-12-14', -1000.01), [jahr, { ...jahr, datei: 'jahr2', rechnungsnummer: 'J-2027-1' }]), null);
+  // Eine echte Nummer oder ein genauer Betrag geht vor der Rate.
+  assert.equal(guete({ ...rate('2026-12-14', -1000.01), zweck: 'Rechnung J-2026-1' }, [jahr]), 'nummer');
+  // Dublette und Gutschrift sind keine Jahresrechnung.
+  assert.equal(guete(rate('2026-12-14', -1000.01), [{ ...jahr, dublette: 'x' }]), null);
+  assert.equal(guete(rate('2026-12-14', -1000.01), [{ ...jahr, brutto: -12000.12 }]), null);
+});

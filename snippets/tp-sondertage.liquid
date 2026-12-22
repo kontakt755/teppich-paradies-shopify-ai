@@ -8,7 +8,8 @@
 
   @param {string} ausgabe - 'schema': Eintraege fuer openingHoursSpecification,
     jeder mit fuehrendem Komma (an die regulaeren Zeiten anhaengen);
-    'hinweis': ein Satz, wenn ein Sondertag in den naechsten 7 Tagen liegt;
+    'hinweis': je Sondertag der naechsten 7 Tage ein Satz (vor Weihnachten also
+    Heiligabend und beide Feiertage, nicht nur der naechste Tag);
     'pause': Satz zur Lieferpause der Hersteller (Inhaber 17.12.2026: Laden
     Mo 28. bis Mi 30.12. normal geoeffnet, Hersteller liefern bis 03.01. nicht),
     nur bis einschliesslich 30.12.2026.
@@ -36,7 +37,6 @@
       {%- else -%}
         <p class="tp-sondertag" role="note">Am {{ tpst_wochentage[tpst_wt] }}, {{ tpst_tag | date: '%d.%m.' }} ({{ tpst_teile[1] }}), ist unser Fachgeschäft nur von {{ tpst_teile[2] | remove_first: '0' }} bis {{ tpst_teile[3] }} Uhr geöffnet.</p>
       {%- endif -%}
-      {%- break -%}
     {%- endif -%}
   {%- endif -%}
 {%- endfor -%}
