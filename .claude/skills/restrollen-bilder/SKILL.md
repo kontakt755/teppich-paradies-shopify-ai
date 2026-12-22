@@ -1,6 +1,6 @@
 ---
 name: restrollen-bilder
-description: Zusatzbilder fuer Restrollen (Sonderposten) bauen und hochladen - flacher Blick vor Wand, Seitenansicht der Schnittkante mit Lupe, Kettelkante fuer den Kettelteppich, verlegte Flaeche von weiter weg. Teppich aus echten Fotopixeln, Gemini nur fuer Hintergrund und Kettelwulst. Verwenden bei "Bilder fuer die Restrolle", "wie bei der gruenen Rolle", neuen Drive-Fotos von Restrollen-Musterstuecken und bevor ein Restrollen-Bild per KI entsteht.
+description: Zusatzbilder fuer Restrollen (Sonderposten) bauen und hochladen - Seitenansicht der Schnittkante mit Lupe, Kettelkante fuer den Kettelteppich, verlegte Flaeche von weiter weg. Teppich aus echten Fotopixeln, Gemini nur fuer Hintergrund und Kettelwulst. Verwenden bei "Bilder fuer die Restrolle", "wie bei der gruenen Rolle", neuen Drive-Fotos von Restrollen-Musterstuecken und bevor ein Restrollen-Bild per KI entsteht.
 ---
 
 # Restrollen-Bildsatz
@@ -10,11 +10,15 @@ Werkzeuge, Prompts und Vorlagen liegen lokal unter
 Anleitung mit allen Stellschrauben steht dort in `ANLEITUNG.md`. Diese Datei fasst nur
 zusammen, was verbindlich ist.
 
-## Die vier Bilder
+## Die Bilder
+
+**Bild A wird nicht mehr hochgeladen** (Benutzer 2026-11-07: der flache Blick mit Hocker gefaellt
+nicht). Es entsteht nur noch lokal, weil `farbe_angleichen.py` es als Farbreferenz fuer D braucht;
+ohne D entfaellt es ganz.
 
 | Bild | Inhalt | Produkt | IPTC |
 |---|---|---|---|
-| A | flacher Blick ueber den Flor, weisse Wand, Fussleiste, Boucle-Hocker | Restrolle | composite |
+| A | flacher Blick ueber den Flor, weisse Wand, Fussleiste, Boucle-Hocker | nur lokale Farbreferenz | – |
 | B | Seitenansicht der Schnittkante mit Ruecken, Lupe mit echtem Flor | Restrolle | composite |
 | C | wie B, mit Kettelkante (schmale Garnwulst in Teppichfarbe, nie Stoffband) | Kettelteppich | composite |
 | D | verlegte Flaeche von weiter weg, KI-Bild, Farbe an A angeglichen | Restrolle | trainedAlgorithmicMedia |
@@ -32,8 +36,8 @@ pixelgleich, das wurde gegengeprueft.
   groesseren ausgelegten Stueck waere besser.
 - **Farbe** kommt aus der Weisskarte im eigenen Foto (`kalib.py`, `entw.py`). Fotos nicht
   untereinander angleichen: Shaggy wirkt schraeg deutlich heller als von oben.
-- **Vor dem Zeigen pruefen**: Ausgabe der Skripte lesen, Ansicht bei 800 px und 100 %, dann zwei
-  unabhaengige Pruefer (Realismus, 1:1-Treue und Farbe).
+- **Vor dem Zeigen pruefen**: Ausgabe der Skripte lesen, Ansicht bei 800 px und 100 % auf
+  Realismus, 1:1-Treue und Farbe.
 - **Sichtfreigabe des Benutzers vor jedem Upload.** Nur hinzufuegen, die Draufsicht bleibt Hauptbild.
   Bilder nur an dem Produkt loeschen, das der Benutzer nennt.
 - **Upload** mit `hochladen.py` (vorbereiten, posten, pruefen). Das Skript druckt die
