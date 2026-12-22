@@ -1,0 +1,82 @@
+{
+  "id": "RAT-VI-020",
+  "handle": "vinyl-oder-pvc-von-der-rolle",
+  "title": "Vinyl oder PVC von der Rolle: Planken oder Bahnenware?",
+  "blog": "ratgeber-vinylboden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "vinylboden/auswahl",
+  "parent": "ratgeber-vinylboden",
+  "intent": "kaufberatung",
+  "frage": "Was ist der Unterschied zwischen Vinylboden und PVC von der Rolle?",
+  "begriff": "vinyl oder pvc",
+  "nebenfragen": [
+    "Ist Vinyl dasselbe wie PVC?",
+    "Was ist ein CV-Belag?",
+    "Wann ist Rollenware besser als Planken?",
+    "Kann ich Vinyl von der Rolle selbst verlegen?"
+  ],
+  "status": "entwurf",
+  "verwandte": [
+    "klickvinyl-oder-klebevinyl",
+    "pvc-lose-verlegen-oder-verkleben",
+    "vinylboden-im-bad"
+  ],
+  "naechster_schritt": "pvc-lose-verlegen-oder-verkleben",
+  "lexikon": [
+    "klickvinyl",
+    "klebevinyl",
+    "nutzungsklasse",
+    "rollenbreite"
+  ],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Kategorie Vinyl von der Rolle: Rollenbreiten, Stärke und Nutzungsklasse in den technischen Daten",
+      "url": "/collections/vinylboden-vinyl-von-der-rolle"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Veröffentlichte Ratgeber Klickvinyl oder Klebevinyl, Vinylboden im Bad, Vinyl oder Teppich",
+      "url": "/blogs/ratgeber-vinylboden/klickvinyl-oder-klebevinyl"
+    }
+  ],
+  "bilder": [
+    {
+      "zweck": "Rolle und Plankenpaket nebeneinander",
+      "status": "offen"
+    }
+  ],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-22",
+    "grund": "Sortiment Rollenware und Bezeichnungen im Shop können sich ändern"
+  },
+  "expert_input": [
+    "Stimmen alle Zeilen der Vergleichstabelle, besonders „Schaden an einer Stelle“?",
+    "Trifft „Rollenware ist in der Regel dünn“ auf das eigene Sortiment zu?",
+    "Sollen die Rollenbreiten des Sortiments genannt werden?"
+  ],
+  "excerpt": "Vinyl und PVC sind dasselbe Material. Der Unterschied liegt in der Form: Planken zum Klicken oder Kleben oder eine Bahn von der Rolle. Was wann besser passt.",
+  "seo": {
+    "title": "Vinyl oder PVC von der Rolle? Der Unterschied",
+    "description": "Vinyl und PVC sind dasselbe Material. Wann Bahnenware von der Rolle passt, wann Planken zum Klicken oder Kleben und was für Untergrund und Bestellung gilt."
+  },
+  "metafields": {
+    "kurzantwort": "Vinyl und PVC sind dasselbe Material. Im Handel meint „Vinylboden“ meist Planken zum Klicken oder Kleben, „PVC“ oder „CV-Belag“ die Bahn von der Rolle. Rollenware ergibt eine Fläche fast ohne Fugen und ist schnell ausgelegt. Planken sehen Holz oder Stein ähnlicher, lassen sich in Paketen transportieren und Reihe für Reihe verlegen.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "verlegeservice"
+    ],
+    "kollektion": "vinylboden-vinyl-von-der-rolle",
+    "zubehoer_kollektion": "zubehoer-kleber-fixierung",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

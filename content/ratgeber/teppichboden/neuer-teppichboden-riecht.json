@@ -1,0 +1,76 @@
+{
+  "id": "RAT-TB-052",
+  "handle": "neuer-teppichboden-riecht",
+  "title": "Neuer Teppichboden riecht: Was normal ist und was hilft",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Fehler vermeiden"
+  ],
+  "cluster": "teppichboden/probleme",
+  "parent": "ratgeber-teppichboden",
+  "intent": "problem",
+  "frage": "Ist es normal, dass ein neuer Teppichboden riecht?",
+  "begriff": "teppichboden geruch",
+  "nebenfragen": [
+    "Wie lange riecht ein neuer Teppichboden?",
+    "Was hilft gegen den Geruch von neuem Teppichboden?",
+    "Warum riecht alter Teppichboden muffig?",
+    "Riecht Wollteppichboden anders?"
+  ],
+  "status": "entwurf",
+  "verwandte": [
+    "teppichboden-allergiker",
+    "teppichboden-pflegen-und-flecken-entfernen",
+    "wolle-oder-kunstfaser"
+  ],
+  "naechster_schritt": "teppichboden-pflegen-und-flecken-entfernen",
+  "lexikon": [
+    "ruecken",
+    "fixierung"
+  ],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Veröffentlichter Ratgeber Teppichboden für Allergiker (Prüfzeichen für Emissionen und Geruch)",
+      "url": "/blogs/ratgeber-teppichboden/teppichboden-allergiker"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Problem-Finder-Eintrag „Der Teppichboden riecht“ (Ursache nur vor Ort sicher zu bestimmen)",
+      "url": "/pages/kontakt"
+    }
+  ],
+  "bilder": [],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-22",
+    "grund": "Herstellerangaben zu Emissionen und Prüfzeichen können sich ändern"
+  },
+  "expert_input": [
+    "Wie formulieren Sie den Hinweis zum Neugeruch gegenüber Kunden, und nennen Sie einen Zeitraum (offene Frage 5.28)?",
+    "Stimmt „mehrere Wochen unverändert stark“ als Schwelle für eine Rückfrage?",
+    "Empfehlung „Kinder- und Schlafzimmer einige Tage lüften“: so in Ordnung?",
+    "Bieten oder vermitteln wir eine Grundreinigung für verlegten Teppichboden (Zeile „abgestanden“)?",
+    "Sollen Hausmittel gegen Gerüche genannt werden, oder bleibt es beim Verweis auf den Pflegeratgeber?"
+  ],
+  "excerpt": "Neuer Teppichboden riecht oft ein paar Tage nach „neu“. Woher der Geruch kommt, was beim Lüften hilft, wann er nicht mehr normal ist und warum ein alter Boden plötzlich riecht.",
+  "seo": {
+    "title": "Neuer Teppichboden riecht: normal? Was hilft",
+    "description": "Neuer Teppichboden riecht: woher der Geruch kommt, wie Lüften und Saugen helfen, wann Sie reklamieren sollten und warum alter Teppichboden muffig wird."
+  },
+  "metafields": {
+    "kurzantwort": "Ein leichter Neugeruch ist bei frisch verlegtem Teppichboden in der Regel normal und lässt mit Stoßlüften von Tag zu Tag nach. Er kommt aus dem Material, das fest aufgerollt verpackt war, und je nach Verlegung aus Kleber oder Fixierung. Bleibt der Geruch über Wochen unverändert stark, riecht er stechend oder muffig oder treten Beschwerden auf, lassen Sie die Ursache klären.",
+    "art": "Problem",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster"
+    ],
+    "kollektion": "teppichboden",
+    "zubehoer_kollektion": "zubehoer-reinigungsmittel",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

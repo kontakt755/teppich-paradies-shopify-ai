@@ -1,0 +1,83 @@
+{
+  "id": "RAT-TB-051",
+  "handle": "teppichgroesse-richtig-waehlen",
+  "title": "Die richtige Teppichgröße finden: Wohnzimmer, Esstisch, Schlafzimmer",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Planen & Messen"
+  ],
+  "cluster": "teppichboden/planen-messen",
+  "parent": "ratgeber-teppichboden",
+  "intent": "kaufberatung",
+  "frage": "Wie groß soll der Teppich sein?",
+  "begriff": "teppichgröße",
+  "nebenfragen": [
+    "Welche Teppichgröße passt unter den Esstisch?",
+    "Soll der Teppich unter dem Sofa liegen?",
+    "Wie viel Abstand braucht ein Teppich zur Wand?",
+    "Welche Teppichgröße passt unter das Bett?"
+  ],
+  "status": "entwurf",
+  "verwandte": [
+    "teppich-nach-mass-bestellen-richtig-messen",
+    "hochflor-oder-kurzflor",
+    "laeufer-nach-mass-flur-treppe"
+  ],
+  "naechster_schritt": "teppich-nach-mass-bestellen-richtig-messen",
+  "lexikon": [
+    "gesamthoehe"
+  ],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Kategorie Teppich nach Maß: Wunschmaß in Zentimetern, gekettelt",
+      "url": "/collections/teppich-nach-mass"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Veröffentlichte Ratgeber zu Teppich nach Maß und Läufer nach Maß",
+      "url": "/blogs/ratgeber-teppichboden/teppich-nach-mass-bestellen-richtig-messen"
+    }
+  ],
+  "bilder": [
+    {
+      "zweck": "Draufsicht Esstisch mit zurückgeschobenen Stühlen auf dem Teppich",
+      "status": "offen"
+    },
+    {
+      "zweck": "Drei Varianten Wohnzimmer: alle Möbel, Vorderbeine, nur Couchtisch",
+      "status": "offen"
+    }
+  ],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-22",
+    "grund": "Einrichtungsfaustregeln ändern sich kaum; Sortiment der festen Größen prüfen"
+  },
+  "expert_input": [
+    "Soll die Faustregel „etwa 60 bis 70 cm Überstand je Seite am Esstisch“ stehen bleiben oder nur die Stuhlprobe?",
+    "Welche Mindest- und Höchstmaße gelten beim Teppich nach Maß, sollen sie im Artikel stehen?",
+    "Empfehlen Sie eine bestimmte rutschhemmende Unterlage aus dem Sortiment?"
+  ],
+  "excerpt": "Ein Teppich richtet sich nach den Möbeln, nicht nach dem Raum. Wie Sie die Größe für Wohnzimmer, Esstisch, Schlafzimmer und Flur finden und wann ein Wunschmaß sinnvoll ist.",
+  "seo": {
+    "title": "Teppichgröße finden: Wohnzimmer, Esstisch, Bett",
+    "description": "Welche Teppichgröße passt? So messen Sie für Wohnzimmer, Esstisch und Schlafzimmer, wie viel Rand zur Wand bleibt und wann sich ein Wunschmaß lohnt."
+  },
+  "metafields": {
+    "kurzantwort": "Messen Sie die Möbelgruppe aus, nicht den Raum, und markieren Sie die geplante Größe mit Malerkrepp auf dem Boden. Unter dem Esstisch müssen alle Stuhlbeine auch bei zurückgeschobenem Stuhl auf dem Teppich bleiben. Im Wohnzimmer reicht der Teppich am besten mindestens unter die Vorderbeine von Sofa und Sesseln. Rundherum bleibt ein Streifen Boden frei.",
+    "art": "Planung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "rechner",
+      "muster"
+    ],
+    "kollektion": "teppich-nach-mass",
+    "zubehoer_kollektion": "",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

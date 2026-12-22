@@ -1,0 +1,81 @@
+{
+  "id": "RAT-TB-050",
+  "handle": "hochflor-oder-kurzflor",
+  "title": "Hochflor oder Kurzflor: Welcher Teppich passt zu welchem Raum?",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "teppichboden/auswahl",
+  "parent": "ratgeber-teppichboden",
+  "intent": "kaufberatung",
+  "frage": "Hochflor oder Kurzflor: Was passt zu meinem Raum?",
+  "begriff": "hochflor oder kurzflor",
+  "nebenfragen": [
+    "Was ist der Unterschied zwischen Hochflor und Kurzflor?",
+    "Hält Kurzflor länger als Hochflor?",
+    "Wie reinigt man Hochflor?",
+    "Kann Hochflor unter den Esstisch?"
+  ],
+  "status": "entwurf",
+  "verwandte": [
+    "schlinge-oder-velours",
+    "teppichgroesse-richtig-waehlen",
+    "teppichboden-druckstellen-moebel"
+  ],
+  "naechster_schritt": "teppichgroesse-richtig-waehlen",
+  "lexikon": [
+    "florhoehe",
+    "gesamthoehe",
+    "polgewicht"
+  ],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Kategorien Teppichboden Hochflor und Kurzflor, Hochflor-Teppiche: Florhöhe und Gesamthöhe in den technischen Daten",
+      "url": "/collections/teppichboden-hochflor"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Veröffentlichte Ratgeber zu Druckstellen, Pflege und Stuhlrolleneignung",
+      "url": "/blogs/ratgeber-teppichboden/teppichboden-druckstellen-moebel"
+    }
+  ],
+  "bilder": [
+    {
+      "zweck": "Hochflor und Kurzflor im Querschnitt nebeneinander",
+      "status": "offen"
+    }
+  ],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-22",
+    "grund": "Sortiment und Kategorien für Hochflor und Kurzflor ändern sich"
+  },
+  "expert_input": [
+    "Stimmt die Raumtabelle mit der Beratung im Laden überein (besonders Kinderzimmer: eher Kurzflor)?",
+    "Empfehlen Sie für Hochflor die glatte Düse ohne rotierende Bürste, oder hängt das von der Ware ab?",
+    "Daumenprobe am Muster als Tipp für die Flordichte: so in Ordnung?"
+  ],
+  "excerpt": "Hochflor ist weich und wohnlich, Kurzflor flach und pflegeleicht. Welche Florhöhe in Wohnzimmer, Esszimmer, Flur und Schlafzimmer passt und worauf Sie bei Türen, Stühlen und Pflege achten.",
+  "seo": {
+    "title": "Hochflor oder Kurzflor? Unterschied, Pflege, Räume",
+    "description": "Hochflor oder Kurzflor: Unterschiede bei Gefühl, Pflege und Haltbarkeit, welche Florhöhe in welchen Raum passt und was bei Türen und Stühlen zählt."
+  },
+  "metafields": {
+    "kurzantwort": "Kurzflor passt überall, wo gegessen, gearbeitet oder viel gelaufen wird: Er lässt sich leicht saugen, Stühle und Türen bewegen sich frei. Hochflor ist weicher und wohnlicher und passt in Wohn- und Schlafzimmer mit wenig Schmutz. Eine feste Grenze in Millimetern gibt es nicht; vergleichen Sie die Florhöhe in den technischen Daten.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "rechner"
+    ],
+    "kollektion": "teppich-nach-mass",
+    "zubehoer_kollektion": "",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

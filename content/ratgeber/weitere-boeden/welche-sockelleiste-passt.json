@@ -1,0 +1,85 @@
+{
+  "id": "RAT-WB-020",
+  "handle": "welche-sockelleiste-passt",
+  "title": "Welche Sockelleiste passt zu welchem Boden und wie wird sie montiert?",
+  "blog": "ratgeber-weitere-boeden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "weitere-boeden/sockelleisten",
+  "parent": "ratgeber-weitere-boeden",
+  "intent": "kaufberatung",
+  "frage": "Welche Sockelleiste passt zu meinem Boden und wie befestige ich sie?",
+  "begriff": "sockelleiste",
+  "nebenfragen": [
+    "Sockelleisten kleben oder schrauben?",
+    "Wie hoch soll eine Sockelleiste sein?",
+    "Welche Leiste passt zu Teppichboden?",
+    "Wie schneide ich Sockelleisten in der Ecke?"
+  ],
+  "status": "entwurf",
+  "verwandte": [
+    "laminat-verlegen",
+    "teppich-ketteln-ablauf",
+    "pvc-lose-verlegen-oder-verkleben"
+  ],
+  "naechster_schritt": "",
+  "lexikon": [
+    "dehnungsfuge"
+  ],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Kategorie Bodenleisten: Material, Höhe, Tiefe und Befestigung in den technischen Daten",
+      "url": "/collections/bodenleisten"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Veröffentlichte Ratgeber (Leisten an der Wand befestigen, nicht am Boden)",
+      "url": "/blogs/ratgeber-weitere-boeden/laminat-verlegen"
+    }
+  ],
+  "bilder": [
+    {
+      "zweck": "Leiste deckt die Randfuge eines schwimmenden Bodens ab (Schnitt)",
+      "status": "offen"
+    },
+    {
+      "zweck": "Gehrungsschnitt an einer Innenecke",
+      "status": "offen"
+    }
+  ],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-22",
+    "grund": "Leistensortiment und Befestigungssysteme ändern sich"
+  },
+  "expert_input": [
+    "Welche Befestigung empfiehlt das Verlegeteam als Standard (Kleben, Clips, Stifte)?",
+    "Teppichleiste: Für welche Teppichböden bieten wir sie an, und wie wird sie bestellt?",
+    "Soll der Artikel im Blog „Weitere Böden“ stehen oder in einem eigenen Bereich Sockelleisten?",
+    "Stimmt die Zuordnung Boden zu Leiste in der ersten Tabelle, besonders Linoleum und Kautschuk?",
+    "Montieren wir Leisten nur zusammen mit der Bodenverlegung oder auch einzeln?"
+  ],
+  "excerpt": "Die Sockelleiste deckt die Fuge zwischen Boden und Wand ab. Welche Leiste zu Laminat, Vinyl, Parkett und Teppichboden passt, wie hoch sie sein soll und wie sie befestigt wird.",
+  "seo": {
+    "title": "Welche Sockelleiste passt? Auswahl und Montage",
+    "description": "Sockelleisten für Laminat, Vinyl, Parkett und Teppichboden: welche Höhe und Tiefe passt, kleben, clipsen oder schrauben und wie Ecken sauber gelingen."
+  },
+  "metafields": {
+    "kurzantwort": "Die Sockelleiste muss zum Boden passen und die Fuge am Rand vollständig abdecken. Bei schwimmenden Böden wie Laminat und Klickvinyl bestimmt die Dehnungsfuge die nötige Tiefe der Leiste. Befestigt wird mit Montagekleber, Clips, Schrauben oder Stiften, je nach Leiste und Wand. Die Leiste gehört immer an die Wand, nie an den Boden.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "zubehoer",
+      "verlegeservice"
+    ],
+    "kollektion": "bodenleisten",
+    "zubehoer_kollektion": "zubehoer-uebergangsprofile",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}
