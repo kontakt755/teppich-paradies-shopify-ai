@@ -61,8 +61,8 @@
 .tp-rf__fakten li { display: flex; align-items: baseline; gap: 6px; }
 .tp-rf__fakten li::before { content: '✓'; content: '✓' / ''; color: var(--tp-status, #1d6b47); font-weight: 700; }
 
-.tp-rf__art { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 14px; padding: 0; border: 0; }
-.tp-rf__art label { position: relative; cursor: pointer; }
+.tp-rf__art { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 14px; padding: 0; border: 0; }
+.tp-rf__art label { position: relative; display: block; cursor: pointer; }
 .tp-rf__art input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .tp-rf__art span {
   display: flex;
