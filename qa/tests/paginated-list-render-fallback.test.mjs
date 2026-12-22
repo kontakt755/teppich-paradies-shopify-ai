@@ -192,11 +192,13 @@ function rueckkehr({ state = { tpRuecksprung: true }, hash = '#karte-7', imRaste
   const hoerer = new Map();
   const spruenge = [];
   const karte = { scrollIntoView: opt => spruenge.push(opt.block) };
-  const history = { state, scrollRestoration: 'manual' };
+  const history = { state, scrollRestoration: 'auto' };
+  const spaeter = [];
   const context = vm.createContext({
     Component: class { connectedCallback() {} contains() { return imRaster; } querySelector() { return null; } getAttribute() { return 'x'; } },
     URL, Map, sectionRenderer: { getSectionHTML: async () => '' }, requestIdleCallback() {}, viewTransition: {},
     ThemeEvents: { FilterUpdate: 'filter:update' }, PaginatedListAspectRatioHelper: class {},
+    setTimeout: fn => spaeter.push(fn),
     IntersectionObserver: class { observe() {} }, history,
     document: { readyState, addEventListener() {}, getElementById: id => id === 'karte-7' ? { closest: () => karte } : null },
     window: {
@@ -208,22 +210,24 @@ function rueckkehr({ state = { tpRuecksprung: true }, hash = '#karte-7', imRaste
   const list = new context.PaginatedList();
   list.refs = { cards: [] };
   list.connectedCallback();
-  return { spruenge, hoerer, history };
+  return { spruenge, hoerer, history, spaeter };
 }
 
 test('Rueckkehr springt zur angetippten Karte und zieht nach dem Laden einmal nach', () => {
   const r = rueckkehr();
   assert.deepEqual(r.spruenge, ['center']);
+  assert.equal(r.history.scrollRestoration, 'manual');
   r.hoerer.get('load')();
   assert.deepEqual(r.spruenge, ['center', 'center']);
-  assert.equal(r.hoerer.size, 0);
+  assert.equal(r.history.scrollRestoration, 'manual', 'waehrend des Ladens darf der Browser nicht eingreifen');
+  r.spaeter.forEach(fn => fn());
   assert.equal(r.history.scrollRestoration, 'auto');
 });
 
 test('Rueckkehr: bewegt der Kunde die Seite selbst, wird nicht mehr nachgezogen', () => {
   const r = rueckkehr();
   r.hoerer.get('touchstart')();
-  assert.equal(r.hoerer.size, 0);
+  r.hoerer.get('load')();
   assert.deepEqual(r.spruenge, ['center']);
 });
 

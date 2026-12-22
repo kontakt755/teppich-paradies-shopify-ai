@@ -87,20 +87,25 @@ export default class PaginatedList extends Component {
 
     const ereignisse = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
     const springe = () => karte.scrollIntoView({ block: 'center', behavior: 'instant' });
-    const ende = () => {
-      window.removeEventListener('load', fertig);
-      for (const name of ereignisse) window.removeEventListener(name, ende);
-      history.scrollRestoration = 'auto';
+    let kundeBewegt = false;
+    const bewegt = () => {
+      kundeBewegt = true;
     };
     const fertig = () => {
-      springe();
-      ende();
+      if (!kundeBewegt) springe();
+      for (const name of ereignisse) window.removeEventListener(name, bewegt);
+      // Erst nach dem Laden zurueck auf "auto": vorher setzt der Browser sonst
+      // doch noch die alte Scrollhoehe (Browsertest 2026-12-22).
+      setTimeout(() => {
+        history.scrollRestoration = 'auto';
+      }, 1000);
     };
 
+    history.scrollRestoration = 'manual';
     springe();
-    if (document.readyState === 'complete') return ende();
-    window.addEventListener('load', fertig);
-    for (const name of ereignisse) window.addEventListener(name, ende, { passive: true });
+    for (const name of ereignisse) window.addEventListener(name, bewegt, { passive: true });
+    if (document.readyState === 'complete') fertig();
+    else window.addEventListener('load', fertig, { once: true });
   }
 
   #observeViewMore() {
