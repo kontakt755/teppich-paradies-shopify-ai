@@ -80,6 +80,8 @@ test('IBAN-Pruefziffer und Lauftage', () => {
   assert.equal(naechsterLauf('2026-11-10'), '2026-11-13');
   assert.equal(naechsterLauf('2026-11-13'), '2026-11-20');
   assert.equal(naechsterLauf('2026-11-19'), '2026-11-20');
+  assert.equal(naechsterLauf('2026-12-18'), '2026-12-30');
+  assert.equal(naechsterLauf('2026-12-30'), '2027-01-08');
 });
 
 test('Zahlungsbedingungen: mit Skonto, ohne Skonto, nicht sicher', () => {
@@ -834,6 +836,10 @@ test('Belege-Abruf einmal je Lauf-Woche, auch nachgeholt; Fehler setzt keinen St
   assert.throws(() => belegeAbruf({ privat, jetzt: new Date('2027-01-01T09:30:00Z'), ausfuehren: args => { aufrufe.push(args[1]); return { status: 1 }; } }), /fehlgeschlagen/);
   assert.equal(belegeAbruf({ privat, jetzt: new Date('2027-01-01T10:30:00Z'), ausfuehren: ok }).abruf, 'geholt');
   assert.deepEqual(aufrufe, ['2026-12', '2026-12', '2027-01']);
+  // Nach dem Ersatzlauf am 30.12. holt der 08.01. den Dezember noch einmal (Rechnungen vom 31.12.)
+  aufrufe.length = 0;
+  assert.equal(belegeAbruf({ privat, jetzt: new Date('2027-01-08T09:30:00Z'), ausfuehren: ok }).woche, '2027-01-08');
+  assert.deepEqual(aufrufe, ['2026-12', '2027-01']);
 });
 
 test('entschieden.json: vom Inhaber gepruefte unklare Rechnung kommt in die Datei, nur bei passender Nummer und Betrag', () => {
