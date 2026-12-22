@@ -99,6 +99,8 @@ export function startShop() {
     const basis = `http://${req.headers.host}`;
     const html = (body, status = 200) => { res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><meta charset="utf-8"><title>Shop</title><main>${body}</main>`); };
     const json = (obj, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
+    // Das Seitensymbol holt der Browser von selbst nach, je nach Tempo vor oder nach dem Ende des Wegs: kein Seitenabruf.
+    if (url.pathname === '/favicon.ico') { res.writeHead(404); return res.end(); }
     if (!url.pathname.startsWith('/cart') && !url.pathname.startsWith('/assets/') && url.pathname !== '/festpreis') zustand.seiten.push(url.pathname);
     if (url.searchParams.get('tp_intern')) zustand.intern.push(url.pathname);
     if (zustand.modus === 'sperre' && !url.pathname.startsWith('/cart')) {
