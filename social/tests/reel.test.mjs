@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ffmpegArgumente, ffmpegPfad, reelMoeglich, reelReihenfolge } from '../lib/reel.mjs';
+import { ffmpegArgumente, ffmpegPfad, reelMoeglich, reelReihenfolge, titelbildMs } from '../lib/reel.mjs';
 
 const m = (id, rolle, extra = {}) => ({ id, art: 'bild', rolle, pruefung: 'ok', datenschutz: 'ok', reihenfolge: id, ...extra });
 
@@ -9,6 +9,13 @@ test('Reel nur mit Entwicklung: vorher und nachher, mindestens drei gesichtete B
   assert.equal(reelMoeglich([m(1, 'vorher'), m(2, 'nachher')]), false);
   assert.equal(reelMoeglich([m(1, null), m(2, null), m(3, null)]), false);
   assert.equal(reelMoeglich([m(1, 'vorher'), m(2, 'arbeit'), m(3, 'nachher', { datenschutz: 'ungeprueft' })]), false);
+});
+
+test('Titelbild: Produkt-Reel aus der Mitte, Baustellen-Reel vom letzten Bild, nie das leere erste Bild', () => {
+  assert.equal(titelbildMs([{ art: 'video', vorlage: 'reel_zoom' }, { art: 'pruefung' }]), 5000);
+  const rahmen = n => Array.from({ length: n }, () => ({ art: 'rahmen' }));
+  assert.equal(titelbildMs([{ art: 'video', vorlage: 'reel' }, ...rahmen(3)]), 6000, 'Mitte des dritten Bildes (4,8 bis 7,2 s)');
+  assert.equal(titelbildMs([{ art: 'bild' }]), null);
 });
 
 test('Das Ergebnis steht am Ende', () => {
