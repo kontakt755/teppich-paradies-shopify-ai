@@ -153,7 +153,7 @@
       /* Kein Bild: Aufmacher aus Seitenzahl und Thema statt Luecke oder Lueckenfueller-Bild */
       const typo = el('div', 'tp-heft__typo');
       typo.setAttribute('aria-hidden', 'true');
-      typo.append(el('span', 'tp-heft__typonr', String(i)), el('span', 'tp-heft__typothema', link.dataset.thema));
+      typo.append(el('span', 'tp-heft__typothema', 'Seite'), el('span', 'tp-heft__typonr', String(i)));
       blatt.append(typo);
     }
     blatt.append(s);

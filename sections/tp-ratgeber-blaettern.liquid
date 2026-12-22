@@ -68,6 +68,8 @@
   .tp-mgb__inhalt { display: inline-flex; align-items: center; min-height: var(--tp-knopf-h-klein, 44px); padding: 0 18px; border: 1px solid var(--tp-ink, #1d1a17); border-radius: var(--tp-r-knopf, 8px); color: var(--tp-ink, #1d1a17); font-size: var(--tp-fs-sm); font-weight: 600; text-decoration: none; }
   .tp-mgb__inhalt:hover { background: var(--tp-flaeche-2, #f6f2ec); }
   .tp-mgb a:focus-visible { outline: 2px solid var(--tp-ink, #1d1a17); outline-offset: 2px; }
+  /* Handy: der naechste Beitrag steht zuerst (DOM-Reihenfolge bleibt zurueck, weiter) */
+  @media (max-width: 699px) { .tp-mgb__karte--weiter { order: -1; } }
   @media (min-width: 700px) {
     .tp-mgb__karten { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .tp-mgb__karte--weiter { grid-column: 2; }
