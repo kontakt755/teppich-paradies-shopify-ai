@@ -238,9 +238,13 @@ export function raumpreisText({ raum, ergebnis, titel, preisM2 }) {
 export function pruefeRaumpreis({ daten, produkt, texte = '', gedruckt = null, jetzt = new Date(), laden = {} }) {
   try {
     const lexware = laden.lexware ?? ladeLexwarePreise({ jetzt });
-    const { ergebnis: neu } = guenstigsterRaumpreis({ raum: daten.raum, boeden: boedenAusProdukt(produkt, daten.farbe ?? null), lexware, service: laden.service ?? ladeServicePreise(), jetzt });
+    const { ergebnis: neu, boden } = guenstigsterRaumpreis({ raum: daten.raum, boeden: boedenAusProdukt(produkt, daten.farbe ?? null), lexware, service: laden.service ?? ladeServicePreise(), jetzt });
     const sperren = [];
     if (gedruckt !== euroText(neu.preis)) sperren.push(`Raumpreis im Bild ${gedruckt ?? 'fehlt'}, gerechnet sind es jetzt ${euroText(neu.preis)}`);
+    // Gleicher Gesamtpreis, andere Rolle: Zuschnitt und Quadratmeterpreis stehen im Bild und im Text.
+    const alt = daten.ergebnis?.zuschnitt;
+    if (alt && (alt.breiteM !== neu.zuschnitt.breiteM || alt.laengeM !== neu.zuschnitt.laengeM)) sperren.push(`Zuschnitt im Bild ${raumText(alt)}, gerechnet sind es jetzt ${raumText(neu.zuschnitt)}`);
+    if (daten.preisM2 && daten.preisM2 !== boden.preisM2) sperren.push(`Quadratmeterpreis im Bild ${m2Text(daten.preisM2)}, gerechnet wird jetzt mit ${m2Text(boden.preisM2)}`);
     const erlaubt = new Set([neu.preis, neu.boden, neu.bodenGenau, neu.materialReinigung, neu.schwelle].map(euroText));
     for (const m of String(texte).matchAll(/(\d{1,3}(?:\.\d{3})*(?:,\d{2})?)\s?€(?!\s?\/)/g)) if (!erlaubt.has(`${m[1]} €`)) sperren.push(`Betrag ${m[1]} € im Text passt nicht zur Rechnung`);
     return sperren;

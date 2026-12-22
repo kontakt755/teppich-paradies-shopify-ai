@@ -28,9 +28,11 @@ export function raumbilderMitFarbe(feed) {
   for (const b of p.bilder.filter(x => x.rolle === 'raum' && x.tauglich)) {
     const datei = `-${wort(b.src.split('?')[0].split('/').pop().replace(/\.\w+$/, ''))}-`;
     let treffer = b.farbe ? [b.farbe] : farben.length === 1 ? farben : farben.filter(f => f && schreibweisen(farbName(f)).some(n => datei.includes(`-${n}-`)));
-    // "Sand" steckt auch in "Sand Hell": der laengste passende Name gewinnt.
-    const laenge = Math.max(...treffer.map(f => String(f ?? '').length));
-    treffer = treffer.filter(f => String(f ?? '').length === laenge);
+    // "Sand" steckt auch in "Sand Hell": der laengste passende Name gewinnt - ohne Farbnummer verglichen.
+    const laenge = Math.max(...treffer.map(f => farbName(f).length));
+    treffer = treffer.filter(f => farbName(f).length === laenge);
+    // "Sand (1)" und "Sand (123)": nur die Farbnummer im Dateinamen entscheidet, sonst kein Beitrag.
+    if (treffer.length > 1) treffer = treffer.filter(f => datei.includes(`-${/\((\d+)\)\s*$/.exec(f)?.[1]}-`));
     if (treffer.length === 1) aus.push({ src: b.src, farbe: treffer[0], varianten: feed.variants.filter(v => farbeVon(feed, v) === treffer[0] && v.available) });
   }
   return aus;
@@ -86,7 +88,7 @@ export async function erstelleRaumpreis(db, { feed, raum, farbe = null, formate 
     quelle: 'shopify', typ: 'raumpreis', titel: `Raumpreis: ${titel}, ${raumText(raum)}`, einwilligung: true, eingereicht_von: von, punkte: 60,
     produkt_handle: feed.handle, produkt_titel: feed.title, bodenart: feed.product_type,
     schluessel: `raumpreis:${feed.handle}:${boden.id}:${raum.breiteM}x${raum.laengeM}:${jetzt.toISOString().slice(0, 10)}`,
-    daten: { url: p.url, gruppe: feed.product_type, familie: p.familie, familienName: p.familienName, produkte: [feed.handle], raum, farbe: bild.farbe, ergebnis },
+    daten: { url: p.url, gruppe: feed.product_type, familie: p.familie, familienName: p.familienName, produkte: [feed.handle], raum, farbe: bild.farbe, preisM2: boden.preisM2, ergebnis },
   });
   if (db.inhalt(id).status === INHALT_STATUS.NEU) db.inhaltAendern(id, { status: INHALT_STATUS.IN_PRUEFUNG });
   const beitraege = [];
