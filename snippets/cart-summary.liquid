@@ -809,6 +809,11 @@
     :is(.tp-cart-kasse, .tp-drawer-kasse) .cart__ctas .cart__checkout-button {
       padding-inline: var(--tp-abstand-4, 16px);
     }
+
+    /* Versandkosten in eigener Zeile, sonst bricht "zzgl. 4,99 € / Versand" um */
+    :is(.tp-cart-kasse, .tp-drawer-kasse) .tp-versand-kurz {
+      display: block;
+    }
   }
 
   .cart-drawer__summary .cart-totals:not(:has(.cart-totals__original-container:empty)) {
