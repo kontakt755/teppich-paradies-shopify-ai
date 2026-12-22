@@ -84,3 +84,44 @@ test('Alle unten festen Leisten des Themes sind beim Banner erfasst', () => {
   assert.match(lies('assets/tp-boden-finder.js'), /\.showModal\(\)/);
   assert.match(lies('assets/tp-boden-finder.css'), /\.tp-bf-fuss \{\s*position: sticky; bottom: 0/);
 });
+
+test('Handy: klebender Knopf der Musterseite bleibt frei', () => {
+  const r = regel(handy, 'html:has(.tp-sample__submit:not([hidden])) #shopify-pc__banner.shopify-pc__banner__dialog');
+  assert.ok(Number(/bottom:\s*calc\((\d+)px/.exec(r)?.[1]) >= 60, '8 px Abstand + 44 px Knopf + 8 px Rand muessen frei bleiben');
+  assert.match(r, /!important/);
+  assert.match(r, /safe-area-inset-bottom/);
+});
+
+// Sucht selbst: Wer eine neue Leiste unten festsetzt, muss sie beim Banner
+// eintragen oder hier begruenden, warum sie ihn am Handy nicht trifft.
+test('Keine unten feste Leiste im Theme ist dem Banner unbekannt', () => {
+  const unkritisch = {
+    '.drawer': 'Schublade, das Banner ist bei scroll-lock aus',
+    '.tp-drawer-kasse': 'Schublade, das Banner ist bei scroll-lock aus',
+    '.facets__drawer-actions': 'Filterschublade, das Banner ist bei scroll-lock aus',
+    '.tp-bf-fuss': 'nur im Vollbild-Dialog (showModal, oberste Ebene)',
+    '.dialog-thumbnails-list-container': 'nur in der Bild-Lupe (Dialog)',
+    '.dialog-thumbnails-list': 'nur in der Bild-Lupe (Dialog)',
+    '.tp-nach-oben': 'unter 768 px ausgeblendet',
+    '.quick-order-list-total': 'Horizon-Abschnitt, in keinem Template eingebaut',
+  };
+  const gefunden = new Set();
+  for (const ordner of ['assets', 'sections', 'blocks', 'snippets', 'layout']) {
+    for (const datei of fs.readdirSync(path.join(root, ordner)).filter((n) => /\.(css|liquid)$/.test(n))) {
+      const css = fs.readFileSync(path.join(root, ordner, datei), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      for (const [, selektor, rumpf] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (!/position:\s*(sticky|fixed)/.test(rumpf) || selektor.includes('#shopify-pc__banner')) continue;
+        const unten = /(?:^|[;\s])bottom:\s*([^;]+)/.exec(rumpf)?.[1].trim() ?? 'auto';
+        const inset = /(?:^|[;\s])inset:\s*([^;]+)/.exec(rumpf)?.[1].trim() ?? '';
+        if (unten === 'auto' && !inset) continue;
+        gefunden.add(selektor.trim().split(/[\s,]+/).at(-1));
+      }
+    }
+  }
+  for (const pflicht of ['.tp-sample__submit', '.tp-sticky', '.tp-cart-kasse']) assert.ok(gefunden.has(pflicht), `Suche findet ${pflicht} nicht mehr`);
+  const unbekannt = [...gefunden].filter((s) => !(s in unkritisch) && !handy.includes(s));
+  assert.deepEqual(unbekannt, [], 'neue feste Leiste: beim Cookie-Banner (snippets/tp-mobil.liquid) freihalten');
+  // Begruendung "in keinem Template eingebaut" nachrechnen
+  for (const n of fs.readdirSync(path.join(root, 'templates')).filter((x) => x.endsWith('.json')))
+    assert.ok(!fs.readFileSync(path.join(root, 'templates', n), 'utf8').includes('"quick-order-list"'), `${n} nutzt quick-order-list`);
+});

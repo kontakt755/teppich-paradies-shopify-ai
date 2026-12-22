@@ -231,6 +231,8 @@
          gemessen) -> Banner steht darueber.
        - Produktseite: Kaufleiste (.sticky-add-to-cart__bar, 71 px), sobald sie
          eingeblendet ist (data-stuck) -> Banner steht darueber.
+       - Musterseite: "Auswahl in den Warenkorb" (.tp-sample__submit, klebt
+         unten, 8 px Abstand plus Knopf plus 8 px Rand) -> Banner steht darueber.
        - Menue oder Schublade offen: :root[scroll-lock] blendet das Banner aus
          (assets/tp-nav.css), die Schublade mit "Zur Kasse" ist also frei.
      Recht: Akzeptieren und Ablehnen sind gleich gross, gleich gestaltet und
@@ -263,6 +265,13 @@
        die drei Leisten stehen also nie gleichzeitig. */
     html:has(.tp-sticky--show) #shopify-pc__banner.shopify-pc__banner__dialog {
       bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    /* Musterseite: ueber dem klebenden Knopf "Auswahl in den Warenkorb"
+       (assets/tp-sample-checkout.css: 8 px Abstand, 44 px Knopf, 8 px Rand).
+       Die Kontaktleiste ist auf dieser Seite aus. */
+    html:has(.tp-sample__submit:not([hidden])) #shopify-pc__banner.shopify-pc__banner__dialog {
+      bottom: calc(63px + env(safe-area-inset-bottom, 0px)) !important;
     }
 
     /* Produktseite: ueber der Kaufleiste (71 px), sobald sie eingeblendet ist */
