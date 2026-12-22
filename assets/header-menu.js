@@ -48,25 +48,51 @@ class HeaderMenu extends Component {
    * TP (Issue 3367): Der Cookie-Hinweis von Shopify steht am Computer oben
    * (snippets/tp-mobil.liquid). Bei mittlerer Fensterbreite ist er hoeher als
    * die erste Kopfzeile, seine Knoepfe liegen dann ueber der Menuezeile.
-   * Nach dem Klick verschwindet er, der Zeiger steht unbewegt auf einem
-   * Hauptpunkt, der Browser meldet pointerenter und das grosse Menue klappte
-   * ueber die Seite. Dieses eine pointerenter direkt nach dem Klick im Hinweis
-   * oeffnet nichts. Die Sperre endet mit ihm oder mit der ersten echten
-   * Zeigerbewegung (pointerenter kommt vor pointermove) - danach oeffnet die
-   * Maus wie immer. Tastatur und Fokus bleiben unberuehrt.
+   * Nach dem Klick verschwindet er, der Zeiger steht auf einem Hauptpunkt,
+   * der Browser meldet pointerenter und das grosse Menue klappte ueber die
+   * Seite. Nach einem Klick auf einen Knopf im Hinweis (oder in seinem
+   * Einstellungsdialog) oeffnet pointerenter deshalb nichts, bis der Hinweis
+   * weg ist und der Zeiger sich danach einmal gemeldet hat.
+   * Der Hinweis verschwindet erst nach der Antwort des Servers. Bewegt sich
+   * die Maus in dieser Zeit (jede echte Hand tut das), darf die Sperre noch
+   * nicht enden - sie endet erst mit dem ersten Zeigerereignis, bei dem der
+   * Hinweis nicht mehr sichtbar ist (pointerenter kommt vor pointermove),
+   * spaetestens nach BANNER_SPERRE_MS, falls der Hinweis stehen bleibt
+   * (Dialog geoeffnet, Anfrage gescheitert). Danach oeffnet die Maus wie
+   * immer. Tastatur und Fokus bleiben unberuehrt.
+   * Wert: Zeitpunkt des Klicks in ms, 0 = keine Sperre.
    */
-  #bannerSperre = false;
+  #bannerSperre = 0;
+
+  static #BANNER_SPERRE_MS = 5000;
 
   /** @param {Event} event */
   #onBannerKlick = (event) => {
     const ziel = event.target;
-    if (ziel instanceof Element && ziel.closest('#shopify-pc__banner, #shopify-pc__prefs__dialog')) {
-      this.#bannerSperre = true;
+    const knopf = ziel instanceof Element ? ziel.closest('button') : null;
+    if (knopf?.closest('#shopify-pc__banner, #shopify-pc__prefs__dialog')) {
+      this.#bannerSperre = Date.now();
     }
   };
 
+  #bannerSichtbar() {
+    for (const el of document.querySelectorAll('#shopify-pc__banner, #shopify-pc__prefs__dialog')) {
+      if (el.getClientRects().length > 0) return true;
+    }
+    return false;
+  }
+
+  #bannerSperreAktiv() {
+    if (!this.#bannerSperre) return false;
+    if (Date.now() - this.#bannerSperre > HeaderMenu.#BANNER_SPERRE_MS) {
+      this.#bannerSperre = 0;
+      return false;
+    }
+    return true;
+  }
+
   #bannerSperreLoesen = () => {
-    this.#bannerSperre = false;
+    if (this.#bannerSperre && !this.#bannerSichtbar()) this.#bannerSperre = 0;
   };
 
   disconnectedCallback() {
@@ -260,8 +286,8 @@ class HeaderMenu extends Component {
    */
   activate = (event) => {
     // TP (Issue 3367): kein Aufklappen durch den Klick im Cookie-Hinweis.
-    if (event.type === 'pointerenter' && this.#bannerSperre) {
-      this.#bannerSperre = false;
+    if (event.type === 'pointerenter' && this.#bannerSperreAktiv()) {
+      this.#bannerSperreLoesen();
       return;
     }
 

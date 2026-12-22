@@ -23,7 +23,8 @@ function passt(el, sel) {
 
 function buehne() {
   const doc = {
-    activeElement: null, fokussiert: [], horcher: {},
+    activeElement: null, fokussiert: [], horcher: {}, hinweisSichtbar: false, zeit: 1000,
+    querySelectorAll() { return [{ getClientRects: () => (this.hinweisSichtbar ? [{}] : []) }]; },
     addEventListener(typ, fn) { (this.horcher[typ] ??= []).push(fn); },
     removeEventListener(typ, fn) { this.horcher[typ] = (this.horcher[typ] ?? []).filter((f) => f !== fn); },
   };
@@ -77,6 +78,7 @@ function buehne() {
     window: { addEventListener() {}, removeEventListener() {} },
     document: Object.assign(doc, { body: new El('body') }),
     PointerEvent: class {},
+    Date: { now: () => doc.zeit },
   });
   vm.runInContext(quelle, ctx);
 
@@ -174,15 +176,21 @@ test('Hauptpunkt ausserhalb von "Mehr": Esc wie bisher - Fokus auf den Hauptpunk
 });
 
 // Issue 3367: Der Cookie-Hinweis steht am Computer oben; bei mittlerer Breite
-// liegen seine Knoepfe ueber der Menuezeile. Nach dem Klick verschwindet er,
-// der Zeiger steht auf einem Hauptpunkt und das Menue klappte auf.
+// liegen seine Knoepfe ueber der Menuezeile. Nach dem Klick verschwindet er
+// (erst nach der Antwort des Servers), der Zeiger steht auf einem Hauptpunkt
+// und das Menue klappte auf.
 const melde = (b, typ, ereignis) => { for (const fn of b.doc.horcher[typ] ?? []) fn(ereignis); };
-const hinweis = (b, id, klasse) => {
+const hinweis = (b, id, klasse, tag = 'button') => {
   const El = b.haupt.li.constructor;
-  const el = new El('button', { class: klasse });
+  const el = new El(tag, { class: klasse });
   new El('section', { id }, [el]);
   return el;
 };
+const klick = (b, id = 'shopify-pc__banner', klasse = 'shopify-pc__banner__btn-accept') => {
+  b.doc.hinweisSichtbar = true;
+  melde(b, 'click', { target: hinweis(b, id, klasse) });
+};
+const hinein = (b) => b.menue.activate({ type: 'pointerenter', target: b.haupt.li });
 
 for (const [name, id, klasse] of [
   ['Akzeptieren', 'shopify-pc__banner', 'shopify-pc__banner__btn-accept'],
@@ -191,34 +199,78 @@ for (const [name, id, klasse] of [
 ]) {
   test(`Klick auf "${name}" im Cookie-Hinweis: das Menue unter dem Zeiger bleibt zu`, () => {
     const b = buehne();
-    melde(b, 'click', { target: hinweis(b, id, klasse) });
-    b.menue.activate({ type: 'pointerenter', target: b.haupt.li });
+    klick(b, id, klasse);
+    b.doc.hinweisSichtbar = false; // Antwort da, Hinweis weg, Zeiger steht auf dem Hauptpunkt
+    hinein(b);
     assert.equal(b.offen(), false, 'kein Aufklappen direkt nach dem Klick');
     // Danach oeffnet die Maus wie immer (Zeiger verlaesst den Punkt und kommt wieder).
-    b.menue.activate({ type: 'pointerenter', target: b.haupt.li });
+    hinein(b);
     assert.equal(b.offen(), true, 'naechstes Hineinfahren oeffnet');
   });
 }
 
-test('Cookie-Hinweis: die Sperre endet mit der ersten Zeigerbewegung und gilt nicht fuer den Fokus', () => {
+test('Cookie-Hinweis: Mausbewegung, waehrend die Antwort noch aussteht, loest die Sperre nicht (Pruefung PR 3393)', () => {
   const b = buehne();
-  melde(b, 'click', { target: hinweis(b, 'shopify-pc__banner', 'shopify-pc__banner__btn-accept') });
+  klick(b);
+  melde(b, 'pointermove', {}); // die Hand zittert, der Hinweis steht noch
   melde(b, 'pointermove', {});
-  b.menue.activate({ type: 'pointerenter', target: b.haupt.li });
+  b.doc.hinweisSichtbar = false; // jetzt erst verschwindet er
+  hinein(b);
+  assert.equal(b.offen(), false, 'bleibt zu, obwohl sich die Maus vorher bewegt hat');
+  hinein(b);
+  assert.equal(b.offen(), true, 'danach wie immer');
+});
+
+test('Cookie-Hinweis: Hineinfahren neben dem noch sichtbaren Hinweis oeffnet nichts und verbraucht die Sperre nicht', () => {
+  const b = buehne();
+  klick(b);
+  hinein(b); // freier Hauptpunkt neben dem Hinweis, Antwort steht aus
+  assert.equal(b.offen(), false);
+  b.doc.hinweisSichtbar = false;
+  hinein(b); // Hinweis weg, Zeiger steht auf einem bisher verdeckten Punkt
+  assert.equal(b.offen(), false, 'die Sperre gilt noch fuer das Verschwinden');
+  hinein(b);
+  assert.equal(b.offen(), true);
+});
+
+test('Cookie-Hinweis: die Sperre endet mit der ersten Zeigerbewegung nach dem Verschwinden und gilt nicht fuer den Fokus', () => {
+  const b = buehne();
+  klick(b);
+  b.doc.hinweisSichtbar = false;
+  melde(b, 'pointermove', {}); // Zeiger neben dem Menue
+  hinein(b);
   assert.equal(b.offen(), true, 'nach einer Bewegung neben dem Menue oeffnet das Hineinfahren');
 
   const c = buehne();
-  melde(c, 'click', { target: hinweis(c, 'shopify-pc__banner', 'shopify-pc__banner__btn-decline') });
+  klick(c, 'shopify-pc__banner', 'shopify-pc__banner__btn-decline');
   c.menue.activate({ type: 'focus', target: c.mehrLi });
   assert.equal(c.offen(), true, 'Tastatur bleibt unberuehrt');
 });
 
-test('Ein Klick ausserhalb des Cookie-Hinweises sperrt nichts; die Horcher werden wieder entfernt', () => {
+test('Cookie-Hinweis bleibt stehen (Dialog offen, Anfrage gescheitert): nach 5 Sekunden oeffnet die Maus wieder', () => {
   const b = buehne();
-  melde(b, 'click', { target: b.mehrKnopf });
-  b.menue.activate({ type: 'pointerenter', target: b.haupt.li });
+  klick(b, 'shopify-pc__banner', 'shopify-pc__banner__btn-manage-prefs');
+  b.doc.zeit += 4000;
+  hinein(b);
+  assert.equal(b.offen(), false, 'innerhalb der Frist gesperrt');
+  b.doc.zeit += 1500;
+  hinein(b);
+  assert.equal(b.offen(), true, 'nach der Frist nicht dauerhaft tot');
+});
+
+test('Nur Knoepfe des Cookie-Hinweises sperren; die Horcher werden wieder entfernt', () => {
+  const b = buehne();
+  melde(b, 'click', { target: b.mehrKnopf }); // Knopf ausserhalb des Hinweises
+  hinein(b);
   assert.equal(b.offen(), true);
-  b.menue.disconnectedCallback();
-  assert.equal(b.doc.horcher.click.length, 0);
-  assert.equal(b.doc.horcher.pointermove.length, 0);
+
+  const c = buehne();
+  c.doc.hinweisSichtbar = true;
+  melde(c, 'click', { target: hinweis(c, 'shopify-pc__banner', 'shopify-pc__banner__body', 'p') }); // Klick in den Text
+  hinein(c);
+  assert.equal(c.offen(), true, 'ein Klick in den Text sperrt das Menue nicht');
+
+  c.menue.disconnectedCallback();
+  assert.equal(c.doc.horcher.click.length, 0);
+  assert.equal(c.doc.horcher.pointermove.length, 0);
 });
