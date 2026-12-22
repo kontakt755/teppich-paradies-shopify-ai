@@ -29,6 +29,14 @@ test('Rang: Kettelecke vor Raumbild vor Raumansicht, unabhaengig von der Reihenf
   assert.equal(await startbild([material, ansicht]), '2');
 });
 
+test('Paspel und Cover: "Teppichecke" zaehlt wie die Kettelecke', async () => {
+  const raum = bild(1, alt('Grau (098)', 'Raumbild 1'));
+  for (const art of ['Teppichecke mit Paspelband (Beispielbild)', 'Teppichecke mit Cover-Kante (Beispielbild)']) {
+    assert.equal(await startbild([raum, bild(2, alt('Grau (098)', art))]), '2');
+    assert.equal(await startbild([raum, bild(2, alt('Blau (111)', art))]), '1');
+  }
+});
+
 test('Nie eine andere Farbe: nur der exakte Farbname zaehlt', async () => {
   const media = [bild(1, alt('Grau (099)', 'Raumbild 1')), bild(2, alt('Hellgrau (098)', 'Raumbild 1')), bild(3, 'Raumbild ohne Farbangabe')];
   assert.equal(await startbild(media), '');
