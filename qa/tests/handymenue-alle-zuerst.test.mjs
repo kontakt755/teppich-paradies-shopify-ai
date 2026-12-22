@@ -7,7 +7,7 @@ import { Liquid } from 'liquidjs';
 
 const quelle = readFileSync(new URL('../../snippets/tp-drawer-liste.liquid', import.meta.url), 'utf8').replace(/\{%-? doc -?%\}[\s\S]*?\{%-? enddoc -?%\}/, '');
 const engine = new Liquid({ templates: {
-  'tp-menu-label': '{{ link.title }}', 'tp-menu-link-sichtbar': '', 'tp-menu-kurztext': '', 'tp-menu-bild': '', 'tp-produktzahl': '', 'tp-drawer-zeile': '<li>{{ title }}</li>',
+  'tp-menu-label': '{{ link.title }}', 'tp-menu-link-sichtbar': '', 'tp-menu-kurztext': '', 'tp-menu-bild': '', 'tp-produktzahl': '', 'tp-menu-gruppen': '', 'tp-drawer-zeile': '<li>{{ title }}</li>',
 } });
 const punkt = (title, url, links = [], n = 0) => ({ title, url, links, type: 'collection_link', object: { all_products_count: n } });
 

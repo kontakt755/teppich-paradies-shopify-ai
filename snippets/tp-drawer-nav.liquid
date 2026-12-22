@@ -49,13 +49,18 @@
     {%- liquid
       assign tp_dn_kind = 'liste'
       assign tp_dn_gruppen = false
+      # Arten mit eigenen Unterpunkten (Teppiche): tp-drawer-liste zeigt sie samt Filtern
+      assign tp_dn_unter = false
       for c in link.links
         if c.links != blank and c.url == '#'
           assign tp_dn_gruppen = true
-          break
+        elsif c.links != blank
+          assign tp_dn_unter = true
         endif
       endfor
-      if tp_dn_gruppen
+      if tp_dn_gruppen and tp_dn_unter
+        assign tp_dn_kind = 'liste'
+      elsif tp_dn_gruppen
         assign tp_dn_kind = 'spalten'
       elsif link.type == 'collection_link' and link.object.handle == 'vinylboden-1'
         assign tp_dn_kind = 'vinyl'

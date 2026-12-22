@@ -7,7 +7,8 @@
   Der Einstieg ist der Unterpunkt mit demselben Ziel wie der Oberpunkt oder mit
   "Alle"/"Alles" am Anfang. Fehlt er, fuehrt der Knopf zum Oberpunkt selbst.
   Unterpunkte mit eigener dritter Ebene zeigen darunter "Alle ..." und die Auswahl
-  als Felder in zwei Spalten (tp-dn-wahl).
+  als Felder in zwei Spalten (tp-dn-wahl). Filterspalten des Menues (Link "#",
+  snippets/tp-menu-gruppen) folgen als Chips im ersten solchen Bereich.
 
   @param {object} parent_link - Menuepunkt der ersten Ebene
   @param {string} [kacheln] - Datensaetze der Bildkacheln
@@ -51,6 +52,7 @@
     endif
   endcapture
 
+  assign tp_dl_filter_da = false
   assign tp_dl_count = 0
   if parent_link.type == 'collection_link'
     assign tp_dl_count = parent_link.object.all_products_count
@@ -72,7 +74,7 @@
 
 <ul class="tp-dn-list" role="list">
   {%- for c in parent_link.links -%}
-    {%- if forloop.index == tp_dl_all_i -%}
+    {%- if forloop.index == tp_dl_all_i or c.url == '#' -%}
       {%- continue -%}
     {%- endif -%}
     {%- capture tp_mls -%}{%- render 'tp-menu-link-sichtbar', link: c -%}{%- endcapture -%}
@@ -125,6 +127,14 @@
             </li>
           {%- endfor -%}
         </ul>
+        {%- comment -%} Filter (Farbe, Raum ...) gehoeren zum ersten Bereich mit Unterpunkten, bei Teppiche also zu Teppich nach Mass {%- endcomment -%}
+        {%- if tp_dl_filter_da == false -%}
+          {%- assign tp_dl_filter_da = true -%}
+          {%- capture tp_dl_filter -%}{%- render 'tp-menu-gruppen', parent_link: parent_link, variant: 'drawer' -%}{%- endcapture -%}
+          {%- if tp_dl_filter contains '<li' -%}
+            <div class="tp-ms-gruppen tp-ms-gruppen--drawer">{{ tp_dl_filter }}</div>
+          {%- endif -%}
+        {%- endif -%}
       </li>
     {%- endif -%}
   {%- endfor -%}
