@@ -35,6 +35,9 @@ const globals = {
     'teppichboden-schlinge': kategorie(['schl-a']),
     'teppichboden-hochflor': kategorie(['hoch-a']),
     'hochflor-teppiche': kategorie(['wohn-a']),
+    'vinylboden-klickvinyl': kategorie(['klick-a']),
+    'vinylboden-klebevinyl': kategorie(['klebe-a']),
+    'vinylboden-holzoptik': kategorie(['holz-a']),
   },
   all_products: {
     'antirutsch-unterlage-fuer-teppiche-rollenware': produkt('antirutsch-unterlage-fuer-teppiche-rollenware'),
@@ -64,6 +67,16 @@ test('velours, schlinge, hochflor: jeweilige Teppichboden-Kategorie zuerst', asy
   for (const b of ['Hochflor Flurläufer', 'Velours Flurläufer']) assert.ok((await thema(b)).startsWith('laeufer-nach-mass,'), b);
 });
 
+test('vinyl mit Holzdekor: nur die Kategorien, keine Produkte vor die Treffer', async () => {
+  const ziel = 'vinylboden-klickvinyl,vinylboden-klebevinyl,vinylboden-holzoptik,|';
+  for (const b of ['vinyl eiche', 'Vinyl Eiche', 'Vinylboden Eiche grau', 'vinyl wildeiche', 'vinyl buche', 'Vinyl Nussbaum', 'vinylboden holzoptik', 'vinyl landhausdiele', 'vinyl weiche eiche']) {
+    assert.equal(await thema(b), ziel, b);
+  }
+  const ohne = { ...globals, collections: { ...globals.collections, 'vinylboden-klebevinyl': { all_products_count: 0, products: [] } } };
+  assert.equal(await thema('vinyl eiche', ohne), 'vinylboden-klickvinyl,vinylboden-holzoptik,|');
+  assert.equal(await thema('auslegware'), 'teppichboden,|boden-a,boden-b,', 'andere Regeln liefern weiter Produkte');
+});
+
 test('teppichunterlage rutschfest: Antirutsch-Unterlage zuerst, nur Lieferbares', async () => {
   assert.equal(
     await thema('Teppichunterlage rutschfest'),
@@ -77,7 +90,7 @@ test('Farbwort: Produkte in dieser Farbe zuerst, nicht lieferbare entfallen', as
 });
 
 test('andere Suchen bleiben Shopifys Suche ueberlassen', async () => {
-  for (const b of ['teppich', 'teppichboden', 'läufer', 'läuferstange', 'unterlage', 'rest', 'restaurant', 'antirutsch', 'rutschfest', 'vinyl eiche']) {
+  for (const b of ['teppich', 'teppichboden', 'läufer', 'läuferstange', 'unterlage', 'rest', 'restaurant', 'antirutsch', 'rutschfest', 'vinyl', 'eiche', 'vinyl grau', 'vinyl weiche oberfläche', 'vinyl eiche von der rolle', 'klickvinyl eiche', 'klebevinyl eiche']) {
     assert.equal(await thema(b), '', b);
   }
 });
