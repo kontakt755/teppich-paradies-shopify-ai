@@ -12,6 +12,7 @@
  *   - ein gedruckter Quadratmeterpreis (Bild, Text) muss ein Grundpreis des Produkts sein: aus dem
  *     Preisblock der Produktseite oder dem Grundpreis je m² einer Variante (nie Paket- oder Verlegepreis)
  *   - eine Farbzahl im Text muss zu den Farben im Shop passen
+ *   - ein Raumpreis wird mit Shop- und Lexware-Preisen von jetzt neu gerechnet (raumpreis.mjs)
  * Jede Abweichung ist eine Sperre. Ist der Shop nicht erreichbar, wartet der Beitrag (`warten`).
  *
  * Nur lesende Abrufe des oeffentlichen Shops - kein Meta-Aufruf, kein Schreibzugriff.
@@ -20,6 +21,7 @@
 import { BETRIEB } from './konfig.mjs';
 import { zahlenImText } from './doppelungen.mjs';
 import { hauptText } from './produkt-reel.mjs';
+import { pruefeRaumpreis } from './raumpreis.mjs';
 import { preisText } from './werkstatt.mjs';
 
 export const LIVE_REGELN = Object.freeze({
@@ -206,7 +208,7 @@ function farbZahl(produkt) {
  * @param cache Map handle -> Promise (ein Abruf je Produkt und Lauf)
  * @returns {{sperren: string[], warten: string|null}}
  */
-export async function pruefeBeitragLive({ beitrag, inhalt }, { holen = globalThis.fetch, cache = new Map(), pauseMs = LIVE_REGELN.pauseMs, regeln = LIVE_REGELN } = {}) {
+export async function pruefeBeitragLive({ beitrag, inhalt }, { holen = globalThis.fetch, cache = new Map(), pauseMs = LIVE_REGELN.pauseMs, regeln = LIVE_REGELN, jetzt = new Date(), raumpreisQuellen = {} } = {}) {
   const handles = produktHandles(inhalt).slice(0, regeln.hoechstensProdukte);
   const sperren = []; let warten = null;
   if (!handles.length) return { sperren, warten };
@@ -238,6 +240,13 @@ export async function pruefeBeitragLive({ beitrag, inhalt }, { holen = globalThi
   if (haupt?.zustand === 'aktiv' && !inhalt.daten?.serie) {
     // Farbzahl im Text ("insgesamt in 11 Farben") gegen die Farben im Shop.
     sperren.push(...zahlenImText([beitrag.text, beitrag.text_facebook].filter(Boolean).join('\n'), { farben: farbZahl(haupt.produkt) }));
+
+    if (inhalt.typ === 'raumpreis') {
+      sperren.push(...pruefeRaumpreis({
+        daten: inhalt.daten, produkt: haupt.produkt, texte: [beitrag.text, beitrag.text_facebook].filter(Boolean).join('\n'),
+        gedruckt: (beitrag.medien ?? []).map(m => m.raumpreis).find(Boolean) ?? null, jetzt, laden: raumpreisQuellen,
+      }));
+    }
 
     const gedruckt = gedruckterPreis(beitrag, inhalt);
     const imText = preiseImText(beitrag);

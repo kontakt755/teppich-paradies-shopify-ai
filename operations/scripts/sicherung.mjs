@@ -204,6 +204,7 @@ export const SICHERUNGSPFADE = Object.freeze([
   'hausverwaltungen',
   // Stoerungsverlauf der Shop-Wache (Beginn, Ende, Seiten).
   'shopwache/verlauf.jsonl',
+  'shopwache/warenkorb-verlauf.jsonl',
   // Abzug der Mac-Dienste (~/Library/LaunchAgents/net.teppich-paradies.*.plist), den jeder Lauf
   // vor dem Archivieren auffrischt (dienstPlistsAbziehen). Vier davon gibt es ohne Vorlage im
   // Repository (Dashboard, Shop-Wache, Aufgabenwaechter, Lieferantenseiten).
@@ -273,6 +274,7 @@ export const NICHT_GESICHERT = Object.freeze({
   'social/social.db': 'laufende Datenbank; gesichert wird ihr stimmiger Abzug social/sicherung.db',
   'social/medien': 'Fotos und Videos - zu gross fuer das Tagesarchiv',
   'social/lernstand.json': 'wird aus der Datenbank neu berechnet',
+  'social/lexware-preise.json': 'fuenf Preise aus Lexware fuer den Raumpreis - nach 35 Tagen ohnehin neu abzurufen (social/REDAKTION.md, 3e)',
   'social/highlights': 'Titelbilder der Highlights - entstehen neu (npm run social -- highlights)',
   'anreicherung': 'Plan- und Batchdateien der Anreicherung - jeder Lauf schreibt sie neu (npm run daten:anreichern)',
   'lieferant-i/bestand-status.json': 'Stand des letzten Bestandsabgleichs - der naechste Lauf schreibt ihn neu',
@@ -285,6 +287,7 @@ export const NICHT_GESICHERT = Object.freeze({
   'warenkoerbe': 'Export aus Shopify (Sync-Dienst)',
   'verbrauch': 'Claude-Verbrauch - wird neu gerechnet',
   'shopwache/status.json': 'stuendlich neu (Shop-Wache)',
+  'shopwache/warenkorb.json': 'taeglich neu (Warenkorb-Wache); der Verlauf liegt in warenkorb-verlauf.jsonl',
   'ausschreibungen/status.json': 'woechentlich neu; danach gelten alle Treffer einmal als neu',
   'produktpruefung/status.json': 'stuendlich neu (Datenstand-Dienst); danach gelten alle Befunde einmal als neu',
   'routinen': 'Laufstand der Mac-Dienste; Auftragstexte liegen in den App-Aufgaben',

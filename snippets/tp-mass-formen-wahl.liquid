@@ -1,0 +1,41 @@
+{%- doc -%}
+  Formauswahl des Einfass-Konfigurators: Hauptformen sofort, der Rest hinter
+  "Weitere Formen" (oeffnet assets/tp-einfass-konfigurator.js). Ohne Skript und bei
+  hoechstens zwei weiteren Formen stehen alle da.
+
+  @param {string[]} formen - freigegebene Formen des Produkts
+  @param {string} id - Kennung des Konfigurators (Name der Radio-Gruppe)
+  @param {boolean} viele - Raster fuer viele Formen
+  @param {boolean} neu - Vorlage einfassung: vier Hauptformen in einer Zeile
+{%- enddoc -%}
+{%- liquid
+  assign tfw_haupt = 'rechteck,rund,oval,halbrund,abgerundete-ecken'
+  # Vorlage einfassung: die Organische gehoert dazu (eigenes Raumbild), Halbrund und
+  # Ecken stehen hinter "Weitere Formen".
+  if neu and formen contains 'organisch'
+    assign tfw_haupt = 'rechteck,rund,oval,organisch'
+  endif
+  assign tfw_haupt = tfw_haupt | split: ','
+  assign tfw_weitere = 0
+  for tfw_f in formen
+    unless tfw_haupt contains tfw_f
+      assign tfw_weitere = tfw_weitere | plus: 1
+    endunless
+  endfor
+-%}
+<div class="tp-ek__formen{% if viele %} tp-ek__formen--viele{% endif %}{% if tfw_weitere > 2 %} tp-ek__formen--kurz{% endif %}" role="radiogroup" aria-label="Form" data-formen>
+  {%- for tfw_f in formen -%}
+    <label class="tp-ek__form{% if tfw_weitere > 2 %}{% unless tfw_haupt contains tfw_f %} tp-ek__form--weitere{% endunless %}{% endif %}">
+      <input type="radio" name="tp-ek-form-{{ id }}" value="{{ tfw_f }}"{% if forloop.first %} checked{% endif %}>
+      <span class="tp-ek__form-karte">
+        {%- render 'tp-mass-form-kachel', form: tfw_f, kurz: neu -%}
+      </span>
+    </label>
+  {%- endfor -%}
+  {%- if tfw_weitere > 2 -%}
+    <button type="button" class="tp-ek__formen-mehr" data-formen-mehr>
+      <span class="tp-ek__formen-plus" aria-hidden="true"></span>
+      <span>Weitere Formen</span>
+    </button>
+  {%- endif -%}
+</div>

@@ -129,7 +129,8 @@ test('Pruef-Instanz: kill <pid> beendet den Server und loescht seine Datenkopie'
   try {
     let ausgabe = '';
     await new Promise((ok, fehler) => {
-      const zeit = setTimeout(() => fehler(new Error(`Server startet nicht: ${ausgabe}`)), 15_000);
+      // Nur eine Obergrenze: am 22.12.2026 reichten 15 s bei Last 70 bis 97 nicht, und die rote Probe hielt das Ausrollen auf.
+      const zeit = setTimeout(() => fehler(new Error(`Server startet nicht: ${ausgabe}`)), 90_000);
       server.stdout.on('data', d => { ausgabe += d; if (/Control Center/.test(ausgabe)) { clearTimeout(zeit); ok(); } });
       server.stderr.on('data', d => { ausgabe += d; });
       server.on('exit', code => { clearTimeout(zeit); fehler(new Error(`Server endete vorzeitig (${code}): ${ausgabe}`)); });

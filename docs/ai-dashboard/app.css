@@ -611,6 +611,7 @@ table.tasks tr.in-group td:first-child { padding-left: 28px; }
 
 /* Kunden (Kundensuche, Rueckruf-/Beratungsliste, Druckansicht) */
 .badge.ok { background: var(--ok-soft); color: var(--ok); }
+.badge.crit { background: var(--crit-soft); color: var(--crit); }
 .tel-link { font-size: 1.15rem; font-weight: 700; color: var(--accent); }
 .tel-gross { margin-top: 4px; }
 .rueckruf-row { align-items: flex-start; flex-wrap: wrap; gap: 10px; }

@@ -80,6 +80,8 @@ test('IBAN-Pruefziffer und Lauftage', () => {
   assert.equal(naechsterLauf('2026-11-10'), '2026-11-13');
   assert.equal(naechsterLauf('2026-11-13'), '2026-11-20');
   assert.equal(naechsterLauf('2026-11-19'), '2026-11-20');
+  assert.equal(naechsterLauf('2026-12-18'), '2026-12-30');
+  assert.equal(naechsterLauf('2026-12-30'), '2027-01-08');
 });
 
 test('Zahlungsbedingungen: mit Skonto, ohne Skonto, nicht sicher', () => {
@@ -834,6 +836,10 @@ test('Belege-Abruf einmal je Lauf-Woche, auch nachgeholt; Fehler setzt keinen St
   assert.throws(() => belegeAbruf({ privat, jetzt: new Date('2027-01-01T09:30:00Z'), ausfuehren: args => { aufrufe.push(args[1]); return { status: 1 }; } }), /fehlgeschlagen/);
   assert.equal(belegeAbruf({ privat, jetzt: new Date('2027-01-01T10:30:00Z'), ausfuehren: ok }).abruf, 'geholt');
   assert.deepEqual(aufrufe, ['2026-12', '2026-12', '2027-01']);
+  // Nach dem Ersatzlauf am 30.12. holt der 08.01. den Dezember noch einmal (Rechnungen vom 31.12.)
+  aufrufe.length = 0;
+  assert.equal(belegeAbruf({ privat, jetzt: new Date('2027-01-08T09:30:00Z'), ausfuehren: ok }).woche, '2027-01-08');
+  assert.deepEqual(aufrufe, ['2026-12', '2027-01']);
 });
 
 test('entschieden.json: vom Inhaber gepruefte unklare Rechnung kommt in die Datei, nur bei passender Nummer und Betrag', () => {
@@ -905,4 +911,25 @@ test('entschieden.json ersetzt nur Skonto und fehlende PDF-IBAN: Waehrung, fremd
   }
   // PDF in anderer Waehrung bleibt gesperrt
   assert.equal(lauf({ pdf: { ...pdf(beleg).pdf, waehrung: 'CHF' } }, e).status, 'unklar');
+});
+
+test('Lastschrift-Vermerk: ueberweisen nur mit eigener Entscheidung und wenn der Auszug keine Abbuchung zeigt', () => {
+  const konfig = { lieferanten: { 'l.example': { name: 'Lieferant L GmbH', iban: LIEFER } } };
+  const xml = rechnungXml({ nummer: '800001', brutto: '100.00', mittel: '59', bedingungen: 'Lastschrift' });
+  const belege = [{ schluessel: 'l.example', datei: 'l.pdf', xml, pdfText: () => '' },
+    { schluessel: 'l.example', datei: 'm.pdf', xml: rechnungXml({ nummer: '800002', brutto: '40.00', bedingungen: 'sofort' }), pdfText: () => '' }];
+  const e = { nummer: '800001', brutto: 100, trotzLastschrift: { auszugAb: '2026-12-28' } };
+  const b = (datum, betrag, zweck, name = 'Lieferant L GmbH') => ({ datum, betrag, zweck, name, iban: '' });
+  const status = (buchungen, eintrag = e) => { const z = auswaehlen({ belege, konfig, buchungen, entschieden: { 'l.pdf': eintrag }, heute: '2026-12-30' }).zeilen[0]; return [z.status, z.grund]; };
+  const andere = b('2026-12-29', -5, 'Porto', 'Post');
+  assert.equal(status([andere])[0], 'zahlen');
+  assert.match(status([b('2026-12-16', -5, 'Porto', 'Post')])[1], /erst, wenn der Kontoauszug/);
+  assert.equal(status([andere, b('2026-12-22', -100, 'Re.-Nr. 800001')])[0], 'bezahlt');
+  assert.match(status([andere, b('2026-12-22', -350, 'Sammeleinzug')])[1], /erst klären/);
+  assert.equal(status([andere, b('2026-12-22', -40, 'Re. 800002')])[0], 'zahlen', 'andere Rechnung, Betrag passt');
+  assert.match(status([andere, b('2026-12-22', -140, 'Re. 800002 u. a.')])[1], /erst klären/, 'Sammeleinzug mit nur einer Nummer');
+  assert.equal(status([andere, b('2026-11-22', -350, 'alt')], { ...e, trotzLastschrift: { ...e.trotzLastschrift, seit: '2026-12-01' } })[0], 'zahlen', 'vor seit');
+  assert.equal(status([andere], { ...e, trotzLastschrift: { auszugAb: '2026-02-31' } })[0], 'lastschrift');
+  assert.equal(status([andere], { nummer: '800001', brutto: 100 })[0], 'lastschrift', 'ohne das Feld sperrt der Einzug weiter');
+  assert.equal(status([andere], { ...e, brutto: 99 })[0], 'unklar');
 });

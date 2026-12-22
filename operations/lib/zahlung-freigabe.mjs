@@ -2,7 +2,7 @@
  * Sammeldatei erst nach Freigabe (Benutzer 04.12.2026).
  *
  * Ablauf (LaunchAgent net.teppich-paradies.sammeldatei, stuendlich, `zahlung-sammeldatei.mjs --auto`):
- *   1. Ab Freitag 10 Uhr (Berlin) entsteht je Woche EIN Entwurf in zahlungen/entwurf.json - ohne Datei, ohne Vormerkung.
+ *   1. Ab Freitag 10 Uhr (Berlin; an Feiertagen siehe ERSATZ_LAUFTAGE) entsteht je Woche EIN Entwurf in zahlungen/entwurf.json - ohne Datei, ohne Vormerkung.
  *   2. Ist die letzte Buchung im Kontoauszug aelter als AUSZUG_ANFRAGE_TAGE, steht der Entwurf auf
  *      "auszug-fehlt": Karte im Control Center plus Telegram mit der Bitte um einen Commerzbank-CSV-Export.
  *      Jede Stunde wird erneut geprueft; liegt ein frischer Export in Downloads oder kam er per Telegram
@@ -55,12 +55,23 @@ export function berlin(jetzt = new Date()) {
   return { tag, wochentag: new Date(`${tag}T12:00:00Z`).getUTCDay(), stunde: Number(teile.hour) };
 }
 
-/** Kennung der Lauf-Woche: der Freitag, ab dem sie gilt (Fr 10 Uhr bis Fr 9:59 der Folgewoche). */
+/**
+ * Lauftag ist der Freitag. Faellt er auf einen Feiertag, steht hier der Ersatztag; zwei Freitage duerfen
+ * denselben haben (Benutzer 22.12.2026: statt 25.12. und 01.01. ein Lauf am Mittwoch, 30.12.).
+ */
+export const ERSATZ_LAUFTAGE = Object.freeze({ '2026-12-25': '2026-12-30', '2027-01-01': '2026-12-30' });
+
+export function istLauftag(tag) {
+  if (Object.values(ERSATZ_LAUFTAGE).includes(tag)) return true;
+  return new Date(`${tag}T12:00:00Z`).getUTCDay() === 5 && !ERSATZ_LAUFTAGE[tag];
+}
+
+/** Kennung der Lauf-Woche: der Lauftag, ab dem sie gilt (10 Uhr bis 9:59 am naechsten Lauftag). */
 export function laufWoche(jetzt = new Date()) {
-  const { tag, wochentag, stunde } = berlin(jetzt);
-  let zurueck = (wochentag - 5 + 7) % 7;
-  if (zurueck === 0 && stunde < 10) zurueck = 7;
-  return tagAddieren(tag, -zurueck);
+  const { tag, stunde } = berlin(jetzt);
+  let t = stunde < 10 ? tagAddieren(tag, -1) : tag;
+  while (!istLauftag(t)) t = tagAddieren(t, -1);
+  return t;
 }
 
 /** Auszug zu alt? `bis` = letzte Buchung (JJJJ-MM-TT) oder null. */

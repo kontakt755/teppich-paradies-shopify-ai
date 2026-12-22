@@ -10,9 +10,15 @@
 //
 // Entfernt wird nur, wenn ALLES gilt - sonst bleibt die Kopie und der Grund steht da:
 //   - nicht der Hauptcheckout, nicht die Kopie mit Branch main (Deploy), nicht die eigene;
-//   - HEAD ist in origin/main enthalten (nach git fetch) - als Vorfahre oder
-//     patch-gleich: per Squash-Merge (ein Commit) oder Cherry-Pick uebernommene
-//     Branches zeigt `git cherry origin/main <head>` ohne Zeile mit "+";
+//   - die Arbeit ist erledigt (nach git fetch), eines von drei:
+//     1. HEAD ist in origin/main enthalten - als Vorfahre oder patch-gleich
+//        (`git cherry origin/main <head>` ohne Zeile mit "+");
+//     2. der Inhalt steht vollstaendig auf main: ein testweises Zusammenfuehren
+//        (`git merge-tree --write-tree`) aendert den Stand von origin/main nicht
+//        (Squash-Merge mehrerer Commits, spaeter weiterentwickeltes main);
+//     3. der PR des Zweigs ist gemergt und sein Head-Commit gleich dem lokalen HEAD
+//        (`gh pr list --state merged`). Geschlossene, nicht gemergte PRs zaehlen nie.
+//     Faellt gh aus, entfaellt nur Weg 3 - die Kopie bleibt dann (konservativ);
 //   - keine geaenderten und keine unversionierten Dateien;
 //   - ignorierte und unversionierte Dateien nur, wenn sie eindeutig neu erzeugbar sind
 //     (NEU_ERZEUGBAR, abgeleitete Kopien unter .codex/ und .agents/ - siehe ableitbar())
@@ -27,6 +33,8 @@
 //   - kein LaunchAgent verweist hinein: der Betriebs-Checkout (~/tp-dashboard)
 //     wuerde sonst entfernt, sobald sein Branch in main steckt und gerade kein
 //     Dienst laeuft (zeitgesteuerte Jobs wie die Sicherung um 22:30).
+// Der Statuslauf nutzt --no-optional-locks: ein normales `git status` schreibt den Index neu und
+// wuerde die Ruhezeit (index-mtime) jeder geprueften Kopie selbst auf "jetzt" setzen.
 // Der Branch bleibt bestehen; zurueckholen mit `git worktree add <pfad> <branch>`.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -158,6 +166,48 @@ export function inMainEnthalten(head, cwd, ref = 'origin/main') {
   } catch { return false; }
 }
 
+/**
+ * Weg 2: Fuehrt man head testweise in ref zusammen, aendert sich der Baum nicht
+ * (Exit 0 und gleicher Baum wie ref). Konflikte (Exit 1) und jeder Fehler: nicht erledigt.
+ */
+export function inhaltAufMain(head, cwd, ref = 'origin/main') {
+  try {
+    const baum = git(['merge-tree', '--write-tree', ref, head], cwd).split('\n')[0].trim();
+    return baum !== '' && baum === git(['rev-parse', `${ref}^{tree}`], cwd).trim();
+  } catch { return false; }
+}
+
+/**
+ * Weg 3: gemergte PRs aus `gh pr list --state merged --json headRefName,headRefOid,number`.
+ * Gibt eine Funktion (branch, head) -> PR-Nummer oder null. Nur gemergte PRs, nur gleicher Head-Commit.
+ */
+export function gemergtePrs(liste) {
+  const nachBranch = new Map();
+  for (const p of liste ?? []) {
+    if (!p?.headRefName || !p.headRefOid) continue;
+    if (!nachBranch.has(p.headRefName)) nachBranch.set(p.headRefName, []);
+    nachBranch.get(p.headRefName).push(p);
+  }
+  return (branch, head) => (branch && (nachBranch.get(branch) ?? []).find((p) => p.headRefOid === head)?.number) || null;
+}
+
+/** Laedt die gemergten PRs einmalig; null, wenn gh fehlt oder ausfaellt (dann bleibt alles stehen). */
+function ladeGemergtePrs(cwd) {
+  try {
+    const roh = execFileSync('gh', ['pr', 'list', '--state', 'merged', '--limit', '1000', '--json', 'headRefName,headRefOid,number'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024, timeout: 60000 });
+    return gemergtePrs(JSON.parse(roh));
+  } catch { return null; }
+}
+
+/** Wie ist die Arbeit erledigt? Text fuer die Anzeige - oder null (dann bleibt die Kopie). */
+export function erledigtDurch(w, cwd, prsGemergt, ref = 'origin/main') {
+  if (inMainEnthalten(w.head, cwd, ref)) return 'in origin/main enthalten';
+  if (inhaltAufMain(w.head, cwd, ref)) return 'Inhalt vollstaendig auf main (Merge-Probe ohne Aenderung)';
+  const pr = prsGemergt?.(w.branch, w.head);
+  if (pr) return `PR #${pr} gemergt (Head-Commit gleich)`;
+  return null;
+}
+
 function prozessArbeitsordner() {
   try {
     return execFileSync('lsof', ['-d', 'cwd', '-Fn'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 })
@@ -179,10 +229,24 @@ function launchAgents() {
   } catch { return null; }
 }
 
+/**
+ * Jungste Aenderungszeit (ms) der Git-Dateien einer Kopie. Ursache fuer "unbekannt": Kopien ohne
+ * Reflog (`logs/HEAD` fehlt, z. B. von der Desktop-App angelegt und seither ohne Commit/Checkout)
+ * - dort bleiben nur HEAD, index, ORIG_HEAD, FETCH_HEAD und der Kopie-Ordner selbst.
+ * `mtime(pfad)` liefert ms oder null; Quellen ohne Zeit zaehlen nicht, ohne jede Zeit: null (Kopie bleibt).
+ */
+export function aktivitaetAus(gitdir, ordner, mtime) {
+  const zeiten = [
+    ...['logs/HEAD', 'HEAD', 'index', 'ORIG_HEAD', 'FETCH_HEAD'].map((d) => mtime(path.join(gitdir, d))),
+    mtime(ordner),
+  ].filter((t) => Number.isFinite(t));
+  return zeiten.length ? Math.max(...zeiten) : null;
+}
+
 function letzteAktivitaet(pfad) {
   try {
     const gitdir = git(['rev-parse', '--path-format=absolute', '--git-dir'], pfad).trim();
-    return fs.statSync(path.join(gitdir, 'logs', 'HEAD')).mtimeMs;
+    return aktivitaetAus(gitdir, pfad, (p) => { try { return fs.statSync(p).mtimeMs; } catch { return null; } });
   } catch { return null; }
 }
 
@@ -240,6 +304,8 @@ function main() {
   const eigene = git(['rev-parse', '--show-toplevel'], process.cwd()).trim();
   const haupt = path.dirname(git(['rev-parse', '--path-format=absolute', '--git-common-dir'], eigene).trim());
   try { git(['fetch', '-q', 'origin', 'main'], haupt); } catch { console.error('Hinweis: git fetch fehlgeschlagen - Vergleich mit dem letzten bekannten origin/main.'); }
+  const prsGemergt = ladeGemergtePrs(haupt);
+  if (!prsGemergt) console.error('Hinweis: gh nicht verfuegbar - gemergte PRs werden nicht erkannt (nur git-Vergleiche).');
   const prozessCwds = prozessArbeitsordner();
   const dienste = launchAgents();
   const jetzt = Date.now();
@@ -247,23 +313,24 @@ function main() {
   const bleibt = [];
   for (const w of worktrees(git(['worktree', 'list', '--porcelain'], haupt))) {
     if (!fs.existsSync(w.pfad)) { bleibt.push([w, 'Ordner fehlt (git worktree prune)']); continue; }
-    const gemergt = inMainEnthalten(w.head, haupt);
-    const status = gemergt ? git(['status', '--porcelain', '--ignored'], w.pfad).split('\n').filter(Boolean) : [];
+    const durch = erledigtDurch(w, haupt, prsGemergt);
+    const gemergt = durch !== null;
+    const status = gemergt ? git(['--no-optional-locks', 'status', '--porcelain', '--ignored'], w.pfad).split('\n').filter(Boolean) : [];
     const { geaendert, ignoriert, regenerierbar, sichern } = statusAuswerten(status, { kennt: versionierteQuellen(w.pfad, haupt), dateienIn: (o) => dateienIn(w.pfad, o), gleichWieHaupt: (d) => dateiGleich(path.join(w.pfad, d), path.join(haupt, d)) });
     const g = grund(w, { haupt, eigene, gemergt, geaendert, ignoriert, letzteAktivitaet: letzteAktivitaet(w.pfad), prozessCwds, dienste, jetzt });
-    (g ? bleibt : weg).push([w, g, { regenerierbar, sichern }]);
+    (g ? bleibt : weg).push([w, g, { regenerierbar, sichern, durch }]);
   }
   const name = (w) => `${w.pfad.replace(process.env.HOME || '', '~')}  ${w.branch ?? `(losgeloest ${w.head.slice(0, 8)})`}`;
   console.log(`${entfernen ? 'Entfernt' : 'Wuerde entfernen'}: ${weg.length}`);
   for (const [w, , roh] of weg) {
-    const hinweis = roh.sichern.length ? ` (sichert ${roh.sichern.join(', ')})` : '';
+    const hinweis = ` [${roh.durch}]${roh.sichern.length ? ` (sichert ${roh.sichern.join(', ')})` : ''}`;
     if (entfernen) {
       try {
         // Reihenfolge: erst sichern und pruefen, dann abgeleitete Kopien loeschen, dann entfernen.
         const sicherung = roh.sichern.length ? sichereProtokolle(w, roh.sichern, sicherungsOrdner(jetzt)) : null;
         for (const d of roh.regenerierbar) fs.rmSync(path.join(w.pfad, d), { force: true });
         git(['worktree', 'remove', w.pfad], haupt);
-        console.log(`  - ${name(w)}${sicherung ? `  [gesichert: ${sicherung.replace(process.env.HOME || '', '~')}]` : ''}`);
+        console.log(`  - ${name(w)}  [${roh.durch}]${sicherung ? `  [gesichert: ${sicherung.replace(process.env.HOME || '', '~')}]` : ''}`);
       } catch (e) { console.log(`  ! ${name(w)}: ${String(e.message).split('\n')[0]}`); }
     } else console.log(`  - ${name(w)}${hinweis}`);
   }

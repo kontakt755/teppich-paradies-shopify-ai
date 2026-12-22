@@ -10,6 +10,7 @@
 
 <div class="tp-rg-ueber">
   <div class="tp-s-wrap">
+    {%- unless section.settings.ohne_kopf -%}
     {%- render 'tp-ratgeber-breadcrumb' -%}
 
     <header class="tp-rg-ueber__kopf">
@@ -18,6 +19,7 @@
         <div class="tp-rg-ueber__intro">{{ page.content }}</div>
       {%- endif -%}
     </header>
+    {%- endunless -%}
 
     {%- if section.blocks.size > 0 -%}
       <ul class="tp-rg-bereiche">
@@ -86,6 +88,7 @@
   "class": "tp-rg-section",
   "enabled_on": { "templates": ["page"] },
   "settings": [
+    { "type": "checkbox", "id": "ohne_kopf", "label": "Titel ausblenden (steht ueber der Suche)", "default": false },
     { "type": "paragraph", "content": "Titel und Einleitung kommen aus der Seite selbst (Seitentitel und Seiteninhalt)." }
   ],
   "blocks": [

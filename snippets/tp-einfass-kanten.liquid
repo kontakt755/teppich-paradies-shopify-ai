@@ -48,7 +48,25 @@
 
 {%- if tk_anzahl > 1 -%}
   <div class="tp-ek__schritt tp-ek__kanten-schritt" data-schritt="kante" id="tp-ek-kanten">
-    {% render 'tp-step-heading', number: tk_nummer, label: 'Kante' %}
+    {%- comment -%}
+      Vorlage einfassung (2026-12-22): Die Kante ist entschieden und im Preis, der
+      Vergleich ist freiwillig - eine Zeile, die sich oeffnen laesst. Andere Vorlagen
+      zeigen die Kacheln wie bisher.
+    {%- endcomment -%}
+    {%- assign tk_klappe = false -%}
+    {%- if product.template_suffix == 'einfassung' -%}
+      {%- assign tk_klappe = true -%}
+      {%- capture tk_wort -%}{%- render 'tp-mass-kante-wort', product: product -%}{%- endcapture -%}
+      {%- assign tk_wort = tk_wort | strip | split: '|' -%}
+      <details class="tp-kaufweg-mehr" data-kante-klappe>
+        {%- comment -%} "Kante Paspel" ohne doppeltes Wort; "Umgeschlagene Kante (Deluxe)" bleibt ganz {%- endcomment -%}
+        {%- assign tk_name = tk_wort[0] | default: 'eingefasst' -%}
+        {%- assign tk_anfang = tk_name | slice: 0, 6 -%}
+        {%- if tk_anfang == 'Kante ' -%}{%- assign tk_name = tk_name | remove_first: 'Kante ' -%}{%- endif -%}
+        <summary><span>Kante: <b>{{ tk_name | escape }}</b></span><u>Andere Kanten vergleichen</u></summary>
+    {%- else -%}
+      {% render 'tp-step-heading', number: tk_nummer, label: 'Kante' %}
+    {%- endif -%}
     <div class="tp-ek__kanten">
       {%- assign tk_index = 0 -%}
       {%- for tk_art in tk_arten -%}
@@ -199,6 +217,7 @@
         <a href="{{ tk_basis.url }}{% if tk_sel_basis %}?variant={{ tk_sel_basis.id }}{% endif %}" data-kanten-basis>Als Teppichboden von der Rolle</a>
       </p>
     {%- endif -%}
+    {%- if tk_klappe -%}</details>{%- endif -%}
 
     <script type="application/json" data-kanten-daten>
       {

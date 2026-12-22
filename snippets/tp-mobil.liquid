@@ -208,33 +208,75 @@
   /* Banner oben statt unten (Issue 2996, 14.12.2026): unten verdeckte es
      "Zur Kasse" im Warenkorb und im ausklappbaren Warenkorb ganz, solange
      nicht entschieden war. Shopify bietet keine Position oben, daher hier.
-     Gilt fuer Handy und Desktop. */
+     Gilt fuer den Desktop; am Handy gilt der Block darunter. */
   #shopify-pc__banner.shopify-pc__banner__dialog {
     top: 0;
     bottom: auto;
   }
 
   /* Shopify-Cookie-Hinweis (#shopify-pc__banner, kommt per Skript von Shopify)
-     am Telefon als schmale Leiste (Inhaber 09.12.2026, w-613; vorher 177 px,
-     davor 320 px = 38 % der Hoehe bei 390 x 844, jetzt rund 123 px): Titel
-     und Text in einem Absatz, Akzeptieren, Ablehnen und "Einstellungen
-     verwalten" in einer Zeile. Shopify bietet in den Einstellungen nur die
-     Position (unten, Mitte, Ecken), keine kompakte Form. Nur Layout, Texte und
-     Funktion bleiben - Akzeptieren und Ablehnen sind gleich gross und gleich
-     gestaltet. Die Regeln beginnen mit der ID, damit sie die Shopify-Stile
-     schlagen, egal wann diese eingefuegt werden. Desktop bleibt unberuehrt. */
+     am Telefon als feste Leiste am unteren Rand (Issue 2996, 22.12.2026).
+     Verlauf: 320 px unten (zu gross) -> 177 px (11/2026) -> 135 px schmal
+     (PR 2896, 09.12.) -> oben fest (PR 3053, deckte Logo, Suche, Warenkorb ab)
+     -> oben absolut, scrollt weg (PR 3266). Seit 09.12. sank die Messabdeckung
+     am Handy von 47 auf 18 % der Ads-Klicks: wer das Banner nicht sieht,
+     entscheidet nicht. Jetzt: fest unten, im Bild, bis entschieden ist.
+     Warum unten und nicht oben: fest oben verdeckt die Kopfzeile, absolut oben
+     steht beim Laden ueber ihr und verschwindet beim ersten Scrollen; fixed
+     erzeugt keinen Layoutsprung (kein Body-Platz noetig) und nimmt dem Inhalt
+     nichts weg. Die festen Leisten unten bleiben frei:
+       - Startseite, Kategorien, Ratgeber: Kontaktleiste (#tp-sticky, 53 px,
+         nur eingeblendet) -> Banner steht darueber.
+       - Warenkorbseite: "Zur Kasse"-Leiste (.tp-cart-kasse, 105 bis 124 px,
+         gemessen) -> Banner steht darueber.
+       - Produktseite: Kaufleiste (.sticky-add-to-cart__bar, 71 px), sobald sie
+         eingeblendet ist (data-stuck) -> Banner steht darueber.
+       - Musterseite: "Auswahl in den Warenkorb" (.tp-sample__submit, klebt
+         unten, 8 px Abstand plus Knopf plus 8 px Rand) -> Banner steht darueber.
+       - Menue oder Schublade offen: :root[scroll-lock] blendet das Banner aus
+         (assets/tp-nav.css), die Schublade mit "Zur Kasse" ist also frei.
+     Recht: Akzeptieren und Ablehnen sind gleich gross, gleich gestaltet und
+     gleich gut erreichbar (gleiche flex-Regel, gleiche Hoehe), Texte, Reihenfolge
+     und Funktion setzt Shopify. Tippziele mindestens 44 px. Der Text bleibt
+     12 px (tp-nav.css), damit der Absatz nicht zum LCP-Element wird.
+     Die Regeln beginnen mit der ID, damit sie die Shopify-Stile schlagen, egal
+     wann diese eingefuegt werden. Desktop bleibt unberuehrt. */
   @media screen and (max-width: 480px) {
-    /* Am Handy scrollt das Banner mit der Seite weg (Rundgang 17.12., Befund 7):
-       fest oben verdeckte es Logo, Suche und Warenkorb, solange nicht
-       entschieden war. Bewusst kein Platzhalter am Body: das Banner erscheint
-       nach dem ersten Bild, 136 px Innenabstand waeren ein Layoutsprung von
-       0,16 bei jedem neuen Besucher (gemessen 17.12., Grenzwert 0,1). */
     #shopify-pc__banner.shopify-pc__banner__dialog {
-      position: absolute !important;
+      position: fixed !important;
+      inset: auto 0 0 0 !important;
+      box-sizing: border-box;
+      width: 100%;
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+      box-shadow: 0 -6px 18px rgb(0 0 0 / 0.22);
     }
 
-    #shopify-pc__banner.shopify-pc__banner__dialog {
-      padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px;
+    /* Warenkorbseite: ueber der festen "Zur Kasse"-Leiste. Ihre Hoehe misst
+       blocks/_cart-summary.liquid (105 px bei 390 px, 124 px bei 320 px);
+       105 px gilt nur, solange das Skript noch nicht gemessen hat. */
+    html:has(.tp-cart-kasse) #shopify-pc__banner.shopify-pc__banner__dialog {
+      bottom: calc(var(--tp-cart-kasse-hoehe, 105px) + 3px) !important;
+    }
+
+    /* Kontaktleiste "Anrufen / WhatsApp / Anfrage" (#tp-sticky, 53 px hoch,
+       sections/tp-sticky-kontakt.liquid): erscheint nach 600 px Scrollen auf
+       Startseite, Kategorien, Ratgeber und Serviceseiten und lag sonst ganz
+       unter dem Banner. Auf Produkt-, Warenkorb- und Suchseite gibt es sie nicht,
+       die drei Leisten stehen also nie gleichzeitig. */
+    html:has(.tp-sticky--show) #shopify-pc__banner.shopify-pc__banner__dialog {
+      bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    /* Musterseite: ueber dem klebenden Knopf "Auswahl in den Warenkorb"
+       (assets/tp-sample-checkout.css: 8 px Abstand, 44 px Knopf, 8 px Rand).
+       Die Kontaktleiste ist auf dieser Seite aus. */
+    html:has(.tp-sample__submit:not([hidden])) #shopify-pc__banner.shopify-pc__banner__dialog {
+      bottom: calc(63px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    /* Produktseite: ueber der Kaufleiste (71 px), sobald sie eingeblendet ist */
+    html:has(.sticky-add-to-cart__bar[data-stuck='true']) #shopify-pc__banner.shopify-pc__banner__dialog {
+      bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
     }
 
     #shopify-pc__banner .shopify-pc__banner__wrapper {
@@ -242,7 +284,7 @@
     }
 
     #shopify-pc__banner .shopify-pc__banner__body {
-      margin: 0 0 6px;
+      margin: 0 0 8px;
       font-size: var(--tp-fs-xs);
       line-height: 1.35;
     }
@@ -264,14 +306,14 @@
       flex-direction: row;
       flex-wrap: nowrap;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
       margin: 0;
     }
 
     #shopify-pc__banner button {
       margin: 0;
       padding: 6px 8px;
-      min-height: 36px;
+      min-height: 44px;
       font-size: var(--tp-fs-xs);
       line-height: 1.2;
     }
@@ -284,7 +326,7 @@
 
     #shopify-pc__banner button.shopify-pc__banner__btn-manage-prefs {
       flex: 0 1 auto;
-      max-width: 32%;
+      max-width: 34%;
       order: 3;
       padding: 6px 2px;
       font-size: var(--tp-fs-xs);
@@ -292,5 +334,5 @@
       text-align: center;
     }
   }
-  /* cookie-hinweis-ende */
+    /* cookie-hinweis-ende */
 </style>

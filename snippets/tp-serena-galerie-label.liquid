@@ -8,6 +8,6 @@
   {%- if tp_gl_start == 'Kante:' or tp_gl_start == 'Kantenvergleich' -%}
     <span class="tp-serena-galerie-label">{{ media.alt | escape }}</span>
   {%- elsif material_id > 0 -%}
-    <span class="tp-serena-galerie-label">{%- if media.id == material_id -%}Echtes Materialfoto{%- elsif media.alt contains 'Raumbild' -%}Raumbeispiel · Kante und Farbe können abweichen{%- else -%}Produktansicht · Farbe kann abweichen{%- endif -%}</span>
+    <span class="tp-serena-galerie-label">{%- if media.id == material_id -%}Echtes Materialfoto{%- elsif media.alt contains 'Raumbild' or media.alt contains 'Raumansicht' -%}Raumbeispiel · Kante und Farbe können abweichen{%- else -%}Produktansicht · Farbe kann abweichen{%- endif -%}</span>
   {%- endif -%}
 {%- endif -%}

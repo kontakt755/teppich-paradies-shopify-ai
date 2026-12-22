@@ -98,7 +98,7 @@ test('IMAP: abgelehnte Anmeldung -> verstaendlicher Fehler ohne Passwort', async
 test('Suchen wie im Auftrag: 30 Tage ohne letzten Lauf, sonst 3; Domains in Gruppen zu 20; eigene und gesendete Mails raus', () => {
   const domains = Array.from({ length: 23 }, (_, i) => `d${i}.example`);
   const ohne = suchenLieferbelege({ domains, letzterLauf: null });
-  assert.equal(ohne.length, 2 + 2 + 2);
+  assert.equal(ohne.length, 2 + 2 + 2 + 1, 'letzte Suche: GLS-Meldungen');
   // Muster-Absagen (03.12.2026): "nicht verfügbar" und "nicht (mehr) als Muster" fehlten, nur ASCII.
   assert.match(ohne[5], /^in:inbox Muster \(.*"nicht mehr als Muster".*verfuegbar.*\) newer_than:30d -label:"07 AB und Lieferscheine"/);
   assert.doesNotThrow(() => ohne.forEach(q => imapText(q)));

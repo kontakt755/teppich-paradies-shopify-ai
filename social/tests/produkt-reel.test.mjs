@@ -158,11 +158,12 @@ test('Produkt-Reel: geprueftes Video liegt in der Freigabe, echtes Foto laeuft a
   const bildrechte = rechte([{ media_id: 'gid://shopify/MediaImage/74219948212558', produkt_handle: 'lund-eiche-sand', datei: 'lund-eiche-sand-raumbild-1.jpg' }]);
   const shop = scheinShop();
   const env = { SOCIAL_AUTO_FREIGABE: '1' };
-  const { beitrag, inhalt } = await erstelleProduktReel(db, { auftrag: AUFTRAG, text: TEXT }, { holen: shop.holen, werkzeug: scheinWerkzeug(), bildrechte, dir, env, jetzt: new Date('2026-10-16T08:00:00Z'), pauseMs: 0 });
+  const { beitrag, inhalt } = await erstelleProduktReel(db, { auftrag: AUFTRAG, text: TEXT }, { holen: shop.holen, werkzeug: scheinWerkzeug(), szene: () => Uint8Array.from({ length: 17 * 8 }, (_, i) => (i * 53) % 256), bildrechte, dir, env, jetzt: new Date('2026-10-16T08:00:00Z'), pauseMs: 0 });
   assert.equal(inhalt.typ, 'produkt_reel'); assert.equal(inhalt.status, 'CONTENT_ERSTELLT');
   assert.equal(inhalt.daten.auftrag.stand, '16.10.2026'); assert.equal(inhalt.daten.bild.mediaId, '74219948212558');
   assert.equal(beitrag.format, 'reel'); assert.equal(beitrag.vorlage, 'reel_zoom');
   assert.deepEqual(beitrag.medien.map(m => m.art), ['video', 'pruefung']);
+  assert.match(beitrag.medien[0].szene, /^szene:[0-9a-f]{32}$/, 'die Motivsperre sieht auch das Zimmer im Produkt-Reel');
   for (const m of beitrag.medien) assert.ok(fs.existsSync(path.join(dir, m.pfad)), m.pfad);
   assert.deepEqual(beitrag.hinweise.sperren, []);
   assert.match(beitrag.hinweise.hinweise.join(), /Preise im Video \(Stand 16\.10\.2026\)/);

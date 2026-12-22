@@ -258,6 +258,28 @@ einem Probelauf; nach K1 ist sie belastbar.
 | **E6** | Farben: die sechs heutigen Schemata 1:1 nachbilden oder die Gelegenheit für eine Bereinigung nutzen? | 1:1 nachbilden. Jede optische Änderung erschwert den Vorher/Nachher-Vergleich. |
 | **E7** | Neue 4.x-Funktionen einschalten (Produkt-Pflichthinweise, umsortierbarer Blogbeitrag)? | Vorerst nicht; nach der Migration einzeln entscheiden. |
 
+### Entschieden am 22.12.2026 (Benutzer im Chat, E2 und E4–E7: „Ja, wie empfohlen“)
+
+Diese Fassung gilt, wo sie von der Tabelle oben oder den Schritten K1–K4 abweicht. Umgestellt ist damit noch nichts.
+
+| Nr. | Entscheidung |
+|---|---|
+| **E2** | Neueste 4.x zum Start von K1 (am 22.12. ist das 4.5.1 vom 14.12.2026), danach einfrieren: Neuere Versionen warten bis nach dem Livegang. |
+| **E3** (Termin) | Livegang K4 Dienstag bis Donnerstag, **02. bis 04.02.2027**, nach dem Ende der Winterschluss-Aktion (07. bis 31.01.). Ausweichtermin 09. bis 11.02. Start der Vorarbeiten bleibt der 04.01.2027. |
+| **E4** | `settings_data.json` darf in K4 **einmal** gezielt hochgeladen werden: vorher beide Fassungen (Live und Preview) sichern und vergleichen, danach den Live-Shop ohne Preview-Parameter prüfen, Schritt protokollieren. Keine Ausnahme darüber hinaus. |
+| **E5** | Kern-Ruhe statt voller Theme-Ruhe: Von K1 bis sieben Tage nach dem Livegang (etwa vier Wochen) ruhen die Hersteller-Kern-Dateien (rund 70, Liste kommt aus V1). Eigene `tp-`Dateien laufen weiter und werden täglich in den Migrationszweig gezogen. In den **sieben Tagen nach dem Livegang gar kein Theme-Deploy**, außer im Notfall, sonst ist der Rückweg weg. |
+| **E6** | Farben 1:1 nachbilden, Aufräumen später als eigener Auftrag. |
+| **E7** | Alle neuen Funktionen bleiben aus und werden nach dem Livegang einzeln entschieden. In K1 in den Produktvorlagen ausdrücklich `show_physical_stores: false` setzen: 4.5.0 zeigt sonst von selbst Läden mit Bestand. |
+
+**Was sich seit dem Plan geändert hat** (nachgerechnet am 22.12.2026 auf `291f3ea61`):
+
+- Neueste Version ist 4.5.1, nicht 4.4.0. 4.1.3 → 4.5.1: 223 Dateien, +7 013 / −2 919 Zeilen.
+- Konfliktdateien bei Ziel 4.5.1: 91 plus 10 Sprachdateien (Ziel 4.1.3 heute: 74 plus 10; im Plan 71 plus 10).
+- 68 Hersteller-Kern-Dateien sind bei uns seit dem 10.11. weiter geändert worden.
+- `config/settings_data.json` enthält **sieben** Farbschemata (eines unbenutzt), nicht sechs. K2 muss alle sieben abbilden; in `templates` und `sections` stehen 570 `color_scheme`-Werte in 93 Dateien.
+- `snippets/fonts.liquid` hat der Hersteller nach 4.1.3 ebenfalls entfernt; bei uns ist sie geändert und in `layout/theme.liquid` und `layout/password.liquid` eingebunden.
+- Schritt N1 (`aria-current` in der Galerie, w-312) ist seit dem 05.12.2026 erledigt.
+
 ## Ungeprüft
 
 - Es wurde **nichts zusammengeführt, gebaut oder im Browser getestet**. Konfliktzahlen stammen

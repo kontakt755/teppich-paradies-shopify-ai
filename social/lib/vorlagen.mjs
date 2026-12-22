@@ -99,9 +99,22 @@ function vFoto(d, f) {
   return grund(f, `${foto(d.bild)}${marke}${d.ohneSignatur ? '' : signatur(d.zeile)}`);
 }
 
-/** Vorher/Nachher in einem Bild: oben vorher, unten nachher. */
+/**
+ * Vorher/Nachher in einem Bild: oben vorher, unten nachher. Mit `titel` steht auf der Naht eine
+ * Schlagzeile - in der Story, wo es keine Bildunterschrift gibt, sagt sie, was passiert ist.
+ */
 function vVorherNachher(d, f) {
   const halb = (f.hoehe - 8) / 2;
+  if (d.titel) {
+    const story = f === FORMAT.story;
+    const teil = (b, oben) => `<div style="position:absolute;left:0;right:0;top:${oben}px;height:${halb}px;overflow:hidden">${foto(b)}</div>`;
+    const rand = story ? 270 : 44;
+    return grund(f, `${teil(d.vorher, 0)}${teil(d.nachher, halb + 8)}
+<div style="position:absolute;left:60px;right:60px;top:${halb}px;transform:translateY(-50%);text-align:center"><span style="display:inline-block;background:${FARBEN.rot};color:#fff;font-size:${story ? 66 : 52}px;font-weight:700;line-height:1.15;letter-spacing:-.01em;padding:${story ? '32px 44px' : '24px 34px'};border-radius:24px">${esc(d.titel)}</span></div>
+${story ? `<img src="${esc(BETRIEB.logo)}" alt="" style="position:absolute;left:56px;top:150px;height:60px;background:rgba(255,255,255,.95);padding:12px 16px;border-radius:16px;box-sizing:content-box">` : ''}
+<div style="position:absolute;left:56px;top:${story ? 266 : 44}px"><span class="chip" style="font-size:${story ? 40 : 30}px">Vorher</span></div>
+<div style="position:absolute;left:56px;right:56px;bottom:${rand}px;display:flex;flex-direction:column;align-items:flex-start;gap:20px"><span class="chip rot" style="font-size:${story ? 40 : 30}px">Nachher</span>${d.zeile ? `<span style="color:#fff;font-size:${story ? 42 : 32}px;font-weight:700;text-shadow:0 2px 16px rgba(0,0,0,.8)">${esc(d.zeile)}</span>` : ''}</div>`, 'body{background:#fff}');
+  }
   const teil = (b, text, rot, oben) => `<div style="position:absolute;left:0;right:0;top:${oben}px;height:${halb}px;overflow:hidden">${foto(b)}<div style="position:absolute;left:44px;top:40px"><span class="chip ${rot ? 'rot' : ''}">${text}</span></div></div>`;
   return grund(f, `${teil(d.vorher, 'Vorher', false, 0)}${teil(d.nachher, 'Nachher', true, halb + 8)}${signatur(d.zeile)}`, `body{background:#fff}`);
 }
@@ -152,6 +165,49 @@ ${abzeichen}
   ${story ? `<div style="font-size:28px;font-weight:700;color:${FARBEN.rot}">${esc(BETRIEB.shopKurz)}</div>` : ''}
 </div>
 <img src="${esc(BETRIEB.logo)}" alt="" style="position:absolute;left:40px;top:40px;height:54px;background:rgba(255,255,255,.94);padding:10px 14px;border-radius:14px;box-sizing:content-box">`);
+}
+
+/**
+ * Raumpreis (22.12.2026): ein Raum, ein Preis, und klein darunter, was er enthaelt und was nicht.
+ * Die Angaben baut raumpreis.raumpreisBild - hier wird nichts gerechnet.
+ */
+function vRaumpreis(d, f) {
+  const story = f === FORMAT.story;
+  const feld = story ? 960 : 590;
+  return grund(f, `
+<div style="position:absolute;left:0;right:0;top:0;height:${f.hoehe - feld + 48}px;overflow:hidden">${foto({ ausschnitt: '50% 75%', ...d.bild })}</div>
+<img src="${esc(BETRIEB.logo)}" alt="" style="position:absolute;left:56px;top:${story ? 150 : 44}px;height:58px;background:rgba(255,255,255,.95);padding:12px 16px;border-radius:16px;box-sizing:content-box">
+<div style="position:absolute;left:0;right:0;bottom:0;height:${feld}px;background:${FARBEN.rot};border-radius:48px 48px 0 0;color:#fff;padding:${story ? '56px 60px 0' : '34px 56px 0'}">
+  <div style="font-size:${story ? 50 : 40}px;font-weight:500">${esc(d.kicker)}</div>
+  <div style="font-size:${story ? 172 : 132}px;font-weight:700;letter-spacing:-.03em;line-height:1.06;white-space:nowrap">${esc(d.raumpreis)}</div>
+  ${(d.leistung || []).map(z => `<div style="font-size:${story ? 40 : 32}px;font-weight:700;line-height:1.35">${esc(z)}</div>`).join('')}
+  <div style="font-size:${story ? 36 : 29}px;line-height:1.35;margin-top:${story ? 24 : 14}px">${esc(d.titel)}<br>${esc([d.zeile, d.preis].filter(Boolean).join(', '))}</div>
+  ${story ? `<div style="display:inline-block;background:#fff;color:${FARBEN.rot};font-size:38px;font-weight:700;border-radius:18px;padding:20px 30px;margin-top:28px">${esc(d.aufruf || 'Raummaß als Antwort schicken')}</div>` : ''}
+  <div style="font-size:${story ? 25 : 22}px;line-height:1.35;margin-top:${story ? 26 : 16}px">${esc(d.fuss)}</div>
+</div>`);
+}
+
+/** Frage an die Follower: zwei Boeden zur Wahl, geantwortet wird mit A oder B. */
+function vFrage(d, f) {
+  const karten = (d.antworten || []).slice(0, 2).map((a, i) => `<div style="position:absolute;left:60px;right:60px;top:${530 + i * 510}px;height:486px;border-radius:32px;overflow:hidden">${foto({ ausschnitt: '50% 80%', ...a.bild })}
+<div style="position:absolute;left:28px;top:28px;width:116px;height:116px;border-radius:50%;background:${FARBEN.rot};color:#fff;font-size:70px;font-weight:700;display:flex;align-items:center;justify-content:center">${'AB'[i]}</div>
+<div style="position:absolute;left:28px;bottom:28px"><span class="chip hell" style="font-size:38px">${esc(a.name)}</span></div></div>`).join('');
+  return grund(f, `<img src="${esc(BETRIEB.logo)}" alt="" style="position:absolute;left:60px;top:150px;height:60px;background:rgba(255,255,255,.95);padding:12px 16px;border-radius:16px;box-sizing:content-box">
+<div style="position:absolute;left:60px;right:60px;top:276px;height:230px;display:flex;align-items:center;color:#fff;font-size:${String(d.titel || '').length > 34 ? 72 : 88}px;font-weight:700;line-height:1.1;letter-spacing:-.02em">${esc(d.titel)}</div>
+${karten}
+<div style="position:absolute;left:60px;right:60px;bottom:290px;color:#fff;font-size:42px;font-weight:500">Antworten Sie mit A oder B</div>`, `body{background:${FARBEN.tinte}}`);
+}
+
+/**
+ * Rahmen fuer einen Videoclip im Reel: das Fenster (CLIP_FENSTER) bleibt frei, dort setzt ffmpeg den
+ * Clip ein (reel.mjs). Oben die Schlagzeile, unten bleibt Platz fuer die Bedienelemente der App.
+ */
+export const CLIP_FENSTER = Object.freeze({ x: 0, y: 300, breite: 1080, hoehe: 1350 });
+function vClip(d, f) {
+  return grund(f, `<div style="position:absolute;left:60px;right:60px;top:0;height:${CLIP_FENSTER.y}px;display:flex;flex-direction:column;justify-content:flex-end;gap:12px;padding-bottom:34px">
+  <div class="kicker" style="font-size:32px">${esc(d.marke || 'Von uns verlegt')}</div>
+  <div style="font-size:${String(d.titel || '').length > 26 ? 56 : 70}px;font-weight:700;line-height:1.1;letter-spacing:-.01em">${esc(d.titel || '')}</div></div>
+<div style="position:absolute;left:60px;right:60px;top:${CLIP_FENSTER.y + CLIP_FENSTER.hoehe + 36}px;display:flex;align-items:center;justify-content:space-between;gap:24px"><img src="${esc(BETRIEB.logo)}" alt="" style="height:62px"><span style="font-size:32px;color:${FARBEN.tinte2}">${esc(d.zeile || '')}</span></div>`);
 }
 
 /** Titelbild eines Farb-Karussells: Raster aus Farbflaechen, darunter der Name. */
@@ -226,12 +282,15 @@ export const HIGHLIGHTS = Object.freeze(['Verlegung', 'Referenzen', 'Im Laden', 
 
 export const VORLAGEN = Object.freeze({
   foto: { bau: vFoto, formate: ['feed', 'quadrat', 'story'], zweck: 'Baustelle, Referenz, Einblick – Foto mit kleiner Signatur' },
-  vorher_nachher: { bau: vVorherNachher, formate: ['feed', 'story'], zweck: 'Vorher und Nachher in einem Bild' },
+  vorher_nachher: { bau: vVorherNachher, formate: ['feed', 'story'], zweck: 'Vorher und Nachher in einem Bild, mit titel als Schlagzeile auf der Naht' },
   produkt: { bau: vProdukt, formate: ['feed', 'quadrat', 'story'], zweck: 'Produkt, Neuheit, Produkt der Woche, Angebot' },
   farben_titel: { bau: vFarbenTitel, formate: ['feed', 'quadrat'], zweck: 'Titelbild eines Farb- oder Dekor-Karussells' },
   farbe: { bau: vFarbe, formate: ['feed', 'quadrat', 'story'], zweck: 'Einzelne Farbe im Karussell' },
   tipp: { bau: vTipp, formate: ['feed', 'quadrat', 'story'], zweck: 'Tipp, Bodenwissen, Hinweis' },
   angebot: { bau: vAngebot, formate: ['feed', 'story'], zweck: 'Angebot: Doppelbild (Rolle und Teppich mit Einfassung), Aktionspreis mit fettem Streichpreis' },
+  raumpreis: { bau: vRaumpreis, formate: ['feed', 'story'], zweck: 'Preis für den ganzen Raum, lose verlegt (nur über den Befehl raumpreis)' },
+  frage: { bau: vFrage, formate: ['story'], zweck: 'Zwei Böden zur Wahl, Antwort mit A oder B' },
+  clip: { bau: vClip, formate: ['story'], zweck: 'Rahmen für einen Videoclip im Reel' },
   story_foto: { bau: vStoryFoto, formate: ['story'], zweck: 'Story und Reel-Standbild: Foto mit einer Zeile' },
   highlight: { bau: vHighlight, formate: ['story'], zweck: 'Titelbild eines Instagram-Highlights (Kreis in der Mitte)' },
 });

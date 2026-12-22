@@ -125,3 +125,7 @@ docs/ai-dashboard/bodenwissen.json
 /SEO_ADMIN_RECOMMENDATIONS.md
 qa/MERCHANT_READINESS_REPORT.md
 qa/TRACKING_READINESS.md
+
+# Private Belege (Repository ist oeffentlich)
+/.claude/screens/
+/operations/chrome-amazon-rechnungen.crx

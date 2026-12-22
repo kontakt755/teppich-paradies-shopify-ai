@@ -25,6 +25,8 @@
   @param {string} id - eindeutige ID (Block-ID)
   @param {string} host - CSS-Selektor des Elements mit den Radio-Feldern
   @param {string} [muster_url] - Ziel der Musterbestellung, leer = kein Link
+  @param {boolean} [nur_dialog] - nur das Auswahlfenster; den Ausloeser
+    (data-tp-fa-ausloeser) stellt das Wirtselement, z. B. die Farbreihe
 {%- enddoc -%}
 
 {%- liquid
@@ -46,7 +48,7 @@
 
 <script src="{{ 'tp-farbauswahl.js' | asset_url }}" defer></script>
 
-<tp-farbauswahl class="tp-fa" data-host="{{ host | escape }}" hidden>
+<tp-farbauswahl class="tp-fa{% if nur_dialog %} tp-fa--nur-dialog{% endif %}" data-host="{{ host | escape }}" hidden>
   <p class="tp-fa__titel" id="tp-fa-titel-{{ id }}">{{ tp_fa_wort }} wählen</p>
 
   <button
@@ -230,6 +232,10 @@
 </script>
 
 {% stylesheet %}
+  /* Nur das Fenster: kein eigener Platz in der Spalte (deren Abstand zaehlte sonst mit) */
+  .tp-fa--nur-dialog { position: absolute; }
+  .tp-fa--nur-dialog > .tp-fa__titel,
+  .tp-fa--nur-dialog > .tp-fa__ausloeser { display: none; }
   .tp-fa {
     display: block;
     width: 100%;

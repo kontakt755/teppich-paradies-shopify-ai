@@ -49,3 +49,7 @@
   @media (prefers-reduced-motion: no-preference) {
     .tp-rg-bereich { transition: box-shadow 0.15s, border-color 0.15s; }
   }
+
+/* Titel steht ueber der Suche (Ratgeber-Startseite). */
+.tp-rg-ueber.tp-rg-ueber--nur-kopf { padding-bottom: 0; }
+.tp-rg-ueber--nur-kopf .tp-rg-ueber__kopf { margin-bottom: 0; }

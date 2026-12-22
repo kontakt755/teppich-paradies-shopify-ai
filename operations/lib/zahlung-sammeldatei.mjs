@@ -10,6 +10,7 @@
  * Kontodaten, Namen und Betraege stehen nur im Privatordner.
  */
 
+import { istLauftag } from './zahlung-freigabe.mjs';
 import { xmlRechnungLesen, betragLesen, pdfTextLesen } from './belege.mjs';
 import { datumLesen, namePasst, csvFeld, csvZeile, abschnitte, ersterAbschnitt as abschnitt, blatt } from './belege-bank.mjs';
 
@@ -28,11 +29,11 @@ export function ibanGueltig(iban) {
 
 export const tagPlus = (iso, tage) => new Date(Date.parse(`${iso}T00:00:00Z`) + tage * 86_400_000).toISOString().slice(0, 10);
 
-/** Naechster Lauftag nach `heute`: Freitag (Benutzer 19.11.2026, vorher Montag und Donnerstag). */
+/** Naechster Lauftag nach `heute`: Freitag (Benutzer 19.11.2026, vorher Montag und Donnerstag), an Feiertagen der Ersatztag. */
 export function naechsterLauf(heute) {
-  for (let i = 1; i <= 7; i += 1) {
+  for (let i = 1; i <= 21; i += 1) {
     const tag = tagPlus(heute, i);
-    if (new Date(`${tag}T00:00:00Z`).getUTCDay() === 5) return tag;
+    if (istLauftag(tag)) return tag;
   }
   throw new Error(`kein Lauftag nach ${heute}`);
 }
@@ -104,7 +105,9 @@ export function rechnungPruefen(xml, { iban, entscheidung = null }, pdfText = ()
   if (f.waehrung !== 'EUR') return unklar('Währung nicht EUR');
   if (f.brutto === null || f.brutto <= 0) return unklar('Rechnungswert nicht lesbar');
   const mittel = abschnitte(xml, 'SpecifiedTradeSettlementPaymentMeans');
-  if (mittel.some(m => blatt(m, 'TypeCode') === '59')) return { ...kopf, status: 'lastschrift', grund: 'Rechnung nennt Lastschrift: nicht überweisen' };
+  const einzug = mittel.some(m => blatt(m, 'TypeCode') === '59');
+  // Ueberweisen trotz Lastschrift-Vermerk: nur mit eigenem Feld je Rechnung; ob abgebucht wurde, prueft auswaehlen am Auszug.
+  if (einzug && !echterIsoTag(entscheidung?.trotzLastschrift?.auszugAb)) return { ...kopf, status: 'lastschrift', grund: 'Rechnung nennt Lastschrift: nicht überweisen' };
   const faellig = Number(blatt(abschnitt(xml, 'SpecifiedTradeSettlementHeaderMonetarySummation'), 'DuePayableAmount') || NaN);
   if (cent(faellig) !== cent(f.brutto)) return unklar('offener Betrag weicht vom Rechnungswert ab (Anzahlung?)');
   const ent = entscheidung ? entscheidungLesen(entscheidung, f) : null;
@@ -136,7 +139,7 @@ export function rechnungPruefen(xml, { iban, entscheidung = null }, pdfText = ()
   // Ohne Empfaengerkonto in der XML (z. B. Hauptlieferant B): dann muss es im PDF derselben Rechnung stehen.
   const ibanBelegt = ibans.length ? ibans.includes(iban) : nurZeichen(pdfText()).includes(iban);
   if (!ibanBelegt) return unklar('IBAN aus der Konfiguration steht nicht als Empfängerkonto auf der Rechnung');
-  return { ...kopf, status: 'ok', entschieden: Boolean(ent) };
+  return { ...kopf, status: 'ok', entschieden: Boolean(ent), ...(einzug ? { trotzLastschrift: { auszugAb: entscheidung.trotzLastschrift.auszugAb, seit: echterIsoTag(entscheidung.trotzLastschrift.seit) ? entscheidung.trotzLastschrift.seit : null } } : {}) };
 }
 
 /**
@@ -504,7 +507,7 @@ export function auswaehlen({ belege, fremde = [], erledigt = {}, entschieden = {
     if (!b.xml && !b.pdf) return { ...basis, status: 'unklar', grund: 'keine XML-Rechnung im Archiv' };
     const mit = { ...lieferant, entscheidung: entschieden[b.datei] ?? null };
     const r = b.xml ? rechnungPruefen(b.xml, mit, b.pdfText) : pdfRechnungPruefen(b.pdf, mit);
-    return { ...basis, nummer: r.nummer || b.nummer || b.pdf?.nummer || null, datum: r.datum, brutto: r.brutto, skonto: r.skonto, nettoFaellig: r.nettoFaellig, pdf: Boolean(r.pdf), anhang: Boolean(r.anhang), entschieden: Boolean(r.entschieden), status: r.status, grund: r.grund || '' };
+    return { ...basis, nummer: r.nummer || b.nummer || b.pdf?.nummer || null, datum: r.datum, brutto: r.brutto, skonto: r.skonto, nettoFaellig: r.nettoFaellig, pdf: Boolean(r.pdf), anhang: Boolean(r.anhang), entschieden: Boolean(r.entschieden), ...(r.trotzLastschrift ? { trotzLastschrift: r.trotzLastschrift } : {}), status: r.status, grund: r.grund || '' };
   });
   // Nicht eingetragene Absender: nie in die Datei, aber sichtbar, bis sie bezahlt oder erledigt sind.
   const fremdeLieferanten = {};
@@ -598,6 +601,24 @@ export function auswaehlen({ belege, fremde = [], erledigt = {}, entschieden = {
     const r = z;
     // Benutzer 19.11.2026: jede offene Rechnung im Freitagslauf ihrer Woche zahlen, nicht auf Fristen warten.
     if (!buchungen || auszugGesperrt) return { ...z, status: 'unklar', grund: 'ohne lesbaren, lückenlosen Kontoauszug nicht in die Datei' };
+    // Rechnung mit Lastschrift-Vermerk (Benutzer 22.12.2026): nur ueberweisen, wenn der Auszug bis zum genannten Tag reicht
+    // und jede Buchung an den Lieferanten seit `seit` (sonst Rechnungsdatum) genau den darin genannten anderen Rechnungen
+    // entspricht. Alles andere koennte ein Sammeleinzug sein, der diese Rechnung enthaelt.
+    if (z.trotzLastschrift) {
+      const warten = grund => ({ ...z, status: 'lastschrift', grund });
+      if (!buchungen.some(x => x.datum >= z.trotzLastschrift.auszugAb)) return warten(`Lastschrift: überweisen erst, wenn der Kontoauszug ab ${z.trotzLastschrift.auszugAb} keine Abbuchung zeigt`);
+      const l = konfig.lieferanten[z.schluessel];
+      const seit = z.trotzLastschrift.seit || z.datum;
+      const erklaert = (x) => {
+        const genannt = new Map(geprueft.filter(p => p.schluessel === z.schluessel && p.nummer && p.nummer !== z.nummer && nummerIm(x.zweck, p.nummer)).map(p => [p.nummer, p]));
+        const summe = f => [...genannt.values()].reduce((n, p) => n + cent(f(p) ?? NaN), 0);
+        return genannt.size > 0 && [summe(p => p.brutto), summe(p => p.skonto?.zahlbetrag ?? p.brutto)].includes(cent(-x.betrag));
+      };
+      const fremd = buchungen.find(x => x.betrag < 0 && (!seit || x.datum >= seit)
+        && ((x.iban && x.iban === l?.iban) || namePasst(x.name, { anbieter: l?.name, anbieterSchluessel: z.schluessel }))
+        && !erklaert(x));
+      if (fremd) return warten(`Abbuchung vom ${fremd.datum} nicht eindeutig: erst klären, ob sie diese Rechnung enthält`);
+    }
     const vonInhaber = z.entschieden ? 'vom Inhaber entschieden, ' : '';
     if (r.skonto && r.skonto.bis >= heute) {
       return { ...z, status: 'zahlen', zahlbetrag: r.skonto.zahlbetrag, mitSkonto: true, grund: vonInhaber + (r.skonto.bis === heute ? 'Skontofrist endet heute: heute freigeben' : 'mit Skonto') };

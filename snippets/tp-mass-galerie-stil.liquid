@@ -1,0 +1,23 @@
+{%- doc -%}
+  Galerie der Teppiche nach Mass (Vorlage einfassung): Fotos ohne Innenrand und
+  flaechenfuellend, Etikett leise unten links. Andere Vorlagen: keine Ausgabe.
+  Welche Bilder fuellen, entscheidet snippets/tp-mass-bild-fuellt.
+
+  @param {object} product - Produkt der Galerie
+{%- enddoc -%}
+{%- if product.template_suffix == 'einfassung' -%}
+<style>
+/* Teppich nach Mass (2026-12-22): Bilder ohne Innenrand, Fotos fuellen die
+   Flaeche; das Etikett steht leise unten links. */
+media-gallery:not(.dialog-zoomed-gallery) .product-media-container .product-media .product-media__image{padding:0}
+@media screen and (max-width:749px){media-gallery{--media-radius:0px!important}}
+/* Computer: die Hoehe ist auf den Bildschirm begrenzt, das Quadrat liess links und
+   rechts leere Streifen. Fotos nutzen dort die ganze Spaltenbreite. */
+@media screen and (min-width:1200px){
+  media-gallery .tp-bild-fuellt.product-media-container .product-media-constraint-wrapper{width:100%}
+  media-gallery .tp-bild-fuellt.product-media-container .product-media{aspect-ratio:auto;height:var(--constrained-height)}
+}
+media-gallery .tp-bild-fuellt.product-media-container .product-media .product-media__image{width:100%!important;height:100%!important;object-fit:cover}
+.tp-serena-galerie-label{left:10px;bottom:10px;transform:none;max-width:calc(100% - 20px);padding:4px 8px;background:rgb(255 255 255/.86);font-weight:500}
+</style>
+{%- endif -%}
