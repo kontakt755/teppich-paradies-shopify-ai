@@ -1,16 +1,16 @@
 {
   "_comment": "Einzige Quelle fuer Theme-IDs. Nirgends sonst darf eine Theme-ID als Fakt in Prosa stehen - qa/run-live-theme-guard.mjs erzwingt das. Nach jedem Theme-Wechsel hier aktualisieren, dann faellt der Guard wieder gruen aus.",
   "live": {
-    "themeId": "204436144462",
-    "name": "Kopie von preview-main-2026-09-04",
-    "verifiedAt": "2026-12-22T15:04:57.000Z",
-    "verifiedBy": "Shopify Admin API: live nach workflow:live von main 46bae9995 (PR #3404 PLZ-Kasten auf dem Tablet). Oeffentlicher Shop ohne Preview-Parameter geprueft."
-  },
-  "preview": {
     "themeId": "204438208846",
     "name": "preview-main-2026-09-15",
-    "verifiedAt": "2026-12-22T15:04:57.000Z",
-    "verifiedBy": "Shopify Admin API: unpublished nach workflow:live von main 46bae9995 (PR #3404 PLZ-Kasten auf dem Tablet)."
+    "verifiedAt": "2026-12-22T17:35:11.000Z",
+    "verifiedBy": "Shopify Admin API: live nach workflow:live von main d90782c36 (PR #3412 Saison-Banner friert den Tab nicht mehr ein). Oeffentlicher Shop ohne Preview-Parameter geprueft."
+  },
+  "preview": {
+    "themeId": "204436144462",
+    "name": "Kopie von preview-main-2026-09-04",
+    "verifiedAt": "2026-12-22T17:35:11.000Z",
+    "verifiedBy": "Shopify Admin API: unpublished nach workflow:live von main d90782c36 (PR #3412 Saison-Banner friert den Tab nicht mehr ein)."
   },
   "fallback": {
     "themeId": "206590509390",
