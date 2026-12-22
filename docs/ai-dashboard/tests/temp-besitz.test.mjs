@@ -95,8 +95,18 @@ for (const variante of ['unterordner', 'symlink']) {
   });
 }
 
+// lsof braucht unter Last 300-600 laenger als seine 5-s-Grenze im Code und meldet dann
+// null ("unbekannt", im Betrieb sicher: nichts wird geloescht). Der Test fragt deshalb
+// bei null erneut, bis 30 s; nur true besteht, false bricht sofort ab (22.12.2026).
+function benutztMitGeduld(ordner, bisMs = 30_000) {
+  const ende = Date.now() + bisMs;
+  let wert = ordnerBenutzt(ordner);
+  while (wert === null && Date.now() < ende) wert = ordnerBenutzt(ordner);
+  return wert;
+}
+
 test('echter Kindprozess mit Tempordner als cwd bleibt geschuetzt', {
-  skip: process.platform === 'win32', timeout: 10000,
+  skip: process.platform === 'win32', timeout: 60000,
 }, async t => {
   const tmp = sandbox(t);
   const ordner = datenkopieAnlegen(tmp);
@@ -105,7 +115,7 @@ test('echter Kindprozess mit Tempordner als cwd bleibt geschuetzt', {
   });
   try {
     await once(kind.stdout, 'data');
-    assert.equal(ordnerBenutzt(ordner), true);
+    assert.equal(benutztMitGeduld(ordner), true);
     assert.deepEqual(verwaisteDatenkopien({ tmp, jetzt: spaeter(), prozesse: () => '', lebt: () => false }), []);
     besitzSetzen(ordner, 'daten', { pid: kind.pid });
     assert.equal(datenkopieLoeschen(ordner, tmp), false, 'uebernommene Kopie eines lebenden Servers');
