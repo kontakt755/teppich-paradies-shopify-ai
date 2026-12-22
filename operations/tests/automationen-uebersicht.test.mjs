@@ -219,7 +219,7 @@ test('Vorpruefungen: Merkzettel lesen, nicht eingerichtete zeigen, Chat-Waechter
   assert.match(u.auffaellig.zeile, /Vorprüfung ohne Befund, KI startet wie bisher: ki-lernen-youtube \(Vorprüfung nicht möglich \(abruf\.sh fehlt\)\), auslauf-sammlungen \(Merkzettel unlesbar\)/);
   const text = rendere(u);
   assert.match(text, /Vorprüfungen ohne KI \(4;/);
-  assert.match(text, /gmail-aufraeumen\s+gmail-aufraeumen\s+täglich 7:00 und 13:00/);
+  assert.match(text, /gmail-aufraeumen\s+gmail-aufraeumen\s+stündlich 7–19 Uhr/);
   assert.match(text, /chat-waechter\s+chat-waechter\s+stündlich Mo–Sa\s+.*\s\?\s+40/, 'Chat-Wächter kennt keine Startzahl: Fragezeichen');
   // Ohne Befund: keine Vorpruefungs-Meldung, Abschnitt nur mit Eintraegen
   assert.equal(auffaellig([], [], [{ id: 'x', fehler: false }]).zeile, 'Auffällig: nichts');

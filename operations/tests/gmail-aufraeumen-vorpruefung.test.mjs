@@ -7,6 +7,7 @@ import path from 'node:path';
 import { entscheide, postfachAbfragen, SUCHE, PFLICHT_STUNDEN } from '../lib/gmail-aufraeumen-vorpruefung.mjs';
 import { main } from '../scripts/gmail-aufraeumen-vorpruefung.mjs';
 import { liesMerkzettel } from '../lib/ki-vorpruefung.mjs';
+import { listePfad } from '../lib/posteingang-fragen.mjs';
 
 const JETZT = new Date('2026-12-04T12:00:00Z');
 const vor = std => new Date(JETZT.getTime() - std * 3_600_000).toISOString();
@@ -94,4 +95,21 @@ test('main: Abfragefehler heisst START und steht als fehler im Merkzettel; --tro
   const privat2 = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-gm-'));
   await main(['--trocken'], { env: { TP_PRIVAT_DIR: privat2 }, jetzt: JETZT, aus: () => {}, abfrage: async () => ({ gefunden: [] }) });
   assert.deepEqual(liesMerkzettel(privat2, 'gmail-aufraeumen'), {});
+});
+
+test('neue Mails werden auch ausserhalb des Buendels sortiert, hoechstens jede zweite Stunde', async () => {
+  const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-gm-'));
+  const env = { TP_PRIVAT_DIR: privat };
+  const aus = [];
+  // Freitag 04.12.2026, Berlin = UTC+1. Die 14-Uhr-Liste ist schon raus.
+  const um = (std, min = 18) => new Date(Date.UTC(2026, 11, 4, std - 1, min));
+  fs.mkdirSync(path.dirname(listePfad(privat)), { recursive: true });
+  fs.writeFileSync(listePfad(privat), JSON.stringify({ punkte: [], gesendet: um(14, 19).toISOString() }));
+  const lauf = (argv, gefunden, jetzt) => main(argv, { env, jetzt, aus: t => aus.push(t), abfrage: async () => ({ gefunden }) });
+  await lauf([], ['a'], um(14));
+  await lauf(['--erledigt'], [], um(14, 21));
+  await lauf([], ['a', 'b'], um(15));
+  await lauf([], ['a', 'b'], um(16));
+  assert.match(aus[2], /^NICHTS: 1 neue Mail\(s\) im Posteingang, gerade erst sortiert/);
+  assert.equal(aus[3], 'START: 1 neue Mail(s) im Posteingang');
 });
