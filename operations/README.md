@@ -822,6 +822,8 @@ meldet sich nirgends neu an.
 `scripts/postfach-zustellung.mjs` vergleicht per Message-ID, was Gmail (kontakt@) laut Label der
 Weiterleitungsfilter („Laden-Test“) an verkauf@ geschickt hat, mit allen IONOS-Ordnern von verkauf@
 (letzte 3 Tage, nur lesend). Exit 0 = alles da, 1 = es fehlt etwas, 2 = Abruf nicht möglich.
+Bei Zeitlimit oder Verbindungsabbruch versucht er den Abruf einmal neu (nie bei abgelehnter Anmeldung); Exit 1 ist kein
+Defekt des Dienstes, sondern die Meldung selbst und bleibt, bis die Mail (oder ihre „Fwd:“-Kopie) in verkauf@ liegt.
 
 - Dienst: Vorlage `launchagents/net.teppich-paradies.postfach-zustellung.plist.vorlage` (8:10 und 17:10),
   Einrichten mit `bash operations/scripts/dienste-einrichten.sh --postfach-zustellung`, läuft aus

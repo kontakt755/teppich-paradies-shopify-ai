@@ -178,6 +178,26 @@ export async function angekommenAusLaden(zugang, { tage = STANDARD_TAGE, jetzt =
   return { ids, kopien };
 }
 
+/** Netzstoerung (Zeitlimit, Verbindung weg), bei der ein zweiter Versuch sinnvoll ist? Nie bei Anmeldung oder Befehlsfehlern. */
+export function istVoruebergehend(e) {
+  return /Zeitlimit|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|EPIPE|EHOSTUNREACH|ENETUNREACH|socket hang up|Verbindung (?:beendet|geschlossen|getrennt)/i.test(`${e?.code || ''} ${e?.message || e}`);
+}
+
+/**
+ * Fuehrt `arbeit` aus und wiederholt sie bei einer Netzstoerung genau einmal (frische Verbindung).
+ * Ohne das blieb der Dienst nach einem einzelnen IMAP-Zeitlimit bis zum naechsten Takt rot (22.12.2026).
+ */
+export async function mitEinemNeuversuch(arbeit, { warteMs = 15_000, melde = () => {} } = {}) {
+  try {
+    return await arbeit();
+  } catch (e) {
+    if (!istVoruebergehend(e)) throw e;
+    melde(e);
+    await new Promise(r => setTimeout(r, warteMs));
+    return arbeit();
+  }
+}
+
 /** Kurztext fuer Meldungen: je fehlender Mail eine Zeile; ohne Filter und mit Filter getrennt. */
 export function berichtText(erg) {
   const zeile = f => `  ${String(f.zeit).slice(0, 16).replace('T', ' ')} | ${f.von} | ${f.betreff}`;
