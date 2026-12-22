@@ -61,7 +61,7 @@
     .tp-hero--kompakt .tp-hero__h1 { margin-bottom: 4px; }
     .tp-hero--kompakt .tp-hero__ctas { gap: var(--tp-abstand-2, 8px); }
     .tp-hero--kompakt .tp-hero__ctas .tp-s-btn:not(.tp-s-btn--primary) { min-height: var(--tp-knopf-h-klein, 44px); }
-    .tp-hero--kompakt .tp-hero__meta { margin-top: 0; }
+    .tp-hero--kompakt .tp-hero__meta { margin-top: 8px; }
     .tp-hero--kompakt .tp-hero__meta a { min-height: var(--tp-knopf-h-klein, 44px); }
   }
   /* SNL Paket 9: Bewertungshinweis ueber die ganze Zeile der Kompaktansicht statt nur
@@ -431,7 +431,8 @@
       font-size: var(--tp-fs-xl);
     }
   }
-  .tp-zw__plz { margin: 4px 0 16px; }
+  /* max-width: sonst ragt der Kasten bei schmaler Karte (Tablet hochkant) ueber den Rand */
+  .tp-zw__plz { max-width: 100%; margin: 4px 0 16px; }
 
 /* sections/tp-start-so-gehts.liquid */
   .tp-sg__liste { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }

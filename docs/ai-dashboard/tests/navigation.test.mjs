@@ -22,7 +22,7 @@ const links = text => [...text.matchAll(/<a href="#\/([a-z]+)" data-nav="([a-z]+
 
 // Ansichten ohne eigenen Menuepunkt - mit dem Ort, von dem aus sie verlinkt sind. "Fotos" hatte
 // nie einen Eintrag (Stand 2026-10-12: 0) und wird ueber Social Media und die Suche erreicht.
-const OHNE_MENUEPUNKT = { fotos: 'ansichten/social.mjs', laden: 'ansichten/hilfe.mjs' }; // Laden: Vollbild fuer den Ladenrechner, bewusst ohne Menue
+const OHNE_MENUEPUNKT = { fotos: 'ansichten/social.mjs', laden: 'ansichten/hilfe.mjs', post: 'ansichten/hilfe.mjs' }; // Laden und Ladenpost: Vollbild fuer den Ladenrechner, bewusst ohne Menue
 // Abgespeckt 2026-11-11 (#2143): Aufgabenverwaltung der Technik steht in der Werkbank; die Seiten bleiben ueber die Hilfe und die Suche erreichbar.
 for (const r of ['arbeit', 'freigaben', 'bereiche', 'insights', 'aktivitaet']) OHNE_MENUEPUNKT[r] = 'ansichten/hilfe.mjs';
 

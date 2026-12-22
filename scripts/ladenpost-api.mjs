@@ -1,0 +1,349 @@
+/**
+ * API der Ladenpost (#/post, #3427): verbindet das Laden-Postfach (operations/lib/ladenpost.mjs) mit der Kundenakte.
+ * Mailinhalte werden nirgends abgelegt; im Arbeitsspeicher stehen nur die Ordnerliste, Absender und Betreff der
+ * letzten Wochen und je geoeffneter Mail die Gegenadresse, damit keine Kundenadresse in einer URL landet.
+ * Auf Platte (privat): Notizen und Staende (ladenpost-vorgaenge.json), Sendekennungen (ladenpost-gesendet.json).
+ * Gesendet, verschoben und markiert wird nur auf einen Klick; Claude schreibt nur Entwuerfe.
+ */
+import { ApiError } from './dashboard-api.mjs';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import * as post from '../operations/lib/ladenpost.mjs';
+import * as schreib from '../operations/lib/ladenpost-schreiben.mjs';
+import { VorgangFehler, leseVorgaenge, setzeVorgang, vorgaengePfad } from '../operations/lib/ladenpost-vorgaenge.mjs';
+import { EntwurfFehler, entwurfAus, frageClaude, promptFuer } from '../operations/lib/ladenpost-entwurf.mjs';
+import { ladenPersonenPfad, lesePersonen } from '../operations/lib/laden.mjs';
+import { offenerPlatzhalter, tagVon, teileZitat, vorgangStand } from '../docs/ai-dashboard/lib/ladenpost.mjs';
+import { gesendetAn, leseLadenZugang, ladenPostfachPfad } from '../operations/lib/laden-mails.mjs';
+import { lesePostfach, postfachPfad } from '../operations/lib/nachfass-versand.mjs';
+import { leseStammdaten, stammdatenPfad, stammdatenFuer } from '../operations/lib/lieferanten.mjs';
+import { domainVon, lieferantZurDomain } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
+
+const ORDNER_FRISCH_MS = 60_000;
+const GEMERKT_MAX = 300;
+const VERLAUF_TAGE = 365;
+/** So weit zurueck zaehlen Mails fuer "wer ist dran"; ein von Hand oder beim Senden gesetzter Stand bleibt laenger. */
+const STAND_TAGE = 30;
+const STAND_FRISCH_MS = 90_000;
+const HAUPT_FRISCH_MS = 10 * 60_000;
+const HAUPT_WARTEN_MS = 10_000;
+const EMPFAENGER_MAX = 10;
+const hoechstens = (arbeit, ms) => { let uhr; return Promise.race([arbeit, new Promise((_, nein) => { uhr = setTimeout(() => nein(new Error('Zeitlimit')), ms); })]).finally(() => clearTimeout(uhr)); };
+const ANHANG_MAX = 15 * 1024 * 1024;
+const AUTOMAT = /^(?:no[-_.]?reply|do[-_.]?not[-_.]?reply|nicht[-_.]?antworten|newsletter|news|mailer-daemon|postmaster|bounces?|notifications?)\b|@(?:[a-z0-9-]+\.)*shopify(?:email)?\.com$/i;
+
+export function createLadenpost({ api, dir, now = () => new Date(), lib = post, schreiben = schreib, claude = frageClaude, hauptGesendet = gesendetAn }) {
+  let ordnerCache = null;
+  const gemerkt = new Map(); // Mail-ID -> { gegenueber, betreff }
+  const bekannt = new Map(); // Koepfe der letzten Wochen (juengsteMails)
+  let index = null; // { am, mails }
+  let indexLauf = null;
+  let indexNr = 0; // steigt mit jedem Verschieben: ein Abruf von vorher gilt dann als veraltet
+  let hauptLauf = null;
+  let hauptStand = null;
+  let entwurfLaeuft = false;
+
+  function zugang() {
+    const z = leseLadenZugang(ladenPostfachPfad(dir()));
+    if (z.zugang) return z.zugang;
+    throw new ApiError(503, z.hinweis || 'Das Postfach für den Laden ist noch nicht eingerichtet.');
+  }
+  /** Nicht eingerichtet ist kein Serverfehler: Ordner und Liste melden es als Hinweis (200), die Ansicht zeigt ihn. */
+  function ohneZugang() {
+    try { zugang(); return null; } catch (e) { return { verfuegbar: false, fehler: true, hinweis: e.message }; }
+  }
+  const hauptZugang = () => { try { return lesePostfach(postfachPfad(dir())).zugang || null; } catch { return null; } };
+  /** Unsere eigenen Adressen: alles unter den Domains der beiden Postfaecher. */
+  function istEigen(z) {
+    const domains = [z.benutzer, hauptZugang()?.benutzer].map(a => domainVon(a || '')).filter(Boolean);
+    return adresse => domains.includes(domainVon(adresse));
+  }
+  async function hole(arbeit) {
+    try { return await arbeit(); } catch (e) {
+      if (e instanceof ApiError) throw e;
+      const text = lib.ladenpostFehlerText(e);
+      // Nie 502: die Oberflaeche haelt das fuer einen Neustart des Dienstes und fragt mehrfach nach.
+      throw new ApiError(/^Diese Adresse/.test(text) ? 400 : /^(Diese|Der Anhang)/.test(text) ? 404 : 503, text);
+    }
+  }
+  function merke(id, wert) {
+    gemerkt.delete(id);
+    gemerkt.set(id, wert);
+    if (gemerkt.size > GEMERKT_MAX) gemerkt.delete(gemerkt.keys().next().value);
+  }
+
+  async function mail(id) {
+    const z = zugang();
+    const m = await hole(() => lib.mailLesen(z, { id }, { istEigen: istEigen(z) }));
+    merke(id, { gegenueber: m.gegenueber, betreff: m.betreff, vomShop: !m.gegenueber || post.SHOP_ABSENDER.test(m.gegenueber.adresse) });
+    return { ...m, postfach: z.benutzer };
+  }
+
+  function lieferantVon(adresse) {
+    try {
+      const stammdaten = leseStammdaten(stammdatenPfad(dir()));
+      const id = lieferantZurDomain(domainVon(adresse), { stammdaten });
+      return id ? stammdatenFuer(stammdaten, id).name || null : null;
+    } catch { return null; }
+  }
+
+  /**
+   * Kundenakte ueber die Mailadresse. Ueber die Bestellnummer im Betreff nur bei Mails des Shops selbst: jeder Fremde
+   * kann eine Nummer in den Betreff schreiben und saehe sonst (im Antwort-Entwurf) die Daten eines anderen Kunden.
+   */
+  function akte(adresse, betreff, vomShop) {
+    const perMail = adresse ? api.kundenDetail({ key: `email:${adresse}` }) : null;
+    if (perMail?.verfuegbar) return { ...perMail, ueber: 'mail' };
+    const nummer = vomShop ? /#\d{3,6}\b/.exec(betreff || '')?.[0] : null;
+    if (!nummer) return null;
+    const t = (api.kundenSuche({ q: nummer }).treffer || []).filter(k => (k.bestellungen || []).some(b => b.name === nummer));
+    const d = t.length === 1 ? api.kundenDetail({ key: t[0].key }) : null;
+    return d?.verfuegbar ? { ...d, ueber: 'nummer', nummer } : null;
+  }
+
+  function bestellungAus(a) {
+    return {
+      name: a.name, datum: a.datum, art: a.auftragsart || null, storniert: Boolean(a.storniert),
+      positionen: (a.positionen || []).filter(p => !p.eigenleistung).slice(0, 6).map(p => [p.kundenmenge || p.menge, p.titel, p.farbe && p.farbe !== '–' ? p.farbe : null].filter(Boolean).join(' · ')),
+      naechster: a.zeitleisteAbgeschlossen ? null : a.naechsterSchritt?.text || null,
+      schritte: (a.verlauf || []).filter(s => s.zustand === 'erledigt' && s.am).map(s => ({ label: s.label, am: s.am })),
+    };
+  }
+
+  const personen = () => lesePersonen(ladenPersonenPfad(dir())) || [];
+  const eigene = fn => { try { return fn(); } catch (e) { throw e instanceof VorgangFehler ? new ApiError(400, e.message) : e; } };
+
+  /** Mail einer Bestellmail des Shops zaehlt fuer den Kunden der Bestellung, sonst fuer das Gegenueber. */
+  async function werIst(id) {
+    if (!gemerkt.has(id)) await mail(id);
+    const { gegenueber, betreff, vomShop } = gemerkt.get(id);
+    const adresse = gegenueber?.adresse || null;
+    const lieferant = adresse ? lieferantVon(adresse) : null;
+    const a = lieferant ? null : akte(adresse, betreff, vomShop);
+    const roh = a?.ueber === 'nummer' ? String(a.kunde.kunde?.email || '').toLowerCase() : adresse;
+    return { gegenueber, lieferant, akte: a, adresse: roh && roh.includes('@') ? roh : null };
+  }
+
+  /** Antworten aus dem Hauptpostfach (nur Zeitpunkte) fuer alle, bei denen wir sonst als "dran" gelten. */
+  async function hauptAntworten(mails) {
+    const haupt = hauptZugang();
+    if (!haupt || (hauptStand && now() - hauptStand.am < HAUPT_FRISCH_MS)) return;
+    const letzte = new Map();
+    for (const m of mails) if (!(letzte.get(m.adresse)?.am > m.am)) letzte.set(m.adresse, m);
+    const offen = [...letzte.values()].filter(m => !m.vonUns && !AUTOMAT.test(m.adresse)).map(m => m.adresse);
+    try {
+      const liste = [];
+      for (let i = 0; i < offen.length; i += 40) for (const g of await hauptGesendet(offen.slice(i, i + 40), { hauptZugang: haupt, tage: STAND_TAGE })) for (const an of g.an || []) liste.push({ adresse: String(an).toLowerCase(), am: new Date(g.am).toISOString(), vonUns: true });
+      hauptStand = { am: now(), liste, hinweis: null };
+    } catch { hauptStand = { am: now(), liste: hauptStand?.liste || [], hinweis: 'Antworten aus dem Hauptpostfach sind gerade nicht berücksichtigt.' }; }
+  }
+  function indexHolen(z) {
+    indexLauf ??= (async () => {
+      const nr = indexNr;
+      const mails = await lib.juengsteMails(z, { tage: STAND_TAGE, jetzt: now(), istEigen: istEigen(z), bekannt });
+      index = { am: nr === indexNr ? now() : new Date(0), mails };
+      // Das Hauptpostfach braucht viel laenger: die Liste steht schon, der Abgleich kommt nach.
+      hauptLauf ??= hauptAntworten(mails).finally(() => { hauptLauf = null; });
+      return index;
+    })().finally(() => { indexLauf = null; });
+    return indexLauf;
+  }
+  /** Der erste Aufruf wartet, danach kommt sofort der letzte Stand und im Hintergrund der neue. */
+  async function indexStand(z) {
+    if (!index) return hole(() => indexHolen(z));
+    if (now() - index.am > STAND_FRISCH_MS) indexHolen(z).catch(() => {});
+    return index;
+  }
+  const imFenster = m => m.am && now() - new Date(m.am) <= STAND_TAGE * 86_400_000;
+
+  function vorgangFuer(adresse, { lieferant = false, mails = [] } = {}) {
+    if (!adresse) return null;
+    const alle = leseVorgaenge(vorgaengePfad(dir()));
+    const v = Object.hasOwn(alle, adresse) ? alle[adresse] : null;
+    const ereignisse = [...mails, ...[...(index?.mails || []), ...(hauptStand?.liste || [])].filter(m => m.adresse === adresse)].filter(imFenster);
+    return { stand: vorgangStand({ vorgang: v, mails: ereignisse, lieferant: Boolean(lieferant), jetzt: now() }), wer: v?.wer || null, eintraege: v?.eintraege || [] };
+  }
+
+  function signatur() {
+    let t = '';
+    try { t = fs.readFileSync(path.join(dir(), 'ladenpost-signatur.txt'), 'utf8').trim(); } catch { /* unten */ }
+    if (!t) throw new ApiError(503, 'Die Signatur für das Laden-Postfach fehlt. Bitte dem Inhaber Bescheid geben.');
+    return t;
+  }
+
+  function dateienAus(liste) {
+    if (!Array.isArray(liste)) return [];
+    if (liste.length > 20) throw new ApiError(400, 'Bitte höchstens 20 Dateien anhängen.');
+    return liste.map(d => {
+      const b64 = String(d?.inhalt || '');
+      if (!b64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) throw new ApiError(400, 'Eine Datei konnte nicht gelesen werden. Bitte noch einmal auswählen.');
+      const typ = String(d.typ || '');
+      return { name: String(d.name || 'anhang'), typ: /^(?!message\/|multipart\/)[a-z]+\/[a-z0-9.+-]+$/i.test(typ) ? typ : 'application/octet-stream', inhalt: Buffer.from(b64, 'base64') };
+    });
+  }
+  const zitat = m => `Am ${new Date(m.am || now()).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Berlin' })} schrieb ${m.von.name || m.von.adresse}:\n${m.text.split('\n').map(x => `> ${x}`).join('\n')}`;
+  const original = m => `---------- Weitergeleitete Mail ----------\nVon: ${m.von.name ? `${m.von.name} <${m.von.adresse}>` : m.von.adresse}\nDatum: ${m.am ? new Date(m.am).toLocaleString('de-DE', { timeZone: 'Europe/Berlin' }) : '–'}\nBetreff: ${m.betreff}\nAn: ${m.an}\n\n${m.text}`;
+
+  return {
+    async ordner() {
+      const fehlt = ohneZugang();
+      if (fehlt) return fehlt;
+      const z = zugang();
+      if (!ordnerCache || now() - ordnerCache.am > ORDNER_FRISCH_MS) ordnerCache = { am: now(), liste: await hole(() => lib.ordnerListe(z)) };
+      return { ordner: ordnerCache.liste, personen: personen(), stand: ordnerCache.am.toISOString() };
+    },
+    async liste({ ordner = '', q = '', versatz = 0 } = {}) {
+      const fehlt = ohneZugang();
+      if (fehlt) return fehlt;
+      const z = zugang();
+      if (q && String(q).trim().length < 3) throw new ApiError(400, 'Bitte mindestens 3 Zeichen eingeben.');
+      return { ...(await hole(() => lib.mailListe(z, { ordner, q, versatz }, { istEigen: istEigen(z) }))), stand: now().toISOString() };
+    },
+    mail: ({ id }) => mail(id),
+    async anhang({ id, teil }) { const z = zugang(); return hole(() => lib.anhangLesen(z, { id, teil })); },
+
+    /** Rechte Spalte: wer ist das, was ist offen, was ist schon passiert. Fehlt eine Quelle, sagt es `hinweise`. */
+    async kunde({ id }) {
+      const z = zugang();
+      const { gegenueber, lieferant, akte: a, adresse: kundenMail } = await werIst(id);
+      const bestellungen = (a?.kunde?.auftraege || []).filter(b => !b.testbestellung).slice(0, 12).map(bestellungAus);
+      const hinweise = [];
+      const haupt = !lieferant && kundenMail ? hauptZugang() : null;
+      const [gefunden, antworten] = await Promise.all([
+        kundenMail ? lib.mailsMit(z, kundenMail, { tage: VERLAUF_TAGE, jetzt: now(), istEigen: istEigen(z) }).catch(() => { hinweise.push('Frühere Mails konnten gerade nicht geladen werden.'); return []; }) : [],
+        haupt ? hoechstens(hauptGesendet([kundenMail], { hauptZugang: haupt, tage: VERLAUF_TAGE }).then(l => l.filter(g => !g.an || g.an.some(x => String(x).toLowerCase() === kundenMail))), HAUPT_WARTEN_MS).catch(() => { hinweise.push('Ob schon aus dem Hauptpostfach geantwortet wurde, ist gerade nicht bekannt.'); return []; }) : [],
+      ]);
+      // Formular-Mails findet die Adresssuche nicht (der Kunde steht nur in der Antwortadresse), die Uebersicht schon.
+      const mails = [...gefunden, ...(index?.mails || []).filter(m => m.adresse === kundenMail && !gefunden.some(g => g.id === m.id))];
+      const ausHaupt = antworten.map(x => ({ am: new Date(x.am).toISOString(), vonUns: true }));
+      const k = a?.kunde?.kunde || {};
+      const echt = v => (v && v !== '–' ? v : null);
+      return {
+        art: lieferant ? 'lieferant' : a ? 'kunde' : 'unbekannt',
+        name: lieferant || echt(k.name) || gegenueber?.name || kundenMail || 'Unbekannt',
+        adresse: kundenMail || null, telefon: echt(k.telefon) || echt(a?.kunde?.lieferadresse?.telefon) || null,
+        key: a?.kunde?.key || null, ueberNummer: a?.ueber === 'nummer' ? a.nummer : null,
+        bestellungen: bestellungen.map(({ schritte, ...b }) => b),
+        verlauf: lib.kundenVerlauf({ mails, bestellungen, hauptAntworten: ausHaupt.map(x => x.am) }),
+        vorgang: vorgangFuer(kundenMail, { lieferant, mails: [...gefunden.map(m => ({ am: m.am, vonUns: m.vonUns, posteingang: m.art === 'eingang' })), ...ausHaupt] }),
+        personen: personen(), hinweise,
+      };
+    },
+
+    /** "Was ist zu tun": je Gegenueber ein Eintrag mit seinem Stand. */
+    async vorgaenge() {
+      const fehlt = ohneZugang();
+      if (fehlt) return fehlt;
+      const { mails, am } = await indexStand(zugang());
+      const haupt = hauptStand?.liste || [];
+      const hinweise = [hauptStand?.hinweis, !hauptStand && hauptLauf && hauptZugang() && 'Antworten aus dem Hauptpostfach werden noch abgeglichen.'].filter(Boolean);
+      const alle = leseVorgaenge(vorgaengePfad(dir()));
+      const jeAdresse = new Map(Object.keys(alle).map(a => [a, []]));
+      for (const m of [...mails, ...haupt].filter(imFenster)) { if (!jeAdresse.has(m.adresse)) jeAdresse.set(m.adresse, []); jeAdresse.get(m.adresse).push(m); }
+      let stammdaten = null;
+      try { stammdaten = leseStammdaten(stammdatenPfad(dir())); } catch { /* dann gilt niemand als Lieferant */ }
+      const liste = [];
+      for (const [adresse, m] of jeAdresse) {
+        const v = Object.hasOwn(alle, adresse) ? alle[adresse] : null;
+        const lieferant = Boolean(stammdaten && lieferantZurDomain(domainVon(adresse), { stammdaten }));
+        if (!v && (lieferant || AUTOMAT.test(adresse))) continue;
+        const stand = vorgangStand({ vorgang: v, mails: m, lieferant, jetzt: now() });
+        if (!stand) continue;
+        const echte = m.filter(x => x.id).sort((a, b) => String(b.am).localeCompare(String(a.am)));
+        liste.push({ id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand });
+      }
+      return { vorgaenge: liste, personen: personen(), hinweise, stand: am.toISOString() };
+    },
+
+    async vorgang({ id, aktion, text, wer, nachfassenAm = null } = {}) {
+      zugang();
+      if (['gesendet', 'weitergeleitet'].includes(aktion)) throw new ApiError(400, 'Unbekannte Aktion');
+      const { adresse, lieferant } = await werIst(id);
+      eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse, aktion, text, wer, personen: personen(), nachfassenAm: nachfassenAm || null, bisher: aktion === 'nachfassen' ? vorgangFuer(adresse, { lieferant })?.stand : null, jetzt: now() }));
+      return vorgangFuer(adresse, { lieferant });
+    },
+
+    async gelesen({ id, gelesen } = {}) {
+      const z = zugang();
+      await hole(() => schreiben.markiereGelesen(z, { id, gelesen: gelesen !== false }));
+      ordnerCache = null;
+      return { ok: true };
+    },
+
+    async verschieben({ id, ziel } = {}) {
+      const z = zugang();
+      const r = await hole(() => schreiben.verschiebe(z, { id, ziel }));
+      // Der naechste Abruf der Uebersicht soll den neuen Ordner sehen.
+      ordnerCache = null;
+      bekannt.delete(id);
+      indexNr += 1;
+      index = null;
+      return r;
+    },
+
+    /** Sendet genau eine Mail. Ausgeloest nur vom Knopf in der Ansicht, nie von Claude oder einem Zeitplan. */
+    async senden({ sendeId, art, id = null, an, kopie, betreff, text, dateien, original: teile = [], wer } = {}) {
+      const z = zugang();
+      if (!['antwort', 'allen', 'weiter', 'neu'].includes(art)) throw new ApiError(400, 'Unbekannte Aktion');
+      if (!personen().includes(wer)) throw new ApiError(400, 'Bitte oben auswählen, wer du bist.');
+      const eigen = String(text || '').trim();
+      if (!eigen && art !== 'weiter') throw new ApiError(400, 'Die Mail hat noch keinen Text.');
+      if (eigen.length > 50_000) throw new ApiError(400, 'Der Text ist zu lang.');
+      const offen = offenerPlatzhalter(`${betreff}\n${eigen}`);
+      if (offen) throw new ApiError(400, `Bitte erst ausfüllen: ${offen}`);
+      const titel = String(betreff || '').replace(/\s+/g, ' ').trim();
+      if (!titel || titel.length > 250) throw new ApiError(400, 'Bitte einen Betreff eintragen (höchstens 250 Zeichen).');
+      const empfaenger = await hole(() => schreiben.adressListe(an));
+      const kopien = (await hole(() => schreiben.adressListe(kopie))).filter(a => !empfaenger.includes(a));
+      if (!empfaenger.length) throw new ApiError(400, 'Bitte einen Empfänger eintragen.');
+      if (empfaenger.length + kopien.length > EMPFAENGER_MAX) throw new ApiError(400, `Bitte höchstens ${EMPFAENGER_MAX} Empfänger.`);
+      const fuss = signatur();
+      const anhaenge = dateienAus(dateien);
+      const m = art === 'neu' ? null : await hole(() => lib.mailLesen(z, { id }, { istEigen: istEigen(z) }));
+      if (art === 'weiter') for (const teil of (Array.isArray(teile) ? teile : []).slice(0, 20)) anhaenge.push(await hole(() => lib.anhangLesen(z, { id, teil })));
+      if (anhaenge.reduce((s, a) => s + a.inhalt.length, 0) > ANHANG_MAX) throw new ApiError(400, 'Die Anhänge sind zusammen größer als 15 MB.');
+      const rumpf = [eigen, fuss, m && (art === 'weiter' ? original(m) : zitat(m))].filter(Boolean).join('\n\n');
+      const antwort = m && art !== 'weiter';
+      let r;
+      try {
+        r = await schreiben.sendeEinmal(path.join(dir(), 'ladenpost-gesendet.json'), sendeId, () => schreiben.sendeLadenmail(z, {
+          an: empfaenger, kopie: kopien, betreff: titel, text: rumpf, anhaenge,
+          antwortAuf: antwort ? id : null, inReplyTo: antwort ? m.messageId : null, references: antwort && m.messageId ? [...m.referenzen, m.messageId].slice(-20) : [],
+        }), { jetzt: now(), pruef: crypto.createHash('sha256').update(JSON.stringify([sendeId, empfaenger, kopien, titel, eigen, (dateien || []).map(d => [d.name, d.inhalt]), teile])).digest('hex') });
+      } catch (e) {
+        if (e instanceof ApiError) throw e;
+        if (e?.unklar) throw new ApiError(503, 'Es ist nicht sicher, ob die Mail rausging. Bitte nicht noch einmal senden, sondern beim Empfänger nachfragen.');
+        const text = e instanceof post.ImapFehler && /^Diese /.test(e.message) ? e.message : typeof e?.code === 'number' ? 'Der Mailserver hat die Mail abgelehnt. Bitte die Adresse und die Größe der Anhänge prüfen.' : 'Der Mailserver antwortet gerade nicht. Bitte gleich noch einmal versuchen.';
+        throw new ApiError(typeof e?.code === 'number' ? 400 : 503, `Die Mail wurde nicht gesendet. ${text}`);
+      }
+      if (r.anders) throw new ApiError(409, 'Die erste Fassung dieser Mail ist schon raus. Soll die geänderte Fassung zusätzlich rausgehen, klicke noch einmal auf „Senden“. Sonst auf „Verwerfen“.');
+      let hinweis = r.hinweis || null;
+      if (!r.schon) {
+        // Die Mail ist raus: ab hier darf nichts mehr wie ein Sendefehler aussehen.
+        try {
+          const ziel = art === 'weiter' ? (await werIst(id)).adresse : empfaenger.find(a => !istEigen(z)(a.toLowerCase()));
+          if (ziel) setzeVorgang(vorgaengePfad(dir()), { adresse: ziel, aktion: art === 'weiter' ? 'weitergeleitet' : 'gesendet', text: (art === 'weiter' ? `an ${empfaenger.join(', ')}` : titel).slice(0, 400), wer, personen: personen(), lieferant: Boolean(lieferantVon(ziel.toLowerCase())), jetzt: now() });
+        } catch { hinweis = [hinweis, 'Die Mail ist raus, nur der Stand beim Kunden konnte nicht eingetragen werden.'].filter(Boolean).join(' '); }
+        ordnerCache = null;
+      }
+      return { gesendet: true, hinweis };
+    },
+
+    /** Entwurf von Claude, nur auf Klick. Ergebnis landet im Textfeld, nie in einem Postfach. */
+    async entwurf({ id, stichworte = '' } = {}) {
+      zugang();
+      if (entwurfLaeuft) throw new ApiError(409, 'Claude schreibt gerade einen anderen Entwurf. Bitte gleich noch einmal versuchen.');
+      entwurfLaeuft = true;
+      try {
+        const [m, k] = [await mail(id), await this.kunde({ id }).catch(() => null)];
+        const { neu, alt } = teileZitat(m.text);
+        const verlauf = k ? [...k.verlauf, ...(k.vorgang?.eintraege || [])].sort((a, b) => new Date(b.am) - new Date(a.am)) : [];
+        return entwurfAus(await claude(promptFuer({ mail: { betreff: m.betreff, neu, alt }, kunde: k && { ...k, verlauf }, stichworte, heute: tagVon(now()) })), { stichworte });
+      } catch (e) {
+        if (e instanceof EntwurfFehler) throw new ApiError(503, 'Claude konnte gerade keinen Entwurf schreiben. Du kannst selbst schreiben oder es später noch einmal versuchen.');
+        throw e;
+      } finally { entwurfLaeuft = false; }
+    },
+  };
+}

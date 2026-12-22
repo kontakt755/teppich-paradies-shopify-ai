@@ -12,7 +12,7 @@
  * Ablauf: Sperre gegen Doppelstart -> Zugang lesen (fehlt er: Status "wartet-zugang", To-do im
  * Control Center, Ende) -> Bewertungen ueber die Google Business Profile API lesen -> ohne KI die
  * neuen unbeantworteten herausfiltern (operations/lib/google-antworten.mjs) -> nur dann Claude
- * (claude -p, Sonnet, ohne Werkzeuge) je Bewertung um einen Text bitten -> Regeln pruefen
+ * (claude -p, Opus, ohne Werkzeuge) je Bewertung um einen Text bitten -> Regeln pruefen
  * (ein zweiter Versuch mit den Verstoessen) -> 3-5 Sterne posten und gegenlesen, 1-2 Sterne
  * und Vorwuerfe als Entwurf ablegen und per Mac-Mitteilung melden -> Protokoll und Status.
  *
@@ -165,7 +165,7 @@ function claudeBin(env) {
 export function formuliere(prompt, { env = process.env, cwd, zeitlimitMs = 180_000 } = {}) {
   const sauber = Object.fromEntries(Object.entries(env).filter(([k]) => !/^(CLAUDE|ANTHROPIC_)/.test(k)));
   const nutzer = env.USER || env.LOGNAME || os.userInfo().username;
-  const args = ['-p', '--model', 'sonnet', '--tools', '', '--output-format', 'json', '--no-session-persistence', '--disable-slash-commands', '--permission-mode', 'dontAsk', '--', prompt];
+  const args = ['-p', '--model', 'opus', '--tools', '', '--output-format', 'json', '--no-session-persistence', '--disable-slash-commands', '--permission-mode', 'dontAsk', '--', prompt];
   return new Promise((resolve, reject) => {
     const kind = spawn(claudeBin(env), args, { cwd, env: { ...sauber, USER: nutzer, LOGNAME: nutzer }, stdio: ['ignore', 'pipe', 'pipe'] });
     let aus = ''; let fehler = '';

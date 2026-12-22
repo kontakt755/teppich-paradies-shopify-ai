@@ -59,6 +59,11 @@ test('Angebots-Kollektionen tragen noindex,follow, echte Aktionsware nicht', () 
   assert.match(src, /tp_noindex_handles contains collection\.handle or current_tags != blank -%\}\s*<meta\s+name="robots"\s+content="noindex,follow"/);
 });
 
+test('Warenkorb traegt noindex,follow', () => {
+  const src = lies('snippets/meta-tags.liquid');
+  assert.match(src, /\{%- if request\.page_type == 'cart' -%\}\s*<meta name="robots" content="noindex,follow">\s*\{%- endif -%\}/);
+});
+
 test('Produkt-Brotkrumen ueberspringen Angebots-Kollektionen in allen Zweigen', () => {
   const src = lies('snippets/product-information-content.liquid');
   const treffer = src.match(/if tp_c\.handle contains 'angebote-'\s+continue/g) || [];

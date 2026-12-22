@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Rechnungspruefer im Probebetrieb (Benutzer 24.11.2026, Werkbank w-414): Warenrechnungen aus dem
+ * Rechnungspruefer (Benutzer 24.11.2026, fester Betrieb seit 22.12.2026, Werkbank w-414): Warenrechnungen aus dem
  * Rechnungsarchiv (belege:monat) gegen die Auftragsbestaetigung desselben Lieferantenauftrags.
  *
  *   npm run -s rechnungen:pruefen -- --monat 2026-11              # Probelauf: prueft, schreibt nichts

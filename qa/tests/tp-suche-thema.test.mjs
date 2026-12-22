@@ -38,6 +38,8 @@ const globals = {
     'vinylboden-klickvinyl': kategorie(['klick-a']),
     'vinylboden-klebevinyl': kategorie(['klebe-a']),
     'vinylboden-holzoptik': kategorie(['holz-a']),
+    bodenleisten: kategorie(['leiste-a']),
+    teppichleisten: kategorie(['tleiste-a']),
   },
   all_products: {
     'antirutsch-unterlage-fuer-teppiche-rollenware': produkt('antirutsch-unterlage-fuer-teppiche-rollenware'),
@@ -75,6 +77,11 @@ test('vinyl mit Holzdekor: nur die Kategorien, keine Produkte vor die Treffer', 
   const ohne = { ...globals, collections: { ...globals.collections, 'vinylboden-klebevinyl': { all_products_count: 0, products: [] } } };
   assert.equal(await thema('vinyl eiche', ohne), 'vinylboden-klickvinyl,vinylboden-holzoptik,|');
   assert.equal(await thema('auslegware'), 'teppichboden,|boden-a,boden-b,', 'andere Regeln liefern weiter Produkte');
+});
+
+test('Fussleisten fuehren zu Bodenleisten, Teppichleisten nur mit Teppich im Begriff', async () => {
+  for (const b of ['fussleisten weiss', 'Fußleiste', 'Sockelleiste weiß']) assert.equal(await thema(b), 'bodenleisten,|leiste-a,', b);
+  assert.equal(await thema('Teppich Fußleiste'), 'teppichleisten,bodenleisten,|tleiste-a,');
 });
 
 test('teppichunterlage rutschfest: Antirutsch-Unterlage zuerst, nur Lieferbares', async () => {

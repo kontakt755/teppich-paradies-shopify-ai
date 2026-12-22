@@ -407,6 +407,12 @@ gebraeuchlich), Erfassen.
   Muster bekommen nie eine Mail.
 - **Laden (Ansicht, 10.11.)** = Vollbild-Seite für den Ladenrechner (`#/laden`, kein Menüpunkt), links **Mails**,
   rechts **Zu tun**. Oben die offenen Einträge, darunter eingeklappt **Jemand kümmert sich**.
+- **Ladenpost (22.12.)** = Vollbild-Seite `#/post` (Knopf „Ladenpost öffnen“ in der Ansicht Laden): das Laden-Postfach mit
+  allen Ordnern, Suche und Anhängen, rechts der Kunde mit Bestellungen und **Verlauf**. „Aus dem Hauptpostfach
+  geantwortet“ nennt nur den Zeitpunkt, nie den Inhalt.
+- **Was ist zu tun** (Ladenpost, 22.12.) = je Kunde genau eine Liste: **Neu** (noch niemand dran), **Wir sind dran**, **Nachfassen**
+  (Termin erreicht), **Warten auf Kunde**, **Warten auf Lieferant**, **Erledigt**. Das jüngste Ereignis entscheidet, eine neue Mail
+  öffnet Erledigtes wieder. **Entwurf von Claude** = Vorschlag im Textfeld, gesendet wird nur mit „Senden“.
 - **Ware unterwegs / Gesehen (11.11.)** = Abschnitt in der Ansicht Laden: von diesem Lieferanten ist in den letzten
   7 Tagen eine Rechnung gekommen, die Ware ist dann meist schon verladen. „Gesehen“ blendet die Zeile aus.
 - **Abholung <Ort>, dann zum Kettler (05.12.)** = Kettler-Weg, bei dem der Lieferant nicht liefert, sondern die Ware an

@@ -40,7 +40,7 @@ test('Lesen ist streng: fremde Art, falsche Nummer und fremder Link kommen nicht
 
 test('Ableitung ohne Bestellungen ist leer und kennt nur die fuenf Arten', () => {
   assert.deepEqual(nachlaufEintraege({ bestellzeilen: [], statusAlle: {}, belegZeilen: [], jetzt: JETZT }), []);
-  assert.deepEqual([...NACHLAUF_KENNUNGEN].sort(), ['ab-abweichung', 'ab-fehlt', 'geliefert', 'termin', 'verzug']);
+  assert.deepEqual([...NACHLAUF_KENNUNGEN].sort(), ['ab-abweichung', 'ab-fehlt', 'geliefert', 'ohne-mail', 'termin', 'verzug']);
 });
 
 test('Freigabe-Liste: Karten je Bestellung, nicht abhakbar, übernehmbar, auch für Mitarbeiter', () => {
@@ -184,6 +184,6 @@ test('Klartext: je Art ein fester Satz mit Datum aus seit, ohne interne Begriffe
   assert.doesNotMatch(klartextFuer('nachlauf', 'verzug', { seit: null }), /undefined|null/);
   // Jede Karte der Liste traegt einen Klartext.
   const privat = tmp();
-  schreibeNachlauf(privat, ['verzug', 'termin', 'ab-fehlt', 'ab-abweichung'].map((a, i) => eintrag(a, String(2000 + i))), { jetzt: JETZT, belege: true });
-  for (const v of offeneFreigaben(privat, JETZT, { quellen: QUELLEN_MITARBEITER }).offen) assert.ok(v.klartext && !/verzug|ab-fehlt|nachlauf/i.test(v.klartext), v.art);
+  schreibeNachlauf(privat, ['verzug', 'termin', 'ab-fehlt', 'ohne-mail', 'ab-abweichung'].map((a, i) => eintrag(a, String(2000 + i))), { jetzt: JETZT, belege: true });
+  for (const v of offeneFreigaben(privat, JETZT, { quellen: QUELLEN_MITARBEITER }).offen) assert.ok(v.klartext && !/verzug|ab-fehlt|ohne-mail|nachlauf/i.test(v.klartext), v.art);
 });

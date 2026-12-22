@@ -175,8 +175,14 @@
               {%- endcomment -%}
               <span class="tp-fa__bild" data-tp-fa-bild aria-hidden="true">
                 {%- if tp_fa_bild != blank -%}
+                  {%- comment -%}
+                    Kachel 56 px (Ausloeser 48 px). srcset statt fester 160 px: Desktop
+                    (1x) laedt 56 px, Retina 112 px, nur 3x bleibt bei 160 px wie bisher.
+                  {%- endcomment -%}
                   <img
                     src="{{ tp_fa_bild | image_url: width: 160 }}"
+                    srcset="{{ tp_fa_bild | image_url: width: 56 }} 56w, {{ tp_fa_bild | image_url: width: 112 }} 112w, {{ tp_fa_bild | image_url: width: 160 }} 160w"
+                    sizes="56px"
                     alt=""
                     width="64"
                     height="64"

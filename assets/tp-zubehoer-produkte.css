@@ -153,6 +153,68 @@
   border-radius: 0;
 }
 
+/* Flache Karte am Handy (Benutzer 2026-12-22): Die Sonderposten standen mit 501 px
+   je Karte ueber der Liste, deren Karten nur rund 200 px hoch sind. Gleicher Aufbau
+   wie dort (snippets/tp-kartenraster, 2026-12-11): Bild 132 px quadratisch links,
+   Angaben rechts, Plakette als Band unten im Bild. Beide Stellen gleich halten. */
+@media screen and (max-width: 749px) {
+  .tp-zubehoer-produkte--teppich-gruppe .product-card__content,
+  .tp-zubehoer-produkte--teppich-gruppe .product-card__content:hover {
+    --tp-karte-bild: 132px;
+    display: grid;
+    grid-template-columns: var(--tp-karte-bild) minmax(0, 1fr);
+    column-gap: 12px;
+    row-gap: 0;
+    align-content: start;
+    padding: 12px var(--tp-karte-innen) 12px 0;
+  }
+
+  .tp-zubehoer-produkte--teppich-gruppe .product-card__content > .card-gallery {
+    grid-column: 1;
+    grid-row: 1 / span 16;
+    align-self: start;
+    width: var(--tp-karte-bild);
+    margin: -12px 0;
+  }
+
+  .tp-zubehoer-produkte--teppich-gruppe .product-card__content > *:not(.card-gallery, .tp-merken-karte),
+  .tp-zubehoer-produkte--teppich-gruppe .product-card__content > a.contents > * {
+    grid-column: 2;
+    min-width: 0;
+  }
+
+  /* Platz fuer das Herz rechts oben (44 px) */
+  .tp-zubehoer-produkte--teppich-gruppe .product-card__content:has(> .tp-merken-karte) > :is(.tp-card-title__linie, a.contents),
+  .tp-zubehoer-produkte--teppich-gruppe .product-card__content:has(> .tp-merken-karte) > a.contents > * {
+    padding-inline-end: 40px;
+  }
+
+  /* Herz in die Ecke: mit 8 px Abstand lag es auf dem Ende der Eigenschaften-
+     Zeile ("5 mm Flor"), sobald der Titel nur eine Zeile hat. */
+  .tp-zubehoer-produkte--teppich-gruppe .product-card__content > .tp-merken-karte {
+    top: 1px;
+    right: 1px;
+  }
+
+  .tp-zubehoer-produkte--teppich-gruppe .card-gallery .product-badges--top-right {
+    top: 6px;
+    right: auto;
+    left: 4px;
+  }
+
+  .tp-zubehoer-produkte--teppich-gruppe .card-gallery .tp-auslauf-plakette-ort {
+    inset: auto 0 0;
+  }
+
+  .tp-zubehoer-produkte--teppich-gruppe .card-gallery .tp-auslauf-plakette {
+    display: flex;
+    justify-content: center;
+    padding-inline: 4px;
+    border-width: 1px 0 0;
+    border-radius: 0;
+  }
+}
+
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .tp-zubehoer-produkte .card-gallery .product-media__image {
     transition: transform var(--tp-dauer-3, 320ms) var(--tp-kurve, cubic-bezier(0.2, 0.6, 0.2, 1));

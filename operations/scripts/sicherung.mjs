@@ -76,6 +76,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   'ausschreibungen/bietermappe/eckdaten.json',
   // Privates Notizbuch und Laden-Notizen des Sekretaer-Bots (notizbuch.mjs): nur hier, nicht wiederherstellbar.
   'sekretaer/notizen/notizbuch.json', 'sekretaer/laden.json',
+  // Ladenpost: Notizen und Staende je Kunde, Sendekennungen gegen Doppelversand, Signatur - nur hier.
+  'ladenpost-vorgaenge.json', 'ladenpost-gesendet.json', 'ladenpost-signatur.txt',
   // Welche Bestellung schon ins GEL-Portal ging (gel-portal.mjs): ohne sie wuerde jede Sendung ein zweites Mal importiert.
   'sekretaer/gel-portal.json', 'sekretaer/gel-portal-konfig.json',
   // Sendungswaechter: was schon gemeldet ist (sonst ginge nach einer Wiederherstellung alles noch einmal raus).
@@ -164,6 +166,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   'protokoll.jsonl',
   // Auslauf-Pruefung: letzter Stand samt der beim Lieferanten neu gesehenen Artikel.
   'auslauf/status.json',
+  // Ratgeber-Abgleich: Rollback-Dateien - der einzige Abzug des ueberschriebenen Artikelstands im Shop.
+  'ratgeber-abgleich',
   // Monatslauf Google-Bewertung: ohne Stand bliebe ein ausgefallener Dienst nach einer Wiederherstellung unbemerkt.
   'google-bewertung/status.json',
   // Google-Bewertungen beantworten (w-461): Protokoll jeder geposteten Antwort, offene Entwuerfe, Stand, Namensliste.

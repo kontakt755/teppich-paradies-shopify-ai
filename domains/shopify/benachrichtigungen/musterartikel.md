@@ -73,7 +73,8 @@ unveraendert. Code: `assignSampleVariants`, `isSelectable`,
 
 ### Ganze Kollektion ohne Muster (ab 2026-11-06)
 
-Bei der Sperre der einen Farbe bleibt es nicht mehr: Gibt es fuer eine Farbe kein
+Bei Teppichboden wird seit 2026-12-03 nur die betroffene Farbe gesperrt, die Linie
+bleibt. Fuer uebrige Kollektionen gilt: Gibt es fuer eine Farbe kein
 Muster, wird die ganze Kollektion herausgenommen - Tag `ohne-muster` an jedem
 Warenprodukt, jedes Musterprodukt von UNLISTED auf DRAFT. Teppichfliesen,
 Teppichplanken und Sauberlauf-Fliesen haben gar keinen Musterservice und bekommen

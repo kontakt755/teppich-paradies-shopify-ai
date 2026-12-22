@@ -1,0 +1,87 @@
+/* Ansicht "Ladenpost" (ansichten/post.mjs, #/post). Nur Tokens aus app.css. Kiosk-Regeln: laden.css (body.nur-laden).
+   Breit: vier Spalten, jede rollt fuer sich. Schmal (Handy): entweder Ordner und Liste oder die offene Mail. */
+.post-seitenkopf { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.post-suche { display: flex; flex-wrap: wrap; flex: 1 1 280px; gap: 8px; max-width: 620px; }
+.post-suche input { flex: 1 1 180px; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.post-raster { display: grid; grid-template-columns: 210px minmax(250px, 330px) minmax(0, 1fr) 310px; height: calc(100vh - 130px); min-height: 420px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.post-spalte { min-width: 0; overflow-y: auto; padding: 14px; overflow-wrap: anywhere; }
+.post-spalte + .post-spalte { border-left: 1px solid var(--line); }
+.post-ordner { background: var(--surface-2); }
+.post-spalte.post-ordner, .post-spalte.post-mails { padding: 8px; }
+.post-liste { list-style: none; margin: 0; padding: 0; }
+button.post-ordner, .post-zeile { width: 100%; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+button.post-ordner { display: flex; justify-content: space-between; gap: 8px; min-height: 40px; align-items: center; padding: 6px 10px; }
+.post-zeile { display: grid; gap: 2px; padding: 10px; }
+button.post-ordner:hover, .post-zeile:hover { background: var(--surface-2); }
+.post-spalte.post-ordner button.post-ordner:hover { background: var(--surface); }
+button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--accent-soft); }
+/* Unterordner ("06 Warten/Lieferung"): eingerueckt nur mit dem eigenen Namen. */
+.post-unter { padding-left: 14px; }
+.post-zahl { flex: none; white-space: nowrap; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.post-zahl.post-neu { color: var(--text); font-weight: 700; }
+.post-kopf { display: flex; justify-content: space-between; gap: 8px; }
+.post-kopf time { flex: none; color: var(--text-2); font-size: var(--tp-fs-sm); }
+.post-name, .post-betreff { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.post-betreff, .post-marken { color: var(--text-2); }
+.post-marken { font-size: var(--tp-fs-sm); }
+.post-ungelesen .post-name, .post-ungelesen .post-betreff { color: var(--text); font-weight: 700; }
+.post-mehr { width: 100%; min-height: 44px; margin-top: 8px; }
+.post-hinweis { padding: 10px; color: var(--text-2); }
+.post-lesen { padding: 18px 22px; }
+.post-titel { font-size: var(--tp-fs-lg); line-height: 1.3; }
+.post-von { margin: 8px 0 14px; }
+.post-dateien { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.post-text { max-width: 72ch; white-space: pre-wrap; line-height: 1.55; }
+.post-alt { margin-top: 18px; }
+.post-alt > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--text-2); font-weight: 600; }
+.post-alt .post-text { color: var(--text-2); }
+.post-fuss { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--line); }
+.post-kunde h3 { margin: 18px 0 6px; font-size: 1rem; }
+.post-tel { margin-top: 6px; font-weight: 650; }
+.post-bestellung { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--line); }
+.post-offen { color: var(--warn); font-weight: 600; }
+.post-verlauf { list-style: none; margin: 0; padding: 0; }
+.post-verlauf li { position: relative; margin-left: 5px; padding: 0 0 12px 16px; border-left: 2px solid var(--line); }
+.post-verlauf li:last-child { border-color: transparent; }
+.post-verlauf li::before { content: ""; position: absolute; left: -6px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--line-strong); }
+.post-verlauf .post-v-aus::before, .post-verlauf .post-v-haupt::before { background: var(--accent); }
+.post-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
+.post-zurueck { display: none; min-height: 44px; margin-bottom: 12px; }
+@media (max-width: 1250px) {
+  .post-raster { grid-template-columns: 180px minmax(220px, 280px) minmax(0, 1fr); height: auto; overflow: visible; }
+  .post-spalte { overflow: visible; }
+  .post-spalte.post-kunde { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
+}
+@media (max-width: 860px) {
+  .post-raster { display: block; }
+  .post-spalte + .post-spalte { border-left: 0; border-top: 1px solid var(--line); }
+  .post-raster:not(.post-offen-mail) .post-lesen, .post-raster:not(.post-offen-mail) .post-kunde, .post-offen-mail .post-spalte.post-ordner, .post-offen-mail .post-mails { display: none; }
+  .post-zurueck { display: inline-flex; align-items: center; }
+  .post-spalte.post-ordner { max-height: 220px; overflow-y: auto; }
+}
+/* Stufe 2 und 3: Arbeitsliste, Stand beim Kunden, Schreibfenster. */
+.post-gruppe { margin: 10px 10px 4px; font-size: var(--tp-fs-sm); color: var(--text-2); }
+.post-wer { display: inline-flex; align-items: center; gap: 8px; }
+.post-wer select, .post-leiste select, .post-feld input, .post-feld textarea, .post-notiz textarea, .post-knoepfe input[type=date] { min-height: 40px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.post-leiste, .post-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.post-leiste { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.post-leiste select { max-width: 100%; }
+.post-angefangen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.post-stand { margin: 14px 0; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.post-standzeile { font-weight: 700; }
+.post-stand .post-knoepfe { margin-top: 8px; }
+.post-notiz { display: grid; gap: 4px; margin-top: 10px; }
+.post-notiz textarea { width: 100%; resize: vertical; }
+.post-brief { display: grid; gap: 12px; margin-bottom: 22px; padding-bottom: 18px; border-bottom: 1px solid var(--line-strong); }
+.post-feld { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px; }
+.post-textfeld { align-items: start; }
+.post-feld textarea { width: 100%; min-height: 200px; line-height: 1.55; resize: vertical; }
+.post-ki { display: grid; gap: 8px; padding: 12px; border-radius: 8px; background: var(--surface-2); }
+.post-ki .btn { justify-self: start; }
+.post-anlagen { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; }
+.post-brief .post-dateien { align-items: center; margin: 0; }
+.post-datei { padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.post-dateiwahl { position: relative; }
+.post-dateiwahl input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.post-dateiwahl:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 860px) { .post-feld { grid-template-columns: 1fr; gap: 4px; } }

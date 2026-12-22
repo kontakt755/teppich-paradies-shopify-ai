@@ -28,6 +28,10 @@ Wörter ohne HTML gezählt. PRUEFEN-Marken gesamt: 0.
 ## Regel für den Ausbau
 
 - **Eine Aussage kommt erst zurück in den Artikel, wenn das Verlegeteam sie bestätigt hat.**
+- Ausnahme (Inhaber 2026-12-22): Vorsichtig formulierte Aussagen („nur wenn die
+  Pflegeanleitung es erlaubt“) darf der Inhaber allein freigeben. Beim Verlegeteam bleiben
+  Sprühextraktion mit Leihgerät (5.24), Hausmittel bei Druckstellen (5.26), Neugeruch (5.28)
+  und Teppichboden auf Laminat oder Parkett (4.5, 4.8).
 - Bestätigte Aussagen ohne Marke einfügen; die `kurzantwort` in der JSON-Datei mit anpassen,
   wenn sich dadurch eine Kernaussage ändert.
 - `geprueft_von` und `stand` füllt der Inhaber erst nach einer tatsächlichen fachlichen Prüfung.
@@ -90,7 +94,7 @@ Entwurfstexte mit den Marken liegen in der Git-Historie dieses Ordners.
 - **3.6** Welche Nutzungsklasse empfehlen Sie mindestens für Flur/Treppe und für das Arbeitszimmer? Sind die Klassen bei allen Shop-Produkten in den technischen Daten gepflegt?
 - **3.7** Bestätigen Sie den Hinweis, dass melierte Töne im Eingangsbereich Schmutz besser kaschieren als helle oder dunkle Unifarben?
 
-> Stand 2026-10-02 (Recherche): **beantwortet** 3.2 (Wolle: keine alkalischen Reiniger, keine Dauernaesse – Vorwerk, Utopia), 3.4 (harte Rollen Typ H nach DIN EN 12529 auf Teppichboden, weiche Typ W fuer Hartboden – Baunetz Wissen), 3.5 (vollflaechig verkleben unter Stuhlrollen – Baunetz Wissen), 3.6 teilweise (Klasse 23 fuer intensiv genutzte Wohnbereiche wie Flur – Baunetz Wissen/EN 1307). **Bleibt offen:** 3.1, 3.3, 3.7 (Erfahrungswerte des Hauses), 3.6 Pflege der Klassen im Shop, 3.4 Bodenschutzmatte (Quellen uneinheitlich).
+> Stand 2026-10-02 (Recherche): **beantwortet** 3.2 (Wolle: keine alkalischen Reiniger, keine Dauernaesse – Herstellerangabe, Verbraucherportal), 3.4 (harte Rollen Typ H nach DIN EN 12529 auf Teppichboden, weiche Typ W fuer Hartboden – Fachlexikon), 3.5 (vollflaechig verkleben unter Stuhlrollen – Fachlexikon), 3.6 teilweise (Klasse 23 fuer intensiv genutzte Wohnbereiche wie Flur – Fachlexikon/EN 1307). **Bleibt offen:** 3.1, 3.3, 3.7 (Erfahrungswerte des Hauses), 3.6 Pflege der Klassen im Shop, 3.4 Bodenschutzmatte (Quellen uneinheitlich).
 
 ### 4. Teppichboden verlegen: lose, fixiert oder vollflächig verklebt?
 
@@ -145,4 +149,4 @@ Entwurfstexte mit den Marken liegen in der Git-Historie dieses Ordners.
 - **5.28** Wie formulieren Sie den Hinweis zum Neugeruch gegenüber Kunden, und welchen Zeitraum nennen Sie?
 - **5.29** Setzen Sie bei kleinen Schäden Flicken aus Reststücken ein, und soll der Ratgeber dazu raten, ein Reststück aufzubewahren?
 
-> Stand 2026-10-02 (Recherche): **beantwortet** 5.8 (Kuehlakku ergaenzt), 5.14 (Kaeltemethode Kaugummi), 5.15 (Wachs: Loeschpapier, lauwarmes Buegeleisen – Vorwerk, toom), 5.16 (Schlamm trocknen lassen, dann saugen), 5.12/5.13/5.17/5.18 (kein Hausmittel genannt, Fleckentferner mit Test an verdeckter Stelle – Quellen uneinheitlich), 5.22 (Wolle: keine alkalischen Mittel, wenig Naesse – Vorwerk, Utopia). **Bleibt offen:** 5.25 (Angebot Grundreinigung) und alle Fragen nach Hauserfahrung (5.1–5.7, 5.9–5.11, 5.19–5.21, 5.23, 5.24, 5.26–5.29) – keine zwei uebereinstimmenden seriösen Quellen gefunden bzw. Shop-Entscheidung.
+> Stand 2026-10-02 (Recherche): **beantwortet** 5.8 (Kuehlakku ergaenzt), 5.14 (Kaeltemethode Kaugummi), 5.15 (Wachs: Loeschpapier, lauwarmes Buegeleisen – Herstellerangabe, Ratgeber eines Baumarkts), 5.16 (Schlamm trocknen lassen, dann saugen), 5.12/5.13/5.17/5.18 (kein Hausmittel genannt, Fleckentferner mit Test an verdeckter Stelle – Quellen uneinheitlich), 5.22 (Wolle: keine alkalischen Mittel, wenig Naesse – Herstellerangabe, Verbraucherportal). **Bleibt offen:** 5.25 (Angebot Grundreinigung) und alle Fragen nach Hauserfahrung (5.1–5.7, 5.9–5.11, 5.19–5.21, 5.23, 5.24, 5.26–5.29) – keine zwei uebereinstimmenden seriösen Quellen gefunden bzw. Shop-Entscheidung.

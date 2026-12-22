@@ -179,10 +179,12 @@ Gilt seit 2026-11-06 (Aufgabe #1966). Nicht jede Ware bekommt ein Musterprodukt:
   Musterprodukt wird **nicht** angelegt. Ausgenommen sind Restposten (Tag `sonderposten`): sie
   liegen bei uns, ihr Muster schneiden wir selbst. Kommt ein Lieferant dazu, der dort Muster
   abgibt, wird die Regel hier und in `operations/lib/import-pruefung.mjs` geändert.
-- **Gibt es für eine Farbe einer Kollektion kein Muster, hat die ganze Kollektion keinen
+- **Teppichboden: Bei einer Muster-Absage nur die betroffene Farbe sperren** (Dashboard-Mustersperre),
+  die Linie bleibt mit ihren übrigen Mustern im Shop (Benutzer 2026-12-03, löst dort die folgende Regel ab).
+- **Übrige Kollektionen: Gibt es für eine Farbe kein Muster, hat die ganze Kollektion keinen
   Musterservice.** Liefert der Lieferant eine Farbe nicht als Muster (Absage, „nur in Format“,
   Meldung aus der Packstation), wird nicht nur diese Farbe gesperrt: Jedes Warenprodukt der
-  Kollektion – Teppichboden, Teppich nach Maß und alle weiteren – bekommt den Tag `ohne-muster`,
+  Kollektion bekommt den Tag `ohne-muster`,
   und jedes zugehörige Musterprodukt geht von UNLISTED auf DRAFT. Steht das beim Import schon
   fest, wird die Kollektion gleich ohne Musterprodukt angelegt.
 
