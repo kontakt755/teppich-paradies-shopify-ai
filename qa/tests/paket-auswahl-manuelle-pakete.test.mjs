@@ -184,11 +184,23 @@ test('Leeres Feld: Paket-Knoepfe schreiben keine erfundene Flaeche, kein Hinweis
   assert.equal(r.pakete, '1');
 });
 
-test('Feld 0 fuehrt in den Ein-Paket-Ruhezustand ohne Hinweis', () => {
+test('Feld 0 wird abgelehnt: kein Kauf, Paket-Knopf schreibt die letzte Flaeche zurueck', async () => {
+  const r = rechner();
+  r.tippe('18');
+  r.tippe('0');
+  assert.equal(r.feld, '0', 'Eingabe bleibt mit Meldung stehen');
+  assert.equal(r.pakete, '10', 'Anzeige bleibt beim zuletzt gueltigen Stand');
+  assert.equal(await r.kaufen(), undefined, 'kein Warenkorb-Aufruf');
+  r.minus();
+  assert.equal(r.feld, '18,00');
+  assert.equal(r.pakete, '9');
+});
+
+test('leeres Feld fuehrt in den Ein-Paket-Ruhezustand ohne Hinweis', () => {
   const r = rechner();
   r.tippe('18');
   r.minus();
-  r.tippe('0');
+  r.tippe('');
   assert.equal(r.feld, '');
   assert.equal(r.pakete, '1');
   assert.equal(r.hinweisSichtbar, false);
