@@ -203,6 +203,10 @@
   .price-with-unit .tp-ab-preis__lieferzeit { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: var(--tp-fs-sm); font-weight: 600; color: #1d6b47; }
   .price-with-unit .tp-ab-preis__lieferzeit svg { flex-shrink: 0; }
 
+  /* Teppich nach Mass: Preis und Bezug in einer Zeile, Lieferzeit darunter (2026-12-22) */
+  .price-with-unit[data-tp-mass-startpreis] .tp-ab-preis { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+  .price-with-unit[data-tp-mass-startpreis] .tp-ab-preis__lieferzeit { flex-basis: 100%; margin-top: 2px; font-weight: 500; }
+
   .price-with-unit__current {
     font-size: var(--tp-fs-lg);
     font-weight: 700;

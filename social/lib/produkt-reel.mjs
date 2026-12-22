@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { bildSchluessel } from './doppelungen.mjs';
+import { bildSchluessel, szenenSchluessel } from './doppelungen.mjs';
 import { autoFreigabeMoeglich, pruefe } from './freigabe.mjs';
 import { BETRIEB } from './konfig.mjs';
 import { medienDir, privatDir, REPO, socialDir } from './pfade.mjs';
@@ -403,7 +403,7 @@ export async function reelVorschau(auftrag, { holen = globalThis.fetch, werkzeug
  * weicher ist als das Standbild (dann bleiben Video und Pruefblatt zum Ansehen liegen).
  */
 export async function erstelleProduktReel(db, { auftrag, text, plattformen = PLATTFORMEN, von = 'redaktion' }, {
-  holen = globalThis.fetch, werkzeug = rufeWerkzeug, bildrechte = null, dir = socialDir(), env = process.env, jetzt = new Date(), pauseMs = 800,
+  holen = globalThis.fetch, werkzeug = rufeWerkzeug, szene = null, bildrechte = null, dir = socialDir(), env = process.env, jetzt = new Date(), pauseMs = 800,
 } = {}) {
   const fehler = pruefeAuftrag(auftrag);
   if (fehler.length) throw new ReelFehler(`Auftrag unvollständig: ${fehler.join(' · ')}`);
@@ -449,11 +449,13 @@ export async function erstelleProduktReel(db, { auftrag, text, plattformen = PLA
     art: 'bild', rolle: 'raum', url: bild.src, pfad: rel(fertig.standbild),
     beschriftung: bild.alt, pruefung: 'ok', datenschutz: 'ok', reihenfolge: 0,
   });
+  // Auch ein Produkt-Reel zeigt ein Zimmer des Herstellers - ohne Schluessel saehe die Motivsperre es nicht.
+  const motiv = szene ? szenenSchluessel(szene(fertig.standbild)) : null;
   const id = db.beitragAnlegen({
     inhalt_id: inhaltId, format: 'reel', plattformen: plattformen.filter(p => PLATTFORMEN.includes(p)), vorlage: 'reel_zoom',
     text: beitragText, hashtags: tags.join(' '),
     medien: [
-      { pfad: rel(fertig.aus), art: 'video', vorlage: 'reel_zoom', quellen: [mediumId] },
+      { pfad: rel(fertig.aus), art: 'video', vorlage: 'reel_zoom', quellen: [mediumId], ...(motiv ? { szene: motiv } : {}) },
       // Wird nie veroeffentlicht - steht in der Zentrale neben dem Video, damit man die Schaerfe sieht.
       { pfad: rel(fertig.pruefblatt), art: 'pruefung', vorlage: 'pruefblatt', quellen: [] },
     ],

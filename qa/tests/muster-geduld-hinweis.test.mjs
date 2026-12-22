@@ -83,7 +83,7 @@ test('Eingebunden unter dem Muster-Knopf (beide Zweige) und auf der Musterseite'
   assert.ok(aufruf > 0, 'Aufruf im Muster-Knopf fehlt');
   // nach dem Link und ausserhalb von "if tp_mc_anfrage", damit auch die Musteranfrage ihn zeigt
   assert.ok(aufruf > block.indexOf('</a>'), 'Hinweis steht nicht unter dem Knopf');
-  assert.ok(aufruf < block.indexOf("{% if product.template_suffix == 'einfassung' %}"));
+  assert.ok(aufruf < block.indexOf('<style>'), 'Hinweis gehoert in den Musterbereich');
   // Rollenware (Teppichboden, Rollenvinyl): dort ist tp-muster-cta abgeschaltet, der Knopf sitzt im Rechner
   const rechner = (read('blocks/tp-rollware-rechner.liquid') + '\n' + read('assets/tp-rollware-rechner.js'));
   const rcKnopf = rechner.indexOf('<a class="tp-rwc-muster"');

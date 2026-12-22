@@ -81,7 +81,7 @@ hängen aber an Kern-Mechanik (Ereignisse, Farbschemata, Kern-Snippets).
 
 1. Hersteller-Commits `45c7db5` (3.5.1) und Ziel-Commit holen und V1 bauen: ohne Werkzeug bleibt jede Zahl hier eine Schätzung.
 2. Eigene Dateien, die Kern-Ereignisse hören oder senden (heute 31 Dateien), per `grep -rln "cart:update\|variant:update\|discount:update" assets blocks snippets sections` listen und als Checkliste für V2 verwenden.
-3. Entscheidungen E2 (Ziel: neueste 4.x) und E4–E7 vor dem 04.01.2027 klären; E1 und E3 sind entschieden.
+3. Entscheidungen E1–E7 sind gefallen (22.12.2026), siehe `horizon-migration.md`, Abschnitt „Entschieden am 22.12.2026“.
 
 ## Ungeprüft
 

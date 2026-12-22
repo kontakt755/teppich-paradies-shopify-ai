@@ -1,0 +1,34 @@
+{%- doc -%}
+  Reihenfolge der Galerie bei Teppichen nach Mass (Vorlage einfassung) als
+  Medien-IDs mit Komma: Startbild (fertiger Teppich), Materialfoto der gewaehlten
+  Farbe, uebrige Bilder in ihrer Folge, Kantenskizzen und Kantenvergleich zuletzt.
+  Andere Vorlagen: keine Ausgabe, dann bleibt die Galerie, wie sie ist.
+
+  @param {object} product - Produkt der Galerie
+  @param {object} medien - bereits gefilterte Medien der Galerie
+  @param {number} start_id - Medien-ID des ersten Bilds
+  @param {number} material_id - Medien-ID des Variantenbilds (Materialfoto) oder 0
+{%- enddoc -%}
+{%- liquid
+  if product.template_suffix == 'einfassung' and start_id > 0
+    echo start_id
+    if material_id > 0 and material_id != start_id
+      echo ','
+      echo material_id
+    endif
+    assign tgf_kanten = ''
+    for tgf_m in medien
+      if tgf_m.id == start_id or tgf_m.id == material_id
+        continue
+      endif
+      assign tgf_anfang = tgf_m.alt | append: '' | slice: 0, 5
+      if tgf_anfang == 'Kante'
+        assign tgf_kanten = tgf_kanten | append: ',' | append: tgf_m.id
+      else
+        echo ','
+        echo tgf_m.id
+      endif
+    endfor
+    echo tgf_kanten
+  endif
+-%}

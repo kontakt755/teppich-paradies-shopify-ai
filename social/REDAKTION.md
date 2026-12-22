@@ -51,12 +51,24 @@ haben (Lieferscheine, Selfies, Werkzeug), mit `--aussortieren` herausnehmen.
 
 Nicht aus allem wird ein Beitrag. Verwerfen (`inhalt <id> --verwerfen`), wenn
 die Bilder nichts zeigen, was jemanden interessiert, oder wenn dasselbe Thema
-gerade erst lief. Ziel sind sechs Beiträge (Montag bis Samstag) und zwölf
-Storys je Woche – ein voller Vorrat für zwei Wochen genügt. Wie voll die Wochen
+gerade erst lief. Ziel sind **drei Beiträge (möglichst Reels) und fünf Storys je
+Woche** (Benutzer 22.12.2026: weniger, dafür besser) – ein voller Vorrat für zwei
+Wochen genügt. Wie voll die Wochen
 schon sind, steht in `npm run -s social -- status` (Beiträge und Storys je
 Kalenderwoche) – erst nachsehen, dann Entwürfe bauen. Was gesichtet ist
 und eine Einwilligung hat, gibt das System selbst frei (SOCIAL_AUTO_FREIGABE=2):
 Ein Entwurf muss deshalb so gut sein, dass er ohne weiteren Blick hinaus kann.
+
+**Reihenfolge der Themen** (Benutzer 22.12.2026):
+
+1. Eigene Baustellen – zuerst solche mit Vorher-Bild, Arbeit und Ergebnis, am
+   liebsten als Reel mit den Videos der Monteure (3a).
+2. Raumpreis (3e), höchstens einer je Woche.
+3. Frage an die Follower (Vorlage `frage`), höchstens eine Story je Woche.
+4. Produkte aus dem Shop – nur, was die Woche noch braucht.
+
+Reels erreichen Leute, die uns noch nicht folgen (24.11.–22.12.: 204 fremde
+Konten), Storys fast nur die eigenen Follower (1 fremdes Konto).
 
 **Rohbau ohne Ergebnis aussortieren** (Inhaberentscheidung 01.10.2026): Bilder,
 auf denen nur Beton, Estrich, Spachtelmasse oder ein leerer Rohbau zu sehen ist,
@@ -130,12 +142,38 @@ Wenn nicht: `verwerfen <beitragId>` und neu bauen.
 
 Zu jeder Baustelle zusätzlich prüfen:
 
-- **Story** (`--format story`) – fast immer sinnvoll, mit dem stärksten Bild.
-- **Reel** – wenn `reelMoeglich: true` (vorher, Arbeit, nachher vorhanden):
+- **Story** (`--format story`) – mit dem stärksten Bild. Gibt es Vorher und Nachher,
+  baut die Werkstatt von selbst beide übereinander mit einer Schlagzeile auf der
+  Naht; „Alter Boden raus, neuer Boden rein“ nur, wenn `taetigkeit` „Altbelag
+  entfernt“ enthält.
+- **Reel** – wenn `reelMoeglich: true` (vorher, Arbeit, nachher vorhanden oder
+  mindestens zwei gesichtete Videos und ein Ergebnisfoto):
   `entwurf <inhaltId> --format reel --text-datei <pfad>`. Die Werkstatt setzt die
   Bilder in die Reihenfolge vorher → Arbeit → nachher (höchstens acht, je 2,4 s),
   ffmpeg schneidet sie zum Video. Das fertige `reel.mp4` einmal ansehen, etwa
   über Einzelbilder: `ffmpeg -ss 3 -i reel.mp4 -frames:v 1 /tmp/bild.jpg`.
+
+### 3a. Videos von der Baustelle
+
+Videos genauso sichten wie Fotos, aber **ganz ansehen** (Einzelbilder reichen nur
+bei den Clips von rund zwei Sekunden): Gesichter, Kennzeichen, Klingelschilder,
+Dokumente. Danach `sichtung <mediumId> --datenschutz ok --rolle arbeit|nachher|detail`.
+Ungesichtete Videos kommen in kein Reel. Der Ton fällt immer weg.
+
+`entwurf <inhaltId> --format reel` nimmt bis zu zwei Vorher-Fotos, zwei Clips von
+der Arbeit, drei vom Ergebnis und zum Schluss das beste Ergebnisfoto; das ist auch
+das Titelbild im Profil. Mit eigenem Bauplan geht jede Reihenfolge:
+
+```json
+{ "format": "reel", "folien": [
+  { "vorlage": "story_foto", "daten": { "bild": { "medium": 12 }, "titel": "Vorher" } },
+  { "vorlage": "clip", "daten": { "clip": { "medium": 31 }, "titel": "Bei der Arbeit", "zeile": "Designboden" } },
+  { "vorlage": "story_foto", "daten": { "bild": { "medium": 15 }, "marke": "Von uns verlegt", "markeRot": true, "titel": "Neuer Designboden" } }
+] }
+```
+
+Immer mit einem Foto des fertigen Bodens enden. Verwackelte Clips weglassen – drei
+gute sind besser als fünf.
 
 ### 3b. Angebote (Inhaberwunsch 02.10.2026)
 
@@ -158,7 +196,7 @@ Angebote gibt das System nie automatisch frei – sie warten auf den Inhaber.
 
 ### 3c. Produkt-Reels (Inhaberentscheidung 16.10.2026)
 
-Bis zu zwei je Woche, nicht am selben Tag wie ein anderes Produkt-Reel. Bewegung
+Höchstens eins je Woche (seit 22.12.2026, vorher zwei), nicht am selben Tag wie ein anderes Produkt-Reel. Bewegung
 nur durch einen langsamen Zoom auf einem scharfen Shop-Bild – KI-Videos verformen
 den Boden und sind verworfen. Kein KI-Hinweis im Bild.
 
@@ -232,6 +270,53 @@ bauen, nicht freigeben.
 - **Auslaufware** schlägt der Scout nicht vor. Ob sie später mit Hinweis beworben
   werden darf, entscheidet der Inhaber.
 
+- **Dasselbe Zimmer mit anderem Boden** gilt als dasselbe Motiv: Die Hersteller
+  zeigen mehrere Teppiche im selben Wohnzimmer (Aurelia, Azurella, Barena, Bordana,
+  neunmal in 30 Tagen). Der Entwurf merkt sich die obere Bildhälfte, der Planer
+  lässt 28 Tage Abstand.
+
+### 3e. Raumpreis (Benutzer 22.12.2026)
+
+Der Preis für einen ganzen Raum, lose verlegt, **so gerechnet wie das Angebot im
+Laden**: Zuschnitt mit 10 cm Zugabe, Material und Grobreinigung (MG-010) immer
+dabei, Verlege-Aktion ab 649 € nach den Lexware-Regeln. Nie selbst rechnen, immer
+der Befehl:
+
+```
+npm run -s social -- raumpreis --raum 4x5                        # welche Böden passen?
+npm run -s social -- raumpreis <handle> --raum 4x5 --zimmer Schlafzimmer
+```
+
+- Gezeigt wird immer der günstigste Weg. Liegt der Boden knapp unter 649 €, wird der
+  Zuschnitt verlängert, bis die Grenze erreicht ist – das kostet weniger als
+  Verlegung und Anfahrt einzeln. Ist der einzelne Weg günstiger, lehnt der Befehl ab:
+  größeren Raum oder anderen Boden nehmen, nicht umgehen.
+- `--zimmer` muss zum Raumbild passen (Bett im Bild = Schlafzimmer).
+- Nur Teppichboden und Vinyl von der Rolle, keine reduzierte Ware, kein Auslauf.
+  Vinyl von November bis März nicht: Bei Kälte wird es vorab angeliefert und diese
+  Fahrt berechnet.
+- Im Text und Bild nie „kostenlose Verlegung“ oder „alles inklusive“ – Altbelag,
+  Untergrund, Leisten und Fixierung kommen nach Bedarf dazu.
+- Raumpreise gibt immer ein Mensch frei. Direkt vor dem Posten rechnet der Publisher
+  neu; hat sich ein Preis geändert, geht der Beitrag zurück in die Freigabe.
+- **Preisstand:** Die Lexware-Preise stehen mit Datum in
+  `$TP_PRIVAT_DIR/social/lexware-preise.json`. Meldet der Befehl, der Stand sei zu
+  alt (35 Tage), die Artikel MG-010, FA-010, TB-080, PVC-010 und AK-010 über den
+  Lexware-Connector **nur lesen** und Preise samt `exportDate` dort eintragen. Geht
+  das nicht: kein Raumpreis, im Bericht nennen.
+
+### 3f. Frage an die Follower
+
+Story mit zwei Böden aus **einem** Anlass (zwei Dekore derselben Serie, damit die
+Prüfung vor dem Posten beide kennt), ohne Preis:
+
+```json
+{ "format": "story", "folien": [ { "vorlage": "frage", "daten": {
+  "titel": "Welcher Boden passt in Ihr Wohnzimmer?",
+  "antworten": [ { "bild": { "quelle": "https://cdn.shopify.com/…" }, "name": "Eiche Sandbraun" },
+                 { "bild": { "quelle": "https://cdn.shopify.com/…" }, "name": "Eiche Natur" } ] } } ] }
+```
+
 ### 4. Texte
 
 Die Stilregeln stehen in der Ausgabe von `offen --json` und sind verbindlich.
@@ -242,6 +327,7 @@ Das Wichtigste:
 - Sie-Form, kein Werbeton, keine Floskeln, höchstens ein Emoji.
 - Ort nur, wenn `ortBekannt` nicht `false` ist. Nie Straße oder Name.
 - Preise nur als Euro je Quadratmeter aus `preisJeEinheit` – im Zweifel weglassen.
+  Ein Preis für den ganzen Raum nur über den Befehl `raumpreis` (3e).
 - Farb- und Designzahlen nur aus `zahlenHeute`, nie aus der Beschreibung (3d).
 - Bei Produkten ein Fachdetail aus `beschreibung`, das beim Aussuchen hilft.
 - Hashtags und Link setzt das System selbst.

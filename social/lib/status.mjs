@@ -95,6 +95,7 @@ export const TYPEN = Object.freeze({
   raumidee: { label: 'Raumidee', gruppe: 'produkt' },
   produkt_reel: { label: 'Produkt-Reel', gruppe: 'produkt' },
   angebot: { label: 'Angebot', gruppe: 'angebot' },
+  raumpreis: { label: 'Raumpreis', gruppe: 'angebot' },
   tipp: { label: 'Tipp / Bodenwissen', gruppe: 'wissen' },
   laden: { label: 'Laden & Team', gruppe: 'betrieb' },
 });

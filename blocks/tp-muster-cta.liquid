@@ -140,16 +140,6 @@
     {%- endif -%}
     {%- comment -%} Geduld-Hinweis, voruebergehend und abschaltbar (TP Versand, snippets/tp-muster-hinweis) {%- endcomment -%}
     {%- render 'tp-muster-hinweis', kontext: 'produkt' -%}
-    {% if product.template_suffix == 'einfassung' %}
-      {%- comment -%}
-        Teppich nach Mass hat keinen Lieferkasten im Kaufbereich: Abholung und
-        Zahlarten stehen hier als Haekchen, darunter Anrufen/WhatsApp als
-        Knoepfe (Inhaber 2026-12-06, wie bei Rollenware; vorher "Fragen zu
-        Ihrem Mass? Beratung: ..." als Textzeile).
-      {%- endcomment -%}
-      <ul class="tp-haken" role="list">{%- render 'tp-zahlung-abholung', kontext: 'liste' -%}</ul>
-      {%- render 'tp-kontakt-knoepfe', product: product -%}
-    {% endif %}
   </div>
 
   <style>

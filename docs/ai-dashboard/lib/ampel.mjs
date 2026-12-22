@@ -72,10 +72,11 @@ export function warteStufe(tage, schwellen = WARTESCHWELLEN) {
  * 'hier' (Status geliefert, gezaehlt ab geliefertAm), sonst null. Die Plakette nennt ihn (warteWort),
  * damit niemand "17 Tage" seit der Kundenbestellung mit 17 Tagen beim Lieferanten verwechselt.
  */
-export function warteAmpel(eintrag, { jetzt = Date.now(), schwellen = WARTESCHWELLEN, blockiert = false, gesperrt = false, lieferzeitWerktage = null } = {}) {
+export function warteAmpel(eintrag, { jetzt = Date.now(), schwellen = WARTESCHWELLEN, blockiert = false, gesperrt = false, lieferzeitWerktage = null, art = null } = {}) {
   const status = eintrag?.status || null;
   // Uebliche Lieferzeit des Lieferanten (Stammdaten) nur fuer das Warten beim Lieferanten - was bei uns liegt, zaehlt wie bisher.
-  const eigene = status === 'bestellt' ? schwellenFuerLieferzeit(lieferzeitWerktage) : null;
+  // Die Lieferzeit gilt nur fuer Ware (Inhaber 22.12.2026): Muster bleiben bei 7/14 Tagen (WARTESCHWELLEN).
+  const eigene = status === 'bestellt' && art !== 'muster' ? schwellenFuerLieferzeit(lieferzeitWerktage) : null;
   if (eigene) schwellen = eigene;
   const bezug = status === 'bestellt' ? 'lieferant' : status === 'geliefert' ? 'hier' : null;
   const termin = status === 'bestellt' && typeof eintrag?.beschaffung?.liefertermin === 'string' ? eintrag.beschaffung.liefertermin : null;

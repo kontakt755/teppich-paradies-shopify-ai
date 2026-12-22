@@ -103,7 +103,7 @@ umgefärbte Raumbilder nur nach Abgleich mit dem echten Musterfoto und nie ohne 
 | **Output** | Terminvorschlag je Entwurf (sichtbar in der Freigabe als „Geplant: …"). |
 | **Trigger** | nach jedem neuen Entwurf und im täglichen Grundlauf. |
 | **Schnittstellen** | nur die Datenbank. |
-| **Regeln** | Raster: Dienstag und Donnerstag 18:00, Samstag 10:30; Montag und Freitag nur bei vollem Vorrat. Höchstens fünf Beiträge und ein Angebot je Woche, ein Beitrag je Tag. Nie zweimal hintereinander dieselbe Themengruppe (Handwerk, Produkt, Angebot, Wissen). Frisches von der Baustelle zuerst, Befristetes vor Zeitlosem. Storys haben ein eigenes, häufigeres Raster (Mo–Fr 12:00, Sa 9:30). Der Lernstand verschiebt die Reihenfolge um höchstens ±25 %. |
+| **Regeln** | Raster: Dienstag und Donnerstag 18:00, Samstag 10:30 (22.12.2026: weniger, dafür besser). Höchstens drei Beiträge und ein Angebot je Woche, ein Beitrag je Tag. Nie zweimal hintereinander dieselbe Themengruppe (Handwerk, Produkt, Angebot, Wissen), auch bei Storys. Frisches von der Baustelle und Reels zuerst, Befristetes vor Zeitlosem. Dasselbe Zimmer mit anderem Boden frühestens nach 28 Tagen. Storys Montag bis Freitag 12:00. Der Lernstand verschiebt die Reihenfolge um höchstens ±25 %. |
 | **Fehlerbehandlung** | Verstreicht ein Vorschlag ohne Freigabe, vergibt der nächste Lauf einen neuen. |
 | **Mensch nötig** | nein – der Termin ist bis zur Freigabe ein Vorschlag und dort änderbar. |
 

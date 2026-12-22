@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   BEREICHE, LABELS, JE_AUFRUF, bereichFuer, meterpreisCent, sollWert, planeAbgleich, rueckwegFuer,
   bauePakete, setzenAufruf, fehlerAus, argumente, ladeExport, definitionMutation, KEY, NAMESPACE,
-  laufOrdner, erwartung, vergleiche, main, nachAbzug, rabatteFuer, leseRabatte, zugangsUmgebung,
+  laufOrdner, erwartung, vergleiche, main, nachAbzug, rabatteFuer, leseRabatte, zugangsUmgebung, drosselWartezeitMs, mitDrosselRetry,
 } from '../../scripts/preisfilter-abgleich.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -319,4 +319,25 @@ test('Zugang: ohne eigene Zugangsdaten die .env.local des Dienst-Checkouts, TP_E
   assert.equal(zugangsUmgebung({ TP_DIENST_DIR: '/dienst' }, werkzeug({ SHOPIFY_ADMIN_TOKEN: 't' })).SHOPIFY_CLIENT_ID, undefined);
   // Tests (TP_ENV_LOCAL) greifen nie auf den echten Zugang zu
   assert.equal(hat(zugangsUmgebung({ TP_ENV_LOCAL: '/leer', TP_DIENST_DIR: '/dienst' }, werkzeug({}))), false);
+});
+
+test('Throttled: Wartezeit aus throttleStatus, genau ein neuer Versuch, andere Fehler sofort', async () => {
+  assert.equal(drosselWartezeitMs({ requestedQueryCost: 959, throttleStatus: { currentlyAvailable: 922, restoreRate: 100 } }), 1370);
+  assert.equal(drosselWartezeitMs(null), 15000, 'ohne Angabe von Shopify');
+  const gedrosselt = (kosten) => Object.assign(new Error('Shopify GraphQL: Throttled'), { kosten });
+  // Erst gedrosselt, dann gut: eine Wartezeit, zwei Aufrufe.
+  const gewartet = [];
+  let n = 0;
+  const r = await mitDrosselRetry(async () => { n += 1; if (n === 1) throw gedrosselt({ requestedQueryCost: 959, throttleStatus: { currentlyAvailable: 922, restoreRate: 100 } }); return 'ok'; }, { warten: async (ms) => { gewartet.push(ms); } });
+  assert.equal(r, 'ok');
+  assert.deepEqual(gewartet, [1370]);
+  assert.equal(n, 2);
+  // Bleibt es gedrosselt: nach dem einen Versuch gilt der Fehler (kein dritter Aufruf).
+  let m = 0;
+  await assert.rejects(mitDrosselRetry(async () => { m += 1; throw gedrosselt(null); }, { warten: async () => {} }), /Throttled/);
+  assert.equal(m, 2);
+  // Anderer Fehler: kein Neuversuch, keine Wartezeit.
+  let k = 0;
+  await assert.rejects(mitDrosselRetry(async () => { k += 1; throw new Error('Shopify GraphQL: Field x'); }, { warten: async () => { throw new Error('nicht warten'); } }), /Field x/);
+  assert.equal(k, 1);
 });

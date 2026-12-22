@@ -116,6 +116,7 @@
     {%- if block.settings.zeiten != blank -%}
       <p>{{ block.settings.zeiten | escape | newline_to_br }}</p>
     {%- endif -%}
+    {%- render 'tp-sondertage', ausgabe: 'hinweis' -%}
     {%- if block.settings.telefon != blank -%}
       <p><a href="tel:{{ block.settings.telefon | remove: ' ' | remove: '/' }}">{{ block.settings.telefon | escape }}</a></p>
     {%- endif -%}

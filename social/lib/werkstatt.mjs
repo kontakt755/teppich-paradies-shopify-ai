@@ -9,12 +9,13 @@
  */
 
 import path from 'node:path';
-import { bildSchluessel, mediumSchluessel, neueFarbeGezeigt, zahlenAmBautag, zahlenImText } from './doppelungen.mjs';
+import { bildSchluessel, mediumSchluessel, neueFarbeGezeigt, szenenSchluessel, zahlenAmBautag, zahlenImText } from './doppelungen.mjs';
 import { medienDir, medienPfad, socialDir } from './pfade.mjs';
 import { autoFreigabeMoeglich, pruefe } from './freigabe.mjs';
 import { INHALT_STATUS, PLATTFORMEN } from './status.mjs';
 import { grundtext, hashtags, pruefeText, shopLink } from './texte.mjs';
-import { baueReel, reelReihenfolge } from './reel.mjs';
+import { baueReel, clipsVon, reelReihenfolge, videoDauerMs } from './reel.mjs';
+import { euroText } from './raumpreis.mjs';
 import { RenderFehler } from './rendern.mjs';
 import { baue, dezenterFilter } from './vorlagen.mjs';
 import { BETRIEB } from './konfig.mjs';
@@ -49,12 +50,43 @@ function storyTitel(inhalt) {
   return [inhalt.bodenart || 'Neuer Boden', inhalt.raum ? `im ${inhalt.raum}` : null].filter(Boolean).join(' ');
 }
 
+/** Schlagzeile auf der Naht eines Vorher/Nachher-Bildes: nur, was angegeben ist. */
+function vorherNachherTitel(inhalt) {
+  return /Altbelag entfernt/.test(inhalt.taetigkeit ?? '') ? 'Alter Boden raus, neuer Boden rein' : storyTitel(inhalt);
+}
+
+/**
+ * Reel mit Bewegtbild: vorher (Foto) -> Arbeit -> fertig (Clips) -> das Ergebnis als Foto. Die Clips sind
+ * echte Aufnahmen von der Baustelle; das letzte Foto ist zugleich das Titelbild im Profil.
+ */
+function clipReelBauplan(inhalt, bilder, clips) {
+  const fotos = rolle => reelReihenfolge(bilder.filter(m => m.rolle === rolle));
+  const videos = rollen => reelReihenfolge(clips.filter(m => rollen.includes(m.rolle ?? 'arbeit')));
+  const ort = inhalt.daten?.ortBekannt === false ? null : inhalt.ort;
+  const zeile = [ort, inhalt.bodenart].filter(Boolean).join(' · ') || BETRIEB.shopKurz;
+  const foto = (m, titel) => ({ vorlage: 'story_foto', daten: { bild: ref(m), titel } });
+  const clip = (m, titel) => ({ vorlage: 'clip', daten: { clip: ref(m), titel, zeile } });
+  const ergebnis = fotos('nachher').at(-1);
+  return {
+    format: 'reel',
+    folien: [
+      ...fotos('vorher').slice(0, 2).map(m => foto(m, 'Vorher')),
+      ...videos(['arbeit']).slice(0, 2).map(m => clip(m, 'Bei der Arbeit')),
+      ...videos(['nachher', 'detail']).slice(0, 3).map(m => clip(m, m.rolle === 'detail' ? 'Im Detail' : 'Fertig verlegt')),
+      { vorlage: 'story_foto', daten: { bild: ref(ergebnis), marke: 'Von uns verlegt', markeRot: true, titel: storyTitel(inhalt), zeile: ort } },
+    ],
+  };
+}
+
 /**
  * Reel aus eigenen Fotos: Hochkant-Standbilder in der Reihenfolge vorher -> Arbeit -> nachher.
- * Das erste Bild traegt Titel und Ort, die folgenden nur ihre Rolle.
+ * Das erste Bild traegt Titel und Ort, die folgenden nur ihre Rolle. Gibt es gesichtete Videos,
+ * gehen sie vor (clipReelBauplan).
  */
 export function reelBauplan(inhalt, medien) {
   if (inhalt.quelle === 'shopify') throw new WerkstattFehler('Reels entstehen nur aus eigenen Fotos (Baustelle, Referenz, Laden)');
+  const clips = clipsVon(medien);
+  if (clips.length >= 2 && medien.some(m => brauchbar(m) && m.rolle === 'nachher')) return clipReelBauplan(inhalt, medien.filter(brauchbar), clips);
   const bilder = reelReihenfolge(medien.filter(brauchbar)).slice(0, 8);
   if (bilder.length < 3) throw new WerkstattFehler('Ein Reel braucht mindestens drei taugliche Bilder');
   const ort = inhalt.daten?.ortBekannt === false ? null : inhalt.ort;
@@ -125,6 +157,8 @@ export function standardBauplan(inhalt, medien, format = 'feed', zahlen = {}) {
 
   if (format === 'story') {
     const titel = storyTitel(inhalt);
+    const [davor, danach] = ['vorher', 'nachher'].map(rolle => sortiert.find(m => m.rolle === rolle));
+    if (davor && danach) return { format, folien: [{ vorlage: 'vorher_nachher', daten: { vorher: ref(davor), nachher: ref(danach), titel: vorherNachherTitel(inhalt), zeile: inhalt.daten?.ortBekannt === false || !inhalt.ort ? `Von uns verlegt` : `Von uns verlegt in ${inhalt.ort}` } }] };
     return { format, folien: [{ vorlage: 'story_foto', daten: { bild: ref(sortiert[0]), marke: 'Von uns verlegt', markeRot: true, titel, zeile: inhalt.daten?.ortBekannt === false ? null : inhalt.ort } }] };
   }
 
@@ -153,7 +187,7 @@ function loeseAuf(wert, medienNachId, inhalt, quellen, dir, bilder = new Set()) 
     if (m.datenschutz === 'bedenken') throw new WerkstattFehler(`Medium ${m.id} hat Datenschutz-Bedenken und darf nicht verwendet werden`);
     quellen.add(m.id);
     bilder.add(mediumSchluessel(m));
-    const { medium, ...rest } = wert;
+    const { medium, quelle: _fremd, ...rest } = wert;   // die Datei kommt immer vom gesichteten Medium
     return {
       quelle: m.pfad ? medienPfad(m.pfad, dir) : m.url,
       // Korrektur nur fuer eigene Fotos und nur die Helligkeit - Herstellerbilder bleiben unberuehrt.
@@ -171,8 +205,9 @@ function loeseAuf(wert, medienNachId, inhalt, quellen, dir, bilder = new Set()) 
  * Rendert die Folien und legt den Beitrag in der Freigabe an.
  * @param rendere   Renderfunktion (rendern.rendere) - als Argument, damit Tests ohne Browser laufen
  * @param schneide  setzt die Einzelbilder eines Reels zum Video zusammen (reel.baueReel, braucht ffmpeg)
+ * @param szene     Bildadresse -> Grauwerte der oberen Haelfte (reel.szenenWerte) fuer die Motivsperre; ohne: aus
  */
-export async function erstelleEntwurf(db, { inhaltId, format = null, folien = null, text = null, textFacebook = null, plattformen = PLATTFORMEN, von = 'system' }, { rendere, schneide = baueReel, dir = socialDir(), env = process.env } = {}) {
+export async function erstelleEntwurf(db, { inhaltId, format = null, folien = null, text = null, textFacebook = null, plattformen = PLATTFORMEN, von = 'system' }, { rendere, schneide = baueReel, szene = null, dir = socialDir(), env = process.env } = {}) {
   let inhalt = db.inhalt(inhaltId);
   if (!inhalt) throw new WerkstattFehler(`Inhalt ${inhaltId} gibt es nicht`);
   const medien = db.medien(inhaltId);
@@ -206,11 +241,26 @@ export async function erstelleEntwurf(db, { inhaltId, format = null, folien = nu
     const daten = loeseAuf(folie.daten, medienNachId, inhalt, quellen, dir, bilder);
     // Die Einzelbilder eines Reels ('rahmen') werden nie selbst veroeffentlicht, nur geschnitten.
     const datei = path.join(ordner, `${reel ? 'rahmen-' : ''}${String(i + 1).padStart(2, '0')}.jpg`);
-    auftraege.push({ ...baue(folie.vorlage, daten, groesse), datei });
+    // Clips gehen nur ueber ein gesichtetes Video dieses Inhalts in den Schnitt - nie ueber einen freien Pfad.
+    let clip = null;
+    if (folie.vorlage === 'clip' || folie.daten?.clip !== undefined) {
+      if (!reel || folie.vorlage !== 'clip') throw new WerkstattFehler('Ein Videoclip geht nur im Reel und nur mit der Vorlage clip');
+      const video = clipsVon(medien).find(m => m.id === Number(folie.daten?.clip?.medium));
+      if (!video) throw new WerkstattFehler('Die Vorlage clip braucht ein gesichtetes Video des Inhalts (Datenschutz ok): "clip": {"medium": <id>}');
+      clip = medienPfad(video.pfad, dir);
+    }
+    // Ein Gesamtpreis steht nur im Bild, wenn raumpreis.mjs ihn fuer genau diesen Inhalt gerechnet hat.
+    if ((folie.vorlage === 'raumpreis' || daten?.raumpreis !== undefined) && (folie.vorlage !== 'raumpreis' || inhalt.typ !== 'raumpreis' || daten?.raumpreis !== euroText(inhalt.daten?.ergebnis?.preis ?? 0))) {
+      throw new WerkstattFehler('Einen Raumpreis baut nur der Befehl raumpreis – nie von Hand in einen Bauplan schreiben');
+    }
+    auftraege.push({ ...baue(folie.vorlage, daten, groesse), datei, clip });
+    // Nur das Titelbild vom Shop: dort kommt dasselbe Zimmer mit wechselndem Boden vor.
+    const titelbild = i === 0 && szene && /^https:/.test(daten?.bild?.quelle ?? '') ? szenenSchluessel(szene(daten.bild.quelle)) : null;
     // bilder: Quellbilder fuer die Bildruhe des Planers; preis/preisAlt: was im Bild steht, damit der
     // Publisher es vor dem Posten gegen den Shop pruefen kann (live-pruefung.mjs).
     eintraege.push({
       pfad: path.relative(dir, datei), art: reel ? 'rahmen' : 'bild', vorlage: folie.vorlage, quellen: [...quellen], bilder: [...bilder],
+      ...(titelbild ? { szene: titelbild } : {}), ...(typeof daten?.raumpreis === 'string' ? { raumpreis: daten.raumpreis } : {}),
       preis: typeof daten?.preis === 'string' ? daten.preis : null, ...(typeof daten?.preisAlt === 'string' ? { preisAlt: daten.preisAlt } : {}),
     });
   });
@@ -231,8 +281,11 @@ export async function erstelleEntwurf(db, { inhaltId, format = null, folien = nu
   }
   if (reel) {
     const video = path.join(ordner, 'reel.mp4');
-    await schneide(auftraege.map(a => a.datei), video);
-    eintraege.unshift({ pfad: path.relative(dir, video), art: 'video', vorlage: 'reel', quellen: [...new Set(eintraege.flatMap(e => e.quellen))], bilder: [...gezeigt] });
+    const mitClip = auftraege.some(a => a.clip);
+    await schneide(auftraege.map(a => (a.clip ? { bild: a.datei, clip: a.clip } : a.datei)), video);
+    // Clips sind verschieden lang: Titelbild ist die Mitte des letzten Standbilds, vom Ende her gemessen.
+    const dauer = mitClip ? videoDauerMs(video) : null;
+    eintraege.unshift({ pfad: path.relative(dir, video), art: 'video', vorlage: 'reel', ...(dauer > 1200 ? { titelbildMs: dauer - 1200 } : {}), quellen: [...new Set(eintraege.flatMap(e => e.quellen))], bilder: [...gezeigt] });
   }
 
   const ziel = inhalt.daten?.url ?? (inhalt.produkt_handle ? `${BETRIEB.shop}/products/${inhalt.produkt_handle}` : null);
