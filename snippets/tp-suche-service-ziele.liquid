@@ -32,11 +32,24 @@
     endif
   endfor
 
-  # Widerruf, Ruecksendung, Reklamation (Rundgang 2026-10-26, Runde 2, #82):
+  # Mangel oder Schaden: zuerst die Reklamationsseite, nicht der Widerruf
+  # (Pruefung 2026-12-22, "reklamation" fuehrte mit "Vertrag widerrufen" an).
+  assign tp_sz_reklamation = 'reklam,mangel,beschadig,beschaedig,transportschad' | split: ','
+  for tp_sz_wort in tp_sz_reklamation
+    if tp_sz_text contains tp_sz_wort
+      assign tp_sz_handles = tp_sz_handles | append: 'reklamation,'
+      unless tp_sz_handles contains 'kontakt,'
+        assign tp_sz_handles = tp_sz_handles | append: 'kontakt,'
+      endunless
+      break
+    endif
+  endfor
+
+  # Widerruf, Ruecksendung (Rundgang 2026-10-26, Runde 2, #82):
   # Vertrag widerrufen, die Belehrung (eine Richtlinie, keine Seite: Kennung
   # "refund-policy", die Aufrufer nehmen dafuer shop.refund_policy) und die
-  # Kontaktseite, bis es eine eigene Reklamationsseite gibt.
-  assign tp_sz_widerruf = 'widerruf,rucksend,ruecksend,ruckgabe,rueckgabe,retour,umtausch,zuruckgeb,zurueckgeb,reklam,mangel,beschadig,beschaedig' | split: ','
+  # Kontaktseite.
+  assign tp_sz_widerruf = 'widerruf,rucksend,ruecksend,ruckgabe,rueckgabe,retour,umtausch,zuruckgeb,zurueckgeb' | split: ','
   for tp_sz_wort in tp_sz_widerruf
     if tp_sz_text contains tp_sz_wort
       assign tp_sz_handles = tp_sz_handles | append: 'vertrag-widerrufen,refund-policy,'

@@ -61,7 +61,7 @@
     .tp-hero--kompakt .tp-hero__h1 { margin-bottom: 4px; }
     .tp-hero--kompakt .tp-hero__ctas { gap: var(--tp-abstand-2, 8px); }
     .tp-hero--kompakt .tp-hero__ctas .tp-s-btn:not(.tp-s-btn--primary) { min-height: var(--tp-knopf-h-klein, 44px); }
-    .tp-hero--kompakt .tp-hero__meta { margin-top: 0; }
+    .tp-hero--kompakt .tp-hero__meta { margin-top: 8px; }
     .tp-hero--kompakt .tp-hero__meta a { min-height: var(--tp-knopf-h-klein, 44px); }
   }
   /* SNL Paket 9: Bewertungshinweis ueber die ganze Zeile der Kompaktansicht statt nur

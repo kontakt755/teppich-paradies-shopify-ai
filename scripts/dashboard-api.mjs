@@ -111,7 +111,7 @@ import { rotstandPfad, merkeRot, RotstandFehler } from '../operations/lib/rotsta
 import { lieferbelegePfad, leseBelege, entscheide as belegEntscheiden, LieferbelegFehler } from '../operations/lib/lieferbelege.mjs';
 import { lieferterminAusText } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad, merkeStillLauf, abBestelltLauf } from '../operations/lib/belegvermerke.mjs';
-import { planeStillBuchungen, planeVermerke, planeDirektBuchungen } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { planeStillBuchungen, planeVermerke, planeDirektBuchungen, nachLieferort, stillUebersicht } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { ergaenzeUmGls, planeGlsBuchungen } from '../docs/ai-dashboard/lib/gls-meldung.mjs';
 import { planeAvisMails } from '../docs/ai-dashboard/lib/avis-termin.mjs';
 import { archivBezuege, mitArchiv } from '../operations/lib/lieferbeleg-archiv.mjs';
@@ -3431,6 +3431,54 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     },
 
     /**
+     * Was das stille Abhaken jetzt buchen wuerde - gemeinsam fuer den Dienstlauf und den Trockenlauf im Einzelnen. Liest nur.
+     * `mail`: Versandmail an den Kunden nur, solange der Beleg frisch ist (drei Wochen spaeter verwirrt sie nur) und die Ware
+     * noch nicht beim Kunden ist (Benutzer 22.12.2026) - und nie, wenn Shopify die Ware der Buchung schon ganz versendet fuehrt.
+     */
+    _stillPlan(kontext, einst) {
+      // Blockierte Positionen dieses Prozesses ueberspringen, damit sie die naechsten nicht aufhalten.
+      const vermerkPlan = planeVermerke(kontext);
+      // Zwei Wege: ueber den Belegvermerk (Lieferziel beim Bestellen vermerkt) und direkt ueber die Hersteller-Rechnung,
+      // deren PDF den Kunden als Lieferziel nennt (planeDirektBuchungen) - jede Position hoechstens einmal.
+      const ueberVermerk = planeStillBuchungen({ plan: vermerkPlan, kandidaten: kontext.kandidaten, streng: einst.stillStreng, sammelBuchen: einst.sammelBuchen });
+      const schon = new Set(ueberVermerk.map(b => `${b.orderId}::${b.lineItemId}`));
+      const direkt = planeDirektBuchungen({ belege: kontext.belege, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan, streng: einst.stillStreng })
+        .filter(b => !schon.has(`${b.orderId}::${b.lineItemId}`));
+      // Dritter Weg: GLS meldet das Paket des Herstellers an den Kunden (lib/gls-meldung.mjs). Ist die Position schon ueber
+      // einen Beleg geplant, liefert GLS Sendungsnummer und "zugestellt" dazu (dann keine Versandmail mehr).
+      const glsPlan = planeGlsBuchungen({ meldungen: kontext.ablage.gls, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan, glsVersender: einst.glsVersender, mehrere: einst.glsMehrere });
+      const ueberBeleg = ergaenzeUmGls([...ueberVermerk, ...direkt], glsPlan.info);
+      const direktIds = new Set(direkt.map(b => `${b.orderId}::${b.lineItemId}`));
+      const vergeben = new Set(ueberBeleg.map(b => `${b.orderId}::${b.lineItemId}`));
+      // Der Lieferort laut Lieferschein gilt fuer alle drei Wege gleich (w-568).
+      const buchungen = nachLieferort([...ueberBeleg, ...glsPlan.liste.filter(b => !vergeben.has(`${b.orderId}::${b.lineItemId}`))],
+        { belege: kontext.belege, kandidaten: kontext.kandidaten })
+        .filter(b => !stillBlockiert.has(`${b.orderId}::${b.lineItemId}`));
+      const versendet = new Set(kontext.kandidaten.flatMap(k => k.positionen.filter(p => p.shopifyOffen === false).map(p => `${k.orderId}::${p.lineItemId}`)));
+      const nochOffen = new Set(buchungen.filter(b => !versendet.has(`${b.orderId}::${b.lineItemId}`)).map(b => `${b.orderId}|${b.belegId}`));
+      const mail = b => !b.zugestellt && nochOffen.has(`${b.orderId}|${b.belegId}`) && now().getTime() - Date.parse(b.datum) <= STILL_MAIL_TAGE * 86400000;
+      return { vermerkPlan, glsPlan, direktIds, plan: buchungen.map(b => ({ ...b, mail: mail(b) })) };
+    },
+
+    /**
+     * Trockenlauf im Einzelnen (`npm run -s belege -- still --einzeln`, w-568): je Bestellung, was gebucht wuerde und ob der
+     * Kunde eine Mail bekaeme; je Versandbeleg, warum nicht. Bucht nie, schreibt nie.
+     */
+    belegStillUebersicht() {
+      const kontext = this._belegKontext();
+      if (!kontext.verfuegbar) return { verfuegbar: false, hinweis: kontext.hinweis };
+      const { vermerkPlan, glsPlan, plan } = this._stillPlan(kontext, leseBelegEinstellungen(kontext.dir));
+      const name = new Map(kontext.kandidaten.map(k => [k.orderId, k.orderName]));
+      const jeBuchung = new Map();
+      for (const b of plan) {
+        const key = `${b.orderId}|${b.belegId}`;
+        if (!jeBuchung.has(key)) jeBuchung.set(key, { orderName: name.get(b.orderId), positionen: 0, mail: b.mail, sendungsnummer: Boolean(b.sendung?.nummer), notiz: b.notiz });
+        jeBuchung.get(key).positionen += 1;
+      }
+      return { verfuegbar: true, buchungen: [...jeBuchung.values()], glsOffen: glsPlan.offen.map(o => o.grund), ...stillUebersicht({ ...kontext, plan: vermerkPlan, buchungen: plan }) };
+    },
+
+    /**
      * Stufe 3, stilles Abhaken (Benutzer 04.12.2026): Positionen, die laut sicher zugeordneter Versandmeldung oder
      * Rechnung am Versandtag beim Lieferanten raus sind UND deren Lieferziel Kunde vermerkt ist, als "raus" buchen -
      * ueber denselben Weg wie der Versand-Dialog (auftragsSchrittSetzen: lokaler Schritt, dann Shopify-Versand mit
@@ -3444,23 +3492,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (m === 'aus') return { modus: 'aus', uebersprungen: true };
       const kontext = this._belegKontext();
       if (!kontext.verfuegbar) return { modus: m, uebersprungen: true, hinweis: kontext.hinweis };
-      // Blockierte Positionen dieses Prozesses ueberspringen, damit sie die naechsten nicht aufhalten.
-      const vermerkPlan = planeVermerke(kontext);
-      // Zwei Wege: ueber den Belegvermerk (Lieferziel beim Bestellen vermerkt) und direkt ueber die Hersteller-Rechnung,
-      // deren PDF den Kunden als Lieferziel nennt (planeDirektBuchungen) - jede Position hoechstens einmal.
-      const ueberVermerk = planeStillBuchungen({ plan: vermerkPlan, kandidaten: kontext.kandidaten, streng: leseBelegEinstellungen(dir).stillStreng, sammelBuchen: leseBelegEinstellungen(dir).sammelBuchen });
-      const schon = new Set(ueberVermerk.map(b => `${b.orderId}::${b.lineItemId}`));
-      const direkt = planeDirektBuchungen({ belege: kontext.belege, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan, streng: leseBelegEinstellungen(dir).stillStreng })
-        .filter(b => !schon.has(`${b.orderId}::${b.lineItemId}`));
-      // Dritter Weg: GLS meldet das Paket des Herstellers an den Kunden (lib/gls-meldung.mjs). Ist die Position schon ueber
-      // einen Beleg geplant, liefert GLS Sendungsnummer und "zugestellt" dazu (dann keine Versandmail mehr).
       const einst = leseBelegEinstellungen(dir);
-      const glsPlan = planeGlsBuchungen({ meldungen: kontext.ablage.gls, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan, glsVersender: einst.glsVersender, mehrere: einst.glsMehrere });
-      const ueberBeleg = ergaenzeUmGls([...ueberVermerk, ...direkt], glsPlan.info);
-      const direktIds = new Set(direkt.map(b => `${b.orderId}::${b.lineItemId}`));
-      const vergeben = new Set(ueberBeleg.map(b => `${b.orderId}::${b.lineItemId}`));
-      const plan = [...ueberBeleg, ...glsPlan.liste.filter(b => !vergeben.has(`${b.orderId}::${b.lineItemId}`))]
-        .filter(b => !stillBlockiert.has(`${b.orderId}::${b.lineItemId}`));
+      const { glsPlan, direktIds, plan } = this._stillPlan(kontext, einst);
       const arten = plan.reduce((z, b) => { z[b.art] = (z[b.art] || 0) + 1; return z; }, {});
       const ergebnis = { modus: m, geplant: plan.length, direkt: plan.filter(b => direktIds.has(`${b.orderId}::${b.lineItemId}`)).length, ...(glsPlan.offen.length ? { glsOffen: glsPlan.offen.length } : {}), gebucht: 0, shopifyOffen: 0, fehler: 0, rest: 0, arten };
       if (m === 'scharf') {
@@ -3475,13 +3508,12 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         for (const b of alle.slice(0, STILL_MAX)) {
           try {
             const dienst = b.sendung?.dienst ? VERSANDDIENSTE.find(d => d.toLowerCase().startsWith(String(b.sendung.dienst).toLowerCase())) || null : null;
-            // Die Versandmail geht nur raus, solange der Beleg frisch ist - drei Wochen nach dem Versand verwirrt sie nur.
-            // Ist die Ware schon beim Kunden, geht keine Versandmail mehr raus (Benutzer 22.12.2026).
-            const frisch = !b.zugestellt && now().getTime() - Date.parse(b.datum) <= STILL_MAIL_TAGE * 86400000;
             const r = await auftragsSchrittSetzen({ orderId: b.orderId, schritt: 'raus', lineItemIds: b.lineItemIds, notiz: b.notiz,
-              versand: { benachrichtigen: frisch, ...(b.sendung?.nummer && dienst ? { sendungsnummer: b.sendung.nummer, versanddienst: dienst } : {}) } }, null, BELEG_ACTOR);
+              versand: { benachrichtigen: b.mail, ...(b.sendung?.nummer && dienst ? { sendungsnummer: b.sendung.nummer, versanddienst: dienst } : {}) } }, null, BELEG_ACTOR);
             ergebnis.gebucht += b.lineItemIds.length;
-            if (!frisch) ergebnis.ohneMail = (ergebnis.ohneMail || 0) + 1;
+            if (!b.mail) ergebnis.ohneMail = (ergebnis.ohneMail || 0) + 1;
+            // Je Buchung eine Protokollzeile mit Beleg: warum, wann und mit welchem Ergebnis der Dienst gebucht hat.
+            audit({ actor: BELEG_ACTOR, action: 'still-gebucht', orderId: b.orderId, positionen: b.lineItemIds.length, belegId: b.belegId, art: b.art, belegDatum: b.datum, mail: b.mail, shopify: r?.shopify?.status || null });
             // Der lokale Schritt steht; hat Shopify nicht gebucht, bleibt das wie beim Klick als Nachholen an der Position.
             if (!['gebucht', 'bereits'].includes(r?.shopify?.status)) ergebnis.shopifyOffen += 1;
           } catch (e) {
