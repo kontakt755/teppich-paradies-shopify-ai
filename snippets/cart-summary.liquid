@@ -30,6 +30,11 @@
 {%- endif -%}
 
 {%- if teil == 'hinweise' -%}
+  {%- comment -%}
+    Rabattfeld hinter Versandkosten und Verlegeanfrage (Issue 2996): Es stand
+    direkt unter den Artikeln und schob am Handy die Versandkosten aus dem Bild.
+  {%- endcomment -%}
+  {%- capture tp_cart_rabattfeld -%}
   {% if settings.show_cart_note or settings.show_add_discount_code %}
     <div class="cart-actions">
       {% if settings.show_cart_note %}
@@ -210,6 +215,7 @@
       {% endif %}
     </div>
   {% endif %}
+  {%- endcapture -%}
 
   {% # Unterlagen-Tipp bei Teppich nach Mass ohne Unterlage - oberhalb des Gesamtbetrags, nie davor/dahinter %}
   {%- unless fluss_getrennt -%}
@@ -275,6 +281,7 @@
 
   {% # Freiwillige Verlegeanfrage: vor Gesamtbetrag und "Zur Kasse", direkt unter der Zusage zur Verlegung (Rundgang 2026-10-26, #3). Zwischen Gesamtbetrag und Kaufknopf bleibt nur der Preishinweis. %}
   {% render 'tp-cart-beratung', stelle: 'vor_summe' %}
+  {{ tp_cart_rabattfeld }}
 {%- endif -%}
 
 {%- if teil == 'kasse' -%}
@@ -344,9 +351,14 @@
       Preis gehoerende Hinweis (inkl. MwSt., Versandkosten - PAngV verlangt ihn
       in unmittelbarer Naehe des Preises). Die Ratenzahlungs-Werbung steht
       unter den Kaufknoepfen.
+      Der Hinweis nennt die Versandkosten selbst (Issue 2996). Vorher stand hier
+      nur ein Link, der neben "Zur Kasse" aus dem Warenkorb hinausfuehrte; die
+      Karte mit allen Einzelheiten und dem Link steht weiter oben.
     {% endcomment %}
     <div class="cart-totals__item cart-totals__tax-note cart-primary-typography">
-      {% render 'tax-info', has_discounts_enabled: settings.show_add_discount_code, cart_shipping_details: true %}
+      {%- capture tp_cart_versand_kurz -%}{% render 'tp-cart-versandhinweis', teil: 'kurz' %}{%- endcapture -%}
+      {%- assign tp_cart_versand_kurz = tp_cart_versand_kurz | strip -%}
+      {% render 'tax-info', has_discounts_enabled: settings.show_add_discount_code, cart_shipping_details: true, shipping_costs: tp_cart_versand_kurz %}
     </div>
   </div>
 </div>
@@ -426,11 +438,10 @@
     in der Kasse): gleiche Sand-Flaeche, ohne Luecke, nur eine feine Linie dazwischen.
     Nur Reihenfolge und Darstellung, die Texte bleiben unveraendert.
   */
-  .tp-cart-hinweise > .cart-actions { order: 0; }
   .tp-cart-hinweise > .tp-cart-unterlage { order: 1; }
   .tp-cart-hinweise > .tp-cart-versand { order: 2; }
   .tp-cart-hinweise > .tp-cart-kasse-menge { order: 3; }
-  .tp-cart-hinweise > :not(.cart-actions, .tp-cart-unterlage, .tp-cart-versand, .tp-cart-kasse-menge) { order: 4; }
+  .tp-cart-hinweise > :not(.tp-cart-unterlage, .tp-cart-versand, .tp-cart-kasse-menge) { order: 4; }
 
   .tp-cart-hinweise > .tp-cart-kasse-menge {
     padding: var(--tp-abstand-3, 12px) var(--tp-abstand-4, 16px);
@@ -700,6 +711,43 @@
     --button-color: #fff;
     --button-background-color: color-mix(in srgb, var(--tp-kauf, #b0303f) 88%, #000);
     --button-border-color: color-mix(in srgb, var(--tp-kauf, #b0303f) 88%, #000);
+  }
+
+  /*
+    Rueckmeldung nach dem Tipp auf "Zur Kasse" (Issue 2996): Bis die Kasse
+    erscheint, vergehen am Handy Sekunden, der Knopf sah so lange unveraendert
+    aus. Die Marke setzt assets/component-cart-items.js; Text und Breite bleiben.
+  */
+  .cart__checkout-button[aria-busy='true'] {
+    pointer-events: none;
+  }
+
+  .cart__checkout-button[aria-busy='true'] .button-text {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--tp-abstand-2, 8px);
+  }
+
+  .cart__checkout-button[aria-busy='true'] .button-text::before {
+    content: '';
+    width: 1em;
+    height: 1em;
+    border: 2px solid currentColor;
+    border-inline-end-color: transparent;
+    border-radius: 50%;
+    animation: tp-kasse-laedt 0.8s linear infinite;
+  }
+
+  @keyframes tp-kasse-laedt {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cart__checkout-button[aria-busy='true'] .button-text::before {
+      animation-duration: 2.4s;
+    }
   }
 
   /*
