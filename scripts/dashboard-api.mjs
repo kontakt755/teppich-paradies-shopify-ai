@@ -112,6 +112,7 @@ import { lieferbelegePfad, leseBelege, entscheide as belegEntscheiden, Lieferbel
 import { lieferterminAusText } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad, merkeStillLauf, abBestelltLauf } from '../operations/lib/belegvermerke.mjs';
 import { planeStillBuchungen, planeVermerke, planeDirektBuchungen } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { ergaenzeUmGls, planeGlsBuchungen } from '../docs/ai-dashboard/lib/gls-meldung.mjs';
 import { planeAvisMails } from '../docs/ai-dashboard/lib/avis-termin.mjs';
 import { archivBezuege, mitArchiv } from '../operations/lib/lieferbeleg-archiv.mjs';
 import { kandidatenAus, domainVon, lieferantZurDomain, lieferantZumBeleg, ordneAlleZu, neuBewertet, abgleich as belegAbgleich } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
@@ -3391,14 +3392,21 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const vermerkPlan = planeVermerke(kontext);
       // Zwei Wege: ueber den Belegvermerk (Lieferziel beim Bestellen vermerkt) und direkt ueber die Hersteller-Rechnung,
       // deren PDF den Kunden als Lieferziel nennt (planeDirektBuchungen) - jede Position hoechstens einmal.
-      const ueberVermerk = planeStillBuchungen({ plan: vermerkPlan, kandidaten: kontext.kandidaten, streng: leseBelegEinstellungen(dir).stillStreng });
+      const ueberVermerk = planeStillBuchungen({ plan: vermerkPlan, kandidaten: kontext.kandidaten, streng: leseBelegEinstellungen(dir).stillStreng, sammelBuchen: leseBelegEinstellungen(dir).sammelBuchen });
       const schon = new Set(ueberVermerk.map(b => `${b.orderId}::${b.lineItemId}`));
       const direkt = planeDirektBuchungen({ belege: kontext.belege, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan, streng: leseBelegEinstellungen(dir).stillStreng })
         .filter(b => !schon.has(`${b.orderId}::${b.lineItemId}`));
-      const plan = [...ueberVermerk, ...direkt]
+      // Dritter Weg: GLS meldet das Paket des Herstellers an den Kunden (lib/gls-meldung.mjs). Ist die Position schon ueber
+      // einen Beleg geplant, liefert GLS Sendungsnummer und "zugestellt" dazu (dann keine Versandmail mehr).
+      const einst = leseBelegEinstellungen(dir);
+      const glsPlan = planeGlsBuchungen({ meldungen: kontext.ablage.gls, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan, glsVersender: einst.glsVersender, mehrere: einst.glsMehrere });
+      const ueberBeleg = ergaenzeUmGls([...ueberVermerk, ...direkt], glsPlan.info);
+      const direktIds = new Set(direkt.map(b => `${b.orderId}::${b.lineItemId}`));
+      const vergeben = new Set(ueberBeleg.map(b => `${b.orderId}::${b.lineItemId}`));
+      const plan = [...ueberBeleg, ...glsPlan.liste.filter(b => !vergeben.has(`${b.orderId}::${b.lineItemId}`))]
         .filter(b => !stillBlockiert.has(`${b.orderId}::${b.lineItemId}`));
       const arten = plan.reduce((z, b) => { z[b.art] = (z[b.art] || 0) + 1; return z; }, {});
-      const ergebnis = { modus: m, geplant: plan.length, direkt: plan.filter(b => direkt.includes(b)).length, gebucht: 0, shopifyOffen: 0, fehler: 0, rest: 0, arten };
+      const ergebnis = { modus: m, geplant: plan.length, direkt: plan.filter(b => direktIds.has(`${b.orderId}::${b.lineItemId}`)).length, ...(glsPlan.offen.length ? { glsOffen: glsPlan.offen.length } : {}), gebucht: 0, shopifyOffen: 0, fehler: 0, rest: 0, arten };
       if (m === 'scharf') {
         // Je Bestellung und Beleg EINE Buchung (eine Versandmail), nicht eine je Position.
         const gruppen = new Map();
@@ -3412,7 +3420,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           try {
             const dienst = b.sendung?.dienst ? VERSANDDIENSTE.find(d => d.toLowerCase().startsWith(String(b.sendung.dienst).toLowerCase())) || null : null;
             // Die Versandmail geht nur raus, solange der Beleg frisch ist - drei Wochen nach dem Versand verwirrt sie nur.
-            const frisch = now().getTime() - Date.parse(b.datum) <= STILL_MAIL_TAGE * 86400000;
+            // Ist die Ware schon beim Kunden, geht keine Versandmail mehr raus (Benutzer 22.12.2026).
+            const frisch = !b.zugestellt && now().getTime() - Date.parse(b.datum) <= STILL_MAIL_TAGE * 86400000;
             const r = await auftragsSchrittSetzen({ orderId: b.orderId, schritt: 'raus', lineItemIds: b.lineItemIds, notiz: b.notiz,
               versand: { benachrichtigen: frisch, ...(b.sendung?.nummer && dienst ? { sendungsnummer: b.sendung.nummer, versanddienst: dienst } : {}) } }, null, BELEG_ACTOR);
             ergebnis.gebucht += b.lineItemIds.length;

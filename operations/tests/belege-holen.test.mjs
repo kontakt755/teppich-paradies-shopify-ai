@@ -45,7 +45,8 @@ test('quellenJeSuche passt zu den Suchen des Vorpruefers', () => {
     const domains = Array.from({ length: n }, (_, i) => `d${i}.example`);
     const plan = suchplan({ domains, letzterLauf: '2026-12-14T00:00:00Z' });
     assert.equal(plan.suchen.length, plan.quellen.length, `${n} Domains`);
-    assert.equal(plan.quellen.at(-1), 'stichwort');
+    assert.equal(plan.quellen.at(-1), 'gls');
+    assert.match(plan.suchen.at(-1), /^from:\(gls-pakete\.de\)/);
     assert.equal(plan.quellen[0], 'label');
   }
 });
@@ -106,5 +107,5 @@ test('Dienstleister-Suche: je Regel eine Suche mit Kennzeichen, Quelle lieferant
   assert.equal(plan.suchen.length, plan.quellen.length);
   assert.match(plan.suchen[3], /^from:\(rechnungsportal\.example\) \("KD-4711" OR "Beispielmarke"\) newer_than:3d/);
   assert.equal(plan.quellen[3], 'lieferant');
-  assert.equal(plan.quellen.at(-1), 'stichwort');
+  assert.deepEqual(plan.quellen.slice(-3), ['stichwort', 'stichwort', 'gls']);
 });

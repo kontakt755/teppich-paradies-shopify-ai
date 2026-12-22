@@ -28,13 +28,13 @@ import zahlung_zwischenpruefer as z
 d = json.load(sys.stdin)
 b = dict(d["beleg"])
 b["text"] = lambda t=d["text"]: t
-f, h = z.datei_pruefen("neu.xml", d["xml"], lieferanten=d["lieferanten"], belege=[b], buchungen=[], andere={}, heute=d["heute"])
+f, h = z.datei_pruefen("neu.xml", d["xml"], lieferanten=d["lieferanten"], belege=[b], buchungen=d.get("buchungen", []), andere={}, heute=d["heute"], entschieden=d.get("entschieden"))
 print(json.dumps({"fehler": f, "hinweise": h}))
 `;
 
-function zwischenpruefer({ text = TEXT, vorlage = VORLAGE, xml, heute = '2026-12-15' }) {
+function zwischenpruefer({ text = TEXT, vorlage = VORLAGE, xml, heute = '2026-12-15', buchungen = [], entschieden = null }) {
   const eingabe = {
-    text, xml, heute,
+    text, xml, heute, buchungen, entschieden,
     lieferanten: { 'nl.example': { name: 'Muster BV', iban: LIEF, ...(vorlage ? { vorlage } : {}) } },
     beleg: { xml: false, schluessel: 'nl.example', nummer: '260007406', brutto: 433.3, datum: '2026-12-09', rechnungsdatum: null, art: 'rechnung', datei: '260007406.pdf' },
   };
@@ -82,4 +82,19 @@ test('S03#1: Zwischenpruefer bleibt so streng wie der Erzeuger (Gegenbeispiele s
 test('Python-Tests des Zwischenpruefers bleiben grün', () => {
   const r = spawnSync(PYTHON, ['-m', 'unittest', 'tests/test_zahlung_zwischenpruefer.py'], { cwd: WURZEL, encoding: 'utf8', timeout: 120_000 });
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+});
+
+test('Lastschrift-Vermerk: Zwischenpruefer laesst ihn nur mit Entscheidung und frischem Kontoauszug durch', () => {
+  const text = `${TEXT}\nZahlung per Lastschrift`;
+  const xml = pain('260007406', 433.3, 'RE 260007406');
+  const eintrag = { '260007406.pdf': { nummer: '260007406', brutto: 433.3, trotzLastschrift: { auszugAb: '2026-12-28' } } };
+  const buchung = (datum, betrag = -5, name = 'Post', t = 'Porto') => ({ datum, betrag, name, ibans: [], text: t });
+  const einzug = extra => zwischenpruefer({ text, xml, heute: '2026-12-30', ...extra }).fehler;
+  const passt = f => f.some(x => /Lastschrift oder Einzug/.test(x));
+  assert.equal(passt(einzug({ buchungen: [buchung('2026-12-29')] })), true, 'ohne Entscheidung');
+  assert.equal(passt(einzug({ entschieden: eintrag, buchungen: [buchung('2026-12-16')] })), true, 'Auszug zu alt');
+  assert.deepEqual(einzug({ entschieden: eintrag, buchungen: [buchung('2026-12-29')] }), []);
+  assert.equal(passt(einzug({ entschieden: eintrag, buchungen: [buchung('2026-12-29'), buchung('2026-12-20', -900, 'Muster BV', 'Sammeleinzug')] })), true, 'ungeklaerte Abbuchung');
+  assert.equal(passt(einzug({ entschieden: { '260007406.pdf': { ...eintrag['260007406.pdf'], trotzLastschrift: { auszugAb: '2026-02-31' } } }, buchungen: [buchung('2026-12-29')] })), true, 'kein echter Tag');
+  assert.ok(einzug({ entschieden: eintrag, buchungen: [buchung('2026-12-29'), buchung('2026-12-20', -433.3, 'Muster BV', 'RE 260007406')] }).some(x => /schon bezahlt/.test(x)));
 });

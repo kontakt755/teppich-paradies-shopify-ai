@@ -21,6 +21,7 @@ import { lernstandPfad, medienPfad, socialDir } from './pfade.mjs';
 import { plane } from './planer.mjs';
 import { produktReelSperren } from './produkt-reel.mjs';
 import { produktTagsSuchen } from './produkt-tags.mjs';
+import { titelbildMs } from './reel.mjs';
 import { findeKandidaten, REGELN, standAus } from './produkt-auswahl.mjs';
 import { ladeLexikonPreise, ladeMusterNachfrage, ladeProdukte, normalisiere } from './shop-quelle.mjs';
 import { BEITRAG_STATUS, INHALT_STATUS, TYPEN } from './status.mjs';
@@ -325,7 +326,7 @@ export async function veroeffentlicheFaellige(db, { env = process.env, jetzt = n
       continue;
     }
 
-    const dateien = beitrag.medien.map(m => ({ datei: medienPfad(m.pfad, dir), relativ: m.pfad, art: m.art }));
+    const dateien = beitrag.medien.map(m => ({ datei: medienPfad(m.pfad, dir), relativ: m.pfad, art: m.art, ...(m.art === 'video' ? { titelbildMs: titelbildMs(beitrag.medien) } : {}) }));
     const fehlt = dateien.find(d => !fs.existsSync(d.datei));
     if (fehlt) {
       if (!trocken && !db.geplantAendernWennUnveraendert(beitrag.id, beitrag.aktualisiert, { status: BEITRAG_STATUS.FEHLER, fehler: `Bilddatei fehlt: ${path.basename(fehlt.datei)}` })) {

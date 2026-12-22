@@ -36,6 +36,15 @@ test('Lauf-Woche beginnt Freitag 10 Uhr Berlin', () => {
   assert.equal(laufWoche(new Date('2026-12-08T12:00:00Z')), '2026-12-04');
 });
 
+test('Feiertage 2026: statt 25.12. und 01.01. ein Lauf am 30.12.', () => {
+  assert.equal(laufWoche(new Date('2026-12-25T12:00:00Z')), '2026-12-18');
+  assert.equal(laufWoche(new Date('2026-12-30T08:59:00Z')), '2026-12-18');
+  assert.equal(laufWoche(new Date('2026-12-30T09:00:00Z')), '2026-12-30');
+  assert.equal(laufWoche(new Date('2027-01-01T12:00:00Z')), '2026-12-30');
+  assert.equal(laufWoche(new Date('2027-01-08T08:59:00Z')), '2026-12-30');
+  assert.equal(laufWoche(new Date('2027-01-08T09:00:00Z')), '2027-01-08');
+});
+
 test('Kontoauszug: älter als 3 Tage fragt nach', () => {
   assert.equal(auszugZuAlt('2026-12-01', '2026-12-04'), false);
   assert.equal(auszugZuAlt('2026-11-30', '2026-12-04'), true);
@@ -446,9 +455,9 @@ test('Prueferwarnung bleibt ueber den Wochenwechsel offen, bis sie abgehakt ist 
     assert.equal(liesEntwurf(privat).stand, 'wartet-freigabe', tag);
     assert.deepEqual(warnungen(jetzt).map(k => k.nummer), [w.nummer], tag);
   }
-  const danach = new Date('2026-12-25T09:30:00Z');
+  const danach = new Date('2026-12-30T09:30:00Z');
   hakeAb(privat, { nummer: w.nummer, status: 'erledigt', von: 'test', jetzt: danach });
-  await autoLauf({ privat, jetzt: danach, lauf: fakeLauf({ auszugBis: '2026-12-24' }).lauf, telegramSenden });
+  await autoLauf({ privat, jetzt: danach, lauf: fakeLauf({ auszugBis: '2026-12-29' }).lauf, telegramSenden });
   assert.equal(warnungen(danach).length, 0);
   assert.equal(liesEntwurf(privat).offeneWarnungen, undefined);
 });
