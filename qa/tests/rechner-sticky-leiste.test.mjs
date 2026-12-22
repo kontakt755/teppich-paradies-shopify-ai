@@ -138,7 +138,11 @@ test('Einfass-Konfigurator meldet kein Stueck: Zeile nur mit Farbe, sonst unvera
 // bei Position 0 (auch mit vorbelegtem Mass) nicht ueber "1. Farbe" liegt.
 test('Leiste: eine Regel - Knopf nicht im Bild, unterhalb erst nach dem Scrollen', () => {
   const regel = sticky.match(/#leisteZeigen\(rect\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
-  assert.match(regel, /this\.#targetAddToCartButton\?\.getBoundingClientRect\(\)/);
+  // Messpunkt ist der Kaufknopf; steht beim Teppich nach Mass noch der Hinweisknopf
+  // zum Massfeld an seiner Stelle, zaehlt dieser (2026-12-22).
+  assert.match(regel, /const ziel = this\.#targetAddToCartButton;/);
+  assert.match(regel, /ziel\?\.hidden \? ziel\.closest\('\[data-tp-ek-beispiel\]'\)\?\.querySelector\('\[data-cta-hinweis\]'\) : null/);
+  assert.match(regel, /\(hinweis \?\? ziel\)\?\.getBoundingClientRect\(\)/);
   assert.match(regel, /if \(ref\.bottom < 0\) return true;/);
   assert.match(regel, /if \(ref\.top < vh\) return false;/);
   assert.match(regel, /return window\.scrollY > 120;/);

@@ -388,10 +388,42 @@ function cliAusfuehren(text, variables, mutation) {
   try {
     execFileSync('shopify', args, { stdio: 'pipe' });
     const r = JSON.parse(fs.readFileSync(o, 'utf8'));
-    if (Array.isArray(r.errors) && r.errors.length) throw new Error(`Shopify GraphQL: ${r.errors.map((e) => e.message).join('; ').slice(0, 300)}`);
+    if (Array.isArray(r.errors) && r.errors.length) {
+      const fehler = new Error(`Shopify GraphQL: ${r.errors.map((e) => e.message).join('; ').slice(0, 300)}`);
+      fehler.kosten = r.extensions?.cost ?? null; // fuer die Wartezeit nach "Throttled" (throttleStatus)
+      throw fehler;
+    }
     return r.data ?? r;
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Wartezeit nach "Throttled" aus dem, was Shopify meldet (extensions.cost): fehlende Punkte geteilt durch die
+ * Wiederauffuellrate plus 1 s Luft - dieselbe Rechnung wie workflow/graphql-proxy.mjs. Ohne Angabe 15 s.
+ */
+export function drosselWartezeitMs(kosten) {
+  const s = kosten?.throttleStatus;
+  if (!(s?.restoreRate > 0)) return 15_000;
+  const fehlt = Math.max(0, (kosten.requestedQueryCost ?? 0) - (s.currentlyAvailable ?? 0));
+  return 1000 + Math.ceil((fehlt / s.restoreRate) * 1000);
+}
+
+/**
+ * Genau ein erneuter Versuch nach "Throttled" (AGENTS.md: hoechstens ein unmittelbarer Retry), vorher die von
+ * Shopify gemeldete Wartezeit. Vorher brach der Lauf 39-mal mit Exit 2 ab (Dez. 2026). Der Token-Weg macht diesen
+ * einen Versuch schon im GraphQL-Proxy; hier steht nur der Weg ueber die Shopify-CLI, damit es nie zwei werden.
+ */
+export async function mitDrosselRetry(fn, { warten = (ms) => new Promise((r) => setTimeout(r, ms)), aus = () => {} } = {}) {
+  try {
+    return await fn();
+  } catch (e) {
+    if (!/Throttled/i.test(String(e?.message))) throw e;
+    const ms = drosselWartezeitMs(e.kosten);
+    aus(`Shopify drosselt (Throttled): ein neuer Versuch nach ${Math.round(ms / 1000)} s`);
+    await warten(ms);
+    return fn();
   }
 }
 
@@ -420,7 +452,7 @@ export async function zugang(gewuenscht = null, env = process.env) {
     const { proxy } = await erzeugeProxy({ env: umgebung });
     return { art, frage: (q, v) => proxy.execute(q, v), schreibe: (m) => proxy.execute(m) };
   }
-  return { art, frage: (q, v) => cliAusfuehren(q, v, false), schreibe: (m) => cliAusfuehren(m, null, true) };
+  return { art, frage: (q, v) => mitDrosselRetry(() => cliAusfuehren(q, v, false)), schreibe: (m) => mitDrosselRetry(() => cliAusfuehren(m, null, true)) };
 }
 
 // ---------- Definition ----------

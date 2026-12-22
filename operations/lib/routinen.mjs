@@ -706,6 +706,12 @@ export function bewerteLauf({ exitCode, signal, stdout, stderr = '', ergebnis, a
 /** Ein Stand-Lauf kostet 180-270k Tokens und aendert meist nichts (15.12.2026): hoechstens zwei bis drei je Arbeitstag. */
 export const LAUFEND_ABSTAND_MIN = 480;
 export const FEHLER_PAUSE_MIN = 60;
+/**
+ * Unveraenderte laufende Eintraege (z. B. ein dauerhaft "laufender" Fehler) loesen keinen Lauf aus (22.12.2026:
+ * zwei Laeufe je Tag a 150-190k Tokens fuer "nichts zu tun"). Die Werkbank liest nur Claude selbst; damit eine dort
+ * erledigte Meldung nicht ewig lokal "laufend" bleibt, gibt es trotzdem einen Sicherheitsabgleich alle drei Tage.
+ */
+export const UNVERAENDERT_ABSTAND_MIN = 3 * 24 * 60;
 /** Abgelehntes Werkzeug braucht einen Menschen (Freigabe/Regel); ein neuer Versuch je Stunde kostet nur Tokens. */
 export const ABGELEHNT_PAUSE_MIN = 24 * 60;
 
@@ -718,6 +724,15 @@ export const ABGELEHNT_PAUSE_MIN = 24 * 60;
  * dauerhaftes Problem nicht alle 15 Minuten einen Lauf kostet; nach einem abgelehnten Werkzeug
  * 24 Stunden (09./10.12.2026: 15 Laeufe a ~117k Tokens fuer dieselbe Ablehnung).
  */
+/** Stand der offenen Eintraege als Liste "id|werkbankId|status"; Grundlage fuer "hat sich etwas geaendert". */
+export function standListe(abgleich) {
+  const zeile = (e, art) => `${e.id}|${e.werkbankId || ''}|${art}`;
+  return [
+    ...(abgleich?.laufend || []).map(e => zeile(e, 'laufend')),
+    ...(abgleich?.kuerzlichErledigt || []).map(e => zeile(e, e.status || 'erledigt')),
+  ].sort();
+}
+
 export function vorpruefung(abgleich, status = {}, jetzt = new Date(), opt = {}) {
   const abstand = opt.laufendAbstandMin ?? LAUFEND_ABSTAND_MIN;
   const pause = status?.art === 'abgelehnt' ? (opt.abgelehntPauseMin ?? ABGELEHNT_PAUSE_MIN) : (opt.fehlerPauseMin ?? FEHLER_PAUSE_MIN);
@@ -727,6 +742,15 @@ export function vorpruefung(abgleich, status = {}, jetzt = new Date(), opt = {})
   if (!offen) return { starten: false, grund: 'nichts zu tun' };
   if (status?.letzterClaudeOk === false && minuten < pause) {
     return { starten: false, grund: `letzter Claude-Lauf fehlgeschlagen – Pause, nächster Versuch in ${Math.ceil(pause - minuten)} Min.` };
+  }
+  // Ist der Stand des letzten erfolgreichen Laufs bekannt, zaehlt nur Neues oder Geaendertes (Entfallenes nicht).
+  if (Array.isArray(status?.letzterStand) && Number.isFinite(letzter)) {
+    const bekannt = new Set(status.letzterStand);
+    const neu = standListe(abgleich).filter(z => !bekannt.has(z));
+    if (neu.length) return { starten: true, grund: `neu oder geändert seit dem letzten Lauf: ${neu.map(z => z.split('|')[0]).join(', ')}` };
+    const unveraendert = opt.unveraendertAbstandMin ?? UNVERAENDERT_ABSTAND_MIN;
+    if (minuten >= unveraendert) return { starten: true, grund: `Sicherheitsabgleich (${Math.floor(minuten / 1440)} Tage ohne Lauf, Stand unverändert)` };
+    return { starten: false, grund: `${offen} laufend/kürzlich erledigt, Stand unverändert seit dem letzten Lauf` };
   }
   if (minuten >= abstand) {
     return { starten: true, grund: `Stand zurückmelden (${abgleich.laufend?.length || 0} laufend, ${abgleich.kuerzlichErledigt?.length || 0} kürzlich erledigt)` };
@@ -761,6 +785,7 @@ export const DIENST_HUELLEN = Object.freeze([
   ['preisfilter', 'Preisfilter Teppichboden', 180],
   ['sicherung', 'Datensicherung (täglich)', 3_000],
   ['sicherung-ausser-haus', 'Sicherung außer Haus (täglich)', 3_000],
+  ['warenkorbwache', 'Warenkorb-Test am Handy (täglich)', 3_000],
   ['zugaenge', 'Zugänge prüfen (täglich)', 3_000],
 ]);
 

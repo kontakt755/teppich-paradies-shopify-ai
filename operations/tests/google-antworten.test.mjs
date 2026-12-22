@@ -4,7 +4,7 @@ import {
   normalisiere, neueOffene, einstufen, vorname, anredeFuer, pruefeAntwort, promptFuer, antwortAus,
   textAus, statusAus, protokollZeile, LADEN_TELEFON,
 } from '../lib/google-antworten.mjs';
-import { bearbeite, argumente } from '../scripts/google-antworten.mjs';
+import { bearbeite, argumente, antwortPosten, vergleichsText } from '../scripts/google-antworten.mjs';
 
 const JETZT = new Date('2026-12-03T10:00:00Z');
 const api = (id, sterne, comment, { name = 'Diana Krause', erstellt = '2026-12-01T09:00:00Z', antwort } = {}) => ({
@@ -126,4 +126,60 @@ test('argumente', () => {
   assert.equal(argumente(['--senden', 'abc', '--text', 'Hallo']).text, 'Hallo');
   assert.throws(() => argumente(['--senden']), /ohne Wert/);
   assert.throws(() => argumente(['--quatsch']), /Unbekannt/);
+});
+
+// --- Gegenprobe und Fehlerbehandlung je Bewertung ---------------------------------
+
+const holenAttrappe = (antworten, aufrufe = []) => async (url, opt) => {
+  aufrufe.push(`${opt.method} ${url}`);
+  const a = antworten.shift();
+  const r = typeof a === 'function' ? a() : a;
+  return { ok: r.status === undefined || r.status < 400, status: r.status || 200, json: async () => r.body || {} };
+};
+
+test('vergleichsText: Leerraum, Zeilenumbrueche und Unicode-Form egal', () => {
+  assert.equal(vergleichsText('Guten  Tag,\n\nDanke \u00e4'), vergleichsText('Guten Tag, Danke a\u0308 '));
+});
+
+test('antwortPosten: Gegenprobe gelingt im dritten Versuch, Text normalisiert', async () => {
+  const aufrufe = [];
+  const holen = holenAttrappe([{}, {}, { body: { reviewReply: { comment: 'x' } } }, { body: { reviewReply: { comment: 'Guten Tag,\nDanke  !' } } }], aufrufe);
+  const warten = [];
+  const r = await antwortPosten({ name: 'n/r1' }, 'Guten Tag, Danke !', 't', { holen, warten: async ms => warten.push(ms), wartenMs: 5 });
+  assert.equal(r.gegenprobe, 'ok');
+  assert.equal(aufrufe.filter(a => a.startsWith('PUT')).length, 1);
+  assert.equal(warten.length, 3);
+});
+
+test('antwortPosten: Gegenprobe bleibt offen (Abweichung/404) -> kein Wurf, nur ein PUT', async () => {
+  const aufrufe = [];
+  const holen = holenAttrappe([{}, { body: { reviewReply: { comment: 'anders' } } }, { status: 404, body: { error: { status: 'NOT_FOUND' } } }, { body: {} }], aufrufe);
+  const r = await antwortPosten({ name: 'n/r1' }, 'Text', 't', { holen, warten: async () => {} });
+  assert.equal(r.gegenprobe, 'offen');
+  assert.equal(aufrufe.filter(a => a.startsWith('PUT')).length, 1);
+  assert.equal(aufrufe.length, 4);
+});
+
+test('antwortPosten: scheitert der PUT, wirft es (nichts gepostet)', async () => {
+  await assert.rejects(antwortPosten({ name: 'n/r1' }, 'Text', 't', { holen: holenAttrappe([{ status: 404, body: { error: { status: 'NOT_FOUND' } } }]), warten: async () => {} }), /404/);
+});
+
+test('bearbeite: Fehler bei einer Bewertung ueberspringt nur diese; Protokoll sofort; offene Gegenprobe nie zweimal', async () => {
+  const bewertungen = [api('a', 'FIVE', 'Tolle Beratung'), api('b', 'FIVE', 'Super Service'), api('c', 'FIVE', 'Alles gut')].map(normalisiere);
+  const formulieren = async prompt => `Guten Tag Diana, vielen Dank für ${prompt.includes('Tolle') ? 'die Beratung' : prompt.includes('Super') ? 'den Service' : 'alles'}!`;
+  const zeilen = [];
+  const posten = async b => {
+    if (b.id === 'a') throw new Error('Google API 404: NOT_FOUND');
+    return b.id === 'b' ? { gegenprobe: 'offen', hinweis: 'Text weicht ab' } : { gegenprobe: 'ok' };
+  };
+  const r = await bearbeite(bewertungen, { jetzt: JETZT, posten, formulieren, beiGepostet: z => zeilen.push(z), log: () => {} });
+  assert.deepEqual(r.fehler.map(f => f.id), ['a']);
+  assert.deepEqual(zeilen.map(z => z.id), ['b', 'c']);
+  assert.equal(zeilen[0].gegenprobe, 'offen');
+  assert.deepEqual(r.gegenprobeOffen.map(g => g.id), ['b']);
+  // Naechster Lauf: b steht im Protokoll, wird nicht noch einmal gepostet, auch wenn Google sie noch als offen liefert.
+  const gepostet = [];
+  const r2 = await bearbeite(bewertungen, { jetzt: JETZT, protokoll: zeilen, posten: async b => { gepostet.push(b.id); return { gegenprobe: 'ok' }; }, formulieren, log: () => {} });
+  assert.ok(!gepostet.includes('b') && !gepostet.includes('c'));
+  assert.ok(r2.uebersprungen.includes('b'));
 });

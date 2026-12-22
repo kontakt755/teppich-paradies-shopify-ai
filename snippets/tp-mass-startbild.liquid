@@ -1,0 +1,61 @@
+{%- doc -%}
+  Startbild der Produktgalerie fuer Teppiche nach Mass (Vorlage einfassung):
+  gibt die Medien-ID des Bildes aus, das die gewaehlte Farbe als fertigen Teppich
+  oder im Raum zeigt - sonst nichts, dann bleibt es beim Materialfoto.
+
+  Warum: Das Variantenbild ist ein formatfuellender Ausschnitt des Belags. Als
+  erstes Bild zeigt es nur Struktur, keinen Teppich. Das Materialfoto folgt an
+  zweiter Stelle (snippets/product-media-gallery-content).
+
+  Zugeordnet wird allein ueber den Farbnamen im Alt-Text ("| Farbe: <Wert> |").
+  Ohne exakten Treffer gibt es kein Startbild: nie das Bild einer anderen Farbe.
+  Rang: Kettelecke (fertiger Teppich mit seiner Kante) vor Raumbild vor
+  Raumansicht (Belag im Raum, oft von Wand zu Wand).
+
+  @param {object} product - Teppich nach Mass
+{%- enddoc -%}
+{%- liquid
+  assign tsb_id = 0
+  assign tsb_rang = 9
+  if product.template_suffix == 'einfassung'
+    assign tsb_v = product.selected_or_first_available_variant
+    assign tsb_farbe = ''
+    for tsb_o in product.options_with_values
+      assign tsb_on = tsb_o.name | downcase
+      if tsb_on == 'farbe' or tsb_on == 'color' or tsb_on == 'dekor'
+        assign tsb_i = tsb_o.position | minus: 1
+        assign tsb_farbe = tsb_v.options[tsb_i] | strip
+        break
+      endif
+    endfor
+    if tsb_farbe != blank
+      assign tsb_marke = '| Farbe: ' | append: tsb_farbe | append: ' |'
+      for tsb_m in product.media
+        if tsb_m.media_type != 'image'
+          continue
+        endif
+        unless tsb_m.alt contains tsb_marke
+          continue
+        endunless
+        assign tsb_r = 9
+        if tsb_m.alt contains 'Kettelecke'
+          assign tsb_r = 1
+        elsif tsb_m.alt contains 'Raumbild'
+          assign tsb_r = 2
+        elsif tsb_m.alt contains 'Raumansicht'
+          assign tsb_r = 3
+        endif
+        if tsb_r < tsb_rang
+          assign tsb_rang = tsb_r
+          assign tsb_id = tsb_m.id
+        endif
+        if tsb_rang == 1
+          break
+        endif
+      endfor
+    endif
+  endif
+  if tsb_id > 0
+    echo tsb_id
+  endif
+-%}

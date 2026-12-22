@@ -110,6 +110,20 @@ test('Reel: Video geht direkt an Instagram (resumable) und an die Seite, die Ein
   assert.equal(meta.aufrufe.find(a => a.pfad === '/PAGE/videos').body.description, 'FB');
 });
 
+test('Reel: Titelbild-Zeitpunkt geht an Instagram; lehnt Meta ihn ab, erscheint das Reel ohne', async (t) => {
+  const dir = tmpDir(t); const video = path.join(dir, 'reel.mp4'); fs.writeFileSync(video, Buffer.alloc(16));
+  const auftrag = { beitrag: { format: 'reel', plattformen: ['instagram'] }, dateien: [{ datei: video, art: 'video', titelbildMs: 5000 }], texte: { instagram: 'IG' } };
+  const meta = scheinMeta();
+  await veroeffentliche(client(meta), auftrag);
+  assert.equal(meta.aufrufe.find(a => a.pfad === '/IG/media').body.thumb_offset, '5000');
+
+  const streng = scheinMeta();
+  const holen = async (url, init) => (/thumb_offset/.test(String(init?.body ?? '')) ? new Response(JSON.stringify({ error: { message: 'thumb_offset', code: 100 } }), { status: 400 }) : streng.holen(url, init));
+  const r = await veroeffentliche(erstelleClient({ token: 't', pageId: 'PAGE', igUserId: 'IG', holen, pause: async () => {} }), auftrag);
+  assert.equal(r.fertig, true, JSON.stringify(r.fehler));
+  assert.match(r.ergebnis.instagram.titelbildFehler, /thumb_offset/);
+});
+
 test('Publisher ohne Zugang: nichts veroeffentlicht, nichts veraendert', async (t) => {
   const db = testDb(t); const dir = tmpDir(t);
   const b = beitragMitDatei(t, db, dir);
@@ -184,7 +198,7 @@ test('Referenzen werden uebernommen, zu kleine Bilder aussortiert, Entwuerfe bek
   assert.deepEqual(db.medien(i.id).map(m => m.pruefung), ['ok', 'aussortiert']);
   const b = db.beitragAnlegen({ inhalt_id: i.id, format: 'feed', plattformen: ['instagram'], text: 'x', medien: [] });
   const plan = planeOffene(db, { jetzt: new Date(2026, 8, 30, 14, 0), dir: tmpDir(t) });
-  assert.equal(plan[0].id, b); assert.equal(new Date(db.beitrag(b).geplant_am).getDay(), 3);
+  assert.equal(plan[0].id, b); assert.equal(new Date(db.beitrag(b).geplant_am).getDay(), 4);
 });
 
 test('Auswertung: Klicks und Profilbesuche wiegen schwer, Likes kaum; wenige Beitraege bleiben neutral', async (t) => {

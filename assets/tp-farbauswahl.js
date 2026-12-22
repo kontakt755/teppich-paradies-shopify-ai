@@ -34,7 +34,10 @@
         this.leer.parentNode.insertBefore(this.leerAnsage, this.leer);
       }
       this.dialogKomponente = this.querySelector('dialog-component');
-      this.ausloeser = this.querySelector('[data-tp-fa-ausloeser]');
+      // Farbreihe (nur Fenster): der Ausloeser sitzt im Wirtselement.
+      this.ausloeser = this.classList.contains('tp-fa--nur-dialog')
+        ? this.host.querySelector('[data-tp-fa-ausloeser]')
+        : this.querySelector('[data-tp-fa-ausloeser]');
       this.musterLink = this.querySelector('[data-tp-fa-muster]');
       this.musterBasis = this.musterLink ? this.musterLink.getAttribute('href') : '';
 
