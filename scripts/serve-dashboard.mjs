@@ -626,13 +626,51 @@ function benutzerListeOeffentlich() {
   return { benutzer: liste, hinweis: `Anlegen/Deaktivieren: npm run benutzer -- anlegen (Datei: ${benutzerDateiPfad()})` };
 }
 
+/**
+ * Stylesheets in einem Abruf. index.html fuehrt weiter je Datei eine <link>-Zeile (app.css, stile/*.css) -
+ * das bleibt die eine Liste und gilt unveraendert, wenn die Datei ohne Server geoeffnet wird. Der Server
+ * liefert daraus EINE Zeile und unter STIL_BUENDEL alle Dateien hintereinander, in derselben Reihenfolge.
+ * Ohne Zwischenspeicher (no-store) waren es sonst 25 Abrufe bei jedem Oeffnen, am Handy mehrere Umlaeufe.
+ * Kein Build: gelesen wird bei jedem Abruf, eine geaenderte Datei gilt sofort.
+ */
+export const STIL_BUENDEL = '/stile-gebuendelt.css';
+const STIL_ZEILE = /^[ \t]*<link rel="stylesheet" href="\.\/((?:stile\/)?[a-z0-9-]+\.css)(?:\?[^"]*)?">[ \t]*\r?\n/gm;
+
+/** Die lokalen Stylesheets aus index.html, in der Reihenfolge der Seite. */
+export function stilPfade(html) {
+  return [...html.matchAll(STIL_ZEILE)].map(m => m[1]);
+}
+
+/** index.html mit einer einzigen Stylesheet-Zeile, an der Stelle der ersten. */
+export function mitStilBuendel(html) {
+  let erste = true;
+  return html.replace(STIL_ZEILE, () => {
+    if (!erste) return '';
+    erste = false;
+    return `  <link rel="stylesheet" href=".${STIL_BUENDEL}">\n`;
+  });
+}
+
+/** Alle Stylesheets der Seite hintereinander; eine fehlende Datei steht als Kommentar drin statt alles zu kippen. */
+export async function stilBuendel(root = ROOT) {
+  const pfade = stilPfade(await readFile(join(root, 'index.html'), 'utf8'));
+  const teile = await Promise.all(pfade.map(async pfad => {
+    try { return `/* ${pfad} */\n${await readFile(join(root, pfad), 'utf8')}`; } catch { return `/* ${pfad}: fehlt */`; }
+  }));
+  return teile.join('\n');
+}
+
 export async function handleStatic(req, res, pathname) {
+  if (pathname === STIL_BUENDEL) {
+    try { send(res, 200, await stilBuendel(), TYPES['.css']); } catch { send(res, 404, '404 - nicht gefunden', 'text/plain; charset=utf-8'); }
+    return;
+  }
   const rel = normalize(pathname === '/' ? '/index.html' : pathname).replace(/^(\.\.[/\\])+/, '');
   const file = join(ROOT, rel);
   if (!file.startsWith(ROOT)) { send(res, 403, '403', 'text/plain; charset=utf-8'); return; }
   try {
     const roh = await readFile(file);
-    const data = file === join(ROOT, 'index.html') ? roh.toString('utf8').replace('__TP_DIENSTVERSION__', DIENSTVERSION) : roh;
+    const data = file === join(ROOT, 'index.html') ? mitStilBuendel(roh.toString('utf8').replace('__TP_DIENSTVERSION__', DIENSTVERSION)) : roh;
     send(res, 200, data, TYPES[extname(file)] || 'application/octet-stream');
   } catch {
     send(res, 404, '404 - nicht gefunden', 'text/plain; charset=utf-8');
