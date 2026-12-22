@@ -1278,7 +1278,7 @@ window.tpRwcInit = function (tpRcCfg) {
       var text = fmt(preis) + '\u00a0€';
       c.preis.textContent = text;
       c.el.setAttribute('aria-pressed', aktuell === c.cm ? 'true' : 'false');
-      c.el.setAttribute('aria-label', (c.cm / 100).toLocaleString('de-DE') + ' Meter Länge, ' + text.replace('\u00a0', ' ') + ' Teppichboden');
+      c.el.setAttribute('aria-label', (c.cm / 100).toLocaleString('de-DE') + ' Meter Länge, ' + text.replace('\u00a0', ' ') + ' ' + ((data && data.produkt_art) || 'Teppich'));
       gesetzt++;
     });
     schnellBox.hidden = gesetzt === 0;

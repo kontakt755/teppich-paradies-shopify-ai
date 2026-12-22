@@ -6,6 +6,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 
+const funnel = readFileSync(new URL('../../snippets/tp-funnel-events.liquid', import.meta.url), 'utf8');
 const js = readFileSync(new URL('../../assets/tp-rollware-rechner.js', import.meta.url), 'utf8');
 const liquid = readFileSync(new URL('../../blocks/tp-rollware-rechner.liquid', import.meta.url), 'utf8');
 
@@ -26,13 +27,14 @@ function el(tag) {
 }
 
 function baue({ preisCent = 3249, breite = 400, cmExact = false, aktion = 0, min = 0, max = 5000,
-  target, preisFn, readOnly = false, aktuellCm = 0 } = {}) {
+  target, preisFn, readOnly = false, aktuellCm = 0, art = 'Teppichboden' } = {}) {
   const box = el('div'); box.hidden = true;
   const input = { value: String(aktuellCm || ''), readOnly, disabled: false, dispatched: [], dispatchEvent(e) { this.dispatched.push(e.type); } };
   const ctx = vm.createContext({
     root: { querySelector: () => box, tpRwcPreis: undefined },
     document: { createElement: el },
     Event: class { constructor(t) { this.type = t; } },
+    data: { produkt_art: art },
     cmExact, aktionProzent: aktion, MIN_BESTELL_CM: min, MAX_LENGTH_CM: max,
     lengthInput: input,
     target: target === undefined ? { price: preisCent, available: true } : target,
@@ -150,4 +152,32 @@ test('Markup: Gruppe mit Label, echte Buttons, 44 px Tippziel, Skala, hidden-Reg
   assert.match(liquid, /\.tp-rwc-schnell__preis \{ font-size: var\(--tp-fs-sm\)/);
   assert.match(js, /updateSchnell\(w, raum, wErr\);/);
   assert.doesNotMatch(js, /schnellBox\.removeChild/);
+});
+
+test('Sprechtext nennt die Produktart aus den Daten, nicht fest "Teppichboden"', () => {
+  const b = baue({ preisCent: 3249, art: 'Vinylboden' });
+  b.ctx.updateSchnell(400, false, '');
+  assert.match(b.chips()[1].attrs['aria-label'], /^4 Meter Länge, 519,84 € Vinylboden$/);
+  assert.doesNotMatch(liquid, /aria-label="Häufige Längen[^"]*Teppichboden/);
+  assert.match(liquid, /data-laengen-schnell/);
+  assert.match(liquid, /aria-label="Häufige Längen mit Gesamtpreis für \{\{ product\.type/);
+});
+
+test('Messung: Tipp auf einen Laengen-Knopf zaehlt als Masseingabe (rollware)', () => {
+  const zeile = funnel.split('\n').find((l) => l.includes("n: 'rollware', r: '.tp-kaufweg"));
+  assert.ok(zeile, 'MESSEN-Eintrag rollware fehlt');
+  assert.match(zeile, /k: '[^']*\[data-laengen-schnell\] button/);
+});
+
+test('Layout: Knopfreihe liegt direkt in der Masszeile ueber die volle Breite, Preis bricht nie aus dem Knopf', () => {
+  const masse = liquid.slice(liquid.indexOf('<div class="tp-rwc-masse"'));
+  assert.ok(masse.indexOf('data-laengen-schnell') > masse.indexOf('data-mode-panel="length"'));
+  assert.match(masse.slice(masse.indexOf('data-bahnen-hint'), masse.indexOf('data-laengen-schnell')), /<\/div>\n {2}<div class="tp-rwc-schnell"|<\/div>\s*(\{%- comment[\s\S]*?endcomment -%\}\s*)?<div class="tp-rwc-schnell"/);
+  assert.match(liquid, /\.tp-rwc-masse > \.tp-rwc-schnell \{ grid-column: 1 \/ -1;/);
+  const chip = liquid.match(/\.tp-rwc-schnell__chip \{[^}]*\}/)[0];
+  assert.match(chip, /min-width: 0/);
+  assert.match(chip, /overflow: hidden/);
+  const preis = liquid.match(/\.tp-rwc-schnell__preis \{[^}]*\}/)[0];
+  assert.match(preis, /white-space: nowrap/);
+  assert.doesNotMatch(liquid, /\.tp-rwc-schnell \{[^}]*repeat\(4/);
 });
