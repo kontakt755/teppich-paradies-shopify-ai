@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { letzteCodexLimits, bewerteCodex, bewerteMuster, bewerteClaude, versionNeuer, claudeAbgleichFaellig, changelogSeit } from '../lib/ki-stand.mjs';
+import { EventEmitter } from 'node:events';
+import { letzteCodexLimits, codexLimitsVomServer, bestimmeCodex, bewerteCodex, bewerteMuster, bewerteClaude, versionNeuer, claudeAbgleichFaellig, changelogSeit } from '../lib/ki-stand.mjs';
 import { main } from '../scripts/ki-stand.mjs';
 import { liesStatus } from '../lib/routinen.mjs';
 
@@ -144,7 +145,7 @@ function umgebung(wocheProzent = 40) {
   fs.mkdirSync(path.join(home, '.local', 'share', 'claude', 'versions'), { recursive: true });
   fs.writeFileSync(path.join(home, '.local', 'share', 'claude', 'versions', '2.1.306'), '');
   fs.symlinkSync(path.join(home, '.local', 'share', 'claude', 'versions', '2.1.306'), path.join(home, '.local', 'bin', 'claude'));
-  return { privat, env: { TP_PRIVAT_DIR: privat, TP_CODEX_DIR: codex, HOME: home } };
+  return { privat, env: { TP_PRIVAT_DIR: privat, TP_CODEX_DIR: codex, TP_CODEX_BIN: '/nicht/vorhanden/codex', HOME: home } };
 }
 
 test('Lauf: schreibt alle drei Stände, meldet Monatsvorschlag einmal, --trocken schreibt nichts', async () => {
@@ -181,4 +182,69 @@ test('Lauf am Limit: Exit 1, Mitteilung nur beim ersten Mal', async () => {
   assert.equal(await main([], deps), 1);
   assert.equal(meldungen.filter(([t]) => t === 'Codex-Kontingent').length, 1);
   assert.equal(liesStatus(privat, 'codex-stand').art, 'limit');
+});
+
+/** Falscher codex app-server: antwortet nach dem Protokoll von `generate-json-schema`. */
+function falscherServer({ antwort, stumm = false } = {}) {
+  const log = { gesendet: [], getoetet: [] };
+  const spawnFn = () => {
+    const k = new EventEmitter();
+    k.stdout = new EventEmitter();
+    k.stdin = Object.assign(new EventEmitter(), { end() {} });
+    k.kill = sig => { log.getoetet.push(sig); return true; };
+    k.stdin.write = zeile => {
+      const m = JSON.parse(zeile);
+      log.gesendet.push(m.method);
+      if (stumm) return true;
+      if (m.id === 1) setImmediate(() => k.stdout.emit('data', `${JSON.stringify({ method: 'remoteControl/status/changed', params: {} })}\n${JSON.stringify({ id: 1, result: {} })}\n`));
+      if (m.id === 2) setImmediate(() => k.stdout.emit('data', `${JSON.stringify({ id: 2, result: antwort })}\n`));
+      return true;
+    };
+    return k;
+  };
+  return { spawnFn, log };
+}
+const serverAntwort = { rateLimits: { primary: { usedPercent: 14, windowDurationMins: 300, resetsAt: 1797938375 }, secondary: { usedPercent: 42, windowDurationMins: 10080, resetsAt: 1798353820 }, planType: 'plus', rateLimitReachedType: null }, rateLimitsByLimitId: { codex: { primary: { usedPercent: 15 }, secondary: { usedPercent: 43, resetsAt: 1798353820 }, planType: 'plus' } } };
+
+test('Codex-Server: initialize, initialized, rateLimits/read; Wochenwert aus Bucket codex; Prozess wird beendet', async () => {
+  const { spawnFn, log } = falscherServer({ antwort: serverAntwort });
+  const l = await codexLimitsVomServer({ spawnFn, jetzt: JETZT });
+  assert.deepEqual(log.gesendet, ['initialize', 'initialized', 'account/rateLimits/read']);
+  assert.equal(l.woche, 43);
+  assert.equal(l.fuenfStunden, 15);
+  assert.equal(l.plan, 'plus');
+  assert.equal(l.zeit, JETZT.toISOString());
+  assert.ok(log.getoetet.includes('SIGTERM'));
+  assert.equal(bewerteCodex(l, JETZT).ok, true);
+});
+
+test('Codex-Server: ohne Bucket zaehlt rateLimits; fremdes Format und Schweigen werfen mit Klartext und beenden den Prozess', async () => {
+  const einfach = falscherServer({ antwort: { rateLimits: serverAntwort.rateLimits } });
+  assert.equal((await codexLimitsVomServer({ spawnFn: einfach.spawnFn, jetzt: JETZT })).woche, 42);
+  const fremd = falscherServer({ antwort: { rateLimits: { anders: 1 } } });
+  await assert.rejects(codexLimitsVomServer({ spawnFn: fremd.spawnFn }), /Format geändert/);
+  assert.ok(fremd.log.getoetet.includes('SIGTERM'));
+  const stumm = falscherServer({ stumm: true });
+  await assert.rejects(codexLimitsVomServer({ spawnFn: stumm.spawnFn, zeitlimitMs: 20 }), /antwortet nicht/);
+  assert.ok(stumm.log.getoetet.includes('SIGTERM'));
+  await assert.rejects(codexLimitsVomServer({ bin: '/nicht/vorhanden/codex', zeitlimitMs: 2000 }), /nicht startbar/);
+});
+
+test('Codex-Quelle: Server vor Protokoll, Protokoll nur frisch, sonst "Format geaendert"', () => {
+  assert.equal(bestimmeCodex({ server: limits(42), protokoll: limits(99) }, JETZT).meldung.includes('42'), true);
+  assert.equal(bestimmeCodex({ server: null, serverFehler: 'x', protokoll: limits(50) }, JETZT).ok, true);
+  const alt = bestimmeCodex({ server: null, serverFehler: 'Exit 1', protokoll: limits(50, { zeit: vorMin(60 * 40) }) }, JETZT);
+  assert.equal(alt.art, 'format-geaendert');
+  assert.match(alt.meldung, /Format geändert/);
+  assert.equal(bestimmeCodex({ server: null, serverFehler: 'Exit 1', protokoll: null }, JETZT).art, 'format-geaendert');
+});
+
+test('Lauf: Codex-Stand kommt vom Server, auch ohne Protokolle; ohne beides "format-geaendert"', async () => {
+  const { privat, env } = umgebung();
+  fs.rmSync(path.join(env.TP_CODEX_DIR, 'sessions'), { recursive: true });
+  const deps = { env, jetzt: JETZT, aus: () => {}, melde: () => {}, probe: () => ({ ok: true }), holeText: async () => '{}' };
+  assert.equal(await main([], { ...deps, codexServer: async () => limits(42) }), 0);
+  assert.equal(liesStatus(privat, 'codex-stand').ok, true);
+  assert.equal(await main([], { ...deps, codexServer: async () => { throw new Error('Exit 1'); } }), 1);
+  assert.equal(liesStatus(privat, 'codex-stand').art, 'format-geaendert');
 });
