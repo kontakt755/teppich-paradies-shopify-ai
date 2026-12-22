@@ -298,14 +298,27 @@ test('zwei gleichzeitige Starter vor einer verwaisten Sperre: beide laufen nache
     writeFileSync(join(a, `r${runde}.md`), `r${runde}\n`);
     writeFileSync(join(a, '.git', 'info', 'attributes'), '*.md merge=union\n*.png binary\n');
     const start = () => new Promise((fertig) => {
+      const beginn = Date.now();
       const k = spawn('bash', [HOOK, '--streng', 'push', a], { env: { ...process.env, ...GIT_ENV } });
       let err = '';
       k.stderr.on('data', (d) => { err += d; });
-      k.on('close', (status) => fertig({ status, err }));
+      k.on('close', (status) => fertig({ status, err, ms: Date.now() - beginn }));
     });
-    const [x, y] = await Promise.all([start(), start()]);
-    assert.equal(x.status, 0, x.err);
-    assert.equal(y.status, 0, y.err);
+    const laeufe = await Promise.all([start(), start()]);
+    // Der Hook wartet bewusst nur ca. 10 s auf die Sperre (Hook darf nicht blockieren). Unter
+    // Last 300-600 haelt der erste Lauf sie laenger, dann gibt der zweite mit "anderer
+    // Sync-Lauf aktiv" auf (22.12.2026). Das ist nur zulaessig, wenn der andere Lauf
+    // nachweislich laenger als diese Wartezeit lief und selbst sauber durchkam - also die
+    // Sperre respektiert wurde. Der aufgebende Lauf muss danach allein durchlaufen.
+    const aufgegeben = laeufe.filter((l) => l.status !== 0);
+    assert.ok(aufgegeben.length <= 1, laeufe.map((l) => l.err).join('\n'));
+    if (aufgegeben.length === 1) {
+      const [anderer] = laeufe.filter((l) => l.status === 0);
+      assert.match(aufgegeben[0].err, /anderer Sync-Lauf aktiv/, aufgegeben[0].err);
+      assert.ok(anderer.ms >= 9000, `Aufgabe nur nach abgelaufener Wartezeit, anderer Lauf dauerte ${anderer.ms} ms`);
+      const r = sync('push', a, '--streng');
+      assert.equal(r.status, 0, r.stderr);
+    }
     assert.ok(!existsSync(sperre), 'Sperre frei');
     assert.ok(!existsSync(`${sperre}.uebernahme`), 'Uebernahme-Sperre frei');
     assert.ok(!existsSync(join(a, '.git', 'rebase-merge')), 'kein haengender Rebase');
