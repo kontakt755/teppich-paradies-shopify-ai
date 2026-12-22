@@ -36,6 +36,7 @@ import { promisify } from 'node:util';
 import { createApi, ApiError } from './dashboard-api.mjs';
 import { leseVersandtarife } from '../operations/lib/versandtarife.mjs';
 import { createLadenZahlen } from './laden-zahlen.mjs';
+import { createLadenpost } from './ladenpost-api.mjs';
 import { gedaechtnisOrdner } from '../operations/lib/betriebszustand.mjs';
 import {
   createAuth, loadConfiguredPassword, parseCookies, sessionCookieHeader,
@@ -154,6 +155,8 @@ export const api = createApi({
 // Kachel „Laden" auf „Heute": Zahlen aus der Auftrags-App, serverseitig abgerufen
 // (URL und Schluessel aus .env.local des Dienstes, nie im Browser) - scripts/laden-zahlen.mjs.
 const ladenZahlen = createLadenZahlen({ root: REPO_ROOT });
+// Ladenpost (#/post): Laden-Postfach nur lesend, verbunden mit der Kundenakte.
+const ladenpost = createLadenpost({ api, dir: privatDir });
 
 /**
  * Kopfzeilen fuer jede Antwort. Das Control Center zeigt Kundendaten und hat
@@ -366,7 +369,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
   // Bestelltabelle, Lexikon samt Mengenhilfe und die neuen Datenarten
   // (Kunden, Angebote, Warenkoerbe, Bestand, Erfuellung) - fehlt einer,
   // antwortet der Server 404.
-  const m = pathname.match(/^\/api\/(?:(capabilities|version|sync|activity|agent-runs|benutzer|protokoll|prozesse\/links|einkauf\/kettelversand|einkauf\/versand-vorbereitung|einkauf\/versandtarife|einkauf\/bestellungen|einkauf\/produktstatus|einkauf\/klaerung|einkauf\/auftragsstatus|einkauf\/bestell-warten|einkauf\/shopify-abgleich|einkauf\/kennzahlen|onlineshop\/gewinn|einkauf\/lieferanten|einkauf\/lieferant|einkauf\/bestellmail|einkauf\/musterlager|einkauf\/musterlager-farben|einkauf\/reste-abgleich|einkauf\/mustersperre|einkauf\/belege|lexikon\/liste|lexikon\/druckliste|lexikon\/etiketten-status|lexikon\/produkt|lexikon\/mengenhilfe|kunden\/suche|kunden\/detail|kunden\/rueckrufe|kunden\/muster-anrufe|kunden\/serviceanfragen|kunden\/liste|angebote\/liste|angebote\/lexware|warenkoerbe\/liste|bestand\/liste|erfuellung\/liste|shopwache\/status|verbrauch\/claude|dolmetscher\/stand|dolmetscher\/verlauf|dolmetscher\/senden|aktualisierung|aktualisierung\/status|aktualisierung\/start|kunden\/bestellungen|kunden\/musteretiketten|kunden\/ratgeber-druck|kunden\/ratgeber-vorlage|kunden\/muster-begleitblatt-druck|kunden\/muster-begleitblatt|kunden\/muster-packen|kunden\/musterwirkung|kunden\/muster-texte|kunden\/nachfassen-abmelden|kunden\/nachfassen-senden|kunden\/liefertermin-senden|kunden\/bestellung-fertig|kunden\/bestellung-abhaken|kunden\/lieferzeit-anfrage|kunden\/faelle|kunden\/fall-marke|org\/liste|org\/zu-kunde|org\/eintrag|org\/kennzahlen|org\/export|fotos\/neu|fotos\/liste|fotos\/produkt|team\/liste|team\/aendern|sitzungen\/abmelden|social\/zugaenge|social\/link-neu|social\/sperren|mein-passwort|org\/analyse|org\/neu|org\/aendern|org\/kommentar|org\/pruefen|org\/liste-einfuegen|org\/anhang|org\/anhang-lesen|akquise\/liste|akquise\/aendern|akquise\/referenz|hausverwaltungen\/liste|hausverwaltungen\/speichern|ausschreibungen\/liste|einkauf\/kundentermin|einkauf\/liefertermin-absprache|sonderposten\/liste|sonderposten\/verkauft|sonderposten\/bestand|bildrechte\/liste|laden\/zahlen|laden\/uebersicht|laden\/zustaendig|laden\/aufgabe-erledigt|laden\/aufgabe|laden\/telefonisch|heute\/rotstand|fehler\/melden|fehler\/liste|werkbank\/fragen|werkbank\/antworten|freigaben\/liste|freigaben\/abhaken|freigaben\/uebernehmen|fehler\/bild|etiketten\/mac-druck)|tasks\/(\d+)\/(activity|transition|assign|comment))$/);
+  const m = pathname.match(/^\/api\/(?:(capabilities|version|sync|activity|agent-runs|benutzer|protokoll|prozesse\/links|einkauf\/kettelversand|einkauf\/versand-vorbereitung|einkauf\/versandtarife|einkauf\/bestellungen|einkauf\/produktstatus|einkauf\/klaerung|einkauf\/auftragsstatus|einkauf\/bestell-warten|einkauf\/shopify-abgleich|einkauf\/kennzahlen|onlineshop\/gewinn|einkauf\/lieferanten|einkauf\/lieferant|einkauf\/bestellmail|einkauf\/musterlager|einkauf\/musterlager-farben|einkauf\/reste-abgleich|einkauf\/mustersperre|einkauf\/belege|lexikon\/liste|lexikon\/druckliste|lexikon\/etiketten-status|lexikon\/produkt|lexikon\/mengenhilfe|kunden\/suche|kunden\/detail|kunden\/rueckrufe|kunden\/muster-anrufe|kunden\/serviceanfragen|kunden\/liste|angebote\/liste|angebote\/lexware|warenkoerbe\/liste|bestand\/liste|erfuellung\/liste|shopwache\/status|verbrauch\/claude|dolmetscher\/stand|dolmetscher\/verlauf|dolmetscher\/senden|aktualisierung|aktualisierung\/status|aktualisierung\/start|kunden\/bestellungen|kunden\/musteretiketten|kunden\/ratgeber-druck|kunden\/ratgeber-vorlage|kunden\/muster-begleitblatt-druck|kunden\/muster-begleitblatt|kunden\/muster-packen|kunden\/musterwirkung|kunden\/muster-texte|kunden\/nachfassen-abmelden|kunden\/nachfassen-senden|kunden\/liefertermin-senden|kunden\/bestellung-fertig|kunden\/bestellung-abhaken|kunden\/lieferzeit-anfrage|kunden\/faelle|kunden\/fall-marke|org\/liste|org\/zu-kunde|org\/eintrag|org\/kennzahlen|org\/export|fotos\/neu|fotos\/liste|fotos\/produkt|team\/liste|team\/aendern|sitzungen\/abmelden|social\/zugaenge|social\/link-neu|social\/sperren|mein-passwort|org\/analyse|org\/neu|org\/aendern|org\/kommentar|org\/pruefen|org\/liste-einfuegen|org\/anhang|org\/anhang-lesen|akquise\/liste|akquise\/aendern|akquise\/referenz|hausverwaltungen\/liste|hausverwaltungen\/speichern|ausschreibungen\/liste|einkauf\/kundentermin|einkauf\/liefertermin-absprache|sonderposten\/liste|sonderposten\/verkauft|sonderposten\/bestand|bildrechte\/liste|laden\/zahlen|laden\/post-ordner|laden\/post-liste|laden\/post-mail|laden\/post-anhang|laden\/post-kunde|laden\/uebersicht|laden\/zustaendig|laden\/aufgabe-erledigt|laden\/aufgabe|laden\/telefonisch|heute\/rotstand|fehler\/melden|fehler\/liste|werkbank\/fragen|werkbank\/antworten|freigaben\/liste|freigaben\/abhaken|freigaben\/uebernehmen|fehler\/bild|etiketten\/mac-druck)|tasks\/(\d+)\/(activity|transition|assign|comment))$/);
   if (!m) { apiFehler(req, res, pathname, 404, { error: 'Unbekannter API-Pfad' }); return; }
   const [, simple, number, taskOp] = m;
   // Host-Pruefung fuer JEDEN Aufruf, nicht nur fuer schreibende: sonst kann
@@ -398,7 +401,8 @@ export async function handleApi(req, res, pathname, benutzer = null) {
       // Einzige Ausnahme: einen Fehler melden darf jeder. Die Meldung aendert keine
       // Betriebsdaten, und gerade wer nur zuschaut, stolpert oft als Erster darueber.
       if (benutzer && benutzer.rolle === 'lesen' && simple !== 'fehler/melden') { apiFehler(req, res, pathname, 403, { error: 'Rolle "lesen" darf keine Aenderungen vornehmen' }); return; }
-    } else if (simple === 'social/zugaenge' || simple === 'werkbank/fragen' || simple === 'freigaben/liste') {
+    } else if (simple === 'social/zugaenge' || simple === 'werkbank/fragen' || simple === 'freigaben/liste' || simple.startsWith('laden/post-')) {
+      // Ganze Kundenmails (laden/post-*) sind nichts fuer "lesen".
       // Der Upload-Link ist ein Geheimnis, Werkbank-Fragen und die Freigabe-Liste sind wie die Werkbank selbst nichts fuer "lesen".
       if (benutzer && benutzer.rolle === 'lesen') { apiFehler(req, res, pathname, 403, { error: 'Dafür fehlt dir die Berechtigung.' }); return; }
       if (req.method !== 'GET') { apiFehler(req, res, pathname, 405, { error: 'GET erwartet' }); return; }
@@ -497,6 +501,14 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     else if (simple === 'kunden/liefertermin-senden' && req.method === 'POST') result = await api.kundenLieferterminSenden(await readJson(req), benutzer);
     else if (simple === 'kunden/faelle') result = api.kundenFaelle();
     // Ansicht Laden: lesen darf jeder, uebernehmen/Aufgaben stehen in der write-Liste (Rolle "lesen": 403).
+    else if (simple === 'laden/post-ordner') result = await ladenpost.ordner();
+    else if (simple === 'laden/post-liste') result = await ladenpost.liste({ ordner: url.searchParams.get('ordner') || '', q: url.searchParams.get('q') || '', versatz: url.searchParams.get('versatz') || 0 });
+    else if (simple === 'laden/post-mail') result = await ladenpost.mail({ id: url.searchParams.get('id') || '' });
+    else if (simple === 'laden/post-kunde') result = await ladenpost.kunde({ id: url.searchParams.get('id') || '' });
+    else if (simple === 'laden/post-anhang') {
+      dateiAusliefern(res, await ladenpost.anhang({ id: url.searchParams.get('id') || '', teil: url.searchParams.get('teil') || '' }));
+      return;
+    }
     else if (simple === 'laden/uebersicht') result = api.ladenUebersicht();
     else if (simple === 'laden/zustaendig') result = api.ladenZustaendigSetzen(await readJson(req), benutzer);
     else if (simple === 'laden/aufgabe') result = api.ladenAufgabeAnlegen(await readJson(req), benutzer);

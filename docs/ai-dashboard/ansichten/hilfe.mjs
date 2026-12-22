@@ -103,7 +103,8 @@ export function viewHilfe() {
     ${heuteKarte()}
 
     ${hilfeKarte('Der Ladenrechner', `
-      <p>Die Seite <a href="#/laden">Laden</a> zeigt ohne Menü, was im Laden offen ist: links Mails, rechts Rückrufe, Kunden, die sich nicht melden, und eigene Aufgaben. <b>Übernehmen</b> fragt „Wer?“, dann steht dort, wer sich kümmert. Im Browser auf Vollbild stellen.</p>`)}
+      <p>Die Seite <a href="#/laden">Laden</a> zeigt ohne Menü, was im Laden offen ist: links Mails, rechts Rückrufe, Kunden, die sich nicht melden, und eigene Aufgaben. <b>Übernehmen</b> fragt „Wer?“, dann steht dort, wer sich kümmert. Im Browser auf Vollbild stellen.</p>
+      <p>Die <a href="#/post">Ladenpost</a> zeigt das ganze Laden-Postfach mit allen Ordnern und Anhängen. Rechts neben der Mail steht, was der Kunde bestellt hat und was schon passiert ist. Geantwortet wird vorerst noch in Outlook.</p>`)}
 
     ${hilfeKarte('Ein Kunde ruft an', `
       <ol style="margin:0;padding-left:20px;line-height:1.9">
