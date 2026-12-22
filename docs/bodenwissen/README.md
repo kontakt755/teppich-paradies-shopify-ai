@@ -20,6 +20,7 @@ Sichtbar unter `/pages/ratgeber`. Aufgabe #505, baut auf #422 auf.
 | Welche Bilder fehlen? | `IMAGE_SHOTLIST.md` |
 | Wie wird gemessen? | `ANALYTICS.md` |
 | Was muss vor dem Livegang stimmen? | `QA_CHECKLIST.md` |
+| Wie gehen Lexikon, Problem-Finder und Rechner live? | `LIVEGANG.md` |
 
 `docs/ratgeber/README.md` bleibt daneben bestehen: Es ist das Protokoll des
 Livegangs vom 2026-09-21 und die Quelle der Metafeld-Konvention. Wo beide etwas
@@ -56,6 +57,6 @@ Vor jedem Commit zusaetzlich die Theme-Gates aus `CLAUDE.md`.
 | Bereich Teppichboden, 5 Artikel | live seit 2026-09-21 |
 | Redaktionsmodell + Gate | steht |
 | Artikel in der Shop-Suche | umgesetzt, noch nicht live |
-| Lexikon (16 Begriffe), Problem-Finder (6 mit Ziel), Rechner | gebaut und am Shop geprueft; Metaobjekte angelegt, Seiten fehlen noch |
+| Lexikon (16 Begriffe im Shop, 2 in Fachpruefung), Problem-Finder (6 mit Ziel), Rechner | Metaobjekte und Eintraege im Shop; Seiten und Ziele auf der Uebersicht fehlen - `LIVEGANG.md` |
 | Bereiche Teppiche, Vinyl, Untergrund | geplant, Blogs noch nicht angelegt |
 | Messung | wartet auf GA4 und Search Console |
