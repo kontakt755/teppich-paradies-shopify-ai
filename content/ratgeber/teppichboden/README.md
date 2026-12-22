@@ -28,6 +28,10 @@ Wörter ohne HTML gezählt. PRUEFEN-Marken gesamt: 0.
 ## Regel für den Ausbau
 
 - **Eine Aussage kommt erst zurück in den Artikel, wenn das Verlegeteam sie bestätigt hat.**
+- Ausnahme (Inhaber 2026-12-22): Vorsichtig formulierte Aussagen („nur wenn die
+  Pflegeanleitung es erlaubt“) darf der Inhaber allein freigeben. Beim Verlegeteam bleiben
+  Sprühextraktion mit Leihgerät (5.24), Hausmittel bei Druckstellen (5.26), Neugeruch (5.28)
+  und Teppichboden auf Laminat oder Parkett (4.5, 4.8).
 - Bestätigte Aussagen ohne Marke einfügen; die `kurzantwort` in der JSON-Datei mit anpassen,
   wenn sich dadurch eine Kernaussage ändert.
 - `geprueft_von` und `stand` füllt der Inhaber erst nach einer tatsächlichen fachlichen Prüfung.
