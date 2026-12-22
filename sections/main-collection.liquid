@@ -319,6 +319,14 @@
   @media screen and (max-width: 749px) {
     .tp-raster-preisangabe {
       padding-inline: 16px;
+      margin-block-end: 0;
+    }
+
+    /* Kategoriekopf ohne Kompaktansicht (Vinylboden, Reste, Fliesen ...): 34 px Luft
+       ueber und unter dem Kopf schoben das erste Produkt nach unten (Issue 2999). Nur
+       Abstand; Text, H1 und Links bleiben. */
+    main[data-template^='collection'] .shopify-section:has(h1):has(.tp-uk):not(:has(.tp-mk-mehr)) .layout-panel-flex {
+      padding-block: 16px 8px;
     }
   }
 {% endstylesheet %}

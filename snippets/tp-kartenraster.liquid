@@ -351,8 +351,11 @@
        ueberspannt alle 16 Spuren, die Angaben behalten ihre Spur (oben) in der
        zweiten Spalte; ohne Subgrid reiht der Browser sie dort von selbst. Das
        Herz ist absolut gesetzt und bekommt deshalb keine Spalte. "> *:not" statt
-       "> :not": qa/tests/tp-kartenraster-spuren zaehlt die drei Spurlisten oben. */
-    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content {
+       "> :not": qa/tests/tp-kartenraster-spuren zaehlt die drei Spurlisten oben.
+       Seit 2026-12-22 (Issue 2999) gilt sie auch fuer die Sonderposten-Reihe auf
+       "Teppich nach Mass" (sections/tp-zubehoer-produkte): vier hohe Karten schoben
+       dort das Sortiment 2.279 px nach unten. Ergaenzung in tp-zubehoer-produkte.css. */
+    :is(.tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']), .tp-zubehoer-produkte--teppich-gruppe) .product-card__content {
       --tp-karte-bild: 132px;
       display: grid;
       grid-template-columns: var(--tp-karte-bild) minmax(0, 1fr);
@@ -362,7 +365,7 @@
       padding: 12px var(--tp-karte-innen) 12px 0;
     }
 
-    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content > :is(.card-gallery, .tp-card-leisten-bild) {
+    :is(.tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']), .tp-zubehoer-produkte--teppich-gruppe) .product-card__content > :is(.card-gallery, .tp-card-leisten-bild) {
       grid-column: 1;
       grid-row: 1 / span 16;
       align-self: start;
@@ -370,45 +373,45 @@
       margin: -12px 0;
     }
 
-    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content > *:not(.card-gallery, .tp-card-leisten-bild, .tp-merken-karte),
-    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content > a.contents > * {
+    :is(.tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']), .tp-zubehoer-produkte--teppich-gruppe) .product-card__content > *:not(.card-gallery, .tp-card-leisten-bild, .tp-merken-karte),
+    :is(.tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']), .tp-zubehoer-produkte--teppich-gruppe) .product-card__content > a.contents > * {
       grid-column: 2;
       min-width: 0;
     }
 
     /* Platz fuer das Herz rechts oben (44 px), sonst laeuft ein langer Titel darunter. */
-    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content:has(> .tp-merken-karte) > :is(.tp-card-title__linie, a.contents) {
+    :is(.tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']), .tp-zubehoer-produkte--teppich-gruppe) .product-card__content:has(> .tp-merken-karte) > :is(.tp-card-title__linie, a.contents) {
       padding-inline-end: 40px;
     }
 
-    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content:has(> .tp-merken-karte) > a.contents > * {
+    :is(.tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']), .tp-zubehoer-produkte--teppich-gruppe) .product-card__content:has(> .tp-merken-karte) > a.contents > * {
       padding-inline-end: 40px;
     }
 
     /* Plaketten im schmalen Bild: das Rabattschild steht oben links (das Herz
        liegt nicht mehr auf dem Bild), die Plakette unten als Band ueber die
        ganze Bildbreite - "Unsere Empfehlung" ist breiter als 132 px minus Rand. */
-    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content .card-gallery .product-badges--top-right {
+    :is(.tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']), .tp-zubehoer-produkte--teppich-gruppe) .product-card__content .card-gallery .product-badges--top-right {
       top: 6px;
       right: auto;
       left: 4px;
     }
 
     /* "-40 % ggue. UVP" ist als Pille knapp breiter als das Bild: enger setzen. */
-    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .card-gallery .tp-rabatt-badge--karte {
+    :is(.tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']), .tp-zubehoer-produkte--teppich-gruppe) .card-gallery .tp-rabatt-badge--karte {
       padding-inline: 6px;
       letter-spacing: 0;
     }
 
-    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .card-gallery .tp-rabatt-badge__zusatz {
+    :is(.tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']), .tp-zubehoer-produkte--teppich-gruppe) .card-gallery .tp-rabatt-badge__zusatz {
       margin-inline-start: 3px;
     }
 
-    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .card-gallery .tp-auslauf-plakette-ort {
+    :is(.tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']), .tp-zubehoer-produkte--teppich-gruppe) .card-gallery .tp-auslauf-plakette-ort {
       inset: auto 0 0;
     }
 
-    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .card-gallery .tp-auslauf-plakette {
+    :is(.tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']), .tp-zubehoer-produkte--teppich-gruppe) .card-gallery .tp-auslauf-plakette {
       display: flex;
       justify-content: center;
       padding-inline: 4px;

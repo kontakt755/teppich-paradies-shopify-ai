@@ -69,7 +69,7 @@
     padding-block: 12px 4px;
   }
   /* Handy (Inhaber-Auftrag 21.12.2026): erstes Produkt weiter oben. Einleitung eine
-     Zeile mit "mehr" daneben, engere Abstaende, Preishinweis neben "Filtern".
+     Zeile mit "mehr" daneben, engere Abstaende (Preishinweis: sections/main-collection).
      Text und Links bleiben im Seitenquelltext, nichts wird entfernt. */
   @media screen and (max-width: 749px) {
     .shopify-section:has(.tp-mk-mehr) .layout-panel-flex {
@@ -88,29 +88,8 @@
       margin-block-start: -38px;
     }
 
-    main:has(.tp-mk-mehr) .tp-pk--kompakt {
-      padding-block: 8px !important;
-    }
-
     main:has(.tp-mk-mehr) .tp-bf--mobil-kompakt .tp-bf__band {
       padding-block: 6px;
-    }
-
-    main:has(.tp-mk-mehr) .tp-raster-preisangabe {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      height: 44px;
-      margin-block-end: -44px;
-      padding-inline: 130px 16px;
-      position: relative;
-      z-index: 1;
-      pointer-events: none;
-      line-height: 1.25;
-    }
-
-    main:has(.tp-mk-mehr) .tp-raster-preisangabe a {
-      pointer-events: auto;
     }
   }
 {% endstylesheet %}
