@@ -427,7 +427,7 @@ test('Codex Runde 2: der Rechnungsvermerk haelt fest, in welchem Schritt die Pos
 
 test('Stufe 3: Schalter still - fehlt er, trocken; nie schaerfer als die Belegvermerke; Sekretaer-Zeile nennt still Abgehaktes', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-still-'));
-  assert.deepEqual(leseBelegEinstellungen(dir), { vermerke: 'trocken', still: 'trocken', abBestellt: 'trocken', avisMail: 'trocken', stillStreng: false, sammelBuchen: false, lieferortZaehlt: false, glsMehrere: false, glsVersender: {} });
+  assert.deepEqual(leseBelegEinstellungen(dir), { vermerke: 'trocken', still: 'trocken', abBestellt: 'trocken', avisMail: 'trocken', stillStreng: false, sammelBuchen: false, glsMehrere: false, glsVersender: {} });
   fs.mkdirSync(path.join(dir, 'lieferbelege'), { recursive: true });
   const setze = d => fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify(d));
   setze({ vermerke: 'scharf' });
@@ -447,13 +447,6 @@ test('Stufe 3: Schalter still - fehlt er, trocken; nie schaerfer als die Belegve
   assert.equal(leseBelegEinstellungen(dir).sammelBuchen, true);
   setze({ vermerke: 'scharf', still: 'trocken', sammelBuchen: true });
   assert.equal(leseBelegEinstellungen(dir).sammelBuchen, false, 'nie schaerfer als still');
-  // Lieferort laut Lieferschein (w-568): Standard aus, nur ausdruecklich true und nur mit scharfem stillem Abhaken.
-  setze({ vermerke: 'scharf', still: 'scharf', lieferortZaehlt: 'ja' });
-  assert.equal(leseBelegEinstellungen(dir).lieferortZaehlt, false);
-  setze({ vermerke: 'scharf', still: 'scharf', lieferortZaehlt: true });
-  assert.equal(leseBelegEinstellungen(dir).lieferortZaehlt, true);
-  setze({ vermerke: 'scharf', still: 'trocken', lieferortZaehlt: true });
-  assert.equal(leseBelegEinstellungen(dir).lieferortZaehlt, false, 'nie schaerfer als still');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

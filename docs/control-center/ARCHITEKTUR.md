@@ -2199,26 +2199,23 @@ bestätigten Vorschlag. Rückweg: Schalter auf `aus`; eine Buchung selbst nimmt 
 Versandmail an den Kunden nicht.
 
 **Lieferort laut Lieferschein und Trockenlauf im Einzelnen (22.12.2026, w-568).** Der Lieferort steht seit jeher am Beleg
-(`lieferort`, aus dem PDF), wurde beim Buchen aber nicht gelesen. Seitdem prüft `nachLieferort` die fertige Buchungsliste
-aller drei Wege (Belegvermerk, Direktbuchung, GLS). Es zählt je Bestellung, Lieferant und Lieferscheinnummer die jüngste
-Fassung; ist sie noch ungelesen, sperrt eine ältere weiter. **Ohne Schalter:** Nennt der Lieferschein Abholung, Laden oder
-Kettler, wird nicht gebucht; ebenso nie über Vermerk oder Rechnung, wenn Shopify die Position schon ganz oder teilweise als
-versendet führt. **Mit Schalter** `lieferortZaehlt` (`npm run -s belege -- schalter lieferort [aus|scharf]`, **Standard aus**,
-nie schärfer als `still`):
+(`lieferort`, aus dem PDF), wurde beim Buchen aber nicht gelesen. `nachLieferort` (`lib/belegvermerke.mjs`) prüft jetzt die
+fertige Buchungsliste aller drei Wege (Belegvermerk, Direktbuchung, GLS) und nimmt nur weg, ohne eigenen Schalter:
 
-- „Kunde“ zählt nur, wenn PLZ **und** Straße auf dem Schein der Lieferadresse der Bestellung entsprechen (`ortZurBestellung`).
-  Dann ist das Lieferziel auch ohne Vermerk beim Bestellen belegt (nicht bei offener Eigenleistung), und weil der Schein bei
-  der Übergabe entsteht, geht keine Versandmail mehr raus (Benutzer 22.12.2026: geliefert = abhaken ohne Mail).
-- Eine andere Anschrift hält die Buchung an. Fehlt PLZ oder Straße (auch bei Scheinen von vor dieser Änderung), sagt der
-  Schein nichts aus und es gilt das bisherige Verhalten.
-- Ist der Lieferort noch nicht gelesen, wartet die Buchung. Nach `LIEFERORT_TAGE` (7) liest niemand mehr nach: Es wird
-  weiter nicht gebucht, der Trockenlauf nennt „von Hand buchen“; die Abweichung `lieferschein_offen` steht ohnehin unter
-  Einkauf › Belege und auf Heute.
+- **Abholung, Laden oder Kettler:** keine Buchung. Je Lieferscheinnummer zählt die jüngste gelesene Fassung; ungelesen,
+  unklar oder fremdes Format hebt eine ältere Sperre nicht auf. Ein Schein von vor der aktuellen Bestellung der Position
+  zählt nicht. Lässt sich jede Zeile des Scheins genau einer Ware zuordnen, sperrt er nur diese, sonst **mit Absicht** alle
+  Ware dieses Lieferanten in der Bestellung (welcher Teil abgeholt wurde, ist dann nicht belegt). Eine Eigenleistung bleibt
+  offen, sobald Ware dieses Lieferanten gesperrt ist.
+- **Kunde:** Nennt genau der Lieferschein, der die Buchung auslöst, den Kunden, geht keine Versandmail raus – der Schein
+  entsteht bei der Übergabe (Benutzer 22.12.2026: geliefert = abhaken ohne Mail). Löst Rechnung, Avisierung oder GLS die
+  Buchung aus, bleibt es bei deren Regel. Der Lieferort ersetzt kein fehlendes Lieferziel.
 
-Gespeichert werden vom Anschriftblock nur PLZ und normalisierte Straße (`lieferanschriftAusText`, wie bei GLS und
-Sammelbelegen), nie Name oder Ort. Jede Buchung schreibt eine Protokollzeile `still-gebucht` (Bestellung, Beleg, Mail,
-Shopify-Ergebnis). `npm run -s belege -- still --einzeln [--lieferort]` zeigt ohne zu schreiben, welche Bestellung gebucht
-würde, ob der Kunde eine Mail bekäme und warum die übrigen Belege nichts auslösen (`stillUebersicht`).
+Ebenso bleibt jede Position aus, die Shopify schon ganz oder teilweise als versendet führt; bei der Direktbuchung werden die
+übrigen gebucht, wenn sie eine eigene passende Rechnungszeile haben. Jede Buchung schreibt eine Protokollzeile
+`still-gebucht` (Bestellung, Beleg, Mail, Shopify-Ergebnis). `npm run -s belege -- still --einzeln` zeigt ohne zu schreiben,
+welche Bestellung gebucht würde, ob der Kunde eine Mail bekäme und warum die übrigen Belege nichts auslösen
+(`stillUebersicht`). **Bekannte Lücke wie bisher:** Ein Lieferschein kann buchen, bevor sein PDF gelesen ist.
 
 **Hersteller-Rechnung lesen und direkt buchen (Benutzer 04.12.2026: „wenn Rechnung vom Hersteller kommt, ist es
 immer schon raus – immer automatisch abhaken“).** Anlass: Eine Bestellung blieb offen, obwohl die Rechnung da war –

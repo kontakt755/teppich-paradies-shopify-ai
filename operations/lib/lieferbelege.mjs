@@ -42,9 +42,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { klassifiziere, referenzen, domainVon, aktuellerTeil, istDienstleisterDomain, dienstleisterRegel, ARTEN } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
-import { sendungAusText, LIEFERORT_TAGE } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { sendungAusText } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { abAngabenAusText, saubereAngaben } from '../../docs/ai-dashboard/lib/ab-termin.mjs';
-import { adressKern } from '../../docs/ai-dashboard/lib/sammelbeleg.mjs';
 import { saubereMasse } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 import { saubereBloecke } from '../../docs/ai-dashboard/lib/sammelbeleg.mjs';
 import { glsMeldung, istGlsMail, merkeMeldung } from '../../docs/ai-dashboard/lib/gls-meldung.mjs';
@@ -325,7 +324,7 @@ export function entscheide(datei, p = {}, { person, jetzt = new Date(), gueltige
 // ---------------------------------------------------------------- Lieferort aus dem Lieferschein-PDF
 
 /** So lange zurueck wird der Lieferort nachgetragen - aelter zeigt die Ansicht Laden ohnehin nicht. */
-export { LIEFERORT_TAGE };
+export const LIEFERORT_TAGE = 7;
 export const LIEFERORTE = Object.freeze(['laden', 'kettler', 'kunde', 'abholung', 'unklar']);
 
 /** Der Laden steht im Impressum; die Stammdaten gehen vor, wenn dort eine Lieferanschrift hinterlegt ist. */
@@ -362,21 +361,6 @@ export function lieferortAusText(text, { laden: ladenRoh, kettler } = {}) {
   return /(?<!\d)\d{5}(?!\d)\s+\p{Lu}/u.test(kopf) ? 'kunde' : 'unklar';
 }
 
-/**
- * PLZ und Strasse mit Hausnummer aus dem Anschriftblock des Lieferscheins (linke Spalte), in Vergleichsform - fuer den
- * Vergleich mit der Lieferadresse der Bestellung (w-568). Nur eindeutig: genau eine PLZ-Zeile, die Strasse direkt darueber;
- * eine Telefonzeile an dieser Stelle ist keine Strasse. Was fehlt, ist null.
- * @returns {{plz: string|null, strasse: string|null}}
- */
-export function lieferanschriftAusText(text) {
-  const links = String(text ?? '').split(/Ihre Auftragsnummer|Versandliste|^\s*-{10,}|Lieferung\s*:|Kundenadresse/m)[0].split('\n').map(z => z.trim().split(/\s{2,}/)[0]).filter(Boolean);
-  const treffer = links.map((z, i) => ({ i, plz: /^(?:DE?[ -]\s?)?(\d{5})\s+\p{Lu}/u.exec(z)?.[1] })).filter(x => x.plz);
-  if (treffer.length !== 1) return { plz: null, strasse: null };
-  const zeile = links[treffer[0].i - 1] || '';
-  const istStrasse = /^\D{3,}\d{1,4}\s?[a-z]?(?:\s?[-/+]\s?\d{1,4}\s?[a-z]?)?$/i.test(zeile) && !/^(?:tel|fax|mobil|handy)\b/i.test(zeile);
-  return { plz: treffer[0].plz, strasse: istStrasse ? adressKern(zeile) : null };
-}
-
 /** Lieferscheine mit PDF aus den letzten LIEFERORT_TAGE Tagen, deren Lieferort noch niemand gelesen hat. */
 export function lieferorteOffen({ privatDir, jetzt = new Date() } = {}) {
   const ab = jetzt.getTime() - LIEFERORT_TAGE * 86400000;
@@ -385,16 +369,13 @@ export function lieferorteOffen({ privatDir, jetzt = new Date() } = {}) {
     .map(b => ({ id: b.id, von: b.von }));
 }
 
-/** Gelesene Lieferorte ablegen: { <mailId>: 'kunde' | { ort: 'kunde', plz, strasse } | … | null } - nie Name oder Belegtext. null = anderes Format, wird nicht erneut geholt. */
+/** Gelesene Lieferorte ablegen: { <mailId>: 'kunde' | … | null }. null = anderes Format, wird nicht erneut geholt. */
 export function lieferorteSetzen(orte, { privatDir, jetzt = new Date() } = {}) {
   return mitSperre(lieferbelegePfad(privatDir), (d) => {
     let n = 0;
-    for (const [id, roh] of Object.entries(orte || {})) {
-      const ort = roh?.ort ?? (typeof roh === 'object' ? null : roh);
+    for (const [id, ort] of Object.entries(orte || {})) {
       if (!d.belege[id] || (ort !== null && !LIEFERORTE.includes(ort))) continue;
-      d.belege[id].lieferort = ort === null ? null : { ort, am: jetzt.toISOString(),
-        ...(ort === 'kunde' && /^\d{5}$/.test(String(roh.plz)) ? { plz: String(roh.plz) } : {}),
-        ...(ort === 'kunde' && /^[a-z0-9]{4,60}$/.test(String(roh.strasse ?? '')) ? { strasse: roh.strasse } : {}) };
+      d.belege[id].lieferort = ort === null ? null : { ort, am: jetzt.toISOString() };
       n += 1;
     }
     return n;

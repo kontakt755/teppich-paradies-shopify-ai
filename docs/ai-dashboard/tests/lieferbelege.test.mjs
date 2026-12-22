@@ -948,30 +948,20 @@ test('belegStillBuchen laut GLS: unterwegs bucht mit Sendungsnummer und Kundenma
   assert.notEqual(mitBeleg.versandMail, true, 'zugestellt: keine Mail, auch wenn der Beleg bucht');
 });
 
-test('w-568: Lieferort laut Lieferschein - ohne Schalter nichts, mit Schalter einmal, ohne Kundenmail, mit Protokollzeile; Trockenlauf schreibt nichts; storniert nie', async () => {
+test('w-568: ausloesender Lieferschein nennt den Kunden - gebucht ohne Kundenmail, mit Protokollzeile; Trockenlauf schreibt nichts; storniert nie', async () => {
   const { setzeStatus, leseAlle, auftragsstatusPfad } = await import('../../../operations/lib/auftragsstatus.mjs');
   const { lieferorteSetzen } = await import('../../../operations/lib/lieferbelege.mjs');
   const ziel = { orderId: 'gid://shopify/Order/9001', lineItemId: 'gid://shopify/LineItem/1' };
   const dir = privat();
   const f = auftragsstatusPfad(dir);
-  const schalter = s => fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify(s));
-  setzeStatus(f, { ...ziel, status: 'bestellt', actor: 'Person Eins', jetzt: new Date('2026-10-12T08:00:00Z') });
-  lieferorteSetzen({ m3: { ort: 'kunde', plz: '10115', strasse: 'beispielweg1' } }, { privatDir: dir, jetzt: JETZT });
-  {
-    const od = path.join(dir, 'bestelluebersicht', 'orders.json');
-    const o = JSON.parse(fs.readFileSync(od, 'utf8'));
-    o.orders[0].shippingAddress = { name: 'Erika Beispiel', address1: 'Beispielweg 1', zip: '10115', city: 'Berlin', country: 'Germany', countryCodeV2: 'DE' };
-    fs.writeFileSync(od, JSON.stringify(o));
-  }
-  schalter({ vermerke: 'scharf', still: 'scharf' });
+  setzeStatus(f, { ...ziel, status: 'bestellt', ueber: 'kunde', actor: 'Person Eins', jetzt: new Date('2026-10-12T08:00:00Z') });
+  lieferorteSetzen({ m3: 'kunde' }, { privatDir: dir, jetzt: JETZT });
+  fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify({ vermerke: 'scharf', still: 'scharf' }));
   const api = apiFuer(dir);
   api.belegvermerkeNachziehen();
-  assert.equal((await api.belegStillBuchen()).geplant, 0, 'Schalter aus');
 
   const vorher = fs.readFileSync(f, 'utf8');
-  const u = api.belegStillUebersicht({ lieferort: true });
-  assert.deepEqual(u.buchungen.map(b => [b.orderName, b.positionen, b.mail]), [['#9001', 1, false]]);
-  assert.equal(api.belegStillUebersicht().buchungen.length, 0);
+  assert.deepEqual(api.belegStillUebersicht().buchungen.map(b => [b.orderName, b.positionen, b.mail]), [['#9001', 1, false]]);
   assert.equal(fs.readFileSync(f, 'utf8'), vorher, 'der Trockenlauf schreibt nichts');
 
   // In Shopify storniert: aus der Zuordnung heraus, nichts zu buchen.
@@ -980,10 +970,9 @@ test('w-568: Lieferort laut Lieferschein - ohne Schalter nichts, mit Schalter ei
   const o = JSON.parse(orders);
   o.orders[0].cancelledAt = '2026-10-15T09:00:00Z';
   fs.writeFileSync(od, JSON.stringify(o));
-  assert.equal(apiFuer(dir).belegStillUebersicht({ lieferort: true }).buchungen.length, 0, 'storniert');
+  assert.equal(apiFuer(dir).belegStillUebersicht().buchungen.length, 0, 'storniert');
   fs.writeFileSync(od, orders);
 
-  schalter({ vermerke: 'scharf', still: 'scharf', lieferortZaehlt: true });
   const r = await api.belegStillBuchen();
   assert.deepEqual([r.geplant, r.gebucht, r.ohneMail, r.fehler], [1, 1, 1, 0]);
   const e = leseAlle(f)[`${ziel.orderId}::${ziel.lineItemId}`];

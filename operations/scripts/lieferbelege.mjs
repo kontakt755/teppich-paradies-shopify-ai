@@ -13,7 +13,7 @@
  *   npm run -s belege -- lieferzeiten                                # Lieferzeit im Shop gegen die Termine der Auftragsbestaetigungen (je Produkt, ohne Kundennamen)
  *   npm run -s belege -- vermerke                                    # Probelauf: was wuerde an Belegvermerken gesetzt (schreibt nichts in den Auftragsfluss)
  *   npm run -s belege -- messung                                     # Trefferquote je Lieferant (Stufe 2) und gezaehlte Versandmeldungen (Stufe 3)
- *   npm run -s belege -- still [--einzeln [--lieferort]]             # Trockenlauf stilles Abhaken: Zahlen, bzw. je Bestellung mit Grund; --lieferort: als waere der Schalter `lieferort` an
+ *   npm run -s belege -- still [--einzeln]                           # Trockenlauf stilles Abhaken: Zahlen, bzw. je Bestellung mit Grund
  *   npm run -s belege -- schalter [aus|trocken|scharf]               # Schalter der Belegvermerke lesen bzw. setzen
  *   npm run -s belege -- schalter still [aus|trocken|scharf]         # Schalter des stillen Abhakens (Stufe 3)
  *   npm run -s belege -- schalter avis-mail [aus|trocken|scharf]     # Schalter der Terminmail an den Kunden laut Avisierung
@@ -36,7 +36,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { bekannt, uebernehmen, LieferbelegFehler, lieferorteOffen, lieferorteSetzen, lieferortAusText, lieferanschriftAusText, preiseOffen, preiseSetzen, preiseAusText, pdfAngabenOffen, pdfAngabenSetzen } from '../lib/lieferbelege.mjs';
+import { bekannt, uebernehmen, LieferbelegFehler, lieferorteOffen, lieferorteSetzen, lieferortAusText, preiseOffen, preiseSetzen, preiseAusText, pdfAngabenOffen, pdfAngabenSetzen } from '../lib/lieferbelege.mjs';
 import { leseStammdaten, stammdatenPfad } from '../lib/lieferanten.mjs';
 import { mitNurLesen } from '../lib/imap-lesen.mjs';
 import { zerlegeMail } from '../lib/mime.mjs';
@@ -102,7 +102,7 @@ export async function pdfTexte(offen, { privatDir, sitzung = mitNurLesen, analys
 
 /**
  * Lieferort offener Lieferscheine aus dem PDF lesen. Gespeichert wird nur das Ergebnis
- * (laden/kettler/kunde/abholung/unklar), beim Kunden dazu PLZ und normalisierte Strasse. Nicht gefundene Mails bleiben offen fuer den naechsten Lauf.
+ * (laden/kettler/kunde/abholung/unklar). Nicht gefundene Mails bleiben offen fuer den naechsten Lauf.
  * shortcut: laeuft nur im Anschluss an `uebernehmen`, ein IMAP-Fehler wird also erst mit der naechsten neuen
  * Belegmail erneut versucht - eigener Zeitplan, falls das im Betrieb stoert.
  */
@@ -117,9 +117,7 @@ export async function lieferorteNachtragen({ privatDir, jetzt = new Date(), sitz
     const gelesen = pdfs.map(t => lieferortAusText(t, anschriften));
     // Ein erkannter Schein entscheidet; mehrere verschiedene oder ein unlesbares PDF sind unklar.
     const klar = [...new Set(gelesen.filter(Boolean))];
-    // Beim Kunden zusaetzlich PLZ und Strasse, damit das Buchen gegen die Lieferadresse der Bestellung vergleichen kann.
-    const anschrift = klar.length === 1 && klar[0] === 'kunde' ? [...new Set(pdfs.filter((t, i) => gelesen[i]).map(t => JSON.stringify(lieferanschriftAusText(t))))] : [];
-    orte[id] = anschrift.length === 1 ? { ort: 'kunde', ...JSON.parse(anschrift[0]) } : klar.length === 1 ? klar[0] : klar.length > 1 || !pdfs.length ? 'unklar' : null;
+    orte[id] = klar.length === 1 ? klar[0] : klar.length > 1 || !pdfs.length ? 'unklar' : null;
   }
   const gesetzt = lieferorteSetzen(orte, { privatDir, jetzt });
   return { gelesen: gesetzt, offen: offen.length - gesetzt };
@@ -269,7 +267,7 @@ async function main(argv) {
   if (befehl === 'still') {
     // Probelauf zum stillen Abhaken (Stufe 3): immer trocken, bucht nichts. Scharf bucht nur der Dashboard-Dienst.
     if (rest.includes('--einzeln')) {
-      const u = (await serverApi(privatDir)).belegStillUebersicht({ lieferort: rest.includes('--lieferort') });
+      const u = (await serverApi(privatDir)).belegStillUebersicht();
       if (!u.verfuegbar) { console.error(u.hinweis); return 2; }
       const tag = d => String(d).slice(0, 10);
       console.log([`Würde buchen: ${u.buchungen.length} (mit Kundenmail: ${u.buchungen.filter(b => b.mail).length})`,
@@ -302,21 +300,20 @@ async function main(argv) {
     // `schalter [wert]` = Belegvermerke, `schalter still [wert]` = stilles Abhaken; der jeweils andere Wert bleibt.
     // `schalter ab-bestellt [wert]` = "Bestellt laut AB" (09.12.2026), `schalter avis-mail [wert]` = Terminmail laut Avisierung.
     // `schalter sammel-buchen [aus|scharf]` = Lieferschein-Bloecke aus Sammelrechnungen stillbuchen (Versand ohne Kundenmail), Standard aus.
-    // `schalter lieferort [aus|scharf]` = Lieferort laut Lieferschein zaehlt: "Kunde" bucht auch ohne vermerktes Ziel, ohne Kundenmail (w-568), Standard aus.
     // `schalter gls-mehrere [aus|scharf]` = GLS-Paket auch bei mehreren offenen Positionen buchen, Standard aus.
-    const feld = rest[0] === 'lieferort' ? 'lieferortZaehlt' : rest[0] === 'sammel-buchen' ? 'sammelBuchen' : rest[0] === 'gls-mehrere' ? 'glsMehrere' : rest[0] === 'still' ? 'still' : rest[0] === 'ab-bestellt' ? 'abBestellt' : rest[0] === 'avis-mail' ? 'avisMail' : 'vermerke';
+    const feld = rest[0] === 'sammel-buchen' ? 'sammelBuchen' : rest[0] === 'gls-mehrere' ? 'glsMehrere' : rest[0] === 'still' ? 'still' : rest[0] === 'ab-bestellt' ? 'abBestellt' : rest[0] === 'avis-mail' ? 'avisMail' : 'vermerke';
     const wert = feld === 'vermerke' ? rest[0] : rest[1];
     if (wert === undefined) { console.log(leseBelegEinstellungen(privatDir)[feld]); return 0; }
-    if (!(['sammelBuchen', 'lieferortZaehlt', 'glsMehrere'].includes(feld) ? ['aus', 'scharf'] : MODI).includes(wert)) { console.error(`Erlaubt: ${MODI.join(' | ')}`); return 2; }
+    if (!(['sammelBuchen', 'glsMehrere'].includes(feld) ? ['aus', 'scharf'] : MODI).includes(wert)) { console.error(`Erlaubt: ${MODI.join(' | ')}`); return 2; }
     const datei = einstellungenPfad(privatDir);
     let bisher = {};
     try { const d = JSON.parse(fs.readFileSync(datei, 'utf8')); if (d && typeof d === 'object' && !Array.isArray(d)) bisher = d; } catch { /* fehlt oder unlesbar: neu anlegen */ }
     fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(datei, `${JSON.stringify({ ...(MODI.includes(bisher.vermerke) ? { vermerke: bisher.vermerke } : {}), ...(MODI.includes(bisher.still) ? { still: bisher.still } : {}), ...(MODI.includes(bisher.abBestellt) ? { abBestellt: bisher.abBestellt } : {}), ...(MODI.includes(bisher.avisMail) ? { avisMail: bisher.avisMail } : {}), ...(bisher.stillStreng === true ? { stillStreng: true } : {}), ...(bisher.sammelBuchen === true ? { sammelBuchen: true } : {}), ...(bisher.lieferortZaehlt === true ? { lieferortZaehlt: true } : {}), ...(bisher.glsMehrere === true ? { glsMehrere: true } : {}), ...(bisher.glsVersender ? { glsVersender: bisher.glsVersender } : {}), [feld]: ['sammelBuchen', 'lieferortZaehlt', 'glsMehrere'].includes(feld) ? wert === 'scharf' : wert, geaendertAm: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
-    console.log(`${feld === 'lieferortZaehlt' ? 'Lieferort laut Lieferschein zählt' : feld === 'sammelBuchen' ? 'Sammelbelege stillbuchen' : feld === 'glsMehrere' ? 'GLS-Paket mit mehreren Positionen buchen' : feld === 'still' ? 'Stilles Abhaken' : feld === 'abBestellt' ? 'Bestellt laut AB' : feld === 'avisMail' ? 'Terminmail laut Avisierung' : 'Belegvermerke'}: ${wert}`);
+    fs.writeFileSync(datei, `${JSON.stringify({ ...(MODI.includes(bisher.vermerke) ? { vermerke: bisher.vermerke } : {}), ...(MODI.includes(bisher.still) ? { still: bisher.still } : {}), ...(MODI.includes(bisher.abBestellt) ? { abBestellt: bisher.abBestellt } : {}), ...(MODI.includes(bisher.avisMail) ? { avisMail: bisher.avisMail } : {}), ...(bisher.stillStreng === true ? { stillStreng: true } : {}), ...(bisher.sammelBuchen === true ? { sammelBuchen: true } : {}), ...(bisher.glsMehrere === true ? { glsMehrere: true } : {}), ...(bisher.glsVersender ? { glsVersender: bisher.glsVersender } : {}), [feld]: ['sammelBuchen', 'glsMehrere'].includes(feld) ? wert === 'scharf' : wert, geaendertAm: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
+    console.log(`${feld === 'sammelBuchen' ? 'Sammelbelege stillbuchen' : feld === 'glsMehrere' ? 'GLS-Paket mit mehreren Positionen buchen' : feld === 'still' ? 'Stilles Abhaken' : feld === 'abBestellt' ? 'Bestellt laut AB' : feld === 'avisMail' ? 'Terminmail laut Avisierung' : 'Belegvermerke'}: ${wert}`);
     return 0;
   }
-  console.error('Befehle: vermerke | ab-bestellt | avis-mail | messung | lieferzeiten | still [--einzeln [--lieferort]] | schalter [still|ab-bestellt|avis-mail|sammel-buchen|lieferort|gls-mehrere] [aus|trocken|scharf] | pdf-angaben [--tage n] [--max n] | bekannt | uebernehmen --datei <json> [--bereiche a,b] [--unvollstaendig] | lieferorte | preise');
+  console.error('Befehle: vermerke | ab-bestellt | avis-mail | messung | lieferzeiten | still [--einzeln] | schalter [still|ab-bestellt|avis-mail|sammel-buchen] [aus|trocken|scharf] | pdf-angaben [--tage n] [--max n] | bekannt | uebernehmen --datei <json> [--bereiche a,b] [--unvollstaendig] | lieferorte | preise');
   return 2;
 }
 

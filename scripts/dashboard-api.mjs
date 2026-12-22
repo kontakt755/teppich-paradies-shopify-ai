@@ -3440,7 +3440,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const vermerkPlan = planeVermerke(kontext);
       // Zwei Wege: ueber den Belegvermerk (Lieferziel beim Bestellen vermerkt) und direkt ueber die Hersteller-Rechnung,
       // deren PDF den Kunden als Lieferziel nennt (planeDirektBuchungen) - jede Position hoechstens einmal.
-      const ueberVermerk = planeStillBuchungen({ plan: vermerkPlan, kandidaten: kontext.kandidaten, streng: einst.stillStreng, sammelBuchen: einst.sammelBuchen, lieferortZaehlt: einst.lieferortZaehlt });
+      const ueberVermerk = planeStillBuchungen({ plan: vermerkPlan, kandidaten: kontext.kandidaten, streng: einst.stillStreng, sammelBuchen: einst.sammelBuchen });
       const schon = new Set(ueberVermerk.map(b => `${b.orderId}::${b.lineItemId}`));
       const direkt = planeDirektBuchungen({ belege: kontext.belege, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan, streng: einst.stillStreng })
         .filter(b => !schon.has(`${b.orderId}::${b.lineItemId}`));
@@ -3452,7 +3452,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const vergeben = new Set(ueberBeleg.map(b => `${b.orderId}::${b.lineItemId}`));
       // Der Lieferort laut Lieferschein gilt fuer alle drei Wege gleich (w-568).
       const buchungen = nachLieferort([...ueberBeleg, ...glsPlan.liste.filter(b => !vergeben.has(`${b.orderId}::${b.lineItemId}`))],
-        { plan: vermerkPlan, kandidaten: kontext.kandidaten, lieferortZaehlt: einst.lieferortZaehlt, jetzt: now() })
+        { belege: kontext.belege, kandidaten: kontext.kandidaten })
         .filter(b => !stillBlockiert.has(`${b.orderId}::${b.lineItemId}`));
       const mail = b => !b.zugestellt && now().getTime() - Date.parse(b.datum) <= STILL_MAIL_TAGE * 86400000;
       return { vermerkPlan, glsPlan, direktIds, plan: buchungen.map(b => ({ ...b, mail: mail(b) })) };
@@ -3460,14 +3460,12 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
 
     /**
      * Trockenlauf im Einzelnen (`npm run -s belege -- still --einzeln`, w-568): je Bestellung, was gebucht wuerde und ob der
-     * Kunde eine Mail bekaeme; je Versandbeleg, warum nicht. Bucht nie, schreibt nie. `lieferort`: so, als stuende der Schalter an.
+     * Kunde eine Mail bekaeme; je Versandbeleg, warum nicht. Bucht nie, schreibt nie.
      */
-    belegStillUebersicht({ lieferort = false } = {}) {
+    belegStillUebersicht() {
       const kontext = this._belegKontext();
       if (!kontext.verfuegbar) return { verfuegbar: false, hinweis: kontext.hinweis };
-      const einst = leseBelegEinstellungen(kontext.dir);
-      const lieferortZaehlt = einst.lieferortZaehlt || lieferort;
-      const { vermerkPlan, glsPlan, plan } = this._stillPlan(kontext, { ...einst, lieferortZaehlt });
+      const { vermerkPlan, glsPlan, plan } = this._stillPlan(kontext, leseBelegEinstellungen(kontext.dir));
       const name = new Map(kontext.kandidaten.map(k => [k.orderId, k.orderName]));
       const jeBuchung = new Map();
       for (const b of plan) {
@@ -3475,7 +3473,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         if (!jeBuchung.has(key)) jeBuchung.set(key, { orderName: name.get(b.orderId), positionen: 0, mail: b.mail, sendungsnummer: Boolean(b.sendung?.nummer), notiz: b.notiz });
         jeBuchung.get(key).positionen += 1;
       }
-      return { verfuegbar: true, buchungen: [...jeBuchung.values()], glsOffen: glsPlan.offen.map(o => o.grund), ...stillUebersicht({ ...kontext, plan: vermerkPlan, buchungen: plan, lieferortZaehlt, jetzt: now() }) };
+      return { verfuegbar: true, buchungen: [...jeBuchung.values()], glsOffen: glsPlan.offen.map(o => o.grund), ...stillUebersicht({ ...kontext, plan: vermerkPlan, buchungen: plan }) };
     },
 
     /**
