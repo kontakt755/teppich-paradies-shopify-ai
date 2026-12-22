@@ -661,6 +661,14 @@ class StickyAddToCartComponent extends Component {
     const target = this.#targetAddToCartButton;
     // Konfigurator: sein verborgener Knopf darf keinen Klick bekommen
     // (hinzufuegen() setzt gueltige Masse voraus) - selbst zum Feld springen.
+    // Nur vorbelegtes Einstiegsmass ("Maße prüfen"): der Hauptknopf steht schon
+    // da. Die Seite rueckt ihn gut sichtbar unter den klebenden Kopf, gekauft
+    // wird nichts. Ohne sichtbaren Knopf gilt der Weg zum Massfeld unten.
+    const ekKnopf = this.#ekVorbelegtKnopf(target);
+    if (ekKnopf) {
+      this.#zumKnopfFuehren(ekKnopf);
+      return;
+    }
     const ekFeld = this.#ekMassFeld(target);
     if (ekFeld) {
       ekFeld.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -778,6 +786,44 @@ class StickyAddToCartComponent extends Component {
       felder.find((f) => !f.closest('[hidden]') && (f.value === '' || f.getAttribute('aria-invalid') === 'true')) ??
       null
     );
+  }
+
+  /**
+   * Einfass-Konfigurator mit nur vorbelegtem Einstiegsmass und sichtbarem
+   * Hauptknopf: liefert diesen Knopf, sonst null (dann fuehrt die Leiste wie
+   * bisher zum Massfeld).
+   * @param {HTMLButtonElement | null} target
+   * @returns {HTMLButtonElement | null}
+   */
+  #ekVorbelegtKnopf(target) {
+    const ek = target?.closest('[data-tp-ek]');
+    if (!target || !ek || !ek.hasAttribute('data-tp-ek-vorbelegt')) return null;
+    if (ek.querySelector('[data-konfig]')?.hidden || target.hidden) return null;
+    const rect = target.getBoundingClientRect();
+    return rect.height > 0 ? target : null;
+  }
+
+  /**
+   * Scrollt den Knopf in die Mitte des freien Bildbereichs unter dem klebenden
+   * Kopf (nicht an den Rand) und setzt den Fokus darauf. Ein Knopf oeffnet am
+   * Handy keine Tastatur; ein gesperrter Knopf bekommt keinen Fokus.
+   * Bei prefers-reduced-motion ohne weiches Scrollen.
+   * @param {HTMLButtonElement} knopf
+   */
+  #zumKnopfFuehren(knopf) {
+    let kopfUnten = 0;
+    for (const kopf of document.querySelectorAll('header, header-component, #header-group')) {
+      const stil = getComputedStyle(kopf);
+      if (stil.position !== 'sticky' && stil.position !== 'fixed') continue;
+      kopfUnten = Math.max(kopfUnten, kopf.getBoundingClientRect().bottom);
+    }
+    const rect = knopf.getBoundingClientRect();
+    const delta = rect.top + rect.height / 2 - (kopfUnten + window.innerHeight) / 2;
+    if (Math.abs(delta) > 2) {
+      const ruhig = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+      window.scrollBy({ top: delta, behavior: ruhig ? 'auto' : 'smooth' });
+    }
+    if (!knopf.disabled) knopf.focus({ preventScroll: true });
   }
 
   /**
