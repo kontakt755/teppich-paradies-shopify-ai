@@ -8,6 +8,7 @@
 // Reine Logik rund um eine bereits geoeffnete Sitzung (`mitNurLesen`); die Verbindung macht der Aufrufer.
 
 import { zerlegeMail } from './mime.mjs';
+import { istGlsMail, ohneLinks } from '../../docs/ai-dashboard/lib/gls-meldung.mjs';
 import { EIGENE_DOMAIN, suchenLieferbelege } from './postfach-vorpruefung.mjs';
 
 /** Wie der Claude-Lauf: hoechstens 40 Verlaeufe je Lauf, der Rest kommt beim naechsten. */
@@ -15,9 +16,9 @@ export const MAX_VERLAEUFE = 40;
 /** Laengerer Text bringt nichts: erkannt wird an Betreff, Anfang und Anhaengen. */
 export const TEXT_MAX = 30_000;
 
-/** Quelle je Suche, in der Reihenfolge von suchenLieferbelege: 2 Labels, Absender-Gruppen, Dienstleister (je Regel), 2 Stichwortsuchen. */
+/** Quelle je Suche, in der Reihenfolge von suchenLieferbelege: 2 Labels, Absender-Gruppen, Dienstleister (je Regel), 2 Stichwortsuchen, GLS-Meldungen. */
 export function quellenJeSuche(domains = [], dienstleister = []) {
-  return ['label', 'label', ...Array.from({ length: Math.ceil(domains.length / 20) }, () => 'lieferant'), ...dienstleister.map(() => 'lieferant'), 'stichwort', 'stichwort'];
+  return ['label', 'label', ...Array.from({ length: Math.ceil(domains.length / 20) }, () => 'lieferant'), ...dienstleister.map(() => 'lieferant'), 'stichwort', 'stichwort', 'gls'];
 }
 
 const systemLabel = (labels, name) => labels.some(l => String(l).replace(/^\\/, '').toLowerCase() === name);
@@ -40,7 +41,8 @@ export function mailObjekt({ roh, daten, quelle }) {
     von: absenderText(m.von),
     datum: m.datum,
     betreff: m.betreff,
-    text: String(m.text || '').slice(0, TEXT_MAX),
+    // GLS: die Verfolgungslinks sind laenger als die Angaben, sonst schneidet TEXT_MAX die Anschrift ab.
+    text: (istGlsMail(absenderText(m.von)) ? ohneLinks(m.text) : String(m.text || '')).slice(0, TEXT_MAX),
     anhaenge: m.anhaenge.map(a => a.name).filter(Boolean),
     quelle,
     viewUrl: daten.thread ? `https://mail.google.com/mail/u/0/#all/${daten.thread}` : null,
