@@ -53,7 +53,8 @@ zeigte beim Formbild das rechteckige Original, lange Formnamen liefen über, der
 Aus der Zweitprüfung durch Codex (PR-Diff) behoben, jeweils mit Fall in `qa/run-mass-auswahl.mjs`:
 Bei Anfrageformen wie Organisch verschwanden Muster, Bewertung und Beratung; nach einem Farbwechsel
 standen kurz die Größenpreise der vorigen Farbe; ein eigenes erstes Maß wurde nach „Weiteres Maß“
-ausgeblendet.
+ausgeblendet; bei Artikeln ohne nutzbaren Rechner fehlten Muster und Beratung ganz (Ausfall in einem
+Entwicklungs-Theme nachgestellt).
 
 ## Bisherige Entscheidungen, neu bewertet
 

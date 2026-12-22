@@ -40,10 +40,18 @@ test('Kaufweg: zwischen Farbwahl und Konfigurator nur Farbanzeige und Struktur, 
   for (const id of ['kaufweg-muster', 'kaufweg-bewertung']) assert.equal(konfiguratorBlock.blocks[id].static, true, `${id} ist statisch`);
   const quelle = readFileSync(path.join(root, 'blocks/tp-einfass-konfigurator.liquid'), 'utf8');
   const kauf = quelle.indexOf('data-cta-hinweis');
+  const fuss = quelle.indexOf('data-kaufweg-fuss>{{ tp_ek_fuss }}');
+  const ohneRechner = quelle.indexOf('{%- elsif tp_ek_fuss != blank -%}');
   const muster = quelle.indexOf("content_for 'block', type: 'tp-muster-cta', id: 'kaufweg-muster'");
   const bewertung = quelle.indexOf("content_for 'block', type: 'tp-bewertungsbeleg', id: 'kaufweg-bewertung'");
   const vertrauen = quelle.indexOf("render 'tp-mass-vertrauen'");
-  assert.ok(kauf > 0 && kauf < muster && muster < bewertung && bewertung < vertrauen, 'Reihenfolge Kaufknopf, Muster, Bewertung, Haekchen');
+  assert.ok(muster > 0 && muster < bewertung && bewertung < vertrauen, 'Reihenfolge Muster, Bewertung, Haekchen');
+  assert.ok(kauf > 0 && kauf < fuss, 'Der Fuss steht unter dem Kaufknopf');
+  // closest.product liefert in diesem Block kein template_suffix: der Fuss waere ueberall leer.
+  assert.match(quelle, /\{%- if product\.template_suffix == 'einfassung' -%\}\s*\{%- capture tp_ek_fuss -%\}/);
+  // Laesst sich der Artikel nicht konfigurieren, bleiben Muster und Beratung trotzdem stehen.
+  assert.ok(ohneRechner > fuss);
+  assert.match(quelle.slice(ohneRechner + 40, ohneRechner + 200), /{{ tp_ek_fuss }}/);
 });
 
 test('Muster-Aufruf behaelt seine Einstellungen (nur die Position aendert sich)', () => {

@@ -48,6 +48,19 @@
   Meterware (docs/weiterentwicklung/rollenbestand.md).
 {% enddoc %}
 
+{%- comment -%}
+  Vorlage einfassung: Muster (Inhaber 06.12.: direkt unter dem Kaufknopf), Bewertung und
+  Haekchenliste. Einmal gerendert, damit sie auch dann stehen, wenn sich der Artikel
+  gerade nicht konfigurieren laesst (Ausgabe unten im elsif). Hier product, nicht
+  closest.product: dort ist template_suffix in diesem Block leer (geprueft 2026-12-22).
+{%- endcomment -%}
+{%- if product.template_suffix == 'einfassung' -%}
+  {%- capture tp_ek_fuss -%}
+    {% content_for 'block', type: 'tp-muster-cta', id: 'kaufweg-muster' %}
+    {% content_for 'block', type: 'tp-bewertungsbeleg', id: 'kaufweg-bewertung' %}
+    {% render 'tp-mass-vertrauen', product: product %}
+  {%- endcapture -%}
+{%- endif -%}
 {%- liquid
   assign tp_ek_id = block.id | replace: '_', '' | downcase
   assign tp_ek_art = product.metafields.service.einfassung.value | strip | downcase
@@ -493,17 +506,12 @@
       {%- if tp_ek_neu -%}
         {%- comment -%}
           "Weiteres Maß" unter dem Kaufknopf statt darueber: es erscheint erst mit einem
-          gueltigen Mass und darf den Knopf dann nicht verschieben. Danach das Muster
-          (Inhaber 06.12.: direkt unter dem Kaufknopf) und das Vertrauen als Haekchenliste.
+          gueltigen Mass und darf den Knopf dann nicht verschieben.
           data-kaufweg-fuss: bei Anfrageformen ist der Konfigurator verborgen, dann rueckt
           assets/tp-mass-auswahl.js diesen Teil unter das Anfrageformular.
         {%- endcomment -%}
         <button type="button" class="tp-ek__plus-mass" data-plus-mass hidden><span aria-hidden="true">+</span> Weiteres Maß</button>
-        <div class="tp-kaufweg-fuss" data-kaufweg-fuss>
-          {% content_for 'block', type: 'tp-muster-cta', id: 'kaufweg-muster' %}
-          {% content_for 'block', type: 'tp-bewertungsbeleg', id: 'kaufweg-bewertung' %}
-          {% render 'tp-mass-vertrauen', product: product %}
-        </div>
+        <div class="tp-kaufweg-fuss" data-kaufweg-fuss>{{ tp_ek_fuss }}</div>
       {%- endif -%}
       {%- comment -%}
         Befestigungs-Tipp bei allen selbst zugeschnittenen Kanten (Inhaber 2026-10-12:
@@ -745,6 +753,9 @@
     <script src="{{ 'tp-einfass-konfigurator.js' | asset_url }}" defer></script>
     {% render 'tp-mass-auswahl', teil: 'js' %}
   </div>
+{%- elsif tp_ek_fuss != blank -%}
+  {% render 'tp-mass-auswahl', teil: 'css' %}
+  <div class="tp-ek tp-kaufweg-fuss">{{ tp_ek_fuss }}</div>
 {%- endif -%}
 
 {{ 'tp-einfass-konfigurator.css' | asset_url | stylesheet_tag }}
