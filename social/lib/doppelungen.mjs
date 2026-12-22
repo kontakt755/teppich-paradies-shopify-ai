@@ -17,6 +17,42 @@ const STUNDE = 60 * 60 * 1000;
 /** So lange kommt dasselbe Quellbild hoechstens einmal (zwischen verschiedenen Inhalten). */
 export const BILD_RUHE_TAGE = 14;
 
+/**
+ * Dieselbe Szene mit anderem Boden: der Hersteller zeigt vier Teppiche im selben Wohnzimmer
+ * (Aurelia, Azurella, Barena, Bordana - neunmal in 30 Tagen, gesehen 22.12.2026). Die Dateien sind
+ * verschieden, die obere Bildhaelfte nicht. Der Schluessel "szene:<hex>" vergleicht nur diese; an
+ * 31 Shopbildern lagen gleiche Szenen bei Abstand 0, verschiedene bei mindestens 34 von 128.
+ */
+export const SZENEN_RUHE_TAGE = 28;
+const SZENEN_ABSTAND = 12;
+
+/** Schluessel aus 17 x 8 Grauwerten der oberen Bildhaelfte - null bei leeren oder gleichmaessigen Flaechen. */
+export function szenenSchluessel(grau) {
+  if (!grau || grau.length < 17 * 8) return null;
+  const werte = [...grau].slice(0, 17 * 8);
+  const mittel = werte.reduce((a, b) => a + b, 0) / werte.length;
+  const streuung = Math.sqrt(werte.reduce((a, b) => a + (b - mittel) ** 2, 0) / werte.length);
+  if (streuung < 12) return null;   // Freisteller, Materialaufnahme: keine Szene
+  let hex = '';
+  for (let y = 0; y < 8; y += 1) for (let x = 0; x < 16; x += 4) {
+    let n = 0;
+    for (let k = 0; k < 4; k += 1) n = n * 2 + (werte[y * 17 + x + k] > werte[y * 17 + x + k + 1] ? 1 : 0);
+    hex += n.toString(16);
+  }
+  return `szene:${hex}`;
+}
+
+const einsen = n => { let z = 0; for (let r = n; r; r >>= 1) z += r & 1; return z; };
+
+/** Zeigen zwei Schluessel dasselbe Bild oder dieselbe Szene? */
+export function gleichesBild(a, b) {
+  if (a === b) return true;
+  if (!a.startsWith('szene:') || !b.startsWith('szene:') || a.length !== b.length) return false;
+  let abstand = 0;
+  for (let i = 6; i < a.length; i += 1) abstand += einsen(parseInt(a[i], 16) ^ parseInt(b[i], 16));
+  return abstand <= SZENEN_ABSTAND;
+}
+
 /** Warengruppen, die dieselbe Qualitaet fuehren: der Teppich nach Mass wird aus der Rollenware geschnitten. */
 const DIESELBE_QUALITAET = ['teppichboden', 'teppich nach maß'];
 
@@ -49,7 +85,8 @@ export function mediumSchluessel(m) {
 export function quellBilder(beitrag, inhalt, medien = []) {
   const eintraege = beitrag?.medien ?? [];
   const aufgezeichnet = eintraege.flatMap(m => m.bilder ?? []);
-  if (aufgezeichnet.length) return [...new Set(aufgezeichnet)];
+  const szenen = eintraege.map(m => m.szene).filter(Boolean);
+  if (aufgezeichnet.length) return [...new Set([...aufgezeichnet, ...szenen])];
   const nachId = new Map(medien.map(m => [m.id, m]));
   const ids = [...new Set(eintraege.flatMap(m => m.quellen ?? []))];
   if (ids.length) return [...new Set(ids.map(id => mediumSchluessel(nachId.get(id) ?? { id })))];

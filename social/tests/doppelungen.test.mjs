@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { shopAbgleich } from '../lib/ablauf.mjs';
-import { anlassFamilien, neueFarbeGezeigt, quellBilder, zahlenAmBautag, zahlenAusText, zahlenImText } from '../lib/doppelungen.mjs';
+import { anlassFamilien, gleichesBild, neueFarbeGezeigt, quellBilder, szenenSchluessel, zahlenAmBautag, zahlenAusText, zahlenImText } from '../lib/doppelungen.mjs';
 import { plane } from '../lib/planer.mjs';
 import { findeKandidaten, serienBeschriftung } from '../lib/produkt-auswahl.mjs';
 import { reelKandidaten } from '../lib/produkt-reel.mjs';
@@ -164,4 +164,20 @@ test('Serienfolie: Marke bleibt, Rollenbreite und Warengruppe fallen weg (JAB #9
   assert.equal(serienBeschriftung(p('JAB Anstoetz Savanna Teppichboden 400cm', 'JAB Anstoetz'), 'JAB'), 'JAB Anstoetz Savanna');
   assert.equal(serienBeschriftung(p('JAB Anstoetz Twilight SD Teppichboden 400cm', 'JAB Anstoetz'), 'JAB'), 'JAB Anstoetz Twilight SD');
   assert.equal(serienBeschriftung(p('Solenta Eiche Hell', 'Solenta', 'Klebevinyl'), 'Solenta'), 'Eiche Hell');
+});
+
+test('Dieselbe Szene mit anderem Boden (Aurelia, Azurella, Barena, Bordana): erkannt und dem Planer gemeldet', async (t) => {
+  const zimmer = (f) => Uint8Array.from({ length: 17 * 8 }, (_, i) => f(i % 17, Math.floor(i / 17)));
+  const a = szenenSchluessel(zimmer((x, y) => 128 + 90 * Math.sin(x * 1.3 + y * 0.7)));
+  const heller = szenenSchluessel(zimmer((x, y) => 138 + 90 * Math.sin(x * 1.3 + y * 0.7)));
+  const anders = szenenSchluessel(zimmer((x, y) => 128 + 90 * Math.cos(x * 0.8 - y * 1.9)));
+  assert.match(a, /^szene:[0-9a-f]{32}$/);
+  assert.equal(gleichesBild(a, heller), true); assert.equal(gleichesBild(a, anders), false); assert.equal(gleichesBild('a.jpg', a), false);
+  assert.equal(szenenSchluessel(zimmer(() => 250)), null, 'Freisteller auf Weiss sind keine Szene');
+  assert.equal(szenenSchluessel(null), null, 'Bild nicht lesbar: keine Sperre');
+
+  const db = testDb(t); const dir = tmpDir(t);
+  const { id } = db.inhaltAnlegen({ quelle: 'shopify', typ: 'raumidee', titel: 'Aurelia Wohnteppich', produkt_handle: 'aurelia', daten: { bilder: [{ src: 'https://cdn.shopify.com/aurelia-raum.jpg?v=1' }], gruppe: 'Wohnteppich', produkte: ['aurelia'] } });
+  const b = await erstelleEntwurf(db, { inhaltId: id, format: 'story' }, { rendere: scheinRendern, szene: () => zimmer((x, y) => 128 + 90 * Math.sin(x * 1.3 + y * 0.7)), dir, env: {} });
+  assert.deepEqual(quellBilder(b, db.inhalt(id)), ['aurelia-raum.jpg', a]);
 });

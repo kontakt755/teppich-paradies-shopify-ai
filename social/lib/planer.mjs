@@ -1,15 +1,15 @@
 /**
  * Content-Planer: wann erscheint was?
  *
- * Ziel sind drei bis fuenf gute Beitraege je Woche in wechselnder Mischung -
- * nicht ein voller Kalender. Der Planer vergibt Termine schon fuer Entwuerfe
+ * Ziel sind drei gute Beitraege und fuenf Storys je Woche in wechselnder
+ * Mischung - nicht ein voller Kalender. Der Planer vergibt Termine schon fuer Entwuerfe
  * (die Freigabe zeigt "geplant fuer ..."), haelt aber nichts fest: erst die
  * Freigabe macht aus dem Vorschlag einen Termin.
  *
  * Reine Funktion, ohne Datenbank und ohne Uhr - beides kommt als Argument.
  */
 
-import { BILD_RUHE_TAGE } from './doppelungen.mjs';
+import { BILD_RUHE_TAGE, gleichesBild, SZENEN_RUHE_TAGE } from './doppelungen.mjs';
 import { RASTER } from './konfig.mjs';
 import { TYPEN } from './status.mjs';
 
@@ -19,14 +19,17 @@ const TAG = 24 * STUNDE;
 /**
  * Bildruhe: dasselbe Quellbild aus einem anderen Inhalt hoechstens einmal in 14 Tagen (Eichwald 29. und
  * 31.10., Zafira 28.10. und 05.11. mit demselben Raumbild). Story und Karussell desselben Inhalts duerfen
- * dasselbe Bild zeigen - das ist gewollt.
+ * dasselbe Bild zeigen - das ist gewollt. Dieselbe Szene mit anderem Boden (szene:…) ruht 28 Tage.
  * @param termine [{zeit: Date, inhalt, bilder: string[]}]
  */
-function bildFrei(b, zeit, termine, ruheTage = BILD_RUHE_TAGE) {
+function bildFrei(b, zeit, termine) {
   if (!b.bilder?.length) return true;
-  return !termine.some(t => t.inhalt !== b.inhalt && t.bilder?.length
-    && Math.abs(t.zeit.getTime() - zeit.getTime()) < ruheTage * TAG
-    && t.bilder.some(k => b.bilder.includes(k)));
+  return !termine.some(t => {
+    if (t.inhalt === b.inhalt || !t.bilder?.length) return false;
+    const abstand = Math.abs(t.zeit.getTime() - zeit.getTime());
+    return t.bilder.some(k => b.bilder.some(l => gleichesBild(k, l)
+      && abstand < (k.startsWith('szene:') ? SZENEN_RUHE_TAGE : BILD_RUHE_TAGE) * TAG));
+  });
 }
 
 /** Kalenderwoche als Schluessel "2026-W40" (ISO 8601). */
@@ -105,7 +108,9 @@ export function dringlichkeit(b, jetzt, lernstand = null) {
   let p = Number(b.punkte) || 0;
   const alter = (jetzt.getTime() - new Date(b.erstellt).getTime()) / TAG;
   if (b.quelle === 'baustelle') p += alter <= 7 ? 40 : 25;
-  if (b.typ === 'angebot') p += 20;
+  if (b.typ === 'angebot' || b.typ === 'raumpreis') p += 20;
+  // Fremde sehen uns fast nur ueber Reels (22.12.2026: 204 fremde Konten gegen 1 bei Storys).
+  if (b.format === 'reel') p += 20;
   if (b.typ === 'produkt_neu') p += 15;
   if (b.typ === 'vorher_nachher') p += 10;
   // Was nachweislich Anfragen und Shopbesuche bringt, rueckt nach vorn - aber
@@ -169,12 +174,17 @@ export function plane({ offen = [], belegt = [], jetzt = new Date(), raster = RA
 
   // --- Storys: haeufiger, eine je Termin ---------------------------------
   const storys = offen.filter(istStory).map(b => ({ ...b, prio: dringlichkeit(b, jetzt, lernstand) })).sort((a, b) => b.prio - a.prio || a.id - b.id);
-  const storyBelegt = new Set(belegt.filter(b => istStory(b) && b.geplantAm).map(b => new Date(b.geplantAm).getTime()));
+  const storyKalender = belegt.filter(b => istStory(b) && b.geplantAm).map(b => ({ zeit: new Date(b.geplantAm), typ: b.typ }));
+  const storyBelegt = new Set(storyKalender.map(k => k.zeit.getTime()));
   for (const slot of termine(raster.story, jetzt, { tage: 14, vorlaufStunden: 1 })) {
     if (!storys.length) break;
     if (storyBelegt.has(slot.zeit.getTime())) continue;
-    const wahl = storys.find(s => bildFrei(s, slot.zeit, bildTermine));
+    const frei = storys.filter(s => bildFrei(s, slot.zeit, bildTermine));
+    // Auch Storys wechseln das Thema: nicht zweimal hintereinander Produkt, solange es anderes gibt.
+    const davor = storyKalender.filter(k => k.zeit < slot.zeit).sort((a, b) => b.zeit - a.zeit)[0];
+    const wahl = frei.find(s => !davor || gruppeVon(s.typ) !== gruppeVon(davor.typ)) ?? frei[0];
     if (!wahl) continue;
+    storyKalender.push({ zeit: slot.zeit, typ: wahl.typ });
     storys.splice(storys.indexOf(wahl), 1);
     plan.set(wahl.id, slot.zeit);
     bildTermine.push({ zeit: slot.zeit, inhalt: wahl.inhalt, bilder: wahl.bilder ?? [] });

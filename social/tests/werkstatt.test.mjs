@@ -39,7 +39,10 @@ test('Bauplan Baustelle: Vorher/Nachher zuerst, Bedenken-Bilder bleiben draussen
   assert.equal(plan.format, 'karussell');
   assert.deepEqual(plan.folien[0], { vorlage: 'vorher_nachher', daten: { vorher: { medium: v }, nachher: { medium: n }, zeile: 'Velten · Klebevinyl' } });
   assert.deepEqual(plan.folien.map(f => f.vorlage), ['vorher_nachher', 'foto']);
-  assert.equal(standardBauplan(db.inhalt(id), db.medien(id), 'story').folien[0].vorlage, 'story_foto');
+  const story = standardBauplan(db.inhalt(id), db.medien(id), 'story').folien[0];
+  assert.deepEqual(story, { vorlage: 'vorher_nachher', daten: { vorher: { medium: v }, nachher: { medium: n }, titel: 'Klebevinyl', zeile: 'Von uns verlegt in Velten' } });
+  assert.equal(standardBauplan({ ...db.inhalt(id), taetigkeit: 'Altbelag entfernt, Verlegung' }, db.medien(id), 'story').folien[0].daten.titel, 'Alter Boden raus, neuer Boden rein');
+  assert.equal(standardBauplan(db.inhalt(id), db.medien(id).filter(m => m.id !== v), 'story').folien[0].vorlage, 'story_foto', 'ohne Vorher-Bild bleibt es beim einzelnen Foto');
 });
 
 test('Bauplan Shop: Serie wird Karussell, Angebot traegt das Abzeichen, Farben bekommen ein Titelbild', (t) => {

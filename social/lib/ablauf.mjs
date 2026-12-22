@@ -21,6 +21,7 @@ import { lernstandPfad, medienPfad, socialDir } from './pfade.mjs';
 import { plane } from './planer.mjs';
 import { produktReelSperren } from './produkt-reel.mjs';
 import { produktTagsSuchen } from './produkt-tags.mjs';
+import { titelbildMs } from './reel.mjs';
 import { findeKandidaten, REGELN, standAus } from './produkt-auswahl.mjs';
 import { ladeLexikonPreise, ladeMusterNachfrage, ladeProdukte, normalisiere } from './shop-quelle.mjs';
 import { BEITRAG_STATUS, INHALT_STATUS, TYPEN } from './status.mjs';
@@ -242,7 +243,7 @@ function texteFuer(beitrag) {
  *   - Hoechstens ein Feed-Beitrag je Lauf; was laenger als 36 Stunden
  *     ueberfaellig ist, geht zurueck in die Freigabe.
  */
-export async function veroeffentlicheFaellige(db, { env = process.env, jetzt = new Date(), trocken = false, dir = socialDir(), client = null, melde = () => {}, holen = globalThis.fetch, shopPauseMs = LIVE_REGELN.pauseMs } = {}) {
+export async function veroeffentlicheFaellige(db, { env = process.env, jetzt = new Date(), trocken = false, dir = socialDir(), client = null, melde = () => {}, holen = globalThis.fetch, shopPauseMs = LIVE_REGELN.pauseMs, raumpreisQuellen = {} } = {}) {
   const meta = client ? { client, bereit: true } : clientAus(env, { trocken, protokoll: melde });
   const bericht = { faellig: 0, veroeffentlicht: [], fehler: [], zurueck: [], uebersprungen: [], wartet: [], trocken };
   const shopCache = new Map();   // ein Abruf je Produkt und Lauf
@@ -300,7 +301,7 @@ export async function veroeffentlicheFaellige(db, { env = process.env, jetzt = n
       if (bleibend.length && !trocken) db.inhaltAendern(inhalt.id, { daten: { ...inhalt.daten, liveFehler: bleibend.join(' · ') } });
     } else if (!sperren.length && produktHandles(inhalt).length) {
       // Story, Feed, Karussell mit Produkt: noch im Shop, kein Auslauf, Preis im Bild wie im Shop?
-      const live = await pruefeBeitragLive({ beitrag, inhalt }, { holen, cache: shopCache, pauseMs: shopPauseMs });
+      const live = await pruefeBeitragLive({ beitrag, inhalt }, { holen, cache: shopCache, pauseMs: shopPauseMs, jetzt, raumpreisQuellen });
       sperren.push(...live.sperren.map(s => `Live-Prüfung: ${s}`));
       warten = live.warten;
     }
@@ -325,7 +326,7 @@ export async function veroeffentlicheFaellige(db, { env = process.env, jetzt = n
       continue;
     }
 
-    const dateien = beitrag.medien.map(m => ({ datei: medienPfad(m.pfad, dir), relativ: m.pfad, art: m.art }));
+    const dateien = beitrag.medien.map(m => ({ datei: medienPfad(m.pfad, dir), relativ: m.pfad, art: m.art, ...(m.art === 'video' ? { titelbildMs: titelbildMs(beitrag.medien) } : {}) }));
     const fehlt = dateien.find(d => !fs.existsSync(d.datei));
     if (fehlt) {
       if (!trocken && !db.geplantAendernWennUnveraendert(beitrag.id, beitrag.aktualisiert, { status: BEITRAG_STATUS.FEHLER, fehler: `Bilddatei fehlt: ${path.basename(fehlt.datei)}` })) {
