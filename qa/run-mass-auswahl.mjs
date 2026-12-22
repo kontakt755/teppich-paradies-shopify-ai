@@ -9,7 +9,7 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
 const SEITE = `<!doctype html><meta charset="utf-8"><div class="shopify-section">
   <a class="sprung" href="#tp-ek-kanten">Vergleich</a>
   <media-gallery><slideshow-component>
-    <slideshow-slide><div class="product-media"><img src="/raum.png?width=800" srcset="/raum.png?width=800 800w" sizes="100vw" alt="Sand im Raum"></div></slideshow-slide>
+    <slideshow-slide><div class="product-media"><img src="/raum.png?width=800" srcset="/raum.png?width=800 800w" sizes="100vw" data_max_resolution="/raum.png?width=3840" alt="Sand im Raum"></div></slideshow-slide>
     <slideshow-slide><div class="product-media"><img src="/material.png" alt="Material"></div></slideshow-slide>
   </slideshow-component></media-gallery>
   <label data-farb-item><input type="radio" name="farbe" value="Sand" checked><img src="/sand.png"></label>
@@ -57,7 +57,7 @@ for (const engine of engines) {
       // Preis kommt woertlich aus der Servertabelle; ohne Serverpreis kein Vorschlag.
       assert.equal(await page.textContent('[data-w="160"] .tp-ek__groesse-preis'), '423,20 €');
       assert.equal(await page.locator('[data-w="999"]').getAttribute('hidden'), '');
-      assert.match(await page.locator('.tp-ek__form-karte pattern image').first().getAttribute('href'), /sand\.png/);
+      await page.waitForFunction(() => /sand\.png/.test(document.querySelector('.tp-ek__form-karte pattern image').getAttribute('href')));
       assert.equal(await page.locator('[data-kante-klappe]').getAttribute('open'), null);
 
       // Rund: freigegebenes Formbild an erster Stelle derselben Galerie, Rechteckpreise weg.
@@ -66,6 +66,8 @@ for (const engine of engines) {
       assert.match(await erstes().getAttribute('src'), /form-rund\.png/);
       assert.equal(await erstes().getAttribute('alt'), 'Muster nach Maß – Rund');
       assert.equal(await page.locator('slideshow-slide').count(), 2);
+      // Das Zoomfenster darf nicht die grosse Fassung des rechteckigen Originals nachladen.
+      assert.equal(await erstes().getAttribute('data_max_resolution'), null);
       assert.equal(await page.locator('.tp-ek__groesse-preis').count(), 0);
 
       // Oval: Bild laesst sich nicht laden - das Original steht wieder da, keine leere Flaeche.
@@ -74,6 +76,7 @@ for (const engine of engines) {
       assert.match(await erstes().getAttribute('src'), /raum\.png/);
       assert.equal(await erstes().getAttribute('srcset'), '/raum.png?width=800 800w');
       assert.equal(await erstes().getAttribute('alt'), 'Sand im Raum');
+      assert.equal(await erstes().getAttribute('data_max_resolution'), '/raum.png?width=3840');
       await waehle('rechteck');
       await page.waitForSelector('[data-w="160"] .tp-ek__groesse-preis');
 

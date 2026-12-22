@@ -66,6 +66,7 @@
     // ---- Struktur der gewaehlten Farbe in den Formkacheln ----
     const formen = q('[data-formen]');
     const stoffe = [];
+    let stoffQuelle = '';
     formen?.querySelectorAll('.tp-ek__form-karte svg').forEach((svg, i) => {
       const muster = document.createElementNS(SVG_NS, 'pattern');
       const bild = document.createElementNS(SVG_NS, 'image');
@@ -80,10 +81,20 @@
     function struktur() {
       const probe = section.querySelector('[data-farb-item] input:checked')?.closest('[data-farb-item]')?.querySelector('img');
       const quelle = probe?.currentSrc || probe?.src || '';
-      stoffe.forEach(({ svg, bild, id }) => {
-        if (quelle) bild.setAttribute('href', quelle);
-        svg.style.fill = quelle ? 'url(#' + id + ')' : '';
-      });
+      stoffQuelle = quelle;
+      const setzen = (da) => {
+        if (stoffQuelle !== quelle) return;
+        stoffe.forEach(({ svg, bild, id }) => {
+          if (da) bild.setAttribute('href', quelle);
+          svg.style.fill = da ? 'url(#' + id + ')' : '';
+        });
+      };
+      if (!quelle) return setzen(false);
+      // Erst nach dem Laden: ein fehlendes Bild soll die Form nicht mit einem Fehlersymbol fuellen.
+      const laden = new Image();
+      laden.onload = () => setzen(true);
+      laden.onerror = () => setzen(false);
+      laden.src = quelle;
     }
 
     // ---- Formbild in derselben Galerie ----
@@ -117,9 +128,11 @@
         gal.querySelectorAll('img').forEach((img) => {
           if (pfad(img.getAttribute('src')) !== original) return;
           const attr = {};
-          ['src', 'srcset', 'sizes', 'alt', 'data-tp-form'].forEach((k) => (attr[k] = img.getAttribute(k)));
+          ['src', 'srcset', 'sizes', 'alt', 'data-tp-form', 'data_max_resolution'].forEach((k) => (attr[k] = img.getAttribute(k)));
           getauscht.push({ img, attr });
           img.removeAttribute('srcset');
+          // Sonst laedt das Zoomfenster die grosse Fassung des Originals nach (assets/zoom-dialog.js).
+          img.removeAttribute('data_max_resolution');
           img.setAttribute('src', quelle);
           img.setAttribute('alt', raum.dataset.titel + ' – ' + name);
           img.setAttribute('data-tp-form', gewaehlt);
