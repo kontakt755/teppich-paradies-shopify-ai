@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ergaenzeFestpreisQuellen } from '../sync/orders.mjs';
+import { ergaenzeFestpreisQuellen, normalisiereLineItem, ORDERS_QUERY, FESTPREIS_QUELLEN_QUERY } from '../sync/orders.mjs';
 import { resolveLineItem } from '../lib/resolve.mjs';
 
 const mf = (key, value) => ({ namespace: 'custom', key, value });
@@ -64,4 +64,28 @@ test('Unklare Rollenzeile bleibt mit mindestens 1 Stück sichtbar, 0 bleibt 0', 
   assert.deepEqual([doppelt.quantity, doppelt.currentQuantity, status(doppelt)], [1, null, 'unlesbar']);
   const weg = await umstellen([{ ...zeile(), currentQuantity: 0, unfulfilledQuantity: 0 }, zeile()]);
   assert.deepEqual([weg.quantity, weg.currentQuantity, weg.unfulfilledQuantity], [1, 0, 0]);
+});
+
+test('Mehr als 20 custom-Felder: gezielt nachgelesene Rollenfelder reichen (Codex-Befund PR #3185)', async () => {
+  // Shopify kuerzt die Sammelabfrage auf 20 Felder; dann stehen die Pflichtfelder nur noch in den Einzelabfragen.
+  const voll = { nodes: Array.from({ length: 20 }, (_, i) => mf('feld_' + i, 'x')) };
+  const q = { ...quelle, product: { ...quelle.product, metafields: voll, rollenBezug: mf('zuschnitt_von_rolle', 'bundle') } };
+  const roh = zeile();
+  roh.variant = { id: 'r', sku: 'TPR', title: '400', metafields: { nodes: [] }, custom: voll,
+    product: { id: 'Rolle', handle: 'rolle', title: 'Rolle', metafields: voll } };
+  const rolle = { ...roh.variant, rollenBreite: mf('rollenbreite', '4'),
+    product: { ...roh.variant.product, rollenLaenge: mf('max_roll_laenge_cm', '800') } };
+  const li = await umstellen([normalisiereLineItem(roh)], [eltern, q, rolle]);
+  assert.deepEqual([li.quantity, li.currentQuantity, status(li)], [2, 1, 'ok']);
+  // Gegenprobe: Ohne die nachgelesene Rolle bliebe dieselbe Bestellung unlesbar.
+  assert.equal(status(await umstellen([normalisiereLineItem(roh)], [eltern, q])), 'unlesbar');
+  // Laengsrichtung aus der Einzelabfrage: 80 x 150 laengs braucht 150 cm Rolle, die 100 cm der Zeile reichen nicht.
+  const laengs = { ...q, product: { ...q.product, rollenRichtung: mf('rollenzuschnitt_richtung', 'laengs') } };
+  assert.equal(status(await umstellen([normalisiereLineItem(roh)], [eltern, laengs, rolle])), 'unlesbar');
+  // Die grosse Bestellabfrage bleibt schlank: Rollenfelder nur in der kleinen Zusatzabfrage.
+  for (const [alias, key] of [['rollenBreite', 'rollenbreite'], ['rollenBezug', 'zuschnitt_von_rolle'],
+    ['rollenRichtung', 'rollenzuschnitt_richtung'], ['rollenLaenge', 'max_roll_laenge_cm']]) {
+    assert.ok(FESTPREIS_QUELLEN_QUERY.includes(`${alias}: metafield(namespace: "custom", key: "${key}")`), alias);
+    assert.ok(!ORDERS_QUERY.includes(alias), alias);
+  }
 });
