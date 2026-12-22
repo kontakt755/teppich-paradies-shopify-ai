@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { lieferortAusText, lieferorteOffen, lieferbelegePfad, leseBelege } from '../lib/lieferbelege.mjs';
+import { lieferortAusText, lieferanschriftAusText, lieferorteOffen, lieferbelegePfad, leseBelege } from '../lib/lieferbelege.mjs';
 import { lieferorteNachtragen } from '../scripts/lieferbelege.mjs';
 import { stammdatenPfad } from '../lib/lieferanten.mjs';
 
@@ -36,6 +36,13 @@ test('Lieferort: Laden, Kettler, Kunde, Abholung geht vor, ohne Postleitzahl unk
   assert.equal(lieferortAusText('Delivery Note 4711\n12345 Beispielstadt', o), null);
 });
 
+test('Lieferanschrift: PLZ und Strasse mit Hausnummer aus dem Anschriftblock, Telefonzeile ist keine Strasse', () => {
+  assert.deepEqual(lieferanschriftAusText(schein(KUNDE)), { plz: '12345', strasse: 'beispielweg3' });
+  assert.deepEqual(lieferanschriftAusText(schein(['Erika Beispiel', '0171/0000000', 'Lange Straße 12a', '12345 Beispielstadt'])), { plz: '12345', strasse: 'langestr12a' });
+  assert.deepEqual(lieferanschriftAusText(schein(['Erika Beispiel', 'Beispielweg 3', 'Tel. 0171 0000000', '12345 Beispielstadt'])), { plz: '12345', strasse: null });
+  assert.deepEqual(lieferanschriftAusText('Delivery Note'), { plz: null, strasse: null });
+});
+
 test('Nachtragen: liest nur offene Lieferscheine mit PDF, legt nur den Ort ab und laesst nicht Gefundenes offen', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-lieferort-'));
   const jetzt = new Date('2026-11-12T10:00:00Z');
@@ -60,9 +67,9 @@ test('Nachtragen: liest nur offene Lieferscheine mit PDF, legt nur den Ort ab un
   assert.deepEqual(r, { gelesen: 2, offen: 1 });
   assert.deepEqual(suchen, ['from:lieferschein@lieferant-a.example has:attachment newer_than:10d']);
   const belege = leseBelege(lieferbelegePfad(dir)).belege;
-  assert.equal(belege.a1.lieferort.ort, 'kunde');
+  assert.deepEqual([belege.a1.lieferort.ort, belege.a1.lieferort.plz, belege.a1.lieferort.strasse], ['kunde', '12345', 'beispielweg3'], 'fuer den Vergleich mit der Lieferadresse (w-568)');
   assert.equal(belege.a2.lieferort, null, 'anderes Format: gelesen, wird nicht gezeigt und nicht erneut geholt');
   assert.equal(belege.a3.lieferort, undefined, 'nicht gefunden bleibt offen');
-  assert.ok(!JSON.stringify(belege).includes('Beispielweg'), 'die Anschrift des Kunden wird nicht abgelegt');
+  assert.ok(!/Erika|Beispielstadt/.test(JSON.stringify(belege)), 'weder Name noch Ort des Kunden werden abgelegt');
   assert.deepEqual(lieferorteOffen({ privatDir: dir, jetzt }).map(x => x.id), ['a3']);
 });

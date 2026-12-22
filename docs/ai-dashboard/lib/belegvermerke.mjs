@@ -202,7 +202,7 @@ const offenFuer = (b, orderId) => !b.erledigt && !b.quittiert?.[orderId];
  *   setzen   [{ orderId, lineItemId, art, belegId, datum, menge, liefertermin?, angaben?, amVersandtag?, grund }]
  *   gestoppt [{ orderId, lineItemId|null, belegId, art, grund }] - nur Zaehlung und Probelauf, kein eigenes To-do
  *   sperren  [{ orderId, lineItemId, art, belegId, grund }] - bestehende Vermerke, die heute nicht mehr gesetzt wuerden
- *   orte     [{ orderId, lieferant, belegId, ort }] - Lieferort laut Lieferschein-PDF ('offen' = PDF noch nicht gelesen), nur fuers Buchen
+ *   orte     [{ orderId, lieferant, belegId, datum, ort }] - Lieferort laut Lieferschein (ortZurBestellung), nur fuers Buchen
  */
 export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null } = {}) {
   const setzen = [];
@@ -357,16 +357,75 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
       sperren.push({ orderId: k.orderId, lineItemId: p.lineItemId, art, belegId: v.belegId, grund });
     }
   }
-  const orte = fest.filter(b => b.art === 'lieferschein' && !b.sammelBlock && b.zuordnung.orderIds.length === 1)
-    .map(b => ({ orderId: b.zuordnung.orderIds[0], lieferant: vonWem(b), belegId: b.id, ort: b.lieferort?.ort || (b.lieferort === undefined && pdfUngeprueft(b) ? 'offen' : null) }))
-    .filter(o => o.ort);
-  return { setzen, gestoppt, sperren, orte };
+  return { setzen, gestoppt, sperren, orte: lieferorte(fest, jeOrder, vonWem) };
+}
+
+/** So lange liest der Postfach-Lauf den Lieferort nach (operations/lib/lieferbelege.mjs, lieferorteOffen). */
+export const LIEFERORT_TAGE = 7;
+/** Strasse der Lieferadresse in Vergleichsform; Shopify fuehrt oft einen Zusatz davor ("Firma, Strasse 1"). */
+const strasseKern = strasse => adressKern(String(strasse ?? '').split(',').map(t => t.trim()).filter(t => /\d/.test(t)).pop() ?? '');
+
+/**
+ * Lieferort laut Lieferschein im Verhaeltnis zur Bestellung (w-568). "kunde" heisst in der Ablage nur "weder Laden noch
+ * Kettler" - als Kunde zaehlt es erst, wenn PLZ und Strasse der Lieferadresse der Bestellung entsprechen.
+ *   abholung | laden | kettler | kunde | andere (andere Anschrift) | offen (PDF nicht gelesen) | null (nichts belegt)
+ */
+function ortZurBestellung(b, k) {
+  const o = b.lieferort;
+  if (o === undefined) return (b.anhaenge || []).some(a => /\.pdf$/i.test(String(a))) ? 'offen' : null;
+  if (o?.ort !== 'kunde') return NICHT_KUNDE.includes(o?.ort) ? o.ort : null;
+  if (!o.plz || !k?.plz) return null;
+  if (o.plz !== k.plz) return 'andere';
+  const soll = strasseKern(k.strasse);
+  return !o.strasse || !soll ? null : o.strasse === soll ? 'kunde' : 'andere';
+}
+
+/** Je Bestellung, Lieferant und Lieferscheinnummer nur die juengste Fassung - ist die noch ungelesen, sperrt eine aeltere weiter. */
+function lieferorte(fest, jeOrder, vonWem) {
+  const je = new Map();
+  for (const b of [...fest].sort((x, y) => String(y.datum).localeCompare(String(x.datum)))) {
+    if (b.art !== 'lieferschein' || b.sammelBlock || b.zuordnung.orderIds.length !== 1) continue;
+    const orderId = b.zuordnung.orderIds[0];
+    const key = `${orderId}|${vonWem(b)}|${nummernSchluessel(b.refs?.belegnummer) || `id:${b.id}`}`;
+    const ort = ortZurBestellung(b, jeOrder.get(orderId));
+    const neu = je.get(key);
+    if (!neu) je.set(key, { orderId, lieferant: vonWem(b), belegId: b.id, datum: b.datum, ort });
+    else if (neu.ort === 'offen' && NICHT_KUNDE.includes(ort)) neu.ort = ort;
+  }
+  return [...je.values()].filter(o => o.ort);
 }
 
 // Laut Lieferschein nicht beim Kunden: abgeholt, bei uns oder beim Kettler angeliefert.
 const NICHT_KUNDE = ['abholung', 'laden', 'kettler'];
-/** Nennt ein Lieferschein dieses Lieferanten zur Bestellung ein anderes Ziel als den Kunden? Dann wird nie als "an den Kunden raus" gebucht. */
-const andererOrt = (plan, orderId, von) => (plan?.orte || []).find(o => o.orderId === orderId && o.lieferant === von && NICHT_KUNDE.includes(o.ort)) || null;
+const orteVon = (plan, orderId, von) => (plan?.orte || []).filter(o => o.orderId === orderId && o.lieferant === von);
+
+/** Warum der Lieferort eine Buchung anhaelt - null, wenn er nichts dagegen sagt. */
+function lieferortHalt(orte, { lieferortZaehlt = false, jetzt = new Date() } = {}) {
+  const nicht = orte.find(o => NICHT_KUNDE.includes(o.ort));
+  if (nicht) return `Lieferschein nennt nicht den Kunden als Ziel (${nicht.ort})`;
+  if (!lieferortZaehlt) return null;
+  if (orte.some(o => o.ort === 'andere')) return 'Lieferschein nennt eine andere Anschrift als die Bestellung';
+  const offen = orte.find(o => o.ort === 'offen');
+  if (!offen) return null;
+  // Danach liest niemand mehr nach. Gebucht wird trotzdem nicht (es koennte eine Abholung sein): der Lieferschein steht
+  // als "Lieferschein ohne Haken" unter Einkauf > Belege und auf Heute, der Trockenlauf nennt den Grund.
+  return jetzt.getTime() - Date.parse(offen.datum) > LIEFERORT_TAGE * TAG_MS ? 'Lieferort im Lieferschein nicht lesbar – von Hand buchen' : 'wartet, bis der Lieferort im Lieferschein gelesen ist';
+}
+
+/**
+ * Lieferort-Regel fuer ALLE Buchungswege (Belegvermerk, Direktbuchung, GLS), angewendet auf die fertige Buchungsliste (w-568):
+ * Abholung/Laden/Kettler sperrt immer. Mit Schalter `lieferortZaehlt` sperren auch eine andere Anschrift und ein noch
+ * ungelesenes PDF, und "Kunde" heisst geliefert: ohne Kundenmail (Benutzer 22.12.2026).
+ */
+export function nachLieferort(buchungen, { plan, kandidaten = [], lieferortZaehlt = false, jetzt = new Date() } = {}) {
+  const lieferantVon = new Map(kandidaten.flatMap(k => (k.positionen || []).map(p => [`${k.orderId}|${p.lineItemId}`, p.lieferant])));
+  return buchungen.flatMap((b) => {
+    const orte = orteVon(plan, b.orderId, b.lieferant || lieferantVon.get(`${b.orderId}|${b.lineItemId}`));
+    if (lieferortHalt(orte, { lieferortZaehlt, jetzt })) return [];
+    if (!lieferortZaehlt || !orte.length || !orte.every(o => o.ort === 'kunde')) return [b];
+    return [{ ...b, zugestellt: true, notiz: `Still abgehakt laut Beleg: geliefert laut Lieferschein vom ${tagKurz(orte[0].datum)}` }];
+  });
+}
 /** In Shopify noch ganz offen? Schon (teilweise) Versendetes bucht der Dienst nie nach - welcher Teil jetzt kam, sagt der Beleg nicht. */
 const inShopifyOffen = p => p.shopifyOffen !== false && p.shopifyTeil !== true;
 
@@ -501,7 +560,7 @@ export function planeDirektBuchungen({ belege = [], kandidaten = [], stammdaten 
     const offen = p => !p.istMuster && p.lagerware !== true && wegPasst(p) && [undefined, null, 'bestellt'].includes(p.eintrag?.status)
       && !gestoppt.has(`${k.orderId}|${p.lineItemId}`) && !verworfen(p.eintrag?.belegvermerke?.rechnung) && !verworfen(p.eintrag?.belegvermerke?.versand);
     const ware = (k.positionen || []).filter(p => offen(p) && !p.eigenleistung && (p.lieferant === von || !p.lieferant || p.lieferant === 'UNGEKLAERT'));
-    if (!ware.length || !ware.every(inShopifyOffen) || andererOrt(plan, k.orderId, von)) continue;
+    if (!ware.length || !ware.every(inShopifyOffen)) continue;
     // Mengen wie beim Vermerk, unabhaengig vom Schritt: mehrere Positionen brauchen je eine Belegzeile; eine Zeile mit
     // weniger Stueck als bestellt ist eine Teilmenge. `streng` verlangt die Belegzeile mit voller Menge immer.
     const zeilen = Array.isArray(b.preise?.positionen) && b.preise.positionen.length ? b.preise.positionen : null;
@@ -541,7 +600,7 @@ export function planeDirektBuchungen({ belege = [], kandidaten = [], stammdaten 
       const key = `${k.orderId}|${p.lineItemId}`;
       if (schon.has(key)) continue;
       schon.add(key);
-      liste.push({ orderId: k.orderId, lineItemId: p.lineItemId, art: avis ? 'versand' : 'rechnung', belegId: b.id, datum: b.datum,
+      liste.push({ orderId: k.orderId, lineItemId: p.lineItemId, lieferant: von, art: avis ? 'versand' : 'rechnung', belegId: b.id, datum: b.datum,
         sendung: b.pdf?.sendung?.nummer ? b.pdf.sendung : null,
         notiz: avis ? `Still abgehakt laut Beleg: Avisierung vom ${tagKurz(b.datum)} (Lieferung an den Kunden laut Avisierung)`
           : `Still abgehakt laut Beleg: Rechnung vom ${tagKurz(b.datum)} (Lieferung an den Kunden laut Rechnung)` });
@@ -592,10 +651,10 @@ export function stillBuchung(p, eintrag, { sammelBuchen = false, zielKunde = fal
  *     PDF-Pruefung. Schalter `stillStreng` in lieferbelege/einstellungen.json stellt die strenge Fassung ein;
  *   - irgendein Stopp an der Position oder der ganzen Bestellung - gleich welcher Belegart (Teillieferung laut
  *     Lieferschein, Storno, Sammelbeleg, Widerspruch) - haelt auch die Buchung ueber den anderen Beleg an;
- *   - nie, wenn ein Lieferschein Abholung, Laden oder Kettler nennt oder Shopify die Position schon (teilweise) versendet fuehrt.
- * `lieferortZaehlt` (Schalter, Standard aus; w-568): Nennt der Lieferschein den Kunden als Lieferort, ist das Ziel belegt, auch
- *   ohne Vermerk beim Bestellen (nicht bei offener Eigenleistung - dann muesste die Ware erst zum Kettler). Der Schein entsteht
- *   bei der Uebergabe, die Ware ist also da: ohne Kundenmail (Benutzer 22.12.2026). Ist sein PDF noch nicht gelesen, wird gewartet.
+ *   - nie, wenn Shopify die Position schon (teilweise) versendet fuehrt.
+ * `lieferortZaehlt` (Schalter, Standard aus; w-568): Nennt der Lieferschein die Lieferadresse der Bestellung, ist das Ziel belegt,
+ *   auch ohne Vermerk beim Bestellen (nicht bei offener Eigenleistung - dann muesste die Ware erst zum Kettler).
+ * Was der Lieferort sonst sperrt oder an der Kundenmail aendert, entscheidet danach nachLieferort - fuer alle Wege gleich.
  */
 export function planeStillBuchungen({ plan, kandidaten = [], eintragVon = (k, p) => p.eintrag, streng = false, sammelBuchen = false, lieferortZaehlt = false } = {}) {
   const gueltig = new Set((plan?.setzen || []).filter(v => !streng || v.mengeGeprueft).map(v => `${v.orderId}|${v.lineItemId}|${v.art}|${v.belegId}`));
@@ -605,13 +664,11 @@ export function planeStillBuchungen({ plan, kandidaten = [], eintragVon = (k, p)
   const liste = [];
   for (const k of kandidaten) for (const p of k.positionen || []) {
     if (!p?.lineItemId || gestoppt.has(`${k.orderId}|${p.lineItemId}`) || gestoppt.has(`${k.orderId}|*`) || pdfOffen.has(`${k.orderId}|${p.lineItemId}`)) continue;
-    if (!inShopifyOffen(p) || andererOrt(plan, k.orderId, p.lieferant)) continue;
+    if (!inShopifyOffen(p)) continue;
     const eintrag = eintragVon(k, p);
     const ort = lieferortZaehlt ? (plan?.orte || []).find(o => o.orderId === k.orderId && o.belegId === eintrag?.belegvermerke?.versand?.belegId)?.ort : null;
-    if (ort === 'offen') continue;
     const eigenleistungOffen = k.positionen.some(x => x.eigenleistung && !['raus', 'erledigt'].includes(x.eintrag?.status));
-    let b = stillBuchung(p, eintrag, { sammelBuchen, zielKunde: ort === 'kunde' && !eigenleistungOffen });
-    if (b && ort === 'kunde') b = { ...b, zugestellt: true, notiz: `Still abgehakt laut Beleg: geliefert laut Lieferschein vom ${tagKurz(b.datum)}` };
+    const b = stillBuchung(p, eintrag, { sammelBuchen, zielKunde: ort === 'kunde' && !eigenleistungOffen });
     // Sammelbeleg: ohne nachgewiesene volle Menge nie, auch in der lockeren Fassung.
     if (b?.ausSammel && !mengeOk.has(`${k.orderId}|${p.lineItemId}|${b.belegId}`)) continue;
     if (b && gueltig.has(`${k.orderId}|${p.lineItemId}|${b.art}|${b.belegId}`)) liste.push({ orderId: k.orderId, lineItemId: p.lineItemId, ...b });
@@ -624,7 +681,7 @@ export function planeStillBuchungen({ plan, kandidaten = [], eintragVon = (k, p)
  * taete - und wenn nichts, warum. Entscheidet nichts: `buchungen` ist das Ergebnis der Planer, hier wird nur erklaert.
  * @returns {{zeilen: {orderName:string|null, art:string, datum:string, bucht:boolean, grund:string}[], gruende: Object<string, number>}}
  */
-export function stillUebersicht({ belege = [], kandidaten = [], plan = null, buchungen = [] } = {}) {
+export function stillUebersicht({ belege = [], kandidaten = [], plan = null, buchungen = [], lieferortZaehlt = false, jetzt = new Date() } = {}) {
   const jeOrder = new Map(kandidaten.map(k => [k.orderId, k]));
   const gebucht = new Set(buchungen.map(b => `${b.orderId}|${b.belegId}`));
   const orderGebucht = new Set(buchungen.map(b => b.orderId));
@@ -639,8 +696,8 @@ export function stillUebersicht({ belege = [], kandidaten = [], plan = null, buc
     if (orderGebucht.has(id)) return 'wird über einen anderen Beleg gebucht';
     const stopp = (plan?.gestoppt || []).find(g => g.orderId === id && g.belegId === b.id) || (plan?.gestoppt || []).find(g => g.orderId === id && g.art !== 'ab');
     if (stopp) return stopp.grund;
-    const ort = andererOrt(plan, id, von);
-    if (ort) return `Lieferschein nennt nicht den Kunden als Ziel (${ort.ort})`;
+    const halt = lieferortHalt(orteVon(plan, id, von), { lieferortZaehlt, jetzt });
+    if (halt) return halt;
     if (!ware.every(inShopifyOffen)) return 'in Shopify schon (teilweise) versendet';
     if (ware.some(p => { const lw = lieferwegVon(p, p.eintrag, { vorschlag: false }); return lw?.belegt && !['hersteller', 'baustelle'].includes(lw.weg); })) return 'Ware geht laut Bestellung zu uns oder zum Kettler';
     const block = (plan?.setzen || []).find(v => v.orderId === id && v.belegId === b.id && v.sammelBlock)?.sammelBlock;

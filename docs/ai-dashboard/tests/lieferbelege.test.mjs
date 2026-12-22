@@ -956,7 +956,13 @@ test('w-568: Lieferort laut Lieferschein - ohne Schalter nichts, mit Schalter ei
   const f = auftragsstatusPfad(dir);
   const schalter = s => fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify(s));
   setzeStatus(f, { ...ziel, status: 'bestellt', actor: 'Person Eins', jetzt: new Date('2026-10-12T08:00:00Z') });
-  lieferorteSetzen({ m3: 'kunde' }, { privatDir: dir, jetzt: JETZT });
+  lieferorteSetzen({ m3: { ort: 'kunde', plz: '10115', strasse: 'beispielweg1' } }, { privatDir: dir, jetzt: JETZT });
+  {
+    const od = path.join(dir, 'bestelluebersicht', 'orders.json');
+    const o = JSON.parse(fs.readFileSync(od, 'utf8'));
+    o.orders[0].shippingAddress = { name: 'Erika Beispiel', address1: 'Beispielweg 1', zip: '10115', city: 'Berlin', country: 'Germany', countryCodeV2: 'DE' };
+    fs.writeFileSync(od, JSON.stringify(o));
+  }
   schalter({ vermerke: 'scharf', still: 'scharf' });
   const api = apiFuer(dir);
   api.belegvermerkeNachziehen();
@@ -1001,4 +1007,22 @@ test('w-568: hoechstens fuenf Buchungen je Lauf, der naechste Lauf macht weiter'
   assert.deepEqual([r1.geplant, r1.gebucht, r1.rest], [6, 5, 1]);
   const r2 = await api.belegStillBuchen();
   assert.deepEqual([r2.geplant, r2.gebucht, r2.rest], [1, 1, 0]);
+});
+
+test('w-568: auch die GLS-Meldung bucht nicht, wenn der Lieferschein Abholung, Laden oder Kettler nennt', async () => {
+  const { lieferorteSetzen } = await import('../../../operations/lib/lieferbelege.mjs');
+  const text = 'Dein GLS Paket ist unterwegs!\nSendungsnummer\n40000000001 (Z0AAAAAA)\nVersender\nHersteller I GmbH\nWerkstr. 2, 12345 Musterstadt\nEmpfänger\nErika Beispiel\nBeispielweg 1, 10115 Berlin';
+  const lauf = async (ort) => {
+    const dir = privat();
+    uebernehmen([{ id: 'g1', threadId: 'g1', von: 'GLS Paket <no-reply@gls-pakete.de>', datum: '2026-10-15T16:00:00Z', betreff: 'Dein GLS Paket ist unterwegs!', text, anhaenge: [], quelle: 'gls' }], { privatDir: dir, jetzt: JETZT });
+    if (ort) lieferorteSetzen({ m3: ort }, { privatDir: dir, jetzt: JETZT });
+    const od = path.join(dir, 'bestelluebersicht', 'orders.json');
+    const o = JSON.parse(fs.readFileSync(od, 'utf8'));
+    o.orders[0].shippingAddress = { name: 'Erika Beispiel', address1: 'Beispielweg 1', zip: '10115', city: 'Berlin', country: 'Germany', countryCodeV2: 'DE' };
+    fs.writeFileSync(od, JSON.stringify(o));
+    fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify({ vermerke: 'scharf', still: 'scharf', glsVersender: { A: ['Hersteller I'] } }));
+    return (await apiFuer(dir).belegStillBuchen()).geplant;
+  };
+  assert.equal(await lauf(null), 1, 'Grundfall');
+  for (const ort of ['abholung', 'laden', 'kettler']) assert.equal(await lauf(ort), 0, ort);
 });

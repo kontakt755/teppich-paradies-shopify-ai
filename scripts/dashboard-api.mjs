@@ -111,7 +111,7 @@ import { rotstandPfad, merkeRot, RotstandFehler } from '../operations/lib/rotsta
 import { lieferbelegePfad, leseBelege, entscheide as belegEntscheiden, LieferbelegFehler } from '../operations/lib/lieferbelege.mjs';
 import { lieferterminAusText } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad, merkeStillLauf, abBestelltLauf } from '../operations/lib/belegvermerke.mjs';
-import { planeStillBuchungen, planeVermerke, planeDirektBuchungen, stillUebersicht } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { planeStillBuchungen, planeVermerke, planeDirektBuchungen, nachLieferort, stillUebersicht } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { ergaenzeUmGls, planeGlsBuchungen } from '../docs/ai-dashboard/lib/gls-meldung.mjs';
 import { planeAvisMails } from '../docs/ai-dashboard/lib/avis-termin.mjs';
 import { archivBezuege, mitArchiv } from '../operations/lib/lieferbeleg-archiv.mjs';
@@ -3450,7 +3450,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const ueberBeleg = ergaenzeUmGls([...ueberVermerk, ...direkt], glsPlan.info);
       const direktIds = new Set(direkt.map(b => `${b.orderId}::${b.lineItemId}`));
       const vergeben = new Set(ueberBeleg.map(b => `${b.orderId}::${b.lineItemId}`));
-      const buchungen = [...ueberBeleg, ...glsPlan.liste.filter(b => !vergeben.has(`${b.orderId}::${b.lineItemId}`))]
+      // Der Lieferort laut Lieferschein gilt fuer alle drei Wege gleich (w-568).
+      const buchungen = nachLieferort([...ueberBeleg, ...glsPlan.liste.filter(b => !vergeben.has(`${b.orderId}::${b.lineItemId}`))],
+        { plan: vermerkPlan, kandidaten: kontext.kandidaten, lieferortZaehlt: einst.lieferortZaehlt, jetzt: now() })
         .filter(b => !stillBlockiert.has(`${b.orderId}::${b.lineItemId}`));
       const mail = b => !b.zugestellt && now().getTime() - Date.parse(b.datum) <= STILL_MAIL_TAGE * 86400000;
       return { vermerkPlan, glsPlan, direktIds, plan: buchungen.map(b => ({ ...b, mail: mail(b) })) };
@@ -3464,7 +3466,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const kontext = this._belegKontext();
       if (!kontext.verfuegbar) return { verfuegbar: false, hinweis: kontext.hinweis };
       const einst = leseBelegEinstellungen(kontext.dir);
-      const { vermerkPlan, glsPlan, plan } = this._stillPlan(kontext, { ...einst, lieferortZaehlt: einst.lieferortZaehlt || lieferort });
+      const lieferortZaehlt = einst.lieferortZaehlt || lieferort;
+      const { vermerkPlan, glsPlan, plan } = this._stillPlan(kontext, { ...einst, lieferortZaehlt });
       const name = new Map(kontext.kandidaten.map(k => [k.orderId, k.orderName]));
       const jeBuchung = new Map();
       for (const b of plan) {
@@ -3472,7 +3475,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         if (!jeBuchung.has(key)) jeBuchung.set(key, { orderName: name.get(b.orderId), positionen: 0, mail: b.mail, sendungsnummer: Boolean(b.sendung?.nummer), notiz: b.notiz });
         jeBuchung.get(key).positionen += 1;
       }
-      return { verfuegbar: true, buchungen: [...jeBuchung.values()], glsOffen: glsPlan.offen.map(o => o.grund), ...stillUebersicht({ ...kontext, plan: vermerkPlan, buchungen: plan }) };
+      return { verfuegbar: true, buchungen: [...jeBuchung.values()], glsOffen: glsPlan.offen.map(o => o.grund), ...stillUebersicht({ ...kontext, plan: vermerkPlan, buchungen: plan, lieferortZaehlt, jetzt: now() }) };
     },
 
     /**

@@ -36,7 +36,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { bekannt, uebernehmen, LieferbelegFehler, lieferorteOffen, lieferorteSetzen, lieferortAusText, preiseOffen, preiseSetzen, preiseAusText, pdfAngabenOffen, pdfAngabenSetzen } from '../lib/lieferbelege.mjs';
+import { bekannt, uebernehmen, LieferbelegFehler, lieferorteOffen, lieferorteSetzen, lieferortAusText, lieferanschriftAusText, preiseOffen, preiseSetzen, preiseAusText, pdfAngabenOffen, pdfAngabenSetzen } from '../lib/lieferbelege.mjs';
 import { leseStammdaten, stammdatenPfad } from '../lib/lieferanten.mjs';
 import { mitNurLesen } from '../lib/imap-lesen.mjs';
 import { zerlegeMail } from '../lib/mime.mjs';
@@ -102,7 +102,7 @@ export async function pdfTexte(offen, { privatDir, sitzung = mitNurLesen, analys
 
 /**
  * Lieferort offener Lieferscheine aus dem PDF lesen. Gespeichert wird nur das Ergebnis
- * (laden/kettler/kunde/abholung/unklar). Nicht gefundene Mails bleiben offen fuer den naechsten Lauf.
+ * (laden/kettler/kunde/abholung/unklar), beim Kunden dazu PLZ und normalisierte Strasse. Nicht gefundene Mails bleiben offen fuer den naechsten Lauf.
  * shortcut: laeuft nur im Anschluss an `uebernehmen`, ein IMAP-Fehler wird also erst mit der naechsten neuen
  * Belegmail erneut versucht - eigener Zeitplan, falls das im Betrieb stoert.
  */
@@ -117,7 +117,9 @@ export async function lieferorteNachtragen({ privatDir, jetzt = new Date(), sitz
     const gelesen = pdfs.map(t => lieferortAusText(t, anschriften));
     // Ein erkannter Schein entscheidet; mehrere verschiedene oder ein unlesbares PDF sind unklar.
     const klar = [...new Set(gelesen.filter(Boolean))];
-    orte[id] = klar.length === 1 ? klar[0] : klar.length > 1 || !pdfs.length ? 'unklar' : null;
+    // Beim Kunden zusaetzlich PLZ und Strasse, damit das Buchen gegen die Lieferadresse der Bestellung vergleichen kann.
+    const anschrift = klar.length === 1 && klar[0] === 'kunde' ? [...new Set(pdfs.filter((t, i) => gelesen[i]).map(t => JSON.stringify(lieferanschriftAusText(t))))] : [];
+    orte[id] = anschrift.length === 1 ? { ort: 'kunde', ...JSON.parse(anschrift[0]) } : klar.length === 1 ? klar[0] : klar.length > 1 || !pdfs.length ? 'unklar' : null;
   }
   const gesetzt = lieferorteSetzen(orte, { privatDir, jetzt });
   return { gelesen: gesetzt, offen: offen.length - gesetzt };

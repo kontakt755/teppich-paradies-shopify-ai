@@ -2199,13 +2199,24 @@ bestätigten Vorschlag. Rückweg: Schalter auf `aus`; eine Buchung selbst nimmt 
 Versandmail an den Kunden nicht.
 
 **Lieferort laut Lieferschein und Trockenlauf im Einzelnen (22.12.2026, w-568).** Der Lieferort steht seit jeher am Beleg
-(`lieferort`, aus dem PDF), wurde beim Buchen aber nicht gelesen. Seitdem, ohne Schalter: Nennt ein sicher zugeordneter
-Lieferschein Abholung, Laden oder Kettler, bucht weder der Weg über den Vermerk noch die Direktbuchung; ebenso nie, wenn
-Shopify die Position schon ganz oder teilweise als versendet führt. Mit Schalter `lieferortZaehlt`
-(`npm run -s belege -- schalter lieferort [aus|scharf]`, **Standard aus**, nie schärfer als `still`): Lieferort „Kunde“
-belegt das Lieferziel auch ohne Vermerk beim Bestellen (nicht bei offener Eigenleistung), und weil der Schein bei der
-Übergabe entsteht, geht keine Versandmail mehr raus (Benutzer 22.12.2026: geliefert = abhaken ohne Mail). Ist das PDF noch
-nicht gelesen, wartet die Buchung. Jede Buchung schreibt eine Protokollzeile `still-gebucht` (Bestellung, Beleg, Mail,
+(`lieferort`, aus dem PDF), wurde beim Buchen aber nicht gelesen. Seitdem prüft `nachLieferort` die fertige Buchungsliste
+aller drei Wege (Belegvermerk, Direktbuchung, GLS). Es zählt je Bestellung, Lieferant und Lieferscheinnummer die jüngste
+Fassung; ist sie noch ungelesen, sperrt eine ältere weiter. **Ohne Schalter:** Nennt der Lieferschein Abholung, Laden oder
+Kettler, wird nicht gebucht; ebenso nie über Vermerk oder Rechnung, wenn Shopify die Position schon ganz oder teilweise als
+versendet führt. **Mit Schalter** `lieferortZaehlt` (`npm run -s belege -- schalter lieferort [aus|scharf]`, **Standard aus**,
+nie schärfer als `still`):
+
+- „Kunde“ zählt nur, wenn PLZ **und** Straße auf dem Schein der Lieferadresse der Bestellung entsprechen (`ortZurBestellung`).
+  Dann ist das Lieferziel auch ohne Vermerk beim Bestellen belegt (nicht bei offener Eigenleistung), und weil der Schein bei
+  der Übergabe entsteht, geht keine Versandmail mehr raus (Benutzer 22.12.2026: geliefert = abhaken ohne Mail).
+- Eine andere Anschrift hält die Buchung an. Fehlt PLZ oder Straße (auch bei Scheinen von vor dieser Änderung), sagt der
+  Schein nichts aus und es gilt das bisherige Verhalten.
+- Ist der Lieferort noch nicht gelesen, wartet die Buchung. Nach `LIEFERORT_TAGE` (7) liest niemand mehr nach: Es wird
+  weiter nicht gebucht, der Trockenlauf nennt „von Hand buchen“; die Abweichung `lieferschein_offen` steht ohnehin unter
+  Einkauf › Belege und auf Heute.
+
+Gespeichert werden vom Anschriftblock nur PLZ und normalisierte Straße (`lieferanschriftAusText`, wie bei GLS und
+Sammelbelegen), nie Name oder Ort. Jede Buchung schreibt eine Protokollzeile `still-gebucht` (Bestellung, Beleg, Mail,
 Shopify-Ergebnis). `npm run -s belege -- still --einzeln [--lieferort]` zeigt ohne zu schreiben, welche Bestellung gebucht
 würde, ob der Kunde eine Mail bekäme und warum die übrigen Belege nichts auslösen (`stillUebersicht`).
 
