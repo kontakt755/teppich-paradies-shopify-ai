@@ -69,7 +69,7 @@ function kundenMails(zugang, mailIds, mitNurLesenFn) {
 const MONAT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** Kopfzeilen des Gesendet-Ordners von verkauf@ ab dem Tag `seitMs` (ein Tag Puffer fuer Zeitzonen). */
-async function gesendetAusLaden(zugang, seitMs, verbindeFn) {
+export async function gesendetAusLaden(zugang, seitMs, verbindeFn = verbinde) {
   const v = await verbindeFn({ host: zugang.host, port: zugang.port, zeitLimitMs: 90_000 });
   try {
     await anmelden(v, zugang);

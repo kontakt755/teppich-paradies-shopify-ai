@@ -156,6 +156,8 @@ Ohne Frage erledigen und danach in einer Zeile berichten:
 
 Sicherungen, Betriebsdaten, Tests und fremde Arbeit gelten nicht als temporär: Geht ein Ziel nur, wenn sie gelöscht, überschrieben, übersprungen oder abgeschwächt werden, bleibt dieser Schritt aus und wird am Ende genannt.
 
+**Vor jeder Frage in die Entscheidungsliste sehen (Benutzer 2026-12-23):** `npm run -s entscheidungen -- suchen "<Thema>"`. Schon entschieden: danach handeln, nicht noch einmal fragen. Nach jeder Antwort mit Wirkung über den Chat hinaus: `-- merken --thema … --entscheidung … --von <wer entschieden hat>`. Bleibt eine Frage am Sitzungsende offen: `-- fragen --datei <json>`. Fragt der Benutzer nach allem Offenen: `-- offen --json`, einzeln anklickbar stellen, mit `-- antwort <id>` eintragen. Nur festhalten, was ein Mensch wirklich gesagt hat. Ein Treffer ersetzt keine Freigabe für kritische Merges, Geld oder die NIEMALS-Liste.
+
 Weiter fragen, aber gebündelt in **einer** Frage am Ende: Preise, Rabatte, Werbebudget · was Kunden sehen und Geschmackssache ist (Bildwahl, Wortlaut, Knopf-Beschriftung) · alles aus „NIEMALS ohne ausdrückliche Freigabe“.
 
 Keine Schlussfragen der Art „Soll ich …?“: Gehört der nächste Schritt zum Auftrag, wird er gemacht. Nennt der Auftrag eine Außenwirkung ausdrücklich (z. B. „Storniere Bestellung 1234 und erstatte 59,90 €“), ist das die Freigabe; nicht noch einmal fragen. Unklare Daten werden nicht erfragt, sondern als offener Fall dokumentiert (Abschnitt „Produktdaten“).
