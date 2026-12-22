@@ -483,3 +483,14 @@ html body footer .tp-nl__status { font-size: var(--tp-fs-sm); }
     margin-block: calc(-1 * (var(--tp-abstand-3) + var(--tp-abstand-1)));
   }
 }
+
+/* Sichtpruefung 2026-12-22: "Zuletzt angesehen" in Serifenschrift und auf der
+   Inhaltskante der uebrigen Abschnitte (stand 20 px weiter links). */
+html body .tp-za .tp-za__titel { font-family: var(--tp-serif); font-weight: 400; font-size: var(--tp-fs-lg); color: var(--tp-ink); }
+@media screen and (min-width: 750px) {
+  html body .tp-za .section--page-width {
+    --page-margin: var(--tp-pad);
+    --page-content-width: calc(var(--tp-container) - 2 * var(--tp-pad));
+    --page-width: var(--tp-container);
+  }
+}

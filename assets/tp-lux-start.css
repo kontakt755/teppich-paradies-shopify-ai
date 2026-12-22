@@ -401,3 +401,45 @@ html body [id$='__start_restrollen'] .tp-card-aktion__kettel:hover {
   text-decoration-thickness: 2px;
 }
 
+/* ---------- Zwei Wege (w-729): zwei Spalten, eine feine Linie, keine Kaesten ---------- */
+/* Volle Breite des Abschnittsrasters: sonst addieren sich Seitenrand und Innenabstand. */
+html:not(#tp-lux) body .section > .tp-zw { grid-column: 1 / -1; }
+html:not(#tp-lux) body .tp-zw { padding: var(--tp-abstand-7) var(--tp-pad) var(--tp-sec-kompakt); background: var(--tp-papier); }
+html:not(#tp-lux) body .tp-zw__grid {
+  max-width: calc(var(--tp-container) - 2 * var(--tp-pad));
+  gap: 0; padding-top: var(--tp-abstand-7); border-top: 1px solid var(--tp-linie);
+}
+html:not(#tp-lux) body .tp-zw__box { gap: var(--tp-abstand-3); padding: 0; border: 0; border-radius: 0; background: transparent; }
+html:not(#tp-lux) body .tp-zw__box--online { padding-inline-end: var(--tp-abstand-8); }
+html:not(#tp-lux) body .tp-zw__box--service { padding-inline-start: var(--tp-abstand-8); border-inline-start: 1px solid var(--tp-linie); }
+html:not(#tp-lux) body .tp-zw__eyebrow { font-size: var(--tp-fs-xs); font-weight: 500; letter-spacing: .08em; color: var(--tp-muted); opacity: 1; }
+html:not(#tp-lux) body .tp-zw__title {
+  font-family: var(--tp-serif); font-weight: 400; line-height: 1.15; letter-spacing: var(--tp-lauf-serif, -0.01em); color: var(--tp-ink); text-wrap: balance;
+}
+html:not(#tp-lux) body .tp-zw__box--online .tp-zw__title { font-size: var(--tp-fs-2xl); max-width: 18ch; }
+html:not(#tp-lux) body .tp-zw__box--service .tp-zw__title { font-size: var(--tp-fs-xl); }
+html:not(#tp-lux) body .tp-zw__text { max-width: 56ch; color: var(--tp-muted); font-size: var(--tp-fs-md); line-height: 1.6; }
+html:not(#tp-lux) body .tp-zw__list { width: 100%; gap: 0; margin-top: var(--tp-abstand-2); }
+html:not(#tp-lux) body .tp-zw__list li { padding-block: var(--tp-abstand-2); border-top: 1px solid var(--tp-linie); font-size: var(--tp-fs-sm); color: var(--tp-ink-2); }
+html:not(#tp-lux) body .tp-zw__list li::before { content: none; }
+html:not(#tp-lux) body .tp-zw__cta--primary { min-height: var(--tp-knopf-h); margin-top: var(--tp-abstand-3); }
+/* Verlegung: Linienknopf, damit je Bildschirm ein gefuellter Hauptknopf bleibt */
+html:not(#tp-lux) body .tp-zw__box--service .tp-zw__cta--primary { background: transparent; color: var(--tp-ink); border: 1px solid var(--tp-ink); }
+html:not(#tp-lux) body .tp-zw__box--service .tp-zw__cta--primary:is(:hover, :focus-visible) { background: var(--tp-ink); color: var(--tp-weiss); }
+html:not(#tp-lux) body .tp-zw__phone { margin: 0; }
+html:not(#tp-lux) body .tp-zw__phone a { font-weight: 400; color: var(--tp-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+html:not(#tp-lux) body .tp-zw__plz { width: 100%; margin: var(--tp-abstand-2) 0 0; }
+html:not(#tp-lux) body .tp-zw .tp-vg__check { background: none; border-radius: 0; padding: 0; }
+html:not(#tp-lux) body .tp-zw .tp-vg__sub { font-weight: 400; font-size: var(--tp-fs-sm); color: var(--tp-ink); }
+html:not(#tp-lux) body .tp-zw .tp-vg__input { border-radius: var(--tp-r-knopf); background: var(--tp-weiss); }
+html:not(#tp-lux) body .tp-zw .tp-vg__btn { border-radius: var(--tp-r-knopf); background: transparent; color: var(--tp-ink); border: 1px solid var(--tp-ink); }
+@media screen and (max-width: 749px) {
+  html:not(#tp-lux) body .tp-zw { padding-block: var(--tp-abstand-5) var(--tp-sec-kompakt); }
+  html:not(#tp-lux) body .tp-zw__grid { gap: var(--tp-abstand-6); padding-top: var(--tp-abstand-6); }
+  html:not(#tp-lux) body .tp-zw__box--online { padding-inline: 0; }
+  html:not(#tp-lux) body .tp-zw__box--service { padding: var(--tp-abstand-6) 0 0; border-inline-start: 0; border-top: 1px solid var(--tp-linie); }
+  html:not(#tp-lux) body .tp-zw__box--online .tp-zw__title { font-size: var(--tp-fs-xl); max-width: none; }
+  html:not(#tp-lux) body .tp-zw__cta--primary { width: 100%; }
+}
+/* "Alle Restrollen ansehen": gleiche Staerke wie die anderen Abschnittslinks */
+html:not(#tp-lux) body [id$='__start_restrollen'] a.link { font-weight: 400; font-size: var(--tp-fs-sm); }

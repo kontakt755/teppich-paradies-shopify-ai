@@ -645,3 +645,24 @@ html body .tp-lux-preis { font-weight: 500; color: var(--tp-preis); font-variant
 html body .tp-lux-preis--aktion { color: var(--tp-preis); }
 /* Gedaempfter Begleittext */
 html body .tp-lux-leise { color: var(--tp-muted); font-size: var(--tp-fs-sm); }
+
+/* Benutzer 2026-12-22 "Preis wieder rot": auch Ab-Preise (Massteppiche) und
+   Quadratmeterpreise (Paketware), damit alle Preise gleich aussehen. */
+html body :is(product-card, .product-details) :is(.tp-ab-preis__betrag, .tp-price-per-sqm__amount) { color: var(--tp-preis); font-weight: 500; }
+
+/* Seitenzaehlung: aktuelle Seite als unterstrichene Ziffer. Vorher helle Schrift
+   auf einer Markierung, die auf dem Papiergrund nicht erschien - die Zahl fehlte. */
+html:not(#tp-lux) body .pagination__link[aria-current='page'] {
+  color: var(--tp-ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 6px;
+}
+html:not(#tp-lux) body .pagination__list::before,
+html:not(#tp-lux) body .pagination__link::before { content: none; }
+
+/* "Im Laden steht noch viel mehr" (Reste, Laden): Symbole ohne Kreis, Reste-Kachel ohne weissen Kasten. */
+html:not(#tp-lux) body .tp-ldn .tp-ldn__symbol { background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+html:not(#tp-lux) body .tp-ldn .tp-ldn__reste { background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+html:not(#tp-lux) body .tp-ldn .tp-ldn__reste-text { padding-inline: 0; }

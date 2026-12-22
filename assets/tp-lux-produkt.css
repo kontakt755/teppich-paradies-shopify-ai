@@ -648,16 +648,7 @@ html body [class~='tp-card-actions__sample'] {
 }
 
 /* ---------- Abnahme 2026-12-18: Kaufbox-Reste ---------- */
-/* Lieferliste: feiner Haken in Tinte statt gruenem Kreis */
-html body .tp-haken > li::before {
-  top: 3px;
-  width: 14px;
-  height: 14px;
-  border-radius: 0;
-  background: var(--tp-ink-2);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3 3L13 4.5' stroke='currentColor' stroke-width='1.4' fill='none'/%3E%3C/svg%3E") center / 14px no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3 3L13 4.5' stroke='currentColor' stroke-width='1.4' fill='none'/%3E%3C/svg%3E") center / 14px no-repeat;
-}
+/* Lieferliste: gruene Haken bleiben (Inhaber 2026-12-06), auf allen Produktseiten gleich */
 html body .tp-haken :is(b, strong) {
   font-weight: 500;
 }

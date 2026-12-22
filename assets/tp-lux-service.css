@@ -203,11 +203,13 @@ html body main :is(.tp-vs-stufe__abzeichen, .tp-vs-zusatz, .tp-vs__zusatz-marke)
 html body main .tp-vs-stufe--plus .tp-vs-stufe__abzeichen {
   color: var(--tp-ink);
 }
-/* Symbolkaestchen ohne Flaeche */
+/* Symbole frei stehend, ohne Kaestchen oder Kreis */
 html body main :is(.tp-kon__ico, .tp-vs__angebot-zeichen, .tp-vs-stufe__gratis-zeichen, .tp-vs__schritt-zeichen, .tp-vs__info-zeichen, .tp-vsk__zeichen, .tp-vs-tabelle__symbol) {
   background: transparent !important;
-  border: 1px solid var(--tp-linie) !important;
+  border: 0 !important;
   color: var(--tp-ink) !important;
+  justify-content: start;
+  justify-items: start;
 }
 
 /* Ablauf: nummerierte Schritte als ruhige Linienreihe (Tinte-Linie oben) */
@@ -408,3 +410,6 @@ html body main :is(.tp-vs-preis, th.tp-vs-tabelle__plus) {
     margin-block: calc(-1 * (var(--tp-abstand-3) + var(--tp-abstand-1)));
   }
 }
+
+/* Sichtpruefung 2026-12-22: Luft zwischen Trennlinie und Dachzeile. */
+html body main div.tp-vs__teil { padding-block-start: var(--tp-abstand-6) !important; }
