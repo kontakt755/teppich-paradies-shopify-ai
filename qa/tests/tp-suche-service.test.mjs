@@ -39,14 +39,20 @@ test('Service-Woerter fuehren zu Kontakt und Verlegeservice', async () => {
 });
 
 // Runde 2, #82: Wer zurueckgeben oder reklamieren will, bekam nur Produkte.
-test('Widerruf, Ruecksendung und Reklamation fuehren zu Widerruf, Belehrung und Kontakt', async () => {
-  const woerter = ['reklamation', 'Rücksendung', 'retoure', 'Umtausch', 'mangel', 'zurückgeben', 'Rückgabe',
-    'widerrufsbelehrung', 'Widerruf', 'ware beschädigt', 'rueckgabe', 'zurueckgeben'];
+test('Widerruf und Ruecksendung fuehren zu Widerruf, Belehrung und Kontakt', async () => {
+  const woerter = ['Rücksendung', 'retoure', 'Umtausch', 'zurückgeben', 'Rückgabe',
+    'widerrufsbelehrung', 'Widerruf', 'rueckgabe', 'zurueckgeben'];
   for (const b of woerter) {
     assert.equal(await ziele(b), 'vertrag-widerrufen,refund-policy,kontakt,', b);
   }
   // Kontakt nur einmal, auch wenn beide Gruppen passen.
-  assert.equal(await ziele('adresse für reklamation'), 'kontakt,vertrag-widerrufen,refund-policy,');
+  assert.equal(await ziele('adresse für rücksendung'), 'kontakt,vertrag-widerrufen,refund-policy,');
+});
+
+test('Mangel und Schaden fuehren zuerst zur Reklamationsseite (Pruefung 22.12.2026)', async () => {
+  for (const b of ['reklamation', 'mangel', 'ware beschädigt', 'beschaedigt', 'Transportschaden']) {
+    assert.equal(await ziele(b), 'reklamation,kontakt,', b);
+  }
 });
 
 test('Produktsuchen bleiben ohne feste Seitentreffer', async () => {
@@ -59,6 +65,7 @@ const seiten = {
   kontakt: { handle: 'kontakt', url: '/pages/kontakt', title: 'Kontakt' },
   'liefer-verlegeservice': { handle: 'liefer-verlegeservice', url: '/pages/liefer-verlegeservice', title: 'Liefer- & Verlegeservice' },
   'vertrag-widerrufen': { handle: 'vertrag-widerrufen', url: '/pages/vertrag-widerrufen', title: 'Vertrag widerrufen' },
+  reklamation: { handle: 'reklamation', url: '/pages/reklamation', title: 'Reklamation' },
 };
 
 const widerrufsrecht = { url: '/policies/refund-policy', title: 'Widerrufsrecht' };
@@ -93,15 +100,22 @@ test('Schnellsuche: dieselbe Seite steht nicht doppelt da', async () => {
   assert.equal(html.match(/>Service</g).length, 1);
 });
 
-test('Schnellsuche: Reklamation zeigt Vertrag widerrufen, Widerrufsrecht und Kontakt', async () => {
+test('Schnellsuche: Reklamation zeigt die eigene Seite, dann Kontakt', async () => {
   const html = await schnellsuche('reklamation');
+  const a = html.indexOf('href="/pages/reklamation"');
+  assert.ok(a > -1 && a < html.indexOf('href="/pages/kontakt"'));
+  assert.doesNotMatch(html, /vertrag-widerrufen/);
+});
+
+test('Schnellsuche: Widerruf zeigt Vertrag widerrufen, Widerrufsrecht und Kontakt', async () => {
+  const html = await schnellsuche('widerruf');
   assert.doesNotMatch(html, /nichts Passendes gefunden/);
   const reihe = ['/pages/vertrag-widerrufen', '/policies/refund-policy', '/pages/kontakt'].map((u) => html.indexOf('href="' + u + '"'));
   assert.ok(reihe.every((i) => i > -1), 'alle drei verlinkt');
   assert.ok(reihe[0] < reihe[1] && reihe[1] < reihe[2], 'in dieser Reihenfolge');
   assert.match(html, />Widerrufsrecht</);
   // Ohne Richtlinie im Shop bleibt nur der Seitentreffer, kein leerer Link.
-  const ohne = await schnellsuche('reklamation', { shop: {} });
+  const ohne = await schnellsuche('widerruf', { shop: {} });
   assert.doesNotMatch(ohne, /refund-policy|href=""/);
   assert.match(ohne, /href="\/pages\/vertrag-widerrufen"/);
 });
