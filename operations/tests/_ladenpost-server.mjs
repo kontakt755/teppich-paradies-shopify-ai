@@ -9,7 +9,7 @@ export const imapZeit = d => `${String(d.getUTCDate()).padStart(2, '0')}-${MONAT
  * ordner: { NAME: { uid: { kopf, text, am: Date, flaggen: Set, struktur?, teile?: { nr: Text|null } } } }
  * `voll`: so viele Anmeldungen weist der Server erst einmal wegen zu vieler Verbindungen ab.
  */
-export function mailserver(ordner, { move = true, uidplus = true, voll = 0 } = {}) {
+export function mailserver(ordner, { move = true, uidplus = true, voll = 0, stummBeimAbmelden = false } = {}) {
   const befehle = [];
   const s = { ordner, befehle, naechste: 1000, offen: 0, hoechstens: 0 };
   s.verbinden = () => {
@@ -55,7 +55,7 @@ export function mailserver(ordner, { move = true, uidplus = true, voll = 0 } = {
       if (cmd.startsWith('UID STORE')) { const [, , , wie, flagge] = cmd.split(' '); if (wie[0] === '+') mails[uid].flaggen.add(flagge.slice(1, -1)); else mails[uid].flaggen.delete(flagge.slice(1, -1)); return ok(); }
       if (/^UID (MOVE|COPY)/.test(cmd)) { ordner[ziel(cmd)][s.naechste++] = { ...mails[uid], flaggen: new Set(mails[uid].flaggen) }; if (cmd.startsWith('UID MOVE')) delete mails[uid]; return ok(); }
       if (cmd.startsWith('UID EXPUNGE')) { if (mails[uid].flaggen.has('\\Deleted')) delete mails[uid]; return ok(); }
-      if (cmd.startsWith('LOGOUT')) return ok('* BYE\r\n');
+      if (cmd.startsWith('LOGOUT')) return stummBeimAbmelden ? undefined : ok('* BYE\r\n');
       return senden(`${marke} BAD\r\n`);
     }
     sock.write = roh => {

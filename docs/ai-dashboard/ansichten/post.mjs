@@ -10,14 +10,15 @@ import { fetchEinkauf, orgSchreiben } from '../kern/api.mjs';
 import { render } from '../kern/render.mjs';
 import { kundenLinkWert } from '../lib/kunden-linkwert.mjs';
 import { STAENDE, kurzZeit, sortiereVorgaenge, tagPlus, tagVon, teileZitat, verlaufMit, verlinkt } from '../lib/ladenpost.mjs';
-import { briefBeginnen, briefEingabe, briefFuer, briefHinweis, briefKlick, briefMaske, briefOhneMail, netzText } from './post-schreiben.mjs';
+import { andereReiter, briefBeginnen, briefEingabe, briefFuer, briefHinweis, briefKlick, briefMaske, briefOhneMail, letzteNeue, mailsGesehen, netzText } from './post-schreiben.mjs';
 
 const NEU_LADEN_MS = 60 * 1000;
 const WER_KEY = 'tp-post-wer';
-const leer = () => ({ arbeit: null, bereich: null, neu: Boolean(briefFuer(null)), datum: null, ordner: null, liste: null, wahl: null, mail: null, kunde: null, bilder: null, schluessel: '', ungelesen: false, q: '', laedtListe: false, laedtMehr: false, timer: null, anfrage: 0 });
+const leer = () => ({ arbeit: null, bereich: null, neu: letzteNeue(),  datum: null, ordner: null, liste: null, wahl: null, mail: null, kunde: null, bilder: null, schluessel: '', ungelesen: false, q: '', laedtListe: false, laedtMehr: false, timer: null, anfrage: 0 });
 let post = leer();
-// Getippte Notizen je Mail: sie bleiben beim Umschalten und Verlassen der Ansicht stehen.
+// Getippte Notizen je Kunde: sie bleiben beim Umschalten, Verschieben und Verlassen der Ansicht stehen.
 const notizen = new Map();
+const notizKey = () => post.kunde?.adresse || post.wahl;
 const hol = pfad => fetchEinkauf(pfad, { servertext: true });
 
 const hier = () => state.route.view === 'post';
@@ -39,6 +40,7 @@ function titelSetzen() {
   const n = ['neu', 'wir', 'faellig'].reduce((s, a) => s + imBereich(a).length, 0);
   document.title = `${n ? `(${n}) ` : ''}Ladenpost · Teppich Dashboard`;
 }
+andereReiter(() => zeichne());
 const adr = (pfad, p) => `/api/laden/${pfad}?${new URLSearchParams(p)}`;
 
 /** Gilt nur fuer heute: am gemeinsamen Rechner stuende sonst morgen noch der Name von gestern. */
@@ -47,8 +49,9 @@ const personen = () => post.arbeit?.personen || post.ordner?.personen || post.ku
 
 /** Beim Betreten und Verlassen der Route (gleiche Stellen wie ladenRouteAbgleichen). */
 export function postRouteAbgleichen() {
-  if (hier() && !post.timer) post.timer = setInterval(auffrischen, NEU_LADEN_MS);
-  if (!hier() && post.timer) { clearInterval(post.timer); bilderWeg(); post = leer(); }
+  // Ordner, Suche und offene Mail bleiben stehen: wer kurz in die Kundenakte wechselt, macht danach dort weiter.
+  if (hier() && !post.timer) { post.timer = setInterval(auffrischen, NEU_LADEN_MS); if (post.ordner) queueMicrotask(auffrischen); }
+  if (!hier() && post.timer) { clearInterval(post.timer); post.timer = null; }
 }
 
 async function holeOrdner() {
@@ -95,12 +98,12 @@ function tu(pfad, rumpf, gut) {
 const gesehen = () => post.kunde?.gesehen || post.mail?.gesehen || null;
 
 async function vorgang(aktion, { text = '', nachfassenAm = null } = {}) {
-  const id = post.wahl;
+  const id = post.wahl; const key = notizKey();
   if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return; }
   const name = post.kunde?.name || '';
   const v = await tu('post-vorgang', { id, aktion, text, wer: werBinIch(), nachfassenAm, gesehen: gesehen() }, () => `Eingetragen${name ? ` bei ${name}` : ''}`);
   if (!v) return;
-  if (text && (notizen.get(id) || '').trim() === text) notizen.delete(id);
+  if (text && (notizen.get(key) || '').trim() === text) notizen.delete(key);
   if (post.wahl === id && post.kunde) { post.kunde.vorgang = v; post.datum = null; }
   zeichne();
   holeArbeit();
@@ -108,7 +111,7 @@ async function vorgang(aktion, { text = '', nachfassenAm = null } = {}) {
 
 async function verschiebe(ziel) {
   const id = post.wahl;
-  if (!await tu('post-verschieben', { id, ziel }, r => `Verschoben nach ${r.nach}`)) return;
+  if (!await tu('post-verschieben', { id, ziel }, r => `Verschoben nach ${r.nach}${r.offen ? '. Der Kunde steht jetzt unter „Wir sind dran“.' : ''}`)) return;
   if (post.liste?.mails) post.liste = { ...post.liste, mails: post.liste.mails.filter(m => m.id !== id) };
   if (post.wahl === id) Object.assign(post, { wahl: null, mail: null, kunde: null });
   zeichne();
@@ -136,7 +139,7 @@ async function holeListe({ mehr = false, still = false } = {}) {
   const nr = ++post.anfrage;
   if (mehr) post.laedtMehr = true; else if (!still) { post.liste = null; post.laedtListe = true; }
   if (!still) zeichne();
-  const d = await hol(adr('post-liste', { ordner: post.schluessel, q: post.q, nach: mehr ? post.liste.weiter : '', ungelesen: post.ungelesen && !post.q ? '1' : '' }));
+  const d = await hol(adr('post-liste', { ordner: post.q ? '' : post.schluessel, q: post.q, nach: mehr ? post.liste.weiter : '', ungelesen: post.ungelesen && !post.q ? '1' : '' }));
   // Eine spaetere Auswahl hat Vorrang vor einer langsamen frueheren Antwort.
   if (p !== post || nr !== post.anfrage) return;
   Object.assign(post, { laedtListe: false, laedtMehr: false });
@@ -151,10 +154,10 @@ async function holeListe({ mehr = false, still = false } = {}) {
   zeichne();
 }
 
-async function oeffne(id) {
+async function oeffne(id, neu = null) {
   const p = post;
   bilderWeg();
-  Object.assign(post, { wahl: id, mail: null, kunde: null, datum: null, neu: id === null });
+  Object.assign(post, { wahl: id, mail: null, kunde: null, datum: null, neu });
   zeichne();
   if (id === null) return;
   const mail = await hol(adr('post-mail', { id }));
@@ -171,6 +174,7 @@ async function holeKunde(id) {
   const kunde = await hol(adr('post-kunde', { id }));
   if (p !== post || post.wahl !== id) return;
   post.kunde = kunde;
+  if (kunde.adresse && kunde.gesehen && post.mail && !neuereMail(post.mail)) mailsGesehen(kunde.adresse, kunde.gesehen);
   zeichne();
 }
 
@@ -200,6 +204,9 @@ function auffrischen() {
   if (document.hidden) { holeArbeit({ still: true }); return; }
   // Wer gerade tippt oder ein Auswahlfeld offen hat, soll nicht unterbrochen werden.
   if (document.activeElement?.matches?.('#main textarea, #main input, #main select')) return;
+  // Markierten Text nicht unter der Maus wegziehen.
+  const auswahl = window.getSelection?.();
+  if (auswahl && !auswahl.isCollapsed && document.querySelector('#main')?.contains(auswahl.anchorNode)) return;
   holeArbeit();
   if (post.laedtListe || post.laedtMehr || post.q) return;
   holeOrdner();
@@ -278,9 +285,9 @@ function leiste(m) {
 }
 
 /** Eine neue Mail ist offen, solange niemand eine andere Mail oder die Liste waehlt. */
-const neuOffen = () => Boolean(post.neu && !post.wahl && briefFuer(null));
+const neuOffen = () => (!post.wahl && briefFuer(post.neu)?.key) || null;
 
-const maske = b => briefMaske(b, { vorschlaege: post.arbeit?.adressen || [], bausteine: post.ordner?.bausteine || [] });
+const maske = b => briefMaske(b, { vorschlaege: post.arbeit?.adressen || [], bausteine: post.ordner?.bausteine || [], signatur: post.ordner?.signatur || '', wer: werBinIch() });
 
 /** Schrieb der Kunde nach dieser Mail noch einmal, steht es ueber der Mail. */
 function neuereMail(m) {
@@ -295,12 +302,12 @@ function anhangBlock(m) {
   return `${gross.length ? `<div class="post-dateien" aria-label="Anhänge">${gross.map(knopf).join('')}${n && !post.bilder ? `<button type="button" class="btn btn-sm" data-post-bilder>${n === 1 ? 'Bild ansehen' : `${n} Bilder ansehen`}</button>` : ''}</div>` : ''}
     ${post.bilder ? `<div class="post-bilder">${post.bilder.map(b => (b.url ? `<a href="${esc(b.url)}" target="_blank" rel="noopener"><img src="${esc(b.url)}" alt="${esc(b.name)}"></a>` : `<p class="small muted">${esc(b.name)}: ${b.fehler ? 'konnte nicht geladen werden' : 'lädt …'}</p>`)).join('')}</div>` : ''}
     ${gross.some(d => /^winmail\.dat$/i.test(d.name)) ? '<p class="notice small">Die Datei „winmail.dat“ lässt sich hier nicht öffnen. Bitte den Absender um ein PDF bitten.</p>' : ''}
-    ${klein.length ? `<details class="post-alt post-klein"><summary>${klein.length === 1 ? '1 kleines Bild' : `${klein.length} kleine Bilder`} aus der Mail, meist Logos</summary><div class="post-dateien">${klein.map(knopf).join('')}</div></details>` : ''}`;
+    ${klein.length ? `<details class="post-alt post-klein" data-post-klapp="klein"><summary>${klein.length === 1 ? '1 kleines Bild' : `${klein.length} kleine Bilder`} aus der Mail, meist Logos</summary><div class="post-dateien">${klein.map(knopf).join('')}</div></details>` : ''}`;
 }
 
 function lesen() {
   const m = post.mail;
-  if (neuOffen()) return maske(briefFuer(null));
+  if (neuOffen()) return maske(briefFuer(post.neu));
   if (!post.wahl) return '<p class="post-hinweis">Links eine Mail auswählen.</p>';
   if (!m) return '<p class="post-hinweis">Lade Mail …</p>';
   if (m.fehler) { const b = briefFuer(post.wahl); return b ? `${m.status !== 404 ? stoerung(m) : b.mailWeg ? '' : briefOhneMail(b)}${maske(b)}` : stoerung(m); }
@@ -313,7 +320,7 @@ function lesen() {
     ${m.termin ? `<p class="notice small"><strong>Termin: ${esc(m.termin.titel)}</strong><br>${esc(m.termin.beginn)}${m.termin.ende ? ` bis ${esc(m.termin.ende)}` : ''}${m.termin.ort ? ` · ${esc(m.termin.ort)}` : ''}</p>` : ''}
     ${anhangBlock(m)}
     <div class="post-text">${verlinkt(text, esc) || '<span class="muted">Diese Mail enthält keinen Text.</span>'}</div>
-    ${alt ? `<details class="post-alt"><summary>Früherer Verlauf in dieser Mail</summary><div class="post-text">${verlinkt(alt, esc)}</div></details>` : ''}
+    ${alt ? `<details class="post-alt" data-post-klapp="alt"><summary>Früherer Verlauf in dieser Mail</summary><div class="post-text">${verlinkt(alt, esc)}</div></details>` : ''}
     ${m.gekuerzt ? '<p class="small muted">Diese Mail ist sehr lang und wird hier gekürzt gezeigt.</p>' : ''}`;
 }
 
@@ -333,7 +340,7 @@ function standBlock(k) {
     <div class="post-knoepfe">${wer && wer === ich ? b('zurueckgeben', 'Zurückgeben') : !wer || art === 'erledigt' ? b('uebernehmen', 'Ich übernehme') : b('abloesen', `Von ${esc(wer)} übernehmen`)}${art === 'erledigt' ? b('oeffnen', 'Wieder öffnen') : b('erledigt', 'Erledigt')}${k.art === 'lieferant' ? b('warten-lieferant', 'Warten auf Lieferant') : ''}</div>
     <h3>Was ist passiert?</h3>
     <div class="post-knoepfe">${(k.art === 'lieferant' ? AKTIONEN.slice(0, 2) : AKTIONEN).map(([a, t]) => b(a, k.art === 'lieferant' && a === 'angerufen' ? 'Lieferant angerufen' : t)).join('')}${k.art === 'lieferant' ? '' : b('warten-lieferant', 'Warten auf Lieferant')}</div>
-    <label class="post-notiz"><span class="small muted">Notiz (freiwillig, kommt zum Klick dazu)</span><textarea id="postNotiz" rows="2" maxlength="500" data-focus-erhalten>${esc(notizen.get(post.wahl) || '')}</textarea></label>
+    <label class="post-notiz"><span class="small muted">Notiz (freiwillig, kommt zum Klick dazu)</span><textarea id="postNotiz" rows="2" maxlength="500" data-focus-erhalten>${esc(notizen.get(notizKey()) || '')}</textarea></label>
     <div class="post-knoepfe">${b('notiz', 'Nur Notiz speichern')}${wartet ? `<label class="small">Nachfassen am <input type="date" id="postNachfassen" value="${esc(post.datum ?? stand.nachfassenAm)}" min="${tagVon(new Date())}" max="${tagPlus(new Date(), 180)}" data-focus-erhalten></label>${b('nachfassen', 'Datum speichern')}` : ''}</div>
     ${eintraege.length ? '' : '<p class="small muted">Noch keine Notiz.</p>'}
   </div>`;
@@ -366,6 +373,14 @@ function kundenSpalte() {
 /** render() ersetzt die ganze Seite: Rollstaende der Spalten und Getipptes vorher merken, danach zuruecksetzen. */
 function merkeRollstand() {
   const alt = [...document.querySelectorAll('#main [data-post-rolle]')].map(s => [s.dataset.postRolle, s.scrollTop, s.dataset.postInhalt]);
+  // Aufgeklapptes und der Rollstand der Textfelder gehoeren zur selben Mail; bei einer anderen beginnt alles von vorn.
+  const mail = post.wahl || post.neu || '';
+  const offen = document.querySelector('#main [data-post-rolle="lesen"]')?.dataset.postInhalt === mail ? [...document.querySelectorAll('#main details[data-post-klapp][open]')].map(d => d.dataset.postKlapp) : [];
+  const felder = ['briefText', 'postNotiz'].map(id => [id, document.getElementById(id)?.scrollTop || 0]).filter(([, y]) => y);
+  if (offen.length || felder.length) queueMicrotask(() => {
+    for (const n of offen) { const d = document.querySelector(`#main details[data-post-klapp="${n}"]`); if (d) d.open = true; }
+    for (const [id, y] of felder) { const f = document.getElementById(id); if (f) f.scrollTop = y; }
+  });
   if (alt.length) queueMicrotask(() => { for (const [name, y, inhalt] of alt) { const s = document.querySelector(`#main [data-post-rolle="${name}"]`); if (s && s.dataset.postInhalt === inhalt) s.scrollTop = y; } });
 }
 
@@ -383,7 +398,7 @@ export function viewPost() {
     <div class="post-raster${post.wahl || neuOffen() ? ' post-offen-mail' : ''}">
       ${spalte('ordner', 'Aufgaben und Ordner', 'o', arbeitSpalte() + ordnerSpalte())}
       ${spalte('mails', 'Mails', `${post.bereich}|${post.schluessel}|${post.q}`, mailSpalte())}
-      ${spalte('lesen', 'Mail', post.wahl || '', `${post.wahl || neuOffen() ? '<button type="button" class="btn post-zurueck" data-post-zurueck>Zurück zur Liste</button>' : ''}${lesen()}`)}
+      ${spalte('lesen', 'Mail', post.wahl || post.neu || '', `${post.wahl || neuOffen() ? '<button type="button" class="btn post-zurueck" data-post-zurueck>Zurück zur Liste</button>' : ''}${lesen()}`)}
       ${spalte('kunde', 'Kunde', post.wahl || '', kundenSpalte())}
     </div>`;
 }
@@ -393,11 +408,11 @@ export function postKlick(e) {
   const von = a => e.target.closest(`[${a}]`);
   let el;
   if (briefKlick(e, { wer: werBinIch(), zeichne, gesendet: nachDemSenden, oeffne, bausteine: post.ordner?.bausteine, neueBausteine: l => { if (post.ordner) post.ordner.bausteine = l; zeichne(); } })) return true;
-  if ((el = von('data-post-schreib'))) { const art = el.dataset.postSchreib; if (briefBeginnen(art, art === 'neu' ? null : post.mail, { an: art === 'neu' && post.kunde?.art !== 'lieferant' ? post.kunde?.adresse || '' : '', gesehen: gesehen() })) { if (art === 'neu') Object.assign(post, { neu: true, wahl: null, mail: null, kunde: null }); zeichne(); document.querySelector(art === 'antwort' || art === 'allen' ? '#briefText' : '#briefAn')?.focus(); } return true; }
+  if ((el = von('data-post-schreib'))) { const art = el.dataset.postSchreib; const key = briefBeginnen(art, art === 'neu' ? null : post.mail, { gesehen: art === 'neu' ? null : gesehen() }); if (key) { if (art === 'neu') Object.assign(post, { neu: key, wahl: null, mail: null, kunde: null }); zeichne(); document.querySelector(art === 'antwort' || art === 'allen' ? '#briefText' : '#briefAn')?.focus(); } return true; }
   if ((el = von('data-post-aktion'))) {
     const aktion = el.dataset.postAktion;
     const feld = document.querySelector('#postNachfassen');
-    if (aktion !== 'nachfassen') vorgang(aktion, { text: (notizen.get(post.wahl) || '').trim() });
+    if (aktion !== 'nachfassen') vorgang(aktion, { text: (notizen.get(notizKey()) || '').trim() });
     else if (!feld.value || !feld.checkValidity()) toast('Bitte einen Tag ab heute wählen, höchstens ein halbes Jahr voraus.', 'err');
     else vorgang(aktion, { nachfassenAm: feld.value });
     return true;
@@ -407,13 +422,13 @@ export function postKlick(e) {
   if (von('data-post-ungelesene')) { Object.assign(post, { bereich: null, schluessel: '', ungelesen: true, wahl: null, mail: null, kunde: null }); holeListe(); return true; }
   if (von('data-post-ungelesen')) { markiere(post.wahl, false); return true; }
   if ((el = von('data-post-korb'))) { verschiebe(el.dataset.postKorb); return true; }
-  if ((el = von('data-post-bereich'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: false, bereich: el.dataset.postBereich, q: '', wahl: null, mail: null, kunde: null }); zeichne(); return true; }
+  if ((el = von('data-post-bereich'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: null, bereich: el.dataset.postBereich, q: '', wahl: null, mail: null, kunde: null }); zeichne(); return true; }
   if ((el = von('data-post-adresse'))) { document.querySelector('#postSuche').value = el.dataset.postAdresse; Object.assign(post, { q: el.dataset.postAdresse, wahl: null, mail: null, kunde: null }); holeListe(); return true; }
   if ((el = von('data-post-mail'))) { oeffne(el.dataset.postMail); return true; }
-  if ((el = von('data-post-ordner'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: false, bereich: null, ungelesen: false, schluessel: el.dataset.postOrdner, q: '', wahl: null, mail: null, kunde: null }); holeListe(); return true; }
+  if ((el = von('data-post-ordner'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: null, bereich: null, ungelesen: false, schluessel: el.dataset.postOrdner, q: '', wahl: null, mail: null, kunde: null }); holeListe(); return true; }
   if (von('data-post-mehr')) { if (!post.laedtMehr) holeListe({ mehr: true }); return true; }
   if (von('data-post-suche-weg')) { document.querySelector('#postSuche').value = ''; post.q = ''; if (post.bereich) zeichne(); holeListe(); return true; }
-  if (von('data-post-zurueck')) { Object.assign(post, { neu: false, wahl: null, mail: null, kunde: null }); zeichne(); return true; }
+  if (von('data-post-zurueck')) { Object.assign(post, { neu: null, wahl: null, mail: null, kunde: null }); zeichne(); return true; }
   if (von('data-post-neu')) { if (post.ordner?.fehler) { post.ordner = null; holeOrdner(); } if (post.arbeit?.fehler) { post.arbeit = null; holeArbeit(); } if (post.liste?.fehler) holeListe(); if (post.mail?.fehler) oeffne(post.wahl); return true; }
   return false;
 }
@@ -422,7 +437,7 @@ export function postAbsenden(e) {
   const form = e.target.closest?.('[data-post-form]');
   if (!form) return false;
   e.preventDefault();
-  Object.assign(post, { neu: false, q: form.elements.q.value.trim(), wahl: null, mail: null, kunde: null });
+  Object.assign(post, { neu: null, q: form.elements.q.value.trim(), wahl: null, mail: null, kunde: null });
   holeListe();
   return true;
 }
@@ -431,7 +446,7 @@ export function postAbsenden(e) {
 export function postEingabe(e) {
   if (!hier()) return false;
   const el = e.target;
-  if (el.id === 'postNotiz') { if (e.type === 'input') notizen.set(post.wahl, el.value); return true; }
+  if (el.id === 'postNotiz') { if (e.type === 'input') notizen.set(notizKey(), el.value); return true; }
   if (el.id === 'postNachfassen') { post.datum = el.value; return true; }
   if (briefEingabe(e, { zeichne, bausteine: post.ordner?.bausteine })) return true;
   if (e.type !== 'change') return false;

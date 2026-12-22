@@ -213,7 +213,8 @@ export const mitLadenpost = (zugang, arbeit, o) => angemeldet(zugang, ZEITLIMIT_
 
 /** "Name <a@b>" -> { name, adresse } */
 export function person(wert) {
-  const s = String(wert || '').trim();
+  // Nur der erste Eintrag. Ein Komma im Namen ohne Anfuehrungszeichen trennt nicht: davor steht dann keine Adresse.
+  const s = (/^\s*(?:"[^"]*"|[^",;<@])*(?:<[^<>]*>|[^\s<>,;"]+@[^\s<>,;"]+(?=\s*(?:[,;]|$)))/.exec(String(wert || ''))?.[0] || String(wert || '')).trim();
   const adresse = (/<([^<>\s]+@[^<>\s]+)>/.exec(s)?.[1] || /[^\s<>,;"]+@[^\s<>,;"]+/.exec(s)?.[0] || '').toLowerCase();
   const name = s.replace(/<[^>]*>.*$/, '').trim().replace(/^["']+|["']+$/g, '').trim();
   return { name: name && name.toLowerCase() !== adresse ? name : '', adresse };
@@ -251,8 +252,11 @@ export const KEINE_ANTWORT = /^(?:no[-_.]?reply|do[-_.]?not[-_.]?reply|nicht[-_.
 /** Wohin "Antworten" geht: Antwortadresse, sonst Absender, nur bei selbst gesendeten Mails deren Empfaenger. Leer = unbekannt. */
 export function antwortZiel(e, selbst = '') {
   const ich = String(selbst).toLowerCase();
-  const z = [person(e.antwortAn), person(e.von)].find(p => p.adresse && p.adresse !== ich);
-  return (z ? [z.adresse] : [...new Set(alleAdressen(e.an))].filter(a => a !== ich)).filter(a => !KEINE_ANTWORT.test(a));
+  const brauchbar = liste => [...new Set(liste)].filter(a => a && a !== ich && !KEINE_ANTWORT.test(a));
+  const antwort = brauchbar(alleAdressen(e.antwortAn));
+  if (antwort.length) return antwort;
+  const von = person(e.von).adresse;
+  return brauchbar(von && von !== ich ? [von] : alleAdressen(e.an));
 }
 
 // Kontaktformulare schickt der Shop selbst, der Kunde steht in der Antwortadresse.
@@ -321,7 +325,10 @@ export async function mailListe(zugang, { ordner = '', q = '', nach = '', ungele
     : (await mitLadenpost(zugang, s => s.ordner(), o)).filter(b => (begriff ? !NICHT_DURCHSUCHEN.includes(b.art) : b.art === 'eingang')).map(b => b.roh);
   const treffer = (await verteilt(zugang, wahl, async (s, roh) => {
     await s.oeffne(roh);
-    const uids = await s.suche(begriff, ungelesen);
+    // Mehrere Woerter muessen alle vorkommen, egal wo; "in Anfuehrungszeichen" gilt als Ganzes.
+    const woerter = (begriff.match(/"[^"]+"|[^\s"]+/g) || []).map(w => w.replace(/"/g, '').trim()).filter(w => w.length > 1).slice(0, 5);
+    let uids = await s.suche(woerter[0] || begriff, ungelesen);
+    for (const w of woerter.slice(1)) { if (!uids.length) break; const auch = new Set(await s.suche(w)); uids = uids.filter(u => auch.has(u)); }
     return uids.length ? (await s.zeiten(uids)).map(t => ({ ...t, roh })) : [];
   }, o)).sort(folge);
   const rest = ab ? treffer.filter(t => folge(ab, t) < 0) : treffer;
@@ -365,7 +372,7 @@ export function mailLesen(zugang, { id }, { istEigen = () => false, ...o } = {})
     const lade = async t => { const roh = teilText(await s.holeTeil(e.uid, t.nr, 400_000), t.kodierung, t.zeichensatz); return t.typ === 'text/html' ? ohneHtml(roh) : roh.trim(); };
     for (const t of texte) {
       let inhalt = await lade(t);
-      const html = inhalt.length < 200 && htmlDazu(e.teile, t);
+      const html = inhalt.length < 3000 && htmlDazu(e.teile, t);
       if (html) { const h = await lade(html); if (h.length > Math.max(inhalt.length * 2, inhalt.length + 40) || !inhalt) inhalt = h; }
       stuecke.push(inhalt);
     }

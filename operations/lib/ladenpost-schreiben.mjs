@@ -38,7 +38,7 @@ export async function verschiebe(zugang, { id, ziel }, o) {
   const roh = Buffer.from(String(ziel || ''), 'base64url').toString('utf8');
   const box = (await mitLadenpost(zugang, s => s.ordner(), o)).find(b => b.roh === roh);
   if (!box) throw new ImapFehler('Diesen Ordner gibt es nicht mehr.');
-  if (idLesen(id).ordner === roh) return { nach: box.name };
+  if (idLesen(id).ordner === roh) return { nach: box.name, art: box.art };
   await mitSchreiben(zugang, async befehl => {
     const kann = pruefe(await befehl('CAPABILITY'), 'CAPABILITY').zeilen.join(' ');
     if (!/\b(?:MOVE|UIDPLUS)\b/i.test(kann)) throw new ImapFehler('IMAP: kein gezieltes Verschieben');
@@ -49,7 +49,7 @@ export async function verschiebe(zugang, { id, ziel }, o) {
     // Nur genau diese Mail entfernen, nie ein allgemeines EXPUNGE.
     pruefe(await befehl(`UID EXPUNGE ${uid}`), 'EXPUNGE');
   }, o);
-  return { nach: box.name };
+  return { nach: box.name, art: box.art };
 }
 
 /**
@@ -59,7 +59,7 @@ export async function verschiebe(zugang, { id, ziel }, o) {
 export function adressListe(wert) {
   const roh = String(wert ?? '').replace(/"[^"]*"/g, ' ').split(/[,;]/).map(s => s.trim()).filter(Boolean);
   const teile = roh.filter((s, i) => s.includes('@') || !/^[^<]+<[^<>@]+@[^<>]+>$/.test(roh[i + 1] || ''))
-    .map(s => /<([^<>]+)>$/.exec(s)?.[1] || s).map(s => s.replace(/^'+|'+$/g, ''));
+    .map(s => /<([^<>]+)>$/.exec(s)?.[1] || s).map(s => s.replace(/^'+|'+$/g, '').replace(/^mailto:/i, '').replace(/\.+$/, ''));
   for (const t of teile) if (!adresse(t) || !/^[\x21-\x7e]+$/.test(t)) throw new ImapFehler(`Diese Adresse stimmt nicht: ${t.slice(0, 80)}`);
   return [...new Map(teile.map(t => [t.toLowerCase(), t])).values()];
 }

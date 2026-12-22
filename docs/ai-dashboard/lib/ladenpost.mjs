@@ -1,13 +1,16 @@
 /** Ladenpost: kleine Regeln der Ansicht, testbar ohne DOM. */
 
-const ZITAT = /^(?:>|-{2,}\s*(?:Urspr(?:ü|ue)ngliche Nachricht|Original Message|Weitergeleitete Nachricht)|_{10,}\s*$|(?:Am|On) .{6,160}(?:schrieb|wrote).{0,120}:\s*$)/i;
+const ZITAT = /^(?:>|-{2,}\s*(?:Urspr(?:ü|ue)ngliche Nachricht|Original Message|Weitergeleitete Nachricht)|(?:Am|On) (?=.{0,60}\d).{6,160}(?:schrieb|wrote).{0,120}:\s*$)/i;
 const KOPFBLOCK = /^(?:Von|From):\s.+/i;
+const LINIE = /^_{10,}$/;
 
 /** Trennt die neue Nachricht vom zitierten Verlauf darunter. Nichts geht verloren: neu + alt = ganzer Text. */
 export function teileZitat(text) {
   const zeilen = String(text || '').split('\n');
-  const i = zeilen.findIndex((z, n) => ZITAT.test(z.trim())
-    || (KOPFBLOCK.test(z.trim()) && zeilen.slice(n + 1, n + 5).some(x => /^(?:Gesendet|Sent|Datum|Date):/i.test(x.trim()))));
+  const kopfblock = n => n >= 0 && KOPFBLOCK.test(zeilen[n].trim()) && zeilen.slice(n + 1, n + 5).some(x => /^(?:Gesendet|Sent|Datum|Date):/i.test(x.trim()));
+  // Outlook zieht eine Linie vor den Kopf der alten Mail; eine Linie allein kann auch zum Text gehoeren.
+  const nachLinie = n => zeilen.slice(n + 1, n + 4).findIndex(x => x.trim());
+  const i = zeilen.findIndex((z, n) => ZITAT.test(z.trim()) || kopfblock(n) || (LINIE.test(z.trim()) && nachLinie(n) >= 0 && kopfblock(n + 1 + nachLinie(n))));
   // Steht das Zitat ganz oben (weitergeleitete Mail), ist es der Inhalt und bleibt offen.
   if (i < 0 || !zeilen.slice(0, i).join('').trim()) return { neu: String(text || '').trim(), alt: '' };
   // Antworten zwischen den Zitatzeilen: dann gehoert alles zur neuen Nachricht.
@@ -50,10 +53,12 @@ export function vorgangStand({ vorgang = null, mails = [], lieferant = false, je
   const alle = vorgang?.antwortAm ? [...mails, { am: vorgang.antwortAm, vonUns: false }] : mails;
   const neueste = vonUns => alle.filter(m => m.am && Boolean(m.vonUns) === vonUns).sort((a, b) => new Date(b.am) - new Date(a.am))[0] || null;
   const ein = neueste(false);
-  // Bestellungen und Rueckfragen bei Lieferanten zaehlen nur, wenn jemand den Vorgang bewusst angelegt hat.
-  const aus = lieferant && !vorgang ? null : neueste(true);
-  const zeit = x => (x?.am ? new Date(x.am).getTime() : -1);
+  // Eine blosse Notiz oder Weiterleitung ist noch kein Stand.
   const hand = vorgang?.stand || null;
+  // Bestellungen und Rueckfragen bei Lieferanten zaehlen nur, wenn jemand den Vorgang bewusst angelegt hat.
+  const angelegt = Boolean(hand || vorgang?.antwortAm);
+  const aus = lieferant && !angelegt ? null : neueste(true);
+  const zeit = x => (x?.am ? new Date(x.am).getTime() : -1);
   const max = Math.max(zeit(ein), zeit(aus), zeit(hand));
   if (max < 0) return null;
   // Kam die Kundenmail, waehrend noch die alte offen war, hat sie beim Klick auf "Erledigt" oder "Senden" niemand gesehen.
@@ -64,10 +69,10 @@ export function vorgangStand({ vorgang = null, mails = [], lieferant = false, je
   // Bei gleicher Zeit gilt der Klick, dann unsere Mail.
   if (hand && zeit(hand) === max) art = hand.art;
   else if (aus && zeit(aus) === max) art = lieferant ? 'lieferant' : 'kunde';
-  else if (vorgang || aus) { art = 'wir'; grund = 'Antwort da'; }
+  else if (angelegt || aus) { art = 'wir'; grund = 'Antwort da'; }
   else if (ein.posteingang) art = 'neu';
   else return null;
-  if (!vorgang && art === 'kunde' && new Date(jetzt).getTime() - max > OHNE_VORGANG_TAGE * TAG_MS) return null;
+  if (!angelegt && art === 'kunde' && new Date(jetzt).getTime() - max > OHNE_VORGANG_TAGE * TAG_MS) return null;
   const wartet = WARTET.includes(art);
   // Ein im Laden gesetzter Termin gilt, bis der Kunde schreibt. Eine weitere Mail von uns schiebt ihn hoechstens nach hinten.
   const termin = wartet && hand?.art === art && zeit(ein) <= zeit(hand) ? vorgang.nachfassenAm : null;
@@ -100,13 +105,15 @@ export function verlaufMit(verlauf, eintraege = []) {
   return aus.sort((a, b) => new Date(b.am) - new Date(a.am));
 }
 
-const LINK = /\bhttps?:\/\/[^\s<>"]+/gi;
-const TELEFON = /(?<![\w/.,+-])(?:\+49|0049|0[1-9])[\d ()/-]{6,18}\d(?![\w-])/g;
+const LINK = /\bhttps?:\/\/[^\s<>"„“”«»‚‘’]{1,2000}/gi;
+const TELEFON = /(?<![\w/.,+-])(?:\+49|0049|0[1-9])[\d ()/-]{6,20}\d(?![\w-])/g;
 /** Satzzeichen am Ende gehoeren zum Satz, nicht zur Adresse; eine schliessende Klammer nur, wenn sie im Link geoeffnet wurde. */
 function linkEnde(s) {
   let u = s.replace(/[.,;:!?'*\]]+$/, '');
-  while (u.endsWith(')') && u.split(')').length > u.split('(').length) u = u.slice(0, -1).replace(/[.,;:!?]+$/, '');
-  return u;
+  let zuviel = 0;
+  for (const c of u) zuviel += c === ')' ? 1 : c === '(' ? -1 : 0;
+  while (zuviel > 0 && u.endsWith(')')) { u = u.slice(0, -1); zuviel -= 1; }
+  return u.replace(/[.,;:!?]+$/, '');
 }
 /** Mailtext als sicheres HTML: Links und Telefonnummern anklickbar, das echte Ziel bleibt sichtbar. `esc` maskiert Text. */
 export function verlinkt(text, esc) {
@@ -114,7 +121,8 @@ export function verlinkt(text, esc) {
   const nummern = t => {
     let aus = ''; let ab = 0;
     for (const m of t.matchAll(TELEFON)) {
-      const ziffern = m[0].replace(/\D/g, '');
+      // "+49 (0)3301 ...": die Null in Klammern waehlt niemand mit.
+      const ziffern = m[0].replace(/^(\+|00)(.*?)\(0\)/, '$1$2').replace(/\D/g, '');
       if (ziffern.length < 8 || ziffern.length > 15) continue;
       aus += `${esc(t.slice(ab, m.index))}<a href="tel:${m[0].startsWith('+') ? '+' : ''}${ziffern}">${esc(m[0])}</a>`;
       ab = m.index + m[0].length;
@@ -127,7 +135,8 @@ export function verlinkt(text, esc) {
     let url;
     try { url = new URL(u); } catch { continue; }
     // Lange Adressen gekuerzt, aber immer mit dem Rechnernamen, zu dem der Link wirklich fuehrt.
-    const zeigen = u.length <= 90 && !url.username ? u : `${url.host}/…`;
+    // Nachgemachte Namen mit fremden Buchstaben erscheinen in ihrer technischen Schreibweise (xn--…).
+    const zeigen = u.length <= 90 && !url.username && u.toLowerCase().includes(url.host) ? u : `${url.host}/…`;
     aus += `${nummern(s.slice(ab, m.index))}<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(u.slice(0, 500))}">${esc(zeigen)}</a>`;
     ab = m.index + u.length;
   }

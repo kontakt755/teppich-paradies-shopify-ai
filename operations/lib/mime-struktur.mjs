@@ -48,6 +48,11 @@ export function parseListe(text, start = 0) {
 function zeichensatz(bytes, name) {
   const cs = String(name || 'utf-8').toLowerCase();
   try {
+    // Ohne oder mit falscher Angabe stehen oft rohe Latin-1-Umlaute drin: das faellt nur mit strenger Pruefung auf.
+    // Ein abgeschnittener Teil endet mitten im Zeichen, deshalb zaehlen die letzten Bytes nicht.
+    if (/^(?:utf-?8|us-ascii|ascii)$/.test(cs)) {
+      try { new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: true }); return new TextDecoder('utf-8').decode(bytes); } catch { return new TextDecoder('windows-1252').decode(bytes); }
+    }
     return new TextDecoder(cs).decode(bytes);
   } catch {
     if (/8859|1252|ascii/.test(cs)) return Buffer.from(bytes).toString('latin1');
@@ -166,7 +171,10 @@ export function teileAus(struktur, pfad = '', lage = {}) {
 
 /** Die Teile, aus denen der sichtbare Text besteht: ohne Anhaenge und angehaengte Mails, je Fassungsgruppe nur Text (sonst HTML). */
 export function textTeile(teile) {
-  const texte = teile.filter(t => /^text\/(plain|html)$/.test(t.typ) && !t.anlage && !t.name && !t.eingebettet);
+  const lesbar = teile.filter(t => /^text\/(plain|html)$/.test(t.typ) && !t.anlage && !t.eingebettet);
+  // Manche Programme geben auch dem Mailtext einen Dateinamen. Er ist nur dann ein Anhang, wenn es noch einen anderen Text gibt.
+  const ohneNamen = lesbar.filter(t => !t.name);
+  const texte = ohneNamen.length ? ohneNamen : lesbar.slice(0, 2);
   return texte.filter(t => t.typ === 'text/plain' || !t.fassung || !texte.some(x => x.fassung === t.fassung && x.typ === 'text/plain'));
 }
 
@@ -185,8 +193,12 @@ export function terminAus(ics) {
   const ab = zeilen.findIndex(z => /^BEGIN:VEVENT\s*$/i.test(z));
   if (ab < 0) return null;
   const feld = {};
+  let innen = 0; // Unterbloecke wie die Erinnerung (VALARM) haben eigene Felder
   for (const z of zeilen.slice(ab + 1)) {
-    if (/^(?:END:VEVENT|BEGIN:)/i.test(z)) break;
+    if (/^END:VEVENT/i.test(z)) break;
+    if (/^BEGIN:/i.test(z)) { innen += 1; continue; }
+    if (/^END:/i.test(z)) { innen -= 1; continue; }
+    if (innen) continue;
     const m = /^(SUMMARY|LOCATION|DTSTART|DTEND)(?:;[^:]*)?:(.*)$/i.exec(z);
     if (m) feld[m[1].toUpperCase()] ??= m[2].replace(/\\n/gi, ' ').replace(/\\(.)/g, '$1').trim().slice(0, 300);
   }

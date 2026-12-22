@@ -5,11 +5,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { anhaengeLesen, antwortZiel, gegenueber, idBauen, juengsteMails, mailLesen, mailListe, mailsMit, person, zuordnung } from '../lib/ladenpost.mjs';
-import { koepfe, ohneHtml, parseListe, teileAus, terminAus, textTeile } from '../lib/mime-struktur.mjs';
+import { koepfe, ohneHtml, parseListe, teileAus, teilText, terminAus, textTeile } from '../lib/mime-struktur.mjs';
 import { offenerPlatzhalter } from '../../docs/ai-dashboard/lib/ladenpost.mjs';
 import { adressListe, dateiName, markiereGelesen, schreibErlaubt, sendeEinmal, sendeLadenmail, verschiebe } from '../lib/ladenpost-schreiben.mjs';
 import { leseVorgaenge, merkeAntworten, setzeVorgang, vorgaengePfad } from '../lib/ladenpost-vorgaenge.mjs';
 import { CLAUDE_ARGS, entwurfAus, promptFuer } from '../lib/ladenpost-entwurf.mjs';
+import { gesendetAn } from '../lib/laden-mails.mjs';
 import { mailserver } from './_ladenpost-server.mjs';
 
 const ZUGANG = { host: 'imap.example.invalid', port: 993, benutzer: 'laden@example.invalid', passwort: 'test-passwort' };
@@ -129,8 +130,8 @@ test('Entwurf: Preise und Links ohne Stichwort werden Platzhalter, Heikles bleib
   const aus = (entwurf, o = {}, stichworte = '') => entwurfAus(JSON.stringify({ result: `Hier: ${JSON.stringify({ kurz: 'k', entwurf, heikel: false, ...o })}` }), { stichworte });
   assert.equal(aus('Das kostet 49,00 €.').entwurf, 'Das kostet [Preis prüfen: 49,00 €].');
   assert.equal(aus('Das kostet 49,00 €.', {}, 'Preis 49 Euro').entwurf, 'Das kostet 49,00 €.');
-  assert.equal(aus('Siehe https://boese.example/x und www.teppich-paradies.net/a').entwurf, 'Siehe [Link prüfen] und www.teppich-paradies.net/a');
-  assert.equal(aus('https://www.teppich-paradies.net.boese.example/').entwurf, '[Link prüfen]');
+  assert.equal(aus('Siehe https://boese.example/x und www.teppich-paradies.net/a').entwurf, 'Siehe [Link prüfen: boese.example/x] und www.teppich-paradies.net/a');
+  assert.equal(aus('https://www.teppich-paradies.net.boese.example/').entwurf, '[Link prüfen: www.teppich-paradies.net.boese.example/]');
   assert.deepEqual(aus('Text', { heikel: true }), { kurz: 'k', entwurf: '', heikel: true });
   assert.throws(() => entwurfAus('kein JSON'));
   assert.throws(() => entwurfAus('{"is_error":true,"result":"Limit"}'));
@@ -293,4 +294,54 @@ test('Uebernehmen von einem abwesenden Kollegen; offene Antwort bleibt gemerkt',
   assert.deepEqual([Object.keys(leseVorgaenge(file)), leseVorgaenge(file)['a@example.com'].antwortAm], [['a@example.com'], '2026-12-22T11:00:00.000Z']);
   merkeAntworten(file, new Map([['a@example.com', null]]));
   assert.ok(!('antwortAm' in leseVorgaenge(file)['a@example.com']));
+});
+
+test('Antwortadresse: mehrere, noreply faellt auf den Absender zurueck; erste Adresse im Kopf gilt', () => {
+  assert.deepEqual(antwortZiel({ von: 'x@example.org', antwortAn: 'a@example.com, B <b@example.com>', an: SELBST }, SELBST), ['a@example.com', 'b@example.com']);
+  assert.deepEqual(antwortZiel({ von: 'Anna <a@example.com>', antwortAn: 'noreply@example.org', an: SELBST }, SELBST), ['a@example.com']);
+  assert.deepEqual(person('a@example.com, Max <b@example.com>'), { name: '', adresse: 'a@example.com' });
+  assert.deepEqual(person('Muster, Anna <a@example.com>, b@example.com'), { name: 'Muster, Anna', adresse: 'a@example.com' });
+  assert.deepEqual(person('"Muster, Anna" <a@example.com>'), { name: 'Muster, Anna', adresse: 'a@example.com' });
+  assert.equal(person('ohne Adresse').adresse, '');
+  assert.deepEqual(adressListe('mailto:a@example.com; b@example.com.'), ['a@example.com', 'b@example.com']);
+});
+
+test('Text: Umlaute ohne oder mit falschem Zeichensatz, Mailtext mit Dateinamen, HTML mit mehr Inhalt', async () => {
+  assert.equal(teilText(Buffer.from('Maße für Büro', 'latin1'), '8bit', null), 'Maße für Büro');
+  assert.equal(teilText(Buffer.from('Grüße', 'latin1'), '8bit', 'us-ascii'), 'Grüße');
+  assert.ok(teilText(Buffer.from('Größe ü').subarray(0, -1), '8bit', 'utf-8').startsWith('Größe'), 'abgeschnitten bleibt UTF-8');
+  const benannt = '("TEXT" "PLAIN" ("NAME" "nachricht.txt") NIL NIL "8BIT" 5 1)';
+  assert.deepEqual(textTeile(teileAus(parseListe(`(${benannt}("APPLICATION" "PDF" ("NAME" "a.pdf") NIL NIL "BASE64" 9) "MIXED")`))).map(t => t.nr), ['1']);
+  assert.deepEqual(textTeile(teileAus(parseListe(`(("TEXT" "PLAIN" NIL NIL NIL "8BIT" 5 1)${benannt} "MIXED")`))).map(t => t.nr), ['1']);
+  const p = postfach();
+  const lang = 'Bitte sehen Sie sich diese Nachricht im Browser an. '.repeat(6);
+  Object.assign(p.INBOX[1], { struktur: '(("TEXT" "PLAIN" NIL NIL NIL "8BIT" 5 1 NIL NIL NIL NIL)("TEXT" "HTML" NIL NIL NIL "8BIT" 5 1 NIL NIL NIL NIL) "ALTERNATIVE" NIL NIL NIL NIL)', teile: { 1: lang, 2: `<p>Sendung 123 kommt.</p>${'<p>Teppich Sand 200 x 300</p>'.repeat(40)}` } });
+  assert.match((await mailLesen(ZUGANG, { id: ID }, { istEigen, ...mailserver(p) })).text, /Sendung 123/);
+});
+
+test('Termin mit Erinnerung vor den Feldern', () => {
+  assert.deepEqual(terminAus('BEGIN:VEVENT\nBEGIN:VALARM\nSUMMARY:Erinnerung\nTRIGGER:-PT15M\nEND:VALARM\nSUMMARY:Aufmaß\nDTSTART;VALUE=DATE:20270105\nEND:VEVENT'), { titel: 'Aufmaß', beginn: '05.01.27', ende: '', ort: '' });
+});
+
+test('Suche: mehrere Woerter muessen vorkommen, nicht nebeneinander', async () => {
+  const p = postfach();
+  p.INBOX = { 1: mail(['From: a@example.com', 'Subject: Teppich'], 'Hier schreibt Muster'), 2: mail(['From: b@example.com', 'Subject: Teppich'], 'anders') };
+  const s = mailserver(p);
+  assert.deepEqual((await mailListe(ZUGANG, { q: 'Muster Teppich' }, s)).mails.map(m => m.name), ['a@example.com']);
+  assert.equal((await mailListe(ZUGANG, { q: '"Muster Teppich"' }, s)).gesamt, 0);
+});
+
+test('Server bestaetigt das Abmelden nicht: Ergebnis kommt trotzdem, der Platz wird frei', async () => {
+  const s = mailserver(postfach(), { stummBeimAbmelden: true });
+  const start = Date.now();
+  assert.equal((await mailListe(ZUGANG, { ordner: schluessel('INBOX') }, s)).gesamt, 2);
+  assert.ok(Date.now() - start < 9000);
+  assert.equal(s.offen, 0);
+});
+
+test('Hauptpostfach: automatische Mails sind keine Antwort', async () => {
+  const kopf = (id, mehr = '') => Buffer.from(`To: a@example.com\r\nDate: Tue, 22 Dec 2026 10:00:00 +0000\r\nMessage-ID: ${id}\r\n${mehr}\r\n`);
+  const koepfeJe = [kopf('<0f9b1c1e-1111-4222-8333-444455556666@example.invalid>'), kopf('<0f9b1c1e-1111-4222-8333-444455556666@example.invalid>', 'In-Reply-To: <x@example.com>\r\n'), kopf('<CAabc@mail.gmail.com>'), kopf('<0F9B1C1E-1111-4222-8333-444455556666@example.invalid>')];
+  const g = await gesendetAn(['a@example.com'], { hauptZugang: {}, tage: 30, mitNurLesenFn: (z, f) => f({ suche: async () => [0, 1, 2, 3], kopf: async i => koepfeJe[i] }) });
+  assert.deepEqual(g.map(x => x.automatisch), [true, false, false, false]);
 });

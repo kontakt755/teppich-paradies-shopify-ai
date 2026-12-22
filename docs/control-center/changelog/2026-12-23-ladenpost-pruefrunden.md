@@ -9,6 +9,11 @@
   - Höchstens fünf Postfach-Verbindungen zugleich, verständliche Fehlertexte, „Ältere Mails zeigen“ ohne Lücken.
   - Neu: Textbausteine, Bilder ansehen, anklickbare Links und Nummern, Drucken, „Nur ungelesene“, Zahl im Reitertitel,
     Adressvorschläge, „Von … übernehmen“, Kalendereinladungen lesbar.
+  - Zwei offene Reiter können Entwürfe nicht mehr vertauschen; gesendet wird nur, was auf dem Bildschirm steht.
+  - Automatische Mails aus dem Hauptpostfach zählen nicht als Antwort. Einsortierte neue Kundenmails stehen unter „Wir sind dran“,
+    Weiterleiten erzeugt keinen Vorgang, unzustellbare Mails erscheinen unter „Neu“.
+  - „In allen Ordnern suchen“ sucht wirklich überall, mehrere Wörter dürfen getrennt stehen. Ordner, Suche und offene Mail bleiben
+    beim Wechsel in die Kundenakte stehen.
 - **Getestet:**
   - Bibliotheks- und Ansichtstests, Klickstrecke am nachgebauten Postfach (Desktop und 390 px). Am echten Postfach nur lesend gemessen.
 - **Risiken/Annahmen:**

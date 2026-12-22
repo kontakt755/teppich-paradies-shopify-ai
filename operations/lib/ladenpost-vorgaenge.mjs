@@ -88,16 +88,22 @@ export function setzeVorgang(file, { adresse, aktion, text = '', wer, personen, 
 }
 
 /**
- * Merkt sich, dass eine Antwort des Kunden offen ist (Map adresse -> Zeitpunkt, null = beantwortet). Die Uebersicht
- * kennt nur die letzten Wochen: ohne diesen Vermerk fiele eine liegen gebliebene Antwort danach still auf "Erledigt" zurueck.
+ * Merkt sich, dass eine Mail des Kunden offen ist (Map adresse -> Zeitpunkt, null = beantwortet). Die Uebersicht
+ * kennt nur die letzten Wochen: ohne diesen Vermerk fiele eine liegen gebliebene Mail danach still heraus.
+ * `anlegen`: Adressen, zu denen es noch keinen Vorgang gibt, bekommen einen.
  */
-export function merkeAntworten(file, offen) {
+export function merkeAntworten(file, offen, { anlegen = false } = {}) {
   if (!offen.size) return;
   const alle = leseVorgaenge(file);
   let neu = false;
   for (const [adresse, am] of offen) {
-    if (!Object.hasOwn(alle, adresse) || (alle[adresse].antwortAm || null) === am) continue;
+    if (!Object.hasOwn(alle, adresse)) {
+      if (!anlegen || !am || !ADRESSE.test(adresse)) continue;
+      alle[adresse] = { wer: null, stand: null, nachfassenAm: null, eintraege: [] };
+    }
+    if ((alle[adresse].antwortAm || null) === am) continue;
     if (am) alle[adresse].antwortAm = am; else delete alle[adresse].antwortAm;
+    if (!am && !alle[adresse].stand && !alle[adresse].eintraege.length) delete alle[adresse];
     neu = true;
   }
   if (neu) schreibeJson(file, { version: 1, vorgaenge: alle });

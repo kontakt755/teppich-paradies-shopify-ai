@@ -26,6 +26,8 @@ const GEMERKT_MAX = 300;
 const VERLAUF_TAGE = 365;
 /** So weit zurueck zaehlen Mails fuer "wer ist dran"; ein von Hand oder beim Senden gesetzter Stand bleibt laenger. */
 const STAND_TAGE = 30;
+const MERKEN_AB_TAGE = 25;
+const UNZUSTELLBAR = /^(?:mailer-daemon|postmaster)@/i;
 const STAND_FRISCH_MS = 90_000;
 const HAUPT_FRISCH_MS = 10 * 60_000;
 const HAUPT_WARTEN_MS = 10_000;
@@ -63,6 +65,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   function ohneZugang() {
     try { zugang(); return null; } catch (e) { return { verfuegbar: false, fehler: true, hinweis: e.message }; }
   }
+  const signaturText = () => { try { return fs.readFileSync(path.join(dir(), 'ladenpost-signatur.txt'), 'utf8').trim(); } catch { return ''; } };
   const hauptZugang = () => { try { return lesePostfach(postfachPfad(dir())).zugang || null; } catch { return null; } };
   /** Unsere eigenen Adressen: alles unter den Domains der beiden Postfaecher. */
   function istEigen(z) {
@@ -156,7 +159,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     const offen = [...letzte.values()].filter(m => !m.vonUns && !AUTOMAT.test(m.adresse)).map(m => m.adresse);
     try {
       const liste = [];
-      for (let i = 0; i < offen.length; i += 40) for (const g of await hauptGesendet(offen.slice(i, i + 40), { hauptZugang: haupt, tage: STAND_TAGE })) for (const an of g.an || []) liste.push({ adresse: String(an).toLowerCase(), am: new Date(g.am).toISOString(), vonUns: true });
+      for (let i = 0; i < offen.length; i += 40) for (const g of await hauptGesendet(offen.slice(i, i + 40), { hauptZugang: haupt, tage: STAND_TAGE })) if (!g.automatisch) for (const an of g.an || []) liste.push({ adresse: String(an).toLowerCase(), am: new Date(g.am).toISOString(), vonUns: true });
       hauptStand = { am: now(), liste, hinweis: null };
     } catch { hauptStand = { am: now(), liste: hauptStand?.liste || [], hinweis: 'Antworten aus dem Hauptpostfach sind gerade nicht berücksichtigt.' }; }
   }
@@ -188,8 +191,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   }
 
   function signatur() {
-    let t = '';
-    try { t = fs.readFileSync(path.join(dir(), 'ladenpost-signatur.txt'), 'utf8').trim(); } catch { /* unten */ }
+    const t = signaturText();
     if (!t) throw new ApiError(503, 'Die Signatur für das Laden-Postfach fehlt. Bitte dem Inhaber Bescheid geben.');
     return t;
   }
@@ -215,7 +217,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (!ordnerCache || now() - ordnerCache.am > ORDNER_FRISCH_MS) ordnerCache = { am: now(), liste: await hole(() => lib.ordnerListe(z)) };
       let bausteine = [];
       try { bausteine = leseBausteine(); } catch { /* Mails gehen auch ohne */ }
-      return { ordner: ordnerCache.liste, personen: personen(), bausteine, stand: ordnerCache.am.toISOString() };
+      return { ordner: ordnerCache.liste, personen: personen(), bausteine, signatur: signaturText(), stand: ordnerCache.am.toISOString() };
     },
     async liste({ ordner = '', q = '', nach = '', ungelesen = false } = {}) {
       const fehlt = ohneZugang();
@@ -237,7 +239,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       const haupt = !lieferant && kundenMail ? hauptZugang() : null;
       const [gefunden, antworten] = await Promise.all([
         kundenMail ? lib.mailsMit(z, kundenMail, { tage: VERLAUF_TAGE, jetzt: now(), istEigen: istEigen(z) }).catch(() => { hinweise.push('Frühere Mails konnten gerade nicht geladen werden.'); return []; }) : [],
-        haupt ? hoechstens(hauptGesendet([kundenMail], { hauptZugang: haupt, tage: VERLAUF_TAGE }).then(l => l.filter(g => !g.an || g.an.some(x => String(x).toLowerCase() === kundenMail))), HAUPT_WARTEN_MS).catch(() => { hinweise.push('Ob schon aus dem Hauptpostfach geantwortet wurde, ist gerade nicht bekannt.'); return []; }) : [],
+        haupt ? hoechstens(hauptGesendet([kundenMail], { hauptZugang: haupt, tage: VERLAUF_TAGE }).then(l => l.filter(g => !g.automatisch && (!g.an || g.an.some(x => String(x).toLowerCase() === kundenMail)))), HAUPT_WARTEN_MS).catch(() => { hinweise.push('Ob schon aus dem Hauptpostfach geantwortet wurde, ist gerade nicht bekannt.'); return []; }) : [],
       ]);
       // Formular-Mails findet die Adresssuche nicht (der Kunde steht nur in der Antwortadresse), die Uebersicht schon.
       const mails = [...gefunden, ...(index?.mails || []).filter(m => m.adresse === kundenMail && !gefunden.some(g => g.id === m.id))];
@@ -276,24 +278,28 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       for (const [adresse, m] of jeAdresse) {
         const v = Object.hasOwn(alle, adresse) ? alle[adresse] : null;
         const lieferant = Boolean(stammdaten && lieferantZurDomain(domainVon(adresse), { stammdaten }));
-        // Kollegen, Lieferanten und Automaten nur, wenn jemand den Vorgang angelegt hat.
-        if (!v && (lieferant || AUTOMAT.test(adresse) || m.some(x => x.intern))) continue;
+        // Kollegen, Lieferanten und Automaten nur, wenn jemand den Vorgang angelegt hat. Ausnahme: eine Mail kam nicht an.
+        if (!v?.stand && !UNZUSTELLBAR.test(adresse) && (lieferant || AUTOMAT.test(adresse) || m.some(x => x.intern))) continue;
         const stand = vorgangStand({ vorgang: v, mails: m, lieferant, jetzt: now() });
         if (!stand) continue;
+        // Offen, bevor die Mail aus dem Fenster der Uebersicht faellt: auch ohne Vorgang merken.
+        const offen = stand.grund || stand.art === 'neu';
         if (v) antworten.set(adresse, stand.grund ? stand.am : null);
+        else if (offen && now() - new Date(stand.am) > MERKEN_AB_TAGE * 86_400_000) antworten.set(adresse, stand.am);
         const echte = m.filter(x => x.id).sort((a, b) => String(b.am).localeCompare(String(a.am)));
         liste.push({ id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand });
       }
-      try { merkeAntworten(vorgaengePfad(dir()), antworten); } catch { /* beim naechsten Abruf wieder */ }
+      try { merkeAntworten(vorgaengePfad(dir()), antworten, { anlegen: true }); } catch { /* beim naechsten Abruf wieder */ }
       const adressen = new Map();
       for (const m of [...mails].sort((a, b) => String(b.am).localeCompare(String(a.am)))) if (m.adresse && !AUTOMAT.test(m.adresse) && !adressen.get(m.adresse)) adressen.set(m.adresse, m.name || '');
       return { vorgaenge: liste, adressen: [...adressen].slice(0, VORSCHLAEGE_MAX).map(([adresse, name]) => ({ adresse, name })), personen: personen(), hinweise, stand: am.toISOString() };
     },
 
     async vorgang({ id, aktion, text, wer, nachfassenAm = null, gesehen = null } = {}) {
-      zugang();
+      const z = zugang();
       if (['gesendet', 'weitergeleitet'].includes(aktion)) throw new ApiError(400, 'Unbekannte Aktion');
       const { adresse, lieferant } = await werIst(id);
+      if (aktion === 'nachfassen') await indexStand(z);
       eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse, aktion, text, wer, personen: personen(), nachfassenAm: nachfassenAm || null, gesehen, bisher: aktion === 'nachfassen' ? vorgangFuer(adresse, { lieferant })?.stand : null, jetzt: now() }));
       return vorgangFuer(adresse, { lieferant });
     },
@@ -307,13 +313,18 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
 
     async verschieben({ id, ziel } = {}) {
       const z = zugang();
+      const eintrag = index?.mails.find(m => m.id === id);
+      const warNeu = eintrag && !AUTOMAT.test(eintrag.adresse) && !eintrag.intern && !lieferantVon(eintrag.adresse) && vorgangFuer(eintrag.adresse)?.stand?.art === 'neu';
       const r = await hole(() => schreiben.verschiebe(z, { id, ziel }));
+      // Eine neue Kundenmail, die nur einsortiert wird, ist noch nicht beantwortet.
+      let offen = false;
+      if (warNeu && r.art === 'ordner') try { merkeAntworten(vorgaengePfad(dir()), new Map([[eintrag.adresse, eintrag.am]]), { anlegen: true }); offen = true; } catch { /* die Mail ist trotzdem verschoben */ }
       // Der naechste Abruf der Uebersicht soll den neuen Ordner sehen.
       ordnerCache = null;
       bekannt.delete(id);
       indexNr += 1;
       index = null;
-      return r;
+      return { ...r, offen };
     },
 
     /** Sendet genau eine Mail. Ausgeloest nur vom Knopf in der Ansicht, nie von Claude oder einem Zeitplan. */
@@ -370,7 +381,9 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         // Die Mail ist raus: ab hier darf nichts mehr wie ein Sendefehler aussehen.
         try {
           const ziel = art === 'weiter' ? (await werIst(id)).adresse : empfaenger.find(a => !istEigen(z)(a.toLowerCase()));
-          if (ziel) setzeVorgang(vorgaengePfad(dir()), { adresse: ziel, aktion: art === 'weiter' ? 'weitergeleitet' : 'gesendet', text: (art === 'weiter' ? `an ${empfaenger.join(', ')}` : titel).slice(0, 400), wer, personen: personen(), lieferant: Boolean(lieferantVon(ziel.toLowerCase())), gesehen, jetzt: now() });
+          // Eine neue Mail beantwortet nicht, was von diesem Kunden noch offen ist.
+          const bis = art !== 'neu' ? gesehen : ziel && ['neu', 'wir'].includes(vorgangFuer(ziel.toLowerCase())?.stand?.art) ? new Date(0).toISOString() : null;
+          if (ziel) setzeVorgang(vorgaengePfad(dir()), { adresse: ziel, aktion: art === 'weiter' ? 'weitergeleitet' : 'gesendet', text: (art === 'weiter' ? `an ${empfaenger.join(', ')}` : titel).slice(0, 400), wer, personen: personen(), lieferant: Boolean(lieferantVon(ziel.toLowerCase())), gesehen: bis, jetzt: now() });
         } catch { hinweis = [hinweis, 'Die Mail ist raus, nur der Stand beim Kunden konnte nicht eingetragen werden.'].filter(Boolean).join(' '); }
         ordnerCache = null;
       }

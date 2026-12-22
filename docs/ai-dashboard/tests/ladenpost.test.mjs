@@ -12,6 +12,7 @@ import * as echt from '../../../operations/lib/ladenpost.mjs';
 import * as schreib from '../../../operations/lib/ladenpost-schreiben.mjs';
 import { leseVorgaenge, vorgaengePfad } from '../../../operations/lib/ladenpost-vorgaenge.mjs';
 import { ladenPostfachPfad } from '../../../operations/lib/laden-mails.mjs';
+import { lesePostfach, postfachPfad } from '../../../operations/lib/nachfass-versand.mjs';
 
 const ordner = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-ladenpost-'));
@@ -196,7 +197,7 @@ test('Links und Nummern: anklickbar, echtes Ziel sichtbar, nichts aus der Mail w
   assert.match(verlinkt('+49 170 1234567', esc), /href="tel:\+491701234567"/);
   for (const s of ['DE02120300000000202051', '01.12.2026', '<img src=x onerror=1>', 'javascript:alert(1)', '200 x 300']) assert.doesNotMatch(verlinkt(s, esc), /<(?:a|img)/, s);
   const start = Date.now();
-  for (const x of ['http://', '0 1', '(', '030 ', 'https://a)']) verlinkt(x.repeat(60_000 / x.length), esc);
+  for (const x of ['http://', '0 1', '(', '030 ', 'https://a)', '.', ')', '49(0)']) for (const vor of ['', 'https://a.example/']) verlinkt(vor + x.repeat(60_000 / x.length), esc);
   assert.ok(Date.now() - start < 2000, `${Date.now() - start} ms`);
 });
 
@@ -256,4 +257,65 @@ test('Textbausteine: merken, ersetzen, entfernen; beschaedigte Datei wird nicht 
   assert.deepEqual((await a.post.baustein({ titel: ' muster ', text: 'Neu.' })).bausteine, [{ titel: 'muster', text: 'Neu.' }]);
   assert.deepEqual((await a.post.baustein({ titel: 'Muster' })).bausteine, []);
   await assert.rejects(a.post.baustein({ titel: '', text: 'x' }), e => e.status === 400);
+});
+
+test('Links: deutsche Anfuehrungszeichen, (0) in der Nummer, nachgemachte Domain', () => {
+  const esc = s => String(s);
+  assert.match(verlinkt('„https://example.com/a“', esc), /^„<a href="https:\/\/example\.com\/a"[^>]*>https:\/\/example\.com\/a<\/a>“$/);
+  assert.match(verlinkt('+49 (0)3301 123456', esc), /href="tel:\+493301123456"/);
+  assert.match(verlinkt('https://p\u0430ypal.com/x', esc), />xn--[^<]+\/…</);
+  assert.match(verlinkt('https://example.com/a_(b)', esc), /href="https:\/\/example\.com\/a_\(b\)"/);
+});
+
+test('Zitat: eigener Satz mit "schrieb" und Linie im Text bleiben offen, Outlook-Linie trennt', () => {
+  for (const t of ['Hallo,\nAm Montag war ich da, Ihr Kollege schrieb mir folgende Maße auf:\n4 x 5', 'Hallo\n____________\nMaße: 4 x 5']) assert.equal(teileZitat(t).alt, '', t);
+  assert.match(teileZitat('Ja.\n________________________________\n\nVon: Laden\nGesendet: Montag\nText').alt, /^____/);
+});
+
+test('Stand: Notiz oder Weiterleitung allein macht keine Arbeit, ein Vermerk schon', () => {
+  const jetzt = new Date('2026-12-22T12:00:00Z');
+  const mails = [{ am: '2026-12-20T10:00:00Z', vonUns: false, posteingang: false }];
+  assert.equal(vorgangStand({ jetzt, mails, vorgang: { stand: null, eintraege: [{}] } }), null);
+  assert.equal(vorgangStand({ jetzt, mails: [], vorgang: { stand: null, eintraege: [], antwortAm: '2026-11-01T10:00:00Z' } }).art, 'wir');
+});
+
+test('Arbeitsliste: Einsortieren, Alter, Weiterleiten, Unzustellbares, Hauptpostfach-Automatik', async () => {
+  const dir = ordner();
+  fs.writeFileSync(path.join(dir, 'laden-personen.json'), '["Person A"]');
+  fs.writeFileSync(path.join(dir, 'ladenpost-signatur.txt'), 'Testladen');
+  let jetzt = new Date('2026-12-22T10:00:00Z');
+  const ein = (id, adresse, am, mehr = {}) => ({ id, adresse, am, name: '', betreff: id, vonUns: false, posteingang: true, ...mehr });
+  let mails = [ein('neu', 'neu@example.com', '2026-12-22T09:00:00Z'), ein('alt', 'alt@example.com', '2026-11-25T09:00:00Z'), ein('rechnung', 'noreply@example.org', '2026-12-22T08:00:00Z'), ein('bounce', 'mailer-daemon@example.net', '2026-12-22T08:30:00Z')];
+  const lib = { ...echt, juengsteMails: async () => mails.map(m => ({ ...m })), mailLesen: async (_, { id }) => { const m = mails.find(x => x.id === id); return { gegenueber: { name: '', adresse: m.adresse }, von: { name: '', adresse: m.adresse }, betreff: id, am: m.am, text: 'x', an: '', referenzen: [], dateien: [] }; } };
+  const schreiben = { ...schreib, verschiebe: async (_, { ziel }) => ({ nach: ziel, art: ziel === 'korb' ? 'papierkorb' : 'ordner' }), sendeLadenmail: async () => ({ hinweis: null }) };
+  const post = createLadenpost({ api: { kundenDetail: () => ({}), kundenSuche: () => ({}) }, dir: () => dir, lib, schreiben, now: () => jetzt });
+  const wo = async () => Object.fromEntries((await post.vorgaenge()).vorgaenge.map(v => [v.adresse, v.stand.art]));
+  assert.deepEqual(await wo(), { 'neu@example.com': 'neu', 'alt@example.com': 'neu', 'mailer-daemon@example.net': 'neu' });
+  assert.equal((await post.verschieben({ id: 'neu', ziel: '02 Anfragen' })).offen, true);
+  mails = mails.map(m => (m.id === 'neu' ? { ...m, posteingang: false } : m));
+  assert.equal((await wo())['neu@example.com'], 'wir', 'einsortiert ist nicht beantwortet');
+  const senden = o => post.senden({ kopie: '', betreff: 'B', text: 'T', wer: 'Person A', ...o });
+  await senden({ sendeId: 'weiter00-12345678', art: 'weiter', id: 'rechnung', an: 'kollege@example.net' });
+  assert.equal((await wo())['noreply@example.org'], undefined, 'Weiterleiten macht keine Dauerarbeit');
+  await senden({ sendeId: 'neumail0-12345678', art: 'neu', an: 'alt@example.com' });
+  assert.equal((await wo())['alt@example.com'], 'wir', 'neue Mail beantwortet die offene Frage nicht');
+  // Zehn Tage spaeter ist die alte Mail aus dem Fenster gefallen, der Kunde nicht.
+  jetzt = new Date('2027-01-25T10:00:00Z');
+  mails = [];
+  const spaeter = createLadenpost({ api: { kundenDetail: () => ({}), kundenSuche: () => ({}) }, dir: () => dir, lib, schreiben, now: () => jetzt });
+  const l = Object.fromEntries((await spaeter.vorgaenge()).vorgaenge.map(v => [v.adresse, v.stand.art]));
+  assert.deepEqual([l['neu@example.com'], l['alt@example.com']], ['wir', 'wir']);
+});
+
+test('Hauptpostfach: nur eine echte Antwort macht aus "Neu" ein "Warten auf Kunde"', async () => {
+  for (const automatisch of [true, false]) {
+    const dir = ordner();
+    fs.mkdirSync(path.dirname(postfachPfad(dir)), { recursive: true });
+    fs.writeFileSync(postfachPfad(dir), JSON.stringify({ host: 'smtp.example.invalid', port: 465, benutzer: 'haupt@example.invalid', passwort: 'test-passwort' }), { mode: 0o600 });
+    assert.ok(lesePostfach(postfachPfad(dir)).zugang, 'Testzugang ist gueltig');
+    const lib = { ...echt, juengsteMails: async () => [{ id: 'a', adresse: 'kunde@example.com', am: '2026-12-21T09:00:00Z', name: '', betreff: 'Frage', vonUns: false, posteingang: true }] };
+    const post = createLadenpost({ api: {}, dir: () => dir, lib, now: () => new Date('2026-12-22T10:00:00Z'), hauptGesendet: async () => [{ an: ['kunde@example.com'], am: Date.parse('2026-12-21T12:00:00Z'), automatisch }] });
+    await post.vorgaenge(); await new Promise(r => { setTimeout(r, 20); });
+    assert.equal((await post.vorgaenge()).vorgaenge[0].stand.art, automatisch ? 'neu' : 'kunde');
+  }
 });
