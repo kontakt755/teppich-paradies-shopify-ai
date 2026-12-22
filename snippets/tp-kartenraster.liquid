@@ -388,6 +388,12 @@
       padding-inline-end: 40px;
     }
 
+    /* Teppich nach Mass: die Materialzeile steht im Preisblock direkt unter dem Titel
+       und lief bei einzeiligen Titeln unter das Herz (Issue 2999). */
+    :is(.tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']), .tp-zubehoer-produkte--teppich-gruppe) .product-card__content:has(> .tp-merken-karte) .tp-ab-preis__qualitaet {
+      padding-inline-end: 40px;
+    }
+
     /* Plaketten im schmalen Bild: das Rabattschild steht oben links (das Herz
        liegt nicht mehr auf dem Bild), die Plakette unten als Band ueber die
        ganze Bildbreite - "Unsere Empfehlung" ist breiter als 132 px minus Rand. */
