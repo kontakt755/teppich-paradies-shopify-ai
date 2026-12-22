@@ -1,6 +1,6 @@
 /**
  * Ladenpost (#/post): das Laden-Postfach mit allen Ordnern lesen, suchen und Anhaenge oeffnen.
- * Stufe 1 (#3427) ist ausschliesslich lesend: Befehls-Positivliste (ERLAUBT), Ordner nur mit EXAMINE und
+ * Dieses Modul ist ausschliesslich lesend (geschrieben wird nur in ladenpost-schreiben.mjs): Befehls-Positivliste (ERLAUBT), Ordner nur mit EXAMINE und
  * Pruefung auf [READ-ONLY], Inhalte nur mit BODY.PEEK - Outlook daneben merkt nichts davon.
  *
  * Zugang: $TP_PRIVAT_DIR/laden-postfach.json (laden-mails.mjs). Mails werden nirgends gespeichert, nur die
@@ -14,7 +14,7 @@ export { ImapFehler };
 export const MAX_ANHANG = 15 * 1024 * 1024;
 export const SEITE = 40;
 const ZEITLIMIT_MS = 60_000;
-const KOPFFELDER = 'BODY.PEEK[HEADER.FIELDS (FROM TO CC REPLY-TO SUBJECT DATE MESSAGE-ID)]';
+const KOPFFELDER = 'BODY.PEEK[HEADER.FIELDS (FROM TO CC REPLY-TO SUBJECT DATE MESSAGE-ID REFERENCES)]';
 
 const ERLAUBT = [
   /^LOGIN "/,
@@ -132,13 +132,28 @@ function sitzung(befehl) {
           const flaggen = /FLAGS \(([^)]*)\)/i.exec(e.aussen)?.[1] || '';
           Object.assign(eintrag, { eingang: /INTERNALDATE "([^"]*)"/i.exec(e.aussen)?.[1] || null, gelesen: /\\Seen/i.test(flaggen), beantwortet: /\\Answered/i.test(flaggen) });
           const h = koepfe(e.literale[0]);
-          Object.assign(eintrag, { von: h.from || '', an: h.to || '', kopie: h.cc || '', antwortAn: h['reply-to'] || '', betreff: h.subject || '' });
+          Object.assign(eintrag, { von: h.from || '', an: h.to || '', kopie: h.cc || '', antwortAn: h['reply-to'] || '', betreff: h.subject || '', messageId: h['message-id'] || '', referenzen: h.references || '' });
         }
       }
       aus.push(...je.values());
     }
     return aus;
   }
+
+  /** Nur Koepfe und Datum, ohne Struktur: fuer die Uebersicht "wer ist dran" ueber viele Mails. */
+  async function kurz(uids) {
+    const aus = [];
+    for (let i = 0; i < uids.length; i += 100) {
+      for (const e of pruefe(await befehl(`UID FETCH ${uids.slice(i, i + 100).map(Number).join(',')} (UID INTERNALDATE ${KOPFFELDER})`), 'FETCH').eintraege) {
+        const uid = Number(/\bUID (\d+)/.exec(e.aussen)?.[1]);
+        if (!uid || !e.literale.length) continue;
+        const h = koepfe(e.literale[0]);
+        aus.push({ uid, eingang: /INTERNALDATE "([^"]*)"/i.exec(e.aussen)?.[1] || null, von: h.from || '', an: h.to || '', kopie: h.cc || '', antwortAn: h['reply-to'] || '', betreff: h.subject || '' });
+      }
+    }
+    return aus;
+  }
+  const seit = async tag => suchErgebnis(pruefe(await befehl(`UID SEARCH SINCE ${imapDatum(tag)}`), 'SEARCH').zeilen);
 
   async function holeTeil(uid, teil, max) {
     const a = pruefe(await befehl(`UID FETCH ${Number(uid)} (BODY.PEEK[${teil}]${max ? `<0.${max}>` : ''})`), 'FETCH');
@@ -158,7 +173,7 @@ function sitzung(befehl) {
     return { box, e };
   }
 
-  return { befehl, ordner, oeffne, suche, sucheAdresse, zeiten, uebersicht, holeTeil, eine };
+  return { befehl, ordner, oeffne, suche, sucheAdresse, seit, zeiten, uebersicht, kurz, holeTeil, eine };
 }
 
 /** Eine angemeldete, nur lesende Sitzung; jeder andere Befehl wird vor dem Senden abgelehnt. */
@@ -255,6 +270,33 @@ export async function mailListe(zugang, { ordner = '', q = '', versatz = 0 } = {
   return { gesamt: treffer.length, weiter: ab + SEITE < treffer.length ? ab + SEITE : null, mails: await seiteHolen(zugang, treffer, ab, SEITE, (box, e) => zeile(box, e, istEigen), o) };
 }
 
+const kennungen = wert => (String(wert || '').match(/<[^<>\s]{3,250}>/g) || []);
+
+/**
+ * Alle Mails der letzten Tage mit Gegenueber und Richtung - Grundlage fuer "wer ist dran".
+ * `bekannt` (Map) haelt schon gelesene Koepfe: ab dem zweiten Abruf wird nur Neues geholt.
+ */
+export async function juengsteMails(zugang, { tage = 30, jetzt = new Date(), istEigen = () => false, bekannt = new Map(), ...o } = {}) {
+  const ab = new Date(jetzt.getTime() - tage * 86_400_000);
+  const ordner = (await mitLadenpost(zugang, s => s.ordner(), o)).filter(b => !NICHT_DURCHSUCHEN.includes(b.art)).map(b => b.roh);
+  const da = new Set();
+  await verteilt(zugang, ordner, async (s, roh) => {
+    const box = await s.oeffne(roh);
+    const uids = await s.seit(ab);
+    const id = uid => idBauen(roh, box.gueltig, uid);
+    uids.forEach(u => da.add(id(u)));
+    for (const e of await s.kurz(uids.filter(u => !bekannt.has(id(u))))) {
+      const g = gegenueber(e, istEigen);
+      // Formular-Mails kommen von unserer Adresse, sind aber vom Kunden: er steht in der Antwortadresse.
+      const formular = person(e.antwortAn).adresse && !istEigen(person(e.antwortAn).adresse);
+      bekannt.set(id(e.uid), { id: id(e.uid), am: zeit(e) ? new Date(zeit(e)).toISOString() : null, adresse: g?.adresse || null, name: g?.name || '', betreff: e.betreff || '(ohne Betreff)', vonUns: istEigen(person(e.von).adresse) && !formular, posteingang: box.art === 'eingang' });
+    }
+    return [];
+  }, o);
+  for (const id of [...bekannt.keys()]) if (!da.has(id)) bekannt.delete(id);
+  return [...bekannt.values()].filter(m => m.adresse && m.am);
+}
+
 /** Eine Mail als Text. `istEigen(adresse)` sagt, welche Adressen uns gehoeren. */
 export function mailLesen(zugang, { id }, { istEigen = () => false, ...o } = {}) {
   return mitLadenpost(zugang, async s => {
@@ -265,6 +307,7 @@ export function mailLesen(zugang, { id }, { istEigen = () => false, ...o } = {})
     if (t?.typ === 'text/html') text = ohneHtml(text);
     return {
       ...zeile(box, e, istEigen), von: person(e.von), an: e.an, kopie: e.kopie, gegenueber: gegenueber(e, istEigen),
+      messageId: kennungen(e.messageId)[0] || null, referenzen: kennungen(e.referenzen),
       text: text.replace(/\r\n/g, '\n').replace(/\n{4,}/g, '\n\n\n').slice(0, 60_000), gekuerzt: text.length > 60_000 || (t?.bytes || 0) > 400_000,
       dateien: anhaenge(e.teile).map(a => ({ teil: a.teil, name: a.name, typ: a.typ, kb: Math.max(1, Math.round(a.bytesKodiert * 0.73 / 1024)) })),
     };

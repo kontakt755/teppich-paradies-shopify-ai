@@ -54,7 +54,8 @@ import { dolmetscherKlick, dolmetscherEingabe, dolmetscherAenderung } from './an
 import { sonderpostenKlick } from './ansichten/sonderposten.mjs';
 import { ladeAktivitaetsdaten } from './ansichten/aktivitaet.mjs';
 import { ladenKlick, ladenAbsenden, ladenRouteAbgleichen } from './ansichten/laden.mjs';
-import { postKlick, postAbsenden, postRouteAbgleichen } from './ansichten/post.mjs';
+import { postKlick, postAbsenden, postEingabe, postRouteAbgleichen } from './ansichten/post.mjs';
+import { briefVerwerfen } from './ansichten/post-schreiben.mjs';
 import { prozesseKlick, prozesseEingabe, prozesseAbsenden, verwerfeProzessKontext } from './ansichten/prozesse.mjs';
 
 export function bindEvents() {
@@ -69,7 +70,7 @@ export function bindEvents() {
   window.addEventListener('pagehide', verwerfeProzessKontext);
   window.addEventListener('tp-sitzung-beendet', verwerfeProzessKontext);
   document.addEventListener('click', e => {
-    if (e.target.closest('[data-abmelden]')) { verwerfeProzessKontext(); verwerfeVersandkosten(); logout(); return; }
+    if (e.target.closest('[data-abmelden]')) { verwerfeProzessKontext(); verwerfeVersandkosten(); briefVerwerfen(); logout(); return; }
     if (versandkostenKlick(e)) return;
     if (versandVorbereitenKlick(e)) return;
     if (prozesseKlick(e)) return;
@@ -157,6 +158,7 @@ export function bindEvents() {
     if (a) { if (a.dataset.action === 'sync') syncNow(); if (a.dataset.action === 'refresh') refresh(); if (a.dataset.action === 'aktualisieren') aktualisierenNow(); if (a.dataset.action === 'reload') location.reload(); if (a.dataset.action === 'clear-filters') navigate('arbeit', { mode: state.route.params.get('mode') || '' }); }
   });
   document.addEventListener('change', e => {
+    if (postEingabe(e)) return;
     if (versandkostenEingabe(e)) return;
     if (dolmetscherAenderung(e)) return;
     if (prozesseEingabe(e)) return;
@@ -171,6 +173,7 @@ export function bindEvents() {
   });
   let qTimer;
   document.addEventListener('input', e => {
+    if (postEingabe(e)) return;
     if (versandkostenEingabe(e)) return;
     if (dolmetscherEingabe(e)) return;
     if (lexikonEingabe(e)) return;
@@ -231,7 +234,7 @@ export function bindEvents() {
   });
   $('#searchBtn').addEventListener('click', openPalette);
   $('#themeBtn')?.addEventListener('click', toggleTheme);
-  $('#sessionBtn').addEventListener('click', () => { verwerfeProzessKontext(); verwerfeVersandkosten(); logout(); });
+  $('#sessionBtn').addEventListener('click', () => { verwerfeProzessKontext(); verwerfeVersandkosten(); briefVerwerfen(); logout(); });
   $('#meinPasswortBtn')?.addEventListener('click', openMeinPasswort);
   // Der Chip fuehrt in den Systemzustand - fuer Mitarbeiter gibt es dort nichts,
   // also fuehrt er sie auf die Startseite statt in eine leere Umleitung.

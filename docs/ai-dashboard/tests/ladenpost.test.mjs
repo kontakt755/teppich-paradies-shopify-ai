@@ -6,9 +6,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { teileZitat, kurzZeit } from '../lib/ladenpost.mjs';
+import { betreffMit, kurzZeit, offenerPlatzhalter, teileZitat, verlaufMit, vorgangStand } from '../lib/ladenpost.mjs';
 import { createLadenpost } from '../../../scripts/ladenpost-api.mjs';
 import * as echt from '../../../operations/lib/ladenpost.mjs';
+import * as schreib from '../../../operations/lib/ladenpost-schreiben.mjs';
+import { leseVorgaenge, vorgaengePfad } from '../../../operations/lib/ladenpost-vorgaenge.mjs';
 import { ladenPostfachPfad } from '../../../operations/lib/laden-mails.mjs';
 
 const ordner = () => {
@@ -85,5 +87,70 @@ test('Server: ohne Anmeldung nichts, Rolle "lesen" bekommt keine Mails', async (
       assert.equal((await fetch(`${base}/api/laden/${p}`, { headers: { cookie: lena } })).status, 403, p);
       assert.equal((await fetch(`${base}/api/laden/${p}`, { headers: { cookie: mona } })).status, /ordner|liste/.test(p) ? 200 : 503, `${p}: darf, aber ohne Zugangsdatei`);
     }
+    for (const p of ['post-vorgang', 'post-senden', 'post-verschieben', 'post-gelesen', 'post-entwurf']) {
+      const ruf = cookie => fetch(`${base}/api/laden/${p}`, { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: '{}' });
+      assert.equal((await ruf(lena)).status, 403, p);
+      assert.equal((await ruf(mona)).status, 503, `${p}: darf, aber ohne Zugangsdatei`);
+      assert.equal((await fetch(`${base}/api/laden/${p}`, { headers: { cookie: mona } })).status, 405, `${p}: nur POST`);
+    }
   } finally { await new Promise(r => s.close(r)); }
+});
+
+test('Stand: das juengste Ereignis entscheidet, wer dran ist', () => {
+  const jetzt = new Date('2026-12-22T10:00:00Z');
+  const ein = (am, posteingang = true) => ({ am, vonUns: false, posteingang });
+  const aus = am => ({ am, vonUns: true });
+  const st = o => vorgangStand({ jetzt, ...o });
+  const hand = (art, am, mehr = {}) => ({ stand: { art, am }, wer: 'Person A', ...mehr });
+  assert.equal(st({ mails: [ein('2026-12-21T10:00:00Z')] }).art, 'neu');
+  assert.equal(st({ mails: [ein('2026-12-21T10:00:00Z', false)] }), null, 'einsortierte Mail ohne Vorgang ist keine Arbeit');
+  const wartet = st({ mails: [ein('2026-12-10T10:00:00Z'), aus('2026-12-11T10:00:00Z')] });
+  assert.deepEqual([wartet.art, wartet.nachfassenAm, wartet.faellig], ['kunde', '2026-12-18', true]);
+  assert.equal(st({ mails: [aus('2026-12-01T10:00:00Z')] }), null, 'ohne Klick nach 14 Tagen keine Erinnerung mehr');
+  assert.deepEqual([st({ mails: [aus('2026-12-11T10:00:00Z'), ein('2026-12-12T10:00:00Z')] })].map(s => [s.art, s.grund])[0], ['wir', 'Antwort da']);
+  assert.equal(st({ vorgang: hand('erledigt', '2026-12-13T10:00:00Z'), mails: [ein('2026-12-12T10:00:00Z')] }).art, 'erledigt');
+  assert.equal(st({ vorgang: hand('erledigt', '2026-12-13T10:00:00Z'), mails: [ein('2026-12-14T10:00:00Z')] }).art, 'wir', 'neue Mail oeffnet wieder');
+  assert.equal(st({ lieferant: true, mails: [aus('2026-12-20T10:00:00Z')] }), null);
+  assert.equal(st({ vorgang: hand('kunde', '2026-12-20T10:00:00Z', { nachfassenAm: '2027-01-10' }), mails: [aus('2026-12-20T10:00:05Z')] }).nachfassenAm, '2027-01-10', 'Ablage der eigenen Mail ueberschreibt den Termin nicht');
+});
+
+test('Verlauf, Betreff und Platzhalter', () => {
+  const v = verlaufMit([{ art: 'aus', am: '2026-12-20T10:00:05Z', text: 'AW: Frage' }], [{ art: 'gesendet', am: '2026-12-20T10:00:00Z', wer: 'Person A', text: 'Mail gesendet: AW: Frage' }, { art: 'angerufen', am: '2026-12-21T10:00:00Z', wer: 'Person B', text: 'Kunde angerufen' }]);
+  assert.deepEqual(v.map(x => [x.art, x.wer]), [['notiz', 'Person B'], ['aus', 'Person A']]);
+  assert.equal(betreffMit('AW', 'Re: AW:  Frage'), 'AW: Frage');
+  assert.equal(offenerPlatzhalter('Lieferung am [Termin eintragen].'), '[Termin eintragen]');
+  assert.equal(offenerPlatzhalter('Größe [200 x 300]'), null);
+});
+
+test('Senden: prueft vor dem Versand, traegt danach den Stand ein, zweiter Klick sendet nicht noch einmal', async () => {
+  const dir = ordner();
+  fs.writeFileSync(path.join(dir, 'laden-personen.json'), '["Person A"]');
+  const gesendet = [];
+  const lib = { ...echt, mailLesen: async () => ({ gegenueber: { name: 'T', adresse: 'kunde@example.com' }, von: { name: 'T', adresse: 'kunde@example.com' }, betreff: 'Frage', am: '2026-12-20T10:00:00Z', text: 'Passt das?', an: 'laden@example.invalid', messageId: '<a@example.com>', referenzen: [], dateien: [] }) };
+  const schreiben = { ...schreib, sendeLadenmail: async (_, m) => { gesendet.push(m); return { hinweis: null }; } };
+  const post = createLadenpost({ api: { kundenDetail: () => ({}), kundenSuche: () => ({}) }, dir: () => dir, lib, schreiben });
+  const gut = { sendeId: 'abcdefgh-12345678', art: 'antwort', id: 'a', an: 'kunde@example.com', kopie: '', betreff: 'AW: Frage', text: 'Ja.', wer: 'Person A' };
+  await assert.rejects(post.senden(gut), e => e.status === 503 && /Signatur/.test(e.message));
+  fs.writeFileSync(path.join(dir, 'ladenpost-signatur.txt'), 'Mit freundlichen Grüßen\nTestladen\n');
+  for (const f of [{ wer: 'Fremd' }, { text: ' ' }, { text: 'Am [Termin eintragen]' }, { an: 'kaputt' }, { an: '' }, { betreff: '' }, { art: 'x' }, { dateien: [{ name: 'a', inhalt: '%%' }] }, { an: Array.from({ length: 11 }, (_, i) => `k${i}@example.com`).join(',') }]) await assert.rejects(post.senden({ ...gut, ...f }), e => e.status === 400, JSON.stringify(f).slice(0, 60));
+  assert.equal(gesendet.length, 0);
+  await post.senden(gut);
+  await post.senden(gut);
+  assert.equal(gesendet.length, 1);
+  assert.match(gesendet[0].text, /^Ja\.\n\nMit freundlichen Grüßen\nTestladen\n\nAm .* schrieb T:\n> Passt das\?$/);
+  assert.deepEqual([gesendet[0].inReplyTo, gesendet[0].antwortAuf], ['<a@example.com>', 'a']);
+  const v = leseVorgaenge(vorgaengePfad(dir))['kunde@example.com'];
+  assert.deepEqual([v.stand.art, v.eintraege.length, v.wer], ['kunde', 1, 'Person A']);
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, 'ladenpost-gesendet.json'), 'utf8'), /example|Frage/, 'keine Inhalte in den Sendekennungen');
+});
+
+test('Entwurf: Claude bekommt Mail und Akte, sendet nie', async () => {
+  const dir = ordner();
+  const prompts = [];
+  const lib = { ...echt, mailLesen: async () => ({ gegenueber: { name: 'T', adresse: 'kunde@example.com' }, betreff: 'Frage', text: 'Passt das?' }), mailsMit: async () => [] };
+  const post = createLadenpost({ api: { kundenDetail: () => AKTE, kundenSuche: () => ({}) }, dir: () => dir, lib, schreiben: {}, claude: async p => { prompts.push(p); return '{"kurz":"k","entwurf":"Guten Tag,","heikel":false}'; } });
+  assert.deepEqual(await post.entwurf({ id: 'a', stichworte: 'ja' }), { kurz: 'k', entwurf: 'Guten Tag,', heikel: false });
+  assert.match(prompts[0], /Passt das\?[\s\S]*/);
+  assert.match(prompts[0], /Bestellung #1000/);
+  assert.doesNotMatch(prompts[0], /Beim Lieferanten bestellen/, 'interner Schritt bleibt draussen');
 });
