@@ -54,10 +54,11 @@ export function bericht(r) {
   for (const e of r.verschickt) zeilen.push(`  verschickt     ${e.orderName}  ${e.stufe === 'erinnerung' ? 'Erinnerung' : 'Erste Nachfrage'}  an ${e.an}`);
   for (const e of r.nachgetragen) zeilen.push(`  nachgetragen   ${e.orderName}  (Mail war schon raus am ${zeit(e.am)}, nur Zeitleiste)`);
   for (const e of r.uebersprungen) zeilen.push(`  übersprungen   ${e.orderName}  ${e.grund}`);
+  for (const e of r.unklar || []) zeilen.push(`  unklar         ${e.orderName}  Zustellung an ${e.an} nicht im Gesendet-Ordner gefunden – einmal im Postfach nachsehen (wird nicht erneut gemeldet, nie automatisch noch einmal gesendet)`);
   for (const e of r.fehler) zeilen.push(`  FEHLER         ${e.orderName}  ${e.fehler}`);
   const n = r.probe ? r.geplant.length : r.verschickt.length;
   zeilen.push(r.status === 'ok' || r.probe
-    ? `${r.probe ? 'Anstehend' : 'Verschickt'}: ${n} · übersprungen: ${r.uebersprungen.length} · Fehler: ${r.fehler.length}${r.status !== 'ok' ? ` · ${r.hinweis}` : ''}`
+    ? `${r.probe ? 'Anstehend' : 'Verschickt'}: ${n} · übersprungen: ${r.uebersprungen.length} · Fehler: ${r.fehler.length}${r.unklar?.length ? ` · unklar: ${r.unklar.length}` : ''}${r.status !== 'ok' || r.hinweis ? ` · ${r.hinweis}` : ''}`
     : `Nichts verschickt: ${r.hinweis}`);
   return zeilen;
 }
