@@ -1,16 +1,16 @@
 {
   "_comment": "Einzige Quelle fuer Theme-IDs. Nirgends sonst darf eine Theme-ID als Fakt in Prosa stehen - qa/run-live-theme-guard.mjs erzwingt das. Nach jedem Theme-Wechsel hier aktualisieren, dann faellt der Guard wieder gruen aus.",
   "live": {
-    "themeId": "204438208846",
-    "name": "preview-main-2026-09-15",
-    "verifiedAt": "2026-12-22T21:34:46.000Z",
-    "verifiedBy": "Shopify Admin API: live nach workflow:live von main aa88ebe32 (PR #3424 Korrekturen aus der Komplettpruefung, PR #3422 Menue Hochflor nach Mass). Oeffentlicher Shop ohne Preview-Parameter auf Handy und Desktop geprueft."
-  },
-  "preview": {
     "themeId": "204436144462",
     "name": "Kopie von preview-main-2026-09-04",
-    "verifiedAt": "2026-12-22T21:34:46.000Z",
-    "verifiedBy": "Shopify Admin API: unpublished nach workflow:live von main aa88ebe32 (PR #3424)."
+    "verifiedAt": "2026-12-22T22:17:30.000Z",
+    "verifiedBy": "Shopify Admin API: live nach workflow:live von main 02c379dc5 (PR #3428 Menue Teppiche mit Filtern, PR #3426 Sonderposten kompakt). Oeffentlicher Shop ohne Preview-Parameter auf Handy und Desktop geprueft."
+  },
+  "preview": {
+    "themeId": "204438208846",
+    "name": "preview-main-2026-09-15",
+    "verifiedAt": "2026-12-22T22:17:30.000Z",
+    "verifiedBy": "Shopify Admin API: unpublished nach workflow:live von main 02c379dc5 (PR #3428)."
   },
   "fallback": {
     "themeId": "206590509390",
