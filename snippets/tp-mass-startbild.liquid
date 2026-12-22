@@ -9,7 +9,8 @@
 
   Zugeordnet wird allein ueber den Farbnamen im Alt-Text ("| Farbe: <Wert> |").
   Ohne exakten Treffer gibt es kein Startbild: nie das Bild einer anderen Farbe.
-  Rang: Kettelecke (fertiger Teppich mit seiner Kante) vor Raumbild vor
+  Rang: Kettelecke bzw. Teppichecke (fertiger Teppich mit seiner Kante;
+  "Teppichecke" heisst sie bei Paspel und Cover) vor Raumbild vor
   Raumansicht (Belag im Raum, oft von Wand zu Wand).
 
   @param {object} product - Teppich nach Mass
@@ -38,7 +39,7 @@
           continue
         endunless
         assign tsb_r = 9
-        if tsb_m.alt contains 'Kettelecke'
+        if tsb_m.alt contains 'Kettelecke' or tsb_m.alt contains 'Teppichecke'
           assign tsb_r = 1
         elsif tsb_m.alt contains 'Raumbild'
           assign tsb_r = 2
