@@ -8,6 +8,7 @@
  * ohne Mail, wenn es schon zugestellt ist. Reine Funktionen, kein Netz, keine Dateien.
  */
 import { normalisiere, domainVon } from './lieferbelege.mjs';
+import { lieferwegVon } from './lieferweg.mjs';
 
 export const GLS_DOMAIN = 'gls-pakete.de';
 /** So viele Sendungen behaelt die Ablage hoechstens (aelteste fallen weg). */
@@ -77,22 +78,23 @@ export function merkeMeldung(ablage, m, { id, datum }) {
 }
 
 /**
- * Gehoert der Versender zu diesem Lieferanten? Namen aus `glsVersender` (lieferbelege/einstellungen.json, privat:
- * { "<Kennung>": ["Name"] }), sonst das erste tragende Wort des Anzeigenamens. Ohne Beleg: nein.
+ * Gehoert der Versender zu diesem Lieferanten? Sind Namen in `glsVersender` hinterlegt (lieferbelege/einstellungen.json,
+ * privat: { "<Kennung>": ["Name"] }), gelten nur diese, sonst der volle Anzeigename. Ohne Beleg: nein.
  */
 function versenderPasst(versender, lieferant, stammdaten, glsVersender) {
-  const v = normalisiere(versender);
-  const wort = normalisiere(stammdaten?.lieferanten?.[lieferant]?.anzeigename).split(/[^a-z0-9]+/).find(w => w.length >= 4);
-  const namen = [...(glsVersender?.[lieferant] || []).map(normalisiere).filter(n => n.length >= 4), ...(wort ? [wort] : [])];
-  return Boolean(v) && namen.some(n => ` ${v.replace(/[^a-z0-9]+/g, ' ')} `.includes(` ${n.replace(/[^a-z0-9]+/g, ' ').trim()} `));
+  const worte = t => normalisiere(t).replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+  const eigene = glsVersender?.[lieferant];
+  const namen = (eigene?.length ? eigene : [stammdaten?.lieferanten?.[lieferant]?.anzeigename]).map(worte).filter(n => n.length >= 4);
+  return namen.some(n => ` ${worte(versender)} `.includes(` ${n} `));
 }
 
 /**
  * Welche Positionen bucht eine GLS-Meldung? Nur wenn PLZ und Strasse zu genau einer Bestellung mit offener Ware passen,
  * die Ware von einem Lieferanten kommt und der Versender nachweislich dieser Lieferant ist.
- * GLS nennt den Inhalt nicht: Sind mehrere Positionen offen, bucht nur der Schalter `mehrere` (glsMehrere).
+ * GLS nennt den Inhalt nicht: Sind mehrere Positionen oder mehr als ein Stueck offen, bucht nur der Schalter `mehrere` (glsMehrere).
  * Nie: Paket an uns, eigenes Paket, Bestellung nach der Meldung, noch offenes Muster an derselben Anschrift (das Paket
- * koennte das Muster sein), Eigenleistung (Ware kommt erst zu uns), gesperrter oder verworfener Vermerk, Stopp im Plan.
+ * koennte das Muster sein), Eigenleistung (Ware kommt erst zu uns), gesperrter oder verworfener Vermerk, Stopp im Plan,
+ * vermerkter Lieferweg zu uns oder zum Kettler, schon ein Teil in Shopify versendet.
  * @returns {{liste: object[], info: object[], offen: {nummer:string, grund:string}[]}}
  *   info: wie `liste`, aber auch fuer Bestellungen mit mehreren Positionen - ergaenzt nur Buchungen, die ein Beleg schon traegt
  */
@@ -125,8 +127,11 @@ export function planeGlsBuchungen({ meldungen = {}, kandidaten = [], stammdaten 
     const von = new Set(ware.map(p => p.lieferant || 'UNGEKLAERT'));
     if (von.size > 1) { nein(`${k.orderName}: Ware von mehreren Lieferanten offen`); continue; }
     if (!versenderPasst(m.versender, [...von][0], stammdaten, glsVersender)) { nein(`${k.orderName}: Versender ist nicht als Lieferant der Ware belegt`); continue; }
-    const bucht = ware.length === 1 || mehrere;
-    if (!bucht) nein(`${k.orderName}: mehrere Positionen offen, GLS nennt den Inhalt nicht`);
+    const wegPasst = p => { const lw = p.eintrag ? lieferwegVon(p, p.eintrag, { vorschlag: false }) : null; return !lw?.belegt || ['hersteller', 'baustelle'].includes(lw.weg); };
+    if (!ware.every(wegPasst)) { nein(`${k.orderName}: Lieferweg laut Bestellung nicht zum Kunden`); continue; }
+    if (ware.some(p => p.shopifyTeil === true)) { nein(`${k.orderName}: ein Teil ist schon versendet`); continue; }
+    const bucht = mehrere || (ware.length === 1 && !(ware[0].mengeBestellt > 1));
+    if (!bucht) nein(`${k.orderName}: mehrere Positionen oder Stück offen, GLS nennt den Inhalt nicht`);
     schon.add(k.orderId);
     const tag = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric' });
     const notiz = m.zugestelltAm ? `Still abgehakt laut GLS: zugestellt am ${tag.format(new Date(m.zugestelltAm))}` : `Still abgehakt laut GLS: unterwegs seit ${tag.format(new Date(m.gemeldetAm))}`;
@@ -136,4 +141,15 @@ export function planeGlsBuchungen({ meldungen = {}, kandidaten = [], stammdaten 
     }
   }
   return { liste, info, offen };
+}
+
+/** Buchungen laut Beleg um Sendungsnummer und "zugestellt" ergaenzen - nie, wenn der Beleg eine andere Sendungsnummer nennt. */
+export function ergaenzeUmGls(buchungen, info) {
+  const key = b => `${b.orderId}::${b.lineItemId}`;
+  const von = new Map(info.map(g => [key(g), g]));
+  return buchungen.map((b) => {
+    const g = von.get(key(b));
+    if (!g || (b.sendung?.nummer && String(b.sendung.nummer).replace(/\D/g, '') !== g.sendung.nummer)) return b;
+    return { ...b, sendung: b.sendung || g.sendung, zugestellt: b.zugestellt || g.zugestellt };
+  });
 }

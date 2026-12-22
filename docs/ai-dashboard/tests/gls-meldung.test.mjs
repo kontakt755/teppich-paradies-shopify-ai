@@ -1,7 +1,7 @@
 import './_testumgebung.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { glsMeldung, merkeMeldung, planeGlsBuchungen } from '../lib/gls-meldung.mjs';
+import { ergaenzeUmGls, glsMeldung, merkeMeldung, planeGlsBuchungen } from '../lib/gls-meldung.mjs';
 
 const VON = 'GLS Paket <no-reply@gls-pakete.de>';
 const LINK = `( https://url1.gls-pakete.de/ls/click?upn=${'x'.repeat(900)} )`;
@@ -76,4 +76,26 @@ test('Stopps und Sperren gelten auch fuer GLS; mehrere Positionen nur mit Schalt
   assert.equal(zwei.liste.length, 0);
   assert.equal(zwei.info.length, 2, 'ergaenzt aber eine Buchung laut Beleg');
   assert.match(zwei.offen[0].grund, /mehrere Positionen/);
+});
+
+test('Versendername: hinterlegte Namen gelten allein, ein gemeinsames erstes Wort reicht nicht', () => {
+  const m = ablageAus([unterwegs('40000000001', { versender: 'Hersteller B GmbH' }), TAG]);
+  assert.equal(plane([auftrag('1', [pos('a')])], m).liste.length, 0);
+  assert.equal(plane([auftrag('1', [pos('a')])], undefined, { glsVersender: { I: ['Anderer Name'] } }).liste.length, 0);
+});
+
+test('Lieferweg zu uns, Teilversand und mehrere Stueck werden nicht gebucht', () => {
+  const grund = p => { const r = plane([auftrag('1', [p])]); assert.equal(r.liste.length, 0); return r.offen[0].grund; };
+  assert.match(grund(pos('a', { eintrag: { status: 'bestellt', ueber: 'laden' } })), /Lieferweg/);
+  assert.match(grund(pos('a', { shopifyTeil: true })), /schon versendet/);
+  assert.match(grund(pos('a', { mengeBestellt: 2 })), /mehrere/);
+  assert.equal(plane([auftrag('1', [pos('a', { mengeBestellt: 1, eintrag: { status: 'bestellt', ueber: 'kunde' } })])]).liste.length, 1);
+});
+
+test('Buchung laut Beleg: GLS-Zustellung nur bei gleicher oder fehlender Sendungsnummer', () => {
+  const info = [{ orderId: '1', lineItemId: 'a', sendung: { nummer: '40000000001', dienst: 'GLS' }, zugestellt: true }];
+  const mit = sendung => ergaenzeUmGls([{ orderId: '1', lineItemId: 'a', sendung }], info)[0];
+  assert.deepEqual([mit(null).zugestellt, mit(null).sendung.nummer], [true, '40000000001']);
+  assert.equal(mit({ nummer: '4000 0000 001', dienst: 'GLS' }).zugestellt, true);
+  assert.equal(mit({ nummer: '49999999999', dienst: 'GLS' }).zugestellt, undefined);
 });

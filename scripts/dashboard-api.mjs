@@ -112,7 +112,7 @@ import { lieferbelegePfad, leseBelege, entscheide as belegEntscheiden, Lieferbel
 import { lieferterminAusText } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad, merkeStillLauf, abBestelltLauf } from '../operations/lib/belegvermerke.mjs';
 import { planeStillBuchungen, planeVermerke, planeDirektBuchungen } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
-import { planeGlsBuchungen } from '../docs/ai-dashboard/lib/gls-meldung.mjs';
+import { ergaenzeUmGls, planeGlsBuchungen } from '../docs/ai-dashboard/lib/gls-meldung.mjs';
 import { planeAvisMails } from '../docs/ai-dashboard/lib/avis-termin.mjs';
 import { archivBezuege, mitArchiv } from '../operations/lib/lieferbeleg-archiv.mjs';
 import { kandidatenAus, domainVon, lieferantZurDomain, lieferantZumBeleg, ordneAlleZu, neuBewertet, abgleich as belegAbgleich } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
@@ -3400,11 +3400,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // einen Beleg geplant, liefert GLS Sendungsnummer und "zugestellt" dazu (dann keine Versandmail mehr).
       const einst = leseBelegEinstellungen(dir);
       const glsPlan = planeGlsBuchungen({ meldungen: kontext.ablage.gls, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan, glsVersender: einst.glsVersender, mehrere: einst.glsMehrere });
-      const glsVon = new Map(glsPlan.info.map(b => [`${b.orderId}::${b.lineItemId}`, b]));
-      const ueberBeleg = [...ueberVermerk, ...direkt].map(b => {
-        const g = glsVon.get(`${b.orderId}::${b.lineItemId}`);
-        return g ? { ...b, sendung: b.sendung || g.sendung, zugestellt: b.zugestellt || g.zugestellt } : b;
-      });
+      const ueberBeleg = ergaenzeUmGls([...ueberVermerk, ...direkt], glsPlan.info);
       const direktIds = new Set(direkt.map(b => `${b.orderId}::${b.lineItemId}`));
       const vergeben = new Set(ueberBeleg.map(b => `${b.orderId}::${b.lineItemId}`));
       const plan = [...ueberBeleg, ...glsPlan.liste.filter(b => !vergeben.has(`${b.orderId}::${b.lineItemId}`))]
