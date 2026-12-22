@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { worktrees, grund, dienstPfade, inMainEnthalten, ableitbar, statusAuswerten, dateienIn, versionierteQuellen, sichereProtokolle, sicherungsOrdner, dateiGleich } from '../../scripts/worktrees-aufraeumen.mjs';
+import { worktrees, grund, dienstPfade, inMainEnthalten, inhaltAufMain, gemergtePrs, erledigtDurch, ableitbar, statusAuswerten, dateienIn, versionierteQuellen, sichereProtokolle, sicherungsOrdner, dateiGleich } from '../../scripts/worktrees-aufraeumen.mjs';
 
 const JETZT = Date.parse('2026-10-24T12:00:00Z');
 const basis = (w = {}) => ({
@@ -225,4 +225,40 @@ test('settings.local.json: nur die unveraenderte Kopie des Hauptcheckouts blocki
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('gemergtePrs: nur gemergter PR mit gleichem Head-Commit zaehlt', () => {
+  const f = gemergtePrs([{ headRefName: 'claude/a', headRefOid: 'aaa', number: 7 }, { headRefName: 'claude/b', headRefOid: 'bbb', number: 8 }]);
+  assert.equal(f('claude/a', 'aaa'), 7);
+  assert.equal(f('claude/a', 'neu'), null, 'lokal weitergearbeitet: bleibt');
+  assert.equal(f('claude/c', 'aaa'), null);
+  assert.equal(f(null, 'aaa'), null);
+  assert.equal(gemergtePrs(null)('x', 'y'), null);
+});
+
+test('erledigtDurch: Merge-Probe erkennt Squash ueber mehrere Commits, gemergter PR nur mit gleichem Head, offene Arbeit bleibt', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wt-erledigt-'));
+  const g = (...a) => execFileSync('git', ['-C', tmp, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }).trim();
+  try {
+    g('init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(tmp, 'a.txt'), '1\n'); g('add', '.'); g('commit', '-qm', 'basis');
+    g('checkout', '-q', '-b', 'mehr'); // zwei Commits, auf main als ein Squash-Commit
+    fs.writeFileSync(path.join(tmp, 'b.txt'), 'b\n'); g('add', '.'); g('commit', '-qm', 'b');
+    fs.appendFileSync(path.join(tmp, 'b.txt'), 'c\n'); g('add', '.'); g('commit', '-qm', 'c');
+    const mehrHead = g('rev-parse', 'HEAD');
+    g('checkout', '-q', 'main');
+    fs.writeFileSync(path.join(tmp, 'b.txt'), 'b\nc\n'); g('add', '.'); g('commit', '-qm', 'squash');
+    g('checkout', '-q', '-b', 'offen', 'main~1');
+    fs.writeFileSync(path.join(tmp, 'x.txt'), 'x\n'); g('add', '.'); g('commit', '-qm', 'x');
+    const offenHead = g('rev-parse', 'HEAD');
+    g('checkout', '-q', 'main');
+    assert.equal(inMainEnthalten(mehrHead, tmp, 'main'), false, 'Squash ueber 2 Commits: cherry reicht nicht');
+    assert.equal(inhaltAufMain(mehrHead, tmp, 'main'), true);
+    assert.equal(inhaltAufMain(offenHead, tmp, 'main'), false);
+    assert.equal(inhaltAufMain('f'.repeat(40), tmp, 'main'), false);
+    assert.match(erledigtDurch({ branch: 'mehr', head: mehrHead }, tmp, null, 'main'), /Merge-Probe/);
+    assert.equal(erledigtDurch({ branch: 'offen', head: offenHead }, tmp, null, 'main'), null, 'ohne gh bleibt offene Arbeit stehen');
+    assert.equal(erledigtDurch({ branch: 'offen', head: offenHead }, tmp, gemergtePrs([{ headRefName: 'offen', headRefOid: 'andere', number: 3 }]), 'main'), null, 'PR mit anderem Head zaehlt nicht');
+    assert.match(erledigtDurch({ branch: 'offen', head: offenHead }, tmp, gemergtePrs([{ headRefName: 'offen', headRefOid: offenHead, number: 3 }]), 'main'), /PR #3/);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
