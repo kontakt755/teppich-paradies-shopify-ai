@@ -101,6 +101,9 @@
   // fuer das der ab-Preis im Seitenkopf gilt (snippets/tp-teppich-ab-preis):
   // Teppich 80 x 150 cm, Matte 60 x 90 cm.
   var VORBELEGUNG = { teppich: { w: 80, l: 150 }, matte: { w: 60, l: 90 } };
+  // Beispielmass weiterer Formen, nur wo es nicht kaufbar ist (beispielFragen). Bewusst
+  // keine der vorgeschlagenen Groessen, sonst saehe ein Vorschlag wie angetippt aus.
+  var BEISPIEL_FORM = { rund: { w: 120, l: 0 }, oval: { w: 120, l: 170 } };
   // Meter statt Zentimeter eingegeben ("2,5") oder das Komma vom Feld verschluckt.
   var METER_HINWEIS = 'Bitte in Zentimetern ohne Komma eingeben, zum Beispiel 250 für 2,50 m.';
   var SVG_NS = 'http://www.w3.org/2000/svg';
@@ -1220,11 +1223,16 @@
     // assets/sticky-add-to-cart.js) und legt nichts ungesehen in den Warenkorb.
     function vorbelegen() {
       if (vorbelegt || art === 'raummass' || !inBreite || !inLaenge || inBreite.value || inLaenge.value) return;
-      if (form() !== 'rechteck' || konfig.hidden) return;
+      var f = form();
+      // Rund und Oval nur, wo das Beispiel nicht kaufbar ist: auch dort steht sofort ein Preis.
+      if ((f !== 'rechteck' && !(beispielFragen && BEISPIEL_FORM[f])) || konfig.hidden) return;
       var v = d.wort === 'matte' ? VORBELEGUNG.matte : VORBELEGUNG.teppich;
       // Hoeheres Mindestmass (z. B. 100 cm): wie im ab-Preis rueckt das Beispiel nach.
-      if (beispielFragen) v = { w: Math.max(v.w, minCm), l: Math.max(v.l, minCm) };
-      if (M.pruefeMasse({ form: 'rechteck', w: v.w, l: v.l, maxW: maxW, maxL: maxL, minW: minCm, minL: minCm, richtung: rollenRichtung }).length) return;
+      if (beispielFragen) {
+        v = BEISPIEL_FORM[f] || v;
+        v = { w: Math.max(v.w, minCm), l: v.l ? Math.max(v.l, minCm) : '' };
+      }
+      if (M.pruefeMasse({ form: f, w: v.w, l: v.l || v.w, maxW: maxW, maxL: maxL, minW: minCm, minL: minCm, richtung: rollenRichtung }).length) return;
       inBreite.value = String(v.w);
       inLaenge.value = String(v.l);
       vorMass = v;
@@ -1492,7 +1500,7 @@
         cta.hidden = true;
         grundZeigen(cta, '');
         cta.disabled = true;
-        hinweisKnopf(serviceZeilen.length ? '' : massZeilen.length ? 'Bitte Maße prüfen' : !eingegeben ? 'Bitte Maße eingeben' : '');
+        hinweisKnopf(serviceZeilen.length ? '' : massZeilen.length ? 'Bitte Maße prüfen' : !eingegeben ? (beispielFragen && einMass ? 'Bitte Maß eingeben' : 'Bitte Maße eingeben') : '');
         return;
       }
 
@@ -2026,6 +2034,11 @@
         // Das vorbelegte Mass gilt nur fuer das Rechteck: andere Formen haben andere Felder.
         if (/^tp-ek-form-/.test(e.target.name)) vorbelegungEnde(true);
         rechnen();
+        // Mit Beispielmass (Vorlage einfassung) bekommt die neue Form ihr eigenes Beispiel.
+        if (beispielFragen) {
+          vorbelegen();
+          if (vorbelegt) rechnen();
+        }
       }
     });
     [inBreite, inLaenge].forEach(function (i) {

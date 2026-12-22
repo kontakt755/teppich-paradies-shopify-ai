@@ -59,7 +59,11 @@
       {%- capture tk_wort -%}{%- render 'tp-mass-kante-wort', product: product -%}{%- endcapture -%}
       {%- assign tk_wort = tk_wort | strip | split: '|' -%}
       <details class="tp-kaufweg-mehr" data-kante-klappe>
-        <summary><span>Kante: <b>{{ tk_wort[0] | default: 'eingefasst' | remove_first: 'Kante ' | escape }}</b></span><u>Andere Kanten vergleichen</u></summary>
+        {%- comment -%} "Kante Paspel" ohne doppeltes Wort; "Umgeschlagene Kante (Deluxe)" bleibt ganz {%- endcomment -%}
+        {%- assign tk_name = tk_wort[0] | default: 'eingefasst' -%}
+        {%- assign tk_anfang = tk_name | slice: 0, 6 -%}
+        {%- if tk_anfang == 'Kante ' -%}{%- assign tk_name = tk_name | remove_first: 'Kante ' -%}{%- endif -%}
+        <summary><span>Kante: <b>{{ tk_name | escape }}</b></span><u>Andere Kanten vergleichen</u></summary>
     {%- else -%}
       {% render 'tp-step-heading', number: tk_nummer, label: 'Kante' %}
     {%- endif -%}

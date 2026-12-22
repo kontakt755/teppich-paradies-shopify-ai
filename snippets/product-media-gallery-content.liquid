@@ -45,11 +45,9 @@
     render 'tp-mass-startbild', product: selected_product
   endcapture
   assign tp_mass_start = tp_mass_start | strip | plus: 0
-  assign tp_mass_material_id = 0
-  if tp_mass_start > 0 and tp_mass_start != selected_variant_media.id
-    assign tp_mass_material_id = selected_variant_media.id | plus: 0
-    assign selected_variant_media = selected_product.media | where: 'id', tp_mass_start | first
-  endif
+  assign tp_mass_material_id = selected_variant_media.id | plus: 0
+  assign tp_mass_startmedium = selected_product.media | where: 'id', tp_mass_start | first
+  assign selected_variant_media = tp_mass_startmedium | default: selected_variant_media
   assign first_3d_model = selected_product.media | where: 'media_type', 'model' | first
 
   if block_settings.hide_variants
@@ -128,13 +126,6 @@
   if selected_variant_media
     assign sorted_media = sorted_media | concat: selected_product.media | where: 'id', selected_variant_media.id
 
-    if tp_mass_material_id > 0
-      assign tp_mass_material = selected_product.media | where: 'id', tp_mass_material_id
-      assign sorted_media = sorted_media | concat: tp_mass_material
-    endif
-    # Kantenskizzen und Kantenvergleich ans Ende der Galerie (Teppich nach Mass)
-    assign tp_mass_kanten = '' | split: ','
-
     for media in selected_product.media
       if block_settings.hide_variants and variant_images contains media.src and sorted_media.size > 0
         continue
@@ -148,19 +139,27 @@
         continue
       endif
 
-      if media.id != selected_variant_media.id and media.id != tp_mass_material_id
+      if media.id != selected_variant_media.id
         assign found_media = selected_product.media | where: 'id', media.id
-        assign tp_mass_alt_start = media.alt | append: '' | slice: 0, 5
-        if selected_product.template_suffix == 'einfassung' and tp_mass_alt_start == 'Kante'
-          assign tp_mass_kanten = tp_mass_kanten | concat: found_media
-        else
-          assign sorted_media = sorted_media | concat: found_media
-        endif
+        assign sorted_media = sorted_media | concat: found_media
       endif
     endfor
-    assign sorted_media = sorted_media | concat: tp_mass_kanten
   else
     assign sorted_media = selected_product.media
+  endif
+
+  # Teppich nach Mass: Materialfoto auf Platz zwei, Kantenbilder ans Ende
+  capture tp_mass_folge
+    render 'tp-mass-galerie-folge', product: selected_product, medien: sorted_media, start_id: selected_variant_media.id, material_id: tp_mass_material_id
+  endcapture
+  assign tp_mass_folge = tp_mass_folge | strip | split: ','
+  if tp_mass_folge.size > 1
+    assign sorted_media = '' | split: ','
+    for tp_mass_id in tp_mass_folge
+      assign tp_mass_id_zahl = tp_mass_id | plus: 0
+      assign found_media = selected_product.media | where: 'id', tp_mass_id_zahl
+      assign sorted_media = sorted_media | concat: found_media
+    endfor
   endif
 
   # Serena: Das echte Materialfoto der gleichfarbigen Meterware als dritte
@@ -261,21 +260,8 @@
 -%}
   <style>
     .tp-serena-galerie-label{position:absolute;z-index:2;left:50%;transform:translateX(-50%);max-width:calc(100% - 24px);bottom:12px;padding:5px 9px;border-radius:5px;background:rgb(255 255 255/.92);color:#333;font-size: var(--tp-fs-xs);font-weight:600;line-height:1.3;pointer-events:none}
-    {%- if selected_product.template_suffix == 'einfassung' %}
-    /* Teppich nach Mass (2026-12-22): Bilder ohne Innenrand, Fotos fuellen die
-       Flaeche; das Etikett steht leise unten links. */
-    media-gallery:not(.dialog-zoomed-gallery) .product-media-container .product-media .product-media__image{padding:0}
-    @media screen and (max-width:749px){media-gallery{--media-radius:0px!important}}
-    /* Computer: die Hoehe ist auf den Bildschirm begrenzt, das Quadrat liess links und
-       rechts leere Streifen. Fotos nutzen dort die ganze Spaltenbreite. */
-    @media screen and (min-width:1200px){
-      media-gallery .tp-bild-fuellt.product-media-container .product-media-constraint-wrapper{width:100%}
-      media-gallery .tp-bild-fuellt.product-media-container .product-media{aspect-ratio:auto;height:var(--constrained-height)}
-    }
-    media-gallery .tp-bild-fuellt.product-media-container .product-media .product-media__image{width:100%!important;height:100%!important;object-fit:cover}
-    .tp-serena-galerie-label{left:10px;bottom:10px;transform:none;max-width:calc(100% - 20px);padding:4px 8px;background:rgb(255 255 255/.86);font-weight:500}
-    {%- endif %}
   </style>
+  {%- render 'tp-mass-galerie-stil', product: selected_product -%}
 {% render 'tp-gallery-drag-script', enabled: has_image_drop %}
 
 {%- render 'tp-galerie-handy-ratio', ratio: block_settings.aspect_ratio_mobile, fit: block_settings.media_fit -%}
@@ -464,17 +450,11 @@
               else
                 assign media_sizes = sizes
               endif
-              # Teppich nach Mass: Fotos fuellen die Flaeche, damit kein grauer Rand
-              # neben dem Teppich steht. Kantenskizzen und der Kantenvergleich tragen
-              # Schrift bis zum Rand und bleiben ganz sichtbar.
-              assign tp_bild_fuellt = false
-              if selected_product.template_suffix == 'einfassung' and media.media_type == 'image'
-                assign tp_bild_fuellt = true
-                assign tp_bild_anfang = media.alt | append: '' | slice: 0, 5
-                if tp_bild_anfang == 'Kante' or media.alt contains 'Einfassung'
-                  assign tp_bild_fuellt = false
-                endif
-              endif
+              # Teppich nach Mass: Fotos fuellen die Flaeche
+              capture tp_bild_fuellt
+                render 'tp-mass-bild-fuellt', product: selected_product, media: media
+              endcapture
+              assign tp_bild_fuellt = tp_bild_fuellt | strip
               # TP: am Handy ist das Bild oft schmaler als 100vw (snippets/tp-galerie-sizes)
               capture media_sizes
                 render 'tp-galerie-sizes', sizes: media_sizes, bild_verhaeltnis: media.preview_image.aspect_ratio, einstellungen: block_settings, fuellt: tp_bild_fuellt
@@ -509,7 +489,7 @@
           {% render 'tp-serena-galerie-label', product: selected_product, media: media, material_id: tp_serena_material_id %}
         {% endcapture %}
         {% capture class %}
-          {{ product_media_container_class }} product-media-container--{{ media.media_type }}{% if block_settings.zoom %} product-media-container--zoomable{% endif %}{% if tp_bild_fuellt %} tp-bild-fuellt{% endif %}{% if forloop.index0 == lowest_aspect_ratio_index and block_settings.aspect_ratio == 'adapt' %} product-media-container--tallest{% endif %}
+          {{ product_media_container_class }} product-media-container--{{ media.media_type }}{% if block_settings.zoom %} product-media-container--zoomable{% endif %} {{ tp_bild_fuellt }}{% if forloop.index0 == lowest_aspect_ratio_index and block_settings.aspect_ratio == 'adapt' %} product-media-container--tallest{% endif %}
         {% endcapture %}
         {% if block_settings.aspect_ratio == 'adapt' %}
           {% capture style %}

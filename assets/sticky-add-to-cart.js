@@ -363,7 +363,8 @@ class StickyAddToCartComponent extends Component {
     addToCartButton.disabled = !unvollstaendig && this.#targetBlocked(target);
     // Teppich nach Mass: der Schritt zum Massfeld ist dunkel, Rot bleibt dem Kauf
     // (assets/tp-mass-auswahl.css) - wie der Knopf im Kaufbereich.
-    addToCartButton.toggleAttribute('data-tp-schritt', unvollstaendig && Boolean(target.closest('[data-tp-ek-beispiel]')));
+    if (unvollstaendig && target.closest('[data-tp-ek-beispiel]')) addToCartButton.setAttribute('data-tp-schritt', '');
+    else addToCartButton.removeAttribute('data-tp-schritt');
 
     const label = addToCartButton.querySelector('.add-to-cart-text__content > span');
     if (label) {

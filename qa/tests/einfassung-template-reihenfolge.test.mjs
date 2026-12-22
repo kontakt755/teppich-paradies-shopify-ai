@@ -20,6 +20,7 @@ const details = doc.sections.main.blocks['product-details'];
 const order = details.block_order;
 const typ = (id) => details.blocks[id]?.type;
 const index = (t) => order.findIndex((id) => typ(id) === t);
+const konfiguratorBlock = details.blocks[order[index('tp-einfass-konfigurator')]];
 
 test('jede Blockreferenz in block_order hat einen Block und umgekehrt', () => {
   assert.deepEqual([...order].sort(), Object.keys(details.blocks).sort());
@@ -27,19 +28,26 @@ test('jede Blockreferenz in block_order hat einen Block und umgekehrt', () => {
 
 test('Kaufweg: zwischen Farbwahl und Konfigurator nur Farbanzeige und Struktur, Muster und Bewertung dahinter', () => {
   const farbwahl = index('color-swatch-picker');
-  const muster = index('tp-muster-cta');
   const konfigurator = index('tp-einfass-konfigurator');
-  const kauf = index('buy-buttons');
-  assert.ok(farbwahl >= 0 && muster >= 0 && konfigurator >= 0 && kauf >= 0, 'Block fehlt');
+  assert.ok(farbwahl >= 0 && konfigurator >= 0 && index('buy-buttons') >= 0, 'Block fehlt');
   const dazwischen = order.slice(farbwahl + 1, konfigurator).map(typ);
   assert.deepEqual(dazwischen, ['tp-farbanzeige', 'tp-teppich-struktur'], 'vor dem Konfigurator steht nur, was zur Auswahl gehoert');
-  assert.ok(muster > kauf, 'Muster-Aufruf steht hinter dem Kaufknopf');
-  assert.ok(index('tp-bewertungsbeleg') > kauf, 'Bewertungsbeleg steht hinter dem Kaufknopf');
+  // Muster und Bewertung haengen fest im Konfigurator, direkt unter dem Kaufknopf (2026-12-22).
+  assert.equal(index('tp-muster-cta'), -1);
+  assert.equal(index('tp-bewertungsbeleg'), -1);
+  assert.equal(konfiguratorBlock.blocks['kaufweg-muster'].type, 'tp-muster-cta');
+  assert.equal(konfiguratorBlock.blocks['kaufweg-bewertung'].type, 'tp-bewertungsbeleg');
+  for (const id of ['kaufweg-muster', 'kaufweg-bewertung']) assert.equal(konfiguratorBlock.blocks[id].static, true, `${id} ist statisch`);
+  const quelle = readFileSync(path.join(root, 'blocks/tp-einfass-konfigurator.liquid'), 'utf8');
+  const kauf = quelle.indexOf('data-cta-hinweis');
+  const muster = quelle.indexOf("content_for 'block', type: 'tp-muster-cta', id: 'kaufweg-muster'");
+  const bewertung = quelle.indexOf("content_for 'block', type: 'tp-bewertungsbeleg', id: 'kaufweg-bewertung'");
+  const vertrauen = quelle.indexOf("render 'tp-mass-vertrauen'");
+  assert.ok(kauf > 0 && kauf < muster && muster < bewertung && bewertung < vertrauen, 'Reihenfolge Kaufknopf, Muster, Bewertung, Haekchen');
 });
 
 test('Muster-Aufruf behaelt seine Einstellungen (nur die Position aendert sich)', () => {
-  const id = order[index('tp-muster-cta')];
-  assert.deepEqual(details.blocks[id].settings, {
+  assert.deepEqual(konfiguratorBlock.blocks['kaufweg-muster'].settings, {
     label: 'Kostenloses Muster anfragen',
     hinweis: 'Bis zu zwei Muster je Bestellung kostenlos, versandkostenfrei',
   });
