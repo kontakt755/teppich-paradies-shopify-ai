@@ -57,17 +57,37 @@ test('fehlendes oder leeres Ziel: keine Weiterleitung', async () => {
   assert.equal(await ziel('vorwerk', { collections: {}, pages: {} }), '');
 });
 
-function skript(ziel, suche) {
+// Steuerbare Umgebung: Zeit und Ereignisse laufen von Hand, damit der Ablauf
+// (nach DOMContentLoaded, Abbruch bei Kundenhandlung, Adresse erst beim Ausloesen) pruefbar ist.
+function umgebung(ziel, suche, readyState = 'interactive') {
   const aufrufe = [];
+  const lauscher = [];
+  const timer = [];
+  let jetzt = 0;
   const win = {
-    location: { search: suche, replace: (u) => aufrufe.push(u) },
-    setTimeout: (f) => f(),
-    addEventListener: (_, f) => f(),
+    location: { search: suche, pathname: '/search', replace: (u) => aufrufe.push(u) },
+    setTimeout: (f, ms) => { timer.push({ f, an: jetzt + ms, aktiv: true }); return timer.length - 1; },
+    clearTimeout: (id) => { if (timer[id]) timer[id].aktiv = false; },
+    addEventListener: (name, f) => lauscher.push({ name, f }),
+    removeEventListener: (name, f) => { const i = lauscher.findIndex((l) => l.name === name && l.f === f); if (i >= 0) lauscher.splice(i, 1); },
   };
   win.window = win;
-  const doc = { readyState: 'complete', currentScript: { dataset: { ziel } } };
+  const doc = { readyState, currentScript: { dataset: { ziel } }, addEventListener: win.addEventListener, removeEventListener: win.removeEventListener };
   vm.runInNewContext(lies('assets/tp-suche-umleitung.js').replace(/typeof window !== 'undefined' \? window : globalThis/, 'window'), { window: win, document: doc, URLSearchParams });
-  return { win, aufrufe };
+  return {
+    win,
+    aufrufe,
+    ereignis: (name) => lauscher.filter((l) => l.name === name).forEach((l) => l.f({ type: name })),
+    hoert: (name) => lauscher.some((l) => l.name === name),
+    // Zeit um ms vorspulen und alle faelligen, noch aktiven Zeitgeber ausloesen
+    weiter: (ms) => { jetzt += ms; timer.filter((t) => t.aktiv && t.an <= jetzt).forEach((t) => { t.aktiv = false; t.f(); }); },
+  };
+}
+
+function skript(ziel, suche) {
+  const u = umgebung(ziel, suche, 'complete');
+  u.weiter(5000);
+  return { win: u.win, aufrufe: u.aufrufe };
 }
 
 test('Adresse: Suchparameter fallen weg, Werbe- und Messparameter bleiben', () => {
@@ -88,4 +108,61 @@ test('Einbau: Trefferseite laedt das Skript nur bei Treffer, Alle-Ergebnisse-Lin
   assert.match(s, /render 'tp-suche-umleitung', begriff: search\.terms/);
   assert.match(s, /<script src="\{\{ 'tp-suche-umleitung\.js' \| asset_url \}\}" data-ziel="\{\{ tp_sr_umleitung \| escape \}\}" defer>/);
   assert.match(lies('snippets/tp-suche-ergebnisse.liquid'), /tp_voll=1/);
+});
+
+test('Zeitpunkt: kurz nach DOMContentLoaded mit fester Obergrenze, nicht erst nach load', () => {
+  const u = umgebung('/collections/jab', '?q=jab', 'loading');
+  assert.ok(u.hoert('DOMContentLoaded'));
+  u.weiter(5000);
+  assert.deepEqual(u.aufrufe, [], 'vor DOMContentLoaded nie');
+  u.ereignis('DOMContentLoaded');
+  u.weiter(100);
+  assert.deepEqual(u.aufrufe, []);
+  u.weiter(900);
+  assert.deepEqual(u.aufrufe, ['/collections/jab'], 'spaetestens 1 s nach DOMContentLoaded, ohne load abzuwarten');
+  u.ereignis('load');
+  u.weiter(5000);
+  assert.equal(u.aufrufe.length, 1, 'nur einmal');
+});
+
+test('Zeitpunkt: kommt load frueher, folgt der Wechsel gleich danach', () => {
+  const u = umgebung('/collections/jab', '?q=jab');
+  u.ereignis('DOMContentLoaded');
+  u.weiter(50);
+  u.ereignis('load');
+  u.weiter(150);
+  assert.deepEqual(u.aufrufe, ['/collections/jab']);
+});
+
+test('Abbruch bei jeder Kundenhandlung vor dem Wechsel', () => {
+  for (const name of ['pointerdown', 'touchstart', 'keydown', 'wheel', 'scroll']) {
+    const u = umgebung('/collections/jab', '?q=jab');
+    u.ereignis('DOMContentLoaded');
+    u.weiter(200);
+    u.ereignis(name);
+    u.ereignis('load');
+    u.weiter(5000);
+    assert.deepEqual(u.aufrufe, [], name);
+  }
+});
+
+test('Adresse wird erst beim Ausloesen neu geprueft: Filter per pushState vor dem Wechsel', () => {
+  for (const spaeter of ['?q=jab&filter.p.vendor=x', '?q=jab&sort_by=price-ascending', '?q=jab&page=2', '?q=jab&tp_voll=1']) {
+    const u = umgebung('/collections/jab', '?q=jab');
+    u.ereignis('DOMContentLoaded');
+    u.weiter(200);
+    u.win.location.search = spaeter;
+    u.weiter(5000);
+    assert.deepEqual(u.aufrufe, [], spaeter);
+  }
+  const u = umgebung('/collections/jab', '?q=jab');
+  u.ereignis('DOMContentLoaded');
+  u.win.location.search = '?q=jab&utm_source=g';
+  u.weiter(5000);
+  assert.deepEqual(u.aufrufe, ['/collections/jab?utm_source=g'], 'neue Adresse zaehlt, nicht die vom Start');
+  const v = umgebung('/collections/jab', '?q=jab');
+  v.ereignis('DOMContentLoaded');
+  v.win.location.pathname = '/collections/x';
+  v.weiter(5000);
+  assert.deepEqual(v.aufrufe, [], 'anderer Pfad: nichts tun');
 });

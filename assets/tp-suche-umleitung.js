@@ -9,9 +9,19 @@
 //   greift die Weiterleitung nie.
 // - Werbe- und Messparameter (utm_*, gclid, ...) wandern mit; nur die
 //   Suchparameter bleiben zurueck.
-// - Gewechselt wird erst nach dem Laden der Seite, damit Shopifys Suchmessung
-//   (search_submitted) noch ausgeloest werden kann. Ohne JavaScript bleibt die
-//   normale Suche.
+// - Zeitpunkt: gleich nach DOMContentLoaded, spaetestens FRIST_MS danach; kommt
+//   load frueher, folgt der Wechsel kurz danach. Nicht auf load warten: auf
+//   langsamen Handys liegt es Sekunden nach der ersten sichtbaren Karte.
+// - Jede Kundenhandlung (Tippen, Taste, Scrollen, Mausrad) bricht die
+//   Weiterleitung fuer diesen Aufruf ab.
+// - Die Adresse wird erst beim Ausloesen neu geprueft: Filter und Sortierung
+//   setzen facets.js/paginated-list.js per pushState ohne Neuladen.
+// - Shopifys Suchmessung: das Ereignis search_submitted steht fertig im
+//   Seitenquelltext (Web-Pixels-Loader im head) und wird vom Pixel-Bundle
+//   veroeffentlicht, das asynchron nachlaedt. Dass es vor dem Wechsel noch
+//   ausloest, ist nicht belegt (nur Ablauf aus der aufgezeichneten Seite);
+//   darum die Frist. Nach dem Deploy in den Suchberichten pruefen.
+//   Ohne JavaScript bleibt die normale Suche.
 (function (global) {
   const SUCHPARAMETER = /^(q|type|tp_voll|page|sort_by|view|section_id|options\[.*\]|resources\[.*\])$/;
 
@@ -34,14 +44,41 @@
     return text ? ziel + (ziel.indexOf('?') === -1 ? '?' : '&') + text : ziel;
   }
 
+  const FRIST_MS = 800; // laengstens so lange nach DOMContentLoaded
+  const NACH_LOAD_MS = 100; // wenn load frueher kommt
+  const HANDLUNGEN = ['pointerdown', 'touchstart', 'keydown', 'wheel', 'scroll'];
+
   function start() {
     const skript = document.currentScript;
     const ziel = skript && skript.dataset ? skript.dataset.ziel : '';
-    const url = umleitungsUrl(ziel, global.location.search);
-    if (!url) return;
-    const los = () => global.setTimeout(() => global.location.replace(url), 300);
-    if (document.readyState === 'complete') los();
-    else global.addEventListener('load', los, { once: true });
+    if (!umleitungsUrl(ziel, global.location.search)) return;
+    const pfad = global.location.pathname;
+    const zeitgeber = [];
+    let erledigt = false;
+
+    const aufraeumen = () => {
+      erledigt = true;
+      zeitgeber.forEach((id) => global.clearTimeout(id));
+      HANDLUNGEN.forEach((name) => global.removeEventListener(name, abbrechen, true));
+    };
+    const abbrechen = () => aufraeumen();
+    const los = () => {
+      if (erledigt) return;
+      aufraeumen();
+      const url = umleitungsUrl(ziel, global.location.search);
+      if (!url || global.location.pathname !== pfad) return;
+      global.location.replace(url);
+    };
+    const plane = (ms) => zeitgeber.push(global.setTimeout(los, ms));
+    const nachDomFertig = () => {
+      plane(FRIST_MS);
+      if (document.readyState === 'complete') plane(NACH_LOAD_MS);
+      else global.addEventListener('load', () => plane(NACH_LOAD_MS), { once: true });
+    };
+
+    HANDLUNGEN.forEach((name) => global.addEventListener(name, abbrechen, { capture: true, passive: true }));
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', nachDomFertig, { once: true });
+    else nachDomFertig();
   }
 
   global.tpSucheUmleitung = { umleitungsUrl };
