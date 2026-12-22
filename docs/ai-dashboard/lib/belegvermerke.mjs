@@ -555,14 +555,17 @@ const verworfen = v => v?.vorschlag?.entscheidung === 'verworfen';
 export function stillBuchung(p, eintrag, { sammelBuchen = false } = {}) {
   if (!p || p.istMuster || p.eigenleistung || !eintrag || eintrag.status !== 'bestellt') return null;
   const lw = lieferwegVon(p, eintrag, { vorschlag: false });
-  if (!lw?.belegt || !['hersteller', 'baustelle'].includes(lw.weg)) return null;
   const { rechnung: r, versand: v } = eintrag.belegvermerke || {};
+  // Sammelrechnung mit der Kundenanschrift im Lieferschein-Block: das Lieferziel ist belegt, auch ohne Vermerk beim Bestellen.
+  const ausBlock = v?.sammelBlock?.weg === 'kunde' && sammelBuchen;
+  if (lw?.belegt ? !['hersteller', 'baustelle'].includes(lw.weg) : !ausBlock) return null;
   // Belegartuebergreifend: ein "stimmt nicht" oder ein gesperrter Vermerk (Teilmenge, Storno, Zuordnung geloest) haelt an.
   if (verworfen(r) || verworfen(v) || r?.gesperrt || v?.gesperrt) return null;
   // Versandmeldung aus einem Sammelbeleg (Lieferschein-Block): nur mit Schalter `sammelBuchen` und nur bei Lieferung an den Kunden.
   // Ohne Schalter bleibt es beim Vermerk - kein Shopify-Versand, keine Kundenmail (Auftrag 22.12.2026).
   if (v?.sammelBlock && (!sammelBuchen || v.sammelBlock.weg !== 'kunde')) return null;
-  if (v) return { art: 'versand', belegId: v.belegId, datum: v.datum, sendung: v.sendung?.nummer ? v.sendung : null, notiz: `Still abgehakt laut Beleg: Versandmeldung vom ${tagKurz(v.datum)}` };
+  // Die Sammelrechnung kommt nach der Lieferung: abhaken ohne Kundenmail (Benutzer 22.12.2026).
+  if (v) return { ...(v.sammelBlock ? { zugestellt: true } : {}), art: 'versand', belegId: v.belegId, datum: v.datum, sendung: v.sendung?.nummer ? v.sendung : null, notiz: `Still abgehakt laut Beleg: Versandmeldung vom ${tagKurz(v.datum)}` };
   if (r && r.amVersandtag === true) return { art: 'rechnung', belegId: r.belegId, datum: r.datum, sendung: null, notiz: `Still abgehakt laut Beleg: Rechnung vom ${tagKurz(r.datum)}` };
   return null;
 }

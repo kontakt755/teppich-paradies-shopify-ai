@@ -55,6 +55,8 @@ export function suchenLieferbelege({ domains = [], dienstleister = [], letzterLa
   // sicher, deshalb zusaetzlich "Muster" mit "verfuegbar"/"vorraetig". Erkannt und eingetragen werden sie
   // ohne KI (operations/lib/muster-absagen.mjs); hier geht es nur darum, dass der Belege-Lauf sie sieht.
   s.push(`in:inbox Muster ("nicht als Muster" OR "nicht mehr als Muster" OR "kein Muster" OR "nicht moeglich" OR verfuegbar OR "nicht verfugbar" OR "nicht mehr verfugbar" OR vorraetig OR vorratig) newer_than:${z} -${LABEL_AB}`);
+  // GLS meldet Direktlieferungen der Hersteller an kontakt@ (docs/ai-dashboard/lib/gls-meldung.mjs).
+  s.push(`from:(gls-pakete.de) newer_than:${z}`);
   return s.map(q => `${q} -in:sent -from:${EIGENE_DOMAIN}`);
 }
 

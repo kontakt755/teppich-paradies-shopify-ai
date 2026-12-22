@@ -46,6 +46,7 @@ import { sendungAusText } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { abAngabenAusText, saubereAngaben } from '../../docs/ai-dashboard/lib/ab-termin.mjs';
 import { saubereMasse } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 import { saubereBloecke } from '../../docs/ai-dashboard/lib/sammelbeleg.mjs';
+import { glsMeldung, istGlsMail, merkeMeldung } from '../../docs/ai-dashboard/lib/gls-meldung.mjs';
 
 export const LAEUFE_MAX = 60;
 export const GEPRUEFT_MAX = 5000;
@@ -76,7 +77,7 @@ export function leseBelege(datei) {
   if (!istObjekt(d) || d.version !== 1 || !belegeOk || !istObjekt(d.absender) || !istObjekt(d.geprueft) || !Array.isArray(d.laeufe)) {
     throw new LieferbelegFehler(`${path.basename(datei)} ist beschädigt (ungültiger Aufbau) – bitte aus der Sicherung holen`);
   }
-  return { version: 1, belege: d.belege, absender: d.absender, geprueft: d.geprueft, laeufe: d.laeufe };
+  return { version: 1, belege: d.belege, absender: d.absender, geprueft: d.geprueft, laeufe: d.laeufe, ...(istObjekt(d.gls) ? { gls: d.gls } : {}) };
 }
 
 function schreibe(datei, daten) {
@@ -218,6 +219,13 @@ export function uebernehmen(mails, { privatDir, jetzt = new Date(), lieferantenD
       const quelle = QUELLEN.includes(m.quelle) ? m.quelle : 'stichwort';
       const anhaenge = (Array.isArray(m.anhaenge) ? m.anhaenge : []).map(a => kurz(a, 160)).filter(Boolean).slice(0, 10);
       const mail = { von: m.von, betreff: m.betreff, text: m.text, anhaenge };
+      // GLS-Meldungen sind kein Beleg eines Lieferanten: eigene Ablage je Sendungsnummer (lib/gls-meldung.mjs).
+      if (istGlsMail(m.von)) {
+        const g = glsMeldung(mail);
+        if (g) { d.gls = d.gls || {}; merkeMeldung(d.gls, g, { id, datum: Number.isFinite(Date.parse(m.datum)) ? new Date(m.datum).toISOString() : jetzt.toISOString() }); }
+        merke(id, g ? `GLS-Meldung: ${g.status}` : 'GLS-Mail ohne Sendungsstand');
+        continue;
+      }
       const { art, grund } = klassifiziere(mail);
       if (!ARTEN.includes(art)) { merke(id, grund); continue; }
       // Rechnungs-Dienstleister: nur mit Kennzeichen eines Lieferanten (Kundennummer, Markenname), sonst fremde Firma.

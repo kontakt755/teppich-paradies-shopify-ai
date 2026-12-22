@@ -94,7 +94,7 @@ test('Stilles Abhaken: Sammel-Vermerk bucht nie ohne Schalter, mit Schalter nur 
   const mit = weg => (k, p) => ({ ...p.eintrag, belegvermerke: { versand: { belegId: 'b1', datum: plan.setzen[0].datum, sammelBlock: { lieferschein: '2000000002', weg } } } });
   assert.deepEqual(planeStillBuchungen({ plan, kandidaten: kand, eintragVon: mit('kunde') }), [], 'Standard: aus');
   const an = planeStillBuchungen({ plan, kandidaten: kand, eintragVon: mit('kunde'), sammelBuchen: true });
-  assert.deepEqual(an.map(b => [b.orderId, b.art]), [['9002', 'versand']]);
+  assert.deepEqual(an.map(b => [b.orderId, b.art, b.zugestellt]), [['9002', 'versand', true]], 'Rechnung kommt nach der Lieferung: ohne Kundenmail');
   assert.deepEqual(planeStillBuchungen({ plan, kandidaten: kand, eintragVon: mit('uns'), sammelBuchen: true }), []);
 });
 
