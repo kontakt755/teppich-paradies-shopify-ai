@@ -10,7 +10,7 @@ Dieses Dokument sagt, **was an welcher Datei zu tun ist und in welcher Reihenfol
 2. **Die gefährlichen Stellen haben keinen Konflikt.** Beispiel: `assets/product-form.js` läuft ohne Konflikt zusammen und ist danach ein Syntaxfehler, das Kaufformular lädt nicht mehr (mit `node --check` nachgestellt). Die Liste der stillen Brüche steht in Abschnitt 3.
 3. **Fünf eigene Kaufwege** (Paket, Rollware, Längen, Einfassung, Unterlage) verlieren die Verbindung zum Warenkorb. Der Paketrechner würde nach einem Farbwechsel die **vorige Variante** in den Korb legen. Eine kleine Ereignis-Brücke fängt das ab, sie wird vorab gebaut (Schritt V2).
 4. **Die Farbwerte wandern nicht mit dem Deploy.** `settings_data.json` ist von jedem Push ausgenommen, auch vom Wegwerf-Theme. Weil Live und Preview bei jedem Livegang die Plätze tauschen, braucht auch das **zweite** Theme die neue Datei. Der zweite Upload ist mit E8 freigegeben.
-5. **Start am 04.01. ist möglich.** Alle Entscheidungen sind gefallen, E8 bis E10 am 22.12.2026 (Abschnitt 6).
+5. **Die Vorarbeiten können am 04.01. beginnen.** E1 bis E10 sind entschieden. Offen sind E11 bis E13, sie werden erst für den Livegang gebraucht (Abschnitt 6).
 
 ## 1. Ausgangslage
 
@@ -51,36 +51,43 @@ In welcher 4.x-Version der Bildlauf am Desktop vom Fenster in `.page-wrapper` ge
 
 ## 2. Reihenfolge
 
-Jede Zeile ist ein eigener, einzeln prüfbarer Schritt. Die Testpakete T1 bis T8 stehen in Abschnitt 5.
+Jede Zeile ist ein eigener, einzeln prüfbarer Schritt. Die Testpakete T1 bis T10 stehen in Abschnitt 5.
 
 ### Vorarbeiten auf 3.5.1, 04. bis 15.01.: einzeln live, für Kunden unsichtbar
 
 | Schritt | Inhalt | Test | Rückweg |
 |---|---|---|---|
-| **V1** Werkzeug | Dreiwege-Vergleich als `npm run`-Befehl, Hersteller-Commit der Basis im Repository festhalten. Rechenweg in Abschnitt 8. Nach dem Zusammenführen `node --check` über jede JS-Datei, auch ohne Konflikt | `npm run -s pruefen` | PR zurücknehmen, kein Deploy |
+| **V1** Werkzeug | Dreiwege-Vergleich als `npm run`-Befehl, Hersteller-Commit der Basis im Repository festhalten, Liste der Hersteller-Dateien nach `qa/kern-dateien.json`. Dazu das Skript für die Farbdatei (Kasten unter K4). Rechenweg in Abschnitt 8. Am 18.01. erneut laufen lassen: Was sich seit `503c16d71` geändert hat, in Anhang A neu beschreiben. Nach dem Zusammenführen `node --check` über jede JS-Datei, auch ohne Konflikt | `npm run -s pruefen` | PR zurücknehmen, kein Deploy |
 | **V2** Ereignis-Brücke | Ein eigenes Skript mit zwei Aufgaben. **Empfangen:** wartet bei den neuen Ereignissen `event.promise` ab und sendet dann `variant:update`, `cart:update` und `discount:update` in alter Form; `filter:update` sofort. **Senden:** eine Funktion „Warenkorb geändert“ und „Schublade öffnen“, die alle fünf Kaufwege und der Zuschnitt-Abgleich nutzen. Auf 3.5.1 arbeitet sie mit den alten Ereignissen, die Empfangsseite bleibt dort aus | T2, T3, T4 | Revert-PR und Deploy |
 | **V3** Farben entkoppeln | In 16 eigenen Abschnitten das Farbschema-Feld durch ein Farbfeld ersetzen (Werte `scheme-2` → `#f5f5f5`, sonst leer); `--color-primary` und `--color-foreground-heading` selbst definieren; sechs Bausteine von `--color-border` auf eine eigene Linienfarbe umstellen | T1, Bildvergleich | Revert-PR und Deploy |
-| **V4** Testlücken schließen | (a) Prüfung, dass eigene Dateien nur auf Ereignisse hören, die jemand sendet. Heutige Tests lösen die alten Ereignisse selbst aus und bleiben deshalb nach der Umstellung grün. (b) Ausgangsbilder für den Bildvergleich, 390/768/1024/1440 px. (c) Preisliste je Warenart, JSON-LD je Seitentyp und Lighthouse-Werte als Vergleichsstand | `npm run -s pruefen` | PR zurücknehmen |
+| **V4** Testlücken schließen | (a) Prüfung, dass eigene Dateien nur auf Ereignisse hören, die jemand sendet. Heutige Tests lösen die alten Ereignisse selbst aus und bleiben deshalb nach der Umstellung grün. (b) Ausgangsbilder für den Bildvergleich, 390/768/1024/1440 px. (c) Preisliste je Warenart, JSON-LD samt Bewertungssternen je Seitentyp und Lighthouse-Werte als Vergleichsstand. (d) Feste Kaufbeispiele als Datei: Adresse, Eingaben und Soll (Variante, Menge, Zeilenpreis, Zeileneigenschaften) für alle Kaufwege aus T2 bis T4. `shop:warenkorb` kennt heute nur vier Wege und kein Vorschau-Theme, beides ergänzen. (e) Prüfung, dass jede in Vorlagen gesetzte Einstellung im Schema existiert. (f) Liste „Vorlage → Beispieladresse“ für T1. Bilder und Preise am 18.01. und nach dem Aktionsende am 01.02. neu ziehen | `npm run -s pruefen` | PR zurücknehmen |
 | **V5** Bildlauf | Ab 990 px rollt künftig `.page-wrapper` statt des Fensters. Kleine Hilfsfunktion für `tp-nach-oben`, `tp-sticky-kontakt`, `tp-sample-request`, `tp-zubehoer-produkte` | T1 | Revert-PR und Deploy |
+| **V6** Kern-Ruhe absichern | Prüfung in `pruefen` und in der PR-Validierung: Ab dem 18.01. schlägt jeder PR gegen `main` fehl, der eine Datei aus `qa/kern-dateien.json` ändert. Ausnahme nur mit Ja des Benutzers, dann am selben Tag im Zweig nachziehen. Hinweis in `AGENTS.md` und im Skill `theme-regeln` schon am 04.01. | eigener Test der Prüfung | Schalter aus |
 
-V2 bis V5 sind auf 3.5.1 wirkungsgleich und dürfen vor dem Kernwechsel live gehen. V2 greift in den Kaufweg ein: Review vor dem Merge.
+V2 bis V5 sind auf 3.5.1 wirkungsgleich und dürfen vor dem Kernwechsel live gehen. V2 greift in den Kaufweg ein: Review vor dem Merge, und live entweder **bis 06.01.** oder erst mit dem Kernwechsel, denn vom 07. bis 31.01. läuft die Winterschluss-Aktion.
+
+**Warum V6 nötig ist:** In den zwei Wochen vor dem 22.12. gab es auf `main` 457 Merges, dabei wurden 34 Kern-Dateien geändert. Ohne Sperre hält die Ruhe nicht.
 
 ### Kernwechsel, 18.01. bis 01.02.: ein Zweig, ein Wegwerf-Theme
 
 Ab dem 18.01. gilt die Kern-Ruhe (E5). Die gesperrten Dateien sind genau die aus Anhang A, dazu alle übrigen Hersteller-Dateien. Eigene `tp-`Dateien werden täglich in den Zweig gezogen. Jeder Schritt ist ein eigener Commit; Rückweg bis K4 ist immer „Commit zurücknehmen“ oder „Zweig verwerfen“, live ändert sich nichts.
 
+Das Wegwerf-Theme ist eine Kopie des Live-Themes, damit Einstellungen und App-Einbettungen dabei sind. Review je Schritt (V2, K1d, K1g), nicht einmal am Ende. Tests, die alte Kern-Zeilen suchen, werden je Schritt einzeln geklärt, nie gesammelt angepasst.
+
 | Schritt | Inhalt | Danach prüfen |
 |---|---|---|
 | **K1a** Hersteller-Stand | 172 unveränderte Dateien ersetzen, 62 neue Code-Dateien übernehmen, 3 löschen, ungenutzte CSS-Dateien `product-hotspots.css` und `layered-slideshow.css` löschen. 32 neue Sprachen weglassen, solange der Shop sie nicht anbietet | `node --check` über alle JS-Dateien; die Seite muss hier noch nicht laufen |
-| **K1b** Grundgerüst und Farben | `theme.liquid`, `scripts.liquid`, `base.css`, `theme-styles-variables`, `settings_schema.json`; Palette nach der Tabelle in Anhang C. Der frühere Schritt K2 geht hier auf: Ohne Palette ist kein Bildvergleich möglich. Farbfelder in allen Vorlagen per Skript umstellen (527 Werte in 82 Dateien, davon 355 leer, 161 `scheme-1`, 7 `scheme-2`, 1 `scheme-6`, 3 sonstige) | T1 |
+| **K1b** Grundgerüst und Farben | `theme.liquid`, `scripts.liquid`, `base.css`, `theme-styles-variables`, `settings_schema.json`; Palette nach der Tabelle in Anhang C. Der frühere Schritt K2 geht hier auf: Ohne Palette ist kein Bildvergleich möglich. Farbfelder in allen Vorlagen per Skript umstellen (527 Werte in 82 Dateien, davon 355 leer, 161 `scheme-1`, 7 `scheme-2`, 1 `scheme-6`, 3 sonstige). Ebenso `inherit_color_scheme` (293 Werte) und die `color`-Felder, die es im Ziel-Schema nicht mehr gibt (laut Gegenprüfung 386 von 488). Das Skript protokolliert jeden entfernten Wert; alles andere, was das Schema nicht kennt, ist ein Fehler beim Zusammenführen | T1 |
 | **K1c** Kopf, Menü, Fuß | vor dem Warenkorb, weil dessen Schublade aus `header-actions` ausgezogen ist | T5 |
 | **K1d** Preis und Karten | `price.liquid` behält unsere Logik; `product-card`, `card-gallery` | T2, T6 |
 | **K1e** Kategorie, Filter, Suche | `facets.js`, `paginated-list.js`, `main-collection`, `list-filter`, `search-results` | T6, T7 |
 | **K1f** Produktseite | Galerie, Variantenwahl, `product-information` | T3, T8 |
 | **K1g** Warenkorb und Kauf | `cart-products`, `cart-summary`, neue `cart-drawer.liquid`, `sticky-add-to-cart.js`, `product-form.js`; Brücke auf die neuen Ereignisse schalten | T2, T3, T4 |
-| **K1h** Vorlagen, Texte, SEO | `show_physical_stores: false` in 15 Produktvorlagen, `article.json`, Sprachdateien (Sie-Form, „Inkl. MwSt.“) | T1, T8 |
-| **KP** Deploy-Probe | Ablauf von K4 an einer Kopie des Preview-Themes durchspielen, samt Farbdatei (siehe unten) | Protokoll der Probe |
-| **K3** Abnahme | alle Pakete T1 bis T8 im Wegwerf-Theme, Bildvergleich, Theme-Check-Baseline neu, Sichtprüfung durch den Inhaber | T1 bis T8 |
+| **K1h** Vorlagen, Texte, SEO | `show_physical_stores: false` in 15 Produktvorlagen und als Standard im Schema, damit neue Vorlagen es erben; `article.json`, Sprachdateien (Sie-Form, „Inkl. MwSt.“) | T1, T8 |
+| **KP** Deploy-Probe, bis 27.01. | An einer Kopie des Preview-Themes, siehe „Probe“ unten. Ohne bestandene Probe kein K4 | Protokoll mit Prüfsummen |
+| **K3** Abnahme | alle Pakete T1 bis T10 im Wegwerf-Theme, Bildvergleich, Theme-Check-Baseline neu, Sichtprüfung durch den Inhaber | T1 bis T10 |
+
+**Entscheid am Freitag, 29.01.:** Sind K1a bis K1h, KP und K3 bis dahin nicht so weit, dass am Montag nur noch die Abnahme fehlt, gilt der Ausweichtermin.
 
 ### Livegang K4: Dienstag 02. bis Donnerstag 04.02.2027 (Ausweichtermin 09. bis 11.02.)
 
@@ -88,19 +95,38 @@ Der normale Deploy reicht hier nicht. Aus `workflow/cli.mjs` und `workflow/core.
 
 - Der Push lässt `settings_data.json` aus und löscht keine Dateien. Die Kette bricht ab, wenn auf dem Theme Dateien liegen, die es im Repository nicht mehr gibt (`PREVIEW_DIFF`), oder wenn Shopify die Einstellungsdatei beim Push selbst umschreibt (`PREVIEW_SETTINGS`).
 - `workflow:live` vergleicht die Einstellungsdatei mit dem Stand der letzten Preview-Prüfung. Wer sie danach hochlädt, scheitert an `PREVIEW_SETTINGS_DRIFT`.
+- `workflow:preview` und `workflow:live` laufen nur aus `main`. Vom Migrationszweig geht nur `workflow:scratch`, und das prüft weder die Einstellungsdatei noch die Dateigleichheit.
 
-Daraus ergibt sich diese Folge. Sie ist **abgeleitet und noch nicht erprobt**, deshalb die Probe KP:
+**Probe KP:** Deshalb die beiden Prüfungen von Hand nachstellen.
 
-1. `workflow:doctor`: Einstellungen von Live und Preview müssen gleich sein. Beide Fassungen sichern.
-2. Die fünf in K1a gelöschten Dateien vom Preview-Theme entfernen.
-3. `workflow:preview` bringt den neuen Code. Bricht es an den Einstellungen ab, ist das an dieser Stelle zu erwarten.
-4. `settings_data.json` **einmal** gezielt auf das Preview-Theme laden (Freigabe E4), Schritt protokollieren.
-5. `workflow:preview` erneut, damit der Prüfstand zur neuen Datei passt. Erst dieser Lauf zählt.
-6. `workflow:live`, danach den öffentlichen Shop ohne Preview-Parameter mit T1 bis T8 in Kurzform prüfen. 48 Stunden Kaufmessung und Fehlermeldungen beobachten.
+1. Vom Zweig per `workflow:scratch` auf die Kopie pushen, Prüfsumme von `settings_data.json` vorher und nachher vergleichen.
+2. Neue Farbdatei gezielt hochladen, **noch einmal** pushen, wieder vergleichen. Schreibt Shopify die Datei erneut um, ist Schritt 6 unten nicht erfüllbar. Dann muss vorher die Deploy-Kette angepasst werden (kritischer PR, Ja des Benutzers).
+3. Das ganze Theme holen und mit dem Zweig vergleichen (`theme:diff`). Bei Abweichungen den Zweig angleichen.
+4. Den Rückweg bis kurz vor dem Veröffentlichen durchspielen und die Zeit messen.
 
-`workflow:doctor` meldet zwischen Schritt 4 und dem Ende der Ruhezeit abweichende Einstellungen. Das ist dann richtig so und kein Grund, sie anzugleichen.
+**Farbdatei nie von Hand und nie auf Vorrat bauen.** In ihr stehen auch Lieferpause, Versandwerte und App-Einbettungen, die im Admin gepflegt werden. Ein Skript nimmt die **am selben Tag** vom Live-Theme geholte Datei und stellt nur die Farben um. Gegenprobe im selben Lauf: Außer den entfallenen und neuen Farbfeldern ist kein Wert anders. Es läuft für das Wegwerf-Theme und am Morgen von K4. Für den zweiten Upload (E8) wird die Datei des dann laufenden 4.x-Themes unverändert übernommen.
 
-**Rückweg:** Das alte Live-Theme liegt danach mit altem Code **und** alten Farben als Preview bereit und wird wieder veröffentlicht. Das geht nur, solange kein weiterer Deploy lief, daher sieben Tage kein Theme-Deploy (E5).
+**Ablauf am Tag** (abgeleitet, erst mit KP belegt):
+
+1. Migrationszweig am Morgen nach `main` mergen, nicht früher. Ab da mergt niemand sonst, bis Live durch ist. Das Deploy-Fenster schützt höchstens 60 Minuten, deshalb alle Sitzungen vorher anschreiben. `workflow:doctor`: Einstellungen von Live und Preview müssen gleich sein. Beide Fassungen sichern.
+2. Live-Theme duplizieren („Rückweg 3.5.1“, bis 31.03. behalten), damit der Rückweg auch den zweiten Upload überlebt (E12).
+3. Die fünf in K1a gelöschten Dateien vom Preview-Theme entfernen (E11).
+4. `workflow:preview` bringt den neuen Code. Bricht es an den Einstellungen ab, ist das an dieser Stelle zu erwarten.
+5. `settings_data.json` aus dem Skript **einmal** gezielt auf das Preview-Theme laden (Freigabe E4), Schritt protokollieren.
+6. `workflow:preview` erneut, damit der Prüfstand zur neuen Datei passt. Erst dieser Lauf zählt.
+7. `workflow:live`, danach den öffentlichen Shop ohne Preview-Parameter mit T1 bis T10 in Kurzform prüfen. 48 Stunden Kaufmessung und Fehlermeldungen beobachten, sieben Tage täglich Search Console, abgelehnte Artikel im Merchant Center und Conversions der Anzeigen gegen die Vorwoche.
+
+**Abbruch:** Ist das neue Theme bis 12 Uhr nicht live, wird der Merge per Revert-PR zurückgenommen. Sonst steht `main` auf 4.x, live auf 3.5.1, und keine andere Sitzung kann mehr ausrollen.
+
+`workflow:doctor` meldet zwischen Schritt 5 und dem Ende der Ruhezeit abweichende Einstellungen. Das ist dann richtig so und kein Grund, sie anzugleichen.
+
+**Rückweg nach dem Livegang:** Das alte Live-Theme liegt mit altem Code **und** alten Farben als Preview bereit. Das geht nur, solange kein weiterer Deploy lief, daher sieben Tage kein Theme-Deploy (E5).
+
+- **Auslöser, einer genügt:** Ein Kaufweg legt nichts oder das Falsche in den Korb, die Kasse ist nicht erreichbar, ein Preis ist falsch, oder 24 Stunden keine Kaufmessung bei normalem Besuch.
+- **Befehl:** Der normale Aufruf scheitert, weil es für das alte Theme keinen gültigen Prüfstand gibt. Aus dem Deploy-Worktree: `node workflow/cli.mjs live --theme-id <altes Live-Theme> --skip-preview-evidence --approve-live --approval-text "PUBLISH LIVE" --execute --p0 0 --p1 0`. Der Schalter steht im Code, wurde für diesen Zweck aber noch nicht benutzt.
+- **Wenn der Befehl hängt:** Er lässt zuerst Tests und Theme Check laufen. Am 22.12. dauerte das auf dem ausgelasteten Mac über fünf Minuten und endete mit zwei Fehlern, die nur von der Last kamen. Deshalb am Livegangstag keine anderen schweren Läufe, und als schnellster Weg veröffentlicht der Benutzer das alte Theme im Shopify-Admin (Onlineshop → Themes → Veröffentlichen).
+- **Danach sofort:** Shop prüfen, `live-theme.json` buchen, den Merge per Revert-PR zurücknehmen. Bis dahin kein Deploy, sonst kommt 4.x wieder.
+- **Wer entscheidet:** offen, E13.
 
 **Nach den sieben Tagen:** Vor dem ersten normalen Deploy braucht auch dieses zweite Theme die neue Farbdatei und das Löschen der fünf Dateien. Sonst ginge der nächste Livegang mit den Standardfarben des Herstellers online. Der zweite Upload ist dafür freigegeben (E8): vorher sichern, danach vergleichen, protokollieren.
 
@@ -158,20 +184,22 @@ Das ist die Prüfliste für K1. „U“ = unser Stand, „Z“ = Hersteller 4.5.
 
 ## 5. Testpakete
 
-Immer Desktop 1440 und Handy 390 px, bei Kopf, Raster und Kaufleiste auch 768, 989/990, 1024 und 1099/1100 px, weil dort Umschaltgrenzen liegen. Vorhandene Werkzeuge: `npm run qa` (15 Seiten), `qa:visual`, `sales:check`, `shop:warenkorb` (Meterware, Teppich nach Maß, Paket, Muster), `seo:check`, `menu:guard`, `lighthouse:messen`.
+Immer Desktop 1440 und Handy 390 px, T2 bis T4 und T8 am Handy zusätzlich in WebKit (Safari), bei Kopf, Raster und Kaufleiste auch 768, 989/990, 1024 und 1099/1100 px, weil dort Umschaltgrenzen liegen. Vorhandene Werkzeuge: `npm run qa` (15 Seiten), `qa:visual`, `sales:check`, `shop:warenkorb` (Meterware, Teppich nach Maß, Paket, Muster), `seo:check`, `menu:guard`, `lighthouse:messen`. Das letzte misst nur den Live-Shop, keine Vorschau: also am Tag vor und am Tag nach K4 messen.
 
 | Paket | Inhalt | Bestanden, wenn |
 |---|---|---|
-| **T1** Grundlauf | 15 QA-Seiten, Konsole, Überlauf, Bildvergleich, Fuß, Badges, Trennlinien, „Nach oben“ | keine neuen Konsolenfehler, Abweichungen einzeln erklärt |
+| **T1** Grundlauf | 15 QA-Seiten **und eine Beispielseite je Vorlage** (17 Produkt-, 40 Kollektions-, 30 Seitenvorlagen, die QA-Seiten decken nur einen kleinen Teil ab), Konsole, Überlauf, Bildvergleich, Fuß, Badges, Trennlinien, „Nach oben“ | keine neuen Konsolenfehler, Abweichungen einzeln erklärt |
 | **T2** Rechner und Preis | je ein festes Rechenbeispiel für Paketware, Rollware, Längenzuschnitt, Teppich nach Maß, Einfassung, Leisten; Preis auf Karte, Produktseite, Suche, Korb | Menge, Paketzahl und Endpreis auf den Cent wie vorher |
 | **T3** Varianten und Muster | Farbe wechseln, **danach** kaufen; schnell hintereinander wechseln; Muster einzeln und mit Rolle; Mustergrenze 2 bei Vinyl | Variante und Farbnummer in der Korbzeile entsprechen der Auswahl |
 | **T4** Warenkorb | alle fünf Kaufwege und Standardknopf; Schublade öffnet; Artikelzahl; Menge ändern und sofort zur Kasse; Maßteppich-Gruppe entfernen; Rabattcode gültig und ungültig; „Zurück“ | Kasse erreichbar, Zahl stimmt, Kaufmessung einmal je Kauf. Kein echter Kauf; den Klick zur Kasse mit Klarna macht nur ein Mensch |
 | **T5** Menü | Mega-Menü mit Maus und Tastatur, Esc, Kacheln, Linoleum und Kontakt, Handy-Menü, Suche im Kopf, klebender Kopf | `menu:guard` grün, jede Ebene per Tastatur erreichbar |
 | **T6** Kategorie und Karten | Filter setzen, zurück, sortieren, Endlos-Laden; Preisklassen; Kartenklick; Plaketten | Trefferzahl und Adresse passen zusammen, Karte öffnet die gezeigte Farbe |
 | **T7** Suche | Schnellsuche, Ergebnisseite, kein Treffer, Tastatur, Handy-Lupe | Trefferarten wie vorher |
-| **T8** SEO und Bedienhilfe | JSON-LD, Canonical, Titel, noindex je Seitentyp gegen den Stand aus V4; axe auf drei Produktseiten; Lighthouse | je Produktseite genau ein Product oder ProductGroup und eine BreadcrumbList; kein Preis je 0,01 m²; keine schlechteren Werte ohne Erklärung |
+| **T8** SEO und Bedienhilfe | JSON-LD, Canonical, Titel, noindex je Seitentyp gegen den Stand aus V4; axe auf drei Produktseiten; Lighthouse; Sterne in den Suchmaschinen-Daten; zehn Zielseiten aus dem Produkt-Feed mit `?variant=` | je Produktseite genau ein Product oder ProductGroup und eine BreadcrumbList; kein Preis je 0,01 m²; sichtbarer Preis gleich Feed-Preis; LCP und CLS im Median von fünf Läufen höchstens 10 % schlechter |
+| **T9** Anfragen und Messung | Formulare Kontakt, Verlegeservice und Musterberatung, Newsletter, Anruf und WhatsApp, Cookie-Banner und Widerruf, „Vertrag widerrufen“. Die vier Bausteine `tp-herkunft`, `tp-cookie-widerruf`, `tp-lead-events`, `tp-funnel-events` hängen an `theme.liquid`, die von Hand zusammengeführt wird | je Aktion genau ein Ereignis wie im Stand aus V4, ohne Einwilligung keines; Testanfrage kommt im Postfach an |
+| **T10** Apps | Bewertungen, App-Einbettungen, Chat, Zahlungshinweise | sichtbar wie vorher, keine neuen Konsolenfehler |
 
-## 6. Entscheidungen E8 bis E10
+## 6. Entscheidungen
 
 **Entschieden am 22.12.2026 (Benutzer im Chat: „alle wie empfohlen“).** Es gilt jeweils die rechte Spalte. E1 bis E7 stehen in [horizon-migration.md](horizon-migration.md).
 
@@ -181,14 +209,24 @@ Immer Desktop 1440 und Handy 390 px, bei Kopf, Raster und Kaufleiste auch 768, 9
 | **E9** | Was gilt für neue Gestaltung, vor allem den Luxus-Entwurf (PR #3363)? Er ändert `theme.liquid`, `settings_schema.json`, `tp-gestaltung` und viele Vorlagen, also dieselben Dateien. | Entweder bis Freitag 15.01. fertig und live, oder erst nach der Ruhezeit ab Mitte Februar. Nicht gleichzeitig: Sonst ist kein Vorher-Nachher-Vergleich möglich (E6). |
 | **E10** | Am Desktop liegt der Warenkorb in 4.x neben der Seite und schiebt sie zur Seite, statt sie abzudunkeln. So übernehmen? | Ja, nach Ansicht im Wegwerf-Theme. Ein Umbau zurück wäre ein neuer großer Kern-Eingriff. |
 
+**Offen, gebraucht bis zum 29.01.2027** (aus der Gegenprüfung vom 22.12.):
+
+| Nr. | Frage | Empfehlung |
+|---|---|---|
+| **E11** | Dürfen fünf nicht mehr benutzte Dateien je einmal vom Preview-Theme gelöscht werden, in K4 und vor dem ersten Deploy nach der Ruhezeit? `snippets/fonts.liquid`, `snippets/color-schemes.liquid`, `assets/product-title-truncation.js`, `assets/product-hotspots.css`, `assets/layered-slideshow.css` | Ja, mit Protokoll. Ohne das Löschen bricht der Deploy ab. |
+| **E12** | Dürfen bis 31.03. drei zusätzliche Theme-Kopien im Shop liegen: Wegwerf-Theme, Kopie für die Probe, „Rückweg 3.5.1“? | Ja. Vorher zählen, ob die Theme-Grenze des Shops reicht. |
+| **E13** | Darf die Sitzung bei einem der vier Auslöser aus Abschnitt 2 ohne Rückfrage auf das alte Theme zurückschalten und danach melden? | Ja. Jede Minute mit kaputtem Kaufweg kostet Bestellungen. |
+
 **Aus E6 und E7 abgeleitet, keine neue Frage** (alles bleibt wie heute): Schublade bleibt nicht über Seitenwechsel offen (`no-persist`), kein Ladenbestand auf Produktseiten, kein Block für Pflichthinweise, nicht vorhandene Varianten werden nicht zusätzlich durchgestrichen, Mauszeiger-Farben der Knöpfe über eigene CSS-Variablen wie bisher.
 
-**Vor dem 18.01. fertig oder zurückgestellt:** laufende Arbeit am Handy-Warenkorb (Issue #2996) und PR #3343, der `sticky-add-to-cart.js` ändert.
+**Vor dem 18.01. gemergt oder zurückgestellt:** alle offenen PRs, die Kern-Dateien ändern. Am 22.12. sind das acht: #3301, #3343, #3349, #3363, #3382, #3386, #3387, #3393. Am 15.01. neu auflisten.
 
 ## 7. Ungeprüft
 
 - Nichts wurde gerendert. Alle Aussagen kommen aus dem Quelltextvergleich; ausgeführt wurden der Dreiwege-Vergleich und `node --check` auf die vier konfliktfrei zusammengeführten JS-Dateien (drei in Ordnung, `product-form.js` nicht).
 - Die Ereignis-Brücke und die Deploy-Folge für K4 sind entworfen, nicht erprobt.
+- Parameter der neun Kern-Snippets, die eigene Bausteine aufrufen. Die Parameterliste im Kopf der Dateien ist gleich geblieben, das Verhalten wurde nicht verglichen.
+- Ein neuer Aufwand in Tagen. Die 11 bis 15 Tage aus dem alten Plan galten für Ziel 4.1.3 und ohne V5, V6 und KP. Nach K1b neu schätzen.
 - Ob Shopify alte Felder (`color_scheme`, `color`) in Vorlagen beim Hochladen ablehnt oder still streicht. Streicht es sie, schlägt `PREVIEW_DIFF` an.
 - Ob die Farbwerte im Live-Theme mit der Datei im Repository übereinstimmen. Vor K1b vom Live-Theme holen.
 - Ob das ausgelagerte CSS je Seite geladen wird. Am 22.12. lud der Shop auf drei Seiten dieselbe Gesamtdatei.
@@ -282,7 +320,7 @@ Zeilenangaben beziehen sich auf `503c16d71` und können sich bis Januar verschie
 | blocks/_product-list-button.liquid (K0) | 44-px-Trefferfläche über `link--<id>` | Stilwert `link` heißt `button-unstyled`; neue Farboptionen | Eingriff neu einsetzen mit Selektor `button-unstyled--{{ block.id }}` | mittel (still) |
 | blocks/_search-input.liquid (K2) | Suchtypen inkl. Seiten/Artikel; Löschknopf 44 px; Platz im Feld | Farbschema entfällt, eigener Eingabestil, logische Ränder | Hersteller-Stand, unsere `type`-Werte und 44-px-Regeln neu einsetzen (`padding-inline-end`) | niedrig |
 | blocks/_hotspot-product.liquid (K1) | Kaufskripte außerhalb der Produktseite laden | quick-add immer gerendert, auch ausverkauft (hidden) | Hersteller-Stand; Abschnitt wird in keiner Vorlage genutzt. Skriptzeilen nur, falls er je genutzt wird | niedrig |
-| sections/product-list.liquid (K3) | „Passend dazu“ nach Warenkorbinhalt, je Linie ein Dekor, nur Angebote/Vorlage, leer ausblenden, Nachladen bei `cart:update` | Farbschema → Farbe, `product_view_context`, Stilwert `button-unstyled` | Von Hand: unsere Logik behalten, Kopf/Schema/Presets vom Hersteller; Ereignis umstellen (Fallen 2) | hoch |
+| sections/product-list.liquid (K3; Schema: Hersteller **plus** unsere `tp_`-Einstellungen) | „Passend dazu“ nach Warenkorbinhalt, je Linie ein Dekor, nur Angebote/Vorlage, leer ausblenden, Nachladen bei `cart:update` | Farbschema → Farbe, `product_view_context`, Stilwert `button-unstyled` | Von Hand: unsere Logik behalten, Kopf/Schema/Presets vom Hersteller; Ereignis umstellen (Fallen 2) | hoch |
 | sections/search-results.liquid (K2) | Trefferarten getrennt, feste Ziele/Themen, ehrlicher Leerzustand, kein Katalog-Dump | Nur Farbe, `collection-wrapper-styles`, `product_view_context: 'search'` | Unser Stand; beide Konfliktstellen vereinen (`card_index` UND `product_view_context`) | niedrig |
 | sections/search-header.liquid (K0) | h1, Suchbegriff statt zweitem Suchfeld, Containerbreite | Farbe statt Farbschema, Optionsnamen | Läuft zusammen | niedrig |
 | sections/main-collection.liquid (K2) | Preisangabe, Größengruppen, Restrollen ohne Kettel-Karte, Musterkasten im Raster, Sprunglink, ItemList, Rasterbreite | Alles in `<collection-component>` eingerückt; Farbe; `product_view_context` | Von Hand: unser Inhalt in die neue Hülle, Kopf und Schema vom Hersteller | mittel |
@@ -339,7 +377,7 @@ Zeilenangaben beziehen sich auf `503c16d71` und können sich bis Januar verschie
 | layout/theme.liquid | Hostsperre, Favicon, FAQ-Daten, sechs eigene Kopf-Bausteine, Brotkrumen, „Zuletzt angesehen“, Skripte am Ende, `tabindex` | Hülle `.page-wrapper`, Schubladen außerhalb, Kopfhöhe nur bei Bedarf gemessen, `color-palette`; 4 Konflikte | Von Hand auf Hersteller-Stand; `main`/`footer` des Herstellers behalten und unsere drei Einbauten dort hineinsetzen (Falle 8) | hoch |
 | layout/password.liquid | Keine | `fonts`/`color-schemes` weg, `color-palette`, `view-transition-opt-in` | Hersteller-Stand | niedrig |
 | config/settings_schema.json | Sieben eigene Gruppen („TP …“, 46 Felder), Standard Schnellkauf-Knöpfe aus | 12 Felder weg, 31 neue; keine Namenskollision | Konfliktfrei; Hersteller-Stand plus unsere Gruppen | niedrig |
-| config/settings_data.json | Unsere Werte, sieben Schemata | `color_palette` statt Schemata | Von Hand nach Tabelle in Anhang C; Datei wird beim Deploy NICHT übertragen (Falle 2) | hoch |
+| config/settings_data.json | Unsere Werte, sieben Schemata | `color_palette` statt Schemata | Per Skript aus der tagesaktuellen Live-Datei, Farben nach Anhang C; Datei wird beim Deploy NICHT übertragen (Falle 2) | hoch |
 | locales/de.json | 905 eigene Schlüssel, 34 umformulierte (Sie-Form, „Inkl. MwSt.“) | 33 neue, 10 geänderte, 1 weg; 3 Konflikte | Unsere Texte plus neue Schlüssel; neue auf Sie/„MwSt.“ prüfen (Falle 9) | mittel |
 | locales/de.schema.json | Nur Kopfkommentar | 62 neu, 38 weg | Hersteller-Stand; eigene Sektionen nutzen `t:settings.color_scheme` nur bis zur Umstellung | niedrig |
 | locales/en.default.json | Eigene Texte (Größenhilfe, Produktberatung, Rollenhinweise, Steuerhinweis) | Neue Schlüssel | Konfliktfrei | niedrig |
