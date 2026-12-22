@@ -166,6 +166,105 @@ export async function ergaenzeAgreements(proxy, orders, { warten } = {}) {
 }
 
 /**
+ * Herkunft von Webbestellungen (customerJourneySummary). Eigene Abfrage statt Feld in ORDERS_QUERY: fehlt der Zugriff
+ * oder kennt die API das Feld nicht, darf der Bestellexport nicht ausfallen. Abgefragt wird nur, was gespeichert
+ * werden darf - keine Landing-/Referrer-Adressen, keine Klick-IDs, keine Suchbegriffe.
+ */
+export const ORDER_HERKUNFT_QUERY = `
+query OpsOrderHerkunft($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    ... on Order {
+      id
+      customerJourneySummary {
+        ready
+        firstVisit { source utmParameters { medium campaign } }
+        lastVisit { source utmParameters { medium campaign } }
+      }
+    }
+  }
+}`;
+
+export const HERKUNFT_JE_ABRUF = 25;
+
+const HERKUNFT_KANAELE = new Map(Object.entries({
+  direct: ['direct'],
+  google: ['google', 'google.com', 'google.de'],
+  bing: ['bing', 'bing.com'],
+  duckduckgo: ['duckduckgo', 'duckduckgo.com'],
+  ecosia: ['ecosia', 'ecosia.org'],
+  facebook: ['facebook', 'facebook.com', 'm.facebook.com', 'l.facebook.com', 'fb'],
+  instagram: ['instagram', 'instagram.com', 'l.instagram.com', 'ig'],
+  pinterest: ['pinterest', 'pinterest.com', 'pinterest.de'],
+  tiktok: ['tiktok', 'tiktok.com'],
+  youtube: ['youtube', 'youtube.com'],
+  chatgpt: ['chatgpt', 'chatgpt.com'],
+  newsletter: ['newsletter', 'email', 'e-mail'],
+}).flatMap(([kanal, werte]) => werte.map(w => [w, kanal])));
+
+const HERKUNFT_MEDIEN = new Set(['cpc', 'organic', 'email', 'social', 'paid_social', 'referral', 'display', 'offline', 'product_sync']);
+
+/** Freitext von Shopify -> Kanal aus fester Liste. Der Rohwert verlaesst diese Funktion nie. */
+function herkunftKanal(wert) {
+  if (typeof wert !== 'string' || !wert.trim()) return null;
+  let text = wert.trim().toLowerCase();
+  if (/^https?:\/\//.test(text)) {
+    try { text = new URL(text).hostname; } catch { return 'sonstige'; }
+  }
+  return HERKUNFT_KANAELE.get(text.replace(/^www\./, '')) ?? 'sonstige';
+}
+
+function herkunftBesuch(besuch) {
+  if (!besuch) return null;
+  const medium = String(besuch.utmParameters?.medium ?? '').trim().toLowerCase();
+  const kampagne = String(besuch.utmParameters?.campaign ?? '').trim();
+  return {
+    quelle: herkunftKanal(besuch.source),
+    medium: !medium ? null : HERKUNFT_MEDIEN.has(medium) ? medium : 'sonstige',
+    // 6-15 Stellen: Kampagnen-IDs passen, lange Klick- oder Anzeigenkennungen nicht.
+    kampagneId: /^\d{6,15}$/.test(kampagne) ? kampagne : null,
+  };
+}
+
+/**
+ * Baut das gespeicherte Feld `herkunft`; nur erlaubte Werte, nichts wird durchgereicht.
+ * status: `fehlt` = Shopify kennt keinen Besuchsverlauf, `nicht_bereit` = Shopify rechnet noch,
+ * `bereit` = fertig (ein Besuch kann trotzdem null sein), `nicht_abgefragt` = keine verwertbare Antwort.
+ */
+export function normalisiereHerkunft(summary) {
+  if (summary === null) return { status: 'fehlt' };
+  if (summary?.ready === false) return { status: 'nicht_bereit' };
+  if (summary?.ready !== true) return { status: 'nicht_abgefragt' };
+  return { status: 'bereit', ersterBesuch: herkunftBesuch(summary.firstVisit), letzterBesuch: herkunftBesuch(summary.lastVisit) };
+}
+
+/**
+ * Haengt `herkunft` an Webbestellungen (sourceName `web`); andere Bestellungen bekommen kein Feld. Wirft nie:
+ * bei fehlendem Zugriff, Schemafehler oder Sammelmodus bleibt der Rest auf `nicht_abgefragt`.
+ * @returns {Promise<{abgefragt:number, fehler:string|null}>}
+ */
+export async function ergaenzeHerkunft(proxy, orders, { warten } = {}) {
+  const ziel = orders.filter(o => o?.id && o.sourceName === 'web');
+  for (const o of ziel) o.herkunft = { status: 'nicht_abgefragt' };
+  let abgefragt = 0;
+  try {
+    for (let i = 0; i < ziel.length; i += HERKUNFT_JE_ABRUF) {
+      await wartenBeiThrottle(proxy, warten ? { warten } : undefined);
+      const teil = ziel.slice(i, i + HERKUNFT_JE_ABRUF);
+      const daten = await proxy.execute(ORDER_HERKUNFT_QUERY, { ids: teil.map(o => o.id) });
+      if (daten === null) break; // Sammelmodus ohne Zugang
+      const jeId = new Map((daten?.nodes ?? []).filter(n => n?.id).map(n => [n.id, n.customerJourneySummary]));
+      for (const o of teil) {
+        o.herkunft = normalisiereHerkunft(jeId.get(o.id));
+        if (o.herkunft.status !== 'nicht_abgefragt') abgefragt += 1;
+      }
+    }
+    return { abgefragt, fehler: null };
+  } catch (e) {
+    return { abgefragt, fehler: String(e?.message || e) };
+  }
+}
+
+/**
  * Rollenbreiten des Teppichbodens hinter einem Teppich nach Mass (service.einfass_basis). Die Variante des
  * Kettelteppichs ist nur mit EINER Rolle verknuepft (meist 400 cm); gibt es die Farbe auch in 500 cm, muss die
  * Bestellung den passenden Artikel nehmen (Amara #1284, 440 × 440 cm). Ein Produkt je Abruf: 100 Varianten mit
@@ -529,7 +628,9 @@ export async function fetchOrdersRelevant(proxy, { tageFenster = STANDARD_TAGE_F
   const r = await paginiereOrders(proxy, query, { first, warten, fehlerPraefix: 'fetchOrdersRelevant' });
   // Nachbestellungen fuer die Packstation; ein Fehler hier haelt den Abgleich nicht auf.
   const agreements = r.gesammelt ? { abgefragt: 0, fehler: null } : await ergaenzeAgreements(proxy, r.orders, { warten });
-  return { ...r, query, agreements };
+  // Herkunft ist Beiwerk fuer Auswertungen; auch sie haelt den Abgleich nie auf.
+  const herkunft = r.gesammelt ? { abgefragt: 0, fehler: null } : await ergaenzeHerkunft(proxy, r.orders, { warten });
+  return { ...r, query, agreements, herkunft };
 }
 
 function alsMetafeld(orderId, key, wert) {
