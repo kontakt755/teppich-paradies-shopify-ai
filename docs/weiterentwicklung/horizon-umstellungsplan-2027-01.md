@@ -9,8 +9,8 @@ Dieses Dokument sagt, **was an welcher Datei zu tun ist und in welcher Reihenfol
 1. **115 Kern-Dateien** sind bei uns verändert (dazu 50 Sprachdateien). 71 davon ergeben beim Zusammenführen Textkonflikte, dazu 10 Sprachdateien.
 2. **Die gefährlichen Stellen haben keinen Konflikt.** Beispiel: `assets/product-form.js` läuft ohne Konflikt zusammen und ist danach ein Syntaxfehler, das Kaufformular lädt nicht mehr (mit `node --check` nachgestellt). Die Liste der stillen Brüche steht in Abschnitt 3.
 3. **Fünf eigene Kaufwege** (Paket, Rollware, Längen, Einfassung, Unterlage) verlieren die Verbindung zum Warenkorb. Der Paketrechner würde nach einem Farbwechsel die **vorige Variante** in den Korb legen. Eine kleine Ereignis-Brücke fängt das ab, sie wird vorab gebaut (Schritt V2).
-4. **Die Farbwerte wandern nicht mit dem Deploy.** `settings_data.json` ist von jedem Push ausgenommen, auch vom Wegwerf-Theme. Weil Live und Preview bei jedem Livegang die Plätze tauschen, braucht auch das **zweite** Theme die neue Datei. Entscheidung E4 erlaubt bisher nur einen Upload (offene Entscheidung E8).
-5. **Start am 04.01. ist möglich.** Vor dem 18.01. müssen nur E8 bis E10 beantwortet sein (Abschnitt 6).
+4. **Die Farbwerte wandern nicht mit dem Deploy.** `settings_data.json` ist von jedem Push ausgenommen, auch vom Wegwerf-Theme. Weil Live und Preview bei jedem Livegang die Plätze tauschen, braucht auch das **zweite** Theme die neue Datei. Der zweite Upload ist mit E8 freigegeben.
+5. **Start am 04.01. ist möglich.** Alle Entscheidungen sind gefallen, E8 bis E10 am 22.12.2026 (Abschnitt 6).
 
 ## 1. Ausgangslage
 
@@ -102,7 +102,7 @@ Daraus ergibt sich diese Folge. Sie ist **abgeleitet und noch nicht erprobt**, d
 
 **Rückweg:** Das alte Live-Theme liegt danach mit altem Code **und** alten Farben als Preview bereit und wird wieder veröffentlicht. Das geht nur, solange kein weiterer Deploy lief, daher sieben Tage kein Theme-Deploy (E5).
 
-**Nach den sieben Tagen:** Vor dem ersten normalen Deploy braucht auch dieses zweite Theme die neue Farbdatei und das Löschen der fünf Dateien. Sonst ginge der nächste Livegang mit den Standardfarben des Herstellers online (Entscheidung E8).
+**Nach den sieben Tagen:** Vor dem ersten normalen Deploy braucht auch dieses zweite Theme die neue Farbdatei und das Löschen der fünf Dateien. Sonst ginge der nächste Livegang mit den Standardfarben des Herstellers online. Der zweite Upload ist dafür freigegeben (E8): vorher sichern, danach vergleichen, protokollieren.
 
 ### Nacharbeiten, ab Mitte Februar
 
@@ -171,13 +171,13 @@ Immer Desktop 1440 und Handy 390 px, bei Kopf, Raster und Kaufleiste auch 768, 9
 | **T7** Suche | Schnellsuche, Ergebnisseite, kein Treffer, Tastatur, Handy-Lupe | Trefferarten wie vorher |
 | **T8** SEO und Bedienhilfe | JSON-LD, Canonical, Titel, noindex je Seitentyp gegen den Stand aus V4; axe auf drei Produktseiten; Lighthouse | je Produktseite genau ein Product oder ProductGroup und eine BreadcrumbList; kein Preis je 0,01 m²; keine schlechteren Werte ohne Erklärung |
 
-## 6. Offene Entscheidungen für den Inhaber
+## 6. Entscheidungen E8 bis E10
 
-E1 bis E7 sind entschieden. Neu dazu kommen drei. Alle drei werden **vor dem 18.01.2027** gebraucht, für den Start am 04.01. keine.
+**Entschieden am 22.12.2026 (Benutzer im Chat: „alle wie empfohlen“).** Es gilt jeweils die rechte Spalte. E1 bis E7 stehen in [horizon-migration.md](horizon-migration.md).
 
-| Nr. | Frage | Empfehlung |
+| Nr. | Frage | Entschieden |
 |---|---|---|
-| **E8** | Darf `settings_data.json` ein **zweites** Mal gezielt hochgeladen werden, und zwar nach den sieben Ruhetagen auf das dann alte Theme? E4 erlaubt nur einen Upload. | Ja. Ohne ihn zeigt der erste normale Deploy danach falsche Farben. Vorher sichern, danach vergleichen, wie bei E4. |
+| **E8** | Darf `settings_data.json` ein **zweites** Mal gezielt hochgeladen werden, und zwar nach den sieben Ruhetagen auf das dann alte Theme? E4 erlaubt nur einen Upload. | Ja, einmalig. Ohne ihn zeigt der erste normale Deploy danach falsche Farben. Vorher sichern, danach vergleichen, wie bei E4. |
 | **E9** | Was gilt für neue Gestaltung, vor allem den Luxus-Entwurf (PR #3363)? Er ändert `theme.liquid`, `settings_schema.json`, `tp-gestaltung` und viele Vorlagen, also dieselben Dateien. | Entweder bis Freitag 15.01. fertig und live, oder erst nach der Ruhezeit ab Mitte Februar. Nicht gleichzeitig: Sonst ist kein Vorher-Nachher-Vergleich möglich (E6). |
 | **E10** | Am Desktop liegt der Warenkorb in 4.x neben der Seite und schiebt sie zur Seite, statt sie abzudunkeln. So übernehmen? | Ja, nach Ansicht im Wegwerf-Theme. Ein Umbau zurück wäre ein neuer großer Kern-Eingriff. |
 
