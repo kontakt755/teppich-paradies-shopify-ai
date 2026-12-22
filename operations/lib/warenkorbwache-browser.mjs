@@ -350,7 +350,16 @@ const FAHRER = { meterware, massteppich, paket, muster };
 
 /** Leert den Warenkorb der Seite; Rueckgabe: true, wenn er danach leer ist (die Antwort ist der neue Korb). */
 export async function leereKorb(page) {
-  try { return (await seitenAbruf(page, '/cart/clear.js', 'POST'))?.item_count === 0; } catch { return false; }
+  for (let versuch = 0; versuch < 2; versuch++) {
+    try {
+      return (await seitenAbruf(page, '/cart/clear.js', 'POST'))?.item_count === 0;
+    } catch (e) {
+      // Nach der Zugabe wechselt die Musterseite zum Warenkorb und bricht den Abruf ab: in der neuen Seite wiederholen.
+      if (e instanceof NichtPruefbar) return false;
+      await page.waitForLoadState('domcontentloaded', { timeout: 10_000 }).catch(() => {});
+    }
+  }
+  return false;
 }
 
 /**
