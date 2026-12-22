@@ -22,9 +22,17 @@ test('Ab 13 Farben: elf Felder, Rest per Klasse ausgeblendet, Fenster ueber die 
   assert.match(block, /if forloop\.index > 11 %\} ist-mehr\{% elsif forloop\.index == 11 %\} ist-elf/);
   // Gewaehlte Farbe aus dem Rest rueckt an Platz elf, statt unsichtbar zu sein.
   assert.match(block, /\.ist-mehr:not\(:has\(input:checked\)\)/);
-  assert.match(block, /:has\(> \.ist-mehr input:checked\) > \.ist-elf \{ display: none; \}/);
+  assert.match(block, /\[data-tp-reihe-kurz\] :has\(> \.ist-mehr input:checked\) > \.ist-elf,/);
   assert.match(block, /aria-label="Alle \{\{ color_option\.values\.size \}\} Farben mit Namen zeigen"/);
   assert.match(block, /on:click="#tp-fa-dialog-\{\{ color_picker_id \}\}\/showDialog"/);
+});
+
+test('Arbeitet das Fenster nicht, stehen alle Farben in der Reihe', () => {
+  // Jede Ausblendung haengt am Attribut, das nur mit laufendem Skript gesetzt bleibt.
+  assert.match(block, /\[data-tp-reihe-kurz\] \.ist-mehr:not/);
+  assert.doesNotMatch(block, /color_picker_id \}\} \.ist-mehr/);
+  assert.match(block, /:not\(\[data-tp-reihe-kurz\]\) \.tp-farbreihe__mehr \{ display: none; \}/);
+  assert.match(block, /if \(!wirt\.hasAttribute\('data-tp-fa-aktiv'\)\) wirt\.removeAttribute\('data-tp-reihe-kurz'\)/);
 });
 
 test('Kein Farbfeld kleiner als 44 px und Bezeichnung bleibt fuer Vorleseprogramme erhalten', () => {

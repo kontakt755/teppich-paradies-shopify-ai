@@ -346,8 +346,9 @@
       overflow: hidden;
       clip-path: inset(50%);
     }
-    .color-swatch-picker-{{ color_picker_id }} .ist-mehr:not(:has(input:checked)),
-    .color-swatch-picker-{{ color_picker_id }} :has(> .ist-mehr input:checked) > .ist-elf { display: none; }
+    .color-swatch-picker-{{ color_picker_id }}[data-tp-reihe-kurz] .ist-mehr:not(:has(input:checked)),
+    .color-swatch-picker-{{ color_picker_id }}[data-tp-reihe-kurz] :has(> .ist-mehr input:checked) > .ist-elf,
+    .color-swatch-picker-{{ color_picker_id }}:not([data-tp-reihe-kurz]) .tp-farbreihe__mehr { display: none; }
     .color-swatch-picker-{{ color_picker_id }} .tp-farbreihe__mehr {
       display: flex;
       flex-direction: column;
@@ -402,6 +403,23 @@
               document.querySelectorAll('tp-farbauswahl').forEach(function (fa) {
                 if ((fa.dataset.host || '').toLowerCase() === wirt.localName) fa.hidden = true;
               });
+            }, 4000);
+          });
+        })();
+      </script>
+    {%- endif -%}
+    {%- comment -%}
+      Farbreihe ab 13 Farben: gekuerzt nur, solange das Fenster mit allen Farben arbeitet.
+      Meldet es sich nicht (Skriptausfall, kein JavaScript), stehen alle Farben in der Reihe.
+    {%- endcomment -%}
+    {%- if tp_cs_fenster -%}
+      <script>
+        (function () {
+          var wirt = document.currentScript.parentElement;
+          wirt.setAttribute('data-tp-reihe-kurz', '');
+          window.addEventListener('load', function () {
+            setTimeout(function () {
+              if (!wirt.hasAttribute('data-tp-fa-aktiv')) wirt.removeAttribute('data-tp-reihe-kurz');
             }, 4000);
           });
         })();
