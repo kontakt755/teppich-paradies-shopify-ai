@@ -41,7 +41,7 @@ function istMuster(li) {
   return typ === 'Musterservice' || (v.sku || '').startsWith('TP-MUSTER-');
 }
 
-const themeEvents = ['tp_farbe_gewaehlt', 'tp_masse_eingegeben', 'tp_muster_cta_klick', 'tp_muster_lager_ansicht', 'tp_muster_im_warenkorb',
+const themeEvents = ['tp_farbe_gewaehlt', 'tp_masse_eingegeben', 'tp_muster_cta_klick', 'tp_muster_im_warenkorb',
   'tp_in_den_warenkorb_konfiguriert', 'tp_lead_call', 'tp_lead_whatsapp', 'tp_lead_mail', 'tp_lead_form_submit',
   'tp_beratung_ja', 'tp_beratung_nein', 'tp_masspruefung_ja', 'tp_verlegung_angefragt', 'tp_newsletter_anmeldung_erfolg',
   'tp_ratgeber_cta_klick', 'tp_lead_form_open', 'tp_preisklasse_klick', 'tp_warenkorb_ansicht', 'tp_kasse_klick',
