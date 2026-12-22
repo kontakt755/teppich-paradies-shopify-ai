@@ -318,6 +318,35 @@ def andere_iban(text):
     return False
 
 
+def iso_tag(wert):
+    try:
+        return wert if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(wert or "")) and date.fromisoformat(wert) else None
+    except ValueError:
+        return None
+
+
+def lastschrift_ungeklaert(e, b, nummer, iban, belege, buchungen, lieferanten):
+    """Benutzer 22.12.2026: Rechnung mit Lastschrift-Vermerk ueberweisen, nur mit trotzLastschrift.auszugAb je Rechnung.
+    @returns None, wenn der Auszug bis dahin reicht und jede Buchung an den Lieferanten seit `seit` (sonst Rechnungsdatum)
+    genau den darin genannten anderen Rechnungen entspricht; sonst der Grund."""
+    tl = e.get("trotzLastschrift") if e else None
+    ab = iso_tag(tl.get("auszugAb")) if isinstance(tl, dict) else None
+    if not ab:
+        return ""
+    if not any(x["datum"] >= ab for x in buchungen):
+        return f", Kontoauszug reicht nicht bis {ab}"
+    seit = iso_tag(tl.get("seit")) or b["datum"] or ""
+    name = (lieferanten.get(b["schluessel"]) or {}).get("name")
+    for x in buchungen:
+        if x["betrag"] >= 0 or x["datum"] < seit or not (nur_zeichen(iban) in x["ibans"] or gleicher_name(x["name"], name)):
+            continue
+        genannt = {nur_zeichen(o["nummer"]): o["brutto"] for o in belege
+                   if o["schluessel"] == b["schluessel"] and o["nummer"] and nur_zeichen(o["nummer"]) != nur_zeichen(nummer) and nummer_im(x["text"], o["nummer"])}
+        if not genannt or any(v is None for v in genannt.values()) or sum(cent(v) for v in genannt.values()) != cent(-x["betrag"]):
+            return f", Abbuchung vom {x['datum']} nicht eindeutig: erst klären"
+    return None
+
+
 def datei_pruefen(name, xml, *, lieferanten, belege, buchungen, andere, heute=None, entschieden=None):
     """@returns (fehler, hinweise) als Listen von Saetzen.
     entschieden: zahlungen/entschieden.json (Inhaber 11.12.2026) ersetzt nur Skonto und eine im PDF fehlende IBAN."""
@@ -377,14 +406,11 @@ def datei_pruefen(name, xml, *, lieferanten, belege, buchungen, andere, heute=No
         if (nur_zeichen(z["iban"]) not in nur_zeichen(text) or b["brutto"] is None) and b.get("pfad"):
             text += " " + ocr_text(b["pfad"])
         if re.search(r"lastschrift|eingezogen|abgebucht|abbuchen|bankeinzug|mandat|<(?:ram:)?TypeCode>\s*59\s*</", text, re.I):
-            # Benutzer 22.12.2026: je Rechnung erlaubt (trotzLastschrift.auszugAb), wenn der Auszug bis dahin reicht.
-            # Eine Abbuchung mit Nummer oder Betrag findet die Doppelzahlungspruefung unten.
-            tl = e.get("trotzLastschrift") if e else None
-            ab = str(tl.get("auszugAb") or "") if isinstance(tl, dict) else ""
-            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", ab) and any(x["datum"] >= ab for x in buchungen):
-                hinweise.append(f"{wer}: Lastschrift-Vermerk, laut Entscheidung überweisen (Kontoauszug ab {ab} ohne Abbuchung)")
+            grund = lastschrift_ungeklaert(e, b, nummer, z["iban"], belege, buchungen, lieferanten)
+            if grund is None:
+                hinweise.append(f"{wer}: Lastschrift-Vermerk, laut Entscheidung überweisen (Kontoauszug zeigt keine Abbuchung)")
             else:
-                fehler.append(f"{wer}: Rechnung nennt Lastschrift oder Einzug")
+                fehler.append(f"{wer}: Rechnung nennt Lastschrift oder Einzug{grund}")
         if nur_zeichen(z["iban"]) not in nur_zeichen(text):
             if e and not b.get("xml") and not andere_iban(text):
                 hinweise.append(f"{wer}: IBAN steht nicht auf der Rechnung, vom Inhaber entschieden (entschieden.json)")

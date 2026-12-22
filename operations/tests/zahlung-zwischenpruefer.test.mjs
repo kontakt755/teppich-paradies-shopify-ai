@@ -94,5 +94,7 @@ test('Lastschrift-Vermerk: Zwischenpruefer laesst ihn nur mit Entscheidung und f
   assert.equal(passt(einzug({ buchungen: [buchung('2026-12-29')] })), true, 'ohne Entscheidung');
   assert.equal(passt(einzug({ entschieden: eintrag, buchungen: [buchung('2026-12-16')] })), true, 'Auszug zu alt');
   assert.deepEqual(einzug({ entschieden: eintrag, buchungen: [buchung('2026-12-29')] }), []);
+  assert.equal(passt(einzug({ entschieden: eintrag, buchungen: [buchung('2026-12-29'), buchung('2026-12-20', -900, 'Muster BV', 'Sammeleinzug')] })), true, 'ungeklaerte Abbuchung');
+  assert.equal(passt(einzug({ entschieden: { '260007406.pdf': { ...eintrag['260007406.pdf'], trotzLastschrift: { auszugAb: '2026-02-31' } } }, buchungen: [buchung('2026-12-29')] })), true, 'kein echter Tag');
   assert.ok(einzug({ entschieden: eintrag, buchungen: [buchung('2026-12-29'), buchung('2026-12-20', -433.3, 'Muster BV', 'RE 260007406')] }).some(x => /schon bezahlt/.test(x)));
 });

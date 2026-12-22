@@ -139,7 +139,7 @@ export function rechnungPruefen(xml, { iban, entscheidung = null }, pdfText = ()
   // Ohne Empfaengerkonto in der XML (z. B. Hauptlieferant B): dann muss es im PDF derselben Rechnung stehen.
   const ibanBelegt = ibans.length ? ibans.includes(iban) : nurZeichen(pdfText()).includes(iban);
   if (!ibanBelegt) return unklar('IBAN aus der Konfiguration steht nicht als Empfängerkonto auf der Rechnung');
-  return { ...kopf, status: 'ok', entschieden: Boolean(ent), ...(einzug ? { trotzLastschrift: entscheidung.trotzLastschrift.auszugAb } : {}) };
+  return { ...kopf, status: 'ok', entschieden: Boolean(ent), ...(einzug ? { trotzLastschrift: { auszugAb: entscheidung.trotzLastschrift.auszugAb, seit: echterIsoTag(entscheidung.trotzLastschrift.seit) ? entscheidung.trotzLastschrift.seit : null } } : {}) };
 }
 
 /**
@@ -602,15 +602,22 @@ export function auswaehlen({ belege, fremde = [], erledigt = {}, entschieden = {
     // Benutzer 19.11.2026: jede offene Rechnung im Freitagslauf ihrer Woche zahlen, nicht auf Fristen warten.
     if (!buchungen || auszugGesperrt) return { ...z, status: 'unklar', grund: 'ohne lesbaren, lückenlosen Kontoauszug nicht in die Datei' };
     // Rechnung mit Lastschrift-Vermerk (Benutzer 22.12.2026): nur ueberweisen, wenn der Auszug bis zum genannten Tag reicht
-    // und es keine Abbuchung des Lieferanten ohne bekannte Rechnungsnummer gibt (koennte ein Sammeleinzug sein).
+    // und jede Buchung an den Lieferanten seit `seit` (sonst Rechnungsdatum) genau den darin genannten anderen Rechnungen
+    // entspricht. Alles andere koennte ein Sammeleinzug sein, der diese Rechnung enthaelt.
     if (z.trotzLastschrift) {
       const warten = grund => ({ ...z, status: 'lastschrift', grund });
-      if (!buchungen.some(x => x.datum >= z.trotzLastschrift)) return warten(`Lastschrift: überweisen erst, wenn der Kontoauszug ab ${z.trotzLastschrift} keine Abbuchung zeigt`);
+      if (!buchungen.some(x => x.datum >= z.trotzLastschrift.auszugAb)) return warten(`Lastschrift: überweisen erst, wenn der Kontoauszug ab ${z.trotzLastschrift.auszugAb} keine Abbuchung zeigt`);
       const l = konfig.lieferanten[z.schluessel];
-      const fremd = buchungen.find(x => x.betrag < 0 && (!z.datum || x.datum >= z.datum)
+      const seit = z.trotzLastschrift.seit || z.datum;
+      const erklaert = (x) => {
+        const genannt = new Map(geprueft.filter(p => p.schluessel === z.schluessel && p.nummer && p.nummer !== z.nummer && nummerIm(x.zweck, p.nummer)).map(p => [p.nummer, p]));
+        const summe = f => [...genannt.values()].reduce((n, p) => n + cent(f(p) ?? NaN), 0);
+        return genannt.size > 0 && [summe(p => p.brutto), summe(p => p.skonto?.zahlbetrag ?? p.brutto)].includes(cent(-x.betrag));
+      };
+      const fremd = buchungen.find(x => x.betrag < 0 && (!seit || x.datum >= seit)
         && ((x.iban && x.iban === l?.iban) || namePasst(x.name, { anbieter: l?.name, anbieterSchluessel: z.schluessel }))
-        && !geprueft.some(p => p.schluessel === z.schluessel && p.nummer && nummerIm(x.zweck, p.nummer)));
-      if (fremd) return warten(`Abbuchung vom ${fremd.datum} ohne bekannte Rechnungsnummer: erst klären, ob sie diese Rechnung enthält`);
+        && !erklaert(x));
+      if (fremd) return warten(`Abbuchung vom ${fremd.datum} nicht eindeutig: erst klären, ob sie diese Rechnung enthält`);
     }
     const vonInhaber = z.entschieden ? 'vom Inhaber entschieden, ' : '';
     if (r.skonto && r.skonto.bis >= heute) {
