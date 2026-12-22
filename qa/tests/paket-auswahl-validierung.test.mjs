@@ -129,13 +129,36 @@ test('"1,5" und "1.5" verhalten sich identisch', async () => {
   }
 });
 
-test('leer/0/-1 bleiben der bewusste Ein-Paket-Ruhezustand', async () => {
-  for (const raw of [null, '', '0', '-1']) {
+test('leeres Feld bleibt der bewusste Ein-Paket-Ruhezustand', async () => {
+  for (const raw of [null, '']) {
     const result = await packageCase(raw);
     assert.equal(result.requests.length, 1, `raw=${raw}`);
     assert.equal(result.requests[0].body.quantity, 1, `raw=${raw}`);
     assert.equal(result.isError, false, `raw=${raw}`);
   }
+});
+
+// Funktionstest 17.12.: 0 und negative Werte wurden stumm geleert und kauften
+// ein Paket. Jetzt wie unlesbare Eingabe: Meldung, Feld markiert, kein Kauf.
+test('0 und negative Flaeche werden abgelehnt, kein Cart-Request', async () => {
+  for (const raw of ['0', '-1', '-5', '0,00', '-2,5']) {
+    for (const blur of [true, false]) {
+      const result = await packageCase(raw, { blur });
+      assert.equal(result.requests.length, 0, `raw=${raw} blur=${blur}`);
+      assert.equal(result.isError, true, `raw=${raw} blur=${blur}`);
+      assert.equal(result.ariaInvalid, 'true', `raw=${raw} blur=${blur}`);
+      assert.match(result.errorMessage, /nicht gelesen werden/, `raw=${raw}`);
+      assert.equal(result.normalizedInput, raw, 'Eingabe bleibt stehen statt still geleert');
+    }
+  }
+});
+
+test('nach 0 ist die korrigierte Flaeche wieder kaufbar', async () => {
+  const corrected = await packageCase('0', { correction: '20' });
+  assert.equal(corrected.invalidBeforeCorrection, 'true');
+  assert.equal(corrected.requests.length, 1);
+  assert.equal(corrected.requests[0].body.quantity, 11);
+  assert.equal(corrected.ariaInvalid, null);
 });
 
 test('TP-001: "1.234,56" wird vollständig interpretiert statt am ersten Punkt abgeschnitten', async () => {
