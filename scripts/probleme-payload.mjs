@@ -24,14 +24,15 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const FREIGABE_STATUS = 'freigegeben';
-// Ein Ziel-Artikel zaehlt nur, wenn er selbst diesen Status traegt - siehe
-// CONTENT_MODEL.md Abschnitt 3: freigegeben und veroeffentlicht oeffnen
-// ratgeber-payload.mjs, alle anderen Status sperren dort ebenfalls.
-const ERLAUBTE_STATUS_ARTIKEL = ['freigegeben', 'veroeffentlicht'];
+// Ein Ziel-Artikel zaehlt nur, wenn er im Shop steht oder dorthin darf - siehe
+// CONTENT_MODEL.md Abschnitt 3. 'ueberarbeiten' folgt auf 'veroeffentlicht': Der
+// Artikel ist weiter erreichbar, nur die neue Textfassung wartet auf Freigabe
+// (die sperrt ratgeber-payload.mjs). Das Ziel ist also keine Sackgasse.
+const ERLAUBTE_STATUS_ARTIKEL = ['freigegeben', 'veroeffentlicht', 'ueberarbeiten'];
 const ERLAUBTE_BELAG = ['Teppichboden', 'Teppich', 'Vinyl', 'PVC'];
 
-// Sammelt die Handles aller Ratgeber-Artikel, die selbst freigegeben oder
-// veroeffentlicht sind - nur die zaehlen als echtes Ziel fuer ein Problem.
+// Sammelt die Handles aller Ratgeber-Artikel, die selbst freigegeben,
+// veroeffentlicht oder in Ueberarbeitung sind - nur die zaehlen als echtes Ziel fuer ein Problem.
 // ratgeberOrdner: z. B. content/ratgeber, darunter je Bereich ein Unterordner.
 export function ladeFreigegebeneArtikelHandles(ratgeberOrdner) {
   const handles = new Set();

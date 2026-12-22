@@ -16,7 +16,7 @@
     "Welche Nutzungsklasse für Wohnzimmer und Flur?",
     "Wo finde ich die Nutzungsklasse?"
   ],
-  "status": "fachpruefung",
+  "status": "ueberarbeiten",
   "verwandte": [
     "schlinge-oder-velours",
     "welcher-teppichboden-fuer-welchen-raum",
@@ -47,7 +47,7 @@
     "description": "Nutzungsklasse bei Teppichboden einfach erklärt: Was die zwei Ziffern bedeuten, welche Klasse für Wohnraum und Flur passt und wo Sie sie finden."
   },
   "metafields": {
-    "kurzantwort": "Die Nutzungsklasse hat zwei Ziffern: Die erste steht für den Bereich (2 Wohnen, 3 gewerblich, 4 industriell), die zweite für die Beanspruchung (1 mäßig bis 4 sehr stark). Für stark genutzte Wohnräume gelten 22+ oder 23 als passend. Die Klasse steht in den technischen Daten des Produkts.",
+    "kurzantwort": "Die Nutzungsklasse hat zwei Ziffern: Die erste steht für den Bereich (2 Wohnen, 3 gewerblich), die zweite für die Beanspruchung (1 mäßig bis 3 stark). Für stark genutzte Wohnräume gelten 22+ oder 23 als passend. Die Klasse steht in den technischen Daten des Produkts.",
     "art": "Kaufberatung",
     "dauer": "",
     "schwierigkeit": "",

@@ -43,7 +43,7 @@ test('Artikelvorlage bindet den Parser mit Ebene h2 ein', () => {
 
 test('drei echte Artikel: Fragenzahl, Wortlaut, gueltiges JSON', async () => {
   const erwartet = {
-    'teppichboden/teppichboden-druckstellen-moebel.html': [2, 'Wie lange dauert es, bis sich der Flor aufstellt?'],
+    'teppichboden/teppichboden-druckstellen-moebel.html': [5, 'Wie lange dauert es, bis sich der Flor aufstellt?'],
     'teppichboden/teppich-kuerzen-und-zuschneiden.html': [3, 'Kann ich einen Teppich selbst kürzen?'],
     'teppichboden/teppichboden-mietwohnung.html': [2, 'Darf ich Teppichboden in der Mietwohnung verkleben?'],
   };

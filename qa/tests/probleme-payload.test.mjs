@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { baueEingabe, ladeFreigegebeneArtikelHandles, ladeProbleme, pruefeFreigabe } from '../../scripts/probleme-payload.mjs';
 
@@ -63,6 +64,19 @@ test('ladeFreigegebeneArtikelHandles liest ueber alle Bereichsordner und nur fre
   const handles = ladeFreigegebeneArtikelHandles(ratgeberOrdner);
   assert.ok(handles.has('teppichboden-pflegen-und-flecken-entfernen'));
   assert.ok(handles.has('rollenbreite-und-bahnen-planen'));
+});
+
+test('ladeFreigegebeneArtikelHandles: ueberarbeiten zaehlt als Ziel (steht im Shop), entwurf und fachpruefung nicht', () => {
+  const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-probleme-'));
+  try {
+    fs.mkdirSync(path.join(ordner, 'bereich'));
+    for (const status of ['ueberarbeiten', 'entwurf', 'fachpruefung', 'weiterleiten']) {
+      fs.writeFileSync(path.join(ordner, 'bereich', `${status}.json`), JSON.stringify({ handle: status, status }));
+    }
+    assert.deepEqual([...ladeFreigegebeneArtikelHandles(ordner)], ['ueberarbeiten']);
+  } finally {
+    fs.rmSync(ordner, { recursive: true, force: true });
+  }
 });
 
 test('ladeFreigegebeneArtikelHandles liefert ein leeres Set fuer einen nicht existierenden Ordner', () => {
