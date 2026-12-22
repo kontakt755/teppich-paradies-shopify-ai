@@ -21,6 +21,12 @@
   blogs[...].articles liefert ohne Paginierung hoechstens 50 Artikel je Blog;
   deshalb paginate by 250 (groesster Blog am 22.12.2026: 31).
 
+  Ablauf (Gegenpruefung 22.12.2026, Serverzeit): EIN Durchlauf je Blog, nicht
+  je Thema - das Snippet laeuft auf jeder Artikelseite. Jeder Artikel wird zu
+  einem Satz mit Sortierschluessel (1, Stelle des Themas, laufende Nummer);
+  danach sortieren und die Seitenzahl einsetzen. Reihenfolge wie zuvor:
+  Thema, dann Blog, dann Artikel im Blog.
+
   @param {string} modus - 'karten' oder 'folge'
   @param {string} [ersatzbilder] - Handles mit Komma, je Handle assets/tp-magazin-<handle>.jpg
   @param {string} [aufmacher] - Handles mit Komma, die als grosse Karte erscheinen; der erste wird der grosse Aufmacher
@@ -37,89 +43,87 @@
   assign hf_ersatz = ersatzbilder | replace: ' ', '' | prepend: ',' | append: ','
   assign hf_gross = aufmacher | replace: ' ', '' | prepend: ',' | append: ','
   assign hf_gross_erster = aufmacher | replace: ' ', '' | split: ',' | first
-  assign hf_nr = 0
-  assign hf_themen = 0
-  assign hf_erster = ''
-  assign hf_chips = ''
-  assign hf_auf = ''
-  assign hf_folge = ''
+  assign hf_lauf = 0
+  assign hf_roh = ''
 -%}
-{%- capture hf_toc -%}
-  {%- for hf_gruppe in hf_gruppen -%}
-    {%- assign hf_anzeige = hf_namen[forloop.index0] -%}
-    {%- assign hf_zahl = 0 -%}
-    {%- capture hf_zeilen -%}
-      {%- for hf_handle in hf_blogs -%}
-        {%- paginate blogs[hf_handle].articles by 250 -%}
-        {%- for a in blogs[hf_handle].articles -%}
-          {%- liquid
-            assign slug = a.handle | split: '/' | last
-            assign probe = ',' | append: slug | append: ','
-            assign g = 'Weitere Themen'
-            if a.tags contains 'Auswahl & Kaufberatung'
-              if hf_raum contains probe
-                assign g = 'Räume & Wohnen'
-              elsif hf_handle == 'ratgeber-teppichboden'
-                assign g = 'Teppichboden wählen'
-              else
-                assign g = 'Vinyl, Laminat & Parkett'
-              endif
-            elsif a.tags contains 'Planen & Messen'
-              assign g = 'Planen & Messen'
-            elsif a.tags contains 'Vorbereiten'
-              assign g = 'Vorbereiten'
-            elsif a.tags contains 'Verlegen'
-              assign g = 'Verlegen'
-            elsif a.tags contains 'Abschluss & Leisten'
-              assign g = 'Ketteln & Zuschneiden'
-            elsif a.tags contains 'Pflege'
-              assign g = 'Pflege'
-            elsif a.tags contains 'Fehler vermeiden'
-              assign g = 'Fehler vermeiden'
-            endif
-            if hf_verlegen contains probe
-              assign g = 'Verlegen'
-            elsif slug == 'vinylboden-im-bad'
-              assign g = 'Vinyl, Laminat & Parkett'
-            elsif slug == 'sauberlauf-richtig-auslegen-und-pflegen'
-              assign g = 'Pflege'
-            endif
-          -%}
-          {%- if g == hf_gruppe -%}
-            {%- liquid
-              assign hf_nr = hf_nr | plus: 1
-              assign hf_zahl = hf_zahl | plus: 1
-              if hf_erster == blank
-                assign hf_erster = a.url
-              endif
-              assign hf_klein = ''
-              assign hf_bild = ''
-              assign hf_alt = ''
-              if a.image
-                assign hf_klein = a.image | image_url: width: 240, height: 180, crop: 'center'
-                assign hf_bild = a.image | image_url: width: 1600
-                assign hf_alt = a.image.alt
-              elsif hf_ersatz contains probe
-                assign hf_datei = 'tp-magazin-' | append: slug | append: '.jpg'
-                assign hf_klein = hf_datei | asset_img_url: '240x180', crop: 'center'
-                assign hf_bild = hf_datei | asset_url
-              endif
-            -%}
-            {%- if modus == 'folge' -%}
-              {%- capture hf_satz -%}{{ a.url }}¦{{ a.title | escape }}¦{{ hf_anzeige | escape }}¦{{ hf_klein }}§{%- endcapture -%}
-              {%- assign hf_folge = hf_folge | append: hf_satz -%}
-            {%- else -%}
-              {%- liquid
-                assign hf_kurzantwort = a.metafields.ratgeber.kurzantwort.value | strip_html | strip
-                assign hf_min = a.content | strip_html | split: ' ' | size | plus: 100 | divided_by: 200 | at_least: 1
-                assign kurz = a.title | split: ':' | first
-                if slug contains 'ketteln'
-                  assign kurz = a.title
-                endif
-              -%}
+{%- comment -%}
+  1. Saetze sammeln. gi = Stelle des Themas in hf_gruppen:
+  0 Teppichboden waehlen, 1 Raeume & Wohnen, 2 Vinyl, Laminat & Parkett,
+  3 Planen & Messen, 4 Vorbereiten, 5 Verlegen, 6 Ketteln & Zuschneiden,
+  7 Pflege, 8 Fehler vermeiden, 9 Weitere Themen.
+  Felder je Satz, getrennt durch <!--hf:f-->: Schluessel, dann bei 'folge' der
+  fertige Eintrag, bei 'karten' Adresse, Kennzeichen grosser Aufmacher,
+  Aufmacher-Karte (oder leer), Verzeichniszeile. [[hf-nr]] = Seitenzahl.
+{%- endcomment -%}
+{%- for hf_handle in hf_blogs -%}
+  {%- paginate blogs[hf_handle].articles by 250 -%}
+  {%- for a in blogs[hf_handle].articles -%}
+    {%- liquid
+      assign slug = a.handle | split: '/' | last
+      assign probe = ',' | append: slug | append: ','
+      assign gi = 9
+      if a.tags contains 'Auswahl & Kaufberatung'
+        if hf_raum contains probe
+          assign gi = 1
+        elsif hf_handle == 'ratgeber-teppichboden'
+          assign gi = 0
+        else
+          assign gi = 2
+        endif
+      elsif a.tags contains 'Planen & Messen'
+        assign gi = 3
+      elsif a.tags contains 'Vorbereiten'
+        assign gi = 4
+      elsif a.tags contains 'Verlegen'
+        assign gi = 5
+      elsif a.tags contains 'Abschluss & Leisten'
+        assign gi = 6
+      elsif a.tags contains 'Pflege'
+        assign gi = 7
+      elsif a.tags contains 'Fehler vermeiden'
+        assign gi = 8
+      endif
+      if hf_verlegen contains probe
+        assign gi = 5
+      elsif slug == 'vinylboden-im-bad'
+        assign gi = 2
+      elsif slug == 'sauberlauf-richtig-auslegen-und-pflegen'
+        assign gi = 7
+      endif
+      assign g = hf_gruppen[gi]
+      assign hf_anzeige = hf_namen[gi]
+      assign hf_lauf = hf_lauf | plus: 1
+      assign hf_schluessel = gi | times: 10000 | plus: hf_lauf | plus: 100000
+      assign hf_klein = ''
+      assign hf_bild = ''
+      assign hf_alt = ''
+      if a.image
+        assign hf_klein = a.image | image_url: width: 240, height: 180, crop: 'center'
+        assign hf_bild = a.image | image_url: width: 1600
+        assign hf_alt = a.image.alt
+      elsif hf_ersatz contains probe
+        assign hf_datei = 'tp-magazin-' | append: slug | append: '.jpg'
+        assign hf_klein = hf_datei | asset_img_url: '240x180', crop: 'center'
+        assign hf_bild = hf_datei | asset_url
+      endif
+    -%}
+    {%- if modus == 'folge' -%}
+      {%- capture hf_satz -%}{{ hf_schluessel }}<!--hf:f-->{{ a.url }}¦{{ a.title | escape }}¦{{ hf_anzeige | escape }}¦{{ hf_klein }}§<!--hf-->{%- endcapture -%}
+    {%- else -%}
+      {%- liquid
+        assign hf_kurzantwort = a.metafields.ratgeber.kurzantwort.value | strip_html | strip
+        assign hf_min = a.content | strip_html | split: ' ' | size | plus: 100 | divided_by: 200 | at_least: 1
+        assign kurz = a.title | split: ':' | first
+        if slug contains 'ketteln'
+          assign kurz = a.title
+        endif
+        assign hf_karte = ''
+        assign hf_vorn = 0
+      -%}
+      {%- capture hf_zeile -%}
               <li class="tp-mg__eintrag" data-text="{{ a.title | append: ' ' | append: g | append: ' ' | append: hf_kurzantwort | escape }}">
                 <a class="tp-mg__zeile{% if hf_klein == blank %} tp-mg__zeile--ohne{% endif %}" href="{{ a.url }}" data-mag-url data-thema="{{ hf_anzeige | escape }}" data-min="{{ hf_min }}"{% if hf_bild != blank %} data-bild="{{ hf_bild }}" data-alt="{{ hf_alt | escape }}"{% endif %}>
-                  <span class="tp-mg__nr"><span class="visually-hidden">Seite </span>{{ hf_nr }}</span>
+                  <span class="tp-mg__nr"><span class="visually-hidden">Seite </span>[[hf-nr]]</span>
                   <span class="tp-mg__inhalt">
                     <span class="tp-mg__name" data-titel="{{ a.title | escape }}">{{ kurz | escape }}</span>
                     <span class="tp-mg__meta">{{ hf_min }} Min. Lesezeit</span>
@@ -129,8 +133,10 @@
                   {%- endif -%}
                 </a>
               </li>
-              {%- if hf_gross contains probe -%}
-                {%- capture hf_karte -%}
+      {%- endcapture -%}
+      {%- if hf_gross contains probe -%}
+        {%- if slug == hf_gross_erster -%}{%- assign hf_vorn = 1 -%}{%- endif -%}
+        {%- capture hf_karte -%}
                   <li class="tp-mg__auf">
                     <a class="tp-mg__auflink" href="{{ a.url }}" data-heft-seite>
                       {%- if a.image -%}
@@ -139,31 +145,55 @@
                         <img class="tp-mg__aufbild" src="{{ hf_bild }}" alt="" loading="lazy" decoding="async" width="1600" height="900">
                       {%- endif -%}
                       <span class="tp-mg__auftext">
-                        <span class="tp-mg__dach">{{ hf_anzeige | escape }} · Seite {{ hf_nr }}</span>
+                        <span class="tp-mg__dach">{{ hf_anzeige | escape }} · Seite [[hf-nr]]</span>
                         <span class="tp-mg__auftitel">{{ a.title | escape }}</span>
                         {%- if hf_kurzantwort != blank -%}<span class="tp-mg__aufkurz">{{ hf_kurzantwort | truncate: 170 | escape }}</span>{%- endif -%}
                         <span class="tp-mg__meta">{{ hf_min }} Min. Lesezeit</span>
                       </span>
                     </a>
                   </li>
-                {%- endcapture -%}
-                {%- if slug == hf_gross_erster -%}
-                  {%- assign hf_auf = hf_auf | prepend: hf_karte -%}
-                {%- else -%}
-                  {%- assign hf_auf = hf_auf | append: hf_karte -%}
-                {%- endif -%}
-              {%- endif -%}
-            {%- endif -%}
-          {%- endif -%}
-        {%- endfor -%}
-        {%- endpaginate -%}
-      {%- endfor -%}
-    {%- endcapture -%}
-    {%- if hf_zahl > 0 and modus != 'folge' -%}
-      {%- assign hf_themen = hf_themen | plus: 1 -%}
-      {%- assign hf_id = hf_gruppe | handleize | prepend: 'thema-' -%}
-      {%- capture hf_chip -%}<li><a href="#{{ hf_id }}">{{ hf_anzeige | escape }}</a></li>{%- endcapture -%}
-      {%- assign hf_chips = hf_chips | append: hf_chip -%}
+        {%- endcapture -%}
+      {%- endif -%}
+      {%- capture hf_satz -%}{{ hf_schluessel }}<!--hf:f-->{{ a.url }}<!--hf:f-->{{ hf_vorn }}<!--hf:f-->{{ hf_karte }}<!--hf:f-->{{ hf_zeile }}<!--hf-->{%- endcapture -%}
+    {%- endif -%}
+    {%- assign hf_roh = hf_roh | append: hf_satz -%}
+  {%- endfor -%}
+  {%- endpaginate -%}
+{%- endfor -%}
+{%- comment -%}
+  2. Sortieren (Thema, dann Reihenfolge des Durchlaufs) und durchnummerieren.
+  Der Schlusssatz Z sortiert ans Ende und schliesst das letzte Thema ab.
+{%- endcomment -%}
+{%- liquid
+  assign hf_saetze = hf_roh | append: 'Z' | split: '<!--hf-->' | sort
+  assign hf_nr = 0
+  assign hf_themen = 0
+  assign hf_zahl = 0
+  assign hf_gi = ''
+  assign hf_erster = ''
+  assign hf_chips = ''
+  assign hf_auf = ''
+  assign hf_folge = ''
+  assign hf_toc = ''
+  assign hf_zeilen = ''
+-%}
+{%- for hf_satz in hf_saetze -%}
+  {%- assign hf_feld = hf_satz | split: '<!--hf:f-->' -%}
+  {%- if modus == 'folge' -%}
+    {%- if hf_satz != 'Z' -%}{%- assign hf_folge = hf_folge | append: hf_feld[1] -%}{%- endif -%}
+    {%- continue -%}
+  {%- endif -%}
+  {%- assign hf_gi_neu = hf_satz | slice: 1, 1 -%}
+  {%- if hf_zahl > 0 and hf_gi_neu != hf_gi -%}
+    {%- liquid
+      assign hf_stelle = hf_gi | plus: 0
+      assign hf_anzeige = hf_namen[hf_stelle]
+      assign hf_themen = hf_themen | plus: 1
+      assign hf_id = hf_gruppen[hf_stelle] | handleize | prepend: 'thema-'
+    -%}
+    {%- capture hf_chip -%}<li><a href="#{{ hf_id }}">{{ hf_anzeige | escape }}</a></li>{%- endcapture -%}
+    {%- assign hf_chips = hf_chips | append: hf_chip -%}
+    {%- capture hf_thema -%}
       <section class="tp-mg__gruppe" id="{{ hf_id }}">
         <div class="tp-mg__rubrik">
           <h3 class="tp-mg__rubriktitel">{{ hf_anzeige | escape }}</h3>
@@ -171,9 +201,33 @@
         </div>
         <ul class="tp-mg__liste">{{ hf_zeilen }}</ul>
       </section>
-    {%- endif -%}
-  {%- endfor -%}
-{%- endcapture -%}
+    {%- endcapture -%}
+    {%- liquid
+      assign hf_toc = hf_toc | append: hf_thema
+      assign hf_zeilen = ''
+      assign hf_zahl = 0
+    -%}
+  {%- endif -%}
+  {%- if hf_satz == 'Z' -%}{%- break -%}{%- endif -%}
+  {%- liquid
+    assign hf_gi = hf_gi_neu
+    assign hf_nr = hf_nr | plus: 1
+    assign hf_zahl = hf_zahl | plus: 1
+    if hf_erster == blank
+      assign hf_erster = hf_feld[1]
+    endif
+    assign hf_zeile = hf_feld[4] | replace: '[[hf-nr]]', hf_nr
+    assign hf_zeilen = hf_zeilen | append: hf_zeile
+    if hf_feld[3] != blank
+      assign hf_karte = hf_feld[3] | replace: '[[hf-nr]]', hf_nr
+      if hf_feld[2] == '1'
+        assign hf_auf = hf_auf | prepend: hf_karte
+      else
+        assign hf_auf = hf_auf | append: hf_karte
+      endif
+    endif
+  -%}
+{%- endfor -%}
 {%- if modus == 'folge' -%}
   {{- hf_folge -}}
 {%- else -%}

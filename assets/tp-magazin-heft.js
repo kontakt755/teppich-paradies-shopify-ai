@@ -1,6 +1,7 @@
 /* Ratgeber-Magazin: Suche im Verzeichnis und das Heft zum Blaettern.
    Seite 0 ist der Inhalt, Seite 1..n entspricht den Nummern im Verzeichnis.
    Der Text einer Seite wird erst beim Aufschlagen von der Artikelseite geholt.
+   Jede Heftseite traegt die echte Artikeladresse und meldet tp_ratgeber_heft_seite.
    Ohne dieses Skript bleibt die Uebersicht eine Seite mit echten Links. */
 (() => {
   /* --- Suche: reine Funktionen (qa/tests/ratgeber-magazin.test.mjs) --- */
@@ -23,7 +24,25 @@
   const punkte = (titel, woerter) => woerter.reduce((s, g) => s + (hat(' ' + norm(titel), g) ? 10 : 0), 0);
   /* Shop-Suche mit dem eingegebenen Begriff (Enter oder "keine Treffer") */
   const shopsuche = (basis, eingabe) => basis + (basis.includes('?') ? '&' : '?') + 'type=article%2Cpage%2Cproduct&q=' + encodeURIComponent(String(eingabe || '').trim());
-  if (typeof window !== 'undefined') window.tpMagazinSuche = { norm, suchwoerter, trifft, punkte, shopsuche };
+  /* Verlauf des Hefts, reine Logik ueber history/location (Test mit einer Attrappe):
+     je Heftseite ein Eintrag mit der echten Artikeladresse, der Inhalt bleibt ein Anker der Uebersicht.
+     tiefe = Schritte zurueck bis vor das Heft. */
+  const verlauf = (h, ort, pfade, heim) => ({
+    setze(n) {
+      const st = h.state;
+      h.pushState({ heft: true, tiefe: st && st.heft ? st.tiefe + 1 : 1 }, '', n > 0 ? pfade[n - 1] : heim + '#heft');
+    },
+    /* -1 = kein Hefteintrag (Heft zu), 0 = Inhalt, sonst die Seitenzahl laut Adresse */
+    seite() { return h.state && h.state.heft ? pfade.indexOf(ort.pathname) + 1 : -1; },
+    /* zurueck vor das Heft; false = es gibt keinen Hefteintrag */
+    raus() {
+      const st = h.state;
+      if (!(st && st.heft)) return false;
+      h.go(-(st.tiefe || 1));
+      return true;
+    },
+  });
+  if (typeof window !== 'undefined') window.tpMagazinSuche = { norm, suchwoerter, trifft, punkte, shopsuche, verlauf };
   if (typeof document === 'undefined') return;
 
   const start = () => {
@@ -31,7 +50,14 @@
   if (window.tpMagazinHeftEnde) window.tpMagazinHeftEnde();
   const ab = new AbortController();
   const signal = ab.signal;
-  window.tpMagazinHeftEnde = () => { ab.abort(); document.querySelectorAll('dialog.tp-heft').forEach((d) => { if (d.open) d.close(); d.remove(); }); document.documentElement.style.overflow = ''; };
+  /* Adresse der Uebersicht ohne Anker: dorthin gehoert der Inhalt des Hefts */
+  const heim = location.pathname + location.search;
+  window.tpMagazinHeftEnde = () => {
+    ab.abort();
+    document.querySelectorAll('dialog.tp-heft').forEach((d) => { if (d.open) d.close(); d.remove(); });
+    document.documentElement.style.overflow = '';
+    if (history.state && history.state.heft) history.replaceState(null, '', heim);
+  };
   const toc = document.querySelector('.tp-mg__toc');
   if (!toc) return;
   const links = [...toc.querySelectorAll('[data-mag-url]')];
@@ -43,8 +69,30 @@
     if (text) e.textContent = text;
     return e;
   };
-  const nummer = (pfad) => links.findIndex((a) => a.pathname === pfad) + 1;
+  const pfade = links.map((a) => a.pathname);
+  const lauf = verlauf(history, location, pfade, heim);
+  const nummer = (pfad) => pfade.indexOf(pfad) + 1;
   const slug = (a) => a.pathname.split('/').pop();
+
+  /* Messung wie snippets/tp-lead-events.liquid: Shopify.analytics.publish filtert der Pixel selbst nach
+     Einwilligung; in den dataLayer nur mit Analyse-Einwilligung (Customer Privacy API, ohne API kein Eintrag). */
+  const melden = (name, daten) => {
+    const d = { page: location.pathname, ...daten };
+    try { if (localStorage.getItem('tpIntern') === '1') d.intern = '1'; } catch (e) { /* ohne Speicher keine Kennung */ }
+    try { window.Shopify?.analytics?.publish?.(name, d); } catch (e) { /* Messung haelt das Heft nie auf */ }
+    const eintragen = () => {
+      try {
+        const p = window.Shopify.customerPrivacy;
+        if (!(p && typeof p.analyticsProcessingAllowed === 'function' && p.analyticsProcessingAllowed())) return;
+        window.dataLayer = window.dataLayer || [];
+        window.dataLayer.push({ event: name, ...d });
+      } catch (e) { /* ohne Einwilligungs-API kein Eintrag */ }
+    };
+    try {
+      if (window.Shopify?.customerPrivacy) eintragen();
+      else window.Shopify?.loadFeatures?.([{ name: 'consent-tracking-api', version: '0.1' }], (fehler) => { if (!fehler) eintragen(); });
+    } catch (e) { /* siehe oben */ }
+  };
 
   /* Suche auf der Uebersicht: sofort filtern, Enter fuehrt zur Shop-Suche */
   const form = document.querySelector('[data-mag-suche]');
@@ -167,6 +215,8 @@
     if (teil > 0) kopf.append(el('p', 'tp-heft__untertitel', ganz.slice(teil + 2)));
     s.append(kopf);
     const rumpf = el('div', 'tp-heft__rumpf');
+    /* Klicks auf CTA-Links zaehlen wie auf der Artikelseite (tp_ratgeber_cta_klick), ort: heft */
+    rumpf.dataset.tpRgOrt = 'heft';
     rumpf.append(el('p', 'tp-heft__laedt', 'Seite wird aufgeschlagen …'));
     s.append(rumpf);
     const url = link.getAttribute('href');
@@ -210,10 +260,19 @@
         passend.forEach((c) => {
           const a = el('a', '', (c.querySelector('.tp-rg-cta__titel') || c).textContent.trim());
           a.href = c.getAttribute('href');
+          a.dataset.tpRgCta = c.closest('[data-tp-rg-cta]')?.dataset.tpRgCta || '';
           kasten.append(a);
         });
         rumpf.append(kasten);
       }
+      /* Echter Link zur Artikelseite: dort stehen Kaufbox, Produkte und Rechner (Wortlaut vorlaeufig) */
+      const ganz = el('p', 'tp-heft__ganz');
+      const zurSeite = el('a', '', 'Ganzen Beitrag öffnen');
+      zurSeite.href = url;
+      zurSeite.dataset.heftGanz = '';
+      zurSeite.dataset.tpRgCta = 'beitrag';
+      ganz.append(zurSeite);
+      rumpf.append(ganz);
       const telefon = toc.closest('[data-telefon]')?.dataset.telefon;
       if (telefon) {
         const hilfe = el('p', 'tp-heft__hilfe', 'Noch eine Frage? Rufen Sie uns an: ');
@@ -246,20 +305,25 @@
       speicher.delete(url);
       const a = el('a', '', 'Beitrag als eigene Seite öffnen');
       a.href = url;
+      a.dataset.heftGanz = '';
       rumpf.replaceChildren(el('p', '', 'Der Beitrag ließ sich gerade nicht laden.'), a);
     });
     return blatt;
   };
 
-  const zeige = (ziel) => {
+  /* ausVerlauf: die Adresse steht schon (Zurueck/Vorwaerts), dann kommt kein neuer Eintrag dazu */
+  const zeige = (ziel, ausVerlauf) => {
     const neu = Math.max(0, Math.min(N, ziel));
+    /* Am Rand gibt es nichts zu blaettern: kein doppelter Eintrag im Verlauf */
+    if (!ausVerlauf && neu === n && lauf.seite() === neu && buehne.firstChild) return;
     const vor = neu >= n;
     const seite = el('div', 'tp-heft__seite ' + (vor ? 'tp-heft__seite--vor' : 'tp-heft__seite--zurueck'));
     seite.append(neu === 0 ? inhalt() : beitrag(neu));
     buehne.replaceChildren(seite);
     n = neu;
-    /* Adresse mit dem Handle, nicht mit der Nummer: die verschiebt sich mit jedem neuen Artikel */
-    history.replaceState(history.state, '', n ? '#heft/' + slug(links[n - 1]) : '#heft');
+    /* Echte Artikeladresse statt Anker der Uebersicht: geteilte Links und Neuladen fuehren auf die Artikelseite */
+    if (!ausVerlauf) lauf.setze(n);
+    if (n) melden('tp_ratgeber_heft_seite', { ziel: pfade[n - 1], seite: n });
     stand.textContent = n === 0 ? 'Inhalt · ' + N + ' Beiträge' : 'Seite ' + n + ' von ' + N;
     balken.style.width = (n / N) * 100 + '%';
     heft.querySelector('.tp-heft__leiste [data-h="zurueck"]').disabled = n === 0;
@@ -272,20 +336,29 @@
     if (heft.open) heft.close();
     document.documentElement.style.overflow = '';
   };
-  const auf = (i) => {
-    if (!heft.open) {
-      history.pushState({ heft: true }, '', '#heft');
-      heft.showModal(); /* native Fokusfalle, Escape loest "cancel" aus, Fokus kehrt beim Schliessen zurueck */
-      document.documentElement.style.overflow = 'hidden';
-    }
-    zeige(i);
+  const oeffnen = () => {
+    if (heft.open) return;
+    heft.showModal(); /* native Fokusfalle, Escape loest "cancel" aus, Fokus kehrt beim Schliessen zurueck */
+    document.documentElement.style.overflow = 'hidden';
   };
-  const zu = () => (history.state && history.state.heft ? history.back() : schliessen());
-  addEventListener('popstate', schliessen, { signal });
+  const auf = (i) => { oeffnen(); zeige(i); };
+  /* Schliessen geht im Verlauf zurueck vor das Heft; popstate schliesst dann den Dialog */
+  const zu = () => { if (!lauf.raus()) schliessen(); };
+  /* Zurueck/Vorwaerts: das Heft folgt der Adresse (Artikelseite, Inhalt oder zu) */
+  const abgleich = () => {
+    const i = lauf.seite();
+    if (i < 0) { schliessen(); return; }
+    if (heft.open && i === n) return; /* stimmt schon, z. B. nach Rueckkehr aus dem Seitencache */
+    oeffnen();
+    zeige(i, true);
+  };
+  addEventListener('popstate', abgleich, { signal });
+  addEventListener('pageshow', (e) => { if (e.persisted) abgleich(); }, { signal });
   heft.addEventListener('close', () => { document.documentElement.style.overflow = ''; });
+  /* Alte Links /pages/ratgeber#heft/<handle> und #heft oeffnen weiter das Heft */
   const sprung = location.hash.match(/^#heft(?:\/([a-z0-9-]+))?$/);
   if (sprung) {
-    history.replaceState(null, '', location.pathname + location.search);
+    history.replaceState(null, '', heim);
     auf(sprung[1] ? links.findIndex((a) => slug(a) === sprung[1]) + 1 : 0);
   }
   heft.addEventListener('cancel', (e) => { e.preventDefault(); zu(); });
@@ -312,7 +385,7 @@
       else zeige(was === 'inhalt' ? 0 : n + (was === 'weiter' ? 1 : -1));
       return;
     }
-    const verweis = e.target.closest('.tp-heft__rumpf a[href]');
+    const verweis = e.target.closest('.tp-heft__rumpf a[href]:not([data-heft-ganz])');
     if (verweis && verweis.host === location.host && verweis.pathname.startsWith('/blogs/')) {
       const i = nummer(verweis.pathname);
       if (i > 0) { e.preventDefault(); zeige(i); }
