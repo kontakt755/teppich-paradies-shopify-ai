@@ -6,6 +6,18 @@
   fetchpriority="low"
 ></script>
 
+{%- comment -%}
+  Freigegebene Suchbegriffe fuehren direkt zur Zielseite (snippets/tp-suche-umleitung,
+  assets/tp-suche-umleitung.js). Mit tp_voll=1, Filter oder Sortierung bleibt die Liste.
+{%- endcomment -%}
+{%- if search.performed and search.terms != blank -%}
+  {%- capture tp_sr_umleitung -%}{%- render 'tp-suche-umleitung', begriff: search.terms -%}{%- endcapture -%}
+  {%- assign tp_sr_umleitung = tp_sr_umleitung | strip -%}
+  {%- if tp_sr_umleitung != blank -%}
+    <script src="{{ 'tp-suche-umleitung.js' | asset_url }}" data-ziel="{{ tp_sr_umleitung | escape }}" defer></script>
+  {%- endif -%}
+{%- endif -%}
+
 <div class="section-background color-{{ section.settings.color_scheme }}"></div>
 
 <results-list

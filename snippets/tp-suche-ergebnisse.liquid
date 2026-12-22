@@ -42,7 +42,7 @@
   assign tp_se_begriff = predictive_search.terms | strip
   assign tp_se_begriff_roh = tp_se_begriff | replace: '&quot;', '"' | replace: '&#39;', "'" | replace: '&lt;', '<' | replace: '&gt;', '>' | replace: '&amp;', '&'
   assign tp_se_q = tp_se_begriff_roh | url_encode
-  assign tp_se_alle_url = routes.search_url | append: '?q=' | append: tp_se_q | append: '&type=product,collection,page,article'
+  assign tp_se_alle_url = routes.search_url | append: '?q=' | append: tp_se_q | append: '&type=product,collection,page,article&tp_voll=1'
 
   # Feste Suchthemen (snippets/tp-suche-thema): Greift eine Regel, steht ihre
   # Kategorie oben, und die Produktliste zeigt nur die Produkte des Themas.

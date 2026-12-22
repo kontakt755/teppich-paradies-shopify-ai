@@ -1,0 +1,48 @@
+{%- doc -%}
+  Direkte Weiterleitung fuer genau freigegebene Suchbegriffe (Werkbank w-760,
+  Liste vom Inhaber am 17.12.2026 freigegeben, Abschnitte b und c der Such-
+  Eintraege). Die Such-App kann keine Umleitungen mehr aufnehmen, deshalb
+  steht die Liste hier - einzige Stelle dafuer.
+
+  Gilt nur, wenn der GANZE Suchbegriff passt: Gross/Klein, Umlaute (ae = a),
+  Leerzeichen und Bindestriche sind egal, jedes Zusatzwort ("schlinge grau")
+  laesst die normale Suche. Bewusst NICHT verbunden: Schlinge mit Berber.
+
+  Eintrag: Woerter mit Komma > Ziel. Ziel "c:<handle>" = Kategorie (nur mit
+  Produkten), "p:<handle>" = Seite. Existiert das Ziel nicht oder ist es nicht
+  veroeffentlicht, bleibt die Ausgabe leer und die normale Suche laeuft.
+
+  Ausgabe: Ziel-Adresse oder nichts.
+  Aufrufer: sections/search-results.liquid (laedt assets/tp-suche-umleitung.js).
+
+  @param {string} begriff - Suchbegriff (search.terms)
+{%- enddoc -%}
+{%- liquid
+  assign tp_su_regeln = 'jab>c:jab-anstoetz-teppichboden#vorwerk>c:vorwerk-teppichboden#schlinge,schlingenware>c:teppichboden-schlinge#büro>c:teppichboden-buero-gewerbe#läufer,flurläufer,teppichläufer>c:laeufer-nach-mass#sisal>c:sisal-kokos-teppiche-nach-mass#kunstrasen>c:kunstrasen#teppichboden>c:teppichboden#kugelgarn>p:kontakt#teppichreinigung>p:teppichreinigung#muster>p:muster#öffnungszeiten,kontakt,adresse>p:kontakt' | split: '#'
+  # Das zweite replace in der Kette entfernt ein geschuetztes Leerzeichen (U+00A0), nicht aendern.
+  assign tp_su_text = begriff | downcase | replace: 'ä', 'a' | replace: 'ae', 'a' | replace: 'ö', 'o' | replace: 'oe', 'o' | replace: 'ü', 'u' | replace: 'ue', 'u' | replace: 'ß', 'ss' | replace: ' ', '' | replace: ' ', '' | replace: '-', ''
+  assign tp_su_ziel = ''
+  if tp_su_text != ''
+    for tp_su_regel in tp_su_regeln
+      assign tp_su_teile = tp_su_regel | split: '>'
+      assign tp_su_woerter = tp_su_teile[0] | split: ','
+      for tp_su_wort in tp_su_woerter
+        assign tp_su_norm = tp_su_wort | downcase | replace: 'ä', 'a' | replace: 'ae', 'a' | replace: 'ö', 'o' | replace: 'oe', 'o' | replace: 'ü', 'u' | replace: 'ue', 'u' | replace: 'ß', 'ss'
+        if tp_su_norm == tp_su_text
+          assign tp_su_art = tp_su_teile[1] | slice: 0, 1
+          assign tp_su_handle = tp_su_teile[1] | slice: 2, 80
+          if tp_su_art == 'c' and collections[tp_su_handle] != blank and collections[tp_su_handle].all_products_count > 0
+            assign tp_su_ziel = collections[tp_su_handle].url
+          elsif tp_su_art == 'p' and pages[tp_su_handle] != blank
+            assign tp_su_ziel = pages[tp_su_handle].url
+          endif
+          break
+        endif
+      endfor
+      if tp_su_ziel != ''
+        break
+      endif
+    endfor
+  endif
+  echo tp_su_ziel
+-%}
