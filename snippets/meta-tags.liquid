@@ -285,6 +285,16 @@
   if tp_og_bild == blank and request.page_type == 'metaobject' and metaobject.system.type == 'tp_teppichfarbe'
     assign tp_og_bild = metaobject.variante.value.featured_image
   endif
+  # Ratgeber-Artikel ohne Titelbild und Ratgeber-Blogs: Bereichsbild statt Logo
+  if tp_og_bild == blank and blog
+    capture tp_og_ersatz
+      render 'tp-ratgeber-ersatzbild', handle: blog.handle
+    endcapture
+    assign tp_og_ersatz = tp_og_ersatz | strip
+    if tp_og_ersatz != blank
+      assign tp_og_bild = images[tp_og_ersatz]
+    endif
+  endif
   if tp_og_bild == blank
     assign tp_og_bild = settings.logo
   endif
