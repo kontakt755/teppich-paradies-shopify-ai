@@ -42,6 +42,12 @@
     if collection.handle == 'teppiche'
       assign tp_price_sort_blocked = true
     endif
+    # Bodenleisten: Shopify sortiert nach der billigsten Variante, die Karte
+    # zeigt Stangenpreis der gewaehlten Variante und EUR/m bei verschiedenen
+    # Stangenlaengen - "Preis aufsteigend" sprang (17,00 -> 13,00 EUR), wie w-526.
+    if collection.handle == 'bodenleisten'
+      assign tp_price_sort_blocked = true
+    endif
     # Teppich nach Mass waehrend einer zentralen Aktion: die Karte zeigt den
     # Aktionspreis, Shopify sortiert nach dem Variantenpreis. Gesperrt, solange
     # eine laufende Aktion Teppich nach Mass enthaelt. Bewusst ohne Blick auf die
