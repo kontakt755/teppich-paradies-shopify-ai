@@ -172,9 +172,9 @@ function zaehleEingang(liste, istDa) {
  * davor ist der Lieferant im Plan, danach ist es sofort rot.
  * Rueckgabe: die Ampel ({ stufe, grund, tage, termin }) - oder null, wenn nichts zu tun ist.
  */
-export function verzugAmpel(eintrag, jetzt = new Date(), { lieferzeitWerktage = null } = {}) {
+export function verzugAmpel(eintrag, jetzt = new Date(), { lieferzeitWerktage = null, art = null } = {}) {
   if (eintrag?.status !== 'bestellt' || !eintrag.bestelltAm) return null;
-  const a = warteAmpel(eintrag, { jetzt, lieferzeitWerktage });
+  const a = warteAmpel(eintrag, { jetzt, lieferzeitWerktage, art });
   return a.stufe ? a : null;
 }
 
@@ -205,7 +205,7 @@ export function kundeInformiertAus(ereignisse = []) {
 export function einordnung(ab, informiert = null, jetzt = new Date(), { umschlag = null, lieferzeitFuer = null } = {}) {
   const gruende = [];
   // lieferzeitFuer: Lieferantenkennung -> uebliche Lieferzeit in Werktagen oder null (dann 7/14, lib/ampel.mjs).
-  const verzug = ab.unterwegs.filter(x => !x.eigen && !x.gesperrt).map(x => ({ ...x, ampel: verzugAmpel(x.eintrag, jetzt, { lieferzeitWerktage: lieferzeitFuer?.(x.lieferant) ?? null }) })).filter(x => x.ampel).map(x => ({ ...x, tage: x.ampel.tage }));
+  const verzug = ab.unterwegs.filter(x => !x.eigen && !x.gesperrt).map(x => ({ ...x, ampel: verzugAmpel(x.eintrag, jetzt, { lieferzeitWerktage: lieferzeitFuer?.(x.lieferant) ?? null, art: x.art }) })).filter(x => x.ampel).map(x => ({ ...x, tage: x.ampel.tage }));
   if (ab.jetzt === 'vorbereiten') gruende.push(ab.lieferanten.length ? 'bestellen' : null, ab.ungeklaert.length ? 'ungeklaert' : null);
   // Lagerware geht als Paket von uns raus - dafuer gibt es keinen Termin abzustimmen.
   const wareDa = ab.beiUns.filter(x => x.art === 'ware' && x.weg !== 'lager');
