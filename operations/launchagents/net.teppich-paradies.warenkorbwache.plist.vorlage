@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>net.teppich-paradies.warenkorbwache</string>
+
+  <!-- Warenkorb-Wache (Werkbank w-746): taeglicher Test der vier Kaufwege am Handy (390 px) gegen den
+       oeffentlichen Shop, nie weiter als bis in den Warenkorb (operations/scripts/warenkorbwache.mjs).
+       Ergebnis: shopwache/warenkorb.json, das Control Center zeigt es als To-do der Shop-Kontrolle.
+       Exit 2 heisst: ein Weg ist kaputt (steht in der Statusdatei), das ist ein sauberer Lauf, deshalb der Schalter ok mit 0,2.
+       Ein kaputter Weg wird nach 5 Minuten noch einmal gefahren, erst dann gibt es einen Alarm.
+       Einrichten (nur nach Freigabe des Inhabers): Platzhalter __HOME__ ersetzen, nach ~/Library/LaunchAgents
+       kopieren, launchctl bootstrap gui/$(id -u) <datei>. Laeuft aus dem Dienst-Checkout ~/tp-dashboard.
+       In XML-Kommentaren nie zwei Striche hintereinander schreiben: launchd liest das, strenge Parser nicht. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>cd "$HOME/tp-dashboard" &amp;&amp; exec node operations/scripts/dienst-status.mjs dienst-warenkorbwache --ok 0,2 -- npm run -s shop:warenkorb</string>
+  </array>
+
+  <!-- Einmal taeglich 5:47 Ortszeit (nicht zur vollen Stunde, vor dem Kundenverkehr und vor den
+       stuendlichen Laeufen der Shop-Wache zur Minute 5). Kein RunAtLoad: ein Neustart soll keinen Lauf ausloesen. -->
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key><integer>5</integer>
+    <key>Minute</key><integer>47</integer>
+  </dict>
+  <key>RunAtLoad</key><false/>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>TP_PRIVAT_DIR</key><string>__HOME__/teppich-paradies-analyse</string>
+    <key>TZ</key><string>Europe/Berlin</string>
+  </dict>
+
+  <key>StandardOutPath</key>
+  <string>__HOME__/teppich-paradies-analyse/warenkorbwache.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/teppich-paradies-analyse/warenkorbwache.log</string>
+</dict>
+</plist>

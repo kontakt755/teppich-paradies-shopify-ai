@@ -785,6 +785,7 @@ export const DIENST_HUELLEN = Object.freeze([
   ['preisfilter', 'Preisfilter Teppichboden', 180],
   ['sicherung', 'Datensicherung (täglich)', 3_000],
   ['sicherung-ausser-haus', 'Sicherung außer Haus (täglich)', 3_000],
+  ['warenkorbwache', 'Warenkorb-Test am Handy (täglich)', 3_000],
   ['zugaenge', 'Zugänge prüfen (täglich)', 3_000],
 ]);
 

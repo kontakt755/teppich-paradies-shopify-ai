@@ -815,6 +815,37 @@ function ausShopwache(quellen, jetzt) {
 }
 
 /**
+ * Warenkorb-Test am Handy (operations/scripts/warenkorbwache.mjs, taeglich, Werkbank w-746): kommt mit der
+ * Shop-Wache (quellen.shopwache.warenkorb). Rot nur, wenn ein Kaufweg auch im zweiten Versuch kaputt war
+ * (oder zuletzt so war und jetzt nicht pruefbar ist: dann "unbestaetigt"); "nicht pruefbar" ist erst ab
+ * drei Tagen in Folge (je Weg) ein Hinweis, nie ein Alarm.
+ */
+function ausWarenkorbwache(quellen, jetzt) {
+  const d = quellen.shopwache?.warenkorb;
+  if (!d?.geprueftAm) return [];
+  const kaputt = (d.wege || []).filter(w => w.ergebnis === 'kaputt');
+  if (kaputt.length) {
+    const erster = kaputt[0];
+    const seit = kaputt.map(w => w.kaputtSeit).filter(Boolean).sort()[0] || d.geprueftAm;
+    return [{
+      id: 'warenkorbwache', art: 'shopwache', bereich: 'website', ton: 'crit', alterTage: tageSeit(seit, jetzt),
+      titel: kaputt.length === 1 ? `Warenkorb-Test: Kaufweg „${erster.name}“ ist kaputt` : `Warenkorb-Test: ${kaputt.length} Kaufwege sind kaputt`,
+      kontext: [erster.befunde?.[0], kaputt.length > 1 ? `+${kaputt.length - 1} weitere Wege` : null, kaputt.every(w => w.unbestaetigt) ? 'zuletzt nicht prüfbar, Stand unbestätigt' : null].filter(Boolean).join(' · ') || 'Befund ansehen',
+      knopf: { text: 'Prüfen', href: '#/shopwache' },
+    }];
+  }
+  const stumm = (d.wege || []).filter(w => w.ergebnis === 'nicht_pruefbar' && (w.nichtPruefbarTage || 0) >= 3);
+  if (!stumm.length) return [];
+  const tage = Math.max(...stumm.map(w => w.nichtPruefbarTage));
+  return [{
+    id: 'warenkorbwache', art: 'shopwache', bereich: 'website', ton: 'warn', alterTage: tageSeit(d.geprueftAm, jetzt),
+    titel: `Warenkorb-Test seit ${tage} Tagen nicht prüfbar`,
+    kontext: `${stumm.map(w => w.name).join(', ')} · ${stumm[0].grund || 'Bot-Prüfung oder Netzproblem'} · kein Alarm, der Shop wird nur nicht getestet`,
+    knopf: { text: 'Ansehen', href: '#/shopwache' },
+  }];
+}
+
+/**
  * Tailscale am Mac mini: ohne laufendes Tailscale ist das Control Center von unterwegs
  * (Handy, zu Hause) nicht erreichbar. Der Server fragt `tailscale status` nur ab
  * (operations/lib/tailscale.mjs) und liefert das Ergebnis mit der Shop-Wache aus.
@@ -1330,6 +1361,7 @@ function alleTodos(quellen, opt) {
     ...ausAufgaben(quellen, { ich: opt.ich, jetzt: k.jetzt }),
     ...ausFreigaben(quellen, k.jetzt),
     ...ausShopwache(quellen, k.jetzt),
+    ...ausWarenkorbwache(quellen, k.jetzt),
     ...ausAuslauf(quellen, k.jetzt),
     ...ausProduktpruefung(quellen, k.jetzt),
     ...ausAdresspruefung(quellen, k.jetzt),
