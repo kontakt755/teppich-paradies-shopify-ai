@@ -1164,9 +1164,26 @@ Server nötig; `tests/server.test.mjs` hält MIME-Typ und `no-store` für jedes 
 Netzmodus verlangt jede Moduldatei die Sitzung – Modul-Skripte derselben Herkunft schicken das
 Cookie mit.
 
-**Ladezeit.** Statt einer Anfrage sind es rund 50 kleine; über Tailscale am Handy kostet die
-Importkette einige Umläufe mehr. Falls das spürbar wird: `<link rel="modulepreload">` in
-`index.html` – bewusst noch nicht eingebaut, weil die Liste eine neue gemeinsame Datei wäre.
+**Ladezeit.** Statt einer Anfrage sind es viele kleine (gemessen 22.12.2026 auf „Heute“: 186 Module);
+über Tailscale am Handy kostet die Importkette einige Umläufe mehr. Falls das spürbar wird:
+`<link rel="modulepreload">` in `index.html` – bewusst noch nicht eingebaut, weil die Liste eine neue
+gemeinsame Datei wäre.
+
+**Stylesheets in einem Abruf (seit 2026-12-22).** `index.html` führt weiter je Datei eine `<link>`-Zeile
+(`app.css`, `stile/*.css`) – das ist die eine Liste und gilt unverändert, wenn die Datei ohne Server
+geöffnet wird. `handleStatic()` liefert daraus eine einzige Zeile (`mitStilBuendel()`) und unter
+`/stile-gebuendelt.css` alle Dateien hintereinander in derselben Reihenfolge (`stilBuendel()`, bei jedem
+Abruf frisch gelesen, kein Build, `no-store` wie alles). Vorher 25 Abrufe bei jedem Öffnen, jetzt einer.
+Die Einzeldateien bleiben abrufbar (eine vor dem Update geöffnete Seite lädt sie weiter).
+`tests/server.test.mjs` prüft Vollständigkeit, Reihenfolge und ausgeglichene Klammern je Datei.
+
+**Arbeitsdaten beim Start nur einmal (seit 2026-12-22).** `app.js` fragt `/api/aktualisierung/status`
+vor dem ersten Zeichnen (neben `issues.json`, höchstens 1,5 s Wartezeit). Kommt der Stand an, bevor eine
+Arbeitsquelle geladen oder unterwegs ist, gilt er als Ausgangspunkt (`lib/arbeitsdaten.mjs`): alles
+danach Geholte ist mindestens so neu. Vorher kam der erste Stand nach den ersten Antworten an und holte
+alle schon geladenen Quellen ein zweites Mal (Bestellungen, Auftragsstatus, Packliste – zusammen mehrere
+MB). Der eigene Abruf `/api/aktualisierung` entfällt dabei, weil der Stand schon da ist. Ist die Seite
+beim Start verdeckt oder der Abruf langsam, bleibt es beim bisherigen sicheren Nachladen.
 
 ## 13. Sonderposten und „Im Laden verkauft“ (seit 2026-10-08)
 
