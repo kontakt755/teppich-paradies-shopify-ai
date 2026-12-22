@@ -2106,7 +2106,7 @@ Massstab ist immer die Anzeige der Seite gegen den Korb (`final_line_price`); de
 laufende Rabattaktion zusaetzlich gegengerechnet.
 Der Massteppich laeuft ueber den Einfassungs-Konfigurator (`blocks/tp-einfass-konfigurator.liquid`): erlaubt sind
 die Festpreis-Zeile (eine Zeile, Menge 1, Angaben versteckt) und der Rueckfall (Teppich plus Zusatzzeilen).
-Gekettelte Teppiche fuehren in Schritten (`assets/tp-mass-auswahl.js`): Die Wache tippt „Maße eingeben“ an wie ein Kunde.
+Bis zum Kaufweg-Umbau (PR #3346) stehen die Massfelder erst nach „Maße eingeben“ offen; die Wache kann beide Staende.
 Am 22.12.2026 beobachtet gegen den Live-Shop gefahren: alle vier Wege ok.
 
 - **Testprodukte** kommen aus dem Lexikon-Export (`lexikon/produkte.json`), je Weg bis zu vier; ausverkauft
