@@ -13,6 +13,8 @@ const quelle = readFileSync(new URL('../../assets/header-menu.js', import.meta.u
 
 function passt(el, sel) {
   if (sel === ':hover') return el.hover;
+  if (sel.includes(',')) return sel.split(',').some((s) => passt(el, s.trim()));
+  if (sel.startsWith('#')) return el.attrs.id === sel.slice(1);
   const attr = /^\[([\w-]+)="([^"]*)"\]?$/.exec(sel);
   if (attr) return el.getAttribute(attr[1]) === attr[2];
   if (sel.startsWith('.')) return (el.attrs.class ?? '').split(' ').includes(sel.slice(1));
@@ -20,7 +22,11 @@ function passt(el, sel) {
 }
 
 function buehne() {
-  const doc = { activeElement: null, fokussiert: [] };
+  const doc = {
+    activeElement: null, fokussiert: [], horcher: {},
+    addEventListener(typ, fn) { (this.horcher[typ] ??= []).push(fn); },
+    removeEventListener(typ, fn) { this.horcher[typ] = (this.horcher[typ] ?? []).filter((f) => f !== fn); },
+  };
   class El {
     constructor(tag, attrs = {}, kinder = []) {
       this.tagName = tag.toUpperCase(); this.attrs = { ...attrs }; this.children = []; this.parentElement = null;
@@ -165,4 +171,54 @@ test('Hauptpunkt ausserhalb von "Mehr": Esc wie bisher - Fokus auf den Hauptpunk
   // Ohne offenes Untermenue tut Esc nichts.
   const c = buehne();
   assert.equal(c.esc(), false);
+});
+
+// Issue 3367: Der Cookie-Hinweis steht am Computer oben; bei mittlerer Breite
+// liegen seine Knoepfe ueber der Menuezeile. Nach dem Klick verschwindet er,
+// der Zeiger steht auf einem Hauptpunkt und das Menue klappte auf.
+const melde = (b, typ, ereignis) => { for (const fn of b.doc.horcher[typ] ?? []) fn(ereignis); };
+const hinweis = (b, id, klasse) => {
+  const El = b.haupt.li.constructor;
+  const el = new El('button', { class: klasse });
+  new El('section', { id }, [el]);
+  return el;
+};
+
+for (const [name, id, klasse] of [
+  ['Akzeptieren', 'shopify-pc__banner', 'shopify-pc__banner__btn-accept'],
+  ['Ablehnen', 'shopify-pc__banner', 'shopify-pc__banner__btn-decline'],
+  ['Einstellungen speichern', 'shopify-pc__prefs__dialog', 'shopify-pc__prefs__header-accept'],
+]) {
+  test(`Klick auf "${name}" im Cookie-Hinweis: das Menue unter dem Zeiger bleibt zu`, () => {
+    const b = buehne();
+    melde(b, 'click', { target: hinweis(b, id, klasse) });
+    b.menue.activate({ type: 'pointerenter', target: b.haupt.li });
+    assert.equal(b.offen(), false, 'kein Aufklappen direkt nach dem Klick');
+    // Danach oeffnet die Maus wie immer (Zeiger verlaesst den Punkt und kommt wieder).
+    b.menue.activate({ type: 'pointerenter', target: b.haupt.li });
+    assert.equal(b.offen(), true, 'naechstes Hineinfahren oeffnet');
+  });
+}
+
+test('Cookie-Hinweis: die Sperre endet mit der ersten Zeigerbewegung und gilt nicht fuer den Fokus', () => {
+  const b = buehne();
+  melde(b, 'click', { target: hinweis(b, 'shopify-pc__banner', 'shopify-pc__banner__btn-accept') });
+  melde(b, 'pointermove', {});
+  b.menue.activate({ type: 'pointerenter', target: b.haupt.li });
+  assert.equal(b.offen(), true, 'nach einer Bewegung neben dem Menue oeffnet das Hineinfahren');
+
+  const c = buehne();
+  melde(c, 'click', { target: hinweis(c, 'shopify-pc__banner', 'shopify-pc__banner__btn-decline') });
+  c.menue.activate({ type: 'focus', target: c.mehrLi });
+  assert.equal(c.offen(), true, 'Tastatur bleibt unberuehrt');
+});
+
+test('Ein Klick ausserhalb des Cookie-Hinweises sperrt nichts; die Horcher werden wieder entfernt', () => {
+  const b = buehne();
+  melde(b, 'click', { target: b.mehrKnopf });
+  b.menue.activate({ type: 'pointerenter', target: b.haupt.li });
+  assert.equal(b.offen(), true);
+  b.menue.disconnectedCallback();
+  assert.equal(b.doc.horcher.click.length, 0);
+  assert.equal(b.doc.horcher.pointermove.length, 0);
 });

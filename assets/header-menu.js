@@ -40,10 +40,39 @@ class HeaderMenu extends Component {
     this.addEventListener('focusout', this.#onFocusout);
     window.addEventListener('resize', this.#resizeListener);
     this.overflowMenu?.addEventListener('pointerleave', this.#overflowSubmenuListener);
+    document.addEventListener('click', this.#onBannerKlick, { capture: true });
+    document.addEventListener('pointermove', this.#bannerSperreLoesen, { capture: true });
   }
+
+  /**
+   * TP (Issue 3367): Der Cookie-Hinweis von Shopify steht am Computer oben
+   * (snippets/tp-mobil.liquid). Bei mittlerer Fensterbreite ist er hoeher als
+   * die erste Kopfzeile, seine Knoepfe liegen dann ueber der Menuezeile.
+   * Nach dem Klick verschwindet er, der Zeiger steht unbewegt auf einem
+   * Hauptpunkt, der Browser meldet pointerenter und das grosse Menue klappte
+   * ueber die Seite. Dieses eine pointerenter direkt nach dem Klick im Hinweis
+   * oeffnet nichts. Die Sperre endet mit ihm oder mit der ersten echten
+   * Zeigerbewegung (pointerenter kommt vor pointermove) - danach oeffnet die
+   * Maus wie immer. Tastatur und Fokus bleiben unberuehrt.
+   */
+  #bannerSperre = false;
+
+  /** @param {Event} event */
+  #onBannerKlick = (event) => {
+    const ziel = event.target;
+    if (ziel instanceof Element && ziel.closest('#shopify-pc__banner, #shopify-pc__prefs__dialog')) {
+      this.#bannerSperre = true;
+    }
+  };
+
+  #bannerSperreLoesen = () => {
+    this.#bannerSperre = false;
+  };
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    document.removeEventListener('click', this.#onBannerKlick, { capture: true });
+    document.removeEventListener('pointermove', this.#bannerSperreLoesen, { capture: true });
     this.removeEventListener('keydown', this.#onKeydown);
     this.removeEventListener('focusout', this.#onFocusout);
     window.removeEventListener('resize', this.#resizeListener);
@@ -230,6 +259,12 @@ class HeaderMenu extends Component {
    * @param {PointerEvent | FocusEvent} event
    */
   activate = (event) => {
+    // TP (Issue 3367): kein Aufklappen durch den Klick im Cookie-Hinweis.
+    if (event.type === 'pointerenter' && this.#bannerSperre) {
+      this.#bannerSperre = false;
+      return;
+    }
+
     this.dispatchEvent(new MegaMenuHoverEvent());
 
     if (!(event.target instanceof Element) || !this.headerComponent) return;
