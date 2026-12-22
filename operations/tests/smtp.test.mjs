@@ -72,7 +72,7 @@ test('Fehler: abgelehnte Anmeldung und abgelehnter Empfaenger werden zum SmtpFeh
 test('Unklarer Ausgang: Nachricht uebergeben, Antwort bleibt aus -> Fehler mit unklar; eine Ablehnung ist eindeutig', async () => {
   const s = await starteSmtpAttrappe({ stummNachDaten: true });
   try {
-    await assert.rejects(sendeMail(ZUGANG(s.port), MAIL, { zeitLimitMs: 150 }), (e) => {
+    await assert.rejects(sendeMail(ZUGANG(s.port), MAIL, { zeitLimitMs: 1000 }), (e) => {
       assert.ok(e instanceof SmtpFehler);
       assert.equal(e.schritt, 'zeit');
       assert.equal(e.unklar, true, 'der Mailserver hat die Nachricht - ein zweiter Versuch waere die zweite Mail');
