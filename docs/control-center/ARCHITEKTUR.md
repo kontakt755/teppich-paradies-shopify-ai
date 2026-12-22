@@ -1454,6 +1454,24 @@ Befunde einer Prüfung am 2026-10-12, alle mit Test (`tests/robustheit.test.mjs`
 - **Handy.** Der Fuß des „Mehr“-Blatts (Datenstand, Fehler melden, Passwort, Abmelden) bleibt unten
   stehen, zweispaltig; Rückmeldungen erscheinen bei offenem Blatt oben statt darüber.
 
+### Antworten trotz Rechenlast (seit 2026-12-22, #3397)
+
+Der Dienst rechnet seine Takte im selben Thread, der die Seiten ausliefert. Damit er unter Last trotzdem
+antwortet, gelten drei Regeln:
+
+- **Takte laufen über die Takt-Reihe** (`scripts/dashboard-takt.mjs`, `einreihen(...)` in
+  `scripts/serve-dashboard.mjs`): je Durchgang der Ereignisschleife startet genau ein Lauf, dazwischen kommen
+  wartende Anfragen dran; ein Lauf, der schon wartet, wird nicht doppelt eingereiht. Ein neuer Takt wird immer
+  mit `einreihen` angelegt, nie direkt an `setInterval` gehängt.
+- **Das Bestellmodell wird geteilt** (`bestellModellGeteilt` in `scripts/dashboard-api.mjs`): neu gebaut wird
+  nur, wenn sich der Inhalt einer Eingabedatei ändert (Liste `modellEingaben`) oder eine neue Minute beginnt.
+  Es ist eingefroren – wer etwas daran ändern will, baut eine Kopie der Stelle. Eine weitere Eingabedatei in
+  `bereiteBestellModell` gehört in `modellEingaben`.
+- **Kein Vergleich „jeder mit jedem“ mit teurer Zerlegung im Inneren** (Datum, Nummer, Adresse): je Text einmal
+  rechnen (`gemerkt` in `docs/ai-dashboard/lib/lieferbelege.mjs`).
+
+Nachmessen: `node --cpu-prof` gegen eine Kopie der Betriebsdaten; Test `tests/dienst-antwortet-unter-last.test.mjs`.
+
 ## 17. „An Kunden raus“ bucht den Versand in Shopify (seit 2026-10-13)
 
 Inhaber 2026-10-13 (Werkbank w-079): Wird im Control Center „An Kunden raus“ gesetzt, bucht Shopify die

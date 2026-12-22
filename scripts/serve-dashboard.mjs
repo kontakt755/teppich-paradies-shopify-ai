@@ -47,6 +47,7 @@ import { anmeldeGeraet, setzeAbmeldeStand } from '../operations/lib/anmeldeschut
 import { logFehler, pfadOhneAbfrage } from './dashboard-log.mjs';
 import { beimEndeLoeschen } from './dashboard-datenkopie.mjs';
 import { dienstversion } from './dashboard-version.mjs';
+import { createTaktReihe } from './dashboard-takt.mjs';
 import { darfOnlineshop } from '../operations/lib/onlineshop-gewinn.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -860,42 +861,45 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       console.log('Zugriff nur mit Passwort. Jede Route verlangt eine Anmeldung; Sitzung 12 Stunden gültig.');
     }
     console.log('Lokaler Aktionsmodus: Statuswechsel und Kommentare laufen über gh (angemeldetes Konto).');
+    // Alle Takte unten laufen ueber diese Reihe: je Durchgang der Ereignisschleife einer, dazwischen kommen die
+    // Anfragen dran (scripts/dashboard-takt.mjs). Vorher liefen die neun Minutentakte am Stueck.
+    const { einreihen } = createTaktReihe({ melde: e => logFehler('takt', String(e?.message || e).split('\n')[0]) });
     // Shopify -> Dashboard nach jedem neuen Bestellexport des Sync-Dienstes, auch wenn gerade
     // niemand das Control Center offen hat (operations/lib/shopify-abgleich.mjs). Prueft nur
     // Groesse und Zeit von orders.json; gerechnet wird erst bei einem neuen Export.
-    setInterval(() => { try { api.shopifyAbgleich(); } catch (e) { logFehler('abgleich', String(e?.message || e).split('\n')[0]); } }, 60_000).unref();
+    setInterval(einreihen(() => { try { api.shopifyAbgleich(); } catch (e) { logFehler('abgleich', String(e?.message || e).split('\n')[0]); } }), 60_000).unref();
     // Bestell-Nachlauf fuer Freigabe-Liste, Sekretaer und Stand-Datei (operations/lib/bestell-nachlauf.mjs): nur lesen
     // und die eigene kleine Datei schreiben - laeuft auch, wenn niemand das Control Center offen hat.
-    const nachlaufLauf = () => { try { api.nachlaufSchreiben(); } catch (e) { logFehler('nachlauf', String(e?.message || e).split('\n')[0]); } };
+    const nachlaufLauf = einreihen(() => { try { api.nachlaufSchreiben(); } catch (e) { logFehler('nachlauf', String(e?.message || e).split('\n')[0]); } });
     setInterval(nachlaufLauf, 15 * 60_000).unref();
     setTimeout(nachlaufLauf, 20_000).unref();
     if (!process.env.TP_DASHBOARD_DATENKOPIE) {
-      const musterLauf = () => api.musterBestellungenAutomatisch().catch(() => logFehler('muster-bestellung', 'Automatische Musterbestellung unterbrochen. Bestellstand prüfen.'));
+      const musterLauf = einreihen(() => api.musterBestellungenAutomatisch().catch(() => logFehler('muster-bestellung', 'Automatische Musterbestellung unterbrochen. Bestellstand prüfen.')));
       setInterval(musterLauf, 60_000).unref();
       musterLauf();
       // Bestell-Assistent (operations/lib/bestell-assistent.mjs): Vorschlaege alle 5 Minuten, Senden (nur nach "ja" des Inhabers
       // und mit Schalter sekretaer/bestell-assistent.json) jede Minute. Ein Fehler stoppt den Dienst nie.
-      const bestellVorschlagLauf = () => { try { api.bestellAssistentAktualisieren(); } catch (e) { logFehler('bestell-assistent', String(e?.message || e).split('\n')[0]); } };
+      const bestellVorschlagLauf = einreihen(() => { try { api.bestellAssistentAktualisieren(); } catch (e) { logFehler('bestell-assistent', String(e?.message || e).split('\n')[0]); } });
       setInterval(bestellVorschlagLauf, 5 * 60_000).unref();
       setTimeout(bestellVorschlagLauf, 40_000).unref();
       // Postfach-Abgleich (nur lesend): vor jedem Vorschlag pruefen, ob die Bestellung schon per Mail beim Lieferanten
       // bestellt wurde. Alle 10 Minuten; danach werden die Vorschlaege neu berechnet.
-      const bestellPostfachLauf = () => api.bestellPostfachPruefen().catch(e => logFehler('bestell-postfach', String(e?.message || e).split('\n')[0]));
+      const bestellPostfachLauf = einreihen(() => api.bestellPostfachPruefen().catch(e => logFehler('bestell-postfach', String(e?.message || e).split('\n')[0])));
       setInterval(bestellPostfachLauf, 10 * 60_000).unref();
       setTimeout(bestellPostfachLauf, 30_000).unref();
-      const bestellSendeLauf = () => api.bestellAssistentLauf().catch(e => logFehler('bestell-assistent', String(e?.message || e).split('\n')[0]));
+      const bestellSendeLauf = einreihen(() => api.bestellAssistentLauf().catch(e => logFehler('bestell-assistent', String(e?.message || e).split('\n')[0])));
       setInterval(bestellSendeLauf, 60_000).unref();
       // Shop-Hinweis "Muster sofort lieferbar": neue Bestellungen reservieren Lagermuster auch ohne Klick im Lager.
-      const sofortLauf = () => api.musterSofortAbgleich().catch(e => logFehler('muster-sofort', String(e?.message || e).split('\n')[0]));
+      const sofortLauf = einreihen(() => api.musterSofortAbgleich().catch(e => logFehler('muster-sofort', String(e?.message || e).split('\n')[0])));
       setInterval(sofortLauf, 60_000).unref();
       sofortLauf();
       // Muster-Absage: vom Takt als gesendet vermerkte Entwuerfe in der Packstation buchen (operations/lib/muster-entwurf.mjs).
-      const entwurfLauf = () => api.musterEntwurfNachziehen().catch(e => logFehler('muster-entwurf', String(e?.message || e).split('\n')[0]));
+      const entwurfLauf = einreihen(() => api.musterEntwurfNachziehen().catch(e => logFehler('muster-entwurf', String(e?.message || e).split('\n')[0])));
       setInterval(entwurfLauf, 60_000).unref();
       // Versand vorbereiten (operations/lib/versand-vorbereitung.mjs): Telegram-Befehle ("V3 GLS 123") buchen, Schnappschuss
       // fuer den Sekretaer-Bericht schreiben, Speditionsentwuerfe anlegen. Nie senden. Hier im Dienst, damit
       // auftragsstatus.json einen Schreiber behaelt.
-      const versandLauf = () => api.versandVorbereitungNachziehen().catch(e => logFehler('versand-vorbereitung', String(e?.message || e).split('\n')[0]));
+      const versandLauf = einreihen(() => api.versandVorbereitungNachziehen().catch(e => logFehler('versand-vorbereitung', String(e?.message || e).split('\n')[0])));
       setInterval(versandLauf, 60_000).unref();
       setTimeout(versandLauf, 40_000).unref();
       // Sofort-Anstoss (08.12.2026): schreibt der Telegram-Abholer eine Entscheidung („B3 ja“) oder einen Versandbefehl
@@ -907,24 +911,24 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       beiAenderung(bestellPfade(privatDir()).entscheidungen, bestellSendeLauf);
       beiAenderung(versandBefehlePfad(privatDir()), versandLauf);
       // Abhaken per Telegram („#1285 bestellt / ist da / abhaken“): sofort bei Eingang, sonst jede Minute.
-      const abhakenLauf = () => api.abhakenNachziehen().catch(e => logFehler('abhaken', String(e?.message || e).split('\n')[0]));
+      const abhakenLauf = einreihen(() => api.abhakenNachziehen().catch(e => logFehler('abhaken', String(e?.message || e).split('\n')[0])));
       setInterval(abhakenLauf, 60_000).unref();
       beiAenderung(abhakenEingangPfad(privatDir()), abhakenLauf);
       // Mails des Sekretaers: „M3 ja“ sendet sofort, sonst jede Minute (auch fuer offene Rueckmeldungen).
-      const mailLauf = () => api.mailsNachziehen().catch(e => logFehler('mails', String(e?.message || e).split('\n')[0]));
+      const mailLauf = einreihen(() => api.mailsNachziehen().catch(e => logFehler('mails', String(e?.message || e).split('\n')[0])));
       setInterval(mailLauf, 60_000).unref();
       beiAenderung(mailEntscheidungenDir(privatDir()), mailLauf);
       // Sofort-Auskunft fuer den Telegram-Sekretaer (Bestellstand, Kundennummern ohne KI), alle 2 Minuten.
-      const auskunftLauf = () => { try { api.auskunftSchreiben(); } catch (e) { logFehler('sekretaer-auskunft', String(e?.message || e).split('\n')[0]); } };
+      const auskunftLauf = einreihen(() => { try { api.auskunftSchreiben(); } catch (e) { logFehler('sekretaer-auskunft', String(e?.message || e).split('\n')[0]); } });
       setInterval(auskunftLauf, 2 * 60_000).unref();
       setTimeout(auskunftLauf, 25_000).unref();
       // Zuschnitt-Bitte (operations/lib/zuschnitt-bitte.mjs): interne Mail an verkauf@ je Bestellung mit Restposten/Lagerrolle,
       // alle 5 Minuten. Ohne Schalter nur vorbereitet; ein Fehler stoppt den Dienst nie.
-      const zuschnittLauf = () => api.zuschnittBitten().catch(e => logFehler('zuschnitt-bitte', String(e?.message || e).split('\n')[0]));
+      const zuschnittLauf = einreihen(() => api.zuschnittBitten().catch(e => logFehler('zuschnitt-bitte', String(e?.message || e).split('\n')[0])));
       setInterval(zuschnittLauf, 5 * 60_000).unref();
       setTimeout(zuschnittLauf, 45_000).unref();
       // Kunden nach Produkt fragen: werktags ab 8 Uhr einmal die Tagesliste an den Laden (ohne Schalter nur Vorschau).
-      const kundenFragenTick = () => api.kundenFragenMail().catch(e => logFehler('kunden-fragen', String(e?.message || e).split('\n')[0]));
+      const kundenFragenTick = einreihen(() => api.kundenFragenMail().catch(e => logFehler('kunden-fragen', String(e?.message || e).split('\n')[0])));
       setInterval(kundenFragenTick, 15 * 60_000).unref();
       setTimeout(kundenFragenTick, 50_000).unref();
       // Belegvermerke (Stufe 1 des Beleg-gestuetzten Abhakens, operations/lib/belegvermerke.mjs): "AB da"/"Rechnung da" an
@@ -935,16 +939,20 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       let stillLaeuft = false;
       let avisRest = false; // eine Terminmail wurde abgelehnt: beim naechsten Takt noch einmal (hoechstens dreimal)
       let stillRest = false; // der letzte Lauf hat nicht alles geschafft (Obergrenze je Lauf): weiter, auch ohne neue Belege
-      const belegLauf = async () => {
+      const belegSchritt = async () => {
         try {
           const r = api.belegvermerkeNachziehen();
           if ((r?.uebersprungen && !stillRest && !avisRest) || stillLaeuft) return;
           stillLaeuft = true;
+          // Zwischen den drei Rechenschritten dieses Laufs kommen wartende Anfragen dran (jeder Schritt liest seinen Stand selbst neu).
+          const luft = () => new Promise(r => setImmediate(r));
+          await luft();
           // Liefertermin laut Avisierung an den Kunden (Schalter `avisMail`). Ein Fehler haelt das Abhaken nicht auf.
           try { avisRest = ((await api.avisMailsSenden())?.fehler || 0) > 0; } catch (e) { avisRest = false; logFehler('avis-mail', String(e?.message || e).split('\n')[0]); }
-          try { stillRest = ((await api.belegStillBuchen())?.rest || 0) > 0; } finally { stillLaeuft = false; }
+          try { await luft(); stillRest = ((await api.belegStillBuchen())?.rest || 0) > 0; } finally { stillLaeuft = false; }
         } catch (e) { logFehler('belegvermerke', String(e?.message || e).split('\n')[0]); }
       };
+      const belegLauf = einreihen(belegSchritt);
       setInterval(belegLauf, 60_000).unref();
       setTimeout(belegLauf, 30_000).unref();
     }
