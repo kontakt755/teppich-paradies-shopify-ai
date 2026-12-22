@@ -111,7 +111,7 @@ test('Die berechnete Farbe ist die auf dem Raumbild; ohne klare Farbe kein Beitr
   assert.deepEqual(raumbilderMitFarbe({ ...FEED, images: [bild('muster-raumbild')] }), []);
   // Gleicher Name, zwei Nummern: nur die Nummer im Dateinamen entscheidet.
   const zwei = name => raumbilderMitFarbe({ ...FEED, images: [bild(name)], variants: ['Sand (1)', 'Sand (123)'].map((option1, i) => ({ id: i + 1, title: `${option1} / 400 cm`, option1, price: '30.50', compare_at_price: null, available: true })) }).map(x => x.farbe);
-  assert.deepEqual(zwei('muster-teppichboden-sand-raumbild'), [], 'mehrdeutig: kein Beitrag');
+  for (const name of ['muster-teppichboden-sand-raumbild', 'muster-teppichboden-sand-raumbild-1']) assert.deepEqual(zwei(name), [], 'mehrdeutig: kein Beitrag');
   assert.deepEqual(zwei('muster-teppichboden-sand-123-raumbild'), ['Sand (123)']); assert.deepEqual(zwei('muster-teppichboden-sand-1-raumbild'), ['Sand (1)']);
   const k = raumpreisKandidaten({ feed: [FEED, { ...FEED, tags: ['auslauf'] }], raum: leseRaum('4x5'), jetzt: JETZT, quellen: Q });
   assert.deepEqual(k.map(x => [x.farbe, x.preis]), [['Sand Hell (2)', 720]]);
@@ -133,7 +133,7 @@ test('Entwurf: wartet auf einen Menschen und wird vor dem Posten neu gerechnet',
   assert.match((await live(shop(3050, { dazu: [variante(3, 500, 1500)] }))).join(), /günstiger/);
   // Gleicher Gesamtpreis, aber eine andere Rolle: Zuschnitt und Quadratmeterpreis im Bild stimmen nicht mehr.
   const gewechselt = (await live(shop(3050, { variante: { available: false }, dazu: [variante(3, 500, 3166)] }))).join();
-  assert.match(gewechselt, /Zuschnitt im Bild/); assert.match(gewechselt, /Quadratmeterpreis im Bild 30,50/);
+  assert.equal(/Raumpreis im Bild/.test(gewechselt), false, 'die Summe ist mit 720 € dieselbe'); assert.match(gewechselt, /Zuschnitt im Bild/); assert.match(gewechselt, /Quadratmeterpreis im Bild 30,50/);
   assert.match((await live(shop(3050), { text: `${beitrag.text}\n\nJetzt nur 599 €.` })).join(), /599 €.*passt nicht/);
 });
 

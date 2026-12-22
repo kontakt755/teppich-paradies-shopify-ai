@@ -31,8 +31,11 @@ export function raumbilderMitFarbe(feed) {
     // "Sand" steckt auch in "Sand Hell": der laengste passende Name gewinnt - ohne Farbnummer verglichen.
     const laenge = Math.max(...treffer.map(f => farbName(f).length));
     treffer = treffer.filter(f => farbName(f).length === laenge);
-    // "Sand (1)" und "Sand (123)": nur die Farbnummer im Dateinamen entscheidet, sonst kein Beitrag.
-    if (treffer.length > 1) treffer = treffer.filter(f => datei.includes(`-${/\((\d+)\)\s*$/.exec(f)?.[1]}-`));
+    // "Sand (1)" und "Sand (123)": nur die Farbnummer direkt am Farbnamen entscheidet (nicht "raumbild-1"), sonst kein Beitrag.
+    if (treffer.length > 1) treffer = treffer.filter(f => {
+      const nr = /\((\d+)\)\s*$/.exec(f)?.[1];
+      return nr && schreibweisen(farbName(f)).some(n => datei.includes(`-${n}-${nr}-`) || datei.includes(`-${nr}-${n}-`));
+    });
     if (treffer.length === 1) aus.push({ src: b.src, farbe: treffer[0], varianten: feed.variants.filter(v => farbeVon(feed, v) === treffer[0] && v.available) });
   }
   return aus;
