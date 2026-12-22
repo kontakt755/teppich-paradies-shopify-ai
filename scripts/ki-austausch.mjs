@@ -31,7 +31,7 @@
 //
 // Optionen: --faden <name> (eigener Gespraechsname, Standard = ki),
 //           --modell <m> (Gemini: Standard = neuestes Gemini in -high laut `agy models`;
-//                         Claude: Standard sonnet, bei review opus, oder TP_KI_CLAUDE_MODELL),
+//                         Claude: Standard opus, oder TP_KI_CLAUDE_MODELL),
 //           --aufwand <low|medium|high|xhigh> (Codex, Claude und Gemini),
 //           --durch <codex|claude> (wer umsetzt oder prueft, Standard codex),
 //           --von <codex|claude|gemini|mensch> (wer beauftragt; Standard wird erkannt),
@@ -626,9 +626,9 @@ function meldung(text) {
   auftragErgebnis.meldungen.push(text.trim());
 }
 
-/** Standardmodell fuer Claude: sonnet (Fragen, Umsetzen), opus nur fuer Reviews (Skill codex). */
+/** Standardmodell fuer Claude: opus fuer alles (Benutzer 2026-12-22, Skill codex). */
 export function claudeModell(art, modell, env = process.env) {
-  return modell || env.TP_KI_CLAUDE_MODELL || (art === 'review' ? 'opus' : 'sonnet');
+  return modell || env.TP_KI_CLAUDE_MODELL || 'opus';
 }
 
 async function frageKi({ ki, id, frage, cd, tiefe, modell, aufwand, schreiben = false, art = 'frage', auftrag = null, haupt = null }) {
