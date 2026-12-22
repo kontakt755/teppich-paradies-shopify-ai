@@ -77,6 +77,7 @@ test('/login antwortet in unter 1 Sekunde, waehrend 25 Takte je 60 ms rechnen', 
   // Gegenprobe: so lief es vorher - faellige Zeitgeber gleicher Dauer am Stueck, keine Anfrage kommt dazwischen.
   let fertig = 0;
   for (let i = 0; i < LAEUFE; i += 1) setTimeout(() => { rechne(JE_MS); fertig += 1; }, 0);
+  rechne(5); // die Zeitgeber sind jetzt sicher faellig: sie laufen vor der ersten Antwort, auch bei schneller Verbindung
   const ohneReihe = await loginDauer(base);
   while (fertig < LAEUFE) await leerlauf();
   assert.ok(ohneReihe > LAEUFE * JE_MS * 0.8, `Gegenprobe: am Stueck muss /login warten (${Math.round(ohneReihe)} ms)`);
@@ -136,10 +137,21 @@ test('Bestellmodell: wird geteilt statt je Aufruf neu gebaut, ist eingefroren un
   assert.match(JSON.stringify(zweites), /Testdiele Esche/);
   assert.doesNotMatch(JSON.stringify(zweites), /Testdiele Eiche/);
 
+  // Der Lagerstand haengt als Map am Modell: Object.freeze allein hielte weder set() noch seine Eintraege an.
+  fs.writeFileSync(path.join(dir, 'musterlager.json'), JSON.stringify({ version: 1, eintraege: [{ id: 'lager-1', schluessel: ['testmuster|natur'], art: 'einzel' }], entfernt: [] }));
+  const mitLager = api._lieferantenKontext().modell;
+  assert.notEqual(mitLager, zweites, 'neues Musterlager: neues Modell');
+  const lagerStand = mitLager.musterlagerStand;
+  assert.ok(lagerStand instanceof Map && lagerStand.has('lager-1'));
+  assert.throws(() => lagerStand.set('fremd', {}), TypeError);
+  assert.throws(() => lagerStand.delete('lager-1'), TypeError);
+  assert.throws(() => { lagerStand.get('lager-1').verbraucht = 99; }, TypeError);
+  assert.equal(lagerStand.get('lager-1').verbraucht, 0);
+
   // Auch die uebrigen Eingaben zaehlen (hier: der Auftragsfluss, den das Musterlager am Modell auswertet).
   fs.writeFileSync(path.join(dir, 'auftragsstatus.json'), JSON.stringify({ positionen: {} }));
   const drittes = api._lieferantenKontext().modell;
-  assert.notEqual(drittes, zweites);
+  assert.notEqual(drittes, mitLager);
   assert.equal(api._lieferantenKontext().modell, drittes);
 
   // Kaputter Export: kein altes Modell aus dem Speicher, sondern der Hinweis wie bisher.

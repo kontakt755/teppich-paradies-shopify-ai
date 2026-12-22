@@ -262,8 +262,14 @@ const modellEingaben = dir => [
   musterherkunftPfad(dir), musterlagerPfad(dir), auftragsstatusPfad(dir), lagerwarePfad(dir), stammdatenPfad(dir), bestellWartenPfad(dir),
 ];
 
+const nurLesbar = () => { throw new TypeError('Das geteilte Bestellmodell ist nur lesbar.'); };
 function tiefEinfrieren(wert) {
   if (wert === null || typeof wert !== 'object' || Object.isFrozen(wert)) return wert;
+  // Object.freeze haelt eine Map oder ein Set nicht an (musterlagerStand ist eine Map): Eintraege einfrieren, Aendern sperren.
+  if (wert instanceof Map || wert instanceof Set) {
+    for (const eintrag of wert.entries()) { tiefEinfrieren(eintrag[0]); tiefEinfrieren(eintrag[1]); }
+    for (const m of ['set', 'add', 'delete', 'clear']) if (typeof wert[m] === 'function') Object.defineProperty(wert, m, { value: nurLesbar });
+  }
   Object.freeze(wert);
   for (const k of Reflect.ownKeys(wert)) tiefEinfrieren(wert[k]);
   return wert;
