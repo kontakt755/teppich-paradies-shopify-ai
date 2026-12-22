@@ -377,7 +377,14 @@ def datei_pruefen(name, xml, *, lieferanten, belege, buchungen, andere, heute=No
         if (nur_zeichen(z["iban"]) not in nur_zeichen(text) or b["brutto"] is None) and b.get("pfad"):
             text += " " + ocr_text(b["pfad"])
         if re.search(r"lastschrift|eingezogen|abgebucht|abbuchen|bankeinzug|mandat|<(?:ram:)?TypeCode>\s*59\s*</", text, re.I):
-            fehler.append(f"{wer}: Rechnung nennt Lastschrift oder Einzug")
+            # Benutzer 22.12.2026: je Rechnung erlaubt (trotzLastschrift.auszugAb), wenn der Auszug bis dahin reicht.
+            # Eine Abbuchung mit Nummer oder Betrag findet die Doppelzahlungspruefung unten.
+            tl = e.get("trotzLastschrift") if e else None
+            ab = str(tl.get("auszugAb") or "") if isinstance(tl, dict) else ""
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", ab) and any(x["datum"] >= ab for x in buchungen):
+                hinweise.append(f"{wer}: Lastschrift-Vermerk, laut Entscheidung überweisen (Kontoauszug ab {ab} ohne Abbuchung)")
+            else:
+                fehler.append(f"{wer}: Rechnung nennt Lastschrift oder Einzug")
         if nur_zeichen(z["iban"]) not in nur_zeichen(text):
             if e and not b.get("xml") and not andere_iban(text):
                 hinweise.append(f"{wer}: IBAN steht nicht auf der Rechnung, vom Inhaber entschieden (entschieden.json)")

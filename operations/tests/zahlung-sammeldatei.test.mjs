@@ -912,3 +912,19 @@ test('entschieden.json ersetzt nur Skonto und fehlende PDF-IBAN: Waehrung, fremd
   // PDF in anderer Waehrung bleibt gesperrt
   assert.equal(lauf({ pdf: { ...pdf(beleg).pdf, waehrung: 'CHF' } }, e).status, 'unklar');
 });
+
+test('Lastschrift-Vermerk: ueberweisen nur mit eigener Entscheidung und wenn der Auszug keine Abbuchung zeigt', () => {
+  const konfig = { lieferanten: { 'l.example': { name: 'Lieferant L GmbH', iban: LIEFER } } };
+  const xml = rechnungXml({ nummer: '800001', brutto: '100.00', mittel: '59', bedingungen: 'Lastschrift' });
+  const belege = [{ schluessel: 'l.example', datei: 'l.pdf', xml, pdfText: () => '' }];
+  const e = { nummer: '800001', brutto: 100, trotzLastschrift: { auszugAb: '2026-12-28' } };
+  const b = (datum, betrag, zweck, name = 'Lieferant L GmbH') => ({ datum, betrag, zweck, name, iban: '' });
+  const status = (buchungen, eintrag = e) => { const z = auswaehlen({ belege, konfig, buchungen, entschieden: { 'l.pdf': eintrag }, heute: '2026-12-30' }).zeilen[0]; return [z.status, z.grund]; };
+  const andere = b('2026-12-29', -5, 'Porto', 'Post');
+  assert.equal(status([andere])[0], 'zahlen');
+  assert.match(status([b('2026-12-16', -5, 'Porto', 'Post')])[1], /erst, wenn der Kontoauszug/);
+  assert.equal(status([andere, b('2026-12-22', -100, 'Re.-Nr. 800001')])[0], 'bezahlt');
+  assert.match(status([andere, b('2026-12-22', -350, 'Sammeleinzug')])[1], /erst klären/);
+  assert.equal(status([andere], { nummer: '800001', brutto: 100 })[0], 'lastschrift', 'ohne das Feld sperrt der Einzug weiter');
+  assert.equal(status([andere], { ...e, brutto: 99 })[0], 'unklar');
+});
