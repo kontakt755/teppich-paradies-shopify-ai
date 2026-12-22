@@ -169,6 +169,17 @@ html body :is(.button:not(.button-unstyled, .close-button, .slideshow-control, .
   transition: background-color var(--tp-dauer-2) var(--tp-kurve), color var(--tp-dauer-2) var(--tp-kurve), border-color var(--tp-dauer-2) var(--tp-kurve);
 }
 html body .add-to-cart-button { min-height: var(--tp-knopf-h); }
+/* Benutzer 2026-12-22: "In den Warenkorb" wieder rot - der eine rote Knopf.
+   Gesperrte und unvollstaendige Zustaende behalten ihre eigene Darstellung. */
+html body :is(.add-to-cart-button, .sticky-add-to-cart__button):not(:disabled, [aria-disabled='true'], .is-incomplete) {
+  background: var(--tp-kauf);
+  border-color: var(--tp-kauf);
+  color: var(--tp-weiss);
+}
+html body :is(.add-to-cart-button, .sticky-add-to-cart__button):not(:disabled, [aria-disabled='true'], .is-incomplete):hover {
+  background: var(--tp-kauf-hover);
+  border-color: var(--tp-kauf-hover);
+}
 /* Nebenknopf: 1-px-Linie in Tinte, ohne Fuellung */
 html body .button-secondary:not(.skip-to-content-link) {
   border-radius: var(--tp-r-knopf);
@@ -353,7 +364,7 @@ html body product-card :is(.tp-card-product-kind, .tp-card-roll-widths, .tp-card
   font-weight: 400;
 }
 html body product-card :is(.price, .price-item, .price-card-from, .price-card-per-unit).price-item,
-html body product-card .price.price { color: var(--tp-ink); font-weight: 500; }
+html body product-card .price.price { color: var(--tp-preis); font-weight: 500; }
 html body product-card .price__sale .price-item--sale.price-item { color: var(--tp-preis); }
 /* Farb-Vorschau in Karten: eckig, ohne Schatten */
 html body .tp-card-color-thumbs__item,
@@ -630,7 +641,7 @@ html body .tp-lux-titel {
 /* Feine Trennlinie */
 html body .tp-lux-linie { border: 0; border-top: 1px solid var(--tp-linie); margin: 0; }
 /* Preiszeile: immer Tinte, Aktion rot */
-html body .tp-lux-preis { font-weight: 500; color: var(--tp-ink); font-variant-numeric: tabular-nums; }
+html body .tp-lux-preis { font-weight: 500; color: var(--tp-preis); font-variant-numeric: tabular-nums; }
 html body .tp-lux-preis--aktion { color: var(--tp-preis); }
 /* Gedaempfter Begleittext */
 html body .tp-lux-leise { color: var(--tp-muted); font-size: var(--tp-fs-sm); }

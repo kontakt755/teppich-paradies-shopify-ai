@@ -115,8 +115,9 @@ html body .product-details h1 {
   color: var(--tp-ink);
 }
 
-/* Preis: gross, Tinte, tabellarische Ziffern; Aktionspreis bleibt rot */
+/* Preis: gross, rot (Benutzer 2026-12-22), tabellarische Ziffern */
 html body .product-details .price-with-unit__current {
+  color: var(--tp-preis);
   font-family: var(--tp-sans);
   font-size: var(--tp-fs-lg);
   font-weight: 500;
@@ -295,10 +296,10 @@ html body .tp-kaufweg .tp-rwc-calc-total-value {
   color: var(--tp-ink);
 }
 
-/* EIN dunkler Hauptknopf: 52 px, Tinte, 2 px */
+/* Der Kaufknopf: 52 px, rot (Benutzer 2026-12-22), 2 px */
 html body .tp-kaufweg .tp-rwc-cta {
   min-height: var(--tp-knopf-h);
-  border: 1px solid var(--tp-ink);
+  border: 1px solid var(--tp-kauf);
   border-radius: var(--tp-r-knopf);
   background: var(--tp-kauf);
   color: var(--tp-papier);
@@ -308,7 +309,8 @@ html body .tp-kaufweg .tp-rwc-cta {
   box-shadow: none;
 }
 html body .tp-kaufweg .tp-rwc-cta:hover:not(:disabled, .is-busy, .is-incomplete) {
-  background: var(--tp-ink-2);
+  background: var(--tp-kauf-hover);
+  border-color: var(--tp-kauf-hover);
 }
 
 /* Issue 2996 (Handy-Huerde): Der unvollstaendige Knopf ist NICHT gesperrt

@@ -46,8 +46,10 @@
     --tp-linie-2: #ddd6cb;           /* Kartenrahmen (Luxus: keine Rahmen) */
     --tp-akzent: #c9a97e;            /* Sand, nur Linien/Marker */
     --tp-linie-eingabe: #857d74;     /* Eingabefelder, 3,9:1 auf Weiss */
-    --tp-kauf: var(--tp-hauptaktion);
-    --tp-kauf-hover: var(--tp-hauptaktion-hover);
+    /* Benutzer 2026-12-22: Kaufknopf und Preis wieder rot. Alle anderen
+       Hauptknoepfe bleiben Tinte (--tp-hauptaktion). */
+    --tp-kauf: {{ settings.tp_hauptaktion_farbe | default: '#B0303F' }};
+    --tp-kauf-hover: {{ settings.tp_hauptaktion_hover | default: '#962836' }};
     --tp-preis: #a8231b;             /* Preis und Aktion, 6,9:1 auf Papier */
     --tp-fehler: #b3261e;            /* Fehlermeldung und Fehlerrahmen, 6,5:1 */
     --tp-status: #1d6b47;            /* lieferbar, Lieferzeit, bestaetigt */
