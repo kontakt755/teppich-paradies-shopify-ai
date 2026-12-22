@@ -49,19 +49,10 @@
       <p>Sonderformen nur nach Absprache. Lieferzeit ca. 4–5 Wochen nach Auftragsklärung plus Versand. Sie bekommen von uns ein festes Angebot.</p>
 
       {%- form 'contact', id: tp_pm_id, class: 'tp-pmix__form' -%}
-        <input type="hidden" name="contact[id]" value="{{ tp_pm_id }}">
-        {%- comment -%} form.id: auf der Seite stehen weitere Kontaktformulare.
-          Nach dem Absenden laedt die Seite neu und das Klappfeld waere zu -
-          die Meldung oeffnet es, sonst sieht der Kunde nichts. {%- endcomment -%}
-        {%- if form.id == tp_pm_id -%}
-          {%- if form.posted_successfully? or form.errors -%}
-            <script>document.currentScript.closest('details').open = true;</script>
-          {%- endif -%}
-        {%- endif -%}
-        {%- if form.posted_successfully? and form.id == tp_pm_id -%}
+        {%- if form.posted_successfully? -%}
           <p class="tp-pmix__ok" role="status"><b>Danke, Ihre Anfrage ist angekommen.</b> Wir melden uns mit einem festen Angebot.</p>
         {%- else -%}
-          {%- if form.errors and form.id == tp_pm_id -%}
+          {%- if form.errors -%}
             <p class="tp-pmix__err" id="tp-pmix-fehler-{{ block.id }}" role="alert">Bitte Name und E-Mail prüfen.</p>
           {%- endif -%}
           <input type="hidden" name="contact[Betreff]" value="ANFRAGE Perfect Mix – {{ tp_pm_p.title | escape }}">

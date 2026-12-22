@@ -617,3 +617,13 @@ test('eine Postleitzahl ueber einer Zonengrenze wird nicht noch einmal erfragt',
   assert.match(ausgabe.textContent, /genauen Adresse/);
   assert.doesNotMatch(ausgabe.textContent, /kostenlos/, 'Kein Versprechen fuer einen Ortsteil, in dem es nicht gilt.');
 });
+
+test('Potsdam gilt nur auf Anfrage ab 1.000 €, nicht als uebliches Gebiet (Pruefung 22.12.2026)', async () => {
+  for (const wert of ['Potsdam', '14467', '14482 Potsdam', 'Potsdam-West']) {
+    const { status, text, weg } = await echtPruefen(wert);
+    assert.equal(status, 'rand', wert);
+    assert.match(text, /auf Anfrage, ab 1\.000 € Auftragswert/, wert);
+    assert.equal(weg, '/pages/kontakt', wert);
+  }
+  assert.doesNotMatch((await echtPruefen('16515')).text, /Potsdam/);
+});
