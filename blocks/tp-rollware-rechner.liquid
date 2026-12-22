@@ -952,9 +952,9 @@
       {%- endcomment -%}
       <p class="tp-rwc-note tp-rwc-bahnen" data-bahnen-hint hidden></p>
     </div>
-  {%- comment -%} w-761: haeufige Laengen mit Gesamtpreis, befuellt von assets/tp-rollware-rechner.js (updateSchnell) {%- endcomment -%}
-  <div class="tp-rwc-schnell" role="group" aria-label="Häufige Längen mit Gesamtpreis für {{ product.type | default: 'Teppich' | escape }}" data-laengen-schnell hidden></div>
   </div>
+  {%- comment -%} w-761: haeufige Laengen mit Gesamtpreis, befuellt von assets/tp-rollware-rechner.js (updateSchnell). Direkt in .tp-rwc-masse, damit die Reihe ueber beide Spalten geht. {%- endcomment -%}
+  <div class="tp-rwc-schnell" role="group" aria-label="Häufige Längen mit Gesamtpreis für {{ product.type | default: 'Teppich' | escape }}" data-laengen-schnell hidden></div>
   </div>
 
   <p class="tp-rwc-note tp-rwc-note-tipp" data-meter-tipp hidden data-rwc-body></p>

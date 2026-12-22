@@ -170,9 +170,17 @@ test('Messung: Tipp auf einen Laengen-Knopf zaehlt als Masseingabe (rollware)', 
 });
 
 test('Layout: Knopfreihe liegt direkt in der Masszeile ueber die volle Breite, Preis bricht nie aus dem Knopf', () => {
-  const masse = liquid.slice(liquid.indexOf('<div class="tp-rwc-masse"'));
-  assert.ok(masse.indexOf('data-laengen-schnell') > masse.indexOf('data-mode-panel="length"'));
-  assert.match(masse.slice(masse.indexOf('data-bahnen-hint'), masse.indexOf('data-laengen-schnell')), /<\/div>\n {2}<div class="tp-rwc-schnell"|<\/div>\s*(\{%- comment[\s\S]*?endcomment -%\}\s*)?<div class="tp-rwc-schnell"/);
+  // Verschachtelung mitzaehlen: das Elternelement der Reihe muss .tp-rwc-masse sein,
+  // sonst greift grid-column nicht und die Reihe bleibt in der halben Spalte.
+  const ab = liquid.slice(liquid.indexOf('<div class="tp-rwc-masse"'));
+  const offen = [];
+  let eltern = null;
+  for (const [tag, attribute] of ab.matchAll(/<div\b([^>]*)>|<\/div>/g)) {
+    if (tag === '</div>') { offen.pop(); if (!offen.length) break; continue; }
+    if (attribute.includes('data-laengen-schnell')) { eltern = offen.at(-1); break; }
+    offen.push(attribute);
+  }
+  assert.match(eltern ?? '', /class="tp-rwc-masse"/);
   assert.match(liquid, /\.tp-rwc-masse > \.tp-rwc-schnell \{ grid-column: 1 \/ -1;/);
   const chip = liquid.match(/\.tp-rwc-schnell__chip \{[^}]*\}/)[0];
   assert.match(chip, /min-width: 0/);
