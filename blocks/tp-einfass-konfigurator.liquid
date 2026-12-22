@@ -495,11 +495,15 @@
           "Weiteres Maß" unter dem Kaufknopf statt darueber: es erscheint erst mit einem
           gueltigen Mass und darf den Knopf dann nicht verschieben. Danach das Muster
           (Inhaber 06.12.: direkt unter dem Kaufknopf) und das Vertrauen als Haekchenliste.
+          data-kaufweg-fuss: bei Anfrageformen ist der Konfigurator verborgen, dann rueckt
+          assets/tp-mass-auswahl.js diesen Teil unter das Anfrageformular.
         {%- endcomment -%}
         <button type="button" class="tp-ek__plus-mass" data-plus-mass hidden><span aria-hidden="true">+</span> Weiteres Maß</button>
-        {% content_for 'block', type: 'tp-muster-cta', id: 'kaufweg-muster' %}
-        {% content_for 'block', type: 'tp-bewertungsbeleg', id: 'kaufweg-bewertung' %}
-        {% render 'tp-mass-vertrauen', product: product %}
+        <div class="tp-kaufweg-fuss" data-kaufweg-fuss>
+          {% content_for 'block', type: 'tp-muster-cta', id: 'kaufweg-muster' %}
+          {% content_for 'block', type: 'tp-bewertungsbeleg', id: 'kaufweg-bewertung' %}
+          {% render 'tp-mass-vertrauen', product: product %}
+        </div>
       {%- endif -%}
       {%- comment -%}
         Befestigungs-Tipp bei allen selbst zugeschnittenen Kanten (Inhaber 2026-10-12:

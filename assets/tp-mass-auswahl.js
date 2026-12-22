@@ -9,6 +9,8 @@
   - Gibt es zur Farbe ein freigegebenes Raumbild der gewaehlten Form
     (snippets/tp-formbeispiel), steht es an erster Stelle der Produktgalerie.
   - Der Kantenvergleich oeffnet sich, wenn ein Link auf ihn zeigt.
+  - Bei Anfrageformen (z. B. Organisch) bleiben Muster, Bewertung und Beratung
+    sichtbar: sie stehen dann unter dem Anfrageformular.
 */
 (() => {
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -29,6 +31,9 @@
 
     // ---- Groessenvorschlaege mit Endpreis ----
     const groessen = q('[data-groessen]');
+    // Gewaehlte Farbvariante nach einem Wechsel: bis die Serverausgabe dieser Farbe da ist
+    // (assets/tp-mass-kaufangaben.js), steht kein Preis auf den Vorschlaegen - nie der alte.
+    let variante = '';
     function preise() {
       if (!groessen) return;
       const liste = new Map();
@@ -37,10 +42,11 @@
         const wert = zeile.querySelector('td strong')?.textContent.trim();
         if (!link || !wert) return;
         const sp = new URL(link.href, location.href).searchParams;
+        if (variante && sp.get('variant') !== variante) return;
         liste.set(sp.get('breite') + 'x' + sp.get('laenge'), wert);
       });
       // Eigene Masse des Kunden (mehrere Raeume) sind keine Vorschlaege.
-      const eigene = !!groessen.querySelector('.is-fertig') || new URLSearchParams(location.search).has('masse');
+      const eigene = !!groessen.querySelector('[data-eigen]');
       // Die Serverpreise gelten fuers Rechteck; andere Formen koennen einen Zuschlag haben.
       const eckig = form() === 'rechteck';
       groessen.querySelectorAll('button[data-w]').forEach((knopf) => {
@@ -154,6 +160,20 @@
     });
     kanteOeffnen();
 
+    // ---- Muster, Bewertung, Beratung: auch bei Anfrageformen da ----
+    const fuss = q('[data-kaufweg-fuss]');
+    const konfig = q('[data-konfig]');
+    if (fuss && konfig) {
+      const platz = document.createComment('kaufweg-fuss');
+      fuss.before(platz);
+      const fussSetzen = () => {
+        const ziel = konfig.hidden ? q('[data-anfrage]') || konfig : platz;
+        if (ziel.nextSibling !== fuss) ziel.after(fuss);
+      };
+      new MutationObserver(fussSetzen).observe(konfig, { attributes: true, attributeFilter: ['hidden'] });
+      fussSetzen();
+    }
+
     q('[data-breite]')?.setAttribute('enterkeyhint', 'next');
     q('[data-laenge]')?.setAttribute('enterkeyhint', 'done');
 
@@ -165,7 +185,10 @@
     // Der Konfigurator setzt data-auswahl beim Rechnen: nur bei genau dieser Farbvariante.
     if (raum) new MutationObserver(() => formbild(true)).observe(raum, { attributes: true, attributeFilter: ['data-auswahl'] });
     formen?.addEventListener('change', () => queueMicrotask(() => alles(true)));
-    document.addEventListener('tp:farbe-wechsel', () => queueMicrotask(() => alles(false)));
+    document.addEventListener('tp:farbe-wechsel', (e) => {
+      variante = String(e.detail?.variantId || '');
+      queueMicrotask(() => alles(false));
+    });
     // Farbwechsel holt die Galerie neu: das Formbild gehoert dann wieder an den Anfang.
     document.addEventListener('tp:galerie-aktualisiert', () => {
       getauscht = [];

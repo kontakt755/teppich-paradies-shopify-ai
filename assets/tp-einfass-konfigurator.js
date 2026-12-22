@@ -621,6 +621,8 @@
         if (p[2]) b.setAttribute('aria-label', p[0] + ' × ' + p[1] + ' cm, schon im Warenkorb');
         b.setAttribute('data-w', p[0]);
         b.setAttribute('data-l', p[1]);
+        // Eigenes Mass des Kunden, kein Vorschlag (assets/tp-mass-auswahl.js)
+        if (eigene) b.setAttribute('data-eigen', '');
         b.setAttribute('aria-pressed', 'false');
         b.addEventListener('click', function () {
           vorbelegungEnde(false);
