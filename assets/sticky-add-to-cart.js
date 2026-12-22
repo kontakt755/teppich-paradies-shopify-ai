@@ -798,6 +798,8 @@ class StickyAddToCartComponent extends Component {
   #ekVorbelegtKnopf(target) {
     const ek = target?.closest('[data-tp-ek]');
     if (!target || !ek || !ek.hasAttribute('data-tp-ek-vorbelegt')) return null;
+    // Nur am Handy: am Desktop bleibt der Weg ins Massfeld wie bisher.
+    if (globalThis.matchMedia?.('(max-width: 749px)').matches !== true) return null;
     if (ek.querySelector('[data-konfig]')?.hidden || target.hidden) return null;
     const rect = target.getBoundingClientRect();
     return rect.height > 0 ? target : null;
@@ -805,9 +807,9 @@ class StickyAddToCartComponent extends Component {
 
   /**
    * Scrollt den Knopf in die Mitte des freien Bildbereichs unter dem klebenden
-   * Kopf (nicht an den Rand) und setzt den Fokus darauf. Ein Knopf oeffnet am
-   * Handy keine Tastatur; ein gesperrter Knopf bekommt keinen Fokus.
-   * Bei prefers-reduced-motion ohne weiches Scrollen.
+   * Kopf (nicht an den Rand). Der Fokus geht auf den Umschlag des Knopfes, nie
+   * auf den Knopf selbst: sonst loest gehaltenes Enter (Tastenwiederholung)
+   * sofort "In den Warenkorb" aus. Bei prefers-reduced-motion ohne weiches Scrollen.
    * @param {HTMLButtonElement} knopf
    */
   #zumKnopfFuehren(knopf) {
@@ -823,7 +825,11 @@ class StickyAddToCartComponent extends Component {
       const ruhig = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
       window.scrollBy({ top: delta, behavior: ruhig ? 'auto' : 'smooth' });
     }
-    if (!knopf.disabled) knopf.focus({ preventScroll: true });
+    const umschlag = knopf.parentElement;
+    if (umschlag) {
+      if (!umschlag.hasAttribute('tabindex')) umschlag.setAttribute('tabindex', '-1');
+      umschlag.focus({ preventScroll: true });
+    }
   }
 
   /**

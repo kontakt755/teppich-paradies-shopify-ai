@@ -194,14 +194,17 @@ test('Konfigurator: vorbelegtes Mass fuehrt zum Hauptknopf unter den Kopf', () =
     querySelector: () => ({ hidden: konfigHidden }),
   });
   const knopf = (o = {}) => {
-    const k = { hidden: false, disabled: false, fokus: 0, top: 700, height: 50,
+    const umschlag = { fokus: 0, attrs: {}, hasAttribute(n) { return n in this.attrs; }, setAttribute(n, v) { this.attrs[n] = v; }, focus(opt) { this.fokus++; this.opt = opt; } };
+    const k = { hidden: false, disabled: false, fokus: 0, top: 700, height: 50, parentElement: umschlag,
       getBoundingClientRect() { return { top: this.top, height: this.height }; },
       focus(opt) { this.fokus++; this.opt = opt; },
       closest: () => o.ek };
     return Object.assign(k, o.knopf);
   };
-  const finde = vm.runInNewContext(`(target) => {${rumpf1}}`);
+  const findeMit = (handy) => vm.runInNewContext(`(target) => {${rumpf1}}`, { globalThis: { matchMedia: (q) => ({ matches: handy && q === '(max-width: 749px)' }) } });
+  const finde = findeMit(true);
   assert.equal(finde(null), null);
+  assert.equal(findeMit(false)(knopf({ ek: ek(true) })), null, 'Desktop: alter Weg ins Massfeld');
   assert.equal(finde(knopf({ ek: ek(false) })), null, 'nicht vorbelegt: alter Weg');
   assert.equal(finde(knopf({ ek: ek(true, true) })), null, 'Konfigurator verborgen');
   assert.equal(finde(knopf({ ek: ek(true), knopf: { hidden: true } })), null);
@@ -224,12 +227,10 @@ test('Konfigurator: vorbelegtes Mass fuehrt zum Hauptknopf unter den Kopf', () =
   // Knopfmitte 725, freier Bereich 100..800 (Mitte 450) -> 275 nach unten, weich
   const a = knopf({ ek: ek(true) });
   assert.deepEqual(JSON.parse(JSON.stringify(lauf(false, a))), [{ top: 275, behavior: 'smooth' }]);
-  assert.equal(a.fokus, 1);
-  assert.deepEqual(JSON.parse(JSON.stringify(a.opt)), { preventScroll: true }, 'Fokus ohne Sprung');
+  assert.equal(a.fokus, 0, 'Fokus nie auf dem Kaufknopf (gehaltenes Enter wuerde kaufen)');
+  assert.equal(a.parentElement.fokus, 1, 'Fokus auf den Umschlag');
+  assert.deepEqual(JSON.parse(JSON.stringify(a.parentElement.opt)), { preventScroll: true }, 'Fokus ohne Sprung');
   assert.equal(lauf(true, knopf({ ek: ek(true) }))[0].behavior, 'auto', 'reduzierte Bewegung');
-  const gesperrt = knopf({ ek: ek(true), knopf: { disabled: true } });
-  lauf(false, gesperrt);
-  assert.equal(gesperrt.fokus, 0, 'gesperrter Knopf bekommt keinen Fokus');
   // Der Klick ruft das vor dem Massfeld auf und kauft nichts
   assert.match(sticky, /const ekKnopf = this\.#ekVorbelegtKnopf\(target\);\s*\n\s*if \(ekKnopf\) \{\s*\n\s*this\.#zumKnopfFuehren\(ekKnopf\);\s*\n\s*return;/);
   assert.ok(sticky.indexOf('this.#ekVorbelegtKnopf(target)') < sticky.indexOf('const ekFeld = this.#ekMassFeld(target);'));
