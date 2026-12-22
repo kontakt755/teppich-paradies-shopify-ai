@@ -84,12 +84,13 @@ export function rollwareSeite({ aktion = 0 } = {}) {
  *             Konfigurator meldet "nicht lieferbar")
  *   kaufweg   '' (nur Konfigurator) | 'offen' (mit echtem tp-mass-auswahl.js) | 'schritte' (Shop vor PR #3346)
  *   festpreisMs  so lange braucht der Festpreis-Dienst (ms)
+ *   korbAbrufeBeimFestpreis  /cart.js-Abrufe, die ankamen, waehrend eine Festpreis-Anfrage noch offen war
  *   spaeteSperre  '' | 'produkt-js-429' | 'produkt-js-200' | 'add-200' | 'add-429': die Seite kommt noch durch, erst die
  *             Folgeanfrage trifft auf die Bot-Pruefung
  *   festpreis 'ok' (Dienst antwortet, Festpreis-Zeile) | 'aus' (Dienst nicht erreichbar) | 'abgelehnt' (Shopify lehnt die Zeile ab)
  */
 export function startShop() {
-  const zustand = { modus: 'ok', aktion: 0, ausverkauft: false, kaufweg: '', spaeteSperre: '', korbAbrufe: 0, festpreisMs: 0, festpreis: 'ok', korb: [], adds: 0, seiten: [], intern: [], attribute: {}, preise: {}, anfragenFestpreis: [] };
+  const zustand = { modus: 'ok', aktion: 0, ausverkauft: false, kaufweg: '', spaeteSperre: '', korbAbrufe: 0, korbAbrufeBeimFestpreis: 0, festpreisOffen: 0, festpreisMs: 0, festpreis: 'ok', korb: [], adds: 0, seiten: [], intern: [], attribute: {}, preise: {}, anfragenFestpreis: [] };
   const korbAntwort = () => ({
     items: zustand.korb, item_count: zustand.korb.reduce((s, z) => s + z.quantity, 0),
     total_price: zustand.korb.reduce((s, z) => s + z.final_line_price, 0), attributes: zustand.attribute,
@@ -121,7 +122,7 @@ export function startShop() {
       res.writeHead(200, { 'content-type': `${datei.endsWith('.css') ? 'text/css' : 'text/javascript'}; charset=utf-8` }); return res.end(fs.readFileSync(datei));
     }
     if (url.searchParams.get('sections')) return json({});
-    if (url.pathname === '/cart.js') { zustand.korbAbrufe++; return json(korbAntwort()); }
+    if (url.pathname === '/cart.js') { zustand.korbAbrufe++; if (zustand.festpreisOffen > 0) zustand.korbAbrufeBeimFestpreis++; return json(korbAntwort()); }
     if (url.pathname === '/cart/clear.js') { zustand.korb = []; zustand.attribute = {}; return json(korbAntwort()); }
     if (url.pathname === '/cart/update.js') {
       let roh = '';
@@ -132,7 +133,9 @@ export function startShop() {
       let roh = '';
       req.on('data', c => { roh += c; });
       return req.on('end', async () => {
-        if (zustand.festpreisMs) await new Promise(r => setTimeout(r, zustand.festpreisMs));
+        // Solange der Dienst rechnet, zaehlt der Shop mit, wer waehrenddessen den Warenkorb abruft.
+        zustand.festpreisOffen++;
+        try { if (zustand.festpreisMs) await new Promise(r => setTimeout(r, zustand.festpreisMs)); } finally { zustand.festpreisOffen--; }
         const a = JSON.parse(roh || '{}');
         zustand.anfragenFestpreis.push(a);
         if (zustand.festpreis === 'aus') return json({ ok: false }, 503);
