@@ -132,7 +132,7 @@ test('Vorbereitung erzeugt passenden Rabatt und absichtlich noch inaktive Anzeig
 const source = name => readFileSync(path.join(root, name), 'utf8')
   .replace(/{%-?\s*(doc|stylesheet|schema)\s*-?%}[\s\S]*?{%-?\s*end\1\s*-?%}/g, '')
   .replace("assign tas_heute = 'now'", "assign tas_heute = '2026-10-23'");
-const engine = new Liquid({ templates: { 'tp-aktion-shopweit': source('snippets/tp-aktion-shopweit.liquid') } });
+const engine = new Liquid({ templates: { 'tp-aktion-shopweit': source('snippets/tp-aktion-shopweit.liquid'), 'tp-sondertage': '' } });
 const aktion = overrides => ({ aktiv: { value: true }, start: { value: '2026-10-01' }, ende: { value: '2026-10-31' },
   prozent: { value: 15 }, titel: { value: 'Herbstaktion' },
   kollektion: { value: { id: 1, title: 'Teppichboden', url: '/collections/test-kollektion' } }, ...overrides });

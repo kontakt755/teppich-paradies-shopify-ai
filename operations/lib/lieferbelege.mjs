@@ -45,6 +45,8 @@ import { klassifiziere, referenzen, domainVon, aktuellerTeil, istDienstleisterDo
 import { sendungAusText } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { abAngabenAusText, saubereAngaben } from '../../docs/ai-dashboard/lib/ab-termin.mjs';
 import { saubereMasse } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
+import { saubereBloecke } from '../../docs/ai-dashboard/lib/sammelbeleg.mjs';
+import { glsMeldung, istGlsMail, merkeMeldung } from '../../docs/ai-dashboard/lib/gls-meldung.mjs';
 
 export const LAEUFE_MAX = 60;
 export const GEPRUEFT_MAX = 5000;
@@ -75,7 +77,7 @@ export function leseBelege(datei) {
   if (!istObjekt(d) || d.version !== 1 || !belegeOk || !istObjekt(d.absender) || !istObjekt(d.geprueft) || !Array.isArray(d.laeufe)) {
     throw new LieferbelegFehler(`${path.basename(datei)} ist beschädigt (ungültiger Aufbau) – bitte aus der Sicherung holen`);
   }
-  return { version: 1, belege: d.belege, absender: d.absender, geprueft: d.geprueft, laeufe: d.laeufe };
+  return { version: 1, belege: d.belege, absender: d.absender, geprueft: d.geprueft, laeufe: d.laeufe, ...(istObjekt(d.gls) ? { gls: d.gls } : {}) };
 }
 
 function schreibe(datei, daten) {
@@ -217,6 +219,13 @@ export function uebernehmen(mails, { privatDir, jetzt = new Date(), lieferantenD
       const quelle = QUELLEN.includes(m.quelle) ? m.quelle : 'stichwort';
       const anhaenge = (Array.isArray(m.anhaenge) ? m.anhaenge : []).map(a => kurz(a, 160)).filter(Boolean).slice(0, 10);
       const mail = { von: m.von, betreff: m.betreff, text: m.text, anhaenge };
+      // GLS-Meldungen sind kein Beleg eines Lieferanten: eigene Ablage je Sendungsnummer (lib/gls-meldung.mjs).
+      if (istGlsMail(m.von)) {
+        const g = glsMeldung(mail);
+        if (g) { d.gls = d.gls || {}; merkeMeldung(d.gls, g, { id, datum: Number.isFinite(Date.parse(m.datum)) ? new Date(m.datum).toISOString() : jetzt.toISOString() }); }
+        merke(id, g ? `GLS-Meldung: ${g.status}` : 'GLS-Mail ohne Sendungsstand');
+        continue;
+      }
       const { art, grund } = klassifiziere(mail);
       if (!ARTEN.includes(art)) { merke(id, grund); continue; }
       // Rechnungs-Dienstleister: nur mit Kennzeichen eines Lieferanten (Kundennummer, Markenname), sonst fremde Firma.
@@ -436,6 +445,8 @@ export const PDF_VERSION = 3;
 export const AB_PDF_TAGE = 30;
 /** Nach so vielen Versuchen ohne Fund im Postfach wird eine Mail nicht mehr geholt (geloescht, verschoben). */
 export const PDF_VERSUCHE = 3;
+/** So weit zurueck werden Sammelbelege noch fuer ihre Lieferschein-Bloecke nachgelesen. */
+export const SAMMEL_TAGE = 30;
 
 /**
  * AB, Rechnungen, Lieferscheine und Avis mit PDF, deren PDF noch nicht (oder nach altem Stand) gelesen ist - neueste zuerst.
@@ -445,9 +456,12 @@ export const PDF_VERSUCHE = 3;
 export function pdfAngabenOffen({ privatDir, jetzt = new Date(), tage = null } = {}) {
   const abTage = Number.isFinite(tage) && tage > 0 ? tage : AB_PDF_TAGE;
   const fenster = art => jetzt.getTime() - (art === 'ab' ? abTage : PREISE_TAGE) * 86400000;
+  // Sammelbelege (mehrere Bestellnummern im PDF) werden bis SAMMEL_TAGE zurueck einmal fuer die Lieferschein-Bloecke gelesen.
+  const sammelAb = jetzt.getTime() - SAMMEL_TAGE * 86400000;
+  const sammelOffen = b => ['rechnung', 'lieferschein'].includes(b.art) && (b.refs?.pdfNummern?.length || 0) > 1 && b.pdf && b.pdf.bloecke === undefined && Date.parse(b.datum) >= sammelAb;
   return Object.values(leseBelege(lieferbelegePfad(privatDir)).belege)
-    .filter(b => ['ab', 'rechnung', 'lieferschein', 'avis'].includes(b.art) && (b.pdf === undefined || (b.pdf.v || 1) < PDF_VERSION)
-      && (b.pdfFehlt || 0) < PDF_VERSUCHE && Date.parse(b.datum) >= fenster(b.art) && (b.anhaenge || []).some(a => /\.pdf$/i.test(a)))
+    .filter(b => ['ab', 'rechnung', 'lieferschein', 'avis'].includes(b.art) && (b.pdf === undefined || (b.pdf.v || 1) < PDF_VERSION || sammelOffen(b))
+      && (b.pdfFehlt || 0) < PDF_VERSUCHE && (Date.parse(b.datum) >= fenster(b.art) || sammelOffen(b)) && (b.anhaenge || []).some(a => /\.pdf$/i.test(a)))
     .sort((a, b) => String(b.datum).localeCompare(String(a.datum)))
     .map(b => ({ id: b.id, von: b.von, art: b.art, datum: b.datum }));
 }
@@ -480,6 +494,8 @@ export function pdfAngabenSetzen(angaben, { privatDir, jetzt = new Date() } = {}
         // Postleitzahlen des Anschriftfelds: die Direktbuchung vergleicht sie mit der Lieferadresse der Bestellung.
         ...(Array.isArray(a.lieferPlz) && a.lieferPlz.length ? { lieferPlz: a.lieferPlz.filter(x => /^\d{5}$/.test(String(x))).slice(0, 4) } : {}),
         ...(ausMail ? { mail: ausMail } : {}),
+        // Lieferschein-Bloecke einer Sammelrechnung (22.12.2026, lib/sammelbeleg.mjs): [] = gelesen, aber kein erkanntes Layout.
+        ...(Array.isArray(a.bloecke) ? { bloecke: saubereBloecke(a.bloecke) } : {}),
         // Seitenmasse aus AB/Lieferschein fuer die Pruefung auf dem Kettler-Weg (Issue #2927): nur Zahlen und Referenz.
         ...(saubereMasse(a.masse).length ? { masse: saubereMasse(a.masse) } : {}) };
       delete b.pdfFehlt;
