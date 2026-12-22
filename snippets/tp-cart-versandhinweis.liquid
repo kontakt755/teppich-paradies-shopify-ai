@@ -73,9 +73,9 @@
       {%- render 'tp-muster-hinweis', kontext: 'warenkorb' -%}
     {%- endif -%}
     {%- if teil == blank or teil == 'ablauf' -%}
-      {%- render 'tp-muster-ablauf', kontext: 'warenkorb' -%}
+      {%- render 'tp-muster-ablauf', kontext: 'warenkorb', nur_muster: tp_cart_only_samples -%}
     {%- elsif teil == 'muster' and ohne_ablauf != true -%}
-      {%- render 'tp-muster-ablauf', kontext: 'warenkorb' -%}
+      {%- render 'tp-muster-ablauf', kontext: 'warenkorb', nur_muster: tp_cart_only_samples -%}
     {%- endif -%}
   {%- endif -%}
 {%- endif -%}

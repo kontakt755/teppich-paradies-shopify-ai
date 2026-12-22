@@ -8,12 +8,13 @@
   sich dort wie eine Bestaetigung, obwohl noch nichts bestellt war.
 
   @param {string} [kontext] - 'warenkorb': Schritt "Zur Kasse" voranstellen
+  @param {boolean} [nur_muster] - Warenkorb enthaelt nur Muster: dann gilt bei 0 EUR "ohne Zahlung" (im Mischkorb kann trotz 0 EUR Warenwert Versand anfallen)
 {%- enddoc -%}
 <div class="tp-muster-ablauf">
   <h2 class="tp-muster-ablauf__titel">So geht es weiter</h2>
   <ol>
     {%- if kontext == 'warenkorb' %}
-      <li><strong>Noch nicht bestellt:</strong> „Zur Kasse“ wählen und Lieferadresse eintragen{% if cart.total_price == 0 %} – ohne Zahlung{% endif %}.</li>
+      <li><strong>Noch nicht bestellt:</strong> „Zur Kasse“ wählen und Lieferadresse eintragen{% if nur_muster and cart.total_price == 0 %} – ohne Zahlung{% endif %}.</li>
     {%- endif %}
     <li>Ihre Muster kommen von uns oder direkt vom Hersteller.</li>
     <li>Für Muster, die wir selbst verschicken, bekommen Sie eine Versandmail.</li>

@@ -44,7 +44,7 @@ Bei zwei Artikeln liegt die Karte auf der Warenkorbseite weiter unter der Leiste
 
 ## Belege zum Wortlaut
 
-- „ohne Zahlung“: Die Kasse mit einem kostenlosen Muster zeigt „Ihre Bestellung ist kostenlos. Keine Zahlung notwendig.“ Der Zusatz erscheint nur bei Gesamtbetrag 0 €.
+- „ohne Zahlung“: Die Kasse mit einem kostenlosen Muster zeigt „Ihre Bestellung ist kostenlos. Keine Zahlung notwendig.“ Der Zusatz erscheint nur, wenn ausschließlich Muster im Warenkorb liegen und der Gesamtbetrag 0 € ist.
 - „Versandkostenfrei“ ohne „in Deutschland“: Der Shop liefert nur nach Deutschland (Admin-API `shipsToCountries`: DE; in der Kasse ist Deutschland das einzige Land). Die Versandkarte nennt Deutschland weiterhin.
 
 ## Geprüft im Development-Theme

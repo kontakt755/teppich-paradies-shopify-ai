@@ -117,6 +117,14 @@ for (const view of ['cart', 'drawer']) {
   });
 }
 
+test('"ohne Zahlung" nur im reinen Musterwarenkorb mit 0 €, nie im rabattierten Mischkorb (Issue 2996)', async () => {
+  for (const [total, items, ohne] of [[0, [item(true)], true], [0, [item(true), item()], false], [499, [item(true)], false], [4000, [item(true), item()], false]]) {
+    const html = await render('drawer', context(total, items, { settings: { tp_versand_preis: '4,99 €' } }));
+    assert.match(html, /Noch nicht bestellt:/);
+    assert.equal(html.includes('ohne Zahlung'), ohne, `${total} ct, ${items.length} Positionen`);
+  }
+});
+
 test('Andere Nutzer von tax-info behalten den bestehenden Checkout-Hinweis', async () => {
   const engine = renderer();
   const html = await engine.parseAndRender(templates['tax-info'], { ...context(), has_discounts_enabled: true });
