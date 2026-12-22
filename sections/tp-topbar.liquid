@@ -6,7 +6,7 @@
 
 {%- liquid
   comment
-    Saison-Effekt: kleine Canvas-Animation hinter dem Text (Skript assets/tp-saison-NAME.js, nur der aktive Anlass wird geladen), ohne eigenen Text.
+    Saison-Effekt: gemalte Szene auf einem Canvas hinter dem Text. Grundlage assets/tp-saison.js, Szene assets/tp-saison-NAME.js, nur der aktive Anlass wird geladen.
     auto, in dieser Reihenfolge: 28.12.-02.01. Silvester (Feuerwerk) · 20.-26.12. Weihnachten (Schlitten, Dorf) ·
     25.-31.10. Halloween (Fledermaeuse) · 12.-14.02. Valentinstag (Herzen) · eine Woche vor Ostern bis Ostermontag
     Ostern (Eier, wird jedes Jahr berechnet) · sonst nach Monat: Dez-Feb Schnee, Maerz-Mai Blueten,
@@ -71,10 +71,12 @@
     {%- comment -%} Animation: ein kleines Canvas-Skript, nur fuer den aktiven Anlass, nicht bei "Daten sparen". {%- endcomment -%}
     <script>
       if (!matchMedia('(prefers-reduced-data: reduce)').matches) {
-        var s = document.createElement('script');
-        s.src = {{ 'tp-saison-' | append: tp_tb_saison | append: '.js' | asset_url | json }};
-        s.defer = true;
-        document.head.appendChild(s);
+        [{{ 'tp-saison.js' | asset_url | json }}, {{ 'tp-saison-' | append: tp_tb_saison | append: '.js' | asset_url | json }}].forEach(function (u) {
+          var s = document.createElement('script');
+          s.src = u;
+          s.async = false; /* Reihenfolge halten: erst die Grundlage, dann die Szene */
+          document.head.appendChild(s);
+        });
       }
     </script>
     {%- comment -%} Nur Startseite: die Effekte fallen hinter Kopf und Suche weiter (Benutzer 21.12.2026). {%- endcomment -%}
@@ -146,7 +148,7 @@
     l.parentNode.classList.add('is-js');
     it[0].classList.add('is-aktiv');
     setInterval(function () {
-      if (!mq.matches || rm.matches || document.hidden) return;
+      if (!mq.matches || rm.matches || document.hidden || l.parentNode.matches(':focus-within')) return;
       it[i].classList.remove('is-aktiv');
       i = (i + 1) % it.length;
       it[i].classList.add('is-aktiv');
@@ -155,38 +157,27 @@
 </script>
 
 {% stylesheet %}
-  /* Saison-Ebene (Grundlage fuer alle Anlaesse): liegt HINTER dem Text (z-index 0, Text-Wrapper z-index 1), klickt nicht.
-     Grosse Formen nur oben (0-14 px) oder unten (ab 38 px); was durch die Textzeile zieht, blendet die Maske dort auf 35 % ab.
-     Nur transform/opacity, Desktop hoechstens 40 Animationen, Handy 14 (Klasse tp-tb__nd = nur Desktop).
-     Aus bei "Bewegung reduzieren" und "Daten sparen". Farben ueber Kurzvariablen aus den Shop-Tokens. */
+  /* Saison-Ebene: ein Canvas HINTER dem Text (z-index 0, Text 1), faengt keine Klicks. Bis das Skript malt
+     (und ohne Skript) steht der Himmel der Saison als Verlauf da. Fruehling und Ostern sind hell mit dunkler Schrift. */
   .tp-tb { position: relative; overflow: hidden; }
   .tp-tb__wrap { position: relative; z-index: 1; }
-  .tp-tb--winter { --s1: var(--tp-saison-bg-winter, #172a43); --s2: var(--tp-saison-eis, #bfe3ff); }
-  .tp-tb--weihnachten { --s1: var(--tp-saison-bg-weihnachten, #3a1519); --s2: var(--tp-saison-gold, #e6b13c); }
-  .tp-tb--silvester { --s1: var(--tp-saison-bg-silvester, #0f1733); --s2: var(--tp-saison-violett, #8d6bc4); }
-  .tp-tb--halloween { --s1: var(--tp-saison-bg-halloween, #25133a); --s2: var(--tp-saison-orange, #d9731f); }
-  .tp-tb--herbst { --s1: var(--tp-saison-bg-herbst, #3d2412); --s2: var(--tp-saison-orange, #d9731f); }
-  .tp-tb--fruehling { --s1: var(--tp-saison-bg-fruehling, #1f3b2d); --s2: var(--tp-saison-rosa, #f4b6c4); }
-  .tp-tb--sommer { --s1: var(--tp-saison-bg-sommer, #0f3a46); --s2: var(--tp-saison-gold, #e6b13c); }
-  .tp-tb--ostern { --s1: var(--tp-saison-bg-ostern, #2b2a4c); --s2: var(--tp-saison-rosa, #f4b6c4); }
-  .tp-tb--valentin { --s1: var(--tp-saison-bg-valentin, #3b1521); --s2: var(--tp-saison-rosa, #f4b6c4); }
-  /* Nachthimmel oben, heller Horizont unten; hinter der Textzeile bleibt es dunkel (weiss > 7:1) */
-  .tp-tb.tp-tb--winter, .tp-tb.tp-tb--weihnachten, .tp-tb.tp-tb--silvester, .tp-tb.tp-tb--halloween, .tp-tb.tp-tb--herbst,
-  .tp-tb.tp-tb--fruehling, .tp-tb.tp-tb--sommer, .tp-tb.tp-tb--ostern, .tp-tb.tp-tb--valentin {
-    background: linear-gradient(180deg, color-mix(in srgb, var(--s1) 72%, #000) 0%, var(--s1) 58%, color-mix(in srgb, var(--s1) 74%, var(--s2)) 100%); }
+  .tp-tb--winter { --s1: var(--tp-saison-winter); --s2: var(--tp-saison-winter-2); }
+  .tp-tb--weihnachten { --s1: var(--tp-saison-weihnachten); --s2: var(--tp-saison-weihnachten-2); }
+  .tp-tb--silvester { --s1: var(--tp-saison-silvester); --s2: var(--tp-saison-silvester-2); }
+  .tp-tb--halloween { --s1: var(--tp-saison-halloween); --s2: var(--tp-saison-halloween-2); }
+  .tp-tb--herbst { --s1: var(--tp-saison-herbst); --s2: var(--tp-saison-herbst-2); }
+  .tp-tb--sommer { --s1: var(--tp-saison-sommer); --s2: var(--tp-saison-sommer-2); }
+  .tp-tb--valentin { --s1: var(--tp-saison-valentin); --s2: var(--tp-saison-valentin-2); }
+  .tp-tb--fruehling { --s1: var(--tp-saison-fruehling); --s2: var(--tp-saison-fruehling-2); }
+  .tp-tb--ostern { --s1: var(--tp-saison-ostern); --s2: var(--tp-saison-ostern-2); }
+  .tp-tb[class*="tp-tb--"] { background: linear-gradient(180deg, var(--s1) 0%, var(--s1) 62%, var(--s2) 100%); }
   .tp-tb[class*="tp-tb--"] .tp-tb__wrap { min-height: 60px; }
-  .tp-tb__saison ~ .tp-tb__wrap { text-shadow: 0 1px 2px rgba(0, 0, 0, .55), 0 0 9px rgba(0, 0, 0, .4); }
+  .tp-tb__saison ~ .tp-tb__wrap { text-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 0 8px rgba(0, 0, 0, .35); }
   .tp-tb__saison ~ .tp-tb__wrap .tp-tb__badge { text-shadow: none; }
-  .tp-tb__saison { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; z-index: 0; overflow: hidden; contain: layout paint style;
-    --gold: var(--tp-saison-gold, #e6b13c); --rosa: var(--tp-saison-rosa, #f4b6c4); --eis: var(--tp-saison-eis, #bfe3ff); --rot: var(--tp-saison-rot, #c23b22);
-    --rot2: color-mix(in srgb, var(--tp-saison-rot, #c23b22) 75%, #fff); --orange: var(--tp-saison-orange, #d9731f); --braun: var(--tp-saison-braun, #9a6330);
-    --violett: var(--tp-saison-violett, #8d6bc4); --aurora: var(--tp-saison-aurora, #5fe0b0); --mond: var(--tp-saison-mond, #f3ead2);
-    --dunkel: color-mix(in srgb, var(--s1) 45%, #000); }
+  :is(.tp-tb--fruehling, .tp-tb--ostern) .tp-tb__wrap { text-shadow: 0 0 5px rgba(255, 255, 255, .85), 0 0 10px rgba(255, 255, 255, .6); }
+  .tp-tb__saison { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; contain: strict; }
   @media (prefers-reduced-data: reduce) { .tp-tb__saison { display: none; } }
-  @media (max-width: 767px) {
-    .tp-tb[class*="tp-tb--"] .tp-tb__wrap { min-height: 50px; }
-    .tp-tb__saison .tp-tb__nd { display: none; }
-  }
+  @media (max-width: 767px) { .tp-tb[class*="tp-tb--"] .tp-tb__wrap { min-height: 50px; } }
   .tp-tb { background: var(--tp-ink, #1d1a17); color: #fff; font-size: var(--tp-fs-sm); }
   .tp-tb__wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; }
   .tp-tb__list { list-style: none; margin: 0; padding: 0; display: flex; gap: 28px; min-width: 0; }
@@ -196,6 +187,8 @@
   .tp-tb__tel { display: flex; align-items: center; gap: 7px; font-weight: 600; color: #fff; text-decoration: none; white-space: nowrap; flex: none; }
   .tp-tb__tel svg { width: 15px; height: 15px; color: var(--tp-sand, #e9c8a1); }
   .tp-tb__zeiten { color: #c9c2b8; font-weight: 400; }
+  /* helle Anlaesse: Schrift und Zeichen dunkel */
+  .tp-tb:is(.tp-tb--fruehling, .tp-tb--ostern), :is(.tp-tb--fruehling, .tp-tb--ostern) :is(.tp-tb__tel, .tp-tb__zeiten, .tp-tb__item svg, .tp-tb__tel svg) { color: var(--tp-ink, #1d1a17); }
   .tp-tb__badge { background: var(--tp-sand, #e9c8a1); color: var(--tp-ink, #1d1a17); font-weight: 700; padding: 1px 6px; border-radius: 3px; flex: none; }
   .tp-tb__item--aktion { min-width: 0; white-space: normal; }
   /* break-word statt anywhere: sonst darf der Aktionstext auf ein Zeichen je Zeile schrumpfen */
@@ -208,25 +201,35 @@
   .tp-tb__list:has(.tp-tb__item--aktion) ~ .tp-tb__tel .tp-tb__zeiten { display: none; }
   @media (min-width: 768px) { .tp-tb__item--aktion { min-width: 12em; } }
   @media (max-width: 1599px) { .tp-tb__zeiten { display: none; } }
+  /* Drei Aussagen, Nummer und Zeiten brauchen 1433 px, der Inhalt ist ab 1600 px aber nur 1312 px breit: die Nummer lag
+     93 px ueber der dritten Aussage (22.12.). Die Leiste darf dort breiter sein; darunter gleich grosse Abstaende. */
+  @media (min-width: 1600px) { .tp-tb .tp-tb__wrap { max-width: 1540px; } }
+  @media (min-width: 1280px) and (max-width: 1599px) { .tp-tb__list { gap: 20px; } }
   @media (max-width: 1279px) { .tp-tb__item:nth-child(3) { display: none; } }
   @media (max-width: 767px) {
     .tp-tb { font-size: var(--tp-fs-xs); }
     .tp-tb__wrap { justify-content: center; min-height: 32px; }
+    /* Die laengste Aussage braucht 367 px: weniger Rand, unter 390 px ohne Haken, erst unter 360 px zwei Zeilen (nie abgeschnitten) */
+    .tp-tb .tp-tb__wrap { padding-inline: 8px; }
+    .tp-tb__item { white-space: normal; line-height: 1.3; text-align: center; }
     /* Die Rufnummer ist die letzte Aussage im Wechsel: liegt in derselben Zelle wie die Liste; ohne Skript bleibt sie aus. */
     .tp-tb__wrap.is-js { display: grid; justify-items: center; align-items: center; }
     .tp-tb__wrap.is-js > .tp-tb__list, .tp-tb__wrap.is-js > .tp-tb__tel { grid-area: 1 / 1; }
     .tp-tb__tel { display: none; }
-    .tp-tb__wrap.is-js > .tp-tb__tel { display: flex; opacity: 0; pointer-events: none; transition: opacity .6s ease; }
-    .tp-tb__wrap.is-js > .tp-tb__tel.is-aktiv { opacity: 1; pointer-events: auto; }
-    /* Aussagen wechseln im Takt (Skript unten): uebereinander gestapelt, immer eine sichtbar. Alle bleiben im Quelltext. */
-    .tp-tb__list { display: grid; justify-items: center; }
-    .tp-tb__list .tp-tb__item:nth-child(n) { display: flex; grid-area: 1 / 1; opacity: 0; pointer-events: none; transition: opacity .6s ease; }
-    .tp-tb__list .tp-tb__item.is-aktiv, .tp-tb__list:not(.is-js) .tp-tb__item:first-child { opacity: 1; pointer-events: auto; }
+    .tp-tb__wrap.is-js > .tp-tb__tel { display: flex; opacity: 0; pointer-events: none; transition: opacity .25s ease; }
+    .tp-tb__wrap.is-js > .tp-tb__tel.is-aktiv { opacity: 1; pointer-events: auto; transition: opacity .35s ease .28s; }
+    /* Aussagen wechseln im Takt (Skript oben): uebereinander gestapelt, alle bleiben im Quelltext.
+       Erst blendet die alte aus, dann die neue ein - nie liegen zwei Texte sichtbar uebereinander. */
+    .tp-tb__list { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-items: center; }
+    .tp-tb__list .tp-tb__item:nth-child(n) { display: flex; grid-area: 1 / 1; opacity: 0; pointer-events: none; transition: opacity .25s ease; }
+    .tp-tb__list .tp-tb__item.is-aktiv, .tp-tb__list:not(.is-js) .tp-tb__item:first-child { opacity: 1; pointer-events: auto; transition: opacity .35s ease .28s; }
     .tp-tb__list.is-js .tp-tb__item:first-child:not(.is-aktiv) { opacity: 0; pointer-events: none; }
   }
 
+  @media (max-width: 389px) { .tp-tb__item svg { display: none; } .tp-tb .tp-tb__wrap { padding-inline: 5px; } }
+
   /* Canvas-Ebene der Saison-Animation (das Skript legt das <canvas> hier an) */
-  .tp-tb__saison canvas { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; display: block; }
+  .tp-tb__saison canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 {% endstylesheet %}
 
 {% schema %}
