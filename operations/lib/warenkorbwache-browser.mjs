@@ -38,7 +38,7 @@ export class Unpassend extends Error {
  * Quelltext des echten Blocks steht: Aendert jemand den Block, schlaegt der Test an, nicht erst die Wache.
  */
 export const SELEKTOREN = Object.freeze({
-  massteppich: { quellen: ['blocks/tp-einfass-konfigurator.liquid', 'assets/tp-einfass-konfigurator.js', 'assets/tp-mass-auswahl.js'], attribute: ['data-tp-ek', 'data-breite', 'data-laenge', 'data-summe', 'data-cta', 'data-fehler', 'data-service-hinweis'], texte: ['root.dataset.phase', "'tp-wahl__zeile'", 'b.dataset.ziel', "auswahl('Maße', 'mass')"] },
+  massteppich: { quellen: ['blocks/tp-einfass-konfigurator.liquid', 'assets/tp-einfass-konfigurator.js'], attribute: ['data-tp-ek', 'data-breite', 'data-laenge', 'data-summe', 'data-cta', 'data-fehler', 'data-service-hinweis'] },
   meterware: { quellen: ['blocks/tp-rollware-rechner.liquid', 'assets/tp-rollware-rechner.js'], attribute: ['data-width-seg', 'data-length-input', 'data-total', 'data-cta', 'data-rwc-data-'], texte: ['name="laenge"', 'aktion_prozent'] },
   paket: { quellen: ['blocks/paket-auswahl.liquid'], attribute: ['data-sqm-input', 'data-waste-checkbox', 'data-total-display', 'data-package-display', 'data-sqm-per-package', 'data-package-price-cents'], texte: ['tp-paket-auswahl'] },
   muster: { quellen: ['sections/tp-sample-checkout.liquid', 'assets/tp-sample-checkout.js'], attribute: ['data-tp-sample-checkout', 'data-sample-color', 'data-sample-submit'] },
@@ -235,8 +235,9 @@ async function massteppich({ page, basis, produkt }) {
   // Der Rechner dieser Produkte ist der Einfassungs-Konfigurator (blocks/tp-einfass-konfigurator.liquid).
   const wurzel = page.locator('[data-tp-ek]').first();
   await warteAuf(wurzel, 'Maßrechner (Einfassung)');
-  // Gekettelte Teppiche fuehren in Schritten (Farbe, Form, Maße; assets/tp-mass-auswahl.js): Farbe und Form sind
-  // vorbelegt, die Massfelder erscheinen erst nach dem Tipp auf "Maße eingeben".
+  // Bis zum Kaufweg-Umbau (PR #3346) fuehren gekettelte Teppiche in Schritten: Die Massfelder erscheinen erst nach
+  // dem Tipp auf "Maße eingeben". Danach gibt es kein data-phase mehr und die Felder stehen offen. Beides kann live
+  // sein (vor dem Ausrollen und nach einem Zurueckrollen).
   const schritt = await wurzel.getAttribute('data-phase');
   if (schritt && schritt !== 'mass') {
     try { await mittigKlicken(wurzel.locator('.tp-wahl__zeile[data-ziel="mass"]').first()); }

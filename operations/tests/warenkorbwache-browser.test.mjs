@@ -123,12 +123,15 @@ test('Meterware: ausverkaufte Rollenbreite geht zum naechsten Produkt statt nach
   });
 });
 
-test('Teppich nach Mass mit Schrittfuehrung (echtes tp-mass-auswahl.js): Die Wache tippt "Maße eingeben" an wie ein Kunde', optionen, async () => {
+for (const [kaufweg, schritt, titel] of [
+  ['offen', null, 'mit echtem tp-mass-auswahl.js: alle Felder stehen offen'],
+  ['schritte', 'farbe', 'mit Schritten (Shop vor PR #3346): Die Wache tippt "Maße eingeben" an wie ein Kunde'],
+]) test(`Teppich nach Mass ${titel}`, optionen, async () => {
   await mitShop(async ({ shop, fahre }) => {
-    shop.zustand.schritte = true;
+    shop.zustand.kaufweg = kaufweg;
     const r = await fahre(weg('massteppich'), MASS);
     assert.equal(r.ergebnis, 'ok', JSON.stringify(r));
-    assert.equal(r.messwerte.schritt, 'farbe', 'die Seite beginnt mit der Farbwahl');
+    assert.equal(r.messwerte.schritt, schritt);
     assert.equal(r.messwerte.angezeigtCent, 29400);
   });
 });
