@@ -2198,6 +2198,26 @@ Kunden**, Sendungsnummer nur, wenn der Beleg sie nennt. Höchstens fünf Buchung
 bestätigten Vorschlag. Rückweg: Schalter auf `aus`; eine Buchung selbst nimmt „Zurück auf offen“ lokal zurück, die
 Versandmail an den Kunden nicht.
 
+**Lieferort laut Lieferschein und Trockenlauf im Einzelnen (22.12.2026, w-568).** Der Lieferort steht seit jeher am Beleg
+(`lieferort`, aus dem PDF), wurde beim Buchen aber nicht gelesen. `nachLieferort` (`lib/belegvermerke.mjs`) prüft jetzt die
+fertige Buchungsliste aller drei Wege (Belegvermerk, Direktbuchung, GLS) und nimmt nur weg, ohne eigenen Schalter:
+
+- **Abholung, Laden oder Kettler:** keine Buchung für alle Ware dieses Lieferanten in der Bestellung, samt Eigenleistung. Jeder
+  solche Schein sperrt, auch wenn ein anderer den Kunden nennt: Die gelesene Nummer ist der Vorgang, nicht der Lieferschein,
+  welcher Schein welchen ersetzt, ist also nicht belegt. Folge: Nach einem korrigierten Schein wird **von Hand** gebucht (so
+  steht es auch im Trockenlauf). Nicht gezählt wird nur ein Schein von vor der Kundenbestellung oder von vor dem Zurücksetzen
+  der Position (`zurueckGesetztAm`); `bestelltAm` taugt dafür nicht, der Klick kommt oft Tage später.
+- **Kunde:** Nennt genau der Lieferschein, der die Buchung auslöst, den Kunden, geht keine Versandmail raus – der Schein
+  entsteht bei der Übergabe (Benutzer 22.12.2026: geliefert = abhaken ohne Mail). Löst Rechnung, Avisierung oder GLS die
+  Buchung aus, bleibt es bei deren Regel. Der Lieferort ersetzt kein fehlendes Lieferziel.
+
+Ebenso bleibt jede Position aus, die Shopify **teilweise** als versendet führt; bei der Direktbuchung werden die übrigen
+gebucht, wenn sie eine eigene passende Rechnungszeile haben. Ganz Versendetes wird wie bisher lokal auf „raus“ nachgezogen,
+ohne Kundenmail. Jede Buchung schreibt eine Protokollzeile
+`still-gebucht` (Bestellung, Beleg, Mail, Shopify-Ergebnis). `npm run -s belege -- still --einzeln` zeigt ohne zu schreiben,
+welche Bestellung gebucht würde, ob der Kunde eine Mail bekäme und warum die übrigen Belege nichts auslösen
+(`stillUebersicht`). **Bekannte Lücke wie bisher:** Ein Lieferschein kann buchen, bevor sein PDF gelesen ist.
+
 **Hersteller-Rechnung lesen und direkt buchen (Benutzer 04.12.2026: „wenn Rechnung vom Hersteller kommt, ist es
 immer schon raus – immer automatisch abhaken“).** Anlass: Eine Bestellung blieb offen, obwohl die Rechnung da war –
 die Nummer stand nur im PDF, ohne „#“. Seitdem liest `belege -- uebernehmen` aus jedem Beleg-PDF (Stand `pdf.v: 2`,

@@ -28,4 +28,29 @@ Sofortige Wirkung ohne neue Bilder: 52 Farben in `wunschmass-fertig` und 5 in `e
 
 Komposit: Der Teppich ist das echte Artikelfoto als ein Stück, nur Boden, Kante und Schatten stammen
 aus einer Vorlage. Gemusterte Ware wird nicht gedreht, damit das Muster parallel zur Kante läuft.
-Upload erst nach Sichtfreigabe, Kennzeichnung `composite`.
+Kennzeichnung `composite`. Freigegeben vom Benutzer am 22.12.2026, 2.275 Bilder an 198 Produkten live.
+
+## Stand nachher (frischer Export nach dem Upload)
+
+Die Einstufung ist hier feiner als oben: ganze Teppiche in der Draufsicht zählen einzeln.
+
+| Startbild | vorher | nachher |
+|---|---:|---:|
+| Kante sichtbar | 2.287 | 4.627 |
+| ganzer Teppich sichtbar | 121 | 69 |
+| Raumbild ohne Kante | 2.026 | 38 |
+| nur Material oder Design | 539 | 239 |
+
+Kein vorhandenes Bild gelöscht, Varianten und SKUs unverändert (Abgleich beider Exporte).
+Live geprüft: 24 Produktseiten auf 390 px (WebKit) und 1280 px (Chromium), 48 von 48 zeigen zuerst die
+Kante, kein seitliches Überlaufen; Farbwechsel tauscht das Bild mit.
+
+## Offen: 277 Farben
+
+| Gruppe | Farben | Grund |
+|---|---:|---|
+| Handtuft-Designs | 142 | Herstellerfotos zeigen je Farbe nur einen Ausschnitt; kein Foto des ganzen Teppichs je Farbe |
+| Läufer, Matten, Treppenkanten | 71 | keine Teppiche mit fester Einfassung, Kante wählt der Kunde oder es gibt kein Foto je Farbe |
+| Sisal- und Kokosteppiche | 26 | kein Kantenfoto; Nutzungsvorgaben des Herstellers erlauben zum Teil keine Bearbeitung |
+| zwei Cover-Linien | 21 | umgeschlagene Kante wirkt im Komposit ausgefranst |
+| vier Flachgewebe- und Schlingenlinien | 17 | nur Makrofotos oder zu kleine Fotos, der Maßstab wäre falsch |

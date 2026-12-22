@@ -13,6 +13,7 @@
  *   npm run -s belege -- lieferzeiten                                # Lieferzeit im Shop gegen die Termine der Auftragsbestaetigungen (je Produkt, ohne Kundennamen)
  *   npm run -s belege -- vermerke                                    # Probelauf: was wuerde an Belegvermerken gesetzt (schreibt nichts in den Auftragsfluss)
  *   npm run -s belege -- messung                                     # Trefferquote je Lieferant (Stufe 2) und gezaehlte Versandmeldungen (Stufe 3)
+ *   npm run -s belege -- still [--einzeln]                           # Trockenlauf stilles Abhaken: Zahlen, bzw. je Bestellung mit Grund
  *   npm run -s belege -- schalter [aus|trocken|scharf]               # Schalter der Belegvermerke lesen bzw. setzen
  *   npm run -s belege -- schalter still [aus|trocken|scharf]         # Schalter des stillen Abhakens (Stufe 3)
  *   npm run -s belege -- schalter avis-mail [aus|trocken|scharf]     # Schalter der Terminmail an den Kunden laut Avisierung
@@ -265,6 +266,17 @@ async function main(argv) {
   }
   if (befehl === 'still') {
     // Probelauf zum stillen Abhaken (Stufe 3): immer trocken, bucht nichts. Scharf bucht nur der Dashboard-Dienst.
+    if (rest.includes('--einzeln')) {
+      const u = (await serverApi(privatDir)).belegStillUebersicht();
+      if (!u.verfuegbar) { console.error(u.hinweis); return 2; }
+      const tag = d => String(d).slice(0, 10);
+      console.log([`Würde buchen: ${u.buchungen.length} (mit Kundenmail: ${u.buchungen.filter(b => b.mail).length})`,
+        ...u.buchungen.map(b => `  ${b.orderName}: ${b.positionen} Position(en), ${b.mail ? 'mit' : 'ohne'} Kundenmail${b.sendungsnummer ? ', mit Sendungsnummer' : ''} – ${b.notiz}`),
+        'Versandbelege nach Ergebnis:', ...Object.entries(u.gruende).sort((a, b) => b[1] - a[1]).map(([g, n]) => `  ${n} × ${g}`),
+        'Offene Bestellungen, nicht gebucht:', ...u.zeilen.filter(z => !z.bucht && z.orderName && z.grund !== 'schon als versendet gebucht').map(z => `  ${z.orderName} (${z.art} ${tag(z.datum)}): ${z.grund}`),
+        ...(u.glsOffen.length ? ['GLS-Meldungen ohne Buchung:', ...u.glsOffen.map(g => `  ${g}`)] : [])].join('\n'));
+      return 0;
+    }
     const r = await (await serverApi(privatDir)).belegStillBuchen({ modus: 'trocken' });
     console.log(JSON.stringify({ schalter: leseBelegEinstellungen(privatDir).still, probelauf: r }));
     return 0;
@@ -301,7 +313,7 @@ async function main(argv) {
     console.log(`${feld === 'sammelBuchen' ? 'Sammelbelege stillbuchen' : feld === 'glsMehrere' ? 'GLS-Paket mit mehreren Positionen buchen' : feld === 'still' ? 'Stilles Abhaken' : feld === 'abBestellt' ? 'Bestellt laut AB' : feld === 'avisMail' ? 'Terminmail laut Avisierung' : 'Belegvermerke'}: ${wert}`);
     return 0;
   }
-  console.error('Befehle: vermerke | ab-bestellt | avis-mail | messung | lieferzeiten | schalter [still|ab-bestellt|avis-mail|sammel-buchen] [aus|trocken|scharf] | pdf-angaben [--tage n] [--max n] | bekannt | uebernehmen --datei <json> [--bereiche a,b] [--unvollstaendig] | lieferorte | preise');
+  console.error('Befehle: vermerke | ab-bestellt | avis-mail | messung | lieferzeiten | still [--einzeln] | schalter [still|ab-bestellt|avis-mail|sammel-buchen] [aus|trocken|scharf] | pdf-angaben [--tage n] [--max n] | bekannt | uebernehmen --datei <json> [--bereiche a,b] [--unvollstaendig] | lieferorte | preise');
   return 2;
 }
 
