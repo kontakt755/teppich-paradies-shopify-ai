@@ -81,7 +81,12 @@ async function init() {
   await loadSession();
   await loadCapabilities();
   zeichneDashboards();
+  // Betriebsdaten (Bestellungen, Kunden, Lexikon) holt die offene Seite selbst nach. Der erste Stand wird
+  // schon jetzt gefragt, neben den Aufgaben: kommt er vor dem ersten Zeichnen an, laedt die Startseite
+  // ihre Arbeitsdaten nur einmal. Haengt der Abruf (Dienst startet neu), wird nach 1,5 s trotzdem gezeichnet.
+  const ersterStand = starteDatenstand();
   await loadData();
+  await Promise.race([ersterStand, new Promise(fertig => setTimeout(fertig, 1500))]);
   renderSyncChip();
   if (state.route.view === 'aktivitaet') { await ladeAktivitaetsdaten(); }
   render();
@@ -90,8 +95,6 @@ async function init() {
   // Antwort auf eine eigene Fehlermeldung? Eine Zeile unten, Zahl am Knopf.
   pruefeAntworten();
   setInterval(() => refresh({ silent: true }), CONFIG.refreshMs);
-  // Betriebsdaten (Bestellungen, Kunden, Lexikon) holt die offene Seite selbst nach.
-  starteDatenstand();
   starteDienstversion();
   starteNachOben();
 }

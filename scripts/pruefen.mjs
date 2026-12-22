@@ -145,12 +145,18 @@ function frageInhaber(port) {
 
 /**
  * Wartet, bis dieser Lauf an der Reihe ist, und liefert die Freigabe-Funktion.
- * Die Warteschlange haelt nie eine Pruefung dauerhaft auf: bei fremdem Port,
- * verbotenem Netzwerk (Sandbox) oder nach maxWarteMs laeuft sie sofort.
+ * Die Warteschlange haelt nie eine Pruefung dauerhaft auf: bei fremdem Port oder
+ * verbotenem Netzwerk (Sandbox) laeuft sie sofort, und ebenso, wenn EIN Lauf den
+ * Platz laenger als maxWarteMs haelt (dann haengt er). Die Frist zaehlt je Inhaber
+ * und beginnt neu, sobald ein anderer Lauf dran ist: Bis 2026-12-22 zaehlte sie ab
+ * dem eigenen Anstellen - bei sechs wartenden Sitzungen liefen nach 15 Minuten alle
+ * Testsuiten gleichzeitig, jede wurde langsamer und der Stau wuchs (Last ueber 400).
  */
 export async function anstellen({ port = SPERR_PORT, inhaber = `PID ${process.pid} in ${WURZEL}`, pauseMs = 3000, maxWarteMs = 15 * 60_000, melde = console.error } = {}) {
   const start = Date.now();
   let gemeldet = false;
+  let letzterInhaber = null;
+  let inhaberSeit = start;
   const ohne = (grund) => { melde(`Warteschlange: ${grund}`); return () => {}; };
   for (;;) {
     let server;
@@ -161,7 +167,9 @@ export async function anstellen({ port = SPERR_PORT, inhaber = `PID ${process.pi
     }
     const antwort = await frageInhaber(port);
     if (antwort && !antwort.startsWith(KENNUNG)) return ohne(`Port ${port} gehoert einem anderen Programm, die Pruefung laeuft sofort.`);
-    if (Date.now() - start >= maxWarteMs) return ohne('Hoechstwartezeit erreicht, die Pruefung laeuft trotzdem.');
+    // Antwortet der Inhaber gerade nicht (Wechsel, ausgelasteter Rechner), laeuft seine Frist weiter.
+    if (antwort && antwort !== letzterInhaber) { letzterInhaber = antwort; inhaberSeit = Date.now(); }
+    if (Date.now() - inhaberSeit >= maxWarteMs) return ohne('derselbe Lauf haelt den Platz laenger als die Hoechstwartezeit, die Pruefung laeuft trotzdem.');
     if (antwort && !gemeldet) {
       melde(`WARTET: ein anderer Prueflauf ist dran (${antwort.slice(KENNUNG.length + 1)}). Es geht von selbst weiter; bei knappem Zeitlimit im Hintergrund starten.`);
       gemeldet = true;
@@ -195,7 +203,11 @@ async function main() {
   let schritte;
   try { schritte = auswahl(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(2); }
   // TP_PRUEFEN_DRAN: ein Aufruf aus einem laufenden Lauf wuerde auf sich selbst warten.
-  const frei = brauchtWarteschlange(schritte) && !process.env.TP_PRUEFEN_DRAN ? await anstellen() : () => {};
+  const schwer = brauchtWarteschlange(schritte) && !process.env.TP_PRUEFEN_DRAN;
+  // Erst die Rechnerlast, dann die Warteschlange: wer auf einen ruhigeren Rechner wartet, haelt keinen Platz besetzt.
+  // Erst hier geladen: eine Kopie dieser Datei (Test des Programmeinstiegs) hat die Nachbardatei nicht.
+  if (schwer) await (await import('./last-warten.mjs')).wartenBisRuhig();
+  const frei = schwer ? await anstellen() : () => {};
   process.env.TP_PRUEFEN_DRAN = '1';
   const ergebnisse = await Promise.all(schritte.map((s) => (s.ausgelassen ? s : starte(s))));
   frei();

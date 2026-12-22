@@ -58,12 +58,12 @@ test('Prompt-Kopf: Laufumgebung, Arbeitsordner statt Scratchpad, Gmail-Namen nur
   assert.doesNotMatch(`${k}${f}`, /claude\.ai\/artifact/, 'keine Werkbank-Adresse im Kopf');
 });
 
-test('claude-Argumente Fehlermeldungen: restricted, Sonnet, nur die npm-Befehle des Auftrags', () => {
+test('claude-Argumente Fehlermeldungen: restricted, Opus, nur die npm-Befehle des Auftrags', () => {
   const arbeit = arbeitsOrdner(ctx.privat, 'fehlermeldungen');
   const args = claudeArgumente('fehlermeldungen', { ...ctx, arbeit, prompt: '-beginnt mit Strich' });
   assert.equal(args[0], '-p');
   assert.deepEqual(args.slice(-2), ['--', '-beginnt mit Strich'], 'Prompt nach --, nie als Option gelesen');
-  assert.equal(args[args.indexOf('--model') + 1], 'sonnet');
+  assert.equal(args[args.indexOf('--model') + 1], 'opus');
   assert.ok(args.includes('--restricted'));
   assert.ok(args.includes('--strict-mcp-config'), '--restricted allein laesst MCP-Server zu');
   const hook = JSON.parse(args[args.indexOf('--settings') + 1]).hooks.PreToolUse[0];

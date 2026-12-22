@@ -351,7 +351,7 @@ export function kandidatenAus(bestellzeilen = [], statusAlle = {}) {
 
 function nameTrifft(k, woerter) {
   if (!k.kundenname || !woerter.length) return false;
-  const teile = woerterVon(k.kundenname);
+  const teile = namensTeile(k.kundenname);
   const nachname = teile.at(-1);
   if (!nachname || nachname.length < 4 || MEHRDEUTIG.has(nachname)) {
     // Mehrdeutiger Nachname: nur mit Vorname zusammen.
@@ -360,10 +360,33 @@ function nameTrifft(k, woerter) {
   return woerter.includes(nachname);
 }
 
-/** Gruppen einer Nummer: Buchstaben gross, Ziffern ohne fuehrende Nullen. "KD050/0212" -> KD, 50, 212. */
-function nummernGruppen(nr) {
-  return (ohneUmlaute(nr).toUpperCase().match(/[A-Z]+|\d+/g) || []).map(g => (/^\d/.test(g) ? g.replace(/^0+/, '') || '0' : g));
+/**
+ * Merker fuer reine Funktionen von Text nach Wert. Die Zuordnung vergleicht jeden Beleg mit jeder Bestellung:
+ * dieselben Datumsangaben, Nummern und Namen wurden dabei hunderttausendfach neu zerlegt (22.12.2026: rund
+ * 0,85 s Rechenzeit je Lauf, mehrmals je Minute, auf dem Hauptthread des Dienstes). Begrenzt, damit er in
+ * einem lange laufenden Dienst nicht waechst. Das Ergebnis wird geteilt: Aufrufer lesen es nur.
+ */
+function gemerkt(fn, max = 5000) {
+  const speicher = new Map();
+  return (text) => {
+    if (typeof text !== 'string') return fn(text);
+    let wert = speicher.get(text);
+    if (wert === undefined && !speicher.has(text)) {
+      if (speicher.size >= max) speicher.clear();
+      wert = fn(text);
+      speicher.set(text, wert);
+    }
+    return wert;
+  };
 }
+
+/** Zeitpunkt einer Datumsangabe wie Date.parse, je Text nur einmal gerechnet. */
+const zeitVon = gemerkt(text => Date.parse(text));
+/** woerterVon je Kundenname nur einmal (nameTrifft liest die Liste nur). */
+const namensTeile = gemerkt(text => woerterVon(text));
+
+/** Gruppen einer Nummer: Buchstaben gross, Ziffern ohne fuehrende Nullen. "KD050/0212" -> KD, 50, 212. */
+const nummernGruppen = gemerkt(nr => (ohneUmlaute(nr).toUpperCase().match(/[A-Z]+|\d+/g) || []).map(g => (/^\d/.test(g) ? g.replace(/^0+/, '') || '0' : g)));
 
 /**
  * Vorgangsnummer zum Vergleichen. "KD050/0212" und "KD050_212" (AB und Lieferschein desselben
@@ -403,10 +426,10 @@ export function nummerNotiert(notiert, belegnummer) {
  * @returns {{stufe: 'sicher'|'vorschlag'|'keine', orderIds: string[], grund: string}}
  */
 export function ordneZu(beleg, kandidaten = [], { abgelehnt = [] } = {}) {
-  const belegZeit = Date.parse(beleg?.datum);
+  const belegZeit = zeitVon(beleg?.datum);
   const pool = (kandidaten || []).filter(k => {
     if (abgelehnt.includes(k.orderId)) return false;
-    const t = Date.parse(k.datum);
+    const t = zeitVon(k.datum);
     // Ein Beleg kommt nach der Bestellung - hoechstens vier Monate spaeter.
     return !Number.isFinite(belegZeit) || !Number.isFinite(t) || (t <= belegZeit + 2 * TAG_MS && t >= belegZeit - 120 * TAG_MS);
   });
@@ -493,7 +516,16 @@ export function ordneAlleZu(belege = [], kandidaten = [], { absender = {} } = {}
   const mit = belege.map(b => ({ ...b, zuordnung: zuordnungMitEntscheidung(b, kandidaten, { absender }) }));
   const fest = mit.filter(b => ['sicher', 'bestaetigt'].includes(b.zuordnung.stufe));
   const nameVon = new Map(kandidaten.map(k => [k.orderId, k.orderName]));
-  const nah = (a, b) => !Number.isFinite(Date.parse(a.datum)) || !Number.isFinite(Date.parse(b.datum)) || Math.abs(Date.parse(a.datum) - Date.parse(b.datum)) <= 120 * TAG_MS;
+  const nah = (a, b) => { const ta = zeitVon(a.datum); const tb = zeitVon(b.datum); return !Number.isFinite(ta) || !Number.isFinite(tb) || Math.abs(ta - tb) <= 120 * TAG_MS; };
+  // Die festen Belege einmal nach Vorgangsnummer und Mailverlauf ablegen (Reihenfolge wie in `fest`): vorher lief
+  // fuer jeden offenen Beleg die ganze Liste durch und zerlegte Datum, Absender und Nummer jedes Mal neu.
+  const ablegen = (schluesselVon) => {
+    const nach = new Map();
+    for (const s of fest) { const k = schluesselVon(s); if (k === null || k === undefined || k === '') continue; if (!nach.has(k)) nach.set(k, []); nach.get(k).push(s); }
+    return nach;
+  };
+  const festNachVorgang = ablegen(s => nummernSchluessel(s.refs?.belegnummer));
+  const festNachVerlauf = ablegen(s => s.threadId);
   // Alle Anker muessen auf dieselben Bestellungen zeigen - sonst ist es kein eindeutiger Vorgang.
   const einig = (anker) => {
     const ziele = [...new Set(anker.map(a => [...a.zuordnung.orderIds].sort().join(',')))];
@@ -510,11 +542,11 @@ export function ordneAlleZu(belege = [], kandidaten = [], { absender = {} } = {}
     const passt = s => s.id !== b.id && nah(s, b) && !s.zuordnung.orderIds.some(id => abgelehnt.includes(id))
       && (!eigene.length || gleich(s));
     const schluessel = nummernSchluessel(b.refs?.belegnummer);
-    const vorgaenge = schluessel ? fest.filter(s => passt(s) && gleicherAbsender(s, b) && nummernSchluessel(s.refs?.belegnummer) === schluessel) : [];
+    const vorgaenge = schluessel ? (festNachVorgang.get(schluessel) || []).filter(s => passt(s) && gleicherAbsender(s, b)) : [];
     const vorgang = vorgaenge.length ? einig(vorgaenge) : null;
     if (vorgang) return { ...b, zuordnung: { stufe: 'sicher', orderIds: vorgang.zuordnung.orderIds, grund: `gleicher Vorgang wie ${belegMarke(vorgang)}` } };
     if (b.zuordnung.stufe !== 'keine' || vorgaenge.length) return b;
-    const verlauf = b.threadId ? einig(fest.filter(s => passt(s) && s.threadId === b.threadId).concat([]).filter(Boolean)) : null;
+    const verlauf = b.threadId ? einig((festNachVerlauf.get(b.threadId) || []).filter(passt)) : null;
     if (verlauf) return { ...b, zuordnung: { stufe: 'vorschlag', orderIds: verlauf.zuordnung.orderIds, grund: `im selben Mailverlauf wie ${belegMarke(verlauf)}` } };
     return b;
   });

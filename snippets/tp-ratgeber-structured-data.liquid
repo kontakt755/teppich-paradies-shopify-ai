@@ -37,6 +37,18 @@
 
   assign rg_s_geaendert = artikel.updated_at | default: artikel.published_at
 
+  # Ohne eigenes Titelbild: Bereichsbild des Blogs (snippets/tp-ratgeber-ersatzbild)
+  assign rg_s_bild = artikel.image
+  if rg_s_bild == blank
+    capture rg_s_ersatz
+      render 'tp-ratgeber-ersatzbild', handle: blog.handle
+    endcapture
+    assign rg_s_ersatz = rg_s_ersatz | strip
+    if rg_s_ersatz != blank
+      assign rg_s_bild = images[rg_s_ersatz]
+    endif
+  endif
+
   assign rg_s_video_titel = rg_s_mf.video_titel.value | default: artikel.title
   assign rg_s_video_text = rg_s_mf.video_beschreibung.value | default: rg_s_text | newline_to_br | replace: '<br />', ' ' | strip_html | strip_newlines | strip
   assign rg_s_video_bild = rg_s_mf.video_vorschaubild.value
@@ -69,8 +81,8 @@
     {%- if rg_s_text != blank -%}
       ,"description": {{ rg_s_text | json }}
     {%- endif -%}
-    {%- if artikel.image -%}
-      ,"image": [{{ artikel.image | image_url: width: 1200 | prepend: 'https:' | json }}]
+    {%- if rg_s_bild != blank -%}
+      ,"image": [{{ rg_s_bild | image_url: width: 1200 | prepend: 'https:' | json }}]
     {%- endif -%}
     ,"author": {
       "@type": "Organization",

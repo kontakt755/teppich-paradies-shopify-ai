@@ -11,7 +11,7 @@ const root = path.resolve(import.meta.dirname, '../..');
 const quelle = fs.readFileSync(path.join(root, 'snippets/tp-mobil.liquid'), 'utf8');
 const block = quelle.slice(quelle.indexOf('/* cookie-hinweis-anfang */'), quelle.indexOf('/* cookie-hinweis-ende */'));
 const ohneKommentar = block.replace(/\/\*[\s\S]*?\*\//g, '');
-const handyStart = ohneKommentar.indexOf('@media screen and (max-width: 480px)');
+const handyStart = ohneKommentar.indexOf('@media screen and (max-width: 749px)');
 const desktop = ohneKommentar.slice(0, handyStart);
 const handy = ohneKommentar.slice(handyStart);
 const regel = (css, selektor) => {
@@ -20,29 +20,29 @@ const regel = (css, selektor) => {
   return css.slice(i, css.indexOf('}', i));
 };
 
-test('Block ist vorhanden und die Handy-Regeln stehen nur im Media-Query bis 480 px', () => {
-  assert.ok(handyStart > 0, 'Media-Query bis 480 px fehlt');
-  assert.ok(!/position:\s*fixed/.test(desktop), 'Desktop-Teil darf nichts festsetzen');
+test('Block ist vorhanden, Handy-Regeln stehen im Media-Query bis 749 px', () => {
+  assert.ok(handyStart > 0, 'Media-Query bis 749 px fehlt');
 });
 
-test('Desktop bleibt oben (PR 3053)', () => {
+test('Alle Breiten: schmale Leiste fest unten, nie oben ueber Logo, Suche und Menue (Benutzer 22.12.2026)', () => {
   const r = regel(desktop, '#shopify-pc__banner.shopify-pc__banner__dialog');
-  assert.match(r, /top:\s*0/);
-  assert.match(r, /bottom:\s*auto/);
-});
-
-test('Handy: fest am unteren Rand, nicht absolut und nicht oben', () => {
-  const r = regel(handy, '#shopify-pc__banner.shopify-pc__banner__dialog');
   assert.match(r, /position:\s*fixed\s*!important/);
   assert.match(r, /inset:\s*auto 0 0 0\s*!important/);
-  assert.ok(!/position:\s*absolute/.test(handy), 'absolut scrollt weg (PR 3266)');
+  assert.ok(!/position:\s*absolute/.test(r), 'absolut scrollt weg (PR 3266)');
+  assert.ok(!/(?:^|[\s;{])top:\s*0/.test(ohneKommentar), 'oben verdeckt der Hinweis den Seitenkopf');
+});
+
+test('Desktop: Kaufleiste (77 px) bleibt frei, Seitenfuss bekommt Platz', () => {
+  const r = regel(desktop, "body:has(.sticky-add-to-cart__bar[data-stuck='true']) #shopify-pc__banner.shopify-pc__banner__dialog");
+  assert.ok(Number(/bottom:\s*(\d+)px/.exec(r)?.[1]) >= 77);
+  assert.match(regel(desktop, "body:has(> #shopify-pc__banner[style*='block']) > footer"), /padding-block-end:\s*1[2-9]\dpx/);
 });
 
 test('Handy: Warenkorbseite und Kaufleiste bleiben frei (Banner steht darueber)', () => {
-  const korb = regel(handy, "html:has(.tp-cart-kasse) #shopify-pc__banner.shopify-pc__banner__dialog");
+  const korb = regel(handy, "body:has(.tp-cart-kasse) #shopify-pc__banner.shopify-pc__banner__dialog");
   // Die Kasse-Leiste ist bei 320 px 124 px hoch: die gemessene Hoehe (blocks/_cart-summary.liquid) nutzen, nicht eine feste Zahl
   assert.match(korb, /bottom:\s*calc\(var\(--tp-cart-kasse-hoehe,\s*10[5-9]px\)\s*\+\s*\d+px\)\s*!important/, 'Kasse-Leiste: gemessene Hoehe plus Luft');
-  const leiste = regel(handy, "html:has(.sticky-add-to-cart__bar[data-stuck='true']) #shopify-pc__banner.shopify-pc__banner__dialog");
+  const leiste = regel(handy, "body:has(.sticky-add-to-cart__bar[data-stuck='true']) #shopify-pc__banner.shopify-pc__banner__dialog");
   assert.ok(Number(/calc\((\d+)px/.exec(leiste)?.[1]) >= 71, 'Abstand muss die Kaufleiste (71 px) einschliessen');
 });
 
@@ -63,7 +63,7 @@ test('Tippziele mindestens 44 px, Akzeptieren und Ablehnen exakt gleich geregelt
 });
 
 test('Handy: Kontaktleiste (#tp-sticky, 53 px) bleibt frei, sobald sie eingeblendet ist', () => {
-  const r = regel(handy, 'html:has(.tp-sticky--show) #shopify-pc__banner.shopify-pc__banner__dialog');
+  const r = regel(handy, 'body:has(.tp-sticky--show) #shopify-pc__banner.shopify-pc__banner__dialog');
   const m = /bottom:\s*calc\((\d+)px/.exec(r);
   assert.ok(m && Number(m[1]) >= 53, 'Abstand muss die Kontaktleiste (4 + 44 + 4 + 1 px Rand) einschliessen');
   assert.match(r, /!important/);
@@ -78,7 +78,7 @@ test('Alle unten festen Leisten des Themes sind beim Banner erfasst', () => {
   assert.match(lies('sections/product-information.liquid'), /\.sticky-add-to-cart__bar \{\s*position: fixed;\s*inset: auto 0 0/);
   assert.match(lies('blocks/_cart-summary.liquid'), /\.cart-page__summary \.tp-cart-kasse \{\s*position: fixed;[^}]*bottom: 0/);
   for (const sel of ['.tp-sticky--show', '.sticky-add-to-cart__bar', '.tp-cart-kasse']) assert.ok(handy.includes(sel), `Banner kennt ${sel} nicht`);
-  // 4. Nach-oben-Knopf: unter 768 px gar nicht da (der Banner steht nur bis 480 px unten)
+  // 4. Nach-oben-Knopf: unter 768 px gar nicht da, darueber weicht er dem Hinweis selbst aus (MEIDEN)
   assert.match(lies('snippets/tp-nach-oben.liquid'), /@media \(max-width: 767px\) \{\s*\.tp-nach-oben \{ display: none; \}/);
   // 5. Boden-Finder-Fusszeile (.tp-bf-fuss): klebt nur innerhalb des Vollbild-Dialogs, der per showModal in der obersten Ebene liegt
   assert.match(lies('assets/tp-boden-finder.js'), /\.showModal\(\)/);
@@ -86,7 +86,7 @@ test('Alle unten festen Leisten des Themes sind beim Banner erfasst', () => {
 });
 
 test('Handy: klebender Knopf der Musterseite bleibt frei', () => {
-  const r = regel(handy, 'html:has(.tp-sample__submit:not([hidden])) #shopify-pc__banner.shopify-pc__banner__dialog');
+  const r = regel(handy, 'body:has(.tp-sample__submit:not([hidden])) #shopify-pc__banner.shopify-pc__banner__dialog');
   assert.ok(Number(/bottom:\s*calc\((\d+)px/.exec(r)?.[1]) >= 60, '8 px Abstand + 44 px Knopf + 8 px Rand muessen frei bleiben');
   assert.match(r, /!important/);
   assert.match(r, /safe-area-inset-bottom/);
@@ -124,4 +124,21 @@ test('Keine unten feste Leiste im Theme ist dem Banner unbekannt', () => {
   // Begruendung "in keinem Template eingebaut" nachrechnen
   for (const n of fs.readdirSync(path.join(root, 'templates')).filter((x) => x.endsWith('.json')))
     assert.ok(!fs.readFileSync(path.join(root, 'templates', n), 'utf8').includes('"quick-order-list"'), `${n} nutzt quick-order-list`);
+});
+
+// Tempo am Handy (gemessen 22.12.2026, Produktseite, 6 Sekunden nach dem Laden):
+// Mit fuenf Regeln "html:has(...)" lief die Stilberechnung rund 900 ms, mit
+// "body:has(...)" 24 ms. Am html-Element zaehlt der <head> mit, in den Shopify
+// und die Messskripte laufend Elemente einfuegen; jede Einfuegung liess die
+// ganze Seite neu berechnen. Darum: :has nie am html-Element oder an :root.
+test('Keine Stilregel haengt mit :has am html-Element', () => {
+  const treffer = [];
+  for (const ordner of ['assets', 'sections', 'blocks', 'snippets', 'layout']) {
+    for (const datei of fs.readdirSync(path.join(root, ordner)).filter((n) => /\.(css|liquid)$/.test(n))) {
+      const css = fs.readFileSync(path.join(root, ordner, datei), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{%-?\s*comment\s*-?%\}[\s\S]*?\{%-?\s*endcomment\s*-?%\}/g, '');
+      for (const m of css.matchAll(/(?:^|[\s,}])(?:html|:root)(?:[.#[][^\s,{]*)?:has\(/g)) treffer.push(`${ordner}/${datei}: ${m[0].trim()}`);
+    }
+  }
+  assert.deepEqual(treffer, [], 'stattdessen body:has(...) oder eine Klasse am html-Element setzen');
+  assert.ok(handy.includes('body:has(.tp-cart-kasse)'), 'die Leisten-Regeln des Hinweises haengen an body:has');
 });

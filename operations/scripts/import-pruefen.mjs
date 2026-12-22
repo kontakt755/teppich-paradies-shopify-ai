@@ -38,6 +38,7 @@ export const BULK_QUERY = `
         id handle title status productType tags createdAt onlineStoreUrl
         category { fullName }
         mediaCount { count }
+        featuredMedia { ... on MediaImage { image { width height } originalSource { fileSize } } }
         options { name values }
         collections { edges { node { id handle } } }
         metafields(namespace: "custom") { edges { node { key value } } }

@@ -497,3 +497,28 @@ test('versandprofilLesbar: fehlendes Recht auf Versandprofile wird erkannt, ande
   assert.equal(await versandprofilLesbar(proxy('Shopify GraphQL: Access denied for deliveryProfile field.')), false);
   await assert.rejects(versandprofilLesbar(proxy('HTTP 503')), /503/);
 });
+
+test('Hauptbild: zu klein oder uebergross ist ein Hinweis, passend oder ohne Masse kein Befund', () => {
+  const neu = (hauptbild) => produkt({ createdAt: '2026-10-07T08:00:00Z', hauptbild });
+  const klein = neu({ breite: 800, hoehe: 600, bytes: 90000 });
+  const riesig = neu({ breite: 4000, hoehe: 3000, bytes: 1500000 });
+  const schwer = neu({ breite: 2400, hoehe: 1600, bytes: 3 * 1024 * 1024 });
+  const gut = neu({ breite: 2400, hoehe: 1600, bytes: 900000 });
+  const ohne = neu(null);
+  const erg = pruefeImporte({ produkte: [...vergleich(), klein, riesig, schwer, gut, ohne], seit: '2026-10-01' });
+  const nachHandle = Object.fromEntries(erg.befunde.filter((b) => b.regel === 'hauptbild-groesse').map((b) => [b.handle, b]));
+  assert.deepEqual(Object.keys(nachHandle).sort(), [klein.handle, riesig.handle, schwer.handle].sort());
+  assert.ok(Object.values(nachHandle).every((b) => b.stufe === 'hinweis'));
+  assert.match(nachHandle[klein.handle].text, /zu klein \(800x600 px/);
+  assert.match(nachHandle[riesig.handle].text, /uebergross \(4000x3000 px, 1,4 MB\)/);
+  assert.match(nachHandle[schwer.handle].text, /3,0 MB/);
+});
+
+test('jsonlZuProdukten liest Masse und Dateigroesse des Hauptbilds', () => {
+  const zeile = { id: 'gid://shopify/Product/1', handle: 'a', mediaCount: { count: 1 }, featuredMedia: { image: { width: 3000, height: 2000 }, originalSource: { fileSize: 2500000 } } };
+  const [p] = jsonlZuProdukten(JSON.stringify(zeile));
+  assert.deepEqual(p.hauptbild, { breite: 3000, hoehe: 2000, bytes: 2500000 });
+  const [q] = jsonlZuProdukten(JSON.stringify({ id: 'gid://shopify/Product/2', handle: 'b', featuredMedia: {} }));
+  assert.equal(q.hauptbild, null);
+  assert.match(BULK_QUERY, /featuredMedia \{ \.\.\. on MediaImage \{ image \{ width height \} originalSource \{ fileSize \} \} \}/);
+});

@@ -289,7 +289,7 @@
                   "type": "tp-category-copy",
                   "name": "TP Kategorietext",
                   "settings": {
-                    "category": "Vinyl von der Rolle",
+                    "category": "PVC-Boden Meterware",
                     "benefit": "Große Flächen. Weniger Fugen.",
                     "detail": "Pflegeleichte Bahnenware für Wohn- und Nutzräume."
                   },
@@ -299,7 +299,7 @@
                   "type": "button",
                   "name": "t:names.button",
                   "settings": {
-                    "label": "Rollenvinyl ansehen",
+                    "label": "PVC-Boden Meterware ansehen",
                     "link": "shopify://collections/vinylboden-vinyl-von-der-rolle",
                     "open_in_new_tab": false,
                     "style_class": "button-secondary",

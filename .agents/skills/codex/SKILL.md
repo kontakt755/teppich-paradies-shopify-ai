@@ -89,7 +89,7 @@ Ist sie nicht angemeldet, meldet das Skript "Anmeldung fehlt": einmal `claude` i
 
 **Rollen (Kontingent):** Codex fuehrt: Projektleitung, Strategie, anspruchsvolle Analyse, Priorisierung, Abnahme.
 Claude setzt um: Programmieren, Fehlersuche, Tests, grosse Codeanalyse. Wiederkehrendes ohne KI als Skript.
-Standardmodell fuer Claude ist `sonnet` (Review `opus`); `--modell`/`TP_KI_CLAUDE_MODELL` aendern das.
+Standardmodell fuer Claude ist `opus` (Benutzer 2026-12-22); `--modell`/`TP_KI_CLAUDE_MODELL` aendern das.
 
 ```bash
 # Codex -> Claude, alles ueber dasselbe Skript (Claude -> Codex: gleiche Befehle, Ziel codex)
