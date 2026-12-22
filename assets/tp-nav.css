@@ -721,6 +721,66 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
   }
 }
 
+/* ------------------------------------------------------------------
+   Listen plus Filterspalten (snippets/tp-menu-listen.liquid, Teppiche,
+   Benutzer 2026-12-22): oben Teppich nach Mass mit Farbe, Raum, Flor;
+   unten alle weiteren Teppiche in je einer Zeile.
+   ------------------------------------------------------------------ */
+.tp-ml {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 1.5rem;
+  white-space: normal;
+}
+
+.tp-ml__oben {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.5fr) repeat(calc(var(--tp-ml-gruppen, 3) - 1), minmax(0, 1fr));
+  gap: 1.5rem 2rem;
+  align-items: start;
+}
+
+/* Farben in zwei Spalten, damit die Spalte nicht doppelt so hoch ist wie die anderen */
+.tp-ml .tp-ms-gruppe--farbe .tp-nav-links {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 1.25rem;
+}
+
+.header-menu .tp-ml .tp-nav-link.tp-ml__alle {
+  font-weight: 600;
+}
+
+.tp-ml__weitere {
+  display: grid;
+  gap: 0.5rem;
+  padding-block-start: 1.25rem;
+  border-block-start: 1px solid rgb(var(--color-foreground-rgb) / 0.12);
+}
+
+.tp-ml__zeilen,
+.tp-ml__unter {
+  margin: 0;
+  padding: 0;
+}
+
+.tp-ml__zeile {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  gap: 0 1rem;
+  align-items: start;
+}
+
+.tp-ml__unter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+
+.header-menu .tp-ml__weitere .tp-nav-link {
+  padding-block: 0.28rem;
+  font-size: 0.9375rem;
+}
+
 .tp-farbpunkt {
   flex: none;
   width: 0.9em;
@@ -831,6 +891,10 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
+}
+
+.menu-drawer .tp-dn-list__sub .tp-ms-gruppen--drawer {
+  margin: 0.5rem -8px 0;
 }
 
 .menu-drawer .tp-ms-gruppe--farbe .tp-nav-chip {
