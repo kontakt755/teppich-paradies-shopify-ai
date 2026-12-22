@@ -30,6 +30,20 @@ export function reelReihenfolge(medien) {
   return [...medien].sort((a, b) => (rang[a.rolle] ?? 3) - (rang[b.rolle] ?? 3) || a.reihenfolge - b.reihenfolge);
 }
 
+/**
+ * Zeitpunkt (ms) des Titelbilds im Profilraster. Ohne Angabe nimmt Instagram das
+ * erste Videobild - bei den Produkt-Reels war das bis 22.12.2026 eine leere Flaeche,
+ * alle elf Reels standen als leere Kacheln im Profil. Produkt-Reel: Mitte des Videos,
+ * dann stehen Raumbild, Name und Preis. Baustellen-Reel: das letzte Bild, das Ergebnis.
+ */
+export function titelbildMs(medien, { sekunden = 2.4 } = {}) {
+  const video = medien.find(m => m.art === 'video');
+  if (!video) return null;
+  if (video.vorlage === 'reel_zoom') return 5000;
+  const rahmen = medien.filter(m => m.art === 'rahmen').length;
+  return rahmen ? Math.round((rahmen - 0.5) * sekunden * 1000) : null;
+}
+
 /** Lohnt ein Reel? Erst ab drei Bildern, und nur wenn es eine Entwicklung zeigt oder Bewegtbild dabei ist. */
 export function reelMoeglich(medien) {
   const bilder = medien.filter(m => m.art === 'bild' && ['ok', 'unsicher'].includes(m.pruefung) && m.datenschutz === 'ok');
