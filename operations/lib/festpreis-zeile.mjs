@@ -123,8 +123,9 @@ export function rollenFestpreis(li, quellen, anzahl) {
   if (!fp) return li;
   const eltern = quellen.get(g.variantId);
   const quelle = quellen.get(fp.quellvarianteId);
+  const rolle = quellen.get(li.variant?.id) ?? li.variant; // nachgelesen vollstaendig, sonst Stand der Bestellung
   const feld = (obj, key) => obj?.metafields?.find(x => x.namespace === 'custom' && x.key === key)?.value;
-  const rb = Math.round(Number(feld(li.variant, 'rollenbreite')) * 100);
+  const rb = Math.round(Number(feld(rolle, 'rollenbreite')) * 100);
   const richtung = feld(quelle?.product, 'rollenzuschnitt_richtung');
   const cm = Number(angaben(g)._RollenverbrauchCm);
   const lang = Math.max(fp.w, fp.l);
@@ -137,7 +138,7 @@ export function rollenFestpreis(li, quellen, anzahl) {
     eltern.sku === g.variantSku && eltern.product.handle === 'fp-rolle-' + g.variantSku.toLowerCase() &&
     li.variant?.product?.id && quelle?.product?.metafields?.some(x =>
       x.namespace === 'service' && x.key === 'einfass_basis' && x.value === li.variant.product.id) &&
-    feld(quelle?.product, 'zuschnitt_von_rolle') && feld(li.variant?.product, 'max_roll_laenge_cm') &&
+    feld(quelle?.product, 'zuschnitt_von_rolle') && feld(rolle?.product, 'max_roll_laenge_cm') &&
     (!richtung || richtung === 'laengs') && (richtung ? fp.w : kurz) <= rb &&
     Number.isSafeInteger(cm) && cm >= bedarf && Number.isSafeInteger(einheiten) &&
     einheiten === Math.ceil(bedarf * rb / 10000) &&
