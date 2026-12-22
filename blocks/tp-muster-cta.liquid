@@ -26,10 +26,9 @@
     im Knopf (auch mobil sichtbar). Dieselbe Zeile zeigt der Musterkonfigurator
     (assets/tp-sample-checkout.js) unter dem Produktnamen.
 
-  Liegt das Muster der gewaehlten Farbe im Musterlager, steht unter dem Knopf
-  "Muster dieser Farbe auf Lager - sofort lieferbar" (snippets/tp-muster-lager,
-  09.11.2026). Auf Rollenware macht das der Rollenware-Rechner (dort ist dieser
-  Block abgeschaltet).
+  Unter dem Knopf steht nur die Lieferzeit (snippets/tp-muster-satz). Die Zeile
+  "auf Lager - sofort lieferbar" entfiel am 23.12.2026 (Benutzer), weil sie der
+  Lieferzeit widersprach.
 
   Vinyl-Muster hoechstens 2 je Bestellung (Inhaber 13.10.2026,
   snippets/tp-muster-grenze): Bei Vinyl steht die Grenze im Knopf; liegen
@@ -124,8 +123,6 @@
     {%- if tp_mc_hinweise != blank -%}
       <div class="tp-muster-cta__hinweise-{{ tp_mc_id }}"{% if tp_mc_grenze != blank %} data-tp-mg-offen{% endif %}{% if tp_mc_grenze == 'voll' %} hidden{% endif %}>{{ tp_mc_hinweise }}</div>
     {%- endif -%}
-    {%- comment -%} Muster dieser Farbe im Musterlager: sofort lieferbar (09.11.2026, snippets/tp-muster-lager) {%- endcomment -%}
-    {%- unless tp_mc_anfrage -%}{%- render 'tp-muster-lager', product: product -%}{%- endunless -%}
     {%- comment -%} Paket D: Musterangebot in einem Satz (Anzahl, Groesse, Versand); nicht bei Musteranfrage und Vinyl-Grenze {%- endcomment -%}
     {%- if tp_mc_anfrage == false and tp_mc_grenze == blank -%}{%- render 'tp-muster-satz', product: product -%}{%- endif -%}
     {%- if tp_mc_grenze != blank -%}

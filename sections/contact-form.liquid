@@ -148,7 +148,8 @@
     display: block;
   }
   /* Verlege- und Angebotsanfrage von der Produktseite: PLZ (Einzugsgebiet)
-     und Telefon (Termin fuers Aufmass) zeigen, beide freiwillig. Setzt
+     zeigen, freiwillig. Telefon steht seit 23.12.2026 immer da, auch
+     freiwillig (Wunsch des Benutzers). Setzt
      assets/tp-sample-request.js bei ?thema=verlegung bzw. angebot. */
   [data-tp-sample-request][data-anfrage-felder] [data-anfrage-feld] {
     display: block;
@@ -177,10 +178,12 @@
   /* Felder in einer Huelle (Adresse, PLZ, Telefon) stehen wie Name und
      E-Mail untereinander und volle Breite, statt Beschriftung und Feld
      nebeneinander. */
-  .kontakt-formular [data-sample-field] > label {
+  .kontakt-formular [data-sample-field] > label,
+  .kontakt-formular [data-telefon-feld] > label {
     display: block;
   }
-  .kontakt-formular [data-sample-field] > input {
+  .kontakt-formular [data-sample-field] > input,
+  .kontakt-formular [data-telefon-feld] > input {
     box-sizing: border-box;
     width: 100%;
   }
@@ -640,7 +643,7 @@
         <input type="text" id="ContactFormCity" name="contact[Ort]" autocomplete="address-level2">
       </div>
 
-      <div data-sample-field data-anfrage-feld>
+      <div data-telefon-feld>
         <label for="ContactFormPhone">Telefon (optional)</label>
         <input type="tel" id="ContactFormPhone" name="contact[Telefon]" autocomplete="tel">
       </div>
