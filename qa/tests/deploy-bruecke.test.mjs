@@ -357,6 +357,21 @@ const ENKEL = "const { spawn } = require('node:child_process'); const e = spawn(
 const lebt = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const warteBis = async (f, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (f()) return true; await new Promise((r) => setTimeout(r, 25)); } return f(); };
 
+/**
+ * standard() mit Zeitueberschreitung, bis der Enkel sich gemeldet hat. Bis dahin starten zwei Node-Prozesse; unter Last
+ * (Mac am 22.12.2026: Last ueber 100) dauert das laenger als 700 ms. Nur die Anlaufzeit waechst - Exit 124 und
+ * das Ende des Enkels prueft jeder Test unveraendert.
+ */
+async function zeitueberschreitungMitEnkel(code) {
+  for (const timeout of [700, 4000, 15000]) {
+    const r = await standard(process.execPath, ['-e', code], { timeout });
+    assert.equal(r.exit, 124);
+    const m = r.out.match(/enkel (\d+)/);
+    if (m) return Number(m[1]);
+  }
+  return null;
+}
+
 test('beendeKind: beendet die ganze Prozessgruppe, auch den Enkel (kein verwaister Veroeffentlichungsschritt)', async () => {
   const k = spawn(process.execPath, ['-e', ENKEL], { stdio: ['ignore', 'pipe', 'inherit'], detached: true });
   const enkel = await new Promise((r) => k.stdout.on('data', (d) => { const m = String(d).match(/enkel (\d+)/); if (m) r(Number(m[1])); }));
@@ -366,12 +381,9 @@ test('beendeKind: beendet die ganze Prozessgruppe, auch den Enkel (kein verwaist
 });
 
 test('standard(): Zeitueberschreitung beendet auch den Enkel und meldet Exit 124', async () => {
-  const lauf = standard(process.execPath, ['-e', ENKEL], { timeout: 700 });
-  const r = await lauf;
-  assert.equal(r.exit, 124);
-  const m = r.out.match(/enkel (\d+)/);
-  assert.ok(m, 'der Enkel hat sich gemeldet');
-  assert.ok(await warteBis(() => !lebt(Number(m[1]))), 'der Enkel wurde mitbeendet');
+  const enkel = await zeitueberschreitungMitEnkel(ENKEL);
+  assert.ok(enkel, 'der Enkel hat sich gemeldet');
+  assert.ok(await warteBis(() => !lebt(enkel)), 'der Enkel wurde mitbeendet');
 });
 
 test('raeumeVerwaist: toter Halter wird geraeumt, ein inzwischen erneuerter Halter nie', () => {
@@ -394,11 +406,9 @@ test('raeumeVerwaist: toter Halter wird geraeumt, ein inzwischen erneuerter Halt
 
 test('standard(): Enkel, der SIGTERM ignoriert und die Pipes offen haelt, wird beim Timeout trotzdem beendet', async () => {
   const kind = "const { spawn } = require('node:child_process'); const e = spawn(process.execPath, ['-e', \"process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);\"], { stdio: 'inherit' }); console.log('enkel ' + e.pid); setInterval(() => {}, 1000);";
-  const r = await standard(process.execPath, ['-e', kind], { timeout: 600 });
-  assert.equal(r.exit, 124);
-  const m = r.out.match(/enkel (\d+)/);
-  assert.ok(m, 'der Enkel hat sich gemeldet');
-  assert.ok(await warteBis(() => !lebt(Number(m[1]))), 'auch der SIGTERM-feste Enkel ist weg, bevor standard() zurueckkehrt oder kurz danach');
+  const enkel = await zeitueberschreitungMitEnkel(kind);
+  assert.ok(enkel, 'der Enkel hat sich gemeldet');
+  assert.ok(await warteBis(() => !lebt(enkel)), 'auch der SIGTERM-feste Enkel ist weg, bevor standard() zurueckkehrt oder kurz danach');
 });
 
 test('beendeKind: Kind schon beendet, Enkel laeuft in der Gruppe weiter -> wird trotzdem beendet', async () => {
@@ -417,9 +427,7 @@ test('beendeKind: Kind schon beendet, Enkel laeuft in der Gruppe weiter -> wird 
 test('standard(): Enkel mit geschlossenen Pipes, der SIGTERM ignoriert (bestaetigt bereit), wird beim Timeout beendet', async () => {
   const enkelCode = "process.on('SIGTERM', () => {}); console.log('bereit'); setInterval(() => {}, 1000);";
   const kind = `const { spawn } = require('node:child_process'); const e = spawn(process.execPath, ['-e', ${JSON.stringify(enkelCode)}], { stdio: ['ignore', 'pipe', 'ignore'] }); e.stdout.once('data', () => { e.stdout.destroy(); console.log('enkel ' + e.pid); }); setInterval(() => {}, 1000);`;
-  const r = await standard(process.execPath, ['-e', kind], { timeout: 700 });
-  assert.equal(r.exit, 124);
-  const m = r.out.match(/enkel (\d+)/);
-  assert.ok(m, 'der Enkel meldete sich erst, nachdem sein SIGTERM-Handler stand');
-  assert.ok(await warteBis(() => !lebt(Number(m[1])), 1000), 'der Enkel ist beim Rueckkehren von standard() (kurz danach) weg');
+  const enkel = await zeitueberschreitungMitEnkel(kind);
+  assert.ok(enkel, 'der Enkel meldete sich erst, nachdem sein SIGTERM-Handler stand');
+  assert.ok(await warteBis(() => !lebt(enkel), 1000), 'der Enkel ist beim Rueckkehren von standard() (kurz danach) weg');
 });
