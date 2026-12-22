@@ -40,7 +40,10 @@
           assign bild_alt = bild.alt | default: p.title
         -%}
         <li class="tp-lux-beliebt__karte" {{ block.shopify_attributes }}>
-          <a class="tp-lux-beliebt__link" href="{{ p.url }}" aria-label="{{ p.title | escape }}">
+          {%- comment -%} Wie snippets/product-card.liquid: Linktext ist allein der volle
+            Produkttitel, der sichtbare Kurzname steht daneben (kein doppelter Linktext).
+            Der Link deckt per ::after die ganze Karte ab. {%- endcomment -%}
+          <a class="tp-lux-beliebt__link" href="{{ p.url }}">
             <span class="tp-lux-bild tp-lux-beliebt__bild">
               {%- if bild != blank -%}
                 {{ bild | image_url: width: 900 | image_tag: loading: 'lazy', widths: '300, 400, 500, 600, 700, 900', sizes: '(max-width: 767px) 45vw, (min-width: 1416px) 320px, 23vw', alt: bild_alt, class: 'tp-lux-beliebt__img' }}
@@ -48,15 +51,9 @@
                 {{ 'product-1' | placeholder_svg_tag: 'tp-lux-beliebt__img' }}
               {%- endif -%}
             </span>
-            {%- comment -%} Sichtbar der Kurzname, Linktext fuer Suchmaschinen und
-              Screenreader der volle Produkttitel (Abnahme 2026-12-18) {%- endcomment -%}
-            {%- if titel == p.title -%}
-              <span class="tp-lux-beliebt__name">{{ titel | escape }}</span>
-            {%- else -%}
-              <span class="tp-lux-beliebt__name" aria-hidden="true">{{ titel | escape }}</span>
-              <span class="visually-hidden">{{ p.title | escape }}</span>
-            {%- endif -%}
+            <span class="visually-hidden">{{ p.title | escape }}</span>
           </a>
+          <span class="tp-lux-beliebt__name" aria-hidden="true">{{ titel | escape }}</span>
           <div class="tp-lux-beliebt__preis">{%- render 'price', product_resource: p -%}</div>
         </li>
       {%- endfor -%}

@@ -178,14 +178,15 @@ html:not(#tp-lux) body .tp-lux-beliebt__alle { font-size: var(--tp-fs-sm); white
 html:not(#tp-lux) body .tp-lux-beliebt__liste {
   list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--tp-abstand-6) var(--tp-abstand-5);
 }
-html:not(#tp-lux) body .tp-lux-beliebt__karte { margin: 0; min-width: 0; }
+html:not(#tp-lux) body .tp-lux-beliebt__karte { margin: 0; min-width: 0; position: relative; }
+html:not(#tp-lux) body .tp-lux-beliebt__link::after { content: ""; position: absolute; inset: 0; }
 html:not(#tp-lux) body .tp-lux-beliebt__link { display: block; color: var(--tp-ink); text-decoration: none; }
 html:not(#tp-lux) body .tp-lux-beliebt__bild {
   display: block; overflow: hidden; aspect-ratio: 4 / 5; background: var(--tp-flaeche-3); border-radius: var(--tp-r-karte, 0);
 }
 html:not(#tp-lux) body .tp-lux-beliebt__img { width: 100%; height: 100%; object-fit: cover; display: block; }
 html:not(#tp-lux) body .tp-lux-beliebt__name { display: block; margin-top: var(--tp-abstand-4); font-size: var(--tp-fs-md); font-weight: 500; line-height: 1.3; }
-html:not(#tp-lux) body .tp-lux-beliebt__link:hover .tp-lux-beliebt__name { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+html:not(#tp-lux) body .tp-lux-beliebt__karte:hover .tp-lux-beliebt__name { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 html:not(#tp-lux) body .tp-lux-beliebt__preis { margin-top: var(--tp-abstand-1); font-size: var(--tp-fs-sm); color: var(--tp-ink); font-variant-numeric: tabular-nums; }
 html:not(#tp-lux) body .tp-lux-beliebt__preis :is(.price, product-price, .price__current) { font-size: var(--tp-fs-sm); font-weight: 400; }
 html:not(#tp-lux) body .tp-lux-beliebt__hinweis { margin: var(--tp-abstand-6) 0 0; font-size: var(--tp-fs-xs); }
