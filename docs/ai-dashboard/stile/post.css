@@ -59,3 +59,29 @@ button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--
   .post-zurueck { display: inline-flex; align-items: center; }
   .post-spalte.post-ordner { max-height: 220px; overflow-y: auto; }
 }
+/* Stufe 2 und 3: Arbeitsliste, Stand beim Kunden, Schreibfenster. */
+.post-gruppe { margin: 10px 10px 4px; font-size: var(--tp-fs-sm); color: var(--text-2); }
+.post-wer { display: inline-flex; align-items: center; gap: 8px; }
+.post-wer select, .post-leiste select, .post-feld input, .post-feld textarea, .post-notiz textarea, .post-knoepfe input[type=date] { min-height: 40px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.post-leiste, .post-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.post-leiste { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.post-leiste select { max-width: 100%; }
+.post-angefangen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.post-stand { margin: 14px 0; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.post-standzeile { font-weight: 700; }
+.post-stand .post-knoepfe { margin-top: 8px; }
+.post-notiz { display: grid; gap: 4px; margin-top: 10px; }
+.post-notiz textarea { width: 100%; resize: vertical; }
+.post-brief { display: grid; gap: 12px; margin-bottom: 22px; padding-bottom: 18px; border-bottom: 1px solid var(--line-strong); }
+.post-feld { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px; }
+.post-textfeld { align-items: start; }
+.post-feld textarea { width: 100%; min-height: 200px; line-height: 1.55; resize: vertical; }
+.post-ki { display: grid; gap: 8px; padding: 12px; border-radius: 8px; background: var(--surface-2); }
+.post-ki .btn { justify-self: start; }
+.post-anlagen { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; }
+.post-brief .post-dateien { align-items: center; margin: 0; }
+.post-datei { padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.post-dateiwahl { position: relative; }
+.post-dateiwahl input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.post-dateiwahl:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 860px) { .post-feld { grid-template-columns: 1fr; gap: 4px; } }

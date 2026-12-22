@@ -118,12 +118,15 @@ export function parameter(liste) {
 }
 
 /** BODYSTRUCTURE (Array) -> flache Liste aller Blattteile mit IMAP-Teilnummer. */
-export function teileAus(struktur, pfad = '') {
+export function teileAus(struktur, pfad = '', lage = {}) {
   if (!Array.isArray(struktur)) return [];
   if (Array.isArray(struktur[0])) {
     const aus = [];
+    const unter = String(struktur.find(x => !Array.isArray(x)) || '').toLowerCase();
+    // Fassungen desselben Textes (Text und HTML) merken: davon wird spaeter nur eine gezeigt.
+    const hier = unter === 'alternative' && !lage.fassung ? { ...lage, fassung: pfad || '0' } : lage;
     for (let i = 0; i < struktur.length && Array.isArray(struktur[i]); i += 1) {
-      aus.push(...teileAus(struktur[i], pfad ? `${pfad}.${i + 1}` : String(i + 1)));
+      aus.push(...teileAus(struktur[i], pfad ? `${pfad}.${i + 1}` : String(i + 1), hier));
     }
     return aus;
   }
@@ -144,17 +147,33 @@ export function teileAus(struktur, pfad = '') {
     zeichensatz: p.charset || null,
     name: dp.filename || p.name || null,
     anlage: String(disposition?.[0] || '').toLowerCase() === 'attachment',
+    fassung: lage.fassung || null,
+    eingebettet: Boolean(lage.eingebettet),
   };
   const aus = [teil];
   if (eingebettet && Array.isArray(struktur[8])) {
     const innen = struktur[8];
-    aus.push(...teileAus(innen, Array.isArray(innen[0]) ? nr : `${nr}.1`));
+    aus.push(...teileAus(innen, Array.isArray(innen[0]) ? nr : `${nr}.1`, { eingebettet: true }));
   }
   return aus;
 }
 
+/** Die Teile, aus denen der sichtbare Text besteht: ohne Anhaenge und angehaengte Mails, je Fassungsgruppe nur Text (sonst HTML). */
+export function textTeile(teile) {
+  const texte = teile.filter(t => /^text\/(plain|html)$/.test(t.typ) && !t.anlage && !t.name && !t.eingebettet);
+  return texte.filter(t => t.typ === 'text/plain' || !t.fassung || !texte.some(x => x.fassung === t.fassung && x.typ === 'text/plain'));
+}
+
 export const anhaenge = teile => teile.filter(t => t.anlage || t.name || !/^(text\/(plain|html)|multipart\/)/.test(t.typ))
   .map(t => ({ teil: t.nr, name: t.name || `teil-${t.nr}`, typ: t.typ, bytesKodiert: t.bytes }));
+
+const ADRESSFELDER = ['from', 'to', 'cc', 'reply-to'];
+/** Im Anzeigenamen kann jeder Absender "<fremde@adresse>" unterbringen: dort ist es nur Text, nie eine Adresse. */
+const nurText = s => s.replace(/@/g, '(at)').replace(/[<>,;"]/g, ' ');
+function adressKopf(roh) {
+  return roh.replace(/"((?:[^"\\]|\\.)*)"/g, (_, s) => `"${nurText(wortDekodieren(s.replace(/\\(.)/g, '$1')))}"`)
+    .replace(/(?:=\?[^?\s]+\?[bBqQ]\?[^?]*\?=\s*)+/g, s => `${nurText(wortDekodieren(s.trim()))} `);
+}
 
 /** Ungefaltete, dekodierte Kopfzeilen. */
 export function koepfe(roh) {
@@ -162,17 +181,32 @@ export function koepfe(roh) {
   const aus = {};
   for (const zeile of text.split(/\r?\n/)) {
     const m = /^([A-Za-z-]+):\s*(.*)$/.exec(zeile);
-    if (m) aus[m[1].toLowerCase()] ??= wortDekodieren(m[2]).slice(0, 1000);
+    if (m) aus[m[1].toLowerCase()] ??= (ADRESSFELDER.includes(m[1].toLowerCase()) ? adressKopf(m[2].slice(0, 8000)) : wortDekodieren(m[2].slice(0, 8000))).slice(0, 4000);
   }
   return aus;
 }
 
+/** script, style und head samt Inhalt entfernen. Mit indexOf statt Regex: eine praeparierte Mail darf den Dienst nicht anhalten. */
+function ohneBloecke(html) {
+  const klein = html.replace(/[A-Z]/g, c => c.toLowerCase());
+  const zu = {};
+  let aus = ''; let ab = 0;
+  for (const m of klein.matchAll(/<(script|style|head)(?=[\s>/])/g)) {
+    if (m.index < ab || zu[m[1]] === -1) continue;
+    zu[m[1]] = klein.indexOf(`</${m[1]}`, m.index);
+    if (zu[m[1]] === -1) continue;
+    aus += `${html.slice(ab, m.index)} `;
+    ab = zu[m[1]] + m[1].length + 2;
+    if (html[ab] === '>') ab += 1;
+  }
+  return aus + html.slice(ab);
+}
+
 export function ohneHtml(html) {
   const zeichen = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ', euro: '€', auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü', szlig: 'ß' };
-  return html
-    .replace(/<(script|style|head)\b[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<(br|\/p|\/div|\/tr|\/li|\/h\d)\b[^>]*>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
+  return ohneBloecke(html)
+    .replace(/<(br|\/p|\/div|\/tr|\/li|\/h\d)\b[^<>]*>/gi, '\n')
+    .replace(/<[^<>]+>/g, ' ')
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Math.min(Number(n), 0x10ffff)))
     .replace(/&([A-Za-z]+);/g, (g, n) => zeichen[n] ?? g)
     .replace(/[ \t]+/g, ' ')
