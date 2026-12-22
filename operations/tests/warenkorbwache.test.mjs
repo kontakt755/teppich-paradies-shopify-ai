@@ -219,6 +219,17 @@ test('Weg: Rechner fehlt auf drei Produkten und das vierte ist 404 = kaputt, nic
   assert.match(r.befunde[0], /Rechner fehlt auf 3 von 4 Testprodukten: a, b, c/);
 });
 
+test('Weg: Rechner fehlt auf drei Produkten, das vierte endet im Netzfehler = kaputt; mit Bot-Sperre bleibt es nicht pruefbar', async () => {
+  const vier = [{ handle: 'a' }, { handle: 'b' }, { handle: 'c' }, { handle: 'd' }];
+  const mit = letzter => fuehreWegAus(WEGE[1], vier, async (_, p) => (p.handle === 'd' ? letzter : FEHLT));
+  const netz = await mit({ ergebnis: 'nicht_pruefbar', grund: 'Seite nicht erreichbar: Zeitlimit' });
+  assert.equal(netz.ergebnis, 'kaputt');
+  assert.match(netz.befunde[0], /Rechner fehlt auf 3 von 4 Testprodukten: a, b, c/);
+  const sperre = await mit({ ergebnis: 'nicht_pruefbar', grund: 'HTTP 429', sperre: true });
+  assert.equal(sperre.ergebnis, 'nicht_pruefbar');
+  assert.equal(sperre.sperre, true);
+});
+
 test('Weg: Rechner fehlt nur auf einem Produkt und das zweite ist 404 = nicht pruefbar (kein Alarm auf einen Einzelfall)', async () => {
   const r = await fuehreWegAus(WEGE[1], [{ handle: 'a' }, { handle: 'b' }], async (_, p) => (p.handle === 'a' ? FEHLT : NICHT_DA));
   assert.equal(r.ergebnis, 'nicht_pruefbar');

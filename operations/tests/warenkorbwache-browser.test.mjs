@@ -123,6 +123,51 @@ test('Meterware: ausverkaufte Rollenbreite geht zum naechsten Produkt statt nach
   });
 });
 
+test('Teppich nach Mass mit Schrittfuehrung (echtes tp-mass-auswahl.js): Die Wache tippt "Maße eingeben" an wie ein Kunde', optionen, async () => {
+  await mitShop(async ({ shop, fahre }) => {
+    shop.zustand.schritte = true;
+    const r = await fahre(weg('massteppich'), MASS);
+    assert.equal(r.ergebnis, 'ok', JSON.stringify(r));
+    assert.equal(r.messwerte.schritt, 'farbe', 'die Seite beginnt mit der Farbwahl');
+    assert.equal(r.messwerte.angezeigtCent, 29400);
+  });
+});
+
+test('Teppich nach Mass: Waehrend der Festpreis-Dienst rechnet, fragt die Wache den Warenkorb nicht ab (429 am 22.12.)', optionen, async () => {
+  await mitShop(async ({ shop, fahre }) => {
+    assert.equal((await fahre(weg('massteppich'), MASS)).ergebnis, 'ok');
+    const schnell = shop.zustand.korbAbrufe; // Abrufe des Themes selbst plus einer der Wache
+    shop.zustand.korbAbrufe = 0;
+    shop.zustand.festpreisMs = 3000;
+    assert.equal((await fahre(weg('massteppich'), MASS)).ergebnis, 'ok');
+    assert.ok(shop.zustand.korbAbrufe <= schnell, `${shop.zustand.korbAbrufe} Abrufe statt ${schnell}`);
+  });
+});
+
+test('Teppich nach Mass: Farbe nicht lieferbar geht zum naechsten Produkt statt kaputt zu melden', optionen, async () => {
+  await mitShop(async ({ shop, fahre }) => {
+    shop.zustand.ausverkauft = true;
+    const r = await fahre(weg('massteppich'), MASS);
+    assert.equal(r.art, 'unpassend', JSON.stringify(r));
+    assert.match(r.grund, /nicht lieferbar/);
+    assert.equal(shop.zustand.adds, 0);
+  });
+});
+
+test('Bot-Sperre erst bei der Folgeanfrage (Produktdaten oder Zugabe) ist nicht pruefbar, nicht kaputt', optionen, async () => {
+  await mitShop(async ({ shop, fahre }) => {
+    for (const [sperre, id, handle] of [
+      ['produkt-js-429', 'meterware', 'rolle-a'], ['produkt-js-200', 'meterware', 'rolle-a'],
+      ['add-200', 'meterware', 'rolle-a'], ['add-200', 'paket', 'klick-a'], ['add-200', 'massteppich', MASS.handle], ['add-429', 'massteppich', MASS.handle],
+    ]) {
+      shop.zustand.spaeteSperre = sperre;
+      const r = await fahre(weg(id), { handle });
+      assert.equal(r.ergebnis, 'nicht_pruefbar', `${sperre} ${id}: ${JSON.stringify(r)}`);
+      assert.equal(r.sperre, true, `${sperre} ${id}: stoppt weitere Abrufe`);
+    }
+  });
+});
+
 test('Bot-Sperre ist nicht pruefbar und stoppt weitere Wege; 404 und leeres Muster gehen zum naechsten Produkt', optionen, async () => {
   await mitShop(async ({ shop, fahre }) => {
     const aus = await fahre(weg('paket'), { handle: 'ausverkauft' });

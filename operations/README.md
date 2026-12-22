@@ -2088,7 +2088,7 @@ solche Aufgabe; alle 31 Laeufe meldeten „0 geprueft“. Den Dienst pausiert ma
 `launchctl bootout gui/$(id -u)/net.teppich-paradies.aufgaben` (die Plist bleibt liegen). Wieder
 einschalten: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.teppich-paradies.aufgaben.plist`.
 
-## Warenkorb-Wache (Werkbank w-746, Vorlage, Dienst noch nicht eingerichtet)
+## Warenkorb-Wache (Werkbank w-746)
 
 `npm run shop:warenkorb` (Vorlage `launchagents/net.teppich-paradies.warenkorbwache.plist.vorlage`, einmal
 taeglich 5:47) fuehrt vier Kaufwege am Handy (390 px) bis in den Warenkorb: **Meterware mit Laenge**
@@ -2099,6 +2099,8 @@ Massstab ist immer die Anzeige der Seite gegen den Korb (`final_line_price`); de
 laufende Rabattaktion zusaetzlich gegengerechnet.
 Der Massteppich laeuft ueber den Einfassungs-Konfigurator (`blocks/tp-einfass-konfigurator.liquid`): erlaubt sind
 die Festpreis-Zeile (eine Zeile, Menge 1, Angaben versteckt) und der Rueckfall (Teppich plus Zusatzzeilen).
+Gekettelte Teppiche fuehren in Schritten (`assets/tp-mass-auswahl.js`): Die Wache tippt „Maße eingeben“ an wie ein Kunde.
+Am 22.12.2026 beobachtet gegen den Live-Shop gefahren: alle vier Wege ok.
 
 - **Testprodukte** kommen aus dem Lexikon-Export (`lexikon/produkte.json`), je Weg bis zu vier; ausverkauft
   oder ohne Rechner geht automatisch zum naechsten. Meterware, Paket und Muster wechseln das Produkt von Tag
@@ -2111,6 +2113,8 @@ die Festpreis-Zeile (eine Zeile, Menge 1, Angaben versteckt) und der Rueckfall (
 - **Drei Ergebnisse:** `ok`, `kaputt`, `nicht_pruefbar` (Bot-Sperre, 429/403, Netz, kein brauchbares
   Testprodukt). Nach einer Sperre werden die uebrigen Wege nicht mehr abgerufen; die Pruefung laeuft unter
   der gemeinsamen Storefront-Sperre (`lib/bot-sperre.mjs`).
+- **Sparsam abrufen:** `/cart.js` und `/products/<handle>.js` liest die Wache aus der Seite heraus und erst nach der
+  Antwort von `/cart/add`. Zwei Abrufe je Sekunde am Browser vorbei endeten am 22.12.2026 mit HTTP 429.
 - **Alarm** erst, wenn ein kaputter Weg auch beim zweiten Versuch 5 Minuten spaeter kaputt ist
   (`--wartezeit`). "Nicht pruefbar" ist nie ein Alarm; je Weg erst ab drei Kalendertagen in Folge gibt es
   einen Hinweis. War ein Weg zuletzt bestaetigt kaputt und ist jetzt nicht pruefbar, bleibt er kaputt

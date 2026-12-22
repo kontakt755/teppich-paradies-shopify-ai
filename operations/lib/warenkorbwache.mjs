@@ -211,6 +211,8 @@ export async function fuehreWegAus(weg, kandidaten, fahre) {
     try { r = await fahre(weg, produkt); } catch (e) { r = { ergebnis: 'kaputt', befunde: [`Unerwarteter Fehler: ${e?.message || e}`] }; }
     versuche.push({ handle: produkt.handle, ergebnis: r.ergebnis, art: r.art ?? null, grund: r.grund ?? null, rechnerFehlt: Boolean(r.rechnerFehlt || r.grund?.startsWith('Rechner fehlt')) });
     if (r.art === 'unpassend') continue;
+    // Netzfehler beim letzten Produkt darf den mehrfach fehlenden Rechner nicht verdecken (eine Bot-Sperre schon).
+    if (r.ergebnis === 'nicht_pruefbar' && !r.sperre && fehlt().length >= 2) break;
     const hinweise = hinweisFehlt();
     return { id: weg.id, name: weg.name, ergebnis: r.ergebnis, produkt: produkt.handle, befunde: r.befunde || [], grund: r.grund ?? null, messwerte: r.messwerte, sperre: Boolean(r.sperre), ...(hinweise.length ? { hinweise } : {}), versuche };
   }

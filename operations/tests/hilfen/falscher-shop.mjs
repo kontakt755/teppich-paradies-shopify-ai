@@ -9,7 +9,7 @@
  *
  * Paketware und Muster haben keine aufgezeichnete Seite (der Block rechnet im Liquid-Quelltext und
  * laesst sich ohne Shopify nicht ausgeben); ihr Aufbau ist von Hand nachgestellt. Dafuer prueft
- * `selektoren-im-block.test.mjs`, dass jeder Selektor der Wache im echten Block-Quelltext steht.
+ * `warenkorbwache-selektoren.test.mjs`, dass jeder Selektor der Wache im echten Block-Quelltext steht.
  */
 
 import fs from 'node:fs';
@@ -33,11 +33,21 @@ function jsonAus(html, muster) {
 }
 
 /** Markup der Teppich-nach-Mass-Seite: aufgezeichneter Block plus die echten Skripte des Themes. */
-export function einfassSeite(basis) {
-  const html = lies('warenkorbwache-einfass.html').replace('https://festpreis.test/festpreis', `${basis}/festpreis`);
+export function einfassSeite(basis, { ausverkauft = false, schritte = false } = {}) {
+  let html = lies('warenkorbwache-einfass.html').replace('https://festpreis.test/festpreis', `${basis}/festpreis`);
+  if (ausverkauft) html = html.replaceAll('"available": true', '"available": false');
   const skripte = ['tp-masstepich-rechnung.js', 'tp-zuschnitt-abgleich.js', 'tp-warenkorb-abschnitte.js', 'tp-einfass-konfigurator.js']
     .map(n => `<script src="/assets/${n}" defer></script>`).join('\n');
-  return { html: `${html}\n${skripte}`, daten: jsonAus(html, /(<script type="application\/json" data-tp-ek-daten>)([\s\S]*?)<\/script>/) };
+  const daten = jsonAus(html, /(<script type="application\/json" data-tp-ek-daten>)([\s\S]*?)<\/script>/);
+  if (!schritte) return { html: `${html}\n${skripte}`, daten };
+  // Gekettelte Teppiche mit Farbwahl: Das echte tp-mass-auswahl.js blendet die Massfelder aus, bis der Kunde
+  // "Maße eingeben" antippt. Der Farbwaehler davor ist auf das Noetige gekuerzt (blocks/color-swatch-picker.liquid).
+  const farben = daten.varianten.filter(Boolean).map((v, i) => `<label data-farb-item><input type="radio" name="farbe" value="${v.optionen[0]}"${i ? '' : ' checked'}>${v.optionen[0]}</label>`).join('');
+  return {
+    html: `<link rel="stylesheet" href="/assets/tp-mass-auswahl.css"><div data-tp-farbwahl data-product-id="1">${farben}</div>\n${html}\n${skripte}
+      <script data-tp-auswahl-id="1" src="/assets/tp-mass-auswahl.js" defer></script>`,
+    daten,
+  };
 }
 
 /** Markup der Rollenware-Seite (Meterware): aufgezeichneter Block plus die echten Skripte des Themes. */
@@ -62,11 +72,16 @@ export function rollwareSeite({ aktion = 0 } = {}) {
  * Startet den Shop. `zustand` laesst sich je Test aendern:
  *   modus     'ok' | 'falsche-menge' | 'anderer-preis' | 'ohne-rechner' | 'sperre' | 'sperre-200'
  *   aktion    Prozent einer laufenden Rabattaktion (0 = keine); wirkt auf Meterware und Paketware
- *   ausverkauft  true: die Rollenbreite ist nach dem letzten Export ausverkauft (Rechner sperrt den Knopf nicht)
+ *   ausverkauft  true: nach dem letzten Export ausverkauft (Rollenrechner sperrt den Knopf nicht, der
+ *             Konfigurator meldet "nicht lieferbar")
+ *   schritte  true: Teppich nach Mass mit der Schrittfuehrung Farbe, Form, Maße (tp-mass-auswahl.js)
+ *   festpreisMs  so lange braucht der Festpreis-Dienst (ms)
+ *   spaeteSperre  '' | 'produkt-js-429' | 'produkt-js-200' | 'add-200' | 'add-429': die Seite kommt noch durch, erst die
+ *             Folgeanfrage trifft auf die Bot-Pruefung
  *   festpreis 'ok' (Dienst antwortet, Festpreis-Zeile) | 'aus' (Dienst nicht erreichbar) | 'abgelehnt' (Shopify lehnt die Zeile ab)
  */
 export function startShop() {
-  const zustand = { modus: 'ok', aktion: 0, ausverkauft: false, festpreis: 'ok', korb: [], adds: 0, seiten: [], intern: [], attribute: {}, preise: {}, anfragenFestpreis: [] };
+  const zustand = { modus: 'ok', aktion: 0, ausverkauft: false, schritte: false, spaeteSperre: '', korbAbrufe: 0, festpreisMs: 0, festpreis: 'ok', korb: [], adds: 0, seiten: [], intern: [], attribute: {}, preise: {}, anfragenFestpreis: [] };
   const korbAntwort = () => ({
     items: zustand.korb, item_count: zustand.korb.reduce((s, z) => s + z.quantity, 0),
     total_price: zustand.korb.reduce((s, z) => s + z.final_line_price, 0), attributes: zustand.attribute,
@@ -85,14 +100,19 @@ export function startShop() {
       // Wie am 07.12.: die Bot-Pruefung kommt auch mit Status 200.
       res.writeHead(200, { 'content-type': 'text/html', 'cf-mitigated': 'challenge' }); return res.end('<title>Just a moment...</title>');
     }
+    const teil = m => zustand.spaeteSperre.startsWith(m);
+    if ((teil('produkt-js') && /^\/products\/.*\.js$/.test(url.pathname)) || (teil('add') && url.pathname === '/cart/add.js')) {
+      if (zustand.spaeteSperre.endsWith('429')) { res.writeHead(429, { 'content-type': 'text/plain' }); return res.end('Too many requests'); }
+      res.writeHead(200, { 'content-type': 'text/html', 'cf-mitigated': 'challenge' }); return res.end('<title>Just a moment...</title>');
+    }
     if (url.pathname.startsWith('/assets/')) {
       const datei = path.join(ASSETS, path.basename(url.pathname));
       if (!fs.existsSync(datei)) { res.writeHead(404); return res.end(); }
-      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' }); return res.end(fs.readFileSync(datei));
+      res.writeHead(200, { 'content-type': `${datei.endsWith('.css') ? 'text/css' : 'text/javascript'}; charset=utf-8` }); return res.end(fs.readFileSync(datei));
     }
     if (url.searchParams.get('sections')) return json({});
-    if (url.pathname === '/cart.js') return json(korbAntwort());
-    if (url.pathname === '/cart/clear.js') { zustand.korb = []; zustand.attribute = {}; return json({}); }
+    if (url.pathname === '/cart.js') { zustand.korbAbrufe++; return json(korbAntwort()); }
+    if (url.pathname === '/cart/clear.js') { zustand.korb = []; zustand.attribute = {}; return json(korbAntwort()); }
     if (url.pathname === '/cart/update.js') {
       let roh = '';
       req.on('data', c => { roh += c; });
@@ -101,7 +121,8 @@ export function startShop() {
     if (url.pathname === '/festpreis') {
       let roh = '';
       req.on('data', c => { roh += c; });
-      return req.on('end', () => {
+      return req.on('end', async () => {
+        if (zustand.festpreisMs) await new Promise(r => setTimeout(r, zustand.festpreisMs));
         const a = JSON.parse(roh || '{}');
         zustand.anfragenFestpreis.push(a);
         if (zustand.festpreis === 'aus') return json({ ok: false }, 503);
@@ -148,7 +169,7 @@ export function startShop() {
     }
     if (m && m[1].endsWith('teppich-nach-mass')) {
       if (zustand.modus === 'ohne-rechner') return html('<p>kein Rechner</p>');
-      const { html: seite, daten } = einfassSeite(basis);
+      const { html: seite, daten } = einfassSeite(basis, { ausverkauft: zustand.ausverkauft, schritte: zustand.schritte });
       for (const v of daten.varianten) zustand.preise[v.id] = v.price;
       return html(seite);
     }
