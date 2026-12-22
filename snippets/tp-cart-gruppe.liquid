@@ -383,24 +383,28 @@
   }
 
   /*
-    Handy (Issue 2996): Der Rueckweg steht neben Flaeche und Papierkorb statt in
-    zwei eigenen Zeilen darunter, damit Artikel und Versandkosten zusammen in den
-    ersten Bildschirm passen. Der Satz bleibt fuer Vorleseprogramme.
+    Handy (Issue 2996): "Zum Produkt" steht neben Flaeche und Papierkorb, der
+    Satz zur Menge klein darunter. Vorher belegten beide eigene Zeilen mit
+    Tippflaechen-Hoehe und schoben die Versandkosten aus dem ersten Bildschirm.
   */
   @media screen and (max-width: 749px) {
-    .cart-items .tp-cart-mengenhinweis:not(.tp-cart-mengenhinweis--muster) {
+    .cart-items .tp-cart-mengenhinweis:has(> .tp-cart-mengenhinweis__satz) {
+      display: contents;
+    }
+
+    .tp-cart-mengenhinweis:not(.tp-cart-mengenhinweis--muster, :has(> .tp-cart-mengenhinweis__satz)) {
       flex: 0 0 auto;
       width: auto;
       margin-block-start: 0;
     }
 
     .tp-cart-mengenhinweis__satz {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
+      order: 1;
+      flex: 0 0 100%;
+      margin-block-start: calc(-1 * var(--gap-xs));
+      color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.7);
+      font-size: var(--tp-fs-sm);
+      line-height: 1.4;
     }
   }
 

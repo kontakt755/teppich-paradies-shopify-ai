@@ -30,29 +30,34 @@ Meldungen von Shopify selbst (401 auf `sf_private_access_tokens`) und einmal „
 1. Muster-Warenkorb: erster Schritt „**Noch nicht bestellt:** „Zur Kasse“ wählen und Lieferadresse eintragen – ohne Zahlung.“
 2. Leiste nennt die Kosten: „Versandkostenfrei“ oder „zzgl. 4,99 € Versand“, gleiche Bedingungen und Werte wie die Karte. Der Link steht weiter in der Karte.
 3. Ladekreis im Knopf nach dem Tipp. Nie gesperrt; nach 8 s und nach „Zurück“ wieder normal.
-4. „Zum Produkt“ steht am Handy neben Maß und Papierkorb.
+4. „Zum Produkt“ steht am Handy neben Maß und Papierkorb, der Satz „Menge ergibt sich aus dem Maß.“ klein darunter.
 5. Rabattfeld hinter Versandkosten und Verlegeanfrage.
 
 | Handy, 390 px | vorher | nachher |
 |---|---:|---:|
-| Zeile Teppich nach Maß, Schubfach / Seite | 278 / 302 px | 198 / 222 px |
-| Versandkarte Teppichboden, Schubfach / Seite | Y 626 / 757 | Y 478 / 609 |
-| Versandkarte Teppich nach Maß, Schubfach / Seite | Y 550 / 681 | Y 402 / 533 |
+| Zeile Teppich nach Maß, Schubfach / Seite | 278 / 302 px | 218 / 242 px |
+| Versandkarte Teppichboden, Schubfach / Seite | Y 626 / 757 | Y 498 / 629 |
+| Versandkarte Teppich nach Maß, Schubfach / Seite | Y 550 / 681 | Y 422 / 553 |
 | Versandkarte zwei Artikel, Schubfach / Seite | Y 753 / 868 | Y 685 / 800 |
 
 Bei zwei Artikeln liegt die Karte auf der Warenkorbseite weiter unter der Leiste; die Kosten stehen jetzt aber in der Leiste.
+
+## Belege zum Wortlaut
+
+- „ohne Zahlung“: Die Kasse mit einem kostenlosen Muster zeigt „Ihre Bestellung ist kostenlos. Keine Zahlung notwendig.“ Der Zusatz erscheint nur bei Gesamtbetrag 0 €.
+- „Versandkostenfrei“ ohne „in Deutschland“: Der Shop liefert nur nach Deutschland (Admin-API `shipsToCountries`: DE; in der Kasse ist Deutschland das einzige Land). Die Versandkarte nennt Deutschland weiterhin.
 
 ## Geprüft im Development-Theme
 
 - 320, 360, 390, 768, 1024 und 1440 px: kein Überlauf, Knopf frei.
 - Leiste und Karte wechseln beim Ändern der Menge gemeinsam (21,99 € → 65,97 € → 21,99 €), auf Seite und im Schubfach.
 - Ungültiger Rabattcode zeigt die Fehlermeldung, Entfernen leert den Warenkorb, keine Skriptfehler.
-- Ladekreis erscheint 1 bis 2 ms nach dem Tipp, die Kasse öffnet, danach ist der Knopf wieder normal.
+- Ladekreis erscheint 1 bis 2 ms nach dem Tipp, auf der Seite und im Schubfach. Die Kasse öffnet; nach „Zurück“ oder nach 8 s ist der Knopf wieder normal.
 
 ## Grenzen
 
 - Der Mac war während der Messung stark ausgelastet. Sekundenwerte sind nur grobe Anhaltspunkte.
-- Den Fall „Safari zeigt die Seite nach Zurück aus dem Speicher“ hat der Testbrowser nicht erzeugt; er ist nur mit einem nachgestellten Ereignis geprüft. Kein echtes iPhone.
+- Den Fall „Safari zeigt die Seite nach Zurück aus dem Speicher“ hat der Testbrowser nicht erzeugt; er ist auf der Seite und im Schubfach nur mit einem nachgestellten Ereignis geprüft. Kein echtes iPhone.
 - Ein gültiger Rabattcode wurde nicht probiert.
 
 ## Bilder
