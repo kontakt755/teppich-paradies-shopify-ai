@@ -626,7 +626,7 @@ function meldung(text) {
   auftragErgebnis.meldungen.push(text.trim());
 }
 
-/** Standardmodell fuer Claude: sonnet (Fragen, Umsetzen), opus nur fuer Reviews (Skill model-routing). */
+/** Standardmodell fuer Claude: sonnet (Fragen, Umsetzen), opus nur fuer Reviews (Skill codex). */
 export function claudeModell(art, modell, env = process.env) {
   return modell || env.TP_KI_CLAUDE_MODELL || (art === 'review' ? 'opus' : 'sonnet');
 }

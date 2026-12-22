@@ -11,7 +11,7 @@ zweite Regelquelle. Vorfaelle: `docs/lessons/produktimport.md`. Schreibzugriff u
 Produktdatenregeln: `shopify-daten.md` in diesem Ordner.
 
 Lieferantennamen gehoeren nicht ins Repository, in Commit-/PR-Texte oder in
-`npm run task`-Notizen: nur **Lieferant A** bis **D**, Linien **A-1** bis **A-3**,
+`npm run task`-Notizen: nur Pseudonyme (**Lieferant A, B, C …**), Linien **A-1** bis **A-3**,
 URLs als `lieferant-a.example`. Rohdaten nur unter `~/teppich-paradies-analyse/lieferantendaten/`.
 
 ## Ablauf
@@ -65,9 +65,10 @@ URLs als `lieferant-a.example`. Rohdaten nur unter `~/teppich-paradies-analyse/l
    `variant.image`, Metafelder, Veroeffentlichung. `userErrors: []` ist kein Beleg.
 10. **Muster - zuerst klaeren, ob die Ware Musterservice hat** (Arbeitsweise, Abschnitt 9):
     Teppichfliesen, Teppichplanken und Sauberlauf-Fliesen bekommen den Tag `ohne-muster` und
-    **kein** Musterprodukt. Dasselbe gilt fuer die ganze Kollektion, sobald der Lieferant
-    eine ihrer Farben nicht als Muster liefert: Tag an jedes Warenprodukt, kein Musterprodukt
-    (ein vorhandenes auf DRAFT).
+    **kein** Musterprodukt. Liefert der Lieferant bei Teppichboden einzelne Farben nicht als
+    Muster, wird nur diese Farbe gesperrt, die Linie behaelt ihre Muster (Benutzer 2026-12-03);
+    Einzelprodukte ohne Farbvarianten bekommen `ohne-muster`. Uebrige Kollektionen: Arbeitsweise,
+    Abschnitt 9.
     Sonst nach `domains/shopify/benachrichtigungen/musterartikel.md` (verbindlich):
     eigenes Produkt `muster-<Handle des Quellprodukts>`, Titel `Muster <Name ohne Breite>`,
     dieselbe Option wie die Quelle, eine Variante je Farbe, SKU `M-<SKU der Quellvariante>`,
