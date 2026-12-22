@@ -3792,7 +3792,10 @@ Benutzer beantwortet sie unter „Entscheidungen“, der nächste Lauf macht wei
 - **Ansicht:** Abschnitt oben in `ansichten/freigaben.mjs`; Zahl über `registriereNavZaehler({ freigaben })` im Zähler
   „Weitere Bereiche“/„Mehr“, auf Heute eine Zeile (`werkbankFragenZeile`). Geladen nur, wenn `darfAnsicht('freigaben')`.
 
-## 36. Rechnungsprüfung im Probebetrieb (24.11.2026, Werkbank w-414, #2301)
+## 36. Rechnungsprüfung (24.11.2026, Werkbank w-414, #2301)
+
+Fester Betrieb seit 22.12.2026 (Entscheidung des Inhabers). „Nicht prüfbar“ heißt weiter: ein Mensch sieht die
+Rechnung an – am 18.12. waren das 19 von 22.
 
 Jede Warenrechnung aus dem Rechnungsarchiv wird der Auftragsbestätigung (AB) desselben Lieferantenauftrags zugeordnet
 und Position für Position verglichen (Artikel, Menge, Einzelpreis, Fracht und Zuschläge). Die Absprache mit dem
