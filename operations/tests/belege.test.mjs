@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
   einordnen, einordnenKopf, rolleAnhang, xmlRechnungLesen, pdfTextLesen, betragLesen, belegFelder, belegKopfArt, nummerAusBetreff, ablegenUnveraenderlich,
-  archivName, sichererName, dublettenMarkieren, druckReihenfolge, summenJeAnbieter, wiederkehrend, pruefKandidaten,
+  archivName, sichererName, dublettenMarkieren, dublettenErgaenzen, textNormalisieren, druckReihenfolge, summenJeAnbieter, wiederkehrend, pruefKandidaten,
   manifestZusammenfuehren, monatsGrenzen, monatDavor, berlinTag, anbieterSchluessel, anbieterName, sha256, absenderSuchen, LABEL_SUCHEN,
 } from '../lib/belege.mjs';
 import { mailAuswerten, lauf, deckblattHtml, pdfAnalyse } from '../scripts/belege-monat.mjs';
@@ -446,4 +446,62 @@ test('pdfTextLesen: Amazon-Datum „Rechnungsdatum /Lieferdatum“ mit Ziffern o
   assert.equal(pdfTextLesen('Rechnungsdatum\n/Lieferdatum\n04.11.2026\nGesamtpreis 19,99 €').datum, '2026-11-04');
   assert.equal(pdfTextLesen('Rechnungsdatum /Lieferdatum 13 Nov 2026 Rechnungsnummer X').datum, '2026-11-13');
   assert.equal(pdfTextLesen('Rechnungsdatum: 2. Dezember 2026').datum, '2026-12-02');
+});
+
+// Gesperrte Schrift und Leerzeichen um das Komma (Spediteur-Layout); alles erfunden.
+const SPERR_TEXT = [
+  'Muster Spedition GmbH * Beispielweg 1 * 00000 Musterstadt',
+  '   Teppich Paradies Oranienburg GmbH',
+  '       R e c h n u n g  Nr. 40001234             Kunde:     99999                       Datum: 07.12.2026',
+  '                                  Summe                       EUR                  100   , 00',
+  '                                  Netto-Zwischensumme         EUR                  100   , 00',
+  '                                  19,00 % Mwst                EUR                   19  , 00',
+  '                                  Gesamtbetrag                EUR                  119   , 00',
+].join('\n');
+
+test('Gesperrte Schrift und „249 , 69“: Betrag und Nummer werden gelesen', () => {
+  assert.equal(textNormalisieren('R e c h n u n g  Nr. 5 und G e s a m t b e t r a g EUR 1 249 , 69'), 'Rechnung  Nr. 5 und Gesamtbetrag EUR 1 249,69');
+  // Nur bekannte Belegwoerter werden zusammengezogen, sonst bleibt Text, wie er ist.
+  assert.equal(textNormalisieren('Pos. a b c d e 3 , 5'), 'Pos. a b c d e 3 , 5');
+  assert.equal(textNormalisieren('Menge 12, 50 Stueck'), 'Menge 12, 50 Stueck', 'Komma ohne Leerzeichen davor bleibt');
+  const r = pdfTextLesen(SPERR_TEXT);
+  assert.equal(r.brutto, 119);
+  assert.equal(r.nummer, '40001234');
+  const f = belegFelder({ text: SPERR_TEXT, name: 'R40001234.pdf' });
+  assert.deepEqual([f.brutto, f.nummer, f.waehrung, f.art], [119, '40001234', 'EUR', 'rechnung']);
+  assert.deepEqual(f.pruefen, []);
+});
+
+test('Sperrschrift: gleicher Text in normaler Schrift gibt dasselbe Ergebnis', () => {
+  const normal = SPERR_TEXT.replace('R e c h n u n g', 'Rechnung').replace(/(\d+)\s+, (\d{2})/g, '$1,$2');
+  assert.deepEqual(pdfTextLesen(normal), pdfTextLesen(SPERR_TEXT));
+});
+
+test('Anbietername: Spedition bekommt einen Standardnamen statt des Absender-Personennamens, privater Eintrag geht vor', () => {
+  const von = { name: 'Nachname, Vorname', adresse: 'vorname.nachname@gel-express.de' };
+  assert.equal(anbieterName(von), 'GEL Express');
+  assert.equal(anbieterName(von, { 'gel-express.de': 'Eigener Name' }), 'Eigener Name');
+  assert.equal(anbieterName({ name: 'Muster GmbH', adresse: 'x@muster.example' }), 'Muster GmbH');
+});
+
+test('Dubletten ergaenzen: gleicher Anbieter, Nummer und Betrag ueber Monate und Laeufe, Datum nur wenn beide es kennen, nie loeschen', () => {
+  const R = (datei, o = {}) => ({ rolle: 'rechnung', datei, sha256: datei, anbieter: 'A', anbieterSchluessel: 'a.example', tag: '2026-10-02', rechnungsnummer: 'N1', brutto: 10, rechnungsdatum: null, ...o });
+  const liste = [
+    R('alt'), R('neuHash', { tag: '2026-11-03' }), R('mitDatum', { rechnungsdatum: '2026-10-01' }),
+    R('anderesDatum', { rechnungsdatum: '2026-11-01' }), R('N3a', { rechnungsnummer: 'N3', rechnungsdatum: '2026-10-01' }), R('N3b', { rechnungsnummer: 'N3', rechnungsdatum: '2026-11-01' }), R('anderBetrag', { brutto: 11 }), R('andererAnbieter', { anbieterSchluessel: 'b.example' }),
+    R('schonMarkiert', { rechnungsnummer: 'N2', dublette: 'irgendwo' }), R('ohneNummer', { rechnungsnummer: null }), R('ohneNummer2', { rechnungsnummer: null }),
+    R('gleicheDateiAndererMonat', { sha256: 'alt', rechnungsnummer: null, tag: '2026-11-05' }),
+  ];
+  const vorher = liste.map(b => ({ ...b }));
+  dublettenErgaenzen(liste);
+  const d = Object.fromEntries(liste.map(b => [b.datei, b.dublette || null]));
+  assert.deepEqual(d, {
+    alt: null, neuHash: 'alt', mitDatum: 'alt', anderesDatum: 'alt', N3a: null, N3b: null, anderBetrag: null, andererAnbieter: null,
+    schonMarkiert: 'irgendwo', ohneNummer: null, ohneNummer2: null, gleicheDateiAndererMonat: null,
+  });
+  assert.equal(liste.length, vorher.length, 'nichts wird entfernt');
+  for (const [i, b] of liste.entries()) { const { dublette, ...rest } = b; const { dublette: _, ...alt } = vorher[i]; assert.deepEqual(rest, alt, 'ausser „dublette“ aendert sich nichts'); }
+  // Zweiter Lauf aendert nichts mehr.
+  dublettenErgaenzen(liste);
+  assert.deepEqual(Object.fromEntries(liste.map(b => [b.datei, b.dublette || null])), d);
 });

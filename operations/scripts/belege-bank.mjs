@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { auszugLesen, kontoauszugPdfLesen, zuordnen, jeEmpfaenger, listeCsv, belegpflichtMarkieren } from '../lib/belege-bank.mjs';
-import { belegeOrdner, monatDavor, istPdf } from '../lib/belege.mjs';
+import { belegeOrdner, monatDavor, istPdf, dublettenErgaenzen } from '../lib/belege.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
 
 /** Belege der Buchungsmonate und des Monats davor: Rechnungen werden oft spaeter bezahlt. */
@@ -34,6 +34,8 @@ export function belegeZuMonaten(monate, privat) {
       gelesen.push(m);
     } catch { /* Monat noch nicht archiviert: zaehlt nur nicht mit */ }
   }
+  // Doppel ueber Monatsgrenzen hinweg nur im Speicher kennzeichnen (die Manifeste bleiben unveraendert); nichts wird entfernt.
+  dublettenErgaenzen(belege);
   return { belege, gelesen };
 }
 

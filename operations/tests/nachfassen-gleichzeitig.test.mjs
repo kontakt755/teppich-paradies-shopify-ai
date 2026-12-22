@@ -51,7 +51,7 @@ Freundliche Grüße
 {Name}
 `;
 
-function umgebung() {
+function umgebung({ imGesendet = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-nachfassen-gleichzeitig-'));
   fs.mkdirSync(path.join(dir, 'bestelluebersicht'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'bestelluebersicht', 'orders.json'), JSON.stringify({ orders: [
@@ -63,7 +63,7 @@ function umgebung() {
   const uhr = { jetzt: new Date('2026-01-02T10:00:00Z') };
   // Kein Test spricht mit einem echten Postfach: die Suche findet nichts.
   const gesucht = [];
-  const nachfassPostfachLesen = async (_z, suchen) => { gesucht.push(suchen); return { nachrichten: [], ohneOrdner: [] }; };
+  const nachfassPostfachLesen = async (_z, suchen) => { gesucht.push(suchen); return { nachrichten: imGesendet && /^in:sent /.test(suchen[0]) ? [{ id: '1', suche: 0, roh: Buffer.from('x') }] : [], ohneOrdner: [] }; };
   const api = createApi({ gh: async () => '', root: dir, privatDirPath: dir, now: () => uhr.jetzt, nachfassPostfachLesen });
   const schritt = (orderId, s) => api.einkaufAuftragsstatusSetzen({ aktion: 'schritt', orderId, schritt: s }, { name: 'Mitarbeiter 1', rolle: 'mitarbeiter' });
   fs.mkdirSync(path.dirname(postfachPfad(dir)), { recursive: true });
@@ -207,4 +207,49 @@ test('Lauf: nach langer Pause sucht der Postfach-Abgleich bis zur aeltesten Send
   await u.api.kundenNachfassenSenden({ senden: async () => ({ messageId: '<lauf@example.invalid>' }) });
   // 05.11.2025 10:00 bis 11.01.2026 09:30: knapp 67 Tage, plus ein Tag Puffer.
   assert.deepEqual(u.gesucht[0], ['(abmelden OR abmeldung) -from:me newer_than:68d', 'from:(mailer-daemon OR postmaster) newer_than:68d']);
+});
+
+const UNKLAR = { id: 'unklar-1', am: '2026-01-10T09:30:00.000Z', orderId: ORDER(2), orderName: '#T2', stufe: 'erste', an: 'testkunde2@example.invalid', betreff: 'Ihre Muster – passt die Farbe?', status: 'sendet', unklar: true, messageId: null, fehler: 'Zeitlimit' };
+
+test('Lauf: unklare Zustellung im Gesendet-Ordner gefunden -> gesendet, Zeitleiste nachgetragen, nie erneut gesendet', async () => {
+  const u = umgebung({ imGesendet: true });
+  await musterUnterwegs(u);
+  schreibeVersand(versandPfad(u.dir), { ersterVersandAm: null, letzterLauf: null, sendungen: [UNKLAR] });
+  const an = [];
+  const r = await u.api.kundenNachfassenSenden({ senden: async (_z, m) => { an.push(...m.an); return { messageId: '<n@example.invalid>' }; } });
+  assert.ok(!an.includes('testkunde2@example.invalid'), 'keine zweite Mail');
+  assert.deepEqual(r.fehler, []);
+  assert.deepEqual(r.unklar, []);
+  assert.deepEqual(r.nachgetragen.map(e => e.orderName), ['#T2']);
+  const e = leseVersand(versandPfad(u.dir)).sendungen.find(x => x.id === 'unklar-1');
+  assert.equal(e.status, 'vermerkt');
+  assert.equal(e.unklar, undefined);
+  assert.match(u.gesucht.flat().find(q => q.startsWith('in:sent ')), /^in:sent to:testkunde2@example\.invalid subject:"Ihre Muster – passt die Farbe\?" after:2026\/01\/09$/);
+});
+
+test('Lauf: unklare Zustellung nicht gefunden -> genau einmal gemeldet, kein Fehler, nie erneut gesendet', async () => {
+  const u = umgebung();
+  await musterUnterwegs(u);
+  schreibeVersand(versandPfad(u.dir), { ersterVersandAm: null, letzterLauf: null, sendungen: [UNKLAR] });
+  const an = [];
+  const senden = async (_z, m) => { an.push(...m.an); return { messageId: '<n@example.invalid>' }; };
+  const r1 = await u.api.kundenNachfassenSenden({ senden });
+  assert.deepEqual(r1.unklar.map(x => x.orderName), ['#T2']);
+  assert.deepEqual(r1.fehler, [], 'unklar allein faerbt den Lauf nicht rot');
+  const r2 = await u.api.kundenNachfassenSenden({ senden });
+  assert.deepEqual(r2.unklar, [], 'zweite Meldung bleibt aus');
+  assert.deepEqual(r2.fehler, []);
+  assert.ok(!an.includes('testkunde2@example.invalid'));
+  const e = leseVersand(versandPfad(u.dir)).sendungen.find(x => x.id === 'unklar-1');
+  assert.equal(e.unklar, true);
+  assert.equal(e.unklarGemeldet, true);
+});
+
+test('Lauf: Zeitueberschreitung beim Senden -> Eintrag unklar und schon gemeldet; naechster Lauf meldet nicht erneut', async () => {
+  const u = umgebung();
+  await musterUnterwegs(u);
+  const r1 = await u.api.kundenNachfassenSenden({ senden: async (_z, m) => { if (m.an[0] === 'testkunde2@example.invalid') throw Object.assign(new Error('Keine Antwort vom Mailserver innerhalb von 60 s'), { unklar: true }); return { messageId: '<n@example.invalid>' }; } });
+  assert.equal(r1.fehler.length, 1);
+  const r2 = await u.api.kundenNachfassenSenden({ senden: async () => assert.fail('nichts mehr zu senden') });
+  assert.deepEqual([r2.fehler.length, r2.unklar.length], [0, 0]);
 });

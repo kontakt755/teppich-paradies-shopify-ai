@@ -272,11 +272,22 @@ mutation OpsTagsAdd($id: ID!, $tags: [String!]!) {
   }
 }`;
 
+/**
+ * Die vier Rollenfelder einzeln: Faellt eines aus der Sammelabfrage (bricht nach 20 custom-Feldern ab), gilt
+ * eine Rollenzeile als unlesbar (festpreis-zeile.mjs rollenFestpreis). Nur hier und nicht in VARIANTE_FELDER:
+ * In ORDERS_QUERY halbierte schon ein kleiner Zusatz die Seitengroesse (06.11.).
+ */
 export const FESTPREIS_QUELLEN_QUERY = `
 query OpsFestpreisQuellen($ids: [ID!]!) {
   nodes(ids: $ids) {
     ... on ProductVariant {
-${VARIANTE_FELDER}    }
+${VARIANTE_FELDER}            rollenBreite: metafield(namespace: "custom", key: "rollenbreite") { namespace key type value }
+            product {
+              rollenBezug: metafield(namespace: "custom", key: "zuschnitt_von_rolle") { namespace key type value }
+              rollenRichtung: metafield(namespace: "custom", key: "rollenzuschnitt_richtung") { namespace key type value }
+              rollenLaenge: metafield(namespace: "custom", key: "max_roll_laenge_cm") { namespace key type value }
+            }
+    }
   }
 }`;
 
@@ -289,12 +300,16 @@ ${VARIANTE_FELDER}    }
  */
 export async function ergaenzeFestpreisQuellen(proxy, orders, { warten } = {}) {
   const offen = [];
+  const rollen = []; // Bestandteil einer Rollenzeile: Breite und Restlaenge stehen am Rollenprodukt
   for (const o of orders) for (const li of o.lineItems?.nodes ?? []) {
     if (istFestpreisZeile(li)) offen.push(li);
-    else if (!li.festpreis && festpreisSku(li.lineItemGroup?.variantSku)) offen.push(li.lineItemGroup);
+    else if (!li.festpreis && festpreisSku(li.lineItemGroup?.variantSku)) {
+      offen.push(li.lineItemGroup);
+      if (li.variant?.id) rollen.push(li.variant.id);
+    }
   }
   if (!offen.length) return { zeilen: 0, fehler: null };
-  const ids = [...new Set(offen.flatMap(li => li.variantSku ? [li.variantId, festpreisSku(li.variantSku).quellvarianteId].filter(Boolean) : [festpreisSku(li.sku ?? li.variant?.sku).quellvarianteId]))];
+  const ids = [...new Set(offen.flatMap(li => li.variantSku ? [li.variantId, festpreisSku(li.variantSku).quellvarianteId].filter(Boolean) : [festpreisSku(li.sku ?? li.variant?.sku).quellvarianteId]).concat(rollen))];
   const quellen = new Map();
   let fehler = null;
   try {
@@ -331,9 +346,10 @@ export function normalisiereLineItem(li) {
   // custom liegt auf BEIDEN Ebenen: rollenbreite und preis_pro_001_qm stehen bei
   // Flaechenware je Variante, farbcode ebenfalls. Fehlte der Namensraum hier,
   // blieb die Einkaufsmenge UNGEKLAERT, obwohl der Wert im Shop steht.
-  const vNodes = [...(v.metafields?.nodes ?? []), ...(v.lieferant?.nodes ?? []), ...(v.custom?.nodes ?? [])];
+  const vNodes = [...(v.metafields?.nodes ?? []), ...(v.lieferant?.nodes ?? []), ...(v.custom?.nodes ?? []), ...(v.rollenBreite ? [v.rollenBreite] : [])];
   const p = v.product;
-  const pNodes = p ? [...(p.metafields?.nodes ?? []), ...(p.grosshandel?.nodes ?? []), ...(p.formzuschlag ? [p.formzuschlag] : []), ...(p.einfassBasis ? [p.einfassBasis] : []), ...(p.florKonstruktion ? [p.florKonstruktion] : []), ...(p.florKlasse ? [p.florKlasse] : [])] : [];
+  const pNodes = p ? [...(p.metafields?.nodes ?? []), ...(p.grosshandel?.nodes ?? []), ...(p.formzuschlag ? [p.formzuschlag] : []), ...(p.einfassBasis ? [p.einfassBasis] : []), ...(p.florKonstruktion ? [p.florKonstruktion] : []), ...(p.florKlasse ? [p.florKlasse] : []),
+    ...[p.rollenBezug, p.rollenRichtung, p.rollenLaenge].filter(Boolean)] : [];
   // Produktbild: Shopify liefert es unter featuredMedia.preview.image; die
   // Karte sucht es als featuredImage. Einmal hier umhaengen, nicht dort raten.
   const pBild = p?.featuredMedia?.preview?.image ?? null;

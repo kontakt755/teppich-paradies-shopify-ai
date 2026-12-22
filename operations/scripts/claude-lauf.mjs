@@ -35,7 +35,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   LAEUFE, privatDir, dienstDir, routinenDir, arbeitsOrdner, auftragPfad, imFenster, berlinZeit,
-  auftragOhneKopf, promptKopf, claudeArgumente, bewerteLauf, vorpruefung, liesStatus, schreibStatus,
+  auftragOhneKopf, promptKopf, claudeArgumente, bewerteLauf, vorpruefung, standListe, liesStatus, schreibStatus,
   nimmSperre, sperrPfad, sperrAlterMs, neuerSammler, sammle, abschliessen, pruefeWerkzeuge,
   mcpSperren, harmloseAblehnung, artifactAbfrageImScratchpad, entwuerfeBremsePfad, entwuerfeLabels, ENTWUERFE_LABELS,
   ENTWUERFE_LOKAL, entwuerfeLokalAn, entwuerfeLokalPfad,
@@ -908,9 +908,13 @@ async function fehlermeldungenLauf(a, o, deps) {
   try { r = await teilAusfuehren('fehlermeldungen', teil, o); } catch (e) { r = { ok: false, art: e.art || 'start', meldung: e.message, start: jetzt.toISOString() }; }
   // Eine Abfrage im Scratchpad lehnt die Wache ab; hat Claude danach im Arbeitsordner abgefragt und den Stand eingetragen, ist das keine Stoerung.
   if (r.art === 'abgelehnt') r = harmloseAblehnung(r, (r.aufrufe || []).some(x => /^Bash: .*fehler -- werkbank-stand /.test(x)), artifactAbfrageImScratchpad);
+  // Stand nach dem Lauf: Claude hat Eintraege abgeschlossen, das zaehlt beim naechsten Mal nicht als neu.
+  let nachher = vorher;
+  if (r.ok) { try { nachher = abgleichen(); } catch { nachher = vorher; } }
   const { mitteilen } = schreibStatus(privat, teil.id, {
     ok: r.ok, art: r.art, meldung: r.meldung, vorpruefung: ent.grund, hinweis: wartenHinweis,
     letzterClaudeLauf: r.start || jetzt.toISOString(), letzterClaudeOk: r.ok, tokens: r.tokens ?? null,
+    ...(r.ok ? { letzterStand: standListe(nachher) } : {}),
   }, new Date());
   if (mitteilen) melde(teil.titel, r.meldung);
   return r.ok ? 0 : 1;
