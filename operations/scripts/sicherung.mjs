@@ -164,6 +164,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   'protokoll.jsonl',
   // Auslauf-Pruefung: letzter Stand samt der beim Lieferanten neu gesehenen Artikel.
   'auslauf/status.json',
+  // Ratgeber-Abgleich: Rollback-Dateien - der einzige Abzug des ueberschriebenen Artikelstands im Shop.
+  'ratgeber-abgleich',
   // Monatslauf Google-Bewertung: ohne Stand bliebe ein ausgefallener Dienst nach einer Wiederherstellung unbemerkt.
   'google-bewertung/status.json',
   // Google-Bewertungen beantworten (w-461): Protokoll jeder geposteten Antwort, offene Entwuerfe, Stand, Namensliste.
