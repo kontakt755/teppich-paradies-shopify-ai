@@ -338,6 +338,7 @@ const dateiNummerImZweck = (x, b) => !gelesen(b) && nummernAusDateiname(b.origin
  * - 'nummer-skonto': wie diese schwaecheren Nummern, Betrag = Rechnung minus Skonto.
  * - 'nummer-ohne-betrag': Beleg ohne lesbaren Betrag, Nummer aus dem Dateinamen und Name passen.
  * - 'betrag-und-name', 'nur-betrag' (genau ein Beleg mit diesem Betrag, nur ein Hinweis).
+ * - 'rate': Zahlung = ein Zwoelftel einer Jahresrechnung desselben Anbieters, centgenau (hoechstens zwoelf je Rechnung).
  */
 /** PayPal-Lastschrift: „Ihr Einkauf bei IONOS SE“ nennt den Haendler, dessen Rechnung dazugehoert. */
 export function haendlerImZweck(x) {
@@ -394,6 +395,20 @@ export function zuordnen(buchungen, belege, { feste = [] } = {}) {
     if (x.beleg || x.betrag >= 0) continue;
     const gleich = frei.filter(b => !vergeben.has(b) && betragGleich(x, b));
     if (gleich.length === 1) x.beleg = nimm(gleich[0], 'nur-betrag');
+  }
+  // Gleicher Anbieter heisst Name oder die (mindestens sechsstellige) Rechnungsnummer im Zweck: die Bank schreibt Namen
+  // oft anders („11 88 0 Internet Services“ zu 11880.com).
+  const nummerStehtImZweck = (x, b) => { const n = gelesen(b); return Boolean(n) && n.length >= 6 && nurZeichen(ohneDatum(x.zweck)).includes(n); };
+  // Ratenrechnung: eine Jahresrechnung mit zwoelf gleichen Raten (Rate = Rechnung / 12, centgenau). Gleicher Anbieter,
+  // genau eine solche Rechnung und hoechstens zwoelf Raten; sonst bleibt die Buchung offen (nie raten).
+  const raten = new Map();
+  for (const x of raus) {
+    if (x.beleg || x.betrag >= 0) continue;
+    const cent = Math.round(Math.abs(x.betrag) * 100);
+    const passend = frei.filter(b => hatBetrag(b) && b.brutto > 0 && Math.round(b.brutto * 100) % 12 === 0 && Math.round(b.brutto * 100) / 12 === cent && (namePasst(x.name, b) || nummerStehtImZweck(x, b)));
+    if (passend.length !== 1 || (raten.get(passend[0]) || 0) >= 12) continue;
+    raten.set(passend[0], (raten.get(passend[0]) || 0) + 1);
+    x.beleg = nimm(passend[0], 'rate');
   }
   return { buchungen: raus, ohneBuchung: frei.filter(b => !vergeben.has(b)) };
 }
