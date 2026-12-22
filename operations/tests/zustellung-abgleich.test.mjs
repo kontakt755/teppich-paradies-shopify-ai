@@ -1,7 +1,7 @@
 // Zustellungs-Waechter: reiner Vergleich und LIST-Auswertung, ohne Netz.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { vergleiche, normMid, ordnerAusList, berichtText, domainsAusAdressen, istRelevant, kopieAusKopf } from '../lib/zustellung-abgleich.mjs';
+import { vergleiche, normMid, ordnerAusList, berichtText, domainsAusAdressen, istRelevant, kopieAusKopf, mitEinemNeuversuch, istVoruebergehend } from '../lib/zustellung-abgleich.mjs';
 import { argumente } from '../scripts/postfach-zustellung.mjs';
 
 const JETZT = new Date('2026-12-15T10:00:00Z');
@@ -83,4 +83,24 @@ test('nachgeleitete Kopie zaehlt als angekommen, fremde oder aeltere Mails nicht
   assert.equal(kopieAusKopf({ von: 'a@lieferant.example', betreff: 'Fwd: AB 4711001', datum: datum(1) }), null);
   assert.equal(kopieAusKopf({ von: eigene, betreff: 'AB 4711001', datum: datum(1) }), null, 'kein Fwd');
   assert.equal(kopieAusKopf({ von: eigene, betreff: 'Fwd: Auftragsbestätigung', datum: datum(1) }), null, 'ohne Belegnummer');
+});
+
+test('mitEinemNeuversuch: Zeitlimit wird genau einmal wiederholt, zweites Scheitern bleibt Fehler', async () => {
+  let n = 0;
+  const erg = await mitEinemNeuversuch(async () => { if (++n === 1) throw new Error('IMAP: Zeitlimit (120 s)'); return 'ok'; }, { warteMs: 0 });
+  assert.equal(erg, 'ok');
+  assert.equal(n, 2);
+  n = 0;
+  await assert.rejects(mitEinemNeuversuch(async () => { n++; throw new Error('IMAP: Zeitlimit (120 s)'); }, { warteMs: 0 }), /Zeitlimit/);
+  assert.equal(n, 2);
+});
+
+test('mitEinemNeuversuch: abgelehnte Anmeldung und Schreibschutz-Abbruch werden nie wiederholt', async () => {
+  for (const text of ['IMAP LOGIN: NO Authentication failed', 'IONOS-Ordner nicht schreibgeschuetzt geoeffnet – Abbruch']) {
+    let n = 0;
+    await assert.rejects(mitEinemNeuversuch(async () => { n++; throw new Error(text); }, { warteMs: 0 }));
+    assert.equal(n, 1, text);
+  }
+  assert.equal(istVoruebergehend(Object.assign(new Error('read'), { code: 'ECONNRESET' })), true);
+  assert.equal(istVoruebergehend(new Error('IMAP LOGIN: NO')), false);
 });

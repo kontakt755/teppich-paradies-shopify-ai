@@ -1,0 +1,25 @@
+{%- doc -%}
+  Ersatzbild eines Bereichs-Ratgebers: gibt den Dateinamen des Bereichsbilds
+  aus (Shopify-Dateien, Zugriff per images[...]), sonst nichts.
+
+  Genutzt nur unsichtbar - fuer Article-JSON-LD (image) und og:image, wenn
+  ein Artikel kein eigenes Titelbild hat. Ohne Ersatz stand dort nur das Logo
+  bzw. gar kein Bild (Messung 2026-12-21: 15 Artikel ohne Titelbild).
+
+  Die Dateinamen sind dieselben Bilder, die die Bereichskarten auf
+  /pages/ratgeber zeigen (templates/page.ratgeber-start.json, Section
+  tp-ratgeber-bereiche, Einstellung "bild" je Block). Wird dort ein Bild
+  getauscht, hier mitziehen; qa/tests/ratgeber-ersatzbild.test.mjs prueft
+  den Gleichlauf.
+
+  @param {string} handle - Handle des Blogs (blog.handle)
+
+  @example
+  {% capture rg_ersatz %}{% render 'tp-ratgeber-ersatzbild', handle: blog.handle %}{% endcapture %}
+{%- enddoc -%}
+{%- case handle -%}
+  {%- when 'ratgeber-teppichboden' -%}ratgeber-teppichboden-wohnzimmer-titel.png
+  {%- when 'ratgeber-vinylboden' -%}ratgeber-klick-oder-klebevinyl-titel.png
+  {%- when 'ratgeber-untergrund' -%}ratgeber-untergrund-pruefen-titel.png
+  {%- when 'ratgeber-weitere-boeden' -%}suberra-kork-natur-korkboden-10-5mm-raum-63d763.jpg
+{%- endcase -%}
