@@ -397,7 +397,7 @@ export function zuordnen(buchungen, belege, { feste = [] } = {}) {
     if (gleich.length === 1) x.beleg = nimm(gleich[0], 'nur-betrag');
   }
   // Gleicher Anbieter heisst Name oder die (mindestens sechsstellige) Rechnungsnummer im Zweck: die Bank schreibt Namen
-  // oft anders („11 88 0 Internet Services“ zu 11880.com).
+  // oft anders.
   const nummerStehtImZweck = (x, b) => { const n = gelesen(b); return Boolean(n) && n.length >= 6 && nurZeichen(ohneDatum(x.zweck)).includes(n); };
   // Ratenrechnung: eine Jahresrechnung mit zwoelf gleichen Raten (Rate = Rechnung / 12, centgenau). Gleicher Anbieter,
   // genau eine solche Rechnung und hoechstens zwoelf Raten; sonst bleibt die Buchung offen (nie raten).
