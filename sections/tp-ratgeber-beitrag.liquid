@@ -382,15 +382,17 @@
     {%- comment -%}
       Naechster Schritt: kuratierter, hervorgehobener Verweis vor den verwandten
       Beitraegen. Erscheint nur, wenn ratgeber.naechster_schritt auf einen Artikel
-      desselben Blogs aufloest - unabhaengig davon, ob die Liste darunter an ist.
+      eines Ratgeber-Blogs aufloest - unabhaengig davon, ob die Liste darunter an ist.
     {%- endcomment -%}
     {%- liquid
       assign rg_naechster_artikel = blank
       if rg_naechster_handle != blank
-        for rg_naechster_kandidat in blog.articles
-          # article.handle ist "<blog>/<artikel>" - siehe sections/tp-bodenprobleme.liquid
-          assign rg_naechster_kandidat_handle = rg_naechster_kandidat.handle | split: '/' | last
-          if rg_naechster_kandidat_handle == rg_naechster_handle and rg_naechster_kandidat.id != article.id
+        # Ueber alle vier Ratgeber-Blogs suchen: Verweise duerfen den Bereich wechseln.
+        assign rg_blog_handles = 'ratgeber-teppichboden,ratgeber-vinylboden,ratgeber-untergrund,ratgeber-weitere-boeden' | split: ','
+        for rg_blog_handle in rg_blog_handles
+          assign rg_voll = rg_blog_handle | append: '/' | append: rg_naechster_handle
+          assign rg_naechster_kandidat = articles[rg_voll]
+          if rg_naechster_kandidat.id != blank and rg_naechster_kandidat.id != article.id
             assign rg_naechster_artikel = rg_naechster_kandidat
             break
           endif
@@ -413,8 +415,8 @@
 
     {%- comment -%}
       Verwandte Beitraege: die kuratierte Liste (ratgeber.verwandte) hat Vorrang,
-      in genau der hinterlegten Reihenfolge, aufgeloest ueber die Artikel
-      desselben Blogs. Handles ohne Treffer werden still uebersprungen, der
+      in genau der hinterlegten Reihenfolge, aufgeloest ueber alle vier
+      Ratgeber-Blogs. Handles ohne Treffer werden still uebersprungen, der
       Naechster-Schritt-Artikel taucht hier nicht noch einmal auf. Ist das
       Metafeld leer oder ergibt es keinen Treffer, greift die bisherige
       Tag-Ableitung: zuerst Artikel desselben Blogs mit gemeinsamem Tag, dann mit
@@ -432,9 +434,11 @@
           {%- assign rg_v_handle = rg_v_handle | strip -%}
           {%- if rg_v_handle == blank -%}{%- continue -%}{%- endif -%}
           {%- assign rg_v_kandidat = blank -%}
-          {%- for rg_v_probe_artikel in blog.articles -%}
-            {%- assign rg_v_probe_handle = rg_v_probe_artikel.handle | split: '/' | last -%}
-            {%- if rg_v_probe_handle == rg_v_handle -%}
+          {%- assign rg_v_blogs = 'ratgeber-teppichboden,ratgeber-vinylboden,ratgeber-untergrund,ratgeber-weitere-boeden' | split: ',' -%}
+          {%- for rg_v_blog in rg_v_blogs -%}
+            {%- assign rg_v_voll = rg_v_blog | append: '/' | append: rg_v_handle -%}
+            {%- assign rg_v_probe_artikel = articles[rg_v_voll] -%}
+            {%- if rg_v_probe_artikel.id != blank -%}
               {%- assign rg_v_kandidat = rg_v_probe_artikel -%}
               {%- break -%}
             {%- endif -%}
@@ -608,7 +612,7 @@
     { "type": "url", "id": "zubehoer_link", "label": "Zubehoer: Link", "info": "Nur wenn der Artikel keine Zubehoer-Kollektion nennt. Leer = /collections/zubehoer" },
 
     { "type": "header", "content": "Naechster Schritt" },
-    { "type": "paragraph", "content": "Erscheint nur, wenn das Artikel-Metafeld ratgeber.naechster_schritt auf einen Artikel desselben Blogs zeigt." },
+    { "type": "paragraph", "content": "Erscheint nur, wenn das Artikel-Metafeld ratgeber.naechster_schritt auf einen Ratgeber-Artikel zeigt." },
     { "type": "text", "id": "naechster_heading", "label": "Ueberschrift", "default": "Als Nächstes" },
 
     { "type": "header", "content": "Weitere Beitraege" },
