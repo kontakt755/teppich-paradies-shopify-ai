@@ -204,6 +204,7 @@ export const SICHERUNGSPFADE = Object.freeze([
   'hausverwaltungen',
   // Stoerungsverlauf der Shop-Wache (Beginn, Ende, Seiten).
   'shopwache/verlauf.jsonl',
+  'shopwache/warenkorb-verlauf.jsonl',
   // Abzug der Mac-Dienste (~/Library/LaunchAgents/net.teppich-paradies.*.plist), den jeder Lauf
   // vor dem Archivieren auffrischt (dienstPlistsAbziehen). Vier davon gibt es ohne Vorlage im
   // Repository (Dashboard, Shop-Wache, Aufgabenwaechter, Lieferantenseiten).
@@ -285,6 +286,7 @@ export const NICHT_GESICHERT = Object.freeze({
   'warenkoerbe': 'Export aus Shopify (Sync-Dienst)',
   'verbrauch': 'Claude-Verbrauch - wird neu gerechnet',
   'shopwache/status.json': 'stuendlich neu (Shop-Wache)',
+  'shopwache/warenkorb.json': 'taeglich neu (Warenkorb-Wache); der Verlauf liegt in warenkorb-verlauf.jsonl',
   'ausschreibungen/status.json': 'woechentlich neu; danach gelten alle Treffer einmal als neu',
   'produktpruefung/status.json': 'stuendlich neu (Datenstand-Dienst); danach gelten alle Befunde einmal als neu',
   'routinen': 'Laufstand der Mac-Dienste; Auftragstexte liegen in den App-Aufgaben',

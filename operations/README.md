@@ -2088,6 +2088,33 @@ solche Aufgabe; alle 31 Laeufe meldeten „0 geprueft“. Den Dienst pausiert ma
 `launchctl bootout gui/$(id -u)/net.teppich-paradies.aufgaben` (die Plist bleibt liegen). Wieder
 einschalten: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.teppich-paradies.aufgaben.plist`.
 
+## Warenkorb-Wache (Werkbank w-746, Vorlage, Dienst noch nicht eingerichtet)
+
+`npm run shop:warenkorb` (Vorlage `launchagents/net.teppich-paradies.warenkorbwache.plist.vorlage`, einmal
+taeglich 5:47) fuehrt vier Kaufwege am Handy (390 px) bis in den Warenkorb: **Meterware mit Laenge**
+(Vinyl von der Rolle, 4 m Rolle, 250 cm), **Teppich nach Mass rechteckig** (200 x 300 cm), **Paketware mit
+Flaeche** (Klick- oder Klebevinyl, 10 m²) und **Muster**. Nie die Kasse, danach wird der Warenkorb geleert.
+Je Weg wird geprueft: Zeile liegt im Korb, Mass bzw. Menge stimmt, Preis im Korb gleich dem angezeigten.
+
+- **Testprodukte** kommen aus dem Lexikon-Export (`lexikon/produkte.json`), je Weg bis zu vier; ausverkauft
+  oder ohne Rechner geht automatisch zum naechsten. Meterware, Paket und Muster wechseln das Produkt von Tag
+  zu Tag, der Massteppich bleibt beim selben Produkt und Mass (jedes neue Mass legt eine Festpreis-Variante
+  an, Issue #3078).
+- **Messung sauber:** Besuche tragen `?tp_intern=1` (Issue #3009), die Einwilligung wird abgelehnt, die
+  Messanfragen werden beantwortet statt gesendet (`qa/tracking-sperre.mjs`).
+- **Drei Ergebnisse:** `ok`, `kaputt`, `nicht_pruefbar` (Bot-Sperre, 429/403, Netz, kein brauchbares
+  Testprodukt). Nach einer Sperre werden die uebrigen Wege nicht mehr abgerufen; die Pruefung laeuft unter
+  der gemeinsamen Storefront-Sperre (`lib/bot-sperre.mjs`).
+- **Alarm** erst, wenn ein kaputter Weg auch beim zweiten Versuch 5 Minuten spaeter kaputt ist
+  (`--wartezeit`). "Nicht pruefbar" ist nie ein Alarm; je Weg erst ab drei Kalendertagen in Folge gibt es
+  einen Hinweis. War ein Weg zuletzt bestaetigt kaputt und ist jetzt nicht pruefbar, bleibt er kaputt
+  (`unbestaetigt`).
+- **Dateien:** `$TP_PRIVAT_DIR/shopwache/warenkorb.json` (Stand), `warenkorb-verlauf.jsonl` (eine Zeile je
+  Lauf). Das Control Center liest den Stand ueber `/api/shopwache/status` (Feld `warenkorb`), zeigt ihn unter
+  „Shop-Kontrolle“ und legt bei einem Alarm ein rotes To-do an (`ausWarenkorbwache`). Exit 2 = kaputt (sauberer
+  Lauf, Vorlage nutzt `--ok 0,2`), Dienststatus `dienst-warenkorbwache` meldet einen ausgefallenen Dienst.
+- Einzeln pruefen: `npm run shop:warenkorb -- --nur paket --wartezeit 0`.
+
 ## Ausfall des Mac mini: nach einem Neustart pruefen, wiederherstellen, Plan B
 
 Der Mac mini ist der einzige Rechner mit Control Center, Sync, Social-Upload, Sicherung und den
