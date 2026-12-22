@@ -789,6 +789,7 @@
     const wasteCheckbox = component.querySelector('[data-waste-checkbox]');
     const addToCartButton = component.querySelector('[data-add-to-cart]');
     const cartMessage = component.querySelector('[data-cart-message]');
+    const PRUEFEN_TEXT = 'Bitte Fläche prüfen';
 
     function formatGermanNumber(value, decimals) {
       const places = typeof decimals === 'number' ? decimals : 2;
@@ -987,6 +988,13 @@
       if (sqmInput) {
         if (isError && inputError) sqmInput.setAttribute('aria-invalid', 'true');
         else sqmInput.removeAttribute('aria-invalid');
+      }
+      // Der Knopf bleibt bei ungueltiger Flaeche anklickbar: der Klick legt nichts
+      // in den Warenkorb, sondern fuehrt zum Feld. Die Beschriftung sagt es vorher
+      // (die Kaufleiste am Handy uebernimmt sie).
+      if (addToCartButton) {
+        if (isError && inputError) addToCartButton.textContent = PRUEFEN_TEXT;
+        else if (addToCartButton.textContent === PRUEFEN_TEXT) addToCartButton.textContent = 'In den Warenkorb';
       }
 
       if (isError) {

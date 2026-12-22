@@ -97,6 +97,7 @@ async function packageCase(raw, { waste = true, blur = true, action = null, subm
     invalidBeforeCorrection,
     packages: nodes['[data-package-display]'].textContent,
     total: nodes['[data-total-display]'].textContent,
+    knopf: nodes['[data-add-to-cart]'].textContent,
     railError: nodes['[data-rail-error]'].textContent,
     railMetersFocused: !!nodes['[data-rail-meters]'].focused,
     railVariantFocused: !!nodes['[data-rail-variant]'].focused,
@@ -251,4 +252,14 @@ test('Fehlerfokus: Flaechenfeld und Leistenfarbe werden mittig eingeblendet', as
   const farbe = await packageCase('20', { rail: { meters: '12,5', variant: false } });
   assert.equal(farbe.requests.length, 0);
   assert.deepEqual(farbe.railVariantFocusWay, [{ block: 'center' }, { preventScroll: true }]);
+});
+
+test('Knopf sagt bei ungueltiger Flaeche "Bitte Fläche prüfen", legt nichts in den Warenkorb und kommt nach Korrektur zurueck', async () => {
+  for (const raw of ['0', '-3', 'abc']) {
+    const falsch = await packageCase(raw);
+    assert.equal(falsch.knopf, 'Bitte Fläche prüfen', raw);
+    assert.equal(falsch.requests.length, 0, raw);
+    assert.equal((await packageCase(raw, { submit: false, correction: '20' })).knopf, 'In den Warenkorb', raw);
+  }
+  assert.notEqual((await packageCase('20', { submit: false })).knopf, 'Bitte Fläche prüfen');
 });
