@@ -35,8 +35,7 @@
       "settings": {
         "heading": "Womit möchten Sie starten?",
         "text": "",
-        "link_label": "Alle Produkte ansehen",
-        "link": "shopify://collections/all",
+        "link_label": "",
         "gross_vorne": true
       },
       "blocks": {
