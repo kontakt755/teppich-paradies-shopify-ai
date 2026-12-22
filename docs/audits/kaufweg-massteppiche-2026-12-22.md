@@ -39,6 +39,17 @@ Tastaturschritte mehr. Eine Studie, die beide Muster direkt vergleicht, haben wi
 die allgemeinen Empfehlungen (Optionen sichtbar statt automatisch weiterspringen, Endpreis früh
 und ohne spätere Zuschläge, Größenvorstellung über Bilder) sprechen für B.
 
+## Gegenprobe mit drei Käufertypen (Simulation)
+
+| Rolle | Aufgabe | Ergebnis mit B |
+|---|---|---|
+| Eilige Käuferin | Farbe steht schon, 160 × 230 cm kaufen | 2 Tipps, 2 Eingaben, danach Kaufknopf im Bild; Testwarenkorb mit gleichem Preis |
+| Unsicherer Erstkäufer | Preis abschätzen, Größe und Kante verstehen, sich vertippen | Preis ohne Eingabe da; Größenhilfe, Kantenvergleich und Muster je ein Tipp; Fehlermeldung am Feld, Knopf bleibt im Bild |
+| Wiederkehrender Kunde | Link mit Maß öffnen, Kante wechseln, zurückgehen | Maß, Farbe und Preis stehen sofort; Kantenwechsel und Zurück-Taste behalten alles |
+
+Dabei gefunden und behoben: Beispielpreis fehlte nach dem Wechsel auf Rund oder Oval, das Zoomfenster
+zeigte beim Formbild das rechteckige Original, lange Formnamen liefen über, der Kantenname stand doppelt.
+
 ## Bisherige Entscheidungen, neu bewertet
 
 - **Beibehalten:** kurzer Kopf, Kante erst nach den Maßen, eine Galerie, Preis direkt am Knopf.
