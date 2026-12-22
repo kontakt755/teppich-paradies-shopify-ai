@@ -10,8 +10,8 @@ Gezählt je Farbe; Paspel und Cover sind eigene Produkte.
 |---|---:|
 | Kante sichtbar | 2.272 |
 | Raumbild ohne Kante | 2.026 |
-| nur Material oder Designansicht | 653 |
-| Restrollen (Kettelfoto oder Draufsicht) | 22 |
+| nur Material oder Designansicht | 657 |
+| Restrollen (Kettelfoto oder Draufsicht) | 18 |
 
 ## Regel (`snippets/tp-mass-startbild.liquid`)
 
