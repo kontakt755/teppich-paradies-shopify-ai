@@ -55,7 +55,7 @@ export const FRISTEN = Object.freeze({
 // sie bis 2026-10-19 und verschwieg damit normale Laden-Arbeit (Codex-Audit).
 // 'buero' (seit 2026-11-11, w-234): neue Auftraege, Hausverwaltungen - damit Laden + Website + Buero + Technik = Alles.
 // 'technik' (seit 2026-12-23, Paket CC-ROLLEN-BAU): Freigaben aus den Entwicklungsaufgaben (GitHub). Sie standen unter
-// "Buero" mit "Ansehen & freigeben" fuer jeden am Laden-PC; freigeben darf nur der Inhaber mit eigenem Zugang.
+// "Buero" zwischen Laden-Arbeit; jetzt eigener Chip, damit Buero am Laden-PC nur Laden-nahe Arbeit zeigt.
 export const SICHTEN = Object.freeze(['inhaber', 'laden', 'website', 'buero', 'technik', 'alles']);
 export const SICHT_LABEL = Object.freeze({ inhaber: 'Inhaber', laden: 'Laden', website: 'Website', buero: 'Büro', technik: 'Technik', alles: 'Alles' });
 /** Sichten mit eigenem Bereich (ohne die Sammelsichten "inhaber" und "alles"). */
@@ -781,11 +781,8 @@ function ausAufgaben(quellen, { ich, jetzt }) {
   return todos;
 }
 
-/**
- * Freigaben aus den Entwicklungsaufgaben (GitHub): wartet auf die Entscheidung des Inhabers. Bereich "technik".
- * `freigeben === false` (Notzugang am Laden-PC): nur "Ansehen" - lesen ja, freigeben nein (Server: darfPfad).
- */
-function ausFreigaben(quellen, jetzt, freigeben = true) {
+/** Freigaben aus den Entwicklungsaufgaben (GitHub): wartet auf die Entscheidung des Inhabers. Bereich "technik". */
+function ausFreigaben(quellen, jetzt) {
   // Dieselbe Zuteilung wie der Zaehler "Entscheidungen" (#1804): liegt die Entscheidung bei
   // jemand anderem, ist sie kein "wartet auf deine Entscheidung" - sonst widersprechen sich beide.
   const deine = new Set(entscheidungsGruppen(quellen.freigaben || []).fuerDich);
@@ -797,7 +794,7 @@ function ausFreigaben(quellen, jetzt, freigeben = true) {
         id: `freigabe:${t.number}`, art: 'freigabe', bereich: 'technik', ton: t.overdue ? 'crit' : '', alterTage: tage,
         titel: `Freigabe: ${t.title}`,
         kontext: [t.status === 'review' ? 'Ergebnis prüfen' : 'wartet auf deine Entscheidung', tage !== null ? `wartet ${seitText(tage)}` : null].filter(Boolean).join(' · '),
-        knopf: { text: freigeben ? 'Ansehen & freigeben' : 'Ansehen', aufgabe: t.number },
+        knopf: { text: 'Ansehen & freigeben', aufgabe: t.number },
       };
     });
 }
@@ -1387,7 +1384,7 @@ function alleTodos(quellen, opt) {
     ...ausTerminKarten(quellen, k),
     ...ausServiceanfragen(quellen, k.jetzt),
     ...ausAufgaben(quellen, { ich: opt.ich, jetzt: k.jetzt }),
-    ...ausFreigaben(quellen, k.jetzt, opt.freigeben !== false),
+    ...ausFreigaben(quellen, k.jetzt),
     ...ausShopwache(quellen, k.jetzt),
     ...ausWarenkorbwache(quellen, k.jetzt),
     ...ausAuslauf(quellen, k.jetzt),
@@ -1438,7 +1435,6 @@ function fuerSicht(todos, sicht, alle) {
  *   sicht          'inhaber' | 'laden' | 'website' | 'buero' | 'technik' | 'alles'
  *   ich            Kuerzel des angemeldeten Benutzers
  *   alle           true: nicht auf die eigene Zustaendigkeit einschraenken (Inhaber schaut in Laden/Website)
- *   freigeben      false: Technik-Freigaben nur mit "Ansehen" (Notzugang); Standard true
  *   lieferantName  id -> Anzeigename (aus den Stammdaten), klartext: Hinweis -> lesbarer Satz
  */
 export function leiteTodosAb(quellen = {}, opt = {}) {

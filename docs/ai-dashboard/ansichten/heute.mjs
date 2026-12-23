@@ -33,7 +33,7 @@ import { versandLaeuft, teileNachfassen, nachfassTodo } from '../lib/muster-nach
 import { state } from '../kern/zustand.mjs';
 import { esc, fmtDateTime, plural } from '../kern/helfer.mjs';
 import { darfAnsicht } from '../kern/router.mjs';
-import { istNurLesend, darfTechnikFreigeben } from '../kern/sitzung.mjs';
+import { istNurLesend } from '../kern/sitzung.mjs';
 import { schnittJeBezahlter } from '../lib/kennzahlen.mjs';
 import { stoerungState } from '../bausteine/karten.mjs';
 import { ensureAktualisierung, aktualisierenButton, aktualisierungHealth } from '../bausteine/aktualisierung.mjs';
@@ -368,7 +368,7 @@ function viewAlltag() {
 function todoOptionen(sicht) {
   const b = benutzer();
   // Technik-Freigaben: am Notzugang nur "Ansehen" (Server: darfPfad), freigeben nur mit eigenem Inhaber-Zugang.
-  return { sicht, ich: heuteDaten.aufgaben?.ich || b?.kuerzel || b?.name || null, alle: istInhaber(), lieferantName, klartext: hinweisText, freigeben: darfTechnikFreigeben() };
+  return { sicht, ich: heuteDaten.aufgaben?.ich || b?.kuerzel || b?.name || null, alle: istInhaber(), lieferantName, klartext: hinweisText };
 }
 
 /**

@@ -949,14 +949,6 @@ test('Chip Büro (w-234) und Technik (23.12.2026): Laden + Website + Büro + Tec
   assert.ok(leiteTodosAb(quellen, { sicht: 'inhaber', ich: 'chef', jetzt: JETZT }).some(t => t.art === 'freigabe'), 'Inhaber-Sicht behaelt die Freigaben');
 });
 
-test('Technik-Freigabe am Notzugang (freigeben: false): nur "Ansehen", kein "Ansehen & freigeben"', () => {
-  const quellen = { freigaben: FREIGABEN };
-  const knoepfe = opt => leiteTodosAb(quellen, { sicht: 'technik', alle: true, jetzt: JETZT, ...opt }).map(t => t.knopf.text);
-  assert.ok(knoepfe({}).every(k => k === 'Ansehen & freigeben'), 'Standard: Inhaber');
-  const notzugang = knoepfe({ freigeben: false });
-  assert.ok(notzugang.length && notzugang.every(k => k === 'Ansehen'));
-});
-
 test('Shop-Wache: rot -> gesperrt -> gruen - Stoerung bleibt Problem, blockierte Nachpruefung getrennt', () => {
   const rot = { verfuegbar: true, ampel: 'rot', geprueftAm: vorTagen(0), befunde: [{ art: 'kritisch', titel: 'Warenkorb nicht erreichbar' }] };
   const gesperrt = { verfuegbar: true, ampel: 'gesperrt', geprueftAm: vorTagen(0), nachpruefungBlockiert: true, befunde: [
