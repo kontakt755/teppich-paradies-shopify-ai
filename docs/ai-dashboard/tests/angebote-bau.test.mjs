@@ -356,3 +356,23 @@ test('P2-1: ein altes "Abgesagt" versteckt kein neueres Angebot desselben Kunden
   const [w] = nachfassVorgaenge([alt], JETZT);
   assert.equal(w.stufe, 'abgeschlossen');
 });
+
+test('P2-2: schreibt der Kunde nach Abschluss oder Termin, ist er wieder oben (Kunde hat geschrieben schlaegt Ausblenden)', async () => {
+  // Kein Interesse vor 5 Tagen, Kundenmail gestern -> wartet auf uns; Mail vor dem Vermerk -> bleibt abgeschlossen.
+  const ki = { status: 'kein_interesse', aktualisiertAm: isoVor(5), kein_interesseAm: isoVor(5) };
+  const [v] = nachfassVorgaenge([z('53', 'kp2', 30, 1800, { vermerk: ki, kundeAm: isoVor(1) })], JETZT);
+  assert.equal(v.stufe, 'wartet_auf_uns');
+  const [w] = nachfassVorgaenge([z('54', 'kp3', 30, 1800, { vermerk: ki, kundeAm: isoVor(8) })], JETZT);
+  assert.equal(w.stufe, 'abgeschlossen');
+  // Termin am 04.01. im Kalender, Kunde schreibt gestern an verkauf@: nicht ausgeblendet, Grund als Hinweis.
+  const ordner = ablage();
+  fs.writeFileSync(path.join(ordner, 'kontakte.json'), JSON.stringify({ kontakte: { kt: { emails: ['termin@kunde.example'], telefone: [] } } }));
+  const api = createApi({ privatDirPath: PRIVAT_DIR, now: () => JETZT });
+  await api.lexwareAngeboteAbgleich({ deps: deps({ eingangLadenFn: async () => [{ von: 'termin@kunde.example', betreff: 'Frage zu AG963', am: am(1), postfach: 'verkauf@' }] }) });
+  const d = api.lexwareAngebote({ name: 'Ben', rolle: 'mitarbeiter' });
+  const t = d.vorgaenge.find(x => x.nummer === 'AG963');
+  assert.ok(t, 'AG963 bleibt in der Liste');
+  assert.equal(t.stufe, 'wartet_auf_uns');
+  assert.equal(t.hinweis, 'Termin im Kalender am 04.01.2027');
+  assert.ok(!d.ausgeblendet.some(x => x.nummer === 'AG963'));
+});

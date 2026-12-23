@@ -67,7 +67,8 @@ function vermerkText(v) {
 function warumText(v) {
   if (v.stufe === 'wartet_auf_uns') {
     const wo = v.kundeQuelle === 'verkauf@' ? ' (Postfach verkauf@)' : v.kundeQuelle ? ` (${esc(v.kundeQuelle)})` : '';
-    return `<div class="nachfass-warum crit">Kunde hat am ${esc(tagDeAusIso(v.kundeAm))} geschrieben${wo} – seitdem kam nichts von uns. Bitte antworten.</div>`;
+    const hinweis = v.hinweis ? ` Hinweis: ${esc(v.hinweis)}.` : '';
+    return `<div class="nachfass-warum crit">Kunde hat am ${esc(tagDeAusIso(v.kundeAm))} geschrieben${wo} – seitdem kam nichts von uns. Bitte antworten.${hinweis}</div>`;
   }
   if (v.stufe === 'faellig' && v.wiedervorlage) return `<div class="nachfass-warum">Wiedervorlage seit ${esc(tagDe(v.wiedervorlage))}.</div>`;
   if (v.stufe === 'faellig') return `<div class="nachfass-warum">${v.alterTage >= 14 && v.status === 'angerufen' ? 'Zweites Nachfassen ist dran.' : `Seit ${esc(tageKurz(v.alterTage))} keine Rückmeldung.`}</div>`;

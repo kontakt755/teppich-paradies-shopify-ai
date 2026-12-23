@@ -6606,7 +6606,12 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       });
       for (const z of zeilen) {
         const g = erledigtGrund(z, { angenommen: daten.angenommen || [], zeilen });
-        if (g) z.ausgeblendet = g;
+        if (!g) continue;
+        // Schrieb der Kunde nach unserer letzten Mail und nach dem Angebot, bleibt es sichtbar - mit dem Grund als
+        // Hinweis (Pruefung 23.12., P2-2: "Kunde hat geschrieben" schlaegt das Ausblenden).
+        const kundeMs = Date.parse(z.kundeAm || '') || 0;
+        const wirMs = Math.max(Date.parse(z.wirAm || '') || 0, Date.parse(`${z.datum}T00:00:00`) || 0);
+        if (kundeMs > wirMs) z.erledigtHinweis = g.text; else z.ausgeblendet = g;
       }
       const vorgaenge = nachfassVorgaenge(zeilen, jetzt);
       // "faellig" je Angebot = sein Kunde ist heute dran (Kennzahlen und Sortierung zaehlen so wie die Liste).

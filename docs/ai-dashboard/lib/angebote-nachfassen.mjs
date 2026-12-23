@@ -79,9 +79,10 @@ export const berlinTag = d => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Euro
  */
 export function nachfassStufe({ alterTage, datum, vermerk = null, wartetAufUns = false, jetzt = new Date() }) {
   const status = vermerk?.status || 'offen';
-  if (ABGESCHLOSSEN.has(status)) return 'abgeschlossen';
-  // Hat der Kunde zuletzt geschrieben, ist das wichtiger als jede Ruhezeit und jede Wiedervorlage.
+  // Hat der Kunde zuletzt geschrieben, ist das wichtiger als jeder Abschluss, jede Ruhezeit und jede Wiedervorlage
+  // (Pruefung 23.12., P2-2: auch nach "Kein Interesse" oder "Beauftragt" muss jemand antworten).
   if (wartetAufUns) return 'wartet_auf_uns';
+  if (ABGESCHLOSSEN.has(status)) return 'abgeschlossen';
   const dran = alterTage > ENTSCHEIDEN_AB_TAGE ? 'entscheiden' : 'faellig';
   // Wiedervorlage ("Kunde meldet sich im Maerz"): bis dahin Ruhe, ab dem Tag oben in "Heute anrufen".
   if (/^\d{4}-\d{2}-\d{2}$/.test(vermerk?.wiedervorlage || '')) return berlinTag(jetzt) >= vermerk.wiedervorlage ? 'faellig' : 'wartet';
@@ -236,6 +237,8 @@ export function nachfassVorgaenge(zeilen = [], jetzt = new Date()) {
       absagegrund: status === 'abgesagt' ? (vermerk?.absagegrund || null) : null,
       // Nur "dass und wann"; die Quelle nennt der Server nur fuer verkauf@ (und dem Inhaber).
       kundeAm: kunde?.kundeAm || null, kundeQuelle: kunde?.kundeQuelle || null, wartetAufUns,
+      // Waere ausgeblendet (Termin, Variante, Rechnung), aber der Kunde schrieb danach: Grund als Hinweis.
+      hinweis: liste.map(z => z.erledigtHinweis).find(Boolean) || null,
       chance, nutzen: Math.round(betrag * CHANCE_GEWICHT[chance]),
       stufe: nachfassStufe({ alterTage: top.alterTage, datum: top.datum, vermerk, wartetAufUns, jetzt }),
     });
