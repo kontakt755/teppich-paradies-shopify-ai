@@ -271,6 +271,14 @@
       // ausserhalb des Elements.
       const eingaben = new Map();
 
+      // Flaeche vom Boden (?flaeche=18,5, blocks/tp-zubehoer-empfehlung). Nur
+      // Zahlen bis 10.000; gilt, bis hier jemand selbst etwas eingibt.
+      const flaecheAusUrl = () => {
+        const roh = new URLSearchParams(window.location.search).get('flaeche') || '';
+        const wert = /^\d{1,5}([.,]\d{1,2})?$/.test(roh) ? Number(roh.replace(',', '.')) : 0;
+        return wert > 0 && wert <= 10000 ? roh.replace('.', ',') : '';
+      };
+
       // Sockelleiste, Profil und Klebeband rechnen gleich, heissen aber nicht
       // gleich.
       const words = (info) => {
@@ -320,6 +328,14 @@
           this.schluessel = 'tpzm-' + (this.dataset.selected || '');
           const gemerkt = eingaben.get(this.schluessel);
           if (gemerkt) this.input.value = gemerkt;
+          // Leisten, Profile und Baender rechnen in Metern: dort nie.
+          else if (!eingaben.size && (this.map[this.variantId()] || {}).m !== 'stange') {
+            this.input.value = flaecheAusUrl();
+            // Beim Laden steht das Mengenfeld der Kaufbuttons evtl. noch nicht im DOM.
+            if (this.input.value && document.readyState === 'loading') {
+              document.addEventListener('DOMContentLoaded', () => this.compute(), { once: true });
+            }
+          }
 
           this.input.addEventListener('input', () => {
             eingaben.set(this.schluessel, this.input.value);
