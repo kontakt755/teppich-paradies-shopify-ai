@@ -7,6 +7,7 @@
   @param {boolean} show_filter_label - Whether to show the filter label
   @param {string} results_url - The results URL
   @param {boolean} should_show_clear_all - Whether to show the clear all button
+  @param {string} [form_id] - ID der facets-form-component, wenn die Chips ausserhalb des Formulars stehen
 {%- enddoc -%}
 
 <div class="facets-remove facets-remove--mobile-and-vertical">
@@ -28,8 +29,8 @@
         data-url="{{ filter.url_to_remove }}"
         tabindex="0"
         role="button"
-        on:click="/removeFilter?form="
-        on:keydown="/removeFilter?form="
+        on:click="/removeFilter?form={{ form_id }}"
+        on:keydown="/removeFilter?form={{ form_id }}"
       >
         {%- if filter.min_value.value != null and filter.max_value.value != null %}
           {{- filter.min_value.value | money -}}
@@ -104,8 +105,8 @@
           {% endif %}
           tabindex="0"
           role="button"
-          on:click="/removeFilter?form="
-          on:keydown="/removeFilter?form="
+          on:click="/removeFilter?form={{ form_id }}"
+          on:keydown="/removeFilter?form={{ form_id }}"
         >
           {% if value.swatch %}
             {% render 'swatch', swatch: value.swatch, mode: 'pill' %}
@@ -115,7 +116,7 @@
             {%- if filter.param_name == 'filter.v.m.custom.rollenbreite' -%}
               Rollenbreite
             {%- else -%}
-              {{ filter.label | escape }}
+              {{- filter.label | strip | escape -}}
             {%- endif -%}: {{ tp_active_filter_value_label | escape }}
           {% else %}
             {{ tp_active_filter_value_label | escape }}
@@ -138,8 +139,8 @@
         type="button"
         class="button-unstyled facets__clear-all-link facets__clear-all-link--active"
         ref="clearButton"
-        on:click="/removeFilter?form="
-        on:keydown="/removeFilter?form="
+        on:click="/removeFilter?form={{ form_id }}"
+        on:keydown="/removeFilter?form={{ form_id }}"
       >
         {{- 'actions.clear_all' | t -}}
       </button>

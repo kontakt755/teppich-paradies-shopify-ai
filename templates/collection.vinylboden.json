@@ -406,6 +406,7 @@
         "button": "Boden-Finder starten",
         "bequem_link": "Oder: Vorschläge von uns anfordern",
         "kompakt": true,
+        "einzeilig": true,
         "abstand_oben": 0,
         "abstand_unten": 16
       }
@@ -439,6 +440,12 @@
           },
           "blocks": {}
         },
+        "tp_kategorie_produktsprung": {
+          "type": "tp-kategorie-produktsprung",
+          "settings": {
+            "als_knopf": true
+          }
+        },
         "tp_unterkategorien": {
           "type": "tp-unterkategorien",
           "settings": {
@@ -458,6 +465,7 @@
       "block_order": [
         "text_tqQTNE",
         "text_twGGkJ",
+        "tp_kategorie_produktsprung",
         "tp_unterkategorien"
       ],
       "name": "Collection heading",
@@ -485,8 +493,8 @@
         "overlay_color": "#00000026",
         "overlay_style": "solid",
         "gradient_direction": "to top",
-        "padding-block-start": 48,
-        "padding-block-end": 48
+        "padding-block-start": 24,
+        "padding-block-end": 16
       }
     },
     "main": {
