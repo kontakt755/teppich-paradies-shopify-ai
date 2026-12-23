@@ -95,9 +95,20 @@ test('Prüfer zählt nur echte <script src>: Nachlader ohne src zählt nicht, na
   const nachlader = { src: '', type: '' };
   assert.deepEqual(duplicateExecutableScripts([{ src, type: '' }, nachlader], base), []);
   assert.deepEqual(duplicateExecutableScripts([{ src, type: '' }, nachlader, { src, type: '' }], base), [src]);
+  const festesTag = /<script src="\{\{ 'tp-unterkategorien-leiste\.js'/;
+  const nachladen = /if \(document\.querySelector\('script\[src\*="\/tp-unterkategorien-leiste\.js"\]'\)\) return;/;
   const loader = read('sections/tp-preisklassen.liquid');
-  assert.doesNotMatch(loader, /<script src="\{\{ 'tp-unterkategorien-leiste\.js'/);
-  assert.match(loader, /if \(document\.querySelector\('script\[src\*="\/tp-unterkategorien-leiste\.js"\]'\)\) return;/);
+  assert.doesNotMatch(loader, festesTag);
+  assert.match(loader, nachladen);
+  // Befund 21.12.: Das Skript-Tag stand auf vielen Kategorien zweimal im HTML. Nur der Kopf
+  // bindet es fest ein, die uebrigen Stellen laden ueber snippets/tp-uk-skript nach.
+  assert.match(read('snippets/tp-uk-skript.liquid'), nachladen);
+  for (const datei of ['sections/tp-arbeiten-galerie.liquid', 'sections/tp-zubehoer-kacheln.liquid', 'snippets/tp-unterkategorien-leiste.liquid']) {
+    const quelle = read(datei);
+    assert.doesNotMatch(quelle, festesTag, datei);
+    assert.match(quelle, /\{%- render 'tp-uk-skript' -%\}/, datei);
+  }
+  assert.match(read('sections/tp-header-suche.liquid'), festesTag);
 });
 
 test('Kategorietext: "Mehr"-Schalter hat am Handy mindestens 44 x 44 px Trefferfläche', () => {
