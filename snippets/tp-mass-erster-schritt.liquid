@@ -1,0 +1,22 @@
+{%- doc -%}
+  Nummer des ersten Schritts im Konfigurator "Teppich nach Mass": 2, wenn davor die
+  Farbwahl als Schritt 1 steht, sonst 1.
+  - Matten waehlen Ausfuehrung/Staerke im normalen Variantenfeld ohne Nummer.
+  - Vorlage einfassung mit einer einzigen Farbe: blocks/tp-step nennt sie ohne Nummer.
+
+  @param {product} product - Produkt
+{%- enddoc -%}
+{%- liquid
+  assign tme_nr = 2
+  if product.has_only_default_variant or product.template_suffix == 'matte-nach-mass'
+    assign tme_nr = 1
+  elsif product.template_suffix == 'einfassung'
+    for tme_option in product.options_with_values
+      assign tme_name = tme_option.name | downcase
+      if tme_name contains 'farbe' and tme_option.values.size == 1
+        assign tme_nr = 1
+      endif
+    endfor
+  endif
+  echo tme_nr
+-%}

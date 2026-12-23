@@ -1,0 +1,84 @@
+// Produktseite Teppich nach Mass und Teppichboden (Benutzer 2026-12-23, Variante A):
+// Farbe und Form/Zuschnitt als Zeilen zum Aufklappen, Massfelder immer offen, keine festen
+// Groessen oder Laengen zum Antippen, "Raum eingeben" nur als leiser Link unter den Feldern.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const lies = (f) => readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
+const vorlage = (n) => JSON.parse(lies(`templates/product.${n}.json`).replace(/^\s*\/\*[\s\S]*?\*\/\s*/, '')).sections.main.blocks;
+const rolle = lies('blocks/tp-rollware-rechner.liquid');
+const rechner = lies('assets/tp-rollware-rechner.js');
+const konfigurator = lies('assets/tp-einfass-konfigurator.js');
+
+test('Schritt 1 heisst auf beiden Seiten "Wählen Sie Ihre Farbe" und steht direkt vor der Farbzeile', () => {
+  const d = vorlage('einfassung')['product-details'];
+  const farbe = d.block_order.findIndex((id) => d.blocks[id].type === 'color-swatch-picker');
+  const schritt = d.blocks[d.block_order[farbe - 1]];
+  const gruppe = vorlage('rolle')['product-details'].blocks.group_farbwahl.blocks.tp_step_farbe_sales1;
+  for (const s of [schritt, gruppe]) {
+    assert.equal(s.type, 'tp-step');
+    assert.equal(s.settings.number, 1);
+    assert.equal(s.settings.label, 'Wählen Sie Ihre Farbe');
+    assert.equal(s.settings.nur_mit_farboption, true);
+  }
+});
+
+test('Handy: keine Vorschaubilder ueber den Farben, am Desktop bleiben sie', () => {
+  for (const n of ['einfassung', 'rolle']) {
+    const s = vorlage(n)['media-gallery'].settings;
+    assert.equal(s.slideshow_mobile_controls_style, 'counter', n);
+    assert.equal(s.slideshow_controls_style, 'thumbnails', n);
+  }
+});
+
+test('Form und Zuschnitt: echte Radio-Gruppe in einer Aufklappzeile, die ohne Skript bedienbar ist', () => {
+  assert.match(lies('snippets/tp-mass-formen-wahl.liquid'), /<details class="tp-klappzeile" data-tp-klappzeile data-form-zeile>[\s\S]+role="radiogroup"[\s\S]+<\/details>/);
+  const zeile = rolle.slice(rolle.indexOf('data-art-zeile>'), rolle.indexOf('</details>', rolle.indexOf('data-art-zeile>')));
+  assert.equal((zeile.match(/type="radio"/g) || []).length, 2);
+  assert.match(lies('snippets/tp-klappzeile-kopf.liquid'), /<summary class="tp-klappzeile__kopf">/);
+});
+
+test('Keine festen Laengen und keine festen Groessen mehr zum Antippen', () => {
+  for (const q of [rolle, rechner, lies('snippets/tp-funnel-events.liquid')]) assert.doesNotMatch(q, /laengen-schnell|SCHNELL_CM/);
+  assert.match(konfigurator, /if \(klappweg\) liste = \[\];\n\s+\/\/ Eigene Masse/);
+  // Mehrere eigene Masse nacheinander bleiben moeglich.
+  assert.match(konfigurator, /if \(eigene\) liste = eigeneMasse\.map/);
+});
+
+test('Raumhilfe steht unter den Massfeldern, nicht davor', () => {
+  assert.ok(rolle.indexOf("render 'tp-raummass'") > rolle.indexOf('data-length-input'));
+  assert.ok(rolle.indexOf("render 'tp-raummass'") < rolle.indexOf('data-calc hidden'));
+});
+
+function massSchritt({ raum = false, breiten = [400], fest = false } = {}) {
+  const el = () => ({ textContent: '', hidden: true, appendChild(k) { this.textContent += k.textContent; } });
+  const titel = { textContent: 'Breite und Länge' };
+  const satz = el();
+  const ctx = vm.createContext({
+    root: { querySelector: () => ({ querySelector: (s) => (s === '[data-mass-satz]' ? satz : titel) }) },
+    lengthInput: { readOnly: fest },
+    document: { createElement: el, createTextNode: (t) => ({ textContent: t }) },
+  });
+  const ab = rechner.indexOf('  // "4 m" bzw. "4 oder 5 m"');
+  vm.runInContext(rechner.slice(ab, rechner.indexOf('  // Kopf der Aufklappzeile', ab)), ctx);
+  ctx.syncMassSchritt(raum, breiten);
+  return [titel.textContent, satz.hidden ? null : satz.textContent.replace(/\u00a0/g, ' ')];
+}
+
+test('Massschritt sagt in einem Satz, was einzutragen ist', () => {
+  assert.deepEqual(massSchritt(), ['Geben Sie Ihre Länge ein', 'Die Rolle ist 4 m breit. Sie bestimmen nur die Länge.']);
+  assert.deepEqual(massSchritt({ breiten: [400, 500] }), ['Breite wählen, Länge eingeben', 'Die Rolle ist 4 oder 5 m breit. Die Länge bestimmen Sie.']);
+  assert.deepEqual(massSchritt({ breiten: [200, 300, 400] })[1], 'Die Rolle ist 2, 3 oder 4 m breit. Die Länge bestimmen Sie.');
+  assert.deepEqual(massSchritt({ raum: true }), ['Geben Sie Ihr Maß ein', 'Jedes Maß ist möglich. Wir schneiden auf den Zentimeter genau zu.']);
+  // Ganze Rolle mit fester Laenge: nichts versprechen, was es nicht gibt.
+  assert.deepEqual(massSchritt({ fest: true }), ['Breite und Länge', null]);
+});
+
+test('Fehlt nur ein Mass, nennt der Knopf den naechsten Schritt; kaufbereit bleibt "In den Warenkorb"', () => {
+  assert.match(rechner, /schritt = nurLeer && !cta\.tpGesperrt;\n\s+if \(schritt\) cta\.textContent = ctaHint\.textContent;/);
+  assert.match(rechner, /cta\.classList\.toggle\('ist-schritt', schritt\);/);
+  assert.match(konfigurator, /klappweg \? 'Bitte ' \+ \(b\.wert > 0 \? 'Länge' : massWort\) \+ ' eingeben'/);
+  assert.match(konfigurator, /'In den Warenkorb'/);
+});

@@ -311,13 +311,19 @@
     min-height: 44px;
     min-width: 0;
   }
-  /* Kompakt (2026-09-22): kein Icon, Titel und Zusatz in einer Zeile */
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-art-icon { display: none; }
+  /* In der Aufklappzeile stehen beide Moeglichkeiten untereinander, mit Symbol und ganzem Satz. */
+  .tp-rwc-{{ tp_rc_id }} .tp-klappzeile .tp-rwc-art { grid-template-columns: minmax(0, 1fr); }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-art-icon { flex: none; display: block; width: 40px; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-art-icon svg { display: block; width: 40px; height: 30px; fill: #fff; stroke: var(--tp-ink, #1d1a17); stroke-width: 1.4; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-field[data-art-field] { margin-bottom: 22px; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-satz { margin: -4px 0 12px; font-size: var(--tp-fs-sm); line-height: 1.4; }
+  /* Nur eine Rollenbreite: das Laengenfeld nutzt die ganze Zeile. */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-masse:has(> [data-width-field][hidden]):has(> [data-wunsch-box][hidden]) > .tp-rwc-mode-panel { grid-column: 1 / -1; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-art-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: break-word; }
   /* K3: Preis als eigene Zeile unter dem Namen, Streichpreis davor. */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-art-title .tp-rwc-art-preis { display: block; margin-top: 2px; font-size: var(--tp-fs-md); font-weight: 700; font-variant-numeric: tabular-nums; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-art-title { font-size: var(--tp-fs-md); font-weight: 700; line-height: 1.2; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-art-sub { font-size: var(--tp-fs-xs); color: var(--tp-rwc-muted); line-height: 1.35; font-variant-numeric: tabular-nums; hyphens: auto; overflow-wrap: anywhere; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-art-sub { font-size: var(--tp-fs-sm); color: var(--tp-rwc-muted); line-height: 1.35; font-variant-numeric: tabular-nums; hyphens: manual; overflow-wrap: anywhere; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-art input:checked + .tp-rwc-art-card {
     border: 2px solid var(--tp-ink, #1d1a17);
     padding: 7px 29px 7px 9px;
@@ -338,16 +344,6 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-art input:disabled + .tp-rwc-art-card { display: none; }
 
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-note-tipp { padding: 8px 10px; border-radius: var(--tp-r-knopf, 8px); background: var(--tp-rwc-material); font-size: var(--tp-fs-sm); line-height: 1.45; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-schnell { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-schnell[hidden] { display: none; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-schnell__chip { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 52px; min-width: 0; overflow: hidden; box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--tp-rwc-feld); border-radius: var(--tp-r-knopf, 8px); background: var(--tp-rwc-surface); color: var(--tp-ink, #1d1a17); font: inherit; text-align: left; cursor: pointer; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-schnell__chip[hidden] { display: none; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-schnell__chip:focus-visible { outline: 2px solid var(--tp-ink, #1d1a17); outline-offset: 2px; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-schnell__chip[aria-pressed="true"] { border-color: var(--tp-ink, #1d1a17); box-shadow: inset 0 0 0 1px var(--tp-ink, #1d1a17); }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-schnell__laenge { font-size: var(--tp-fs-md); font-weight: 600; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-schnell__preis { font-size: var(--tp-fs-sm); color: #595959; white-space: nowrap; }
-  /* Knopfreihe ueber die volle Zeile der Masse: in der halben Spalte (170 bis 180 px) ragte der Preis aus dem Knopf. */
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-masse > .tp-rwc-schnell { grid-column: 1 / -1; margin-top: 0; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-linkbtn {
     display: inline;
     padding: 0;
@@ -548,6 +544,12 @@
      Fehlerrot (#b3261e auf Weiss, 6,5:1). */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-incomplete,
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-incomplete:hover { background: #ececec; color: #595959; border: 1px solid #cfcfcf; opacity: 1; cursor: not-allowed; }
+  /* Naechster Schritt: dunkel und tippbar wie beim Teppich nach Mass, Rot bleibt dem Kauf. */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-incomplete.ist-schritt,
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta.is-incomplete.ist-schritt:hover { background: var(--tp-ink, #1d1a17); color: #fff; border-color: transparent; cursor: pointer; }
+  /* Preisbox vor der ersten gueltigen Eingabe: sagt, wo der Preis erscheint. */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-preis-leer { margin: 12px 0; padding: 14px; border-radius: var(--tp-r-karte, 10px); background: var(--tp-flaeche-2, #f6f2ec); font-size: var(--tp-fs-sm); line-height: 1.4; }
+  .tp-rwc-{{ tp_rc_id }} [data-calc]:not([hidden]) + .tp-rwc-preis-leer { display: none; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta-hint { margin-top: 6px; font-size: var(--tp-fs-sm); font-weight: 600; color: var(--tp-fehler, #b3261e); }
   /* Rundgang 2026-12-17 #10: leeres Feld vor dem ersten Klick nur grau */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-cta:not([data-geklickt]) ~ .tp-rwc-cta-hint.is-hinweis { color: var(--tp-ink-2, #4a443f); }
@@ -778,7 +780,7 @@
   (assets/sticky-add-to-cart.js), gesetzt von calculate(). Leer heisst noch
   offen - die Leiste zeigt dann nicht die Startvariante.
 {%- endcomment -%}
-<div class="tp-rwc-{{ tp_rc_id }} tp-kaufweg" id="tp-rwc-{{ tp_rc_id }}" data-product-id="{{ product.id }}" {% if tp_rc_dielen %}data-muster="{{ tp_rc_muster }}"{% endif %} data-max-laenge-cm="{{ tp_rc_max_laenge_cm }}" data-min-laenge-cm="{{ tp_rc_rolle_cm | default: tp_rc_min_laenge_cm | at_least: 100 }}" data-laenge-fest="{{ tp_rc_rolle_cm }}" data-tp-breite="" data-tp-laenge="" {{ block.shopify_attributes }}>
+<div class="tp-rwc-{{ tp_rc_id }} tp-kaufweg" id="tp-rwc-{{ tp_rc_id }}" data-tp-klappweg data-product-id="{{ product.id }}" {% if tp_rc_dielen %}data-muster="{{ tp_rc_muster }}"{% endif %} data-max-laenge-cm="{{ tp_rc_max_laenge_cm }}" data-min-laenge-cm="{{ tp_rc_rolle_cm | default: tp_rc_min_laenge_cm | at_least: 100 }}" data-laenge-fest="{{ tp_rc_rolle_cm }}" data-tp-breite="" data-tp-laenge="" {{ block.shopify_attributes }}>
 
   {%- comment -%}
     Faehrt eine Farbe nur noch ueber den Zweitlieferanten, gibt es dafuer
@@ -813,34 +815,43 @@
     weil er genau diese Felder befuellt.
   {%- endcomment -%}
   <div class="tp-rwc-field" data-art-field data-rwc-body {{ tp_rc_art_hidden }}>
-    {% render 'tp-step-heading', number: 2, label: 'Zuschnitt' %}
+    {% render 'tp-step-heading', number: 2, label: 'Wie sollen wir zuschneiden?' %}
+    {%- comment -%}
+      Aufklappzeile (Benutzer 2026-12-23, Variante A): zugeklappt steht nur die Wahl da,
+      aufgeklappt beide Moeglichkeiten in Alltagssprache. Name und Preis der Zeile setzt
+      syncArtUi() im Skript.
+    {%- endcomment -%}
+    <details class="tp-klappzeile" data-tp-klappzeile data-art-zeile>
+    {%- capture tp_rc_art_bild -%}<svg viewBox="0 0 42 32"><rect x="4" y="9" width="28" height="18"/><circle cx="33" cy="9" r="5"/><path d="M4 19h28" stroke-dasharray="4 3"/></svg>{%- endcapture -%}
+    {% render 'tp-klappzeile-kopf', name: 'Ganze Rollenbreite', zusatz: 'nur Länge nötig', bild: tp_rc_art_bild %}
+    <div class="tp-klappzeile__inhalt">
     <div class="tp-rwc-art" role="radiogroup" aria-label="Art des Zuschnitts">
       <input type="radio" id="tp-rwc-art-m-{{ tp_rc_id }}" name="tp-rwc-art-{{ tp_rc_id }}" value="meter" checked>
       <label class="tp-rwc-art-card" for="tp-rwc-art-m-{{ tp_rc_id }}">
+        <span class="tp-rwc-art-icon" aria-hidden="true"><svg viewBox="0 0 42 32"><rect x="4" y="9" width="28" height="18"/><circle cx="33" cy="9" r="5"/><path d="M4 19h28" stroke-dasharray="4 3"/></svg></span>
         <span class="tp-rwc-art-text">
-          <span class="tp-rwc-art-title" data-art-title-meter>Meterware<span class="tp-rwc-art-preis" aria-hidden="true">&nbsp;</span></span>
-          <span class="tp-rwc-art-sub" data-art-sub-meter>volle Rollenbreite</span>
+          <span class="tp-rwc-art-title" data-art-title-meter>Ganze Rollenbreite<span class="tp-rwc-art-preis" aria-hidden="true">&nbsp;</span></span>
+          <span class="tp-rwc-art-sub" data-art-sub-meter>Meterware: Sie nennen nur die Länge.</span>
         </span>
       </label>
       <input type="radio" id="tp-rwc-art-r-{{ tp_rc_id }}" name="tp-rwc-art-{{ tp_rc_id }}" value="raum">
       <label class="tp-rwc-art-card" for="tp-rwc-art-r-{{ tp_rc_id }}" data-art-card-raum {{ tp_rc_art_hidden }}>
+        <span class="tp-rwc-art-icon" aria-hidden="true"><svg viewBox="0 0 42 32"><path d="M4 4h34v24H4z" fill="none" stroke-dasharray="3 3"/><rect x="4" y="4" width="23" height="17"/></svg></span>
         <span class="tp-rwc-art-text">
-          <span class="tp-rwc-art-title" data-art-title-raum>Raummaß<span class="tp-rwc-art-preis" aria-hidden="true">&nbsp;</span></span>
-          <span class="tp-rwc-art-sub" data-art-sub-raum>eigene Breite, zentimetergenau</span>
+          <span class="tp-rwc-art-title" data-art-title-raum>Auf Ihre Breite zugeschnitten<span class="tp-rwc-art-preis" aria-hidden="true">&nbsp;</span></span>
+          <span class="tp-rwc-art-sub" data-art-sub-raum>Raummaß: Sie nennen Breite und Länge.</span>
         </span>
       </label>
     </div>
+    </div>
+    </details>
   </div>
 
   <div class="tp-rwc-schritt" data-length-step data-rwc-body>
     {% render 'tp-step-heading', number: 3, label: 'Breite und Länge' %}
+    {%- comment -%} Ein Satz, was einzutragen ist; Text aus syncMassSchritt() {%- endcomment -%}
+    <p class="tp-rwc-satz" data-mass-satz hidden></p>
   </div>
-  {%- comment -%}
-    Raummass-Helfer (Inhaber 2026-10-02): Raummasse eingeben, Bestellmass mit
-    oder ohne Zugabe uebernehmen. Befuellt nur die Felder unten.
-    Produkte mit Tag "ohne-raummass" zeigen ihn nur nach einer gueltigen
-    Finder-Uebergabe fuer Meterware. Wunschmass bleibt ausgeschlossen.
-  {%- endcomment -%}
   {%- liquid
     assign tp_rc_helfer = block.settings.raummass_helfer | default: true, allow_false: true
     # Feste Rollenlaenge: der Helfer wuerde das gesperrte Feld ueberschreiben.
@@ -848,10 +859,6 @@
       assign tp_rc_helfer = false
     endif
   -%}
-  {%- if tp_rc_helfer -%}
-    <div data-rwc-body>{% render 'tp-raummass', art: 'rolle', id: tp_rc_id, muster: tp_rc_dielen, nur_finder: tp_rc_ohne_raum %}</div>
-  {%- endif -%}
-
   <div class="tp-rwc-masse" data-rwc-body>
   <div class="tp-rwc-field" data-width-field>
     <span class="tp-rwc-label" data-width-label>Rollenbreite</span>
@@ -865,13 +872,12 @@
       verschiedene Masse - wer das Zimmermass eintrug, bekam ein Stueck ohne
       Zugabe. Die Warenkorb-Property bleibt "Ihre Breite".
     {%- endcomment -%}
-    <label class="tp-rwc-label" for="tp-rwc-wb-{{ tp_rc_id }}">Breite des Stücks (Bestellmaß)</label>
+    <label class="tp-rwc-label" for="tp-rwc-wb-{{ tp_rc_id }}">Breite des Stücks</label>
     <div class="tp-rwc-input-wrap">
       <input type="text" id="tp-rwc-wb-{{ tp_rc_id }}" class="tp-rwc-input" inputmode="decimal" autocomplete="off" placeholder="z. B. 250" aria-describedby="tp-rwc-wb-grenze-{{ tp_rc_id }} tp-rwc-wb-echo-{{ tp_rc_id }} tp-rwc-wb-error-{{ tp_rc_id }} tp-rwc-wb-zugabe-{{ tp_rc_id }}" data-wunsch-input>
       <span class="tp-rwc-unit" data-mass-unit>cm</span>
     </div>
     <p class="tp-rwc-note" id="tp-rwc-wb-grenze-{{ tp_rc_id }}" data-wunsch-hint></p>
-    <p class="tp-rwc-note tp-rwc-note-mess" id="tp-rwc-wb-zugabe-{{ tp_rc_id }}">Zimmermaß gemessen? Breite und Länge je etwa 10&nbsp;cm zugeben{% if tp_rc_helfer %} – oder oben „Raummaße eingeben“ nutzen{% endif %}.</p>
     <p class="tp-rwc-note tp-rwc-gegen" id="tp-rwc-wb-echo-{{ tp_rc_id }}" data-wunsch-echo hidden></p>
     <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-wb-error-{{ tp_rc_id }}" data-wunsch-error hidden></p>
   </div>
@@ -953,9 +959,19 @@
       <p class="tp-rwc-note tp-rwc-bahnen" data-bahnen-hint hidden></p>
     </div>
   </div>
-  {%- comment -%} w-761: haeufige Laengen mit Gesamtpreis, befuellt von assets/tp-rollware-rechner.js (updateSchnell). Direkt in .tp-rwc-masse, damit die Reihe ueber beide Spalten geht. {%- endcomment -%}
-  <div class="tp-rwc-schnell" role="group" aria-label="Häufige Längen mit Gesamtpreis für {{ product.type | default: 'Teppich' | escape }}" data-laengen-schnell hidden></div>
   </div>
+
+  <p class="tp-rwc-note tp-rwc-note-mess" id="tp-rwc-wb-zugabe-{{ tp_rc_id }}" data-mess-raum data-rwc-body hidden>Zimmermaß gemessen? Breite und Länge je etwa 10&nbsp;cm zugeben{% if tp_rc_helfer %} – oder unten den Raum eingeben{% endif %}.</p>
+  {%- comment -%}
+    Raummass-Helfer (Inhaber 2026-10-02): Raummasse eingeben, Bestellmass mit
+    oder ohne Zugabe uebernehmen. Befuellt nur die Felder darueber. Seit 23.12.2026 ein
+    leiser Textlink unter den Feldern: Unterstuetzung, kein Pflichtschritt.
+    Produkte mit Tag "ohne-raummass" zeigen ihn nur nach einer gueltigen
+    Finder-Uebergabe fuer Meterware. Wunschmass bleibt ausgeschlossen.
+  {%- endcomment -%}
+  {%- if tp_rc_helfer -%}
+    <div data-rwc-body>{% render 'tp-raummass', art: 'rolle', id: tp_rc_id, muster: tp_rc_dielen, nur_finder: tp_rc_ohne_raum %}</div>
+  {%- endif -%}
 
   <p class="tp-rwc-note tp-rwc-note-tipp" data-meter-tipp hidden data-rwc-body></p>
 
@@ -1077,6 +1093,7 @@
       <span class="tp-rwc-calc-total-value" data-total>–</span>
     </div>
   </div>
+  <p class="tp-rwc-preis-leer" data-rwc-body>Ihr Preis erscheint hier, sobald Ihr Maß eingetragen ist.</p>
 
 
   {%- comment -%}
@@ -1120,13 +1137,13 @@
   {%- if block.settings.widerruf_hinweis -%}
     {% render 'tp-widerruf-massanfertigung', art: 'zuschnitt', extra_attributes: 'data-rwc-body' %}
   {%- endif -%}
-  <button type="button" class="tp-rwc-cta is-incomplete" data-cta data-add-to-cart aria-disabled="true" data-rwc-body>In den Warenkorb</button>
+  <button type="button" class="tp-rwc-cta is-incomplete ist-schritt" data-cta data-add-to-cart aria-disabled="true" data-rwc-body>Bitte Länge eingeben</button>
   {%- comment -%}
-    K6: Der Knopf heisst immer "In den Warenkorb". Solange etwas fehlt, ist er
-    sichtbar gedaempft (aria-disabled, weiter fokussierbar) und die Zeile
-    darunter sagt, was fehlt - nicht erst nach dem Klick.
+    Fehlt nur noch ein Mass, nennt der Knopf selbst den naechsten Schritt und fuehrt
+    zum Feld (2026-12-23, wie beim Teppich nach Mass). Bei Fehleingaben ist er
+    gedaempft und die Zeile darunter sagt, was nicht stimmt.
   {%- endcomment -%}
-  <p class="tp-rwc-note tp-rwc-cta-hint is-hinweis" data-cta-hint data-tel="{{ settings.tp_vs_telefon | strip | escape }}" aria-live="polite" data-rwc-body>Bitte Länge eingeben</p>
+  <p class="tp-rwc-note tp-rwc-cta-hint is-hinweis" data-cta-hint data-tel="{{ settings.tp_vs_telefon | strip | escape }}" aria-live="polite" data-rwc-body hidden></p>
   <a href="{{ routes.cart_url }}" class="tp-rwc-cart-link" data-cart-link hidden>Warenkorb ansehen</a>
 
   {%- comment -%}

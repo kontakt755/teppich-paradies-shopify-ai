@@ -9,10 +9,10 @@ const lies = (f) => readFileSync(new URL('../../' + f, import.meta.url), 'utf8')
 const block = lies('blocks/color-swatch-picker.liquid');
 const vorlage = lies('templates/product.einfassung.json').replace(/^\s*\/\*[\s\S]*?\*\/\s*/, '');
 
-test('Vorlage einfassung nutzt die Farbreihe, andere Vorlagen bleiben bei ihrer Darstellung', () => {
+test('Darstellung "reihe" bleibt waehlbar, die Vorlage einfassung nutzt seit 23.12.2026 die Aufklappzeile', () => {
   const details = JSON.parse(vorlage).sections.main.blocks['product-details'];
   const picker = Object.values(details.blocks).find((b) => b.type === 'color-swatch-picker');
-  assert.equal(picker.settings.darstellung, 'reihe');
+  assert.equal(picker.settings.darstellung, 'dropdown');
   assert.match(block, /\{ "value": "reihe", "label": "[^"]+" \}/);
   assert.match(block, /"default": "dropdown"/);
 });

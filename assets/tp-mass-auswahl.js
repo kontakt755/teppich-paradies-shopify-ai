@@ -3,8 +3,7 @@
   Konfigurator. Rechnung, Variante, Warenkorb und Pruefung bleiben allein in
   assets/tp-einfass-konfigurator.js; ohne dieses Skript ist alles bedienbar.
 
-  - Groessenvorschlaege tragen den Endpreis aus der Serverausgabe
-    (blocks/tp-mass-preisbeispiele). Hier wird nichts gerechnet.
+  - Die zugeklappte Zeile "Form" nennt die gewaehlte Form mit Symbol.
   - Formkacheln zeigen die Struktur der gewaehlten Farbe.
   - Gibt es zur Farbe ein freigegebenes Raumbild der gewaehlten Form
     (snippets/tp-formbeispiel), steht es an erster Stelle der Produktgalerie.
@@ -29,50 +28,6 @@
     const section = root.closest('.shopify-section') || document;
     const form = () => q('[data-formen] input:checked')?.value || 'rechteck';
 
-    // ---- Groessenvorschlaege mit Endpreis ----
-    const groessen = q('[data-groessen]');
-    // Nach einem Farbwechsel, bis die Serverausgabe dieser Farbe da ist
-    // (assets/tp-mass-kaufangaben.js verwirft veraltete Antworten): der Preis bleibt leer,
-    // nie der alte. Die Zeile behaelt ihre Hoehe, damit nichts springt.
-    let wartet = false;
-    function preise() {
-      if (!groessen) return;
-      const liste = new Map();
-      section.querySelectorAll('[data-tp-mass-neu] tr').forEach((zeile) => {
-        const link = zeile.querySelector('a[href*="breite="]');
-        const wert = zeile.querySelector('td strong')?.textContent.trim();
-        if (!link || !wert) return;
-        const sp = new URL(link.href, location.href).searchParams;
-        liste.set(sp.get('breite') + 'x' + sp.get('laenge'), wert);
-      });
-      // Eigene Masse des Kunden (mehrere Raeume) sind keine Vorschlaege.
-      const eigene = !!groessen.querySelector('[data-eigen]');
-      // Die Serverpreise gelten fuers Rechteck; andere Formen koennen einen Zuschlag haben.
-      const eckig = form() === 'rechteck';
-      groessen.querySelectorAll('button[data-w]').forEach((knopf) => {
-        const wert = !eigene && eckig ? liste.get(knopf.dataset.w + 'x' + knopf.dataset.l) : '';
-        let feld = knopf.querySelector('.tp-ek__groesse-preis');
-        knopf.hidden = !eigene && eckig && liste.size > 0 && !wert;
-        if (!wert) {
-          feld?.remove();
-          return;
-        }
-        if (!feld) {
-          feld = document.createElement('span');
-          feld.className = 'tp-ek__groesse-preis';
-          knopf.append(feld);
-        }
-        const text = wartet ? '\u00a0' : wert;
-        if (feld.textContent !== text) feld.textContent = text;
-      });
-      groessen.classList.toggle('mit-preis', !!groessen.querySelector('.tp-ek__groesse-preis'));
-    }
-    if (groessen) new MutationObserver(preise).observe(groessen, { childList: true });
-    section.querySelectorAll('[data-tp-mass-neu]').forEach((el) => new MutationObserver(() => {
-      wartet = false;
-      preise();
-    }).observe(el, { childList: true }));
-
     // ---- Struktur der gewaehlten Farbe in den Formkacheln ----
     const formen = q('[data-formen]');
     const stoffe = [];
@@ -88,16 +43,32 @@
       svg.prepend(muster);
       stoffe.push({ svg, bild, id: muster.id });
     });
+    // Kopf der Aufklappzeile: Symbol (mit Farbstruktur) und Name der gewaehlten Form.
+    const zeile = q('[data-form-zeile]');
+    function zeileSetzen() {
+      const karte = q('[data-formen] input:checked')?.nextElementSibling;
+      const svg = karte?.querySelector('svg')?.cloneNode(true);
+      const platz = zeile?.querySelector('[data-klapp-bild]');
+      if (!svg || !platz) return;
+      // Eigene Kennung: das Muster im zugeklappten Teil wird nicht gezeichnet.
+      const muster = svg.querySelector('pattern');
+      if (muster) muster.id += '-kopf';
+      if (muster && svg.style.fill) svg.style.fill = 'url(#' + muster.id + ')';
+      platz.replaceChildren(svg);
+      zeile.querySelector('[data-klapp-name]').textContent = karte.querySelector(':scope > span')?.textContent.trim() || '';
+    }
     function struktur() {
       const probe = section.querySelector('[data-farb-item] input:checked')?.closest('[data-farb-item]')?.querySelector('img');
       const quelle = probe?.currentSrc || probe?.src || '';
       stoffQuelle = quelle;
+      zeileSetzen();
       const setzen = (da) => {
         if (stoffQuelle !== quelle) return;
         stoffe.forEach(({ svg, bild, id }) => {
           if (da) bild.setAttribute('href', quelle);
           svg.style.fill = da ? 'url(#' + id + ')' : '';
         });
+        zeileSetzen();
       };
       if (!quelle) return setzen(false);
       // Erst nach dem Laden: ein fehlendes Bild soll die Form nicht mit einem Fehlersymbol fuellen.
@@ -182,17 +153,15 @@
     q('[data-laenge]')?.setAttribute('enterkeyhint', 'done');
 
     const alles = (springen) => {
-      preise();
       struktur();
       formbild(springen);
     };
     // Der Konfigurator setzt data-auswahl beim Rechnen: nur bei genau dieser Farbvariante.
     if (raum) new MutationObserver(() => formbild(true)).observe(raum, { attributes: true, attributeFilter: ['data-auswahl'] });
     formen?.addEventListener('change', () => queueMicrotask(() => alles(true)));
-    document.addEventListener('tp:farbe-wechsel', () => {
-      wartet = true;
-      queueMicrotask(() => alles(false));
-    });
+    document.addEventListener('tp:farbe-wechsel', () => queueMicrotask(() => alles(false)));
+    // Zurueck-Taste: der Konfigurator stellt die Form aus der Adresse ohne change wieder her.
+    window.addEventListener('popstate', () => setTimeout(zeileSetzen, 0));
     // Farbwechsel holt die Galerie neu: das Formbild gehoert dann wieder an den Anfang.
     document.addEventListener('tp:galerie-aktualisiert', () => {
       getauscht = [];

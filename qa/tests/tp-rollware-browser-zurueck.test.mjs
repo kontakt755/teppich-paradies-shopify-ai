@@ -108,7 +108,6 @@ function seite(verlauf = { state: null }) {
     },
     breite: () => Number(breiten().find((r) => r.checked).value),
     art: () => arten.find((r) => r.checked).value,
-    dreiMeter: () => feld('[data-laengen-schnell]').children[0].children[1].textContent.replace(/\s/g, ' '),
     summe: () => feld('[data-total]').textContent,
   };
 }
@@ -116,10 +115,11 @@ function seite(verlauf = { state: null }) {
 test('Browser stellt 500 cm still wieder her: pageshow gleicht alle Anzeigen ab', () => {
   for (const persisted of [false, true]) {
     const s = seite();
-    assert.equal(s.dreiMeter(), '659,40 €');
+    s.tippe(s.laenge, '300');
+    assert.equal(s.summe(), '659,40 €');
     s.breiteSetzen(500); // wie der Browser: ohne change-Ereignis
     s.zeigeSeite(persisted);
-    assert.equal(s.dreiMeter(), '824,25 €');
+    assert.equal(s.summe(), '824,25 €');
     assert.equal(s.root.getAttribute('data-tp-breite'), '500');
   }
 });
@@ -133,7 +133,6 @@ test('Zurueck: Breite 500, Laenge 3 m und Preis stehen wieder da', () => {
   s.zeigeSeite();
   assert.equal(s.breite(), 500);
   assert.equal(s.laenge.value, '300');
-  assert.equal(s.dreiMeter(), '824,25 €');
   assert.equal(s.summe(), '824,25 €');
   assert.equal(s.root.getAttribute('data-tp-laenge'), '300');
   assert.equal(s.cta.getAttribute('aria-disabled'), 'false');
@@ -192,8 +191,9 @@ test('Gesperrter Verlauf stoert den Rechner nicht', () => {
 test('Gesperrter Verlauf, 500 cm kommt still erst nach pageshow: Preise stimmen', () => {
   for (const persisted of [false, true]) {
     const s = seite({ state: null, gesperrt: true });
+    s.tippe(s.laenge, '300');
     s.zeigeSeite(persisted, () => s.breiteSetzen(500));
-    assert.equal(s.dreiMeter(), '824,25 €');
+    assert.equal(s.summe(), '824,25 €');
     assert.equal(s.root.getAttribute('data-tp-breite'), '500');
   }
 });
