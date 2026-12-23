@@ -2425,3 +2425,38 @@ Ein Ping wird nur gespeichert, wenn sich die Teile ändern oder der gespeicherte
   Mac, aber seit 15 Minuten stehendem Teil „Telegram-Abholer steht“ bzw. „Control Center antwortet nicht“; bei Rückkehr „Mac ist wieder da
   (Ausfall HH:MM bis HH:MM)“. Zeiten in Europe/Berlin. Der Cron schreibt nur bei Zustandswechsel in KV (Gratis-Tarif: 1000 Schreibvorgänge/Tag,
   die Pings allein sind 288). Secrets stehen nie im Repository und nie in Ausgaben.
+
+## SEO-Monitor (von Hand, ohne KI, seit 24.12.2026)
+
+`npm run -s seo:monitor` rechnet aus Tabellen der Google Search Console die Ansicht „Google-Suche“
+im Control Center (`#/seo`, nur Inhaber): Kennzahlen 28 gegen 28 Tage, Rankingchancen je Platzbereich,
+Doppelungen, Gewinner und Verlierer, Verlust über Monate (erst ab sieben vollen Monaten). Regeln in
+`lib/seo-monitor.mjs`, Tests `tests/seo-monitor.test.mjs`. Keine KI, keine Aufgabenliste: Was daraus
+gemacht wird, steht in der Werkbank oder in den Issues.
+
+Datenordner `$TP_PRIVAT_DIR/seo-monitor/` (anderer Ordner: `-- --ordner <pfad>`), nie im Repository:
+
+- `export/` – Exporte der Search Console („Leistung“ → „Exportieren“ → CSV), entpackt, je ZIP ein
+  Unterordner. Die Art erkennt der Monitor an der Kopfzeile, nicht am Dateinamen. Für Gewinner und
+  Verlierer den Export mit Datumsvergleich „Letzte 28 Tage mit vorherigem Zeitraum“ dazulegen, für
+  Doppelungen Exporte einzelner Seiten (Filter „Seite“; die `Filter.csv` muss im selben Ordner liegen).
+  CSV nicht über Excel speichern: aus Position 8,5 wird sonst ein Datum; solche Werte zählt der
+  Monitor als „nicht lesbar“, statt sie zu raten.
+- `monate/JJJJ-MM-seiten.csv` – Seiten-Tabelle je vollem Monat für den Langzeitvergleich.
+- `suchvolumen.json` – optional, `{"begriffe": [{"begriff", "volumen_monat", "intention"}]}`.
+- `ruhezeiten.json` – von Hand gepflegt, `{"ruhezeiten": [{"adresse", "bis", "grund"}]}`: Seiten, die
+  wegen einer laufenden Messung bis zum Datum nicht geändert werden. Abgelaufenes blendet die Ansicht
+  aus; ein `*` in der Adresse steht für eine Gruppe von Seiten.
+- `auswertung.json` – Ergebnis; `abruf/`, `zugang.json` – siehe unten.
+
+**Abruf ohne Handarbeit** (`-- --abrufen`, nur lesend, Scope `webmasters.readonly`,
+`lib/search-console.mjs`): holt alle Tabellen samt fehlender Monate und rechnet danach. Einmalig nötig,
+nur durch den Inhaber:
+
+1. im vorhandenen Google-Cloud-Projekt die „Google Search Console API“ einschalten,
+2. am Mac `npm run -s seo:monitor -- --anmelden` ausführen und im Browser mit dem Konto bestätigen,
+   das die Search Console sieht.
+
+Die Anmeldung nimmt den OAuth-Client aus `google-antworten/zugang.json` und legt einen eigenen Zugang in
+`seo-monitor/zugang.json` (0600) ab. Liegen Export und Abruf vor, zählt der Satz mit dem neueren letzten
+Tag. Scheitert ein Abruf, bleibt der vorige Stand unverändert. Ein Mac-Dienst ist noch nicht eingerichtet.
