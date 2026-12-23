@@ -252,8 +252,11 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   }
 
   /** Direkt aus der Arbeitsliste abhaken, ohne die Mails zu oeffnen. `gesehen` = Stand der Zeile: was danach kam, bleibt offen. */
-  function abhaken({ liste, aktion, wer }) {
+  async function abhaken(z, { liste, aktion, wer }) {
     if (aktion !== 'erledigt' || !Array.isArray(liste) || !liste.length || liste.length > 200) throw new ApiError(400, 'Unbekannte Aktion');
+    // Nach einem Verschieben ist die Uebersicht leer, bis sie neu geholt ist: ohne sie gaebe es Kunden ohne Vorgang "nicht mehr".
+    if (!index) await indexHolen(z).catch(() => {});
+    // Ab hier ohne await: erst alles pruefen, dann schreiben.
     const alle = leseVorgaenge(vorgaengePfad(dir()));
     const eintraege = liste.map(x => ({ adresse: String(x?.adresse || '').toLowerCase(), gesehen: x?.gesehen }));
     // Erst alles pruefen, dann schreiben: nie nur die halbe Liste.
@@ -373,7 +376,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
 
     async vorgang({ id, adresse: ohneMail = null, liste = null, aktion, text, wer, nachfassenAm = null, gesehen = null, klick = null } = {}) {
       const z = zugang();
-      if (liste) return abhaken({ liste, aktion, wer });
+      if (liste) return abhaken(z, { liste, aktion, wer });
       if (['gesendet', 'weitergeleitet'].includes(aktion)) throw new ApiError(400, 'Unbekannte Aktion');
       // Eintrag, dessen Mail es nicht mehr gibt: er laesst sich nur noch abschliessen.
       if (!id && ohneMail) {

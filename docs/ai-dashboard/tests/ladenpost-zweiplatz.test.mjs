@@ -213,6 +213,16 @@ test('Z4 Serverteil: B hakt eine Zeile ab, die vor einer neuen Mail gezeigt wurd
   assert.equal((await s.stand()).art, 'wir');
 });
 
+test('Abhaken aus der Liste klappt auch direkt nach einem Verschieben am anderen Platz', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00'); s.kundenmail('m2', '09:10:00', { adresse: 'zwei@example.com' });
+  const b = s.platz('Person B');
+  await b.uebersicht();
+  await s.post.verschieben({ id: 'm2', ziel: 'Erledigt' });
+  assert.equal((await b.abhaken([KUNDE])).anzahl, 1);
+  assert.equal((await s.stand()).art, 'erledigt');
+});
+
 // ---------- Z5-Z9: Senden, Pruefung je Kunde (L2) ----------
 test('Z5 A antwortet und verschiebt, B sendet, dann "Als neue Mail": Rueckfrage, eine Mail', async () => {
   const s = pruefstand();
