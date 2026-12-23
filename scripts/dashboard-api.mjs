@@ -6633,8 +6633,10 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         ...[...abgeschlossen.values()].map(v => ({ id: v.id, nummer: [v.nummer, ...v.weitere].join(', '), kunde: v.kunde, datum: v.datum, betrag: v.betrag, waehrung: v.waehrung, url: v.url, art: 'vermerk',
           grund: `${NACHFASS_LABEL[v.status] || v.status}${v.absagegrund ? `: ${ABSAGE_GRUENDE[v.absagegrund] || v.absagegrund}` : ''}${v.vermerkVon ? ` (${v.vermerkVon})` : ''}`, vorgang: true })),
       ];
-      return { verfuegbar: true, stand: daten.stand || null, zeilen, vorgaenge: vorgaenge.filter(v => v.stufe !== 'abgeschlossen'), ausgeblendet,
-        abgleich: { stand: abgleich.stand, mailAm: vollerStand ? abgleich.mailAm : abgleich.ladenAm, kalenderAm: abgleich.kalenderAm,
+      const sichtbar = vorgaenge.filter(v => v.stufe !== 'abgeschlossen');
+      return { verfuegbar: true, stand: daten.stand || null, zeilen, vorgaenge: sichtbar, ausgeblendet,
+        // Zaehlt nur, was Lexware kennt - nie die aus Mails gelernten Adressen (das liesse auf kontakt@ schliessen).
+        abgleich: { ohneAdresse: sichtbar.filter(v => !v.email).length, stand: abgleich.stand, mailAm: vollerStand ? abgleich.mailAm : abgleich.ladenAm, kalenderAm: abgleich.kalenderAm,
           // Fuer den Laden nur ein allgemeiner Satz und nur bei Stoerungen, die seine Sicht betreffen (verkauf@, Kalender).
           fehler: vollerStand ? abgleich.fehler : (abgleich.fehler.some(f => !/^kontakt@/.test(f)) ? ['Der Abgleich mit Postfach und Kalender hatte zuletzt eine Störung.'] : []) },
         abschluss: inhaber ? (daten.abschluss || null) : null };

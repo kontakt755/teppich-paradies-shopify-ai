@@ -12,7 +12,7 @@ import { istNurLesend } from '../../kern/sitzung.mjs';
 import { angebotAdminLink, angebotNachricht, angebotVollstaendig, whatsappLink } from '../../lib/angebot-nachricht.mjs';
 import { kunden } from './gemeinsam.mjs';
 import { lexwareKennzahlen, LEXWARE_SORTIERUNG } from '../../lib/lexware-kennzahlen.mjs';
-import { ABSAGE_GRUENDE, CHANCE_LABEL, NACHFASS_KNOEPFE, NACHFASS_LABEL, geaenderteFelder, heuteAnrufen, mailStandAlt, wartetText, nachfassFaelligZahl, nachfassMailLink, telefonLink, vorgangReihe } from '../../lib/angebote-nachfassen.mjs';
+import { ABSAGE_GRUENDE, CHANCE_LABEL, NACHFASS_KNOEPFE, NACHFASS_LABEL, geaenderteFelder, heuteAnrufen, letzterKontaktText, mailStandAlt, ohneAdresseText, wartetText, nachfassFaelligZahl, nachfassMailLink, telefonLink, vorgangReihe } from '../../lib/angebote-nachfassen.mjs';
 
 export function ensureKundenAngebote() {
   if (kunden.angebote || kunden.loadingAngebote) return;
@@ -68,8 +68,8 @@ function warumText(v) {
     return `<div class="nachfass-warum crit">${esc(wartetText(v, { inhaber: state.session?.benutzer?.rolle === 'inhaber' }))}</div>`;
   }
   if (v.stufe === 'faellig' && v.wiedervorlage) return `<div class="nachfass-warum">Wiedervorlage seit ${esc(tagDe(v.wiedervorlage))}.</div>`;
-  if (v.stufe === 'faellig') return `<div class="nachfass-warum">${v.alterTage >= 14 && v.status === 'angerufen' ? 'Zweites Nachfassen ist dran.' : `Seit ${esc(tageKurz(v.alterTage))} keine Rückmeldung.`}</div>`;
-  if (v.stufe === 'entscheiden') return '<div class="nachfass-warum">Über 60 Tage offen: ein letzter Anruf oder mit Grund abschließen.</div>';
+  if (v.stufe === 'faellig') return `<div class="nachfass-warum">${v.alterTage >= 14 && v.status === 'angerufen' ? 'Zweites Nachfassen ist dran.' : esc(letzterKontaktText(v) || `Seit ${tageKurz(v.alterTage)} keine Rückmeldung.`)}</div>`;
+  if (v.stufe === 'entscheiden') return `<div class="nachfass-warum">Über 60 Tage offen: ein letzter Anruf oder mit Grund abschließen. ${esc(letzterKontaktText(v) || '')}</div>`;
   return '';
 }
 
@@ -160,8 +160,10 @@ function lexwareBlock() {
   const ausgeblendet = d.ausgeblendet || [];
   const inhaber = state.session?.benutzer?.rolle === 'inhaber';
   const alt = mailStandAlt(d.abgleich);
+  const ohneAdresse = ohneAdresseText(d.abgleich);
   const abgleichHinweis = (d.abgleich?.fehler?.length ? `<p class="notice warn small">${esc(d.abgleich.fehler.join(' · '))}</p>` : '')
-    + (alt ? `<p class="notice warn small">Mails: Stand von ${esc(fmtDateTime(alt))} – neuere Kundenmails fehlen noch.</p>` : '');
+    + (alt ? `<p class="notice warn small">Mails: Stand von ${esc(fmtDateTime(alt))} – neuere Kundenmails fehlen noch.</p>` : '')
+    + (ohneAdresse ? `<p class="small muted">${esc(ohneAdresse)}</p>` : '');
   return `
     <h2 style="margin:0 0 6px">Angebote nachfassen</h2>
     <p class="small muted" style="margin:0 0 10px">Hier steht, welcher Kunde heute dran ist, warum, und wer sich kümmert – je Kunde das höchste offene Angebot aus Lexware (Stand ${esc(fmtDateTime(d.stand))}). Ganz oben stehen Kunden, die uns geschrieben haben und noch auf Antwort warten. Was Sie hier vermerken, ändert in Lexware nichts und verschickt nichts.</p>
