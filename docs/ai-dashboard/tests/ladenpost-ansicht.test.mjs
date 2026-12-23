@@ -23,8 +23,21 @@ function bekannt(name, { paket, heute }, fn) {
   });
 }
 
-/** post.mjs mit nachgebauter Umgebung; `antwort` liefert je Abruf die Daten des Servers. */
-function ansicht() {
+/** localStorage zum Nachbauen: Eintraege sind eigene Felder (Object.keys sieht sie), die Methoden nicht. */
+function speicherVon(map = new Map()) {
+  const s = {};
+  Object.defineProperties(s, {
+    getItem: { value: k => (map.has(k) ? map.get(k) : null) },
+    setItem: { value: (k, v) => { map.set(k, String(v)); s[k] = String(v); } },
+    removeItem: { value: k => { map.delete(k); delete s[k]; } },
+  });
+  for (const [k, v] of map) s[k] = v;
+  return s;
+}
+const WER = (wer = 'Person B') => new Map([['tp-post-wer', JSON.stringify([lp.tagVon(new Date()), wer])]]);
+
+/** post.mjs mit nachgebauter Umgebung; `antwort` liefert je Abruf die Daten des Servers. `speicher`: localStorage des Rechners. */
+function ansicht({ speicher = WER() } = {}) {
   const u = { gesendet: [], geholt: [], toasts: [], beginnen: [], antwort: {}, html: '' };
   const ctx = {
     ...lp, state: { route: { view: 'post' } }, esc, fmtDate: v => v, fmtDateTime: v => v, kundenLinkWert: v => v,
@@ -35,10 +48,10 @@ function ansicht() {
     briefHinweis: () => '', briefKlick: () => false, briefMaske: () => '', briefOhneMail: () => '', letzteNeue: () => null, mailsGesehen() {}, netzText: e => e.message,
     document: { activeElement: null, hidden: false, title: '', querySelector: () => null, querySelectorAll: () => [], getElementById: () => null },
     window: { confirm: () => true, getSelection: () => null, print() {} },
-    localStorage: { getItem: () => JSON.stringify([lp.tagVon(new Date()), 'Person B']), setItem() {} },
+    localStorage: speicherVon(speicher),
     CSS: { escape: s => s }, setInterval: () => 1, clearInterval() {}, queueMicrotask() {}, structuredClone, URLSearchParams,
   };
-  const api = vm.runInNewContext(`${POST}\n({ viewPost, postKlick, holeArbeit, holeKunde, zustand: () => post })`, ctx);
+  const api = vm.runInNewContext(`${POST}\n({ viewPost, postKlick, postEingabe, notizenVerwerfen, holeArbeit, holeKunde, zustand: () => post })`, ctx);
   ctx.render = () => { u.html = api.viewPost(); };
   u.post = api.zustand();
   u.zeige = () => ctx.render();
@@ -188,4 +201,59 @@ test('L2 Rueckfrage beim Senden: der Text bleibt, der naechste Klick sendet bewu
   const [erst, dann] = s.u.gesendet;
   assert.deepEqual([erst.body.klick, erst.body.trotzdem, dann.body.trotzdem, erst.body.sendeId === dann.body.sendeId], [klick, false, true, false]);
   assert.equal(s.briefFuer(key), null, 'gesendet und verworfen');
+});
+
+// ---------- P3: eine angefangene Notiz uebersteht Neuladen, Speichern und Abmelden raeumen sie weg ----------
+const offenerKunde = (a, mehr = {}) => Object.assign(a.post, {
+  wahl: 'm1', mail: { id: 'm1', am: '2026-12-23T09:00:00.000Z', gesehen: '2026-12-23T09:00:00.000Z', betreff: 'Frage', text: '', dateien: [], von: {} },
+  kunde: { name: 'Testkunde', adresse: 'kunde@example.com', gesehen: '2026-12-23T09:00:00.000Z', hinweise: [], bestellungen: [], personen: PERSONEN, verlauf: [],
+    vorgang: { adresse: 'kunde@example.com', stand: { art: 'wir', am: '2026-12-23T09:00:00.000Z' }, wer: null, eintraege: [], klick: { am: null, wer: null } } },
+  ...mehr,
+});
+const tippeNotiz = (a, text) => a.postEingabe({ type: 'input', target: { id: 'postNotiz', value: text } });
+
+test('P3 Notiz tippen, Seite neu laden: der Text steht noch im Feld', async () => {
+  const speicher = WER();
+  const a = ansicht({ speicher });
+  offenerKunde(a);
+  tippeNotiz(a, 'Kunde ruft nach 15 Uhr zurück');
+  // Neuladen: eine frische Ansicht mit demselben Browser-Speicher.
+  const b = ansicht({ speicher });
+  offenerKunde(b);
+  b.u.zeige();
+  assert.match(b.u.html, /<textarea id="postNotiz"[^>]*>\nKunde ruft nach 15 Uhr zurück<\/textarea>/);
+});
+
+test('P3 Nach "Nur Notiz speichern" ist die Notiz aus dem Speicher weg, beim Abmelden alle', async () => {
+  const speicher = WER();
+  const a = ansicht({ speicher });
+  offenerKunde(a);
+  tippeNotiz(a, 'Muster liegt bereit');
+  tippeNotiz(a, 'Muster liegt bereit');
+  a.u.antwort.schreiben = { ...a.post.kunde.vorgang, zuletzt: 'e1' };
+  a.u.klick('data-post-aktion', { postAktion: 'notiz' });
+  await ruhe();
+  assert.equal(a.u.gesendet[0].body.text, 'Muster liegt bereit');
+  assert.deepEqual([...speicher.keys()].filter(k => k.startsWith('tp-post-notiz:')), []);
+  // Gegenprobe Abmelden: eine zweite, ungespeicherte Notiz verschwindet mit.
+  offenerKunde(a, { kunde: { ...a.post.kunde, adresse: 'zwei@example.com' } });
+  tippeNotiz(a, 'zweite Notiz');
+  assert.equal([...speicher.keys()].some(k => k === 'tp-post-notiz:zwei@example.com'), true);
+  a.notizenVerwerfen();
+  assert.deepEqual([...speicher.keys()].filter(k => k.startsWith('tp-post-notiz:')), []);
+  const b = ansicht({ speicher });
+  offenerKunde(b, { kunde: { ...a.post.kunde, adresse: 'zwei@example.com' } });
+  b.u.zeige();
+  assert.doesNotMatch(b.u.html, /zweite Notiz/);
+});
+
+test('P3 Getippt, bevor der Kunde geladen war: die Notiz zieht zur Adresse mit', async () => {
+  const speicher = WER();
+  const a = ansicht({ speicher });
+  Object.assign(a.post, { wahl: 'm1', mail: { id: 'm1', am: '2026-12-23T09:00:00.000Z', betreff: 'Frage', text: '', dateien: [], von: {} }, kunde: null });
+  tippeNotiz(a, 'früh getippt');
+  a.u.antwort.kunde = { name: 'Testkunde', adresse: 'kunde@example.com', hinweise: [], bestellungen: [], personen: PERSONEN, verlauf: [], vorgang: null };
+  await a.holeKunde('m1');
+  assert.equal(speicher.has('tp-post-notiz:kunde@example.com'), true);
+  assert.equal(speicher.has('tp-post-notiz:m1'), false);
 });

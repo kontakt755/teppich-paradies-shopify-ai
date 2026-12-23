@@ -23,9 +23,37 @@ let post = leer();
  * neu, ohne zu zeichnen: Klicks in der Liste gelten trotzdem nur fuer das, was zu sehen war.
  */
 let gezeigt = null;
-// Getippte Notizen je Kunde: sie bleiben beim Umschalten, Verschieben und Verlassen der Ansicht stehen.
+/**
+ * Getippte Notizen je Kunde: sie bleiben beim Umschalten, Verschieben und Verlassen der Ansicht stehen und liegen bis
+ * zum Speichern auch in diesem Browser (Neuladen, Absturz, Wegklicken). Abmelden loescht sie (notizenVerwerfen).
+ */
+const NOTIZ_PRAEFIX = 'tp-post-notiz:';
+const NOTIZ_AUFHEBEN_MS = 14 * 86_400_000;
 const notizen = new Map();
+try {
+  for (const name of Object.keys(localStorage)) {
+    if (!name.startsWith(NOTIZ_PRAEFIX)) continue;
+    let d = null; try { d = JSON.parse(localStorage.getItem(name)); } catch { /* unlesbar */ }
+    if (typeof d?.text === 'string' && d.text.trim() && Date.now() - d.am < NOTIZ_AUFHEBEN_MS) notizen.set(name.slice(NOTIZ_PRAEFIX.length), d.text);
+    else localStorage.removeItem(name);
+  }
+} catch { /* Speicher gesperrt: dann nur im Arbeitsspeicher */ }
 const notizKey = () => post.kunde?.adresse || post.wahl;
+function notizWeg(key) {
+  notizen.delete(key);
+  try { localStorage.removeItem(NOTIZ_PRAEFIX + key); } catch { /* Speicher gesperrt */ }
+}
+function notizMerken(key, text) {
+  if (!key) return;
+  if (!String(text || '').trim()) { notizWeg(key); return; }
+  notizen.set(key, text);
+  try { localStorage.setItem(NOTIZ_PRAEFIX + key, JSON.stringify({ text, am: Date.now() })); } catch { /* Speicher voll oder gesperrt */ }
+}
+/** Beim Abmelden: angefangene Notizen auf diesem Rechner loeschen. */
+export function notizenVerwerfen() {
+  for (const key of [...notizen.keys()]) notizWeg(key);
+  try { for (const name of Object.keys(localStorage)) if (name.startsWith(NOTIZ_PRAEFIX)) localStorage.removeItem(name); } catch { /* Speicher gesperrt */ }
+}
 const hol = pfad => fetchEinkauf(pfad, { servertext: true });
 
 const hier = () => state.route.view === 'post';
@@ -121,7 +149,7 @@ async function vorgang(aktion, { text = '', nachfassenAm = null } = {}) {
   const name = post.kunde?.name || '';
   const v = await tu('post-vorgang', { id, aktion, text, wer: werBinIch(), nachfassenAm, gesehen: gesehen(), klick: post.kunde?.vorgang?.klick ?? null }, () => `Eingetragen${name ? ` bei ${name}` : ''}`);
   if (!v) return;
-  if (text && (notizen.get(key) || '').trim() === text) notizen.delete(key);
+  if (text && (notizen.get(key) || '').trim() === text) notizWeg(key);
   if (post.wahl === id && post.kunde) { post.kunde.vorgang = v; post.datum = null; }
   zeichne();
   holeArbeit();
@@ -192,6 +220,8 @@ async function holeKunde(id) {
   const kunde = await hol(adr('post-kunde', { id }));
   if (p !== post || post.wahl !== id) return;
   post.kunde = kunde;
+  // Getippt, bevor der Kunde bekannt war: die Notiz zieht von der Mail zur Adresse mit.
+  if (kunde.adresse && notizen.has(id) && !notizen.has(kunde.adresse)) { notizMerken(kunde.adresse, notizen.get(id)); notizWeg(id); }
   if (kunde.adresse && kunde.gesehen && post.mail && !neuereMail(post.mail)) mailsGesehen(kunde.adresse, kunde.gesehen);
   zeichne();
 }
@@ -498,7 +528,7 @@ export function postEingabe(e) {
   if (!hier()) return false;
   const el = e.target;
   getippt = Date.now();
-  if (el.id === 'postNotiz') { if (e.type === 'input') notizen.set(notizKey(), el.value); return true; }
+  if (el.id === 'postNotiz') { if (e.type === 'input') notizMerken(notizKey(), el.value); return true; }
   if (el.id === 'postNachfassen') { post.datum = el.value; return true; }
   if (briefEingabe(e, { zeichne, bausteine: post.ordner?.bausteine })) return true;
   if (e.type !== 'change') return false;
