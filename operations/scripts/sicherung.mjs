@@ -82,6 +82,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   'sekretaer/gel-portal.json', 'sekretaer/gel-portal-konfig.json',
   // Sendungswaechter: was schon gemeldet ist (sonst ginge nach einer Wiederherstellung alles noch einmal raus).
   'sekretaer/sendungswaechter.json',
+  // Empfaenger des Technik-Alarms (technik-alarm.mjs): eine Zeile, aber eine Entscheidung.
+  'sekretaer/technik-alarm.json',
   // Angehaltene Fluffy-Auftraege mit Aussenwirkung (w-605): ohne sie gingen wartende Bestaetigungen verloren.
   'fluffy/bestaetigen.json',
   // Gemeinsame Packhaken und manuell abgehakte Bestellungen gibt es nur lokal.
@@ -248,6 +250,8 @@ export function standardRepos(home = os.homedir(), env = process.env) {
  * (operations/README.md, "Wiederherstellen nach einem Ausfall").
  */
 export const NICHT_GESICHERT = Object.freeze({
+  'stand-datei/dienst-zustand.json': 'Entprellung der Stand-Datei (Fehllaeufe je Dienst) - der naechste Lauf baut sie neu auf',
+  'sekretaer/technik-alarm-zustand.json': 'Merker des Technik-Alarms (laufende Stoerungen, gemeldet) - schlimmstenfalls kommt ein Alarm doppelt',
   'eingang.json': 'Mails fuer einen Lauf der Antwort-Entwuerfe (Kundendaten) - wird nach dem Lauf geloescht, die Mails bleiben im Postfach',
   gel: 'CSV-Dateien fuer den GEL-Import (gel-portal.mjs) - aus den Bestellungen jederzeit neu erzeugbar',
   'chat-waechter': 'Merkzettel des Chat-Waechters (letzter Lauf, wartende Chats) - der naechste Lauf baut ihn neu auf',
