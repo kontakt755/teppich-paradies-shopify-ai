@@ -38,10 +38,15 @@ entscheidet.** Einweisung für die Mitarbeiter: `ladenpost-einweisung.md`.
       einmal an diesen Kunden geschrieben hat. Mehr erlaubt nur eine Entscheidung des Inhabers (q-chat-11).
 - [x] Rat nach unklarem Versand korrigiert (P2-1), Protokoll ohne Kundenadressen (P2-6), Rückruf-Tag bleibt nach einer
       Mail stehen (P2-5).
-- [ ] P2-2: Der Schutz vor Doppelantworten hängt am Namen „Ich bin“, nicht am Platz. Bis eine Platz-Kennung je Browser
-      kommt: Zettel am Bildschirm „Namen oben prüfen“.
-- [ ] P2-4: Antwortet jemand in Outlook oder Webmail auf eine andere Mail desselben Kunden, fragt die Ladenpost nicht nach.
-      Im Parallelbetrieb deshalb nur in der Ladenpost antworten.
+- [x] P2-2: Jeder Browser hat eine Platz-Kennung. Derselbe Name an einem anderen Platz fragt wie ein Kollege
+      („… an einem anderen Platz“, mit dem Rat, „Ich bin“ zu prüfen). Zwei Fenster am selben Platz fragen, wenn auf dieselbe
+      Mail gerade eine Antwort rausging.
+- [x] P2-4: Liegt im Ordner „Gesendet“ seit der letzten Kundenmail eine Mail an den Kunden, die nicht über die Ladenpost
+      ging (Outlook, Webmail, Handy), fragt die Ladenpost vor dem Senden und nennt Uhrzeit und Betreff. Bleibt trotzdem:
+      im Parallelbetrieb nur in der Ladenpost antworten.
+- [x] Spam-Ordner: die Startansicht nennt die Zahl ungelesener Mails im Spam und führt hin (nichts wird verschoben).
+- [ ] Ältere Laden-Ansicht (`#/laden`) fragt kontakt@ für jeden Absender einer Mail an verkauf@ (Vertraulichkeitsprüfung
+      23.12., Befund A). Bewusst nicht geändert: entscheidet der Inhaber mit q-chat-11.
 
 **Technik am Laden-PC**
 - [x] Kein eigener Benutzer je Platz: Der Laden-PC bleibt beim Notzugang (Entscheidung des Inhabers 23.12.). Deshalb
@@ -53,7 +58,7 @@ entscheidet.** Einweisung für die Mitarbeiter: `ladenpost-einweisung.md`.
 - [ ] Spamschutz des Postfachs prüfen (Ladenpost hat keinen Spam-Knopf).
 
 **Entscheidungen des Inhabers** (aus der Lückenprüfung, Empfehlung zuerst)
-- [ ] **KI-Entwurf mit Kundenmails:** freigeben erst mit PR 3484 (belegte Fakten, „Bitte prüfen“) und geklärter Abo-Frage; bis dahin nicht benutzen.
+- [ ] **KI-Entwurf mit Kundenmails:** „Antwort vorschlagen“ (belegte Fakten, „Bitte prüfen“, Lücken sperren das Senden) ist gebaut und per `ladenpost-ki.json` ausgeschaltet; einschalten erst nach geklärter Abo-Frage (q-chat-12). Bis dahin den alten Knopf „Entwurf von Claude“ nicht benutzen.
 - [ ] **Angefangene Mails nach dem Abmelden:** Empfehlung behalten (heute so): sie bleiben am Rechner, die Nächste sieht sie oben und kann sie weiterschreiben oder verwerfen; sonst löschen.
 - [ ] **Was aus kontakt@ an den Laden weitergeleitet wird:** Empfehlung nur Lieferanten-Belege, nie Kundenmails.
 - [ ] **Reihenfolge:** Empfehlung zunächst nach Wartezeit (heute so); Bestellkunden vorziehen später.

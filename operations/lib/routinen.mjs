@@ -791,8 +791,10 @@ export const DIENST_HUELLEN = Object.freeze([
   // Beleg fuer den 30-Tage-Tiefstpreis (§ 11 PAngV): faellt er aus, bekommt der Beleg Luecken.
   ['preisverlauf', 'Preisverlauf (30-Tage-Tiefstpreis, täglich)', 3_000, { erstNachLauf: true }],
   ['shopwache', 'Shop-Wache (stündlich)', 180, { erstNachLauf: true }],
-  ['sicherung', 'Datensicherung (täglich)', 3_000],
-  ['sicherung-ausser-haus', 'Sicherung außer Haus (täglich)', 3_000],
+  // Taeglich auch am Wochenende, nach einem Neustart sofort (RunAtLoad): normal 24 Std. Abstand, bei der Zeitumstellung 25,
+  // ausser Haus bis 24 Std. 45 Min. (Warten auf den Upload). 26 Std. ohne Erfolg = eine Nacht fehlt (NOTFALL R5, vorher 50 Std.).
+  ['sicherung', 'Datensicherung (täglich)', 1_560],
+  ['sicherung-ausser-haus', 'Sicherung außer Haus (täglich)', 1_560],
   ['warenkorbwache', 'Warenkorb-Test am Handy (täglich)', 3_000],
   ['zugaenge', 'Zugänge prüfen (täglich)', 3_000],
 ]);
