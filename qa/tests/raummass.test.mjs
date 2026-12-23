@@ -323,10 +323,12 @@ test('Bahnen 2 x 200 fuer 400 cm quer: Warnung, 2 x 200 fuer 360 cm nicht', () =
   assert.equal(RM.reserveText(ok.teilung, 10), '');
 });
 
-test('Raumhilfe-Texte: Zugabe nur in der Laenge, wenn quer knapp', async () => {
+test('Raumhilfe-Texte: Zugabe nur in der Laenge, wenn quer knapp; Raum fuer die Leiste wird gemerkt', async () => {
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../../assets/tp-raummass.js', import.meta.url), 'utf8');
   assert.match(src, /RM\.knapp\(v, z\) \? 'Inkl\. ' \+ z \+ ' cm Zugabe in der Länge\.'/);
   assert.match(src, /Naht\. Inkl\. ' \+ RM\.ZUGABE_CM \+ ' cm Zugabe in der Länge\.'\);/);
   assert.doesNotMatch(src, /Naht\. Inkl\. ' \+ RM\.ZUGABE_CM \+ ' cm Zugabe\.'\)/);
+  assert.match(src, /rechner\.setAttribute\('data-raum-b'/);
+  assert.match(src, /rechner\.removeAttribute\('data-raum-b'\)/);
 });

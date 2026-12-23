@@ -9,7 +9,7 @@
  */
 {
   "tp_roll_context": {
-    "skirting_basis": "Bei einem Stück ist der Vorschlag dessen Umfang. Bei mehreren Stücken geben Sie den benötigten Raumumfang an.",
+    "skirting_basis": "Haben Sie die Raumhilfe genutzt, ist der Vorschlag der Umfang Ihres Raums, sonst eine Schätzung aus dem Umfang Ihres Stücks. Bei mehreren Stücken geben Sie den benötigten Raumumfang an.",
     "length_label": "Länge in Metern",
     "room_perimeter_label": "Benötigter Raumumfang in Metern",
     "room_perimeter_hint": "Bei mehreren Stücken ist das Bestellmaß kein Raumumfang. Bitte tragen Sie Ihren benötigten Raumumfang ein.",

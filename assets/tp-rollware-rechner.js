@@ -950,6 +950,11 @@ window.tpRwcInit = function (tpRcCfg) {
     var res = { items: [], sum: 0, lines: [], rows: [], leisteInvalid: false, leisteInvalidField: null, holzInvalid: false, holzInvalidField: null };
     var allowed = extrasAllowed();
     var geteilt = !!bahnenAktiv();
+    // Raummass aus der Raumhilfe (tp-raummass.js setzt es bei "Uebernehmen"):
+    // Umfang in cm fuer die Leisten-Vorschlaege, 0 = unbekannt.
+    var raumB = root && root.getAttribute ? parseInt(root.getAttribute('data-raum-b') || '', 10) : 0;
+    var raumL = root && root.getAttribute ? parseInt(root.getAttribute('data-raum-l') || '', 10) : 0;
+    var raumCm = raumB > 0 && raumL > 0 ? 2 * (raumB + raumL) : 0;
     if (leisteBox) {
       // Preisstufe aus dem Materialwert des gewaehlten Teppichbodens (siehe
       // leisteMaterial). Teurer als die hoechste Stufe: keine Leiste.
@@ -980,9 +985,14 @@ window.tpRwcInit = function (tpRcCfg) {
       var raumHinweis = leisteBox.querySelector('[data-leiste-raumhinweis]');
       if (meterLabel) meterLabel.textContent = meterLabel.getAttribute(geteilt ? 'data-label-raum' : 'data-label-stueck');
       if (raumHinweis) raumHinweis.hidden = !geteilt;
-      // Vorschlag: Umfang des Stuecks, aufgerundet. Eigene Eingabe gewinnt.
-      if (meterIn && !meterIn.getAttribute('data-touched') && w > 0 && len > 0) {
-        meterIn.value = geteilt ? '' : Math.ceil((2 * (w + len)) / 100);
+      // Vorschlag: Umfang des Raums aus der Raumhilfe (die Leiste laeuft an
+      // der Wand), sonst als Schaetzung der Umfang des Stuecks, aufgerundet.
+      // Eigene Eingabe gewinnt. Zwei Stuecke in zwei Zeilen (Vermerk) nie
+      // vorbelegen - sonst kaeme die Leiste fuer den Raum doppelt.
+      var nachRaum = raumCm > 0 && !(bahnenAktiv() && bahnenAktiv().text);
+      var vorbelegt = meterIn && !meterIn.getAttribute('data-touched');
+      if (vorbelegt && w > 0 && len > 0) {
+        meterIn.value = nachRaum ? Math.ceil(raumCm / 100 - 1e-9) : geteilt ? '' : Math.ceil((2 * (w + len)) / 100);
       }
       // Eingabe mit Komma oder Punkt. Gefertigt wird in ganzen Streifen quer
       // ueber die Rolle (leisteStreifen), berechnet in vollen Metern.
@@ -1003,8 +1013,8 @@ window.tpRwcInit = function (tpRcCfg) {
       var lUmfangEl = leisteBox.querySelector('[data-leiste-umfang]');
       // Ohne gewaehlte Hoehe die erste - nie die einer anderen als der gewaehlten.
       var lPreisV = lv || (showL && !(sel && sel.value) ? leisteVariante(leisteHoehe(leisteVarianten[0]), stufe) : null);
-      var lUmfang = w > 0 && len > 0 ? Math.ceil((2 * (w + len)) / 100 - 1e-9) : 0;
-      var lMeterVorschlag = an ? m : geteilt ? 0 : leisteStreifen(lUmfang, mat.rolleCm).meter;
+      var lUmfang = !(w > 0 && len > 0) ? 0 : nachRaum ? Math.ceil(raumCm / 100 - 1e-9) : Math.ceil((2 * (w + len)) / 100 - 1e-9);
+      var lMeterVorschlag = an ? m : geteilt && !nachRaum ? 0 : leisteStreifen(lUmfang, mat.rolleCm).meter;
       if (lPreisEl && lPreisV) {
         // Paket C: nicht angehakt steht der Betrag als Aufpreis ("+ ..."),
         // damit er nicht wie ein Teil der Summe darunter liest. Nur Anzeige.
@@ -1017,8 +1027,10 @@ window.tpRwcInit = function (tpRcCfg) {
       if (lUmfangEl && !lPreisV) {
         lUmfangEl.textContent = showL ? 'Diese Höhe ist gerade nicht lieferbar' : '';
       } else if (lUmfangEl) {
+        // Ohne Raummass ist der Vorschlag nur eine Schaetzung aus dem Stueck.
         lUmfangEl.textContent = lMeterVorschlag > 0
-          ? (an || lMeterVorschlag === lUmfang ? '' : 'Umfang ' + lUmfang + ' m · ') + lMeterVorschlag + ' m × ' + fmt(parseFloat(lPreisV.price) / 100) + ' €'
+          ? (an ? '' : nachRaum ? 'Ihr Raum: Umfang ' + fmtMeter(raumCm) + ' · '
+            : 'Schätzung (Umfang Ihres Stücks ' + lUmfang + ' m) · ') + lMeterVorschlag + ' m × ' + fmt(parseFloat(lPreisV.price) / 100) + ' €'
           : 'Preis je laufendem Meter';
       }
       if (an && lv && m > 0) {
@@ -1041,7 +1053,10 @@ window.tpRwcInit = function (tpRcCfg) {
             ? (m !== eingabe ? fmtMeter(eingabe * 100) + ' werden als ' : '') + lz.streifen + ' Streifen à ' +
               fmtMeter(lz.rolleM * 100) + ' = ' + m + ' m gefertigt und berechnet – wir schneiden quer über die ganze Rolle. '
             : (m !== eingabe ? fmtMeter(eingabe * 100) + ' werden als ' + m + ' volle Meter berechnet. ' : '');
-          lHint.textContent = lText + fmt(lPreis) + ' € je Meter inklusive Material, Farbe wie Ihr Teppichboden.';
+          var lBasis = !vorbelegt ? ''
+            : nachRaum ? 'Vorschlag nach Ihrem Raum (Umfang ' + fmtMeter(raumCm) + '). '
+            : 'Vorschlag geschätzt aus dem Umfang Ihres Stücks – die Leiste läuft an der Wand, tragen Sie am besten Ihren Raumumfang ein. ';
+          lHint.textContent = lBasis + lText + fmt(lPreis) + ' € je Meter inklusive Material, Farbe wie Ihr Teppichboden.';
         }
       } else if (lHint) {
         lHint.textContent = !an ? ''
@@ -1090,10 +1105,12 @@ window.tpRwcInit = function (tpRcCfg) {
       var holzAn = showHolz && holzBox.querySelector('[data-holz-an]').checked;
       holzBox.querySelector('[data-holz-felder]').hidden = !holzAn;
       var holzInput = holzBox.querySelector('[data-holz-meter]');
-      if (holzInput && !holzInput.getAttribute('data-touched') && w > 0 && len > 0) {
+      var holzRaumCm = raumCm;
+      var holzVorbelegt = holzInput && !holzInput.getAttribute('data-touched');
+      if (holzVorbelegt && w > 0 && len > 0) {
         // Holzleisten werden in Leisten berechnet: der echte Umfang darf
-        // vorher nicht auf volle Meter aufgerundet werden.
-        holzInput.value = String((2 * (w + len)) / 100).replace('.', ',');
+        // vorher nicht auf volle Meter aufgerundet werden. Raum vor Stueck.
+        holzInput.value = String((holzRaumCm > 0 ? holzRaumCm : 2 * (w + len)) / 100).replace('.', ',');
       }
       var holzText = String((holzInput && holzInput.value) || '').trim();
       var holzMeter = /^\d+([,.]\d+)?$/.test(holzText) ? Number(holzText.replace(',', '.')) : 0;
@@ -1110,7 +1127,8 @@ window.tpRwcInit = function (tpRcCfg) {
       var holzPreis = holzBox.querySelector('[data-holz-preis]');
       if (holzPreis && showHolz) holzPreis.textContent = holzOk ? fmt(holzStangen * holzV.price / 100) + ' €' : 'ab ' + fmt(Math.min.apply(null, holzVarianten.map(function (v) { return v.price; })) / 100) + ' € / Leiste';
       var holzErgebnis = holzBox.querySelector('[data-holz-ergebnis]');
-      if (holzErgebnis) holzErgebnis.textContent = holzOk ? holzStangen + (holzStangen === 1 ? ' Leiste' : ' Leisten') + ' à ' + fmt(holzLaenge) + ' m = ' + fmt(holzStangen * holzLaenge) + ' m' : (holzAn ? 'Bitte Länge und Farbe wählen.' : '');
+      if (holzErgebnis) holzErgebnis.textContent = holzOk ? holzStangen + (holzStangen === 1 ? ' Leiste' : ' Leisten') + ' à ' + fmt(holzLaenge) + ' m = ' + fmt(holzStangen * holzLaenge) + ' m' +
+        (!holzVorbelegt ? '' : holzRaumCm > 0 ? ' · nach Ihrem Raumumfang' : ' · geschätzt aus dem Umfang Ihres Stücks') : (holzAn ? 'Bitte Länge und Farbe wählen.' : '');
       if (holzOk) {
         res.items.push({ id: holzV.id, quantity: holzStangen, properties: { 'Zu Bodenbelag': data.product_title } });
         res.sum += holzStangen * holzV.price / 100;

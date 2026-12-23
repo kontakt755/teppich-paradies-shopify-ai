@@ -630,6 +630,13 @@ if (typeof document !== 'undefined') (function () {
 
     function uebernehmen(v, offenLassen) {
       if (muster) richtungWahl = v.gedreht ? 'breite' : 'laenge';
+      // Raummass fuer den Leisten-Vorschlag im Rechner (Umfang des Raums,
+      // nicht des Teppichstuecks). Vor den Events setzen.
+      var rb = RM.leseCm(bIn.value), rl = RM.leseCm(lIn.value);
+      if (rb.cm > 0 && rl.cm > 0 && !rb.fehler && !rl.fehler) {
+        rechner.setAttribute('data-raum-b', String(rb.cm));
+        rechner.setAttribute('data-raum-l', String(rl.cm));
+      }
       // Bahnen: der Rechner schreibt daraus den Vermerk "Zuschnitt" in die
       // Warenkorbzeile. Vor den Events setzen, damit er es gleich sieht.
       if (v.bahnen || v.zuschnittText) {
@@ -1032,7 +1039,8 @@ if (typeof document !== 'undefined') (function () {
         if (alt && alt.preis > 0 && e.preis > 0 && alt.preis - e.preis >= 0.01) {
           warum += ' ' + euro(alt.preis - e.preis) + ' günstiger als ' + (alt.art === 'meter' ? 'Meterware' : 'Raummaß') + '.';
         }
-        aus.appendChild(zeile(teilungSpart(e, v.teilung) ? 'Empfohlen – aus einem Stück' : 'Empfohlen – günstigster Weg', e, warum, 'Dieses Maß übernehmen', true));
+        aus.appendChild(zeile(teilungSpart(e, v.teilung) ? 'Empfohlen – aus einem Stück' : 'Empfohlen – günstigster Weg', e, warum, 'Dieses Maß übernehmen', true, null,
+          reserveBox(e, v.mitReserve)));
       }
       // Nur die Empfehlung steht offen (Inhaber 2026-10-02: eine Entscheidung,
       // nicht drei). Alternative und zentimetergenau liegen aufklappbar
@@ -1041,7 +1049,7 @@ if (typeof document !== 'undefined') (function () {
       if (alt) {
         weitere.push(zeile(alt.art === 'raum' ? 'Raummaß' : 'Meterware', alt,
           alt.art === 'raum' ? 'Nur so breit wie nötig, höherer m²-Preis.' : 'Volle Rollenbreite, günstigerer m²-Preis.',
-          'Stattdessen übernehmen', false));
+          'Stattdessen übernehmen', false, null, reserveBox(alt)));
       }
       if (v.teilung) weitere.push(teilungsZeile(v.teilung, e));
       if (v.genau) {
@@ -1075,7 +1083,14 @@ if (typeof document !== 'undefined') (function () {
       aus.appendChild(raum);
     }
 
-    [bIn, lIn].forEach(function (f) { f.addEventListener('input', rechnen); });
+    [bIn, lIn].forEach(function (f) {
+      f.addEventListener('input', function () {
+        // Neues Raummass: der alte Raum gilt fuer die Leiste erst wieder nach "Uebernehmen".
+        rechner.removeAttribute('data-raum-b');
+        rechner.removeAttribute('data-raum-l');
+        rechnen();
+      });
+    });
     // Farbwechsel aendert Rollen und Raummass-Verfuegbarkeit.
     document.addEventListener('change', function (e) {
       if (e.target && e.target.name && e.target.name.indexOf('tp-rwc-') === 0) return;

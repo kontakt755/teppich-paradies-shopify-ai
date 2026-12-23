@@ -67,7 +67,7 @@ async function rollCase(raw, checked = true, holz = null, dimensions = { w: 400,
   fields['[data-leiste-hoehe]'].options = [{}];
   fields['[data-leiste-an]'].checked = checked;
   fields['[data-leiste-meter]'].value = raw;
-  fields['[data-leiste-meter]'].setAttribute('data-touched', '1');
+  if (!opts.untouched) fields['[data-leiste-meter]'].setAttribute('data-touched', '1');
   const leisteBox = { querySelector: (s) => fields[s] ?? null };
   const holzFields = Object.fromEntries(['an', 'felder', 'meter', 'variante', 'preis', 'ergebnis']
     .map((s) => [`[data-holz-${s}]`, new Element()]));
@@ -80,7 +80,9 @@ async function rollCase(raw, checked = true, holz = null, dimensions = { w: 400,
   const cta = new Element();
   const requests = [];
   const context = vm.createContext({
-    serviceFor: (v) => ({ wunschmass: !v || v.wunschmass !== false }), findVariant: () => context.target, root: { querySelectorAll: () => [] },
+    serviceFor: (v) => ({ wunschmass: !v || v.wunschmass !== false }), findVariant: () => context.target,
+    // Raummass aus der Raumhilfe (data-raum-b/-l), wenn der Test es setzt.
+    root: { querySelectorAll: () => [], getAttribute: (n) => ({ 'data-raum-b': opts.raum?.[0], 'data-raum-l': opts.raum?.[1] })[n] ?? null },
     leisteBox, haftBox: null, holzBox, formulaExtras: null,
     leisteVarianten: opts.leiste ?? [{ id: 'audit-leiste', title: '5 cm', price: 1095 }],
     holzVarianten: holz ? [{ id: 'audit-holz', title: 'Eiche', price: 1688 }] : [],
@@ -302,7 +304,8 @@ test('cm-genaue Preise (je 0,01 m²): Stufe nach dem m²-Preis', async () => {
 
 test('Vorschlag ohne Haken: Umfang in ganzen Streifen mit Preis', async () => {
   const result = await rollCase('', false, null, { w: 400, len: 450 }, { leiste: STUFEN_LEISTE, preis: 2990, hoehe: '6 cm' });
-  assert.equal(result.umfangText, 'Umfang 17 m · 20 m × 7,45 €');
+  // Ohne Raummass nur eine Schaetzung aus dem Stueck (Paket SHOP-FIX-G).
+  assert.equal(result.umfangText, 'Schätzung (Umfang Ihres Stücks 17 m) · 20 m × 7,45 €');
   // Paket C: ohne Haken als Aufpreis ("+"), der Betrag selbst bleibt gleich.
   assert.equal(result.preisText, '+ 149,00 €');
 });
@@ -314,4 +317,33 @@ test('TP-003: angehakte Fußleiste ohne Länge blockiert den gesamten Request', 
     assert.equal(result.leisteInvalid, true, `raw=${raw}`);
     assert.match(result.hint, /Bitte Höhe und Länge/, `raw=${raw}`);
   }
+});
+
+// Paket SHOP-FIX-G (2026-12-23): Die Leiste laeuft an der Wand. Raum 360 x 420
+// aus der Raumhilfe -> Stueck 400 x 430, Vorschlag aber 15,6 -> 16 m = 4 Streifen,
+// nicht der Umfang des Teppichstuecks (17 -> 20 m).
+test('Leisten-Vorschlag nach Raum: 360 x 420 ergibt 16 m statt 20 m', async () => {
+  const ohneHaken = await rollCase('', false, null, { w: 400, len: 430 }, { untouched: true, raum: [360, 420] });
+  assert.equal(ohneHaken.umfangText, 'Ihr Raum: Umfang 15,6 m · 16 m × 10,95 €');
+  assert.equal(ohneHaken.preisText, '+ 175,20 €');
+  const mitHaken = await rollCase('', true, null, { w: 400, len: 430 }, { untouched: true, raum: [360, 420] });
+  assert.equal(mitHaken.payload.body.items[0].quantity, 16);
+  assert.equal(mitHaken.payload.body.items[0].properties['Zuschnitt'], '4 Streifen à 4 m');
+  assert.match(mitHaken.hint, /^Vorschlag nach Ihrem Raum \(Umfang 15,6 m\)\. /);
+});
+
+test('Leisten-Vorschlag ohne Raummass bleibt der Stueckumfang, als Schaetzung beschriftet', async () => {
+  const r = await rollCase('', true, null, { w: 400, len: 430 }, { untouched: true });
+  assert.equal(r.payload.body.items[0].quantity, 20);
+  assert.match(r.hint, /^Vorschlag geschätzt aus dem Umfang Ihres Stücks – die Leiste läuft an der Wand/);
+  // Eigene Eingabe: kein Vorschlagstext, Raum spielt keine Rolle.
+  const eigen = await rollCase('12', true, null, { w: 400, len: 430 }, { raum: [360, 420] });
+  assert.equal(eigen.payload.body.items[0].quantity, 12);
+  assert.doesNotMatch(eigen.hint, /Vorschlag/);
+});
+
+test('Holzleisten-Vorschlag nach Raum: 360 x 420 ergibt 15,6 m', async () => {
+  const r = await rollCase('12', false, { meters: '', variant: 'audit-holz', touched: false }, { w: 400, len: 430 }, { raum: [360, 420] });
+  assert.equal(r.holzMeters, '15,6');
+  assert.equal(r.payload.body.items[0].quantity, 7);
 });
