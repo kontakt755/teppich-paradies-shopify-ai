@@ -342,3 +342,17 @@ test('Schalter: beide Hintergrund-Abgleiche laufen im Dienst erst, wenn sie eing
 test('Sicherung: der ganze Ordner lexware-angebote (Vermerke, Abgleich) ist im Tagesarchiv', () => {
   assert.ok(SICHERUNGSPFADE.includes('lexware-angebote'));
 });
+
+// --- Befunde der Pruefung vom 23.12. (je Punkt ein Test, erfundene Daten) -----------------
+
+test('P2-1: ein altes "Abgesagt" versteckt kein neueres Angebot desselben Kunden', () => {
+  const alt = z('51', 'kp1', 90, 2400, { vermerk: { status: 'abgesagt', absagegrund: 'preis', aktualisiertAm: isoVor(60), abgesagtAm: isoVor(60) } });
+  const neu = z('52', 'kp1', 10, 8000);
+  const [v] = nachfassVorgaenge([alt, neu], JETZT);
+  assert.notEqual(v.stufe, 'abgeschlossen', 'neues Angebot nach der Absage muss sichtbar sein');
+  assert.equal(v.nummer, 'AG952');
+  assert.equal(v.status, 'offen');
+  // Ohne neueres Angebot bleibt die Absage bestehen.
+  const [w] = nachfassVorgaenge([alt], JETZT);
+  assert.equal(w.stufe, 'abgeschlossen');
+});

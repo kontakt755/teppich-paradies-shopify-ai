@@ -208,11 +208,17 @@ export function nachfassVorgaenge(zeilen = [], jetzt = new Date()) {
   for (const [schluessel, liste] of gruppen) {
     const sortiert = [...liste].sort((a, b) => (Number(b.betrag) || 0) - (Number(a.betrag) || 0) || String(b.datum).localeCompare(String(a.datum)));
     const top = sortiert[0];
-    const vermerk = vermerkeZusammen(liste);
+    let vermerk = vermerkeZusammen(liste);
+    const neuestesAngebot = liste.map(z => z.datum).filter(Boolean).sort().at(-1);
+    // Ein Abschluss ("Abgesagt", "Beauftragt" ...) gilt nur fuer die Angebote, die es damals gab: ist danach ein
+    // neues Angebot fuer denselben Kunden entstanden, ist der Vorgang wieder offen (Pruefung 23.12., P2-1).
+    if (vermerk && ABGESCHLOSSEN.has(vermerk.status) && neuestesAngebot
+      && (ms(`${neuestesAngebot}T00:00:00`) ?? 0) > (ms(vermerk.aktualisiertAm) ?? 0)) {
+      vermerk = { ...vermerk, status: 'offen', absagegrund: null };
+    }
     // Kunde wartet auf uns: seine juengste Mail ist juenger als alles, was von uns kam - unsere Mails,
     // das neueste Angebot (sein Datum, 0 Uhr) und unser letzter Vermerk mit Kontakt.
     const kunde = liste.filter(z => z.kundeAm).sort((a, b) => (ms(b.kundeAm) ?? 0) - (ms(a.kundeAm) ?? 0))[0] || null;
-    const neuestesAngebot = liste.map(z => z.datum).filter(Boolean).sort().at(-1);
     const wir = Math.max(ms(spaetestes(liste.map(z => z.wirAm))) ?? 0, ms(neuestesAngebot ? `${neuestesAngebot}T00:00:00` : null) ?? 0, ms(vermerk?.kontaktAm) ?? 0);
     const wartetAufUns = Boolean(kunde && (ms(kunde.kundeAm) ?? 0) > wir);
     const kundeGemeldet = Boolean(kunde && (ms(kunde.kundeAm) ?? 0) >= (ms(`${top.datum}T00:00:00`) ?? Infinity));
