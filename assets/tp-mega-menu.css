@@ -256,6 +256,16 @@
     object-fit: contain;
   }
 
+  /* Verlegeband: Im quadratischen Produktfoto reicht der Karton bis an beide
+     Bildraender und stiess in der Karte links und rechts an (Rundgang
+     23.12.2026). Rand lassen, Zuschnitt beibehalten - mit contain wuerde der
+     flache Karton nur noch ein Drittel der Karte fuellen. */
+  .mega-menu__grid .mega-menu__list .tp-mm-card__link[href$="/collections/zubehoer-verlegeband"] .tp-mm-card__media > img.mega-menu__link-image {
+    padding: 8px 16px;
+    box-sizing: border-box;
+    background: #fff;
+  }
+
   /* Bewegung nur mit Maus und nur, wenn der Besucher sie nicht abgewaehlt hat */
   @media (hover: hover) and (prefers-reduced-motion: no-preference) {
     .mega-menu__grid .mega-menu__list .tp-mm-card__media > img.mega-menu__link-image {
