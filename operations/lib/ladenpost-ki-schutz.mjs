@@ -10,7 +10,7 @@
  * Was belegt, haengt an der Art der Faktenzeile (BELEGT_DURCH):
  * - Stichworte: alles, auch verneint ("kein Rabatt" belegt nur die Verneinung)
  * - firma: alles ausser Rechtlichem; bestellung: Zeiten, Lieferstand, Namen, Nummern
- * - vermerk (Notizen): Zeiten und Lieferstand, nie Geld oder Kosten-Zusagen (Notizen koennen Interna enthalten)
+ * - eingang (Datum der Kundenmail): nur dieses Datum. Notizen am Vorgang gehen nie an die KI und belegen nichts.
  * - kunde (die Mail): nur Namen und Nummern - was der Kunde wuenscht, ist keine Zusage
  * Zahlen, Zeiten und Zusagen gelten nur im selben Zusammenhang (gemeinsames Hauptwort im Satz) UND mit derselben Richtung
  * (verneint/geschlossen gegen bejaht/geoeffnet): "am 24.12. geschlossen" belegt nie "am 24.12. geöffnet".
@@ -96,13 +96,13 @@ const ohneSatzzeichen = s => String(s).replace(/[.,;:!?)]+$/, '');
 
 /** Welche Faktenart welche Gruppe belegen darf (Stichworte belegen immer alles). */
 const BELEGT_DURCH = {
-  geld: [ART.firma, ART.bestellung], prozent: [ART.firma], zeit: [ART.firma, ART.bestellung, ART.vermerk],
-  kosten: [ART.firma], liefer: [ART.firma, ART.bestellung, ART.vermerk], zusage: [ART.firma, ART.bestellung], recht: [],
+  geld: [ART.firma, ART.bestellung], prozent: [ART.firma], zeit: [ART.firma, ART.bestellung, ART.eingang],
+  kosten: [ART.firma], liefer: [ART.firma, ART.bestellung], zusage: [ART.firma, ART.bestellung], recht: [],
   eigenschaft: [ART.firma, ART.bestellung], interna: [],
-  produkt: [ART.firma, ART.bestellung, ART.vermerk, ART.kunde], bestellnr: [ART.bestellung, ART.vermerk, ART.kunde],
-  artnr: [ART.firma, ART.bestellung, ART.vermerk, ART.kunde], code: [ART.firma, ART.bestellung, ART.vermerk], telefon: [ART.firma, ART.vermerk, ART.kunde],
-  mail: [ART.firma, ART.vermerk, ART.kunde], eigenlink: [ART.firma, ART.verweis], lieferant: [ART.bestellung],
-  zahl: [ART.firma, ART.bestellung, ART.vermerk, ART.kunde],
+  produkt: [ART.firma, ART.bestellung, ART.kunde], bestellnr: [ART.bestellung, ART.kunde],
+  artnr: [ART.firma, ART.bestellung, ART.kunde], code: [ART.firma, ART.bestellung], telefon: [ART.firma, ART.kunde],
+  mail: [ART.firma, ART.kunde], eigenlink: [ART.firma, ART.verweis], lieferant: [ART.bestellung],
+  zahl: [ART.firma, ART.bestellung, ART.kunde],
 };
 const wortRe = w => new RegExp(`(?<![\\wäöüß.,:])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\wäöüß]|[.,:]\\d)`, 'i');
 
@@ -114,7 +114,7 @@ function regeln(produktNamen, lieferanten) {
   const liste = n => [...n].filter(x => x.length >= 3).sort((a, b) => b.length - a.length).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const namen = liste(produktNamen); const lief = liste(lieferanten);
   const PRODUKT = namen.length ? new RegExp(`(?<![\\wäöüß])(?:${namen.join('|')})(?![\\wäöüß])`, 'gi') : null;
-  const LIEFERANT = lief.length ? new RegExp(`(?<![\\wäöüß])(?:${lief.join('|')})(?![\\wäöüß])`, 'gi') : null;
+  const LIEFERANT = lief.length ? new RegExp(`(?<![\\wäöüß-])(?:${lief.join('|')})(?![\\wäöüß-])`, 'gi') : null;
   return [
     { muster: IBAN, gruppe: 'bank', nie: true, ersatz: () => 'Bankverbindung prüfen' },
     { muster: IP_LINK, gruppe: 'link', nie: true, ersatz: g => `Link prüfen: ${g.replace(/^https?:\/\//i, '')}` },

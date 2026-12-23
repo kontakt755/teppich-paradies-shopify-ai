@@ -9,7 +9,7 @@ import { FAELLE, HEUTE, PRODUKTE, WISSEN } from './fixtures/ladenpost-ki-faelle.
 import { attrappe, bewerte, freierText, spieleFall, testPrivat } from '../lib/ladenpost-ki-bewertung.mjs';
 import { erzeugeVorschlag, kiSchalter, offeneStellen, promptVorschlag, vorschlagAus } from '../lib/ladenpost-ki.mjs';
 import { absichern, anweisungAnKi, istDeutsch, ohneGruss } from '../lib/ladenpost-ki-schutz.mjs';
-import { ART, bestellStand, faktenFuer, kundenAngaben, oeffnungszeiten, produktNamenAus, sondertage, themeEinstellung, versand, vermerke } from '../lib/ladenpost-ki-fakten.mjs';
+import { ART, bestellStand, faktenFuer, kundenAngaben, oeffnungszeiten, produktNamenAus, sondertage, themeEinstellung, versand } from '../lib/ladenpost-ki-fakten.mjs';
 import { offenerPlatzhalter } from '../../docs/ai-dashboard/lib/ladenpost.mjs';
 
 const privat = testPrivat(WISSEN);
@@ -89,8 +89,8 @@ test('Gegenprobe: ein Fakt ist kein Freibrief fuer andere Aussagen mit demselben
   const fakten = [{ art: ART.firma, text: 'Auskunft im Shop – Kosten Muster etwas? Nein. Die Muster sind kostenlos.' }, { art: ART.bestellung, text: 'Bestellung #1000: an Sie versendet bzw. übergeben am 20.12.2026' }];
   assert.deepEqual(absichern('Guten Tag,\n\ndie Muster sind kostenlos. Ihre Bestellung #1000 wurde am 20.12. versendet.', { fakten }).stellen, []);
   assert.deepEqual(absichern('Guten Tag,\n\ndie Lieferung ist kostenlos. Lieferung am 20.12.', { fakten }).stellen.map(s => s.stelle), ['kostenlos', '20.12.']);
-  // Kosten-Zusagen gelten nie aus einer Bestellung oder einem Vermerk, Rechtliches nie aus Fakten.
-  assert.equal(absichern('Guten Tag,\n\ndie Kulanz für Ihre Bestellung #1000 ist genehmigt.', { fakten: [{ art: ART.vermerk, text: 'Vermerk: Kulanz zu Bestellung #1000 angefragt' }] }).stellen[0].stelle, 'Kulanz');
+  // Kosten-Zusagen gelten nie aus einer Bestellung, Rechtliches nie aus Fakten.
+  assert.equal(absichern('Guten Tag,\n\ndie Kulanz für Ihre Bestellung #1000 ist genehmigt.', { fakten: [{ art: ART.bestellung, text: 'Bestellung #1000: Kulanz angefragt' }] }).stellen[0].stelle, 'Kulanz');
   assert.equal(absichern('Guten Tag,\n\nzum Widerruf siehe unsere Seite.', { fakten: [{ art: ART.firma, text: 'Widerruf: Seite vertrag-widerrufen' }] }).stellen[0].art, 'Rechtliches');
   // Was der Kunde schreibt, belegt Namen, aber keine Termine: "bis 30.12." ist sein Wunsch, keine Zusage.
   const kunde = [{ art: ART.kunde, text: 'Der Kunde schreibt: Ich brauche den Teppich Brisa bis 30.12.' }];
@@ -130,7 +130,7 @@ test('Fakten: Oeffnungs-, Sondertage und Versandgrenze aus denselben Dateien wie
   assert.ok(!versand('2030-01-01').some(z => /^Betriebspause/.test(z)), 'vorbei = weg');
 });
 
-test('Fakten: Bestellstand in Kundensprache, Vermerke, kontakt@ nur Datum, interne Schritte draussen', () => {
+test('Fakten: Bestellstand in Kundensprache, keine Notizen, kontakt@ nur Datum, interne Schritte draussen', () => {
   const kunde = { bestellungen: [{ name: '#1000', datum: '2026-12-10', art: 'ware', positionen: ['12 m² · Velours'], naechster: 'Beim Lieferanten nachfassen', storniert: false }, { name: '#1001', datum: '2026-12-11', positionen: [], storniert: true }],
     verlauf: [{ art: 'schritt', am: '2026-12-20T10:00:00Z', text: '#1000: An Kunden raus' }, { art: 'schritt', am: '2026-12-12T10:00:00Z', text: '#1000: Interner Vermerk' }, { art: 'haupt', am: '2026-12-21T10:00:00Z', text: 'Aus dem Hauptpostfach geantwortet' }, { art: 'ein', am: '2026-12-19T10:00:00Z', text: 'Betreff' }],
     vorgang: { eintraege: [{ art: 'notiz', am: '2026-12-22T09:00:00Z', text: 'Kundin will Termin nach dem 10.01.' }, { art: 'uebernehmen', am: '2026-12-22T09:00:00Z', text: 'Person A' }] } };
@@ -139,8 +139,7 @@ test('Fakten: Bestellstand in Kundensprache, Vermerke, kontakt@ nur Datum, inter
   assert.ok(z.some(x => /#1001 .*storniert/.test(x)));
   assert.ok(z.includes('Aus dem Hauptpostfach wurde am 21.12.2026 schon geantwortet; was dort stand, ist nicht bekannt.'));
   assert.doesNotMatch(z.join('\n'), /Interner|nachfassen|Betreff/);
-  assert.deepEqual(vermerke(kunde), ['Vermerk vom 22.12.2026: Kundin will Termin nach dem 10.01.']);
-  assert.deepEqual(kundenAngaben({ betreff: 'Frage', neu: 'Hallo', am: '2026-12-22T08:00:00Z' }), [[ART.vermerk, 'Mail des Kunden vom 22.12.2026'], [ART.kunde, 'Der Kunde schreibt: Frage Hallo']]);
+  assert.deepEqual(kundenAngaben({ betreff: 'Frage', neu: 'Hallo', am: '2026-12-22T08:00:00Z' }), [[ART.eingang, 'Mail des Kunden vom 22.12.2026'], [ART.kunde, 'Der Kunde schreibt: Frage Hallo']]);
   const f = faktenFuer({ kunde, mail: { betreff: 'Muster', neu: 'Muster bitte' }, anliegen: 'Muster', heute: '2026-12-23', privat });
   assert.ok(f.some(x => x.art === ART.firma && /Musterstraße 1/.test(x.text)), 'Wissen des Ladens');
   assert.ok(f.some(x => x.art === ART.firma && /^Auskunft im Shop – /.test(x.text)), 'Auskunft aus dem Shop passend zum Anliegen');

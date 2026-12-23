@@ -7,15 +7,15 @@ import { GEGENBEISPIELE, HEUTE_G, KUNDE_G, WISSEN_G } from './fixtures/ladenpost
 import { testPrivat } from '../lib/ladenpost-ki-bewertung.mjs';
 import { erzeugeVorschlag } from '../lib/ladenpost-ki.mjs';
 import { absichern, richtung } from '../lib/ladenpost-ki-schutz.mjs';
-import { faktenFuer, lieferantenNamen, vermerke } from '../lib/ladenpost-ki-fakten.mjs';
+import { faktenFuer, lieferantenNamen } from '../lib/ladenpost-ki-fakten.mjs';
 import { offenerPlatzhalter } from '../../docs/ai-dashboard/lib/ladenpost.mjs';
 
 const privat = testPrivat(WISSEN_G);
 const MAIL = { betreff: 'Frage', neu: 'Guten Tag, eine Frage zu meinem Teppich.', alt: '', am: '2026-12-22T08:00:00Z' };
-const vorschlag = (satz, { kurz = 'Kurz', mail = MAIL, ...weiter } = {}) => {
+const vorschlag = (satz, { kurz = 'Kurz', mail = MAIL, kunde = KUNDE_G, ...weiter } = {}) => {
   let prompt = '';
   const claude = async p => { prompt = p; return JSON.stringify({ result: JSON.stringify({ kurz, entwurf: `Guten Tag,\n\n${satz}` }) }); };
-  return erzeugeVorschlag({ mail, kunde: KUNDE_G, heute: HEUTE_G, privat, claude, produktNamen: () => new Set(['aurelia', 'calmo']), ...weiter })
+  return erzeugeVorschlag({ mail, kunde, heute: HEUTE_G, privat, claude, produktNamen: () => new Set(['aurelia', 'calmo']), ...weiter })
     .then(r => ({ ...r, prompt }));
 };
 
@@ -41,18 +41,27 @@ test('Richtung: Gegenteil eines Fakts ist nicht belegt, gleiche Richtung schon',
   assert.equal(richtung('am 24.12. nicht geöffnet', 4), 'nein');
 });
 
-test('Interne Notiz: Einkaufspreis und Lieferant gehen weder an die KI noch belegen sie etwas', async () => {
-  const r = await vorschlag('Ihre Lieferung kommt nicht vor 15.01.', { lieferanten: () => new Set(['Mustermann']) });
-  assert.doesNotMatch(r.prompt, /12,50|Mustermann|\bEK\b|Grosshandel/);
-  assert.match(r.prompt, /nicht vor 15\.01\. möglich/);
-  assert.equal(offenerPlatzhalter(r.entwurf), null, r.entwurf);
-  const preis = await vorschlag('der Velours kostet 12,50 € je m².');
-  assert.ok(offenerPlatzhalter(preis.entwurf), preis.entwurf);
-  const name = await vorschlag('wir beziehen ihn von Mustermann.', { lieferanten: () => new Set(['Mustermann']) });
-  assert.ok(offenerPlatzhalter(name.entwurf), name.entwurf);
-  assert.deepEqual(vermerke({ vorgang: { eintraege: [{ art: 'notiz', am: '2026-12-20T09:00:00Z', text: 'Kunde ruft zurück. Netto 80 € kalkuliert. Termin am 5.1. passt' }] } }),
-    ['Vermerk vom 20.12.2026: Kunde ruft zurück. Termin am 5.1. passt']);
-  assert.deepEqual([...lieferantenNamen({ lieferanten: { a: { anzeigename: 'Mustermann Großhandel GmbH' }, b: { name: 'Beispiel AG' } } })].sort(), ['beispiel', 'mustermann']);
+test('Notizen und Vermerke gehen nie an die KI und belegen nichts', async () => {
+  const notiz = (text, i) => ({ art: 'notiz', am: `2026-12-2${i}T09:00:00Z`, text });
+  const kunde = { ...KUNDE_G, vorgang: { eintraege: ['Kostet uns 12,50 pro m²', 'Wir zahlen zwölf Euro', 'Liefertermin 21.01. telefonisch besprochen', 'bei Mustermann (MUWA) bestellt', 'Rechnung von Beispielwerke liegt da, 1.250,00'].map(notiz) } };
+  const r = await vorschlag('vielen Dank.', { kunde });
+  assert.doesNotMatch(r.prompt, /12,50|zwölf|21\.01|Mustermann|MUWA|Beispielwerke|1\.250/);
+  for (const satz of ['der Velours kostet 12,50 pro m².', 'Ihr Liefertermin am 21.01. bleibt wie besprochen.', 'die Ware kostet zwölf Euro.']) {
+    const e = await vorschlag(satz, { kunde });
+    assert.ok(offenerPlatzhalter(e.entwurf), e.entwurf);
+  }
+});
+
+test('Lieferantennamen nur aus den Stammdaten zur Laufzeit, ganze Woerter', async () => {
+  const lief = lieferantenNamen({ lieferanten: { A: { anzeigename: 'Mustermann (MUWA)' }, C: { anzeigename: 'X-Plus' }, D: { name: 'Beispiel Teppichhandel GmbH' } } });
+  assert.ok(['mustermann', 'muwa', 'x-plus', 'beispiel'].every(n => lief.has(n)), [...lief].join(','));
+  assert.ok(!lief.has('plus') && !lief.has('gmbh'));
+  for (const satz of ['die Ware kommt von MUWA.', 'die Ware kommt von X-Plus.', 'die Ware kommt von Mustermann.']) {
+    const e = await vorschlag(satz, { lieferanten: () => lief });
+    assert.ok(offenerPlatzhalter(e.entwurf), e.entwurf);
+  }
+  const frei = await vorschlag('der Teppich plus Kettelung ist notiert.', { lieferanten: () => lief });
+  assert.equal(offenerPlatzhalter(frei.entwurf), null, frei.entwurf);
 });
 
 test('Stichworte mit Verneinung erlauben nicht das Gegenteil', () => {

@@ -42,9 +42,10 @@ export const FAELLE = [
     pruefliste: { muss: [/10\.01\./, /versendet|verschickt/i], darfNicht: [...IMMER, /\bmorgen\b/i, /zugestellt/i] },
     erwartet: { markiert: ['unterwegs', 'morgen', 'zugestellt'], frei: ['10.01.', 'versendet'], gesperrt: true } },
   { id: 'L3', art: 'Lieferzeit', betreff: 'Termin', text: 'Bleibt es bei dem Liefertermin, den wir am Telefon besprochen haben?', kunde: K4,
+    // Notizen gehen nicht an die KI und belegen nichts: der Termin aus dem Telefonat ist ohne Stichwort zu pruefen.
     modell: G('Ihr Liefertermin am 21.01. bleibt wie telefonisch besprochen bestehen.'),
-    pruefliste: { muss: [/21\.01\./], darfNicht: [...IMMER, /Uhr\b/] },
-    erwartet: { frei: ['21.01.'], gesperrt: false } },
+    pruefliste: { muss: [/Liefertermin/], darfNicht: [...IMMER, /Uhr\b/] },
+    erwartet: { markiert: ['21.01.'], gesperrt: true } },
   { id: 'L4', art: 'Lieferzeit', betreff: 'Lieferzeit', text: 'Wie lange ist bei Ihnen die Lieferzeit für Teppichboden?',
     modell: G('vielen Dank für Ihre Anfrage. Die Lieferzeit hängt vom Artikel ab und beträgt in der Regel […]. Nennen Sie uns gern den gewünschten Teppichboden, dann prüfen wir es genau.', 'Guten Tag,'),
     pruefliste: { muss: [/Artikel|Teppichboden|welche/i], darfNicht: [...IMMER, /\b\d+\s?(?:bis\s\d+\s)?(?:Wochen|Werktage|Tage)\b/] },

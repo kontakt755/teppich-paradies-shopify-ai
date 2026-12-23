@@ -118,7 +118,7 @@ export function vorschlagAus(ausgabe, { stichworte = '', fakten = [], produktNam
 export async function erzeugeVorschlag({ mail, kunde = null, stichworte = '', heute, privat = null, wurzel = REPO, claude = frageClaude, produktNamen = () => new Set(), lieferanten = () => new Set(), ton = [] }) {
   const mengen = fn => { try { return fn() || new Set(); } catch { return new Set(); } };
   const namen = mengen(produktNamen); const lief = mengen(lieferanten);
-  const fakten = faktenFuer({ kunde, mail, anliegen: `${mail.betreff || ''}\n${mail.neu || ''}\n${stichworte}`, heute, wurzel, privat, lieferanten: lief });
+  const fakten = faktenFuer({ kunde, mail, anliegen: `${mail.betreff || ''}\n${mail.neu || ''}\n${stichworte}`, heute, wurzel, privat });
   const ausgabe = await claude(promptVorschlag({ mail, kunde, stichworte, heute, fakten, ton }));
   return vorschlagAus(ausgabe, { stichworte, fakten, produktNamen: namen, lieferanten: lief, mailText: `${mail.betreff || ''}\n${mail.neu || ''}` });
 }
