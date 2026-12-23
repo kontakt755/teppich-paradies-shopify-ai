@@ -121,7 +121,7 @@ test('Entprellung: ein Fehllauf allein meldet nichts, zwei hintereinander schon,
   const zwei = sammeln({ ...ruhigeQuellen(), dienste: dienste(false) }, null, stunde(1), eins.dienstZustand);
   assert.deepEqual(dienstBefunde(zwei).map(b => [b.key, b.sofort]), [['dienst:gel-diesel', false]], 'zwei Fehlläufe hintereinander: gestört, aber nicht sofort');
   const lang = sammeln({ ...ruhigeQuellen(), dienste: dienste(false) }, null, stunde(3), eins.dienstZustand);
-  assert.deepEqual(dienstBefunde(lang).map(b => [b.key, b.sofort]), [['dienst:gel-diesel:sofort', false]], 'über 3 Std.: mit Dauer, aber nie SOFORT');
+  assert.deepEqual(dienstBefunde(lang).map(b => [b.key, b.sofort]), [['dienst:gel-diesel:lange', false]], 'über 3 Std.: mit Dauer, aber nie SOFORT');
   assert.match(dienstBefunde(lang)[0].text, /seit 3 Std\. gestört/);
   // Flattern ok <-> abgelehnt: der Zähler beginnt nach jedem Erfolg von vorn.
   const gut = sammeln({ ...ruhigeQuellen(), dienste: dienste(true) }, null, stunde(1), eins.dienstZustand);
@@ -279,7 +279,7 @@ test('Sofort: nur Frist unter 24 Std.; Dienste, Zugang, Muster, Einkauf, Freigab
     ausschreibungen: () => [{ nummer: 'F-bbbbbb', tage: 2 }, { nummer: 'F-cccccc', tage: 0 }],
   }, { am: vorMin(24 * 60) }, JETZT, { 'gel-diesel': { seit: vorMin(4 * 60), laeufe: 5, zeit: null } });
   const sofort = Object.fromEntries(befunde.map(b => [b.key, b.sofort]));
-  assert.equal(sofort['dienst:gel-diesel:sofort'], false, 'Dienststörung: nie sofort');
+  assert.equal(sofort['dienst:gel-diesel:lange'], false, 'Dienststörung: nie sofort');
   assert.equal(sofort['stumm:lieferbelege'], false);
   assert.deepEqual(befunde.filter(b => b.technik).map(b => b.key).filter(k => /^(zugang|frist|einkauf|freigaben)/.test(k)), [], 'was der Inhaber tun muss, ist keine Technik');
   assert.equal(sofort['frist:F-cccccc:sofort'], true, 'Frist heute');

@@ -1031,6 +1031,14 @@ bestellt nichts, ändert nichts in Shopify, Lexware oder Gmail.
   ein Anlass, sondern eine Zeile im Tagesbericht; gestört gilt ein Dienst erst nach zwei Fehlläufen
   (`sekretaer/dienst-zustand.json`). Steht der ganze Mac, meldet das der externe Herzschlag. Schlüssel sind stabil
   (`zuletzt.json`: `gesehen`, `zeilen`, `slots`, `bestellungenSeit`).
+- **Technik-Alarm (seit 23.12.2026, `lib/technik-alarm.mjs`):** eigener Weg neben dem Bericht, im selben stündlichen
+  Lauf. Bleibt ein wichtiger Dienst (`WICHTIGE_DIENSTE`: Sync, Sicherung, Sicherung außer Haus, Postfach-Dienste,
+  Musterautomatik „steht“, Sendungswächter) länger als 3 Stunden gestört oder stumm, geht **eine**
+  Meldung hinaus, beim Ende eine Entwarnung. Nur an Ladentagen (`ladentage.mjs`) 8–19 Uhr, sonst gesammelt zum
+  nächsten Morgen. Empfänger in `$TP_PRIVAT_DIR/sekretaer/technik-alarm.json`, ein Wert genügt:
+  `{"empfaenger":"mac"}` (Voreinstellung, Datei fehlt: Mac-Mitteilung für den Benutzer am Mac), `"inhaber"` (Telegram
+  in den Chat des Inhabers), `"telegram"` mit `"chatId"` (anderer Chat über denselben Bot), `"aus"`. Zustand:
+  `sekretaer/technik-alarm-zustand.json`. `--trocken` zeigt, was ginge.
 - **Ton oder leise (seit 16.12.2026):** `sendeTelegram({ …, leise: true })` stellt ohne Ton zu. Leise: Posteingang-Liste
   und -Quittung, Notizbuch-Liste, GEL-Meldungen, Sendungswächter, Neuerungen, Wochenende. Mit Ton: Bericht, SOFORT,
   WhatsApp-Hinweise, Zahlungsfreigabe, Erinnerungen, Antworten auf Fragen. Neue Absender: im Zweifel leise.

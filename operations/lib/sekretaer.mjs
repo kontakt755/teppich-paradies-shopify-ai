@@ -46,7 +46,11 @@ export const FRIST_MELDEN_TAGE = 3;
 export const FRIST_SOFORT_TAGE = 0;
 /** Ein Dienst gilt erst nach zwei Fehllaeufen hintereinander als gestoert (Entprellung gegen Flattern)... */
 export const DIENST_ENTPRELLUNG_LAEUFE = 2;
-/** ...und steht mit Dauer im Bericht, wenn er laenger als so viele Stunden gestoert ist. Nie SOFORT (16.12.2026). */
+/**
+ * ...und steht mit Dauer im Bericht, wenn er laenger als so viele Stunden gestoert ist. Nie SOFORT an den Inhaber
+ * (16.12.2026); der Schluessel heisst deshalb `dienst:<id>:lange` (bis 23.12.2026 irrefuehrend `:sofort`). Den
+ * schnellen Weg fuer die Technik geht der Technik-Alarm (operations/lib/technik-alarm.mjs) an seinen eigenen Empfaenger.
+ */
 export const DIENST_SOFORT_STUNDEN = 3;
 export const TELEGRAM_MAX_ZEICHEN = 4000;
 export const TELEGRAM_ZEITLIMIT_MS = 20_000;
@@ -160,7 +164,7 @@ export function bewerte(sammlung, { jetzt = new Date(), zuletzt = null, dienstZu
       const seit = vorher?.seit && Number.isFinite(Date.parse(vorher.seit)) ? vorher.seit : jetzt.toISOString();
       neuerDienstZustand[r.id] = { seit, laeufe, zeit: r.zeit || null };
       const std = (jetzt.getTime() - Date.parse(seit)) / 3_600_000;
-      if (std >= DIENST_SOFORT_STUNDEN) add(`dienst:${r.id}:sofort`, `Dienst seit ${Math.floor(std)} Std. gestört: ${r.titel}${art}`);
+      if (std >= DIENST_SOFORT_STUNDEN) add(`dienst:${r.id}:lange`, `Dienst seit ${Math.floor(std)} Std. gestört: ${r.titel}${art}`);
       else if (laeufe >= DIENST_ENTPRELLUNG_LAEUFE) add(`dienst:${r.id}`, `Dienst gestört: ${r.titel}${art}`);
     } else if (r.stumm) {
       const std = r.stummSeit ? Math.max(1, Math.round((jetzt.getTime() - Date.parse(r.stummSeit)) / 3_600_000)) : null;

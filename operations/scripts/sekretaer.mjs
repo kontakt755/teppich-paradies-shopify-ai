@@ -19,8 +19,9 @@ import { privatDir, schreibStatus, berlinZeit } from '../lib/routinen.mjs';
 import { mitteilung } from '../lib/mac-mitteilung.mjs';
 import {
   sammle, sammleAbschnitte, meldeGezeigt, bewerte, entscheide, baueBericht, teile, leseZuletzt, schreibeZuletzt, leseDienstZustand,
-  schreibeDienstZustand, leseTelegram, sendeTelegram, ohneToken, berichtPfad, sekretaerDir,
+  schreibeDienstZustand, leseTelegram, sendeTelegram, ohneToken, berichtPfad, sekretaerDir, schreibeDatei,
 } from '../lib/sekretaer.mjs';
+import { technikAlarm, alarmText, leseAlarmKonfig, leseAlarmZustand, alarmZustandPfad } from '../lib/technik-alarm.mjs';
 
 /** Ersatzweg: Mac-Mitteilung (nur die Kopfzeile) und private Datei mit dem ganzen Bericht. */
 function ablegen({ privat, jetzt, text, melde }) {
@@ -31,6 +32,40 @@ function ablegen({ privat, jetzt, text, melde }) {
   fs.chmodSync(datei, 0o600);
   melde('Sekretär-Bericht', `${text.split('\n')[0]} – Bericht: sekretaer/${path.basename(datei)}`);
   return datei;
+}
+
+/**
+ * Technik-Alarm (operations/lib/technik-alarm.mjs): eigener Weg neben dem Bericht, fuer den, der die Technik betreut.
+ * Fehler hier stoppen den Bericht nie. Der Zustand wird nur nach erfolgreichem Senden als "gemeldet" fortgeschrieben,
+ * sonst versucht es der naechste Lauf noch einmal. `--trocken` zeigt nur, was ginge.
+ */
+export async function technikAlarmLauf({ privat, jetzt, dienste, trocken, melde, holen, aus, fehler, telegramDateien = {} }) {
+  const konfig = leseAlarmKonfig(privat);
+  if (konfig.hinweis) fehler(`Technik-Alarm: ${konfig.hinweis} – Voreinstellung (${konfig.empfaenger}) gilt.`);
+  if (konfig.empfaenger === 'aus' || !Array.isArray(dienste)) return 'aus';
+  const ergebnis = technikAlarm({ dienste, zustand: leseAlarmZustand(privat), jetzt });
+  const speichere = z => schreibeDatei(alarmZustandPfad(privat), `${JSON.stringify(z, null, 2)}\n`);
+  if (trocken) {
+    if (ergebnis.senden) aus(`Technik-Alarm würde an ${konfig.empfaenger} gehen:\n${alarmText(ergebnis.zeilen, jetzt)}`);
+    return ergebnis.senden ? 'trocken' : 'nichts';
+  }
+  if (!ergebnis.senden) { speichere(ergebnis.zustand); return 'nichts'; }
+  const text = alarmText(ergebnis.zeilen, jetzt);
+  try {
+    if (konfig.empfaenger === 'mac') melde('Technik-Alarm', ergebnis.zeilen.map(z => z.replace(/^- /, '')).join('; '));
+    else {
+      const tg = leseTelegram(privat, telegramDateien);
+      if (!tg.ok) throw new Error(tg.grund);
+      await sendeTelegram({ token: tg.token, chatId: konfig.empfaenger === 'telegram' ? konfig.chatId : tg.chatId, text }, { holen });
+    }
+  } catch (e) {
+    speichere(ergebnis.zustand);
+    fehler(`${jetzt.toISOString()} Technik-Alarm: Senden fehlgeschlagen – ${String(e?.message || e).slice(0, 160)}`);
+    return 'fehler';
+  }
+  speichere(ergebnis.nachSenden);
+  aus(`${jetzt.toISOString()} Technik-Alarm an ${konfig.empfaenger}: ${ergebnis.zeilen.length} Zeile(n).`);
+  return 'gesendet';
 }
 
 export async function main(argv = process.argv.slice(2), deps = {}) {
@@ -61,6 +96,9 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const { befunde, neueBestellungen, bezahlteBestellungen, belegZeile, dienstZustand } = bewerte(sammlung, { jetzt, zuletzt, dienstZustand: leseDienstZustand(privat) });
   // Entprellung der Dienste: der Stand wird bei jedem Lauf fortgeschrieben, nicht nur beim Senden.
   if (!trocken) schreibeDienstZustand(privat, dienstZustand);
+  try {
+    await technikAlarmLauf({ privat, jetzt, dienste: sammlung.dienste?.daten, trocken, melde, holen: deps.holen || globalThis.fetch, aus, fehler, telegramDateien: deps.telegramDateien || {} });
+  } catch (e) { fehler(`Technik-Alarm übersprungen – ${String(e?.message || e).slice(0, 120)}`); }
   const entscheidung = entscheide({ jetzt, zuletzt, befunde, abschnitte, erzwingen });
   const telegram = leseTelegram(privat, deps.telegramDateien || {});
   const link = telegram.ok ? telegram.link : null;
