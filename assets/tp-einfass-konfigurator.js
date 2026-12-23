@@ -537,6 +537,50 @@
       if (inLaenge) inLaenge.value = String(offen.l);
       return true;
     }
+    // Nach Browser-Zurueck kennt die Adresse nur die Liste (?masse=), nicht, was schon
+    // im Warenkorb liegt - sonst kam ein gekauftes Mass wieder als naechstes dran
+    // (Doppelkauf). Darum mit /cart.js abgleichen: Hauptzeilen dieses Teppichs (auch die
+    // Festpreis-Zeile, deren Angaben mit _ beginnen) mit genau diesem Mass gelten als
+    // erledigt. Fehlt der Warenkorb oder passt nichts eindeutig, bleibt alles wie bisher.
+    function korbMasse(korb) {
+      var da = {};
+      ((korb && korb.items) || []).forEach(function (z) {
+        var p = (z && z.properties) || {};
+        var masse = p['Maße'] || p['_Maße'];
+        var zs = String(p._Zuschnitt || '');
+        var eigen = String(z.product_id) === String(d.produkt_id) || (!!d.produkt && zs.indexOf(d.produkt + ' · ') === 0);
+        // Pauschale und Servicezeilen ("Zu Teppich") sind kein eigener Teppich.
+        if (!eigen || p['Zu Teppich'] || p['_Zu Teppich'] || typeof masse !== 'string') return;
+        var m = /^(\d{2,4}) × (\d{2,4}) cm$/.exec(masse);
+        if (m) da[Number(m[1]) + 'x' + Number(m[2])] = true;
+      });
+      return da;
+    }
+    function eigeneMasseAbgleichen() {
+      if (eigeneMasse.length < 2 || typeof window.fetch !== 'function') return;
+      window.fetch('/cart.js', { headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (korb) {
+          if (!korb || !Array.isArray(korb.items)) return;
+          var da = korbMasse(korb);
+          var neu = false;
+          eigeneMasse.forEach(function (m) { if (!m.fertig && da[m.w + 'x' + m.l]) { m.fertig = true; neu = true; } });
+          if (!neu) return;
+          // Steht im Feld noch das schon gekaufte Mass aus der Adresse (Kunde hat nichts
+          // getippt), kommt das naechste offene hinein - wie nach einem Kauf.
+          var jetzt = eingetragenesMass();
+          var offen = eigeneMasse.filter(function (x) { return !x.fertig; })[0];
+          if (offen && jetzt && da[jetzt.w + 'x' + jetzt.l] && !massEingegeben && !inFlight && M.eingabe(form()) === 'seiten') {
+            vorbelegungEnde(false);
+            inBreite.value = String(offen.w);
+            if (inLaenge) inLaenge.value = String(offen.l);
+          }
+          groessenForm = null;
+          rechnen();
+        })
+        // Warenkorb nicht lesbar: kein Haken, alles bleibt wie ohne Abgleich.
+        .catch(function () { return null; });
+    }
     // Die eigene Kachel ist schon gewaehlt: ihr Link traegt die Variante vom
     // Seitenaufruf und wuerde Farbe und Mass zuruecksetzen.
     root.querySelectorAll('.tp-ek__kante.is-aktiv').forEach(function (a) {
@@ -2109,6 +2153,9 @@
     // Erst nach dem ersten Lauf: Variante, Grenzen und Anfrage-Formen stehen dann fest.
     vorbelegen();
     if (vorbelegt) rechnen();
+    // Mehrere Masse: erledigte aus dem Warenkorb abhaken (Neuladen und Zurueck-Speicher).
+    eigeneMasseAbgleichen();
+    window.addEventListener('pageshow', function (e) { if (e.persisted) eigeneMasseAbgleichen(); });
 
     // Nach dem Wechsel per Kantenkachel (#tp-ek-kanten) dort weitermachen, wo der
     // Kunde war - das Theme springt beim Laden sonst an den Seitenanfang.
