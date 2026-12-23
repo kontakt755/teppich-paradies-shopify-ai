@@ -29,6 +29,15 @@ import { schreibeAngebote } from './lexware-angebote.mjs';
 import { agSchluessel, TERMIN_KEIN_AUFTRAG } from '../../docs/ai-dashboard/lib/angebote-nachfassen.mjs';
 import { FREEMAIL } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
 
+/**
+ * Mailanbieter fuer Privatleute: dieselbe Domain heisst dort nie "dieselbe Firma". Eigene Liste (die in
+ * lieferbelege.mjs steuert auch Lieferantenregeln und bleibt unveraendert), ergaenzt um weitere Anbieter.
+ */
+export const PRIVATMAIL = new Set([...FREEMAIL,
+  'gmx.ch', 'gmx.com', 'gmx.eu', 'live.com', 'live.at', 'outlook.at', 'hotmail.at', 'msn.com', 'yahoo.at', 'ymail.com', 'rocketmail.com',
+  'vodafone.de', 'kabelmail.de', 'unitybox.de', 'arcor.de', 'proton.me', 'protonmail.com', 'pm.me', 'mailbox.org', 'posteo.net',
+  'aol.de', 'mac.com', 'web.at', 'email.de', 't-online.at', 'magenta.de', '1und1.de', 'kabelbw.de', 'ewe.net', 'versanet.de', 'gmail.de']);
+
 const TAG_MS = 86_400_000;
 /** So weit zurueck werden Mails gelesen: das aelteste noch offene Angebot war am 23.12.2026 rund 4 Monate alt. */
 export const ABGLEICH_TAGE = 150;
@@ -65,7 +74,7 @@ export function mailStand({ angebote = [], kontakte = {}, eingang = [], ausgang 
     if (lieferant.has(domain(adr))) return false;
     const bekannt = kundenAdressen(a);
     if (!bekannt.length) return true;
-    return bekannt.includes(adr) || (!FREEMAIL.includes(domain(adr)) && bekannt.some(b => domain(b) === domain(adr)));
+    return bekannt.includes(adr) || (!PRIVATMAIL.has(domain(adr)) && bekannt.some(b => domain(b) === domain(adr)));
   };
   const jeNummer = new Map();
   const jeAdresse = new Map();

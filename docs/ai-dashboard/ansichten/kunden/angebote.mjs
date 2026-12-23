@@ -12,7 +12,7 @@ import { istNurLesend } from '../../kern/sitzung.mjs';
 import { angebotAdminLink, angebotNachricht, angebotVollstaendig, whatsappLink } from '../../lib/angebot-nachricht.mjs';
 import { kunden } from './gemeinsam.mjs';
 import { lexwareKennzahlen, LEXWARE_SORTIERUNG } from '../../lib/lexware-kennzahlen.mjs';
-import { ABSAGE_GRUENDE, CHANCE_LABEL, NACHFASS_KNOEPFE, NACHFASS_LABEL, geaenderteFelder, heuteAnrufen, mailStandAlt, nachfassFaelligZahl, nachfassMailLink, telefonLink, vorgangReihe } from '../../lib/angebote-nachfassen.mjs';
+import { ABSAGE_GRUENDE, CHANCE_LABEL, NACHFASS_KNOEPFE, NACHFASS_LABEL, geaenderteFelder, heuteAnrufen, mailStandAlt, wartetText, nachfassFaelligZahl, nachfassMailLink, telefonLink, vorgangReihe } from '../../lib/angebote-nachfassen.mjs';
 
 export function ensureKundenAngebote() {
   if (kunden.angebote || kunden.loadingAngebote) return;
@@ -46,7 +46,6 @@ export function lexwareFaelligAnzahl() {
 
 const tageKurz = n => `${n} ${n === 1 ? 'Tag' : 'Tagen'}`;
 const tagDe = d => (/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || '')) || []).slice(1).reverse().join('.');
-const tagDeAusIso = iso => (iso ? new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) : '');
 
 function vermerkText(v) {
   const teile = [];
@@ -66,9 +65,7 @@ function vermerkText(v) {
  */
 function warumText(v) {
   if (v.stufe === 'wartet_auf_uns') {
-    const wo = v.kundeQuelle === 'verkauf@' ? ' (Postfach verkauf@)' : v.kundeQuelle ? ` (${esc(v.kundeQuelle)})` : '';
-    const hinweis = v.hinweis ? ` Hinweis: ${esc(v.hinweis)}.` : '';
-    return `<div class="nachfass-warum crit">Kunde hat am ${esc(tagDeAusIso(v.kundeAm))} geschrieben${wo} – seitdem kam nichts von uns. Bitte antworten.${hinweis}</div>`;
+    return `<div class="nachfass-warum crit">${esc(wartetText(v, { inhaber: state.session?.benutzer?.rolle === 'inhaber' }))}</div>`;
   }
   if (v.stufe === 'faellig' && v.wiedervorlage) return `<div class="nachfass-warum">Wiedervorlage seit ${esc(tagDe(v.wiedervorlage))}.</div>`;
   if (v.stufe === 'faellig') return `<div class="nachfass-warum">${v.alterTage >= 14 && v.status === 'angerufen' ? 'Zweites Nachfassen ist dran.' : `Seit ${esc(tageKurz(v.alterTage))} keine Rückmeldung.`}</div>`;

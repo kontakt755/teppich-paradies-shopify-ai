@@ -482,3 +482,52 @@ test('P3: faellt ein Postfach aus, zeigt die Ansicht "Stand von"; fuer den Laden
   assert.equal(mailStandAlt(ben), null, 'Laden: verkauf@ ist frisch, kein Hinweis auf kontakt@');
   assert.deepEqual(ben.fehler, []);
 });
+
+// --- Zweite Pruefung vom 23.12. --------------------------------------------------------------
+
+test('R2-1: Laden liest "bitte pruefen, ob schon geantwortet wurde", der Inhaber die genaue Aussage', async () => {
+  const { wartetText } = await import('../lib/angebote-nachfassen.mjs');
+  assert.equal(typeof wartetText, 'function');
+  const v = { kundeAm: '2026-12-22T09:00:00Z', kundeQuelle: 'kontakt@' };
+  const laden = wartetText({ ...v, kundeQuelle: null });
+  assert.match(laden, /aus verkauf@ keine Antwort/);
+  assert.match(laden, /prüfen, ob schon jemand geantwortet hat/);
+  assert.doesNotMatch(laden, /Bitte antworten|kontakt@|nichts von uns/);
+  assert.equal(wartetText(v, { inhaber: true }), 'Kunde hat am 22.12. geschrieben (kontakt@) – seitdem kam nichts von uns. Bitte antworten.');
+});
+
+test('R2-2: Absage und neues Angebot am selben Tag - das neue ist sichtbar; "vorher anrufen" im Montagetermin ist ein Auftrag', () => {
+  const heute = isoVor(0);
+  const alt = z('55', 'kp5', 0, 2400, { nummer: 'AG9055', vermerk: { orderId: '55', status: 'abgesagt', absagegrund: 'preis', aktualisiertAm: heute, abgesagtAm: heute } });
+  const neu = z('56', 'kp5', 0, 1900, { nummer: 'AG9056' });
+  const [v] = nachfassVorgaenge([alt, neu], JETZT);
+  assert.notEqual(v.stufe, 'abgeschlossen', 'neues Angebot vom selben Tag mit hoeherer Nummer bleibt sichtbar');
+  assert.equal(nachfassVorgaenge([alt], JETZT)[0].stufe, 'abgeschlossen', 'ohne neues Angebot bleibt die Absage');
+  const angebote = [{ id: 'c2', nummer: 'AG982', datum: tageVor(20) }];
+  assert.deepEqual(kalenderStand(angebote, [{ start: '2027-01-04', summary: 'AG982 Teppich verlegen, bitte vorher anrufen' }]), { c2: '2027-01-04' });
+  assert.deepEqual(kalenderStand(angebote, [{ start: '2027-01-04', summary: 'Anruf AG982' }]), {});
+});
+
+test('R2-3: Privat-Mailanbieter gelten nie als gleiche Firmendomain', () => {
+  const angebote = [{ id: 'f1', nummer: 'AG991', datum: tageVor(20), kontaktId: 'kf' }];
+  for (const dom of ['vodafone.de', 'kabelmail.de', 'proton.me', 'ymail.com', 't-online.de', 'web.de', 'gmx.net', 'gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.de', 'icloud.com', 'me.com', 'yahoo.de', 'freenet.de', 'arcor.de', 'posteo.de', 'mailbox.org', 'aol.com']) {
+    const s = mailStand({ angebote, kontakte: { kf: { emails: [`kunde@${dom}`] } },
+      eingang: [{ von: `fremder@${dom}`, betreff: 'AW: AG991', am: am(2), postfach: 'verkauf@' }] });
+    assert.equal(s.f1, undefined, dom);
+  }
+  const firma = mailStand({ angebote, kontakte: { kf: { emails: ['chef@baufirma.example'] } },
+    eingang: [{ von: 'buero@baufirma.example', betreff: 'AW: AG991', am: am(2), postfach: 'verkauf@' }] });
+  assert.equal(firma.f1.kundeAm, new Date(am(2)).toISOString(), 'echte Firmendomain zaehlt');
+});
+
+test('R2-4: Angebot mit Termin und neuer Kundenmail ist nach "Gesprochen" wieder ausgeblendet', async () => {
+  const ordner = ablage();
+  fs.writeFileSync(path.join(ordner, 'kontakte.json'), JSON.stringify({ kontakte: { kt: { emails: ['termin@kunde.example'], telefone: [] } } }));
+  const api = createApi({ privatDirPath: PRIVAT_DIR, now: () => JETZT });
+  await api.lexwareAngeboteAbgleich({ deps: deps({ eingangLadenFn: async () => [{ von: 'termin@kunde.example', betreff: 'Frage zu AG963', am: am(1), postfach: 'verkauf@' }] }) });
+  assert.ok(api.lexwareAngebote({ name: 'Ben', rolle: 'mitarbeiter' }).vorgaenge.some(x => x.nummer === 'AG963'));
+  await api.lexwareAngebotSetzen({ id: 't1', status: 'angerufen' }, { name: 'Ben', rolle: 'mitarbeiter' });
+  const d = createApi({ privatDirPath: PRIVAT_DIR, now: () => JETZT }).lexwareAngebote({ name: 'Ben', rolle: 'mitarbeiter' });
+  assert.ok(!d.vorgaenge.some(x => x.nummer === 'AG963'), 'nach dem Gespraech nicht mehr in der Liste');
+  assert.ok(d.ausgeblendet.some(x => x.nummer === 'AG963' && x.grund === 'Termin im Kalender am 04.01.2027'));
+});

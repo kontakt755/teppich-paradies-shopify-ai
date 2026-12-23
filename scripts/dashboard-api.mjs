@@ -128,7 +128,7 @@ import { leseErgebnisse as leseRechnungspruefung, ergebnissePfad as rechnungspru
 import { rechnungsStand, rechnungLadenZeilen } from '../docs/ai-dashboard/lib/rechnungspruefung.mjs';
 import { rueckrufePfad, leseAlle as leseRueckrufe, setzeStatus as setzeRueckrufStatus, RUECKRUF_STATUS, RueckrufFehler } from '../operations/lib/rueckrufe.mjs';
 import { lexwareAngebotePfad, lexwareNachfassPfad, lexwareKontaktePfad, leseKontakte, leseNachfass, setzeNachfassVermerk, schreibeAngebote as schreibeLexwareDatei, NachfassFehler as NachfassVermerkFehler, alterTage, dienstAbgleichAn } from '../operations/lib/lexware-angebote.mjs';
-import { NACHFASS_STATUS, NACHFASS_LABEL, ABSAGE_GRUENDE, nachfassVorgaenge, erledigtGrund, vorgangSchluessel } from '../docs/ai-dashboard/lib/angebote-nachfassen.mjs';
+import { NACHFASS_STATUS, NACHFASS_LABEL, ABSAGE_GRUENDE, KONTAKT_STATUS, nachfassVorgaenge, erledigtGrund, vorgangSchluessel } from '../docs/ai-dashboard/lib/angebote-nachfassen.mjs';
 import { angeboteAbgleichPfad, angeboteAbgleichen, leseAbgleich as leseAngeboteAbgleich } from '../operations/lib/lexware-angebote-abgleich.mjs';
 import { einstellungenPfad as laufzettelEinstellungenPfad } from '../operations/lib/laufzettel.mjs';
 // Namensraum statt benanntem Import: ladenSchriebAn() kommt mit der Ladenpost-Ueberarbeitung; bis dahin fehlt sie.
@@ -6604,13 +6604,20 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           // Woher die Kundenmail kam, sieht nur der Inhaber; fuer Mitarbeiter nur verkauf@ (ihr eigenes Postfach).
           kundeQuelle: m.kundeAm ? (m.kundePostfach || null) : null };
       });
+      // Letzter Kontakt-Vermerk je Kunde ("Gesprochen" ...): danach ist eine fruehere Kundenmail beantwortet.
+      const kontaktJe = new Map();
+      for (const z of zeilen) {
+        const t = Math.max(0, ...KONTAKT_STATUS.map(s => Date.parse(z.vermerk?.[`${s}Am`] || '') || 0));
+        const k = vorgangSchluessel(z);
+        if (t > (kontaktJe.get(k) || 0)) kontaktJe.set(k, t);
+      }
       for (const z of zeilen) {
         const g = erledigtGrund(z, { angenommen: daten.angenommen || [], zeilen });
         if (!g) continue;
         // Schrieb der Kunde nach unserer letzten Mail und nach dem Angebot, bleibt es sichtbar - mit dem Grund als
         // Hinweis (Pruefung 23.12., P2-2: "Kunde hat geschrieben" schlaegt das Ausblenden).
         const kundeMs = Date.parse(z.kundeAm || '') || 0;
-        const wirMs = Math.max(Date.parse(z.wirAm || '') || 0, Date.parse(`${z.datum}T00:00:00`) || 0);
+        const wirMs = Math.max(Date.parse(z.wirAm || '') || 0, Date.parse(`${z.datum}T00:00:00`) || 0, kontaktJe.get(vorgangSchluessel(z)) || 0);
         if (kundeMs > wirMs) z.erledigtHinweis = g.text; else z.ausgeblendet = g;
       }
       const vorgaenge = nachfassVorgaenge(zeilen, jetzt);

@@ -50,7 +50,7 @@ export const ABSAGE_GRUENDE = Object.freeze({
 });
 const ABGESCHLOSSEN = new Set(['kein_interesse', 'erledigt', 'beauftragt', 'abgesagt']);
 /** Diese Vermerke heissen: wir hatten Kontakt mit dem Kunden (ein "nicht erreicht" zaehlt nicht). */
-const KONTAKT_STATUS = ['angerufen', 'meldet_sich', 'beauftragt', 'abgesagt', 'kein_interesse', 'erledigt'];
+export const KONTAKT_STATUS = ['angerufen', 'meldet_sich', 'beauftragt', 'abgesagt', 'kein_interesse', 'erledigt'];
 
 /** Telefonnummer -> Vergleichsschluessel (nur Ziffern, +49/0049 als 0). Unter 6 Ziffern: keiner. */
 export function telefonSchluessel(t) {
@@ -112,7 +112,8 @@ export const VARIANTE_TAGE = 31;
 export const RAHMENKUNDE_AB = 5;
 /** Termine, die noch kein Auftrag sind (Aufmass, Beratung) - die zaehlen fuer "Termin im Kalender" nicht. */
 // Auch Rueckruf, Nachfassen, Anruf, Ausmessen, Absage und Storno sind kein Auftrag (Pruefung 23.12., P2-6).
-export const TERMIN_KEIN_AUFTRAG = /aufma(ß|ss)|besichtig|beratung|bemusterung|r(ü|ue|u)ckruf|nachfass|anruf|ausmess|absage|abgesagt|storn/i;
+// "Anruf" nur als eigenes Wort: "vorher anrufen" steht oft in echten Montageterminen (zweite Pruefung 23.12.).
+export const TERMIN_KEIN_AUFTRAG = /aufma(ß|ss)|besichtig|beratung|bemusterung|r(ü|ue|u)ckruf|nachfass|\banruf\b|ausmess|absage|abgesagt|storn/i;
 
 /**
  * Warum ist dieses offene Angebot eigentlich erledigt? Reihenfolge = Beweiskraft.
@@ -178,7 +179,7 @@ const spaetestes = werte => werte.filter(Boolean).sort((x, y) => (ms(y) ?? 0) - 
  */
 function vermerkeZusammen(liste) {
   const zuletzt = e => Math.max(ms(e.aktualisiertAm) ?? 0, ms(e.geaendertAm) ?? 0);
-  const eintraege = liste.map(z => z.vermerk).filter(Boolean).sort((a, b) => zuletzt(a) - zuletzt(b));
+  const eintraege = liste.filter(z => z.vermerk).map(z => ({ ...z.vermerk, statusZeile: z.id })).sort((a, b) => zuletzt(a) - zuletzt(b));
   if (!eintraege.length) return null;
   const v = {};
   for (const e of eintraege) for (const [k, w] of Object.entries(e)) if (w !== undefined && w !== null) v[k] = w;
@@ -186,7 +187,7 @@ function vermerkeZusammen(liste) {
   v.angerufenAm = spaetestes(eintraege.map(e => e.angerufenAm));
   // Status und sein Zeitpunkt vom juengsten Eintrag, der einen Status traegt.
   const mitStatus = eintraege.filter(e => e.status).sort((a, b) => (ms(a.aktualisiertAm) ?? 0) - (ms(b.aktualisiertAm) ?? 0)).at(-1);
-  if (mitStatus) { v.status = mitStatus.status; v.aktualisiertAm = mitStatus.aktualisiertAm; v.aktualisiertVon = mitStatus.aktualisiertVon; }
+  if (mitStatus) { v.statusZeile = mitStatus.statusZeile; v.status = mitStatus.status; v.aktualisiertAm = mitStatus.aktualisiertAm; v.aktualisiertVon = mitStatus.aktualisiertVon; }
   v.kontaktAm = spaetestes(eintraege.flatMap(e => KONTAKT_STATUS.map(s => e[`${s}Am`])));
   return v;
 }
@@ -218,6 +219,21 @@ export function mailStandAlt(abgleich) {
   return lauf - mail > 30 * 60_000 ? abgleich.mailAm : null;
 }
 
+/**
+ * Satz fuer "Kunde wartet auf uns". Der Inhaber sieht alle Postfaecher und bekommt die genaue Aussage. Der Laden
+ * sieht nur verkauf@ (und belegte kontakt@-Antworten): dort kann der Inhaber schon geantwortet haben, also neutral
+ * "bitte pruefen" statt "bitte antworten" - sonst droht eine doppelte Antwort (zweite Pruefung 23.12., P2).
+ */
+export function wartetText(v, { inhaber = false } = {}) {
+  const tag = v.kundeAm ? new Date(v.kundeAm).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit' }) : '';
+  const hinweis = v.hinweis ? ` Hinweis: ${v.hinweis}.` : '';
+  if (inhaber) {
+    const wo = v.kundeQuelle ? ` (${v.kundeQuelle})` : '';
+    return `Kunde hat am ${tag} geschrieben${wo} – seitdem kam nichts von uns. Bitte antworten.${hinweis}`;
+  }
+  return `Kunde hat am ${tag} geschrieben – seitdem kam aus verkauf@ keine Antwort. Bitte erst prüfen, ob schon jemand geantwortet hat.${hinweis}`;
+}
+
 /** Ein Vorgang = ein Lexware-Kontakt; ohne Kontakt-ID zaehlt der Name. */
 export const vorgangSchluessel = z => (z.kontaktId ? `k:${z.kontaktId}` : `n:${String(z.kunde || z.id).trim().toLowerCase()}`);
 
@@ -243,8 +259,12 @@ export function nachfassVorgaenge(zeilen = [], jetzt = new Date()) {
     const neuestesAngebot = liste.map(z => z.datum).filter(Boolean).sort().at(-1);
     // Ein Abschluss ("Abgesagt", "Beauftragt" ...) gilt nur fuer die Angebote, die es damals gab: ist danach ein
     // neues Angebot fuer denselben Kunden entstanden, ist der Vorgang wieder offen (Pruefung 23.12., P2-1).
-    if (vermerk && ABGESCHLOSSEN.has(vermerk.status) && neuestesAngebot
-      && (ms(`${neuestesAngebot}T00:00:00`) ?? 0) > (ms(vermerk.aktualisiertAm) ?? 0)) {
+    // Am selben Tag entscheidet die hoehere Angebotsnummer (zweite Pruefung 23.12.: Absage und neues Angebot am selben Tag).
+    const abschlussTag = vermerk?.aktualisiertAm && ms(vermerk.aktualisiertAm) !== null ? berlinTag(new Date(ms(vermerk.aktualisiertAm))) : null;
+    const nr = x => Number(String(agSchluessel(x?.nummer) || '').replace(/\D/g, '')) || 0;
+    const abschlussNr = nr(liste.find(z => z.id === vermerk?.statusZeile));
+    const spaeter = z => z.datum > abschlussTag || (z.datum === abschlussTag && z.id !== vermerk?.statusZeile && nr(z) > abschlussNr);
+    if (vermerk && ABGESCHLOSSEN.has(vermerk.status) && abschlussTag && liste.some(spaeter)) {
       vermerk = { ...vermerk, status: 'offen', absagegrund: null };
     }
     // Kunde wartet auf uns: seine juengste Mail ist juenger als alles, was von uns kam - unsere Mails,
