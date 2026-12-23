@@ -11,7 +11,8 @@ import { emptyState, stoerungState } from '../../bausteine/karten.mjs';
 import { istNurLesend } from '../../kern/sitzung.mjs';
 import { angebotAdminLink, angebotNachricht, angebotVollstaendig, whatsappLink } from '../../lib/angebot-nachricht.mjs';
 import { kunden } from './gemeinsam.mjs';
-import { lexwareKennzahlen, sortiereLexware, LEXWARE_SORTIERUNG } from '../../lib/lexware-kennzahlen.mjs';
+import { lexwareKennzahlen, LEXWARE_SORTIERUNG } from '../../lib/lexware-kennzahlen.mjs';
+import { NACHFASS_KNOEPFE, NACHFASS_LABEL, nachfassFaelligZahl, nachfassMailLink, telefonLink } from '../../lib/angebote-nachfassen.mjs';
 
 export function ensureKundenAngebote() {
   if (kunden.angebote || kunden.loadingAngebote) return;
@@ -34,33 +35,61 @@ export function ensureLexwareAngebote() {
   });
 }
 
-/** Zahl am Reiter und auf "Heute": heute faellige Lexware-Angebote (dieselbe Menge wie der Block darunter). */
+/**
+ * Zahl am Reiter und auf "Heute": Kunden, bei denen heute Nachfassen dran ist (dieselbe Menge wie
+ * "Heute anrufen" darunter). Aelter als 60 Tage zaehlt nicht mit - das ist eine eigene Entscheidung.
+ */
 export function lexwareFaelligAnzahl() {
-  return (kunden.lexware?.zeilen || []).filter(z => z.faellig).length;
+  return nachfassFaelligZahl(kunden.lexware)?.faellig || 0;
 }
 
-const NACHFASS_LABEL = { offen: 'Offen', nicht_erreicht: 'Nicht erreicht', angerufen: 'Angerufen', erledigt: 'Erledigt' };
+const tageKurz = n => `${n} ${n === 1 ? 'Tag' : 'Tagen'}`;
 
-function lexwareZeile(z) {
-  const stand = z.status !== 'offen' ? `<span class="small muted">${esc(NACHFASS_LABEL[z.status] || z.status)}${z.aktualisiertVon ? ` von ${esc(z.aktualisiertVon)}` : ''}${z.aktualisiertAm ? `, ${esc(fmtDateTime(z.aktualisiertAm))}` : ''}</span>` : '';
-  const knoepfe = istNurLesend() ? '' : ['nicht_erreicht', 'angerufen', 'erledigt'].map(s => `<button type="button" class="btn btn-sm${z.status === s ? ' btn-primary' : ' btn-ghost'}" data-lexware-nachfass="${esc(z.id)}" data-status="${s}">${esc(NACHFASS_LABEL[s])}</button>`).join('');
-  return `<div class="row">
+function vermerkText(v) {
+  if (v.status === 'offen') return '';
+  const wer = v.vermerkVon ? ` von ${esc(v.vermerkVon)}` : '';
+  const wann = v.vermerkAm ? `, ${esc(fmtDateTime(v.vermerkAm))}` : '';
+  return `<div class="small muted">${esc(NACHFASS_LABEL[v.status] || v.status)}${wer}${wann}</div>`;
+}
+
+/** Eine Zeile je Kunde: wer, wie alt, wie gross, anrufen oder Mail vorbereiten, Vermerk setzen. */
+function nachfassZeile(v) {
+  const tel = telefonLink(v.telefon);
+  const mail = nachfassMailLink(v);
+  const weitere = v.weitere.length ? ` <span class="small muted">+${v.weitere.length} weitere (${esc(v.weitere.join(', '))})</span>` : '';
+  const kontakt = [
+    tel ? `<a class="btn btn-sm" href="${esc(tel)}">Anrufen ${esc(v.telefon)}</a>` : '',
+    mail ? `<a class="btn btn-sm" href="${esc(mail)}" title="Öffnet Ihr Mailprogramm mit fertigem Text. Abschicken tun Sie selbst.">E-Mail vorbereiten</a>` : '',
+    v.url ? `<a class="btn btn-sm btn-ghost" href="${esc(v.url)}" target="_blank" rel="noopener">In Lexware öffnen ↗</a>` : '',
+  ].filter(Boolean).join('');
+  const ohneKontakt = !tel && !mail ? '<div class="small muted">Telefon und E-Mail stehen im Angebot in Lexware.</div>' : '';
+  const knoepfe = istNurLesend() ? '' : NACHFASS_KNOEPFE.map(s => `<button type="button" class="btn btn-sm${v.status === s ? ' btn-primary' : ' btn-ghost'}" data-lexware-nachfass="${esc(v.id)}" data-status="${s}" aria-pressed="${v.status === s}">${esc(NACHFASS_LABEL[s])}</button>`).join('');
+  return `<div class="row nachfass-zeile">
     <div>
-      <div class="t">${esc(z.nummer)} · ${esc(z.kunde || 'ohne Kundennamen')} ${z.faellig ? '<span class="badge gap">nachfassen</span>' : ''}</div>
-      <div class="m">vom ${esc(fmtDate(z.datum))} · seit ${z.alterTage} ${z.alterTage === 1 ? 'Tag' : 'Tagen'} ohne Rückmeldung</div>
-      ${stand ? `<div>${stand}</div>` : ''}
+      <div class="t">${esc(v.kunde || 'ohne Kundennamen')} · ${esc(v.nummer)}${weitere}</div>
+      <div class="m">seit ${esc(tageKurz(v.alterTage))} offen · Angebot vom ${esc(fmtDate(v.datum))} · ${esc(v.groesse)}</div>
+      ${vermerkText(v)}${ohneKontakt}
     </div>
-    <div class="r">
-      <div class="t">${betragText(z.betrag, z.waehrung)}</div>
-      ${z.url ? `<a class="btn btn-sm" href="${esc(z.url)}" target="_blank" rel="noopener" title="Kontakt und Telefonnummer stehen im Angebot">In Lexware öffnen ↗</a>` : ''}
-    </div>
-    ${knoepfe ? `<div class="r" style="grid-column:1 / -1">${knoepfe}</div>` : ''}
+    <div class="r nachfass-kontakt">${kontakt}</div>
+    ${knoepfe ? `<div class="r nachfass-knoepfe">${knoepfe}</div>` : ''}
   </div>`;
 }
 
+const sortiereVorgaenge = (liste, nach) => [...liste].sort(nach === 'betrag'
+  ? (a, b) => b.betrag - a.betrag || b.alterTage - a.alterTage
+  : (a, b) => b.alterTage - a.alterTage || b.betrag - a.betrag);
+
+function gruppe(titel, liste, { offen = false, leer = '' } = {}) {
+  if (!liste.length) return leer ? `<h3 class="nachfass-titel">${esc(titel)}</h3>${emptyState(leer, '')}` : '';
+  const zeilen = `<div class="rows">${liste.map(nachfassZeile).join('')}</div>`;
+  if (offen) return `<h3 class="nachfass-titel">${esc(titel)} <span class="badge gap">${liste.length}</span></h3>${zeilen}`;
+  return `<details class="nachfass-gruppe"><summary>${esc(titel)} (${liste.length})</summary>${zeilen}</details>`;
+}
+
 /**
- * Offene Lexware-Angebote (w-351): ab Tag 5 anrufen, nach einem Anruf ab Tag 12 noch einmal.
- * Angenommene oder abgelehnte Angebote fallen beim naechsten Abruf von selbst heraus.
+ * Offene Lexware-Angebote nachfassen (w-351, Paket Nachfassen 23.12.2026): je Kunde das hoechste
+ * offene Angebot, ab Tag 7 anrufen, ab Tag 14 noch einmal, aelter als 60 Tage gesammelt zum
+ * Entscheiden. Vermerke bleiben im Control Center; in Lexware wird nichts geaendert.
  */
 function lexwareBlock() {
   if (!darfLexware()) return '';
@@ -70,16 +99,17 @@ function lexwareBlock() {
   if (d?.fehler) return stoerungState(d, 'Die Lexware-Angebote');
   if (!d || !d.verfuegbar) return emptyState('Noch keine Lexware-Angebote abgerufen.', d?.hinweis || '');
   const sortierung = state.route.params.get('las') === 'betrag' ? 'betrag' : 'alter';
-  const offen = sortiereLexware(d.zeilen.filter(z => z.status !== 'erledigt'), sortierung);
-  const faellig = offen.filter(z => z.faellig);
-  const rest = offen.filter(z => !z.faellig);
-  const summe = faellig.reduce((s, z) => s + (z.betrag || 0), 0);
+  const vorgaenge = sortiereVorgaenge(d.vorgaenge || [], sortierung);
+  const je = stufe => vorgaenge.filter(v => v.stufe === stufe);
+  const faellig = je('faellig');
   return `
-    <h2 style="margin:0 0 6px">Lexware-Angebote nachfassen</h2>
-    <p class="small muted" style="margin:0 0 10px">Offene Angebote aus Lexware, Stand ${esc(fmtDateTime(d.stand))}. Ab 5 Tagen ohne Rückmeldung anrufen, nach einem Anruf ab Tag 12 noch einmal.${faellig.length ? ` Heute ${faellig.length} dran, zusammen ${geldText({ betrag: summe })}.` : ''}</p>
+    <h2 style="margin:0 0 6px">Angebote nachfassen</h2>
+    <p class="small muted" style="margin:0 0 10px">Hier stehen die offenen Angebote aus Lexware, je Kunde das höchste (Stand ${esc(fmtDateTime(d.stand))}). Ab 7 Tagen ohne Rückmeldung anrufen, ab 14 Tagen noch einmal. Was Sie hier vermerken, ändert in Lexware nichts.</p>
     ${lexwareKennzahlZeile(d, sortierung)}
-    <div class="rows">${faellig.length ? faellig.map(lexwareZeile).join('') : emptyState('Heute ist kein Angebot zum Nachfassen dran.', '')}</div>
-    ${rest.length ? `<details style="margin-top:10px"><summary>${rest.length} weitere offene Angebote (noch nicht dran)</summary><div class="rows">${rest.map(lexwareZeile).join('')}</div></details>` : ''}`;
+    ${gruppe('Heute anrufen', faellig, { offen: true, leer: 'Heute ist bei keinem Kunden Nachfassen dran.' })}
+    ${gruppe('Älter als 60 Tage – entscheiden: anrufen oder abschreiben', je('entscheiden'))}
+    ${gruppe('Wartet oder noch nicht dran', [...je('wartet'), ...je('spaeter')])}
+    ${gruppe('Abgeschlossen (kein Interesse)', je('abgeschlossen'))}`;
 }
 
 const tageText = n => `${n} ${n === 1 ? 'Tag' : 'Tagen'}`;
@@ -92,7 +122,7 @@ function lexwareKennzahlZeile(d, sortierung) {
   const k = lexwareKennzahlen(d);
   if (!k || !k.offen) return '';
   const teile = [
-    `${k.offen} offen, zusammen ${geldText({ betrag: k.summe })}`,
+    `${k.offen} offen${d.vorgaenge?.length ? ` bei ${d.vorgaenge.length} ${d.vorgaenge.length === 1 ? 'Kunde' : 'Kunden'}` : ''}, zusammen ${geldText({ betrag: k.summe })}`,
     k.mittelTage !== null ? `im Schnitt seit ${tageText(k.mittelTage)}` : null,
     k.aeltesteTage !== null ? `ältestes seit ${tageText(k.aeltesteTage)}` : null,
     k.quote !== null ? `Abschlussquote ${k.quote} % (12 Monate: ${k.angenommen} angenommen, ${k.abgelehnt} abgelehnt)` : null,
@@ -111,7 +141,7 @@ async function lexwareNachfassSetzen(id, status) {
     // Faelligkeit rechnet der Server; neu laden statt im Browser nachrechnen.
     kunden.lexware = null;
     ensureLexwareAngebote();
-    toast(`Angebot: ${NACHFASS_LABEL[status]}`);
+    toast(`Vermerkt: ${NACHFASS_LABEL[status]}`);
   } catch (e) { toast(`Fehler: ${e.message}`, 'crit'); }
 }
 

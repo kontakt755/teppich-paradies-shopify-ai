@@ -125,7 +125,10 @@ import { ladenTodos, ladenMailZeilen, gruppiereMails, wareUnterwegs, wareAngekom
 import { leseErgebnisse as leseRechnungspruefung, ergebnissePfad as rechnungspruefungPfad } from '../operations/lib/rechnungspruefung.mjs';
 import { rechnungsStand, rechnungLadenZeilen } from '../docs/ai-dashboard/lib/rechnungspruefung.mjs';
 import { rueckrufePfad, leseAlle as leseRueckrufe, setzeStatus as setzeRueckrufStatus, RUECKRUF_STATUS, RueckrufFehler } from '../operations/lib/rueckrufe.mjs';
-import { lexwareAngebotePfad, lexwareNachfassPfad, nachfassFaellig, alterTage } from '../operations/lib/lexware-angebote.mjs';
+import { lexwareAngebotePfad, lexwareNachfassPfad, lexwareKontaktePfad, leseKontakte, leseNachfass, setzeNachfassVermerk, schreibeAngebote as schreibeLexwareDatei, NachfassFehler as NachfassVermerkFehler, alterTage } from '../operations/lib/lexware-angebote.mjs';
+import { NACHFASS_STATUS, NACHFASS_LABEL, nachfassVorgaenge } from '../docs/ai-dashboard/lib/angebote-nachfassen.mjs';
+import { serviceLexwareAbgleichen, lexwarePruefenJeAnfrage, serviceAbgleichPfad } from '../operations/lib/service-lexware.mjs';
+import { serviceKontaktiertAbgleichen } from '../operations/lib/service-kontaktiert.mjs';
 import { rollenware, paketware, stueck as stueckware, formatDe, UNGEKLAERT as MENGE_UNGEKLAERT } from '../operations/lib/umrechnung.mjs';
 import { ausVariantentitel } from '../operations/lib/resolve.mjs';
 import { ladeEnvLocal, erzeugeProxy, KEIN_ZUGANG, mitHinweis } from '../operations/sync/zugang.mjs';
@@ -3306,8 +3309,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     /** Service-Anfragen (Verlegeservice, Treppe, Aufmass): alle, neueste zuerst. */
     async kundenServiceanfragen() {
       const dir = privatDirPath || privatDir();
+      // "Bitte pruefen" aus dem Lexware-Abgleich: nur der Grund, keine Angebotsnummer (Lexware ist Inhabersache).
+      const pruefen = lexwarePruefenJeAnfrage(dir);
       const eintraege = leseServiceanfragen(serviceanfragenPfad(dir))
-        .slice().sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || (b.id || '').localeCompare(a.id || ''));
+        .slice().sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || (b.id || '').localeCompare(a.id || ''))
+        .map(e => (pruefen[e.id] ? { ...e, lexwarePruefen: pruefen[e.id].grund } : e));
       const abgleich = await serviceLaden.abrufen(eintraege);
       if (!abgleich.verfuegbar) return { verfuegbar: true, eintraege };
       return { verfuegbar: true, eintraege: serviceMitLaden(eintraege, abgleich, abgleich.basis),
@@ -6493,7 +6499,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       return { verfuegbar: true, quelle: file, ...daten, kontodaten };
     },
 
-    /** Offene Lexware-Angebote mit Nachfass-Stand (w-351); faellige zuerst, dann die aeltesten. */
+    /**
+     * Offene Lexware-Angebote mit Nachfass-Stand (w-351). `zeilen` je Angebot (Kennzahlen), `vorgaenge` je Kunde
+     * mit Stufe faellig/entscheiden/wartet/spaeter/abgeschlossen (docs/ai-dashboard/lib/angebote-nachfassen.mjs).
+     * Telefon und E-Mail kommen aus kontakte.json (Lexware-Routine); fehlen sie, bleibt der Link "In Lexware oeffnen".
+     */
     lexwareAngebote() {
       const dir = privatDirPath || privatDir();
       const file = lexwareAngebotePfad(dir);
@@ -6501,33 +6511,67 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (!daten || !Array.isArray(daten.angebote)) {
         return { verfuegbar: false, quelle: file, hinweis: 'Die Lexware-Angebote wurden noch nicht abgerufen. Das macht die Claude-Routine „Lexware-Angebote“ werktags früh.' };
       }
-      const status = leseRueckrufe(lexwareNachfassPfad(dir));
+      const status = leseNachfass(lexwareNachfassPfad(dir));
+      let kontakte = {};
+      try { kontakte = leseKontakte(lexwareKontaktePfad(dir)); } catch { kontakte = {}; }
       const jetzt = now();
       const zeilen = daten.angebote.map(a => {
         const s = status[a.id] || {};
-        return { ...a, alterTage: alterTage(a.datum, jetzt), faellig: nachfassFaellig(a, s, jetzt), status: s.status || 'offen', notiz: s.notiz || null, aktualisiertAm: s.aktualisiertAm || null, aktualisiertVon: s.aktualisiertVon || null };
-      }).sort((x, y) => (y.faellig - x.faellig) || (y.alterTage - x.alterTage));
-      return { verfuegbar: true, stand: daten.stand || null, zeilen, abschluss: daten.abschluss || null };
+        const k = (a.kontaktId && kontakte[a.kontaktId]) || {};
+        const vermerk = s.status ? { status: s.status, aktualisiertAm: s.aktualisiertAm || null, aktualisiertVon: s.aktualisiertVon || null, angerufenAm: s.angerufenAm || null } : null;
+        return { ...a, alterTage: alterTage(a.datum, jetzt), status: s.status || 'offen', notiz: s.notiz || null, aktualisiertAm: s.aktualisiertAm || null, aktualisiertVon: s.aktualisiertVon || null,
+          vermerk, telefon: k.telefone?.[0] || null, email: k.emails?.[0] || null };
+      });
+      const vorgaenge = nachfassVorgaenge(zeilen, jetzt);
+      // "faellig" je Angebot = sein Kunde ist heute dran (Kennzahlen und Sortierung zaehlen so wie die Liste).
+      const dran = new Set(vorgaenge.filter(v => v.stufe === 'faellig').map(v => v.id));
+      for (const z of zeilen) z.faellig = dran.has(z.id);
+      zeilen.sort((x, y) => (y.faellig - x.faellig) || (y.alterTage - x.alterTage));
+      return { verfuegbar: true, stand: daten.stand || null, zeilen, vorgaenge, abschluss: daten.abschluss || null };
     },
 
     async lexwareAngebotSetzen(payload = {}, benutzer = null) {
       const actor = benutzer?.name || benutzer?.kuerzel || await currentUser() || 'Unbekannt';
       const { id, status, notiz } = payload || {};
       if (!id) throw new ApiError(400, 'id ist Pflicht');
-      if (!RUECKRUF_STATUS.includes(status)) throw new ApiError(400, `Unbekannter Status „${status}"`);
+      if (!NACHFASS_STATUS.includes(status)) throw new ApiError(400, `Unbekannter Status „${status}"`);
       const dir = privatDirPath || privatDir();
       const daten = readJsonIfExists(lexwareAngebotePfad(dir));
       if (!daten?.angebote?.some(a => a.id === id)) throw new ApiError(404, 'Angebot nicht in der Liste');
       let eintrag;
       try {
-        eintrag = setzeRueckrufStatus(lexwareNachfassPfad(dir), { orderId: id, status, actor, notiz, jetzt: now() });
+        // Nur der Vermerk hier im Control Center; in Lexware wird nichts geaendert (auch nicht bei "Kein Interesse").
+        eintrag = setzeNachfassVermerk(lexwareNachfassPfad(dir), { id, status, actor, notiz: notiz ?? null, jetzt: now() }, NACHFASS_STATUS);
       } catch (e) {
-        if (e instanceof RueckrufFehler) throw new ApiError(400, e.message);
+        if (e instanceof NachfassVermerkFehler) throw new ApiError(400, e.message);
         throw e;
       }
       audit({ actor, action: 'lexware-nachfassen', id, status });
-      merke(benutzer, actor, 'Angebot nachgefasst', `${daten.angebote.find(a => a.id === id).nummer}: ${status}`);
+      merke(benutzer, actor, 'Angebot nachgefasst', `${daten.angebote.find(a => a.id === id).nummer}: ${NACHFASS_LABEL[status]}`);
       return { ok: true, eintrag };
+    },
+
+    /**
+     * Service-Anfragen: Stand aus Lexware (Angebot/Gewonnen) und "Kontaktiert" aus beiden Postfaechern
+     * (kontakt@, verkauf@) - im Takt des Dienstes, unabhaengig davon, ob jemand die Laden-Ansicht offen hat.
+     * Nur lesend an Lexware-Ablage und Postfaechern; geschrieben wird serviceanfragen.json (aendern) und
+     * lexware-angebote/service-abgleich.json (Stand, "bitte pruefen").
+     */
+    async serviceStatusAbgleich({ kontaktiert = serviceKontaktiertAbgleichen } = {}) {
+      const dir = privatDirPath || privatDir();
+      const jetzt = now();
+      const lexware = serviceLexwareAbgleichen(dir, { jetzt });
+      const fehler = [];
+      const g = lesePostfach(postfachPfad(dir));
+      const l = leseLadenZugang(ladenPostfachPfad(dir));
+      const gesetzt = await kontaktiert(serviceanfragenPfad(dir), { hauptZugang: g.zugang || null, ladenZugang: l.zugang || null, jetzt,
+        melde: (postfach, e) => fehler.push(`${postfach}: ${String(e?.message || e).split('\n')[0].slice(0, 80)}`) });
+      if (lexware.verfuegbar || gesetzt.length || fehler.length) {
+        const datei = serviceAbgleichPfad(dir);
+        const alt = readJsonIfExists(datei) || {};
+        schreibeLexwareDatei(datei, { ...alt, version: 1, postfachAm: jetzt.toISOString(), postfachFehler: fehler, kontaktiert: gesetzt.length ? gesetzt : (alt.kontaktiert || []) });
+      }
+      return { lexware: { gesetzt: lexware.gesetzt.length, pruefen: lexware.pruefen.length }, kontaktiert: gesetzt.length, fehler };
     },
 
     /** Abgebrochene Warenkoerbe der letzten 30 Tage - verlorener Umsatz. */

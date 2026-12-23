@@ -1,0 +1,18 @@
+/* Kunden > Angebote: Nachfass-Liste je Kunde (docs/ai-dashboard/ansichten/kunden/angebote.mjs).
+   Kontakt-Knoepfe rechts, die drei Vermerk-Knoepfe ueber die ganze Breite; am Handy alles links buendig. */
+.nachfass-titel { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; font-size: 1rem; }
+.nachfass-gruppe { margin-top: 12px; }
+.nachfass-gruppe > summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.nachfass-gruppe > .rows { margin-top: 6px; }
+.row.nachfass-zeile { cursor: default; }
+.row.nachfass-zeile .t { overflow-wrap: anywhere; }
+.row .nachfass-knoepfe { grid-column: 1 / -1; }
+.nachfass-kontakt a { white-space: nowrap; }
+@media (max-width: 640px) {
+  .row.nachfass-zeile { grid-template-columns: 1fr; }
+  .row.nachfass-zeile .r { justify-content: flex-start; }
+  .nachfass-kontakt a { white-space: normal; }
+  /* Drei Vermerk-Knoepfe nebeneinander statt 2 + 1 Zeilen; lange Beschriftung darf umbrechen. */
+  .row .nachfass-knoepfe { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .row .nachfass-knoepfe .btn { white-space: normal; text-align: center; justify-content: center; padding-left: 6px; padding-right: 6px; }
+}

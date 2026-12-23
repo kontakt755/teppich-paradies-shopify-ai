@@ -1765,6 +1765,47 @@ Styles `stile/serviceanfragen.css`.
   Adresse der Vorseite. Grenze: ohne Einwilligung ist die Herkunft nach dem zweiten Seitenwechsel
   leer, die Anfrage zählt dann als Formular.
 
+**Stand automatisch zurück (seit 2026-12-23, Paket Nachfassen):** Der Dashboard-Dienst ruft alle 30 Minuten
+`api.serviceStatusAbgleich()` auf (`scripts/serve-dashboard.mjs`, nicht in der Prüf-Instanz), unabhängig davon,
+ob jemand die Laden-Ansicht offen hat:
+
+- **Kontaktiert** aus beiden Postfächern (`operations/lib/service-kontaktiert.mjs`): Gesendet von kontakt@
+  (Gmail, `gesendetAn`) und von verkauf@ (IONOS, `gesendetAusLaden`), nur Kopfzeilen An/Datum, keine Inhalte.
+  Eine Mail an die Adresse der Anfrage ab dem Anfragetag zählt; automatische Antworten (`Auto-Submitted`,
+  eigene Automatik-Mails) nicht. Verlauf: „Postfach-Abgleich (kontakt@)“ bzw. „(verkauf@)“. Fällt ein Postfach
+  aus, zählt das andere; der Fehler steht in `lexware-angebote/service-abgleich.json` (`postfachFehler`).
+- **Angebot / Gewonnen** aus der Lexware-Ablage (`operations/lib/service-lexware.mjs`): Kontakt passt nur über
+  E-Mail oder Telefon (`telefonSchluessel`), nie über den Namen. Zählt nur ein Angebot ab drei Tage vor dem
+  Anfragetag; angenommen → „Gewonnen“, offen → „Angebot“. Nur vorwärts, nie bei Gewonnen/Verloren, und einen
+  Schritt, den der Abgleich schon einmal gesetzt hat, nicht noch einmal (Rücknahme von Hand gilt). Mehrdeutig
+  (zwei Kontakte zu einer Anfrage, ein Kontakt zu zwei Anfragen): nichts setzen, „Bitte prüfen“ an der Anfrage
+  (nur der Grund, keine Angebotsnummer – Lexware bleibt Inhabersache). Verlauf: „automatisch aus Lexware“.
+- In Lexware wird nie etwas geschrieben. Die Daten legt die Claude-Routine `lexware-angebote-abruf` ab
+  (`operations/scripts/lexware-angebote-ablegen.mjs`): offene Angebote mit Kontakt-ID, angenommene der letzten
+  180 Tage (nur Kennungen), dazu mit `--kontakte-fehlen` / `--kontakte` je Kontakt nur E-Mail und Telefon
+  (`lexware-angebote/kontakte.json`, höchstens 40 neue je Lauf).
+
+### 20a. Kunden › Angebote: „Angebote nachfassen“ (w-351, neu gebaut 2026-12-23)
+
+Nur Inhaber (`NUR_INHABER`, unverändert). Je Kunde (Lexware-Kontakt, sonst Name) eine Zeile mit dem höchsten
+offenen Angebot, die anderen als „+2 weitere“. Je Zeile: Alter, Angebotsdatum, Betrag als Größenordnung
+(unter 1.000 € / 1.000–5.000 € / 5.000–10.000 € / über 10.000 €), Knopf „Anrufen <Nummer>“ (`tel:`), „E-Mail
+vorbereiten“ (`mailto:` mit fertigem Text, senden tut der Mensch), „In Lexware öffnen“, und die Vermerke
+„Angerufen“, „Kunde meldet sich“, „Kein Interesse“ (`lexware-angebote/nachfass.json`, je Angebots-ID mit
+`verlauf`; der jüngste Vermerk eines Kunden gilt für alle seine Angebote). Gruppen
+(`docs/ai-dashboard/lib/angebote-nachfassen.mjs`, `nachfassStufe`):
+
+| Gruppe | Regel |
+|---|---|
+| Heute anrufen | 7–60 Tage alt; erstes Nachfassen ab Tag 7, zweites ab Tag 14 (Anruf davor), „nicht erreicht“ am Folgetag wieder, „Kunde meldet sich“ nach 14 Tagen wieder |
+| Älter als 60 Tage – entscheiden | über 60 Tage, ohne Vermerk der letzten 14 Tage: anrufen oder abschreiben (in Lexware ändert sich nichts) |
+| Wartet oder noch nicht dran | jünger als 7 Tage oder gerade vermerkt |
+| Abgeschlossen | „Kein Interesse“ (oder alter Vermerk „Erledigt“) |
+
+Die Zahl am Reiter und auf „Heute“ (`lexwareFaelligAnzahl`) zählt die Kunden unter „Heute anrufen“.
+`nachfassFaelligZahl(antwort)` liefert `{ faellig, entscheiden }` oder `null` (nicht geladen, keine Rechte) –
+zum späteren Einhängen in „Heute“ oder die Laden-Ansicht.
+
 ## 21. Insights › „Claude-Verbrauch“ (seit 2026-10-16, #671)
 
 - **Frage:** Wohin geht das Wochenbudget des Max-Plans? Gezeigt wird nur, was die lokalen

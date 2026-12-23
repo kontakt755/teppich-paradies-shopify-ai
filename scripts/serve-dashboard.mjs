@@ -907,6 +907,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const bestellPostfachLauf = einreihen(() => api.bestellPostfachPruefen().catch(e => logFehler('bestell-postfach', String(e?.message || e).split('\n')[0])));
       setInterval(bestellPostfachLauf, 10 * 60_000).unref();
       setTimeout(bestellPostfachLauf, 30_000).unref();
+      // Service-Anfragen (Paket Nachfassen 23.12.2026): "Angebot"/"Gewonnen" aus der Lexware-Ablage, "Kontaktiert" aus
+      // kontakt@ und verkauf@ (nur Kopfzeilen) - alle 30 Minuten, auch wenn niemand die Laden-Ansicht offen hat.
+      const serviceStatusLauf = einreihen(() => api.serviceStatusAbgleich().catch(e => logFehler('service-status', String(e?.message || e).split('\n')[0])));
+      setInterval(serviceStatusLauf, 30 * 60_000).unref();
+      setTimeout(serviceStatusLauf, 55_000).unref();
       const bestellSendeLauf = einreihen(() => api.bestellAssistentLauf().catch(e => logFehler('bestell-assistent', String(e?.message || e).split('\n')[0])));
       setInterval(bestellSendeLauf, 60_000).unref();
       // Shop-Hinweis "Muster sofort lieferbar": neue Bestellungen reservieren Lagermuster auch ohne Klick im Lager.

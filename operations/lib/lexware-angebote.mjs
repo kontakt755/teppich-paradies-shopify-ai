@@ -12,12 +12,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const ERSTES_NACHFASSEN_TAGE = 5;
-export const ZWEITES_NACHFASSEN_TAGE = 12;
+// 7 und 14 Tage wie in ARCHITEKTUR.md (Paket Nachfassen 23.12.2026); vorher 5 und 12 - benutzt wurde es nie.
+export const ERSTES_NACHFASSEN_TAGE = 7;
+export const ZWEITES_NACHFASSEN_TAGE = 14;
 const TAG_MS = 86_400_000;
 
 export const lexwareAngebotePfad = dir => path.join(dir, 'lexware-angebote', 'offen.json');
 export const lexwareNachfassPfad = dir => path.join(dir, 'lexware-angebote', 'nachfass.json');
+/** E-Mail und Telefon je Lexware-Kontakt (nur diese zwei), fuer Telefon-Link und den Abgleich mit den Service-Anfragen. */
+export const lexwareKontaktePfad = dir => path.join(dir, 'lexware-angebote', 'kontakte.json');
+
+/** Angenommene Angebote so weit zurueck behalten: reicht fuer die aelteste offene Service-Anfrage. */
+export const ANGENOMMEN_TAGE = 180;
 
 /**
  * Antwort(en) von search_lexware_quotations -> schlanke Liste. Nimmt eine Seite oder
@@ -36,13 +42,27 @@ export function angeboteAusLexware(seiten, jetzt = new Date()) {
       nummer: String(q.voucherNumber || ''),
       datum: String(q.voucherDate || q.createdDate || '').slice(0, 10),
       kunde: String(q.contactName || ''),
+      kontaktId: q.contactId ? String(q.contactId) : null,
       betrag: Number(q.totalAmount) || 0,
       waehrung: q.currency || 'EUR',
       // Nur Links auf Lexware selbst durchreichen.
       url: /^https:\/\/app\.lexware\.de\//.test(q.viewUrl || '') ? q.viewUrl : null,
     }))
     .filter(a => a.id && /^\d{4}-\d{2}-\d{2}$/.test(a.datum));
-  return { version: 1, stand: jetzt.toISOString(), angebote, abschluss: abschlussAusLexware(liste, jetzt) };
+  return { version: 1, stand: jetzt.toISOString(), angebote, angenommen: angenommenAusLexware(liste, jetzt), abschluss: abschlussAusLexware(liste, jetzt) };
+}
+
+/**
+ * Angenommene Angebote der letzten 180 Tage, nur Kennungen und Datum: daraus setzt der
+ * Dashboard-Dienst eine Service-Anfrage auf "Gewonnen" (operations/lib/service-lexware.mjs).
+ * Kein Kundenname, kein Betrag - die braucht der Abgleich nicht.
+ */
+export function angenommenAusLexware(liste, jetzt = new Date()) {
+  const ab = jetzt.getTime() - ANGENOMMEN_TAGE * TAG_MS;
+  return liste
+    .filter(q => q && q.voucherType === 'quotation' && q.voucherStatus === 'accepted' && q.contactId)
+    .map(q => ({ id: String(q.id), nummer: String(q.voucherNumber || ''), datum: String(q.voucherDate || q.createdDate || '').slice(0, 10), kontaktId: String(q.contactId), angenommenAm: String(q.updatedDate || '').slice(0, 10) || null }))
+    .filter(a => /^\d{4}-\d{2}-\d{2}$/.test(a.datum) && Date.parse(`${a.datum}T00:00:00Z`) >= ab);
 }
 
 export const ABSCHLUSS_ZEITRAUM_TAGE = 365;
@@ -98,4 +118,105 @@ export function nachfassFaellig(angebot, eintrag, jetzt = new Date()) {
     return alter >= ZWEITES_NACHFASSEN_TAGE && Date.parse(eintrag.angerufenAm || 0) < zweitesAb;
   }
   return false;
+}
+
+// --- Kontakte (E-Mail, Telefon) ------------------------------------------------
+
+/** Kontaktablage: { kontaktId: { emails, telefone } }. Nur eine FEHLENDE Datei gilt als leer. */
+export function leseKontakte(file) {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (e) {
+    if (e?.code === 'ENOENT') return {};
+    throw new Error(`${path.basename(file)} ist nicht lesbar (${e?.code || e?.message})`);
+  }
+  if (!text.trim()) return {};
+  let d;
+  try { d = JSON.parse(text); } catch { throw new Error(`${path.basename(file)} ist beschädigt – der nächste Lexware-Abruf füllt sie neu`); }
+  return d?.kontakte && typeof d.kontakte === 'object' ? d.kontakte : {};
+}
+
+const flach = w => (Array.isArray(w) ? w.flatMap(flach) : w && typeof w === 'object' ? Object.values(w).flatMap(flach) : [w]);
+
+/**
+ * Antworten von get_lexware_contact (einzeln oder als Array, mit oder ohne Huelle "contact")
+ * -> { kontaktId: { emails, telefone } }. Nur E-Mail und Telefon, kein Name, keine Adresse:
+ * mehr braucht weder der Telefon-Link noch der Abgleich mit den Service-Anfragen.
+ */
+export function kontakteAusLexware(antworten) {
+  const aus = {};
+  for (const r of (Array.isArray(antworten) ? antworten : [antworten])) {
+    const c = r?.contact || r;
+    if (!c?.id) continue;
+    const personen = c.company?.contactPersons || [];
+    const emails = [...flach(c.emailAddresses), ...personen.map(p => p?.emailAddress)]
+      .map(e => String(e ?? '').trim().toLowerCase()).filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+    const telefone = [...flach(c.phoneNumbers), ...personen.map(p => p?.phoneNumber)]
+      .map(t => String(t ?? '').trim()).filter(t => t.replace(/\D/g, '').length >= 6);
+    aus[String(c.id)] = { emails: [...new Set(emails)].slice(0, 10), telefone: [...new Set(telefone)].slice(0, 10) };
+  }
+  return aus;
+}
+
+/** Neue Kontakte zur Ablage dazu (gleiche ID: neuerer Stand gewinnt). */
+export function kontakteErgaenzen(file, neu, jetzt = new Date()) {
+  const kontakte = { ...leseKontakte(file), ...neu };
+  schreibeAngebote(file, { version: 1, stand: jetzt.toISOString(), kontakte });
+  return Object.keys(kontakte).length;
+}
+
+/**
+ * Kontakt-IDs offener und angenommener Angebote, deren E-Mail/Telefon noch fehlen - die holt
+ * die Lexware-Routine mit get_lexware_contact. Offene zuerst (Telefon-Link der Nachfass-Liste),
+ * dann die neuesten angenommenen. Hoechstens `max` je Lauf, damit der erste Lauf klein bleibt;
+ * die Ablage fuellt sich ueber die Tage.
+ */
+export function fehlendeKontakte(daten, kontakte, max = 40) {
+  const ids = [
+    ...(daten?.angebote || []).slice().sort((a, b) => String(b.datum).localeCompare(String(a.datum))),
+    ...(daten?.angenommen || []).slice().sort((a, b) => String(b.datum).localeCompare(String(a.datum))),
+  ].map(a => a.kontaktId).filter(Boolean);
+  return [...new Set(ids)].filter(id => !kontakte[id]).slice(0, max);
+}
+
+// --- Nachfass-Vermerke ---------------------------------------------------------
+
+/**
+ * Vermerk "Angerufen", "Kunde meldet sich", "Kein Interesse" (und die alten "Nicht erreicht",
+ * "Erledigt") je Lexware-Angebots-ID in nachfass.json. Gleiche Dateiform wie die Rueckrufe
+ * ({ version, eintraege }), damit aeltere Vermerke weiter gelten. Jeder Klick liest die Datei
+ * frisch und haengt an `verlauf` an: zwei Plaetze, die gleichzeitig vermerken, verlieren nichts.
+ * In Lexware wird dabei nie etwas geaendert.
+ */
+export function setzeNachfassVermerk(file, { id, status, actor, notiz = null, jetzt = new Date() }, erlaubt) {
+  const key = String(id ?? '').trim();
+  if (!key) throw new NachfassFehler('id ist Pflicht');
+  if (!erlaubt.includes(status)) throw new NachfassFehler(`Unbekannter Status „${status}“`);
+  if (!actor) throw new NachfassFehler('actor ist Pflicht');
+  const alle = leseNachfass(file);
+  const bisher = alle[key] || {};
+  const zeit = jetzt.toISOString();
+  const eintrag = {
+    ...bisher, orderId: key, status, aktualisiertAm: zeit, aktualisiertVon: actor,
+    [`${status}Am`]: zeit, [`${status}Von`]: actor,
+    verlauf: [...(bisher.verlauf || []), { wann: zeit, wer: actor, status }].slice(-20),
+  };
+  if (notiz !== null && notiz !== undefined) eintrag.notiz = String(notiz).trim().slice(0, 500);
+  alle[key] = eintrag;
+  schreibeAngebote(file, { version: 1, eintraege: alle });
+  return eintrag;
+}
+
+export class NachfassFehler extends Error {}
+
+/** nachfass.json lesen; nur eine FEHLENDE Datei ist leer (sonst ueberschriebe der naechste Klick alles). */
+export function leseNachfass(file) {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (e) {
+    if (e?.code === 'ENOENT') return {};
+    throw new Error(`${path.basename(file)} ist nicht lesbar (${e?.code || e?.message}) – bitte aus der Sicherung holen`);
+  }
+  if (!text.trim()) return {};
+  let d;
+  try { d = JSON.parse(text); } catch { throw new Error(`${path.basename(file)} ist beschädigt – bitte aus der Sicherung holen`); }
+  return d?.eintraege && typeof d.eintraege === 'object' ? d.eintraege : {};
 }
