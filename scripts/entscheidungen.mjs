@@ -9,6 +9,7 @@
  *   npm run -s entscheidungen -- fragen --datei <json>   Frage fuer spaeter: titel, frage, optionen, empfehlung
  *   npm run -s entscheidungen -- antwort <id> --von "<Name>" [--label "..."] [--freitext "..."]
  *
+ * Angeklickte Antworten speichert .claude/hooks/antworten-merken.mjs von selbst; "merken" ist fuer getippte.
  * "merken" und "antwort" halten nur fest, was ein Mensch wirklich gesagt hat. Ein Treffer ist Auskunft, keine Freigabe
  * fuer Merges, Geld oder die NIEMALS-Liste (AGENTS.md). Speicher: dieselbe private Datei wie die Fragen im
  * Control Center (operations/lib/werkbank-fragen.mjs). Keine Zugangs- oder Kundendaten, Bestellnummern sind erlaubt.
@@ -46,7 +47,7 @@ const tag = iso => String(iso || '').slice(0, 10);
 export function zeile(f) {
   const kopf = `${f.id} · ${f.titel && f.titel !== f.frage ? `${f.titel}: ` : ''}${f.frage}`;
   if (!f.antwort) return `OFFEN seit ${tag(f.gestellt)}  ${kopf}`;
-  return `ENTSCHIEDEN ${tag(f.antwort.am)} (${f.antwort.von})  ${kopf}\n    -> ${[f.antwort.label, f.antwort.freitext].filter(Boolean).join(' – ')}`;
+  return `ENTSCHIEDEN ${tag(f.antwort.am)} (${f.antwort.von})  ${kopf}\n    -> ${[f.antwort.label, f.antwort.freitext].filter(Boolean).join(' – ')}${f.quelle === 'klick' ? '  [Klick in einem Chat, gilt nur für denselben Fall]' : ''}`;
 }
 
 export function main(argv = process.argv.slice(2), { datei = fragenPfad(), aus = console.log, staende = laufendeAuftraege, jetzt = new Date() } = {}) {

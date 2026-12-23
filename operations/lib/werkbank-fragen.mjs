@@ -161,7 +161,9 @@ export function entscheidungMerken(datei, eingabe = {}, { jetzt = new Date() } =
       return offen;
     }
     const neu = { id: neueId(fragen, 'e'), art: 'entscheidung', werkbankId: null, titel, frage, optionen: [], empfehlung: null,
-      freitextErlaubt: false, gestellt: am, antwort: erledigt, uebernommen: am };
+      freitextErlaubt: false, gestellt: am, antwort: erledigt, uebernommen: am,
+      // Automatisch gespeicherter Klick (.claude/hooks/antworten-merken.mjs), nicht bewusst gemerkt.
+      ...(eingabe.quelle === 'klick' ? { quelle: 'klick' } : {}) };
     fragen.push(neu);
     schreib(datei, fragen, jetzt);
     return neu;
@@ -206,10 +208,14 @@ export const offeneFragen = fragen => fragen.filter(f => !f.antwort);
 /** Fuer den Werkbank-Lauf: Antworten zu Fragen aus Chats gehoeren dem Chat, nicht der Werkbank. */
 export const beantworteteFragen = fragen => fragen.filter(f => f.werkbankId && f.antwort && !f.uebernommen);
 
-/** Fuer das Control Center: alle offenen (aelteste zuerst) und die 10 zuletzt beantworteten. */
+/**
+ * Fuer das Control Center: alle offenen (aelteste zuerst) und die zuletzt beantworteten - je 10 bewusste und
+ * automatisch gespeicherte, sonst verdraengten viele Klicks die Antworten zur Werkbank.
+ */
 export function fragenUebersicht(fragen) {
   const offen = offeneFragen(fragen).sort((a, b) => String(a.gestellt).localeCompare(String(b.gestellt)));
-  const beantwortet = fragen.filter(f => f.antwort)
-    .sort((a, b) => String(b.antwort.am).localeCompare(String(a.antwort.am))).slice(0, 10);
+  const neueste = liste => liste.sort((a, b) => String(b.antwort.am).localeCompare(String(a.antwort.am)));
+  const letzte = klick => neueste(fragen.filter(f => f.antwort && (f.quelle === 'klick') === klick)).slice(0, 10);
+  const beantwortet = neueste([...letzte(false), ...letzte(true)]);
   return { offen, beantwortet };
 }
