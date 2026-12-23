@@ -1459,6 +1459,17 @@ Das Lexikon (Massenabfrage ueber alle Produkte) laeuft nur alle
 wieder; alle anderen Teile laufen in jedem Intervall. Das Abbuchen von
 Sonderposten liest den Bestand live und haengt nicht an `bestand.json`.
 
+Bestellungen laedt der Dienst im kurzen Takt nur, wenn sich etwas geaendert hat
+(`fetchOrdersGeaendert` in `sync/orders.mjs`: Kennung und `updatedAt` aller
+relevanten Bestellungen, dazu Kunde und Varianten per `nodes(ids:)`); voll im
+ersten Lauf und alle `TP_SYNC_VOLL_MINUTEN` (Standard 30). Messung 23.12.2026:
+voll 169 Abfragen, 7.881 Punkte, 65 s - nur Geaendertes 21 Abfragen, 694 Punkte,
+10 s. Der Knopf "Jetzt aktualisieren" und `daten:aktualisieren` laden immer voll.
+Zwischen den Seiten laesst der Dienst die Haelfte des Abfrage-Guthabens frei
+(`wartenBeiThrottle`), und waehrend eines Laufs steht `$TP_PRIVAT_DIR/sync-lauf.json`:
+Preisfilter, Bestand Lieferant I, Festpreis und Angebote warten darauf
+hoechstens 5 Minuten (`dienst-status.mjs`, `operations/lib/sync-lauf.mjs`).
+
 Jede Protokollzeile (`~/Library/Logs/teppich-paradies-sync.log`) beginnt mit der
 Uhrzeit in ISO-Form (UTC).
 

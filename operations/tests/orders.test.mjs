@@ -226,9 +226,9 @@ test('wartenBeiThrottle wartet nur, wenn wenig Guthaben uebrig ist, sonst nicht'
   await proxy.execute('query { x }');
   let gewartetMs = null;
   const ms = await wartenBeiThrottle(proxy, { warten: async (ms2) => { gewartetMs = ms2; } });
-  // Puffer = 100 (10% von 1000); fehlend = 50; restoreRate 50/s -> 1000ms
-  assert.equal(ms, 1000);
-  assert.equal(gewartetMs, 1000);
+  // Puffer = 100 (10% von 1000) + 500 Reserve fuer andere Dienste; fehlend = 550; restoreRate 50/s -> 11000ms
+  assert.equal(ms, 11000);
+  assert.equal(gewartetMs, 11000);
 
   const proxy2 = new GraphQLProxy({ token: 'shpat_test', fetch: async () => ({ ok: true, status: 200, json: async () => ({ data: { x: 1 }, extensions: { cost: { throttleStatus: { maximumAvailable: 1000, currentlyAvailable: 900, restoreRate: 50 } } } }) }) });
   await proxy2.execute('query { x }');
@@ -247,7 +247,24 @@ test('wartenBeiThrottle wartet, bis das Guthaben die verlangten Kosten der naech
   // (weit ueber 10 %) lehnte Shopify die naechste Seite ab - jeder Lauf ab etwa 31 Seiten scheiterte.
   const proxy = new GraphQLProxy({ token: 'shpat_test', fetch: async () => ({ ok: true, status: 200, json: async () => ({ data: { x: 1 }, extensions: { cost: { requestedQueryCost: 959, actualQueryCost: 80, throttleStatus: { maximumAvailable: 2000, currentlyAvailable: 922, restoreRate: 100 } } } }) }) });
   await proxy.execute('query { x }');
-  assert.equal(await wartenBeiThrottle(proxy, { warten: async () => {} }), 370);
+  // 959 verlangt + 1000 Reserve = 1959; fehlend 1037 bei 100/s
+  assert.equal(await wartenBeiThrottle(proxy, { warten: async () => {} }), 10370);
+  assert.equal(await wartenBeiThrottle(proxy, { warten: async () => {}, reserveAnteil: 0 }), 370, 'ohne Reserve wie vor dem 23.12.');
+});
+
+test('wartenBeiThrottle laesst anderen Diensten die Haelfte des Guthabens (Preisfilter 23.12.2026 15:09Z)', async () => {
+  // Messung 23.12.: Bestellseite verlangt 696, kostet echt rund 58, Guthaben 2000, 100/s. Ohne Reserve lag das
+  // Guthaben waehrend des Laufs bei rund 700 und waehrend jeder laufenden Seite fast bei null.
+  const mit = (verfuegbar, maximum = 2000, rate = 100) => {
+    const p = { requestLog: [{ requestedCost: 696, throttleStatus: { maximumAvailable: maximum, currentlyAvailable: verfuegbar, restoreRate: rate } }] };
+    return wartenBeiThrottle(p, { warten: async () => {} });
+  };
+  assert.equal(await mit(1696), 0, 'Seite plus 1000 Reserve gedeckt: sofort weiter');
+  assert.equal(await mit(702), 9940, 'wie im Lauf vom 23.12.: wartet, bis 1696 frei sind');
+  // Waehrend die naechste Seite laeuft, bleiben 1696 - 696 = 1000 frei: genug fuer jede Einzelabfrage (Hoechstpreis 1000).
+  // Kleines Guthaben (1000): Summe gedeckelt, sonst wartete die Seite ewig.
+  assert.equal(await mit(400, 1000, 50), 12000);
+  assert.equal(await mit(1000, 1000, 50), 0);
 });
 
 test('Flor-Felder (#3050): konstruktion und florklasse werden gezielt abgerufen und landen in den Produkt-Metafeldern', () => {
@@ -405,7 +422,7 @@ test('Positionsseiten beachten die Throttle-Wartung vor dem naechsten Abruf', as
     },
   };
   await fetchOrdersRelevant(proxy, { warten: async ms => ereignisse.push(ms) });
-  assert.deepEqual(ereignisse, ['bestellung', 1000, 'positionen']);
+  assert.deepEqual(ereignisse, ['bestellung', 11000, 'positionen']);
 });
 
 test('Normalisierung behaelt Musterservice-Typ und rabattbereinigten Warenwert als unterschiedliche Belege', () => {

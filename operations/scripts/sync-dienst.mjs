@@ -41,6 +41,7 @@ import { ladeEnvLocal, hatZugangsdaten, KEIN_ZUGANG } from '../sync/zugang.mjs';
 import { aktualisiere } from './aktualisieren.mjs';
 import { mitZeitstempel } from '../lib/zeitstempel.mjs';
 import { adresspruefungLauf } from './adresspruefung.mjs';
+import { setzeSyncMerker, loescheSyncMerker } from '../lib/sync-lauf.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -73,9 +74,16 @@ export function hatZugang(env = { ...ladeEnvLocal(path.join(REPO, '.env.local'))
  * an dieser Datei.
  *
  * Bestellungen, Kennzahlen, Kunden, Angebote und Warenkoerbe bleiben im kurzen Takt.
+ *
+ * Bestellungen im kurzen Takt nur, was sich geaendert hat (aktualisieren.mjs, bestellungen: 'geaendert');
+ * alle TP_SYNC_VOLL_MINUTEN (Standard 30) und im ersten Lauf der volle Abruf. Messung 23.12.2026: der volle
+ * Abruf kostete je Lauf 169 Abfragen, 86.189 verlangte und 7.881 echte Punkte, und zwischen zwei Laeufen
+ * hatte sich keine einzige der 359 Bestellungen geaendert. Der volle Abruf bleibt als Sicherheitsnetz fuer
+ * das, was der kurze nicht sieht (Rollenbreiten hinter Teppich nach Mass, Aenderungen ohne updatedAt).
  */
 export const STANDARD_LEXIKON_MINUTEN = 30;
 export const STANDARD_BESTAND_MINUTEN = 60;
+export const STANDARD_VOLL_MINUTEN = 30;
 const SCHNELLE_TEILE = ['bestellungen', 'kennzahlen', 'kunden', 'angebote', 'warenkoerbe'];
 
 function leseMinuten(env, name, standard) {
@@ -94,21 +102,27 @@ export function leseBestandMinuten(env = process.env) {
   return leseMinuten(env, 'TP_SYNC_BESTAND_MINUTEN', STANDARD_BESTAND_MINUTEN);
 }
 
+export function leseVollMinuten(env = process.env) {
+  return leseMinuten(env, 'TP_SYNC_VOLL_MINUTEN', STANDARD_VOLL_MINUTEN);
+}
+
 /**
  * Baut die Lauf-Funktion des Dienstes. Lexikon und Bestand laufen im ersten
  * Lauf und danach erst wieder, wenn ihr letzter ERFOLGREICHER Lauf
  * lexikonMinuten bzw. bestandMinuten zurueckliegt - nach einem Fehlschlag also
  * gleich im naechsten Intervall.
  */
-export function erzeugeLauf({ lexikonMinuten = leseLexikonMinuten(), bestandMinuten = leseBestandMinuten(), aktualisiereFn = aktualisiere, jetzt = Date.now, adressFn = null, protokoll = console } = {}) {
-  const takt = { lexikon: lexikonMinuten, bestand: bestandMinuten };
-  const erfolgAm = { lexikon: null, bestand: null };
+export function erzeugeLauf({ lexikonMinuten = leseLexikonMinuten(), bestandMinuten = leseBestandMinuten(), vollMinuten = leseVollMinuten(), aktualisiereFn = aktualisiere, jetzt = Date.now, adressFn = null, protokoll = console } = {}) {
+  // vollabgleich ist kein eigener Teil, sondern die Abrufart der Bestellungen (Erfolg = Teil bestellungen).
+  const takt = { lexikon: lexikonMinuten, bestand: bestandMinuten, vollabgleich: vollMinuten };
+  const erfolgAm = { lexikon: null, bestand: null, vollabgleich: null };
+  const teilVon = (t) => (t === 'vollabgleich' ? 'bestellungen' : t);
   return async () => {
     const faellig = Object.keys(takt).filter((teil) => erfolgAm[teil] === null || jetzt() - erfolgAm[teil] >= takt[teil] * 60000);
     // Bestellungen und Kunden zuerst: nach einem Neustart sind sie so nach Sekunden frisch statt
     // erst nach der Lexikon-Massenabfrage (rund zweieinhalb Minuten).
     const nur = [...SCHNELLE_TEILE, ...(faellig.includes('lexikon') ? ['lexikon'] : []), ...(faellig.includes('bestand') ? ['bestand'] : [])];
-    const r = await aktualisiereFn({ nur });
+    const r = await aktualisiereFn({ nur, bestellungen: faellig.includes('vollabgleich') ? 'voll' : 'geaendert' });
     // Adresspruefung beim Bestelleingang (operations/lib/adresspruefung.mjs): nach jedem Bestellungen-Abgleich, ohne KI.
     // Ein Fehler hier haelt den Abgleich nicht auf.
     if (adressFn && (r?.ergebnisse ?? []).some((e) => e.teil === 'bestellungen' && e.erfolg)) {
@@ -118,7 +132,7 @@ export function erzeugeLauf({ lexikonMinuten = leseLexikonMinuten(), bestandMinu
       } catch (err) { protokoll.error?.(`[sync-dienst] adresspruefung: ${err.message}`); }
     }
     for (const teil of faellig) {
-      if ((r?.ergebnisse ?? []).some((e) => e.teil === teil && e.erfolg)) erfolgAm[teil] = jetzt();
+      if ((r?.ergebnisse ?? []).some((e) => e.teil === teilVon(teil) && e.erfolg)) erfolgAm[teil] = jetzt();
     }
     return r;
   };
@@ -151,11 +165,14 @@ export async function starteDienst({
   warten = warteStandard,
   signal = new AbortController().signal,
   maxLaeufe = Infinity,
+  merker = null,
 } = {}) {
   let laeufe = 0;
   while (!signal.aborted && laeufe < maxLaeufe) {
     laeufe += 1;
     const start = Date.now();
+    // Merker "Sync-Lauf laeuft": schreibende Dienste warten so lange (operations/lib/sync-lauf.mjs).
+    try { merker?.setzen(); } catch { /* ohne Merker warten die anderen nicht - der Lauf geht vor */ }
     try {
       const { ergebnisse } = await lauf();
       const fehlgeschlagen = (ergebnisse ?? []).filter((r) => !r.erfolg);
@@ -169,6 +186,8 @@ export async function starteDienst({
       // Ein Fehler im Lauf selbst (z. B. unerwarteter Absturz) beendet den
       // Dienst nicht - protokollieren und beim naechsten Intervall erneut.
       protokoll.error?.(`[sync-dienst] Lauf ${laeufe}: Fehler - ${err.message}`);
+    } finally {
+      try { merker?.loeschen(); } catch { /* veraltet nach MERKER_VERALTET_MS von selbst */ }
     }
     if (signal.aborted || laeufe >= maxLaeufe) break;
     // eslint-disable-next-line no-await-in-loop -- die Schleife ist absichtlich sequenziell (ein Intervall-Dienst, kein Batch).
@@ -189,16 +208,18 @@ async function main() {
   let intervallMinuten;
   let lexikonMinuten;
   let bestandMinuten;
+  let vollMinuten;
   try {
     intervallMinuten = leseIntervallMinuten();
     lexikonMinuten = leseLexikonMinuten();
     bestandMinuten = leseBestandMinuten();
+    vollMinuten = leseVollMinuten();
   } catch (err) {
     protokoll.error(`[sync-dienst] ${err.message}`);
     process.exitCode = 1;
     return;
   }
-  protokoll.log(`[sync-dienst] Start - Intervall ${intervallMinuten} Minute(n), Lexikon alle ${lexikonMinuten}, Lagerbestand alle ${bestandMinuten} Minute(n), Ziel $TP_PRIVAT_DIR`);
+  protokoll.log(`[sync-dienst] Start - Intervall ${intervallMinuten} Minute(n), Lexikon alle ${lexikonMinuten}, Lagerbestand alle ${bestandMinuten}, Bestellungen voll alle ${vollMinuten} Minute(n), Ziel $TP_PRIVAT_DIR`);
   const controller = new AbortController();
   const beenden = (signal) => {
     protokoll.log(`[sync-dienst] ${signal} empfangen - beende nach dem aktuellen Lauf`);
@@ -206,7 +227,9 @@ async function main() {
   };
   process.once('SIGTERM', () => beenden('SIGTERM'));
   process.once('SIGINT', () => beenden('SIGINT'));
-  await starteDienst({ intervallMinuten, lauf: erzeugeLauf({ lexikonMinuten, bestandMinuten, protokoll, adressFn: () => adresspruefungLauf({ privat: process.env.TP_PRIVAT_DIR || path.join(os.homedir(), 'teppich-paradies-analyse') }) }), protokoll, signal: controller.signal });
+  const privat = process.env.TP_PRIVAT_DIR || path.join(os.homedir(), 'teppich-paradies-analyse');
+  const merker = { setzen: () => setzeSyncMerker(privat), loeschen: () => loescheSyncMerker(privat) };
+  await starteDienst({ intervallMinuten, lauf: erzeugeLauf({ lexikonMinuten, bestandMinuten, vollMinuten, protokoll, adressFn: () => adresspruefungLauf({ privat }) }), protokoll, signal: controller.signal, merker });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

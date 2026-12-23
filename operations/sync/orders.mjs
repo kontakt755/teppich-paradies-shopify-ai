@@ -7,6 +7,7 @@
  * Bestellungen, aber auch keinen Fehler.
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import { GraphQLProxy } from '../../workflow/graphql-proxy.mjs';
 import { istFestpreisZeile, festpreisSku, alsQuellzeile, rollenFestpreis } from '../lib/festpreis-zeile.mjs';
 
@@ -377,13 +378,22 @@ export function normalisiereLineItem(li) {
  * Mit 10% allein scheiterte ab etwa 31 Seiten jeder Lauf (w-419, 24.11.2026).
  * Bleibt currentlyAvailable darunter, wird bis dahin gewartet (Zeit =
  * fehlendes Guthaben / restoreRate Punkte pro Sekunde).
+ *
+ * Dazu kommt eine Reserve fuer die anderen Dienste: die Haelfte von maximumAvailable (bei 2000
+ * genau eine Abfrage zum Hoechstpreis von 1000 Punkten). Shopify bucht die VERLANGTEN Kosten vorab
+ * ab; ohne Reserve stand das Guthaben waehrend des ganzen Sync-Laufs bei rund 700 Punkten und sank
+ * mit jeder laufenden Bestellseite (696 verlangt) fast auf null. Wer in dieser Zeit fragte
+ * (Preisfilter 23.12.2026 15:09Z), bekam "Throttled", und der eine Neuversuch fiel wieder in den
+ * Lauf. Die Summe bleibt hoechstens maximumAvailable, sonst wartete eine Seite ewig.
  */
-export async function wartenBeiThrottle(proxy, { warten = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+export const RESERVE_ANTEIL = 0.5;
+
+export async function wartenBeiThrottle(proxy, { warten = (ms) => new Promise((r) => setTimeout(r, ms)), reserveAnteil = RESERVE_ANTEIL } = {}) {
   const letzte = proxy.requestLog?.at(-1);
   const status = letzte?.throttleStatus;
   if (!status || !(status.restoreRate > 0)) return 0;
   const { currentlyAvailable, restoreRate, maximumAvailable = 1000 } = status;
-  const puffer = Math.max(maximumAvailable * 0.1, letzte.requestedCost ?? 0);
+  const puffer = Math.min(maximumAvailable, Math.max(maximumAvailable * 0.1, letzte.requestedCost ?? 0) + maximumAvailable * reserveAnteil);
   if (currentlyAvailable >= puffer) return 0;
   const ms = Math.ceil(((puffer - currentlyAvailable) / restoreRate) * 1000);
   await warten(ms);
@@ -557,6 +567,142 @@ export async function fetchOrdersRelevant(proxy, { tageFenster = STANDARD_TAGE_F
   // Nachbestellungen fuer die Packstation; ein Fehler hier haelt den Abgleich nicht auf.
   const agreements = r.gesammelt ? { abgefragt: 0, fehler: null } : await ergaenzeAgreements(proxy, r.orders, { warten });
   return { ...r, query, agreements };
+}
+
+/** Nur Kennung und Aenderungszeit: dieselbe Abgrenzung wie fetchOrdersRelevant, rund 250 Bestellungen je Abruf. */
+export const ORDER_IDS_QUERY = `
+query OpsOrderIds($first: Int!, $after: String, $query: String) {
+  orders(first: $first, after: $after, query: $query, sortKey: ID) {
+    pageInfo { hasNextPage endCursor }
+    nodes { id updatedAt }
+  }
+}`;
+
+/**
+ * Daten, die in ORDERS_QUERY an der Bestellung haengen, aber nicht zu ihr gehoeren: Variante samt Produkt
+ * (Metafelder, Bild, SKU) und Kunde (Name, Bestellanzahl). Aendern sie sich, bleibt updatedAt der Bestellung
+ * gleich - 22.12. 21:29Z bis 23.12. 16:38Z bei 10 von 359 Bestellungen (Produktbild, einkauf.*, SKU).
+ * nodes(ids:) kostet dabei fast nichts (250 Varianten rund 34 Punkte).
+ */
+export const BEZUG_QUERY = `
+query OpsBezug($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    ... on ProductVariant {
+${VARIANTE_FELDER}    }
+    ... on Customer { id displayName email phone numberOfOrders }
+  }
+}`;
+
+export const ID_SEITENGROESSE = 250;
+const BEZUG_JE_ABRUF = 250;
+/** So viele Kennungen je Nachladeabfrage ("id:1 OR id:2 ..."), damit der Suchtext kurz bleibt. */
+export const NACHLADEN_JE_ABRUF = 25;
+
+const numerischeId = (gid) => String(gid).split('/').pop();
+
+/** Stimmt der gespeicherte Bezug (Kunde, Varianten) einer Bestellung noch? Festpreis-Zeilen sind nicht vergleichbar. */
+function bezugUnveraendert(order, frisch) {
+  if (order.customer?.id && !isDeepStrictEqual(frisch.get(order.customer.id) ?? null, order.customer)) return false;
+  for (const li of order.lineItems?.nodes ?? []) {
+    // Festpreis-Zeilen tragen die Quellvariante samt Rollenfeldern (ergaenzeFestpreisQuellen): immer neu laden.
+    if (li?.festpreis) return false;
+    const v = li?.variant;
+    if (!v?.id) continue;
+    const neu = frisch.get(v.id);
+    if (!neu) return false;
+    // basisRollen haengt ergaenzeBasisRollen an; sie stammen vom Teppichboden dahinter, nicht von dieser Variante.
+    const { basisRollen, ...produkt } = v.product ?? {};
+    const gespeichert = v.product ? { ...v, product: produkt } : v;
+    if (!isDeepStrictEqual(normalisiereLineItem({ variant: neu }).variant, gespeichert)) return false;
+  }
+  return true;
+}
+
+/**
+ * Wie fetchOrdersRelevant, laedt aber nur, was sich seit `bisher` (Bestellungen aus orders.json) geaendert hat:
+ *   1. Kennung + updatedAt aller relevanten Bestellungen (dieselbe Abfrage-Abgrenzung, wenige billige Seiten).
+ *   2. Kunde und Varianten der unveraenderten Bestellungen per nodes(ids:) gegenpruefen.
+ *   3. Neue, geaenderte und Bestellungen mit geaendertem Bezug ueber dieselbe Blaetterlogik wie der volle
+ *      Abruf nachladen (Positionen, Festpreis-Quellen, Rollenbreiten, Nachbestellungen).
+ * Keine Zeitgrenze: verglichen wird updatedAt je Kennung, eine Aenderung in derselben Sekunde wie der letzte
+ * Abruf faellt also nicht durch. Ergebnis in derselben Reihenfolge (nach ID) wie fetchOrdersRelevant; geloeschte
+ * Bestellungen fehlen in der Liste und damit auch hier.
+ *
+ * Nicht erkannt bis zum naechsten vollen Abruf: Rollenbreiten/Einkaufsdaten des Teppichbodens hinter einem
+ * Teppich nach Mass (basisRollen), Aenderungen an Sendungen oder Metafeldern, die updatedAt nicht setzen.
+ * Deshalb laeuft der volle Abruf weiter regelmaessig (sync-dienst.mjs, TP_SYNC_VOLL_MINUTEN).
+ *
+ * @returns {Promise<{orders?:Array, seiten:number, gesammelt:boolean, query:string, agreements?:object,
+ *   neuGeladen:number, unveraendert:number, vollNoetig?:string}>} vollNoetig: Grund, warum nur der volle Abruf
+ *   ein sicheres Ergebnis liefert (dann ohne orders).
+ */
+export async function fetchOrdersGeaendert(proxy, bisher, { tageFenster = STANDARD_TAGE_FENSTER, warten, jetzt } = {}) {
+  if (!proxy || typeof proxy.execute !== 'function') throw new Error('fetchOrdersGeaendert: proxy fehlt');
+  if (!(tageFenster > 0)) throw new Error('fetchOrdersGeaendert: tageFenster muss > 0 sein');
+  const query = baueRelevantQuery(tageFenster, jetzt);
+  const praefix = 'fetchOrdersGeaendert';
+  const ohne = (grund) => ({ seiten: 0, gesammelt: false, query, neuGeladen: 0, unveraendert: 0, vollNoetig: grund });
+  if (!Array.isArray(bisher) || !bisher.length) return ohne('kein bisheriger Stand');
+
+  // 1. Kennungen
+  const liste = [];
+  const kennungen = new Set();
+  const cursor = new Set();
+  let after = null;
+  let seiten = 0;
+  for (;;) {
+    const data = await proxy.execute(ORDER_IDS_QUERY, { first: ID_SEITENGROESSE, after, query });
+    if (data === null && seiten === 0) return { orders: [], seiten, gesammelt: true, query, neuGeladen: 0, unveraendert: 0 };
+    seiten += 1;
+    const conn = data?.orders;
+    pruefeSeite(conn, praefix);
+    const weiter = naechsterCursor(conn, cursor, praefix);
+    for (const n of conn.nodes) {
+      if (kennungen.has(n.id)) throw new Error(`${praefix}: doppelte Bestellkennung`);
+      if (typeof n.updatedAt !== 'string' || !n.updatedAt) throw new Error(`${praefix}: Bestellung ohne updatedAt`);
+      kennungen.add(n.id);
+      liste.push(n);
+    }
+    if (!weiter) break;
+    after = weiter;
+    await wartenBeiThrottle(proxy, warten ? { warten } : undefined);
+  }
+
+  // 2. Bezug der unveraenderten Bestellungen
+  const alt = new Map(bisher.filter(o => o?.id).map(o => [o.id, o]));
+  const kandidaten = liste.map(n => alt.get(n.id)).filter((o, i) => o && o.updatedAt === liste[i].updatedAt);
+  const bezugIds = [...new Set(kandidaten.flatMap(o => [o.customer?.id, ...(o.lineItems?.nodes ?? []).map(li => li?.variant?.id)]).filter(Boolean))];
+  const frisch = new Map();
+  for (let i = 0; i < bezugIds.length; i += BEZUG_JE_ABRUF) {
+    await wartenBeiThrottle(proxy, warten ? { warten } : undefined);
+    const data = await proxy.execute(BEZUG_QUERY, { ids: bezugIds.slice(i, i + BEZUG_JE_ABRUF) });
+    if (data === null) return ohne('Sammelmodus');
+    if (!Array.isArray(data?.nodes)) throw new Error(`${praefix}: Antwort ohne nodes`);
+    for (const n of data.nodes) if (n?.id) frisch.set(n.id, n);
+  }
+  const unveraendert = new Set(kandidaten.filter(o => bezugUnveraendert(o, frisch)).map(o => o.id));
+  const nachladen = liste.filter(n => !unveraendert.has(n.id)).map(n => n.id);
+
+  // 3. Nachladen ueber denselben Weg wie der volle Abruf
+  const geladen = new Map();
+  const ergebnis = { seiten, gesammelt: false, query, neuGeladen: nachladen.length, unveraendert: unveraendert.size };
+  for (let i = 0; i < nachladen.length; i += NACHLADEN_JE_ABRUF) {
+    const teil = nachladen.slice(i, i + NACHLADEN_JE_ABRUF);
+    await wartenBeiThrottle(proxy, warten ? { warten } : undefined);
+    const r = await paginiereOrders(proxy, teil.map(id => `(id:${numerischeId(id)})`).join(' OR '), { first: Math.min(SEITENGROESSE, teil.length), warten, fehlerPraefix: praefix });
+    if (r.gesammelt) return ohne('Sammelmodus');
+    ergebnis.seiten += r.seiten;
+    if (r.basisRollen) ergebnis.basisRollen = r.basisRollen;
+    if (r.festpreis) ergebnis.festpreis = r.festpreis;
+    for (const o of r.orders) geladen.set(o.id, o);
+  }
+  // Fehlt eine nachgeladene Bestellung (in der Zwischenzeit geloescht, Suche liefert sie nicht), ist der Stand
+  // nicht sicher: dann der volle Abruf.
+  const fehlt = nachladen.filter(id => !geladen.has(id));
+  if (fehlt.length) return { ...ohne(`${fehlt.length} geaenderte Bestellung(en) nicht nachladbar`), seiten: ergebnis.seiten };
+  ergebnis.agreements = await ergaenzeAgreements(proxy, [...geladen.values()], { warten });
+  ergebnis.orders = liste.map(n => geladen.get(n.id) ?? alt.get(n.id));
+  return ergebnis;
 }
 
 function alsMetafeld(orderId, key, wert) {

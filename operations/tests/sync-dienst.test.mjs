@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { leseIntervallMinuten, leseLexikonMinuten, leseBestandMinuten, erzeugeLauf, hatZugang, starteDienst, mitZeitstempel, STANDARD_INTERVALL_MINUTEN, STANDARD_LEXIKON_MINUTEN, STANDARD_BESTAND_MINUTEN } from '../scripts/sync-dienst.mjs';
+import { leseIntervallMinuten, leseLexikonMinuten, leseBestandMinuten, leseVollMinuten, STANDARD_VOLL_MINUTEN, erzeugeLauf, hatZugang, starteDienst, mitZeitstempel, STANDARD_INTERVALL_MINUTEN, STANDARD_LEXIKON_MINUTEN, STANDARD_BESTAND_MINUTEN } from '../scripts/sync-dienst.mjs';
 
 function stummesProtokoll() {
   const zeilen = { log: [], warn: [], error: [] };
@@ -148,6 +148,45 @@ test('erzeugeLauf: Lagerbestand nur stuendlich - im ersten Lauf, dann erst nach 
   assert.equal(leseBestandMinuten({}), STANDARD_BESTAND_MINUTEN);
   assert.equal(leseBestandMinuten({ TP_SYNC_BESTAND_MINUTEN: '15' }), 15);
   assert.throws(() => leseBestandMinuten({ TP_SYNC_BESTAND_MINUTEN: 'nie' }), /TP_SYNC_BESTAND_MINUTEN ungueltig/);
+});
+
+test('erzeugeLauf: Bestellungen voll im ersten Lauf und alle vollMinuten, dazwischen nur Geaendertes; nach Fehlschlag gleich wieder voll', async () => {
+  let t = 0;
+  const arten = [];
+  let erfolg = false;
+  const lauf = erzeugeLauf({
+    lexikonMinuten: 600, bestandMinuten: 600, vollMinuten: 30,
+    jetzt: () => t,
+    aktualisiereFn: async ({ nur, bestellungen }) => { arten.push(bestellungen); return { ergebnisse: nur.map((teil) => ({ teil, erfolg: teil === 'bestellungen' ? erfolg : true })) }; },
+  });
+  await lauf();                       // 1: voll, scheitert
+  t = 6 * 60000; erfolg = true;
+  await lauf();                       // 2: gleich wieder voll, klappt
+  t = 12 * 60000;
+  await lauf();                       // 3: nur Geaendertes
+  t = 30 * 60000;
+  await lauf();                       // 4: nur Geaendertes (24 Minuten nach dem vollen)
+  t = 36 * 60000;
+  await lauf();                       // 5: 30 Minuten nach dem vollen wieder voll
+  assert.deepEqual(arten, ['voll', 'voll', 'geaendert', 'geaendert', 'voll']);
+  assert.equal(leseVollMinuten({}), STANDARD_VOLL_MINUTEN);
+  assert.equal(leseVollMinuten({ TP_SYNC_VOLL_MINUTEN: '60' }), 60);
+  assert.throws(() => leseVollMinuten({ TP_SYNC_VOLL_MINUTEN: '0' }), /TP_SYNC_VOLL_MINUTEN ungueltig/);
+});
+
+test('starteDienst setzt den Merker "Sync-Lauf laeuft" je Lauf und loescht ihn danach, auch nach einem Absturz', async () => {
+  const ereignisse = [];
+  const { protokoll } = stummesProtokoll();
+  let n = 0;
+  await starteDienst({
+    intervallMinuten: 1,
+    lauf: async () => { ereignisse.push('lauf'); n += 1; if (n === 2) throw new Error('kaputt'); return { ergebnisse: [] }; },
+    warten: async () => { ereignisse.push('warten'); },
+    protokoll,
+    maxLaeufe: 2,
+    merker: { setzen: () => ereignisse.push('setzen'), loeschen: () => ereignisse.push('loeschen') },
+  });
+  assert.deepEqual(ereignisse, ['setzen', 'lauf', 'loeschen', 'warten', 'setzen', 'lauf', 'loeschen']);
 });
 
 test('mitZeitstempel: jede Protokollzeile beginnt mit der Uhrzeit (ISO)', () => {

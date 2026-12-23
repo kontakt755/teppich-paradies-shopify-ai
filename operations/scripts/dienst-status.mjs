@@ -13,11 +13,18 @@
  * Ende“, nicht „nichts zu tun“.
  * Exit: der des Befehls; 127 = Befehl nicht startbar; 2 = falscher Aufruf. Scheitert das
  * Schreiben des Status, bleibt der Exit-Code des Befehls (Fehler nur auf stderr).
+ *
+ * Dienste in WARTEN_AUF_SYNC schreiben nach Shopify: sie starten erst, wenn kein Sync-Lauf des Control
+ * Centers laeuft (hoechstens 5 Minuten Warten, operations/lib/sync-lauf.mjs). Sonst teilen sie sich das
+ * Abfrage-Guthaben mit dem Sync und brechen mit "Throttled" ab (Preisfilter 23.12.2026 15:09Z).
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { privatDir, schreibStatus, STATUS_DATEIEN } from '../lib/routinen.mjs';
+import { warteAufSyncPause } from '../lib/sync-lauf.mjs';
+
+export const WARTEN_AUF_SYNC = Object.freeze(new Set(['dienst-preisfilter', 'dienst-bestand-lieferant-i', 'dienst-festpreis', 'dienst-angebote']));
 
 const REST_MAX = 4096;
 const MELDUNG_MAX = 200;
@@ -64,7 +71,13 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   const starte = deps.spawn || spawn;
   const schreibe = deps.schreibStatus || schreibStatus;
   const privat = deps.privat || privatDir();
-  return new Promise(fertig => {
+  const warteAufSync = deps.warteAufSync || warteAufSyncPause;
+  const vorStart = WARTEN_AUF_SYNC.has(a.id)
+    ? Promise.resolve().then(() => warteAufSync(privat)).then((w) => {
+      if (w?.gewartetMs >= 1000 || w?.zeitlimit) console.log(`Sync-Lauf: ${Math.round((w.gewartetMs || 0) / 1000)} s gewartet${w.zeitlimit ? ', Zeitlimit erreicht - startet trotzdem' : ''}`);
+    }, (e) => console.error(`Warten auf den Sync-Lauf fehlgeschlagen, startet sofort: ${e.message}`))
+    : Promise.resolve();
+  return vorStart.then(() => new Promise(fertig => {
     let ausgabeRest = '';
     let fehlerRest = '';
     let beendet = false;
@@ -83,7 +96,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
     kind.stderr?.on('data', c => { process.stderr.write(c); fehlerRest = anhaengen(fehlerRest, c); });
     kind.on('error', e => ende({ startFehler: e.message }));
     kind.on('close', (code, signal) => ende({ code, signal }));
-  });
+  }));
 }
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -1117,7 +1117,9 @@ aus statt über eine geplante Aufgabe – Intervall `TP_SYNC_INTERVALL_MINUTEN`
 (Standard 10 Minuten), damit eine am Nachmittag eingegangene Bestellung nicht
 erst am nächsten Morgen im Control Center sichtbar wird. Das Lexikon läuft nur alle 30, der Lagerbestand alle 60 Minuten mit
 (`TP_SYNC_LEXIKON_MINUTEN`, `TP_SYNC_BESTAND_MINUTEN`); der Bestand allein kostete vorher rund 90 von 100
-Sekunden je Lauf. Jede Zeile im Sync-Protokoll beginnt mit der Uhrzeit. Läuft entweder von
+Sekunden je Lauf. Bestellungen im kurzen Takt nur, wenn sich etwas geändert hat, voll alle 30 Minuten
+(`TP_SYNC_VOLL_MINUTEN`); während eines Laufs steht `sync-lauf.json`, auf das die Shopify-Schreibdienste
+kurz warten (operations/README.md). Jede Zeile im Sync-Protokoll beginnt mit der Uhrzeit. Läuft entweder von
 Hand in einem Terminal oder dauerhaft über die launchd-Vorlage
 `operations/launchagents/net.teppich-paradies.sync.plist.vorlage`. Ohne Zugang
 (`SHOPIFY_ADMIN_TOKEN`/Client-Credentials) startet der Dienst nicht still –

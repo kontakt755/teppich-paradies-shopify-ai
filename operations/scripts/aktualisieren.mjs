@@ -263,10 +263,16 @@ function inGruppen(liste, groesse) {
   return gruppen;
 }
 
-async function teilBestellungen(dir) {
+/**
+ * optionen.bestellungen: 'voll' (Standard, Knopf "Jetzt aktualisieren" und Handlauf) laedt alle relevanten
+ * Bestellungen neu; 'geaendert' (Sync-Dienst zwischen zwei vollen Laeufen) nur, was sich seit orders.json
+ * geaendert hat (sync/orders.mjs fetchOrdersGeaendert). Ist das nicht sicher moeglich, laeuft der volle Abruf.
+ * optionen.proxy: fertiger Proxy (Tests), sonst erzeugeProxy().
+ */
+async function teilBestellungen(dir, _eingabe = null, optionen = {}) {
   const { erzeugeProxy } = await import('../sync/zugang.mjs');
-  const { fetchOrdersRelevant, wartenBeiThrottle, mitArchiv, STANDARD_TAGE_FENSTER } = await import('../sync/orders.mjs');
-  const { proxy, art } = await erzeugeProxy();
+  const { fetchOrdersRelevant, fetchOrdersGeaendert, wartenBeiThrottle, mitArchiv, STANDARD_TAGE_FENSTER } = await import('../sync/orders.mjs');
+  const { proxy, art } = optionen.proxy ? { proxy: optionen.proxy, art: optionen.proxy.live === false ? 'sammeln' : 'test' } : await erzeugeProxy();
   if (art === 'sammeln') throw new Error(KEIN_ZUGANG);
 
   // Abgrenzung (D fuer Vollstaendigkeit): alle Bestellungen der letzten 90
@@ -275,13 +281,21 @@ async function teilBestellungen(dir) {
   // festes Limit mehr (vorher: letzte 50 Bestellungen, seit 2026-09 zu wenig
   // fuer den taeglichen Betrieb).
   const fensterAb = new Date(Date.now() - STANDARD_TAGE_FENSTER * 24 * 60 * 60 * 1000).toISOString();
-  // basisRollen/festpreis sind nur bei einem Fehler gesetzt; dann muss der Hinweis es sagen, sonst wird
-  // ein Teppich nach Mass still mit der verknuepften (zu schmalen) Rolle bestellt.
-  const { orders: frisch, seiten, gesammelt, agreements, basisRollen, festpreis } = await fetchOrdersRelevant(proxy);
-  if (gesammelt) throw new Error('Kein Zugang (Sammelmodus) - Bestellungen konnten nicht geladen werden');
   // Archiv: aeltere, abgeschlossene Bestellungen aus dem bisherigen Stand behalten (mitArchiv).
   const ziel = path.join(dir, 'bestelluebersicht', 'orders.json');
   const { orders: bisher, unlesbar } = bisherigeBestellungen(ziel);
+  let abruf = null;
+  let abrufArt = 'voll';
+  if (optionen.bestellungen === 'geaendert' && unlesbar) abrufArt = 'voll (orders.json unlesbar)';
+  else if (optionen.bestellungen === 'geaendert') {
+    abruf = await fetchOrdersGeaendert(proxy, bisher);
+    if (abruf.vollNoetig) { abrufArt = `voll (${abruf.vollNoetig})`; abruf = null; } else abrufArt = `nur Geändertes: ${abruf.neuGeladen} neu geladen, ${abruf.unveraendert} unverändert`;
+  }
+  abruf ??= await fetchOrdersRelevant(proxy);
+  // basisRollen/festpreis sind nur bei einem Fehler gesetzt; dann muss der Hinweis es sagen, sonst wird
+  // ein Teppich nach Mass still mit der verknuepften (zu schmalen) Rolle bestellt.
+  const { orders: frisch, seiten, gesammelt, agreements, basisRollen, festpreis } = abruf;
+  if (gesammelt) throw new Error('Kein Zugang (Sammelmodus) - Bestellungen konnten nicht geladen werden');
   const { orders, archiviert } = mitArchiv(frisch, bisher, fensterAb);
 
   // Quellvarianten der Muster ohne festes Limit: die Admin API nimmt bis zu
@@ -320,7 +334,7 @@ async function teilBestellungen(dir) {
 
   return {
     anzahl: orders.length,
-    hinweis: `${seiten} Seite(n) · ${archiviert} ältere aus dem Archiv · ${quellvarianten.length}/${ids.length} Quellvarianten der Muster geladen · ${erfuellung.versendet} versendet · ${erfuellung.erstattet} erstattet${agreements?.fehler ? ` · Nachbestellungen nicht geladen: ${agreements.fehler}` : ''}${basisRollen?.fehler ? ` · Rollenbreiten nicht geladen, Teppiche nach Maß nicht mit der verknüpften Rolle bestellen: ${basisRollen.fehler}` : ''}${festpreis?.fehler ? ` · Festpreis-Quellen nicht geladen: ${festpreis.fehler}` : ''}${unlesbar ? ` · orders.json war unlesbar, alter Stand samt Archiv liegt in ${unlesbar}` : ''}`,
+    hinweis: `${seiten} Seite(n) · ${abrufArt} · ${archiviert} ältere aus dem Archiv · ${quellvarianten.length}/${ids.length} Quellvarianten der Muster geladen · ${erfuellung.versendet} versendet · ${erfuellung.erstattet} erstattet${agreements?.fehler ? ` · Nachbestellungen nicht geladen: ${agreements.fehler}` : ''}${basisRollen?.fehler ? ` · Rollenbreiten nicht geladen, Teppiche nach Maß nicht mit der verknüpften Rolle bestellen: ${basisRollen.fehler}` : ''}${festpreis?.fehler ? ` · Festpreis-Quellen nicht geladen: ${festpreis.fehler}` : ''}${unlesbar ? ` · orders.json war unlesbar, alter Stand samt Archiv liegt in ${unlesbar}` : ''}`,
   };
 }
 
@@ -455,19 +469,20 @@ export function ohneUeberholtenFehler(stand) {
  *   gelesene Admin-API-Antworten je Teil (MCP-Weg). Ohne `nur` bestimmt diese
  *   Menge, welche Teile laufen: die uebrigen haetten ohne Token nur Fehler.
  * @param {number} opt.drosselPauseMs  Pause vor der einen Wiederholung, wenn Shopify drosselt.
+ * @param {'voll'|'geaendert'} opt.bestellungen  Abrufart fuer den Teil bestellungen (teilBestellungen).
  */
-export async function aktualisiere({ nur = null, dir = privatDir(), teilFn = TEIL_FN, eingaben = {}, drosselPauseMs = 5000 } = {}) {
+export async function aktualisiere({ nur = null, dir = privatDir(), teilFn = TEIL_FN, eingaben = {}, drosselPauseMs = 5000, bestellungen = 'voll' } = {}) {
   const ausEingabe = Object.keys(eingaben);
   const auszufuehren = nur && nur.length ? nur : (ausEingabe.length ? ausEingabe : TEILE);
   const ergebnisse = [];
   for (const teil of auszufuehren) {
     // eslint-disable-next-line no-await-in-loop -- Teile laufen absichtlich nacheinander (ein Fehler darf die anderen nicht verhindern, aber parallele Bulk-Operationen gegen dieselbe Admin API sind nicht noetig).
-    let r = await fuehreAus(teil, () => teilFn[teil](dir, eingaben[teil] ?? null));
+    let r = await fuehreAus(teil, () => teilFn[teil](dir, eingaben[teil] ?? null, { bestellungen }));
     // Shopify bremst kurz nach mehreren Abfragen (Knopf-Lauf 11.11.: Kennzahlen fielen aus, w-334).
     // Genau eine Wiederholung nach kurzer Pause, dann gilt der Fehler.
     if (!r.erfolg && /throttled/i.test(r.meldung || '')) {
       await new Promise(f => setTimeout(f, drosselPauseMs));
-      r = await fuehreAus(teil, () => teilFn[teil](dir, eingaben[teil] ?? null));
+      r = await fuehreAus(teil, () => teilFn[teil](dir, eingaben[teil] ?? null, { bestellungen }));
     }
     ergebnisse.push(r);
   }
