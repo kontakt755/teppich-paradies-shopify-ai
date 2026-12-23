@@ -215,7 +215,7 @@ export function pdfNummern(text) {
 
 /**
  * Was steht an Bezuegen in der Mail?
- * @returns {{betreffNummern: string[], textNummern: string[], belegnummer: string|null, kommission: string|null, woerter: string[]}}
+ * @returns {{betreffNummern: string[], textNummern: string[], belegnummer: string|null, kommission: string|null, woerter: string[], agNummern: string[]}}
  *   betreffNummern/textNummern/anhangNummern: unsere Bestellnummern ("#1041"), getrennt nach Fundort
  */
 export function referenzen(mail) {
@@ -241,7 +241,38 @@ export function referenzen(mail) {
   const ausText = text.match(/(?:kommission|bauvorhaben|ihre referenz)[^:\n]{0,30}:\s*([^\n]{2,80})/i)?.[1] || null;
   kommission = bereinige(kommission?.replace(/#\s?\d{4,6}\)?/g, '')) || bereinige(ausText) || null;
   const woerter = woerterVon([kommission, ausText].filter(Boolean).join(' '));
-  return { betreffNummern, textNummern, anhangNummern: anhangNummern(mail?.anhaenge), belegnummer, kommission, woerter };
+  // Anhangsnamen zaehlen fuer die Angebotsnummer nicht: dort ist sie oft abgeschnitten ("... AG32.pdf" fuer AG327).
+  const agNummern = [...new Set([...angebotsNummern(betreff), ...angebotsNummern(text, { nurMitMarker: true })])];
+  return { betreffNummern, textNummern, anhangNummern: anhangNummern(mail?.anhaenge), belegnummer, kommission, woerter, agNummern };
+}
+
+/**
+ * Angebotsnummer aus Lexware ("AG" + 3-4 Ziffern), unter der ein Laden-Auftrag laeuft. Belegt sind in den
+ * Lieferbelegen nur "AG123" und "AG 123" (Betreff, "Ihre Kommission / Bauvorhaben:", "Ihre AuftragsNr:", "Betreff:");
+ * die Ziffern bleiben wie geschrieben (Lexware fuehrt fuehrende Nullen: AG042). Gross geschrieben, am Wortanfang,
+ * keine weitere Ziffer, kein Betrag - so zaehlen Firmen-AG, Postleitzahlen und Lieferantennummern nicht.
+ * nurMitMarker: fuer freien Text und PDFs - nur in einer Zeile mit Kommission/Referenz oder direkt darunter.
+ * @returns {string[]} z. B. ['AG246']
+ */
+const AG_NUMMER = /(?<![A-Za-z0-9])AG ?(\d{3,4})(?!\d|[.,]\d)/g;
+const AG_MARKER = /kommission|komm\.|referenz|reference|bauvorhaben|\bbv\b|betreff|bestellzeichen|ihr(?:e)? zeichen|auftrags-?nr|ihre bestellung/i;
+export function angebotsNummern(text, { nurMitMarker = false } = {}) {
+  const zeilen = String(text ?? '').slice(0, 200000).split(/\r?\n/);
+  const aus = new Set();
+  zeilen.forEach((z, i) => {
+    if (nurMitMarker && !AG_MARKER.test(z) && !(i > 0 && AG_MARKER.test(zeilen[i - 1]))) return;
+    for (const m of z.matchAll(AG_NUMMER)) aus.add(`AG${m[1]}`);
+  });
+  return [...aus].slice(0, 5);
+}
+
+/**
+ * Angebotsnummern eines gespeicherten Belegs: das Feld refs.agNummern (ab 23.12.2026), dazu - fuer aeltere Belege
+ * ohne das Feld - was Betreff und Kommission hergeben. Leer heisst: kein Laden-Auftrag erkennbar, nichts zuordnen.
+ */
+export function belegAgNummern(beleg) {
+  const gespeichert = (beleg?.refs?.agNummern || []).filter(n => /^AG\d{3,4}$/.test(String(n)));
+  return [...new Set([...gespeichert, ...angebotsNummern(beleg?.betreff), ...angebotsNummern(beleg?.refs?.kommission)])].slice(0, 5);
 }
 
 /**

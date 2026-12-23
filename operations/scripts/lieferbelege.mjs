@@ -43,7 +43,7 @@ import { zerlegeMail } from '../lib/mime.mjs';
 import { lesePostfach } from '../lib/nachfass-versand.mjs';
 import { istPdf } from '../lib/belege.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
-import { domainVon, FREEMAIL, pdfNummern, klassifiziere, ARTEN, dienstleisterRegeln as regelnAus } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { domainVon, FREEMAIL, pdfNummern, angebotsNummern, klassifiziere, ARTEN, dienstleisterRegeln as regelnAus } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
 import { sammle, suchplan } from '../lib/belege-holen.mjs';
 import { teilImPdf, pdfLieferziel, pdfLieferPlz, pdfSendung } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { bloeckeAusText } from '../../docs/ai-dashboard/lib/sammelbeleg.mjs';
@@ -166,7 +166,8 @@ export async function pdfAngabenNachtragen({ privatDir, jetzt = new Date(), sitz
     const text = pdfs.filter(Boolean).join('\n');
     const b = offen.find(x => x.id === id);
     const lieferung = b?.art === 'ab' ? abAngabenAusText(text, b.datum) : null;
-    return [id, { nummern: pdfNummern(text), liefertermin: lieferung?.liefertermin || null, angaben: lieferung?.angaben || null, teil: teilImPdf(text), unlesbar: !pdfs.length || pdfs.some(t => !String(t ?? '').trim()),
+    // agNummern: Angebotsnummer aus Lexware, nur in der Kommissions-/Referenzzeile des PDFs (Laden-Auftrag).
+    return [id, { nummern: pdfNummern(text), agNummern: angebotsNummern(text, { nurMitMarker: true }), liefertermin: lieferung?.liefertermin || null, angaben: lieferung?.angaben || null, teil: teilImPdf(text), unlesbar: !pdfs.length || pdfs.some(t => !String(t ?? '').trim()),
       ...(pdfLieferziel(text) ? { anKunde: pdfLieferziel(text) === 'kunde' } : {}), lieferPlz: pdfLieferPlz(text), sendung: pdfSendung(text),
       // Seitenmasse fuer die Pruefung auf dem Kettler-Weg (Issue #2927): nur Zahlen, nie Text.
       ...(['ab', 'lieferschein', 'avis'].includes(b?.art) ? { masse: masseAusText(text) } : {}),
@@ -178,7 +179,7 @@ export async function pdfAngabenNachtragen({ privatDir, jetzt = new Date(), sitz
   for (const b of offen) if (!Object.hasOwn(angaben, b.id)) angaben[b.id] = { nichtGefunden: true };
   const n = pdfAngabenSetzen(angaben, { privatDir, jetzt });
   // offen: was nach diesem Lauf noch zu lesen bleibt - auch ueber die Menge je Lauf hinaus.
-  return { gelesen: n.gelesen, offen: alle.length - n.gelesen, mitNummer: n.mitNummer, mitTermin: n.mitTermin, ...(n.anKunde ? { anKunde: n.anKunde } : {}), ...(n.nichtGefunden ? { nichtGefunden: n.nichtGefunden } : {}) };
+  return { gelesen: n.gelesen, offen: alle.length - n.gelesen, mitNummer: n.mitNummer, mitTermin: n.mitTermin, ...(n.anKunde ? { anKunde: n.anKunde } : {}), ...(n.mitAg ? { mitAg: n.mitAg } : {}), ...(n.nichtGefunden ? { nichtGefunden: n.nichtGefunden } : {}) };
 }
 
 function argWert(args, name) {

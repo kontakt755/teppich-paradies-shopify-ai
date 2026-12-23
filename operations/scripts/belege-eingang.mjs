@@ -16,11 +16,17 @@
  * Ausserdem: `~/Downloads/Amazon-Rechnungen/` (Chrome-Erweiterung `operations/chrome-amazon-rechnungen`,
  * vom Menschen auf amazon.de geklickt) mit festem Anbieter Amazon.
  * Kein Zugriff auf Amazon oder andere Portale, keine Mails.
+ *
+ * Fotos von Kassenbons (JPG, PNG, HEIC; erkannt am Inhalt, hoechstens BILD_MAX_BYTES) wandelt `sips` (macOS, eingebaut)
+ * in ein PDF; das PDF kommt als Papierbeleg ins Archiv, `original` im Manifest nennt Name, Typ, Groesse und sha256 des
+ * Fotos. Das Foto selbst wandert unveraendert nach `abgelegt/JJJJ-MM/`. Keine Texterkennung: Nummer und Betrag eines
+ * Fotos stehen danach unter "pruefen"; der Anbieter kommt aus dem Unterordner.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 import { privatDir } from '../lib/routinen.mjs';
 import { istPdf, istRechnungsXml, belegFelder, berlinTag, sha256 } from '../lib/belege.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
@@ -40,6 +46,33 @@ const RUHE_MS = 60_000;
 export const BEKANNTE_ANBIETER = Object.freeze([
   [/amazon/i, 'Amazon', 'amazon.de'],
 ]);
+
+/** Groesstes Foto, das umgewandelt wird (Handyfotos liegen bei 2-8 MB). */
+export const BILD_MAX_BYTES = 20 * 1024 * 1024;
+const HEIC_MARKEN = new Set(['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'mif1', 'msf1']);
+
+/** Foto am Inhalt erkennen (nicht an der Endung): 'jpg' | 'png' | 'heic' | null. */
+export function bildTyp(inhalt) {
+  const b = Buffer.isBuffer(inhalt) ? inhalt : Buffer.alloc(0);
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg';
+  if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
+  if (b.length >= 12 && b.toString('latin1', 4, 8) === 'ftyp' && HEIC_MARKEN.has(b.toString('latin1', 8, 12))) return 'heic';
+  return null;
+}
+
+/** Foto -> PDF mit `sips` (macOS, eingebaut, ohne Netz). Wirft, wenn sips fehlt oder das Bild nicht lesen kann. */
+export function bildZuPdf(inhalt, typ) {
+  const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'beleg-foto-'));
+  try {
+    const ein = path.join(ordner, `foto.${typ}`);
+    const aus = path.join(ordner, 'foto.pdf');
+    fs.writeFileSync(ein, inhalt, { mode: 0o600 });
+    execFileSync('sips', ['-s', 'format', 'pdf', ein, '--out', aus], { stdio: 'ignore', timeout: 60_000 });
+    return fs.readFileSync(aus);
+  } finally {
+    fs.rmSync(ordner, { recursive: true, force: true });
+  }
+}
 
 export function anbieterErkennen(text) {
   for (const [muster, anbieter, schluessel] of BEKANNTE_ANBIETER) if (muster.test(text)) return { anbieter, schluessel };
@@ -98,7 +131,7 @@ function verschieben(datei, ziel) {
 /**
  * @returns {{ fehlt?: true, uebernommen: object[], schonDa: object[], offen: object[], abgleich: object|null }}
  */
-export function eingangLauf({ eingang = STANDARD_EINGANG, zusatz = [], privat, bankOrdner, probe = false, analyse = pdfAnalyse, bank = bankLauf, jetzt = new Date() }) {
+export function eingangLauf({ eingang = STANDARD_EINGANG, zusatz = [], privat, bankOrdner, probe = false, analyse = pdfAnalyse, bank = bankLauf, umwandeln = bildZuPdf, jetzt = new Date() }) {
   const kandidaten = eingangDateien(eingang);
   if (kandidaten) {
     for (const z of zusatz) {
@@ -124,6 +157,14 @@ export function eingangLauf({ eingang = STANDARD_EINGANG, zusatz = [], privat, b
     if (jetzt.getTime() - stat.mtimeMs < RUHE_MS) { offen.push({ name, grund: 'wird noch synchronisiert' }); continue; }
     let inhalt;
     try { inhalt = fs.readFileSync(datei); } catch (e) { offen.push({ name, grund: `nicht lesbar (${e.code || e.message})` }); continue; }
+    // Foto eines Kassenbons: als PDF weiter, das Original bleibt die Datei im Eingang (wandert unten nach abgelegt/).
+    const typ = bildTyp(inhalt);
+    let original = null;
+    if (typ) {
+      if (inhalt.length > BILD_MAX_BYTES) { offen.push({ name, grund: `Foto zu gross (über ${BILD_MAX_BYTES / 1024 / 1024} MB)` }); continue; }
+      try { original = { name, typ, groesse: inhalt.length, sha256: sha256(inhalt) }; inhalt = umwandeln(inhalt, typ); } catch (e) { offen.push({ name, grund: `Umwandlung in PDF fehlgeschlagen (${String(e?.message || e).slice(0, 80)})` }); continue; }
+      if (!istPdf(inhalt)) { offen.push({ name, grund: 'Umwandlung in PDF fehlgeschlagen (kein PDF)' }); continue; }
+    }
     const pdf = istPdf(inhalt);
     const xml = pdf ? null : inhalt.toString('utf8');
     if (!pdf && !istRechnungsXml(xml)) { offen.push({ name, grund: 'weder PDF noch E-Rechnung (XML)' }); continue; }
@@ -134,7 +175,8 @@ export function eingangLauf({ eingang = STANDARD_EINGANG, zusatz = [], privat, b
       : (anbieterErkennen(name) || anbieterErkennen(info?.text || xml || ''));
     if (!erkannt) { offen.push({ name, grund: 'Anbieter unklar: in einen Unterordner mit dem Anbieternamen legen' }); continue; }
     const monat = /^\d{4}-\d{2}-\d{2}$/.test(felder.datum || '') ? felder.datum.slice(0, 7) : berlinTag(new Date(stat.mtimeMs).toISOString()).slice(0, 7);
-    const r = handAblegen({ monat, anbieter: erkannt.anbieter, schluessel: erkannt.schluessel, dateien: [datei], privat, schreiben: !probe, analyse: analyseEinmal, jetzt });
+    const r = handAblegen({ monat, anbieter: erkannt.anbieter, schluessel: erkannt.schluessel, dateien: [original ? { name: `${path.parse(name).name}.pdf`, inhalt, original } : datei],
+      herkunft: original ? 'papier' : 'portal', privat, schreiben: !probe, analyse: analyseEinmal, jetzt });
     const eintrag = { name, monat, anbieter: erkannt.anbieter };
     if (r.abgelegt.length) {
       const b = r.abgelegt[0];
