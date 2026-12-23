@@ -419,7 +419,8 @@ und hat dieselben Rechte wie der Inhaber. „Vorbereitet – nur noch prüfen“
 alle außer „lesen“ mit den Arten des Ladens (`/api/freigaben/liste?fuer=laden`, `quellenFuerAnsicht` in
 `operations/lib/freigabe-liste.mjs`); unter „Entscheidungen“ sieht der Notzugang weiter alle Arten. Technik-Freigaben
 (GitHub) stehen in der Sicht „Technik“. Startseite je Rechner: Haken auf „Laden“ (`localStorage` `tp-startseite`,
-`kern/router.mjs`).
+`kern/router.mjs`). Kennwort eines eigenen Zugangs vergessen: der Notzugang setzt es unter „Zugänge“ (`#/team`) neu,
+am Mac geht es mit `npm run benutzer -- passwort <kürzel>`.
 
 Externe Schreibaktionen zu Shopify/Google finden **nicht** im Control Center statt (weiterhin nur über
 den Workflow mit Gates). Das Control Center schreibt ausschließlich Labels, Assignees und Kommentare nach GitHub.

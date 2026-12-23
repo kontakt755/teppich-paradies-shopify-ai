@@ -177,3 +177,17 @@ test('Laden-PC (Notzugang, Paket CC-ROLLEN-BAU): eigene Liste mit fuer=laden, Ka
   await warten(); await warten();
   assert.ok(abrufe.includes('GET /api/freigaben/liste?fuer=laden'));
 });
+
+test('Aufklapper "n weitere": ereignisse.mjs leitet das toggle-Ereignis an vorbereitetToggle weiter (Pruefung P3)', async () => {
+  const fs = await import('node:fs');
+  const quelle = fs.readFileSync(new URL('../ereignisse.mjs', import.meta.url), 'utf8');
+  assert.match(quelle, /^import \{[^}]*\bvorbereitetToggle\b[^}]*\} from '\.\/bausteine\/vorbereitet-liste\.mjs';$/m, 'importiert');
+  const hoerer = quelle.match(/document\.addEventListener\('toggle', e => \{([\s\S]*?)\}, true\);/);
+  assert.ok(hoerer, 'toggle-Hoerer in der Einfangphase (toggle steigt nicht auf)');
+  assert.match(hoerer[1], /if \(vorbereitetToggle\(e\)\) return;/);
+  // Der Waehler im Baustein passt zum gezeichneten Attribut.
+  const baustein = fs.readFileSync(new URL('../bausteine/vorbereitet-liste.mjs', import.meta.url), 'utf8');
+  assert.match(baustein, /closest\?\.\('details\[data-vorbereitet-rest\]'\)/);
+  assert.match(baustein, /<details class="vorbereitet-rest" data-vorbereitet-rest=/);
+});
+

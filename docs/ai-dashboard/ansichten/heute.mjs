@@ -367,7 +367,8 @@ function viewAlltag() {
 /** Optionen der Ableitung: der Inhaber sieht in jeder Sicht alles darin - nicht nur, was ihm zugewiesen ist. */
 function todoOptionen(sicht) {
   const b = benutzer();
-  // Technik-Freigaben: am Notzugang nur "Ansehen" (Server: darfPfad), freigeben nur mit eigenem Inhaber-Zugang.
+  // Technik-Freigaben: Knopf "Ansehen & freigeben" fuer jeden mit Rolle inhaber, auch am Notzugang - wie bisher
+  // (Server: darfPfad nach Rolle). Die Sperre am Notzugang ist ein eigener Entwurf (PR 3520).
   return { sicht, ich: heuteDaten.aufgaben?.ich || b?.kuerzel || b?.name || null, alle: istInhaber(), lieferantName, klartext: hinweisText };
 }
 

@@ -1,10 +1,13 @@
 /**
  * "Meine Aufgaben" ganz oben auf "Heute" (26.11.2026, einfacher fuer alle im Laden): je Arbeit eine grosse
- * Kachel mit Zahl und Verb, ein Klick fuehrt in die passende Liste. Jede Zahl ist genau die Menge am Ziel:
+ * Kachel mit Zahl und Verb, ein Klick fuehrt in die passende Liste. Jede Zahl ist die Arbeit am Ziel - mit einer
+ * Ausnahme: Gibt es bei "Muster packen" Packen und Schneiden zugleich, fuehrt die Kachel in "Alle offenen"; dort
+ * stehen zusaetzlich Umschlaege, die zu klaeren sind oder auf Ware warten (die Liste ist dann laenger als die Zahl).
  *   Bestellungen bearbeiten  wie die Zahl am Menuepunkt "Bestellungen" (shopBestellarbeit.offen)
  *   Ware verschicken         die Zeilen im Block "Von uns abschicken" auf derselben Seite
  *   (Muster bestellen: seit 08.12.2026 entfernt, Inhaber - die Musterautomatik bestellt selbst)
- *   Muster packen            wie die Zahl am Menuepunkt "Packstation" (packbereit + selbst zu schneiden, lib/pack-arbeit.mjs)
+ *   Muster packen            wie die Zahl am Menuepunkt "Packstation" (packbereit + selbst zu schneiden, lib/pack-arbeit.mjs);
+ *                            Ziel "Packbereit", "Von der Rolle" oder - bei beidem - "Alle offenen"
  * Solange geladen wird, steht "…", bei einem Fehler "–" - nie eine erfundene 0. Die Rolle "lesen"
  * bekommt keine Kacheln (heute.mjs): sie darf keine dieser Arbeiten ausfuehren.
  */
