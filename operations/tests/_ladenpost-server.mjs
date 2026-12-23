@@ -8,8 +8,10 @@ export const imapZeit = d => `${String(d.getUTCDate()).padStart(2, '0')}-${MONAT
 /**
  * ordner: { NAME: { uid: { kopf, text, am: Date, flaggen: Set, struktur?, teile?: { nr: Text|null } } } }
  * `voll`: so viele Anmeldungen weist der Server erst einmal wegen zu vieler Verbindungen ab.
+ * `nachDatum`: SEARCH SINCE filtert wie ein echter Server nach dem Eingangstag; `jetzt`: Uhr fuer abgelegte Mails.
+ * `s.ohneAblage = true`: APPEND wird abgelehnt (Ordner "Gesendet" voll oder gesperrt).
  */
-export function mailserver(ordner, { move = true, uidplus = true, voll = 0, stummBeimAbmelden = false } = {}) {
+export function mailserver(ordner, { move = true, uidplus = true, voll = 0, stummBeimAbmelden = false, nachDatum = false, jetzt = () => new Date() } = {}) {
   const befehle = [];
   const s = { ordner, befehle, naechste: 1000, offen: 0, hoechstens: 0 };
   s.verbinden = () => {
@@ -30,8 +32,10 @@ export function mailserver(ordner, { move = true, uidplus = true, voll = 0, stum
       if (/^(EXAMINE|SELECT)/.test(cmd)) { box = ziel(cmd); schreibbar = cmd.startsWith('SELECT'); return senden(`* OK [UIDVALIDITY 77] gut\r\n${marke} OK [READ-${schreibbar ? 'WRITE' : 'ONLY'}] offen\r\n`); }
       if (cmd.startsWith('UID SEARCH')) {
         const adr = /FROM "([^"]+)"/.exec(cmd)?.[1];
+        const seit = nachDatum && / SINCE (\S+)/.exec(cmd)?.[1];
+        const ab = seit ? Date.parse(`${seit} UTC`) : null;
         const nur = /^UID SEARCH UID (\d+)/.exec(cmd)?.[1];
-        return ok(`* SEARCH ${Object.keys(mails).filter(u => (!cmd.includes('UNSEEN') || !mails[u].flaggen.has('\\Seen')) && (!adr || mails[u].kopf.includes(adr)) && (!nur || u === nur) && (!daten || `${mails[u].kopf}${mails[u].text}`.includes(daten))).join(' ')}\r\n`);
+        return ok(`* SEARCH ${Object.keys(mails).filter(u => (!cmd.includes('UNSEEN') || !mails[u].flaggen.has('\\Seen')) && (ab === null || mails[u].am >= ab) && (!adr || mails[u].kopf.toLowerCase().includes(adr.toLowerCase())) && (!nur || u === nur) && (!daten || `${mails[u].kopf}${mails[u].text}`.includes(daten))).join(' ')}\r\n`);
       }
       if (cmd.startsWith('UID FETCH')) {
         const teil = u => {
@@ -47,8 +51,9 @@ export function mailserver(ordner, { move = true, uidplus = true, voll = 0, stum
         return ok(cmd.split(' ')[2].split(',').filter(u => mails[u]).map((u, i) => `* ${i + 1} FETCH ${teil(u)}\r\n`).join(''));
       }
       if (cmd.startsWith('APPEND')) {
+        if (s.ohneAblage) return senden(`${marke} NO [OVERQUOTA] voll\r\n`);
         const [kopf, ...text] = daten.split('\r\n\r\n');
-        ordner[ziel(cmd)][s.naechste++] = { kopf: `${kopf}\r\n`, text: Buffer.from(text.join(''), 'base64').toString('utf8'), roh: daten, am: new Date(), flaggen: new Set(['\\Seen']) };
+        ordner[ziel(cmd)][s.naechste++] = { kopf: `${kopf}\r\n`, text: Buffer.from(text.join(''), 'base64').toString('utf8'), roh: daten, am: jetzt(), flaggen: new Set(['\\Seen']) };
         return ok();
       }
       if (!schreibbar) return senden(`${marke} NO nur lesend\r\n`);

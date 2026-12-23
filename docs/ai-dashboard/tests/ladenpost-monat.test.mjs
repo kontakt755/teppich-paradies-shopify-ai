@@ -6,7 +6,7 @@
 import './_testumgebung.mjs'; // muss zuerst stehen
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BOUNCE, HAUPT, attrappe, monat } from './_ladenpost-monat.mjs';
+import { BOUNCE, HAUPT, LADEN, attrappe, monat } from './_ladenpost-monat.mjs';
 import { startAbschnitte, statusTeile } from '../lib/ladenpost.mjs';
 import { abwesendPfad, leseAbwesend } from '../../../operations/lib/ladenpost-vorgaenge.mjs';
 
@@ -336,6 +336,133 @@ test('Weg 9 30-Tage-Fenster: auch nach 31 Tagen ohne Blick in die Übersicht ble
   assert.equal(await wo(t), 'nebenbei:aelter');
 });
 
+// ============================================ Outlook, kontakt@ und Papierkorb daneben (gegen den nachgebauten Mailserver)
+// Alles hier ist der Stand von heute, nicht der Wunsch: "(offen)" heisst, der Test wird mit der Korrektur umgeschrieben.
+
+const echt = (personen = ['Anna', 'Ben']) => attrappe({ personen, start: START, postweg: 'imap' });
+
+test('Weg 10 (offen) Papierkorb ohne „Ich bin“ kurz nach dem Öffnen: der Kunde fällt ohne Name aus allen Listen', async () => {
+  for (const geladen of [true, false]) {
+    const s = echt();
+    const m = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
+    await s.uebersicht();
+    // Oeffnen setzt "gelesen", das verwirft die gemerkte Ordnerliste; die Ansicht holt sie erst danach neu.
+    await s.post.gelesen({ id: m.id, gelesen: true });
+    if (geladen) await s.post.ordner();
+    const r = await status(s.post.verschieben({ id: m.id, ziel: s.ziel('Papierkorb'), wer: null }));
+    if (geladen) assert.match(r, /^400: Bitte oben auswählen, wer du bist/);
+    else assert.deepEqual([r, await zeile(s)], ['ok', null], 'ohne Ordnerliste greift die Namenspflicht nicht');
+  }
+});
+
+test('Weg 11 (offen) Nachtrag während wir antworten, danach eine neuere Mail in den Papierkorb: der Nachtrag gilt als erledigt', async () => {
+  const s = neu();
+  const m1 = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
+  await s.uebersicht();
+  const anna = platz(s, 'Anna');
+  await anna.oeffne(m1.id);
+  s.weiter(60_000);
+  s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Nachtrag: bitte 20 cm schmaler' });
+  s.weiter(120_000);
+  await anna.antworte('nachtrag-test-00000001');
+  assert.deepEqual([(await zeile(s)).stand.art, (await zeile(s)).stand.grund], ['wir', 'Antwort da'], 'der Nachtrag ist offen');
+  s.weiter(3_600_000);
+  const m3 = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Urlaubsfoto' });
+  await s.uebersicht();
+  await s.post.verschieben({ id: m3.id, ziel: 'Papierkorb', wer: 'Ben' });
+  assert.equal(await wo(s), 'erledigt', 'niemand hat den Nachtrag geöffnet');
+});
+
+test('Weg 12 (offen) Outlook verschiebt die offene Mail, „Als neue Mail weiterschreiben“: gesendet, der Kunde steht trotzdem als offen da', async () => {
+  const s = echt();
+  const m = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
+  await s.uebersicht();
+  const ben = platz(s, 'Ben');
+  await ben.oeffne(m.id); await ben.klick('uebernehmen'); await ben.oeffne(m.id);
+  s.weiter(120_000);
+  s.outlook.verschiebe(m.id, 'Archiv');
+  assert.match(await status(ben.antworte('weiter-test-0000000001')), /^404/);
+  assert.equal(await status(ben.antworte('weiter-test-0000000002', { art: 'neu', id: null })), 'ok');
+  assert.equal(s.zugestellt.length, 1);
+  assert.equal((await zeile(s)).stand.grund, 'Antwort da');
+});
+
+test('Weg 13 Antwort aus Outlook, während die Mail offen ist: Rückfrage; (offen) nicht, wenn der Kunde nur in Blindkopie stand', async () => {
+  for (const blind of [false, true]) {
+    const s = echt();
+    const m = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
+    await s.uebersicht();
+    const ben = platz(s, 'Ben');
+    await ben.oeffne(m.id);
+    s.weiter(120_000);
+    s.outlook.sende({ an: blind ? 'verteiler@example.org' : KUNDE, betreff: 'AW: Angebot Flur' });
+    if (blind) Object.values(s.server.ordner.Gesendet).at(-1).kopf += `Bcc: ${KUNDE}\r\n`;
+    s.weiter(60_000);
+    assert.match(await status(ben.antworte('blind-test-00000000001')), blind ? /^ok$/ : /^409/);
+  }
+});
+
+test('Weg 13b (offen) kontakt@ antwortet dem Kunden mit verkauf@ in Kopie: liegt im Posteingang, keine Rückfrage beim Senden', async () => {
+  const s = echt();
+  const m = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
+  await s.uebersicht();
+  const ben = platz(s, 'Ben');
+  await ben.oeffne(m.id);
+  s.weiter(120_000);
+  s.lege({ adresse: KUNDE, am: s.uhr.toISOString(), betreff: 'AW: Angebot Flur', vonUns: true, ordner: 'INBOX', art: 'aus', von: HAUPT, an: KUNDE, kopie: LADEN, name: 'Inhaber', text: 'x' });
+  const post = Object.values(s.server.ordner.INBOX).at(-1);
+  post.kopf = post.kopf.replace(/From: .*/, `From: ${HAUPT}`);
+  s.weiter(60_000);
+  assert.equal(await status(ben.antworte('kopie-test-00000000001')), 'ok');
+});
+
+test('Weg 14 (offen) Kundenadresse mit Umlaut: sichtbar, aber nicht beantwortbar', async () => {
+  const s = echt();
+  const adresse = 'jörg.müller@example.com';
+  const m = s.empfange({ adresse, name: 'Jörg Müller', betreff: 'Angebot Flur' });
+  assert.equal((await zeile(s, adresse)).stand.art, 'neu');
+  const ben = platz(s, 'Ben');
+  await ben.oeffne(m.id);
+  assert.match(await status(ben.antworte('umlaut-test-0000000001')), /^400: Diese Adresse stimmt nicht/);
+});
+
+test('Weg 15 (offen) „Wieder melden am …“ nach einer Kundenantwort gilt nur, wenn vorher jemand übernommen hat', async () => {
+  for (const uebernommen of [true, false]) {
+    const s = neu();
+    const m1 = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
+    await s.uebersicht();
+    const ben = platz(s, 'Ben');
+    await ben.oeffne(m1.id); await ben.antworte('termin-test-0000000001');
+    s.weiter(3_600_000);
+    const m2 = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'AW: Angebot Flur' });
+    s.weiter(3_600_000);
+    await s.uebersicht();
+    await ben.oeffne(m2.id);
+    if (uebernommen) await ben.klick('uebernehmen');
+    await ben.klick('nachfassen', { nachfassenAm: tagIn(s, 2) });
+    const { stand } = await zeile(s);
+    // Ohne Uebernehmen gilt noch der gesehen-Stand der ersten Antwort: der Tag ist gespeichert, wirkt aber nicht.
+    assert.deepEqual([stand.grund, stand.nachfassenAm], uebernommen ? [null, tagIn(s, 2)] : ['Antwort da', null]);
+    assert.equal(s.gespeichert(KUNDE).nachfassenAm, tagIn(s, 2));
+  }
+});
+
+test('Weg 15b (offen) „Wieder melden am …“ verdeckt bis zu diesem Tag einen Nachtrag, den der Klickende nicht gesehen hat', async () => {
+  const s = neu();
+  const m = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
+  await s.uebersicht();
+  const ben = platz(s, 'Ben');
+  await ben.oeffne(m.id);
+  s.weiter(120_000);
+  s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Nachtrag: eilt, bitte heute' });
+  s.weiter(120_000);
+  await s.uebersicht();
+  await ben.klick('nachfassen', { nachfassenAm: tagIn(s, 2) });
+  const { stand } = await zeile(s);
+  assert.deepEqual([stand.wiedermelden, stand.nachfassenAm], [true, tagIn(s, 2)]);
+  assert.equal(await wo(s), 'warten');
+});
+
 // ======================================================================= Monat
 
 /** Was nach dem Monat noch als Weg auftreten darf: bekannt, dokumentiert, nicht durch Code loesbar. */
@@ -379,3 +506,36 @@ for (const personen of [['Anna', 'Ben'], ['Anna', 'Ben', 'Cem']]) {
     await pruefeMonat(t, { seed: 20270111 + personen.length, faelle: 520, tage: 28, personen });
   });
 }
+
+/**
+ * Derselbe Monat, aber gegen den nachgebauten Mailserver (echter Lese- und Schreibweg) und mit allem, was daneben laeuft:
+ * Outlook am selben Postfach, kontakt@ antwortet dazwischen, Weiterleitungen, Kopien, grosse Anhaenge, liegen gebliebene
+ * Entwuerfe, falscher Name, Suche, Neustarts, Monatswechsel, Zeitumstellung und Ostern. Was hier noch auftreten darf,
+ * steht oben als kleinster Test mit "(offen)"; alles andere faellt durch.
+ */
+const DANEBEN_BEKANNT = new Set(['verloren:abwesend-nicht-eingetragen', 'verloren:outlook-verschoben', 'verloren:outlook-geloescht', 'verloren:papierkorb-ohne-namen', 'verloren:erledigt-trotz-neuer-mail', 'verloren:wiedervorlage-verdeckt-mail', 'ohne-rueckfrage:kontakt', 'offen-trotz-antwort', 'haengt', 'falsche-rueckfrage:aussen-schon-gezeigt', 'ohne-rueckfrage:laden']);
+async function pruefeDaneben(t, opt) {
+  const seed = Number(process.env.LP_MONAT_SEED || opt.seed);
+  const e = await monat({ start: '2027-03-08', zu: ['2027-03-26', '2027-03-29'], ...opt, seed, postweg: 'imap', parallel: true });
+  const je = {};
+  for (const u of e.urteil.values()) for (const was of u) je[was] = (je[was] || 0) + 1;
+  t.diagnostic(`Startwert ${seed}: ${e.stats.faelle} Vorgänge, ${e.stats.faelle - e.urteil.size} ohne Befund, ${e.stats.kundenmails} Kundenmails, ${e.stats.gesendet} gesendet, ${e.stats.rueckfragen} Rückfragen, ${e.stats.pruefungen} Prüfungen, Befunde je Vorgang ${JSON.stringify(je)}`);
+  assert.deepEqual(Object.keys(je).filter(k => !DANEBEN_BEKANNT.has(k)), [], `unbekannter Befund (Startwert ${seed}): ${JSON.stringify([...e.urteil].map(([nr, u]) => [nr, ...u]))}`);
+  assert.deepEqual(e.s.vertraulich, [], 'aus kontakt@ ist nie Inhalt sichtbar');
+  assert.deepEqual(e.verloren, [], 'jede gespeicherte Notiz steht beim Kunden');
+  assert.deepEqual(e.zweimal, [], 'keine Mail ging mit derselben Sendekennung zweimal raus');
+  // Weg 15: ein gespeicherter Tag, der nicht wirkt. Alles andere darf nicht haengen bleiben.
+  assert.deepEqual(e.haengt.filter(h => h.zustand !== 'wiedervorlage'), [], 'kein bearbeiteter Kunde steht weiter als wartend da');
+  assert.deepEqual(e.stats.suchFehler, []);
+  return e;
+}
+
+test('Kurze Woche mit Outlook und kontakt@ daneben: 60 Vorgänge gegen den nachgebauten Mailserver', async t => {
+  const e = await pruefeDaneben(t, { seed: 5, faelle: 60, tage: 7, personen: ['Anna', 'Ben', 'Cem'] });
+  assert.ok(e.stats.outlook.antwort > 0 && e.stats.suchen > 0);
+});
+
+test('Voller Monat mit Outlook und kontakt@ daneben: 600 Vorgänge, drei Mitarbeiter', { skip: !VOLL && 'nur mit npm run -s ladenpost:monat' }, async t => {
+  const e = await pruefeDaneben(t, { seed: 1, faelle: 600, tage: 28, personen: ['Anna', 'Ben', 'Cem'] });
+  assert.ok(e.stats.weitergeleitet > 0 && e.stats.entwuerfe > 0 && e.stats.neustarts > 0 && e.stats.unklar > 0 && e.stats.wiederholt > 0);
+});
