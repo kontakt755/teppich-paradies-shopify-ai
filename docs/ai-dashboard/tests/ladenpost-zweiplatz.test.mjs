@@ -136,7 +136,7 @@ bekannt('Z1 Kundenmail 10:01:00, B sendet "Neue Mail" 10:01:20: der Kunde bleibt
 
 // ---------- Z2: "Mail nicht mehr da: Erledigt" verdeckt eine frische Mail (L1) ----------
 const ohneMail = s => fs.writeFileSync(vorgaengePfad(s.dir), JSON.stringify({ version: 1, vorgaenge: { [KUNDE]: { wer: null, stand: null, nachfassenAm: null, antwortAm: um('09:00:00'), eintraege: [] } } }));
-bekannt('Z2 Vorgang ohne Mail, frische Mail, B klickt "Erledigt": Wir sind dran', { paket: 'L1', heute: 'erledigt' }, async () => {
+test('Z2 Vorgang ohne Mail, frische Mail, B klickt "Erledigt": Wir sind dran', async () => {
   const s = pruefstand(); ohneMail(s);
   const b = s.platz('Person B');
   await b.uebersicht();
@@ -154,8 +154,30 @@ test('Z2 Gegenprobe: ohne neue Mail schliesst "Mail nicht mehr da: Erledigt" ab'
   assert.equal((await s.stand()).art, 'erledigt');
 });
 
+test('L1 Klicks ohne gezeigten Stand: abgelehnt, wo sie eine Mail verdecken koennten; sonst wie bisher', async () => {
+  const s = pruefstand(); ohneMail(s);
+  s.kundenmail('m1', '09:30:00', { adresse: 'zwei@example.com' });
+  const b = s.platz('Person B');
+  await b.uebersicht(); await b.oeffne('m1');
+  for (const aktion of ['erledigt', 'warten-kunde', 'warten-lieferant', 'meldet-sich']) assert.equal(await status(s.post.vorgang({ id: 'm1', aktion, wer: 'Person B' })), 400, aktion);
+  // Klicks, nach denen wir weiter dran sind, verdecken nichts.
+  for (const aktion of ['notiz', 'angerufen']) assert.equal(await status(s.post.vorgang({ id: 'm1', aktion, text: 'x', wer: 'Person B' })), 'ok', aktion);
+  // "Mail nicht mehr da" aus einer alten Ansicht: nur solange zu diesem Kunden keine Mail bekannt ist.
+  s.kundenmail('m2', '10:00:10');
+  s.stelle('10:02:00'); await s.post.vorgaenge(); await ruhe();
+  assert.equal(await status(s.post.vorgang({ adresse: KUNDE, aktion: 'erledigt', wer: 'Person B' })), 409);
+  assert.equal(s.gespeichert().stand, null);
+});
+
+test('L1 Eine geoeffnete Mail gilt bis zu ihrer eigenen Zeit als gesehen, nicht bis "jetzt minus eine Minute"', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00'); s.kundenmail('m2', '09:50:00');
+  assert.equal((await s.post.mail({ id: 'm1' })).gesehen, um('09:00:00'));
+  assert.equal((await s.post.kunde({ id: 'm1' })).gesehen, um('09:59:00'), 'die Kundenspalte zeigt beide Mails im Verlauf');
+});
+
 // ---------- Z3: Antwort auf Mail 1, Mail 2 ist ungeoeffnet (L1) ----------
-bekannt('Z3 Mail 1 und 2 da, A antwortet nur auf 1: Mail 2 bleibt offen', { paket: 'L1', heute: 'kunde' }, async () => {
+test('Z3 Mail 1 und 2 da, A antwortet nur auf 1: Mail 2 bleibt offen', async () => {
   const s = pruefstand();
   s.kundenmail('m1', '09:00:00'); s.kundenmail('m2', '09:50:00');
   const a = s.platz('Person A');

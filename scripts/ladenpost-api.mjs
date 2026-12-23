@@ -32,12 +32,16 @@ const STAND_FRISCH_MS = 90_000;
 const HAUPT_FRISCH_MS = 10 * 60_000;
 const HAUPT_WARTEN_MS = 10_000;
 const EMPFAENGER_MAX = 10;
+/** Klicks, nach denen der Kunde nicht mehr bei uns steht: ohne gezeigten Stand verdeckten sie eine Mail, die niemand sah. */
+const SCHLIESST = new Set(['erledigt', 'warten-kunde', 'warten-lieferant', 'meldet-sich']);
+const ohneStand = () => new ApiError(400, 'Bitte die Seite neu laden und noch einmal klicken.');
 const WEITER_MAX = 60;
 const VORSCHLAEGE_MAX = 400;
 const BAUSTEINE_MAX = 60;
 /**
  * Bis wann der Bildschirm die Mails eines Kunden kennt: die neueste gezeigte, mindestens aber eine Minute vor dem Abruf.
  * Der Abstand faengt ab, dass Mailserver nur volle Sekunden kennen und ihre Uhr abweichen kann.
+ * Gilt fuer die Kundenspalte (sie zeigt alle Mails im Verlauf), nicht fuer eine einzelne Mail: siehe mail().
  */
 const kenntBis = (jetzt, mails) => [new Date(jetzt.getTime() - 60_000).toISOString(), ...mails.filter(m => m.am && !m.vonUns).map(m => m.am)].sort().at(-1);
 const hoechstens = (arbeit, ms) => { let uhr; return Promise.race([arbeit, new Promise((_, nein) => { uhr = setTimeout(() => nein(new Error('Zeitlimit')), ms); })]).finally(() => clearTimeout(uhr)); };
@@ -93,7 +97,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     // Bestellmail des Shops ohne Antwortadresse: die Antwort soll zum Kunden der Bestellung, nicht zum Automaten.
     let antwortAn = m.antwortAn || [];
     if (!antwortAn.length) try { const w = await werIst(id); if (w.akte?.ueber === 'nummer' && w.adresse) antwortAn = [w.adresse]; } catch { /* dann bleibt das Feld leer */ }
-    return { ...m, antwortAn, postfach: z.benutzer, gesehen: kenntBis(now(), [m]) };
+    // Eine einzelne Mail kennt nur sich selbst: mit "Abruf minus eine Minute" galt jede ungeoeffnete neuere Mail als gesehen.
+    return { ...m, antwortAn, postfach: z.benutzer, gesehen: m.am ? new Date(m.am).toISOString() : kenntBis(now(), [m]) };
   }
 
   const bausteinePfad = () => path.join(dir(), 'ladenpost-bausteine.json');
@@ -329,9 +334,19 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (!id && ohneMail) {
         const key = String(ohneMail).toLowerCase();
         if (aktion !== 'erledigt' || !Object.hasOwn(leseVorgaenge(vorgaengePfad(dir())), key)) throw new ApiError(400, 'Diesen Vorgang gibt es nicht mehr.');
-        eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse: key, aktion, wer, personen: personen(), jetzt: now() }));
+        let bis = Number.isFinite(Date.parse(gesehen)) ? gesehen : null;
+        // Ohne gezeigten Stand (aeltere Ansicht): nur, solange die Uebersicht keine Mail dieses Kunden kennt. Dann kann
+        // keine gezeigt worden sein, und was danach kommt, bleibt offen (eine Minute Abstand wie bei kenntBis).
+        if (!bis) {
+          if (!index) await indexHolen(z).catch(() => {});
+          if (!index) throw ohneStand();
+          if (index.mails.some(m => m.adresse === key)) throw new ApiError(409, 'Zu diesem Kunden ist inzwischen eine Mail da. Bitte die Liste neu laden.');
+          bis = new Date(index.am.getTime() - 60_000).toISOString();
+        }
+        eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse: key, aktion, wer, personen: personen(), gesehen: bis, jetzt: now() }));
         return vorgangFuer(key);
       }
+      if (SCHLIESST.has(aktion) && !Number.isFinite(Date.parse(gesehen))) throw ohneStand();
       const { adresse, lieferant } = await werIst(id);
       if (aktion === 'nachfassen') await indexStand(z);
       eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse, aktion, text, wer, personen: personen(), nachfassenAm: nachfassenAm || null, gesehen, bisher: aktion === 'nachfassen' ? vorgangFuer(adresse, { lieferant })?.stand : null, jetzt: now() }));

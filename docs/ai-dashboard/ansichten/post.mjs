@@ -18,6 +18,11 @@ const TIPPPAUSE_MS = 30_000;
 let getippt = 0;
 const leer = () => ({ arbeit: null, bereich: null, gruppe: 'aktuell', neu: letzteNeue(),  datum: null, ordner: null, liste: null, wahl: null, mail: null, kunde: null, bilder: null, schluessel: '', ungelesen: false, q: '', laedtListe: false, laedtMehr: false, timer: null, anfrage: 0 });
 let post = leer();
+/**
+ * Die Arbeitsliste, wie sie zuletzt auf dem Bildschirm stand. Im Hintergrund und beim Tippen holt die Ansicht still
+ * neu, ohne zu zeichnen: Klicks in der Liste gelten trotzdem nur fuer das, was zu sehen war.
+ */
+let gezeigt = null;
 // Getippte Notizen je Kunde: sie bleiben beim Umschalten, Verschieben und Verlassen der Ansicht stehen.
 const notizen = new Map();
 const notizKey = () => post.kunde?.adresse || post.wahl;
@@ -96,8 +101,11 @@ function tu(pfad, rumpf, gut) {
   return lauf;
 }
 
-/** Bis wann die Mails dieses Kunden auf dem Bildschirm stehen (Uhr des Servers). */
-const gesehen = () => post.kunde?.gesehen || post.mail?.gesehen || null;
+/**
+ * Bis wann die Mails dieses Kunden auf dem Bildschirm stehen (Uhr des Servers). Steht ueber der Mail der Hinweis auf
+ * eine neuere, gilt nur die offene Mail als gesehen: die neuere hat niemand gelesen.
+ */
+const gesehen = () => (post.mail && post.kunde && neuereMail(post.mail) ? post.mail.gesehen : post.kunde?.gesehen || post.mail?.gesehen) || null;
 
 async function vorgang(aktion, { text = '', nachfassenAm = null } = {}) {
   const id = post.wahl; const key = notizKey();
@@ -227,8 +235,8 @@ function ordnerSpalte() {
 
 const BEREICHE = [['neu', 'Neu'], ['wir', 'Wir sind dran'], ['faellig', 'Nachfassen'], ['kunde', 'Warten auf Kunde'], ['lieferant', 'Warten auf Lieferant'], ['erledigt', 'Erledigt']];
 /** Jeder Vorgang steht in genau einer Liste; was zum Nachfassen faellig ist, nur dort. */
-const imBereich = art => (post.arbeit?.vorgaenge || []).filter(v => (v.stand.faellig ? 'faellig' : v.stand.art) === art);
-const inGruppe = g => imBereich('wir').filter(v => gruppeVon(v) === g);
+const imBereich = (art, arbeit = post.arbeit) => (arbeit?.vorgaenge || []).filter(v => (v.stand.faellig ? 'faellig' : v.stand.art) === art);
+const inGruppe = (g, arbeit = post.arbeit) => imBereich('wir', arbeit).filter(v => gruppeVon(v) === g);
 /** Was die Zahl links zaehlt: dieselbe Menge, die nach dem Klick dasteht. */
 const zuTun = art => (art === 'wir' ? inGruppe('aktuell') : imBereich(art));
 
@@ -406,6 +414,7 @@ function merkeRollstand() {
 }
 
 export function viewPost() {
+  gezeigt = post.arbeit;
   if (!post.ordner && !post.laedtListe && !post.liste) { post.laedtListe = true; queueMicrotask(() => { holeOrdner(); holeListe(); holeArbeit(); }); }
   merkeRollstand();
   const getippt = document.querySelector('#main #postSuche')?.value ?? post.q;
@@ -445,15 +454,16 @@ export function postKlick(e) {
   if ((el = von('data-post-korb'))) { verschiebe(el.dataset.postKorb); return true; }
   if ((el = von('data-post-bereich'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: null, bereich: el.dataset.postBereich, gruppe: 'aktuell', q: '', wahl: null, mail: null, kunde: null }); zeichne(); return true; }
   if ((el = von('data-post-gruppe'))) { Object.assign(post, { gruppe: el.dataset.postGruppe, wahl: null, mail: null, kunde: null }); zeichne(); return true; }
-  if ((el = von('data-post-haken'))) { const v = post.arbeit?.vorgaenge?.find(x => x.adresse === el.dataset.postHaken); if (v) hakeAb([v]); return true; }
+  if ((el = von('data-post-haken'))) { const v = (gezeigt || post.arbeit)?.vorgaenge?.find(x => x.adresse === el.dataset.postHaken); if (v) hakeAb([v]); return true; }
   if ((el = von('data-post-alle'))) {
-    const liste = inGruppe(el.dataset.postAlle).slice(0, 200);
+    const liste = inGruppe(el.dataset.postAlle, gezeigt || post.arbeit).slice(0, 200);
     if (liste.length && (!werBinIch() || window.confirm(`${liste.length} Einträge unter „${GRUPPEN[el.dataset.postAlle]}“ als erledigt abhaken? Sie stehen danach unter „Erledigt“.`))) hakeAb(liste);
     return true;
   }
   if ((el = von('data-post-abschliessen'))) {
     if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return true; }
-    tu('post-vorgang', { adresse: el.dataset.postAbschliessen, aktion: 'erledigt', wer: werBinIch() }, () => 'Erledigt').then(r => { if (r) holeArbeit(); });
+    const v = (gezeigt || post.arbeit)?.vorgaenge?.find(x => x.adresse === el.dataset.postAbschliessen);
+    tu('post-vorgang', { adresse: el.dataset.postAbschliessen, aktion: 'erledigt', wer: werBinIch(), gesehen: v?.stand.am || null }, () => 'Erledigt').then(r => { if (r) holeArbeit(); });
     return true;
   }
   if ((el = von('data-post-adresse'))) { document.querySelector('#postSuche').value = el.dataset.postAdresse; Object.assign(post, { q: el.dataset.postAdresse, wahl: null, mail: null, kunde: null }); holeListe(); return true; }

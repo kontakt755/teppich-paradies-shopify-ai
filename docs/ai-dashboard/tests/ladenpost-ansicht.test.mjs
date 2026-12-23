@@ -51,7 +51,7 @@ const zeile = (adresse, am, mehr = {}) => ({ id: `${adresse}-mail`, adresse, nam
 const arbeit = vorgaenge => ({ vorgaenge, personen: PERSONEN, hinweise: [], adressen: [], stand: '2026-12-23T10:00:00.000Z' });
 
 // ---------- Z4: stiller Abruf, Klick in der alten Zeile (L1) ----------
-bekannt('Z4 Neue Mail kommt beim Tippen, "Erledigt" in der alten Zeile: es zaehlt der gezeigte Stand', { paket: 'L1', heute: '2026-12-23T10:00:30.000Z' }, async () => {
+test('Z4 Neue Mail kommt beim Tippen, "Erledigt" in der alten Zeile: es zaehlt der gezeigte Stand', async () => {
   const a = ansicht();
   a.post.bereich = 'wir';
   a.post.arbeit = arbeit([zeile('kunde@example.com', '2026-12-23T09:00:00.000Z')]);
@@ -65,7 +65,7 @@ bekannt('Z4 Neue Mail kommt beim Tippen, "Erledigt" in der alten Zeile: es zaehl
   assert.equal(a.u.gesendet[0].body.liste[0].gesehen, '2026-12-23T09:00:00.000Z');
 });
 
-bekannt('Z4 "Alle n erledigt" hakt nur die gezeigten Zeilen ab', { paket: 'L1', heute: 3 }, async () => {
+test('Z4 "Alle n erledigt" hakt nur die gezeigten Zeilen ab', async () => {
   const a = ansicht();
   const best = (n, am) => zeile(`b${n}@example.com`, am, { betreff: `Auftragsbestätigung ${n}` });
   Object.assign(a.post, { bereich: 'wir', gruppe: 'bestaetigung' });
@@ -79,7 +79,7 @@ bekannt('Z4 "Alle n erledigt" hakt nur die gezeigten Zeilen ab', { paket: 'L1', 
 });
 
 // ---------- Z2: "Mail nicht mehr da: Erledigt" schickt den gezeigten Stand mit (L1) ----------
-bekannt('Z2 "Mail nicht mehr da: Erledigt" schickt mit, bis wann die Zeile den Kunden kannte', { paket: 'L1', heute: undefined }, async () => {
+test('Z2 "Mail nicht mehr da: Erledigt" schickt mit, bis wann die Zeile den Kunden kannte', async () => {
   const a = ansicht();
   a.post.bereich = 'wir';
   a.post.arbeit = arbeit([zeile('kunde@example.com', '2026-12-23T09:00:00.000Z', { id: null })]);
@@ -100,14 +100,14 @@ const mitNeuererMail = a => {
   });
   a.u.zeige();
 };
-bekannt('Z3 "Erledigt" rechts, waehrend eine neuere Mail ungeoeffnet ist: gesehen ist nur die offene Mail', { paket: 'L1', heute: '2026-12-23T09:59:00.000Z' }, async () => {
+test('Z3 "Erledigt" rechts, waehrend eine neuere Mail ungeoeffnet ist: gesehen ist nur die offene Mail', async () => {
   const a = ansicht(); mitNeuererMail(a);
   a.u.antwort.schreiben = { ...a.post.kunde.vorgang, stand: { art: 'erledigt', am: '2026-12-23T10:00:00.000Z' } };
   a.u.klick('data-post-aktion', { postAktion: 'erledigt' });
   await ruhe();
   assert.equal(a.u.gesendet[0].body.gesehen, '2026-12-23T09:00:00.000Z');
 });
-bekannt('Z3 "Antworten" auf die aeltere Mail: die Antwort kennt nur diese Mail', { paket: 'L1', heute: '2026-12-23T09:59:00.000Z' }, async () => {
+test('Z3 "Antworten" auf die aeltere Mail: die Antwort kennt nur diese Mail', async () => {
   const a = ansicht(); mitNeuererMail(a);
   a.u.klick('data-post-schreib', { postSchreib: 'antwort' });
   assert.equal(a.u.beginnen[0].gesehen, '2026-12-23T09:00:00.000Z');
