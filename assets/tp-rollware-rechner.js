@@ -1375,6 +1375,10 @@ window.tpRwcInit = function (tpRcCfg) {
         : 'Über ' + (MAX_LENGTH_CM / 100) + ' m Länge beraten wir Sie lieber persönlich – bitte kurz anrufen, damit Zuschnitt und Lieferung passen.';
       errMax.hidden = !tooLong;
     }
+    // Ueber der Hoechstlaenge (50 m) bleibt der Angebotskasten stehen: Grossmengen
+    // sind die wertvollsten Anfragen (Kundenreise 23.12., B3). Nicht bei Sonderposten
+    // mit gefuehrtem Bestand - dort ist die Hoechstlaenge der Rest auf der Rolle.
+    if (angebotBox && tooLong && !tpRcCfg.bestandGefuehrt && w > 0 && !wErr) angebotBox.hidden = false;
 
     target = findVariant(w);
     syncHeadlinePrice(target);
@@ -1712,7 +1716,15 @@ window.tpRwcInit = function (tpRcCfg) {
     if (link) link.addEventListener('click', function () {
       var ziel = new URL(link.getAttribute('href'), window.location.origin);
       // Nur gueltige Masse - fehlendesFeld() prueft Breite und Laenge wie der Kaufknopf.
-      if (!fehlendesFeld()) {
+      // Ausnahme: laenger als erlaubt - genau dann zeigt der Angebotskasten sich (B3).
+      var fehlt = fehlendesFeld();
+      // Eine unlesbar grosse Zahl ("zu_gross") geht nicht mit, sie waere keine echte Laenge.
+      // Nur fuer den Angebotskasten und nie bei Sonderposten mit gefuehrtem Bestand -
+      // dort waere die Ueberlaenge nicht lieferbar.
+      var zuLang = link === angebotBox && !tpRcCfg.bestandGefuehrt
+        && !!fehlt && fehlt.feld === 'laenge' && getEffectiveLengthCm() > MAX_LENGTH_CM
+        && ART.parseMass(lengthInput.value, einheitAktiv).fehler !== 'zu_gross';
+      if (!fehlt || zuLang) {
         ziel.searchParams.set('breite', selectedWidth() + ' cm');
         ziel.searchParams.set('laenge_cm', String(getEffectiveLengthCm()));
       }

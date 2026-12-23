@@ -35,8 +35,12 @@ const globals = {
     'teppichboden-schlinge': kategorie(['schl-a']),
     'teppichboden-hochflor': kategorie(['hoch-a']),
     'hochflor-teppiche': kategorie(['wohn-a']),
+    'vinylboden-klickvinyl': kategorie(['klick-a']),
+    'vinylboden-klebevinyl': kategorie(['klebe-a']),
+    'vinylboden-holzoptik': kategorie(['holz-a']),
     bodenleisten: kategorie(['leiste-a']),
     teppichleisten: kategorie(['tleiste-a']),
+    'teppichboden-buero-gewerbe': kategorie(['gew-a']),
   },
   all_products: {
     'antirutsch-unterlage-fuer-teppiche-rollenware': produkt('antirutsch-unterlage-fuer-teppiche-rollenware'),
@@ -66,9 +70,39 @@ test('velours, schlinge, hochflor: jeweilige Teppichboden-Kategorie zuerst', asy
   for (const b of ['Hochflor Flurläufer', 'Velours Flurläufer']) assert.ok((await thema(b)).startsWith('laeufer-nach-mass,'), b);
 });
 
+test('vinyl mit Holzdekor: nur die Kategorien, keine Produkte vor die Treffer', async () => {
+  const ziel = 'vinylboden-klickvinyl,vinylboden-klebevinyl,vinylboden-holzoptik,|';
+  for (const b of ['vinyl eiche', 'Vinyl Eiche', 'Vinylboden Eiche grau', 'vinyl wildeiche', 'vinyl buche', 'Vinyl Nussbaum', 'vinylboden holzoptik', 'vinyl landhausdiele', 'vinyl weiche eiche']) {
+    assert.equal(await thema(b), ziel, b);
+  }
+  const ohne = { ...globals, collections: { ...globals.collections, 'vinylboden-klebevinyl': { all_products_count: 0, products: [] } } };
+  assert.equal(await thema('vinyl eiche', ohne), 'vinylboden-klickvinyl,vinylboden-holzoptik,|');
+  assert.equal(await thema('auslegware'), 'teppichboden,|boden-a,boden-b,', 'andere Regeln liefern weiter Produkte');
+});
+
+test('reste und sonderposten fuehren zu den Restposten (Kundenreise 23.12., B4)', async () => {
+  for (const b of ['reste', 'Reste', 'teppich reste', 'Sonderposten', 'sonderposten teppichboden']) {
+    assert.equal(await thema(b), 'restposten,reste-sonderposten,|rest-a,', b);
+  }
+  for (const b of ['Klebereste entfernen', 'kleberreste', 'Farbreste']) assert.equal(await thema(b), '', b);
+});
+
+test('Buero, Objekt, Gewerbe fuehren zu Teppichboden Buero & Gewerbe, andere Boeden nicht (B5)', async () => {
+  for (const b of ['büro teppichboden', 'Bueroteppich', 'objektteppich', 'Objekt Teppich', 'gewerbe', 'Teppichboden Gewerbe']) {
+    assert.equal(await thema(b), 'teppichboden-buero-gewerbe,|gew-a,', b);
+  }
+  for (const b of ['vinyl büro', 'PVC Objektware', 'Teppichfliesen Büro', 'laminat gewerbe', 'designboden objekt', 'Treppe Büro', 'Kleber Gewerbe', 'Zubehör Büro', 'Sauberlaufmatte Gewerbe']) {
+    assert.equal(await thema(b), '', b);
+  }
+});
+
 test('Fussleisten fuehren zu Bodenleisten, Teppichleisten nur mit Teppich im Begriff', async () => {
   for (const b of ['fussleisten weiss', 'Fußleiste', 'Sockelleiste weiß']) assert.equal(await thema(b), 'bodenleisten,|leiste-a,', b);
   assert.equal(await thema('Teppich Fußleiste'), 'teppichleisten,bodenleisten,|tleiste-a,');
+  // Review PR 3493: die Gewerberegel verdraengt die Leisten nicht.
+  for (const b of ['Fußleisten Büro', 'Sockelleisten Gewerbe']) assert.equal(await thema(b), 'bodenleisten,|leiste-a,', b);
+  assert.ok((await thema('Flurläufer Büro')).startsWith('laeufer-nach-mass,'), 'Laeufer bleibt Laeufer');
+  assert.ok((await thema('Teppichunterlage Büro')).startsWith('zubehoer-verlegeunterlagen,'), 'Unterlage bleibt Unterlage');
 });
 
 test('teppichunterlage rutschfest: Antirutsch-Unterlage zuerst, nur Lieferbares', async () => {
@@ -84,7 +118,7 @@ test('Farbwort: Produkte in dieser Farbe zuerst, nicht lieferbare entfallen', as
 });
 
 test('andere Suchen bleiben Shopifys Suche ueberlassen', async () => {
-  for (const b of ['teppich', 'teppichboden', 'läufer', 'läuferstange', 'unterlage', 'rest', 'restaurant', 'antirutsch', 'rutschfest', 'vinyl eiche']) {
+  for (const b of ['teppich', 'teppichboden', 'läufer', 'läuferstange', 'unterlage', 'rest', 'restaurant', 'antirutsch', 'rutschfest', 'vinyl', 'eiche', 'vinyl grau', 'vinyl weiche oberfläche', 'vinyl eiche von der rolle', 'klickvinyl eiche', 'klebevinyl eiche']) {
     assert.equal(await thema(b), '', b);
   }
 });

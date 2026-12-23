@@ -87,6 +87,9 @@ const KOPIEREN = ['verbrauch', 'bestelluebersicht', 'kennzahlen', 'organisation'
   // Beschreibbare Einzeldateien (Rueckrufe, Fallmarken, Fehlermeldungen): kopieren, damit ein
   // Klick in der Pruefung die echten nie trifft und die Ansicht trotzdem den echten Stand zeigt.
   'rueckrufe.json', 'muster-anrufe.json', 'serviceanfragen.json', 'lieferbelege', 'fallmarken.json', 'bestellmarken.json', 'bestell-warten.json', 'lieferzeitanfragen.json', 'muster-packen.json', 'muster-grossbrief.json', 'fehlermeldungen.json', 'fehlermeldungen-abgleich.json', 'fehlermeldungen', 'laden-personen.json', 'ladenpost-vorgaenge.json', 'ladenpost-signatur.txt',
+  // Laden-Ablagen (Aufgaben samt Feierabend-Uebergabe, Zustaendigkeit, Gesehen-Haken): fehlten bis 23.12.2026 - die
+  // Laden-Ansicht der Pruefung zeigte deshalb nie, wer sich kuemmert, und Klicks darauf liefen ins Leere.
+  'laden-aufgaben.json', 'laden-zustaendig.json', 'laden-telefonisch.json',
   // Upload-Links der Ansicht "Social Media": ein Klick auf "Neuen Link anlegen" schreibt hierhin.
   'social/upload-zugaenge.json', 'social/upload-links.json',
   // Textvorlage fuer "Muster nachfassen" auf Heute. Der Ordner nachfassen/ bleibt bewusst draussen:

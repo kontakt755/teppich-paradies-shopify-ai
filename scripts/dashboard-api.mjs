@@ -109,6 +109,7 @@ import { musterKennzahlen } from '../docs/ai-dashboard/lib/muster-ideen.mjs';
 import { musterAnrufePfad, leseMusterAnrufe, trageAnrufEin, MusterAnrufFehler } from '../operations/lib/muster-anrufe.mjs';
 import { rotstandPfad, merkeRot, RotstandFehler } from '../operations/lib/rotstand.mjs';
 import { lieferbelegePfad, leseBelege, entscheide as belegEntscheiden, LieferbelegFehler } from '../operations/lib/lieferbelege.mjs';
+import { abVorschlaege, offenePositionenAus } from '../operations/lib/ab-zuordnung.mjs';
 import { lieferterminAusText } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad, merkeStillLauf, abBestelltLauf } from '../operations/lib/belegvermerke.mjs';
 import { planeStillBuchungen, planeVermerke, planeDirektBuchungen, nachLieferort, stillUebersicht } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
@@ -119,7 +120,9 @@ import { kandidatenAus, domainVon, lieferantZurDomain, lieferantZumBeleg, ordneA
 import { einkaufUeberVerkauf, ohneBetraege, vertreterNachricht } from '../docs/ai-dashboard/lib/einkauf-ueber-verkauf.mjs';
 import { serviceanfragenPfad, leseAlle as leseServiceanfragen, anlegen as serviceanfrageAnlegen, aendern as serviceanfrageAendern, ServiceanfrageFehler } from '../operations/lib/serviceanfragen.mjs';
 import { createServiceLadenAbgleich, serviceMitLaden } from './service-laden-abgleich.mjs';
-import { ladenPersonenPfad, ladenZustaendigPfad, ladenAufgabenPfad, lesePersonen as leseLadenPersonen, leseZustaendig as leseLadenZustaendig, setzeZustaendig as setzeLadenZustaendig, leseAufgaben as leseLadenAufgaben, ladenTelefonischPfad, leseTelefonisch as leseLadenTelefonisch, setzeTelefonisch as setzeLadenTelefonisch, legeAufgabeAn as legeLadenAufgabeAn, erledigeAufgabe as erledigeLadenAufgabe, kundeWartet, ladenMails, LadenFehler } from '../operations/lib/laden.mjs';
+import { ladenPersonenPfad, ladenZustaendigPfad, ladenAufgabenPfad, lesePersonen as leseLadenPersonen, leseZustaendig as leseLadenZustaendig, setzeZustaendig as setzeLadenZustaendig, leseAufgaben as leseLadenAufgaben, ladenTelefonischPfad, leseTelefonisch as leseLadenTelefonisch, setzeTelefonisch as setzeLadenTelefonisch, legeAufgabeAn as legeLadenAufgabeAn, erledigeAufgabe as erledigeLadenAufgabe, uebergebe as ladenUebergebe, uebergaben as ladenUebergaben, kundeWartet, ladenMails, LadenFehler } from '../operations/lib/laden.mjs';
+import { seitWann, seitGestern, uebergabeStand } from '../docs/ai-dashboard/lib/uebergabe.mjs';
+import { alsTag } from '../docs/ai-dashboard/lib/todos.mjs';
 import { ladenTodos, ladenMailZeilen, gruppiereMails, wareUnterwegs, wareAngekommen, zuschnitte } from '../docs/ai-dashboard/lib/laden.mjs';
 import { leseErgebnisse as leseRechnungspruefung, ergebnissePfad as rechnungspruefungPfad } from '../operations/lib/rechnungspruefung.mjs';
 import { rechnungsStand, rechnungLadenZeilen } from '../docs/ai-dashboard/lib/rechnungspruefung.mjs';
@@ -547,6 +550,23 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       fs.mkdirSync(path.dirname(auditPath), { recursive: true });
       fs.appendFileSync(auditPath, `${JSON.stringify({ at: now().toISOString(), ...entry })}\n`);
     } catch { /* Audit darf die Aktion nicht verhindern; der GitHub-Kommentar ist die fuehrende Spur. */ }
+  }
+
+  /**
+   * Heutige Zeilen des Betriebsprotokolls fuer die Feierabend-Uebergabe ("heute erledigt"). Nur das Ende der Datei
+   * (sie waechst ueber Monate); unlesbar oder fehlend heisst: keine Zeilen, die Uebergabe geht trotzdem.
+   */
+  function protokollHeute() {
+    try {
+      const groesse = fs.statSync(auditPath).size;
+      const laenge = Math.min(groesse, 512 * 1024);
+      const fd = fs.openSync(auditPath, 'r');
+      const puffer = Buffer.alloc(laenge);
+      try { fs.readSync(fd, puffer, 0, laenge, groesse - laenge); } finally { fs.closeSync(fd); }
+      const heute = alsTag(now());
+      return puffer.toString('utf8').split('\n').map((z) => { try { return JSON.parse(z); } catch { return null; } })
+        .filter(e => e?.at && alsTag(new Date(e.at)) === heute);
+    } catch { return []; }
   }
 
   /** Handelnde Person fuer Anzeige/Protokoll: der angemeldete Dashboard-Benutzer, sonst der gh-Login (Notzugang). */
@@ -1470,6 +1490,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   const STILL_MAIL_TAGE = 10; // stilles Abhaken: Versandmail nur, wenn der Beleg hoechstens so alt ist
   const STILL_MAX = 5; // stilles Abhaken: hoechstens so viele Buchungen je Lauf (der naechste Lauf macht weiter)
   let belegvermerkeMarke = null; // Belegvermerke: Stand der Eingangsdateien beim letzten Lauf (nur bei Aenderung neu rechnen)
+  let abVorschlagStand = { marke: null, wert: {} }; // AB-Vorschlaege je Bestellung: nur bei geaenderten Eingangsdateien neu rechnen
   let zuschnittBitteLauf = null; // Zuschnitt-Bitte an verkauf@: nie zwei Laeufe gleichzeitig
   let kundenFragenLaeuft = null; // Tagesmail "Kunden nach Produkt fragen": nie zwei Laeufe gleichzeitig
   let musterEntwurfLauf = null; // Muster-Absage: Buchung gesendeter Entwuerfe, nie zwei Laeufe gleichzeitig
@@ -1883,6 +1904,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       for (const z of zeilen) { const je = shopLieferzeitJePosition(z.auftrag?.positionen, h => shopLieferzeit.get(h)); if (Object.keys(je).length) z.shopLieferzeit = je; }
       const terminStaende = this._terminStaende(dir, modell);
       for (const z of zeilen) { const t = terminStaende.get(String(z.orderId)); const g = ampelGrundTermin(t?.stand); if (g) z.terminOffen = { stufe: g.stufe, wort: g.stufe === 'rot' ? 'Termin überfällig' : 'Termin offen', handgriff: g.text, tage: t.stand.alterTage, titel: 'Speditionsware direkt zum Kunden' }; }
+      // AB ohne unsere Nummer, deren Inhalt zu dieser Bestellung passt (w-505): nur ein Hinweis mit Knopf an der Zeile
+      // (lib/bestell-zusatzgruende.mjs, ab_passt). Zusatz: sind die Belege nicht lesbar, fehlt nur dieser Hinweis.
+      try { const v = this._abVorschlaege(); for (const z of zeilen) if (v[z.orderId] && !z.storniert && !z.testbestellung) z.abVorschlag = v[z.orderId]; } catch { /* Fehler der Belegablage meldet der Belegdienst */ }
       // lagerwareFehler: beschaedigte Regeldatei (operations/lib/lagerware.mjs) - Heute sagt es laut.
       return { verfuegbar: true, lagerwareFehler: modell.lagerwareFehler || null, ratgeberVorlagen: [...RATGEBER.map(r => ({ schluessel: r.schluessel, titel: ratgeberKurzTitel(r) })), ...BEWERTUNGSKARTEN.map(k => ({ schluessel: k.schluessel, titel: k.titel }))], musterAutomatik: { aktiv: musterAutomatik.aktiv, hinweis: musterAutomatik.hinweis }, zeilen: zeilen.map(z => ({ ...z, aufraeumen: aufraeumFall(z, { jetzt, packen }) })) };
     },
@@ -3366,9 +3390,30 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         verfuegbar: true, hinweis: k.hinweis,
         letzterLauf: ablage.laeufe.at(-1) || null,
         // Die gelesenen Einkaufspreise bleiben im Server - die Belegliste geht an jede Rolle.
-        belege: belege.map(({ preise, ...b }) => b), zeilen: abgleichZeilen, abweichungen, auftraege, auswahl, lieferanten,
+        // Auch die gelesenen AB-Positionen (pdf.ab) braucht nur der Server (_abVorschlaege).
+        belege: belege.map(({ preise, ...b }) => (b.pdf?.ab === undefined ? b : { ...b, pdf: (({ ab, ...pdf }) => pdf)(b.pdf) })), zeilen: abgleichZeilen, abweichungen, auftraege, auswahl, lieferanten,
         absender: ablage.absender, rechnungen,
       };
+    },
+
+    /**
+     * AB-Vorschlaege je Bestellung (operations/lib/ab-zuordnung.mjs, abVorschlaege): Auftragsbestaetigungen ohne unsere
+     * Nummer, deren gelesener Inhalt (pdf.ab) zu einer bestellten, noch nicht gelieferten Position passt. Liest nur und
+     * ordnet nichts zu - zugeordnet wird erst mit dem Klick in der Bestellliste (belegEntscheiden, Aktion zuordnen).
+     * Gerechnet wird nur, wenn sich Belege, Auftragsfluss, Bestellungen oder Stammdaten geaendert haben.
+     */
+    _abVorschlaege() {
+      const dir = privatDirPath || privatDir();
+      const marke = [lieferbelegePfad(dir), auftragsstatusPfad(dir), path.join(dir, 'bestelluebersicht', 'orders.json'), stammdatenPfad(dir)]
+        .map((f) => { try { const st = fs.statSync(f); return `${st.size}:${st.mtimeMs}`; } catch { return '-'; } }).join('|') + `|${now().toISOString().slice(0, 10)}`;
+      if (abVorschlagStand.marke === marke) return abVorschlagStand.wert;
+      const kontext = this._belegKontext();
+      const wert = kontext.verfuegbar
+        ? abVorschlaege(kontext.belege, offenePositionenAus(kontext.k.modell.auftraege, kontext.k.statusAlle), { jetzt: now(),
+          offen: (orderId, lineItemId) => !['geliefert', 'raus', 'erledigt'].includes(kontext.k.statusAlle?.[`${orderId}::${lineItemId}`]?.status) })
+        : {};
+      abVorschlagStand = { marke, wert };
+      return wert;
     },
 
     /**
@@ -6195,11 +6240,23 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           ware.eintraege = [...wareAngekommen(belege, o), ...wareUnterwegs(belege, o)].filter(e => !telefonisch[e.schluessel]);
         } catch { ware.fehler = 'Die Liste der Lieferantenbelege ist nicht lesbar. „Ware unterwegs“ fehlt, bis sie wieder da ist.'; }
       }
+      const mailEintraege = gruppiereMails(ladenMailZeilen(mails.eintraege.map(m => ({ ...m, lieferantenpost: ware.eingerichtet && Boolean(lieferantZurDomain(domainVon(m.adresse || ''), { stammdaten, absender: belegAbsender })) })), { jetzt }).filter(e => !telefonisch[e.schluessel]).map(mit));
+      const aufgaben = leseLadenAufgaben(ladenAufgabenPfad(dir));
+      const todos = [...ladenTodos({ rueckrufe, kundeWartet: wartet, aufgaben, zuschnitte: schnitte }, { jetzt }), ...rechnungLadenZeilen(rechnungen, { jetzt })].map(mit);
+      // "Seit gestern" und Feierabend-Uebergabe (23.12.2026): dieselben Zeilen, kein eigener Abruf.
+      const ueb = ladenUebergaben(aufgaben);
+      const offeneMails = mailEintraege.filter(e => !e.nurInfo);
+      const { seit, durchUebergabe } = seitWann(ueb.letzte, jetzt);
+      let anfragen = [];
+      try { anfragen = leseServiceanfragen(serviceanfragenPfad(dir)); } catch { /* beschaedigt: nur die Zeilen "Neue Anfrage" fehlen */ }
       return {
         ware,
         verfuegbar: true, personen, jetzt: jetzt.toISOString(),
-        mails: { eingerichtet: mails.eingerichtet, stand: mails.stand ?? null, fehler: mails.fehler ?? null, laeuft: Boolean(mails.laeuft), eintraege: gruppiereMails(ladenMailZeilen(mails.eintraege.map(m => ({ ...m, lieferantenpost: ware.eingerichtet && Boolean(lieferantZurDomain(domainVon(m.adresse || ''), { stammdaten, absender: belegAbsender })) })), { jetzt }).filter(e => !telefonisch[e.schluessel]).map(mit)) },
-        todos: [...ladenTodos({ rueckrufe, kundeWartet: wartet, aufgaben: leseLadenAufgaben(ladenAufgabenPfad(dir)), zuschnitte: schnitte }, { jetzt }), ...rechnungLadenZeilen(rechnungen, { jetzt })].map(mit),
+        mails: { eingerichtet: mails.eingerichtet, stand: mails.stand ?? null, fehler: mails.fehler ?? null, laeuft: Boolean(mails.laeuft), eintraege: mailEintraege },
+        todos,
+        uebergaben: ueb.offen,
+        seitGestern: { seit: seit.toISOString(), durchUebergabe, ...seitGestern({ uebergaben: ueb.offen, seit, zeilen: [...todos, ...offeneMails], auftraege: modell?.auftraege || [], rueckrufe, anfragen }, { jetzt }) },
+        uebergabeStand: uebergabeStand({ protokoll: protokollHeute(), zeilen: [...todos, ...offeneMails] }, { jetzt }),
         // Wochenzeile und "nicht pruefbar" der Rechnungspruefung, ohne Einkaufspreise (die Ansicht hat keine Rolle).
         rechnungen: rechnungen && { letzterLauf: rechnungen.letzterLauf, woche: rechnungen.woche, nichtPruefbar: rechnungen.nichtPruefbar },
         // Ohne Bestelldaten fehlen nur die Rueckrufe und wartenden Kunden - von Hand angelegte Aufgaben gibt es trotzdem.
@@ -6240,11 +6297,36 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     ladenAufgabeErledigen({ id } = {}, benutzer = null) {
       const dir = privatDirPath || privatDir();
       try {
-        erledigeLadenAufgabe(ladenAufgabenPfad(dir), { id, jetzt: now() });
+        const a = erledigeLadenAufgabe(ladenAufgabenPfad(dir), { id, jetzt: now() });
         // Die Zustaendigkeit ist mit der Aufgabe erledigt - sonst bliebe sie als Rest in der Datei.
         setzeLadenZustaendig(ladenZustaendigPfad(dir), { schluessel: `aufgabe:${id}`, wer: null, jetzt: now() });
-        audit({ actor: anzeigename(benutzer, null), action: 'laden-aufgabe-erledigt', id });
+        // Uebergabe gelesen ist keine erledigte Arbeit - eigener Name, damit "heute erledigt" sie nicht zaehlt.
+        audit({ actor: anzeigename(benutzer, null), action: a?.art === 'Übergabe' ? 'laden-uebergabe-gelesen' : 'laden-aufgabe-erledigt', id });
         return { ok: true };
+      } catch (e) { if (e instanceof LadenFehler) throw new ApiError(400, e.message); throw e; }
+    },
+
+    /** Offene Uebergaben allein - billig genug fuer den Abruf jede Minute (zweiter Platz sieht sie nach hoechstens 60 s). */
+    ladenUebergabeLesen() {
+      const dir = privatDirPath || privatDir();
+      return { verfuegbar: true, jetzt: now().toISOString(), personen: leseLadenPersonen(ladenPersonenPfad(dir)), uebergaben: ladenUebergaben(leseLadenAufgaben(ladenAufgabenPfad(dir))).offen };
+    },
+
+    /**
+     * Feierabend-Uebergabe speichern: ein Eintrag je Tag in laden-aufgaben.json (operations/lib/laden.mjs uebergebe).
+     * Die Momentaufnahme (erledigt / offen bei wem / rot) rechnet der Server jetzt - nie vom Browser uebernommen.
+     * wer: ein Name aus laden-personen.json oder der angemeldete Benutzer selbst.
+     */
+    ladenUebergeben({ wer, text = '', basis = null } = {}, benutzer = null) {
+      const dir = privatDirPath || privatDir();
+      const personen = leseLadenPersonen(ladenPersonenPfad(dir)) || [];
+      const ich = benutzer?.name ? String(benutzer.name).trim() : null;
+      const erlaubt = [...personen, ...(ich ? [ich] : [])];
+      const stand = this.ladenUebersicht().uebergabeStand;
+      try {
+        const e = ladenUebergebe(ladenAufgabenPfad(dir), { wer, text, stand, basis: basis || null, personen: erlaubt.length ? erlaubt : null, jetzt: now() });
+        audit({ actor: anzeigename(benutzer, null), action: 'laden-uebergabe', id: e.id, wer: String(wer ?? '').slice(0, 40) });
+        return { ok: true, uebergabe: e };
       } catch (e) { if (e instanceof LadenFehler) throw new ApiError(400, e.message); throw e; }
     },
 

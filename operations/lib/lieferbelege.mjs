@@ -46,6 +46,7 @@ import { sendungAusText } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { abAngabenAusText, saubereAngaben } from '../../docs/ai-dashboard/lib/ab-termin.mjs';
 import { saubereMasse } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 import { saubereBloecke } from '../../docs/ai-dashboard/lib/sammelbeleg.mjs';
+import { abFuerAblage } from './ab-zuordnung.mjs';
 import { glsMeldung, istGlsMail, merkeMeldung } from '../../docs/ai-dashboard/lib/gls-meldung.mjs';
 
 export const LAEUFE_MAX = 60;
@@ -459,8 +460,11 @@ export function pdfAngabenOffen({ privatDir, jetzt = new Date(), tage = null } =
   // Sammelbelege (mehrere Bestellnummern im PDF) werden bis SAMMEL_TAGE zurueck einmal fuer die Lieferschein-Bloecke gelesen.
   const sammelAb = jetzt.getTime() - SAMMEL_TAGE * 86400000;
   const sammelOffen = b => ['rechnung', 'lieferschein'].includes(b.art) && (b.refs?.pdfNummern?.length || 0) > 1 && b.pdf && b.pdf.bloecke === undefined && Date.parse(b.datum) >= sammelAb;
+  // Auftragsbestaetigungen, die vor dem 23.12.2026 gelesen wurden, tragen noch keine Positionen (pdf.ab, w-505):
+  // im Fenster der AB einmal nachlesen. null = gelesen, aber keine AB erkannt - das wird nicht wiederholt.
+  const abOffen = b => b.art === 'ab' && b.pdf && b.pdf.ab === undefined;
   return Object.values(leseBelege(lieferbelegePfad(privatDir)).belege)
-    .filter(b => ['ab', 'rechnung', 'lieferschein', 'avis'].includes(b.art) && (b.pdf === undefined || (b.pdf.v || 1) < PDF_VERSION || sammelOffen(b))
+    .filter(b => ['ab', 'rechnung', 'lieferschein', 'avis'].includes(b.art) && (b.pdf === undefined || (b.pdf.v || 1) < PDF_VERSION || sammelOffen(b) || abOffen(b))
       && (b.pdfFehlt || 0) < PDF_VERSUCHE && (Date.parse(b.datum) >= fenster(b.art) || sammelOffen(b)) && (b.anhaenge || []).some(a => /\.pdf$/i.test(a)))
     .sort((a, b) => String(b.datum).localeCompare(String(a.datum)))
     .map(b => ({ id: b.id, von: b.von, art: b.art, datum: b.datum }));
@@ -468,7 +472,8 @@ export function pdfAngabenOffen({ privatDir, jetzt = new Date(), tage = null } =
 
 /**
  * Gelesene Angaben ablegen: { <mailId>: { nummern: ['#1041'], liefertermin: 'JJJJ-MM-TT'|null, angaben: {…}|null } }.
- * Gespeichert werden nur die Bestellnummern (refs.pdfNummern), bei einer AB Termin und Lieferangaben und der Vermerk
+ * Gespeichert werden nur die Bestellnummern (refs.pdfNummern), bei einer AB Termin, Lieferangaben und die gelesenen
+ * Positionen (pdf.ab, Form: abFuerAblage in lib/ab-zuordnung.mjs) und der Vermerk
  * "gelesen" (pdf.am) - nie der PDF-Text. Jede Mail wird so nur einmal geholt.
  * Der Termin aus dem Mailtext geht vor; ein Termin, der schon aus dem PDF kam (pdf.termin), wird beim erneuten Lesen ersetzt.
  * `{ nichtGefunden: true }` zaehlt nur den Fehlversuch (pdfFehlt) - die Mail bleibt bis PDF_VERSUCHE offen.
@@ -497,7 +502,11 @@ export function pdfAngabenSetzen(angaben, { privatDir, jetzt = new Date() } = {}
         // Lieferschein-Bloecke einer Sammelrechnung (22.12.2026, lib/sammelbeleg.mjs): [] = gelesen, aber kein erkanntes Layout.
         ...(Array.isArray(a.bloecke) ? { bloecke: saubereBloecke(a.bloecke) } : {}),
         // Seitenmasse aus AB/Lieferschein fuer die Pruefung auf dem Kettler-Weg (Issue #2927): nur Zahlen und Referenz.
-        ...(saubereMasse(a.masse).length ? { masse: saubereMasse(a.masse) } : {}) };
+        ...(saubereMasse(a.masse).length ? { masse: saubereMasse(a.masse) } : {}),
+        // Gelesene Positionen der AB fuer den Zuordnungsvorschlag (w-505, lib/ab-zuordnung.mjs): Artikel, Farbe, Menge,
+        // Mass - nie Text, Preise oder Anschrift. null = gelesen, aber keine AB in einem bekannten Aufbau.
+        // Nennt der Aufrufer keine Lesung (a.ab fehlt), bleibt eine vorhandene stehen.
+        ...(b.art !== 'ab' ? {} : a.ab !== undefined ? { ab: abFuerAblage(a.ab) } : b.pdf?.ab !== undefined ? { ab: b.pdf.ab } : {}) };
       delete b.pdfFehlt;
       n.gelesen += 1;
       if (nummern.length) { b.refs = { ...(b.refs || {}), pdfNummern: nummern }; n.mitNummer += 1; }

@@ -2246,6 +2246,23 @@ ohne Mengenzeilen bucht der Dienst nur bei einer einzigen Warenposition. Im Verm
 zum Vermerk „Versandmeldung“, auch ohne Sendungsnummer und trotz „Anlieferung am …“; liegt daneben ein Lieferschein,
 gilt der Lieferschein.
 
+**AB ohne unsere Bestellnummer: Vorschlag aus dem Inhalt (w-505, 23.12.2026, vorläufig).** Viele Lieferanten drucken
+unsere Nummer nicht auf die Auftragsbestätigung. Der Belegdienst liest das PDF einer AB deshalb zusätzlich mit den strengen
+Lesern aus `operations/lib/ab-parser.mjs` und legt die Positionen am Beleg ab (`pdf.ab`, Form `abFuerAblage` in
+`operations/lib/ab-zuordnung.mjs`): Artikel, Bezeichnung, Farbe, Menge, Einheit und Maß je Position, vom Referenzfeld nur
+Zahlen. Nie der PDF-Text, keine Preise, keine Anschrift; AB, die schon gelesen waren, werden im Fenster `AB_PDF_TAGE`
+einmal nachgelesen. Die Belegliste an den Browser enthält `pdf.ab` nicht.
+`_abVorschlaege` im Server rechnet daraus je Bestellung einen Hinweis (`abVorschlaege`, dieselbe Datei) und hängt ihn als
+`abVorschlag` an die Zeile der Bestellliste. Gerechnet wird nur für AB ohne feste Zuordnung von hinterlegten Lieferanten,
+höchstens 45 Tage alt, gegen bestellte, noch nicht gelieferte Positionen im Zeitfenster. Die Bestellliste zeigt ihn als
+Zusatzgrund `ab_passt` (`lib/bestell-zusatzgruende.mjs`): „AB 12.11. passt: Artikelnummer, Farbe, Menge“ (eindeutig) oder
+„passt vielleicht“ mit Gegengrund und den anderen möglichen Bestellungen (höchstens drei; abweichende Farbe oder Maß
+scheidet aus, abweichende Menge bleibt als Kandidat stehen).
+Der Hinweis ist **keine Zuordnung**: `zuordnung.stufe` des Belegs bleibt unverändert, also greifen weder Belegvermerke noch
+„Bestellt laut AB“ noch das stille Abhaken. Erst „Ja, gehört dazu“ ordnet zu – über `/api/einkauf/belege`, Aktion
+`zuordnen`, wie jede Zuordnung von Hand; danach behandelt der Dienst die AB wie jede bestätigte. „passt nicht“ ist die
+Aktion `ablehnen`: diese Bestellung wird für den Beleg nicht wieder vorgeschlagen.
+
 **Rechnungen und PDFs.** Rechnungen der Lieferanten kommen mit jedem Postfach-Lauf (Suche nach Absender), nicht erst
 freitags; der Rechnungsprüfer (§ 36) bleibt unverändert. `belege -- uebernehmen` liest zusätzlich aus den PDFs neuer
 ABs und Rechnungen (letzte 7 Tage, nur lesend per IMAP, `pdfAngabenNachtragen`) unsere Bestellnummer
@@ -3752,10 +3769,14 @@ Wie bei den anderen Ablagen gilt nur eine **fehlende** Datei als leer; beschädi
 **Was in „Zu tun“ steht** (nichts doppelt gebaut, Alter und Farbe aus `lib/todos.mjs`):
 
 - **Rückrufe**: offen oder nicht erreicht, Wiedervorlage fällig (`/api/kunden/rueckrufe`, Fristen `FRISTEN.rueckruf`).
+  Abgeschlossen wird ein Rückruf nur unter Kunden › Rückrufe (mit Notiz); seit 23.12.2026 führt der Knopf „Öffnen“
+  der Zeile dorthin (`?tab=rueckrufe&auftrag=…&von=laden`, Rückweg „Zurück zum Laden“), auch für die Rolle „lesen“.
+  Vorher gab es aus der menülosen Laden-Ansicht keinen Weg dorthin.
 - **Kunde antwortet nicht**: Bestellungen, bei denen laut Zeitleiste der Kunde dran ist (`naechsterSchritt` mit
   `art: 'wartet'`, `wer: 'kunde'`), erst ab 14 Tagen Wartezeit (`FRISTEN.kunde_antwortet`: 14 gelb, 21 rot); früher stünden alle Musterkunden dort, die sich die Muster noch ansehen.
 - **Eigene Aufgaben** über „Aufgabe dazu“: Art (Rolle schneiden · Rechnung kontrollieren · Angebot kontrollieren ·
   Sonstiges) und ein kurzer Text (höchstens 200 Zeichen). Gelb nach 1, rot nach 2 Tagen (`FRISTEN.laden_aufgabe`).
+  „Erledigt“ steht seit 23.12.2026 auch ohne vorheriges „Übernehmen“ in der Zeile (ein Klick statt drei).
 
 **API** (`scripts/dashboard-api.mjs`): `GET /api/laden/uebersicht` (Personen, Mails, To-dos mit Zuständigkeit) und
 `POST /api/laden/zustaendig`, `/api/laden/aufgabe`, `/api/laden/aufgabe-erledigt` (write-Liste, Rolle „lesen“: 403;
@@ -3803,6 +3824,34 @@ das nicht. Ist der Gmail-Zugang (`nachfassen/postfach.json`) vorhanden, sucht de
 (`mitNurLesen`) in „Gesendet“ nach Mails an die Absender und setzt `beantwortetAm`. Solche Einträge zeigen den ruhigen
 Hinweis „Schon aus dem Hauptpostfach beantwortet“ und zählen nie als „liegt zu lange“. Scheitert dieser Teil, bleibt
 der Abruf gültig (ohne Markierung). Die Absenderadresse verlässt den Server nicht (`ladenMailZeilen`).
+
+**„Seit gestern“ und Feierabend-Übergabe (seit 2026-12-23).** Oben in `#/laden` und auf Heute (Shop-Sicht und
+Alltags-Sichten außer denen ohne Laden) steht die Karte „Seit gestern“ (`bausteine/uebergabe.mjs`). Reihenfolge
+(`seitGestern` in `lib/uebergabe.mjs`): offene Übergaben, bezahlte Warenbestellungen, seit dem Bezugspunkt rot
+gewordene Zeilen, neue Rückrufe, neue Anfragen, heute fällige Rückrufe, unbezahlte Ware, eine Sammelzeile Muster;
+höchstens 5 Zeilen, der Rest als „N weitere“. Bezugspunkt (`seitWann`): die letzte Übergabe, wenn sie jünger als
+4 Tage ist, sonst 24 Stunden (montags 48). Die Daten kommen mit `/api/laden/uebersicht` (`seitGestern`,
+`uebergaben`, `uebergabeStand`).
+
+Die Übergabe ist **ein Eintrag in `laden-aufgaben.json`** mit `art: 'Übergabe'`, einer je Berliner Tag
+(`uebergebe` in `operations/lib/laden.mjs`), keine eigene Ablage. Jede Person hat darin einen Teil
+`{ wer, am, text, stand }`; wer am selben Tag noch einmal übergibt, ersetzt den eigenen Teil (Abgleich über `basis` =
+`am`), eine zweite Person hängt ihren an. Lesen und Schreiben laufen synchron im einen Dienstprozess, zwei
+gleichzeitige Übergaben gehen deshalb nicht verloren (Test mit parallelen Anfragen). `stand` (heute erledigt aus dem Audit-Protokoll, offen je Person, rot geblieben)
+rechnet der Server beim Speichern neu; das Formular zeigt die Momentaufnahme beim Öffnen und verschiebt sich nicht,
+wenn im Hintergrund neue Daten kommen. „Gelesen“ setzt `erledigtAm` über `/api/laden/aufgabe-erledigt`; eine neue
+Übergabe am selben Tag öffnet den Eintrag wieder. In der Aufgabenliste des Ladens erscheinen Übergaben nicht.
+Ein zweiter Platz fragt `GET /api/laden/uebergabe` jede Minute ab (`ABFRAGE_MS`). Der Text „Für morgen“ wird beim
+Tippen als Entwurf im Browser gemerkt (`tp-uebergabe-entwurf`, nur für denselben Tag), Neuladen verliert nichts.
+Rolle „lesen“ sieht die Karte ohne Knöpfe. Audit: `laden-uebergabe`, `laden-uebergabe-gelesen`.
+
+**Zeile „Kundenanliegen“ (Heute, Shop-Sicht).** Unter „Seit gestern“: Rückrufe, Storno vom Lieferanten (nur mit
+Einkauf-Recht), Muster nicht lieferbar, neue Verlegeanfragen – nur Zahlen, jede führt in ihre Liste, Nullen fallen
+weg (`lib/kundenanliegen.mjs`, `ansichten/heute/kundenanliegen.mjs`). Dafür lädt die Shop-Sicht wieder Rückrufe und
+Belege nach.
+
+`dashboard:pruefen` kopiert seitdem auch `laden-aufgaben.json`, `laden-zustaendig.json` und
+`laden-telefonisch.json` in die Datenkopie; vorher zeigte die Prüfkopie nie Zuständigkeiten oder eigene Aufgaben.
 
 ## 35. Fragen von Claude zu Werkbank-Aufgaben (18.11.2026, #2250)
 

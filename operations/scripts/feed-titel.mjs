@@ -29,6 +29,9 @@
  * kommen aus dem eigenen Zusatzfeed (scripts/teppich-nach-mass-feed.mjs, #1283).
  * Hier stuende sonst ein Grundpreis neben dem Endpreis einer Beispielgroesse.
  *
+ * Dasselbe gilt fuer Laeufer, Treppenkanten und Matten nach Mass: Titel und Endpreis
+ * der Beispielgroesse kommen aus tp-nachmass-preise.txt (feed-nachmass-abruf.mjs).
+ *
  * Der fruehere m2-Writer --tnm-aus ist deaktiviert. Der bestehende Tagesjob
  * operations/scripts/feed-tnm-abruf.mjs schreibt auf feed-daten jetzt ausschliesslich
  * validierte Beispiel-Endpreise. tnmPreisZeilen bleibt nur als historische reine
@@ -49,7 +52,7 @@ export const BULK_QUERY = `
   products(query: "status:active AND publication_ids:367654764878") {
     edges {
       node {
-        id title productType tags
+        id title handle vendor productType tags
         variants { edges { node {
           id price compareAtPrice selectedOptions { name value }
           showUnitPrice
@@ -65,14 +68,17 @@ export const FARB_OPTIONEN = ['farbe', 'color', 'dekor'];
 /** Produktart mit eigenem Zusatzfeed (scripts/teppich-nach-mass-feed.mjs). */
 export const EIGENER_FEED = 'Teppich nach Maß'; // = TNM_TYP, bleibt fuer Aufrufer
 
+/** Hersteller-Feld der Eigennamen-Ware; steht nie als Marke im Titel. */
+export const HAUSWARE = 'TeppichParadies';
+
 export const GRATIS_AB = 'DE:50.00 EUR';
 
 export function basisTitel(titel) {
   return titel
     .replace(/\s*\|\s*Teppich Paradies\s*$/i, '')
-    // "..., 200/400 cm" und angehaengte Breiten "400cm 500cm"
+    // "..., 200/400 cm" und angehaengte Breiten "400cm 500cm", nicht das Mass "90 × 155 cm"
     .replace(/,?\s*\d{3}(?:\s*\/\s*\d{3})+\s*cm\b/g, '')
-    .replace(/(?:\s+\d{3}\s?cm)+\s*$/g, '')
+    .replace(/(?<!\d\s*[×x]\s*)(?:\s+\d{3}\s?cm)+\s*$/g, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
@@ -104,6 +110,39 @@ export function mitMeterware(titel, produkt, variante) {
   if (!/^\d{3}\s?cm$/.test(option(variante, ['breite']) ?? '') || /meterware/i.test(titel)) return titel;
   const neu = titel.replace(/\bTeppichboden\b/, 'Teppichboden Meterware');
   return neu.length > 150 ? titel : neu;
+}
+
+const glatt = (s) => String(s).replace(/\s+/g, ' ').trim();
+const worte = (s) => glatt(s).toLowerCase().split(/[\s()]+|,\s/).filter(Boolean).map((w) => w.replace(/,$/, ''));
+
+/**
+ * Alle uebrigen Optionswerte (Groesse, Laenge, Staerke, Ausfuehrung, Gebinde ...), die noch
+ * nicht im Titel stehen. Ohne sie hiessen alle Groessen eines Teppichs gleich. Bewusst nicht
+ * in feedTitel: das nutzt auch der taegliche Teppich-nach-Mass-Feed mit eigener Groesse.
+ */
+export function mitOptionen(titel, variante) {
+  let t = titel;
+  for (const o of variante.selectedOptions ?? []) {
+    const name = o.name.toLowerCase();
+    const wert = glatt(o.value);
+    if (name === 'title' || FARB_OPTIONEN.includes(name) || /^wunschmaß$/i.test(wert)) continue;
+    if (name === 'breite' && /^\d{3}\s?cm$/.test(wert)) continue; // steht schon als "400 cm breit" da
+    const vorhanden = new Set(worte(t));
+    // "Rolle 6,5 m² (1,8 mm)" steht schon verteilt im Namen; "für geölte Böden" muss bleiben.
+    if (/\d/.test(wert) ? worte(wert).every((w) => vorhanden.has(w)) : glatt(t).toLowerCase().includes(wert.toLowerCase())) continue;
+    if (t.length + wert.length + 2 <= 150) t += `, ${wert}`;
+  }
+  return t;
+}
+
+/** Laeufer, Treppenkanten, Matten nach Mass: Auswahl wie gehoertDazu in feed-nachmass-abruf.mjs. */
+export const istNachMass = (produkt) => !istTnm(produkt) && (produkt?.handle ?? '').includes('nach-mass');
+
+/** Wohnteppiche: Marke vorn (nur echte Marken, nicht die Hausware) und die Farbe immer nennen. */
+export function wohnteppichTitel(produkt, variante) {
+  const name = basisTitel(produkt.title);
+  const marke = produkt.vendor && produkt.vendor !== HAUSWARE && !name.toLowerCase().includes(produkt.vendor.toLowerCase()) ? `${produkt.vendor} ` : '';
+  return mitOptionen(feedTitel(marke + name, variante, Infinity), variante);
 }
 
 /** Farbe nur anhaengen, wenn das Produkt mehrere Farben hat und sie nicht schon im Namen steht. */
@@ -159,8 +198,11 @@ export function feedZeilen(jsonl) {
   const zeilen = [];
   for (const v of varianten) {
     const p = produkte.get(v.__parentId);
-    if (!p || istTnm(p)) continue;
-    zeilen.push([`shopify_ZZ_${nummer(p.id)}_${nummer(v.id)}`, istRestrolle(p) ? restrollenTitel(p.title) : mitMeterware(feedTitel(p.title, v, farben.get(p.id)?.size ?? 0), p, v), ...grundpreis(v, p), GRATIS_AB]);
+    if (!p || istTnm(p) || istNachMass(p)) continue;
+    const titel = istRestrolle(p) ? restrollenTitel(p.title)
+      : p.productType === 'Wohnteppich' ? wohnteppichTitel(p, v)
+        : mitOptionen(mitMeterware(feedTitel(p.title, v, farben.get(p.id)?.size ?? 0), p, v), v);
+    zeilen.push([`shopify_ZZ_${nummer(p.id)}_${nummer(v.id)}`, titel, ...grundpreis(v, p), GRATIS_AB]);
   }
   return zeilen;
 }

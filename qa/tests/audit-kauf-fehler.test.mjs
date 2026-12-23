@@ -92,7 +92,9 @@ test('Treppenkante: vor dem Absenden zaehlt der echte Warenkorb, nicht der alte 
   vm.runInContext(fn + '\nhinzufuegen();', c);
   assert.equal(gelesen, 1);
   assert.equal(gesendet, 0, 'nicht ohne Blick in den Warenkorb senden');
-  assert.match(lz, /addEventListener\('pageshow', function \(e\) \{ if \(e\.persisted\) warenkorbLesen\(\); \}\)/);
+  // Aus dem Zurueck-Speicher den Warenkorb neu lesen; das Neurechnen nach jedem
+  // pageshow prueft qa/tests/tp-laengen-zuschnitt-zurueck.test.mjs.
+  assert.match(lz, /addEventListener\('pageshow', function \(e\) \{[\s\S]{0,120}if \(e\.persisted\) warenkorbLesen\(\);/);
 });
 
 test('Raumhilfe: schmale Rollen - Mindestlaenge gilt fuer die Zeile, nicht je Bahn', () => {
