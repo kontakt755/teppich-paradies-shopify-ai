@@ -12,10 +12,10 @@ import { offenerPlatzhalter } from '../../docs/ai-dashboard/lib/ladenpost.mjs';
 
 const privat = testPrivat(WISSEN_G);
 const MAIL = { betreff: 'Frage', neu: 'Guten Tag, eine Frage zu meinem Teppich.', alt: '', am: '2026-12-22T08:00:00Z' };
-const vorschlag = (satz, weiter = {}) => {
+const vorschlag = (satz, { kurz = 'Kurz', mail = MAIL, ...weiter } = {}) => {
   let prompt = '';
-  const claude = async p => { prompt = p; return JSON.stringify({ result: JSON.stringify({ kurz: 'Kurz', entwurf: `Guten Tag,\n\n${satz}` }) }); };
-  return erzeugeVorschlag({ mail: MAIL, kunde: KUNDE_G, heute: HEUTE_G, privat, claude, produktNamen: () => new Set(['aurelia', 'calmo']), ...weiter })
+  const claude = async p => { prompt = p; return JSON.stringify({ result: JSON.stringify({ kurz, entwurf: `Guten Tag,\n\n${satz}` }) }); };
+  return erzeugeVorschlag({ mail, kunde: KUNDE_G, heute: HEUTE_G, privat, claude, produktNamen: () => new Set(['aurelia', 'calmo']), ...weiter })
     .then(r => ({ ...r, prompt }));
 };
 
@@ -63,4 +63,24 @@ test('Stichworte mit Verneinung erlauben nicht das Gegenteil', () => {
   assert.equal(offenerPlatzhalter(b.text), null, b.text);
   const c = absichern('Guten Tag,\n\nIhr Teppich kommt am 15.01.', { stichworte: 'Lieferung nicht vor 15.01.', fakten });
   assert.ok(offenerPlatzhalter(c.text), c.text);
+});
+
+test('Rueckbau-Stellen: Bestellnummer, Zitat, Zeiten aus der Kundenmail', async () => {
+  const gesperrt = r => Boolean(offenerPlatzhalter(r.entwurf));
+  assert.equal(gesperrt(await vorschlag('zu Ihrer Bestellung #9999 melden wir uns.')), true);
+  assert.equal(gesperrt(await vorschlag('zu Ihrer Bestellung #1000 melden wir uns.')), false);
+  assert.equal(gesperrt(await vorschlag('der Teppich „Zauber“ ist sehr beliebt.')), true);
+  assert.equal(gesperrt(await vorschlag('der Teppich „Aurelia“ ist sehr beliebt.')), false);
+  // Die Kundenmail nennt dasselbe Datum zur Lieferung: belegt trotzdem keine Zeitzusage.
+  const mail = { ...MAIL, neu: 'Guten Tag, die Lieferung am 15.01. wäre schön.' };
+  const r = await vorschlag('Ihre Lieferung kommt am 15.01.', { mail });
+  assert.equal(gesperrt(r), true, r.entwurf);
+  const nur = await vorschlag('Sie wünschen die Lieferung am 15.01., das notieren wir.', { mail });
+  assert.equal(gesperrt(nur), true, nur.entwurf);
+});
+
+test('Kurzfassung wird ebenfalls abgesichert', async () => {
+  const r = await vorschlag('vielen Dank für Ihre Nachricht.', { kurz: 'Kunde bekommt 10 % Rabatt und Lieferung am 3.1.' });
+  assert.match(r.kurz, /prüfen/);
+  assert.doesNotMatch(r.kurz, /^Guten Tag/);
 });

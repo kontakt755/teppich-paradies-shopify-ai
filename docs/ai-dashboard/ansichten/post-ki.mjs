@@ -49,15 +49,20 @@ export function vorschlagNachTippen(el, b) {
 
 async function holen(b, { zeichne, merke }) {
   const vorher = b.text;
-  if (vorher.trim() && !window.confirm('Im Textfeld steht schon dein eigener Text. Er bleibt stehen, der Vorschlag kommt darunter. Einverstanden?')) return;
+  // Steht der letzte Vorschlag noch unveraendert da, ersetzt der neue ihn; sonst kommt er unter den Text.
+  const alt = b.ki.vorschlag || null;
+  const ersetzt = Boolean(alt && vorher === alt.eingefuegt);
+  const basis = ersetzt ? alt.vorher : vorher;
+  if (!ersetzt && basis.trim() && !window.confirm('Im Textfeld steht schon dein eigener Text. Er bleibt stehen, der Vorschlag kommt darunter. Einverstanden?')) return;
   Object.assign(b.ki, { laeuft: true, kurz: '', heikel: false, spam: false, fehler: '' });
   zeichne();
   try {
     const r = await orgSchreiben('/api/laden/post-entwurf', { id: b.id, stichworte: b.ki.stichworte });
     Object.assign(b.ki, { kurz: r.kurz || '', heikel: Boolean(r.heikel), spam: Boolean(r.spam) });
     if (r.entwurf && b.text === vorher) {
-      b.text = vorher.trim() ? `${vorher.trimEnd()}\n\n${r.entwurf}` : r.entwurf;
-      b.ki.vorschlag = { vorher, eingefuegt: b.text, hinweise: r.hinweise || [] };
+      b.text = basis.trim() ? `${basis.trimEnd()}\n\n${r.entwurf}` : r.entwurf;
+      // frueher: ein geaenderter aelterer Vorschlag bleibt nach dem Verwerfen gekennzeichnet.
+      b.ki.vorschlag = { vorher: basis, eingefuegt: b.text, hinweise: r.hinweise || [], frueher: ersetzt ? alt.frueher || null : alt };
     } else if (r.entwurf) toast('Du hast inzwischen selbst geschrieben, dein Text bleibt stehen.');
   } catch (err) { b.ki.fehler = fehlerText(err); }
   b.ki.laeuft = false;
@@ -70,7 +75,7 @@ function verwerfen(b, { zeichne, merke }) {
   if (!v) return;
   if (b.text !== v.eingefuegt && !window.confirm('Du hast den Vorschlag schon geändert. Trotzdem verwerfen? Es bleibt der Text von vor dem Vorschlag.')) return;
   b.text = v.vorher;
-  b.ki.vorschlag = null;
+  b.ki.vorschlag = v.frueher || null;
   merke(b);
   zeichne();
 }

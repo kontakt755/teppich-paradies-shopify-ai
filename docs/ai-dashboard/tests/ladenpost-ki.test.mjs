@@ -140,6 +140,30 @@ test('Ansicht: eigener Text wird nie ersetzt - Rueckfrage, bei Nein kein Aufruf,
   assert.deepEqual([b.text, b.ki.vorschlag], ['Mein eigener Anfang.', null]);
 });
 
+test('Ansicht: zweimal vorschlagen ersetzt den unveraenderten ersten Vorschlag; verwerfen laesst nichts ungekennzeichnet stehen', async () => {
+  const s = fenster();
+  const key = s.beginne();
+  const b = s.briefFuer(key);
+  const zweiter = { ...VORSCHLAG, entwurf: 'Guten Tag,\n\nZweiter Vorschlag [… eintragen].' };
+  s.u.antworten.push(VORSCHLAG, zweiter);
+  s.klick(key, 'data-brief-vorschlag'); await ruhe();
+  s.klick(key, 'data-brief-vorschlag'); await ruhe();
+  assert.deepEqual([b.text, s.u.fragen.length], [zweiter.entwurf, 0]);
+  s.klick(key, 'data-brief-vorschlag-weg');
+  assert.deepEqual([b.text, b.ki.vorschlag], ['', null]);
+  // Erster Vorschlag geaendert, dann zweiter: nach dem Verwerfen bleibt der erste gekennzeichnet.
+  s.u.antworten.push(VORSCHLAG, zweiter);
+  s.klick(key, 'data-brief-vorschlag'); await ruhe();
+  b.text += ' Ergänzt.';
+  const geaendert = b.text;
+  s.klick(key, 'data-brief-vorschlag'); await ruhe();
+  assert.equal(b.text, `${geaendert}\n\n${zweiter.entwurf}`);
+  s.klick(key, 'data-brief-vorschlag-weg');
+  assert.equal(b.text, geaendert);
+  assert.ok(b.ki.vorschlag, 'erster Vorschlag bleibt gekennzeichnet');
+  assert.match(s.briefMaske(b, { ki: { vorschlag: true } }), /Vorschlag von Claude[\s\S]*Bitte prüfen/);
+});
+
 test('Ansicht: wer waehrend des Vorschlags tippt, behaelt seinen Text', async () => {
   const s = fenster();
   const key = s.beginne();
