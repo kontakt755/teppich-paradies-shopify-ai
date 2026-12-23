@@ -68,6 +68,9 @@ export function pruefeKlick(v, { klick = null, wer } = {}) {
   throw new VorgangVeraltet(`${was} Bitte kurz ansehen und dann noch einmal klicken.`);
 }
 
+/** Fremde Eintraege, die Stand oder Zustaendigkeit aenderten, nach `nach` (null = alle). */
+export const fremdeAenderungen = (v, { wer, nach = null } = {}) => (v?.eintraege || []).filter(x => aendert(x) && x.wer !== wer && (!nach || x.am > nach));
+
 /**
  * Versand je Empfaenger, getrennt vom Vorgang: { version: 1, versand: { "<adresse>": [{ am, wer }] } }, je Adresse die
  * letzten 20 der letzten 60 Tage. Dient nur der Rueckfrage vor einer zweiten Mail; legt keinen Vorgang an.
@@ -115,8 +118,10 @@ export function schreibeJson(file, wert) {
 /**
  * Traegt eine Aktion ein. Wer schneller uebernommen hat, bleibt stehen. `klick` (Klick aus der Ansicht): gezeigter
  * Klick-Stand, siehe pruefeKlick; fehlt der Schluessel ganz (Senden, Hintergrund), wird nicht verglichen.
+ * `bezug` (nur Senden): was der Bildschirm kannte. Hat seitdem ein anderer den Vorgang uebernommen oder umgestellt
+ * (auch waehrend die Mail rausging), bleibt seine Zustaendigkeit stehen; null = unbekannt, dann bleibt jeder Kollege.
  */
-export function setzeVorgang(file, { adresse, aktion, text = '', wer, personen, nachfassenAm = null, lieferant = false, bisher = null, gesehen = null, klick, jetzt = new Date() } = {}) {
+export function setzeVorgang(file, { adresse, aktion, text = '', wer, personen, nachfassenAm = null, lieferant = false, bisher = null, gesehen = null, klick, bezug, jetzt = new Date() } = {}) {
   const key = String(adresse || '').trim().toLowerCase();
   if (!ADRESSE.test(key)) throw new VorgangFehler('Zu dieser Mail gibt es keine Adresse, an der die Notiz hängen kann.');
   const a = Object.hasOwn(AKTIONEN, aktion) ? AKTIONEN[aktion] : null;
@@ -133,6 +138,7 @@ export function setzeVorgang(file, { adresse, aktion, text = '', wer, personen, 
   if (klick !== undefined && aktion !== 'notiz') pruefeKlick(v, { klick, wer });
   if (aktion === 'uebernehmen' && v.wer && v.wer !== wer && v.stand?.art !== 'erledigt') throw new VorgangFehler(`${v.wer} kümmert sich schon darum.`);
   const vorher = v.wer;
+  const fremdNeu = bezug !== undefined && (bezug ? fremdeAenderungen(v, { wer, nach: bezug }).length > 0 : Boolean(v.wer && v.wer !== wer));
   const eintrag = { id: crypto.randomBytes(5).toString('hex'), am: jetzt.toISOString(), wer, art: aktion, text: [aktion === 'nachfassen' ? `Nachfassen am ${nachfassenAm.split('-').reverse().join('.')}` : aktion === 'abloesen' && vorher && vorher !== wer ? `übernimmt von ${vorher}` : a.text, zusatz].filter(Boolean).join(': ') };
   v.eintraege = [...v.eintraege, eintrag].slice(-EINTRAEGE_MAX);
   const stand = aktion === 'gesendet' && lieferant ? 'lieferant' : aktion === 'nachfassen' ? bisher.art : a.stand;
@@ -144,7 +150,7 @@ export function setzeVorgang(file, { adresse, aktion, text = '', wer, personen, 
     v.nachfassenAm = ['kunde', 'lieferant'].includes(stand) ? nachfassenAm || tagPlus(jetzt, NACHFASSEN_TAGE) : null;
   }
   if (aktion === 'zurueckgeben' || aktion === 'erledigt') v.wer = null;
-  else if (!['notiz', 'nachfassen', 'weitergeleitet'].includes(aktion)) v.wer = wer;
+  else if (!['notiz', 'nachfassen', 'weitergeleitet'].includes(aktion) && !fremdNeu) v.wer = wer;
   alle[key] = v;
   schreibeJson(file, { version: 1, vorgaenge: alle });
   return v;
