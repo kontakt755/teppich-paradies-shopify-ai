@@ -202,6 +202,20 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     return (letzte(false) > (v?.antwortAm || '') ? letzte(false) : v?.antwortAm || '') > letzte(true);
   }
 
+  /** Direkt aus der Arbeitsliste abhaken, ohne die Mails zu oeffnen. `gesehen` = Stand der Zeile: was danach kam, bleibt offen. */
+  function abhaken({ liste, aktion, wer }) {
+    if (aktion !== 'erledigt' || !Array.isArray(liste) || !liste.length || liste.length > 200) throw new ApiError(400, 'Unbekannte Aktion');
+    const alle = leseVorgaenge(vorgaengePfad(dir()));
+    const eintraege = liste.map(x => ({ adresse: String(x?.adresse || '').toLowerCase(), gesehen: x?.gesehen }));
+    // Erst alles pruefen, dann schreiben: nie nur die halbe Liste.
+    for (const e of eintraege) {
+      if (!Number.isFinite(Date.parse(e.gesehen))) throw new ApiError(400, 'Bitte die Seite neu laden und noch einmal abhaken.');
+      if (!Object.hasOwn(alle, e.adresse) && !(index?.mails || []).some(m => m.adresse === e.adresse)) throw new ApiError(400, 'Diesen Vorgang gibt es nicht mehr. Bitte die Seite neu laden.');
+    }
+    for (const e of eintraege) eigene(() => setzeVorgang(vorgaengePfad(dir()), { ...e, aktion, wer, personen: personen(), jetzt: now() }));
+    return { ok: true, anzahl: eintraege.length };
+  }
+
   function signatur() {
     const t = signaturText();
     if (!t) throw new ApiError(503, 'Die Signatur für das Laden-Postfach fehlt. Bitte dem Inhaber Bescheid geben.');
@@ -307,8 +321,9 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       return { vorgaenge: liste, adressen: [...adressen].slice(0, VORSCHLAEGE_MAX).map(([adresse, name]) => ({ adresse, name })), personen: personen(), hinweise, stand: am.toISOString() };
     },
 
-    async vorgang({ id, adresse: ohneMail = null, aktion, text, wer, nachfassenAm = null, gesehen = null } = {}) {
+    async vorgang({ id, adresse: ohneMail = null, liste = null, aktion, text, wer, nachfassenAm = null, gesehen = null } = {}) {
       const z = zugang();
+      if (liste) return abhaken({ liste, aktion, wer });
       if (['gesendet', 'weitergeleitet'].includes(aktion)) throw new ApiError(400, 'Unbekannte Aktion');
       // Eintrag, dessen Mail es nicht mehr gibt: er laesst sich nur noch abschliessen.
       if (!id && ohneMail) {

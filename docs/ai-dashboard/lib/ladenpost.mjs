@@ -92,6 +92,18 @@ export function sortiereVorgaenge(liste, art) {
   return [...liste].sort(nach(x => x.stand.am));
 }
 
+/** "Wir sind dran" in drei Gruppen: was wirklich eine Antwort braucht, steht vorn. Keine Gruppe verschwindet, jede zeigt ihre Zahl. */
+export const GRUPPEN = Object.freeze({ aktuell: 'Aktuell', bestaetigung: 'Bestätigungen', aelter: 'Älter' });
+export const AELTER_TAGE = 14;
+// Nur am Anfang des Betreffs: "AW: Auftragsbestätigung …" ist eine Rueckfrage und bleibt vorn.
+const BESTAETIGUNG = /^\s*(?:Ihre?\s+|Unsere\s+)?(?:(?:Auftrags|Bestell)best(?:ä|ae)tigung|Order confirmation|Auftrag bei\s)/i;
+export function gruppeVon(v, jetzt = new Date()) {
+  // Kuemmert sich jemand, ist es laufende Arbeit - egal wie alt.
+  if (v.stand.wer) return 'aktuell';
+  if (BESTAETIGUNG.test(v.betreff || '')) return 'bestaetigung';
+  return new Date(jetzt) - new Date(v.stand.am) > AELTER_TAGE * TAG_MS ? 'aelter' : 'aktuell';
+}
+
 /** Platzhalter, die ein Mensch noch fuellen muss: "[Termin eintragen]". Damit wird nie gesendet. */
 export const offenerPlatzhalter = text => /\[[^\]\n]*(?:eintragen|prüfen|pruefen|beifügen|ergänzen)[^\]\n]*\]/i.exec(String(text || ''))?.[0] || null;
 

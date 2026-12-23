@@ -413,6 +413,8 @@ gebraeuchlich), Erfassen.
 - **Was ist zu tun** (Ladenpost, 22.12.) = je Kunde genau eine Liste: **Neu** (noch niemand dran), **Wir sind dran**, **Nachfassen**
   (Termin erreicht), **Warten auf Kunde**, **Warten auf Lieferant**, **Erledigt**. Das jüngste Ereignis entscheidet, eine neue Mail
   öffnet Erledigtes wieder. **Entwurf von Claude** = Vorschlag im Textfeld, gesendet wird nur mit „Senden“.
+- **Aktuell / Bestätigungen / Älter** (Ladenpost, 23.12.) = Filter in „Wir sind dran“: was eine Antwort braucht, Auftragsbestätigungen
+  von Lieferanten, seit über 14 Tagen Offenes ohne Zuständigen. Links zählt nur „Aktuell“.
 - **Textbaustein** (Ladenpost, 23.12.) = gespeicherte Antwort zum Einfügen, gilt für alle. **Angefangene Mail** = noch nicht
   gesendeter Text an diesem Rechner. **Von <Name> übernehmen** = ein Kollege ist nicht da, jemand anderes kümmert sich.
   **Eigene Adresse** = Mail von uns selbst oder einem Kollegen, kein Kunde.

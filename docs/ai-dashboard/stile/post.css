@@ -94,6 +94,12 @@ button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--
 .post-bilder img { display: block; max-width: min(100%, 360px); max-height: 300px; border: 1px solid var(--line); border-radius: 8px; }
 .post-klein { margin: 0 0 14px; }
 .post-ohne-mail { margin: 0 10px 10px; }
+.post-gruppen { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
+.post-gruppen [aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.post-vorgang { display: flex; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--line); }
+.post-vorgang .post-zeile { flex: 1 1 0; width: auto; min-width: 0; }
+.post-vorgang .post-haken { flex: none; min-height: 40px; margin-left: 4px; }
+.post-vorgang .post-ohne-mail { flex-basis: calc(100% - 20px); }
 /* Drucken: nur die offene Mail mit Kopf, Anhangnamen und Text. */
 @media print {
   .post-seitenkopf, .post-angefangen, .post-neuere, .post-leiste, .post-brief, .post-klein, .post-zurueck, .post-spalte.post-ordner, .post-spalte.post-mails, .post-spalte.post-kunde, .post-dateien button { display: none !important; }
