@@ -437,6 +437,10 @@
     var band = null;
     var bandNameLeer = q('[data-band-name]') ? q('[data-band-name]').textContent : '';
     var massUrlZuletzt = window.location.href;
+    // Am Handy legt das Warenkorbfenster einen eigenen Verlaufseintrag an
+    // (assets/cart-drawer.js) und geht beim Schliessen zurueck. Was in dieser Zeit in die
+    // Adresse geschrieben wurde (naechstes Mass), steht dann nicht mehr darin.
+    var massUrlImKorbfenster = false;
     var target = null;
     var stand = null;
     var vorbelegt = false;
@@ -506,6 +510,7 @@
       if (eigeneMasse.length > 1) url.searchParams.set('masse', eigeneMasse.map(function (m) { return m.w + 'x' + m.l; }).join(','));
       else url.searchParams.delete('masse');
       try { window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash); } catch (e) {}
+      korbfensterMerken();
     }
     function eigeneMasseNeu() {
       groessenForm = null;
@@ -1277,8 +1282,12 @@
       }
       if (url.href !== window.location.href) {
         try { window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash); } catch (e) {}
+        korbfensterMerken();
       }
       massUrlZuletzt = window.location.href;
+    }
+    function korbfensterMerken() {
+      if (window.history.state && window.history.state.cartDrawerOpen) massUrlImKorbfenster = true;
     }
 
     function massAusUrl(ersetzen) {
@@ -2125,7 +2134,7 @@
       gewaehlt = variantVonHorizon(e, d.produkt_id, gewaehlt);
       setTimeout(rechnen, 60);
     });
-    window.addEventListener('popstate', function () { gewaehlt = null; if (window.location.href !== massUrlZuletzt) massAusUrl(true); rechnen(); });
+    window.addEventListener('popstate', function () { if (massUrlImKorbfenster) { massUrlImKorbfenster = false; eigeneMasseUrl(); rechnen(); return; } gewaehlt = null; if (window.location.href !== massUrlZuletzt) massAusUrl(true); rechnen(); });
 
     // Nach dem Absenden des Anfrageformulars laedt die Seite neu - die
     // Erfolgs- oder Fehlermeldung steht im Anfragebereich, also dorthin.

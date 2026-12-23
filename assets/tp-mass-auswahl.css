@@ -72,7 +72,8 @@
 
 /* Groessenvorschlaege als Preisleiter */
 .tp-kaufweg-neu .tp-ek__groessen-wrap { margin-top: 10px; }
-.tp-kaufweg-neu .tp-ek__groessen-label { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+/* Bei eigenen Massen bleibt die Zeile sichtbar: jedes Mass kommt einzeln in den Warenkorb. */
+.tp-kaufweg-neu .tp-ek__groessen-wrap:not(:has([data-eigen])) .tp-ek__groessen-label { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 .tp-kaufweg-neu .tp-ek__groessen { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; }
 .tp-kaufweg-neu .tp-ek__groesse {
   display: grid; align-content: center; justify-items: center; gap: 1px; min-height: 48px; padding: 5px 6px; border-radius: var(--tp-ek-r-knopf);
