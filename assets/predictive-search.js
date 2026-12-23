@@ -63,7 +63,12 @@ class PredictiveSearchComponent extends Component {
       }
     }
 
-    if (RecentlyViewed.getProducts().length > 0) {
+    // TP: Laedt das Modul spaet (Produktseite, langsames Netz), kann der Kunde
+    // schon getippt haben. Dann gleich dazu suchen statt den Leerzustand zu laden.
+    const begonnen = this.refs.searchInput.value.trim();
+    if (begonnen) {
+      this.#getSearchResults(begonnen);
+    } else if (RecentlyViewed.getProducts().length > 0) {
       requestIdleCallback(() => {
         this.#loadEmptyState();
       });
@@ -122,8 +127,10 @@ class PredictiveSearchComponent extends Component {
 
   #loadEmptyState() {
     if (this.#emptyStateLoaded) return;
+    // TP: Der Leerzustand leert das Feld - nie ueber getippten Text laden.
+    if (this.refs.searchInput.value.trim()) return;
     this.#emptyStateLoaded = true;
-    this.resetSearch(false);
+    this.#resetSearch();
   }
 
   get #allResultsItems() {
