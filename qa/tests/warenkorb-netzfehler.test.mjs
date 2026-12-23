@@ -186,7 +186,7 @@ function warenkorb(zeilen, { antwort, abschnitt = 'offline', transitionSpaeter =
     contains() {
       return false;
     }
-    dispatchEvent() {}
+    dispatchEvent(e) { ereignisse.push(e); }
     get refs() {
       return {
         cartItemRows: this.querySelectorAll('[data-key]'),
@@ -197,7 +197,7 @@ function warenkorb(zeilen, { antwort, abschnitt = 'offline', transitionSpaeter =
     set refs(_) {}
   }
   const document = {
-    addEventListener() {},
+    addEventListener: (n, f) => { horcher[n] = f; },
     removeEventListener() {},
     getElementById: (id) => (id === 'empty-cart-template' ? template : null),
     importNode: (n) => n,
@@ -217,11 +217,13 @@ function warenkorb(zeilen, { antwort, abschnitt = 'offline', transitionSpaeter =
     return antwort(JSON.parse(opt.body));
   };
   const morphe = [];
+  const ereignisse = [];
+  const horcher = {};
   const env = {
     Component, Node, Element: HTMLElement, HTMLElement, HTMLInputElement, HTMLTemplateElement, document,
     window: { location: { pathname: '/cart', href: 'https://shop.test/cart', reload() { anfragen.push('neu laden'); } }, TPCartGruppen: gruppenRoot.TPCartGruppen },
     ThemeEvents: { cartUpdate: 'c', discountUpdate: 'd', quantitySelectorUpdate: 'q' },
-    CartUpdateEvent: class {}, DiscountUpdateEvent: class {}, CartAddEvent: class {}, QuantitySelectorUpdateEvent: class {},
+    CartUpdateEvent: class { constructor(...a) { this.a = a; } }, DiscountUpdateEvent: class {}, CartAddEvent: class {}, QuantitySelectorUpdateEvent: class {},
     Theme: { translations: T, routes: { cart_change_url: '/cart/change.js', cart_update_url: '/cart/update.js' } },
     cartPerformance: { createStartingMarker() {}, measureFromMarker() {} },
     fetchConfig: (_, c) => c,
@@ -232,7 +234,7 @@ function warenkorb(zeilen, { antwort, abschnitt = 'offline', transitionSpaeter =
     startViewTransition: (f) => (transitionSpaeter ? transitionen.push(f) : f()),
     morphSection: (id, html) => { morphe.push(html); serverMorph?.(teil, html); },
     sectionRenderer: {},
-    DOMParser: class { parseFromString() { return { querySelector: () => null }; } },
+    DOMParser: class { parseFromString(html) { const m = String(html).match(/anzahl=(\d+)/); return { querySelector: () => (m ? { textContent: m[1] } : null) }; } },
     fetch, URL, AbortSignal,
     console: { error() {} },
   };
@@ -256,7 +258,7 @@ function warenkorb(zeilen, { antwort, abschnitt = 'offline', transitionSpaeter =
     leer: teil.querySelector('.leer') !== null,
     shimmer: teil.querySelectorAll('[shimmer]').length,
   });
-  return { teil, zustand, anfragen, animationsEnde, transitionen, morphe };
+  return { teil, zustand, anfragen, animationsEnde, transitionen, morphe, ereignisse, horcher };
 }
 
 const netzaus = async () => { throw new TypeError('Failed to fetch'); };
@@ -344,6 +346,21 @@ test('Nachlade-GET kommt nach einer neueren, erfolgreichen Aenderung an: veralte
   assert.deepEqual(w.morphe, ['neu'], 'nur der neue Stand, nie der alte GET');
 });
 
+test('Nachlade-GET kommt nach einer fremden Warenkorbaenderung (CartAddEvent) an: veralteter Stand wird verworfen', async () => {
+  let freigeben;
+  const spaet = new Promise((r) => { freigeben = r; });
+  const w = warenkorb([['a:1'], ['b:2']], {
+    antwort: netzaus,
+    abschnitt: async () => { await spaet; return { ok: true, text: async () => 'alt' }; },
+  });
+  w.teil.onLineItemRemove(1);
+  await warten(5);
+  w.horcher.c({ target: {}, detail: { data: { sections: { cart: 'nach-einlegen' } } } }); // z. B. Kaufknopf
+  freigeben();
+  await warten(5);
+  assert.deepEqual(w.morphe, ['nach-einlegen']);
+});
+
 for (const [name, serverMenge, meldungen] of [
   ['Server hat die Menge doch gespeichert: keine Meldung', '3', []],
   ['Server zeigt die alte Menge: Meldung bleibt', '1', [MELDUNG]],
@@ -351,7 +368,7 @@ for (const [name, serverMenge, meldungen] of [
   test(`Mengenaenderung mit Zeitueberschreitung, ${name}`, async () => {
     const w = warenkorb([['a:1'], ['b:2']], {
       antwort: zeitUeber,
-      abschnitt: 'stand',
+      abschnitt: 'stand anzahl=2',
       serverMorph: (teil) => {
         // wie der Server-Abschnitt: Menge als Attribut, Fehlerzeile verborgen
         const input = teil.querySelector('[data-key="a:1"]').querySelector('input');
@@ -364,6 +381,10 @@ for (const [name, serverMenge, meldungen] of [
     await warten(5);
     assert.deepEqual(w.zustand().meldungen, meldungen);
     assert.deepEqual(w.anfragen, ['/cart/change.js', 'abschnitt']);
+    // Serverstand geht auch an Zaehler und andere Warenkorbansichten
+    const sync = w.ereignisse.filter((e) => e.a);
+    assert.equal(sync.length, 1);
+    assert.deepEqual(sync[0].a[2], { itemCount: 2, source: 'cart-items-component', sections: { cart: 'stand anzahl=2' } });
   });
 }
 

@@ -343,6 +343,7 @@ class CartItemsComponent extends Component {
    * @param {DiscountUpdateEvent | CartUpdateEvent | CartAddEvent} event
    */
   #handleCartUpdate = (event) => {
+    this.#aenderungNr++; // TP: auch fremde Warenkorb-/Rabattaenderungen machen einen Nachlade-GET veraltet
     if (event instanceof DiscountUpdateEvent) {
       sectionRenderer.renderSection(this.sectionId, { cache: false });
       return;
@@ -456,9 +457,20 @@ class CartItemsComponent extends Component {
       })
       .then((html) => {
         if (veraltet()) throw new Error('Warenkorb inzwischen neuer');
-        return morphSection(this.sectionId, html, { mode: this.isDrawer ? 'hydration' : 'full' });
+        return Promise.resolve(morphSection(this.sectionId, html, { mode: this.isDrawer ? 'hydration' : 'full' })).then(
+          () => html
+        );
       })
-      .then(() => {
+      .then((html) => {
+        // Serverstand auch an Zaehler und weitere Warenkorbansichten geben
+        const anzahl = new DOMParser().parseFromString(html, 'text/html').querySelector('[ref="cartItemCount"]')?.textContent;
+        this.dispatchEvent(
+          new CartUpdateEvent({}, this.sectionId, {
+            itemCount: anzahl ? parseInt(anzahl, 10) : 0,
+            source: 'cart-items-component',
+            sections: { [this.sectionId]: html },
+          })
+        );
         const row = Array.from(this.querySelectorAll('[data-key]')).find(
           (r) => r instanceof HTMLElement && r.dataset.key === key
         );
