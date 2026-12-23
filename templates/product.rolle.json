@@ -384,6 +384,10 @@
                 "titel": "Kostenloser Zuschnitt in unserem Laden"
               }
             },
+            "tp_ratgeber_links": {
+              "type": "tp-ratgeber-links",
+              "settings": {}
+            },
             "tp_merken_produkt": {
               "type": "tp-merken",
               "settings": {
@@ -406,6 +410,7 @@
             "tp_merken_produkt",
             "tp_aktion_hinweis_unten",
             "tp_bewertungsbeleg_night1",
+            "tp_ratgeber_links",
             "tp_bildnachweis_desktop"
           ]
         }

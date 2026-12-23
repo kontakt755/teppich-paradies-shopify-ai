@@ -1,0 +1,115 @@
+{% doc %}
+  Ein bis zwei passende Ratgeber zur Produktart, als leise Textlinks unter der
+  Kaufentscheidung (SEO-Technik S5, 2026-12-24: Produktseiten verlinkten keinen
+  Ratgeber).
+
+  Die Zuordnung steht hier, nicht im Editor. Titel und Adresse kommen aus dem
+  Artikel selbst: Liquid liefert unter articles[...] nur Veroeffentlichtes, ein
+  Entwurf oder geloeschter Artikel faellt still weg. Ohne Treffer rendert der
+  Block nichts. qa/tests/ratgeber-links-produkt.test.mjs gleicht die Liste mit
+  content/ratgeber ab.
+{% enddoc %}
+
+{%- liquid
+  assign tp_rl_artikel = ''
+  case product.type
+    when 'Teppichboden'
+      if product.tags contains 'art: teppichfliese'
+        assign tp_rl_artikel = 'ratgeber-teppichboden/teppichfliesen-im-buero'
+      else
+        assign tp_rl_artikel = 'ratgeber-teppichboden/welcher-teppichboden-fuer-welchen-raum,ratgeber-teppichboden/teppichboden-verlegen-lose-fixieren-oder-kleben'
+      endif
+    when 'Teppich nach Maß'
+      assign tp_rl_artikel = 'ratgeber-teppichboden/teppich-nach-mass-bestellen-richtig-messen,ratgeber-teppichboden/teppichgroesse-richtig-waehlen'
+    when 'Klickvinyl'
+      assign tp_rl_artikel = 'ratgeber-vinylboden/vinylboden-verlegen,ratgeber-vinylboden/klickvinyl-oder-klebevinyl'
+    when 'Klebevinyl'
+      assign tp_rl_artikel = 'ratgeber-vinylboden/klebevinyl-verlegen,ratgeber-vinylboden/klickvinyl-oder-klebevinyl'
+    when 'Vinyl von der Rolle'
+      assign tp_rl_artikel = 'ratgeber-vinylboden/pvc-lose-verlegen-oder-verkleben,ratgeber-vinylboden/vinyl-oder-pvc-von-der-rolle'
+    when 'Laminat'
+      assign tp_rl_artikel = 'ratgeber-weitere-boeden/laminat-kaufen,ratgeber-weitere-boeden/laminat-verlegen'
+    when 'Parkett'
+      assign tp_rl_artikel = 'ratgeber-weitere-boeden/parkett-pflegen,ratgeber-weitere-boeden/parkett-oder-vinyl'
+    when 'Kork'
+      assign tp_rl_artikel = 'ratgeber-weitere-boeden/korkboden-verlegen-und-pflegen'
+    when 'Linoleumboden'
+      assign tp_rl_artikel = 'ratgeber-weitere-boeden/linoleum-verlegen-und-pflegen'
+    when 'Kautschukboden'
+      assign tp_rl_artikel = 'ratgeber-weitere-boeden/kautschukboden-verlegen-und-pflegen'
+    when 'Kunstrasen'
+      assign tp_rl_artikel = 'ratgeber-weitere-boeden/kunstrasen-verlegen-und-pflegen'
+    when 'Sauberlauf'
+      assign tp_rl_artikel = 'ratgeber-weitere-boeden/sauberlauf-richtig-auslegen-und-pflegen'
+  endcase
+  assign tp_rl_liste = tp_rl_artikel | split: ','
+-%}
+
+{%- capture tp_rl_links -%}
+  {%- for tp_rl_pfad in tp_rl_liste -%}
+    {%- assign tp_rl_a = articles[tp_rl_pfad] -%}
+    {%- if tp_rl_a.id != blank -%}
+      <li><a class="tp-rl__link" href="{{ tp_rl_a.url }}">{{ tp_rl_a.title | escape }}</a></li>
+    {%- endif -%}
+  {%- endfor -%}
+{%- endcapture -%}
+
+{%- if tp_rl_links != blank -%}
+  <div class="tp-rl" {{ block.shopify_attributes }}>
+    <p class="tp-rl__titel" id="tp-rl-{{ block.id }}">{{ block.settings.titel | escape }}</p>
+    <ul class="tp-rl__liste" role="list" aria-labelledby="tp-rl-{{ block.id }}">{{ tp_rl_links }}</ul>
+  </div>
+{%- endif -%}
+
+{% stylesheet %}
+  .tp-rl {
+    width: 100%;
+    padding-top: 12px;
+    border-top: 1px solid rgb(var(--color-foreground-rgb) / 0.12);
+  }
+
+  .tp-rl__titel {
+    margin: 0;
+    font-size: var(--tp-fs-sm);
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .tp-rl__liste {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* 44 px Trefferhoehe, lange Titel brechen um */
+  .tp-rl__link {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 4px 0;
+    font-size: var(--tp-fs-sm);
+    line-height: 1.4;
+    color: var(--tp-ink, #1d1a17);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    overflow-wrap: anywhere;
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "TP Ratgeber-Links",
+  "settings": [
+    {
+      "type": "text",
+      "id": "titel",
+      "label": "Überschrift",
+      "info": "Die Artikel je Produktart stehen im Code dieses Blocks.",
+      "default": "Aus dem Ratgeber"
+    }
+  ],
+  "presets": [
+    { "name": "TP Ratgeber-Links" }
+  ]
+}
+{% endschema %}
