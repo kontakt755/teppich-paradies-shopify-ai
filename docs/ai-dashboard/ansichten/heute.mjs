@@ -562,10 +562,13 @@ function kennzahlenBlock() {
   const z30 = k?.verfuegbar ? k.zeitraeume?.['30'] : null;
   const zahl = v => (typeof v === 'number' ? v.toLocaleString('de-DE') : null);
   const geld = (v, z) => (typeof v === 'number' ? v.toLocaleString('de-DE', { style: 'currency', currency: z?.waehrung || 'EUR', maximumFractionDigits: 0 }) : null);
+  // Solange der Abruf laeuft (k noch leer), steht "…" - nicht "nicht verfügbar", das behauptete
+  // waehrend jedes Ladens einen fehlenden Export (Pruefung 23.12.2026, Bildschirmfoto Sicht Laden).
+  const fehlt = k ? 'nicht verfügbar' : '…';
   const kachel = (titel, w7, w30) => `<div class="heute-kpi">
-      <div class="n${w7 === null ? ' fehlt' : ''}">${esc(w7 ?? 'nicht verfügbar')}</div>
+      <div class="n${w7 === null ? ' fehlt' : ''}">${esc(w7 ?? fehlt)}</div>
       <div class="l">${esc(titel)}</div>
-      <div class="d">${w30 === null ? '30 Tage: nicht verfügbar' : `30 Tage: ${esc(w30)}`}</div>
+      <div class="d">${w30 === null ? `30 Tage: ${fehlt}` : `30 Tage: ${esc(w30)}`}</div>
     </div>`;
   const hinweis = !k ? 'Lade …'
     : k.verfuegbar ? `letzte 7 Tage · Stand ${fmtDateTime(k.erstellt)}`

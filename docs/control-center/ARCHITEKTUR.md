@@ -3769,10 +3769,14 @@ Wie bei den anderen Ablagen gilt nur eine **fehlende** Datei als leer; beschädi
 **Was in „Zu tun“ steht** (nichts doppelt gebaut, Alter und Farbe aus `lib/todos.mjs`):
 
 - **Rückrufe**: offen oder nicht erreicht, Wiedervorlage fällig (`/api/kunden/rueckrufe`, Fristen `FRISTEN.rueckruf`).
+  Abgeschlossen wird ein Rückruf nur unter Kunden › Rückrufe (mit Notiz); seit 23.12.2026 führt der Knopf „Öffnen“
+  der Zeile dorthin (`?tab=rueckrufe&auftrag=…&von=laden`, Rückweg „Zurück zum Laden“), auch für die Rolle „lesen“.
+  Vorher gab es aus der menülosen Laden-Ansicht keinen Weg dorthin.
 - **Kunde antwortet nicht**: Bestellungen, bei denen laut Zeitleiste der Kunde dran ist (`naechsterSchritt` mit
   `art: 'wartet'`, `wer: 'kunde'`), erst ab 14 Tagen Wartezeit (`FRISTEN.kunde_antwortet`: 14 gelb, 21 rot); früher stünden alle Musterkunden dort, die sich die Muster noch ansehen.
 - **Eigene Aufgaben** über „Aufgabe dazu“: Art (Rolle schneiden · Rechnung kontrollieren · Angebot kontrollieren ·
   Sonstiges) und ein kurzer Text (höchstens 200 Zeichen). Gelb nach 1, rot nach 2 Tagen (`FRISTEN.laden_aufgabe`).
+  „Erledigt“ steht seit 23.12.2026 auch ohne vorheriges „Übernehmen“ in der Zeile (ein Klick statt drei).
 
 **API** (`scripts/dashboard-api.mjs`): `GET /api/laden/uebersicht` (Personen, Mails, To-dos mit Zuständigkeit) und
 `POST /api/laden/zustaendig`, `/api/laden/aufgabe`, `/api/laden/aufgabe-erledigt` (write-Liste, Rolle „lesen“: 403;
