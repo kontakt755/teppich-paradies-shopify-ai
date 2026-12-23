@@ -28,7 +28,7 @@ test('Antwort nach dem Anfragetag setzt "kontaktiert", sonst bleibt "neu"; Verla
   assert.deepEqual(gesetzt, [a.id]);
   const alle = leseAlle(datei);
   assert.equal(alle.find(e => e.id === a.id).status, 'kontaktiert');
-  assert.match(alle.find(e => e.id === a.id).verlauf.at(-1).wer, /Postfach-Abgleich/);
+  assert.equal(alle.find(e => e.id === a.id).verlauf.at(-1).wer, 'Postfach-Abgleich (kontakt@)');
   assert.equal(alle.find(e => e.id === b.id).status, 'neu');
   assert.equal(alle.find(e => e.id === c.id).status, 'neu');
 });
@@ -39,4 +39,37 @@ test('Ohne Hauptpostfach oder ohne offene Anfrage mit Adresse wird nichts gelese
   const nie = async () => { throw new Error('darf nicht lesen'); };
   assert.deepEqual(await serviceKontaktiertAbgleichen(datei, { hauptZugang: null, mitNurLesenFn: nie }), []);
   assert.deepEqual(await serviceKontaktiertAbgleichen(path.join(path.dirname(datei), 'leer.json'), { hauptZugang: { benutzer: 'x', passwort: 'y' }, mitNurLesenFn: nie }), []);
+});
+
+test('Abnahmefall: am selben Tag aus verkauf@ beantwortet -> "kontaktiert", ohne Gmail und ohne offene Laden-Ansicht', async () => {
+  const datei = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cc-service-kontakt-')), 'serviceanfragen.json');
+  const a = neu(datei, 'laden@example.com', '2026-11-10');
+  const b = neu(datei, 'auto@example.com', '2026-11-10');
+  let seitAbgefragt = null;
+  const gesendetLadenFn = async (zugang, seit) => {
+    seitAbgefragt = seit;
+    return [
+      { an: ['laden@example.com'], am: Date.parse('2026-11-10T15:30:00Z'), bezug: [], betreff: 'Ihre Anfrage', automatisch: false },
+      { an: ['auto@example.com'], am: Date.parse('2026-11-10T15:31:00Z'), bezug: [], betreff: 'Abwesenheit', automatisch: true },
+    ];
+  };
+  const gesetzt = await serviceKontaktiertAbgleichen(datei, { hauptZugang: null, ladenZugang: { host: 'imap.example.com' }, gesendetLadenFn, jetzt: JETZT });
+  assert.deepEqual(gesetzt, [a.id]);
+  const alle = leseAlle(datei);
+  assert.equal(alle.find(e => e.id === a.id).status, 'kontaktiert');
+  assert.equal(alle.find(e => e.id === a.id).verlauf.at(-1).wer, 'Postfach-Abgleich (verkauf@)');
+  assert.equal(alle.find(e => e.id === b.id).status, 'neu', 'automatische Antwort zaehlt nicht');
+  assert.equal(seitAbgefragt, Date.parse('2026-11-10T00:00:00Z'), 'gelesen ab dem Tag der aeltesten offenen Anfrage');
+});
+
+test('Faellt kontakt@ aus, zaehlt verkauf@ trotzdem; der Fehler wird gemeldet', async () => {
+  const datei = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cc-service-kontakt-')), 'serviceanfragen.json');
+  const a = neu(datei, 'a@example.com', '2026-11-05');
+  const gemeldet = [];
+  const kaputt = async () => { throw new Error('Gmail nicht erreichbar'); };
+  const gesendetLadenFn = async () => [{ an: ['a@example.com'], am: Date.parse('2026-11-06T08:00:00Z'), bezug: [], betreff: 'x', automatisch: false }];
+  const gesetzt = await serviceKontaktiertAbgleichen(datei, { hauptZugang: { benutzer: 'x', passwort: 'y' }, mitNurLesenFn: kaputt, ladenZugang: {}, gesendetLadenFn,
+    melde: (p, e) => gemeldet.push(`${p}: ${e.message}`), jetzt: JETZT });
+  assert.deepEqual(gesetzt, [a.id]);
+  assert.deepEqual(gemeldet, ['kontakt@: Gmail nicht erreichbar']);
 });

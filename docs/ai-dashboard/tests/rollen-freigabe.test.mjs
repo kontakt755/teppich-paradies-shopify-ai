@@ -29,7 +29,6 @@ const NUR_INHABER_ERWARTET = [
   'org/pruefen',
   'verbrauch/claude',
   'dolmetscher/stand',
-  'angebote/lexware',
   'ausschreibungen/liste',
 ];
 
@@ -73,6 +72,7 @@ const MITARBEITER_ERLAUBT = [
   'kunden/serviceanfragen',
   'kunden/liste',
   'angebote/liste',
+  'angebote/lexware', // Nachfass-Liste mit Betrag seit 23.12.2026 (Inhaber); "lesen" 403, Abschlussquote nur Inhaber
   'warenkoerbe/liste',
   'bestand/liste',
   'erfuellung/liste',
