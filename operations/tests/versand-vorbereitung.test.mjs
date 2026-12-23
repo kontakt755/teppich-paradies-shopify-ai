@@ -549,14 +549,18 @@ test('Folgelieferung: nach Teilversand gilt der alte Entwurf nicht mehr, ein neu
   assert.equal(kandidaten(privat, gls, { ...status([11], 'raus'), ...status([12]) })[0].vorbereitet, false);
 });
 
-test('Packstuecke: nie "gemessen", Maße aus Artikeldaten bleiben "geschätzt" und verlangen Nachmessen und Nachwiegen', (t) => {
+test('Packstuecke: nie "gemessen", Maße aus Artikeldaten bleiben "geschätzt" und verlangen Nachmessen, gewogen wird nie', (t) => {
   const privat = tmp(t);
   const voll = () => ({ laengeCm: 202, breiteCm: 15, hoeheCm: 15, gewichtKg: 12, quelle: 'Artikeldaten' });
   const [k] = kandidaten(privat, auftrag(), status([11]), { packFuer: voll, tarif: basis().t });
   assert.equal(k.packstuecke.every(p => p.gemessen === false && p.fehlt.length === 0), true);
   assert.equal(k.weg.geschaetzt, true, 'auch bei vollstaendigen, aber abgeleiteten Werten');
   const block = kopierBlock({ auftrag: auftrag(), kandidat: k });
-  assert.equal(block.hinweise.some(h => /nachmessen und nachwiegen/.test(h) && /ohne Verpackung/.test(h)), true);
+  assert.equal(block.hinweise.some(h => /Maße nachmessen/.test(h) && /Pappkern/.test(h)), true);
+  assert.equal(block.hinweise.some(h => /wiegen/.test(h)), false, 'Rollen werden nie gewogen (Entscheidung 09.12.2026)');
+  const leer = kandidaten(privat, auftrag(), status([11]), { packFuer: () => ({ laengeCm: null, breiteCm: null, hoeheCm: null, gewichtKg: null, quelle: '' }), tarif: basis().t });
+  assert.doesNotMatch(leer[0].weg.grund, /wiegen/);
+  assert.equal(kopierBlock({ auftrag: auftrag(), kandidat: leer[0] }).hinweise.some(h => /wiegen/.test(h)), false);
   const sp = speditionsText({ auftrag: auftrag(), kandidat: k, jetzt: JETZT });
   assert.equal(sp.fehlt.includes('Maße/Gewicht nachmessen'), true);
   assert.match(sp.text, /noch nicht gemessen/);

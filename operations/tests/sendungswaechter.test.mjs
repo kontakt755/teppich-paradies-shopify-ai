@@ -70,9 +70,10 @@ test('Bewerten ohne Status vom Dienst: nur Laufzeit, Nachfrage erst nach der Nac
   assert.deepEqual([drei.zustand, drei.zeitbasiert, drei.befunde.map(b => [b.stufe, b.nachfragen])], ['befund', true, [['laufzeit', false]]]);
   assert.match(drei.befunde[0].text, /kein Status vom Dienst/);
   assert.deepEqual(bewerte(s, { jetzt: am('2026-12-14') }).befunde.map(b => b.stufe), ['laufzeit', 'nachfrage'], '5 Werktage > 2 + 2');
+  // GEL ohne Status: die Abholung ist nicht belegt, die Laufzeit zaehlt ab der spaetesten Abholung (3 + 3 Werktage).
   const gel = sendung({ dienst: 'GEL' });
-  assert.equal(bewerte(gel, { jetzt: am('2026-12-10') }).zustand, 'ok', 'GEL: 48 Stunden plus Avis = 3 Werktage');
-  assert.equal(bewerte(gel, { jetzt: am('2026-12-11') }).zustand, 'befund');
+  assert.equal(bewerte(gel, { jetzt: am('2026-12-15') }).zustand, 'ok', 'GEL: bis zu 3 Werktage bis zur Abholung plus 48 Stunden und Avis');
+  assert.deepEqual(bewerte(gel, { jetzt: am('2026-12-16') }).befunde.map(b => [b.stufe, b.nachfragen]), [['laufzeit', false]]);
   const eigene = { ...SCHWELLEN, GLS: { ...SCHWELLEN.GLS, laufzeitWerktage: 1 } };
   assert.equal(bewerte(s, { jetzt: am('2026-12-09'), schwellen: eigene }).zustand, 'befund', 'Schwelle aus der Konfiguration');
   assert.equal(bewerte(sendung({ abgeschlossen: true }), { jetzt: am('2026-12-14') }).zustand, 'abgeschlossen');
@@ -95,15 +96,38 @@ test('Bewerten mit Status vom Dienst: kein Scan, kein Fortschritt, Problem, Avis
   assert.equal(bewerte(mit({ zustand: 'zugestellt', zugestelltAm: '2026-12-08T09:00:00Z' }), { jetzt: am('2026-12-20') }).zustand, 'zugestellt');
 });
 
-test('GEL: kein erster Scan erst nach dem regulaeren Abholtag (Abholauftrag gilt schon als Uebergabe)', () => {
-  // Abholauftrag Donnerstag 16:00, die Spedition holt am Freitag ab; die GEL-Seite zeigt bis dahin „Sendung wird abgeholt“.
+test('GEL: ohne ersten Scan eigene Frist „noch nicht abgeholt“, die Laufzeit zaehlt erst ab der Abholung', () => {
+  // Abholauftrag Donnerstag 16:00; die GEL-Seite zeigt bis zur Abholung „Sendung wird abgeholt“.
   const gel = sendung({ schluessel: 'GEL:1:1', dienst: 'GEL', nummer: '1', uebergabeAm: '2026-12-10T15:00:00Z', stand: gelStandAusSeite(gelSeite('Sendung wird abgeholt', '10.12.2026 um 16:00 Uhr')) });
-  assert.equal(bewerte(gel, { jetzt: new Date('2026-12-11T08:15:00Z') }).zustand, 'ok', 'Freitag 9:15: Abholtag, noch kein Alarm');
   assert.equal(bewerte(gel, { jetzt: am('2026-12-11') }).zustand, 'ok');
-  assert.deepEqual(bewerte(gel, { jetzt: am('2026-12-14') }).befunde.map(b => [b.stufe, b.nachfragen]), [['kein-scan', true]], 'Montag: auch am Werktag nach dem Abholauftrag kein Scan');
-  const eigene = { ...SCHWELLEN, GEL: { ...SCHWELLEN.GEL, ersterScanWerktage: 1 } };
-  assert.deepEqual(bewerte(gel, { jetzt: am('2026-12-11'), schwellen: eigene }).befunde.map(b => b.stufe), ['kein-scan'], 'Schwelle bleibt einstellbar');
+  assert.equal(bewerte(gel, { jetzt: am('2026-12-14') }).zustand, 'ok', 'Montag: 2 Werktage ohne Abholung kommen vor (Abholung erst Montag)');
+  assert.deepEqual(bewerte(gel, { jetzt: am('2026-12-15') }).befunde.map(b => [b.stufe, b.nachfragen]), [['nicht-abgeholt', true]], 'Dienstag: 3 Werktage ohne Abholung');
+  assert.ok(!bewerte(gel, { jetzt: am('2026-12-18') }).befunde.some(b => ['kein-scan', 'laufzeit'].includes(b.stufe)), 'nicht abgeholt ist keine Laufzeit');
+  const eigene = { ...SCHWELLEN, GEL: { ...SCHWELLEN.GEL, abholungWerktage: 1 } };
+  assert.deepEqual(bewerte(gel, { jetzt: am('2026-12-11'), schwellen: eigene }).befunde.map(b => b.stufe), ['nicht-abgeholt'], 'Frist bleibt einstellbar');
   assert.equal(SCHWELLEN.GLS.ersterScanWerktage, 1, 'GLS: Uebergabe ist die Abholung');
+  assert.deepEqual(bewerte(sendung({ stand: { quelle: 'shopify', zustand: 'angenommen', ersterScanAm: null } }), { jetzt: am('2026-12-08') }).befunde.map(b => b.stufe), ['kein-scan'], 'GLS bleibt wie bisher');
+});
+
+test('GEL: erfundene Verlaeufe wie im Dezember - Abholung 1 bis 4 Tage nach dem Abholauftrag, Meldung nur bei echter Verspaetung', () => {
+  const unterwegs = vom => gelStandAusSeite(gelSeite('Sendung im Nachtumschlag', vom));
+  // A: Abholauftrag Do 10.12., abgeholt Mo 14.12., zugestellt Mi 16.12. - frueher am 16.12. „Laufzeit“, jetzt still.
+  const a = sendung({ schluessel: 'GEL:A:1', dienst: 'GEL', nummer: 'A', uebergabeAm: '2026-12-10T15:00:00Z', stand: unterwegs('14.12.2026 um 17:00 Uhr') });
+  assert.equal(bewerte({ ...a, stand: { ...a.stand, letztesEreignisAm: '2026-12-15T22:00:00Z' } }, { jetzt: new Date('2026-12-16T07:15:00Z') }).zustand, 'ok', '2 Werktage nach der Abholung');
+  // B: Abholauftrag Mo 14.12., abgeholt Di 15.12., Fr 18.12. morgens noch unterwegs - frueher „Laufzeit“, jetzt 3 Werktage = in der Frist.
+  const b = sendung({ schluessel: 'GEL:B:1', dienst: 'GEL', nummer: 'B', uebergabeAm: '2026-12-14T06:00:00Z', stand: unterwegs('15.12.2026 um 15:00 Uhr') });
+  assert.equal(bewerte({ ...b, stand: { ...b.stand, letztesEreignisAm: '2026-12-17T20:00:00Z' } }, { jetzt: new Date('2026-12-18T07:15:00Z') }).zustand, 'ok');
+  // C: Abholauftrag Do 10.12., abgeholt Fr 11.12., Do 17.12. noch unterwegs - echt zu lang, wird gemeldet.
+  const c = sendung({ schluessel: 'GEL:C:1', dienst: 'GEL', nummer: 'C', uebergabeAm: '2026-12-10T15:00:00Z', stand: { ...unterwegs('11.12.2026 um 15:00 Uhr'), letztesEreignisAm: '2026-12-16T20:00:00Z' } });
+  assert.deepEqual(bewerte(c, { jetzt: am('2026-12-16') }).zustand, 'ok', '3 Werktage nach der Abholung');
+  assert.deepEqual(bewerte(c, { jetzt: am('2026-12-17') }).befunde.map(x => [x.stufe, x.nachfragen]), [['laufzeit', true]]);
+  // Die GEL-Seite zeigt nur den juengsten Status: der Waechter merkt sich die erste gesehene Abholung im Journal.
+  const p1 = plane({ sendungen: [a], jetzt: new Date('2026-12-14T17:15:00Z') });
+  assert.equal(p1.journal.sendungen['GEL:A:1'].abholungAm, '2026-12-14T16:00:00.000Z');
+  const spaeter = { ...a, stand: unterwegs('17.12.2026 um 07:00 Uhr') };
+  const p2 = plane({ sendungen: [spaeter], journal: p1.journal, jetzt: am('2026-12-18') });
+  assert.equal(p2.journal.sendungen['GEL:A:1'].abholungAm, '2026-12-14T16:00:00.000Z', 'erste Abholung bleibt');
+  assert.deepEqual(p2.neu.map(n => n.befund.stufe), ['laufzeit'], 'gezaehlt ab der ersten Abholung (Mo 14.12. -> Fr 18.12. = 4 Werktage), nicht ab dem juengsten Status');
 });
 
 test('Planen: je Sendung und Stufe nur einmal, zugestellt und abgehakt nehmen aus der Ueberwachung', () => {

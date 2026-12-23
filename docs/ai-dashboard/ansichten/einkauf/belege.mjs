@@ -21,7 +21,7 @@ import { istNurLesend } from '../../kern/sitzung.mjs';
 import { lieferantName as lieferantAnzeige } from '../../lib/einkauf-lieferanten.mjs';
 import { render } from '../../kern/render.mjs';
 import { emptyState, stoerungState } from '../../bausteine/karten.mjs';
-import { ART_LABEL, ART_KURZ, STAND_LABEL, SHOPIFY_LABEL, FREEMAIL, adresseVon, belegArbeit as arbeitAus, belegFilter } from '../../lib/lieferbelege.mjs';
+import { ART_LABEL, ART_KURZ, STAND_LABEL, SHOPIFY_LABEL, FREEMAIL, adresseVon, belegArbeit as arbeitAus, belegFilter, belegAgNummern } from '../../lib/lieferbelege.mjs';
 import { preisZeile } from '../../lib/einkauf-ueber-verkauf.mjs';
 import { textDialog } from '../../bausteine/text-dialog.mjs';
 
@@ -187,7 +187,8 @@ function ohneHtml(ohne) {
     const kannAbsender = !lesend && domain && !FREEMAIL.includes(domain);
     const zeilen = liste.map(b => zeile({
       titel: `${esc(ART_LABEL[b.art] || 'Schreiben')} · ${esc(fmtDate(b.datum))}`,
-      kontext: `„${esc(b.betreff)}“${b.refs?.kommission ? ` · Kommission ${esc(b.refs.kommission)}` : ''}`,
+      // Angebotsnummer aus Lexware: der Beleg gehoert dann zu einem Laden-Auftrag (nur Anzeige, keine Zuordnung).
+      kontext: `${belegAgNummern(b).length ? `<b>Laden-Auftrag ${esc(belegAgNummern(b).join(', '))}</b> · ` : ''}„${esc(b.betreff)}“${b.refs?.kommission ? ` · Kommission ${esc(b.refs.kommission)}` : ''}`,
       knoepfe: lesend ? gmailKnopf(b) : `<button type="button" class="btn btn-sm" data-bl-zuordnen="${esc(b.id)}">Zuordnen…</button>
         <button type="button" class="btn btn-sm btn-ghost" data-bl-keinshop="${esc(b.id)}">Kein Shop-Auftrag</button>${gmailKnopf(b)}`,
     })).join('');
@@ -265,7 +266,7 @@ function zuordnungText(b) {
 
 function alleHtml(d) {
   const q = (state.route.params.get('blq') || '').trim().toLowerCase();
-  const passt = b => !q || [b.betreff, absenderText(b), b.refs?.kommission, ART_LABEL[b.art], ...b.zuordnung.orderIds.map(auftragText)]
+  const passt = b => !q || [b.betreff, absenderText(b), b.refs?.kommission, ...belegAgNummern(b), ART_LABEL[b.art], ...b.zuordnung.orderIds.map(auftragText)]
     .some(v => String(v || '').toLowerCase().includes(q));
   const liste = d.belege.filter(passt);
   const seite = Math.max(1, Number(state.route.params.get('blp')) || 1);

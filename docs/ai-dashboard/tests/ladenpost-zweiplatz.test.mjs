@@ -13,7 +13,7 @@ import path from 'node:path';
 import { createLadenpost } from '../../../scripts/ladenpost-api.mjs';
 import * as echt from '../../../operations/lib/ladenpost.mjs';
 import * as schreib from '../../../operations/lib/ladenpost-schreiben.mjs';
-import { leseVorgaenge, vorgaengePfad } from '../../../operations/lib/ladenpost-vorgaenge.mjs';
+import { leseVersand, leseVorgaenge, versandPfad, vorgaengePfad } from '../../../operations/lib/ladenpost-vorgaenge.mjs';
 import { ladenPostfachPfad } from '../../../operations/lib/laden-mails.mjs';
 import { ladenTelefonischPfad, setzeTelefonisch } from '../../../operations/lib/laden.mjs';
 import { abrufenUndSpeichern, ladenMailsPfad } from '../../../operations/lib/laden-mails.mjs';
@@ -53,7 +53,7 @@ function pruefstand({ haupt = null, ablageFehlt = false, akte = [] } = {}) {
   s.stelle = zeit => { s.uhr = new Date(um(zeit)); };
   s.kundenmail = (id, zeit, { adresse = KUNDE, betreff = 'Frage' } = {}) => s.mails.set(id, { id, adresse, am: um(zeit), betreff, vonUns: false, ordner: 'INBOX', beantwortet: false, messageId: `<${id}@example.com>` });
   s.unsere = (id, zeit, { adresse = KUNDE, betreff = 'AW: Frage' } = {}) => s.mails.set(id, { id, adresse, am: um(zeit), betreff, vonUns: true, ordner: 'Gesendet', beantwortet: false, messageId: `<${id}@example.invalid>` });
-  const kopf = m => ({ id: m.id, adresse: m.adresse, am: m.am, name: 'Testkunde', betreff: m.betreff, vonUns: m.vonUns, posteingang: m.ordner === 'INBOX', intern: false });
+  const kopf = m => ({ id: m.id, adresse: m.adresse, am: m.am, name: 'Testkunde', betreff: m.betreff, vonUns: m.vonUns, posteingang: m.ordner === 'INBOX', ...(m.ordner === 'Gesendet' ? { gesendet: true } : {}), intern: false });
   const lib = {
     ...echt,
     juengsteMails: async () => [...s.mails.values()].map(kopf),
@@ -69,7 +69,7 @@ function pruefstand({ haupt = null, ablageFehlt = false, akte = [] } = {}) {
       const wir = { name: 'Teppich Paradies', adresse: 'laden@example.invalid' };
       return { id, art: m.ordner === 'INBOX' ? 'eingang' : 'ordner', am: m.am, gegenueber: g, von: m.vonUns ? wir : g, an: m.vonUns ? m.adresse : wir.adresse, kopie: '', antwortAn: [m.adresse], betreff: m.betreff, text: 'Testtext', messageId: m.messageId, referenzen: [], dateien: [], beantwortet: m.beantwortet, vonUns: m.vonUns, gelesen: true };
     },
-    mailsMit: async (_, adresse) => [...s.mails.values()].filter(m => m.adresse === adresse).map(m => ({ id: m.id, am: m.am, betreff: m.betreff, vonUns: m.vonUns, art: m.ordner === 'INBOX' ? 'eingang' : 'ordner' })),
+    mailsMit: async (_, adresse) => [...s.mails.values()].filter(m => m.adresse === adresse).map(m => ({ id: m.id, am: m.am, betreff: m.betreff, vonUns: m.vonUns, art: m.ordner === 'INBOX' ? 'eingang' : m.ordner === 'Gesendet' ? 'gesendet' : 'ordner' })),
   };
   const schreiben = {
     ...schreib,
@@ -101,6 +101,8 @@ function pruefstand({ haupt = null, ablageFehlt = false, akte = [] } = {}) {
   s.neustart = () => { s.post = starte(); };
   /** Der naechste Versand haengt, bis `halt` erfuellt ist (Mail ist auf dem Weg zum Mailserver). */
   s.platzSendenAnhalten = (halt, lauf) => { const vorher = schreiben.sendeLadenmail; schreiben.sendeLadenmail = async (...x) => { schreiben.sendeLadenmail = vorher; await halt; return vorher(...x); }; return lauf(); };
+  /** Der naechste Versand endet unklar: die Verbindung reisst nach der Uebergabe an den Mailserver ab (Mail kann da sein). */
+  s.versandUnklar = () => { const vorher = schreiben.sendeLadenmail; schreiben.sendeLadenmail = async (_, x) => { schreiben.sendeLadenmail = vorher; s.versand.push({ ...x, unklar: true }); throw Object.assign(new Error('Keine Antwort vom Mailserver'), { unklar: true }); }; };
   /** Stand nach dem naechsten Abruf der Uebersicht (die Uebersicht frischt im Hintergrund auf). */
   s.stand = async (adresse = KUNDE) => {
     s.uhr = new Date(s.uhr.getTime() + 100_000);
@@ -269,6 +271,7 @@ test('Z6 Gegenprobe: dieselbe Person beantwortet zwei Mails desselben Kunden ohn
 
 test('Z7 kontakt@ hat um 9:30 geantwortet, B sendet um 10:00: Rueckfrage', async () => {
   const s = pruefstand({ haupt: [{ an: [KUNDE], am: Date.parse(um('09:30:00')), automatisch: false }] });
+  s.unsere('frueher', '07:00:00'); // der Laden schrieb dem Kunden schon einmal (sonst wird kontakt@ nie gefragt)
   s.kundenmail('m1', '09:00:00');
   const b = s.platz('Person B');
   await b.oeffne('m1');
@@ -420,7 +423,9 @@ test('Review 3 P1: eine eingetippte, dem Laden unbekannte Adresse wird nie mit k
   s.stelle('10:02:00');
   const r = await b.neueMail('neumail-b-000001', { an: 'fremd@example.net', seit: b.stand });
   assert.deepEqual([r.gesendet, s.hauptAbrufe.includes('fremd@example.net')], [true, false]);
-  // Gegenprobe: ein Kunde aus dem Laden-Postfach wird weiter abgeglichen (Z7).
+  // Gegenprobe: ein Kunde, dem der Laden schon geschrieben hat, wird weiter abgeglichen (Z7).
+  s.unsere('frueher', '07:00:00');
+  await s.post.vorgaenge(); s.stelle('10:02:30'); await b.uebersicht();
   s.haupt = [{ an: [KUNDE], am: Date.parse(um('10:03:00')), automatisch: false }];
   s.stelle('10:04:00');
   const e = await fehlerVon(b.neueMail('neumail-b-000002', { seit: b.stand }));
@@ -454,7 +459,7 @@ test('Arbeitstag B2: Dienst stirbt mitten im Senden: nach dem Neustart fragt B n
   s.neustart();
   s.stelle('10:05:00');
   const e = await fehlerVon(b.antworte('antwort-b-000001'));
-  assert.deepEqual([e?.status, e?.message.startsWith('Person A hat um 11:01 Uhr eine Mail an kunde@example.com begonnen; ob sie rausging, ist unklar. Bitte im Ordner „Gesendet“ nachsehen.')], [409, true]);
+  assert.deepEqual([e?.status, e?.message.startsWith('Person A hat um 11:01 Uhr eine Mail an kunde@example.com begonnen; ob sie rausging, ist unklar. Unter „Gesendet“ steht sie in diesem Fall nicht. Bitte Person A fragen oder den Kunden anrufen')], [409, true]);
   assert.equal((await s.post.vorgaenge()).hinweise.some(h => /begonnen; ob sie rausging, ist unklar/.test(h)), true);
   assert.equal((await s.post.kunde({ id: 'm1' })).hinweise.some(h => /Person A hat um 11:01 Uhr eine Mail/.test(h)), true);
   assert.equal(s.versand.length, 0, 'nie automatisch neu gesendet');
@@ -544,6 +549,7 @@ test('Review P1: Versand an Empfaenger und Kopie bleibt je Empfaenger vermerkt',
 
 test('Review P2: Z7 auch nach einem frueheren Abgleich ohne Antwort aus kontakt@', async () => {
   const s = pruefstand({ haupt: [] });
+  s.unsere('frueher', '07:00:00');
   s.kundenmail('m1', '09:00:00');
   const b = s.platz('Person B');
   await b.uebersicht(); await ruhe(); await b.uebersicht();
@@ -571,11 +577,13 @@ test('L2 Laeuft bei A gerade der Versand an den Kunden, fragt B nach', async () 
 
 test('L2 kontakt@: aeltere Antwort als die letzte Kundenmail fragt nicht; nicht erreichbar sendet mit Hinweis', async () => {
   const s = pruefstand({ haupt: [{ an: [KUNDE], am: Date.parse(um('08:30:00')), automatisch: false }] });
+  s.unsere('frueher', '07:00:00');
   s.kundenmail('m1', '09:00:00');
   const b = s.platz('Person B');
   await b.oeffne('m1');
   assert.equal((await b.antworte('antwort-b-000001')).hinweis, null);
   const t = pruefstand({ haupt: 'kaputt' });
+  t.unsere('frueher', '07:00:00');
   t.kundenmail('m1', '09:00:00');
   const c = t.platz('Person B');
   await c.oeffne('m1');
@@ -585,6 +593,7 @@ test('L2 kontakt@: aeltere Antwort als die letzte Kundenmail fragt nicht; nicht 
 
 test('L2 Z7-Wortlaut: Antwort aus kontakt@ mit Uhrzeit', async () => {
   const s = pruefstand({ haupt: [{ an: [KUNDE], am: Date.parse(um('09:30:00')), automatisch: false }] });
+  s.unsere('frueher', '07:00:00');
   s.kundenmail('m1', '09:00:00');
   const b = s.platz('Person B');
   await b.oeffne('m1');
@@ -724,6 +733,7 @@ test('Z13 Alle Wege ausser "Entwurf" rufen Claude nie; zwei gleichzeitige Entwue
 test('S1 Empfaenger und Kopien einer kontakt@-Mail erscheinen nie in der Laden-Arbeitsliste, eigene Adressen nie', async () => {
   const geheim = { betreff: 'Geheimer Betreff aus kontakt@', text: 'Geheimtext aus kontakt@' };
   const s = pruefstand({ haupt: [{ an: [KUNDE, 'anwalt@example.org', 'chef@example.invalid'], kopie: ['dritter@example.net'], am: Date.parse(um('09:30:00')), automatisch: false, ...geheim }] });
+  s.unsere('frueher', '07:00:00');
   s.kundenmail('m1', '09:00:00');
   const b = s.platz('Person B');
   await s.post.vorgaenge(); await ruhe();
@@ -825,6 +835,7 @@ test('P4 Rueckruf vereinbart: Datum und Notiz im Verlauf; "Angerufen - erreicht"
 test('P5 Zeile: letzte Antwort mit Namen, aus kontakt@ nur der Zeitpunkt; letzter Telefonvermerk', async () => {
   const s = pruefstand({ haupt: [{ an: ['zwei@example.com'], am: Date.parse(um('09:40:00')), automatisch: false, betreff: 'Geheim', text: 'Geheim' }] });
   s.kundenmail('m1', '09:00:00');
+  s.unsere('frueher2', '07:00:00', { adresse: 'zwei@example.com' });
   s.kundenmail('m2', '09:10:00', { adresse: 'zwei@example.com' });
   const a = s.platz('Person A');
   await a.oeffne('m1');
@@ -913,4 +924,137 @@ test('Suche "#1001" findet den Kunden in der Kundenakte, auch ohne Mail im Laden
   assert.deepEqual(r.kunden, [{ key: 'email:kunde@example.com', name: 'Testkunde', adresse: KUNDE, nummer: '#1001' }]);
   assert.equal((await s.post.liste({ q: 'nichts' })).kunden.length, 0);
   assert.equal((await s.post.liste({})).kunden, undefined, 'ohne Suche keine Akte');
+});
+
+// ---------- LP-FIX: Befunde der Gegenpruefung vom 23.12. (vorher rot, Bericht LP-GEGENPRUEFUNG) ----------
+test('LP-FIX P1-1 Fremde Antwortadresse: kontakt@ wird fuer sie nie gefragt, weder Uebersicht noch Kundenspalte noch Senden', async () => {
+  const ziel = 'ziel@example.net';
+  // Eine eingehende Mail, deren Antwortadresse der Absender frei gesetzt hat: Gegenueber ist ziel@ (wie zuordnung()).
+  const s = pruefstand({ haupt: [{ an: [ziel], am: Date.parse(um('09:45:00')), automatisch: false }] });
+  s.kundenmail('x1', '09:50:00', { adresse: ziel, betreff: 'Test' });
+  await s.post.vorgaenge(); await ruhe(); await s.post.vorgaenge();
+  const k = await s.post.kunde({ id: 'x1' });
+  const b = s.platz('Person B'); await b.oeffne('x1');
+  s.stelle('10:00:00');
+  const r = await b.antworte('antwort-b-000001');
+  assert.deepEqual([k.verlauf.filter(v => v.art === 'haupt').length, s.hauptAbrufe.includes(ziel), r.gesendet], [0, false, true]);
+});
+
+test('LP-FIX P1-1 Eine Mail im Posteingang, die "von uns" kommt (gefaelschter Absender), zaehlt nicht als eigene Mail', async () => {
+  const ziel = 'ziel@example.net';
+  const s = pruefstand({ haupt: [{ an: [ziel], am: Date.parse(um('09:45:00')), automatisch: false }] });
+  s.mails.set('falsch', { id: 'falsch', adresse: ziel, am: um('09:40:00'), betreff: 'AW: Test', vonUns: true, ordner: 'INBOX', beantwortet: false, messageId: '<falsch@example.org>' });
+  s.kundenmail('x1', '09:50:00', { adresse: ziel, betreff: 'Test' });
+  await s.post.vorgaenge(); await ruhe();
+  const k = await s.post.kunde({ id: 'x1' });
+  assert.deepEqual([k.verlauf.filter(v => v.art === 'haupt').length, s.hauptAbrufe.includes(ziel)], [0, false]);
+  // Gegenprobe: eine Mail im eigenen Ordner "Gesendet" belegt, dass der Laden schon schrieb.
+  s.unsere('echt', '08:00:00', { adresse: ziel });
+  const k2 = await s.post.kunde({ id: 'x1' });
+  assert.deepEqual(k2.verlauf.filter(v => v.art === 'haupt').map(v => v.am), [um('09:45:00')]);
+});
+
+test('LP-FIX P2-1 Versand endet unklar: Rat stimmt, Vermerk und Spur bleiben ueber 24 Stunden, jede weitere Mail fragt bis zur Klaerung', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const [a, b] = [s.platz('Person A'), s.platz('Person B')];
+  await a.oeffne('m1');
+  s.stelle('10:01:00');
+  s.versandUnklar();
+  const e1 = await fehlerVon(a.antworte('antwort-a-000001'));
+  assert.equal(e1?.status, 503);
+  assert.match(e1.message, /Unter „Gesendet“ steht sie in diesem Fall nicht/);
+  assert.doesNotMatch(e1.message, /Gesendet“ nachsehen/);
+  // Vermerk "begonnen" bleibt (Mutation M5) und der Vorgang hat eine Spur im Verlauf.
+  assert.equal(leseVersand(versandPfad(s.dir))[KUNDE]?.some(x => x.begonnen), true);
+  assert.equal(s.gespeichert().eintraege.some(x => x.art === 'versand-unklar' && x.wer === 'Person A'), true);
+  // Einen Tag und eine Stunde spaeter: B fragt nach, A mit einer neuen Mail auch; Statuszeile und rechte Spalte nennen es.
+  s.uhr = new Date(um('11:01:00')); s.uhr = new Date(s.uhr.getTime() + 86_400_000);
+  await b.oeffne('m1');
+  const e2 = await fehlerVon(b.antworte('antwort-b-000001'));
+  assert.deepEqual([e2?.status, /ob sie rausging, ist unklar\. Unter „Gesendet“ steht sie in diesem Fall nicht\. Bitte Person A fragen/.test(e2?.message || '')], [409, true]);
+  const e3 = await fehlerVon(a.neueMail('neumail-a-000001', { seit: null }));
+  assert.equal(e3?.status, 409, 'auch derselbe Name fragt, solange nicht geklaert ist');
+  assert.deepEqual(b.kunde.vorgang.unklar?.map(u => u.wer), ['Person A']);
+  assert.deepEqual((await s.post.vorgaenge()).vorgaenge.find(v => v.adresse === KUNDE)?.unklar?.map(u => u.wer), ['Person A']);
+  // B klaert: nicht angekommen. Danach fragt nichts mehr, die Mail geht raus.
+  await b.klick('versand-nicht-angekommen');
+  assert.equal(leseVersand(versandPfad(s.dir))[KUNDE]?.some(x => x.begonnen) || false, false);
+  await b.oeffne('m1');
+  assert.equal((await b.antworte('antwort-b-000002')).gesendet, true);
+  assert.equal(s.versand.filter(x => !x.unklar).length, 1);
+  assert.equal(s.gespeichert().eintraege.some(x => x.art === 'versand-nicht-angekommen' && x.wer === 'Person B'), true);
+});
+
+test('LP-FIX P2-1 "Ist angekommen" macht den unklaren Versand zu einem gewoehnlichen: Warten auf Kunde, Verlauf nennt es', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const a = s.platz('Person A');
+  await a.oeffne('m1');
+  s.stelle('10:01:00');
+  s.versandUnklar();
+  await fehlerVon(a.antworte('antwort-a-000001'));
+  s.stelle('10:30:00');
+  await a.oeffne('m1');
+  const v = await a.klick('versand-angekommen');
+  assert.deepEqual([v.stand.art, v.unklar, leseVersand(versandPfad(s.dir))[KUNDE].map(x => [x.wer, x.am, Boolean(x.begonnen)])], ['kunde', undefined, [['Person A', um('10:01:00'), false]]]);
+  assert.equal(s.gespeichert().eintraege.at(-1).text.startsWith('Unklare Mail ist angekommen'), true);
+  // Ohne offenen unklaren Versand gibt es nichts zu klaeren.
+  assert.equal((await fehlerVon(a.klick('versand-angekommen')))?.status, 409);
+  assert.equal((await fehlerVon(s.post.vorgang({ id: 'm1', aktion: 'versand-unklar', wer: 'Person A' })))?.status, 400, 'nur der Server traegt "Versand unklar" ein');
+});
+
+test('LP-FIX P2-3 A traegt "angerufen" ein, die Mail wird ausserhalb beantwortet: B wird auch nach "schon beantwortet" gefragt', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const [a, b] = [s.platz('Person A'), s.platz('Person B')];
+  await a.oeffne('m1'); await b.oeffne('m1');
+  s.stelle('10:10:00'); await a.klick('angerufen');
+  s.mails.get('m1').beantwortet = true; // z. B. Webmail oder derselbe Name an einem anderen Platz
+  s.stelle('10:20:00');
+  const e = await fehlerVon(b.antworte('antwort-b-000001'));
+  assert.deepEqual([e?.status, /Kunde angerufen/.test(e?.message || ''), /schon jemand geantwortet/.test(e?.message || '')], [409, true, true]);
+  // Ein Klick bestaetigt beides.
+  assert.equal((await b.antworte('antwort-b-000002', { bestaetigt: e.extra.konflikt, beantwortet: true })).gesendet, true);
+});
+
+test('LP-FIX P2-5 Rueckruf vereinbart am 28.12., danach Mail an den Kunden: der Tag bleibt und wird faellig', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const a = s.platz('Person A');
+  await a.oeffne('m1');
+  await a.klick('rueckruf', { nachfassenAm: '2026-12-28', text: 'nach 15 Uhr' });
+  s.stelle('10:05:00'); await a.oeffne('m1');
+  await a.antworte('antwort-a-000001');
+  const g = s.gespeichert();
+  assert.deepEqual([g.stand.art, g.nachfassenAm], ['kunde', '2026-12-28']);
+  s.uhr = new Date('2026-12-28T14:00:00Z');
+  const st = await s.stand();
+  assert.deepEqual([st.art, st.faellig, st.nachfassenAm], ['kunde', true, '2026-12-28']);
+  // Gegenprobe: ohne eigenen Tag gelten weiter 7 Tage.
+  const t = pruefstand();
+  t.kundenmail('m1', '09:00:00');
+  const b = t.platz('Person B'); await b.oeffne('m1'); await b.antworte('antwort-b-000001');
+  assert.equal(t.gespeichert().nachfassenAm, '2026-12-30');
+});
+
+test('LP-FIX Monat: Rueckruf vereinbart, danach schreibt der Kunde, ein Kollege uebernimmt: die neue Mail bleibt unter "Kunde wartet"', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const [a, b] = [s.platz('Person A'), s.platz('Person B')];
+  await a.oeffne('m1');
+  await a.klick('rueckruf', { nachfassenAm: '2026-12-28', text: 'nach 15 Uhr' });
+  s.stelle('11:00:00'); s.kundenmail('m2', '11:00:00');
+  s.stelle('11:30:00'); await b.oeffne('m2');
+  await b.klick('abloesen');
+  const st = await s.stand();
+  assert.deepEqual([st.art, Boolean(st.wiedermelden)], ['wir', false]);
+  // Gegenprobe: ohne neue Kundenmail bleibt der Tag beim Wechsel der Zustaendigkeit (P4).
+  const t = pruefstand();
+  t.kundenmail('m1', '09:00:00');
+  const c = t.platz('Person A'); const d = t.platz('Person B');
+  await c.oeffne('m1'); await c.klick('rueckruf', { nachfassenAm: '2026-12-28' });
+  t.stelle('11:30:00'); await d.oeffne('m1'); await d.klick('abloesen');
+  const st2 = await t.stand();
+  assert.deepEqual([st2.art, st2.wiedermelden, st2.nachfassenAm], ['wir', true, '2026-12-28']);
 });

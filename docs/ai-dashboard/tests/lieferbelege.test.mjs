@@ -11,6 +11,7 @@ import path from 'node:path';
 import {
   klassifiziere, referenzen, pdfNummern, aktuellerTeil, domainVon, lieferantZurDomain, kandidatenAus, ordneZu,
   zuordnungMitEntscheidung, abgleich, belegMarke, belegFilter, dienstleisterRegeln, dienstleisterRegel, lieferantZumBeleg,
+  angebotsNummern, belegAgNummern,
 } from '../lib/lieferbelege.mjs';
 import { lieferbelegePfad, leseBelege, uebernehmen, entscheide, bekannt, LieferbelegFehler, preiseSetzen, pdfAngabenSetzen } from '../../../operations/lib/lieferbelege.mjs';
 import { createApi } from '../../../scripts/dashboard-api.mjs';
@@ -54,6 +55,39 @@ test('referenzen: Bestellnummern nach Fundort, Belegnummer, Kommission ohne unse
   const a = referenzen({ betreff: 'Auftr.-Best. KD050/0217 MUSTERMANN' });
   assert.equal(a.belegnummer, 'KD050/0217');
   assert.equal(a.kommission, 'MUSTERMANN');
+});
+
+// Angebotsnummer aus Lexware (Laden-Auftrag) in Lieferbelegen - nur die belegten Schreibweisen "AG123" und "AG 123".
+test('angebotsNummern: AG mit 3-4 Ziffern; Firmen-AG, Lieferantennummern, Betraege und Postleitzahlen zaehlen nicht', () => {
+  assert.deepEqual(angebotsNummern('Auftragsbestaetigung XY1234567 AG 246 - LT. 18.11.2026'), ['AG246']);
+  assert.deepEqual(angebotsNummern('Auftr.-Best. ZZ050/0245 AG292'), ['AG292']);
+  assert.deepEqual(angebotsNummern('Referenz: AG042 Beispiel'), ['AG042'], 'fuehrende Null bleibt wie in Lexware');
+  assert.deepEqual(angebotsNummern('Kommission AG308, AG 308 und AG1205'), ['AG308', 'AG1205']);
+  assert.deepEqual(angebotsNummern('Beispiel Stahl AG, Lieferung'), [], 'AG im Firmennamen');
+  assert.deepEqual(angebotsNummern('Muster AG 16515 Oranienburg'), [], 'Postleitzahl nach Firmen-AG (5 Ziffern)');
+  assert.deepEqual(angebotsNummern('Muster AG 1.234,50 EUR'), [], 'Betrag');
+  assert.deepEqual(angebotsNummern('MAG123 AG12 TAG 412 ag412'), [], 'kein Wortanfang, zu kurz, klein geschrieben');
+  assert.deepEqual(angebotsNummern(''), []);
+  // Freier Text und PDF: nur in der Zeile einer Kommission/Referenz oder direkt darunter.
+  const pdf = 'Beispiel Holding AG 8001 Zuerich\nPosition 1\nIhre Kommission / Bauvorhaben:\nAG413 Beispiel\nMenge 2';
+  assert.deepEqual(angebotsNummern(pdf, { nurMitMarker: true }), ['AG413']);
+  assert.deepEqual(angebotsNummern('Vorgang: ZZ050 0246 Ihre AuftragsNr: AG330', { nurMitMarker: true }), ['AG330']);
+  assert.deepEqual(angebotsNummern('Gruesse aus der AG 123', { nurMitMarker: true }), []);
+});
+
+test('referenzen: agNummern aus Betreff und Kommission im Mailtext, nie aus Anhangsnamen (dort oft abgeschnitten)', () => {
+  assert.deepEqual(referenzen({ betreff: 'Ihre Auftragsbestaetigung XY3786869 AG 286' }).agNummern, ['AG286']);
+  assert.deepEqual(referenzen({ betreff: 'Auftragsbestaetigung 4711', text: 'Ihre Kommission / Bauvorhaben: AG042 Beispiel\nDanke.' }).agNummern, ['AG042']);
+  assert.deepEqual(referenzen({ betreff: 'Lieferschein ZZ050_253, Betreff: AG327 vom 12.Nov.2026', anhaenge: ['Auftr.-Best. ZZ050_0253 AG32.pdf'] }).agNummern, ['AG327']);
+  assert.deepEqual(referenzen({ betreff: 'Auftragsbestaetigung 4711 Kommission Erika Beispiel #9001' }).agNummern, [], 'Shop-Bestellung ohne AG');
+  assert.deepEqual(referenzen({ betreff: 'Rechnung 4711', text: 'Mit freundlichen Gruessen\nBeispiel Stahl AG 4000 Basel' }).agNummern, [], 'Firmenzeile ohne Kommission');
+});
+
+test('belegAgNummern: gespeichertes Feld, sonst aus Betreff und Kommission alter Belege nachgelesen', () => {
+  assert.deepEqual(belegAgNummern({ refs: { agNummern: ['AG101'] }, betreff: 'AB AG 202' }), ['AG101', 'AG202']);
+  assert.deepEqual(belegAgNummern({ betreff: 'Ihre Auftragsbestaetigung XY1 AG 303 - LT 28.10.2026', refs: { kommission: 'AG 303 - LT 28.10.2026' } }), ['AG303']);
+  assert.deepEqual(belegAgNummern({ betreff: 'Rechnung 4711', refs: { kommission: 'Erika Beispiel' } }), []);
+  assert.deepEqual(belegAgNummern(null), []);
 });
 
 test('lieferantZurDomain: Stammdaten-Adressen, postfachDomains, Unterdomain, nie Freemail', () => {
@@ -1095,4 +1129,20 @@ test('w-568: in Shopify schon ganz versendet - lokal auf "raus", ohne geplante K
   };
   assert.deepEqual(await lauf(false), [[true], 1, 'raus', true], 'Grundfall');
   assert.deepEqual(await lauf(true), [[false], 1, 'raus', false]);
+});
+
+test('uebernehmen + pdfAngabenSetzen: agNummern am Beleg; aus dem PDF kommen sie dazu, ohne Nummer bleibt das Feld leer', () => {
+  const dir = privat();
+  uebernehmen([
+    mail('ag1', 'Auftragsbestätigung 900200 AG 246'),
+    mail('ag2', 'Rechnung 900201', { anhaenge: ['Rechnung 900201.pdf'] }),
+    mail('ag3', 'Rechnung 900202', { anhaenge: ['Rechnung 900202.pdf'] }),
+  ], { privatDir: dir, jetzt: JETZT, lieferantenDomains: ['lieferant-a.example'] });
+  let d = leseBelege(lieferbelegePfad(dir)).belege;
+  assert.deepEqual([d.ag1.refs.agNummern, d.ag2.refs.agNummern], [['AG246'], []]);
+  pdfAngabenSetzen({ ag2: { nummern: [], agNummern: ['AG413', 'unsinn', '#9001'] }, ag3: { nummern: [] }, ag1: { nummern: [], agNummern: ['AG246', 'AG250'] } }, { privatDir: dir, jetzt: JETZT });
+  d = leseBelege(lieferbelegePfad(dir)).belege;
+  assert.deepEqual(d.ag2.refs.agNummern, ['AG413'], 'nur gueltige Nummern');
+  assert.deepEqual(d.ag3.refs.agNummern, [], 'keine Zuordnung erzwingen');
+  assert.deepEqual(d.ag1.refs.agNummern, ['AG246', 'AG250'], 'Betreff und PDF zusammen, ohne Doppel');
 });

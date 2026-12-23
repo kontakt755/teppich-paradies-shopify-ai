@@ -137,6 +137,7 @@ const MITARBEITER_ERLAUBT = [
   'laden/post-gelesen',
   'laden/post-entwurf',
   'laden/post-baustein',
+  'laden/post-abwesend',
   'laden/uebersicht',
   'laden/zustaendig',
   'laden/aufgabe-erledigt',

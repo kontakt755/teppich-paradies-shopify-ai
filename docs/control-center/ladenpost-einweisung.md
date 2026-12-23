@@ -1,7 +1,24 @@
 # Ladenpost – Einweisung für den Laden
 
 Stand 23.12.2026 (Ladenpost Stufe 3). Die Wörter in „Anführungszeichen“ stehen genau so auf dem Bildschirm.
-Teil A passt auf eine Seite zum Ausdrucken. Teil B erklärt dasselbe ausführlicher.
+Die Fünf-Minuten-Karte reicht für den ersten Tag. Teil A passt auf eine Seite zum Ausdrucken. Teil B erklärt dasselbe ausführlicher.
+
+---
+
+## Fünf-Minuten-Karte
+
+Einmal am Tag zuerst: oben bei „Ich bin“ den eigenen Namen wählen.
+
+| Was | 1. | 2. | 3. |
+|---|---|---|---|
+| **Mail lesen und beantworten** | Zeile in „Was ist zu tun“ anklicken, rechts „Ich übernehme“. | „Antworten“, Text schreiben. | „Senden“. Oben steht „Mail gesendet“. |
+| **An Kollegen übergeben** | Mail öffnen, rechts „Übergeben an …“. | Kollegen wählen, kurze Notiz schreiben. | „An Kevin übergeben“. Oben steht „Übergeben an Kevin“. |
+| **Anruf eintragen** | Mail des Kunden öffnen. | Ins Notizfeld schreiben, was besprochen wurde. | Unter „Telefonat“ „Angerufen – erreicht“ oder „Nicht erreicht“. Oben steht „Anruf eingetragen bei …“. |
+| **Später wieder melden** | Mail öffnen. | Rechts bei „Wieder melden am“ den Tag wählen. | „Datum speichern“. Oben steht, an welchem Tag der Kunde unter „Heute fällig“ steht. |
+| **Erledigt** | Zeile suchen. | In der Zeile oder rechts „Erledigt“. | Falsch geklickt? Oben 10 Sekunden lang „Rückgängig“. |
+
+**Krank, Urlaub, freier Tag:** links unter „Nicht im Laden“ „Abwesenheit eintragen“, Name, von, bis, „Eintragen“.
+Deine offenen Kunden stehen dann bei allen oben unter „Ohne Vertretung – bitte übernehmen“.
 
 ---
 
@@ -13,7 +30,8 @@ des Inhabers (kontakt@) bleibt beim Inhaber. Von dort sieht man nur: „geantwor
 **Morgens**
 1. Im Control Center die Ansicht Laden öffnen, dort „Ladenpost öffnen“ (Seite `#/post`).
 2. Oben bei „Ich bin“ den eigenen Namen wählen. **Wer sich an einen fremden Platz setzt, stellt den Namen um.**
-3. In der Mitte steht „Was ist zu tun“: zuerst „An dich übergeben“, dann „Kunde wartet auf uns“ (der älteste zuerst),
+3. In der Mitte steht „Was ist zu tun“: zuerst „An dich übergeben“, dann „Ohne Vertretung – bitte übernehmen“
+   (Kunden von Kollegen, die heute nicht da sind), dann „Kunde wartet auf uns“ (der älteste zuerst),
    dann „Heute fällig“, dann „Wir warten“. Von oben nach unten abarbeiten.
 
 **Mail beantworten**
@@ -34,12 +52,18 @@ des Inhabers (kontakt@) bleibt beim Inhaber. Von dort sieht man nur: „geantwor
 **Wieder melden** – rechts „Wieder melden am“ einen Tag wählen, „Datum speichern“. Am Tag steht der Kunde unter „Heute fällig“.
 
 **Fertig** – „Erledigt“. Falsch geklickt? 10 Sekunden lang oben „Rückgängig“. Schreibt der Kunde wieder, kommt er von selbst zurück.
+Eine Kundenmail „In den Papierkorb“ legen heißt ebenfalls „Erledigt“ – vorher muss bei „Ich bin“ ein Name stehen.
+
+**Nicht da** – Krank, Urlaub, freier Tag: links „Nicht im Laden“, „Abwesenheit eintragen“. Wer morgens krank anruft,
+den trägt der Kollege ein. Nichts wird automatisch umverteilt, keine Mail geht raus.
 
 **Feierabend** – eigene offene Vorgänge mit „Übergeben an …“ weitergeben oder „Zurückgeben“. Dann oben auf „Angemeldet“ klicken (abmelden).
 
 **Wichtige Meldungen**
 - „Keine Verbindung zum Dashboard … die Mail geht dabei nicht doppelt raus“ → gleich noch einmal „Senden“.
-- „Es ist nicht sicher, ob die Mail rausging“ → **nicht noch einmal senden.** Unter „Gesendet“ nachsehen oder den Kunden anrufen.
+- „Es ist nicht sicher, ob die Mail rausging“ → **nicht noch einmal senden.** Unter „Gesendet“ steht sie in diesem Fall
+  nicht. Den Kunden anrufen oder fragen, ob die Mail da ist. Danach rechts „Ist angekommen“ oder „Nicht angekommen“
+  klicken. Bis dahin fragt die Ladenpost vor jeder weiteren Mail an diesen Kunden nach.
 - „… Noch einmal versuchen“ → Knopf drücken. Hilft es nach 5 Minuten nicht: Inhaber Bescheid geben.
 
 **Nie** in Outlook und in der Ladenpost gleichzeitig dieselbe Mail beantworten.
@@ -65,6 +89,8 @@ Das Postfach des Inhabers (kontakt@) ist getrennt. Hat der Inhaber dem Kunden sc
    oder übernimmt ein Kollege deinen Rechner, muss der Name umgestellt werden.**
 3. In der Mitte steht **„Was ist zu tun“**:
    - **„An dich übergeben“** – das hat dir ein Kollege gegeben, oft mit Notiz in Anführungszeichen.
+   - **„Ohne Vertretung – bitte übernehmen“** – darum kümmert sich ein Kollege, der heute nicht da ist
+     (siehe „Nicht im Laden“). Mail öffnen und rechts „Von … übernehmen“.
    - **„Kunde wartet auf uns“** – der Kunde hat zuletzt geschrieben. Der älteste steht oben.
    - **„Heute fällig: nachfassen, wieder melden“** – heute muss jemand nachhaken.
    - **„Wir warten“** – wir haben geantwortet und warten auf Kunde oder Lieferant.
@@ -123,7 +149,9 @@ Das Postfach des Inhabers (kontakt@) ist getrennt. Hat der Inhaber dem Kunden sc
    Neuladen stehen, bis sie gespeichert ist.
 3. Unter **„Telefonat“** einen Knopf: „Angerufen – erreicht“, „Nicht erreicht“ oder „Rückruf vereinbart …“
    (Tag wählen, „Rückruf speichern“). Die Notiz geht mit dem Klick in den Verlauf.
-4. Unter **„Sonst passiert?“**: „Kunde meldet sich“ (wir warten auf ihn), „War im Laden“, „Warten auf Lieferant“.
+4. Unter **„Sonst passiert?“**: „Kunde meldet sich später“ (der Kunde will sich melden, wir warten auf ihn),
+   „Kunde war im Laden“, „Warten auf Lieferant“. Steht bei uns noch etwas an (z. B. Angebot schicken), nicht
+   „Kunde meldet sich später“ klicken, sonst rutscht der Kunde unter „Wir warten“.
 5. Nur eine Notiz ohne Klick: „Nur Notiz speichern“.
 
 Anrufer **ohne Mail** haben keinen Vorgang in der Ladenpost. Für sie gilt weiter „Zu tun im Laden“ (Rückrufe).
@@ -134,13 +162,31 @@ Anrufer **ohne Mail** haben keinen Vorgang in der Ladenpost. Für sie gilt weite
   „Wir warten“, am Tag unter „Heute fällig“.
 - Wenn wir **auf den Kunden warten**, heißt das Feld „Nachfassen am“. Ohne eigenes Datum gelten 7 Tage nach unserer Mail.
 - Schreibt der Kunde vorher, steht er sofort wieder unter „Kunde wartet auf uns“.
+- Schickst du nach „Rückruf vereinbart“ oder „Wieder melden am“ eine Mail an den Kunden, bleibt der frühere Tag stehen;
+  der Kunde steht dann unter „Wir warten“ und am Tag unter „Heute fällig“.
 
 ### Erledigt und Rückgängig
 
 - **„Erledigt“** rechts oder direkt in der Zeile. Danach steht oben 10 Sekunden lang „Erledigt: Name. Rückgängig“.
 - Später: Kunde unter „Erledigt“ öffnen, rechts **„Wieder öffnen“**.
 - Schreibt der Kunde nach „Erledigt“ noch einmal, kommt er von selbst zurück.
-- **Papierkorb** („In den Papierkorb“) fragt nicht nach. Zurückholen: Ordner „Papierkorb“, Mail öffnen, „In Ordner legen …“ → Posteingang.
+- **Papierkorb** („In den Papierkorb“) fragt nicht nach. Bei einer Kundenmail, auf die noch niemand geantwortet hat,
+  muss bei „Ich bin“ ein Name stehen; der Kunde gilt danach als „Erledigt“ (mit deinem Namen im Verlauf).
+  So kann keine Kundenmail unbemerkt verschwinden. Zurückholen: Ordner „Papierkorb“, Mail öffnen,
+  „In Ordner legen …“ → Posteingang, dann rechts „Wieder öffnen“.
+
+### Nicht im Laden (krank, Urlaub, freier Tag)
+
+1. Links unter **„Nicht im Laden“** auf **„Abwesenheit eintragen“**.
+2. Bei „Wer?“ den Namen wählen, „von“ und „bis“ (letzter Tag, an dem er fehlt), dann **„Eintragen“**.
+   Steht „Alle sind da.“, ist niemand eingetragen.
+3. Ab „von“ stehen alle offenen Kunden dieser Person bei jedem oben unter **„Ohne Vertretung – bitte übernehmen“**.
+   Rechts steht dann „Kevin ist bis 05.01. nicht da. Bitte übernehmen“ und der Knopf „Von Kevin übernehmen“.
+4. An jemanden, der nicht da ist, kann man nichts übergeben.
+5. Ist die Person früher zurück: in der Liste „Entfernen“.
+
+Nichts wird automatisch umverteilt, es geht keine Mail raus. Die Abwesenheitsnotiz im Postfach ist etwas anderes
+(siehe unten). **Teilzeit:** freie Tage am besten montags für die ganze Woche eintragen.
 
 ### Feierabend
 
@@ -158,6 +204,7 @@ Anrufer **ohne Mail** haben keinen Vorgang in der Ladenpost. Für sie gilt weite
 | Kalender, Termine zusagen | Einladungen werden nur angezeigt. Kalender weiter wie bisher. |
 | Abwesenheitsnotiz | Nur im Webmail des Postfachs; dem Inhaber Bescheid geben. |
 | Spam aussortieren | Kein Spam-Knopf. „In den Papierkorb“. |
+| Kundenmail im Spam-Ordner | Mails im Ordner „Spam“ zeigt „Was ist zu tun“ nicht. Den Ordner einmal am Tag ansehen und Kundenmails mit „In Ordner legen …“ → Posteingang holen. |
 | Blindkopie (BCC) | Gibt es nicht. |
 | Bilder in den Text, Schriftarten, Fett | Nur Text. Bilder als Anhang. |
 | Ordner anlegen oder umbenennen | Nur in Outlook oder Webmail. |
