@@ -1977,7 +1977,13 @@ laufen von Hand, einmal im Monat.
 npm run -s belege:monat -- --monat 2026-10              # Probelauf: liest, schreibt nichts
 npm run -s belege:monat -- --monat 2026-10 --schreiben  # legt ab und baut das Druck-PDF
 npm run -s belege:bank -- <kontoauszug.csv|camt053.xml|kontoauszug.pdf> # Liste je Empfaenger, grobe Zuordnung
+npm run -s belege:fehlen -- --monat 2026-11             # Abbuchungen ohne Beleg, nur lesend
 ```
+
+`belege:fehlen` nimmt dieselbe Zuordnung wie die Belegmappe (`mappeDaten` in `operations/scripts/belege-mappe.mjs`),
+schreibt aber nichts: je Abbuchung ohne Beleg Datum, Betrag, Empfaenger, was fehlt und wo sie im Auszug steht.
+Abbuchungen juenger als sieben Tage stehen getrennt (der Beleg kommt oft noch). Reichen die Bankdaten nicht bis zum
+Monatsende, steht das dabei; ganz ohne Bankdaten oder mit leerem Archiv heisst es „nicht geprueft“ (Exit 1).
 
 - **Handbelege** (Portal-Download wie Google Ads, SumUp, eBay, Amazon; Scan eines Papierbelegs):
   `npm run -s belege:hand -- --monat 2026-11 --anbieter Google --schluessel google.com <datei.pdf …> [--schreiben]`

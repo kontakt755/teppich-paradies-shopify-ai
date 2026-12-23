@@ -54,6 +54,7 @@ const MITARBEITER_ERLAUBT = [
   'einkauf/lieferanten',
   'einkauf/lieferant',
   'einkauf/bestellmail',
+  'einkauf/angebot-bestelltexte', // Kundenname und Ware ohne Preise, erst mit Schalter; "lesen" 403
   'einkauf/musterlager',
   'einkauf/musterlager-farben',
   'einkauf/reste-abgleich',

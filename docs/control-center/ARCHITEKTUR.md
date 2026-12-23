@@ -4511,3 +4511,22 @@ nichts in Shopify.
   Vorschlag auch ohne Flag an den Zeilen des letzten Vorschlags je Mail (im Speicher, höchstens 200). Schalter aus: nichts davon.
 - KI-Weg wie bisher: `frageClaude` (`claude -p` ohne Werkzeuge über die lokale Anmeldung, kein API-Schlüssel).
 
+## Bestelltext aus Angebot (23.12.2026, Schalter aus)
+
+Reiter „Aus Angebot“ unter Bestellen: aus angenommenen Lexware-Angeboten je Lieferant ein Bestelltext zum Kopieren.
+Kein Mailentwurf, kein Versand, kein Status, kein Schreibzugriff.
+
+- **Text:** `operations/lib/bestelltext-angebot.mjs` übersetzt Angebotspositionen in Bestellpositionen und lässt den
+  Text von der vorhandenen Bestellmail (`bestellmail` in `operations/lib/lieferanten.mjs`) bauen. Anrede,
+  Kundennummer, Kettelmaß in der Referenz und Bestellmaß folgen damit denselben Regeln wie Shop-Bestellungen.
+- **Artikel:** nur über das Lexikon und nur eindeutig: Artikelnummer, oder Name plus Farb-/Qualitätsnummer, wobei
+  jedes Wort und jede Nummer passen muss. Sonst „Unklar“ mit Grund und eine Zeile zum Weiterschreiben ohne
+  Lieferant. Rollenware braucht volle Rollenbreiten, deren Fläche zur Angebotsmenge passt.
+- **Unklar statt Text** auch bei: Artikelnummer und Farbe oder Warenart widersprechen sich, Maßteppich mit Sonderform
+  oder ohne reine Kettelung, Maß als Bestellmaß bezeichnet, Teppichware in einem Angebot mit Ketteln als eigener
+  Position (das Kettelmaß gehört in die Referenz). Fehlt etwas im Text, steht das als erster Hinweis.
+- **Schon bestellt?** Der Hinweis steht immer oben; liegt Lieferantenpost mit der AG-Nummer vor, steht er als Achtung davor.
+- **Daten:** `$TP_PRIVAT_DIR/lexware-angebote/angenommen.json`, gefüllt mit `npm run -s angebot:bestelltext -- --ablegen`
+  (Antworten von get_lexware_quotation auf stdin). Ohne Preise, Anschrift und Kontaktdaten, 60 Tage. Kein Dienst ruft das ab.
+- **Schalter:** `"bestelltexte": true` in `$TP_PRIVAT_DIR/lexware-angebote/einstellungen.json`. Ohne ihn liefert
+  `GET /api/einkauf/angebot-bestelltexte` nur `{ "aktiv": false, "angebote": [] }`, und der Reiter fehlt. Rolle „lesen“ bekommt immer 403.
