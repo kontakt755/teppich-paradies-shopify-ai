@@ -9,14 +9,14 @@ import { esc, fmtDate, fmtDateTime, toast } from '../kern/helfer.mjs';
 import { fetchEinkauf, orgSchreiben } from '../kern/api.mjs';
 import { render } from '../kern/render.mjs';
 import { kundenLinkWert } from '../lib/kunden-linkwert.mjs';
-import { STAENDE, kurzZeit, sortiereVorgaenge, tagPlus, tagVon, teileZitat, verlaufMit, verlinkt } from '../lib/ladenpost.mjs';
+import { AELTER_TAGE, GRUPPEN, STAENDE, gruppeVon, kurzZeit, sortiereVorgaenge, tagPlus, tagVon, teileZitat, verlaufMit, verlinkt } from '../lib/ladenpost.mjs';
 import { andereReiter, briefBeginnen, briefEingabe, briefFuer, briefHinweis, briefKlick, briefMaske, briefOhneMail, letzteNeue, mailsGesehen, netzText } from './post-schreiben.mjs';
 
 const NEU_LADEN_MS = 60 * 1000;
 const WER_KEY = 'tp-post-wer';
 const TIPPPAUSE_MS = 30_000;
 let getippt = 0;
-const leer = () => ({ arbeit: null, bereich: null, neu: letzteNeue(),  datum: null, ordner: null, liste: null, wahl: null, mail: null, kunde: null, bilder: null, schluessel: '', ungelesen: false, q: '', laedtListe: false, laedtMehr: false, timer: null, anfrage: 0 });
+const leer = () => ({ arbeit: null, bereich: null, gruppe: 'aktuell', neu: letzteNeue(),  datum: null, ordner: null, liste: null, wahl: null, mail: null, kunde: null, bilder: null, schluessel: '', ungelesen: false, q: '', laedtListe: false, laedtMehr: false, timer: null, anfrage: 0 });
 let post = leer();
 // Getippte Notizen je Kunde: sie bleiben beim Umschalten, Verschieben und Verlassen der Ansicht stehen.
 const notizen = new Map();
@@ -39,7 +39,7 @@ function zeichne() {
 /** Zahl im Reitertitel: neue Arbeit faellt auch auf, wenn gerade eine andere Seite offen ist. */
 function titelSetzen() {
   if (!hier() || !post.arbeit) return;
-  const n = ['neu', 'wir', 'faellig'].reduce((s, a) => s + imBereich(a).length, 0);
+  const n = ['neu', 'wir', 'faellig'].reduce((s, a) => s + zuTun(a).length, 0);
   document.title = `${n ? `(${n}) ` : ''}Ladenpost · Teppich Dashboard`;
 }
 andereReiter(() => zeichne());
@@ -228,13 +228,16 @@ function ordnerSpalte() {
 const BEREICHE = [['neu', 'Neu'], ['wir', 'Wir sind dran'], ['faellig', 'Nachfassen'], ['kunde', 'Warten auf Kunde'], ['lieferant', 'Warten auf Lieferant'], ['erledigt', 'Erledigt']];
 /** Jeder Vorgang steht in genau einer Liste; was zum Nachfassen faellig ist, nur dort. */
 const imBereich = art => (post.arbeit?.vorgaenge || []).filter(v => (v.stand.faellig ? 'faellig' : v.stand.art) === art);
+const inGruppe = g => imBereich('wir').filter(v => gruppeVon(v) === g);
+/** Was die Zahl links zaehlt: dieselbe Menge, die nach dem Klick dasteht. */
+const zuTun = art => (art === 'wir' ? inGruppe('aktuell') : imBereich(art));
 
 function arbeitSpalte() {
   if (post.ordner?.fehler) return '';
   if (!post.arbeit) return '<h2 class="post-gruppe">Was ist zu tun</h2><p class="post-hinweis">Lade …</p>';
   if (post.arbeit.fehler) return `<h2 class="post-gruppe">Was ist zu tun</h2>${stoerung(post.arbeit)}`;
   return `<h2 class="post-gruppe">Was ist zu tun</h2><ul class="post-liste">${BEREICHE.map(([art, text]) => {
-    const n = imBereich(art).length;
+    const n = zuTun(art).length;
     return `<li><button type="button" class="post-ordner" data-post-bereich="${art}"${!post.q && post.bereich === art ? ' aria-current="true"' : ''}><span>${text}</span><span class="post-zahl${n && ['neu', 'wir', 'faellig'].includes(art) ? ' post-neu' : ''}">${n || ''}</span></button></li>`;
   }).join('')}</ul>${post.arbeit.hinweise.map(h => `<p class="post-hinweis small">${esc(h)}</p>`).join('')}`;
 }
@@ -245,15 +248,30 @@ function restImPosteingang() {
   return `${post.bereich === 'neu' ? '<p class="post-hinweis small">Hier stehen Kundenmails der letzten 30 Tage.</p>' : ''}${n ? `<p class="post-hinweis small">Im Posteingang ${n === 1 ? 'ist 1 Mail' : `sind ${n} Mails`} ungelesen, auch von Kollegen, Lieferanten und Automaten. <button type="button" class="btn btn-sm" data-post-ungelesene>Ungelesene zeigen</button></p>` : ''}`;
 }
 const LEER = { neu: 'Keine neue Kundenmail.', wir: 'Gerade wartet niemand auf uns.', faellig: 'Heute muss niemand erinnert werden.', kunde: 'Kein Kunde ist gerade dran.', lieferant: 'Kein Lieferant ist gerade dran.', erledigt: 'Noch nichts erledigt.' };
+const GRUPPE_TEXT = { bestaetigung: 'Auftragsbestätigungen brauchen meist keine Antwort.', aelter: `Seit mehr als ${AELTER_TAGE} Tagen offen, niemand kümmert sich.` };
+function gruppenKopf(n) {
+  return `<div class="post-gruppen" role="group" aria-label="Liste filtern">${Object.entries(GRUPPEN).map(([g, text]) => `<button type="button" class="btn btn-sm" data-post-gruppe="${g}" aria-pressed="${post.gruppe === g}">${text} ${inGruppe(g).length}</button>`).join('')}</div>
+    ${GRUPPE_TEXT[post.gruppe] ? `<p class="post-hinweis small">${GRUPPE_TEXT[post.gruppe]}${n > 1 ? ` <button type="button" class="btn btn-sm" data-post-alle="${post.gruppe}">Alle ${n} erledigt</button>` : ''}</p>` : ''}`;
+}
+/** Aus der Liste abhaken, ohne die Mail zu oeffnen. Eine Mail, die danach kommt, oeffnet den Vorgang wieder. */
+async function hakeAb(liste) {
+  if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return; }
+  const r = await tu('post-vorgang', { aktion: 'erledigt', wer: werBinIch(), liste: liste.map(v => ({ adresse: v.adresse, gesehen: v.stand.am })) }, () => (liste.length === 1 ? `Erledigt: ${liste[0].name}` : `${liste.length} erledigt`));
+  if (!r) return;
+  if (post.wahl && liste.some(v => v.adresse === post.kunde?.vorgang?.adresse)) holeKunde(post.wahl);
+  holeArbeit();
+}
 function vorgangListe() {
   if (!post.arbeit) return '<p class="post-hinweis">Lade …</p>';
-  const liste = sortiereVorgaenge(imBereich(post.bereich), post.bereich).slice(0, 200);
-  if (!liste.length) return `<p class="post-hinweis">${LEER[post.bereich]}</p>${restImPosteingang()}`;
-  return `<ul class="post-liste">${liste.map(v => `<li><button type="button" class="post-zeile" ${v.id ? `data-post-mail="${esc(v.id)}"` : `data-post-adresse="${esc(v.adresse)}"`}${v.id && v.id === post.wahl ? ' aria-current="true"' : ''}>
+  const wir = post.bereich === 'wir';
+  const liste = sortiereVorgaenge(wir ? inGruppe(post.gruppe) : imBereich(post.bereich), post.bereich).slice(0, 200);
+  const kopf = wir ? gruppenKopf(liste.length) : '';
+  if (!liste.length) return `${kopf}<p class="post-hinweis">${wir && post.gruppe !== 'aktuell' ? 'Hier ist alles abgehakt.' : LEER[post.bereich]}</p>${restImPosteingang()}`;
+  return `${kopf}<ul class="post-liste">${liste.map(v => `<li class="post-vorgang"><button type="button" class="post-zeile" ${v.id ? `data-post-mail="${esc(v.id)}"` : `data-post-adresse="${esc(v.adresse)}"`}${v.id && v.id === post.wahl ? ' aria-current="true"' : ''}>
       <span class="post-kopf"><span class="post-name">${esc(v.name)}</span><time>${esc(kurzZeit(v.stand.am))}</time></span>
       <span class="post-betreff">${esc(v.betreff)}</span>
       ${v.stand.wer || v.stand.grund || v.stand.nachfassenAm ? `<span class="post-marken">${[v.stand.grund, v.stand.wer, v.stand.nachfassenAm && `nachfassen ${fmtDate(v.stand.nachfassenAm)}`].filter(Boolean).map(esc).join(' · ')}</span>` : ''}
-    </button>${v.id || v.stand.art === 'erledigt' ? '' : `<button type="button" class="btn btn-sm post-ohne-mail" data-post-abschliessen="${esc(v.adresse)}">Mail nicht mehr da: Erledigt</button>`}</li>`).join('')}</ul>${restImPosteingang()}`;
+    </button>${v.stand.art === 'erledigt' ? '' : v.id ? `<button type="button" class="btn btn-sm post-haken" data-post-haken="${esc(v.adresse)}" aria-label="Erledigt: ${esc(v.name)}">Erledigt</button>` : `<button type="button" class="btn btn-sm post-ohne-mail" data-post-abschliessen="${esc(v.adresse)}">Mail nicht mehr da: Erledigt</button>`}</li>`).join('')}</ul>${restImPosteingang()}`;
 }
 
 function mailSpalte() {
@@ -425,7 +443,14 @@ export function postKlick(e) {
   if (von('data-post-ungelesene')) { Object.assign(post, { bereich: null, schluessel: '', ungelesen: true, wahl: null, mail: null, kunde: null }); holeListe(); return true; }
   if (von('data-post-ungelesen')) { markiere(post.wahl, false); return true; }
   if ((el = von('data-post-korb'))) { verschiebe(el.dataset.postKorb); return true; }
-  if ((el = von('data-post-bereich'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: null, bereich: el.dataset.postBereich, q: '', wahl: null, mail: null, kunde: null }); zeichne(); return true; }
+  if ((el = von('data-post-bereich'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: null, bereich: el.dataset.postBereich, gruppe: 'aktuell', q: '', wahl: null, mail: null, kunde: null }); zeichne(); return true; }
+  if ((el = von('data-post-gruppe'))) { Object.assign(post, { gruppe: el.dataset.postGruppe, wahl: null, mail: null, kunde: null }); zeichne(); return true; }
+  if ((el = von('data-post-haken'))) { const v = post.arbeit?.vorgaenge?.find(x => x.adresse === el.dataset.postHaken); if (v) hakeAb([v]); return true; }
+  if ((el = von('data-post-alle'))) {
+    const liste = inGruppe(el.dataset.postAlle).slice(0, 200);
+    if (liste.length && (!werBinIch() || window.confirm(`${liste.length} Einträge unter „${GRUPPEN[el.dataset.postAlle]}“ als erledigt abhaken? Sie stehen danach unter „Erledigt“.`))) hakeAb(liste);
+    return true;
+  }
   if ((el = von('data-post-abschliessen'))) {
     if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return true; }
     tu('post-vorgang', { adresse: el.dataset.postAbschliessen, aktion: 'erledigt', wer: werBinIch() }, () => 'Erledigt').then(r => { if (r) holeArbeit(); });

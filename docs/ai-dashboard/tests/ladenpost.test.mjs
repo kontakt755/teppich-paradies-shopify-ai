@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { betreffMit, kurzZeit, offenerPlatzhalter, teileZitat, verlaufMit, verlinkt, vorgangStand } from '../lib/ladenpost.mjs';
+import { betreffMit, gruppeVon, kurzZeit, offenerPlatzhalter, teileZitat, verlaufMit, verlinkt, vorgangStand } from '../lib/ladenpost.mjs';
 import { createLadenpost } from '../../../scripts/ladenpost-api.mjs';
 import * as echt from '../../../operations/lib/ladenpost.mjs';
 import * as schreib from '../../../operations/lib/ladenpost-schreiben.mjs';
@@ -364,4 +364,32 @@ test('Neue Mail an einen Kunden, dessen Frage laengst beantwortet ist: Warten au
   await post.vorgang({ id: 'a', aktion: 'angerufen', wer: 'Person A' });
   await post.senden({ sendeId: 'neumail0-12345678', art: 'neu', an: 'kunde@example.com', kopie: '', betreff: 'Auskunft', text: 'T', wer: 'Person A' });
   assert.equal((await post.vorgaenge()).vorgaenge[0].stand.art, 'kunde');
+});
+
+test('Wir sind dran: Bestaetigungen und Aelteres getrennt, Uebernommenes bleibt vorn', () => {
+  const jetzt = new Date('2026-12-23T10:00:00Z');
+  const g = (betreff, am, wer = null) => gruppeVon({ betreff, stand: { am, wer } }, jetzt);
+  const frisch = '2026-12-20T10:00:00Z'; const alt = '2026-12-01T10:00:00Z';
+  assert.deepEqual([g('Ihre Auftragsbestätigung 4711', frisch), g('Auftragsbestätigung 1 - PO', alt), g('Ihr Auftrag bei Muster - 1', frisch)], ['bestaetigung', 'bestaetigung', 'bestaetigung']);
+  assert.deepEqual([g('AW: Auftragsbestätigung 4711', frisch), g('Auftrag für Treppe', frisch), g('Re: Angebot', alt), g('Re: Angebot', alt, 'Person A'), g('', frisch)], ['aktuell', 'aktuell', 'aelter', 'aktuell', 'aktuell']);
+});
+
+test('Aus der Liste abhaken: mehrere auf einmal, eine neuere Mail bleibt offen, Unbekanntes aendert nichts', async () => {
+  const dir = ordner();
+  fs.writeFileSync(path.join(dir, 'laden-personen.json'), '["Person A"]');
+  const m = (name, am) => ({ id: `${name}-${am}`, adresse: `${name}@example.com`, am, name, betreff: name, vonUns: false, posteingang: true });
+  let mails = [m('eins', '2026-12-20T09:00:00Z'), m('zwei', '2026-12-20T09:00:00Z')];
+  const neu = () => createLadenpost({ api: {}, dir: () => dir, lib: { ...echt, juengsteMails: async () => mails }, now: () => new Date('2026-12-22T10:00:00Z') });
+  const wo = async p => Object.fromEntries((await p.vorgaenge()).vorgaenge.map(v => [v.name, v.stand.art]));
+  const p = neu();
+  await wo(p);
+  const zeile = name => ({ adresse: `${name}@example.com`, gesehen: '2026-12-20T09:00:00Z' });
+  const o = { aktion: 'erledigt', wer: 'Person A' };
+  for (const f of [{ ...o, liste: [zeile('eins'), zeile('fremd')] }, { ...o, liste: [{ adresse: 'eins@example.com' }] }, { ...o, liste: [] }, { ...o, aktion: 'angerufen', liste: [zeile('eins')] }, { ...o, wer: 'Fremd', liste: [zeile('eins')] }]) await assert.rejects(p.vorgang(f), e => e.status === 400);
+  assert.deepEqual(await wo(p), { eins: 'neu', zwei: 'neu' });
+  assert.equal((await p.vorgang({ ...o, liste: [zeile('eins'), zeile('zwei')] })).anzahl, 2);
+  assert.deepEqual(await wo(p), { eins: 'erledigt', zwei: 'erledigt' });
+  // Kam vor dem Klick, stand aber noch nicht auf dem Bildschirm.
+  mails = [...mails, m('zwei', '2026-12-22T09:30:00Z')];
+  assert.deepEqual(await wo(neu()), { eins: 'erledigt', zwei: 'wir' });
 });
