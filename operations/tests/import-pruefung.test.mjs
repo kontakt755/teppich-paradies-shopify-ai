@@ -522,3 +522,11 @@ test('jsonlZuProdukten liest Masse und Dateigroesse des Hauptbilds', () => {
   assert.equal(q.hauptbild, null);
   assert.match(BULK_QUERY, /featuredMedia \{ \.\.\. on MediaImage \{ image \{ width height \} originalSource \{ fileSize \} \} \}/);
 });
+
+test('Festpreis-Zeilen (fp-*, Tag tp-festpreis bzw. tp-rollen-festpreis, UNLISTED) sind Hilfsprodukte ohne Produktart und Kategorie', () => {
+  const fp = produkt({ handle: 'fp-wolkenmeer-teppich-nach-mass', status: 'UNLISTED', productType: '', tags: ['tp-festpreis', 'ohne-rabatt'], collections: [], category: null });
+  const rolle = produkt({ handle: 'fp-rolle-x1', status: 'UNLISTED', productType: '', tags: ['tp-rollen-festpreis', 'sonderposten'], collections: [], category: null });
+  const zuschnitt = produkt({ handle: 'restvorlage-x1-zuschnitt', status: 'UNLISTED', productType: '', tags: ['ohne-muster', 'rest-zuschnitt'], collections: [], category: null });
+  const { befunde } = pruefeImporte({ produkte: [fp, rolle, zuschnitt], seit: '2000-01-01' });
+  assert.deepEqual(befunde.filter((b) => b.handle.startsWith('fp-') || b.handle.startsWith('restvorlage-')), []);
+});
