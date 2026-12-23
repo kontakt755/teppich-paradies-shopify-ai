@@ -31,6 +31,12 @@ const globals = {
     restposten: kategorie(['rest-a']),
     'reste-sonderposten': kategorie(['rest-a']),
     'zubehoer-verlegeunterlagen': kategorie(['egal']),
+    'teppichboden-velours': kategorie(['vel-a']),
+    'teppichboden-schlinge': kategorie(['schl-a']),
+    'teppichboden-hochflor': kategorie(['hoch-a']),
+    'hochflor-teppiche': kategorie(['wohn-a']),
+    bodenleisten: kategorie(['leiste-a']),
+    teppichleisten: kategorie(['tleiste-a']),
   },
   all_products: {
     'antirutsch-unterlage-fuer-teppiche-rollenware': produkt('antirutsch-unterlage-fuer-teppiche-rollenware'),
@@ -50,6 +56,19 @@ test('Kundenwoerter fuehren zu Kategorie und Produkten, Schreibweise egal', asyn
   for (const b of ['teppichläufer', 'Teppichlaeufer', 'flurläufer', 'FLURLÄUFER', 'teppichläufer nach maß']) {
     assert.ok((await thema(b)).startsWith('laeufer-nach-mass,teppich-nach-mass,|'), b);
   }
+});
+
+test('velours, schlinge, hochflor: jeweilige Teppichboden-Kategorie zuerst', async () => {
+  assert.equal(await thema('Velours Teppichboden'), 'teppichboden-velours,|vel-a,');
+  assert.equal(await thema('schlingenteppich'), 'teppichboden-schlinge,|schl-a,');
+  assert.equal(await thema('Hochflor grau'), 'teppichboden-hochflor,hochflor-teppiche,|hoch-a,');
+  assert.equal(await thema('Hochflorteppich grau'), 'hochflor-teppiche,teppichboden-hochflor,|wohn-a,');
+  for (const b of ['Hochflor Flurläufer', 'Velours Flurläufer']) assert.ok((await thema(b)).startsWith('laeufer-nach-mass,'), b);
+});
+
+test('Fussleisten fuehren zu Bodenleisten, Teppichleisten nur mit Teppich im Begriff', async () => {
+  for (const b of ['fussleisten weiss', 'Fußleiste', 'Sockelleiste weiß']) assert.equal(await thema(b), 'bodenleisten,|leiste-a,', b);
+  assert.equal(await thema('Teppich Fußleiste'), 'teppichleisten,bodenleisten,|tleiste-a,');
 });
 
 test('teppichunterlage rutschfest: Antirutsch-Unterlage zuerst, nur Lieferbares', async () => {

@@ -57,6 +57,9 @@
     var m = MASS.exec(t);
     if (!m) return { cm: null, fehler: 'ungueltig', einheit: std };
     var unit = m[2] ? (/^m/i.test(m[2]) ? 'm' : 'cm') : std;
+    // "1.500" in cm ist mehrdeutig (Tausenderpunkt = 1500 oder Dezimal =
+    // 1,5): ablehnen statt still auf 2 cm umzudeuten.
+    if (unit === 'cm' && /^\d{1,3}\.\d{3}$/.test(m[1])) return { cm: null, fehler: 'ungueltig', einheit: unit };
     var teile = m[1].replace(',', '.').split('.');
     var ganz = (teile[0] || '0').replace(/^0+(?=\d)/, '');
     var bruch = teile[1] || '';
@@ -83,6 +86,18 @@
   }
   function massGegenprobe(cm) {
     return '= ' + Math.round(cm) + ' cm = ' + massAlsM(cm) + ' m';
+  }
+
+  // Laenge unter dem Mindestmass ohne getippte Einheit ("2,5", "3"): statt
+  // der gruenen Gegenprobe "= 3 cm" steht sofort, wie Meter einzugeben sind
+  // (#3014). '' = kein Hinweis (gueltig, leer, Einheit getippt, nicht lesbar).
+  function meterHinweis(text, minCm) {
+    var roh = String(text == null ? '' : text).replace(/\u00a0/g, ' ').trim();
+    var p = parseMass(roh, 'cm');
+    if (p.fehler || !(p.cm > 0) || p.cm >= minCm || /[a-z]/i.test(roh)) return '';
+    // Der Meter-Vorschlag nur, wo er plausibel ist (bis 50 m); "99" bekommt
+    // nur die Einheit genannt.
+    return p.cm <= 50 ? 'Eingabe in cm. Für Meter bitte „' + roh + ' m“ eingeben.' : 'Eingabe in cm.';
   }
 
   // Index der Breitenoption: alle Werte sind "NNN cm" oder "Wunschmaß",
@@ -209,6 +224,7 @@
     parseMass: parseMass,
     massWert: massWert,
     massGegenprobe: massGegenprobe,
+    meterHinweis: meterHinweis,
     findWidthOption: findWidthOption,
     numericWidths: numericWidths,
     wunschOk: wunschOk,

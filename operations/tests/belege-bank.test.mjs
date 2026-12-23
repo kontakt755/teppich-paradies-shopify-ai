@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { auszugLesen, bankText, csvLesen, camtLesen, kontoauszugPdfLesen, artErkennen, datumLesen, bankBetrag, zuordnen, jeEmpfaenger, listeCsv, namePasst, nummernAusDateiname, spaltenErkennen } from '../lib/belege-bank.mjs';
+import { auszugLesen, bankText, csvLesen, camtLesen, kontoauszugPdfLesen, artErkennen, datumLesen, bankBetrag, zuordnen, jeEmpfaenger, listeCsv, namePasst, nummernAusDateiname, spaltenErkennen, haendlerImZweck, ohneBelegpflicht, belegpflichtMarkieren } from '../lib/belege-bank.mjs';
 import { bankLauf } from '../scripts/belege-bank.mjs';
 
 // Alle Daten erfunden.
@@ -199,6 +199,21 @@ test('Zuordnung: unklarer Beleg zaehlt nur mit Nummer und Betrag', () => {
   assert.equal(guete({ betrag: -50, name: 'X', zweck: 'Abschlag 01.10.2026' }, [BELEG({ rolle: 'unklar', rechnungsnummer: '2026', brutto: 88.5 })]), null);
 });
 
+test('Zuordnung: kurze Rechnungsnummer im Datum einer fremden Lastschrift nimmt der echten Zahlung den Beleg nicht weg (S04#1)', () => {
+  const handwerker = BELEG({ datei: 'handwerker', anbieter: 'Muster Bau', anbieterSchluessel: 'muster-bau.example', rechnungsnummer: '1020', brutto: 1500 });
+  const ueberweisung = { datum: '2026-10-05', betrag: -1500, name: 'Muster Bau', zweck: 'RE 1020' };
+  for (const zweck of ['Abschlag 01.10.2026', 'Abschlag 2026-10-20']) {
+    // Die Lastschrift steht im Auszug vor der Ueberweisung.
+    const r = zuordnen([{ datum: '2026-10-01', betrag: -39.99, name: 'Beispiel Telefon GmbH', zweck }, ueberweisung], [handwerker]);
+    assert.equal(r.buchungen[0].beleg, null, zweck);
+    assert.deepEqual([r.buchungen[1].beleg?.datei, r.buchungen[1].beleg?.guete], ['handwerker', 'nummer'], zweck);
+    assert.deepEqual(r.ohneBuchung, []);
+  }
+  // Kurze Nummer: Betrag oder Name bestaetigt sie, allein reicht sie nicht.
+  assert.equal(guete({ datum: '2026-10-05', betrag: -1500, name: 'Fremde Bank AG', zweck: 'RE 1020' }, [handwerker]), 'nummer');
+  assert.equal(guete({ datum: '2026-10-05', betrag: -39.99, name: 'Beispiel Telefon GmbH', zweck: 'RE 1020' }, [handwerker]), null);
+});
+
 test('Zuordnung: Beleg ohne lesbaren Betrag ueber Nummer im Dateinamen und Name', () => {
   const beleg = [BELEG({ anbieter: 'Muster Kettelei', anbieterSchluessel: 'kettelei@mail.example', originalName: ' RE-4711 01.10.2026 19_01_07.pdf' })];
   const zahlung = (name, zweck) => guete({ betrag: -1300.5, name, zweck }, beleg);
@@ -248,7 +263,132 @@ test('CSV der Commerzbank: „IBAN Kontoinhaber“ ist unser Konto, nicht der Em
   const r = csvLesen(`${kopf}\n25.09.2026;25.09.2026;Überweisung;Muster GmbH Rechnung 900001KD1;-461,2;EUR;DE00;;;Muster GmbH;RE 900001\nEndsaldo;;;;1.234,56;EUR;;;;;\n`);
   assert.equal(r.unlesbareBuchungen, 0); // Saldozeile zaehlt nicht als ungelesene Buchung
   assert.equal(csvLesen(`${kopf}\nkaputt;;Überweisung;Muster GmbH;-10,00;EUR;;;;Muster GmbH;RE 1\n`).unlesbareBuchungen, 1);
+  // Vorgemerkte Kartenzahlung (noch ohne Buchungstag, Benutzer 11.12.2026): kein Bezahlt-Beleg, sperrt nicht.
+  const vorgemerkt = csvLesen(`${kopf}\n;;Lastschrift;Tankstelle Berlin DE autorisiert am 11.12.2026, 10:45 Uhr;-85,04;EUR;DE00;;;Tankstelle;\n`);
+  assert.equal(vorgemerkt.unlesbareBuchungen, 0);
+  assert.equal(vorgemerkt.buchungen.length, 0);
+  assert.equal(vorgemerkt.vorgemerkt, 1);
+  // Ohne Betrag oder als Ueberweisung bleibt sie unlesbar.
+  assert.equal(csvLesen(`${kopf}\n;;Lastschrift;Tankstelle autorisiert am 11.12.2026;;EUR;DE00;;;Tankstelle;\n`).unlesbareBuchungen, 1);
+  assert.equal(csvLesen(`${kopf}\n;;Überweisung;Muster GmbH autorisiert am 11.12.2026;-10,00;EUR;DE00;;;Muster GmbH;RE 1\n`).unlesbareBuchungen, 1);
+  for (const zeile of [
+    'kaputt;;Lastschrift;Tankstelle autorisiert am 11.12.2026, 10:45 Uhr;-85,04;EUR;DE00;;;Tankstelle;', // beschaedigter Buchungstag
+    ';;Dauerauftrag;Muster GmbH autorisiert am 11.12.2026, 10:45 Uhr;-10,00;EUR;DE00;;;Muster GmbH;RE 1',
+    ';;Echtzeit-Überweisung;Muster GmbH autorisiert am 11.12.2026, 10:45 Uhr;-10,00;EUR;DE00;;;Muster GmbH;RE 1',
+    ';;Lastschrift;Echtzeit Muster GmbH autorisiert am 11.12.2026, 10:45 Uhr;-10,00;EUR;DE00;;;Muster GmbH;RE 1',
+  ]) assert.equal(csvLesen(`${kopf}\n${zeile}\n`).unlesbareBuchungen, 1, zeile);
   assert.equal(r.buchungen.length, 1);
   assert.equal(r.buchungen[0].betrag, -461.2);
   assert.equal(r.buchungen[0].iban, '');
+});
+
+test('Zuordnung: PayPal-Lastschrift trifft die Haendlerrechnung ueber „Ihr Einkauf bei“', () => {
+  const ionos = BELEG({ datei: 'ionos', anbieter: 'IONOS', anbieterSchluessel: 'ionos.de', brutto: 1.5 });
+  const pp = { betrag: -1.5, name: 'PayPal Europe S.a.r.l. et Cie S.C.A', zweck: '1054666422315/PP.2527.PP/. IONOS SE, Ihr Einkauf bei IONOS SE' };
+  assert.equal(guete(pp, [ionos]), 'betrag-und-haendler');
+  assert.equal(guete({ ...pp, betrag: -2 }, [ionos]), null, 'anderer Betrag');
+  assert.equal(guete({ ...pp, zweck: 'Ihr Einkauf bei OpenAI Ireland Limited' }, [ionos]), 'nur-betrag', 'anderer Haendler: hoechstens Hinweis');
+  assert.equal(haendlerImZweck({ name: 'Muster GmbH', zweck: 'Ihr Einkauf bei IONOS SE' }), null, 'nur bei PayPal');
+});
+
+test('Zuordnung: feste Zuordnung deckt zwei Teilabbuchungen mit einem Beleg', () => {
+  const google = BELEG({ datei: 'google-nov', anbieter: 'Google', anbieterSchluessel: 'google.com', brutto: 1961.32 });
+  const feste = [
+    { datum: '2026-11-24', betrag: 1000, name: 'Google', datei: 'google-nov' },
+    { datum: '2026-12-04', betrag: 961.32, name: 'Google', datei: 'google-nov' },
+    { datum: '2026-11-24', betrag: 5, name: 'Google', datei: 'gibt-es-nicht' },
+  ];
+  const r = zuordnen([
+    { datum: '2026-11-24', betrag: -1000, name: 'Google Ireland Limited', zweck: 'ADWORDS' },
+    { datum: '2026-12-04', betrag: -961.32, name: 'Google Ireland Limited', zweck: 'ADWORDS' },
+    { datum: '2026-11-25', betrag: -1000, name: 'Google Ireland Limited', zweck: 'ADWORDS' },
+    { datum: '2026-11-24', betrag: -1000, name: 'Anderer', zweck: '' },
+  ], [google], { feste });
+  assert.deepEqual(r.buchungen.map(x => x.beleg?.guete ?? null), ['fest', 'fest', null, null]);
+  assert.deepEqual(r.ohneBuchung, []);
+});
+
+test('Ohne Belegpflicht: Sozialversicherung, Steuern, Lohn, eigenes Konto, Bankgebuehr, Dauervertrag; Rest fehlt', () => {
+  const b = (name, zweck, betrag = -100, art = 'lastschrift') => ({ datum: '2026-11-02', betrag, waehrung: 'EUR', name, iban: '', zweck, art });
+  const faelle = [
+    [b('Musterkasse Die Gesundheitskasse', 'BEITRAG 1126 - 1126'), 'sozialversicherung'],
+    [b('IKK Musterland', 'Beitraege 01.11.2026 - 30.11.2026 12345678'), 'sozialversicherung'],
+    [b('Muster BKK', 'EUR 100 SCHAETZ. 1126-1126 BNR 12345678'), 'sozialversicherung'],
+    [b('FA Musterstadt Zentralkasse', 'STEUERNR 000/000/00000 LOHNST OKT.26'), 'steuer'],
+    [b('Stadt Musterstadt', 'PERSONENKONTO 1 GEWERBESTEUER 2026', -100, 'ueberweisung'), 'steuer'],
+    [b('Max Beispiel', 'Lohn November 2026', -1800, 'ueberweisung'), 'lohn'],
+    [b('Muster Boeden GmbH', 'SEPA-UEBERWEISUNG Muster Boeden GmbH', -5000, 'unklar'), 'eigenes-konto'],
+    [b('Muster Boeden Gmb', 'SEPA-UEBERWEISUNG', -5000, 'unklar'), 'eigenes-konto'],
+    [b('Muster', 'kurz', -5, 'unklar'), null],
+    [b('Kontoführung', '', -12, 'bank'), 'bankgebuehr'],
+    [b('Erika Beispiel', 'MIETE MUSTERSTR. 1', -2000, 'ueberweisung'), 'dauervertrag'],
+    [b('Muster Versicherungs-AG', 'Vertrag AS-1 Betriebshaftpflicht'), 'dauervertrag'],
+    [b('Muster Auto Bank', 'RATE PER 20.11. 3000'), 'dauervertrag'],
+    [b('Muster Strom GmbH', 'Abschlag (Strom) Oktober / 2026'), 'dauervertrag'],
+    [b('STADTWERKE MUSTERSTADT', 'A26-1/01.12.26 VST 206662 910,00EUR'), 'dauervertrag'],
+    [b('MUSTER EUROPA VERBUND', '538 FLV 300,00 539 FLV 322,00'), 'dauervertrag'],
+    [b('BUNDESKASSE', 'Steuernummer K1'), 'steuer'],
+    [b('Muster Bank AG', '61/52/2930761 PER 01.12.26'), null],
+    [b('Muster Teppiche GmbH', 'Siehe Avis 0016 vom 27.11.2026', -9000), null],
+    [b('Muster Baumarkt', 'ELV 18.11 11.53'), null],
+    [b('Musterkasse Die Gesundheitskasse', 'Erstattung', 50), null], // Eingang zaehlt nie
+  ];
+  for (const [x, art] of faelle) assert.equal(ohneBelegpflicht(x, { eigenerName: 'Muster Böden GmbH' })?.art ?? null, art, `${x.name} ${x.zweck}`);
+  // Mit Beleg bleibt Beleg; Liste zaehlt mitBeleg, ohnePflicht und fehlt
+  const liste = jeEmpfaenger(belegpflichtMarkieren([
+    { ...b('IKK Musterland', 'Beitraege'), beleg: null },
+    { ...b('Muster Teppiche GmbH', 'Avis', -9000), beleg: null },
+    { ...b('Muster Teppiche GmbH', 'RE 1', -10), beleg: { datei: 'r.pdf' } },
+  ], { eigenerName: 'Muster Böden GmbH' }));
+  assert.deepEqual(liste.map(e => [e.name, e.mitBeleg, e.ohnePflicht, e.fehlt]), [['Muster Teppiche GmbH', 1, 0, 1], ['IKK Musterland', 0, 1, 0]]);
+  assert.match(listeCsv(liste), /^﻿Empfaenger;IBAN;Art;Buchungen;Summe EUR;mit Beleg;ohne Belegpflicht;Beleg fehlt\r\nMuster Teppiche GmbH;;lastschrift;2;-9010,00;1;0;1\r\n/);
+});
+
+test('nummernZuordnen: Rechnungsnummern im Verwendungszweck', async () => {
+  const { nummernZuordnen } = await import('../lib/belege-bank.mjs');
+  const belege = [
+    { datei: 'a.pdf', rolle: 'rechnung', rechnungsnummer: 'RE2311376', brutto: 1343.39 },
+    { datei: 'b.pdf', rolle: 'rechnung', rechnungsnummer: 'RE2309639', brutto: 472.2 },
+    { datei: 'c.pdf', rolle: 'rechnung', rechnungsnummer: '0921817621', brutto: 261.29 },
+    { datei: 'd.pdf', rolle: 'rechnung', rechnungsnummer: '123', brutto: 5 },
+  ];
+  const [x, y, z] = nummernZuordnen([
+    { datum: '2026-11-25', betrag: -1761.12, zweck: 'RE2311376 RE2309639', beleg: { datei: 'falsch.pdf' } },
+    { datum: '2026-11-30', betrag: -261.29, zweck: '/INV/0921817621 13.11.2026' },
+    { datum: '2026-11-30', betrag: -9, zweck: 'Kunde 123 Monat 11' },
+  ], belege);
+  assert.deepEqual(x.sammel.map(s => s.datei).sort(), ['a.pdf', 'b.pdf']);
+  assert.equal(x.beleg, undefined);
+  assert.equal(y.sammel[0].datei, 'c.pdf');
+  assert.equal(z.sammel, undefined);
+});
+
+test('zuordnen: bei gleichem Betrag die zeitlich naechste Rechnung vor der Abbuchung', () => {
+  const R = (datei, d) => ({ datei, sha256: datei, rolle: 'rechnung', anbieter: 'Mobilfunk AG', anbieterSchluessel: 'mobil.example', brutto: 17.79, rechnungsdatum: d, tag: d });
+  const B = datum => ({ datum, betrag: -17.79, name: 'Mobilfunk AG', iban: '', zweck: '', art: 'lastschrift' });
+  const { buchungen } = zuordnen([B('2026-11-27'), B('2026-10-28')], [R('nov', '2026-11-19'), R('okt', '2026-10-20')]);
+  assert.deepEqual(buchungen.map(x => x.beleg?.datei), ['nov', 'okt']);
+});
+
+test('Ratenrechnung: zwoelf gleiche Raten gehoeren zur Jahresrechnung, nur bei gleichem Anbieter und centgenau', () => {
+  const jahr = BELEG({ datei: 'jahr', anbieter: 'Muster Jahresdienst', anbieterSchluessel: 'jahresdienst.example', rechnungsnummer: 'J-2026-1', brutto: 12000.12 });
+  const rate = (datum, betrag, name = 'Muster Jahresdienst GmbH') => ({ datum, betrag, name, zweck: 'Abschlag ohne Nummer' });
+  const r = zuordnen([rate('2026-11-14', -1000.01), rate('2026-12-14', -1000.01), rate('2026-12-15', -1000.02), rate('2026-12-16', -1000.01, 'Fremde Firma AG')], [jahr]);
+  assert.deepEqual(r.buchungen.map(x => x.beleg && [x.beleg.datei, x.beleg.guete]), [['jahr', 'rate'], ['jahr', 'rate'], null, null], 'ein Cent daneben und fremder Name zaehlen nicht');
+  assert.deepEqual(r.ohneBuchung, [], 'die Jahresrechnung ist nicht mehr „ohne Buchung“');
+  // Die Bank schreibt den Namen anders: die Rechnungsnummer im Zweck weist den Anbieter aus; die erste Rate geht ueber die Nummer, die weiteren ueber „rate“.
+  const anders = zuordnen([1, 2, 3].map(i => ({ datum: `2026-1${i - 1}-14`, betrag: -1000.01, name: 'Voellig Anderer Name', zweck: 'J 2026 1 Rate ' + i + ' J-2026-1' })), [jahr]);
+  assert.deepEqual(anders.buchungen.map(x => x.beleg?.guete), ['nummer', 'rate', 'rate']);
+  // Mehr als zwoelf Raten gibt es nicht.
+  const dreizehn = zuordnen(Array.from({ length: 13 }, (_, i) => rate(`2026-12-${String(i + 1).padStart(2, '0')}`, -1000.01)), [jahr]);
+  assert.equal(dreizehn.buchungen.filter(x => x.beleg).length, 12);
+  // Rechnung laesst sich nicht in 12 gleiche Cent-Raten teilen: keine Rate.
+  assert.equal(guete(rate('2026-12-14', -1000.01), [{ ...jahr, brutto: 12000.13 }]), null);
+  // Zwei Jahresrechnungen mit derselben Rate: nicht raten.
+  assert.equal(guete(rate('2026-12-14', -1000.01), [jahr, { ...jahr, datei: 'jahr2', rechnungsnummer: 'J-2027-1' }]), null);
+  // Eine echte Nummer oder ein genauer Betrag geht vor der Rate.
+  assert.equal(guete({ ...rate('2026-12-14', -1000.01), zweck: 'Rechnung J-2026-1' }, [jahr]), 'nummer');
+  // Dublette und Gutschrift sind keine Jahresrechnung.
+  assert.equal(guete(rate('2026-12-14', -1000.01), [{ ...jahr, dublette: 'x' }]), null);
+  assert.equal(guete(rate('2026-12-14', -1000.01), [{ ...jahr, brutto: -12000.12 }]), null);
 });

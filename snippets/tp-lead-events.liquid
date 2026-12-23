@@ -7,7 +7,10 @@
   Events ueber Shopify.analytics.publish - ein Custom Pixel im Admin
   (Einstellungen > Kundenereignisse) kann sie mit analytics.subscribe
   abonnieren und an GA4 oder Google Ads weiterreichen. Zusaetzlich landen
-  sie in window.dataLayer, falls ein Tag Manager laeuft.
+  sie in window.dataLayer, falls ein Tag Manager laeuft - dort nur mit
+  Analyse-Einwilligung (Customer Privacy API, ohne API kein Eintrag).
+  Auf Verlege-Seiten (Pfad mit "verleg" oder "treppen") tragen alle
+  Ereignisse seite_typ: 'verlegung'.
 
   Ereignisse: tp_lead_call, tp_lead_whatsapp, tp_lead_mail,
   tp_lead_contact_click, tp_lead_form_open, tp_lead_form_submit.
@@ -31,21 +34,49 @@
 <script>
   (function () {
     var page = window.location.pathname;
+    // Verlege-Seiten (Bericht 2026-12-17-verlege-anfragen-messung): seite_typ 'verlegung',
+    // damit GA4 die Anfragen nach Verlege-Seiten filtern kann. Sonst fehlt der Parameter.
+    var seiteTyp = /verleg|treppen/i.test(page) ? 'verlegung' : '';
+
+    // Wie snippets/tp-funnel-events.liquid: Analyse-Einwilligung ueber die Customer Privacy API,
+    // die wie in sections/google.liquid nachgeladen wird. Ohne API: nein.
+    function analyseErlaubt() {
+      try {
+        var p = window.Shopify && window.Shopify.customerPrivacy;
+        return !!(p && typeof p.analyticsProcessingAllowed === 'function' && p.analyticsProcessingAllowed());
+      } catch (e) { return false; }
+    }
+    function mitEinwilligungsApi(fertig) {
+      try {
+        if (window.Shopify && window.Shopify.customerPrivacy) return fertig();
+        if (window.Shopify && typeof window.Shopify.loadFeatures === 'function') {
+          window.Shopify.loadFeatures([{ name: 'consent-tracking-api', version: '0.1' }], function (error) {
+            if (!error) fertig();
+          });
+        }
+      } catch (e) {}
+    }
 
     function publish(name, payload) {
       var data = { page: page };
+      if (seiteTyp) data.seite_typ = seiteTyp;
       for (var key in payload) if (Object.prototype.hasOwnProperty.call(payload, key)) data[key] = payload[key];
+      // Shopify.analytics.publish filtert der Pixel selbst nach Einwilligung.
       try {
         if (window.Shopify && window.Shopify.analytics && typeof window.Shopify.analytics.publish === 'function') {
           window.Shopify.analytics.publish(name, data);
         }
       } catch (error) {}
-      try {
-        window.dataLayer = window.dataLayer || [];
-        var entry = { event: name };
-        for (var k in data) if (Object.prototype.hasOwnProperty.call(data, k)) entry[k] = data[k];
-        window.dataLayer.push(entry);
-      } catch (error) {}
+      // dataLayer nur mit Analyse-Einwilligung (geprueft beim Melden, nicht beim Laden).
+      mitEinwilligungsApi(function () {
+        if (!analyseErlaubt()) return;
+        try {
+          window.dataLayer = window.dataLayer || [];
+          var entry = { event: name };
+          for (var k in data) if (Object.prototype.hasOwnProperty.call(data, k)) entry[k] = data[k];
+          window.dataLayer.push(entry);
+        } catch (error) {}
+      });
     }
 
     function label(el) {

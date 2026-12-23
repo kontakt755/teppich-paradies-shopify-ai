@@ -2,6 +2,7 @@ import { nummernSchluessel, normalisiere } from './lieferbelege.mjs';
 import { lieferwegVon, kettlerAbholort } from './lieferweg.mjs';
 import { abTerminAusText, saubereAngaben, DIENSTE } from './ab-termin.mjs';
 import { saubereMasse } from './kettel-masspruefung.mjs';
+import { entsammeln } from './sammelbeleg.mjs';
 /**
  * Beleg-gestuetztes Abhaken (Benutzer 04.12.2026, mit Codex und Gemini abgestimmt).
  *
@@ -16,7 +17,8 @@ import { saubereMasse } from './kettel-masspruefung.mjs';
  *   "raus" buchen darf (sichere Versandmeldung oder Rechnung am Versandtag, Lieferziel Kunde vermerkt).
  *
  * Was die Automatik stoppt (dann bleibt alles wie bisher: To-do und Klick): Zuordnung nur als
- * Vorschlag, Sammelbeleg, unbekannter Absender, offener Storno, Teillieferung/Teilrechnung, mehrere
+ * Vorschlag, Sammelbeleg (ausser eine Sammelrechnung mit lesbaren Lieferschein-Bloecken, lib/sammelbeleg.mjs: dann je Block
+ * eine Bestellung, bei Eindeutigkeit nur als Vermerk; gebucht wird daraus nur mit Schalter `sammelBuchen`), unbekannter Absender, offener Storno, Teillieferung/Teilrechnung, mehrere
  * verschiedene Belege derselben Art, eine Position, die nicht auf dem Beleg steht, mehrere Positionen
  * ohne lesbare Mengen, ein Beleg von vor der Bestellung, eine zurueckgenommene Automatik.
  *
@@ -108,7 +110,7 @@ const UNSERE_PLZ = '16515';
 
 // Vorgang einer Avisierung aus dem Betreff ("Vorgang: AB12 0007"): dieselbe Mail kommt oft mehrfach, zwei
 // verschiedene Vorgaenge zur selben Bestellung sind Teillieferungen. Ohne lesbaren Vorgang zaehlt jede Mail einzeln.
-const vorgangVon = b => /vorgang:?\s*([a-z0-9]+[ \/]*\d+)/.exec(normalisiere(b.betreff))?.[1].replace(/[^a-z0-9]/g, '') || `id:${b.id}`;
+export const vorgangVon = b => /vorgang:?\s*([a-z0-9]+[ \/]*\d+)/.exec(normalisiere(b.betreff))?.[1].replace(/[^a-z0-9]/g, '') || `id:${b.id}`;
 const avisText = beleg => normalisiere(String(beleg?.auszug ?? '').replace(/\s+/g, ' '));
 const adressKern = t => normalisiere(t).replace(/strasse|str\./g, 'str').replace(/[^a-z0-9]/g, '');
 
@@ -159,6 +161,35 @@ export function eindeutigeZeile(zeilen, p, ware) {
   return treffer.length === 1 && (ware || []).filter(x => zeilePasstZurSku(treffer[0], x)).length === 1 ? treffer[0] : null;
 }
 const STUECK = /^(st|stk|stck|stueck|pce|pcs|ea)$/i;
+// Meterware (m2, lfm, m): Rundung und Zuschnitt erlauben eine kleine Abweichung nach unten, alles darunter ist eine Teilmenge.
+const MENGEN_TOLERANZ = 0.02;
+const FLAECHE = /^(m2|m²|qm|mtk)$/i;
+const LAENGE = /^(m|lm|lfm|lfdm|lmt|mtr)$/i;
+/**
+ * Bestellte Menge in der Einheit der Belegzeile, sonst null. `mengeBestellt` ist die Shopify-Stueckzahl (bei Raummass
+ * 0,01-m2-Schritte, bei Paketware Pakete) und taugt nie gegen m2/lfm - und gegen Stueck nur, wenn `p.soll` keine
+ * Stueck-Sollmenge traegt (Position nicht aus kandidatenAus). Ein Massteppich (600 x 0,01 m2 = 1 Stueck) zaehlt
+ * ueber `p.soll.stueck`.
+ */
+function sollFuer(z, p) {
+  const einheit = String(z?.einheit || '');
+  if (STUECK.test(einheit)) return p?.soll && 'stueck' in p.soll ? p.soll.stueck : p?.mengeBestellt;
+  return FLAECHE.test(einheit) ? p?.soll?.m2 : LAENGE.test(einheit) ? p?.soll?.lfm : null;
+}
+/**
+ * Sicher gelesene Belegmenge, die deutlich unter der bestellten liegt. Verglichen wird nur in derselben Einheit
+ * (sollFuer). Ohne lesbare oder vergleichbare Menge: false.
+ */
+function zuWenig(z, p) {
+  const stueck = STUECK.test(String(z?.einheit || ''));
+  const soll = sollFuer(z, p);
+  if (!Number.isFinite(z?.menge) || !Number.isFinite(soll)) return false;
+  return z.menge < (stueck ? soll : soll * (1 - MENGEN_TOLERANZ));
+}
+const alleEtikettenGenannt = (b, k, positionen) => {
+  const refs = new Set(saubereMasse(b.pdf?.masse).map(m => m.ref));
+  return refs.size > 0 && positionen.every(p => Number.isInteger(p.positionNr) && refs.has(`${k.orderName}-${p.positionNr}`));
+};
 const offenFuer = (b, orderId) => !b.erledigt && !b.quittiert?.[orderId];
 
 /**
@@ -176,9 +207,18 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
   const setzen = [];
   const gestoppt = [];
   const jeOrder = new Map(kandidaten.map(k => [k.orderId, k]));
-  const fest = belege.filter(b => FEST.includes(b.zuordnung?.stufe) && b.zuordnung.orderIds?.length);
   const vonWem = b => b.entscheidung?.lieferant || b.lieferant || null;
   const stopp = (b, orderId, lineItemId, grund) => gestoppt.push({ orderId, lineItemId, belegId: b.id, art: VERMERK_VON[b.art] || b.art, grund });
+  // Sammelrechnung/-lieferschein (22.12.2026): je Lieferschein-Block ein eigener Beleg fuer genau eine Bestellung, wenn
+  // Nummer, Artikel/Menge und Lieferart eindeutig sind (lib/sammelbeleg.mjs); alles andere bleibt gestoppt, mit Grund.
+  const fest = [];
+  for (const b of belege.filter(x => FEST.includes(x.zuordnung?.stufe) && x.zuordnung.orderIds?.length)) {
+    if (b.zuordnung.orderIds.length > 1 && ['rechnung', 'lieferschein'].includes(b.art)) {
+      const e = entsammeln(b, jeOrder);
+      fest.push(...e.belege);
+      for (const s of e.stopps) stopp(b, s.orderId, null, s.grund);
+    } else fest.push(b);
+  }
 
   // Offener Storno: sperrt die Positionen seines Lieferanten; ohne erkannten Absender die ganze Bestellung.
   const storno = new Set();
@@ -246,7 +286,10 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
     // Versandmeldung, die erst ankuendigt ("Versand erfolgt am …", "voraussichtlich"): kein Versandnachweis.
     if (art === 'versand' && !avisVersand.has(b.id) && ankuendigung(b)) { alle('Ankündigung, noch kein Versand'); continue; }
     const zeilen = Array.isArray(b.preise?.positionen) && b.preise.positionen.length ? b.preise.positionen : null;
-    if (!zeilen && positionen.length > 1) { alle('mehrere Positionen, der Beleg nennt keine lesbaren Mengen'); continue; }
+    // Mehrere Teppiche aus einem Rollenstueck (16.12.2026, Kettelware): die AB nennt eine Gesamtmenge, aber jedes
+    // Kettelmass mit seiner Etikettnummer ("#1302-3"). Stehen alle Positionen so darin, gilt ihr Termin fuer alle.
+    const sammel = !zeilen && positionen.length > 1 && art === 'ab' && alleEtikettenGenannt(b, k, positionen);
+    if (!zeilen && positionen.length > 1 && !sammel) { alle('mehrere Positionen, der Beleg nennt keine lesbaren Mengen'); continue; }
     const versandtag = stammdaten?.lieferanten?.[von]?.rechnungAmVersandtag;
     for (const p of positionen) {
       const e = p.eintrag;
@@ -272,10 +315,12 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
         // Rechnung und Versandmeldung loesen Versandbuchungen aus und bleiben bei der vollen Artikelnummer.
         const z = p.sku ? zeilen.find(x => gleich(x.artikel) === gleich(p.sku)) || (art === 'ab' ? eindeutigeZeile(zeilen, p, k.positionen.filter(x => x.lieferant === von && !x.istMuster && !x.eigenleistung)) : null) : null;
         if (!z) { halt('Teilmenge: Position steht nicht auf dem Beleg'); continue; }
-        if (STUECK.test(String(z.einheit || '')) && Number.isFinite(p.mengeBestellt) && Number.isFinite(z.menge) && z.menge < p.mengeBestellt) { halt('Teilmenge: weniger als bestellt'); continue; }
+        if (zuWenig(z, p)) { halt('Teilmenge: weniger als bestellt'); continue; }
         menge = Number.isFinite(z.menge) ? z.menge : null;
         // Nur eine Belegzeile mit mindestens der bestellten Menge belegt "alles da" - Voraussetzung fuers stille Abhaken.
-        mengeGeprueft = menge !== null && Number.isFinite(p.mengeBestellt) && menge >= p.mengeBestellt;
+        // Verglichen in derselben Einheit, ohne Toleranz (die gilt nur fuer den Teilmengen-Stopp).
+        const soll = sollFuer(z, p);
+        mengeGeprueft = menge !== null && Number.isFinite(soll) && menge >= soll;
       }
       const v = { orderId: k.orderId, lineItemId: p.lineItemId, art, belegId: b.id, datum: b.datum, menge, grund: String(b.zuordnung.grund || b.zuordnung.stufe).slice(0, 160) };
       if (art === 'ab' && /^\d{4}-\d{2}-\d{2}$/.test(String(b.liefertermin || ''))) v.liefertermin = b.liefertermin;
@@ -286,6 +331,9 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
       // PDF-Anhang noch nicht gelesen oder unlesbar: eine Teilmenge koennte nur dort stehen - kein stilles Abhaken.
       if (pdfUngeprueft(b)) v.pdfOffen = true;
       if (mengeGeprueft) v.mengeGeprueft = true;
+      if (sammel) v.sammel = true;
+      // Aus einem Sammelbeleg (Lieferschein-Block): merkt Lieferschein und Lieferart. Das stille Abhaken bucht daraus nur mit Schalter `sammelBuchen`.
+      if (art === 'versand' && b.sammelBlock) v.sammelBlock = b.sammelBlock;
       if (art === 'versand' && b.sendung?.nummer) v.sendung = { nummer: String(b.sendung.nummer).slice(0, 40), dienst: b.sendung.dienst || null };
       // Seitenmasse aus dem PDF (AB, Lieferschein) fuer die Pruefung auf dem Kettler-Weg (Issue #2927).
       if (['ab', 'versand'].includes(art) && b.pdf?.masse?.length) v.masse = saubereMasse(b.pdf.masse);
@@ -310,6 +358,48 @@ export function planeVermerke({ belege = [], kandidaten = [], stammdaten = null 
   }
   return { setzen, gestoppt, sperren };
 }
+
+// ---------------------------------------------------------------- Lieferort laut Lieferschein (w-568)
+
+// Laut Lieferschein nicht beim Kunden: abgeholt, bei uns oder beim Kettler angeliefert.
+const NICHT_KUNDE = ['abholung', 'laden', 'kettler'];
+
+/**
+ * Der Lieferschein, der diese Position sperrt, sonst null. Jeder Schein dieses Lieferanten mit Abholung/Laden/Kettler sperrt
+ * alle seine Ware in der Bestellung samt Eigenleistung, auch wenn ein anderer den Kunden nennt: welcher Schein welchen
+ * ersetzt, ist nicht belegt (refs.belegnummer ist dort der Vorgang). Ein korrigierter Schein heisst also: von Hand buchen.
+ * Nicht gezaehlt wird nur ein Schein von vor der Kundenbestellung oder vor dem Zuruecksetzen der Position - `bestelltAm`
+ * taugt dafuer nicht, der Klick kommt oft Tage zu spaet.
+ */
+function gesperrtDurch(belege, k, p, von) {
+  const ab = Math.max(...[k.datum, p.eintrag?.zurueckGesetztAm].map(d => Date.parse(d) || 0));
+  return belege.find(b => b.art === 'lieferschein' && NICHT_KUNDE.includes(b.lieferort?.ort) && FEST.includes(b.zuordnung?.stufe)
+    && b.zuordnung.orderIds?.length === 1 && b.zuordnung.orderIds[0] === k.orderId
+    && (b.entscheidung?.lieferant || b.lieferant || null) === von && !(Date.parse(b.datum) < ab)) || null;
+}
+
+/**
+ * Lieferort-Regel fuer ALLE Buchungswege (Belegvermerk, Direktbuchung, GLS), angewendet auf die fertige Buchungsliste:
+ *   - nennt ein Lieferschein Abholung, Laden oder Kettler, wird nicht gebucht (gesperrtDurch);
+ *   - nennt genau der Lieferschein, der die Buchung ausloest, den Kunden, ist die Ware da (der Schein entsteht bei der
+ *     Uebergabe): ohne Kundenmail (Benutzer 22.12.2026). Nie auf Buchungen uebertragen, die ein anderer Beleg ausloest.
+ * Beides nimmt nur weg - der Lieferort ersetzt kein fehlendes Lieferziel.
+ */
+export function nachLieferort(buchungen, { belege = [], kandidaten = [] } = {}) {
+  const jeOrder = new Map(kandidaten.map(k => [k.orderId, k]));
+  const jeId = new Map(belege.map(b => [b.id, b]));
+  return buchungen.flatMap((b) => {
+    const k = jeOrder.get(b.orderId);
+    const p = k?.positionen.find(x => x.lineItemId === b.lineItemId);
+    if (p && gesperrtDurch(belege, k, p, b.lieferant || p.lieferant)) return [];
+    const ausloeser = jeId.get(b.belegId);
+    if (b.ausSammel || ausloeser?.art !== 'lieferschein' || ausloeser.lieferort?.ort !== 'kunde') return [b];
+    return [{ ...b, zugestellt: true, notiz: `Still abgehakt laut Beleg: geliefert laut Lieferschein vom ${tagKurz(ausloeser.datum)}` }];
+  });
+}
+
+/** Teilweise Versendetes bucht der Dienst nie nach - welcher Teil jetzt kam, sagt der Beleg nicht. Ganz Versendetes zieht er lokal nach (ohne Mail). */
+const nichtTeilversendet = p => p.shopifyTeil !== true;
 
 // ---------------------------------------------------------------- Stufe 2: Hinweis an der Position
 
@@ -442,7 +532,9 @@ export function planeDirektBuchungen({ belege = [], kandidaten = [], stammdaten 
     const offen = p => !p.istMuster && p.lagerware !== true && wegPasst(p) && [undefined, null, 'bestellt'].includes(p.eintrag?.status)
       && !gestoppt.has(`${k.orderId}|${p.lineItemId}`) && !verworfen(p.eintrag?.belegvermerke?.rechnung) && !verworfen(p.eintrag?.belegvermerke?.versand);
     const ware = (k.positionen || []).filter(p => offen(p) && !p.eigenleistung && (p.lieferant === von || !p.lieferant || p.lieferant === 'UNGEKLAERT'));
-    if (!ware.length) continue;
+    // Teilweise Versendetes bleibt aus; die uebrigen brauchen dann ihre eigene Belegzeile (ware.length zaehlt alle).
+    const buchbar = ware.filter(nichtTeilversendet);
+    if (!buchbar.length) continue;
     // Mengen wie beim Vermerk, unabhaengig vom Schritt: mehrere Positionen brauchen je eine Belegzeile; eine Zeile mit
     // weniger Stueck als bestellt ist eine Teilmenge. `streng` verlangt die Belegzeile mit voller Menge immer.
     const zeilen = Array.isArray(b.preise?.positionen) && b.preise.positionen.length ? b.preise.positionen : null;
@@ -470,16 +562,20 @@ export function planeDirektBuchungen({ belege = [], kandidaten = [], stammdaten 
       const z = zeileFuer(p);
       // Der Beleg nennt Zeilen, aber keine zu dieser Position: nicht buchen (Codex-Review #2640).
       if (!z) return false;
-      if (!Number.isFinite(z.menge) || !Number.isFinite(p.mengeBestellt)) return !streng;
-      return STUECK.test(String(z.einheit || '')) || streng ? z.menge >= p.mengeBestellt : true;
+      // Streng: nur mit Sollmenge in der Einheit der Zeile (11,05 m2 sind nicht "10 Pakete").
+      const soll = sollFuer(z, p);
+      if (!Number.isFinite(z.menge) || !Number.isFinite(soll)) return !streng;
+      if (zuWenig(z, p)) return false;
+      return streng ? z.menge >= soll : true;
     };
-    if (!ware.every(mengeOk)) continue;
-    const dazu = (k.positionen || []).filter(p => offen(p) && p.eigenleistung);
-    for (const p of [...ware, ...dazu]) {
+    if (!buchbar.every(mengeOk)) continue;
+    // Faellt eine Position weg, bleibt auch die Eigenleistung offen - sie koennte zu ihr gehoeren.
+    const dazu = buchbar.length === ware.length ? (k.positionen || []).filter(p => offen(p) && p.eigenleistung) : [];
+    for (const p of [...buchbar, ...dazu]) {
       const key = `${k.orderId}|${p.lineItemId}`;
       if (schon.has(key)) continue;
       schon.add(key);
-      liste.push({ orderId: k.orderId, lineItemId: p.lineItemId, art: avis ? 'versand' : 'rechnung', belegId: b.id, datum: b.datum,
+      liste.push({ orderId: k.orderId, lineItemId: p.lineItemId, lieferant: von, art: avis ? 'versand' : 'rechnung', belegId: b.id, datum: b.datum,
         sendung: b.pdf?.sendung?.nummer ? b.pdf.sendung : null,
         notiz: avis ? `Still abgehakt laut Beleg: Avisierung vom ${tagKurz(b.datum)} (Lieferung an den Kunden laut Avisierung)`
           : `Still abgehakt laut Beleg: Rechnung vom ${tagKurz(b.datum)} (Lieferung an den Kunden laut Rechnung)` });
@@ -501,14 +597,20 @@ const verworfen = v => v?.vorschlag?.entscheidung === 'verworfen';
  * Nie: Muster, Eigenleistung, Ware zu uns/zum Kettler/aus dem Lager, gesperrte Vermerke, und nie, wenn jemand an
  * einem der Belege "stimmt nicht" gesagt hat. Teilbelege, Storno, Sammelbelege stoppt schon planeVermerke.
  */
-export function stillBuchung(p, eintrag) {
+export function stillBuchung(p, eintrag, { sammelBuchen = false } = {}) {
   if (!p || p.istMuster || p.eigenleistung || !eintrag || eintrag.status !== 'bestellt') return null;
   const lw = lieferwegVon(p, eintrag, { vorschlag: false });
-  if (!lw?.belegt || !['hersteller', 'baustelle'].includes(lw.weg)) return null;
   const { rechnung: r, versand: v } = eintrag.belegvermerke || {};
+  // Sammelrechnung mit der Kundenanschrift im Lieferschein-Block: das Lieferziel ist belegt, auch ohne Vermerk beim Bestellen.
+  const ausBlock = v?.sammelBlock?.weg === 'kunde' && sammelBuchen;
+  if (lw?.belegt ? !['hersteller', 'baustelle'].includes(lw.weg) : !ausBlock) return null;
   // Belegartuebergreifend: ein "stimmt nicht" oder ein gesperrter Vermerk (Teilmenge, Storno, Zuordnung geloest) haelt an.
   if (verworfen(r) || verworfen(v) || r?.gesperrt || v?.gesperrt) return null;
-  if (v) return { art: 'versand', belegId: v.belegId, datum: v.datum, sendung: v.sendung?.nummer ? v.sendung : null, notiz: `Still abgehakt laut Beleg: Versandmeldung vom ${tagKurz(v.datum)}` };
+  // Versandmeldung aus einem Sammelbeleg (Lieferschein-Block): nur mit Schalter `sammelBuchen` und nur bei Lieferung an den Kunden.
+  // Ohne Schalter bleibt es beim Vermerk - kein Shopify-Versand, keine Kundenmail (Auftrag 22.12.2026).
+  if (v?.sammelBlock && (!sammelBuchen || v.sammelBlock.weg !== 'kunde')) return null;
+  // Die Sammelrechnung kommt nach der Lieferung: abhaken ohne Kundenmail (Benutzer 22.12.2026).
+  if (v) return { ...(v.sammelBlock ? { zugestellt: true, ausSammel: true } : {}), art: 'versand', belegId: v.belegId, datum: v.datum, sendung: v.sendung?.nummer ? v.sendung : null, notiz: `Still abgehakt laut Beleg: Versandmeldung vom ${tagKurz(v.datum)}` };
   if (r && r.amVersandtag === true) return { art: 'rechnung', belegId: r.belegId, datum: r.datum, sendung: null, notiz: `Still abgehakt laut Beleg: Rechnung vom ${tagKurz(r.datum)}` };
   return null;
 }
@@ -522,19 +624,68 @@ export function stillBuchung(p, eintrag) {
  *     in Kenntnis der offenen Review-Befunde die lockere Fassung gewaehlt ("Locker mergen"): ohne Mengen- und
  *     PDF-Pruefung. Schalter `stillStreng` in lieferbelege/einstellungen.json stellt die strenge Fassung ein;
  *   - irgendein Stopp an der Position oder der ganzen Bestellung - gleich welcher Belegart (Teillieferung laut
- *     Lieferschein, Storno, Sammelbeleg, Widerspruch) - haelt auch die Buchung ueber den anderen Beleg an.
+ *     Lieferschein, Storno, Sammelbeleg, Widerspruch) - haelt auch die Buchung ueber den anderen Beleg an;
+ *   - nie, wenn Shopify die Position schon teilweise versendet fuehrt.
+ * Was der Lieferort laut Lieferschein sperrt oder an der Kundenmail aendert, entscheidet danach nachLieferort - fuer alle Wege gleich.
  */
-export function planeStillBuchungen({ plan, kandidaten = [], eintragVon = (k, p) => p.eintrag, streng = false } = {}) {
+export function planeStillBuchungen({ plan, kandidaten = [], eintragVon = (k, p) => p.eintrag, streng = false, sammelBuchen = false } = {}) {
   const gueltig = new Set((plan?.setzen || []).filter(v => !streng || v.mengeGeprueft).map(v => `${v.orderId}|${v.lineItemId}|${v.art}|${v.belegId}`));
   const pdfOffen = new Set((plan?.setzen || []).filter(v => streng && v.pdfOffen).map(v => `${v.orderId}|${v.lineItemId}`));
   const gestoppt = new Set((plan?.gestoppt || []).map(g => `${g.orderId}|${g.lineItemId ?? '*'}`));
+  const mengeOk = new Set((plan?.setzen || []).filter(v => v.mengeGeprueft).map(v => `${v.orderId}|${v.lineItemId}|${v.belegId}`));
   const liste = [];
   for (const k of kandidaten) for (const p of k.positionen || []) {
     if (!p?.lineItemId || gestoppt.has(`${k.orderId}|${p.lineItemId}`) || gestoppt.has(`${k.orderId}|*`) || pdfOffen.has(`${k.orderId}|${p.lineItemId}`)) continue;
-    const b = stillBuchung(p, eintragVon(k, p));
+    if (!nichtTeilversendet(p)) continue;
+    const b = stillBuchung(p, eintragVon(k, p), { sammelBuchen });
+    // Sammelbeleg: ohne nachgewiesene volle Menge nie, auch in der lockeren Fassung.
+    if (b?.ausSammel && !mengeOk.has(`${k.orderId}|${p.lineItemId}|${b.belegId}`)) continue;
     if (b && gueltig.has(`${k.orderId}|${p.lineItemId}|${b.art}|${b.belegId}`)) liste.push({ orderId: k.orderId, lineItemId: p.lineItemId, ...b });
   }
   return liste;
+}
+
+/**
+ * Trockenlauf im Einzelnen (w-568): je Versandbeleg (Lieferschein, Avis, Rechnung) mit Bestellung, was der Dienst damit
+ * taete - und wenn nichts, warum. Entscheidet nichts: `buchungen` ist das Ergebnis der Planer, hier wird nur erklaert.
+ * @returns {{zeilen: {orderName:string|null, art:string, datum:string, bucht:boolean, grund:string}[], gruende: Object<string, number>}}
+ */
+export function stillUebersicht({ belege = [], kandidaten = [], plan = null, buchungen = [] } = {}) {
+  const jeOrder = new Map(kandidaten.map(k => [k.orderId, k]));
+  const gebucht = new Set(buchungen.map(b => `${b.orderId}|${b.belegId}`));
+  const orderGebucht = new Set(buchungen.map(b => b.orderId));
+  const warum = (b, id) => {
+    const k = jeOrder.get(id);
+    if (!k) return 'Bestellung storniert oder nicht in den Bestelldaten';
+    if (gebucht.has(`${id}|${b.id}`)) return 'wird gebucht';
+    const von = b.entscheidung?.lieferant || b.lieferant;
+    const ware = k.positionen.filter(p => !p.istMuster && !p.eigenleistung && [undefined, null, 'bestellt', 'geliefert'].includes(p.eintrag?.status));
+    if (!ware.length) return 'schon als versendet gebucht';
+    if (!FEST.includes(b.zuordnung.stufe)) return 'Zuordnung nur ein Vorschlag';
+    if (orderGebucht.has(id)) return 'wird über einen anderen Beleg gebucht';
+    const stopp = (plan?.gestoppt || []).find(g => g.orderId === id && g.belegId === b.id) || (plan?.gestoppt || []).find(g => g.orderId === id && g.art !== 'ab');
+    if (stopp) return stopp.grund;
+    const schein = ware.map(p => gesperrtDurch(belege, k, p, von)).find(Boolean);
+    if (schein) return `Lieferschein nennt nicht den Kunden als Ziel (${schein.lieferort.ort}) – von Hand buchen`;
+    if (!ware.every(nichtTeilversendet)) return 'in Shopify schon teilweise versendet';
+    if (ware.some(p => { const lw = lieferwegVon(p, p.eintrag, { vorschlag: false }); return lw?.belegt && !['hersteller', 'baustelle'].includes(lw.weg); })) return 'Ware geht laut Bestellung zu uns oder zum Kettler';
+    const block = (plan?.setzen || []).find(v => v.orderId === id && v.belegId === b.id && v.sammelBlock)?.sammelBlock;
+    if (block) return block.weg === 'kunde' ? 'Sammelbeleg: volle Menge nicht nachgewiesen oder Schalter aus' : 'Sammelbeleg: Lieferung an uns';
+    if (b.art === 'rechnung') return 'Rechnung allein belegt den Versand an den Kunden nicht';
+    return b.art === 'avis' ? 'Avis ohne Sendungsnummer oder Kundenanschrift' : 'Lieferziel Kunde nicht belegt';
+  };
+  const zeilen = [];
+  const gruende = {};
+  for (const b of belege) {
+    if (!['lieferschein', 'avis', 'rechnung'].includes(b.art) || !(b.entscheidung?.lieferant || b.lieferant)) continue;
+    const ids = b.zuordnung?.orderIds?.length ? b.zuordnung.orderIds : [null];
+    for (const id of ids) {
+      const grund = id ? warum(b, id) : 'keine Shop-Bestellung erkannt';
+      gruende[grund] = (gruende[grund] || 0) + 1;
+      if (id) zeilen.push({ orderName: jeOrder.get(id)?.orderName || null, art: b.art, datum: b.datum, bucht: grund === 'wird gebucht', grund });
+    }
+  }
+  return { zeilen, gruende };
 }
 
 /**

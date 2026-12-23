@@ -6,6 +6,7 @@
   @param {object} [variant] - the specific variant to use (for cart items), if not provided uses selected_or_first_available_variant
   @param {number} [in_cart_quantity] - the quantity in the cart to set the input value
   @param {number} [line_index] - the index of the forloop representing the line on which the quantity selector is rendered
+  @param {string} [line_key] - Key der Warenkorbzeile (item.key); das Feld heisst dann updates[<key>]
   @param {string} [class] - custom class for the quantity selector, optional
   @param {boolean} [can_update_quantity] - whether the quantity can be updated, defaults to true
   @param {number} [max_quantity] - absolute upper bound in the cart, if stricter than the variant rule
@@ -77,10 +78,19 @@
       Warenkorb (line_index): Enter uebernimmt die Menge (blur -> setQuantity),
       statt das Formular abzusenden - dessen einziger Submit-Knopf ist sonst
       "Zur Kasse".
+      Warenkorbzeilen schicken ihre Menge als updates[<Zeilen-Key>], nicht als
+      updates[] nach Reihenfolge: Shopify ordnet updates[] der Reihe nach den
+      Zeilen zu. Fehlt ein Feld (disabled wird nicht mitgesendet) oder ist die
+      Seite veraltet (zweiter Tab legt eine Zeile vorn an), bekaeme sonst eine
+      andere Zeile diese Menge, z. B. Flaechenware 3 statt 2450. Der Key bleibt
+      bei Mengenaenderung gleich; fuer eine schon entfernte Zeile antwortet
+      Shopify mit 422 und aendert keine Menge (gemessen 17.12.2026).
+      updates[] ohne Key bleibt nur fuer Aufrufer ohne Warenkorbzeile
+      (sections/quick-order-list.liquid: Variante statt Zeile, kein Formular).
     {%- endcomment -%}
     <input
       type="number"
-      name="{% if line_index %}updates[]{% else %}quantity{% endif %}"
+      name="{% if line_key %}updates[{{ line_key }}]{% elsif line_index %}updates[]{% else %}quantity{% endif %}"
       value="{{ in_cart_quantity | default: variant.quantity_rule.min | default: 1 }}"
       data-cart-quantity="{{ cart | item_count_for_variant: variant.id }}"
       min="{{ min_quantity }}"

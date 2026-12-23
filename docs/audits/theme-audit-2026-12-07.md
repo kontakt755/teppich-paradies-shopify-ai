@@ -127,4 +127,9 @@ Befunde, die umgesetzt werden sollen, als Aufgabe per `npm run task` anlegen; di
 - [x] Nr. 10 Tippziele „Mehr dazu“ und „Oder: Vorschläge von uns anfordern“: Trefferfläche bereits 44 px über `::after` (`blocks/tp-rollware-rechner.liquid:727-729`, `assets/tp-boden-finder-abschnitt.css:70-73`); `seo:check` misst nur die sichtbare Box. Paket-Plus/Minus (36 px) bleibt: Paketrechner mit Warenkorbbezug, nicht in diesem Lauf.
 - [x] Nr. 2 Mega-Menü (Messung 07.12., Live-Startseite): Die Handy-Schublade (`<header-drawer>`) ist nur 7,5 KB; die 143 KB sind das Desktop-Mega-Menü, am Handy ausgeblendet. Gzip sind es 15 KB von 120 KB Seite, 55 von 56 Bildern im Kopf sind `loading="lazy"` (am Handy kein Abruf). Nachladen ginge nur für alle Geräte (dasselbe HTML), also mit Hover-Verzögerung am Desktop und ohne Menülinks im ersten HTML. Nicht umgesetzt; neu prüfen, falls `lighthouse:messen` am Handy DOM-Größe als Bremse zeigt.
 - [x] Nr. 6 Versand/Rückgabe je Variante: Alvento (Teppich nach Maß) 41,0 KB → 31,8 KB roh, gzip 2 992 → 2 733 Byte (−259 Byte). Wirkung vernachlässigbar, Rich-Result-Risiko bleibt: so lassen.
-- [ ] Nr. 1, 5, 7, 8, 9 offen: Werkbank-Eintrag (Theme-Audit 07.12., Restpunkte).
+- [x] Nr. 9 `ItemList` auf Kategorieseiten: erledigt, `snippets/tp-itemlist-kategorie.liquid` (Commit 3b8df4e45), eingebunden in `sections/main-collection.liquid:246`.
+- [x] Nr. 1 Judge.me: kein Theme-Fix (App-Einbettung im Theme-Editor).
+- [x] Nr. 5 Suchseite `noindex`: kein Theme-Fix, erst bei Treffern in der Search Console beobachten.
+- [x] Nr. 7 und 8: kein Theme-Fix (Shopdaten bzw. Shopify-Plattform).
+- [x] N6 `wordCount` im Ratgeber-JSON-LD: Nutzen minimal, nicht umsetzen.
+- [x] Befund D `data-bf-alle`: kein Fehler, bewusst `hidden`, wird von `assets/tp-boden-finder.js` befüllt.

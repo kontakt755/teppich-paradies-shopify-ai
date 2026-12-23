@@ -41,11 +41,12 @@ import { render } from '../../kern/render.mjs';
 import { emptyState, stoerungState } from '../../bausteine/karten.mjs';
 import { oeffneEtikettenDruck } from '../../bausteine/etiketten-druck.mjs';
 import { musterwegText } from '../../lib/musterweg.mjs';
-import { STAND_TEXT, fertigEingelegt, aufkleberFuer, aufkleberFuerMuster, frueherGepackt, gepacktNichtVerschickt, umschlagMusterIds, handTreffer, musterNachLaden, nachhakEntwurf, nachhakbar, offeneSuche, ohneMusterMoeglich, reiterVon, sammelliste,schneideliste, umschlagKennung } from '../../lib/muster-packen.mjs';
+import { STAND_TEXT, fertigEingelegt, aufkleberFuer, aufkleberFuerMuster, frueherGepackt, gepacktNichtVerschickt, umschlagMusterIds, handTreffer, musterNachLaden, nachhakEntwurf, nachhakbar, LAGER_LANGE_TAGE, imLagerOffen, kundeFragenMoeglich, kundeFragenFaellig, offeneSuche, ohneMusterMoeglich, reiterVon, sammelliste,schneideliste, umschlagKennung } from '../../lib/muster-packen.mjs';
 import { parseRoute } from '../../kern/router.mjs';
 import { suchVerweis, suchwert } from '../../lib/suchverweis.mjs';
 import { versandRueckmeldung } from '../../lib/versand.mjs';
 import { textDialog } from '../../bausteine/text-dialog.mjs';
+import { musterKurz, nochGewuenschtEntwurf } from '../../lib/muster-nachfassen.mjs';
 import { oeffneGrossbriefVorbereitung } from './muster-grossbrief.mjs';
 import { euro, portoRegel, portoWahl } from '../../lib/muster-grossbrief.mjs';
 import { GESPERRT_GRUND, GESPERRT_KURZ, gesperrteNamen, oeffneKundeInformieren, versandErstattungHtml } from './muster-gesperrt.mjs';
@@ -314,11 +315,43 @@ function fehltHtml(k) {
     + zeile('Vom Hersteller verschickt', offen.filter(unterwegs));
 }
 
+/** Entwurf an den Kunden: nennt, was bei uns liegt und was noch fehlt; Lieferanten kommen nicht vor. */
+function oeffneKundeFragen(k) {
+  const offen = k.muster.filter(m => !m.abgehakt && !m.gesperrt);
+  const da = offen.filter(m => m.stand === 'lager' || m.stand === 'da' || m.lagerMoeglich);
+  const namen = liste => musterKurz(liste.map(m => ({ istMuster: true, titel: m.bestellt.titel, farbe: m.bestellt.farbe })));
+  const entwurf = nochGewuenschtEntwurf({
+    kundenname: k.name, absender: state.session?.benutzer?.name || null, bestellnummern: k.bestellungen.map(b => b.orderName), seit: k.seit,
+    daVorhanden: namen(da), fehlend: namen(offen.filter(m => !da.includes(m))),
+  });
+  textDialog({
+    titel: `Kunde fragen · ${k.name}`, an: k.email || '', betreff: entwurf.betreff, text: entwurf.text, bearbeitbar: true,
+    nachher: `<p class="small muted">Das Muster im Lager bleibt, wo es liegt, bis der Kunde antwortet. Antwortet er nicht, entscheidet das Team, ob die Bestellung geschlossen wird.${k.gefragt ? ` Zuletzt gefragt: ${esc(gueltig(k.gefragt.zeit) ? tagKurz(k.gefragt.zeit) : '?')}${k.gefragt.von ? `, ${esc(k.gefragt.von)}` : ''}.` : ''}</p>
+      <p><button type="button" class="btn btn-primary" data-mp-gefragt-ja>Kunde ist gefragt – vermerken</button> <span class="small muted">Erst klicken, wenn die Mail wirklich weg ist.</span></p>`,
+  });
+  document.querySelector('#dialogRoot [data-mp-gefragt-ja]')?.addEventListener('click', ev => {
+    ev.currentTarget.disabled = true;
+    document.getElementById('dialogRoot').innerHTML = '';
+    schreiben({ packSchluessel: k.packSchluessel, aktion: 'gefragt', gefragt: true }, 'Vermerkt: Kunde gefragt');
+  });
+}
+
 /** Je Lieferant mit zu lange offenen Mustern ein Knopf: oeffnet den Mail-Entwurf, gesendet wird von Hand. */
 function nachhakKnoepfe(k, lesend) {
   if (lesend || k.bereich === 'gepackt') return '';
   const je = new Map(k.muster.filter(nachhakbar).map(m => [m.lieferantId, m.lieferant || `Lieferant ${m.lieferantId}`]));
   return [...je].map(([id, name]) => `<button type="button" class="btn btn-sm" data-mp-nachhaken="${esc(id)}">${esc(`Bei ${name} nachhaken…`)}</button>`).join('');
+}
+
+/**
+ * "Kunde fragen, ob er die Muster noch moechte": bei sehr alten Bestellungen (21 Tage; mit Muster im Lager schon
+ * ab 14). Oeffnet nur den Entwurf - ohne E-Mail-Adresse bleibt Kopieren.
+ */
+function kundeFragenKnopf(k, lesend) {
+  if (lesend || !kundeFragenMoeglich(k)) return '';
+  const pk = esc(k.packSchluessel);
+  return `<button type="button" class="btn btn-sm${k.gefragt ? ' btn-ghost' : ''}" data-mp-kundefragen="${pk}" title="Öffnet nur einen Textvorschlag – gesendet wird hier nichts">${k.gefragt ? 'Kunde nochmals fragen…' : 'Kunde fragen, ob er die Muster noch möchte…'}</button>`
+    + (k.gefragt ? `<button type="button" class="btn btn-sm btn-ghost" data-mp-gefragt-weg="${pk}">Vermerk „Kunde gefragt“ zurücknehmen</button>` : '');
 }
 
 /** Plaketten-Gruende, deren Wort schon eine Tageszahl traegt ("Überfällig · 17 Tage beim Lieferanten", "Hängt · 3 Werktage"). */
@@ -384,12 +417,6 @@ function rotImReiter(liste, bereich) {
 /** Ein Umschlag, in dem schon Muster liegen: angefangene Arbeit, die nicht untergehen darf (Inhaber 26.10.). */
 const angefangen = k => k.bereich !== 'gepackt' && k.muster.some(m => m.abgehakt);
 
-/**
- * Muster eines Umschlags, die noch ins Kuvert muessen und im eigenen Musterlager liegen: von dort zugeteilt
- * oder beim Lieferanten bestellt, aber frei im Lager. Gesperrte zaehlen nicht (die Zeile zeigt "kommt nicht").
- */
-const imLagerOffen = k => k.bereich === 'gepackt' ? [] : k.muster.filter(m => !m.abgehakt && !m.gesperrt && (m.stand === 'lager' || m.lagerMoeglich));
-
 /** Stempel in der Kopfzeile (26.11.): ohne Aufklappen sehen, was nicht mehr vom Lieferanten kommen muss. */
 function lagerStempel(k) {
   const lager = imLagerOffen(k);
@@ -400,18 +427,58 @@ function lagerStempel(k) {
   return `<span class="mp-stempel mp-stempel-lager">✓ ${esc(`${was}${orte.length ? ` – Fach ${orte.join(', ')}` : ''}`)}</span>`;
 }
 
+const GRUPPEN_TITEL = { packen: 'Packbereit', lager: 'Muster schon im Lager', rest: 'Wartet auf Ware oder Klärung' };
+const gruppeAnzeige = g => (g === 'packen' || g === 'lager' ? g : 'rest');
+
+/** Gruppen der Gesamtliste in der gezeigten Reihenfolge mit Anzahl; null, wenn nur eine Gruppe vorkommt. */
+function gruppenListe(liste, gruppeVon) {
+  const zahl = new Map();
+  for (const k of liste) { const g = gruppeAnzeige(gruppeVon(k)); zahl.set(g, (zahl.get(g) || 0) + 1); }
+  return zahl.size > 1 ? { gruppeVon, zahl } : null;
+}
+
+/** Ueberschrift vor dem ersten Umschlag einer neuen Gruppe. */
+function gruppenKopf(k, i, liste, gruppen) {
+  if (!gruppen) return '';
+  const g = gruppeAnzeige(gruppen.gruppeVon(k));
+  if (i > 0 && gruppeAnzeige(gruppen.gruppeVon(liste[i - 1])) === g) return '';
+  return `<h3 class="mp-gruppe mp-gruppe-${g}">${esc(GRUPPEN_TITEL[g])} <span class="mp-gruppenzahl">${gruppen.zahl.get(g)}</span></h3>`;
+}
+
+/** Antwort-Frist nach "Kunde gefragt": danach sagt die Kopfzeile, dass es Zeit ist zu entscheiden. */
+export const ANTWORT_TAGE = 7;
+function gefragtStempel(k) {
+  if (!k.gefragt || k.bereich === 'gepackt') return '';
+  const tage = gueltig(k.gefragt.zeit) ? Math.floor((Date.now() - Date.parse(k.gefragt.zeit)) / 86400000) : 0;
+  const wer = k.gefragt.von ? `, ${k.gefragt.von}` : '';
+  const stand = tage >= ANTWORT_TAGE ? ` – seit ${plural(tage, 'Tag', 'Tagen')} keine Antwort` : ' – wartet auf Antwort';
+  return `<span class="mp-stempel mp-stempel-gefragt${tage >= ANTWORT_TAGE ? ' mp-stempel-lange' : ''}">${esc(`Kunde gefragt am ${gueltig(k.gefragt.zeit) ? tagKurz(k.gefragt.zeit) : '?'}${wer}${stand}`)}</span>`;
+}
+
+/**
+ * Liegt schon ein Muster im Lager, der Kunde wartet aber seit mehr als 14 Tagen (Inhaber 15.12.2026: so alte
+ * Bestellungen wollen die Kunden oft nicht mehr): die Zeile sagt, was zu tun ist - verschicken, was da ist,
+ * und fuer den Rest dem Kunden Bescheid geben (Ablauf 30.11.: gepackte Muster buchen, fehlendes schliessen + Mail).
+ */
+function lagerLangeHinweis(k) {
+  if (!imLagerOffen(k).length || !(k.wartetTage >= LAGER_LANGE_TAGE)) return '';
+  const fehlt = k.muster.length > imLagerOffen(k).length;
+  return `<span class="mp-stempel mp-stempel-lange">${esc(`Kunde wartet seit ${plural(k.wartetTage, 'Tag', 'Tagen')}: Muster aus dem Lager jetzt verschicken${fehlt ? ', beim Rest dem Kunden Bescheid geben' : ''}`)}</span>`;
+}
+
 /**
  * Filter "Umschlag:" (Inhaber 28.10.). "Noch vorbereiten" sind genau die Karten, bei denen Schritt 1
  * "Bestellung drucken" leuchtet - ein Haken zaehlt dort schon als gedruckt. Die Chips schliessen sich
  * nicht aus: ein vorbereiteter Umschlag kann auch schon Muster enthalten.
  */
-const UMSCHLAG = [['', 'alle'], ['vorbereiten', 'noch vorbereiten'], ['vorbereitet', 'vorbereitet'], ['drin', 'Muster schon drin'], ['lager', 'bereits im Lager']];
-const UMSCHLAG_PASST = { vorbereiten: k => !k.direktversand && !istGedruckt(k) && !angefangen(k), vorbereitet: istGedruckt, drin: angefangen, lager: k => imLagerOffen(k).length > 0 };
+const UMSCHLAG = [['', 'alle'], ['vorbereiten', 'noch vorbereiten'], ['vorbereitet', 'vorbereitet'], ['drin', 'Muster schon drin'], ['lager', 'bereits im Lager'], ['fragen', 'Kunde fragen fällig']];
+const UMSCHLAG_PASST = { vorbereiten: k => !k.direktversand && !istGedruckt(k) && !angefangen(k), vorbereitet: istGedruckt, drin: angefangen, lager: k => imLagerOffen(k).length > 0, fragen: k => kundeFragenFaellig(k) };
 const UMSCHLAG_LEER = {
   vorbereiten: 'Alle Umschläge in dieser Liste sind vorbereitet.',
   vorbereitet: 'In dieser Liste ist noch kein Umschlag vorbereitet.',
   drin: 'In dieser Liste liegen noch in keinem Umschlag Muster.',
   lager: 'Für diese Liste liegt kein Muster im Musterlager.',
+  fragen: 'Für diese Liste muss gerade kein Kunde gefragt werden.',
 };
 
 /**
@@ -427,6 +494,8 @@ function stempelHtml(k) {
   const teile = [
     schnitt.length ? `<span class="mp-stempel mp-stempel-rolle">${esc(`✂ ${schnitt.length < n || n > 1 ? `${schnitt.length} von ${n} Mustern` : 'Muster'} von der Rolle schneiden${rollen ? ` · ${rollen}` : ''}`)}</span>` : '',
     lagerStempel(k),
+    lagerLangeHinweis(k),
+    gefragtStempel(k),
     k.gedruckt ? `<span class="mp-stempel">Umschlag vorbereitet · ${esc(datumKurz(k.gedruckt.zeit))}</span>` : '',
     drin ? `<span class="mp-stempel mp-stempel-drin${drin < n ? ' mp-stempel-teil' : ''}">${drin < n ? `${drin} von ${n} Mustern schon im Umschlag` : n === 1 ? 'Muster liegt im Umschlag' : `Alle ${n} Muster im Umschlag`}</span>` : '',
   ].filter(Boolean);
@@ -700,7 +769,7 @@ function kundeHtml(k, nr, { offenBeiSuche = false, treffer = new Set(), hauptkno
       </div>
     </summary>
     ${frage === 'verschickt' && !lesend ? versandFrageHtml(k, frage) : ''}
-    ${blattKnopf(k) || nachhakKnoepfe(k, lesend) ? `<div class="mp-aktionen mp-blatt-zeile">${blattKnopf(k)}${nachhakKnoepfe(k, lesend)}</div>` : ''}
+    ${blattKnopf(k) || nachhakKnoepfe(k, lesend) || kundeFragenKnopf(k, lesend) ? `<div class="mp-aktionen mp-blatt-zeile">${blattKnopf(k)}${kundeFragenKnopf(k, lesend)}${nachhakKnoepfe(k, lesend)}</div>` : ''}
     ${bestelldatenHtml(k)}
     ${gesperrte.length ? `<p class="notice crit">${esc(gesperrte.length === 1 ? 'Dieses Muster kommt nicht' : `Diese ${gesperrte.length} Muster kommen nicht`)} – ${esc(gesperrteNamen(gesperrte).join('; '))}. Der Kunde erfährt das nicht von selbst, bitte informieren.${andereBleiben ? ` Die übrigen Muster können danach ohne ${gesperrte.length === 1 ? 'dieses' : 'diese'} raus.` : gesperrte.some(m => ohneMusterMoeglich(k, m)) ? ` Danach „Ohne dieses Muster weiter packen“ wählen; ${k.bestellungen.some(b => b.mitWare) ? 'die Ware der Bestellung bleibt' : 'die anderen Muster der Bestellung bleiben'} davon unberührt.` : ''}</p>` : ''}
     ${versandErstattungHtml(k)}
@@ -779,12 +848,14 @@ export function viewKundenMusterPacken() {
   const mitFertigen = Boolean(suche) && (['gepackt', 'erledigt'].includes(angefordert) || suchwert(state.route.params, 'mpfertig') === suche);
   const gefunden = suche ? offeneSuche(d.kunden, suche, d.ausserhalb || [], { mitFertigen }) : null;
   const treffer = new Map((gefunden?.treffer || []).map(t => [t.packSchluessel, new Set(t.muster)]));
-  // Offene Arbeit nach Dringlichkeit: erst Packbereites, dann zu Klaerendes, dann Wartendes; in jeder
-  // Gruppe zuerst die Umschlaege, in denen schon Muster liegen.
-  const RANG = { packen: 0, schneiden: 1, klaeren: 2, warten: 3, direkt: 4 };
+  // Offene Arbeit nach Dringlichkeit: erst Packbereites, dann alles mit Muster im Lager (Inhaber 15.12.2026:
+  // "sowas muss immer oben stehen" - vorher lag es je nach Reiter ganz unten und musste gesucht werden),
+  // dann zu Schneidendes, zu Klaerendes, Wartendes; in jeder Gruppe zuerst die Umschlaege, in denen schon Muster liegen.
+  const RANG = { packen: 0, lager: 1, schneiden: 2, klaeren: 3, warten: 4, direkt: 5 };
+  const gruppeVon = k => (reiterVon(k) === 'packen' ? 'packen' : imLagerOffen(k).length ? 'lager' : reiterVon(k));
   // Innerhalb der Gruppe zuerst, was den Kunden aufhaelt (Ampel rot), dann angefangene Umschlaege (#1720).
   const rot = k => k.ampel?.stufe === 'rot';
-  const reihe = (x, y) => (RANG[reiterVon(x)] ?? 5) - (RANG[reiterVon(y)] ?? 5) || rot(y) - rot(x) || angefangen(y) - angefangen(x);
+  const reihe = (x, y) => (RANG[gruppeVon(x)] ?? 6) - (RANG[gruppeVon(y)] ?? 6) || rot(y) - rot(x) || angefangen(y) - angefangen(x);
   const imReiter = gefunden ? d.kunden.filter(k => treffer.has(k.packSchluessel))
     : aktiv === 'offen' ? d.kunden.filter(k => k.bereich !== 'gepackt').sort(reihe)
       : aktiv === 'alle' ? d.kunden : d.kunden.filter(k => reiterVon(k) === aktiv).sort(reihe);
@@ -829,6 +900,9 @@ export function viewKundenMusterPacken() {
   const leerText = suche ? (gefunden.ausserhalb.length ? 'Kein offener Umschlag passt – siehe unten.' : gefunden.fertig ? 'Kein offener Umschlag passt – nur schon gepackte oder versandte Bestellungen.' : 'Nichts gefunden – weder in der Packliste noch in anderen Musterbestellungen. Weniger Wörter versuchen, z. B. nur die Farbnummer.') : imReiter.length && umschlag ? UMSCHLAG_LEER[umschlag] : aktiv === 'offen' ? 'Gerade keine offene Musterbestellung.' : aktiv === 'packen' ? 'Gerade kein Umschlag packbereit.' : aktiv === 'klaeren' ? 'Keine offenen Klärungen.' : aktiv === 'warten' ? 'Kein Umschlag wartet auf Ware.' : aktiv === 'direkt' ? 'Gerade kommt nichts direkt vom Hersteller.' : aktiv === 'schneiden' ? 'Gerade ist nichts von den Rollen zu schneiden.' : 'Nichts offen: jeder gepackte Umschlag ist als verschickt eingetragen.';
   const leer = `<div class="mp-arbeitsleer"><p>${leerText}</p>${imReiter.length && umschlag ? `<p><a href="${esc(umschlagLink(''))}">Alle ${plural(imReiter.length, 'Umschlag', 'Umschläge')} dieser Liste zeigen</a></p>`
     : ['packen', 'offen'].includes(aktiv) && !suche ? `<p>Eingetroffene Muster legst du unter <a href="#/kunden?tab=muster&amp;mp=laden">Muster kommt an</a> ein, oder öffne <a href="${esc(linkFuer('klaeren'))}">Zu klären</a>.</p>` : ''}</div>`;
+  // Ueberschriften nur in der Gesamtliste und im Reiter Packbereit/Lager-Mischung, ohne Suche und Filter, und nur
+  // wenn es mindestens zwei Gruppen gibt - bei einer einzigen Gruppe waere die Zeile nur Hoehe.
+  const gruppen = aktiv === 'offen' && !gefunden && !umschlag ? gruppenListe(sichtbar, gruppeVon) : null;
   const titel = (aktiv === 'alle' ? (suche ? 'Suchergebnisse aus allen Arbeitslisten' : 'Alle Umschläge') : bereiche.find(([b]) => b === aktiv)?.[1])
     + (umschlag ? ` · Umschlag ${UMSCHLAG.find(([w]) => w === umschlag)[1]}` : '');
   // Packbereit zeigt nur vollstaendige Umschlaege: Lagermuster in den uebrigen nicht uebersehen (26.11.).
@@ -840,7 +914,7 @@ export function viewKundenMusterPacken() {
     ${suche ? `<p class="small muted">Die Suche berücksichtigt alle offenen Umschläge und auch Musterbestellungen außerhalb der Packliste – auch Hersteller, Herstellerprodukt, Kollektion, Farb- und Artikelnummer. Alle Kunden und Produkte findest du über die Suche oben.${(sichtbar.length || gefunden.ausserhalb.length) && gefunden.fehlen.length ? ` Nicht gefunden: ${gefunden.fehlen.map(w => `„${esc(w)}“`).join(', ')} – gezeigt ${!sichtbar.length ? 'sind die Bestellungen, die' : sichtbar.length === 1 ? 'ist der Umschlag, der' : 'sind die Umschläge, die'} zu den übrigen Wörtern am besten ${sichtbar.length === 1 ? 'passt' : 'passen'}.` : ''} <button type="button" class="btn btn-sm btn-ghost" data-param="mpq" data-value="">Suche aufheben</button></p>${fertigHinweis(gefunden.fertig, mitFertigen, suche, gefunden.fertigGenauer)}` : ''}
     ${!suche && !umschlag && ['offen', 'packen'].includes(aktiv) ? sammelHtml(d.kunden) : ''}
     <section class="mp-arbeitsliste" aria-label="${esc(titel)}">${aktiv === 'gepackt' && !gefunden ? gepacktBereich(sichtbar, leer) : `<h2 class="mp-titel">${esc(titel)}</h2>${lagerHinweis}
-    ${sichtbar.length ? `<div class="mp-kunden">${sichtbar.map((k, i) => kundeHtml(k, i + 1, { offenBeiSuche: aufklappen, treffer: treffer.get(k.packSchluessel) })).join('')}</div>` : leer}`}</section>
+    ${sichtbar.length ? `<div class="mp-kunden">${sichtbar.map((k, i) => gruppenKopf(k, i, sichtbar, gruppen) + kundeHtml(k, i + 1, { offenBeiSuche: aufklappen, treffer: treffer.get(k.packSchluessel) })).join('')}</div>` : leer}`}</section>
     ${gefunden?.ausserhalb.length ? ausserhalbHtml(d.ausserhalb || [], gefunden.ausserhalb) : ''}
     <p class="small muted">Fehlt eine Bestellung? <a href="#/kunden?tab=bestellungen&amp;bfilter=muster">Bestellungen – Muster →</a>.</p>`;
 }
@@ -1527,6 +1601,21 @@ export function musterPackenKlick(e) {
     e.preventDefault();
     const k = liste.find(x => x.packSchluessel === informieren.dataset.mpInformieren);
     if (k) oeffneKundeInformieren(k, { lesend: istNurLesend(), danach: packlisteErneutLaden });
+    return true;
+  }
+  const gefragtWeg = e.target.closest('[data-mp-gefragt-weg]');
+  if (gefragtWeg) {
+    e.preventDefault();
+    if (packSpeichert) return true;
+    gefragtWeg.disabled = true;
+    schreiben({ packSchluessel: gefragtWeg.dataset.mpGefragtWeg, aktion: 'gefragt', gefragt: false }, 'Vermerk „Kunde gefragt“ zurückgenommen');
+    return true;
+  }
+  const kundeFragen = e.target.closest('[data-mp-kundefragen]');
+  if (kundeFragen) {
+    e.preventDefault();
+    const k = liste.find(x => x.packSchluessel === kundeFragen.dataset.mpKundefragen);
+    if (k) oeffneKundeFragen(k);
     return true;
   }
   const nachhaken = e.target.closest('[data-mp-nachhaken]');

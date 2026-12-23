@@ -7,7 +7,8 @@ import vm from 'node:vm';
 // die Kaufleiste nannte ihn nicht (Einfass-Konfigurator: ausgeblendet;
 // Rollenware unter 390 px: dem Muster-Knopf gewichen). Die Leiste uebernimmt
 // jetzt am Handy genau den Gesamtpreis, den der Rechner anzeigt - sie rechnet
-// nichts. Paketware bleibt beim m²-Preis. Die echte Klasse laeuft im
+// nichts. Paketware: im Ruhezustand m²-Preis, nach Eingabe Gesamtpreis und
+// Paketzahl des Paket-Rechners (Issue 3031). Die echte Klasse laeuft im
 // DOM-Adapter.
 
 const source = readFileSync(new URL('../../assets/sticky-add-to-cart.js', import.meta.url), 'utf8');
@@ -159,15 +160,49 @@ test('Rollenware: derselbe Text wie [data-total], ohne Mass nichts', () => {
   assert.equal(r.stand(), null);
 });
 
-test('Paketware: Leiste bleibt beim m²-Preis (Entscheidung 26.11.2026)', () => {
+test('Paketware: Ruhezustand m²-Preis, nach Eingabe Gesamtpreis und Paketzahl des Rechners (Issue 3031)', () => {
   const l = leiste();
+  const zusatz = new Node();
+  l.sticky.children.set('.sticky-add-to-cart__gesamt-zusatz', zusatz);
   const paket = new Node();
+  const total = new Node('97,55 €');
+  const anzahl = new Node('1');
+  const wort = new Node('Originalpaket');
+  const bedarf = new Node('–');
+  paket.children.set('[data-total-display]', total);
+  paket.children.set('[data-package-display]', anzahl);
+  paket.children.set('[data-package-word]', wort);
+  paket.children.set('[data-need-display]', bedarf);
   const cta = new Node('In den Warenkorb');
   cta.ancestors.set('.tp-paket-auswahl', paket);
   l.sticky.testTarget(cta);
-  assert.equal(l.stand(), null);
+  assert.equal(l.stand(), null, 'Ruhezustand: kein Gesamtpreis');
   assert.equal(l.preis.textContent, '35,90 €/m²');
   assert.equal(l.preis.style.display, undefined);
+  assert.ok(l.beobachtet(total) && l.beobachtet(anzahl), 'Rechnerfelder werden beobachtet');
+
+  total.textContent = '682,85 €';
+  anzahl.textContent = '7';
+  wort.textContent = 'Originalpakete';
+  bedarf.textContent = '14,00 m²';
+  l.aendern();
+  assert.equal(l.stand(), '682,85 €');
+  assert.equal(zusatz.textContent, '7 Pakete');
+  assert.equal(l.preis.textContent, '35,90 €/m²', 'Preisfeld wird nicht ueberschrieben');
+
+  // 1 Paket bei genannter Flaeche ist eine Eingabe, kein Ruhezustand
+  total.textContent = '97,55 €';
+  anzahl.textContent = '1';
+  wort.textContent = 'Originalpaket';
+  bedarf.textContent = '1,50 m²';
+  l.aendern();
+  assert.equal(l.stand(), '97,55 €');
+  assert.equal(zusatz.textContent, '1 Paket');
+
+  bedarf.textContent = '–';
+  l.aendern();
+  assert.equal(l.stand(), null);
+  assert.equal(zusatz.textContent, '');
 });
 
 test('Standard-Kaufblock (Zubehoer): kein Gesamtpreis, Preis unveraendert', () => {
@@ -191,4 +226,69 @@ test('Gesamtpreis am Handy und am Desktop, ersetzt jeweils den Preis der Leiste'
   assert.ok(desktop.startsWith('@media screen and (min-width: 750px)'));
   assert.match(desktop, /\.sticky-add-to-cart__gesamt:not\(\[hidden\]\) \{[^}]*display: block;/);
   assert.match(desktop, /:has\(\.sticky-add-to-cart__gesamt:not\(\[hidden\]\)\) \.sticky-add-to-cart__price \{\s*display: none;/);
+});
+
+// Issue 3118 (Durchlauf 3002): Am Handy legte die Leiste ohne Flaecheneingabe still
+// 1 Paket in den Warenkorb. Im Ruhezustand des Paket-Rechners (keine Flaeche, 1 Paket)
+// heisst der Knopf jetzt "Fläche eintragen" und fuehrt zum Feld; nach einer Eingabe
+// kauft er wie bisher.
+function paketKaufweg(knopfText = 'In den Warenkorb legen') {
+  const l = leiste();
+  const text = new Node(knopfText);
+  l.knopf.children.set('.add-to-cart-text__content > span', text);
+  const paket = new Node();
+  const total = new Node('97,55 €');
+  const anzahl = new Node('1');
+  const wort = new Node('Originalpaket');
+  const bedarf = new Node('–');
+  paket.children.set('[data-total-display]', total);
+  paket.children.set('[data-package-display]', anzahl);
+  paket.children.set('[data-package-word]', wort);
+  paket.children.set('[data-need-display]', bedarf);
+  const feld = new Node();
+  feld.ereignisse = [];
+  feld.scrollIntoView = () => feld.ereignisse.push('scroll');
+  feld.focus = () => feld.ereignisse.push('focus');
+  paket.children.set('input[id^="tp-sqm-input"]', feld);
+  const cta = new Node('In den Warenkorb');
+  cta.klicks = 0;
+  cta.click = () => { cta.klicks += 1; };
+  cta.ancestors.set('.tp-paket-auswahl', paket);
+  cta.ancestors.set('.tp-kaufweg, .tp-paket-auswahl', paket);
+  l.sticky.testTarget(cta);
+  const eingabe = (preis, pakete, flaeche) => {
+    total.textContent = preis; anzahl.textContent = pakete; bedarf.textContent = flaeche; l.aendern();
+  };
+  return { ...l, text, feld, cta, eingabe };
+}
+
+test('Paketware: ohne Flaecheneingabe fuehrt die Leiste zum Feld und kauft nichts (Issue 3118)', () => {
+  const p = paketKaufweg();
+  assert.equal(p.text.textContent, 'Fläche eintragen');
+  p.sticky.handleAddToCartClick();
+  assert.equal(p.cta.klicks, 0, 'kein stiller Kauf von 1 Paket');
+  assert.deepEqual(p.feld.ereignisse, ['scroll', 'focus']);
+});
+
+test('Paketware: nach Eingabe kauft die Leiste wie bisher, Knopf heisst kurz "In den Warenkorb" (Issue 3118)', () => {
+  const p = paketKaufweg();
+  p.eingabe('682,85 €', '7', '14,00 m²');
+  assert.equal(p.text.textContent, 'In den Warenkorb');
+  p.sticky.handleAddToCartClick();
+  assert.equal(p.cta.klicks, 1);
+  assert.deepEqual(p.feld.ereignisse, []);
+  // Eine Flaeche mit 1 Paket ist eine Eingabe, kein Ruhezustand
+  p.eingabe('97,55 €', '1', '1,50 m²');
+  assert.equal(p.text.textContent, 'In den Warenkorb');
+  // Zurueck auf leer: wieder "Fläche eintragen"
+  p.eingabe('97,55 €', '1', '–');
+  assert.equal(p.text.textContent, 'Fläche eintragen');
+  p.sticky.disconnectedCallback(); // raeumt den 30-s-Timer des Kaufklicks weg
+});
+
+test('Paketware: ein anderer Knopftext des Themes (nicht lieferbar) bleibt unberuehrt', () => {
+  const p = paketKaufweg('Nicht verfügbar');
+  p.eingabe('682,85 €', '7', '14,00 m²');
+  assert.equal(p.text.textContent, 'Nicht verfügbar');
+  p.sticky.disconnectedCallback();
 });

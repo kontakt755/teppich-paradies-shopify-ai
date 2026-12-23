@@ -15,7 +15,7 @@
   @param {boolean} [muster] - Dielenoptik: Laufrichtung per Bild waehlen
   @param {boolean} [nur_finder] - Meterware-Hilfe nur bei gueltiger Finder-Uebergabe zeigen
 {% enddoc %}
-<script src="{{ 'tp-raummass.js' | asset_url }}" defer></script>
+{%- render 'tp-skript-spaet', datei: 'tp-raummass.js' -%}
 {%- if art == 'paket' -%}
 <details class="tp-rm tp-rm--paket" data-tp-rm-paket>
   <summary class="tp-rm__summary">
@@ -29,7 +29,8 @@
     <p class="tp-rm__hilfe" data-rm-finder hidden>Ihre Raummaße aus dem Boden-Finder sind vorausgefüllt und hier änderbar. Prüfen Sie die Maße und übernehmen Sie anschließend die Fläche.</p>
     <p class="tp-rm__hilfe">Breite und Länge je Raum in cm oder m (z. B. 350 oder 3,5 m). Ein L-förmiger Raum lässt sich als zwei Rechtecke eintragen.</p>
     <div class="tp-rm__liste" data-rm-liste></div>
-    <button type="button" class="tp-rm__add" data-rm-add>+ Weiteren Raum hinzufügen</button>
+    <button type="button" class="tp-rm__add" data-rm-add disabled>+ Weiteren Raum hinzufügen</button>
+    <p class="tp-rm__hilfe tp-rm__ladehinweis" role="status">Bis die Raumliste bereit ist, können Sie die Fläche direkt in m² eintragen.</p>
     <p class="tp-rm__fehler" data-rm-fehler role="alert" hidden></p>
     <div class="tp-rm__summe">
       <span>Gesamtfläche</span>
@@ -57,7 +58,7 @@
 <details class="tp-rm" data-tp-rm-rolle{% if muster %} data-rm-muster{% endif %}{% if nur_finder %} data-rm-nur-finder hidden{% endif %}>
   <summary class="tp-rm__summary">
     <span class="tp-rm__summary-text">
-      <span class="tp-rm__summary-titel">Raummaße eingeben</span>
+      <span class="tp-rm__summary-titel">Unsicher? Raum eingeben, wir rechnen es aus</span>
       <span class="tp-rm__summary-sub">{% if nur_finder %}Bestellmaß von der Rolle – mit oder ohne Längenzugabe{% else %}Wir berechnen Ihr Bestellmaß – mit oder ohne Zugabe{% endif %}</span>
     </span>
     <span class="tp-rm__summary-aktion"><span class="tp-rm__auf">Öffnen</span><span class="tp-rm__zu">Schließen</span> <span class="tp-rm__pfeil" aria-hidden="true">▾</span></span>
@@ -121,14 +122,15 @@
   .tp-rm > .tp-rm__summary .tp-rm__zu, .tp-rm[open] > .tp-rm__summary .tp-rm__auf { display: none; }
   .tp-rm[open] > .tp-rm__summary .tp-rm__zu { display: inline; }
   .tp-rm__inhalt { padding: 0 14px 14px; }
-  /* Rollenware (Inhaber 2026-12-06): im zugeklappten Zustand nur eine
-     schlanke Zeile "Raummasse eingeben >" ohne Untertitel; die Erklaerung
-     steht nach dem Aufklappen ohnehin darunter. */
+  /* Rollenware (Benutzer 2026-12-23): nur ein leiser Textlink unter den Massfeldern,
+     als Unterstuetzung. Aufgeklappt bekommt die Hilfe ihren Rahmen. */
+  .tp-rm[data-tp-rm-rolle]:not([open]) { margin: 0; border-color: transparent; background: none; }
   .tp-rm[data-tp-rm-rolle] > .tp-rm__summary { min-height: 44px; padding: 8px 14px; }
-  .tp-rm[data-tp-rm-rolle] .tp-rm__summary-sub { display: none; }
-  .tp-rm[data-tp-rm-rolle] .tp-rm__summary-titel { font-weight: 600; }
+  .tp-rm[data-tp-rm-rolle]:not([open]) > .tp-rm__summary { padding-inline: 0; }
+  .tp-rm[data-tp-rm-rolle] .tp-rm__summary-sub, .tp-rm[data-tp-rm-rolle] > .tp-rm__summary .tp-rm__pfeil { display: none; }
+  .tp-rm[data-tp-rm-rolle] .tp-rm__summary-titel { font-size: var(--tp-fs-sm); font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
+  .tp-rm[data-tp-rm-rolle][open] .tp-rm__summary-titel { font-weight: 600; text-decoration: none; }
   .tp-rm[data-tp-rm-rolle] > .tp-rm__summary .tp-rm__auf { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .tp-rm[data-tp-rm-rolle] > .tp-rm__summary .tp-rm__pfeil { font-size: var(--tp-fs-md); }
   .tp-rm__hilfe { margin: 0 0 10px; font-size: var(--tp-fs-sm); color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.68); }
   .tp-rm__felder { display: flex; align-items: flex-end; gap: 8px; }
   .tp-rm__feld { flex: 1 1 0; min-width: 0; }
@@ -283,6 +285,8 @@
     color: inherit;
     cursor: pointer;
   }
+  .tp-rm__add:disabled,
+  .tp-rm__add:enabled + .tp-rm__ladehinweis { display: none; }
   .tp-rm__summe {
     display: flex;
     justify-content: space-between;

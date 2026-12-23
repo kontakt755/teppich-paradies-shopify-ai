@@ -1,6 +1,11 @@
 {% style %}
   {%- liquid
     assign rendered_fonts = ''
+    assign tp_schnitte = ''
+    assign tp_schrift_spaet = false
+    if request.page_type == 'product' and request.design_mode == false
+      assign tp_schrift_spaet = true
+    endif
 
     assign primary_font = settings.type_body_font
     assign primary_font_bold = primary_font | font_modify: 'weight', 'bold'
@@ -48,78 +53,97 @@
     endunless
 
     unless rendered_fonts contains primary_font_bold_face_id
-      echo primary_font_bold | font_face: font_display: 'swap'
+      assign tp_schnitt = primary_font_bold | font_face: font_display: 'swap'
+      assign tp_schnitte = tp_schnitte | append: tp_schnitt
       assign rendered_fonts = rendered_fonts | append: primary_font_bold_face_id
     endunless
 
     unless rendered_fonts contains primary_font_italic_face_id
-      echo primary_font_italic | font_face: font_display: 'swap'
+      assign tp_schnitt = primary_font_italic | font_face: font_display: 'swap'
+      assign tp_schnitte = tp_schnitte | append: tp_schnitt
       assign rendered_fonts = rendered_fonts | append: primary_font_italic_face_id
     endunless
 
     unless rendered_fonts contains primary_font_bold_italic_face_id
-      echo primary_font_bold_italic | font_face: font_display: 'swap'
+      assign tp_schnitt = primary_font_bold_italic | font_face: font_display: 'swap'
+      assign tp_schnitte = tp_schnitte | append: tp_schnitt
       assign rendered_fonts = rendered_fonts | append: primary_font_bold_italic_face_id
     endunless
 
     unless rendered_fonts contains secondary_font_face_id
-      echo secondary_font | font_face: font_display: 'swap'
+      assign tp_schnitt = secondary_font | font_face: font_display: 'swap'
+      assign tp_schnitte = tp_schnitte | append: tp_schnitt
       assign rendered_fonts = rendered_fonts | append: secondary_font_face_id
     endunless
 
     unless rendered_fonts contains secondary_font_bold_face_id
-      echo secondary_font_bold | font_face: font_display: 'swap'
+      assign tp_schnitt = secondary_font_bold | font_face: font_display: 'swap'
+      assign tp_schnitte = tp_schnitte | append: tp_schnitt
       assign rendered_fonts = rendered_fonts | append: secondary_font_bold_face_id
     endunless
 
     unless rendered_fonts contains secondary_font_italic_face_id
-      echo secondary_font_italic | font_face: font_display: 'swap'
+      assign tp_schnitt = secondary_font_italic | font_face: font_display: 'swap'
+      assign tp_schnitte = tp_schnitte | append: tp_schnitt
       assign rendered_fonts = rendered_fonts | append: secondary_font_italic_face_id
     endunless
 
     unless rendered_fonts contains secondary_font_bold_italic_face_id
-      echo secondary_font_bold_italic | font_face: font_display: 'swap'
+      assign tp_schnitt = secondary_font_bold_italic | font_face: font_display: 'swap'
+      assign tp_schnitte = tp_schnitte | append: tp_schnitt
       assign rendered_fonts = rendered_fonts | append: secondary_font_bold_italic_face_id
     endunless
 
     unless rendered_fonts contains tertiary_font_face_id
-      echo tertiary_font | font_face: font_display: 'swap'
+      assign tp_schnitt = tertiary_font | font_face: font_display: 'swap'
+      assign tp_schnitte = tp_schnitte | append: tp_schnitt
       assign rendered_fonts = rendered_fonts | append: tertiary_font_face_id
     endunless
 
     unless rendered_fonts contains tertiary_font_bold_face_id
-      echo tertiary_font_bold | font_face: font_display: 'swap'
+      assign tp_schnitt = tertiary_font_bold | font_face: font_display: 'swap'
+      assign tp_schnitte = tp_schnitte | append: tp_schnitt
       assign rendered_fonts = rendered_fonts | append: tertiary_font_bold_face_id
     endunless
 
     unless rendered_fonts contains tertiary_font_italic_face_id
-      echo tertiary_font_italic | font_face: font_display: 'swap'
+      assign tp_schnitt = tertiary_font_italic | font_face: font_display: 'swap'
+      assign tp_schnitte = tp_schnitte | append: tp_schnitt
       assign rendered_fonts = rendered_fonts | append: tertiary_font_italic_face_id
     endunless
 
     unless rendered_fonts contains tertiary_font_bold_italic_face_id
-      echo tertiary_font_bold_italic | font_face: font_display: 'swap'
+      assign tp_schnitt = tertiary_font_bold_italic | font_face: font_display: 'swap'
+      assign tp_schnitte = tp_schnitte | append: tp_schnitt
       assign rendered_fonts = rendered_fonts | append: tertiary_font_bold_italic_face_id
     endunless
 
     unless rendered_fonts contains accent_font_face_id
-      echo accent_font | font_face: font_display: 'swap'
+      assign tp_schnitt = accent_font | font_face: font_display: 'swap'
+      assign tp_schnitte = tp_schnitte | append: tp_schnitt
       assign rendered_fonts = rendered_fonts | append: accent_font_face_id
     endunless
 
     unless rendered_fonts contains accent_font_bold_face_id
-      echo accent_font_bold | font_face: font_display: 'swap'
+      assign tp_schnitt = accent_font_bold | font_face: font_display: 'swap'
+      assign tp_schnitte = tp_schnitte | append: tp_schnitt
       assign rendered_fonts = rendered_fonts | append: accent_font_bold_face_id
     endunless
 
     unless rendered_fonts contains accent_font_italic_face_id
-      echo accent_font_italic | font_face: font_display: 'swap'
+      assign tp_schnitt = accent_font_italic | font_face: font_display: 'swap'
+      assign tp_schnitte = tp_schnitte | append: tp_schnitt
       assign rendered_fonts = rendered_fonts | append: accent_font_italic_face_id
     endunless
 
     unless rendered_fonts contains accent_font_bold_italic_face_id
-      echo accent_font_bold_italic | font_face: font_display: 'swap'
+      assign tp_schnitt = accent_font_bold_italic | font_face: font_display: 'swap'
+      assign tp_schnitte = tp_schnitte | append: tp_schnitt
       assign rendered_fonts = rendered_fonts | append: accent_font_bold_italic_face_id
+    endunless
+
+    unless tp_schrift_spaet
+      echo tp_schnitte
     endunless
   %}
 
@@ -708,3 +732,10 @@
     --cart-secondary-font-weight: var(--font-{{ settings.cart_price_font }}--weight);
   }
 {% endstyle %}
+{%- comment -%}
+  Produktseite (Issue 2986): nur der Fliesstextschnitt laedt sofort. Mittel und Fett
+  konkurrierten mobil mit dem LCP-Bild; snippets/tp-spaet-laden schaltet sie danach ein.
+{%- endcomment -%}
+{%- if tp_schrift_spaet and tp_schnitte != '' -%}
+<style media="not all" data-tp-spaet>{{ tp_schnitte }}</style>
+{%- endif -%}

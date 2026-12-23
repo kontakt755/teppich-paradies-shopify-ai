@@ -29,6 +29,7 @@ Zuständig für alle: Technik (Claude-Sitzung „Betrieb“, Mitarbeiter Shop & 
 | `aufgaben` | Aufgabenwächter | täglich 09:30 | Privatordner | Überfällige Aufgaben werden nicht gemeldet |
 | `nachfassen` | Muster-Nachfassmails | Mo–Sa 09:30 | Firmenpostfach (SMTP), Stoppliste | Keine Nachfass-Mails (sicherer Ausfall) |
 | `gel-diesel` | trägt den Dieselzuschlag eines Spediteurs nach | montags/dienstags 09:30 | Netz | Versandtarife veralten |
+| `fahrten` | holt die GPS-Fahrten des Vortags (nur lesend; erst nach Information der Monteure einschalten) | täglich 09:20 | GPS-Portal, Schlüsselbund | Fahrten fehlen für die Kalkulation |
 | `google-antworten`, `google-bewertung` | Entwürfe und Monatsauswertung zu Google-Bewertungen | Mo–Sa 2× täglich / monatlich | Google-Zugang | Bewertungen bleiben unbeantwortet |
 | `postfach`, `fehler-vorpruefung` | Lieferbelege, Service-Anfragen, Fehlermeldungen aus dem Postfach | alle 2 h / alle 15 min | Claude-Abo, Postfach-Zugang | Belege und Anfragen werden nicht erfasst |
 | `postfach-entwuerfe` | Einordnung und Antwort-Entwürfe (sendet nie) | stündlich, Mo–Sa 7–19 Uhr | Claude-Abo, Postfach | Mails bleiben ohne Entwurf |

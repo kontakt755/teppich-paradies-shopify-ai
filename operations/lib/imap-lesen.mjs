@@ -246,7 +246,11 @@ export function verbinde({ host, port = 993, verbinden = tls.connect, zeitLimitM
     }
     async function schliessen() {
       if (beendet) return;
-      try { await befehl('LOGOUT'); } catch { /* egal */ }
+      // Die Arbeit ist fertig: auf einen Server, der das Abmelden nicht bestaetigt, nur kurz warten.
+      let frist;
+      const abmelden = befehl('LOGOUT').catch(() => { /* egal */ });
+      await Promise.race([abmelden, new Promise(r => { frist = setTimeout(r, 2000); })]);
+      clearTimeout(frist);
       beendet = true;
       clearTimeout(uhr);
       try { sock.end(); } catch { /* schon zu */ }
@@ -384,6 +388,11 @@ export async function mitNurLesen(zugang, arbeit, { host = 'imap.gmail.com', por
       sucheId: async (hex) => {
         if (!/^[0-9a-f]{6,20}$/i.test(String(hex))) throw new ImapFehler('Gmail-Kennung ungültig');
         return suchErgebnis(pruefe(await v.befehl(`UID SEARCH X-GM-MSGID ${BigInt(`0x${hex}`).toString(10)}`), 'SEARCH').zeilen);
+      },
+      // Alle Nachrichten eines Verlaufs (Kennung hexadezimal wie die Gmail-API).
+      sucheThread: async (hex) => {
+        if (!/^[0-9a-f]{6,20}$/i.test(String(hex))) throw new ImapFehler('Gmail-Kennung ungültig');
+        return suchErgebnis(pruefe(await v.befehl(`UID SEARCH X-GM-THRID ${BigInt(`0x${hex}`).toString(10)}`), 'SEARCH').zeilen);
       },
       daten: uids => jeGruppe(uids, 'X-GM-MSGID X-GM-THRID X-GM-LABELS INTERNALDATE', a => nachrichtenDaten(a.zeilen)),
       absender: uids => jeGruppe(uids, 'X-GM-MSGID BODY.PEEK[HEADER.FIELDS (FROM REPLY-TO)]', a => absenderAus(a.eintraege)),

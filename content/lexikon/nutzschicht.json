@@ -1,0 +1,13 @@
+{
+  "handle": "nutzschicht",
+  "begriff": "Nutzschicht",
+  "kurz": "Die Nutzschicht ist die obere Schicht eines Bodenbelags, die sich im Alltag abnutzt. Bei Vinylboden steht ihre Dicke in Millimetern in den technischen Daten des jeweiligen Produkts; bei Mehrschichtparkett begrenzt die dünne Nutzschicht, wie oft sich der Boden abschleifen lässt.",
+  "lang": "",
+  "gruppe": "Vinyl",
+  "synonyme": ["Nutzschichtdicke"],
+  "artikel": "",
+  "status": "fachpruefung",
+  "expert_input": [
+    "Fachprüfung durch das Verlegeteam steht aus: Ob der Eintrag eine Einordnung der Nutzschichtdicke nach Beanspruchung (Wohnbereich, Gewerbe) nennen soll - dafür liegt im Repository keine belegte Angabe vor."
+  ]
+}

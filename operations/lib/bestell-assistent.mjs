@@ -147,7 +147,7 @@ export function leseVorschlagsDatei(privat) {
   return d;
 }
 
-const leseJournal = privat => lesen(bestellPfade(privat).journal, { version: 1, sendungen: [], verarbeitet: {}, ruht: {} }, v =>
+export const leseJournal = privat => lesen(bestellPfade(privat).journal, { version: 1, sendungen: [], verarbeitet: {}, ruht: {} }, v =>
   Array.isArray(v.sendungen) && istObjekt(v.verarbeitet) && istObjekt(v.ruht)
   && v.sendungen.every(s => s && typeof s.id === 'string' && Array.isArray(s.positionen) && ['sendet', 'gesendet', 'vermerkt', 'unklar'].includes(s.status)));
 const leseEntscheidungen = privat => lesen(bestellPfade(privat).entscheidungen, { version: 1, entscheidungen: [] }, v =>
@@ -238,7 +238,7 @@ const GRUND_WV = Object.freeze({
 function vorschlaegeFuerAuftrag(a, k, { jetzt, journal, konfig, postfach = null }) {
   const statusAlle = k.statusAlle || {};
   const gruppen = (k.modell.gruppen || [])
-    .map(g => ({ ...g, positionen: (g.positionen || []).filter(p => String(p.orderId) === String(a.id) && p.restposten !== true && !p.istMuster && !p.eigenleistung) }))
+    .map(g => ({ ...g, positionen: (g.positionen || []).filter(p => String(p.orderId) === String(a.id) && p.restposten !== true && !p.istMuster && !p.eigenleistung && !p.wartetAufAntwort) }))
     .filter(g => g.positionen.length);
   if (!gruppen.length) return [];
   const eingeschraenkt = { ...k.modell, auftraege: [a], testauftraege: [], gruppen, musterGruppen: [] };
@@ -546,7 +546,8 @@ const ZAHLWOERTER = Object.freeze({
   dreizehn: 13, vierzehn: 14, fuenfzehn: 15, sechzehn: 16, siebzehn: 17, achtzehn: 18, neunzehn: 19, zwanzig: 20,
 });
 const WOERTER_RE = Object.keys(ZAHLWOERTER).sort((a, b) => b.length - a.length).join('|');
-const TOKEN_RE = new RegExp(`(?:^|\\s)(?:b|be|bee)\\s*(\\d{1,3}|${WOERTER_RE})(?=\\s|$)`, 'g');
+// Kurznummern zaehlen fortlaufend und kehren nie zurueck: auch B1000 und mehr muessen erkannt werden.
+const TOKEN_RE = new RegExp(`(?:^|\\s)(?:b|be|bee)\\s*(\\d{1,6}|${WOERTER_RE})(?=\\s|$)`, 'g');
 const JA = new Set(['ja', 'jo', 'jawohl', 'ok', 'okay', 'passt', 'bestellen', 'gerne', 'gern', 'einverstanden', 'freigeben', 'freigabe', 'klar', 'yes', 'genau', 'mach', 'machs', 'los']);
 const NEIN = new Set(['nein', 'selbst', 'nicht', 'abbrechen', 'stopp', 'stop']);
 const SPAETER = new Set(['spaeter', 'morgen', 'warte', 'warten', 'nachher']);
@@ -752,7 +753,11 @@ function fuegeRueckmeldung(privat, { nr, bestellnummer, art, text }, jetzt) {
   const d = leseRueckDatei(privat);
   const grenze = jetzt.getTime() - 14 * TAG;
   const eintraege = d.eintraege.filter(e => Date.parse(e.am) >= grenze);
-  eintraege.push({ id: randomUUID(), am: jetzt.toISOString(), nr, bestellnummer, art, text });
+  // Streng steigende Zeitstempel: Alle Meldungen eines Laufs teilen sich `jetzt`, der Telegram-Prozess merkt sich
+  // aber den Zeitpunkt der zuletzt gemeldeten (`nach`, echt groesser). Gleiche Zeitstempel gingen sonst verloren.
+  const letzt = Math.max(0, ...eintraege.map(e => Date.parse(e.am)).filter(Number.isFinite));
+  const am = new Date(Math.max(jetzt.getTime(), letzt + 1)).toISOString();
+  eintraege.push({ id: randomUUID(), am, nr, bestellnummer, art, text });
   schreiben(bestellPfade(privat).rueckmeldungen, { version: 1, eintraege });
 }
 
@@ -877,6 +882,25 @@ export async function bestellLauf({ privat, kontext, jetzt = new Date(), senden 
       schreibeAlle(statusFile, frisch);
       s.status = 'vermerkt'; sichern();
     };
+    // Abbruch waehrend des Versands (Neustart, Absturz): Unter der Laufsperre kann ein noch offenes „sendet“ nur aus
+    // einem abgebrochenen Lauf stammen. Es gilt als „unklar“, damit „Bx raus“ und „Bx selbst“ greifen; nie erneut senden.
+    // Das noch offene Ja dazu ist damit erledigt (sonst folgte ein widerspruechliches „Nichts gesendet“).
+    const abgebrochen = journal.sendungen.filter(s => s.status === 'sendet');
+    if (abgebrochen.length) {
+      for (const s of abgebrochen) { s.status = 'unklar'; s.abgebrochen = true; }
+      const schluessel = [...new Set(abgebrochen.map(s => s.schluessel))];
+      // Die Kurznummer steht an der Entscheidung, nicht an der Sendung.
+      const offenZu = leseEntscheidungen(privat).entscheidungen.filter(e => !journal.verarbeitet[e.id] && schluessel.includes(e.schluessel));
+      for (const e of offenZu) if (e.aktion === 'ja') journal.verarbeitet[e.id] = { am: jetzt.toISOString(), ergebnis: 'unklar' };
+      for (const k of schluessel) {
+        const s = abgebrochen.find(x => x.schluessel === k);
+        const e = offenZu.find(x => x.schluessel === k);
+        const nr = e?.nr ?? s.nr ?? null;
+        const kennung = e?.kennung ?? (nr != null ? `B${nr}` : 'Bx');
+        meldung({ nr, bestellnummer: s.orderName }, 'unklar', `${kennung} · ${s.orderName}: Mailversand nicht sicher bestätigt (Lauf abgebrochen). Bitte im Postfach unter „Gesendet“ nachsehen – ich sende nicht erneut. Ist sie raus: „${kennung} raus“, dann vermerke ich sie als bestellt. Fehlt sie: „${kennung} selbst“ und selbst bestellen.`);
+      }
+      sichern();
+    }
     // Mail ist raus, Vermerk fehlte noch (Abbruch dazwischen): nachtragen, nie erneut senden.
     for (const s of journal.sendungen) if (s.status === 'gesendet') vermerken(s);
 

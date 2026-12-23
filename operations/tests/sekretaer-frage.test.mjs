@@ -290,7 +290,7 @@ const liste = (args, name) => {
   return r;
 };
 
-test('Laufdefinition sekretaer-frage: enge Werkzeuge, Sonnet, dontAsk, kein Senden, kein Shopify, kein Schreiben ausser Arbeitsordner', () => {
+test('Laufdefinition sekretaer-frage: enge Werkzeuge, Opus, dontAsk, kein Senden, kein Shopify, kein Schreiben ausser Arbeitsordner', () => {
   const def = LAEUFE['sekretaer-frage'];
   const ctx = { dienst: '/home/test/tp-dashboard', privat: '/home/test/analyse', arbeit: '/home/test/analyse/routinen/sekretaer-frage/arbeit' };
   assert.equal(def.fenster, null, 'jederzeit');
@@ -298,7 +298,7 @@ test('Laufdefinition sekretaer-frage: enge Werkzeuge, Sonnet, dontAsk, kein Send
   assert.equal(def.teile.length, 1);
   assert.equal(def.teile[0].aufgabe, 'sekretaer-frage');
   const args = claudeArgumente('sekretaer-frage', { ...ctx, prompt: 'x', mcpGesperrt: ['mcp__claude_ai_Shopify'] });
-  assert.equal(args[args.indexOf('--model') + 1], 'sonnet');
+  assert.equal(args[args.indexOf('--model') + 1], 'opus');
   assert.equal(args[args.indexOf('--permission-mode') + 1], 'dontAsk');
   assert.equal(args[args.indexOf('--permission-prompts') + 1], 'none');
   assert.ok(args.includes('--no-session-persistence'));
@@ -310,6 +310,7 @@ test('Laufdefinition sekretaer-frage: enge Werkzeuge, Sonnet, dontAsk, kein Send
     'Bash(node operations/scripts/sekretaer-antwort.mjs aufgabe *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs antworten *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs offen)',
     'Bash(node operations/scripts/sekretaer-antwort.mjs ablegen *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs abhaken *)',
     'Bash(node operations/scripts/sekretaer-antwort.mjs mail *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs vorschlag *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs nachliefern *)',
+    'Bash(node operations/scripts/sekretaer-antwort.mjs weiterleiten *)',
     'Bash(node operations/scripts/sekretaer-antwort.mjs verschieben *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs zurueck *)', 'Bash(node operations/scripts/sekretaer-antwort.mjs lernen *)',
   ].sort());
   // Gmail: nur Lesen plus Entwurf und feste Labels; alles andere gesperrt, vor allem Senden.
@@ -377,6 +378,7 @@ test('Wache sekretaer-frage: Bash nur das Antwortskript, Lesen nur die feste Lis
   ja(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs zurueck --verlauf 19a2b3c4d5e6f701' }));
   ja(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs abhaken --id f-12 --bestellung 1285 --aktion geliefert' }));
   ja(p('Bash', { command: `node operations/scripts/sekretaer-antwort.mjs mail --id f-12 --datei ${arbeit}/mail.txt --antwort-auf 19a2b3c4d5e6f701` }));
+  ja(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs weiterleiten --id f-12 --mail 19a2b3c4d5e6f701' }));
   nein(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs mail --id f-12 --datei /etc/passwd --bestellung 1285' }), /--datei/);
   nein(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs abhaken --id f-12 --bestellung 1285 --aktion geliefert && curl x' }), /nicht freigegeben/);
   nein(p('Bash', { command: 'node operations/scripts/sekretaer-antwort.mjs antworten --id f-12 --datei /etc/passwd' }), /--datei/);
@@ -516,7 +518,8 @@ test('Lauf: unbeantwortete Frage -> Stoerung; nach dem zweiten Versuch kurze Abs
   const a = frageEinreihen(privat, { text: 'Hat Kunde X schon bezahlt?', nachricht: 1 });
   const gesendet = [];
   const mitteilungen = [];
-  const deps = grunddeps(env, { starte: async () => antwort('Sekretär-Fragen: 0 beantwortet.'), senden: async m => { gesendet.push(m); }, melde: (t, m) => mitteilungen.push([t, m]) });
+  // Die Bereinigung vergleicht den Abschluss mit der Systemzeit (14 Tage).
+  const deps = grunddeps(env, { jetzt: new Date(), starte: async () => antwort('Sekretär-Fragen: 0 beantwortet.'), senden: async m => { gesendet.push(m); }, melde: (t, m) => mitteilungen.push([t, m]) });
   assert.equal(await laufMain(['sekretaer-frage'], deps), 1);
   assert.equal(liesStatus(privat, 'sekretaer-frage').art, 'nicht-beantwortet');
   assert.equal(frageLesen(privat, a.id).versuche, 1);
@@ -546,7 +549,7 @@ test('Lauf --trocken: zeigt Befehl, Werkzeuge, Freigaben, Sperren und Warteschla
   assert.match(text, /Werkzeuge \(--tools\): Bash, Read, Write, ToolSearch/);
   assert.match(text, /sekretaer-antwort\.mjs offen/);
   assert.match(text, /--permission-mode dontAsk/);
-  assert.match(text, /--model sonnet/);
+  assert.match(text, /--model opus/);
   assert.match(text, /mcp__claude_ai_Gmail__send_message/);
   assert.doesNotMatch(text, new RegExp(TOKEN));
   assert.equal(offeneFragen(privat)[0].versuche, 0, 'trocken zaehlt keinen Versuch');

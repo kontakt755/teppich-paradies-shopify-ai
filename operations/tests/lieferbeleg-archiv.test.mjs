@@ -99,3 +99,27 @@ test('Nachlauf-Skript: Trockenlauf zaehlt, schreibt nichts; --schreiben-Logik er
   assert.deepEqual(d.belege.a.entscheidung, { art: 'kein_shop' });
   assert.equal(d.belege.b.art, 'ab');
 });
+
+test('Gutschrift mit Bezug auf eine Rechnung ist keine Rechnung; echter Doppelkopf bleibt Rechnung', () => {
+  const m = betreff => klassifiziere({ von: 'x@lieferant-a.example', betreff, text: '', anhaenge: ['a.pdf'] }).art;
+  assert.equal(m('Gutschrift zur Rechnung 4711'), 'beleg');
+  assert.equal(m('Credit note for invoice 12'), 'beleg');
+  assert.equal(m('Rechnungskorrektur zu Rechnung 5'), 'beleg');
+  assert.equal(m('Stornorechnung 9'), 'beleg');
+  assert.equal(m('Rechnung/Gutschrift 88'), 'rechnung');
+  for (const kopf of ['Faktura/Kreditnote 7', 'Invoice / Credit note 7', 'Factuur / creditnota 7', 'Rechnung/Kreditnote 7', 'Kreditnote/Faktura 7']) assert.equal(m(kopf), 'rechnung', kopf);
+  assert.equal(m('Gutschrift / Rechnung 88'), 'rechnung');
+  assert.equal(m('Rechnung R1 mit Gutschrift'), 'rechnung');
+  assert.equal(m('Rechnungskorrektur mit Gutschrift 5'), 'beleg');
+  assert.equal(m('Stornorechnung mit Gutschrift'), 'beleg');
+  assert.equal(m('Gutschrift zur Rechnung 4711 mit Gutschriftbetrag'), 'beleg');
+  assert.equal(m('Verkaufsgutschrift GS1'), 'beleg');
+  assert.equal(m('Rechnung 4711'), 'rechnung');
+  // Zwei Anhaenge: Rechnung und Gutschrift bleibt Rechnung; nennt der Betreff die Gutschrift, nicht.
+  const zwei = (betreff, anhaenge) => klassifiziere({ von: 'x@lieferant-a.example', betreff, text: '', anhaenge }).art;
+  assert.equal(zwei('Rechnung 4711', ['Rechnung_4711.pdf', 'Gutschrift_4712.pdf']), 'rechnung');
+  assert.equal(zwei('Ihre Belege', ['Gutschrift_4712.pdf', 'Rechnung_4711.pdf']), 'rechnung');
+  assert.equal(zwei('Gutschrift zur Rechnung 4711', ['Rechnung_4711.pdf']), 'beleg');
+  assert.equal(zwei('Ihre Belege', ['Gutschrift_zur_Rechnung_4711.pdf']), 'beleg');
+  assert.equal(zwei('Rechnung 4711', ['Gutschrift_4712.pdf']), 'beleg');
+});

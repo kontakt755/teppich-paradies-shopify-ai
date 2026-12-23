@@ -100,7 +100,7 @@ function glsAusTarif(t, { laenge, kg, breite = 20, hoehe = 20 }) {
  */
 export function kostenAusBeleg(eintrag, tarife = {}) {
   if (!eintrag || !Array.isArray(eintrag.kosten) || !['R', 'AB', 'A'].includes(eintrag.klasse)) return null;
-  if (eintrag.kosten.some(k => k.art === 'ware' && k.klasse === 'U')) return null;
+  if (!eintrag.kosten.some(k => k?.art === 'ware') || eintrag.kosten.some(k => !k || (k.art === 'ware' && k.klasse === 'U'))) return null;
   const teile = { ware: 0, kettel: 0, zuschlag: 0, versand: 0 };
   const ungenau = new Set();
   for (const k of eintrag.kosten) {
@@ -118,6 +118,7 @@ export function kostenAusBeleg(eintrag, tarife = {}) {
   const fl = x => x.toLocaleString('de-DE', { maximumFractionDigits: 2 });
   return {
     ware: r2(teile.ware), kettel: r2(teile.kettel), zuschlag: r2(teile.zuschlag), weg: r2(teile.versand), verschnitt,
+    kostenGeschaetzt: ungenau.size > 0,
     guete: BELEGT.has(eintrag.klasse) ? 'belegt' : 'geschaetzt',
     hinweise: [
       ...(eintrag.klasse === 'A' ? ['Einkauf aus einem Beleg abgeleitet.'] : []),
@@ -239,7 +240,7 @@ export function gewinnJeKauf({ auftrag: offen, roh, warnungFuer, beleg = null, b
 
   const rechenbar = kosten !== null && gebuehrBetrag !== null && !gruende.length;
   const zeile = {
-    orderId: auftrag.id, name: auftrag.name, datum: auftrag.datum, monat: String(auftrag.datum ?? '').slice(0, 7),
+    orderId: auftrag.id, name: auftrag.name, datum: auftrag.datum, monat: (berlinTag(roh?.createdAt ?? auftrag.datum) ?? '').slice(0, 7),
     brutto: e.brutto, netto: e.netto, erstattetBrutto: e.erstattetBrutto, nettoNebenleistung,
     guete: rechenbar ? guete : 'unbekannt', gruende: [...new Set(gruende)], hinweise: [...new Set(hinweise)],
     ware: null, verschnitt: null, kettel: null, zuschlag: null, weg: null, gebuehr: null, gebuehrGuete: null, rohertrag: null, quote: null,
@@ -249,6 +250,7 @@ export function gewinnJeKauf({ auftrag: offen, roh, warnungFuer, beleg = null, b
   const rohertrag = r2(e.netto - kosten.ware - kosten.kettel - kosten.zuschlag - kosten.weg - gebuehrBetrag);
   return {
     ...zeile, ware: kosten.ware, verschnitt: kosten.verschnitt ?? 0, kettel: kosten.kettel, zuschlag: kosten.zuschlag, weg: kosten.weg,
+    kostenGeschaetzt: guete !== 'belegt' || Boolean(ausBeleg?.kostenGeschaetzt),
     gebuehr: gebuehrBetrag, gebuehrGuete, rohertrag, quote: e.netto > 0 ? rohertrag / e.netto : null,
   };
 }
@@ -273,6 +275,103 @@ export function monatsKopf(zeilen) {
       belegt: l.filter(z => z.guete === 'belegt').length, geschaetzt: l.filter(z => z.guete === 'geschaetzt').length, unbekannt: l.filter(z => z.guete === 'unbekannt').length,
     };
   });
+}
+
+// ------------------------------------------------------------------ Vorschlaege fuer die Monatsrechnung
+
+const istMonat = m => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(m));
+const istTag = t => /^\d{4}-\d{2}-\d{2}$/.test(String(t));
+const nichtNegativ = x => istZahl(x) && x >= 0;
+/** Letzter Kalendertag eines Monats (JJJJ-MM) als JJJJ-MM-TT. */
+function monatsEnde(monat) {
+  const [j, m] = monat.split('-').map(Number);
+  return `${monat}-${String(new Date(Date.UTC(j, m, 0)).getUTCDate()).padStart(2, '0')}`;
+}
+const BERLIN_TAG = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' });
+/** Kalendertag (JJJJ-MM-TT) in Berlin; null bei unlesbarem Datum. */
+export function berlinTag(iso) {
+  if (iso == null) return null;
+  const d = new Date(iso);
+  return Number.isNaN(+d) ? null : BERLIN_TAG.format(d);
+}
+
+/**
+ * Bezahlte, stornofreie Nicht-Test-Bestellungen, die NUR aus Mustern bestehen: je Kalendermonat (Berlin)
+ * Anzahl Bestellungen und Stueck (Menge aus den lineItems der Bestellung). Alles andere zaehlt nicht.
+ */
+export function musterJeMonat(auftraege = [], rohById = new Map()) {
+  const je = {};
+  const luecken = new Set();
+  for (const a of auftraege) {
+    const roh = rohById.get(a.id);
+    if (a.testbestellung || roh?.test || a.storniert || roh?.cancelledAt) continue;
+    if (!roh || !roh.displayFinancialStatus) {
+      if (a.positionen?.some(p => p.istMuster)) luecken.add(berlinTag(roh?.createdAt ?? a.datum)?.slice(0, 7));
+      continue;
+    }
+    if (String(roh.displayFinancialStatus ?? '').toUpperCase() !== 'PAID') continue;
+    const zeilen = zeilenVon(roh);
+    const musterIds = new Set((a.positionen ?? []).filter(p => p.istMuster).map(p => p.lineItemId));
+    // Rein = es gibt Zeilen und jede Zeile ist eine Musterposition mit gueltiger Menge.
+    if (!musterIds.size || musterIds.size !== a.positionen.length) continue;
+    const tag = berlinTag(roh.createdAt ?? a.datum);
+    if (!tag) continue;
+    const monat = tag.slice(0, 7);
+    if (zeilen.length !== musterIds.size || roh.lineItems?.pageInfo?.hasNextPage ||
+        !zeilen.every(z => musterIds.has(z.id) && Number.isInteger(Number(z.quantity)) && Number(z.quantity) > 0)) {
+      luecken.add(monat);
+      continue;
+    }
+    je[monat] ??= { bestellungen: 0, stueck: 0 };
+    je[monat].bestellungen += 1;
+    je[monat].stueck += summe(zeilen.map(z => Number(z.quantity)));
+  }
+  for (const monat of luecken) delete je[monat];
+  return je;
+}
+
+/**
+ * Vorschlaege (Modell, keine Fixkosten) je Monat fuer Werbung, Muster und Arbeit - nur fuer abgeschlossene
+ * Monate, in denen jeder Warenkauf rechenbar ist und jede Auftragsnummer in der Belegsammlung steht.
+ * Was nicht sicher bekannt ist, fehlt (null): keine Standardwerte. Reine Funktion, Daten kommen vom Server.
+ *   monate  Ausgabe von monatsKopf(); zeilen  Ausgabe von gewinnJeKauf(); heute  JJJJ-MM-TT in Berlin.
+ */
+export function monatsVorschlaege({ monate = [], zeilen = [], belege = null, werbung = null, gemeinkosten = null, musterMonate = {}, heute }) {
+  const tarife = belege?.tarife ?? {};
+  const ann = gemeinkosten?.annahmen ?? {};
+  const stunde = nichtNegativ(tarife.stundensatz) ? tarife.stundensatz : null;
+  const jeMonat = new Map();
+  for (const z of zeilen) { if (!jeMonat.has(z.monat)) jeMonat.set(z.monat, []); jeMonat.get(z.monat).push(z); }
+  return Object.fromEntries(monate.map(m => {
+    const kaeufe = jeMonat.get(m.monat) ?? [];
+    const ende = istMonat(m.monat) ? monatsEnde(m.monat) : null;
+    const grund = !ende || !istTag(heute) || heute <= ende ? 'Der Monat ist noch nicht abgeschlossen.'
+      : !kaeufe.length || kaeufe.length !== m.kaeufe || m.rechenbar !== m.kaeufe || kaeufe.some(z => !istZahl(z.rohertrag)) ? 'Nicht jeder Warenkauf des Monats ist rechenbar.'
+      : !belege?.kauefe || kaeufe.some(z => !belege.kauefe[z.name]) ? 'Nicht jede Auftragsnummer steht in der Belegsammlung.'
+      : null;
+    if (grund) return [m.monat, { grund }];
+
+    const v = {};
+    // Werbung: nur wenn die Datei mindestens bis Monatsende gefuehrt wurde.
+    const w = werbung?.je_monat?.[m.monat];
+    if (nichtNegativ(w) && istTag(werbung?.stand) && werbung.stand >= ende) {
+      v.werbung = { betrag: r2(w), stand: werbung.stand, text: `Geschätzt aus der Werbeauswertung, Stand ${werbung.stand}.` };
+    }
+    // Arbeit: Stundensatz x Minuten je Kauf (Zubehoer / sonst Boden), Gruppe aus der Belegsammlung.
+    const minuten = kaeufe.map(z => (belege.kauefe[z.name].gruppe === 'Zubehoer' ? tarife.minuten_zubehoer : tarife.minuten_boden));
+    if (kaeufe.every(z => belege.kauefe[z.name].gruppe?.trim()) && stunde !== null && minuten.every(nichtNegativ)) {
+      v.arbeit = { betrag: r2(summe(minuten) * stunde / 60), kaeufe: kaeufe.length, text: `Modell: ${kaeufe.length} Warenkäufe mit angenommenen Minuten je Kauf und Stundensatz.` };
+    }
+    // Muster: Arbeit und Porto/Umschlag je Bestellung, Material je Stueck mal Anteil des Lieferanten, der es berechnet.
+    const mu = musterMonate?.[m.monat];
+    if (Number.isInteger(mu?.bestellungen) && mu.bestellungen >= 0 && Number.isInteger(mu.stueck) && mu.stueck >= mu.bestellungen
+      && stunde !== null && [ann.minuten_muster, ann.muster_material_je_stueck, ann.muster_porto, ann.muster_umschlag].every(nichtNegativ)
+      && nichtNegativ(ann.muster_anteil_lieferant_a) && ann.muster_anteil_lieferant_a <= 1) {
+      const betrag = mu.bestellungen * (ann.minuten_muster / 60 * stunde + ann.muster_porto + ann.muster_umschlag) + mu.stueck * ann.muster_anteil_lieferant_a * ann.muster_material_je_stueck;
+      v.muster = { betrag: r2(betrag), bestellungen: mu.bestellungen, stueck: mu.stueck, text: `Modell: ${mu.bestellungen} Musterbestellungen, ${mu.stueck} Muster, mit angenommenen Kosten je Bestellung und je Stück.` };
+    }
+    return [m.monat, v];
+  }));
 }
 
 // ------------------------------------------------------------------ heutige Preise

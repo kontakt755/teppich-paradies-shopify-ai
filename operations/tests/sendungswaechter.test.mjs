@@ -95,6 +95,17 @@ test('Bewerten mit Status vom Dienst: kein Scan, kein Fortschritt, Problem, Avis
   assert.equal(bewerte(mit({ zustand: 'zugestellt', zugestelltAm: '2026-12-08T09:00:00Z' }), { jetzt: am('2026-12-20') }).zustand, 'zugestellt');
 });
 
+test('GEL: kein erster Scan erst nach dem regulaeren Abholtag (Abholauftrag gilt schon als Uebergabe)', () => {
+  // Abholauftrag Donnerstag 16:00, die Spedition holt am Freitag ab; die GEL-Seite zeigt bis dahin „Sendung wird abgeholt“.
+  const gel = sendung({ schluessel: 'GEL:1:1', dienst: 'GEL', nummer: '1', uebergabeAm: '2026-12-10T15:00:00Z', stand: gelStandAusSeite(gelSeite('Sendung wird abgeholt', '10.12.2026 um 16:00 Uhr')) });
+  assert.equal(bewerte(gel, { jetzt: new Date('2026-12-11T08:15:00Z') }).zustand, 'ok', 'Freitag 9:15: Abholtag, noch kein Alarm');
+  assert.equal(bewerte(gel, { jetzt: am('2026-12-11') }).zustand, 'ok');
+  assert.deepEqual(bewerte(gel, { jetzt: am('2026-12-14') }).befunde.map(b => [b.stufe, b.nachfragen]), [['kein-scan', true]], 'Montag: auch am Werktag nach dem Abholauftrag kein Scan');
+  const eigene = { ...SCHWELLEN, GEL: { ...SCHWELLEN.GEL, ersterScanWerktage: 1 } };
+  assert.deepEqual(bewerte(gel, { jetzt: am('2026-12-11'), schwellen: eigene }).befunde.map(b => b.stufe), ['kein-scan'], 'Schwelle bleibt einstellbar');
+  assert.equal(SCHWELLEN.GLS.ersterScanWerktage, 1, 'GLS: Uebergabe ist die Abholung');
+});
+
 test('Planen: je Sendung und Stufe nur einmal, zugestellt und abgehakt nehmen aus der Ueberwachung', () => {
   const s = sendung();
   const eins = plane({ sendungen: [s], journal: null, jetzt: am('2026-12-10') });
@@ -123,7 +134,7 @@ test('Texte: Telegram ohne Anschrift und Kundendaten, Mail an den Dienst besteht
   assert.match(tg, /GLS 40119367 \(#1300\): Laufzeit überschritten/);
   assert.ok(!tg.includes('16515') && !tg.includes('example.org'), 'keine PLZ, keine Mail-Adresse in Telegram');
   assert.equal(telegramText([]), '');
-  assert.match(telegramText([], { zugestellt: [{ sendung: s }] }), /^Zugestellt: GLS 40119367 \(#1300\)$/);
+  assert.equal(telegramText([], { zugestellt: [{ sendung: s }] }), '', 'nur zugestellt: keine Nachricht');
   assert.match(dienstleisterMail(n, { mail: {} }).fehlt, /mail\.GLS/, 'Adresse wird nie geraten');
   const mail = dienstleisterMail(n, { mail: { GLS: 'service@dienst.example' } });
   assert.equal(mail.an, 'service@dienst.example');
@@ -307,7 +318,7 @@ test('Rueckblick-Aufruf schreibt nichts', async () => {
   assert.equal(fs.existsSync(journalPfad(privat)), false);
 });
 
-test('Lauf mit GEL-Abruf: zugestellt laut GEL wird einmal gemeldet, keine Karte, kein weiterer Abruf', async () => {
+test('Lauf mit GEL-Abruf: zugestellt laut GEL wird vermerkt, keine Nachricht, keine Karte, kein weiterer Abruf', async () => {
   const gelPos = pos(1, { versanddienst: 'GEL', sendungsnummer: '1775000001', rausAm: '2026-12-03T10:00:00Z' });
   const privat = privatOrdner({ konfig: { melden: true, gelAbruf: true }, positionen: { a: gelPos } });
   const abrufe = [];
@@ -319,9 +330,9 @@ test('Lauf mit GEL-Abruf: zugestellt laut GEL wird einmal gemeldet, keine Karte,
   assert.equal(await main(['--trocken'], { ...basis, jetzt: am('2026-12-08'), senden: async () => {}, ladeGelSeite: lade('Sendung zugestellt') }), 0);
   assert.equal(abrufe.length, 1, 'Probelauf ruft nicht ab');
   assert.equal(await main([], { ...basis, jetzt: am('2026-12-09'), senden: async n => { gesendet.push(n); }, ladeGelSeite: lade('Sendung zugestellt') }), 0);
-  assert.deepEqual(gesendet.map(n => n.text), ['Zugestellt: GEL 1775000001 (#1300)']);
+  assert.deepEqual(gesendet.map(n => n.text), [], 'zugestellt allein ist keine Nachricht');
   assert.equal(leseJournal(privat).sendungen['GEL:1775000001:1'].zugestelltAm, '2026-12-08T13:42:00.000Z');
   assert.equal(offeneFreigaben(privat, am('2026-12-09')).offen.filter(v => v.quelle === 'sendung').length, 0);
   await main([], { ...basis, jetzt: am('2026-12-10'), senden: async n => { gesendet.push(n); }, ladeGelSeite: lade('Sendung zugestellt') });
-  assert.deepEqual([abrufe.length, gesendet.length], [2, 1], 'danach weder Abruf noch Meldung');
+  assert.deepEqual([abrufe.length, gesendet.length], [2, 0], 'danach weder Abruf noch Meldung');
 });

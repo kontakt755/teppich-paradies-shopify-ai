@@ -27,6 +27,7 @@ const engine = new Liquid({
     'tp-aktion-service': ohneDoc('snippets/tp-aktion-service.liquid'),
     'tp-aktion-service-satz': ohneDoc('snippets/tp-aktion-service-satz.liquid'),
     'tp-teppich-ab-preis': ohneDoc('snippets/tp-teppich-ab-preis.liquid'),
+    'tp-lieferpause': '',
     'tp-teppich-qualitaet': ohneDoc('snippets/tp-teppich-qualitaet.liquid'),
     'tp-teppich-max-breite': ohneDoc('snippets/tp-teppich-max-breite.liquid'),
     'tp-musteroption': ohneDoc('snippets/tp-musteroption.liquid'),
@@ -49,6 +50,7 @@ engine.registerFilter('divided_by', (a, b) => {
 const euro = (c) => (Number(c) / 100).toFixed(2).replace('.', ',');
 engine.registerFilter('money_without_currency', euro);
 engine.registerFilter('money', (c) => `${euro(c)} €`);
+engine.registerFilter('asset_url', (a) => '/assets/' + a);
 engine.registerFilter('money_with_currency', (c) => `${euro(c)} EUR`);
 engine.registerFilter('money_without_trailing_zeros', (c) => `${euro(c)} €`.replace(',00 €', ' €'));
 engine.registerFilter('t', (schluessel) => schluessel);
@@ -114,6 +116,7 @@ test('Farbgruppen: bestehende Grau-Gruppe und Beige nur fuer den aktiven Filter'
   assert.deepEqual(daten.split('\n').map((z) => z.trim()).filter(Boolean), [
     'grau: grau, silber, stein*, anthrazit, greige, taupe',
     'beige-filter: beige, sand, creme, natur, ecru, elfenbein, champagner, greige, taupe, leinen',
+    'blau: blau#',
   ]);
 });
 
@@ -220,6 +223,21 @@ test('Neue Beige-Filtergruppe erweitert keine unfiltrierte Suche und laesst Grau
   assert.equal(await wahl(p, suche('naturstein optik')), null);
   assert.equal((await wahl(p, suche('taupe teppichboden'))).option1, 'Taupe');
   assert.equal((await wahl(p, farbfilter(['Grau']))).option1, 'Greige');
+});
+
+// Auftrag 2026-12-11: "teppich blau" zeigte graue Farben, es gab keine Blau-Gruppe.
+test('Suche "teppich blau": blaue Farbe am Wortende, Blaugrau und Petrol nicht', async () => {
+  assert.equal((await wahl(blauware(), suche('teppich blau'))).title, 'Taubenblau (081) / 400cm');
+  const p = produkt([variante('Blaugrau (90)', '400cm'), variante('Anthrazit', '400cm'), variante('Jeansblau Hell (3H93)', '400cm')]);
+  for (const begriff of ['teppich blau', 'Blau', 'blauer teppich', 'teppich-blau']) {
+    assert.equal((await wahl(p, suche(begriff))).option1, 'Jeansblau Hell (3H93)', begriff);
+  }
+  assert.equal((await wahl(produkt([variante('Blau Tief', '400cm')]), suche('teppich blau'))).option1, 'Blau Tief');
+  assert.equal(await wahl(produkt([variante('Blaugrau (90)', '400cm'), variante('Petrol', '400cm')]), suche('teppich blau')), null);
+});
+
+test('Suche "blaugrau" bleibt eine Grau-Suche', async () => {
+  assert.equal((await wahl(rollenware(), suche('blaugrau'))).title, 'Blaugrau (078) / 400 cm');
 });
 
 test('Farbfilter Blau: erste blaue Farbe mit eigenem Bild, Petrol zaehlt nicht', async () => {
@@ -638,7 +656,7 @@ test('Teppich nach Mass auf der Karte: Preis der gewaehlten Farbe, Kartenoptik b
   assert.match(grau, /tp-ab-preis__ab/);
 });
 
-test('Teppich nach Mass mit Kante im m2-Preis: Suchkarte zeigt den Preis je m2 der gewaehlten Farbe', async () => {
+test('Teppich nach Mass mit Kante im m2-Preis: Suchkarte zeigt den Beispielpreis der gewaehlten Farbe', async () => {
   const einfassen = { service: { einfassen: { value: 'Verfügbar' } } };
   const p = produkt(
     [variante('Beige', 'Standard', { price: 89, metafields: einfassen }), variante('Grau', 'Standard', { price: 99, metafields: einfassen })],
@@ -647,13 +665,11 @@ test('Teppich nach Mass mit Kante im m2-Preis: Suchkarte zeigt den Preis je m2 d
   const render = (globals) => engine.parseAndRender(preisSnippet, { product_resource: p, template: { name: 'search' }, settings: {} }, { globals });
   const ohne = await render(suche('teppich'));
   const grau = await render(suche('grauer teppich'));
-  const m2 = (html) => Number(html.match(/data-tp-ab-m2-cent="(\d+)"/)[1]);
-  assert.equal(m2(ohne), 8900, 'ohne Farbwort: guenstigste Farbe, wie auf jeder Karte');
-  assert.equal(m2(grau), 9900, 'Suchfarbe: Preis je m2 genau dieser Farbe');
-  assert.match(ohne, /tp-ab-preis__ab/, 'Farben kosten unterschiedlich: "ab" ohne Suchfarbe');
-  assert.doesNotMatch(grau, /tp-ab-preis__ab/, 'feste Farbe: kein "ab"');
-  assert.doesNotMatch(grau, /data-tp-ab-cent=/, 'kein Einstiegspreis 80 x 150 statt des Preises je m2');
-  assert.match(grau, /inkl\. Paspel rundum</, 'Kartenzeile wie ohne Suchfarbe, ohne Konfigurator-Hinweis des Kopfes');
+  const ab = (html) => Number(html.match(/data-tp-ab-cent="(\d+)"/)[1]);
+  assert.equal(ab(ohne), 120 * 89, 'ohne Farbwort: guenstigste Farbe, wie auf jeder Karte');
+  assert.equal(ab(grau), 120 * 99, 'Suchfarbe: Beispielpreis genau dieser Farbe');
+  assert.doesNotMatch(grau, /data-tp-ab-m2-cent=/, 'seit 2026-12-11 kein Preis je m2 auf Karten');
+  assert.match(grau, /z\.&nbsp;B\. 80&nbsp;×&nbsp;150&nbsp;cm/);
 });
 
 test('Kartenaktionen: Konfigurator- und Musterlink fuehren zur gewaehlten Farbe', async () => {

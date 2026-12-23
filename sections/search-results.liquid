@@ -149,6 +149,11 @@
           </ul>
         </section>
       {%- endif -%}
+      {%- comment -%} Maßangabe im Suchbegriff ("160x230"): Weg zu Fertige Teppiche und Teppich nach Maß (snippets/tp-suche-masse). {%- endcomment -%}
+      {%- if paginate.current_page == 1 and search.terms != blank -%}
+        {%- render 'tp-suche-masse', begriff: search.terms -%}
+        {%- render 'tp-suche-wege', begriff: search.terms -%}
+      {%- endif -%}
       {%- capture tp_sr_seiten_html -%}
         {% if tp_sr_seiten.size > 0 or tp_sr_fest_liste.size > 0 %}
           <section class="tp-sr-zeile" aria-labelledby="tp-sr-seiten-titel">

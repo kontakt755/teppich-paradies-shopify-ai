@@ -83,9 +83,12 @@
     assign tp_sf_begriff = predictive_search.terms
   endif
   assign tp_sf_begriff = tp_sf_begriff | downcase | strip
-  # Fuer den Abgleich: Trenner werden zu '#', vorne steht '#'. Ein Gruppenwort
+  # Fuer den Abgleich: Trenner werden zu '#', vorne und hinten steht '#' (hinten fuer
+  # Gruppenwoerter mit '#' am Ende wie "blau#" = nur am Wortende). Ein Gruppenwort
   # mit * ("stein*") wird zu "#stein" und trifft so nur am Wortanfang.
-  assign tp_sf_begriff_n = tp_sf_begriff | replace: ' ', '#' | replace: '-', '#' | replace: '/', '#' | replace: '(', '#' | replace: ',', '#' | prepend: '#'
+  assign tp_sf_begriff_n = tp_sf_begriff | replace: ' ', '#' | replace: '-', '#' | replace: '/', '#' | replace: '(', '#' | replace: ',', '#' | prepend: '#' | append: '#'
+  # Gebeugte Formen ("blauer teppich") wie das Grundwort, damit "blau#" greift.
+  assign tp_sf_begriff_n = tp_sf_begriff_n | replace: 'blaue#', 'blau#' | replace: 'blauer#', 'blau#' | replace: 'blaues#', 'blau#' | replace: 'blauen#', 'blau#' | replace: 'blauem#', 'blau#'
 
   # Farbfilter (siehe oben): Namen der aktiven Werte, z. B. "blau grau".
   assign tp_sf_filterbegriff = ''
@@ -159,6 +162,10 @@
         # besonders Grau mit Greige/Taupe, behalten ihre bisherige Bedeutung.
         assign tp_sf_gruppenname = tp_sf_teile | first | strip
         if tp_sf_gruppenname == 'beige-filter' and tp_sf_runde == 1
+          continue
+        endif
+        # Blau gilt nur fuer Suchwoerter; der Blau-Filter behaelt Runde 2 (Wortende vor Wortanfang).
+        if tp_sf_gruppenname == 'blau' and tp_sf_runde == 2
           continue
         endif
         assign tp_sf_liste = tp_sf_teile | last | downcase | split: ','

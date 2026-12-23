@@ -192,9 +192,12 @@ test('Rechteck bleibt: Warenkorbzeilen und kein Form-Hinweis', async () => {
   assert.deepEqual(p, {
     Einfassung: 'Gekettelt', Form: 'Rechteck', 'Maße': '200 × 300 cm', 'Fläche (abgerechnet)': '6,00 m²',
     'Kante umlaufend': '10,00 m', Garn: 'Ton in Ton',
+    'Erklärung': 'Anzahl 600 = 6,00 m² – ein Teppich',
   });
   assert.equal(r.teppich.quantity, 600);
   assert.equal(r.kante.quantity, 1000);
+  // Kasse zeigt die Rechenmenge: die Kettelzeile erklaert sie selbst.
+  assert.equal(r.kante.properties['Erklärung'], 'Anzahl 1000 = 10,00 m Kante – gehört zum Teppich darüber');
   assert.equal(r.q('[data-rund-hinweis]').hidden, true);
 });
 
@@ -209,6 +212,10 @@ test('Rund und Oval rechnen wie bisher', async () => {
   assert.equal(oval.teppich.properties['Maße'], '200 × 300 cm');
   assert.equal(oval.kante.quantity, 793);
   assert.equal(oval.q('[data-rund-hinweis]').hidden, false);
+  // Wortlaut Inhaber 2026-12-14: Material als umschliessendes Rechteck (rund 200: 400
+  // Einheiten = 4 m2), Kante nach echter Laenge (628 bzw. 793 Einheiten) - nur dann.
+  assert.match(oval.q('[data-rund-hinweis]').textContent, /als umschließendes Rechteck – so viel wird zugeschnitten\. Die Kante berechnen wir nach ihrer tatsächlichen Länge\.$/);
+  assert.match(rund.q('[data-rund-hinweis]').textContent, /Die Kante berechnen wir nach ihrer tatsächlichen Länge\.$/);
 });
 
 const FAELLE = [
@@ -406,12 +413,13 @@ test('Warenkorb-Rueckweg fuer die neuen Formen', async () => {
   assert.equal(ecken.searchParams.get('radius'), '20');
 });
 
-function wechsel(form, radius) {
+function wechsel(form, radius, vorbelegt = false) {
   const script = slice(read('blocks/tp-einfass-wechsel.liquid'), '        function aktualisieren() {', "        document.addEventListener('change'")
     .replace(/{% if tp_ew_rollenmodus %}|{% endif %}/g, '');
   const attribute = { href: '/products/ziel', 'data-ew-ziel': '12' };
   const link = { style: {}, getAttribute: (n) => attribute[n], setAttribute: (n, v) => { attribute[n] = v; } };
   const konfig = {
+    hasAttribute: (n) => vorbelegt && n === 'data-tp-ek-vorbelegt',
     querySelector: (s) => {
       if (s.startsWith('input[name^="tp-ek-form-"]')) return { value: form };
       if (s.startsWith('input[name^="tp-ek-radius-"]')) return radius ? { value: radius } : null;
@@ -435,6 +443,9 @@ test('Wechsel Raummass/Gekettelt nimmt die neuen Formen mit', () => {
   assert.equal(wechsel('abgerundete-ecken', '30').get('radius'), '30');
   assert.equal(wechsel('dreieck', '30').get('radius'), null);
   assert.equal(wechsel('organisch').get('form'), null);
+  // Das vorbelegte Beispielmass gaelte auf der Zielseite als Kundenmass.
+  const beispiel = wechsel('rechteck', null, true);
+  assert.deepEqual([beispiel.get('variant'), beispiel.get('breite'), beispiel.get('laenge')], ['121', null, null]);
 });
 
 test('Unterlage-Vorschlag rechnet beim Halbrund mit der Tiefe', () => {

@@ -427,7 +427,7 @@ test('Codex Runde 2: der Rechnungsvermerk haelt fest, in welchem Schritt die Pos
 
 test('Stufe 3: Schalter still - fehlt er, trocken; nie schaerfer als die Belegvermerke; Sekretaer-Zeile nennt still Abgehaktes', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-still-'));
-  assert.deepEqual(leseBelegEinstellungen(dir), { vermerke: 'trocken', still: 'trocken', abBestellt: 'trocken', stillStreng: false });
+  assert.deepEqual(leseBelegEinstellungen(dir), { vermerke: 'trocken', still: 'trocken', abBestellt: 'trocken', avisMail: 'trocken', stillStreng: false, sammelBuchen: false, glsMehrere: false, glsVersender: {} });
   fs.mkdirSync(path.join(dir, 'lieferbelege'), { recursive: true });
   const setze = d => fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify(d));
   setze({ vermerke: 'scharf' });
@@ -440,5 +440,44 @@ test('Stufe 3: Schalter still - fehlt er, trocken; nie schaerfer als die Belegve
   assert.equal(leseBelegEinstellungen(dir).still, 'aus');
   setze({ vermerke: 'scharf', still: 'ja' });
   assert.equal(leseBelegEinstellungen(dir).still, 'aus', 'unbekannter Wert schaltet ab');
+  // Sammelbelege stillbuchen (22.12.2026): Standard aus, nur mit eigenem Schalter UND scharfem stillem Abhaken.
+  setze({ vermerke: 'scharf', still: 'scharf' });
+  assert.equal(leseBelegEinstellungen(dir).sammelBuchen, false, 'Standard aus');
+  setze({ vermerke: 'scharf', still: 'scharf', sammelBuchen: true });
+  assert.equal(leseBelegEinstellungen(dir).sammelBuchen, true);
+  setze({ vermerke: 'scharf', still: 'trocken', sammelBuchen: true });
+  assert.equal(leseBelegEinstellungen(dir).sammelBuchen, false, 'nie schaerfer als still');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// ---------------------------------------------------------------- Sammelbelege (22.12.2026)
+
+test('Sammelbeleg-Vermerk: Lieferschein und Lieferart bleiben am Versandvermerk, fremde Werte nicht; Bloecke nur in fester Form', () => {
+  const dir = privat(); const f = auftragsstatusPfad(dir);
+  bestellt(dir, '1001', 'l1', { ueber: 'kunde' });
+  const v = { ...vermerk({ art: 'versand', belegId: 'm9' }), sammelBlock: { lieferschein: 'LS-123456', weg: 'kunde', name: 'Kundenname' } };
+  assert.equal(setzeBelegvermerke(f, [v], { jetzt }).gesetzt.length, 1);
+  assert.deepEqual(leseAlle(f)['1001::l1'].belegvermerke.versand.sammelBlock, { lieferschein: '123456', weg: 'kunde' });
+  assert.equal(setzeBelegvermerke(f, [v], { jetzt }).unveraendert, 1, 'gleicher Vermerk bleibt unveraendert');
+  const bad = setzeBelegvermerke(f, [{ ...vermerk({ art: 'versand', belegId: 'm10' }), sammelBlock: { lieferschein: '1', weg: 'abholung' } }], { jetzt });
+  assert.equal(leseAlle(f)['1001::l1'].belegvermerke.versand.sammelBlock, undefined, 'Lieferart abholung wird nie als Sammelblock vermerkt');
+  assert.equal(bad.gesetzt.length, 1);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('PDF-Angaben: Sammelbelege werden einmal fuer Lieferschein-Bloecke nachgelesen, Bloecke landen in fester Form', () => {
+  const dir = privat();
+  const mail = (id, extra = {}) => ({ id, threadId: id, datum: '2026-12-14T10:00:00.000Z', von: 'rechnung@lieferant-c.example', betreff: `Rechnung ${id}`, text: 'Anbei', anhaenge: ['r.pdf'], ...extra });
+  uebernehmen([mail('m1'), mail('m2')], { privatDir: dir, jetzt: new Date('2026-12-14T11:00:00Z'), lieferantenDomains: ['lieferant-c.example'] });
+  const jz = new Date('2026-12-22T10:00:00Z');
+  pdfAngabenSetzen({ m1: { nummern: ['#9001', '#9002'] }, m2: { nummern: ['#9003'] } }, { privatDir: dir, jetzt: new Date('2026-12-14T12:00:00Z') });
+  assert.deepEqual(pdfAngabenOffen({ privatDir: dir, jetzt: jz }).map(b => b.id), ['m1'], 'nur der Sammelbeleg, aelter als 7 Tage');
+  const n = pdfAngabenSetzen({ m1: { nummern: ['#9001', '#9002'], bloecke: [{ lieferschein: '2000000002', lieferdatum: '2026-12-17', ref: '9002', art: 'adresse', plz: '10115', strasse: 'beispielweg12', zeilen: [{ artikel: '2059-000128', menge: 4.25, einheit: 'LMT', netto: 99 }], name: 'x' }] } }, { privatDir: dir, jetzt: jz });
+  assert.equal(n.gelesen, 1);
+  const b = leseBelege(lieferbelegePfad(dir)).belege.m1;
+  assert.equal(b.pdf.bloecke.length, 1);
+  assert.deepEqual(b.pdf.bloecke[0].zeilen, [{ artikel: '2059-000128', menge: 4.25, einheit: 'LMT' }], 'kein Preis');
+  assert.equal(b.pdf.bloecke[0].name, undefined);
+  assert.deepEqual(pdfAngabenOffen({ privatDir: dir, jetzt: jz }), [], 'danach nicht noch einmal');
   fs.rmSync(dir, { recursive: true, force: true });
 });

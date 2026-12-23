@@ -30,6 +30,14 @@ export default class PaginatedList extends Component {
   /** @type {((value: void) => void) | null} */
   #resolvePreviousPagePromise = null;
 
+  /**
+   * TP (Aufgabe 3024): Die Vorseite wird erst eingesetzt, wenn der Kunde wirklich
+   * nach oben blaettert. Beim Einstieg auf ?page=2 liegt die Marke ueber dem
+   * Raster schon im Bild - ohne diese Sperre stand sofort Ware von Seite 1 oben
+   * und die Adresse sprang auf Seite 1.
+   */
+  #previousSentinelLeft = false;
+
   /** @type {PaginatedListAspectRatioHelper} */
   #aspectRatioHelper;
 
@@ -47,6 +55,7 @@ export default class PaginatedList extends Component {
       });
     }
 
+    this.#springeZurKarte();
     this.#fetchPage('next');
     this.#fetchPage('previous');
     this.#observeViewMore();
@@ -65,6 +74,40 @@ export default class PaginatedList extends Component {
     document.removeEventListener(ThemeEvents.FilterUpdate, this.#handleFilterUpdate);
   }
 
+  /**
+   * TP: Rueckkehr vom Produkt. product-card.js hat Seite und Karten-ID in den
+   * Verlaufseintrag geschrieben; hier kommt die Karte wieder in die Bildmitte.
+   * Bis die Seite fertig geladen ist, wird nachgezogen, danach und bei jeder
+   * eigenen Bewegung des Kunden nicht mehr.
+   */
+  #springeZurKarte() {
+    if (!history.state?.tpRuecksprung || !window.location.hash) return;
+    const karte = document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.closest('[data-page]');
+    if (!karte || !this.contains(karte)) return;
+
+    const ereignisse = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
+    const springe = () => karte.scrollIntoView({ block: 'center', behavior: 'instant' });
+    let kundeBewegt = false;
+    const bewegt = () => {
+      kundeBewegt = true;
+    };
+    const fertig = () => {
+      if (!kundeBewegt) springe();
+      for (const name of ereignisse) window.removeEventListener(name, bewegt);
+      // Erst nach dem Laden zurueck auf "auto": vorher setzt der Browser sonst
+      // doch noch die alte Scrollhoehe (Browsertest 2026-12-22).
+      setTimeout(() => {
+        history.scrollRestoration = 'auto';
+      }, 1000);
+    };
+
+    history.scrollRestoration = 'manual';
+    springe();
+    for (const name of ereignisse) window.addEventListener(name, bewegt, { passive: true });
+    if (document.readyState === 'complete') fertig();
+    else window.addEventListener('load', fertig, { once: true });
+  }
+
   #observeViewMore() {
     const { viewMorePrevious, viewMoreNext } = this.refs;
 
@@ -79,12 +122,15 @@ export default class PaginatedList extends Component {
           if (viewTransition.current) await viewTransition.current;
 
           for (const entry of entries) {
+            if (!entry.isIntersecting && entry.target === this.refs.viewMorePrevious) {
+              this.#previousSentinelLeft = true;
+            }
             if (entry.isIntersecting) {
               // Use current refs to check which element triggered
               const { viewMorePrevious, viewMoreNext } = this.refs;
 
               if (entry.target === viewMorePrevious) {
-                this.#renderPreviousPage();
+                if (this.#previousSentinelLeft) this.#renderPreviousPage();
               } else if (entry.target === viewMoreNext) {
                 this.#renderNextPage();
               }
@@ -208,7 +254,8 @@ export default class PaginatedList extends Component {
 
     this.#aspectRatioHelper.processNewElements();
 
-    history.pushState('', '', nextPage.url.toString());
+    // TP: ersetzen statt anhaengen - sonst braucht "Zurueck" je nachgeladener Seite einen Druck.
+    history.replaceState(history.state, '', nextPage.url.toString());
 
     requestIdleCallback(() => {
       this.#fetchPage('next');
@@ -243,7 +290,9 @@ export default class PaginatedList extends Component {
 
     // Store the current scroll position and height of the first element
     const scrollTop = window.scrollY;
-    const firstElement = grid.firstElementChild;
+    // TP: erste Karte statt erstes Kind - das erste Kind ist ein <script> ohne
+    // Flaeche, damit blieb der Ausgleich der Scrollposition wirkungslos.
+    const firstElement = grid.querySelector(':scope > [data-page]') ?? grid.firstElementChild;
     const oldHeight = firstElement ? firstElement.getBoundingClientRect().top + window.scrollY : 0;
 
     // Prepend the new elements
@@ -251,7 +300,7 @@ export default class PaginatedList extends Component {
 
     this.#aspectRatioHelper.processNewElements();
 
-    history.pushState('', '', previousPage.url.toString());
+    history.replaceState(history.state, '', previousPage.url.toString());
 
     // Calculate and adjust scroll position to maintain the same view
     if (firstElement) {

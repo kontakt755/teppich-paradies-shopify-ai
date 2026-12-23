@@ -156,8 +156,8 @@ test('Rund mit festem Zuschlag: Endpreis, Hinweis und eigene Zuschlagzeile', asy
   const r = await lauf({ form: 'rund', breite: 200, formzuschlag: { rund_oval: { fest_cent: 4900 } } });
   const summe = 400 * 79 + 628 * 19 + 4900;
   assert.equal(r.q('[data-summe]').textContent, euro(summe));
-  assert.equal(r.q('[data-zuschlag-hinweis]').hidden, false);
-  assert.equal(r.q('[data-zuschlag-hinweis]').textContent, 'Enthält 49,00 € Formzuschlag.');
+  assert.equal(r.q('[data-zuschlag-hinweis]').hidden, true);
+  assert.equal(r.q('[data-zuschlag-hinweis]').textContent, '');
   assert.equal(r.teppich.quantity, 400, 'Material unveraendert');
   assert.equal(r.kante.quantity, 628, 'Kante unveraendert');
   assert.equal(r.teppich.properties._Formzuschlag, '4900');
@@ -165,7 +165,10 @@ test('Rund mit festem Zuschlag: Endpreis, Hinweis und eigene Zuschlagzeile', asy
   const p = { ...r.zuschlag.properties };
   assert.ok(p._Gruppe && p._Gruppe === r.teppich.properties._Gruppe);
   delete p._Gruppe;
-  assert.deepEqual(p, { 'Zu Teppich': 'Beispielteppich', Farbe: 'Grau', Form: 'Rund' });
+  assert.deepEqual(p, {
+    'Zu Teppich': 'Beispielteppich', Farbe: 'Grau', Form: 'Rund',
+    'Erklärung': 'Anzahl 4900 = 49,00 € Formzuschlag – gehört zum Teppich darüber',
+  });
 });
 
 test('Rechteck: nie ein Zuschlag, keine Zuschlagzeile, kein Hinweis', async () => {
@@ -219,12 +222,12 @@ test('Aktion mit Streichpreis: Zuschlag aus dem berechneten Preis, Streichpreis 
   assert.equal(r.q('[data-summe]').textContent, euro(600 * 71 + 4260));
   assert.equal(r.q('[data-summe-alt]').textContent, euro(600 * 79 + 4260));
   // Streichpreis allein ist keine zentrale Aktion: kein Rabattsatz.
-  assert.equal(r.q('[data-zuschlag-hinweis]').textContent, 'Enthält 42,60 € Formzuschlag.');
+  assert.equal(r.q('[data-zuschlag-hinweis]').textContent, '');
 });
 
 test('Zentrale Aktion (Rabatt im Warenkorb): Hinweis auch ohne Streichpreis', async () => {
   const r = await lauf({ form: 'rund', breite: 200, formzuschlag: { rund_oval: { fest_cent: 4900 } }, datenAendern: (d) => { d.aktion_laufend = true; } });
-  assert.equal(r.q('[data-zuschlag-hinweis]').textContent, 'Enthält 49,00 € Formzuschlag. Der Aktionsrabatt gilt nicht für den Formzuschlag.');
+  assert.equal(r.q('[data-zuschlag-hinweis]').textContent, 'Der Aktionsrabatt gilt nur für den Teppich, nicht für den zusätzlichen Formzuschnitt.');
 });
 
 test('Pauschale (Art Fertig): nicht in der Prozentbasis, Zuschlagzeile zusaetzlich', async () => {

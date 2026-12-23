@@ -81,6 +81,12 @@
     endif
   endfor
 
+  # Laeuferstangen kauft man je Stufe, nicht nach Gesamtlaenge: die Laenge ist
+  # die Breite des Laeufers. "Benoetigte Meter" ergaebe eine falsche Stueckzahl.
+  if tp_zm_product.type == 'Läuferstangen'
+    assign tp_zm_len_pos = 0
+  endif
+
   for tp_zm_v in tp_zm_product.variants
     # "qm" ist dieselbe Einheit wie m2, nur anders geschrieben. Genau eine
     # Variante im Shop nutzt sie (UZIN U 3000 "Set - 125 qm, 16 kg"), und die
@@ -329,12 +335,17 @@
             setTimeout(() => this.render(), 500);
           };
           document.addEventListener('change', this.onChange);
+          // Laedt Horizon laenger als 500 ms, steht die neue Varianten-ID erst
+          // mit diesem Ereignis im Kaufformular (sonst bliebe die alte Menge).
+          this.onVariant = () => setTimeout(() => this.render(), 0);
+          document.addEventListener('variant:update', this.onVariant);
 
           this.render();
         }
 
         disconnectedCallback() {
           if (this.onChange) document.removeEventListener('change', this.onChange);
+          if (this.onVariant) document.removeEventListener('variant:update', this.onVariant);
         }
 
         // Die aktuelle Variante steht im Kaufformular selbst - das Theme bleibt
@@ -400,8 +411,16 @@
         compute() {
           const info = this.map[this.variantId()];
           const menge = parseFloat(String(this.input.value).replace(',', '.'));
+          // Messung (snippets/tp-funnel-events.liquid): gilt nur fuer die hier eingetragene Menge.
+          const vorher = this.dataset.tpMenge;
+          delete this.dataset.tpMenge;
           if (!info || !(menge > 0)) {
-            this.result.textContent = '';
+            // Ohne gueltige Eingabe darf die zuvor eingetragene Menge nicht stehen
+            // bleiben. Eine von Hand geaenderte Menge bleibt unberuehrt.
+            const feld = this.quantityInput();
+            if (vorher && feld && String(feld.value) === vorher) this.setQuantity(1);
+            this.result.textContent = info && String(this.input.value).trim()
+              ? 'Bitte eine Zahl größer als 0 eingeben.' : '';
             return;
           }
 
@@ -433,9 +452,12 @@
               : need + ' Gebinde bestellen (deckt ' + nf.format(need * a) + ' m²).';
           }
 
-          this.result.textContent = this.setQuantity(need)
-            ? text + ' Die Menge ist eingetragen.'
-            : text;
+          const eingetragen = this.setQuantity(need);
+          if (eingetragen) {
+            this.dataset.tpMenge = String(need);
+            this.dataset.tpVariante = this.variantId();
+          }
+          this.result.textContent = eingetragen ? text + ' Die Menge ist eingetragen.' : text;
         }
       }
 

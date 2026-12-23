@@ -52,7 +52,7 @@ function setup(renderPage, page = 1) {
       removeEventListener: name => listeners.delete(name),
     },
     window: { location, scrollY: 150, scrollTo() {} },
-    history: { pushState: (state, unused, url) => { historyUrls.push(url); location.href = url; } },
+    history: { state: null, replaceState: (state, unused, url) => { historyUrls.push(url); location.href = url; } },
   });
   vm.runInContext(`${source}\nglobalThis.PaginatedList = PaginatedList;`, context);
   const list = new context.PaginatedList();
@@ -61,6 +61,7 @@ function setup(renderPage, page = 1) {
   const grid = {
     dataset: { lastPage: '4' },
     firstElementChild: firstCard,
+    querySelector: () => firstCard,
     append: (...items) => { added.push(...items); list.refs.cards.push(...items); },
     prepend: (...items) => { added.push(...items); list.refs.cards.unshift(...items); },
   };
@@ -68,7 +69,11 @@ function setup(renderPage, page = 1) {
   list.connectedCallback();
   return {
     list, location, navigations, historyUrls, added,
-    intersect: async direction => {
+    intersect: async (direction, { ohneVerlassen = false } = {}) => {
+      // Die Vorseite kommt erst, nachdem die Marke einmal aus dem Bild war (Aufgabe 3024).
+      if (direction === 'previous' && !ohneVerlassen) {
+        await onIntersection([{ target: list.refs.viewMorePrevious, isIntersecting: false }]);
+      }
       await onIntersection([{ target: list.refs[direction === 'next' ? 'viewMoreNext' : 'viewMorePrevious'], isIntersecting: true }]);
       await flush();
     },
@@ -169,4 +174,72 @@ test('Ein aelterer Abruf beendet den neueren aktiven Abruf derselben Seite nicht
   await flush();
   assert.deepEqual(state.navigations, []);
   assert.equal(state.added.length, 1);
+});
+
+test('Einstieg auf Seite 2: die Vorseite wird nicht sofort eingesetzt, erst nach dem Zurueckblaettern (Aufgabe 3024)', async () => {
+  const state = setup(async (id, cache, url) => pageHTML(Number(url.searchParams.get('page'))), 2);
+  await flush();
+  await state.intersect('previous', { ohneVerlassen: true });
+  assert.deepEqual(state.added, [], 'Marke beim Laden im Bild: nichts einsetzen');
+  assert.deepEqual(state.historyUrls, [], 'Adresse bleibt auf Seite 2');
+  await state.intersect('previous');
+  assert.equal(state.added.length, 1);
+  assert.equal(state.added[0].dataset.page, '1');
+});
+
+// ─── Zurueck vom Produkt (Shop-Pruefung 2026-12-22) ───────────────────
+function rueckkehr({ state = { tpRuecksprung: true }, hash = '#karte-7', imRaster = true, readyState = 'loading' } = {}) {
+  const hoerer = new Map();
+  const spruenge = [];
+  const karte = { scrollIntoView: opt => spruenge.push(opt.block) };
+  const history = { state, scrollRestoration: 'auto' };
+  const spaeter = [];
+  const context = vm.createContext({
+    Component: class { connectedCallback() {} contains() { return imRaster; } querySelector() { return null; } getAttribute() { return 'x'; } },
+    URL, Map, sectionRenderer: { getSectionHTML: async () => '' }, requestIdleCallback() {}, viewTransition: {},
+    ThemeEvents: { FilterUpdate: 'filter:update' }, PaginatedListAspectRatioHelper: class {},
+    setTimeout: fn => spaeter.push(fn),
+    IntersectionObserver: class { observe() {} }, history,
+    document: { readyState, addEventListener() {}, getElementById: id => id === 'karte-7' ? { closest: () => karte } : null },
+    window: {
+      location: { href: `https://shop.test/collections/a?page=2${hash}`, hash },
+      addEventListener: (name, fn) => hoerer.set(name, fn), removeEventListener: name => hoerer.delete(name),
+    },
+  });
+  vm.runInContext(`${source}\nglobalThis.PaginatedList = PaginatedList;`, context);
+  const list = new context.PaginatedList();
+  list.refs = { cards: [] };
+  list.connectedCallback();
+  return { spruenge, hoerer, history, spaeter };
+}
+
+test('Rueckkehr springt zur angetippten Karte und zieht nach dem Laden einmal nach', () => {
+  const r = rueckkehr();
+  assert.deepEqual(r.spruenge, ['center']);
+  assert.equal(r.history.scrollRestoration, 'manual');
+  r.hoerer.get('load')();
+  assert.deepEqual(r.spruenge, ['center', 'center']);
+  assert.equal(r.history.scrollRestoration, 'manual', 'waehrend des Ladens darf der Browser nicht eingreifen');
+  r.spaeter.forEach(fn => fn());
+  assert.equal(r.history.scrollRestoration, 'auto');
+});
+
+test('Rueckkehr: bewegt der Kunde die Seite selbst, wird nicht mehr nachgezogen', () => {
+  const r = rueckkehr();
+  r.hoerer.get('touchstart')();
+  r.hoerer.get('load')();
+  assert.deepEqual(r.spruenge, ['center']);
+});
+
+test('Kein Sprung ohne Merker, ohne Anker oder zu einer Karte ausserhalb des Rasters', () => {
+  for (const fall of [{ state: null }, { hash: '' }, { hash: '#fremd' }, { imRaster: false }]) {
+    assert.deepEqual(rueckkehr(fall).spruenge, [], JSON.stringify(fall));
+  }
+});
+
+test('Nachladen haengt keine Verlaufseintraege an, die Karte setzt den Merker', () => {
+  assert.doesNotMatch(source, /pushState/);
+  const karte = readFileSync('assets/product-card.js', 'utf8');
+  assert.match(karte, /replaceState\(\{ tpRuecksprung: true \}/);
+  assert.match(karte, /scrollRestoration = 'manual'/);
 });

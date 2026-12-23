@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  musterNachfassen, kontaktweg, texteAusMarkdown, fuelleText, mailtoLink, platzhalterFrei,
+  nochGewuenschtEntwurf, musterNachfassen, kontaktweg, texteAusMarkdown, fuelleText, mailtoLink, platzhalterFrei,
   ERSTE_NACH_TAGEN, ERINNERUNG_NACH_TAGEN, HOECHSTENS_TAGE, ERLEDIGT_ZEIGEN_TAGE, SHOP_URL,
   versandLaeuft, teileNachfassen, nachfassTodo, nachfragenBuendeln, mitMusterListe,
   musterArt, vorlageFuer, nameSchreibweise, TEPPICH_VORLAGEN, NICHT_NOETIG, mitWhatsApp, WHATSAPP,
@@ -451,7 +451,7 @@ test('ruhender Versand (Lauf pausiert) zaehlt als "laeuft nicht": Nachfragen wer
 
 test('WhatsApp steht in der Nachfrage: hinter der Telefonzeile, sonst vor dem Gruss, nie doppelt', () => {
   const mitTel = mitWhatsApp('Hallo\n\n- Telefon: 03301 573 37 20\n- Oder antworten.\n\nFreundliche Grüße\nTeam');
-  assert.match(mitTel, /- Telefon: 03301 573 37 20\n- WhatsApp: 0179 261 22 11 \(https:\/\/wa\.me\/491792612211\)\n- Oder/);
+  assert.match(mitTel, /- Telefon: 03301 573 37 20\n- WhatsApp: 0176 579 31322 \(https:\/\/wa\.me\/4917657931322\)\n- Oder/);
   const ohne = mitWhatsApp('Hallo\n\nFreundliche Grüße\nTeam');
   assert.match(ohne, /Sie erreichen uns auch per WhatsApp: .*\n\nFreundliche Grüße/);
   assert.equal(mitWhatsApp(mitTel), mitTel);
@@ -529,4 +529,25 @@ test('Nachfrage: Gutschein-Hinweis nur bei bezahltem Musterversand, nie mit Code
   assert.doesNotMatch(mail(a) + mail(b), /kostenlos|gratis/i);
   const spaeter = fuelleText(TEPPICH_VORLAGEN.erste, { kundenname: 'Testkunde Eins', nachfass: 'erste', versandBezahlt: true, jetzt: new Date('2027-04-01T08:00:00Z') }).text;
   assert.doesNotMatch(spaeter, /Gutschein/);
+});
+
+test('Kunde fragen (15.12.2026): Entwurf nennt, was da ist und was fehlt - ohne Lieferanten, ohne Platzhalter', () => {
+  const e = nochGewuenschtEntwurf({ kundenname: 'anna muster', absender: 'Tobias', bestellnummern: ['#1214'], seit: '2026-11-23T09:00:00Z', daVorhanden: ['Nuvara: Sand'], fehlend: ['Nuvara: Hellgrau'] });
+  assert.equal(e.betreff, 'Ihre Musterbestellung bei Teppich Paradies');
+  assert.match(e.text, /^Guten Tag Anna Muster,/);
+  assert.match(e.text, /Musterbestellung #1214 vom 23\.11\.2026/);
+  assert.match(e.text, /Diese Muster haben wir bei uns da:\n– Nuvara: Sand/);
+  assert.match(e.text, /Diese Muster haben wir noch nicht erhalten:\n– Nuvara: Hellgrau/);
+  assert.match(e.text, /Brauchen Sie die Muster noch\?[^\n]*vorrätigen Muster sofort[^\n]*Für die übrigen Muster[^\n]*\/pages\/muster/);
+  assert.match(e.text, /Tobias\nTeppich Paradies/);
+  assert.match(e.text, /HRB 9141/, 'Firmenangaben');
+  assert.doesNotMatch(e.text, /[{}]/);
+  // Nichts da: kein Satz ueber vorraetige Muster; ohne Namen und Datum bleibt die Anrede schlicht.
+  const leer = nochGewuenschtEntwurf({ fehlend: ['Nuvara: Sand'] });
+  assert.match(leer.text, /^Guten Tag,/);
+  assert.match(leer.text, /Diese Muster haben wir leider noch nicht erhalten/);
+  assert.doesNotMatch(leer.text, /vorrätigen|bei uns da/);
+  // Alles da: kein Satz ueber fehlende Muster, kein Shoplink.
+  const alle = nochGewuenschtEntwurf({ daVorhanden: ['Nuvara: Sand'] });
+  assert.doesNotMatch(alle.text, /nicht erhalten|übrigen|\/pages\/muster/);
 });

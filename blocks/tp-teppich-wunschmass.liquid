@@ -642,6 +642,8 @@
             throw new Error(error.description || error.message || 'Produkt konnte nicht hinzugefügt werden.');
           }
 
+          // Messung (snippets/tp-funnel-events.liquid): vor dem Seitenwechsel.
+          document.dispatchEvent(new CustomEvent('tp:rechner-warenkorb', { detail: { rechner: 'wunschmass' } }));
           window.location.href = '/cart';
         } catch (error) {
           setMessage(error.message, true);

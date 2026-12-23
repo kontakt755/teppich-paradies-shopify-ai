@@ -34,7 +34,9 @@ const engine = new Liquid({ templates: {
   'tp-ist-sonderposten': ohneDoc('snippets/tp-ist-sonderposten.liquid'),
   'tp-restrolle-freigegeben': ohneDoc('snippets/tp-restrolle-freigegeben.liquid'),
   'tp-mass-lieferzeit': ohneDoc('snippets/tp-mass-lieferzeit.liquid'),
+  'tp-lieferpause': ohneDoc('snippets/tp-lieferpause.liquid').replace(/\{% stylesheet %\}[\s\S]*?\{% endstylesheet %\}/, ''),
 } });
+engine.registerFilter('asset_url', (a) => '/assets/' + a);
 engine.registerFilter('divided_by', (a, b) => Math.floor(Number(a) / Number(b)));
 engine.registerFilter('money', (c) => (Number(c) / 100).toFixed(2).replace('.', ',') + ' €');
 engine.registerFilter('money_without_currency', (c) => (Number(c) / 100).toFixed(2).replace('.', ','));
@@ -174,7 +176,8 @@ test('fehlende Grenzen (leer oder 0): kein ab-Preis - der Konfigurator faellt da
 test('Text nennt Kettelung nur bei Ketteln, sonst Einfassung', async () => {
   assert.match(await render(produkt({ einheitCent: 92 })), /inkl\. Kettelung/);
   const band = await render(produkt({ einheitCent: 129, art: 'Einfassband', mindest: null }));
-  assert.match(band, /inkl\. Einfassband rundum/);
+  // Karte (seit 2026-12-11): Beispielpreis 80 x 150 cm auch bei Kante im m2-Preis.
+  assert.match(band, /inkl\. Einfassung</);
   assert.doesNotMatch(band, /Kettelung/);
 });
 
@@ -333,33 +336,49 @@ test('kante_inklusive bei anderer Einfassart: keine Wirkung', async () => {
 });
 
 // Seit 2026-10-12: Steckt die Kante im m2-Preis (Paspel, Band, Cover, Ketteln mit
-// kante_inklusive), zeigen Karte und Kopf der Produktseite den Preis je m2 - wie im
-// Fachhandel und in der Herstellerliste. Eigene Kettelung je lfm behaelt den ab-Preis.
+// kante_inklusive), zeigt der Kopf der Produktseite den Preis je m2. Karten zeigen seit
+// 2026-12-11 einheitlich den Beispielpreis 80 x 150 cm (vorher standen im Raster
+// "74 EUR/m2" und "ab 120 EUR z. B. 80 x 150 cm" nebeneinander).
 const m2Cent = (html) => { const m = html.match(/data-tp-ab-m2-cent="(\d+)"/); return m ? Number(m[1]) : null; };
 
-test('Karte, Kante im m2-Preis: Preis je m2 statt ab-Preis, ohne "ab" bei einem Preis', async () => {
-  const html = await render(mitKanteInklusive(produkt({ einheitCent: 79 }), true));
-  assert.equal(abCent(html), null);
-  assert.equal(m2Cent(html), 7900);
-  assert.match(html, /79&nbsp;€<span class="tp-ab-preis__einheit">\/m²<\/span>/);
-  assert.match(html, /inkl\. Kettelung rundum</);
-  assert.doesNotMatch(html, /tp-ab-preis__ab/);
+test('Karte, Kante im m2-Preis: Beispielpreis 80 x 150 cm wie alle Karten', async () => {
+  const html = await render(mitKanteInklusive(produkt({ einheitCent: 79, mindest: null }), true));
+  assert.equal(m2Cent(html), null);
+  assert.equal(abCent(html), 120 * 79);
+  assert.match(html, /z\.&nbsp;B\. 80&nbsp;×&nbsp;150&nbsp;cm, <span class="tp-ab-preis__inkl">inkl\. Kettelung</);
   assert.doesNotMatch(html, /Lieferzeit/, 'Lieferzeit nur im Kopf');
 });
 
-test('Karte, Farben verschieden teuer: "ab" vor dem guenstigsten Preis je m2', async () => {
-  const html = await render(produkt({ art: 'Paspelband', varianten: [v(106), v(120)] }));
-  assert.equal(m2Cent(html), 10600);
-  assert.match(html, /tp-ab-preis__ab">ab</);
-  assert.match(html, /inkl\. Paspel rundum/);
+test('Karte, Mindestseite ueber 80 cm: Beispielmass auf die Mindestseite angehoben', async () => {
+  const p = mitKanteInklusive(produkt({ einheitCent: 129, mindest: null }), true);
+  p.metafields.service.min_seite_cm = { value: 100 };
+  const html = await render(p);
+  assert.equal(m2Cent(html), null);
+  assert.equal(abCent(html), 150 * 129);
+  assert.match(html, /z\.&nbsp;B\. 100&nbsp;×&nbsp;150&nbsp;cm/);
 });
 
-test('Kopf der Produktseite: Preis je m2 der gewaehlten Farbe, Hinweis auf den Konfigurator, Lieferzeit', async () => {
+test('Karte, Mindestseite ueber 80 cm, Ketteln je lfm: Kante zum angehobenen Mass', async () => {
+  const p = produkt({ einheitCent: 92, mindest: null });
+  p.metafields.service.min_seite_cm = { value: 100 };
+  assert.equal(abCent(await render(p)), 150 * 92 + 500 * 19);
+});
+
+test('Karte, Farben verschieden teuer: "ab" vor dem Beispielpreis der guenstigsten Farbe', async () => {
+  const html = await render(produkt({ art: 'Paspelband', mindest: null, varianten: [v(106), v(120)] }));
+  assert.equal(m2Cent(html), null);
+  assert.equal(abCent(html), 120 * 106);
+  assert.match(html, /tp-ab-preis__ab">ab</);
+  assert.match(html, /inkl\. Einfassung</);
+});
+
+test('Kopf der Produktseite: Preis je m2 der gewaehlten Farbe, Kante inklusive, Lieferzeit', async () => {
   const p = produkt({ einheitCent: 271, art: 'Cover', mindest: 271 });
   p.metafields.service.lieferzeit = { value: 'ca. 2–3 Wochen (Fertigung beim Hersteller)' };
   const html = await render(p, kettelOk, { price: 271 }, true);
   assert.equal(m2Cent(html), 27100);
-  assert.match(html, /inkl\. Einfassung rundum<\/span> · Endpreis nach Ihrem Maß im Konfigurator/);
+  assert.match(html, /inkl\. Einfassung rundum<\/span><\/span>/);
+  assert.doesNotMatch(html, /im Konfigurator/, 'kein Verweis auf den Konfigurator: Feld und Endpreis stehen darunter');
   assert.match(html, /Lieferzeit ca\. 2–3 Wochen \(Fertigung beim Hersteller\)/);
   assert.doesNotMatch(html, /tp-ab-preis__qualitaet/);
 });
@@ -374,6 +393,14 @@ test('Kopf mit ab-Preis: Lieferzeit aus service.lieferzeit unter dem Preis, nur 
   const mit = await render(p, kettelOk, { price: 27 }, true);
   assert.equal(abCent(mit), abCent(ohne));
   assert.match(mit, /tp-ab-preis__grund[\s\S]*tp-ab-preis__lieferzeit[\s\S]*Lieferzeit ca\. 5–8 Werktage inkl\. Ketteln/);
+  // Eine Lieferangabe statt zwei (#2996): Datum wie im Preiskasten, ohne Zusatz; Auslauf bleibt Text
+  assert.match(mit, /<span data-tp-lieferdatum data-zusatz="0" data-text="ca\. 5–8 Werktage inkl\. Ketteln"[^>]*>Lieferzeit ca\. 5–8 Werktage/);
+  assert.match(mit, /tp-lieferdatum\.js/);
+  p.tags = ['auslauf'];
+  const auslauf = await render(p, kettelOk, { price: 27 }, true);
+  assert.doesNotMatch(auslauf, /data-tp-lieferdatum/, 'Auslauf: kein Datum');
+  assert.match(auslauf, /Lieferzeit ca\. 5–8 Werktage/);
+  p.tags = [];
   assert.doesNotMatch(await render(p, kettelOk, { price: 27 }), /Lieferzeit/, 'Produktseite ausserhalb des Kopfes');
   assert.doesNotMatch(await render(p), /Lieferzeit/, 'Karte');
   p.available = false;
@@ -479,4 +506,13 @@ test('Zentrale Aktion mit kostenpflichtigem Rollenzuschnitt: eine Einheit wenige
   const voll = 120 * 57 + 460 * 19;
   assert.match(h, new RegExp(`data-tp-ab-cent="${voll - 119 * 10}"`));
   assert.match(h, new RegExp(`data-tp-ab-alt-cent="${voll}"`));
+});
+
+test('Karte, Mindestseite ueber 80 cm mit Aktion: Beispielpreis mit Streichpreis', async () => {
+  const p = mitKanteInklusive(mitAktion(rabattiert(), { start: { value: heuteIso } }), true);
+  p.metafields.service.min_seite_cm = { value: 100 };
+  const html = await render(p);
+  assert.equal(m2Cent(html), null);
+  assert.ok(abCent(html) > 0);
+  assert.ok(altCent(html) > abCent(html));
 });

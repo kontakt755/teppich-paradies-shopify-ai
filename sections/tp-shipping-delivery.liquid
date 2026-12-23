@@ -19,7 +19,7 @@
 
     <article>
       <h2>Speditionslieferung</h2>
-      <p>Sperrige Bodenbeläge und Rollenware werden deutschlandweit per Spedition frei Bordsteinkante geliefert, ab {{ settings.tp_versand_frei_ab }} € Bestellwert versandkostenfrei.</p>
+      <p>Sperrige Bodenbeläge und Meterware werden deutschlandweit per Spedition frei Bordsteinkante geliefert, ab {{ settings.tp_versand_frei_ab }} € Bestellwert versandkostenfrei.</p>
       <p>
         Frei Bordsteinkante bedeutet: Die Spedition bringt die Ware bis zur nächstmöglichen, für das
         Lieferfahrzeug erreichbaren Stelle an Ihrer Lieferadresse. Der Weitertransport ins Gebäude oder in die
@@ -38,7 +38,7 @@
       <p>
         Für Rollenware mit Liefer- und Verlegeservice: Bis {{ settings.tp_vs_radius_basis }}&nbsp;km liefern wir ab
         {{ settings.tp_vs_schwelle }}&nbsp;€ Warenwert kostenlos selbst an – ebenerdig bzw. in die Wohnung, obere Etagen gegen Aufpreis nach Absprache.
-        Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis.
+        Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis und bei Restrollen.
       </p>
       <p><a href="{{ pages['liefer-verlegeservice'].url | default: '/pages/liefer-verlegeservice' }}">Liefer- &amp; Verlegeservice</a></p>
     </article>
@@ -46,6 +46,7 @@
 
     <article>
       <h2>Lieferzeiten</h2>
+      {% render 'tp-lieferpause', product: product, ausgabe: 'hinweis' %}
       <p>Die Lieferzeit kann je nach Produkt und Verfügbarkeit abweichen. Angaben auf der Produktseite gelten, sofern vorhanden. Bei Fragen zur Lieferzeit von Maßanfertigungen und Auslaufartikeln helfen wir Ihnen gerne persönlich weiter.</p>
     </article>
 
@@ -69,7 +70,7 @@
       <div class="tp-shipping-delivery__contact">
         <a href="tel:+4933015733720">03301 573 37 20</a>
         <a href="/pages/kontakt">Kontaktformular</a>
-        <a href="https://wa.me/491792612211" target="_blank" rel="noopener">WhatsApp</a>
+        <a href="https://wa.me/4917657931322" target="_blank" rel="noopener">WhatsApp</a>
       </div>
     </article>
   </div>

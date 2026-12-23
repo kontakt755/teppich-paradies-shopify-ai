@@ -11,10 +11,11 @@ import {
   bestellmail, etikettReferenz, mailtoLink, wartetage, warnstufe, LieferantenFehler,
   WARTE_NACHHAKEN_TAGE, WARTE_PROBLEM_TAGE, MAILTO_MAX,
   kennungAusLexikon, lexikonSchnellzugriff, lexikonProduktMitSchnellzugriff, kettlerGrund, bezugswegHinweis, kettlerAutomatisch, kuerzereSeiteCm, leseKettelwege,
-  kettelZuschnitt, KETTEL_PUFFER_CM,
+  kettelZuschnitt, KETTEL_PUFFER_CM, gemeinsameZuschnitte, gemeinsameZuschnitteAusModell, kettlerBestellmass, schnittLage, zuschnittAusGruppenmass, bestellmassFuerAuswahl,
 } from '../lib/lieferanten.mjs';
 import { WARTESCHWELLEN } from '../../docs/ai-dashboard/lib/ampel.mjs';
-import { volleBreiteZuschnitt } from '../lib/kettelpuffer.mjs';
+import { befundBeleg, sauberesBestellmass } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
+import { volleBreiteZuschnitt, gemeinsamerZuschnitt, florVerlaufErhalten } from '../lib/kettelpuffer.mjs';
 import { markiereLagerware } from '../lib/lagerware.mjs';
 import { schwaerzeMailText } from '../lib/bestell-assistent.mjs';
 
@@ -1437,4 +1438,190 @@ test('Etikett-Referenz (Benutzer 09.12.2026): Nummer und Position getrennt vom K
   // Volle Rollenbreite: Kettelmass bleibt das Fertigmass, nicht 400 × 203.
   const vb = volleBreiteZuschnitt(['Fertigmaß: 200 × 300 cm'], 400);
   assert.equal(etikettReferenz({ orderName: '#1292', positionNr: 1 }, vb), '#1292-1 Info Kettler 200x300');
+});
+
+// ------------------------------------------- Gemeinsamer Zuschnitt (Inhaber 14.12.2026, Fall #1303)
+
+function dreiTeppicheModell(stuecke = [['50 × 80 cm', 40], ['80 × 90 cm', 72], ['240 × 320 cm', 768]], extra = [...SPRINT, ['artikelnummer', 'TEPASTR4_262'], ['farbnummer', '262']], produktFelder = []) {
+  const teile = stuecke.map(([masse, quantity], i) => zeile({ id: 30 + i, sku: null, title: 'Testteppich nach Maß', variantTitle: 'Taupe (262)', quantity, preis: '0.39',
+    einkauf: [['lieferant', 'A'], ['artikelnummer', 'A-TNM'], ['farbnummer', '262'], ['bestelleinheit', 'lfm'], ['route', 'SUPPLIER_TO_TP'], ...extra],
+    custom: [['preis_pro_001_qm', 'true'], ...produktFelder],
+    attrs: [{ key: 'Einfassung', value: 'Gekettelt' }, { key: 'Form', value: 'Rechteck' }, { key: 'Maße', value: masse }, { key: '_Zuschnitt aus Rolle', value: '400 cm' }, { key: '_Gruppe', value: 'Kabc' }] }));
+  return aufbereiten({ orders: [bestellung(4, teile, { shippingAddress: { name: 'Testkunde 4', address1: 'Testweg 4', zip: '00000', city: 'Musterstadt', country: 'Deutschland', phone: '+49 000 0000' } })] }, { jetzt: JETZT });
+}
+
+test('Gemeinsamer Zuschnitt (#1303): drei Kettelteppiche Sprint = EIN Stück 400 × 323 cm statt 3,79 lfm einzeln', () => {
+  const mail = bestellmail({ modell: dreiTeppicheModell(), lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_ABHOLUNG_DU, jetzt: JETZT }).mails[0];
+  assert.match(mail.text, /\n1\. [^\n]+\n {3}Bestellmaß: 1 Stück 400 × 323 cm \(volle Rollenbreite, 3,23 lfm\) – bitte als EIN zusammenhängendes Stück zuschneiden und berechnen, nicht ketteln\n/);
+  assert.match(mail.text, /Daraus macht unser Kettler 3 Teppiche \(Fertigmaße in cm\): 50 × 80, 80 × 90, 240 × 320\n/);
+  assert.equal((mail.text.match(/Bestellmaß:/g) ?? []).length, 1, 'nur eine Bestellposition');
+  assert.equal((mail.text.match(/Referenz aufs Etikett: #T4-\d Info Kettler/g) ?? []).length, 3, 'je Position eine Referenzzeile');
+  assert.match(mail.text, /Referenz aufs Etikett: #T4-1 Info Kettler 50x80\n/);
+  assert.match(mail.text, /Info Kettler“ in der Referenz ist das Fertigmaß/);
+  // Pruefung AB/Lieferschein: alle drei Positionen tragen dasselbe Bestellmass 400 x 323.
+  const bms = Object.values(mail.bestellmasse);
+  assert.equal(bms.length, 3);
+  for (const bm of bms) { assert.deepEqual(bm.bestellt, { b: 400, l: 323 }); assert.equal(bm.gemeinsam, true); }
+  // AB nennt das Gesamtstueck (und evtl. die Fertigmasse als Zusatzinfo): passt, nie "Kettelmass statt Bestellmass".
+  assert.equal(befundBeleg(sauberesBestellmass(bms[0]), [{ b: 400, l: 323 }]).ergebnis, 'passt');
+  assert.equal(befundBeleg(sauberesBestellmass(bms[0]), [{ b: 323, l: 400 }, { b: 240, l: 320 }, { b: 50, l: 80 }]).ergebnis, 'passt');
+  // Schneidet der Lieferant dagegen nur ein Fertigmass, schlaegt die Pruefung an.
+  assert.equal(befundBeleg(sauberesBestellmass(bms[0]), [{ b: 240, l: 320 }]).ergebnis, 'kettelmass');
+});
+
+test('Gemeinsamer Zuschnitt: ein einzelner Teppich und Ware mit Raummass bleiben wie bisher', () => {
+  const einzeln = bestellmail({ modell: dreiTeppicheModell([['240 × 320 cm', 768]]), lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_ABHOLUNG_DU, jetzt: JETZT }).mails[0];
+  assert.match(einzeln.text, /Bestellmaß: 1 Stück, 2,43 lfm volle Rollenbreite \(400 × 243 cm\)/);
+  const raummass = bestellmail({ modell: dreiTeppicheModell(undefined, []), lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_ABHOLUNG, jetzt: JETZT }).mails[0];
+  assert.equal(raummass.text.includes('Daraus macht unser Kettler'), false);
+  assert.equal((raummass.text.match(/Bestellmaß:/g) ?? []).length, 3, 'Raummass: je Teppich ein Zuschnitt');
+});
+
+test('Gemeinsamer Zuschnitt: Modell-Variante (Vermerk "bestellt") rechnet wie die Mail, auch ab neun Stücken beide Ausrichtungen', () => {
+  const modell = dreiTeppicheModell();
+  const stA = stammdatenFuer(STAMM_ABHOLUNG_DU, 'A');
+  const positionen = modell.auftraege[0].positionen;
+  const gruppen = gemeinsameZuschnitteAusModell(positionen, stA);
+  assert.equal(gruppen.size, 3);
+  const b = [...gruppen.values()][0];
+  assert.deepEqual([b.plan.rolleCm, b.plan.laengeCm], [400, 323]);
+  assert.match(schnittLage(b, positionen[2].lineItemId), /^Lage: 0 cm von links, 0 cm vom Anfang, Platz 243 × 323 cm$/);
+  const bm = kettlerBestellmass(positionen[2], stA, { einzige: true, gemeinsam: gruppen.get(positionen[2].lineItemId) });
+  assert.deepEqual(bm.bestellt, { b: 400, l: 323 });
+  assert.equal(bm.gruppeIds.length, 3);
+  assert.match(bm.lage, /^Lage: /);
+  // einzige darf ein uebergebenes false nicht ueberschreiben (mehrere Gruppen je Bestellung).
+  assert.equal(kettlerBestellmass(positionen[2], stA, { einzige: false, gemeinsam: gruppen.get(positionen[2].lineItemId) }).einzige, undefined);
+  // Neun Teppiche 200 x 100: gedreht 3 Reihen je 203 cm = 609, nicht 927.
+  const neun = gemeinsamerZuschnitt(Array.from({ length: 9 }, () => ({ w: 200, l: 100 })), 400);
+  assert.equal(neun.laengeCm, 609);
+});
+
+test('schnittLage (#3050 Punkt 2): bei Menge > 1 nennt die Lage jeden Platz der Position, nicht nur den ersten', () => {
+  const stA = stammdatenFuer(STAMM_ABHOLUNG_DU, 'A');
+  const pos = (id, menge, masse) => ({ lineItemId: id, orderId: 'O1', artikelnummer: 'A-TNM', farbnummer: '262', menge, kollektion: 'Sprint 027', ausRolleCm: 400,
+    ausfuehrung: ['Einfassung: Gekettelt', `Fertigmaß: ${masse} (Rechteck)`] });
+  const gruppen = gemeinsameZuschnitte([pos('L1', 2, '100 × 200 cm'), pos('L2', 1, '150 × 100 cm')], stA);
+  assert.equal(gruppen.size, 1);
+  const b = [...gruppen.values()][0];
+  assert.equal(b.stuecke.filter(s => s.lineItemId === 'L1').length, 2, 'zwei Stuecke gehoeren zu L1');
+  const lage = schnittLage(b, 'L1');
+  assert.equal((lage.match(/cm von links/g) ?? []).length, 2, `beide Plaetze von L1 stehen in der Lage: ${lage}`);
+  assert.equal((schnittLage(b, 'L2').match(/cm von links/g) ?? []).length, 1);
+  // Gespeichertes Bestellmass behaelt die ganze Lage (nicht auf 120 Zeichen gekuerzt).
+  const bm = sauberesBestellmass(kettlerBestellmass({ ...pos('L1', 2, '100 × 200 cm'), orderName: '#T1', positionNr: 1 }, stA, { gemeinsam: b }));
+  assert.equal(bm.lage, lage);
+});
+
+test('Flor-Verlauf (#3050 Punkt 1): Velours und Hochflor werden im gemeinsamen Zuschnitt nie gedreht, anderer Flor wie bisher', () => {
+  // Erkennung nur aus den Produktfeldern custom.konstruktion (Velours) und custom.florklasse (Hochflor).
+  assert.equal(florVerlaufErhalten({ konstruktion: 'Velours' }), true);
+  assert.equal(florVerlaufErhalten({ konstruktion: '["Velours"]' }), true);
+  assert.equal(florVerlaufErhalten({ florklasse: 'Hochflor' }), true);
+  assert.equal(florVerlaufErhalten({ konstruktion: 'Schlinge', florklasse: 'Mittelflor' }), false);
+  assert.equal(florVerlaufErhalten({ konstruktion: 'Nadelvlies' }), false);
+  assert.equal(florVerlaufErhalten({}), false, 'ohne belegte Angabe wie bisher');
+  assert.equal(florVerlaufErhalten(null), false);
+  // Packrechnung: neun Teppiche 200 x 100 - frei gedreht 609 cm, mit Flor-Verlauf alle gleich ausgerichtet (Breite quer) 927 cm.
+  const frei = Array.from({ length: 9 }, () => ({ w: 200, l: 100 }));
+  assert.equal(gemeinsamerZuschnitt(frei, 400).laengeCm, 609);
+  const fest = gemeinsamerZuschnitt(frei.map(s => ({ ...s, fest: true })), 400);
+  assert.equal(fest.laengeCm, 927);
+  assert.ok(fest.plaetze.every(x => x.quer === 203 && x.laengs === 103), 'kein Stueck gedreht');
+  // Passt ein Stueck nur gedreht in die Rolle, gibt es mit Flor-Verlauf keine gemeinsame Rechnung.
+  assert.match(gemeinsamerZuschnitt([{ w: 450, l: 100, fest: true }], 400).fehler, /passt nicht/);
+  // Bis in die Positionen: dieselben Teppiche, einmal mit Velours am Produkt.
+  const stA = stammdatenFuer(STAMM_ABHOLUNG_DU, 'A');
+  const pos = flor => Array.from({ length: 3 }, (_, i) => ({ lineItemId: `L${i}`, orderId: 'O1', artikelnummer: 'A-TNM', farbnummer: '262', menge: 3, kollektion: 'Sprint 027', ausRolleCm: 400, florVerlauf: flor,
+    ausfuehrung: ['Einfassung: Gekettelt', 'Fertigmaß: 200 × 100 cm (Rechteck)'] }));
+  assert.equal([...gemeinsameZuschnitte(pos(false), stA).values()][0].plan.laengeCm, 609);
+  // Mit Flor-Verlauf spart das ungedrehte Stueck nichts gegenueber den Einzelzuschnitten (9,27 lfm): keine Gruppe.
+  assert.equal(gemeinsameZuschnitte(pos(true), stA).size, 0);
+  // Wo die ungedrehte Gruppe trotzdem spart (Fall #1303), bleibt sie bestehen und ist nicht gedreht.
+  const drei = [['50 × 80 cm'], ['80 × 90 cm'], ['240 × 320 cm']].map(([m], i) => ({ ...pos(true)[i], ausfuehrung: ['Einfassung: Gekettelt', `Fertigmaß: ${m} (Rechteck)`], menge: 1 }));
+  const b = [...gemeinsameZuschnitte(drei, stA).values()][0];
+  assert.deepEqual([b.plan.rolleCm, b.plan.laengeCm], [400, 323]);
+  assert.ok(b.plan.plaetze.every(x => b.stuecke[x.i].w + 3 === x.quer), 'Breite liegt quer zur Rolle, nichts gedreht');
+});
+
+test('Flor-Verlauf: das Produktfeld kommt aus der Bestelluebersicht in die Position und in die Mail-Rechnung', () => {
+  const modell = c => dreiTeppicheModell(undefined, [...SPRINT, ['artikelnummer', 'TEPASTR4_262'], ['farbnummer', '262']], c);
+  assert.equal(modell([['konstruktion', 'Velours']]).auftraege[0].positionen[0].florVerlauf, true);
+  assert.equal(modell([['florklasse', 'Hochflor']]).auftraege[0].positionen[0].florVerlauf, true);
+  assert.equal(modell([['florklasse', 'Kurzflor']]).auftraege[0].positionen[0].florVerlauf, false);
+  assert.equal(modell([]).auftraege[0].positionen[0].florVerlauf, false);
+});
+
+test('Bestellmass fuer den Vermerk: nur aus der tatsaechlichen Auswahl, manuelle Einzel- und Teilbestellungen bleiben einzeln', () => {
+  const stA = stammdatenFuer(STAMM_ABHOLUNG_DU, 'A');
+  const pos = dreiTeppicheModell().auftraege[0].positionen.map(p => ({ ...p, lieferant: 'A' }));
+  const [p1, p2, p3] = pos;
+  // Einzelklick auf 50 x 80, die anderen sind noch offen: 400 x 53 (Rolle quer, laengere Seite), nicht 400 x 323.
+  const einzel = bestellmassFuerAuswahl(p1, stA, pos, { statusAlle: {} });
+  assert.deepEqual(einzel.bestellt, { b: 400, l: 53 });
+  assert.equal(einzel.gemeinsam, undefined);
+  // Teilauswahl aus zwei Teppichen: gemeinsam nur dieser beiden.
+  const zwei = bestellmassFuerAuswahl(p1, stA, pos, { nur: new Set([p1.lineItemId, p2.lineItemId]) });
+  assert.deepEqual(zwei.gruppeIds.sort(), [p1.lineItemId, p2.lineItemId].map(String).sort());
+  // Ganze Auswahl: 400 x 323; spaeterer Klick auf den dritten (ohne Auswahl) uebernimmt die gespeicherte Gruppe.
+  const alle = bestellmassFuerAuswahl(p1, stA, pos, { nur: new Set(pos.map(p => p.lineItemId)) });
+  assert.deepEqual(alle.bestellt, { b: 400, l: 323 });
+  const statusAlle = { [`${p1.orderId}::${p1.lineItemId}`]: { status: 'bestellt', bestellmass: alle } };
+  assert.deepEqual(bestellmassFuerAuswahl(p3, stA, pos, { statusAlle }).bestellt, { b: 400, l: 323 });
+  // Ein Teppich ohne gespeicherte Gruppe, andere schon einzeln bestellt: bleibt einzeln.
+  const einzelBestellt = { [`${p1.orderId}::${p1.lineItemId}`]: { status: 'bestellt', bestellmass: einzel } };
+  assert.equal(bestellmassFuerAuswahl(p3, stA, pos, { statusAlle: einzelBestellt }).gemeinsam, undefined);
+});
+
+test('Gemeinsamer Zuschnitt: einzige zaehlt ueber alle Kettel-Positionen der Bestellung, Gruppe nur mit geklaerter Farbnummer', () => {
+  const stA = stammdatenFuer(STAMM_ABHOLUNG_DU, 'A');
+  const pos = dreiTeppicheModell().auftraege[0].positionen.map(p => ({ ...p, lieferant: 'A' }));
+  // Einzelklick auf eine von drei Kettel-Positionen: nie "einzige" (sonst Fehlalarm der Belegpruefung statt "unklar").
+  assert.equal(bestellmassFuerAuswahl(pos[0], stA, pos, {}).einzige, undefined);
+  // Ganze Gruppe, aber noch eine weitere Kettel-Position in der Bestellung: Gruppe zaehlt als ein Stueck, die andere als zweites.
+  const zweiGruppe = bestellmassFuerAuswahl(pos[0], stA, pos, { nur: new Set([pos[0].lineItemId, pos[1].lineItemId]) });
+  assert.equal(zweiGruppe.einzige, undefined);
+  assert.equal(bestellmassFuerAuswahl(pos[0], stA, pos, { nur: new Set(pos.map(p => p.lineItemId)) }).einzige, true);
+  // Ohne Farbnummer (Farbe ungeklaert) wird nie gebuendelt.
+  const ohneFarbe = pos.map(p => ({ ...p, einkauf: { ...p.einkauf, farbnummer: 'UNGEKLAERT' } }));
+  assert.equal(gemeinsameZuschnitteAusModell(ohneFarbe, stA).size, 0);
+});
+
+test('Gespeicherte Gruppe gilt nur bei Eintraegen mit Status (nach Rueckgaengig nicht mehr)', () => {
+  const stA = stammdatenFuer(STAMM_ABHOLUNG_DU, 'A');
+  const pos = dreiTeppicheModell().auftraege[0].positionen.map(p => ({ ...p, lieferant: 'A' }));
+  const alle = bestellmassFuerAuswahl(pos[0], stA, pos, { nur: new Set(pos.map(p => p.lineItemId)) });
+  const schluessel = p => `${p.orderId}::${p.lineItemId}`;
+  const bestellt = { [schluessel(pos[0])]: { status: 'bestellt', bestellmass: alle } };
+  assert.deepEqual(bestellmassFuerAuswahl(pos[2], stA, pos, { statusAlle: bestellt }).bestellt, { b: 400, l: 323 });
+  const zurueck = { [schluessel(pos[0])]: { status: null, bestellmass: alle } };
+  assert.equal(bestellmassFuerAuswahl(pos[2], stA, pos, { statusAlle: zurueck }).gemeinsam, undefined, 'Rueckgaengig: alte Gruppe zaehlt nicht');
+});
+
+test('Nachricht an Kettler/Abholer: gespeichertes Gruppenmass bleibt, fehlt ein Mitglied (rueckgaengig), steht eine Warnung', () => {
+  const stA = stammdatenFuer(STAMM_ABHOLUNG_DU, 'A');
+  const pos = dreiTeppicheModell().auftraege[0].positionen.map(p => ({ ...p, lieferant: 'A' }));
+  const bm = bestellmassFuerAuswahl(pos[2], stA, pos, { nur: new Set(pos.map(p => p.lineItemId)) });
+  const z0 = { fehler: null, zuschnitt: 'x', fertig: '240 × 320 cm' };
+  const voll = zuschnittAusGruppenmass(z0, bm, () => true);
+  assert.deepEqual([voll.rolleCm, voll.laengeCm], [400, 323]);
+  assert.match(voll.zuschnitt, /Teil des gemeinsamen Stücks 400 × 323 cm \(3 Teppiche/);
+  assert.equal(voll.zuschnitt.includes('ACHTUNG'), false);
+  const fehlt = zuschnittAusGruppenmass(z0, bm, id => String(id) !== String(pos[0].lineItemId));
+  assert.deepEqual([fehlt.rolleCm, fehlt.laengeCm], [400, 323], 'Gruppenmass bleibt, nicht still 400 x 53');
+  assert.match(fehlt.zuschnitt, /ACHTUNG: 1 von 3 Teilen/);
+  // Ohne Gruppe unveraendert.
+  assert.equal(zuschnittAusGruppenmass(z0, { bestellt: { b: 400, l: 53 } }, () => true), z0);
+});
+
+test('postfachDienstleister: nur Domain mit Kennzeichen; Domain allein ist ungueltig und steht in fehler', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lieferanten-dl-'));
+  fs.mkdirSync(path.join(dir, 'lieferanten'), { recursive: true });
+  fs.writeFileSync(stammdatenPfad(dir), JSON.stringify({ version: 1, lieferanten: { A: { postfachDienstleister: [
+    { domain: 'rechnungsportal.example', kennzeichen: ['KD-4711', 'ab', ' Beispielmarke '] },
+    { domain: 'nur-domain.example' },
+  ] } } }));
+  const s = leseStammdaten(stammdatenPfad(dir));
+  assert.deepEqual(s.lieferanten.A.postfachDienstleister, [{ domain: 'rechnungsportal.example', kennzeichen: ['KD-4711', 'Beispielmarke'] }]);
+  assert.ok(s.fehler.some(f => /postfachDienstleister/.test(f)));
 });

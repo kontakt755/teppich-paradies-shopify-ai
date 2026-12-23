@@ -6,6 +6,10 @@
   <key>ProgramArguments</key>
   <array>
     <string>__NODE_PFAD__</string>
+    <string>__REPO_PFAD__/operations/scripts/dienst-status.mjs</string>
+    <string>dienst-sicherung-ausser-haus</string>
+    <string>--</string>
+    <string>__NODE_PFAD__</string>
     <string>__REPO_PFAD__/operations/scripts/sicherung-ausser-haus.mjs</string>
   </array>
   <key>WorkingDirectory</key><string>__REPO_PFAD__</string>

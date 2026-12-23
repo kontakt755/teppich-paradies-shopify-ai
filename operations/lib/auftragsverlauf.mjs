@@ -479,6 +479,10 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
  */
 export function naechsterSchritt(stand, kontext = {}) {
   const basis = naechsterSchrittOhneSperre(stand, kontext);
+  // "Angefragt - noch nicht bestellen" (bestell-warten.mjs): ersetzt den Bestell-Schritt.
+  if (basis?.aktion === 'bestellt' && kontext.auftrag?.wartetAufAntwort) {
+    return { ...basis, text: `NICHT bestellen – wir warten auf Antwort: ${kontext.auftrag.wartetAufAntwort}`, detail: 'Erst freigeben, wenn die Antwort da ist.', rot: true };
+  }
   const k = kontext.kommtNicht;
   // Ein Teil der Muster kommt nicht, der Rest laeuft weiter (Review 06.11.2026): der normale Schritt bleibt -
   // auch ein echter Verzug beim Lieferanten -, dazu der Hinweis, rot. Ersetzt wird er nur, wenn jedes noch

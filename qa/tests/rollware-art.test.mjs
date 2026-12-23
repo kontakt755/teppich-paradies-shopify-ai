@@ -204,6 +204,8 @@ test('parseMass: Ungueltiges liefert einen Fehlercode und nie eine Zahl', () => 
     'abc': 'ungueltig', '3,5,5': 'ungueltig', '1e3': 'ungueltig', '3 5': 'ungueltig',
     '350 mm': 'ungueltig', '3m50': 'ungueltig', '3,5 m cm': 'ungueltig', 'cm': 'ungueltig',
     'Infinity': 'ungueltig', 'NaN': 'ungueltig', '1.000,5': 'ungueltig', '+350': 'ungueltig', ',': 'ungueltig',
+    // Tausenderpunkt im cm-Feld: mehrdeutig, nie still 2 cm
+    '1.500': 'ungueltig', '1.500 cm': 'ungueltig', '12.500 cm': 'ungueltig',
     '-10': 'negativ', '-3,5 m': 'negativ', '−10': 'negativ',
     '99999999999': 'zu_gross', '999999 m': 'zu_gross', ['1'.padEnd(400, '0')]: 'zu_gross'
   };
@@ -250,4 +252,25 @@ test('Mindestlaenge hebt kuerzere Laengen an, statt sie zu sperren', () => {
   assert.deepEqual(A.mitMindestlaenge(50, 0), { cm: 50, angehoben: false });
   assert.deepEqual(A.mitMindestlaenge(0, 800), { cm: 0, angehoben: false });
   assert.deepEqual(A.mitMindestlaenge(null, 800), { cm: 0, angehoben: false });
+});
+
+test('meterHinweis: unter dem Mindestmass ohne Einheit kommt der Meter-Hinweis statt der Gegenprobe (#3014)', () => {
+  assert.equal(A.meterHinweis('2,5', 100), 'Eingabe in cm. Für Meter bitte „2,5 m“ eingeben.');
+  assert.match(A.meterHinweis('3', 100), /„3 m“/);
+  assert.match(A.meterHinweis('50', 100), /„50 m“/);
+  assert.equal(A.meterHinweis('99', 100), 'Eingabe in cm.');
+  // gueltig, leer, nicht lesbar, Einheit getippt: kein Hinweis
+  for (const t of ['100', '350', '', '0', 'abc', '-5', '2,5 m', '50 cm', '0,5m']) {
+    assert.equal(A.meterHinweis(t, 100), '', t);
+  }
+  // dieselbe Regel wie die Raumhilfe: "2,5" sind 3 cm (aufgerundet), nie 250
+  assert.equal(A.parseMass('2,5', 'cm').cm, 3);
+});
+
+test('meterHinweis: Tausenderpunkt "1.500" bekommt keinen falschen Meter-Vorschlag', () => {
+  assert.equal(A.meterHinweis('1.500', 100), '');
+  assert.equal(A.meterHinweis('1.500', 800), '');
+  // in Metern bleibt der Punkt ein Dezimalpunkt
+  assert.equal(cm('3.5 m', 'cm'), 350);
+  assert.equal(cm('1.500', 'm'), 150);
 });

@@ -1,5 +1,5 @@
 /**
- * Karte "WhatsApp-Dolmetscher" auf Insights (nur Inhaber, nur lesend).
+ * Karte "WhatsApp-Dolmetscher" (eigene Seite #/dolmetscher, nur Inhaber, nur lesend).
  *
  * Der Dienst gibt Auftraege der Verkaeufer an den Abholer weiter (Deutsch und Tuerkisch) und uebersetzt
  * dessen Antwort zurueck. Die Karte sagt in drei Zeilen, ob das klappt: laeuft der Dienst, was ging zuletzt
@@ -23,7 +23,7 @@ export function ensureDolmetscher() {
   dolmetscher.laedt = true;
   fetchEinkauf('/api/dolmetscher/stand').then(d => {
     dolmetscher.daten = d; dolmetscher.laedt = false; dolmetscher.geladenAm = Date.now();
-    if (state.route.view === 'insights') render();
+    if (state.route.view === 'dolmetscher') render();
   });
 }
 

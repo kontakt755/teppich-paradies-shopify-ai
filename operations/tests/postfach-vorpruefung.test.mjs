@@ -6,8 +6,8 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { imapText, alleNachrichtenOrdner, suchErgebnis, nachrichtenIds, suchenNurLesend, absenderAus, absenderNurLesend, adressenAusKopf, ImapFehler } from '../lib/imap-lesen.mjs';
 import { suchenLieferbelege, SUCHEN_SERVICE, SUCHE_ENTWUERFE, entscheide, entscheideEntwuerfe, entwuerfeAbfragen, nachErfolg, merkmal, postfachAbfragen, GESEHEN_MAX } from '../lib/postfach-vorpruefung.mjs';
-import { mcpSperren, harmloseAblehnung, imScratchpad, claudeArgumente, liesStatus, auftragPfad } from '../lib/routinen.mjs';
-import { main, ergebnisBelegt } from '../scripts/claude-lauf.mjs';
+import { mcpSperren, harmloseAblehnung, artifactAbfrageImScratchpad, bewerteLauf, imScratchpad, claudeArgumente, liesStatus, auftragPfad } from '../lib/routinen.mjs';
+import { main, ergebnisBelegt, holenOhneKi, meldungHolen } from '../scripts/claude-lauf.mjs';
 
 // Montag 26.10.2026, 10:00 Uhr in Berlin - im Zeitfenster.
 const IM_FENSTER = new Date('2026-10-26T09:00:00Z');
@@ -98,7 +98,7 @@ test('IMAP: abgelehnte Anmeldung -> verstaendlicher Fehler ohne Passwort', async
 test('Suchen wie im Auftrag: 30 Tage ohne letzten Lauf, sonst 3; Domains in Gruppen zu 20; eigene und gesendete Mails raus', () => {
   const domains = Array.from({ length: 23 }, (_, i) => `d${i}.example`);
   const ohne = suchenLieferbelege({ domains, letzterLauf: null });
-  assert.equal(ohne.length, 2 + 2 + 2);
+  assert.equal(ohne.length, 2 + 2 + 2 + 1, 'letzte Suche: GLS-Meldungen');
   // Muster-Absagen (03.12.2026): "nicht verfügbar" und "nicht (mehr) als Muster" fehlten, nur ASCII.
   assert.match(ohne[5], /^in:inbox Muster \(.*"nicht mehr als Muster".*verfuegbar.*\) newer_than:30d -label:"07 AB und Lieferscheine"/);
   assert.doesNotThrow(() => ohne.forEach(q => imapText(q)));
@@ -413,4 +413,71 @@ test('absenderNurLesend: Postfach nicht schreibgeschuetzt geoeffnet -> Abbruch v
   const s = falscherServer({ examineText: 'fertig', suchErgebnisse: [[10]] });
   await assert.rejects(absenderNurLesend({ benutzer: 'a', passwort: 'test-passwort' }, 'x', { verbinden: s.verbinden }), ImapFehler);
   assert.ok(!s.befehle.some(b => b.startsWith('UID ')));
+});
+
+test('Fehlermeldungen: abgelehnte Werkbank-Abfrage im Scratchpad ist harmlos, jede andere Ablehnung bleibt ein Fehler', () => {
+  const lauf = denials => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'übernommen: nichts Neues · Stand geändert: F-005', num_turns: 7, permission_denials: denials });
+  const abf = (aktion, out_dir) => ({ tool_name: 'ArtifactData', tool_input: { action: aktion, collection: 'items', out_dir } });
+  const bewertet = denials => bewerteLauf({ stdout: lauf(denials), exitCode: 0 });
+  const b = bewertet([abf('query', `${SP}/werkbank-20261215121524`)]);
+  assert.equal(b.art, 'abgelehnt');
+  assert.deepEqual(b.abgelehnt[0], { werkzeug: 'ArtifactData', pfad: null, aktion: 'query', ordner: `${SP}/werkbank-20261215121524` });
+  const harmlos = x => harmloseAblehnung(x, true, artifactAbfrageImScratchpad);
+  assert.equal(harmlos(b).ok, true);
+  assert.equal(harmloseAblehnung(b, false, artifactAbfrageImScratchpad).ok, false, 'ohne belegten Stand bleibt es ein Fehler');
+  assert.equal(harmlos(bewertet([abf('query', '/Users/x/Library/werkbank')])).ok, false, 'anderer Ordner');
+  assert.equal(harmlos(bewertet([abf('query', null)])).ok, false, 'ohne out_dir');
+  assert.equal(harmlos(bewertet([abf('batch', `${SP}/w`)])).ok, false, 'Schreiben bleibt ein Fehler');
+  assert.equal(harmlos(bewertet([abf('set', `${SP}/w`)])).ok, false);
+  assert.equal(harmlos(bewertet([abf('query', `${SP}/w`), { tool_name: 'Bash', tool_input: { command: 'ls' } }])).ok, false, 'zusätzliches Bash bleibt ein Fehler');
+});
+
+test('Dienst: ohne KI geholt -> Claude startet nicht, Status ok mit Zahlen; geht es nicht, Claude wie bisher', async () => {
+  const { privat, env } = umgebung();
+  let starts = 0;
+  const holte = [];
+  const deps = {
+    env, jetzt: IM_FENSTER, aus: () => {}, melde: () => {}, nachziehenAktiv: () => false, mcpSperren: async () => [],
+    postfachAbfragen: async () => ({ fehler: 'nicht gebraucht' }),
+    starte: async () => { starts += 1; return antwort('nichts Neues'); },
+    holen: async (teil) => {
+      holte.push(teil);
+      return { ok: true, ergebnis: teil === 'lieferbelege' ? { gelesen: 5, neu: 3, arten: { ab: 2, lieferschein: 1 }, uebersprungen: 2 } : { gelesen: 0 } };
+    },
+  };
+  assert.equal(await main(['postfach'], deps), 0);
+  assert.deepEqual(holte, ['lieferbelege', 'serviceanfragen']);
+  assert.equal(starts, 0, 'Claude startet nicht');
+  const s = liesStatus(privat, 'lieferbelege');
+  assert.equal(s.ok, true);
+  assert.equal(s.meldung, 'neu 3 (AB 2, Lieferschein 1) · übersprungen 2 (ohne KI)');
+  assert.equal(s.letzterClaudeOk, true);
+  assert.equal(s.letzterClaudeTag, '2026-10-26', 'der Tageslauf mit Claude entfaellt');
+  assert.equal(liesStatus(privat, 'serviceanfragen').meldung, 'nichts Neues (ohne KI)');
+
+  // Geht das Holen nicht, laeuft der alte Weg mit Claude.
+  assert.equal(await main(['postfach'], { ...deps, holen: async () => ({ ok: false, grund: 'IMAP: ECONNREFUSED' }), jetzt: new Date('2026-10-27T09:00:00Z') }), 0);
+  assert.equal(starts, 2);
+
+  // Abgeschaltet: holen wird nicht einmal gefragt.
+  let gefragt = 0;
+  assert.equal(await main(['postfach'], { ...deps, env: { ...env, TP_POSTFACH_OHNE_KI: 'aus' }, holen: async () => { gefragt += 1; return { ok: true, ergebnis: {} }; }, jetzt: new Date('2026-10-28T09:00:00Z') }), 0);
+  assert.equal(gefragt, 0);
+});
+
+test('holenOhneKi: ohne Postfach-Zugang oder ohne Skript kein Start, nie ein Fehler', async () => {
+  const { privat } = umgebung();
+  assert.deepEqual(await holenOhneKi('lieferbelege', { privat, dienst: privat }), { ok: false, grund: 'kein Postfach-Zugang' });
+  assert.equal((await holenOhneKi('unbekannt', { privat, dienst: privat })).ok, false);
+  fs.mkdirSync(path.join(privat, 'nachfassen'), { recursive: true });
+  fs.writeFileSync(path.join(privat, 'nachfassen', 'postfach.json'), JSON.stringify({ benutzer: 'a@b.example', passwort: 'x' }), { mode: 0o600 });
+  const r = await holenOhneKi('lieferbelege', { privat, dienst: privat });
+  assert.equal(r.ok, false);
+  assert.match(r.grund, /Postfach-Zugang|fehlt im Dienst-Checkout/);
+});
+
+test('meldungHolen: nur Zahlen, wie die Statuszeile des Claude-Laufs', () => {
+  assert.equal(meldungHolen('lieferbelege', { gelesen: 0 }), 'nichts Neues (ohne KI)');
+  assert.equal(meldungHolen('lieferbelege', { gelesen: 9, neu: 4, arten: { rechnung: 3, avis: 1 }, uebersprungen: 5, unvollstaendig: true }), 'neu 4 (Rechnung 3, Avis 1) · übersprungen 5 · Rest beim nächsten Lauf (ohne KI)');
+  assert.equal(meldungHolen('serviceanfragen', { gelesen: 2, angelegt: 1, rueckrufe: 0, uebersprungen: 1 }), 'angelegt 1 · Rückrufe 0 · übersprungen 1 (ohne KI)');
 });

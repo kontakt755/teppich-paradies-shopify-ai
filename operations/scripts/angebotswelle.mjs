@@ -39,7 +39,16 @@ export function ladeExport(text, produkteText) {
   const zeilen = zeilenAus(text);
   const extra = produkteText ? zeilenAus(produkteText) : [];
   const produkte = new Map([...zeilen, ...extra].filter((z) => z.id?.includes('/Product/') && !z.__parentId).map((p) => [p.id, p]));
-  return zeilen.filter((z) => z.id?.includes('/ProductVariant/')).map((v) => {
+  // Je Variante genau eine Zeile: ein seitenweiser Export kann eine Variante doppelt enthalten.
+  // Gleiche Preise -> Doppel verwerfen; abweichende Preise -> Abbruch statt still die erste Zeile.
+  const preise = (v) => [v.price, v.compareAtPrice].map((x) => (x == null || x === '' ? null : cent(x))).join(';');
+  const gesehen = new Map();
+  const varianten = zeilen.filter((z) => z.id?.includes('/ProductVariant/')).filter((v) => {
+    if (!gesehen.has(v.id)) { gesehen.set(v.id, preise(v)); return true; }
+    if (gesehen.get(v.id) !== preise(v)) throw new Error(`Variante ${v.id} doppelt im Export mit abweichenden Preisen - Export neu ziehen`);
+    return false;
+  });
+  return varianten.map((v) => {
     const id = v.product?.id || v.__parentId;
     // Produktzeile bzw. --produkte geht vor dem eingebetteten Teilprodukt (dort fehlen oft Metafelder).
     const p = { ...v.product, ...produkte.get(id) };

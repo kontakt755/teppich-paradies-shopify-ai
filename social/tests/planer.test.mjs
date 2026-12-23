@@ -15,7 +15,9 @@ test('Kalenderwoche nach ISO', () => {
 test('Termine liegen auf dem Raster und nie in der Vergangenheit', () => {
   const t = termine(RASTER.beitrag, JETZT, { tage: 7 });
   assert.ok(t.every(x => x.zeit > JETZT));
-  assert.equal(t[0].zeit.getDay(), 3, 'naechster Termin ist noch heute, Mittwoch (ein Beitrag je Werktag)');
+  assert.equal(t[0].zeit.getDay(), 4, 'Beitragstage sind Dienstag, Donnerstag und Samstag');
+  assert.equal(t.length, 3, 'drei Beitraege je Woche (22.12.2026)');
+  assert.equal(termine(RASTER.story, JETZT, { tage: 6 }).length, 4, 'fuenf Storys je Woche - die von heute, 12 Uhr, ist vorbei');
   assert.equal(t[0].zeit.getHours(), 18);
 });
 
@@ -28,9 +30,9 @@ test('Frisches von der Baustelle zuerst, nie zweimal dasselbe Thema hintereinand
 });
 
 test('Ein Tag, ein Beitrag - belegte Tage und die Wochengrenze werden geachtet', () => {
-  const mittwoch = new Date(2026, 8, 30, 18, 0).toISOString();
-  const plan = plane({ offen: [b(1, 'kundenprojekt')], belegt: [{ geplantAm: mittwoch, typ: 'produkt_neu', format: 'feed' }], jetzt: JETZT });
-  assert.equal(plan.get(1).getDay(), 4, 'Mittwoch ist belegt, also Donnerstag');
+  const donnerstag = new Date(2026, 9, 1, 18, 0).toISOString();
+  const plan = plane({ offen: [b(1, 'kundenprojekt')], belegt: [{ geplantAm: donnerstag, typ: 'produkt_neu', format: 'feed' }], jetzt: JETZT });
+  assert.equal(plan.get(1).getDay(), 6, 'Donnerstag ist belegt, also Samstag');
   const voll = plane({ offen: Array.from({ length: 12 }, (_, i) => b(i + 1, i % 2 ? 'kundenprojekt' : 'raumidee')), jetzt: JETZT });
   const jeWoche = {};
   for (const [, zeit] of voll) jeWoche[woche(zeit)] = (jeWoche[woche(zeit)] ?? 0) + 1;
@@ -46,10 +48,49 @@ test('Hoechstens ein Angebot je Woche', () => {
 
 test('Storys bekommen eigene, haeufigere Termine', () => {
   const plan = plane({ offen: [b(1, 'kundenprojekt', { format: 'story' }), b(2, 'kundenprojekt', { format: 'story' }), b(3, 'kundenprojekt')], jetzt: JETZT });
-  // Zwei Story-Termine am Tag: heute 17:30, morgen 12:00
-  assert.equal(plan.get(1).getHours(), 17);
-  assert.equal(plan.get(2).getHours(), 12);
+  // Ein Story-Termin je Werktag, mittags: morgen und uebermorgen
+  assert.deepEqual([1, 2].map(id => [plan.get(id).getDay(), plan.get(id).getHours()]), [[4, 12], [5, 12]]);
   assert.equal(plan.get(3).getHours(), 18);
+});
+
+test('Storys wechseln das Thema, solange es Auswahl gibt', () => {
+  const s = (id, typ, punkte) => b(id, typ, { format: 'story', punkte, quelle: 'shopify' });
+  const plan = plane({ offen: [s(1, 'raumidee', 90), s(2, 'produkt_woche', 80), s(3, 'referenz', 10), s(4, 'tipp', 5)], jetzt: JETZT });
+  assert.deepEqual([...plan].sort((x, y) => x[1] - y[1]).map(([id]) => id), [1, 3, 2, 4]);
+});
+
+test('Fuenf Storys je Woche: noch geplante Abendtermine des alten Rasters zaehlen mit', () => {
+  const abend = tag => ({ geplantAm: new Date(2026, 9, tag, 17, 30).toISOString(), typ: 'raumidee', format: 'story' });
+  const plan = plane({ offen: Array.from({ length: 6 }, (_, i) => b(i + 1, 'kundenprojekt', { format: 'story' })), belegt: [5, 6, 7].map(abend), jetzt: JETZT });
+  assert.equal([...plan.values()].filter(z => woche(z) === '2026-W41').length, RASTER.story.length - 3);
+});
+
+test('Auch vor einer schon geplanten Produkt-Story kommt etwas anderes', () => {
+  const s = (id, typ, punkte) => b(id, typ, { format: 'story', punkte, quelle: 'shopify' });
+  const plan = plane({ offen: [s(1, 'raumidee', 90), s(2, 'referenz', 10)], belegt: [{ geplantAm: new Date(2026, 9, 2, 12).toISOString(), typ: 'produkt_woche', format: 'story' }], jetzt: JETZT });
+  assert.equal(plan.get(2).getDate(), 1, 'Donnerstag: Referenz vor dem Produkt am Freitag');
+});
+
+test('Wochengrenzen: ein Raumpreis, ein Produkt-Reel, eine Frage - Story zum selben Inhalt zaehlt nicht doppelt', () => {
+  const raum = (id, inhalt, format) => b(id, 'raumpreis', { inhalt, format, quelle: 'shopify' });
+  const plan = plane({ offen: [raum(1, 10, 'feed'), raum(2, 10, 'story'), raum(3, 11, 'story'), b(4, 'raumidee', { inhalt: 12, format: 'story', vorlage: 'frage' }), b(5, 'raumidee', { inhalt: 13, format: 'story', vorlage: 'frage' })], jetzt: JETZT });
+  assert.equal(woche(plan.get(1)), woche(plan.get(2)), 'Beitrag und Story zum selben Raum duerfen in eine Woche');
+  assert.notEqual(woche(plan.get(3)), woche(plan.get(1)));
+  assert.notEqual(woche(plan.get(4)), woche(plan.get(5)));
+  const reel = (id) => b(id, 'produkt_reel', { inhalt: id, format: 'reel' });
+  const reels = plane({ offen: [reel(1), reel(2)], belegt: [{ geplantAm: new Date(2026, 8, 29, 18).toISOString(), typ: 'produkt_reel', format: 'reel', inhalt: 9 }], jetzt: JETZT });
+  assert.deepEqual([1, 2].map(id => woche(reels.get(id))), ['2026-W41', '2026-W42'], 'diese Woche ist das Produkt-Reel schon erschienen');
+});
+
+test('Reels gehen vor: sie erreichen Leute, die uns noch nicht folgen', () => {
+  const plan = plane({ offen: [b(1, 'raumidee', { punkte: 60 }), b(2, 'produkt_reel', { punkte: 50, format: 'reel' })], jetzt: JETZT });
+  assert.ok(plan.get(2) < plan.get(1));
+});
+
+test('Dasselbe Zimmer mit anderem Boden kommt fruehestens nach vier Wochen wieder', () => {
+  const szene = 'szene:0123456789abcdef0123456789abcdef'; const fast = 'szene:0123456789abcdef0123456789abcde0';
+  const plan = plane({ offen: [b(1, 'raumidee', { inhalt: 1, bilder: ['b.jpg', fast] })], belegt: [{ geplantAm: new Date(2026, 8, 24, 18).toISOString(), typ: 'raumidee', format: 'feed', inhalt: 2, bilder: ['a.jpg', szene] }], jetzt: JETZT });
+  assert.ok(plan.get(1) >= new Date(2026, 9, 22, 18), `geplant fuer ${plan.get(1)}`);
 });
 
 test('Der Lernstand verschiebt die Reihenfolge nur begrenzt', () => {

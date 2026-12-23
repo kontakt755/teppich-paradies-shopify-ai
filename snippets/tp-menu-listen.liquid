@@ -1,0 +1,83 @@
+{%- doc -%}
+  Desktop-Megamenue fuer Bereiche, deren Unterpunkte selbst Unterpunkte haben UND
+  Filterspalten tragen (Teppiche; Benutzer 2026-12-22, Vorbild Fachhandel: vom Menue
+  direkt in die gefilterte Liste).
+
+  Oben: der erste Unterpunkt mit eigenen Unterpunkten (Teppich nach Mass) als Liste,
+  daneben die Filterspalten (snippets/tp-menu-gruppen). Unten "Weitere": alle uebrigen
+  Unterpunkte mit ihren Links in je einer Zeile - kein Link des Menues geht verloren.
+  Steht ein Unterpunkt schon als Filter in einer Spalte (Hochflor), entfaellt er links.
+
+  @param {object} parent_link - Menuepunkt der ersten Ebene
+{%- enddoc -%}
+
+{%- liquid
+  assign ml_haupt = blank
+  assign ml_gruppen = 0
+  assign ml_filter = '|'
+  for c in parent_link.links
+    if c.links == blank
+      continue
+    endif
+    if c.url == '#'
+      assign ml_gruppen = ml_gruppen | plus: 1
+      for l in c.links
+        assign ml_filter = ml_filter | append: l.url | append: '|'
+      endfor
+    elsif ml_haupt == blank
+      assign ml_haupt = c
+    endif
+  endfor
+  assign ml_alle = 0
+  if ml_haupt.type == 'collection_link'
+    assign ml_alle = ml_haupt.object.all_products_count
+  endif
+-%}
+
+<div class="tp-ml" data-testid="tp-menu-listen">
+  <div class="tp-ml__oben" style="--tp-ml-gruppen: {{ ml_gruppen }};">
+    <div class="tp-ms-gruppe tp-ml__haupt">
+      <p class="tp-nav-group" id="tp-ml-haupt">{{ ml_haupt.title | escape }}</p>
+      <ul class="tp-nav-links list-unstyled" role="list" aria-labelledby="tp-ml-haupt">
+        <li>
+          <a class="tp-nav-link tp-ml__alle" href="{{ ml_haupt.url }}">
+            <span class="tp-nav-link__text">Alle ansehen</span>
+            {%- if ml_alle > 0 -%}
+              <span class="tp-nav-link__count">{{ ml_alle }}<span class="visually-hidden"> Produkte</span></span>
+            {%- endif -%}
+          </a>
+        </li>
+        {%- for l in ml_haupt.links -%}
+          {%- capture ml_url -%}|{{ l.url }}|{%- endcapture -%}
+          {%- if ml_filter contains ml_url -%}{%- continue -%}{%- endif -%}
+          <li>
+            <a class="tp-nav-link" href="{{ l.url }}"><span class="tp-nav-link__text">{%- render 'tp-menu-label', link: l -%}</span></a>
+          </li>
+        {%- endfor -%}
+      </ul>
+    </div>
+    {%- render 'tp-menu-gruppen', parent_link: parent_link -%}
+  </div>
+  <div class="tp-ml__weitere">
+    <p class="tp-nav-group">Weitere {{ parent_link.title | escape }}</p>
+    <ul class="tp-ml__zeilen list-unstyled" role="list">
+      {%- for c in parent_link.links -%}
+        {%- if c.url == '#' or c.url == ml_haupt.url -%}{%- continue -%}{%- endif -%}
+        {%- capture tp_mls -%}{%- render 'tp-menu-link-sichtbar', link: c -%}{%- endcapture -%}
+        {%- if tp_mls contains 'nein' -%}{%- continue -%}{%- endif -%}
+        <li class="tp-ml__zeile">
+          <a class="tp-nav-link tp-ml__alle" href="{{ c.url }}"><span class="tp-nav-link__text">{%- render 'tp-menu-label', link: c -%}</span></a>
+          {%- if c.links != blank -%}
+            <ul class="tp-ml__unter list-unstyled" role="list" aria-label="{{ c.title | escape }}">
+              {%- for l in c.links -%}
+                <li>
+                  <a class="tp-nav-link" href="{{ l.url }}"><span class="tp-nav-link__text">{%- render 'tp-menu-label', link: l -%}</span></a>
+                </li>
+              {%- endfor -%}
+            </ul>
+          {%- endif -%}
+        </li>
+      {%- endfor -%}
+    </ul>
+  </div>
+</div>

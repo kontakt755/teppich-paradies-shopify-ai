@@ -99,9 +99,22 @@ const MUSTER = {
   // Reine Gutschrift/Kreditnote: kein Lieferbeleg. Steht daneben "Rechnung" oder "Faktura" ("Rechnung/Kreditnote"), ist es der Rechnungskopf.
   gutschrift: /gutschrift|kreditnote|credit ?note|creditnota/,
   rechnungsWort: /rechnung|faktura|invoice|factuur/,
+  // Gutschrift im Kopf, auch mit Bezug auf eine Rechnung ("Gutschrift zur Rechnung 4711"); echte Doppelkoepfe nicht.
+  gutschriftStark: /gutschrift|kreditnote|credit ?note|creditnota|rechnungskorrektur|stornorechnung/,
+  doppelkopf: /(rechnung|faktura|invoice|factuur)\s*[\/+&]\s*(gutschrift|kreditnote|credit ?note|creditnota)|(gutschrift|kreditnote|credit ?note|creditnota)\s*[\/+&]\s*(rechnung|faktura|invoice|factuur)|(?<!\bzur? (?:der |ihrer |unserer )?)(?<![a-z])(rechnung|faktura)(?![a-z])[^\n]{0,30}\s(und|mit)\s+(gutschrift|kreditnote)/,
   ab: /auftragsbest|auftr\.?\s*-?\s*best|order ?confirmation|orderbevestiging|bestellbest|bestaetigung|\bab\b|\bauftrag[_ ]?\d|confirmation de commande/,
   angebot: /\bangebot|offerte|quotation/,
 };
+
+/**
+ * Gutschrift laut Kopf? Betreff und Anhaenge werden einzeln gelesen: nennt der Betreff die Gutschrift, ist es eine.
+ * Steht sie nur an einem Anhang, bleibt die Mail eine Rechnung, wenn ein anderer Anhang eine reine Rechnung ist.
+ */
+function istGutschrift(betreff, anhaenge) {
+  const gut = t => MUSTER.gutschriftStark.test(t) && !MUSTER.doppelkopf.test(t);
+  if (gut(betreff)) return true;
+  return anhaenge.some(gut) && !anhaenge.some(a => MUSTER.rechnungsWort.test(a) && !MUSTER.gutschriftStark.test(a));
+}
 
 /**
  * Welche Art Beleg ist die Mail?
@@ -120,7 +133,7 @@ export function klassifiziere(mail, { eigeneDomain = 'teppich-paradies.net' } = 
   if (MUSTER.storno.test(kopf) || MUSTER.storno.test(text)) return { art: 'storno', grund: 'Storno oder nicht lieferbar' };
   if (MUSTER.lieferschein.test(kopf)) return { art: 'lieferschein', grund: 'Lieferschein im Betreff/Anhang' };
   if (MUSTER.avis.test(kopf)) return { art: 'avis', grund: 'Liefertermin angekündigt' };
-  if (MUSTER.gutschrift.test(kopf) && !MUSTER.rechnungsWort.test(kopf)) return { art: 'beleg', grund: 'Gutschrift/Kreditnote, keine Rechnung' };
+  if (istGutschrift(betreff, (mail?.anhaenge || []).map(a => normalisiere(a)))) return { art: 'beleg', grund: 'Gutschrift/Kreditnote, keine Rechnung' };
   if (MUSTER.rechnung.test(kopf)) return { art: 'rechnung', grund: 'Rechnung' };
   if (MUSTER.ab.test(kopf)) return { art: 'ab', grund: 'Auftragsbestätigung' };
   if (MUSTER.angebot.test(kopf)) return { art: 'ignorieren', grund: 'Angebot, kein Beleg' };
@@ -231,6 +244,52 @@ export function referenzen(mail) {
   return { betreffNummern, textNummern, anhangNummern: anhangNummern(mail?.anhaenge), belegnummer, kommission, woerter };
 }
 
+/**
+ * Dienstleister, die Rechnungen im Namen vieler Firmen verschicken (Rechnungsportal, Mailversand): Die Absenderdomain
+ * allein sagt nichts ueber den Lieferanten. Eine Mail gehoert nur dann zu einem Lieferanten, wenn Absenderdomain UND
+ * eines seiner Kennzeichen (Kundennummer, Markenname) in Betreff, Anhang oder neuem Mailtext stehen. Die Regeln stehen
+ * privat in den Stammdaten (`postfachDienstleister`), nie die Domain allein.
+ * @returns {{domain: string, lieferant: string, kennzeichen: string[]}[]}
+ */
+export function dienstleisterRegeln(stammdaten) {
+  const regeln = [];
+  for (const [id, l] of Object.entries(stammdaten?.lieferanten || {})) {
+    for (const r of l?.postfachDienstleister || []) {
+      const domain = String(r?.domain || '').toLowerCase();
+      const kennzeichen = (Array.isArray(r?.kennzeichen) ? r.kennzeichen : []).map(k => String(k ?? '').trim()).filter(k => k.length >= 3);
+      if (domain && !FREEMAIL.includes(domain) && kennzeichen.length) regeln.push({ domain, lieferant: id, kennzeichen });
+    }
+  }
+  return regeln;
+}
+
+const domainGleich = (domain, d) => Boolean(domain) && (domain === d || domain.endsWith(`.${d}`));
+
+/** Ist der Absender ein solcher Dienstleister (egal, fuer wen er gerade schreibt)? */
+export function istDienstleisterDomain(domain, regeln = []) {
+  return regeln.some(r => domainGleich(domain, r.domain));
+}
+
+/**
+ * Die Regel, nach der die Mail zu einem Lieferanten gehoert: Absenderdomain des Dienstleisters UND ein Kennzeichen als
+ * ganzes Wort in Betreff, Anhangsnamen oder neuem Mailtext. Sonst null - die Mail eines Dienstleisters gilt dann fuer
+ * keinen unserer Lieferanten.
+ */
+export function dienstleisterRegel(mail, regeln = []) {
+  const domain = domainVon(mail?.von);
+  const heu = normalisiere(`${mail?.betreff ?? ''}\n${(mail?.anhaenge || []).join(' ')}\n${aktuellerTeil(mail?.text).slice(0, 2500)}`);
+  return regeln.find(r => domainGleich(domain, r.domain)
+    && r.kennzeichen.some(k => new RegExp(`(?<![a-z0-9])${normalisiere(k).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9])`).test(heu))) || null;
+}
+
+/** Lieferant eines gespeicherten Belegs: die beim Uebernehmen gepruefte Kennzeichnung, sonst die Absenderdomain. */
+export function lieferantZumBeleg(beleg, { stammdaten = null, absender = {} } = {}) {
+  const domain = beleg?.domain || domainVon(beleg?.von);
+  // Ein Dienstleister-Absender ist nie allein ein Lieferant (auch nicht ueber eine Absender-Entscheidung).
+  if (istDienstleisterDomain(domain, dienstleisterRegeln(stammdaten))) return beleg?.dienstleisterLieferant || null;
+  return lieferantZurDomain(domain, { stammdaten, absender });
+}
+
 /** Lieferant zur Absenderdomain: aus den Stammdaten (postfachDomains, sonst Domains der Bestelladressen) oder einer Entscheidung. */
 export function lieferantZurDomain(domain, { stammdaten = null, absender = {} } = {}) {
   if (!domain || FREEMAIL.includes(domain)) return null;
@@ -244,15 +303,29 @@ export function lieferantZurDomain(domain, { stammdaten = null, absender = {} } 
 }
 
 /**
+ * Bestellte Menge in den Einheiten der Belege (Teilmengen-Pruefung in belegvermerke.mjs): m2 aus der Massrechnung,
+ * lfm aus der Einkaufsmenge der Rollenware, Stueck aus der Einkaufsmenge in Stueck (Massteppich: 1 Stueck, nicht die
+ * 0,01-m2-Schritte) oder bei Ware ohne Massrechnung aus der Shopify-Menge. null = nicht belegt, dann wird nicht verglichen.
+ */
+function sollMengen(p) {
+  const n = typeof p.mengeBestellt === 'number' ? p.mengeBestellt : null;
+  const e = p.masspruefung?.einheit;
+  const lfm = p.bestellmenge?.einheit === 'lfm' && typeof p.bestellmenge.menge === 'number' ? p.bestellmenge.menge : null;
+  const stueck = /^(stueck|stk|st)$/i.test(String(p.bestellmenge?.einheit || '')) && typeof p.bestellmenge.menge === 'number' ? p.bestellmenge.menge : !e ? n : null;
+  return { m2: n === null ? null : e === '× 0,01 m²' ? n / 100 : e === 'm²' ? n : null, lfm, stueck };
+}
+
+/**
  * Bestellungen in der Form, die die Zuordnung braucht - aus den Zeilen von /api/kunden/bestellungen
  * (bzw. bestellliste() im Server) und dem Auftragsfluss. Testbestellungen und Stornierte zaehlen nicht.
  */
 export function kandidatenAus(bestellzeilen = [], statusAlle = {}) {
   return (bestellzeilen || []).filter(z => z?.auftrag && !z.testbestellung && !z.storniert).map(z => {
     const positionen = (z.auftrag.positionen || []).filter(p => p.lineItemId).map(p => ({
-      lineItemId: p.lineItemId, lieferant: p.lieferant || null, istMuster: !!p.istMuster, titel: p.titel || null,
+      lineItemId: p.lineItemId, positionNr: Number.isInteger(p.positionNr) ? p.positionNr : null, lieferant: p.lieferant || null, istMuster: !!p.istMuster, titel: p.titel || null,
       // Fuer den Preisvergleich mit AB und Rechnung (einkauf-ueber-verkauf.mjs): netto nach Rabatten, ganze Zeile.
       sku: p.sku || null, nettoGesamt: typeof p.nettoGesamt === 'number' ? p.nettoGesamt : null, mengeBestellt: typeof p.mengeBestellt === 'number' ? p.mengeBestellt : null,
+      soll: sollMengen(p),
       // Eigenleistung (Kettelservice, Fertigungspauschale): nichts beim Lieferanten zu bestellen.
       eigenleistung: !!p.eigenleistung,
       // Fuer den Lieferweg (lib/lieferweg.mjs): geht die Ware zum Kunden, zum Kettler oder zu uns? (lib/belegvermerke.mjs)
@@ -278,7 +351,7 @@ export function kandidatenAus(bestellzeilen = [], statusAlle = {}) {
 
 function nameTrifft(k, woerter) {
   if (!k.kundenname || !woerter.length) return false;
-  const teile = woerterVon(k.kundenname);
+  const teile = namensTeile(k.kundenname);
   const nachname = teile.at(-1);
   if (!nachname || nachname.length < 4 || MEHRDEUTIG.has(nachname)) {
     // Mehrdeutiger Nachname: nur mit Vorname zusammen.
@@ -287,10 +360,33 @@ function nameTrifft(k, woerter) {
   return woerter.includes(nachname);
 }
 
-/** Gruppen einer Nummer: Buchstaben gross, Ziffern ohne fuehrende Nullen. "KD050/0212" -> KD, 50, 212. */
-function nummernGruppen(nr) {
-  return (ohneUmlaute(nr).toUpperCase().match(/[A-Z]+|\d+/g) || []).map(g => (/^\d/.test(g) ? g.replace(/^0+/, '') || '0' : g));
+/**
+ * Merker fuer reine Funktionen von Text nach Wert. Die Zuordnung vergleicht jeden Beleg mit jeder Bestellung:
+ * dieselben Datumsangaben, Nummern und Namen wurden dabei hunderttausendfach neu zerlegt (22.12.2026: rund
+ * 0,85 s Rechenzeit je Lauf, mehrmals je Minute, auf dem Hauptthread des Dienstes). Begrenzt, damit er in
+ * einem lange laufenden Dienst nicht waechst. Das Ergebnis wird geteilt: Aufrufer lesen es nur.
+ */
+function gemerkt(fn, max = 5000) {
+  const speicher = new Map();
+  return (text) => {
+    if (typeof text !== 'string') return fn(text);
+    let wert = speicher.get(text);
+    if (wert === undefined && !speicher.has(text)) {
+      if (speicher.size >= max) speicher.clear();
+      wert = fn(text);
+      speicher.set(text, wert);
+    }
+    return wert;
+  };
 }
+
+/** Zeitpunkt einer Datumsangabe wie Date.parse, je Text nur einmal gerechnet. */
+const zeitVon = gemerkt(text => Date.parse(text));
+/** woerterVon je Kundenname nur einmal (nameTrifft liest die Liste nur). */
+const namensTeile = gemerkt(text => woerterVon(text));
+
+/** Gruppen einer Nummer: Buchstaben gross, Ziffern ohne fuehrende Nullen. "KD050/0212" -> KD, 50, 212. */
+const nummernGruppen = gemerkt(nr => (ohneUmlaute(nr).toUpperCase().match(/[A-Z]+|\d+/g) || []).map(g => (/^\d/.test(g) ? g.replace(/^0+/, '') || '0' : g)));
 
 /**
  * Vorgangsnummer zum Vergleichen. "KD050/0212" und "KD050_212" (AB und Lieferschein desselben
@@ -330,10 +426,10 @@ export function nummerNotiert(notiert, belegnummer) {
  * @returns {{stufe: 'sicher'|'vorschlag'|'keine', orderIds: string[], grund: string}}
  */
 export function ordneZu(beleg, kandidaten = [], { abgelehnt = [] } = {}) {
-  const belegZeit = Date.parse(beleg?.datum);
+  const belegZeit = zeitVon(beleg?.datum);
   const pool = (kandidaten || []).filter(k => {
     if (abgelehnt.includes(k.orderId)) return false;
-    const t = Date.parse(k.datum);
+    const t = zeitVon(k.datum);
     // Ein Beleg kommt nach der Bestellung - hoechstens vier Monate spaeter.
     return !Number.isFinite(belegZeit) || !Number.isFinite(t) || (t <= belegZeit + 2 * TAG_MS && t >= belegZeit - 120 * TAG_MS);
   });
@@ -420,7 +516,16 @@ export function ordneAlleZu(belege = [], kandidaten = [], { absender = {} } = {}
   const mit = belege.map(b => ({ ...b, zuordnung: zuordnungMitEntscheidung(b, kandidaten, { absender }) }));
   const fest = mit.filter(b => ['sicher', 'bestaetigt'].includes(b.zuordnung.stufe));
   const nameVon = new Map(kandidaten.map(k => [k.orderId, k.orderName]));
-  const nah = (a, b) => !Number.isFinite(Date.parse(a.datum)) || !Number.isFinite(Date.parse(b.datum)) || Math.abs(Date.parse(a.datum) - Date.parse(b.datum)) <= 120 * TAG_MS;
+  const nah = (a, b) => { const ta = zeitVon(a.datum); const tb = zeitVon(b.datum); return !Number.isFinite(ta) || !Number.isFinite(tb) || Math.abs(ta - tb) <= 120 * TAG_MS; };
+  // Die festen Belege einmal nach Vorgangsnummer und Mailverlauf ablegen (Reihenfolge wie in `fest`): vorher lief
+  // fuer jeden offenen Beleg die ganze Liste durch und zerlegte Datum, Absender und Nummer jedes Mal neu.
+  const ablegen = (schluesselVon) => {
+    const nach = new Map();
+    for (const s of fest) { const k = schluesselVon(s); if (k === null || k === undefined || k === '') continue; if (!nach.has(k)) nach.set(k, []); nach.get(k).push(s); }
+    return nach;
+  };
+  const festNachVorgang = ablegen(s => nummernSchluessel(s.refs?.belegnummer));
+  const festNachVerlauf = ablegen(s => s.threadId);
   // Alle Anker muessen auf dieselben Bestellungen zeigen - sonst ist es kein eindeutiger Vorgang.
   const einig = (anker) => {
     const ziele = [...new Set(anker.map(a => [...a.zuordnung.orderIds].sort().join(',')))];
@@ -437,11 +542,11 @@ export function ordneAlleZu(belege = [], kandidaten = [], { absender = {} } = {}
     const passt = s => s.id !== b.id && nah(s, b) && !s.zuordnung.orderIds.some(id => abgelehnt.includes(id))
       && (!eigene.length || gleich(s));
     const schluessel = nummernSchluessel(b.refs?.belegnummer);
-    const vorgaenge = schluessel ? fest.filter(s => passt(s) && gleicherAbsender(s, b) && nummernSchluessel(s.refs?.belegnummer) === schluessel) : [];
+    const vorgaenge = schluessel ? (festNachVorgang.get(schluessel) || []).filter(s => passt(s) && gleicherAbsender(s, b)) : [];
     const vorgang = vorgaenge.length ? einig(vorgaenge) : null;
     if (vorgang) return { ...b, zuordnung: { stufe: 'sicher', orderIds: vorgang.zuordnung.orderIds, grund: `gleicher Vorgang wie ${belegMarke(vorgang)}` } };
     if (b.zuordnung.stufe !== 'keine' || vorgaenge.length) return b;
-    const verlauf = b.threadId ? einig(fest.filter(s => passt(s) && s.threadId === b.threadId).concat([]).filter(Boolean)) : null;
+    const verlauf = b.threadId ? einig((festNachVerlauf.get(b.threadId) || []).filter(passt)) : null;
     if (verlauf) return { ...b, zuordnung: { stufe: 'vorschlag', orderIds: verlauf.zuordnung.orderIds, grund: `im selben Mailverlauf wie ${belegMarke(verlauf)}` } };
     return b;
   });

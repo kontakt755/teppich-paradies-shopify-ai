@@ -31,6 +31,7 @@
     "A": {
       "anzeigename": "Lieferant A",
       "kundennummer": "K-000001",
+      "postfachDienstleister": [{ "domain": "rechnungsportal.example", "kennzeichen": ["K-000001"] }],
       "ware": {
         "weg": "portal",
         "portalUrl": "https://lieferant-a.example/haendler",

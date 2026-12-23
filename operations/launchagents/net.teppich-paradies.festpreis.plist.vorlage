@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>net.teppich-paradies.festpreis</string>
+
+  <!-- Festpreis-Zeile Teppich nach Mass (apps/tp-festpreis, operations/scripts/festpreis-neusetzen.mjs):
+       rechnet jede Festpreis-Variante mit derselben Rechnung wie der Rechner neu und setzt
+       abweichende Preise (Aktionsbeginn, Aktionsende, neuer Preis am Quellprodukt). Loescht nichts.
+       Taeglich 0:10 und 6:10, damit ein Aktionswechsel um Mitternacht sofort im Warenkorb stimmt.
+       Laeuft aus dem Dienst-Checkout ~/tp-dashboard (Shopify-Zugang aus dessen .env.local).
+       Einrichten: Platzhalter __HOME__ ersetzen, nach ~/Library/LaunchAgents kopieren,
+       launchctl bootstrap gui/$(id -u) <datei>. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>cd "$HOME/tp-dashboard" &amp;&amp; exec node operations/scripts/dienst-status.mjs dienst-festpreis -- npm run -s festpreis:neusetzen -- --schreiben</string>
+  </array>
+
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Hour</key><integer>0</integer><key>Minute</key><integer>10</integer></dict>
+    <dict><key>Hour</key><integer>6</integer><key>Minute</key><integer>10</integer></dict>
+  </array>
+  <key>RunAtLoad</key><false/>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>TP_PRIVAT_DIR</key><string>__HOME__/teppich-paradies-analyse</string>
+    <key>TZ</key><string>Europe/Berlin</string>
+  </dict>
+
+  <key>StandardOutPath</key>
+  <string>__HOME__/teppich-paradies-analyse/festpreis/neusetzen.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/teppich-paradies-analyse/festpreis/neusetzen.log</string>
+</dict>
+</plist>

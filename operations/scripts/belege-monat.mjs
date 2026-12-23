@@ -20,9 +20,9 @@ import { mitNurLesen, ImapFehler } from '../lib/imap-lesen.mjs';
 import { zerlegeMail, kopfZerlegen, kopfDaten } from '../lib/mime.mjs';
 import { lesePostfach } from '../lib/nachfass-versand.mjs';
 import {
-  LABEL_SUCHEN, PORTALE, WORT_RECHNUNG, sha256, belegeOrdner, monatsGrenzen, monatDavor, berlinTag,
+  LABEL_SUCHEN, absenderSuchen, PORTALE, WORT_RECHNUNG, sha256, belegeOrdner, monatsGrenzen, monatDavor, berlinTag,
   anbieterSchluessel, anbieterName, istPdf, istXml, istRechnungsXml, einordnen, einordnenKopf,
-  ablegenUnveraenderlich, archivName, belegFelder, xmlRechnungLesen, dublettenMarkieren, druckReihenfolge,
+  ablegenUnveraenderlich, archivName, belegFelder, xmlRechnungLesen, dublettenMarkieren, dublettenErgaenzen, druckReihenfolge,
   summenJeAnbieter, wiederkehrend, pruefKandidaten, manifestZusammenfuehren, eur,
 } from '../lib/belege.mjs';
 
@@ -49,7 +49,7 @@ function eingabeFd(eingabe) {
   }
 }
 
-function pythonHelfer(befehl, { eingabe, arg } = {}) {
+export function pythonHelfer(befehl, { eingabe, arg } = {}) {
   const stdin = eingabeFd(eingabe);
   let r;
   try {
@@ -65,9 +65,9 @@ function pythonHelfer(befehl, { eingabe, arg } = {}) {
 export const pdfAnalyse = inhalt => pythonHelfer('analyse', { eingabe: inhalt });
 
 /** Teile eines PDFs zusammenfuegen; schreibt erst ganz zum Schluss. */
-const pdfFuegen = plan => pythonHelfer('fuegen', { eingabe: JSON.stringify(plan) });
+export const pdfFuegen = plan => pythonHelfer('fuegen', { eingabe: JSON.stringify(plan) });
 
-function htmlZuPdf(html, ziel) {
+export function htmlZuPdf(html, ziel) {
   const quelle = `${ziel}.html`;
   fs.writeFileSync(quelle, html);
   const r = spawnSync('weasyprint', [quelle, ziel], { env: { ...process.env, PATH: PFAD_MIT_WERKZEUGEN }, encoding: 'utf8' });
@@ -268,6 +268,65 @@ function jsonLesen(pfad, ersatz) {
   try { return JSON.parse(fs.readFileSync(pfad, 'utf8')); } catch { return ersatz; }
 }
 
+const SPERRE_WARTEN_MS = 10_000;
+const SPERRE_ALT_MS = 30_000;
+const warte = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const sperreLesen = sperre => { try { return JSON.parse(fs.readFileSync(sperre, 'utf8')); } catch { return null; } };
+function lebt(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; }
+}
+
+/** Verwaiste Sperre (aelter als 30 s, Prozess tot) unter einer eigenen Raeum-Sperre entfernen; true = neu versuchen. */
+function verwaisteSperreRaeumen(sperre) {
+  const wache = `${sperre}.raeumen`;
+  let fd;
+  try { fd = fs.openSync(wache, 'wx', 0o600); } catch (e) {
+    if (e?.code !== 'EEXIST') throw e;
+    try { if (Date.now() - fs.statSync(wache).mtimeMs > SPERRE_ALT_MS) fs.unlinkSync(wache); } catch { /* schon weg */ }
+    return false;
+  }
+  try {
+    if (Date.now() - fs.statSync(sperre).mtimeMs <= SPERRE_ALT_MS || lebt(sperreLesen(sperre)?.pid)) return false;
+    fs.unlinkSync(sperre);
+    return true;
+  } catch { return true; /* Sperre ist schon weg */ } finally {
+    fs.closeSync(fd);
+    try { fs.unlinkSync(wache); } catch { /* schon weg */ }
+  }
+}
+
+/**
+ * Lesen-Mischen-Schreiben eines Monats-Manifests unter `manifest.json.lock` (Muster: mitSperre in
+ * lib/lieferbelege.mjs). Zwei Schreiber: dieser Lauf (freitags ueber die Sammeldatei) und belege:hand
+ * (auch halbstuendlich ueber belege-eingang). Ohne Sperre verloere der spaetere die Eintraege des anderen.
+ * Synchron und kurz: `arbeit` liest das Manifest selbst, und zwar erst unter der Sperre.
+ */
+export function manifestSperre(pfad, arbeit) {
+  fs.mkdirSync(path.dirname(pfad), { recursive: true, mode: 0o700 });
+  const sperre = `${pfad}.lock`;
+  const kennung = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const bis = Date.now() + SPERRE_WARTEN_MS;
+  let fd = null;
+  while (fd === null) {
+    try {
+      fd = fs.openSync(sperre, 'wx', 0o600);
+      fs.writeSync(fd, JSON.stringify({ pid: process.pid, kennung, am: new Date().toISOString() }));
+    } catch (e) {
+      if (e?.code !== 'EEXIST') throw e;
+      if (verwaisteSperreRaeumen(sperre)) continue;
+      if (Date.now() > bis) throw new Error(`${path.basename(pfad)} ist gerade gesperrt (ein anderer Lauf schreibt) – bitte gleich noch einmal versuchen`);
+      warte(50);
+    }
+  }
+  try {
+    return arbeit();
+  } finally {
+    fs.closeSync(fd);
+    if (sperreLesen(sperre)?.kennung === kennung) { try { fs.unlinkSync(sperre); } catch { /* schon weg */ } }
+  }
+}
+
 /**
  * Der Lauf. `sitzungOeffnen` und `analyse` lassen sich in Tests ersetzen.
  * @returns zahlen fuer die Ausgabe (keine Namen)
@@ -279,6 +338,13 @@ export async function lauf({ monat, schreiben = false, privat, zugang, sitzungOe
   const vormonat = monatDavor(monat);
   const [vj, vm] = vormonat.split('-');
   const vorSha = new Set((jsonLesen(path.join(belegeOrdner(privat), vj, vm, 'manifest.json'), {}).belege || []).map(b => b.sha256));
+  // Bekannte Rechnungsabsender: Anzeigenamen, eingetragene Lieferanten und Absender der Rechnungen der letzten drei Monate.
+  const bekannt = [...Object.keys(aliase), ...Object.keys(jsonLesen(path.join(belegeOrdner(privat), '..', 'zahlungen', 'konfiguration.json'), {}).lieferanten || {})];
+  for (const m of [monat, vormonat, monatDavor(monat, 2), monatDavor(monat, 3)]) {
+    const [j, mm] = m.split('-');
+    for (const b of jsonLesen(path.join(belegeOrdner(privat), j, mm, 'manifest.json'), {}).belege || []) if (b.rolle === 'rechnung' && b.anbieterSchluessel) bekannt.push(b.anbieterSchluessel);
+  }
+  const SUCHEN = [...LABEL_SUCHEN, ...absenderSuchen(bekannt)];
 
   const fehler = [];
   const mails = [];
@@ -297,7 +363,7 @@ export async function lauf({ monat, schreiben = false, privat, zugang, sitzungOe
   const daten0 = await sitzung(async (s) => {
     treffer.clear();
     suchen.length = 0;
-    for (const l of LABEL_SUCHEN) {
+    for (const l of SUCHEN) {
       const q = `${l.q} after:${g.after} before:${g.before}`;
       const uids = await s.suche(q);
       suchen.push({ label: l.kurz, q, treffer: uids.length });
@@ -332,6 +398,8 @@ export async function lauf({ monat, schreiben = false, privat, zugang, sitzungOe
   const pfad = path.join(ordner, 'manifest.json');
   const alt = jsonLesen(pfad, {}).belege;
   const belege = manifestZusammenfuehren(alt, neu);
+  // Doppel ueber Laeufe hinweg (derselbe Beleg kommt spaeter ein zweites Mal): nur kennzeichnen, vorhandene Markierungen bleiben.
+  dublettenErgaenzen(belege.filter(b => !b.nichtMehrGefunden));
   const aktiv = belege.filter(b => !b.nichtMehrGefunden);
 
   const summen = summenJeAnbieter(aktiv);
@@ -376,9 +444,14 @@ export async function lauf({ monat, schreiben = false, privat, zugang, sitzungOe
     druck = druckBauen({ ordner, monat, daten, belegeFuerDruck, seitenVon: p => pythonHelfer('seiten', { arg: p }).seiten });
     for (const f of druck.fehler) fehler.push({ was: `Druck ${f.datei}`, fehler: f.fehler });
   }
-  const temp = `${pfad}.${process.pid}.tmp`;
-  fs.writeFileSync(temp, `${JSON.stringify({ ...daten, liste: undefined, suchen, mails, belege, druck, erzeugt: jetzt.toISOString() }, null, 1)}\n`, { mode: 0o600 });
-  fs.renameSync(temp, pfad);
+  // Unter der Sperre neu lesen und mischen: Handbelege, die belege-eingang waehrend des Abrufs und des
+  // Drucks abgelegt hat, bleiben im Manifest. Summen und Druck gelten bis zum naechsten Lauf fuer den Stand oben.
+  manifestSperre(pfad, () => {
+    const frisch = manifestZusammenfuehren(jsonLesen(pfad, {}).belege, neu);
+    const temp = `${pfad}.${process.pid}.tmp`;
+    fs.writeFileSync(temp, `${JSON.stringify({ ...daten, liste: undefined, suchen, mails, belege: frisch, druck, erzeugt: jetzt.toISOString() }, null, 1)}\n`, { mode: 0o600 });
+    fs.renameSync(temp, pfad);
+  });
   return { ...ergebnis, neuAbgelegt, druckSeiten: druck?.seiten ?? null, deckblattSeiten: druck?.deckblatt ?? null, fehler: fehler.length, ordner };
 }
 
@@ -397,12 +470,16 @@ async function main(args) {
   const e = await lauf({ monat, schreiben: args.includes('--schreiben'), privat, zugang: zugang.zugang });
   console.log(JSON.stringify(e, null, 1));
   if (e.fehler) process.exitCode = 1;
-  // Rechnungspruefer im Probebetrieb (w-414): neue Warenrechnungen gegen die AB. Laeuft so freitags im Dienst
+  // Rechnungspruefer (w-414): neue Warenrechnungen gegen die AB. Laeuft so freitags im Dienst
   // mit; ein Fehler dort haelt weder das Archiv noch die Sammeldatei auf.
   if (args.includes('--schreiben')) {
     try {
       const { rechnungenPruefen } = await import('./rechnungen-pruefen.mjs');
-      console.log(JSON.stringify({ rechnungspruefung: await rechnungenPruefen({ privatDir: privat, monat, schreiben: true }) }));
+      const r = await rechnungenPruefen({ privatDir: privat, monat, schreiben: true });
+      console.log(JSON.stringify({ rechnungspruefung: r }));
+      // Nur melden, kein Exit 1: den wertet belegeAbruf (zahlung-sammeldatei.mjs) als gescheiterten Abruf und
+      // hielte die Sammelueberweisung auf. Die Mail geht beim naechsten Lauf erneut raus.
+      if (r.mailFehler) console.error(`Rechnungsprüfung: Meldemail nicht versendet (${r.mailFehler})`);
     } catch (f) { console.error(`Rechnungsprüfung: ${String(f?.message || f)}`); }
     try {
       const { lauf: istkosten } = await import('./versand-istkosten.mjs');

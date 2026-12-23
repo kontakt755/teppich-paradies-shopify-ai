@@ -18,6 +18,8 @@
 #   bash operations/scripts/dienste-einrichten.sh --bank-abruf
 #   bash operations/scripts/dienste-einrichten.sh --mail-entwuerfe
 #   bash operations/scripts/dienste-einrichten.sh --zugaenge
+#   bash operations/scripts/dienste-einrichten.sh --abwesenheit
+#   bash operations/scripts/dienste-einrichten.sh --postfach-zustellung
 #   bash operations/scripts/dienste-einrichten.sh --kettel-whatsapp
 #   bash operations/scripts/dienste-einrichten.sh --sendungswaechter
 #   bash operations/scripts/dienste-einrichten.sh --whatsapp-dolmetscher
@@ -25,8 +27,17 @@
 #   bash operations/scripts/dienste-einrichten.sh --sekretaer-frage
 #   bash operations/scripts/dienste-einrichten.sh --herzschlag
 #   bash operations/scripts/dienste-einrichten.sh --stand-datei
+#   bash operations/scripts/dienste-einrichten.sh --preisverlauf
+#   bash operations/scripts/dienste-einrichten.sh --betriebskennzahlen
 #   bash operations/scripts/dienste-einrichten.sh --google-antworten
 #   bash operations/scripts/dienste-einrichten.sh --worktrees-aufraeumen
+#   bash operations/scripts/dienste-einrichten.sh --erfolgsmeldung
+#   bash operations/scripts/dienste-einrichten.sh --fahrten
+#
+# --erfolgsmeldung laedt die getakteten Dienste neu, deren Plist ueber operations/scripts/dienst-status.mjs startet
+# (Liste DIENST_HUELLEN in operations/lib/routinen.mjs): nach jedem Lauf steht dann unter
+# ~/teppich-paradies-analyse/routinen/dienste/<name>.json, ob er sauber endete. Erst main nach ~/tp-dashboard
+# nachziehen, sonst fehlt die Huelle. Sicherung und Sicherung ausser Haus laufen beim Laden einmal (RunAtLoad).
 #
 # --sekretaer richtet net.teppich-paradies.sekretaer ein: meldet stuendlich (Mo-Sa 7-19 Uhr) den
 # Betriebsstand ohne KI per Telegram, ersatzweise Mac-Mitteilung und Datei (operations/scripts/sekretaer.mjs).
@@ -43,6 +54,19 @@
 # ohne KI die Stand-Datei STAND.md fuer alle KIs (operations/scripts/stand-datei.mjs): Datei im Gedaechtnis-Vault
 # und Kopie im Werkbank-Repository. Nur lesen und schreiben; Schutz gegen Namen, Betraege, Adressen und Tokens.
 # Gehoert nicht zu --routinen. Plist zeigt auf ~/tp-dashboard.
+#
+# --preisverlauf richtet net.teppich-paradies.preisverlauf ein: traegt taeglich um 3:20 ohne KI die Preise aller
+# aktiven Varianten in $TP_PRIVAT_DIR/preisverlauf/verlauf.json ein und prueft den Bezugspreis laufender Aktionen
+# gegen den niedrigsten Preis der letzten 30 Tage (operations/scripts/preisverlauf.mjs). Nur lesen gegen Shopify.
+# Plist zeigt auf ~/tp-dashboard.
+#
+# --fahrten richtet net.teppich-paradies.fahrten ein: holt taeglich um 9:20 ohne KI und nur lesend die GPS-Fahrten des
+# Vortags nach $TP_PRIVAT_DIR/fahrten/ (scripts/paj-fahrten.mjs). Erst einschalten, wenn die Monteure informiert sind.
+# Plist zeigt auf ~/tp-dashboard.
+#
+# --betriebskennzahlen richtet net.teppich-paradies.betriebskennzahlen ein: schreibt taeglich um 6:50 ohne KI eine Zeile mit den
+# Betriebskennzahlen (offene Freigaben und ihr Alter, Dienste ok/rot/stumm) nach
+# $TP_PRIVAT_DIR/betriebskennzahlen/verlauf.json (operations/scripts/betriebskennzahlen.mjs). Nur lesen. Plist zeigt auf ~/tp-dashboard.
 #
 # --worktrees-aufraeumen richtet net.teppich-paradies.worktrees-aufraeumen ein: sonntags 4:30 entfernt er ohne KI die
 # Arbeitskopien, die gemergt, sauber, seit 24 Stunden ruhig und ohne laufenden Prozess sind (genau `npm run -s
@@ -63,6 +87,10 @@
 #
 # --zugaenge richtet net.teppich-paradies.zugaenge ein: prueft taeglich 8 Uhr nur lesend, ob die
 # Anmeldungen noch gelten (operations/scripts/zugaenge-pruefen.mjs). Plist zeigt auf ~/tp-dashboard.
+#
+# --postfach-zustellung richtet net.teppich-paradies.postfach-zustellung ein: prueft 8:10 und 17:10, ob alles, was Gmail
+# (kontakt@) an verkauf@ weiterleitet, dort angekommen ist (operations/scripts/postfach-zustellung.mjs, nur lesend,
+# ohne KI). Fehlt etwas, wird der Lauf rot (Control Center: Mac-Dienst gestoert). Plist zeigt auf ~/tp-dashboard.
 #
 # --mail-entwuerfe richtet net.teppich-paradies.mail-entwuerfe ein: alle 5 Minuten Gmail-Entwuerfe
 # mit Anhang aus ~/teppich-paradies-analyse/mail-entwuerfe/eingang/ anlegen, nie senden
@@ -119,17 +147,21 @@ AUSZUG_TELEGRAM_LABEL="net.teppich-paradies.auszug-telegram"
 SEKRETAER_FRAGE_LABEL="net.teppich-paradies.sekretaer-frage"
 MAIL_ENTWUERFE_LABEL="net.teppich-paradies.mail-entwuerfe"
 ZUGAENGE_LABEL="net.teppich-paradies.zugaenge"
+POSTFACH_ZUSTELLUNG_LABEL="net.teppich-paradies.postfach-zustellung"
 KETTEL_WHATSAPP_LABEL="net.teppich-paradies.kettel-whatsapp"
 SENDUNGSWAECHTER_LABEL="net.teppich-paradies.sendungswaechter"
 WHATSAPP_DOLMETSCHER_LABEL="net.teppich-paradies.whatsapp-dolmetscher"
 SEKRETAER_LABEL="net.teppich-paradies.sekretaer"
 STAND_DATEI_LABEL="net.teppich-paradies.stand-datei"
+PREISVERLAUF_LABEL="net.teppich-paradies.preisverlauf"
+BETRIEBSKENNZAHLEN_LABEL="net.teppich-paradies.betriebskennzahlen"
 GOOGLE_ANTWORTEN_LABEL="net.teppich-paradies.google-antworten"
 WORKTREES_LABEL="net.teppich-paradies.worktrees-aufraeumen"
+FAHRTEN_LABEL="net.teppich-paradies.fahrten"
 HERZSCHLAG_LABEL="net.teppich-paradies.herzschlag"
 
-if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--kettel-whatsapp" && "$1" != "--sendungswaechter" && "$1" != "--whatsapp-dolmetscher" && "$1" != "--sekretaer" && "$1" != "--sekretaer-frage" && "$1" != "--stand-datei" && "$1" != "--google-antworten" && "$1" != "--worktrees-aufraeumen" && "$1" != "--bank-abruf" && "$1" != "--herzschlag" ) ]]; then
-  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --kettel-whatsapp | --sendungswaechter | --whatsapp-dolmetscher | --sekretaer | --sekretaer-frage | --stand-datei | --google-antworten | --worktrees-aufraeumen | --bank-abruf | --herzschlag]\n' >&2
+if [[ "$#" -gt 1 || ( "$#" -eq 1 && "$1" != "--nur-sicherung" && "$1" != "--nur-nachziehen" && "$1" != "--routinen" && "$1" != "--postfach-entwuerfe" && "$1" != "--gel-diesel" && "$1" != "--fahrten" && "$1" != "--spiegel-waechter" && "$1" != "--sammeldatei" && "$1" != "--mail-entwuerfe" && "$1" != "--zugaenge" && "$1" != "--abwesenheit" && "$1" != "--postfach-zustellung" && "$1" != "--kettel-whatsapp" && "$1" != "--sendungswaechter" && "$1" != "--whatsapp-dolmetscher" && "$1" != "--sekretaer" && "$1" != "--sekretaer-frage" && "$1" != "--stand-datei" && "$1" != "--preisverlauf" && "$1" != "--betriebskennzahlen" && "$1" != "--google-antworten" && "$1" != "--worktrees-aufraeumen" && "$1" != "--bank-abruf" && "$1" != "--herzschlag" && "$1" != "--erfolgsmeldung" ) ]]; then
+  printf 'Aufruf: bash operations/scripts/dienste-einrichten.sh [--nur-sicherung | --nur-nachziehen | --routinen | --postfach-entwuerfe | --gel-diesel | --fahrten | --spiegel-waechter | --sammeldatei | --mail-entwuerfe | --zugaenge | --abwesenheit | --postfach-zustellung | --kettel-whatsapp | --sendungswaechter | --whatsapp-dolmetscher | --sekretaer | --sekretaer-frage | --stand-datei | --preisverlauf | --betriebskennzahlen | --google-antworten | --worktrees-aufraeumen | --bank-abruf | --herzschlag | --erfolgsmeldung]\n' >&2
   exit 1
 fi
 
@@ -328,7 +360,7 @@ postfach_entwuerfe_einrichten() {
     return 1
   fi
   vorlage_einrichten "${label}" || return 1
-  ok "Eingerichtet und geladen: stuendlich Mo-Sa 7-19 Uhr, Claude nur bei neuen Mails."
+  ok "Eingerichtet und geladen: Mo-Sa ab 7:05 und ab 13:05 Uhr (je bis zu drei Laeufe), Claude nur bei neuen Mails."
   hinweis "Bremse: touch ${ordner}/postfach-entwuerfe/aus  (loeschen schaltet wieder ein)"
   hinweis "Auswertung: npm run -s entwuerfe -- auswerten"
 }
@@ -467,6 +499,25 @@ zugaenge_einrichten() {
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-zugaenge.log"
 }
 
+abwesenheit_einrichten() {
+  schritt "Bestellungen bei Abwesenheit nachsenden, halbstuendlich (net.teppich-paradies.abwesenheit)"
+  vorlage_einrichten "net.teppich-paradies.abwesenheit" || return 1
+  ok "Eingerichtet; ohne KI. Bremse: ~/teppich-paradies-analyse/abwesenheit/aus"
+  hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/abwesenheit-weiterleiten.mjs --trocken"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-abwesenheit.log"
+}
+
+postfach_zustellung_einrichten() {
+  schritt "Zustellungs-Waechter kontakt@ -> verkauf@, 8:10 und 17:10 (${POSTFACH_ZUSTELLUNG_LABEL})"
+  vorlage_einrichten "${POSTFACH_ZUSTELLUNG_LABEL}" || return 1
+  ok "Eingerichtet: taeglich 8:10 und 17:10 Uhr; ohne KI, nur lesend. Fehlende Mails machen den Lauf rot."
+  if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/postfach-zustellung.mjs" ]]; then
+    fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status)."
+  fi
+  hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/postfach-zustellung.mjs"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-postfach-zustellung.log"
+}
+
 sekretaer_frage_einrichten() {
   local ordner="${HOME}/teppich-paradies-analyse/routinen"
   schritt "Sekretaer: freie Fragen beantworten, Ersatzdienst alle 10 Minuten (${SEKRETAER_FRAGE_LABEL})"
@@ -524,6 +575,28 @@ stand_datei_einrichten() {
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-stand-datei.log"
 }
 
+preisverlauf_einrichten() {
+  schritt "Preisverlauf fuer den 30-Tage-Tiefstpreis, taeglich 3:20 (${PREISVERLAUF_LABEL})"
+  vorlage_einrichten "${PREISVERLAUF_LABEL}" || return 1
+  ok "Eingerichtet: taeglich 3:20; traegt die Preise ein und prueft Aktionen. Ohne KI, nur lesend gegen Shopify."
+  if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/preisverlauf.mjs" ]]; then
+    fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status)."
+  fi
+  hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/preisverlauf.mjs --pruefen"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-preisverlauf.log"
+}
+
+betriebskennzahlen_einrichten() {
+  schritt "Betriebskennzahlen, taeglich 6:50 (${BETRIEBSKENNZAHLEN_LABEL})"
+  vorlage_einrichten "${BETRIEBSKENNZAHLEN_LABEL}" || return 1
+  ok "Eingerichtet: taeglich 6:50; eine Zeile je Tag in betriebskennzahlen/verlauf.json. Ohne KI, nur lesend."
+  if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/betriebskennzahlen.mjs" ]]; then
+    fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status)."
+  fi
+  hinweis "Probe: cd ~/tp-dashboard && node operations/scripts/betriebskennzahlen.mjs"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-betriebskennzahlen.log"
+}
+
 google_antworten_einrichten() {
   schritt "Google-Bewertungen beantworten, Mo-Sa 9:10 und 15:10 (${GOOGLE_ANTWORTEN_LABEL})"
   mkdir -p "${HOME}/teppich-paradies-analyse/google-antworten"
@@ -553,6 +626,23 @@ herzschlag_einrichten() {
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-herzschlag.log"
 }
 
+fahrten_einrichten() {
+  schritt "GPS-Fahrten des Vortags abrufen, taeglich 9:20 (${FAHRTEN_LABEL})"
+  # Ohne Skript im Dienst-Checkout oder ohne Zugang liefe der Dienst nur in eine Stoerung.
+  if [[ ! -f "${HOME}/tp-dashboard/scripts/paj-fahrten.mjs" ]]; then
+    fehler "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status)."
+    return 1
+  fi
+  if ! security find-generic-password -s tp-paj-gps >/dev/null 2>&1; then
+    fehler "Der PAJ-Zugang fehlt im Schluesselbund (Dienst tp-paj-gps)."
+    return 1
+  fi
+  vorlage_einrichten "${FAHRTEN_LABEL}" || return 1
+  ok "Eingerichtet: taeglich 9:20 Uhr, nur lesend, ohne KI; Tagesdateien werden nach 90 Tagen geloescht."
+  hinweis "Probe: cd ~/tp-dashboard && npm run -s fahrten:abrufen -- --tag JJJJ-MM-TT --trocken"
+  hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-fahrten.log"
+}
+
 worktrees_aufraeumen_einrichten() {
   schritt "Arbeitskopien woechentlich aufraeumen, sonntags 4:30 (${WORKTREES_LABEL})"
   vorlage_einrichten "${WORKTREES_LABEL}" || return 1
@@ -564,9 +654,42 @@ worktrees_aufraeumen_einrichten() {
   hinweis "Log: ${HOME}/Library/Logs/teppich-paradies-worktrees-aufraeumen.log"
 }
 
+erfolgsmeldung_einrichten() {
+  schritt "Erfolgsmeldung der getakteten Dienste (dienst-status.mjs)"
+  if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/dienst-status.mjs" ]]; then
+    fehler "Die Huelle fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen)."
+    return 1
+  fi
+  local namen
+  namen="$("${NODE_PFAD}" --input-type=module -e "import { DIENST_HUELLEN } from '${REPO}/operations/lib/routinen.mjs'; console.log(DIENST_HUELLEN.map(d => d[0]).join(' '))")" || return 1
+  local name
+  for name in ${namen}; do
+    hinweis "net.teppich-paradies.${name}"
+    vorlage_einrichten "net.teppich-paradies.${name}" || return 1
+  done
+  ok "Eingerichtet; Status je Dienst unter ${HOME}/teppich-paradies-analyse/routinen/dienste/."
+  # Belege-Eingang liest einen Dropbox-Ordner: Nur-online-Platzhalter kann launchd nicht laden (wie mail-entwuerfe).
+  local eingang="${HOME}/Dropbox/Buchhaltung/Belege-Eingang"
+  mkdir -p "${eingang}"
+  if xattr -p com.dropbox.fp_hydration_policy "${eingang}" >/dev/null 2>&1; then
+    ok "Dropbox-Ordner 'Buchhaltung/Belege-Eingang' ist offline verfuegbar."
+  else
+    fehlt "Einrichtungsschritt: Dropbox-Ordner 'Buchhaltung/Belege-Eingang' im Finder per Rechtsklick auf 'Offline verfuegbar' stellen."
+  fi
+  hinweis "Pruefen: npm run -s automationen:uebersicht"
+}
+
+if [[ "${1:-}" == "--erfolgsmeldung" ]]; then
+  erfolgsmeldung_einrichten
+  exit $?
+fi
 if [[ "${1:-}" == "--herzschlag" ]]; then
   herzschlag_einrichten
   exit 0
+fi
+if [[ "${1:-}" == "--fahrten" ]]; then
+  fahrten_einrichten
+  exit $?
 fi
 if [[ "${1:-}" == "--worktrees-aufraeumen" ]]; then
   worktrees_aufraeumen_einrichten
@@ -588,6 +711,14 @@ if [[ "${1:-}" == "--stand-datei" ]]; then
   stand_datei_einrichten
   exit 0
 fi
+if [[ "${1:-}" == "--betriebskennzahlen" ]]; then
+  betriebskennzahlen_einrichten
+  exit 0
+fi
+if [[ "${1:-}" == "--preisverlauf" ]]; then
+  preisverlauf_einrichten
+  exit 0
+fi
 if [[ "${1:-}" == "--whatsapp-dolmetscher" ]]; then
   whatsapp_dolmetscher_einrichten
   exit 0
@@ -602,6 +733,14 @@ if [[ "${1:-}" == "--kettel-whatsapp" ]]; then
 fi
 if [[ "${1:-}" == "--zugaenge" ]]; then
   zugaenge_einrichten
+  exit 0
+fi
+if [[ "${1:-}" == "--abwesenheit" ]]; then
+  abwesenheit_einrichten
+  exit 0
+fi
+if [[ "${1:-}" == "--postfach-zustellung" ]]; then
+  postfach_zustellung_einrichten
   exit 0
 fi
 if [[ "${1:-}" == "--mail-entwuerfe" ]]; then

@@ -76,6 +76,8 @@
         0,01 m oder cm). Statt "775 x Teppich" steht dann "1 x Teppich (Masse,
         Flaeche)", der Kettelservice als "Kante umlaufend 11,20 m". Gelesen wird
         nur, was der Kunde im Warenkorb selbst gesehen hat (Properties ohne _).
+        Meterware/Raummass: Ist die versandte Menge ein glattes Vielfaches der
+        Menge aus Breite x Laenge, steht die Zahl gleicher Stuecke vorn.
         Laengenware: Stueck = versandte Menge / "Laenge je Stueck" (Menge in cm),
         damit eine Teillieferung nur die versandten Stuecke nennt.
         Fussleiste ("Zu ..." mit "Laenge" in m): Menge = Meter, deshalb kommt
@@ -95,6 +97,8 @@
         assign tp_v_zu = ''
         assign tp_v_je_stueck = ''
         assign tp_v_form = ''
+        assign tp_v_rb = ''
+        assign tp_v_gl = ''
         for p in tp_v_li.properties
           assign tp_v_w = p.last | strip
           if tp_v_w == blank
@@ -109,8 +113,17 @@
               endif
             when 'Ihre Breite', 'Rollenbreite', 'Breite'
               assign tp_v_breite = tp_v_w
+              # Ihre Breite (Raummass) vor Rollenbreite, wie die interne Mail.
+              if p.first == 'Ihre Breite'
+                assign tp_v_rb = tp_v_w
+              elsif p.first == 'Rollenbreite' and tp_v_rb == ''
+                assign tp_v_rb = tp_v_w
+              endif
             when 'Gewünschte Länge', 'Länge'
               assign tp_v_laenge = tp_v_w
+              if p.first == 'Gewünschte Länge'
+                assign tp_v_gl = tp_v_w
+              endif
             when 'Durchmesser'
               assign tp_v_rund = tp_v_w
             when 'Seitenlänge'
@@ -138,7 +151,20 @@
         if tp_v_li.variant_title != blank and tp_v_li.variant_title != 'Default Title'
           assign tp_v_variante = ' – ' | append: tp_v_li.variant_title
         endif
-        if tp_v_je_stueck != ''
+        # Festpreis-Teppich von der Restrolle (w-672): Die Position ist nur die Rollenware
+        # in m2, der Teppich samt Mass steht im Titel ihrer Gruppe (vergibt der Server).
+        # Stueck anteilig zur versandten Menge; geht das nicht auf, steht keine Zahl da.
+        assign tp_v_gruppe = tp_v_li.groups | first
+        if tp_v_gruppe.title contains ', gekettelt'
+          assign tp_v_zeile = tp_v_gruppe.title
+          if tp_v_gruppe.quantity > 0 and tp_v_li.quantity > 0
+            assign tp_v_teil = line.quantity | times: tp_v_gruppe.quantity
+            assign tp_v_rest = tp_v_teil | modulo: tp_v_li.quantity
+            if tp_v_teil > 0 and tp_v_rest == 0
+              assign tp_v_zeile = tp_v_teil | divided_by: tp_v_li.quantity | append: ' × ' | append: tp_v_gruppe.title
+            endif
+          endif
+        elsif tp_v_je_stueck != ''
           assign tp_v_stueck = 0
           assign tp_v_je_cm = tp_v_je_stueck | remove: 'cm' | strip | plus: 0
           if tp_v_je_cm > 0
@@ -164,7 +190,33 @@
             assign tp_v_klammer = tp_v_klammer | append: ', '
           endif
           assign tp_v_klammer = tp_v_klammer | append: tp_v_flaeche
-          assign tp_v_zeile = '1 × ' | append: tp_v_li.title | append: tp_v_variante | append: ' (' | append: tp_v_klammer | append: ')'
+          # Meterware/Raummass: Zwei gleiche Stuecke fasst Shopify zu einer Zeile
+          # zusammen. Einzelmenge aus Breite x Laenge wie die interne Mail; nur ein
+          # glattes Vielfaches der versandten Menge ab 2 zaehlt, sonst bleibt 1.
+          # Ohne Produkt ist die Einheit unbekannt - dann bleibt es bei 1.
+          assign tp_v_stueck = 1
+          if tp_v_rb != '' and tp_v_gl != ''
+            assign tp_v_cm2 = tp_v_rb | remove: 'cm' | strip | plus: 0 | floor
+            assign tp_v_l = tp_v_gl | remove: 'cm' | strip | plus: 0 | floor
+            assign tp_v_cm2 = tp_v_cm2 | times: tp_v_l
+            assign tp_v_einzel = 0
+            assign tp_v_feld = tp_v_li.product.metafields.custom.preis_pro_001_qm
+            if tp_v_feld == true or tp_v_feld == 'true' or tp_v_feld.value == true
+              assign tp_v_einzel = tp_v_cm2 | plus: 50 | divided_by: 100 | floor
+            elsif tp_v_li.product != blank
+              assign tp_v_einzel = tp_v_cm2 | plus: 9999 | divided_by: 10000 | floor
+            endif
+            if tp_v_einzel > 0
+              assign tp_v_doppelt = tp_v_einzel | times: 2
+              if line.quantity >= tp_v_doppelt
+                assign tp_v_rest = line.quantity | modulo: tp_v_einzel
+                if tp_v_rest == 0
+                  assign tp_v_stueck = line.quantity | divided_by: tp_v_einzel | floor
+                endif
+              endif
+            endif
+          endif
+          assign tp_v_zeile = tp_v_stueck | append: ' × ' | append: tp_v_li.title | append: tp_v_variante | append: ' (' | append: tp_v_klammer | append: ')'
         elsif tp_v_zu != '' and tp_v_form != ''
           # Formzuschlag zum Teppich nach Mass: Menge = Cent, nie "4900 ×".
           assign tp_v_zeile = tp_v_li.title | append: ' für ' | append: tp_v_zu | append: ' (' | append: tp_v_form | append: ')'

@@ -21,6 +21,8 @@ test('empfaenger und gruppe: eine KI, beide oder nur Menschen', () => {
   assert.deepEqual(empfaenger({ an: 'Claude Code' }), ['claude']);
   assert.deepEqual(empfaenger({ an: 'Codex-Leitstelle / Claude' }), ['claude', 'codex']);
   assert.deepEqual(empfaenger({ an: 'Inhaber und Claude Code' }), ['claude', 'mensch']);
+  assert.deepEqual(empfaenger({ an: 'Gemini (Antigravity)' }), ['gemini']);
+  assert.deepEqual(empfaenger({ an: 'Claude', zustaendig: 'gemini' }), ['gemini']);
   assert.equal(gruppe({ empfaenger: ['claude', 'codex'] }), 'geteilt');
   assert.equal(gruppe({ empfaenger: ['claude', 'mensch'] }), 'claude');
   assert.equal(gruppe({ empfaenger: ['mensch'] }), 'mensch');

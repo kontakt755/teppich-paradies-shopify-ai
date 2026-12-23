@@ -26,8 +26,22 @@ export const LABEL_SUCHEN = Object.freeze([
   { kurz: '99', q: 'label:99-altbestand-rechnung' },
   { kurz: 'W', q: 'label:wiederhergestellt-03.11.' },
   // Netz unter dem Gmail-Filter: Rechnung im Betreff und Anhang, aber kein Label 08 (neuer Lieferant, geaenderter Absender).
-  { kurz: 'S', q: 'has:attachment -label:08-rechnungen subject:(rechnung OR invoice OR gutschrift OR faktura OR factuur)' },
+  // Gmail findet nur ganze Woerter: Zusammensetzungen einzeln nennen (am 12.12.2026 fehlten so „Ausgangsrechnung“ und „Rechnungsbeleg“).
+  { kurz: 'S', q: 'has:attachment -label:08-rechnungen subject:(rechnung OR invoice OR gutschrift OR faktura OR factuur OR ausgangsrechnung OR rechnungsbeleg OR rechnungsbelege OR sammelrechnung OR rechnungskopie OR rechnungen OR rechnungsnummer)' },
 ]);
+
+/**
+ * Netz ueber bekannte Rechnungsabsender (12.12.2026): jede Mail mit Anhang von einem Absender, der schon
+ * Rechnungen geschickt hat, wird geholt, auch ohne Label und ohne Rechnungswort im Betreff
+ * (z. B. „LIEFERANT_Rechnung_…“ mit Unterstrichen). Ob es eine Rechnung ist, entscheidet danach wie immer `einordnen`.
+ * @param absender Domains oder Adressen; Unbrauchbares faellt still heraus.
+ */
+export function absenderSuchen(absender, je = 20) {
+  const sauber = [...new Set((absender || []).map(a => String(a ?? '').trim().toLowerCase()).filter(a => /^[a-z0-9._%+-]*@?[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(a)))];
+  const raus = [];
+  for (let i = 0; i < sauber.length; i += je) raus.push({ kurz: `A${raus.length + 1}`, q: `has:attachment -label:08-rechnungen from:(${sauber.slice(i, i + je).join(' OR ')})` });
+  return raus;
+}
 
 /**
  * Anbieter, deren Rechnung nur im Portal liegt: die Mail ist nur der Hinweis darauf.
@@ -87,8 +101,15 @@ export function anbieterSchluessel(adresse) {
   return teile.length > 2 ? teile.slice(-2).join('.') : domain;
 }
 
-/** Anzeigename: privater Eintrag (Adresse vor Domain), sonst Absendername, sonst Domain. */
+/**
+ * Standardnamen fuer Absender, deren Mails von einer Person kommen („Nachname, Vorname“): sonst steht diese Person als
+ * Anbieter im Archiv. Ein privater Eintrag in anbieter.json geht vor.
+ */
+const STANDARD_ALIASE = Object.freeze({ 'gel-express.de': 'GEL Express' });
+
+/** Anzeigename: privater Eintrag (Adresse vor Domain), sonst Standardname, sonst Absendername, sonst Domain. */
 export function anbieterName(von, aliase = {}) {
+  aliase = { ...STANDARD_ALIASE, ...aliase };
   const adresse = klein(von?.adresse);
   const voll = adresse.split('@')[1] || '';
   const domain = anbieterSchluessel(adresse);
@@ -191,7 +212,9 @@ const STICHWORT_BRUTTO = /(rechnungsbetrag|rechnungssumme|rechnungsendbetrag|ges
 const NICHT_BRUTTO = /netto|zwischensumme|mwst|ust\b|umsatzsteuer|skonto|nachlass|rabatt|fracht|steuerbetrag|anzahlung|bereits|gewicht/i;
 const INKL_STEUER = /inkl\.?\s*(?:der\s*)?(?:mwst|ust|umsatzsteuer)/gi;
 const STICHWORT_NUMMER = /(?:rechnungs?\s*-?\s*(?:nummer|nr\.?|no\.?)|rechnung\s*(?:nr\.?|no\.?|#)|invoice\s*(?:number|no\.?|nr\.?|#)|gutschrifts?\s*-?\s*(?:nummer|nr\.?)|beleg\s*-?\s*(?:nummer|nr\.?)|faktura\s*-?\s*(?:nummer|nr\.?))\s*[:.#]?\s*([A-Z0-9][A-Z0-9/._-]*)/gi;
-const STICHWORT_DATUM = /(?:rechnungsdatum|rechnungs-datum|belegdatum|invoice\s*date|datum\s*der\s*rechnung)\s*[:.]?\s*(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{2,4})/gi;
+// „Rechnungsdatum /Lieferdatum 04.11.2026“ oder „… 13 Nov 2026“ (Amazon, 14.12.2026).
+const STICHWORT_DATUM = /(?:rechnungsdatum|rechnungs-datum|belegdatum|invoice\s*date|datum\s*der\s*rechnung)(?:\s*\/\s*lieferdatum)?\s*[:.]?\s*(\d{1,2})(?:\.\s?(\d{1,2})\.|\.?\s+(jan|feb|mär|mar|apr|mai|may|jun|jul|aug|sep|okt|oct|nov|dez|dec)[a-zä]*\.?\s+)\s?(\d{2,4})/gi;
+const MONATE = { jan: 1, feb: 2, mär: 3, mar: 3, apr: 4, mai: 5, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, dez: 12, dec: 12 };
 const BETRAG_IN_ZEILE = /-?\s?\d{1,3}(?:[.,' ]\d{3})*[.,]\d{2}(?:\s?-)?(?!\d)|-?\s?\d+[.,]\d{2}(?:\s?-)?(?!\d)/g;
 // Ein Datum ist kein Betrag: „31.10.2026“ wuerde sonst als 31,10 gelesen. Auch ohne Jahr („bis 15.10.“).
 const DATUM_IN_ZEILE = /(?<![\d.,])(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:\d{4}|\d{2})?(?!\d)/g;
@@ -200,6 +223,22 @@ const WAEHRUNGEN = Object.freeze([
   ['PLN', /\bPLN\b/], ['CZK', /\bCZK\b/], ['DKK', /\bDKK\b/], ['SEK', /\bSEK\b/], ['NOK', /\bNOK\b/],
 ]);
 const waehrungenIn = text => WAEHRUNGEN.filter(([, re]) => re.test(text)).map(([code]) => code);
+
+const GESPERRTE_WOERTER = new Set(['rechnung', 'gutschrift', 'rechnungsnummer', 'rechnungsdatum', 'rechnungsbetrag', 'gesamtbetrag', 'endbetrag', 'invoice']);
+
+/**
+ * PDF-Text mancher Spediteure: gesperrte Schrift („R e c h n u n g  Nr.“) und Leerzeichen vor dem Komma
+ * („Gesamtbetrag EUR 249 , 69“). Zusammengezogen werden nur bekannte Belegwoerter und nur Zahlen mit Leerzeichen
+ * vor dem Komma und genau zwei Nachkommastellen; sonst bleibt der Text, wie er ist.
+ */
+export function textNormalisieren(text) {
+  return String(text ?? '')
+    .replace(/(?<![A-Za-zÄÖÜäöüß])(?:[A-Za-zÄÖÜäöüß][ \t]){3,}[A-Za-zÄÖÜäöüß](?![A-Za-zÄÖÜäöüß])/g, (m) => {
+      const wort = m.replace(/[ \t]/g, '');
+      return GESPERRTE_WOERTER.has(wort.toLowerCase()) ? wort : m;
+    })
+    .replace(/(\d)[ \t]+,[ \t]*(\d{2})(?!\d)/g, '$1,$2');
+}
 
 /** Genau ein Wert ist sicher; kein oder mehrere Werte sind es nicht. */
 function einziger(werte) {
@@ -214,7 +253,7 @@ function einziger(werte) {
  */
 export function pdfTextLesen(text, { hinweisNummer = null } = {}) {
   // Manche PDF-Schriften liefern den Bindestrich als Nullzeichen; die Nummer endete sonst dort.
-  const roh = String(text ?? '').replace(/\0/g, '-');
+  const roh = textNormalisieren(String(text ?? '').replace(/\0/g, '-'));
   const betraege = [];
   const zeilenWaehrung = [];
   for (const zeile of roh.split(/\r?\n/)) {
@@ -254,8 +293,9 @@ export function pdfTextLesen(text, { hinweisNummer = null } = {}) {
   if (bestaetigt) nummer = { wert: hinweisNummer.includes('-') ? hinweisNummer : bestaetigt[1].replace(/\s/g, '') };
   const daten = [];
   for (const m of roh.matchAll(STICHWORT_DATUM)) {
-    const j = m[3].length === 2 ? `20${m[3]}` : m[3];
-    daten.push(`${j}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`);
+    const j = m[4].length === 2 ? `20${m[4]}` : m[4];
+    const mo = m[2] || String(MONATE[m[3].toLowerCase()]);
+    daten.push(`${j}-${mo.padStart(2, '0')}-${m[1].padStart(2, '0')}`);
   }
   // Die Zeile mit dem Betrag zaehlt. Sagt sie nichts, muss der ganze Text eindeutig sein; sonst null.
   const inZeilen = [...new Set(zeilenWaehrung)];
@@ -424,7 +464,8 @@ function belegArt({ ausXml, text, betreff, name }) {
  * Felder eines Belegs aus XML und PDF-Text samt Pruef-Hinweisen. XML geht immer vor.
  * Gutschriften zaehlen negativ. Weicht der PDF-Text sicher von der XML ab, wird das gemeldet.
  */
-export function belegFelder({ xml = null, text = '', pdfLesbar = true, betreff = '', name = '' }) {
+export function belegFelder({ xml = null, text: textRoh = '', pdfLesbar = true, betreff = '', name = '' }) {
+  const text = textNormalisieren(textRoh);
   const pruefen = [];
   const ausXml = xml ? xmlRechnungLesen(xml) : null;
   const ausText = text ? pdfTextLesen(text, { hinweisNummer: nummerAusBetreff(betreff, name) }) : null;
@@ -461,21 +502,43 @@ export function belegFelder({ xml = null, text = '', pdfLesbar = true, betreff =
   return { ...felder, art: gutschrift ? 'gutschrift' : 'rechnung', quelle: felder.brutto !== null || felder.nummer ? quelle : null, pruefen };
 }
 
-/** Markiert Doppel: gleicher Hash, oder gleicher Anbieter mit gleicher Nummer und gleichem Betrag. */
-export function dublettenMarkieren(belege) {
+/** Zwei Rechnungsdaten widersprechen sich nur, wenn beide bekannt sind und sich unterscheiden. */
+const datumVertraeglich = (a, b) => !a || !b || a === b;
+const monatVon = b => String(b.tag || '').slice(0, 7);
+
+/**
+ * Gemeinsamer Kern: Doppel = gleicher Hash im selben Monat, oder gleicher Anbieter mit gleicher Nummer und gleichem
+ * Betrag (das Rechnungsdatum zaehlt, wenn beide es kennen: gleiches Abo, gleicher Betrag, anderer Tag ist kein Doppel).
+ * Die erste Fundstelle bleibt Original, jede weitere bekommt `dublette` = Dateiname des Originals. Nichts wird entfernt.
+ */
+function dublettenKern(belege, { zuruecksetzen }) {
   const hashe = new Map();
   const nummern = new Map();
   for (const b of belege) {
     if (b.rolle !== 'rechnung') continue;
-    b.dublette = null;
-    // Das Rechnungsdatum gehoert dazu: gleiches Abo, gleicher Betrag, anderer Tag ist kein Doppel.
-    const schluessel = b.rechnungsnummer ? `${b.anbieterSchluessel}|${b.rechnungsnummer}|${b.brutto}|${b.rechnungsdatum ?? ''}` : null;
-    const von = hashe.get(b.sha256) || (schluessel ? nummern.get(schluessel) : null);
+    if (zuruecksetzen) b.dublette = null;
+    else if (b.dublette) continue;
+    const schluessel = b.rechnungsnummer ? `${b.anbieterSchluessel}|${b.rechnungsnummer}|${b.brutto}` : null;
+    const hashSchluessel = `${b.sha256}|${monatVon(b)}`;
+    const von = hashe.get(hashSchluessel) || (schluessel ? (nummern.get(schluessel) || []).find(o => datumVertraeglich(o.rechnungsdatum, b.rechnungsdatum)) : null);
     if (von) { b.dublette = von.datei; continue; }
-    hashe.set(b.sha256, b);
-    if (schluessel) nummern.set(schluessel, b);
+    hashe.set(hashSchluessel, b);
+    if (schluessel) nummern.set(schluessel, [...(nummern.get(schluessel) || []), b]);
   }
   return belege;
+}
+
+/** Markiert Doppel in einer frisch gelesenen Liste (setzt vorhandene Markierungen zurueck). */
+export function dublettenMarkieren(belege) {
+  return dublettenKern(belege, { zuruecksetzen: true });
+}
+
+/**
+ * Wie `dublettenMarkieren`, aber fuer eine zusammengefuehrte Liste (alte Eintraege, spaetere Laeufe, mehrere Monate):
+ * vorhandene Markierungen bleiben, nur noch nicht markierte Doppel kommen dazu.
+ */
+export function dublettenErgaenzen(belege) {
+  return dublettenKern(belege, { zuruecksetzen: false });
 }
 
 /** Belege in Reihenfolge fuer den Druck: Anbieter, dann Datum, Dubletten raus. */
@@ -528,11 +591,19 @@ export function pruefKandidaten(summen, dauerSchluessel, { maxAnzahl = 2, maxSum
   return summen.filter(s => dauer.has(s.schluessel) && s.anzahl <= maxAnzahl && !s.ohneBetrag && s.summe > 0 && s.summe <= maxSumme);
 }
 
-/** Bisheriges Manifest; Eintraege, die dieser Lauf nicht mehr findet, bleiben erhalten. */
+/**
+ * Bisheriges Manifest; Eintraege, die dieser Lauf nicht mehr findet, bleiben erhalten. Handbelege ohne Mail
+ * (Portal-Download, Papierfoto; `mailId` leer) sucht der Lauf nie im Postfach: sie bleiben aktiv.
+ */
 export function manifestZusammenfuehren(alt, neu) {
   const schluessel = b => `${b.mailId}|${b.sha256}`;
   const neuSet = new Set(neu.map(schluessel));
-  return [...(alt || []).filter(b => !neuSet.has(schluessel(b))).map(b => ({ ...b, nichtMehrGefunden: true })), ...neu];
+  const bleibt = b => {
+    if (b.mailId) return { ...b, nichtMehrGefunden: true };
+    const { nichtMehrGefunden, ...rest } = b;
+    return rest;
+  };
+  return [...(alt || []).filter(b => !neuSet.has(schluessel(b))).map(bleibt), ...neu];
 }
 
 export const eur = n => (n === null || n === undefined ? '' : new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n));

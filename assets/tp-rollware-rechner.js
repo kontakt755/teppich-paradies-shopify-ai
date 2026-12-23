@@ -76,6 +76,12 @@ window.tpRwcInit = function (tpRcCfg) {
     });
     return passend;
   }
+  // Groesste Laenge, fuer die restZuschnittFuer ein Bundle findet (0 = keine).
+  function restRaumMaxCm() {
+    var max = 0;
+    restZuschnitte.forEach(function (z) { if (z.available === true && z.cm > max) max = z.cm; });
+    return Math.min(max, restRaum.max_laenge_cm);
+  }
 
   var widths;
   if (wIdx !== -1) {
@@ -540,7 +546,9 @@ window.tpRwcInit = function (tpRcCfg) {
   function syncArtUi() {
     if (wIdx === -1 && !raumFest) {
       if (artField) artField.hidden = true;
-      if (widthField) widthField.hidden = false;
+      if (widthField) widthField.hidden = widths.length < 2;
+      syncMassSchritt(false, widths);
+      syncBreiteFest(false, widths);
       if (widthStep) widthStep.hidden = true;
       if (widthLabel) widthLabel.hidden = false;
       if (wunschBox) wunschBox.hidden = true;
@@ -570,17 +578,23 @@ window.tpRwcInit = function (tpRcCfg) {
     // Preise auf den Karten kommen aus den echten Variantenpreisen - die
     // Meterware-Karte von der gewaehlten Rolle, nicht immer von der kleinsten.
     var meterV = variantFor(t, byWidth(selectedMeterWidth()));
-    // D2: Preis steht im Titel der Karte ("Meterware · 29,95 €/m²"), die Unterzeile erklaert nur
+    // Preis im Titel der Karte; die Unterzeile erklaert in einem Satz und nennt das Fachwort.
     var meterAnzeige = anzeigeRate(meterV);
     var raumAnzeige = raumOk ? anzeigeRate(rv) : { rate: 0, alt: 0 };
-    artTitel(artTitleMeter, 'Meterware', meterAnzeige.rate, meterAnzeige.alt);
-    artTitel(artTitleRaum, 'Raummaß', raumAnzeige.rate, raumAnzeige.alt);
-    if (artSubMeter) artSubMeter.textContent = 'volle Rollenbreite';
-    if (artSubRaum) artSubRaum.textContent = raumAnfrage ? 'eigene Breite, auf Anfrage' : 'eigene Breite, zentimetergenau';
+    artTitel(artTitleMeter, 'Ganze Rollenbreite', meterAnzeige.rate, meterAnzeige.alt);
+    artTitel(artTitleRaum, 'Auf Ihre Breite zugeschnitten', raumAnzeige.rate, raumAnzeige.alt);
+    if (artSubMeter) artSubMeter.textContent = 'Meterware: Das Stück ist immer ' + breitenText(farbBreiten) + ' breit. Sie nennen nur die Länge und schneiden den Rand selbst ab.';
+    if (artSubRaum) artSubRaum.textContent = raumAnfrage
+      ? 'Raummaß auf Anfrage: Sie nennen Breite und Länge, wir melden uns mit einem Angebot.'
+      : 'Raummaß: Sie nennen Breite und Länge. Wir schneiden beides auf den Zentimeter zu.';
+    syncArtZeile(raum, raum ? 'Auf Ihre Breite zugeschnitten' : 'Ganze Rollenbreite', raum ? raumAnzeige.rate : meterAnzeige.rate);
 
     var multi = farbBreiten.length > 1;
     if (artField) artField.hidden = !raumOk;
-    if (widthField) widthField.hidden = raum;
+    // Eine einzige Rollenbreite ist keine Wahl: sie steht im Satz unter der Ueberschrift.
+    if (widthField) widthField.hidden = raum || !multi;
+    syncMassSchritt(raum, farbBreiten);
+    syncBreiteFest(raum, farbBreiten);
     if (widthStep) widthStep.hidden = !(!raumOk && multi);
     if (widthLabel) widthLabel.hidden = false;
     if (lengthNumber) lengthNumber.textContent = (raumOk || multi) ? '3' : '2';
@@ -591,6 +605,71 @@ window.tpRwcInit = function (tpRcCfg) {
         ? 'Breite von ' + WUNSCH_MIN_CM + ' bis ' + maxRaum + ' cm.'
         : 'Für diese Farbe ist kein Raummaß verfügbar.';
     }
+  }
+
+  // "4 m" bzw. "4 oder 5 m"
+  function breitenText(liste) {
+    return liste.map(function (w) { return (w / 100).toLocaleString('de-DE'); }).join(', ').replace(/, ([^ ]+)$/, ' oder $1') + '\u00a0m';
+  }
+
+  // Schritt "Mass" in Alltagssprache (Benutzer 2026-12-23): Die Ueberschrift nennt, was
+  // einzutragen ist, der Satz darunter, was schon feststeht. Nur Anzeige.
+  function syncMassSchritt(raum, breiten) {
+    var schritt = root.querySelector('[data-length-step]');
+    var titel = schritt && schritt.querySelector('.tp-step-heading__label');
+    var satz = schritt && schritt.querySelector('[data-mass-satz]');
+    if (!titel || !satz) return;
+    var eine = breiten.length === 1;
+    // Ganze Rolle mit fester Laenge: nichts einzugeben, die Ueberschrift aus dem HTML bleibt.
+    // Bei nur einer Breite ist die Breitenwahl ausgeblendet, dann nennt sie der Satz.
+    if (lengthInput.readOnly || !breiten.length) {
+      satz.hidden = raum || !eine;
+      satz.textContent = satz.hidden ? '' : 'Die Rolle ist ' + breitenText(breiten) + ' breit.';
+      return;
+    }
+    titel.textContent = raum ? 'Geben Sie Ihr Maß ein' : eine ? 'Geben Sie Ihre Länge ein' : 'Breite wählen, Länge eingeben';
+    var fett = document.createElement('strong');
+    fett.textContent = raum ? 'Jedes Maß ist möglich.' : eine ? 'Sie bestimmen nur die Länge.' : 'Die Länge bestimmen Sie.';
+    satz.textContent = raum ? '' : eine ? 'Die Breite steht fest. ' : 'Die Rolle ist ' + breitenText(breiten) + ' breit. ';
+    satz.appendChild(fett);
+    if (raum) satz.appendChild(document.createTextNode(' Wir schneiden auf den Zentimeter genau zu.'));
+    satz.hidden = false;
+  }
+
+  // Eine einzige Rollenbreite steht als festes Feld neben der Laenge (Benutzer 2026-12-23).
+  function syncBreiteFest(raum, breiten) {
+    var fest = root.querySelector('[data-breite-fest]');
+    var wert = fest && fest.querySelector('[data-breite-fest-wert]');
+    var label = root.querySelector('[data-laenge-label]');
+    if (!wert || !label) return;
+    fest.hidden = raum || breiten.length !== 1;
+    wert.textContent = fest.hidden ? '' : String(breiten[0]);
+    label.textContent = fest.hidden || lengthInput.readOnly ? 'Länge des Stücks' : 'Ihre Länge';
+  }
+
+  // "Ihr Stueck: 4,00 m breit x 3,50 m lang = 14 m²" ersetzt bei fester Breite die
+  // Gegenprobe "Laenge = 350 cm = 3,50 m". Nicht bei Bahnen: das ist nicht ein Stueck.
+  function zeigeStueck(w, len) {
+    var el = root.querySelector('[data-stueck]');
+    var fest = root.querySelector('[data-breite-fest]');
+    if (!el || !fest) return;
+    el.hidden = fest.hidden || !(w > 0 && len > 0) || !!bahnenAktiv();
+    el.textContent = el.hidden ? '' : ('Ihr Stück: ' + fmt(w / 100) + ' m breit × ' + fmt(len / 100) + ' m lang = ' +
+      fmtArea(Math.round(w * len / 100) / 100) + ' m²').replace(/ (m²?)(?=\s|$)/g, '\u00a0$1');
+    if (!el.hidden && lengthEcho) lengthEcho.hidden = true;
+  }
+
+  // Kopf der Aufklappzeile "Zuschnitt": Symbol, Name, Preis und ein kurzer Satz zur Wahl.
+  function syncArtZeile(raum, name, rate) {
+    var zeile = root.querySelector('[data-art-zeile]');
+    var kopf = zeile && zeile.querySelector('[data-klapp-name]');
+    if (!kopf) return;
+    var karte = root.querySelector('label[for="tp-rwc-art-' + (raum ? 'r' : 'm') + '-' + TP_RC_ID + '"] .tp-rwc-art-icon');
+    var bild = zeile.querySelector('[data-klapp-bild]');
+    if (bild && karte) bild.innerHTML = karte.innerHTML;
+    kopf.textContent = name;
+    zeile.querySelector('[data-klapp-zusatz]').textContent = (rate > 0 ? fmt(rate) + '\u00a0€/m² · ' : '') +
+      (raum ? 'nach Maß' : breitenText(farbBreiten) + ' breit');
   }
 
   // Im Raummass sagen, wenn dasselbe Stueck als Meterware der naechsten Rolle
@@ -1263,6 +1342,17 @@ window.tpRwcInit = function (tpRcCfg) {
     zeigeGegenprobe(lengthEcho, 'Länge', lengthInput);
     // Zu lang: keine gruene Bestaetigung neben der roten Fehlermeldung.
     if (tooLong && lengthEcho) lengthEcho.hidden = true;
+    // Unter 100 cm: keine gruene Gegenprobe ("Laenge = 3 cm" bei "2,5"),
+    // sondern sofort der Hinweis, wie Meter einzugeben sind (#3014). Nur
+    // Anzeige - Laenge, Preis und Warenkorb bleiben unveraendert.
+    if (lengthEcho) {
+      // Getippter Wert, nicht die auf die Mindestlaenge angehobene Laenge.
+      var rohCm = ART.parseMass(lengthInput.value, einheitAktiv).cm;
+      var kurzHinweis = ART.meterHinweis(lengthInput.value, 100);
+      lengthEcho.classList.toggle('tp-rwc-gegen--hinweis', !!kurzHinweis);
+      if (kurzHinweis) { lengthEcho.textContent = kurzHinweis; lengthEcho.hidden = false; }
+      else if (rohCm > 0 && rohCm < 100) lengthEcho.hidden = true;
+    }
     if (mindestHint) {
       var eingabeKurz = laengeAngehoben();
       mindestHint.textContent = eingabeKurz
@@ -1292,6 +1382,17 @@ window.tpRwcInit = function (tpRcCfg) {
     // Laenger als das Zuschnitt-Bundle reicht: nur als Meterware moeglich.
     var restZuLang = !!(raum && target && target.rest_raum && len > 0 && !restZuschnittFuer(len));
     if (restZuLang) ok = false;
+    // Farbe nur als ganze Rolle (lieferant.wunschmass = false): der Knopf ist
+    // per CSS weg, die Kaufleiste richtet sich aber nach aria-disabled.
+    if (target && !serviceFor(target).wunschmass) ok = false;
+    // Nur Anzeige: die Grenze schon vor der Eingabe am Laengenfeld nennen.
+    var restGrenze = root.querySelector('[data-rest-raum-grenze]');
+    if (restGrenze) {
+      var restMaxCm = raum && restRaum ? Math.min(restRaumMaxCm(), MAX_LENGTH_CM) : 0;
+      restGrenze.textContent = restMaxCm >= 100
+        ? 'Als Raummaß bis ' + (restMaxCm / 100).toLocaleString('de-DE') + ' m Länge bestellbar, länger nur als Meterware.' : '';
+      restGrenze.hidden = !restGrenze.textContent;
+    }
     updateEinfassChips();
     updateMuster();
 
@@ -1310,6 +1411,7 @@ window.tpRwcInit = function (tpRcCfg) {
       errStock.hidden = true;
     }
 
+    zeigeStueck(w, valid && ok ? len : 0);
     draw(w, valid ? len : 0);
 
     // Vor der ersten Laengeneingabe zeigten Skizze und Rechenbox nur
@@ -1350,12 +1452,15 @@ window.tpRwcInit = function (tpRcCfg) {
         if (isRounded) {
           formulaRound.textContent = 'Rollenware wird in vollen m² zugeschnitten und berechnet – aufgerundet auf ' + qty + ' m².';
         }
-        if (restMindest) {
-          formulaRound.textContent = 'Mindestpreis ' + fmt(restRaum.mindest_cent / 100) + ' € für kleine Zuschnitte.';
-        }
-        formulaRound.hidden = !(isRounded || restMindest);
+        formulaRound.hidden = !isRounded;
       }
-      formulaPrice.textContent = fmt(billedArea) + ' m² × ' + fmt(rate) + ' €/m² = ' + fmt(total) + ' €';
+      // Restrolle unter dem Mindestpreis (Issue 3015, Inhaber 2026-12-14): nur
+      // Anzeige. Die Zeile nennt den Betrag, der abgerechnet wird (total, wie im
+      // Warenkorb), statt einer zurueckgerechneten Flaeche; die echte Flaeche
+      // steht in der Zeile darueber.
+      formulaPrice.textContent = restMindest
+        ? 'Mindestpreis für kleine Zuschnitte: ' + fmt(total) + ' €'
+        : fmt(billedArea) + ' m² × ' + fmt(rate) + ' €/m² = ' + fmt(total) + ' €';
       if (angebotBox) angebotBox.hidden = !(billedArea >= ANGEBOT_AB_QM);
 
       extras = updateExtras(w, len, billedArea);
@@ -1378,7 +1483,11 @@ window.tpRwcInit = function (tpRcCfg) {
         aktionZeile.hidden = !(aktionAbzug > 0);
         if (aktionAbzug > 0) aktionZeile.textContent = 'Aktion −' + aktionProzent + ' %: −' + fmt(aktionAbzug) + ' €';
       }
-      var summe = [[(data.produkt_art || 'Teppich') + ' · ' + fmtArea(billedArea) + ' m² × ' + fmt(rate) + ' €', total]];
+      // Unter dem Mindestpreis: echte Flaeche und das Wort, der Betrag daneben
+      // ist der abgerechnete (nur Anzeige, wie formulaPrice oben).
+      var summe = [[(data.produkt_art || 'Teppich') + ' · ' + (restMindest
+        ? fmtArea(area) + ' m² · Mindestpreis'
+        : fmtArea(billedArea) + ' m² × ' + fmt(rate) + ' €'), total]];
       if (aktionAbzug > 0) summe.push(['Aktion −' + aktionProzent + ' %', -aktionAbzug]);
       zeigeSumme(summe.concat(extras.rows));
       // Ersparnis gegenueber der UVP: nur Meterware, wie die UVP-Zeile im Kopf.
@@ -1415,7 +1524,8 @@ window.tpRwcInit = function (tpRcCfg) {
 
     renumberSteps();
 
-    // Der Button bleibt stehen. Bereit oder nicht steckt in aria-disabled und
+    // Der Button bleibt stehen. Bereit oder nicht steckt in aria-disabled (Ausnahme:
+    // Hinweisknopf .ist-schritt, siehe unten) und
     // der Klasse - so bleibt er fokussierbar und sein Klick meldet, was fehlt.
     // Waehrend eines laufenden /cart/add.js sperrt der Klick-Handler den Knopf
     // (cta.tpGesperrt, aria-disabled, .is-busy); das darf calculate() nicht
@@ -1430,8 +1540,9 @@ window.tpRwcInit = function (tpRcCfg) {
     }
     // Sobald die Eingabe stimmt, verschwindet die rote Markierung von selbst -
     // der Kunde soll nicht erst erneut klicken muessen, um sie loszuwerden.
-    if (ctaReady) clearInvalid();
+    if (ctaReady) { clearInvalid(); cta.removeAttribute('data-geklickt'); }
     // K6: Statuszeile unter dem gedaempften Knopf - was fehlt als Naechstes.
+    var schritt = false;
     if (!ctaReady && !inFlight && ctaHint) {
       var fehltJetzt = fehlendesFeld();
       if (extras && extras.leisteInvalid) ctaHint.textContent = extras.leisteInvalidField === 'hoehe' ? 'Bitte eine lieferbare Fußleisten-Höhe wählen' : 'Bitte Fußleisten-Länge angeben';
@@ -1447,11 +1558,56 @@ window.tpRwcInit = function (tpRcCfg) {
       else if (fehltJetzt && fehltJetzt.feld === 'breite') ctaHint.textContent = 'Bitte Breite eingeben';
       else if (fehltJetzt) ctaHint.textContent = 'Bitte Länge eingeben';
       else ctaHint.textContent = 'Diese Farbe ist in dieser Breite derzeit nicht lieferbar';
-      ctaHint.hidden = false;
+      // Rundgang 2026-12-17 #10: Ein noch leeres Feld ("... eingeben") ist nur
+      // ein grauer Hinweis (is-hinweis), bis der Kunde auf den Knopf tippt
+      // (data-geklickt am Knopf, CSS). Echte Fehleingaben bleiben rot.
+      var nurLeer = !!fehltJetzt && /eingeben$/.test(ctaHint.textContent);
+      if (ctaHint.classList) ctaHint.classList.toggle('is-hinweis', nurLeer);
+      // Fehlt nur ein Mass, sagt es der Knopf selbst; die Zeile darunter waere doppelt.
+      schritt = nurLeer && !cta.tpGesperrt;
+      if (schritt) cta.textContent = ctaHint.textContent;
+      ctaHint.hidden = schritt;
     }
-
+    cta.classList.toggle('ist-schritt', schritt);
+    // Der Hinweisknopf fuehrt zum fehlenden Feld, ist also bedienbar. Kaufen kann er nicht:
+    // Der Klick-Handler endet bei fehlendesFeld() vor dem Warenkorb.
+    if (schritt) cta.setAttribute('aria-disabled', 'false');
 
     applyServiceState();
+    merkeEingaben();
+  }
+
+  // Browser "Zurueck": Laenge, eigene Breite und Leistenmeter tragen
+  // autocomplete="off", der Browser stellt sie nicht wieder her - die
+  // Rollenbreite dagegen schon. Die Eingaben liegen deshalb am
+  // Verlaufseintrag selbst (history.state): Sie kommen nur auf genau dieser
+  // Seite zurueck, nie in einem frischen Aufruf.
+  var MERK_SCHLUESSEL = 'tpRollware-' + TP_RC_ID;
+  function merkeEingaben() {
+    try {
+      var hoehe = root.querySelector('[data-leiste-hoehe]');
+      var stand = {
+        art: artMode(),
+        rolle: selectedMeterWidth(),
+        // Mehrere Bahnen: Ohne die Aufteilung waere die Gesamtlaenge ein
+        // einziges Stueck, also ein anderer Auftrag. Dann bleibt sie leer.
+        laenge: bahnenAktiv() ? '' : lengthInput.value,
+        breite: wunschInput ? wunschInput.value : '',
+        hoehe: hoehe ? hoehe.value : ''
+      };
+      // Nur eigene Eingaben, der Vorschlag (Umfang) rechnet sich neu.
+      [['leiste', leisteMeterInput], ['holz', holzMeterInput]].forEach(function (f) {
+        if (f[1] && f[1].getAttribute('data-touched')) stand[f[0]] = f[1].value;
+      });
+      var alt = window.history.state;
+      if (alt && JSON.stringify(alt[MERK_SCHLUESSEL]) === JSON.stringify(stand)) return;
+      var neu = Object.assign({}, alt);
+      neu[MERK_SCHLUESSEL] = stand;
+      window.history.replaceState(neu, '');
+    } catch (e) { /* Verlauf gesperrt oder zu viele Aufrufe: dann ohne Merken */ }
+  }
+  function gemerkteEingaben() {
+    try { return (window.history.state || {})[MERK_SCHLUESSEL] || null; } catch (e) { return null; }
   }
 
   // Zuschnitt und Kettelung haengen an der gewaehlten Farbe, nicht am Produkt:
@@ -1569,6 +1725,14 @@ window.tpRwcInit = function (tpRcCfg) {
     // und 3 s danach ("... m² hinzugefuegt").
     if (inFlight || cta.tpGesperrt) return;
 
+    // Vor der Feldpruefung: bei einer Farbe nur als ganze Rolle sind die
+    // Felder ausgeblendet, der Klick kommt dann aus der Kaufleiste.
+    if (target && !serviceFor(target).wunschmass) {
+      applyServiceState();
+      if (serviceHint && serviceHint.scrollIntoView) serviceHint.scrollIntoView({ block: 'center' });
+      return;
+    }
+
     // Rundgang R2 #76: Sperre ohne echtes disabled. Ein disabled-Knopf
     // verliert den Tastaturfokus; der Warenkorb-Dialog merkte sich dann
     // <body> als Ruecksprungziel, und nach Esc stand der Fokus am
@@ -1586,6 +1750,8 @@ window.tpRwcInit = function (tpRcCfg) {
     // vier Pruefungen stumm zurueck - ein Klick tat dann schlicht nichts.
     var fehlt = fehlendesFeld();
     if (fehlt) {
+      // Nach dem Klick ist der Hinweis auf das leere Feld rot (CSS, Rundgang 2026-12-17 #10).
+      cta.setAttribute('data-geklickt', '');
       clearInvalid();
       markInvalid(fehlt.el, true);
       if (errLeer) errLeer.hidden = !(fehlt.el === lengthInput && !lengthInput.value.trim());
@@ -1600,7 +1766,8 @@ window.tpRwcInit = function (tpRcCfg) {
         ctaHint.textContent = fehlerText || ((breiteFehlt && !lenRaw)
           ? 'Bitte Breite und Länge eingeben.'
           : (breiteFehlt ? 'Bitte Breite eingeben.' : 'Bitte Länge eingeben.'));
-        ctaHint.hidden = false;
+        // Nennt der Knopf den Schritt schon selbst, stuende derselbe Satz zweimal da.
+        ctaHint.hidden = !fehlerText && cta.classList.contains('ist-schritt');
       }
       zeigeFehlerfeld(fehlt.el);
       return;
@@ -1746,9 +1913,20 @@ window.tpRwcInit = function (tpRcCfg) {
       inFlight = true;
       sperren(true);
       cta.textContent = 'Wird hinzugefügt …';
+      // Aendert der Kunde waehrend der Pruefung etwas, ist das Paket veraltet:
+      // dann nichts senden, der Knopf steht mit dem neuen Mass wieder bereit.
+      var standVorher = eingabeStand();
       liegtSchonImKorb(massSig).then(function (schon) {
         inFlight = false;
         sperren(false);
+        if (eingabeStand() !== standVorher) {
+          calculate();
+          if (ctaHint) {
+            ctaHint.textContent = 'Ihre Angaben haben sich geändert. Bitte prüfen und noch einmal auf „In den Warenkorb“ tippen.';
+            ctaHint.hidden = false;
+          }
+          return;
+        }
         if (!schon) { senden(); return; }
         calculate();
         doppeltFreigabe = massSig;
@@ -1772,6 +1950,15 @@ window.tpRwcInit = function (tpRcCfg) {
     }
     doppeltFreigabe = '';
     senden();
+
+    // Alles, was in die Warenkorbzeilen eingeht: Farbe, Mass, Zubehoer.
+    function eingabeStand() {
+      var felder = Array.prototype.map.call(root.querySelectorAll('input, select'), function (f) {
+        return (f.type === 'checkbox' || f.type === 'radio') ? (f.checked ? '1' : '0') : f.value;
+      });
+      var aktuell = findVariant(selectedWidth());
+      return [artMode(), selectedWidth(), getEffectiveLengthCm(), aktuell && aktuell.id].concat(felder).join('|');
+    }
 
     function senden() {
     inFlight = true;
@@ -1798,6 +1985,8 @@ window.tpRwcInit = function (tpRcCfg) {
         return r.json();
       })
       .then(function (addedItem) {
+        // Messung (snippets/tp-funnel-events.liquid): nur dieser Zugang, egal wie spaet.
+        document.dispatchEvent(new CustomEvent('tp:rechner-warenkorb', { detail: { rechner: 'rollware' } }));
         // Restrolle: Zuschnitt-Attribut vor dem Oeffnen abgleichen. Scheitert es,
         // sperrt der Warenkorb den Checkout und bietet den Abgleich selbst an.
         if (!restZeile || !window.TPZuschnitt) return addedItem;
@@ -1906,5 +2095,37 @@ window.tpRwcInit = function (tpRcCfg) {
       if (chipByWidth[initialWidth]) chipByWidth[initialWidth].input.checked = true;
     }
   }
+  var gemerkt = gemerkteEingaben();
+  if (gemerkt) {
+    setArt(gemerkt.art === 'raum' ? 'raum' : 'meter');
+    if (chipByWidth[gemerkt.rolle]) chipByWidth[gemerkt.rolle].input.checked = true;
+    if (!lengthInput.value) lengthInput.value = gemerkt.laenge || '';
+    if (wunschInput && !wunschInput.value) wunschInput.value = gemerkt.breite || '';
+    [['leiste', leisteMeterInput], ['holz', holzMeterInput]].forEach(function (f) {
+      if (!f[1] || typeof gemerkt[f[0]] !== 'string') return;
+      f[1].value = gemerkt[f[0]];
+      f[1].setAttribute('data-touched', '1');
+    });
+  }
   calculate();
+  // Die Hoehen der Fussleiste legt erst calculate() an.
+  var hoeheFeld = gemerkt && gemerkt.hoehe ? root.querySelector('[data-leiste-hoehe]') : null;
+  if (hoeheFeld && hoeheFeld.value !== gemerkt.hoehe &&
+    Array.prototype.some.call(hoeheFeld.options, function (o) { return o.value === gemerkt.hoehe; })) {
+    hoeheFeld.value = gemerkt.hoehe;
+    calculate();
+  }
+
+  // Der Browser stellt Formularfelder nach dem ersten Rechnen wieder her, ohne
+  // dass der Rechner davon erfaehrt: 500 cm war gewaehlt, die Laengen-Knoepfe
+  // zeigten noch die Preise der 400er-Rolle. Das kann auch erst nach pageshow
+  // geschehen, deshalb rechnet erst der naechste Takt (setTimeout 0) neu.
+  // pageshow kommt auch aus dem Zurueck-Speicher (bfcache). Laeuft dann gerade
+  // ein Warenkorb-Aufruf oder dessen Rueckmeldung, rechnet dieser am Ende
+  // selbst neu.
+  window.addEventListener('pageshow', function () {
+    setTimeout(function () {
+      if (!inFlight && !cta.tpGesperrt) calculate();
+    }, 0);
+  });
 };

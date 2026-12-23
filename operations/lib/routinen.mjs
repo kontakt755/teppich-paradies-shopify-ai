@@ -2,7 +2,7 @@
  * Mac-Dienst fuer die Routinelaeufe (Inhaber 2026-10-26): was frueher als geplante
  * Aufgabe der Claude-App lief und dort bei jedem Start rund 105k Tokens Kontext kostete,
  * laeuft jetzt per launchd. Ein Skript prueft zuerst ohne KI, Claude startet nur bei
- * echter Arbeit - per `claude -p` mit Abo-Anmeldung, Sonnet und fester Werkzeugliste.
+ * echter Arbeit - per `claude -p` mit Abo-Anmeldung, Opus und fester Werkzeugliste.
  *
  * Hier steht nur Logik ohne Seiteneffekte nach aussen (Zeitfenster, Vorpruefung,
  * Werkzeuglisten, Prompt-Kopf, Statusdateien, Sperre, Datenstand); die Laeufe selbst stehen
@@ -140,6 +140,24 @@ export function entwuerfeOrdner(privat) {
   return path.join(routinenDir(privat), 'postfach-entwuerfe');
 }
 
+/** Lauf-Definition fuer die Entwuerfe ohne Gmail-Konnektor (w-698); kein eigener Dienst. */
+export const ENTWUERFE_LOKAL = 'postfach-entwuerfe-lokal';
+
+/**
+ * Schalter fuer den Weg ohne Konnektor: An ist er, solange diese Datei existiert. Loeschen schaltet
+ * beim naechsten Takt zurueck auf den Gmail-Weg. TP_ENTWUERFE_LOKAL=an|aus geht vor.
+ */
+export function entwuerfeLokalPfad(privat) {
+  return path.join(entwuerfeOrdner(privat), 'lokal-an');
+}
+
+export function entwuerfeLokalAn(privat, env = {}) {
+  const wert = String(env.TP_ENTWUERFE_LOKAL || '').toLowerCase();
+  if (wert === 'aus') return false;
+  if (wert === 'an') return true;
+  return fs.existsSync(entwuerfeLokalPfad(privat));
+}
+
 /** Bremse: Solange diese Datei existiert, wird der Lauf uebersprungen (Rueckfall bei Ausfaellen). */
 export function entwuerfeBremsePfad(privat) {
   return path.join(entwuerfeOrdner(privat), 'aus');
@@ -226,6 +244,7 @@ export const LAEUFE = Object.freeze({
     zusatzOrdner: ({ arbeit, privat }) => [arbeit, path.join(privat, 'fehlermeldungen')],
     kopfZeilen: () => [
       'Werkbank-Werkzeuge: per ToolSearch „select:ArtifactData,Artifact“ laden.',
+      'ArtifactData-Abfrage (query/get): out_dir immer im Arbeitsordner oben (z. B. <Arbeitsordner>/werkbank-<JETZT>), nie in dein Scratchpad – dort lehnt die Wache sie ab.',
     ],
   },
   postfach: {
@@ -233,6 +252,9 @@ export const LAEUFE = Object.freeze({
     label: 'net.teppich-paradies.postfach',
     fenster: ARBEITSZEIT,
     zeitlimitMin: 20,
+    // Vor Claude, unter derselben Sperre (sperrAlterMs): je Teil Holen ohne KI (bis 15 Min.), einmal die
+    // Werkzeugprobe (bis rund 7 Min.) und die IMAP-Schritte (Vorpruefung, Muster-Absagen, Laufzettel).
+    vorlaufMin: 40,
     // Nur die Benutzereinstellungen: dort haengen die claude.ai-Konnektoren (Gmail). Die
     // Projekteinstellungen des Dienst-Checkouts (Bash ganz frei) bleiben aussen vor. Was die
     // Benutzereinstellungen sonst freigeben, faengt die Wache ab.
@@ -278,6 +300,8 @@ export const LAEUFE = Object.freeze({
     label: 'net.teppich-paradies.postfach-entwuerfe',
     fenster: ARBEITSZEIT,
     zeitlimitMin: 20,
+    // Vor Claude, unter derselben Sperre: IMAP-Sammeln (bis 10 Min.) und Werkzeugprobe.
+    vorlaufMin: 15,
     // Wie der Postfach-Lauf: nur die Benutzereinstellungen (Gmail-Konnektor), fremde MCP-Server gesperrt.
     modus: ['--setting-sources', 'user'],
     nurMcp: ['claude.ai Gmail'],
@@ -313,6 +337,36 @@ export const LAEUFE = Object.freeze({
     },
   },
   /**
+   * Antwort-Entwuerfe ohne claude.ai-Konnektor (w-698): derselbe Dienst wie postfach-entwuerfe, aber
+   * Claude bekommt die Mails als Dateien im Arbeitsordner und schreibt nur seine Entscheidungen dorthin.
+   * Kein MCP, kein Bash, kein Gmail: lesen, pruefen, ablegen und labeln macht das Skript
+   * (lib/entwuerfe-lokal.mjs). `intern`: nicht als eigener Lauf startbar.
+   */
+  [ENTWUERFE_LOKAL]: {
+    titel: 'Postfach: Einordnung und Antwort-Entwürfe',
+    label: 'net.teppich-paradies.postfach-entwuerfe',
+    intern: true,
+    fenster: ARBEITSZEIT,
+    zeitlimitMin: 20,
+    modus: ['--restricted', '--strict-mcp-config'],
+    teile: [{ id: 'postfach-entwuerfe', aufgabe: ENTWUERFE_LOKAL, titel: 'Postfach: Einordnung und Antwort-Entwürfe' }],
+    werkzeuge: ['Read', 'Write'],
+    pflicht: ['Read', 'Write'],
+    erlaubt: ['Read', 'Write'],
+    freigaben: ({ arbeit }) => [`Read(${absolut(arbeit)}/**)`, `Edit(${absolut(arbeit)}/**)`],
+    sperren: ({ dienst }) => [
+      ...IMMER_GESPERRT, `Read(${absolut(dienst)}/.env*)`, ...GMAIL_SCHREIBEN,
+      'Bash', 'Artifact', 'ArtifactData', 'ArtifactComments',
+    ],
+    zusatzOrdner: ({ arbeit }) => [arbeit],
+    kopfZeilen: ({ arbeit } = {}) => [
+      'Du hast nur Read und Write, beide nur im Arbeitsordner. Es gibt keine Befehle, kein Gmail und keinen Weg zu senden.',
+      `Eingang: ${arbeit}/eingang.json nennt die Verlauf-Dateien im selben Ordner. Lies sie alle mit Read.`,
+      `Ergebnis: genau eine Datei ${arbeit}/entscheidungen.json mit Write. Prüfen, Entwurf ablegen und Labels setzen macht danach das Skript.`,
+      `Höchstens ${ENTWUERFE_MAX_VERLAEUFE} Verläufe je Lauf.`,
+    ],
+  },
+  /**
    * Stufe P2 des Telegram-Sekretaers (Inhaber 07.12.2026): beantwortet freie Fragen, die der Abholer
    * (lib/auszug-telegram.mjs) nicht als festen Befehl erkennt. Wird direkt nach dem Einreihen einer Frage
    * gestartet (abgeloest, Sperre gegen Doppelstart: ein laufender Lauf nimmt die naechste Frage mit), dazu ein
@@ -344,6 +398,7 @@ export const LAEUFE = Object.freeze({
       'Bash(node operations/scripts/sekretaer-antwort.mjs ablegen *)',
       'Bash(node operations/scripts/sekretaer-antwort.mjs abhaken *)',
       'Bash(node operations/scripts/sekretaer-antwort.mjs mail *)',
+      'Bash(node operations/scripts/sekretaer-antwort.mjs weiterleiten *)',
       'Bash(node operations/scripts/sekretaer-antwort.mjs vorschlag *)',
       'Bash(node operations/scripts/sekretaer-antwort.mjs nachliefern *)',
       'Bash(date -u *)',
@@ -364,10 +419,10 @@ export const LAEUFE = Object.freeze({
       const labels = privat ? entwuerfeLabels(privat) : {};
       const namen = [...GMAIL_ENTWUERFE_LESEN, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN];
       return [
-        `Gmail-Werkzeuge heißen hier ${namen.join(', ')} (per ToolSearch „select:${namen.join(',')}“ laden). Alle anderen Gmail-Werkzeuge sind gesperrt. Selbst senden kannst du nicht: eine Mail geht nur als Vorschlag über „sekretaer-antwort.mjs mail“ raus, und erst wenn der Inhaber „ja“ sagt.`,
+        `Gmail-Werkzeuge heißen hier ${namen.join(', ')} (per ToolSearch „select:${namen.join(',')}“ laden). Alle anderen Gmail-Werkzeuge sind gesperrt. Selbst senden kannst du nicht: eine Mail geht nur als Vorschlag über „sekretaer-antwort.mjs mail“ raus (Weiterleiten an den Laden: „sekretaer-antwort.mjs weiterleiten“), und erst wenn der Inhaber „ja“ sagt.`,
         `Label-Kennungen für label_thread: ${ENTWUERFE_LABELS.map(n => `„${n}“ = ${labels[n] || 'FEHLT'}`).join(' · ')}. Andere Labels lehnt die Wache ab.`,
         `Du darfst nur diese Dateien lesen (Read oder jq), relativ zum privaten Ordner${privat ? ` ${privat}` : ''}: ${FRAGE_LESEN_FREIGABEN.join(', ')}; die Wache lehnt jede andere ab.`,
-        `Antworten und Aufgaben gehen nur über \`node operations/scripts/sekretaer-antwort.mjs …\` (offen | antworten --id <Kennung> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <IDs> [--ablage <Ablage>] | zurueck --verlauf <IDs> [--ablage <Ablage>] | lernen --datei <Datei> | ablegen --id <Kennung> --art <Art> [--bezug <Nr./Name>] [--notiz <Text>] | abhaken --id <Kennung> --bestellung <Nr.> --aktion <Aktion> | mail --id <Kennung> --datei <Datei> (--antwort-auf <Gmail-ID> | --bestellung <Nr.> | --ersetzt <M-Nr.>) | vorschlag --nr <M-Nr.> | nachliefern --id <Kennung> --bestellung <Nr.>); die Textdatei liegt im Arbeitsordner${arbeit ? ` ${arbeit}` : ''} (Write). Höchstens ${FRAGE_ENTWUERFE_MAX} Entwürfe je Lauf.`,
+        `Antworten und Aufgaben gehen nur über \`node operations/scripts/sekretaer-antwort.mjs …\` (offen | antworten --id <Kennung> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <IDs> [--ablage <Ablage>] | zurueck --verlauf <IDs> [--ablage <Ablage>] | lernen --datei <Datei> | ablegen --id <Kennung> --art <Art> [--bezug <Nr./Name>] [--notiz <Text>] | abhaken --id <Kennung> --bestellung <Nr.> --aktion <Aktion> | mail --id <Kennung> --datei <Datei> (--antwort-auf <Gmail-ID> | --bestellung <Nr.> | --ersetzt <M-Nr.>) | weiterleiten --id <Kennung> --mail <Gmail-ID> | vorschlag --nr <M-Nr.> | nachliefern --id <Kennung> --bestellung <Nr.>); die Textdatei liegt im Arbeitsordner${arbeit ? ` ${arbeit}` : ''} (Write). Höchstens ${FRAGE_ENTWUERFE_MAX} Entwürfe je Lauf.`,
         'Die Zwischendateien NICHT selbst löschen: der Dienst leert den Arbeitsordner nach dem Lauf.',
       ];
     },
@@ -420,7 +475,7 @@ export function wacheEinstellungen(lauf, { privat, dienst, node = process.execPa
  * Argumente fuer `claude -p`. Der Prompt kommt als letztes Argument (nach `--`), damit ein
  * Auftragstext, der mit "-" beginnt, nie als Option gelesen wird.
  */
-export function claudeArgumente(lauf, { dienst, arbeit, privat, prompt, modell = 'sonnet', effort = 'medium', node, skript, mcpGesperrt = [] }) {
+export function claudeArgumente(lauf, { dienst, arbeit, privat, prompt, modell = 'opus', effort = 'medium', node, skript, mcpGesperrt = [] }) {
   const def = LAEUFE[lauf];
   const ctx = { dienst, arbeit, privat };
   return [
@@ -567,6 +622,16 @@ export function imScratchpad(pfad) {
  * nicht am gekuerzten Text in `ablehnungen`. `auchHarmlos`: was ein Lauf zusaetzlich so sieht
  * (postfach-entwuerfe: abgelehnter Wortlaut, den Claude laut Auftrag korrigiert).
  */
+/**
+ * Fehlermeldungen-Lauf: Der Auftrag nennt fuer die Werkbank-Abfrage Claudes Scratchpad, die Wache
+ * erlaubt nur den Arbeitsordner. Claude wiederholt dann im Arbeitsordner (15.12.: 183k Tokens,
+ * dann 24 h Pause). Harmlos ist NUR eine lesende ArtifactData-Abfrage, deren out_dir im
+ * Scratchpad lag - sie hat nichts geschrieben; jede andere Ablehnung bleibt ein Fehler.
+ */
+export function artifactAbfrageImScratchpad(a) {
+  return a?.werkzeug === 'ArtifactData' && ['get', 'list', 'query'].includes(a.aktion) && imScratchpad(a.ordner);
+}
+
 export function harmloseAblehnung(bewertung, ergebnisBelegt, auchHarmlos = () => false) {
   if (!bewertung || bewertung.art !== 'abgelehnt' || !ergebnisBelegt) return bewertung;
   const liste = bewertung.abgelehnt || [];
@@ -621,7 +686,7 @@ export function bewerteLauf({ exitCode, signal, stdout, stderr = '', ergebnis, a
   const ablehnungen = (j.permission_denials || []).map(ablehnungKurz);
   // Voller Pfad je Ablehnung (ablehnungen kuerzt auf 120 Zeichen): fuer harmloseAblehnung.
   // Beim Entwurf auch die Eingabe, nur fuer diese Pruefung; sie geht nie in Status oder Mitteilung.
-  const abgelehnt = (j.permission_denials || []).map(d => ({ werkzeug: d?.tool_name || '?', pfad: typeof d?.tool_input?.file_path === 'string' ? d.tool_input.file_path : null, ...(d?.tool_name === GMAIL_ENTWURF ? { eingabe: d.tool_input } : {}), ...(d?.tool_name === 'Bash' && typeof d?.tool_input?.command === 'string' ? { befehl: d.tool_input.command } : {}) }));
+  const abgelehnt = (j.permission_denials || []).map(d => ({ werkzeug: d?.tool_name || '?', pfad: typeof d?.tool_input?.file_path === 'string' ? d.tool_input.file_path : null, ...(d?.tool_name === GMAIL_ENTWURF ? { eingabe: d.tool_input } : {}), ...(d?.tool_name === 'Bash' && typeof d?.tool_input?.command === 'string' ? { befehl: d.tool_input.command } : {}), ...(d?.tool_name === 'ArtifactData' ? { aktion: typeof d?.tool_input?.action === 'string' ? d.tool_input.action : null, ordner: typeof d?.tool_input?.out_dir === 'string' ? d.tool_input.out_dir : null } : {}) }));
   const zeile = abschlussZeile(j.result);
   const basis = { tokens: tokensAus(j.usage), runden: j.num_turns ?? null, dauerSek: j.duration_ms ? Math.round(j.duration_ms / 1000) : null, abschluss: zeile, ablehnungen, abgelehnt, wache, aufrufe };
   if (j.is_error || j.subtype !== 'success' || exitCode) {
@@ -638,30 +703,55 @@ export function bewerteLauf({ exitCode, signal, stdout, stderr = '', ergebnis, a
 
 // --- Vorpruefung Fehlermeldungen --------------------------------------------
 
-export const LAUFEND_ABSTAND_MIN = 120;
+/** Ein Stand-Lauf kostet 180-270k Tokens und aendert meist nichts (15.12.2026): hoechstens zwei bis drei je Arbeitstag. */
+export const LAUFEND_ABSTAND_MIN = 480;
 export const FEHLER_PAUSE_MIN = 60;
+/**
+ * Unveraenderte laufende Eintraege (z. B. ein dauerhaft "laufender" Fehler) loesen keinen Lauf aus (22.12.2026:
+ * zwei Laeufe je Tag a 150-190k Tokens fuer "nichts zu tun"). Die Werkbank liest nur Claude selbst; damit eine dort
+ * erledigte Meldung nicht ewig lokal "laufend" bleibt, gibt es trotzdem einen Sicherheitsabgleich alle drei Tage.
+ */
+export const UNVERAENDERT_ABSTAND_MIN = 3 * 24 * 60;
 /** Abgelehntes Werkzeug braucht einen Menschen (Freigabe/Regel); ein neuer Versuch je Stunde kostet nur Tokens. */
 export const ABGELEHNT_PAUSE_MIN = 24 * 60;
 
 /**
- * Startet Claude nur bei echter Arbeit: neue Meldungen sofort; laufende oder kuerzlich
- * erledigte nur, wenn der letzte Claude-Lauf mehr als zwei Stunden her ist (der Stand in der
- * Werkbank aendert sich selten schneller). Nach einem Fehlschlag eine Stunde Pause, damit ein
+ * Startet Claude nur bei echter Arbeit: laufende oder kuerzlich erledigte Meldungen nur, wenn
+ * der letzte Claude-Lauf mehr als acht Stunden her ist (der Stand in der Werkbank aendert sich
+ * selten schneller; vorher zwei Stunden, 15.12.2026 gesenkt). Neue Meldungen starten KEINEN Lauf mehr (Issue #2950): in die Werkbank
+ * schreiben darf nur ein Lauf mit Freigabe, der Dienst legt sie in die Warteschlange
+ * (operations/lib/fehler-warteschlange.mjs); `neu` zaehlt hier nicht. Nach einem Fehlschlag eine Stunde Pause, damit ein
  * dauerhaftes Problem nicht alle 15 Minuten einen Lauf kostet; nach einem abgelehnten Werkzeug
  * 24 Stunden (09./10.12.2026: 15 Laeufe a ~117k Tokens fuer dieselbe Ablehnung).
  */
+/** Stand der offenen Eintraege als Liste "id|werkbankId|status"; Grundlage fuer "hat sich etwas geaendert". */
+export function standListe(abgleich) {
+  const zeile = (e, art) => `${e.id}|${e.werkbankId || ''}|${art}`;
+  return [
+    ...(abgleich?.laufend || []).map(e => zeile(e, 'laufend')),
+    ...(abgleich?.kuerzlichErledigt || []).map(e => zeile(e, e.status || 'erledigt')),
+  ].sort();
+}
+
 export function vorpruefung(abgleich, status = {}, jetzt = new Date(), opt = {}) {
   const abstand = opt.laufendAbstandMin ?? LAUFEND_ABSTAND_MIN;
   const pause = status?.art === 'abgelehnt' ? (opt.abgelehntPauseMin ?? ABGELEHNT_PAUSE_MIN) : (opt.fehlerPauseMin ?? FEHLER_PAUSE_MIN);
-  const neu = abgleich?.neu?.length || 0;
   const offen = (abgleich?.laufend?.length || 0) + (abgleich?.kuerzlichErledigt?.length || 0);
   const letzter = status?.letzterClaudeLauf ? Date.parse(status.letzterClaudeLauf) : NaN;
   const minuten = Number.isFinite(letzter) ? (jetzt.getTime() - letzter) / 60_000 : Infinity;
-  if (!neu && !offen) return { starten: false, grund: 'nichts zu tun' };
+  if (!offen) return { starten: false, grund: 'nichts zu tun' };
   if (status?.letzterClaudeOk === false && minuten < pause) {
     return { starten: false, grund: `letzter Claude-Lauf fehlgeschlagen – Pause, nächster Versuch in ${Math.ceil(pause - minuten)} Min.` };
   }
-  if (neu) return { starten: true, grund: `${neu} neue Meldung(en)` };
+  // Ist der Stand des letzten erfolgreichen Laufs bekannt, zaehlt nur Neues oder Geaendertes (Entfallenes nicht).
+  if (Array.isArray(status?.letzterStand) && Number.isFinite(letzter)) {
+    const bekannt = new Set(status.letzterStand);
+    const neu = standListe(abgleich).filter(z => !bekannt.has(z));
+    if (neu.length) return { starten: true, grund: `neu oder geändert seit dem letzten Lauf: ${neu.map(z => z.split('|')[0]).join(', ')}` };
+    const unveraendert = opt.unveraendertAbstandMin ?? UNVERAENDERT_ABSTAND_MIN;
+    if (minuten >= unveraendert) return { starten: true, grund: `Sicherheitsabgleich (${Math.floor(minuten / 1440)} Tage ohne Lauf, Stand unverändert)` };
+    return { starten: false, grund: `${offen} laufend/kürzlich erledigt, Stand unverändert seit dem letzten Lauf` };
+  }
   if (minuten >= abstand) {
     return { starten: true, grund: `Stand zurückmelden (${abgleich.laufend?.length || 0} laufend, ${abgleich.kuerzlichErledigt?.length || 0} kürzlich erledigt)` };
   }
@@ -677,11 +767,34 @@ export function vorpruefung(abgleich, status = {}, jetzt = new Date(), opt = {})
  * ohne erfolgreichen Lauf gelten als Ausfall - auch fuer einen eingerichteten Dienst, der nie
  * gestartet ist, und fuer einen, der sich meldet, aber jedes Mal uebersprungen wird.
  */
+/** [Dienstname, Titel, stummNachMin] der Dienste, deren Plist ueber dienst-status.mjs startet. */
+export const DIENST_HUELLEN = Object.freeze([
+  ['abwesenheit', 'Bestellungen bei Abwesenheit nachsenden (halbstündlich)', 180],
+  ['angebote', 'Angebote-Abgleich (täglich)', 3_000],
+  ['auslauf', 'Auslauf-Prüfung (montags)', 11_520],
+  ['ausschreibungen', 'Ausschreibungen suchen (montags)', 11_520],
+  ['belege-eingang', 'Belege-Eingang (Dropbox, halbstündlich)', 180],
+  ['bestand-lieferant-i', 'Bestand Lieferant I', 2_880],
+  ['festpreis', 'Festpreis-Zeile neu rechnen (täglich)', 3_000],
+  ['google-antworten', 'Google-Bewertungen beantworten', 4_320],
+  ['google-bewertung', 'Google-Bewertung im Shop (monatlich)', 46_080],
+  ['kettel-whatsapp', 'Kettel-WhatsApp an Abholer und Kettler', 4_320],
+  ['nachfassen', 'Muster-Nachfassen (Mails)', 4_320],
+  ['nachziehen', 'Dienst-Checkout nachziehen', 60],
+  ['postfach-zustellung', 'Zustellung kontakt@ → verkauf@ (zweimal täglich)', 3_000],
+  ['preisfilter', 'Preisfilter Teppichboden', 180],
+  ['sicherung', 'Datensicherung (täglich)', 3_000],
+  ['sicherung-ausser-haus', 'Sicherung außer Haus (täglich)', 3_000],
+  ['warenkorbwache', 'Warenkorb-Test am Handy (täglich)', 3_000],
+  ['zugaenge', 'Zugänge prüfen (täglich)', 3_000],
+]);
+
 export const STATUS_DATEIEN = Object.freeze([
   { id: 'fehlermeldungen', datei: 'fehlermeldungen/status.json', titel: 'Fehlermeldungen → Werkbank', label: LAEUFE.fehlermeldungen.label, fenster: ARBEITSZEIT, stummNachMin: 120 },
   { id: 'lieferbelege', datei: 'postfach/status-lieferbelege.json', titel: 'Lieferbelege aus dem Postfach', label: LAEUFE.postfach.label, fenster: ARBEITSZEIT, stummNachMin: 300 },
   { id: 'serviceanfragen', datei: 'postfach/status-serviceanfragen.json', titel: 'Service-Anfragen aus dem Postfach', label: LAEUFE.postfach.label, fenster: ARBEITSZEIT, stummNachMin: 300 },
-  { id: 'postfach-entwuerfe', datei: 'postfach-entwuerfe/status.json', titel: 'Postfach: Einordnung und Antwort-Entwürfe', label: LAEUFE['postfach-entwuerfe'].label, fenster: ARBEITSZEIT, stummNachMin: 300 },
+  // Zwei Bloecke am Tag (7:05-7:55, 13:05-13:55): normal liegen bis zu 370 Fensterminuten dazwischen.
+  { id: 'postfach-entwuerfe', datei: 'postfach-entwuerfe/status.json', titel: 'Postfach: Einordnung und Antwort-Entwürfe', label: LAEUFE['postfach-entwuerfe'].label, fenster: ARBEITSZEIT, stummNachMin: 480 },
   { id: 'daten-gesundheit', datei: 'datenstand/status.json', titel: 'Datenstand des Sync-Dienstes', label: 'net.teppich-paradies.datenstand', fenster: null, stummNachMin: 180 },
   // Montags ab 8 Uhr vom Datenstand-Dienst gestartet: 8 Tage ohne Erfolg heisst, eine Woche fehlt.
   { id: 'musterkunden', datei: 'musterkunden/status.json', titel: 'Musterkunden-Liste (montags)', label: 'net.teppich-paradies.datenstand', fenster: null, stummNachMin: 11_520, erstNachLauf: true },
@@ -707,6 +820,13 @@ export const STATUS_DATEIEN = Object.freeze([
   { id: 'herzschlag', datei: 'herzschlag/status.json', titel: 'Externer Herzschlag (Worker)', label: 'net.teppich-paradies.herzschlag', fenster: null, stummNachMin: 30 },
   // Woechentlich sonntags 4:30: 8 Tage ohne Erfolg heisst, ein ganzer Lauf ist ausgefallen (Arbeitskopien wuerden sich wieder ansammeln).
   { id: 'worktrees-aufraeumen', datei: 'worktrees-aufraeumen/status.json', titel: 'Arbeitskopien aufräumen (sonntags)', label: 'net.teppich-paradies.worktrees-aufraeumen', fenster: null, stummNachMin: 11_520 },
+  // Taeglich 9:20: gut zwei Tage ohne Erfolg heisst, der Abruf ist ausgefallen. Die Meldung nennt nie Orte oder Strecken.
+  { id: 'fahrten', datei: 'fahrten/status.json', titel: 'GPS-Fahrten abrufen (täglich)', label: 'net.teppich-paradies.fahrten', fenster: null, stummNachMin: 3_000 },
+  // Getaktete Dienste ohne eigenen Routinen-Status: die Huelle operations/scripts/dienst-status.mjs schreibt nach
+  // jedem Lauf, ob er sauber endete. Stumm nach gut zwei Takten (Wochenende bei Mo-Sa-Diensten eingerechnet).
+  ...DIENST_HUELLEN.map(([name, titel, stummNachMin]) => ({
+    id: `dienst-${name}`, datei: `dienste/${name}.json`, titel, label: `net.teppich-paradies.${name}`, fenster: null, stummNachMin,
+  })),
 ]);
 
 export function statusPfad(privat, id) {
@@ -780,12 +900,13 @@ export function routinenStand(privat = privatDir(), { jetzt = new Date(), agents
 
 // --- Sperre gegen Doppelstart ------------------------------------------------
 
-/** Laenger als das darf eine Sperre nicht stehen: Zeitlimit aller Teile plus Puffer. */
+/** Laenger als das darf eine Sperre nicht stehen: Zeitlimit aller Teile, Vorlauf ohne KI plus Puffer. */
 export function sperrAlterMs(lauf) {
   const def = LAEUFE[lauf];
   // Mehrere Durchgaenge je Start (sekretaer-frage): jeder mit Zeitlimit plus Werkzeugprobe (2 Min.).
   const durchgaenge = def.durchgaenge || 1;
-  return ((def.zeitlimitMin * def.teile.length + (def.probeMin || 0)) * durchgaenge + SPERRE_PUFFER_MIN) * 60_000;
+  // vorlaufMin: Schritte ohne Claude unter derselben Sperre (Postfach: Holen ohne KI, Werkzeugprobe, IMAP).
+  return ((def.zeitlimitMin * def.teile.length + (def.probeMin || 0)) * durchgaenge + (def.vorlaufMin || 0) + SPERRE_PUFFER_MIN) * 60_000;
 }
 
 /**

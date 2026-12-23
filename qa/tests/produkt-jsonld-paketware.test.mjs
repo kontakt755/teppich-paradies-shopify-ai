@@ -166,3 +166,9 @@ test('Ohne qm_pro_paket bleibt alles wie bisher', async () => {
   assert.ok(preise(html).includes(218.46), 'normale Ware muss den aktuellen Variantenpreis behalten');
   assert.ok(!html.includes('UnitPriceSpecification'), 'Stueckware darf keine m2-Referenz erhalten');
 });
+
+test('Sonderposten mit kopiertem qm_pro_paket und Rollenbreite bleibt Stueckware (Issue 3247)', async () => {
+  const html = await rendern(produkt({ type: 'Sonderposten', variants: [variante({ price: 9900, rollenbreite: 4 })] }));
+  assert.ok(!html.includes('UnitPriceSpecification'), 'Sonderposten darf keine m2-Referenz erhalten');
+  assert.deepEqual(preise(html), [99]);
+});

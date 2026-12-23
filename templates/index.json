@@ -13,8 +13,8 @@
       "type": "tp-start-hero",
       "settings": {
         "eyebrow": "",
-        "headline": "<p>Bodenbeläge nach Maß, vom Fachgeschäft in Oranienburg.</p>",
-        "subline": "<p>Böden zugeschnitten, geliefert und auf Wunsch verlegt.</p>",
+        "headline": "<p>Teppich nach Maß online bestellen – vom Fachgeschäft in Oranienburg.</p>",
+        "subline": "<p>Zentimetergenau zugeschnitten und eingefasst, deutschlandweit geliefert. Bis zu zwei Muster je Bestellung kostenlos.</p>",
         "cta1_label": "Teppich nach Maß berechnen",
         "cta1_link": "shopify://collections/teppich-nach-mass",
         "cta2_label": "Verlegung anfragen (bis 50 km)",
@@ -24,10 +24,10 @@
         "rating_wert": "",
         "rating_text": "",
         "rating_link": "https://maps.google.com/?cid=787042219843486388",
-        "bild": "shopify://shop_images/Teppichboden_Kurzflor.png",
-        "bild_alt": "Helles Wohnzimmer mit beigem Teppichboden",
+        "bild": "shopify://shop_images/teppich-nach-mass-muster-massband-kante.jpg",
+        "bild_alt": "Teppichmuster in mehreren Farben neben einem Maßband",
         "bild_caption": "",
-        "layout": "kompakt"
+        "layout": "bild"
       }
     },
     "tp_start_kategorien": {
@@ -35,16 +35,16 @@
       "settings": {
         "heading": "Womit möchten Sie starten?",
         "text": "",
-        "link_label": "Alle Produkte ansehen",
-        "link": "shopify://collections/all",
-        "gross_vorne": true
+        "link_label": "",
+        "gross_vorne": true,
+        "erste_kachel_vorrang": false
       },
       "blocks": {
         "k1": {
           "type": "kategorie",
           "settings": {
             "collection": "teppichboden",
-            "bild": "shopify://shop_images/ratgeber-teppichboden-wohnzimmer-titel.png",
+            "bild": "shopify://shop_images/startseite-teppichboden-regal.jpg",
             "titel": "Teppichboden",
             "untertitel": "Velours, Schlinge, Hochflor, Wolle",
             "zahl_zeigen": true,
@@ -256,7 +256,7 @@
         "t3": {
           "type": "aussage",
           "settings": {
-            "text": "Rollenware im Wunschmaß zugeschnitten"
+            "text": "Meterware im Wunschmaß zugeschnitten"
           }
         },
         "t4": {
@@ -277,25 +277,27 @@
     "tp_zwei_wege_home": {
       "type": "tp-zwei-wege",
       "settings": {
-        "gewichtung": "gleich",
+        "online_zeigen": false,
+        "gewichtung": "online_groesser",
         "mobil_zuerst": "online",
-        "online_link": "#tp-kategorien",
+        "online_link": "shopify://collections/teppich-nach-mass",
         "service_link": "/pages/liefer-verlegeservice",
-        "online_eyebrow": "Online-Shop · deutschlandweit",
-        "online_titel": "Boden aussuchen, Maß eingeben, liefern lassen",
-        "online_text": "Rollenware im Wunschmaß zugeschnitten, Paketware nach Fläche berechnet. Versand in ganz Deutschland, Rollenware per Spedition frei Bordsteinkante. In Deutschland ab [versandfrei] € Bestellwert versandkostenfrei.",
-        "online_punkte": "Rollenware im Wunschmaß, Bis zu zwei Muster je Bestellung kostenlos, Versand deutschlandweit",
-        "online_cta": "Zum Sortiment",
+        "online_eyebrow": "Teppich nach Maß · deutschlandweit",
+        "online_titel": "Teppich nach Maß online berechnen und bestellen",
+        "online_text": "Wunschmaß in Zentimetern eingeben, Preis sofort sehen, Kante wählen. Versand in ganz Deutschland. In Deutschland ab [versandfrei] € Bestellwert versandkostenfrei.",
+        "online_mobil_titel": "Teppich nach Maß online",
+        "online_mobil_text": "Wunschmaß eingeben, Preis sofort sehen, zugeschnitten und eingefasst liefern lassen.",
+        "online_punkte": "Zentimetergenau zugeschnitten und eingefasst, Bis zu zwei Muster je Bestellung kostenlos, Versand deutschlandweit",
+        "online_cta": "Teppich nach Maß berechnen",
         "service_eyebrow": "Verlegeservice · bis 50 km um Oranienburg",
         "service_titel": "Aufmaß, Lieferung, Untergrund, Verlegung, Leisten",
-        "service_text": "Teppichboden von der Rolle liefern und verlegen wir rund um Oranienburg – ab 649 € Warenwert im Nahbereich kostenlos, sonst zu fairen Festpreisen. Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis. Fixierung oder Verklebung auf Wunsch.",
+        "service_text": "Teppichboden von der Rolle liefern und verlegen wir rund um Oranienburg – ab 649 € Warenwert im Nahbereich kostenlos, sonst zu fairen Festpreisen. Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis und bei Restrollen. Fixierung oder Verklebung auf Wunsch.",
         "service_punkte": "Beratung im Fachgeschäft oder bei Ihnen zu Hause, Fester Ansprechpartner und transparentes Angebot, Bis 50 km regulär – weiter entfernt auf Anfrage",
         "service_cta": "Verlegung anfragen",
         "service_telefon": "03301 573 37 20",
         "service_telefon_label": "03301 573 37 20",
         "plz_pruefung": true
-      },
-      "disabled": true
+      }
     },
     "tp_start_projekte": {
       "type": "tp-start-projekte",
@@ -366,7 +368,7 @@
         "bild": "shopify://shop_images/PHOTO-2025-06-13-09-30-06.jpg",
         "eyebrow": "Warum Teppich Paradies",
         "heading": "Ein echtes Fachgeschäft – kein anonymer Online-Shop",
-        "text": "<p>Wir beraten in der Saarlandstraße in Oranienburg. Wer online bestellt, spricht mit denselben Menschen, die hier täglich Böden zuschneiden und verlegen. Im Laden stehen über 1.000 m² Sonderposten und Lagerware, sofort verfügbar – was gerade da ist, zeigen wir Ihnen vor Ort.</p>",
+        "text": "<p>Wir beraten in der Saarlandstraße in Oranienburg. Wer online bestellt, spricht mit denselben Menschen, die hier täglich Böden zuschneiden und verlegen. Im Laden stehen über 1.000 m² Lagerware, sofort verfügbar – was gerade da ist, zeigen wir Ihnen vor Ort.</p>",
         "cta1_label": "Beratung vereinbaren",
         "cta1_link": "#tp-kontakt",
         "cta2_label": "Fachgeschäft & Anfahrt",
@@ -427,7 +429,7 @@
         "text": "Welcher Boden passt, wie viel Sie brauchen, ob wir bei Ihnen verlegen – fragen Sie einfach.",
         "telefon": "03301 573 37 20",
         "zeiten": "Mo–Fr 8:30–18:00, Sa 8:30–14:30 Uhr.",
-        "whatsapp": "https://wa.me/491792612211",
+        "whatsapp": "https://wa.me/4917657931322",
         "fh_bild": "shopify://shop_images/PHOTO-2025-06-13-09-30-06.jpg",
         "fh_eyebrow": "Warum Teppich Paradies",
         "fh_heading": "Ein echtes Fachgeschäft – kein anonymer Online-Shop",
@@ -481,7 +483,7 @@
           "type": "frage",
           "settings": {
             "frage": "Liefern Sie deutschlandweit?",
-            "antwort": "<p>Ja, wir liefern in ganz Deutschland. Rollenware kommt per Spedition frei Bordsteinkante, kleinere Artikel mit dem Paketdienst. Die Versandkosten sehen Sie vor dem Abschluss im Warenkorb. Lieferung mit Verlegung rund um Oranienburg: alle Konditionen auf der Seite <a href=\"/pages/liefer-verlegeservice\">Liefer- &amp; Verlegeservice</a>.</p>"
+            "antwort": "<p>Ja, wir liefern in ganz Deutschland. Meterware kommt per Spedition frei Bordsteinkante, kleinere Artikel mit dem Paketdienst. Die Versandkosten sehen Sie vor dem Abschluss im Warenkorb. Lieferung mit Verlegung rund um Oranienburg: alle Konditionen auf der Seite <a href=\"/pages/liefer-verlegeservice\">Liefer- &amp; Verlegeservice</a>.</p>"
           }
         },
         "q2": {
@@ -495,14 +497,14 @@
           "type": "frage",
           "settings": {
             "frage": "Verlegen Sie auch – und was kostet das?",
-            "antwort": "<p>Ja, mit eigenem Team: Aufmaß, Lieferung, Untergrundvorbereitung, Verlegung und Sockelleisten für Teppichboden und Vinyl von der Rolle. Lose Verlegung kostet 8,95 €/m², mindestens 129 € je Auftrag; die Lieferung im Umkreis von 15 km kostet 39 €. Ab 649 € Warenwert sind Lieferung und lose Verlegung bis 15 km kostenlos. Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis. Regulär verlegen wir bis 50 km um Oranienburg, auch in <a href=\"/pages/verlegung-berlin-nord\">Berlin-Nord und Oberhavel</a>; weiter entfernt auf Anfrage. Alle Stufen und Preise stehen auf der Seite <a href=\"/pages/liefer-verlegeservice\">Liefer- &amp; Verlegeservice</a>. Auch Klick- und Klebevinyl verlegen wir; dafür erstellen wir <a href=\"/pages/vinylboden-verlegen\">ein individuelles Angebot</a>. Geben Sie oben Ihre Postleitzahl ein oder rufen Sie kurz an.</p>"
+            "antwort": "<p>Ja, mit eigenem Team: Aufmaß, Lieferung, Untergrundvorbereitung, Verlegung und Sockelleisten für Teppichboden und Vinyl von der Rolle. Lose Verlegung kostet 8,95 €/m², mindestens 129 € je Auftrag; die Lieferung im Umkreis von 15 km kostet 39 €. Ab 649 € Warenwert sind Lieferung und lose Verlegung bis 15 km kostenlos. Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis und bei Restrollen. Regulär verlegen wir bis 50 km um Oranienburg, auch in <a href=\"/pages/verlegung-berlin-nord\">Berlin-Nord und Oberhavel</a>; weiter entfernt auf Anfrage. Alle Stufen und Preise stehen auf der Seite <a href=\"/pages/liefer-verlegeservice\">Liefer- &amp; Verlegeservice</a>. Auch Klick- und Klebevinyl verlegen wir; dafür erstellen wir <a href=\"/pages/vinylboden-verlegen\">ein individuelles Angebot</a>. Geben Sie oben Ihre Postleitzahl ein oder rufen Sie kurz an.</p>"
           }
         },
         "q4": {
           "type": "frage",
           "settings": {
             "frage": "Wie viel Boden muss ich bestellen?",
-            "antwort": "<p>Bei Rollenware geben Sie Breite und Länge Ihres Raums ein, wir rechnen die Fläche und den Preis sofort aus. Bei Paketware zeigt der Rechner die benötigten Pakete inklusive Verschnitt.</p>"
+            "antwort": "<p>Bei Meterware geben Sie Breite und Länge Ihres Raums ein, wir rechnen die Fläche und den Preis sofort aus. Bei Paketware zeigt der Rechner die benötigten Pakete inklusive Verschnitt.</p>"
           }
         },
         "q5": {
@@ -1935,7 +1937,7 @@
             "bild_alt": "Maßband an der Kante eines Teppichs",
             "fokus": "object-position: 50% 50%",
             "titel": "Maß eingeben, wir schneiden zu",
-            "text": "<p>Rollenware schneiden wir auf Ihr Wunschmaß zu. Bei Paketware rechnet der Rechner die Pakete inklusive Verschnitt aus.</p>",
+            "text": "<p>Meterware schneiden wir auf Ihr Wunschmaß zu. Bei Paketware rechnet der Rechner die Pakete inklusive Verschnitt aus.</p>",
             "link_label": "",
             "link": ""
           }
@@ -2009,6 +2011,7 @@
   },
   "order": [
     "tp_start_hero",
+    "tp_zwei_wege_home",
     "tp_start_trust",
     "tp_start_kategorien",
     "tp_boden_finder",
@@ -2021,7 +2024,6 @@
     "angebote_leisten",
     "tp_start_so_gehts",
     "tp_laden_band",
-    "tp_zwei_wege_home",
     "tp_start_muster",
     "tp_start_projekte",
     "tp_start_bewertungen",

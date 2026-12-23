@@ -28,7 +28,7 @@ function browser({ url = 'https://shop.example/products/test?variant=2', art = '
     d: { produkt_url: product }, art, minCm: min, maxW, maxL,
     bandWahl: bands.length > 0, band: null, baender: bands, target: { id: 2 },
     uid: 'test', q: () => bandName,
-    bandNameLeer: bandName.textContent, massUrlZuletzt: location.href, gewaehlt: null, rechnen: () => {},
+    bandNameLeer: bandName.textContent, massUrlZuletzt: location.href, massUrlImKorbfenster: false, eigeneMasseUrl: () => {}, gewaehlt: null, rechnen: () => {},
     inBreite: { value: width }, inLaenge: { value: length },
     root: { querySelector(selector) { return radios.get(selector.match(/\[value="([^"]+)"\]/)?.[1] || forms[0]) || null; }, querySelectorAll: () => bandRadios },
     window: { location, history: { state: { existing: 1 }, replaceState(state, _, next) { writes.push({ state, next }); location.href = new URL(next, location).href; } } },
@@ -163,6 +163,28 @@ test('Warenkorb-Rueckweg fuer Rund, Oval und Bandfarbe', async () => {
   assert.equal(parsed.searchParams.get('form'), 'oval'); assert.equal(parsed.searchParams.get('band'), '17 Sand & Natur');
 });
 
+test('Warenkorb-Rueckweg der Festpreis-Zeile traegt Form und Mass (Rechteck, Rund, Oval), nie fest "rechteck"', async () => {
+  const fest = (form, masse) => ({
+    url: '/products/fp-test?variant=9', variant: { id: 9 },
+    properties: { _Quellprodukt: 'test', _Quellvariante: '2', _Form: form, '_Maße': masse },
+    product: { url: '/products/fp-test', tags: ['tp-festpreis'], metafields: { service: { einfassung: { value: null } } } },
+  });
+  assert.equal(await link(fest('Rechteck', '200 × 300 cm')), '/products/test?variant=2&breite=200&laenge=300&form=rechteck');
+  assert.equal(await link(fest('Rund', 'Ø 120 cm')), '/products/test?variant=2&breite=120&form=rund');
+  assert.equal(await link(fest('Oval', '80 × 150 cm')), '/products/test?variant=2&breite=80&laenge=150&form=oval');
+  assert.equal(await link(fest('', '80 × 150 cm')), '/products/test?variant=2&breite=80&laenge=150&form=rechteck', 'Zeile aus Stufe 1 ohne _Form');
+  assert.equal(await link(fest('Rund', 'Ø x cm')), '/products/test?variant=2', 'unlesbares Mass: nur Produkt und Farbe');
+  // Sonderformen: ein Mass ohne Laenge, Halbrund mit der Breite der Box, Eckradius mit
+  assert.equal(await link(fest('Halbrund', '120 × 60 cm')), '/products/test?variant=2&breite=120&form=halbrund');
+  assert.equal(await link(fest('Sechseck', '100 × 100 cm')), '/products/test?variant=2&breite=100&form=sechseck');
+  assert.equal(await link(fest('Viertelkreis', '100 × 100 cm')), '/products/test?variant=2&breite=100&form=viertelkreis');
+  assert.equal(await link(fest('Dreieck', '100 × 150 cm')), '/products/test?variant=2&breite=100&laenge=150&form=dreieck');
+  assert.equal(await link(fest('Oval mit geraden Seiten', '100 × 200 cm')), '/products/test?variant=2&breite=100&laenge=200&form=oval-gerade');
+  const ae = fest('Abgerundete Ecken', '200 × 300 cm'); ae.properties._Eckradius = '20 cm';
+  assert.equal(await link(ae), '/products/test?variant=2&breite=200&laenge=300&form=abgerundete-ecken&radius=20');
+  assert.equal(await link(fest('Organisch', '100 × 100 cm')), '/products/test?variant=2', 'unbekannte Form: nur Produkt und Farbe');
+});
+
 test('Alte unlesbare Masse, Laengenware und andere Produkte behalten ihren bisherigen Rueckweg', async () => {
   for (const raw of ['', '80foo × 150 cm', '80,5 × 150 cm', '80.5 × 150 cm', '80 × 150.5 cm', '-80 × 150 cm', '0 × 150 cm']) {
     assert.equal(await link(item({ Form: 'Rechteck', 'Maße': raw })), '/products/test?variant=2', raw);
@@ -176,4 +198,17 @@ test('Die bestehende Gueltigkeitspruefung entscheidet weiterhin ueber URL und Ma
   assert.match(source, /function massMelden\(mass\) \{\s*massUrlAktualisieren\(mass\)/);
   assert.match(source, /massAusUrl\(\);\s*raeumeAufbauen\(\);/);
   assert.match(read('blocks/tp-einfass-konfigurator.liquid'), /"produkt_url": \{\{ product\.url \| json \}\}/);
+});
+
+test('Naechstes Mass im offenen Warenkorbfenster ueberlebt dessen Schliessen (Handy)', () => {
+  const b = browser({ url: 'https://shop.example/products/test?variant=2&breite=100&laenge=200&form=rechteck', width: '100', length: '200' });
+  const vorher = b.location.href;
+  b.context.window.history.state = { cartDrawerOpen: true };
+  b.context.inBreite.value = '200'; b.context.inLaenge.value = '300';
+  b.write({ f: 'rechteck', w: 200, l: 300 });
+  b.context.window.history.state = null; b.location.href = vorher; b.navigate();
+  assert.equal(b.context.inBreite.value, '200'); assert.equal(b.context.inLaenge.value, '300');
+  // Ein spaeteres echtes Zurueck stellt wieder den Stand der Adresse her.
+  b.location.href = 'https://shop.example/products/test?breite=80&laenge=150'; b.navigate();
+  assert.equal(b.context.inBreite.value, '80'); assert.equal(b.context.inLaenge.value, '150');
 });

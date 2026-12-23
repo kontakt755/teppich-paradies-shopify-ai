@@ -7,7 +7,8 @@
  *   - schickt Auftraege der Verkaeufer ("<Rufname>, …") gekuerzt auf Deutsch und Tuerkisch an den Abholer,
  *     mit Bestaetigung an den Verkaeufer,
  *   - uebersetzt die Antwort des Abholers ins Deutsche und schickt sie dem Verkaeufer.
- * Alles andere bleibt unangetastet (kein Lesebestaetigen, keine Antwort).
+ * Alles andere bleibt unangetastet (kein Lesebestaetigen, keine Antwort). Fuer Kundennachrichten laeuft im selben Dienst
+ * die zweite Schleife aus operations/lib/whatsapp-antworten.mjs (Entwurf + Telegram-Hinweis, kein Versand).
  *
  * Privat: $TP_PRIVAT_DIR/whatsapp/zugang.json (token, phoneNumberId, wabaId, appSecret, eingang: {url, schluessel}),
  * Rollen aus $TP_PRIVAT_DIR/lieferanten/stammdaten.json (absender.verkaeufer, absender.abholer, absender.dolmetscherTest),
@@ -21,14 +22,17 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as schlafe } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { leseZugang, sendeText, sendeVorlage, reicheVorlageEin, vorlagenStatus } from '../lib/whatsapp-api.mjs';
 import {
-  signaturGueltig, nachrichtenAus, rollenAus, einordnen, uebersetze, auftragstext, textAnAbholer, vorlageAuftragParams,
+  signaturGueltig, nachrichtenAus, rollenAus, einordnen, uebersetze, auftragstext, textAnAbholer, vorlageAuftragParams, VORLAGE_SPRACHE,
   textAnVerkaeufer, vorlageAntwortParams, hinweisAnVerkaeufer, VORLAGEN, VORLAGE_AUFTRAG, VORLAGE_ANTWORT,
   leererZustand, aufraeumen, fensterOffen,
 } from '../lib/whatsapp-dolmetscher.mjs';
 import { mitteilung } from '../lib/mac-mitteilung.mjs';
+import { schleife as antwortSchleife } from '../lib/whatsapp-antworten.mjs';
+import { leseAusgang, postausgangPfad, HOECHSTALTER_MS as POST_HOECHSTALTER_MS } from '../lib/dolmetscher-postausgang.mjs';
 
 export const privatDir = (env = process.env) => env.TP_PRIVAT_DIR || path.join(os.homedir(), 'teppich-paradies-analyse');
 export const zustandPfad = privat => path.join(privat, 'whatsapp', 'dolmetscher.json');
@@ -56,13 +60,39 @@ function protokolliere(privat, eintrag) {
  * Freier Text, wenn das 24-Stunden-Fenster offen ist; sonst (oder bei Meta-Fehler 131047) die Vorlage.
  * Rueckgabe {ok, id, weg:'text'|'vorlage', fehler}.
  */
-export async function sendeMitFenster({ zugang, zustand, an, text, vorlage, params, jetzt = Date.now(), fetchFn = fetch }) {
+export async function sendeMitFenster({ zugang, zustand, an, text, vorlage, sprache = 'de', params, jetzt = Date.now(), fetchFn = fetch }) {
   if (fensterOffen(zustand, an, jetzt)) {
     const r = await sendeText({ zugang, an, text, fetchFn });
     if (r.ok || r.code !== 131047) return { ...r, weg: 'text' };
   }
-  const r = await sendeVorlage({ zugang, an, name: vorlage, params, fetchFn });
+  const r = await sendeVorlage({ zugang, an, name: vorlage, params, sprache, fetchFn });
   return { ...r, weg: 'vorlage' };
+}
+
+/**
+ * Einen Auftrag uebersetzen und an den Abholer schicken. Gemeinsamer Weg fuer WhatsApp-Auftraege der Verkaeufer und fuer
+ * Nachrichten aus dem Control Center (postId gesetzt). Bei Nachrichten aus dem Control Center bekommt der Verkaeufer keine
+ * WhatsApp-Bestaetigung: Zustellung und Fehler stehen dort im Verlauf. Die Antwort des Abholers geht trotzdem an seine Nummer.
+ */
+async function sendeAuftrag({ verkaeufer, text, nachricht, postId = null }, { zugang, zustand, rollen, uebersetzen, fetchFn, jetzt }) {
+  const abholerName = rollen.rufname;
+  const meldeVerkaeufer = !postId;
+  const kennung = postId ? { postId } : {};
+  if (!rollen.abholer) return { art: 'auftrag', ok: false, von: verkaeufer.name, fehler: ['Abholer ohne WhatsApp-Nummer in den Stammdaten'], nachricht, ...kennung };
+  const u = await uebersetzen('auftrag', text, { jetzt: new Date(jetzt), name: abholerName });
+  if (!u.ok) {
+    if (meldeVerkaeufer) await sendeText({ zugang, an: verkaeufer.nummer, text: hinweisAnVerkaeufer('auftrag-gestoert', abholerName), fetchFn });
+    return { art: 'auftrag', ok: false, von: verkaeufer.name, fehler: u.fehler, original: text, nachricht, ...kennung };
+  }
+  const daten = { abholerName, verkaeufer: verkaeufer.name, de: u.de, tr: u.tr };
+  const s = await sendeMitFenster({ zugang, zustand, an: rollen.abholer.nummer, text: textAnAbholer(daten), vorlage: VORLAGE_AUFTRAG, sprache: VORLAGE_SPRACHE[VORLAGE_AUFTRAG], params: vorlageAuftragParams(daten), jetzt, fetchFn });
+  if (s.ok) {
+    zustand.auftraege.push({ nachricht, verkaeufer: verkaeufer.name, verkaeuferNummer: verkaeufer.nummer, abholer: rollen.abholer.nummer, gesendetId: s.id, zeit: jetzt, ...kennung });
+    if (meldeVerkaeufer) await sendeText({ zugang, an: verkaeufer.nummer, text: `An ${abholerName} gesendet (auf Türkisch):\n\n${textAnAbholer(daten)}\n\nAuf Deutsch: ${u.de}`, fetchFn });
+  } else if (meldeVerkaeufer) {
+    await sendeText({ zugang, an: verkaeufer.nummer, text: `Nachricht an ${abholerName} ging NICHT raus (${s.fehler}). Bitte direkt schreiben.`, fetchFn });
+  }
+  return { art: 'auftrag', ok: s.ok, von: verkaeufer.name, ki: u.ki, weg: s.weg, gesendetId: s.id || null, fehler: s.ok ? u.fehler : [...u.fehler, s.fehler], original: text, de: u.de, tr: u.tr, nachricht, ...kennung };
 }
 
 /**
@@ -76,34 +106,74 @@ export async function verarbeite(n, { zugang, zustand, rollen, uebersetzen = ueb
   if (e.art === 'ignorieren') return { art: 'ignoriert', grund: e.grund, typ: n.typ, endung: n.von.slice(-3), nachricht: n.id };
   const abholerName = rollen.rufname;
 
-  if (e.art === 'auftrag') {
-    if (!rollen.abholer) return { art: 'auftrag', ok: false, von: e.verkaeufer.name, fehler: ['Abholer ohne WhatsApp-Nummer in den Stammdaten'], nachricht: n.id };
-    const u = await uebersetzen('auftrag', e.text, { jetzt: new Date(jetzt), name: abholerName });
-    if (!u.ok) {
-      await sendeText({ zugang, an: e.verkaeufer.nummer, text: hinweisAnVerkaeufer('auftrag-gestoert', abholerName), fetchFn });
-      return { art: 'auftrag', ok: false, von: e.verkaeufer.name, fehler: u.fehler, nachricht: n.id };
-    }
-    const daten = { abholerName, verkaeufer: e.verkaeufer.name, de: u.de, tr: u.tr };
-    const s = await sendeMitFenster({ zugang, zustand, an: rollen.abholer.nummer, text: textAnAbholer(daten), vorlage: VORLAGE_AUFTRAG, params: vorlageAuftragParams(daten), jetzt, fetchFn });
-    if (s.ok) {
-      zustand.auftraege.push({ nachricht: n.id, verkaeufer: e.verkaeufer.name, verkaeuferNummer: e.verkaeufer.nummer, abholer: rollen.abholer.nummer, gesendetId: s.id, zeit: jetzt });
-      await sendeText({ zugang, an: e.verkaeufer.nummer, text: `An ${abholerName} gesendet:\n\n${textAnAbholer(daten)}`, fetchFn });
-    } else {
-      await sendeText({ zugang, an: e.verkaeufer.nummer, text: `Nachricht an ${abholerName} ging NICHT raus (${s.fehler}). Bitte direkt schreiben.`, fetchFn });
-    }
-    return { art: 'auftrag', ok: s.ok, von: e.verkaeufer.name, ki: u.ki, weg: s.weg, gesendetId: s.id || null, fehler: s.ok ? u.fehler : [...u.fehler, s.fehler], original: e.text, de: u.de, tr: u.tr, nachricht: n.id };
-  }
+  if (e.art === 'auftrag') return sendeAuftrag({ verkaeufer: e.verkaeufer, text: e.text, nachricht: n.id }, { zugang, zustand, rollen, uebersetzen, fetchFn, jetzt });
 
   // Antwort des Abholers
   const a = e.auftrag;
+  const kennung = a.postId ? { postId: a.postId } : {};
+  // Reaktion (z. B. Daumen): ohne KI eine knappe Zeile, nur im offenen Fenster - dafuer keine kostenpflichtige Vorlage.
+  if (n.typ === 'reaction') {
+    const text = `${abholerName} hat mit ${n.text} reagiert.`;
+    if (!fensterOffen(zustand, a.verkaeuferNummer, jetzt)) return { art: 'antwort', ok: true, an: a.verkaeufer, typ: n.typ, weg: null, fehler: [], de: text, nachricht: n.id, ...kennung };
+    const s = await sendeText({ zugang, an: a.verkaeuferNummer, text, fetchFn });
+    return { art: 'antwort', ok: s.ok, an: a.verkaeufer, typ: n.typ, weg: 'text', fehler: s.ok ? [] : [s.fehler], de: text, nachricht: n.id, ...kennung };
+  }
   if (n.typ !== 'text' || !String(n.text || '').trim()) {
     const s = await sendeMitFenster({ zugang, zustand, an: a.verkaeuferNummer, text: hinweisAnVerkaeufer('medien', abholerName), vorlage: VORLAGE_ANTWORT, params: vorlageAntwortParams({ abholerName, de: `(${n.typ}) bitte in der WhatsApp-Business-App ansehen` }), jetzt, fetchFn });
-    return { art: 'antwort', ok: s.ok, an: a.verkaeufer, typ: n.typ, weg: s.weg, fehler: s.ok ? [] : [s.fehler], nachricht: n.id };
+    return { art: 'antwort', ok: s.ok, an: a.verkaeufer, typ: n.typ, weg: s.weg, fehler: s.ok ? [] : [s.fehler], nachricht: n.id, ...(a.postId ? { postId: a.postId } : {}) };
   }
   const u = await uebersetzen('antwort', n.text, { jetzt: new Date(jetzt), name: abholerName });
   const text = u.ok ? textAnVerkaeufer({ abholerName, de: u.de, sprache: u.sprache, original: n.text }) : `${hinweisAnVerkaeufer('antwort-gestoert', abholerName)}\nOriginal: ${n.text}`;
   const s = await sendeMitFenster({ zugang, zustand, an: a.verkaeuferNummer, text, vorlage: VORLAGE_ANTWORT, params: vorlageAntwortParams({ abholerName, de: u.ok ? u.de : n.text }), jetzt, fetchFn });
-  return { art: 'antwort', ok: s.ok && u.ok, an: a.verkaeufer, ki: u.ki, sprache: u.sprache, weg: s.weg, fehler: [...u.fehler, ...(s.ok ? [] : [s.fehler])], original: n.text, de: u.de || null, nachricht: n.id };
+  return { art: 'antwort', ok: s.ok && u.ok, an: a.verkaeufer, ki: u.ki, sprache: u.sprache, weg: s.weg, fehler: [...u.fehler, ...(s.ok ? [] : [s.fehler])], original: n.text, de: u.de || null, nachricht: n.id, ...(a.postId ? { postId: a.postId } : {}) };
+}
+
+/**
+ * Eine Nachricht aus dem Postausgang (Control Center) verarbeiten: wie ein Auftrag eines Verkaeufers, nur dass der
+ * Absender schon feststeht. Zu alte Nachrichten (Rueckstau nach Ausfall) gehen nie raus.
+ * @returns {Promise<object>} Protokolleintrag mit postId
+ */
+export async function verarbeitePost(p, { zugang, zustand, rollen, uebersetzen = uebersetze, fetchFn = fetch, jetzt = Date.now() }) {
+  const kennung = { postId: p.id, nachricht: `post:${p.id}` };
+  if (jetzt - Date.parse(p.zeit) > POST_HOECHSTALTER_MS) {
+    return { art: 'auftrag', ok: false, von: p.von, fehler: [`zu alt: älter als ${POST_HOECHSTALTER_MS / 60_000} min, nicht gesendet`], original: p.text, ...kennung };
+  }
+  const verkaeufer = rollen.verkaeufer.find(v => v.name.toLowerCase() === String(p.von).toLowerCase());
+  if (!verkaeufer) return { art: 'auftrag', ok: false, von: p.von, fehler: ['Absender nicht in den Stammdaten'], original: p.text, ...kennung };
+  return sendeAuftrag({ verkaeufer, text: p.text, nachricht: kennung.nachricht, postId: p.id }, { zugang, zustand, rollen, uebersetzen, fetchFn, jetzt });
+}
+
+/** Nach dieser Zeit gilt eine Nachricht als erledigt, auch wenn der Dienst sie nie gesehen hat (er vergisst IDs nach 7 Tagen). */
+const POST_VERGESSEN_MS = 5 * 24 * 3600_000;
+
+/** Ein Durchgang ueber den Postausgang. Rueckgabe Anzahl verarbeiteter Nachrichten. */
+export async function postAbarbeiten({ privat, zugang, fetchFn = fetch, uebersetzen = uebersetze, log = console.log, jetzt = () => Date.now(), melde = mitteilung, signal }) {
+  const { eintraege, unlesbar } = leseAusgang(postausgangPfad(privat));
+  if (unlesbar) log(`Postausgang: ${unlesbar} unlesbare Zeile(n) übersprungen`);
+  const file = zustandPfad(privat);
+  const zustand = aufraeumen(leseZustand(file), jetzt());
+  const offen = eintraege
+    .filter(p => !zustand.verarbeitet[`post:${p.id}`] && jetzt() - Date.parse(p.zeit) < POST_VERGESSEN_MS)
+    .sort((a, b) => Date.parse(a.zeit) - Date.parse(b.zeit));
+  if (!offen.length) return 0;
+  const rollen = rollenAus(JSON.parse(fs.readFileSync(stammdatenPfad(privat), 'utf8')).absender || {});
+  let zahl = 0;
+  for (const p of offen) {
+    if (signal?.aborted) break; // Rest holt der neue Prozess
+    // Vor dem Senden merken: lieber eine Nachricht verlieren als dem Abholer doppelt schreiben.
+    zustand.verarbeitet[`post:${p.id}`] = jetzt();
+    schreibeZustand(file, zustand);
+    let eintrag;
+    try { eintrag = await verarbeitePost(p, { zugang, zustand, rollen, uebersetzen, fetchFn, jetzt: jetzt() }); } catch (e) {
+      eintrag = { art: 'auftrag', ok: false, von: p.von, fehler: [String(e?.message || e).split(zugang.token).join('<token>')], original: p.text, postId: p.id, nachricht: `post:${p.id}` };
+    }
+    schreibeZustand(file, zustand);
+    protokolliere(privat, eintrag);
+    zahl += 1;
+    log(`Postausgang ${p.id.slice(0, 8)} von ${p.von}: ${eintrag.ok ? 'ok' : 'FEHLER'} (${eintrag.weg || '-'}, ${eintrag.ki || '-'})${eintrag.ok ? '' : ` ${eintrag.fehler?.join('; ')}`}`);
+    if (!eintrag.ok) melde('WhatsApp-Dolmetscher', `Nachricht aus dem Control Center: ${eintrag.fehler?.join('; ').slice(0, 120) || 'Fehler'}`);
+  }
+  return zahl;
 }
 
 async function eingang(zugang, pfad, init = {}, fetchFn = fetch) {
@@ -113,7 +183,7 @@ async function eingang(zugang, pfad, init = {}, fetchFn = fetch) {
 }
 
 /** Ein Abruf: holen, pruefen, verarbeiten, quittieren. Rueckgabe Anzahl verarbeiteter Nachrichten. */
-export async function abrufen({ privat, zugang, fetchFn = fetch, uebersetzen = uebersetze, log = console.log, jetzt = () => Date.now() }) {
+export async function abrufen({ privat, zugang, fetchFn = fetch, uebersetzen = uebersetze, log = console.log, jetzt = () => Date.now(), signal }) {
   const { ereignisse = [] } = await eingang(zugang, '/abholen', {}, fetchFn);
   if (!ereignisse.length) return 0;
   const absender = JSON.parse(fs.readFileSync(stammdatenPfad(privat), 'utf8')).absender || {};
@@ -126,6 +196,8 @@ export async function abrufen({ privat, zugang, fetchFn = fetch, uebersetzen = u
     let body; try { body = JSON.parse(ev.roh); } catch { continue; }
     for (const n of nachrichtenAus(body, zugang.phoneNumberId)) {
       if (zustand.verarbeitet[n.id]) continue;
+      // Beim Stoppen nichts Neues anfangen und nicht quittieren: der neue Prozess holt die Ereignisse noch einmal.
+      if (signal?.aborted) return zahl;
       if (n.zeit && jetzt() - n.zeit > HOECHSTALTER_MS) {
         zustand.verarbeitet[n.id] = jetzt();
         log(`Nachricht ${n.id.slice(-8)}: älter als ${HOECHSTALTER_MS / 60_000} min – nicht verarbeitet`);
@@ -151,21 +223,30 @@ export async function abrufen({ privat, zugang, fetchFn = fetch, uebersetzen = u
   return zahl;
 }
 
-async function dauerschleife({ privat, takt = 5000, log = console.log }) {
-  let fehlerSeit = 0;
-  for (;;) {
+/** Pause, die beim Stoppen sofort endet. */
+const pause = (ms, signal) => schlafe(ms, undefined, { signal }).catch(() => {});
+
+export async function dauerschleife({ privat, takt = 5000, log = console.log, signal, ...rest }) {
+  let fehlerSeit = 0; let postFehlerSeit = 0;
+  while (!signal?.aborted) {
     const zugang = leseZugang(privat);
+    // Nachrichten aus dem Control Center brauchen den Webhook-Eingang nicht: eigener Durchgang, eigener Fehlerweg.
+    if (zugang) try { await postAbarbeiten({ privat, zugang, log, signal, ...rest }); postFehlerSeit = 0; } catch (e) {
+      if (!postFehlerSeit) log(`Postausgang gestört: ${String(e?.message || e).slice(0, 200)}`);
+      postFehlerSeit = postFehlerSeit || Date.now();
+    }
+    if (signal?.aborted) break; // beim Stoppen keinen neuen Abruf anfangen
     if (!zugang?.appSecret || !zugang?.eingang?.url || !zugang?.eingang?.schluessel) {
       if (!fehlerSeit) log('wartet-zugang: appSecret oder eingang {url, schluessel} fehlt in whatsapp/zugang.json');
       fehlerSeit = fehlerSeit || Date.now();
-      await new Promise(r => setTimeout(r, 60_000));
+      await pause(60_000, signal);
       continue;
     }
-    try { await abrufen({ privat, zugang, log }); if (fehlerSeit) log('Eingang wieder erreichbar'); fehlerSeit = 0; } catch (e) {
+    try { await abrufen({ privat, zugang, log, signal, ...rest }); if (fehlerSeit) log('Eingang wieder erreichbar'); fehlerSeit = 0; } catch (e) {
       if (!fehlerSeit) log(`Abruf gestört: ${String(e?.message || e).slice(0, 200)}`);
       fehlerSeit = fehlerSeit || Date.now();
     }
-    await new Promise(r => setTimeout(r, fehlerSeit ? Math.min(60_000, takt * 6) : takt));
+    await pause(fehlerSeit ? Math.min(60_000, takt * 6) : takt, signal);
   }
 }
 
@@ -190,15 +271,22 @@ async function main(argv) {
     const st = await vorlagenStatus({ zugang });
     for (const [name, v] of Object.entries(VORLAGEN)) {
       if (st[name]) { console.log(`${name}: schon da (${st[name]})`); continue; }
-      const r = await reicheVorlageEin({ zugang, name, text: v.text, beispiel: v.beispiel });
+      const r = await reicheVorlageEin({ zugang, name, text: v.text, beispiel: v.beispiel, sprache: v.sprache });
       console.log(`${name}: eingereicht (${r.status}, ${r.kategorie})`);
     }
     return 0;
   }
   if (argv[0] === '--einmal') { console.log(`${await abrufen({ privat, zugang })} Nachricht(en) verarbeitet`); return 0; }
   if (argv.length) throw new Error(`Unbekanntes Argument: ${argv[0]}`);
-  await dauerschleife({ privat });
-  return 0;
+  // Zweite Schleife im selben Dienst: Antwortvorschlaege fuer Kundennachrichten (sendet nie an Kunden).
+  // Beim Stoppen (Nachziehen, Neustart) die laufende Nachricht zu Ende bringen: sie ist vor dem Senden schon als verarbeitet
+  // gemerkt und ginge sonst verloren. Spaetestens nach 15 s enden (launchd erzwingt nach 20 s). Ein unterbrochener
+  // Antwortvorschlag bleibt offen und wird neu versucht, darauf wird nicht gewartet.
+  const stopp = new AbortController();
+  for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { stopp.abort(); setTimeout(() => process.exit(0), 15_000).unref(); });
+  antwortSchleife({ privat, leseZugang });
+  await dauerschleife({ privat, signal: stopp.signal });
+  process.exit(0);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {

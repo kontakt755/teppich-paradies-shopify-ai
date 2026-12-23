@@ -732,6 +732,74 @@ test('Bereits im Lager (26.11.): Stempel in der Kopfzeile, Filter und Hinweis un
   assert.doesNotMatch(ohne, /mp-stempel-lager/);
 });
 
+test('Muster im Lager stehen oben (15.12.2026): nach Packbereit, vor Klaeren und Warten, mit Gruppenkoepfen und Hinweis bei langer Wartezeit', () => {
+  const reihe = html => [...html.matchAll(/data-mp-kunde="(order\d)"/g)].map(m => m[1]);
+  const imLager = (nr, bereich, tage) => {
+    const k = kunde(nr, bereich);
+    k.muster = [{ ...k.muster[0], stand: 'lager', lagerOrt: 'Büro' }, { ...k.muster[0], lineItemId: `l${nr}b`, stand: 'bestellt' }];
+    k.wartetTage = tage;
+    return k;
+  };
+  const alt = imLager(3, 'warten', 22);
+  const liste = [kunde(1, 'warten'), kunde(2, 'klaeren'), alt, kunde(4, 'packen')];
+  const html = ansicht('tab=muster', liste);
+  assert.deepEqual(reihe(html), ['order4', 'order3', 'order2', 'order1']);
+  assert.deepEqual([...html.matchAll(/<h3 class="mp-gruppe [^"]*">([^<]*?) <span/g)].map(m => m[1]), ['Packbereit', 'Muster schon im Lager', 'Wartet auf Ware oder Klärung']);
+  assert.match(html, /mp-stempel-lange">Kunde wartet seit 22 Tagen: Muster aus dem Lager jetzt verschicken, beim Rest dem Kunden Bescheid geben</);
+  // Im Reiter "Wartet auf Ware" steht es ebenfalls zuerst, aber ohne Gruppenkoepfe; kurze Wartezeit: kein Hinweis.
+  const jung = imLager(5, 'warten', 3);
+  const warten = ansicht('tab=muster&mpbereich=warten', [kunde(1, 'warten'), jung]);
+  assert.deepEqual(reihe(warten), ['order5', 'order1']);
+  assert.doesNotMatch(warten, /mp-gruppe|mp-stempel-lange/);
+  // Nur eine Gruppe: keine Ueberschrift.
+  assert.doesNotMatch(ansicht('tab=muster', [kunde(1, 'warten')]), /class="mp-gruppe /);
+});
+
+test('Knopf "Kunde fragen" (15.12.2026): ab 21 Wartetagen, mit Muster im Lager ab 14, nie bei Gepacktem', () => {
+  const knopf = html => /data-mp-kundefragen="order\d"/.test(html);
+  const mit = (nr, bereich, tage, lager = false) => {
+    const k = kunde(nr, bereich);
+    k.wartetTage = tage;
+    if (lager) k.muster = [{ ...k.muster[0], stand: 'lager', lagerOrt: 'Büro' }];
+    return k;
+  };
+  assert.ok(knopf(ansicht('tab=muster', [mit(1, 'warten', 21)])));
+  assert.ok(!knopf(ansicht('tab=muster', [mit(1, 'warten', 20)])));
+  assert.ok(knopf(ansicht('tab=muster', [mit(1, 'warten', 14, true)])));
+  assert.ok(!knopf(ansicht('tab=muster', [mit(1, 'warten', 13, true)])));
+  assert.ok(!knopf(ansicht('tab=muster&mpbereich=gepackt', [mit(1, 'gepackt', 40)])));
+});
+
+test('Vermerk "Kunde gefragt" (15.12.2026): Stempel mit Datum und Namen, nach 7 Tagen ohne Antwort hervorgehoben, Knopf wechselt', () => {
+  const k = kunde(1, 'warten');
+  k.wartetTage = 25;
+  k.gefragt = { zeit: new Date(Date.now() - 2 * 86400000).toISOString(), von: 'Tobias' };
+  const frisch = ansicht('tab=muster', [k]);
+  assert.match(frisch, /mp-stempel mp-stempel-gefragt">Kunde gefragt am \d\d\.\d\d\., Tobias – wartet auf Antwort</);
+  assert.match(frisch, />Kunde nochmals fragen…</);
+  assert.match(frisch, /data-mp-gefragt-weg="order1"/);
+  k.gefragt = { zeit: new Date(Date.now() - 9 * 86400000).toISOString(), von: 'Tobias' };
+  assert.match(ansicht('tab=muster', [k]), /mp-stempel-gefragt mp-stempel-lange">Kunde gefragt am [^<]*seit 9 Tagen keine Antwort</);
+  // Ohne Vermerk: weder Stempel noch Zuruecknehmen-Knopf.
+  const ohne = kunde(2, 'warten'); ohne.wartetTage = 25;
+  const html = ansicht('tab=muster', [ohne]);
+  assert.doesNotMatch(html, /mp-stempel-gefragt|data-mp-gefragt-weg/);
+  assert.match(html, />Kunde fragen, ob er die Muster noch möchte…</);
+});
+
+test('Filter "Kunde fragen fällig" (15.12.2026): zeigt nur nicht gefragte, alte Umschlaege; wer gefragt wurde, faellt heraus', () => {
+  const reihe = html => [...html.matchAll(/data-mp-kunde="(order\d)"/g)].map(m => m[1]);
+  const alt = nr => { const k = kunde(nr, 'warten'); k.wartetTage = 30; return k; };
+  const liste = [alt(1), alt(2), kunde(3, 'warten')];
+  liste[1].gefragt = { zeit: new Date().toISOString(), von: 'Tobias' };
+  const html = ansicht('tab=muster&mpumschlag=fragen', liste);
+  assert.deepEqual(reihe(html), ['order1']);
+  assert.match(html, /Kunde fragen fällig<span class="c">1<\/span>/);
+  // Niemand faellig: der Chip zaehlt 0, der Direktlink zeigt den Leersatz.
+  assert.match(ansicht('tab=muster', [kunde(3, 'warten')]), /Kunde fragen fällig<span class="c">0<\/span>/);
+  assert.match(ansicht('tab=muster&mpumschlag=fragen', [kunde(3, 'warten')]), /muss gerade kein Kunde gefragt werden/);
+});
+
 test('Kopfzeile nennt die fehlenden Muster mit Lieferant (26.11.)', () => {
   const kopf = html => html.match(/<summary class="mp-kopf">([\s\S]*?)<\/summary>/)[1];
   const k = kunde(1, 'warten');

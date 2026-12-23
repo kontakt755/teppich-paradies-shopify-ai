@@ -200,11 +200,13 @@
             if (ziel) url.searchParams.set('variant', ziel);
             {% if tp_ew_rollenmodus %}
             var konfig = document.querySelector('[data-tp-ek]');
+            // Ein nur vorbelegtes Beispielmass gaelte auf der Zielseite als Kundenmass.
+            var vorbelegt = konfig && konfig.hasAttribute('data-tp-ek-vorbelegt');
             ['breite', 'laenge'].forEach(function (feld) {
               var input = konfig && konfig.querySelector('[data-' + feld + ']');
               var wert = input ? Number(input.value) : Number(new URLSearchParams(window.location.search).get(feld));
               url.searchParams.delete(feld);
-              if (Number.isFinite(wert) && wert > 0) url.searchParams.set(feld, String(wert));
+              if (!vorbelegt && Number.isFinite(wert) && wert > 0) url.searchParams.set(feld, String(wert));
             });
             var gewaehlt = konfig && konfig.querySelector('input[name^="tp-ek-form-"]:checked');
             var form = gewaehlt ? gewaehlt.value : new URLSearchParams(window.location.search).get('form');

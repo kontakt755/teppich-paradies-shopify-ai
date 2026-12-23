@@ -39,7 +39,7 @@ const ohneKommentare = (code) => code
 const ohneSchema = (code) => code.replace(/{%-?\s*schema\s*-?%}[\s\S]*?{%-?\s*endschema\s*-?%}/g, '');
 
 /** Aktionspreis-Regel des Inhabers, Wortlaut wie in sections/tp-verlegeservice.liquid. */
-const AKTION_SATZ = 'Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis.';
+const AKTION_SATZ = 'Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis und bei Restrollen.';
 
 const SERVICE_DATEIEN = [
   ['sections', 'tp-verlegeservice.liquid'],
@@ -327,13 +327,13 @@ test('Serviceseiten: Anfrage-Buttons fuehren zum Formular der eigenen Seite', ()
 test('Kontaktdaten kommen aus dem Shop, nicht erfunden', () => {
   // Dieselben Nummern wie in Service-Links, Final-CTA und Kontaktseite.
   assert.equal(standard('tp_vs_telefon').replace(/\D/g, ''), '033015733720');
-  assert.equal(standard('tp_vs_whatsapp'), '491792612211');
+  assert.equal(standard('tp_vs_whatsapp'), '4917657931322');
   assert.equal(standard('tp_vs_email'), 'kontakt@teppich-paradies.net');
   // Seit 2026-12-06 kommen die Knoepfe aus snippets/tp-kontakt-knoepfe (Einstellung, Rueckfall dieselben Nummern).
   assert.match(lesen('blocks', 'tp-service-links.liquid'), /render 'tp-kontakt-knoepfe'/);
   const knoepfe = lesen('snippets', 'tp-kontakt-knoepfe.liquid');
   assert.match(knoepfe, /settings\.tp_vs_telefon \| strip \| default: '03301 573 37 20'/);
-  assert.match(knoepfe, /settings\.tp_vs_whatsapp \| strip \| default: '491792612211'/);
+  assert.match(knoepfe, /settings\.tp_vs_whatsapp \| strip \| default: '4917657931322'/);
 });
 
 test('der Link "Verlegeservice" fuehrt je nach Produktart auf die passende Seite', () => {

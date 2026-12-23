@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { main, befehlAnzeige, argumente, starteClaude, claudeUmgebung, anmeldungPruefen } from '../scripts/claude-lauf.mjs';
+import { main, befehlAnzeige, argumente, starteClaude, claudeUmgebung, anmeldungPruefen, konnektorenFehlen, starteMitKonnektoren, ermittleMcpSperren, KONNEKTOR_PAUSE_MS, nachziehenAktiv } from '../scripts/claude-lauf.mjs';
 import { liesStatus, arbeitsOrdner, auftragPfad, sperrPfad, nimmSperre, LAEUFE } from '../lib/routinen.mjs';
+import { sperreNehmen, tauschMarke } from '../scripts/betrieb-nachziehen.mjs';
 
 // Montag 26.10.2026, 10:00 Uhr in Berlin - im Zeitfenster.
 const IM_FENSTER = new Date('2026-10-26T09:00:00Z');
@@ -64,23 +65,47 @@ test('Fehlermeldungen: leere Listen -> Claude startet nicht, Status "nichts zu t
   assert.equal(s.meldung, 'nichts zu tun');
 });
 
-test('Fehlermeldungen: neue Meldung -> genau ein claude-Lauf; bleibt sie neu, ist das ein Fehler mit Mitteilung', async () => {
+test('Fehlermeldungen: neue Meldung -> kein claude-Lauf, nur Warteschlange und Mitteilung (Issue #2950)', async () => {
   const { env } = umgebung();
   const starts = [];
   const mitteilungen = [];
-  let abgleiche = 0;
+  const eingereiht = [];
   const deps = {
     env, jetzt: IM_FENSTER, aus: () => {}, melde: (t, m) => mitteilungen.push([t, m]),
-    abgleich: () => { abgleiche += 1; return { ...leer, neu: [{ id: 'F-007' }] }; },
+    abgleich: () => ({ ...leer, wartetAufUebernahme: ['F-007'] }),
+    einreihen: () => { eingereiht.push('F-007'); return { neu: ['F-007'], dringend: ['F-007'], offen: 1 }; },
+    starte: async (...a) => { starts.push(a); return antwort('x'); },
+  };
+  assert.equal(await main(['fehlermeldungen'], deps), 0);
+  assert.equal(starts.length, 0, 'kein Claude-Lauf fuer neue Meldungen');
+  assert.equal(eingereiht.length, 1);
+  assert.equal(mitteilungen.length, 1);
+  assert.match(mitteilungen[0][1], /F-007 \(dringend\) wartet auf Übernahme/);
+  const s = liesStatus(env.TP_PRIVAT_DIR, 'fehlermeldungen');
+  assert.equal(s.ok, true);
+  assert.match(s.hinweis, /1 Fehlermeldung\(en\) warten auf Übernahme/);
+  // Ohne neue Einreihung (schon in der Schlange): keine zweite Mitteilung.
+  deps.einreihen = () => ({ neu: [], dringend: [], offen: 1 });
+  assert.equal(await main(['fehlermeldungen'], deps), 0);
+  assert.equal(mitteilungen.length, 1);
+  assert.equal(starts.length, 0);
+});
+
+test('Fehlermeldungen: Stand laufender Meldungen -> genau ein claude-Lauf nur zum Zuruecklesen', async () => {
+  const { env } = umgebung();
+  const starts = [];
+  const deps = {
+    env, jetzt: IM_FENSTER, aus: () => {}, melde: () => {},
+    abgleich: () => ({ ...leer, laufend: [{ id: 'F-007', werkbankId: 'F-007' }] }),
+    einreihen: () => ({ neu: [], dringend: [], offen: 0 }),
     starte: async (bin, args, o) => {
       starts.push({ bin, args, o });
       fs.writeFileSync(path.join(arbeitsOrdner(env.TP_PRIVAT_DIR, 'fehlermeldungen'), 'zwischen.json'), '[]');
-      return antwort('übernommen F-007');
+      return antwort('Stand geändert F-007 (behoben)');
     },
   };
-  assert.equal(await main(['fehlermeldungen'], deps), 1);
+  assert.equal(await main(['fehlermeldungen'], deps), 0);
   assert.equal(starts.length, 1);
-  assert.equal(abgleiche, 2, 'Vorpruefung und Gegenprobe');
   assert.equal(starts[0].o.cwd, env.TP_DIENST_DIR);
   const prompt = starts[0].args.at(-1);
   assert.match(prompt, /^LAUFUMGEBUNG/);
@@ -88,16 +113,32 @@ test('Fehlermeldungen: neue Meldung -> genau ein claude-Lauf; bleibt sie neu, is
   assert.doesNotMatch(prompt, /^---/m, 'YAML-Kopf abgeschnitten');
   assert.deepEqual(fs.readdirSync(arbeitsOrdner(env.TP_PRIVAT_DIR, 'fehlermeldungen')), [], 'Arbeitsordner nach dem Lauf leer');
   const s = liesStatus(env.TP_PRIVAT_DIR, 'fehlermeldungen');
-  assert.equal(s.ok, false);
-  assert.equal(s.art, 'nicht-uebernommen');
-  assert.equal(s.letzterClaudeOk, false);
-  assert.equal(mitteilungen.length, 1);
-  // Gleich danach: Pause statt neuem Lauf.
+  assert.equal(s.ok, true);
+  assert.equal(s.letzterClaudeOk, true);
+  // Gleich danach: nichts Neues, kein zweiter Lauf.
   assert.equal(await main(['fehlermeldungen'], { ...deps, jetzt: new Date(IM_FENSTER.getTime() + 15 * 60_000) }), 0);
   assert.equal(starts.length, 1);
   const protokolle = fs.readdirSync(path.join(env.TP_PRIVAT_DIR, 'routinen', 'fehlermeldungen', 'laeufe'));
   assert.equal(protokolle.length, 1);
   assert.doesNotMatch(fs.readFileSync(path.join(env.TP_PRIVAT_DIR, 'routinen', 'fehlermeldungen', 'laeufe', protokolle[0]), 'utf8'), /GEHEIM123/, 'Auftragstext steht nicht im Protokoll');
+});
+
+test('Fehlermeldungen: dauerhaft laufender, unveraenderter Eintrag startet nach dem ersten Lauf nichts mehr; neuer Eintrag sofort', async () => {
+  const { env } = umgebung();
+  let starts = 0;
+  let stand = { ...leer, laufend: [{ id: 'F-005', werkbankId: 'F-005' }] };
+  const deps = { env, jetzt: IM_FENSTER, aus: () => {}, melde: () => {}, abgleich: () => stand, einreihen: () => ({ neu: [], dringend: [], offen: 0 }), starte: async () => { starts += 1; return antwort('nichts zu tun – F-005 unverändert'); } };
+  assert.equal(await main(['fehlermeldungen'], deps), 0);
+  assert.equal(starts, 1);
+  assert.deepEqual(liesStatus(env.TP_PRIVAT_DIR, 'fehlermeldungen').letzterStand, ['F-005|F-005|laufend']);
+  const spaeter = h => ({ ...deps, jetzt: new Date(IM_FENSTER.getTime() + h * 3_600_000) });
+  // Neun Stunden spaeter (frueher: zweiter Lauf), Stand gleich: kein Start.
+  assert.equal(await main(['fehlermeldungen'], spaeter(9)), 0);
+  assert.equal(starts, 1);
+  // Echte Aenderung: neuer laufender Eintrag startet sofort, schon 10 Minuten nach dem Lauf.
+  stand = { ...leer, laufend: [{ id: 'F-005', werkbankId: 'F-005' }, { id: 'F-008', werkbankId: 'F-008' }] };
+  assert.equal(await main(['fehlermeldungen'], { ...deps, jetzt: new Date(IM_FENSTER.getTime() + 10 * 60_000) }), 0);
+  assert.equal(starts, 2);
 });
 
 test('Fehlermeldungen --erzwingen: Claude startet auch ohne Arbeit und ausserhalb der Zeit', async () => {
@@ -188,6 +229,39 @@ test('Nachziehen (#1715) laeuft: kurz warten, dann uebersprungen mit Hinweis - k
   assert.equal(liesStatus(env.TP_PRIVAT_DIR, 'fehlermeldungen').hinweis, 'wartet auf Nachziehen');
 });
 
+test('Nachziehen (#1715): nur die Tausch-Marke haelt Routinen auf, nicht die Laufsperre waehrend Probe und Warten', () => {
+  const { env } = umgebung();
+  const privat = env.TP_PRIVAT_DIR;
+  fs.mkdirSync(privat, { recursive: true });
+  const lock = path.join(privat, 'betrieb-nachziehen.lock');
+  assert.equal(sperreNehmen(lock), true);
+  assert.equal(nachziehenAktiv(privat), false, 'Laufsperre allein (Fetch, Probe, Warten auf Ruhe): Routine laeuft');
+  fs.mkdirSync(path.dirname(tauschMarke(privat)), { recursive: true });
+  assert.equal(sperreNehmen(tauschMarke(privat)), true);
+  assert.equal(nachziehenAktiv(privat), true, 'kritische Phase: Routine setzt aus');
+  fs.writeFileSync(tauschMarke(privat), '999999999');
+  assert.equal(nachziehenAktiv(privat), false, 'Marke eines toten Laufs sperrt nicht');
+  fs.rmSync(tauschMarke(privat));
+  fs.rmSync(lock);
+});
+
+test('Sperre: das Alter zaehlt ab dem Nehmen, nicht ab dem Start vor dem Warten auf das Nachziehen', async () => {
+  const { env } = umgebung();
+  let n = 0;
+  let seit = null;
+  const aktiv = () => {
+    n += 1;
+    if (n === 1) return true; // einmal warten
+    if (n === 2) return false;
+    seit = JSON.parse(fs.readFileSync(sperrPfad(env.TP_PRIVAT_DIR, 'fehlermeldungen'), 'utf8')).seit;
+    return true;
+  };
+  const warte = () => new Promise(r => setTimeout(r, 150));
+  assert.equal(await main(['fehlermeldungen'], { env, jetzt: IM_FENSTER, aus: () => {}, melde: () => {}, abgleich: () => leer, nachziehenAktiv: aktiv, warte }), 0);
+  assert.ok(seit, 'Sperre gelesen');
+  assert.ok(Date.parse(seit) - IM_FENSTER.getTime() >= 100, `seit ${seit} liegt nach dem Warten`);
+});
+
 test('Laeuft schon (frische Sperre): uebersprungen, aber mit Lebenszeichen im Status', async () => {
   const { env } = umgebung();
   const s = nimmSperre(sperrPfad(env.TP_PRIVAT_DIR, 'fehlermeldungen'));
@@ -243,7 +317,7 @@ test('--werkzeugprobe: claude -p nur bis zum init-Ereignis, zeigt die Werkzeuge,
   assert.match(zeilen.join('\n'), /init-Werkzeuge: Bash, ToolSearch, Artifact, ArtifactComments, ArtifactData/);
   assert.match(zeilen.join('\n'), /Pflicht \(4\): alle da/);
   zeilen.length = 0;
-  assert.equal(await main(['postfach', '--werkzeugprobe'], { env: { ...e, FAKE_TOOLS: 'Bash,Read,Write,ToolSearch' }, jetzt: SONNTAG, aus: z => zeilen.push(z) }), 1);
+  assert.equal(await main(['postfach', '--werkzeugprobe'], { env: { ...e, FAKE_TOOLS: 'Bash,Read,Write,ToolSearch' }, jetzt: SONNTAG, aus: z => zeilen.push(z), warte: async () => {} }), 1);
   assert.match(zeilen.join('\n'), /FEHLT mcp__claude_ai_Gmail__search_threads/);
   assert.equal(fs.existsSync(path.join(env.TP_PRIVAT_DIR, 'routinen', 'postfach')), false);
 });
@@ -255,7 +329,7 @@ test('--trocken: zeigt Befehl, Werkzeuglisten und Kopf, startet nichts, schreibt
   assert.equal(await main(['postfach', '--trocken'], { env, jetzt: SONNTAG, aus: z => zeilen.push(z), starte: async () => { starts += 1; } }), 0);
   const text = zeilen.join('\n');
   assert.equal(starts, 0);
-  assert.match(text, /Befehl: {4}\/bin\/false -p --model sonnet/);
+  assert.match(text, /Befehl: {4}\/bin\/false -p --model opus/);
   assert.match(text, /--settings '\{"hooks":\{"PreToolUse"/);
   assert.match(text, /Wache \(PreToolUse-Hook, --settings\): nur Bash, Read, Write, ToolSearch, mcp__claude_ai_Gmail__search_threads/);
   assert.match(text, /<PROMPT>$/m);
@@ -277,4 +351,50 @@ test('anmeldungPruefen: fehlendes Werkzeug bei abgelaufener Abo-Anmeldung heisst
   assert.equal(anmeldungPruefen(fehlt, { bin: 'claude', env: {}, ausfuehren: () => { throw new Error('weg'); } }).art, 'werkzeug-fehlt');
   const gut = { ok: true, art: 'ok' };
   assert.equal(anmeldungPruefen(gut, { bin: 'claude', env: {}, ausfuehren: abgemeldet }), gut);
+});
+
+// --- claude.ai-Konnektoren fehlen bei Starts kurz hintereinander (15.12.2026, CLI 2.1.346) ---
+
+const OHNE = { init: { tools: ['Bash'], mcp: [{ name: 'tp-postfach', status: 'connected' }, { name: 'plugin:design:gmail', status: 'failed' }] } };
+const MIT = { init: { tools: ['Bash', 'mcp__claude_ai_Gmail__search_threads'], mcp: [{ name: 'tp-postfach', status: 'connected' }, { name: 'claude.ai Gmail', status: 'connected' }] } };
+
+test('konnektorenFehlen: nur wenn Server da sind, aber kein einziger claude.ai-Eintrag', () => {
+  assert.equal(konnektorenFehlen(OHNE.init), true);
+  assert.equal(konnektorenFehlen(MIT.init), false);
+  assert.equal(konnektorenFehlen({ tools: [], mcp: [] }), false, 'ohne jeden Server ist es ein anderer Fehler');
+  assert.equal(konnektorenFehlen(null), false);
+});
+
+test('starteMitKonnektoren: wartet und startet neu, bis die Konnektoren da sind', async () => {
+  const folge = [OHNE, OHNE, MIT];
+  const pausen = [];
+  let n = 0;
+  const r = await starteMitKonnektoren(async () => folge[n++], 'claude', [], {}, { warte: async ms => { pausen.push(ms); } });
+  assert.equal(r, MIT);
+  assert.equal(n, 3);
+  assert.deepEqual(pausen, [KONNEKTOR_PAUSE_MS, KONNEKTOR_PAUSE_MS]);
+});
+
+test('starteMitKonnektoren: nach dem letzten Versuch kommt das Ergebnis unveraendert zurueck', async () => {
+  let n = 0;
+  const r = await starteMitKonnektoren(async () => { n += 1; return OHNE; }, 'claude', [], {}, { warte: async () => {}, versuche: 2 });
+  assert.equal(r, OHNE);
+  assert.equal(n, 2);
+});
+
+test('starteMitKonnektoren: Laeufe ohne Konnektor-Auftrag (nurMcp false) starten genau einmal', async () => {
+  let n = 0;
+  await starteMitKonnektoren(async () => { n += 1; return OHNE; }, 'claude', [], {}, { nurMcp: false, warte: async () => { throw new Error('keine Pause erwartet'); } });
+  assert.equal(n, 1);
+});
+
+test('ermittleMcpSperren: wiederholt bei fehlenden Konnektoren und pausiert nach dem Probelauf', async () => {
+  const { root, env } = umgebung();
+  const folge = [OHNE, { init: { tools: [], mcp: [{ name: 'claude.ai Gmail', status: 'connected' }, { name: 'claude.ai Dropbox', status: 'connected' }, { name: 'tp-postfach', status: 'connected' }] } }];
+  let n = 0;
+  const pausen = [];
+  const sperren = await ermittleMcpSperren('postfach', { privat: env.TP_PRIVAT_DIR, dienst: path.join(root, 'dienst'), env, starte: async () => folge[n++], warte: async ms => { pausen.push(ms); } });
+  assert.equal(n, 2);
+  assert.deepEqual(sperren.sort(), ['mcp__claude_ai_Dropbox', 'mcp__tp-postfach']);
+  assert.deepEqual(pausen, [KONNEKTOR_PAUSE_MS, KONNEKTOR_PAUSE_MS], 'eine Pause vor dem zweiten Versuch, eine nach dem Probelauf');
 });

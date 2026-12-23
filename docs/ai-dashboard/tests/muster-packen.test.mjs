@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { musterPackliste, ohneMusterMoeglich, umschlagAbschliessbar, aufkleberFuer, aufkleberFuerMuster, handTreffer, offeneSuche, packSchluessel, packSuche, sammelliste, schneideliste, musterNachLaden, STAND_TEXT, musterversandErstattung, nachhakbar, nachhakEntwurf, reiterVon } from '../lib/muster-packen.mjs';
+import { musterPackliste, ohneMusterMoeglich, umschlagAbschliessbar, aufkleberFuer, aufkleberFuerMuster, handTreffer, offeneSuche, packSchluessel, packSuche, sammelliste, schneideliste, musterNachLaden, STAND_TEXT, musterversandErstattung, nachhakbar, nachhakEntwurf, reiterVon, imLagerOffen, kundeFragenMoeglich, kundeFragenFaellig } from '../lib/muster-packen.mjs';
 import { adressEtikett, adressLayout, ABSENDER } from '../lib/adress-etiketten.mjs';
 import { ETIKETT_FORMATE } from '../lib/muster-etiketten.mjs';
 
@@ -239,11 +239,11 @@ test('Abhaken und zu klaeren: Bereich je Kunde, Haken bleiben, gepackt gewinnt',
   assert.equal(anna.muster[0].abgehakt.von, 'Laden');
   assert.equal(anna.muster[1].abgehakt, null);
   assert.equal(berta.bereich, 'warten');
-  assert.deepEqual(r.zahlen, { warten: 1, schneiden: 0, packen: 0, klaeren: 1, gepackt: 0 });
+  assert.deepEqual(r.zahlen, { fragen: 0, warten: 1, schneiden: 0, packen: 0, klaeren: 1, gepackt: 0 });
   const gepackt = { [packSchluessel([a1.id])]: { zeit: '2026-10-22T09:00:00Z', von: 'Laden' } };
   const spaeter = musterPackliste({ produkte, schluesselVon, jetzt, haken, klaeren, gepackt, auftraege: [a1, a2] });
   assert.equal(spaeter.kunden.find(k => k.name === 'Anna Test').bereich, 'gepackt');
-  assert.deepEqual(spaeter.zahlen, { warten: 1, schneiden: 0, packen: 0, klaeren: 0, gepackt: 1 });
+  assert.deepEqual(spaeter.zahlen, { fragen: 0, warten: 1, schneiden: 0, packen: 0, klaeren: 0, gepackt: 1 });
 });
 
 test('gleiche SKU in mehreren Breiten mit je eigenem Bild bleibt eindeutig', () => {
@@ -943,4 +943,34 @@ test('Restposten mit Lagerbestand ist kein erwartetes Paket; in der Handsuche st
   const eintragVon = (o, li) => (li.endsWith('/101') ? { status: 'bestellt', ueber: 'kunde', bestelltAm: '2026-10-19T09:00:00Z' } : null);
   const r = musterPackliste({ produkte, schluesselVon, jetzt, eintragVon, auftraege: [auftrag(10, '2026-10-19T09:00:00Z', 'Yara Test', [pos(101, '101')]), auftrag(11, '2026-10-20T09:00:00Z', 'Zoe Test', [pos(111, '101')])] });
   assert.deepEqual(handTreffer(r.kunden, 'sand').karten.map(x => !!x.muster.direkt), [false, true]);
+});
+
+test('Kunde fragen (15.12.2026): die Mailadresse geht erst ab 14 Wartetagen mit', () => {
+  const r = musterPackliste({ produkte, schluesselVon, jetzt, auftraege: [
+    auftrag(1, '2026-10-05T09:00:00Z', 'Alt Test', [pos(11, '101')], { details: { kunde: { name: 'Alt Test', email: 'alt@example.invalid' }, lieferadresse: adresse('Alt Test') } }),
+    auftrag(2, '2026-10-15T09:00:00Z', 'Jung Test', [pos(21, '101')], { details: { kunde: { name: 'Jung Test', email: 'jung@example.invalid' }, lieferadresse: adresse('Jung Test') } }),
+  ] });
+  const je = Object.fromEntries(r.kunden.map(k => [k.name, k]));
+  assert.equal(je['Alt Test'].wartetTage, 16);
+  assert.equal(je['Alt Test'].email, 'alt@example.invalid');
+  assert.equal(je['Jung Test'].email, undefined);
+});
+
+test('Kunde fragen faellig (15.12.2026): zaehlt nur offene, noch nicht gefragte Umschlaege ab 21 Tagen, mit Muster im Lager ab 14', () => {
+  const r = musterPackliste({ produkte, schluesselVon, jetzt, gefragt: { [packSchluessel(['gid://shopify/Order/2'])]: { zeit: '2026-10-20T09:00:00Z', von: 'Laden' } }, auftraege: [
+    auftrag(1, '2026-09-28T09:00:00Z', 'Alt Eins', [pos(11, '101')]),   // 23 Tage
+    auftrag(2, '2026-09-28T09:00:00Z', 'Alt Gefragt', [pos(21, '101')]), // 23 Tage, schon gefragt
+    auftrag(3, '2026-10-05T09:00:00Z', 'Mittel Test', [pos(31, '101')]), // 16 Tage, nichts im Lager
+    auftrag(4, '2026-10-15T09:00:00Z', 'Jung Test', [pos(41, '101')]),
+  ] });
+  assert.deepEqual(r.kunden.filter(kundeFragenFaellig).map(k => k.name), ['Alt Eins']);
+  assert.equal(r.zahlen.fragen, 1);
+  assert.equal(r.kunden.find(k => k.name === 'Alt Gefragt').gefragt.von, 'Laden');
+  assert.equal(kundeFragenMoeglich(r.kunden.find(k => k.name === 'Mittel Test')), false);
+  // Mit Muster im Lager reichen 14 Tage.
+  const mitLager = { ...r.kunden.find(k => k.name === 'Mittel Test'), muster: [{ ...r.kunden.find(k => k.name === 'Mittel Test').muster[0], stand: 'lager' }] };
+  assert.equal(imLagerOffen(mitLager).length, 1);
+  assert.equal(kundeFragenFaellig(mitLager), true);
+  assert.equal(kundeFragenFaellig({ ...mitLager, gefragt: { zeit: 'x' } }), false);
+  assert.equal(kundeFragenFaellig({ ...mitLager, bereich: 'gepackt' }), false);
 });

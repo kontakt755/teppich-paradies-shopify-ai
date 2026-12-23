@@ -3,7 +3,7 @@
  * Stand der KI-Werkzeuge pruefen (launchd-Dienst net.teppich-paradies.ki-stand, stuendlich).
  * Stuendlich und ohne KI: Codex-Kontingent, native Musterautomatik. Montags ohne KI: Claude-Version
  * und Werkzeugprobe. Hoechstens einmal im Monat, nur bei neuen Changelog-Zeilen: ein Lauf `claude -p`
- * mit Sonnet ohne Werkzeuge, der hoechstens 3 Vorschlaege in eine private Datei schreibt.
+ * mit Opus ohne Werkzeuge, der hoechstens 3 Vorschlaege in eine private Datei schreibt.
  * Aendert selbst nichts und aktualisiert nie (Update nur mit Freigabe des Inhabers).
  *
  *   node operations/scripts/ki-stand.mjs            # pruefen, Status schreiben
@@ -17,7 +17,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { privatDir, routinenDir, schreibStatus, liesStatus } from '../lib/routinen.mjs';
 import { musterAutomatikDaten } from '../lib/muster-bestellautomatik.mjs';
-import { letzteCodexLimits, bewerteCodex, bewerteMuster, bewerteClaude, claudeAbgleichFaellig, changelogSeit, vorschlagPrompt } from '../lib/ki-stand.mjs';
+import { letzteCodexLimits, codexLimitsVomServer, bestimmeCodex, CODEX_APP_BIN, bewerteMuster, bewerteClaude, claudeAbgleichFaellig, changelogSeit, vorschlagPrompt } from '../lib/ki-stand.mjs';
 import { claudeUmgebung, mitteilung } from './claude-lauf.mjs';
 import { stoerungMitteilung } from '../lib/mac-mitteilung.mjs';
 
@@ -41,10 +41,10 @@ function werkzeugprobe(env) {
   return r.status === 0 ? { ok: true } : { ok: false, fehler: `Exit ${r.status}` };
 }
 
-/** Sonnet ohne Werkzeuge: das Ergebnis ist nur Text in einer privaten Datei. */
+/** Opus ohne Werkzeuge: das Ergebnis ist nur Text in einer privaten Datei. */
 function monatsVorschlag(env, home, changelog) {
   const bin = env.TP_CLAUDE_BIN || path.join(home, '.local', 'bin', 'claude');
-  return execFileSync(bin, ['-p', '--model', 'claude-sonnet-5-5', '--effort', 'medium', '--tools', '', '--setting-sources', 'user', '--strict-mcp-config', '--no-session-persistence'], {
+  return execFileSync(bin, ['-p', '--model', 'opus', '--effort', 'medium', '--tools', '', '--setting-sources', 'user', '--strict-mcp-config', '--no-session-persistence'], {
     input: vorschlagPrompt(changelog), encoding: 'utf8', timeout: 300_000, cwd: os.tmpdir(),
     env: claudeUmgebung(env, 'ki-stand', { id: 'monat' }),
   }).trim();
@@ -70,7 +70,11 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     if (mitteilen) meldeStoerung(TITEL[id], g.meldung);
   };
 
-  ablegen('codex-stand', bewerteCodex(letzteCodexLimits(env.TP_CODEX_DIR || path.join(home, '.codex'), jetzt), jetzt));
+  let server = null;
+  let serverFehler = null;
+  try { server = await (deps.codexServer || (() => codexLimitsVomServer({ bin: env.TP_CODEX_BIN || (fs.existsSync(CODEX_APP_BIN) ? CODEX_APP_BIN : 'codex'), jetzt })))(); } catch (e) { serverFehler = e.message; }
+  const protokoll = server ? null : letzteCodexLimits(env.TP_CODEX_DIR || path.join(home, '.codex'), jetzt);
+  ablegen('codex-stand', bestimmeCodex({ server, serverFehler, protokoll }, jetzt));
 
   let muster;
   try { muster = bewerteMuster(musterAutomatikDaten(privat), jetzt); } catch (e) { muster = { ok: false, art: 'unlesbar', meldung: e.message }; }

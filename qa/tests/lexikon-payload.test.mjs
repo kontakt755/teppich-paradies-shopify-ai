@@ -75,7 +75,7 @@ test('die echten Lexikon-Eintraege sind vollstaendig, eindeutig und bereit', () 
   const ordner = path.resolve(import.meta.dirname, '../../content/lexikon');
   const eintraege = ladeEintraege(ordner);
   assert.ok(eintraege.length >= 12, `mindestens 12 Eintraege erwartet, gefunden: ${eintraege.length}`);
-  assert.ok(eintraege.length <= 16, `hoechstens 16 Eintraege erwartet, gefunden: ${eintraege.length}`);
+  assert.ok(eintraege.length <= 24, `hoechstens 24 Eintraege erwartet, gefunden: ${eintraege.length}`);
 
   const handles = new Set();
   for (const { datei, meta: m } of eintraege) {
@@ -84,6 +84,15 @@ test('die echten Lexikon-Eintraege sind vollstaendig, eindeutig und bereit', () 
     handles.add(m.handle);
 
     const gruende = pruefeFreigabe(m);
+    if (m.status === 'fachpruefung') {
+      // Wartet auf das Verlegeteam: gesperrt ist nur wegen des Status erlaubt,
+      // sonst muss der Eintrag vollstaendig sein, damit er nach der Pruefung
+      // nur noch auf "freigegeben" gestellt werden muss.
+      assert.equal(gruende.length, 1, `${m.handle}: ausser dem Status darf nichts sperren: ${gruende.join('; ')}`);
+      assert.match(gruende[0], /^status ist "fachpruefung"/);
+      assert.throws(() => baueEingabe(m), `${m.handle} darf vor der Freigabe nicht anlegbar sein`);
+      continue;
+    }
     assert.deepEqual(gruende, [], `${m.handle} sollte bereit sein, ist aber gesperrt: ${gruende.join('; ')}`);
 
     // Keine Zahl/Norm wurde als Tatsachenbehauptung verkauft, ohne dass eine

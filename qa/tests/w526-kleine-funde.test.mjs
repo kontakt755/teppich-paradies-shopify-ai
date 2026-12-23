@@ -57,6 +57,11 @@ test('Zuschnittzeile zeigt keine Bundle-Bestandteile (Lagerbuchung "× 12")', as
   assert.equal((await render({ Rollenzuschnitt: '300 cm' })).trim(), '');
   assert.match(await render({}), /Restposten, 400 cm\s*<span> × 12<\/span>/);
   assert.match(lies('snippets/cart-products.liquid'), /render 'tp-cart-bundle-teile', line_item: item/);
+  // Festpreis-Teppich von der Restrolle: der Bestandteil ist ebenso nur die Lagerbuchung.
+  const fest = await engine.parseAndRender(ohneDoc('snippets/tp-cart-bundle-teile.liquid'), {
+    line_item: { properties: {}, product: { tags: ['tp-festpreis', 'tp-rollen-festpreis'] }, item_components: [{ title: 'Restposten, 400 cm', quantity: 4 }] },
+  });
+  assert.equal(fest.trim(), '');
 });
 
 // --- Punkt 6: Hinweis zum Masstausch ---------------------------------------

@@ -29,7 +29,7 @@ Blog oder Seite je Begriff - Begruendung in `ARCHITECTURE.md`, Abschnitt 4.2.
 | `gruppe` | ja | eine von `Teppichboden`, `Vinyl`, `Untergrund`, `Allgemein` |
 | `synonyme` | nein | Liste, fuer die Suche |
 | `artikel` | nein | Handle eines Ratgeber-Artikels (siehe Beforderungsregel unten) |
-| `status` | ja | `freigegeben` schaltet den Eintrag im Payload-Skript frei, jeder andere Wert sperrt |
+| `status` | ja | `freigegeben` schaltet den Eintrag im Payload-Skript frei, jeder andere Wert sperrt. `fachpruefung` = fertig geschrieben, wartet auf das Verlegeteam (Stand 2026-12-15: `dehnungsfuge`, `nutzschicht`); nach der Pruefung nur den Status aendern, dann anlegen |
 | `expert_input` | nein | Liste offener Fachfragen - siehe unten |
 
 `lang`, `synonyme` und `artikel` fehlen einfach, wenn sie nicht gebraucht
@@ -135,8 +135,8 @@ eindeutig einem Lexikonbegriff entspricht, mit dem passenden Handle unter
 `content/lexikon/`. Die Zuordnung ist bewusst manuell und unvollstaendig -
 kein automatisches Ableiten aus dem Feldnamen, damit nichts geraten wird.
 Aktuell zugeordnet: Florhoehe, Gesamtstaerke, Poleneinsatzgewicht,
-Nutzungsklassen, Fussbodenheizung, Trittschallverbesserung und
-Rueckenausstattung (-> `ruecken`).
+Nutzungsklasse (EN ISO 10874), Fussbodenheizung geeignet,
+Trittschallverbesserung und Ruecken (-> `ruecken`).
 
 Neue Zeile mit Lexikonbezug hinzufuegen:
 

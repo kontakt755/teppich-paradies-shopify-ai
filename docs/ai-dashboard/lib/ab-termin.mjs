@@ -22,6 +22,8 @@
  * weiter nur im Dialog "Auftragsbestaetigung pruefen" (lib/belegvermerke.mjs, lib/beschaffung.mjs).
  */
 
+import { kalendertag } from './kalendertage.mjs';
+
 const TAG_MS = 86400000;
 
 /** Versanddienste, die in Belegen vorkommen; die ersten sieben fahren Pakete, der Rest Stueckgut. */
@@ -367,7 +369,10 @@ export function abAuskunft(eintrag, { jederStand = false, direkt = null } = {}) 
     tag && angaben?.offen ? 'Liefertermin noch offen' : null,
   ].filter(Boolean);
   const belegVom = v?.datum || null;
-  const quelle = abGeprueft ? 'Auftragsbestätigung geprüft' : bestaetigt ? 'Termin bestätigt' : `Laut Auftragsbestätigung${belegVom ? ` vom ${tagText(new Date(belegVom).toISOString().slice(0, 10))}` : ''}`;
+  // Belegdatum als Kalendertag in Berlin (lib/kalendertage.mjs), nicht der UTC-Tag: eine AB von 00:20 Uhr ist vom selben Tag.
+  // Ungueltiges Datum: '' - dann ohne "vom".
+  const vomTag = kalendertag(belegVom);
+  const quelle = abGeprueft ? 'Auftragsbestätigung geprüft' : bestaetigt ? 'Termin bestätigt' : `Laut Auftragsbestätigung${vomTag ? ` vom ${tagText(vomTag)}` : ''}`;
   const teile = [termin, ...zusatz].filter(Boolean).join(' · ');
   return {
     tag, geprueft: Boolean(bestaetigt), ausAb, belegId: b.ab?.belegId || v?.belegId || null, belegVom, angaben, termin, zusatz,

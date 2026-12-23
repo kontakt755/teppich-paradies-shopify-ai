@@ -22,11 +22,12 @@
             "large_first_image": false,
             "icons_style": "arrow",
             "slideshow_controls_style": "thumbnails",
-            "slideshow_mobile_controls_style": "thumbnails",
+            "slideshow_mobile_controls_style": "counter",
             "thumbnail_position": "bottom",
             "thumbnail_width": 64,
             "thumbnail_radius": 6,
             "aspect_ratio": "1",
+            "aspect_ratio_mobile": "1 / 1",
             "constrain_to_viewport": true,
             "media_fit": "contain",
             "media_radius": 8,
@@ -163,17 +164,12 @@
                   "settings": {
                     "ziel": "#bewertungen"
                   }
-                },
-                "tp_kanten_leiste": {
-                  "type": "tp-kanten-leiste",
-                  "settings": {}
                 }
               },
               "block_order": [
                 "text_xrnftG",
                 "tp_produkt_sterne",
-                "price_custom_Cp66p6",
-                "tp_kanten_leiste"
+                "price_custom_Cp66p6"
               ]
             },
             "tp_vorteile_sales1": {
@@ -206,12 +202,12 @@
               },
               "blocks": {}
             },
-            "tp_step_farbe_sales1": {
+            "tp_step_farbe_mass1": {
               "type": "tp-step",
               "name": "TP Schritt-Überschrift",
               "settings": {
                 "number": 1,
-                "label": "Farbe",
+                "label": "Wählen Sie Ihre Farbe",
                 "nur_mit_farboption": true
               },
               "blocks": {}
@@ -219,7 +215,9 @@
             "color_swatch_picker_f7EyBF": {
               "type": "color-swatch-picker",
               "name": "Farb-Swatches",
-              "settings": {},
+              "settings": {
+                "darstellung": "dropdown"
+              },
               "blocks": {}
             },
             "tp_farbanzeige_tp1": {
@@ -312,7 +310,7 @@
                 "befestigung_produkt": "antirutsch-unterlage-fuer-teppiche-rollenware",
                 "befestigung_produkt_2": "teppichbremse-fuer-teppiche-rollenware",
                 "befestigung_abgepasst_2": "teppichbremse-fuer-teppiche-abgepasst",
-                "whatsapp": "491792612211",
+                "whatsapp": "4917657931322",
                 "bild_ketteln": "shopify://shop_images/tp-kante-gekettelt.jpg",
                 "marke_bilder_vendor": "JAB Anstoetz",
                 "marke_bild_paspelband": "shopify://shop_images/tp-kante-jab-paspel.jpg",
@@ -323,20 +321,33 @@
                 "marke2_bild_cover": "shopify://shop_images/tp-kante-vorwerk-deluxe.jpg",
                 "marke2_bild_paspelwahl": "shopify://shop_images/tp-kante-vorwerk-paspel.jpg"
               },
-              "blocks": {}
+              "blocks": {
+                "kaufweg-muster": {
+                  "type": "tp-muster-cta",
+                  "static": true,
+                  "settings": {
+                    "label": "Kostenloses Muster anfragen",
+                    "hinweis": "Bis zu zwei Muster je Bestellung kostenlos, versandkostenfrei"
+                  },
+                  "blocks": {}
+                },
+                "kaufweg-bewertung": {
+                  "type": "tp-bewertungsbeleg",
+                  "static": true,
+                  "settings": {
+                    "rating": "",
+                    "review_link": ""
+                  },
+                  "blocks": {}
+                }
+              },
+              "block_order": []
             },
             "tp_einfass_wechsel_1": {
               "type": "tp-einfass-wechsel",
               "name": "TP Einfass-Wechsel",
               "settings": {},
               "blocks": {}
-            },
-            "tp_muster_cta_1": {
-              "type": "tp-muster-cta",
-              "settings": {
-                "label": "Kostenloses Muster anfragen",
-                "hinweis": "Bis zu zwei Muster je Bestellung kostenlos, versandkostenfrei"
-              }
             },
             "tp_teppich_struktur_1": {
               "type": "tp-teppich-struktur",
@@ -406,15 +417,6 @@
               },
               "blocks": {}
             },
-            "tp_bewertungsbeleg_night1": {
-              "type": "tp-bewertungsbeleg",
-              "name": "TP Bewertungsbeleg",
-              "settings": {
-                "rating": "",
-                "review_link": ""
-              },
-              "blocks": {}
-            },
             "tp_mass_preisbeispiele_1": {
               "type": "tp-mass-preisbeispiele",
               "name": "TP Preisbeispiele",
@@ -458,23 +460,21 @@
             "group_icgrde",
             "tp_aktion_hinweis",
             "divider_VJhene",
-            "tp_step_farbe_sales1",
+            "tp_step_farbe_mass1",
             "color_swatch_picker_f7EyBF",
             "tp_farbanzeige_tp1",
             "tp_teppich_struktur_1",
             "tp_einfass_konfigurator_1",
             "buy_buttons_eYQEYi",
             "tp_merken_produkt",
-            "tp_muster_cta_1",
-            "tp_mass_preisbeispiele_1",
             "tp_einfass_wechsel_1",
-            "tp_bewertungsbeleg_night1",
             "tp_perfect_mix_1",
             "tp_vertrauen_sales1",
             "tp_vorteile_sales1",
             "tp_service_links_sales1",
             "tp_zubehoer_empfehlung",
             "tp_produkt_akkordeon_technik",
+            "tp_mass_preisbeispiele_1",
             "tp_mass_faq_1",
             "text_aEtTtq",
             "tp_farbseiten_links",

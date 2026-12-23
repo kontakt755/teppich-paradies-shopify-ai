@@ -5,7 +5,9 @@
   Laengenware steckt das Mass in der Menge (0,01 m2, 0,01 m oder cm). Die
   Standardliste zeigt deshalb "Rivena Teppich nach Mass x 775". Dieses Stueck
   setzt line_display fuer solche Zeilen auf die echte Stueckzahl: 1 Teppich,
-  1 Kettelservice, 1 Formzuschlag (Menge = Cent), bei Laengenware Menge / "Laenge je Stueck" (Menge in cm =
+  1 Kettelservice, 1 Formzuschlag (Menge = Cent), bei Meterware/Raummass mit
+  glattem Vielfachen der Menge aus Breite x Laenge die Zahl gleicher Stuecke,
+  bei Laengenware Menge / "Laenge je Stueck" (Menge in cm =
   Laenge x Anzahl). Die Property "Anzahl" wird nicht gelesen: sie ist frei
   setzbar, und line_display landet ungeescaped in der Standardvorlage. Geht
   die Rechnung nicht glatt auf, bleibt line_display unveraendert. Mass,
@@ -34,6 +36,8 @@
   assign tp_mz_form = false
   assign tp_mz_je_stueck = false
   assign tp_mz_je_cm = 0
+  assign tp_mz_rb = ''
+  assign tp_mz_gl = ''
   for tp_mz_p in line.properties
     assign tp_mz_w = tp_mz_p.last | strip
     if tp_mz_w == blank
@@ -44,8 +48,17 @@
         assign tp_mz_eins = true
       when 'Ihre Breite', 'Rollenbreite', 'Breite'
         assign tp_mz_breite = true
+        # Ihre Breite (Raummass) vor Rollenbreite, wie die interne Mail.
+        if tp_mz_p.first == 'Ihre Breite'
+          assign tp_mz_rb = tp_mz_w
+        elsif tp_mz_p.first == 'Rollenbreite' and tp_mz_rb == ''
+          assign tp_mz_rb = tp_mz_w
+        endif
       when 'Gewünschte Länge', 'Länge'
         assign tp_mz_laenge = true
+        if tp_mz_p.first == 'Gewünschte Länge'
+          assign tp_mz_gl = tp_mz_w
+        endif
       when 'Zu Teppich', 'Zu Teppichboden'
         assign tp_mz_zu = true
       when 'Form'
@@ -74,5 +87,30 @@
     endif
   elsif tp_mz_eins
     assign line_display = 1
+    # Meterware/Raummass: Zwei gleiche Stuecke fasst Shopify zu einer Zeile
+    # zusammen (Warenkorb: "2 x 12,00 m2"). Einzelmenge aus Breite x Laenge wie
+    # die interne Mail; nur ein glattes Vielfaches ab 2 zaehlt, sonst bleibt 1.
+    # Ohne Produkt (geloescht) ist die Einheit unbekannt - dann bleibt es bei 1.
+    if tp_mz_rb != '' and tp_mz_gl != ''
+      assign tp_mz_cm2 = tp_mz_rb | remove: 'cm' | strip | plus: 0 | floor
+      assign tp_mz_l = tp_mz_gl | remove: 'cm' | strip | plus: 0 | floor
+      assign tp_mz_cm2 = tp_mz_cm2 | times: tp_mz_l
+      assign tp_mz_einzel = 0
+      assign tp_mz_feld = line.product.metafields.custom.preis_pro_001_qm
+      if tp_mz_feld == true or tp_mz_feld == 'true' or tp_mz_feld.value == true
+        assign tp_mz_einzel = tp_mz_cm2 | plus: 50 | divided_by: 100 | floor
+      elsif line.product != blank
+        assign tp_mz_einzel = tp_mz_cm2 | plus: 9999 | divided_by: 10000 | floor
+      endif
+      if tp_mz_einzel > 0
+        assign tp_mz_doppelt = tp_mz_einzel | times: 2
+        if line.quantity >= tp_mz_doppelt
+          assign tp_mz_rest = line.quantity | modulo: tp_mz_einzel
+          if tp_mz_rest == 0
+            assign line_display = line.quantity | divided_by: tp_mz_einzel | floor
+          endif
+        endif
+      endif
+    endif
   endif
 -%}

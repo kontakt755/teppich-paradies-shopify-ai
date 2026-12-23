@@ -17,6 +17,17 @@ Muster **nicht** als Umsatz werten, kein doppeltes `purchase`, UTMs erhalten.
   neu (M5): `tp_beratung_ja`, `tp_beratung_nein`, `tp_masspruefung_ja`,
   `tp_verlegung_angefragt`.
 
+**Nachtrag 17.12.2026:** Neu in `themeEvents` (massgeblich ist `tp-funnel-pixel.js`, diese Liste
+unten zieht nach): `tp_muster_seite_geoeffnet`, `tp_muster_farbkarte_gewaehlt`,
+`tp_muster_absenden_klick`, `tp_muster_absenden_scheitert` (Musterweg) sowie `tp_finder_start`,
+`tp_finder_ergebnis`, `tp_finder_anfrage` (Boden-Finder, kamen in GA4 nie an). Parameter und
+Vergleichbarkeit: `docs/kundenbindung/funnel-events.md`. Im Admin muss der Inhaber den Code
+des Pixels neu speichern; vorher kommen die Ereignisse nicht in GA4.
+
+**Nachtrag 22.12.2026:** Neu in `themeEvents`: `tp_ratgeber_heft_seite` (Ratgeber-Heft, PR 3373,
+je aufgeschlagener Heftseite; Parameter in `docs/kundenbindung/funnel-events.md`). Auch hier gilt:
+Erst wenn der Code des Pixels im Admin neu gespeichert ist, kommt das Ereignis in GA4 an.
+
 ## Zuordnung Theme-Event → Sollname (Auftrag § 26)
 
 | Soll | Quelle |
@@ -32,6 +43,21 @@ Muster **nicht** als Umsatz werten, kein doppeltes `purchase`, UTMs erhalten.
 | measurement_review | `tp_masspruefung_ja` |
 | installation_request | `tp_verlegung_angefragt` |
 | phone_click / whatsapp_click | `tp_lead_call` / `tp_lead_whatsapp` |
+
+## Nachtrag 11.12.2026: GA4-`purchase` kommt von der Shopify-Einbindung, auch für Muster
+
+Seit Anfang Dezember überträgt eine neue Shopify-Einbindung (Banner in GA4) jede
+Bestellung als GA4-`purchase`, Gratis-Muster mit Wert 0 und Quelle
+„(unassigned imported)“. Die Ads-Aktion **„Kauf Ware (GA4, ohne Muster)“** ist der
+ungefilterte GA4-`purchase`-Import (Typ `GOOGLE_ANALYTICS_4_PURCHASE`) – der Name
+stimmt nicht, sie zählte vom 05. bis 10.12. nur Muster (#1270, #1276, #1278, #1300).
+
+Behoben am 11.12.: GA4 → Datenstream → Benutzerdefinierte Ereignisse erstellen:
+**`kauf_ware`** = `event_name` ist gleich `purchase` UND `value` ist größer als `0`,
+Parameter kopiert, als Schlüsselereignis markiert (ohne Standardwert, Wert aus dem
+Kauf). Offen: sobald `kauf_ware` in Ads importierbar ist (erster Warenkauf danach),
+als sekundäre Aktion importieren und „Kauf Ware (GA4, ohne Muster)“ ausschließen
+(Werkbank w-669). Primär bleibt das Pixel-Ziel „Kauf Ware“.
 
 ## Fertiger Code (2026-10-02, Audit Quick Win 3; ergänzt 2026-10-12) – so im Admin aktiv
 
@@ -120,7 +146,9 @@ function istMuster(li) {
 // Theme-Events 1:1 weiterreichen
 const themeEvents = ['tp_farbe_gewaehlt','tp_masse_eingegeben','tp_muster_cta_klick','tp_muster_im_warenkorb',
   'tp_in_den_warenkorb_konfiguriert','tp_lead_call','tp_lead_whatsapp','tp_lead_mail','tp_lead_form_submit',
-  'tp_beratung_ja','tp_beratung_nein','tp_masspruefung_ja','tp_verlegung_angefragt','tp_newsletter_anmeldung_erfolg'];
+  'tp_beratung_ja','tp_beratung_nein','tp_masspruefung_ja','tp_verlegung_angefragt','tp_newsletter_anmeldung_erfolg',
+  'tp_muster_seite_geoeffnet','tp_muster_farbkarte_gewaehlt','tp_muster_absenden_klick','tp_muster_absenden_scheitert',
+  'tp_finder_start','tp_finder_ergebnis','tp_finder_anfrage'];
 themeEvents.forEach((name) => analytics.subscribe(name, (e) => gtag('event', name, e.customData || {})));
 
 // Kauf: Muster getrennt vom Warenkauf. KEIN zweites purchase senden – das

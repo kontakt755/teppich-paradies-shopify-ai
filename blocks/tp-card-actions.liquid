@@ -62,12 +62,11 @@
       >
         {%- comment -%}
           Am Telefon stehen zwei Karten nebeneinander, die Zeile ist dann rund
-          170 px breit. Dort bleibt "Muster"; erst ab 480 px kommt das Verb
-          dazu. Das Verb ist dort nur optisch verborgen (kein display: none),
-          damit Screenreader die lange Fassung lesen; der Produktname macht die
-          24 Musterlinks einer Seite unterscheidbar.
+          170 px breit; "Muster kostenlos" passt dort in eine Zeile (Vertrauenszeile,
+          Konkurrenzvergleich 17.12.). Der Produktname macht die 24 Musterlinks
+          einer Seite fuer Screenreader unterscheidbar.
         {%- endcomment -%}
-        Muster<span class="tp-card-actions__sample-verb">&nbsp;anfordern</span><span class="visually-hidden">: {{ tp_ca_product.title | escape }}</span>
+        Muster<span class="tp-card-actions__sample-verb">&nbsp;kostenlos</span><span class="visually-hidden">: {{ tp_ca_product.title | escape }}</span>
       </a>
     {%- endif -%}
   </div>
@@ -97,7 +96,7 @@
     padding: 8px 10px;
     background: transparent;
     border: 1.5px solid var(--color-foreground, #000);
-    border-radius: 6px;
+    border-radius: var(--tp-r-knopf, 8px);
     color: var(--color-foreground, #000);
     font-size: var(--tp-fs-sm);
     font-weight: 600;
@@ -114,15 +113,6 @@
   @media screen and (max-width: 479px) {
     .tp-card-actions {
       gap: 4px;
-    }
-
-    .tp-card-actions__sample-verb {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
     }
 
 
@@ -144,7 +134,7 @@
     justify-content: center;
     min-height: 44px;
     padding: 8px 10px;
-    border-radius: 6px;
+    border-radius: var(--tp-r-knopf, 8px);
     border: 1px solid rgb(var(--color-foreground-rgb, 34 34 34) / 0.55);
     background: transparent;
     color: var(--color-foreground, #000);

@@ -390,7 +390,9 @@ test('Jetzt senden: Postfach lehnt ab -> 502, Protokoll "fehler", Zeitleiste off
 });
 
 // #2651: Der Mailserver hat die Nachricht schon, nur seine Antwort bleibt aus. Ein zweiter Versuch waere die zweite Mail.
-const unklarSenden = (z, m) => sendeMail(z, m, { zeitLimitMs: 150 });
+// Die Grenze muss fuer Verbindung und Uebergabe auch auf einem ausgelasteten Mac reichen: Mit 150 ms brach eine
+// Sendung schon vorher ab, und das Control Center zog deshalb keinen neuen Stand nach (22.12.2026).
+const unklarSenden = (z, m) => sendeMail(z, m, { zeitLimitMs: 1500 });
 
 test('Jetzt senden: Antwort des Mailservers bleibt aus -> 502 "unklar", Protokoll bleibt "sendet", kein zweiter Versand per Klick oder Lauf', async () => {
   const u = umgebung();
@@ -601,6 +603,40 @@ test('Abgleich: was waehrend der Suche geschrieben wurde, geht nicht verloren', 
     assert.ok(r.uebersprungen.some(e => e.orderName === '#T4' && e.grund === 'abgemeldet'), 'die Abmeldung aus der Zwischenzeit zaehlt');
     assert.ok(!r.verschickt.some(e => e.orderName === '#T1'), 'keine zweite Mail fuer die Sendung aus der Zwischenzeit');
     assert.ok(!s.nachrichten.some(n => /testkunde[14]@/.test(JSON.stringify(n))), 'nur die dritte Adresse bekommt eine Mail');
+  } finally { await s.schliessen(); }
+});
+
+test('Abgleich: ein voruebergehender Postfach-Fehler (Zeitlimit) wird genau einmal wiederholt, dann geht der Versand weiter', async () => {
+  const u = umgebung();
+  await musterUnterwegs(u);
+  const s = await starteSmtpAttrappe();
+  try {
+    u.postfach(s.port);
+    u.postfachLesen.fehler = new Error('IMAP: Zeitlimit (120 s)');
+    u.postfachLesen.waehrend = null;
+    const echt = u.postfachLesen;
+    // Erster Aufruf scheitert, der zweite gelingt.
+    Object.defineProperty(echt, 'fehler', { get() { return echt.aufrufe <= 1 ? new Error('IMAP: Zeitlimit (120 s)') : null; }, configurable: true });
+    const r = await u.api.kundenNachfassenSenden();
+    assert.equal(r.status, 'ok');
+    assert.equal(echt.aufrufe, 2);
+    assert.ok(r.verschickt.length > 0, 'nach der Wiederholung wird verschickt');
+  } finally { await s.schliessen(); }
+});
+
+test('Abgleich: ein dauerhafter Postfach-Fehler wird nur einmal wiederholt, ein Anmeldefehler gar nicht', async () => {
+  const u = umgebung();
+  await musterUnterwegs(u);
+  const s = await starteSmtpAttrappe();
+  try {
+    u.postfach(s.port);
+    u.postfachLesen.fehler = new Error('IMAP: Zeitlimit (120 s)');
+    let r = await u.api.kundenNachfassenSenden();
+    assert.deepEqual([r.status, u.postfachLesen.aufrufe, s.nachrichten.length], ['stoerung', 2, 0]);
+    u.postfachLesen.aufrufe = 0;
+    u.postfachLesen.fehler = new Error('IMAP: Anmeldung abgelehnt');
+    r = await u.api.kundenNachfassenSenden();
+    assert.deepEqual([r.status, u.postfachLesen.aufrufe], ['stoerung', 1]);
   } finally { await s.schliessen(); }
 });
 

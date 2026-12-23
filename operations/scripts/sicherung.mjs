@@ -52,10 +52,18 @@ export const STANDARD_AUFBEWAHRUNG_TAGE = 30;
 /** Relative Pfade unter $TP_PRIVAT_DIR, die die Sicherung umfasst. */
 export const SICHERUNGSPFADE = Object.freeze([
   'auftragsstatus.json',
+  // Preisverlauf (operations/scripts/preisverlauf.mjs): Beleg fuer den 30-Tage-Tiefstpreis - die Vergangenheit
+  // laesst sich nicht neu erheben, jeder verlorene Tag verschiebt den Beleg um einen Tag.
+  'preisverlauf/verlauf.json',
+  // Kennzahlen (operations/scripts/betriebskennzahlen.mjs): taegliche Zeilen, die Vergangenheit laesst sich nicht neu messen.
+  'betriebskennzahlen/verlauf.json',
   // Was der Kettel-WhatsApp-Dienst schon gesendet hat - ohne sie gingen Nachrichten fuer kommende Abholtage doppelt raus.
   'whatsapp/gesendet.json',
+  // Welche Bestellung schon an die Vertretung nachgesendet wurde - ohne sie ginge sie ein zweites Mal raus.
+  'abwesenheit/journal.json',
   // Dolmetscher: offene Auftraege an den Abholer - ohne sie geht seine Antwort an niemanden.
   'whatsapp/dolmetscher.json',
+  'whatsapp/antworten-wissen.md',
   // Echter Hersteller je Produkt (Recherche 04.12.2026) - nur mit Aufwand neu zu belegen.
   'hersteller/zuordnung.json',
   // Gleiches Produkt beim Hersteller mit Kennwerten aus dem Datenblatt (Recherche 08.12.2026).
@@ -70,6 +78,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   'ausschreibungen/bietermappe/eckdaten.json',
   // Privates Notizbuch und Laden-Notizen des Sekretaer-Bots (notizbuch.mjs): nur hier, nicht wiederherstellbar.
   'sekretaer/notizen/notizbuch.json', 'sekretaer/laden.json',
+  // Ladenpost: Notizen und Staende je Kunde, Sendekennungen gegen Doppelversand, Signatur - nur hier.
+  'ladenpost-vorgaenge.json', 'ladenpost-gesendet.json', 'ladenpost-signatur.txt', 'ladenpost-bausteine.json',
   // Welche Bestellung schon ins GEL-Portal ging (gel-portal.mjs): ohne sie wuerde jede Sendung ein zweites Mal importiert.
   'sekretaer/gel-portal.json', 'sekretaer/gel-portal-konfig.json',
   // Sendungswaechter: was schon gemeldet ist (sonst ginge nach einer Wiederherstellung alles noch einmal raus).
@@ -83,10 +93,14 @@ export const SICHERUNGSPFADE = Object.freeze([
   // WhatsApp-Nummer auf dem Begleitblatt (domains/shopify/muster-begleitblatt): nur hier, nie im Repository.
   'muster-begleitblatt/einstellungen.json',
   'bestellmarken.json',
+  // "Angefragt - noch nicht bestellen" je Bestellung (operations/lib/bestell-warten.mjs).
+  'bestell-warten.json',
   // "Lieferzeit angefragt" an Waren-Bestellungen (operations/lib/lieferzeitanfragen.mjs).
   'lieferzeitanfragen.json',
   // Musterlager: welche Muster wir selbst da haben (operations/lib/musterlager.mjs).
   'musterlager.json',
+  // Lagerliste je Tag, dauerhaft (lagerTagAblegen, Issue 3220) - auch die Tagesarchive tragen sie mit.
+  'musterlager-tage',
   // Gemeinsam vorgemerkte Musteretiketten samt Druckauftraegen.
   'muster-druckliste.json',
   // Mustersperre: im Shop gesperrte Muster samt Stand vor der Sperre (operations/lib/mustersperre.mjs).
@@ -154,6 +168,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   'protokoll.jsonl',
   // Auslauf-Pruefung: letzter Stand samt der beim Lieferanten neu gesehenen Artikel.
   'auslauf/status.json',
+  // Ratgeber-Abgleich: Rollback-Dateien - der einzige Abzug des ueberschriebenen Artikelstands im Shop.
+  'ratgeber-abgleich',
   // Monatslauf Google-Bewertung: ohne Stand bliebe ein ausgefallener Dienst nach einer Wiederherstellung unbemerkt.
   'google-bewertung/status.json',
   // Google-Bewertungen beantworten (w-461): Protokoll jeder geposteten Antwort, offene Entwuerfe, Stand, Namensliste.
@@ -170,6 +186,18 @@ export const SICHERUNGSPFADE = Object.freeze([
   // Lieferanten-Stammdaten (Bestellweg, Ansprechperson, Kundennummer), die Basisadresse von
   // Lieferant A und die privaten Versandtarife - von Hand gepflegt, nirgends sonst.
   'lieferanten/stammdaten.json',
+  // Lagerware-Regeln (#1995, operations/lib/lagerware.mjs): von Hand gepflegt, nur hier - fehlt die Datei,
+  // geht Ware aus der eigenen Rolle wieder als Bestellung an den Lieferanten.
+  'lieferanten/lagerware.json',
+  // Fragen von Claude unter "Entscheidungen" samt Antworten (operations/lib/werkbank-fragen.mjs): nur hier.
+  'werkbank-fragen.json',
+  // Rot-Verlauf der Heute-Ansicht ("seit N Tagen rot", operations/lib/rotstand.mjs): Vergangenheit nicht neu messbar.
+  'heute-rotstand.json',
+  // Rechnungspruefer (operations/lib/rechnungspruefung.mjs): einstellungen.json mit der von Hand gepflegten
+  // Zuordnung der Warenlieferanten und der Freigabe fuer verkauf@, ergebnisse.json mit dem Meldestand.
+  'rechnungspruefung',
+  // Von Hand gepflegte Zusatz-Domains fuer `postfach:zustellung -- --lieferanten` (optional).
+  'lieferanten-domains.json',
   'lieferantendaten/lieferant-a.env',
   'versandkosten/tarife.json',
   'versandkosten/portale.json',
@@ -182,6 +210,7 @@ export const SICHERUNGSPFADE = Object.freeze([
   'hausverwaltungen',
   // Stoerungsverlauf der Shop-Wache (Beginn, Ende, Seiten).
   'shopwache/verlauf.jsonl',
+  'shopwache/warenkorb-verlauf.jsonl',
   // Abzug der Mac-Dienste (~/Library/LaunchAgents/net.teppich-paradies.*.plist), den jeder Lauf
   // vor dem Archivieren auffrischt (dienstPlistsAbziehen). Vier davon gibt es ohne Vorlage im
   // Repository (Dashboard, Shop-Wache, Aufgabenwaechter, Lieferantenseiten).
@@ -221,17 +250,21 @@ export function standardRepos(home = os.homedir(), env = process.env) {
  * (operations/README.md, "Wiederherstellen nach einem Ausfall").
  */
 export const NICHT_GESICHERT = Object.freeze({
+  'eingang.json': 'Mails fuer einen Lauf der Antwort-Entwuerfe (Kundendaten) - wird nach dem Lauf geloescht, die Mails bleiben im Postfach',
   gel: 'CSV-Dateien fuer den GEL-Import (gel-portal.mjs) - aus den Bestellungen jederzeit neu erzeugbar',
   'chat-waechter': 'Merkzettel des Chat-Waechters (letzter Lauf, wartende Chats) - der naechste Lauf baut ihn neu auf',
   musterkunden: 'woechentliche Liste aus Shopify (Personendaten), jederzeit neu erzeugbar',
   'nachfassen/postfach.json': 'Zugang zum Firmenpostfach - neu anlegen',
   'whatsapp/dolmetscher-protokoll.jsonl': 'nur Beleg des Dolmetschers mit Nachrichtentexten - fuer den Betrieb nicht noetig',
+  'whatsapp/antworten.json': 'Kundennachrichten der letzten 14 Tage als Kontext fuer Antwortvorschlaege - das Original steht in WhatsApp, baut sich von selbst neu auf',
+  'whatsapp/dolmetscher-postausgang.jsonl': 'Warteschlange: eine Nachricht gilt nur 15 Minuten, danach geht sie nie mehr raus - nichts zu sichern',
   'whatsapp/zugang.json': 'Token des WhatsApp-Systemnutzers bei Meta - im Business-Manager neu erzeugen (Systemnutzer, Token generieren)',
   'zugaenge/status.json': 'Stand des Zugangs-Waechters - der naechste Lauf schreibt ihn neu',
   'google-antworten/zugang.json': 'Zugang zur Business Profile API - neu anmelden (npm run -s google-antworten -- --anmelden)',
   'sperren/storefront.lock': 'Sperre gegen gleichzeitige Storefront-Abrufe (bot-sperre.mjs) - fluechtig, entsteht je Lauf neu',
   'google-antworten/lauf.lock': 'Sperre gegen Doppelstart - entsteht je Lauf neu',
   sekretaer: 'Telegram-Zugang des Sekretaer-Berichts (neu anlegen, Bot bei BotFather) sowie Zustand und Ersatzberichte - entstehen mit dem naechsten Lauf neu',
+  fahrten: 'GPS-Fahrten, auf Mitarbeiter beziehbar: nach 90 Tagen geloescht, im Archiv lebten sie laenger - im Portal 365 Tage abrufbar',
   'mail-entwuerfe': 'Durchgangsordner fuer Entwurfsauftraege - die Entwuerfe liegen in Gmail, vorlagen/ sind Kopien leerer Formulare',
   'laden-postfach.json': 'Zugang zum Laden-Postfach - neu anlegen',
   'laden-mails.json': 'Zwischenspeicher der Laden-Mails - wird beim naechsten Abruf neu aufgebaut',
@@ -247,6 +280,7 @@ export const NICHT_GESICHERT = Object.freeze({
   'social/social.db': 'laufende Datenbank; gesichert wird ihr stimmiger Abzug social/sicherung.db',
   'social/medien': 'Fotos und Videos - zu gross fuer das Tagesarchiv',
   'social/lernstand.json': 'wird aus der Datenbank neu berechnet',
+  'social/lexware-preise.json': 'fuenf Preise aus Lexware fuer den Raumpreis - nach 35 Tagen ohnehin neu abzurufen (social/REDAKTION.md, 3e)',
   'social/highlights': 'Titelbilder der Highlights - entstehen neu (npm run social -- highlights)',
   'anreicherung': 'Plan- und Batchdateien der Anreicherung - jeder Lauf schreibt sie neu (npm run daten:anreichern)',
   'lieferant-i/bestand-status.json': 'Stand des letzten Bestandsabgleichs - der naechste Lauf schreibt ihn neu',
@@ -259,6 +293,7 @@ export const NICHT_GESICHERT = Object.freeze({
   'warenkoerbe': 'Export aus Shopify (Sync-Dienst)',
   'verbrauch': 'Claude-Verbrauch - wird neu gerechnet',
   'shopwache/status.json': 'stuendlich neu (Shop-Wache)',
+  'shopwache/warenkorb.json': 'taeglich neu (Warenkorb-Wache); der Verlauf liegt in warenkorb-verlauf.jsonl',
   'ausschreibungen/status.json': 'woechentlich neu; danach gelten alle Treffer einmal als neu',
   'produktpruefung/status.json': 'stuendlich neu (Datenstand-Dienst); danach gelten alle Befunde einmal als neu',
   'routinen': 'Laufstand der Mac-Dienste; Auftragstexte liegen in den App-Aufgaben',
@@ -268,6 +303,7 @@ export const NICHT_GESICHERT = Object.freeze({
   '.ausser-haus-': 'Zwischendateien der Kopie ausser Haus - jeder Lauf raeumt sie weg',
   'sicherungen': 'die Sicherungen selbst',
   'altexporte-papierkorb': 'alte Bestellexporte auf dem Weg zur Loeschung - im Archiv lebten sie 30 Tage weiter',
+  'linkpruefung-2026-11-11': 'Arbeitsordner der einmaligen, nur lesenden Linkpruefung (w-363, operations/scripts/linkpruefung.mjs) - kein Betriebsdatum',
 });
 
 export function parseArgs(argv, env = process.env) {
@@ -277,7 +313,12 @@ export function parseArgs(argv, env = process.env) {
     if (a === '--privat-dir') out.privatDir = argv[++i];
     else if (a === '--ziel') out.ziel = argv[++i];
     else if (a === '--kopie') out.kopie = argv[++i];
-    else if (a === '--aufbewahren') out.aufbewahrenTage = Number(argv[++i]);
+    else if (a === '--aufbewahren') {
+      // 0, negativ oder Bruchteile wuerden auch das Archiv von heute loeschen.
+      const n = Number(argv[++i]);
+      if (!Number.isInteger(n) || n < 1) throw new Error('--aufbewahren braucht eine ganze Zahl >= 1');
+      out.aufbewahrenTage = n;
+    }
   }
   return out;
 }
@@ -427,7 +468,33 @@ export function sichern({ privatDir = STANDARD_PRIVAT_DIR, ziel = null, jetzt = 
   const standTmp = `${stand}.${process.pid}.tmp`;
   fs.writeFileSync(standTmp, JSON.stringify({ letzterErfolg: jetzt.toISOString(), bytes, quellenAnzahl: quellen.length, ...(bundles.length ? { repos: bundles } : {}) }), { mode: 0o600 });
   fs.renameSync(standTmp, stand);
-  return { archiv, quellen, uebersprungen, bytes, dienste, repos: bundles };
+  let lagerTag = null;
+  try { lagerTag = lagerTagAblegen({ privatDir, jetzt }); } catch { /* Messhilfe, darf die Sicherung nie kippen */ }
+  return { archiv, quellen, uebersprungen, bytes, dienste, repos: bundles, lagerTag };
+}
+
+/**
+ * Issue 3220 (Messung in 2071): Die Lagerliste je Tag dauerhaft ablegen, damit "Lagerfarbe am
+ * Bestelltag" exakt statt als Naeherung auswertbar ist. Die Tagesarchive laufen nach 30 Tagen ab,
+ * diese Kopien nicht (rund 220 KB je Tag, nur Lagerdaten, keine Kundendaten).
+ * Ablage: $TP_PRIVAT_DIR/musterlager-tage/<datum>.json; je Tag eine Datei, ein zweiter Lauf am
+ * selben Tag ueberschreibt sie. Fehlt musterlager.json, passiert nichts. Gibt den Pfad oder null.
+ */
+export function lagerTagAblegen({ privatDir = STANDARD_PRIVAT_DIR, jetzt = new Date() } = {}) {
+  const quelle = path.join(privatDir, 'musterlager.json');
+  if (!fs.existsSync(quelle)) return null;
+  const dir = path.join(privatDir, 'musterlager-tage');
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const ziel = path.join(dir, `${datumSlug(jetzt)}.json`);
+  const tmp = `${ziel}.${process.pid}.tmp`;
+  try {
+    fs.copyFileSync(quelle, tmp);
+    fs.chmodSync(tmp, 0o600);
+    fs.renameSync(tmp, ziel);
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+  return ziel;
 }
 
 /**
@@ -484,14 +551,18 @@ export function fehlerVermerken(privatDir, vermerk) {
   } catch { fs.rmSync(tmp, { force: true }); /* volle Platte: das Log behaelt den Fehler */ }
 }
 
-/** Loescht Sicherungsdateien <datum>.tar.gz, deren Datum aelter als aufbewahrenTage ist. */
-export function alteSicherungenAufraeumen({ ziel, aufbewahrenTage = STANDARD_AUFBEWAHRUNG_TAGE, jetzt = new Date() }) {
+/**
+ * Loescht Sicherungsdateien <datum>.tar.gz, deren Datum aelter als aufbewahrenTage ist.
+ * `behalten` (Dateiname des Archivs dieses Laufs) bleibt immer liegen, wie in sicherung-ausser-haus.mjs.
+ */
+export function alteSicherungenAufraeumen({ ziel, aufbewahrenTage = STANDARD_AUFBEWAHRUNG_TAGE, jetzt = new Date(), behalten = null }) {
   if (!fs.existsSync(ziel)) return { geloescht: [] };
   const grenze = new Date(jetzt.getTime() - aufbewahrenTage * 24 * 60 * 60 * 1000);
   const geloescht = [];
   for (const name of fs.readdirSync(ziel)) {
     const match = /^(\d{4}-\d{2}-\d{2})\.tar\.gz$/.exec(name);
     if (!match) continue; // fremde Dateien im Ordner unangetastet lassen
+    if (name === behalten) continue;
     const datum = new Date(`${match[1]}T00:00:00.000Z`);
     if (Number.isNaN(datum.getTime())) continue;
     if (datum < grenze) {
@@ -503,7 +574,15 @@ export function alteSicherungenAufraeumen({ ziel, aufbewahrenTage = STANDARD_AUF
 }
 
 async function main() {
-  const { privatDir, ziel, kopie, aufbewahrenTage, jetzt } = parseArgs(process.argv.slice(2));
+  let argumente;
+  try {
+    argumente = parseArgs(process.argv.slice(2));
+  } catch (err) {
+    console.error(err.message);
+    process.exitCode = 2;
+    return;
+  }
+  const { privatDir, ziel, kopie, aufbewahrenTage, jetzt } = argumente;
   const zielDir = ziel || path.join(privatDir, 'sicherungen');
 
   // Jede Zeile mit Uhrzeit: das launchd-Log sammelt alle Laeufe in einer Datei.
@@ -530,7 +609,7 @@ async function main() {
   }
   for (const r of ergebnis.repos) (r.ok ? console.log : console.warn)(`${zeit()} ${repoMeldung(r)}`);
 
-  const { geloescht } = alteSicherungenAufraeumen({ ziel: zielDir, aufbewahrenTage, jetzt });
+  const { geloescht } = alteSicherungenAufraeumen({ ziel: zielDir, aufbewahrenTage, jetzt, behalten: path.basename(ergebnis.archiv) });
   if (geloescht.length > 0) {
     console.log(`Alte Sicherungen geloescht (> ${aufbewahrenTage} Tage): ${geloescht.join(', ')}`);
   } else {
@@ -542,7 +621,7 @@ async function main() {
       const k = kopieAblegen(ergebnis.archiv, kopie);
       kopieVermerken(privatDir, { ziel: path.resolve(kopie), ok: true, am: jetzt.toISOString(), bytes: k.bytes });
       console.log(`Kopie geschrieben: ${k.ziel}`);
-      const alt = alteSicherungenAufraeumen({ ziel: path.resolve(kopie), aufbewahrenTage, jetzt }).geloescht;
+      const alt = alteSicherungenAufraeumen({ ziel: path.resolve(kopie), aufbewahrenTage, jetzt, behalten: path.basename(ergebnis.archiv) }).geloescht;
       if (alt.length) console.log(`Alte Kopien geloescht (> ${aufbewahrenTage} Tage): ${alt.join(', ')}`);
     } catch (err) {
       kopieVermerken(privatDir, { ziel: path.resolve(kopie), ok: false, am: jetzt.toISOString(), fehler: err.message });

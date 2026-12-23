@@ -31,7 +31,7 @@ import { auszugLesen, bankText, csvZeile } from './belege-bank.mjs';
 import { abschreiben as sprachText } from './sprache.mjs';
 import { erkenneBefehl as erkenneNeuBefehl, antwortAufBefehl, neuerungenTakt } from './sekretaer-neuerungen.mjs';
 import { endung, speichereEingang, MAX_DATEI_BYTES } from './sekretaer-dateien.mjs';
-import { leseKnopf, leseAntwort, bestaetigung, merkeAntworten, lies, listePfad } from './posteingang-fragen.mjs';
+import { leseKnopf, leseAntwort, bestaetigung, merkeAntworten, lies, listePfad, istListenKnopf, istListenBefehl, zeigeGanzeListe } from './posteingang-fragen.mjs';
 import { erkenneFilterBefehl, fuehreFilterBefehlAus, filterTakt } from './sekretaer-lernen.mjs';
 import { lesePostfach, postfachPfad } from './nachfass-versand.mjs';
 import { sekretaerDir, leseTelegram, sendeTelegram, ohneToken, teile, TELEGRAM_ZEITLIMIT_MS } from './sekretaer.mjs';
@@ -40,6 +40,7 @@ import { frageEinreihen, fragenAus, istFesterBefehl, merkeLetzte } from './sekre
 import { erkenneVersandBefehle, merkeVersandBefehl, befehlQuittung } from './versand-vorbereitung.mjs';
 import { antwortAuskunft, zeigeBefehl } from './sekretaer-auskunft.mjs';
 import { erkenneAbhaken, merkeAbhaken, abhakenQuittung } from './abhaken-befehle.mjs';
+import { erkenneZahlungFreigabe, zahlungFreigeben, liesEntwurf } from './zahlung-freigabe.mjs';
 import { erkenneMailBefehl, leseMailKnopf, merkeMailEntscheidung, vorschauKnoepfe } from './sekretaer-mail.mjs';
 import { erkennePrivat, fuehrePrivatAus, privatTakt } from './sekretaer-privat.mjs';
 import { erkenneWartenBefehl, fuehreWartenAus, wartenTakt } from './sekretaer-warten.mjs';
@@ -235,7 +236,7 @@ async function dateiLaden(holen, token, fileId, grenze = MAX_BYTES) {
  * Bricht der Download ab, bleibt der Offset stehen und der naechste Lauf versucht es erneut.
  * @returns {{ schritt, angenommen, abgelehnt, uebergangen, offset }}
  */
-export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden: sendenRoh = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date(), bestell = undefined, fragenStarten = null, lernTakt = null, neuTakt = null, warten = 0, nebentakte = true, auskunft = antwortAuskunft }) {
+export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, senden: sendenRoh = sendeTelegram, telegram = leseTelegram(privat), abschreiben = sprachText, jetzt = () => new Date(), bestell = undefined, fragenStarten = null, lernTakt = null, neuTakt = null, warten = 0, nebentakte = true, auskunft = antwortAuskunft, freigeben = zahlungFreigeben }) {
   if (!telegram.ok) return { schritt: 'kein-telegram', grund: telegram.grund };
   const ba = await ladeBestell(bestell);
   const { token, chatId } = telegram;
@@ -281,6 +282,13 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
       try { await senden({ token, chatId, text: r.text }); } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); }
       // Knoepfe weg, damit nichts doppelt ankommt (auch bei einem alten Knopf).
       try { await api(holen, token, 'editMessageReplyMarkup', { chat_id: chatId, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } }); } catch { /* Anzeige */ }
+    } else if (cq && String(cq.message?.chat?.id) === String(chatId) && istListenKnopf(cq.data)) {
+      // „Ganze Liste“ unter der Kurzliste (posteingang-fragen.mjs): nur zeigen, nichts entscheiden.
+      const ganz = zeigeGanzeListe(privat, cq.data);
+      if (ganz) {
+        try { await senden({ token, chatId, text: ganz.text, knoepfe: ganz.knoepfe }); ganz.gezeigt(); ergebnis.liste = (ergebnis.liste || 0) + 1; } catch (e) { ergebnis.antwortFehler = String(e?.message || e).slice(0, 120); }
+      }
+      try { await api(holen, token, 'answerCallbackQuery', { callback_query_id: cq.id, text: ganz ? 'Ganze Liste' : 'Diese Liste ist schon abgelöst' }); } catch { /* nur die Sanduhr */ }
     } else if (cq && String(cq.message?.chat?.id) === String(chatId)) {
       // Knopf unter der Posteingang-Liste (posteingang-fragen.mjs, listenKnoepfe).
       const liste = lies(listePfad(privat), null);
@@ -415,8 +423,24 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
         const wochenendBefehl = erkenneWochenende(text);
         const privatBefehl = wochenendBefehl ? null : erkennePrivat(text);
         const wartenBefehl = erkenneWartenBefehl(text);
+        // „freigeben“ / „Sammelüberweisung freigeben“ (Benutzer 11.12.2026): wie der Haken im Control Center. Ein blosses
+        // „freigeben“ nur, wenn gerade eine Sammelueberweisung wartet - sonst geht der Text den normalen Weg.
+        // Weitergeleitet ist nie das Wort des Inhabers (Codex #2979).
+        const weitergeleitet = Boolean(m.forward_origin || m.forward_from || m.forward_sender_name || m.forward_date);
+        const zahlungWort = kurz || weitergeleitet ? null : erkenneZahlungFreigabe(text);
+        const zahlungWartet = () => { try { return liesEntwurf(privat)?.stand === 'wartet-freigabe'; } catch { return false; } };
         if (hinweisGesendet) {
           // schon beantwortet (Kurzantwort galt nicht)
+        } else if (zahlungWort && (zahlungWort.ausdruecklich || zahlungWartet())) {
+          let antwort;
+          try { antwort = freigeben(privat, { von: 'telegram', herkunft: `tg${m.message_id}`, jetzt: jetzt(), nachrichtAm: m.date ? new Date(m.date * 1000) : null, bezug: m.reply_to_message?.text || null }).text; } catch (e) { antwort = `Nicht freigegeben (${String(e?.message || e).slice(0, 100)}). Bitte im Control Center → Freigaben abhaken.`; }
+          ergebnis.zahlungFreigabe = (ergebnis.zahlungFreigabe || 0) + 1;
+          await antworte(gehoert + antwort);
+        } else if (istListenBefehl(text) && !kurz) {
+          // „Liste“ / „Posteingang“: die ganze Posteingang-Liste, ohne KI.
+          const ganz = zeigeGanzeListe(privat);
+          ergebnis.liste = (ergebnis.liste || 0) + 1;
+          if (await antworte(gehoert + (ganz ? ganz.text : 'Posteingang kontakt@: nichts offen.'), ganz?.knoepfe || null)) ganz?.gezeigt();
         } else if (hilfeBefehl && !kurz) {
           // „Was kannst du?“ / „Was ist neu?“ (sekretaer-neuerungen.mjs)
           ergebnis.hilfe = (ergebnis.hilfe || 0) + 1;
@@ -498,7 +522,7 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
           await antworte(`${gehoert}${SCHAUE_NACH}`);
         } else {
           ergebnis.uebergangen += 1;
-          await antworte(`${gehoert}Nicht zugeordnet. Möglich: „Notiz: …“, „Aufgabe: …“, „Erinnere mich morgen um 9: …“, „Laden: …“, „Notizen“.`);
+          await antworte(`${gehoert}Nicht zugeordnet. Möglich: „Notiz: …“, „Aufgabe: …“, „Erinnere mich morgen um 9: …“, „Erinnere mich jeden Montag um 9: …“, „Laden: …“, „Notizen“.`);
         }
       }
     } else ergebnis.uebergangen += 1;
@@ -535,7 +559,7 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
   } catch (e) { ergebnis.filterFehler = String(e?.message || e).slice(0, 120); }
   // Neuerungen des Sekretaers einmal melden (sekretaer-neuerungen.mjs). Ein Fehler hier stoppt den Abholer nicht.
   try {
-    const n = await (neuTakt || neuerungenTakt)({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }) });
+    const n = await (neuTakt || neuerungenTakt)({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text, leise: true }) });
     if (n.gemeldet) ergebnis.neuerungen = n.gemeldet;
   } catch (e) { ergebnis.neuerungenFehler = String(e?.message || e).slice(0, 120); }
   // Warten auf Antworten (sekretaer-warten.mjs): Versand nachtragen, Antworten nur lesend erkennen, Ueberfaelliges melden.
@@ -566,13 +590,13 @@ export async function auszugAbholen({ privat, iban, holen = globalThis.fetch, se
   } catch (e) { ergebnis.privatFehler = String(e?.message || e).slice(0, 120); }
   // Wochenend-Vorschlag (sekretaer-wochenende.mjs): donnerstags einmal.
   try {
-    const w = await wochenendTakt({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }), wetterHolen: () => holeWetter(holen) });
+    const w = await wochenendTakt({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text, leise: true }), wetterHolen: () => holeWetter(holen) });
     if (w.gemeldet) ergebnis.wochenendTakt = w.gemeldet;
     if (w.fehler) ergebnis.wochenendFehler = w.fehler;
   } catch (e) { ergebnis.wochenendFehler = String(e?.message || e).slice(0, 120); }
   // Notizbuch: faellige Erinnerungen sofort, morgens die eigene Liste. Ein Fehler hier stoppt den Abholer nicht.
   try {
-    const takt = await notizbuchTakt({ privat, jetzt: jetzt(), senden: text => senden({ token, chatId, text }) });
+    const takt = await notizbuchTakt({ privat, jetzt: jetzt(), senden: (text, o) => senden({ token, chatId, text, ...(o?.leise ? { leise: true } : {}) }) });
     if (takt.erinnert || takt.morgen) ergebnis.notizbuchTakt = { erinnert: takt.erinnert, morgen: takt.morgen };
     if (takt.fehler) ergebnis.antwortFehler = takt.fehler;
   } catch (e) { ergebnis.notizbuchFehler = String(e?.message || e).slice(0, 120); }

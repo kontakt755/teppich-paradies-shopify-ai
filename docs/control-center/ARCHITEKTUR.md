@@ -1164,9 +1164,26 @@ Server nötig; `tests/server.test.mjs` hält MIME-Typ und `no-store` für jedes 
 Netzmodus verlangt jede Moduldatei die Sitzung – Modul-Skripte derselben Herkunft schicken das
 Cookie mit.
 
-**Ladezeit.** Statt einer Anfrage sind es rund 50 kleine; über Tailscale am Handy kostet die
-Importkette einige Umläufe mehr. Falls das spürbar wird: `<link rel="modulepreload">` in
-`index.html` – bewusst noch nicht eingebaut, weil die Liste eine neue gemeinsame Datei wäre.
+**Ladezeit.** Statt einer Anfrage sind es viele kleine (gemessen 22.12.2026 auf „Heute“: 186 Module);
+über Tailscale am Handy kostet die Importkette einige Umläufe mehr. Falls das spürbar wird:
+`<link rel="modulepreload">` in `index.html` – bewusst noch nicht eingebaut, weil die Liste eine neue
+gemeinsame Datei wäre.
+
+**Stylesheets in einem Abruf (seit 2026-12-22).** `index.html` führt weiter je Datei eine `<link>`-Zeile
+(`app.css`, `stile/*.css`) – das ist die eine Liste und gilt unverändert, wenn die Datei ohne Server
+geöffnet wird. `handleStatic()` liefert daraus eine einzige Zeile (`mitStilBuendel()`) und unter
+`/stile-gebuendelt.css` alle Dateien hintereinander in derselben Reihenfolge (`stilBuendel()`, bei jedem
+Abruf frisch gelesen, kein Build, `no-store` wie alles). Vorher 25 Abrufe bei jedem Öffnen, jetzt einer.
+Die Einzeldateien bleiben abrufbar (eine vor dem Update geöffnete Seite lädt sie weiter).
+`tests/server.test.mjs` prüft Vollständigkeit, Reihenfolge und ausgeglichene Klammern je Datei.
+
+**Arbeitsdaten beim Start nur einmal (seit 2026-12-22).** `app.js` fragt `/api/aktualisierung/status`
+vor dem ersten Zeichnen (neben `issues.json`, höchstens 1,5 s Wartezeit). Kommt der Stand an, bevor eine
+Arbeitsquelle geladen oder unterwegs ist, gilt er als Ausgangspunkt (`lib/arbeitsdaten.mjs`): alles
+danach Geholte ist mindestens so neu. Vorher kam der erste Stand nach den ersten Antworten an und holte
+alle schon geladenen Quellen ein zweites Mal (Bestellungen, Auftragsstatus, Packliste – zusammen mehrere
+MB). Der eigene Abruf `/api/aktualisierung` entfällt dabei, weil der Stand schon da ist. Ist die Seite
+beim Start verdeckt oder der Abruf langsam, bleibt es beim bisherigen sicheren Nachladen.
 
 ## 13. Sonderposten und „Im Laden verkauft“ (seit 2026-10-08)
 
@@ -1318,9 +1335,12 @@ Claude-Lauf.
 ```
 Knopf „Fehler melden“ ──POST /api/fehler/melden──> $TP_PRIVAT_DIR/fehlermeldungen.json      (nur der Server schreibt)
                                                           │
-geplanter Lauf „fehlermeldungen-werkbank“ (Mo–Sa, halbstündlich, ~/tp-dashboard)
-   npm run -s fehler -- abgleich  ──>  ArtifactData: items/F-001 anlegen (art "fehler", prio 1, phase heute)
-   npm run -s fehler -- uebernommen F-001 --werkbank F-001
+Mac-Dienst fehler-vorpruefung (alle 15 Min., ohne KI): einreihen ──> $TP_PRIVAT_DIR/fehlermeldungen-warteschlange.json
+   (jede Meldung genau einmal; Schreiben in die Werkbank darf der Dienst NICHT, Issue 2950)
+Lauf MIT Freigabe (App-Aufgabe werkbank-claude-auftraege) oder Sitzung mit Mensch:
+   npm run -s fehler -- offen  ──>  fertige Eintraege  ──>  ArtifactData: items/F-001 anlegen (art "fehler", prio 1, phase heute)
+   npm run -s fehler -- uebernommen F-001           (hakt ab, Melder sieht „Bei der Technik“)
+Rueckmeldung (unveraendert, nur Lesen, laeuft im Dienst-Lauf):
    ArtifactData query (art == fehler, out_dir) ──> npm run -s fehler -- werkbank-stand --ordner …
                                                           │
                                    $TP_PRIVAT_DIR/fehlermeldungen-abgleich.json              (nur der Abgleich schreibt)
@@ -1335,6 +1355,15 @@ GET /api/fehler/liste ──> Dialog zeigt „Gemeldet“ / „Bei der Technik�
   (Hash), Browser, Fensterbreite und die letzten drei Störungen im Browser (JS-Fehler und gescheiterte
   API-Aufrufe; `kern/api.mjs` meldet sie als Ereignis `tp-api-fehler`). Die Technik-Angaben bleiben auf
   dem Server; `npm run -s fehler -- zeige F-001` zeigt sie.
+- **Warteschlange statt Schreiben im Dienst (Issue 2950, 10.12.2026):** Das Artifact-Datenwerkzeug verlangt für
+  jeden Schreibzugriff einen Menschen; im nicht-interaktiven Dienst (`dontAsk`) wird daraus eine Ablehnung, und
+  keine Freigabe-Schreibweise ändert das. Darum legt der Dienst neue Meldungen ohne KI in
+  `fehlermeldungen-warteschlange.json` (`operations/lib/fehler-warteschlange.mjs`) und startet für sie keinen
+  Claude-Lauf mehr; `npm run -s fehler -- abgleich` liefert `neu` immer leer, die Nummern stehen in
+  `wartetAufUebernahme`. Offen ist, was nicht abgehakt ist und dessen Meldung noch auf „neu“ steht. Bis zur
+  Übernahme zeigt das Control Center „Fehlermeldung wartet auf Übernahme“ (Heute und Entscheidungen, dringende
+  rot, nur Inhaber; `GET /api/werkbank/fragen` → `fehlerWartend`). Der Melder sieht unverändert „Gemeldet“.
+  Der Dienst-Lauf liest weiterhin nur zurück (`werkbank-stand`), Lesen geht ohne Mensch.
 - **Zwei Dateien, je ein Schreiber:** Server und Abgleich überschreiben sich so nie gegenseitig. Eine
   kaputte Datei wird nicht als „leer“ gelesen, sondern als Fehler gemeldet – sonst ginge beim nächsten
   Schreiben alles verloren. Beide Dateien sind in `npm run daten:sichern`.
@@ -1424,6 +1453,24 @@ Befunde einer Prüfung am 2026-10-12, alle mit Test (`tests/robustheit.test.mjs`
   eine eigene Prozessgruppe abgekoppelte Testkinder gehören nicht zur verwalteten Gruppe.
 - **Handy.** Der Fuß des „Mehr“-Blatts (Datenstand, Fehler melden, Passwort, Abmelden) bleibt unten
   stehen, zweispaltig; Rückmeldungen erscheinen bei offenem Blatt oben statt darüber.
+
+### Antworten trotz Rechenlast (seit 2026-12-22, #3397)
+
+Der Dienst rechnet seine Takte im selben Thread, der die Seiten ausliefert. Damit er unter Last trotzdem
+antwortet, gelten drei Regeln:
+
+- **Takte laufen über die Takt-Reihe** (`scripts/dashboard-takt.mjs`, `einreihen(...)` in
+  `scripts/serve-dashboard.mjs`): je Durchgang der Ereignisschleife startet genau ein Lauf, dazwischen kommen
+  wartende Anfragen dran; ein Lauf, der schon wartet, wird nicht doppelt eingereiht. Ein neuer Takt wird immer
+  mit `einreihen` angelegt, nie direkt an `setInterval` gehängt.
+- **Das Bestellmodell wird geteilt** (`bestellModellGeteilt` in `scripts/dashboard-api.mjs`): neu gebaut wird
+  nur, wenn sich der Inhalt einer Eingabedatei ändert (Liste `modellEingaben`) oder eine neue Minute beginnt.
+  Es ist eingefroren – wer etwas daran ändern will, baut eine Kopie der Stelle. Eine weitere Eingabedatei in
+  `bereiteBestellModell` gehört in `modellEingaben`.
+- **Kein Vergleich „jeder mit jedem“ mit teurer Zerlegung im Inneren** (Datum, Nummer, Adresse): je Text einmal
+  rechnen (`gemerkt` in `docs/ai-dashboard/lib/lieferbelege.mjs`).
+
+Nachmessen: `node --cpu-prof` gegen eine Kopie der Betriebsdaten; Test `tests/dienst-antwortet-unter-last.test.mjs`.
 
 ## 17. „An Kunden raus“ bucht den Versand in Shopify (seit 2026-10-13)
 
@@ -2151,6 +2198,26 @@ Kunden**, Sendungsnummer nur, wenn der Beleg sie nennt. Höchstens fünf Buchung
 bestätigten Vorschlag. Rückweg: Schalter auf `aus`; eine Buchung selbst nimmt „Zurück auf offen“ lokal zurück, die
 Versandmail an den Kunden nicht.
 
+**Lieferort laut Lieferschein und Trockenlauf im Einzelnen (22.12.2026, w-568).** Der Lieferort steht seit jeher am Beleg
+(`lieferort`, aus dem PDF), wurde beim Buchen aber nicht gelesen. `nachLieferort` (`lib/belegvermerke.mjs`) prüft jetzt die
+fertige Buchungsliste aller drei Wege (Belegvermerk, Direktbuchung, GLS) und nimmt nur weg, ohne eigenen Schalter:
+
+- **Abholung, Laden oder Kettler:** keine Buchung für alle Ware dieses Lieferanten in der Bestellung, samt Eigenleistung. Jeder
+  solche Schein sperrt, auch wenn ein anderer den Kunden nennt: Die gelesene Nummer ist der Vorgang, nicht der Lieferschein,
+  welcher Schein welchen ersetzt, ist also nicht belegt. Folge: Nach einem korrigierten Schein wird **von Hand** gebucht (so
+  steht es auch im Trockenlauf). Nicht gezählt wird nur ein Schein von vor der Kundenbestellung oder von vor dem Zurücksetzen
+  der Position (`zurueckGesetztAm`); `bestelltAm` taugt dafür nicht, der Klick kommt oft Tage später.
+- **Kunde:** Nennt genau der Lieferschein, der die Buchung auslöst, den Kunden, geht keine Versandmail raus – der Schein
+  entsteht bei der Übergabe (Benutzer 22.12.2026: geliefert = abhaken ohne Mail). Löst Rechnung, Avisierung oder GLS die
+  Buchung aus, bleibt es bei deren Regel. Der Lieferort ersetzt kein fehlendes Lieferziel.
+
+Ebenso bleibt jede Position aus, die Shopify **teilweise** als versendet führt; bei der Direktbuchung werden die übrigen
+gebucht, wenn sie eine eigene passende Rechnungszeile haben. Ganz Versendetes wird wie bisher lokal auf „raus“ nachgezogen,
+ohne Kundenmail. Jede Buchung schreibt eine Protokollzeile
+`still-gebucht` (Bestellung, Beleg, Mail, Shopify-Ergebnis). `npm run -s belege -- still --einzeln` zeigt ohne zu schreiben,
+welche Bestellung gebucht würde, ob der Kunde eine Mail bekäme und warum die übrigen Belege nichts auslösen
+(`stillUebersicht`). **Bekannte Lücke wie bisher:** Ein Lieferschein kann buchen, bevor sein PDF gelesen ist.
+
 **Hersteller-Rechnung lesen und direkt buchen (Benutzer 04.12.2026: „wenn Rechnung vom Hersteller kommt, ist es
 immer schon raus – immer automatisch abhaken“).** Anlass: Eine Bestellung blieb offen, obwohl die Rechnung da war –
 die Nummer stand nur im PDF, ohne „#“. Seitdem liest `belege -- uebernehmen` aus jedem Beleg-PDF (Stand `pdf.v: 2`,
@@ -2244,8 +2311,8 @@ als Bestellnummer. Seitdem:
   Browser) und sendet über das Firmenpostfach (`operations/lib/smtp.mjs`, Zugang `nachfassen/postfach.json`).
   Schutzregeln wie bei „Muster nachfassen“: Empfänger nur aus den Bestelldaten; nur mit Termin; hat sich der Termin
   seit dem Öffnen geändert, 409; kein Platzhalter, kein leerer Text; Blindkopie ans Büro in der ersten Woche. Danach
-  schreibt der Server die Notiz in den Verlauf. Von selbst geht nie etwas raus – der Belegdienst schickt bei einer AB
-  weiterhin keine Mail.
+  schreibt der Server die Notiz in den Verlauf. Bei einer AB geht nie von selbst etwas raus; die einzige automatische
+  Terminmail ist die laut Avisierung (unten).
   - **Nichts doppelt:** Gesperrt ist, was der Kunde zuletzt bekommen hat – die jüngere Spur aus dem Protokoll
     `nachfassen/liefertermin-versand.json` („sendet“ vor dem Senden, in der Sicherung) und dem Vermerk im Verlauf
     (auch von Hand gesetzt). Verglichen wird je Termin (`terminSchonMitgeteilt` in `lib/ab-termin.mjs`, dieselbe Regel
@@ -2258,6 +2325,18 @@ als Bestellnummer. Seitdem:
     Ablehnung („fehler“) gibt ihn wieder frei. Jedes Schreiben liest das Protokoll frisch und ändert nur den eigenen
     Eintrag (`id`), damit zwei Sendungen zur selben Zeit sich nicht überschreiben.
   - **Text geändert:** Auch „Im Mailprogramm öffnen“ nimmt den Text aus dem Feld (`bausteine/text-dialog.mjs`).
+- **Liefertermin laut Avisierung, von selbst (Benutzer 16.12.2026):** Nennt die Avisierung eines Lieferanten mit
+  `avisIstVersand` Tag und Uhrzeit, schickt der Dashboard-Dienst dem Kunden Tag und Zeitfenster (`avisMailsSenden`,
+  Regeln in `docs/ai-dashboard/lib/avis-termin.mjs`, im Takt der Belegvermerke).
+  - **Fenster:** zwei volle Stunden, in denen die Karenz von ± 30 Minuten liegt (12:54 → zwischen 12 und 14 Uhr).
+  - **Nur wenn:** sichere Zuordnung zu genau einer Shop-Bestellung mit Ware, PLZ und Straße der Lieferadresse in der
+    Avisierung, Termin höchstens vier Tage entfernt, Fenster noch nicht begonnen, kein Storno. Ohne Uhrzeit oder mit dem
+    Zusatz „am nächsten Werktag zugestellt“ (widerspricht dem Tag) geht nichts raus. Ladenaufträge bekommen nichts.
+  - **Nichts doppelt:** Protokoll `nachfassen/avis-versand.json` je Bestellung, Vorgang und Fenster („sendet“ vor dem
+    Senden; unklarer Ausgang sperrt, eine Ablehnung wird höchstens dreimal versucht). Nennt eine spätere Avisierung zum
+    selben Vorgang ein anderes Fenster, geht eine Mail „Neue Lieferzeit“ raus. Danach Notiz im Verlauf (`AVIS_VERMERK`).
+  - **Schalter:** `avisMail` in `lieferbelege/einstellungen.json` (`npm run -s belege -- schalter avis-mail
+    [aus|trocken|scharf]`), ohne Eintrag **trocken**, nie schärfer als `vermerke`. Probelauf: `npm run -s belege -- avis-mail`.
 - **Ampel (Inhaber 05.12.2026):** `warteAmpel` (`lib/ampel.mjs`) bleibt ruhig (`grund: 'imPlan'`, `abTermin`, `abBis`),
   solange die Ware laut gelesenem AB-Termin noch unterwegs sein darf (`abErwartetBis`: der Termin, bei Versand ab
   Werk plus `LAUFZEIT_TAGE`). Danach zählt wieder die Wartezeit ab „bestellt“ (`abVorbei`, der Tooltip nennt den
@@ -2626,6 +2705,15 @@ lahm: `sperrenFehler` wird als roter Hinweis gezeigt.
   Lagerfarbe (oder bei beschädigtem Lager) bleibt die Mail wie vorher.
 - **„Ohne dieses Muster weiter packen“** (`aktion: 'ohne-muster'`): nur diese Position wird „erledigt“ und über
   `erledigtBuchen` ohne Kundenmail in Shopify gebucht. Sonst bliebe nach dem Verschicken ein leerer Umschlag.
+- **Bestellt ohne Bestellmail** (seit 23.12.2026, `operations/lib/bestellt-ohne-mail.mjs`): nach jedem Postfach-Abgleich
+  sucht der Dienst als bestellt vermerkte Ware ohne Mail an den Lieferanten in kontakt@ und, nur dafür und höchstens
+  stündlich, im Gesendet-Ordner von verkauf@. Ergebnis `sekretaer/bestellt-ohne-mail.json` (nur Kennungen), To-do
+  `ohne_bestellmail` ab dem nächsten Werktag. Beleg, Termin, Lieferant mit Weg Telefon/Portal oder eine Notiz
+  („telefonisch“, „Portal“ …) heben sie auf; ungeprüft heißt keine Warnung. Fehlt die Nummer im Betreff, zählt eine gesendete Mail an den
+  Lieferanten, die Qualität und Farbnummer nennt, wenn nur eine offene Bestellung diesen Artikel hat: dann bleibt
+  statt der roten Warnung „AB fehlt“.
+- **Doppelte Muster** (seit 23.12.2026): dasselbe Muster für denselben Kunden (E-Mail oder Telefon) bestellt die
+  Musterautomatik innerhalb von 30 Tagen nur einmal; die spätere Bestellung wird ein Klärfall mit Nummer der früheren.
 - **Musterautomatik** (seit 2026-11-05, `operations/lib/muster-bestellautomatik.mjs`): liest dieselben aktiven
   Sperren, auch unmittelbar vor jeder Mail. Ein gesperrtes Muster wird nie angefragt und steht als Klärfall an der
   Bestellung, die übrigen Muster derselben Bestellung gehen normal raus. Nach „wieder verfügbar“ wird es beim
@@ -3080,6 +3168,7 @@ vorher beobachtetes Muster, wiederholte Muster, junge Fälle sowie unklare oder 
 Verläufe. Kundenkennung hat Vorrang; E-Mail-Zuordnung erfolgt nur ohne Mehrdeutigkeit.
 Test, Storno und vollständig erstattete Bestellungen ergeben keinen Kaufbeleg. Ein späterer
 Kauf braucht einen strikt späteren Zeitpunkt; ein gemischter Auftrag ist kein Folgekauf.
+**Folgekauf je Monat (Issue 3003).** `musterwirkung().kohorten`: Kohorte = Berliner Monat der ersten beobachteten Musterbestellung des Kunden; je Kohorte Anteil mit belegtem späteren Warenkauf bis heute, Anteil binnen 30 Tagen nur über Kunden mit abgelaufenen 30 Tagen, Käufe binnen 7/14/30 Tagen, Median der Tage. Dieselben Belegregeln wie die übrige Musterwirkung; Anzeige als Tabelle im Reiter Musterwirkung. Die Nachfass-Mail dazu ist „Muster nachfassen“ (siehe dort).
 Positive Warenwerte müssen aus `LineItem.priceAfterAllDiscountsBeforeTaxesSet` belegt sein.
 Das Feld ist gegen Admin-API **2026-07** validiert und steht in der gemeinsamen Feldliste für
 erste und weitere Positionsseiten. Originalpreise oder `discountedTotalSet` ersetzen diesen
@@ -3257,10 +3346,10 @@ Neue Staende von main kamen bis zum 26.10. nur per Hand oder KI-Lauf hinein (Ski
    `node_modules` erst loescht). Dann `git merge --ff-only` auf den getesteten Commit,
    Neustart per `launchctl kickstart -k` nur fuer geladene, betroffene Dienste
    (`neustartNoetig`): Dashboard bei allem ausser Theme-Ordnern, `.claude/`, `.github/`,
-   `docs/lessons|audits/` und Markdown im Wurzelordner; Sync und Telegram-Abholer
-   (`auszug-telegram`, Dauerbetrieb seit 08.12.2026) bei `operations/`; Social bei
-   `social/`. Erfolg = neue PID und `/login` 200 (Social: `/api/status` 401; Sync und Abholer:
-   dieselbe neue PID 10 Sekunden lang).
+   `docs/lessons|audits/` und Markdown im Wurzelordner; Sync, Telegram-Abholer
+   (`auszug-telegram`, Dauerbetrieb seit 08.12.2026) und WhatsApp-Dolmetscher (seit 23.12.2026) bei
+   `operations/`; Social bei `social/`. Erfolg = neue PID und `/login` 200 (Social: `/api/status` 401; Sync, Abholer und
+   Dolmetscher: dieselbe neue PID 10 Sekunden lang).
    Der Dashboard-Start baut zuerst `issues.json`; scheitert der GitHub-Abruf, startet er mit der
    bisherigen Datei (`--weiter-mit-alten-daten`), deshalb bis zu 4 Minuten Startzeit.
 7. Fehler nach dem Vorspulen: `git reset --keep` auf den Commit von vorher, alte Bibliotheken
@@ -3268,7 +3357,9 @@ Neue Staende von main kamen bis zum 26.10. nur per Hand oder KI-Lauf hinein (Ski
    HEAD von vorher in `.nachziehen-module-head`; nach einem Abbruch holt `moduleReste` die alten
    Bibliotheken zurueck, wenn node_modules fehlt oder HEAD noch auf dieser Marke steht. Konflikt, rote Probe und gescheiterter Neustart
    sperren genau diesen main-Stand, bis main weiterzieht; eine schmutzige Arbeitskopie oder ein
-   falscher Zweig wird bei jedem Lauf neu geprueft.
+   falscher Zweig wird bei jedem Lauf neu geprueft. Wird eine Probe-Suite am Zeitlimit (15 Minuten) beendet,
+   ist das kein roter Test: der Lauf meldet „wartet“ (Rechner ausgelastet), sperrt nichts und prueft
+   denselben Stand beim naechsten Lauf noch einmal ganz; uebernommen wird weiter nur nach gruener Probe.
 
 Zustand in `$TP_PRIVAT_DIR/betrieb-nachziehen.json` (Stand, Grund, Verlauf mit hoechstens 30
 Wechseln). `betriebszustand()` liefert daraus `nachziehen`; der Systemzustand zeigt eine Zeile
@@ -3282,7 +3373,7 @@ auch wenn jemand `npm run -s betrieb:nachziehen` von Hand startet.
 
 Fehlermeldungen → Werkbank, Postfach (Lieferbelege, Service-Anfragen) und die stündliche Prüfung des
 Datenstands laufen per launchd statt als geplante Aufgaben der Claude-App: Skript zuerst, Claude
-(`claude -p`, Sonnet, feste Werkzeugliste, Wache als PreToolUse-Hook) nur bei echter Arbeit, der
+(`claude -p`, Opus, feste Werkzeugliste, Wache als PreToolUse-Hook) nur bei echter Arbeit, der
 Datenstand ganz ohne Claude. Das Nachziehen von `~/tp-dashboard` macht `net.teppich-paradies.nachziehen`
 (Abschnitt oben); es wartet, solange eine Routine-Sperre frisch ist (`routineLaeuft`), und eine
 Routine startet nicht, solange dessen Sperre frisch ist. Einzelheiten, Werkzeuglisten und
@@ -3322,7 +3413,7 @@ Protokoll des Dienstes, der Datenstand wird davon nicht rot. Tests: `produktdate
 ## 29. Rundgang 26.10.2026 (Paket P5 Control Center)
 
 **Doppelte Sendungsnummer (#30).** `andereBestellungenMitSendung` (`operations/lib/versand.mjs`) sucht
-in `auftragsstatus.json`, ob dieselbe Nummer (ohne Leerzeichen, gross geschrieben) schon an einer
+in `auftragsstatus.json`, ob dieselbe Nummer (ohne Leerzeichen und Bindestriche, gross geschrieben) schon an einer
 anderen Bestellung steht. `pruefeSendungFrei` (`scripts/dashboard-api.mjs`) laeuft vor jedem
 Schreiben, im Schritt „raus“ und beim Status je Position: Treffer = 409 mit
 `doppelteSendung { nummer, bestellungen }`. Erst `versand.trotzDoppelt: true` bucht, mit
@@ -3725,12 +3816,19 @@ Benutzer beantwortet sie unter „Entscheidungen“, der nächste Lauf macht wei
   `uebernommen`.
 - **Befehl:** `npm run -s werkbank:frage -- neu --datei <json> | offen | beantwortet | uebernommen <id>`. Gleiche offene
   Frage zur selben Aufgabe wird nicht doppelt angelegt.
+- **Entscheidungsliste aller Chats (23.12.2026):** `npm run -s entscheidungen -- suchen | offen | merken | fragen | antwort`
+  (`scripts/entscheidungen.mjs`) nutzt dieselbe Datei. Fragen aus Chats haben `werkbankId: null` (`q-chat-<n>`), im Chat
+  gefallene Entscheidungen `art: 'entscheidung'` (`e-<n>`); `werkbank:frage -- beantwortet` liefert beide nicht. Schreiben
+  läuft über eine Sperrdatei. Der Sitzungsstart nennt nur die Zahl der offenen Fragen (`dashboard-brief.mjs`).
 - **API:** `GET /api/werkbank/fragen` (offen + 10 zuletzt beantwortete), `POST /api/werkbank/antworten` (in der
   `write`-Liste). Rolle „lesen“ bekommt für beides 403; `von` kommt aus der Sitzung. Eine Frage wird nur einmal beantwortet.
 - **Ansicht:** Abschnitt oben in `ansichten/freigaben.mjs`; Zahl über `registriereNavZaehler({ freigaben })` im Zähler
   „Weitere Bereiche“/„Mehr“, auf Heute eine Zeile (`werkbankFragenZeile`). Geladen nur, wenn `darfAnsicht('freigaben')`.
 
-## 36. Rechnungsprüfung im Probebetrieb (24.11.2026, Werkbank w-414, #2301)
+## 36. Rechnungsprüfung (24.11.2026, Werkbank w-414, #2301)
+
+Fester Betrieb seit 22.12.2026 (Entscheidung des Inhabers). „Nicht prüfbar“ heißt weiter: ein Mensch sieht die
+Rechnung an – am 18.12. waren das 19 von 22.
 
 Jede Warenrechnung aus dem Rechnungsarchiv wird der Auftragsbestätigung (AB) desselben Lieferantenauftrags zugeordnet
 und Position für Position verglichen (Artikel, Menge, Einzelpreis, Fracht und Zuschläge). Die Absprache mit dem
@@ -3776,8 +3874,25 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   steht mit dem Hinweis „wird laut Rechnung eingezogen: nicht überweisen, nur Abbuchung prüfen“ weiter unter „von
   Hand prüfen“ (Status unklar): ein falsch gelesener Satz darf keine Rechnung still aus der Prüfung nehmen. Bedingte
   Sätze („sofern ein Mandat …“), Alternativen („Lastschrift oder Überweisung“) und Verneinungen zählen nicht als
-  Einzug. Rechnungen nicht eingetragener Absender nennen die gelesene Zahlungsart im Hinweis. Ursache der am 20.11.2026 fehlenden Paketdienst-Rechnung: der Absender war nicht in
+  Einzug. Rechnungen nicht eingetragener Absender nennen die gelesene Zahlungsart im Hinweis; seit 11.12.2026
+  (Benutzer: „alles, was mit Karte oder Lastschrift bezahlt wurde, kommt hier nicht rein“) stehen sie bei gelesener
+  Lastschrift unter „Lastschrift“ und bei „bereits bezahlt“ (`schonBezahltLesen`) unter „anders bezahlt“, nicht mehr
+  unter „von Hand prüfen“. Feste Absender bekommen in der Konfiguration `zahlart` `karte`, `paypal`, `keine` oder
+  `lastschrift`. Die Rechnungen holt `belegeAbruf` einmal je Lauf-Woche ab Freitag 10 Uhr, auch nachgeholt, wenn
+  der Mac um 10 Uhr aus war (Stand `zahlungen/belege-abruf.json`). Ursache der am 20.11.2026 fehlenden Paketdienst-Rechnung: der Absender war nicht in
   `zahlungen/konfiguration.json` eingetragen und wurde nur unter „Nicht betrachtet: … anderer Lieferanten“ gezählt.
+- **Vom Inhaber entschiedene Rechnungen** (11.12.2026): Eine Rechnung unter „von Hand prüfen“, die der Inhaber
+  geprüft hat und mit der nächsten Sammeldatei zahlen will, steht privat in `zahlungen/entschieden.json`
+  (`{ "<Belegdatei>": { nummer, brutto, zahlbetrag?, bis?, grund? } }`). Die Entscheidung ersetzt nur das Skonto
+  (Zahlbetrag höchstens 5 % unter dem Rechnungsbetrag, nur mit `bis`, danach voller Betrag) und bei PDF-Rechnungen
+  eine fehlende IBAN – nie eine andere: steht eine andere gültige IBAN oder auch nur das Wort IBAN im PDF, bleibt sie
+  unklar. Alle übrigen Sperren gelten weiter (eingetragener Lieferant mit IBAN, Nummer und Betrag genau, EUR, keine
+  Gutschrift, kein Einzug, keine Vorkasse), danach Vormerkliste und Bankabgleich wie jede lesbare Rechnung. Der
+  Zwischenprüfer liest dieselbe Datei und prüft Zahlbetrag, Frist und fehlende IBAN ebenso (Codex-Review #3037).
+  Passt etwas nicht, bleibt sie unklar mit „Entscheidung in entschieden.json nicht angewendet: …“.
+  Ausnahme für den Einzug (22.12.2026): `trotzLastschrift: { auszugAb, seit? }` (JJJJ-MM-TT) überweist eine Rechnung mit
+  Lastschrift-Vermerk, aber erst, wenn der Kontoauszug bis zu diesem Tag reicht und seit `seit`
+  (sonst Rechnungsdatum) jede Buchung an den Lieferanten genau den darin genannten anderen Rechnungen entspricht.
 - **Mail an verkauf@:** seit 24.11. eingeschaltet (Ja des Benutzers). Mit `mailAnVerkauf: true` geht je Rechnung mit
   Abweichung genau eine Mail mit Beträgen an `verkaufAn`, auch für noch nicht gemeldete der letzten 30 Tage
   (`gemeldetAm`). Nie eine Mail an Lieferanten.
@@ -3983,11 +4098,8 @@ aus** – die Knöpfe „Erledigt“ und „Nicht nötig“ merken sich nur den 
   `schon-erledigt`, `unbrauchbar`, `nicht-relevant`, `doppelt`, sonst 400; bei „erledigt“ kein Grund) und speichert
   ihn zusammen mit der Art (`quelle`) im Abhak-Stand. `node operations/scripts/freigaben-auswerten.mjs [--tage 14]`
   zählt je Art: vorgelegt, erledigt, nicht nötig je Grund und die Quote erledigt ÷ abgehakt – nur Zahlen.
-- **Telegram gebündelt:** der Sekretär sendet höchstens zwei Bündel am Tag (Tagesbericht ab 8 Uhr, zweites Bündel
-  ab 14 Uhr nur bei Neuem seit dem Tagesbericht; `zuletzt.json` merkt es sich als `zweitesBuendel`). Dazwischen geht
-  sofort nur Dringendes raus: jeder Befund trägt `dringend` (Störungen und stumme Dienste, „Anmeldung nötig“,
-  Musterautomatik, nicht lesbare Bestelldaten, Ausschreibungsfristen in höchstens 3 Tagen). „Einkauf offen“,
-  „Freigaben offen“, Codex-Kontingent und „neu bezahlt“ warten auf das nächste Bündel.
+- **Telegram gebündelt:** Tagesbericht ab 8 Uhr, zweites Bündel ab 14 Uhr nur bei Neuem; dazwischen nur echte
+  Eskalationen. Maßgeblich ist `operations/README.md`, Abschnitt zum Sekretär („Wann“, „Ton oder leise“).
 
 ### Stufe 3 (03.12.2026): auch für Mitarbeiter, Karten übernehmen, Einkauf nur bezahlte
 
@@ -4128,6 +4240,10 @@ Gleiche Bauart wie die Sendungsnummer per Telegram: ablegen außerhalb, eintrage
 
 Der Sekretär sendet Mails nur nach Ja des Inhabers zu genau dieser Mail (Muster wie der Bestell-Assistent).
 
+- **Weiterleiten an den Laden (w-661, 10.12.2026):** `sekretaer-antwort.mjs weiterleiten --id <Frage> --mail <Gmail-ID>`
+  legt einen Vorschlag mit `quelle: "weiterleitung"` an (`operations/lib/sekretaer-weiterleiten.mjs`). Empfänger ist nur
+  `verkaufAn` aus `rechnungspruefung/einstellungen.json` (nur eigene Domains), beim Anlegen und vor dem Senden neu gelesen;
+  die Originalmail hängt unverändert an; `weitergeleitet` im Mail-Journal sperrt jede Mail nach dem ersten Versand.
 - **Vorschlag:** `sekretaer-antwort.mjs mail --id <Frage> --datei <Text> (--antwort-auf <Gmail-ID> | --bestellung <Nr.>)`
   (KI-Lauf `sekretaer-frage`, Wache-Freigabe). Den Empfänger bestimmt das Skript: Kopfzeilen der Mail per IMAP nur lesend
   (`mitNurLesen` → `sucheId`; Antwort-an vor Absender, nie `@teppich-paradies.net`, nie automatische Absender) bzw. die
@@ -4163,7 +4279,7 @@ nichts in Shopify.
   einer Störung Handeln verlangt.
 - **Quellen (nur lesend):** `launchctl list` für den Dienst `net.teppich-paradies.whatsapp-dolmetscher`;
   `$TP_PRIVAT_DIR/whatsapp/dolmetscher-protokoll.jsonl` (nur die letzten 256 KB, neueste 10 Vorgänge,
-  unlesbare Zeilen werden gezählt und genannt); Vorlagenstatus (`laden_auftrag`, `laden_antwort`) bei Meta
+  unlesbare Zeilen werden gezählt und genannt); Vorlagenstatus (`laden_auftrag_tr`, `laden_antwort`) bei Meta
   über `vorlagenStatus()` mit dem Zugang aus `whatsapp/zugang.json`. Der Zugang bleibt im Server; die Antwort
   enthält nur Klartext. Der Vorlagenstatus wird 10 Minuten gemerkt (nach einem Fehler 1 Minute) und fehlt bei
   Fehlern einfach.
@@ -4173,3 +4289,18 @@ nichts in Shopify.
   Vorlage (rot), pausierte oder beanstandete Vorlage (bernstein), Vorgang mit Fehler (Grund in Klartext, rot).
   Ohne Protokoll steht der Leerzustand; lässt sich `launchctl` nicht lesen, steht „nicht feststellbar“ (kein Alarm).
 - **Test:** `tests/dolmetscher-karte.test.mjs` (Aufbereitung, API mit Wegwerf-Ordner, Rollen, Darstellung).
+
+## Dolmetscher als eigener Menüpunkt (14.12.2026)
+
+- Die Karte „WhatsApp-Dolmetscher“ liegt nicht mehr auf Kennzahlen (die Seite steht nicht im Menü), sondern auf der eigenen Seite `#/dolmetscher` (`ansichten/dolmetscher.mjs`). Menüpunkt „Dolmetscher“ unter „Weitere Bereiche“, `data-nur-inhaber`; Route in `kern/router.mjs` (`ANSICHT_ROLLEN`, `bekannt`), Seitentitel in `kern/render.mjs`, Suchpalette `bausteine/palette.mjs`.
+- Die Karte und ihre Daten (`GET /api/dolmetscher/stand`) bleiben unverändert in `ansichten/insights/dolmetscher.mjs`; `ensureDolmetscher()` zeichnet die Route `dolmetscher` neu. Auf Kennzahlen entfällt die Karte, damit sie nur einmal vorkommt.
+
+## Dolmetscher: Kollegen schreiben dem Abholer (14.12.2026)
+
+- **Zweck:** Alle Kollegen haben denselben Login. Auf `#/dolmetscher` wählt man „Von“ (Verkäufer aus `absender.verkaeufer` der privaten Stammdaten, das Gerät merkt sich die Auswahl), schreibt höchstens 500 Zeichen und drückt „An <Rufname> senden“. Der Abholer bekommt sie von der Firmen-WhatsApp-Nummer wie bisher die Aufträge der Verkäufer (gekürzt auf Deutsch und Türkisch, mit Bitte, Danke und Absender). Seine Antwort steht danach im Verlauf unter der Nachricht. Namen kommen nie aus dem Repository, nur über `/api` aus `$TP_PRIVAT_DIR`.
+- **Aufbau (ein Schreiber je Datei):** Das Dashboard schreibt nur in den Postausgang `whatsapp/dolmetscher-postausgang.jsonl` (eine Zeile je Nachricht, nur anhängen; selten aufräumen, nie bei kaputter Zeile). Der Dolmetscher-Dienst (`operations/scripts/whatsapp-dolmetscher.mjs`, `postAbarbeiten()`) liest ihn alle 5 s und verarbeitet jede Nachricht wie einen Auftrag per WhatsApp (gemeinsamer Weg `sendeAuftrag()`: Übersetzung, 24-Stunden-Fenster oder Vorlage, Zustand `auftraege` mit `postId`). Das Ergebnis steht im Protokoll `dolmetscher-protokoll.jsonl` mit `postId`; die Antwort des Abholers wird dem gewählten Absender zugeordnet (Zitat, sonst jüngster Auftrag) und trägt dieselbe `postId`. Aus dem Webserver geht nie etwas direkt raus. Der Verkäufer bekommt bei Nachrichten aus dem Dashboard keine WhatsApp-Bestätigung (Zustellung und Fehler stehen im Verlauf); die übersetzte Antwort geht wie bisher an seine Nummer (außerhalb des 24-Stunden-Fensters als Vorlage `laden_antwort`).
+- **Schutzregeln:** Absender muss aus den Stammdaten stammen; leerer Text, ohne Absender, über 500 Zeichen und kaputte ID werden mit Klartext abgewiesen. Doppelklick: Sperre im Frontend, dazu Wiederholungs-ID je Nachricht (dieselbe ID legt nichts doppelt an; jede Änderung an Text oder Absender gibt eine neue). Der Dienst merkt sich jede ID vor dem Senden (`verarbeitet`), also nie doppelt. Rückstau: Eine Nachricht, die älter als 15 Minuten ist, wird nie gesendet (Protokoll „zu alt“, Verlauf „nicht zugestellt“). Läuft der Dienst nicht, wird die Nachricht gar nicht erst gespeichert (503 mit Klartext); drei unabgeholte Nachrichten sind ein Stau (429). Im Testbetrieb (`absender.dolmetscherTest`) geht alles an den Testempfänger, die Seite sagt das.
+- **Endpunkte:** `POST /api/dolmetscher/senden` (in der `write`-Liste: Rolle „lesen“ 403, Mitarbeiter und Inhaber 200, Fehler über `apiFehler()`), `GET /api/dolmetscher/verlauf` (alle Rollen; Absenderliste, Rufname, Verlauf der letzten 15 Nachrichten mit Antworten, Dienstzustand). `GET /api/dolmetscher/stand` (Dienstkarte, Meta-Vorlagen, Fehlerdetails) bleibt `NUR_INHABER`. Mitarbeiter sehen bei Fehlern nur „Bitte <Rufname> direkt anrufen“, der Inhaber den Klartext des Dienstes.
+- **Oberfläche:** Menüpunkt „Dolmetscher“ ohne `data-nur-inhaber`, `ANSICHT_ROLLEN` ohne `dolmetscher`. Formular wird beim Nachladen nie neu gezeichnet (nur Status und Verlauf), Nachladen alle 20 s, bei wartenden Nachrichten alle 5 s, nur solange die Seite offen ist. Die Dienstkarte darunter zeigt nur der Inhaber. Stile `stile/dolmetscher.css` (nur Tokens).
+- **Dateien:** `operations/lib/dolmetscher-postausgang.mjs` (Postausgang, Prüfung, Absender), `docs/ai-dashboard/lib/dolmetscher.mjs` (`verlaufAus`), `ansichten/dolmetscher.mjs`, `scripts/dashboard-api.mjs` (`dolmetscherVerlauf`, `dolmetscherSenden`). Tests: `operations/tests/dolmetscher-postausgang.test.mjs`, `docs/ai-dashboard/tests/dolmetscher-nachricht.test.mjs`.
+- **Nach dem Merge:** Der Dolmetscher-Dienst (`net.teppich-paradies.whatsapp-dolmetscher`) muss neu starten, sonst holt er den Postausgang nicht ab (der Automat `betrieb:nachziehen` startet ihn bei Änderungen in `operations/` mit). Das Dashboard zeigt vorher gespeicherte Nachrichten nach 15 Minuten als „nicht zugestellt“.

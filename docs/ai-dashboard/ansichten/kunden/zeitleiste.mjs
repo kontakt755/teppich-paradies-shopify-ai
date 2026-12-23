@@ -105,13 +105,18 @@ function naechsterKarte(a, kunde, lesend) {
   // markieren" je Lieferant). "Ware ist bestellt" steht danach und fragt zurueck; vorher setzte ein
   // Klick ohne Rueckfrage alle Artikel aller Lieferanten auf bestellt.
   const bestellweg = a.auftragsart === 'ware' && n.aktion === 'bestellt' ? bestellLieferanten(a) : null;
-  const hauptknopf = bestellweg
+  const wartet = n.aktion === 'bestellt' && a.auftragsart === 'ware' ? a.wartetAufAntwort : null;
+  const merken = n.aktion === 'bestellt' && a.auftragsart === 'ware'
+    ? `<button type="button" class="btn" data-bw-setzen="${esc(a.id)}">Angefragt – noch nicht bestellen…</button>` : '';
+  const hauptknopf = wartet
+    ? `<button type="button" class="btn btn-primary" data-bw-frei="${esc(a.id)}">Antwort ist da – wieder bestellen</button>`
+    : bestellweg
     ? `${bestellweg.map((id, i) => `<button type="button" class="btn${i === 0 ? ' btn-primary' : ''}" data-lf-mail="${esc(id)}" data-lf-art="ware" data-lf-auftrag="${esc(a.id)}">Bestellmail öffnen (${esc(lieferantText(id))})</button>`).join('')}
       <button type="button" class="btn${bestellweg.length ? '' : ' btn-primary'}" data-zl-bestellt="${esc(a.id)}">${esc(n.knopf)}…</button>`
     : `<button type="button" class="btn ${n.stufe === 'warten' ? '' : 'btn-primary'}" data-zl-schritt="${esc(n.aktion)}" data-zl-order="${esc(a.id)}">${esc(n.knopf)}</button>`;
   const knoepfe = lesend ? '' : `
     ${[NACHFRAGE_MAILS_HREF, NACHFRAGE_MAILS_HREF_ALT].includes(n.href) ? `<div class="zl-knoepfe no-print"><a class="btn" href="${esc(NACHFRAGE_MAILS_HREF)}">${esc(n.knopf || 'Nachfragen prüfen')}</a></div>` : n.aktion ? `<div class="zl-knoepfe no-print">
-      ${hauptknopf}${anruf}${haben}
+      ${hauptknopf}${anruf}${haben}${wartet ? '' : merken}
     </div>` : ''}
     <button type="button" class="zl-anders no-print" data-zl-anders="${esc(a.id)}">Etwas anderes ist passiert …</button>`;
   return `<div class="zl-next ${esc(n.stufe)}">

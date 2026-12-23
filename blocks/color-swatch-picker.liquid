@@ -31,6 +31,17 @@
 {%- assign tp_cs_kreise = false -%}
 {%- if block.settings.darstellung == 'kreise' -%}{%- assign tp_cs_kreise = true -%}{%- endif -%}
 {%- assign tp_cs_sichtbar = 7 -%}
+{%- comment -%}
+  Darstellung "reihe" (Teppich nach Mass, 2026-12-22): hoechstens zwei Reihen zu
+  sechs Farbfeldern direkt auf der Seite, damit Farbe und Produktbild am Handy
+  zusammen im Bild sind. Bei mehr Farben oeffnet die letzte Kachel ("+28") das
+  vorhandene Auswahlfenster mit Namen, Nummern und Suche (snippets/tp-farbauswahl).
+  Die gewaehlte Farbe steht immer in der Reihe. Alles im HTML, kein Nachbau per Skript.
+{%- endcomment -%}
+{%- assign tp_cs_reihe = false -%}
+{%- if block.settings.darstellung == 'reihe' -%}{%- assign tp_cs_reihe = true -%}{%- endif -%}
+{%- assign tp_cs_fenster = false -%}
+{%- if tp_cs_reihe and color_option.values.size > 12 -%}{%- assign tp_cs_fenster = true -%}{%- endif -%}
 {% assign selected_color = blank %}
 
 {% if color_option != blank %}
@@ -236,12 +247,14 @@
      weg, die Radio-Felder bleiben im DOM und tragen weiter die Auswahl. Greift
      erst, wenn assets/tp-farbauswahl.js das Attribut gesetzt hat - ohne JS
      bleibt das Raster benutzbar. */
+  {% unless tp_cs_reihe %}
   .color-swatch-picker-{{ color_picker_id }}[data-tp-fa-vorab] [data-farb-werkzeuge],
   .color-swatch-picker-{{ color_picker_id }}[data-tp-fa-vorab] [data-farb-liste],
   .color-swatch-picker-{{ color_picker_id }}[data-tp-fa-aktiv] [data-farb-werkzeuge],
   .color-swatch-picker-{{ color_picker_id }}[data-tp-fa-aktiv] [data-farb-liste] {
     display: none !important;
   }
+  {% endunless %}
 
   .color-swatch-picker-{{ color_picker_id }} [hidden] {
     display: none !important;
@@ -252,6 +265,13 @@
     margin: 0 0 10px;
     font-size: var(--tp-fs-md);
     font-weight: 600;
+  }
+  /* Rundgang 2026-12-17 #15: Schrittnummer wie tp-step-heading ("2. Form") */
+  .color-swatch-picker__nr-{{ color_picker_id }} {
+    margin-right: 6px;
+    font-weight: 600;
+    color: var(--tp-muted, #595959);
+    font-variant-numeric: tabular-nums;
   }
   .color-swatch-picker__kopf-{{ color_picker_id }} span {
     margin-left: 6px;
@@ -300,9 +320,63 @@
   }
 {% endstyle %}
 
+{%- if tp_cs_reihe -%}
+  {% style %}
+    .color-swatch-picker-{{ color_picker_id }} .color-swatch-picker__list-{{ color_picker_id }} {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 8px;
+      max-width: 420px;
+    }
+    .color-swatch-picker-{{ color_picker_id }} .color-swatch-picker__button-{{ color_picker_id }} {
+      aspect-ratio: 1;
+      min-height: 44px;
+      padding: 0;
+      border-radius: var(--tp-r-knopf, 8px);
+    }
+    .color-swatch-picker-{{ color_picker_id }} .color-swatch-picker__image-{{ color_picker_id }} { border-radius: inherit; }
+    .color-swatch-picker-{{ color_picker_id }} .color-swatch-picker__input-{{ color_picker_id }}:checked + .color-swatch-picker__button-{{ color_picker_id }} {
+      border-color: var(--tp-ink, #1d1a17);
+      box-shadow: 0 0 0 2px var(--color-background, #fff), 0 0 0 4px var(--tp-ink, #1d1a17);
+    }
+    .color-swatch-picker-{{ color_picker_id }} .color-swatch-picker__name-{{ color_picker_id }} {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .color-swatch-picker-{{ color_picker_id }}[data-tp-reihe-kurz] .ist-mehr:not(:has(input:checked)),
+    .color-swatch-picker-{{ color_picker_id }}[data-tp-reihe-kurz] :has(> .ist-mehr input:checked) > .ist-elf,
+    .color-swatch-picker-{{ color_picker_id }}:not([data-tp-reihe-kurz]) .tp-farbreihe__mehr { display: none; }
+    .color-swatch-picker-{{ color_picker_id }} .tp-farbreihe__mehr {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      aspect-ratio: 1;
+      min-width: 0;
+      min-height: 44px;
+      padding: 0;
+      border: 1px solid var(--tp-linie-2, #d5cec4);
+      border-radius: var(--tp-r-knopf, 8px);
+      background: var(--tp-flaeche-2, #f6f2ec);
+      color: var(--tp-ink, #1d1a17);
+      font: inherit;
+      font-size: var(--tp-fs-xs);
+      font-weight: 600;
+      line-height: 1.2;
+      cursor: pointer;
+    }
+    .color-swatch-picker-{{ color_picker_id }} .tp-farbreihe__mehr:hover { border-color: var(--tp-ink, #1d1a17); }
+    .color-swatch-picker-{{ color_picker_id }} .tp-farbreihe__mehr:focus-visible { outline: 2px solid var(--tp-ink, #1d1a17); outline-offset: 2px; }
+  {% endstyle %}
+{%- endif -%}
+
 {% if color_option != blank %}
   <color-swatch-picker-{{ color_picker_id }}
     class="color-swatch-picker-{{ color_picker_id }}"
+    id="tp-farbwahl"
     data-tp-farbwahl
     data-product-id="{{ product.id }}"
     data-option-name="{{ color_option.name | escape }}"
@@ -336,6 +410,23 @@
       </script>
     {%- endif -%}
     {%- comment -%}
+      Farbreihe ab 13 Farben: gekuerzt nur, solange das Fenster mit allen Farben arbeitet.
+      Meldet es sich nicht (Skriptausfall, kein JavaScript), stehen alle Farben in der Reihe.
+    {%- endcomment -%}
+    {%- if tp_cs_fenster -%}
+      <script>
+        (function () {
+          var wirt = document.currentScript.parentElement;
+          wirt.setAttribute('data-tp-reihe-kurz', '');
+          window.addEventListener('load', function () {
+            setTimeout(function () {
+              if (!wirt.hasAttribute('data-tp-fa-aktiv')) wirt.removeAttribute('data-tp-reihe-kurz');
+            }, 4000);
+          });
+        })();
+      </script>
+    {%- endif -%}
+    {%- comment -%}
       Farbname als Vorlesetext. Sichtbar zeigt ihn tp-farbanzeige.liquid mit
       Swatch und Hinweis auf fehlende Fotos; zwei Namen nebeneinander waren
       Dopplung. Das Element bleibt, weil das Skript unten es bei jedem
@@ -354,8 +445,8 @@
         endfor
       endif
     -%}
-    {%- if tp_cs_kreise -%}
-      <p class="color-swatch-picker__kopf-{{ color_picker_id }}" aria-hidden="true">{{ color_option.name }}<span data-active-sichtbar>{{ selected_color }}</span></p>
+    {%- if tp_cs_kreise or tp_cs_reihe -%}
+      <p class="color-swatch-picker__kopf-{{ color_picker_id }}" aria-hidden="true">{% if block.settings.schritt_eins %}<b class="color-swatch-picker__nr-{{ color_picker_id }}">1.</b>{% endif %}{{ color_option.name }}<span data-active-sichtbar>{{ selected_color }}</span></p>
     {%- endif -%}
 
     {%- comment -%}
@@ -365,7 +456,7 @@
       blendet nur Eintraege aus. Ohne JavaScript bleibt sie unsichtbar
       (hidden wird erst vom Skript entfernt), dann sind schlicht alle Farben da.
     {%- endcomment -%}
-    {%- if color_option.values.size >= 8 and tp_cs_kreise == false -%}
+    {%- if color_option.values.size >= 8 and tp_cs_kreise == false and tp_cs_reihe == false -%}
       <div class="color-swatch-picker__werkzeuge-{{ color_picker_id }}" data-farb-werkzeuge hidden>
         <label class="color-swatch-picker__suche-wrap-{{ color_picker_id }}">
           <span class="color-swatch-picker__suche-label-{{ color_picker_id }}">Farbe suchen</span>
@@ -402,6 +493,17 @@
             {% endif %}
           {% endfor %}
         {% endif %}
+
+        {%- if swatch_image != blank and tp_cs_reihe or product.template_suffix == 'einfassung' -%}
+          {%- comment -%} Raumfoto als Variantenbild: das Feld (und damit die Formkacheln) zeigt die flache Farbprobe der Meterware {%- endcomment -%}
+          {%- for variant in product.variants -%}
+            {%- if variant.options[color_option_index] == value_name -%}
+              {%- capture tp_cs_flach -%}{% render 'tp-farbfeld-flach', variant: variant %}{%- endcapture -%}
+              {%- if tp_cs_flach contains 'ja' -%}{%- assign swatch_image = variant.metafields.service.basisvariante.value.featured_image -%}{%- endif -%}
+              {%- break -%}
+            {%- endif -%}
+          {%- endfor -%}
+        {%- endif -%}
 
         {% if swatch_color == blank %}
           {% assign value_downcase = value_name | downcase %}
@@ -495,7 +597,7 @@
           endif
         -%}
         <label
-          class="color-swatch-picker__item-{{ color_picker_id }}"
+          class="color-swatch-picker__item-{{ color_picker_id }}{% if tp_cs_fenster %}{% if forloop.index > 11 %} ist-mehr{% elsif forloop.index == 11 %} ist-elf{% endif %}{% endif %}"
           {% if tp_cs_offen == false and forloop.index > tp_cs_sichtbar %}hidden data-farb-mehr{% endif %}
           data-farb-item
           data-farb-name="{{ value_name | downcase | escape }}"
@@ -526,6 +628,7 @@
                 width="60"
                 height="46"
                 loading="lazy"
+                decoding="async"
               >
             {% else %}
               <span
@@ -543,6 +646,16 @@
           <span class="color-swatch-picker__name-{{ color_picker_id }}">{{ value_name }}</span>
         </label>
       {% endfor %}
+      {%- if tp_cs_fenster -%}
+        <button
+          type="button"
+          class="tp-farbreihe__mehr"
+          data-tp-fa-ausloeser
+          aria-haspopup="dialog"
+          aria-label="Alle {{ color_option.values.size }} Farben mit Namen zeigen"
+          on:click="#tp-fa-dialog-{{ color_picker_id }}/showDialog"
+        ><span>Alle</span><span>{{ color_option.values.size }}</span></button>
+      {%- endif -%}
       {%- if tp_cs_offen == false -%}
         {%- assign tp_cs_rest = color_option.values.size | minus: tp_cs_sichtbar -%}
         <button type="button" class="color-swatch-picker__mehr-{{ color_picker_id }}" data-farb-mehr-knopf aria-label="{{ tp_cs_rest }} weitere Farben zeigen">+{{ tp_cs_rest }} weitere</button>
@@ -819,7 +932,10 @@
     nur einer Farbe gibt es nichts zu waehlen. Ohne JS oder bei
     darstellung = "raster" bleibt das Raster sichtbar.
   {%- endcomment -%}
-  {%- if block.settings.darstellung == 'dropdown' and color_option.values.size > 1 -%}
+  {%- assign tp_cs_mit_fa = false -%}
+  {%- if block.settings.darstellung == 'dropdown' and color_option.values.size > 1 -%}{%- assign tp_cs_mit_fa = true -%}{%- endif -%}
+  {%- if tp_cs_fenster -%}{%- assign tp_cs_mit_fa = true -%}{%- endif -%}
+  {%- if tp_cs_mit_fa -%}
     {%- liquid
       assign tp_cs_muster_url = ''
       unless product.tags contains 'zubehoer' or product.tags contains 'ohne-muster'
@@ -829,6 +945,11 @@
         assign tp_cs_muster_url = tp_cs_muster_url | strip
       endunless
       assign tp_cs_host = 'color-swatch-picker-' | append: color_picker_id
+      # Seiten mit Aufklappzeilen (snippets/tp-klappzeile-kopf): alle Zeilen sehen gleich aus.
+      assign tp_cs_aendern = false
+      if product.template_suffix == 'einfassung' or product.template_suffix == 'rolle'
+        assign tp_cs_aendern = true
+      endif
     -%}
     {%- render 'tp-farbauswahl',
       product: product,
@@ -836,7 +957,9 @@
       selected: selected_color,
       id: color_picker_id,
       host: tp_cs_host,
-      muster_url: tp_cs_muster_url
+      muster_url: tp_cs_muster_url,
+      nur_dialog: tp_cs_fenster,
+      aendern: tp_cs_aendern
     -%}
   {%- endif -%}
 {% endif %}
@@ -987,9 +1110,17 @@
       "options": [
         { "value": "raster", "label": "Raster" },
         { "value": "dropdown", "label": "Dropdown" },
-        { "value": "kreise", "label": "Runde Swatches (7 sichtbar)" }
+        { "value": "kreise", "label": "Runde Swatches (7 sichtbar)" },
+        { "value": "reihe", "label": "Farbreihe, ab 13 Farben mit Fenster" }
       ],
       "default": "dropdown"
+    },
+    {
+      "type": "checkbox",
+      "id": "schritt_eins",
+      "label": "Als Schritt 1. nummerieren",
+      "info": "Nur bei runden Swatches. Fuer Seiten, deren naechste Schritte mit 2. beginnen (Teppich nach Mass).",
+      "default": false
     }
   ],
   "presets": [

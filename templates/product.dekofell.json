@@ -27,6 +27,7 @@
             "thumbnail_width": 72,
             "thumbnail_radius": 6,
             "aspect_ratio": "1",
+            "aspect_ratio_mobile": "5 / 4",
             "constrain_to_viewport": true,
             "media_fit": "contain",
             "media_radius": 8,

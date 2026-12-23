@@ -107,15 +107,15 @@ test('Pruefung: Auftragsnummer mit oder ohne # gilt als erhalten, fehlende Zahl 
   assert.match(pruefeAuftrag('hol 2 Rollen fuer #1290', { de: 'Bitte 2 Rollen holen.', tr: 'Luetfen 2 rulo al.' }).fehler.join(), /1290/);
 });
 
-test('Texte: bitte und Danke in beiden Sprachen, Absender genannt; Vorlagenparameter einzeilig und passend zur Vorlage', () => {
+test('Texte: nur Tuerkisch an den Abholer, Absender genannt; Vorlagenparameter einzeilig und passend zur Vorlage', () => {
   const d = { abholerName: 'Kadir', verkaeufer: 'Paul', de: 'Bitte 2 Rollen holen.', tr: 'Lütfen 2 rulo al.' };
   const t = textAnAbholer(d);
-  assert.match(t, /Nachricht von Paul/); assert.match(t, /Danke!/); assert.match(t, /Paul'dan mesaj/); assert.match(t, /Teşekkürler!/);
+  assert.doesNotMatch(t, /Danke|Nachricht von|Bitte 2 Rollen/); assert.match(t, /Paul'dan mesaj/); assert.match(t, /Teşekkürler!/);
   const p = vorlageAuftragParams({ ...d, de: 'a\nb' });
-  assert.equal(p.length, 4); assert.ok(p.every(x => !/\n/.test(x)));
-  assert.equal(VORLAGEN.laden_auftrag.beispiel.length, 4);
-  assert.equal(Math.max(...VORLAGEN.laden_auftrag.text.match(/\{\{(\d)\}\}/g).map(x => Number(x[2]))), 4);
-  const ph = VORLAGEN.laden_auftrag.text.match(/\{\{\d\}\}/g); assert.equal(new Set(ph).size, ph.length);
+  assert.equal(p.length, 3); assert.ok(p.every(x => !/\n/.test(x)));
+  assert.equal(VORLAGEN.laden_auftrag_tr.beispiel.length, 3);
+  assert.equal(Math.max(...VORLAGEN.laden_auftrag_tr.text.match(/\{\{(\d)\}\}/g).map(x => Number(x[2]))), 3);
+  const ph = VORLAGEN.laden_auftrag_tr.text.match(/\{\{\d\}\}/g); assert.equal(new Set(ph).size, ph.length);
   assert.match(textAnVerkaeufer({ abholerName: 'Kadir', de: 'Ok, um 9.', sprache: 'tr', original: 'tamam 9da' }), /aus dem Türkisch übersetzt[\s\S]*Original: tamam 9da/);
   assert.doesNotMatch(textAnVerkaeufer({ abholerName: 'Kadir', de: 'Ok', sprache: 'de', original: 'ok' }), /Original/);
 });
@@ -151,9 +151,9 @@ test('Ablauf: Auftrag an Kadir (Vorlage ohne Fenster), Bestaetigung an den Verka
   const auftrag = nachrichtenAus(webhook(PAUL, 'Kadir, hol 2 Rollen für #1290'))[0];
   const e1 = await verarbeite(auftrag, { zugang, zustand, rollen, uebersetzen: uebersetzenAttrappe, fetchFn: meta.fetchFn, jetzt });
   assert.equal(e1.ok, true); assert.equal(e1.weg, 'vorlage');
-  assert.deepEqual(meta.gesendet.map(g => [g.an, g.typ, g.vorlage]), [[KADIR, 'template', 'laden_auftrag'], [PAUL, 'text', undefined]]);
+  assert.deepEqual(meta.gesendet.map(g => [g.an, g.typ, g.vorlage]), [[KADIR, 'template', 'laden_auftrag_tr'], [PAUL, 'text', undefined]]);
   assert.equal(meta.gesendet[0].params[1], 'Paul');
-  assert.match(meta.gesendet[1].text, /An Kadir gesendet/); assert.match(meta.gesendet[1].text, /Danke![\s\S]*Merhaba Kadir[\s\S]*Teşekkürler!/);
+  assert.match(meta.gesendet[1].text, /An Kadir gesendet/); assert.match(meta.gesendet[1].text, /Merhaba Kadir[\s\S]*Teşekkürler![\s\S]*Auf Deutsch/);
   // Kadir antwortet: Fenster zu Paul ist offen (er hat gerade geschrieben) -> freier Text.
   const antwort = nachrichtenAus(webhook(KADIR, 'tamam yarin'))[0];
   const e2 = await verarbeite(antwort, { zugang, zustand, rollen, uebersetzen: uebersetzenAttrappe, fetchFn: meta.fetchFn, jetzt: jetzt + 60e3 });
@@ -161,7 +161,7 @@ test('Ablauf: Auftrag an Kadir (Vorlage ohne Fenster), Bestaetigung an den Verka
   assert.equal(meta.gesendet[2].an, PAUL); assert.match(meta.gesendet[2].text, /DE: tamam yarin/);
   // Zweiter Auftrag: jetzt ist Kadirs Fenster offen -> freier Text statt Vorlage.
   const e3 = await verarbeite(nachrichtenAus(webhook(LENA, 'Kadir, ruf an'))[0], { zugang, zustand, rollen, uebersetzen: uebersetzenAttrappe, fetchFn: meta.fetchFn, jetzt: jetzt + 120e3 });
-  assert.equal(e3.weg, 'text'); assert.equal(meta.gesendet[3].an, KADIR); assert.match(meta.gesendet[3].text, /Nachricht von Lena/);
+  assert.equal(e3.weg, 'text'); assert.equal(meta.gesendet[3].an, KADIR); assert.match(meta.gesendet[3].text, /Lena'dan mesaj/);
 });
 
 test('Ablauf: Meta-Fehler 131047 faellt auf die Vorlage zurueck; Kunden bleiben unberuehrt', async () => {
@@ -169,7 +169,7 @@ test('Ablauf: Meta-Fehler 131047 faellt auf die Vorlage zurueck; Kunden bleiben 
   zustand.fenster[KADIR] = 1765180800000; // Fenster scheinbar offen, Meta sieht es anders
   const meta = metaAttrappe({ zu: [KADIR] });
   const e = await verarbeite(nachrichtenAus(webhook(PAUL, 'Kadir, hol 2'))[0], { zugang, zustand, rollen, uebersetzen: uebersetzenAttrappe, fetchFn: meta.fetchFn, jetzt: 1765180800000 + 60e3 });
-  assert.equal(e.ok, true); assert.equal(e.weg, 'vorlage'); assert.equal(meta.gesendet[0].vorlage, 'laden_auftrag');
+  assert.equal(e.ok, true); assert.equal(e.weg, 'vorlage'); assert.equal(meta.gesendet[0].vorlage, 'laden_auftrag_tr');
   const vorher = meta.gesendet.length;
   const k = await verarbeite(nachrichtenAus(webhook(KUNDE, 'Kadir, haben Sie offen?'))[0], { zugang, zustand, rollen, uebersetzen: uebersetzenAttrappe, fetchFn: meta.fetchFn });
   assert.equal(k.art, 'ignoriert'); assert.equal(meta.gesendet.length, vorher);
@@ -184,6 +184,37 @@ test('Ablauf: KI gestoert -> nichts an Kadir, Hinweis an den Verkaeufer; Sprachn
   const sprach = { id: 'm2', von: KADIR, zeit: 1765180800000, typ: 'audio', text: null, zitiert: null };
   const s = await verarbeite(sprach, { zugang, zustand, rollen, uebersetzen: uebersetzenAttrappe, fetchFn: meta.fetchFn, jetzt: 1765180800000 + 1000 });
   assert.equal(s.ok, true); assert.match(meta.gesendet.at(-1).text, /Sprachnachricht/);
+});
+
+test('Reaktion des Abholers: geht an den Verkaeufer des Bezugsauftrags, ohne Fenster nichts; entfernt, System, unsupported loesen nichts aus', async () => {
+  const jetzt = 1765180800000;
+  const zustand = leererZustand();
+  // Lena beauftragt um 10:00, Paul um 10:05; beide haben ein offenes Fenster.
+  zustand.auftraege.push({ abholer: KADIR, verkaeufer: 'Lena', verkaeuferNummer: LENA, gesendetId: 'wL', zeit: jetzt - 10 * 60e3 });
+  zustand.auftraege.push({ abholer: KADIR, verkaeufer: 'Paul', verkaeuferNummer: PAUL, gesendetId: 'wP', zeit: jetzt - 5 * 60e3 });
+  zustand.fenster[LENA] = jetzt - 10 * 60e3;
+  const meta = metaAttrappe();
+  const opt = { zugang, zustand, rollen, uebersetzen: async () => { throw new Error('keine KI fuer Reaktionen'); }, fetchFn: meta.fetchFn, jetzt };
+  const reaktion = (id, message_id, emoji) => nachrichtenAus(webhook(KADIR, id, { id, type: 'reaction', reaction: { message_id, emoji } }))[0];
+
+  const r = reaktion('r1', 'wL', '👍');
+  assert.deepEqual([r.typ, r.text, r.zitiert], ['reaction', '👍', 'wL']);
+  const e = await verarbeite(r, opt);
+  assert.equal(e.ok, true); assert.equal(e.an, 'Lena');
+  assert.deepEqual(meta.gesendet, [{ an: LENA, typ: 'text', text: 'Kadir hat mit 👍 reagiert.', vorlage: undefined, params: undefined }]);
+
+  // Pauls Fenster ist zu: keine Vorlage fuer einen Daumen, nur im Protokoll.
+  const p = await verarbeite(reaktion('r2', 'wP', '👍'), opt);
+  assert.equal(p.an, 'Paul'); assert.equal(p.weg, null); assert.equal(meta.gesendet.length, 1);
+
+  // Entfernte Reaktion, unbekannte Bezugsnachricht, System- und unsupported-Ereignisse: nichts.
+  assert.equal((await verarbeite(reaktion('r3', 'wL', ''), opt)).art, 'ignoriert');
+  assert.equal((await verarbeite(reaktion('r4', 'unbekannt', '👍'), opt)).art, 'ignoriert');
+  for (const typ of ['system', 'unsupported']) {
+    assert.equal((await verarbeite({ id: `s-${typ}`, von: KADIR, zeit: jetzt, typ, text: null, zitiert: null }, opt)).art, 'ignoriert');
+  }
+  assert.equal(meta.gesendet.length, 1);
+  assert.doesNotMatch(meta.gesendet.map(g => g.text).join(), /Sprachnachricht/);
 });
 
 test('Abruf: Signatur ungueltig wird verworfen, jede Nachricht nur einmal, quittiert bis zur hoechsten ID', async () => {
@@ -219,7 +250,7 @@ test('Abruf: Signatur ungueltig wird verworfen, jede Nachricht nur einmal, quitt
   assert.match(log.join('\n'), /älter als 15 min/);
 });
 
-test('Worker: Pruefaufruf, Signatur, nur erlaubte Absender landen in der Tabelle, Abholen nur mit Schluessel', async () => {
+test('Worker: Pruefaufruf, Signatur, erlaubte und fremde Absender landen in getrennten Tabellen, Abholen nur mit Schluessel', async () => {
   const zeilen = [];
   const DB = { prepare: sql => ({ bind: (...a) => ({ run: async () => { zeilen.push({ sql, a }); }, all: async () => ({ results: [] }) }), all: async () => ({ results: zeilen }) }) };
   const env = { APP_SECRET: SECRET, VERIFY_TOKEN: 'vt', ABHOL_SCHLUESSEL: 'ak', ERLAUBT: `${PAUL},${KADIR}`, DB };
@@ -232,7 +263,11 @@ test('Worker: Pruefaufruf, Signatur, nur erlaubte Absender landen in der Tabelle
   assert.equal((await post(erlaubt, sig('anders'))).status, 401);
   assert.equal((await post(erlaubt)).status, 200);
   assert.equal((await post(kunde)).status, 200);
-  assert.equal(zeilen.length, 1);
+  assert.equal(zeilen.length, 2);
+  assert.match(zeilen[0].sql, /INTO ereignisse/);
+  assert.match(zeilen[1].sql, /INTO kunden/);
+  assert.equal((await worker.fetch(new Request('https://w/kunden'), env)).status, 401);
+  assert.equal((await worker.fetch(new Request('https://w/link', { method: 'POST', body: '{}' }), env)).status, 401);
   assert.equal((await worker.fetch(new Request('https://w/abholen'), env)).status, 401);
   assert.equal((await worker.fetch(new Request('https://w/abholen', { headers: { authorization: 'Bearer ak' } }), env)).status, 200);
 });

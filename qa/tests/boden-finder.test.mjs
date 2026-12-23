@@ -127,6 +127,22 @@ test('Beide Zuschnittarten fuer die Anzeige: genau zugeschnitten und von der Rol
   assert.ok(L.raumWege(ohne, 350, 450).meterware);
 });
 
+test('Meterware-Satz nur aus der Variante der Rollenbreite, nie aus Wunschmass', () => {
+  // 4,5 x 5 m: 500er quer zu 5 m, 4,5 m lang = 22,5 -> 23 m² x 49,00 = 1.127.
+  // Frueher zaehlte das guenstigere Wunschmass (44,90) als Rollensatz mit.
+  const p = produkt([['400cm', 3300], ['500cm', 4900], ['Wunschmaß', 4490]]);
+  const w = L.raumWege(p, 450, 500);
+  assert.equal(w.meterware.betrag, 1127);
+  assert.equal(w.meterware.rolle, 500);
+  assert.equal(w.meterware.qm, 23);
+  assert.equal(Math.round(w.raummass.betrag * 100) / 100, 1032.7);
+  // Auch eine nicht erlaubte Wunschmass-Variante drueckt den Rollensatz nicht.
+  const ohne = produkt([['400cm', 3300], ['500cm', 4900], ['Wunschmaß', 4490, { wunschmass: false }]]);
+  const wo = L.raumWege(ohne, 450, 500);
+  assert.equal(wo.meterware.betrag, 1127);
+  assert.equal(wo.raummass, null);
+});
+
 test('Raummass nur ueber eine erlaubte Wunschmass-Variante (fail closed wie im Rechner)', () => {
   const ohne = produkt([['500cm', 3000], ['Wunschmaß', 4000, { wunschmass: false }]]);
   assert.equal(L.raumAngebot(ohne, 250, 300).art, 'meterware');

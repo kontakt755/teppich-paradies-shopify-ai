@@ -158,7 +158,7 @@ test('Skript liste: sendet im Buendel, haelt Nummern sonst fest', async () => {
   assert.equal(await main(['falsch'], deps), 2);
 });
 
-test('Vorpruefung: offene Antwort startet, neue Mail ausserhalb des Buendels wartet', async () => {
+test('Vorpruefung: offene Antwort startet, neue Mail kurz nach dem letzten Lauf wartet', async () => {
   const { main: vorpruefung } = await import('../scripts/gmail-aufraeumen-vorpruefung.mjs');
   const privat = temp();
   const env = { TP_PRIVAT_DIR: privat };
@@ -167,10 +167,10 @@ test('Vorpruefung: offene Antwort startet, neue Mail ausserhalb des Buendels war
   await lauf(['a'], new Date(Date.UTC(2026, 11, 4, 7, 1)));
   await vorpruefung(['--erledigt'], { env, jetzt: new Date(Date.UTC(2026, 11, 4, 7, 20)), aus: () => {} });
   schreib(listePfad(privat), { ...liste, gesendet: new Date(Date.UTC(2026, 11, 4, 7, 5)).toISOString() });
-  await lauf(['a', 'b'], new Date(Date.UTC(2026, 11, 4, 9, 0)));
-  assert.match(aus.at(-1), /^NICHTS:.*nächsten Bündel/);
+  await lauf(['a', 'b'], new Date(Date.UTC(2026, 11, 4, 8, 18)));
+  assert.match(aus.at(-1), /^NICHTS:.*gerade erst sortiert/);
   merkeAntworten(privat, [{ nr: 1, thread: 'thread1', aktion: 'ja' }]);
-  await lauf(['a', 'b'], new Date(Date.UTC(2026, 11, 4, 9, 30)));
+  await lauf(['a', 'b'], new Date(Date.UTC(2026, 11, 4, 8, 30)));
   assert.match(aus.at(-1), /^START:.*Antwort/);
 });
 
@@ -231,4 +231,77 @@ test('Knoepfe: Liste traegt Knoepfe, Tippen legt Antworten ab und entfernt die K
   assert.match(gesendet[0], /Verstanden: 2 ja/);
   assert.ok(aufrufe.includes('answerCallbackQuery') && aufrufe.includes('editMessageReplyMarkup'));
   assert.equal(offeneAntworten(privat).length, 1);
+});
+
+// --- Kurzliste (16.12.2026) ---------------------------------------------------------------------
+
+const gemischt = [
+  ...[1, 2, 3, 4, 5, 6, 7].map(i => ({ thread: `wichtig${i}`, kurz: `Kunde ${i}`, thema: 'Anfrage', art: i === 1 ? 'frist' : 'antwort', vorschlag: 'Entwurf' })),
+  { thread: 'infothread', kurz: 'Lieferant', thema: 'Angebot', art: 'info', vorschlag: 'ansehen' },
+  { thread: 'ablage1', kurz: 'Shop', thema: 'Beleg', art: 'info', vorschlag: 'ablegen' },
+];
+const um1612 = (h, min = 20) => new Date(Date.UTC(2026, 11, 16, h - 1, min));
+function telegramAttrappe() {
+  const nachrichten = [];
+  return { nachrichten, deps: (privat, jetzt, eintraege) => ({ env: { TP_PRIVAT_DIR: privat }, jetzt, stdin: JSON.stringify(eintraege), telegram: () => ({ ok: true, token: 't', chatId: '42' }), senden: async n => { nachrichten.push(n); } }) };
+}
+
+test('Kurzliste: höchstens 5 wichtige Punkte, ohne Ton; Sammelantwort gilt nur für Gezeigtes', async () => {
+  const privat = temp();
+  const { nachrichten, deps } = telegramAttrappe();
+  assert.equal(await main(['liste'], deps(privat, um1612(8), gemischt)), 0);
+  assert.equal(nachrichten.length, 1);
+  assert.equal(nachrichten[0].leise, true);
+  assert.match(nachrichten[0].text, /^Posteingang kontakt@ – 5 wichtig/);
+  assert.match(nachrichten[0].text, /4 weitere/);
+  assert.ok(!nachrichten[0].text.includes('Lieferant'));
+  assert.deepEqual(nachrichten[0].knoepfe[0].map(k => k.text), ['Ganze Liste', 'Später']);
+  const liste = JSON.parse(fs.readFileSync(listePfad(privat), 'utf8'));
+  assert.deepEqual(leseAntwort('alle ja', liste).antworten.map(a => a.nr), [1, 2, 3, 4, 5]);
+  assert.deepEqual(leseAntwort('Ablegen passt', liste).antworten, [], 'nicht gezeigte Ablage wird nicht abgenickt');
+  assert.deepEqual(leseAntwort('7 ja', liste).antworten.map(a => a.nr), [7], 'ausdrücklich genannt geht immer');
+});
+
+test('14 Uhr: zweite Liste nur bei neuem Wichtigem, sonst gelten die alten Nummern weiter', async () => {
+  const privat = temp();
+  const { nachrichten, deps } = telegramAttrappe();
+  await main(['liste'], deps(privat, um1612(8), gemischt));
+  const morgens = JSON.parse(fs.readFileSync(listePfad(privat), 'utf8'));
+  await main(['liste'], deps(privat, um1612(14), [{ thread: 'neueinfo', kurz: 'X', thema: 'Y', art: 'info', vorschlag: 'ansehen' }, ...gemischt]));
+  assert.equal(nachrichten.length, 1);
+  const danach = JSON.parse(fs.readFileSync(listePfad(privat), 'utf8'));
+  assert.deepEqual(danach.punkte, morgens.punkte);
+  assert.equal(sollSenden({ vorher: danach, jetzt: um1612(15) }), false, 'der Lauf startet nicht stündlich neu');
+  const privat2 = temp();
+  await main(['liste'], deps(privat2, um1612(8), gemischt));
+  await main(['liste'], deps(privat2, um1612(14), [{ thread: 'neuefrist', kurz: 'Amt', thema: 'Frist', art: 'frist', vorschlag: 'prüfen' }, ...gemischt]));
+  assert.equal(nachrichten.length, 3);
+  assert.match(nachrichten[2].text, /1 · Amt/);
+});
+
+test('Nichts Dringendes: eine Zeile mit Knopf zur ganzen Liste', async () => {
+  const privat = temp();
+  const { nachrichten, deps } = telegramAttrappe();
+  await main(['liste'], deps(privat, um1612(8), gemischt.slice(7)));
+  assert.match(nachrichten[0].text, /nichts Dringendes/);
+  assert.deepEqual(nachrichten[0].knoepfe[0].map(k => k.text), ['Ganze Liste']);
+});
+
+test('„Ganze Liste“ per Knopf und per Wort: zeigt alles, danach gilt die Sammelantwort für alle', async () => {
+  for (const eingang of ['knopf', 'wort']) {
+    const privat = temp();
+    const { nachrichten, deps } = telegramAttrappe();
+    await main(['liste'], deps(privat, um1612(8), gemischt));
+    const update = eingang === 'knopf'
+      ? { update_id: 5, callback_query: { id: 'q5', data: nachrichten[0].knoepfe[0][0].callback_data, message: { message_id: 9, chat: { id: 42 } } } }
+      : { update_id: 5, message: { message_id: 9, date: um1612(9).getTime() / 1000, chat: { id: 42 }, text: 'Liste' } };
+    const gesendet = [];
+    const holen = async url => ({ ok: true, status: 200, json: async () => ({ ok: true, result: url.endsWith('getUpdates') ? [update] : true }) });
+    await auszugAbholen({ privat, iban: 'DE00', holen, senden: async n => { gesendet.push(n); }, telegram: { ok: true, token: 't', chatId: '42' }, jetzt: () => um1612(9), bestell: null, nebentakte: false });
+    const ganz = gesendet.find(n => /9 · Shop|ZUM ABLEGEN/.test(n.text));
+    assert.ok(ganz, eingang);
+    const liste = JSON.parse(fs.readFileSync(listePfad(privat), 'utf8'));
+    assert.equal(leseAntwort('alle ja', liste).antworten.length, 9);
+    assert.equal(offeneAntworten(privat).length, 0, 'Anzeigen entscheidet nichts');
+  }
 });

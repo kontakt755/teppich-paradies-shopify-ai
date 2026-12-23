@@ -48,7 +48,8 @@ const M = globalThis.TPMass;
 const SNIPPETS = ['tp-teppich-qualitaet', 'tp-teppich-max-breite', 'tp-aktion-aktiv', 'tp-rabatt-sichtbar',
   'tp-aktion-laufend', 'tp-aktion-service', 'tp-aktion-service-satz', 'tp-ist-sonderposten',
   'tp-sonderposten-preisbeleg', 'tp-restrolle-freigegeben', 'tp-mass-lieferzeit', 'tp-mass-formen'];
-const engine = new Liquid({ templates: Object.fromEntries(SNIPPETS.map((s) => [s, ohneDoc(`snippets/${s}.liquid`)])) });
+const engine = new Liquid({ templates: { ...Object.fromEntries(SNIPPETS.map((s) => [s, ohneDoc(`snippets/${s}.liquid`)])), 'tp-lieferpause': '' } });
+engine.registerFilter('asset_url', (a) => '/assets/' + a);
 engine.registerFilter('divided_by', (a, b) => Math.floor(Number(a) / Number(b)));
 engine.registerFilter('money', (c) => (Number(c) / 100).toFixed(2).replace('.', ',') + ' €');
 engine.registerFilter('money_without_currency', (c) => (Number(c) / 100).toFixed(2).replace('.', ','));

@@ -183,8 +183,8 @@
   endif
 
   # Feste Service-Seiten (snippets/tp-suche-service-ziele): "Oeffnungszeiten"
-  # fuehrt zur Kontaktseite, "Verlegung" zum Verlegeservice, "Reklamation" zu
-  # Widerruf, Widerrufsbelehrung und Kontakt. Sie stehen oben,
+  # fuehrt zur Kontaktseite, "Verlegung" zum Verlegeservice, "Reklamation" zur
+  # Reklamationsseite, "Widerruf" zu Widerruf und Belehrung. Sie stehen oben,
   # vor Vorschlaegen und Produkten; dieselbe Seite nicht noch einmal unten.
   capture tp_se_fest_handles
     render 'tp-suche-service-ziele', begriff: tp_se_begriff_roh
@@ -225,7 +225,18 @@
     assign tp_se_a_anzahl = 3
   endif
 
-  assign tp_se_gesamt = tp_se_p_anzahl | plus: tp_se_k_anzahl | plus: tp_se_s_anzahl | plus: tp_se_q_anzahl | plus: tp_se_a_anzahl | plus: tp_se_fest_anzahl | plus: tp_se_thema_k.size
+  # Massangabe im Begriff ("160x230"): Chips zu Fertige Teppiche und Teppich nach
+  # Mass (snippets/tp-suche-masse), oben im Vorschlagsblock.
+  capture tp_se_masse
+    render 'tp-suche-masse', begriff: tp_se_begriff_roh, schnell: true
+  endcapture
+  assign tp_se_masse = tp_se_masse | strip
+  assign tp_se_masse_anzahl = 0
+  if tp_se_masse != blank
+    assign tp_se_masse_anzahl = 1
+  endif
+
+  assign tp_se_gesamt = tp_se_masse_anzahl | plus: tp_se_p_anzahl | plus: tp_se_k_anzahl | plus: tp_se_s_anzahl | plus: tp_se_q_anzahl | plus: tp_se_a_anzahl | plus: tp_se_fest_anzahl | plus: tp_se_thema_k.size
 -%}
 
 <div class="tp-se" role="listbox" aria-label="Suchvorschläge" data-tp-begriff="{{ tp_se_begriff_roh | escape }}" data-tp-produkte="{{ tp_se_p_anzahl }}">
@@ -245,8 +256,9 @@
       <p class="tp-se__leer-hilfe">Wir helfen auch persönlich: <a href="tel:+4933015733720">03301 573 37 20</a></p>
     </div>
   {%- else -%}
-    {%- if tp_se_q_anzahl > 0 or tp_se_fest_anzahl > 0 or tp_se_thema_k.size > 0 -%}
+    {%- if tp_se_q_anzahl > 0 or tp_se_fest_anzahl > 0 or tp_se_thema_k.size > 0 or tp_se_masse_anzahl > 0 -%}
       <div class="tp-se__block tp-se__block--vorschlaege" role="group" aria-label="Suchvorschläge">
+        {%- if tp_se_masse_anzahl > 0 -%}{{ tp_se_masse }}{%- endif -%}
         {%- if tp_se_thema_k.size > 0 -%}
           <h3 class="tp-se__h">{% if tp_se_thema_k.size > 1 %}Passende Kategorien{% else %}Passende Kategorie{% endif %}</h3>
           {%- assign tp_se_thema_klasse = 'tp-se__liste tp-se__liste--chips predictive-search-results__list' -%}

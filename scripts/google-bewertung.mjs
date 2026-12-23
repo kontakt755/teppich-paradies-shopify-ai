@@ -16,11 +16,13 @@
  * auf die Theme-Einstellung zurueck (qa/bewertung-guard.mjs haelt das zusammen).
  *
  * ─── Quelle ────────────────────────────────────
- * Die Datenquelle des Bewertungs-Widgets auf unserer Startseite (Elfsight), genau die
- * Abfrage, die das Widget selbst stellt. Sie ist nicht dokumentiert und verlangt die
- * Abfrageform samt Origin, sonst antwortet sie mit 400. Am 03.11.2026 stimmte sie mit
- * Google Maps ueberein (4,9 und 246). Bricht sie weg, bleibt der letzte Wert im Shop
- * stehen und das Control Center meldet es; geschaetzt wird nie.
+ * Unser Bewertungs-Widget von der Startseite (Elfsight). Seine Datenquelle verlangt seit
+ * Dezember 2026 ein Widget-Token und antwortet auf direkte Abrufe mit 400 (#3167). Darum
+ * laedt der Lauf das Widget selbst im Headless-Browser, unter unserer Adresse, aber mit
+ * einer lokal gelieferten Leerseite (kein Shopaufruf, keine Statistik), und liest die
+ * Antwort mit, die es fuer Note und Anzahl bekommt. Das Token holt und nutzt nur das
+ * Widget; dieses Skript kennt und speichert keines. Bricht auch das weg, bleibt der letzte
+ * Wert im Shop stehen und das Control Center meldet es; geschaetzt wird nie.
  *
  * ─── Grenzen ───────────────────────────────────
  * Auffaellige Spruenge (GRENZEN) werden nicht uebernommen, sondern gemeldet: Eine kaputte
@@ -34,11 +36,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveBrowserExecutable } from '../qa/browser-resolver.mjs';
 import { fehlerAus, zugang } from './preisfilter-abgleich.mjs';
 
 export const PLATZ_ID = 'ChIJkTM63bIAqUcRtIIBoboi7Ao';
-export const QUELLE = `https://service-reviews-ultimate.elfsight.com/data/sources?uris%5B%5D=${PLATZ_ID}&summary=true&translate=de`;
-export const HERKUNFT = 'https://www.teppich-paradies.net';
+/** Dasselbe Widget wie in sections/tp-start-bewertungen.liquid. */
+export const WIDGET_ID = 'e64233ac-362d-4d8f-ae26-3ec4cc88789e';
+export const SEITE = 'https://www.teppich-paradies.net/tp-google-bewertung-abruf';
+const SEITE_HTML = `<!doctype html><meta charset="utf-8"><div class="elfsight-app-${WIDGET_ID}"></div><script src="https://static.elfsight.com/platform/platform.js" async></script>`;
+const WARTEN_MS = 60000;
 export const NAMESPACE = 'custom';
 export const KEY = 'google_bewertung';
 export const TYP = 'json';
@@ -146,13 +152,44 @@ function schreibStand(datei, stand) {
   fs.renameSync(tmp, datei);
 }
 
-async function holeQuelle(abruf) {
-  const r = await abruf(QUELLE, {
-    headers: { Origin: HERKUNFT, Accept: 'application/json' },
-    signal: AbortSignal.timeout(30000),
-  });
-  if (!r.ok) throw new Error(`Quelle antwortet mit HTTP ${r.status}`);
-  return r.json();
+/** Der Abruf von Note und Anzahl, den das Widget fuer unser Profil stellt. */
+export function istSummenAbruf(adresse) {
+  try {
+    const u = new URL(adresse);
+    return u.origin === 'https://service-reviews-ultimate.elfsight.com'
+      && u.pathname === '/data/sources' && u.searchParams.getAll('uris[]').includes(PLATZ_ID);
+  } catch {
+    return false;
+  }
+}
+
+async function starteBrowser() {
+  // Erst hier geladen: Tests und --monatlich ohne Arbeit brauchen keinen Browser.
+  const { chromium } = await import('playwright-core');
+  const wahl = resolveBrowserExecutable({ playwrightChromium: chromium });
+  if (!wahl.executablePath) throw new Error(wahl.error);
+  return chromium.launch({ executablePath: wahl.executablePath, headless: true, timeout: WARTEN_MS });
+}
+
+export async function holeQuelle(starte = starteBrowser) {
+  const browser = await starte();
+  try {
+    const page = await browser.newPage();
+    await page.route(SEITE, (r) => r.fulfill({ contentType: 'text/html', body: SEITE_HTML }));
+    const antwort = page.waitForResponse(
+      (r) => r.request().method() === 'GET' && istSummenAbruf(r.url()),
+      { timeout: WARTEN_MS },
+    );
+    antwort.catch(() => {}); // scheitert goto zuerst, darf das Warten nicht unbehandelt enden
+    await page.goto(SEITE, { timeout: WARTEN_MS });
+    const r = await antwort.catch((e) => {
+      throw e.name === 'TimeoutError' ? new Error(`Widget hat in ${WARTEN_MS / 1000} s keine Zahlen geladen`) : e;
+    });
+    if (!r.ok()) throw new Error(`Quelle antwortet mit HTTP ${r.status()}`);
+    return await r.json();
+  } finally {
+    await browser.close();
+  }
 }
 
 /** 0 = in Ordnung, 1 = auffaellig (nichts geschrieben), 2 = Fehler (nichts geaendert oder Gegenprobe falsch). */
@@ -174,7 +211,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   };
 
   try {
-    const neu = leseQuelle(await holeQuelle(deps.fetch || globalThis.fetch));
+    const neu = leseQuelle(await (deps.quelle || holeQuelle)());
     const z = deps.zugang || await zugang(a.zugang);
     const d = await z.frage(ABFRAGE);
     if (!d?.shop?.id) throw new Error('Shop-Abfrage ohne Ergebnis');

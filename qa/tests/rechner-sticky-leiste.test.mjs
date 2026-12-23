@@ -138,9 +138,16 @@ test('Einfass-Konfigurator meldet kein Stueck: Zeile nur mit Farbe, sonst unvera
 // bei Position 0 (auch mit vorbelegtem Mass) nicht ueber "1. Farbe" liegt.
 test('Leiste: eine Regel - Knopf nicht im Bild, unterhalb erst nach dem Scrollen', () => {
   const regel = sticky.match(/#leisteZeigen\(rect\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
-  assert.match(regel, /this\.#targetAddToCartButton\?\.getBoundingClientRect\(\)/);
+  // Messpunkt ist der Kaufknopf; steht beim Teppich nach Mass noch der Hinweisknopf
+  // zum Massfeld an seiner Stelle, zaehlt dieser (2026-12-22).
+  assert.match(regel, /const ziel = this\.#targetAddToCartButton;/);
+  assert.match(regel, /ziel\?\.hidden \? ziel\.closest\('\[data-tp-ek\]\[data-tp-klappweg\]'\)\?\.querySelector\('\[data-cta-hinweis\]'\) : null/);
+  assert.match(regel, /\(hinweis \?\? ziel\)\?\.getBoundingClientRect\(\)/);
   assert.match(regel, /if \(ref\.bottom < 0\) return true;/);
-  assert.match(regel, /if \(ref\.top < vh\) return false;/);
+  // "im Bild" endet an der unteren Kante des freien Bildes (#bildUnten), nicht
+  // mehr blind an der Fensterhoehe (2026-12-22, Cookie-Hinweis unten fest).
+  assert.match(regel, /const unten = this\.#bildUnten\(\);/);
+  assert.match(regel, /if \(ref\.top < unten\) return false;/);
   assert.match(regel, /return window\.scrollY > 120;/);
   // keine Handy-Sonderregel mehr
   assert.doesNotMatch(regel, /matchMedia/);
@@ -148,6 +155,56 @@ test('Leiste: eine Regel - Knopf nicht im Bild, unterhalb erst nach dem Scrollen
   assert.match(sticky, /#leisteNachfuehren\(\) \{/);
   assert.match(sticky, /window\.addEventListener\('scroll', this\.#handleScroll/);
   assert.equal((sticky.match(/this\.#leisteZeigen\(/g) || []).length, 3);
+});
+
+// Seit PR 3350 (22.12.2026) steht der Cookie-Hinweis am Handy fest am unteren
+// Rand, bis der Kunde entschieden hat. Der Kaufknopf konnte darunter liegen und
+// galt trotzdem als "im Bild": weder Knopf noch Leiste waren zu sehen. Jetzt
+// endet das Bild an der Oberkante des Hinweises. Ausgefuehrt werden die echten
+// Ruempfe von #bildUnten und #leisteZeigen.
+test('Leiste: Knopf unter dem Cookie-Hinweis zaehlt nicht als im Bild', () => {
+  const rumpf = (name, param) => sticky.match(new RegExp(`#${name}\\(${param}\\) \\{([\\s\\S]*?)\\n  \\}`))?.[1] ?? '';
+  const bildUntenRumpf = rumpf('bildUnten', '');
+  const zeigenRumpf = rumpf('leisteZeigen', 'rect');
+  assert.ok(bildUntenRumpf && zeigenRumpf, 'Ruempfe nicht gefunden');
+  assert.doesNotMatch(bildUntenRumpf, /matchMedia/);
+  const VH = 800;
+  const pruefe = ({ knopfTop, scrollY = 500, banner = null }) => {
+    const umgebung = {
+      window: { innerHeight: VH, scrollY },
+      document: { getElementById: (id) => (id === 'shopify-pc__banner' && banner ? { getBoundingClientRect: () => banner } : null) },
+    };
+    const mache = (kopf, text) => vm.runInNewContext(`(function (${kopf}) {${text.replaceAll('this.#', 'this._')}})`, umgebung);
+    const self = {
+      _targetAddToCartButton: { hidden: false, getBoundingClientRect: () => ({ top: knopfTop, bottom: knopfTop + 50, height: 50 }) },
+    };
+    self._bildUnten = mache('', bildUntenRumpf).bind(self);
+    return mache('rect', zeigenRumpf).call(self, { top: knopfTop, bottom: knopfTop + 50, height: 50 });
+  };
+  const unten = { top: VH - 135, bottom: VH, height: 135 }; // Hinweis fest unten, Leiste aus
+  const ueberLeiste = { top: VH - 135 - 74, bottom: VH - 74, height: 135 }; // Leiste an: Hinweis steht 74 px hoeher
+
+  // ohne Hinweis wie bisher: Knopf im Fenster = Leiste aus, darunter erst nach dem Scrollen
+  assert.equal(pruefe({ knopfTop: 700 }), false);
+  assert.equal(pruefe({ knopfTop: 900 }), true);
+  assert.equal(pruefe({ knopfTop: 900, scrollY: 0 }), false);
+  assert.equal(pruefe({ knopfTop: -200 }), true);
+  // der Fehler: Knopf liegt im Fenster, aber unter dem Hinweis -> Leiste zeigen
+  assert.equal(pruefe({ knopfTop: 700, banner: unten }), true);
+  // Knopf ueber dem Hinweis: sichtbar, Leiste aus
+  assert.equal(pruefe({ knopfTop: 600, banner: unten }), false);
+  // kein Flackern: mit eingeblendeter Leiste rueckt der Hinweis 74 px hoch, der Knopf bleibt verdeckt
+  assert.equal(pruefe({ knopfTop: 700, banner: ueberLeiste }), true);
+  assert.equal(pruefe({ knopfTop: 600, banner: ueberLeiste }), true);
+  // erst wenn der Knopf ueber dem hochgerueckten Hinweis steht, geht die Leiste weg - und bleibt weg
+  assert.equal(pruefe({ knopfTop: 580, banner: ueberLeiste }), false);
+  assert.equal(pruefe({ knopfTop: 580, banner: unten }), false);
+  // bei Position 0 bleibt die Regel "erst nach dem ersten Scrollen"
+  assert.equal(pruefe({ knopfTop: 700, banner: unten, scrollY: 0 }), false);
+  // Desktop: der Hinweis steht oben und nimmt unten nichts weg
+  assert.equal(pruefe({ knopfTop: 700, banner: { top: 0, bottom: 90, height: 90 } }), false);
+  // ausgeblendeter Hinweis (Menue offen, entschieden) zaehlt nicht
+  assert.equal(pruefe({ knopfTop: 700, banner: { top: 0, bottom: 0, height: 0 } }), false);
 });
 
 // w-376: Der Einfass-Konfigurator verbirgt seinen Knopf ohne gueltige Masse.

@@ -96,6 +96,8 @@
         <p class="price-facet__einheit">
           {%- if collection.handle == 'teppiche-standardgroessen' -%}
             Preis je Teppich bzw. je Dekofell, abhängig von der gewählten Größe.
+          {%- elsif collection.handle == 'bodenleisten' -%}
+            Preis je Leiste.
           {%- else -%}
             Bei Meterware je m², bei Paketware je Paket.
           {%- endif -%}

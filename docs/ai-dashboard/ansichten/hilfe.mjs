@@ -36,7 +36,7 @@ export const HEUTE_BLOECKE = [
   ['Packstation', 'Umschläge packen, was wartet und was zu klären ist; darunter „Kunden nach Produkt fragen“. Muster bestellt die Musterautomatik selbst.'],
   ['Versand & Kunden nachfassen', 'Versandbuchungen, die geprüft werden müssen, versandte Bestellungen ohne Empfangsbeleg und Warnungen zu den Nachfrage-Mails (Fehler im Versand, Postfach-Suche). Der normale Stand der Nachfrage-Mails steht unter „Kunden nach Produkt fragen“.'],
   ['Im Hintergrund', 'Ruhige Zeilen: was die Musterautomatik in 7 Tagen bestellt hat und wie alt die Daten sind, mit „Jetzt aktualisieren“.'],
-  ['Weitere Bereiche', 'Zum Aufklappen: Laden & Anfragen, Aufgaben, Shop & Technik (nur Inhaber) und die bisherige Gesamtübersicht.'],
+  ['Weitere Bereiche', 'Zum Aufklappen: Laden & Anfragen, Aufgaben, Technik (nur Inhaber) und „Alles auf einer Seite“.'],
 ];
 /** Bloecke, die nur erscheinen, wenn es dort etwas gibt (dieselben Namen wie auf der Seite). */
 export const HEUTE_BEI_BEDARF = ['Von uns abschicken', 'Musterautomatik', 'Alte Bestellungen aufräumen', 'Versand & Kunden nachfassen'];
@@ -103,7 +103,10 @@ export function viewHilfe() {
     ${heuteKarte()}
 
     ${hilfeKarte('Der Ladenrechner', `
-      <p>Die Seite <a href="#/laden">Laden</a> zeigt ohne Menü, was im Laden offen ist: links Mails, rechts Rückrufe, Kunden, die sich nicht melden, und eigene Aufgaben. <b>Übernehmen</b> fragt „Wer?“, dann steht dort, wer sich kümmert. Im Browser auf Vollbild stellen.</p>`)}
+      <p>Die Seite <a href="#/laden">Laden</a> zeigt ohne Menü, was im Laden offen ist: links Mails, rechts Rückrufe, Kunden, die sich nicht melden, und eigene Aufgaben. <b>Übernehmen</b> fragt „Wer?“, dann steht dort, wer sich kümmert. Im Browser auf Vollbild stellen.</p>
+      <p>Die <a href="#/post">Ladenpost</a> zeigt das ganze Laden-Postfach mit allen Ordnern und Anhängen. Rechts neben der Mail steht, was der Kunde bestellt hat und was schon passiert ist. </p>
+      <p>Oben rechts zuerst auswählen, wer du bist. Links unter „Was ist zu tun“ steht, wer dran ist: Schreibt ein Kunde, sind wir dran; haben wir geschrieben, steht dort „Warten auf Kunde“, und nach 7 Tagen kommt er unter „Nachfassen“. Mit „Erledigt“ in der Zeile hakst du direkt ab. Bei „Wir sind dran“ stehen Auftragsbestätigungen und Älteres in eigenen Filtern. Rechts trägst du mit einem Klick ein, was passiert ist, zum Beispiel „Angerufen“. „Entwurf von Claude“ füllt nur das Textfeld. Lies ihn durch, ergänze die Stellen in eckigen Klammern und klicke selbst auf „Senden“.</p>
+      <p>Häufige Antworten kannst du mit „Text als Baustein merken“ speichern und später einfügen. Angefangene Mails bleiben an diesem Rechner stehen, bis du sie sendest, verwirfst oder dich abmeldest, höchstens 14 Tage. Wähle „Ich bin“ jeden Tag neu.</p>`)}
 
     ${hilfeKarte('Ein Kunde ruft an', `
       <ol style="margin:0;padding-left:20px;line-height:1.9">

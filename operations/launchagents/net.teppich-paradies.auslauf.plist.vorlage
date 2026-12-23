@@ -17,7 +17,7 @@
   <array>
     <string>/bin/bash</string>
     <string>-lc</string>
-    <string>cd "$HOME/tp-dashboard" &amp;&amp; date &amp;&amp; exec npm run -s auslauf:pruefen</string>
+    <string>cd "$HOME/tp-dashboard" &amp;&amp; date &amp;&amp; exec node operations/scripts/dienst-status.mjs dienst-auslauf -- npm run -s auslauf:pruefen</string>
   </array>
 
   <!-- Montags 4:00 Ortszeit; das Lexikon ist dann vom Sync-Dienst frisch. -->

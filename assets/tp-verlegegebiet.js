@@ -93,9 +93,11 @@
         + ' – auch ab ' + s.schwelle + ' € Warenwert.';
     },
     zoneOffen: 'Was Lieferung und Verlegung kosten, hängt vom Ortsteil ab – mit Ihrer Postleitzahl sagen wir es genau.',
+    zoneOffenPlz: 'Was Lieferung und Verlegung kosten, hängt hier von der genauen Adresse ab – fragen Sie uns kurz an, dann nennen wir Ihnen den Preis.',
     anfragen: 'Individuell anfragen',
     leer: 'Bitte geben Sie eine Postleitzahl oder einen Ort ein.',
     unbekannt: 'Diesen Ort kennen wir nicht. Bitte geben Sie Ihre Postleitzahl ein – oder fragen Sie uns einfach direkt an.',
+    potsdam: 'In Potsdam verlegen wir auf Anfrage, ab 1.000 € Auftragswert. Fragen Sie uns einfach an.',
     fehler: 'Die Prüfung ist gerade nicht möglich. Fragen Sie uns einfach direkt an – wir sagen Ihnen, ob wir zu Ihnen kommen.'
   };
 
@@ -137,12 +139,13 @@
      Liegt die Spanne in zwei Zonen, wird kein Preis genannt, sondern nach der
      PLZ gefragt - "kostenlos" fuer einen Ortsteil, in dem es nicht gilt,
      waere eine falsche Zusage. */
-  function zone(nah, fern, s) {
+  function zone(nah, fern, s, istPlz) {
     if (!s) return '';
     if (fern <= s.basis) return ' ' + TEXTE.zoneNah(s);
     if (nah > s.basis && fern <= s.mitte) return ' ' + TEXTE.zone(s.preisMitte, s);
     if (nah > s.mitte) return ' ' + TEXTE.zone(s.preisFern, s);
-    return ' ' + TEXTE.zoneOffen;
+    // Wer schon eine PLZ eingab, wird nicht noch einmal danach gefragt.
+    return ' ' + (istPlz ? TEXTE.zoneOffenPlz : TEXTE.zoneOffen);
   }
 
   /* Angezeigte Entfernung: aufgerundet, die Zone rechnet mit den genauen
@@ -169,10 +172,18 @@
      heisst: mehrere Orte dieses Namens. Im Gebiet haengt die Zone des
      Rollenware-Service an, wenn die Sektion sie mitgibt. */
   function einordnen(was, spanne, radius, istPlz, stufen, schwelle) {
-    if (spanne[1] <= radius) return { status: 'innen', text: TEXTE.innen(was, entfernung(spanne)) + zone(spanne[0], spanne[1], stufen) };
+    if (spanne[1] <= radius) return { status: 'innen', text: TEXTE.innen(was, entfernung(spanne)) + zone(spanne[0], spanne[1], stufen, istPlz) };
     if (spanne[0] > radius) return { status: 'aussen', text: TEXTE.aussen(was, schwelle) };
     if (spanne[2] === 1) return { status: 'mehrdeutig', text: TEXTE.mehrdeutig(was) };
     return { status: 'rand', text: istPlz ? TEXTE.randPlz(was) : TEXTE.rand(was) };
+  }
+
+  /* Potsdam liegt im 50-km-Kreis, gilt aber nur auf Anfrage ab 1.000 €
+     (snippets/tp-verlege-schritte, tp-service-hauptaktion). Ohne die Ausnahme
+     nannte die Pruefung das uebliche Gebiet und 69 €. */
+  function istPotsdam(wert) {
+    if (/^\d{5}$/.test(wert)) return wert >= '14467' && wert <= '14482';
+    return /^potsdam/.test(wert) && wert !== 'potsdammittelmark';
   }
 
   /* Liefert {status, text} - die Entscheidung steckt hier, nicht in der Ausgabe. */
@@ -183,6 +194,7 @@
     var plz = roh.match(/\b(\d{5})\b/);
     if (plz) {
       var code = plz[1];
+      if (istPotsdam(code)) return { status: 'rand', text: TEXTE.potsdam };
       var spanne = daten.plz[code];
       if (typeof spanne === 'number') spanne = [spanne, spanne];
       if (spanne) return einordnen(code, spanne, radius, true, stufen, schwelle);
@@ -192,6 +204,7 @@
         : { status: 'unbekannt', text: TEXTE.plzUnbekannt(code) };
     }
 
+    if (istPotsdam(normalisieren(roh))) return { status: 'rand', text: TEXTE.potsdam };
     var eintrag = daten.orte[normalisieren(roh)];
     if (!eintrag) return { status: 'unbekannt', text: TEXTE.unbekannt };
     return einordnen(roh.replace(/\s+/g, ' '), eintrag, radius, false, stufen, schwelle);

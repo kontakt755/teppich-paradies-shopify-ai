@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bestellWarnung, fertigpreis } from '../lib/bestellwarnung.mjs';
 import {
+  monatsVorschlaege, musterJeMonat, berlinTag,
   ZIEL_ROHERTRAG, kaufArt, erloes, kostenAusBeleg, gewinnJeKauf, monatsKopf, preisIndex,
   preisKontrolleKaeufe, ekJeVerkaufseinheit, preisKontrolleSortiment, fuerRolle, darfOnlineshop, mindestBrutto, KANTE_REFERENZ,
 } from '../lib/onlineshop-gewinn.mjs';
@@ -288,6 +289,80 @@ test('Sortiment: EK-Aufschlag des Lieferanten zaehlt mit', () => {
   assert.equal(preisKontrolleSortiment({ produkte, ekZeilen: ek, ekAufschlag: { A: 0.25 } }).unterZiel, 1, '7,50 bei 10 netto = 25 %');
 });
 
+// Erfundene Belegsammlung und Annahmen fuer die Vorschlaege (keine echten Saetze).
+const V_BELEGE = { tarife: { stundensatz: 30, minuten_boden: 20, minuten_zubehoer: 10 }, kauefe: { '#V1': { gruppe: 'Vinyl' }, '#V2': { gruppe: 'Zubehoer' } } };
+const V_GEMEIN = { annahmen: { minuten_muster: 12, muster_material_je_stueck: 2, muster_anteil_lieferant_a: 0.5, muster_porto: 3, muster_umschlag: 1 } };
+const V_WERBUNG = { stand: '2099-04-02', je_monat: { '2099-03': 100.456, '2099-04': 50 } };
+const vZeile = (name, monat = '2099-03', rohertrag = 10) => ({ name, monat, rohertrag });
+const vMonat = (extra = {}) => ({ monat: '2099-03', kaeufe: 2, rechenbar: 2, ...extra });
+const vAuf = (id, { datum = '2099-03-10T10:00:00Z', muster = true, extra = {} } = {}) => ({ id, name: `#M${id}`, datum, positionen: [{ lineItemId: `${id}-1`, istMuster: muster }], ...extra });
+const vRoh = (id, { status = 'PAID', quantity = 3, createdAt = '2099-03-10T10:00:00Z', ...rest } = {}) => ({ id, displayFinancialStatus: status, createdAt, lineItems: { nodes: [{ id: `${id}-1`, quantity }] }, ...rest });
+const vorschlag = (args = {}) => monatsVorschlaege({ monate: [vMonat()], zeilen: [vZeile('#V1'), vZeile('#V2')], belege: V_BELEGE, werbung: V_WERBUNG, gemeinkosten: V_GEMEIN, musterMonate: { '2099-03': { bestellungen: 2, stueck: 5 } }, heute: '2099-04-05', ...args })['2099-03'];
+
+test('Vorschlaege: abgeschlossener, voll belegter Monat ergibt Werbung, Arbeit und Muster als Modell', () => {
+  const v = vorschlag();
+  assert.equal(v.werbung.betrag, 100.46);
+  assert.match(v.werbung.text, /Geschätzt.*Stand 2099-04-02/);
+  assert.equal(v.arbeit.betrag, 15, '(20 + 10) Minuten x 30 € / 60');
+  assert.equal(v.arbeit.kaeufe, 2);
+  // 2 x (12/60 x 30 + 3 + 1) + 5 x 0,5 x 2 = 2 x 10 + 5
+  assert.equal(v.muster.betrag, 25);
+  assert.deepEqual([v.muster.bestellungen, v.muster.stueck], [2, 5]);
+});
+
+test('Vorschlaege: nur abgeschlossene Monate, volle Abdeckung und alle Auftragsnummern in der Belegsammlung', () => {
+  assert.match(vorschlag({ heute: '2099-03-31' }).grund, /noch nicht abgeschlossen/, 'am Monatsende selbst noch offen');
+  assert.ok(vorschlag({ heute: '2099-04-01' }).werbung);
+  assert.match(vorschlag({ monate: [vMonat({ rechenbar: 1 })] }).grund, /nicht jeder Warenkauf/i);
+  assert.match(vorschlag({ zeilen: [vZeile('#V1'), vZeile('#V2', '2099-03', null)] }).grund, /nicht jeder Warenkauf/i);
+  assert.match(vorschlag({ zeilen: [vZeile('#V1'), vZeile('#V9')] }).grund, /Auftragsnummer/);
+  assert.match(vorschlag({ belege: null }).grund, /Auftragsnummer/);
+  assert.match(vorschlag({ zeilen: [] }).grund, /nicht jeder Warenkauf/i);
+});
+
+test('Vorschlaege: Unbekanntes bleibt leer, keine Standardwerte', () => {
+  assert.equal(vorschlag({ werbung: { ...V_WERBUNG, stand: '2099-03-30' } }).werbung, undefined, 'Stand vor Monatsende');
+  assert.equal(vorschlag({ werbung: { ...V_WERBUNG, stand: '2099-03-31' } }).werbung.betrag, 100.46, 'Stand genau am Monatsende reicht');
+  assert.ok(vorschlag({ werbung: { ...V_WERBUNG, stand: '2099-03-30' } }).arbeit, 'andere Felder bleiben');
+  assert.equal(vorschlag({ werbung: { stand: '2099-04-02', je_monat: {} } }).werbung, undefined, 'Monat fehlt in der Datei');
+  assert.equal(vorschlag({ werbung: { stand: 'gestern', je_monat: { '2099-03': 5 } } }).werbung, undefined);
+  assert.equal(vorschlag({ werbung: { stand: '2099-04-02', je_monat: { '2099-03': -5 } } }).werbung, undefined);
+  assert.equal(vorschlag({ werbung: null }).werbung, undefined);
+  assert.equal(vorschlag({ belege: { ...V_BELEGE, tarife: { ...V_BELEGE.tarife, stundensatz: undefined } } }).arbeit, undefined);
+  assert.equal(vorschlag({ belege: { ...V_BELEGE, tarife: { ...V_BELEGE.tarife, minuten_zubehoer: undefined } } }).arbeit, undefined, 'fehlende Minuten fuer eine Gruppe');
+  assert.equal(vorschlag({ gemeinkosten: { annahmen: { ...V_GEMEIN.annahmen, muster_porto: undefined } } }).muster, undefined);
+  assert.equal(vorschlag({ gemeinkosten: { annahmen: { ...V_GEMEIN.annahmen, muster_anteil_lieferant_a: 1.5 } } }).muster, undefined);
+  assert.equal(vorschlag({ gemeinkosten: null }).muster, undefined);
+  assert.equal(vorschlag({ musterMonate: {} }).muster, undefined);
+  assert.equal(berlinTag(null), null);
+  assert.equal(vorschlag({ musterMonate: { '2099-03': { bestellungen: 0, stueck: 0 } } }).muster.betrag, 0);
+});
+
+test('Muster je Monat: nur reine, bezahlte, stornofreie Nicht-Test-Musterbestellungen, Kalendermonat Berlin', () => {
+  const auftraege = [
+    vAuf('1'), vAuf('2'), vAuf('3'), vAuf('4'), vAuf('5'), vAuf('6'), vAuf('7'), vAuf('8', { muster: false }),
+    vAuf('9', { datum: '2099-03-31T23:30:00Z' }), vAuf('10', { extra: { positionen: [{ lineItemId: '10-1', istMuster: true }, { lineItemId: '10-2', istMuster: false }] } }),
+  ];
+  const roh = new Map([
+    ['1', vRoh('1', { quantity: 3 })],
+    ['2', vRoh('2', { quantity: 2 })],
+    ['3', vRoh('3', { status: 'PENDING' })],
+    ['4', vRoh('4', { cancelledAt: '2099-03-11T00:00:00Z' })],
+    ['5', vRoh('5', { test: true })],
+    ['6', vRoh('6', { quantity: 0 })],
+    ['8', vRoh('8')],
+    ['9', vRoh('9', { quantity: 1, createdAt: '2099-03-31T23:30:00Z' })],
+    ['10', { ...vRoh('10'), lineItems: { nodes: [{ id: '10-1', quantity: 1 }, { id: '10-2', quantity: 1 }] } }],
+  ]);
+  auftraege[4] = { ...auftraege[4], testbestellung: true };
+  assert.equal(musterJeMonat(auftraege, roh)['2099-03'], undefined, 'Lücken verhindern zu niedrige Musterkosten');
+  const je = musterJeMonat(auftraege.filter(a => !['6','7'].includes(a.id)), roh);
+  assert.deepEqual(je['2099-03'], { bestellungen: 2, stueck: 5 }, 'nur 1 und 2; 3 unbezahlt, 4 storniert, 5 Test, 6 ohne Menge, 7 ohne Rohdaten, 8 Ware, 10 gemischt');
+  assert.deepEqual(je['2099-04'], { bestellungen: 1, stueck: 1 }, '31.03. 23:30 UTC ist in Berlin der 01.04.');
+  assert.equal(berlinTag('2099-06-30T22:30:00Z'), '2099-07-01');
+  assert.equal(berlinTag('kein Datum'), null);
+});
+
 test('Rechte: Mitarbeiter und lesen bekommen keine Betraege, Inhaber und Notzugang alles', () => {
   assert.deepEqual([null, { rolle: 'inhaber' }, { rolle: 'mitarbeiter' }, { rolle: 'lesen' }, {}].map(darfOnlineshop), [true, true, false, false, false]);
   const antwort = { verfuegbar: true, kaeufe: [{ netto: 100, rohertrag: 30 }] };
@@ -298,4 +373,15 @@ test('Rechte: Mitarbeiter und lesen bekommen keine Betraege, Inhaber und Notzuga
     assert.equal(JSON.stringify(r).match(/\d/), null, `${rolle}: keine Zahl in der Antwort`);
     assert.equal(r.nurInhaber, true);
   }
+});
+
+test('Fehlender Wareneinkauf ist keine Null, geschätzte Nebenkosten bleiben erkennbar', () => {
+  const versand = { art: 'versand', klasse: 'G', betrag: 5 };
+  const ware = { art: 'ware', klasse: 'R', betrag: 0 };
+  const rechne = kosten => gewinnJeKauf({ auftrag: auftrag([pos('l1')]), roh: roh(),
+    warnungFuer: () => null, beleg: { klasse: 'R', kosten }, gebuehr: 1 });
+  for (const kosten of [[], [versand]]) assert.equal(rechne(kosten).rohertrag, null);
+  assert.equal(rechne([ware]).rohertrag, 99);
+  assert.equal(rechne([ware, versand]).kostenGeschaetzt, true);
+  assert.equal(rechne([ware, { ...versand, klasse: 'R' }]).kostenGeschaetzt, false);
 });

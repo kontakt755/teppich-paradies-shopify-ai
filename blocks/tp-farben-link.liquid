@@ -1,0 +1,84 @@
+{% doc %}
+  Link "Alle N Farben ansehen" direkt unter dem Preis, nur am Telefon und nur
+  bei Teppichboden mit mehreren Farben. Dort stehen Titel und Preis ueber dem
+  Produktbild, die Farbwahl erst darunter.
+  Oeffnet das vorhandene Auswahlfenster (snippets/tp-farbauswahl); den Klick
+  bedient assets/tp-farbauswahl.js. Ohne JavaScript springt der Link zur
+  Farbwahl (id in blocks/color-swatch-picker).
+{% enddoc %}
+{%- liquid
+  assign tp_fl_produkt = closest.product
+  assign tp_fl_typ = tp_fl_produkt.type | downcase
+  assign tp_fl_anzahl = 0
+  if tp_fl_typ contains 'teppichboden'
+    # Gleiche Erkennung der Farboption wie in blocks/color-swatch-picker
+    for option in tp_fl_produkt.options_with_values
+      assign tp_fl_name = option.name | downcase
+      if tp_fl_name == 'farbe' or tp_fl_name == 'color' or tp_fl_name == 'dekor'
+        assign tp_fl_anzahl = option.values.size
+        break
+      endif
+    endfor
+  endif
+-%}
+{%- if tp_fl_anzahl > 1 -%}
+  <a class="tp-farben-link" href="#tp-farbwahl" aria-haspopup="dialog" data-tp-farben-link {{ block.shopify_attributes }}>
+    <span>Alle {{ tp_fl_anzahl }} Farben ansehen</span>
+    <span class="tp-farben-link__pfeil" aria-hidden="true"></span>
+  </a>
+{%- endif -%}
+
+{% stylesheet %}
+  .tp-farben-link {
+    display: none;
+  }
+
+  @media screen and (max-width: 749px) {
+    .tp-farben-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 44px;
+      padding: 8px 16px;
+      border: 1px solid currentColor;
+      border-radius: var(--tp-r-knopf, 6px);
+      color: var(--tp-ink, var(--color-foreground));
+      font-size: var(--tp-fs-md);
+      font-weight: 600;
+      line-height: 1.25;
+      text-decoration: none;
+    }
+
+    .tp-farben-link:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
+    }
+
+    .tp-farben-link__pfeil {
+      flex: 0 0 auto;
+      width: 8px;
+      height: 8px;
+      border-right: 2px solid currentColor;
+      border-bottom: 2px solid currentColor;
+      transform: rotate(-45deg);
+    }
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "TP Farben-Link (Handy)",
+  "tag": null,
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "Zeigt am Telefon die Anzahl der Farben und öffnet das Farbfenster. Nur bei Teppichboden mit mehreren Farben."
+    }
+  ],
+  "presets": [
+    {
+      "name": "TP Farben-Link (Handy)"
+    }
+  ]
+}
+{% endschema %}

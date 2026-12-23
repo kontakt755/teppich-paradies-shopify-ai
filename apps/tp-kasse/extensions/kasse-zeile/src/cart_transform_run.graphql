@@ -1,0 +1,23 @@
+query CartTransformRunInput {
+  cart {
+    lines {
+      id
+      quantity
+      gruppe: attribute(key: "_Gruppe") { value }
+      zuTeppich: attribute(key: "Zu Teppich") { value }
+      masse: attribute(key: "Maße") { value }
+      einfassung: attribute(key: "Einfassung") { value }
+      form: attribute(key: "Form") { value }
+      merchandise {
+        __typename
+        ... on ProductVariant {
+          id
+          product {
+            title
+            istMass: hasAnyTag(tags: ["teppich-nach-mass"])
+          }
+        }
+      }
+    }
+  }
+}

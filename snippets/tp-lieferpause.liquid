@@ -1,0 +1,43 @@
+{%- doc -%}
+  Betriebspause der Lieferanten (Inhaber 15.12.2026: letzter Liefertag 23.12.,
+  ab 04.01.2027 wieder). Gibt die Pause als Fenster aus und gilt fuer alle
+  Ware ausser Sonderposten aus eigenem Bestand (Tag sonderposten).
+
+  Das Fenster steht in den Theme-Einstellungen (tp_lieferpause_von,
+  tp_lieferpause_bis, JJJJ-MM-TT, beide Tage inklusive). Leer oder
+  abgelaufen = keine Ausgabe, die Pause faellt von selbst heraus.
+
+  @param {object} product - Produkt (Tag sonderposten schliesst aus)
+  @param {string} ausgabe - 'attr': data-Attribute fuer assets/tp-lieferdatum.js
+    (Datumsrechnung zaehlt die Pause nicht mit); 'hinweis': ein allgemeiner Satz
+    fuer Kunden; 'kurz': derselbe Hinweis als ein Punkt unter dem Kaufknopf
+{%- enddoc -%}
+{%- liquid
+  assign tp_lp_von = settings.tp_lieferpause_von | strip
+  assign tp_lp_bis = settings.tp_lieferpause_bis | strip
+  assign tp_lp_aktiv = false
+  if tp_lp_von != blank and tp_lp_bis != blank
+    unless product.tags contains 'sonderposten'
+      assign tp_lp_ende = tp_lp_bis | date: '%s' | plus: 86400
+      assign tp_lp_jetzt = 'now' | date: '%s' | plus: 0
+      if tp_lp_ende > tp_lp_jetzt
+        assign tp_lp_aktiv = true
+      endif
+    endunless
+  endif
+-%}
+{%- if tp_lp_aktiv -%}
+  {%- if ausgabe == 'attr' %} data-pause-von="{{ tp_lp_von | escape }}" data-pause-bis="{{ tp_lp_bis | escape }}"{% elsif ausgabe == 'kurz' -%}
+    <p class="tp-lieferpunkt">Weihnachtspause {{ tp_lp_von | date: '%-d.%-m.' }} – {{ tp_lp_bis | date: '%-d.%-m.' }}: keine Auslieferung</p>
+  {%- elsif ausgabe == 'hinweis' -%}
+    <p class="tp-lieferpause" role="note">Weihnachtspause: Vom {{ tp_lp_von | date: '%-d.%-m.' }} bis {{ tp_lp_bis | date: '%-d.%-m.' }} liefern unsere Hersteller nicht aus, Lieferungen verzögern sich entsprechend.{% if tp_lp_jetzt < 1798675200 %} Unser Fachgeschäft in Oranienburg ist von Montag, 28.12., bis Mittwoch, 30.12., normal geöffnet.{% endif %}</p>
+  {%- endif -%}
+{%- endif -%}
+
+{% stylesheet %}
+  .tp-lieferpause {
+    margin: 0.25rem 0 0;
+    font-size: var(--tp-fs-sm);
+    font-weight: 400;
+  }
+{% endstylesheet %}

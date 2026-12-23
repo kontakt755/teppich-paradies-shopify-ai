@@ -27,6 +27,7 @@
             "thumbnail_width": 72,
             "thumbnail_radius": 6,
             "aspect_ratio": "1",
+            "aspect_ratio_mobile": "5 / 4",
             "constrain_to_viewport": true,
             "media_fit": "contain",
             "media_radius": 8,
@@ -200,7 +201,8 @@
               "type": "color-swatch-picker",
               "name": "Farb-Swatches",
               "settings": {
-                "darstellung": "kreise"
+                "darstellung": "kreise",
+                "schritt_eins": true
               },
               "blocks": {}
             },
@@ -298,7 +300,7 @@
               "type": "tp-einfass-konfigurator",
               "name": "TP Einfass-Konfigurator",
               "settings": {
-                "whatsapp": "491792612211",
+                "whatsapp": "4917657931322",
                 "pauschale_produkt": "wunschmass-pauschale"
               },
               "blocks": {}

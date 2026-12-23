@@ -19,4 +19,8 @@
   @media (max-width: 639px) {
     .tp-bw-suche__label { font-size: var(--tp-fs-lg); }
     .tp-bw-suche__knopf { padding: 13px 14px; }
+    /* Der Platzhalter war bei 390 px abgeschnitten (Issue 3027). Nur er wird
+       kleiner; die Eingabe bleibt bei 16 px, sonst zoomt iOS ins Feld. */
+    .tp-bw-suche__input { padding-inline: 12px; text-overflow: ellipsis; }
+    .tp-bw-suche__input::placeholder { font-size: var(--tp-fs-sm); }
   }

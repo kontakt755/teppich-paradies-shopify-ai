@@ -51,7 +51,8 @@ const INHALT_WEGE = {
 const BEITRAG_WEGE = {
   FREIGABE: ['GEPLANT', 'VERWORFEN'],
   GEPLANT: ['IN_ARBEIT', 'FREIGABE', 'VERWORFEN', 'FEHLER'],
-  IN_ARBEIT: ['VEROEFFENTLICHT', 'GEPLANT', 'FREIGABE', 'FEHLER'],
+  // Kein Weg zurueck in die Freigabe: den Beitrag haelt der Publisher (siehe IN_ARBEIT oben).
+  IN_ARBEIT: ['VEROEFFENTLICHT', 'GEPLANT', 'FEHLER'],
   FEHLER: ['GEPLANT', 'FREIGABE', 'VERWORFEN'],
   VEROEFFENTLICHT: ['ARCHIV'],
   ARCHIV: [],
@@ -94,6 +95,7 @@ export const TYPEN = Object.freeze({
   raumidee: { label: 'Raumidee', gruppe: 'produkt' },
   produkt_reel: { label: 'Produkt-Reel', gruppe: 'produkt' },
   angebot: { label: 'Angebot', gruppe: 'angebot' },
+  raumpreis: { label: 'Raumpreis', gruppe: 'angebot' },
   tipp: { label: 'Tipp / Bodenwissen', gruppe: 'wissen' },
   laden: { label: 'Laden & Team', gruppe: 'betrieb' },
 });

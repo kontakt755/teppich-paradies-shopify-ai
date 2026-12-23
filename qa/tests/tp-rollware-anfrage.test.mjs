@@ -36,7 +36,7 @@ test('Echter Klickzweig verlaesst Anfrage vor Warenkorbaufbau und nimmt Produkt 
   const end = source.indexOf('\n    var area = (w * len) / 10000;', start);
   let callback;
   let url;
-  const c = vm.createContext({ URL, cta: { disabled: false, addEventListener: (_event, fn) => { callback = fn; } }, inFlight: false,
+  const c = vm.createContext({ URL, serviceFor: (v) => ({ wunschmass: !v || v.wunschmass !== false }), findVariant: () => c.target, root: { querySelectorAll: () => [] }, cta: { disabled: false, addEventListener: (_event, fn) => { callback = fn; } }, inFlight: false,
     fehlendesFeld: () => null, selectedWidth: () => 200, laengeAngehoben: () => null, getEffectiveLengthCm: () => 300, artMode: () => 'raum',
     target: { id: null, quote_only: true, available: true, price: 5700 }, raumMoeglich: () => true,
     clearInvalid: () => {}, data: { product_title: 'Yasmin Anthrazit', product_handle: 'yasmin-anthrazit' },

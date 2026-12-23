@@ -1,0 +1,108 @@
+{% comment %}
+  Erklaertext und FAQ unter dem Musterkonfigurator (/pages/muster), w-654:
+  Die Seite bestand nur aus dem Konfigurator - Suchmaschinen und KI-Antworten
+  fanden keinen Satz, der "Muster kostenlos bestellen" beantwortet. Der
+  Konfigurator bleibt oben, die Erklaerung steht dahinter.
+
+  Nur belegte Angaben: Anzahl und Vinyl-Grenze aus
+  assets/tp-sample-checkout-core.js, Versandzeiten aus musterLieferzeit()
+  (gemessen 09.11.2026), Groesse und Herstellerversand aus
+  sections/tp-sample-checkout. Aendert sich dort etwas, hier nachziehen.
+
+  FAQ-Markup kommt aus genau den sichtbaren Bloecken; page.muster hat sonst
+  keinen FAQPage-Knoten (snippets/tp-seiten-faq-structured-data greift nur bei
+  der Standardvorlage).
+{% endcomment %}
+
+{{ 'tp-teppichboden-kampagne.css' | asset_url | stylesheet_tag }}
+
+<div class="tp-muster-info">
+  {%- if section.settings.heading != blank -%}
+    <h2 class="tp-muster-info__titel">{{ section.settings.heading | escape }}</h2>
+  {%- endif -%}
+  {%- if section.settings.kurzantwort != blank -%}
+    <div class="tp-muster-info__kurz rte">{{ section.settings.kurzantwort }}</div>
+  {%- endif -%}
+  {%- if section.settings.text != blank -%}
+    <div class="tp-muster-info__text rte">{{ section.settings.text }}</div>
+  {%- endif -%}
+
+  {%- if section.blocks.size > 0 -%}
+    <div class="tp-tbk-faq tp-muster-info__faq" aria-labelledby="tp-muster-info-faq-{{ section.id }}">
+      <h2 id="tp-muster-info-faq-{{ section.id }}">{{ section.settings.faq_heading | default: 'Häufige Fragen zu Mustern' | escape }}</h2>
+      {%- for block in section.blocks -%}
+        <details class="tp-tbk-faq__item" {{ block.shopify_attributes }}>
+          <summary>{{ block.settings.question | escape }}</summary>
+          <div class="tp-tbk-faq__answer rte">{{ block.settings.answer }}</div>
+        </details>
+      {%- endfor -%}
+    </div>
+  {%- endif -%}
+</div>
+
+{% render 'tp-faq-structured-data', bloecke: section.blocks, frage_key: 'question', antwort_key: 'answer' %}
+
+{% stylesheet %}
+  .tp-muster-info {
+    width: min(100% - 32px, 920px);
+    margin: 8px auto 48px;
+  }
+  .tp-muster-info__titel {
+    margin: 0 0 12px;
+    font-size: var(--tp-fs-xl);
+    font-weight: 700;
+  }
+  .tp-muster-info__kurz {
+    font-size: var(--tp-fs-md);
+    font-weight: 500;
+    line-height: 1.5;
+  }
+  .tp-muster-info__text {
+    margin-top: 16px;
+    font-size: var(--tp-fs-md);
+    line-height: 1.55;
+  }
+  .tp-muster-info__text h3 {
+    margin: 24px 0 8px;
+    font-size: var(--tp-fs-lg);
+    font-weight: 600;
+  }
+  .tp-muster-info__text ol,
+  .tp-muster-info__text ul {
+    margin: 0 0 12px;
+    padding-left: 1.25em;
+  }
+  .tp-muster-info__text li {
+    margin-bottom: 6px;
+  }
+  .tp-muster-info__faq {
+    max-width: none;
+    margin: 32px 0 0;
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "TP Muster-Erklärung",
+  "tag": "section",
+  "class": "tp-muster-info-section",
+  "settings": [
+    { "type": "text", "id": "heading", "label": "Überschrift", "default": "Teppichboden-Muster kostenlos bestellen" },
+    { "type": "richtext", "id": "kurzantwort", "label": "Kurzantwort" },
+    { "type": "richtext", "id": "text", "label": "Ablauf und Einzelheiten" },
+    { "type": "text", "id": "faq_heading", "label": "Überschrift der Fragen", "default": "Häufige Fragen zu Mustern" }
+  ],
+  "blocks": [
+    {
+      "type": "frage",
+      "name": "Frage",
+      "settings": [
+        { "type": "text", "id": "question", "label": "Frage" },
+        { "type": "richtext", "id": "answer", "label": "Antwort" }
+      ]
+    }
+  ],
+  "max_blocks": 8,
+  "presets": [{ "name": "TP Muster-Erklärung" }]
+}
+{% endschema %}

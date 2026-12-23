@@ -36,6 +36,7 @@ import { promisify } from 'node:util';
 import { createApi, ApiError } from './dashboard-api.mjs';
 import { leseVersandtarife } from '../operations/lib/versandtarife.mjs';
 import { createLadenZahlen } from './laden-zahlen.mjs';
+import { createLadenpost } from './ladenpost-api.mjs';
 import { gedaechtnisOrdner } from '../operations/lib/betriebszustand.mjs';
 import {
   createAuth, loadConfiguredPassword, parseCookies, sessionCookieHeader,
@@ -47,6 +48,7 @@ import { anmeldeGeraet, setzeAbmeldeStand } from '../operations/lib/anmeldeschut
 import { logFehler, pfadOhneAbfrage } from './dashboard-log.mjs';
 import { beimEndeLoeschen } from './dashboard-datenkopie.mjs';
 import { dienstversion } from './dashboard-version.mjs';
+import { createTaktReihe } from './dashboard-takt.mjs';
 import { darfOnlineshop } from '../operations/lib/onlineshop-gewinn.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -144,7 +146,7 @@ export function ersetzeShopifyZugang(fabrik) { shopifyZugangErsatz = fabrik; }
 export const api = createApi({
   root: REPO_ROOT,
   rebuild,
-  sitzungenVerwerfen: (kuerzel) => auth.sitzungenVerwerfen(kuerzel),
+  sitzungenVerwerfen: (kuerzel, opt) => auth.sitzungenVerwerfen(kuerzel, opt),
   shopifyZugang: () => (shopifyZugangErsatz ? shopifyZugangErsatz() : null),
   // Systemzustand: warnt, wenn der Gedaechtnis-Vault dieses Macs nicht hochgeladen wird.
   gedaechtnisDir: gedaechtnisOrdner(),
@@ -153,6 +155,8 @@ export const api = createApi({
 // Kachel „Laden" auf „Heute": Zahlen aus der Auftrags-App, serverseitig abgerufen
 // (URL und Schluessel aus .env.local des Dienstes, nie im Browser) - scripts/laden-zahlen.mjs.
 const ladenZahlen = createLadenZahlen({ root: REPO_ROOT });
+// Ladenpost (#/post): Laden-Postfach lesen und beantworten, verbunden mit der Kundenakte.
+const ladenpost = createLadenpost({ api, dir: privatDir });
 
 /**
  * Kopfzeilen fuer jede Antwort. Das Control Center zeigt Kundendaten und hat
@@ -365,7 +369,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
   // Bestelltabelle, Lexikon samt Mengenhilfe und die neuen Datenarten
   // (Kunden, Angebote, Warenkoerbe, Bestand, Erfuellung) - fehlt einer,
   // antwortet der Server 404.
-  const m = pathname.match(/^\/api\/(?:(capabilities|version|sync|activity|agent-runs|benutzer|protokoll|prozesse\/links|einkauf\/kettelversand|einkauf\/versand-vorbereitung|einkauf\/versandtarife|einkauf\/bestellungen|einkauf\/produktstatus|einkauf\/klaerung|einkauf\/auftragsstatus|einkauf\/shopify-abgleich|einkauf\/kennzahlen|onlineshop\/gewinn|einkauf\/lieferanten|einkauf\/lieferant|einkauf\/bestellmail|einkauf\/musterlager|einkauf\/musterlager-farben|einkauf\/reste-abgleich|einkauf\/mustersperre|einkauf\/belege|lexikon\/liste|lexikon\/druckliste|lexikon\/etiketten-status|lexikon\/produkt|lexikon\/mengenhilfe|kunden\/suche|kunden\/detail|kunden\/rueckrufe|kunden\/muster-anrufe|kunden\/serviceanfragen|kunden\/liste|angebote\/liste|angebote\/lexware|warenkoerbe\/liste|bestand\/liste|erfuellung\/liste|shopwache\/status|verbrauch\/claude|dolmetscher\/stand|aktualisierung|aktualisierung\/status|aktualisierung\/start|kunden\/bestellungen|kunden\/musteretiketten|kunden\/ratgeber-druck|kunden\/ratgeber-vorlage|kunden\/muster-begleitblatt-druck|kunden\/muster-begleitblatt|kunden\/muster-packen|kunden\/musterwirkung|kunden\/muster-texte|kunden\/nachfassen-abmelden|kunden\/nachfassen-senden|kunden\/liefertermin-senden|kunden\/bestellung-fertig|kunden\/bestellung-abhaken|kunden\/lieferzeit-anfrage|kunden\/faelle|kunden\/fall-marke|org\/liste|org\/zu-kunde|org\/eintrag|org\/kennzahlen|org\/export|fotos\/neu|fotos\/liste|fotos\/produkt|team\/liste|team\/aendern|sitzungen\/abmelden|social\/zugaenge|social\/link-neu|social\/sperren|mein-passwort|org\/analyse|org\/neu|org\/aendern|org\/kommentar|org\/pruefen|org\/liste-einfuegen|org\/anhang|org\/anhang-lesen|akquise\/liste|akquise\/aendern|akquise\/referenz|hausverwaltungen\/liste|hausverwaltungen\/speichern|ausschreibungen\/liste|einkauf\/kundentermin|einkauf\/liefertermin-absprache|sonderposten\/liste|sonderposten\/verkauft|sonderposten\/bestand|bildrechte\/liste|laden\/zahlen|laden\/uebersicht|laden\/zustaendig|laden\/aufgabe-erledigt|laden\/aufgabe|laden\/telefonisch|heute\/rotstand|fehler\/melden|fehler\/liste|werkbank\/fragen|werkbank\/antworten|freigaben\/liste|freigaben\/abhaken|freigaben\/uebernehmen|fehler\/bild|etiketten\/mac-druck)|tasks\/(\d+)\/(activity|transition|assign|comment))$/);
+  const m = pathname.match(/^\/api\/(?:(capabilities|version|sync|activity|agent-runs|benutzer|protokoll|prozesse\/links|einkauf\/kettelversand|einkauf\/versand-vorbereitung|einkauf\/versandtarife|einkauf\/bestellungen|einkauf\/produktstatus|einkauf\/klaerung|einkauf\/auftragsstatus|einkauf\/bestell-warten|einkauf\/shopify-abgleich|einkauf\/kennzahlen|onlineshop\/gewinn|einkauf\/lieferanten|einkauf\/lieferant|einkauf\/bestellmail|einkauf\/musterlager|einkauf\/musterlager-farben|einkauf\/reste-abgleich|einkauf\/mustersperre|einkauf\/belege|lexikon\/liste|lexikon\/druckliste|lexikon\/etiketten-status|lexikon\/produkt|lexikon\/mengenhilfe|kunden\/suche|kunden\/detail|kunden\/rueckrufe|kunden\/muster-anrufe|kunden\/serviceanfragen|kunden\/liste|angebote\/liste|angebote\/lexware|warenkoerbe\/liste|bestand\/liste|erfuellung\/liste|shopwache\/status|verbrauch\/claude|dolmetscher\/stand|dolmetscher\/verlauf|dolmetscher\/senden|aktualisierung|aktualisierung\/status|aktualisierung\/start|kunden\/bestellungen|kunden\/musteretiketten|kunden\/ratgeber-druck|kunden\/ratgeber-vorlage|kunden\/muster-begleitblatt-druck|kunden\/muster-begleitblatt|kunden\/muster-packen|kunden\/musterwirkung|kunden\/muster-texte|kunden\/nachfassen-abmelden|kunden\/nachfassen-senden|kunden\/liefertermin-senden|kunden\/bestellung-fertig|kunden\/bestellung-abhaken|kunden\/lieferzeit-anfrage|kunden\/faelle|kunden\/fall-marke|org\/liste|org\/zu-kunde|org\/eintrag|org\/kennzahlen|org\/export|fotos\/neu|fotos\/liste|fotos\/produkt|team\/liste|team\/aendern|sitzungen\/abmelden|social\/zugaenge|social\/link-neu|social\/sperren|mein-passwort|org\/analyse|org\/neu|org\/aendern|org\/kommentar|org\/pruefen|org\/liste-einfuegen|org\/anhang|org\/anhang-lesen|akquise\/liste|akquise\/aendern|akquise\/referenz|hausverwaltungen\/liste|hausverwaltungen\/speichern|ausschreibungen\/liste|einkauf\/kundentermin|einkauf\/liefertermin-absprache|sonderposten\/liste|sonderposten\/verkauft|sonderposten\/bestand|bildrechte\/liste|laden\/zahlen|laden\/post-ordner|laden\/post-liste|laden\/post-mail|laden\/post-anhang|laden\/post-kunde|laden\/post-vorgaenge|laden\/post-vorgang|laden\/post-senden|laden\/post-verschieben|laden\/post-gelesen|laden\/post-entwurf|laden\/post-baustein|laden\/uebersicht|laden\/zustaendig|laden\/aufgabe-erledigt|laden\/aufgabe|laden\/telefonisch|heute\/rotstand|fehler\/melden|fehler\/liste|werkbank\/fragen|werkbank\/antworten|freigaben\/liste|freigaben\/abhaken|freigaben\/uebernehmen|fehler\/bild|etiketten\/mac-druck)|tasks\/(\d+)\/(activity|transition|assign|comment))$/);
   if (!m) { apiFehler(req, res, pathname, 404, { error: 'Unbekannter API-Pfad' }); return; }
   const [, simple, number, taskOp] = m;
   // Host-Pruefung fuer JEDEN Aufruf, nicht nur fuer schreibende: sonst kann
@@ -375,7 +379,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     apiFehler(req, res, pathname, 403, { error: 'Dafür fehlt dir die Berechtigung – das macht der Inhaber.' });
     return;
   }
-  const write = (simple === 'kunden/musteretiketten' && req.method === 'POST') || (simple === 'kunden/muster-packen' && req.method === 'POST') || (simple === 'lexikon/druckliste' && req.method === 'POST') || (simple === 'prozesse/links' && req.method === 'POST') || simple === 'sync' || simple === 'aktualisierung/start' || (simple === 'einkauf/auftragsstatus' && req.method === 'POST') || (simple === 'einkauf/musterlager' && req.method === 'POST') || (simple === 'einkauf/mustersperre' && req.method === 'POST') || (simple === 'einkauf/belege' && req.method === 'POST') || (simple === 'kunden/rueckrufe' && req.method === 'POST') || (simple === 'angebote/lexware' && req.method === 'POST') || (simple === 'kunden/muster-anrufe' && req.method === 'POST') || (simple === 'kunden/serviceanfragen' && req.method === 'POST') || simple === 'kunden/bestellung-fertig' || simple === 'kunden/bestellung-abhaken' || simple === 'kunden/lieferzeit-anfrage' || simple === 'kunden/nachfassen-abmelden' || simple === 'kunden/nachfassen-senden' || simple === 'kunden/liefertermin-senden' || simple === 'kunden/fall-marke' || ['org/neu', 'org/aendern', 'org/kommentar', 'org/pruefen', 'org/analyse', 'org/liste-einfuegen', 'org/anhang', 'fotos/neu', 'social/link-neu', 'social/sperren', 'sonderposten/verkauft', 'sonderposten/bestand', 'akquise/aendern', 'akquise/referenz', 'hausverwaltungen/speichern', 'einkauf/kundentermin', 'einkauf/liefertermin-absprache', 'fehler/melden', 'werkbank/antworten', 'freigaben/abhaken', 'freigaben/uebernehmen', 'sitzungen/abmelden', 'etiketten/mac-druck', 'kunden/muster-begleitblatt-druck', 'laden/zustaendig', 'laden/aufgabe', 'laden/aufgabe-erledigt', 'laden/telefonisch', 'heute/rotstand'].includes(simple) || ['transition', 'assign', 'comment'].includes(taskOp);
+  const write = (simple === 'kunden/musteretiketten' && req.method === 'POST') || (simple === 'kunden/muster-packen' && req.method === 'POST') || (simple === 'lexikon/druckliste' && req.method === 'POST') || (simple === 'prozesse/links' && req.method === 'POST') || simple === 'sync' || simple === 'aktualisierung/start' || (simple === 'einkauf/auftragsstatus' && req.method === 'POST') || (simple === 'einkauf/bestell-warten' && req.method === 'POST') || (simple === 'einkauf/musterlager' && req.method === 'POST') || (simple === 'einkauf/mustersperre' && req.method === 'POST') || (simple === 'einkauf/belege' && req.method === 'POST') || (simple === 'kunden/rueckrufe' && req.method === 'POST') || (simple === 'angebote/lexware' && req.method === 'POST') || (simple === 'kunden/muster-anrufe' && req.method === 'POST') || (simple === 'kunden/serviceanfragen' && req.method === 'POST') || simple === 'kunden/bestellung-fertig' || simple === 'kunden/bestellung-abhaken' || simple === 'kunden/lieferzeit-anfrage' || simple === 'kunden/nachfassen-abmelden' || simple === 'kunden/nachfassen-senden' || simple === 'kunden/liefertermin-senden' || simple === 'kunden/fall-marke' || ['org/neu', 'org/aendern', 'org/kommentar', 'org/pruefen', 'org/analyse', 'org/liste-einfuegen', 'org/anhang', 'fotos/neu', 'social/link-neu', 'social/sperren', 'sonderposten/verkauft', 'sonderposten/bestand', 'akquise/aendern', 'akquise/referenz', 'hausverwaltungen/speichern', 'einkauf/kundentermin', 'einkauf/liefertermin-absprache', 'fehler/melden', 'werkbank/antworten', 'freigaben/abhaken', 'freigaben/uebernehmen', 'sitzungen/abmelden', 'etiketten/mac-druck', 'kunden/muster-begleitblatt-druck', 'laden/zustaendig', 'laden/aufgabe', 'laden/aufgabe-erledigt', 'laden/telefonisch', 'laden/post-vorgang', 'laden/post-senden', 'laden/post-verschieben', 'laden/post-gelesen', 'laden/post-entwurf', 'laden/post-baustein', 'heute/rotstand', 'dolmetscher/senden'].includes(simple) || ['transition', 'assign', 'comment'].includes(taskOp);
   try {
     // Lesen darf jeder. Einrichtungsziele aendern ausschliesslich der Inhaber
     // oder der bestehende Einzelpasswort-Zugang; kein neues Benutzerkonto noetig.
@@ -397,7 +401,8 @@ export async function handleApi(req, res, pathname, benutzer = null) {
       // Einzige Ausnahme: einen Fehler melden darf jeder. Die Meldung aendert keine
       // Betriebsdaten, und gerade wer nur zuschaut, stolpert oft als Erster darueber.
       if (benutzer && benutzer.rolle === 'lesen' && simple !== 'fehler/melden') { apiFehler(req, res, pathname, 403, { error: 'Rolle "lesen" darf keine Aenderungen vornehmen' }); return; }
-    } else if (simple === 'social/zugaenge' || simple === 'werkbank/fragen' || simple === 'freigaben/liste') {
+    } else if (simple === 'social/zugaenge' || simple === 'werkbank/fragen' || simple === 'freigaben/liste' || simple.startsWith('laden/post-')) {
+      // Ganze Kundenmails (laden/post-*) sind nichts fuer "lesen".
       // Der Upload-Link ist ein Geheimnis, Werkbank-Fragen und die Freigabe-Liste sind wie die Werkbank selbst nichts fuer "lesen".
       if (benutzer && benutzer.rolle === 'lesen') { apiFehler(req, res, pathname, 403, { error: 'Dafür fehlt dir die Berechtigung.' }); return; }
       if (req.method !== 'GET') { apiFehler(req, res, pathname, 405, { error: 'GET erwartet' }); return; }
@@ -433,6 +438,8 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     // POST einkauf/auftragsstatus (aktion "shopifyNachbuchen") - der steht in der write-Liste.
     else if (simple === 'einkauf/shopify-abgleich' && req.method === 'GET') result = api.einkaufShopifyAbgleich();
     // Musterlager: lokal, Shopify bleibt unberuehrt. POST steht in der write-Liste (Rolle "lesen": 403).
+    else if (simple === 'einkauf/bestell-warten' && req.method === 'GET') result = api.einkaufBestellWarten();
+    else if (simple === 'einkauf/bestell-warten' && req.method === 'POST') result = await api.einkaufBestellWartenSetzen(await readJson(req), benutzer);
     else if (simple === 'einkauf/musterlager' && req.method === 'GET') result = api.einkaufMusterlager();
     else if (simple === 'einkauf/musterlager' && req.method === 'POST') result = await api.einkaufMusterlagerSetzen(await readJson(req), benutzer);
     // Mustersperre ("Muster nicht verfuegbar"): GET liest die Liste, POST schreibt nach Shopify (write-Liste, Rolle "lesen": 403).
@@ -483,7 +490,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     else if (simple === 'kunden/muster-packen' && req.method === 'GET') result = api.kundenMusterPacken();
     else if (simple === 'kunden/muster-packen' && req.method === 'POST') result = await api.kundenMusterPackenSchreiben(await readJson(req), benutzer);
     else if (simple === 'kunden/musteretiketten' && req.method === 'POST') result = await api.kundenMusteretikettenVormerken(await readJson(req), benutzer);
-    else if (simple === 'kunden/musterwirkung' && req.method === 'GET') result = api.kundenMusterwirkung();
+    else if (simple === 'kunden/musterwirkung' && req.method === 'GET') result = api.kundenMusterwirkung(benutzer);
     else if (simple === 'kunden/bestellungen') result = api.kundenBestellungen();
     else if (simple === 'kunden/muster-texte') result = api.kundenMusterTexte();
     // Stoppliste "Muster nachfassen" (Antwort "Abmelden"): schreibt in den Privatordner - write-Liste, Rolle "lesen": 403.
@@ -494,6 +501,22 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     else if (simple === 'kunden/liefertermin-senden' && req.method === 'POST') result = await api.kundenLieferterminSenden(await readJson(req), benutzer);
     else if (simple === 'kunden/faelle') result = api.kundenFaelle();
     // Ansicht Laden: lesen darf jeder, uebernehmen/Aufgaben stehen in der write-Liste (Rolle "lesen": 403).
+    else if (simple === 'laden/post-ordner') result = await ladenpost.ordner();
+    else if (simple === 'laden/post-liste') result = await ladenpost.liste({ ordner: url.searchParams.get('ordner') || '', q: url.searchParams.get('q') || '', nach: url.searchParams.get('nach') || '', ungelesen: url.searchParams.get('ungelesen') === '1' });
+    else if (simple === 'laden/post-mail') result = await ladenpost.mail({ id: url.searchParams.get('id') || '' });
+    else if (simple === 'laden/post-kunde') result = await ladenpost.kunde({ id: url.searchParams.get('id') || '' });
+    else if (simple === 'laden/post-vorgaenge') result = await ladenpost.vorgaenge();
+    // Schreibend, alle in der write-Liste (nur POST, Rolle "lesen": 403). Senden loest immer ein Mensch aus.
+    else if (simple === 'laden/post-vorgang') result = await ladenpost.vorgang(await readJson(req));
+    else if (simple === 'laden/post-senden') result = await ladenpost.senden(await readJson(req, MAX_BODY_UPLOAD));
+    else if (simple === 'laden/post-verschieben') result = await ladenpost.verschieben(await readJson(req));
+    else if (simple === 'laden/post-gelesen') result = await ladenpost.gelesen(await readJson(req));
+    else if (simple === 'laden/post-entwurf') result = await ladenpost.entwurf(await readJson(req));
+    else if (simple === 'laden/post-baustein') result = await ladenpost.baustein(await readJson(req));
+    else if (simple === 'laden/post-anhang') {
+      dateiAusliefern(res, await ladenpost.anhang({ id: url.searchParams.get('id') || '', teil: url.searchParams.get('teil') || '' }));
+      return;
+    }
     else if (simple === 'laden/uebersicht') result = api.ladenUebersicht();
     else if (simple === 'laden/zustaendig') result = api.ladenZustaendigSetzen(await readJson(req), benutzer);
     else if (simple === 'laden/aufgabe') result = api.ladenAufgabeAnlegen(await readJson(req), benutzer);
@@ -525,7 +548,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     else if (simple === 'team/liste') result = { ...api.teamListe(), angemeldeteGeraete: auth.required ? auth.sitzungenAnzahl() : null };
     else if (simple === 'sitzungen/abmelden') result = andereGeraeteAbmelden(req, benutzer);
     else if (simple === 'team/aendern') result = { ...api.teamAendern(await readJson(req), { benutzer }), angemeldeteGeraete: auth.required ? auth.sitzungenAnzahl() : null };
-    else if (simple === 'mein-passwort') result = api.eigenesPasswort(await readJson(req), { benutzer });
+    else if (simple === 'mein-passwort') result = api.eigenesPasswort(await readJson(req), { benutzer, sitzung: parseCookies(req)[SESSION_COOKIE] || null });
     else if (simple === 'org/analyse') result = api.orgAnalyse({ text: (await readJson(req))?.text || '', benutzer });
     else if (simple === 'org/neu') result = api.orgNeu(await readJson(req), { benutzer });
     else if (simple === 'org/aendern') result = api.orgAendern(await readJson(req), { benutzer });
@@ -559,6 +582,9 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     else if (simple === 'shopwache/status') result = await api.shopwacheStatus();
     else if (simple === 'verbrauch/claude') result = api.verbrauchClaude();
     else if (simple === 'dolmetscher/stand') result = await api.dolmetscherStand();
+    else if (simple === 'dolmetscher/verlauf') result = api.dolmetscherVerlauf({ benutzer });
+    // Nachricht an den Abholer: landet nur im Postausgang, verschickt wird sie vom Dolmetscher-Dienst (write-Liste: Rolle "lesen" 403).
+    else if (simple === 'dolmetscher/senden') result = api.dolmetscherSenden(await readJson(req), { benutzer });
     else if (simple === 'laden/zahlen') result = await ladenZahlen.abrufen();
     else if (simple === 'erfuellung/liste') result = api.erfuellungListe();
     // Akquise (#1447): Inhaber und Mitarbeiter (seit 2026-10-20); aendern/referenz stehen in der write-Liste.
@@ -587,7 +613,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
       return;
     }
     else if (simple === 'fehler/liste') result = api.fehlerListe({ benutzer });
-    else if (simple === 'werkbank/fragen') result = api.werkbankFragen();
+    else if (simple === 'werkbank/fragen') result = api.werkbankFragen({ benutzer });
     else if (simple === 'freigaben/liste') result = api.freigabenListe({ benutzer });
     else if (simple === 'freigaben/abhaken') result = api.freigabenAbhaken(await readJson(req), { benutzer });
     else if (simple === 'freigaben/uebernehmen') result = api.freigabenUebernehmen(await readJson(req), { benutzer });
@@ -621,13 +647,51 @@ function benutzerListeOeffentlich() {
   return { benutzer: liste, hinweis: `Anlegen/Deaktivieren: npm run benutzer -- anlegen (Datei: ${benutzerDateiPfad()})` };
 }
 
+/**
+ * Stylesheets in einem Abruf. index.html fuehrt weiter je Datei eine <link>-Zeile (app.css, stile/*.css) -
+ * das bleibt die eine Liste und gilt unveraendert, wenn die Datei ohne Server geoeffnet wird. Der Server
+ * liefert daraus EINE Zeile und unter STIL_BUENDEL alle Dateien hintereinander, in derselben Reihenfolge.
+ * Ohne Zwischenspeicher (no-store) waren es sonst 25 Abrufe bei jedem Oeffnen, am Handy mehrere Umlaeufe.
+ * Kein Build: gelesen wird bei jedem Abruf, eine geaenderte Datei gilt sofort.
+ */
+export const STIL_BUENDEL = '/stile-gebuendelt.css';
+const STIL_ZEILE = /^[ \t]*<link rel="stylesheet" href="\.\/((?:stile\/)?[a-z0-9-]+\.css)(?:\?[^"]*)?">[ \t]*\r?\n/gm;
+
+/** Die lokalen Stylesheets aus index.html, in der Reihenfolge der Seite. */
+export function stilPfade(html) {
+  return [...html.matchAll(STIL_ZEILE)].map(m => m[1]);
+}
+
+/** index.html mit einer einzigen Stylesheet-Zeile, an der Stelle der ersten. */
+export function mitStilBuendel(html) {
+  let erste = true;
+  return html.replace(STIL_ZEILE, () => {
+    if (!erste) return '';
+    erste = false;
+    return `  <link rel="stylesheet" href=".${STIL_BUENDEL}">\n`;
+  });
+}
+
+/** Alle Stylesheets der Seite hintereinander; eine fehlende Datei steht als Kommentar drin statt alles zu kippen. */
+export async function stilBuendel(root = ROOT) {
+  const pfade = stilPfade(await readFile(join(root, 'index.html'), 'utf8'));
+  const teile = await Promise.all(pfade.map(async pfad => {
+    try { return `/* ${pfad} */\n${await readFile(join(root, pfad), 'utf8')}`; } catch { return `/* ${pfad}: fehlt */`; }
+  }));
+  return teile.join('\n');
+}
+
 export async function handleStatic(req, res, pathname) {
+  if (pathname === STIL_BUENDEL) {
+    try { send(res, 200, await stilBuendel(), TYPES['.css']); } catch { send(res, 404, '404 - nicht gefunden', 'text/plain; charset=utf-8'); }
+    return;
+  }
   const rel = normalize(pathname === '/' ? '/index.html' : pathname).replace(/^(\.\.[/\\])+/, '');
   const file = join(ROOT, rel);
   if (!file.startsWith(ROOT)) { send(res, 403, '403', 'text/plain; charset=utf-8'); return; }
   try {
     const roh = await readFile(file);
-    const data = file === join(ROOT, 'index.html') ? roh.toString('utf8').replace('__TP_DIENSTVERSION__', DIENSTVERSION) : roh;
+    const data = file === join(ROOT, 'index.html') ? mitStilBuendel(roh.toString('utf8').replace('__TP_DIENSTVERSION__', DIENSTVERSION)) : roh;
     send(res, 200, data, TYPES[extname(file)] || 'application/octet-stream');
   } catch {
     send(res, 404, '404 - nicht gefunden', 'text/plain; charset=utf-8');
@@ -681,27 +745,36 @@ async function handleLogin(req, res) {
   const name = typeof body?.name === 'string' ? body.name.trim() : '';
   // Begrenzung je Benutzer UND je IP: ein Sperrschluessel aus beidem, damit weder ein
   // einzelner Name noch eine einzelne IP-Adresse andere Konten mitsperrt.
-  const rateKey = `${ip}::${name.toLowerCase() || 'unbekannt'}`;
+  // Name fuer den Schluessel gekuerzt: sonst legte jeder bis zu 64 KB lange Name einen
+  // eigenen, ebenso grossen Eintrag im Speicher an.
+  const rateKey = `${ip}::${name.slice(0, 64).toLowerCase() || 'unbekannt'}`;
   if (auth.isLocked(rateKey) || auth.isLocked(ip)) {
     // Name und Passwort nie ins Protokoll - nur, dass und von wo.
     logFehler('anmeldung', `429 gesperrt nach Fehlversuchen (${geraet.anzeige})`);
     send(res, 429, { error: 'Zu viele Fehlversuche. Kurz warten und erneut versuchen.' });
     return;
   }
+  // Zwischen isLocked() und registerFailure() darf kein await liegen: sonst sahen tausende
+  // gleichzeitige Anfragen alle noch keinen Fehlversuch und wurden saemtlich geprueft.
   let benutzer;
   try {
     benutzer = auth.required ? auth.verifyLogin({ name, passwort: body?.passwort }) : null;
   } catch (e) {
-    // benutzer.json unlesbar: kein "Passwort falsch", sondern was los ist.
+    // benutzer.json unlesbar: kein "Passwort falsch", sondern was los ist. Der Notzugang ist
+    // in verifyLogin schon durch - wer hier landet, hatte ein falsches Passwort und zaehlt.
+    auth.registerFailure(rateKey);
+    auth.registerFailure(ip);
     logFehler('anmeldung', `503 Zugangsliste nicht lesbar: ${String(e?.message || e).split('\n')[0]}`);
     await sleep(auth.failDelayMs);
     send(res, 503, { error: 'Anmeldung gerade nicht möglich: die Liste der Zugänge ist nicht lesbar. Bitte dem Inhaber Bescheid geben.' });
     return;
   }
-  await sleep(auth.failDelayMs);
   if (!benutzer) {
     auth.registerFailure(rateKey);
     auth.registerFailure(ip);
+  }
+  await sleep(auth.failDelayMs);
+  if (!benutzer) {
     logFehler('anmeldung', `401 Name oder Passwort falsch (${geraet.anzeige})`);
     send(res, 401, { error: 'Name oder Passwort falsch' });
     return;
@@ -808,42 +881,45 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       console.log('Zugriff nur mit Passwort. Jede Route verlangt eine Anmeldung; Sitzung 12 Stunden gültig.');
     }
     console.log('Lokaler Aktionsmodus: Statuswechsel und Kommentare laufen über gh (angemeldetes Konto).');
+    // Alle Takte unten laufen ueber diese Reihe: je Durchgang der Ereignisschleife einer, dazwischen kommen die
+    // Anfragen dran (scripts/dashboard-takt.mjs). Vorher liefen die neun Minutentakte am Stueck.
+    const { einreihen } = createTaktReihe({ melde: e => logFehler('takt', String(e?.message || e).split('\n')[0]) });
     // Shopify -> Dashboard nach jedem neuen Bestellexport des Sync-Dienstes, auch wenn gerade
     // niemand das Control Center offen hat (operations/lib/shopify-abgleich.mjs). Prueft nur
     // Groesse und Zeit von orders.json; gerechnet wird erst bei einem neuen Export.
-    setInterval(() => { try { api.shopifyAbgleich(); } catch (e) { logFehler('abgleich', String(e?.message || e).split('\n')[0]); } }, 60_000).unref();
+    setInterval(einreihen(() => { try { api.shopifyAbgleich(); } catch (e) { logFehler('abgleich', String(e?.message || e).split('\n')[0]); } }), 60_000).unref();
     // Bestell-Nachlauf fuer Freigabe-Liste, Sekretaer und Stand-Datei (operations/lib/bestell-nachlauf.mjs): nur lesen
     // und die eigene kleine Datei schreiben - laeuft auch, wenn niemand das Control Center offen hat.
-    const nachlaufLauf = () => { try { api.nachlaufSchreiben(); } catch (e) { logFehler('nachlauf', String(e?.message || e).split('\n')[0]); } };
+    const nachlaufLauf = einreihen(() => { try { api.nachlaufSchreiben(); } catch (e) { logFehler('nachlauf', String(e?.message || e).split('\n')[0]); } });
     setInterval(nachlaufLauf, 15 * 60_000).unref();
     setTimeout(nachlaufLauf, 20_000).unref();
     if (!process.env.TP_DASHBOARD_DATENKOPIE) {
-      const musterLauf = () => api.musterBestellungenAutomatisch().catch(() => logFehler('muster-bestellung', 'Automatische Musterbestellung unterbrochen. Bestellstand prüfen.'));
+      const musterLauf = einreihen(() => api.musterBestellungenAutomatisch().catch(() => logFehler('muster-bestellung', 'Automatische Musterbestellung unterbrochen. Bestellstand prüfen.')));
       setInterval(musterLauf, 60_000).unref();
       musterLauf();
       // Bestell-Assistent (operations/lib/bestell-assistent.mjs): Vorschlaege alle 5 Minuten, Senden (nur nach "ja" des Inhabers
       // und mit Schalter sekretaer/bestell-assistent.json) jede Minute. Ein Fehler stoppt den Dienst nie.
-      const bestellVorschlagLauf = () => { try { api.bestellAssistentAktualisieren(); } catch (e) { logFehler('bestell-assistent', String(e?.message || e).split('\n')[0]); } };
+      const bestellVorschlagLauf = einreihen(() => { try { api.bestellAssistentAktualisieren(); } catch (e) { logFehler('bestell-assistent', String(e?.message || e).split('\n')[0]); } });
       setInterval(bestellVorschlagLauf, 5 * 60_000).unref();
       setTimeout(bestellVorschlagLauf, 40_000).unref();
       // Postfach-Abgleich (nur lesend): vor jedem Vorschlag pruefen, ob die Bestellung schon per Mail beim Lieferanten
       // bestellt wurde. Alle 10 Minuten; danach werden die Vorschlaege neu berechnet.
-      const bestellPostfachLauf = () => api.bestellPostfachPruefen().catch(e => logFehler('bestell-postfach', String(e?.message || e).split('\n')[0]));
+      const bestellPostfachLauf = einreihen(() => api.bestellPostfachPruefen().catch(e => logFehler('bestell-postfach', String(e?.message || e).split('\n')[0])));
       setInterval(bestellPostfachLauf, 10 * 60_000).unref();
       setTimeout(bestellPostfachLauf, 30_000).unref();
-      const bestellSendeLauf = () => api.bestellAssistentLauf().catch(e => logFehler('bestell-assistent', String(e?.message || e).split('\n')[0]));
+      const bestellSendeLauf = einreihen(() => api.bestellAssistentLauf().catch(e => logFehler('bestell-assistent', String(e?.message || e).split('\n')[0])));
       setInterval(bestellSendeLauf, 60_000).unref();
       // Shop-Hinweis "Muster sofort lieferbar": neue Bestellungen reservieren Lagermuster auch ohne Klick im Lager.
-      const sofortLauf = () => api.musterSofortAbgleich().catch(e => logFehler('muster-sofort', String(e?.message || e).split('\n')[0]));
+      const sofortLauf = einreihen(() => api.musterSofortAbgleich().catch(e => logFehler('muster-sofort', String(e?.message || e).split('\n')[0])));
       setInterval(sofortLauf, 60_000).unref();
       sofortLauf();
       // Muster-Absage: vom Takt als gesendet vermerkte Entwuerfe in der Packstation buchen (operations/lib/muster-entwurf.mjs).
-      const entwurfLauf = () => api.musterEntwurfNachziehen().catch(e => logFehler('muster-entwurf', String(e?.message || e).split('\n')[0]));
+      const entwurfLauf = einreihen(() => api.musterEntwurfNachziehen().catch(e => logFehler('muster-entwurf', String(e?.message || e).split('\n')[0])));
       setInterval(entwurfLauf, 60_000).unref();
       // Versand vorbereiten (operations/lib/versand-vorbereitung.mjs): Telegram-Befehle ("V3 GLS 123") buchen, Schnappschuss
       // fuer den Sekretaer-Bericht schreiben, Speditionsentwuerfe anlegen. Nie senden. Hier im Dienst, damit
       // auftragsstatus.json einen Schreiber behaelt.
-      const versandLauf = () => api.versandVorbereitungNachziehen().catch(e => logFehler('versand-vorbereitung', String(e?.message || e).split('\n')[0]));
+      const versandLauf = einreihen(() => api.versandVorbereitungNachziehen().catch(e => logFehler('versand-vorbereitung', String(e?.message || e).split('\n')[0])));
       setInterval(versandLauf, 60_000).unref();
       setTimeout(versandLauf, 40_000).unref();
       // Sofort-Anstoss (08.12.2026): schreibt der Telegram-Abholer eine Entscheidung („B3 ja“) oder einen Versandbefehl
@@ -855,24 +931,24 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       beiAenderung(bestellPfade(privatDir()).entscheidungen, bestellSendeLauf);
       beiAenderung(versandBefehlePfad(privatDir()), versandLauf);
       // Abhaken per Telegram („#1285 bestellt / ist da / abhaken“): sofort bei Eingang, sonst jede Minute.
-      const abhakenLauf = () => api.abhakenNachziehen().catch(e => logFehler('abhaken', String(e?.message || e).split('\n')[0]));
+      const abhakenLauf = einreihen(() => api.abhakenNachziehen().catch(e => logFehler('abhaken', String(e?.message || e).split('\n')[0])));
       setInterval(abhakenLauf, 60_000).unref();
       beiAenderung(abhakenEingangPfad(privatDir()), abhakenLauf);
       // Mails des Sekretaers: „M3 ja“ sendet sofort, sonst jede Minute (auch fuer offene Rueckmeldungen).
-      const mailLauf = () => api.mailsNachziehen().catch(e => logFehler('mails', String(e?.message || e).split('\n')[0]));
+      const mailLauf = einreihen(() => api.mailsNachziehen().catch(e => logFehler('mails', String(e?.message || e).split('\n')[0])));
       setInterval(mailLauf, 60_000).unref();
       beiAenderung(mailEntscheidungenDir(privatDir()), mailLauf);
       // Sofort-Auskunft fuer den Telegram-Sekretaer (Bestellstand, Kundennummern ohne KI), alle 2 Minuten.
-      const auskunftLauf = () => { try { api.auskunftSchreiben(); } catch (e) { logFehler('sekretaer-auskunft', String(e?.message || e).split('\n')[0]); } };
+      const auskunftLauf = einreihen(() => { try { api.auskunftSchreiben(); } catch (e) { logFehler('sekretaer-auskunft', String(e?.message || e).split('\n')[0]); } });
       setInterval(auskunftLauf, 2 * 60_000).unref();
       setTimeout(auskunftLauf, 25_000).unref();
       // Zuschnitt-Bitte (operations/lib/zuschnitt-bitte.mjs): interne Mail an verkauf@ je Bestellung mit Restposten/Lagerrolle,
       // alle 5 Minuten. Ohne Schalter nur vorbereitet; ein Fehler stoppt den Dienst nie.
-      const zuschnittLauf = () => api.zuschnittBitten().catch(e => logFehler('zuschnitt-bitte', String(e?.message || e).split('\n')[0]));
+      const zuschnittLauf = einreihen(() => api.zuschnittBitten().catch(e => logFehler('zuschnitt-bitte', String(e?.message || e).split('\n')[0])));
       setInterval(zuschnittLauf, 5 * 60_000).unref();
       setTimeout(zuschnittLauf, 45_000).unref();
       // Kunden nach Produkt fragen: werktags ab 8 Uhr einmal die Tagesliste an den Laden (ohne Schalter nur Vorschau).
-      const kundenFragenTick = () => api.kundenFragenMail().catch(e => logFehler('kunden-fragen', String(e?.message || e).split('\n')[0]));
+      const kundenFragenTick = einreihen(() => api.kundenFragenMail().catch(e => logFehler('kunden-fragen', String(e?.message || e).split('\n')[0])));
       setInterval(kundenFragenTick, 15 * 60_000).unref();
       setTimeout(kundenFragenTick, 50_000).unref();
       // Belegvermerke (Stufe 1 des Beleg-gestuetzten Abhakens, operations/lib/belegvermerke.mjs): "AB da"/"Rechnung da" an
@@ -881,15 +957,22 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       // Danach Stufe 3 (stilles Abhaken, Schalter `still`): nur wenn der Vermerklauf gerade gerechnet hat - also nach einer
       // Aenderung - und nie zwei Laeufe gleichzeitig.
       let stillLaeuft = false;
+      let avisRest = false; // eine Terminmail wurde abgelehnt: beim naechsten Takt noch einmal (hoechstens dreimal)
       let stillRest = false; // der letzte Lauf hat nicht alles geschafft (Obergrenze je Lauf): weiter, auch ohne neue Belege
-      const belegLauf = async () => {
+      const belegSchritt = async () => {
         try {
           const r = api.belegvermerkeNachziehen();
-          if ((r?.uebersprungen && !stillRest) || stillLaeuft) return;
+          if ((r?.uebersprungen && !stillRest && !avisRest) || stillLaeuft) return;
           stillLaeuft = true;
-          try { stillRest = ((await api.belegStillBuchen())?.rest || 0) > 0; } finally { stillLaeuft = false; }
+          // Zwischen den drei Rechenschritten dieses Laufs kommen wartende Anfragen dran (jeder Schritt liest seinen Stand selbst neu).
+          const luft = () => new Promise(r => setImmediate(r));
+          await luft();
+          // Liefertermin laut Avisierung an den Kunden (Schalter `avisMail`). Ein Fehler haelt das Abhaken nicht auf.
+          try { avisRest = ((await api.avisMailsSenden())?.fehler || 0) > 0; } catch (e) { avisRest = false; logFehler('avis-mail', String(e?.message || e).split('\n')[0]); }
+          try { await luft(); stillRest = ((await api.belegStillBuchen())?.rest || 0) > 0; } finally { stillLaeuft = false; }
         } catch (e) { logFehler('belegvermerke', String(e?.message || e).split('\n')[0]); }
       };
+      const belegLauf = einreihen(belegSchritt);
       setInterval(belegLauf, 60_000).unref();
       setTimeout(belegLauf, 30_000).unref();
     }

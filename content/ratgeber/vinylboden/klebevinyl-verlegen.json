@@ -1,14 +1,14 @@
 {
   "blog": "ratgeber-vinylboden",
   "parent": "ratgeber-vinylboden",
-  "status": "entwurf",
+  "status": "veroeffentlicht",
   "expert_input": [],
   "autor": "Teppich Paradies",
   "id": "RAT-VI-006",
   "handle": "klebevinyl-verlegen",
   "title": "Klebevinyl verlegen: Untergrund, Kleber und Schritte",
   "tags": [
-    "Verlegung & Anleitung"
+    "Verlegen"
   ],
   "cluster": "vinylboden/verlegen",
   "intent": "anleitung",
@@ -22,7 +22,8 @@
   "naechster_schritt": "",
   "lexikon": [
     "klebevinyl",
-    "fussbodenheizung"
+    "fussbodenheizung",
+    "dehnungsfuge"
   ],
   "quellen": [
     {

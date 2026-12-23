@@ -18,6 +18,8 @@
   @param {string} [ziel] - Linkziel des Hauptknopfs aus den Section-Einstellungen
   @param {string} [hinweis] - kleine Zeile unter den Knoepfen
   @param {string} [ausrichtung] - 'mitte' zentriert die Knoepfe
+  @param {string} [gebiet_link] - Ziel von "Wohnort pruefen" auf Seiten ohne eigene
+    Ortspruefung (Section tp-verlegegebiet), Standard "#tp-verlegegebiet"
 {%- enddoc -%}
 
 {%- liquid
@@ -36,7 +38,7 @@
   if sha_tel_erst == '0'
     assign sha_tel = sha_tel | slice: 1, 30 | prepend: '+49'
   endif
-  assign sha_wa = settings.tp_vs_whatsapp | default: '491792612211' | remove: ' ' | remove: '+'
+  assign sha_wa = settings.tp_vs_whatsapp | default: '4917657931322' | remove: ' ' | remove: '+'
 -%}
 <div class="tp-sha{% if ausrichtung == 'mitte' %} tp-sha--mitte{% endif %}" data-tp-service-hauptaktion>
   <div class="tp-sha__knoepfe">
@@ -59,12 +61,12 @@
     Verlegegebiet im ersten Bildschirm: 69 % der Besucher dieser Seiten kommen
     aus Berlin (Shopify-Analytics 13.10.-12.11.), oben stand aber nur
     Oranienburg. Grenze wie die Ortspruefung (sections/tp-verlegegebiet.liquid),
-    Berlin und Potsdam liegen erst ab 50 km ganz darin.
+    Berlin-Nord und Oberhavel liegen erst ab 50 km ganz darin.
   {%- endcomment -%}
   {%- assign sha_km = settings.tp_vs_radius_premium | default: 50 -%}
   <p class="tp-sha__gebiet">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
-    <span>Wir verlegen in {% if sha_km >= 50 %}Berlin, Potsdam und {% endif %}bis ca. {{ sha_km }}&nbsp;km um Oranienburg · <a href="#tp-verlegegebiet">Wohnort prüfen</a></span>
+    <span>Wir verlegen in {% if sha_km >= 50 %}Berlin-Nord, Oberhavel und {% endif %}bis ca. {{ sha_km }}&nbsp;km um Oranienburg (Potsdam auf Anfrage ab 1.000&nbsp;€) · <a href="{{ gebiet_link | default: '#tp-verlegegebiet' }}">Wohnort prüfen</a></span>
   </p>
 </div>
 
@@ -78,7 +80,7 @@
   .tp-sha--mitte .tp-sha__hinweis { text-align: center; }
   .tp-sha__gebiet { display: flex; gap: 6px; align-items: flex-start; margin: 10px 0 0; font-size: var(--tp-fs-sm); font-weight: 500; color: var(--tp-ink, #1d1a17); }
   .tp-sha__gebiet svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
-  .tp-sha__gebiet a { color: inherit; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+  .tp-sha__gebiet a { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
   .tp-sha--mitte .tp-sha__gebiet { justify-content: center; text-align: center; }
 
   /* Schmale Textspalte neben dem Bild (Vinyl, Treppe: rund 540 px): mit der

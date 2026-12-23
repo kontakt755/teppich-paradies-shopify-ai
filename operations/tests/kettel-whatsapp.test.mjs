@@ -97,3 +97,14 @@ test('Lauf: sendet, merkt sich jede Nachricht, zweiter Lauf sendet nichts', asyn
   await assert.rejects(kettelWhatsappLauf({ privat, senden: true, jetzt, api, fetchFn, log }), 'kaputte Merkliste darf nicht als leer gelten');
   fs.rmSync(privat, { recursive: true, force: true });
 });
+
+test('Sammelstueck: keine erfundenen Liefermasse je Teppich', async () => {
+  const { abholerStueck, kettlerVorlage } = await import('../lib/kettel-nachrichten.mjs');
+  const zuschnitt = { fertig: '67 x 310 cm', zuschnitt: '70 x 313 cm' };
+  const a = abholerStueck({ etikett: '#1302-1', zuschnitt, sammel: true });
+  assert.match(a, /ein Stück für alle/);
+  assert.doesNotMatch(a, /313/);
+  const v = kettlerVorlage({ kommission: '#1302', kettlerName: 'K', abholTag: '2026-12-16', positionen: [{ titel: 'T', zuschnitt, sammel: true }] });
+  assert.match(v.params[2], /in einem Stück/);
+  assert.doesNotMatch(v.params[2], /313/);
+});

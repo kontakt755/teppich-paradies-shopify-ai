@@ -16,7 +16,7 @@
   <array>
     <string>/bin/bash</string>
     <string>-lc</string>
-    <string>cd "$HOME/tp-dashboard" &amp;&amp; exec npm run -s google-bewertung -- --schreiben --monatlich</string>
+    <string>cd "$HOME/tp-dashboard" &amp;&amp; exec node operations/scripts/dienst-status.mjs dienst-google-bewertung -- npm run -s google-bewertung -- --schreiben --monatlich</string>
   </array>
 
   <!-- Am 1., 2. und 3. um 6:40: faellt der Mac oder die Quelle am Ersten aus, wird es nachgeholt.

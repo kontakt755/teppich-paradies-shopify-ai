@@ -16,7 +16,6 @@ const engine = new Liquid({ templates: {
   'tp-musteroption': liquidSource('snippets/tp-musteroption.liquid'),
   'tp-muster-grenze': '',
   'tp-muster-hinweis': '',
-  'tp-muster-lager': '',
   'tp-muster-satz': '',
   'tp-zahlung-abholung': '',
   'tp-kontakt-knoepfe': '',

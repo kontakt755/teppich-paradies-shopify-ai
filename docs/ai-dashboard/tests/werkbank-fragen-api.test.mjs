@@ -5,7 +5,10 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { frageAnlegen } from '../../../operations/lib/werkbank-fragen.mjs';
+import { createApi } from '../../../scripts/dashboard-api.mjs';
+import { entscheidungMerken, frageAnlegen } from '../../../operations/lib/werkbank-fragen.mjs';
+import { meldungenPfad, abgleichPfad, meldungAnlegen } from '../../../operations/lib/fehlermeldungen.mjs';
+import { warteschlangePfad, abhaken } from '../../../operations/lib/fehler-warteschlange.mjs';
 
 async function mitServer(handler, run) {
   const server = http.createServer(handler);
@@ -22,6 +25,7 @@ test('Server: Werkbank-Fragen lesen und beantworten - "lesen" gesperrt, Name aus
   schreibeBenutzer(liste, path.join(privat, 'benutzer.json'));
   const datei = path.join(privat, 'werkbank-fragen.json');
   frageAnlegen(datei, { werkbankId: 'w-901', titel: 'Beispielaufgabe', frage: 'Welche Farbe für den Knopf?', optionen: [{ label: 'Grau' }, { label: 'Braun' }], empfehlung: 'Grau' });
+  meldungAnlegen(meldungenPfad(privat), { text: 'Knopf tut nichts bei Bestellung 4711', ort: 'Einkauf', dringend: true, technik: { browser: 'Safari' } }, { von: { name: 'Mona', kuerzel: 'mona' } });
   process.env.TP_PRIVAT_DIR = privat;
   process.env.TP_DASHBOARD_PASSWORT = 'notzugang-testpasswort';
   const mod = await import('../../../scripts/serve-dashboard.mjs?case=werkbank-fragen');
@@ -55,8 +59,30 @@ test('Server: Werkbank-Fragen lesen und beantworten - "lesen" gesperrt, Name aus
       assert.equal(nachher.offen.length, 0);
       assert.equal(nachher.beantwortet[0].antwort.label, 'Braun');
       assert.equal(nachher.beantwortet[0].antwort.von, 'Ina Inhaber', 'Name kommt aus der Sitzung');
+
+      // Fehlermeldungen, die noch nicht in der Werkbank stehen: sichtbar, bis sie abgehakt sind (Issue 2950).
+      assert.deepEqual(nachher.fehlerWartend.map(w => [w.id, w.dringend, w.ort]), [['F-001', true, 'Einkauf']]);
+      assert.equal(nachher.fehlerWartend[0].technik, undefined, 'keine Technikangaben im Browser');
+      abhaken(meldungenPfad(privat), abgleichPfad(privat), warteschlangePfad(privat), 'F-001');
+      const danach = await (await fetch(`${base}/api/werkbank/fragen`, { headers: { cookie: ina } })).json();
+      assert.deepEqual(danach.fehlerWartend, []);
     });
   } finally {
     process.env.TP_PRIVAT_DIR = PRIVAT_DIR;
   }
+});
+
+test('Fragen und Entscheidungen aus Chats sieht und beantwortet nur der Inhaber', () => {
+  const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-werkbank-fragen-rolle-'));
+  try {
+    const datei = path.join(privat, 'werkbank-fragen.json'), optionen = [{ label: 'Ja' }, { label: 'Nein' }];
+    frageAnlegen(datei, { werkbankId: 'w-901', titel: 'Aufgabe', frage: 'Welche Farbe?', optionen });
+    frageAnlegen(datei, { ausChat: true, titel: 'Budget', frage: 'Budget erhöhen?', optionen });
+    entscheidungMerken(datei, { thema: 'Budget', entscheidung: 'nein', von: 'Ina', quelle: 'klick' });
+    const api = createApi({ privatDirPath: privat });
+    const ids = rolle => { const a = api.werkbankFragen({ benutzer: { name: 'Probe', rolle } }); return [...a.offen, ...a.beantwortet].map(f => f.id); };
+    assert.deepEqual(ids('mitarbeiter'), ['q-w-901-1']);
+    assert.deepEqual(ids('inhaber'), ['q-w-901-1', 'q-chat-1', 'e-1']);
+    assert.throws(() => api.werkbankFrageAntworten({ id: 'q-chat-1', label: 'Ja' }, { benutzer: { name: 'Probe', rolle: 'mitarbeiter' } }), e => e.status === 403);
+  } finally { fs.rmSync(privat, { recursive: true, force: true }); }
 });

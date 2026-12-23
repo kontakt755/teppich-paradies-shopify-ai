@@ -98,7 +98,7 @@ test('Seite: ProductGroup und Konfigurator-Daten werden gefunden, fremdes JSON-L
   assert.equal(s.gruppe['@type'], 'ProductGroup');
   assert.equal(s.ek.art, 'ketteln');
   const a = beispielAngebote(s.gruppe).get('11');
-  assert.deepEqual(a, { w: 80, l: 150, cent: 18940, altCent: 0, currency: 'EUR', availability: 'https://schema.org/InStock', pfad: '/products/rivena-teppich-nach-mass?variant=11&breite=80&laenge=150' });
+  assert.deepEqual(a, { form: 'rechteck', w: 80, l: 150, cent: 18940, altCent: 0, currency: 'EUR', availability: 'https://schema.org/InStock', pfad: '/products/rivena-teppich-nach-mass?variant=11&breite=80&laenge=150' });
 });
 
 test('Konfigurator-Rechnung: Material + Kante, Mindestpreis, Streichpreis wie im Konfigurator', () => {
@@ -332,7 +332,7 @@ test('Katalogabfrage liest das Lieferzeitfeld und gibt es an jede Zeile weiter',
   assert.match(PRODUKTE_QUERY, /lieferzeit: metafield\(namespace: "service", key: "lieferzeit"\) \{ value \}/);
 });
 
-test('nur runde Formen: Produkt bleibt bewusst draussen, kein Fehler, zaehlt nicht als erwartete Variante (#2929)', async () => {
+test('kein Rechteck und keine Beispielgroesse auf der Seite: Produkt bleibt bewusst draussen, kein Fehler, zaehlt nicht als erwartete Variante (#2929)', async () => {
   const rund = seiteAuswerten(html(jsonLd([]), { ...ek(), formen: ['rund'] }));
   const r = await feedErzeugen([produkt()], { laden: async () => rund });
   assert.equal(r.zeilen.length, 0);
@@ -345,4 +345,107 @@ test('nur runde Formen: Produkt bleibt bewusst draussen, kein Fehler, zaehlt nic
   const r2 = await feedErzeugen([produkt()], { laden: async () => gemischt });
   assert.equal(r2.pruefung.ok, false);
   assert.ok(r2.pruefung.ausgelassen.length > 0);
+});
+
+/* ─── Rein runde Modelle: Beispielgroesse rund, Preis wie im Konfigurator ─── */
+
+// Konfigurator-Daten der beiden Live-Seiten (gelesen 10.12.2026): Art fertig auf der Vorlage
+// einfassung (keine Pauschale), kein Kettelservice, kein Formzuschlag, Durchmesser ab 100 cm,
+// Mindestpreis = 1 m2. Abgerechnet wird das umschliessende Quadrat (Rechenkern).
+const rundEk = (preis, ids, o = {}) => ({
+  art: 'fertig', rollenrichtung: '', max_breite_cm: 400, max_laenge_cm: 600, min_seite_cm: 100,
+  mindestpreis_cent: preis * 100, kettel: null, kettel_service_failed: false, kante_inklusive: false,
+  pauschale: null, pauschale_failed: false, formzuschlag: o.formzuschlag ?? null,
+  formzuschlag_produkt: o.fzProdukt === undefined ? { id: 5, price: 1, available: true } : o.fzProdukt,
+  zuschnitt: null, kg_pro_qm: 0, max_gewicht_kg: 0, rollen: [], formen: o.formen ?? ['rund'], anfrage_formen: o.anfrage ?? [],
+  varianten: ids.map((id) => ({ id, price: preis, compare_at_price: null, available: true, max_breite_cm: 400 })),
+});
+const rundProdukt = (handle, titel, preis, ids) => ({
+  id: 'gid://shopify/Product/900', handle, title: titel, onlineStoreUrl: `${ORIGIN}/products/${handle}`,
+  productType: 'Teppich nach Maß', status: 'ACTIVE', updatedAt: '2026-12-10T10:00:00Z', vendor: 'JAB Anstoetz', description: 'Handgetuftet.',
+  featuredMedia: { preview: { image: { url: 'https://cdn/p.jpg' } } },
+  variants: ids.map((id) => ({ id: `gid://shopify/ProductVariant/${id}`, price: (preis / 100).toFixed(2), compareAtPrice: null, availableForSale: true, selectedOptions: [{ name: 'Farbe', value: `Farbe ${id}` }] })),
+});
+const rundLd = (handle, ids, d, euro) => ({
+  '@type': 'ProductGroup',
+  hasVariant: ids.map((id) => {
+    const url = `${ORIGIN}/products/${handle}?variant=${id}&breite=${d}&form=rund`;
+    return { '@type': 'Product', url, offers: { '@type': 'Offer', url, price: euro, priceCurrency: 'EUR', availability: 'https://schema.org/InStock', priceSpecification: [{ '@type': 'UnitPriceSpecification', price: euro }] } };
+  }),
+});
+const AURORA = 'jab-anstoetz-icons-aurora-sphere-teppich-nach-mass';
+const RAINBOW = 'jab-anstoetz-icons-multiple-rainbow-teppich-nach-mass';
+const AURORA_IDS = Array.from({ length: 13 }, (_, i) => 101 + i);
+const RAINBOW_IDS = [201, 202, 203, 204];
+
+test('Aurora Sphere (nur rund, 881 EUR/m2): Ø 100 cm = 100 Einheiten x 8,81 = 881,00 EUR, 13 Zeilen', () => {
+  // Rund wird nach dem umschliessenden Quadrat abgerechnet: 100 x 100 cm = 1,00 m2.
+  assert.deepEqual(konfiguratorPreis(rundEk(881, AURORA_IDS), 101, 100, 100, 'rund'),
+    { summe: 88100, alt: 0, einheiten: 100, mindest: false, preis: 881, preisAlt: 0, available: true, fehler: [] });
+  // Ø 120 cm: 144 Einheiten -> 1.268,64 EUR (nicht die Kreisflaeche 1,13 m2).
+  assert.equal(konfiguratorPreis(rundEk(881, AURORA_IDS), 101, 120, 120, 'rund').summe, 126864);
+  const p = rundProdukt(AURORA, 'JAB Anstoetz Icons Aurora Sphere Teppich nach Maß', 881, AURORA_IDS);
+  const r = zeilenFuerProdukt(p, seiteAuswerten(html(rundLd(AURORA, AURORA_IDS, 100, 881), rundEk(881, AURORA_IDS))));
+  assert.deepEqual(r.fehler, []);
+  assert.equal(r.ohneRechteck, undefined);
+  assert.equal(r.zeilen.length, 13);
+  const z = r.zeilen[0];
+  assert.equal(z.price, '881.00 EUR');
+  assert.equal(z.salePrice, '');
+  assert.equal(z.groesse, 'rund Ø 100 cm');
+  assert.match(z.title, /Teppich nach Maß.*, rund Ø 100 cm$/);
+  assert.equal(z.link, `${ORIGIN}/products/${AURORA}?variant=101&breite=100&form=rund`);
+  assert.equal(z.flaeche, '1 sqm');
+  assert.match(z.description, /Beispielgroesse rund Ø 100 cm/);
+});
+
+test('Multiple Rainbow (nur rund, 2150 EUR/m2): Ø 100 cm = 100 Einheiten x 21,50 = 2.150,00 EUR, 4 Zeilen', () => {
+  assert.deepEqual(konfiguratorPreis(rundEk(2150, RAINBOW_IDS), 201, 100, 100, 'rund'),
+    { summe: 215000, alt: 0, einheiten: 100, mindest: false, preis: 2150, preisAlt: 0, available: true, fehler: [] });
+  const p = rundProdukt(RAINBOW, 'JAB Anstoetz Icons Multiple Rainbow Teppich nach Maß', 2150, RAINBOW_IDS);
+  const r = zeilenFuerProdukt(p, seiteAuswerten(html(rundLd(RAINBOW, RAINBOW_IDS, 100, 2150), rundEk(2150, RAINBOW_IDS))));
+  assert.deepEqual(r.fehler, []);
+  assert.equal(r.zeilen.length, 4);
+  assert.deepEqual([...new Set(r.zeilen.map((z) => z.price))], ['2150.00 EUR']);
+  assert.equal(r.zeilen[3].link, `${ORIGIN}/products/${RAINBOW}?variant=204&breite=100&form=rund`);
+});
+
+test('rund, fail closed: falscher Preis, Mindestpreis, Grenzen, Anfrage-Form, Formzuschlag, falsche Vorwahl', () => {
+  const p = rundProdukt(AURORA, 'Aurora Sphere Teppich nach Maß', 881, [101]);
+  const grund = (ld, daten) => zeilenFuerProdukt(p, seiteAuswerten(html(ld, daten))).fehler.map((f) => f.grund).join(' | ');
+  // Kreisflaeche statt Quadrat (0,79 m2 x 881) waere ein anderer Preis als im Shop.
+  assert.match(grund(rundLd(AURORA, [101], 100, 691.94), rundEk(881, [101])), /JSON-LD 691\.94 EUR != Konfigurator 881\.00 EUR/);
+  // Durchmesser unter der Mindestseite bzw. ueber der Rollenbreite.
+  assert.match(grund(rundLd(AURORA, [101], 80, 563.84), rundEk(881, [101])), /Durchmesser mindestens 100/);
+  assert.match(grund(rundLd(AURORA, [101], 450, 17840.25), rundEk(881, [101])), /Durchmesser höchstens 400/);
+  // Mindestpreis hebt die Menge an: Preis gehoert nicht zu diesem Mass.
+  assert.match(grund(rundLd(AURORA, [101], 100, 1000), { ...rundEk(881, [101]), mindestpreis_cent: 100000 }), /Mindestpreis greift bei rund Ø 100 cm/);
+  assert.match(grund(rundLd(AURORA, [101], 100, 881), rundEk(881, [101], { anfrage: ['rund'] })), /nur auf Anfrage/);
+  // Zuschlag ohne kaufbares Serviceprodukt: der Konfigurator macht die Form zur Anfrage.
+  assert.match(grund(rundLd(AURORA, [101], 100, 881), rundEk(881, [101], { formzuschlag: { rund_oval: { fest_cent: 2500 } }, fzProdukt: null })), /nur auf Anfrage/);
+  // Zuschlag mit Serviceprodukt: gehoert zum Endpreis (881,00 + 25,00).
+  assert.match(grund(rundLd(AURORA, [101], 100, 881), rundEk(881, [101], { formzuschlag: { rund_oval: { fest_cent: 2500 } } })), /JSON-LD 881\.00 EUR != Konfigurator 906\.00 EUR/);
+  assert.equal(grund(rundLd(AURORA, [101], 100, 906), rundEk(881, [101], { formzuschlag: { rund_oval: { fest_cent: 2500 } } })), '');
+  // Der Link oeffnet die vorgewaehlte Form: rund im Link, Rechteck vorgewaehlt -> kein Preis.
+  assert.match(grund(rundLd(AURORA, [101], 100, 881), rundEk(881, [101], { formen: ['rechteck', 'rund'] })), /zuerst rechteck, nicht rund/);
+  // Andere Sonderformen bekommen keine Beispielgroesse.
+  const oval = rundLd(AURORA, [101], 100, 881);
+  oval.hasVariant[0].offers.url = oval.hasVariant[0].offers.url.replace('form=rund', 'form=oval');
+  assert.equal(beispielAngebote(oval).size, 0);
+});
+
+test('nur rund, aber ohne Beispielgroesse auf der Seite (Theme noch nicht ausgerollt): weiter bewusst draussen, kein Fehler', async () => {
+  const seite = seiteAuswerten(html(jsonLd([]), rundEk(881, [11, 12])));
+  const r = await feedErzeugen([produkt()], { laden: async () => seite });
+  assert.equal(r.pruefung.ok, true);
+  assert.deepEqual(r.pruefung.ohneRechteck, [{ handle: 'rivena-teppich-nach-mass', varianten: 2 }]);
+  // Sobald eine Farbe ein rundes Beispiel traegt, zaehlt jede Variante: fehlende Farbe = Fehler.
+  const halb = seiteAuswerten(html(rundLd('rivena-teppich-nach-mass', [11], 100, 85), { ...rundEk(85, [11, 12]), varianten: [
+    { id: 11, price: 85, compare_at_price: null, available: true, max_breite_cm: 400 },
+    { id: 12, price: 129, compare_at_price: null, available: true, max_breite_cm: 400 }] }));
+  const r2 = await feedErzeugen([produkt()], { laden: async () => halb });
+  assert.equal(r2.pruefung.ok, false);
+  assert.equal(r2.zeilen.length, 1);
+  assert.match(r2.pruefung.ausgelassen[0].grund, /keine Beispielgroesse/);
+  assert.deepEqual(r2.pruefung.ohneRechteck, []);
 });

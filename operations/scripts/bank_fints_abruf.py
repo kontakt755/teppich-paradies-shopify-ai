@@ -72,6 +72,18 @@ def antwort_pruefen(antwort, abfrage_aktiv):
                 raise Bankfehler(f"Die Bank lehnt den Umsatzabruf ab ({r.code}): {r.text}. Nichts geschrieben, Exporte unverändert.")
 
 
+def antwort_pruefen_vor_bibliothek(client, abfrage):
+    """Bankmeldungen pruefen, BEVOR python-fints sie verarbeitet: die Bibliothek wirft bei 9010 im Dialogaufbau
+    sofort einen allgemeinen Fehler ("could not fetch BPD"), und der eigentliche Grund (z. B. 9952 im HIRMS) ginge
+    verloren."""
+    original = client.process_response_message
+
+    def verarbeiten(dialog_, antwort, **kw):
+        antwort_pruefen(antwort, abfrage["aktiv"])
+        return original(dialog_, antwort, **kw)
+    client.process_response_message = verarbeiten
+
+
 def segmente_pruefen(segmente):
     """Wirft, sobald ein Segment kein reines Abfragesegment ist."""
     for s in segmente:
@@ -106,12 +118,18 @@ def iban_gueltig(text):
     return int("".join(str(int(c, 36)) for c in t[4:] + t[:4])) % 97 == 1
 
 
-# IBAN-Laengen je Land (SEPA-Raum); ein Praefix mit richtiger Pruefsumme reicht nicht: "...MUSTERHAND" kann zufaellig
-# zur Laenge passen, wenn man die Laenge rät.
+# IBAN-Laengen je Land (IBAN-Register, SEPA-Raum und uebrige Laender); ein Praefix mit richtiger Pruefsumme reicht
+# nicht: "...MUSTERHAND" kann zufaellig zur Laenge passen, wenn man die Laenge rät (bei einer TR-IBAN in etwa 11 %).
 IBAN_LAENGE = {"AD": 24, "AT": 20, "BE": 16, "BG": 22, "CH": 21, "CY": 28, "CZ": 24, "DE": 22, "DK": 18, "EE": 20,
                "ES": 24, "FI": 18, "FR": 27, "GB": 22, "GI": 23, "GR": 27, "HR": 21, "HU": 28, "IE": 22, "IS": 26,
                "IT": 27, "LI": 21, "LT": 20, "LU": 20, "LV": 21, "MC": 27, "MT": 31, "NL": 18, "NO": 15, "PL": 28,
-               "PT": 25, "RO": 24, "SE": 24, "SI": 19, "SK": 24, "SM": 27, "VA": 22}
+               "PT": 25, "RO": 24, "SE": 24, "SI": 19, "SK": 24, "SM": 27, "VA": 22,
+               "AE": 23, "AL": 28, "AZ": 28, "BA": 20, "BH": 22, "BI": 27, "BR": 29, "BY": 28, "CR": 22, "DJ": 27,
+               "DO": 28, "EG": 29, "FK": 18, "FO": 18, "GE": 22, "GL": 18, "GT": 28, "HN": 28, "IL": 23, "IQ": 23,
+               "JO": 30, "KW": 30, "KZ": 20, "LB": 28, "LC": 32, "LY": 25, "MD": 24, "ME": 22, "MK": 19, "MN": 20,
+               "MR": 27, "MU": 30, "NI": 28, "OM": 23, "PK": 24, "PS": 29, "QA": 29, "RS": 22, "RU": 33, "SA": 24,
+               "SC": 31, "SD": 18, "SO": 23, "ST": 25, "SV": 28, "TL": 23, "TN": 24, "TR": 26, "UA": 29, "VG": 24,
+               "XK": 20, "YE": 30}
 
 
 def normalisieren(d):
@@ -123,9 +141,9 @@ def normalisieren(d):
     iban = str(d.get("applicant_iban") or "").replace(" ", "").upper()
     if not iban:
         roh = name.replace(" ", "").upper()
-        # Laenge nach Land; unbekanntes Land: kuerzester Praefix mit gueltiger Pruefsumme.
+        # Laenge nach Land; unbekanntes Land: keine Laenge raten, dann bleibt nur gvc_applicant_iban (unten).
         laenge = IBAN_LAENGE.get(roh[:2])
-        for n in ([laenge] if laenge else range(15, 35)):
+        for n in ([laenge] if laenge else []):
             if iban_gueltig(roh[:n]):
                 iban = roh[:n]
                 # Name ohne die vorangestellte IBAN (mit oder ohne Leerzeichen darin).
@@ -250,10 +268,14 @@ def historie_kuerzen(ordner, alt, von, ausser):
         frei_in(alt, p.name).write_bytes(roh)
         # Auch ohne Buchungen bleibt die Datei (nur Kopfzeile) liegen: sie sperrt den Wiederimport desselben Handexports
         # aus Downloads (exporteHolen kopiert nur, was im Ordner noch nicht heisst) und zaehlt als leerer Export nicht mit.
+        st = p.stat()
         temp = ordner / f".{p.name}.{os.getpid()}.tmp"
         temp.write_text(zeilen_text(bleiben), encoding="utf-8")
         os.chmod(temp, 0o600)
         os.replace(temp, p)
+        # Altes Aenderungsdatum behalten: sonst waere die gekuerzte Datei juenger als der frische Export, und
+        # belege:eingang (neuesterExport nach mtime) glich mit ihr statt mit dem neuen Abruf ab.
+        os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
         gekuerzt.append(p.name)
     return gekuerzt
 
@@ -352,9 +374,7 @@ def abrufen(zustand_pfad, iban_soll, von, bis, warten):
 
     def gesperrt(self, *segmente, **kw):
         segmente_pruefen(segmente)
-        antwort = original(self, *segmente, **kw)
-        antwort_pruefen(antwort, abfrage["aktiv"])
-        return antwort
+        return original(self, *segmente, **kw)
     dialog.FinTSDialog.send = gesperrt
 
     zustand = zustand_pfad.read_bytes() if zustand_pfad.exists() else None
@@ -365,6 +385,7 @@ def abrufen(zustand_pfad, iban_soll, von, bis, warten):
         produkt = "TPKontoabruf"
         print("Hinweis: keine Produkt-Registrierungsnummer im Schlüsselbund, versuche es unregistriert.", file=sys.stderr)
     client = FinTS3PinTanClient(BLZ, geheim("anmeldename"), geheim("pin"), SERVER, product_id=produkt, from_data=zustand)
+    antwort_pruefen_vor_bibliothek(client, abfrage)
     try:
         tan_verfahren_waehlen(client, produkt)
         with client:

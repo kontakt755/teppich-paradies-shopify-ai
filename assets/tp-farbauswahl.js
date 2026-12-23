@@ -34,7 +34,10 @@
         this.leer.parentNode.insertBefore(this.leerAnsage, this.leer);
       }
       this.dialogKomponente = this.querySelector('dialog-component');
-      this.ausloeser = this.querySelector('[data-tp-fa-ausloeser]');
+      // Farbreihe (nur Fenster): der Ausloeser sitzt im Wirtselement.
+      this.ausloeser = this.classList.contains('tp-fa--nur-dialog')
+        ? this.host.querySelector('[data-tp-fa-ausloeser]')
+        : this.querySelector('[data-tp-fa-ausloeser]');
       this.musterLink = this.querySelector('[data-tp-fa-muster]');
       this.musterBasis = this.musterLink ? this.musterLink.getAttribute('href') : '';
 
@@ -58,12 +61,12 @@
       // unsichtbar). Beim ersten Beruehren des Ausloesers anstossen, damit das
       // Sheet nicht mit leeren Flaechen aufgeht - und die Seite trotzdem nicht
       // beim Laden 40 Bilder holt.
+      const vorladen = () => {
+        this.querySelectorAll('[data-tp-fa-liste] img[loading="lazy"]').forEach((img) => {
+          img.loading = 'eager';
+        });
+      };
       if (this.ausloeser) {
-        const vorladen = () => {
-          this.querySelectorAll('[data-tp-fa-liste] img[loading="lazy"]').forEach((img) => {
-            img.loading = 'eager';
-          });
-        };
         ['pointerdown', 'touchstart', 'focus', 'mouseenter'].forEach((typ) => {
           this.ausloeser.addEventListener(typ, vorladen, { once: true, passive: true });
         });
@@ -81,6 +84,21 @@
       document.addEventListener('change', this.beiWechsel);
       document.addEventListener('variant:update', this.beiWechsel);
 
+      // Zweiter Einstieg am Telefon: der Link beim Preis (blocks/tp-farben-link).
+      // Am document, weil ein Morph den Link ersetzen kann.
+      this.beiLink = (e) => {
+        const link = e.target.closest('[data-tp-farben-link]');
+        const bereich = this.closest('dialog, .shopify-section');
+        if (!link || !bereich || !bereich.contains(link)) return;
+        // Fenster noch nicht bereit: der Link springt zur Farbwahl.
+        if (!this.dialogKomponente || typeof this.dialogKomponente.showDialog !== 'function') return;
+        e.preventDefault();
+        vorladen();
+        this.oeffner = link;
+        this.dialogKomponente.showDialog();
+      };
+      document.addEventListener('click', this.beiLink);
+
       this.host.setAttribute('data-tp-fa-aktiv', '');
       this.hidden = false;
       this.sync();
@@ -90,6 +108,7 @@
       if (!this.beiWechsel) return;
       document.removeEventListener('change', this.beiWechsel);
       document.removeEventListener('variant:update', this.beiWechsel);
+      document.removeEventListener('click', this.beiLink);
     }
 
     radios() {
@@ -187,10 +206,11 @@
     }
 
     geschlossen() {
-      if (this.ausloeser) {
-        this.ausloeser.setAttribute('aria-expanded', 'false');
-        this.ausloeser.focus({ preventScroll: true });
-      }
+      if (this.ausloeser) this.ausloeser.setAttribute('aria-expanded', 'false');
+      // Fokus dorthin zurueck, wo das Fenster geoeffnet wurde.
+      const ziel = this.oeffner && this.oeffner.isConnected ? this.oeffner : this.ausloeser;
+      this.oeffner = null;
+      if (ziel) ziel.focus({ preventScroll: true });
       if (this.suche && this.suche.value) {
         this.suche.value = '';
         this.filtere();

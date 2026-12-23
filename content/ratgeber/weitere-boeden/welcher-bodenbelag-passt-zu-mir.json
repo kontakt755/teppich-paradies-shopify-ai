@@ -1,0 +1,82 @@
+{
+  "id": "RAT-WB-021",
+  "handle": "welcher-bodenbelag-passt-zu-mir",
+  "title": "Welcher Bodenbelag passt zu mir? Teppich, Vinyl, Laminat und Parkett im Vergleich",
+  "blog": "ratgeber-weitere-boeden",
+  "tags": [
+    "Auswahl & Kaufberatung"
+  ],
+  "cluster": "weitere-boeden/beratung",
+  "parent": "ratgeber-weitere-boeden",
+  "intent": "kaufberatung",
+  "frage": "Welcher Bodenbelag passt zu mir und meinem Raum?",
+  "begriff": "welcher bodenbelag",
+  "nebenfragen": [
+    "Welcher Boden für welchen Raum?",
+    "Welcher Bodenbelag ist am pflegeleichtesten?",
+    "Welcher Boden ist am leisesten?",
+    "Welchen Boden kann ich selbst verlegen?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "vinyl-oder-teppich",
+    "welcher-teppichboden-fuer-welchen-raum",
+    "vinyl-oder-pvc-von-der-rolle"
+  ],
+  "naechster_schritt": "vinyl-oder-teppich",
+  "lexikon": [
+    "nutzungsklasse",
+    "trittschall",
+    "fussbodenheizung"
+  ],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Kategorien Teppichboden, Vinylboden, Laminat, Parkett mit technischen Daten je Produkt",
+      "url": "/collections/teppichboden"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Veröffentlichte Ratgeber Vinyl oder Teppich, Laminat kaufen, Vinylboden im Bad",
+      "url": "/blogs/ratgeber-vinylboden/vinyl-oder-teppich"
+    }
+  ],
+  "bilder": [
+    {
+      "zweck": "Wohnung im Grundriss mit passenden Belägen je Raum",
+      "status": "offen"
+    }
+  ],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-22",
+    "grund": "Sortiment und verlinkte Vergleichsartikel ändern sich"
+  },
+  "expert_input": [
+    "Stimmen die beiden Tabellen mit der Beratung im Laden überein?",
+    "Fehlt ein Belag, den Kunden regelmäßig anfragen?",
+    "Welche Beläge empfehlen Sie zum Selbstverlegen, von welchen raten Sie ab?",
+    "Soll der Artikel im Blog „Weitere Böden“ stehen oder direkt auf der Ratgeber-Startseite verlinkt werden?"
+  ],
+  "excerpt": "Teppichboden, Vinyl, Laminat oder Parkett? Vier Fragen zu Raum, Nutzung, Gefühl und Untergrund führen zum passenden Bodenbelag.",
+  "seo": {
+    "title": "Welcher Bodenbelag passt zu mir? Der Vergleich",
+    "description": "Teppichboden, Vinyl, Laminat oder Parkett: vier Fragen zu Raum, Nutzung, Gefühl und Untergrund, mit denen Sie den passenden Bodenbelag finden."
+  },
+  "metafields": {
+    "kurzantwort": "Vier Fragen führen zum passenden Boden: Welcher Raum, wie starke Nutzung, welches Gefühl unter den Füßen und welcher Untergrund? In Bad und Küche passt Vinyl mit entsprechender Freigabe. In Schlaf- und Kinderzimmern ist Teppichboden weich und leise. Laminat und Parkett passen in trockene Wohnräume. Was ein einzelner Boden kann, steht in seinen technischen Daten.",
+    "art": "Kaufberatung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "verlegeservice"
+    ],
+    "kollektion": "teppichboden",
+    "zubehoer_kollektion": "",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

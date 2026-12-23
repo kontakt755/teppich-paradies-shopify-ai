@@ -1,0 +1,141 @@
+// Maßangabe in der Suche (Issue 3007: "teppich 160x230", 8 Suchen, 3 Klicks, 1000 Treffer
+// ohne Größenbezug): snippets/tp-suche-masse.liquid erkennt genau ein rechteckiges Maß
+// und nennt den Weg zu Fertige Teppiche (Größenfilter) und zu Teppich nach Maß.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { Liquid } from 'liquidjs';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const lies = (datei) => readFileSync(path.join(root, datei), 'utf8');
+const ohneDoc = (code) => code.replace(/{%-?\s*doc\s*-?%}[\s\S]*?{%-?\s*enddoc\s*-?%}/g, '');
+
+const engine = new Liquid({ templates: { 'tp-suche-masse': ohneDoc(lies('snippets/tp-suche-masse.liquid')) } });
+const globals = {
+  collections: {
+    'teppiche-standardgroessen': { url: '/collections/teppiche-standardgroessen', title: 'Teppiche in Standardgrößen' },
+    'teppich-nach-mass': { url: '/collections/teppich-nach-mass', title: 'Teppich nach Maß' },
+  },
+};
+const masse = async (begriff, g = globals) =>
+  (await engine.parseAndRender("{% render 'tp-suche-masse', begriff: b %}", { b: begriff }, { globals: g })).trim();
+const links = (html) => [...html.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((m) => [m[1].replaceAll('&amp;', '&'), m[2]]);
+
+const F = 'filter.v.option.gr%C3%B6%C3%9Fe';
+// Liquid-url_encode schreibt das Leerzeichen als "+".
+const kodiert = (text) => encodeURIComponent(text).replaceAll('%20', '+');
+const wert = (a, b) => ({
+  normal: kodiert(`${a} × ${b} cm`),
+  geschuetzt: kodiert(`${a} × ${b} cm`),
+});
+
+test('Schreibweisen eines Maßes führen alle zum selben Ergebnis', async () => {
+  const w = wert(160, 230);
+  const erwartet = `/collections/teppiche-standardgroessen?${F}=${w.normal}&${F}=${w.geschuetzt}`;
+  for (const b of ['teppich 160x230', 'teppich 160 x 230', 'teppich 160*230', 'teppich 160×230', 'Teppich 160 × 230 cm', '160X230CM', '160 mal 230', 'teppich 230x160']) {
+    const l = links(await masse(b));
+    assert.equal(l[0][0], erwartet, b);
+    assert.equal(l[0][1], 'Fertige Teppiche in 160 × 230 cm', b);
+    assert.equal(l[1][0], '/collections/teppich-nach-mass', b);
+  }
+});
+
+test('Maß ohne Standardgröße: nächste Größe bis 20 cm daneben, sonst nur Kategorie', async () => {
+  const nah = links(await masse('teppich 160x225'));
+  assert.match(nah[0][1], /^Fertige Teppiche in 160 × (220|230) cm \(nächste Standardgröße\)$/);
+  const w = wert(160, 220);
+  assert.equal(links(await masse('teppich 160x222'))[0][0], `/collections/teppiche-standardgroessen?${F}=${w.normal}&${F}=${w.geschuetzt}`);
+  const fern = links(await masse('teppich 500x500'));
+  assert.deepEqual(fern[0], ['/collections/teppiche-standardgroessen', 'Teppiche in Standardgrößen']);
+  assert.equal(fern[1][0], '/collections/teppich-nach-mass');
+});
+
+test('ohne eindeutiges Maß bleibt die Suche unberührt', async () => {
+  for (const b of ['teppich', 'teppichboden 400', 'teppich xl', 'teppich 160x230 oder 200x300', '10x10', '700x800', 'läufer', 'artikel 4x4x4']) {
+    assert.equal(await masse(b), '', b);
+  }
+});
+
+test('ohne Kategorie keine Ausgabe, nie ein toter Link', async () => {
+  assert.equal(await masse('teppich 160x230', { collections: {} }), '');
+});
+
+test('Suchbegriff mit Sonderzeichen wird nicht roh ausgegeben', async () => {
+  const html = await masse('<b>teppich</b> 160x230');
+  assert.ok(!html.includes('<b>'));
+});
+
+// ---- Farbe und Läufer: snippets/tp-suche-wege.liquid ----
+const wege = new Liquid({ templates: { 'tp-suche-wege': ohneDoc(lies('snippets/tp-suche-wege.liquid')) } });
+const wGlobals = {
+  collections: {
+    teppichboden: { url: '/collections/teppichboden', title: 'Teppichboden' },
+    teppiche: { url: '/collections/teppiche', title: 'Teppiche' },
+    'teppiche-standardgroessen': { url: '/collections/teppiche-standardgroessen', title: 'Teppiche in Standardgrößen' },
+  },
+};
+const weg = async (b, g = wGlobals) =>
+  (await wege.parseAndRender("{% render 'tp-suche-wege', begriff: b %}", { b }, { globals: g })).trim();
+const tax = (n) => `filter.v.t.shopify.color-pattern=${encodeURIComponent(`gid://shopify/TaxonomyValue/${n}`)}`;
+
+test('Farbwort plus Teppichboden: Kategorie mit gesetztem Farbfilter', async () => {
+  const f = [
+    ['grauer teppichboden', 8, 'Grau'],
+    ['teppichboden beige', 6, 'Beige'],
+    ['Teppichboden hellgrau', 8, 'Grau'],
+    ['teppichboden anthrazit', 8, 'Grau'],
+    ['teppichboden grün', 9, 'Grün'],
+    ['teppichboden gruen', 9, 'Grün'],
+    ['weißer teppichboden', 3, 'Weiß'],
+  ];
+  for (const [b, n, name] of f) {
+    const l = links(await weg(b));
+    assert.deepEqual(l, [[`/collections/teppichboden?${tax(n)}`, `Teppichboden in ${name}`]], b);
+  }
+});
+
+test('Farbwort plus Teppich (ohne -boden): Kategorie Teppiche', async () => {
+  assert.deepEqual(links(await weg('teppich blau')), [[`/collections/teppiche?${tax(2)}`, 'Teppiche in Blau']]);
+});
+
+test('keine Farbzeile bei Mischfarbe, ohne Teppich, angefangenem Wort', async () => {
+  for (const b of ['teppichboden graubeige', 'grau', 'teppichboden gra', 'teppichboden', 'karotte teppichboden', 'teppich 160x230']) {
+    assert.equal(await weg(b), '', b);
+  }
+});
+
+test('Läufer: Link auf die Standardgrößen mit den Läufermaßen, beide Leerzeichen', async () => {
+  const l = links(await weg('Läufer'));
+  assert.equal(l.length, 1);
+  assert.equal(l[0][1], 'Fertige Läufer, 80 × 200 bis 80 × 300 cm');
+  for (const m of ['200', '250', '300']) {
+    assert.ok(l[0][0].includes(`80+%C3%97+${m}+cm`), m);
+    assert.ok(l[0][0].includes(`80%C2%A0%C3%97%C2%A0${m}+cm`), m);
+  }
+  assert.equal(links(await weg('laeufer flur')).length, 1);
+  for (const b of ['treppenläufer', 'sauberlaufer', 'kokosläufer', 'sisalläufer nach maß', 'teppich']) {
+    assert.equal(await weg(b), '', b);
+  }
+});
+
+// ---- Schnellsuche (schnell: true): Chips im Markup der Schnellsuche ----
+const schnell = async (b, g = globals) =>
+  (await engine.parseAndRender("{% render 'tp-suche-masse', begriff: b, schnell: true %}", { b }, { globals: g })).trim();
+
+test('Schnellsuche: Chips mit role=option, ohne Zeilenmarkup der Ergebnisseite', async () => {
+  const html = await schnell('teppich 160 x 230');
+  assert.ok(html.startsWith('<h3 class="tp-se__h">Größe 160 × 230 cm</h3>'));
+  assert.ok(!html.includes('tp-sr-zeile'));
+  const chips = [...html.matchAll(/<li ref="resultsItems\[\]" role="presentation" class="tp-se__item"><a role="option" class="tp-se__chip" data-tp-typ="masse" href="([^"]*)">([^<]*)<\/a><\/li>/g)];
+  assert.equal(chips.length, 2);
+  assert.equal(chips[0][2], 'Fertige Teppiche in 160 × 230 cm');
+  assert.ok(chips[0][1].includes('filter.v.option.gr'));
+  assert.equal(chips[1][1], '/collections/teppich-nach-mass');
+});
+
+test('Schnellsuche: ohne Maß nichts', async () => {
+  for (const b of ['teppich', 'teppichboden 400', 'vorwerk']) assert.equal(await schnell(b), '', b);
+  assert.equal(await schnell('teppich 160x230', { collections: {} }), '');
+});

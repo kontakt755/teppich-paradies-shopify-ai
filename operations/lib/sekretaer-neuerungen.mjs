@@ -40,20 +40,25 @@ export const NEUERUNGEN = Object.freeze([
   { id: 'uebersichten-sofort', datum: '2026-12-09', text: 'Sofort ohne Warten: „Was ist offen?“, „Was haben wir noch bestellt bei …?“, „Neue Bestellungen“, „Bestellvorschläge“, „Termine“.' },
   { id: 'entwurf-zeigen', datum: '2026-12-09', text: '„Zeig den Entwurf für 1292“ oder „Zeig mir B9“ zeigt die Bestellmail sofort; danach reicht „ja“ oder „bestell“.' },
   { id: 'nachliefern', datum: '2026-12-09', text: 'Fehlt zu einer Bestellung noch der Bestellvorschlag, vertröste ich nicht mehr: Ich melde mich von selbst, sobald er da ist.' },
+  { id: 'erinnerung-wiederkehrend', datum: '2026-12-10', text: 'Wiederkehrende Erinnerungen: „Erinnere mich jeden Montag um 9: Semi fragen“ (auch „täglich“, „werktags“, „alle 2 Wochen Freitag“, „jeden Monat am 1.“). Kommt immer wieder, bis „Notiz 3 erledigt“.' },
+  { id: 'weiterleiten-laden', datum: '2026-12-10', text: 'Weiterleiten: „Leite die Anfrage von Müller an den Laden weiter“ – ich zeige Absender, Betreff und Anhänge; „M3 ja“ schickt sie den Kollegen. Nur dorthin, jede Mail nur einmal.' },
+  { id: 'weniger-nachrichten', datum: '2026-12-16', text: 'Weniger Nachrichten: Bericht um 8 Uhr, um 14 Uhr nur bei Neuem. Vom Posteingang höchstens 5 wichtige Punkte, „Liste“ zeigt alles. Reine Infos kommen ohne Ton.' },
 ]);
 
 export const HILFE = `Das kann ich (Beispiele zum Sagen oder Tippen):
 
-Posteingang – auf meine Liste: „1 ja, 2 nein, 3 später, 4 Spam“, „Ablegen passt, aber 14 behalten“, oder die Knöpfe.
+Posteingang – „Liste“ zeigt alles; antworten: „1 ja, 2 nein, 3 später, 4 Spam“, „Ablegen passt, aber 14 behalten“, oder die Knöpfe.
 Fotos und PDFs – Beleg schicken, ich ordne zu und lege ab.
 Fragen – „#1268?“ und „Kundennummer bei Lieferant X?“ sofort; sonst frei, z. B. „Hat Kunde Müller bezahlt?“
 Übersicht sofort – „Was ist offen?“, „Was haben wir noch bestellt bei …?“, „Neue Bestellungen“, „Bestellvorschläge“, „Termine“, „Offene Muster“
 Kurz – auf eine Vorschau reicht „ja“, „sende du es“ oder „bestell“; „nein“ verwirft eine Mail
 Notizen – „Notiz: …“, „Aufgabe: …“, „Erinnere mich morgen um 9: …“, „Notizen“, „Laden: …“
+Wiederkehrend – „Erinnere mich jeden Montag um 9: …“, „täglich um 8“, „werktags“, „alle 2 Wochen Freitag“, „jeden Monat am 1.“; Ende mit „Notiz 3 erledigt“
 Bestellen – „B3 ja“, „B3 mail“, „B3 selbst“, „B3 später“, nach unklarem Versand „B3 raus“
 Versand – „V3 GLS 12345678901“, „V3 abgeholt“
 Abhaken – „#1285 bestellt“, „#1285 ist da“, „#1285 Kunde informiert“, „#1285 abhaken“
 Mails – „Antworte Müller, …“, „Schreib dem Kunden von #1285, …“; senden mit Knopf oder „M3 ja“, „M3 nein“
+Weiterleiten – „Leite die Mail von Müller an den Laden weiter“; senden mit Knopf oder „M3 ja“ (nur an den Laden)
 Warten – „M3 warten“ (ich melde mich, wenn keine Antwort kommt), „Warten“, „M3 angekommen“
 Privat – „Merk dir privat: …“, „Privat“, „Ideen für …?“, „Hochzeitstag 12.06.“, „Florist: Name name@…“, „Blumenwunsch: …“, „Blumen Freitag 17 Uhr“
 Wochenende – „Wochenende“, „Andere Idee“, „Diesmal Sofa“, „Ausflugsidee: … (drinnen)“, „Ausflugsideen“

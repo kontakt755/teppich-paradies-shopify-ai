@@ -13,9 +13,15 @@
  *    aufeinander. Mit Zeitlimit; verwaiste Sperren (Prozess tot oder zu alt) werden
  *    uebernommen. Wer das Zeitlimit reisst, laeuft ohne Sperre weiter statt zu haengen.
  *
- * Die Sperre ist bestmoeglich: Sie soll Haeufungen vermeiden, keine Ausschluss-Garantie geben.
- * Ein seltenes Ueberlappen zweier Pruefungen (z. B. bei der Uebernahme einer verwaisten Sperre
- * durch mehrere Prozesse gleichzeitig) schadet nicht - es sind nur Lesezugriffe.
+ * Die Uebernahme einer verwaisten Sperre ist strikt (Issue #2949): Wer sie wegraeumen will, legt
+ * zuerst per `wx` eine zweite Datei (`<sperre>.uebernahme`) an, prueft darin noch einmal, ob die
+ * Sperre immer noch verwaist ist, raeumt sie dann weg und gibt die Uebernahme-Datei sofort wieder
+ * frei. So kann niemand eine frisch erworbene Sperre eines anderen wegwerfen. Bleibt die
+ * Uebernahme-Datei nach einem Absturz liegen, gilt sie nach `uebernahmeMs` als verwaist und wird
+ * entfernt (die Haltedauer betraegt sonst Millisekunden). Dieses Aufraeumen einer liegengebliebenen
+ * Uebernahme-Datei hat bewusst ein Restrennen (pruefen, dann loeschen): es tritt nur nach einem
+ * Absturz auf, Folge hoechstens ein Ueberlappen zweier Lesezugriffe. Ohne Zeitlimit-Fall (siehe oben, dort
+ * laeuft eine Pruefung bewusst ohne Sperre) gilt: es laufen nie zwei Pruefungen gleichzeitig.
  */
 
 import fs from 'node:fs';
@@ -67,15 +73,41 @@ function lebt(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
 }
 
-function veraltet(datei, { veraltetMs, jetzt }) {
+/** Stand der Sperre in einem Zug lesen; `null`, wenn die Datei fehlt. */
+function lies(datei) {
   try {
-    const stand = JSON.parse(fs.readFileSync(datei, 'utf8'));
-    if (!lebt(stand.pid)) return true;
-    return jetzt() - Number(stand.seit || 0) > veraltetMs;
+    const roh = fs.readFileSync(datei, 'utf8');
+    return { roh, mtimeMs: fs.statSync(datei).mtimeMs };
+  } catch (e) {
+    return e.code === 'ENOENT' ? null : { roh: null, mtimeMs: (() => { try { return fs.statSync(datei).mtimeMs; } catch { return 0; } })() };
+  }
+}
+
+/** Ist der gelesene Stand verwaist? (`null` = Datei fehlt: nichts zu uebernehmen, also nicht veraltet) */
+function veraltet(stand, { veraltetMs, jetzt }) {
+  if (!stand) return false;
+  try {
+    const d = JSON.parse(stand.roh);
+    if (!lebt(d.pid)) return true;
+    return jetzt() - Number(d.seit || 0) > veraltetMs;
   } catch {
     // Unlesbar: nur uebernehmen, wenn sie auch nach der Frist nicht mehr angefasst wurde.
-    try { return jetzt() - fs.statSync(datei).mtimeMs > veraltetMs; } catch { return true; }
+    return jetzt() - stand.mtimeMs > veraltetMs;
   }
+}
+
+/** Uebernahme-Datei per wx anlegen; eine liegengebliebene (Absturz) nach `uebernahmeMs` entfernen. */
+function uebernahmeBeginnen(datei, { uebernahmeMs, jetzt }) {
+  try {
+    fs.writeFileSync(datei, String(process.pid), { flag: 'wx' });
+    return true;
+  } catch (e) {
+    if (e.code !== 'EEXIST') throw e;
+  }
+  try {
+    if (jetzt() - fs.statSync(datei).mtimeMs > uebernahmeMs) fs.rmSync(datei, { force: true });
+  } catch { /* schon weg */ }
+  return false;
 }
 
 /**
@@ -90,9 +122,11 @@ export async function mitStorefrontSperre(arbeit, {
   jetzt = Date.now,
   schlaf = warte,
   melde = () => {},
-  dateiOp = { rename: fs.renameSync, rm: (d) => fs.rmSync(d, { force: true }) },
+  haken = {},                 // nur fuer Tests: Eingriffe mitten in der Uebernahme
+  uebernahmeMs = 5_000,       // so lange darf die kurze Uebernahme-Datei hoechstens liegen
 } = {}) {
   fs.mkdirSync(path.dirname(datei), { recursive: true });
+  const uebernahme = `${datei}.uebernahme`;
   const start = jetzt();
   let halte = false;
   let gemeldet = false;
@@ -104,17 +138,29 @@ export async function mitStorefrontSperre(arbeit, {
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;
     }
-    if (veraltet(datei, { veraltetMs, jetzt })) {
-      // Uebernahme ohne Freigabefenster: die Datei per rename auf einen eindeutigen Namen verschieben und
-      // wegwerfen, egal was drinsteht. Es gibt keine Rücklege-Logik. Hat der rename eine inzwischen frisch
-      // erworbene Sperre erwischt, laeuft deren Halter ohne Datei weiter (seltenes Ueberlappen, harmlos);
-      // wir selbst versuchen es im naechsten Durchlauf erneut mit wx.
-      const beute = `${datei}.${process.pid}.${Math.random().toString(36).slice(2)}.alt`;
-      try {
-        dateiOp.rename(datei, beute);
-        dateiOp.rm(beute);
-      } catch { /* ein anderer war schneller */ }
-      continue;
+    if (veraltet(lies(datei), { veraltetMs, jetzt })) {
+      // Uebernahme serialisiert ueber eine zweite wx-Datei. Darin wird der Stand genau einmal gelesen,
+      // bewertet und nur geloescht, wenn er unveraendert derselbe ist. Fehlt die Datei, wird nichts
+      // geloescht (jemand anderes hat sie schon geraeumt), wir versuchen gleich wieder wx.
+      if (uebernahmeBeginnen(uebernahme, { uebernahmeMs, jetzt })) {
+        let geraeumt = false;
+        try {
+          haken.vorLesen?.();
+          const stand = lies(datei);
+          haken.nachLesen?.();
+          if (veraltet(stand, { veraltetMs, jetzt })) {
+            const nochmal = lies(datei);
+            if (nochmal && nochmal.roh === stand.roh && nochmal.mtimeMs === stand.mtimeMs) {
+              fs.rmSync(datei, { force: true });
+              geraeumt = true;
+            }
+          }
+        } finally {
+          fs.rmSync(uebernahme, { force: true });
+        }
+        if (geraeumt) continue;
+      }
+      // Uebernahme belegt oder Stand hat sich geaendert: weiter mit Zeitlimit und Takt (kein Dauerlauf).
     }
     if (jetzt() - start >= zeitlimitMs) {
       melde('Storefront-Sperre: Zeitlimit erreicht, laeuft ohne Sperre weiter');

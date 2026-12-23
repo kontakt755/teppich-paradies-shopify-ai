@@ -6,16 +6,33 @@
 {%- enddoc -%}
 {%- liquid
   assign tp_mu_url = line_item.url
-  assign tp_mu_form = line_item.properties.Form | downcase | replace: ' ', '-'
+  # Festpreis-Zeile (apps/tp-festpreis): der Artikel ist ein verstecktes Hilfsprodukt, Form, Mass und Eckradius
+  # stehen versteckt an der Zeile (Eigenschaften mit Unterstrich: Form, Mass, Eckradius). Zurueck geht es zum Quellprodukt mit Farbe.
+  assign tp_mu_fest = false
+  if line_item.properties._Quellprodukt != blank and line_item.product.tags contains 'tp-festpreis'
+    assign tp_mu_fest = true
+  endif
+  if tp_mu_fest
+    assign tp_mu_form = line_item.properties['_Form'] | downcase | replace: ' ', '-'
+    assign tp_mu_mass = line_item.properties['_Maße'] | remove: ' cm'
+    assign tp_mu_eckradius = line_item.properties['_Eckradius']
+    # Zeilen der ersten Stufe tragen keine _Form: Rechteck.
+    if tp_mu_form == blank
+      assign tp_mu_form = 'rechteck'
+    endif
+  else
+    assign tp_mu_form = line_item.properties.Form | downcase | replace: ' ', '-'
+    assign tp_mu_mass = line_item.properties['Maße'] | remove: ' cm'
+    assign tp_mu_eckradius = line_item.properties.Eckradius
+  endif
   if tp_mu_form == 'oval-mit-geraden-seiten'
     assign tp_mu_form = 'oval-gerade'
   endif
   # Formen mit nur einem Mass: im Rueckweg nur "breite".
   assign tp_mu_ein_mass = false
-  assign tp_mu_mass = line_item.properties['Maße'] | remove: ' cm'
   assign tp_mu_w = ''
   assign tp_mu_l = ''
-  if line_item.product.metafields.service.einfassung.value != blank
+  if tp_mu_fest or line_item.product.metafields.service.einfassung.value != blank
     assign tp_mu_seiten = tp_mu_mass | split: ' × '
     case tp_mu_form
       when 'rechteck', 'oval', 'oval-gerade', 'abgerundete-ecken', 'dreieck'
@@ -47,17 +64,28 @@
       assign tp_mu_ok = true
     endif
   endif
-  if tp_mu_ok and line_item.product.url != blank and line_item.variant.id != blank
-    assign tp_mu_url = line_item.product.url | append: '?variant=' | append: line_item.variant.id | append: '&breite=' | append: tp_mu_w
+  assign tp_mu_basis = ''
+  if tp_mu_fest
+    # Quellprodukt und Quellvariante; ohne Quellvariante nur das Produkt.
+    assign tp_mu_url = '/products/' | append: line_item.properties._Quellprodukt
+    if line_item.properties._Quellvariante != blank
+      assign tp_mu_basis = tp_mu_url | append: '?variant=' | append: line_item.properties._Quellvariante
+      assign tp_mu_url = tp_mu_basis
+    endif
+  elsif line_item.product.url != blank and line_item.variant.id != blank
+    assign tp_mu_basis = line_item.product.url | append: '?variant=' | append: line_item.variant.id
+  endif
+  if tp_mu_ok and tp_mu_basis != blank
+    assign tp_mu_url = tp_mu_basis | append: '&breite=' | append: tp_mu_w
     if tp_mu_ein_mass == false
       assign tp_mu_url = tp_mu_url | append: '&laenge=' | append: tp_mu_l
     endif
     assign tp_mu_url = tp_mu_url | append: '&form=' | append: tp_mu_form
-    if tp_mu_form == 'abgerundete-ecken' and line_item.properties.Eckradius != blank
-      assign tp_mu_radius = line_item.properties.Eckradius | remove: ' cm' | url_encode
+    if tp_mu_form == 'abgerundete-ecken' and tp_mu_eckradius != blank
+      assign tp_mu_radius = tp_mu_eckradius | remove: ' cm' | url_encode
       assign tp_mu_url = tp_mu_url | append: '&radius=' | append: tp_mu_radius
     endif
-    if line_item.properties.Bandfarbe != blank
+    if tp_mu_fest == false and line_item.properties.Bandfarbe != blank
       assign tp_mu_band = line_item.properties.Bandfarbe | url_encode
       assign tp_mu_url = tp_mu_url | append: '&band=' | append: tp_mu_band
     endif

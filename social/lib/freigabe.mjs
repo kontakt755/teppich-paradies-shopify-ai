@@ -12,7 +12,7 @@
  * nachtraeglich rein und korrigiert). Produkt-Reels (Standbild-Zoom mit Preis) laufen wie
  * "Produkt der Woche" mit, weil der Publisher den Preis im Video direkt vor dem Posten live
  * prueft - aber nur mit echtem Foto und bestandener Schaerfepruefung; ein KI-bearbeitetes oder
- * umgefaerbtes Raumbild sieht immer ein Mensch. Nie automatisch: Angebote (Preisangaben), alles
+ * umgefaerbtes Raumbild sieht immer ein Mensch. Nie automatisch: Angebote und Raumpreise, alles
  * mit Sperre oder einem Hinweis, der einen Menschen braucht.
  */
 
@@ -48,6 +48,7 @@ export function pruefe({ beitrag, inhalt, medien }) {
     else if (inhalt.ort && inhalt.daten?.ortBekannt === false) hinweise.push(`Ort „${inhalt.ort}“ ist nicht in der Ortsliste – bitte Schreibweise prüfen.`);
   }
   if (inhalt.typ === 'angebot') hinweise.push('Angebot mit Preis oder Rabatt – Angaben gegen den Shop prüfen (Preisangabenverordnung).');
+  if (inhalt.typ === 'raumpreis') hinweise.push('Raumpreis – gerechnet wie das Lexware-Angebot (Zuschnitt mit Zugabe, Material und Grobreinigung, Verlege-Aktion); wird direkt vor dem Veröffentlichen neu gerechnet.');
   if (inhalt.typ === 'produkt_reel') {
     const d = inhalt.daten ?? {};
     if (d.pruefung?.ok !== true) sperren.push('Schärfeprüfung des Videos fehlt oder ist nicht bestanden.');
@@ -107,7 +108,20 @@ export function freigebenAutomatisch(db, { env = process.env, jetzt = new Date()
   return frei;
 }
 
-export function freigeben(db, id, { von = null, geplantAm = null, jetzt = new Date() } = {}) {
+/** Schreibt nur auf den gelesenen Stand: hat der Publisher den Beitrag inzwischen genommen, bleibt der in Arbeit. */
+function aendernOderKonflikt(db, alt, felder) {
+  if (!db.beitragAendernWennUnveraendert(alt.id, alt, felder)) {
+    throw new FreigabeFehler(db.beitrag(alt.id)?.status === BEITRAG_STATUS.IN_ARBEIT
+      ? 'Der Beitrag wird gerade veröffentlicht' : 'Der Beitrag wurde gerade geändert – bitte neu laden');
+  }
+  return db.beitrag(alt.id);
+}
+
+/**
+ * `nurZukunft`: ein Mensch gibt frei (Zentrale, Kommandozeile) - ein abgelaufener Termin wird dann
+ * abgelehnt statt sofort oder gar nicht zu posten. Die Automatik laesst vergangene Termine selbst aus.
+ */
+export function freigeben(db, id, { von = null, geplantAm = null, jetzt = new Date(), nurZukunft = false } = {}) {
   const beitrag = db.beitrag(id);
   if (!beitrag) throw new FreigabeFehler('Beitrag nicht gefunden');
   if (![BEITRAG_STATUS.FREIGABE, BEITRAG_STATUS.FEHLER].includes(beitrag.status)) throw new FreigabeFehler(`Beitrag ist im Status ${beitrag.status}`);
@@ -117,20 +131,26 @@ export function freigeben(db, id, { von = null, geplantAm = null, jetzt = new Da
   const termin = geplantAm ?? beitrag.geplant_am;
   if (!termin) throw new FreigabeFehler('Kein Termin – bitte Datum wählen');
   if (Number.isNaN(new Date(termin).getTime())) throw new FreigabeFehler('Termin ist kein gültiges Datum');
-  const aus = db.beitragAendern(id, {
-    status: BEITRAG_STATUS.GEPLANT, geplant_am: new Date(termin).toISOString(),
-    freigabe_von: von ?? 'Inhaber', freigabe_am: jetzt.toISOString(), fehler: null, versuche: 0,
+  if (nurZukunft && new Date(termin) <= jetzt) throw new FreigabeFehler('Termin liegt in der Vergangenheit – bitte über „Bearbeiten“ einen neuen Termin wählen');
+  // Zusammen: ein dazwischen zurueckgeholter Beitrag verloere sonst durch das spaetere Ereignis seine Sperre.
+  return db.transaktion(() => {
+    const aus = aendernOderKonflikt(db, beitrag, {
+      status: BEITRAG_STATUS.GEPLANT, geplant_am: new Date(termin).toISOString(),
+      freigabe_von: von ?? 'Inhaber', freigabe_am: jetzt.toISOString(), fehler: null, versuche: 0,
+    });
+    db.ereignis(von, 'beitrag-freigegeben', `beitrag:${id}`, { geplantAm: aus.geplant_am });
+    return aus;
   });
-  db.ereignis(von, 'beitrag-freigegeben', `beitrag:${id}`, { geplantAm: aus.geplant_am });
-  return aus;
 }
 
 export function verwerfen(db, id, { von = null, grund = '' } = {}) {
   const beitrag = db.beitrag(id);
   if (!beitrag) throw new FreigabeFehler('Beitrag nicht gefunden');
-  const aus = db.beitragAendern(id, { status: BEITRAG_STATUS.VERWORFEN, fehler: null });
-  db.ereignis(von, 'beitrag-verworfen', `beitrag:${id}`, { grund: String(grund).slice(0, 300) });
-  return aus;
+  return db.transaktion(() => {
+    const aus = aendernOderKonflikt(db, beitrag, { status: BEITRAG_STATUS.VERWORFEN, fehler: null });
+    db.ereignis(von, 'beitrag-verworfen', `beitrag:${id}`, { grund: String(grund).slice(0, 300) });
+    return aus;
+  });
 }
 
 /**
@@ -138,10 +158,16 @@ export function verwerfen(db, id, { von = null, grund = '' } = {}) {
  * automatische Freigabe gibt ihn danach nicht wieder frei (db.zurueckgehalten); das tut ein Mensch.
  */
 export function zurueckholen(db, id, { von = null, grund = '' } = {}) {
+  const alt = db.beitrag(id);
+  if (!alt) throw new FreigabeFehler('Beitrag nicht gefunden');
+  if (alt.status === BEITRAG_STATUS.IN_ARBEIT) throw new FreigabeFehler('Der Beitrag wird gerade veröffentlicht');
   const text = String(grund ?? '').trim().slice(0, 300);
-  const aus = db.beitragAendern(id, { status: BEITRAG_STATUS.FREIGABE, ...(text ? { fehler: text } : {}) });
-  db.ereignis(von, 'beitrag-zurueckgeholt', `beitrag:${id}`, text ? { grund: text } : null);
-  return aus;
+  // Zusammen: saehe die Automatik den Status ohne das Ereignis, gaebe sie den Beitrag gleich wieder frei.
+  return db.transaktion(() => {
+    const aus = aendernOderKonflikt(db, alt, { status: BEITRAG_STATUS.FREIGABE, ...(text ? { fehler: text } : {}) });
+    db.ereignis(von, 'beitrag-zurueckgeholt', `beitrag:${id}`, text ? { grund: text } : null);
+    return aus;
+  });
 }
 
 export function bearbeiten(db, id, { text, textFacebook, geplantAm, plattformen, hashtags } = {}, { von = null } = {}) {
@@ -166,7 +192,7 @@ export function bearbeiten(db, id, { text, textFacebook, geplantAm, plattformen,
     if (!p.length) throw new FreigabeFehler('Mindestens eine Plattform wählen');
     felder.plattformen = p;
   }
-  const aus = db.beitragAendern(id, felder);
+  const aus = aendernOderKonflikt(db, beitrag, felder);
   db.ereignis(von, 'beitrag-bearbeitet', `beitrag:${id}`, { felder: Object.keys(felder) });
   return aus;
 }
@@ -181,9 +207,12 @@ export function holeGeplanteZurueck(db, inhaltId, grund, { von = null } = {}) {
   const zurueck = [];
   for (const b of db.beitraegeZuInhalt(inhaltId)) {
     if (b.status !== BEITRAG_STATUS.GEPLANT) continue;
-    db.beitragAendern(b.id, { status: BEITRAG_STATUS.FREIGABE, fehler: grund });
-    db.ereignis(von, 'beitrag-zurueckgeholt', `beitrag:${b.id}`, { grund });
-    zurueck.push(b.id);
+    const geholt = db.transaktion(() => {
+      if (!db.beitragAendernWennUnveraendert(b.id, b, { status: BEITRAG_STATUS.FREIGABE, fehler: grund })) return false;
+      db.ereignis(von, 'beitrag-zurueckgeholt', `beitrag:${b.id}`, { grund });
+      return true;
+    });
+    if (geholt) zurueck.push(b.id);
   }
   return zurueck;
 }

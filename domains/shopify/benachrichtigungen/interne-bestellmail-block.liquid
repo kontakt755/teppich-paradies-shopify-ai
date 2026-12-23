@@ -223,6 +223,16 @@
         {%- assign sku_rest = line.sku | remove_first: 'M-' -%}
         {%- unless sku_rest contains '-' -%}{%- assign muster_id = sku_rest -%}{%- endunless -%}
       {%- endif -%}
+      {%- comment -%}
+        Festpreis-Zeile (apps/tp-festpreis): Kettelteppich nach Mass als EINE Zeile
+        eines versteckten Festpreis-Produkts (Handle fp-..., SKU FP-<Quellvariante>-R-<B>x<L>-K),
+        Menge = Stueckzahl, Mass und Preis stehen fest am Artikel. Erkannt an SKU und
+        Handle, nie an Properties. Grosshaendler-ID steht am Quellprodukt.
+      {%- endcomment -%}
+      {%- assign tp_fp = false -%}
+      {%- assign tp_fp_sku = line.sku | slice: 0, 3 -%}
+      {%- assign tp_fp_handle = line.product.handle | slice: 0, 3 -%}
+      {%- if tp_fp_sku == 'FP-' and tp_fp_handle == 'fp-' -%}{%- assign tp_fp = true -%}{%- endif -%}
       {%- assign gh_id = line.variant.metafields.lieferant.lieferant_a_artikelnummer -%}
       {%- if gh_id == blank -%}{%- assign gh_id = line.variant.metafields.lieferant.lieferant_b_artikelnummer -%}{%- endif -%}
       {%- if gh_id == blank -%}{%- assign gh_id = line.product.metafields.grosshandel.sku -%}{%- endif -%}
@@ -372,6 +382,10 @@
               endif
             endif
           endif
+        elsif line.product.handle == 'wunschmass-pauschale'
+          # Wunschmass-Pauschale: Eigenleistung je Teppich, Menge = Stueck. "Maße" steht
+          # nur zur Anzeige daran; erkannt am Produkt, nie an Properties. Keine Pruefung.
+          assign tp_mp_status = ''
         elsif tp_mp_masse != '' or tp_mp_laenge != ''
           # Hauptzeile: Flaeche aus den Massen.
           if tp_mp_masse != ''
@@ -416,6 +430,14 @@
             endif
             if line.quantity < tp_mp_grenze
               assign tp_mp_status = 'abweichung'
+            elsif tp_mp_masse == '' and tp_mp_soll > 0
+              # Dasselbe Mass zweimal im Warenkorb: Shopify macht daraus eine Zeile.
+              # Glattes Vielfaches = mehrere Stuecke, sonst bliebe eins ungeschnitten.
+              assign tp_mp_rest = line.quantity | modulo: tp_mp_soll
+              assign tp_mp_stueck = line.quantity | divided_by: tp_mp_soll | floor
+              if tp_mp_rest == 0 and tp_mp_stueck > 1
+                assign tp_mp_status = 'mehrfach'
+              endif
             endif
           endif
         elsif tp_mp_wm_einzel != '' or tp_mp_wm_breite != ''
@@ -658,7 +680,22 @@
             assign tp_rz_komponente = true
           endif
         endif
-        if tp_rz_komponente
+        # Festpreis-Teppich von der Restrolle (apps/tp-festpreis, w-672): ein Bundle, von dem
+        # hier nur die Rollenware ankommt. Seine Gruppe traegt den Titel des Festpreis-Artikels
+        # samt Mass (vergibt der Server, nicht der Kunde). Sein Abgang gehoert nur zu ihm und
+        # deckt nie den Zuschnitt eines anderen Teppichs.
+        assign tp_fp_rolle = ''
+        assign tp_fp_rolle_stueck = ''
+        if tp_rz_komponente and line.groups.size > 0
+          assign tp_fp_gruppe = line.groups | first
+          if tp_fp_gruppe.title contains ', gekettelt'
+            assign tp_fp_rolle = tp_fp_gruppe.title
+            assign tp_fp_rolle_stueck = tp_fp_gruppe.quantity
+          endif
+        endif
+        if tp_fp_rolle != ''
+          assign tp_mp_status = 'festpreis-rolle'
+        elsif tp_rz_komponente
           assign tp_rz_gebucht = tp_rz_gebucht | plus: line.quantity
           assign tp_mp_status = 'bestand'
         elsif tp_rz_zeile_cm != ''
@@ -753,6 +790,9 @@
           endif
         endif
 
+        if tp_fp and tp_mp_status == ''
+          assign tp_mp_status = 'festpreis'
+        endif
         assign tp_mp_rot = false
         if tp_mp_fz_fehlt
           assign tp_mp_rot = true
@@ -762,6 +802,8 @@
           assign tp_mp_rot = true
         elsif tp_mp_status == 'zu-gross'
           assign tp_mp_gross = true
+          assign tp_mp_rot = true
+        elsif tp_mp_status == 'mehrfach'
           assign tp_mp_rot = true
         endif
       -%}
@@ -775,18 +817,22 @@
         <td style="padding:6px;border:1px solid #d8d6d2;">{% if line.sku != blank %}{{ line.sku | escape }}{% else %}–{% endif %}</td>
         <td style="padding:6px;border:1px solid #d8d6d2;">
           {% if gh_id != blank %}{{ gh_id | escape }}
+          {% elsif tp_fp and quelle != '' %}<strong>Festpreis-Zeile</strong><br><span style="color:#6b6b6b;font-size:12px;">ID am Quellprodukt nachsehen:</span><br>{{ quelle | escape }}
           {% elsif quelle != '' %}<strong style="color:#8a6a12;">Muster – keine eigene ID</strong><br><span style="color:#6b6b6b;font-size:12px;">ID am Quellprodukt nachsehen:</span><br>{{ quelle | escape }}
           {% else %}<strong style="color:#a62020;">Großhändler-ID fehlt</strong>{% endif %}
         </td>
         <td style="padding:6px;border:1px solid #d8d6d2;{% if tp_mp_rot %}background:#fde8e8;{% endif %}">
           {% case tp_mp_status %}
             {% when 'ok' %}<span style="color:#1d6b35;">passt</span><br><span style="color:#6b6b6b;font-size:12px;">Soll {{ tp_mp_soll_art }} {{ tp_mp_soll }} {{ tp_mp_einheit }}</span>
+            {% when 'mehrfach' %}<strong style="color:#a62020;">{{ tp_mp_stueck }} STÜCK à {{ tp_mp_w }} × {{ tp_mp_l }} cm</strong><br><span style="font-size:12px;">{{ tp_mp_stueck }}-mal zuschneiden, je Stück {{ tp_mp_soll }} {{ tp_mp_einheit }}</span>
             {% when 'abweichung' %}<strong style="color:#a62020;">MENGE ZU KLEIN</strong><br><span style="font-size:12px;">bestellt {{ line.quantity }}, zum Maß gehören {{ tp_mp_soll_art }} {{ tp_mp_soll }} {{ tp_mp_einheit }}</span>
             {% when 'zu-gross' %}<strong style="color:#a62020;">MENGE ZU GROSS</strong><br><span style="font-size:12px;">bestellt {{ line.quantity }}, zum Zuschnitt gehören genau {{ tp_mp_soll }} {{ tp_mp_einheit }}</span>
             {% when 'fehlt' %}<strong style="color:#a62020;">Maßangabe fehlt</strong><br><span style="font-size:12px;">„Länge je Stück“ fehlt – Zuschnitt beim Kunden erfragen</span>
             {% when 'unlesbar' %}<strong style="color:#a62020;">Maß fehlt oder nicht lesbar</strong><br><span style="font-size:12px;">von Hand nachrechnen</span>
             {% when 'waise' %}<strong style="color:#a62020;">Service ohne Teppich</strong><br><span style="font-size:12px;">zugehörige Zeile fehlt</span>
             {% when 'bestand' %}<strong>Bestandsabgang zum Maßteppich</strong><br><span style="font-size:12px;">nicht separat zuschneiden</span>
+            {% when 'festpreis-rolle' %}<strong>Festpreis-Teppich von der Restrolle</strong><br>{% if tp_fp_rolle_stueck != blank %}{{ tp_fp_rolle_stueck }} Stück: {% endif %}{{ tp_fp_rolle | escape }}<br><span style="font-size:12px;">{{ line.quantity }} m² Rollenbestand dafür abgebucht. Zuschnitt nach diesem Maß, Prüfung im Control Center.</span>
+            {% when 'festpreis' %}<span style="color:#1d6b35;">Festpreis-Zeile</span><br><span style="color:#6b6b6b;font-size:12px;">Maß und Preis stehen fest am Artikel, Menge = Stück</span>
             {% when 'formzuschlag' %}<strong>Formzuschlag</strong><br><span style="font-size:12px;">keine Ware, nichts zuzuschneiden</span>
             {% else %}–
           {% endcase %}
@@ -816,6 +862,10 @@
       endfor
       for tp_rz_q_line in line_items
         assign tp_rz_q_line_id = tp_rz_q_line.product.id | append: ''
+        assign tp_rz_q_gruppe = tp_rz_q_line.groups | first
+        if tp_rz_q_gruppe.title contains ', gekettelt'
+          continue
+        endif
         if tp_rz_q_line_id == tp_rz_q_id and tp_rz_q_line.groups.size > 0
           assign tp_rz_q_ist = tp_rz_q_ist | plus: tp_rz_q_line.quantity
         endif

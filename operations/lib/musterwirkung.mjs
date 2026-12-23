@@ -15,6 +15,11 @@ const median = werte => {
   const sortiert = [...werte].sort((a, b) => a - b), mitte = Math.floor(sortiert.length / 2);
   return Math.round((sortiert.length % 2 ? sortiert[mitte] : (sortiert[mitte - 1] + sortiert[mitte]) / 2) * 10) / 10;
 };
+const monatBerlin = ms => {
+  const t = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit' }).formatToParts(new Date(ms));
+  return `${t.find(x => x.type === 'year').value}-${t.find(x => x.type === 'month').value}`;
+};
+const anteil = (n, von) => von > 0 ? Math.round((n / von) * 1000) / 10 : null;
 const positionen = o => Array.isArray(o?.lineItems?.nodes) ? o.lineItems.nodes : Array.isArray(o?.lineItems) ? o.lineItems : null;
 const kundeId = o => gesetzt(o?.customer?.id) ? o.customer.id.trim() : null;
 const kundeMails = o => [...new Set([email(o?.customer?.email), email(o?.email)].filter(Boolean))];
@@ -47,7 +52,7 @@ function versandbelege(o, bis) {
  * Input: bestehender Export {orders, exportiertAm}. Ausgabe ausschliesslich Aggregate ohne Kennungen.
  * Fehlende Historie und fehlende rabattbereinigte Warenwerte werden niemals zu einem negativen Kaufbeleg.
  */
-export function musterwirkung(daten, { jetzt = new Date(), beobachtungTage = 30 } = {}) {
+export function musterwirkung(daten, { jetzt = new Date(), beobachtungTage = 30, wirtschaft = null } = {}) {
   const nun = new Date(jetzt).getTime();
   if (!Number.isFinite(nun) || !Number.isFinite(beobachtungTage) || beobachtungTage <= 0) throw new Error('Ungueltiger Beobachtungszeitraum');
   let quelle, roh;
@@ -110,12 +115,19 @@ export function musterwirkung(daten, { jetzt = new Date(), beobachtungTage = 30 
     const datum = zeit(o.createdAt);
     if (datum === null || datum > bis) { qualitaet.ungueltigeZeitpunkte++; continue; }
     const alle = positionen(o);
-    if (!alle || o.lineItems?.pageInfo?.hasNextPage) { qualitaet.fehlendePositionsdaten++; continue; }
-    if (alle.some(p => !p || !Number.isInteger(menge(p)) || menge(p) < 0)) { qualitaet.ungueltigeMengen++; continue; }
-    const aktiv = alle.filter(p => menge(p) > 0);
-    const muster = aktiv.filter(istMuster), ware = aktiv.filter(istWare);
     const bezahlt = ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(o.displayFinancialStatus);
     if (!bezahlt) { qualitaet.unbezahlteBestellungen++; continue; }
+    const unvollstaendig = !alle?.length || o.lineItems?.pageInfo?.hasNextPage;
+    if (unvollstaendig || alle.some(p => !Number.isInteger(menge(p)) || menge(p) < 0)) {
+      if (unvollstaendig) qualitaet.fehlendePositionsdaten++;
+      else qualitaet.ungueltigeMengen++;
+      // Keine Zuordnung als Muster oder Ware, aber auch kein belegter Nichtkauf.
+      if (!kunden.has(key)) kunden.set(key, []);
+      kunden.get(key).push({ datum, muster: false, kauf: false, kaufUnklar: true });
+      continue;
+    }
+    const aktiv = alle.filter(p => menge(p) > 0);
+    const muster = aktiv.filter(istMuster), ware = aktiv.filter(istWare);
     if (muster.length && ware.length) qualitaet.gemischteBestellungen++;
     let kauf = false, kaufUnklar = false;
     if (ware.length) {
@@ -130,7 +142,7 @@ export function musterwirkung(daten, { jetzt = new Date(), beobachtungTage = 30 
       kaufUnklar = !kauf && (fehlenderWert || unklareZuordnung || o.displayFinancialStatus === 'PARTIALLY_REFUNDED' || gesamt === null);
     }
     if (!kunden.has(key)) kunden.set(key, []);
-    kunden.get(key).push({ ...versandbelege(o, bis), datum, muster: muster.length > 0, stuecke: muster.reduce((n, p) => n + menge(p), 0), kauf, kaufUnklar });
+    kunden.get(key).push({ id: o.id, rein: muster.length === aktiv.length && bezahlt && o.displayFinancialStatus === 'PAID', ...versandbelege(o, bis), datum, muster: muster.length > 0, stuecke: muster.reduce((n, p) => n + menge(p), 0), kauf: kauf && !muster.length, kaufUnklar: kaufUnklar && !muster.length });
   }
   const zahlen = {
     musterkunden: 0, musterkundenMitVersandbuchung: 0, musterkundenOhneVersandbuchung: 0, musterkundenMitZustellnachweis: 0, musterbestellungen: 0, musterstuecke: 0, musterkundenMitWarenkauf: 0,
@@ -140,6 +152,8 @@ export function musterwirkung(daten, { jetzt = new Date(), beobachtungTage = 30 
     musterkundenMitVorherigemWarenkauf: 0, kaufabstandMedianTage: null,
   };
   const abstaende = [];
+  // Kohorte = Monat (Berlin) der ersten beobachteten Musterbestellung des Kunden. Jeder Kunde zaehlt genau einmal.
+  const kohorten = new Map();
   for (const eintraege of kunden.values()) {
     eintraege.sort((a, b) => a.datum - b.datum);
     const muster = eintraege.filter(e => e.muster), kaeufer = eintraege.filter(e => e.kauf);
@@ -155,17 +169,75 @@ export function musterwirkung(daten, { jetzt = new Date(), beobachtungTage = 30 
     const erst = muster[0].datum;
     if (kaeufer.some(e => e.datum < erst)) zahlen.musterkundenMitVorherigemWarenkauf++;
     const folge = kaeufer.find(e => e.datum > erst);
+    const kohorte = kohorten.get(monatBerlin(erst)) ?? {
+      musterkunden: 0, mitWarenkauf: 0, mitUnklaremWarenkauf: 0, binnen7: 0, binnen14: 0, binnen30: 0,
+      tage: [], lueckenhaft: false, laeuftNoch: false,
+      fenster: [14, 30, 60].map(tage => ({ tage, basis: 0, kaeufer: 0, jung: 0, luecke: 0, unklar: 0,
+        ...(wirtschaft ? { kostenCent: 0, kostenOffen: 0, kostenBekannt: 0, ertragCent: 0, ertragOffen: 0, geschaetzt: 0 } : {}) })),
+    };
+    kohorten.set(monatBerlin(erst), kohorte);
+    kohorte.musterkunden++;
+    const luecke = exportZeit === null || erst < exportZeit - 90 * TAG;
+    if (luecke) kohorte.lueckenhaft = true;
+    if (!luecke && bis - erst < 30 * TAG) kohorte.laeuftNoch = true;
+    const unklar = eintraege.find(e => e.kaufUnklar && e.datum > erst);
+    for (const f of kohorte.fenster) {
+      const ende = erst + f.tage * TAG;
+      if (luecke) { f.luecke++; continue; }
+      if (ende > bis) { f.jung++; continue; }
+      const gekauft = folge && folge.datum <= ende;
+      if (!gekauft && unklar && unklar.datum <= ende) { f.unklar++; continue; }
+      f.basis++;
+      if (gekauft) f.kaeufer++;
+      if (!wirtschaft) continue;
+      for (const m of muster) {
+        if (m.datum > ende) break;
+        const kosten = m.rein ? wirtschaft.kosten(m.stuecke) : null;
+        if (!Number.isFinite(kosten) || kosten < 0) f.kostenOffen++;
+        else { f.kostenCent += Math.round(kosten * 100); f.kostenBekannt++; }
+      }
+      if (!gekauft) continue;
+      const eindeutig = !(unklar && unklar.datum <= folge.datum) && kaeufer.filter(e => e.datum === folge.datum).length === 1;
+      const wert = eindeutig && wirtschaft.kaeufe.get(folge.id);
+      if (!Number.isFinite(wert?.rohertrag)) f.ertragOffen++;
+      else {
+        f.ertragCent += Math.round(wert.rohertrag * 100);
+        if (wert.kostenGeschaetzt || wert.guete !== 'belegt' || wert.gebuehrGuete !== 'belegt') f.geschaetzt++;
+      }
+    }
+    if (folge) {
+      const t = (folge.datum - erst) / TAG;
+      kohorte.mitWarenkauf++; kohorte.tage.push(t);
+      if (t <= 7) kohorte.binnen7++;
+      if (t <= 14) kohorte.binnen14++;
+      if (t <= 30) kohorte.binnen30++;
+    } else if (eintraege.some(e => e.kaufUnklar && e.datum > erst)) kohorte.mitUnklaremWarenkauf++;
     if (folge) { zahlen.musterkundenMitWarenkauf++; abstaende.push((folge.datum - erst) / TAG); }
     else if (eintraege.some(e => e.kaufUnklar && e.datum > erst)) zahlen.musterkundenMitUnklaremWarenkauf++;
     else if (exportZeit === null) zahlen.beobachtungsdauerUnklar++;
     // Alte offene Auftraege koennen ueber das Fenster hinausragen; abgeschlossene Zwischenkaeufe fehlen dann moeglicherweise.
-    else if (erst < bis - 90 * TAG) zahlen.musterkundenMitLueckenhafterHistorie++;
+    else if (erst < exportZeit - 90 * TAG) zahlen.musterkundenMitLueckenhafterHistorie++;
     else if ((bis - erst) / TAG < beobachtungTage) zahlen.nochJungeMusterkunden++;
     else zahlen.ausgereifteMusterkundenOhneBeobachtetenKauf++;
   }
   zahlen.kaufabstandMedianTage = median(abstaende);
+  // Je Monat der ersten Musterbestellung (Issue 3003). `anteilBisHeute`: Anteil der Musterkunden mit belegtem spaeteren
+  // Warenkauf bis zum Export; `anteil30`: nur Kunden, deren erste 30 Tage vorbei sind (sonst zieht ein junger Kunde den Wert nach unten).
+  // `lueckenhaft`: Kunden mit Muster vor dem Betriebsfenster - dort fehlende Zwischenkaeufe machen den Anteil zu klein, nie zu gross.
+  const kohortenListe = [...kohorten.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([monat, k]) => ({
+    monat, musterkunden: k.musterkunden, mitWarenkauf: k.mitWarenkauf, mitUnklaremWarenkauf: k.mitUnklaremWarenkauf,
+    anteilBisHeute: anteil(k.mitWarenkauf, k.musterkunden),
+    reife: k.fenster[1].basis, reifeMitKauf30: k.fenster[1].kaeufer, anteil30: anteil(k.fenster[1].kaeufer, k.fenster[1].basis),
+    fenster: k.fenster.map(({ kostenCent, ertragCent, ...f }) => ({
+      ...f, anteil: anteil(f.kaeufer, f.basis),
+      ...(wirtschaft ? { musterkosten: f.kostenBekannt ? kostenCent / 100 : null,
+        rohertrag: f.kaeufer > f.ertragOffen ? ertragCent / 100 : null } : {}),
+    })),
+    binnen7: k.binnen7, binnen14: k.binnen14, binnen30: k.binnen30, medianTage: median(k.tage),
+    laeuftNoch: k.laeuftNoch, lueckenhaft: k.lueckenhaft,
+  }));
   return {
-    verfuegbar: true, erstellt: new Date(nun).toISOString(), zahlen, qualitaet,
+    verfuegbar: true, erstellt: new Date(nun).toISOString(), zahlen, kohorten: kohortenListe, qualitaet,
     abdeckung: { typ: 'betriebsfenster', vollarchiv: false, exportiertAm: exportZeit === null ? null : new Date(exportZeit).toISOString(),
       beobachtungTage, bestellungenImExport: roh.length, beruecksichtigteKunden: kunden.size,
       hinweise: ['Betriebsbestand: letzte 90 Tage und ältere offene Versand-/Zahlungsfälle; kein vollständiges Bestellarchiv.',
@@ -178,6 +250,7 @@ export function musterwirkung(daten, { jetzt = new Date(), beobachtungTage = 30 
       'Nur bezahlte, nicht stornierte Bestellungen; bestätigte Warenkäufe benötigen einen positiven Betrag nach allen Rabatten.',
       'Gemischte Muster-/Warenbestellungen sind kein späterer Kauf; gleiche Zeitpunkte werden nicht künstlich geordnet.',
       'Junge Musterkunden sind kein Misserfolg. Die Altersgrenze ist kein Nachweis vollständiger Beobachtung; fehlender Kauf heißt nur: im Export nicht belegt.',
-      'Musteranzahl ist bestellte verbleibende Menge, kein Nachweis von Versand, Arbeitszeit oder Kosten. Kosten und Margen fehlen; keine Rentabilitätsrechnung.'],
+      'Musteranzahl ist bestellte verbleibende Menge, kein Nachweis von Versand, Arbeitszeit oder Kosten. Die Kaufquote ist keine Rentabilitätsrechnung.',
+      ...(wirtschaft ? [] : ['Kosten und Margen fehlen in dieser Ansicht.'])],
   };
 }

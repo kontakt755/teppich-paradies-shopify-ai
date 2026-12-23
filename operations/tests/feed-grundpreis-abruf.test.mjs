@@ -34,3 +34,12 @@ test('IDs aus TSV ohne Kopf, Umfangspruefung 80 %', () => {
   pruefeUmfang(80, 100);
   pruefeUmfang(5, 0);
 });
+
+test('M4: Restrollen mit 1 m² je 1 m² bekommen den Grundpreis trotz showUnitPrice=true', async () => {
+  const { zeilen: z } = await import('../scripts/feed-grundpreis-abruf.mjs');
+  const p = (id, tags, menge, productType = 'Teppichboden') => ({ id: `gid://shopify/Product/${id}`, productType, tags, variants: { nodes: [
+    { id: `gid://shopify/ProductVariant/${id}1`, showUnitPrice: true, unitPriceMeasurement: { quantityUnit: 'M2', quantityValue: menge, referenceUnit: 'M2', referenceValue: 1 } },
+  ] } });
+  assert.deepEqual(z([p(1, ['sonderposten'], 1), p(2, [], 1), p(3, ['sonderposten'], 4), p(4, ['sonderposten'], 1, 'Sauberlauf')]),
+    [['shopify_ZZ_1_11', '1 sqm', '1 sqm']]);
+});

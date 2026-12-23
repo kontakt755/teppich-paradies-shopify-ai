@@ -1,5 +1,5 @@
 /**
- * Rechnungspruefer im Control Center (Probebetrieb, Benutzer 24.11.2026, Werkbank w-414): aus den Ergebnissen
+ * Rechnungspruefer im Control Center (Benutzer 24.11.2026, fester Betrieb seit 22.12.2026, Werkbank w-414): aus den Ergebnissen
  * von operations/scripts/rechnungen-pruefen.mjs die roten Zeilen fuer "Heute" und die Ansicht Laden, die
  * Wochenzeile "geprueft / passt / offen" als Lebenszeichen und die Texte (Mail an verkauf@, Entwurf fuer den
  * Lieferanten zum Kopieren). Reine Funktionen ohne DOM, ohne Dateien - Server, Browser und Tests nutzen sie gleich.
@@ -61,7 +61,7 @@ export function rechnungsStand({ rechnungen = {}, laeufe = [] } = {}, { jetzt = 
 
 /** "Rechnungsprüfung, letzte 7 Tage: 6 geprüft · 4 passt · 2 offen" - und ob der Lauf ausbleibt. */
 export function wochenZeile(stand, { jetzt = new Date() } = {}) {
-  if (!stand?.letzterLauf) return { text: 'Rechnungsprüfung: noch kein Lauf (Probebetrieb, läuft freitags mit dem Rechnungsarchiv).', ton: '' };
+  if (!stand?.letzterLauf) return { text: 'Rechnungsprüfung: noch kein Lauf (läuft freitags mit dem Rechnungsarchiv).', ton: '' };
   const w = stand.woche;
   const tage = tageSeit(stand.letzterLauf, jetzt);
   const alt = tage > LEBENSZEICHEN_TAGE;
@@ -127,7 +127,7 @@ export function rechnungMail(e) {
       'Bitte Rechnung und AB nebeneinanderlegen. Stimmt die Rechnung nicht, den Lieferanten bzw. Vertreter anrufen.',
       'Ein Textvorschlag für den Lieferanten steht im Control Center auf „Heute“ („Text für den Lieferanten“).',
       'Erledigt wird die Zeile im Control Center unter Laden („Erledigt“).', '',
-      '(Automatische Nachricht aus dem Probebetrieb der Rechnungsprüfung)',
+      '(Automatische Nachricht der Rechnungsprüfung)',
     ].join('\n'),
   };
 }

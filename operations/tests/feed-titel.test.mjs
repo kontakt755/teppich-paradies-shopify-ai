@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { basisTitel, feedTitel, feedZeilen, grundpreis, tnmPreisZeilen } from '../scripts/feed-titel.mjs';
+import { basisTitel, feedTitel, restrollenTitel, feedZeilen, grundpreis, tnmPreisZeilen } from '../scripts/feed-titel.mjs';
 
 const v = (opts) => ({ selectedOptions: Object.entries(opts).map(([name, value]) => ({ name, value })) });
 
@@ -79,4 +79,38 @@ test('Teppich nach Maß: Preis je m² statt je 0,01 m², Grundpreis 1 sqm', () =
   ], 'ohne Preis keine Zeile, andere Produktarten nicht');
   const titel = feedZeilen(jsonl).filter((z) => z[0].startsWith('shopify_ZZ_3_'));
   assert.ok(titel.every((z) => z[2] === '1 sqm' && z[3] === '1 sqm'), 'tp-feedtitel.txt setzt keinen 0,01-m²-Grundpreis');
+});
+
+test('M3: Restrollen bekommen Teppichboden und Breite, ohne Shopnamen', () => {
+  assert.equal(restrollenTitel('Evolve 96 – Restposten, 400 cm | Teppich Paradies'), 'Evolve 96 Teppichboden – Restposten, 400 cm breit');
+  assert.equal(restrollenTitel('Muster Anthrazit - Sonderposten, 500 cm'), 'Muster Anthrazit Teppichboden – Sonderposten, 500 cm breit');
+  assert.equal(restrollenTitel('Hestia Teppichboden – Restposten, 400 cm'), 'Hestia Teppichboden – Restposten, 400 cm breit');
+  assert.equal(restrollenTitel('Freier Name ohne Muster'), 'Freier Name ohne Muster');
+  const lang = restrollenTitel(`${'x'.repeat(160)} – Restposten, 400 cm`);
+  assert.equal(lang.length, 150);
+  assert.ok(lang.endsWith(' – Restposten, 400 cm breit'));
+  assert.equal(restrollenTitel('x'.repeat(200)).length, 150);
+});
+
+test('M3/M5 in feedZeilen: Meterware nur bei Teppichboden mit Rollenbreite', () => {
+  const p = (id, title, productType, tags = []) => ({ id: `gid://shopify/Product/${id}`, title, productType, tags });
+  const va = (id, pid, opts) => ({ id: `gid://shopify/ProductVariant/${id}`, __parentId: `gid://shopify/Product/${pid}`, ...v(opts) });
+  const jsonl = [
+    p(1, 'Hestia Teppichboden 400cm', 'Teppichboden'),
+    va(11, 1, { Breite: '400 cm' }),
+    va(12, 1, { Breite: 'Wunschmaß' }),
+    p(2, 'Landora Eiche – Vinylboden von der Rolle', 'Vinyl von der Rolle'),
+    va(21, 2, { Breite: '300 cm' }),
+    p(3, 'Evolve 96 – Restposten, 400 cm', 'Teppichboden', ['sonderposten']),
+    va(31, 3, { Title: 'Default Title' }),
+    p(4, 'Kontura Teppichboden Meterware', 'Teppichboden'),
+    va(41, 4, { Breite: '500 cm' }),
+  ].map((o) => JSON.stringify(o)).join('\n');
+  assert.deepEqual(feedZeilen(jsonl).map((z) => z[1]), [
+    'Hestia Teppichboden Meterware, 400 cm breit',
+    'Hestia Teppichboden',
+    'Landora Eiche – Vinylboden von der Rolle, 300 cm breit',
+    'Evolve 96 Teppichboden – Restposten, 400 cm breit',
+    'Kontura Teppichboden Meterware, 500 cm breit',
+  ]);
 });

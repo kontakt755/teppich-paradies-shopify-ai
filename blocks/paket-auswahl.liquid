@@ -91,7 +91,7 @@
   .carpet-package__input-row-{{ package_selector_id }} {
     display: grid;
     /* 44 px je Knopf: empfohlene Mindestgroesse fuer Touch-Ziele */
-    grid-template-columns: 44px 1fr auto 44px;
+    grid-template-columns: 44px minmax(0, 1fr) auto 44px;
     align-items: center;
     /* 46 px aussen = 44 px Knopfhoehe innerhalb des 1-px-Rahmens */
     height: 46px;
@@ -124,6 +124,10 @@
   }
 
   .carpet-package__input-{{ package_selector_id }} {
+    /* border-box + min-width 0: sonst ragt das Feld samt Fokusrahmen in
+       Safari unter die Einheit "m²" (Rundgang 11.12.). */
+    box-sizing: border-box;
+    min-width: 0;
     width: 100%;
     height: 100%;
     border: 0;
@@ -435,6 +439,7 @@
   Standard-Kaufblock mehr rendern (siehe blocks/buy-buttons.liquid).
 {% endcomment %}
 <carpet-package-selector-{{ package_selector_id }}
+  id="tp-paket-flaeche"
   class="carpet-package-{{ package_selector_id }} tp-paket-auswahl"
   data-sqm-per-package="{{ sqm_per_package }}"
   data-package-price-cents="{{ tp_pa_paketpreis }}"
@@ -784,6 +789,7 @@
     const wasteCheckbox = component.querySelector('[data-waste-checkbox]');
     const addToCartButton = component.querySelector('[data-add-to-cart]');
     const cartMessage = component.querySelector('[data-cart-message]');
+    const PRUEFEN_TEXT = 'Bitte Fläche prüfen';
 
     function formatGermanNumber(value, decimals) {
       const places = typeof decimals === 'number' ? decimals : 2;
@@ -792,6 +798,14 @@
 
     function formatSqm(value) {
       return formatGermanNumber(value, sqmDecimals);
+    }
+
+    // Nur fuer sichtbare Texte: Tausenderpunkt, damit grosse Flaechen als
+    // "1.298,164 m²" statt "1298,164 m²" dastehen. Die Warenkorb-Eigenschaften
+    // behalten formatSqm (ohne Punkt), weil der Warenkorb sie wieder einliest.
+    const sqmAnzeigeFormat = new Intl.NumberFormat('de-DE', { minimumFractionDigits: sqmDecimals, maximumFractionDigits: sqmDecimals });
+    function formatSqmAnzeige(value) {
+      return sqmAnzeigeFormat.format(value);
     }
 
     // Tausenderpunkt, damit "1.178,00 €" nicht als "1178,00 €" dasteht.
@@ -939,15 +953,15 @@
       const area = formatArea(desiredSqm) + '\u00a0m²';
       let text;
       if (deviation.kind === 'fehlt') {
-        text = 'Für Ihre ' + area + ' fehlen ' + formatSqm(deviation.missing) + '\u00a0m².';
+        text = 'Für Ihre ' + area + ' fehlen ' + formatSqmAnzeige(deviation.missing) + '\u00a0m².';
         if (deviation.reserveDropped) text += ' Die empfohlene Reserve entfällt.';
       } else if (deviation.kind === 'reserve') {
         text = deviation.reserve < 0.0005
           ? 'Ihre ' + area + ' sind genau gedeckt, die Reserve entfällt.'
-          : 'Ihre ' + area + ' sind gedeckt. Reserve reduziert: ' + formatSqm(deviation.reserve) +
-            '\u00a0m² statt ' + formatSqm(deviation.reserveTarget) + '\u00a0m².';
+          : 'Ihre ' + area + ' sind gedeckt. Reserve reduziert: ' + formatSqmAnzeige(deviation.reserve) +
+            '\u00a0m² statt ' + formatSqmAnzeige(deviation.reserveTarget) + '\u00a0m².';
       } else {
-        text = formatSqm(deviation.extra) + '\u00a0m² mehr als berechnet.';
+        text = formatSqmAnzeige(deviation.extra) + '\u00a0m² mehr als berechnet.';
       }
       if (packageHintText) packageHintText.textContent = text;
       if (packageHintDetail) {
@@ -974,6 +988,13 @@
       if (sqmInput) {
         if (isError && inputError) sqmInput.setAttribute('aria-invalid', 'true');
         else sqmInput.removeAttribute('aria-invalid');
+      }
+      // Der Knopf bleibt bei ungueltiger Flaeche anklickbar: der Klick legt nichts
+      // in den Warenkorb, sondern fuehrt zum Feld. Die Beschriftung sagt es vorher
+      // (die Kaufleiste am Handy uebernimmt sie).
+      if (addToCartButton) {
+        if (isError && inputError) addToCartButton.textContent = PRUEFEN_TEXT;
+        else if (addToCartButton.textContent === PRUEFEN_TEXT) addToCartButton.textContent = 'In den Warenkorb';
       }
 
       if (isError) {
@@ -1004,11 +1025,11 @@
       }
 
       if (needDisplay) {
-        needDisplay.textContent = hatEingabe ? formatSqm(requiredSqm) + ' m²' : '–';
+        needDisplay.textContent = hatEingabe ? formatSqmAnzeige(requiredSqm) + ' m²' : '–';
       }
 
       if (sqmDisplay) {
-        sqmDisplay.textContent = formatSqm(actualSqm) + ' m²';
+        sqmDisplay.textContent = formatSqmAnzeige(actualSqm) + ' m²';
       }
 
       if (packageDisplay) {
@@ -1026,7 +1047,7 @@
       if (piecesLine && piecesPerPackage > 0) {
         const piecesTotal = piecesPerPackage * packages;
         const visiblePieceLabel = piecesTotal === 1 && pieceLabel === 'Fliesen' ? 'Fliese' : pieceLabel;
-        let piecesText = piecesTotal + ' ' + visiblePieceLabel;
+        let piecesText = piecesTotal.toLocaleString('de-DE') + ' ' + visiblePieceLabel;
         if (pieceFormat) {
           piecesText += ' à\u00a0' + pieceFormat;
         }
@@ -1172,6 +1193,9 @@
           throw new Error(error.description || error.message || 'Produkt konnte nicht hinzugefügt werden.');
         }
 
+        // Messung (snippets/tp-funnel-events.liquid): nur dieser Zugang, egal wie spaet.
+        document.dispatchEvent(new CustomEvent('tp:rechner-warenkorb', { detail: { rechner: 'paket' } }));
+
         // Rueckmeldung am Ort des Klicks: Warenkorb-Drawer oeffnen (Horizon
         // hoert auf cart:update und oeffnet bei auto-open). Header-Bubble
         // bekommt die Paketzahl. Ohne Drawer bleibt die Weiterleitung.
@@ -1241,7 +1265,10 @@
 
       const parsed = parseSqm(text);
       if (parsed === null) return { state: 'invalid' };
-      if (parsed <= 0) return { state: 'reset' };
+      // Eine getippte 0 oder negative Flaeche ist keine Bestellmenge: gleiche
+      // Meldung wie bei unlesbarer Eingabe, kein stiller Ein-Paket-Kauf.
+      // Nur das leere Feld bleibt der Ruhezustand (ein Paket kaufbar).
+      if (parsed <= 0) return { state: 'invalid' };
       if (!isSafeSqm(parsed)) return { state: 'unsafe' };
       return { state: 'ok', value: parsed };
     }
@@ -1269,10 +1296,9 @@
         renderResults();
       });
 
-      // Beim Verlassen wird die Eingabe normalisiert. Eine leere, eine 0 und
-      // eine negative Eingabe fuehren zurueck in den Ruhezustand: Feld leer,
-      // ein Paket kaufbar. Vorher schrieb das Feld dort "0,01" hinein - eine
-      // Zahl, die der Kunde nie eingegeben hat. Eine unlesbare oder unsicher
+      // Beim Verlassen wird die Eingabe normalisiert. Eine leere Eingabe
+      // fuehrt zurueck in den Ruhezustand: Feld leer, ein Paket kaufbar.
+      // Eine unlesbare, eine 0 oder negative oder eine unsicher
       // große Eingabe wird dagegen NICHT stillschweigend zurückgesetzt,
       // sondern bleibt mit Fehlermeldung stehen, bis sie korrigiert ist
       // (TP-001/TP-002).
@@ -1289,7 +1315,7 @@
         }
 
         setMessage('', false);
-        if (result.state === 'empty' || result.state === 'reset') {
+        if (result.state === 'empty') {
           sqmInput.value = '';
           // Nur zuruecksetzen, wenn eine Eingabe die Flaeche geleert hat
           // (input setzt dann 0). Ein blosses Hinein- und Hinausklicken bei

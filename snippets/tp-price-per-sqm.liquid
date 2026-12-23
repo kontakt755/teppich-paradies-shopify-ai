@@ -51,7 +51,11 @@
   endif
 -%}
 
-<div class="tp-price-per-sqm">
+{%- comment -%}
+  ref="priceContainer": assets/product-price.js tauscht nach dem Variantenwechsel
+  den ganzen Block gegen den frisch gerenderten aus (wie snippets/price.liquid).
+{%- endcomment -%}
+<div class="tp-price-per-sqm" ref="priceContainer">
   {% if show_compare_price %}
     <div class="tp-price-per-sqm__compare">
       <span class="visually-hidden">statt </span>{{ compare_per_sqm | money_without_currency }}&nbsp;€/m²
@@ -70,6 +74,14 @@
   <div class="tp-price-per-sqm__content">
     {%- render 'tp-paketinhalt', product: product, sqm_per_package: sqm_per_package -%}
   </div>
+  {%- comment -%}
+    Handy (Issue 3118): Das Flaechenfeld des Paket-Rechners liegt hinter der Galerie
+    unter dem ersten Bildschirm. Der Link springt dorthin (id am Rechner, blocks/paket-auswahl);
+    ohne Rechner auf der Seite bleibt er unsichtbar.
+  {%- endcomment -%}
+  <a class="tp-price-per-sqm__zur-flaeche" href="#tp-paket-flaeche">
+    Fläche eintragen <span aria-hidden="true">↓</span>
+  </a>
 </div>
 
 {% stylesheet %}
@@ -111,5 +123,29 @@
     font-size: var(--tp-fs-sm);
     font-weight: 400;
     opacity: 0.72;
+  }
+
+  /* Nur Handy: am Desktop steht das Flaechenfeld schon im ersten Bildschirm. */
+  .tp-price-per-sqm__zur-flaeche {
+    display: none;
+  }
+
+  @media screen and (max-width: 749px) {
+    /* feste Kopfleiste verdeckt sonst die Ueberschrift des Rechners */
+    #tp-paket-flaeche {
+      scroll-margin-top: calc(var(--header-height, 100px) + 8px);
+    }
+
+    body:has(#tp-paket-flaeche) .tp-price-per-sqm__zur-flaeche {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 44px;
+      color: var(--tp-ink, #1d1a17);
+      font-size: var(--tp-fs-md);
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
   }
 {% endstylesheet %}

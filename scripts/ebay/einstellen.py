@@ -551,6 +551,12 @@ def plane_kettel(liste, lexikon, konfig):
             maengel.append('Kettelpreis je m² fehlt im Lexikon')
         breite = zeile['breite']
         rest_cm = min(zahl(zeile['restlaenge']) or 0, (zahl(zeile['bestand']) or 0) * 10000 / breite)
+        # Wie bei der Meterware: Passt keine Groesse mehr auf die Rolle, geht die Kettelgruppe ganz auf null.
+        # Nur bei bekanntem Bestand, eine Luecke in der Startliste ist kein Ausverkauf.
+        bekannt = zahl(zeile['restlaenge']) is not None and zahl(zeile['bestand']) is not None
+        if bekannt and not any(b <= breite and l <= rest_cm for b, l in KETTEL_GROESSEN):
+            plan.append({'name': f'{name} gekettelt', 'art': 'gruppe', 'schluessel': gruppen_schluessel(produkt), 'maengel': maengel + [KEIN_BESTAND]})
+            continue
         groessen, verworfen = [], []
         for b, l in KETTEL_GROESSEN:
             if b > breite or l > rest_cm:

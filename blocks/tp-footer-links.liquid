@@ -116,6 +116,7 @@
     {%- if block.settings.zeiten != blank -%}
       <p>{{ block.settings.zeiten | escape | newline_to_br }}</p>
     {%- endif -%}
+    {%- render 'tp-sondertage', ausgabe: 'hinweis' -%}
     {%- if block.settings.telefon != blank -%}
       <p><a href="tel:{{ block.settings.telefon | remove: ' ' | remove: '/' }}">{{ block.settings.telefon | escape }}</a></p>
     {%- endif -%}
@@ -367,7 +368,8 @@
       grid-column: 1 / -1;
     }
 
-    .tp-footer-links a { min-height: 40px; }
+    /* 44 px: Daumenziel am Handy (Rundgang 2026-12-11, Issue 3008) */
+    .tp-footer-links a { min-height: 44px; }
     .tp-footer-links a.tp-footer-links__widerruf { min-height: 44px; }
     .tp-footer-links__laden p { margin-block: 0 4px; }
   }

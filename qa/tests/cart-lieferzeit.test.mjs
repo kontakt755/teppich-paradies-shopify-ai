@@ -95,3 +95,33 @@ test('Muster-Ablauf verwirft die gemerkte Artikelzahl vor dem Wechsel in den War
   const weg = js.indexOf("sessionStorage.removeItem('cart-count')");
   assert.ok(weg > 0 && weg < js.indexOf("window.location.href = window.TP_SAMPLE_CART_URL"));
 });
+
+// Weihnachtspause (Befund #3119): einmal ueber den Positionen, nicht je Zeile.
+const mitPause = { ...settings, tp_lieferpause_von: '2098-12-24', tp_lieferpause_bis: '2099-01-03' };
+const korb = async (zeilen, einst = mitPause) => (await engine.parseAndRender(
+  "{% render 'tp-cart-lieferpause' %}", {}, { globals: { settings: einst, cart: { items: zeilen } } },
+)).trim();
+
+test('Weihnachtspause steht im Warenkorb einmal, die Zeilen tragen keinen Hinweis', async () => {
+  const html = await korb([zeile(), zeile({ sku: 'B_1' }), zeile({ sku: 'C_1' })]);
+  assert.equal(html.split('Weihnachtspause').length - 1, 1);
+  assert.match(html, /tp-cart-lieferpause/);
+  const zeileHtml = (await engine.parseAndRender(
+    "{% render 'tp-cart-lieferzeit', line_item: line %}", { line: zeile() }, { globals: { settings: mitPause } },
+  )).trim();
+  assert.match(zeileHtml, /data-pause-von/);
+  assert.doesNotMatch(zeileHtml, /Weihnachtspause/);
+});
+
+test('Weihnachtspause: keine Zeile ohne betroffene Ware oder ohne Fenster', async () => {
+  assert.equal(await korb([zeile({ tags: ['sonderposten'] })]), '');
+  assert.equal(await korb([zeile({ properties: { _Muster_ID: 'x' } }), zeile({ type: 'Service' })]), '');
+  assert.equal(await korb([zeile()], settings), '');
+  assert.equal(await korb([]), '');
+});
+
+test('Weihnachtspause: cart-products ruft den Hinweis einmal vor dem Formular', () => {
+  const quelle = lies('snippets/cart-products.liquid');
+  assert.equal(quelle.split("render 'tp-cart-lieferpause'").length - 1, 1);
+  assert.ok(quelle.indexOf("render 'tp-cart-lieferpause'") < quelle.indexOf('<form'));
+});

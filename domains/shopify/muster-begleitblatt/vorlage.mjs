@@ -10,7 +10,7 @@ import { KONTAKT } from '../ratgeber-pdf/inhalte.mjs';
 
 const ORDNER = dirname(fileURLToPath(import.meta.url));
 const SHOP = 'https://www.teppich-paradies.net/products/';
-const FIRMEN_WHATSAPP = '0179 2612211';
+const FIRMEN_WHATSAPP = '0176 579 31322';
 export const JE_BLATT = 3;
 // Bis hierher sagt das Blatt "In Ihrer Naehe" - dieselbe Grenze wie der Verlegeservice im Shop.
 const NAH_KM = 50;

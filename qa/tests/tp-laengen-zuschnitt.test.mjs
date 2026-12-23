@@ -424,6 +424,9 @@ test('Laeufer: Fehlertexte sprechen von Laeufern, Profile bleiben bei Stueck', (
   assert.equal(L.rechnen({ ...b, laenge: '100', anzahl: '' }).fehler, 'Bitte die Anzahl angeben.');
   assert.match(L.rechnen({ ...b, laenge: '100', anzahl: '21' }).fehler, /^Höchstens 20 Läufer je Bestellung/);
   assert.equal(L.rechnen({ ...b, je: '', laenge: '40', anzahl: '1' }).fehler, 'Mindestens 50 cm je Stück.');
+  // Negative Laenge: Mindestmass statt "ganze Zentimeter" (Issue 3017).
+  assert.equal(L.rechnen({ ...b, laenge: '-20', anzahl: '1' }).fehler, 'Mindestens 50 cm je Läufer.');
+  assert.match(L.rechnen({ ...b, laenge: 'abc', anzahl: '1' }).fehler, /ganzen Zentimetern/);
 });
 
 test('Laeufer: fail closed ohne Option "Breite"', async () => {
@@ -809,4 +812,38 @@ test('Laeufer-Pauschale: Profile bekommen keinen Abrechnungssatz, die Bedienung 
   assert.match(js, /zusatzAbzugCent: /);
   // Warenkorbzeilen: die Pauschale geht unveraendert mit ihrer Variante in den Warenkorb.
   assert.match(js, /zeilen\.push\(\{ id: a\.pauschale\.id, quantity: a\.erg\.anzahl,/);
+});
+
+// Rundgang 11.12.2026, Inhaber 2026-12-14 (Issue 3017): Der Hinweis unter dem Preis
+// nennt die Pauschale, die gerechnet wird ([pauschale] in der Blockeinstellung), und
+// eine Auswahl ohne Variante bekommt beim Laeufer einen eigenen Wortlaut. Nur Anzeige.
+test('Laeufer-Hinweis: [pauschale] nennt den gerechneten Betrag, mit Aktion nach Abzug', async () => {
+  const hinweis = async (aktionen) => {
+    const html = await engine.parseAndRender(blockOhneSchema, {
+      product: laeufer(),
+      block: { id: 'abc_1', shopify_attributes: '', settings: {
+        max_stueck: 20, messhilfe: '', preishinweis: 'je Läufer [pauschale] Fertigungspauschale.', modus: 'laeufer',
+        einfass_produkt: einfassProdukt(), pauschale_produkt: pauschaleProdukt(),
+      } },
+      settings: { tp_versand_frei_ab: 150 }, pages: {}, routes: { cart_url: '/cart' },
+    }, mitAktionen(aktionen));
+    return html.match(/<span data-preishinweis>([^<]*)<\/span>/)[1].replace(/\s+/g, ' ');
+  };
+  const ohne = await hinweis([]);
+  // Der money-Filter der Test-Engine gibt Cent aus (im Shop: 14,99 €).
+  assert.equal(ohne, 'je Läufer 1499 Fertigungspauschale.');
+  assert.doesNotMatch(ohne, /statt|\[pauschale\]/);
+  const mit = await hinweis([aktionFeld()]);
+  assert.equal(mit, 'je Läufer 1213 (statt 1499) Fertigungspauschale.', '14,99 minus 2,86 (191 Promille, abgerundet) wie pauschaleZeile');
+  assert.equal(1499 - L.aktionAbzugJe(1499, 191), 1213);
+  // Ohne Platzhalter bleibt der Text, wie er eingestellt ist.
+  assert.match(await laeuferMitAktion([aktionFeld()]), /<span data-preishinweis>Pauschale je Läufer\.<\/span>/);
+});
+
+test('Laeufer: Auswahl ohne Variante meldet die Kombination, sonst der Standardtext', () => {
+  const basis = { laenge: '95', anzahl: '1', preisCent: 0, minCm: 10, maxCm: 503, maxStueck: 50 };
+  const text = 'Diese Kombination gibt es nicht. Bitte eine andere Breite oder Farbe wählen.';
+  assert.equal(L.rechnen({ ...basis, ohnePreisText: text }).fehler, text);
+  assert.equal(L.rechnen({ ...basis, ohnePreisText: '' }).fehler, 'Diese Ausführung ist gerade nicht bestellbar.');
+  assert.match(readFileSync(new URL('../../assets/tp-laengen-zuschnitt.js', import.meta.url), 'utf8'), /ohnePreisText: laeufer && !v \? 'Diese Kombination gibt es nicht\. Bitte eine andere Breite oder Farbe wählen\.' : ''/);
 });

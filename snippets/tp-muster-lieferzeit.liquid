@@ -3,7 +3,8 @@
   wie im Musterkonfigurator (assets/tp-sample-checkout.js, tp-sample__lieferzeit):
   1. SKU im Musterlager (Shop-Metafeld custom.muster_sofort, snippets/tp-muster-sofort;
      aelter als 2 Stunden = ungueltig, wie sofortListe in tp-sample-checkout-core.js)
-  2. Vorwerk/JAB ohne Tag sonderposten (wie isHerstellerMuster)
+  2. Vorwerk/JAB ohne Tag sonderposten (wie isHerstellerMuster), geprueft am
+     Quellprodukt - das Sammelprodukt kostenloses-muster traegt keine Marke
   3. Quellprodukt mit Tag muster-direktversand ohne sonderposten: Hersteller
      schickt direkt, ohne Zahl (Inhaber 01.12.2026, w-513). Das Quellprodukt steht
      in der Property _Quellprodukt, sonst im Handle muster-<handle>.
@@ -23,18 +24,22 @@
 {%- if tpml_muster contains 'ja' -%}
   {%- liquid
     assign tpml_fall = 'lieferant'
-    assign tpml_vendor = line_item.product.vendor | default: '' | downcase | strip
+    assign tpml_handle = line_item.properties._Quellprodukt
+    if tpml_handle == blank
+      assign tpml_handle = line_item.product.handle | remove_first: 'muster-'
+    endif
+    assign tpml_quelle = all_products[tpml_handle]
+    # Marke und Tag sonderposten am Quellprodukt pruefen wie der Konfigurator
+    # (isHerstellerMuster): das Sammelprodukt kostenloses-muster traegt keine
+    # Marke der Farbe. Ohne Quellprodukt zaehlt die Zeile selbst.
+    assign tpml_pruef = tpml_quelle | default: line_item.product
+    assign tpml_vendor = tpml_pruef.vendor | default: line_item.product.vendor | default: '' | downcase | strip
     if tpml_vendor == 'vorwerk' or tpml_vendor == 'jab anstoetz'
-      unless line_item.product.tags contains 'sonderposten'
+      unless tpml_pruef.tags contains 'sonderposten'
         assign tpml_fall = 'hersteller'
       endunless
     endif
     if tpml_fall == 'lieferant'
-      assign tpml_handle = line_item.properties._Quellprodukt
-      if tpml_handle == blank
-        assign tpml_handle = line_item.product.handle | remove_first: 'muster-'
-      endif
-      assign tpml_quelle = all_products[tpml_handle]
       if tpml_quelle.tags contains 'muster-direktversand'
         unless tpml_quelle.tags contains 'sonderposten'
           assign tpml_fall = 'direkt'
@@ -53,8 +58,14 @@
           assign tpml_sku = tpml_sku | remove_first: 'M-'
         endif
       endif
-      if tpml_alter <= 7200 and tpml_meta.skus contains tpml_sku
-        assign tpml_fall = 'lager'
+      if tpml_alter <= 7200
+        if tpml_meta.skus contains tpml_sku
+          assign tpml_fall = 'lager'
+        elsif line_item.properties._Muster_Lager == '1'
+          # Sammelprodukt: die Zeile traegt eine eigene SKU, der Konfigurator hat
+          # die Quell-SKU geprueft und "Muster auf Lager" zugesagt.
+          assign tpml_fall = 'lager'
+        endif
       endif
     endif
   -%}

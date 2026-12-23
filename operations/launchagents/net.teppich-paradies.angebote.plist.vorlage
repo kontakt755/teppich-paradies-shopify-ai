@@ -15,7 +15,7 @@
   <array>
     <string>/bin/bash</string>
     <string>-lc</string>
-    <string>cd "$HOME/tp-dashboard" &amp;&amp; date &amp;&amp; exec npm run -s angebote:abgleich -- --schreiben</string>
+    <string>cd "$HOME/tp-dashboard" &amp;&amp; date &amp;&amp; exec node operations/scripts/dienst-status.mjs dienst-angebote -- npm run -s angebote:abgleich -- --schreiben</string>
   </array>
 
   <!-- Taeglich 0:00 Ortszeit. Kein RunAtLoad: der Lauf schreibt in den Shop. -->

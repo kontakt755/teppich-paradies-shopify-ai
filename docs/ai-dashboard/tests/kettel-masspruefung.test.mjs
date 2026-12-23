@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { masseAusText, saubereMasse, bestellmassAusZuschnitt, sauberesBestellmass, befundBeleg, kettelmassBefund } from '../lib/kettel-masspruefung.mjs';
+import { masseAusText, saubereMasse, bestellmassAusZuschnitt, sauberesBestellmass, bestellmassAusMail, bestellmassPasstZurRechnung, befundBeleg, kettelmassBefund } from '../lib/kettel-masspruefung.mjs';
 import { kettelZuschnitt, volleBreiteZuschnitt } from '../../../operations/lib/kettelpuffer.mjs';
 import { kettlerBestellmass, bestellmail } from '../../../operations/lib/lieferanten.mjs';
 import { auftragsstatusPfad, leseAlle, setzeStatus, setzeBelegvermerke } from '../../../operations/lib/auftragsstatus.mjs';
@@ -116,4 +116,65 @@ test('To-do: Kettelmass statt Bestellmass steht rot im Laden', () => {
   assert.ok(t, JSON.stringify(todos.map(x => x.art)));
   assert.equal(t.ton, 'crit');
   assert.match(t.titel, /^Kettelmaß statt Bestellmaß: #1292$/);
+});
+
+test('Gemeinsamer Zuschnitt: Bestellmass bleibt beim Speichern erhalten, Fertigmasse der Mitglieder sind kein Fehler', () => {
+  const bm = sauberesBestellmass({
+    v: 1, referenz: '#1303-1 Info Kettler 50x80', stueck: 1, bestellt: { b: 400, l: 323 }, kettel: { b: 50, l: 80 }, einzige: true,
+    gemeinsam: true, gruppenRefs: ['#1303-1', '#1303-2', '#1303-3'], mitglieder: [{ b: 50, l: 80 }, { b: 80, l: 90 }, { b: 240, l: 320 }],
+  });
+  assert.equal(bm.gemeinsam, true);
+  assert.equal(bm.mitglieder.length, 3);
+  // Beleg nennt Gesamtstueck, auch mit Fremdreferenz eines Mitglieds: passt.
+  assert.equal(befundBeleg(bm, [{ b: 400, l: 323 }]).ergebnis, 'passt');
+  assert.equal(befundBeleg(bm, [{ b: 400, l: 323, ref: '#1303-2' }, { b: 240, l: 320, ref: '#1303-3' }]).ergebnis, 'passt');
+  // Nur ein Fertigmass geschnitten: bleibt eine Warnung.
+  assert.equal(befundBeleg(bm, [{ b: 240, l: 320 }]).ergebnis, 'kettelmass');
+});
+
+test('Gemeinsamer Zuschnitt: Gesamtmass ohne Referenz neben Mitgliedermass mit Referenz bleibt "passt"', () => {
+  const bm = sauberesBestellmass({
+    v: 1, referenz: '#1303-1 Info Kettler 50x80', stueck: 1, bestellt: { b: 400, l: 323 }, kettel: { b: 50, l: 80 }, einzige: true,
+    gemeinsam: true, gruppenRefs: ['#1303-1', '#1303-2', '#1303-3'], mitglieder: [{ b: 50, l: 80 }, { b: 80, l: 90 }, { b: 240, l: 320 }],
+  });
+  assert.equal(befundBeleg(bm, [{ b: 400, l: 323 }, { b: 240, l: 320, ref: '#1303-3' }]).ergebnis, 'passt');
+  assert.equal(befundBeleg(bm, [{ b: 240, l: 320, ref: '#1303-3' }]).ergebnis, 'kettelmass');
+});
+
+test('Dialogweg: das Bestellmass der Mail (gemeinsamer Zuschnitt) wird je Position gespeichert, AB 400 x 323 passt', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kmp-'));
+  const datei = auftragsstatusPfad(dir);
+  const bm = { v: 1, referenz: '#1303-3 Info Kettler 240x320', stueck: 1, bestellt: { b: 400, l: 323 }, kettel: { b: 240, l: 320 }, einzige: true, volleBreite: true, lfm: 3.23,
+    gemeinsam: true, gruppenRefs: ['#1303-1', '#1303-2', '#1303-3'], gruppeIds: ['1', '2', '3'], lage: 'Lage: 0 cm von links', mitglieder: [{ b: 50, l: 80 }, { b: 80, l: 90 }, { b: 240, l: 320 }], text: 'gemeinsamer Zuschnitt 400 × 323 cm' };
+  // Nur aus dem Bestellmail-Dialog; jeder andere Weg bekommt nichts aus dem Browser.
+  assert.equal(bestellmassAusMail({ bestellmass: bm }, undefined), null);
+  assert.equal(bestellmassAusMail({ bestellmass: bm }, 'bestellnachricht').gemeinsam, true);
+  assert.equal(bestellmassAusMail({ bestellmass: { bestellt: { b: 'x' } } }, 'bestellnachricht'), null);
+  const gespeichert = setzeStatus(datei, { orderId: '9', lineItemId: '3', status: 'bestellt', actor: 'test', ueber: 'kettler', bestellmass: bestellmassAusMail({ bestellmass: bm }, 'bestellnachricht'), jetzt: new Date('2026-12-14T10:00:00Z') });
+  assert.deepEqual(gespeichert.bestellmass.bestellt, { b: 400, l: 323 });
+  assert.equal(gespeichert.bestellmass.gemeinsam, true);
+  assert.deepEqual(gespeichert.bestellmass.gruppeIds, ['1', '2', '3']);
+  const befund = kettelmassBefund({ ...gespeichert, belegvermerke: { ab: { belegId: 'ab1', masse: [{ b: 400, l: 323 }] } } });
+  assert.equal(befund.ergebnis, 'passt');
+});
+
+test('bestellmassPasstZurRechnung (#3050): Anzeigefelder egal, Masse, Gruppe und Menge muessen stimmen', () => {
+  const server = sauberesBestellmass({ bestellt: { b: 400, l: 323 }, kettel: { b: 240, l: 320 }, stueck: 1, volleBreite: true, lfm: 3.23, referenz: '#T4-3', text: 'a',
+    gemeinsam: true, gruppeIds: ['1', '2', '3'], mitglieder: [{ b: 50, l: 80 }], lage: 'Lage: x' });
+  const mail = { ...server, referenz: 'andere', text: 'b', lage: 'Lage: y', einzige: true };
+  assert.equal(bestellmassPasstZurRechnung(mail, server), true);
+  assert.equal(bestellmassPasstZurRechnung({ ...mail, bestellt: { b: 400, l: 100 } }, server), false, 'anderes Bestellmass');
+  assert.equal(bestellmassPasstZurRechnung({ ...mail, kettel: { b: 10, l: 10 } }, server), false, 'anderes Kettelmass');
+  assert.equal(bestellmassPasstZurRechnung({ ...mail, gruppeIds: ['1', '2'] }, server), false, 'andere Gruppe');
+  assert.equal(bestellmassPasstZurRechnung({ ...mail, gruppeIds: ['3', '2', '1'] }, server), true, 'Reihenfolge der Gruppe egal');
+  assert.equal(bestellmassPasstZurRechnung({ ...mail, stueck: 5 }, server), false, 'andere Stueckzahl');
+  assert.equal(bestellmassPasstZurRechnung(mail, null), false, 'ohne Server-Rechnung nie ungeprueft speichern');
+  assert.equal(bestellmassPasstZurRechnung(null, server), false);
+});
+
+test('sauberesBestellmass (#3050, Review #3132): die Lage bleibt auch bei vielen Stuecken vollstaendig', () => {
+  const lage = `Lage (9000 Stück): ${Array.from({ length: 9000 }, (_, i) => `${i + 1}. ${i * 100} cm von links, ${i * 200} cm vom Anfang, Platz 103 × 203 cm`).join('; ')}`;
+  assert.ok(lage.length > 500000);
+  const bm = sauberesBestellmass({ bestellt: { b: 400, l: 900 }, kettel: { b: 100, l: 200 }, gemeinsam: true, gruppeIds: ['1'], mitglieder: [{ b: 100, l: 200 }], lage });
+  assert.equal(bm.lage, lage);
 });

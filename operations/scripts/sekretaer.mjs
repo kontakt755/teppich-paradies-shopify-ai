@@ -4,7 +4,7 @@
  * Betriebsstand ohne KI per Telegram (nur Vorgangsnummern und Link), ohne Telegram per
  * Mac-Mitteilung und Datei. Nur lesen und melden; Logik und Quellen: operations/lib/sekretaer.mjs.
  *
- *   node operations/scripts/sekretaer.mjs               # Mo-Sa 8 Uhr Tagesbericht, 14 Uhr nur Neues, 11/17 Uhr nur Entscheidungen; SOFORT nur bei echter Eskalation
+ *   node operations/scripts/sekretaer.mjs               # Mo-Sa 8 Uhr Tagesbericht, 14 Uhr nur Neues; SOFORT nur bei echter Eskalation
  *   node operations/scripts/sekretaer.mjs --trocken     # nur ausgeben, nichts schreiben, nichts senden
  *   node operations/scripts/sekretaer.mjs --erzwingen   # Fenster und Tagesbericht ignorieren
  *
@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { abgleichLaufen } from './freigaben-abgleich.mjs';
 import { privatDir, schreibStatus, berlinZeit } from '../lib/routinen.mjs';
 import { mitteilung } from '../lib/mac-mitteilung.mjs';
 import {
@@ -45,10 +46,19 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const privat = privatDir(env);
   const home = env.HOME || os.homedir();
 
+  // Freigaben-Abgleich (Inhaber 2026-12-15): beantwortete Antwort-Entwuerfe schliessen sich vor dem Bericht selbst.
+  // Nur im echten Lauf (`deps.abgleich` setzt der Einstieg unten); Fehler stoppen den Bericht nie.
+  if (!trocken && deps.abgleich) {
+    try {
+      const ab = await deps.abgleich({ privat, jetzt });
+      if (ab?.geschlossen?.length) aus(`${jetzt.toISOString()} Sekretär: ${ab.geschlossen.length} beantwortete Entwurf-Karte(n) geschlossen.`);
+      if (ab?.fehler) fehler(`Sekretär: Freigaben-Abgleich übersprungen – ${ab.fehler}`);
+    } catch (e) { fehler(`Sekretär: Freigaben-Abgleich fehlgeschlagen – ${String(e?.message || e).slice(0, 120)}`); }
+  }
   const sammlung = sammle({ privat, jetzt, codexDir: env.TP_CODEX_DIR || path.join(home, '.codex') }, deps.quellen || {});
   const abschnitte = await sammleAbschnitte({ privat, jetzt }, deps.abschnitte || {});
   const zuletzt = leseZuletzt(privat);
-  const { befunde, neueBestellungen, belegZeile, dienstZustand } = bewerte(sammlung, { jetzt, zuletzt, dienstZustand: leseDienstZustand(privat) });
+  const { befunde, neueBestellungen, bezahlteBestellungen, belegZeile, dienstZustand } = bewerte(sammlung, { jetzt, zuletzt, dienstZustand: leseDienstZustand(privat) });
   // Entprellung der Dienste: der Stand wird bei jedem Lauf fortgeschrieben, nicht nur beim Senden.
   if (!trocken) schreibeDienstZustand(privat, dienstZustand);
   const entscheidung = entscheide({ jetzt, zuletzt, befunde, abschnitte, erzwingen });
@@ -68,7 +78,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     return 0;
   }
 
-  const speichern = () => schreibeZuletzt(privat, { jetzt, befunde, art: entscheidung.art, vorher: zuletzt, slot: entscheidung.slot ?? null, keys: bericht.keys, zeilen: bericht.zeilen, abschnitte });
+  const speichern = () => schreibeZuletzt(privat, { jetzt, befunde, art: entscheidung.art, vorher: zuletzt, slot: entscheidung.slot ?? null, keys: bericht.keys, zeilen: bericht.zeilen, abschnitte, bezahlt: bezahlteBestellungen });
   if (!telegram.ok) {
     ablegen({ privat, jetzt, text, melde });
     speichern();
@@ -95,5 +105,5 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.umask(0o077);
-  process.exitCode = await main();
+  process.exitCode = await main(process.argv.slice(2), { abgleich: abgleichLaufen });
 }

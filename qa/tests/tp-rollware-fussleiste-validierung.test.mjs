@@ -80,6 +80,7 @@ async function rollCase(raw, checked = true, holz = null, dimensions = { w: 400,
   const cta = new Element();
   const requests = [];
   const context = vm.createContext({
+    serviceFor: (v) => ({ wunschmass: !v || v.wunschmass !== false }), findVariant: () => context.target, root: { querySelectorAll: () => [] },
     leisteBox, haftBox: null, holzBox, formulaExtras: null,
     leisteVarianten: opts.leiste ?? [{ id: 'audit-leiste', title: '5 cm', price: 1095 }],
     holzVarianten: holz ? [{ id: 'audit-holz', title: 'Eiche', price: 1688 }] : [],

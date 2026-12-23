@@ -10,14 +10,15 @@
  * Bei NICHTS endet die Aufgabe mit dieser Zeile. Bei START arbeitet sie wie bisher und ruft zum Schluss
  * --erledigt auf; erst das merkt die gesehenen Mails. Bricht der Lauf vorher ab, bleiben sie neu und
  * der naechste Takt startet wieder. Kein Postfach-Zugang, IMAP-Fehler oder TP_VORPRUEFUNG=aus: START.
- * Offene Telegram-Antworten (posteingang-fragen.mjs) starten immer; neue Mails nur im naechsten Buendel (Mo-Sa 8/14 Uhr).
+ * Offene Telegram-Antworten (posteingang-fragen.mjs) starten immer; neue Mails, sobald der letzte Lauf
+ * SORTIER_STUNDEN her ist (Benutzer 23.12.2026: Posteingang den ganzen Tag ordentlich) oder die Liste faellig ist.
  * Exit 0 immer, 2 = falscher Aufruf.
  */
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { privatDir } from '../lib/routinen.mjs';
-import { laufe } from '../lib/ki-vorpruefung.mjs';
-import { ID, entscheide, postfachAbfragen } from '../lib/gmail-aufraeumen-vorpruefung.mjs';
+import { laufe, stundenSeit } from '../lib/ki-vorpruefung.mjs';
+import { ID, SORTIER_STUNDEN, entscheide, postfachAbfragen } from '../lib/gmail-aufraeumen-vorpruefung.mjs';
 import { offeneAntworten, sollSenden, lies, listePfad } from '../lib/posteingang-fragen.mjs';
 
 export async function main(argv = process.argv.slice(2), deps = {}) {
@@ -33,9 +34,10 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
       const r = await (deps.abfrage || postfachAbfragen)({ privat });
       if (r.fehler) return { starten: true, grund: `Vorprüfung nicht möglich (${r.fehler})`, fehler: true };
       const e = entscheide({ zettel, gefunden: r.gefunden, jetzt });
-      // Neue Mails nur im Buendel (7 und 13 Uhr) vorlegen; die Aufgabe laeuft stuendlich wegen der Antworten.
-      if (e.starten && !/Pflichtlauf|noch kein/.test(e.grund) && !sollSenden({ vorher: lies(listePfad(privat), null), jetzt })) {
-        return { starten: false, grund: `${e.grund}, Liste kommt im nächsten Bündel` };
+      // Sortiert wird den ganzen Tag, die Telegram-Liste geht weiter nur im Buendel raus (sollSenden).
+      if (e.starten && !/Pflichtlauf|noch kein/.test(e.grund) && stundenSeit(zettel.abgeglichen.zeit, jetzt) < SORTIER_STUNDEN
+        && !sollSenden({ vorher: lies(listePfad(privat), null), jetzt })) {
+        return { starten: false, grund: `${e.grund}, gerade erst sortiert, nächster Lauf in der folgenden Stunde` };
       }
       return e;
     },

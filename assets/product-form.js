@@ -195,6 +195,9 @@ class ProductFormComponent extends Component {
   /** @type {number | undefined} */
   #timeout;
 
+  /** Laeuft gerade ein Einlegen? */
+  #legtEin = false;
+
   /** @type {boolean} */
   #variantChangeInProgress = false;
 
@@ -314,6 +317,8 @@ class ProductFormComponent extends Component {
    * @param {Event} [event]
    */
   #processAddToCart(overrideVariantId, overrideQuantity, event) {
+    if (this.#legtEin) return;
+
     const { addToCartTextError } = this.refs;
 
     if (this.#timeout) clearTimeout(this.#timeout);
@@ -393,8 +398,12 @@ class ProductFormComponent extends Component {
 
     const fetchCfg = fetchConfig('javascript', { body: formData });
 
+    // Doppelklick legte zwei Stueck ein: bis zur Antwort kein zweites Einlegen.
+    this.#legtEin = true;
+
     fetch(Theme.routes.cart_add_url, {
       ...fetchCfg,
+      signal: AbortSignal.timeout?.(20000), // sonst bliebe die Sperre bei haengender Anfrage
       headers: {
         ...fetchCfg.headers,
         Accept: 'text/html',
@@ -506,6 +515,7 @@ class ProductFormComponent extends Component {
         console.error(error);
       })
       .finally(() => {
+        this.#legtEin = false;
         if (event) {
           cartPerformance.measureFromEvent('add:user-action', event);
         }

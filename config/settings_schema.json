@@ -1765,8 +1765,7 @@
       {
         "type": "url",
         "id": "empty_cart_button_link",
-        "label": "t:settings.empty_cart_button_link",
-        "default": "/collections/all"
+        "label": "t:settings.empty_cart_button_link"
       },
       {
         "type": "header",
@@ -2364,6 +2363,20 @@
       },
       {
         "type": "text",
+        "id": "tp_lieferpause_von",
+        "label": "Betriebspause der Lieferanten: erster Tag",
+        "default": "2026-12-24",
+        "info": "Format JJJJ-MM-TT (Inhaber 15.12.2026: letzter Liefertag 23.12.). Die Tage im Fenster zählen nicht als Werktage der Lieferzeit, Sonderposten aus eigenem Bestand sind ausgenommen. Leer = keine Pause."
+      },
+      {
+        "type": "text",
+        "id": "tp_lieferpause_bis",
+        "label": "Betriebspause der Lieferanten: letzter Tag",
+        "default": "2027-01-03",
+        "info": "Format JJJJ-MM-TT, dieser Tag zählt noch zur Pause (ab 04.01.2027 wird wieder geliefert). Nach diesem Tag verschwindet der Hinweis von selbst."
+      },
+      {
+        "type": "text",
         "id": "tp_versand_bearbeitungszeit",
         "label": "Bearbeitungszeit bis zum Versand (nur für Google)",
         "default": "3–7 Werktage",
@@ -2394,7 +2407,7 @@
     "settings": [
       {
         "type": "paragraph",
-        "content": "Zwei kurze Zeilen im Kaufbereich der Produktseite und im Warenkorb. Sie nennen nur, was der Checkout wirklich anbietet (Stand 09.11.2026: Kreditkarte, Apple Pay, PayPal, Klarna, dazu Rechnung und Raten über Klarna und PayPal; Abholung am Standort Oranienburg). Ohne Beträge, Zinsen oder Laufzeiten. Ändert sich der Checkout, gehört der Text hier zusammen geändert."
+        "content": "Zwei kurze Zeilen im Kaufbereich der Produktseite und im Warenkorb. Sie nennen nur, was der Checkout wirklich anbietet (Stand 09.11.2026: Kreditkarte, Apple Pay, PayPal, Klarna, dazu Rechnung und Raten über Klarna und PayPal; Abholung am Standort Oranienburg. Seit 15.12.2026 sagt der Satz bewusst „je nach Betrag und Prüfung“: Bezahlt wurden bisher höchstens 2.395 € (Klarna), das Klarna-Limit bei größeren Summen ist nicht belegt). Ohne Beträge, Zinsen oder Laufzeiten. Ändert sich der Checkout, gehört der Text hier zusammen geändert."
       },
       {
         "type": "text",
@@ -2408,7 +2421,7 @@
         "id": "tp_hinweis_zahlung",
         "label": "Hinweis zur Zahlung",
         "info": "Rechnung und Raten sind seit 09.11.2026 belegt: Klarna (Pay in 30 days, Pay in 3, Financing) und PayPal (Bezahlung nach 30 Tagen, Ratenzahlung) stehen im Checkout. Welche Variante ein Kunde bekommt, entscheidet der Anbieter. Weiterhin keine Beträge, Zinsen oder Laufzeiten nennen. Leer lassen blendet die Zeile aus.",
-        "default": "Auf Rechnung oder in Raten zahlen mit Klarna oder PayPal"
+        "default": "Bezahlen mit Karte, PayPal, Apple Pay oder Klarna (Rechnung oder Raten, je nach Betrag und Prüfung durch Klarna)"
       }
     ]
   },
@@ -2580,7 +2593,7 @@
         "id": "tp_vs_whatsapp",
         "label": "WhatsApp-Nummer",
         "info": "Nur Ziffern mit Ländervorwahl, ohne + und Leerzeichen. Leer lassen blendet WhatsApp aus.",
-        "default": "491792612211"
+        "default": "4917657931322"
       },
       {
         "type": "text",
@@ -2668,6 +2681,12 @@
         "id": "tp_hauptaktion_hover",
         "label": "Hauptaktion beim Darueberfahren",
         "default": "#962836"
+      },
+      {
+        "type": "checkbox",
+        "id": "tp_eigener_mauszeiger",
+        "label": "Eigener Mauszeiger (nur Geräte mit Maus)",
+        "default": false
       }
     ]
   }

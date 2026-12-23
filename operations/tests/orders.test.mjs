@@ -178,8 +178,29 @@ test('baueRelevantQuery behaelt alte offene Erfuellungen und unbezahlte Bestellu
   const jetzt = () => new Date('2026-09-23T12:00:00Z').getTime();
   const q = baueRelevantQuery(90, jetzt);
   const zahlung = ' OR (financial_status:pending) OR (financial_status:authorized) OR (financial_status:partially_paid)';
-  assert.equal(q, "(created_at:>='2026-06-25T12:00:00.000Z') OR (fulfillment_status:unfulfilled) OR (fulfillment_status:partial)" + zahlung);
-  assert.equal(baueRelevantQuery(30, jetzt), "(created_at:>='2026-08-24T12:00:00.000Z') OR (fulfillment_status:unfulfilled) OR (fulfillment_status:partial)" + zahlung);
+  assert.equal(q, "(created_at:>='2026-06-25T12:00:00.000Z') OR (fulfillment_status:unfulfilled) OR (fulfillment_status:partial)" + zahlung + " OR (updated_at:>='2026-06-25T12:00:00.000Z')");
+  assert.equal(baueRelevantQuery(30, jetzt), "(created_at:>='2026-08-24T12:00:00.000Z') OR (fulfillment_status:unfulfilled) OR (fulfillment_status:partial)" + zahlung + " OR (updated_at:>='2026-08-24T12:00:00.000Z')");
+});
+
+test('S05#0: alte, inzwischen versendete und bezahlte Bestellung kommt frisch statt eingefroren aus dem Archiv', async () => {
+  const { mitArchiv } = await import('../sync/orders.mjs');
+  const jetzt = () => new Date('2026-12-10T12:00:00Z').getTime();
+  const fensterAb = '2026-09-11T12:00:00.000Z';
+  const q = baueRelevantQuery(90, jetzt);
+  // Vor dem Fenster angelegt, seither versendet und bezahlt: passt nur noch ueber updated_at.
+  const versendet = { id: 'A', createdAt: '2026-05-01T10:00:00Z', updatedAt: '2026-12-09T10:00:00Z', displayFulfillmentStatus: 'FULFILLED', displayFinancialStatus: 'PAID' };
+  assert.ok(q.includes(`(updated_at:>='${fensterAb}')`), q);
+  assert.ok(versendet.updatedAt >= fensterAb);
+  const alt = [{ ...versendet, updatedAt: '2026-06-01T10:00:00Z', displayFulfillmentStatus: 'UNFULFILLED', displayFinancialStatus: 'PENDING' }];
+  const { orders, archiviert } = mitArchiv([versendet], alt, fensterAb);
+  assert.equal(archiviert, 0);
+  assert.deepEqual(orders.map(o => o.displayFulfillmentStatus), ['FULFILLED']);
+  assert.equal(orders[0].displayFinancialStatus, 'PAID');
+});
+
+test('S05#1: Bestellungen werden nach ID geblaettert, eine Aenderung waehrend des Laufs verschiebt nichts hinter den Cursor', () => {
+  assert.match(ORDERS_QUERY, /orders\(first: \$first, after: \$after, query: \$query, sortKey: ID\)/);
+  assert.doesNotMatch(ORDERS_QUERY, /sortKey: UPDATED_AT/);
 });
 
 test('fetchOrdersRelevant blaettert vollstaendig (kein festes Limit) mit der 90-Tage-ODER-offen-Query', async () => {
@@ -194,7 +215,7 @@ test('fetchOrdersRelevant blaettert vollstaendig (kein festes Limit) mit der 90-
   assert.equal(r.gesammelt, false);
   assert.equal(r.seiten, 3);
   assert.equal(r.orders.length, 4);
-  assert.match(r.query, /^\(created_at:>=.*OR \(fulfillment_status:unfulfilled\) OR \(fulfillment_status:partial\).*financial_status:pending.*financial_status:authorized.*financial_status:partially_paid\)$/);
+  assert.match(r.query, /^\(created_at:>=.*OR \(fulfillment_status:unfulfilled\) OR \(fulfillment_status:partial\).*financial_status:pending.*financial_status:authorized.*financial_status:partially_paid\) OR \(updated_at:>='[^']+'\)$/);
   for (const v of aufrufe) assert.equal(v.query, r.query);
   await assert.rejects(() => fetchOrdersRelevant(proxy, { tageFenster: 0 }), /tageFenster/);
   await assert.rejects(() => fetchOrdersRelevant(null), /proxy fehlt/);
@@ -227,6 +248,17 @@ test('wartenBeiThrottle wartet, bis das Guthaben die verlangten Kosten der naech
   const proxy = new GraphQLProxy({ token: 'shpat_test', fetch: async () => ({ ok: true, status: 200, json: async () => ({ data: { x: 1 }, extensions: { cost: { requestedQueryCost: 959, actualQueryCost: 80, throttleStatus: { maximumAvailable: 2000, currentlyAvailable: 922, restoreRate: 100 } } } }) }) });
   await proxy.execute('query { x }');
   assert.equal(await wartenBeiThrottle(proxy, { warten: async () => {} }), 370);
+});
+
+test('Flor-Felder (#3050): konstruktion und florklasse werden gezielt abgerufen und landen in den Produkt-Metafeldern', () => {
+  // Die Sammelabfrage custom (first: 20) kann sie abschneiden - ohne sie wuerde Velours/Hochflor gedreht.
+  assert.match(ORDERS_QUERY, /florKonstruktion: metafield\(namespace: "custom", key: "konstruktion"\)/);
+  assert.match(ORDERS_QUERY, /florKlasse: metafield\(namespace: "custom", key: "florklasse"\)/);
+  const li = normalisiereLineItem({ id: 'li9', variant: { id: 'v9', sku: 'X', title: 't', metafields: { nodes: [] },
+    product: { id: 'p9', handle: 'h', title: 'T', productType: 'Teppichboden', metafields: { nodes: [] },
+      florKonstruktion: { namespace: 'custom', key: 'konstruktion', value: 'Velours' }, florKlasse: { namespace: 'custom', key: 'florklasse', value: 'Hochflor' } } } });
+  const keys = li.variant.product.metafields.map(m => `${m.key}=${m.value}`);
+  assert.ok(keys.includes('konstruktion=Velours') && keys.includes('florklasse=Hochflor'), keys.join(','));
 });
 
 test('Varianten-Metafelder aus custom landen in der Liste (Rollenbreite, Farbnummer)', () => {

@@ -27,6 +27,7 @@
             "thumbnail_width": 64,
             "thumbnail_radius": 6,
             "aspect_ratio": "adapt",
+            "aspect_ratio_mobile": "4 / 3",
             "constrain_to_viewport": true,
             "media_fit": "contain",
             "media_radius": 8,
@@ -250,7 +251,7 @@
                 "label_laenge": "Länge des Läufers",
                 "max_stueck": 20,
                 "messhilfe": "Die Breite wählen Sie oben, hier nur die Länge.",
-                "preishinweis": "Läufer vom Hersteller auf Ihre Länge zugeschnitten, je Läufer 14,99 € Fertigungspauschale.",
+                "preishinweis": "Läufer vom Hersteller auf Ihre Länge zugeschnitten, je Läufer [pauschale] Fertigungspauschale.",
                 "widerruf_hinweis": false
               },
               "blocks": {}

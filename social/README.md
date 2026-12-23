@@ -57,6 +57,7 @@ Alle Befehle stehen im Kopf von `scripts/social.mjs`. Die wichtigsten:
 | `takt` | alle 15 Minuten: Uploads prüfen, Fälliges veröffentlichen |
 | `offen --json` | Arbeitsliste der Redaktion |
 | `entwurf <inhalt>` | Beitrag rendern und in die Freigabe legen |
+| `raumpreis [handle] --raum 4x5` | Preis für den ganzen Raum nach Lexware-Regeln: passende Böden zeigen bzw. Entwurf bauen |
 | `zugang anlegen "Name"` | persönlichen Upload-Link für einen Bodenleger erzeugen (gilt 180 Tage) |
 | `veroeffentlichen --trocken` | zeigen, was der Publisher täte |
 | `meta-pruefen` | Meta-Zugang prüfen |
@@ -110,3 +111,7 @@ zusätzlich `ffmpeg`, für Produkt-Reels `uv` (`brew install uv`; holt numpy, Op
 und Pillow beim ersten Lauf selbst) sowie Schrift und Logo unter
 `$TP_PRIVAT_DIR/social/werkzeug/` (Inter-Variable als `inter-variable-font.woff2`,
 Logo als `logo.png`, 400 px breit, transparent).
+
+## Löschfrist für Absendernamen (Benutzer 17.12.2026)
+
+Der tägliche `lauf` ersetzt den Namen des Einreichers (Feld `eingereicht_von`, Titel, Ereignisse) 90 Tage nach dem letzten Beitrag eines Inhalts durch „Bodenleger“ (`lib/loeschfrist.mjs`). Inhalte mit offenem Beitrag und eigene Quellen (Shop-Scout, Referenzgalerie, redaktion, Büro) bleiben unberührt; Beiträge, Fotos und Kennzahlen ändern sich nicht.

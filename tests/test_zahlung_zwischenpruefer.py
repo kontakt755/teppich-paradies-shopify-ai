@@ -1,4 +1,5 @@
 """Zwischenpruefer der Sammeldatei: erfundene Daten, ohne pypdf."""
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -212,6 +213,78 @@ class Zwischenpruefer(unittest.TestCase):
         self.assertEqual((b[0]["name"], b[0]["ibans"]), ("Muster Teppich GmbH", [LIEF]))
         f, _ = pruefen(pain(("100", 100.0, LIEF, "RE 100")), [beleg("100", 100.0, f"IBAN {LIEF}")], buchungen=b)
         self.assertTrue(any("schon bezahlt am 2026-11-12" in x for x in f))
+
+
+    def test_entschieden_ersetzt_nur_skonto_und_fehlende_pdf_iban(self):
+        text = "RECHNUNG NR:264999 USt-IdNr: DE811219201 Gesamt 156,37 EUR Zahlung bis 23.12.26 2,00 % Skonto 3,13 EUR Zahlung 153,24 EUR"
+        b = beleg("264999", 156.37, text, xml=False)
+        xml = pain(("264999", 153.24, LIEF, "RE 264999 abzgl Skonto 3,13 EUR"))
+        ent = {"264999.pdf": {"nummer": "264999", "brutto": 156.37, "zahlbetrag": 153.24, "bis": "2026-12-23"}}
+        ohne, _ = pruefen(xml, [b])
+        self.assertTrue(any("IBAN steht nicht auf der Rechnung" in x for x in ohne))
+        f, h = z.datei_pruefen("neu.xml", xml, lieferanten=LIEFERANTEN, belege=[b], buchungen=[], andere={}, heute="2026-12-18", entschieden=ent)
+        self.assertEqual(f, [])
+        self.assertTrue(any("vom Inhaber entschieden" in x for x in h))
+        # Betrag fehlt im Archiv: genau ein beschrifteter Gesamtbetrag im PDF
+        f, _ = z.datei_pruefen("neu.xml", xml, lieferanten=LIEFERANTEN, belege=[{**beleg("264999", None, text.replace("Gesamt 156,37", "Gesamtbetrag 156,37"), xml=False), "brutto": None}], buchungen=[], andere={}, heute="2026-12-18", entschieden=ent)
+        self.assertEqual(f, [])
+        # Andere IBAN im PDF, Frist vorbei, anderer Betrag: weiter Fehler
+        umbruch = "\n".join(FREMD[i:i + 4] for i in range(0, len(FREMD), 4))
+        for text2, heute, e2 in ((text + f" IBAN {FREMD}", "2026-12-18", ent), (text + f" Konto\n{umbruch}", "2026-12-18", ent), (text + f" DE811219201\nBank {FREMD}", "2026-12-18", ent), (text, "2026-12-24", ent),
+                                 (text, "2026-12-18", {"264999.pdf": {**ent["264999.pdf"], "brutto": 156.0}})):
+            f, _ = z.datei_pruefen("neu.xml", xml, lieferanten=LIEFERANTEN, belege=[beleg("264999", 156.37, text2, xml=False)], buchungen=[], andere={}, heute=heute, entschieden=e2)
+            self.assertNotEqual(f, [], (text2, heute))
+
+
+    def test_entschieden_bei_xml_mit_unlesbarem_skonto(self):
+        b = beleg("700005", 80.0, f"Zahlbar nach Vereinbarung, 2 % Skonto möglich IBAN {LIEF}")
+        xml = pain(("700005", 78.4, LIEF, "RE 700005 Kd 4711 abzgl Skonto 1,60 EUR"))
+        ohne, _ = pruefen(xml, [b])
+        self.assertTrue(any("nicht als Skonto belegt" in x for x in ohne))
+        f, h = z.datei_pruefen("neu.xml", xml, lieferanten=LIEFERANTEN, belege=[b], buchungen=[], andere={}, heute="2026-11-12",
+                               entschieden={"700005.pdf": {"nummer": "700005", "brutto": 80, "zahlbetrag": 78.4, "bis": "2026-11-13"}})
+        self.assertEqual(f, [])
+        self.assertTrue(any("Skonto 1,60 EUR vom Inhaber entschieden" in x for x in h))
+        # Betrag fehlt im Archiv: aus der XML (genau ein Gesamtbetrag)
+        b2 = {**beleg("700005", None, f"<ram:GrandTotalAmount>80.00</ram:GrandTotalAmount> Zahlbar nach Vereinbarung, 2 % Skonto möglich IBAN {LIEF}"), "brutto": None}
+        f, _ = z.datei_pruefen("neu.xml", xml, lieferanten=LIEFERANTEN, belege=[b2], buchungen=[], andere={}, heute="2026-11-12",
+                               entschieden={"700005.pdf": {"nummer": "700005", "brutto": 80, "zahlbetrag": 78.4, "bis": "2026-11-13"}})
+        self.assertEqual(f, [])
+        # Fremde IBAN in der Datei: Entscheidung hilft nicht
+        f, _ = z.datei_pruefen("neu.xml", pain(("700005", 78.4, FREMD, "RE 700005 abzgl Skonto 1,60 EUR")), lieferanten=LIEFERANTEN, belege=[b], buchungen=[], andere={}, heute="2026-11-12",
+                               entschieden={"700005.pdf": {"nummer": "700005", "brutto": 80, "zahlbetrag": 78.4, "bis": "2026-11-13"}})
+        self.assertNotEqual(f, [])
+
+    def test_fracht_im_gesamt_umgekehrte_stufe_und_datumzeile_s03_1(self):
+        # Wie zahlung-sammeldatei.test.mjs („2% Skonto innerhalb 8 Tagen“, Fracht als Position, Datum TT-MM-JJJJ); Daten erfunden.
+        text = ("Rechnung | 260007406Muster BV\nVST 2% Skonto innerhalb 8 Tagen, 30 Tagen netoZahlungsbedingung\n:\nKundenservice      :     Muster       Datum         :     09-12-2026\n"
+                "Rechnung : 260007406      Fälligkeitsdatum   :  08-01-2027\nWährung EUR:\n 50,10  398,30m2 15  7,95Muster 20-03\n AddTransport Frachtkosten 1 35,00 1,00 35,00Stück\n"
+                "Bite beachten Sie: Das oben genannte Datum entspricht dem Versanddatum. Das voraussichtliche Lieferdatum ist der 14.12.2026\nGesamt  433,30\nMwSt 0,00%  0,00\n"
+                f"Total inkl Mwst € 433,30\nIBAN: {LIEF}")
+        vorlage = {"skontoTage": 8, "skontoProzent": 2, "datumZeile": "Datum", "frachtImGesamt": True, "bedingungen": "2% Skonto innerhalb 8 Tagen, 30 Tagen neto"}
+        xml = pain(("260007406", 424.63, LIEF, "RE 260007406 abzgl Skonto 8,67 EUR"))
+
+        def pruef(t, v=vorlage, heute="2026-12-15"):
+            lief = {"nl.example": {"name": "Muster BV", "iban": LIEF, **({"vorlage": v} if v else {})}}
+            b = {"xml": False, "schluessel": "nl.example", "nummer": "260007406", "brutto": 433.3, "datum": "2026-12-09", "rechnungsdatum": None, "art": "rechnung", "datei": "260007406.pdf", "text": lambda: t}
+            return z.datei_pruefen("neu.xml", xml, lieferanten=lief, belege=[b], buchungen=[], andere={}, heute=heute)
+
+        self.assertEqual(z.zeilen_datum(text, "Datum"), "2026-12-09")
+        f, h = pruef(text)
+        self.assertEqual(f, [])
+        self.assertTrue(any("Skonto 8,67 EUR" in x and "Frist 2026-12-17" in x for x in h), h)
+        # Frist vorbei, ohne Freigabe der Fracht, ohne Vorlage: weiter gesperrt
+        self.assertNotEqual(pruef(text, heute="2026-12-18")[0], [])
+        self.assertNotEqual(pruef(text, {**vorlage, "frachtImGesamt": False})[0], [])
+        self.assertNotEqual(pruef(text, None)[0], [])
+        # Gegenbeispiele wie im Erzeuger: Datum unlesbar oder mehrdeutig, andere Stufe, Einschraenkung der Fracht
+        for t in (text.replace("09-12-2026", "9.12.26"), f"{text}\nDatum : 10-12-2026", re.sub(r"Datum( +):( +)09-12-2026", r"Datum\1:\2", text),
+                  text.replace("2% Skonto innerhalb 8", "3% Skonto innerhalb 8"), f"{text}\nSkonto nicht auf Frachtkosten",
+                  text.replace("Frachtkosten 1 35,00", "Frachtkosten (ohne Skonto) 1 35,00"), text.replace("Frachtkosten 1 35,00", "Frachtkosten ohne Abzug 1 35,00"),
+                  f"{text}\nzzgl. Fracht", f"Rechnungsdatum: 03/11/2026\n{text}", f"{text}\nDatum : 9.12.26", f"Belegdatum: 03/11/2026\n{text}", f"Belegdatum 03/11/2026\n{text}",
+                  f"{text}\nFrachtkosten sind in voller Höhe zu zahlen.", f"{text}\nVersandkosten 12,00",
+                  f"{text}\nFrachtkosten sind auch bei Zahlung innerhalb der vereinbarten Zahlungsfrist ohne Abzug zu zahlen."):
+            self.assertNotEqual(pruef(t)[0], [], t)
 
 
 if __name__ == "__main__":

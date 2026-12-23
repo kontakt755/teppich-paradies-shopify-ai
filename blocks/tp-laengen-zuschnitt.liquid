@@ -123,6 +123,21 @@
     endcapture
     assign tp_lz_p_promille = tp_lz_p_aktion | strip | plus: 0
   endif
+  # Nur Anzeige: [pauschale] im Hinweis unter dem Preis nennt den Betrag, der
+  # gerechnet wird - bei laufender Aktion nach Abzug (je Laeufer auf den Cent
+  # abgerundet, wie aktionAbzugJe im Asset), der volle Preis steht dahinter.
+  assign tp_lz_preishinweis = block.settings.preishinweis | escape
+  if tp_lz_laeufer and tp_lz_ausf_ok and tp_lz_preishinweis contains '[pauschale]'
+    assign tp_lz_p_voll = tp_lz_pv.price | money
+    assign tp_lz_p_text = tp_lz_p_voll
+    if tp_lz_p_promille > 0 and tp_lz_p_promille < 1000
+      assign tp_lz_p_abzug = tp_lz_pv.price | times: tp_lz_p_promille | divided_by: 1000 | floor
+      if tp_lz_p_abzug > 0
+        assign tp_lz_p_text = tp_lz_pv.price | minus: tp_lz_p_abzug | money | append: ' (statt ' | append: tp_lz_p_voll | append: ')'
+      endif
+    endif
+    assign tp_lz_preishinweis = tp_lz_preishinweis | replace: '[pauschale]', tp_lz_p_text
+  endif
 
   assign tp_lz_ok = false
   if product.metafields.custom.preis_pro_001_lfm.value == true and tp_lz_max > tp_lz_min and tp_lz_ausf_ok
@@ -163,7 +178,7 @@
         <label class="tp-ek__mass" data-laenge-feld>
           <span class="tp-ek__mass-label">{{ block.settings.label_laenge | escape }}</span>
           <span class="tp-ek__eingabe">
-            <input type="number" inputmode="numeric" min="{{ tp_lz_min }}" max="{{ tp_lz_max }}" step="1" placeholder="100" aria-describedby="tp-lz-fehler-{{ tp_lz_id }}" data-laenge>
+            <input type="number" inputmode="{% if tp_lz_laeufer %}decimal{% else %}numeric{% endif %}" min="{{ tp_lz_min }}" max="{{ tp_lz_max }}" step="1" placeholder="100" aria-describedby="tp-lz-fehler-{{ tp_lz_id }}" data-laenge>
             <span>cm</span>
           </span>
         </label>
@@ -238,7 +253,7 @@
       <div class="tp-ek__summe"><span>Gesamtpreis</span><span class="tp-ek__summe-werte"><s class="tp-ek__summe-alt" data-summe-alt hidden></s><strong data-summe>–</strong></span></div>
       <p class="tp-ek__rechenzeile" data-rechenzeile></p>
       {%- if tp_lz_sperrgut -%}<p class="tp-ek__preishinweis" data-sperrgut-hinweis>Stangen und Stücke über {{ tp_lz_sg_ab }} cm verschicken wir als Sperrgut: einmalig {{ tp_lz_sg.price | money }} je Bestellung.</p>{%- endif -%}
-      <p class="tp-ek__preishinweis">{{ block.settings.preishinweis | escape }}<br>Inkl. MwSt.; <a href="{{ pages['versand-lieferung'].url | default: '/pages/versand-lieferung' }}">Versand</a> in Deutschland ab {{ settings.tp_versand_frei_ab }} € Bestellwert kostenlos.</p>
+      <p class="tp-ek__preishinweis"><span data-preishinweis>{{ tp_lz_preishinweis }}</span><br>Inkl. MwSt.; <a href="{{ pages['versand-lieferung'].url | default: '/pages/versand-lieferung' }}">Versand</a> in Deutschland ab {{ settings.tp_versand_frei_ab }} € Bestellwert kostenlos.</p>
     </div>
 
     {%- if block.settings.widerruf_hinweis -%}
@@ -330,7 +345,7 @@
   .tp-lz--kacheln .tp-lz__einfassung select { display: none; }
   .tp-lz .tp-lz__kacheln { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
   /* Kachel fuellt ihre Rasterzelle (das Theme setzt label sonst auf flex, die Karte schrumpft auf den Text). */
-  .tp-lz .tp-lz__kacheln .tp-ek__form { display: grid; min-width: 0; }
+  .tp-lz .tp-ek__form { display: grid; min-width: 0; }
   /* Seitlich Platz fuer den Haken der gewaehlten Kachel. */
   .tp-lz .tp-lz__kacheln .tp-ek__form-karte { flex-direction: column; gap: 2px; min-height: 56px; padding: 8px 24px; font-size: var(--tp-fs-sm); }
   .tp-lz .tp-lz__kacheln--farbe { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }

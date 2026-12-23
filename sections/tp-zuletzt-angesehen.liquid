@@ -55,11 +55,7 @@
 {%- endif -%}
 
 {%- if tp_za_huelle -%}
-  <script
-    src="{{ 'tp-zuletzt-angesehen.js' | asset_url }}"
-    type="module"
-    fetchpriority="low"
-  ></script>
+  {%- render 'tp-skript-spaet', datei: 'tp-zuletzt-angesehen.js', modul: true -%}
 
   <tp-zuletzt-angesehen
     class="tp-za"

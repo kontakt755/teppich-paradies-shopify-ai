@@ -16,7 +16,8 @@ import { fileURLToPath } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const NACHHAKEN_STUFEN = Object.freeze(['problem', 'nachhaken']);
-const MAX_KUNDEN = 15;
+/** Nur die dringendsten: die lange Liste las niemand (Auswertung 16.12.2026), sie steht im Dashboard. */
+const MAX_KUNDEN = 3;
 const RANG = { problem: 0, nachhaken: 1 };
 
 /** Ersetzt den Kundennamen (und seine Teile ab vier Buchstaben) im Text durch "Kunde". */

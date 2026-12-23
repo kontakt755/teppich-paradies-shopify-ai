@@ -1,0 +1,126 @@
+{%- doc -%}
+  Farbe und Läufer im Suchbegriff (Issue 3007, Befund 2 und 3): Shopifys Suche
+  liefert zu "grauer teppichboden" und "teppichboden beige" rund 1.000 Treffer
+  ohne Farbfilter, und zu "läufer" oben fast nur Kokos- und Sisalläufer nach Maß.
+  Wie snippets/tp-suche-masse eine kleine Zeile mit Wegen zur passenden
+  Ansicht, nur Links, die Treffer bleiben unberührt.
+
+  Farbe: nennt der Begriff genau eine Farbfamilie und "teppichboden" (sonst
+  "teppich"), steht ein Link auf die Kategorie mit gesetztem Farbfilter
+  (filter.v.t.shopify.color-pattern). Die Werte sind Shopify-Standardwerte
+  (TaxonomyValue, in allen Kategorien gleich, gemessen 2026-12-15). Ein Farbwort
+  zählt am Wortende, auch gebeugt und zusammengesetzt ("hellgrau", "grauer");
+  zwei Farbfamilien ("graubeige") oder angefangene Wörter ("gra") zählen nicht.
+  Anthrazit zählt als Grau (wie snippets/tp-suchfarbe-gruppen), Greige und
+  Taupe sind keine Standardfarbe und bleiben außen vor.
+
+  Läufer: nennt der Begriff "Läufer" (ohne Treppen-, Sauber-, Kokos- und
+  Sisalläufer, die eigene Ware sind), steht ein Link auf die Standardgrößen
+  mit den Läufermaßen 80 × 200, 80 × 250 und 80 × 300 cm. Die Größenwerte
+  tragen je nach Quelle normale oder geschützte Leerzeichen, deshalb beide
+  Schreibweisen (siehe tp-suche-masse). Die Kategorien "Läufer nach Maß" und
+  die Läufer-Produkte setzt snippets/tp-suche-thema.
+
+  Aufrufer: sections/search-results.liquid
+
+  @param {string} begriff - Suchbegriff (search.terms)
+{%- enddoc -%}
+{%- liquid
+  assign tp_sw_nbsp = ' '
+  assign tp_sw_t = begriff | downcase | replace: 'ä', 'ae' | replace: 'ö', 'oe' | replace: 'ü', 'ue' | replace: 'ß', 'ss' | replace: '-', ' ' | replace: ',', ' ' | prepend: ' ' | append: ' '
+
+  # Farbe: "wort:Wert:Anzeige", Wert = Ende der TaxonomyValue-ID.
+  assign tp_sw_farben = 'grau:8:Grau,anthrazit:8:Grau,beige:6:Beige,braun:7:Braun,blau:2:Blau,gruen:9:Grün,rot:13:Rot,schwarz:1:Schwarz,weiss:3:Weiß,gelb:14:Gelb,orange:10:Orange,rosa:11:Rosa,violett:12:Violett,lila:12:Violett' | split: ','
+  assign tp_sw_endungen = ',e,er,es,en,em' | split: ','
+  assign tp_sw_gefunden = '|'
+  assign tp_sw_anzahl = 0
+  assign tp_sw_farbe_id = ''
+  assign tp_sw_farbe_name = ''
+  for tp_sw_f in tp_sw_farben
+    assign tp_sw_teile = tp_sw_f | split: ':'
+    for tp_sw_e in tp_sw_endungen
+      assign tp_sw_wort = tp_sw_teile[0] | append: tp_sw_e | append: ' '
+      if tp_sw_t contains tp_sw_wort
+        assign tp_sw_key = '|' | append: tp_sw_teile[1] | append: '|'
+        unless tp_sw_gefunden contains tp_sw_key
+          assign tp_sw_gefunden = tp_sw_gefunden | append: tp_sw_teile[1] | append: '|'
+          assign tp_sw_anzahl = tp_sw_anzahl | plus: 1
+          assign tp_sw_farbe_id = tp_sw_teile[1]
+          assign tp_sw_farbe_name = tp_sw_teile[2]
+        endunless
+        break
+      endif
+    endfor
+  endfor
+
+  # Mischfarben ("graubeige"): steht das Wort einer anderen Familie irgendwo im
+  # Begriff (auch nicht am Wortende), ist die Farbe nicht eindeutig.
+  for tp_sw_f in tp_sw_farben
+    assign tp_sw_teile = tp_sw_f | split: ':'
+    assign tp_sw_key = '|' | append: tp_sw_teile[1] | append: '|'
+    if tp_sw_anzahl > 0 and tp_sw_t contains tp_sw_teile[0]
+      unless tp_sw_gefunden contains tp_sw_key
+        assign tp_sw_anzahl = 2
+      endunless
+    endif
+  endfor
+  assign tp_sw_farb_ok = false
+  assign tp_sw_farb_kat = ''
+  if tp_sw_anzahl == 1
+    if tp_sw_t contains 'teppichboden'
+      assign tp_sw_farb_kat = collections['teppichboden']
+      assign tp_sw_farb_text = 'Teppichboden'
+    elsif tp_sw_t contains 'teppich'
+      assign tp_sw_farb_kat = collections['teppiche']
+      assign tp_sw_farb_text = 'Teppiche'
+    endif
+    if tp_sw_farb_kat != blank
+      assign tp_sw_farb_ok = true
+    endif
+  endif
+  if tp_sw_farb_ok
+    assign tp_sw_farb_wert = 'gid://shopify/TaxonomyValue/' | append: tp_sw_farbe_id | url_encode
+    assign tp_sw_farb_url = tp_sw_farb_kat.url | append: '?filter.v.t.shopify.color-pattern=' | append: tp_sw_farb_wert
+  endif
+
+  # Laeufer: nur das Wort, nicht die Sonderformen mit eigener Ware.
+  assign tp_sw_laeufer = false
+  if tp_sw_t contains 'laeufer' or tp_sw_t contains 'laufer'
+    unless tp_sw_t contains 'treppe' or tp_sw_t contains 'stufe' or tp_sw_t contains 'sauber' or tp_sw_t contains 'kokos' or tp_sw_t contains 'sisal'
+      assign tp_sw_laeufer = true
+    endunless
+  endif
+  assign tp_sw_std = collections['teppiche-standardgroessen']
+  if tp_sw_laeufer and tp_sw_std != blank
+    assign tp_sw_param = 'filter.v.option.größe' | url_encode
+    assign tp_sw_laeufer_url = tp_sw_std.url | append: '?'
+    assign tp_sw_laeufer_masse = '80x200,80x250,80x300' | split: ','
+    for tp_sw_m in tp_sw_laeufer_masse
+      assign tp_sw_mt = tp_sw_m | split: 'x'
+      assign tp_sw_w1 = tp_sw_mt[0] | append: ' × ' | append: tp_sw_mt[1] | append: ' cm' | url_encode
+      assign tp_sw_w2 = tp_sw_mt[0] | append: tp_sw_nbsp | append: '×' | append: tp_sw_nbsp | append: tp_sw_mt[1] | append: ' cm' | url_encode
+      unless forloop.first
+        assign tp_sw_laeufer_url = tp_sw_laeufer_url | append: '&'
+      endunless
+      assign tp_sw_laeufer_url = tp_sw_laeufer_url | append: tp_sw_param | append: '=' | append: tp_sw_w1 | append: '&' | append: tp_sw_param | append: '=' | append: tp_sw_w2
+    endfor
+  else
+    assign tp_sw_laeufer = false
+  endif
+-%}
+{%- if tp_sw_farb_ok -%}
+  <section class="tp-sr-zeile tp-sr-farbe" aria-labelledby="tp-sr-farbe-titel">
+    <h2 class="tp-sr-zeile__titel" id="tp-sr-farbe-titel">Farbe</h2>
+    <ul class="tp-sr-zeile__liste">
+      <li><a href="{{ tp_sw_farb_url | escape }}">{{ tp_sw_farb_text }} in {{ tp_sw_farbe_name }}</a></li>
+    </ul>
+  </section>
+{%- endif -%}
+{%- if tp_sw_laeufer -%}
+  <section class="tp-sr-zeile tp-sr-laeufer" aria-labelledby="tp-sr-laeufer-titel">
+    <h2 class="tp-sr-zeile__titel" id="tp-sr-laeufer-titel">Läufer</h2>
+    <ul class="tp-sr-zeile__liste">
+      <li><a href="{{ tp_sw_laeufer_url | escape }}">Fertige Läufer, 80 × 200 bis 80 × 300 cm</a></li>
+    </ul>
+  </section>
+{%- endif -%}

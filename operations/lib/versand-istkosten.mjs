@@ -4,8 +4,10 @@
  * Referenz (Bestellnummer), Gewicht, Ziel-PLZ, Nettobetrag und Zuschlagskennzeichen; Energie und Diesel
  * stehen nur als Summe. Reiner Baustein ohne Netz und ohne Schreiben; die Tarifdatei schreibt nur
  * `glsDieselNachtragen` (drei bis vier Felder, mit Plausibilitaetsgrenze, Sicherung und Gegenpruefung).
- * Vertragspreise stehen nicht hier, sondern in der privaten tarife.json. Es gibt noch kein GEL-Format:
- * GEL-Rechnungen liegen nicht im Belegarchiv (Stand 12/2026), der GEL-Diesel kommt weiter von der Seite.
+ * Vertragspreise stehen nicht hier, sondern in der privaten tarife.json. Es gibt noch kein GEL-Format fuer die
+ * Einzelsendungen: GEL-Rechnungen liegen im Belegarchiv (Anbieter gel-express.de) und werden dort seit der
+ * Auslese-Korrektur (12/2026) mit Nummer und Gesamtbetrag gelesen; ein Abgleich je Sendung gegen die GEL-Tarifstufen
+ * (Gewicht, Region, Maut, Avis) fehlt noch, der GEL-Diesel kommt weiter von der Seite.
  */
 import fs from 'node:fs';
 import { pruefeVersandtarif } from '../../docs/ai-dashboard/lib/versandkosten.mjs';

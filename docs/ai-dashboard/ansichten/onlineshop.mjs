@@ -24,7 +24,9 @@ function ladeNeu() {
     onlineshop.daten = d;
     onlineshop.laedt = false;
     onlineshop.geladenAm = Date.now();
-    if (state.route.view === 'onlineshop') render();
+    // Nicht mitten im Tippen neu zeichnen: sonst verliert die Monatsrechnung den Fokus.
+    const tippt = typeof document !== 'undefined' && document.activeElement?.closest?.('.os-rechnung');
+    if (state.route.view === 'onlineshop' && !tippt) render();
   });
 }
 
@@ -65,6 +67,113 @@ function kopf(d) {
     </div>`;
 }
 
+// ------------------------------------------------------------------ Monatsrechnung (nur Simulation)
+
+// Eingaben bleiben nur im Speicher dieser Seite: nichts wird gespeichert oder gesendet.
+const RECHNUNG_FELDER = [
+  { key: 'werbung', label: 'Werbekosten netto gesamt' },
+  { key: 'muster', label: 'Musterkosten gesamt' },
+  { key: 'arbeit', label: 'Arbeitskosten Ware gesamt' },
+];
+const istZahl = x => typeof x === 'number' && Number.isFinite(x);
+export const rechnung ={ eingaben: {}, offen: new Set() };
+
+/**
+ * Deutscher Betrag -> Zahl. Leer oder ungültig ergibt null, nie 0 (eine echte 0 muss eingetippt werden).
+ * Erlaubt: 1250, 1250,5, 1.250,50, 1250.50 (Punkt mit 1-2 Stellen = Dezimalpunkt), mit "€" und Leerzeichen.
+ */
+export function parseBetrag(text) {
+  // Nur am Rand dürfen Leerzeichen und € stehen; "1€2" oder "1 2" ergeben nie 12.
+  const t = String(text ?? '').replace(/^[\s€]+|[\s€]+$/g, '');
+  if (!t) return null;
+  let zahl;
+  if (/^\d{1,3}(\.\d{3})*(,\d{1,2})?$/.test(t) || /^\d+(,\d{1,2})?$/.test(t)) zahl = Number(t.replaceAll('.', '').replace(',', '.'));
+  else if (/^\d+\.\d{1,2}$/.test(t)) zahl = Number(t);
+  else return null;
+  return Number.isFinite(zahl) && zahl <= 1e9 ? zahl : null;
+}
+
+/** Rest vor Fixkosten = Rohertrag minus die drei Summen; nur wenn alle drei gültig sind. */
+export function monatsRechnung(m, eingaben = {}) {
+  const felder = RECHNUNG_FELDER.map(f => {
+    const roh = String(eingaben[f.key] ?? '').trim();
+    const eigen = parseBetrag(roh);
+    // Manuelle Eingabe hat immer Vorrang (auch eine ungültige fällt nicht auf den Vorschlag zurück);
+    // nur ein leeres Feld nimmt den Vorschlag, falls es einen gibt.
+    const v = m.vorschlag?.[f.key];
+    const vorschlag = istZahl(v?.betrag) && v.betrag >= 0 ? v : null;
+    if (roh !== '') return { ...f, wert: eigen, status: eigen === null ? 'ungueltig' : 'ok', vorschlag };
+    return vorschlag ? { ...f, wert: vorschlag.betrag, status: 'vorschlag', vorschlag } : { ...f, wert: null, status: 'leer', vorschlag };
+  });
+  const rechenbar = m.rohertrag !== null && m.rohertrag !== undefined;
+  const fehlend = felder.filter(f => f.status !== 'ok' && f.status !== 'vorschlag');
+  const komplett = rechenbar && fehlend.length === 0;
+  const kosten = komplett ? felder.reduce((a, f) => a + f.wert, 0) : null;
+  const rest = komplett ? Math.round((m.rohertrag - kosten) * 100) / 100 : null;
+  const unvollstaendig = rechenbar && (m.rechenbar < m.kaeufe || m.anteilRechenbar < 1);
+  return { felder, rechenbar, fehlend, komplett, kosten, rest, luecke: rest === null ? null : Math.max(0, -rest), unvollstaendig };
+}
+
+function rechnungErgebnis(m) {
+  const r = monatsRechnung(m, rechnung.eingaben[m.monat]);
+  if (!r.rechenbar) return '<div class="notice warn">Keine Rechnung möglich: Für diesen Monat ist kein Rohertrag bekannt, weil bei keinem Kauf die Kosten bekannt sind.</div>';
+  const zeile = f => `<tr><th scope="row">− ${esc(f.label)}</th><td class="num">${f.status === 'ok' ? euro(f.wert) : f.status === 'vorschlag' ? `${euro(f.wert)} <span class="small muted">Vorschlag</span>` : `<span class="os-warn">${f.status === 'leer' ? 'fehlt' : 'ungültig'}</span>`}</td></tr>`;
+  const hinweise = [];
+  const modell = r.felder.filter(f => f.status === 'vorschlag');
+  if (modell.length) {
+    hinweise.push(`<div class="notice">Im Rest stecken Modellwerte (${modell.map(f => esc(f.label)).join(', ')}), keine gebuchten Zahlen. Eigene Eingaben ersetzen sie; Fixkosten sind nicht enthalten.</div>`);
+  }
+  if (r.fehlend.length) {
+    hinweise.push(`<div class="notice warn">Rest noch nicht berechnet. ${r.fehlend.map(f => `${esc(f.label)}: ${f.status === 'leer' ? 'fehlt' : 'ungültig (z. B. 1.250,50)'}`).join('; ')}. Ein leeres Feld zählt nicht als 0 – trage 0 ein, wenn nichts angefallen ist.</div>`);
+  }
+  if (r.unvollstaendig) {
+    hinweise.push(`<div class="notice warn">Unvollständig: Der Rohertrag zählt nur ${m.rechenbar} von ${m.kaeufe} Käufen (${prozent(m.anteilRechenbar)} des Umsatzes). Deine Summen gelten für den ganzen Monat, der Rest ist daher nur ein Näherungswert.</div>`);
+  }
+  const ergebnis = r.komplett ? `<tr class="os-rest"><th scope="row">= Rest vor Fixkosten</th><td class="num ${r.rest < 0 ? 'os-crit' : ''}"><b>${euro(r.rest)}</b></td></tr>
+    <tr><th scope="row">Deckungslücke</th><td class="num ${r.luecke > 0 ? 'os-crit' : ''}"><b>${r.luecke > 0 ? euro(r.luecke) : 'keine'}</b></td></tr>` : '';
+  return `<table class="os-rechnung-tabelle"><tbody>
+    <tr><th scope="row">Rohertrag (rechenbare Käufe)</th><td class="num">${euro(m.rohertrag)}</td></tr>
+    ${r.felder.map(zeile).join('')}${ergebnis}</tbody></table>${hinweise.join('')}`;
+}
+
+function rechnungBlock(m) {
+  const werte = rechnung.eingaben[m.monat] || {};
+  const felder = RECHNUNG_FELDER.map(f => {
+    const v = m.vorschlag?.[f.key];
+    const hat = istZahl(v?.betrag) && v.betrag >= 0;
+    return `<label class="os-rechnung-feld"><span>${esc(f.label)}</span>
+    <input type="text" inputmode="decimal" autocomplete="off" placeholder="${hat ? `Vorschlag ${fmtPreis(v.betrag)} €` : 'z. B. 1.250,50'}" data-os-monat="${esc(m.monat)}" data-os-feld="${f.key}" value="${esc(werte[f.key] ?? '')}">
+    ${hat ? `<span class="small muted">${esc(v.text)} Leer lassen = Vorschlag, eigene Eingabe ersetzt ihn.</span>` : ''}</label>`;
+  }).join('');
+  const keine = m.vorschlag?.grund ? `<p class="small muted">Kein Vorschlag: ${esc(m.vorschlag.grund)}</p>` : '';
+  return `<details class="os-rechnung" data-os-monat="${esc(m.monat)}"${rechnung.offen.has(m.monat) ? ' open' : ''}>
+    <summary>Monatsrechnung</summary>
+    <p class="small muted">Nur Simulation auf dem Rohertrag: wird nicht gespeichert und nicht gesendet. Werbung, Muster und Arbeit stehen nicht im Rohertrag und werden hier genau einmal abgezogen; Fixkosten sind nicht enthalten.</p>
+    ${keine}<div class="os-rechnung-felder">${felder}</div>
+    <div class="os-ergebnis" aria-live="polite">${rechnungErgebnis(m)}</div>
+  </details>`;
+}
+
+// Ein Listener für alle Karten; zeichnet nur den Ergebnisblock neu (kein render(), Fokus bleibt).
+if (typeof document !== 'undefined') {
+  document.addEventListener('input', e => {
+    const feld = e.target?.closest?.('input[data-os-feld]');
+    if (!feld) return;
+    const monat = feld.dataset.osMonat;
+    const m = onlineshop.daten?.monate?.find(x => x.monat === monat);
+    if (!m) return;
+    (rechnung.eingaben[monat] ||= {})[feld.dataset.osFeld] = feld.value;
+    const ziel = feld.closest('.os-rechnung')?.querySelector('.os-ergebnis');
+    if (ziel) ziel.innerHTML = rechnungErgebnis(m);
+  });
+  // "toggle" bubbelt nicht, wird aber in der Fangphase gesehen.
+  document.addEventListener('toggle', e => {
+    const d = e.target;
+    if (!d?.classList?.contains('os-rechnung')) return;
+    if (d.open) rechnung.offen.add(d.dataset.osMonat); else rechnung.offen.delete(d.dataset.osMonat);
+  }, true);
+}
+
 // ------------------------------------------------------------------ Gewinn je Kauf
 
 function monatsKarte(m, ziel) {
@@ -76,6 +185,7 @@ function monatsKarte(m, ziel) {
     <div>${quoteText}</div>
     <div class="small muted">${esc(abdeckung)}</div>
     ${m.verlust ? `<div class="small os-crit">davon ${m.verlust} ${m.verlust === 1 ? 'Kauf' : 'Käufe'} mit Verlust</div>` : ''}
+    ${rechnungBlock(m)}
   </article>`;
 }
 

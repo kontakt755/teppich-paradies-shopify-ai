@@ -4,7 +4,7 @@
   "title": "Vinyl auf Fliesen verlegen: Fugen, Aufbauhöhe und Verlegeart",
   "blog": "ratgeber-vinylboden",
   "tags": [
-    "Verlegung & Anleitung"
+    "Verlegen"
   ],
   "cluster": "vinylboden/verlegen",
   "parent": "ratgeber-vinylboden",
@@ -17,7 +17,7 @@
     "vinyl auf fliesen bad",
     "fliesenfugen spachteln vinyl"
   ],
-  "status": "entwurf",
+  "status": "veroeffentlicht",
   "verwandte": [
     "vinylboden-verlegen",
     "klickvinyl-oder-klebevinyl",
@@ -28,7 +28,8 @@
   "lexikon": [
     "klickvinyl",
     "klebevinyl",
-    "fussbodenheizung"
+    "fussbodenheizung",
+    "dehnungsfuge"
   ],
   "quellen": [
     {

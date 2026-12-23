@@ -69,6 +69,9 @@ class StickyAddToCartComponent extends Component {
   /** @type {boolean} */
   #hiddenByBottom = false;
 
+  /** Platz in px, den die Leiste am Handy unter dem Seitenfuss freihaelt */
+  #platzUnten = 0;
+
   /** @type {MutationObserver | null} */
   #targetStateObserver = null;
 
@@ -91,6 +94,13 @@ class StickyAddToCartComponent extends Component {
 
   /** Einfass-Konfigurator, an dessen Massfeldern die Leiste schon lauscht. */
   #ekKaufweg = null;
+
+  /**
+   * Beschriftung des Leistenknopfs, bevor sie fuer Paketware umgeschrieben wurde
+   * ("Fläche eintragen" bzw. "In den Warenkorb", Issue 3118). null: nichts umgeschrieben.
+   * @type {string | null}
+   */
+  #paketKnopfText = null;
 
   /** @type {{ target: HTMLButtonElement, sourceIds: string[], productForm: HTMLElement | null, productId: string | null, packageVariantId: string | null } | null} */
   #pendingCartAdd = null;
@@ -148,6 +158,8 @@ class StickyAddToCartComponent extends Component {
   #leisteNachfuehren() {
     if (!this.#anchorElement || !this.refs.stickyBar) return;
     const soll = this.#leisteZeigen(this.#anchorElement.getBoundingClientRect());
+    if (this.#hiddenByBottom && this.#amHandy()) this.#hiddenByBottom = false;
+    this.#platzAmSeitenende();
     if (soll && !this.#isStuck && !this.#hiddenByBottom) {
       this.#showStickyBar();
     } else if (!soll && this.#isStuck) {
@@ -208,6 +220,16 @@ class StickyAddToCartComponent extends Component {
         const [entry] = entries;
         if (!entry) return;
 
+        // Am Handy bleibt die Leiste bis zum Seitenende stehen (Issue 3016,
+        // Inhaber 2026-12-14); den Platz dafuer haelt #platzAmSeitenende frei.
+        if (this.#amHandy()) {
+          if (this.#hiddenByBottom) {
+            this.#hiddenByBottom = false;
+            this.#leisteNachfuehren();
+          }
+          return;
+        }
+
         if (entry.isIntersecting && this.#isStuck) {
           this.#hiddenByBottom = true;
           this.#hideStickyBar();
@@ -257,6 +279,21 @@ class StickyAddToCartComponent extends Component {
     this.#targetUsable = true;
 
     if (!button || !button.closest('.tp-kaufweg')) {
+      // Paketware (Issue 3031): Paketzahl und Gesamtpreis des Paket-Rechners
+      // beobachten, damit die Leiste beiden folgt. Knopfzustand und
+      // Beschriftung bleiben wie bisher beim Sticky-Button selbst.
+      const paket = button?.closest('.tp-paket-auswahl');
+      const felder = paket
+        ? ['[data-total-display]', '[data-package-display]', '[data-package-word]', '[data-need-display]']
+            .map((selector) => paket.querySelector(selector))
+            .filter(Boolean)
+        : [];
+      if (felder.length) {
+        this.#targetStateObserver = new MutationObserver(() => this.#syncGesamtpreis());
+        for (const feld of felder) {
+          this.#targetStateObserver.observe(feld, { childList: true, characterData: true, subtree: true });
+        }
+      }
       this.#syncTargetState();
       return;
     }
@@ -324,6 +361,10 @@ class StickyAddToCartComponent extends Component {
     // bleibt trotzdem und fuehrt zum Feld (w-376).
     const usable = !target.hidden || unvollstaendig;
     addToCartButton.disabled = !unvollstaendig && this.#targetBlocked(target);
+    // Seiten mit Aufklappzeilen: der Schritt zum Massfeld ist dunkel, Rot bleibt dem Kauf
+    // (snippets/tp-klappzeile-kopf) - wie der Knopf im Kaufbereich.
+    if (unvollstaendig && target.closest('[data-tp-klappweg]')) addToCartButton.setAttribute('data-tp-schritt', '');
+    else addToCartButton.removeAttribute('data-tp-schritt');
 
     const label = addToCartButton.querySelector('.add-to-cart-text__content > span');
     if (label) {
@@ -384,15 +425,90 @@ class StickyAddToCartComponent extends Component {
    * zeigt ihn nur dort und blendet dafuer den Preis der Leiste aus). Es ist
    * genau der Text, den der Rechner anzeigt - hier wird nichts gerechnet.
    * Ohne gueltige Eingabe bleibt die Leiste wie ohne diesen Zusatz. Paketware
-   * bleibt bewusst beim m²-Preis (Entscheidung 26.11.2026).
+   * blieb bis 12/2026 beim m²-Preis (Entscheidung 26.11.2026); seit Issue
+   * 3031 zeigt sie nach einer Eingabe im Paket-Rechner dessen Gesamtpreis und
+   * darunter dessen Paketzahl, im Ruhezustand (1 Paket, keine Flaeche)
+   * weiter den m²-Preis.
    */
   #syncGesamtpreis() {
     const feld = this.querySelector('.sticky-add-to-cart__gesamt');
     const wert = this.querySelector('.sticky-add-to-cart__gesamt-wert');
     if (!feld || !wert) return;
-    const text = this.#rechnerGesamtpreis(this.#targetAddToCartButton);
+    const paket = this.#paketGesamtpreis(this.#targetAddToCartButton);
+    const text = paket ? paket.preis : this.#rechnerGesamtpreis(this.#targetAddToCartButton);
     if (wert.textContent !== text) wert.textContent = text;
+    const zusatz = this.querySelector('.sticky-add-to-cart__gesamt-zusatz');
+    const zusatzText = paket ? paket.pakete : '';
+    if (zusatz && zusatz.textContent !== zusatzText) zusatz.textContent = zusatzText;
+    // Nur fuer Paketware: das Handy-Layout der Leiste (Knopf zweizeilig)
+    // haengt an diesem Merkmal, Rollenware und Konfigurator bleiben unberuehrt.
+    if (paket) feld.setAttribute('data-paket', '');
+    else feld.removeAttribute('data-paket');
     feld.hidden = !text;
+    this.#syncPaketKnopfText();
+  }
+
+  /**
+   * Paketware im Ruhezustand (keine Flaeche genannt, 1 Paket): das Feld des
+   * Paket-Rechners, sonst null. Dort bietet die Leiste keinen Kauf an: ein Klick
+   * legte sonst still 1 Paket ab, obwohl der Kunde seine Flaeche nie genannt hat
+   * (Issue 3118, Durchlauf 3002).
+   * @param {HTMLButtonElement | null} target - Kaufbutton des Paket-Rechners
+   * @returns {HTMLInputElement | null}
+   */
+  #paketFlaechenFeld(target) {
+    const paket = target?.closest('.tp-paket-auswahl');
+    if (!paket || this.#paketGesamtpreis(target)) return null;
+    return /** @type {HTMLInputElement | null} */ (paket.querySelector('input[id^="tp-sqm-input"]'));
+  }
+
+  /**
+   * Knopftext der Leiste bei Paketware: im Ruhezustand des Rechners "Fläche eintragen"
+   * (Issue 3118), sonst das kuerzere "In den Warenkorb", das auch bei 360 px neben
+   * Gesamtpreis und "Muster" einzeilig bleibt. Andere Texte (z. B. nicht lieferbar)
+   * und alle anderen Produktarten behalten die Beschriftung des Themes.
+   */
+  #syncPaketKnopfText() {
+    const label = this.refs?.addToCartButton?.querySelector('.add-to-cart-text__content > span');
+    if (!label) return;
+    const ziel = this.#targetAddToCartButton;
+    const original = this.#paketKnopfText ?? label.textContent;
+    /** @type {string | null} */
+    let soll = null;
+    if (ziel?.closest('.tp-paket-auswahl')) {
+      if (this.#paketFlaechenFeld(ziel)) soll = 'Fläche eintragen';
+      else if (original === 'In den Warenkorb legen') soll = 'In den Warenkorb';
+    }
+    if (soll !== null) {
+      if (this.#paketKnopfText === null) this.#paketKnopfText = original;
+      if (label.textContent !== soll) label.textContent = soll;
+    } else if (this.#paketKnopfText !== null) {
+      label.textContent = this.#paketKnopfText;
+      this.#paketKnopfText = null;
+    }
+  }
+
+  /**
+   * Paketware: angezeigter Gesamtpreis und Paketzahl des Paket-Rechners
+   * (blocks/paket-auswahl.liquid), woertlich uebernommen - hier wird nichts
+   * gerechnet. Im Ruhezustand des Rechners (keine Flaeche genannt, 1 Paket)
+   * null: dann bleibt die Leiste beim m²-Preis.
+   * @param {HTMLButtonElement | null} target - Kaufbutton des Paket-Rechners
+   * @returns {{ preis: string, pakete: string } | null}
+   */
+  #paketGesamtpreis(target) {
+    const paket = target?.closest('.tp-paket-auswahl');
+    if (!paket) return null;
+    const lesen = (/** @type {string} */ selector) => (paket.querySelector(selector)?.textContent || '').trim();
+    const preis = lesen('[data-total-display]');
+    const anzahl = lesen('[data-package-display]');
+    const bedarf = lesen('[data-need-display]');
+    if (!preis || preis === '–' || !anzahl || anzahl === '–') return null;
+    if (anzahl === '1' && (!bedarf || bedarf === '–')) return null;
+    // "Originalpakete" des Rechners passt nicht in die schmale Infospalte
+    // (390 px: "12 Originalpak..."); die Leiste nennt dasselbe kurz "Pakete".
+    const wort = lesen('[data-package-word]').replace(/^Originalp/, 'P');
+    return { preis, pakete: `${anzahl} ${wort}`.trim() };
   }
 
   /**
@@ -455,9 +571,28 @@ class StickyAddToCartComponent extends Component {
       massText = voll = `Breite ${cm(breite)} cm`;
     }
     const farbName = farbe instanceof HTMLInputElement ? farbe.value : '';
+    // Nur vorbelegtes Einstiegsmass im Konfigurator: die Leiste nennt es als
+    // Beispiel, sonst liest sich der Gesamtpreis wie der fuer das eigene Mass.
+    // Geschuetzte Leerzeichen: schmal bricht nur hinter "Beispiel" um.
+    let beispiel = false;
+    if (kaufweg.hasAttribute('data-tp-ek-vorbelegt')) {
+      const wert = (/** @type {string} */ selector) =>
+        Number(/** @type {HTMLInputElement | null} */ (kaufweg.querySelector(selector))?.value) || 0;
+      const b = wert('[data-breite]');
+      const l = wert('[data-laenge]');
+      if (b && l) {
+        beispiel = true;
+        massText = `Beispiel ${cm(b)} × ${cm(l)} cm`;
+        voll = `Beispielmaß ${cm(b)} × ${cm(l)} cm, bitte prüfen`;
+      }
+    }
     // Mass zuerst: bei langen Farbnamen kuerzt die Ellipse nur das Namensende.
     const teile = [massText, farbName].filter(Boolean);
-    if (!teile.length && !meldetStueck) return;
+    // Ein Beispielmass darf nach der eigenen Eingabe nicht stehen bleiben.
+    const warBeispiel = variantElement.dataset.tpBeispiel !== undefined;
+    if (!teile.length && !meldetStueck && !warBeispiel) return;
+    if (beispiel) variantElement.dataset.tpBeispiel = '';
+    else delete variantElement.dataset.tpBeispiel;
     variantElement.textContent = teile.join(' · ');
     variantElement.title = [farbName, voll].filter(Boolean).join(' · ');
     // Zwei Zeilen statt einer: in der schmalen Infospalte stand sonst nur
@@ -540,6 +675,13 @@ class StickyAddToCartComponent extends Component {
     if (lzFeld) {
       lzFeld.scrollIntoView({ block: 'center', behavior: 'smooth' });
       lzFeld.focus({ preventScroll: true });
+      return;
+    }
+    // Paketware ohne Flaecheneingabe: zum Feld fuehren, nichts in den Warenkorb legen.
+    const paketFeld = this.#paketFlaechenFeld(target);
+    if (paketFeld) {
+      paketFeld.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      paketFeld.focus({ preventScroll: true });
       return;
     }
     // Der Rechner markiert das fehlende Feld, nennt es und scrollt dorthin;
@@ -651,19 +793,41 @@ class StickyAddToCartComponent extends Component {
    * Mass "Muster" und "Masse eingeben" (springt zum Feld, siehe
    * handleAddToCartClick); kaufbereit legt sie nichts ungesehen in den
    * Warenkorb.
+   * "Im Bild" endet an der unteren Kante des freien Bildes (#bildUnten): ein
+   * Knopf unter dem Cookie-Hinweis ist nicht zu sehen.
    * @param {DOMRect} rect Kante des Kaufweg-Ankers (Rueckfall ohne Knopf)
    */
   #leisteZeigen(rect) {
-    const vh = window.innerHeight;
+    const unten = this.#bildUnten();
     // Messpunkt ist der Hauptkaufknopf; ist er nicht messbar (verborgen,
     // Paketprodukt ohne Knopf), gilt die Kante des Kaufweg-Ankers.
-    const knopf = this.#targetAddToCartButton?.getBoundingClientRect();
+    // Vorlage einfassung: solange der Kaufknopf verborgen ist, steht an seiner Stelle
+    // der Hinweisknopf zum Massfeld.
+    const ziel = this.#targetAddToCartButton;
+    const hinweis = ziel?.hidden ? ziel.closest('[data-tp-ek][data-tp-klappweg]')?.querySelector('[data-cta-hinweis]') : null;
+    const knopf = (hinweis ?? ziel)?.getBoundingClientRect();
     const ref = knopf && knopf.height > 0 ? knopf : rect;
     if (ref.bottom < 0) return true;
     // Knopf im Bild: Leiste weg
-    if (ref.top < vh) return false;
+    if (ref.top < unten) return false;
     // Knopf unterhalb: erst nach dem ersten Scrollen
     return window.scrollY > 120;
+  }
+
+  /**
+   * Untere Kante des freien Bildes: die Fensterhoehe - oder die Oberkante des
+   * Cookie-Hinweises von Shopify, solange er unten fest im Bild steht (am
+   * Handy, bis der Kunde entschieden hat: snippets/tp-mobil.liquid). Ist die
+   * Leiste eingeblendet, steht der Hinweis 74 px hoeher; die Leiste geht also
+   * erst weg, wenn der Knopf darueber frei ist, und flackert nicht. Am Desktop
+   * steht der Hinweis oben und zaehlt hier nicht.
+   * @returns {number}
+   */
+  #bildUnten() {
+    const vh = window.innerHeight;
+    const hinweis = document.getElementById('shopify-pc__banner')?.getBoundingClientRect();
+    if (!hinweis || hinweis.height <= 0 || hinweis.top < vh / 2 || hinweis.top >= vh) return vh;
+    return hinweis.top;
   }
 
   #clearPendingCartAdd() {
@@ -901,6 +1065,25 @@ class StickyAddToCartComponent extends Component {
     this.#syncMusterButton();
     this.#isStuck = true;
     stickyBar.dataset.stuck = 'true';
+    this.#platzAmSeitenende();
+  }
+
+  /** Handy-Breite wie im Stylesheet der Leiste (sections/product-information.liquid). */
+  #amHandy() {
+    return globalThis.matchMedia?.('(max-width: 749px)').matches === true;
+  }
+
+  /**
+   * Am Handy steht die Leiste auch ueber dem Seitenfuss. Damit sie dessen
+   * letzte Zeilen nicht verdeckt, bekommt die Seite unten so viel Platz, wie
+   * die Leiste hoch ist - nur solange sie steht.
+   */
+  #platzAmSeitenende() {
+    const { stickyBar } = this.refs;
+    const platz = this.#isStuck && stickyBar && this.#amHandy() ? stickyBar.offsetHeight : 0;
+    if (platz === this.#platzUnten) return;
+    this.#platzUnten = platz;
+    document.body.style.paddingBottom = platz > 0 ? `${platz}px` : '';
   }
 
   /**
@@ -910,6 +1093,7 @@ class StickyAddToCartComponent extends Component {
     const { stickyBar } = this.refs;
     this.#isStuck = false;
     stickyBar.dataset.stuck = 'false';
+    this.#platzAmSeitenende();
   }
 
   // Helper methods

@@ -95,7 +95,7 @@ Das Frontend erkennt die Betriebsart über `GET /api/capabilities`.
 ```
 docs/ai-dashboard/
   index.html, app.css           Seite und Gestaltung (kein Build, keine Abhängigkeiten)
-  stile/                        Styles einzelner Bereiche (einkauf-lieferanten.css, zeitleiste.css), nutzen die Tokens aus app.css – je eine <link>-Zeile in index.html
+  stile/                        Styles einzelner Bereiche (einkauf-lieferanten.css, zeitleiste.css), nutzen die Tokens aus app.css – je eine <link>-Zeile in index.html (der Server liefert alle in einem Abruf: /stile-gebuendelt.css)
   app.js                        Einstieg: Tabelle der Ansichten, Start – lädt alles Weitere per import
   ereignisse.mjs                zentrale Ereignisverteilung (Klick, Änderung, Tastatur, Hash-Wechsel)
   kern/                         Zustand, Helfer, API-Zugriff, Sitzung, Router, Zeichnen – kennt keine Ansicht
@@ -112,7 +112,7 @@ docs/ai-dashboard/
   lib/adress-etiketten.mjs      Adressaufkleber (Absender, Empfänger, Bestellnummer) auf derselben Rolle – testbar ohne Drucker
   lib/muster-packen.mjs         „Muster packen“: offene Musterbestellungen je Kunde, vorher/nachher, Aufkleberreihenfolge – Browser UND Server
   lib/kennzahlen.mjs            „Ø je Bestellung ohne Muster“ für die Kennzahlen auf „Heute“
-  lib/dolmetscher.mjs           Karte „WhatsApp-Dolmetscher“: Protokoll aufbereiten, Vorlagenstatus und Dienstzustand in Klartext – Browser UND Server
+  lib/dolmetscher.mjs           Dolmetscher: Karte „WhatsApp-Dolmetscher“ (Protokoll, Vorlagenstatus, Dienstzustand) und Verlauf der Nachrichten an den Abholer (`verlaufAus`) in Klartext – Browser UND Server
   lib/verbrauch.mjs             Modellnamen und Tokenzahlen für die Kachel „Claude-Verbrauch“ (Insights)
   lib/serviceanfragen.mjs       Service-Anfragen: Werte, Prüfung, Formular-Mail lesen, Auswertung je Woche/Quelle – Browser UND Server
   lib/laden.mjs                 Ansicht Laden: Zeilen aus Rückrufen, wartenden Kunden und eigenen Aufgaben, rote Zeile – Browser UND Server
@@ -175,7 +175,7 @@ ansichten/
   laden.mjs          Vollbild für den Ladenrechner (#/laden, Kiosk ohne Menü; Architektur Abschnitt 34)
   kunden.mjs         + kunden/{gemeinsam,akte,rueckrufe,serviceanfragen,bestellungen,angebote,faelle,zeitleiste,muster-packen}.mjs
   organisation.mjs   + organisation/{gemeinsam,dialoge}.mjs
-  insights.mjs       + insights/verbrauch.mjs (Kachel „Claude-Verbrauch“, #671), insights/dolmetscher.mjs (Karte „WhatsApp-Dolmetscher“, nur lesend)
+  insights.mjs       + insights/verbrauch.mjs (Kachel „Claude-Verbrauch“, #671), insights/dolmetscher.mjs (Karte „WhatsApp-Dolmetscher“, nur lesend) – gezeigt auf der eigenen Seite dolmetscher.mjs (#/dolmetscher, Menü „Weitere Bereiche“, nur Inhaber)
 ```
 
 **Regeln** (geprüft von `tests/aufbau.test.mjs`):

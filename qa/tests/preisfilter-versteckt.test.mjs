@@ -39,9 +39,11 @@ test('Gemischte Kollektionen: alle Produkte und Black-Week-Aktionen (NAV-02, Run
 });
 
 test('Alles andere behaelt den Standard-Preisfilter', async () => {
-  for (const handle of ['teppiche', 'bodenleisten', 'zubehoer', 'sauberlaufmatten', 'linoleum', 'auslauf']) {
+  for (const handle of ['teppiche-standardgroessen', 'bodenleisten', 'zubehoer', 'sauberlaufmatten', 'linoleum', 'auslauf']) {
     assert.equal(await versteckt({ handle, title: 'Teppiche' }), false, handle);
   }
+  // Aufgabe 3025: die Sammelkategorie mischt Stueckpreise mit Massteppichen je 0,01 m2.
+  assert.equal(await versteckt({ handle: 'teppiche', title: 'Teppiche' }), true);
   assert.equal(await versteckt({ handle: '', title: '' }), false, 'ohne Kollektion (Suche)');
   assert.equal(await versteckt(null), false, 'collection nil');
 });

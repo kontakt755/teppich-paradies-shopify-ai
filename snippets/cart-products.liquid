@@ -50,7 +50,7 @@
 
     <a
       class="button cart-items__empty-button"
-      href="{{ settings.empty_cart_button_link | default: routes.all_products_collection_url }}"
+      href="{{ settings.empty_cart_button_link | default: routes.root_url }}"
     >
       <span class="button-text">
         {{ 'actions.continue_shopping' | t }}
@@ -60,7 +60,7 @@
     <nav class="tp-cart-leer" aria-label="Beliebte Bereiche">
       <a href="{{ collections['teppich-nach-mass'].url }}">Teppich nach Maß</a>
       <a href="{{ collections['teppichboden'].url }}">Teppichboden</a>
-      <a href="{{ collections['vinylboden'].url }}">Vinylboden</a>
+      <a href="{{ collections['vinylboden-1'].url }}">Vinylboden</a>
       <a href="/pages/muster">Kostenlose Muster</a>
     </nav>
   {%- else -%}
@@ -79,6 +79,7 @@
     >
       {{- tp_artikelzahl -}}
     </span>
+    {%- render 'tp-cart-lieferpause' -%}
     <form
       action="{{ routes.cart_url }}"
       class="cart-form"
@@ -286,17 +287,22 @@
                         # Kompakter Massteppich: Rechengroessen und Standardwerte nicht ausfuehren.
                         # Die Masse stehen fett in der Mengenspalte (Paket 8), hier also nicht noch einmal.
                         assign tp_km_weg = 'Fläche (abgerechnet)|Kante umlaufend|Farbnummer|Maße' | split: '|'
+                        # Bezug und Erklaerung (letztere gilt der Kasse, assets/tp-einfass-konfigurator.js) nicht im Warenkorb.
+                        assign tp_cart_bezug_weg = 'Zu Teppichboden|Zu Teppich|Erklärung' | split: '|'
                         assign has_visible_properties = false
                         for property in item.properties
                           assign property_first_char = property.first | slice: 0
                           assign tp_cart_duplicate = false
                           if item.properties._Gruppe != blank
-                            if property.first == 'Zu Teppichboden' or property.first == 'Zu Teppich'
+                            if tp_cart_bezug_weg contains property.first
                               assign tp_cart_duplicate = true
                             endif
                           endif
+                          # "400cm" (Variante) und "400 cm" (Rollenbreite) sind dieselbe Angabe: ohne Leerzeichen vergleichen (Issue 3019)
+                          assign tp_cart_eig_eng = property.last | remove: ' '
                           for option in item.options_with_values
-                            if option.value == property.last
+                            assign tp_cart_opt_eng = option.value | remove: ' '
+                            if tp_cart_opt_eng == tp_cart_eig_eng
                               assign tp_cart_duplicate = true
                               break
                             endif
@@ -322,12 +328,14 @@
                             {%- assign property_first_char = property.first | slice: 0 -%}
                             {%- assign tp_cart_duplicate = false -%}
                             {%- if item.properties._Gruppe != blank -%}
-                              {%- if property.first == 'Zu Teppichboden' or property.first == 'Zu Teppich' -%}
+                              {%- if tp_cart_bezug_weg contains property.first -%}
                                 {%- assign tp_cart_duplicate = true -%}
                               {%- endif -%}
                             {%- endif -%}
+                            {%- assign tp_cart_eig_eng = property.last | remove: ' ' -%}
                             {%- for option in item.options_with_values -%}
-                              {%- if option.value == property.last -%}
+                              {%- assign tp_cart_opt_eng = option.value | remove: ' ' -%}
+                              {%- if tp_cart_opt_eng == tp_cart_eig_eng -%}
                                 {%- assign tp_cart_duplicate = true -%}
                                 {%- break -%}
                               {%- endif -%}
@@ -342,7 +350,7 @@
                               {%- endif -%}
                             {%- endif -%}
                             {%- if property.last != blank and property_first_char != '_' and tp_cart_duplicate == false -%}
-                              <div class="cart-items__property{% if property.first contains 'che (' %} tp-cart-eig-flaeche{% endif %}">
+                              <div class="cart-items__property{% if property.first contains 'che (' %} tp-cart-eig-flaeche{% endif %}{% if property.first contains 'che (aufgerundet)' %} tp-cart-eig-flaeche--rund{% endif %}">
                                 <dt>{{ property.first }}:</dt>
                                 <dd>
                                   {%- if property.last contains '/uploads/' -%}
@@ -531,6 +539,7 @@
                       variant: item.variant,
                       in_cart_quantity: item.quantity,
                       line_index: item.index,
+                      line_key: item.key,
                       class: tp_qty_klasse,
                       can_update_quantity: can_update_quantity,
                       max_quantity: tp_muster_max
@@ -672,6 +681,18 @@
   /* Muster bei Menge 1: Waehler ohne Wirkung ausblenden, der Satz "Je Farbe ein Muster." erklaert es */
   .cart-items .quantity-selector-wrapper:has(.tp-cart-menge-fest) {
     display: none;
+  }
+
+  /* Musterzeile: Papierkorb und "Je Farbe ein Muster." in einer Zeile statt untereinander
+     (Rundgang 11.12.: spart am Handy rund 30 px je Muster) */
+  .cart-items .cart-items__quantity:has(> .tp-cart-mengenhinweis--muster) {
+    align-items: center;
+    column-gap: 4px;
+  }
+
+  .cart-items .cart-items__quantity > .tp-cart-mengenhinweis--muster {
+    flex: 1 1 8.5em;
+    margin: 0;
   }
 
   /* Sperrkasten: Knopf in der gemeinsamen Knopfhoehe */
@@ -1238,13 +1259,18 @@
 
   /*
     Handy: Eigenschaften brechen nicht mitten im Namen um. Die Zeile
-    "Flaeche (aufgerundet): 22,00 m2" bleibt sichtbar (Runde 3: Runde 2 hatte sie
-    ausgeblendet, weil die Flaeche schon in der Mengenspalte steht; die
-    aufgerundete Zahl soll aber an der Zeile sichtbar sein).
+    "Flaeche (aufgerundet): 22,00 m2" ist am Handy ausgeblendet, wenn dieselbe
+    Flaeche fett in der Mengenspalte steht (Inhaber 14.12., Issue 3019; Runde 3
+    hatte sie wieder eingeblendet). Ab 750 px bleibt sie sichtbar.
   */
   @media screen and (max-width: 749px) {
     .cart-items__properties dt {
       white-space: nowrap;
+    }
+
+    .cart-items__table-row:has(.tp-cart-menge[data-tp-berechnet]:not([data-tp-service])) .tp-cart-eig-flaeche--rund,
+    .cart-items__table-row:has(.cart-items__flaeche) .tp-cart-eig-flaeche--rund {
+      display: none;
     }
   }
 

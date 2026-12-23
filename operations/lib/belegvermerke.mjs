@@ -33,7 +33,7 @@ export function leseBelegEinstellungen(privatDir) {
   let roh;
   try { roh = fs.readFileSync(einstellungenPfad(privatDir), 'utf8'); } catch (e) {
     const m = e?.code === 'ENOENT' ? 'trocken' : 'aus';
-    return { vermerke: m, still: m, abBestellt: m, stillStreng: false };
+    return { vermerke: m, still: m, abBestellt: m, avisMail: m, stillStreng: false, sammelBuchen: false, glsMehrere: false, glsVersender: {} };
   }
   try {
     const d = JSON.parse(roh);
@@ -42,9 +42,17 @@ export function leseBelegEinstellungen(privatDir) {
     const still = d?.still === undefined ? 'trocken' : MODI.includes(d.still) ? d.still : 'aus';
     // "Bestellt laut AB" (09.12.2026): eigener Schalter `abBestellt`, gleiche Regel - fehlt er: trocken, nie schaerfer als die Vermerke.
     const ab = d?.abBestellt === undefined ? 'trocken' : MODI.includes(d.abBestellt) ? d.abBestellt : 'aus';
+    // Terminmail an den Kunden laut Avisierung (16.12.2026): eigener Schalter `avisMail`, gleiche Regel.
+    const avis = d?.avisMail === undefined ? 'trocken' : MODI.includes(d.avisMail) ? d.avisMail : 'aus';
     const hoechstens = x => (vermerke === 'aus' ? 'aus' : x === 'scharf' && vermerke !== 'scharf' ? 'trocken' : x);
-    return { vermerke, still: hoechstens(still), abBestellt: hoechstens(ab), stillStreng: d?.stillStreng === true };
-  } catch { return { vermerke: 'aus', still: 'aus', abBestellt: 'aus', stillStreng: false }; }
+    return { vermerke, still: hoechstens(still), abBestellt: hoechstens(ab), avisMail: hoechstens(avis), stillStreng: d?.stillStreng === true,
+      // Sammelbelege (22.12.2026): bucht das stille Abhaken auch Lieferschein-Bloecke einer Sammelrechnung (Shopify-Versand MIT Kundenmail)?
+      // Standard AUS - ohne den Schalter bleibt es beim Vermerk. Nie schaerfer als `still`.
+      sammelBuchen: d?.sammelBuchen === true && hoechstens(still) === 'scharf',
+      // GLS-Meldungen (lib/gls-meldung.mjs): mehrere offene Positionen als ein Paket buchen? Und welcher Versendername zu welcher Kennung gehoert.
+      glsMehrere: d?.glsMehrere === true,
+      glsVersender: Object.fromEntries(Object.entries(d?.glsVersender && typeof d.glsVersender === 'object' ? d.glsVersender : {}).map(([id, n]) => [id, (Array.isArray(n) ? n : [n]).filter(x => typeof x === 'string')])) };
+  } catch { return { vermerke: 'aus', still: 'aus', abBestellt: 'aus', avisMail: 'aus', stillStreng: false, sammelBuchen: false, glsMehrere: false, glsVersender: {} }; }
 }
 
 /** Letzter Stand des Laufs oder null (fehlt/kaputt: der Bericht laesst die Zeile dann weg). */

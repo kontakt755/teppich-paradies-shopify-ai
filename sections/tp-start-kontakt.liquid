@@ -33,7 +33,7 @@
             <p class="tp-kon__err" id="tp-kon-fehler-{{ section.id }}" role="alert">Bitte prüfen Sie Name und E-Mail-Adresse.</p>
           {%- endif -%}
           <label>Name<input type="text" name="contact[name]" autocomplete="name" required value="{{ form.name }}"></label>
-          <label>PLZ<input type="text" name="contact[PLZ]" inputmode="numeric" maxlength="5" autocomplete="postal-code"></label>
+          <label>PLZ<input type="text" name="contact[PLZ]" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" title="Fünf Ziffern" autocomplete="postal-code"></label>
           <label>E-Mail<input type="email" name="contact[email]" autocomplete="email" required value="{{ form.email }}"></label>
           <label>Telefon (optional)<input type="tel" name="contact[Telefon]" autocomplete="tel"></label>
           <label class="tp-kon__full">Ich möchte<select name="contact[Anliegen]">{%- if section.settings.anliegen != blank -%}<option selected>{{ section.settings.anliegen | escape }}</option>{%- endif -%}{%- assign tp_kon_anliegen = 'Boden verlegen lassen|Aufmaß und Angebot|Mieterwechsel / mehrere Wohnungen|Beratung zum Produkt|Muster bestellen|Rückruf' | split: '|' -%}{%- for tp_kon_a in tp_kon_anliegen -%}{%- unless tp_kon_a == section.settings.anliegen -%}<option>{{ tp_kon_a }}</option>{%- endunless -%}{%- endfor -%}</select></label>
@@ -94,6 +94,7 @@
       </div>
       {%- if section.settings.zeiten != blank -%}<p class="tp-s-note">{{ section.settings.zeiten | escape }}</p>{%- endif -%}
       {%- render 'tp-sondertage', ausgabe: 'hinweis' -%}
+    {%- render 'tp-sondertage', ausgabe: 'pause' -%}
       {{ tp_kon_formular }}
     </div>
   </div>
@@ -166,6 +167,17 @@
     }
     perAnker();
     window.addEventListener('hashchange', perAnker);
+    /* Doppeltes Tippen schickte zwei gleiche Anfragen. Der Knopf bleibt aktiv
+       (kein disabled), nur das zweite Absenden entfaellt; Zurueck gibt frei. */
+    var formular = card.querySelector('form');
+    if (formular) {
+      var gesendet = false;
+      formular.addEventListener('submit', function (e) {
+        if (gesendet) { e.preventDefault(); return; }
+        if (!e.defaultPrevented) gesendet = true;
+      });
+      window.addEventListener('pageshow', function (e) { if (e.persisted) gesendet = false; });
+    }
   })();
 {% endjavascript %}
 

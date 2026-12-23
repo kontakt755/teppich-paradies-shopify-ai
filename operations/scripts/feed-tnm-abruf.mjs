@@ -151,12 +151,14 @@ export async function verifizierteEntnahmen(proxy, ids, { ohneRechteck = [] } = 
       if (n === null) { result.push({ variantId: paket[j], status: 'DELETED' }); continue; }
       if (n?.id !== paket[j] || !n.product?.status || typeof n.product?.productType !== 'string') throw new Error('Entnahmepruefung: Variantenstatus fehlt.');
       const p = n.product;
-      if (['ARCHIVED', 'DRAFT'].includes(p.status) || !istTnm(p)) {
+      // UNLISTED (z. B. restrolle-neu.mjs): nicht aktiv, der Katalogabruf nimmt es ohnehin nicht auf.
+      // Ein unbekannter Status bleibt ungeklaert und bricht weiter ab.
+      if (['ARCHIVED', 'DRAFT', 'UNLISTED'].includes(p.status) || !istTnm(p)) {
         result.push({ variantId: n.id, productId: p.id, status: p.status === 'ACTIVE' ? 'NOT_TNM' : p.status });
       } else if (istRestvorlage(p)) {
         result.push({ variantId: n.id, productId: p.id, status: 'RESTVORLAGE' });
       } else if (rund.has(p.handle)) {
-        // Seite bietet nur runde Formen: kein Rechteck-Beispielpreis, bewusst nicht im Feed (#2929)
+        // Seite ohne Rechteck und ohne Beispielgroesse (z. B. nur Oval; rein runde Modelle tragen ein rundes Beispiel): bewusst nicht im Feed (#2929)
         result.push({ variantId: n.id, productId: p.id, status: 'OHNE_RECHTECK' });
       } else throw new Error(`${n.id}: aktiver Teppich nach Mass fehlt im neuen Feed.`);
     }

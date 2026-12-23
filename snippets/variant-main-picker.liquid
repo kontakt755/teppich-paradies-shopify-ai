@@ -115,8 +115,19 @@
               {% if product_option_value.size > longest_value and option_id_attribute %}
                 {% assign longest_value = product_option_value.size %}
               {% endif %}
+              {%- comment -%}
+                Laeufer nach Mass: Breiten nach Groesse aufsteigend zeigen (Issue 3017,
+                Inhaber 2026-12-14). Shopify reiht Optionswerte nach den Varianten -
+                fuehrt die erste Farbe eine Breite nicht, steht sie hinten (65 cm nach
+                200 cm). Nur Anzeige ueber order; Eingaben und Indizes bleiben.
+              {%- endcomment -%}
+              {%- assign tp_vp_order = 0 -%}
+              {%- if product_resource.type == 'Läufer nach Maß' and tp_variant_picker_option_name contains 'breite' -%}
+                {%- assign tp_vp_order = product_option_value.name | split: ' ' | first | plus: 0 -%}
+              {%- endif -%}
               <label
                 class="variant-option__button-label{% if variant_style == 'swatch' %} variant-option__button-label--has-swatch{% endif %}"
+                {% if tp_vp_order > 0 %}style="order: {{ tp_vp_order }};"{% endif %}
               >
                 <input
                   type="radio"

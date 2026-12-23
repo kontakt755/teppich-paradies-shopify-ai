@@ -173,7 +173,7 @@ const erkennbar = v => !!v && !v.unklar && !!(v.produktname || v.kollektion) && 
  * @param {object} [p.versandProbleme]  { [packSchluessel]: { problem } } - roter Versandhinweis, Umschlag ist dann rot
  * Jedes Muster und jeder Umschlag traegt `ampel` (lib/ampel.mjs: packMusterAmpel, packUmschlagAmpel).
  */
-export function musterPackliste({ auftraege = [], produkte = new Map(), statusVon: statusAllein = () => null, eintragVon = null, schluesselVon = a => `auftrag:${a.id}`, gepackt = {}, haken = {}, klaeren = {}, gedruckt = {}, lieferantVon = id => `Lieferant ${id}`, lieferzielVon = () => null, automatikGrundVon = () => null, automatikFallVon = null, sperreVon = () => null, ersatzVon = () => [], versandProbleme = {}, jetzt = new Date() } = {}) {
+export function musterPackliste({ auftraege = [], produkte = new Map(), statusVon: statusAllein = () => null, eintragVon = null, schluesselVon = a => `auftrag:${a.id}`, gepackt = {}, haken = {}, klaeren = {}, gedruckt = {}, gefragt = {}, lieferantVon = id => `Lieferant ${id}`, lieferzielVon = () => null, automatikGrundVon = () => null, automatikFallVon = null, sperreVon = () => null, ersatzVon = () => [], versandProbleme = {}, jetzt = new Date() } = {}) {
   const statusVon = eintragVon ? (o, l) => eintragVon(o, l)?.status || null : statusAllein;
   // Versandweg je Muster (lib/musterweg.mjs). "Direkt an den Kunden" (#1680) gilt nur BELEGT - Vermerk beim
   // Bestellen bzw. Korrektur; die Stammroute allein ist nur ein Vorschlag (Muster #1247, 01.12.2026).
@@ -373,7 +373,7 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
       schluessel, packSchluessel: pk, name: g.name, adresse, bestellungen, seit, wartetTage: tage,
       muster, adressAufkleber, hinweise, altvermerk,
       // Fuer den Textvorschlag "Kunde informieren": nur bei Umschlaegen, die ihn brauchen.
-      ...(gesperrt && g.email ? { email: g.email } : {}),
+      ...((gesperrt || tage >= LAGER_LANGE_TAGE) && g.email ? { email: g.email } : {}),
       restumfangPruefen: g.teilweiseErstattet && !g.direktversand && muster.some(m => m.anzahl > 0),
       direktversand: g.direktversand,
       wegUngeklaert: g.wegUngeklaert === true,
@@ -386,6 +386,8 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
       // Umschlag vorbereitet: Aufkleber und Adresse gedruckt. Kommt am selben Tag eine Bestellung dazu,
       // aendert sich der packSchluessel - dann fehlen deren Aufkleber, und der Vermerk gilt nicht mehr.
       gedruckt: !istGepackt && gedruckt[pk] ? { zeit: gedruckt[pk].zeit || null, von: gedruckt[pk].von || null } : null,
+      // Kunde gefragt (15.12.2026), ob er die Muster noch moechte: wer und wann.
+      gefragt: !istGepackt && gefragt[pk] ? { zeit: gefragt[pk].zeit || null, von: gefragt[pk].von || null } : null,
       klaeren: klaerung ? { zeit: klaerung.zeit || null, von: klaerung.von || null, notiz: text(klaerung.notiz) || null,
         fehlt: muster.filter(m => (klaerung.fehlt || []).includes(m.lineItemId)).map(m => m.lineItemId) } : null,
       // Ein Haken bestaetigt das physisch eingelegte Muster, sonst braucht es bestaetigten Bestand.
@@ -423,7 +425,7 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
   // Je Reiter gezaehlt: reine Schneide- und Direktversand-Umschlaege stehen nicht unter "warten" bzw. "klaeren".
   const zahl = r => liste.filter(k => reiterVon(k) === r).length;
   ausserhalb.sort((x, y) => text(y.datum).localeCompare(text(x.datum)));
-  return { kunden: liste, ausschluesse, ausserhalb, offen: liste.filter(k => !k.gepackt).length, zahlen: { warten: zahl('warten'), schneiden: zahl('schneiden'), packen: zahl('packen'), klaeren: zahl('klaeren'), gepackt: zahl('gepackt') } };
+  return { kunden: liste, ausschluesse, ausserhalb, offen: liste.filter(k => !k.gepackt).length, zahlen: { fragen: liste.filter(kundeFragenFaellig).length, warten: zahl('warten'), schneiden: zahl('schneiden'), packen: zahl('packen'), klaeren: zahl('klaeren'), gepackt: zahl('gepackt') } };
 }
 
 /**
@@ -702,6 +704,26 @@ export function schneideliste(kundenListe = []) {
   const namen = new Intl.Collator('de', { sensitivity: 'base', numeric: true });
   return [...je.values()].sort((a, b) => namen.compare(a.rolle, b.rolle) || namen.compare(a.titel, b.titel) || namen.compare(a.farbe, b.farbe));
 }
+
+/**
+ * Wartezeit des Kunden, ab der die Packstation handelt (Inhaber 15.12.2026): mit Muster im Lager ab 14 Tagen der
+ * Hinweis "jetzt verschicken", ohne Lager ab 21 Tagen. Ab dann gibt es den Knopf "Kunde fragen, ob er die Muster
+ * noch moechte" (Entwurf, gesendet wird von Hand) - die E-Mail-Adresse geht dafuer ab 14 Tagen mit.
+ */
+export const LAGER_LANGE_TAGE = 14;
+export const KUNDE_FRAGEN_TAGE = 21;
+
+/**
+ * Muster eines Umschlags, die noch ins Kuvert muessen und im eigenen Musterlager liegen: von dort zugeteilt
+ * oder beim Lieferanten bestellt, aber frei im Lager. Gesperrte zaehlen nicht (die Zeile zeigt "kommt nicht").
+ */
+export const imLagerOffen = k => k.bereich === 'gepackt' ? [] : k.muster.filter(m => !m.abgehakt && !m.gesperrt && (m.stand === 'lager' || m.lagerMoeglich));
+
+/** Darf dem Kunden die Frage "Moechten Sie die Muster noch?" gestellt werden (Knopf in der Packstation)? */
+export const kundeFragenMoeglich = k => k.bereich !== 'gepackt' && (k.wartetTage >= KUNDE_FRAGEN_TAGE || (k.wartetTage >= LAGER_LANGE_TAGE && imLagerOffen(k).length > 0));
+
+/** Faellig: darf gefragt werden und ist noch nicht gefragt (Filter "Kunde fragen fällig", Hinweis auf "Heute"). */
+export const kundeFragenFaellig = k => kundeFragenMoeglich(k) && !k.gefragt;
 
 /** Beim Lieferanten bestellt und laut Ampel zu lange unterwegs: hier lohnt das Nachfragen. */
 export const nachhakbar = m => m.stand === 'bestellt' && !m.abgehakt && !m.lagerMoeglich && !m.gesperrt && !!m.lieferantId && ['termin', 'ueberfaellig', 'nachhaken'].includes(m.ampel?.grund);

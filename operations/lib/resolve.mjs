@@ -295,6 +295,7 @@ export function rollenbestand(zeilen = [], ziel = null) {
   const zielMeta = metafeldMap(ziel?.variant?.product?.metafields);
   const zielBundle = zielMeta?.custom?.zuschnitt_von_rolle;
   const zuordnen = !!zielBundle && zeilen.some(z => metafeldMap(z?.variant?.product?.metafields)?.custom?.rollenzuschnitt_richtung === 'laengs');
+  zeilen = zeilen.filter(z => !z.festpreis?.komponente);
   const komponenten = zeilen.filter(istRollenKomponente).filter(z => !zuordnen || z.lineItemGroup?.productId === zielBundle);
   const gebucht = komponenten.reduce((s, z) => s + (Number(z.quantity) || 0), 0);
   // Rollenbreite aus der Rollenware (custom.rollenbreite in m an der Variante).
@@ -507,8 +508,13 @@ export function resolveLineItem({ lineItem, variant, alleZeilen = [], bestelltAm
     qm_pro_paket: zahlOderUngeklaert(pm?.custom?.qm_pro_paket),
     rollenbreite: zahlOderUngeklaert(vm?.custom?.rollenbreite ?? pm?.custom?.rollenbreite),
     stangenlaenge: zahlOderUngeklaert(pm?.custom?.stangenlaenge),
+    // Flor-Verlauf im gemeinsamen Zuschnitt (kettelpuffer.mjs florVerlaufErhalten): Roh-Text, null = nicht gepflegt.
+    konstruktion: pm?.custom?.konstruktion ?? null,
+    florklasse: pm?.custom?.florklasse ?? null,
     preis_pro_001_qm: wahr(pm?.custom?.preis_pro_001_qm),
     preis_pro_001_lfm: wahr(pm?.custom?.preis_pro_001_lfm),
+    // Festpreis-Zeile: Shopify-Menge ist die Stueckzahl, nicht 0,01 m2.
+    festpreis: !!lineItem.festpreis,
   };
 
   const gh = grosshaendlerId({ variantMetafelder: vm, produktMetafelder: pm, sku });
@@ -553,6 +559,19 @@ export function resolveLineItem({ lineItem, variant, alleZeilen = [], bestelltAm
   }
 
   let pruefung = masspruefung({ props, quantity: lineItem.quantity, hundertstel: produkt.preis_pro_001_qm, laengenware: produkt.preis_pro_001_lfm, alleZeilen });
+  // Festpreis-Zeile (festpreis-zeile.mjs): Menge ist die Stueckzahl, der Preis steht fest an der
+  // Variante und das Mass kommt aus der Artikelnummer des Servers - eine Flaechenmenge gibt es nicht.
+  if (lineItem.festpreis) {
+    const stueck = Number(lineItem.quantity) || 0;
+    pruefung = lineItem.festpreis.quelleFehlt
+      ? { status: 'unlesbar', soll: stueck, einheit: '', ist: stueck, hinweis: 'Festpreis-Zeile: Quellprodukt nicht lesbar – Artikel und Farbe von Hand klaeren' }
+      : { status: 'ok', soll: stueck, einheit: '', ist: stueck, hinweis: `Festpreis-Zeile ${lineItem.festpreis.sku ?? ''}: Maß aus der Artikelnummer`.replace('  ', ' ') };
+  }
+  // Wunschmass-Pauschale (tp-einfass-konfigurator.js): Eigenleistung je Teppich, Menge = Stueck.
+  // Sie traegt "Maße" nur zur Anzeige; erkannt am Produkt, nie an Properties (die setzt der Kunde).
+  if (variant?.product?.handle === 'wunschmass-pauschale') {
+    pruefung = { status: '', soll: 0, einheit: '', ist: Number(lineItem.quantity) || 0 };
+  }
 
   // Bundle-Komponente (lineItemGroup): nur die Rollenware unter "Zuschnitt
   // von der Rolle" (Produkt mit custom.max_roll_laenge_cm) ist ein reiner
@@ -563,7 +582,10 @@ export function resolveLineItem({ lineItem, variant, alleZeilen = [], bestelltAm
   const bundle = gruppe
     ? { titel: gruppe.title ?? null, menge: Number(gruppe.quantity) || null, bestandsabgang: rollenKomponente }
     : null;
-  if (rollenKomponente) {
+  if (lineItem.festpreis?.komponente) {
+    // Bestand und Stückzahl wurden am einzelnen Bundle geprüft, nicht über andere Teppiche verrechnen.
+    if (lineItem.festpreis.quelleFehlt) pruefung = { ...pruefung, status: 'unlesbar', hinweis: 'Festpreis-Rollenbundle von Hand prüfen – nicht zuschneiden' };
+  } else if (rollenKomponente) {
     pruefung = {
       status: 'bestand', soll: 0, einheit: '', ist: Number(lineItem.quantity) || 0,
       hinweis: `Bestandsabgang zu „${gruppe.title ?? 'Bundle'}“ – nicht separat zuschneiden`,
@@ -620,6 +642,8 @@ export function resolveLineItem({ lineItem, variant, alleZeilen = [], bestelltAm
     grosshaendlerIdQuelle: gh.quelle,
     eingaben,
     masspruefung: pruefung,
-    formzuschlag: formzuschlagPruefung({ lineItem, variant, alleZeilen, bestelltAm }),
+    // Festpreis-Zeile: der Zuschlag steckt im Festpreis, den der Server aus Shopify-Daten rechnet; es gibt
+    // keine Zuschlagzeile, die zu pruefen waere (festpreis-neusetzen rechnet die Preise regelmaessig nach).
+    formzuschlag: lineItem.festpreis ? null : formzuschlagPruefung({ lineItem, variant, alleZeilen, bestelltAm }),
   };
 }

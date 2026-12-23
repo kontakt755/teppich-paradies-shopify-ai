@@ -407,6 +407,17 @@ gebraeuchlich), Erfassen.
   Muster bekommen nie eine Mail.
 - **Laden (Ansicht, 10.11.)** = Vollbild-Seite für den Ladenrechner (`#/laden`, kein Menüpunkt), links **Mails**,
   rechts **Zu tun**. Oben die offenen Einträge, darunter eingeklappt **Jemand kümmert sich**.
+- **Ladenpost (22.12.)** = Vollbild-Seite `#/post` (Knopf „Ladenpost öffnen“ in der Ansicht Laden): das Laden-Postfach mit
+  allen Ordnern, Suche und Anhängen, rechts der Kunde mit Bestellungen und **Verlauf**. „Aus dem Hauptpostfach
+  geantwortet“ nennt nur den Zeitpunkt, nie den Inhalt.
+- **Was ist zu tun** (Ladenpost, 22.12.) = je Kunde genau eine Liste: **Neu** (noch niemand dran), **Wir sind dran**, **Nachfassen**
+  (Termin erreicht), **Warten auf Kunde**, **Warten auf Lieferant**, **Erledigt**. Das jüngste Ereignis entscheidet, eine neue Mail
+  öffnet Erledigtes wieder. **Entwurf von Claude** = Vorschlag im Textfeld, gesendet wird nur mit „Senden“.
+- **Aktuell / Bestätigungen / Älter** (Ladenpost, 23.12.) = Filter in „Wir sind dran“: was eine Antwort braucht, Auftragsbestätigungen
+  von Lieferanten, seit über 14 Tagen Offenes ohne Zuständigen. Links zählt nur „Aktuell“.
+- **Textbaustein** (Ladenpost, 23.12.) = gespeicherte Antwort zum Einfügen, gilt für alle. **Angefangene Mail** = noch nicht
+  gesendeter Text an diesem Rechner. **Von <Name> übernehmen** = ein Kollege ist nicht da, jemand anderes kümmert sich.
+  **Eigene Adresse** = Mail von uns selbst oder einem Kollegen, kein Kunde.
 - **Ware unterwegs / Gesehen (11.11.)** = Abschnitt in der Ansicht Laden: von diesem Lieferanten ist in den letzten
   7 Tagen eine Rechnung gekommen, die Ware ist dann meist schon verladen. „Gesehen“ blendet die Zeile aus.
 - **Abholung <Ort>, dann zum Kettler (05.12.)** = Kettler-Weg, bei dem der Lieferant nicht liefert, sondern die Ware an
@@ -501,5 +512,9 @@ gebraeuchlich), Erfassen.
 
 ## Neu: WhatsApp-Dolmetscher (09.12.2026)
 
-- **WhatsApp-Dolmetscher** (Kennzahlen) = Karte zum Dienst, der Aufträge der Verkäufer auf Deutsch und Türkisch an den Abholer schickt und dessen Antwort zurückübersetzt: läuft er, die letzten 10 Vorgänge, Stand der beiden WhatsApp-Vorlagen.
+- **Dolmetscher** (Weitere Bereiche, für alle außer „nur lesen“ zum Schreiben, 14.12.2026) = eigene Seite, auf der Kollegen dem Abholer eine Nachricht schreiben; unter dem Titel: „Hier schreibst du <Name> eine Nachricht, zum Beispiel zum Abholen oder für eine Lieferung. Sie geht per WhatsApp raus, auf Deutsch und Türkisch, und seine Antwort steht danach hier.“ Der Inhaber sieht darunter zusätzlich die Dienstkarte (ersetzt „nur Inhaber“ vom selben Tag).
+- **Von** (Dolmetscher) = wer die Nachricht schreibt; alle haben denselben Login, deshalb wählt man den eigenen Namen. Das Gerät merkt sich die Auswahl.
+- **An <Name> senden** (Dolmetscher) = legt die Nachricht in den Postausgang; der Dienst schickt sie gleich per WhatsApp. Danach: „wird gesendet …“ → „zugestellt“ oder „nicht zugestellt“, darunter seine übersetzte Antwort.
+- **Verlauf** (Dolmetscher) = die letzten 15 Nachrichten mit Zeit, Von, Text, Zustellung und Antwort.
+- **WhatsApp-Dolmetscher** (Seite Dolmetscher, nur Inhaber) = Karte zum Dienst, der Aufträge der Verkäufer auf Deutsch und Türkisch an den Abholer schickt und dessen Antwort zurückübersetzt: läuft er, die letzten 10 Vorgänge, Stand der beiden WhatsApp-Vorlagen.
 - **WhatsApp-Vorlagen bei Meta** = die zwei Standardtexte (Auftrag, Antwort), die WhatsApp außerhalb des 24-Stunden-Fensters verlangt. Stand: freigegeben · wird geprüft · abgelehnt.

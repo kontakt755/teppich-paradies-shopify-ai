@@ -23,11 +23,11 @@ assert.ok(start > 0 && end > start, 'vorbelegen/vorbelegungEnde stehen vor massM
 const funktionen = source.slice(start, end);
 const VORBELEGUNG = JSON.parse(source.match(/var VORBELEGUNG = (\{.+\});/)[1].replace(/(\w+):/g, '"$1":'));
 
-function konfigurator({ art = 'ketteln', wort = 'teppich', form = 'rechteck', breite = '', laenge = '', maxW = 400, maxL = 1000, min = 50, konfigAus = false } = {}) {
+function konfigurator({ art = 'ketteln', wort = 'teppich', form = 'rechteck', breite = '', laenge = '', maxW = 400, maxL = 1000, min = 50, konfigAus = false, klappweg = false } = {}) {
   const attribute = new Set();
   const ctx = vm.createContext({
     M: globalThis.TPMass, String, VORBELEGUNG, art, minCm: min, maxW, maxL, rollenRichtung: '',
-    vorbelegt: false, vorMass: null, d: { wort }, form: () => form, konfig: { hidden: konfigAus },
+    vorbelegt: false, klappweg, vorMass: null, d: { wort }, form: () => form, konfig: { hidden: konfigAus },
     inBreite: { value: breite }, inLaenge: { value: laenge },
     root: { setAttribute: (n) => attribute.add(n), removeAttribute: (n) => attribute.delete(n) },
   });
@@ -74,6 +74,18 @@ test('Nicht vorbelegt: Mass aus der Adresse, andere Form, Raummass, verborgener 
     assert.equal(k.ctx.inBreite.value, fall.breite || '', JSON.stringify(fall));
     assert.equal(k.attribute.size, 0, JSON.stringify(fall));
   }
+});
+
+// Vorlage einfassung (Benutzer 2026-12-23, Variante A): leere Felder. Ein vorbelegtes
+// Mass las sich, als gaebe es nur feste Groessen.
+test('Vorlage einfassung: kein Beispielmass, Matten und Wunschmasse bleiben wie bisher', () => {
+  const k = konfigurator({ klappweg: true });
+  k.ctx.vorbelegen();
+  assert.deepEqual([k.ctx.inBreite.value, k.ctx.inLaenge.value, k.ctx.vorbelegt, k.attribute.size], ['', '', false, 0]);
+  const block = read('blocks/tp-einfass-konfigurator.liquid');
+  assert.match(block, /if product\.template_suffix == 'einfassung' -%\}\{%- assign tp_ek_neu = true/);
+  assert.match(block, /\{% if tp_ek_neu %\} data-tp-klappweg\{% endif %\}/);
+  assert.match(source, /tpKlappweg !== undefined/);
 });
 
 test('Ende der Vorbelegung: eigene Eingabe behaelt die Felder, Formwechsel leert sie', () => {

@@ -84,6 +84,7 @@ async function klick(eingabe, minCm, breiteCm = 200, antwort = { ok: true, json:
   const listeners = {};
   const cta = { addEventListener: (t, f) => { listeners[t] = f; }, setAttribute() {}, removeAttribute() {}, classList: { add() {}, remove() {}, toggle() {} } };
   const context = vm.createContext({
+    serviceFor: (v) => ({ wunschmass: !v || v.wunschmass !== false }), findVariant: () => context.target, root: { querySelectorAll: () => [] },
     ART: globalThis.TPRollwareArt, einheitAktiv: 'cm', MIN_BESTELL_CM: minCm, MAX_LENGTH_CM: 5000,
     lengthInput: { value: eingabe }, wunschInput: null, widthSeg: {},
     fmt: (n) => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),

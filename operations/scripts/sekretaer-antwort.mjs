@@ -29,6 +29,11 @@
  *       Absender der Mail, sonst der Kunde der Bestellung. Datei: optional erste Zeile „Betreff: …“ (bei --bestellung Pflicht).
  *       Schliesst die Frage (die Vorschau ist die Antwort). Mit --ersetzt M3 statt des Ziels: neue Fassung an dasselbe Ziel
  *       (Empfaenger und Verlauf vom alten Vorschlag); sie ersetzt den alten.
+ *   node operations/scripts/sekretaer-antwort.mjs weiterleiten --id <f-…> --mail <Gmail-ID>
+ *       legt eine Weiterleitung dieser Mail an den Laden als Vorschlag an und zeigt sie per Telegram (Absender, Betreff,
+ *       Datum, Anhaenge) mit „Weiterleiten“/„Verwerfen“ (sekretaer-weiterleiten.mjs, w-661). Es gibt keinen Weg, einen
+ *       Empfaenger anzugeben: er ist die feste Verkaufsadresse aus der privaten Einstellung. Gesendet wird erst nach
+ *       „M3 ja“ des Inhabers, vom Dashboard-Dienst, jede Mail hoechstens einmal. Schliesst die Frage.
  *   node operations/scripts/sekretaer-antwort.mjs vorschlag --nr M3
  *       zeigt einen Mail-Vorschlag (Empfaenger-Anzeige, Betreff, Text, Stand) - fuer Aenderungswuensche wie „M3 kuerzer“
  *   node operations/scripts/sekretaer-antwort.mjs abhaken --id <f-…> --bestellung 1285 --aktion geliefert
@@ -53,6 +58,7 @@ import { frageAbschliessen, frageLesen, merkeLetzte, offeneFragen, schwaerzen } 
 import { AKTIONEN, merkeAbhaken } from '../lib/abhaken-befehle.mjs';
 import { antwortZiel, empfaengerAnzeige, legeVorschlagAn, leseVorschlag, mailJournalPfad, vorschauKnoepfe, vorschauText, zerlegeMailDatei } from '../lib/sekretaer-mail.mjs';
 import { versandTextFehler } from '../lib/routine-wache.mjs';
+import { legeWeiterleitungAn, rohPerImap } from '../lib/sekretaer-weiterleiten.mjs';
 import { mitNurLesen } from '../lib/imap-lesen.mjs';
 import { nachGesendet, merkeZugestellt, verlaufFuerFrage } from '../lib/sekretaer-verlauf.mjs';
 import { merkeAngebot } from '../lib/sekretaer-kurzantwort.mjs';
@@ -64,7 +70,7 @@ function optionen(argv) {
   const o = {};
   for (let i = 0; i < argv.length; i += 2) {
     const k = argv[i];
-    if (!['--id', '--datei', '--verlauf', '--ablage', '--art', '--bezug', '--notiz', '--bestellung', '--aktion', '--antwort-auf', '--ersetzt', '--nr'].includes(k) || argv[i + 1] === undefined) throw new Error(`Unbekanntes Argument: ${k}`);
+    if (!['--id', '--datei', '--verlauf', '--ablage', '--art', '--bezug', '--notiz', '--bestellung', '--aktion', '--antwort-auf', '--ersetzt', '--nr', '--mail'].includes(k) || argv[i + 1] === undefined) throw new Error(`Unbekanntes Argument: ${k}`);
     o[k.slice(2)] = argv[i + 1];
   }
   return o;
@@ -198,6 +204,7 @@ export async function main(argv, deps = {}) {
         // Neue Fassung an dasselbe Ziel: Empfaenger und Verlauf kommen aus dem alten Vorschlag, nie aus der KI.
         const alt = leseVorschlag(privat, mailNummer(o.ersetzt, '--ersetzt'));
         if (!alt) throw new Error(`${o.ersetzt} gibt es nicht`);
+        if (alt.quelle === 'weiterleitung') throw new Error(`${alt.kennung} ist eine Weiterleitung – sie hat keinen Text zum Ändern („${alt.kennung} ja“ oder „${alt.kennung} nein“)`);
         if (['gesendet', 'sendet', 'unklar'].includes(mailStand(privat, alt.kennung))) throw new Error(`${alt.kennung} ist schon gesendet oder unterwegs – eine neue Mail bitte mit --antwort-auf bzw. --bestellung`);
         ziel = { an: alt.an, anzeige: alt.anzeige, quelle: alt.quelle, ziel: alt.ziel, inReplyTo: alt.inReplyTo, references: alt.references, betreff: dateiBetreff || alt.betreff };
       } else if (o['antwort-auf']) {
@@ -228,6 +235,32 @@ export async function main(argv, deps = {}) {
       // Vorschau gezeigt: ein kurzes „ja“ / „sende du es“ gilt jetzt fuer genau diese Fassung (sekretaer-kurzantwort.mjs).
       merkeAngebot(privat, { art: 'mail', nr: v.nr, id: v.id, start, teile: stuecke.length }, jetzt());
       aus(JSON.stringify({ ok: true, kennung: v.kennung, an: v.anzeige, hinweis: 'Vorschlag gezeigt – gesendet wird erst nach „ja“ des Inhabers; keine weitere Antwort zu dieser Frage nötig' }));
+      return 0;
+    }
+    if (befehl === 'weiterleiten') {
+      // Nur ein Vorschlag: gesendet wird allein nach „M3 ja“ des Inhabers, im Dashboard-Dienst - und nur an die feste
+      // Verkaufsadresse (sekretaer-weiterleiten.mjs). Hier gibt es bewusst keine Option fuer einen Empfaenger oder Text.
+      const o = optionen(rest);
+      if (Object.keys(o).some(k => !['id', 'mail'].includes(k))) throw new Error('weiterleiten nimmt nur --id <f-…> und --mail <Gmail-ID>');
+      const frage = frageLesen(privat, o.id);
+      if (!frage) throw new Error(`Frage ${o.id} gibt es nicht`);
+      const hex = String(o.mail ?? '').trim().toLowerCase();
+      if (!/^[0-9a-f]{6,20}$/.test(hex)) throw new Error('--mail: Gmail-Kennung der Mail (hexadezimal, wie search_threads sie liefert)');
+      const telegram = deps.telegram || leseTelegram(privat);
+      if (!telegram.ok) throw new Error(`Telegram: ${telegram.grund}`);
+      const zug = (deps.zugangLesen || (() => lesePostfach(postfachPfad(privat))))();
+      if (!zug.zugang) throw new Error(`Kein Postfach-Zugang (${zug.hinweis || 'postfach.json'})`);
+      const roh = await (deps.rohLesen || rohPerImap)(zug.zugang, hex);
+      if (!roh) throw new Error(`Mail ${hex} nicht gefunden – nichts angelegt`);
+      const v = legeWeiterleitungAn(privat, { gmailId: hex, roh, frage: frage.id }, { jetzt: jetzt() });
+      const senden = sender(privat, deps, jetzt);
+      const stuecke = teile(vorschauText(v));
+      const start = jetzt();
+      for (const [i, t] of stuecke.entries()) await senden({ token: telegram.token, chatId: telegram.chatId, text: t, ...(i === stuecke.length - 1 ? { knoepfe: vorschauKnoepfe(v) } : {}) });
+      if (frage.status === 'offen') frageAbschliessen(privat, frage.id, 'beantwortet', jetzt());
+      merkeLetzte(privat, { art: 'antwort', text: vorschauText(v), jetzt: jetzt() });
+      merkeAngebot(privat, { art: 'mail', nr: v.nr, id: v.id, start, teile: stuecke.length }, jetzt());
+      aus(JSON.stringify({ ok: true, kennung: v.kennung, an: v.anzeige, hinweis: 'Weiterleitung gezeigt – gesendet wird erst nach „ja“ des Inhabers; keine weitere Antwort zu dieser Frage nötig' }));
       return 0;
     }
     if (befehl === 'vorschlag') {
@@ -285,7 +318,7 @@ export async function main(argv, deps = {}) {
       aus(JSON.stringify({ ok: true, aktion: befehl, ordner: o.ablage ?? null, verschoben: r.verschoben.length, fehlt: r.fehlt }));
       return 0;
     }
-    throw new Error('Aufruf: offen | antworten --id <f-…> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <ids> [--ablage <Ablage>] | zurueck --verlauf <ids> [--ablage <Ablage>] | lernen --datei <Datei> | ablegen --id <f-…> --art <Art> [--bezug <Nr./Name>] [--notiz <Text>] | abhaken --id <f-…> --bestellung <Nr.> --aktion <Aktion> | mail --id <f-…> --datei <Datei> (--antwort-auf <Gmail-ID> | --bestellung <Nr.> | --ersetzt <M-Nr.>) | vorschlag --nr <M-Nr.> | nachliefern --id <f-…> --bestellung <Nr.>');
+    throw new Error('Aufruf: offen | antworten --id <f-…> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <ids> [--ablage <Ablage>] | zurueck --verlauf <ids> [--ablage <Ablage>] | lernen --datei <Datei> | ablegen --id <f-…> --art <Art> [--bezug <Nr./Name>] [--notiz <Text>] | abhaken --id <f-…> --bestellung <Nr.> --aktion <Aktion> | mail --id <f-…> --datei <Datei> (--antwort-auf <Gmail-ID> | --bestellung <Nr.> | --ersetzt <M-Nr.>) | weiterleiten --id <f-…> --mail <Gmail-ID> | vorschlag --nr <M-Nr.> | nachliefern --id <f-…> --bestellung <Nr.>');
   } catch (e) {
     fehler(String(e?.message || e).replace(/bot[^/\s"']{6,}/gi, 'bot***'));
     return 1;

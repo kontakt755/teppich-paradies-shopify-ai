@@ -1,0 +1,86 @@
+{
+  "id": "RAT-TB-053",
+  "handle": "teppichboden-auf-laminat-oder-parkett",
+  "title": "Teppichboden auf Laminat oder Parkett verlegen: Geht das?",
+  "blog": "ratgeber-teppichboden",
+  "tags": [
+    "Verlegen"
+  ],
+  "cluster": "teppichboden/verlegen",
+  "parent": "ratgeber-teppichboden",
+  "intent": "anleitung",
+  "frage": "Kann ich Teppichboden auf Laminat oder Parkett verlegen?",
+  "begriff": "teppichboden auf laminat",
+  "nebenfragen": [
+    "Kann ich Teppichboden auf Laminat kleben?",
+    "Schadet Teppichboden dem Parkett?",
+    "Hält Teppichboden auf Laminat ohne Kleber?",
+    "Welcher Teppichboden eignet sich für die lose Verlegung?"
+  ],
+  "status": "entwurf",
+  "verwandte": [
+    "teppichboden-auf-fliesen",
+    "teppichboden-verlegen-lose-fixieren-oder-kleben",
+    "teppichboden-mietwohnung"
+  ],
+  "naechster_schritt": "teppichboden-richtig-ausmessen",
+  "lexikon": [
+    "fixierung",
+    "ruecken",
+    "dehnungsfuge",
+    "rollenbreite"
+  ],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Veröffentlichte Ratgeber zu Verlegearten und Mietwohnung (lose nur ohne Naht, Fixierung muss zum Untergrund passen)",
+      "url": "/blogs/ratgeber-teppichboden/teppichboden-verlegen-lose-fixieren-oder-kleben"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Kategorie Teppich nach Maß als Alternative ohne Verlegung",
+      "url": "/collections/teppich-nach-mass"
+    }
+  ],
+  "bilder": [
+    {
+      "zweck": "Lose Bahn auf Laminat, Randfuge an der Wand bleibt frei (Schnitt)",
+      "status": "offen"
+    }
+  ],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-22",
+    "grund": "Freigaben von Verlegebändern und Fixierungen für Holzuntergründe prüfen"
+  },
+  "expert_input": [
+    "Verlegen Sie Teppichboden auf Laminat oder Parkett, und wenn ja wie (offene Fragen 4.5 und 4.8)?",
+    "Gibt es im Shop ein Verlegeband, das für versiegeltes Parkett oder Laminat freigegeben ist?",
+    "Welche Rückenarten eignen sich für die lose Verlegung auf glattem Holzboden, welche hinterlassen Spuren?",
+    "Stimmt „Verklebung auf Laminat/Parkett nicht empfehlenswert“ als Hausaussage?",
+    "Bauen wir alten Belag (Laminat) als Leistung aus (letzter Absatz)?",
+    "Dauer, Schwierigkeit, Personen und Material für die Eckdaten."
+  ],
+  "excerpt": "Teppichboden lässt sich lose auf Laminat oder Parkett auslegen. Warum Kleber darauf nichts verloren hat, worauf es bei Randfuge, Klebeband und Feuchtigkeit ankommt und welche Alternative den alten Boden schont.",
+  "seo": {
+    "title": "Teppichboden auf Laminat oder Parkett verlegen",
+    "description": "Teppichboden auf Laminat oder Parkett: lose auslegen geht, verkleben nicht. Was bei Randfuge, Klebeband und Feuchtigkeit zählt und welche Alternative es gibt."
+  },
+  "metafields": {
+    "kurzantwort": "Teppichboden kann lose auf Laminat oder Parkett liegen, wenn der Boden fest, eben und trocken ist und der Raum ohne Naht auskommt. Vollflächig verkleben sollten Sie darauf nicht: Der Kleber zerstört die Oberfläche, und schwimmend verlegtes Laminat arbeitet. Klebeband und Fixierung nur mit Freigabe für den Untergrund verwenden. Wer den alten Boden schonen will, nimmt einen Teppich nach Maß.",
+    "art": "Anleitung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "muster",
+      "verlegeservice",
+      "rechner"
+    ],
+    "kollektion": "teppichboden",
+    "zubehoer_kollektion": "zubehoer-verlegeband",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

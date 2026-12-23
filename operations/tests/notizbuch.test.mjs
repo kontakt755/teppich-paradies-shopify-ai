@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { erkenne, leseZeit, fuehreAus, notizbuchTakt, liesNotizbuch, liesLaden, notizbuchPfad, ladenPfad, notizenDir } from '../lib/notizbuch.mjs';
+import { erkenne, leseZeit, leseWiederholung, naechsteFaelligkeit, fuehreAus, notizbuchTakt, liesNotizbuch, liesLaden, notizbuchPfad, ladenPfad, notizenDir } from '../lib/notizbuch.mjs';
 import { auszugAbholen } from '../lib/auszug-telegram.mjs';
 
 // Alle Texte erfunden. Zeiten in Ortszeit, damit der Test in jeder Zeitzone gleich laeuft.
@@ -152,4 +152,61 @@ test('Freigabe-Liste: Laden-Karte fuer Mitarbeiter sichtbar, abhakbar, ohne Quel
   assert.ok(!ma.quellen.some(q => q.name === 'Notizen an den Laden'));
   hakeAb(privat, { nummer: karten[0].nummer, status: 'erledigt', jetzt: MO_1015, quellen: QUELLEN_MITARBEITER, von: 'test' });
   assert.equal(offeneFreigaben(privat, MO_1015, { quellen: QUELLEN_MITARBEITER }).offen.filter(k => k.quelle === 'laden').length, 0);
+});
+
+test('Wiederholung lesen: woechentlich, taeglich, werktags, alle N, monatlich', () => {
+  const w = t => leseWiederholung(t, MO_1015);
+  const r = w('jeden Montag um 9: Semi fragen');
+  assert.deepEqual(r.regel, { art: 'woche', alle: 1, wochentag: 1, stunde: 9, minute: 0 });
+  assert.deepEqual(hm(r.faellig), [14, 9, 0], 'Montag 9 Uhr schon vorbei -> naechste Woche');
+  assert.equal(r.rest, ': Semi fragen');
+  assert.deepEqual(hm(w('jeden Montag um 11 x').faellig), [7, 11, 0], 'heute noch moeglich -> heute');
+  assert.deepEqual(hm(w('montags 7:30 x').faellig), [14, 7, 30]);
+  assert.deepEqual(hm(w('täglich um 8 x').faellig), [8, 8, 0]);
+  assert.deepEqual(hm(w('jeden Tag abends x').faellig), [7, 18, 0]);
+  assert.equal(w('werktags um 7 x').regel.art, 'werktag');
+  const wo = w('jede Woche x'); assert.equal(wo.regel.wochentag, 1); assert.deepEqual(hm(wo.faellig), [14, 8, 0], 'ohne Zeit 8 Uhr');
+  assert.deepEqual(hm(w('wöchentlich am Freitag um 10 x').faellig), [11, 10, 0]);
+  const zw = w('alle 2 Wochen Freitag x'); assert.equal(zw.regel.alle, 2); assert.equal(zw.regel.wochentag, 5);
+  assert.deepEqual(w('alle drei Tage um 9 x').regel, { art: 'tag', alle: 3, stunde: 9, minute: 0 });
+  const mo = w('jeden Monat am 1. um 9 x'); assert.equal(mo.regel.monatstag, 1); assert.deepEqual([mo.faellig.getMonth(), ...hm(mo.faellig)], [0, 1, 9, 0]);
+  assert.equal(w('morgen um 9 x'), null, 'einmalig bleibt bei leseZeit');
+  assert.equal(w('jeden Montag um 25 Uhr x'), null);
+});
+
+test('Naechster Termin: Abstand, Monatsende, Werktage, verpasste Termine', () => {
+  const regel = { art: 'woche', alle: 2, wochentag: 5, stunde: 10, minute: 0 };
+  const fr = new Date(2026, 11, 11, 10, 0);
+  assert.deepEqual(hm(naechsteFaelligkeit(regel, new Date(2026, 11, 11, 10, 1), fr)), [25, 10, 0]);
+  assert.deepEqual(hm(naechsteFaelligkeit(regel, new Date(2027, 0, 2, 0, 0), fr)), [8, 10, 0], 'verpasst -> naechster im Raster');
+  const m31 = { art: 'monat', alle: 1, monatstag: 31, stunde: 9, minute: 0 };
+  const feb = naechsteFaelligkeit(m31, new Date(2027, 0, 31, 9, 1), new Date(2027, 0, 31, 9, 0));
+  assert.deepEqual([feb.getMonth(), feb.getDate()], [1, 28], '31. -> letzter Februar');
+  const wt = { art: 'werktag', alle: 1, stunde: 7, minute: 0 };
+  const sa = new Date(2026, 11, 12, 8, 0);
+  assert.deepEqual(hm(naechsteFaelligkeit(wt, sa)), [14, 7, 0], 'Samstag -> Montag');
+});
+
+test('Wiederkehrende Erinnerung: anlegen, senden, bleibt offen, erledigt beendet', async () => {
+  const privat = privatOrdner();
+  const b = erkenne('Erinnere mich jeden Montag um 11 Uhr an das Treffen mit Semi', { jetzt: MO_1015 });
+  assert.equal(b.wiederholung.art, 'woche');
+  const antwort = fuehreAus(privat, b, { jetzt: MO_1015 });
+  assert.match(antwort, /Erinnerung 1 jeden Montag 11:00, zuerst heute 11:00: Treffen mit Semi/);
+  const gesendet = [];
+  const senden = async t => { gesendet.push(t); };
+  await notizbuchTakt({ privat, jetzt: new Date(2026, 11, 7, 11, 2), senden });
+  assert.match(gesendet.find(t => t.startsWith('Erinnerung 1')), /^Erinnerung 1: Treffen mit Semi\nNächste: Mo 14\.12\. 11:00/);
+  let e = liesNotizbuch(privat).eintraege[0];
+  assert.equal(e.erinnertAm, undefined); assert.deepEqual(hm(new Date(e.faellig)), [14, 11, 0]);
+  const vorher = gesendet.length;
+  await notizbuchTakt({ privat, jetzt: new Date(2026, 11, 7, 11, 7), senden });
+  assert.equal(gesendet.filter(t => t.startsWith('Erinnerung')).length, gesendet.slice(0, vorher).filter(t => t.startsWith('Erinnerung')).length, 'nicht doppelt');
+  await notizbuchTakt({ privat, jetzt: new Date(2026, 11, 14, 11, 0), senden });
+  assert.match(gesendet.filter(t => t.startsWith('Erinnerung 1')).at(-1), /Nächste: Mo 21\.12\. 11:00/);
+  assert.match(fuehreAus(privat, { befehl: 'liste' }, { jetzt: new Date(2026, 11, 14, 12, 0) }), /1 jeden Montag 11:00, nächste Mo 21\.12\. 11:00: Treffen mit Semi/);
+  fuehreAus(privat, erkenne('Notiz 1 erledigt'), { jetzt: new Date(2026, 11, 15) });
+  const n = gesendet.length;
+  await notizbuchTakt({ privat, jetzt: new Date(2026, 11, 21, 11, 5), senden });
+  assert.ok(!gesendet.slice(n).some(t => t.startsWith('Erinnerung')), 'beendet');
 });

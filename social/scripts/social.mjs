@@ -26,6 +26,8 @@
  *   npm run social -- reel-kandidaten [--anzahl 10] [--json]   (Produkte fuer Standbild-Reels, mit Auftragsvorschlag)
  *   npm run social -- reel-vorschau <auftrag.json>             (Ausschnitt ansehen, bevor gerendert wird)
  *   npm run social -- produkt-reel <auftrag.json> --text-datei pfad [--plattformen instagram,facebook]
+ *   npm run social -- raumpreis --raum 4x5 [--anzahl 10] [--json]   (Boeden, die sich fuer diesen Raum mit Gesamtpreis zeigen lassen)
+ *   npm run social -- raumpreis <handle> --raum 4x5 --zimmer Wohnzimmer [--farbe "…"] [--format story,feed]   (Entwurf bauen)
  *   npm run social -- wissen-anlegen --titel "…" [--bereich Muster|Bewertungen] [--notiz "…"]
  *   npm run social -- meta-einrichten       (aus META_SYSTEM_TOKEN Seiten-ID, Seiten-Token und Instagram-Konto ableiten und eintragen)
  *   npm run social -- whatsapp [--pruefen]   (Fotos aus der WhatsApp-Gruppe uebernehmen bzw. nur zeigen, was da ist)
@@ -34,6 +36,7 @@
  *   npm run social -- takt            (alle 15 Minuten: Eingang pruefen, Faelliges veroeffentlichen)
  */
 
+import { anonymisiereAbsender } from '../lib/loeschfrist.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,7 +51,7 @@ import { freigeben, freigebenAutomatisch, holeGeplanteZurueck, verwerfen, zuruec
 import { medienPfad, socialDir } from '../lib/pfade.mjs';
 import { planAnsicht } from '../lib/planer.mjs';
 import { verarbeiteEingang } from '../lib/pruefung.mjs';
-import { reelMoeglich } from '../lib/reel.mjs';
+import { reelMoeglich, szenenWerte } from '../lib/reel.mjs';
 import { rendere } from '../lib/rendern.mjs';
 import { INHALT_STATUS, STATUS_LABEL, TYPEN } from '../lib/status.mjs';
 import { STILREGELN } from '../lib/texte.mjs';
@@ -57,6 +60,8 @@ import { findeExport, leseGruppe, liesStand, standardQuelle, uebernimmExport, ue
 import { ladeUmgebung, setzeEnvWerte, zugangDatei } from '../lib/zugang.mjs';
 import { highlightBericht, highlightZeilen, leseZaehlung, liesHighlightStand, schreibeHighlightStand } from '../lib/highlights.mjs';
 import { auftragVorlage, erstelleProduktReel, ladeBildrechte, reelKandidaten, reelVorschau } from '../lib/produkt-reel.mjs';
+import { euroText, leseRaum, raumText } from '../lib/raumpreis.mjs';
+import { erstelleRaumpreis, raumpreisKandidaten } from '../lib/raumpreis-entwurf.mjs';
 import { ladeLexikonPreise, ladeMusterNachfrage, ladeProdukte } from '../lib/shop-quelle.mjs';
 
 export function argumente(argv) {
@@ -208,7 +213,7 @@ async function main(argv) {
           folien: plan.folien ?? null, text, textFacebook: plan.textFacebook ?? null,
           plattformen: typeof flags.plattformen === 'string' ? flags.plattformen.split(',') : plan.plattformen ?? undefined,
           von: typeof flags.von === 'string' ? flags.von : 'redaktion',
-        }, { rendere, dir, env });
+        }, { rendere, szene: szenenWerte, dir, env });
         planeOffene(db, { dir });
         const fertig = db.beitrag(b.id);
         const umfang = fertig.format === 'reel' ? `Video aus ${fertig.medien.filter(m => m.art === 'rahmen').length} Bildern` : `${fertig.medien.length} Bild/er`;
@@ -226,7 +231,7 @@ async function main(argv) {
       }
 
       case 'freigeben': {
-        const b = freigeben(db, Number(rest[0]), { von: typeof flags.von === 'string' ? flags.von : 'Inhaber (Kommandozeile)', geplantAm: typeof flags.am === 'string' ? flags.am : null });
+        const b = freigeben(db, Number(rest[0]), { von: typeof flags.von === 'string' ? flags.von : 'Inhaber (Kommandozeile)', geplantAm: typeof flags.am === 'string' ? flags.am : null, nurZukunft: true });
         console.log(`Beitrag #${b.id} freigegeben, erscheint ${zeit(b.geplant_am)}`);
         break;
       }
@@ -352,7 +357,7 @@ async function main(argv) {
         const { beitrag, pruefung } = await erstelleProduktReel(db, {
           auftrag, text, von: typeof flags.von === 'string' ? flags.von : 'redaktion',
           plattformen: typeof flags.plattformen === 'string' ? flags.plattformen.split(',') : undefined,
-        }, { dir, env });
+        }, { szene: szenenWerte, dir, env });
         planeOffene(db, { dir });
         const fertig = db.beitrag(beitrag.id);
         const g = pruefung.ganzes_video;
@@ -361,6 +366,30 @@ async function main(argv) {
         for (const m of fertig.medien) console.log(`  ${medienPfad(m.pfad, dir)}`);
         for (const s of fertig.hinweise?.sperren ?? []) console.log(`  SPERRE: ${s}`);
         for (const h of fertig.hinweise?.hinweise ?? []) console.log(`  Hinweis: ${h}`);
+        break;
+      }
+
+      case 'raumpreis': {
+        const raum = leseRaum(flags.raum, typeof flags.zimmer === 'string' ? flags.zimmer : null);
+        const feed = await ladeProdukte();
+        if (!rest[0]) {
+          const liste = raumpreisKandidaten({ feed, raum, dir }).slice(0, Number(flags.anzahl) || 10);
+          if (flags.json) { console.log(JSON.stringify(liste, null, 2)); break; }
+          if (!liste.length) console.log(`Kein Boden, bei dem ein Raumpreis für ${raumText(raum)} der günstigste Weg wäre – größeren Raum nehmen.`);
+          for (const k of liste) console.log(`${euroText(k.preis)} – ${k.handle} · ${k.farbe ?? 'eine Farbe'} · ${euroText(k.preisM2)}/m²${k.aufgefuelltM ? ` · auf 649 € aufgefüllt (+${Math.round(k.aufgefuelltM * 100)} cm)` : ''}`);
+          break;
+        }
+        if (!raum.name) throw new Error('--zimmer fehlt, z. B. --zimmer Wohnzimmer (muss zum Raumbild passen)');
+        const produkt = feed.find(p => p.handle === rest[0]);
+        if (!produkt) throw new Error(`Produkt ${rest[0]} steht nicht im Shop`);
+        const r = await erstelleRaumpreis(db, {
+          feed: produkt, raum, farbe: typeof flags.farbe === 'string' ? flags.farbe : null,
+          formate: typeof flags.format === 'string' ? flags.format.split(',') : undefined, von: typeof flags.von === 'string' ? flags.von : 'redaktion',
+        }, { rendere, szene: szenenWerte, dir, env });
+        planeOffene(db, { dir });
+        const e = r.ergebnis;
+        console.log(`Raumpreis ${euroText(e.preis)}: Boden ${euroText(e.boden)}${e.aufgefuelltM ? ` (statt ${euroText(e.bodenGenau)}, auf ${e.schwelle} € aufgefüllt)` : ''} + Material und Grobreinigung ${euroText(e.materialReinigung)}`);
+        for (const b of r.beitraege) for (const m of b.medien) console.log(`  #${b.id} (${b.format}) wartet auf Freigabe: ${medienPfad(m.pfad, dir)}`);
         break;
       }
 
@@ -441,6 +470,8 @@ async function main(argv) {
           const k = await holeKennzahlen(db, { env, dir });
           console.log(`Auswertung: ${k.gemessen} Messwerte, ${k.archiviert} archiviert${k.hinweis ? ` (${k.hinweis})` : ''}`);
         } catch (e) { console.log(`Auswertung ausgefallen: ${e.message}`); }
+        const anon = anonymisiereAbsender(db);
+        if (anon.length) console.log(`Absendernamen nach 90 Tagen entfernt: ${anon.length} Inhalt(e)`);
         sichereDatenbank(db, { dir });
         zeigeStatus(db, { highlights: highlightBericht(db, { stand: liesHighlightStand(dir) }) });
         break;
@@ -449,7 +480,9 @@ async function main(argv) {
       // Alle 15 Minuten: neue Uploads pruefen und Faelliges veroeffentlichen.
       case 'takt': {
         // 20 Minuten Abstand: ein Upload, der gerade laeuft, wird nicht halb geprueft.
-        const wa = uebernimmWhatsApp(db, { env, dir });
+        // Ein Fehler beim Uebernehmen (etwa volle Platte) darf Eingang und Veroeffentlichen nicht aufhalten.
+        let wa = null;
+        try { wa = uebernimmWhatsApp(db, { env, dir }); } catch (e) { console.log(`${new Date().toISOString()} whatsapp: Übernahme abgebrochen: ${e.message}`); }
         if (wa?.neuerFehler) console.log(`${new Date().toISOString()} whatsapp: ${wa.fehler}`);
         const eingang = verarbeiteEingang(db, { dir, mindestAlterMs: 20 * 60 * 1000 });
         planeOffene(db, { dir });

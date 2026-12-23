@@ -21,7 +21,7 @@ Länge: 2–5 Sätze. Kein Absatz ohne Information.
 Beispiel: "Heute haben wir in Oranienburg einen alten Teppichboden entfernt, den Untergrund vorbereitet und anschließend neuen Klebevinyl verlegt. Sie planen ebenfalls einen neuen Boden? Wir übernehmen Beratung, Aufmaß, Lieferung und Verlegung."
 Verboten: Floskeln wie "Tauchen Sie ein in die faszinierende Welt", "Wir sind unglaublich stolz", "Traumboden", "Wohlfühloase", "perfekt", "einzigartig"; Ausrufezeichen-Ketten; mehr als ein Emoji; Superlative ohne Beleg.
 Fakten: nur, was in den Angaben steht. Keine erfundenen Maße, Materialien, Preise oder Eigenschaften. Ort nur, wenn er angegeben ist – nie Straße, Hausnummer oder Kundenname.
-Preise: nur Euro je Quadratmeter aus den Shopdaten, nie den Paketpreis. Im Zweifel ohne Preis.
+Preise: nur Euro je Quadratmeter aus den Shopdaten, nie den Paketpreis. Ein Preis für den ganzen Raum nur über den Befehl raumpreis, nie selbst gerechnet. Im Zweifel ohne Preis.
 `.trim();
 
 const FLOSKELN = [

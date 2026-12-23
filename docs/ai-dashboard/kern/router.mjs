@@ -17,6 +17,7 @@ import { NACHFRAGE_MAILS_HREF } from '../lib/nachfrage-mails.mjs';
 const ANSICHT_ROLLEN = {
   arbeit: 'inhaber', freigaben: 'inhaber', bereiche: 'inhaber',
   insights: 'inhaber', aktivitaet: 'inhaber', team: 'inhaber',
+  // Dolmetscher: Kollegen schreiben dem Abholer (Server: senden/verlauf fuer alle ausser "lesen"); die Dienstkarte darin zeigt nur der Inhaber.
   // Shop-Wache und Ratgeber sind Website-Arbeit: Erreichbarkeit von Seiten,
   // Ladezeiten, Texte fuer den Shop. Das Team hat damit nichts zu tun.
   shopwache: 'inhaber', ratgeber: 'inhaber',
@@ -38,7 +39,7 @@ export function darfAnsicht(view) {
 export function parseRoute() {
   const hash = location.hash.replace(/^#\/?/, '');
   const [path, query = ''] = hash.split('?');
-  const bekannt = ['heute', 'zuschnitt', 'prozesse','arbeit', 'freigaben', 'bereiche', 'insights', 'aktivitaet', 'einkauf', 'kunden', 'lexikon', 'ratgeber', 'hilfe', 'shopwache', 'organisation', 'fotos', 'sonderposten', 'akquise', 'hausverwaltungen', 'ausschreibungen', 'onlineshop', 'bildrechte', 'social', 'team', 'laden'].includes(path) ? path : 'heute';
+  const bekannt = ['heute', 'zuschnitt', 'prozesse','arbeit', 'freigaben', 'bereiche', 'insights', 'dolmetscher', 'aktivitaet', 'einkauf', 'kunden', 'lexikon', 'ratgeber', 'hilfe', 'shopwache', 'organisation', 'fotos', 'sonderposten', 'akquise', 'hausverwaltungen', 'ausschreibungen', 'onlineshop', 'bildrechte', 'social', 'team', 'laden', 'post'].includes(path) ? path : 'heute';
   const view = darfAnsicht(bekannt) ? bekannt : 'heute';
   const params = new URLSearchParams(query);
   // Nachfrage-Mails stehen seit 07.11.2026 unter Kunden › Kunden nach Produkt fragen (w-284) - alte

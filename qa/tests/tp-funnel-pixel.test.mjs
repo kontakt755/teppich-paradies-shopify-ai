@@ -94,3 +94,154 @@ test('Pixel abonniert tp_lead_form_open und tp_preisklasse_klick', () => {
   assert.match(theme, /publish\('tp_lead_form_open'/);
   assert.match(theme, /publish\('tp_preisklasse_klick'/);
 });
+
+// #2996: gueltiges Mass und sichtbarer Endpreis. Das Skript aus dem Snippet gegen ein Mini-DOM.
+function messSeite(rechner) {
+  const skript = readFileSync(new URL('../../snippets/tp-funnel-events.liquid', import.meta.url), 'utf8').match(/<script>([\s\S]*)<\/script>/)[1];
+  const hoerer = {}, gesendet = [], timer = [];
+  const zustand = { vorbelegt: false, preis: '129,00 €', laenge: '400', verdeckt: false };
+  const preis = {
+    get textContent() { return zustand.preis; },
+    closest: () => null,
+    contains: (e) => e === preis,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 80, height: 20 }),
+  };
+  const root = {
+    querySelector: () => preis,
+    hasAttribute: () => zustand.vorbelegt,
+    getAttribute: (n) => (n === 'data-tp-laenge' ? zustand.laenge : '200'),
+  };
+  const wurzel = rechner === 'einfassung' ? '[data-tp-ek]' : '.tp-kaufweg:not([data-tp-ek])';
+  const feld = rechner === 'einfassung' ? '[data-breite]' : '[data-length-input]';
+  const eingabe = { closest: (s) => (s === wurzel ? root : s.includes(feld) ? eingabe : null) };
+  const an = (typ, fn) => { (hoerer[typ] ||= []).push(fn); };
+  const document = { addEventListener: an, querySelector: () => null, elementFromPoint: () => (zustand.verdeckt ? {} : preis), visibilityState: 'visible' };
+  const window = {
+    location: { pathname: '/products/x', search: '' }, document, addEventListener: an,
+    setTimeout: (fn) => timer.push(fn), clearTimeout: () => { timer.length = 0; },
+    Shopify: { analytics: { publish: (name, data) => gesendet.push([name, data]) } },
+  };
+  vm.runInNewContext(skript, { window, document, URLSearchParams });
+  const feuern = (typ, ereignis) => (hoerer[typ] || []).forEach((fn) => fn(ereignis));
+  const ruhe = () => timer.splice(0).forEach((fn) => fn());
+  return {
+    zustand, gesendet, ruhe,
+    tippen: (isTrusted = true) => { feuern('input', { target: eingabe, isTrusted }); ruhe(); },
+    schnellKaufen: () => {
+      feuern('input', { target: eingabe, isTrusted: true });
+      feuern('click', { target: { closest: (s) => s === '[data-add-to-cart]' ? {} : null }, isTrusted: true });
+    },
+    scrollen: () => { feuern('scroll', {}); ruhe(); },
+    namen: () => gesendet.map((g) => g[0]).filter((n) => /mass_gueltig|endpreis/.test(n)),
+  };
+}
+
+for (const rechner of ['einfassung', 'rollware']) {
+  test(`${rechner}: Mass und sichtbarer Preis je einmal, ohne Werte`, () => {
+    const s = messSeite(rechner);
+    s.scrollen();
+    s.tippen(false); // Skript-Ereignis ist keine Nutzereingabe
+    assert.deepEqual(s.namen(), []);
+    s.zustand.verdeckt = true;
+    s.tippen();
+    assert.deepEqual(s.namen(), ['tp_mass_gueltig']);
+    s.zustand.verdeckt = false;
+    s.scrollen();
+    s.tippen();
+    assert.deepEqual(s.namen(), ['tp_mass_gueltig', 'tp_endpreis_sichtbar']);
+    for (const [name, data] of s.gesendet.filter((g) => /mass_gueltig|endpreis/.test(g[0]))) {
+      assert.deepEqual(Object.keys(data).sort(), ['page', 'product_handle', 'rechner'], name);
+    }
+  });
+}
+
+test('ohne Preis, ohne Laenge oder mit Vorbelegung wird nichts gemessen', () => {
+  for (const [rechner, aenderung] of [['einfassung', { preis: '–' }], ['einfassung', { vorbelegt: true }], ['rollware', { preis: '–' }], ['rollware', { laenge: '' }]]) {
+    const s = messSeite(rechner);
+    Object.assign(s.zustand, aenderung);
+    s.tippen();
+    assert.deepEqual(s.namen(), [], JSON.stringify(aenderung));
+  }
+});
+
+// T10#2: jedes tp_-Ereignis aus dem Funnel-Snippet wird abonniert und erreicht GA4.
+// tp-lead-events.liquid und die Suche (Freitext, Freigabe offen) gehoeren nicht dazu.
+test('Pixel abonniert jedes publish(tp_...) aus tp-funnel-events.liquid', () => {
+  const snippet = readFileSync(new URL('../../snippets/tp-funnel-events.liquid', import.meta.url), 'utf8');
+  const namen = [...new Set([...snippet.matchAll(/publish\('(tp_[a-z_]+)'/g)].map((m) => m[1]))];
+  assert.ok(namen.includes('tp_rabattcode_eingegeben') && namen.includes('tp_bodenwissen_rechner'));
+  const handler = {};
+  const el = { parentNode: { insertBefore() {} } };
+  const ctx = {
+    document: { createElement: () => ({}), head: { appendChild() {} }, getElementsByTagName: () => [el] },
+    init: { customerPrivacy: {}, context: { document: { location: { href: 'https://x/' } } } },
+    analytics: { subscribe: (name, fn) => { handler[name] = fn; } },
+  };
+  ctx.window = ctx;
+  vm.runInNewContext(quelle, ctx);
+  const fehlend = namen.filter((n) => typeof handler[n] !== 'function');
+  assert.deepEqual(fehlend, []);
+  handler.tp_rabattcode_eingegeben({ customData: { erfolg: false }, context: { document: { location: { href: 'https://x/cart' } } } });
+  const ev = Array.from(ctx.dataLayer, (a) => Array.from(a)).find((a) => a[0] === 'event' && a[1] === 'tp_rabattcode_eingegeben');
+  assert.equal(ev[2].erfolg, false);
+  // Freitext der Suche geht ohne Freigabe nicht an GA4.
+  assert.equal(handler.tp_bodenwissen_suche, undefined);
+  assert.equal(handler.tp_bodenwissen_suche_leer, undefined);
+});
+
+test('Pixel reicht Mass- und Preis-Ereignis an GA4 weiter', () => {
+  for (const name of ['tp_mass_gueltig', 'tp_endpreis_sichtbar']) assert.match(quelle, new RegExp(`'${name}'`));
+});
+
+test('Kauf vor Ablauf der Wartezeit erfasst den sichtbaren Preis vor dem Drawer nur einmal', () => {
+  const s = messSeite('rollware');
+  s.schnellKaufen();
+  assert.deepEqual(s.namen(), ['tp_mass_gueltig', 'tp_endpreis_sichtbar']);
+  s.ruhe();
+  assert.equal(s.namen().length, 2);
+});
+
+// Issue 3009: interne Sitzung kommt ueber tp_intern_sitzung und landet auf den Bestellereignissen.
+test('interne Sitzung: tp_bestellung_typ und sample_order tragen intern, sonst nicht', () => {
+  const lauf2 = (intern) => {
+    const handler = {};
+    const el = { parentNode: { insertBefore() {} } };
+    const ctx = {
+      document: { createElement: () => ({}), head: { appendChild() {} }, getElementsByTagName: () => [el] },
+      init: { customerPrivacy: {}, context: { document: { location: { href: 'https://x/' } } } },
+      analytics: { subscribe: (n, fn) => { handler[n] = fn; } },
+    };
+    ctx.window = ctx;
+    vm.runInNewContext(quelle, ctx);
+    if (intern) handler.tp_intern_sitzung({ customData: { wert: '1' } });
+    handler.checkout_completed({ data: { checkout: bestellung([zeile('Musterservice', 'M-X')], 0) }, context: { document: { location: { href: 'https://x/t' } } } });
+    return Array.from(ctx.dataLayer, (a) => Array.from(a)).filter((a) => a[0] === 'event' && (a[1] === 'tp_bestellung_typ' || a[1] === 'sample_order'));
+  };
+  assert.ok(lauf2(true).length === 2 && lauf2(true).every((a) => a[2].intern === '1'));
+  assert.ok(lauf2(false).every((a) => a[2].intern === undefined));
+});
+
+// Issue 2996/3009: ein Klick auf einen Massteppich legt mehrere Zeilen an, gezaehlt wird nur die Hauptposition.
+test('tp_haupt_in_warenkorb: nur Hauptposition, ohne Service und Muster, mit intern', () => {
+  const handler = {};
+  const el = { parentNode: { insertBefore() {} } };
+  const ctx = {
+    document: { createElement: () => ({}), head: { appendChild() {} }, getElementsByTagName: () => [el] },
+    init: { customerPrivacy: {}, context: { document: { location: { href: 'https://x/' } } } },
+    analytics: { subscribe: (n, fn) => { handler[n] = fn; } },
+  };
+  ctx.window = ctx;
+  vm.runInNewContext(quelle, ctx);
+  const legen = (type, title, sku, quantity = 1) => handler.product_added_to_cart({
+    data: { cartLine: { quantity, merchandise: { sku, product: { id: '1', title, type } } } },
+    context: { document: { location: { href: 'https://x/p' } } },
+  });
+  legen('Teppich nach Maß', 'Testteppich', 'T-1', 540);
+  for (const t of ['Kettelservice', 'Formzuschlag', 'Fertigungspauschale Wunschmaß', 'Einfassung der Schnittkanten (Läufer)']) legen('Service', t, null, 460);
+  legen('Musterservice', 'Muster', 'M-X');
+  handler.product_added_to_cart({ data: { cartLine: null }, context: { document: { location: { href: 'https://x/p' } } } });
+  handler.tp_intern_sitzung({ customData: { wert: '1' } });
+  legen('Teppichboden', 'Testboden', 'B-1');
+  const ev = Array.from(ctx.dataLayer, (a) => Array.from(a)).filter((a) => a[1] === 'tp_haupt_in_warenkorb').map((a) => a[2]);
+  assert.deepEqual(ev.map((e) => [e.item_id, e.intern, 'quantity' in e]), [['T-1', undefined, false], ['B-1', '1', false]]);
+});

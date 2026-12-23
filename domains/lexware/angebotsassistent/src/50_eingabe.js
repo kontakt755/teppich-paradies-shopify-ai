@@ -130,6 +130,33 @@ var TP_SPALTEN_ZUSATZ = [
   ['Zusatztext', 'text', 'text']
 ];
 
+/** Spalten im Blatt "Räume", in die Prozentwerte eingetragen werden (8 oder "8%"). */
+var TP_SPALTEN_PROZENT = ['Verschnitt %', 'Sockelleiste Verschnitt %'];
+
+/**
+ * Google Sheets wandelt die Eingabe "8%" in die Zahl 0.08 mit Prozentformat um.
+ * In den Prozentspalten solche Zellen wieder in Prozentpunkte (8) umrechnen.
+ * Zahlen ohne Prozentformat und Texte bleiben unveraendert.
+ * formate: getNumberFormats() desselben Bereichs wie zeilen.
+ */
+function tpProzentZellenLesen(zeilen, formate) {
+  if (!zeilen || zeilen.length < 2 || !formate) return zeilen;
+  var kopf = zeilen[0].map(tpText);
+  var spalten = TP_SPALTEN_PROZENT.map(function (t) { return kopf.indexOf(t); }).filter(function (i) { return i >= 0; });
+  return zeilen.map(function (zeile, z) {
+    if (z === 0) return zeile;
+    var neu = zeile.slice();
+    spalten.forEach(function (i) {
+      // Woertliche Zeichen ("%" in Anfuehrungszeichen, \%) sind kein Prozentformat.
+      var f = String((formate[z] || [])[i] || '').replace(/"[^"]*"/g, '').replace(/\\./g, '');
+      if (typeof neu[i] === 'number' && isFinite(neu[i]) && f.indexOf('%') >= 0) {
+        neu[i] = Math.round(neu[i] * 1e8) / 1e6; // x 100 ohne Gleitkommarest (0.07 -> 7)
+      }
+    });
+    return neu;
+  });
+}
+
 function tpBahnenLesen(w) {
   var t = tpText(w);
   if (!t) return null;

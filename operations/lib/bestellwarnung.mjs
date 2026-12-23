@@ -514,7 +514,11 @@ export function bestellWarnung({ auftrag, mailsMitPosition = [], kosten, ek, tar
   const hinweise = [];
   const posten = [];
   const offen = eintraege.flatMap(unsicherheiten);
-  const bestelltTag = e => stand(e.p)?.bestelltAm?.slice?.(0, 10) ?? null;
+  // Berliner Kalendertag wie beim Versand: bestelltAm ist UTC, kurz nach Mitternacht waere es sonst der Vortag.
+  const bestelltTag = e => {
+    const am = stand(e.p)?.bestelltAm;
+    return typeof am === 'string' && Number.isFinite(Date.parse(am)) ? versandTagBerlin(am) : am?.slice?.(0, 10) ?? null;
+  };
   let versandVeraltet = false;
   let eigeneZustellung = false;
   let mindermengeGeschaetzt = false;

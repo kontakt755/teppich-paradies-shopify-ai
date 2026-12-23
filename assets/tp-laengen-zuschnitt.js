@@ -139,15 +139,18 @@
   // den Fehlertexten (Standard "Stück", Laeufer "Läufer"). e.minGesamtCm:
   // kleinste Gesamtlaenge (Laenge x Stueckzahl) im Zuschnitt, 0 = keine Grenze;
   // gilt nicht fuer e.art "stange". e.stangeWaehlbar: der Hinweis darf die ganze
-  // Stange als Ausweg nennen.
+  // Stange als Ausweg nennen. e.ohnePreisText: Meldung ohne Preis statt des
+  // Standardtexts (Laeufer ohne Variante zur Auswahl, Inhaber 2026-12-14).
   function rechnen(e) {
     var erg = { ok: false, fehler: '', menge: 0, summeCent: 0, meterpreisCent: 0, altSummeCent: 0, materialCent: 0, zusatzCent: 0, zusatzAbzugCent: 0, loecher: 0, schraubenStueck: 0, schraubenPackungen: 0, schraubenCent: 0, sperrgut: false, sperrgutCent: 0 };
     var laenge = ganzzahl(e.laenge);
     var anzahl = ganzzahl(e.anzahl);
     var preis = Number(e.preisCent) || 0;
     var je = e.je || 'Stück';
-    if (!(preis > 0)) { erg.fehler = 'Diese Ausführung ist gerade nicht bestellbar.'; return erg; }
+    if (!(preis > 0)) { erg.fehler = e.ohnePreisText || 'Diese Ausführung ist gerade nicht bestellbar.'; return erg; }
     if (e.laenge == null || String(e.laenge).trim() === '') return erg;
+    // "-20" ist keine Frage der Nachkommastellen: wie jede zu kurze Laenge melden.
+    if (laenge === null && /^-\s*\d/.test(String(e.laenge).trim())) { erg.fehler = 'Mindestens ' + e.minCm + ' cm je ' + je + '.'; return erg; }
     if (laenge === null) { erg.fehler = 'Bitte die Länge in ganzen Zentimetern angeben.'; return erg; }
     if (laenge < e.minCm) { erg.fehler = 'Mindestens ' + e.minCm + ' cm je ' + je + '.'; return erg; }
     if (laenge > e.maxCm) { erg.fehler = 'Höchstens ' + e.maxCm + ' cm je ' + je + '.'; return erg; }
@@ -591,14 +594,15 @@
         art: a,
         minGesamtCm: laeufer ? 0 : d.min_gesamt_cm,
         stangeWaehlbar: !!(d.stangen && v && Number(v.stange_cm) > 0),
-        je: laeufer ? 'Läufer' : ''
+        je: laeufer ? 'Läufer' : '',
+        ohnePreisText: laeufer && !v ? 'Diese Kombination gibt es nicht. Bitte eine andere Breite oder Farbe wählen.' : ''
       });
       fehler.textContent = erg.fehler;
       fehler.hidden = !erg.fehler;
       // Nur Anzeige: das beanstandete Feld rot umranden. Welche Eingabe gemeint ist,
       // steht im Wortlaut der Meldung aus rechnen(); Servicemeldungen treffen kein Feld.
       var feldAnzahl = /Bitte die (Anzahl|Stückzahl) angeben|je Bestellung/.test(erg.fehler);
-      var feldLaenge = !!erg.fehler && !feldAnzahl && !/nicht bestellbar/.test(erg.fehler);
+      var feldLaenge = !!erg.fehler && !feldAnzahl && !/nicht bestellbar|Kombination gibt es nicht/.test(erg.fehler);
       inLaenge.setAttribute('aria-invalid', feldLaenge ? 'true' : 'false');
       inAnzahl.setAttribute('aria-invalid', feldAnzahl ? 'true' : 'false');
       if (schraubenText) {
@@ -652,7 +656,7 @@
     // Sperrgut-Zuschlag inzwischen im Warenkorb steht.
     function hinzufuegen() {
       if (inFlight || !stand) return;
-      if (sperrgut && stand.erg.sperrgutCent && typeof fetch === 'function') {
+      if (sperrgut && stand.erg.sperrgut && typeof fetch === 'function') {
         inFlight = true;
         fetch('/cart.js', { headers: { Accept: 'application/json' } })
           .then(function (r) { return r.ok ? r.json() : null; })
@@ -715,6 +719,8 @@
       })
         .then(function (r) { if (!r.ok) return ablehnung(r); return r.json(); })
         .then(function (item) {
+          // Messung (snippets/tp-funnel-events.liquid): nur dieser Zugang, egal wie spaet.
+          document.dispatchEvent(new CustomEvent('tp:rechner-warenkorb', { detail: { rechner: 'laengen' } }));
           // Fenster erst mit fertigem Inhalt oeffnen, sonst steht dort kurz "leer".
           return (window.TPWarenkorbAbschnitte ? window.TPWarenkorbAbschnitte() : Promise.resolve(null)).then(function (sections) {
             return { item: item, sections: sections };
@@ -747,6 +753,16 @@
         });
     }
 
+    // Laeufer: "150.5" beim Verlassen auf ganze Zentimeter aufrunden und im Feld
+    // zeigen - wie der Massteppich-Konfigurator (massFeldAbschliessen). Profile
+    // bleiben bei der Meldung: ein Profil wird nicht laenger geschnitten als bestellt.
+    inLaenge.addEventListener('change', function () {
+      if (!laeufer) return;
+      var roh = String(inLaenge.value || '').trim().replace(',', '.');
+      if (!/^\d+\.\d+$/.test(roh)) return;
+      var ganz = Math.ceil(parseFloat(roh));
+      if (ganz > 0 && ganz <= 99999) inLaenge.value = String(ganz);
+    });
     [inLaenge, inAnzahl].forEach(function (i) { i.addEventListener('input', zeigen); });
     el.addEventListener('change', zeigen);
     cta.addEventListener('click', hinzufuegen);
@@ -770,6 +786,8 @@
     window.addEventListener('popstate', function () { gewaehlt = null; zeigen(); });
     // Zuschlag schon im Warenkorb? Beim Laden und nach jeder Warenkorbaenderung.
     document.addEventListener('cart:update', function () { setTimeout(warenkorbLesen, 300); });
+    // Zurueck-Taste: die Seite kommt fertig aus dem Speicher, der Warenkorb kann neuer sein.
+    window.addEventListener('pageshow', function (e) { if (e.persisted) warenkorbLesen(); });
     zeigen();
     warenkorbLesen();
   }

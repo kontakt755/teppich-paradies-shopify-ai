@@ -129,6 +129,8 @@ def skonto_stufen(text, rechnungsdatum):
         return stufen
     tage = re.findall(r"#SKONTO#TAGE=(\d{1,3})#PROZENT=(\d{1,2}(?:\.\d{1,2})?)#", text, re.I)
     tage += re.findall(r"(\d{1,3})\s+Tag(?:e|en)\s+(?:mit\s+|abz\w*\s+)?-?\s*(\d{1,2}(?:,\d{1,2})?)\s*%\s*Skonto", text, re.I)
+    # Auch umgekehrt wie im Erzeuger: „2% Skonto innerhalb 8 Tagen“ (niederlaendischer Lieferant, S03#1).
+    tage += [(n, satz) for satz, n in re.findall(r"(?<![0-9,])(\d{1,2}(?:,\d{1,2})?)\s*%\s*Skonto\s+innerhalb\s+(?:von\s+)?(\d{1,3})\s+Tag(?:e|en)", text, re.I)]
     for n, satz in tage:
         if float(satz.replace(",", ".")) > 0:
             stufen.append((date.fromordinal(start.toordinal() + int(n)).isoformat(), float(satz.replace(",", ".")), None))
@@ -151,7 +153,24 @@ def skonto_basis(xml_text, brutto_cent):
     return 0  # Basis ungeklaert: der Erzeuger zahlt dann voll, jeder Abzug ist ein Fehler
 
 
-def skonto_pruefen(text, rechnungsdatum, abzug, brutto_cent, heute, teilbasis_sperrt=True):
+TEILBASIS = r"ausgenommen|ausgeschlossen|exkl|skontof(?:ä|ae)hig|skontierf|nicht\s+skont|nicht\s+abzugsf|material|waren|nur\s+auf|teilbetrag|\(\s*(?:ohne|nicht|exkl)"
+
+
+def fracht_ausgenommen(text, bedingungen):
+    """Wie frachtAusgenommen im Erzeuger (Vorlage frachtImGesamt): Fracht darf nur als Position („Frachtkosten“ direkt
+    vor einer Zahl) und als „Versanddatum“ vorkommen; jede andere Erwaehnung sperrt, ebenso ein Ausschlusswort im
+    selben Satz wie Fracht, Versand oder Porto (bestaetigte Bedingungen der Vorlage vorher herausgenommen)."""
+    flach = re.sub(r"\s+", " ", text)
+    for m in re.finditer(r"[^\W\d_]*(?:fracht|versand|porto)[^\W\d_]*", flach, re.I):
+        if re.fullmatch(r"versanddatum", m.group(0), re.I) or (re.fullmatch(r"frachtkosten", m.group(0), re.I) and re.match(r" \d", flach[m.end():])):
+            continue
+        return True
+    rest = " ".join(flach.split(bedingungen)) if bedingungen else flach
+    return any(re.search(r"fracht|versand|porto", s, re.I) and re.search(r"ohne|kein|nicht|abzug|abz(?:ü|ue)g|netto|exkl|ausgen|zzgl|zuz(?:ü|ue)gl|voll|unverk(?:ü|ue)rzt|ungek(?:ü|ue)rzt", s, re.I)
+               for s in re.split(r"(?<=[.!?;])\s+", rest))
+
+
+def skonto_pruefen(text, rechnungsdatum, abzug, brutto_cent, heute, teilbasis_sperrt=True, vorlage=None):
     """@returns (None, frist) wenn der Abzug zu einer noch laufenden Stufe passt, sonst (Grund, None).
     Satz und Frist gehoeren zusammen: eine abgelaufene hoehere Stufe zaehlt nicht."""
     if brutto_cent <= 0:
@@ -159,7 +178,11 @@ def skonto_pruefen(text, rechnungsdatum, abzug, brutto_cent, heute, teilbasis_sp
     stufen = skonto_stufen(text, rechnungsdatum)
     # Nur fuer reine PDF-Rechnungen (wie der Erzeuger): bei XML rechnet der Erzeuger die Basis aus den Summen
     # (z. B. Skonto nur auf den Warenanteil ohne Fracht); dort zaehlt nur die Obergrenze Satz x Rechnungsbetrag.
-    if teilbasis_sperrt and re.search(r"ausgenommen|ausgeschlossen|exkl|skontof(?:ä|ae)hig|skontierf|nicht\s+skont|nicht\s+abzugsf|material|waren|fracht|versand|porto|nur\s+auf|teilbetrag|\(\s*(?:ohne|nicht|exkl)", text, re.I) and not any(b is not None for _, _, b in stufen):
+    # Vorlage frachtImGesamt (S03#1): Fracht als Rechnungsposition gehoert zur Basis, jede andere Erwaehnung sperrt weiter.
+    fracht_frei = teilbasis_sperrt and (vorlage or {}).get("frachtImGesamt") is True
+    bed = re.sub(r"\s+", " ", str((vorlage or {}).get("bedingungen") or "")).strip()
+    teilbasis = re.search(TEILBASIS if fracht_frei else TEILBASIS + r"|fracht|versand|porto", text, re.I) and not any(b is not None for _, _, b in stufen)
+    if teilbasis_sperrt and (teilbasis or (fracht_frei and fracht_ausgenommen(text, bed))):
         return "Skonto nur auf einen Teil des Betrags: selbst pruefen", None
     if not stufen:
         return "Skontobedingung auf der Rechnung nicht lesbar", None
@@ -197,6 +220,33 @@ def rechnungsdatum_aus_text(text, vor=None):
         return None
     d = {f"{j}-{MONATE.index(m.lower().replace('ä', 'ae')) + 1:02d}-{int(t):02d}"
          for t, m, j in re.findall(rf"(?:^|\n)[ \t]*{re.escape(vor)},?[ \t]+(\d{{1,2}})\.[ \t]*(Januar|Februar|März|Maerz|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)[ \t]+(\d{{4}})", text, re.I)}
+    if len(d) != 1:
+        return None
+    tag = d.pop()
+    try:
+        date.fromisoformat(tag)
+    except ValueError:
+        return None
+    return tag
+
+
+def zeilen_datum(text, vor):
+    """Wie zeilenDatum im Erzeuger (Vorlage datumZeile, S03#1): genau ein „<Beschriftung> : TT-MM-JJJJ“, sonst None.
+    Positivliste: jedes Wort mit datum/date ausser der Beschriftung, Faelligkeits-, Versand- und Lieferdatum sperrt.
+    Die Beschriftung steht genau einmal mit Doppelpunkt und nur dort vor einer Zahl; das Datum muss es geben."""
+    vor = str(vor or "").strip()
+    if not vor:
+        return None
+    ort = re.escape(vor)
+    t = str(text or "")
+    erlaubt = {vor.lower(), "fälligkeitsdatum", "faelligkeitsdatum", "versanddatum", "lieferdatum"}
+    if any(m.group(0).lower() not in erlaubt for m in re.finditer(r"[^\W\d_]*(?:datum|date)[^\W\d_]*", t, re.I)):
+        return None
+    if len(re.findall(rf"(?<![^\W_]){ort}[ \t]*:", t)) != 1:
+        return None
+    if len(re.findall(rf"(?<![^\W_]){ort}[ \t]*:?[ \t]*\d", t)) != 1:
+        return None
+    d = {f"{j}-{m}-{tg}" for tg, m, j in re.findall(rf"(?<![^\W_]){ort}[ \t]*:[ \t]*(\d{{2}})-(\d{{2}})-(\d{{4}})(?![0-9])", t)}
     if len(d) != 1:
         return None
     tag = d.pop()
@@ -256,8 +306,50 @@ def archiv_lesen(privat):
     return belege
 
 
-def datei_pruefen(name, xml, *, lieferanten, belege, buchungen, andere, heute=None):
-    """@returns (fehler, hinweise) als Listen von Saetzen."""
+def andere_iban(text):
+    """Nennt der Text ein Konto, das wir nicht bestaetigen koennen? Schon das Wort IBAN zaehlt (wie der Erzeuger)."""
+    if re.search(r"\bIBAN\b", text, re.I):
+        return True
+    # Ueberlappend: jeder Kontoanfang zaehlt, auch direkt hinter einer USt-ID (Codex-Review #3037).
+    for m in re.finditer(r"(?<![A-Z0-9])(?=([A-Z]{2}\d{2}(?:\s*[A-Z0-9]{2,4}){3,8}))", text.upper()):
+        k = nur_zeichen(m.group(1))
+        if any(iban_gueltig(k[:n]) for n in range(15, len(k) + 1)):
+            return True
+    return False
+
+
+def iso_tag(wert):
+    try:
+        return wert if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(wert or "")) and date.fromisoformat(wert) else None
+    except ValueError:
+        return None
+
+
+def lastschrift_ungeklaert(e, b, nummer, iban, belege, buchungen, lieferanten):
+    """Benutzer 22.12.2026: Rechnung mit Lastschrift-Vermerk ueberweisen, nur mit trotzLastschrift.auszugAb je Rechnung.
+    @returns None, wenn der Auszug bis dahin reicht und jede Buchung an den Lieferanten seit `seit` (sonst Rechnungsdatum)
+    genau den darin genannten anderen Rechnungen entspricht; sonst der Grund."""
+    tl = e.get("trotzLastschrift") if e else None
+    ab = iso_tag(tl.get("auszugAb")) if isinstance(tl, dict) else None
+    if not ab:
+        return ""
+    if not any(x["datum"] >= ab for x in buchungen):
+        return f", Kontoauszug reicht nicht bis {ab}"
+    seit = iso_tag(tl.get("seit")) or b["datum"] or ""
+    name = (lieferanten.get(b["schluessel"]) or {}).get("name")
+    for x in buchungen:
+        if x["betrag"] >= 0 or x["datum"] < seit or not (nur_zeichen(iban) in x["ibans"] or gleicher_name(x["name"], name)):
+            continue
+        genannt = {nur_zeichen(o["nummer"]): o["brutto"] for o in belege
+                   if o["schluessel"] == b["schluessel"] and o["nummer"] and nur_zeichen(o["nummer"]) != nur_zeichen(nummer) and nummer_im(x["text"], o["nummer"])}
+        if not genannt or any(v is None for v in genannt.values()) or sum(cent(v) for v in genannt.values()) != cent(-x["betrag"]):
+            return f", Abbuchung vom {x['datum']} nicht eindeutig: erst klären"
+    return None
+
+
+def datei_pruefen(name, xml, *, lieferanten, belege, buchungen, andere, heute=None, entschieden=None):
+    """@returns (fehler, hinweise) als Listen von Saetzen.
+    entschieden: zahlungen/entschieden.json (Inhaber 11.12.2026) ersetzt nur Skonto und eine im PDF fehlende IBAN."""
     fehler, hinweise = [], []
     heute = heute or date.today().isoformat()
     kopf, zahlungen = sepa_lesen(xml)
@@ -290,16 +382,40 @@ def datei_pruefen(name, xml, *, lieferanten, belege, buchungen, andere, heute=No
         b = treffer[0]
         if any(l.get("zahlart") == "lastschrift" for k, l in lieferanten.items() if k == b["schluessel"]):
             fehler.append(f"{wer}: Lieferant zieht per Lastschrift ein")
+        if any(l.get("zahlart") in ("karte", "paypal", "keine") for k, l in lieferanten.items() if k == b["schluessel"]):
+            fehler.append(f"{wer}: Lieferant wird anders bezahlt (Karte, PayPal oder keine Zahlung)")
         if b["art"] == "gutschrift":
             fehler.append(f"{wer}: Beleg ist eine Gutschrift")
         text = glaetten(b["text"]())
+        e = (entschieden or {}).get(b.get("datei"))
+        # Fehlt der Betrag im Archiv, liest der Erzeuger ihn aus der XML: hier ebenso, nur bei genau einem Gesamtbetrag.
+        if e and b["brutto"] is None and b.get("xml"):
+            gesamt_xml = {float(x) for x in re.findall(r"<(?:ram:)?GrandTotalAmount[^>]*>\s*([0-9]+(?:\.[0-9]{1,2})?)\s*<", text)}
+            if len(gesamt_xml) == 1:
+                b = {**b, "brutto": gesamt_xml.pop()}
+        # Reine PDF: genau ein beschrifteter Gesamtbetrag (wie der Erzeuger), auch aus der Texterkennung.
+        if e and b["brutto"] is None and not b.get("xml"):
+            if b.get("pfad"):
+                text += " " + ocr_text(b["pfad"])
+            gesamt_pdf = {x for x in re.findall(r"(?:Rechnungsbetrag|Gesamtbetrag|Zahlbetrag|zu zahlen|Endbetrag|Gesamtsumme)[ \t]*:?[ \t]*(?:EUR|€)?[ \t]*(\d{1,3}(?:\.\d{3})*,\d{2})", text, re.I)}
+            if len(gesamt_pdf) == 1:
+                b = {**b, "brutto": cent(gesamt_pdf.pop().replace(".", "").replace(",", ".")) / 100}
+        e = e if isinstance(e, dict) and b["brutto"] is not None and nur_zeichen(str(e.get("nummer") or "")) == nur_zeichen(nummer) \
+            and isinstance(e.get("brutto"), (int, float)) and cent(e["brutto"]) == cent(b["brutto"]) else None
         # Bankverbindung nur als Bild im PDF: lokale Texterkennung (macOS Vision) nachlegen.
         if (nur_zeichen(z["iban"]) not in nur_zeichen(text) or b["brutto"] is None) and b.get("pfad"):
             text += " " + ocr_text(b["pfad"])
         if re.search(r"lastschrift|eingezogen|abgebucht|abbuchen|bankeinzug|mandat|<(?:ram:)?TypeCode>\s*59\s*</", text, re.I):
-            fehler.append(f"{wer}: Rechnung nennt Lastschrift oder Einzug")
+            grund = lastschrift_ungeklaert(e, b, nummer, z["iban"], belege, buchungen, lieferanten)
+            if grund is None:
+                hinweise.append(f"{wer}: Lastschrift-Vermerk, laut Entscheidung überweisen (Kontoauszug zeigt keine Abbuchung)")
+            else:
+                fehler.append(f"{wer}: Rechnung nennt Lastschrift oder Einzug{grund}")
         if nur_zeichen(z["iban"]) not in nur_zeichen(text):
-            fehler.append(f"{wer}: IBAN steht nicht auf der Rechnung")
+            if e and not b.get("xml") and not andere_iban(text):
+                hinweise.append(f"{wer}: IBAN steht nicht auf der Rechnung, vom Inhaber entschieden (entschieden.json)")
+            else:
+                fehler.append(f"{wer}: IBAN steht nicht auf der Rechnung")
         vorlage = (lieferanten.get(b["schluessel"]) or {}).get("vorlage") or {}
         # Rechenprobe nur fuer Lieferanten mit bestaetigter Vorlage (wie der Erzeuger).
         brutto = b["brutto"] if b["brutto"] is not None else (brutto_aus_summen(text) if vorlage.get("rechenprobe") is True else None)
@@ -318,6 +434,13 @@ def datei_pruefen(name, xml, *, lieferanten, belege, buchungen, andere, heute=No
                 fehler.append(f"{wer}: zahlt mehr als den Rechnungswert ({b['brutto']:.2f})")
             elif abzug == 0 and re.search(r"skonto", re.sub(r"#SKONTO#TAGE=\d+#PROZENT=0+(?:[.,]0+)?#", "", text), re.I):
                 hinweise.append(f"{wer}: Rechnung nennt Skonto, die Datei zahlt den vollen Betrag")
+            elif abzug > 0 and e:
+                genannt = f"{abzug // 100},{abzug % 100:02d}"
+                zahl = e.get("zahlbetrag", e["brutto"])
+                if not isinstance(zahl, (int, float)) or cent(zahl) != z["cent"] or str(e.get("bis") or "") < heute or abzug > cent(b["brutto"]) * SKONTO_MAX or genannt not in z["zweck"]:
+                    fehler.append(f"{wer}: Abzug {genannt} EUR passt nicht zur Entscheidung in entschieden.json")
+                else:
+                    hinweise.append(f"{wer}: Skonto {genannt} EUR vom Inhaber entschieden, Frist {e['bis']} – bis dahin freigeben")
             elif abzug > 0:
                 genannt = f"{abzug // 100},{abzug % 100:02d}"
                 # Reine PDF ohne XML: Skonto nur mit Vorlage, deren Bedingungen wortgleich drinstehen; ausserhalb davon
@@ -330,7 +453,9 @@ def datei_pruefen(name, xml, *, lieferanten, belege, buchungen, andere, heute=No
                 elif not b.get("xml") and (len(gesamt) > 1 or (gesamt and cent(gesamt.pop().replace(".", "").replace(",", ".")) != cent(b["brutto"]))):
                     fehler.append(f"{wer}: widerspruechliche Gesamtbetraege auf der Rechnung")
                 # Skontofrist nur ab belegtem Rechnungsdatum (Archiv oder ausgeschrieben im Text), nie ab dem Maileingang.
-                grund, frist = skonto_pruefen(text, b.get("rechnungsdatum") or rechnungsdatum_aus_text(text, vorlage.get("datumVor")), abzug, skonto_basis(text, cent(b["brutto"])) if b.get("xml") else cent(b["brutto"]), heute, teilbasis_sperrt=not b.get("xml"))
+                # Reihenfolge wie im Erzeuger: beschriftet, hinter dem Ort (datumVor), zuletzt die Zeile der Vorlage (datumZeile).
+                rdatum = b.get("rechnungsdatum") or rechnungsdatum_aus_text(text, vorlage.get("datumVor")) or zeilen_datum(text, vorlage.get("datumZeile"))
+                grund, frist = skonto_pruefen(text, rdatum, abzug, skonto_basis(text, cent(b["brutto"])) if b.get("xml") else cent(b["brutto"]), heute, teilbasis_sperrt=not b.get("xml"), vorlage=vorlage)
                 if abzug > cent(b["brutto"]) * SKONTO_MAX or genannt not in z["zweck"] or grund:
                     fehler.append(f"{wer}: Abzug {genannt} EUR nicht als Skonto belegt (Rechnung {b['brutto']:.2f}){': ' + grund if grund else ''}")
                 else:
@@ -361,6 +486,7 @@ def main(argv):
     konfig = json.loads((ordner / "konfiguration.json").read_text("utf-8"))
     # Aktiv ist, was in vorgemerkt.json steht: eine verworfene Datei verliert dort ihre Eintraege.
     vorgemerkt = json.loads((ordner / "vorgemerkt.json").read_text("utf-8")) if (ordner / "vorgemerkt.json").exists() else []
+    entschieden = json.loads((ordner / "entschieden.json").read_text("utf-8")) if (ordner / "entschieden.json").exists() else {}
     aktive = {ordner / v["datei"] for v in vorgemerkt if v.get("datei") and (ordner / v["datei"]).exists()}
     dateien = [Path(a) for a in argv] or sorted(aktive)
     andere = {p.name: {(nur_zeichen(z["iban"]), nur_zeichen(re.sub(r"^RE-", "", z["ende"]))) for z in sepa_lesen(p.read_text("utf-8"))[1]} for p in aktive | set(dateien)}
@@ -372,7 +498,7 @@ def main(argv):
     for p in dateien:
         if p.suffix != ".xml":
             continue
-        fehler, hinweise = datei_pruefen(p.name, p.read_text("utf-8"), lieferanten=konfig.get("lieferanten", {}), belege=belege, buchungen=buchungen, andere=andere)
+        fehler, hinweise = datei_pruefen(p.name, p.read_text("utf-8"), lieferanten=konfig.get("lieferanten", {}), belege=belege, buchungen=buchungen, andere=andere, entschieden=entschieden)
         _, zahlungen = sepa_lesen(p.read_text("utf-8"))
         summe = sum(z["cent"] or 0 for z in zahlungen)
         print(f"\n{'NICHT HOCHLADEN' if fehler else 'FREI'}: {p.name} – {len(zahlungen)} Zahlung(en), {summe // 100},{summe % 100:02d} EUR")

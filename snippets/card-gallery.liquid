@@ -78,7 +78,9 @@
     # Eine Karte je Zeile mit Seitenrand (2 x 16 px): "100vw" holte fuer die
     # eager geladene erste Reihe 1440 px statt 1080 px (iPhone, 358-px-Karte,
     # /collections/teppiche, Rundgang 2026-10-26).
-    assign image_sizes = image_sizes | replace: ', 100vw', ', calc(100vw - 32px)'
+    # Seit 2026-12-11 steht das Bild am Handy 132 px breit links in der Karte
+    # (snippets/tp-kartenraster, --tp-karte-bild).
+    assign image_sizes = image_sizes | replace: ', 100vw', ', 132px'
   endif
 
   # Kartenbilder brauchen nie mehr als ~1.400 px. Die Horizon-Standardliste
@@ -202,6 +204,15 @@
       capture tp_kettelbild
         render 'tp-kettel-kartenbild', product: product, variant: tp_card_variant, aktuell: media_list_to_show.first
       endcapture
+      # Variante zur Kettelfarbe aus demselben Snippet wie Titel und
+      # Kartenflaeche (variante: true), damit alle drei dieselbe oeffnen.
+      assign tp_kettel_variante = ''
+      if tp_suchvariante == nil
+        capture tp_kettel_variante
+          render 'tp-kettel-kartenbild', product: product, variant: tp_card_variant, aktuell: media_list_to_show.first, variante: true
+        endcapture
+        assign tp_kettel_variante = tp_kettel_variante | strip
+      endif
       assign tp_kettelteile = tp_kettelbild | strip | split: '|'
       if tp_kettelteile.size == 2 and tp_suchvariante != nil
         assign tp_kettelteile = ''
@@ -211,22 +222,10 @@
         assign tp_kettel_bild = product.media[tp_kettel_pos]
         assign other_media = product.media | reject: 'src', tp_kettel_bild.src
         assign media_list_to_show = tp_kettel_bild | concat: other_media
-        if tp_kettelteile.size == 2
-          assign tp_kettelfarbe = tp_kettelteile | last
-          for tp_option in product.options_with_values
-            assign tp_optionsname = tp_option.name | downcase
-            if tp_optionsname == 'farbe' or tp_optionsname == 'color' or tp_optionsname == 'dekor'
-              assign tp_farbindex = tp_option.position | minus: 1
-              for tp_variant in product.variants
-                if tp_variant.options[tp_farbindex] == tp_kettelfarbe and tp_variant.available
-                  assign tp_card_variant = tp_variant
-                  break
-                endif
-              endfor
-              break
-            endif
-          endfor
-        endif
+      endif
+      if tp_kettel_variante != blank
+        assign tp_kettel_variante_pos = tp_kettel_variante | plus: 0
+        assign tp_card_variant = product.variants[tp_kettel_variante_pos]
       endif
 
       if product.media.size > 2 and generic_media_size > 0
@@ -325,6 +324,12 @@
           assign rendered_slide_count = rendered_slide_count | plus: 1
         endfor
       endcapture
+
+      # TP: Pfeile nur, wo es etwas zu blaettern gibt. Bei einem Bild sind sie
+      # per CSS ausgeblendet, kosteten auf der Kategorie aber 36 KB HTML.
+      if rendered_slide_count < 2
+        assign show_arrows = false
+      endif
 
       assign slideshow_attributes = 'data-generic-media-size="[generic_media_size]"' | replace: '[generic_media_size]', generic_media_size
       if settings.product_card_carousel == false

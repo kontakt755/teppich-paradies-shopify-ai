@@ -13,9 +13,16 @@
   tp_muster_im_warenkorb, tp_in_den_warenkorb_konfiguriert,
   tp_rabattcode_eingegeben, tp_newsletter_anmeldung_abgeschickt,
   tp_newsletter_anmeldung_erfolg, tp_ratgeber_cta_klick, tp_preisklasse_klick.
+  Musterweg (Dezember 2026): tp_muster_seite_geoeffnet, tp_muster_farbkarte_gewaehlt,
+  tp_muster_absenden_klick, tp_muster_absenden_scheitert - nur mit Analyse-Einwilligung,
+  Felder nur aus fester Liste; Beschreibung in docs/kundenbindung/funnel-events.md.
   tp_preisklasse_klick (w-609 Punkt 3, 09.12.2026): Tipp auf eine Kachel der
   Preisklassen (sections/tp-preisklassen.liquid) oder "Alle Preise zeigen";
   klasse = Name der Kachel bzw. "alle", abwahl = Kachel war schon gewaehlt.
+  tp_warenkorb_ansicht und tp_kasse_klick (Issue 2996, 13.12.2026): Warenkorb
+  angesehen bzw. "Zur Kasse" getippt, mit korb (Warenkorbtyp) und ort.
+  tp_mass_gueltig und tp_endpreis_sichtbar (Issue 2996): Kettelteppich und
+  Rollenware, nach eigener Mass-Eingabe; Regeln am Dateiende.
 
   Keine personenbezogenen Daten: keine Formularinhalte, keine E-Mail, keine
   Freitext-Eingabewerte, kein Rabattcode-Wert. Nur Seite, Produkt-Handle,
@@ -24,8 +31,9 @@
   Zwei Quellen werden bewusst NICHT veraendert, nur beobachtet:
   assets/tp-sample-checkout.js navigiert nach einem erfolgreichen
   Muster-Warenkorb-Add per window.location.href weg, ohne cart:update zu
-  feuern - siehe die Uebergabe per sessionStorage unten (Grenzen dazu in
-  docs/kundenbindung/funnel-events.md, Abschnitt Risiken).
+  feuern. Davor meldet es tp:muster-warenkorb - siehe die Uebergabe per
+  sessionStorage unten (Grenzen dazu in docs/kundenbindung/funnel-events.md,
+  Abschnitt Risiken).
 
   Anleitung fuer den Pixel und die Trichter-Definition:
   docs/kundenbindung/funnel-events.md
@@ -41,8 +49,27 @@
       for (var k in from) if (Object.prototype.hasOwnProperty.call(from, k)) to[k] = from[k];
       return to;
     }
+    // Eigene Testsitzungen (Issue 3009): ?tp_intern=1 merkt sich das Geraet, ?tp_intern=0 vergisst es.
+    // Jedes tp_-Ereignis traegt dann intern: '1' (in GA4 als Filter nutzbar). Kein Personenbezug.
+    var intern = false;
+    var tpIWert = null;
+    try {
+      var tpI = new URLSearchParams(window.location.search).get('tp_intern');
+      tpIWert = tpI;
+      if (tpI === '1') window.localStorage.setItem('tpIntern', '1');
+      if (tpI === '0') window.localStorage.removeItem('tpIntern');
+      intern = window.localStorage.getItem('tpIntern') === '1';
+    } catch (e) {}
+    // Das Custom Pixel (eigene Sandbox, kein Zugriff auf localStorage der Seite) erfaehrt die interne Sitzung
+    // nur ueber dieses Ereignis und merkt sie sich fuer die Kasse; wert '0' hebt es dort auf.
+    var internGemeldet = false;
     function publish(name, payload) {
+      if (!internGemeldet && (intern || tpIWert === '0')) {
+        internGemeldet = true;
+        publish('tp_intern_sitzung', { wert: intern ? '1' : '0' });
+      }
       var data = copy(payload, { page: page });
+      if (intern) data.intern = '1';
       try {
         if (window.Shopify && window.Shopify.analytics && typeof window.Shopify.analytics.publish === 'function') window.Shopify.analytics.publish(name, data);
       } catch (e) {}
@@ -75,24 +102,23 @@
         }
       } catch (e) {}
     }
-    // Je Rechner: i = Eingabefeld, r = Kaufknopf-Wurzel. tp-ek vor rollware, weil beide .tp-kaufweg tragen.
+    // Je Rechner: i = Eingabefeld.
     // Laengen-Zuschnitt zuerst: sein Feld traegt ebenfalls data-laenge.
     var RECH = [
-      { n: 'laengen', i: '[data-tp-lz] input', r: '[data-tp-lz]' },
-      { n: 'einfassung', i: '[data-breite], [data-laenge]', r: '[data-tp-ek]' },
-      { n: 'rollware', i: '[data-length-input], [data-wunsch-input]', r: '.tp-kaufweg' },
-      { n: 'paket', i: '[data-sqm-input]', r: '.tp-paket-auswahl' },
-      { n: 'wunschmass', i: '[data-input="width"], [data-input="length"]', r: '[data-min-width-cm]' },
-      { n: 'zubehoer', i: '.tp-zm__input', r: '' }
+      { n: 'laengen', i: '[data-tp-lz] input' },
+      { n: 'einfassung', i: '[data-breite], [data-laenge]' },
+      { n: 'rollware', i: '[data-length-input], [data-wunsch-input]' },
+      { n: 'paket', i: '[data-sqm-input]' },
+      { n: 'wunschmass', i: '[data-input="width"], [data-input="length"]' },
+      { n: 'zubehoer', i: '.tp-zm__input' }
     ];
-    function vonRechner(el, feld) {
+    function vonRechner(el) {
       if (!el || typeof el.closest !== 'function') return '';
       for (var i = 0; i < RECH.length; i++) {
-        if (RECH[i][feld] && el.closest(RECH[i][feld])) return RECH[i].n;
+        if (el.closest(RECH[i].i)) return RECH[i].n;
       }
       return '';
     }
-    var letzt = { rechner: '', ts: 0 }; // letzte Rechner-Interaktion, 3s-Fenster fuer cart:update
     var farben = Object.create(null); // gesendete Varianten-IDs, max. 1x je Seite
     function farbe(id) {
       var key = id ? String(id) : '';
@@ -105,9 +131,8 @@
     // tp_masse_eingegeben, plus Merkung fuer tp_farbe_gewaehlt bei Farbe/Dekor/Color im name/id/aria-label (deckt auch die Leisten-Farbwahl ab).
     document.addEventListener('change', function (event) {
       try {
-        var t = event.target, rechner = vonRechner(t, 'i');
+        var t = event.target, rechner = vonRechner(t);
         if (rechner) {
-          letzt = { rechner: rechner, ts: Date.now() };
           if (!masse[rechner] && Number(String(t.value).trim().replace(',', '.')) > 0) {
             masse[rechner] = true;
             publish('tp_masse_eingegeben', { product_handle: handle(), rechner: rechner });
@@ -132,7 +157,7 @@
         if (res && res.id) farbe(res.id);
       } catch (e) {}
     }, { passive: true });
-    // Klicks: tp_muster_cta_klick, tp_ratgeber_cta_klick, Merkung fuer die beiden Warenkorb-Ereignisse. Capture-Phase, siehe tp-lead-events.liquid.
+    // Klicks: tp_muster_cta_klick, tp_ratgeber_cta_klick. Capture-Phase, siehe tp-lead-events.liquid.
     document.addEventListener('click', function (event) {
       try {
         var t = event.target;
@@ -201,27 +226,84 @@
           bwRechnerGemeldet = true;
           publish('tp_bodenwissen_rechner', { rechner: 'teppichbodenbedarf' });
         }
-        var btn = t.closest('[data-add-to-cart]'), rechner = btn && vonRechner(btn, 'r');
-        if (rechner) letzt = { rechner: rechner, ts: Date.now() };
-        // tp-sample-checkout.js verlaesst die Seite ohne cart:update - Anzahl hier merken, naechste Seite liest (Risiken: docs/kundenbindung/funnel-events.md).
-        var knopf = t.closest('[data-sample-submit]');
-        if (knopf) {
-          var wurzel = knopf.closest('[data-tp-sample-checkout]') || document;
-          var anzahl = wurzel.querySelectorAll('[data-sample-color][data-selected="true"]').length;
-          if (analyseErlaubt()) window.sessionStorage.setItem('tpFunnelMusterPending', JSON.stringify({ anzahl: anzahl, ts: Date.now() }));
-        }
       } catch (e) {}
     }, { capture: true, passive: true });
-    // cart:update auf einer Produktseite, hoechstens 3s nach einer Rechner-Eingabe/einem Klick auf deren Kaufknopf.
-    document.addEventListener('cart:update', function () {
+    // tp-sample-checkout.js meldet den bestaetigten Zugang und verlaesst dann die Seite ohne cart:update -
+    // Anzahl synchron merken, die naechste Seite liest (Risiken: docs/kundenbindung/funnel-events.md).
+    // ok: 1 trennt das von alten Merkern, die schon beim Klick geschrieben wurden.
+    document.addEventListener('tp:muster-warenkorb', function (event) {
       try {
-        if (!/^\/products\//.test(window.location.pathname)) return;
-        if (!letzt.rechner || Date.now() - letzt.ts > 3000) return;
-        var rechner = letzt.rechner;
-        letzt = { rechner: '', ts: 0 };
-        publish('tp_in_den_warenkorb_konfiguriert', { product_handle: handle(), rechner: rechner });
+        if (!analyseErlaubt()) return;
+        window.sessionStorage.setItem('tpFunnelMusterPending', JSON.stringify({ ok: 1, anzahl: event.detail.anzahl, ts: Date.now() }));
+      } catch (e) {}
+    });
+    // tp_in_den_warenkorb_konfiguriert: Quelle ist der erfolgreiche Zugang selbst, kein Zeitfenster.
+    // Die Rechner mit eigenem /cart/add.js melden tp:rechner-warenkorb.
+    function konfiguriert(rechner) {
+      if (!/^\/products\//.test(window.location.pathname)) return;
+      publish('tp_in_den_warenkorb_konfiguriert', { product_handle: handle(), rechner: rechner });
+    }
+    document.addEventListener('tp:rechner-warenkorb', function (event) {
+      try { if (event.detail && event.detail.rechner) konfiguriert(event.detail.rechner); } catch (e) {}
+    }, { passive: true });
+    // Zubehoer-Mengenrechner kauft ueber das Theme-Formular: zaehlt nur, wenn dessen Zugang in derselben
+    // Section genau die eingetragene Variante und Menge traegt (blocks/tp-zubehoer-menge.liquid).
+    document.addEventListener('cart:update', function (event) {
+      try {
+        var form = event.target, detail = event.detail, data = detail && detail.data;
+        if (!data || data.didError || data.source !== 'product-form-component') return;
+        if (!form || String(form.tagName).toLowerCase() !== 'product-form-component') return;
+        var scope = form.closest('.shopify-section, main');
+        var zm = scope && scope.querySelector('tp-zubehoer-menge[data-tp-menge]');
+        if (!zm || String(detail.sourceId) !== zm.getAttribute('data-tp-variante')) return;
+        if (Number(data.itemCount) === Number(zm.getAttribute('data-tp-menge'))) konfiguriert('zubehoer');
       } catch (e) {}
     }, { passive: true });
+    // Warenkorb angesehen und Klick auf "Zur Kasse" (Issue 2996): Handy-Warenkoerbe erreichen die Kasse
+    // seltener. Mit korb (muster|mass|boden|teppich|zubehoer|misch) und ort (seite|drawer) zeigt GA4,
+    // bei welchem Inhalt und wo sie haengen bleiben, und ob ein Klick die Kasse nicht erreicht.
+    var korb = { typ: '', zeilen: 0 };
+    function korbArt(it) {
+      var t = String(it.product_type || '');
+      if (t === 'Musterservice' || /^TP-MUSTER-/.test(String(it.sku || ''))) return 'muster';
+      if (t === 'Service') return '';
+      if (/nach ma(ss|ß)/i.test(t)) return 'mass';
+      if (/^(teppich|wohnteppich|dekofell)$/i.test(t)) return 'teppich';
+      if (/teppichboden|vinyl|laminat|parkett|linoleum|kautschuk|kork|kunstrasen|sauberlauf|sonderposten/i.test(t)) return 'boden';
+      return 'zubehoer';
+    }
+    function korbLesen(fertig) {
+      try {
+        window.fetch('/cart.js', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (c) {
+          var arten = Object.create(null), n = 0, typ = '';
+          (c.items || []).forEach(function (it) { var a = korbArt(it); if (a && !arten[a]) { arten[a] = true; n++; typ = a; } });
+          korb = { typ: n > 1 ? 'misch' : typ, zeilen: (c.items || []).length };
+          fertig();
+        }).catch(function () {});
+      } catch (e) {}
+    }
+    function korbAnsicht(ort) {
+      korbLesen(function () {
+        if (korb.zeilen) publish('tp_warenkorb_ansicht', { korb: korb.typ, zeilen: korb.zeilen, ort: ort });
+      });
+    }
+    if (/^\/cart\/?$/.test(page)) korbAnsicht('seite');
+    // dialog:open blubbert nicht (assets/dialog.js) - in der Capture-Phase kommt es trotzdem an.
+    document.addEventListener('dialog:open', function (event) {
+      try {
+        var t = event.target;
+        if (t && t.tagName && t.tagName.toLowerCase() === 'cart-drawer-component') korbAnsicht('drawer');
+      } catch (e) {}
+    }, true);
+    document.addEventListener('click', function (event) {
+      try {
+        var t = event.target;
+        if (!t || typeof t.closest !== 'function') return;
+        var knopf = t.closest('button[name="checkout"], a[href^="/checkout"]');
+        if (!knopf) return;
+        publish('tp_kasse_klick', { korb: korb.typ, zeilen: korb.zeilen, ort: knopf.closest('cart-drawer-component') ? 'drawer' : 'seite' });
+      } catch (e) {}
+    }, { capture: true, passive: true });
     // Rabatt: nie den Code selbst uebertragen. Newsletter-Attribute aus dem Auftrag (Snippet dafuer baut eine andere Sitzung). Capture-Phase, siehe oben.
     var wartetRabatt = false;
     function rabatt(erfolg) {
@@ -251,16 +333,75 @@
         }
       } catch (e) {}
     }, { capture: true, passive: true });
-    // Auf der Musterseite die Einwilligungs-API vorab laden, damit sie beim Klick auf den Knopf da ist.
+    // Auf der Musterseite die Einwilligungs-API vorab laden, damit sie beim Erfolg des Zugangs da ist.
     if (document.querySelector('[data-sample-submit]')) mitEinwilligungsApi(function () {});
+    // Musterweg (Dezember 2026): vier Ereignisse zwischen Muster-Klick und tp_muster_im_warenkorb.
+    // tp_muster_seite_geoeffnet (herkunft, product_handle), tp_muster_farbkarte_gewaehlt (product_handle, position,
+    // anzahl_ausgewaehlt), tp_muster_absenden_klick (product_handle, anzahl_muster), tp_muster_absenden_scheitert
+    // (product_handle, grund, stelle, anzahl_muster). Strenger als die uebrigen Ereignisse: gesendet wird nur mit
+    // Analyse-Einwilligung. Es werden nur Felder einer festen Liste in festen Formen weitergegeben (Handle, kleine
+    // ganze Zahl, Aufzaehlung) - nie Freitext, nie Adresse oder Name. Ein Fehler hier darf den Musterweg nie stoeren.
+    function musterWert(art, v) {
+      if (art === 'h') return typeof v === 'string' && /^[a-z0-9-]{1,100}$/.test(v) ? v : null;
+      if (art === 'n') return typeof v === 'number' && v >= 0 && v <= 999 && v === Math.floor(v) ? v : null;
+      if (Array.isArray(art)) return art.indexOf(v) !== -1 ? v : null;
+      return null;
+    }
+    function musterMelden(name, felder, detail) {
+      try {
+        var payload = {};
+        for (var k in felder) {
+          if (!Object.prototype.hasOwnProperty.call(felder, k)) continue;
+          var w = musterWert(felder[k], detail && detail[k]);
+          if (w !== null) payload[k] = w;
+        }
+        mitEinwilligungsApi(function () {
+          try { if (analyseErlaubt()) publish(name, payload); } catch (e) {}
+        });
+      } catch (e) {}
+    }
+    var MUSTER = {
+      'tp:muster-farbkarte': ['tp_muster_farbkarte_gewaehlt', { product_handle: 'h', position: 'n', anzahl_ausgewaehlt: 'n' }],
+      'tp:muster-absenden': ['tp_muster_absenden_klick', { product_handle: 'h', anzahl_muster: 'n' }],
+      'tp:muster-scheitert': ['tp_muster_absenden_scheitert', { product_handle: 'h', grund: ['grenze', 'fehler', 'sonstiges'], stelle: ['karte', 'absenden'], anzahl_muster: 'n' }]
+    };
+    Object.keys(MUSTER).forEach(function (typ) {
+      document.addEventListener(typ, function (event) {
+        try { musterMelden(MUSTER[typ][0], MUSTER[typ][1], event && event.detail); } catch (e) {}
+      }, { passive: true });
+    });
+    // Herkunft grob aus dem Referrer: nur ein Wort, nie die Adresse.
+    function musterHerkunft() {
+      try {
+        var m = /^https?:\/\/([^\/?#]+)(\/[^?#]*)?/i.exec(String(document.referrer || ''));
+        if (!m) return 'direkt';
+        var loc = window.location;
+        var eigen = String(loc.host || String(loc.origin || '').replace(/^https?:\/\//, '')).toLowerCase();
+        if (!eigen || m[1].toLowerCase() !== eigen) return 'extern';
+        var p = (m[2] || '/').toLowerCase();
+        if (p === '/') return 'startseite';
+        if (/^\/products\//.test(p)) return 'produktseite';
+        if (/^\/collections\//.test(p)) return 'kategorie';
+        if (/^\/cart/.test(p)) return 'warenkorb';
+        if (/^\/pages\/muster/.test(p)) return 'muster';
+        return 'sonstige';
+      } catch (e) { return 'direkt'; }
+    }
+    try {
+      if (document.querySelector('[data-tp-sample-checkout]')) {
+        musterMelden('tp_muster_seite_geoeffnet',
+          { herkunft: ['direkt', 'extern', 'startseite', 'produktseite', 'kategorie', 'warenkorb', 'muster', 'sonstige'], product_handle: 'h' },
+          { herkunft: musterHerkunft(), product_handle: new URLSearchParams(window.location.search).get('produkt') });
+      }
+    } catch (e) {}
     // Einmalig beim Laden (Snippet nahe am Ende von layout/theme.liquid, DOM bereits geparst).
     try {
       var erfolgEl = document.querySelector('[data-tp-newsletter-erfolg]');
       var params = new URLSearchParams(window.location.search);
       if (erfolgEl || params.get('customer_posted') === 'true') publish('tp_newsletter_anmeldung_erfolg', {});
     } catch (e) {}
-    // Muster-Merker: tp-sample-checkout.js leitet nach Erfolg auf den Warenkorb. Nur dort zaehlt er -
-    // sonst wuerde ein Neuladen nach einem Fehlschlag als Erfolg gemeldet.
+    // Muster-Merker: tp-sample-checkout.js leitet nach Erfolg auf den Warenkorb. Nur dort zaehlt er,
+    // nur einmal (vor dem Melden entfernt) und nur mit ok: 1 (alte Klick-Merker zaehlen nicht).
     mitEinwilligungsApi(function () {
       try {
         if (!analyseErlaubt()) return;
@@ -269,12 +410,73 @@
         window.sessionStorage.removeItem('tpFunnelMusterPending');
         if (!/^\/cart(\/|$)/.test(window.location.pathname)) return;
         var daten = JSON.parse(roh);
-        if (daten && daten.ts && Date.now() - daten.ts <= 20000) {
+        if (daten && daten.ok === 1 && daten.ts && Date.now() - daten.ts <= 20000) {
           var payload = {};
           if (daten.anzahl > 0) payload.anzahl = daten.anzahl;
           publish('tp_muster_im_warenkorb', payload);
         }
       } catch (e) {}
     });
+    // Issue 2996: gueltiges Mass und sichtbarer Endpreis (Kettelteppich, Rollenware), unabhaengig von der Logik
+    // oben. Nur nach echter Eingabe am Mass (Vorbelegung zaehlt nicht), je Rechner einmal je Seite, ohne
+    // Masse und Betraege. Geprueft wird, sobald 800 ms Ruhe ist.
+    var MESSEN = [
+      { n: 'einfassung', r: '[data-tp-ek]', i: '[data-breite], [data-laenge]', k: '[data-groessen] button', p: '[data-summe]' },
+      { n: 'rollware', r: '.tp-kaufweg:not([data-tp-ek])', i: '[data-length-input], [data-wunsch-input], [data-tp-rm-rolle] input', k: '[data-tp-rm-rolle] button', p: '[data-total]' }
+    ];
+    var benutzt = Object.create(null), gemessen = Object.create(null), messTimer = 0;
+    // Mitte des Preises liegt im Fenster und nichts (Kopfzeile, Kaufleiste, Dialog) verdeckt sie.
+    function imBild(el) {
+      var b = el.getBoundingClientRect();
+      if (!b.width || !b.height || document.visibilityState === 'hidden') return false;
+      var oben = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      return !!oben && el.contains(oben);
+    }
+    function einmal(name, rechner) {
+      if (gemessen[name + rechner]) return;
+      gemessen[name + rechner] = true;
+      publish(name, { product_handle: handle(), rechner: rechner });
+    }
+    function messen() {
+      MESSEN.forEach(function (m) {
+        try {
+          var root = benutzt[m.n];
+          if (!root) return;
+          // Gueltig heisst: der Rechner selbst zeigt zu diesem Mass einen Preis.
+          var preis = root.querySelector(m.p);
+          if (!preis || preis.closest('[hidden]') || !/\d/.test(preis.textContent)) return;
+          if (m.n === 'einfassung' ? root.hasAttribute('data-tp-ek-vorbelegt')
+            : !(root.getAttribute('data-tp-breite') && root.getAttribute('data-tp-laenge'))) return;
+          einmal('tp_mass_gueltig', m.n);
+          if (imBild(preis)) einmal('tp_endpreis_sichtbar', m.n);
+        } catch (e) {}
+      });
+    }
+    function messenPlanen() {
+      if (!benutzt.einfassung && !benutzt.rollware) return;
+      window.clearTimeout(messTimer);
+      messTimer = window.setTimeout(messen, 800);
+    }
+    function massBenutzt(event, feld) {
+      try {
+        var t = event.target;
+        if (event.isTrusted && t && typeof t.closest === 'function') {
+          // Bei schnellem Kauf vor dem Oeffnen des Warenkorbs pruefen.
+          if (feld === 'k' && t.closest('[data-add-to-cart]')) messen();
+          MESSEN.forEach(function (m) {
+            var root = t.closest(m[feld]) && t.closest(m.r);
+            if (root) benutzt[m.n] = root;
+          });
+        }
+        messenPlanen();
+      } catch (e) {}
+    }
+    try {
+      document.addEventListener('input', function (e) { massBenutzt(e, 'i'); }, { capture: true, passive: true });
+      document.addEventListener('click', function (e) { massBenutzt(e, 'k'); }, { capture: true, passive: true });
+      ['scroll', 'resize'].forEach(function (typ) { window.addEventListener(typ, messenPlanen, { capture: true, passive: true }); });
+      document.addEventListener('variant:update', messenPlanen, { passive: true });
+      document.addEventListener('visibilitychange', messenPlanen, { passive: true });
+    } catch (e) {}
   })();
 </script>

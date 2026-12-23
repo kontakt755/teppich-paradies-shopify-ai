@@ -18,7 +18,7 @@
   <array>
     <string>/bin/bash</string>
     <string>-lc</string>
-    <string>cd "$HOME/tp-dashboard" &amp;&amp; exec npm run -s preisfilter:abgleich -- --schreiben --still</string>
+    <string>cd "$HOME/tp-dashboard" &amp;&amp; exec node operations/scripts/dienst-status.mjs dienst-preisfilter -- npm run -s preisfilter:abgleich -- --schreiben --still</string>
   </array>
 
   <!-- Jede Stunde; kein RunAtLoad: der Lauf schreibt in den Shop. Der Schalter still (oben in

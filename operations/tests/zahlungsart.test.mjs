@@ -59,7 +59,8 @@ test('Nicht eingetragener Absender (so fiel am 20.11.2026 eine Paketdienst-Rechn
   const fremd = text => ({ schluessel: 'paket.example', anbieter: 'Paketdienst Beispiel', datei: 'p.pdf', nummer: '3110000042', brutto: 45.43, datum: '2026-11-18', ...(text === undefined ? {} : { pdfText: () => text }) });
   const zeile = text => auswaehlen({ belege: [], fremde: [fremd(text)], konfig: { lieferanten: {} }, buchungen: [], heute: '2026-11-20' }).zeilen[0];
   assert.deepEqual([zeile('Zahlbar innerhalb von 10 Tagen').status, /verlangt Überweisung/.test(zeile('Zahlbar innerhalb von 10 Tagen').grund)], ['unklar', true]);
-  assert.deepEqual([zeile('Der Betrag wird von Ihrem Konto abgebucht.').status, /wird laut Rechnung eingezogen: nicht überweisen/.test(zeile('Der Betrag wird von Ihrem Konto abgebucht.').grund)], ['unklar', true]);
+  // Benutzer 11.12.2026: Lastschrift gehoert nicht in die Unklarliste, sie steht sichtbar unter „Lastschrift“.
+  assert.deepEqual([zeile('Der Betrag wird von Ihrem Konto abgebucht.').status, /laut Rechnung Lastschrift: nur Abbuchung prüfen/.test(zeile('Der Betrag wird von Ihrem Konto abgebucht.').grund)], ['lastschrift', true]);
   assert.match(zeile('Vielen Dank').grund, /Zahlungsart nicht lesbar/);
   assert.match(zeile(undefined).grund, /Zahlungsart nicht lesbar/);
 });

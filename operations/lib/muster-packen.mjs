@@ -8,8 +8,9 @@
  * nicht mehr als gepackt. In Shopify aendert sich nichts.
  *
  * Daneben (gleiche Datei): `haken` je Bestellposition (Muster ueberklebt, liegt im Umschlag),
- * `klaeren` je Umschlag (unvollstaendig: welche Positionen fehlen, kurze Notiz) und
- * `gedruckt` je Umschlag (Aufkleber und Adresse gedruckt: Umschlag vorbereitet, wartet auf Muster).
+ * `klaeren` je Umschlag (unvollstaendig: welche Positionen fehlen, kurze Notiz),
+ * `gedruckt` je Umschlag (Aufkleber und Adresse gedruckt: Umschlag vorbereitet, wartet auf Muster) und
+ * `gefragt` je Umschlag (15.12.2026: der Kunde wurde gefragt, ob er die Muster noch moechte - wer und wann).
  *
  * `versandProbleme` je Umschlag: "Gepackt" bzw. "Verschickt" hat den Versand nicht sauber eingetragen
  * (Shopify nicht erreicht, lokaler Schritt gescheitert). Bleibt stehen, bis jemand "Verstanden" drueckt
@@ -47,11 +48,11 @@ export function leseStand(datei) {
   }
   const objekt = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
   const alt = Object.entries(objekt(roh?.eingeworfen)).map(([pk, e]) => [pk, e?.problem ? e : { ...e, problem: ALT_NIE_GEBUCHT, problemAm: e?.zeit || null }]);
-  return { gepackt: objekt(roh?.eintraege), haken: objekt(roh?.haken), klaeren: objekt(roh?.klaeren), gedruckt: objekt(roh?.gedruckt),
+  return { gepackt: objekt(roh?.eintraege), haken: objekt(roh?.haken), klaeren: objekt(roh?.klaeren), gedruckt: objekt(roh?.gedruckt), gefragt: objekt(roh?.gefragt),
     versandProbleme: { ...Object.fromEntries(alt), ...objekt(roh?.versandProbleme) } };
 }
 
-const leer = () => ({ gepackt: {}, haken: {}, klaeren: {}, gedruckt: {}, versandProbleme: {} });
+const leer = () => ({ gepackt: {}, haken: {}, klaeren: {}, gedruckt: {}, gefragt: {}, versandProbleme: {} });
 export const ALT_NIE_GEBUCHT = 'Als eingeworfen vermerkt, aber nie eingetragen. Steht der Umschlag noch unter „Gepackt“, dort „Verschickt – Kunde informieren…“.';
 
 /** Nur die gepackten Umschlaege (fruehere Form der Datei). */
@@ -62,7 +63,7 @@ export function leseAlle(datei) {
 function schreibStand(datei, stand) {
   fs.mkdirSync(path.dirname(datei), { recursive: true });
   const tmp = `${datei}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify({ aktualisiertAm: new Date().toISOString(), eintraege: stand.gepackt, haken: stand.haken, klaeren: stand.klaeren, gedruckt: stand.gedruckt || {}, versandProbleme: stand.versandProbleme || {} }, null, 2));
+  fs.writeFileSync(tmp, JSON.stringify({ aktualisiertAm: new Date().toISOString(), eintraege: stand.gepackt, haken: stand.haken, klaeren: stand.klaeren, gedruckt: stand.gedruckt || {}, gefragt: stand.gefragt || {}, versandProbleme: stand.versandProbleme || {} }, null, 2));
   fs.renameSync(tmp, datei);
 }
 
@@ -90,6 +91,21 @@ export function setzeGedruckt(datei, packSchluessel, { gedruckt = true, von = nu
   else delete stand.gedruckt[key];
   schreibStand(datei, stand);
   return { packSchluessel: key, gedruckt: stand.gedruckt[key] || null };
+}
+
+/**
+ * "Kunde gefragt" je Umschlag setzen oder zuruecknehmen (15.12.2026): jemand hat dem Kunden geschrieben, ob er die
+ * Muster noch moechte. Ein neuer Vermerk ersetzt den alten (zweite Nachfrage = neues Datum). Aendert sich der
+ * Umschlag (Bestellung kommt dazu), gilt er nicht mehr - dann steht ohnehin ein anderer packSchluessel da.
+ */
+export function setzeGefragt(datei, packSchluessel, { gefragt = true, von = null, jetzt = new Date() } = {}) {
+  const key = String(packSchluessel || '').trim();
+  if (!key) throw new Error('Kein Kunde angegeben');
+  const stand = leseStand(datei);
+  if (gefragt) stand.gefragt[key] = { zeit: jetzt.toISOString(), von: von || null };
+  else delete stand.gefragt[key];
+  schreibStand(datei, stand);
+  return { packSchluessel: key, gefragt: stand.gefragt[key] || null };
 }
 
 /**

@@ -12,9 +12,79 @@
     "main": {
       "type": "tp-sample-checkout",
       "settings": {}
+    },
+    "muster_info": {
+      "type": "tp-muster-info",
+      "blocks": {
+        "kosten": {
+          "type": "frage",
+          "settings": {
+            "question": "Kosten Teppichboden-Muster etwas?",
+            "answer": "<p>Nein. Bei Teppich Paradies Oranienburg sind die Muster kostenlos, und wir verschicken sie innerhalb Deutschlands kostenlos.</p>"
+          }
+        },
+        "anzahl": {
+          "type": "frage",
+          "settings": {
+            "question": "Wie viele Muster kann ich bestellen?",
+            "answer": "<p>Bis zu zwei Muster je Bestellung. Ein drittes ist möglich, wenn es als „Muster auf Lager“ gekennzeichnet ist. Bei Vinyl sind es höchstens zwei Muster je Bestellung.</p>"
+          }
+        },
+        "dauer": {
+          "type": "frage",
+          "settings": {
+            "question": "Wie lange dauert es, bis die Muster verschickt werden?",
+            "answer": "<p>Farben mit dem Hinweis „Muster auf Lager“ sind sofort lieferbar, solange der Vorrat reicht. Die übrigen Muster gehen meist nach 3 bis 8 Werktagen in den Versand. Muster von Vorwerk und JAB Anstoetz kommen direkt vom Hersteller, meist nach 4 bis 10 Werktagen. Die Angabe steht bei der Auswahl an jeder Farbe.</p>"
+          }
+        },
+        "groesse": {
+          "type": "frage",
+          "settings": {
+            "question": "Wie groß sind die Muster?",
+            "answer": "<p>Muster, die wir selbst verschicken, sind etwa so groß wie ein A5-Blatt.</p>"
+          }
+        },
+        "holz": {
+          "type": "frage",
+          "settings": {
+            "question": "Gibt es Muster für Parkett, Laminat und Kork?",
+            "answer": "<p>Ja, nach kurzer Anfrage: Öffnen Sie den Boden und tippen Sie dort auf „Muster anfragen“, oder <a href=\"/pages/kontakt?thema=musteranfrage\">nennen Sie uns Boden und Dekor</a>.</p>"
+          }
+        },
+        "alle": {
+          "type": "frage",
+          "settings": {
+            "question": "Gibt es für jeden Boden ein Muster?",
+            "answer": "<p>Nein. Für Teppichfliesen, Vinyl von der Rolle und Linoleum gibt es keine Muster. Ob es für einen Boden ein Muster gibt, sehen Sie auf der Produktseite am Knopf „Kostenloses Muster anfragen“.</p>"
+          }
+        },
+        "laden": {
+          "type": "frage",
+          "settings": {
+            "question": "Kann ich die Böden auch im Laden ansehen?",
+            "answer": "<p>Ja. Im Fachgeschäft in der Saarlandstraße 73–81 in Oranienburg sehen Sie viele Qualitäten im Original und lassen sich beraten.</p>"
+          }
+        }
+      },
+      "block_order": [
+        "kosten",
+        "anzahl",
+        "dauer",
+        "groesse",
+        "holz",
+        "alle",
+        "laden"
+      ],
+      "settings": {
+        "heading": "Teppichboden-Muster kostenlos bestellen",
+        "kurzantwort": "<p>Bei Teppich Paradies Oranienburg bestellen Sie Muster von Teppichboden, Klickvinyl und Klebevinyl kostenlos – auch der Versand innerhalb Deutschlands kostet nichts. Sie wählen oben auf dieser Seite oder direkt am Produkt Ihre Farben aus und legen sie als Muster in den Warenkorb – bis zu zwei Muster je Bestellung.</p>",
+        "text": "<h3>So bestellen Sie Muster</h3><ol><li>Belag wählen: oben auf dieser Seite oder auf der Produktseite über „Kostenloses Muster anfragen“.</li><li>Farben auswählen und in den Warenkorb legen, bis zu zwei Muster je Bestellung. Die Farbnummer wird automatisch übernommen.</li><li>Bestellung mit Ihrer Lieferadresse abschließen. Muster und Versand innerhalb Deutschlands sind kostenlos.</li><li>Die Muster kommen von uns oder direkt vom Hersteller, eventuell in getrennten Umschlägen.</li></ol><h3>Wie viele Muster sind möglich?</h3><p>Bis zu zwei Muster je Bestellung. Ein drittes ist möglich, wenn es als „Muster auf Lager“ gekennzeichnet ist. Bei Vinyl sind es höchstens zwei Muster je Bestellung. Muster, die wir selbst verschicken, sind etwa A5 groß.</p><h3>Wann kommen die Muster?</h3><p>„Muster auf Lager“ sind sofort lieferbar, solange der Vorrat reicht. Die übrigen Muster gehen meist nach 3 bis 8 Werktagen in den Versand, Muster von Vorwerk und JAB Anstoetz direkt vom Hersteller meist nach 4 bis 10 Werktagen. Für Muster, die wir selbst verschicken, bekommen Sie eine Versandmail.</p><h3>Und danach?</h3><p>Legen Sie die Muster bei Tageslicht und bei Lampenlicht in den Raum. Passt die Farbe, bestellen Sie den <a href=\"/collections/teppichboden\">Teppichboden als Meterware</a> online oder bei uns im Laden in Oranienburg. Naturfasern finden Sie unter <a href=\"/collections/teppichboden-wolle\">Wollteppichboden</a>.</p>",
+        "faq_heading": "Häufige Fragen zu Mustern"
+      }
     }
   },
   "order": [
-    "main"
+    "main",
+    "muster_info"
   ]
 }

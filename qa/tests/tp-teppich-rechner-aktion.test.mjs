@@ -64,7 +64,7 @@ test('Mass-Liste: andere Einfassung (Kante im m2-Preis) - nur die Flaeche wird r
 });
 
 test('Mass-Liste: Art "fertig" - Pauschale nur mit Service-Rabatt rabattiert', () => {
-  const t = { art: 'fertig', max_l: 600, mindest: 0, kg_qm: 0, max_kg: 0, farben: [{ id: 7, p: 99, alt: 0, w: 200 }] };
+  const t = { art: 'fertig', pauschale_ja: true, max_l: 600, mindest: 0, kg_qm: 0, max_kg: 0, farben: [{ id: 7, p: 99, alt: 0, w: 200 }] };
   const je = Math.floor((99 * 191) / 1000);
   const mit = preisFuer(M, { ...t, aktion: WINTER }, null, 150, 200, PAUSCHALE);
   assert.equal(mit.summe, 300 * (99 - je) + PAUSCHALE - Math.floor((PAUSCHALE * 191) / 1000));
@@ -119,10 +119,14 @@ test('Mass-Liste: Teppich ausserhalb der Aktion - nur die Servicezeile ist reduz
   const inkl = preisFuer(M, { ...ornata, kante_inkl: true }, KETTEL, 185, 260, null, 191);
   assert.deepEqual({ ...inkl }, { summe: 481 * 128, alt: 0, variante: 24, mindest: false, passt: true });
   // Art "fertig": die Pauschale je Teppich.
-  const fertig = { art: 'fertig', max_l: 600, mindest: 0, kg_qm: 0, max_kg: 0, farben: [{ id: 7, p: 99, alt: 0, w: 200 }] };
+  const fertig = { art: 'fertig', pauschale_ja: true, max_l: 600, mindest: 0, kg_qm: 0, max_kg: 0, farben: [{ id: 7, p: 99, alt: 0, w: 200 }] };
   const f = preisFuer(M, fertig, null, 150, 200, PAUSCHALE, 191);
   assert.equal(f.summe, 300 * 99 + PAUSCHALE - 286);
   assert.equal(f.alt, 300 * 99 + PAUSCHALE);
+  // Vorlage einfassung (pauschale_ja: false): keine Pauschale, also auch kein Abzug darauf.
+  const premium = preisFuer(M, { ...fertig, pauschale_ja: false }, null, 150, 200, PAUSCHALE, 191);
+  assert.equal(premium.summe, 300 * 99);
+  assert.equal(premium.alt, 0);
 });
 
 test('Mass-Liste: Teppich in der Aktion - Servicezeilen werden nicht doppelt abgezogen', () => {
@@ -254,6 +258,28 @@ test('Daten: Rollenzuschnitt mit Preis wird gemeldet, eigener Streichpreis bleib
   assert.equal('service_promille' in json, false, 'Aktion ohne Servicezeilen: kein Service-Satz');
   assert.equal(c.farben[0].alt, 30);
   assert.equal(preisFuer(M, c, json.kettel, 185, 260, null, json.service_promille).summe, 481 * 21 + 890 * 19, 'kein Doppelrabatt');
+});
+
+// T04#0: Pauschale nur bei Art "fertig" ausserhalb der Vorlage einfassung (Issue 2929).
+test('Daten: pauschale_ja nur fuer fertig ohne Vorlage einfassung', async () => {
+  const mitArt = (id, art, suffix) => {
+    const p = produktDaten({ id });
+    p.metafields.service.einfassung = { value: art };
+    p.template_suffix = suffix;
+    return p;
+  };
+  const { json } = await daten([
+    mitArt(1, 'Fertig', 'wunschmass-fertig'),
+    mitArt(2, 'Fertig', 'einfassung'),
+    mitArt(3, 'Ketteln', 'einfassung'),
+    mitArt(4, 'Fertig', null),
+  ], []);
+  const [a, b, c, d] = json.teppiche.filter(Boolean);
+  assert.deepEqual([a, b, c, d].map((t) => t.pauschale_ja), [true, false, false, true]);
+  // Daten und Rechner zusammen: Premium-Teppich 200 x 300 cm ohne Pauschale, wie der Warenkorb.
+  const fertigB = { ...b, mindest: 0, farben: [{ id: 20, p: 129, alt: 0, w: 400 }] };
+  assert.equal(preisFuer(M, fertigB, json.kettel, 200, 300, json.pauschale).summe, 77400);
+  assert.equal(preisFuer(M, { ...fertigB, pauschale_ja: a.pauschale_ja }, json.kettel, 200, 300, json.pauschale).summe, 77400 + PAUSCHALE);
 });
 
 // Schnellauswahl (2026-12-06): Gruppe je Teppich fuer die Art.

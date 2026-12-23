@@ -19,10 +19,32 @@
 
 import { nachrichtenNurLesend } from './imap-lesen.mjs';
 
-/** So weit zurueck suchen - reicht auch nach einer laengeren Pause des Laufs. */
+/**
+ * Mindestens so weit zurueck suchen. Nach einer laengeren Pause des Laufs reicht das nicht:
+ * dann bestimmt die aelteste Sendung im Protokoll das Fenster (suchTage()).
+ */
 export const SUCH_TAGE = 60;
-export const SUCHE_ANTWORTEN = `(abmelden OR abmeldung) -from:me newer_than:${SUCH_TAGE}d`;
-export const SUCHE_UNZUSTELLBAR = `from:(mailer-daemon OR postmaster) newer_than:${SUCH_TAGE}d`;
+const sucheAntworten = tage => `(abmelden OR abmeldung) -from:me newer_than:${tage}d`;
+const sucheUnzustellbar = tage => `from:(mailer-daemon OR postmaster) newer_than:${tage}d`;
+export const SUCHE_ANTWORTEN = sucheAntworten(SUCH_TAGE);
+export const SUCHE_UNZUSTELLBAR = sucheUnzustellbar(SUCH_TAGE);
+const TAG_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Suchfenster in Tagen: nur Antworten auf protokollierte Sendungen zaehlen, also muss die Suche
+ * bis zur aeltesten von ihnen zurueckreichen - egal wie lange der Lauf geruht hat. Fehlversuche
+ * zaehlen nicht (wie versandIndex()). Das Protokoll ist begrenzt, das Fenster bleibt endlich.
+ */
+export function suchTage(sendungen = [], jetzt = new Date()) {
+  let aelteste = Infinity;
+  for (const s of sendungen) {
+    if (!s || s.status === 'fehler') continue;
+    const am = Date.parse(s.am);
+    if (Number.isFinite(am) && am < aelteste) aelteste = am;
+  }
+  if (!Number.isFinite(aelteste)) return SUCH_TAGE;
+  return Math.max(SUCH_TAGE, Math.ceil((jetzt.getTime() - aelteste) / TAG_MS) + 1);
+}
 /** Laenge des Auszugs fuer den Hinweis im Control Center. */
 const AUSZUG_ZEICHEN = 300;
 
@@ -362,10 +384,12 @@ export function kopfPasst(kopf, sendungen) {
  * @param {object} p
  * @param {object} p.zugang  aus lesePostfach()
  * @param {object[]} p.sendungen
+ * @param {Date} [p.jetzt]
+ * @param {number} [p.tage]  Suchfenster; ohne Angabe aus dem Protokoll (suchTage())
  * @param {Function} [p.lesen]  Tests: Attrappe statt IMAP
  */
-export async function postfachAbgleich({ zugang, sendungen = [], lesen = nachrichtenNurLesend } = {}) {
-  const { nachrichten, ohneOrdner = [] } = await lesen(zugang, [SUCHE_ANTWORTEN, SUCHE_UNZUSTELLBAR], { auswahl: kopf => kopfPasst(kopf, sendungen) });
+export async function postfachAbgleich({ zugang, sendungen = [], jetzt = new Date(), tage = suchTage(sendungen, jetzt), lesen = nachrichtenNurLesend } = {}) {
+  const { nachrichten, ohneOrdner = [] } = await lesen(zugang, [sucheAntworten(tage), sucheUnzustellbar(tage)], { auswahl: kopf => kopfPasst(kopf, sendungen) });
   const r = werteAus(nachrichten, sendungen, [zugang.absender, zugang.benutzer, zugang.kopie]);
   return { geprueft: true, gelesen: nachrichten.length, ohneOrdner, ...r };
 }

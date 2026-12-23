@@ -58,7 +58,8 @@
   .tp-gewaehrleistung__ausloeser {
     position: relative;
     cursor: pointer;
-    padding-block: 8px;
+    /* Tippflaeche mindestens 44 px hoch (vorher 38). */
+    padding-block: 11px;
     font-weight: 400;
     color: var(--tp-ink, currentColor);
     text-decoration: underline;
@@ -88,5 +89,11 @@
   .tp-gewaehrleistung__link {
     margin: 8px 0 0;
     font-size: var(--tp-fs-sm);
+  }
+
+  /* Schmale Fussspalte (1024 px): die Adresse darf umbrechen statt ueber den
+     Seitenrand zu ragen. */
+  .tp-gewaehrleistung__link a {
+    overflow-wrap: anywhere;
   }
 {% endstylesheet %}

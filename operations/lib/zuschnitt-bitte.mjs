@@ -27,6 +27,7 @@ import { lesePostfach, postfachPfad } from './nachfass-versand.mjs';
 import { sendeMail, adresse } from './smtp.mjs';
 import { legeAufgabeAn, leseAufgaben, ladenAufgabenPfad, AUFGABE_TEXT_MAX } from './laden.mjs';
 import { leseTelegram } from './sekretaer.mjs';
+import { istLadenZu } from './ladentage.mjs';
 
 export const ZUSCHNITT_SCHNITT_SKU = /-VOR-(?:ROLLE|KETTEL|RAUM|ZS-\d+)$/i;
 /** Bestelldaten (orders.json) duerfen hoechstens so alt sein, sonst wartet der Lauf - wie die Musterautomatik. */
@@ -69,11 +70,11 @@ function berlinTag(d) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 }
 
-/** Naechster Werktag nach dem Berliner Tag von `jetzt` (Mo-Fr, ohne Feiertage), "Dienstag, 08.12.2026". */
+/** Naechster Ladentag nach dem Berliner Tag von `jetzt` (Mo-Fr, ohne Feiertage und Schliesstage), "Dienstag, 08.12.2026". */
 export function fristText(jetzt = new Date()) {
   const [j, m, t] = berlinTag(jetzt).split('-').map(Number);
   const d = new Date(Date.UTC(j, m - 1, t, 12));
-  do { d.setUTCDate(d.getUTCDate() + 1); } while ([0, 6].includes(d.getUTCDay()));
+  do { d.setUTCDate(d.getUTCDate() + 1); } while (istLadenZu(d.toISOString().slice(0, 10)));
   const wochentag = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'][d.getUTCDay()];
   return `${wochentag}, ${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}.${d.getUTCFullYear()}`;
 }
@@ -119,7 +120,9 @@ export function zuschnittFaelle({ daten, statusAlle = null, jetzt = new Date() }
   const frisch = statusAlle?.positionen && typeof statusAlle.positionen === 'object' ? statusAlle.positionen : null;
   for (const z of zuschnittZeilen(daten)) {
     for (const p of z.auftrag?.positionen || []) {
-      if (!p?.lineItemId || p.istMuster || p.eigenleistung || (p.menge ?? 1) <= 0) continue;
+      // Bundle-Komponente "Zuschnitt von der Rolle" (masspruefung 'bestand'): nur Bestandsabgang, steckt schon im
+      // Teppich - wie im Einkauf nicht separat schneiden lassen.
+      if (!p?.lineItemId || p.istMuster || p.eigenleistung || (p.menge ?? 1) <= 0 || p.masspruefung?.status === 'bestand') continue;
       const sku = text(p.sku);
       const rest = ZUSCHNITT_SCHNITT_SKU.test(sku) || (p.restposten === true && !/^SP-/i.test(sku));
       if (!rest) continue;

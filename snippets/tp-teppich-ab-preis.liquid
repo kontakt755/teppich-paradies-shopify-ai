@@ -107,6 +107,16 @@
     endif
     # Ohne belegte Grenzen faellt der Konfigurator ganz aus - dann auch kein ab-Preis.
     # Breite aus derselben Quelle wie Karte und Konfigurator.
+    # Kleinste Seite wie im Konfigurator (min_seite_cm, Standard 50): liegt sie ueber dem
+    # Einstiegsmass, wird das Beispielmass auf sie angehoben (Mindestseite 100 cm:
+    # "z. B. 100 x 150 cm") - 80 x 150 waere dort nicht bestellbar (Codex-Review PR 2971).
+    assign tp_ab_min = product.metafields.service.min_seite_cm.value | default: 50 | times: 1 | at_least: 10
+    if tp_ab_min > tp_ab_breite_cm
+      assign tp_ab_breite_cm = tp_ab_min
+    endif
+    if tp_ab_min > tp_ab_laenge_cm
+      assign tp_ab_laenge_cm = tp_ab_min
+    endif
     capture tp_ab_max_b
       render 'tp-teppich-max-breite', product: product
     endcapture
@@ -261,19 +271,34 @@
   # Preis - dann steht er vorn, wie im Fachhandel ueblich (Inhaber 2026-10-12, Vorlage
   # Konkurrenzshop). Eigene Kettelung je lfm und Wunschmass mit Pauschale behalten den
   # ab-Preis, dort waere der m2-Preis nur ein Teil.
-  # Dasselbe auf Karten (ohne Variante): Karte und Produktseite zeigen denselben
-  # Preis je m2, "ab" nur, wenn die Farben unterschiedlich kosten. Karten mit
-  # Suchfarbe (karte: true) ebenso, dort gilt der Preis genau dieser Farbe - ohne "ab".
+  # Karten: siehe unten (seit 2026-12-11 einheitlich der Beispielpreis).
+  # Seit 2026-12-11 (Codex-Analyse 10.12., Auftrag Benutzer): Karten zeigen einheitlich
+  # den Beispielpreis 80 x 150 cm, auch bei Kante im m2-Preis - im Raster standen sonst
+  # "74 EUR/m2" (Kante inklusive) und "ab 120 EUR z. B. 80 x 150 cm" nebeneinander und wirkten
+  # vergleichbar. Der Preis je m2 vorn bleibt nur im Kopf der Produktseite; Raummass
+  # (Restrolle ohne Kettelung) bleibt ueberall beim Preis je m2. Faellt der ab-Preis
+  # weg (tp_ab_belegt false), zeigt die Karte wie bisher den Preis je m2.
   assign tp_ab_m2_kopf = false
+  assign tp_ab_m2_kante = false
+  if tp_ab_einheit_cent > 0 and product.metafields.custom.preis_pro_001_qm.value == true
+    if tp_ab_art == 'paspelband' or tp_ab_art == 'einfassband' or tp_ab_art == 'cover'
+      assign tp_ab_m2_kante = true
+    elsif tp_ab_art == 'ketteln' and tp_ab_kante_inkl
+      assign tp_ab_m2_kante = true
+    endif
+  endif
+  if kopf and tp_ab_m2_kante
+    assign tp_ab_m2_kopf = true
+  elsif tp_ab_m2_kante and tp_ab_belegt == false
+    # Karte ohne belegbares Beispielmass (z. B. Mindestseite ueber 80 cm): bisheriger
+    # Preis je m2 samt Aktionspreis statt des nackten Rueckfalls (Codex-Review PR 2971).
+    if variant == blank or karte
+      assign tp_ab_m2_kopf = true
+    endif
+  endif
   if kopf or variant == blank or karte
-    if tp_ab_einheit_cent > 0 and product.metafields.custom.preis_pro_001_qm.value == true
-      if tp_ab_art == 'paspelband' or tp_ab_art == 'einfassband' or tp_ab_art == 'cover'
-        assign tp_ab_m2_kopf = true
-      elsif tp_ab_art == 'ketteln' and tp_ab_kante_inkl
-        assign tp_ab_m2_kopf = true
-      elsif tp_ab_raummass
-        assign tp_ab_m2_kopf = true
-      endif
+    if tp_ab_einheit_cent > 0 and product.metafields.custom.preis_pro_001_qm.value == true and tp_ab_raummass
+      assign tp_ab_m2_kopf = true
     endif
   endif
 -%}
@@ -294,11 +319,30 @@
     {%- assign tp_ab_lieferzeit = tp_ab_lieferzeit | strip -%}
   {%- endif -%}
   {%- if product.available == false -%}{%- assign tp_ab_lieferzeit = '' -%}{%- endif -%}
+  {%- comment -%}
+    Eine Lieferangabe statt zwei: Mit JavaScript ersetzt assets/tp-lieferdatum.js
+    den Werktage-Text durch dasselbe Datum wie im Preiskasten (inkl. Weihnachtspause), ohne
+    Zusatz; Ohne JavaScript, bei Auslauf und bei Angaben ohne Werktage bleibt der Text stehen.
+  {%- endcomment -%}
+  {%- assign tp_ab_lz_klein = tp_ab_lieferzeit | downcase -%}
+  {%- assign tp_ab_lz_datum = false -%}
+  {%- if tp_ab_lz_klein contains 'werktag' -%}{%- assign tp_ab_lz_datum = true -%}{%- endif -%}
+  {%- if product.tags contains 'auslauf' -%}{%- assign tp_ab_lz_datum = false -%}{%- endif -%}
+  {%- comment -%}
+    Kopf der Vorlage einfassung: eine kurze Zeile. Zusaetze in Klammern oder nach dem
+    Komma ("(Zuschnitt und Kettelung), Lieferung vor Weihnachten ...") stehen
+    ungekuerzt im Preiskasten beim Kaufknopf.
+  {%- endcomment -%}
+  {%- if kopf and product.template_suffix == 'einfassung' and tp_ab_lz_datum == false -%}
+    {%- assign tp_ab_lieferzeit = tp_ab_lieferzeit | split: ' (' | first | split: ', ' | first | strip -%}
+  {%- endif -%}
+  {%- capture tp_ab_lz_pause -%}{%- render 'tp-lieferpause', product: product, ausgabe: 'attr' -%}{%- endcapture -%}
   {%- if kopf and tp_ab_lieferzeit != blank -%}
     <span class="tp-ab-preis__lieferzeit">
       <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true" focusable="false"><path d="M2 5h10v8H2zM12 8h3.2l2.3 2.6V13H12z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="5.5" cy="14.2" r="1.6" fill="currentColor"/><circle cx="14.5" cy="14.2" r="1.6" fill="currentColor"/></svg>
-      Lieferzeit {{ tp_ab_lieferzeit | escape }}
+      <span{% if tp_ab_lz_datum %} data-tp-lieferdatum data-zusatz="0" data-text="{{ tp_ab_lieferzeit | escape }}" data-annahmeschluss="{{ settings.tp_lieferdatum_annahmeschluss | strip | escape }}"{{ tp_ab_lz_pause }}{% endif %}>Lieferzeit {{ tp_ab_lieferzeit | escape }}</span>
     </span>
+    {%- if tp_ab_lz_datum -%}<script src="{{ 'tp-lieferdatum.js' | asset_url }}" type="module"></script>{%- endif -%}
   {%- endif -%}
 {%- endcapture -%}
 {%- if tp_ab_m2_kopf -%}
@@ -344,7 +388,7 @@
         <s class="tp-ab-preis__alt"><span class="visually-hidden">statt </span>{{ tp_ab_m2_alt_cent | money_without_currency | remove: ',00' }}&nbsp;€/m²</s>
       {%- endif -%}
     </span>
-    <span class="tp-ab-preis__grund"><span class="tp-ab-preis__inkl">{% if tp_ab_raummass %}inkl. Zuschnitt, ohne Kettelung{% else %}inkl. {{ tp_ab_kante_wort }} rundum{% endif %}</span>{% if kopf %} · Endpreis nach Ihrem Maß im Konfigurator{% endif %}</span>
+    <span class="tp-ab-preis__grund"><span class="tp-ab-preis__inkl">{% if tp_ab_raummass %}inkl. Zuschnitt, ohne Kettelung{% else %}inkl. {{ tp_ab_kante_wort }} rundum{% endif %}</span></span>
     {{- tp_ab_lieferzeit_zeile -}}
   </span>
 {%- elsif tp_ab_belegt and tp_ab_cent > 0 -%}
