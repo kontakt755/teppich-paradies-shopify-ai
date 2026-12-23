@@ -1554,6 +1554,40 @@ window.tpRwcInit = function (tpRcCfg) {
 
 
     applyServiceState();
+    merkeEingaben();
+  }
+
+  // Browser "Zurueck": Laenge, eigene Breite und Leistenmeter tragen
+  // autocomplete="off", der Browser stellt sie nicht wieder her - die
+  // Rollenbreite dagegen schon. Die Eingaben liegen deshalb am
+  // Verlaufseintrag selbst (history.state): Sie kommen nur auf genau dieser
+  // Seite zurueck, nie in einem frischen Aufruf.
+  var MERK_SCHLUESSEL = 'tpRollware-' + TP_RC_ID;
+  function merkeEingaben() {
+    try {
+      var hoehe = root.querySelector('[data-leiste-hoehe]');
+      var stand = {
+        art: artMode(),
+        rolle: selectedMeterWidth(),
+        // Mehrere Bahnen: Ohne die Aufteilung waere die Gesamtlaenge ein
+        // einziges Stueck, also ein anderer Auftrag. Dann bleibt sie leer.
+        laenge: bahnenAktiv() ? '' : lengthInput.value,
+        breite: wunschInput ? wunschInput.value : '',
+        hoehe: hoehe ? hoehe.value : ''
+      };
+      // Nur eigene Eingaben, der Vorschlag (Umfang) rechnet sich neu.
+      [['leiste', leisteMeterInput], ['holz', holzMeterInput]].forEach(function (f) {
+        if (f[1] && f[1].getAttribute('data-touched')) stand[f[0]] = f[1].value;
+      });
+      var alt = window.history.state;
+      if (alt && JSON.stringify(alt[MERK_SCHLUESSEL]) === JSON.stringify(stand)) return;
+      var neu = Object.assign({}, alt);
+      neu[MERK_SCHLUESSEL] = stand;
+      window.history.replaceState(neu, '');
+    } catch (e) { /* Verlauf gesperrt oder zu viele Aufrufe: dann ohne Merken */ }
+  }
+  function gemerkteEingaben() {
+    try { return (window.history.state || {})[MERK_SCHLUESSEL] || null; } catch (e) { return null; }
   }
 
   // Zuschnitt und Kettelung haengen an der gewaehlten Farbe, nicht am Produkt:
@@ -2040,5 +2074,33 @@ window.tpRwcInit = function (tpRcCfg) {
       if (chipByWidth[initialWidth]) chipByWidth[initialWidth].input.checked = true;
     }
   }
+  var gemerkt = gemerkteEingaben();
+  if (gemerkt) {
+    setArt(gemerkt.art === 'raum' ? 'raum' : 'meter');
+    if (chipByWidth[gemerkt.rolle]) chipByWidth[gemerkt.rolle].input.checked = true;
+    if (!lengthInput.value) lengthInput.value = gemerkt.laenge || '';
+    if (wunschInput && !wunschInput.value) wunschInput.value = gemerkt.breite || '';
+    [['leiste', leisteMeterInput], ['holz', holzMeterInput]].forEach(function (f) {
+      if (!f[1] || typeof gemerkt[f[0]] !== 'string') return;
+      f[1].value = gemerkt[f[0]];
+      f[1].setAttribute('data-touched', '1');
+    });
+  }
   calculate();
+  // Die Hoehen der Fussleiste legt erst calculate() an.
+  var hoeheFeld = gemerkt && gemerkt.hoehe ? root.querySelector('[data-leiste-hoehe]') : null;
+  if (hoeheFeld && hoeheFeld.value !== gemerkt.hoehe &&
+    Array.prototype.some.call(hoeheFeld.options, function (o) { return o.value === gemerkt.hoehe; })) {
+    hoeheFeld.value = gemerkt.hoehe;
+    calculate();
+  }
+
+  // Der Browser stellt Formularfelder nach dem ersten Rechnen wieder her, ohne
+  // dass der Rechner davon erfaehrt: 500 cm war gewaehlt, die Laengen-Knoepfe
+  // zeigten noch die Preise der 400er-Rolle. pageshow kommt danach, auch aus
+  // dem Zurueck-Speicher (bfcache). Laeuft gerade ein Warenkorb-Aufruf oder
+  // dessen Rueckmeldung, rechnet dieser am Ende selbst neu.
+  window.addEventListener('pageshow', function () {
+    if (!inFlight && !cta.tpGesperrt) calculate();
+  });
 };
