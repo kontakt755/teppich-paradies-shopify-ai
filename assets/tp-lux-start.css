@@ -87,8 +87,9 @@ html:not(#tp-lux) body .tp-hero .tp-hero__meta .tp-bewertungshinweis { margin: c
   html:not(#tp-lux) body .tp-hero .tp-hero__sub { margin-top: var(--tp-abstand-4); }
 }
 @media (max-width: 767px) {
-  html:not(#tp-lux) body .tp-hero .tp-hero__media { height: auto; aspect-ratio: 4 / 4.2; }
-  html:not(#tp-lux) body .tp-hero .tp-hero__copy { padding-top: var(--tp-abstand-6); }
+  /* Flaches Bild: Ueberschrift und Hauptknopf sollen in den ersten Bildschirm (Benutzer 23.12.) */
+  html:not(#tp-lux) body .tp-hero .tp-hero__media { height: auto; aspect-ratio: 16 / 9; }
+  html:not(#tp-lux) body .tp-hero .tp-hero__copy { padding-top: var(--tp-abstand-5); }
   html:not(#tp-lux) body .tp-hero .tp-hero__h1 { font-size: var(--tp-fs-2xl); line-height: 1.08; }
   html:not(#tp-lux) body .tp-hero .tp-hero__sub { margin: var(--tp-abstand-3) 0 var(--tp-abstand-5); }
   html:not(#tp-lux) body .tp-hero .tp-hero__ctas { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
