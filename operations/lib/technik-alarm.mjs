@@ -5,8 +5,10 @@
  *
  * Der Tagesbericht des Sekretaers zeigt Technik weiter nur um 8 Uhr (Inhaber 16.12.2026: Technik nie SOFORT an ihn).
  * Dieser Alarm ist der getrennte, schnellere Weg fuer den, der die Technik betreut. Empfaenger steht in
- * $TP_PRIVAT_DIR/sekretaer/technik-alarm.json, ein Wert genuegt:
- *   {"empfaenger": "mac"}                     Voreinstellung (Datei fehlt): Mac-Mitteilung fuer den Benutzer am Mac
+ * $TP_PRIVAT_DIR/sekretaer/technik-alarm.json, ein Wert genuegt. Fehlt die Datei oder ist sie kaputt, ist der Alarm
+ * AUS, und der Status des Sekretaers sagt es: Mac-Mitteilungen bei gestoerten Diensten hat der Inhaber am 03.12.2026
+ * abgeschaltet (w-506), wer den Alarm bekommt, entscheidet er.
+ *   {"empfaenger": "mac"}                     Mac-Mitteilung fuer den Benutzer am Mac
  *   {"empfaenger": "inhaber"}                 Telegram in den Chat des Inhabers (telegram.json)
  *   {"empfaenger": "telegram", "chatId": "…"} Telegram ueber denselben Bot in einen anderen Chat
  *   {"empfaenger": "aus"}                     kein Alarm (Tagesbericht und Control Center bleiben)
@@ -24,7 +26,7 @@ export const ALARM_NACH_STUNDEN = 3;
 /** Sendefenster (Stunde von einschliesslich, bis ausschliesslich) an Ladentagen; sonst wird gesammelt. */
 export const ALARM_FENSTER = Object.freeze({ von: 8, bis: 19 });
 export const EMPFAENGER = Object.freeze(['mac', 'inhaber', 'telegram', 'aus']);
-export const EMPFAENGER_STANDARD = 'mac';
+export const EMPFAENGER_STANDARD = 'aus';
 
 /**
  * Die wichtigen Dienste (Status-ids aus STATUS_DATEIEN). `arten`: nur diese Stoerungsarten sind technisch (null = alle);
@@ -34,6 +36,7 @@ export const WICHTIGE_DIENSTE = Object.freeze({
   'daten-gesundheit': { arten: null },
   'dienst-sicherung': { arten: null },
   'dienst-sicherung-ausser-haus': { arten: null },
+  'dienst-abwesenheit': { arten: null },
   lieferbelege: { arten: null },
   serviceanfragen: { arten: null },
   'postfach-entwuerfe': { arten: null },
@@ -47,11 +50,11 @@ export const WICHTIGE_DIENSTE = Object.freeze({
 export const alarmKonfigPfad = privat => path.join(privat, 'sekretaer', 'technik-alarm.json');
 export const alarmZustandPfad = privat => path.join(privat, 'sekretaer', 'technik-alarm-zustand.json');
 
-/** Fehlt die Datei: Voreinstellung. Kaputt oder unbekannter Wert: Voreinstellung mit Hinweis (nie still "aus"). */
+/** Fehlt die Datei: aus, `grund` sagt warum. Kaputt oder unbekannter Wert: aus mit `hinweis` (steht im Status, nie still). */
 export function leseAlarmKonfig(privat, { lies = fs.readFileSync } = {}) {
   let roh;
   try { roh = lies(alarmKonfigPfad(privat), 'utf8'); } catch (e) {
-    return { empfaenger: EMPFAENGER_STANDARD, ...(e?.code === 'ENOENT' ? {} : { hinweis: 'technik-alarm.json nicht lesbar' }) };
+    return { empfaenger: EMPFAENGER_STANDARD, ...(e?.code === 'ENOENT' ? { hinweis: null, grund: 'nicht eingestellt' } : { hinweis: 'technik-alarm.json nicht lesbar' }) };
   }
   let j;
   try { j = JSON.parse(roh); } catch { return { empfaenger: EMPFAENGER_STANDARD, hinweis: 'technik-alarm.json ist kein gültiges JSON' }; }
@@ -80,6 +83,20 @@ export function istTechnikStoerung(r) {
   return r.stumm === true;
 }
 
+/** Zusatz fuer den Status des Sekretaers: leer, solange der Alarm eingeschaltet ist. */
+export function alarmAusText(konfig) {
+  return konfig.empfaenger === 'aus' ? `Technik-Alarm aus (${konfig.hinweis || konfig.grund || 'so eingestellt'}).` : '';
+}
+
+/**
+ * Laeuft der Dienst nachweislich wieder? Nur dann gibt es eine Entwarnung: er steht in der Liste, ist weder gestoert
+ * noch stumm und hatte seit Beginn der Stoerung einen erfolgreichen Lauf. Eine geloeschte oder neu eingespielte Plist
+ * (neue mtime, "stumm" verschwindet) oder eine verlorene Statusdatei ist kein Beleg.
+ */
+function laeuftWieder(r, seit) {
+  return !!r && r.ok !== false && r.stumm !== true && !!gueltig(r.letzterErfolg) && Date.parse(r.letzterErfolg) > Date.parse(seit);
+}
+
 /** Darf jetzt gesendet werden? Ladentag (ladentage.mjs) und Stunde im Fenster. */
 export function imFenster(jetzt = new Date()) {
   const z = berlinZeit(jetzt);
@@ -97,6 +114,7 @@ const kurz = t => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
  *  - `seit`: Beginn der Stoerung (Status-`seit` bei ok:false, sonst der erste Lauf, der sie sah).
  *  - `faellig`: Zeitpunkt, an dem die Stoerung die Frist erreichte (auch nachts) - nur dann wird sie gemeldet.
  *  - `gemeldet`: Zeitpunkt der Meldung; je Stoerung genau einmal.
+ * Verschwindet eine faellige Stoerung ohne Beleg (laeuftWieder), bleibt sie still gemerkt: weder Alarm noch Entwarnung.
  * Endet eine faellige Stoerung, entsteht eine Entwarnung (auch wenn die Stoerung nachts noch nicht gemeldet war:
  * dann sagt der Morgen "war n Std. gestoert, laeuft wieder"). Endet eine nicht faellige, faellt sie still weg.
  * @returns {{ senden: boolean, zeilen: string[], zustand, nachSenden: object }} `nachSenden` = Zustand nach Erfolg.
@@ -106,7 +124,8 @@ export function technikAlarm({ dienste = [], zustand = {}, jetzt = new Date(), n
   const alt = zustand?.stoerungen && typeof zustand.stoerungen === 'object' ? zustand.stoerungen : {};
   const stoerungen = {};
   const entwarnungen = Array.isArray(zustand?.entwarnungen) ? zustand.entwarnungen.filter(e => e && !e.gemeldet) : [];
-  const aktuell = new Map((Array.isArray(dienste) ? dienste : []).filter(istTechnikStoerung).map(r => [r.id, r]));
+  const liste = new Map((Array.isArray(dienste) ? dienste : []).map(r => [r?.id, r]));
+  const aktuell = new Map([...liste].filter(([, r]) => istTechnikStoerung(r)));
 
   for (const [id, r] of aktuell) {
     const vorher = alt[id] || {};
@@ -121,11 +140,13 @@ export function technikAlarm({ dienste = [], zustand = {}, jetzt = new Date(), n
   }
   for (const [id, v] of Object.entries(alt)) {
     if (aktuell.has(id) || !gueltig(v?.faellig)) continue;
+    if (!laeuftWieder(liste.get(id), v.seit)) { stoerungen[id] = v; continue; }
     entwarnungen.push({ id, titel: kurz(v.titel || id), seit: v.seit, bis: jetztIso, gemeldet: null, warGemeldet: !!gueltig(v.gemeldet) });
   }
 
   const neuZustand = { stoerungen, entwarnungen };
-  const offen = Object.entries(stoerungen).filter(([, v]) => v.faellig && !v.gemeldet);
+  const istOffen = (id, v) => aktuell.has(id) && v.faellig && !v.gemeldet;
+  const offen = Object.entries(stoerungen).filter(([id, v]) => istOffen(id, v));
   if ((!offen.length && !entwarnungen.length) || !imFenster(jetzt)) return { senden: false, zeilen: [], zustand: neuZustand, nachSenden: neuZustand };
 
   const zeilen = [];
@@ -135,7 +156,7 @@ export function technikAlarm({ dienste = [], zustand = {}, jetzt = new Date(), n
     zeilen.push(`- wieder in Ordnung: ${e.titel}${dauer ? ` (war ${dauer} Std. gestört)` : ''}`);
   }
   const nachSenden = {
-    stoerungen: Object.fromEntries(Object.entries(stoerungen).map(([id, v]) => [id, v.faellig && !v.gemeldet ? { ...v, gemeldet: jetztIso } : v])),
+    stoerungen: Object.fromEntries(Object.entries(stoerungen).map(([id, v]) => [id, istOffen(id, v) ? { ...v, gemeldet: jetztIso } : v])),
     entwarnungen: [],
   };
   return { senden: true, zeilen, zustand: neuZustand, nachSenden };

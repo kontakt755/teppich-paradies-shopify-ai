@@ -21,7 +21,7 @@ import {
   sammle, sammleAbschnitte, meldeGezeigt, bewerte, entscheide, baueBericht, teile, leseZuletzt, schreibeZuletzt, leseDienstZustand,
   schreibeDienstZustand, leseTelegram, sendeTelegram, ohneToken, berichtPfad, sekretaerDir, schreibeDatei,
 } from '../lib/sekretaer.mjs';
-import { technikAlarm, alarmText, leseAlarmKonfig, leseAlarmZustand, alarmZustandPfad } from '../lib/technik-alarm.mjs';
+import { technikAlarm, alarmText, alarmAusText, leseAlarmKonfig, leseAlarmZustand, alarmZustandPfad } from '../lib/technik-alarm.mjs';
 
 /** Ersatzweg: Mac-Mitteilung (nur die Kopfzeile) und private Datei mit dem ganzen Bericht. */
 function ablegen({ privat, jetzt, text, melde }) {
@@ -41,7 +41,7 @@ function ablegen({ privat, jetzt, text, melde }) {
  */
 export async function technikAlarmLauf({ privat, jetzt, dienste, trocken, melde, holen, aus, fehler, telegramDateien = {} }) {
   const konfig = leseAlarmKonfig(privat);
-  if (konfig.hinweis) fehler(`Technik-Alarm: ${konfig.hinweis} – Voreinstellung (${konfig.empfaenger}) gilt.`);
+  if (konfig.hinweis) fehler(`Technik-Alarm: ${konfig.hinweis} – ${konfig.empfaenger === 'aus' ? 'bleibt aus' : `geht an ${konfig.empfaenger}`}.`);
   if (konfig.empfaenger === 'aus' || !Array.isArray(dienste)) return 'aus';
   const ergebnis = technikAlarm({ dienste, zustand: leseAlarmZustand(privat), jetzt });
   const speichere = z => schreibeDatei(alarmZustandPfad(privat), `${JSON.stringify(z, null, 2)}\n`);
@@ -52,8 +52,9 @@ export async function technikAlarmLauf({ privat, jetzt, dienste, trocken, melde,
   if (!ergebnis.senden) { speichere(ergebnis.zustand); return 'nichts'; }
   const text = alarmText(ergebnis.zeilen, jetzt);
   try {
-    if (konfig.empfaenger === 'mac') melde('Technik-Alarm', ergebnis.zeilen.map(z => z.replace(/^- /, '')).join('; '));
-    else {
+    if (konfig.empfaenger === 'mac') {
+      if (!melde('Technik-Alarm', ergebnis.zeilen.map(z => z.replace(/^- /, '')).join('; '))) throw new Error('Mac-Mitteilung nicht zugestellt');
+    } else {
       const tg = leseTelegram(privat, telegramDateien);
       if (!tg.ok) throw new Error(tg.grund);
       await sendeTelegram({ token: tg.token, chatId: konfig.empfaenger === 'telegram' ? konfig.chatId : tg.chatId, text }, { holen });
@@ -99,6 +100,9 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   try {
     await technikAlarmLauf({ privat, jetzt, dienste: sammlung.dienste?.daten, trocken, melde, holen: deps.holen || globalThis.fetch, aus, fehler, telegramDateien: deps.telegramDateien || {} });
   } catch (e) { fehler(`Technik-Alarm übersprungen – ${String(e?.message || e).slice(0, 120)}`); }
+  // Der Status sagt dazu, wenn der Technik-Alarm aus ist (z. B. noch nicht eingestellt).
+  const alarmAus = alarmAusText(leseAlarmKonfig(privat));
+  const status = neu => schreibStatus(privat, 'sekretaer', { ...neu, meldung: [neu.meldung, alarmAus].filter(Boolean).join(' ').slice(0, 300) }, jetzt);
   const entscheidung = entscheide({ jetzt, zuletzt, befunde, abschnitte, erzwingen });
   const telegram = leseTelegram(privat, deps.telegramDateien || {});
   const link = telegram.ok ? telegram.link : null;
@@ -112,7 +116,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   }
   if (!entscheidung.senden) {
     aus(`${jetzt.toISOString()} Sekretär: nichts gesendet (${entscheidung.grund}).`);
-    schreibStatus(privat, 'sekretaer', { ok: true, art: null, meldung: `Nichts gesendet (${entscheidung.grund}).` }, jetzt);
+    status({ ok: true, art: null, meldung: `Nichts gesendet (${entscheidung.grund}).` });
     return 0;
   }
 
@@ -121,7 +125,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     ablegen({ privat, jetzt, text, melde });
     speichern();
     aus(`${jetzt.toISOString()} Sekretär: ${telegram.grund}; Bericht als Mitteilung und Datei abgelegt.`);
-    schreibStatus(privat, 'sekretaer', { ok: true, art: null, meldung: 'Bericht abgelegt (Mitteilung und Datei).', hinweis: telegram.grund }, jetzt);
+    status({ ok: true, art: null, meldung: 'Bericht abgelegt (Mitteilung und Datei).', hinweis: telegram.grund });
     return 0;
   }
   try {
@@ -131,13 +135,13 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     const grund = ohneToken(e?.message, telegram.token);
     ablegen({ privat, jetzt, text, melde });
     fehler(`${jetzt.toISOString()} Sekretär: Senden fehlgeschlagen – ${grund}`);
-    schreibStatus(privat, 'sekretaer', { ok: false, art: 'senden', meldung: `Telegram-Versand fehlgeschlagen: ${grund}`.slice(0, 300), hinweis: null }, jetzt);
+    status({ ok: false, art: 'senden', meldung: `Telegram-Versand fehlgeschlagen: ${grund}`.slice(0, 300), hinweis: null });
     return 1;
   }
   speichern();
   try { await meldeGezeigt({ privat, jetzt, abschnitte, text }, deps.abschnitte || {}); } catch (e) { fehler(`Sekretär: Bestellvorschläge nicht als gezeigt markiert – ${String(e?.message || e).slice(0, 120)}`); }
   aus(`${jetzt.toISOString()} Sekretär: gesendet (${entscheidung.art}, ${befunde.length} Punkt(e)).`);
-  schreibStatus(privat, 'sekretaer', { ok: true, art: null, meldung: `Gesendet (${entscheidung.art}, ${befunde.length} Punkt(e)).`, hinweis: null }, jetzt);
+  status({ ok: true, art: null, meldung: `Gesendet (${entscheidung.art}, ${befunde.length} Punkt(e)).`, hinweis: null });
   return 0;
 }
 
