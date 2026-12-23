@@ -163,23 +163,39 @@ class TpSucheLeiste extends HTMLElement {
     if (!modal || typeof modal.showDialog !== 'function') return;
     event.preventDefault();
     const text = this.input.value;
+    // dialog.js oeffnet das Fenster erst im naechsten Bild. Bis dahin nimmt das
+    // sichtbare Kopffeld die Tasten an, sonst ging der erste Buchstabe verloren
+    // ("pvc" kam als "vc" an, Kundenreise 2026-12-23 B9). Der Fokus innerhalb
+    // der Beruehrung zeigt auf iOS auch die Bildschirmtastatur.
+    this.input.focus({ preventScroll: true });
     modal.showDialog();
     this.#geisterklickSchlucken();
-    // Fokus sofort setzen, noch innerhalb der Beruehrung: Nur dann zeigt iOS die
-    // Bildschirmtastatur. Das Fenster ist nach showDialog() schon im Dokument.
+    let uebertragen = false;
     const uebernehmen = () => {
       const ziel = modal.querySelector('input[type="search"]');
       if (!ziel) return false;
-      if (text && ziel.value !== text) {
-        ziel.value = text;
-        ziel.dispatchEvent(new Event('input', { bubbles: true }));
-      }
       if (document.activeElement !== ziel) ziel.focus();
-      return document.activeElement === ziel;
+      // Fenster noch zu: das Feld darin ist nicht fokussierbar, das Kopffeld
+      // behaelt Fokus und Tasten.
+      if (document.activeElement !== ziel) return false;
+      // Nur einmal uebertragen: spaeter Getipptes im Fenster bleibt stehen.
+      if (!uebertragen) {
+        uebertragen = true;
+        const neu = this.input.value;
+        if (neu && ziel.value !== neu) {
+          ziel.value = neu;
+          // predictive-search.js sucht nur bei Eingaben mit inputType.
+          ziel.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: neu }));
+        }
+        // Das Kopffeld zeigt wieder, was vor dem Antippen darin stand.
+        if (this.input.value !== text) this.input.value = text;
+      }
+      return true;
     };
-    // Nach zwei Bildern noch einmal pruefen: Das Fenster stellt das Feld mitunter
-    // erst dann bereit oder setzt den Fokus selbst anders (die Pruefung ist
-    // idempotent: Text und Fokus werden nur gesetzt, wenn sie fehlen).
+    // Gleich beim Oeffnen uebertragen (dialog:open kommt direkt nach showModal,
+    // ohne Luecke fuer einen Tastendruck); die Pruefung nach zwei Bildern bleibt
+    // als Rueckfall.
+    modal.addEventListener('dialog:open', uebernehmen, { once: true });
     uebernehmen();
     requestAnimationFrame(() => requestAnimationFrame(uebernehmen));
   };

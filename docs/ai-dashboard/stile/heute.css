@@ -304,3 +304,52 @@ a.heute-hg-knopf { display: inline-flex; align-items: center; text-decoration: n
 /* Rotdauer (09.12.2026): "seit N Tagen rot"; ab 5 Tagen als gefuellte Marke, damit Altes nicht zur Tapete wird. */
 .heute-rotdauer { margin-top: 2px; font-size: .78rem; font-weight: 650; color: var(--crit); }
 .heute-rotdauer.lang { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--crit); color: var(--surface); }
+
+/* "Seit gestern" mit Feierabend-Uebergabe (bausteine/uebergabe.mjs) - auf Heute und im Laden (#/laden).
+   Grosse Tippziele (mindestens 44 px), ganze Zeile klickbar; Uebergabe mit Akzentrand, Rot nur fuer neu Rotes. */
+.seit-gestern { margin: 0 0 18px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); min-width: 0; }
+.sg-kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.sg-kopf h2 { margin: 0; font-size: var(--tp-fs-lg); }
+.sg-kopf p { margin: 2px 0 0; }
+.sg-knopf { min-height: 44px; padding-inline: 16px; }
+.sg-liste { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.sg-zeile { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); min-width: 0; }
+.sg-zeile.warn { border-left: 4px solid var(--warn); }
+.sg-zeile.crit { border-left: 4px solid var(--crit); }
+.sg-link { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; color: inherit; text-decoration: none; }
+.sg-link:hover, .sg-link:focus-visible { background: var(--surface-2); }
+.sg-text { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.sg-titel { margin: 0; font-weight: 650; }
+.sg-pfeil { color: var(--text-2); font-size: var(--tp-fs-lg); }
+.sg-uebergabe { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 14px; padding: 10px 12px; border-left: 4px solid var(--accent); background: var(--accent-soft); }
+.sg-teil { margin-top: 6px; }
+.sg-teil p { margin: 0; }
+.sg-fuer-morgen { white-space: pre-wrap; }
+.sg-stand-auf > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--text-2); font-weight: 600; }
+.sg-stand { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 16px; margin: 6px 0 4px; }
+@media (max-width: 760px) { .sg-stand { grid-template-columns: minmax(0, 1fr); } }
+.sg-stand-teil { min-width: 0; overflow-wrap: anywhere; }
+.sg-stand-teil h4 { margin: 0 0 4px; font-size: var(--tp-fs-sm); }
+.sg-stand-teil ul { margin: 0; padding-left: 18px; font-size: var(--tp-fs-sm); }
+.sg-stand-teil p { margin: 0; font-size: var(--tp-fs-sm); }
+.sg-leer { margin: 12px 0 0; color: var(--text-2); }
+.sg-weitere { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; font-weight: 600; }
+.sg-form { display: grid; gap: 12px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); }
+.sg-form h3 { margin: 0; font-size: var(--tp-fs-lg); }
+.sg-namen { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
+.sg-namen legend { margin-bottom: 6px; font-weight: 600; }
+.sg-name { position: relative; }
+.sg-name input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.sg-name span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: 999px; font-weight: 600; }
+.sg-name input:checked + span { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.sg-name input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sg-feld { display: grid; gap: 4px; font-weight: 600; }
+.sg-feld textarea, .sg-feld input { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-weight: 400; box-sizing: border-box; }
+.sg-form-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Zeile "Kundenanliegen" (ansichten/heute/kundenanliegen.mjs): Zahlen als grosse Sprungflaechen. */
+.kundenanliegen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 18px; }
+.ka-titel { font-weight: 650; margin-right: 4px; }
+.ka-zahl { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 999px; font-weight: 650; text-decoration: none; border: 1px solid transparent; }
+.ka-zahl.warn { background: var(--warn-soft); color: var(--warn); }
+.ka-zahl.crit { background: var(--crit-soft); color: var(--crit); }
