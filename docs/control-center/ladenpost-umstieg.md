@@ -38,10 +38,15 @@ entscheidet.** Einweisung für die Mitarbeiter: `ladenpost-einweisung.md`.
       einmal an diesen Kunden geschrieben hat. Mehr erlaubt nur eine Entscheidung des Inhabers (q-chat-11).
 - [x] Rat nach unklarem Versand korrigiert (P2-1), Protokoll ohne Kundenadressen (P2-6), Rückruf-Tag bleibt nach einer
       Mail stehen (P2-5).
-- [ ] P2-2: Der Schutz vor Doppelantworten hängt am Namen „Ich bin“, nicht am Platz. Bis eine Platz-Kennung je Browser
-      kommt: Zettel am Bildschirm „Namen oben prüfen“.
-- [ ] P2-4: Antwortet jemand in Outlook oder Webmail auf eine andere Mail desselben Kunden, fragt die Ladenpost nicht nach.
-      Im Parallelbetrieb deshalb nur in der Ladenpost antworten.
+- [x] P2-2: Jeder Browser hat eine Platz-Kennung. Derselbe Name an einem anderen Platz fragt wie ein Kollege
+      („… an einem anderen Platz“, mit dem Rat, „Ich bin“ zu prüfen). Zwei Fenster am selben Platz fragen, wenn auf dieselbe
+      Mail gerade eine Antwort rausging.
+- [x] P2-4: Liegt im Ordner „Gesendet“ seit der letzten Kundenmail eine Mail an den Kunden, die nicht über die Ladenpost
+      ging (Outlook, Webmail, Handy), fragt die Ladenpost vor dem Senden und nennt Uhrzeit und Betreff. Bleibt trotzdem:
+      im Parallelbetrieb nur in der Ladenpost antworten.
+- [x] Spam-Ordner: die Startansicht nennt die Zahl ungelesener Mails im Spam und führt hin (nichts wird verschoben).
+- [x] Ältere Laden-Ansicht (`#/laden`): „Schon aus dem Hauptpostfach beantwortet“ nur noch für Kunden, an die der Laden
+      über die Ladenpost geschrieben hat (dieselbe Regel wie in der Ladenpost).
 
 **Technik am Laden-PC**
 - [x] Kein eigener Benutzer je Platz: Der Laden-PC bleibt beim Notzugang (Entscheidung des Inhabers 23.12.). Deshalb

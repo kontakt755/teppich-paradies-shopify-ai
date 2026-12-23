@@ -49,11 +49,11 @@ function ansicht({ speicher = WER() } = {}) {
     andereReiter() {}, briefBeginnen: (art, mail, o) => { u.beginnen.push({ art, ...o }); return null; }, briefEingabe: () => false, briefFuer: () => null,
     briefHinweis: () => '', briefKlick: () => false, beiBriefWeg: fn => { u.wegMelden = fn; }, offeneBriefe: () => u.briefe || [], briefMaske: () => '', briefOhneMail: () => '', letzteNeue: () => null, mailsGesehen() {}, netzText: e => e.message,
     document: { activeElement: null, hidden: false, title: '', querySelector: sel => u.felder?.[sel] ?? null, querySelectorAll: () => [], getElementById: () => null },
-    window: { confirm: () => true, getSelection: () => null, print() {} },
+    window: { confirm: frage => { (u.fragen ||= []).push(frage); return u.confirmJa ?? true; }, getSelection: () => null, print() {} },
     localStorage: speicherVon(speicher),
     CSS: { escape: s => s }, setInterval: () => 1, clearInterval() {}, setTimeout: fn => { (u.uhren ||= []).push(fn); return 1; }, queueMicrotask() {}, structuredClone, URLSearchParams,
   };
-  const api = vm.runInNewContext(`${POST}\n({ viewPost, postKlick, postEingabe, notizenVerwerfen, holeArbeit, holeKunde, auffrischen, werBinIch, zustand: () => post })`, ctx);
+  const api = vm.runInNewContext(`${POST}\n({ viewPost, postKlick, postEingabe, notizenVerwerfen, abmeldenErlaubt, holeArbeit, holeKunde, auffrischen, werBinIch, zustand: () => post })`, ctx);
   ctx.render = () => { u.html = api.viewPost(); };
   u.post = api.zustand();
   u.zeige = () => ctx.render();
@@ -671,4 +671,22 @@ test('LP-LUECKEN Vertraulichkeit P3-1: Rueckfragetext und bestaetigte Schluessel
   vm.runInNewContext(`${BRIEF}\n0`, ctx);
   assert.doesNotMatch(map.get('tp-post-brief:m2'), /kontakt/);
   assert.match(map.get('tp-post-brief:m2'), /"text":"x"/);
+});
+
+test('LP-LUECKEN Gesamtpruefung P3-2: Abmelden mit ungespeicherter Notiz fragt erst; ohne Notiz nicht', async () => {
+  const speicher = WER();
+  const a = ansicht({ speicher });
+  offenerKunde(a);
+  a.u.zeige();
+  assert.equal(a.abmeldenErlaubt(), true);
+  assert.equal(a.u.fragen, undefined, 'ohne Notiz keine Frage');
+  tippeNotiz(a, 'Kunde will Rueckruf nach 15 Uhr');
+  a.u.confirmJa = false;
+  assert.equal(a.abmeldenErlaubt(), false, 'Nein: nicht abmelden, die Notiz bleibt');
+  assert.match(a.u.fragen.at(-1), /^Eine ungespeicherte Notiz geht beim Abmelden verloren\. Trotzdem abmelden\?$/);
+  assert.ok([...speicher.keys()].some(k => k.startsWith('tp-post-notiz:')));
+  a.u.confirmJa = true;
+  assert.equal(a.abmeldenErlaubt(), true);
+  const ereignisse = fs.readFileSync(new URL('../ereignisse.mjs', import.meta.url), 'utf8');
+  assert.equal((ereignisse.match(/if \(!abmeldenErlaubt\(\)\) return; verwerfeProzessKontext\(\);/g) || []).length, 2, 'beide Abmeldeknoepfe fragen vorher');
 });

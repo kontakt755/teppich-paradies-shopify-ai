@@ -85,6 +85,11 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   let hauptStand = null;
   let entwurfLaeuft = false;
   const antwortLaeuft = new Map(); // Mail-ID -> Sendekennung, solange eine Antwort darauf rausgeht
+  // Mail-ID -> { nr, sendeId, wer, am } der zuletzt fertig gesendeten Antwort. `nr` zaehlt jeden Versand: eine Antwort, die
+  // fertig wurde, nachdem ein anderes Senden die Mail gelesen hatte, macht dessen "beantwortet: nein" ungueltig.
+  // Faengt dieselbe Person in zwei Reitern ab (gleicher Name, gleicher Platz; Gesamtpruefung P3-1, PRUEF-1).
+  const antwortFertig = new Map();
+  let versandNr = 0;
   const versandAn = new Map(); // Kundenadresse -> Map(Sendekennung -> wer), je laufender Mail, bis sie im Vorgang steht
   // Kundenadresse -> Map(Name und Platz -> { wer, platz, seit, bis }): wer gerade eine Mail an diesen Kunden schreibt. Nur
   // im Arbeitsspeicher, nie der Text: ein zweiter Platz soll nur sehen, DASS jemand schreibt (auch unter demselben Namen).
@@ -510,7 +515,10 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       const mails = [...gefunden, ...(index?.mails || []).filter(m => m.adresse === kundenMail && !gefunden.some(g => g.id === m.id))];
       const ausHaupt = antworten.map(x => ({ am: new Date(x.am).toISOString(), vonUns: true }));
       // Frischer als der Abgleich alle zehn Minuten: auch die Uebersicht soll es gleich wissen.
-      if (hauptStand) for (const x of ausHaupt) if (!hauptStand.liste.some(h => h.adresse === kundenMail && h.am === x.am)) hauptStand.liste.push({ adresse: kundenMail, ...x });
+      // Nur Zeitpunkte im Fenster der Uebersicht und nur fuer Kunden, die dort schon stehen: sonst entstand bis zum
+      // naechsten Abgleich eine Zeile "Warten auf Kunde" ohne Mail (Gesamtpruefung P3-3, PRUEF-4).
+      const inUebersicht = (index?.mails || []).some(x => x.adresse === kundenMail && imFenster(x));
+      if (hauptStand && inUebersicht) for (const x of ausHaupt.filter(imFenster)) if (!hauptStand.liste.some(h => h.adresse === kundenMail && h.am === x.am)) hauptStand.liste.push({ adresse: kundenMail, ...x });
       try { for (const u of unklareVersande()) if (u.adresse === kundenMail) hinweise.push(unklarText(u)); } catch { /* Vermerke nicht lesbar: der Versand fragt dann */ }
       // Mehrere Antwortadressen: rechts steht nur die Akte der ersten, "Antworten" fuellt aber alle ein. Wer die Mail
       // schreibt, bestimmt diese Kopfzeile; eine Antwort mit Angaben aus der Akte ginge sonst unbemerkt auch an Dritte.
@@ -677,6 +685,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (empfaenger.length + kopien.length > EMPFAENGER_MAX) throw new ApiError(400, `Bitte höchstens ${EMPFAENGER_MAX} Empfänger.`);
       const fuss = signatur();
       const anhaenge = dateienAus(dateien);
+      const vorLesen = versandNr;
       const m = art === 'neu' ? null : await hole(() => lib.mailLesen(z, { id }, { istEigen: istEigen(z) }));
       const mit = art === 'weiter' && Array.isArray(teile) ? teile : [];
       if (mit.length > WEITER_MAX) throw new ApiError(400, `Bitte höchstens ${WEITER_MAX} Anhänge mitschicken.`);
@@ -716,6 +725,10 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         // oder kontakt@ erklaert die Antwort nicht (Gegenpruefung P2-3).
         if (antwort && antwortLaeuft.has(id) && !fragen.some(f => f.schluessel.endsWith(`:${antwortLaeuft.get(id)}`))) fragen.push({ schluessel: `antwort:${id}:${antwortLaeuft.get(id)}`, text: 'Auf diese Mail geht gerade schon eine Antwort raus.' });
         if (antwort && m.beantwortet && !beantwortet && !fragen.some(f => f.mitMail)) fragen.push({ schluessel: `beantwortet:${id}`, text: 'Auf diese Mail hat inzwischen schon jemand geantwortet.' });
+        // Waehrend diese Mail gelesen wurde, ging auf sie eine andere Antwort raus (auch vom selben Namen und Platz, etwa
+        // aus einem zweiten Reiter): "beantwortet" war beim Lesen noch nicht gesetzt.
+        const fertig = antwort ? antwortFertig.get(id) : null;
+        if (fertig && fertig.nr > vorLesen && fertig.sendeId !== sendeId && !fragen.some(f => f.mitMail)) fragen.push({ schluessel: `fertig:${id}:${fertig.sendeId}`, text: `Auf diese Mail ist ${zeitText(fertig.am, now())} gerade eine Antwort rausgegangen (${fertig.wer === wer ? 'unter deinem Namen, vielleicht aus einem anderen Fenster' : fertig.wer}).`, mitMail: true });
         // Die Bestaetigung gilt nur fuer genau diese Empfaenger: kommt einer dazu oder faellt einer weg, fragt sie wieder.
         const anSchluessel = `an:${[...ziele].sort().join(',')}`;
         const neu = bestaetigtSet.has(anSchluessel) ? fragen.filter(f => !bestaetigtSet.has(f.schluessel)) : fragen;
@@ -729,10 +742,15 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
             try { merkeBegonnen(versandPfad(dir()), ziele, { wer, platz, sendeId, jetzt: now() }); } catch { throw new ApiError(503, 'Die Mail wurde nicht gesendet. Der Versandvermerk konnte nicht gespeichert werden. Bitte dem Inhaber Bescheid geben.'); }
           }
           try {
-            return await schreiben.sendeLadenmail(z, {
+            const raus = await schreiben.sendeLadenmail(z, {
               an: empfaenger, kopie: kopien, betreff: titel, text: rumpf, anhaenge,
               antwortAuf: antwort ? id : null, inReplyTo: antwort ? m.messageId : null, references: antwort && m.messageId ? [...m.referenzen, m.messageId].slice(-20) : [],
             });
+            if (antwort) {
+              antwortFertig.set(id, { nr: (versandNr += 1), sendeId, wer, am: now().toISOString() });
+              if (antwortFertig.size > GEMERKT_MAX) antwortFertig.delete(antwortFertig.keys().next().value);
+            }
+            return raus;
           } catch (e) {
             // Sicher nicht raus: Vermerk weg. Unklar (Verbindung riss nach der Uebergabe ab): Vermerk bleibt, bis jemand klaert,
             // und der Vorgang bekommt eine Spur, die auch spaeter im Verlauf steht.

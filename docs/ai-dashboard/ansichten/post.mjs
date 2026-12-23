@@ -77,6 +77,15 @@ function notizMerken(key, text) {
  * Beim Abmelden: angefangene Notizen und "Ich bin" auf diesem Rechner loeschen. Sonst handelte, wer sich danach am
  * gemeinsamen Rechner anmeldet, unter dem Namen des Vorgaengers (Ladentag-Simulation 23.12.).
  */
+/**
+ * Vor dem Abmelden: liegen getippte, ungespeicherte Notizen da, erst fragen (sie gehen sonst verloren, Gesamtpruefung P3-2).
+ * true = abmelden.
+ */
+export function abmeldenErlaubt() {
+  const n = [...notizen.values()].filter(x => String(x || '').trim()).length;
+  if (!n) return true;
+  return window.confirm(`${n === 1 ? 'Eine ungespeicherte Notiz geht' : `${n} ungespeicherte Notizen gehen`} beim Abmelden verloren. Trotzdem abmelden?`);
+}
 export function notizenVerwerfen() {
   try { localStorage.removeItem(WER_KEY); } catch { /* Speicher gesperrt */ }
   for (const key of [...notizen.keys()]) notizWeg(key);

@@ -223,3 +223,59 @@ test('Zwei Antwortadressen: rechts steht ein Hinweis, dass "Antworten" auch an d
   s.kundenmail('m2', '09:05:00');
   assert.equal((await s.post.kunde({ id: 'm2' })).hinweise.some(h => /Antwortadresse/.test(h)), false, 'eine Adresse: kein Hinweis');
 });
+
+// ---------- Gesamtpruefung 23.12. (PRUEF-LADENPOST): P3-1 zwei Reiter, P3-3 Geisterzeile ----------
+for (const [name, platz] of [['ohne Platz-Kennung', undefined], ['mit derselben Platz-Kennung (beide Reiter teilen den Browser-Speicher)', P1]]) {
+  test(`PRUEF-1 Dieselbe Person, zwei Reiter, dieselbe Mail, ${name}: Reiter 2 wird gefragt, nur eine Antwort geht raus`, async () => {
+    const s = pruefstand();
+    s.kundenmail('m1', '09:00:00');
+    const r1 = s.platz('Person A', { platz }); const r2 = s.platz('Person A', { platz });
+    await r1.oeffne('m1'); await r2.oeffne('m1');
+    let los; s.bremse = new Promise(r => { los = r; });
+    const zwei = fehlerVon(r2.antworte('antwort-r2-0000000001')); // Reiter 2 liest die Mail, der Server haengt beim Lesen
+    await ruhe();
+    assert.equal(await status(r1.antworte('antwort-r1-0000000001')), 'ok');
+    los();
+    const e = await zwei;
+    assert.equal(s.versand.length, 1, 'zweite Antwort nur nach Rueckfrage');
+    assert.equal(e?.status, 409);
+    assert.match(e.message, /Auf diese Mail ist um 11:00 Uhr gerade eine Antwort rausgegangen \(unter deinem Namen, vielleicht aus einem anderen Fenster\)\./);
+    assert.equal((await r2.antworte('antwort-r2-0000000002', { bestaetigt: e.extra.konflikt, beantwortet: true })).gesendet, true, 'bewusst bestaetigt geht sie raus');
+  });
+}
+
+test('PRUEF-1 Gegenproben: nacheinander fragt Reiter 2 wie bisher; dieselbe Person beantwortet zwei verschiedene Mails ohne Rueckfrage', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const r1 = s.platz('Person A', { platz: P1 }); const r2 = s.platz('Person A', { platz: P1 });
+  await r1.oeffne('m1'); await r2.oeffne('m1');
+  await r1.antworte('antwort-r1-0000000001');
+  assert.equal(await status(r2.antworte('antwort-r2-0000000001')), 409);
+  assert.equal(s.versand.length, 1);
+  const t2 = pruefstand();
+  t2.kundenmail('m1', '09:00:00', { betreff: 'Frage 1' }); t2.kundenmail('m2', '09:05:00', { betreff: 'Frage 2' });
+  const a = t2.platz('Person A', { platz: P1 });
+  await a.oeffne('m1'); assert.equal(await status(a.antworte('antwort-a-0000000001')), 'ok');
+  t2.stelle('10:01:00'); await a.oeffne('m2'); assert.equal(await status(a.antworte('antwort-a-0000000002')), 'ok');
+});
+
+test('PRUEF-4 Kundenspalte eines alten Kunden legt keine Zeile ohne Mail an; im Fenster wirkt die kontakt@-Antwort sofort', async () => {
+  const s = pruefstand({ haupt: [{ an: [KUNDE], am: Date.parse(um('09:30:00')), automatisch: false }] });
+  s.mails.set('m0', { id: 'm0', adresse: KUNDE, am: '2026-11-10T09:00:00.000Z', betreff: 'Alt', vonUns: false, ordner: 'INBOX', beantwortet: true, messageId: '<m0@example.com>' });
+  s.mails.set('a0', { id: 'a0', adresse: KUNDE, am: '2026-11-10T10:00:00.000Z', betreff: 'AW: Alt', vonUns: true, ordner: 'Gesendet', beantwortet: false, messageId: '<a0@example.invalid>' });
+  await s.post.vorgaenge(); await ruhe();
+  assert.equal((await s.post.vorgaenge()).vorgaenge.length, 0, 'vorher keine Zeile');
+  const k = await s.post.kunde({ id: 'a0' });
+  assert.equal(k.verlauf.filter(v => v.art === 'haupt').length, 1, 'die Kundenspalte zeigt die Antwort aus kontakt@ weiter');
+  assert.equal((await s.post.vorgaenge()).vorgaenge.find(v => v.adresse === KUNDE), undefined, 'keine Geisterzeile');
+  // Gegenprobe: Kunde im Fenster, kontakt@ antwortet: die Zeile kennt die Antwort sofort, nicht erst nach zehn Minuten.
+  const t2 = pruefstand({ haupt: [{ an: [KUNDE], am: Date.parse(um('09:30:00')), automatisch: false }] });
+  t2.unsere('a1', '08:00:00'); t2.kundenmail('m1', '09:00:00');
+  await t2.post.vorgaenge(); await ruhe();
+  t2.haupt = []; t2.stelle('09:00:30');
+  await t2.post.vorgaenge(); await ruhe();
+  t2.haupt = [{ an: [KUNDE], am: Date.parse(um('09:30:00')), automatisch: false }];
+  t2.stelle('09:31:00');
+  await t2.post.kunde({ id: 'm1' });
+  assert.equal((await t2.post.vorgaenge()).vorgaenge.find(v => v.adresse === KUNDE)?.stand.art, 'kunde');
+});
