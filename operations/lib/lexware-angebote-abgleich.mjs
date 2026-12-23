@@ -243,24 +243,53 @@ export async function angeboteAbgleichen(datei, { daten, kontakte = {}, jetzt = 
   for (const url of kalenderIcs) {
     try { termine.push(...leseIcs(await holeIcs(url))); kalenderOk = true; } catch (e) { melde('Kalender', e); }
   }
-  // Nur die Quellen ersetzen, die geantwortet haben: ein Postfachausfall loescht nicht den Stand von gestern.
-  const mail = mailOk && !fehler.some(f => /^(verkauf|kontakt)@/.test(f)) ? mailStand({ angebote, kontakte, eingang, ausgang }) : (alt.mail || {});
-  const kalender = kalenderOk && !fehler.some(f => f.startsWith('Kalender')) ? kalenderStand(angebote, termine) : (alt.kalender || {});
-  const stand = { version: 1, stand: jetzt.toISOString(), mail, kalender, fehler,
+  // Nur die Quellen ersetzen, die geantwortet haben: ein Postfachausfall loescht nicht den Stand von gestern; der
+  // Zeitpunkt (`mailAm`, `kalenderAm`) bleibt dann der alte, damit die Ansicht "Stand von ..." zeigen kann.
+  const mailFrisch = mailOk && !fehler.some(f => /^(verkauf|kontakt)@/.test(f));
+  const kalenderFrisch = kalenderOk && !fehler.some(f => f.startsWith('Kalender'));
+  const mail = mailFrisch ? mailStand({ angebote, kontakte, eingang, ausgang }) : (alt.mail || {});
+  // Sicht des Ladens (Mitarbeiter, Notzugang): Kundenmails nur aus verkauf@, aus kontakt@ nur unsere Antworten an
+  // Adressen mit Ladenpost-Beleg (siehe ladenSicht). `belegt` kommt vom Aufrufer aus ladenSchriebAn().
+  const laden = mailFrisch ? mailStand({ angebote, kontakte, ...ladenSicht({ eingang, ausgang, belegt: deps.belegt }) }) : (alt.laden || {});
+  const kalender = kalenderFrisch ? kalenderStand(angebote, termine) : (alt.kalender || {});
+  const stand = { version: 1, stand: jetzt.toISOString(),
+    mailAm: mailFrisch ? jetzt.toISOString() : (alt.mailAm || null), kalenderAm: kalenderFrisch ? jetzt.toISOString() : (alt.kalenderAm || null),
+    mail, laden, kalender, fehler,
     quellen: { verkauf: Boolean(ladenZugang), kontakt: Boolean(hauptZugang), kalender: kalenderIcs.length } };
   schreibeAngebote(datei, stand);
   return { angebote: angebote.length, wartetMail: Object.keys(mail).length, termine: Object.keys(kalender).length, fehler };
+}
+
+/**
+ * Was der Laden aus den Postfaechern erfahren darf (Inhaber: aus kontakt@ "ausschliesslich, dass und wann geantwortet
+ * wurde"; gleiche Schranke wie die Ladenpost):
+ *   - Kundenmails nur aus verkauf@ (dem Postfach des Ladens). Eingehende kontakt@-Mails zaehlen nie.
+ *   - Unsere Mails aus verkauf@ immer; aus kontakt@ nur, soweit sie an eine Adresse gingen, an die der Laden selbst
+ *     nachweislich geschrieben hat (`belegt` = ladenSchriebAn() aus operations/lib/ladenpost-vorgaenge.mjs). Andere
+ *     Empfaenger derselben Mail fallen weg.
+ * Ohne `belegt` (aeltere Ladenpost ohne diese Funktion) zaehlt aus kontakt@ gar nichts.
+ */
+export function ladenSicht({ eingang = [], ausgang = [], belegt = null } = {}) {
+  const ja = belegt instanceof Set ? belegt : new Set();
+  return {
+    eingang: eingang.filter(m => m.postfach === 'verkauf@'),
+    ausgang: ausgang.flatMap((m) => {
+      if (m.postfach === 'verkauf@') return [m];
+      const an = (m.an || []).map(a => String(a).toLowerCase()).filter(a => ja.has(a));
+      return an.length ? [{ ...m, an, betreff: '' }] : [];
+    }),
+  };
 }
 
 /** abgleich.json lesen; fehlend -> leer. Beschaedigt -> leer mit Hinweis (die Datei ist nur ein Zwischenstand). */
 export function leseAbgleich(datei) {
   let text;
   try { text = fs.readFileSync(datei, 'utf8'); } catch (e) {
-    if (e?.code === 'ENOENT') return { mail: {}, kalender: {}, stand: null, fehler: [] };
-    return { mail: {}, kalender: {}, stand: null, fehler: [`abgleich.json nicht lesbar (${e?.code || e?.message})`] };
+    if (e?.code === 'ENOENT') return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, kalenderAm: null, fehler: [] };
+    return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, kalenderAm: null, fehler: [`abgleich.json nicht lesbar (${e?.code || e?.message})`] };
   }
   try {
     const d = JSON.parse(text);
-    return { mail: d.mail || {}, kalender: d.kalender || {}, stand: d.stand || null, fehler: d.fehler || [] };
-  } catch { return { mail: {}, kalender: {}, stand: null, fehler: ['abgleich.json beschädigt – der nächste Abgleich schreibt sie neu'] }; }
+    return { mail: d.mail || {}, laden: d.laden || {}, kalender: d.kalender || {}, stand: d.stand || null, mailAm: d.mailAm || null, kalenderAm: d.kalenderAm || null, fehler: d.fehler || [] };
+  } catch { return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, kalenderAm: null, fehler: ['abgleich.json beschädigt – der nächste Abgleich schreibt sie neu'] }; }
 }

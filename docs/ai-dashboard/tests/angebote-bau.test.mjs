@@ -175,7 +175,7 @@ function ablage() {
   fs.rmSync(ordner, { recursive: true, force: true });
   fs.mkdirSync(ordner, { recursive: true });
   const angebote = [
-    { id: 'w1', nummer: 'AG960', datum: tageVor(40), kunde: 'Testkunde Wartet', kontaktId: 'kw', betrag: 1107, waehrung: 'EUR' },
+    { id: 'w1', nummer: 'AG960', datum: tageVor(40), kunde: 'Testkunde Wartet', kontaktId: 'kw', betrag: 1290, waehrung: 'EUR' },
     { id: 'w2', nummer: 'AG961', datum: tageVor(20), kunde: 'Testkunde Verkauf', kontaktId: 'kv', betrag: 2500, waehrung: 'EUR' },
     { id: 'v1', nummer: 'AG962', datum: tageVor(30), kunde: 'Testkunde Variante', kontaktId: 'kx', betrag: 4000, waehrung: 'EUR' },
     { id: 't1', nummer: 'AG963', datum: tageVor(12), kunde: 'Testkunde Termin', kontaktId: 'kt', betrag: 3300, waehrung: 'EUR' },
@@ -244,19 +244,23 @@ async function ruf(benutzer, method = 'GET', body = null) {
   return { code: res.code, text: String(res.body || '') };
 }
 
-test('Rollen und kontakt@: Mitarbeiter sehen "Kunde hat geschrieben" ohne Quelle kontakt@ und ohne Betreff, keine Quote; lesen 403', async () => {
+test('Rollen und kontakt@: Mitarbeiter und Notzugang erfahren nichts von eingehenden kontakt@-Mails, keine Quote; lesen 403', async () => {
   ablage();
   await createApi({ privatDirPath: PRIVAT_DIR, now: () => JETZT }).lexwareAngeboteAbgleich({ deps: deps() });
-  const m = await ruf({ name: 'Ben', kuerzel: 'ben', rolle: 'mitarbeiter' });
-  assert.equal(m.code, 200);
-  assert.doesNotMatch(m.text, /kontakt@|Vermieterin|vertraulich|Frage zu AG961/);
-  const md = JSON.parse(m.text);
-  const w = md.vorgaenge.find(v => v.nummer === 'AG960');
-  assert.equal(w.stufe, 'wartet_auf_uns');
-  assert.ok(w.kundeAm, 'dass und wann');
-  assert.equal(w.kundeQuelle, null);
-  assert.equal(md.vorgaenge.find(v => v.nummer === 'AG961').kundeQuelle, 'verkauf@', 'eigenes Postfach des Ladens darf genannt werden');
-  assert.equal(md.vorgaenge.find(v => v.nummer === 'AG961').betrag, 2500, 'Mitarbeiter sehen den genauen Betrag');
+  for (const benutzer of [{ name: 'Ben', kuerzel: 'ben', rolle: 'mitarbeiter' }, null]) {
+    const m = await ruf(benutzer);
+    assert.equal(m.code, 200);
+    assert.doesNotMatch(m.text, /kontakt@|Vermieterin|vertraulich|Frage zu AG961/);
+    const md = JSON.parse(m.text);
+    const w = md.vorgaenge.find(v => v.nummer === 'AG960');
+    // Der Kunde schrieb nur an kontakt@: fuer den Laden ist das unsichtbar (kein Zeitpunkt, keine andere Stufe).
+    assert.equal(w.stufe, 'faellig', benutzer?.rolle || 'Notzugang');
+    assert.equal(w.kundeAm, null);
+    assert.equal(w.kundeQuelle, null);
+    assert.equal(md.vorgaenge.find(v => v.nummer === 'AG961').kundeQuelle, 'verkauf@', 'eigenes Postfach des Ladens darf genannt werden');
+    assert.equal(md.vorgaenge.find(v => v.nummer === 'AG961').betrag, 2500, 'Mitarbeiter sehen den genauen Betrag');
+  }
+  const md = JSON.parse((await ruf({ name: 'Ben', kuerzel: 'ben', rolle: 'mitarbeiter' })).text);
   assert.equal(md.abschluss, null, 'Abschlussquote nur Inhaber');
   const mp = await ruf({ name: 'Ben', kuerzel: 'ben', rolle: 'mitarbeiter' }, 'POST', { id: 'w2', wiedervorlage: '2027-01-05', zustaendig: 'Ben', notiz: 'Muster am Freitag' });
   assert.equal(mp.code, 200);
@@ -267,6 +271,27 @@ test('Rollen und kontakt@: Mitarbeiter sehen "Kunde hat geschrieben" ohne Quelle
   assert.deepEqual(i.abschluss, { angenommen: 3, abgelehnt: 1, zeitraumTage: 365 });
   assert.equal(i.vorgaenge.find(v => v.nummer === 'AG960').kundeQuelle, 'kontakt@');
   assert.equal(i.vorgaenge.find(v => v.nummer === 'AG961').zustaendig, 'Ben');
+});
+
+test('kontakt@-Antworten zaehlen fuer den Laden nur an Adressen mit Ladenpost-Beleg; Fehlertext verraet kontakt@ nicht', async () => {
+  ablage();
+  const api = createApi({ privatDirPath: PRIVAT_DIR, now: () => JETZT });
+  // Kunde AG961 schrieb gestern an verkauf@, der Inhaber antwortete heute aus kontakt@.
+  const mitAntwort = extra => deps({ kontaktMailsFn: async () => ({ eingang: [], ausgang: [{ an: ['verkauf@kunde.example', 'kollege@firma.example'], betreff: 'Re: AG961', am: am(0.5), postfach: 'kontakt@' }] }), ...extra });
+  await api.lexwareAngeboteAbgleich({ deps: mitAntwort({ belegt: new Set() }) });
+  const stufe = b => api.lexwareAngebote(b).vorgaenge.find(v => v.nummer === 'AG961').stufe;
+  assert.equal(stufe({ name: 'Ben', rolle: 'mitarbeiter' }), 'wartet_auf_uns', 'ohne Beleg zaehlt die kontakt@-Antwort fuer den Laden nicht');
+  assert.equal(stufe({ name: 'Chef', rolle: 'inhaber' }), 'faellig', 'der Inhaber sieht seine Antwort');
+  await api.lexwareAngeboteAbgleich({ deps: mitAntwort({ belegt: new Set(['verkauf@kunde.example']) }) });
+  assert.equal(stufe({ name: 'Ben', rolle: 'mitarbeiter' }), 'faellig', 'mit Beleg: dass und wann geantwortet wurde');
+  // Nur kontakt@ faellt aus: der Laden sieht keinen Hinweis; faellt verkauf@ aus, einen allgemeinen Satz ohne Postfachnamen.
+  await api.lexwareAngeboteAbgleich({ deps: deps({ kontaktMailsFn: async () => { throw new Error('Zeitlimit'); } }) });
+  assert.deepEqual(api.lexwareAngebote({ name: 'Ben', rolle: 'mitarbeiter' }).abgleich.fehler, []);
+  assert.deepEqual(api.lexwareAngebote({ name: 'Chef', rolle: 'inhaber' }).abgleich.fehler, ['kontakt@: Zeitlimit']);
+  await api.lexwareAngeboteAbgleich({ deps: deps({ eingangLadenFn: async () => { throw new Error('Zeitlimit'); } }) });
+  const f = api.lexwareAngebote(null).abgleich.fehler;
+  assert.equal(f.length, 1);
+  assert.doesNotMatch(f[0], /@|Zeitlimit/);
 });
 
 // --- Postfach nur lesend ------------------------------------------------------------------

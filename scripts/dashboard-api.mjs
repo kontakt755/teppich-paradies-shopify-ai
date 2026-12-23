@@ -131,6 +131,8 @@ import { lexwareAngebotePfad, lexwareNachfassPfad, lexwareKontaktePfad, leseKont
 import { NACHFASS_STATUS, NACHFASS_LABEL, ABSAGE_GRUENDE, nachfassVorgaenge, erledigtGrund, vorgangSchluessel } from '../docs/ai-dashboard/lib/angebote-nachfassen.mjs';
 import { angeboteAbgleichPfad, angeboteAbgleichen, leseAbgleich as leseAngeboteAbgleich } from '../operations/lib/lexware-angebote-abgleich.mjs';
 import { einstellungenPfad as laufzettelEinstellungenPfad } from '../operations/lib/laufzettel.mjs';
+// Namensraum statt benanntem Import: ladenSchriebAn() kommt mit der Ladenpost-Ueberarbeitung; bis dahin fehlt sie.
+import * as ladenpostBeleg from '../operations/lib/ladenpost-vorgaenge.mjs';
 import { serviceLexwareAbgleichen, lexwarePruefenJeAnfrage, serviceAbgleichPfad } from '../operations/lib/service-lexware.mjs';
 import { serviceKontaktiertAbgleichen } from '../operations/lib/service-kontaktiert.mjs';
 import { rollenware, paketware, stueck as stueckware, formatDe, UNGEKLAERT as MENGE_UNGEKLAERT } from '../operations/lib/umrechnung.mjs';
@@ -6577,6 +6579,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         return { verfuegbar: false, quelle: file, hinweis: 'Die Lexware-Angebote wurden noch nicht abgerufen. Das macht die Claude-Routine „Lexware-Angebote“ werktags früh.' };
       }
       const inhaber = !benutzer || benutzer.rolle === 'inhaber';
+      // Voller Postfachstand (auch eingehende kontakt@-Mails) nur fuer den Inhaber mit eigenem Konto. Mitarbeiter und
+      // Notzugang (Laden-PC) bekommen die Sicht des Ladens: Kundenmails nur aus verkauf@, aus kontakt@ nur unsere
+      // Antworten an Adressen mit Ladenpost-Beleg (lexware-angebote-abgleich.mjs, ladenSicht). Dadurch gibt es in
+      // Quelle, Reihenfolge, Zaehler und Fehlertext nichts, woraus sich kontakt@ ablesen liesse.
+      const vollerStand = benutzer?.rolle === 'inhaber';
       const status = leseNachfass(lexwareNachfassPfad(dir));
       let kontakte = {};
       try { kontakte = leseKontakte(lexwareKontaktePfad(dir)); } catch { kontakte = {}; }
@@ -6587,13 +6594,13 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const k = (a.kontaktId && kontakte[a.kontaktId]) || {};
         const { verlauf, ...vermerkOhneVerlauf } = s;
         const vermerk = s.status || s.notiz || s.wiedervorlage || s.zustaendig ? vermerkOhneVerlauf : null;
-        const m = abgleich.mail[a.id] || {};
+        const m = (vollerStand ? abgleich.mail : abgleich.laden)[a.id] || {};
         return { ...a, alterTage: alterTage(a.datum, jetzt), status: s.status || 'offen', notiz: s.notiz || null, aktualisiertAm: s.aktualisiertAm || null, aktualisiertVon: s.aktualisiertVon || null,
           vermerk, telefon: k.telefone?.[0] || null, email: k.emails?.[0] || null,
           termin: abgleich.kalender[a.id] || null,
           kundeAm: m.kundeAm || null, wirAm: m.wirAm || null,
           // Woher die Kundenmail kam, sieht nur der Inhaber; fuer Mitarbeiter nur verkauf@ (ihr eigenes Postfach).
-          kundeQuelle: m.kundeAm && (inhaber || m.kundePostfach === 'verkauf@') ? (m.kundePostfach || null) : null };
+          kundeQuelle: m.kundeAm ? (m.kundePostfach || null) : null };
       });
       for (const z of zeilen) {
         const g = erledigtGrund(z, { angenommen: daten.angenommen || [], zeilen });
@@ -6613,7 +6620,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           grund: `${NACHFASS_LABEL[v.status] || v.status}${v.absagegrund ? `: ${ABSAGE_GRUENDE[v.absagegrund] || v.absagegrund}` : ''}${v.vermerkVon ? ` (${v.vermerkVon})` : ''}`, vorgang: true })),
       ];
       return { verfuegbar: true, stand: daten.stand || null, zeilen, vorgaenge: vorgaenge.filter(v => v.stufe !== 'abgeschlossen'), ausgeblendet,
-        abgleich: { stand: abgleich.stand, fehler: inhaber ? abgleich.fehler : (abgleich.fehler.length ? ['Der Postfach-Abgleich hatte zuletzt eine Störung.'] : []) },
+        abgleich: { stand: abgleich.stand, mailAm: abgleich.mailAm, kalenderAm: abgleich.kalenderAm,
+          // Fuer den Laden nur ein allgemeiner Satz und nur bei Stoerungen, die seine Sicht betreffen (verkauf@, Kalender).
+          fehler: vollerStand ? abgleich.fehler : (abgleich.fehler.some(f => !/^kontakt@/.test(f)) ? ['Der Abgleich mit Postfach und Kalender hatte zuletzt eine Störung.'] : []) },
         abschluss: inhaber ? (daten.abschluss || null) : null };
     },
 
@@ -6655,6 +6664,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const einst = readJsonIfExists(laufzettelEinstellungenPfad(dir)) || {};
       return angeboteAbgleichen(angeboteAbgleichPfad(dir), { daten, kontakte, jetzt: now(), deps: {
         hauptZugang: g.zugang || null, ladenZugang: l.zugang || null,
+        // Beleg der Ladenpost (gleiche Schranke wie dort); fehlt die Funktion noch, zaehlt aus kontakt@ fuer den Laden nichts.
+        belegt: typeof ladenpostBeleg.ladenSchriebAn === 'function' ? ladenpostBeleg.ladenSchriebAn(dir) : new Set(),
         kalenderIcs: Array.isArray(einst.kalenderIcs) ? einst.kalenderIcs : [],
         holeIcs: async (url) => { const r = await fetch(url, { signal: AbortSignal.timeout(20_000) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); },
         ...deps,
