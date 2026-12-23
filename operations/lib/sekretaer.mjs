@@ -121,6 +121,19 @@ export function bewerteBestellungen(export_, { jetzt = new Date(), seit, gemelde
   return { neu, einkaufOffen, ...(ergebnis.hinweis ? { einkaufHinweis: ergebnis.hinweis } : {}) };
 }
 
+/**
+ * Entprellung eines gestoerten Dienstes (ok:false), gemeinsam fuer Sekretaer und Stand-Datei: ein Fehllauf allein ist
+ * keine Stoerung; zwei Laeufe hintereinander (gezaehlt an der Status-`zeit`) oder mehr als DIENST_SOFORT_STUNDEN schon.
+ * `vorher` = gemerkter Eintrag {seit, laeufe, zeit}; nach einem Erfolg wird er nicht weitergefuehrt (Zaehler von vorn).
+ */
+export function entprelle(r, vorher, jetzt = new Date()) {
+  const neuerLauf = !vorher || !r.zeit || vorher.zeit !== r.zeit;
+  const laeufe = (Number(vorher?.laeufe) || 0) + (neuerLauf ? 1 : 0);
+  const seit = vorher?.seit && Number.isFinite(Date.parse(vorher.seit)) ? vorher.seit : jetzt.toISOString();
+  const std = (jetzt.getTime() - Date.parse(seit)) / 3_600_000;
+  return { eintrag: { seit, laeufe, zeit: r.zeit || null }, std, gestoert: std >= DIENST_SOFORT_STUNDEN || laeufe >= DIENST_ENTPRELLUNG_LAEUFE };
+}
+
 /** Befunde, bei denen der Inhaber nichts tun kann oder muss: nie eigener Anlass, nur eine Zeile im Tagesbericht. */
 const TECHNIK = /^(dienst|stumm|quelle|muster|codex):/;
 
@@ -157,15 +170,11 @@ export function bewerte(sammlung, { jetzt = new Date(), zuletzt = null, dienstZu
     if (DIENSTE_UEBERSPRINGEN.has(r.id)) continue;
     const art = /^[a-z0-9-]{1,30}$/.test(r.art || '') ? ` (${r.art})` : '';
     if (r.ok === false) {
-      // Entprellung: ein Fehllauf allein zaehlt nicht; zwei hintereinander oder mehr als 3 Std. schon.
-      const vorher = dienstZustand?.[r.id];
-      const neuerLauf = !vorher || !r.zeit || vorher.zeit !== r.zeit;
-      const laeufe = (Number(vorher?.laeufe) || 0) + (neuerLauf ? 1 : 0);
-      const seit = vorher?.seit && Number.isFinite(Date.parse(vorher.seit)) ? vorher.seit : jetzt.toISOString();
-      neuerDienstZustand[r.id] = { seit, laeufe, zeit: r.zeit || null };
-      const std = (jetzt.getTime() - Date.parse(seit)) / 3_600_000;
+      const { eintrag, std, gestoert } = entprelle(r, dienstZustand?.[r.id], jetzt);
+      neuerDienstZustand[r.id] = eintrag;
+      if (!gestoert) continue;
       if (std >= DIENST_SOFORT_STUNDEN) add(`dienst:${r.id}:lange`, `Dienst seit ${Math.floor(std)} Std. gestört: ${r.titel}${art}`);
-      else if (laeufe >= DIENST_ENTPRELLUNG_LAEUFE) add(`dienst:${r.id}`, `Dienst gestört: ${r.titel}${art}`);
+      else add(`dienst:${r.id}`, `Dienst gestört: ${r.titel}${art}`);
     } else if (r.stumm) {
       const std = r.stummSeit ? Math.max(1, Math.round((jetzt.getTime() - Date.parse(r.stummSeit)) / 3_600_000)) : null;
       add(`stumm:${r.id}`, `Dienst stumm: ${r.titel}${std ? ` (seit ${std} Std.)` : ''}`);
