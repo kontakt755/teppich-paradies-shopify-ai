@@ -39,15 +39,6 @@ export function telefonSchluessel(t) {
   return d.length >= 6 ? d : null;
 }
 
-/** Betrag als Groessenordnung statt Euro genau - reicht zum Entscheiden, wer zuerst angerufen wird. */
-export function groessenordnung(betrag) {
-  const b = Number(betrag) || 0;
-  if (b < 1000) return 'unter 1.000 €';
-  if (b < 5000) return '1.000–5.000 €';
-  if (b < 10000) return '5.000–10.000 €';
-  return 'über 10.000 €';
-}
-
 const ms = iso => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? t : null; };
 const tageSeit = (iso, jetzt) => { const t = ms(iso); return t === null ? Infinity : (jetzt.getTime() - t) / TAG_MS; };
 
@@ -95,7 +86,8 @@ export function nachfassVorgaenge(zeilen = [], jetzt = new Date()) {
     const v = vermerk ? { ...vermerk, angerufenAm } : null;
     vorgaenge.push({
       schluessel, id: top.id, nummer: top.nummer, kunde: top.kunde || '', datum: top.datum, alterTage: top.alterTage,
-      groesse: groessenordnung(top.betrag), betrag: Number(top.betrag) || 0,
+      // Genauer Betrag brutto wie im Angebot - auch fuer Mitarbeiter (Inhaber 23.12.2026: "der Laden sieht auch die Summen").
+      betrag: Number(top.betrag) || 0, waehrung: top.waehrung || 'EUR',
       weitere: sortiert.slice(1).map(z => z.nummer),
       telefon: top.telefon || null, email: top.email || null, url: top.url || null,
       status: vermerk?.status || 'offen', vermerkVon: vermerk?.aktualisiertVon || null, vermerkAm: vermerk?.aktualisiertAm || null,

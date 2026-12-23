@@ -6559,8 +6559,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      * Offene Lexware-Angebote mit Nachfass-Stand (w-351). `zeilen` je Angebot (Kennzahlen), `vorgaenge` je Kunde
      * mit Stufe faellig/entscheiden/wartet/spaeter/abgeschlossen (docs/ai-dashboard/lib/angebote-nachfassen.mjs).
      * Telefon und E-Mail kommen aus kontakte.json (Lexware-Routine); fehlen sie, bleibt der Link "In Lexware oeffnen".
+     * Mitarbeiter sehen die Liste mit Betrag (Inhaber 23.12.2026); die Abschlussquote (`abschluss`) bleibt Inhabersache.
      */
-    lexwareAngebote() {
+    lexwareAngebote(benutzer = null) {
       const dir = privatDirPath || privatDir();
       const file = lexwareAngebotePfad(dir);
       const daten = readJsonIfExists(file);
@@ -6583,7 +6584,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const dran = new Set(vorgaenge.filter(v => v.stufe === 'faellig').map(v => v.id));
       for (const z of zeilen) z.faellig = dran.has(z.id);
       zeilen.sort((x, y) => (y.faellig - x.faellig) || (y.alterTage - x.alterTage));
-      return { verfuegbar: true, stand: daten.stand || null, zeilen, vorgaenge, abschluss: daten.abschluss || null };
+      const inhaber = !benutzer || benutzer.rolle === 'inhaber';
+      return { verfuegbar: true, stand: daten.stand || null, zeilen, vorgaenge, abschluss: inhaber ? (daten.abschluss || null) : null };
     },
 
     async lexwareAngebotSetzen(payload = {}, benutzer = null) {

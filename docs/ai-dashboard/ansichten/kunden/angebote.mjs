@@ -23,8 +23,8 @@ export function ensureKundenAngebote() {
   });
 }
 
-// Lexware ist Inhabersache; der Server antwortet anderen Rollen mit 403 (NUR_INHABER).
-function darfLexware() { const r = state.session?.benutzer?.rolle; return !r || r === 'inhaber'; }
+// "Angebote nachfassen": Inhaber und Mitarbeiter (Inhaber 23.12.2026, mit Betraegen); "lesen" bekommt vom Server 403.
+function darfLexware() { const r = state.session?.benutzer?.rolle; return !r || r === 'inhaber' || r === 'mitarbeiter'; }
 
 export function ensureLexwareAngebote() {
   if (!darfLexware() || kunden.lexware || kunden.loadingLexware) return;
@@ -67,7 +67,7 @@ function nachfassZeile(v) {
   return `<div class="row nachfass-zeile">
     <div>
       <div class="t">${esc(v.kunde || 'ohne Kundennamen')} · ${esc(v.nummer)}${weitere}</div>
-      <div class="m">seit ${esc(tageKurz(v.alterTage))} offen · Angebot vom ${esc(fmtDate(v.datum))} · ${esc(v.groesse)}</div>
+      <div class="m">seit ${esc(tageKurz(v.alterTage))} offen · Angebot vom ${esc(fmtDate(v.datum))} · ${esc(geldText(v))} brutto</div>
       ${vermerkText(v)}${ohneKontakt}
     </div>
     <div class="r nachfass-kontakt">${kontakt}</div>

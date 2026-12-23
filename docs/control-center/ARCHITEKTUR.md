@@ -1787,9 +1787,12 @@ ob jemand die Laden-Ansicht offen hat:
 
 ### 20a. Kunden › Angebote: „Angebote nachfassen“ (w-351, neu gebaut 2026-12-23)
 
-Nur Inhaber (`NUR_INHABER`, unverändert). Je Kunde (Lexware-Kontakt, sonst Name) eine Zeile mit dem höchsten
-offenen Angebot, die anderen als „+2 weitere“. Je Zeile: Alter, Angebotsdatum, Betrag als Größenordnung
-(unter 1.000 € / 1.000–5.000 € / 5.000–10.000 € / über 10.000 €), Knopf „Anrufen <Nummer>“ (`tel:`), „E-Mail
+Inhaber und Mitarbeiter, mit Betrag (Entscheidung Inhaber 23.12.2026: „Mitarbeiter, mit Beträgen – der Laden
+sieht auch die Summen“). `angebote/lexware` steht deshalb nicht mehr in `NUR_INHABER`; Rolle „lesen“ bekommt
+für GET und POST 403. Die Abschlussquote (`abschluss`) liefert `api.lexwareAngebote(benutzer)` nur dem Inhaber;
+die Zahl auf „Heute“ bleibt in der Inhaber-Zeile. Je Kunde (Lexware-Kontakt, sonst Name) eine Zeile mit dem
+höchsten offenen Angebot, die anderen als „+2 weitere“. Je Zeile: Alter, Angebotsdatum, genauer Betrag brutto
+wie im Angebot (Lexware `totalAmount`), Knopf „Anrufen <Nummer>“ (`tel:`), „E-Mail
 vorbereiten“ (`mailto:` mit fertigem Text, senden tut der Mensch), „In Lexware öffnen“, und die Vermerke
 „Angerufen“, „Kunde meldet sich“, „Kein Interesse“ (`lexware-angebote/nachfass.json`, je Angebots-ID mit
 `verlauf`; der jüngste Vermerk eines Kunden gilt für alle seine Angebote). Gruppen

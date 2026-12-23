@@ -519,7 +519,7 @@ gebraeuchlich), Erfassen.
 - **Verlauf** (Dolmetscher) = die letzten 15 Nachrichten mit Zeit, Von, Text, Zustellung und Antwort.
 - **WhatsApp-Dolmetscher** (Seite Dolmetscher, nur Inhaber) = Karte zum Dienst, der Aufträge der Verkäufer auf Deutsch und Türkisch an den Abholer schickt und dessen Antwort zurückübersetzt: läuft er, die letzten 10 Vorgänge, Stand der beiden WhatsApp-Vorlagen.
 - **WhatsApp-Vorlagen bei Meta** = die zwei Standardtexte (Auftrag, Antwort), die WhatsApp außerhalb des 24-Stunden-Fensters verlangt. Stand: freigegeben · wird geprüft · abgelehnt.
-- **Angebote nachfassen** (Kunden › Angebote, nur Inhaber, vorher „Lexware-Angebote nachfassen“) = je Kunde das höchste offene Lexware-Angebot. Gruppen: **Heute anrufen** (7–60 Tage), **Älter als 60 Tage – entscheiden: anrufen oder abschreiben**, **Wartet oder noch nicht dran**, **Abgeschlossen (kein Interesse)**.
+- **Angebote nachfassen** (Kunden › Angebote, Inhaber und Mitarbeiter mit Betrag seit 23.12.2026, vorher „Lexware-Angebote nachfassen“) = je Kunde das höchste offene Lexware-Angebot. Gruppen: **Heute anrufen** (7–60 Tage), **Älter als 60 Tage – entscheiden: anrufen oder abschreiben**, **Wartet oder noch nicht dran**, **Abgeschlossen (kein Interesse)**.
 - **Angerufen / Kunde meldet sich / Kein Interesse** (Angebote nachfassen) = Vermerk nur im Control Center; in Lexware ändert sich nichts. „Kunde meldet sich“ ruht 14 Tage.
 - **E-Mail vorbereiten** (Angebote nachfassen) = öffnet das eigene Mailprogramm mit fertigem Nachfass-Text; abschicken tut der Mensch.
 - **Bitte prüfen** (Service-Anfragen) = der Lexware-Abgleich fand mehrere passende Kontakte; den Stand bitte von Hand setzen.

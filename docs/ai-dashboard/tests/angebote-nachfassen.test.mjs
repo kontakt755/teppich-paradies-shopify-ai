@@ -5,9 +5,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { createApi } from '../../../scripts/dashboard-api.mjs';
+import { leseNachfass } from '../../../operations/lib/lexware-angebote.mjs';
 import {
-  nachfassVorgaenge, nachfassStufe, nachfassFaelligZahl, nachfassMailLink, nachfassText, telefonLink, telefonSchluessel, groessenordnung,
+  nachfassVorgaenge, nachfassStufe, nachfassFaelligZahl, nachfassMailLink, nachfassText, telefonLink, telefonSchluessel,
 } from '../lib/angebote-nachfassen.mjs';
 
 const JETZT = new Date('2026-12-23T10:00:00');
@@ -20,7 +22,7 @@ test('Je Kunde nur das hoechste offene Angebot, die anderen als "weitere"; ohne 
   const k1 = v.find(x => x.schluessel === 'k:k1');
   assert.equal(k1.id, '2');
   assert.deepEqual(k1.weitere, ['AG-1', 'AG-3']);
-  assert.equal(k1.groesse, '1.000–5.000 €');
+  assert.equal(k1.betrag, 3100, 'genauer Betrag, keine Groessenordnung');
   assert.equal(v.find(x => x.schluessel.startsWith('n:')).id, '5');
 });
 
@@ -58,7 +60,7 @@ test('Zahl fuer Heute/Laden: nur geladen und erlaubt; zaehlt faellig und entsche
   assert.deepEqual(nachfassFaelligZahl({ verfuegbar: true, vorgaenge: [{ stufe: 'faellig' }, { stufe: 'faellig' }, { stufe: 'entscheiden' }, { stufe: 'wartet' }] }), { faellig: 2, entscheiden: 1 });
 });
 
-test('Nachfass-Mail als mailto (kein Versand), Telefon-Link, Groessenordnung', () => {
+test('Nachfass-Mail als mailto (kein Versand), Telefon-Link', () => {
   const v = { nummer: 'AG-7', datum: '2026-11-30', email: 'kunde@example.com' };
   const link = nachfassMailLink(v);
   assert.match(link, /^mailto:kunde@example\.com\?subject=Ihr%20Angebot%20AG-7%20von%20Teppich%20Paradies&body=/);
@@ -69,7 +71,6 @@ test('Nachfass-Mail als mailto (kein Versand), Telefon-Link, Groessenordnung', (
   assert.equal(telefonLink('+49 (30) 123 45-67'), 'tel:+49301234567');
   assert.equal(telefonLink('12'), null);
   assert.equal(telefonSchluessel('+49 170 1234567'), telefonSchluessel('0170/123 45 67'));
-  assert.deepEqual([999, 1000, 4999, 5000, 10000].map(groessenordnung), ['unter 1.000 €', '1.000–5.000 €', '1.000–5.000 €', '5.000–10.000 €', 'über 10.000 €']);
 });
 
 function lexwareAblage({ nachfass = null } = {}) {
@@ -82,7 +83,7 @@ function lexwareAblage({ nachfass = null } = {}) {
     { id: 'x3', nummer: 'AG-T3', datum: tageVor(75), kunde: 'Testkunde Zwei', kontaktId: 'k2', betrag: 12800, waehrung: 'EUR', url: null },
     { id: 'x4', nummer: 'AG-T4', datum: tageVor(3), kunde: 'Testkunde Drei', kontaktId: 'k3', betrag: 400, waehrung: 'EUR', url: null },
   ];
-  fs.writeFileSync(path.join(ordner, 'offen.json'), JSON.stringify({ version: 1, stand: JETZT.toISOString(), angebote, angenommen: [{ id: 'g1', nummer: 'AG-G1', datum: tageVor(30), kontaktId: 'k9' }], abschluss: null }));
+  fs.writeFileSync(path.join(ordner, 'offen.json'), JSON.stringify({ version: 1, stand: JETZT.toISOString(), angebote, angenommen: [{ id: 'g1', nummer: 'AG-G1', datum: tageVor(30), kontaktId: 'k9' }], abschluss: { angenommen: 3, abgelehnt: 1, zeitraumTage: 365 } }));
   fs.writeFileSync(path.join(ordner, 'kontakte.json'), JSON.stringify({ kontakte: { k1: { emails: ['eins@example.com'], telefone: ['030 1111111'] }, k9: { emails: ['gewonnen@example.com'], telefone: [] } } }));
   if (nachfass) fs.writeFileSync(path.join(ordner, 'nachfass.json'), JSON.stringify(nachfass));
 }
@@ -113,27 +114,41 @@ test('API: Vorgaenge je Kunde mit Telefon/E-Mail; Vermerk bleibt nach Neuladen; 
   await assert.rejects(api.lexwareAngebotSetzen({ id: 'x2', status: 'abgelehnt' }, { name: 'x', rolle: 'inhaber' }), /Unbekannter Status/);
 });
 
-test('Rechte: Nachfass-Liste und Vermerke bleiben Inhabersache (Mitarbeiter und "lesen" 403, auch mit neuem Status)', async () => {
+test('Rechte: Mitarbeiter sehen und vermerken die Liste mit Betrag (Inhaber 23.12.), "lesen" 403, Abschlussquote nur Inhaber', async () => {
   lexwareAblage();
   const { handleApi } = await import('../../../scripts/serve-dashboard.mjs');
   const ruf = async (benutzer, method = 'GET') => {
     const res = { code: null, body: null, writeHead(c) { this.code = c; return this; }, end(b) { this.body = b; }, setHeader() {}, getHeader() { return null; } };
-    const req = { method, url: '/api/angebote/lexware', headers: { host: 'localhost:8001', 'content-type': 'application/json' } };
-    if (method === 'POST') { req[Symbol.asyncIterator] = async function* () { yield Buffer.from(JSON.stringify({ id: 'x2', status: 'kein_interesse' })); }; }
+    const body = method === 'POST' ? [Buffer.from(JSON.stringify({ id: 'x2', status: 'kein_interesse' }))] : [];
+    const req = Object.assign(Readable.from(body), { method, url: '/api/angebote/lexware', headers: { host: 'localhost:8001', 'content-type': 'application/json' } });
     await handleApi(req, res, '/api/angebote/lexware', benutzer);
     return { code: res.code, text: String(res.body || '') };
   };
-  for (const rolle of ['mitarbeiter', 'lesen']) {
-    for (const method of ['GET', 'POST']) {
-      const r = await ruf({ name: 'Ben', kuerzel: 'ben', rolle }, method);
-      assert.equal(r.code, 403, `${rolle} ${method}`);
-      assert.doesNotMatch(r.text, /Testkunde|eins@example|1111111|AG-T/);
-    }
+  const nachfassDatei = path.join(PRIVAT_DIR, 'lexware-angebote', 'nachfass.json');
+  for (const method of ['GET', 'POST']) {
+    const r = await ruf({ name: 'Lea', kuerzel: 'lea', rolle: 'lesen' }, method);
+    assert.equal(r.code, 403, `lesen ${method}`);
+    assert.doesNotMatch(r.text, /Testkunde|eins@example|1111111|AG-T|3100/);
   }
-  assert.equal(fs.existsSync(path.join(PRIVAT_DIR, 'lexware-angebote', 'nachfass.json')), false, 'kein Vermerk durch Mitarbeiter');
-  const r = await ruf({ name: 'Chef', kuerzel: 'chef', rolle: 'inhaber' });
-  assert.equal(r.code, 200);
-  assert.equal(JSON.parse(r.text).vorgaenge.length, 3);
+  assert.equal(fs.existsSync(nachfassDatei), false, 'kein Vermerk durch "lesen"');
+
+  const m = await ruf({ name: 'Ben', kuerzel: 'ben', rolle: 'mitarbeiter' });
+  assert.equal(m.code, 200);
+  const md = JSON.parse(m.text);
+  assert.equal(md.vorgaenge.length, 3);
+  assert.equal(md.vorgaenge.find(v => v.kunde === 'Testkunde Eins').betrag, 3100, 'genauer Betrag brutto');
+  assert.equal(md.vorgaenge.find(v => v.kunde === 'Testkunde Zwei').betrag, 12800);
+  assert.equal(md.abschluss, null, 'Abschlussquote bleibt Inhabersache');
+  const mp = await ruf({ name: 'Ben', kuerzel: 'ben', rolle: 'mitarbeiter' }, 'POST');
+  assert.equal(mp.code, 200, 'Mitarbeiter darf vermerken');
+  assert.equal(leseNachfass(nachfassDatei).x2.status, 'kein_interesse');
+  assert.equal(leseNachfass(nachfassDatei).x2.aktualisiertVon, 'Ben');
+
+  for (const benutzer of [null, { name: 'Chef', kuerzel: 'chef', rolle: 'inhaber' }]) {
+    const r = await ruf(benutzer);
+    assert.equal(r.code, 200);
+    assert.deepEqual(JSON.parse(r.text).abschluss, { angenommen: 3, abgelehnt: 1, zeitraumTage: 365 });
+  }
 });
 
 test('Dienst: Service-Anfrage wird aus Lexware "Gewonnen", Postfach-Abgleich laeuft ohne Laden-Ansicht mit, Mitarbeiter sehen keine Angebotsnummer', async () => {
