@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { ladenSchriebAn, leseVersand, platzVon, versandPfad, vorgaengePfad } from '../../../operations/lib/ladenpost-vorgaenge.mjs';
 import { KUNDE, fehlerVon, pruefstand, ruhe, status, um } from './_ladenpost-pruefstand.mjs';
+import { suchdauerText } from '../../../scripts/ladenpost-api.mjs';
 
 const P1 = 'platz-kasse-0001';
 const P2 = 'platz-lager-0002';
@@ -180,6 +181,23 @@ test('P3-4 Pruefung vor dem Senden: mit Frist, und haengt eine, startet der naec
   assert.equal(r2.gesendet, true);
   assert.match(r2.hinweis || '', /nicht ganz prüfbar/);
   assert.equal(s.suchen.length, vorher, 'keine zweite Suche neben der haengenden');
+});
+
+test('Suchdauer vor dem Senden: Protokoll nennt Dauer, Zahl und Ausgang, nie Adresse oder Betreff', async () => {
+  const zeilen = [];
+  const s = pruefstand({ sendenWartenMs: 60, suchdauer: m => { zeilen.push(suchdauerText(m)); throw new Error('Platte voll'); } });
+  s.kundenmail('m1', '08:00:00'); s.kundenmail('m2', '08:05:00', { adresse: 'zweite@example.net' }); s.kundenmail('m3', '08:06:00', { adresse: 'dritte@example.net' });
+  const b = s.platz('Person B', { platz: P2 });
+  s.stelle('09:00:00'); await b.oeffne('m1');
+  assert.equal((await b.antworte('antwort-b-000001')).gesendet, true, 'ein Fehler beim Protokollieren haelt keine Mail auf');
+  await b.oeffne('m2'); s.suchHaengt = true;
+  await b.antworte('antwort-b-000002');
+  s.suchHaengt = false; await b.oeffne('m3');
+  await b.antworte('antwort-b-000003');
+  assert.equal(zeilen.length, 3, JSON.stringify(zeilen));
+  assert.match(zeilen[0], /^fertig \d+ ms, 1 Empfänger$/);
+  assert.match(zeilen[1], /^Frist erreicht \d+ ms, 1 Empfänger$/);
+  assert.match(zeilen[2], /^übersprungen \d+ ms, 1 Empfänger$/);
 });
 
 test('P3-6 Adresse mit Sonderzeichen: Senden und Kundenspalte sagen, dass nicht gesucht werden konnte', async () => {

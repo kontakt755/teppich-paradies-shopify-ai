@@ -79,7 +79,15 @@ export function protokollText(pathname, status, body) {
   return body?.technisch || body?.error || '';
 }
 
-export function createLadenpost({ api, dir, now = () => new Date(), lib = post, schreiben = schreib, claude = frageClaude, hauptGesendet = gesendetAn, sendenWartenMs = SENDEN_HAUPT_MS }) {
+/**
+ * Wie lange die Suche nach Outlook-Antworten vor dem Senden dauerte: nur Dauer, Zahl der Empfaenger und Ausgang, nie
+ * Adresse oder Betreff. Damit zeigt das Protokoll, ob die Frist von fuenf Sekunden am echten Postfach reicht.
+ */
+export function suchdauerText({ ms, empfaenger, ausgang }) {
+  return `${ausgang} ${Math.round(ms)} ms, ${empfaenger} Empfänger`;
+}
+
+export function createLadenpost({ api, dir, now = () => new Date(), lib = post, schreiben = schreib, claude = frageClaude, hauptGesendet = gesendetAn, sendenWartenMs = SENDEN_HAUPT_MS, suchdauer = () => {} }) {
   let ordnerCache = null;
   const gemerkt = new Map(); // Mail-ID -> { gegenueber, betreff }
   const bekannt = new Map(); // Koepfe der letzten Wochen (juengsteMails)
@@ -410,15 +418,20 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     // Adressen, die nicht in die Suche duerfen (Sonderzeichen), liefen sonst still als "nichts gefunden" durch.
     const ohne = adressen.filter(a => !lib.durchsuchbar(a));
     if (ohne.length) return { liste: ausIndex(), hinweis: `Bei ${ohne.join(', ')} konnte nicht geprüft werden, ob schon aus Outlook oder Webmail geantwortet wurde (ungewöhnliche Zeichen in der Adresse).` };
+    const beginn = Date.now();
+    const melde = ausgang => { try { suchdauer({ ms: Date.now() - beginn, empfaenger: adressen.length, ausgang }); } catch { /* das Protokoll haelt nie eine Mail auf */ } };
     // Haengt eine fruehere Pruefung ueber ihre Frist hinaus, keine weitere dazu: sie wuerden sich stapeln und dem Versand
     // die Plaetze nehmen. Zwei Versande zur selben Zeit pruefen beide (echte Uhr: die Frist laeuft in Echtzeit).
-    if ([...ladenSuche.values()].some(seit => Date.now() - seit >= sendenWartenMs)) return nichtPruefbar;
+    if ([...ladenSuche.values()].some(seit => Date.now() - seit >= sendenWartenMs)) { melde('übersprungen'); return nichtPruefbar; }
     const lauf = Promise.all(adressen.map(a => lib.mailsMit(z, a, { tage: STAND_TAGE, jetzt: now(), istEigen: istEigen(z), fristMs: sendenWartenMs }).then(l => l.map(x => ({ adresse: a, am: x.am, betreff: x.betreff, vonUns: Boolean(x.vonUns), gesendet: x.art === 'gesendet' })))));
     ladenSuche.set(lauf, Date.now());
     lauf.catch(() => {}).finally(() => ladenSuche.delete(lauf));
     try {
-      return { liste: (await hoechstens(lauf, sendenWartenMs)).flat() };
+      const liste = (await hoechstens(lauf, sendenWartenMs)).flat();
+      melde('fertig');
+      return { liste };
     } catch {
+      melde(Date.now() - beginn >= sendenWartenMs - 20 ? 'Frist erreicht' : 'fehlgeschlagen');
       return nichtPruefbar;
     }
   }

@@ -36,7 +36,7 @@ import { promisify } from 'node:util';
 import { createApi, ApiError } from './dashboard-api.mjs';
 import { leseVersandtarife } from '../operations/lib/versandtarife.mjs';
 import { createLadenZahlen } from './laden-zahlen.mjs';
-import { createLadenpost, protokollText } from './ladenpost-api.mjs';
+import { createLadenpost, protokollText, suchdauerText } from './ladenpost-api.mjs';
 import { gedaechtnisOrdner } from '../operations/lib/betriebszustand.mjs';
 import {
   createAuth, loadConfiguredPassword, parseCookies, sessionCookieHeader,
@@ -156,7 +156,7 @@ export const api = createApi({
 // (URL und Schluessel aus .env.local des Dienstes, nie im Browser) - scripts/laden-zahlen.mjs.
 const ladenZahlen = createLadenZahlen({ root: REPO_ROOT });
 // Ladenpost (#/post): Laden-Postfach lesen und beantworten, verbunden mit der Kundenakte.
-const ladenpost = createLadenpost({ api, dir: privatDir });
+const ladenpost = createLadenpost({ api, dir: privatDir, suchdauer: m => logFehler('ladenpost-suche', suchdauerText(m)) });
 
 /**
  * Kopfzeilen fuer jede Antwort. Das Control Center zeigt Kundendaten und hat
