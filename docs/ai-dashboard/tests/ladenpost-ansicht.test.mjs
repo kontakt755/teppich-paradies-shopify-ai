@@ -51,7 +51,7 @@ function ansicht({ speicher = WER() } = {}) {
     localStorage: speicherVon(speicher),
     CSS: { escape: s => s }, setInterval: () => 1, clearInterval() {}, setTimeout: fn => { (u.uhren ||= []).push(fn); return 1; }, queueMicrotask() {}, structuredClone, URLSearchParams,
   };
-  const api = vm.runInNewContext(`${POST}\n({ viewPost, postKlick, postEingabe, notizenVerwerfen, holeArbeit, holeKunde, auffrischen, zustand: () => post })`, ctx);
+  const api = vm.runInNewContext(`${POST}\n({ viewPost, postKlick, postEingabe, notizenVerwerfen, holeArbeit, holeKunde, auffrischen, werBinIch, zustand: () => post })`, ctx);
   ctx.render = () => { u.html = api.viewPost(); };
   u.post = api.zustand();
   u.zeige = () => ctx.render();
@@ -181,9 +181,10 @@ function schreibfenster() {
       throw Object.assign(new Error('Claude konnte gerade keinen Entwurf schreiben. Du kannst selbst schreiben oder es später noch einmal versuchen.'), { status: 503 });
     },
     localStorage: { getItem: k => speicher.get(k) ?? null, setItem: (k, v) => speicher.set(k, v), removeItem: k => speicher.delete(k), key: () => null, length: 0 },
-    document: { querySelector: () => null }, window: { confirm: () => true }, crypto: globalThis.crypto, Object, JSON, structuredClone,
+    document: { querySelector: sel => u.felder?.[sel] ?? null }, window: { confirm: () => true }, crypto: globalThis.crypto, Object, JSON, structuredClone,
+    addEventListener: (art, fn) => { if (art === 'storage') u.reiter = fn; },
   };
-  const api = vm.runInNewContext(`${BRIEF}\n({ briefBeginnen, briefHinweis, briefMaske, briefFuer, briefKlick, offeneBriefe })`, ctx);
+  const api = vm.runInNewContext(`${BRIEF}\n({ briefBeginnen, briefHinweis, briefMaske, briefFuer, briefKlick, offeneBriefe, andereReiter })`, ctx);
   return { ...api, u };
 }
 test('Entwurf scheitert: oben steht nicht "Senden nicht abgeschlossen"', async () => {
@@ -514,4 +515,68 @@ test('Fünf-Minuten-Test: jeder Klick rechts sagt, was jetzt gilt; „Kunde meld
   assert.equal(await melde('zurueckgeben'), 'Zurückgegeben: Testkunde. Jetzt kümmert sich niemand.');
   a.u.felder = { '#postNachfassen': { value: '2026-12-30', checkValidity: () => true } };
   assert.equal(await melde('nachfassen', { stand: { art: 'wir', am: '2026-12-23T09:00:00.000Z', nachfassenAm: '2026-12-30', wiedermelden: true } }), 'Am 30.12. steht Testkunde unter „Heute fällig“.');
+});
+
+// ---------- LP-FIX: Eigenschaften ohne Test aus dem Mutationslauf der Gegenpruefung, unklarer Versand ----------
+test('LP-FIX "Ich bin" gilt nur heute: der Name von gestern zaehlt am gemeinsamen Rechner nicht mehr', () => {
+  const gestern = lp.tagVon(new Date(Date.now() - 86_400_000));
+  const alt = ansicht({ speicher: new Map([['tp-post-wer', JSON.stringify([gestern, 'Person B'])]]) });
+  alt.post.arbeit = arbeit([]);
+  const heute = ansicht();
+  heute.post.arbeit = arbeit([]);
+  assert.deepEqual([alt.werBinIch(), heute.werBinIch()], ['', 'Person B']);
+});
+
+const MAIL = { id: 'm1', betreff: 'Frage', antwortAn: ['kunde@example.com'], an: 'laden@example.invalid', kopie: '', postfach: 'laden@example.invalid', dateien: [] };
+const klickSendenIn = (s, key) => s.briefKlick({ target: { closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : sel === '[data-brief-senden]' ? {} : null) } }, { wer: 'Person B', zeichne() {}, gesendet() {} });
+
+test('LP-FIX Senden nur, wenn Bildschirm und Speicher uebereinstimmen: sonst geht nichts raus', async () => {
+  const s = schreibfenster();
+  const key = s.briefBeginnen('antwort', MAIL, { gesehen: '2026-12-23T09:00:00.000Z' });
+  s.briefFuer(key).text = 'Ja, gern.';
+  s.u.felder = { '#briefAn': { value: 'anders@example.com' }, '#briefText': { value: 'Ja, gern.' } };
+  klickSendenIn(s, key); await ruhe();
+  assert.deepEqual([s.u.gesendet.length, /Anzeige war nicht aktuell/.test(s.briefFuer(key).fehler)], [0, true]);
+  s.u.felder = { '#briefAn': { value: 'kunde@example.com' }, '#briefText': { value: 'Ja, gern, aber anders.' } };
+  klickSendenIn(s, key); await ruhe();
+  assert.equal(s.u.gesendet.length, 0, 'Text auf dem Bildschirm weicht ab');
+  // Gegenprobe: stimmt beides, geht genau dieser Text raus.
+  s.u.felder = { '#briefAn': { value: 'kunde@example.com' }, '#briefText': { value: 'Ja, gern.' } };
+  s.u.antworten = [{ gesendet: true, hinweis: null }];
+  klickSendenIn(s, key); await ruhe();
+  assert.deepEqual(s.u.gesendet.map(g => g.body.text), ['Ja, gern.']);
+});
+
+test('LP-FIX Zweiter Reiter ersetzt nie die sichtbare Mail; im Hintergrund wird sie nachgezogen', () => {
+  const s = schreibfenster();
+  s.andereReiter(() => {});
+  const key = s.briefBeginnen('antwort', MAIL, { gesehen: '2026-12-23T09:00:00.000Z' });
+  s.briefFuer(key).text = 'Mein Text';
+  const anders = JSON.stringify({ ...JSON.parse(JSON.stringify(s.briefFuer(key))), text: 'Text aus dem anderen Reiter', am: Date.now() });
+  s.u.felder = { '#main .post-brief': { dataset: { brief: key } } };
+  s.u.reiter({ key: `tp-post-brief:${key}`, newValue: anders });
+  assert.equal(s.briefFuer(key).text, 'Mein Text', 'sichtbar: nie ausgetauscht');
+  s.u.reiter({ key: `tp-post-brief:${key}`, newValue: null });
+  assert.deepEqual([s.briefFuer(key)?.text, s.briefFuer(key)?.woanders], ['Mein Text', true], 'anderswo gesendet: bleibt stehen, mit Hinweis');
+  // Gegenprobe: nicht sichtbar, dann gilt der neuere Stand des anderen Reiters.
+  s.u.felder = {};
+  s.u.reiter({ key: `tp-post-brief:${key}`, newValue: anders });
+  assert.equal(s.briefFuer(key).text, 'Text aus dem anderen Reiter');
+});
+
+test('LP-FIX Unklarer Versand: rechts Hinweis mit richtigem Rat und zwei Knoepfen, Statuszeile nennt es', async () => {
+  const a = ansicht();
+  offenerKunde(a);
+  a.post.kunde.vorgang.unklar = [{ wer: 'Person A', am: '2026-12-23T10:01:00.000Z' }];
+  a.u.zeige();
+  assert.match(a.u.html, /Ob sie rausging, ist unklar; unter „Gesendet“ steht sie in diesem Fall nicht\. Bitte Person A fragen oder den Kunden anrufen\./);
+  assert.match(a.u.html, /data-post-aktion="versand-angekommen">Ist angekommen<\/button><button type="button" class="btn" data-post-aktion="versand-nicht-angekommen">Nicht angekommen</);
+  assert.doesNotMatch(a.u.html, /Gesendet“ nachsehen/);
+  Object.assign(a.u.antwort, { vorgaenge: arbeit([]), kunde: structuredClone(a.post.kunde) });
+  a.u.antwort.schreiben = { ...a.post.kunde.vorgang, unklar: undefined };
+  a.u.klick('data-post-aktion', { postAktion: 'versand-nicht-angekommen' });
+  await ruhe();
+  assert.equal(a.u.gesendet.at(-1).body.aktion, 'versand-nicht-angekommen');
+  const teile = lp.statusTeile({ stand: { art: 'neu', am: '2026-12-23T09:00:00.000Z' }, unklar: [{ wer: 'Person A', am: '2026-12-23T10:01:00.000Z' }] }, { jetzt: new Date('2026-12-23T12:00:00.000Z') });
+  assert.equal(teile.some(t => t.wichtig && /^Mail von Person A .*unklar, ob sie rausging$/.test(t.text)), true);
 });

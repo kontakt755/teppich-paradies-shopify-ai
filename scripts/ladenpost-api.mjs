@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as post from '../operations/lib/ladenpost.mjs';
 import * as schreib from '../operations/lib/ladenpost-schreiben.mjs';
-import { AKTIONEN, abwesendAm, abwesendPfad, entferneAbwesend, entferneBegonnen, fremdeAenderungen, klickStand, leseAbwesend, leseVersand, leseVorgaenge, merkeAntworten, merkeBegonnen, merkeVersand, nimmZurueck, pruefeKlick, schreibeJson, setzeAbwesend, setzeVorgang, uebergabeVon, versandPfad, vorgaengePfad, VorgangFehler, VorgangVeraltet } from '../operations/lib/ladenpost-vorgaenge.mjs';
+import { AKTIONEN, abwesendAm, abwesendPfad, entferneAbwesend, entferneBegonnen, fremdeAenderungen, klaereBegonnen, klickStand, leseAbwesend, leseVersand, leseVorgaenge, merkeAntworten, merkeBegonnen, merkeVersand, nimmZurueck, pruefeKlick, schreibeJson, setzeAbwesend, setzeVorgang, uebergabeVon, versandPfad, vorgaengePfad, VorgangFehler, VorgangVeraltet } from '../operations/lib/ladenpost-vorgaenge.mjs';
 import { EntwurfFehler, entwurfAus, frageClaude, promptFuer } from '../operations/lib/ladenpost-entwurf.mjs';
 import { ladenPersonenPfad, lesePersonen } from '../operations/lib/laden.mjs';
 import { offenerPlatzhalter, tagVon, teileZitat, vorgangStand } from '../docs/ai-dashboard/lib/ladenpost.mjs';
@@ -34,6 +34,8 @@ const HAUPT_WARTEN_MS = 10_000;
 const EMPFAENGER_MAX = 10;
 /** Klicks, nach denen der Kunde nicht mehr bei uns steht: ohne gezeigten Stand verdeckten sie eine Mail, die niemand sah. */
 const SCHLIESST = new Set(['erledigt', 'warten-kunde', 'warten-lieferant', 'meldet-sich']);
+/** Klaerung eines unklaren Versands von Hand (siehe unklareVersande). */
+const KLAEREN = new Set(['versand-angekommen', 'versand-nicht-angekommen']);
 const ohneStand = () => new ApiError(400, 'Bitte die Seite neu laden und noch einmal klicken.');
 /** So lange wartet das Senden hoechstens auf das Hauptpostfach (kontakt@), wenn dessen Stand nicht frisch ist. */
 const SENDEN_HAUPT_MS = 5_000;
@@ -55,6 +57,15 @@ const kenntBis = (jetzt, mails) => [new Date(jetzt.getTime() - 60_000).toISOStri
 const hoechstens = (arbeit, ms) => { let uhr; return Promise.race([arbeit, new Promise((_, nein) => { uhr = setTimeout(() => nein(new Error('Zeitlimit')), ms); })]).finally(() => clearTimeout(uhr)); };
 const ANHANG_MAX = 15 * 1024 * 1024;
 const AUTOMAT = /^(?:no[-_.]?reply|do[-_.]?not[-_.]?reply|nicht[-_.]?antworten|newsletter|news|mailer-daemon|postmaster|bounces?|notifications?)\b|@(?:[a-z0-9-]+\.)*shopify(?:email)?\.com$/i;
+
+/**
+ * Ladenpost: Rueckfragen (409) und Hinweise (4xx) nennen Kundenadressen und kontakt@-Uhrzeiten. Ins Protokoll kommt nur
+ * die Art, nie der Wortlaut (dashboard-log: keine Kundendaten im Protokoll).
+ */
+export function protokollText(pathname, status, body) {
+  if (/^\/api\/laden\/post-/.test(String(pathname || '')) && status >= 400 && status < 500) return status === 409 ? 'Rückfrage (Wortlaut nicht protokolliert)' : 'Hinweis an den Laden (Wortlaut nicht protokolliert)';
+  return body?.technisch || body?.error || '';
+}
 
 export function createLadenpost({ api, dir, now = () => new Date(), lib = post, schreiben = schreib, claude = frageClaude, hauptGesendet = gesendetAn }) {
   let ordnerCache = null;
@@ -194,6 +205,22 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   }
 
   /**
+   * Die einzige Stelle, die entscheidet, fuer welche Adressen kontakt@ gefragt wird (Uebersicht, Kundenspalte, Senden).
+   * Inhaber: aus kontakt@ erkennt der Laden nur, ob und wann geantwortet wurde, nie Inhalte. Strenge Fassung (23.12.):
+   * nur Adressen, an die der Laden selbst schon geschrieben hat - eine Mail im eigenen Ordner "Gesendet" (Uebersicht oder
+   * fruehere Mails der Kundenspalte, `gesendetAn`), ein Eintrag "Mail gesendet" im Vorgang oder ein abgeschlossener Versandvermerk der Ladenpost.
+   * Nie allein wegen einer eingehenden Mail: Absender, Antwortadresse und Kopie bestimmt der Absender selbst.
+   * Erlaubt der Inhaber spaeter mehr (offene Frage q-chat-11, z. B. Kunden mit Kundenakte), dann nur hier.
+   */
+  function hauptErlaubt({ mails = index?.mails || [], gesendetAn = [] } = {}) {
+    const ja = new Set(gesendetAn.map(a => String(a).toLowerCase()));
+    for (const m of mails) if (m.vonUns && m.gesendet && m.id && m.adresse) ja.add(String(m.adresse).toLowerCase());
+    try { for (const [a, v] of Object.entries(leseVorgaenge(vorgaengePfad(dir())))) if ((v?.eintraege || []).some(e => e.art === 'gesendet')) ja.add(a); } catch { /* dann nur, was sonst belegt ist */ }
+    try { for (const [a, l] of Object.entries(leseVersand(versandPfad(dir())))) if (l.some(x => !x.begonnen)) ja.add(a); } catch { /* dann nur, was sonst belegt ist */ }
+    return a => ja.has(String(a || '').toLowerCase());
+  }
+
+  /**
    * Antworten aus dem Hauptpostfach (nur Zeitpunkte) fuer alle, bei denen wir sonst als "dran" gelten. Uebernommen wird
    * nur die gefragte Adresse: weitere Empfaenger und Kopien einer kontakt@-Mail kennt der Laden nicht (Trennung 22.12.).
    */
@@ -203,7 +230,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     const letzte = new Map();
     for (const m of mails) if (!(letzte.get(m.adresse)?.am > m.am)) letzte.set(m.adresse, m);
     const eigen = istEigen(z);
-    const offen = [...letzte.values()].filter(m => !m.vonUns && !m.intern && !AUTOMAT.test(m.adresse) && !eigen(m.adresse)).map(m => m.adresse);
+    const erlaubt = hauptErlaubt({ mails });
+    const offen = [...letzte.values()].filter(m => !m.vonUns && !m.intern && !AUTOMAT.test(m.adresse) && !eigen(m.adresse) && erlaubt(m.adresse)).map(m => m.adresse);
     const gefragt = new Set(offen);
     try {
       const liste = [];
@@ -246,13 +274,18 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     return { antwort, anruf: anruf ? { art: anruf.art, am: anruf.am, wer: anruf.wer } : null, erledigt: erledigt ? { am: erledigt.am, wer: erledigt.wer } : null };
   }
 
+  /** Unklare Versande an diese Adresse (wer, wann), fuer Statuszeile und rechte Spalte. */
+  function unklarFuer(adresse, liste = null) {
+    try { return (liste || unklareVersande()).filter(u => u.adresse === adresse).map(({ wer, am }) => ({ wer, am })); } catch { return []; }
+  }
   function vorgangFuer(adresse, { lieferant = false, mails = [] } = {}) {
     if (!adresse) return null;
     const alle = leseVorgaenge(vorgaengePfad(dir()));
     const v = Object.hasOwn(alle, adresse) ? alle[adresse] : null;
     const ereignisse = [...mails, ...[...(index?.mails || []), ...(hauptStand?.liste || [])].filter(m => m.adresse === adresse)].filter(imFenster);
     const stand = vorgangStand({ vorgang: v, mails: ereignisse, lieferant: Boolean(lieferant), jetzt: now() });
-    return { adresse, stand, ...ohneVertretung(v, stand, abwesendHeute().heute), wer: v?.wer || null, klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), schreibt: schreibtFuer(adresse), eintraege: (v?.eintraege || []).map(({ vorher, ...e }) => e) };
+    const unklar = unklarFuer(adresse);
+    return { adresse, stand, ...ohneVertretung(v, stand, abwesendHeute().heute), ...(unklar.length ? { unklar } : {}), wer: v?.wer || null, klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), schreibt: schreibtFuer(adresse), eintraege: (v?.eintraege || []).map(({ vorher, ...e }) => e) };
   }
 
   /**
@@ -273,15 +306,16 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   }
 
   /**
-   * Vermerke "Versand begonnen", zu denen kein Versand mehr laeuft (Absturz mitten im Senden): ob die Mail rausging,
-   * ist unklar. Einen Tag lang fragt jeder Kollege nach und die Statuszeile nennt es; nie wird neu gesendet.
+   * Vermerke "Versand begonnen", zu denen kein Versand mehr laeuft (Verbindung riss ab, Absturz mitten im Senden): ob die
+   * Mail rausging, ist unklar. Unter "Gesendet" liegt sie dann nie (abgelegt wird erst nach dem Versand). Der Vermerk
+   * bleibt, bis jemand rechts "Ist angekommen" oder "Nicht angekommen" klickt; bis dahin fragt jede weitere Mail an
+   * diesen Empfaenger nach, auch vom selben Namen. Nie wird von selbst neu gesendet.
    */
-  const UNKLAR_MS = 86_400_000;
   function unklareVersande(versand = leseVersand(versandPfad(dir()))) {
     const laeuft = new Set([...versandAn.values()].flatMap(mp => [...mp.keys()]));
-    return Object.entries(versand).flatMap(([adresse, l]) => l.filter(x => x.begonnen && !laeuft.has(x.sendeId) && now() - new Date(x.am) < UNKLAR_MS).map(x => ({ ...x, adresse })));
+    return Object.entries(versand).flatMap(([adresse, l]) => l.filter(x => x.begonnen && !laeuft.has(x.sendeId)).map(x => ({ ...x, adresse })));
   }
-  const unklarText = u => `${u.wer} hat ${zeitText(u.am, now())} eine Mail an ${u.adresse} begonnen; ob sie rausging, ist unklar. Bitte im Ordner „Gesendet“ nachsehen.`;
+  const unklarText = u => `${u.wer} hat ${zeitText(u.am, now())} eine Mail an ${u.adresse} begonnen; ob sie rausging, ist unklar. Unter „Gesendet“ steht sie in diesem Fall nicht. Bitte ${u.wer} fragen oder den Kunden anrufen und danach rechts „Ist angekommen“ oder „Nicht angekommen“ klicken.`;
 
   /**
    * Rueckfragen vor dem Versand, eine Regel fuer alle Faelle: jede fremde Spur bei einem Empfaenger, die der Bildschirm
@@ -297,7 +331,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     const versand = Object.fromEntries(Object.entries(roh).map(([a, l]) => [a, l.filter(x => !x.begonnen)]));
     const fragen = [];
     for (const a of ziele) {
-      for (const u of unklar.filter(x => x.adresse === a && x.wer !== wer)) fragen.push({ schluessel: `unklar:${a}:${u.sendeId}`, text: unklarText(u) });
+      for (const u of unklar.filter(x => x.adresse === a)) fragen.push({ schluessel: `unklar:${a}:${u.sendeId}`, text: unklarText(u) });
       for (const [id, l] of versandAn.get(a) || []) if (l.wer !== wer) fragen.push({ schluessel: `laeuft:${a}:${id}`, text: `${l.wer} sendet gerade eine Mail an ${a}.` });
       const v = Object.hasOwn(alle, a) ? alle[a] : null;
       const nachAm = (x, y) => String(x.am).localeCompare(String(y.am));
@@ -308,7 +342,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         mail && `${mail.wer} hat ${zeitText(mail.am, now())} schon eine Mail an ${a} geschickt.`,
         sonst && (['uebernehmen', 'abloesen'].includes(sonst.art) ? `${sonst.wer} kümmert sich seit ${zeitText(sonst.am, now()).replace(/^(um|am) /, '')} um ${a}.` : `${sonst.wer} hat ${zeitText(sonst.am, now())} bei ${a} „${AKTIONEN[sonst.art]?.text || sonst.art}“ eingetragen.`),
       ].filter(Boolean);
-      if (texte.length) fragen.push({ schluessel: `spur:${a}:${spur.at(-1).am}`, text: texte.join(' ') });
+      // `mitMail`: die Spur nennt eine gesendete Mail mit Namen und Uhrzeit (dann ist "schon beantwortet" erklaert).
+      if (texte.length) fragen.push({ schluessel: `spur:${a}:${spur.at(-1).am}`, text: texte.join(' '), mitMail: Boolean(mail) });
       const gesendet = [...(v?.eintraege || []).filter(e => e.art === 'gesendet' && e.wer === wer), ...(Object.hasOwn(versand, a) ? versand[a] : []).filter(e => e.wer === wer)];
       const kunde = [...(index?.mails || []).filter(x => x.adresse === a && !x.vonUns).map(x => x.am), m && !m.vonUns && m.gegenueber?.adresse?.toLowerCase() === a ? m.am : null, v?.antwortAm].filter(Boolean);
       const seit = [...kunde, ...gesendet.map(e => e.am)].map(x => new Date(x).toISOString()).sort().at(-1) || '';
@@ -316,17 +351,6 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (k) fragen.push({ schluessel: `kontakt:${a}:${k}`, text: `Aus dem Hauptpostfach (kontakt@) wurde ${zeitText(k, now())} an ${a} geschrieben.` });
     }
     return fragen;
-  }
-
-  /**
-   * Adressen, die der Laden selbst kennt: Gegenueber einer Mail im Laden-Postfach (Uebersicht), ein Vorgang, Absender und
-   * Empfaenger der beantworteten Mail. Nur sie werden mit kontakt@ abgeglichen: eine eingetippte fremde Adresse verraet
-   * nichts ueber das Hauptpostfach (Trennung 22.12.).
-   */
-  function ladenKennt(m) {
-    const alle = leseVorgaenge(vorgaengePfad(dir()));
-    const aus = m ? [m.gegenueber?.adresse, m.von?.adresse, ...(m.antwortAn || []), ...(`${m.an || ''},${m.kopie || ''}`.match(/[^\s<>,;"]+@[^\s<>,;"]+/g) || [])] : [];
-    return new Set([...(index?.mails || []).map(x => x.adresse), ...Object.keys(alle), ...aus].filter(Boolean).map(a => String(a).toLowerCase()));
   }
 
   /** Schrieb der Kunde zuletzt, und hat das noch niemand abgehakt? */
@@ -358,6 +382,23 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     // Die Kennungen der neuen Eintraege: damit laesst sich das Abhaken kurz rueckgaengig machen.
     const neu = eintraege.map(e => ({ adresse: e.adresse, eintrag: eigene(() => setzeVorgang(vorgaengePfad(dir()), { ...e, aktion, wer, personen: personen(), jetzt: now() })).eintraege.at(-1).id }));
     return { ok: true, anzahl: eintraege.length, eintraege: neu };
+  }
+
+  /**
+   * "Ist angekommen" / "Nicht angekommen" zu einem unklaren Versand: erst dann hoert die Rueckfrage auf. Angekommen zaehlt
+   * wie gesendet (Warten auf Kunde; eine spaetere Kundenmail bleibt offen), nicht angekommen nimmt nur den Vermerk weg.
+   */
+  async function versandKlaeren({ id, ohneMail, aktion, wer }) {
+    if (!personen().includes(wer)) throw new ApiError(400, 'Bitte oben auswählen, wer du bist.');
+    const adresse = id ? (await werIst(id)).adresse : String(ohneMail || '').toLowerCase();
+    // Ab hier ohne await: erst pruefen, dann schreiben.
+    const offen = adresse ? unklareVersande().filter(u => u.adresse === adresse) : [];
+    if (!offen.length) throw new ApiError(409, 'Dazu ist kein unklarer Versand mehr offen. Bitte die Seite neu laden.');
+    const angekommen = aktion === 'versand-angekommen';
+    eigene(() => klaereBegonnen(versandPfad(dir()), offen.map(u => u.sendeId), { angekommen }));
+    const zuletzt = offen.map(u => u.am).sort().at(-1);
+    eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse, aktion, text: offen.map(u => `${u.wer} ${zeitText(u.am, now())}`).join(', '), wer, personen: personen(), gesehen: zuletzt, jetzt: now() }));
+    return vorgangFuer(adresse);
   }
 
   function signatur() {
@@ -407,9 +448,13 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       const bestellungen = (a?.kunde?.auftraege || []).filter(b => !b.testbestellung).slice(0, 12).map(bestellungAus);
       const hinweise = [];
       const haupt = !lieferant && kundenMail ? hauptZugang() : null;
+      const frueher = kundenMail ? lib.mailsMit(z, kundenMail, { tage: VERLAUF_TAGE, jetzt: now(), istEigen: istEigen(z) }).catch(() => { hinweise.push('Frühere Mails konnten gerade nicht geladen werden.'); return []; }) : Promise.resolve([]);
+      const ausKontakt = () => hoechstens(hauptGesendet([kundenMail], { hauptZugang: haupt, tage: VERLAUF_TAGE }).then(l => l.filter(g => !g.automatisch && (g.an || []).some(x => String(x).toLowerCase() === kundenMail))), HAUPT_WARTEN_MS).catch(() => { hinweise.push('Ob schon aus dem Hauptpostfach geantwortet wurde, ist gerade nicht bekannt.'); return []; });
+      // kontakt@ nur, wenn der Laden selbst schon an diese Adresse schrieb (hauptErlaubt); sonst erst nach dem Blick in
+      // die eigenen gesendeten Mails dieser Adresse.
       const [gefunden, antworten] = await Promise.all([
-        kundenMail ? lib.mailsMit(z, kundenMail, { tage: VERLAUF_TAGE, jetzt: now(), istEigen: istEigen(z) }).catch(() => { hinweise.push('Frühere Mails konnten gerade nicht geladen werden.'); return []; }) : [],
-        haupt ? hoechstens(hauptGesendet([kundenMail], { hauptZugang: haupt, tage: VERLAUF_TAGE }).then(l => l.filter(g => !g.automatisch && (!g.an || g.an.some(x => String(x).toLowerCase() === kundenMail)))), HAUPT_WARTEN_MS).catch(() => { hinweise.push('Ob schon aus dem Hauptpostfach geantwortet wurde, ist gerade nicht bekannt.'); return []; }) : [],
+        frueher,
+        !haupt ? [] : hauptErlaubt()(kundenMail) ? ausKontakt() : frueher.then(g => (hauptErlaubt({ gesendetAn: g.some(m => m.vonUns && m.art === 'gesendet') ? [kundenMail] : [] })(kundenMail) ? ausKontakt() : [])),
       ]);
       // Formular-Mails findet die Adresssuche nicht (der Kunde steht nur in der Antwortadresse), die Uebersicht schon.
       const mails = [...gefunden, ...(index?.mails || []).filter(m => m.adresse === kundenMail && !gefunden.some(g => g.id === m.id))];
@@ -448,6 +493,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       try { stammdaten = leseStammdaten(stammdatenPfad(dir())); } catch { /* dann gilt niemand als Lieferant */ }
       const liste = [];
       const antworten = new Map();
+      let unklarAlle = [];
+      try { unklarAlle = unklareVersande(); } catch { /* steht dann nicht in der Zeile; der Versand fragt trotzdem */ }
       for (const [adresse, m] of jeAdresse) {
         const v = Object.hasOwn(alle, adresse) ? alle[adresse] : null;
         const lieferant = Boolean(stammdaten && lieferantZurDomain(domainVon(adresse), { stammdaten }));
@@ -460,7 +507,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         if (v?.stand || v?.antwortAm) antworten.set(adresse, stand.grund ? stand.am : null);
         else if (offen && now() - new Date(stand.am) > MERKEN_AB_TAGE * 86_400_000) antworten.set(adresse, stand.am);
         const echte = m.filter(x => x.id).sort((a, b) => String(b.am).localeCompare(String(a.am)));
-        liste.push({ id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand, ...ohneVertretung(v, stand, abwesend.heute), klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), letzte: letzteSchritte(v, m), ...mitSchreibt(adresse) });
+        liste.push({ id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand, ...ohneVertretung(v, stand, abwesend.heute), ...(unklarFuer(adresse, unklarAlle).length ? { unklar: unklarFuer(adresse, unklarAlle) } : {}), klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), letzte: letzteSchritte(v, m), ...mitSchreibt(adresse) });
       }
       try { merkeAntworten(vorgaengePfad(dir()), antworten, { anlegen: true }); } catch { /* beim naechsten Abruf wieder */ }
       const adressen = new Map();
@@ -477,7 +524,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         return { ok: true, ...eigene(() => nimmZurueck(vorgaengePfad(dir()), { liste, wer, jetzt: now() })) };
       }
       if (liste) return abhaken(z, { liste, aktion, wer });
-      if (['gesendet', 'weitergeleitet'].includes(aktion)) throw new ApiError(400, 'Unbekannte Aktion');
+      if (['gesendet', 'weitergeleitet', 'versand-unklar'].includes(aktion)) throw new ApiError(400, 'Unbekannte Aktion');
+      if (KLAEREN.has(aktion)) return versandKlaeren({ id, ohneMail, aktion, wer });
       // Eintrag, dessen Mail es nicht mehr gibt: er laesst sich nur noch abschliessen.
       if (!id && ohneMail) {
         const key = String(ohneMail).toLowerCase();
@@ -592,15 +640,16 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       // Erst nach der Pruefung der Sendekennung: ein zweiter Versuch derselben Mail ist keine zweite Antwort.
       const versand = async () => {
         if (ziele.length && !index) await indexStand(z).catch(() => {});
-        const kennt = ladenKennt(m);
-        const kontakt = await kontaktAntworten(ziele.filter(a => kennt.has(a)));
+        const erlaubt = hauptErlaubt();
+        const kontakt = await kontaktAntworten(ziele.filter(erlaubt));
         pruefHinweis = kontakt.hinweis || null;
         // Ab hier ohne await bis zur Reservierung.
         const fragen = rueckfragen({ ziele, wer, bezug, kontakt: kontakt.liste, m: antwort ? m : null });
-        // Dieselbe Mail: eine laufende Antwort fragt immer; "schon beantwortet" nur, wenn keine Spur oben Namen und
-        // Uhrzeit nennt (sonst muesste man zweimal bestaetigen).
+        // Dieselbe Mail: eine laufende Antwort fragt immer; "schon beantwortet" nur dann nicht, wenn eine Spur oben eine
+        // gesendete Mail mit Namen und Uhrzeit nennt (sonst muesste man zweimal bestaetigen). Ein Anruf, eine Uebernahme
+        // oder kontakt@ erklaert die Antwort nicht (Gegenpruefung P2-3).
         if (antwort && antwortLaeuft.has(id) && !fragen.some(f => f.schluessel.endsWith(`:${antwortLaeuft.get(id)}`))) fragen.push({ schluessel: `antwort:${id}:${antwortLaeuft.get(id)}`, text: 'Auf diese Mail geht gerade schon eine Antwort raus.' });
-        if (antwort && m.beantwortet && !beantwortet && !fragen.length) fragen.push({ schluessel: `beantwortet:${id}`, text: 'Auf diese Mail hat inzwischen schon jemand geantwortet.' });
+        if (antwort && m.beantwortet && !beantwortet && !fragen.some(f => f.mitMail)) fragen.push({ schluessel: `beantwortet:${id}`, text: 'Auf diese Mail hat inzwischen schon jemand geantwortet.' });
         // Die Bestaetigung gilt nur fuer genau diese Empfaenger: kommt einer dazu oder faellt einer weg, fragt sie wieder.
         const anSchluessel = `an:${[...ziele].sort().join(',')}`;
         const neu = bestaetigtSet.has(anSchluessel) ? fragen.filter(f => !bestaetigtSet.has(f.schluessel)) : fragen;
@@ -619,8 +668,10 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
               antwortAuf: antwort ? id : null, inReplyTo: antwort ? m.messageId : null, references: antwort && m.messageId ? [...m.referenzen, m.messageId].slice(-20) : [],
             });
           } catch (e) {
-            // Sicher nicht raus: Vermerk weg. Unklar (Verbindung riss nach der Uebergabe ab): Vermerk bleibt.
+            // Sicher nicht raus: Vermerk weg. Unklar (Verbindung riss nach der Uebergabe ab): Vermerk bleibt, bis jemand klaert,
+            // und der Vorgang bekommt eine Spur, die auch spaeter im Verlauf steht.
             if (ziele.length && !e?.unklar) try { entferneBegonnen(versandPfad(dir()), sendeId, { jetzt: now() }); } catch { /* fragt dann im Zweifel */ }
+            if (e?.unklar && ziel) try { setzeVorgang(vorgaengePfad(dir()), { adresse: ziel, aktion: 'versand-unklar', text: `Betreff „${titel.slice(0, 120)}“`, wer, personen: personen(), jetzt: now() }); } catch { /* der Vermerk je Empfaenger fragt trotzdem */ }
             throw e;
           }
         } finally { if (antwort) antwortLaeuft.delete(id); }
@@ -632,7 +683,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
           r = await schreiben.sendeEinmal(path.join(dir(), 'ladenpost-gesendet.json'), sendeId, versand, { jetzt: now(), pruef: crypto.createHash('sha256').update(JSON.stringify([sendeId, empfaenger, kopien, titel, eigen, (dateien || []).map(d => [d.name, d.inhalt]), teile])).digest('hex') });
         } catch (e) {
           if (e instanceof ApiError) throw e;
-          if (e?.unklar) throw new ApiError(503, 'Es ist nicht sicher, ob die Mail rausging. Bitte nicht noch einmal senden, sondern beim Empfänger nachfragen.');
+          if (e?.unklar) throw new ApiError(503, 'Es ist nicht sicher, ob die Mail rausging. Unter „Gesendet“ steht sie in diesem Fall nicht. Bitte nicht noch einmal senden, sondern beim Empfänger nachfragen und danach rechts „Ist angekommen“ oder „Nicht angekommen“ klicken.');
           const abgelehnt = /^Empfänger (\S+)/.exec(e?.schritt || '')?.[1];
           const text = e instanceof post.ImapFehler && /^Diese /.test(e.message) ? e.message : e?.schritt === 'Anmeldung' ? 'Das Postfach hat die Anmeldung zum Senden abgelehnt. Bitte dem Inhaber Bescheid geben.' : typeof e?.code === 'number' && abgelehnt ? `Der Mailserver nimmt die Adresse ${abgelehnt} nicht an. Bitte die Schreibweise prüfen.` : typeof e?.code === 'number' ? 'Der Mailserver hat die Mail abgelehnt. Bitte die Größe der Anhänge prüfen.' : 'Der Mailserver antwortet gerade nicht. Bitte gleich noch einmal versuchen.';
           throw new ApiError(typeof e?.code === 'number' ? 400 : 503, `Die Mail wurde nicht gesendet. ${text}`);

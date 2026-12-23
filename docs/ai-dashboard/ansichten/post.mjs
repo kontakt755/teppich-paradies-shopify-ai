@@ -197,6 +197,8 @@ function klickMeldung(aktion, { name = '', an = null, r = null } = {}) {
     notiz: `Notiz gespeichert${bei}`,
     erledigt: `Erledigt${name ? `: ${name}` : ''}`,
     oeffnen: `Wieder offen${name ? `: ${name}` : ''}`,
+    'versand-angekommen': `Eingetragen: Die Mail ist angekommen${bei}.`,
+    'versand-nicht-angekommen': `Eingetragen: Die Mail ist nicht angekommen${bei}. Jetzt neu schreiben.`,
   };
   return texte[aktion] || `Eingetragen${bei}`;
 }
@@ -568,6 +570,7 @@ function standBlock(k) {
   const rueckrufOffen = offen && post.rueckruf === adresse;
   return `<div class="post-stand">
     ${(k.vorgang.schreibt || []).filter(w => w.wer !== ich).map(w => `<p class="notice warn small" role="status">${esc(w.wer)} schreibt gerade eine Mail an diesen Kunden (seit ${esc(new Date(w.seit).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }))} Uhr).</p>`).join('')}
+    ${(k.vorgang.unklar || []).length ? `<div class="notice warn small post-unklar" role="status"><p>${k.vorgang.unklar.map(u => `${esc(u.wer)} hat am ${esc(fmtDateTime(u.am))} eine Mail an diesen Kunden begonnen. Ob sie rausging, ist unklar; unter „Gesendet“ steht sie in diesem Fall nicht.`).join(' ')} Bitte ${esc(k.vorgang.unklar[0].wer)} fragen oder den Kunden anrufen.</p><div class="post-knoepfe">${b('versand-angekommen', 'Ist angekommen')}${b('versand-nicht-angekommen', 'Nicht angekommen')}</div></div>` : ''}
     <p class="post-standzeile${stand?.faellig || art === 'neu' || (art === 'wir' && !stand.wiedermelden) ? ' post-offen' : ''}">${esc(zeile)}</p>
     ${uebergabe ? `<p class="notice small post-uebergabe" role="status">${uebergabe.an === ich ? 'An dich' : `An ${esc(uebergabe.an)}`} übergeben von ${esc(uebergabe.von)}, ${esc(fmtDateTime(uebergabe.am))}${uebergabe.notiz ? `: „${esc(uebergabe.notiz)}“` : ''}</p>` : ''}
     ${k.vorgang.ohneVertretung ? `<p class="notice warn small" role="status">${esc(wer)} ist ${k.vorgang.ohneVertretung.bis ? `bis ${esc(tagText(k.vorgang.ohneVertretung.bis))}` : 'heute'} nicht da. Bitte übernehmen.</p>` : `<p class="small">${wer ? `${esc(wer === ich ? 'Du kümmerst dich' : `${wer} kümmert sich`)}` : offen ? 'Niemand kümmert sich' : ''}</p>`}

@@ -39,7 +39,13 @@ export const AKTIONEN = Object.freeze({
   oeffnen: { text: 'Wieder geöffnet', stand: 'wir' },
   gesendet: { text: 'Mail gesendet', stand: 'kunde' },
   weitergeleitet: { text: 'Weitergeleitet' },
+  // Versand endete unklar (nur der Server traegt das ein); geklaert wird es nur ausdruecklich von Hand.
+  'versand-unklar': { text: 'Versand unklar' },
+  'versand-angekommen': { text: 'Unklare Mail ist angekommen', stand: 'kunde' },
+  'versand-nicht-angekommen': { text: 'Unklare Mail ist nicht angekommen' },
 });
+/** Diese Eintraege aendern nicht, wer sich kuemmert. */
+const WER_BLEIBT = new Set(['notiz', 'nachfassen', 'weitergeleitet', 'versand-unklar', 'versand-angekommen', 'versand-nicht-angekommen']);
 
 /** So lange laesst sich ein "Erledigt" rueckgaengig machen; die Ansicht bietet es 10 Sekunden an. */
 export const RUECKGAENGIG_MS = 60_000;
@@ -48,7 +54,7 @@ const TAG_BLEIBT = new Set(['uebernehmen', 'abloesen', 'zurueckgeben', 'uebergeb
 const tagText = tag => tag.split('-').reverse().join('.');
 
 /** Eintraege, die Stand oder Zustaendigkeit aendern. Eine Notiz oder Weiterleitung sperrt niemanden. */
-const aendert = e => !['notiz', 'weitergeleitet'].includes(e.art);
+const aendert = e => !['notiz', 'weitergeleitet', 'versand-unklar', 'versand-nicht-angekommen'].includes(e.art);
 const uhrzeit = am => new Date(am).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
 
 /**
@@ -118,6 +124,19 @@ export function merkeBegonnen(file, adressen, { wer, sendeId, jetzt = new Date()
 /** Die Mail ging sicher nicht raus: der Vermerk "begonnen" faellt weg. */
 export function entferneBegonnen(file, sendeId, { jetzt = new Date() } = {}) {
   aendereVersand(file, [], { jetzt, sendeId });
+}
+/**
+ * Unklarer Versand, von Hand geklaert: "angekommen" macht aus dem Vermerk einen gewoehnlichen Versand (Zeit und Name
+ * bleiben), "nicht angekommen" entfernt ihn. Ohne diese Klaerung bleibt er stehen und jede weitere Mail fragt nach.
+ */
+export function klaereBegonnen(file, sendeIds, { angekommen } = {}) {
+  const ids = new Set(sendeIds);
+  const alle = leseVersand(file);
+  for (const a of Object.keys(alle)) {
+    alle[a] = alle[a].flatMap(x => (!x.begonnen || !ids.has(x.sendeId) ? [x] : angekommen ? [{ am: x.am, wer: x.wer, sendeId: x.sendeId }] : []));
+    if (!alle[a].length) delete alle[a];
+  }
+  schreibeJson(file, { version: 1, versand: alle });
 }
 
 /**
@@ -246,12 +265,14 @@ export function setzeVorgang(file, { adresse, aktion, text = '', wer, an = null,
     const bis = aktion === 'nachfassen' ? v.stand?.gesehen : Number.isFinite(Date.parse(gesehen)) ? new Date(Math.min(Date.parse(gesehen), jetzt.getTime())).toISOString() : null;
     v.stand = { art: stand, am: aktion === 'nachfassen' ? bisher.am : eintrag.am, ...(bis ? { gesehen: bis } : {}) };
     // Solange wir dran sind, gilt ein Tag nur, wenn ihn jemand gesetzt hat (Wieder melden, Rueckruf).
-    v.nachfassenAm = ['kunde', 'lieferant'].includes(stand) ? nachfassenAm || tagPlus(jetzt, NACHFASSEN_TAGE)
+    // Ein von Hand gesetzter Tag (Rueckruf, Wieder melden) geht mit einer Mail an den Kunden nicht verloren: der fruehere gilt.
+    const handTag = artVorher === 'wir' && v.nachfassenAm && v.nachfassenAm >= tagVon(jetzt) ? v.nachfassenAm : null;
+    v.nachfassenAm = ['kunde', 'lieferant'].includes(stand) ? nachfassenAm || [handTag, tagPlus(jetzt, NACHFASSEN_TAGE)].filter(Boolean).sort()[0]
       : stand !== 'wir' ? null : ['nachfassen', 'rueckruf'].includes(aktion) ? nachfassenAm : TAG_BLEIBT.has(aktion) && artVorher === 'wir' ? v.nachfassenAm || null : null;
   }
   if (aktion === 'zurueckgeben' || aktion === 'erledigt') v.wer = null;
   else if (aktion === 'uebergeben') v.wer = an;
-  else if (!['notiz', 'nachfassen', 'weitergeleitet'].includes(aktion) && !fremdNeu) v.wer = wer;
+  else if (!WER_BLEIBT.has(aktion) && !fremdNeu) v.wer = wer;
   alle[key] = v;
   schreibeJson(file, { version: 1, vorgaenge: alle });
   return v;

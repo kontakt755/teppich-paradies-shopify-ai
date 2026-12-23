@@ -61,7 +61,9 @@ den trägt der Kollege ein. Nichts wird automatisch umverteilt, keine Mail geht 
 
 **Wichtige Meldungen**
 - „Keine Verbindung zum Dashboard … die Mail geht dabei nicht doppelt raus“ → gleich noch einmal „Senden“.
-- „Es ist nicht sicher, ob die Mail rausging“ → **nicht noch einmal senden.** Unter „Gesendet“ nachsehen oder den Kunden anrufen.
+- „Es ist nicht sicher, ob die Mail rausging“ → **nicht noch einmal senden.** Unter „Gesendet“ steht sie in diesem Fall
+  nicht. Den Kunden anrufen oder fragen, ob die Mail da ist. Danach rechts „Ist angekommen“ oder „Nicht angekommen“
+  klicken. Bis dahin fragt die Ladenpost vor jeder weiteren Mail an diesen Kunden nach.
 - „… Noch einmal versuchen“ → Knopf drücken. Hilft es nach 5 Minuten nicht: Inhaber Bescheid geben.
 
 **Nie** in Outlook und in der Ladenpost gleichzeitig dieselbe Mail beantworten.
@@ -160,6 +162,8 @@ Anrufer **ohne Mail** haben keinen Vorgang in der Ladenpost. Für sie gilt weite
   „Wir warten“, am Tag unter „Heute fällig“.
 - Wenn wir **auf den Kunden warten**, heißt das Feld „Nachfassen am“. Ohne eigenes Datum gelten 7 Tage nach unserer Mail.
 - Schreibt der Kunde vorher, steht er sofort wieder unter „Kunde wartet auf uns“.
+- Schickst du nach „Rückruf vereinbart“ oder „Wieder melden am“ eine Mail an den Kunden, bleibt der frühere Tag stehen;
+  der Kunde steht dann unter „Wir warten“ und am Tag unter „Heute fällig“.
 
 ### Erledigt und Rückgängig
 

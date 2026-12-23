@@ -77,7 +77,7 @@ export function attrappe({ personen, start }) {
     s.neueMails.push(m);
     return m;
   };
-  const kopf = m => ({ id: m.id, adresse: m.adresse, am: m.am, name: m.name, betreff: m.betreff, vonUns: m.vonUns, posteingang: m.ordner === 'INBOX', intern: m.intern });
+  const kopf = m => ({ id: m.id, adresse: m.adresse, am: m.am, name: m.name, betreff: m.betreff, vonUns: m.vonUns, posteingang: m.ordner === 'INBOX', ...(m.ordner === 'Gesendet' ? { gesendet: true } : {}), intern: m.intern });
   s.sichtbar = (tage = 30, jetzt = s.uhr) => [...s.mails.values()].filter(m => !ORDNER_UNSICHTBAR.has(m.ordner) && jetzt - new Date(m.am) <= tage * TAG);
   const lib = {
     ...echt,
@@ -92,7 +92,7 @@ export function attrappe({ personen, start }) {
       const antwortAn = m.vonUns ? [m.adresse] : echt.KEINE_ANTWORT.test(m.adresse) ? [] : [m.adresse];
       return { id, art: m.ordner === 'INBOX' ? 'eingang' : 'ordner', am: m.am, gegenueber: g, von: m.vonUns ? wir : g, an: m.vonUns ? m.adresse : LADEN, kopie: '', antwortAn, betreff: m.betreff, text: m.text, messageId: m.messageId, referenzen: [], dateien: [], beantwortet: m.beantwortet, vonUns: m.vonUns, gelesen: true };
     },
-    mailsMit: async (_, adresse, { tage = 365, jetzt = s.uhr } = {}) => s.sichtbar(tage, jetzt).filter(m => m.adresse === adresse).map(m => ({ id: m.id, am: m.am, betreff: m.betreff, vonUns: m.vonUns, art: m.ordner === 'INBOX' ? 'eingang' : 'ordner' })),
+    mailsMit: async (_, adresse, { tage = 365, jetzt = s.uhr } = {}) => s.sichtbar(tage, jetzt).filter(m => m.adresse === adresse).map(m => ({ id: m.id, am: m.am, betreff: m.betreff, vonUns: m.vonUns, art: m.ordner === 'INBOX' ? 'eingang' : m.ordner === 'Gesendet' ? 'gesendet' : 'ordner' })),
     anhaengeLesen: async () => [],
   };
   const schreiben = {
@@ -255,7 +255,8 @@ export function pruefer(s, { anwesend }) {
         if (n.zustand === 'weggeworfen') {
           // Weggeworfen ist in Ordnung, wenn der Kunde sichtbar offen bleibt oder mit Name und Zeit erledigt ist.
           const e = v && gespeichert(n.adresse)?.eintraege?.filter(x => x.art === 'erledigt').at(-1);
-          const offenSichtbar = v && ['wartet', 'faellig', 'fuerMich', 'ohneVertretung'].includes(abschnitt.get(v));
+          // Auch in Ordnung: jemand hat bewusst einen Tag gesetzt (Wieder melden, Rueckruf), der Kunde kommt dann zurueck.
+          const offenSichtbar = v && (['wartet', 'faellig', 'fuerMich', 'ohneVertretung'].includes(abschnitt.get(v)) || (abschnitt.get(v) === 'warten' && v.stand.wiedermelden));
           if (!offenSichtbar && !(v?.stand.art === 'erledigt' && e?.wer)) fehler('papierkorb-ohne-namen', n, 'In den Papierkorb gelegt, kein Name und keine Zeit beim Kunden');
           continue;
         }
@@ -645,6 +646,8 @@ export async function monat({ seed, faelle = 520, personen = ['Anna', 'Ben', 'Ce
         const erg = await neueMail(wer, fall.adressen[0], `Ihre Anfrage: ${fall.thema}`, d.stand);
         const n = P.nachrichten.get(m.id) || [...P.nachrichten.values()].find(x => x.mailId === m.id);
         if (erg === 'gesendet' && n) Object.assign(n, { zustand: 'beantwortet', durch: { wer, am: s.uhr.toISOString() } });
+        // Ging die Mail an den Kunden nicht raus (Rueckfrage, verworfen), bleibt die Weiterleitung im Posteingang liegen.
+        if (erg !== 'gesendet') continue;
       }
       await versuchen(() => s.post.verschieben({ id: m.id, ziel: 'Archiv', wer }));
       await pruefen(`${tag} Posteingang`);

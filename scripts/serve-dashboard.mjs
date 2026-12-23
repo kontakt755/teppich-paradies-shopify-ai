@@ -36,7 +36,7 @@ import { promisify } from 'node:util';
 import { createApi, ApiError } from './dashboard-api.mjs';
 import { leseVersandtarife } from '../operations/lib/versandtarife.mjs';
 import { createLadenZahlen } from './laden-zahlen.mjs';
-import { createLadenpost } from './ladenpost-api.mjs';
+import { createLadenpost, protokollText } from './ladenpost-api.mjs';
 import { gedaechtnisOrdner } from '../operations/lib/betriebszustand.mjs';
 import {
   createAuth, loadConfiguredPassword, parseCookies, sessionCookieHeader,
@@ -238,7 +238,7 @@ function dateiAusliefern(res, { inhalt, typ, name }) {
 /** Fehlerantwort der API samt einer Protokollzeile (Zeit, Status, Methode, Pfad, Meldung - nie Cookies oder Abfrageteil). */
 function apiFehler(req, res, pathname, status, body) {
   // Beim 500 steht die eigentliche Ursache in `technisch`, der Text fuer den Laden ist immer derselbe.
-  logFehler('api', `${status} ${req.method} ${pfadOhneAbfrage(pathname)}: ${body?.technisch || body?.error || ''}`);
+  logFehler('api', `${status} ${req.method} ${pfadOhneAbfrage(pathname)}: ${protokollText(pathname, status, body)}`);
   send(res, status, body);
 }
 

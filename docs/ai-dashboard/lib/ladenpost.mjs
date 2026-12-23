@@ -84,8 +84,11 @@ export function vorgangStand({ vorgang = null, mails = [], lieferant = false, je
   // Ein im Laden gesetzter Termin gilt, bis der Kunde schreibt. Eine weitere Mail von uns schiebt ihn hoechstens nach hinten.
   const termin = wartet && hand?.art === art && zeit(ein) <= zeit(hand) ? vorgang.nachfassenAm : null;
   const ueblich = tagPlus(new Date(max), NACHFASSEN_TAGE);
-  // Wieder melden (auch "Rueckruf vereinbart"): ein Tag, den jemand gesetzt hat, solange danach nichts mehr kam.
-  const wiedermelden = art === 'wir' && hand?.art === 'wir' && zeit(hand) === max && vorgang?.nachfassenAm ? vorgang.nachfassenAm : null;
+  // Wieder melden (auch "Rueckruf vereinbart"): ein Tag, den jemand gesetzt hat, solange danach nichts mehr kam. Schrieb der
+  // Kunde nach dem Setzen des Tages, gilt der Tag nicht mehr, auch wenn danach nur die Zustaendigkeit wechselte
+  // (Monats-Haertetest: "Von … übernehmen" versteckte sonst eine neue Kundenmail bis zum Rueckruf-Tag).
+  const tagGesetzt = (vorgang?.eintraege || []).filter(e => e.art === 'nachfassen' || e.art === 'rueckruf').at(-1);
+  const wiedermelden = art === 'wir' && hand?.art === 'wir' && zeit(hand) === max && vorgang?.nachfassenAm && !(tagGesetzt && zeit(ein) > zeit(tagGesetzt)) ? vorgang.nachfassenAm : null;
   const nachfassenAm = wiedermelden || (!wartet ? null : termin && (zeit(hand) === max || termin > ueblich) ? termin : ueblich);
   return { art, grund, am: new Date(max).toISOString(), wer: art === 'neu' ? null : vorgang?.wer || null, ...frist(nachfassenAm, jetzt), ...(wiedermelden ? { wiedermelden: true } : {}) };
 }
@@ -121,6 +124,8 @@ export function statusTeile(v, { ich = '', jetzt = new Date() } = {}) {
   const teile = [];
   const dazu = (text, wichtig = false) => teile.push({ text, wichtig });
   for (const w of v.schreibt || []) if (w.wer !== ich) dazu(`${w.wer} schreibt gerade (seit ${uhrVon(w.seit)} Uhr)`, true);
+  // Unklarer Versand: bleibt sichtbar, bis jemand rechts klaert, ob die Mail ankam.
+  for (const u of v.unklar || []) dazu(`Mail von ${u.wer} ${zeitWort(u.am, jetzt)}: unklar, ob sie rausging`, true);
   if (s.art === 'erledigt') { dazu(`erledigt ${zeitWort(s.am, jetzt)}${l.erledigt?.wer ? ` (${l.erledigt.wer})` : ''}`); return teile; }
   const offen = s.art === 'neu' || (s.art === 'wir' && !s.wiedermelden);
   if (v.ohneVertretung) dazu(`${v.ohneVertretung.wer} ist nicht da${v.ohneVertretung.bis ? ` (bis ${tagKurz(v.ohneVertretung.bis)})` : ''}`, true);
