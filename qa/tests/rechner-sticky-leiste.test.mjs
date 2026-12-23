@@ -141,7 +141,7 @@ test('Leiste: eine Regel - Knopf nicht im Bild, unterhalb erst nach dem Scrollen
   // Messpunkt ist der Kaufknopf; steht beim Teppich nach Mass noch der Hinweisknopf
   // zum Massfeld an seiner Stelle, zaehlt dieser (2026-12-22).
   assert.match(regel, /const ziel = this\.#targetAddToCartButton;/);
-  assert.match(regel, /ziel\?\.hidden \? ziel\.closest\('\[data-tp-ek-beispiel\]'\)\?\.querySelector\('\[data-cta-hinweis\]'\) : null/);
+  assert.match(regel, /ziel\?\.hidden \? ziel\.closest\('\[data-tp-ek\]\[data-tp-klappweg\]'\)\?\.querySelector\('\[data-cta-hinweis\]'\) : null/);
   assert.match(regel, /\(hinweis \?\? ziel\)\?\.getBoundingClientRect\(\)/);
   assert.match(regel, /if \(ref\.bottom < 0\) return true;/);
   // "im Bild" endet an der unteren Kante des freien Bildes (#bildUnten), nicht

@@ -22,7 +22,7 @@
             "large_first_image": false,
             "icons_style": "arrow",
             "slideshow_controls_style": "thumbnails",
-            "slideshow_mobile_controls_style": "thumbnails",
+            "slideshow_mobile_controls_style": "counter",
             "thumbnail_position": "bottom",
             "thumbnail_width": 64,
             "thumbnail_radius": 6,
@@ -202,12 +202,21 @@
               },
               "blocks": {}
             },
+            "tp_step_farbe_mass1": {
+              "type": "tp-step",
+              "name": "TP Schritt-Überschrift",
+              "settings": {
+                "number": 1,
+                "label": "Wählen Sie Ihre Farbe",
+                "nur_mit_farboption": true
+              },
+              "blocks": {}
+            },
             "color_swatch_picker_f7EyBF": {
               "type": "color-swatch-picker",
               "name": "Farb-Swatches",
               "settings": {
-                "darstellung": "reihe",
-                "schritt_eins": false
+                "darstellung": "dropdown"
               },
               "blocks": {}
             },
@@ -451,6 +460,7 @@
             "group_icgrde",
             "tp_aktion_hinweis",
             "divider_VJhene",
+            "tp_step_farbe_mass1",
             "color_swatch_picker_f7EyBF",
             "tp_farbanzeige_tp1",
             "tp_teppich_struktur_1",

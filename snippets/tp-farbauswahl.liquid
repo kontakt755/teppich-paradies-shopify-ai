@@ -27,6 +27,7 @@
   @param {string} [muster_url] - Ziel der Musterbestellung, leer = kein Link
   @param {boolean} [nur_dialog] - nur das Auswahlfenster; den Ausloeser
     (data-tp-fa-ausloeser) stellt das Wirtselement, z. B. die Farbreihe
+  @param {boolean} [aendern] - Wort "Aendern" statt Pfeil (Seiten mit Aufklappzeilen)
 {%- enddoc -%}
 
 {%- liquid
@@ -64,7 +65,11 @@
       <span class="tp-fa__ausloeser-name" data-tp-fa-aktuell-name>{{ selected | escape }}</span>
       <span class="tp-fa__ausloeser-anzahl">{{ tp_fa_anzahl }} {{ tp_fa_plural }} zur Auswahl</span>
     </span>
-    <span class="tp-fa__pfeil" aria-hidden="true"></span>
+    {%- if aendern -%}
+      <span class="tp-fa__aendern">Ändern</span>
+    {%- else -%}
+      <span class="tp-fa__pfeil" aria-hidden="true"></span>
+    {%- endif -%}
   </button>
 
   <dialog-component id="tp-fa-dialog-{{ id }}">
@@ -356,6 +361,8 @@
     font-size: var(--tp-fs-sm);
     opacity: 0.7;
   }
+
+  .tp-fa__aendern { flex: none; font-size: var(--tp-fs-sm); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 
   .tp-fa__pfeil {
     flex: 0 0 auto;

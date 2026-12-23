@@ -361,9 +361,9 @@ class StickyAddToCartComponent extends Component {
     // bleibt trotzdem und fuehrt zum Feld (w-376).
     const usable = !target.hidden || unvollstaendig;
     addToCartButton.disabled = !unvollstaendig && this.#targetBlocked(target);
-    // Teppich nach Mass: der Schritt zum Massfeld ist dunkel, Rot bleibt dem Kauf
-    // (assets/tp-mass-auswahl.css) - wie der Knopf im Kaufbereich.
-    if (unvollstaendig && target.closest('[data-tp-ek-beispiel]')) addToCartButton.setAttribute('data-tp-schritt', '');
+    // Seiten mit Aufklappzeilen: der Schritt zum Massfeld ist dunkel, Rot bleibt dem Kauf
+    // (snippets/tp-klappzeile-kopf) - wie der Knopf im Kaufbereich.
+    if (unvollstaendig && target.closest('[data-tp-klappweg]')) addToCartButton.setAttribute('data-tp-schritt', '');
     else addToCartButton.removeAttribute('data-tp-schritt');
 
     const label = addToCartButton.querySelector('.add-to-cart-text__content > span');
@@ -378,7 +378,7 @@ class StickyAddToCartComponent extends Component {
         // zeigt schon "In den Warenkorb"): "Maße prüfen" statt "Maße eingeben",
         // damit Leiste und Knopf im Text sich nicht widersprechen.
         const vorbelegt = Boolean(target.closest('[data-tp-ek]')?.hasAttribute('data-tp-ek-vorbelegt'));
-        label.textContent = target.closest('[data-tp-lz]') ? 'Länge eingeben' : nurLaenge ? 'Länge eingeben' : vorbelegt ? (target.closest('[data-tp-ek-beispiel]') ? 'Maß eingeben' : 'Maße prüfen') : 'Maße eingeben';
+        label.textContent = target.closest('[data-tp-lz]') ? 'Länge eingeben' : nurLaenge ? 'Länge eingeben' : vorbelegt ? 'Maße prüfen' : 'Maße eingeben';
       } else if (usable && text) {
         label.textContent = text;
       } else {
@@ -527,9 +527,7 @@ class StickyAddToCartComponent extends Component {
     } else if (kaufweg.hasAttribute('data-tp-ek')) {
       // Einfass-Konfigurator: Preisblock und Knopf sind nur bei gueltigem Mass da.
       const rechnung = kaufweg.querySelector('[data-rechnung]');
-      // Beispielmass ohne Kaufknopf: die Leiste nennt es daneben als "Beispiel".
-      const beispiel = kaufweg.hasAttribute('data-tp-ek-beispiel') && kaufweg.hasAttribute('data-tp-ek-vorbelegt');
-      if ((target.hidden && !beispiel) || !rechnung || rechnung.closest('[hidden]')) return '';
+      if (target.hidden || !rechnung || rechnung.closest('[hidden]')) return '';
       feld = rechnung.querySelector('[data-summe]');
     } else {
       // Farbe ohne Zuschnitt: der Rechner blendet seinen Preis per Klasse aus.
@@ -803,10 +801,10 @@ class StickyAddToCartComponent extends Component {
     const unten = this.#bildUnten();
     // Messpunkt ist der Hauptkaufknopf; ist er nicht messbar (verborgen,
     // Paketprodukt ohne Knopf), gilt die Kante des Kaufweg-Ankers.
-    // Kaufweg mit Beispielmass (Vorlage einfassung): solange der Kaufknopf verborgen
-    // ist, steht an seiner Stelle der Hinweisknopf zum Massfeld.
+    // Vorlage einfassung: solange der Kaufknopf verborgen ist, steht an seiner Stelle
+    // der Hinweisknopf zum Massfeld.
     const ziel = this.#targetAddToCartButton;
-    const hinweis = ziel?.hidden ? ziel.closest('[data-tp-ek-beispiel]')?.querySelector('[data-cta-hinweis]') : null;
+    const hinweis = ziel?.hidden ? ziel.closest('[data-tp-ek][data-tp-klappweg]')?.querySelector('[data-cta-hinweis]') : null;
     const knopf = (hinweis ?? ziel)?.getBoundingClientRect();
     const ref = knopf && knopf.height > 0 ? knopf : rect;
     if (ref.bottom < 0) return true;

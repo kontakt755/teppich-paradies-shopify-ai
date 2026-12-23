@@ -20,6 +20,7 @@ class El {
     this.classList = {
       add: (k) => this.klassen.add(k), remove: (k) => this.klassen.delete(k),
       toggle: (k, an) => (an ? this.klassen.add(k) : this.klassen.delete(k)),
+      contains: (k) => this.klassen.has(k),
     };
   }
   get firstChild() { return this.children[0]; }
@@ -35,6 +36,8 @@ class El {
   addEventListener(t, f) { (this.hoerer[t] ||= []).push(f); }
   feuer(t, e = {}) { (this.hoerer[t] || []).forEach((f) => f(e)); }
   querySelector() { return null; }
+  focus() {}
+  scrollIntoView() {}
   querySelectorAll() { return []; }
 }
 
@@ -108,7 +111,6 @@ function seite(verlauf = { state: null }) {
     },
     breite: () => Number(breiten().find((r) => r.checked).value),
     art: () => arten.find((r) => r.checked).value,
-    dreiMeter: () => feld('[data-laengen-schnell]').children[0].children[1].textContent.replace(/\s/g, ' '),
     summe: () => feld('[data-total]').textContent,
   };
 }
@@ -116,10 +118,11 @@ function seite(verlauf = { state: null }) {
 test('Browser stellt 500 cm still wieder her: pageshow gleicht alle Anzeigen ab', () => {
   for (const persisted of [false, true]) {
     const s = seite();
-    assert.equal(s.dreiMeter(), '659,40 €');
+    s.tippe(s.laenge, '300');
+    assert.equal(s.summe(), '659,40 €');
     s.breiteSetzen(500); // wie der Browser: ohne change-Ereignis
     s.zeigeSeite(persisted);
-    assert.equal(s.dreiMeter(), '824,25 €');
+    assert.equal(s.summe(), '824,25 €');
     assert.equal(s.root.getAttribute('data-tp-breite'), '500');
   }
 });
@@ -133,7 +136,6 @@ test('Zurueck: Breite 500, Laenge 3 m und Preis stehen wieder da', () => {
   s.zeigeSeite();
   assert.equal(s.breite(), 500);
   assert.equal(s.laenge.value, '300');
-  assert.equal(s.dreiMeter(), '824,25 €');
   assert.equal(s.summe(), '824,25 €');
   assert.equal(s.root.getAttribute('data-tp-laenge'), '300');
   assert.equal(s.cta.getAttribute('aria-disabled'), 'false');
@@ -192,8 +194,9 @@ test('Gesperrter Verlauf stoert den Rechner nicht', () => {
 test('Gesperrter Verlauf, 500 cm kommt still erst nach pageshow: Preise stimmen', () => {
   for (const persisted of [false, true]) {
     const s = seite({ state: null, gesperrt: true });
+    s.tippe(s.laenge, '300');
     s.zeigeSeite(persisted, () => s.breiteSetzen(500));
-    assert.equal(s.dreiMeter(), '824,25 €');
+    assert.equal(s.summe(), '824,25 €');
     assert.equal(s.root.getAttribute('data-tp-breite'), '500');
   }
 });
@@ -208,4 +211,19 @@ test('pageshow ueberschreibt die laufende Warenkorb-Rueckmeldung nicht', () => {
     s.zeigeSeite(true, () => { if (spaet) sperre(s); });
     assert.equal(s.cta.textContent, '12 m² hinzugefügt');
   }
+});
+
+// Codex-Review zu #3456: "Bitte Laenge eingeben" fuehrt zum Feld, ist also kein
+// gesperrter Knopf. fetch fehlt im Testkontext: Ein Kaufversuch wuerde abstuerzen.
+test('Hinweisknopf ist bedienbar, kauft aber nicht; echte Fehleingabe bleibt gesperrt', () => {
+  const s = seite();
+  const stand = () => [s.cta.textContent, s.cta.getAttribute('aria-disabled')];
+  assert.deepEqual(stand(), ['Bitte Länge eingeben', 'false']);
+  s.cta.feuer('click');
+  assert.deepEqual(stand(), ['Bitte Länge eingeben', 'false']);
+  assert.equal(s.cta.getAttribute('data-geklickt'), '');
+  s.tippe(s.laenge, '20');
+  assert.equal(s.cta.getAttribute('aria-disabled'), 'true');
+  s.tippe(s.laenge, '300');
+  assert.deepEqual(stand(), ['In den Warenkorb', 'false']);
 });

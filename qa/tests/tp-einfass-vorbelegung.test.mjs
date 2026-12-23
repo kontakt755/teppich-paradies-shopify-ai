@@ -21,14 +21,13 @@ const start = source.indexOf('    function vorbelegen() {');
 const end = source.indexOf('    function massMelden(mass) {', start);
 assert.ok(start > 0 && end > start, 'vorbelegen/vorbelegungEnde stehen vor massMelden');
 const funktionen = source.slice(start, end);
-const BEISPIEL_FORM = JSON.parse(source.match(/var BEISPIEL_FORM = (\{.+\});/)[1].replace(/(\w+):/g, '"$1":'));
 const VORBELEGUNG = JSON.parse(source.match(/var VORBELEGUNG = (\{.+\});/)[1].replace(/(\w+):/g, '"$1":'));
 
-function konfigurator({ art = 'ketteln', wort = 'teppich', form = 'rechteck', breite = '', laenge = '', maxW = 400, maxL = 1000, min = 50, konfigAus = false, fragen = false } = {}) {
+function konfigurator({ art = 'ketteln', wort = 'teppich', form = 'rechteck', breite = '', laenge = '', maxW = 400, maxL = 1000, min = 50, konfigAus = false, klappweg = false } = {}) {
   const attribute = new Set();
   const ctx = vm.createContext({
-    M: globalThis.TPMass, String, VORBELEGUNG, BEISPIEL_FORM, art, minCm: min, maxW, maxL, rollenRichtung: '',
-    vorbelegt: false, beispielFragen: fragen, vorMass: null, d: { wort }, form: () => form, konfig: { hidden: konfigAus },
+    M: globalThis.TPMass, String, VORBELEGUNG, art, minCm: min, maxW, maxL, rollenRichtung: '',
+    vorbelegt: false, klappweg, vorMass: null, d: { wort }, form: () => form, konfig: { hidden: konfigAus },
     inBreite: { value: breite }, inLaenge: { value: laenge },
     root: { setAttribute: (n) => attribute.add(n), removeAttribute: (n) => attribute.delete(n) },
   });
@@ -77,48 +76,16 @@ test('Nicht vorbelegt: Mass aus der Adresse, andere Form, Raummass, verborgener 
   }
 });
 
-// Vorlage einfassung (2026-12-22): Das Beispielmass zeigt nur den Preis. Gekauft wird erst
-// mit selbst gesetztem Mass, damit niemand versehentlich 80 x 150 cm bestellt.
-test('Beispielmass mit hoeherem Mindestmass: rueckt wie der ab-Preis auf die Mindestseite nach', () => {
-  const k = konfigurator({ min: 100, fragen: true });
+// Vorlage einfassung (Benutzer 2026-12-23, Variante A): leere Felder. Ein vorbelegtes
+// Mass las sich, als gaebe es nur feste Groessen.
+test('Vorlage einfassung: kein Beispielmass, Matten und Wunschmasse bleiben wie bisher', () => {
+  const k = konfigurator({ klappweg: true });
   k.ctx.vorbelegen();
-  assert.equal(k.ctx.inBreite.value, '100');
-  assert.equal(k.ctx.inLaenge.value, '150');
-  assert.equal(k.ctx.vorbelegt, true);
-});
-
-test('Beispielmass bei Rund und Oval: eigenes Beispiel, aber nur wo es nicht kaufbar ist', () => {
-  const rund = konfigurator({ form: 'rund', fragen: true });
-  rund.ctx.vorbelegen();
-  assert.deepEqual([rund.ctx.inBreite.value, rund.ctx.inLaenge.value, rund.ctx.vorbelegt], ['120', '', true]);
-  const oval = konfigurator({ form: 'oval', fragen: true });
-  oval.ctx.vorbelegen();
-  assert.deepEqual([oval.ctx.inBreite.value, oval.ctx.inLaenge.value], ['120', '170']);
-  for (const fall of [{ form: 'rund' }, { form: 'oval' }, { form: 'sechseck', fragen: true }, { form: 'rund', fragen: true, maxW: 100, maxL: 100 }]) {
-    const k = konfigurator(fall);
-    k.ctx.vorbelegen();
-    assert.equal(k.ctx.vorbelegt, false, JSON.stringify(fall));
-  }
-  // Kein Beispiel gleicht einem Groessenvorschlag: der saehe sonst wie angetippt aus.
-  const vorschlaege = source.slice(source.indexOf('rund: [160'), source.indexOf(']', source.indexOf('rund: [160')));
-  assert.ok(!vorschlaege.includes(String(BEISPIEL_FORM.rund.w)));
-});
-
-test('Beispielmass ist nicht kaufbar: Kaufknopf verborgen, kein Stand, Knopf fuehrt zum Massfeld', () => {
-  const ab = source.indexOf('if (vorbelegt && beispielFragen) {');
-  const zweig = source.slice(ab, source.indexOf('return;', ab));
-  assert.ok(ab > 0);
-  assert.match(zweig, /stand = null;/);
-  assert.match(zweig, /cta\.hidden = true;/);
-  assert.match(zweig, /cta\.disabled = true;/);
-  assert.match(zweig, /hinweisKnopf\('Ihr Maß eingeben'\);/);
-  assert.match(source, /preisTitel\(vorbelegt \? 'Beispiel ' \+ masse : 'Ihr Preis für ' \+ masse\);/);
-});
-
-test('Nur die Vorlage einfassung fragt erst nach dem Mass; Matten und Wunschmasse bleiben wie bisher', () => {
+  assert.deepEqual([k.ctx.inBreite.value, k.ctx.inLaenge.value, k.ctx.vorbelegt, k.attribute.size], ['', '', false, 0]);
   const block = read('blocks/tp-einfass-konfigurator.liquid');
   assert.match(block, /if product\.template_suffix == 'einfassung' -%\}\{%- assign tp_ek_neu = true/);
-  assert.match(block, /\{% if tp_ek_neu %\} data-tp-ek-beispiel="fragen"\{% endif %\}/);
+  assert.match(block, /\{% if tp_ek_neu %\} data-tp-klappweg\{% endif %\}/);
+  assert.match(source, /tpKlappweg !== undefined/);
 });
 
 test('Ende der Vorbelegung: eigene Eingabe behaelt die Felder, Formwechsel leert sie', () => {
