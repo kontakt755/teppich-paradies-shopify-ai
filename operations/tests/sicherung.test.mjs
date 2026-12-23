@@ -457,3 +457,18 @@ test('lagerTagAblegen: Lagerliste je Tag, zweiter Lauf am selben Tag ueberschrei
   assert.equal(fs.readFileSync(p1, 'utf8'), '{"a":2}');
   assert.deepEqual(fs.readdirSync(path.join(dir, 'musterlager-tage')).sort(), ['2026-12-17.json', '2026-12-18.json']);
 });
+
+test('Ablagen hinter Pfad-Helfern mit Argument (privat(dir)) sind gesichert: Laden, Laufzettel, Fehler-Warteschlange', async () => {
+  // Der Ablagen-Test oben erkennt `path.join(privat(dir), ...)` nicht - so fehlten die Laden-Dateien bis 23.12.2026 im Archiv.
+  const laden = await import('../lib/laden.mjs');
+  const laufzettel = await import('../lib/laufzettel.mjs');
+  const { warteschlangePfad } = await import('../lib/fehler-warteschlange.mjs');
+  const basis = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-sich-helfer-'));
+  const pfade = [
+    laden.ladenPersonenPfad(basis), laden.ladenZustaendigPfad(basis), laden.ladenAufgabenPfad(basis), laden.ladenTelefonischPfad(basis),
+    laufzettel.registerPfad(basis), laufzettel.einstellungenPfad(basis), warteschlangePfad(basis),
+  ].map(p => path.relative(basis, p).split(path.sep).join('/'));
+  for (const rel of pfade) assert.ok(SICHERUNGSPFADE.includes(rel), `${rel} fehlt in SICHERUNGSPFADE`);
+  // Journale aus Nachbar-Repositorys (tp-fluffy, tp-postfach-mcp) - kein Code hier, den der Ablagen-Test finden koennte.
+  for (const rel of ['fluffy/auftraege.jsonl', 'postfach-journal.jsonl']) assert.ok(SICHERUNGSPFADE.includes(rel), `${rel} fehlt in SICHERUNGSPFADE`);
+});
