@@ -321,7 +321,7 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-masse:has(> [data-breite-fest][hidden]):has(> [data-width-field][hidden]):has(> [data-wunsch-box][hidden]) > .tp-rwc-mode-panel { grid-column: 1 / -1; }
   /* Nur eine Rollenbreite (Benutzer 2026-12-23): feste Breite x Laenge in einer Zeile. */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-masse:has(> [data-breite-fest]:not([hidden])) { column-gap: 32px; }
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-input--fest { box-sizing: border-box; border-color: var(--tp-rwc-line); background: var(--tp-flaeche-2, #f6f2ec); font-weight: 700; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-input.tp-rwc-input--fest { box-sizing: border-box; border-color: var(--tp-rwc-line); background: var(--tp-flaeche-2, #f6f2ec); font-weight: 700; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-mal { position: absolute; top: 50%; left: 100%; width: 32px; transform: translateY(-50%); text-align: center; font-size: var(--tp-fs-md); color: var(--tp-rwc-muted); }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-stueck { grid-column: 1 / -1; margin: 0; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-art-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: break-word; }
@@ -872,7 +872,7 @@
   <div class="tp-rwc-field" data-breite-fest hidden>
     <span class="tp-rwc-label">Rollenbreite</span>
     <div class="tp-rwc-input-wrap">
-      <div class="tp-rwc-input tp-rwc-input--fest" data-breite-fest-wert></div>
+      <div class="tp-rwc-input tp-rwc-input--length tp-rwc-input--fest" data-breite-fest-wert></div>
       <span class="tp-rwc-unit">cm</span>
       <span class="tp-rwc-mal" aria-hidden="true">×</span>
     </div>
