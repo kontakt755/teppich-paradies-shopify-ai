@@ -7,7 +7,10 @@
  *   npm run -s rechnungen:pruefen -- --monat 2026-11 --schreiben  # legt die Ergebnisse ab
  *
  * Laeuft freitags nach `belege:monat --schreiben` mit (Dienst net.teppich-paradies.sammeldatei), nur fuer
- * neue Rechnungen und solche, die in den letzten 14 Tagen nicht pruefbar waren (die AB kann spaeter kommen).
+ * neue Rechnungen und solche, die in den letzten 14 Tagen nicht pruefbar waren (die AB kann spaeter kommen). Mit
+ * Vorgangszuordnung auch solche, an denen noch Vorgaenge ungeprueft sind, dazu einmal jede, die noch ohne sie geprueft
+ * wurde (nach dem Einschalten je Monat ein Lauf, der aelteste zuerst). Kommt dabei eine Abweichung dazu, geht noch
+ * eine Mail raus.
  * AB-Texte kommen nur lesend aus dem Postfach (wie bei den Lieferbelegen) und werden nie gespeichert.
  * Ergebnis: $TP_PRIVAT_DIR/rechnungspruefung/ergebnisse.json - das Control Center zeigt es (Heute, Laden).
  * Mail an verkauf@ nur mit einstellungen.json "mailAnVerkauf": true (Ja des Benutzers 24.11.2026), je Abweichung
@@ -19,10 +22,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { belegeOrdner, monatsGrenzen } from '../lib/belege.mjs';
+import { belegeOrdner, monatDavor, monatsGrenzen } from '../lib/belege.mjs';
 import { leseBelege, lieferbelegePfad } from '../lib/lieferbelege.mjs';
 import {
-  PRUEFSTAND, pruefeRechnung, pruefeSatz, abNummern, nummerImText, vorgaengeIn, warenlieferant, schonBerechnet, kettlerEinstellung, kettlerHinweis, rechnungenZurGutschrift,
+  PRUEFSTAND, TOLERANZ_EUR, pruefeRechnung, pruefeSatz, abNummern, nummerImText, vorgaengeIn, warenlieferant, vorgangDomains, vorgangHinweis, schonBerechnet, kettlerEinstellung, kettlerHinweis, rechnungenZurGutschrift,
   leseErgebnisse, leseEinstellungen, ergebnissePfad, einstellungenPfad,
 } from '../lib/rechnungspruefung.mjs';
 import { lesePostfach, postfachPfad } from '../lib/nachfass-versand.mjs';
@@ -34,8 +37,19 @@ import { rechnungMail } from '../../docs/ai-dashboard/lib/rechnungspruefung.mjs'
 const TAG_MS = 86400000;
 /** So lange vor der Rechnung darf die AB liegen. */
 const AB_FENSTER_TAGE = 150;
+/** So weit darf der Zeitstempel einer Mail vor der eigenen Uhr liegen, ohne dass sie als falsch gilt. */
+const UHR_TOLERANZ_MS = 3600000;
 /** So lange wird eine nicht pruefbare Rechnung erneut versucht. */
 const NOCHMAL_TAGE = 14;
+const abweichungSchluessel = a => `${a.vorgang ?? ''}|${a.position}|${a.art}`;
+/** Abweichungen, die gegenueber dem gespeicherten Stand neu oder groesser sind. */
+function neueAbweichungen(jetzige, alte = []) {
+  const summe = (liste, k) => liste.filter(a => abweichungSchluessel(a) === k).reduce((x, a) => x + (Number(a.differenz) || 0), 0);
+  return jetzige.filter((a) => {
+    const k = abweichungSchluessel(a);
+    return !alte.some(x => abweichungSchluessel(x) === k) || summe(jetzige, k) > summe(alte, k) + TOLERANZ_EUR;
+  });
+}
 /** So weit zurueck wird eine Abweichung neu geprueft, wenn sich die Leseregeln geaendert haben (PRUEFSTAND). */
 const NEU_LESEN_TAGE = 30;
 const LAEUFE_MAX = 60;
@@ -64,16 +78,29 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
   // Kettler (Einstellung `kettler` mit Absender und Satz, sonst aus): seine Rechnung wird gegen den Satz je Meter geprueft, nicht gegen eine AB.
   const kettler = kettlerEinstellung(einst);
   const istKettler = b => Boolean(kettler) && b.anbieterSchluessel === kettler.absender;
-  const faellig = (manifest.belege || []).filter((b) => {
+  const mitVorgang = b => Boolean(warenlieferant(einst, b.anbieterSchluessel).vorgang);
+  const eingetragen = new Set(vorgangDomains(einst));
+  const istFaellig = (b) => {
     if (b.rolle !== 'rechnung' || b.art !== 'rechnung' || b.format !== 'pdf' || b.dublette || b.nichtMehrGefunden || !(waren.has(b.anbieterSchluessel) || istKettler(b))) return false;
     if (istKettler(b) && kettler.gueltigAb && String(b.datum).slice(0, 10) < kettler.gueltigAb) return false;
     const alt = ablage.rechnungen[b.sha256];
     const alter = jetzt.getTime() - Date.parse(b.datum);
+    // Muster gerade ungueltig (vorgangHinweis): was je Vorgang geprueft ist, bleibt stehen, bis es repariert ist.
+    if (alt?.jeVorgang && eingetragen.has(b.anbieterSchluessel) && !mitVorgang(b)) return false;
+    if (alt && mitVorgang(b) && (!alt.jeVorgang || ((alt.teilweise || alt.ungeprueft?.length) && alter <= NOCHMAL_TAGE * TAG_MS))) return true;
     return !alt || (['nicht_pruefbar', 'nicht_verglichen'].includes(alt.ergebnis) && alter <= NOCHMAL_TAGE * TAG_MS)
       || (alt.ergebnis === 'abweichung' && (alt.pruefStand ?? 1) < PRUEFSTAND && alter <= NEU_LESEN_TAGE * TAG_MS);
-  });
+  };
+  // Die 14 Tage enden nicht am Monatswechsel: schon je Vorgang Geprueftes mit offenem Rest auch aus dem Vormonat.
+  const davor = monatsGrenzen(monatDavor(monat));
+  const ordnerDavor = path.join(belegeOrdner(privat), davor.jahr, davor.mm);
+  const ausVormonat = vorgangDomains(einst).length ? (jsonLesen(path.join(ordnerDavor, 'manifest.json'), {}).belege || [])
+    .filter(b => ablage.rechnungen[b.sha256]?.jeVorgang && istFaellig(b)) : [];
+  const ordnerVon = new Map(ausVormonat.map(b => [b, ordnerDavor]));
+  const faellig = [...(manifest.belege || []).filter(istFaellig), ...ausVormonat];
 
   const lesen = faellig.map((b) => {
+    const ordner = ordnerVon.get(b) || path.join(belegeOrdner(privat), g.jahr, g.mm);
     const text = analyse(fs.readFileSync(path.join(ordner, b.datei)))?.text || '';
     const xml = b.xmlDatei ? fs.readFileSync(path.join(ordner, b.xmlDatei), 'utf8') : null;
     const suchtext = `${text}\n${String(xml || '').replace(/<[^>]+>/g, ' ')}`;
@@ -83,9 +110,11 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
     const rv = wl.vorgang ? vorgaengeIn(suchtext, wl.vorgang.rechnung) : [];
     // Vorauswahl ohne Postfach: ABs dieses Lieferanten im Zeitfenster, deren Nummer aus Betreff/Dateiname in der
     // Rechnung steht (mit Vorgangszuordnung: deren Vorgang auf der Rechnung steht) - oder die (noch) keine Nummer
-    // haben. Nur diese werden geholt.
+    // haben. Nur diese werden geholt. Mit Vorgangszuordnung darf die AB auch nach der Rechnung kommen: der Vorgang
+    // ordnet sie eindeutig zu.
+    const bis = t + (wl.vorgang ? NOCHMAL_TAGE : 1) * TAG_MS;
     const kandidaten = abAlle.filter((ab) => {
-      if (ab.domain !== wl.abDomain || Date.parse(ab.datum) > t + TAG_MS || Date.parse(ab.datum) < t - AB_FENSTER_TAGE * TAG_MS) return false;
+      if (ab.domain !== wl.abDomain || Date.parse(ab.datum) > bis || Date.parse(ab.datum) < t - AB_FENSTER_TAGE * TAG_MS) return false;
       const n = abNummern({ belegnummer: ab.refs?.belegnummer, anhaenge: ab.anhaenge });
       if (wl.vorgang) {
         const av = vorgaengeIn([ab.refs?.belegnummer, ab.betreff, ...(ab.anhaenge || [])].filter(Boolean).join('\n'), wl.vorgang.ab);
@@ -106,20 +135,33 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
   for (const { b, text, xml, kandidaten, satz, vorgang } of [...lesen].sort((x, y) => String(x.b.datum).localeCompare(String(y.b.datum)))) {
     const abs = kandidaten.map((ab) => {
       const t = (abTexte[ab.id] || []).filter(Boolean);
-      return { id: ab.id, datum: ab.datum, texte: t, nummern: abNummern({ belegnummer: ab.refs?.belegnummer, anhaenge: ab.anhaenge, texte: t }) };
+      return { id: ab.id, datum: ab.datum, nachgereicht: Date.parse(ab.datum) > Date.parse(b.datum) + TAG_MS, texte: t, nummern: abNummern({ belegnummer: ab.refs?.belegnummer, anhaenge: ab.anhaenge, texte: t }) };
     });
+    const alt = ablage.rechnungen[b.sha256];
+    // Erneut geprueft, aber eine schon benutzte AB kam diesmal nicht an: das belegte Ergebnis bleibt stehen.
+    if (alt?.jeVorgang && ['abweichung', 'passt'].includes(alt.ergebnis) && (alt.abIds || []).some(id => !(abTexte[id] || []).some(Boolean))) continue;
     const schluessel = b.sha256.slice(0, 16);
     const frueher = vorgang ? schonBerechnet(Object.values({ ...ablage.rechnungen, ...neu }), { schluessel, anbieterSchluessel: b.anbieterSchluessel, nummer: b.rechnungsnummer, eingang: b.datum, rechnungsdatum: b.rechnungsdatum, brutto: b.brutto }) : undefined;
     const e = satz ? pruefeSatz(text, kettler) : pruefeRechnung({ xml, text, brutto: b.brutto }, abs, { vorgang, frueher });
     // Kettler-Rechnung ohne Kettelzeile (nur Leisten, Bild-PDF derselben Mail): nichts zu pruefen, nichts abgelegt.
     if (!e) { ohneKettelzeile += 1; continue; }
+    // Kommt bei der erneuten Pruefung etwas dazu, gilt die Rechnung wieder als ungemeldet und im Laden als unerledigt.
+    const dazu = alt && e.ergebnis === 'abweichung' ? neueAbweichungen(e.abweichungen, alt.abweichungen) : [];
+    const erneutMelden = Boolean(vorgang && dazu.length);
+    const gemeldetVorher = erneutMelden ? alt.gemeldetAm ?? alt.gemeldetVorher : alt?.gemeldetVorher;
+    if (gemeldetVorher && (erneutMelden || !alt.gemeldetAm)) {
+      const nochNeu = alt.gemeldetAm ? [] : (alt.abweichungen || []).filter(a => a.neu).map(abweichungSchluessel);
+      e.abweichungen = e.abweichungen.map(a => (dazu.includes(a) || nochNeu.includes(abweichungSchluessel(a)) ? { ...a, neu: true } : a));
+    }
+    const nachtrag = (alt?.nachtrag ?? 0) + (dazu.length && (vorgang || alt.ergebnis !== 'abweichung') ? 1 : 0);
     neu[b.sha256] = {
-      schluessel, monat, datei: b.datei, anbieter: b.anbieter, anbieterSchluessel: b.anbieterSchluessel,
+      schluessel, monat: alt?.monat ?? monat, datei: b.datei, anbieter: b.anbieter, anbieterSchluessel: b.anbieterSchluessel,
       eingang: b.datum, nummer: b.rechnungsnummer, brutto: b.brutto, mailId: b.mailId,
       // Ohne Nummer erkennt nur das Rechnungsdatum dieselbe Rechnung wieder (schonBerechnet).
       ...(vorgang && !b.rechnungsnummer && b.rechnungsdatum ? { rechnungsdatum: b.rechnungsdatum } : {}),
-      ...e, pruefStand: PRUEFSTAND, geprueftAm: jetzt.toISOString(), gemeldetAm: ablage.rechnungen[b.sha256]?.gemeldetAm ?? null,
-      ...(ablage.rechnungen[b.sha256]?.gutschriften ? { gutschriften: ablage.rechnungen[b.sha256].gutschriften } : {}),
+      ...e, pruefStand: PRUEFSTAND, geprueftAm: jetzt.toISOString(), gemeldetAm: erneutMelden ? null : alt?.gemeldetAm ?? null,
+      ...(vorgang ? { jeVorgang: true } : {}), ...(gemeldetVorher ? { gemeldetVorher } : {}), ...(nachtrag ? { nachtrag } : {}),
+      ...(alt?.gutschriften ? { gutschriften: alt.gutschriften } : {}),
     };
   }
 
@@ -135,8 +177,24 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
 
   // Seit wann laeuft die Vorgangszuordnung je Lieferant? Der erste schreibende Lauf nach dem Einschalten haelt es fest.
   // Was vorher kam, steht nur im Control Center: das Einschalten loest keinen Schwung Mails ueber alte Rechnungen aus.
-  const vorgangSeit = Object.fromEntries(Object.keys(einst.warenlieferanten).filter(d => warenlieferant(einst, d).vorgang)
-    .map(d => [d, ablage.vorgangSeit[d] ?? jetzt.toISOString()]));
+  // Eine falsch gehende Uhr darf das nicht aushebeln: Liegt schon eine Rechnung in der Zukunft, geht sie nach - dann
+  // haelt erst ein spaeterer Lauf den Beginn fest, bis dahin gibt es keine Mail. Ein unlesbarer Beginn oder einer, der
+  // nach heute und nach jeder bekannten Rechnung liegt (Uhr ging vor), wird neu gesetzt.
+  // Der Beginn bleibt auch bei ungueltigem Muster stehen, sonst ginge nach der Reparatur eine Mail verloren.
+  const vorgangSeit = {};
+  let uhrHinweis = null;
+  for (const d of eingetragen) {
+    const eingaenge = [...(manifest.belege || []).filter(b => b.rolle === 'rechnung' && b.anbieterSchluessel === d).map(b => b.datum),
+      ...Object.values(alle).filter(e => e.anbieterSchluessel === d).map(e => e.eingang)].map(x => Date.parse(x)).filter(Number.isFinite);
+    const letzte = Math.max(0, ...eingaenge);
+    const gespeichert = Date.parse(ablage.vorgangSeit[d]);
+    if (gespeichert <= Math.max(jetzt.getTime(), letzte + 1)) { vorgangSeit[d] = ablage.vorgangSeit[d]; continue; }
+    if (!warenlieferant(einst, d).vorgang) continue;
+    if (letzte > jetzt.getTime() + UHR_TOLERANZ_MS) { uhrHinweis = 'Vorgangsprüfung ohne Mail: Die Uhr des Rechners geht nach (eine Rechnung liegt in der Zukunft)'; continue; }
+    vorgangSeit[d] = new Date(Math.max(jetzt.getTime(), letzte + 1)).toISOString();
+  }
+  const hinweisVorgang = vorgangHinweis(einst) || uhrHinweis;
+  if (hinweisVorgang) zahlen.vorgangHinweis = hinweisVorgang;
   const vorEinschalten = e => Boolean(e.vorgaenge) && !(Date.parse(e.eingang) >= Date.parse(vorgangSeit[e.anbieterSchluessel]));
 
   // Mail an verkauf@ nur mit eingeschaltetem Schalter und nur einmal je Rechnung - auch fuer Abweichungen aus
