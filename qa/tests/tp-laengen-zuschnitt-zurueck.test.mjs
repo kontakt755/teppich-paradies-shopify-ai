@@ -316,17 +316,33 @@ for (const [wahl, band, zeilenId] of [['502', 'Natur', 502], ['ohne', '', null]]
   });
 }
 
-// Warenkorb-Fenster am Handy (assets/cart-drawer.js): pushState({cartDrawerOpen: true})
-// legt einen neuen Verlaufseintrag an, beim naechsten Laden leert replaceState(null)
-// ihn. Kommt der Kunde aus dem Warenkorb dorthin zurueck, fehlt die Wahl am Eintrag.
+// Warenkorb-Fenster am Handy (assets/cart-drawer.js): pushState legt einen neuen
+// Verlaufseintrag an, beim naechsten Laden entfernt replaceState die Marke
+// cartDrawerOpen. Beides behaelt den uebrigen Stand des Eintrags (TP-Anpassung);
+// hier nachgestellt und unten an der Quelle geprueft.
+const drawerQuelle = readFileSync(new URL('../../assets/cart-drawer.js', import.meta.url), 'utf8');
+function drawerOeffnen(verlauf) { return { state: { ...verlauf.state, cartDrawerOpen: true } }; }
+function drawerLaden(eintrag) {
+  if (eintrag.state?.cartDrawerOpen) {
+    const { cartDrawerOpen, ...rest } = eintrag.state;
+    eintrag.state = Object.keys(rest).length ? rest : null;
+  }
+}
+
+test('Warenkorb-Fenster behaelt den Stand des Verlaufseintrags', () => {
+  assert.match(drawerQuelle, /history\.pushState\(\{ \.\.\.history\.state, cartDrawerOpen: true \}, ''\)/);
+  assert.match(drawerQuelle, /const \{ cartDrawerOpen, \.\.\.rest \} = history\.state;\s*history\.replaceState\(Object\.keys\(rest\)\.length \? rest : null, ''\)/);
+  assert.doesNotMatch(drawerQuelle, /history\.replaceState\(null, ''\)/);
+});
+
 test('Laeufer: nach Warenkorb-Fenster und Zurueck bleibt die Bandfarbe erhalten', async () => {
   const speicher = new Map();
   const verlauf = { state: null };
   const erst = seite(LAEUFER, verlauf, { speicher });
   await laeuferWaehlen(erst);
-  // Drawer: neuer Eintrag, danach vom Drawer beim Laden geleert.
-  const drawerEintrag = { state: { cartDrawerOpen: true } };
-  drawerEintrag.state = null;
+  // Drawer: neuer Eintrag mit dem Stand der Seite, beim Laden nur die Marke weg.
+  const drawerEintrag = drawerOeffnen(verlauf);
+  drawerLaden(drawerEintrag);
   const s = seite(LAEUFER, drawerEintrag, { speicher, navTyp: 'back_forward' });
   s.laenge.value = '300';
   s.anzahl.value = '2';
@@ -339,7 +355,23 @@ test('Laeufer: nach Warenkorb-Fenster und Zurueck bleibt die Bandfarbe erhalten'
   await laeuferSenden(s);
 });
 
-test('Laeufer: der Tab-Speicher gilt nie in einem frischen Aufruf', async () => {
+// Codex-Review PR 3492: erster Besuch waehlt Mohn, zweiter Besuch derselben
+// Seite waehlt nichts. Zurueck auf den zweiten Besuch darf keine Farbe setzen.
+test('Laeufer: Zurueck auf einen zweiten Besuch ohne eigene Wahl bleibt die Bandfarbe leer', async () => {
+  const speicher = new Map();
+  await laeuferWaehlen(seite(LAEUFER, { state: null }, { speicher }));
+  const zweiter = { state: null };
+  seite(LAEUFER, zweiter, { speicher });
+  const s = seite(LAEUFER, zweiter, { speicher, navTyp: 'back_forward' });
+  s.laenge.value = '300';
+  s.anzahl.value = '2';
+  s.f['[data-einfassung]'].value = '501';
+  s.fenster.feuer('pageshow', { persisted: false });
+  await s.takt();
+  assert.equal(s.f['[data-bandfarbe]'].value, '');
+});
+
+test('Laeufer: die Wahl gilt nie in einem frischen Aufruf', async () => {
   const speicher = new Map();
   await laeuferWaehlen(seite(LAEUFER, { state: null }, { speicher }));
   const s = seite(LAEUFER, { state: null }, { speicher, navTyp: 'navigate' });
@@ -349,7 +381,7 @@ test('Laeufer: der Tab-Speicher gilt nie in einem frischen Aufruf', async () => 
   assert.equal(s.f['[data-bandfarbe]'].value, '');
 });
 
-test('Laeufer: der Verlaufseintrag geht dem Tab-Speicher vor', async () => {
+test('Laeufer: Zurueck auf den ersten Besuch bringt dessen Wahl', async () => {
   const speicher = new Map();
   const verlauf = { state: null };
   await laeuferWaehlen(seite(LAEUFER, verlauf, { speicher }));
