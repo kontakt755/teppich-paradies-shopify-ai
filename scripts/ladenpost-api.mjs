@@ -14,6 +14,8 @@ import * as post from '../operations/lib/ladenpost.mjs';
 import * as schreib from '../operations/lib/ladenpost-schreiben.mjs';
 import { AKTIONEN, abwesendAm, abwesendPfad, entferneAbwesend, entferneBegonnen, fremdeAenderungen, klaereBegonnen, klickStand, leseAbwesend, leseVersand, leseVorgaenge, merkeAntworten, merkeBegonnen, merkeVersand, nimmZurueck, pruefeKlick, schreibeJson, setzeAbwesend, setzeVorgang, uebergabeVon, versandPfad, vorgaengePfad, VorgangFehler, VorgangVeraltet } from '../operations/lib/ladenpost-vorgaenge.mjs';
 import { EntwurfFehler, entwurfAus, frageClaude, promptFuer } from '../operations/lib/ladenpost-entwurf.mjs';
+import { erzeugeVorschlag, kiSchalter } from '../operations/lib/ladenpost-ki.mjs';
+import { produktNamenAus } from '../operations/lib/ladenpost-ki-fakten.mjs';
 import { ladenPersonenPfad, lesePersonen } from '../operations/lib/laden.mjs';
 import { offenerPlatzhalter, tagVon, teileZitat, vorgangStand } from '../docs/ai-dashboard/lib/ladenpost.mjs';
 import { gesendetAn, leseLadenZugang, ladenPostfachPfad } from '../operations/lib/laden-mails.mjs';
@@ -428,7 +430,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (!ordnerCache || now() - ordnerCache.am > ORDNER_FRISCH_MS) ordnerCache = { am: now(), liste: await hole(() => lib.ordnerListe(z)) };
       let bausteine = [];
       try { bausteine = leseBausteine(); } catch { /* Mails gehen auch ohne */ }
-      return { ordner: ordnerCache.liste, personen: personen(), bausteine, signatur: signaturText(), stand: ordnerCache.am.toISOString() };
+      // "Antwort vorschlagen" nur mit Schalter; ohne ihn bleibt die Antwort genau wie bisher (kein zusaetzliches Feld).
+      return { ordner: ordnerCache.liste, personen: personen(), bausteine, signatur: signaturText(), stand: ordnerCache.am.toISOString(), ...(kiSchalter(dir()).aktiv ? { ki: { vorschlag: true } } : {}) };
     },
     async liste({ ordner = '', q = '', nach = '', ungelesen = false } = {}) {
       const fehlt = ohneZugang();
@@ -762,6 +765,12 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         const [m, k] = [await mail(id), await this.kunde({ id }).catch(() => null)];
         const { neu, alt } = teileZitat(m.text);
         const verlauf = k ? [...k.verlauf, ...(k.vorgang?.eintraege || [])].sort((a, b) => new Date(b.am) - new Date(a.am)) : [];
+        // Mit Schalter: Vorschlag aus belegten Fakten mit Schutzpruefung (operations/lib/ladenpost-ki.mjs). Sonst wie bisher.
+        if (kiSchalter(dir()).aktiv) {
+          let ton = [];
+          try { ton = leseBausteine(); } catch { /* Ton geht auch ohne Beispiele */ }
+          return await erzeugeVorschlag({ mail: { betreff: m.betreff, neu, alt, am: m.am }, kunde: k, stichworte, heute: tagVon(now()), privat: dir(), claude, ton, produktNamen: () => produktNamenAus(path.join(dir(), 'lexikon', 'produkte.json')) });
+        }
         return entwurfAus(await claude(promptFuer({ mail: { betreff: m.betreff, neu, alt }, kunde: k && { ...k, verlauf }, stichworte, heute: tagVon(now()) })), { stichworte });
       } catch (e) {
         if (e instanceof EntwurfFehler) throw new ApiError(503, 'Claude konnte gerade keinen Entwurf schreiben. Du kannst selbst schreiben oder es später noch einmal versuchen.');

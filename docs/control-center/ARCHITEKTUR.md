@@ -4371,3 +4371,13 @@ nichts in Shopify.
 - **Oberfläche:** Menüpunkt „Dolmetscher“ ohne `data-nur-inhaber`, `ANSICHT_ROLLEN` ohne `dolmetscher`. Formular wird beim Nachladen nie neu gezeichnet (nur Status und Verlauf), Nachladen alle 20 s, bei wartenden Nachrichten alle 5 s, nur solange die Seite offen ist. Die Dienstkarte darunter zeigt nur der Inhaber. Stile `stile/dolmetscher.css` (nur Tokens).
 - **Dateien:** `operations/lib/dolmetscher-postausgang.mjs` (Postausgang, Prüfung, Absender), `docs/ai-dashboard/lib/dolmetscher.mjs` (`verlaufAus`), `ansichten/dolmetscher.mjs`, `scripts/dashboard-api.mjs` (`dolmetscherVerlauf`, `dolmetscherSenden`). Tests: `operations/tests/dolmetscher-postausgang.test.mjs`, `docs/ai-dashboard/tests/dolmetscher-nachricht.test.mjs`.
 - **Nach dem Merge:** Der Dolmetscher-Dienst (`net.teppich-paradies.whatsapp-dolmetscher`) muss neu starten, sonst holt er den Postausgang nicht ab (der Automat `betrieb:nachziehen` startet ihn bei Änderungen in `operations/` mit). Das Dashboard zeigt vorher gespeicherte Nachrichten nach 15 Minuten als „nicht zugestellt“.
+
+**Ladenpost „Antwort vorschlagen“ (23.12.2026, Schalter, Vorgabe aus).**
+- Schalter `$TP_PRIVAT_DIR/ladenpost-ki.json` `{"aktiv": true}` (`kiSchalter` in `operations/lib/ladenpost-ki.mjs`). Aus:
+  `post-ordner` ohne Feld `ki`, `post-entwurf` auf dem alten Weg (`ladenpost-entwurf.mjs`). An: `post-ordner` meldet
+  `ki: { vorschlag: true }`, `post-entwurf` liefert `{ vorschlag, kurz, entwurf, heikel, spam, vorsicht, hinweise, pruefen, luecken }`.
+- Faktenlage `operations/lib/ladenpost-ki-fakten.mjs` (je Zeile eine Art: firma, bestellung, vermerk, kunde, verweis),
+  Schutz `operations/lib/ladenpost-ki-schutz.mjs` (je Art, was sie belegen darf; Mailtext belegt nur Namen und Nummern),
+  Ansicht `docs/ai-dashboard/ansichten/post-ki.mjs`. Produktnamen aus `lexikon/produkte.json` (nur Titel, gemerkt je Stand).
+- KI-Weg wie bisher: `frageClaude` (`claude -p` ohne Werkzeuge über die lokale Anmeldung, kein API-Schlüssel).
+

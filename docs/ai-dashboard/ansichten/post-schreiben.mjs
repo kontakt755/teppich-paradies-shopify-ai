@@ -8,6 +8,7 @@
 import { esc, toast } from '../kern/helfer.mjs';
 import { orgSchreiben } from '../kern/api.mjs';
 import { betreffMit, offenerPlatzhalter } from '../lib/ladenpost.mjs';
+import { vorschlagBlock, vorschlagKlick, vorschlagNachTippen } from './post-ki.mjs';
 
 const PRAEFIX = 'tp-post-brief:';
 const AUFHEBEN_MS = 14 * 86_400_000;
@@ -116,7 +117,7 @@ export function briefOhneMail(b) {
   return `<div class="notice warn" role="status">Die Mail, auf die du antwortest, liegt nicht mehr hier. Dein Text ist noch da. <button type="button" class="btn btn-sm" data-brief-loesen="${esc(schluessel(b))}">Als neue Mail weiterschreiben</button>${b.art === 'weiter' ? ' Die weitergeleitete Mail und ihre Anhänge sind dann nicht dabei.' : ''}</div>`;
 }
 
-export function briefMaske(b, { vorschlaege = [], bausteine = [], signatur = '', wer = '' } = {}) {
+export function briefMaske(b, { vorschlaege = [], bausteine = [], signatur = '', wer = '', ki = null } = {}) {
   const zu = b.laeuft ? ' disabled' : '';
   const feld = (id, name, wert, platz = '', mehr = '') => `<label class="post-feld"><span>${name}</span><input id="${id}" value="${esc(wert)}" placeholder="${platz}" autocomplete="off" data-focus-erhalten${mehr}${zu}></label>`;
   const antwort = b.art === 'antwort' || b.art === 'allen';
@@ -130,7 +131,7 @@ export function briefMaske(b, { vorschlaege = [], bausteine = [], signatur = '',
     ${feld('briefKopie', 'Kopie', b.kopie, 'freiwillig', liste)}
     ${liste ? `<datalist id="briefAdressen">${vorschlaege.map(v => `<option value="${esc(v.adresse)}">${esc(v.name)}</option>`).join('')}</datalist>` : ''}
     ${feld('briefBetreff', 'Betreff', b.betreff)}
-    ${antwort ? `<div class="post-ki">
+    ${antwort && ki?.vorschlag ? vorschlagBlock(b) : antwort ? `<div class="post-ki">
       <label class="post-feld"><span>Stichworte</span><input id="briefStichworte" value="${esc(b.ki.stichworte)}" maxlength="1000" placeholder="z. B. Muster kommt morgen, Termin Dienstag 10 Uhr" autocomplete="off" data-focus-erhalten${b.ki.laeuft ? ' disabled' : zu}></label>
       <button type="button" class="btn" data-brief-ki${b.ki.laeuft ? ' disabled' : zu}>${b.ki.laeuft ? 'Claude schreibt …' : 'Entwurf von Claude'}</button>
       ${b.ki.kurz ? `<p class="small" role="status"><strong>Kurz:</strong> ${esc(b.ki.kurz)}</p>` : ''}
@@ -174,6 +175,8 @@ export function briefEingabe(e, { zeichne, bausteine = [] }) {
   // Beim Neuzeichnen meldet das alte Textfeld noch ein "change" mit altem Inhalt: getippt wird nur ueber "input".
   if (e.type === 'change' && (FELDER[el.id] || el.id === 'briefStichworte')) return true;
   if (FELDER[el.id]) b[FELDER[el.id]] = el.value;
+  // Nur mit "Antwort vorschlagen" (Schalter): Liste "Bitte prüfen" beim Tippen nachziehen.
+  if (el.id === 'briefText' && b.ki?.vorschlag) vorschlagNachTippen(el, b);
   else if (el.id === 'briefStichworte') b.ki.stichworte = el.value;
   else if (el.matches('[data-brief-original]')) b.original[Number(el.dataset.briefOriginal)].mit = el.checked;
   else if (el.matches('[data-brief-baustein]')) {
@@ -259,6 +262,7 @@ export function briefKlick(e, { wer, zeichne, gesendet, oeffne, bausteine = [], 
   if (!b) return false;
   if (von('data-brief-senden')) { if (!b.laeuft && !b.laedt) senden(b, { wer, zeichne, gesendet }); return true; }
   if (von('data-brief-ki')) { if (!b.ki.laeuft) entwurf(b, zeichne); return true; }
+  if (von('data-brief-vorschlag') || von('data-brief-vorschlag-weg')) { vorschlagKlick(e, b, { zeichne, merke }); return true; }
   if ((el = von('data-brief-datei-weg'))) { b.dateien.splice(Number(el.dataset.briefDateiWeg), 1); merke(b); zeichne(); return true; }
   if (von('data-brief-baustein-neu')) {
     if (!b.text.trim()) { toast('Bitte erst den Text schreiben, der gemerkt werden soll.', 'err'); return true; }

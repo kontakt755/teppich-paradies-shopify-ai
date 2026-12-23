@@ -510,7 +510,7 @@ function leiste(m) {
 /** Eine neue Mail ist offen, solange niemand eine andere Mail oder die Liste waehlt. */
 const neuOffen = () => (!post.wahl && briefFuer(post.neu)?.key) || null;
 
-const maske = b => briefMaske(b, { vorschlaege: post.arbeit?.adressen || [], bausteine: post.ordner?.bausteine || [], signatur: post.ordner?.signatur || '', wer: werBinIch() });
+const maske = b => briefMaske(b, { vorschlaege: post.arbeit?.adressen || [], bausteine: post.ordner?.bausteine || [], signatur: post.ordner?.signatur || '', wer: werBinIch(), ki: post.ordner?.ki || null });
 
 /** Schrieb der Kunde nach dieser Mail noch einmal, steht es ueber der Mail. */
 function neuereMail(m) {
