@@ -19,6 +19,12 @@
  * - Die AB nennt den Artikel ohne Kollektion, unsere Einkaufsdaten mit: die Bezeichnung trifft in beide Richtungen.
  * - "Bestellt" wird oft erst Tage nach der Bestellung abgehakt: die AB darf kurz vor dem Haken liegen, aber nie vor
  *   der Bestellung des Kunden.
+ *
+ * Nachmessung 23.12.2026 (nur lesend):
+ * - Fehlt die Farbnummer in den Einkaufsdaten, steht sie oft in Klammern im Variantennamen ("Farbname (040)"): bei allen
+ *   45 Positionen, die beides tragen, ist es dieselbe Nummer. Genau eine Klammernummer zaehlt darum als Farbnummer.
+ * - Bauchemie bestaetigt der Lieferant in kg, bestellt sind Gebinde ("3 x 25 kg"): Stueck mal Gebindegroesse ist die
+ *   Menge. Das bleibt eine blosse Menge - sicher wird es nur zusammen mit Artikelnummer oder Farbe.
  */
 
 const TAG = 864e5;
@@ -109,7 +115,9 @@ function mengeVergleich(p, b) {
     if ([m.laengeCm, m.breiteCm].some(seite => Math.abs(seite - lfm * 100) <= 1)) return { urteil: 'passt', ueber: 'menge' };
   }
   const ist = zahl(p.menge);
-  const soll = p.einheit === 'm2' ? zahl(b.menge?.m2) : p.einheit === 'm' ? lfm : ['stk', 'paket', 'rolle', 'eimer'].includes(p.einheit) ? zahl(b.menge?.stueck) : null;
+  // Gebindeware: die AB nennt Gewicht oder Inhalt, bestellt sind Gebinde - Stueck mal Gebindegroesse in derselben Einheit.
+  const gebinde = b.gebinde?.einheit === p.einheit && zahl(b.gebinde?.menge) && zahl(b.menge?.stueck) ? b.menge.stueck * b.gebinde.menge : null;
+  const soll = p.einheit === 'm2' ? zahl(b.menge?.m2) : p.einheit === 'm' ? lfm : ['stk', 'paket', 'rolle', 'eimer'].includes(p.einheit) ? zahl(b.menge?.stueck) : ['kg', 'l'].includes(p.einheit) ? gebinde : null;
   if (ist === null || soll === null || !(soll > 0)) return { urteil: null, ueber: null };
   if (nahMenge(ist, soll)) return { urteil: 'passt', ueber: 'menge' };
   // Der Shop verkauft Meterware in ganzen m2: die AB nennt die echte Flaeche knapp darunter.
@@ -164,7 +172,8 @@ const tagVon = s => { const t = Date.parse(String(s ?? '').slice(0, 10)); return
  *   und `datum` (Eingang der Belegmail oder Belegdatum, ISO).
  * @param {{orderName:string, orderId?:string, lineItemId:string, lieferant:string, bestelltAm:string|null, bestellungVom?:string|null,
  *   artikel?:string|null, farbnummer?:string|null, farbname?:string|null, produktname?:string|null, kollektion?:string|null, titel?:string|null,
- *   menge?:{m2:number|null, lfm:number|null, stueck:number|null}, masse?:{laengeCm:number, breiteCm:number}[]}[]} offeneBestellungen
+ *   menge?:{m2:number|null, lfm:number|null, stueck:number|null}, gebinde?:{menge:number, einheit:'kg'|'l'}|null,
+ *   masse?:{laengeCm:number, breiteCm:number}[]}[]} offeneBestellungen
  *   Bestellpositionen in der Form von `offenePositionenAus`. `bestelltAm` = Haken "bestellt", `bestellungVom` = Bestellung des Kunden.
  * @param {{fensterTage?:number, vorlaufTage?:number}} [opt]  Die AB muss hoechstens `fensterTage` nach dem Haken "bestellt"
  *   kommen und darf hoechstens `vorlaufTage` davor liegen (der Haken kommt oft spaeter), nie vor der Bestellung des Kunden.
@@ -234,6 +243,10 @@ export function ordneAbZu(ab, offeneBestellungen = [], { fensterTage = 14, vorla
 // ------------------------------------------------------------------ Eingabe aus dem Betrieb
 
 const MASS = /(\d{2,4})(?:[.,]\d+)?\s*[×xX]\s*(\d{2,4})(?:[.,]\d+)?\s*cm/;
+/** Farbnummer aus dem Variantennamen ("Farbname (040) / Wunschmass"): nur, wenn dort genau eine Nummer in Klammern steht. */
+const klammerNummer = variante => { const n = [...String(variante ?? '').matchAll(/\((\d{2,4})\)/g)]; return n.length === 1 ? n[0][1] : null; };
+/** Gebindegroesse: nur, wenn der Variantenname nichts anderes ist als Gewicht oder Inhalt ("25 kg", "10,0 kg", "5 l"). */
+const gebindeAus = variante => { const m = /^\s*(\d+(?:[.,]\d+)?)\s*(kg|l)\s*$/i.exec(String(variante ?? '')); return m ? { menge: Number(m[1].replace(',', '.')), einheit: m[2].toLowerCase() } : null; };
 
 /**
  * Bestellpositionen in der Form, die `ordneAbZu` braucht - aus `aufbereiten(...).auftraege` (operations/lib/bestelluebersicht.mjs)
@@ -241,6 +254,7 @@ const MASS = /(\d{2,4})(?:[.,]\d+)?\s*[×xX]\s*(\d{2,4})(?:[.,]\d+)?\s*cm/;
  * Ohne Stornierte, Testbestellungen, Muster und Eigenleistung; welche Positionen noch offen sind, filtert der Aufrufer
  * (Status im Auftragsstatus). Kundennamen werden nicht uebernommen.
  * Mengen wie in `sollMengen` (docs/ai-dashboard/lib/lieferbelege.mjs): m2 aus der Massrechnung, lfm/Stueck aus der Einkaufsmenge.
+ * Farbnummer aus den Einkaufsdaten, sonst die eine Nummer in Klammern im Variantennamen; Gebindegroesse aus dem Variantennamen.
  */
 export function offenePositionenAus(auftraege = [], statusAlle = {}) {
   const wert = v => (gesetzt(v) ? String(v) : null);
@@ -257,13 +271,14 @@ export function offenePositionenAus(auftraege = [], statusAlle = {}) {
       if (zahl(eintrag?.bestellmass?.laengeCm) && zahl(eintrag?.bestellmass?.breiteCm)) masse.push({ laengeCm: eintrag.bestellmass.laengeCm, breiteCm: eintrag.bestellmass.breiteCm });
       return {
         orderId: p.orderId ?? null, orderName: p.orderName ?? null, lineItemId: p.lineItemId, lieferant: p.lieferant, bestelltAm: eintrag?.bestelltAm ?? null, bestellungVom: p.orderDatum ?? null,
-        artikel: wert(p.einkauf?.artikelnummer), farbnummer: wert(p.einkauf?.farbnummer), farbname: wert(p.einkauf?.farbname) ?? wert(p.farbe),
+        artikel: wert(p.einkauf?.artikelnummer), farbnummer: wert(p.einkauf?.farbnummer) ?? klammerNummer(p.farbe), farbname: wert(p.einkauf?.farbname) ?? wert(p.farbe),
         produktname: wert(p.einkauf?.lieferant_produktname), kollektion: wert(p.einkauf?.lieferant_kollektion), titel: wert(p.titel),
         menge: {
           m2: n === null ? null : e === '× 0,01 m²' ? Math.round(n) / 100 : e === 'm²' ? n : null,
           lfm: bm.einheit === 'lfm' ? zahl(bm.menge) : null,
           stueck: stueckEinheit && zahl(bm.menge) !== null ? bm.menge : !e ? n : null,
         },
+        gebinde: gebindeAus(p.farbe),
         masse,
       };
     }));

@@ -193,6 +193,46 @@ test('nur Bezeichnung und Stueckzahl (Zubehoer ohne Artikelnummer, Farbe, Mass) 
   assert.match(r.grund, /nur Bezeichnung und Menge/);
 });
 
+const PAKETWARE = teil => offen({ artikel: 'VIN-4711', farbnummer: null, produktname: 'Vinylboden Testeiche', kollektion: null, titel: 'Testeiche', menge: { m2: null, lfm: null, stueck: 5 }, masse: [], ...teil });
+const PAKETE = teil => abPos({ artikel: 'VIN4711', bezeichnung: 'Vinylboden Testeiche', einheit: 'paket', ...teil });
+
+test('Teillieferung: AB bestaetigt nur eine von zwei bestellten Positionen -> sicher fuer diese, die andere bleibt ohne Zuordnung', () => {
+  const kleber = PAKETWARE({ lineItemId: 'L2', artikel: 'KLE-0001', produktname: 'Testkleber 500 ml', titel: 'Testkleber', menge: { m2: null, lfm: null, stueck: 2 } });
+  const r = ordneAbZu(ab([PAKETE({ menge: 5, stueck: 5 })]), [PAKETWARE(), kleber]);
+  assert.equal(r.status, 'sicher');
+  assert.equal(r.bestellung, '#9001');
+  assert.deepEqual(r.positionen.map(p => p.lineItemId), ['L1']);
+});
+
+test('Teillieferung: AB bestaetigt nur eine Teilmenge -> nie sicher, Kandidat nennt die abweichende Menge', () => {
+  const r = ordneAbZu(ab([PAKETE({ menge: 3, stueck: 3 })]), [PAKETWARE()]);
+  assert.equal(r.status, 'mehrdeutig');
+  assert.equal(r.bestellung, null);
+  assert.deepEqual(r.kandidaten.map(k => [k.orderName, k.lineItemId, k.stufe]), [['#9001', 'L1', 'widerspruch']]);
+  assert.match(r.kandidaten[0].dagegen[0], /Menge weicht ab \(AB 3 paket\)/);
+  // auch in zwei Teilmengen auf einer AB (3 + 2 von 5) wird nicht zusammengezaehlt: das entscheidet ein Mensch
+  const geteilt = ordneAbZu(ab([PAKETE({ menge: 3, stueck: 3 }), PAKETE({ pos: '00600', menge: 2, stueck: 2 })]), [PAKETWARE()]);
+  assert.equal(geteilt.status, 'mehrdeutig');
+  assert.equal(geteilt.kandidaten.length, 2);
+});
+
+test('Gebindeware: AB in kg gegen bestellte Gebinde - mit Artikelnummer sicher, nur mit Bezeichnung nie', () => {
+  const spachtel = offen({ artikel: '8000-0001', farbnummer: null, farbname: '25 kg', produktname: 'Testspachtel Standard 25 kg', kollektion: null, titel: 'Testspachtel', menge: { m2: null, lfm: null, stueck: 3 }, gebinde: { menge: 25, einheit: 'kg' }, masse: [] });
+  const p = teil => abPos({ artikel: '8000-0001', bezeichnung: 'Testspachtel Standard', menge: 75, einheit: 'kg', ...teil });
+  const r = ordneAbZu(ab([p()]), [spachtel]);
+  assert.equal(r.status, 'sicher');
+  assert.deepEqual(r.positionen[0].belege, ['artikel', 'bezeichnung', 'menge']);
+  // 3 x 25 kg sind nicht 50 kg
+  assert.ok(ordneAbZu(ab([p({ menge: 50 })]), [spachtel]).kandidaten[0].dagegen.some(d => /Menge weicht ab/.test(d)));
+  // ohne Artikelnummer bleibt es Bezeichnung plus blosse Menge
+  const ohne = ordneAbZu(ab([p({ artikel: null })]), [spachtel]);
+  assert.equal(ohne.status, 'mehrdeutig');
+  assert.match(ohne.grund, /nur Bezeichnung und Menge/);
+  // ohne Gebindegroesse oder in anderer Einheit ist die Menge nicht vergleichbar
+  assert.equal(ordneAbZu(ab([p()]), [{ ...spachtel, gebinde: null }]).status, 'mehrdeutig');
+  assert.equal(ordneAbZu(ab([p({ einheit: 'l' })]), [spachtel]).status, 'mehrdeutig');
+});
+
 test('AB ohne gelesene Positionen -> keine', () => {
   assert.equal(ordneAbZu(ab([]), [offen()]).status, 'keine');
   assert.equal(ordneAbZu(null, [offen()]).status, 'keine');
@@ -219,7 +259,23 @@ test('offenePositionenAus: Form der Bestelluebersicht plus Auftragsstatus -> Ein
   assert.deepEqual(r.map(p => p.lineItemId), ['L1', 'L4']);
   assert.deepEqual(r[0], { orderId: 'O1', orderName: '#9001', lineItemId: 'L1', lieferant: 'A', bestelltAm: '2026-12-08T09:00:00Z', bestellungVom: '2026-12-07T10:00:00Z', artikel: 'TESTA4_082', farbnummer: '82', farbname: 'Anthrazit',
     produktname: 'Teppichboden Testa 400 cm', kollektion: 'Testlinie 27', titel: 'Testa Kettelteppich nach Maß', menge: { m2: 13.4, lfm: 3.35, stueck: null },
-    masse: [{ laengeCm: 335, breiteCm: 400 }, { laengeCm: 338, breiteCm: 403 }] });
+    gebinde: null, masse: [{ laengeCm: 335, breiteCm: 400 }, { laengeCm: 338, breiteCm: 403 }] });
   assert.equal(r[1].bestelltAm, null);
   assert.deepEqual(r[1].menge, { m2: null, lfm: null, stueck: 3 });
+});
+
+test('offenePositionenAus: Farbnummer aus der einen Klammernummer im Variantennamen, Gebindegroesse aus dem Variantennamen', () => {
+  const pos = teil => ({ orderId: 'O1', orderName: '#9001', lineItemId: 'L1', titel: 'Testa', lieferant: 'A', mengeBestellt: 2, einkauf: {}, ...teil });
+  const [klammer, belegt, zwei, gebinde, keins] = offenePositionenAus([{ positionen: [
+    pos({ farbe: 'Testgruen (040) / Wunschmaß' }),
+    pos({ lineItemId: 'L2', farbe: 'Testgruen (040)', einkauf: { farbnummer: '41' } }),
+    pos({ lineItemId: 'L3', farbe: 'Testgruen (040) (12)' }),
+    pos({ lineItemId: 'L4', farbe: '12,5 kg' }),
+    pos({ lineItemId: 'L5', farbe: 'Eimer 12,5 kg, weiss' }),
+  ] }]);
+  assert.equal(klammer.farbnummer, '040');
+  assert.equal(belegt.farbnummer, '41', 'die Einkaufsdaten gehen vor');
+  assert.equal(zwei.farbnummer, null, 'zwei Klammernummern: keine davon wird geraten');
+  assert.deepEqual(gebinde.gebinde, { menge: 12.5, einheit: 'kg' });
+  assert.equal(keins.gebinde, null, 'Gebinde nur, wenn der Variantenname nichts anderes nennt');
 });
