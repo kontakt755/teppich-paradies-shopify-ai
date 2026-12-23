@@ -36,8 +36,24 @@ export function darfAnsicht(view) {
   return !rolle || rolle === 'inhaber';        // ohne Anmeldung gilt der Notzugang
 }
 
+/**
+ * Startseite je Rechner (Paket CC-ROLLEN-BAU, 23.12.2026): Am Laden-PC arbeiten alle mit dem Notzugang, eine Rolle
+ * "Laden" gibt es deshalb nicht (Inhaber 23.12.: keine neuen Benutzer). Wer die Seite "Laden" als Start waehlt (Haken
+ * auf der Seite selbst), landet beim Oeffnen ohne Adresse dort; jeder Link auf #/heute bleibt Heute. Ohne Wahl: Heute.
+ */
+const STARTSEITE_KEY = 'tp-startseite';
+const STARTSEITEN = ['laden', 'post'];
+export function startseiteGewaehlt() {
+  try { const v = localStorage.getItem(STARTSEITE_KEY); return STARTSEITEN.includes(v) ? v : null; } catch { return null; }
+}
+export function startseiteSetzen(view) {
+  try { if (STARTSEITEN.includes(view)) localStorage.setItem(STARTSEITE_KEY, view); else localStorage.removeItem(STARTSEITE_KEY); } catch { /* privater Modus */ }
+}
+
 export function parseRoute() {
-  const hash = location.hash.replace(/^#\/?/, '');
+  const roh = location.hash.replace(/^#\/?/, '');
+  // Ohne Adresse (App frisch geoeffnet): die an diesem Rechner gewaehlte Startseite.
+  const hash = roh || startseiteGewaehlt() || '';
   const [path, query = ''] = hash.split('?');
   const bekannt = ['heute', 'zuschnitt', 'prozesse','arbeit', 'freigaben', 'bereiche', 'insights', 'dolmetscher', 'aktivitaet', 'einkauf', 'kunden', 'lexikon', 'ratgeber', 'hilfe', 'shopwache', 'organisation', 'fotos', 'sonderposten', 'akquise', 'hausverwaltungen', 'ausschreibungen', 'onlineshop', 'bildrechte', 'social', 'team', 'laden', 'post'].includes(path) ? path : 'heute';
   const view = darfAnsicht(bekannt) ? bekannt : 'heute';

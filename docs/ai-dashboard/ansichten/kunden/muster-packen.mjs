@@ -172,9 +172,14 @@ export function ensureMusterPacken() {
 }
 
 /** Zahl am Reiter: alle offenen Umschlaege (packbereit, zu klaeren, wartend), ohne Gepacktes. */
+/**
+ * Zahl am Menuepunkt "Packstation" und am Reiter: packbereite Umschlaege (Reiter "Packbereit", zahlen.packen aus
+ * lib/muster-packen.mjs). Bis 23.12.2026 alle offenen - im Test stand 3 am Menue bei 0 packbereit, der Packplatz
+ * suchte Arbeit, die es nicht gab (Welle 1 Befund 8, Paket ROLLEN R6). Die offenen stehen im Reiter "Alle offenen".
+ */
 export function musterPackenOffen() {
   const d = kunden.musterPacken;
-  return d?.verfuegbar ? (d.offen ?? 0) : 0;
+  return d?.verfuegbar ? (d.zahlen?.packen ?? 0) : 0;
 }
 
 const gesperrtText = m => GESPERRT_KURZ[m.gesperrt.imShop ? 'imShop' : 'gemeldet'];

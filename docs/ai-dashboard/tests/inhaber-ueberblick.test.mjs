@@ -129,3 +129,11 @@ test('Rundgang 29.10. (A8): nur Entscheidungen des Inhabers mit Optionen zaehlen
   assert.doesNotMatch(html, /tobiaski737-coder/);
   state.tasks = [];
 });
+
+test('Laden-PC (Paket CC-ROLLEN-BAU): "keine Entscheidung offen" faellt weg, solange vorbereitete Pruefungen warten', () => {
+  const t = p => teile(inhaberZeile({ jetzt: JETZT, aufgabenGeladen: true, tasks: [], ...p }));
+  assert.ok(t({}).includes('keine Entscheidung offen'), 'ohne Angabe wie bisher');
+  assert.ok(t({ vorbereitet: 0 }).includes('keine Entscheidung offen'));
+  assert.ok(!t({ vorbereitet: 2 }).some(x => /Entscheidung/.test(x)), 'zwei Karten warten: keine falsche Null');
+  assert.ok(t({ vorbereitet: 2, tasks: AUFGABEN }).includes('2 Entscheidungen offen'), 'echte Entscheidungen bleiben');
+});

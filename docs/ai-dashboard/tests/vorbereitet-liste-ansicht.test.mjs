@@ -145,3 +145,26 @@ test('Vertretung: liegen gebliebene Karte eines anderen steht bei den freien und
   assert.match(html, /vorbereitet-dran liegt"[^>]*>Liegt seit 3 Werktagen bei [^<]+ – bitte übernehmen</);
   assert.match(html, /data-freigabe-uebernehmen="nehmen"[^>]*>Ich kümmere mich</);
 });
+
+test('Laden-PC (Notzugang, Paket CC-ROLLEN-BAU): eigene Liste mit fuer=laden, Karten auch ohne Rolle "mitarbeiter"', async () => {
+  const b = await import('../bausteine/vorbereitet-liste.mjs');
+  // Der Notzugang meldet sich als Inhaber ohne Kuerzel (scripts/dashboard-auth.mjs).
+  state.session = { benutzer: { name: 'Inhaber', kuerzel: null, rolle: 'inhaber' } };
+  state.route = { view: 'test', params: new URLSearchParams() };
+  abrufe.length = 0;
+  antwort = { offen: [EINKAUF, FREI], erledigtHeute: 0, fehler: [], quellen: [] };
+  assert.equal(b.vorbereitetOffen({ fuer: 'laden' }), null, 'vor dem Laden keine Zahl');
+  b.ensureFreigabenListe({ fuer: 'laden' });
+  await warten(); await warten();
+  assert.ok(abrufe.includes('GET /api/freigaben/liste?fuer=laden'), 'der Server filtert die Arten des Ladens');
+  const html = b.vorbereitetBlock({ kompakt: true, fuer: 'laden' });
+  assert.match(html, /Vorbereitet – nur noch prüfen \(2\)/);
+  assert.match(html, /Einkauf klären/);
+  assert.equal(b.vorbereitetOffen({ fuer: 'laden' }), 2);
+  // Ein Klick laedt jede schon geladene Liste neu - auch die des Ladens.
+  abrufe.length = 0;
+  const knopf = { dataset: { nummer: 'F-aaaaaa', freigabeUebernehmen: 'nehmen' }, disabled: false };
+  b.freigabenKlick(klick('[data-freigabe-uebernehmen]', knopf));
+  await warten(); await warten();
+  assert.ok(abrufe.includes('GET /api/freigaben/liste?fuer=laden'));
+});

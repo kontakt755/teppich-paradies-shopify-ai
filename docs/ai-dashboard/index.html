@@ -71,7 +71,12 @@
       <nav class="mainnav" id="mainnav" aria-label="Hauptnavigation">
         <!-- Shop-Kerngeschaeft in Arbeitsreihenfolge; weitere Bereiche bleiben geschlossen.
              data-mitarbeiter-weitere: beim Mitarbeiter unter "Weitere Bereiche" (kern/navigation.mjs). -->
-        <!-- Ganz oben, damit der Laden es zuerst sieht (Benutzer 13.11.2026). Ohne nav-haupt: am Handy im Blatt "Mehr". -->
+        <!-- Laden und Ladenpost ganz oben (Paket CC-ROLLEN-BAU, 23.12.2026): am Laden-PC arbeiten alle mit dem Notzugang
+             und fanden beide Seiten bisher nur per Lesezeichen. data-nav-ansicht: der Punkt erscheint nur, wenn es die
+             Ansicht gibt (kern/navigation.mjs blendeNavOhneAnsichtAus). Ohne nav-haupt: am Handy im Blatt "Mehr". -->
+        <a href="#/laden" data-nav="laden" data-nav-ansicht="laden"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500 5.500 5h13L20 9.500M4 9.500h16M4 9.500a2.700 2.700 0 0 0 5.300 0 2.700 2.700 0 0 0 5.400 0 2.700 2.700 0 0 0 5.300 0M5.500 12v7.500h13V12M10 19.500v-4.500h4v4.500"/></svg><span>Laden</span></a>
+        <a href="#/post" data-nav="post" data-nav-ansicht="post" data-nicht-lesen><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="5.500" width="17" height="13" rx="1.500"/><path d="m4 7 8 6 8-6"/></svg><span>Ladenpost</span></a>
+        <!-- Darunter, damit der Laden es frueh sieht (Benutzer 13.11.2026). Ohne nav-haupt: am Handy im Blatt "Mehr". -->
         <a href="#/zuschnitt" data-nav="zuschnitt"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.500" cy="6.500" r="2.500"/><circle cx="6.500" cy="17.500" r="2.500"/><path d="M8.500 8 20 18M8.500 16 20 6"/></svg><span>Noch zu schneiden</span><span class="nav-count" data-nav-zahl="zuschnitt" hidden></span></a>
         <a href="#/heute" data-nav="heute" class="nav-haupt"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4v-5h-6v5H5a1 1 0 0 1-1-1z"/></svg><span>Heute</span><span class="nav-count" data-nav-zahl="heute" hidden></span></a>
         <a href="#/kunden?tab=bestellungen&amp;bart=ware&amp;bsort=wichtigkeit" data-nav="kunden" data-nav-tab="bestellungen" class="nav-haupt"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg><span>Bestellungen</span><span class="nav-count" data-nav-zahl="bestellungen" hidden></span></a>

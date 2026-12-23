@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { viewKundenMusterPacken, erledigteBestellungen, ERLEDIGT_TAGE, versandFrageHtml, markeText } from '../ansichten/kunden/muster-packen.mjs';
+import { viewKundenMusterPacken, musterPackenOffen, erledigteBestellungen, ERLEDIGT_TAGE, versandFrageHtml, markeText } from '../ansichten/kunden/muster-packen.mjs';
 import { state } from '../kern/zustand.mjs';
 import { kunden } from '../ansichten/kunden/gemeinsam.mjs';
 import { oeffneKundeInformieren } from '../ansichten/kunden/muster-gesperrt.mjs';
@@ -877,4 +877,14 @@ test('Sammelleiste: fertig eingelegte Umschlaege gemeinsam waehlen, drucken und 
   gemessen.grossbrief = { kontext: 'x', version: 1, messung: { gramm: '200', dickeMm: '15', laengeMm: '320', breiteMm: '230' } };
   assert.match(markeText(gemessen), /^Marke: Großbrief \d,\d\d €$/);
   assert.match(ansicht('tab=muster', [gemessen]), /Marke: Großbrief[^<]*<\/span><\/li>[\s\S]*data-mp-grossbrief="order7">Wiegen und messen…/);
+});
+
+test('Menue-Zahl Packstation zaehlt packbereite Umschlaege, nicht alle offenen (Paket CC-ROLLEN-BAU, 23.12.2026)', () => {
+  // Wie im Test des Rollen-Berichts: 3 offen (zu klaeren, wartet), 0 packbereit - im Menue stand 3.
+  kunden.musterPacken = { verfuegbar: true, kunden: [], offen: 3, zahlen: { packen: 0, klaeren: 2, warten: 1 } };
+  assert.equal(musterPackenOffen(), 0);
+  kunden.musterPacken = { verfuegbar: true, kunden: [], offen: 3, zahlen: { packen: 2, klaeren: 1 } };
+  assert.equal(musterPackenOffen(), 2);
+  kunden.musterPacken = { verfuegbar: false };
+  assert.equal(musterPackenOffen(), 0, 'nicht geladen: keine Zahl');
 });

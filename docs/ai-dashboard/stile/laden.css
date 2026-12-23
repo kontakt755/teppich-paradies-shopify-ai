@@ -32,3 +32,10 @@ body.nur-laden .page-head.kopf-oben h1 { position: static; width: auto; height: 
 .laden-form label { display: grid; gap: 4px; font-size: .875rem; color: var(--text-2); }
 .laden-form select, .laden-form input { min-height: 44px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
 .laden-form-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Paket CC-ROLLEN-BAU (23.12.2026): Rueckweg ins Menue neben "Ladenpost oeffnen", Ware unterwegs eingeklappt, Startwahl. */
+.laden-kopf-knoepfe { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.laden-ware summary { cursor: pointer; }
+.laden-ware-titel { display: inline; }
+.laden-startwahl { margin-top: 18px; }
+.laden-startwahl input { margin-right: 6px; vertical-align: middle; }

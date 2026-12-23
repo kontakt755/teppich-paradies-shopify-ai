@@ -113,6 +113,20 @@ export function quellenFuerBenutzer(benutzer) {
   return [];
 }
 
+/**
+ * Quellen fuer eine Ansicht. `fuer: 'laden'` (Seiten "Laden" und "Heute", Paket CC-ROLLEN-BAU 23.12.2026): nur die Arten,
+ * die auch ein Mitarbeiter bekommt - auch am Notzugang, der sonst alles sieht. Am Laden-PC arbeiten alle mit dem
+ * Notzugang (Inhaber 23.12.2026: keine neuen Benutzer); Sammelueberweisung, Ausschreibungen und Fluffy bleiben dort
+ * unter "Entscheidungen". Engt nur ein, erweitert nie: "lesen" bleibt leer, ein Mitarbeiter bleibt bei seinen Arten.
+ * @param {{ rolle?: string }|null} benutzer
+ * @param {string|null} [fuer]
+ */
+export function quellenFuerAnsicht(benutzer, fuer = null) {
+  const erlaubt = quellenFuerBenutzer(benutzer);
+  if (fuer !== 'laden') return erlaubt;
+  return erlaubt === null ? QUELLEN_MITARBEITER : erlaubt.filter(q => QUELLEN_MITARBEITER.includes(q));
+}
+
 export const freigabenPfad = privat => path.join(privat, 'sekretaer', 'freigaben.json');
 export const ausschreibungenStatusPfad = privat => path.join(privat, 'ausschreibungen', 'status.json');
 

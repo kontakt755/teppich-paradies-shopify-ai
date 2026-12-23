@@ -89,6 +89,15 @@ function ordneMenueFuerRolle() {
   if (neu.length) menue.prepend(...neu);
 }
 
+/**
+ * Menuepunkte mit data-nav-ansicht="<route>" erscheinen nur, wenn es die Ansicht gibt (einmal beim Start, app.js mit
+ * der Tabelle VIEWS). So kann ein Punkt im Markup stehen, bevor seine Ansicht gemergt ist - ohne toten Link.
+ */
+export function blendeNavOhneAnsichtAus(ansichten) {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('[data-nav-ansicht]').forEach(a => { a.hidden = typeof ansichten?.[a.dataset.navAnsicht] !== 'function'; });
+}
+
 /** Nach jedem Zeichnen: aktiven Punkt markieren, Zaehler setzen, "Mehr"-Blatt schliessen. */
 export function aktualisiereNavigation() {
   const view = state.route.view;

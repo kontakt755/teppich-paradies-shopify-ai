@@ -46,8 +46,10 @@ function start(query = '', session = {}, { todos = [], abgleich = null, bestellu
     restrollenZeile: () => '',
     // Fragen von Claude (Werkbank): eigener Baustein in ansichten/freigaben.mjs, Test werkbank-fragen-ansicht.test.mjs.
     werkbankFragenZeile: () => '',
-    // Freigabe-Liste fuer Mitarbeiter (2026-12-03): eigener Baustein, Test vorbereitet-liste-ansicht.test.mjs; hier nur Platz und Abruf.
-    ensureFreigabenListe: () => geladen.push('FreigabenListe'), vorbereitetBlock: o => { bloecke.push(`Vorbereitet${o?.kompakt ? '-kompakt' : ''}`); return '<div>Vorbereitet</div>'; },
+    // Freigabe-Liste (2026-12-03): eigener Baustein, Test vorbereitet-liste-ansicht.test.mjs; hier nur Platz und Abruf.
+    // Seit 23.12.2026 (Paket CC-ROLLEN-BAU) die Laden-Liste fuer alle ausser "lesen", auch am Notzugang des Laden-PCs.
+    ensureFreigabenListe: o => geladen.push(`FreigabenListe${o?.fuer === 'laden' ? '-laden' : ''}`), vorbereitetBlock: o => { bloecke.push(`Vorbereitet${o?.kompakt ? '-kompakt' : ''}${o?.fuer === 'laden' ? '-laden' : ''}`); return '<div>Vorbereitet</div>'; },
+    darfVorbereitet: () => session?.benutzer?.rolle !== 'lesen', vorbereitetOffen: () => 2, darfTechnikFreigeben: () => true,
     // Seit gestern / Kundenanliegen (23.12.2026): eigene Bausteine mit eigenen Tests (uebergabe*.test.mjs, kundenanliegen.test.mjs).
     seitGesternKarte: () => '', ensureSeitGestern: () => {}, ueb: {}, kundenanliegen: () => [], kundenanliegenZeile: () => '',
     warenkennzahlBlock: block('Warenkennzahl'), inhaberZeile: o => { waren.inhaber = o; bloecke.push('Inhaberzeile'); return '<div>Inhaberzeile</div>'; }, lexwareFaelligAnzahl: () => 3, nebenbereichZusatz: () => ' · 2 offene Anfragen', shopwache: { daten: null },
@@ -60,8 +62,8 @@ test('Shop ist Standard und Waren stehen vor Mustern, danach Aufraeumen und vorh
   assert.match(r.html, />Heute<\/h1>/);
   assert.ok(r.html.indexOf('Meine Aufgaben') < r.html.indexOf('<div>Waren</div>'), 'Kacheln ganz oben');
   // Mitarbeiter: die Freigabe-Liste (2026-12-03) steht nach den Waren, vor den Mustern.
-  assert.deepEqual(r.bloecke, ['Waren', 'Vorbereitet-kompakt', 'Muster', 'Aufräumen', 'Nacharbeit']);
-  assert.ok(r.geladen.includes('FreigabenListe'), 'Mitarbeiter laden die Liste');
+  assert.deepEqual(r.bloecke, ['Waren', 'Vorbereitet-kompakt-laden', 'Muster', 'Aufräumen', 'Nacharbeit']);
+  assert.ok(r.geladen.includes('FreigabenListe-laden'), 'Mitarbeiter laden die Laden-Liste');
   for (const name of ['KundenBestellungen', 'EinkaufAuftragsstatus', 'EinkaufBestellungen', 'MusterPacken']) assert.ok(r.geladen.includes(name));
   // Block "Probleme" seit 08.12.2026 entfernt (Inhaber): seine Quellen laedt die Shop-Übersicht nicht mehr.
   assert.ok(!r.geladen.includes('ShopifyAbgleich'), 'ShopifyAbgleich nur noch in der Gesamtübersicht');
@@ -76,8 +78,10 @@ test('Shop ist Standard und Waren stehen vor Mustern, danach Aufraeumen und vorh
 
 test('Inhaber: Warenkennzahl zuerst, dann Warenbestellungen, darunter die Inhaberzeile (#44, Prüfung 05.11.)', () => {
   const r = start();
-  assert.deepEqual(r.bloecke, ['Warenkennzahl', 'Waren', 'Inhaberzeile', 'Muster', 'Aufräumen', 'Nacharbeit'], 'Warenkunden bleiben zuerst');
-  assert.ok(!r.geladen.includes('FreigabenListe'), 'der Inhaber hat die Liste unter "Entscheidungen", nicht auf Heute');
+  assert.deepEqual(r.bloecke, ['Warenkennzahl', 'Waren', 'Vorbereitet-kompakt-laden', 'Inhaberzeile', 'Muster', 'Aufräumen', 'Nacharbeit'], 'Warenkunden bleiben zuerst');
+  // Laden-PC (Notzugang = Inhaber ohne Kuerzel, Paket CC-ROLLEN-BAU): die Laden-Liste steht auch hier, nicht nur unter "Entscheidungen".
+  assert.ok(r.geladen.includes('FreigabenListe-laden'), 'Notzugang laedt die Laden-Liste');
+  assert.equal(r.waren.inhaber.vorbereitet, 2, 'die Inhaberzeile kennt die wartenden Karten (keine falsche "keine Entscheidung offen")');
   for (const name of ['EinkaufKennzahlen', 'Shopwache']) assert.ok(r.geladen.includes(name), `${name} fuer die Inhaberzeile`);
   assert.ok(!r.geladen.includes('Ausschreibungen'), 'Ausschreibungen standen nur unter "Probleme" (entfernt 08.12.2026)');
   for (const name of ['KundenFaelle', 'HeuteAufgaben', 'LadenZahlen', 'Akquise']) assert.ok(!r.geladen.includes(name), `${name} gehoert nicht zum Standardabruf`);
@@ -113,7 +117,7 @@ test('alte Alltagssichten bleiben ausdruecklich erreichbar; unbekannte Sicht ble
 // die Karte nicht mehr - alte Links #/heute?mn=1 leitet der Router um (tests/nachfrage-mails-umzug.test.mjs).
 test('mn=1 zeichnet auf Heute keinen Nachfassblock mehr (Shop und Alltagssicht)', () => {
   const r = start('mn=1');
-  assert.deepEqual(r.bloecke, ['Warenkennzahl', 'Waren', 'Inhaberzeile', 'Muster', 'Aufräumen', 'Nacharbeit']);
+  assert.deepEqual(r.bloecke, ['Warenkennzahl', 'Waren', 'Vorbereitet-kompakt-laden', 'Inhaberzeile', 'Muster', 'Aufräumen', 'Nacharbeit']);
   assert.ok(!r.geladen.includes('HeuteAufgaben'));
   assert.doesNotMatch(quelle, /musterNachfassenBlock|Muster-Nachfragen<\/span>/, 'weder Karte noch Hintergrundzeile auf Heute');
 });

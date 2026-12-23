@@ -22,10 +22,12 @@ test('Laden zeigt "…", nie 0; ein Fehler zeigt "–"', () => {
 test('Zahlen wie am Ziel: Menue-Zahl, Zeilen des Blocks, offene Umschlaege; keine Kachel Muster bestellen (08.12.2026)', () => {
   const bestellungen = { verfuegbar: true, zeilen: [{ orderId: 'gid://test/Order/1', offen: true, auftrag: { positionen: [{ lineItemId: 'w1' }] } }] };
   const quellen = { bestellungen, selbst: { verfuegbar: true, zeilen: [{}, {}] },
-    arbeit: { verfuegbar: true, gesamt: { muster: { positionen: 3 } } }, pack: { verfuegbar: true, offen: 4 } };
-  assert.deepEqual(meineAufgabenStand(quellen), { bestellungen: shopBestellarbeit(bestellungen).offen, verschicken: 2, packen: 4 });
+    arbeit: { verfuegbar: true, gesamt: { muster: { positionen: 3 } } }, pack: { verfuegbar: true, offen: 4, zahlen: { packen: 1, klaeren: 3 } } };
+  // Muster packen: nur packbereite Umschlaege (23.12.2026) - 3 zu klaeren sind keine Pack-Arbeit.
+  assert.deepEqual(meineAufgabenStand(quellen), { bestellungen: shopBestellarbeit(bestellungen).offen, verschicken: 2, packen: 1 });
   const html = meineAufgabenBlock(quellen);
-  assert.match(kachel(html, 'packen'), /href="#\/kunden\?tab=muster"/);
+  assert.match(kachel(html, 'packen'), /href="#\/kunden\?tab=muster&amp;mpbereich=packen"/);
+  assert.match(kachel(html, 'packen'), /Umschläge packbereit/);
   assert.doesNotMatch(html, /data-aufgabe="bestellen"|Muster bestellen/);
   assert.match(kachel(html, 'verschicken'), /data-springe="heuteSelbstAbschicken"/);
 });

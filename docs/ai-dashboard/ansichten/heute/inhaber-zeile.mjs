@@ -46,9 +46,12 @@ function fristGilt(t) {
   return !(t.isDecision && ['bereit', 'in-arbeit', 'korrektur', 'review', 'beobachten'].includes(t.status));
 }
 
-function entscheidungTeil(tasks, geladen) {
+function entscheidungTeil(tasks, geladen, vorbereitet = null) {
   if (!geladen) return null;
   const n = offeneEntscheidungen(tasks).length;
+  // "keine Entscheidung offen" waere falsch, solange darueber vorbereitete Pruefungen warten (Paket CC-ROLLEN-BAU):
+  // die stehen als eigener Block auf der Seite, hier faellt die Null weg.
+  if (!n && vorbereitet > 0) return null;
   return { text: n ? `${plural(n, 'Entscheidung', 'Entscheidungen')} offen` : 'keine Entscheidung offen', ton: n ? 'warn' : 'leise', href: '#/freigaben' };
 }
 
@@ -84,9 +87,10 @@ function angeboteTeil(lexwareFaellig) {
  * @param {boolean} p.aufgabenGeladen      issues.json da? Sonst keine "0 Entscheidungen" behaupten
  * @param {boolean} [p.kzOffen]            Kennzahlen-Kacheln aufgeklappt (Parameter kz)
  * @param {number|null} [p.lexwareFaellig] heute faellige Lexware-Angebote; null = nicht geladen
+ * @param {number|null} [p.vorbereitet]    offene "Vorbereitet - nur noch pruefen" (Laden-Arten); null = nicht geladen
  */
-export function inhaberZeile({ shop, tasks = [], aufgabenGeladen = false, kzOffen = false, lexwareFaellig = null, jetzt = new Date() }) {
-  const teile = [shopTeil(shop, jetzt), kennzahlenTeil(kzOffen), angeboteTeil(lexwareFaellig), entscheidungTeil(tasks, aufgabenGeladen), fristTeil(tasks, jetzt)].filter(Boolean);
+export function inhaberZeile({ shop, tasks = [], aufgabenGeladen = false, kzOffen = false, lexwareFaellig = null, vorbereitet = null, jetzt = new Date() }) {
+  const teile = [shopTeil(shop, jetzt), kennzahlenTeil(kzOffen), angeboteTeil(lexwareFaellig), entscheidungTeil(tasks, aufgabenGeladen, vorbereitet), fristTeil(tasks, jetzt)].filter(Boolean);
   const html = teile.map(t => {
     const klasse = `inhaber-teil${t.ton ? ` ${t.ton}` : ''}`;
     return t.param !== undefined

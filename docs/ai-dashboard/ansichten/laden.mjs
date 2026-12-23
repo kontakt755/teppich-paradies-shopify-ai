@@ -11,6 +11,11 @@
  * Renderer; die Mails kommen aus operations/lib/laden-mails.mjs (nur lesender IMAP-Abruf, Zwischenspeicher).
  * Die Seite laedt alle 3 Minuten neu, solange sie offen ist - ausser jemand waehlt gerade einen Namen
  * oder tippt eine Aufgabe.
+ *
+ * Seit 23.12.2026 (Paket CC-ROLLEN-BAU): "Vorbereitet - nur noch pruefen" mit den Laden-Arten unter "Seit gestern"
+ * (vorher nur fuer die Rolle "mitarbeiter" auf Heute - der Laden-PC arbeitet mit dem Notzugang), ein Rueckweg ins
+ * Menue (die Seite steht jetzt ganz oben im Menue), "Ware unterwegs" eingeklappt (reine Info) und die Wahl
+ * "Beim Oeffnen hier starten" fuer diesen Rechner (kern/router.mjs, Startseite).
  */
 import { state } from '../kern/zustand.mjs';
 import { esc, toast, since } from '../kern/helfer.mjs';
@@ -21,6 +26,8 @@ import { stoerungState } from '../bausteine/karten.mjs';
 import { liegtZuLange, teileSpalte } from '../lib/laden.mjs';
 import { wochenZeile } from '../lib/rechnungspruefung.mjs';
 import { seitGesternKarte, ueb } from '../bausteine/uebergabe.mjs';
+import { vorbereitetBlock, ensureFreigabenListe } from '../bausteine/vorbereitet-liste.mjs';
+import { startseiteGewaehlt, startseiteSetzen } from '../kern/router.mjs';
 
 const NEU_LADEN_MS = 3 * 60 * 1000;
 const ARTEN = ['Rolle schneiden', 'Rechnung kontrollieren', 'Angebot kontrollieren', 'Sonstiges'];
@@ -133,10 +140,12 @@ function wareAbschnitt(w, lesen) {
         <div class="laden-text"><p class="small muted">${esc(e.von)}${e.bezug ? ` · ${esc(e.bezug)}` : ''}</p><p class="laden-titel">${esc(e.text)}</p></div>
         <div class="laden-rechts"><span class="laden-plakette">${esc(e.alter || '')}</span>${lesen ? '' : `<button type="button" class="btn laden-knopf" data-laden-gesehen="${esc(e.schluessel)}">Gesehen</button>`}</div>
       </li>`).join('')}</ul>`;
-  return `<section class="laden-spalte laden-ware" aria-labelledby="laden-ware">
-    <div class="laden-spalte-kopf"><h2 id="laden-ware">Ware unterwegs</h2></div>
+  // Eingeklappt mit Zahl: reine Info, die am Morgen mit den Aufgaben um den ersten Bildschirm konkurrierte.
+  const zahl = w.eingerichtet && !w.fehler ? ` (${w.eintraege.length})` : '';
+  return `<section class="laden-spalte laden-ware" aria-label="Ware unterwegs">
+    <details class="laden-kuemmert" data-laden="ware"${laden.offen.ware ? ' open' : ''}><summary><h2 id="laden-ware" class="laden-ware-titel">Ware unterwegs${zahl}</h2></summary>
     <p class="small muted">Letzte 7 Tage, nur Info.${w.stand ? ` Stand: ${esc(since(w.stand))}` : ''}</p>
-    ${inhalt}
+    ${inhalt}</details>
   </section>`;
 }
 
@@ -169,10 +178,17 @@ function aufgabenFormular() {
   </form>`;
 }
 
+/** "Beim Oeffnen hier starten": gilt nur fuer diesen Rechner (localStorage), kein Benutzerkonto noetig. */
+function startseitenWahl(lesen) {
+  if (lesen) return '';
+  const an = startseiteGewaehlt() === 'laden';
+  return `<p class="small muted laden-startwahl"><label><input type="checkbox" data-laden-startseite${an ? ' checked' : ''}> Beim Öffnen des Control Centers an diesem Rechner hier starten</label></p>`;
+}
+
 export function viewLaden() {
   const d = laden.daten;
   if (!d && !laden.laedt) holen();
-  const kopf = `<div class="page-head"><div><h1>Laden</h1></div><a class="btn laden-knopf" href="#/post">Ladenpost öffnen</a></div>`;
+  const kopf = `<div class="page-head"><div><h1>Laden</h1></div><div class="laden-kopf-knoepfe"><a class="btn laden-knopf" href="#/post">Ladenpost öffnen</a><a class="btn btn-ghost laden-knopf" href="#/heute">Alle Bereiche</a></div></div>`;
   if (!d) return `${kopf}<div class="empty">Lade …</div>`;
   if (d.fehler) return kopf + stoerungState(d, 'Die Übersicht für den Laden');
   const lesen = istNurLesend();
@@ -188,6 +204,7 @@ export function viewLaden() {
     ${d.personen ? '' : `<div class="notice warn">Die Namen für „Übernehmen“ fehlen noch. Der Inhaber muss die Namen der Kolleginnen und Kollegen im Laden einmal hinterlegen (Claude im Chat Bescheid geben: „Laden-Namen eintragen“).</div>`}
     ${d.bestelldatenFehlen ? '<div class="notice warn">Die Bestelldaten fehlen. Rückrufe und wartende Kunden erscheinen erst, wenn sie wieder da sind.</div>' : ''}
     ${seitGesternKarte(d)}
+    ${vorbereitet()}
     <div class="laden-spalten">
       ${spalte(mailZeilen, { id: 'mails', titel: 'Mails', satz: 'Wer übernimmt, antwortet.', leer: mailsLeer, vorspann: mailsFehler }, lesen)}
       ${spalte(d.todos, {
@@ -197,7 +214,14 @@ export function viewLaden() {
   }, lesen)}
     </div>
     ${wareAbschnitt(d.ware, lesen)}
-    ${rechnungAbschnitt(d.rechnungen, lesen)}`;
+    ${rechnungAbschnitt(d.rechnungen, lesen)}
+    ${startseitenWahl(lesen)}`;
+}
+
+/** Vorbereitete Pruefungen fuer den Laden (Einkauf klaeren, Antwort-Entwurf ...); nichts, solange nichts ansteht. */
+function vorbereitet() {
+  ensureFreigabenListe({ fuer: 'laden' });
+  return vorbereitetBlock({ kompakt: true, fuer: 'laden' });
 }
 
 /** rumpf darf eine Liste sein (zusammengelegte Mails): nacheinander, beim ersten Fehler Schluss.
@@ -241,6 +265,7 @@ export function ladenKlick(e) {
   if ((el = von('data-laden-erledigt'))) { schreiben('/api/laden/aufgabe-erledigt', { id: el.dataset.ladenErledigt }, 'Erledigt'); return true; }
   if (von('data-laden-neu')) { Object.assign(laden, { formOffen: true, wer: null }); render(); document.querySelector('#main [data-laden-form] input')?.focus(); return true; }
   if (von('data-laden-abbrechen')) { Object.assign(laden, { wer: null, formOffen: false }); render(); return true; }
+  if ((el = von('data-laden-startseite'))) { startseiteSetzen(el.checked ? 'laden' : null); toast(el.checked ? 'Dieser Rechner startet ab jetzt mit „Laden“.' : 'Dieser Rechner startet wieder mit „Heute“.'); return true; }
   return false;
 }
 

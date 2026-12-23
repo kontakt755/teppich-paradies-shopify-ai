@@ -53,9 +53,13 @@ export const FRISTEN = Object.freeze({
 // 'alles' ist die Vereinigung aller Bereiche (Inhaber-Chip "Alles"). 'inhaber' bleibt die
 // fruehere Fokus-Sicht (Freigaben, Rotes, Eigenes) fuer alte Links - der Chip "Alles" zeigte
 // sie bis 2026-10-19 und verschwieg damit normale Laden-Arbeit (Codex-Audit).
-// 'buero' (seit 2026-11-11, w-234): Freigaben, neue Auftraege, Hausverwaltungen - damit Laden + Website + Buero = Alles.
-export const SICHTEN = Object.freeze(['inhaber', 'laden', 'website', 'buero', 'alles']);
-export const SICHT_LABEL = Object.freeze({ inhaber: 'Inhaber', laden: 'Laden', website: 'Website', buero: 'Büro', alles: 'Alles' });
+// 'buero' (seit 2026-11-11, w-234): neue Auftraege, Hausverwaltungen - damit Laden + Website + Buero + Technik = Alles.
+// 'technik' (seit 2026-12-23, Paket CC-ROLLEN-BAU): Freigaben aus den Entwicklungsaufgaben (GitHub). Sie standen unter
+// "Buero" mit "Ansehen & freigeben" fuer jeden am Laden-PC; freigeben darf nur der Inhaber mit eigenem Zugang.
+export const SICHTEN = Object.freeze(['inhaber', 'laden', 'website', 'buero', 'technik', 'alles']);
+export const SICHT_LABEL = Object.freeze({ inhaber: 'Inhaber', laden: 'Laden', website: 'Website', buero: 'Büro', technik: 'Technik', alles: 'Alles' });
+/** Sichten mit eigenem Bereich (ohne die Sammelsichten "inhaber" und "alles"). */
+const BEREICHE = ['laden', 'website', 'buero', 'technik'];
 
 /**
  * Haengt ein Muster laenger als so viele Werktage aus demselben Grund bei der Musterautomatik, ist es
@@ -777,8 +781,11 @@ function ausAufgaben(quellen, { ich, jetzt }) {
   return todos;
 }
 
-/** Freigaben aus den Entwicklungsaufgaben (GitHub): wartet auf die Entscheidung des Inhabers. */
-function ausFreigaben(quellen, jetzt) {
+/**
+ * Freigaben aus den Entwicklungsaufgaben (GitHub): wartet auf die Entscheidung des Inhabers. Bereich "technik".
+ * `freigeben === false` (Notzugang am Laden-PC): nur "Ansehen" - lesen ja, freigeben nein (Server: darfPfad).
+ */
+function ausFreigaben(quellen, jetzt, freigeben = true) {
   // Dieselbe Zuteilung wie der Zaehler "Entscheidungen" (#1804): liegt die Entscheidung bei
   // jemand anderem, ist sie kein "wartet auf deine Entscheidung" - sonst widersprechen sich beide.
   const deine = new Set(entscheidungsGruppen(quellen.freigaben || []).fuerDich);
@@ -787,10 +794,10 @@ function ausFreigaben(quellen, jetzt) {
     .map(t => {
       const tage = tageSeit(t.updatedAt, jetzt);
       return {
-        id: `freigabe:${t.number}`, art: 'freigabe', bereich: 'buero', ton: t.overdue ? 'crit' : '', alterTage: tage,
+        id: `freigabe:${t.number}`, art: 'freigabe', bereich: 'technik', ton: t.overdue ? 'crit' : '', alterTage: tage,
         titel: `Freigabe: ${t.title}`,
         kontext: [t.status === 'review' ? 'Ergebnis prüfen' : 'wartet auf deine Entscheidung', tage !== null ? `wartet ${seitText(tage)}` : null].filter(Boolean).join(' · '),
-        knopf: { text: 'Ansehen & freigeben', aufgabe: t.number },
+        knopf: { text: freigeben ? 'Ansehen & freigeben' : 'Ansehen', aufgabe: t.number },
       };
     });
 }
@@ -1380,7 +1387,7 @@ function alleTodos(quellen, opt) {
     ...ausTerminKarten(quellen, k),
     ...ausServiceanfragen(quellen, k.jetzt),
     ...ausAufgaben(quellen, { ich: opt.ich, jetzt: k.jetzt }),
-    ...ausFreigaben(quellen, k.jetzt),
+    ...ausFreigaben(quellen, k.jetzt, opt.freigeben !== false),
     ...ausShopwache(quellen, k.jetzt),
     ...ausWarenkorbwache(quellen, k.jetzt),
     ...ausAuslauf(quellen, k.jetzt),
@@ -1405,10 +1412,10 @@ function alleTodos(quellen, opt) {
 
 function fuerSicht(todos, sicht, alle) {
   const meins = t => alle || t.fuerMich !== false;
-  if (['laden', 'website', 'buero'].includes(sicht)) return todos.filter(t => t.bereich === sicht && meins(t));
+  if (BEREICHE.includes(sicht)) return todos.filter(t => t.bereich === sicht && meins(t));
   if (sicht === 'alles') return todos.filter(meins);
-  // Inhaber: Freigaben, alles Rote - egal bei wem es liegt - und die eigenen faelligen Aufgaben.
-  return todos.filter(t => t.bereich === 'buero' || t.ton === 'crit' || t.meine);
+  // Inhaber: Freigaben, Buero, alles Rote - egal bei wem es liegt - und die eigenen faelligen Aufgaben.
+  return todos.filter(t => t.bereich === 'buero' || t.bereich === 'technik' || t.ton === 'crit' || t.meine);
 }
 
 /**
@@ -1428,9 +1435,10 @@ function fuerSicht(todos, sicht, alle) {
  *   shopwache      /api/shopwache/status, nur beim Inhaber gefuellt (mit `auslauf`, `routinen`)
  *   ausschreibungen /api/ausschreibungen/liste, nur beim Inhaber gefuellt
  * @param {object} opt
- *   sicht          'inhaber' | 'laden' | 'website' | 'buero' | 'alles'
+ *   sicht          'inhaber' | 'laden' | 'website' | 'buero' | 'technik' | 'alles'
  *   ich            Kuerzel des angemeldeten Benutzers
  *   alle           true: nicht auf die eigene Zustaendigkeit einschraenken (Inhaber schaut in Laden/Website)
+ *   freigeben      false: Technik-Freigaben nur mit "Ansehen" (Notzugang); Standard true
  *   lieferantName  id -> Anzeigename (aus den Stammdaten), klartext: Hinweis -> lesbarer Satz
  */
 export function leiteTodosAb(quellen = {}, opt = {}) {
@@ -1441,7 +1449,7 @@ export function leiteTodosAb(quellen = {}, opt = {}) {
 /** Zahlen fuer die Sicht-Chips des Inhabers: was liegt im Laden, was bei der Website, alles - bei wem auch immer. */
 export function zaehleTodos(quellen = {}, opt = {}) {
   const todos = alleTodos(quellen, opt);
-  return Object.fromEntries(['laden', 'website', 'buero', 'alles'].map(s => [s, fuerSicht(todos, s, true).length]));
+  return Object.fromEntries([...BEREICHE, 'alles'].map(s => [s, fuerSicht(todos, s, true).length]));
 }
 
 /**
