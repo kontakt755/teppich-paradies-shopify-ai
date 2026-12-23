@@ -1802,11 +1802,11 @@ Kunden, die auf unsere Antwort warteten – nach Alter sortiert standen sie unau
 | Gruppe | Regel |
 |---|---|
 | Heute anrufen – die N wichtigsten | höchstens fünf (`heuteAnrufen`, `HEUTE_ANRUFEN_MAX`): zuerst **Kunde wartet auf uns**, dann „fällig“ nach Nutzen |
-| Kunde wartet auf uns (Stufe `wartet_auf_uns`) | jüngste Kundenmail (Angebotsnummer im Betreff oder Adresse aus `kontakte.json`; per Adresse erst ab dem Tag nach dem Angebot; Abwesenheitsnotizen und eigene Adressen zählen nicht) ist jünger als unsere letzte Mail an ihn, das neueste Angebotsdatum (0 Uhr) und unser letzter Vermerk mit Kontakt („Nicht erreicht“ zählt nicht). Vor jeder Ruhezeit und Wiedervorlage |
-| Weitere, die heute dran sind | fällig, aber nicht unter den fünf: 7–60 Tage alt (erstes Nachfassen ab Tag 7, zweites ab Tag 14, „nicht erreicht“ am Folgetag wieder, „Kunde meldet sich“ nach 14 Tagen wieder) oder Wiedervorlage erreicht |
+| Kunde wartet auf uns (Stufe `wartet_auf_uns`) | jüngste Kundenmail (Angebotsnummer im Betreff oder Adresse aus `kontakte.json`; per Adresse erst ab dem Tag nach dem Angebot; Abwesenheitsnotizen und eigene Adressen zählen nicht; mit Nummer muss der Absender eine Adresse des Kunden oder seiner Firmendomain sein, ohne hinterlegte Adresse jeder Fremde außer Lieferantendomains) ist jünger als unsere letzte Mail an ihn, das neueste Angebotsdatum (0 Uhr) und unser letzter Vermerk mit Kontakt („Nicht erreicht“ zählt nicht). Vor jedem Abschluss, jeder Ruhezeit und Wiedervorlage; schlägt auch das automatische Ausblenden (Grund steht dann als Hinweis) |
+| Weitere, die heute dran sind | fällig, aber nicht unter den fünf: 7–60 Tage alt (erstes Nachfassen ab Tag 7, zweites ab Tag 14, „nicht erreicht“ am Folgetag wieder, „Kunde meldet sich“ nach 14 Tagen wieder) oder Wiedervorlage erreicht (ein Ergebnis am oder nach dem Tag erledigt sie) |
 | Älter als 60 Tage – entscheiden | über 60 Tage, ohne Vermerk der letzten 14 Tage: anrufen oder mit Grund abschließen |
 | Wartet oder noch nicht dran | jünger als 7 Tage, gerade vermerkt oder Wiedervorlage in der Zukunft |
-| Ausgeblendet, weil erledigt | je Angebot mit Grund (`erledigtGrund`): Rechnung (`rechnungen`, nur wenn der Abruf `relatedVouchers` mitliefert) · Kalendertermin mit der Angebotsnummer am/nach dem Angebotsdatum, kein Aufmaß/Beratung (Inhaber: Termin heißt angenommen) · anderes Angebot desselben Kontakts innerhalb 31 Tagen angenommen oder mit Termin (Variante; nicht bei Rahmenkunden ab 5 angenommenen Angeboten) · Ergebnis „Beauftragt“, „Abgesagt“, „Kein Interesse“, „Erledigt“ (ganzer Vorgang, „Wieder öffnen“ möglich) |
+| Ausgeblendet, weil erledigt | je Angebot mit Grund (`erledigtGrund`): Rechnung (`rechnungen`, nur wenn der Abruf `relatedVouchers` mitliefert) · Kalendertermin mit der Angebotsnummer am/nach dem Angebotsdatum, kein Aufmaß, Beratung, Rückruf, Nachfassen, Anruf, Ausmessen, Absage, Storno (`TERMIN_KEIN_AUFTRAG`) (Inhaber: Termin heißt angenommen) · anderes Angebot desselben Kontakts innerhalb 31 Tagen angenommen oder mit Termin (Variante; nicht bei Rahmenkunden ab 5 angenommenen Angeboten) · Ergebnis „Beauftragt“, „Abgesagt“, „Kein Interesse“, „Erledigt“ (ganzer Vorgang, „Wieder öffnen“ möglich; gilt nicht für ein später geschriebenes Angebot desselben Kunden) |
 
 **Chance und Nutzen** (`chanceVon`, `CHANCE_GEWICHT`, feste Regel statt KI-Urteil, aus der Einzelprüfung): bis 30 Tage
 mittel, über 60 Tage gering, 31–60 Tage unter 3.000 € mittel, sonst gering; Kunde hat sich nach dem Angebot gemeldet:
@@ -1816,21 +1816,27 @@ eine Stufe höher; wartet auf uns: hoch. Nutzen = Betrag × 0,6/0,3/0,1. Sortier
 **Ergebnis, Notiz, Wiedervorlage, zuständig:** Knöpfe „Nicht erreicht“, „Gesprochen“, „Kunde meldet sich“, „Beauftragt“
 und die Auswahl „Abgesagt, weil …“ (feste Gründe `ABSAGE_GRUENDE`, speichert mit einem Griff). Aufklappbar Notiz
 (ein Satz), Wiedervorlage (Tag) und zuständig (Name/Kürzel). Alles in `lexware-angebote/nachfass.json` am höchsten
-Angebot des Vorgangs mit `verlauf` (wer, wann, was); beim Zusammenführen mehrerer Angebote eines Kunden gilt je Feld der
+Angebot des Vorgangs mit `verlauf` (wer, wann, was, Notiztext; der Verlauf geht nie an die Oberfläche); das Formular sendet nur geänderte Felder (`geaenderteFelder`); beim Zusammenführen mehrerer Angebote eines Kunden gilt je Feld der
 jüngste Wert, gelöscht wird mit `''`. Notiz/Wiedervorlage ohne Ergebnis verschieben die Ruhezeiten nicht
 (`geaendertAm` statt `aktualisiertAm`). Der Ordner `lexware-angebote` steht als Ganzes in `npm run daten:sichern`.
 
-**Abgleich** (`operations/lib/lexware-angebote-abgleich.mjs`, `api.lexwareAngeboteAbgleich()`, stündlich im Dienst, erster Lauf 95 s
-nach dem Start): liest nur über die vorhandenen Zugänge – verkauf@ (`laden-postfach.json`) alle Ordner außer Gesendet,
+**Abgleich** (`operations/lib/lexware-angebote-abgleich.mjs`, `api.lexwareAngeboteAbgleich()`, im Dienst stündlich, erster Lauf 95 s
+nach dem Start – nur mit Schalter `{"angeboteAbgleich": true}` in `lexware-angebote/einstellungen.json`, Standard aus;
+ebenso der halbstündliche Service-Abgleich mit `"serviceAbgleich": true`): liest nur über die vorhandenen Zugänge – verkauf@ (`laden-postfach.json`) alle Ordner außer Gesendet,
 Papierkorb, Entwürfe, Spam (EXAMINE, BODY.PEEK, nur Kopfzeilen) plus „Gesendete Objekte“ (`gesendetAusLaden`),
 kontakt@ (`nachfassen/postfach.json`, Gmail-Suche nach Angebotsnummern und Kundenadressen, nur Kopfzeilen), die
 iCal-Adressen aus `laufzettel/einstellungen.json`. Zeitraum 150 Tage. Gespeichert wird je Angebots-ID nur
 `{ kundeAm, kundePostfach, wirAm, wirPostfach }` und das Termin-Datum in `lexware-angebote/abgleich.json` – kein
 Betreff, keine Adresse, kein Name. Fällt eine Quelle aus, bleibt deren alter Stand, der Fehler steht in `fehler`
-(Mitarbeiter sehen nur „hatte zuletzt eine Störung“).
+und die Ansicht zeigt „Mails: Stand von …“ (`mailStandAlt`, Zeitpunkt `mailAm`; für den Laden `ladenAm`, der nur von
+verkauf@ abhängt). Mitarbeiter sehen nur „hatte zuletzt eine Störung“ und nur bei Störungen von verkauf@/Kalender.
 
-**Vertraulichkeit kontakt@:** Mitarbeiter erfahren nur, *dass und wann* der Kunde schrieb („Kunde hat am … geschrieben“).
-`kundeQuelle` liefert der Server ihnen nur für verkauf@; „kontakt@“ sieht nur der Inhaber. „E-Mail vorbereiten“ fehlt
+**Vertraulichkeit kontakt@ (Laden-Sicht):** Der Abgleich rechnet zwei Stände: `mail` (Inhaber, alle Quellen) und
+`laden` (Mitarbeiter und Notzugang am Laden-PC, `ladenSicht`): Kundenmails nur aus verkauf@; aus kontakt@ nur unsere
+Antworten, und nur an Adressen, an die der Laden selbst nachweislich schrieb – dieselbe Schranke wie die Ladenpost
+(`ladenSchriebAn` aus `operations/lib/ladenpost-vorgaenge.mjs`; fehlt sie, zählt aus kontakt@ nichts). So gibt es in
+Quelle, Reihenfolge, Zähler, Zeitstand und Fehlertext nichts, woraus sich kontakt@ ablesen ließe. Die Abschlussquote
+sieht nur der Inhaber. „E-Mail vorbereiten“ fehlt
 bei wartenden Kunden (die brauchen eine Antwort auf ihre Mail, keinen Standardtext).
 
 Die Zahl am Reiter und auf „Heute“ (`lexwareFaelligAnzahl`) zählt die Kunden, die heute dran sind oder auf uns warten.

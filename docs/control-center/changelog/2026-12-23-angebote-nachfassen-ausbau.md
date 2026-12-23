@@ -10,10 +10,16 @@
   - Chance hoch/mittel/gering als feste, nachvollziehbare Regel (kein KI-Urteil); Sortierung standardmäßig nach Nutzen.
   - Ergebnis des Kontakts: „Nicht erreicht“, „Gesprochen“, „Kunde meldet sich“, „Beauftragt“, „Abgesagt, weil …“
     (feste Gründe, ein Griff); dazu Notiz, Wiedervorlage und zuständig je Vorgang, jeweils mit wer und wann.
-  - Neuer stündlicher Abgleich im Dienst (verkauf@, kontakt@, Kalender; nur Kopfzeilen, gespeichert nur Zeitpunkte).
-    Aus kontakt@ sehen Mitarbeiter nur „dass und wann“, nie Betreff, Inhalt oder Postfachnamen.
+  - Neuer stündlicher Abgleich (verkauf@, kontakt@, Kalender; nur Kopfzeilen, gespeichert nur Zeitpunkte). Im Dienst
+    erst mit Schalter in `lexware-angebote/einstellungen.json` (Standard aus), ebenso der halbstündliche Service-Abgleich.
+    Mitarbeiter und Notzugang sehen keine eingehenden kontakt@-Mails; aus kontakt@ nur unsere Antworten an Adressen,
+    an die der Laden selbst schrieb (Schranke der Ladenpost). Abschlussquote nur für den Inhaber.
+  - Nach der Prüfung: neue Kundenmail schlägt Abschluss und Ausblenden; ein Abschluss gilt nicht für ein späteres
+    Angebot; Nummer im Betreff zählt nur mit passendem Absender/Empfänger (keine interne Weiterleitung, keine
+    Lieferanten); Rückruf/Anruf/Ausmessen/Absage/Storno im Kalender sind kein Auftrag; das Formular sendet nur
+    geänderte Felder; „Stand von …“ bei Postfachausfall.
 - **Getestet:**
-  - Neue Tests `docs/ai-dashboard/tests/angebote-bau.test.mjs` (16, alle mit erfundenen Daten): Ausblenden mit Grund,
+  - Neue Tests `docs/ai-dashboard/tests/angebote-bau.test.mjs` (30, alle mit erfundenen Daten, je Prüfbefund einer, vorher rot): Ausblenden mit Grund,
     Rahmenkunde, Mail-/Kalenderstand, wartet auf uns, Chance/Nutzen, fünf Karten, Wiedervorlage, Vermerk-Felder,
     Abgleich speichert keinen Betreff/keine Adresse, Rollen (Mitarbeiter ohne kontakt@-Quelle und ohne Quote, „lesen“ 403),
     verkauf@ nur EXAMINE/BODY.PEEK, Sicherung. Gegenprobe: Regel „wartet“ aus → 5 rot, Quelle für alle → 1 rot,
