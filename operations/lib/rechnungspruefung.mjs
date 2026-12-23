@@ -32,7 +32,7 @@ export const ERGEBNISSE = Object.freeze(['passt', 'abweichung', 'nicht_pruefbar'
  * Zuschlaege, Layouts), um eins erhoehen: Abweichungen mit aelterem Stand werden beim naechsten Lauf einmal neu geprueft
  * (rechnungen-pruefen.mjs). Sonst bliebe ein behobener Fehlalarm im Control Center stehen (w-414, 15.12.2026).
  */
-export const PRUEFSTAND = 2;
+export const PRUEFSTAND = 3;
 
 const r2 = x => Math.round((x + Number.EPSILON) * 100) / 100;
 
@@ -358,6 +358,82 @@ export function abFuerRechnung(rechnungText, abs = []) {
   return aus.map(x => x.ab);
 }
 
+// ------------------------------------------------------------------ Zuordnung ueber Vorgangsnummern (Einstellung)
+
+/**
+ * Vorgangsnummern nach einem Muster aus den Einstellungen (genau eine Klammergruppe), ohne fuehrende Nullen.
+ * Fuer Lieferanten, deren Sammelrechnung nur kurze Vorgangsnummern nennt ("VORGANG: 0101"), die AB dieselbe
+ * Nummer mit Kundenkennung ("KD777/0101"). Ohne gueltiges Muster: keine Nummern.
+ */
+export function vorgaengeIn(text, muster) {
+  if (!(muster instanceof RegExp)) return [];
+  const re = new RegExp(muster.source, muster.flags.includes('g') ? muster.flags : `${muster.flags}g`);
+  return [...new Set([...String(text ?? '').matchAll(re)].map(m => m[1]).filter(Boolean).map(n => n.replace(/^0+(?=\d)/, '')))];
+}
+
+const muster = (s) => {
+  if (typeof s !== 'string' || !s.trim()) return null;
+  try { const re = new RegExp(s, 'i'); return /\((?!\?)/.test(s) ? re : null; } catch { return null; }
+};
+
+/**
+ * Eintrag aus `warenlieferanten` fuer eine Rechnungsdomain:
+ *   fehlt oder null  -> ABs unter derselben Domain (so wie bisher; null heisst praktisch: keine AB per Mail)
+ *   "<AB-Domain>"    -> ABs kommen von dieser Domain
+ *   { ab: "<AB-Domain>", vorgang: { rechnung: "<Muster>", ab: "<Muster>" } } -> zusaetzlich Zuordnung ueber Vorgaenge
+ * Ein ungueltiges Muster schaltet nur die Vorgangszuordnung ab, nie die Pruefung.
+ */
+export function warenlieferant(einst, domain) {
+  const w = einst?.warenlieferanten?.[domain];
+  if (typeof w === 'string' && w) return { abDomain: w, vorgang: null };
+  if (w && typeof w === 'object') {
+    const r = muster(w.vorgang?.rechnung);
+    const a = muster(w.vorgang?.ab);
+    // ohneAbBis: Vorgaenge bis zu diesem Nettobetrag duerfen ohne AB bleiben (Musterbestellungen bekommen keine AB),
+    // je Rechnung zusammen hoechstens das UNGEPRUEFT_FAKTOR-fache. Sie stehen als `ungeprueft` im Ergebnis und in der
+    // Wochenzeile. Ohne Angabe 0: jeder Vorgang braucht seine AB.
+    const bis = typeof w.vorgang?.ohneAbBis === 'number' && w.vorgang.ohneAbBis > 0 ? w.vorgang.ohneAbBis : 0;
+    return { abDomain: typeof w.ab === 'string' && w.ab ? w.ab : domain, vorgang: r && a ? { rechnung: r, ab: a, ohneAbBis: bis } : null };
+  }
+  return { abDomain: domain, vorgang: null };
+}
+
+/** So viel darf je Rechnung zusammen ohne AB bleiben: das Mehrfache der Grenze je Vorgang (`ohneAbBis`). */
+export const UNGEPRUEFT_FAKTOR = 2;
+
+/**
+ * Die Anlage einer AB-Mail, die den Vorgang v enthaelt und die Rechenprobe besteht: Positionen dieses Vorgangs und der
+ * Text fuer die Zuschlagssuche ("Versandart: Spedition" ist eine Angabe zur Lieferung, keine Fracht). Sonst null.
+ */
+function abLesen(ab, v) {
+  for (const t of ab.texte) {
+    const g = positionenAusText(t);
+    const positionen = g.probe ? g.positionen.filter(p => p.vorgang === v) : [];
+    if (positionen.length) return { positionen, text: t.replace(/versand(?:art|termin|adresse|anschrift|datum).*$/gim, '') };
+  }
+  return null;
+}
+
+/**
+ * Je Vorgang der Rechnung die AB: dieselbe Vorgangsnummer, unter mehreren die juengste lesbare (eine Mail mit
+ * Lieferschein "auch AB" ohne Preise verdraengt die AB nicht).
+ * @returns {{ vorgaenge: string[], jeVorgang: Map<string, object> }}
+ */
+export function abNachVorgang(rechnungText, abs, vorgang) {
+  const vorgaenge = vorgaengeIn(rechnungText, vorgang.rechnung);
+  const jeVorgang = new Map();
+  for (const ab of abs) {
+    const av = vorgaengeIn([...(ab.nummern || []), ...(ab.texte || [])].join('\n'), vorgang.ab);
+    for (const v of av.filter(x => vorgaenge.includes(x))) {
+      const alt = jeVorgang.get(v);
+      const [neuLesbar, altLesbar] = [ab, alt].map(x => Boolean(x && abLesen(x, v)));
+      const besser = !alt || (neuLesbar && !altLesbar) || (neuLesbar === altLesbar && String(ab.datum).localeCompare(String(alt.datum)) > 0);
+      if (besser) jeVorgang.set(v, ab);
+    }
+  }
+  return { vorgaenge, jeVorgang };
+}
+
 // ------------------------------------------------------------------ Vergleich
 
 const alleKennungen = p => [...p.kennungen.zeile, ...p.kennungen.danach, ...p.kennungen.davor];
@@ -486,11 +562,13 @@ export function vergleichen(rechnung, abPositionen, abText = '') {
  * Eine Rechnung pruefen.
  * @param {{ xml?: string|null, text?: string, brutto?: number|null, art?: string }} rechnung
  * @param {{ id, datum, nummern: string[], texte: string[] }[]} abs  ABs desselben Lieferanten (alle Mails)
+ * @param {{ vorgang?: object|null, frueher?: Map }} o  vorgang: Muster aus warenlieferant(), frueher: schonBerechnet()
  * @returns {{ ergebnis, grund?, abweichungen, abIds: string[], quelle: 'xml'|'pdf-text'|null }}
  */
-export function pruefeRechnung(rechnung, abs = []) {
+export function pruefeRechnung(rechnung, abs = [], { vorgang = null, frueher = new Map() } = {}) {
   const nicht = (grund, extra = {}) => ({ ergebnis: 'nicht_pruefbar', grund, abweichungen: [], abIds: [], quelle: null, ...extra });
   const suchtext = `${rechnung.text || ''}\n${String(rechnung.xml || '').replace(/<[^>]+>/g, ' ')}`;
+  if (vorgang) return pruefeNachVorgang(rechnung, abs, { vorgang, frueher, suchtext, nicht });
   const gefunden = abFuerRechnung(suchtext, abs);
   if (!gefunden.length) return nicht('keine AB gefunden');
   const abIds = gefunden.map(a => a.id);
@@ -510,6 +588,241 @@ export function pruefeRechnung(rechnung, abs = []) {
     abTexte.push(leseLayout(t, { zuschlagArt }) ? t.replace(/versand(?:art|termin|adresse|anschrift|datum).*$/gim, '') : t);
   }
   return { ...vergleichen(gelesen.positionen, abPositionen, abTexte.join('\n')), abIds, quelle };
+}
+
+const kennungVon = p => p.kennungen.zeile[0];
+
+/** Positionen mit derselben Kennung zusammenzaehlen (Teilmengen, doppelt gedruckte Vorgaenge): verglichen wird die Summe. */
+function zusammenfassen(positionen) {
+  const je = new Map();
+  for (const p of positionen) {
+    const k = `${kennungVon(p)}|${p.art ?? ''}`;
+    const alt = je.get(k);
+    if (!alt) { je.set(k, { ...p }); continue; }
+    alt.betrag = r2(alt.betrag + p.betrag);
+    if (p.menge !== undefined) { alt.menge = Math.round((alt.menge + p.menge) * 10000) / 10000; alt.preis = alt.betrag / alt.menge; }
+  }
+  return [...je.values()];
+}
+
+/** So weit liegen Rechnungen auseinander, die denselben Vorgang meinen koennen (Nummernkreise beginnen irgendwann neu). */
+const DOPPELT_FENSTER_TAGE = 150;
+
+/**
+ * Was andere Rechnungen desselben Lieferanten je Kennung ("<Vorgang>/<Position>") schon berechnet haben - aus dem Feld
+ * `berechnet` der gespeicherten Ergebnisse. Meldet eine andere Rechnung die Kennung selbst schon als doppelt
+ * (`doppelt`), zaehlt sie nicht mit: von zwei Rechnungen meldet genau eine, egal in welcher Reihenfolge geprueft wird.
+ * Dieselbe Rechnungsnummer ist dieselbe Rechnung (noch einmal geschickt), keine zweite Berechnung.
+ * @returns {Map<string, { menge: number, betrag: number, nummern: string[] }>}
+ */
+export function schonBerechnet(ergebnisse, { schluessel, anbieterSchluessel, nummer = null, eingang }) {
+  const je = new Map();
+  for (const e of ergebnisse) {
+    if (!Array.isArray(e.berechnet) || e.schluessel === schluessel || e.anbieterSchluessel !== anbieterSchluessel || (nummer && e.nummer === nummer)) continue;
+    if (Math.abs(Date.parse(e.eingang) - Date.parse(eingang)) > DOPPELT_FENSTER_TAGE * 86400000) continue;
+    for (const b of e.berechnet.filter(x => !(e.doppelt || []).includes(x.kennung))) {
+      const x = je.get(b.kennung) || { menge: 0, betrag: 0, nummern: [] };
+      je.set(b.kennung, { menge: x.menge + (b.menge ?? 0), betrag: r2(x.betrag + b.betrag), nummern: [...new Set([...x.nummern, e.nummer || 'ohne Nummer'])] });
+    }
+  }
+  return je;
+}
+
+/** Zusammen mit frueheren Rechnungen mehr berechnet als bestaetigt? Ware nach Menge, Zuschlaege nach Betrag. */
+function doppeltBerechnet(r, a, frueher) {
+  const f = frueher.get(kennungVon(r));
+  if (!f) return null;
+  const feld = r.art ? 'betrag' : 'menge';
+  // Was diese Rechnung allein zu viel hat, ist schon als eigene Abweichung gemeldet.
+  const mehr = Math.min(r[feld], f[feld] + r[feld] - a[feld]) - Math.max(0, r[feld] - a[feld]);
+  if (mehr <= (r.art ? TOLERANZ_EUR : a.menge * 0.005 + 0.01)) return null;
+  return { position: r.text, art: 'doppelt', ab: a[feld], rechnung: r[feld], frueher: f.nummern, differenz: r2(r.art ? mehr : mehr * Math.min(einzelpreis(r), einzelpreis(a))) };
+}
+
+/**
+ * Ein Vorgang der Rechnung gegen denselben Vorgang der AB, beide je Kennung zusammengefasst. Strenger als vergleichen():
+ * jeder Zuschlag wird mit seinem Gegenstueck in der AB auf den Betrag verglichen.
+ * @returns {{ abweichungen: object[], offen: string[], doppelt: string[] }}  offen = Gruende, warum es nicht "passt" heisst
+ */
+function vergleicheVorgang(rechnung, ab, abText, frueher) {
+  const abweichungen = [];
+  const offen = [];
+  const doppelt = [];
+  const nochmal = (r, a) => { const d = doppeltBerechnet(r, a, frueher); if (d) { abweichungen.push(d); doppelt.push(kennungVon(r)); } };
+  const abWare = ab.filter(p => !p.art);
+  for (const r of rechnung.filter(p => !p.art)) {
+    const e = vergleichen([r], abWare, abText);
+    if (e.ergebnis === 'nicht_pruefbar') { offen.push(e.grund); continue; }
+    abweichungen.push(...e.abweichungen);
+    nochmal(r, abWare.find(a => kennungVon(a) === kennungVon(r)));
+  }
+  // Zuschlaege: erst dieselbe Kennung, dann dieselbe Art unter den uebrigen (andere Positionsnummer auf der Rechnung).
+  const zuschlaege = rechnung.filter(p => p.art && p.betrag > 0);
+  const frei = new Set(ab.filter(p => p.art && p.betrag > 0));
+  const partner = new Map();
+  for (const gleich of [(r, a) => a.art === r.art && kennungVon(a) === kennungVon(r), (r, a) => a.art === r.art]) {
+    for (const r of zuschlaege.filter(x => !partner.has(x))) {
+      const a = [...frei].find(x => gleich(r, x));
+      if (a) { partner.set(r, a); frei.delete(a); }
+    }
+  }
+  const artImText = new Set(String(abText).split(/\r?\n/).map(zuschlagArt).filter(Boolean));
+  for (const r of zuschlaege) {
+    const a = partner.get(r);
+    if (a) {
+      if (r.betrag > a.betrag + TOLERANZ_EUR) abweichungen.push({ position: r.text, art: 'zuschlag-betrag', ab: a.betrag, rechnung: r.betrag, differenz: r2(r.betrag - a.betrag) });
+      nochmal(r, a);
+    } else if (artImText.has(r.art)) offen.push(`Zuschlag „${r.text}“ steht nicht mit Betrag in der AB`);
+    else abweichungen.push({ position: r.text, art: 'zuschlag', ab: null, rechnung: r.betrag, differenz: r.betrag });
+  }
+  // Ein fester Abzug der AB (Rabatt), der auf der Rechnung fehlt oder kleiner ist: bei einer Teilrechnung kann er noch
+  // kommen, darum keine Abweichung, aber auch nie "passt".
+  for (const a of ab.filter(p => p.betrag < 0)) {
+    if (!rechnung.some(r => kennungVon(r) === kennungVon(a) && r.betrag <= a.betrag + TOLERANZ_EUR)) offen.push(`Abzug „${a.text}“ aus der AB fehlt auf der Rechnung oder ist kleiner`);
+  }
+  return { abweichungen, offen, doppelt };
+}
+
+/**
+ * Sammelrechnung ueber mehrere Vorgaenge (Einstellung `warenlieferanten.<domain>.vorgang`): je Vorgang die eigene AB,
+ * Position fuer Position. Gelesen wird der PDF-Text (die XML kennt keine Vorgaenge).
+ * - Abweichung in einem Vorgang -> `abweichung`, auch wenn andere Vorgaenge ohne AB sind (die Abweichung ist belegt).
+ * - Sonst fehlt einem Vorgang die AB oder ist etwas nicht pruefbar -> `nicht_pruefbar` mit Zahl und Beispiel.
+ * - Sonst `passt`; kleine Vorgaenge ohne AB (ohneAbBis) stehen dann in `ungeprueft`.
+ * `vorgaenge` haelt alle Vorgaenge der Rechnung fest (Gutschriften finden ihre Rechnung darueber), `berechnet` je
+ * Kennung Menge und Betrag (schonBerechnet).
+ */
+function pruefeNachVorgang(rechnung, abs, { vorgang, frueher, suchtext, nicht }) {
+  const { vorgaenge, jeVorgang } = abNachVorgang(suchtext, abs, vorgang);
+  if (!vorgaenge.length) return nicht('keine Vorgangsnummer auf der Rechnung');
+  const abIds = [...new Set([...jeVorgang.values()].map(a => a.id))];
+  const gelesen = positionenAusText(rechnung.text, { brutto: rechnung.brutto });
+  if (!gelesen.probe) return abIds.length ? nicht(`Rechnung nicht sicher lesbar: ${gelesen.grund}`, { abIds, quelle: 'pdf-text', vorgaenge }) : nicht('keine AB gefunden', { vorgaenge });
+  if (!gelesen.positionen.every(p => vorgaenge.includes(p.vorgang))) return nicht('Rechnung nicht sicher lesbar: Position ohne Vorgangsnummer', { abIds, quelle: 'pdf-text', vorgaenge });
+
+  // Vorgaenge ohne Betrag (nur Lademittel, Hinweise) haben nichts zu pruefen.
+  const bloecke = vorgaenge.map(v => [v, zusammenfassen(gelesen.positionen.filter(p => p.vorgang === v))]).filter(([, pos]) => pos.length);
+  const berechnet = bloecke.flatMap(([, pos]) => pos.map(p => ({ kennung: kennungVon(p), ...(p.art ? {} : { menge: p.menge }), betrag: p.betrag })));
+  // Klein ist ein Vorgang nur ohne Minuszeile: sonst versteckt ein Abzug einen grossen Vorgang unter der Grenze.
+  const netto = pos => r2(pos.reduce((x, p) => x + p.betrag, 0));
+  const klein = pos => vorgang.ohneAbBis > 0 && pos.every(p => p.betrag >= 0) && netto(pos) <= vorgang.ohneAbBis;
+  const ungeprueft = [];
+  const ohneAb = [];
+  const offen = [];
+  const passtIn = [];
+  const abweichungen = [];
+  const doppelt = [];
+  for (const [v, pos] of bloecke) {
+    const ab = jeVorgang.get(v);
+    const a = ab ? abLesen(ab, v) : null;
+    if (!a) {
+      // Ohne lesbare AB laesst sich eine zweite Teilrechnung nicht von einer Doppelberechnung unterscheiden: ansehen.
+      const nochmal = pos.filter(p => frueher.has(kennungVon(p)));
+      if (nochmal.length) {
+        doppelt.push(...nochmal.map(kennungVon));
+        offen.unshift(`Vorgang ${v}: schon auf Rechnung ${[...new Set(nochmal.flatMap(p => frueher.get(kennungVon(p)).nummern))].join(', ')} berechnet`);
+      } else if (ab) offen.push(`Vorgang ${v}: AB nicht sicher lesbar`);
+      else if (klein(pos)) ungeprueft.push({ vorgang: v, netto: netto(pos) });
+      else ohneAb.push(v);
+      continue;
+    }
+    const e = vergleicheVorgang(pos, zusammenfassen(a.positionen), a.text, frueher);
+    abweichungen.push(...e.abweichungen.map(x => ({ ...x, vorgang: v })));
+    offen.push(...e.offen.map(g => `Vorgang ${v}: ${g}`));
+    doppelt.push(...e.doppelt);
+    if (!e.abweichungen.length && !e.offen.length) passtIn.push(v);
+  }
+  if (r2(ungeprueft.reduce((x, u) => x + u.netto, 0)) > UNGEPRUEFT_FAKTOR * vorgang.ohneAbBis) {
+    offen.push(`${ungeprueft.length} kleine Vorgänge ohne AB, zusammen über der Grenze für Ungeprüftes`);
+  }
+  // Je Vorgang, was geprueft ist: passt, nicht pruefbar (mit Grund), ohne AB - fuer die Anzeige und den Bericht.
+  const basis = {
+    abIds, quelle: 'pdf-text', vorgaenge, berechnet, vorgaengePasst: passtIn,
+    ...(ungeprueft.length ? { ungeprueft } : {}), ...(ohneAb.length ? { ohneAb } : {}),
+    ...(offen.length ? { vorgaengeOffen: offen } : {}), ...(doppelt.length ? { doppelt: [...new Set(doppelt)] } : {}),
+  };
+  if (abweichungen.length) return { ergebnis: 'abweichung', abweichungen, ...basis, ...(offen.length || ohneAb.length ? { teilweise: true } : {}) };
+  if (doppelt.length) return nicht(offen[0], basis);
+  if (!abIds.length && ohneAb.length) return nicht('keine AB gefunden', basis);
+  if (ohneAb.length) return nicht(`${ohneAb.length} von ${bloecke.length} Vorgängen ohne AB (z. B. ${ohneAb[0]})`, basis);
+  if (offen.length) return nicht(offen.length === 1 ? offen[0] : `${offen[0]} (und ${offen.length - 1} weitere)`, basis);
+  return { ergebnis: 'passt', abweichungen: [], ...basis };
+}
+
+// ------------------------------------------------------------------ Gutschriften
+
+/**
+ * Zu welcher Rechnung gehoert eine Gutschrift? Sie nennt deren Rechnungsnummer (mindestens 5 Ziffern) oder - bei
+ * Lieferanten mit Vorgangszuordnung - einen Vorgang, der auf der Rechnung steht. Nur Rechnungen desselben Absenders.
+ * @param {{ text: string, anbieterSchluessel: string, nummer?: string }} gutschrift
+ * @param {object[]} rechnungen  gespeicherte Pruefergebnisse
+ * @param {RegExp|null} vorgangMuster  Muster der Rechnungsseite (dieselbe Schreibweise wie auf der Gutschrift)
+ * @returns {object[]} passende Ergebnisse
+ */
+export function rechnungenZurGutschrift(gutschrift, rechnungen, vorgangMuster = null) {
+  const text = String(gutschrift.text || '');
+  const gv = vorgangMuster ? vorgaengeIn(text, vorgangMuster) : [];
+  return rechnungen.filter((e) => {
+    if (e.anbieterSchluessel !== gutschrift.anbieterSchluessel || (gutschrift.nummer && e.nummer === gutschrift.nummer)) return false;
+    const nummer = e.nummer && (String(e.nummer).match(/\d/g) || []).length >= 5 && nummerImText(e.nummer, text);
+    return nummer || (gv.length && (e.vorgaenge || []).some(v => gv.includes(v)));
+  });
+}
+
+// ------------------------------------------------------------------ Satzpruefung (fester Preis je Einheit, z. B. Kettler)
+
+/** Zeilen, die der Sollsatz betrifft: Ketteln eines Teppichs, nicht Kettelleisten oder Bandeinfassung. */
+export const KETTEL_ZEILE_STANDARD = '\\bketteln\\b(?!.*(?:leiste|band))';
+
+/**
+ * Einstellung `kettler` (privat): { absender: "<Absenderschluessel der Rechnung>", sollJeLfm: Zahl (netto),
+ * gueltigAb?: "JJJJ-MM-TT" (aeltere Rechnungen werden nicht geprueft), zeile?: "<Muster>" }. Der Satz ist ein
+ * Einkaufspreis und steht deshalb nur dort, nie im Code: ohne Absender oder Satz ist die Pruefung aus (null).
+ */
+export function kettlerEinstellung(einst) {
+  const k = einst?.kettler;
+  if (typeof k?.absender !== 'string' || !k.absender || !(Number.isFinite(k.sollJeLfm) && k.sollJeLfm > 0)) return null;
+  const zeile = muster(`(${k.zeile || KETTEL_ZEILE_STANDARD})`) || muster(`(${KETTEL_ZEILE_STANDARD})`);
+  const ab = typeof k.gueltigAb === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k.gueltigAb) ? k.gueltigAb : null;
+  return { absender: k.absender, sollJeLfm: k.sollJeLfm, zeile, gueltigAb: ab };
+}
+
+/** Warum die Kettlerpruefung aus ist, in einem Satz; null = sie laeuft. */
+export function kettlerHinweis(einst) {
+  if (kettlerEinstellung(einst)) return null;
+  if (!einst?.kettler) return 'Kettlerprüfung aus: nicht eingerichtet';
+  return `Kettlerprüfung aus: ${typeof einst.kettler.absender === 'string' && einst.kettler.absender ? 'der vereinbarte Satz je Meter (kettler.sollJeLfm)' : 'der Absender (kettler.absender)'} fehlt in der privaten Einstellung`;
+}
+
+// "… 100,00 lfdm 1,10 110,00 EUR": Menge, Einheit, Preis, Betrag am Zeilenende.
+const SATZ_ZEILE = /(?<![\d.,-])(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?\s*([a-zäöüß²³.]+\d?(?:\s[a-z]+\.?)?)?\s+(\d[\d.]*,\d{2,4})\s*(?:€|EUR)?\s+(\d[\d.]*,\d{2})\s*(?:€|EUR)?\s*$/i;
+const LAUFENDE_METER = /^(?:lfd?m|lfd\.?\s?m(?:tr|eter)?|m|mtr|meter|laufmeter|laufende meter)\.?$/i;
+const deutsch = x => Number(String(x).replace(/\./g, '').replace(',', '.'));
+
+/**
+ * Rechnung gegen einen festen Satz je laufendem Meter pruefen. Jede Zeile nach dem Muster muss Menge, Einheit, Preis
+ * und Betrag nennen, nach laufenden Metern abrechnen und aufgehen; sonst ist sie nicht pruefbar - Stueck, m2 oder eine
+ * unbekannte Einheit heissen nie "passt". Kostet eine Zeile mehr als der Satz, ist das eine Abweichung (art "satz").
+ * @returns {null | { ergebnis, grund?, abweichungen, abIds: [], quelle: 'satz', zeilenOffen?, teilweise? }}  null = keine betroffene Zeile
+ */
+export function pruefeSatz(text, { sollJeLfm, zeile }) {
+  const zeilen = String(text ?? '').split(/\r?\n/).filter(l => zeile.test(l));
+  if (!zeilen.length) return null;
+  const abweichungen = [];
+  const offen = [];
+  for (const z of zeilen) {
+    const m = SATZ_ZEILE.exec(z);
+    const menge = m && deutsch(`${m[1]},${m[2] || 0}`);
+    const preis = m && deutsch(m[4]);
+    const betrag = m && deutsch(m[5]);
+    if (!m || !(menge > 0) || !nah(menge * preis, betrag, 0.01 + menge * 0.002)) { offen.push(`Kettelzeile nicht sicher lesbar („${kurzText(z)}“)`); continue; }
+    if (!LAUFENDE_METER.test(m[3] || '')) { offen.push(`Kettelzeile nicht nach laufenden Metern berechnet (${m[3] ? `Einheit „${m[3]}“` : 'ohne Einheit'}, „${kurzText(z)}“)`); continue; }
+    const differenz = r2(betrag - sollJeLfm * menge);
+    if (differenz > TOLERANZ_EUR) abweichungen.push({ position: kurzText(z), art: 'satz', ab: sollJeLfm, rechnung: preis, menge, differenz });
+  }
+  const basis = { abIds: [], quelle: 'satz', ...(offen.length ? { zeilenOffen: offen } : {}) };
+  if (abweichungen.length) return { ergebnis: 'abweichung', abweichungen, ...basis, ...(offen.length ? { teilweise: true } : {}) };
+  return offen.length ? { ergebnis: 'nicht_pruefbar', grund: offen[0], abweichungen, ...basis } : { ergebnis: 'passt', abweichungen, ...basis };
 }
 
 // ------------------------------------------------------------------ Ablage (nur Privatordner)
@@ -532,10 +845,15 @@ export function leseErgebnisse(pfad) {
 /**
  * Einstellungen (privat): mailAnVerkauf (aus, bis der Benutzer ausdruecklich Ja sagt), verkaufAn (Adresse) und
  * warenlieferanten { <Rechnungsdomain>: <AB-Domain> | null } fuer Lieferanten, deren Rechnung von woanders kommt
- * oder die keine AB per Mail schicken.
+ * oder die keine AB per Mail schicken (Eintrag auch als Objekt mit Vorgangsmustern, siehe warenlieferant), sowie
+ * kettler fuer die Satzpruefung (siehe kettlerEinstellung; fehlt der Eintrag, ist sie aus).
  */
 export function leseEinstellungen(pfad) {
   let d = {};
   try { d = JSON.parse(fs.readFileSync(pfad, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  return { mailAnVerkauf: d.mailAnVerkauf === true, verkaufAn: typeof d.verkaufAn === 'string' ? d.verkaufAn : null, warenlieferanten: d.warenlieferanten && typeof d.warenlieferanten === 'object' ? d.warenlieferanten : {} };
+  return {
+    mailAnVerkauf: d.mailAnVerkauf === true, verkaufAn: typeof d.verkaufAn === 'string' ? d.verkaufAn : null,
+    warenlieferanten: d.warenlieferanten && typeof d.warenlieferanten === 'object' ? d.warenlieferanten : {},
+    kettler: d.kettler && typeof d.kettler === 'object' ? d.kettler : null,
+  };
 }

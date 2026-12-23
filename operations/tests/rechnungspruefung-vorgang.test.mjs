@@ -1,0 +1,483 @@
+// Rechnungspruefer: Zuordnung ueber Vorgangsnummern (Sammelrechnung von Lieferant A), Gutschriften an der Rechnung
+// und Satzpruefung beim Kettler. Alle Belege, Nummern, Namen, Preise und Saetze sind frei erfunden (kein echter Einkaufspreis).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import {
+  positionenAusText, pruefeRechnung, vorgaengeIn, warenlieferant, abNachVorgang, rechnungenZurGutschrift, schonBerechnet,
+  pruefeSatz, kettlerEinstellung, kettlerHinweis, leseErgebnisse, ergebnissePfad, einstellungenPfad,
+} from '../lib/rechnungspruefung.mjs';
+import { rechnungenPruefen } from '../scripts/rechnungen-pruefen.mjs';
+import { rechnungsStand, rechnungTodos, wochenZeile, abweichungText, lieferantEntwurf, ohneBetraege } from '../../docs/ai-dashboard/lib/rechnungspruefung.mjs';
+
+const VORGANG = { rechnung: 'VORGANG:\\s*(\\d{3,})', ab: 'KD777/(\\d{3,})' };
+const EINST = { warenlieferanten: { 'rechnung-a.example': { ab: 'lieferant-a.example', vorgang: VORGANG } } };
+const vorgang = warenlieferant(EINST, 'rechnung-a.example').vorgang;
+
+// Sammelrechnung ueber zwei Vorgaenge; jede Position steht mit Betrag im Kopf und wird am Ende wiederholt.
+const sammelrechnung = ({ preis = '12,00', betrag = '96,00', warenwert = '113,00' } = {}) => `  Musterhandel Boden GmbH - Teststrasse 1 - 00000 Teststadt
+  Testkunde GmbH                               R E C H N U N G
+                                               Nr: 900111 KD777 2026
+  Ihre Auftragsnummer: #9001 - TESTKUNDE
+  Bezeichnung        Einheit         Preis               Betrag
+  Geliefert am: 02.11.26 Liefersch.: 555001 per LKW
+  Tour: XX01 täglich                VORGANG:  0101
+  Pos. 00500             8,00  m2      ${preis}                 ${betrag} EUR
+  Testvelours Sand 400 cm
+  Testvelours Sand 400 cm
+  Rolle               Charge    Menge   lang breit
+  111111 000001    222222222     8,00   2,00 400,0
+                         8,00  m2      ${preis}                 ${betrag} EUR
+  Pos. 91000*                  St      11,00                 11,00 EUR
+  Mindermengenzuschlag Test
+  Mindermengenzuschlag Test
+                               St      11,00                 11,00 EUR
+  -----------------------------------------------------------------
+  Ihre Auftragsnummer: MUSTERBESTELLUNG TEST
+  Tour: GLS                         VORGANG:  0102
+  Pos. 00500*               2  St       3,00                  6,00 EUR
+  Handmuster Testfarbe
+  Handmuster Testfarbe
+                            2  St       3,00                  6,00 EUR
+                                       Warenwert     :      ${warenwert} EUR
+                                       19,00 % MwSt. :       21,47 EUR`;
+
+const AB_101 = `  Testkunde GmbH                        ** AUFTRAGSBESTÄTIGUNG **
+                                        VORGANG:  KD777/0101
+  Ihre Auftragsnummer: #9001
+  Bezeichnung             Einheit   Preis                 Betrag
+  Pos. 00500
+  Testvelours Sand 400 cm
+                          8,00  m2      12,00                 96,00 EUR
+  Pos. 91000*
+  Mindermengenzuschlag Test
+                               St      11,00                 11,00 EUR
+  Pos. 95000
+  Lademittelrückgabe:
+                                         Warenwert     :      107,00 EUR`;
+
+const AB_102 = `  ** AUFTRAGSBESTÄTIGUNG **
+  VORGANG:  KD777/0102
+  Pos. 00500*
+  Handmuster Testfarbe
+                            2  St       3,00                  6,00 EUR
+                                         Warenwert     :        6,00 EUR`;
+
+// Lieferschein "auch AB" ohne Preise: spaeter gekommen, aber nicht lesbar.
+const LIEFERSCHEIN_101 = `  *L I E F E R S C H E I N*   AUCH AUFTRAGSBESTÄTIGUNG
+  NR:555001 KD777/0101
+  Pos. 00500
+  Testvelours Sand 400 cm
+                                   8,00 m2             BA`;
+
+const ab = (id, texte, datum = '2026-11-01T08:00:00Z', nummern = []) => ({ id, datum, texte, nummern });
+
+test('Layout Vorgangsbloecke: Position je Vorgang, wiederholte Betragszeile zaehlt nicht, Summe gegen Warenwert', () => {
+  const r = positionenAusText(sammelrechnung());
+  assert.equal(r.probe, true, r.grund);
+  assert.deepEqual(r.positionen.map(p => [p.vorgang, p.kennungen.zeile[0], p.art, p.menge ?? null, p.betrag]),
+    [['101', '101/500', null, 8, 96], ['101', '101/91000', 'mindermenge', null, 11], ['102', '102/500', null, 2, 6]]);
+  // AB: Betrag unter dem Positionskopf, Position ohne Betrag (Lademittel) faellt weg.
+  const a = positionenAusText(AB_101);
+  assert.equal(a.probe, true, a.grund);
+  assert.deepEqual(a.positionen.map(p => p.kennungen.zeile[0]), ['101/500', '101/91000']);
+  assert.equal(positionenAusText(LIEFERSCHEIN_101).probe, false, 'ohne Preise nicht lesbar');
+  // Fehlt eine Position in der Summe, ist der Beleg nicht lesbar.
+  assert.equal(positionenAusText(sammelrechnung({ warenwert: '130,00' })).probe, false);
+});
+
+test('Layout Vorgangsbloecke: Seitenumbruch zwischen Positionskopf und Bezeichnung macht aus einem Zuschlag keine Ware', () => {
+  const umbruch = AB_101.replace('  Mindermengenzuschlag Test\n', `  011126/0900 XYZ                          Seite  2
+  Testkunde GmbH          ** AUFTRAGSBESTÄTIGUNG **     Seite  2
+  Teststadt               Vorgang  : KD777/0101   DATUM: 01.11.26
+  ------------------------------------------------------------------
+  Bezeichnung             Einheit   Preis                 Betrag
+  ------------------------------------------------------------------
+  Mindermengenzuschlag Test\n`);
+  assert.notEqual(umbruch, AB_101);
+  const a = positionenAusText(umbruch);
+  assert.equal(a.probe, true, a.grund);
+  assert.deepEqual(a.positionen.map(p => [p.art, p.text]), [[null, 'Testvelours Sand 400 cm'], ['mindermenge', 'Mindermengenzuschlag Test']]);
+  const abs = [ab('a1', [umbruch], undefined, ['KD777/0101']), ab('a2', [AB_102], undefined, ['KD777/0102'])];
+  assert.equal(pruefeRechnung({ text: sammelrechnung() }, abs, { vorgang }).ergebnis, 'passt');
+});
+
+test('warenlieferant: null und fehlend wie bisher, Domain als Text, Objekt mit Vorgangsmustern, kaputtes Muster schaltet nur die Vorgaenge ab', () => {
+  assert.deepEqual(warenlieferant({ warenlieferanten: { 'rechnung-a.example': null } }, 'rechnung-a.example'), { abDomain: 'rechnung-a.example', vorgang: null });
+  assert.deepEqual(warenlieferant({}, 'x.example'), { abDomain: 'x.example', vorgang: null });
+  assert.deepEqual(warenlieferant({ warenlieferanten: { 'r.example': 'ab.example' } }, 'r.example'), { abDomain: 'ab.example', vorgang: null });
+  assert.equal(warenlieferant(EINST, 'rechnung-a.example').abDomain, 'lieferant-a.example');
+  assert.ok(vorgang.rechnung instanceof RegExp);
+  const kaputt = warenlieferant({ warenlieferanten: { 'r.example': { ab: 'ab.example', vorgang: { rechnung: 'VORGANG:(', ab: 'KD777/(\\d+)' } } } }, 'r.example');
+  assert.deepEqual(kaputt, { abDomain: 'ab.example', vorgang: null });
+  const ohneGruppe = warenlieferant({ warenlieferanten: { 'r.example': { ab: 'ab.example', vorgang: { rechnung: 'VORGANG:\\s*\\d+', ab: 'KD777/(\\d+)' } } } }, 'r.example');
+  assert.equal(ohneGruppe.vorgang, null, 'ohne Klammergruppe keine Vorgangsnummer');
+  assert.deepEqual(vorgaengeIn(sammelrechnung(), vorgang.rechnung), ['101', '102']);
+  assert.deepEqual(vorgaengeIn('KD777/0101 und KD777/101', vorgang.ab), ['101']);
+});
+
+test('pruefeRechnung: ohne Vorgangsmuster bleibt die Sammelrechnung ohne AB (heutiges Verhalten)', () => {
+  const e = pruefeRechnung({ text: sammelrechnung() }, [ab('a1', [AB_101], undefined, ['KD777/0101']), ab('a2', [AB_102], undefined, ['KD777/0102'])]);
+  assert.equal(e.ergebnis, 'nicht_pruefbar');
+  assert.equal(e.grund, 'keine AB gefunden');
+});
+
+test('pruefeRechnung mit Vorgaengen: passt, Abweichung je Vorgang, fehlende AB', () => {
+  const abs = [ab('a1', [AB_101], undefined, ['KD777/0101']), ab('a2', [AB_102], undefined, ['KD777/0102'])];
+  const gut = pruefeRechnung({ text: sammelrechnung() }, abs, { vorgang });
+  assert.equal(gut.ergebnis, 'passt', gut.grund);
+  assert.deepEqual(gut.berechnet, [{ kennung: '101/500', menge: 8, betrag: 96 }, { kennung: '101/91000', betrag: 11 }, { kennung: '102/500', menge: 2, betrag: 6 }]);
+  assert.deepEqual(gut.vorgaenge, ['101', '102']);
+  assert.deepEqual(gut.abIds, ['a1', 'a2']);
+
+  const teuer = pruefeRechnung({ text: sammelrechnung({ preis: '12,50', betrag: '100,00', warenwert: '117,00' }) }, abs, { vorgang });
+  assert.equal(teuer.ergebnis, 'abweichung');
+  assert.deepEqual(teuer.abweichungen.map(a => [a.vorgang, a.art, a.ab, a.rechnung, a.differenz]), [['101', 'preis', 12, 12.5, 4]]);
+
+  const ohne102 = pruefeRechnung({ text: sammelrechnung() }, [abs[0]], { vorgang });
+  assert.equal(ohne102.ergebnis, 'nicht_pruefbar');
+  assert.match(ohne102.grund, /1 von 2 Vorgängen ohne AB \(z\. B\. 102\)/);
+  assert.deepEqual(ohne102.vorgaengePasst, ['101'], 'der Vorgang mit AB ist geprueft');
+  // Eine belegte Abweichung bleibt sichtbar, auch wenn ein anderer Vorgang keine AB hat.
+  const teilweise = pruefeRechnung({ text: sammelrechnung({ preis: '12,50', betrag: '100,00', warenwert: '117,00' }) }, [abs[0]], { vorgang });
+  assert.deepEqual([teilweise.ergebnis, teilweise.teilweise, teilweise.ohneAb], ['abweichung', true, ['102']]);
+
+  assert.equal(pruefeRechnung({ text: sammelrechnung() }, [], { vorgang }).grund, 'keine AB gefunden');
+
+  // ohneAbBis: kleine Vorgaenge (Muster, 6 EUR) duerfen ohne AB bleiben und stehen als ungeprueft da; groessere nicht.
+  const mitGrenze = { ...vorgang, ohneAbBis: 10 };
+  const klein = pruefeRechnung({ text: sammelrechnung() }, [abs[0]], { vorgang: mitGrenze });
+  assert.deepEqual([klein.ergebnis, klein.ungeprueft], ['passt', [{ vorgang: '102', netto: 6 }]]);
+  assert.equal(pruefeRechnung({ text: sammelrechnung() }, [abs[1]], { vorgang: mitGrenze }).grund, '1 von 2 Vorgängen ohne AB (z. B. 101)');
+  assert.equal(pruefeRechnung({ text: sammelrechnung() }, [], { vorgang: mitGrenze }).grund, 'keine AB gefunden');
+  assert.equal(warenlieferant({ warenlieferanten: { r: { ab: 'a', vorgang: { ...VORGANG, ohneAbBis: 25 } } } }, 'r').vorgang.ohneAbBis, 25);
+});
+
+test('abNachVorgang: ein spaeterer Lieferschein ohne Preise verdraengt die lesbare AB nicht; neuere lesbare AB gilt', () => {
+  const alt = ab('a1', [AB_101], '2026-11-01T08:00:00Z', ['KD777/0101']);
+  const schein = ab('s1', [LIEFERSCHEIN_101], '2026-11-03T08:00:00Z', ['KD777/0101']);
+  assert.equal(abNachVorgang(sammelrechnung(), [alt, schein], vorgang).jeVorgang.get('101').id, 'a1');
+  const neu = ab('a3', [AB_101], '2026-11-02T08:00:00Z', ['KD777/0101']);
+  assert.equal(abNachVorgang(sammelrechnung(), [alt, schein, neu], vorgang).jeVorgang.get('101').id, 'a3');
+});
+
+test('rechnungenZurGutschrift: ueber die Rechnungsnummer oder einen Vorgang, nur derselbe Absender', () => {
+  const rechnungen = [
+    { schluessel: 'r1', anbieterSchluessel: 'rechnung-a.example', nummer: '900111', vorgaenge: ['101', '102'] },
+    { schluessel: 'r2', anbieterSchluessel: 'lieferant-b.example', nummer: 'RE7000123', vorgaenge: [] },
+    { schluessel: 'r3', anbieterSchluessel: 'lieferant-b.example', nummer: 'RE7000999' },
+  ];
+  const perVorgang = rechnungenZurGutschrift({ text: 'Rechnungskorrektur Menge\nTour: Abholung   VORGANG:  0102\nWarenwert : 6,00', anbieterSchluessel: 'rechnung-a.example', nummer: '900555' }, rechnungen, vorgang.rechnung);
+  assert.deepEqual(perVorgang.map(e => e.schluessel), ['r1']);
+  const perNummer = rechnungenZurGutschrift({ text: 'Bezugnehmend auf LS1234567 / RE7000123', anbieterSchluessel: 'lieferant-b.example' }, rechnungen);
+  assert.deepEqual(perNummer.map(e => e.schluessel), ['r2']);
+  assert.deepEqual(rechnungenZurGutschrift({ text: 'RE7000123', anbieterSchluessel: 'andere.example' }, rechnungen), []);
+  assert.deepEqual(rechnungenZurGutschrift({ text: 'VORGANG: 0102', anbieterSchluessel: 'rechnung-a.example' }, rechnungen), [], 'ohne Muster keine Vorgangszuordnung');
+});
+
+// Nachbau beliebiger Sammelrechnungen und ABs: [Vorgang, [[Position, Menge | null, Einheit, Preis, Text], ...]].
+const f = n => n.toFixed(2).replace('.', ',');
+const summeVon = pos => pos.reduce((x, [, m, , p]) => x + (m ?? 1) * p, 0);
+const zeileVon = ([, m, einheit, p]) => `${m != null ? f(m) : ''}  ${einheit}      ${f(p)}                 ${f((m ?? 1) * p)} EUR`;
+const bauRechnung = bloecke => `  R E C H N U N G\n  Nr: 900111 KD777 2026\n  Bezeichnung        Einheit         Preis               Betrag\n${bloecke
+  .map(([v, pos]) => `  Tour: XX01 täglich                VORGANG:  ${v}\n${pos.map(p => `  Pos. ${p[0]}   ${zeileVon(p)}\n  ${p[4]}\n  ${p[4]}\n                 ${zeileVon(p)}`).join('\n')}`).join('\n  ------------------------\n')}
+                                       Warenwert     :      ${f(bloecke.reduce((x, [, pos]) => x + summeVon(pos), 0))} EUR\n`;
+const bauAb = (v, pos, id = `ab-${v}`) => ab(id, [`  ** AUFTRAGSBESTÄTIGUNG **\n  VORGANG:  KD777/${v}\n${pos.map(p => `  Pos. ${p[0]}\n  ${p[4]}\n                          ${zeileVon(p)}`).join('\n')}
+                                         Warenwert     :      ${f(summeVon(pos))} EUR\n`], undefined, [`KD777/${v}`]);
+const WARE = ['00500', 8, 'm2', 12, 'Testvelours Sand 400 cm'];
+const MINDER = (betrag = 11) => ['91000*', null, 'St', betrag, 'Mindermengenzuschlag Test'];
+const FRACHT = (betrag = 13, nr = '92000') => [nr, null, 'St', betrag, 'Logistikbeitrag Test'];
+const pruefe = (bloecke, abs, o = {}) => pruefeRechnung({ text: bauRechnung(bloecke) }, abs, { vorgang: { ...vorgang, ...(o.bis ? { ohneAbBis: o.bis } : {}) }, frueher: o.frueher });
+const kurz = e => e.abweichungen.map(a => [a.art, a.ab, a.rechnung, a.differenz]);
+
+test('Zuschlaege: der Betrag zaehlt, nicht nur ob die AB die Art nennt', () => {
+  assert.equal(pruefe([['0101', [WARE, MINDER(), FRACHT()]]], [bauAb('0101', [WARE, MINDER(), FRACHT()])]).ergebnis, 'passt', 'Kontrolle: gleiche Zuschlaege');
+  assert.equal(pruefe([['0101', [WARE, MINDER(9)]]], [bauAb('0101', [WARE, MINDER()])]).ergebnis, 'passt', 'niedriger ist keine Abweichung');
+  assert.deepEqual(kurz(pruefe([['0101', [WARE, MINDER(21)]]], [bauAb('0101', [WARE, MINDER()])])), [['zuschlag-betrag', 11, 21, 10]]);
+  assert.deepEqual(kurz(pruefe([['0101', [WARE, FRACHT(33)]]], [bauAb('0101', [WARE, FRACHT()])])), [['zuschlag-betrag', 13, 33, 20]]);
+  // Andere Positionsnummer auf der Rechnung: dieselbe Art zaehlt als Gegenstueck, wieder mit Betrag.
+  assert.equal(pruefe([['0101', [WARE, FRACHT(13, '92100')]]], [bauAb('0101', [WARE, FRACHT()])]).ergebnis, 'passt');
+  assert.deepEqual(kurz(pruefe([['0101', [WARE, FRACHT(14, '92100')]]], [bauAb('0101', [WARE, FRACHT()])])), [['zuschlag-betrag', 13, 14, 1]]);
+});
+
+test('Zuschlag ohne Gegenstueck in der AB heisst nie "passt"', () => {
+  // Die AB kennt die Art gar nicht: Abweichung ueber den ganzen Betrag.
+  assert.deepEqual(kurz(pruefe([['0101', [WARE, FRACHT(25)]]], [bauAb('0101', [WARE])])), [['zuschlag', null, 25, 25]]);
+  // Die AB nennt Fracht, aber ein Porto dazu steht nur auf der Rechnung: ansehen (frueher "passt").
+  const porto = pruefe([['0101', [WARE, FRACHT(), ['93000', null, 'St', 1.2, 'Porto Test']]]], [bauAb('0101', [WARE, FRACHT()])]);
+  assert.equal(porto.ergebnis, 'nicht_pruefbar');
+  assert.match(porto.grund, /Vorgang 101: Zuschlag „Porto Test“ steht nicht mit Betrag in der AB/);
+  // Ein fester Abzug der AB, der auf der Rechnung fehlt.
+  const abzug = pruefe([['0101', [WARE]]], [bauAb('0101', [WARE, ['94000', null, 'St', -10, 'Sonderrabatt Test']])]);
+  assert.equal(abzug.ergebnis, 'nicht_pruefbar');
+  assert.match(abzug.grund, /Abzug „Sonderrabatt Test“/);
+});
+
+test('Ware je Vorgang: zusaetzliche Position, mehr Menge, hoeherer Preis, zwei Teilmengen', () => {
+  assert.equal(pruefe([['0101', [WARE, ['01000', 2, 'm2', 20, 'Andere Ware Test']]]], [bauAb('0101', [WARE])]).ergebnis, 'nicht_pruefbar');
+  assert.deepEqual(kurz(pruefe([['0101', [['00500', 9, 'm2', 12, 'Testvelours Sand 400 cm']]]], [bauAb('0101', [WARE])])), [['menge', 8, 9, 12]]);
+  assert.deepEqual(kurz(pruefe([['0101', [['00500', 8, 'm2', 12.5, 'Testvelours Sand 400 cm']]]], [bauAb('0101', [WARE])])), [['preis', 12, 12.5, 4]]);
+  const teil = ['00500', 4, 'm2', 12, 'Testvelours Sand 400 cm'];
+  assert.equal(pruefe([['0101', [teil, teil]]], [bauAb('0101', [WARE])]).ergebnis, 'passt', 'zwei Teilmengen bis zur AB-Menge');
+  // Eine belegte Abweichung bleibt sichtbar, auch wenn eine andere Position desselben Vorgangs in keiner AB steht.
+  const beides = pruefe([['0101', [['00500', 9, 'm2', 12, 'Testvelours Sand 400 cm'], ['01000', 2, 'm2', 20, 'Andere Ware Test']]]], [bauAb('0101', [WARE])]);
+  assert.deepEqual([beides.ergebnis, beides.teilweise], ['abweichung', true]);
+});
+
+test('Doppelt auf einer Rechnung: derselbe Vorgang, dieselbe Position oder derselbe Zuschlag zweimal', () => {
+  assert.deepEqual(kurz(pruefe([['0101', [WARE]], ['0101', [WARE]]], [bauAb('0101', [WARE])])), [['menge', 8, 16, 96]]);
+  assert.deepEqual(kurz(pruefe([['0101', [WARE, WARE]]], [bauAb('0101', [WARE])])), [['menge', 8, 16, 96]]);
+  assert.deepEqual(kurz(pruefe([['0101', [WARE, MINDER(), MINDER()]]], [bauAb('0101', [WARE, MINDER()])])), [['zuschlag-betrag', 11, 22, 11]]);
+});
+
+test('Doppelt ueber mehrere Rechnungen: die zweite meldet Vorgang und erste Rechnung, eine echte Teilrechnung nicht', () => {
+  const abs = [bauAb('0101', [WARE, MINDER()])];
+  const gespeichert = (schluessel, nummer, e, eingang = '2026-11-10T08:00:00Z') => ({ schluessel, nummer, anbieterSchluessel: 'rechnung-a.example', eingang, ...e });
+  const kopf = { schluessel: 'r2', anbieterSchluessel: 'rechnung-a.example', nummer: '900222', eingang: '2026-11-12T08:00:00Z' };
+  const halb = ['00500', 4, 'm2', 12, 'Testvelours Sand 400 cm'];
+  const erste = gespeichert('r1', '900111', pruefe([['0101', [halb, MINDER()]]], abs));
+  assert.equal(erste.ergebnis, 'passt');
+
+  // Zweite Teilmenge ohne Zuschlag: 4 + 4 von 8 m2 - in Ordnung.
+  assert.equal(pruefe([['0101', [halb]]], abs, { frueher: schonBerechnet([erste], kopf) }).ergebnis, 'passt');
+  // Derselbe Zuschlag noch einmal: Abweichung mit Verweis auf die erste Rechnung.
+  const zweite = pruefe([['0101', [halb, MINDER()]]], abs, { frueher: schonBerechnet([erste], kopf) });
+  assert.deepEqual(zweite.abweichungen, [{ position: 'Mindermengenzuschlag Test', art: 'doppelt', ab: 11, rechnung: 11, frueher: ['900111'], differenz: 11, vorgang: '101' }]);
+  assert.deepEqual(zweite.doppelt, ['101/91000']);
+  assert.match(abweichungText(zweite.abweichungen[0], { mitBetraegen: true }), /Vorgang 101, „Mindermengenzuschlag Test“: schon auf Rechnung 900111 berechnet, zusammen mehr als in der AB – 11,00 € mehr/);
+  // Die ganze Menge noch einmal: 4 + 8 von 8 m2, also 4 m2 zu viel.
+  assert.deepEqual(kurz(pruefe([['0101', [WARE]]], abs, { frueher: schonBerechnet([erste], kopf) })), [['doppelt', 8, 8, 48]]);
+
+  // Von zwei Rechnungen meldet genau eine, auch wenn die erste danach noch einmal geprueft wird.
+  const zweiteGespeichert = gespeichert('r2', '900222', zweite, kopf.eingang);
+  const ersteNochmal = pruefe([['0101', [halb, MINDER()]]], abs, { frueher: schonBerechnet([erste, zweiteGespeichert], { ...kopf, schluessel: 'r1', nummer: '900111' }) });
+  assert.equal(ersteNochmal.ergebnis, 'passt');
+
+  // Ohne lesbare AB laesst sich Teilrechnung und Doppelberechnung nicht unterscheiden: ansehen, auch unter ohneAbBis.
+  const muster = [['0102', [['00500', 2, 'St', 3, 'Handmuster Test']]]];
+  const ersteOhneAb = gespeichert('r3', '900333', pruefe(muster, [], { bis: 10 }));
+  const zweiteOhneAb = pruefe(muster, [], { bis: 10, frueher: schonBerechnet([ersteOhneAb], kopf) });
+  assert.deepEqual([zweiteOhneAb.ergebnis, zweiteOhneAb.grund], ['nicht_pruefbar', 'Vorgang 102: schon auf Rechnung 900333 berechnet']);
+
+  // Nicht verglichen: anderer Lieferant, dieselbe Rechnung noch einmal geschickt, Nummernkreis aus dem Vorjahr.
+  assert.equal(schonBerechnet([{ ...erste, anbieterSchluessel: 'andere.example' }], kopf).size, 0);
+  assert.equal(schonBerechnet([{ ...erste, nummer: '900222' }], kopf).size, 0);
+  assert.equal(schonBerechnet([{ ...erste, eingang: '2026-02-01T08:00:00Z' }], kopf).size, 0);
+});
+
+test('ohneAbBis: Minuszeile macht keinen grossen Vorgang klein, zusammen hoechstens das Doppelte der Grenze', () => {
+  const abs = [bauAb('0101', [WARE])];
+  const klein = (n, preis) => Array.from({ length: n }, (_, i) => [`02${String(i).padStart(2, '0')}`, [['00500', 1, 'St', preis, 'Handmuster Test']]]);
+  const zwei = pruefe([['0101', [WARE]], ...klein(2, 25)], abs, { bis: 25 });
+  assert.deepEqual([zwei.ergebnis, zwei.ungeprueft], ['passt', [{ vorgang: '200', netto: 25 }, { vorgang: '201', netto: 25 }]], 'genau an der Grenze');
+  const drei = pruefe([['0101', [WARE]], ...klein(3, 24)], abs, { bis: 25 });
+  assert.equal(drei.ergebnis, 'nicht_pruefbar');
+  assert.match(drei.grund, /3 kleine Vorgänge ohne AB, zusammen über der Grenze/);
+  const minus = pruefe([['0101', [WARE]], ['0300', [['00500', 50, 'm2', 10, 'Teure Ware Test'], ['99000', null, 'St', -480, 'Korrektur Test']]]], abs, { bis: 25 });
+  assert.deepEqual([minus.ergebnis, minus.ohneAb, minus.ungeprueft], ['nicht_pruefbar', ['300'], undefined]);
+});
+
+test('Control Center: Ungeprueftes steht in der Wochenzeile und an der Abweichung; Betraege je Position bleiben in der Ablage', () => {
+  const jetzt = new Date('2026-11-12T08:00:00Z');
+  const basis = { anbieter: 'Lieferant A', eingang: '2026-11-10T08:00:00Z', abweichungen: [], berechnet: [{ kennung: '102/500', menge: 2, betrag: 6 }], ungeprueft: [{ vorgang: '102', netto: 6 }] };
+  const rechnungen = {
+    a: { ...basis, schluessel: 'a', nummer: '900111', ergebnis: 'passt' },
+    b: { ...basis, schluessel: 'b', nummer: '900222', ergebnis: 'abweichung', teilweise: true, abweichungen: [{ position: 'Logistikbeitrag Test', art: 'zuschlag-betrag', ab: 13, rechnung: 33, differenz: 20, vorgang: '101' }] },
+    c: { ...basis, schluessel: 'c', nummer: '900333', ergebnis: 'nicht_pruefbar', grund: 'x' },
+  };
+  const stand = rechnungsStand({ rechnungen, laeufe: [{ am: jetzt.toISOString() }] }, { jetzt, mitBetraegen: true });
+  assert.match(wochenZeile(stand, { jetzt }).text, /nicht geprüft sind: Rechnung 900111 \(1 Vorgang, 6,00 € netto\)$/);
+  assert.match(rechnungTodos(stand, { jetzt })[0].kontext, /^Vorgang 101, „Logistikbeitrag Test“: 33,00 € berechnet, 13,00 € laut AB – 20,00 € mehr · zusammen 20,00 € zu viel · Rest der Rechnung nicht vollständig geprüft · 1 kleiner Vorgang ohne AB nicht geprüft$/);
+  assert.equal(JSON.stringify(stand).includes('berechnet"'), false, 'Feld berechnet verlaesst die Ablage nicht');
+  const ohne = rechnungsStand({ rechnungen, laeufe: [] }, { jetzt });
+  assert.equal(/"netto"|"betrag"|"differenz"|"ab"/.test(JSON.stringify(ohne)), false, 'ohne Betraege');
+  // Alles vollstaendig geprueft: die Wochenzeile bleibt wie bisher.
+  const alt = rechnungsStand({ rechnungen: { a: { ...rechnungen.a, ungeprueft: undefined } }, laeufe: [{ am: jetzt.toISOString() }] }, { jetzt, mitBetraegen: true });
+  assert.equal(wochenZeile(alt, { jetzt }).text, 'Rechnungsprüfung, letzte 7 Tage: 1 geprüft · 1 passt · 0 offen');
+});
+
+// Soll 1,10 EUR je lfm (erfunden).
+const SOLL = 1.1;
+const KETTLER_RECHNUNG = (satz = '1,70', betrag = '170,00', einheit = 'lfdm') => `TESTKETTLER GmbH
+Rechnung   Nr. RE-0001
+Arbeiten von 01.11.2026 - 30.11.2026
+   Ketteln Teppich bis 6 m² Fläche      100,00   ${einheit}   ${satz}    ${betrag}   EUR
+   Kettelleiste Test                     20,00   lfdm   0,80     16,00   EUR
+Betrag netto                                                   186,00   EUR`;
+
+test('Kettlereinstellung: kein Satz im Code - ohne Satz oder Absender ist die Pruefung aus und sagt warum', () => {
+  const voll = { kettler: { absender: 'kettler@example.test', sollJeLfm: SOLL } };
+  assert.equal(kettlerEinstellung(voll).sollJeLfm, SOLL);
+  assert.equal(kettlerHinweis(voll), null);
+  assert.equal(kettlerEinstellung({}), null);
+  assert.equal(kettlerHinweis({}), 'Kettlerprüfung aus: nicht eingerichtet');
+  for (const sollJeLfm of [undefined, 0, -1, NaN, '1,10']) {
+    const e = { kettler: { absender: 'kettler@example.test', sollJeLfm } };
+    assert.equal(kettlerEinstellung(e), null, `Satz ${sollJeLfm}`);
+    assert.match(kettlerHinweis(e), /Satz je Meter \(kettler\.sollJeLfm\) fehlt in der privaten Einstellung/);
+  }
+  assert.match(kettlerHinweis({ kettler: { sollJeLfm: SOLL } }), /Absender \(kettler\.absender\) fehlt/);
+});
+
+test('pruefeSatz: Kettelzeilen gegen den Satz, Kettelleisten zaehlen nicht, ohne Kettelzeile nichts zu pruefen', () => {
+  const k = kettlerEinstellung({ kettler: { absender: 'kettler@example.test', sollJeLfm: SOLL } });
+  const e = pruefeSatz(KETTLER_RECHNUNG(), k);
+  assert.deepEqual([e.ergebnis, e.quelle], ['abweichung', 'satz']);
+  assert.deepEqual(e.abweichungen.map(a => [a.art, a.ab, a.rechnung, a.menge, a.differenz]), [['satz', SOLL, 1.7, 100, 60]]);
+  assert.equal(pruefeSatz(KETTLER_RECHNUNG('1,10', '110,00'), k).ergebnis, 'passt');
+  assert.equal(pruefeSatz('Kettelleiste Test  20,00 lfdm 0,80 16,00 EUR', k), null);
+  assert.equal(pruefeSatz('Ketteln Teppich bis 6 m² Fläche   lfdm   EUR', k).ergebnis, 'nicht_pruefbar');
+  assert.equal(pruefeSatz('Ketteln Teppich 10,00 lfdm 1,10 99,00 EUR', k).ergebnis, 'nicht_pruefbar', 'Menge x Preis geht nicht auf');
+});
+
+test('pruefeSatz: nur laufende Meter zaehlen - Stueck, m2, fehlende oder unbekannte Einheit ist nie "passt"', () => {
+  const k = kettlerEinstellung({ kettler: { absender: 'kettler@example.test', sollJeLfm: SOLL } });
+  for (const einheit of ['lfdm', 'lfm', 'lfd. m', 'lfd.m', 'm', 'Meter']) assert.equal(pruefeSatz(KETTLER_RECHNUNG('1,10', '110,00', einheit), k).ergebnis, 'passt', einheit);
+  for (const einheit of ['Stück', 'Stk', 'm²', 'm2', 'qm', 'Psch', '']) {
+    // Unter dem Satz (sonst "passt") und darueber (sonst eine Differenz in falschen Metern).
+    for (const [satz, betrag] of [['1,00', '100,00'], ['1,70', '170,00']]) {
+      const e = pruefeSatz(KETTLER_RECHNUNG(satz, betrag, einheit), k);
+      assert.deepEqual([e.ergebnis, e.abweichungen], ['nicht_pruefbar', []], `${einheit} ${satz}`);
+      assert.match(e.grund, einheit ? new RegExp(`Einheit „${einheit}“`) : /ohne Einheit/);
+    }
+  }
+  // Eine Zeile in Metern weicht ab, eine in Stueck ist offen: die Abweichung bleibt, die Stueckzeile zaehlt nicht mit.
+  const gemischt = pruefeSatz(`${KETTLER_RECHNUNG()}\nKetteln Teppich ab 6 m² Fläche  40,00 Stück 2,10 84,00 EUR`, k);
+  assert.deepEqual([gemischt.ergebnis, gemischt.teilweise, gemischt.abweichungen.length, gemischt.zeilenOffen.length], ['abweichung', true, 1, 1]);
+});
+
+test('Control Center: Satzabweichung, Gutschrift-Hinweis, fehlender Satz, ohne Betraege keine Gutschriftsumme', () => {
+  assert.match(abweichungText({ position: 'Ketteln Teppich', art: 'satz', ab: 1.1, rechnung: 1.7, differenz: 60 }, { mitBetraegen: true }), /1,70 € je Meter berechnet, vereinbart 1,10 € – 60,00 € mehr/);
+  assert.match(abweichungText({ position: 'Ketteln Teppich', art: 'satz' }), /höherer Satz als vereinbart/);
+  const e = { schluessel: 'k1', anbieter: 'Kettler', nummer: 'RE-0001', eingang: '2026-12-01T08:00:00Z', ergebnis: 'abweichung', quelle: 'satz', brutto: 221.34,
+    abweichungen: [{ position: 'Ketteln Teppich', art: 'satz', ab: 1.1, rechnung: 1.7, menge: 100, differenz: 60 }],
+    gutschriften: [{ schluessel: 'g1', nummer: 'GS-1', brutto: 20 }] };
+  const jetzt = new Date('2026-12-02T08:00:00Z');
+  const stand = rechnungsStand({ rechnungen: { k1: e } }, { jetzt, mitBetraegen: true });
+  const [todo] = rechnungTodos(stand, { jetzt });
+  assert.equal(todo.titel, 'Rechnung RE-0001 von Kettler weicht vom vereinbarten Satz ab');
+  assert.match(todo.kontext, /Gutschrift GS-1 \(20,00 € brutto\) liegt vor/);
+  assert.match(lieferantEntwurf(e).text, /vom vereinbarten Preis ab/);
+  assert.deepEqual(ohneBetraege(e).gutschriften, [{ schluessel: 'g1', nummer: 'GS-1' }]);
+  const halb = rechnungsStand({ laeufe: [{ am: '2026-12-01T08:00:00Z', kettlerHinweis: 'Kettlerprüfung aus: Satz fehlt' }] }, { jetzt });
+  assert.deepEqual(wochenZeile(halb, { jetzt }), { text: 'Rechnungsprüfung, letzte 7 Tage: 0 geprüft · 0 passt · 0 offen. Kettlerprüfung aus: Satz fehlt', ton: 'warn' });
+});
+
+// belege_pdf.py: der Layout-Modus von pypdf laesst gedrehten Text weg. Steht so (fast) die ganze Seite, blieb nur der
+// Briefkopf uebrig - dann gilt der einfache Text. Eine normale Seite behaelt ihren Layout-Text samt Spaltenabstand.
+const PYTHON = [path.join(os.homedir(), '.venvs', 'analyse', 'bin', 'python'), 'python3'].find(p => spawnSync(p, ['-c', 'import pypdf']).status === 0);
+const pdfSeite = (inhalt) => {
+  const teile = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${inhalt.length} >>\nstream\n${inhalt}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>'];
+  let pdf = '%PDF-1.4\n';
+  const orte = teile.map((t, i) => { const ort = pdf.length; pdf += `${i + 1} 0 obj\n${t}\nendobj\n`; return ort; });
+  const xref = pdf.length;
+  return Buffer.from(`${pdf}xref\n0 6\n0000000000 65535 f \n${orte.map(o => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`, 'latin1');
+};
+test('belege_pdf.py: liefert der Layout-Modus nur den Briefkopf, gilt der einfache Text; sonst bleibt der Layout-Text', { skip: !PYTHON && 'kein Python mit pypdf' }, () => {
+  const helfer = fileURLToPath(new URL('../scripts/belege_pdf.py', import.meta.url));
+  const lies = inhalt => JSON.parse(spawnSync(PYTHON, [helfer, 'analyse'], { input: pdfSeite(inhalt) }).stdout).text;
+  const zeilen = matrix => Array.from({ length: 12 }, (_, i) => `${matrix(i)} Tm (Pos. 00${500 + i} Testware 8,00 m2 12,00 96,00 EUR) Tj`).join('\n');
+  const kopf = '1 0 0 1 50 800 Tm (Testhandel Briefkopf) Tj';
+  const gedreht = lies(`BT /F1 8 Tf\n${kopf}\n${zeilen(i => `0 1 -1 0 ${100 + i * 20} 100`)}\nET`);
+  assert.match(gedreht, /Pos\. 00511 Testware 8,00 m2/, 'Positionen kommen an');
+  const normal = lies(`BT /F1 8 Tf\n${kopf}\n${zeilen(i => `1 0 0 1 50 ${700 - i * 20}`)}\n1 0 0 1 400 700 Tm (Spalte rechts) Tj\nET`);
+  assert.match(normal, /96,00 EUR {5,}Spalte rechts/, 'Layout-Text mit Spaltenabstand');
+});
+
+test('rechnungenPruefen: heutige Einstellung unveraendert, Vorgangszuordnung mit neuer Einstellung, Gutschrift haengt an, Kettler ohne Mail', async () => {
+  const jetzt = new Date('2026-11-20T08:00:00Z');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rp-vorgang-'));
+  const ordner = path.join(dir, 'belege-archiv', '2026', '11');
+  fs.mkdirSync(ordner, { recursive: true });
+  for (const n of ['r1', 'g1', 'k1']) fs.writeFileSync(path.join(ordner, `${n}.pdf`), n);
+  const beleg = (datei, sha, anbieterSchluessel, art = 'rechnung', nummer = '900111') => ({ datei, sha256: sha.repeat(64), rolle: 'rechnung', art, format: 'pdf', anbieter: 'Lieferant A', anbieterSchluessel, datum: '2026-11-10T08:00:00Z', rechnungsnummer: nummer, brutto: null, mailId: `m-${sha}` });
+  fs.writeFileSync(path.join(ordner, 'manifest.json'), JSON.stringify({ belege: [
+    beleg('r1.pdf', 'a', 'rechnung-a.example'), beleg('g1.pdf', 'b', 'rechnung-a.example', 'gutschrift', '900555'), beleg('k1.pdf', 'c', 'kettler@example.test', 'rechnung', 'RE-0001'),
+  ] }));
+  fs.mkdirSync(path.join(dir, 'lieferbelege'));
+  fs.writeFileSync(path.join(dir, 'lieferbelege', 'belege.json'), JSON.stringify({ version: 1, belege: {
+    a1: { id: 'a1', art: 'ab', domain: 'lieferant-a.example', von: 'ab@lieferant-a.example', datum: '2026-11-01T08:00:00Z', betreff: 'Auftr.-Best. KD777/0101', refs: { belegnummer: 'KD777/0101' }, anhaenge: ['KD777_0101.pdf'] },
+    a2: { id: 'a2', art: 'ab', domain: 'lieferant-a.example', von: 'ab@lieferant-a.example', datum: '2026-11-01T09:00:00Z', betreff: 'Auftr.-Best. KD777/0102', refs: { belegnummer: 'KD777/0102' }, anhaenge: ['KD777_0102.pdf'] },
+    a9: { id: 'a9', art: 'ab', domain: 'lieferant-a.example', von: 'ab@lieferant-a.example', datum: '2026-11-01T09:00:00Z', betreff: 'Auftr.-Best. KD777/0199', refs: { belegnummer: 'KD777/0199' }, anhaenge: ['KD777_0199.pdf'] },
+  }, absender: {}, geprueft: {}, laeufe: [] }));
+  const geholt = [];
+  const texte = async (offen) => { geholt.push(...offen.map(o => o.id)); return Object.fromEntries(offen.map(o => [o.id, [o.id === 'a1' ? AB_101 : AB_102]])); };
+  const inhalte = { r1: sammelrechnung(), g1: 'Rechnungskorrektur Menge\n  Tour: Abholung   VORGANG:  0102\n  Warenwert : 6,00 EUR', k1: KETTLER_RECHNUNG() };
+  const analyse = inhalt => ({ text: inhalte[String(inhalt)] });
+  const gesendet = [];
+  const senden = async (zugang, mail) => gesendet.push(mail);
+
+  // Heute: "rechnung-a.example": null - die Rechnung bleibt ohne AB, der Kettler wird nicht geprueft.
+  fs.mkdirSync(path.dirname(einstellungenPfad(dir)), { recursive: true });
+  fs.writeFileSync(einstellungenPfad(dir), JSON.stringify({ warenlieferanten: { 'rechnung-a.example': null } }));
+  const heute = await rechnungenPruefen({ privatDir: dir, monat: '2026-11', jetzt, analyse, texte, senden });
+  assert.deepEqual([heute.geprueft, heute.nicht_pruefbar, heute.abweichung], [1, 1, 0]);
+  assert.equal(geholt.length, 0, 'keine AB geholt');
+
+  assert.equal(heute.kettler, 'Kettlerprüfung aus: nicht eingerichtet');
+  // Kettler eingetragen, aber ohne Satz: er wird nicht geprueft, und der Lauf sagt es.
+  fs.writeFileSync(einstellungenPfad(dir), JSON.stringify({ warenlieferanten: { 'rechnung-a.example': null }, kettler: { absender: 'kettler@example.test' } }));
+  const ohneSatz = await rechnungenPruefen({ privatDir: dir, monat: '2026-11', jetzt, analyse, texte, senden });
+  assert.equal(ohneSatz.geprueft, 1);
+  assert.match(ohneSatz.kettlerHinweis, /kettler\.sollJeLfm\) fehlt/);
+
+  // Neue Einstellung (Vorschlag im Bericht): Vorgangszuordnung und Kettler mit Satz; Mail-Schalter an.
+  fs.writeFileSync(einstellungenPfad(dir), JSON.stringify({ ...EINST, kettler: { absender: 'kettler@example.test', sollJeLfm: SOLL }, mailAnVerkauf: true, verkaufAn: 'verkauf@example.test' }));
+  fs.mkdirSync(path.join(dir, 'nachfassen'));
+  fs.writeFileSync(path.join(dir, 'nachfassen', 'postfach.json'), JSON.stringify({ host: 'smtp.example.test', port: 465, benutzer: 'x', passwort: 'test', absender: 'laden@example.test' }), { mode: 0o600 });
+  const neu = await rechnungenPruefen({ privatDir: dir, monat: '2026-11', schreiben: true, jetzt, analyse, texte, senden });
+  assert.deepEqual([neu.geprueft, neu.passt, neu.abweichung, neu.gutschriften], [2, 1, 1, 1]);
+  assert.deepEqual([...new Set(geholt)].sort(), ['a1', 'a2'], 'nur die ABs der Vorgaenge auf der Rechnung');
+  const e = Object.values(leseErgebnisse(ergebnissePfad(dir)).rechnungen);
+  const r = e.find(x => x.anbieterSchluessel === 'rechnung-a.example');
+  assert.deepEqual([r.ergebnis, r.vorgaenge, r.gutschriften.map(g => g.nummer)], ['passt', ['101', '102'], ['900555']]);
+  const k = e.find(x => x.anbieterSchluessel === 'kettler@example.test');
+  assert.deepEqual([k.ergebnis, k.quelle, k.abweichungen[0].differenz], ['abweichung', 'satz', 60]);
+  assert.equal(gesendet.length, 0, 'Satzabweichung geht nicht per Mail');
+
+  // Gutschrift haengt nur einmal.
+  await rechnungenPruefen({ privatDir: dir, monat: '2026-11', schreiben: true, jetzt, analyse, texte, senden });
+  const r2 = Object.values(leseErgebnisse(ergebnissePfad(dir)).rechnungen).find(x => x.anbieterSchluessel === 'rechnung-a.example');
+  assert.equal(r2.gutschriften.length, 1);
+});
+
+test('rechnungenPruefen: derselbe Vorgang auf zwei Rechnungen - die spaetere meldet es, unabhaengig von der Reihenfolge im Archiv; Gutschrift ueberlebt die erneute Pruefung', async () => {
+  const jetzt = new Date('2026-11-20T08:00:00Z');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rp-doppelt-'));
+  const ordner = path.join(dir, 'belege-archiv', '2026', '11');
+  fs.mkdirSync(ordner, { recursive: true });
+  for (const n of ['r1', 'r2']) fs.writeFileSync(path.join(ordner, `${n}.pdf`), n);
+  const beleg = (n, sha, tag, nummer) => ({ datei: `${n}.pdf`, sha256: sha.repeat(64), rolle: 'rechnung', art: 'rechnung', format: 'pdf', anbieter: 'Lieferant A', anbieterSchluessel: 'rechnung-a.example', datum: `2026-11-${tag}T08:00:00Z`, rechnungsnummer: nummer, brutto: null, mailId: n });
+  fs.writeFileSync(path.join(ordner, 'manifest.json'), JSON.stringify({ belege: [beleg('r2', 'b', 12, '900222'), beleg('r1', 'a', 10, '900111')] }));
+  fs.mkdirSync(path.join(dir, 'lieferbelege'));
+  fs.writeFileSync(path.join(dir, 'lieferbelege', 'belege.json'), JSON.stringify({ version: 1, belege: {
+    a1: { id: 'a1', art: 'ab', domain: 'lieferant-a.example', von: 'ab@lieferant-a.example', datum: '2026-11-01T08:00:00Z', betreff: 'KD777/0101', refs: { belegnummer: 'KD777/0101' }, anhaenge: ['KD777_0101.pdf'] },
+  }, absender: {}, geprueft: {}, laeufe: [] }));
+  fs.mkdirSync(path.dirname(einstellungenPfad(dir)), { recursive: true });
+  fs.writeFileSync(einstellungenPfad(dir), JSON.stringify(EINST));
+  const halb = ['00500', 4, 'm2', 12, 'Testvelours Sand 400 cm'];
+  const analyse = () => ({ text: bauRechnung([['0101', [halb, MINDER()]]]) });
+  const lauf = texte => rechnungenPruefen({ privatDir: dir, monat: '2026-11', schreiben: true, jetzt, analyse, texte, senden: async () => assert.fail('keine Mail') });
+  const ergebnisse = () => Object.fromEntries(Object.values(leseErgebnisse(ergebnissePfad(dir)).rechnungen).map(e => [e.nummer, e]));
+
+  // Erster Lauf: die AB ist nicht lesbar. Schon jetzt steht an der zweiten Rechnung, dass der Vorgang berechnet war.
+  await lauf(async () => ({ a1: [LIEFERSCHEIN_101] }));
+  assert.match(ergebnisse()['900111'].grund, /AB nicht sicher lesbar/);
+  assert.match(ergebnisse()['900222'].grund, /schon auf Rechnung 900111 berechnet/);
+  const d = leseErgebnisse(ergebnissePfad(dir));
+  d.rechnungen['a'.repeat(64)].gutschriften = [{ schluessel: 'g1', nummer: '900555' }];
+  fs.writeFileSync(ergebnissePfad(dir), JSON.stringify({ version: 1, ...d }));
+
+  // Zweiter Lauf mit lesbarer AB: die erste passt, die zweite weicht um den zweiten Zuschlag ab.
+  await lauf(async () => ({ a1: bauAb('0101', [WARE, MINDER()]).texte }));
+  const e = ergebnisse();
+  assert.deepEqual([e['900111'].ergebnis, e['900222'].ergebnis], ['passt', 'abweichung']);
+  assert.deepEqual(e['900222'].abweichungen.map(a => [a.art, a.frueher, a.differenz]), [['doppelt', ['900111'], 11]]);
+  assert.deepEqual(e['900111'].gutschriften.map(g => g.nummer), ['900555']);
+});
