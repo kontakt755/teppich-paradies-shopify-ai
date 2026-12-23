@@ -104,14 +104,19 @@
   endif
 
   # "reste" und "sonderposten" liefen ins Leere (Kundenreise 2026-12-23, B4).
-  # "rest" allein bleibt Shopifys Suche ueberlassen (restaurant, Restfeuchte).
-  assign tp_st_woerter = 'teppichrest,teppich rest,teppichboden rest,bodenrest,restrolle,reststuck,restposten,reste,sonderposten' | split: ','
+  # "rest" allein bleibt Shopifys Suche ueberlassen (restaurant, Restfeuchte),
+  # "reste" zaehlt nur als eigenes Wort ("Klebereste entfernen" ist keine Restware).
+  assign tp_st_woerter = 'teppichrest,teppich rest,teppichboden rest,bodenrest,restrolle,reststuck,restposten,sonderposten' | split: ','
   for tp_st_wort in tp_st_woerter
     if tp_st_text contains tp_st_wort
       assign tp_st_kategorien = 'restposten,reste-sonderposten'
       break
     endif
   endfor
+  assign tp_st_einzeln = tp_st_text | split: ' '
+  if tp_st_einzeln contains 'reste'
+    assign tp_st_kategorien = 'restposten,reste-sonderposten'
+  endif
 
   # Gewerbe (Kundenreise 2026-12-23, B5): "buro teppichboden" brachte Wohnware,
   # "objektteppich" und "gewerbe" gar nichts. Ziel ist Teppichboden fuer Buero &

@@ -84,6 +84,7 @@ test('reste und sonderposten fuehren zu den Restposten (Kundenreise 23.12., B4)'
   for (const b of ['reste', 'Reste', 'teppich reste', 'Sonderposten', 'sonderposten teppichboden']) {
     assert.equal(await thema(b), 'restposten,reste-sonderposten,|rest-a,', b);
   }
+  for (const b of ['Klebereste entfernen', 'kleberreste', 'Farbreste']) assert.equal(await thema(b), '', b);
 });
 
 test('Buero, Objekt, Gewerbe fuehren zu Teppichboden Buero & Gewerbe, andere Boeden nicht (B5)', async () => {
