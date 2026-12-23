@@ -234,6 +234,24 @@ export function wartetText(v, { inhaber = false } = {}) {
   return `Kunde hat am ${tag} geschrieben – seitdem kam aus verkauf@ keine Antwort. Bitte erst prüfen, ob schon jemand geantwortet hat.${hinweis}`;
 }
 
+/**
+ * Satz fuer "faellig" und "entscheiden": haben wir nach dem Angebot noch einmal geschrieben, steht der Tag da - sonst
+ * liest sich ein letzte Woche angeschriebener Kunde wie "nie gemeldet". `wirAm` ist fuer den Laden schon gefiltert.
+ */
+export function letzterKontaktText(v) {
+  if (!v.wirAm || !(ms(v.wirAm) >= ms(`${v.datum}T00:00:00`) + TAG_MS)) return null;
+  const tag = new Date(v.wirAm).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit' });
+  if ((ms(v.kundeAm) ?? 0) > ms(v.wirAm)) return `Zuletzt von uns geschrieben am ${tag}, danach hat der Kunde geschrieben.`;
+  return `Zuletzt von uns geschrieben am ${tag}, seitdem keine Rückmeldung.`;
+}
+
+/** Hinweis ueber der Liste: ohne E-Mail aus Lexware erkennt der Abgleich Antworten oft nicht. */
+export function ohneAdresseText(abgleich) {
+  const n = Number(abgleich?.ohneAdresse) || 0;
+  if (!abgleich?.stand || !n) return null;
+  return `Bei ${n === 1 ? 'einem Kunden' : `${n} Kunden`} fehlt die E-Mail-Adresse aus Lexware. Antworten an sie erkennt die Liste oft nicht – nach jedem Kontakt bitte „Gesprochen“ antippen.`;
+}
+
 /** Ein Vorgang = ein Lexware-Kontakt; ohne Kontakt-ID zaehlt der Name. */
 export const vorgangSchluessel = z => (z.kontaktId ? `k:${z.kontaktId}` : `n:${String(z.kunde || z.id).trim().toLowerCase()}`);
 
@@ -286,6 +304,7 @@ export function nachfassVorgaenge(zeilen = [], jetzt = new Date()) {
       notiz: vermerk?.notiz || null, wiedervorlage: vermerk?.wiedervorlage || null, zustaendig: vermerk?.zustaendig || null,
       absagegrund: status === 'abgesagt' ? (vermerk?.absagegrund || null) : null,
       // Nur "dass und wann"; die Quelle nennt der Server nur fuer verkauf@ (und dem Inhaber).
+      wirAm: spaetestes(liste.map(z => z.wirAm)),
       kundeAm: kunde?.kundeAm || null, kundeQuelle: kunde?.kundeQuelle || null, wartetAufUns,
       // Waere ausgeblendet (Termin, Variante, Rechnung), aber der Kunde schrieb danach: Grund als Hinweis.
       hinweis: liste.map(z => z.erledigtHinweis).find(Boolean) || null,
