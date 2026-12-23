@@ -45,7 +45,8 @@ zeigt. Die inhaltliche Pruefung passiert am Ziel-Artikel, nicht am Eintrag.
 ## 3. Die entscheidende Regel und warum sie zweimal steht
 
 **Ein Problem erscheint nur, wenn `artikel` auf einen echten Ratgeber-Artikel
-zeigt, der selbst `freigegeben` oder `veroeffentlicht` ist.** Ohne Ziel bleibt
+zeigt, der selbst `freigegeben`, `veroeffentlicht` oder `ueberarbeiten` ist**
+(`ueberarbeiten` = steht im Shop, neue Fassung wartet auf Freigabe). Ohne Ziel bleibt
 der Eintrag unsichtbar und steht im Backlog (`status: idee`, `artikel: ""`).
 
 Begruendung: Ein Problem-Finder, der ein Symptom zeigt, aber keine Antwort

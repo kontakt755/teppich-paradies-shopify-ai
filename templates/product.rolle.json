@@ -22,7 +22,7 @@
             "large_first_image": false,
             "icons_style": "arrow",
             "slideshow_controls_style": "thumbnails",
-            "slideshow_mobile_controls_style": "thumbnails",
+            "slideshow_mobile_controls_style": "counter",
             "thumbnail_position": "bottom",
             "thumbnail_width": 64,
             "thumbnail_radius": 6,
@@ -164,12 +164,17 @@
                   "settings": {
                     "ziel": "#bewertungen"
                   }
+                },
+                "tp_farben_link": {
+                  "type": "tp-farben-link",
+                  "settings": {}
                 }
               },
               "block_order": [
                 "text_xrnftG",
                 "tp_produkt_sterne",
-                "price_custom_Cp66p6"
+                "price_custom_Cp66p6",
+                "tp_farben_link"
               ]
             },
             "tp_aktion_hinweis": {
@@ -243,7 +248,7 @@
                   "name": "TP Schritt-Überschrift",
                   "settings": {
                     "number": 1,
-                    "label": "Farbe wählen",
+                    "label": "Wählen Sie Ihre Farbe",
                     "nur_mit_farboption": true
                   },
                   "blocks": {}

@@ -52,7 +52,7 @@ tpSaison('weihnachten', function () {
     },
     vorn: function (g, e) {
       var z = e.z, x, i, P = e.plaetze(70), f = e.welle(e.H - 6.5, 2.2, 130, 0), v = e.welle(e.H - 3, 1.6, 95, 2), t, mitte = [];
-      var W1 = { wand: '#6b3a2e', wand2: '#4a231d', dach: '#f3dfd6', licht: '#ffcf73', dunkel: 1 }, max = e.H - e.ty1 - 5;
+      var W1 = { wand: '#6b3a2e', wand2: '#4a231d', dach: '#f3dfd6', licht: '#ffcf73', dunkel: 1 }, max = Math.max(0, e.H - e.ty1 - 5); /* nie negativ: sonst laeuft die Dorf-Schleife rueckwaerts und endet nicht */
       function dorf(x0, x1, hoch, o) {
         for (x = x0; x < x1;) {
           var h = z(.62, 1) * hoch, w = h * z(1, 1.7), gb = z() < .5; if (gb) w = h * z(.8, 1.05);

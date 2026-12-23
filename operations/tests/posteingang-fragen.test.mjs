@@ -158,7 +158,7 @@ test('Skript liste: sendet im Buendel, haelt Nummern sonst fest', async () => {
   assert.equal(await main(['falsch'], deps), 2);
 });
 
-test('Vorpruefung: offene Antwort startet, neue Mail ausserhalb des Buendels wartet', async () => {
+test('Vorpruefung: offene Antwort startet, neue Mail kurz nach dem letzten Lauf wartet', async () => {
   const { main: vorpruefung } = await import('../scripts/gmail-aufraeumen-vorpruefung.mjs');
   const privat = temp();
   const env = { TP_PRIVAT_DIR: privat };
@@ -167,10 +167,10 @@ test('Vorpruefung: offene Antwort startet, neue Mail ausserhalb des Buendels war
   await lauf(['a'], new Date(Date.UTC(2026, 11, 4, 7, 1)));
   await vorpruefung(['--erledigt'], { env, jetzt: new Date(Date.UTC(2026, 11, 4, 7, 20)), aus: () => {} });
   schreib(listePfad(privat), { ...liste, gesendet: new Date(Date.UTC(2026, 11, 4, 7, 5)).toISOString() });
-  await lauf(['a', 'b'], new Date(Date.UTC(2026, 11, 4, 9, 0)));
-  assert.match(aus.at(-1), /^NICHTS:.*nächsten Bündel/);
+  await lauf(['a', 'b'], new Date(Date.UTC(2026, 11, 4, 8, 18)));
+  assert.match(aus.at(-1), /^NICHTS:.*gerade erst sortiert/);
   merkeAntworten(privat, [{ nr: 1, thread: 'thread1', aktion: 'ja' }]);
-  await lauf(['a', 'b'], new Date(Date.UTC(2026, 11, 4, 9, 30)));
+  await lauf(['a', 'b'], new Date(Date.UTC(2026, 11, 4, 8, 30)));
   assert.match(aus.at(-1), /^START:.*Antwort/);
 });
 

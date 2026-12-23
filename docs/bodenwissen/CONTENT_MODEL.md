@@ -90,7 +90,7 @@ unveraendert gegenueber 2026-09-21. `veroeffentlicht` oeffnet ihn ebenfalls
 | `fachpruefung` | Beim Verlegeteam |
 | `freigegeben` | Darf angelegt werden |
 | `veroeffentlicht` | Steht sichtbar im Shop |
-| `ueberarbeiten` | Pruefdatum erreicht oder Befund aus den Daten |
+| `ueberarbeiten` | Steht im Shop, neue Fassung in Arbeit oder wartet auf Freigabe (Pruefdatum erreicht, Befund aus den Daten) |
 | `zusammenlegen` | Geht in einen anderen Artikel auf |
 | `weiterleiten` | Zusammengelegt, Weiterleitung gesetzt |
 | `archiv` | Nicht mehr im Portal |

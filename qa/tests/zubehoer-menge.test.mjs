@@ -131,6 +131,22 @@ test('E: Variante ohne belegte Einheit zeigt nichts und laesst die Menge stehen'
   assert.equal(teile['[data-result]'].textContent, '');
 });
 
+test('E2: ungueltige Eingabe nimmt nur die selbst eingetragene Menge zurueck', () => {
+  for (const wert of ['0', '-5', 'abc', '']) {
+    const { teile, menge, eingeben } = seite({ m: 'stange', w: 0, a: 2.5, n: 'stange' });
+    eingeben('10');
+    assert.equal(menge.value, '4');
+    eingeben(wert);
+    assert.equal(menge.value, '1', `Eingabe "${wert}"`);
+    assert.equal(teile['[data-result]'].textContent, wert ? 'Bitte eine Zahl größer als 0 eingeben.' : '');
+  }
+  const { menge, eingeben } = seite({ m: 'stange', w: 0, a: 2.5, n: 'stange' });
+  eingeben('10');
+  menge.value = '7';
+  eingeben('');
+  assert.equal(menge.value, '7');
+});
+
 test('F: Block liest genau die vorbereiteten Metafelder am richtigen Traeger', () => {
   const { definitionen } = readJson('metafeld-definitionen.json');
   assert.ok(definitionen.length > 0);

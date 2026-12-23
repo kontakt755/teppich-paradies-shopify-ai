@@ -147,7 +147,7 @@ export function leseVorschlagsDatei(privat) {
   return d;
 }
 
-const leseJournal = privat => lesen(bestellPfade(privat).journal, { version: 1, sendungen: [], verarbeitet: {}, ruht: {} }, v =>
+export const leseJournal = privat => lesen(bestellPfade(privat).journal, { version: 1, sendungen: [], verarbeitet: {}, ruht: {} }, v =>
   Array.isArray(v.sendungen) && istObjekt(v.verarbeitet) && istObjekt(v.ruht)
   && v.sendungen.every(s => s && typeof s.id === 'string' && Array.isArray(s.positionen) && ['sendet', 'gesendet', 'vermerkt', 'unklar'].includes(s.status)));
 const leseEntscheidungen = privat => lesen(bestellPfade(privat).entscheidungen, { version: 1, entscheidungen: [] }, v =>

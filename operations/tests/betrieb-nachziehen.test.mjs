@@ -59,9 +59,9 @@ test('Codex: offener Lauf blockiert, fertiger, fremder oder seit 30 Minuten stil
 test('Neustart nur fuer betroffene Dienste, Theme- und Regeldateien starten nichts', () => {
   assert.deepEqual(neustartNoetig(['sections/main.liquid', 'AGENTS.md', '.claude/skills/x/SKILL.md', 'docs/lessons/a.md']), []);
   assert.deepEqual(neustartNoetig(['docs/ai-dashboard/app.js']), ['dashboard']);
-  assert.deepEqual(neustartNoetig(['operations/lib/sync.mjs']), ['dashboard', 'sync', 'telegram']);
+  assert.deepEqual(neustartNoetig(['operations/lib/sync.mjs']), ['dashboard', 'sync', 'telegram', 'dolmetscher']);
   assert.deepEqual(neustartNoetig(['social/scripts/server.mjs']), ['dashboard', 'social']);
-  assert.deepEqual(neustartNoetig(['package-lock.json']), ['dashboard', 'sync', 'social', 'telegram']);
+  assert.deepEqual(neustartNoetig(['package-lock.json']), ['dashboard', 'sync', 'social', 'telegram', 'dolmetscher']);
   assert.deepEqual(probeTests(['docs/ai-dashboard/app.js']), ['dashboard:test']);
   assert.deepEqual(probeTests(['operations/lib/a.mjs', 'social/b.mjs']), ['dashboard:test', 'operations:test', 'social:test']);
   assert.deepEqual(prZeilen('Merge pull request #1707 from x/y\tPackstation: Wareneingang\nzweite Zeile\nMerge branch main\t'), ['#1707 Packstation: Wareneingang']);
@@ -113,8 +113,9 @@ function aufbau() {
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
   execFileSync('git', ['clone', '-q', origin, dev], { stdio: 'ignore' });
   const zaehler = path.join(root, 'probe-laeufe.txt');
-  // Die Probe-"Tests" schlagen fehl, sobald die Datei ROT im Stand liegt, und zaehlen ihre Laeufe.
-  const testSkript = "node -e \"require('fs').appendFileSync(process.env.TP_PROBE_ZAEHLER,'x');process.exit(require('fs').existsSync('ROT')?1:0)\"";
+  // Die Probe-"Tests" schlagen fehl, sobald die Datei ROT im Stand liegt, brauchen mit der Datei
+  // LANGSAM drei Sekunden und zaehlen ihre Laeufe.
+  const testSkript = "node -e \"require('fs').appendFileSync(process.env.TP_PROBE_ZAEHLER,'x');setTimeout(()=>process.exit(require('fs').existsSync('ROT')?1:0),require('fs').existsSync('LANGSAM')?3000:0)\"";
   fs.writeFileSync(path.join(dev, 'package.json'), JSON.stringify({ name: 'probe', private: true, scripts: { 'dashboard:test': testSkript, 'operations:test': testSkript } }, null, 2));
   fs.mkdirSync(path.join(dev, 'docs', 'ai-dashboard'), { recursive: true });
   fs.writeFileSync(path.join(dev, 'docs', 'ai-dashboard', 'app.js'), 'eins\n');
@@ -192,6 +193,47 @@ test('Ablauf: nichts Neues bleibt still, Neuerung wird getestet, vorgespult und 
   u.aufMain('sections/x.liquid', 'theme\n');
   assert.equal((await lauf(u, s)).nachgezogen, true);
   assert.equal(s.neustarts.length, 1);
+});
+
+test('Ablauf: Probe am Zeitlimit (ausgelasteter Rechner) ist kein roter Test - wartet, sperrt den Stand nicht, naechster Lauf prueft neu', async () => {
+  const u = aufbau();
+  const s = steuerung();
+  const vorher = u.kopf();
+  u.aufMain('LANGSAM', 'x');
+  const r = await lauf(u, s, { probeZeitlimitMs: 200 });
+  assert.equal(r.stand, 'wartet');
+  assert.match(r.grund, /dashboard:test.*Zeitlimit/);
+  assert.equal(u.kopf(), vorher, 'ohne gruene Probe wird nichts uebernommen');
+  assert.equal(s.neustarts.length, 0);
+  const z = JSON.parse(fs.readFileSync(path.join(u.privat, 'betrieb-nachziehen.json'), 'utf8'));
+  assert.equal(z.gesperrt ?? null, null, 'ein Zeitlimit sperrt den main-Stand nicht');
+  assert.equal(z.getestet ?? null, null);
+  // Derselbe main-Stand, Rechner wieder ruhig: die Probe laeuft noch einmal ganz und wird uebernommen.
+  const danach = await lauf(u, s);
+  assert.equal(danach.nachgezogen, true);
+  assert.notEqual(u.kopf(), vorher);
+});
+
+test('Ablauf: Zeitlimit mit Exit-Code 0 (Prozess faengt TERM ab) gilt nie als gruen - wartet, nichts uebernommen', async () => {
+  const u = aufbau();
+  const s = steuerung();
+  const vorher = u.kopf();
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  // Ein npm, das auf TERM mit Exit 0 endet: spawnSync meldet dann ETIMEDOUT und zugleich Status 0.
+  const falsch = tmp('npm-term0');
+  fs.writeFileSync(path.join(falsch, 'npm'), "#!/bin/sh\ntrap 'exit 0' TERM\nwhile :; do sleep 0.1; done\n", { mode: 0o755 });
+  const pfad = process.env.PATH;
+  process.env.PATH = `${falsch}${path.delimiter}${pfad}`;
+  let r;
+  try { r = await lauf(u, s, { probeZeitlimitMs: 1500 }); }
+  finally { process.env.PATH = pfad; }
+  assert.equal(r.stand, 'wartet');
+  assert.match(r.grund, /dashboard:test.*Zeitlimit/);
+  assert.equal(u.kopf(), vorher, 'abgebrochene Probe wird nie uebernommen');
+  assert.equal(s.neustarts.length, 0);
+  const z = JSON.parse(fs.readFileSync(path.join(u.privat, 'betrieb-nachziehen.json'), 'utf8'));
+  assert.equal(z.getestet ?? null, null, 'kein gruener Teststand gemerkt');
+  assert.equal(z.gesperrt ?? null, null);
 });
 
 test('Ablauf: rote Probe und Konflikt lassen den Dienst unberuehrt und werden fuer diesen main-Stand nicht wiederholt', async () => {
@@ -441,7 +483,7 @@ test('Ablauf: neue Bibliotheken kommen getestet aus der Probe, nie per npm ci im
   const s = steuerung();
   assert.equal((await lauf(u, s)).nachgezogen, true);
   assert.equal(imBetrieb(), '1.0.0');
-  assert.deepEqual(s.neustarts, ['net.teppich-paradies.dashboard', 'net.teppich-paradies.sync', 'net.teppich-paradies.social', 'net.teppich-paradies.auszug-telegram']);
+  assert.deepEqual(s.neustarts, ['net.teppich-paradies.dashboard', 'net.teppich-paradies.sync', 'net.teppich-paradies.social', 'net.teppich-paradies.auszug-telegram', 'net.teppich-paradies.whatsapp-dolmetscher']);
 
   // Ohne Ruhe wird gewartet; die aufgehobenen Bibliotheken bleiben nicht liegen und werden neu geprueft.
   version('2.0.0');
@@ -459,7 +501,7 @@ test('Ablauf: neue Bibliotheken kommen getestet aus der Probe, nie per npm ci im
   // Rueckweg: alte Bibliotheken zurueck, ohne npm und ohne Netz.
   const zwei = herkunft();
   version('3.0.0');
-  const r = await lauf(u, steuerung({ gesund: [false, true, true, true] }));
+  const r = await lauf(u, steuerung({ gesund: [false, true, true, true, true] }));
   assert.equal(r.stand, 'haengt');
   assert.match(r.grund, /der bisherige Stand läuft wieder/);
   assert.equal(imBetrieb(), '2.0.0');

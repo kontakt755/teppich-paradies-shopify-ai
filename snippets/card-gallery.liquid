@@ -325,6 +325,12 @@
         endfor
       endcapture
 
+      # TP: Pfeile nur, wo es etwas zu blaettern gibt. Bei einem Bild sind sie
+      # per CSS ausgeblendet, kosteten auf der Kategorie aber 36 KB HTML.
+      if rendered_slide_count < 2
+        assign show_arrows = false
+      endif
+
       assign slideshow_attributes = 'data-generic-media-size="[generic_media_size]"' | replace: '[generic_media_size]', generic_media_size
       if settings.product_card_carousel == false
         assign slideshow_attributes = slideshow_attributes | append: ' disabled="true"'

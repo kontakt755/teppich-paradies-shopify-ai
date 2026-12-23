@@ -88,6 +88,25 @@ test('Prüfer unterscheidet Modulwiederholung und echte Mehrfachausführung', ()
   assert.deepEqual(duplicateExecutableScripts([{ src, type: 'application/json' }, { src, type: 'application/json' }], 'https://shop.example'), []);
 });
 
+test('Prüfer zählt nur echte <script src>: Nachlader ohne src zählt nicht, nachgeladenes Duplikat schon', () => {
+  // seo:check 2026-12-22: Preisklassen laedt tp-unterkategorien-leiste.js nur nach, wenn die Seite es nicht schon einbindet (PR 3379).
+  const base = 'https://www.shop.example/collections/x';
+  const src = 'https://www.shop.example/cdn/shop/t/1/assets/tp-unterkategorien-leiste.js?v=1';
+  const nachlader = { src: '', type: '' };
+  assert.deepEqual(duplicateExecutableScripts([{ src, type: '' }, nachlader], base), []);
+  assert.deepEqual(duplicateExecutableScripts([{ src, type: '' }, nachlader, { src, type: '' }], base), [src]);
+  const loader = read('sections/tp-preisklassen.liquid');
+  assert.doesNotMatch(loader, /<script src="\{\{ 'tp-unterkategorien-leiste\.js'/);
+  assert.match(loader, /if \(document\.querySelector\('script\[src\*="\/tp-unterkategorien-leiste\.js"\]'\)\) return;/);
+});
+
+test('Kategorietext: "Mehr"-Schalter hat am Handy mindestens 44 x 44 px Trefferfläche', () => {
+  const css = read('blocks/tp-kategorie-text.liquid');
+  const regel = css.match(/\.tp-kategorie-text-kompakt__mehr \{([^}]*)\}/g).find(r => r.includes('inline-flex'));
+  assert.match(regel, /min-height: 44px;/);
+  assert.match(regel, /min-width: 44px;/);
+});
+
 // Mock-DOM: Der Browser liefert die Trefferflaeche; das Skript rechnet nichts mehr aus CSS nach.
 // `areas` = zusaetzliche Rechtecke, die der Browser dem Ziel zuordnet (z. B. eine ::after-Flaeche).
 function element({ width = 16, height = 16, left = 100, top = 100, label, areas = [], clip, checkbox = false } = {}) {

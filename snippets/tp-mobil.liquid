@@ -205,13 +205,73 @@
   {% endif %}
 
   /* cookie-hinweis-anfang */
-  /* Banner oben statt unten (Issue 2996, 14.12.2026): unten verdeckte es
-     "Zur Kasse" im Warenkorb und im ausklappbaren Warenkorb ganz, solange
-     nicht entschieden war. Shopify bietet keine Position oben, daher hier.
-     Gilt fuer den Desktop; am Handy gilt der Block darunter. */
+  /* Alle Breiten (Benutzer 22.12.2026: "der darf nichts verdecken"): schmale
+     Leiste ganz unten. Oben lag der Hinweis am Desktop ueber Logo, Suche und
+     Menue. Unten feste Leisten stehen darueber frei, eine offene Schublade
+     blendet ihn aus (scroll-lock), und der Seitenfuss bekommt Platz, damit auch
+     die letzte Zeile frei zu lesen ist (kein Layoutsprung: Platz am Seitenende). */
   #shopify-pc__banner.shopify-pc__banner__dialog {
-    top: 0;
-    bottom: auto;
+    position: fixed !important;
+    inset: auto 0 0 0 !important;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -4px 14px rgb(0 0 0 / 0.16);
+  }
+
+  body:has(> #shopify-pc__banner[style*='block']) > footer {
+    padding-block-end: 130px;
+  }
+
+  @media screen and (min-width: 750px) {
+    #shopify-pc__banner.shopify-pc__banner__dialog {
+      padding-inline: max(24px, calc((100% - 1192px) / 2));
+    }
+
+    /* Kaufleiste der Produktseite (77 px), sobald sie eingeblendet ist */
+    body:has(.sticky-add-to-cart__bar[data-stuck='true']) #shopify-pc__banner.shopify-pc__banner__dialog {
+      bottom: 77px !important;
+    }
+
+    #shopify-pc__banner .shopify-pc__banner__wrapper {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    #shopify-pc__banner .shopify-pc__banner__body {
+      flex: 1 1 0;
+      min-width: 0;
+      max-width: none;
+      margin: 0;
+      font-size: var(--tp-fs-xs);
+      line-height: 1.4;
+    }
+
+    #shopify-pc__banner :is(h2, .shopify-pc__banner__body p) {
+      display: inline;
+      margin: 0 4px 0 0;
+      font-size: var(--tp-fs-xs);
+      line-height: 1.4;
+    }
+
+    #shopify-pc__banner .shopify-pc__banner__btns {
+      display: flex;
+      flex: none;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+    }
+
+    #shopify-pc__banner button {
+      width: auto;
+      min-width: 112px;
+      min-height: 44px;
+      margin: 0;
+      padding: 6px 12px;
+      font-size: var(--tp-fs-xs);
+    }
   }
 
   /* Shopify-Cookie-Hinweis (#shopify-pc__banner, kommt per Skript von Shopify)
@@ -240,21 +300,17 @@
      und Funktion setzt Shopify. Tippziele mindestens 44 px. Der Text bleibt
      12 px (tp-nav.css), damit der Absatz nicht zum LCP-Element wird.
      Die Regeln beginnen mit der ID, damit sie die Shopify-Stile schlagen, egal
-     wann diese eingefuegt werden. Desktop bleibt unberuehrt. */
-  @media screen and (max-width: 480px) {
-    #shopify-pc__banner.shopify-pc__banner__dialog {
-      position: fixed !important;
-      inset: auto 0 0 0 !important;
-      box-sizing: border-box;
-      width: 100%;
-      padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
-      box-shadow: 0 -6px 18px rgb(0 0 0 / 0.22);
-    }
-
+     wann diese eingefuegt werden.
+     Die Leisten-Regeln haengen an body:has(...), nie an html:has(...): am
+     html-Element zaehlt auch der <head> mit, in den Shopify und die Messskripte
+     laufend Elemente einfuegen - jede Einfuegung liess den Stil der ganzen Seite
+     neu berechnen (gemessen 22.12.2026, Handy: rund 900 ms statt 24 ms in den
+     6 Sekunden nach dem Laden). Der Hinweis liegt im body, die Wirkung ist gleich. */
+  @media screen and (max-width: 749px) {
     /* Warenkorbseite: ueber der festen "Zur Kasse"-Leiste. Ihre Hoehe misst
        blocks/_cart-summary.liquid (105 px bei 390 px, 124 px bei 320 px);
        105 px gilt nur, solange das Skript noch nicht gemessen hat. */
-    html:has(.tp-cart-kasse) #shopify-pc__banner.shopify-pc__banner__dialog {
+    body:has(.tp-cart-kasse) #shopify-pc__banner.shopify-pc__banner__dialog {
       bottom: calc(var(--tp-cart-kasse-hoehe, 105px) + 3px) !important;
     }
 
@@ -263,19 +319,19 @@
        Startseite, Kategorien, Ratgeber und Serviceseiten und lag sonst ganz
        unter dem Banner. Auf Produkt-, Warenkorb- und Suchseite gibt es sie nicht,
        die drei Leisten stehen also nie gleichzeitig. */
-    html:has(.tp-sticky--show) #shopify-pc__banner.shopify-pc__banner__dialog {
+    body:has(.tp-sticky--show) #shopify-pc__banner.shopify-pc__banner__dialog {
       bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
     }
 
     /* Musterseite: ueber dem klebenden Knopf "Auswahl in den Warenkorb"
        (assets/tp-sample-checkout.css: 8 px Abstand, 44 px Knopf, 8 px Rand).
        Die Kontaktleiste ist auf dieser Seite aus. */
-    html:has(.tp-sample__submit:not([hidden])) #shopify-pc__banner.shopify-pc__banner__dialog {
+    body:has(.tp-sample__submit:not([hidden])) #shopify-pc__banner.shopify-pc__banner__dialog {
       bottom: calc(63px + env(safe-area-inset-bottom, 0px)) !important;
     }
 
     /* Produktseite: ueber der Kaufleiste (71 px), sobald sie eingeblendet ist */
-    html:has(.sticky-add-to-cart__bar[data-stuck='true']) #shopify-pc__banner.shopify-pc__banner__dialog {
+    body:has(.sticky-add-to-cart__bar[data-stuck='true']) #shopify-pc__banner.shopify-pc__banner__dialog {
       bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
     }
 
@@ -284,16 +340,20 @@
     }
 
     #shopify-pc__banner .shopify-pc__banner__body {
-      margin: 0 0 8px;
+      margin: 0 0 4px;
       font-size: var(--tp-fs-xs);
-      line-height: 1.35;
+      line-height: 1.3;
     }
 
+    /* Nur fuer Vorleseprogramme: der Satz darunter nennt die Cookies schon, so
+       bleibt die Leiste eine Zeile niedriger und die Miniaturen sind frei. */
     #shopify-pc__banner h2 {
-      display: inline;
-      margin: 0 4px 0 0;
-      font-size: var(--tp-fs-xs);
-      line-height: 1.35;
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
     }
 
     #shopify-pc__banner .shopify-pc__banner__body p {

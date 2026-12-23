@@ -54,7 +54,11 @@
   .tp-sticky .tp-s-btn svg { width: 18px; height: 18px; }
   .tp-sticky .tp-s-btn svg { flex: none; }
   @media (max-width: 359px) { .tp-sticky .tp-s-btn svg { display: none; } .tp-sticky .tp-s-btn { justify-content: center; } }
-  @media (max-width: 767px) { .tp-sticky { display: grid; } body { padding-bottom: 56px; } html:has(.tp-sticky--show) { scroll-padding-bottom: 64px; } }
+  /* Kein html:has(.tp-sticky--show) fuer den Scroll-Rand: Regeln mit :has am
+     html-Element lassen bei jeder Einfuegung im <head> den Stil neu berechnen
+     (qa/tests/cookie-banner-handy.test.mjs). Den unteren Rand haelt
+     "html { scroll-padding-bottom: 96px; }" in snippets/tp-gestaltung.liquid frei. */
+  @media (max-width: 767px) { .tp-sticky { display: grid; } body { padding-bottom: 56px; } }
   @media (prefers-reduced-motion: reduce) { .tp-sticky { transition: none; } }
 
   /* Solange Menue, Warenkorb oder ein anderes Fenster offen ist (scroll-lock am

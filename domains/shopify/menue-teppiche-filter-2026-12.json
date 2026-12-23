@@ -1,0 +1,331 @@
+{
+  "_zweck": "Filterspalten Farbe, Raum, Flor & Material unter Teppiche (Benutzer 2026-12-22, Ja im Chat). Alle Filter zeigen auf Teppich nach Mass, Treffer am 2026-12-22 gezaehlt. Anwenden mit scripts/menue-umbau.mjs, erst nachdem snippets/tp-menu-listen live ist.",
+  "menu": "gid://shopify/Menu/268032508238",
+  "oben": [
+    {
+      "id": "gid://shopify/MenuItem/730052297038",
+      "_titel": "Teppichboden"
+    },
+    {
+      "id": "gid://shopify/MenuItem/871684145486",
+      "_titel": "Teppiche",
+      "kinder": [
+        {
+          "id": "gid://shopify/MenuItem/871684211022",
+          "_titel": "Teppich nach Maß",
+          "kinder": [
+            {
+              "id": "gid://shopify/MenuItem/887163814222",
+              "_titel": "Vorwerk"
+            },
+            {
+              "id": "gid://shopify/MenuItem/892446179662",
+              "_titel": "JAB Anstoetz"
+            },
+            {
+              "id": "gid://shopify/MenuItem/936826143054",
+              "_titel": "Hochflor"
+            },
+            {
+              "id": "gid://shopify/MenuItem/887143301454",
+              "_titel": "Designteppiche"
+            },
+            {
+              "id": "gid://shopify/MenuItem/893084860750",
+              "_titel": "Sisal & Kokos"
+            },
+            {
+              "neu": {
+                "title": "Sonderposten",
+                "type": "HTTP",
+                "url": "/collections/teppich-nach-mass#sonderposten"
+              },
+              "_treffer": 18
+            }
+          ]
+        },
+        {
+          "neu": {
+            "title": "Farbe",
+            "type": "HTTP",
+            "url": "#"
+          },
+          "kinder": [
+            {
+              "neu": {
+                "title": "Grau",
+                "type": "HTTP",
+                "url": "/collections/teppich-nach-mass?filter.v.t.shopify.color-pattern=gid%3A%2F%2Fshopify%2FTaxonomyValue%2F8"
+              },
+              "_treffer": 253
+            },
+            {
+              "neu": {
+                "title": "Beige",
+                "type": "HTTP",
+                "url": "/collections/teppich-nach-mass?filter.v.t.shopify.color-pattern=gid%3A%2F%2Fshopify%2FTaxonomyValue%2F6"
+              },
+              "_treffer": 224
+            },
+            {
+              "neu": {
+                "title": "Braun",
+                "type": "HTTP",
+                "url": "/collections/teppich-nach-mass?filter.v.t.shopify.color-pattern=gid%3A%2F%2Fshopify%2FTaxonomyValue%2F7"
+              },
+              "_treffer": 211
+            },
+            {
+              "neu": {
+                "title": "Blau",
+                "type": "HTTP",
+                "url": "/collections/teppich-nach-mass?filter.v.t.shopify.color-pattern=gid%3A%2F%2Fshopify%2FTaxonomyValue%2F2"
+              },
+              "_treffer": 141
+            },
+            {
+              "neu": {
+                "title": "Grün",
+                "type": "HTTP",
+                "url": "/collections/teppich-nach-mass?filter.v.t.shopify.color-pattern=gid%3A%2F%2Fshopify%2FTaxonomyValue%2F9"
+              },
+              "_treffer": 127
+            },
+            {
+              "neu": {
+                "title": "Rot",
+                "type": "HTTP",
+                "url": "/collections/teppich-nach-mass?filter.v.t.shopify.color-pattern=gid%3A%2F%2Fshopify%2FTaxonomyValue%2F13"
+              },
+              "_treffer": 119
+            },
+            {
+              "neu": {
+                "title": "Weiß",
+                "type": "HTTP",
+                "url": "/collections/teppich-nach-mass?filter.v.t.shopify.color-pattern=gid%3A%2F%2Fshopify%2FTaxonomyValue%2F3"
+              },
+              "_treffer": 86
+            },
+            {
+              "neu": {
+                "title": "Schwarz",
+                "type": "HTTP",
+                "url": "/collections/teppich-nach-mass?filter.v.t.shopify.color-pattern=gid%3A%2F%2Fshopify%2FTaxonomyValue%2F1"
+              },
+              "_treffer": 76
+            },
+            {
+              "neu": {
+                "title": "Orange",
+                "type": "HTTP",
+                "url": "/collections/teppich-nach-mass?filter.v.t.shopify.color-pattern=gid%3A%2F%2Fshopify%2FTaxonomyValue%2F10"
+              },
+              "_treffer": 68
+            },
+            {
+              "neu": {
+                "title": "Gelb",
+                "type": "HTTP",
+                "url": "/collections/teppich-nach-mass?filter.v.t.shopify.color-pattern=gid%3A%2F%2Fshopify%2FTaxonomyValue%2F14"
+              },
+              "_treffer": 34
+            }
+          ]
+        },
+        {
+          "neu": {
+            "title": "Raum",
+            "type": "HTTP",
+            "url": "#"
+          },
+          "kinder": [
+            {
+              "neu": {
+                "title": "Wohnzimmer",
+                "type": "HTTP",
+                "url": "/collections/teppich-nach-mass?filter.p.m.custom.zimmer=gid%3A%2F%2Fshopify%2FMetaobject%2F1720806834510"
+              },
+              "_treffer": 182
+            },
+            {
+              "neu": {
+                "title": "Schlafzimmer",
+                "type": "HTTP",
+                "url": "/collections/teppich-nach-mass?filter.p.m.custom.zimmer=gid%3A%2F%2Fshopify%2FMetaobject%2F1720807031118"
+              },
+              "_treffer": 181
+            },
+            {
+              "neu": {
+                "title": "Flur",
+                "type": "HTTP",
+                "url": "/collections/teppich-nach-mass?filter.p.m.custom.zimmer=gid%3A%2F%2Fshopify%2FMetaobject%2F1720807293262"
+              },
+              "_treffer": 177
+            },
+            {
+              "neu": {
+                "title": "Kinderzimmer",
+                "type": "HTTP",
+                "url": "/collections/teppich-nach-mass?filter.p.m.custom.zimmer=gid%3A%2F%2Fshopify%2FMetaobject%2F1720806998350"
+              },
+              "_treffer": 148
+            }
+          ]
+        },
+        {
+          "neu": {
+            "title": "Flor & Material",
+            "type": "HTTP",
+            "url": "#"
+          },
+          "kinder": [
+            {
+              "neu": {
+                "title": "Hochflor",
+                "type": "HTTP",
+                "url": "/collections/teppich-nach-mass?filter.p.m.custom.florhoehe_mm=gid%3A%2F%2Fshopify%2FFilterSettingGroup%2F380272974"
+              },
+              "_treffer": 37
+            },
+            {
+              "neu": {
+                "title": "Kurzflor",
+                "type": "HTTP",
+                "url": "/collections/teppich-nach-mass?filter.p.m.custom.florhoehe_mm=gid%3A%2F%2Fshopify%2FFilterSettingGroup%2F380207438"
+              },
+              "_treffer": 77
+            },
+            {
+              "neu": {
+                "title": "Velours",
+                "type": "HTTP",
+                "url": "/collections/teppich-nach-mass?filter.p.m.custom.konstruktion=gid%3A%2F%2Fshopify%2FMetaobject%2F1838520828238"
+              },
+              "_treffer": 140
+            },
+            {
+              "neu": {
+                "title": "Schlinge",
+                "type": "HTTP",
+                "url": "/collections/teppich-nach-mass?filter.p.m.custom.konstruktion=gid%3A%2F%2Fshopify%2FMetaobject%2F1838520861006"
+              },
+              "_treffer": 88
+            },
+            {
+              "neu": {
+                "title": "Wolle",
+                "type": "HTTP",
+                "url": "/collections/teppich-nach-mass?filter.p.m.custom.fasermaterial=gid%3A%2F%2Fshopify%2FFilterSettingGroup%2F407306574"
+              },
+              "_treffer": 29
+            }
+          ]
+        },
+        {
+          "id": "gid://shopify/MenuItem/926743200078",
+          "_titel": "Premium-Teppiche",
+          "kinder": [
+            {
+              "id": "gid://shopify/MenuItem/926743232846",
+              "_titel": "Icons – Designerteppiche"
+            },
+            {
+              "id": "gid://shopify/MenuItem/926743265614",
+              "_titel": "Urban Jungle"
+            },
+            {
+              "id": "gid://shopify/MenuItem/926743298382",
+              "_titel": "Light & Shade"
+            },
+            {
+              "id": "gid://shopify/MenuItem/926743331150",
+              "_titel": "Calma Color & Botanica"
+            },
+            {
+              "id": "gid://shopify/MenuItem/926743363918",
+              "_titel": "Felt Couture"
+            }
+          ]
+        },
+        {
+          "id": "gid://shopify/MenuItem/880157360462",
+          "_titel": "Teppiche in Standardgrößen",
+          "kinder": [
+            {
+              "id": "gid://shopify/MenuItem/903297794382",
+              "_titel": "Kinderteppiche"
+            },
+            {
+              "id": "gid://shopify/MenuItem/903297827150",
+              "_titel": "Outdoor-Teppiche"
+            },
+            {
+              "id": "gid://shopify/MenuItem/903297859918",
+              "_titel": "Hochflor-Teppiche"
+            },
+            {
+              "id": "gid://shopify/MenuItem/903297892686",
+              "_titel": "Waschbare Teppiche"
+            },
+            {
+              "id": "gid://shopify/MenuItem/903300612430",
+              "_titel": "Runde Teppiche"
+            }
+          ]
+        },
+        {
+          "id": "gid://shopify/MenuItem/892536947022",
+          "_titel": "Läufer nach Maß",
+          "kinder": [
+            {
+              "id": "gid://shopify/MenuItem/892536979790",
+              "_titel": "Kokosläufer"
+            },
+            {
+              "id": "gid://shopify/MenuItem/892537012558",
+              "_titel": "Sisalläufer"
+            },
+            {
+              "id": "gid://shopify/MenuItem/892590883150",
+              "_titel": "Läuferstangen"
+            }
+          ]
+        },
+        {
+          "id": "gid://shopify/MenuItem/871684178254",
+          "_titel": "Alle Teppiche"
+        }
+      ]
+    },
+    {
+      "id": "gid://shopify/MenuItem/734281072974",
+      "_titel": "Verlegung & Service"
+    },
+    {
+      "id": "gid://shopify/MenuItem/871137182030",
+      "_titel": "Teppichfliesen"
+    },
+    {
+      "id": "gid://shopify/MenuItem/859123319118",
+      "_titel": "Vinylboden"
+    },
+    {
+      "id": "gid://shopify/MenuItem/890032816462",
+      "_titel": "Laminat & Parkett"
+    },
+    {
+      "id": "gid://shopify/MenuItem/890032849230",
+      "_titel": "Linoleum & Kautschuk"
+    },
+    {
+      "id": "gid://shopify/MenuItem/868583539022",
+      "_titel": "Zubehör & Leisten"
+    },
+    {
+      "id": "gid://shopify/MenuItem/887189668174",
+      "_titel": "Angebote & Reste"
+    }
+  ]
+}

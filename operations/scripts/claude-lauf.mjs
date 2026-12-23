@@ -14,7 +14,7 @@
  * Ablauf: Zeitfenster Mo-Sa 7-19 Uhr (Europe/Berlin) -> kein Nachziehen des Dienst-Checkouts
  * im Tausch (#1715, routinen/betrieb-nachziehen.tausch) -> Sperre gegen Doppelstart -> (fehlermeldungen)
  * `npm run -s fehler -- abgleich` ohne KI, (postfach) IMAP-Abfrage der Mail-Kennungen ohne KI
- * und Werkzeugprobe fuer die MCP-Sperren -> je Teil `claude -p` mit Sonnet, fester
+ * und Werkzeugprobe fuer die MCP-Sperren -> je Teil `claude -p` mit Opus, fester
  * Werkzeugliste, Wache (PreToolUse-Hook) und Zeitlimit -> Status nach $TP_PRIVAT_DIR/routinen/,
  * bei neuem Fehler eine Mitteilung auf dem Mac und ein To-do im Control Center (Heute).
  *
@@ -270,7 +270,7 @@ export async function teilAusfuehren(lauf, teil, o) {
   const bin = claudeBin(env);
   const kopf = promptKopf(lauf, teil, { dienst, arbeit, privat });
   const argsFuer = prompt => claudeArgumente(lauf, {
-    dienst, arbeit, privat, prompt, modell: env.TP_ROUTINE_MODELL || 'sonnet', effort: env.TP_ROUTINE_EFFORT || 'medium', node: o.node, skript: o.skript,
+    dienst, arbeit, privat, prompt, modell: env.TP_ROUTINE_MODELL || 'opus', effort: env.TP_ROUTINE_EFFORT || 'medium', node: o.node, skript: o.skript,
     mcpGesperrt: o.mcpGesperrt || [],
   });
   if (probe) {

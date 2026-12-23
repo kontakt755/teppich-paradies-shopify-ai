@@ -146,6 +146,8 @@ export function neustartNoetig(geaendert = []) {
   // Der Telegram-Abholer laeuft seit 08.12.2026 dauerhaft (Long Polling, KeepAlive) und laedt seinen Code nur beim
   // Start: ohne Neustart blieben neue Sekretaer-Funktionen bis zum naechsten Handgriff wirkungslos.
   if (abhaengigkeiten || geaendert.some(d => d.startsWith('operations/'))) dienste.add('telegram');
+  // Der WhatsApp-Dolmetscher ist ebenfalls ein Dauerprozess: bis 22.12.2026 fehlte er hier und lief sechs Tage mit altem Code.
+  if (abhaengigkeiten || geaendert.some(d => d.startsWith('operations/'))) dienste.add('dolmetscher');
   return [...dienste];
 }
 

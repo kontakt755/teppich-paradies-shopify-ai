@@ -1,7 +1,6 @@
 import { Component } from '@theme/component';
 import {
   fetchConfig,
-  debounce,
   onAnimationEnd,
   prefersReducedMotion,
   resetShimmer,
@@ -30,14 +29,22 @@ import { cartPerformance } from '@theme/performance';
  * @extends {Component<Refs>}
  */
 class CartItemsComponent extends Component {
-  #debouncedOnChange = debounce(this.#onQuantityChange, 300).bind(this);
+  // Je Zeile ein eigener Timer (Schluessel: Zeilen-Key). Ein gemeinsamer Timer
+  // verlor die erste von zwei schnellen Aenderungen und lief nach "Entfernen"
+  // weiter: die alte Menge traf dann die nachgerueckte Zeile (Pruefung 22.12.2026).
+  /** @type {Map<string, ReturnType<typeof setTimeout>>} */
+  #mengenTimer = new Map();
+
+  // Anfragen nacheinander, damit keine Antwort eine neuere ueberholt.
+  /** @type {Promise<unknown>} */
+  #warteschlange = Promise.resolve();
 
   connectedCallback() {
     super.connectedCallback();
 
     document.addEventListener(ThemeEvents.cartUpdate, this.#handleCartUpdate);
     document.addEventListener(ThemeEvents.discountUpdate, this.handleDiscountUpdate);
-    document.addEventListener(ThemeEvents.quantitySelectorUpdate, this.#debouncedOnChange);
+    document.addEventListener(ThemeEvents.quantitySelectorUpdate, this.#onQuantityChange);
     this.#checkoutSperreAnwenden();
   }
 
@@ -46,19 +53,45 @@ class CartItemsComponent extends Component {
 
     document.removeEventListener(ThemeEvents.cartUpdate, this.#handleCartUpdate);
     document.removeEventListener(ThemeEvents.discountUpdate, this.handleDiscountUpdate);
-    document.removeEventListener(ThemeEvents.quantitySelectorUpdate, this.#debouncedOnChange);
+    document.removeEventListener(ThemeEvents.quantitySelectorUpdate, this.#onQuantityChange);
   }
 
   /**
    * Handles QuantitySelectorUpdateEvent change event.
    * @param {QuantitySelectorUpdateEvent} event - The event.
    */
-  #onQuantityChange(event) {
+  #onQuantityChange = (event) => {
     if (!(event.target instanceof Node) || !this.contains(event.target)) return;
 
-    const { quantity, cartLine: line } = event.detail;
+    const { quantity, cartLine } = event.detail;
 
     // Cart items require a line number
+    if (!cartLine) return;
+
+    // Die Zeile des Feldes selbst; die Nummer stammt vom Server und kann nach
+    // einem Entfernen schon veraltet sein.
+    const row = event.target instanceof Element ? event.target.closest('[data-key]') : null;
+    const key =
+      (row instanceof HTMLElement && row.dataset.key) || this.refs.cartItemRows?.[cartLine - 1]?.dataset.key;
+    if (!key) return;
+
+    clearTimeout(this.#mengenTimer.get(key));
+    this.#mengenTimer.set(
+      key,
+      setTimeout(() => {
+        this.#mengenTimer.delete(key);
+        this.#mengeAendern(key, quantity);
+      }, 300)
+    );
+  };
+
+  /**
+   * @param {string} key - Zeilen-Key; bleibt bei Mengenaenderungen gleich.
+   * @param {number} quantity
+   */
+  #mengeAendern(key, quantity) {
+    // Die Zeilennummer erst jetzt bestimmen: inzwischen kann eine Zeile weg sein.
+    const line = (this.refs.cartItemRows ?? []).findIndex((row) => row.dataset.key === key) + 1;
     if (!line) return;
 
     if (quantity === 0) {
@@ -67,6 +100,7 @@ class CartItemsComponent extends Component {
 
     this.updateQuantity({
       line,
+      key,
       quantity,
       action: 'change',
     });
@@ -103,6 +137,11 @@ class CartItemsComponent extends Component {
           ...gruppenRows.filter((row) => row !== cartItemRowToRemove),
         ]
       : [];
+    // Noch wartende Mengenaenderungen der entfernten Zeilen verfallen.
+    rowsToRemove.forEach((row) => {
+      clearTimeout(this.#mengenTimer.get(row.dataset.key ?? ''));
+      this.#mengenTimer.delete(row.dataset.key ?? '');
+    });
     const isEmptyCart = rowsToRemove.length > 0 && rowsToRemove.length === this.refs.cartItemRows.length;
     const focusEmptyCart = isEmptyCart && this.contains(document.activeElement);
 
@@ -117,6 +156,7 @@ class CartItemsComponent extends Component {
     } else {
       this.updateQuantity({
         line,
+        key: cartItemRowToRemove?.dataset.key,
         quantity: 0,
         action: 'clear',
         focusEmptyCart,
@@ -155,6 +195,7 @@ class CartItemsComponent extends Component {
    * Updates the quantity.
    * @param {Object} config - The config.
    * @param {number} config.line - The line.
+   * @param {string} [config.key] - Zeilen-Key; geht statt der Zeilennummer an Shopify.
    * @param {number} config.quantity - The quantity.
    * @param {string} config.action - The action.
    * @param {boolean} [config.focusEmptyCart] - Restore keyboard focus after the last line is removed.
@@ -164,7 +205,7 @@ class CartItemsComponent extends Component {
 
     this.#disableCartItems();
 
-    const { line, quantity, updates } = config;
+    const { line, key, quantity, updates } = config;
     const { cartTotal } = this.refs;
 
     const cartItemsComponents = document.querySelectorAll('cart-items-component');
@@ -180,13 +221,14 @@ class CartItemsComponent extends Component {
     const body = JSON.stringify(
       updates
         ? { updates, sections: Array.from(sectionsToUpdate).join(','), sections_url: window.location.pathname }
-        : { line: line, quantity: quantity, sections: Array.from(sectionsToUpdate).join(','), sections_url: window.location.pathname }
+        : { ...(key ? { id: key } : { line }), quantity: quantity, sections: Array.from(sectionsToUpdate).join(','), sections_url: window.location.pathname }
     );
     const url = updates ? Theme.routes.cart_update_url : Theme.routes.cart_change_url;
 
     cartTotal?.shimmer();
 
-    fetch(`${url}`, fetchConfig('json', { body }))
+    this.#warteschlange = this.#warteschlange
+      .then(() => fetch(`${url}`, { ...fetchConfig('json', { body }), signal: AbortSignal.timeout?.(20000) }))
       .then((response) => {
         return response.text();
       })

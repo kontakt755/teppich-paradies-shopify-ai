@@ -28,6 +28,7 @@ export const nachlaufPfad = privat => path.join(privat, 'sekretaer', 'nachlauf.j
 
 /** To-do-Art des Control Centers -> Art im Nachlauf. */
 export const NACHLAUF_ARTEN = Object.freeze({
+  ohne_bestellmail: 'ohne-mail',
   keine_bestaetigung: 'ab-fehlt',
   ab_abweichung: 'ab-abweichung',
   liefertermin: 'termin',

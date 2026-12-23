@@ -24,6 +24,10 @@ unten zieht nach): `tp_muster_seite_geoeffnet`, `tp_muster_farbkarte_gewaehlt`,
 Vergleichbarkeit: `docs/kundenbindung/funnel-events.md`. Im Admin muss der Inhaber den Code
 des Pixels neu speichern; vorher kommen die Ereignisse nicht in GA4.
 
+**Nachtrag 22.12.2026:** Neu in `themeEvents`: `tp_ratgeber_heft_seite` (Ratgeber-Heft, PR 3373,
+je aufgeschlagener Heftseite; Parameter in `docs/kundenbindung/funnel-events.md`). Auch hier gilt:
+Erst wenn der Code des Pixels im Admin neu gespeichert ist, kommt das Ereignis in GA4 an.
+
 ## Zuordnung Theme-Event → Sollname (Auftrag § 26)
 
 | Soll | Quelle |

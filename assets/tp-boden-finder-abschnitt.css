@@ -105,6 +105,10 @@
     .tp-bf--mobil-kompakt .tp-bf__start.tp-s-btn:hover,
     .tp-bf--mobil-kompakt .tp-bf__muster-link:hover { background: none; color: #000; text-decoration-thickness: 2px; }
   }
+  /* Einzeilig ohne Musterlink: der Weg zur persoenlichen Anfrage bleibt sichtbar. */
+  @media (min-width: 750px) {
+    .tp-bf--mobil-kompakt.tp-bf--einzeilig .tp-bf__bequem-link { display: inline-flex; align-items: center; }
+  }
   /* Runde 2: bis 899 px stand der Knopf ueber die volle Breite (flex 100 %) und der Text
      darueber - Streifen gestaffelt. Jetzt Knopf und Link links in einer Reihe. */
   @media (min-width: 750px) and (max-width: 899px) {

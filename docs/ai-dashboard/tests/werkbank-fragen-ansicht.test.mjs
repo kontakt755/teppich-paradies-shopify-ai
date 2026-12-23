@@ -27,7 +27,7 @@ test('Entscheidungen: Fragen von Claude als Karte, Empfehlung zuerst und vorgewa
   assert.doesNotMatch(html, /value="Braun" checked/);
   assert.match(html, /<textarea name="freitext"/);
   assert.equal((html.match(/btn-primary" type="submit">Antwort senden/g) || []).length, 1, 'eine Hauptaktion je Karte');
-  assert.match(html, /Beantwortet \(1\) – Claude macht beim nächsten Lauf weiter/);
+  assert.match(html, /Zuletzt entschieden \(1\) – gilt für alle Chats/);
   assert.equal(werkbankFragenOffen(), 3, 'eine Frage plus zwei Fehlermeldungen');
   assert.match(werkbankFragenZeile(), /1 Frage von Claude/);
   // Fehlermeldungen, die auf die Uebernahme warten: eigene Zeile, mit dringenden rot, und Karte unter Entscheidungen.
