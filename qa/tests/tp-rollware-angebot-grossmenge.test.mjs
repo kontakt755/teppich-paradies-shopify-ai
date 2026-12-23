@@ -16,25 +16,29 @@ test('calculate(): ueber der Hoechstlaenge Angebotskasten zeigen, nicht bei Sond
   assert.ok(reset > 0 && zeigen > reset);
 });
 
-function klick({ laenge, fehlt, feld = 'laenge', fehler = '' }) {
+function klick({ laenge, fehlt, feld = 'laenge', fehler = '', verlegung = false, bestand = false }) {
   const start = js.indexOf("  [root.querySelector('[data-rwc-verlegung]'), angebotBox].forEach");
   const end = js.indexOf("\n  cta.addEventListener('click'", start);
   assert.ok(start > 0 && end > start, 'Anker fehlt');
-  let handler;
-  const link = {
-    href: '/pages/kontakt?thema=angebot&produkt=Titavo&handle=titavo',
+  const handler_ = {};
+  const neuerLink = (art) => ({
+    href: '/pages/kontakt?thema=' + art + '&produkt=Titavo&handle=titavo',
     getAttribute() { return this.href; },
-    addEventListener: (_e, fn) => { handler = fn; },
-  };
+    addEventListener: (_e, fn) => { handler_[art] = fn; },
+  });
+  const angebotLink = neuerLink('angebot');
+  const verlegungLink = neuerLink('verlegung');
+  const link = verlegung ? verlegungLink : angebotLink;
   const c = vm.createContext({
     URL, window: { location: { origin: 'https://www.teppich-paradies.net' } },
-    root: { querySelector: () => null }, angebotBox: link, MAX_LENGTH_CM: 5000,
+    root: { querySelector: (sel) => (sel === '[data-rwc-verlegung]' ? verlegungLink : null) }, angebotBox: angebotLink, MAX_LENGTH_CM: 5000,
+    tpRcCfg: { bestandGefuehrt: bestand },
     fehlendesFeld: () => (fehlt ? { feld } : null), selectedWidth: () => 400,
     getEffectiveLengthCm: () => laenge, lengthInput: { value: String(laenge) }, einheitAktiv: 'cm',
     ART: { parseMass: () => ({ fehler }) },
   });
   vm.runInContext(js.slice(start, end), c);
-  handler();
+  handler_[verlegung ? 'verlegung' : 'angebot']();
   return new URL(link.href, 'https://www.teppich-paradies.net').searchParams;
 }
 
@@ -50,4 +54,10 @@ test('Angebotslink: gueltige Masse wie bisher, fehlende Breite oder unlesbare Za
   assert.equal(klick({ laenge: 5500, fehlt: true, feld: 'breite' }).get('laenge_cm'), null);
   assert.equal(klick({ laenge: 5001, fehlt: true, fehler: 'zu_gross' }).get('laenge_cm'), null);
   assert.equal(klick({ laenge: 50, fehlt: true }).get('laenge_cm'), null);
+});
+
+test('Ueberlaenge geht nur mit dem Angebotskasten mit, nicht mit Verlegung und nicht bei Sonderposten (Review P2)', () => {
+  assert.equal(klick({ laenge: 5500, fehlt: true, verlegung: true }).get('laenge_cm'), null);
+  assert.equal(klick({ laenge: 3500, fehlt: false, verlegung: true }).get('laenge_cm'), '3500');
+  assert.equal(klick({ laenge: 5500, fehlt: true, bestand: true }).get('laenge_cm'), null);
 });

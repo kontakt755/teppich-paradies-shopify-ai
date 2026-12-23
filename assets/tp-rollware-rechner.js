@@ -1719,7 +1719,10 @@ window.tpRwcInit = function (tpRcCfg) {
       // Ausnahme: laenger als erlaubt - genau dann zeigt der Angebotskasten sich (B3).
       var fehlt = fehlendesFeld();
       // Eine unlesbar grosse Zahl ("zu_gross") geht nicht mit, sie waere keine echte Laenge.
-      var zuLang = !!fehlt && fehlt.feld === 'laenge' && getEffectiveLengthCm() > MAX_LENGTH_CM
+      // Nur fuer den Angebotskasten und nie bei Sonderposten mit gefuehrtem Bestand -
+      // dort waere die Ueberlaenge nicht lieferbar.
+      var zuLang = link === angebotBox && !tpRcCfg.bestandGefuehrt
+        && !!fehlt && fehlt.feld === 'laenge' && getEffectiveLengthCm() > MAX_LENGTH_CM
         && ART.parseMass(lengthInput.value, einheitAktiv).fehler !== 'zu_gross';
       if (!fehlt || zuLang) {
         ziel.searchParams.set('breite', selectedWidth() + ' cm');
