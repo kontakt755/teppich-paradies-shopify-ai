@@ -10,6 +10,7 @@
 
   @param {object} parent_link - Menuepunkt der ersten Ebene
   @param {string} [variant] - 'drawer' fuer das Handy-Menue, sonst Desktop-Megamenue
+  @param {boolean} [marken_felder] - Handy: Gruppe "Marken ..." als Felder wie die Arten statt als Chips
 {%- enddoc -%}
 
 {%- liquid
@@ -21,9 +22,21 @@
   {%- assign g_farbe = false -%}
   {%- assign g_t = g.title | downcase -%}
   {%- if g_t contains 'farb' -%}{%- assign g_farbe = true -%}{%- endif -%}
+  {%- liquid
+    assign g_liste = 'tp-nav-links'
+    assign g_link = 'tp-nav-link'
+    if variant == 'drawer'
+      assign g_liste = 'tp-nav-chips tp-nav-chips--wisch'
+      assign g_link = 'tp-nav-chip'
+      if marken_felder and g_t contains 'marken'
+        assign g_liste = 'tp-dn-wahl tp-dn-wahl--teil'
+        assign g_link = 'tp-dn-wahl__link'
+      endif
+    endif
+  -%}
   <div class="tp-ms-gruppe{% if g_farbe %} tp-ms-gruppe--farbe{% endif %}">
     <p class="tp-nav-group" id="tp-ms-{{ variant | default: 'mm' }}-{{ parent_link.handle | default: 'x' }}-{{ forloop.index }}">{{ g.title | escape }}</p>
-    <ul class="{% if variant == 'drawer' %}tp-nav-chips tp-nav-chips--wisch{% else %}tp-nav-links{% endif %} list-unstyled" role="list" aria-labelledby="tp-ms-{{ variant | default: 'mm' }}-{{ parent_link.handle | default: 'x' }}-{{ forloop.index }}">
+    <ul class="{{ g_liste }} list-unstyled" role="list" aria-labelledby="tp-ms-{{ variant | default: 'mm' }}-{{ parent_link.handle | default: 'x' }}-{{ forloop.index }}">
       {%- for l in g.links -%}
         {%- capture tp_mls -%}{%- render 'tp-menu-link-sichtbar', link: l -%}{%- endcapture -%}
         {%- if tp_mls contains 'nein' -%}{%- continue -%}{%- endif -%}
@@ -41,7 +54,7 @@
           endif
         -%}
         <li>
-          <a class="{% if variant == 'drawer' %}tp-nav-chip{% else %}tp-nav-link{% endif %}" href="{{ l.url }}">
+          <a class="{{ g_link }}" href="{{ l.url }}">
             {%- if l_rgb != blank -%}<span class="tp-farbpunkt" style="--tp-farbe: rgb({{ l_rgb }});" aria-hidden="true"></span>{%- endif -%}
             <span class="tp-nav-link__text">{%- render 'tp-menu-label', link: l -%}</span>
           </a>

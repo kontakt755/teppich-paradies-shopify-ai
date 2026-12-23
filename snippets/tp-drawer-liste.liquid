@@ -72,6 +72,7 @@
   </a>
 {%- endunless -%}
 
+{%- capture tp_dl_filter -%}{%- render 'tp-menu-gruppen', parent_link: parent_link, variant: 'drawer', marken_felder: true -%}{%- endcapture -%}
 <ul class="tp-dn-list" role="list">
   {%- for c in parent_link.links -%}
     {%- if forloop.index == tp_dl_all_i or c.url == '#' -%}
@@ -121,6 +122,16 @@
               {%- endif -%}
             </a>
           </li>
+        </ul>
+        {%- comment -%}
+          Bereich mit Filterspalten (Teppich nach Mass): die Unterpunkte sind die Arten.
+          Eigene Ueberschrift, weil Farbe, Raum und Marken als weitere Gruppen folgen
+          (Benutzer 2026-12-23).
+        {%- endcomment -%}
+        {%- if tp_dl_filter_da == false and tp_dl_filter contains '<li' -%}
+          <p class="tp-nav-group">Art</p>
+        {%- endif -%}
+        <ul class="tp-dn-wahl tp-dn-wahl--teil" role="list" aria-label="{{ c.title | escape }}: Auswahl">
           {%- for g in c.links -%}
             <li>
               <a class="tp-dn-wahl__link" href="{{ g.url }}"{% if g.current %} aria-current="page"{% endif %}><span>{%- render 'tp-menu-label', link: g -%}</span></a>
@@ -130,7 +141,6 @@
         {%- comment -%} Filter (Farbe, Raum ...) gehoeren zum ersten Bereich mit Unterpunkten, bei Teppiche also zu Teppich nach Mass {%- endcomment -%}
         {%- if tp_dl_filter_da == false -%}
           {%- assign tp_dl_filter_da = true -%}
-          {%- capture tp_dl_filter -%}{%- render 'tp-menu-gruppen', parent_link: parent_link, variant: 'drawer' -%}{%- endcapture -%}
           {%- if tp_dl_filter contains '<li' -%}
             <div class="tp-ms-gruppen tp-ms-gruppen--drawer">{{ tp_dl_filter }}</div>
           {%- endif -%}

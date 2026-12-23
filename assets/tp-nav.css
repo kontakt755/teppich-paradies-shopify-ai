@@ -430,8 +430,13 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
   list-style: none;
 }
 
-/* "Alle" und ein einzelnes letztes Feld fuellen die Zeile */
-.menu-drawer .tp-dn-wahl > li:is(:first-child, :last-child:nth-child(even)) {
+.menu-drawer .tp-dn-wahl + .tp-dn-wahl--teil {
+  margin-top: 8px;
+}
+
+/* "Alle" und ein einzelnes letztes Feld fuellen die Zeile. --teil: ohne "Alle" davor */
+.menu-drawer .tp-dn-wahl:not(.tp-dn-wahl--teil) > li:is(:first-child, :last-child:nth-child(even)),
+.menu-drawer .tp-dn-wahl--teil > li:last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
 
