@@ -879,12 +879,17 @@ test('Sammelleiste: fertig eingelegte Umschlaege gemeinsam waehlen, drucken und 
   assert.match(ansicht('tab=muster', [gemessen]), /Marke: Großbrief[^<]*<\/span><\/li>[\s\S]*data-mp-grossbrief="order7">Wiegen und messen…/);
 });
 
-test('Menue-Zahl Packstation zaehlt packbereite Umschlaege, nicht alle offenen (Paket CC-ROLLEN-BAU, 23.12.2026)', () => {
+test('Menue-Zahl Packstation zaehlt packbereite und selbst zu schneidende Umschlaege, nicht alle offenen (Paket CC-ROLLEN-BAU, 23.12.2026)', () => {
   // Wie im Test des Rollen-Berichts: 3 offen (zu klaeren, wartet), 0 packbereit - im Menue stand 3.
-  kunden.musterPacken = { verfuegbar: true, kunden: [], offen: 3, zahlen: { packen: 0, klaeren: 2, warten: 1 } };
+  kunden.musterPacken = { verfuegbar: true, kunden: [], offen: 3, zahlen: { packen: 0, schneiden: 0, klaeren: 2, warten: 1 } };
   assert.equal(musterPackenOffen(), 0);
   kunden.musterPacken = { verfuegbar: true, kunden: [], offen: 3, zahlen: { packen: 2, klaeren: 1 } };
   assert.equal(musterPackenOffen(), 2);
+  // Restposten-Muster schneiden wir selbst (Inhaber 01.12.2026) - das ist Arbeit am Packplatz und zaehlt mit.
+  kunden.musterPacken = { verfuegbar: true, kunden: [], offen: 4, zahlen: { packen: 0, schneiden: 4 } };
+  assert.equal(musterPackenOffen(), 4, 'nur zu schneiden: nicht 0');
+  kunden.musterPacken = { verfuegbar: true, kunden: [], offen: 9, zahlen: { packen: 3, schneiden: 4, klaeren: 2 } };
+  assert.equal(musterPackenOffen(), 7);
   kunden.musterPacken = { verfuegbar: false };
   assert.equal(musterPackenOffen(), 0, 'nicht geladen: keine Zahl');
 });

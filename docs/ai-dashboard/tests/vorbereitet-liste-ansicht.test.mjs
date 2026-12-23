@@ -98,7 +98,16 @@ test('Heute (kompakt): nichts beim Laden und bei leerer Liste; nur die ersten Ka
   assert.match(html, /Vorbereitet – nur noch prüfen \(8\)/);
   assert.match(html, /<summary>3 weitere<\/summary>/);
   assert.equal((html.match(/data-freigabe="F-/g) || []).length, 8, 'alle da, drei davon eingeklappt');
-  assert.ok(html.indexOf('<details class="vorbereitet-rest">') > html.indexOf('data-freigabe="F-000004"'));
+  assert.ok(html.indexOf('<details class="vorbereitet-rest"') > html.indexOf('data-freigabe="F-000004"'));
+  // Aufgeklappt bleibt aufgeklappt, wenn neu gezeichnet wird (Pruefung PRUEF-CC-ROLLEN P3).
+  assert.doesNotMatch(html, /vorbereitet-rest"[^>]* open/);
+  const auf = { dataset: { vorbereitetRest: 'alle' }, open: true };
+  assert.equal(b.vorbereitetToggle({ target: { closest: s => (s === 'details[data-vorbereitet-rest]' ? auf : null) } }), true);
+  assert.match(b.vorbereitetBlock({ kompakt: true }), /<details class="vorbereitet-rest" data-vorbereitet-rest="alle" open>/);
+  auf.open = false;
+  b.vorbereitetToggle({ target: { closest: () => auf } });
+  assert.doesNotMatch(b.vorbereitetBlock({ kompakt: true }), /vorbereitet-rest"[^>]* open/);
+  assert.equal(b.vorbereitetToggle({ target: { closest: () => null } }), false, 'fremder Aufklapper: nicht meiner');
   // Veraltete Quelle: auch bei leerer Liste ein Abschnitt (nie still leer).
   await ladeListe(b, { offen: [], erledigtHeute: 0, fehler: [], quellen: [{ name: 'Einkauf', zuletzt: '2026-12-01T00:00:00.000Z', ok: false, hinweis: 'Zahlstatus fehlt im Export – es werden alle offenen Bestellungen gezeigt, auch unbezahlte' }] });
   assert.match(b.vorbereitetBlock({ kompakt: true }), /Einkauf: Zahlstatus fehlt im Export/);

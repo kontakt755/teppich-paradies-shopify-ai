@@ -21,6 +21,8 @@ import { render } from '../kern/render.mjs';
 /** Je Ansicht eine Liste: 'alle' (Entscheidungen) und 'laden' (Heute, Laden). */
 const listen = { alle: { liste: null, laedt: false, geladenAm: 0 }, laden: { liste: null, laedt: false, geladenAm: 0 } };
 const fach = fuer => listen[fuer === 'laden' ? 'laden' : 'alle'];
+/** "n weitere" bleibt beim Neuzeichnen auf, wenn es aufgeklappt war (Laden zeichnet mindestens alle 3 Minuten neu). */
+const restOffen = { alle: false, laden: false };
 /** Wie alt die Liste hoechstens ist, bevor sie im Hintergrund neu geholt wird: Kollegen uebernehmen Karten. */
 const NEU_LADEN_MS = 60 * 1000;
 /** Auf "Heute" (kompakt) erst die ersten Karten, der Rest einen Klick weiter. */
@@ -34,7 +36,7 @@ export function darfVorbereitet() {
   return !rolle || rolle === 'inhaber' || rolle === 'mitarbeiter';
 }
 
-/** Ist die angemeldete Rolle "mitarbeiter"? Nur sie sieht die Liste auf "Heute". */
+/** Ist die angemeldete Rolle "mitarbeiter"? */
 export const istMitarbeiter = () => state.session?.benutzer?.rolle === 'mitarbeiter';
 
 function ladeEine(fuer) {
@@ -185,9 +187,17 @@ export function vorbereitetBlock({ kompakt = false, fuer = null } = {}) {
   return `<section class="card vorbereitet"><div class="card-head"><h2>Vorbereitet – nur noch prüfen (${offen.length})</h2>${meine ? `<span class="more">bei mir: ${meine}</span>` : (liste.erledigtHeute ? `<span class="more muted">heute abgehakt: ${liste.erledigtHeute}</span>` : '')}</div>
     ${fehler}${veraltet}
     ${sichtbar.length ? `<div class="rows">${sichtbar.map(freigabeZeile).join('')}</div>` : ''}
-    ${rest.length ? `<details class="vorbereitet-rest"><summary>${rest.length} weitere</summary><div class="rows">${rest.map(freigabeZeile).join('')}</div></details>` : ''}
+    ${rest.length ? `<details class="vorbereitet-rest" data-vorbereitet-rest="${fuer === 'laden' ? 'laden' : 'alle'}"${restOffen[fuer === 'laden' ? 'laden' : 'alle'] ? ' open' : ''}><summary>${rest.length} weitere</summary><div class="rows">${rest.map(freigabeZeile).join('')}</div></details>` : ''}
     ${stand}
   </section>`;
+}
+
+/** Toggle-Ereignis (ereignisse.mjs): Auf/Zu von "n weitere" merken. Gibt true zurueck, wenn es dieser Aufklapper war. */
+export function vorbereitetToggle(e) {
+  const d = e.target?.closest?.('details[data-vorbereitet-rest]');
+  if (!d) return false;
+  restOffen[d.dataset.vorbereitetRest === 'laden' ? 'laden' : 'alle'] = d.open;
+  return true;
 }
 
 const HAKEN_TEXT = { erledigt: 'erledigt', 'nicht-noetig': 'nicht nötig' };

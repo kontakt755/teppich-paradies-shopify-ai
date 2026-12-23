@@ -528,9 +528,10 @@ gebraeuchlich), Erfassen.
 - **WhatsApp-Dolmetscher** (Seite Dolmetscher, nur Inhaber) = Karte zum Dienst, der Aufträge der Verkäufer auf Deutsch und Türkisch an den Abholer schickt und dessen Antwort zurückübersetzt: läuft er, die letzten 10 Vorgänge, Stand der beiden WhatsApp-Vorlagen.
 - **WhatsApp-Vorlagen bei Meta** = die zwei Standardtexte (Auftrag, Antwort), die WhatsApp außerhalb des 24-Stunden-Fensters verlangt. Stand: freigegeben · wird geprüft · abgelehnt.
 - **Technik** (Bereich auf „Heute“, Chip neben Laden, Website, Büro, Alles; seit 23.12.2026) = Freigaben aus den Technik-Aufgaben
-  (GitHub). **Ansehen & freigeben** nur mit dem eigenen Zugang des Inhabers; am gemeinsamen Zugang steht **Ansehen** (nur lesen).
-  Bis dahin standen diese Freigaben unter **Büro**.
+  (GitHub), Knopf **Ansehen & freigeben**. Bis dahin standen diese Freigaben unter **Büro**.
 - **Laden** / **Ladenpost** (Menü, ganz oben; seit 23.12.2026) = die Vollbildseiten für den Laden-PC. **Alle Bereiche** führt von
   „Laden“ zurück ins Menü. **Beim Öffnen … hier starten** (Haken unten auf „Laden“) = dieser Rechner öffnet das Control Center mit „Laden“.
-- **Muster packen** (Kachel auf „Heute“) und die Zahl am Menüpunkt **Packstation** = packbereite Umschläge (seit 23.12.2026;
-  vorher alle offenen). Alle offenen stehen im Reiter „Alle offenen“.
+  **Auftrags-App Laden** (unter „Weitere Dashboards“) = die Laden-Ansicht der Auftrags-App, nicht diese Seite.
+- **Muster packen** (Kachel auf „Heute“) und die Zahl am Menüpunkt **Packstation** = packbereite Umschläge plus Restposten-Muster,
+  die wir selbst von der Rolle schneiden (seit 23.12.2026; vorher alle offenen), z. B. „3 zu packen, 4 noch zu schneiden“.
+  „Zu klären“ und „Wartet auf Ware“ zählen nicht; sie stehen im Reiter „Alle offenen“.

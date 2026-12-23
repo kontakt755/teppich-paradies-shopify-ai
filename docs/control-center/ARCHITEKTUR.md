@@ -415,13 +415,11 @@ Standardbetrieb wie ein Inhaber.
 
 **Notzugang am Laden-PC (seit 2026-12-23, Paket CC-ROLLEN-BAU).** Am Laden-PC arbeiten alle mit dem
 Einzelpasswort (Inhaber 23.12.: keine neuen Benutzer). Der Notzugang meldet sich als `inhaber` **ohne Kürzel**
-(`istNotzugang` im Server, `istNotzugang()`/`darfTechnikFreigeben()` in `kern/sitzung.mjs`). Unterschiede zum
-Inhaber mit eigenem Zugang: GitHub-Schreibaktionen (`tasks/<n>/transition|assign|comment`) bekommen 403
-(`darfPfad`), Technik-Freigaben stehen in der Sicht „Technik“ nur mit „Ansehen“, das Aufgaben-Detail zeigt keine
-Aktionsknöpfe. „Vorbereitet – nur noch prüfen“ erscheint auf „Heute“ und „Laden“ für alle außer „lesen“ mit
-den Arten des Ladens (`/api/freigaben/liste?fuer=laden`, `quellenFuerAnsicht` in `operations/lib/freigabe-liste.mjs`);
-unter „Entscheidungen“ sieht der Notzugang weiter alle Arten. Startseite je Rechner: Haken auf „Laden“
-(`localStorage` `tp-startseite`, `kern/router.mjs`).
+und hat dieselben Rechte wie der Inhaber. „Vorbereitet – nur noch prüfen“ erscheint auf „Heute“ und „Laden“ für
+alle außer „lesen“ mit den Arten des Ladens (`/api/freigaben/liste?fuer=laden`, `quellenFuerAnsicht` in
+`operations/lib/freigabe-liste.mjs`); unter „Entscheidungen“ sieht der Notzugang weiter alle Arten. Technik-Freigaben
+(GitHub) stehen in der Sicht „Technik“. Startseite je Rechner: Haken auf „Laden“ (`localStorage` `tp-startseite`,
+`kern/router.mjs`).
 
 Externe Schreibaktionen zu Shopify/Google finden **nicht** im Control Center statt (weiterhin nur über
 den Workflow mit Gates). Das Control Center schreibt ausschließlich Labels, Assignees und Kommentare nach GitHub.

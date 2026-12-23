@@ -28,6 +28,14 @@ test('Zahlen wie am Ziel: Menue-Zahl, Zeilen des Blocks, offene Umschlaege; kein
   const html = meineAufgabenBlock(quellen);
   assert.match(kachel(html, 'packen'), /href="#\/kunden\?tab=muster&amp;mpbereich=packen"/);
   assert.match(kachel(html, 'packen'), /Umschläge packbereit/);
+  // Restposten-Muster schneiden wir selbst: sie zaehlen mit, Text und Ziel sagen es (P2-3 der Pruefung, 23.12.2026).
+  const mitSchnitt = { pack: { verfuegbar: true, offen: 9, zahlen: { packen: 3, schneiden: 4, klaeren: 2 } } };
+  assert.equal(meineAufgabenStand(mitSchnitt).packen, 7);
+  assert.match(kachel(meineAufgabenBlock(mitSchnitt), 'packen'), /3 zu packen, 4 noch zu schneiden/);
+  assert.match(kachel(meineAufgabenBlock(mitSchnitt), 'packen'), /mpbereich=offen"/);
+  const nurSchnitt = { pack: { verfuegbar: true, offen: 4, zahlen: { packen: 0, schneiden: 4 } } };
+  assert.equal(meineAufgabenStand(nurSchnitt).packen, 4);
+  assert.match(kachel(meineAufgabenBlock(nurSchnitt), 'packen'), /mpbereich=schneiden"[\s\S]*von der Rolle schneiden/);
   assert.doesNotMatch(html, /data-aufgabe="bestellen"|Muster bestellen/);
   assert.match(kachel(html, 'verschicken'), /data-springe="heuteSelbstAbschicken"/);
 });
