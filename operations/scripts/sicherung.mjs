@@ -76,8 +76,9 @@ export const SICHERUNGSPFADE = Object.freeze([
   'ausschreibungen/bietermappe/eckdaten.json',
   // Privates Notizbuch und Laden-Notizen des Sekretaer-Bots (notizbuch.mjs): nur hier, nicht wiederherstellbar.
   'sekretaer/notizen/notizbuch.json', 'sekretaer/laden.json',
-  // Ladenpost: Notizen und Staende je Kunde, Sendekennungen gegen Doppelversand, Signatur - nur hier.
-  'ladenpost-vorgaenge.json', 'ladenpost-gesendet.json', 'ladenpost-signatur.txt', 'ladenpost-bausteine.json',
+  // Ladenpost: Notizen und Staende je Kunde, Sendekennungen gegen Doppelversand, Versand je Empfaenger
+  // (Rueckfrage vor dem Senden), Signatur - nur hier.
+  'ladenpost-vorgaenge.json', 'ladenpost-gesendet.json', 'ladenpost-versand.json', 'ladenpost-signatur.txt', 'ladenpost-bausteine.json',
   // Welche Bestellung schon ins GEL-Portal ging (gel-portal.mjs): ohne sie wuerde jede Sendung ein zweites Mal importiert.
   'sekretaer/gel-portal.json', 'sekretaer/gel-portal-konfig.json',
   // Sendungswaechter: was schon gemeldet ist (sonst ginge nach einer Wiederherstellung alles noch einmal raus).

@@ -77,6 +77,35 @@ export function pruefeKlick(v, { klick = null, wer } = {}) {
   throw new VorgangVeraltet(`${was} Bitte kurz ansehen und dann noch einmal klicken.`);
 }
 
+/** Fremde Eintraege, die Stand oder Zustaendigkeit aenderten, nach `nach` (null = alle). */
+export const fremdeAenderungen = (v, { wer, nach = null } = {}) => (v?.eintraege || []).filter(x => aendert(x) && x.wer !== wer && (!nach || x.am > nach));
+
+/**
+ * Versand je Empfaenger, getrennt vom Vorgang: { version: 1, versand: { "<adresse>": [{ am, wer }] } }, je Adresse die
+ * letzten 20 der letzten 60 Tage. Dient nur der Rueckfrage vor einer zweiten Mail; legt keinen Vorgang an.
+ */
+export const versandPfad = dir => path.join(dir, 'ladenpost-versand.json');
+const VERSAND_TAGE = 60;
+const VERSAND_JE = 20;
+export function leseVersand(file) {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (e) {
+    if (e?.code === 'ENOENT') return {};
+    throw new Error(`${path.basename(file)} ist nicht lesbar (${e?.code || e?.message}) – bitte aus der Sicherung holen`);
+  }
+  let d;
+  try { d = JSON.parse(text); } catch { d = null; }
+  if (!d?.versand || typeof d.versand !== 'object' || Array.isArray(d.versand)) throw new Error(`${path.basename(file)} ist beschädigt – bitte aus der Sicherung holen`);
+  return d.versand;
+}
+export function merkeVersand(file, adressen, { wer, jetzt = new Date() } = {}) {
+  const alle = leseVersand(file);
+  const grenze = new Date(jetzt.getTime() - VERSAND_TAGE * 86_400_000).toISOString();
+  for (const a of Object.keys(alle)) { alle[a] = (alle[a] || []).filter(x => x.am >= grenze); if (!alle[a].length) delete alle[a]; }
+  for (const a of adressen) if (ADRESSE.test(a)) alle[a] = [...(Object.hasOwn(alle, a) ? alle[a] : []), { am: jetzt.toISOString(), wer }].slice(-VERSAND_JE);
+  schreibeJson(file, { version: 1, versand: alle });
+}
+
 export function leseVorgaenge(file) {
   let text;
   try { text = fs.readFileSync(file, 'utf8'); } catch (e) {
@@ -108,8 +137,10 @@ export function uebergabeVon(v) {
 /**
  * Traegt eine Aktion ein. Wer schneller uebernommen hat, bleibt stehen. `klick` (Klick aus der Ansicht): gezeigter
  * Klick-Stand, siehe pruefeKlick; fehlt der Schluessel ganz (Senden, Hintergrund), wird nicht verglichen.
+ * `bezug` (nur Senden): was der Bildschirm kannte. Hat seitdem ein anderer den Vorgang uebernommen oder umgestellt
+ * (auch waehrend die Mail rausging), bleibt seine Zustaendigkeit stehen; null = unbekannt, dann bleibt jeder Kollege.
  */
-export function setzeVorgang(file, { adresse, aktion, text = '', wer, an = null, personen, nachfassenAm = null, lieferant = false, bisher = null, gesehen = null, klick, jetzt = new Date() } = {}) {
+export function setzeVorgang(file, { adresse, aktion, text = '', wer, an = null, personen, nachfassenAm = null, lieferant = false, bisher = null, gesehen = null, klick, bezug, jetzt = new Date() } = {}) {
   const key = String(adresse || '').trim().toLowerCase();
   if (!ADRESSE.test(key)) throw new VorgangFehler('Zu dieser Mail gibt es keine Adresse, an der die Notiz hängen kann.');
   const a = Object.hasOwn(AKTIONEN, aktion) ? AKTIONEN[aktion] : null;
@@ -124,10 +155,12 @@ export function setzeVorgang(file, { adresse, aktion, text = '', wer, an = null,
   if (aktion === 'uebergeben' && (!(personen || []).includes(an) || an === wer)) throw new VorgangFehler('Bitte auswählen, an wen der Vorgang geht.');
   const alle = leseVorgaenge(file);
   const v = Object.hasOwn(alle, key) ? alle[key] : { wer: null, stand: null, nachfassenAm: null, eintraege: [] };
-  if (aktion === 'uebernehmen' && v.wer && v.wer !== wer && v.stand?.art !== 'erledigt') throw new VorgangFehler(`${v.wer} kümmert sich schon darum.`);
+  // Erst der gezeigte Stand: wer gleichzeitig uebernimmt, bekommt 409, und die Ansicht zeigt danach den Gewinner.
   if (klick !== undefined && aktion !== 'notiz') pruefeKlick(v, { klick, wer });
+  if (aktion === 'uebernehmen' && v.wer && v.wer !== wer && v.stand?.art !== 'erledigt') throw new VorgangFehler(`${v.wer} kümmert sich schon darum.`);
   const vorher = v.wer;
   const artVorher = v.stand?.art || null;
+  const fremdNeu = bezug !== undefined && (bezug ? fremdeAenderungen(v, { wer, nach: bezug }).length > 0 : Boolean(v.wer && v.wer !== wer));
   const kopf = aktion === 'nachfassen' ? `${['wir', 'neu'].includes(bisher.art) ? 'Wieder melden' : 'Nachfassen'} am ${tagText(nachfassenAm)}`
     : aktion === 'rueckruf' ? `Rückruf vereinbart am ${tagText(nachfassenAm)}`
       : aktion === 'uebergeben' ? `übergibt an ${an}`
@@ -149,7 +182,7 @@ export function setzeVorgang(file, { adresse, aktion, text = '', wer, an = null,
   }
   if (aktion === 'zurueckgeben' || aktion === 'erledigt') v.wer = null;
   else if (aktion === 'uebergeben') v.wer = an;
-  else if (!['notiz', 'nachfassen', 'weitergeleitet'].includes(aktion)) v.wer = wer;
+  else if (!['notiz', 'nachfassen', 'weitergeleitet'].includes(aktion) && !fremdNeu) v.wer = wer;
   alle[key] = v;
   schreibeJson(file, { version: 1, vorgaenge: alle });
   return v;

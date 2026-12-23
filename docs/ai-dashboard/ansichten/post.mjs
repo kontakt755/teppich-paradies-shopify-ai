@@ -590,7 +590,7 @@ export function postKlick(e) {
   const von = a => e.target.closest(`[${a}]`);
   let el;
   if (briefKlick(e, { wer: werBinIch(), zeichne, gesendet: nachDemSenden, oeffne, bausteine: post.ordner?.bausteine, neueBausteine: l => { if (post.ordner) post.ordner.bausteine = l; zeichne(); } })) return true;
-  if ((el = von('data-post-schreib'))) { const art = el.dataset.postSchreib; const key = briefBeginnen(art, art === 'neu' ? null : post.mail, { gesehen: art === 'neu' ? null : gesehen(), klick: art === 'neu' ? null : post.kunde?.vorgang?.klick ?? null }); if (key) { if (art === 'neu') Object.assign(post, { neu: key, wahl: null, mail: null, kunde: null }); zeichne(); document.querySelector(art === 'antwort' || art === 'allen' ? '#briefText' : '#briefAn')?.focus(); } return true; }
+  if ((el = von('data-post-schreib'))) { const art = el.dataset.postSchreib; const key = briefBeginnen(art, art === 'neu' ? null : post.mail, { gesehen: art === 'neu' ? null : gesehen(), klick: art === 'neu' ? null : post.kunde?.vorgang?.klick ?? null, seit: (art === 'neu' ? null : post.kunde?.stand) || post.arbeit?.stand || null }); if (key) { if (art === 'neu') Object.assign(post, { neu: key, wahl: null, mail: null, kunde: null }); zeichne(); document.querySelector(art === 'antwort' || art === 'allen' ? '#briefText' : '#briefAn')?.focus(); } return true; }
   if ((el = von('data-post-aktion'))) {
     const aktion = el.dataset.postAktion;
     const feld = document.querySelector('#postNachfassen');

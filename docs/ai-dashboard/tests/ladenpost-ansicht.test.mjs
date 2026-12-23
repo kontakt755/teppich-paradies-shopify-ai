@@ -187,19 +187,20 @@ test('Entwurf scheitert: oben steht nicht "Senden nicht abgeschlossen"', async (
   assert.match(s.briefHinweis(null, null), /Senden nicht abgeschlossen/);
 });
 
-test('L2 Rueckfrage beim Senden: der Text bleibt, der naechste Klick sendet bewusst (trotzdem) mit dem gezeigten Klick-Stand', async () => {
+test('L2 Rueckfrage beim Senden: der Text bleibt, der naechste Klick bestaetigt genau diesen Konflikt', async () => {
   const s = schreibfenster();
   const klick = { am: '2026-12-23T09:55:00.000Z', wer: null };
-  const key = s.briefBeginnen('antwort', { id: 'm1', betreff: 'Frage', antwortAn: ['kunde@example.com'], an: 'laden@example.invalid', kopie: '', postfach: 'laden@example.invalid', dateien: [] }, { gesehen: '2026-12-23T09:00:00.000Z', klick });
+  const key = s.briefBeginnen('antwort', { id: 'm1', betreff: 'Frage', antwortAn: ['kunde@example.com'], an: 'laden@example.invalid', kopie: '', postfach: 'laden@example.invalid', dateien: [] }, { gesehen: '2026-12-23T09:00:00.000Z', klick, seit: '2026-12-23T10:00:00.000Z' });
   s.briefFuer(key).text = 'Ja, gern.';
   const satz = 'Person A hat um 11:01 Uhr schon eine Mail an kunde@example.com geschickt. Deine Mail ist noch nicht raus. Soll sie zusätzlich rausgehen, klicke noch einmal auf „Senden“.';
-  s.u.antworten = [{ status: 409, message: satz }, { gesendet: true, hinweis: null }];
+  const konflikt = 'gesendet:kunde@example.com:2026-12-23T10:01:00.000Z';
+  s.u.antworten = [{ status: 409, message: satz, daten: { konflikt } }, { gesendet: true, hinweis: null }];
   const klickSenden = () => s.briefKlick({ target: { closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : sel === '[data-brief-senden]' ? {} : null) } }, { wer: 'Person B', zeichne() {}, gesendet() {} });
   klickSenden(); await ruhe();
   assert.equal(s.briefFuer(key).fehler, satz);
   klickSenden(); await ruhe();
   const [erst, dann] = s.u.gesendet;
-  assert.deepEqual([erst.body.klick, erst.body.trotzdem, dann.body.trotzdem, erst.body.sendeId === dann.body.sendeId], [klick, false, true, false]);
+  assert.deepEqual([erst.body.klick, erst.body.seit, erst.body.bestaetigt, dann.body.bestaetigt, dann.body.beantwortet, erst.body.sendeId === dann.body.sendeId], [klick, '2026-12-23T10:00:00.000Z', null, konflikt, false, false]);
   assert.equal(s.briefFuer(key), null, 'gesendet und verworfen');
 });
 
@@ -402,4 +403,14 @@ test('Suche zeigt Kunden aus der Kundenakte ueber den Mails, mit Sprung zur Akte
   assert.match(a.u.html, /href="#\/kunden\?kunde=email%3Akunde%40example\.com">Kundenakte öffnen/);
   assert.match(a.u.html, /data-post-adresse="kunde@example.com">Mails dieses Kunden/);
   assert.match(a.u.html, /Keine Mail gefunden/);
+});
+
+test('Review P1: eine andere 409 (Mail schon beantwortet) bestaetigt keinen Konflikt je Kunde', async () => {
+  const s = schreibfenster();
+  const key = s.briefBeginnen('antwort', { id: 'm1', betreff: 'Frage', antwortAn: ['kunde@example.com'], an: '', kopie: '', postfach: 'laden@example.invalid', dateien: [] }, {});
+  s.briefFuer(key).text = 'Ja.';
+  s.u.antworten = [{ status: 409, message: 'Auf diese Mail hat inzwischen schon jemand geantwortet.' }, { gesendet: true }];
+  const klickSenden = () => s.briefKlick({ target: { closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : sel === '[data-brief-senden]' ? {} : null) } }, { wer: 'Person B', zeichne() {}, gesendet() {} });
+  klickSenden(); await ruhe(); klickSenden(); await ruhe();
+  assert.deepEqual([s.u.gesendet[1].body.beantwortet, s.u.gesendet[1].body.bestaetigt], [true, null]);
 });

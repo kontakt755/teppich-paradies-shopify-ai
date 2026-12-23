@@ -11,8 +11,16 @@
   - Notiz und Nachfassdatum vom anderen Platz erscheinen beim nächsten Abruf (spätestens nach einer Minute).
   - Ein gescheiterter Entwurf von Claude steht im Schreibfenster, nicht mehr als „Senden nicht abgeschlossen“.
   - Vor jedem Versand (auch „Neue Mail“ und „Als neue Mail weiterschreiben“) fragt die Ladenpost nach, wenn ein
-    Kollege dem Kunden inzwischen geschrieben hat, gerade schreibt oder aus kontakt@ geantwortet wurde, mit Namen und
-    Uhrzeit. Ein zweiter Klick auf „Senden“ schickt die Mail bewusst trotzdem. Dieselbe Person fragt sich nie selbst.
+    Kollege dem Kunden inzwischen geschrieben, ihn übernommen oder umgestellt hat, gerade schreibt oder aus kontakt@
+    geantwortet wurde, mit Namen und Uhrzeit, alles in einer Rückfrage. Eine Regel: jede fremde Spur, die der
+    Bildschirm beim Beginn der Mail nicht kannte, fragt; ist dieser Stand unbekannt, fragt sie im Zweifel. Ein zweiter
+    Klick auf „Senden“ schickt die Mail bewusst trotzdem, aber nur für genau das Gezeigte: kommt danach etwas Neues
+    dazu (weitere Antwort, weiterer Empfänger), fragt sie erneut. Dieselbe Person fragt sich nie selbst. Jeder Versand
+    wird je Empfänger vermerkt (`ladenpost-versand.json`, 60 Tage), auch für Kopien.
+  - Hat ein Kollege übernommen (auch während die Mail rausging), bleibt er nach dem Senden zuständig.
+  - „Neue Mail“ merkt sich den Stand beim Beginn des Schreibens; ein Nachladen der Liste währenddessen ändert ihn nicht.
+  - Die Nachfrage zu kontakt@ fragt vor dem Senden immer frisch nach, auch wenn die Liste kurz vorher nichts fand.
+  - Klicken zwei Plätze gleichzeitig „Übernehmen“, gewinnt einer, der andere bekommt den Namen statt eines Fehlers.
   - Fehlt der Ordner „Gesendet“, wird die beantwortete Mail trotzdem als „Beantwortet“ markiert.
   - Eine „Neue Mail“ kurz nach einer noch nicht angezeigten Kundenmail lässt den Kunden unter „Wir sind dran“.
   - Aus kontakt@ übernimmt die Ladenpost nur noch den Zeitpunkt der Antwort an den gefragten Kunden: weitere
