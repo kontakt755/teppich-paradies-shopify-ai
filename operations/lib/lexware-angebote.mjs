@@ -11,6 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { EIGENE_ABSENDER } from './zustellung-abgleich.mjs';
 
 // 7 und 14 Tage wie in ARCHITEKTUR.md (Paket Nachfassen 23.12.2026); vorher 5 und 12 - benutzt wurde es nie.
 export const ERSTES_NACHFASSEN_TAGE = 7;
@@ -30,7 +31,7 @@ export const lexwareKontaktePfad = dir => path.join(dir, 'lexware-angebote', 'ko
  * Dritter Schalter "bestelltexte": Reiter "Aus Angebot" im Einkauf (angenommene-angebote.mjs), nur Anzeige, kein Hintergrundlauf.
  */
 export const dienstEinstellungenPfad = dir => path.join(dir, 'lexware-angebote', 'einstellungen.json');
-export const DIENST_SCHALTER = Object.freeze(['angeboteAbgleich', 'serviceAbgleich', 'bestelltexte']);
+export const DIENST_SCHALTER = Object.freeze(['angeboteAbgleich', 'angeboteKontaktPostfach', 'serviceAbgleich', 'bestelltexte']);
 export function dienstAbgleichAn(dir, schalter) {
   if (!DIENST_SCHALTER.includes(schalter)) return false;
   try { return JSON.parse(fs.readFileSync(dienstEinstellungenPfad(dir), 'utf8'))?.[schalter] === true; } catch { return false; }
@@ -166,12 +167,14 @@ const flach = w => (Array.isArray(w) ? w.flatMap(flach) : w && typeof w === 'obj
  * Antworten von get_lexware_contact (einzeln oder als Array, mit oder ohne Huelle "contact")
  * -> { kontaktId: { emails, telefone } }. Nur E-Mail und Telefon, kein Name, keine Adresse:
  * mehr braucht weder der Telefon-Link noch der Abgleich mit den Service-Anfragen.
+ * Ein gescheiterter Abruf kommt als { id, fehler: "..." } an und wird als { fehler: true } gemerkt.
  */
 export function kontakteAusLexware(antworten) {
   const aus = {};
   for (const r of (Array.isArray(antworten) ? antworten : [antworten])) {
     const c = r?.contact || r;
     if (!c?.id) continue;
+    if (c.fehler) { aus[String(c.id)] = { fehler: true }; continue; }
     const personen = c.company?.contactPersons || [];
     const emails = [...flach(c.emailAddresses), ...personen.map(p => p?.emailAddress)]
       .map(e => String(e ?? '').trim().toLowerCase()).filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
@@ -182,9 +185,14 @@ export function kontakteAusLexware(antworten) {
   return aus;
 }
 
-/** Neue Kontakte zur Ablage dazu (gleiche ID: neuerer Stand gewinnt). */
+/**
+ * Neue Kontakte zur Ablage dazu (gleiche ID: neuerer Stand gewinnt), mit Zeitpunkt des Abrufs. Ein gescheiterter Abruf
+ * loescht die bisherige Adresse nicht, er vermerkt nur `fehlerAm`.
+ */
 export function kontakteErgaenzen(file, neu, jetzt = new Date()) {
-  const kontakte = { ...leseKontakte(file), ...neu };
+  const kontakte = { ...leseKontakte(file) };
+  const zeit = jetzt.toISOString();
+  for (const [id, k] of Object.entries(neu)) kontakte[id] = k.fehler ? { ...kontakte[id], fehlerAm: zeit } : { ...k, geholtAm: zeit };
   schreibeAngebote(file, { version: 1, stand: jetzt.toISOString(), kontakte });
   return Object.keys(kontakte).length;
 }
@@ -193,14 +201,37 @@ export function kontakteErgaenzen(file, neu, jetzt = new Date()) {
  * Kontakt-IDs offener und angenommener Angebote, deren E-Mail/Telefon noch fehlen - die holt
  * die Lexware-Routine mit get_lexware_contact. Offene zuerst (Telefon-Link der Nachfass-Liste),
  * dann die neuesten angenommenen. Hoechstens `max` je Lauf, damit der erste Lauf klein bleibt;
- * die Ablage fuellt sich ueber die Tage.
+ * die Ablage fuellt sich ueber die Tage. Bekannte Kontakte kommen nicht jeden Lauf wieder: nur nach einem gescheiterten
+ * Abruf, ohne E-Mail nach OHNE_ADRESSE_TAGE (jemand kann sie nachgetragen haben), sonst nach AUFFRISCHEN_TAGE.
  */
-export function fehlendeKontakte(daten, kontakte, max = 40) {
+export const OHNE_ADRESSE_TAGE = 7;
+export const AUFFRISCHEN_TAGE = 60;
+export function fehlendeKontakte(daten, kontakte, max = 40, jetzt = new Date()) {
   const ids = [
     ...(daten?.angebote || []).slice().sort((a, b) => String(b.datum).localeCompare(String(a.datum))),
     ...(daten?.angenommen || []).slice().sort((a, b) => String(b.datum).localeCompare(String(a.datum))),
   ].map(a => a.kontaktId).filter(Boolean);
-  return [...new Set(ids)].filter(id => !kontakte[id]).slice(0, max);
+  const alt = (k, tage) => jetzt.getTime() - (Date.parse(k.geholtAm || '') || 0) >= tage * TAG_MS;
+  // 0 = nie geholt, 1 = erneut holen, 2 = aktuell. Nie geholte zuerst, damit dauerhaft gescheiterte sie nicht verdraengen.
+  const rang = (k) => {
+    if (!k) return 0;
+    if (k.fehlerAm && !(Date.parse(k.geholtAm || '') >= Date.parse(k.fehlerAm))) return 1;
+    return alt(k, k.emails?.length ? AUFFRISCHEN_TAGE : OHNE_ADRESSE_TAGE) ? 1 : 2;
+  };
+  const einmal = [...new Set(ids)];
+  return [0, 1].flatMap(r => einmal.filter(id => rang(kontakte[id]) === r)).slice(0, max);
+}
+
+/**
+ * Kann der Abgleich ueberhaupt sehen, ob dieser Kunde geantwortet hat? null = ja, sonst der Grund. Nur aus der
+ * Lexware-Ablage, nie aus gelernten Adressen (die koennten aus kontakt@ stammen, vertraulich).
+ * @returns {null | 'nicht_geholt' | 'abruf_fehler' | 'keine_adresse'}
+ */
+export function nichtPruefbar(kontaktId, kontakte = {}) {
+  const k = kontaktId ? kontakte[kontaktId] : null;
+  if (!k) return 'nicht_geholt';
+  if ((k.emails || []).some(e => !EIGENE_ABSENDER.test(e))) return null;
+  return k.geholtAm || !k.fehlerAm ? 'keine_adresse' : 'abruf_fehler';
 }
 
 // --- Nachfass-Vermerke ---------------------------------------------------------

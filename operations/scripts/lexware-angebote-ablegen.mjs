@@ -10,8 +10,12 @@
  *
  * Aufrufe (Claude-Routine "lexware-angebote-abruf", Paket Nachfassen 23.12.2026):
  *   node operations/scripts/lexware-angebote-ablegen.mjs < angebote.json        # Angebote ablegen
- *   node operations/scripts/lexware-angebote-ablegen.mjs --kontakte-fehlen      # JSON-Liste der Kontakt-IDs ohne E-Mail/Telefon (hoechstens 40)
+ *   node operations/scripts/lexware-angebote-ablegen.mjs --kontakte-fehlen      # JSON-Liste der zu holenden Kontakt-IDs (hoechstens 40)
  *   node operations/scripts/lexware-angebote-ablegen.mjs --kontakte < k.json    # Antworten von get_lexware_contact ablegen
+ * Schritte der Routine nach dem Ablegen: --kontakte-fehlen lesen; jede ID EINZELN NACHEINANDER mit get_lexware_contact
+ * holen (parallel antwortet der Konnektor oft mit Fehler 500), nach einem Fehler hoechstens einmal wiederholen; alle
+ * Antworten als ein JSON-Array an --kontakte, gescheiterte als {"id":"<Kontakt-ID>","fehler":"kurz"}. Leere Liste = nichts
+ * zu tun. Bekannte Kontakte kommen erst nach 60 Tagen wieder, ohne E-Mail nach 7 Tagen, gescheiterte im naechsten Lauf.
  * Gespeichert werden je Kontakt nur E-Mail und Telefon. Den Abgleich mit den Service-Anfragen
  * rechnet der Dashboard-Dienst (alle 30 Minuten), damit serviceanfragen.json einen Schreiber behaelt.
  */
@@ -30,7 +34,8 @@ if (arg === '--kontakte-fehlen') {
 } else if (arg === '--kontakte') {
   const neu = kontakteAusLexware(JSON.parse(fs.readFileSync(0, 'utf8')));
   const gesamt = kontakteErgaenzen(lexwareKontaktePfad(dir), neu);
-  console.log(`${Object.keys(neu).length} Kontakte (nur E-Mail/Telefon) abgelegt, ${gesamt} insgesamt.`);
+  const gescheitert = Object.values(neu).filter(k => k.fehler).length;
+  console.log(`${Object.keys(neu).length - gescheitert} Kontakte (nur E-Mail/Telefon) abgelegt, ${gescheitert} gescheitert, ${gesamt} insgesamt.`);
 } else if (!arg) {
   const daten = angeboteAusLexware(JSON.parse(fs.readFileSync(0, 'utf8')));
   schreibeAngebote(lexwareAngebotePfad(dir), daten);

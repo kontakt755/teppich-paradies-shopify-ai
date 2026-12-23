@@ -12,7 +12,7 @@ import { istNurLesend } from '../../kern/sitzung.mjs';
 import { angebotAdminLink, angebotNachricht, angebotVollstaendig, whatsappLink } from '../../lib/angebot-nachricht.mjs';
 import { kunden } from './gemeinsam.mjs';
 import { lexwareKennzahlen, LEXWARE_SORTIERUNG } from '../../lib/lexware-kennzahlen.mjs';
-import { ABSAGE_GRUENDE, CHANCE_LABEL, NACHFASS_KNOEPFE, NACHFASS_LABEL, geaenderteFelder, heuteAnrufen, letzterKontaktText, mailStandAlt, ohneAdresseText, wartetText, nachfassFaelligZahl, nachfassMailLink, telefonLink, vorgangReihe } from '../../lib/angebote-nachfassen.mjs';
+import { ABSAGE_GRUENDE, CHANCE_LABEL, NACHFASS_KNOEPFE, NACHFASS_LABEL, geaenderteFelder, heuteAnrufen, mailStandAlt, ohneAdresseText, rueckmeldungText, wartetText, nachfassFaelligZahl, nachfassMailLink, telefonLink, vorgangReihe } from '../../lib/angebote-nachfassen.mjs';
 
 export function ensureKundenAngebote() {
   if (kunden.angebote || kunden.loadingAngebote) return;
@@ -64,12 +64,15 @@ function vermerkText(v) {
  * DASS und WANN er schrieb - aus kontakt@ nie Betreff oder Inhalt (Vertraulichkeit, Inhaber 23.12.2026).
  */
 function warumText(v) {
+  const inhaber = state.session?.benutzer?.rolle === 'inhaber';
+  const abgleich = kunden.lexware?.abgleich;
+  const stand = { geprueft: Boolean(abgleich?.mailAm), kontakt: inhaber && Boolean(abgleich?.kontakt) };
   if (v.stufe === 'wartet_auf_uns') {
-    return `<div class="nachfass-warum crit">${esc(wartetText(v, { inhaber: state.session?.benutzer?.rolle === 'inhaber' }))}</div>`;
+    return `<div class="nachfass-warum crit">${esc(wartetText(v, { inhaber, kontakt: stand.kontakt }))}</div>`;
   }
   if (v.stufe === 'faellig' && v.wiedervorlage) return `<div class="nachfass-warum">Wiedervorlage seit ${esc(tagDe(v.wiedervorlage))}.</div>`;
-  if (v.stufe === 'faellig') return `<div class="nachfass-warum">${v.alterTage >= 14 && v.status === 'angerufen' ? 'Zweites Nachfassen ist dran.' : esc(letzterKontaktText(v) || `Seit ${tageKurz(v.alterTage)} keine Rückmeldung.`)}</div>`;
-  if (v.stufe === 'entscheiden') return `<div class="nachfass-warum">Über 60 Tage offen: ein letzter Anruf oder mit Grund abschließen. ${esc(letzterKontaktText(v) || '')}</div>`;
+  if (v.stufe === 'faellig') return `<div class="nachfass-warum">${v.alterTage >= 14 && v.status === 'angerufen' ? 'Zweites Nachfassen ist dran.' : esc(rueckmeldungText(v, stand))}</div>`;
+  if (v.stufe === 'entscheiden') return `<div class="nachfass-warum">Über 60 Tage offen: ein letzter Anruf oder mit Grund abschließen. ${stand.geprueft ? esc(rueckmeldungText(v, stand)) : ''}</div>`;
   return '';
 }
 

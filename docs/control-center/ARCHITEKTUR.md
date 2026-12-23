@@ -1783,7 +1783,8 @@ ob jemand die Laden-Ansicht offen hat:
 - In Lexware wird nie etwas geschrieben. Die Daten legt die Claude-Routine `lexware-angebote-abruf` ab
   (`operations/scripts/lexware-angebote-ablegen.mjs`): offene Angebote mit Kontakt-ID, angenommene der letzten
   180 Tage (nur Kennungen), dazu mit `--kontakte-fehlen` / `--kontakte` je Kontakt nur E-Mail und Telefon
-  (`lexware-angebote/kontakte.json`, höchstens 40 neue je Lauf).
+  (`lexware-angebote/kontakte.json`, höchstens 40 je Lauf, einzeln nacheinander; Schritte im Kopf des Skripts). Die Ablage
+  ist der Zwischenspeicher: bekannte Kontakte erst nach 60 Tagen wieder, ohne E-Mail nach 7, gescheiterte im nächsten Lauf.
 
 ### 20a. Kunden › Angebote: „Angebote nachfassen“ (w-351, neu gebaut 2026-12-23)
 
@@ -1840,6 +1841,15 @@ bei Bedarf eine zweite Suche mit dort gelernten Adressen; ihr Ergebnis geht nur 
 in Themenordnern von verkauf@ zählen mit (`abgelegteAntworten`; Papierkorb nicht, dort liegen auch verworfene Entwürfe),
 `googlemail.com` gilt als `gmail.com`, Belegversand (Rechnung, Auftragsbestätigung, Mahnung, Lieferschein … ohne „AW:“) zählt nicht als Antwort. Fehlt die Lexware-Adresse, sagt es die
 Ansicht (`ohneAdresseText`); eine Antwort ohne jede Nummer im Verkehr ist nur mit `kontakte.json` erkennbar.
+
+**Nicht prüfbar** (`nichtPruefbar`, `rueckmeldungText`, 24.12.2026): „Keine Rückmeldung“ steht nur da, wenn der Abgleich lief
+und Lexware eine Kundenadresse kennt. Sonst steht in der Zeile „Nicht prüfbar, ob der Kunde geantwortet hat“ mit Grund (noch
+nicht geholt, Abruf gescheitert, keine Adresse in Lexware); die Zeile bleibt sichtbar, eine erkannte Kundenmail zählt weiter
+als „wartet auf uns“. Ohne Abgleich steht nur das Alter da.
+
+**kontakt@ nur mit eigenem Schalter:** `"angeboteKontaktPostfach": true` neben `angeboteAbgleich`, Standard aus, weil der
+Inhaber noch nicht entschieden hat. Ohne ihn wird der Zugang zu kontakt@ nicht einmal gelesen; die Sätze heißen dann
+„keine Rückmeldung in verkauf@“ und „bitte erst prüfen, ob schon jemand geantwortet hat“.
 
 **Vertraulichkeit kontakt@ (Laden-Sicht):** Der Abgleich rechnet zwei Stände: `mail` (Inhaber, alle Quellen) und
 `laden` (Mitarbeiter und Notzugang am Laden-PC, `ladenSicht`): Kundenmails nur aus verkauf@; aus kontakt@ nur unsere

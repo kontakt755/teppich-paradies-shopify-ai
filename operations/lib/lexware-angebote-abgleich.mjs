@@ -9,7 +9,7 @@
  *   - verkauf@ (Laden-Postfach, laden-postfach.json): alle Ordner ausser Gesendet, Papierkorb, Entwuerfe, Spam
  *     fuer Kundenmails; "Gesendete Objekte" ueber gesendetAusLaden() fuer unsere Mails. EXAMINE und BODY.PEEK,
  *     nur Kopfzeilen (From, To, Subject, Date, Auto-Submitted).
- *   - kontakt@ (Gmail, nachfassen/postfach.json): Gmail-Suche nach Angebotsnummern und Kundenadressen, nur Kopfzeilen.
+ *   - kontakt@ nur mit eigenem Schalter `angeboteKontaktPostfach` (Standard aus, Inhaberfrage offen): Gmail-Suche nach Angebotsnummern und Kundenadressen, nur Kopfzeilen.
  *   - Kalender: die iCal-Adressen aus laufzettel/einstellungen.json (wie der Laufzettel).
  *
  * VERTRAULICH (Inhaber): Aus kontakt@ darf der Laden nur erfahren, DASS und WANN etwas kam oder beantwortet wurde,
@@ -372,7 +372,9 @@ export async function angeboteAbgleichen(datei, { daten, kontakte = {}, jetzt = 
   // Zeitpunkt (`mailAm`, `kalenderAm`) bleibt dann der alte, damit die Ansicht "Stand von ..." zeigen kann.
   const mailFrisch = mailOk && !fehler.some(f => /^(verkauf|kontakt)@/.test(f));
   const kalenderFrisch = kalenderOk && !fehler.some(f => f.startsWith('Kalender'));
-  const mail = mailFrisch ? mailStand({ angebote, kontakte, eingang: [...eingang, ...nurInhaber.eingang], ausgang: [...ausgang, ...nurInhaber.ausgang], lieferanten }) : (alt.mail || {});
+  const mail = mailFrisch ? mailStand({ angebote, kontakte, eingang: [...eingang, ...nurInhaber.eingang], ausgang: [...ausgang, ...nurInhaber.ausgang], lieferanten })
+    // Ist kontakt@ abgeschaltet, darf auch bei einer Stoerung kein alter Stand mit kontakt@ stehen bleiben.
+    : (!hauptZugang && alt.quellen?.kontakt ? {} : (alt.mail || {}));
   // Sicht des Ladens (Mitarbeiter, Notzugang): Kundenmails nur aus verkauf@, aus kontakt@ nur unsere Antworten an
   // Adressen mit Ladenpost-Beleg (siehe ladenSicht). `belegt` kommt vom Aufrufer aus ladenSchriebAn().
   // Frisch fuer den Laden ist er, sobald verkauf@ antwortete: ein kontakt@-Ausfall darf in seiner Sicht keine Spur
@@ -413,11 +415,11 @@ export function ladenSicht({ eingang = [], ausgang = [], belegt = null } = {}) {
 export function leseAbgleich(datei) {
   let text;
   try { text = fs.readFileSync(datei, 'utf8'); } catch (e) {
-    if (e?.code === 'ENOENT') return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, ladenAm: null, kalenderAm: null, fehler: [] };
-    return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, ladenAm: null, kalenderAm: null, fehler: [`abgleich.json nicht lesbar (${e?.code || e?.message})`] };
+    if (e?.code === 'ENOENT') return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, ladenAm: null, kalenderAm: null, fehler: [], quellen: {} };
+    return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, ladenAm: null, kalenderAm: null, fehler: [`abgleich.json nicht lesbar (${e?.code || e?.message})`], quellen: {} };
   }
   try {
     const d = JSON.parse(text);
-    return { mail: d.mail || {}, laden: d.laden || {}, kalender: d.kalender || {}, stand: d.stand || null, mailAm: d.mailAm || null, ladenAm: d.ladenAm || null, kalenderAm: d.kalenderAm || null, fehler: d.fehler || [] };
-  } catch { return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, ladenAm: null, kalenderAm: null, fehler: ['abgleich.json beschädigt – der nächste Abgleich schreibt sie neu'] }; }
+    return { mail: d.mail || {}, laden: d.laden || {}, kalender: d.kalender || {}, stand: d.stand || null, mailAm: d.mailAm || null, ladenAm: d.ladenAm || null, kalenderAm: d.kalenderAm || null, fehler: d.fehler || [], quellen: d.quellen || {} };
+  } catch { return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, ladenAm: null, kalenderAm: null, fehler: ['abgleich.json beschädigt – der nächste Abgleich schreibt sie neu'], quellen: {} }; }
 }
