@@ -8,7 +8,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { createApi } from '../../../scripts/dashboard-api.mjs';
 import { leseNachfass, setzeNachfassVermerk, angeboteAusLexware } from '../../../operations/lib/lexware-angebote.mjs';
-import { mailStand, kalenderStand, eingangsOrdner, eingangLaden, angeboteAbgleichen, istAutomatik } from '../../../operations/lib/angebote-abgleich.mjs';
+import { mailStand, kalenderStand, eingangsOrdner, eingangLaden, angeboteAbgleichen, istAutomatik } from '../../../operations/lib/lexware-angebote-abgleich.mjs';
 import { SICHERUNGSPFADE } from '../../../operations/scripts/sicherung.mjs';
 import {
   nachfassVorgaenge, nachfassStufe, erledigtGrund, chanceVon, heuteAnrufen, agSchluessel, NACHFASS_STATUS, ABSAGE_GRUENDE, HEUTE_ANRUFEN_MAX,
@@ -202,7 +202,7 @@ const deps = (extra = {}) => ({
 test('Abgleich: speichert nur Zeitpunkte und Termin - kein Betreff, keine Adresse; Ausfall laesst den alten Stand stehen', async () => {
   const ordner = ablage();
   const api = createApi({ privatDirPath: PRIVAT_DIR, now: () => JETZT });
-  const r = await api.angeboteAbgleich({ deps: deps() });
+  const r = await api.lexwareAngeboteAbgleich({ deps: deps() });
   assert.deepEqual(r.fehler, []);
   const text = fs.readFileSync(path.join(ordner, 'abgleich.json'), 'utf8');
   assert.doesNotMatch(text, /Vermieterin|vertraulich|Frage zu|@kunde\.example|Testkunde/);
@@ -210,7 +210,7 @@ test('Abgleich: speichert nur Zeitpunkte und Termin - kein Betreff, keine Adress
   assert.equal(d.mail.w1.kundePostfach, 'kontakt@');
   assert.equal(d.kalender.t1, '2027-01-04');
   // verkauf@ faellt aus: der alte Mailstand bleibt, der Fehler steht ohne Zugangsdaten drin.
-  await api.angeboteAbgleich({ deps: deps({ eingangLadenFn: async () => { throw new Error('Zeitlimit'); } }) });
+  await api.lexwareAngeboteAbgleich({ deps: deps({ eingangLadenFn: async () => { throw new Error('Zeitlimit'); } }) });
   const d2 = JSON.parse(fs.readFileSync(path.join(ordner, 'abgleich.json'), 'utf8'));
   assert.deepEqual(d2.mail, d.mail);
   assert.deepEqual(d2.fehler, ['verkauf@: Zeitlimit']);
@@ -220,7 +220,7 @@ test('Abgleich: speichert nur Zeitpunkte und Termin - kein Betreff, keine Adress
 test('Ansicht: wartende Kunden oben, Variante und Termin ausgeblendet mit Grund, Lexware-Ablage unveraendert', async () => {
   const ordner = ablage();
   const api = createApi({ privatDirPath: PRIVAT_DIR, now: () => JETZT });
-  await api.angeboteAbgleich({ deps: deps() });
+  await api.lexwareAngeboteAbgleich({ deps: deps() });
   const vorher = fs.readFileSync(path.join(ordner, 'offen.json'), 'utf8');
   const d = api.lexwareAngebote({ name: 'Chef', rolle: 'inhaber' });
   assert.deepEqual(d.vorgaenge.map(v => [v.nummer, v.stufe]), [['AG961', 'wartet_auf_uns'], ['AG960', 'wartet_auf_uns'], ['AG964', 'faellig']]);
@@ -246,7 +246,7 @@ async function ruf(benutzer, method = 'GET', body = null) {
 
 test('Rollen und kontakt@: Mitarbeiter sehen "Kunde hat geschrieben" ohne Quelle kontakt@ und ohne Betreff, keine Quote; lesen 403', async () => {
   ablage();
-  await createApi({ privatDirPath: PRIVAT_DIR, now: () => JETZT }).angeboteAbgleich({ deps: deps() });
+  await createApi({ privatDirPath: PRIVAT_DIR, now: () => JETZT }).lexwareAngeboteAbgleich({ deps: deps() });
   const m = await ruf({ name: 'Ben', kuerzel: 'ben', rolle: 'mitarbeiter' });
   assert.equal(m.code, 200);
   assert.doesNotMatch(m.text, /kontakt@|Vermieterin|vertraulich|Frage zu AG961/);

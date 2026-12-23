@@ -1820,7 +1820,7 @@ Angebot des Vorgangs mit `verlauf` (wer, wann, was); beim Zusammenführen mehrer
 jüngste Wert, gelöscht wird mit `''`. Notiz/Wiedervorlage ohne Ergebnis verschieben die Ruhezeiten nicht
 (`geaendertAm` statt `aktualisiertAm`). Der Ordner `lexware-angebote` steht als Ganzes in `npm run daten:sichern`.
 
-**Abgleich** (`operations/lib/angebote-abgleich.mjs`, `api.angeboteAbgleich()`, stündlich im Dienst, erster Lauf 95 s
+**Abgleich** (`operations/lib/lexware-angebote-abgleich.mjs`, `api.lexwareAngeboteAbgleich()`, stündlich im Dienst, erster Lauf 95 s
 nach dem Start): liest nur über die vorhandenen Zugänge – verkauf@ (`laden-postfach.json`) alle Ordner außer Gesendet,
 Papierkorb, Entwürfe, Spam (EXAMINE, BODY.PEEK, nur Kopfzeilen) plus „Gesendete Objekte“ (`gesendetAusLaden`),
 kontakt@ (`nachfassen/postfach.json`, Gmail-Suche nach Angebotsnummern und Kundenadressen, nur Kopfzeilen), die

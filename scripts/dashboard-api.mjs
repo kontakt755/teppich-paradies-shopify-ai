@@ -129,7 +129,7 @@ import { rechnungsStand, rechnungLadenZeilen } from '../docs/ai-dashboard/lib/re
 import { rueckrufePfad, leseAlle as leseRueckrufe, setzeStatus as setzeRueckrufStatus, RUECKRUF_STATUS, RueckrufFehler } from '../operations/lib/rueckrufe.mjs';
 import { lexwareAngebotePfad, lexwareNachfassPfad, lexwareKontaktePfad, leseKontakte, leseNachfass, setzeNachfassVermerk, schreibeAngebote as schreibeLexwareDatei, NachfassFehler as NachfassVermerkFehler, alterTage } from '../operations/lib/lexware-angebote.mjs';
 import { NACHFASS_STATUS, NACHFASS_LABEL, ABSAGE_GRUENDE, nachfassVorgaenge, erledigtGrund, vorgangSchluessel } from '../docs/ai-dashboard/lib/angebote-nachfassen.mjs';
-import { angeboteAbgleichPfad, angeboteAbgleichen, leseAbgleich as leseAngeboteAbgleich } from '../operations/lib/angebote-abgleich.mjs';
+import { angeboteAbgleichPfad, angeboteAbgleichen, leseAbgleich as leseAngeboteAbgleich } from '../operations/lib/lexware-angebote-abgleich.mjs';
 import { einstellungenPfad as laufzettelEinstellungenPfad } from '../operations/lib/laufzettel.mjs';
 import { serviceLexwareAbgleichen, lexwarePruefenJeAnfrage, serviceAbgleichPfad } from '../operations/lib/service-lexware.mjs';
 import { serviceKontaktiertAbgleichen } from '../operations/lib/service-kontaktiert.mjs';
@@ -6644,7 +6644,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      * Kalender". Nur lesend an verkauf@, kontakt@ und den iCal-Adressen des Laufzettels; geschrieben wird nur
      * lexware-angebote/abgleich.json (Zeitpunkte je Angebot, kein Betreff, keine Adresse).
      */
-    async angeboteAbgleich({ deps = {} } = {}) {
+    async lexwareAngeboteAbgleich({ deps = {} } = {}) {
       const dir = privatDirPath || privatDir();
       const daten = readJsonIfExists(lexwareAngebotePfad(dir));
       if (!daten?.angebote?.length) return { angebote: 0, fehler: [] };

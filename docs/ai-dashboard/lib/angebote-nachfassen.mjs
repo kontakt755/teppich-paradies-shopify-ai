@@ -194,7 +194,7 @@ export const vorgangSchluessel = z => (z.kontaktId ? `k:${z.kontaktId}` : `n:${S
  * Zeilen (je Angebot, wie GET /api/angebote/lexware sie liefert) -> Vorgaenge je Kunde.
  * Kunde = Lexware-Kontakt; ohne Kontakt-ID zaehlt der Name. Zeilen mit `ausgeblendet` (erledigtGrund)
  * zaehlen nicht mit. Mailstand je Zeile (`kundeAm`, `kundeQuelle`, `wirAm`) kommt aus dem Postfach-Abgleich
- * (operations/lib/angebote-abgleich.mjs): nur Zeitpunkte, nie Betreff oder Inhalt.
+ * (operations/lib/lexware-angebote-abgleich.mjs): nur Zeitpunkte, nie Betreff oder Inhalt.
  */
 export function nachfassVorgaenge(zeilen = [], jetzt = new Date()) {
   const gruppen = new Map();
