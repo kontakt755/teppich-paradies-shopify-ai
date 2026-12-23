@@ -6,7 +6,7 @@
  * kommen aus vorhandenen Quellen; Alter, Farbstufe und Reihenfolge rechnet lib/todos.mjs
  * (FRISTEN, tageSeit, sortiereTodos) - es gibt keine zweite Fristentabelle.
  *
- * Zeile: { schluessel, art, von, text, seit, alterTage, ton, alter, aufgabeId? }
+ * Zeile: { schluessel, art, von, text, seit, alterTage, ton, alter, aufgabeId?, href? }
  *   schluessel  "rueckruf:<id>", "fall:<id>", "aufgabe:<id>", spaeter "mail:<id>" - gleich dem Schluessel
  *               der Zustaendigkeit (operations/lib/laden.mjs)
  */
@@ -31,9 +31,12 @@ export function ladenTodos({ rueckrufe = [], kundeWartet = [], aufgaben = [], zu
     return { ...z, alterTage, ton: tonNachAlter(alterTage, ...z.frist), alter: alterText(alterTage, z.alterBezug), frist: undefined };
   };
   const liste = [
+    // href: abgeschlossen wird ein Rueckruf nur unter Kunden › Rueckrufe (mit Notiz). Der Laden laeuft ohne Menue,
+    // ohne diesen Link fuehrte von hier kein Weg dorthin (Pruefung 23.12.2026: Rueckruf seit 50 Tagen offen).
     ...rueckrufe.filter(r => rueckrufFaellig(r, heute)).map(r => zeile({
       schluessel: `rueckruf:${r.orderId}`, art: 'Rückruf', von: r.kundenname && r.kundenname !== '–' ? r.kundenname : null,
       text: `${r.thema || 'Rückruf'} – ${r.telefon || 'keine Telefonnummer'}`, seit: r.datum, frist: FRISTEN.rueckruf,
+      href: `#/kunden?${new URLSearchParams({ tab: 'rueckrufe', auftrag: String(r.orderId), von: 'laden' })}`,
     })),
     // Wer erst kurz wartet, ist normal; ab der ersten Frist (14 Tage) ist es ein Fall fuer den Laden - sonst stuenden alle Musterkunden hier.
     ...kundeWartet.filter(w => (w.tage ?? 0) >= FRISTEN.kunde_antwortet[0]).map(w => zeile({

@@ -72,6 +72,15 @@ const schnittKnopf = (e) => {
 /** Rechnung mit Abweichung (lib/rechnungspruefung.mjs): "Erledigt" nimmt sie aus der Liste - dieselbe Ablage wie "Gesehen". */
 const erledigtKnopf = e => (e.erledigen ? `<button type="button" class="btn laden-knopf" data-laden-gesehen="${esc(e.schluessel)}">Erledigt</button>` : '');
 
+/**
+ * Eigene Aufgabe abhaken. Seit 23.12.2026 auch ohne vorheriges Uebernehmen: wer die Rolle geschnitten hat, hakt
+ * direkt ab (vorher drei Klicks: Uebernehmen, Name, Erledigt - wie "Zugeschnitten"/"Gepackt" geht es jetzt mit einem).
+ */
+const aufgabeErledigtKnopf = e => (e.aufgabeId ? `<button type="button" class="btn laden-knopf" data-laden-erledigt="${esc(e.aufgabeId)}">Erledigt</button>` : '');
+
+/** Rueckruf: abgeschlossen wird er unter Kunden › Rueckrufe (mit Notiz); der Link ist der Weg dorthin, auch fuer "lesen". */
+const oeffnenLink = e => (e.href ? `<a class="btn laden-knopf" href="${esc(e.href)}">Öffnen</a>` : '');
+
 function zeile(e, { lesen }) {
   const meta = [e.art, e.von, e.anzahl ? `${e.anzahl} Mails` : null].filter(Boolean).map(esc).join(' · ');
   // Zusammengelegte Mails eines Absenders: jeder Knopf gilt fuer alle (Schluessel mit Komma, siehe ladenKlick).
@@ -83,15 +92,15 @@ function zeile(e, { lesen }) {
     : z
     ? `<span class="laden-plakette">${esc(z.wer)} kümmert sich · ${esc(since(z.seit))}</span>
        ${lesen ? '' : `<button type="button" class="btn laden-knopf" data-laden-zurueck="${k}">Zurückgeben</button>
-       ${e.aufgabeId ? `<button type="button" class="btn laden-knopf" data-laden-erledigt="${esc(e.aufgabeId)}">Erledigt</button>` : ''}${schnittKnopf(e)}${erledigtKnopf(e)}`}`
+       ${aufgabeErledigtKnopf(e)}${schnittKnopf(e)}${erledigtKnopf(e)}`}`
     : `<span class="laden-plakette${e.ton ? ` ${esc(e.ton)}` : ''}">${esc(e.alter || '')}</span>
        ${lesen ? '' : laden.wer === (e.alle || [e.schluessel]).join(',')
     ? `<span class="laden-wer"><strong>Wer?</strong>${(laden.daten.personen || []).map(n => `<button type="button" class="btn laden-knopf" data-laden-wer="${esc(n)}" data-schluessel="${k}">${esc(n)}</button>`).join('')}<button type="button" class="btn btn-ghost laden-knopf" data-laden-abbrechen>Abbrechen</button></span>`
-    : `<button type="button" class="btn laden-knopf" data-laden-uebernehmen="${k}"${laden.daten.personen ? '' : ' disabled'}>Übernehmen</button>${schnittKnopf(e)}${erledigtKnopf(e)}`}`;
+    : `<button type="button" class="btn laden-knopf" data-laden-uebernehmen="${k}"${laden.daten.personen ? '' : ' disabled'}>Übernehmen</button>${aufgabeErledigtKnopf(e)}${schnittKnopf(e)}${erledigtKnopf(e)}`}`;
   const telefon = e.schluessel.startsWith('mail:') && !lesen && !e.nurInfo ? `<button type="button" class="btn laden-knopf" data-laden-telefonisch="${k}">Telefonisch erledigt</button>` : '';
   return `<li class="laden-zeile${e.rot || (e.ton === 'crit' && e.schluessel.startsWith('mail:')) ? ' laden-zeile-rot' : ''}">
     <div class="laden-text"><p class="small muted">${meta}</p><p class="laden-titel">${esc(e.text)}</p>${e.beantwortetAm ? '<p class="small muted">Schon aus dem Hauptpostfach beantwortet</p>' : ''}${e.nurHaken ? '<p class="small muted">Hier zählt nur der Haken: bitte anrufen und danach abhaken.</p>' : ''}${e.infoText ? `<p class="small muted">${esc(e.infoText)}</p>` : ''}${e.hinweis ? `<p class="small muted">${esc(e.hinweis)}</p>` : ''}</div>
-    <div class="laden-rechts">${rechts}${telefon}</div>
+    <div class="laden-rechts">${rechts}${telefon}${oeffnenLink(e)}</div>
   </li>`;
 }
 
