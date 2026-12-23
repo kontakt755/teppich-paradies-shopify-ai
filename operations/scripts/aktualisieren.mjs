@@ -265,15 +265,27 @@ function inGruppen(liste, groesse) {
 }
 
 /**
+ * Zugang fuer die blaetternden Teile (Bestellungen, Kunden, Angebote, Warenkoerbe, Bestand): derselbe wie ueberall,
+ * laesst aber zwischen den Seiten die Haelfte des Abfrage-Guthabens fuer andere Dienste frei (sync/orders.mjs
+ * wartenBeiThrottle). Alle uebrigen Aufrufer laufen ohne Reserve.
+ */
+async function syncZugang({ proxy: fertig } = {}) {
+  const { RESERVE_ANTEIL } = await import('../sync/orders.mjs');
+  const { erzeugeProxy } = await import('../sync/zugang.mjs');
+  const zugang = fertig ? { proxy: fertig, art: fertig.live === false ? 'sammeln' : 'test' } : await erzeugeProxy();
+  zugang.proxy.reserveAnteil = RESERVE_ANTEIL;
+  return zugang;
+}
+
+/**
  * optionen.bestellungen: 'voll' (Standard, Knopf "Jetzt aktualisieren" und Handlauf) laedt alle relevanten
  * Bestellungen neu; 'geaendert' (Sync-Dienst zwischen zwei vollen Laeufen) nur, was sich seit orders.json
  * geaendert hat (sync/orders.mjs fetchOrdersGeaendert). Ist das nicht sicher moeglich, laeuft der volle Abruf.
- * optionen.proxy: fertiger Proxy (Tests), sonst erzeugeProxy().
+ * optionen.proxy: fertiger Proxy (Tests), siehe syncZugang.
  */
 async function teilBestellungen(dir, _eingabe = null, optionen = {}) {
-  const { erzeugeProxy } = await import('../sync/zugang.mjs');
   const { fetchOrdersRelevant, fetchOrdersGeaendert, unvollstaendigeBestellungen, wartenBeiThrottle, mitArchiv, STANDARD_TAGE_FENSTER } = await import('../sync/orders.mjs');
-  const { proxy, art } = optionen.proxy ? { proxy: optionen.proxy, art: optionen.proxy.live === false ? 'sammeln' : 'test' } : await erzeugeProxy();
+  const { proxy, art } = await syncZugang(optionen);
   if (art === 'sammeln') throw new Error(KEIN_ZUGANG);
 
   // Abgrenzung (D fuer Vollstaendigkeit): alle Bestellungen der letzten 90
@@ -343,14 +355,13 @@ async function teilBestellungen(dir, _eingabe = null, optionen = {}) {
   };
 }
 
-async function teilKunden(dir, eingabe = null) {
+async function teilKunden(dir, eingabe = null, optionen = {}) {
   const { aufbereiten } = await import('../lib/kunden.mjs');
   let daten = eingabe?.daten ?? null;
   let hinweis = eingabe ? ausDatei(eingabe) : null;
   if (!daten) {
-    const { erzeugeProxy } = await import('../sync/zugang.mjs');
     const { fetchCustomers } = await import('../sync/customers.mjs');
-    const { proxy, art } = await erzeugeProxy();
+    const { proxy, art } = await syncZugang(optionen);
     if (art === 'sammeln') throw new Error(ohneZugang('kunden'));
     const { customers, seiten, gesammelt } = await fetchCustomers(proxy);
     if (gesammelt) throw new Error('Kein Zugang (Sammelmodus) - Kunden konnten nicht geladen werden');
@@ -364,14 +375,13 @@ async function teilKunden(dir, eingabe = null) {
   return { anzahl: modell.anzahl, hinweis };
 }
 
-async function teilAngebote(dir, eingabe = null) {
+async function teilAngebote(dir, eingabe = null, optionen = {}) {
   const { aufbereiten } = await import('../lib/angebote.mjs');
   let daten = eingabe?.daten ?? null;
   let quelle = eingabe ? ausDatei(eingabe) : null;
   if (!daten) {
-    const { erzeugeProxy } = await import('../sync/zugang.mjs');
     const { fetchDraftOrders } = await import('../sync/draftOrders.mjs');
-    const { proxy, art } = await erzeugeProxy();
+    const { proxy, art } = await syncZugang(optionen);
     if (art === 'sammeln') throw new Error(ohneZugang('angebote'));
     const { draftOrders, seiten, gesammelt } = await fetchDraftOrders(proxy);
     if (gesammelt) throw new Error('Kein Zugang (Sammelmodus) - Angebote konnten nicht geladen werden');
@@ -385,14 +395,13 @@ async function teilAngebote(dir, eingabe = null) {
   return { anzahl: modell.anzahl, hinweis: `${quelle} · ${modell.offen} offen` };
 }
 
-async function teilWarenkoerbe(dir, eingabe = null) {
+async function teilWarenkoerbe(dir, eingabe = null, optionen = {}) {
   const { aufbereiten } = await import('../lib/warenkoerbe.mjs');
   let daten = eingabe?.daten ?? null;
   let quelle = eingabe ? ausDatei(eingabe) : null;
   if (!daten) {
-    const { erzeugeProxy } = await import('../sync/zugang.mjs');
     const { fetchAbandonedCheckouts } = await import('../sync/abandonedCheckouts.mjs');
-    const { proxy, art } = await erzeugeProxy();
+    const { proxy, art } = await syncZugang(optionen);
     if (art === 'sammeln') throw new Error(ohneZugang('warenkoerbe'));
     const { checkouts, seiten, gesammelt } = await fetchAbandonedCheckouts(proxy);
     if (gesammelt) throw new Error('Kein Zugang (Sammelmodus) - Warenkoerbe konnten nicht geladen werden');
@@ -406,13 +415,12 @@ async function teilWarenkoerbe(dir, eingabe = null) {
   return { anzahl: modell.anzahl, hinweis: `${quelle} · ${modell.offenWert} € offener Wert` };
 }
 
-async function teilBestand(dir, eingabe = null) {
+async function teilBestand(dir, eingabe = null, optionen = {}) {
   const { aufbereiten } = await import('../lib/bestand.mjs');
   let daten = eingabe?.daten ?? null;
   if (!daten) {
-    const { erzeugeProxy } = await import('../sync/zugang.mjs');
     const { fetchInventoryLevels } = await import('../sync/inventory.mjs');
-    const { proxy, art } = await erzeugeProxy();
+    const { proxy, art } = await syncZugang(optionen);
     if (art === 'sammeln') throw new Error(ohneZugang('bestand'));
     const { standorte, bestand, gesammelt } = await fetchInventoryLevels(proxy);
     if (gesammelt) throw new Error('Kein Zugang (Sammelmodus) - Lagerbestand konnte nicht geladen werden');

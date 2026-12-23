@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   ORDERS_QUERY, ORDER_IDS_QUERY, BEZUG_QUERY, ORDER_AGREEMENTS_QUERY, BASIS_ROLLEN_QUERY, FESTPREIS_QUELLEN_QUERY,
-  fetchOrdersGeaendert, unvollstaendigeBestellungen,
+  fetchOrdersGeaendert, unvollstaendigeBestellungen, RESERVE_ANTEIL,
 } from '../sync/orders.mjs';
 import { TEIL_FN } from '../scripts/aktualisieren.mjs';
 
@@ -318,4 +318,19 @@ test('nodes(ids:) liefert fuer eine Bestellung null: ohne Fehler, trotzdem marki
   const j = lese(dir, 'bestelluebersicht/orders.json');
   assert.equal(j.unvollstaendig, undefined);
   assert.ok(j.orders.find((o) => o.id === 'gid://shopify/Order/2').agreements);
+});
+
+test('Reserve: jeder blaetternde Teil des Syncs markiert seinen Zugang, ein fremder Aufrufer nicht', async () => {
+  const seite = { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] };
+  for (const teil of ['kunden', 'angebote', 'warenkoerbe', 'bestand']) {
+    const proxy = { execute: async () => ({ customers: seite, draftOrders: seite, abandonedCheckouts: seite, locations: seite }) };
+    await TEIL_FN[teil](tmp(), null, { proxy });
+    assert.equal(proxy.reserveAnteil, RESERVE_ANTEIL, teil);
+  }
+  const a = aufbauen();
+  await lauf(tmp(), a, 'voll');
+  assert.equal(a.proxy.reserveAnteil, RESERVE_ANTEIL, 'bestellungen');
+  const fremd = aufbauen();
+  await fetchOrdersGeaendert(fremd.proxy, [{ id: 'gid://shopify/Order/1' }]);
+  assert.equal(fremd.proxy.reserveAnteil, undefined);
 });

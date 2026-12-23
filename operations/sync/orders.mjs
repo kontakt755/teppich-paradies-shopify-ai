@@ -379,16 +379,18 @@ export function normalisiereLineItem(li) {
  * Bleibt currentlyAvailable darunter, wird bis dahin gewartet (Zeit =
  * fehlendes Guthaben / restoreRate Punkte pro Sekunde).
  *
- * Dazu kommt eine Reserve fuer die anderen Dienste: die Haelfte von maximumAvailable (bei 2000
- * genau eine Abfrage zum Hoechstpreis von 1000 Punkten). Shopify bucht die VERLANGTEN Kosten vorab
- * ab; ohne Reserve stand das Guthaben waehrend des ganzen Sync-Laufs bei rund 700 Punkten und sank
- * mit jeder laufenden Bestellseite (696 verlangt) fast auf null. Wer in dieser Zeit fragte
- * (Preisfilter 23.12.2026 15:09Z), bekam "Throttled", und der eine Neuversuch fiel wieder in den
- * Lauf. Die Summe bleibt hoechstens maximumAvailable, sonst wartete eine Seite ewig.
+ * Reserve fuer andere Dienste (`reserveAnteil`, Anteil von maximumAvailable, Standard 0): nur der Sync des
+ * Control Centers setzt sie, ueber `proxy.reserveAnteil` (aktualisieren.mjs syncZugang). Shopify bucht die
+ * VERLANGTEN Kosten vorab ab; ohne Reserve stand das Guthaben waehrend des ganzen Sync-Laufs bei rund 700
+ * Punkten und sank mit jeder laufenden Bestellseite (696 verlangt) fast auf null. Wer in dieser Zeit fragte
+ * (Preisfilter 23.12.2026 15:09Z), bekam "Throttled", und der eine Neuversuch fiel wieder in den Lauf.
+ * Sie verlaengert einen Abruf um hoechstens Reserve / restoreRate (1000 / 100 = 10 s), egal wie viele Seiten:
+ * danach bestimmt in beiden Faellen nur das Nachfuellen das Tempo. Die Summe bleibt hoechstens
+ * maximumAvailable, sonst wartete eine Seite ewig.
  */
 export const RESERVE_ANTEIL = 0.5;
 
-export async function wartenBeiThrottle(proxy, { warten = (ms) => new Promise((r) => setTimeout(r, ms)), reserveAnteil = RESERVE_ANTEIL } = {}) {
+export async function wartenBeiThrottle(proxy, { warten = (ms) => new Promise((r) => setTimeout(r, ms)), reserveAnteil = proxy.reserveAnteil ?? 0 } = {}) {
   const letzte = proxy.requestLog?.at(-1);
   const status = letzte?.throttleStatus;
   if (!status || !(status.restoreRate > 0)) return 0;

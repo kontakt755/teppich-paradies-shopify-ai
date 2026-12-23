@@ -1465,8 +1465,10 @@ relevanten Bestellungen, dazu Kunde und Varianten per `nodes(ids:)`); voll im
 ersten Lauf und alle `TP_SYNC_VOLL_MINUTEN` (Standard 30). Messung 23.12.2026:
 voll 169 Abfragen, 7.881 Punkte, 65 s - nur Geaendertes 21 Abfragen, 694 Punkte,
 10 s. Der Knopf "Jetzt aktualisieren" und `daten:aktualisieren` laden immer voll.
-Zwischen den Seiten laesst der Dienst die Haelfte des Abfrage-Guthabens frei
-(`wartenBeiThrottle`), und waehrend eines Laufs steht `$TP_PRIVAT_DIR/sync-lauf.json`:
+Zwischen den Seiten laesst der Sync die Haelfte des Abfrage-Guthabens frei
+(`proxy.reserveAnteil`, nur `aktualisieren.mjs`; alle anderen Aufrufer von
+`wartenBeiThrottle` ohne Reserve; kostet je Abruf hoechstens 10 s), und waehrend
+eines Laufs steht `$TP_PRIVAT_DIR/sync-lauf.json`:
 Preisfilter, Bestand Lieferant I, Festpreis und Angebote warten darauf
 hoechstens 5 Minuten (`dienst-status.mjs`, `operations/lib/sync-lauf.mjs`).
 
