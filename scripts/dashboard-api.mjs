@@ -135,7 +135,7 @@ import { leseListe as leseSonderposten, verkaufeImLaden, verkaufeVonRolle, korri
 import { ohneUeberholtenFehler } from '../operations/scripts/aktualisieren.mjs';
 import { fragenPfad, leseFragen, frageBeantworten, fragenUebersicht, WerkbankFrageFehler } from '../operations/lib/werkbank-fragen.mjs';
 import { nachlaufEintraege, schreibeNachlauf } from '../operations/lib/bestell-nachlauf.mjs';
-import { pruefeOhneMail, ohneMailJeBestellung } from '../operations/lib/bestellt-ohne-mail.mjs';
+import { pruefeOhneMail, ohneMailJeBestellung, gesendetAusKontakt } from '../operations/lib/bestellt-ohne-mail.mjs';
 import { leseTreffer as lesePostfachTreffer } from '../operations/lib/bestell-postfachabgleich.mjs';
 import { gesendetAusLaden } from '../operations/lib/freigabe-abgleich-laden.mjs';
 import { leseLadenZugang, ladenPostfachPfad } from '../operations/lib/laden-mails.mjs';
@@ -3897,9 +3897,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Danach: was ist als bestellt vermerkt, ohne dass eine Bestellmail existiert? Frisch lesen, der Abgleich hakt selbst ab.
       const f = this._lieferantenKontext();
       const l = leseLadenZugang(ladenPostfachPfad(dir));
+      const g = lesePostfach(postfachPfad(dir));
       const ohneMail = await pruefeOhneMail({ privat: dir, jetzt: now(), modell: f.modell, statusAlle: f.statusAlle, stammdaten: f.stammdaten,
         postfach: lesePostfachTreffer(dir), sendungen: leseBestellJournal(dir).sendungen,
-        laden: l.zugang ? seit => gesendetAusLaden(l.zugang, seit) : null });
+        laden: l.zugang ? seit => gesendetAusLaden(l.zugang, seit) : null,
+        kontakt: g.zugang ? (seit, lieferanten) => gesendetAusKontakt(g.zugang, seit, { stammdaten: f.stammdaten, lieferanten }) : null });
       return { ...r, ohneMail };
     },
 

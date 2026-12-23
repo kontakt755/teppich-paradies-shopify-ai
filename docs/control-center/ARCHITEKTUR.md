@@ -2709,7 +2709,9 @@ lahm: `sperrenFehler` wird als roter Hinweis gezeigt.
   sucht der Dienst als bestellt vermerkte Ware ohne Mail an den Lieferanten in kontakt@ und, nur dafür und höchstens
   stündlich, im Gesendet-Ordner von verkauf@. Ergebnis `sekretaer/bestellt-ohne-mail.json` (nur Kennungen), To-do
   `ohne_bestellmail` ab dem nächsten Werktag. Beleg, Termin, Lieferant mit Weg Telefon/Portal oder eine Notiz
-  („telefonisch“, „Portal“ …) heben sie auf; ungeprüft heißt keine Warnung.
+  („telefonisch“, „Portal“ …) heben sie auf; ungeprüft heißt keine Warnung. Fehlt die Nummer im Betreff, zählt eine gesendete Mail an den
+  Lieferanten, die Qualität und Farbnummer nennt, wenn nur eine offene Bestellung diesen Artikel hat: dann bleibt
+  statt der roten Warnung „AB fehlt“.
 - **Doppelte Muster** (seit 23.12.2026): dasselbe Muster für denselben Kunden (E-Mail oder Telefon) bestellt die
   Musterautomatik innerhalb von 30 Tagen nur einmal; die spätere Bestellung wird ein Klärfall mit Nummer der früheren.
 - **Musterautomatik** (seit 2026-11-05, `operations/lib/muster-bestellautomatik.mjs`): liest dieselben aktiven
