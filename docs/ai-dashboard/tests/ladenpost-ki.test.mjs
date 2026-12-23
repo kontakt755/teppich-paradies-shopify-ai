@@ -68,6 +68,23 @@ test('Ohne Klick kein Aufruf: Lesen, Ordner, Kundenakte und Liste fragen Claude 
   assert.equal(prompts.length, 0);
 });
 
+test('Senden: Server verlangt bei Text aus einem Vorschlag den Haken und sperrt Luecken in jeder Schreibweise', async () => {
+  const entwurf = 'Guten Tag,\n\nvielen Dank für Ihre Nachricht zu Ihrer Bestellung.';
+  const { post } = aufbau({ an: true, antwort: JSON.stringify({ type: 'result', result: JSON.stringify({ kurz: 'k', entwurf, heikel: false }) }) });
+  await post.entwurf({ id: 'a', stichworte: '' });
+  const sende = (text, ki) => post.senden({ sendeId: `s${Math.random()}`, art: 'antwort', id: 'a', an: 'kunde@example.com', kopie: '', betreff: 'AW: Frage', text, wer: 'Person A', dateien: [], ...(ki ? { ki } : {}) });
+  // Ohne Flag der Ansicht erkennt der Server den Vorschlag am Text.
+  await assert.rejects(sende(`${entwurf}\nErgänzt.`), e => e.status === 400 && /bestätigen/.test(e.message));
+  await assert.rejects(sende('Guten Tag,\n\nganz eigener Text.', { vorschlag: true, geprueft: false }), e => e.status === 400 && /bestätigen/.test(e.message));
+  for (const l of ['am ….', '___', '<Datum>', '[…]', 'XX.XX.', '{Datum}', '(…)', '[Datum]']) {
+    await assert.rejects(sende(`${entwurf}\nIhr Termin ist ${l}`, { vorschlag: true, geprueft: true }), e => e.status === 400 && /ausfüllen/.test(e.message), l);
+  }
+  // Ausgefuellt und bestaetigt: der Schutz laesst durch (lehnt erst spaeter ab, weil es hier kein Postfach gibt).
+  await assert.rejects(sende(`${entwurf}\nIhr Termin ist am [12.01.] bzw. 12.01.`, { vorschlag: true, geprueft: true }), e => !/bestätigen|ausfüllen/.test(e.message));
+  // Ganz eigener Text ohne Vorschlag: kein Haken noetig, auch nicht mit "[…]".
+  await assert.rejects(sende('Guten Tag,\n\nSie schrieben „Der Teppich […] ist kurz“.'), e => !/bestätigen|ausfüllen/.test(e.message));
+});
+
 test('Senden: Server lehnt die Luecke aus einem Vorschlag ab, ein von Hand getipptes […] nicht', async () => {
   const { post } = aufbau({ an: true });
   await assert.rejects(post.senden({ sendeId: 'x1', art: 'antwort', id: 'a', an: 'kunde@example.com', kopie: '', betreff: 'AW: Frage', text: 'Guten Tag,\n\nIhr Termin ist am [… eintragen].', wer: 'Person A', dateien: [] }), e => e.status === 400 && /\[… eintragen\]/.test(e.message));
@@ -92,10 +109,11 @@ function fenster({ bestaetigen = () => true } = {}) {
     document: { querySelector: () => null }, window: { confirm: t => { u.fragen.push(t); return bestaetigen(t); } }, crypto: globalThis.crypto, Object, JSON, structuredClone,
     addEventListener() {},
   };
-  const api = vm.runInNewContext(`${ohneImporte('../ansichten/post-ki.mjs')}\n${ohneImporte('../ansichten/post-schreiben.mjs')}\n({ briefBeginnen, briefMaske, briefFuer, briefKlick })`, ctx);
+  const api = vm.runInNewContext(`${ohneImporte('../lib/ladenpost-ki-senden.mjs')}\n${ohneImporte('../ansichten/post-ki.mjs')}\n${ohneImporte('../ansichten/post-schreiben.mjs')}\n({ briefBeginnen, briefMaske, briefFuer, briefKlick, briefEingabe })`, ctx);
   const beginne = () => api.briefBeginnen('antwort', { id: 'm1', betreff: 'Frage', antwortAn: ['kunde@example.com'], an: 'laden@example.invalid', kopie: '', postfach: 'laden@example.invalid', dateien: [] }, { gesehen: '2026-12-23T09:00:00.000Z' });
   const klick = (key, attr, mehr = {}) => api.briefKlick({ target: { closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : sel === `[${attr}]` ? {} : null) } }, { wer: 'Person A', zeichne() {}, gesendet() {}, ...mehr });
-  return { ...api, u, beginne, klick };
+  const haken = (key, an = true) => api.briefEingabe({ type: 'input', target: { id: 'briefKiGeprueft', checked: an, closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : null), matches: () => false } }, { zeichne() {} });
+  return { ...api, u, beginne, klick, haken };
 }
 const VORSCHLAG = { vorschlag: true, kurz: 'Fragt nach dem Termin.', entwurf: 'Guten Tag,\n\nIhr Termin ist am [… eintragen]. Die Lieferung ist [Zusage prüfen: kostenlos].', heikel: false, spam: false, vorsicht: false, hinweise: [], pruefen: ['… eintragen', 'Zusage prüfen: kostenlos'], luecken: 1 };
 
@@ -162,6 +180,52 @@ test('Ansicht: zweimal vorschlagen ersetzt den unveraenderten ersten Vorschlag; 
   assert.equal(b.text, geaendert);
   assert.ok(b.ki.vorschlag, 'erster Vorschlag bleibt gekennzeichnet');
   assert.match(s.briefMaske(b, { ki: { vorschlag: true } }), /Vorschlag von Claude[\s\S]*Bitte prüfen/);
+});
+
+test('Ansicht: Pflicht-Haken ueber Senden, bleibt bei Aenderungen, neuer Vorschlag setzt ihn zurueck; Luecken jeder Schreibweise sperren', async () => {
+  const s = fenster();
+  const key = s.beginne();
+  const b = s.briefFuer(key);
+  const fertig = { ...VORSCHLAG, entwurf: 'Guten Tag,\n\nvielen Dank für Ihre Nachricht.', pruefen: [], luecken: 0 };
+  s.u.antworten.push(fertig);
+  s.klick(key, 'data-brief-vorschlag'); await ruhe();
+  assert.match(s.briefMaske(b, { ki: { vorschlag: true } }), /data-brief-ki-geprueft[^>]*>\s*Zusagen, Termine, Preise und Produktangaben habe ich selbst geprüft/);
+  s.klick(key, 'data-brief-senden', { wer: 'Person A' }); await ruhe();
+  assert.match(b.fehler, /Bitte erst bestätigen/);
+  assert.equal(s.u.gesendet.length, 1, 'kein Aufruf von post-senden');
+  s.haken(key);
+  b.text += ' Ergänzt.';
+  assert.equal(b.ki.vorschlag.geprueft, true, 'Aenderung laesst den Haken stehen');
+  b.text += '\nIhr Termin ist am ….';
+  s.klick(key, 'data-brief-senden', { wer: 'Person A' }); await ruhe();
+  assert.equal(b.fehler, 'Bitte erst ausfüllen: …');
+  b.text = b.text.replace('am ….', 'am 12.01.');
+  s.u.antworten.push({});
+  s.klick(key, 'data-brief-senden', { wer: 'Person A' }); await ruhe();
+  const gesendet = s.u.gesendet.at(-1);
+  assert.equal(gesendet.pfad, '/api/laden/post-senden');
+  assert.deepEqual(gesendet.body.ki, { vorschlag: true, geprueft: true });
+  // Neuer Vorschlag: Haken wieder aus.
+  const s2 = fenster(); const k2 = s2.beginne(); const b2 = s2.briefFuer(k2);
+  s2.u.antworten.push(fertig, fertig);
+  s2.klick(k2, 'data-brief-vorschlag'); await ruhe();
+  s2.haken(k2);
+  s2.klick(k2, 'data-brief-vorschlag'); await ruhe();
+  assert.equal(Boolean(b2.ki.vorschlag.geprueft), false);
+});
+
+test('Ansicht, Schalter aus: kein Haken, kein Feld ki beim Senden, getipptes "am …" geht', async () => {
+  const s = fenster();
+  const key = s.beginne();
+  const b = s.briefFuer(key);
+  b.text = 'Guten Tag,\n\nIhr Termin ist am … das klären wir [...].';
+  assert.doesNotMatch(s.briefMaske(b), /data-brief-ki-geprueft/);
+  s.u.antworten.push({});
+  s.klick(key, 'data-brief-senden', { wer: 'Person A' }); await ruhe();
+  assert.equal(b.fehler || '', '');
+  const g = s.u.gesendet.at(-1);
+  assert.equal(g.pfad, '/api/laden/post-senden');
+  assert.equal(Object.hasOwn(g.body, 'ki'), false);
 });
 
 test('Ansicht: wer waehrend des Vorschlags tippt, behaelt seinen Text', async () => {

@@ -6,6 +6,7 @@
  */
 import { esc, toast } from '../kern/helfer.mjs';
 import { orgSchreiben } from '../kern/api.mjs';
+import { KI_HAKEN, kiSendeFehler } from '../lib/ladenpost-ki-senden.mjs';
 
 const KLAMMER = /\[[^\]\n]*(?:eintragen|prüfen|pruefen|beifügen|ergänzen)[^\]\n]*\]/gi;
 const LUECKE = '[… eintragen]';
@@ -79,6 +80,14 @@ function verwerfen(b, { zeichne, merke }) {
   merke(b);
   zeichne();
 }
+
+/** Pflicht-Haken ueber "Senden", solange der Text aus einem Vorschlag stammt. */
+export function vorschlagHaken(b) {
+  if (!b.ki?.vorschlag) return '';
+  return `<label class="post-ki-haken small"><input type="checkbox" id="briefKiGeprueft" data-brief-ki-geprueft${b.ki.vorschlag.geprueft ? ' checked' : ''}${b.laeuft ? ' disabled' : ''}> ${esc(KI_HAKEN)}</label>`;
+}
+/** Sendesperre fuer Text aus einem Vorschlag (Luecken in jeder Schreibweise, Haken fehlt); sonst ''. */
+export const vorschlagSendeFehler = b => (b.ki?.vorschlag ? kiSendeFehler({ text: b.text, geprueft: Boolean(b.ki.vorschlag.geprueft) }) : '');
 
 /** Klicks auf die beiden Knoepfe dieses Bausteins. */
 export function vorschlagKlick(e, b, mit) {
