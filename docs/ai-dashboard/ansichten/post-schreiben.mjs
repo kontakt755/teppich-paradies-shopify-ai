@@ -6,7 +6,7 @@
  */
 import { esc, toast } from '../kern/helfer.mjs';
 import { orgSchreiben } from '../kern/api.mjs';
-import { betreffMit, offenerPlatzhalter } from '../lib/ladenpost.mjs';
+import { allePlatzhalter, betreffMit, offenerPlatzhalter } from '../lib/ladenpost.mjs';
 
 const PRAEFIX = 'tp-post-brief:';
 const AUFHEBEN_MS = 14 * 86_400_000;
@@ -126,6 +126,7 @@ export function briefMaske(b, { vorschlaege = [], bausteine = [], signatur = '',
       ${b.ki.kurz ? `<p class="small" role="status"><strong>Kurz:</strong> ${esc(b.ki.kurz)}</p>` : ''}
       ${b.ki.heikel ? '<p class="notice warn small" role="status">Das klingt nach einer Reklamation oder einem Widerruf. Claude schreibt dazu keinen Entwurf, bitte selbst antworten oder den Inhaber fragen.</p>' : ''}
     </div>` : ''}
+    <div data-brief-pruefen>${pruefListe(b.text)}</div>
     <label class="post-feld post-textfeld"><span>Text</span><textarea id="briefText" rows="10" data-focus-erhalten${zu}>\n${esc(b.text)}</textarea></label>
     <div class="post-knoepfe">${bausteine.length ? `<select id="briefBaustein" data-brief-baustein aria-label="Textbaustein einfügen"${zu}><option value="">Textbaustein einfügen …</option>${bausteine.map((x, i) => `<option value="${i}">${esc(x.titel)}</option>`).join('')}</select>` : ''}
       <button type="button" class="btn btn-sm" data-brief-baustein-neu${zu}>Text als Baustein merken</button>
@@ -139,6 +140,12 @@ export function briefMaske(b, { vorschlaege = [], bausteine = [], signatur = '',
     ${b.fehler ? `<p class="notice crit" role="alert">${esc(b.fehler)}</p>` : ''}
     <div class="post-knoepfe"><button type="button" class="btn btn-primary" data-brief-senden${b.ki.laeuft || b.laedt ? ' disabled' : zu}>${b.laeuft ? 'Wird gesendet …' : 'Senden'}</button><button type="button" class="btn" data-brief-weg="${esc(schluessel(b))}"${zu}>Verwerfen</button>${wer ? `<span class="small muted">als ${esc(wer)}</span>` : ''}</div>
   </div>`;
+}
+
+/** Ueber dem Text: was im Entwurf markiert ist und vor dem Senden gefuellt werden muss. */
+function pruefListe(text) {
+  const offen = allePlatzhalter(text);
+  return offen.length ? `<p class="notice warn small" role="status"><strong>Bitte prüfen:</strong> ${offen.map(p => esc(p.replace(/\s*(?:prüfen|pruefen|eintragen|ergänzen|beifügen)\s*:?\s*/i, ': ').replace(/^:\s*|:\s*$/g, ''))).join(' · ')}</p>` : '';
 }
 
 const base64 = datei => new Promise((ok, nein) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => nein(r.error); r.readAsDataURL(datei); });
@@ -163,6 +170,8 @@ export function briefEingabe(e, { zeichne, bausteine = [] }) {
   // Beim Neuzeichnen meldet das alte Textfeld noch ein "change" mit altem Inhalt: getippt wird nur ueber "input".
   if (e.type === 'change' && (FELDER[el.id] || el.id === 'briefStichworte')) return true;
   if (FELDER[el.id]) b[FELDER[el.id]] = el.value;
+  // Liste "Bitte prüfen" beim Tippen nachziehen, ohne neu zu zeichnen (der Fokus bleibt im Textfeld).
+  if (el.id === 'briefText') { const liste = el.closest('.post-brief')?.querySelector('[data-brief-pruefen]'); if (liste) liste.innerHTML = pruefListe(b.text); }
   else if (el.id === 'briefStichworte') b.ki.stichworte = el.value;
   else if (el.matches('[data-brief-original]')) b.original[Number(el.dataset.briefOriginal)].mit = el.checked;
   else if (el.matches('[data-brief-baustein]')) {

@@ -132,7 +132,7 @@ test('Entwurf: Preise und Links ohne Stichwort werden Platzhalter, Heikles bleib
   assert.equal(aus('Das kostet 49,00 €.', {}, 'Preis 49 Euro').entwurf, 'Das kostet 49,00 €.');
   assert.equal(aus('Siehe https://boese.example/x und www.teppich-paradies.net/a').entwurf, 'Siehe [Link prüfen: boese.example/x] und www.teppich-paradies.net/a');
   assert.equal(aus('https://www.teppich-paradies.net.boese.example/').entwurf, '[Link prüfen: www.teppich-paradies.net.boese.example/]');
-  assert.deepEqual(aus('Text', { heikel: true }), { kurz: 'k', entwurf: '', heikel: true });
+  assert.deepEqual(aus('Text', { heikel: true }), { kurz: 'k', entwurf: '', heikel: true, pruefen: [] });
   assert.throws(() => entwurfAus('kein JSON'));
   assert.throws(() => entwurfAus('{"is_error":true,"result":"Limit"}'));
 });

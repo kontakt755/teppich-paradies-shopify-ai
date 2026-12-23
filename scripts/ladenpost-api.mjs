@@ -14,6 +14,7 @@ import * as post from '../operations/lib/ladenpost.mjs';
 import * as schreib from '../operations/lib/ladenpost-schreiben.mjs';
 import { VorgangFehler, leseVorgaenge, merkeAntworten, schreibeJson, setzeVorgang, vorgaengePfad } from '../operations/lib/ladenpost-vorgaenge.mjs';
 import { EntwurfFehler, entwurfAus, frageClaude, promptFuer } from '../operations/lib/ladenpost-entwurf.mjs';
+import { faktenFuer } from '../operations/lib/ladenpost-fakten.mjs';
 import { ladenPersonenPfad, lesePersonen } from '../operations/lib/laden.mjs';
 import { offenerPlatzhalter, tagVon, teileZitat, vorgangStand } from '../docs/ai-dashboard/lib/ladenpost.mjs';
 import { gesendetAn, leseLadenZugang, ladenPostfachPfad } from '../operations/lib/laden-mails.mjs';
@@ -454,7 +455,9 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         const [m, k] = [await mail(id), await this.kunde({ id }).catch(() => null)];
         const { neu, alt } = teileZitat(m.text);
         const verlauf = k ? [...k.verlauf, ...(k.vorgang?.eintraege || [])].sort((a, b) => new Date(b.am) - new Date(a.am)) : [];
-        return entwurfAus(await claude(promptFuer({ mail: { betreff: m.betreff, neu, alt }, kunde: k && { ...k, verlauf }, stichworte, heute: tagVon(now()) })), { stichworte });
+        const akte = k && { ...k, verlauf };
+        const fakten = faktenFuer({ kunde: akte, anliegen: `${m.betreff}\n${neu}\n${stichworte}`, heute: tagVon(now()), privat: dir() });
+        return entwurfAus(await claude(promptFuer({ mail: { betreff: m.betreff, neu, alt }, kunde: akte, stichworte, heute: tagVon(now()), fakten })), { stichworte, fakten });
       } catch (e) {
         if (e instanceof EntwurfFehler) throw new ApiError(503, 'Claude konnte gerade keinen Entwurf schreiben. Du kannst selbst schreiben oder es später noch einmal versuchen.');
         throw e;

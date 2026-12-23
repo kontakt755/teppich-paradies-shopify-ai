@@ -105,7 +105,10 @@ export function gruppeVon(v, jetzt = new Date()) {
 }
 
 /** Platzhalter, die ein Mensch noch fuellen muss: "[Termin eintragen]". Damit wird nie gesendet. */
-export const offenerPlatzhalter = text => /\[[^\]\n]*(?:eintragen|prüfen|pruefen|beifügen|ergänzen)[^\]\n]*\]/i.exec(String(text || ''))?.[0] || null;
+const PLATZHALTER = /\[[^\]\n]*(?:eintragen|prüfen|pruefen|beifügen|ergänzen)[^\]\n]*\]/gi;
+export const offenerPlatzhalter = text => String(text || '').match(PLATZHALTER)?.[0] || null;
+/** Alle offenen Platzhalter ohne Klammern, je Wortlaut einmal: die Liste "Bitte prüfen" ueber dem Text. */
+export const allePlatzhalter = text => [...new Set((String(text || '').match(PLATZHALTER) || []).map(p => p.slice(1, -1).trim()))];
 
 /** Betreff mit genau einem Vorsatz: "AW: AW: Re: Frage" -> "AW: Frage". */
 export const betreffMit = (vorsatz, betreff) => `${vorsatz}: ${String(betreff || '').replace(/^\s*(?:(?:re|aw|wg|fwd?)\s*:\s*)+/i, '').trim() || '(ohne Betreff)'}`;

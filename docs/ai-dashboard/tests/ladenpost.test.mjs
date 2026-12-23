@@ -154,7 +154,7 @@ test('Entwurf: Claude bekommt Mail und Akte, sendet nie', async () => {
   const prompts = [];
   const lib = { ...echt, mailLesen: async () => ({ gegenueber: { name: 'T', adresse: 'kunde@example.com' }, betreff: 'Frage', text: 'Passt das?' }), mailsMit: async () => [] };
   const post = createLadenpost({ api: { kundenDetail: () => AKTE, kundenSuche: () => ({}) }, dir: () => dir, lib, schreiben: {}, claude: async p => { prompts.push(p); return '{"kurz":"k","entwurf":"Guten Tag,","heikel":false}'; } });
-  assert.deepEqual(await post.entwurf({ id: 'a', stichworte: 'ja' }), { kurz: 'k', entwurf: 'Guten Tag,', heikel: false });
+  assert.deepEqual(await post.entwurf({ id: 'a', stichworte: 'ja' }), { kurz: 'k', entwurf: 'Guten Tag,', heikel: false, pruefen: [] });
   assert.match(prompts[0], /Passt das\?[\s\S]*/);
   assert.match(prompts[0], /Bestellung #1000/);
   assert.doesNotMatch(prompts[0], /Beim Lieferanten bestellen/, 'interner Schritt bleibt draussen');
