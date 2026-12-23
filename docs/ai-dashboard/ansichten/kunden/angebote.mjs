@@ -160,7 +160,7 @@ function lexwareBlock() {
   const { karten, rest } = heuteAnrufen(vorgaenge);
   const je = stufe => sortiereVorgaenge(vorgaenge.filter(v => v.stufe === stufe), sortierung);
   const ausgeblendet = d.ausgeblendet || [];
-  const inhaber = state.session?.benutzer?.rolle ? state.session.benutzer.rolle === 'inhaber' : true;
+  const inhaber = state.session?.benutzer?.rolle === 'inhaber';
   const abgleichHinweis = d.abgleich?.fehler?.length ? `<p class="notice warn small">${esc(d.abgleich.fehler.join(' · '))}</p>` : '';
   return `
     <h2 style="margin:0 0 6px">Angebote nachfassen</h2>

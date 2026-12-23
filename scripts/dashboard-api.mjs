@@ -6578,7 +6578,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (!daten || !Array.isArray(daten.angebote)) {
         return { verfuegbar: false, quelle: file, hinweis: 'Die Lexware-Angebote wurden noch nicht abgerufen. Das macht die Claude-Routine „Lexware-Angebote“ werktags früh.' };
       }
-      const inhaber = !benutzer || benutzer.rolle === 'inhaber';
+      // Abschlussquote nur fuer den Inhaber mit eigenem Konto; der Notzugang am Laden-PC zaehlt wie ein Mitarbeiter
+      // (Pruefung PR 3509, P2-5).
+      const inhaber = benutzer?.rolle === 'inhaber';
       // Voller Postfachstand (auch eingehende kontakt@-Mails) nur fuer den Inhaber mit eigenem Konto. Mitarbeiter und
       // Notzugang (Laden-PC) bekommen die Sicht des Ladens: Kundenmails nur aus verkauf@, aus kontakt@ nur unsere
       // Antworten an Adressen mit Ladenpost-Beleg (lexware-angebote-abgleich.mjs, ladenSicht). Dadurch gibt es in

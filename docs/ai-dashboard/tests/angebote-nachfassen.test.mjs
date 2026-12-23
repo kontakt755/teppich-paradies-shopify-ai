@@ -145,11 +145,12 @@ test('Rechte: Mitarbeiter sehen und vermerken die Liste mit Betrag (Inhaber 23.1
   assert.equal(leseNachfass(nachfassDatei).x2.status, 'kein_interesse');
   assert.equal(leseNachfass(nachfassDatei).x2.aktualisiertVon, 'Ben');
 
-  for (const benutzer of [null, { name: 'Chef', kuerzel: 'chef', rolle: 'inhaber' }]) {
-    const r = await ruf(benutzer);
-    assert.equal(r.code, 200);
-    assert.deepEqual(JSON.parse(r.text).abschluss, { angenommen: 3, abgelehnt: 1, zeitraumTage: 365 });
-  }
+  // Abschlussquote nur fuer den Inhaber mit eigenem Konto; Notzugang (Laden-PC) wie Mitarbeiter (Pruefung PR 3509, P2-5).
+  const notzugang = await ruf(null);
+  assert.equal(notzugang.code, 200);
+  assert.equal(JSON.parse(notzugang.text).abschluss, null);
+  const chef = await ruf({ name: 'Chef', kuerzel: 'chef', rolle: 'inhaber' });
+  assert.deepEqual(JSON.parse(chef.text).abschluss, { angenommen: 3, abgelehnt: 1, zeitraumTage: 365 });
 });
 
 test('Dienst: Service-Anfrage wird aus Lexware "Gewonnen", Postfach-Abgleich laeuft ohne Laden-Ansicht mit, Mitarbeiter sehen keine Angebotsnummer', async () => {

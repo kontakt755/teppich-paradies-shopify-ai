@@ -259,6 +259,7 @@ test('Rollen und kontakt@: Mitarbeiter und Notzugang erfahren nichts von eingehe
     assert.equal(w.kundeQuelle, null);
     assert.equal(md.vorgaenge.find(v => v.nummer === 'AG961').kundeQuelle, 'verkauf@', 'eigenes Postfach des Ladens darf genannt werden');
     assert.equal(md.vorgaenge.find(v => v.nummer === 'AG961').betrag, 2500, 'Mitarbeiter sehen den genauen Betrag');
+    assert.equal(md.abschluss, null, `Abschlussquote nur Inhaber (${benutzer?.rolle || 'Notzugang'})`);
   }
   const md = JSON.parse((await ruf({ name: 'Ben', kuerzel: 'ben', rolle: 'mitarbeiter' })).text);
   assert.equal(md.abschluss, null, 'Abschlussquote nur Inhaber');
