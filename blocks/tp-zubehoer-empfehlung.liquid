@@ -296,6 +296,42 @@
   </section>
 {%- endif -%}
 
+{%- if tp_ze_gruppen != blank -%}
+  <script>
+    (function () {
+      // Die eingegebene Flaeche geht erst beim Klick an den Zubehoerlink
+      // (?flaeche=, gelesen von blocks/tp-zubehoer-menge). Im HTML und damit
+      // fuer Suchmaschinen bleiben die Adressen ohne Zusatz.
+      if (window.tpZeFlaeche) return;
+      window.tpZeFlaeche = true;
+
+      function flaeche() {
+        var paket = document.querySelector('#tp-paket-flaeche [data-sqm-input]');
+        var wert = paket ? parseFloat(String(paket.value).replace(',', '.')) : 0;
+        var rolle = !paket && document.querySelector('[id^="tp-rwc-"][data-product-id]');
+        if (rolle && typeof rolle.tpRwcBestellmass === 'function') {
+          var mass = rolle.tpRwcBestellmass();
+          wert = (mass.breite * mass.laenge) / 10000;
+        }
+        return wert > 0 && wert <= 10000 ? Math.round(wert * 100) / 100 : 0;
+      }
+
+      function anhaengen(event) {
+        var link = event.target.closest && event.target.closest('a.tp-ze__link');
+        if (!link) return;
+        var ziel = new URL(link.href, window.location.origin);
+        var qm = flaeche();
+        if (qm) ziel.searchParams.set('flaeche', String(qm).replace('.', ','));
+        else ziel.searchParams.delete('flaeche');
+        link.href = ziel.pathname + ziel.search;
+      }
+      ['click', 'auxclick', 'contextmenu'].forEach(function (name) {
+        document.addEventListener(name, anhaengen);
+      });
+    })();
+  </script>
+{%- endif -%}
+
 {% stylesheet %}
   .tp-ze {
     margin: 0 0 16px;
