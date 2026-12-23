@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
+import { nurTemp, tempOrdner } from './_tempordner.mjs';
 import path from 'node:path';
 import { artikelIndex, artikelFinden, bestelltexte, bestellmasse, positionsArt, alsText, VORHER_PRUEFEN } from '../lib/bestelltext-angebot.mjs';
 import { legeAngenommeneAb, leseAngenommene, bestelltextAktiv, angenommenPfad } from '../lib/angenommene-angebote.mjs';
@@ -132,8 +132,7 @@ test('Nur angenommene Angebote; vorhandene Lieferantenpost warnt zuerst', () => 
 });
 
 test('Ablage: ohne Preise und Kontaktdaten, nicht mehr Angenommenes fällt heraus, kaputte Datei wird nicht überschrieben', (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bestelltext-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const dir = tempOrdner(t, 'bestelltext');
   const jetzt = new Date('2026-12-03T10:00:00Z');
   const q = angebot([P('TB Testflor #12', 20, 'm²', '4,00x5,00')]);
   legeAngenommeneAb(dir, [q, angebot([], { id: 'q-2', voucherNumber: 'AG901', voucherStatus: 'open' }), angebot([], { id: 'q-3', voucherNumber: 'AG800', updatedDate: '2026-08-01' })], jetzt);
@@ -161,12 +160,19 @@ test('Ablage: ohne Preise und Kontaktdaten, nicht mehr Angenommenes fällt herau
 });
 
 test('Schalter: ohne Datei, kaputt oder nicht genau true heißt aus', (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bestelltext-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const dir = tempOrdner(t, 'bestelltext');
   assert.equal(bestelltextAktiv(dir), false);
   fs.mkdirSync(path.join(dir, 'lexware-angebote'));
   for (const [inhalt, soll] of [['{', false], ['{"angeboteAbgleich":true}', false], ['{"bestelltexte":"ja"}', false], ['{"bestelltexte":true}', true]]) {
     fs.writeFileSync(dienstEinstellungenPfad(dir), inhalt);
     assert.equal(bestelltextAktiv(dir), soll);
   }
+});
+
+test('Schutz: ein Link in den Betriebsordner wird vor dem Schreiben erkannt', (t) => {
+  const betrieb = tempOrdner(t, 'betrieb');
+  const ziel = tempOrdner(t, 'kopie');
+  fs.symlinkSync(betrieb, path.join(ziel, 'lieferanten'));
+  assert.throws(() => nurTemp(path.join(ziel, 'lieferanten', 'stammdaten.json'), betrieb), /echten Betriebsordner/);
+  assert.equal(nurTemp(path.join(ziel, 'neu', 'x.json'), betrieb), path.join(ziel, 'neu', 'x.json'));
 });

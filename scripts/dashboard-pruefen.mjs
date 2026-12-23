@@ -153,7 +153,8 @@ function kopieFuellen(quelle, ziel) {
   for (const n of KOPIEREN) {
     if (!fs.existsSync(path.join(quelle, n))) continue;
     fs.mkdirSync(path.dirname(path.join(ziel, n)), { recursive: true });
-    fs.cpSync(path.join(quelle, n), path.join(ziel, n), { recursive: true });
+    // dereference: ein Link in der Quelle bliebe sonst ein Link, und die "Kopie" schriebe in den echten Ordner.
+    fs.cpSync(path.join(quelle, n), path.join(ziel, n), { recursive: true, dereference: true });
   }
   // Ansicht "Onlineshop": aus der neuesten Rentabilitaetsrechnung nur die zwei Dateien, die sie liest
   // (der Ordner selbst enthaelt Belege als PDF und Text).

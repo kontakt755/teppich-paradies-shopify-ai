@@ -8,6 +8,8 @@
   - `npm run -s angebot:bestelltext`: dasselbe im Terminal.
   - `npm run -s belege:fehlen -- --monat JJJJ-MM`: Abbuchungen ohne Beleg, nur lesend. Die Rechnung der Belegmappe
     wurde dafür herausgelöst, ihr Ergebnis bleibt gleich.
+  - `dashboard:pruefen` löst Links in der Datenquelle beim Kopieren auf; vorher konnte die Prüfkopie über einen Link in
+    den echten Ordner schreiben. Neue Tests legen Daten nur über `operations/tests/_tempordner.mjs` ab.
 - **Getestet:** `operations/tests/bestelltext-angebot.test.mjs`, `operations/tests/belege-fehlen.test.mjs`,
   `docs/ai-dashboard/tests/angebot-bestelltext-api.test.mjs`, alle mit erfundenen Daten; `npm run -s pruefen`;
   Sichtprüfung bei 390 und 1440 px mit erfundenen Daten.

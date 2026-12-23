@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
+import { tempOrdner } from './_tempordner.mjs';
 import path from 'node:path';
 import { fehlendeZeilen } from '../lib/belege-mappe.mjs';
 import { fehlendeBelege, listeText, main } from '../scripts/belege-fehlen.mjs';
@@ -11,8 +11,7 @@ const beleg = (datei, o = {}) => ({ datei, sha256: datei, originalName: datei, r
 const buchung = (datum, betrag, name, o = {}) => ({ datum, betrag, name, iban: '', zweck: '', art: 'lastschrift', seite: 0, ...o });
 
 function umgebung(t, { buchungen, belege, monat = '2026-11' }) {
-  const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'belege-fehlen-'));
-  t.after(() => fs.rmSync(privat, { recursive: true, force: true }));
+  const privat = tempOrdner(t, 'belege-fehlen');
   const [j, m] = monat.split('-');
   if (belege) {
     fs.mkdirSync(path.join(privat, 'belege-archiv', j, m), { recursive: true });

@@ -2,15 +2,14 @@ import './_testumgebung.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
+import { tempOrdner } from '../../../operations/tests/_tempordner.mjs';
 import path from 'node:path';
 import { createApi } from '../../../scripts/dashboard-api.mjs';
 import { angebotKarte } from '../ansichten/einkauf/angebot-bestelltext.mjs';
 
 // Erfundene Daten.
 function umgebung(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-bestelltext-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const dir = tempOrdner(t, 'cc-bestelltext');
   const schreibe = (rel, d) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), JSON.stringify(d)); };
   schreibe('lexikon/produkte.json', { produkte: [{ titel: 'Zorana Teppichboden', handle: 'z', produktgruppe: 'Teppichboden', varianten: [{ farbe: 'Grau (012)', rollenbreiteM: 4, einkauf: { lieferant: 'A', artikelnummer: 'XTEP4_012', farbnummer: '012', produktname: 'Teppichboden Testflor 400 cm', bestelleinheit: 'lfm' } }] }] });
   const l = (name, description) => ({ type: 'custom', name, description, quantity: 20, unitName: 'm²' });
