@@ -16,6 +16,7 @@ import * as schreib from '../../../operations/lib/ladenpost-schreiben.mjs';
 import { leseVorgaenge, vorgaengePfad } from '../../../operations/lib/ladenpost-vorgaenge.mjs';
 import { ladenPostfachPfad } from '../../../operations/lib/laden-mails.mjs';
 import { ladenTelefonischPfad, setzeTelefonisch } from '../../../operations/lib/laden.mjs';
+import { abrufenUndSpeichern, ladenMailsPfad } from '../../../operations/lib/laden-mails.mjs';
 import { postfachPfad } from '../../../operations/lib/nachfass-versand.mjs';
 import { idBauen } from '../../../operations/lib/ladenpost.mjs';
 import { mailserver } from '../../../operations/tests/_ladenpost-server.mjs';
@@ -462,4 +463,27 @@ test('Z13 Alle Wege ausser "Entwurf" rufen Claude nie; zwei gleichzeitige Entwue
   frei();
   assert.equal((await erster).entwurf, 'Guten Tag,');
   assert.equal(s.entwuerfe, 1);
+});
+
+// ---------- kontakt@: der Laden sieht nur Zeitpunkte zu Adressen, die er selbst kennt (S1, S4) ----------
+test('S1 Empfaenger und Kopien einer kontakt@-Mail erscheinen nie in der Laden-Arbeitsliste, eigene Adressen nie', async () => {
+  const geheim = { betreff: 'Geheimer Betreff aus kontakt@', text: 'Geheimtext aus kontakt@' };
+  const s = pruefstand({ haupt: [{ an: [KUNDE, 'anwalt@example.org', 'chef@example.invalid'], kopie: ['dritter@example.net'], am: Date.parse(um('09:30:00')), automatisch: false, ...geheim }] });
+  s.kundenmail('m1', '09:00:00');
+  const b = s.platz('Person B');
+  await s.post.vorgaenge(); await ruhe();
+  const antworten = [await s.post.vorgaenge(), await s.post.kunde({ id: 'm1' }), await s.post.mail({ id: 'm1' })];
+  const text = JSON.stringify(antworten);
+  for (const fremd of ['anwalt@example.org', 'chef@example.invalid', 'dritter@example.net', 'Geheim']) assert.equal(text.includes(fremd), false, fremd);
+  await b.uebersicht();
+  assert.deepEqual(b.zeilen.map(v => [v.adresse, v.stand.art, v.stand.am]), [[KUNDE, 'kunde', um('09:30:00')]], 'nur der Kunde, mit dem Zeitpunkt der Antwort');
+  assert.deepEqual(antworten[1].verlauf.filter(v => v.art === 'haupt').map(v => v.am), [um('09:30:00')]);
+});
+
+test('S4 Ein Fehler beim kontakt@-Abgleich legt keinen Fehlertext in laden-mails.json ab', async () => {
+  const s = pruefstand({ haupt: [] });
+  await abrufenUndSpeichern(s.dir, { jetzt: s.uhr, abrufen: async () => ({ eintraege: [], markierungFehler: 'IMAP: Serverwortlaut mit Geheimnis' }) });
+  const roh = fs.readFileSync(ladenMailsPfad(s.dir), 'utf8');
+  assert.equal(roh.includes('Geheimnis'), false);
+  assert.deepEqual(Object.keys(JSON.parse(roh)).sort(), ['abgerufenAm', 'eintraege', 'fehler']);
 });

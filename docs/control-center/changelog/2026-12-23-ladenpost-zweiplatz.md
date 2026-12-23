@@ -15,6 +15,9 @@
     Uhrzeit. Ein zweiter Klick auf „Senden“ schickt die Mail bewusst trotzdem. Dieselbe Person fragt sich nie selbst.
   - Fehlt der Ordner „Gesendet“, wird die beantwortete Mail trotzdem als „Beantwortet“ markiert.
   - Eine „Neue Mail“ kurz nach einer noch nicht angezeigten Kundenmail lässt den Kunden unter „Wir sind dran“.
+  - Aus kontakt@ übernimmt die Ladenpost nur noch den Zeitpunkt der Antwort an den gefragten Kunden: weitere
+    Empfänger, Kopien und eigene Adressen einer kontakt@-Mail erscheinen nicht mehr in der Arbeitsliste.
+  - Abhaken aus der Liste klappt auch direkt nach einem Verschieben.
 - **Getestet:**
   - Zwei-Platz-Prüfstand (eine Serverinstanz, Person A und B, Uhr stellbar, Versand als Zähler) mit den Abnahmefällen
     Z1 bis Z13; Klicktests der Ansicht ohne Browser. Noch offene Fälle stehen dort als „bleibt rot bis …“.

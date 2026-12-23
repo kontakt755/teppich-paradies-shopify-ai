@@ -163,17 +163,22 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     return { gegenueber, lieferant, akte: a, adresse: roh && roh.includes('@') ? roh : null };
   }
 
-  /** Antworten aus dem Hauptpostfach (nur Zeitpunkte) fuer alle, bei denen wir sonst als "dran" gelten. */
-  async function hauptAntworten(mails) {
+  /**
+   * Antworten aus dem Hauptpostfach (nur Zeitpunkte) fuer alle, bei denen wir sonst als "dran" gelten. Uebernommen wird
+   * nur die gefragte Adresse: weitere Empfaenger und Kopien einer kontakt@-Mail kennt der Laden nicht (Trennung 22.12.).
+   */
+  async function hauptAntworten(mails, z) {
     const haupt = hauptZugang();
     if (!haupt || (hauptStand && now() - hauptStand.am < HAUPT_FRISCH_MS)) return;
     const letzte = new Map();
     for (const m of mails) if (!(letzte.get(m.adresse)?.am > m.am)) letzte.set(m.adresse, m);
-    const offen = [...letzte.values()].filter(m => !m.vonUns && !AUTOMAT.test(m.adresse)).map(m => m.adresse);
+    const eigen = istEigen(z);
+    const offen = [...letzte.values()].filter(m => !m.vonUns && !m.intern && !AUTOMAT.test(m.adresse) && !eigen(m.adresse)).map(m => m.adresse);
+    const gefragt = new Set(offen);
     try {
       const liste = [];
-      for (let i = 0; i < offen.length; i += 40) for (const g of await hauptGesendet(offen.slice(i, i + 40), { hauptZugang: haupt, tage: STAND_TAGE })) if (!g.automatisch) for (const an of g.an || []) liste.push({ adresse: String(an).toLowerCase(), am: new Date(g.am).toISOString(), vonUns: true });
-      hauptStand = { am: now(), liste, hinweis: null, gefragt: new Set(offen) };
+      for (let i = 0; i < offen.length; i += 40) for (const g of await hauptGesendet(offen.slice(i, i + 40), { hauptZugang: haupt, tage: STAND_TAGE })) if (!g.automatisch) for (const an of g.an || []) { const adresse = String(an).toLowerCase(); if (gefragt.has(adresse)) liste.push({ adresse, am: new Date(g.am).toISOString(), vonUns: true }); }
+      hauptStand = { am: now(), liste, hinweis: null, gefragt };
     } catch { hauptStand = { am: now(), liste: hauptStand?.liste || [], hinweis: 'Antworten aus dem Hauptpostfach sind gerade nicht berücksichtigt.' }; }
   }
   function indexHolen(z) {
@@ -182,7 +187,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       const mails = await lib.juengsteMails(z, { tage: STAND_TAGE, jetzt: now(), istEigen: istEigen(z), bekannt });
       index = { am: nr === indexNr ? now() : new Date(0), mails };
       // Das Hauptpostfach braucht viel laenger: die Liste steht schon, der Abgleich kommt nach.
-      hauptLauf ??= hauptAntworten(mails).finally(() => { hauptLauf = null; });
+      hauptLauf ??= hauptAntworten(mails, z).finally(() => { hauptLauf = null; });
       return index;
     })().finally(() => { indexLauf = null; });
     return indexLauf;
