@@ -598,6 +598,9 @@
     // Laufnummer des Ergebnisses: spaete Antworten zu einer frueheren
     // Auswahl werden verworfen (wie zaehlNr und preisNr).
     this.ergebnisNr = 0;
+    // Laufnummer der Fragen Farbe/Optik: jeder Schrittwechsel macht offene
+    // Antworten ungueltig (sonst stehen Farben der vorigen Bodenart da).
+    this.frageNr = 0;
     // Zuletzt selbst ins Feld Raummasse eingesetzter Wert (zeigeAnfrage).
     this.masseAuto = '';
     // Preisliste der Paketware aus preiseZeigen() fuer preiseBetraege().
@@ -720,6 +723,8 @@
   Finder.prototype.zeige = function (schritt, zurueck) {
     var self = this;
     this.aktuell = schritt;
+    this.frageNr = (this.frageNr || 0) + 1;
+    this.zaehlNr = (this.zaehlNr || 0) + 1;
     this.qa('[data-bf-schritt]').forEach(function (s) { s.hidden = s.getAttribute('data-bf-schritt') !== schritt; });
     var liste = this.schritte();
     var nr = liste.indexOf(schritt);
@@ -806,7 +811,9 @@
     ziel.setAttribute('aria-busy', 'true');
     ziel.textContent = '';
     weiterKnopf.disabled = !this.s.farben.length;
+    var nr = this.frageNr = (this.frageNr || 0) + 1;
     this.daten({}).then(function (daten) {
+      if (nr !== self.frageNr) return;
       ziel.removeAttribute('aria-busy');
       var f = daten.filter[FARBFILTER];
       var werte = f ? f.werte.filter(function (w) { return w.count > 0; }) : [];
@@ -840,7 +847,7 @@
       weiterKnopf.disabled = !self.s.farben.length;
       self.zaehlerZeigen('farbe');
     }, function () {
-      self.fehlerZeigen(ziel, function () { self.zeigeFarbe(); });
+      if (nr === self.frageNr) self.fehlerZeigen(ziel, function () { self.zeigeFarbe(); });
     });
   };
 
@@ -860,7 +867,9 @@
     weiterKnopf.disabled = !this.s.optiken.length;
     // Zaehlen nur mit den Farben: die Optik-Zahlen sollen nicht von der
     // eigenen Auswahl abhaengen, die Raum-Zahlen nicht vom Raum.
+    var nr = this.frageNr = (this.frageNr || 0) + 1;
     this.daten({ farben: werteVon(this.s.farben) }).then(function (daten) {
+      if (nr !== self.frageNr) return;
       ziel.removeAttribute('aria-busy');
       var namen = optikNamen(art.optik_namen);
       var f = daten.filter[art.optik_filter];
@@ -913,7 +922,7 @@
       });
       self.zaehlerZeigen('optik');
     }, function () {
-      self.fehlerZeigen(ziel, function () { self.zeigeOptik(); });
+      if (nr === self.frageNr) self.fehlerZeigen(ziel, function () { self.zeigeOptik(); });
     });
   };
 
