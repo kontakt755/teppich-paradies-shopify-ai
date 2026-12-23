@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { leseAusgang, haengeAn, pruefeEingabe, leseAbsender, postausgangPfad, PostausgangFehler, MAX_ZEICHEN } from '../lib/dolmetscher-postausgang.mjs';
-import { postAbarbeiten, verarbeite, zustandPfad, protokollPfad, verarbeitePost } from '../scripts/whatsapp-dolmetscher.mjs';
+import { dauerschleife, postAbarbeiten, verarbeite, zustandPfad, protokollPfad, verarbeitePost } from '../scripts/whatsapp-dolmetscher.mjs';
 import { rollenAus, leererZustand } from '../lib/whatsapp-dolmetscher.mjs';
 
 // Nachrichten aus dem Control Center an den Abholer: nur erfundene Namen und Nummern, nie echtes Netz.
@@ -171,4 +171,30 @@ test('Dienst: kaputter Postausgang bricht ab statt als leer zu gelten', async ()
   const privat = privatMit();
   fs.mkdirSync(postausgangPfad(privat), { recursive: true });
   await assert.rejects(() => postAbarbeiten({ privat, zugang, fetchFn: metaAttrappe().fetchFn, uebersetzen: uebersetzenAttrappe, log() {}, jetzt: () => JETZT, melde() {} }), PostausgangFehler);
+});
+
+test('Stoppen: die laufende Nachricht geht noch raus, die naechste bleibt fuer den neuen Prozess liegen', async () => {
+  const privat = privatMit();
+  fs.mkdirSync(path.join(privat, 'whatsapp'), { recursive: true });
+  fs.writeFileSync(path.join(privat, 'whatsapp', 'zugang.json'), JSON.stringify({ ...zugang, appSecret: 'GEHEIM', eingang: { url: 'https://eingang.example', schluessel: 'S' } }));
+  const datei = postausgangPfad(privat);
+  haengeAn(datei, post('id-0000001', 'hol morgen 2 Rollen', 'Paul', 3), JETZT);
+  haengeAn(datei, post('id-0000002', 'hol morgen 3 Rollen', 'Paul', 2), JETZT);
+  const meta = metaAttrappe();
+  const stopp = new AbortController();
+  const abrufe = [];
+  const fetchFn = async (url, init) => {
+    if (!String(url).startsWith('https://eingang.example')) return meta.fetchFn(url, init);
+    abrufe.push(url);
+    return { ok: true, status: 200, json: async () => ({ ereignisse: [] }) };
+  };
+  // Das Signal kommt mitten in der Uebersetzung der ersten Nachricht.
+  const uebersetzen = async (...a) => { stopp.abort(); return uebersetzenAttrappe(...a); };
+  const optionen = { privat, uebersetzen, fetchFn, jetzt: () => JETZT, log: () => {}, melde: () => {} };
+  await dauerschleife({ ...optionen, signal: stopp.signal });
+  assert.equal(meta.gesendet.length, 1);
+  assert.deepEqual(abrufe, [], 'nach dem Stoppsignal beginnt kein neuer Abruf');
+  assert.deepEqual(protokoll(privat).map(e => [e.postId, e.ok]), [['id-0000001', true]]);
+  assert.equal(await postAbarbeiten({ ...optionen, zugang, uebersetzen: uebersetzenAttrappe }), 1);
+  assert.deepEqual(protokoll(privat).map(e => e.postId), ['id-0000001', 'id-0000002']);
 });

@@ -1647,7 +1647,7 @@ Schritt 9. Ablauf: `git fetch`, Zusammenfuehren nur im Kopf (`merge-tree`), den 
 in einer losgeloesten Probekopie testen (`dashboard:test`, bei `operations/` bzw. `social/` auch
 deren Suiten, nie mit echten Betriebsdaten), auf Ruhe warten (keine Codex-Automation laeuft in
 diesem Checkout, zwei Minuten keine Eingabe im Dashboard), genau den getesteten Commit vorspulen,
-betroffene Dienste neu starten (Dashboard, Sync bei `operations/`, Social bei `social/`; reine
+betroffene Dienste neu starten (Dashboard; Sync, Telegram-Abholer und WhatsApp-Dolmetscher bei `operations/`; Social bei `social/`; reine
 Theme-, Regel- und Lehren-Aenderungen starten nichts) und pruefen, dass sie wieder antworten.
 Antwortet ein Dienst nicht, geht der Lauf auf den Commit von vorher zurueck (`reset --keep`) und
 startet erneut. Aendert sich `package-lock.json`, installiert die Probe die Bibliotheken frisch

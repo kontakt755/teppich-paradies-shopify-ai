@@ -59,9 +59,9 @@ test('Codex: offener Lauf blockiert, fertiger, fremder oder seit 30 Minuten stil
 test('Neustart nur fuer betroffene Dienste, Theme- und Regeldateien starten nichts', () => {
   assert.deepEqual(neustartNoetig(['sections/main.liquid', 'AGENTS.md', '.claude/skills/x/SKILL.md', 'docs/lessons/a.md']), []);
   assert.deepEqual(neustartNoetig(['docs/ai-dashboard/app.js']), ['dashboard']);
-  assert.deepEqual(neustartNoetig(['operations/lib/sync.mjs']), ['dashboard', 'sync', 'telegram']);
+  assert.deepEqual(neustartNoetig(['operations/lib/sync.mjs']), ['dashboard', 'sync', 'telegram', 'dolmetscher']);
   assert.deepEqual(neustartNoetig(['social/scripts/server.mjs']), ['dashboard', 'social']);
-  assert.deepEqual(neustartNoetig(['package-lock.json']), ['dashboard', 'sync', 'social', 'telegram']);
+  assert.deepEqual(neustartNoetig(['package-lock.json']), ['dashboard', 'sync', 'social', 'telegram', 'dolmetscher']);
   assert.deepEqual(probeTests(['docs/ai-dashboard/app.js']), ['dashboard:test']);
   assert.deepEqual(probeTests(['operations/lib/a.mjs', 'social/b.mjs']), ['dashboard:test', 'operations:test', 'social:test']);
   assert.deepEqual(prZeilen('Merge pull request #1707 from x/y\tPackstation: Wareneingang\nzweite Zeile\nMerge branch main\t'), ['#1707 Packstation: Wareneingang']);
@@ -483,7 +483,7 @@ test('Ablauf: neue Bibliotheken kommen getestet aus der Probe, nie per npm ci im
   const s = steuerung();
   assert.equal((await lauf(u, s)).nachgezogen, true);
   assert.equal(imBetrieb(), '1.0.0');
-  assert.deepEqual(s.neustarts, ['net.teppich-paradies.dashboard', 'net.teppich-paradies.sync', 'net.teppich-paradies.social', 'net.teppich-paradies.auszug-telegram']);
+  assert.deepEqual(s.neustarts, ['net.teppich-paradies.dashboard', 'net.teppich-paradies.sync', 'net.teppich-paradies.social', 'net.teppich-paradies.auszug-telegram', 'net.teppich-paradies.whatsapp-dolmetscher']);
 
   // Ohne Ruhe wird gewartet; die aufgehobenen Bibliotheken bleiben nicht liegen und werden neu geprueft.
   version('2.0.0');
@@ -501,7 +501,7 @@ test('Ablauf: neue Bibliotheken kommen getestet aus der Probe, nie per npm ci im
   // Rueckweg: alte Bibliotheken zurueck, ohne npm und ohne Netz.
   const zwei = herkunft();
   version('3.0.0');
-  const r = await lauf(u, steuerung({ gesund: [false, true, true, true] }));
+  const r = await lauf(u, steuerung({ gesund: [false, true, true, true, true] }));
   assert.equal(r.stand, 'haengt');
   assert.match(r.grund, /der bisherige Stand läuft wieder/);
   assert.equal(imBetrieb(), '2.0.0');
