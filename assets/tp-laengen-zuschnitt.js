@@ -509,7 +509,9 @@
       var gleich = art ? passend.filter(function (x) { return x.art === art; })[0] : null;
       var gemerkt = String(laeuferGemerkt().einfassung || '');
       var zurueck = gemerkt === 'ohne' || passend.some(function (x) { return String(x.id) === gemerkt; }) ? gemerkt : '';
-      auswahl.value = gleich ? String(gleich.id) : (vorher === 'ohne' ? 'ohne' : (ausLink && passend[0] ? String(passend[0].id) : zurueck));
+      // Die gemerkte Wahl des Kunden geht der Voreinstellung aus dem Link vor
+      // (sonst landete nach "Zurueck" auf ?laenge= die erste Einfassung im Warenkorb).
+      auswahl.value = gleich ? String(gleich.id) : (vorher === 'ohne' ? 'ohne' : (zurueck || (ausLink && passend[0] ? String(passend[0].id) : '')));
       ausLink = false;
     }
 

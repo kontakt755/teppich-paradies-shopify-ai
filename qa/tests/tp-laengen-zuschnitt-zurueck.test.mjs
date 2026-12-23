@@ -59,7 +59,7 @@ const LAEUFER = {
 };
 
 // verlauf = Verlaufseintrag (history.state); dasselbe Objekt noch einmal = "Zurueck".
-function seite(daten, verlauf = { state: null }) {
+function seite(daten, verlauf = { state: null }, { suche = '', addHalten = false } = {}) {
   const f = {};
   const feld = (s, tag) => (f[s] ||= tag === 'select' ? new Select() : new El(tag));
   const laeufer = daten.modus === 'laeufer';
@@ -96,6 +96,8 @@ function seite(daten, verlauf = { state: null }) {
   };
   const takte = [];
   const gesendet = [];
+  // addHalten: die Antwort auf /cart/add.js kommt erst mit addFreigeben().
+  let addFreigeben = null;
   const fenster = new El();
   const doc = new El('#document');
   Object.assign(doc, {
@@ -114,16 +116,20 @@ function seite(daten, verlauf = { state: null }) {
     clearTimeout() {},
     fetch: (url, opt) => {
       if (url === '/cart/add.js') gesendet.push(JSON.parse(opt.body));
+      const antwort = { ok: true, status: 200, json: () => Promise.resolve({ id: 1 }) };
+      if (url === '/cart/add.js' && addHalten) return new Promise((r) => { addFreigeben = () => r(antwort); });
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(url === '/cart.js' ? { items: [] } : { id: 1 }) });
     },
   };
   Object.assign(fenster, {
-    location: { search: '' }, innerHeight: 900,
+    location: { search: suche }, innerHeight: 900,
     history: { get state() { return verlauf.state; }, replaceState(s) { verlauf.state = JSON.parse(JSON.stringify(s)); } },
   });
   ctx.window = new Proxy(fenster, { get: (t, k) => (k in t ? t[k] : ctx[k]) });
   vm.createContext(ctx);
   vm.runInContext(quelle, ctx);
+  // Nur die anstehenden Timer, ohne auf Antworten zu warten.
+  const timerLaufen = () => takte.splice(0).forEach((fn) => fn());
   const takt = async () => {
     for (let i = 0; i < 20 && takte.length; i++) {
       takte.splice(0).forEach((fn) => fn());
@@ -132,7 +138,8 @@ function seite(daten, verlauf = { state: null }) {
   };
   // Kundenwahl wie im Browser: Wert setzen, change am Feld, dann am Block.
   const waehlen = (s, v) => { const x = feld(s, 'select'); x.value = v; x.feuer('change', { target: x }); el.feuer('change', { target: x }); };
-  return { f, el, arten, laenge, anzahl, cta, gesendet, fenster, takt, waehlen, verlauf,
+  return { f, el, arten, laenge, anzahl, cta, gesendet, fenster, takt, timerLaufen, waehlen, verlauf,
+    addFreigeben: () => addFreigeben(),
     summe: () => f['[data-summe]'].textContent };
 }
 
@@ -169,15 +176,19 @@ test('Treppenkante: auch ohne pageshow sendet der Klick, was in den Feldern steh
 });
 
 test('Treppenkante: waehrend eines Warenkorb-Aufrufs rechnet pageshow nicht dazwischen', async () => {
-  const s = seite(PROFIL);
+  const s = seite(PROFIL, undefined, { addHalten: true });
   s.arten[1].checked = true;
   s.laenge.value = '100';
   s.anzahl.value = '14';
   s.cta.feuer('click');
+  await new Promise((r) => setImmediate(r));
   assert.equal(s.cta.textContent, 'Wird hinzugefügt …');
   s.fenster.feuer('pageshow', { persisted: true });
-  // Nur den pageshow-Takt laufen lassen, bevor die Antwort kommt.
+  // Der pageshow-Timer laeuft, solange die Antwort noch aussteht.
+  s.timerLaufen();
   assert.equal(s.cta.textContent, 'Wird hinzugefügt …');
+  assert.equal(s.cta.disabled, true, 'Knopf bleibt waehrend des Aufrufs gesperrt');
+  s.addFreigeben();
   await s.takt();
   assert.equal(s.gesendet.length, 1);
 });
@@ -267,3 +278,37 @@ test('Laeufer: frischer Aufruf und neue Wahl uebernehmen keine gemerkte Farbe', 
   await s.takt();
   assert.equal(s.f['[data-bandfarbe]'].value, '');
 });
+
+// Zwei Einfassungen: die erste (501) belegt ein Link mit ?laenge= vor.
+const ZWEI = {
+  ...LAEUFER,
+  bandfarben: { Baumwollband: ['Mohn', 'Natur'], Juteband: ['Natur'] },
+  einfassungen: [{ id: 501, price: 1053, breite: '80 cm', art: 'Baumwollband' }, { id: 502, price: 1299, breite: '80 cm', art: 'Juteband' }, null],
+};
+const LINK = { suche: '?laenge=300&anzahl=2' };
+
+test('Laeufer mit Link ?laenge=: ohne gemerkte Wahl belegt der Link die erste Einfassung vor', () => {
+  const s = seite(ZWEI, undefined, LINK);
+  assert.equal(s.laenge.value, '300');
+  assert.equal(s.f['[data-einfassung]'].value, '501');
+});
+
+for (const [wahl, band, zeilenId] of [['502', 'Natur', 502], ['ohne', '', null]]) {
+  test(`Laeufer mit Link ?laenge=: nach Zurueck gilt die gemerkte Einfassung (${wahl}), nicht die Link-Voreinstellung`, async () => {
+    const verlauf = { state: null };
+    const erst = seite(ZWEI, verlauf, LINK);
+    erst.waehlen('[data-einfassung]', wahl);
+    await erst.takt();
+    const s = seite(ZWEI, verlauf, LINK);
+    s.fenster.feuer('pageshow', { persisted: false });
+    await s.takt();
+    assert.equal(s.f['[data-einfassung]'].value, wahl);
+    s.cta.feuer('click');
+    await s.takt();
+    assert.equal(s.gesendet.length, 1);
+    const ids = s.gesendet[0].items.map((z) => z.id);
+    assert.equal(ids.includes(501), false, 'keine Einfassung aus dem Link');
+    if (zeilenId) assert.equal(s.gesendet[0].items.find((z) => z.id === zeilenId).properties.Bandfarbe, band);
+    else assert.equal(s.gesendet[0].items.find((z) => z.id === 21).properties.Einfassung, 'ohne Einfassung');
+  });
+}
