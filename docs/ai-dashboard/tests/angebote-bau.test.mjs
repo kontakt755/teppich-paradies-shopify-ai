@@ -423,3 +423,11 @@ test('P2-4: interne Weiterleitung ist keine Antwort an den Kunden, Lieferantenma
   assert.equal(t.p1.wirAm, new Date(am(1)).toISOString());
   assert.equal(t.p2.kundeAm, new Date(am(2)).toISOString());
 });
+
+test('P2-6: Rueckruf, Nachfassen, Anruf, Ausmessen, Absage und Storno im Kalender sind kein Auftrag', () => {
+  const angebote = [{ id: 'c1', nummer: 'AG981', datum: tageVor(20) }];
+  for (const summary of ['Rückruf AG981', 'Angebot AG981 nachfassen', 'Anruf Testkunde AG981', 'Ausmessen AG981', 'AG981 Absage Kunde', 'AG981 storniert', 'Rueckruf AG981']) {
+    assert.deepEqual(kalenderStand(angebote, [{ start: '2027-01-04', summary }]), {}, summary);
+  }
+  assert.deepEqual(kalenderStand(angebote, [{ start: '2027-01-04', summary: 'AG981 · Testkunde · Teppich verlegen' }]), { c1: '2027-01-04' });
+});

@@ -109,7 +109,8 @@ export const VARIANTE_TAGE = 31;
  */
 export const RAHMENKUNDE_AB = 5;
 /** Termine, die noch kein Auftrag sind (Aufmass, Beratung) - die zaehlen fuer "Termin im Kalender" nicht. */
-export const TERMIN_KEIN_AUFTRAG = /aufma(ß|ss)|besichtig|beratung|bemusterung/i;
+// Auch Rueckruf, Nachfassen, Anruf, Ausmessen, Absage und Storno sind kein Auftrag (Pruefung 23.12., P2-6).
+export const TERMIN_KEIN_AUFTRAG = /aufma(ß|ss)|besichtig|beratung|bemusterung|r(ü|ue|u)ckruf|nachfass|anruf|ausmess|absage|abgesagt|storn/i;
 
 /**
  * Warum ist dieses offene Angebot eigentlich erledigt? Reihenfolge = Beweiskraft.
