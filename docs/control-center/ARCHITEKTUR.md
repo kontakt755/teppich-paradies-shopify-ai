@@ -4525,6 +4525,10 @@ Kein Mailentwurf, kein Versand, kein Status, kein Schreibzugriff.
 - **Unklar statt Text** auch bei: Artikelnummer und Farbe oder Warenart widersprechen sich, Maßteppich mit Sonderform
   oder ohne reine Kettelung, Maß als Bestellmaß bezeichnet, Teppichware in einem Angebot mit Ketteln als eigener
   Position (das Kettelmaß gehört in die Referenz). Fehlt etwas im Text, steht das als erster Hinweis.
+- **Im Zweifel zeigen:** Nennt eine Arbeitsposition eine Ware, die nicht als eigene Position dasteht („Teppichboden X 012
+  verlegen“), ist sie unklar; das Angebot wird nicht ausgeblendet. Ein Maßteppich geht nur zum Kettler, wenn jedes Wort
+  für rechteckig und rundum gekettelt bekannt ist (`KETTELWORT`), sonst unklar.
+- **Anzeige:** Ein Abruf gilt eine Minute. Danach holt die nächste Ansicht neu; ausgeschaltet leert die geladenen Texte.
 - **Schon bestellt?** Der Hinweis steht immer oben; liegt Lieferantenpost mit der AG-Nummer vor, steht er als Achtung davor.
 - **Daten:** `$TP_PRIVAT_DIR/lexware-angebote/angenommen.json`, gefüllt mit `npm run -s angebot:bestelltext -- --ablegen`
   (Antworten von get_lexware_quotation auf stdin). Ohne Preise, Anschrift und Kontaktdaten, 60 Tage. Kein Dienst ruft das ab.

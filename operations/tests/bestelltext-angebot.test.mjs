@@ -239,3 +239,45 @@ test('Schutz: Link auf eine noch fehlende Datei im Betriebsordner wird erkannt',
   fs.symlinkSync(path.join(betrieb, 'fehlt.json'), path.join(ziel, 'x.json'));
   assert.throws(() => nurTemp(path.join(ziel, 'x.json'), betrieb), /echten Betriebsordner/);
 });
+
+// ---- Zweite Pruefrunde vom 24.12.2026
+
+test('Arbeitsposition nennt eine Ware: unklar statt ausgeblendet; reine Arbeit bleibt Arbeit', () => {
+  for (const [name, o] of [['Teppichboden Testflor 012 verlegen'], ['TB Testflor verlegen', { description: 'Farbe 012' }], ['Verlegung TB Testflor #12', { type: 'service' }], ['TB Testflor #12 und Verlegen', { type: 'service' }], ['Fantasia Royal – Designbelag zum Kleben', { type: 'service' }], ['Design Belag zum Kleben Eiche gebürstet', { type: 'service' }]]) {
+    const r = rechne([P(name, 20, 'm²', '', o)]);
+    assert.equal(r.ergebnis, 'unklar', name);
+    assert.equal(r.unklar.length, 1, name);
+  }
+  assert.match(rechne([P('Teppichboden Testflor 012 verlegen', 20, 'm²')]).unklar[0].grund, /nennt aber einen Belag/);
+  const arbeit = ['Teppichboden verlegen + vollflächig fixieren', 'Teppichboden mit Klettband verlegen', 'Teppichboden ketteln – über 6,00 m²', 'PVC verlegen ; im WC', 'Teppichboden verlegen – lose Verlegung + 1. Anfahrt inklusive', 'Klick-Vinyl 9mm mit Kork schwimmend verlegen', 'Alten Teppichboden Testflor 012 rausreißen und entsorgen', 'TB Testflor #12 entfernen'];
+  for (const name of arbeit) assert.equal(rechne([P(name, 20, 'm²')]).ergebnis, 'nichtsZuBestellen', name);
+  // Steht die Ware schon als eigene Position da, ist die Verlegung derselben Ware nur Arbeit.
+  assert.equal(rechne([P('TB Testflor #12', 20, 'm²', '4,00x5,00'), P('Teppichboden Testflor 012 verlegen', 20, 'm²')]).ergebnis, 'vollstaendig');
+  assert.equal(rechne([P('TB Testflor #12', 20, 'm²', '4,00x5,00'), P('Teppichboden Testflor 015 verlegen', 20, 'm²')]).ergebnis, 'teilweise');
+});
+
+test('Maßteppich: jede nicht sicher lesbare Form oder Kettelung ist unklar, auch mit unbekannten Wörtern', () => {
+  for (const d of ['Kreis, gekettelt', 'Ellipse, gekettelt', 'Tropfen, gekettelt', 'Kettelung entfällt', 'Kettelung: nicht gewünscht', 'nur an 2 Seiten gekettelt', 'einseitig gekettelt', 'Kettelung nur kurze Seite', 'Wolkenumriss, gekettelt', 'gekettelt, Einschnitt für Säule']) {
+    const r = rechne([P('Zorana 012 – Maßteppich 200 × 300 cm', 1, 'Stück', d)]);
+    assert.equal(r.bestellungen.length, 0, d);
+    assert.equal(r.unklar.length, 1, d);
+  }
+  for (const d of ['Fertigmaß 200 × 300 cm, einschließlich Zuschnitt und Kettelung rundum.', 'gekettelt an allen 4 Seiten', 'Rechteck, umlaufend gekettelt, Garn passend']) {
+    const r = rechne([P('Zorana Grau 012 – Maßteppich 200 × 300 cm', 1, 'Stück', d)]);
+    assert.equal(r.ergebnis, 'vollstaendig', d);
+    assert.match(r.bestellungen[0].hinweise.join(' '), /Kettelung rundum mit dem Angebot vergleichen/);
+  }
+});
+
+test('Ketteln neben Sockelleisten oder „Teppich einfassen“ macht Teppichware unklar', () => {
+  const ware = P('TB Testflor #12', 12, 'm²', '4,00x3,00');
+  for (const name of ['Teppich ketteln, Sockelleisten montieren', 'Teppich einfassen']) assert.equal(rechne([ware, P(name, 1, 'Pauschal', '', { type: 'service' })]).bestellungen.length, 0, name);
+  assert.equal(rechne([ware, P('Gekettelte Sockelleisten montieren', 14, 'lfm', '', { type: 'service' })]).ergebnis, 'vollstaendig');
+});
+
+test('Artikelnummer mit anderem Teppichnamen oder anderer Farbe in der Beschreibung ist unklar', () => {
+  const r = (name, d) => rechne([P(name, 20, 'm²', `Art.-Nr.: XTEP4_012\n4,00x5,00${d}`)]);
+  assert.match(r('TB Fremdling', '').unklar[0].grund, /„fremdling“.*nicht sicher/);
+  assert.match(r('TB Testflor', '\nFarbe: rot').unklar[0].grund, /Farbangabe/);
+  assert.equal(r('TB Testflor', '\nFarbe: grau').ergebnis, 'vollstaendig');
+});

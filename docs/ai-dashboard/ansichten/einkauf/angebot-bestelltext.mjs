@@ -10,15 +10,26 @@ import { render } from '../../kern/render.mjs';
 import { istNurLesend } from '../../kern/sitzung.mjs';
 import { emptyState, stoerungState } from '../../bausteine/karten.mjs';
 
+/** So lange gilt ein Abruf. Danach holt die naechste Ansicht neu: ausgeschaltet oder abgelehnt verschwindet so ohne Neuladen. */
+const FRISCH_MS = 60_000;
 let daten = null;
+let geholtAm = 0;
 let laden = false;
-if (typeof window !== 'undefined') window.addEventListener('tp-sitzung-beendet', () => { daten = null; laden = false; });
+let sitzung = 0; // eine Antwort aus einer beendeten Sitzung zaehlt nicht mehr
+if (typeof window !== 'undefined') window.addEventListener('tp-sitzung-beendet', () => { daten = null; laden = false; sitzung += 1; });
 
 export function ensureBestelltexte() {
   // Rolle "lesen" bekommt vom Server 403: gar nicht erst abrufen, der Reiter bleibt weg.
-  if (daten || laden || istNurLesend()) return;
+  if (laden || istNurLesend() || (daten && Date.now() - geholtAm < FRISCH_MS)) return null;
   laden = true;
-  fetchEinkauf('/api/einkauf/angebot-bestelltexte').then(d => { daten = d; laden = false; if (state.route.view === 'einkauf' && (d?.aktiv || state.route.params.get('tab') === 'angebot')) render(); });
+  const meine = sitzung;
+  return fetchEinkauf('/api/einkauf/angebot-bestelltexte').then((d) => {
+    if (meine !== sitzung) return;
+    const vorher = daten;
+    daten = d; geholtAm = Date.now(); laden = false;
+    if (JSON.stringify(vorher) === JSON.stringify(d)) return;
+    if (state.route.view === 'einkauf' && (vorher?.aktiv || d?.aktiv || state.route.params.get('tab') === 'angebot')) render();
+  });
 }
 export const bestelltexteAktiv = () => daten?.aktiv === true && !istNurLesend();
 
