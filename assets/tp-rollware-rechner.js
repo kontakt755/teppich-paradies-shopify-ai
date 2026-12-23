@@ -1333,6 +1333,12 @@ window.tpRwcInit = function (tpRcCfg) {
     var wFehler = (raum && wunschInput) ? ART.parseMass(wunschInput.value, einheitAktiv).fehler : '';
     var wBad = wFehler === 'ungueltig' || wFehler === 'negativ';
     if (wBad) wErr = errComma ? errComma.textContent : 'Bitte nur eine Zahl eingeben – zum Beispiel 250 (cm) oder 2,50 m.';
+    // "3,60" ohne Einheit ist 4 cm: derselbe Meter-Hinweis wie bei der Laenge,
+    // aber nur, wenn die Zahl in Metern eine moegliche Breite waere (nicht "49 m").
+    var wAlsM = raum && wunschInput && !wBad && einheitAktiv !== 'm' && wErr && wErr !== 'leer' && w < WUNSCH_MIN_CM
+      ? ART.parseMass(wunschInput.value, 'm').cm : 0;
+    var wMeter = wAlsM >= WUNSCH_MIN_CM && wAlsM <= maxRaumBreite() ? ART.meterHinweis(wunschInput.value, WUNSCH_MIN_CM) : '';
+    if (wMeter) wErr += ' ' + wMeter;
     if (raum && !wBad && wErr && wErr !== 'leer') {
       var tausch = ART.tauschHinweis(w, ART.parseMass(lengthInput.value, einheitAktiv).cm, WUNSCH_MIN_CM, maxRaumBreite(), 100, MAX_LENGTH_CM);
       if (tausch) wErr = 'Breiter als ' + maxRaumBreite() + ' cm geht nicht aus einem Stück. ' + tausch;

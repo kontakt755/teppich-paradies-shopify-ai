@@ -250,6 +250,19 @@ test('Breite und Länge bleiben bei leeren Feldern ohne grüne Bestätigung, Feh
   assert.match(source, /id="tp-rwc-wb-error-\{\{ tp_rc_id \}\}" data-wunsch-error/);
 });
 
+// Paket SHOP-FIX-G (2026-12-23): Breite "3,60" bekam nur "mindestens 50 cm",
+// die Laenge schon den Meter-Hinweis. Jetzt beide gleich.
+test('Raummass-Breite in Metern ohne Einheit bekommt den Meter-Hinweis wie die Laenge', () => {
+  const p = calculator({ art: 'raum', width: '3,60', length: '420' });
+  p.c.calculate();
+  assert.equal(p.c.wunschError.textContent, 'Breite mindestens 50 cm. Eingabe in cm. Für Meter bitte „3,60 m“ eingeben.');
+  // 49 m waere keine moegliche Breite: kein Meter-Vorschlag.
+  p.c.wunschInput.value = '49'; p.c.calculate();
+  assert.equal(p.c.wunschError.textContent, 'Breite mindestens 50 cm.');
+  // Mit Einheit gilt das Mass, kein Fehler.
+  p.c.wunschInput.value = '3,60 m'; p.c.calculate();
+  assert.equal(p.c.wunschError.hidden, true);
+});
 
 test('Rundungstext: berechnet wird in vollen m², zugeschnitten das eingegebene Mass', () => {
   assert.doesNotMatch(source, /in vollen m² zugeschnitten/);
