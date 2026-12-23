@@ -130,8 +130,12 @@ function aendereVersand(file, adressen, { jetzt, sendeId = null, neu = null }) {
 }
 /** Mail ist raus: ein Vermerk "begonnen" mit derselben Sendekennung wird zu "gesendet". */
 const mitPlatz = platz => (platzVon(platz) ? { platz: platzVon(platz) } : {});
-export function merkeVersand(file, adressen, { wer, platz = null, sendeId = null, jetzt = new Date() } = {}) {
-  aendereVersand(file, adressen, { jetzt, sendeId, neu: { am: jetzt.toISOString(), wer, ...mitPlatz(platz) } });
+/**
+ * `weiter`: Empfaenger einer Weiterleitung. Der Vermerk dient nur dem Abgleich mit dem Ordner "Gesendet" (keine Mail aus
+ * Outlook); er ist keine Antwort, keine Spur fuer Kollegen und kein Beleg fuer kontakt@ (Gegenpruefung P3-a).
+ */
+export function merkeVersand(file, adressen, { wer, platz = null, sendeId = null, weiter = false, jetzt = new Date() } = {}) {
+  aendereVersand(file, adressen, { jetzt, sendeId, neu: { am: jetzt.toISOString(), wer, ...mitPlatz(platz), ...(weiter ? { weiter: true } : {}) } });
 }
 /** Vor dem Versand, dauerhaft: wer, wann, an wen. */
 export function merkeBegonnen(file, adressen, { wer, platz = null, sendeId, jetzt = new Date() } = {}) {
@@ -160,14 +164,16 @@ export function klaereBegonnen(file, sendeIds, { angekommen } = {}) {
 /**
  * Adressen, an die der Laden ueber die Ladenpost nachweislich geschrieben hat: ein Eintrag "Mail gesendet" im Vorgang oder
  * ein abgeschlossener Versandvermerk (nicht "begonnen", nicht nur per Klick "Ist angekommen" geklaert). Beides entsteht
- * nur nach einem echten Versand; der Absender einer eingehenden Mail kann es nicht setzen. Genutzt von
- * hauptErlaubt() in scripts/ladenpost-api.mjs (dort zusaetzlich der Ordner "Gesendet"). Inhaber: aus kontakt@ erfaehrt der Laden nur etwas zu solchen Adressen.
+ * nur nach einem echten Versand; der Absender einer eingehenden Mail kann es nicht setzen. Weiterleitungen (`weiter`)
+ * zaehlen hier nicht. Genutzt von hauptErlaubt() in scripts/ladenpost-api.mjs (dort zusaetzlich der Ordner "Gesendet")
+ * und vom Abgleich der Laden-Sicht in scripts/dashboard-api.mjs (nur wenn eingeschaltet). Inhaber: aus kontakt@ erfaehrt
+ * der Laden nur etwas zu solchen Adressen.
  * Nicht lesbare Ablagen zaehlen nicht (dann nur, was sonst belegt ist).
  */
 export function ladenSchriebAn(dir) {
   const ja = new Set();
   try { for (const [a, v] of Object.entries(leseVorgaenge(vorgaengePfad(dir)))) if ((v?.eintraege || []).some(e => e.art === 'gesendet')) ja.add(a.toLowerCase()); } catch { /* siehe oben */ }
-  try { for (const [a, l] of Object.entries(leseVersand(versandPfad(dir)))) if (l.some(x => !x.begonnen && !x.geklaert)) ja.add(a.toLowerCase()); } catch { /* siehe oben */ }
+  try { for (const [a, l] of Object.entries(leseVersand(versandPfad(dir)))) if (l.some(x => !x.begonnen && !x.geklaert && !x.weiter)) ja.add(a.toLowerCase()); } catch { /* siehe oben */ }
   return ja;
 }
 
@@ -297,6 +303,9 @@ export function setzeVorgang(file, { adresse, aktion, text = '', wer, platz: pla
     // `gesehen`: bis wann der Klickende die Mails kannte. Was danach kam, bleibt offen (vorgangStand).
     const bis = aktion === 'nachfassen' ? v.stand?.gesehen : Number.isFinite(Date.parse(gesehen)) ? new Date(Math.min(Date.parse(gesehen), jetzt.getTime())).toISOString() : null;
     v.stand = { art: stand, am: aktion === 'nachfassen' ? bisher.am : eintrag.am, ...(bis ? { gesehen: bis } : {}) };
+    // Bis wohin abgeschlossen wurde (Erledigt, Mail gesendet, Warten auf …), bleibt am Eintrag: ein spaeteres "Ich übernehme"
+    // ueberschreibt den Stand (P3-c).
+    if (bis && ['erledigt', 'kunde', 'lieferant'].includes(stand)) eintrag.gesehen = bis;
     // Solange wir dran sind, gilt ein Tag nur, wenn ihn jemand gesetzt hat (Wieder melden, Rueckruf).
     // Ein von Hand gesetzter Tag (Rueckruf, Wieder melden) geht mit einer Mail an den Kunden nicht verloren: der fruehere gilt.
     const handTag = artVorher === 'wir' && v.nachfassenAm && v.nachfassenAm >= tagVon(jetzt) ? v.nachfassenAm : null;

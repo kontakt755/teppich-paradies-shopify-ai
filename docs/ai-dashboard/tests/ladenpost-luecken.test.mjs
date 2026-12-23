@@ -4,6 +4,7 @@ import './_testumgebung.mjs'; // muss zuerst stehen
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { ladenSchriebAn, leseVersand, platzVon, versandPfad, vorgaengePfad } from '../../../operations/lib/ladenpost-vorgaenge.mjs';
 import { KUNDE, fehlerVon, pruefstand, ruhe, status, um } from './_ladenpost-pruefstand.mjs';
 
@@ -220,7 +221,7 @@ test('P3-3 Weiterleitung aus der Ladenpost gilt spaeter nicht als Mail "nicht ü
   s.stelle('09:30:00');
   const e = await fehlerVon(b.neueMail('neuemail-b-000001', { an: DRITTE }));
   assert.ok(!/nicht über die Ladenpost/.test(e?.message || ''), e?.message);
-  // Die Weiterleitung steht mit Namen da: die Frage nennt Person A, nicht Outlook.
+  // Die Weiterleitung steht mit Namen da: die Frage nennt Person A, nicht Outlook (dritte Runde: Spur fuer Kollegen bleibt).
   assert.match(e?.message || '', /Person A hat .* schon eine Mail an dritte@example\.net geschickt/);
 });
 
@@ -336,3 +337,134 @@ test('PRUEF-4 Kundenspalte eines alten Kunden legt keine Zeile ohne Mail an; im 
   await t2.post.kunde({ id: 'm1' });
   assert.equal((await t2.post.vorgaenge()).vorgaenge.find(v => v.adresse === KUNDE)?.stand.art, 'kunde');
 });
+
+// ---------- Zweite Pruefrunde PR 3511 (P3-a bis P3-e) ----------
+const DRITTER = 'dritter@example.net';
+const BOUNCE2 = 'mailer-daemon@example.com';
+const weiterleiten = (s, an, mehr = {}) => s.post.senden({ sendeId: 'weiterl-a-000001', art: 'weiter', id: 'm1', an, kopie: '', betreff: 'WG: Frage', text: 'Bitte ansehen.', wer: 'Person A', platz: P1, ...mehr });
+
+test('P3-a Eine Weiterleitung verbraucht die Rueckfrage "kontakt@ hat inzwischen geschrieben" nicht', async () => {
+  const s = pruefstand({ haupt: [{ an: [DRITTER], am: Date.parse(um('09:45:00')), automatisch: false }] });
+  s.kundenmail('m1', '08:00:00'); s.kundenmail('x1', '09:00:00', { adresse: DRITTER, betreff: 'Rechnung?' });
+  const a = s.platz('Person A', { platz: P1 });
+  await a.oeffne('m1');
+  s.stelle('10:00:00'); await a.uebersicht();
+  assert.equal((await weiterleiten(s, DRITTER)).gesendet, true);
+  s.stelle('10:20:00');
+  const e = await fehlerVon(a.neueMail('neuemail-a-000001', { an: DRITTER }));
+  assert.equal(e?.status, 409, 'die Weiterleitung ist keine Antwort auf die kontakt@-Mail');
+  assert.match(e.message, /Aus dem Hauptpostfach \(kontakt@\) wurde .* an dritter@example\.net geschrieben/);
+  // Weiter nur "dass und wann": weder Betreff noch andere Empfaenger aus kontakt@.
+  assert.doesNotMatch(e.message, /Rechnung|geheim/);
+  // Der Vermerk dient nur dem Outlook-Abgleich: kein Beleg fuer kontakt@ und keine Spur "hat schon geschickt".
+  assert.equal(leseVersand(versandPfad(s.dir))[DRITTER].every(x => x.weiter === true), true);
+});
+
+test('P3-b Eine Outlook-Mail, die schon auf dem Bildschirm stand (30 s vor dem Stand), fragt nicht', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '08:00:00'); s.unsere('o1', '08:59:30', { betreff: 'AW: Frage' });
+  const b = s.platz('Person B', { platz: P2 });
+  s.stelle('09:00:00'); await b.oeffne('m1');
+  assert.equal(await status(b.antworte('antwort-b-000001')), 'ok');
+});
+
+const meldungenStand = async ({ zweite, uebernehmen }) => {
+  const s = pruefstand();
+  s.kundenmail('b1', '08:00:00', { adresse: BOUNCE2, betreff: 'U1' }); s.kundenmail('b2', zweite, { adresse: BOUNCE2, betreff: 'U2' });
+  const a = s.platz('Person A', { platz: P1 });
+  s.stelle('09:00:00'); await a.uebersicht();
+  if (uebernehmen) { await a.oeffne('b1'); await a.klick('uebernehmen'); await a.uebersicht(); }
+  const z = a.zeile(BOUNCE2);
+  assert.equal(z.betreff, 'U1 (und eine weitere Meldung)');
+  await s.post.vorgang({ aktion: 'erledigt', wer: 'Person A', platz: P1, liste: [{ adresse: BOUNCE2, gesehen: z.gesehenBis || z.stand.am, klick: z.klick ?? null }] });
+  await a.uebersicht();
+  return a.zeile(BOUNCE2);
+};
+
+test('P3-c "Erledigt" in der Zeile nach "Ich übernehme": nur die gezeigte Unzustellbar-Meldung', async () => {
+  const z = await meldungenStand({ zweite: '08:30:00', uebernehmen: true });
+  assert.deepEqual([z.stand.art, z.betreff], ['wir', 'U2']);
+});
+
+test('P3-d Zwei Unzustellbar-Meldungen in derselben Sekunde: "Erledigt" in der Zeile schliesst nur die gezeigte', async () => {
+  const z = await meldungenStand({ zweite: '08:00:00', uebernehmen: false });
+  assert.deepEqual([z.stand.art, z.betreff], ['wir', 'U2']);
+});
+
+test('P3-e Sonderzeichen-Adresse in Kopie: die anderen Empfaenger werden trotzdem live geprueft', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '08:00:00'); s.kundenmail('m2', '08:05:00');
+  const b = s.platz('Person B', { platz: P2 });
+  s.stelle('09:00:00'); await b.uebersicht(); await b.oeffne('m1');
+  s.unsere('o1', '09:30:00', { betreff: 'AW: Frage 2' }); // aus Outlook, die Uebersicht kennt sie noch nicht
+  s.stelle('09:31:00');
+  const e = await fehlerVon(b.antworte('antwort-b-000001', { kopie: "o'neil@example.net" }));
+  assert.equal(e?.status, 409);
+  assert.match(e.message, /nicht über die Ladenpost/);
+  const r = await b.antworte('antwort-b-000002', { kopie: "o'neil@example.net", bestaetigt: e.extra.konflikt });
+  assert.equal(r.gesendet, true);
+  assert.match(r.hinweis || '', /Bei o'neil@example\.net konnte nicht geprüft werden/);
+  assert.doesNotMatch(r.hinweis || '', /kunde/i);
+});
+
+// ---------- Dritte Pruefrunde PR 3519 ----------
+test('R3-P2 Leitet ein Kollege dem Kunden etwas weiter, fragt die Antwort vom alten Bildschirm mit Name und Uhrzeit', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '08:00:00', { betreff: 'Wann kommt mein Teppich?' });
+  s.kundenmail('l1', '08:30:00', { adresse: 'lieferant@example.org', betreff: 'Liefertermin' });
+  const a = s.platz('Person A', { platz: P1 });
+  const b = s.platz('Person B', { platz: P2 });
+  s.stelle('09:00:00'); await b.oeffne('m1'); await a.oeffne('l1');
+  s.stelle('09:10:00');
+  assert.equal((await s.post.senden({ sendeId: 'weiterl-a-000002', art: 'weiter', id: 'l1', an: KUNDE, kopie: '', betreff: 'WG: Liefertermin', text: 'Ihr Teppich kommt Dienstag.', wer: 'Person A', platz: P1, gesehen: a.gesehen() })).gesendet, true);
+  s.stelle('09:15:00');
+  const e = await fehlerVon(b.antworte('antwort-b-000001'));
+  assert.equal(e?.status, 409);
+  assert.match(e.message, /Person A hat um 10:10 Uhr schon eine Mail an kunde@example\.com geschickt/);
+});
+
+test('R3-P3 Ein Weiterleitungsvermerk ist kein Beleg fuer kontakt@ (ladenSchriebAn)', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '08:00:00');
+  const a = s.platz('Person A', { platz: P1 });
+  s.stelle('09:00:00'); await a.oeffne('m1');
+  await weiterleiten(s, DRITTER);
+  assert.equal(leseVersand(versandPfad(s.dir))[DRITTER].length, 1);
+  assert.equal(ladenSchriebAn(s.dir).has(DRITTER), false);
+});
+
+test('R3-P3 Nach "Warten auf Kunde" zaehlt die Zeile bei einer neuen Unzustellbar-Meldung nur diese', async () => {
+  const s = pruefstand();
+  s.kundenmail('b1', '08:00:00', { adresse: BOUNCE2, betreff: 'U1' }); s.kundenmail('b2', '08:30:00', { adresse: BOUNCE2, betreff: 'U2' });
+  const a = s.platz('Person A', { platz: P1 });
+  s.stelle('09:00:00'); await a.oeffne('b2'); await a.klick('warten-kunde');
+  s.kundenmail('b3', '09:30:00', { adresse: BOUNCE2, betreff: 'U3' });
+  s.stelle('09:40:00'); await s.stand(BOUNCE2); await a.uebersicht();
+  assert.equal(a.zeile(BOUNCE2).betreff, 'U3');
+});
+
+// ---------- Zusammen mit "Antwort vorschlagen" (PR 3510): Feld `ki` im Sendeaufruf, Schalter aus ----------
+for (const [fall, ki] of [['ohne Feld ki', undefined], ['mit Feld ki bei ausgeschaltetem Schalter', { vorschlag: true, geprueft: false }]]) {
+  test(`Mit PR 3510: Weiterleitung durch eine Kollegin, Antwort vom alten Bildschirm fragt mit Name und Uhrzeit (${fall})`, async () => {
+    const s = pruefstand();
+    assert.equal(fs.existsSync(path.join(s.dir, 'ladenpost-ki.json')), false, 'wie am Betriebsrechner: keine Schalterdatei');
+    s.kundenmail('m1', '08:00:00', { betreff: 'Wann kommt mein Teppich?' });
+    s.kundenmail('l1', '08:30:00', { adresse: 'lieferant@example.org', betreff: 'Liefertermin' });
+    const a = s.platz('Person A', { platz: P1 });
+    const b = s.platz('Person B', { platz: P2 });
+    s.stelle('09:00:00'); await b.oeffne('m1'); await a.oeffne('l1');
+    s.stelle('09:10:00');
+    assert.equal((await s.post.senden({ sendeId: 'weiterl-a-000003', art: 'weiter', id: 'l1', an: KUNDE, kopie: '', betreff: 'WG: Liefertermin', text: 'Ihr Teppich kommt Dienstag.', wer: 'Person A', platz: P1, gesehen: a.gesehen() })).gesendet, true);
+    s.stelle('09:15:00');
+    const mehr = ki === undefined ? {} : { ki };
+    const e = await fehlerVon(b.antworte('antwort-b-000001', mehr));
+    assert.equal(e?.status, 409, e?.message);
+    assert.match(e.message, /Person A hat um 10:10 Uhr schon eine Mail an kunde@example\.com geschickt/);
+    // Bestaetigt geht sie raus; das Feld ki aendert ohne Schalter nichts (keine Pflicht-Haken-Sperre).
+    const r = await b.antworte('antwort-b-000002', { ...mehr, bestaetigt: e.extra.konflikt });
+    assert.equal(r.gesendet, true);
+    // Die Weiterleitung von A verbraucht bei A selbst die Rueckfrage nicht (eigene Versaende), auch nicht mit ki.
+    const v = leseVersand(versandPfad(s.dir))[KUNDE];
+    assert.deepEqual(v.map(x => [x.wer, Boolean(x.weiter)]), [['Person A', true], ['Person B', false]]);
+  });
+}
