@@ -5,9 +5,21 @@
      vorn(g, e)       einmal gemalt: Landschaft und grosse Motive
      oben(c, e, dt)   je Bild: Licht, Rauch, Schnee, Blaetter
    e: W, H, T (Sekunden), mob, zonen (frei von Text), ty0/ty1 (Textzeile oben/unten), z (fester Zufall).
-   Steht still bei "Bewegung reduzieren", im Hintergrund-Tab und ausserhalb des Bildes. */
+   Steht still bei "Bewegung reduzieren", im Hintergrund-Tab und ausserhalb des Bildes.
+   Bewegt sich erst nach dem Laden der Seite (im Leerlauf) und hoechstens mit 30 Bildern je Sekunde:
+   mit 60 Bildern ab Seitenstart kostete die Leiste am Handy 2,3 bis 3,0 s Hauptthread (Lighthouse 23.12.). */
 (function () {
   var PI2 = Math.PI * 2, RM = matchMedia('(prefers-reduced-motion: reduce)');
+  var BILD_MS = 30; /* Mindestabstand zweier Bilder: bei 60 und 120 Hz genau 30 Bilder je Sekunde */
+  /* erst nach "load" und im Leerlauf freigeben; bis dahin steht das erste Bild still */
+  var geladen = false, wartend = [];
+  function nachLaden(f) { if (geladen) f(); else wartend.push(f); }
+  function freigeben() {
+    (window.requestIdleCallback || function (f) { return setTimeout(f, 200); })(function () {
+      geladen = true; wartend.splice(0).forEach(function (f) { f(); });
+    }, { timeout: 3000 });
+  }
+  if (document.readyState === 'complete') freigeben(); else window.addEventListener('load', freigeben, { once: true });
 
   /* fester Zufall: die Landschaft sieht nach jedem Neuzeichnen gleich aus */
   function zufall(s) { return function (a, b) { s = (s * 16807) % 2147483647; var r = s / 2147483647; return a === undefined ? r : a + r * (b - a); }; }
@@ -146,18 +158,18 @@
       bild(0);
     }
     function lauf(n) {
-      raf = requestAnimationFrame(lauf); if (n - letzt < 14) return; /* hoechstens 60 Bilder je Sekunde */
+      raf = requestAnimationFrame(lauf); if (n - letzt < BILD_MS) return; /* hoechstens 30 Bilder je Sekunde */
       var dt = letzt ? Math.min(.05, (n - letzt) / 1000) : 0; letzt = n; bild(dt);
     }
     function takt() {
-      var an = sicht && !document.hidden && !RM.matches;
+      var an = geladen && sicht && !document.hidden && !RM.matches;
       if (an && !raf) { letzt = 0; raf = requestAnimationFrame(lauf); } else if (!an && raf) { cancelAnimationFrame(raf); raf = 0; }
     }
     var ro = new ResizeObserver(bauen), liste = bar.querySelector('.tp-tb__list'); ro.observe(bar); if (liste) ro.observe(liste);
     new IntersectionObserver(function (x) { sicht = x[x.length - 1].isIntersecting; takt(); }).observe(bar);
     document.addEventListener('visibilitychange', takt); if (RM.addEventListener) RM.addEventListener('change', takt);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(bauen);
-    bauen(); takt();
+    bauen(); nachLaden(takt);
     bar.tpSaison = { e: e, bild: bild };
   }
 

@@ -1,0 +1,32 @@
+{%- doc -%}
+  Anzahl der Rollenbreiten fuer die Breitenwahl im Rollware-Rechner, schon im HTML
+  (Platz vorab, CLS 23.12.2026). Gleiche Regel wie ART.findWidthOption in
+  assets/tp-rollware-art.js: die Option, deren Werte alle "NNN cm" oder "Wunschmass"
+  sind; gezaehlt werden nur die cm-Werte. Ohne solche Option: 0.
+
+  @param {product} product - das Produkt des Rechners
+{%- enddoc -%}
+{%- liquid
+  assign tp_rc_breiten_anzahl = 0
+  for tp_rc_bo in product.options_with_values
+    assign tp_rc_bo_cm = 0
+    assign tp_rc_bo_wunsch = 0
+    for tp_rc_bv in tp_rc_bo.values
+      assign tp_rc_bv_s = tp_rc_bv | append: '' | strip | downcase
+      assign tp_rc_bv_n = tp_rc_bv_s | remove: 'cm' | strip | replace: ',', '.' | plus: 0
+      if tp_rc_bv_s contains 'wunschma'
+        assign tp_rc_bo_wunsch = tp_rc_bo_wunsch | plus: 1
+      elsif tp_rc_bv_n > 0
+        assign tp_rc_bv_ende = tp_rc_bv_s | slice: -2, 2
+        if tp_rc_bv_ende == 'cm'
+          assign tp_rc_bo_cm = tp_rc_bo_cm | plus: 1
+        endif
+      endif
+    endfor
+    assign tp_rc_bo_summe = tp_rc_bo_cm | plus: tp_rc_bo_wunsch
+    if tp_rc_bo_cm > 0 and tp_rc_bo_summe == tp_rc_bo.values.size
+      assign tp_rc_breiten_anzahl = tp_rc_bo_cm
+    endif
+  endfor
+  echo tp_rc_breiten_anzahl
+-%}

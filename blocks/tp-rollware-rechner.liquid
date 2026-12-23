@@ -317,6 +317,8 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-art-icon svg { display: block; width: 40px; height: 30px; fill: #fff; stroke: var(--tp-ink, #1d1a17); stroke-width: 1.4; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-field[data-art-field] { margin-bottom: 22px; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-satz { margin: -4px 0 12px; font-size: var(--tp-fs-sm); line-height: 1.4; }
+  /* Leer blendet Horizon ihn aus (p:empty); ohne feste Rollenlaenge haelt er schon vor dem Skript zwei Zeilen frei (CLS 23.12.). */
+  .tp-rwc-{{ tp_rc_id }}[data-laenge-fest=""] .tp-rwc-satz:empty:not([hidden]) { display: block; min-height: 2.8em; }
   /* Weder Breitenwahl noch feste Breite: das Laengenfeld nutzt die ganze Zeile. */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-masse:has(> [data-breite-fest][hidden]):has(> [data-width-field][hidden]):has(> [data-wunsch-box][hidden]) > .tp-rwc-mode-panel { grid-column: 1 / -1; }
   /* Nur eine Rollenbreite (Benutzer 2026-12-23): feste Breite x Laenge in einer Zeile. */
@@ -375,6 +377,11 @@
      nicht in die halbe Zeile - "200 cm" brach in zwei Zeilen um (w-096 E).
      Dann steht die Breitenwahl ueber die volle Zeile, die Laenge darunter. */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-masse:has([data-width-seg] > label:nth-of-type(3)) [data-width-field] { grid-column: 1 / -1; }
+  /* Platz von Anfang an (Lighthouse 23.12., CLS 0,032 am Desktop): die Chips legt das Skript erst nach dem
+     Laden an. Bis dahin hat die Chipzeile ihre spaetere Hoehe, und ab drei Breiten steht die Wahl schon ueber
+     der vollen Zeile (Anzahl aus den Optionen, gleiche Regel wie ART.findWidthOption). */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-masse [data-width-seg]:empty { min-height: 46px; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-masse [data-width-field]:not([data-breiten="0"], [data-breiten="1"], [data-breiten="2"]) { grid-column: 1 / -1; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-masse .tp-rwc-input-wrap { max-width: none; }
   /* Nummerierte Schritte im Rechner (w-096 E), Typografie aus snippets/tp-step-heading. */
   .tp-rwc-{{ tp_rc_id }} [data-art-field] > .tp-step-heading,
@@ -855,7 +862,8 @@
   <div class="tp-rwc-schritt" data-length-step data-rwc-body>
     {% render 'tp-step-heading', number: 3, label: 'Breite und Länge' %}
     {%- comment -%} Ein Satz, was einzutragen ist; Text aus syncMassSchritt() {%- endcomment -%}
-    <p class="tp-rwc-satz" data-mass-satz hidden></p>
+    {%- comment -%} Ohne feste Rollenlaenge zeigt syncMassSchritt() den Satz immer: Platz dafuer schon vor dem Skript (CSS data-laenge-fest, CLS 23.12.) {%- endcomment -%}
+    <p class="tp-rwc-satz" data-mass-satz></p>
   </div>
   {%- liquid
     assign tp_rc_helfer = block.settings.raummass_helfer | default: true, allow_false: true
@@ -877,7 +885,7 @@
       <span class="tp-rwc-mal" aria-hidden="true">×</span>
     </div>
   </div>
-  <div class="tp-rwc-field" data-width-field>
+  <div class="tp-rwc-field" data-width-field data-breiten="{% render 'tp-rollware-breiten-anzahl', product: product %}">
     <span class="tp-rwc-label" data-width-label>Rollenbreite</span>
     <div class="tp-rwc-seg tp-rwc-seg--width" role="radiogroup" aria-label="Rollenbreite" data-width-seg></div>
   </div>

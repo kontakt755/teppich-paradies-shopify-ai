@@ -120,7 +120,9 @@ import { kandidatenAus, domainVon, lieferantZurDomain, lieferantZumBeleg, ordneA
 import { einkaufUeberVerkauf, ohneBetraege, vertreterNachricht } from '../docs/ai-dashboard/lib/einkauf-ueber-verkauf.mjs';
 import { serviceanfragenPfad, leseAlle as leseServiceanfragen, anlegen as serviceanfrageAnlegen, aendern as serviceanfrageAendern, ServiceanfrageFehler } from '../operations/lib/serviceanfragen.mjs';
 import { createServiceLadenAbgleich, serviceMitLaden } from './service-laden-abgleich.mjs';
-import { ladenPersonenPfad, ladenZustaendigPfad, ladenAufgabenPfad, lesePersonen as leseLadenPersonen, leseZustaendig as leseLadenZustaendig, setzeZustaendig as setzeLadenZustaendig, leseAufgaben as leseLadenAufgaben, ladenTelefonischPfad, leseTelefonisch as leseLadenTelefonisch, setzeTelefonisch as setzeLadenTelefonisch, legeAufgabeAn as legeLadenAufgabeAn, erledigeAufgabe as erledigeLadenAufgabe, kundeWartet, ladenMails, LadenFehler } from '../operations/lib/laden.mjs';
+import { ladenPersonenPfad, ladenZustaendigPfad, ladenAufgabenPfad, lesePersonen as leseLadenPersonen, leseZustaendig as leseLadenZustaendig, setzeZustaendig as setzeLadenZustaendig, leseAufgaben as leseLadenAufgaben, ladenTelefonischPfad, leseTelefonisch as leseLadenTelefonisch, setzeTelefonisch as setzeLadenTelefonisch, legeAufgabeAn as legeLadenAufgabeAn, erledigeAufgabe as erledigeLadenAufgabe, uebergebe as ladenUebergebe, uebergaben as ladenUebergaben, kundeWartet, ladenMails, LadenFehler } from '../operations/lib/laden.mjs';
+import { seitWann, seitGestern, uebergabeStand } from '../docs/ai-dashboard/lib/uebergabe.mjs';
+import { alsTag } from '../docs/ai-dashboard/lib/todos.mjs';
 import { ladenTodos, ladenMailZeilen, gruppiereMails, wareUnterwegs, wareAngekommen, zuschnitte } from '../docs/ai-dashboard/lib/laden.mjs';
 import { leseErgebnisse as leseRechnungspruefung, ergebnissePfad as rechnungspruefungPfad } from '../operations/lib/rechnungspruefung.mjs';
 import { rechnungsStand, rechnungLadenZeilen } from '../docs/ai-dashboard/lib/rechnungspruefung.mjs';
@@ -178,6 +180,7 @@ import { packhilfeDaten } from '../operations/lib/packhilfe-daten.mjs';
 import { gelKandidat, gelLauf, leseGelJournal, leseGelKonfig, gelMeldungenQuittieren, gelMeldungenPortion } from '../operations/lib/gel-portal.mjs';
 import { gelAbholungLauf } from '../operations/lib/gel-abholung.mjs';
 import { berechnePackhilfe } from '../docs/ai-dashboard/lib/packhilfe.mjs';
+import { verpackungKg as rollenVerpackungKg } from '../operations/lib/gel-sendung.mjs';
 import { EASYCONNECT_LINK, versandKandidaten, kopierBlock, speditionsText, lesePortale as leseVersandPortale, bereiteVor as versandBereiteVor, verarbeiteBefehle as versandBefehleAbarbeiten, legeSpeditionsEntwurfAn, markiereVorbereitet as versandMarkiereVorbereitet, befehlRueckmeldung, ENTWUERFE_LINK, LADEN as VERSAND_LADEN } from '../operations/lib/versand-vorbereitung.mjs';
 import { leseTelegram, sendeTelegram, teile as telegramTeile } from '../operations/lib/sekretaer.mjs';
 import { leseJournal as leseSendungsJournal, zugestelltJeBestellung } from '../operations/lib/sendungswaechter.mjs';
@@ -548,6 +551,23 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       fs.mkdirSync(path.dirname(auditPath), { recursive: true });
       fs.appendFileSync(auditPath, `${JSON.stringify({ at: now().toISOString(), ...entry })}\n`);
     } catch { /* Audit darf die Aktion nicht verhindern; der GitHub-Kommentar ist die fuehrende Spur. */ }
+  }
+
+  /**
+   * Heutige Zeilen des Betriebsprotokolls fuer die Feierabend-Uebergabe ("heute erledigt"). Nur das Ende der Datei
+   * (sie waechst ueber Monate); unlesbar oder fehlend heisst: keine Zeilen, die Uebergabe geht trotzdem.
+   */
+  function protokollHeute() {
+    try {
+      const groesse = fs.statSync(auditPath).size;
+      const laenge = Math.min(groesse, 512 * 1024);
+      const fd = fs.openSync(auditPath, 'r');
+      const puffer = Buffer.alloc(laenge);
+      try { fs.readSync(fd, puffer, 0, laenge, groesse - laenge); } finally { fs.closeSync(fd); }
+      const heute = alsTag(now());
+      return puffer.toString('utf8').split('\n').map((z) => { try { return JSON.parse(z); } catch { return null; } })
+        .filter(e => e?.at && alsTag(new Date(e.at)) === heute);
+    } catch { return []; }
   }
 
   /** Handelnde Person fuer Anzeige/Protokoll: der angemeldete Dashboard-Benutzer, sonst der gh-Login (Notzugang). */
@@ -4150,12 +4170,15 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const roh = positionenVon(rohAuftraege.find(a => a?.id === auftrag.id)).filter(x => x?.id === p.lineItemId);
         const produkte = p.handle ? katalog.filter(x => x?.handle === p.handle) : [];
         const daten = packhilfeDaten({ position: p, rohPosition: roh.length === 1 ? roh[0] : null, produkt: produkte.length === 1 ? produkte[0] : null });
-        // Ohne Rollenkern, 2 cm Zugabe: derselbe Vorschlag wie im Kettler-Dialog. Gewicht ohne Verpackung - der Mensch wiegt nach.
+        // Ohne Rollenkern, 2 cm Zugabe: derselbe Mass-Vorschlag wie im Kettler-Dialog. Rollen werden nie gewogen
+        // (Benutzer 09.12.2026): Gewicht = Herstellerwert + geschaetzter Pappkern + Folie wie bei GEL, die Spedition wiegt nach.
         // Je Stueck ein Packstueck (packstuecke): dann auch je Stueck rechnen, sonst traegt jedes Paket Gewicht und
         // Durchmesser der ganzen Position. Eine unklare Menge (null) bleibt ein Fehlstand.
         const jeStueck = ['stueck', 'paket'].includes(p.bestellmenge?.einheit) && Number.isInteger(daten.menge) && daten.menge > 1;
         const r = berechnePackhilfe([{ id: p.lineItemId, ...daten, menge: jeStueck ? 1 : daten.menge }], { kernCm: 0, zugabeCm: 2, verpackungKg: null });
-        return { laengeCm: r.laengeCm, breiteCm: r.breiteCm, hoeheCm: r.hoeheCm, gewichtKg: r.bruttogewichtKg ?? r.produktgewichtKg, quelle: 'Artikeldaten (ohne Verpackung, bitte nachwiegen)' };
+        const vKg = rollenVerpackungKg(r.rollenachseCm) ?? 0;
+        const kg = Number.isFinite(r.produktgewichtKg) ? Math.round((r.produktgewichtKg + vKg) * 10) / 10 : null;
+        return { laengeCm: r.laengeCm, breiteCm: r.breiteCm, hoeheCm: r.hoeheCm, gewichtKg: kg, quelle: 'Artikeldaten (Gewicht geschätzt: Hersteller + Pappkern + Folie)' };
       };
     },
 
@@ -6221,11 +6244,23 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           ware.eintraege = [...wareAngekommen(belege, o), ...wareUnterwegs(belege, o)].filter(e => !telefonisch[e.schluessel]);
         } catch { ware.fehler = 'Die Liste der Lieferantenbelege ist nicht lesbar. „Ware unterwegs“ fehlt, bis sie wieder da ist.'; }
       }
+      const mailEintraege = gruppiereMails(ladenMailZeilen(mails.eintraege.map(m => ({ ...m, lieferantenpost: ware.eingerichtet && Boolean(lieferantZurDomain(domainVon(m.adresse || ''), { stammdaten, absender: belegAbsender })) })), { jetzt }).filter(e => !telefonisch[e.schluessel]).map(mit));
+      const aufgaben = leseLadenAufgaben(ladenAufgabenPfad(dir));
+      const todos = [...ladenTodos({ rueckrufe, kundeWartet: wartet, aufgaben, zuschnitte: schnitte }, { jetzt }), ...rechnungLadenZeilen(rechnungen, { jetzt })].map(mit);
+      // "Seit gestern" und Feierabend-Uebergabe (23.12.2026): dieselben Zeilen, kein eigener Abruf.
+      const ueb = ladenUebergaben(aufgaben);
+      const offeneMails = mailEintraege.filter(e => !e.nurInfo);
+      const { seit, durchUebergabe } = seitWann(ueb.letzte, jetzt);
+      let anfragen = [];
+      try { anfragen = leseServiceanfragen(serviceanfragenPfad(dir)); } catch { /* beschaedigt: nur die Zeilen "Neue Anfrage" fehlen */ }
       return {
         ware,
         verfuegbar: true, personen, jetzt: jetzt.toISOString(),
-        mails: { eingerichtet: mails.eingerichtet, stand: mails.stand ?? null, fehler: mails.fehler ?? null, laeuft: Boolean(mails.laeuft), eintraege: gruppiereMails(ladenMailZeilen(mails.eintraege.map(m => ({ ...m, lieferantenpost: ware.eingerichtet && Boolean(lieferantZurDomain(domainVon(m.adresse || ''), { stammdaten, absender: belegAbsender })) })), { jetzt }).filter(e => !telefonisch[e.schluessel]).map(mit)) },
-        todos: [...ladenTodos({ rueckrufe, kundeWartet: wartet, aufgaben: leseLadenAufgaben(ladenAufgabenPfad(dir)), zuschnitte: schnitte }, { jetzt }), ...rechnungLadenZeilen(rechnungen, { jetzt })].map(mit),
+        mails: { eingerichtet: mails.eingerichtet, stand: mails.stand ?? null, fehler: mails.fehler ?? null, laeuft: Boolean(mails.laeuft), eintraege: mailEintraege },
+        todos,
+        uebergaben: ueb.offen,
+        seitGestern: { seit: seit.toISOString(), durchUebergabe, ...seitGestern({ uebergaben: ueb.offen, seit, zeilen: [...todos, ...offeneMails], auftraege: modell?.auftraege || [], rueckrufe, anfragen }, { jetzt }) },
+        uebergabeStand: uebergabeStand({ protokoll: protokollHeute(), zeilen: [...todos, ...offeneMails] }, { jetzt }),
         // Wochenzeile und "nicht pruefbar" der Rechnungspruefung, ohne Einkaufspreise (die Ansicht hat keine Rolle).
         rechnungen: rechnungen && { letzterLauf: rechnungen.letzterLauf, woche: rechnungen.woche, nichtPruefbar: rechnungen.nichtPruefbar },
         // Ohne Bestelldaten fehlen nur die Rueckrufe und wartenden Kunden - von Hand angelegte Aufgaben gibt es trotzdem.
@@ -6266,11 +6301,36 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     ladenAufgabeErledigen({ id } = {}, benutzer = null) {
       const dir = privatDirPath || privatDir();
       try {
-        erledigeLadenAufgabe(ladenAufgabenPfad(dir), { id, jetzt: now() });
+        const a = erledigeLadenAufgabe(ladenAufgabenPfad(dir), { id, jetzt: now() });
         // Die Zustaendigkeit ist mit der Aufgabe erledigt - sonst bliebe sie als Rest in der Datei.
         setzeLadenZustaendig(ladenZustaendigPfad(dir), { schluessel: `aufgabe:${id}`, wer: null, jetzt: now() });
-        audit({ actor: anzeigename(benutzer, null), action: 'laden-aufgabe-erledigt', id });
+        // Uebergabe gelesen ist keine erledigte Arbeit - eigener Name, damit "heute erledigt" sie nicht zaehlt.
+        audit({ actor: anzeigename(benutzer, null), action: a?.art === 'Übergabe' ? 'laden-uebergabe-gelesen' : 'laden-aufgabe-erledigt', id });
         return { ok: true };
+      } catch (e) { if (e instanceof LadenFehler) throw new ApiError(400, e.message); throw e; }
+    },
+
+    /** Offene Uebergaben allein - billig genug fuer den Abruf jede Minute (zweiter Platz sieht sie nach hoechstens 60 s). */
+    ladenUebergabeLesen() {
+      const dir = privatDirPath || privatDir();
+      return { verfuegbar: true, jetzt: now().toISOString(), personen: leseLadenPersonen(ladenPersonenPfad(dir)), uebergaben: ladenUebergaben(leseLadenAufgaben(ladenAufgabenPfad(dir))).offen };
+    },
+
+    /**
+     * Feierabend-Uebergabe speichern: ein Eintrag je Tag in laden-aufgaben.json (operations/lib/laden.mjs uebergebe).
+     * Die Momentaufnahme (erledigt / offen bei wem / rot) rechnet der Server jetzt - nie vom Browser uebernommen.
+     * wer: ein Name aus laden-personen.json oder der angemeldete Benutzer selbst.
+     */
+    ladenUebergeben({ wer, text = '', basis = null } = {}, benutzer = null) {
+      const dir = privatDirPath || privatDir();
+      const personen = leseLadenPersonen(ladenPersonenPfad(dir)) || [];
+      const ich = benutzer?.name ? String(benutzer.name).trim() : null;
+      const erlaubt = [...personen, ...(ich ? [ich] : [])];
+      const stand = this.ladenUebersicht().uebergabeStand;
+      try {
+        const e = ladenUebergebe(ladenAufgabenPfad(dir), { wer, text, stand, basis: basis || null, personen: erlaubt.length ? erlaubt : null, jetzt: now() });
+        audit({ actor: anzeigename(benutzer, null), action: 'laden-uebergabe', id: e.id, wer: String(wer ?? '').slice(0, 40) });
+        return { ok: true, uebergabe: e };
       } catch (e) { if (e instanceof LadenFehler) throw new ApiError(400, e.message); throw e; }
     },
 

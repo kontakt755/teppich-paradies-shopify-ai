@@ -76,8 +76,14 @@ export const SICHERUNGSPFADE = Object.freeze([
   'ausschreibungen/bietermappe/eckdaten.json',
   // Privates Notizbuch und Laden-Notizen des Sekretaer-Bots (notizbuch.mjs): nur hier, nicht wiederherstellbar.
   'sekretaer/notizen/notizbuch.json', 'sekretaer/laden.json',
-  // Ladenpost: Notizen und Staende je Kunde, Sendekennungen gegen Doppelversand, Signatur - nur hier.
-  'ladenpost-vorgaenge.json', 'ladenpost-gesendet.json', 'ladenpost-signatur.txt', 'ladenpost-bausteine.json',
+  // Ladenpost: Notizen und Staende je Kunde, Sendekennungen gegen Doppelversand, Versand je Empfaenger
+  // (Rueckfrage vor dem Senden), Signatur, wer nicht im Laden ist - nur hier.
+  'ladenpost-vorgaenge.json', 'ladenpost-gesendet.json', 'ladenpost-versand.json', 'ladenpost-signatur.txt', 'ladenpost-bausteine.json', 'ladenpost-abwesend.json',
+  // Laden-Ansicht (operations/lib/laden.mjs): Personen, wer was uebernommen hat, von Hand angelegte To-dos und
+  // "telefonisch erledigt" - nur hier. Fehlten bis 23.12.2026, weil der Ablagen-Test `privat(dir)` nicht erkannte.
+  'laden-personen.json', 'laden-zustaendig.json', 'laden-aufgaben.json', 'laden-telefonisch.json',
+  // Laufzettel je Auftrag (operations/lib/laufzettel.mjs): welche Kalender-Auftraege schon einen Zettel haben.
+  'laufzettel/register.json', 'laufzettel/einstellungen.json',
   // Welche Bestellung schon ins GEL-Portal ging (gel-portal.mjs): ohne sie wuerde jede Sendung ein zweites Mal importiert.
   'sekretaer/gel-portal.json', 'sekretaer/gel-portal-konfig.json',
   // Sendungswaechter: was schon gemeldet ist (sonst ginge nach einer Wiederherstellung alles noch einmal raus).
@@ -86,6 +92,10 @@ export const SICHERUNGSPFADE = Object.freeze([
   'sekretaer/technik-alarm.json',
   // Angehaltene Fluffy-Auftraege mit Aussenwirkung (w-605): ohne sie gingen wartende Bestaetigungen verloren.
   'fluffy/bestaetigen.json',
+  // Journal der ausgefuehrten Fluffy-Auftraege (Repository tp-fluffy, scripts/ausfuehren.mjs): "jede ID hoechstens
+  // einmal" haengt nur an dieser Datei. Dazu das Protokoll der Postfach-Werkzeuge (tp-postfach-mcp): wer welche Mail
+  // entworfen, archiviert oder verschoben hat. Beide liegen ausserhalb dieses Repositorys, der Ablagen-Test sieht sie nicht.
+  'fluffy/auftraege.jsonl', 'postfach-journal.jsonl',
   // Gemeinsame Packhaken und manuell abgehakte Bestellungen gibt es nur lokal.
   'muster-packen.json', 'muster-grossbrief.json',
   // Freigabe und letzter Stand des Shop-Hinweises "Muster sofort lieferbar" (operations/lib/muster-sofort.mjs).
@@ -138,6 +148,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   // "Fehler melden": Meldungen der Mitarbeiter und ihr Stand in der Werkbank.
   'fehlermeldungen.json',
   'fehlermeldungen-abgleich.json',
+  // ... und die Warteschlange noch nicht in die Werkbank uebertragener Meldungen (operations/lib/fehler-warteschlange.mjs).
+  'fehlermeldungen-warteschlange.json',
   'fehlermeldungen',
   // Social-Media-Modul: taeglicher, in sich stimmiger Abzug der Datenbank
   // (social/lib/ablauf.mjs, sichereDatenbank) und die Upload-Zugaenge. Die
@@ -270,6 +282,9 @@ export const NICHT_GESICHERT = Object.freeze({
   'mail-entwuerfe': 'Durchgangsordner fuer Entwurfsauftraege - die Entwuerfe liegen in Gmail, vorlagen/ sind Kopien leerer Formulare',
   'laden-postfach.json': 'Zugang zum Laden-Postfach - neu anlegen',
   'laden-mails.json': 'Zwischenspeicher der Laden-Mails - wird beim naechsten Abruf neu aufgebaut',
+  'laufzettel/dropbox.json': 'Dropbox-Zugang des Laufzettels - neu anlegen (npm run laufzettel -- dropbox-start)',
+  'laufzettel/lexware.json': 'Lexware-Schluessel des Laufzettels - neu anlegen',
+  'laufzettel/pdf': 'erzeugte Zettel - liegen zusaetzlich in der Dropbox und entstehen aus dem Register neu',
   'ek-liste': 'Abgeleitete EK-Tabelle (58 MB, von Hand angestossen), nur gelesen fuer die Warnung im Bestelldialog - fehlt sie, steht dort "Rohertrag unbekannt"',
   'benutzer.json': 'Zugaenge zum Control Center - neu anlegen (npm run benutzer)',
   'dashboard-passwort.txt': 'Notpasswort des Control Centers - neu anlegen',

@@ -53,9 +53,9 @@ import { hausverwaltungenKlick } from './ansichten/hausverwaltungen.mjs';
 import { dolmetscherKlick, dolmetscherEingabe, dolmetscherAenderung } from './ansichten/dolmetscher.mjs';
 import { sonderpostenKlick } from './ansichten/sonderposten.mjs';
 import { ladeAktivitaetsdaten } from './ansichten/aktivitaet.mjs';
-import { ladenKlick, ladenAbsenden, ladenRouteAbgleichen } from './ansichten/laden.mjs';
-import { postKlick, postAbsenden, postEingabe, postRouteAbgleichen } from './ansichten/post.mjs';
-import { briefVerwerfen } from './ansichten/post-schreiben.mjs';
+import { ladenKlick, ladenAbsenden, ladenRouteAbgleichen, ladenNeuLaden } from './ansichten/laden.mjs';
+import { uebergabeKlick, uebergabeAbsenden, uebergabeEingabe, uebergabeRouteAbgleichen } from './bausteine/uebergabe.mjs';
+import { notizenVerwerfen, postKlick, postAbsenden, postEingabe, postRouteAbgleichen } from './ansichten/post.mjs';
 import { prozesseKlick, prozesseEingabe, prozesseAbsenden, verwerfeProzessKontext } from './ansichten/prozesse.mjs';
 
 export function bindEvents() {
@@ -66,15 +66,16 @@ export function bindEvents() {
     try { localStorage.setItem(`tp-heute-${d.dataset.collapsible}`, d.open ? '1' : '0'); } catch {}
   }, true);
   fotosEreignisseBinden();
-  document.addEventListener('submit', e => { if (versandVorbereitenAbsenden(e)) return; if (freigabenAbsenden(e)) return; if (musterlagerAbsenden(e)) return; if (prozesseAbsenden(e)) return; if (ladenAbsenden(e)) return; if (postAbsenden(e)) return; socialAbsenden(e); });
+  document.addEventListener('submit', e => { if (versandVorbereitenAbsenden(e)) return; if (freigabenAbsenden(e)) return; if (musterlagerAbsenden(e)) return; if (prozesseAbsenden(e)) return; if (uebergabeAbsenden(e, state.route.view === 'laden' ? ladenNeuLaden : null)) return; if (ladenAbsenden(e)) return; if (postAbsenden(e)) return; socialAbsenden(e); });
   window.addEventListener('pagehide', verwerfeProzessKontext);
   window.addEventListener('tp-sitzung-beendet', verwerfeProzessKontext);
   document.addEventListener('click', e => {
-    if (e.target.closest('[data-abmelden]')) { verwerfeProzessKontext(); verwerfeVersandkosten(); briefVerwerfen(); logout(); return; }
+    if (e.target.closest('[data-abmelden]')) { verwerfeProzessKontext(); verwerfeVersandkosten(); notizenVerwerfen(); logout(); return; }
     if (versandkostenKlick(e)) return;
     if (versandVorbereitenKlick(e)) return;
     if (prozesseKlick(e)) return;
     if (freigabenKlick(e)) return;
+    if (uebergabeKlick(e, state.route.view === 'laden' ? ladenNeuLaden : null)) return;
     if (ladenKlick(e)) return;
     if (postKlick(e)) return;
     if (e.target.closest('[data-fehler-melden]')) { e.preventDefault(); openFehlerMelden(); return; }
@@ -173,6 +174,7 @@ export function bindEvents() {
   });
   let qTimer;
   document.addEventListener('input', e => {
+    if (uebergabeEingabe(e)) return;
     if (postEingabe(e)) return;
     if (versandkostenEingabe(e)) return;
     if (dolmetscherEingabe(e)) return;
@@ -234,13 +236,13 @@ export function bindEvents() {
   });
   $('#searchBtn').addEventListener('click', openPalette);
   $('#themeBtn')?.addEventListener('click', toggleTheme);
-  $('#sessionBtn').addEventListener('click', () => { verwerfeProzessKontext(); verwerfeVersandkosten(); briefVerwerfen(); logout(); });
+  $('#sessionBtn').addEventListener('click', () => { verwerfeProzessKontext(); verwerfeVersandkosten(); notizenVerwerfen(); logout(); });
   $('#meinPasswortBtn')?.addEventListener('click', openMeinPasswort);
   // Der Chip fuehrt in den Systemzustand - fuer Mitarbeiter gibt es dort nichts,
   // also fuehrt er sie auf die Startseite statt in eine leere Umleitung.
   $('#syncChip').addEventListener('click', () => navigate(darfAnsicht('insights') ? 'insights' : 'heute'));
   bindeNavigation();
   folgeGeraet();
-  window.addEventListener('hashchange', async () => { clearTimeout(qTimer); const prev = state.route.view; parseRoute(); ladenRouteAbgleichen(); postRouteAbgleichen(); musterlagerRouteGeaendert(); if (prev === 'prozesse' && state.route.view !== 'prozesse') verwerfeProzessKontext(); state.selectedRow = -1; if (state.route.view === 'aktivitaet' && prev !== 'aktivitaet') { await ladeAktivitaetsdaten(); } render(); if (state.route.view === 'lexikon' && prev !== 'lexikon' && !state.route.params.get('handle')) $('#main input[data-param="lq"]')?.focus(); });
+  window.addEventListener('hashchange', async () => { clearTimeout(qTimer); const prev = state.route.view; parseRoute(); ladenRouteAbgleichen(); uebergabeRouteAbgleichen(); postRouteAbgleichen(); musterlagerRouteGeaendert(); if (prev === 'prozesse' && state.route.view !== 'prozesse') verwerfeProzessKontext(); state.selectedRow = -1; if (state.route.view === 'aktivitaet' && prev !== 'aktivitaet') { await ladeAktivitaetsdaten(); } render(); if (state.route.view === 'lexikon' && prev !== 'lexikon' && !state.route.params.get('handle')) $('#main input[data-param="lq"]')?.focus(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh({ silent: true }); });
 }
