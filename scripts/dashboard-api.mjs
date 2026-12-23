@@ -6398,8 +6398,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     werkbankFragen({ benutzer = null } = {}) {
       const dir = privatDirPath || privatDir();
       try {
-        const antwort = { verfuegbar: true, ...fragenUebersicht(leseFragen(fragenPfad(dir))), fehlerWartend: [] };
-        if (!benutzer || benutzer.rolle === 'inhaber') {
+        const inhaber = !benutzer || benutzer.rolle === 'inhaber';
+        // Fragen und Entscheidungen aus Chats (Preise, Budget, Personal ...) sieht nur der Inhaber.
+        const fragen = leseFragen(fragenPfad(dir)).filter(f => inhaber || f.werkbankId);
+        const antwort = { verfuegbar: true, ...fragenUebersicht(fragen), fehlerWartend: [] };
+        if (inhaber) {
           antwort.fehlerWartend = wartendeFuerAnzeige(meldungenPfad(dir), abgleichPfad(dir), warteschlangePfad(dir));
         }
         return antwort;
@@ -6411,6 +6414,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
 
     /** Antwort auf eine Frage; Claude holt sie beim naechsten Lauf ab (npm run werkbank:frage -- beantwortet). */
     werkbankFrageAntworten(payload = {}, { benutzer = null } = {}) {
+      if (benutzer && benutzer.rolle !== 'inhaber' && !String(payload?.id || '').startsWith('q-w-')) throw new ApiError(403, 'Diese Frage beantwortet nur der Inhaber.');
       try {
         const f = frageBeantworten(fragenPfad(privatDirPath || privatDir()), payload || {}, { von: benutzer?.name || benutzer?.kuerzel || 'Inhaber', jetzt: now() });
         merke(benutzer, null, 'Frage beantwortet', `${f.id}: ${f.antwort.label || 'Freitext'}`);
