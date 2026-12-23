@@ -8,11 +8,11 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  positionenAusText, pruefeRechnung, vorgaengeIn, warenlieferant, abNachVorgang, rechnungenZurGutschrift, schonBerechnet,
+  vorgangHinweis, positionenAusText, pruefeRechnung, vorgaengeIn, warenlieferant, abNachVorgang, rechnungenZurGutschrift, schonBerechnet,
   pruefeSatz, kettlerEinstellung, kettlerHinweis, leseErgebnisse, ergebnissePfad, einstellungenPfad,
 } from '../lib/rechnungspruefung.mjs';
 import { rechnungenPruefen } from '../scripts/rechnungen-pruefen.mjs';
-import { rechnungsStand, rechnungTodos, wochenZeile, abweichungText, lieferantEntwurf, ohneBetraege } from '../../docs/ai-dashboard/lib/rechnungspruefung.mjs';
+import { rechnungsStand, rechnungTodos, rechnungLadenZeilen, wochenZeile, abweichungText, lieferantEntwurf, ohneBetraege } from '../../docs/ai-dashboard/lib/rechnungspruefung.mjs';
 
 const VORGANG = { rechnung: 'VORGANG:\\s*(\\d{3,})', ab: 'KD777/(\\d{3,})' };
 const EINST = { warenlieferanten: { 'rechnung-a.example': { ab: 'lieferant-a.example', vorgang: VORGANG } } };
@@ -336,14 +336,52 @@ test('Rechnung ohne Nummer: dieselbe noch einmal geschickt ist nicht doppelt, ei
   assert.equal(nochmal({ rechnungsdatum: null }), 'abweichung', 'ohne Datum nicht belegbar');
 });
 
-test('AB fuehrt dieselbe Position mit verschiedenen Preisen: nicht pruefbar statt Mittelwert', () => {
-  const gemischt = [bauAb('0101', [ware(4, 10), ware(4, 14)])];
-  for (const pos of [[ware(4, 12)], [ware(4, 14)], [ware(4, 10), ware(4, 14)]]) {
-    const e = pruefe([['0101', pos]], gemischt);
+test('AB fuehrt dieselbe Position mit verschiedenen Preisen: sicher zu viel ist eine Abweichung, eine moegliche Teilmenge nicht pruefbar', () => {
+  const abs = [bauAb('0101', [ware(4, 10), ware(4, 14)])];
+  for (const pos of [[ware(4, 12)], [ware(4, 14)], [ware(2, 10)]]) {
+    const e = pruefe([['0101', pos]], abs);
     assert.equal(e.ergebnis, 'nicht_pruefbar');
     assert.match(e.grund, /Vorgang 101: „Testvelours Sand 400 cm“ steht in der AB mit verschiedenen Preisen/);
   }
+  assert.equal(pruefe([['0101', [ware(4, 10), ware(4, 14)]]], abs).ergebnis, 'passt', 'ganze Menge, gleiche Summe');
+  assert.deepEqual(kurz(pruefe([['0101', [ware(4, 20)]]], abs)), [['preis', 14, 20, 24]], 'teurer als der hoechste AB-Preis');
+  assert.deepEqual(kurz(pruefe([['0101', [ware(8, 14)]]], abs)), [['preis', 12, 14, 16]], 'nur die Haelfte darf 14 kosten');
+  assert.deepEqual(kurz(pruefe([['0101', [ware(20, 12)]]], abs)), [['menge', 8, 20, 144]]);
+  assert.deepEqual(reihe(abs, [[ware(4, 10), ware(4, 14)], [ware(4, 10), ware(4, 14)]]).map(kurz), [[], [['doppelt', 8, 8, 96]]]);
   assert.equal(pruefe([['0101', [ware(8)]]], [bauAb('0101', [ware(4), ware(4)])]).ergebnis, 'passt', 'gleicher Preis in zwei Teilmengen');
+});
+
+test('Minuszeile auf derselben Position: verdeckt keinen hoeheren Preis; ein Storno zum selben Preis hebt sich auf', () => {
+  const abs = [bauAb('0101', [ware(10)])];
+  const verdeckt = pruefe([['0101', [ware(8, 13), ware(1, -12)]]], abs);
+  assert.deepEqual([kurz(verdeckt), verdeckt.teilweise], [[['preis', 12, 13, 8]], true]);
+  assert.match(verdeckt.vorgaengeOffen[0], /Minuszeile „Testvelours Sand 400 cm“/);
+  assert.equal(pruefe([['0101', [ware(8), ware(1, -10)]]], abs).ergebnis, 'nicht_pruefbar', 'nie "passt" mit offener Minuszeile');
+  const storno = pruefe([['0101', [ware(10), ware(10, -12), ware(10)]]], abs);
+  assert.deepEqual([storno.ergebnis, storno.berechnet], ['passt', [{ kennung: '101/500', menge: 10, betrag: 120 }]]);
+});
+
+test('vorgangHinweis: Tippfehler in der Einstellung fallen auf, ohne den Lieferanten zu nennen', () => {
+  const mit = w => ({ warenlieferanten: { 'rechnung-a.example': w } });
+  for (const gut of [null, 'ab.example', { ab: 'ab.example' }, { ab: 'ab.example', vorgang: { ...VORGANG, ohneAbBis: 5, _notiz: 'x' } }]) assert.equal(vorgangHinweis(mit(gut)), null);
+  assert.equal(vorgangHinweis({}), null);
+  const schlecht = { 'vorgang.rechnung in': { vorgang: { ...VORGANG, rechnung: 'VORGANG:(' } }, 'vorgang.rechnung und vorgang.ab in': { vorgang: { rechnug: 'x' } }, '„vorgnag“': { vorgnag: VORGANG }, '„vorgang.ohneAbbis“': { vorgang: { ...VORGANG, ohneAbbis: 5 } } };
+  for (const [text, w] of Object.entries(schlecht)) {
+    const h = vorgangHinweis(mit(w));
+    assert.ok(h?.includes(text), `${text}: ${h}`);
+    assert.equal(h.includes('rechnung-a.example'), false);
+  }
+  const jetzt = new Date('2026-11-12T08:00:00Z');
+  const stand = rechnungsStand({ laeufe: [{ am: jetzt.toISOString(), vorgangHinweis: 'Vorgangsprüfung aus: Test' }] }, { jetzt });
+  assert.deepEqual(wochenZeile(stand, { jetzt }), { ton: 'warn', text: 'Rechnungsprüfung, letzte 7 Tage: 0 geprüft · 0 passt · 0 offen. Vorgangsprüfung aus: Test' });
+  assert.deepEqual(rechnungTodos(stand, { jetzt }).map(x => [x.ton, x.titel, x.kontext]), [['warn', 'Rechnungsprüfung: Einstellung prüfen', 'Vorgangsprüfung aus: Test']]);
+});
+
+test('abNachVorgang: eine nach der Rechnung gekommene AB zaehlt nur ohne fruehere lesbare', () => {
+  const [alt] = [bauAb('0101', [WARE], 'alt')];
+  const spaet = { ...bauAb('0101', [ware(8, 20)], 'spaet'), datum: '2026-11-14T08:00:00Z', nachgereicht: true };
+  const nimmt = abs => abNachVorgang(bauRechnung([['0101', [WARE]]]), abs, vorgang).jeVorgang.get('101').id;
+  assert.deepEqual([nimmt([alt, spaet]), nimmt([spaet, alt]), nimmt([spaet])], ['alt', 'alt', 'spaet']);
 });
 
 test('Nur kleine Vorgaenge ohne AB: "nicht verglichen", nie "passt" - in der Wochenzeile getrennt und keine Aufgabe', () => {
@@ -618,4 +656,236 @@ test('rechnungenPruefen: Einschalten der Vorgaenge schickt keine Mails ueber ael
   assert.equal(gesendet.length, 1);
   assert.match(gesendet[0], /900222/);
   assert.equal(leseErgebnisse(ergebnissePfad(dir)).vorgangSeit['rechnung-a.example'], '2026-11-20T08:00:00.000Z', 'der Beginn bleibt stehen');
+});
+
+// Ein Betrieb im Wegwerf-Ordner: Archiv, ABs und Einstellung lassen sich zwischen den Laeufen aendern, Mails landen in `mails`.
+function betrieb(einst = EINST) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rp-betrieb-'));
+  const mails = [];
+  const inhalte = {};
+  const abTexte = {};
+  const archiv = {};
+  const abBelege = {};
+  for (const o of ['lieferbelege', 'nachfassen', 'rechnungspruefung']) fs.mkdirSync(path.join(dir, o));
+  fs.writeFileSync(path.join(dir, 'nachfassen', 'postfach.json'), JSON.stringify({ host: 'smtp.example.test', port: 465, benutzer: 'x', passwort: 'test', absender: 'laden@example.test' }), { mode: 0o600 });
+  const b = {
+    mails, abTexte,
+    einstellung: e => fs.writeFileSync(einstellungenPfad(dir), JSON.stringify({ ...e, mailAnVerkauf: true, verkaufAn: 'verkauf@example.test' })),
+    rechnung(nummer, tag, bloecke) {
+      const monat = tag.slice(0, 7);
+      const ordner = path.join(dir, 'belege-archiv', ...monat.split('-'));
+      fs.mkdirSync(ordner, { recursive: true });
+      fs.writeFileSync(path.join(ordner, `${nummer}.pdf`), nummer);
+      inhalte[nummer] = bloecke;
+      (archiv[monat] ||= []).push({ datei: `${nummer}.pdf`, sha256: nummer.padEnd(64, '0'), rolle: 'rechnung', art: 'rechnung', format: 'pdf', anbieter: 'Lieferant A', anbieterSchluessel: 'rechnung-a.example', datum: `${tag}T08:00:00.000Z`, rechnungsnummer: nummer, brutto: null, mailId: nummer });
+      fs.writeFileSync(path.join(ordner, 'manifest.json'), JSON.stringify({ belege: archiv[monat] }));
+    },
+    ab(v, tag, pos) {
+      abBelege[`a${v}`] = { id: `a${v}`, art: 'ab', domain: 'lieferant-a.example', von: 'ab@lieferant-a.example', datum: `${tag}T08:00:00Z`, betreff: `KD777/${v}`, refs: { belegnummer: `KD777/${v}` }, anhaenge: [`KD777_${v}.pdf`] };
+      abTexte[`a${v}`] = bauAb(v, pos).texte;
+      fs.writeFileSync(path.join(dir, 'lieferbelege', 'belege.json'), JSON.stringify({ version: 1, belege: abBelege, absender: {}, geprueft: {}, laeufe: [] }));
+    },
+    lauf: tag => rechnungenPruefen({ privatDir: dir, monat: tag.slice(0, 7), schreiben: true, jetzt: new Date(`${tag}T09:00:00Z`), analyse: i => ({ text: bauRechnung(inhalte[String(i)]) }),
+      texte: async offen => Object.fromEntries(offen.map(o => [o.id, abTexte[o.id]])), senden: async (z, m) => { mails.push(m); } }),
+    ablage: () => leseErgebnisse(ergebnissePfad(dir)),
+    schreibe: d => fs.writeFileSync(ergebnissePfad(dir), JSON.stringify({ version: 1, ...d })),
+    e: nummer => leseErgebnisse(ergebnissePfad(dir)).rechnungen[nummer.padEnd(64, '0')],
+  };
+  b.einstellung(einst);
+  return b;
+}
+const EINST_KLEIN = { warenlieferanten: { 'rechnung-a.example': { ab: 'lieferant-a.example', vorgang: { ...VORGANG, ohneAbBis: 30 } } } };
+
+test('nachgereichte AB: eine teilweise gepruefte Rechnung wird 14 Tage lang nachgeprueft und meldet sich noch einmal', async () => {
+  const b = betrieb();
+  b.ab('0101', '2026-11-01', [ware(8)]);
+  b.rechnung('700000', '2026-11-20', [['0101', [ware(1)]]]);
+  await b.lauf('2026-11-27');   // haelt den Beginn fest
+  b.rechnung('700001', '2026-11-28', [['0101', [ware(4, 13)]], ['0104', [ware(50, 20)]]]);
+  assert.equal(b.mails.length, 0);
+  await b.lauf('2026-11-29');
+  assert.deepEqual([b.e('700001').ergebnis, b.e('700001').teilweise, b.mails.length], ['abweichung', true, 1]);
+  assert.match(b.mails[0].text, /Zusammen 4,00 € netto zu viel\.\n\nNoch nicht geprüft ist der Rest dieser Rechnung:\n- Vorgang 104: noch keine AB\nKommt eine lesbare AB innerhalb von 14 Tagen/);
+  await b.lauf('2026-11-30');
+  assert.equal(b.mails.length, 1, 'ohne neue Abweichung keine zweite Mail');
+
+  // Die AB kommt nach der Rechnung und erst im naechsten Monat.
+  b.rechnung('700009', '2026-12-02', [['0101', [ware(1)]]]);
+  b.ab('0104', '2026-12-02', [ware(50, 12)]);
+  await b.lauf('2026-12-04');
+  const e = b.e('700001');
+  assert.deepEqual([e.abweichungen.map(a => [a.vorgang, a.differenz, a.neu ?? false]), e.teilweise, e.monat], [[['101', 4, false], ['104', 400, true]], undefined, '2026-11']);
+  assert.equal(b.mails.length, 2);
+  assert.match(b.mails[1].betreff, /^Nachtrag/);
+  assert.match(b.mails[1].text, /neu dazugekommen ist:\n\n- Vorgang 104.*400,00 € mehr\n\nSchon gemeldet:\n- Vorgang 101/);
+  assert.equal(b.mails[1].text.includes('Noch nicht geprüft'), false);
+  await b.lauf('2026-12-11');
+  assert.equal(b.mails.length, 2);
+
+  // "Erledigt" im Laden galt der ersten Meldung: die Zeile kommt wieder und laesst sich erneut abhaken.
+  const zeilen = gesehen => rechnungLadenZeilen(rechnungsStand(b.ablage(), { jetzt: new Date('2026-12-11T10:00:00Z'), gesehen })).map(z => z.schluessel);
+  const alt = `rechnung:${e.schluessel}`;
+  assert.deepEqual(zeilen({ [alt]: {} }), [`${alt}N1`]);
+  assert.deepEqual(zeilen({ [alt]: {}, [`${alt}N1`]: {} }), []);
+});
+
+test('nachgereichte AB: scheitert die Mail, bleibt der Nachtrag vorgemerkt; fehlt eine schon benutzte AB, bleibt das Ergebnis stehen; eine AB nach 14 Tagen zaehlt nicht mehr', async () => {
+  const b = betrieb();
+  b.ab('0101', '2026-11-01', [ware(8)]);
+  b.rechnung('700002', '2026-11-05', [['0101', [ware(1)]]]);
+  await b.lauf('2026-11-06');
+  b.rechnung('700001', '2026-11-10', [['0101', [ware(4, 13)]], ['0104', [ware(50, 20)]], ['0105', [ware(9)]]]);
+  await b.lauf('2026-11-11');
+  const push = b.mails.push;
+  b.mails.push = () => { throw new Error('kein Netz'); };
+  b.ab('0104', '2026-11-12', [ware(50, 12)]);
+  assert.match((await b.lauf('2026-11-13')).mailFehler, /kein Netz/);
+  b.mails.push = push;
+  await b.lauf('2026-11-14');
+  assert.match(b.mails[1].text, /neu dazugekommen ist:\n\n- Vorgang 104/);
+  // Das Postfach liefert eine AB nicht: nichts geht verloren.
+  const texte = b.abTexte.a0104;
+  b.abTexte.a0104 = [];
+  await b.lauf('2026-11-15');
+  assert.equal(b.e('700001').abweichungen.length, 2);
+  b.abTexte.a0104 = texte;
+  b.ab('0105', '2026-11-25', [ware(1)]);
+  await b.lauf('2026-11-25');
+  assert.deepEqual([b.e('700001').ohneAb, b.mails.length], [['105'], 2]);
+});
+
+test('"passt" mit kleinen Luecken ist nicht endgueltig: die spaetere AB zaehlt', async () => {
+  const b = betrieb(EINST_KLEIN);
+  b.ab('0101', '2026-11-01', [ware(8)]);
+  b.rechnung('700002', '2026-11-05', [['0101', [ware(1)]]]);
+  await b.lauf('2026-11-06');
+  b.rechnung('700001', '2026-11-10', [['0101', [ware(4)]], ['0102', [ware(1, 29)]]]);
+  await b.lauf('2026-11-11');
+  assert.deepEqual([b.e('700001').ergebnis, b.e('700001').ungeprueft.length], ['passt', 1]);
+  b.ab('0102', '2026-11-09', [ware(1, 9)]);
+  await b.lauf('2026-11-18');
+  assert.deepEqual([b.e('700001').ergebnis, kurz(b.e('700001')), b.mails.length], ['abweichung', [['preis', 9, 29, 20]], 1]);
+});
+
+test('Tippfehler im Muster: der Lauf sagt es, Geprueftes und der Beginn bleiben stehen, nach der Reparatur meldet sich die Zwischenzeit', async () => {
+  const b = betrieb();
+  b.ab('0101', '2026-11-01', [ware(8)]);
+  b.rechnung('700001', '2026-11-05', [['0101', [ware(1)]], ['0104', [ware(9)]]]);
+  await b.lauf('2026-11-06');
+  const beginn = b.ablage().vorgangSeit;
+  const vorher = b.e('700001');
+  b.einstellung({ warenlieferanten: { 'rechnung-a.example': { ab: 'lieferant-a.example', vorgang: { ...VORGANG, ab: 'KD777/(' } } } });
+  b.rechnung('700002', '2026-11-10', [['0101', [ware(4, 13)]]]);
+  const r = await b.lauf('2026-11-11');
+  assert.match(r.vorgangHinweis, /vorgang\.ab in der privaten Einstellung/);
+  assert.deepEqual([b.ablage().vorgangSeit, b.e('700001')], [beginn, vorher]);
+  b.einstellung(EINST);
+  assert.equal((await b.lauf('2026-11-13')).vorgangHinweis, undefined);
+  assert.deepEqual([b.mails.length, b.ablage().vorgangSeit], [1, beginn]);
+});
+
+test('Beginn bei falsch gehender Uhr: nachgehend keine Mails ueber alte Rechnungen, vorgehend oder unlesbar nicht stumm', async () => {
+  const teuer = [['0101', [ware(4, 13)]]];
+  const neu = () => { const b = betrieb(); b.ab('0101', '2026-11-01', [ware(8)]); b.rechnung('700001', '2026-11-10', teuer); return b; };
+  // Die Uhr steht einen Tag vor der Rechnung.
+  const nach = neu();
+  assert.match((await nach.lauf('2026-11-08')).vorgangHinweis, /Uhr des Rechners geht nach/);
+  assert.deepEqual([nach.mails.length, nach.ablage().vorgangSeit], [0, {}]);
+  assert.equal((await nach.lauf('2026-11-12')).vorgangHinweis, undefined);
+  assert.deepEqual([nach.mails.length, nach.ablage().vorgangSeit['rechnung-a.example']], [0, '2026-11-12T09:00:00.000Z']);
+  for (const seit of ['2027-11-12T09:00:00.000Z', 'Unsinn']) {
+    const b = neu();
+    b.schreibe({ rechnungen: {}, laeufe: [], vorgangSeit: { 'rechnung-a.example': seit } });
+    await b.lauf('2026-11-12');
+    assert.equal(b.mails.length, 0, `${seit}: alte Rechnung`);
+    b.rechnung('700003', '2026-11-13', [['0101', [ware(1, 14)]]]);
+    await b.lauf('2026-11-14');
+    assert.deepEqual(b.mails.map(m => /700003/.test(m.betreff)), [true], seit);
+  }
+});
+
+test('Nach dem Einschalten prueft ein Lauf auch schon gespeicherte Rechnungen einmal je Vorgang und behaelt die Meldung', async () => {
+  const b = betrieb({ warenlieferanten: { 'rechnung-a.example': null } });
+  b.ab('0101', '2026-10-01', [ware(8)]);
+  b.rechnung('700001', '2026-11-01', [['0101', [ware(8)]]]);
+  b.rechnung('700002', '2026-11-02', [['0101', [ware(8)]]]);
+  await b.lauf('2026-11-03');
+  assert.equal(b.e('700001').ergebnis, 'nicht_pruefbar');
+  b.einstellung(EINST);
+  const r = await b.lauf('2026-11-28');
+  assert.deepEqual([r.geprueft, r.passt, r.abweichung, b.mails.length], [2, 1, 1, 0]);
+  assert.deepEqual(b.e('700002').abweichungen.map(a => [a.art, a.frueher]), [['doppelt', ['700001']]]);
+  assert.equal((await b.lauf('2026-11-28')).faellig, 0);
+});
+
+test('Wochenzeile: eine kurz nach dem letzten Lauf eingegangene Rechnung ist nach ihrer Pruefung eine Woche lang zu sehen', () => {
+  const jetzt = new Date('2026-12-30T12:00:00Z');
+  const rechnungen = { a: { schluessel: 'a', nummer: '900111', eingang: '2026-12-18T12:00:00Z', geprueftAm: '2026-12-30T10:00:00Z', ergebnis: 'nicht_verglichen', ungeprueft: [{ vorgang: '1', netto: 5 }], abweichungen: [] } };
+  assert.equal(rechnungsStand({ rechnungen }, { jetzt }).woche.nichtVerglichen.length, 1);
+});
+
+test('Nachpruefen haengt nicht am Abstand der Laeufe: nach dem letzten moeglichen AB-Tag folgt immer noch ein Lauf, dann ist Schluss', async () => {
+  // Laeufe in Wochenschritten bzw. mit 9 und 20 Tagen Abstand; die AB kommt jeweils nach dem vorletzten Lauf.
+  for (const [ersterLauf, abTag, naechster] of [['2026-12-15', '2026-12-16', '2026-12-22'], ['2026-12-10', '2026-12-11', '2026-12-19'], ['2026-12-11', '2026-12-18', '2026-12-31'], ['2026-12-11', '2026-12-18', '2027-01-08']]) {
+    // teilweise mit Abweichung - und ganz ohne AB ("nicht pruefbar"): beides muss die 400 melden.
+    for (const kopf of [[['0101', [ware(4, 13)]]], []]) {
+      const b = betrieb();
+      b.ab('0101', '2026-11-01', [ware(8)]);
+      b.rechnung('700002', '2026-12-01', [['0101', [ware(1)]]]);
+      await b.lauf('2026-12-02');
+      b.rechnung('700001', '2026-12-04', [...kopf, ['0104', [ware(50, 20)]]]);
+      await b.lauf('2026-12-08');
+      await b.lauf(ersterLauf);
+      b.ab('0104', abTag, [ware(50, 12)]);
+      b.rechnung('700003', '2027-01-02', [['0101', [ware(1)]]]);
+      await b.lauf(naechster);
+      const fall = `${abTag} -> ${naechster}, ${kopf.length ? 'teilweise' : 'ohne AB'}`;
+      assert.ok(b.e('700001').abweichungen.some(a => a.differenz === 400), fall);
+      assert.match(b.mails.at(-1).text, /Vorgang 104.*400,00 € mehr/, fall);
+    }
+  }
+  // Nie eine AB: der Lauf nach der Frist ist der letzte.
+  const b = betrieb();
+  b.ab('0101', '2026-11-01', [ware(8)]);
+  b.rechnung('700001', '2026-12-04', [['0104', [ware(50, 20)]]]);
+  const faellig = [];
+  for (const tag of ['2026-12-05', '2026-12-12', '2026-12-19', '2026-12-26', '2026-12-31']) faellig.push((await b.lauf(tag)).faellig);
+  assert.deepEqual(faellig, [1, 1, 1, 1, 0]);
+});
+
+test('Nachtragsmail kommt auch, wenn die Rechnung beim naechsten Lauf schon aelter als 30 Tage ist', async () => {
+  const b = betrieb();
+  b.ab('0101', '2026-11-01', [ware(8)]);
+  b.rechnung('700002', '2026-12-01', [['0101', [ware(1)]]]);
+  await b.lauf('2026-12-02');
+  b.rechnung('700001', '2026-12-04', [['0101', [ware(4, 13)]], ['0104', [ware(50, 20)]]]);
+  await b.lauf('2026-12-11');
+  b.ab('0104', '2026-12-16', [ware(50, 12)]);
+  b.rechnung('700003', '2027-01-02', [['0101', [ware(1)]]]);
+  await b.lauf('2027-01-08');
+  assert.deepEqual(b.mails.map(m => /^Nachtrag/.test(m.betreff)), [false, true]);
+});
+
+test('Wochenzeile: "offen" ist genau die Zahl der sichtbaren Zeilen', () => {
+  const jetzt = new Date('2026-12-30T12:00:00Z');
+  const vor = tage => new Date(jetzt.getTime() - tage * 86400000).toISOString();
+  const e = (schluessel, eingang, geprueft, ergebnis) => [schluessel, { schluessel, nummer: schluessel, anbieter: 'Lieferant A', eingang: vor(eingang), geprueftAm: vor(geprueft), ergebnis, grund: 'x', abweichungen: [] }];
+  const stand = (...liste) => rechnungsStand({ rechnungen: Object.fromEntries(liste), laeufe: [{ am: vor(1) }] }, { jetzt, gesehen: { 'rechnung:weg': {} } });
+  // Vor zwei Tagen geprueft, aber aus der Liste der letzten 14 Tage schon heraus: nicht offen, kein Warnton.
+  const leer = stand(e('a', 16, 2, 'nicht_pruefbar'), e('weg', 3, 2, 'nicht_pruefbar'));
+  assert.deepEqual(wochenZeile(leer, { jetzt }), { ton: '', text: 'Rechnungsprüfung, letzte 7 Tage: 2 geprüft · 0 passt · 0 offen' });
+  assert.deepEqual([leer.nichtPruefbar, leer.abweichungen], [[], []]);
+  const voll = stand(e('b', 3, 2, 'nicht_pruefbar'), e('c', 12, 9, 'nicht_pruefbar'), e('d', 40, 35, 'abweichung'));
+  assert.equal(voll.woche.offen, voll.nichtPruefbar.length + voll.abweichungen.length);
+  assert.deepEqual(wochenZeile(voll, { jetzt }), { ton: 'warn', text: 'Rechnungsprüfung, letzte 7 Tage: 1 geprüft · 0 passt · 3 offen (2 davon älter)' });
+});
+
+test('Eine erst nach der Rechnung gekommene AB ist in der Wochenzeile vermerkt', async () => {
+  const b = betrieb();
+  b.ab('0101', '2026-11-14', [ware(8)]);
+  b.rechnung('700001', '2026-11-10', [['0101', [ware(8)]]]);
+  await b.lauf('2026-11-18');
+  assert.deepEqual([b.e('700001').ergebnis, b.e('700001').spaeteAb], ['passt', ['101']]);
+  const jetzt = new Date('2026-11-18T10:00:00Z');
+  assert.match(wochenZeile(rechnungsStand(b.ablage(), { jetzt }), { jetzt }).text, /AB kam erst nach der Rechnung: Rechnung 700001 \(1 Vorgang\)$/);
 });

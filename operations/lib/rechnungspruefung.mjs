@@ -382,7 +382,7 @@ const muster = (s) => {
  *   fehlt oder null  -> ABs unter derselben Domain (so wie bisher; null heisst praktisch: keine AB per Mail)
  *   "<AB-Domain>"    -> ABs kommen von dieser Domain
  *   { ab: "<AB-Domain>", vorgang: { rechnung: "<Muster>", ab: "<Muster>" } } -> zusaetzlich Zuordnung ueber Vorgaenge
- * Ein ungueltiges Muster schaltet nur die Vorgangszuordnung ab, nie die Pruefung.
+ * Ein ungueltiges Muster schaltet nur die Vorgangszuordnung ab, nie die Pruefung - und vorgangHinweis() sagt es.
  */
 export function warenlieferant(einst, domain) {
   const w = einst?.warenlieferanten?.[domain];
@@ -397,6 +397,25 @@ export function warenlieferant(einst, domain) {
     return { abDomain: typeof w.ab === 'string' && w.ab ? w.ab : domain, vorgang: r && a ? { rechnung: r, ab: a, ohneAbBis: bis } : null };
   }
   return { abDomain: domain, vorgang: null };
+}
+
+/** Rechnungsdomains mit einem Eintrag `vorgang`, auch wenn dessen Muster gerade ungueltig ist. */
+export const vorgangDomains = einst => Object.entries(einst?.warenlieferanten || {}).filter(([, w]) => w && typeof w === 'object' && w.vorgang).map(([d]) => d);
+
+/** Tippfehler in der Vorgangseinstellung, in einem Satz (ohne Lieferant, der Satz steht auch in der Ausgabe); null = in Ordnung. */
+export function vorgangHinweis(einst) {
+  for (const [d, w] of Object.entries(einst?.warenlieferanten || {})) {
+    if (!w || typeof w !== 'object') continue;
+    const fremd = [...Object.keys(w).filter(k => !['ab', 'vorgang'].includes(k)),
+      ...(w.vorgang && typeof w.vorgang === 'object' ? Object.keys(w.vorgang).filter(k => !['rechnung', 'ab', 'ohneAbBis'].includes(k)).map(k => `vorgang.${k}`) : [])]
+      .filter(k => !k.startsWith('_') && !k.startsWith('vorgang._'));
+    if (w.vorgang && !warenlieferant(einst, d).vorgang) {
+      const kaputt = ['rechnung', 'ab'].filter(k => !muster(w.vorgang[k])).map(k => `vorgang.${k}`);
+      return `Vorgangsprüfung aus: ${kaputt.join(' und ')} in der privaten Einstellung fehlt oder ist kein gültiges Muster`;
+    }
+    if (fremd.length) return `Vorgangsprüfung: unbekannter Eintrag „${fremd[0]}“ in der privaten Einstellung, Schreibweise prüfen`;
+  }
+  return null;
 }
 
 /** So viel darf je Rechnung zusammen ohne AB bleiben: das Mehrfache der Grenze je Vorgang (`ohneAbBis`). */
@@ -417,7 +436,8 @@ function abLesen(ab, v) {
 
 /**
  * Je Vorgang der Rechnung die AB: dieselbe Vorgangsnummer, unter mehreren die juengste lesbare (eine Mail mit
- * Lieferschein "auch AB" ohne Preise verdraengt die AB nicht).
+ * Lieferschein "auch AB" ohne Preise verdraengt die AB nicht). Eine nach der Rechnung gekommene AB (`nachgereicht`)
+ * zaehlt nur, wenn es keine fruehere lesbare gibt: sie koennte den Preis der Rechnung nachtraeglich bestaetigen.
  * @returns {{ vorgaenge: string[], jeVorgang: Map<string, object> }}
  */
 export function abNachVorgang(rechnungText, abs, vorgang) {
@@ -428,7 +448,8 @@ export function abNachVorgang(rechnungText, abs, vorgang) {
     for (const v of av.filter(x => vorgaenge.includes(x))) {
       const alt = jeVorgang.get(v);
       const [neuLesbar, altLesbar] = [ab, alt].map(x => Boolean(x && abLesen(x, v)));
-      const besser = !alt || (neuLesbar && !altLesbar) || (neuLesbar === altLesbar && String(ab.datum).localeCompare(String(alt.datum)) > 0);
+      const besser = !alt || (neuLesbar && !altLesbar) || (neuLesbar === altLesbar && !ab.nachgereicht && alt.nachgereicht)
+        || (neuLesbar === altLesbar && Boolean(ab.nachgereicht) === Boolean(alt.nachgereicht) && String(ab.datum).localeCompare(String(alt.datum)) > 0);
       if (besser) jeVorgang.set(v, ab);
     }
   }
@@ -595,19 +616,58 @@ const kennungVon = p => p.kennungen.zeile[0];
 
 /**
  * Positionen mit derselben Kennung zusammenzaehlen (Teilmengen, doppelt gedruckte Vorgaenge): verglichen wird die Summe.
- * Haben die Teile verschiedene Preise, ist der Preis der Summe nur ein Mittelwert (`gemischt`).
+ * Haben die Teile verschiedene Preise, ist der Preis der Summe nur ein Mittelwert (`gemischt`, Teile in `teile`).
+ * Eine Minuszeile einer Ware hebt eine Teilmenge mit demselben Preis auf (Storno); sonst bleibt sie fuer sich (`minus`),
+ * damit sie keinen hoeheren Preis im Mittel verdeckt.
  */
 function zusammenfassen(positionen) {
   const je = new Map();
-  for (const p of positionen) {
+  const istMinus = p => p.menge !== undefined && p.betrag < 0;
+  for (const p of positionen.filter(x => !istMinus(x))) {
     const k = `${kennungVon(p)}|${p.art ?? ''}`;
     const alt = je.get(k);
-    if (!alt) { je.set(k, { ...p }); continue; }
-    if (p.menge !== undefined && !nah(p.preis, alt.preis, 0.005)) alt.gemischt = true;
+    const teil = p.menge === undefined ? [] : [{ menge: p.menge, preis: p.preis }];
+    if (!alt) { je.set(k, { ...p, teile: teil }); continue; }
     alt.betrag = r2(alt.betrag + p.betrag);
-    if (p.menge !== undefined) { alt.menge = r4(alt.menge + p.menge); alt.preis = alt.betrag / alt.menge; }
+    if (p.menge !== undefined) alt.menge = r4(alt.menge + p.menge);
+    alt.teile.push(...teil);
   }
-  return [...je.values()];
+  const allein = [];
+  for (const p of positionen.filter(istMinus)) {
+    const alt = je.get(`${kennungVon(p)}|${p.art ?? ''}`);
+    const menge = Math.abs(p.menge);
+    const teil = alt?.teile.find(t => nah(t.preis, Math.abs(p.betrag) / menge, 0.005) && t.menge >= menge - 0.0001);
+    if (!teil) { allein.push({ ...p, minus: true }); continue; }
+    teil.menge = r4(teil.menge - menge);
+    alt.menge = r4(alt.menge - menge);
+    alt.betrag = r2(alt.betrag + p.betrag);
+  }
+  const summen = [...je.values()].filter(p => p.menge === undefined || p.menge > 0.0001 || !p.teile.some(t => t.menge <= 0.0001));
+  for (const p of summen.filter(x => x.menge !== undefined)) {
+    p.teile = p.teile.filter(t => t.menge > 0.0001);
+    p.gemischt = p.teile.some(t => !nah(t.preis, p.teile[0].preis, 0.005));
+    if (p.menge) p.preis = p.betrag / p.menge;
+  }
+  return [...summen, ...allein];
+}
+
+/**
+ * Ware gegen eine AB, die dieselbe Position mit verschiedenen Preisen fuehrt. Welcher Teil berechnet ist, sagt die
+ * Rechnung nicht - sicher zu viel ist aber alles ueber den teuersten Teilen der AB und ueber der bestaetigten Menge.
+ * @returns {{ abweichungen: object[], sicher: boolean }}  sicher = false: eine Teilmenge, deren Preis moeglich, aber
+ *   nicht belegt ist. Ist die ganze Menge berechnet, zaehlt die Summe.
+ */
+function gegenGemischt(r, a) {
+  const abweichungen = [];
+  const pr = einzelpreis(r);
+  const menge = Math.min(r.menge, a.menge);
+  let rest = menge;
+  let hoechstens = 0;
+  for (const t of [...a.teile].sort((x, y) => y.preis - x.preis)) { const m = Math.min(rest, t.menge); hoechstens += m * t.preis; rest -= m; }
+  const zuTeuer = r2(pr * menge - hoechstens);
+  if (zuTeuer > TOLERANZ_EUR) abweichungen.push({ position: r.text, art: 'preis', ab: r2(hoechstens / menge), rechnung: r2(pr), differenz: zuTeuer, menge: r.menge });
+  if (r.menge > a.menge * 1.005 + 0.01) abweichungen.push({ position: r.text, art: 'menge', ab: a.menge, rechnung: r.menge, differenz: r2((r.menge - a.menge) * Math.min(einzelpreis(a), pr)) });
+  return { abweichungen, sicher: abweichungen.length > 0 || r.menge >= a.menge * 0.995 - 0.01 };
 }
 
 /** So weit liegen Rechnungen auseinander, die denselben Vorgang meinen koennen (Nummernkreise beginnen irgendwann neu). */
@@ -676,14 +736,18 @@ function vergleicheVorgang(rechnung, ab, abText, frueher) {
     gegen.set(r, { kennung: kennungVon(a), ...(zuViel > 0 ? { zuViel } : {}) });
     if (abweichung) { abweichungen.push(abweichung); doppelt.push(kennungVon(a)); }
   };
-  const abWare = ab.filter(p => !p.art);
+  const abWare = ab.filter(p => !p.art && !p.minus);
   for (const r of rechnung.filter(p => !p.art)) {
+    if (r.minus) {
+      if (!ab.some(x => x.minus && kennungVon(x) === kennungVon(r))) offen.push(`Minuszeile „${r.text}“ gehört zu keiner Position mit demselben Preis`);
+      continue;
+    }
     const e = vergleichen([r], abWare, abText);
     if (e.ergebnis === 'nicht_pruefbar') { offen.push(e.grund); continue; }
     const a = abWare.find(x => kennungVon(x) === kennungVon(r));
-    // Gegen einen Mittelwert laesst sich kein Preis pruefen: welcher Teil berechnet ist, sagt die Rechnung nicht.
-    if (a.gemischt) { offen.push(`„${r.text}“ steht in der AB mit verschiedenen Preisen`); continue; }
-    abweichungen.push(...e.abweichungen);
+    const g = a.gemischt ? gegenGemischt(r, a) : null;
+    if (g && !g.sicher) offen.push(`„${r.text}“ steht in der AB mit verschiedenen Preisen`);
+    abweichungen.push(...(g || e).abweichungen);
     nochmal(r, a);
   }
   // Zuschlaege: erst dieselbe Kennung, dann dieselbe Art unter den uebrigen (andere Positionsnummer auf der Rechnung).
@@ -742,6 +806,7 @@ function pruefeNachVorgang(rechnung, abs, { vorgang, frueher, suchtext, nicht })
   const ohneAb = [];
   const offen = [];
   const passtIn = [];
+  const spaeteAb = [];   // AB kam erst nach der Rechnung: sie belegt den Preis schwaecher, darum ein Vermerk
   const abweichungen = [];
   const doppelt = [];
   const gegen = new Map();
@@ -765,16 +830,17 @@ function pruefeNachVorgang(rechnung, abs, { vorgang, frueher, suchtext, nicht })
     doppelt.push(...e.doppelt);
     for (const [p, g] of e.gegen) gegen.set(p, g);
     if (!e.abweichungen.length && !e.offen.length) passtIn.push(v);
+    if (ab.nachgereicht) spaeteAb.push(v);
   }
   if (r2(ungeprueft.reduce((x, u) => x + u.netto, 0)) > UNGEPRUEFT_FAKTOR * vorgang.ohneAbBis) {
     offen.push(`${ungeprueft.length} kleine Vorgänge ohne AB, zusammen über der Grenze für Ungeprüftes`);
   }
-  const berechnet = bloecke.flatMap(([, pos]) => pos.map(p => ({ kennung: kennungVon(p), ...(p.art ? {} : { menge: p.menge }), betrag: p.betrag, ...gegen.get(p) })));
+  const berechnet = bloecke.flatMap(([, pos]) => pos.filter(p => !p.minus).map(p => ({ kennung: kennungVon(p), ...(p.art ? {} : { menge: p.menge }), betrag: p.betrag, ...gegen.get(p) })));
   // Je Vorgang, was geprueft ist: passt, nicht pruefbar (mit Grund), ohne AB - fuer die Anzeige und den Bericht.
   const basis = {
     abIds, quelle: 'pdf-text', vorgaenge, berechnet, vorgaengePasst: passtIn,
     ...(ungeprueft.length ? { ungeprueft } : {}), ...(ohneAb.length ? { ohneAb } : {}),
-    ...(offen.length ? { vorgaengeOffen: offen } : {}), ...(doppelt.length ? { doppelt: [...new Set(doppelt)] } : {}),
+    ...(spaeteAb.length ? { spaeteAb } : {}), ...(offen.length ? { vorgaengeOffen: offen } : {}), ...(doppelt.length ? { doppelt: [...new Set(doppelt)] } : {}),
   };
   if (abweichungen.length) return { ergebnis: 'abweichung', abweichungen, ...basis, ...(offen.length || ohneAb.length ? { teilweise: true } : {}) };
   if (doppelt.length) return nicht(offen[0], basis);

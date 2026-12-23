@@ -4041,13 +4041,25 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   mehrere Rechnungen (Feld `berechnet` in `ergebnisse.json`, 150 Tage): Ist mehr berechnet als bestätigt, meldet genau
   eine Rechnung „schon auf Rechnung … berechnet“. Das greift erst für Rechnungen, die mit dieser Einstellung geprüft
   wurden. Eine gemeldete Rechnung zählt dabei mit ihrem berechtigten Teil weiter (`zuViel`). Führt die AB dieselbe
-  Position mit verschiedenen Preisen, ist sie „nicht prüfbar“. Kleine Vorgänge ohne AB (`ohneAbBis`, ohne Minuszeile,
+  Position mit verschiedenen Preisen, ist zu viel, was über den teuersten Teilen oder der bestätigten Menge liegt; eine
+  mögliche Teilmenge ist „nicht prüfbar“. Kleine Vorgänge ohne AB (`ohneAbBis`, ohne Minuszeile,
   zusammen höchstens das Doppelte) blockieren „passt“ nicht; die Wochenzeile nennt sie je Rechnung mit Betrag. Besteht
   die Rechnung nur aus solchen, heißt sie `nicht_verglichen`: in der Wochenzeile getrennt gezählt („nicht verglichen,
-  unter Grenze“), keine Aufgabe, 14 Tage lang erneut versucht.
+  unter Grenze“), keine Aufgabe, erneut versucht wie unter „Nachprüfen“.
+- **Nachprüfen (24.12.2026):** Ist an einer Rechnung noch ein Vorgang ungeprüft (`teilweise`, `ungeprueft`), wird sie
+  erneut geprüft, auch über den Monatswechsel. Die AB darf bis 14 Tage nach der Rechnung kommen (eine frühere lesbare
+  geht vor); geprüft wird, bis ein Lauf mindestens 16 Tage nach der Rechnung stattfand, solange sie aus
+  dem laufenden oder dem vorigen Monat stammt. Stützt sich „passt“ auf eine so späte AB, nennt die Wochenzeile es (`spaeteAb`). Kommt eine Abweichung dazu, geht eine Nachtragsmail raus (`gemeldetVorher`), und die
+  Zeile im Laden ist trotz „Erledigt“ wieder offen (`nachtrag`). Jede Mail nennt den ungeprüften Rest.
+- **Tippfehler in der Vorgangseinstellung** stehen als `vorgangHinweis` im Lauf, in der Wochenzeile und als To-do auf
+  „Heute“; je Vorgang Geprüftes bleibt bis zur Reparatur unverändert.
+- **Alte Rechnungen nach dem Einschalten prüfen:** je Monat `npm run -s rechnungen:pruefen -- --monat JJJJ-MM --schreiben`,
+  der älteste Monat zuerst, vorher `ergebnisse.json` sichern. Jede noch nicht je Vorgang geprüfte Rechnung
+  (`jeVorgang` fehlt) wird dabei einmal geprüft, `gemeldetAm` bleibt. Keine Einträge von Hand löschen.
 - **Einschalten der Vorgänge und Mail:** Der erste schreibende Lauf hält je Rechnungsdomain `vorgangSeit` in
   `ergebnisse.json` fest. Abweichungen auf Rechnungen, die vorher eingingen, stehen nur im Control Center; eine Mail an
-  `verkaufAn` gibt es erst für spätere Rechnungen.
+  `verkaufAn` gibt es erst für spätere Rechnungen. Geht die Uhr nach (eine Rechnung liegt in der Zukunft), wird der
+  Beginn erst später festgehalten und bis dahin nichts gemailt; ein unlesbarer oder künftiger Beginn wird neu gesetzt.
 - **Gutschriften** werden an das Ergebnis ihrer Rechnung gehängt (Rechnungsnummer oder Vorgang) und dort angezeigt; am
   Prüfergebnis ändern sie nichts.
 - **Kettelsatz** (nur mit Einstellung `kettler: { absender, sollJeLfm, gueltigAb?, zeile? }`): Kettelzeilen gegen den
@@ -4092,7 +4104,7 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   (sonst Rechnungsdatum) jede Buchung an den Lieferanten genau den darin genannten anderen Rechnungen entspricht.
 - **Mail an verkauf@:** seit 24.11. eingeschaltet (Ja des Benutzers). Mit `mailAnVerkauf: true` geht je Rechnung mit
   Abweichung genau eine Mail mit Beträgen an `verkaufAn`, auch für noch nicht gemeldete der letzten 30 Tage
-  (`gemeldetAm`; Ausnahme Vorgangszuordnung, siehe `vorgangSeit`). Nie eine Mail an Lieferanten.
+  (`gemeldetAm`; mit Vorgangszuordnung ab dem Tag der Prüfung gerechnet und erst ab `vorgangSeit`). Nie eine Mail an Lieferanten.
 
 ### 36a. Versand-Istkosten GLS (09.12.2026, Werkbank w-559)
 
