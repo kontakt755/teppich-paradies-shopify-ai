@@ -3850,8 +3850,9 @@ auf `#/post` und beantwortet nur die Ladenpost-Pfade (`ERLAUBTE_API`, alles ande
 (`createLadenpost`), Postfach, Versand, kontakt@, Kundenakte und Entwurf sind Attrappen
 (`scripts/ladenpost-vorfuehrung-daten.mjs`, rund 30 erfundene Vorgänge, nachgespielt über dieselben API-Aufrufe wie die
 Klicks). Zweite Sicherung: `scripts/ladenpost-vorfuehrung-sperre.mjs` ist der erste Import und sperrt im Prozess jede
-ausgehende Verbindung, Namensauflösung und jeden Prozessstart; `TP_PRIVAT_DIR` zeigt auf einen Wegwerfordner, der beim
-Beenden verschwindet. Ohne wirksame Sperre startet die Vorführung nicht. Ein Vorführ-Kollege („Ben“) schreibt an einen
+ausgehende TCP- und UDP-Verbindung, Namensauflösung (auch eigene Resolver), jeden Prozessstart und Worker-Threads;
+`TP_PRIVAT_DIR` und `TP_MASSTEPICH_KONFIG` zeigen auf einen Wegwerfordner, der beim Beenden verschwindet. Die Ports des
+echten Betriebs (8001, 8020) lehnt sie ab, ein belegter Port bricht mit Meldung ab. Ohne wirksame Sperre startet die Vorführung nicht. Ein Vorführ-Kollege („Ben“) schreibt an einen
 Kunden, sobald dessen Mail geöffnet wird, damit die Rückfrage vor einer Doppelantwort zu sehen ist.
 
 **„Seit gestern“ und Feierabend-Übergabe (seit 2026-12-23).** Oben in `#/laden` und auf Heute (Shop-Sicht und

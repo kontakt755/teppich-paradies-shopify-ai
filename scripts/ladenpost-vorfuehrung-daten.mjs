@@ -169,8 +169,8 @@ export function attrappe({ dir, uhr }) {
       const id = s.neueId();
       s.mails.set(id, { id, adresse: ziel, name: s.namen.get(ziel) || '', am: uhr().toISOString(), betreff: x.betreff, text: x.text, vonUns: true, intern: false, ordner: 'Gesendet', beantwortet: false, gelesen: true, messageId: `<${id}@vorfuehrung.invalid>`, dateien: (x.anhaenge || []).map((a, i) => ({ teil: String(i + 2), name: a.name, typ: a.typ, inhalt: a.inhalt })) });
       if (x.antwortAuf && s.mails.has(x.antwortAuf)) s.mails.get(x.antwortAuf).beantwortet = true;
-      // Tippfehler-Adresse: wie im echten Postfach kommt kurz darauf die Unzustellbar-Meldung.
-      if (/@exmaple\.com$/.test(ziel)) s.empfange({ adresse: 'mailer-daemon@mx.example.net', name: 'Mail Delivery System', betreff: `Unzustellbar: ${x.betreff}`, text: `Die Mail an ${ziel} konnte nicht zugestellt werden: Domain existiert nicht.` });
+      // Tippfehler-Adresse (reservierte Domain .example): wie im echten Postfach kommt kurz darauf die Unzustellbar-Meldung.
+      if (/@tippfehler\.example$/.test(ziel)) s.empfange({ adresse: 'mailer-daemon@mx.example.net', name: 'Mail Delivery System', betreff: `Unzustellbar: ${x.betreff}`, text: `Die Mail an ${ziel} konnte nicht zugestellt werden: Domain existiert nicht.` });
       return { hinweis: null };
     },
     verschiebe: async (_, { id, ziel }) => {
@@ -219,7 +219,7 @@ const K = Object.fromEntries([
   ['zora', 'Zora', 'Zierkante'], ['fritz', 'Fritz', 'Fliesenfrei'], ['erna', 'Erna', 'Ersatzteil'], ['gustav', 'Gustav', 'Gegenlicht'],
   ['hilde', 'Hilde', 'Heizestrich'], ['jakob', 'Jakob', 'Jutegewebe'], ['quirin', 'Quirin', 'Quaste'], ['selma', 'Selma', 'Sockelleiste'],
 ].map(([k, vor, nach]) => [k, { name: `${vor} ${nach}`, adresse: adr(vor, nach) }]));
-K.tilo = { name: 'Tilo Tippfehler', adresse: 'tilo.tippfehler@exmaple.com' };
+K.tilo = { name: 'Tilo Tippfehler', adresse: 'tilo.tippfehler@tippfehler.example' };
 export const BEISPIELKUNDEN = K;
 const LIEFERANT = { name: 'Lieferant A (Beispiel)', adresse: 'auftrag@lieferant-a.example' };
 const NEWSLETTER = { name: 'Bodenmesse Beispiel', adresse: 'newsletter@messe-beispiel.example.net' };
@@ -353,7 +353,7 @@ export async function baueVorfuehrung({ dir, jetzt = Date.now(), kollegeMs = 20_
     [d(1, 1), mail(K.theo, 'AW: Angebot Wohnzimmer 24 m²', 'Farbe: Anthrazit. Wann bekomme ich das Angebot? Theo Teppichtraum')],
     [d(0, 23), klick('Anna', K.lotte, 'uebernehmen')],
     [d(0, 7), () => s.empfange({ adresse: NEWSLETTER.adresse, name: NEWSLETTER.name, betreff: 'Neuheiten 2027 (Beispiel-Newsletter)', text: 'Vorführung: ein erfundener Newsletter. Er steht nur im Posteingang, nicht unter „Was ist zu tun“.' })],
-    // Unzustellbar: Tippfehler in der Adresse (exmaple statt example)
+    // Unzustellbar: Adresse mit Tippfehler (Domain gibt es nicht)
     [d(0, 6, 10), antwort('Ben', K.tilo, 'Guten Tag Herr Tippfehler,\n\nanbei wie besprochen unser Angebot für den Flur.', { art: 'neu', betreff: 'Ihr Angebot Flur' })],
     // Rueckruf vereinbart (Rueckmeldung zugesagt, morgen)
     [d(0, 6), klick('Anna', K.lina, 'rueckruf', { nachfassenAm: tagPlus(new Date(T), 1), text: 'Rückruf zugesagt: Lieferzeit und Preis klären.' })],

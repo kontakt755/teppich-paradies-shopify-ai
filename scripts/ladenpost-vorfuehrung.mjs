@@ -22,6 +22,8 @@ import { baueVorfuehrung } from './ladenpost-vorfuehrung-daten.mjs';
 const HIER = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HIER, '../docs/ai-dashboard');
 export const STANDARD_PORT = 8095;
+/** Ports des echten Betriebs (Control Center, Social-Zentrale): die Vorfuehrung darf sie nie belegen oder ueberlagern. */
+export const BETRIEBS_PORTS = Object.freeze([8001, 8020]);
 const VERSION = 'vorfuehrung';
 const MAX_BODY = 24 * 1024 * 1024;
 const TYPEN = { '.html': 'text/html; charset=utf-8', '.json': 'application/json; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json; charset=utf-8' };
@@ -121,6 +123,7 @@ export const ERLAUBTE_API = Object.freeze([...Object.keys(LESEN), ...Object.keys
  */
 export async function starteVorfuehrung({ port = STANDARD_PORT, kollegeMs = 20_000 } = {}) {
   if (!sperreAktiv()) throw new Error('Start verweigert: die Netzsperre der Vorführung greift nicht.');
+  if (BETRIEBS_PORTS.includes(Number(port))) throw new Error(`Start verweigert: Port ${port} gehört dem echten Betrieb. Bitte einen anderen Port wählen (Standard ${STANDARD_PORT}).`);
   const wurzel = sperrOrdner();
   let lauf = 0;
   let aktuell = null;
@@ -185,7 +188,10 @@ export async function starteVorfuehrung({ port = STANDARD_PORT, kollegeMs = 20_0
     const arbeit = pfad.startsWith('/api/') ? api(req, res, pfad, url) : statisch(res, pfad);
     Promise.resolve(arbeit).catch(e => sende(res, 500, { error: 'Unerwarteter Fehler', technisch: String(e?.message || e).slice(0, 200) }));
   });
-  await new Promise((ja, nein) => { server.once('error', nein); server.listen(port, '127.0.0.1', ja); });
+  await new Promise((ja, nein) => {
+    server.once('error', e => { aktuell?.s.leben?.(); nein(e?.code === 'EADDRINUSE' ? new Error(`Start verweigert: Port ${port} ist schon belegt. Läuft die Vorführung schon? Sonst einen anderen Port wählen: npm run -s ladenpost:vorfuehrung -- --port 8096`) : e); });
+    server.listen(port, '127.0.0.1', ja);
+  });
   const url = `http://localhost:${server.address().port}`;
   const stoppe = () => new Promise(ja => { aktuell?.s.leben?.(); server.close(() => ja()); server.closeAllConnections?.(); });
   return { server, url, stoppe, stand: () => aktuell };

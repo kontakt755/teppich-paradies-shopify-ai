@@ -8,8 +8,8 @@ import crypto from 'node:crypto';
 
 const SKRIPT = fileURLToPath(new URL('../../../scripts/ladenpost-vorfuehrung.mjs', import.meta.url));
 
-async function starte() {
-  const kind = spawn(process.execPath, [SKRIPT, '--port', '0'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, TP_VORFUEHRUNG_KOLLEGE_MS: '50' } });
+async function starte(port = '0') {
+  const kind = spawn(process.execPath, [SKRIPT, '--port', port], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, TP_VORFUEHRUNG_KOLLEGE_MS: '50' } });
   let aus = '';
   const url = await new Promise((ja, nein) => {
     const uhr = setTimeout(() => nein(new Error(`Vorführung startet nicht: ${aus}`)), 20_000);
@@ -72,4 +72,29 @@ test('Vorführung: gekennzeichnet, nur Ladenpost, Senden nur zum Schein, Zurück
   assert.equal(neu.gesendet, stand.gesendet);
   const neuGreta = (await (await fetch(`${url}/api/laden/post-vorgaenge`)).json()).vorgaenge.find(v => v.adresse.startsWith('greta.'));
   assert.equal(neuGreta.stand.art, 'neu');
+});
+
+/** Startet und erwartet, dass der Start mit einer verstaendlichen Meldung scheitert. */
+function scheitert(port) {
+  return new Promise(ja => {
+    const kind = spawn(process.execPath, [SKRIPT, '--port', String(port)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let aus = '';
+    kind.stdout.on('data', d => { aus += d; });
+    kind.stderr.on('data', d => { aus += d; });
+    kind.on('exit', code => ja({ code, aus }));
+  });
+}
+
+test('Vorführung: nie auf einem Port des echten Betriebs, belegter Port gibt eine klare Meldung', async t => {
+  for (const port of [8001, 8020]) {
+    const r = await scheitert(port);
+    assert.equal(r.code, 1);
+    assert.match(r.aus, new RegExp(`Port ${port} gehört dem echten Betrieb`));
+  }
+  const erste = await starte();
+  t.after(() => { erste.kind.kill('SIGTERM'); });
+  const port = new URL(erste.url).port;
+  const r = await scheitert(port);
+  assert.equal(r.code, 1);
+  assert.match(r.aus, new RegExp(`Port ${port} ist schon belegt`));
 });

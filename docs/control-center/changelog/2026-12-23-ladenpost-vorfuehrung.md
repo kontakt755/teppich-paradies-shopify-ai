@@ -7,7 +7,8 @@
     Rückfrage vor Doppelantwort, unklarer Versand, kontakt@ hat geantwortet). Oben steht immer „Vorführung – keine echten
     Mails“ mit „Auf Anfang zurücksetzen“.
   - Kein Weg zu einem echten Postfach: Postfach, Versand, kontakt@, Kundenakte und Entwurf sind Attrappen, dazu sperrt
-    der Prozess jede ausgehende Verbindung und jeden Prozessstart. Andere Schnittstellen des Control Centers gibt es dort nicht.
+    der Prozess jede ausgehende Verbindung (TCP, UDP, Namensauflösung) sowie Prozess- und Thread-Starts. Ports des echten
+    Betriebs (8001, 8020) lehnt die Vorführung ab; ein belegter Port bricht mit einer Meldung ab. Andere Schnittstellen des Control Centers gibt es dort nicht.
 - **Getestet:** `ladenpost-vorfuehrung-sperre.test.mjs` (Netzsperre auch gegen den echten Versand, jede Postfachfunktion
   ersetzt, alle Lagen vorhanden, Rückfrage vor Doppelantwort) und `ladenpost-vorfuehrung.test.mjs` (Startbefehl als
   eigener Prozess: Banner, nur Ladenpost-Pfade, PDF inline, Senden nur in der Attrappe, Zurücksetzen). Klickstrecke mit

@@ -10,7 +10,10 @@ import http from 'node:http';
 import dns from 'node:dns';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { spawn, ChildProcess } from 'node:child_process';
+import dgram from 'node:dgram';
+import { Worker } from 'node:worker_threads';
+import { ladeLieferantenNamen } from '../../../scripts/masstepich/lib.mjs';
 import * as echtLib from '../../../operations/lib/ladenpost.mjs';
 import * as echtSchreiben from '../../../operations/lib/ladenpost-schreiben.mjs';
 import { baueVorfuehrung, BEISPIELKUNDEN, PERSONEN, REIN_LIB, REIN_SCHREIBEN } from '../../../scripts/ladenpost-vorfuehrung-daten.mjs';
@@ -27,6 +30,14 @@ test('Netzsperre: keine Verbindung, keine Namensaufloesung, kein Prozessstart', 
   await assert.rejects(() => fetch('https://example.com/'), gesperrt);
   assert.throws(() => dns.lookup('smtp.example.com', () => {}), gesperrt);
   assert.throws(() => spawn('claude', ['-p', 'x']), gesperrt);
+  assert.throws(() => new ChildProcess().spawn({ file: '/bin/sh', args: ['sh'], stdio: 'pipe' }), gesperrt);
+  assert.throws(() => new Worker('setTimeout(() => {}, 1)', { eval: true }), gesperrt);
+  assert.throws(() => dgram.createSocket('udp4'), gesperrt);
+  assert.throws(() => new dns.Resolver().resolve4('example.com', () => {}), gesperrt);
+  await assert.rejects(() => new dns.promises.Resolver().resolve4('example.com'), gesperrt);
+  // Bibliotheken, die sonst einen festen Pfad im echten Ordner lesen, landen im Wegwerfordner.
+  assert.ok(process.env.TP_MASSTEPICH_KONFIG.startsWith(sperrOrdner()));
+  assert.equal(ladeLieferantenNamen(), null);
   // Der private Ordner zeigt auf einen frischen Wegwerfordner, nie auf die echten Zugangsdaten.
   assert.equal(process.env.TP_PRIVAT_DIR, sperrOrdner());
   assert.ok(!process.env.TP_PRIVAT_DIR.includes('teppich-paradies-analyse'));
@@ -100,7 +111,7 @@ test('Beispielvorgaenge: rund 30, jede Lage kommt vor, alles erfunden', async ()
     const datei = await s.post.anhang({ id: greta.id, teil: pdf.teil });
     assert.equal(datei.inhalt.subarray(0, 5).toString(), '%PDF-');
     // Nur erfundene Adressen: reservierte Beispiel-Domains und .invalid
-    for (const m of s.mails.values()) assert.match(m.adresse, /@(?:[a-z0-9-]+\.)*(?:example\.com|example\.net|lieferant-a\.example|exmaple\.com|vorfuehrung\.invalid)$/);
+    for (const m of s.mails.values()) assert.match(m.adresse, /@(?:[a-z0-9-]+\.)*(?:example\.com|example\.net|[a-z0-9-]+\.example|vorfuehrung\.invalid)$/);
   } finally { s.leben(); }
 });
 
