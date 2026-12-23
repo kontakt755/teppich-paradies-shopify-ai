@@ -353,11 +353,19 @@ const NUR_INHABER = new Set([
   // api.freigaben*() (operations/lib/freigabe-liste.mjs, quellenFuerBenutzer); "lesen" bekommt unten 403.
 ]);
 
+/**
+ * Notzugang: Anmeldung mit dem Einzelpasswort. Er meldet sich als Rolle "inhaber", aber ohne Kuerzel
+ * (scripts/dashboard-auth.mjs). Am Laden-PC arbeiten alle damit (Inhaber 23.12.2026: keine neuen Benutzer).
+ */
+export const istNotzugang = benutzer => Boolean(benutzer) && !benutzer.kuerzel;
+
 function darfPfad(benutzer, simple, taskOp) {
   if (!benutzer) return true;                       // ohne Passwort (nur lokal) = Inhaber
   const rang = RANG[benutzer.rolle] ?? 0;
-  // GitHub-Schreibaktionen gehoeren dem Inhaber - sie wirken oeffentlich.
-  if (taskOp && ['transition', 'assign', 'comment'].includes(taskOp)) return rang >= RANG.inhaber;
+  // GitHub-Schreibaktionen gehoeren dem Inhaber - sie wirken oeffentlich (Statuswechsel, Freigabe, Kommentar unter
+  // seinem Konto). Seit 23.12.2026 (Paket CC-ROLLEN-BAU) nur mit eigenem Inhaber-Zugang, nicht am Notzugang: dort
+  // stand fuer jeden am Laden-PC "Ansehen & freigeben" bei Technik-Freigaben wie der Checkout-Pruefung.
+  if (taskOp && ['transition', 'assign', 'comment'].includes(taskOp)) return rang >= RANG.inhaber && !istNotzugang(benutzer);
   if (NUR_INHABER.has(simple)) return rang >= RANG.inhaber;
   // Onlineshop (Einkauf, Rohertrag): die Regel steht an einer Stelle, in operations/lib/onlineshop-gewinn.mjs.
   if (simple === 'onlineshop/gewinn') return darfOnlineshop(benutzer);

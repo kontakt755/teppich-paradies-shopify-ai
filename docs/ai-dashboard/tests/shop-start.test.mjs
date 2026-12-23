@@ -49,7 +49,7 @@ function start(query = '', session = {}, { todos = [], abgleich = null, bestellu
     // Freigabe-Liste (2026-12-03): eigener Baustein, Test vorbereitet-liste-ansicht.test.mjs; hier nur Platz und Abruf.
     // Seit 23.12.2026 (Paket CC-ROLLEN-BAU) die Laden-Liste fuer alle ausser "lesen", auch am Notzugang des Laden-PCs.
     ensureFreigabenListe: o => geladen.push(`FreigabenListe${o?.fuer === 'laden' ? '-laden' : ''}`), vorbereitetBlock: o => { bloecke.push(`Vorbereitet${o?.kompakt ? '-kompakt' : ''}${o?.fuer === 'laden' ? '-laden' : ''}`); return '<div>Vorbereitet</div>'; },
-    darfVorbereitet: () => session?.benutzer?.rolle !== 'lesen', vorbereitetOffen: () => 2,
+    darfVorbereitet: () => session?.benutzer?.rolle !== 'lesen', vorbereitetOffen: () => 2, darfTechnikFreigeben: () => true,
     // Seit gestern / Kundenanliegen (23.12.2026): eigene Bausteine mit eigenen Tests (uebergabe*.test.mjs, kundenanliegen.test.mjs).
     seitGesternKarte: () => '', ensureSeitGestern: () => {}, ueb: {}, kundenanliegen: () => [], kundenanliegenZeile: () => '',
     warenkennzahlBlock: block('Warenkennzahl'), inhaberZeile: o => { waren.inhaber = o; bloecke.push('Inhaberzeile'); return '<div>Inhaberzeile</div>'; }, lexwareFaelligAnzahl: () => 3, nebenbereichZusatz: () => ' · 2 offene Anfragen', shopwache: { daten: null },

@@ -1,8 +1,8 @@
 import { PRIVAT_DIR } from './_testumgebung.mjs'; // muss zuerst stehen: TP_PRIVAT_DIR und kein echter Shopify-Zugang
 // Laden-PC am Notzugang (Paket CC-ROLLEN-BAU, 23.12.2026): Der Notzugang meldet sich als Rolle "inhaber" ohne Kuerzel.
 // 1. "Vorbereitet - nur noch pruefen" fuer den Laden (fuer=laden): nur die Arten der Mitarbeiter, auch am Notzugang.
-// 2. GitHub-Schreibaktionen bleiben wie bisher (Rolle inhaber, auch der Notzugang); die Sperre fuer den Notzugang ist ein
-//    eigener PR. Nur erfundene Daten, Platzhalter-Passwoerter.
+// 2. GitHub-Schreibaktionen (Technik-Freigaben) nur mit eigenem Inhaber-Zugang, nicht am Notzugang - im Server, nicht
+//    nur in der Oberflaeche. Nur erfundene Daten, Platzhalter-Passwoerter.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -31,7 +31,7 @@ test('quellenFuerAnsicht: "laden" engt den Notzugang auf die Mitarbeiter-Arten e
   assert.ok(!QUELLEN_MITARBEITER.includes('zahlung') && !QUELLEN_MITARBEITER.includes('ausschreibung'));
 });
 
-test('Server: Notzugang bekommt fuer den Laden nur Laden-Arten; GitHub-Schreiben wie bisher nach Rolle', async () => {
+test('Server: Notzugang bekommt fuer den Laden nur Laden-Arten und darf keine GitHub-Aufgabe aendern; der Inhaber mit Konto schon', async () => {
   const { schreibeBenutzer, benutzerAnlegen } = await import('../../../operations/lib/benutzer.mjs');
   const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-laden-pc-'));
   let liste = benutzerAnlegen([], { name: 'Max Mitarbeiter', kuerzel: 'max', passwort: 'platzhalter-mitarbeit-1', rolle: 'mitarbeiter' });
@@ -70,16 +70,21 @@ test('Server: Notzugang bekommt fuer den Laden nur Laden-Arten; GitHub-Schreiben
       // Mitarbeiter: mit oder ohne fuer=laden dieselben Arten.
       assert.deepEqual((await lies(max, '?fuer=laden')).offen.map(v => v.nummer), [entwurf]);
 
-      // GitHub-Schreibaktion: leerer Kommentar - Inhaber und Notzugang kommen bis zur Pruefung des Inhalts (kein
-      // Rollenfehler, wie bisher), der Mitarbeiter scheitert an der Rolle (403, nichts geht an GitHub).
+      // GitHub-Schreibaktion: leerer Kommentar - der Inhaber kommt bis zur Pruefung des Inhalts (kein Rollenfehler),
+      // Notzugang und Mitarbeiter scheitern schon an der Rolle (403, nichts geht an GitHub).
       const kommentieren = keks => fetch(`${base}/api/tasks/1/comment`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: keks }, body: JSON.stringify({ body: '' }) });
       const ROLLENFEHLER = 'Dafür fehlt dir die Berechtigung – das macht der Inhaber.';
-      const mitarbeiter = await kommentieren(max);
-      assert.equal(mitarbeiter.status, 403);
-      assert.equal((await mitarbeiter.json()).error, ROLLENFEHLER);
-      for (const [wer, keks] of [['Notzugang', laden], ['Inhaber', ina]]) {
-        assert.notEqual((await (await kommentieren(keks)).json()).error, ROLLENFEHLER, `${wer} besteht die Rollenpruefung`);
+      for (const [wer, keks] of [['Notzugang', laden], ['Mitarbeiter', max]]) {
+        const r = await kommentieren(keks);
+        assert.equal(r.status, 403, wer);
+        assert.equal((await r.json()).error, ROLLENFEHLER, wer);
       }
+      for (const op of ['transition', 'assign']) {
+        const r = await fetch(`${base}/api/tasks/1/${op}`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: laden }, body: '{}' });
+        assert.equal(r.status, 403, `Notzugang ${op}`);
+      }
+      const inhaber = await kommentieren(ina);
+      assert.notEqual((await inhaber.json()).error, ROLLENFEHLER, 'Inhaber mit eigenem Zugang besteht die Rollenpruefung');
     });
   } finally {
     fs.rmSync(privat, { recursive: true, force: true });
