@@ -49,6 +49,8 @@ jedem Import) nennt `AGENTS.md` weiter selbst.
 | `npm run -s bank:lexware -- <textdatei> [--schreiben]` | Bankumsaetze aus der Lexware-Oberflaeche mit dem Bank-Export vergleichen und als Ergaenzung fuer Sammeldatei und Belegmappe ablegen |
 | `npm run -s belege:bank -- <datei>` | Kontoauszug (CSV, CAMT.053) je Empfaenger: Lastschrift oder Ueberweisung, grobe Zuordnung zu Belegen, Ablage nur privat |
 | `npm run -s teppich:basis-daten` | **nach jedem Teppich-Import**: prueft `custom.teppich_basis_daten` (Gruppe, Qualitaetszeile, Breiten) gegen die Live-Regeln; `-- --pakete <ordner>` legt Schreibpakete + Rollback an → `docs/lessons/renderzeit-kollektionsseite.md` |
+| `npm run -s verschnitt [-- --alle] [-- --json <datei>]` | bestellte gegen verkaufte Flaeche je Bestellposition, Summen je Monat und Lieferant, rechnerische Reststuecke; liest nur |
+| `npm run -s belege -- ab-abgleich [--tage 45] [--alle]` | gelesene Auftragsbestaetigungen gegen Menge, Mass, Farbe und Termin der Bestellung; liest nur, Exit 1 = Abweichung, 2 = nichts geprueft |
 | `npm run farbcode:guard` | Farbvarianten, deren Codes durchgezaehlt statt abgeschrieben wurden |
 | `npm run bewertung:guard` | Google-Bewertung, die wieder einzeln im Template steht, im Liquid am Monatsstand vorbeiliest oder ohne den Hinweis nach § 5b Abs. 3 UWG steht |
 | `npm run -s google-bewertung [-- --schreiben]` | Note und Anzahl von Google ins Shop-Metafeld `custom.google_bewertung`; **monatlich per Dienst**, von Hand nur, wenn das Control Center einen Fehler meldet (`--trotzdem` übernimmt gemeldete Sprünge nach eigener Prüfung) |

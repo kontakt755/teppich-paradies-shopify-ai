@@ -76,6 +76,7 @@
     "musterkunden:liste": "node operations/scripts/musterkunden-liste.mjs",
     "service": "node operations/scripts/serviceanfragen.mjs",
     "belege": "node operations/scripts/lieferbelege.mjs",
+    "verschnitt": "node operations/scripts/verschnitt.mjs",
     "entwuerfe": "node operations/scripts/postfach-entwuerfe.mjs",
     "belege:monat": "node operations/scripts/belege-monat.mjs",
     "rechnungen:pruefen": "node operations/scripts/rechnungen-pruefen.mjs",

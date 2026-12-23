@@ -176,6 +176,13 @@ if (typeof document !== 'undefined') {
 
 // ------------------------------------------------------------------ Gewinn je Kauf
 
+/** Ware, die wir bezahlt, aber nicht verkauft haben - nur Kaeufe mit Flaeche im Beleg; ohne Mehrflaeche keine Zeile. */
+function verschnittZeile(v) {
+  if (!v || !(v.mehrM2 > 0)) return '';
+  const m2 = v.mehrM2.toLocaleString('de-DE', { maximumFractionDigits: 1 });
+  return `<div class="small muted">Verschnitt: ${m2} m² mehr bezahlt als verkauft (${prozent(v.anteil)}), rund ${euroRund(v.euro)} im Einkauf – aus ${v.kaeufe} ${v.kaeufe === 1 ? 'Kauf' : 'Käufen'} mit Fläche im Beleg</div>`;
+}
+
 function monatsKarte(m, ziel) {
   const quoteText = m.rohertrag === null ? 'Rohertrag unbekannt' : `Rohertrag ${euroRund(m.rohertrag)} <span class="${stufe(m.quote, ziel)}">(${prozent(m.quote)})</span>`;
   const abdeckung = `über ${m.rechenbar} von ${m.kaeufe} Käufen, ${prozent(m.anteilRechenbar)} des Umsatzes rechenbar`;
@@ -185,6 +192,7 @@ function monatsKarte(m, ziel) {
     <div>${quoteText}</div>
     <div class="small muted">${esc(abdeckung)}</div>
     ${m.verlust ? `<div class="small os-crit">davon ${m.verlust} ${m.verlust === 1 ? 'Kauf' : 'Käufe'} mit Verlust</div>` : ''}
+    ${verschnittZeile(m.verschnitt)}
     ${rechnungBlock(m)}
   </article>`;
 }

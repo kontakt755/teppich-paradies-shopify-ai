@@ -256,7 +256,7 @@ test('offenePositionenAus: Form der Bestelluebersicht plus Auftragsstatus -> Ein
     { orderId: 'O1', orderName: '#9001', lineItemId: 'L3', titel: 'Muster', lieferant: 'A', istMuster: true, mengeBestellt: 1, einkauf: {} },
     { orderId: 'O1', orderName: '#9001', lineItemId: 'L4', titel: 'Testkleber', lieferant: 'A', mengeBestellt: 3, einkauf: { artikelnummer: '7000001' } },
   ] }, { storniert: true, positionen: [{ orderId: 'O2', orderName: '#9002', lineItemId: 'L9', lieferant: 'A', mengeBestellt: 1, einkauf: {} }] }];
-  const status = { 'O1::L1': { status: 'bestellt', bestelltAm: '2026-12-08T09:00:00Z', bestellmass: { laengeCm: 338, breiteCm: 403 } }, 'O1::L4': { status: 'offen' } };
+  const status = { 'O1::L1': { status: 'bestellt', bestelltAm: '2026-12-08T09:00:00Z', bestellmass: { bestellt: { b: 403, l: 338 }, kettel: { b: 400, l: 335 } } }, 'O1::L4': { status: 'offen' } };
   const r = offenePositionenAus(auftraege, status);
   assert.deepEqual(r.map(p => p.lineItemId), ['L1', 'L4']);
   assert.deepEqual(r[0], { orderId: 'O1', orderName: '#9001', lineItemId: 'L1', lieferant: 'A', bestelltAm: '2026-12-08T09:00:00Z', bestellungVom: '2026-12-07T10:00:00Z', artikel: 'TESTA4_082', farbnummer: '82', farbname: 'Anthrazit',

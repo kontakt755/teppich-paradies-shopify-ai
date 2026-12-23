@@ -277,7 +277,9 @@ export function offenePositionenAus(auftraege = [], statusAlle = {}) {
       const stueckEinheit = /^(stueck|stk|st)$/i.test(String(bm.einheit ?? ''));
       const masse = [];
       for (const zeile of p.ausfuehrung ?? []) { const m = /Fertigma(?:ß|ss)/i.test(zeile) && MASS.exec(zeile); if (m) masse.push({ laengeCm: Number(m[1]), breiteCm: Number(m[2]) }); }
-      if (zahl(eintrag?.bestellmass?.laengeCm) && zahl(eintrag?.bestellmass?.breiteCm)) masse.push({ laengeCm: eintrag.bestellmass.laengeCm, breiteCm: eintrag.bestellmass.breiteCm });
+      // Gespeichertes Bestellmass (sauberesBestellmass: { bestellt: { b, l } }) - beim gemeinsamen Zuschnitt das eine Stueck fuer alle.
+      const bestellt = eintrag?.bestellmass?.bestellt;
+      if (zahl(bestellt?.l) && zahl(bestellt?.b)) masse.push({ laengeCm: bestellt.l, breiteCm: bestellt.b });
       return {
         orderId: p.orderId ?? null, orderName: p.orderName ?? null, lineItemId: p.lineItemId, lieferant: p.lieferant, bestelltAm: eintrag?.bestelltAm ?? null, bestellungVom: p.orderDatum ?? null,
         artikel: wert(p.einkauf?.artikelnummer), farbnummer: wert(p.einkauf?.farbnummer) ?? klammerNummer(p.farbe), farbname: wert(p.einkauf?.farbname) ?? wert(p.farbe),

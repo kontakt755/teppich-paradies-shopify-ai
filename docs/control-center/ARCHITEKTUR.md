@@ -2340,6 +2340,14 @@ Der Hinweis ist **keine Zuordnung**: `zuordnung.stufe` des Belegs bleibt unverä
 `zuordnen`, wie jede Zuordnung von Hand; danach behandelt der Dienst die AB wie jede bestätigte. „passt nicht“ ist die
 Aktion `ablehnen`: diese Bestellung wird für den Beleg nicht wieder vorgeschlagen.
 
+**AB-Abgleich (23.12.2026).** Ist eine gelesene AB fest zugeordnet, vergleicht `operations/lib/ab-abgleich.mjs` ihre
+Positionen mit der Bestellung (dieselben Vergleichsregeln wie `ordneAbZu`): Menge, Maß, Farbe und Liefertermin (gegen den
+eingetragenen Termin, sonst gegen die Lieferzeit im Shop). `abweichung` nur, wenn beide Seiten lesbar sind und sich
+widersprechen; fehlende, unbekannte und doppelt bestätigte Positionen sind Hinweise, nicht Vergleichbares bleibt `offen`.
+Ausgabe: `npm run -s belege -- ab-abgleich [--tage 45] [--alle]` (Exit 1 = Abweichung, 2 = keine AB geprüft). Mit
+`npm run -s belege -- schalter ab-abgleich scharf` steht das Ergebnis neben „AB prüfen“ im Reiter Belege; Standard aus. Der
+Abgleich bucht nichts und setzt nie „AB geprüft“.
+
 **Rechnungen und PDFs.** Rechnungen der Lieferanten kommen mit jedem Postfach-Lauf (Suche nach Absender), nicht erst
 freitags; der Rechnungsprüfer (§ 36) bleibt unverändert. `belege -- uebernehmen` liest zusätzlich aus den PDFs neuer
 ABs und Rechnungen (letzte 7 Tage, nur lesend per IMAP, `pdfAngabenNachtragen`) unsere Bestellnummer
@@ -4097,6 +4105,8 @@ Wer es sehen darf, entscheidet allein `darfOnlineshop()` in `operations/lib/onli
   sonst nach dem Tarif in `belege-daten.json`. Ohne Beleg rechnet `bestellWarnung(…, immer: true)`
   wie im Bestelldialog; Zusatz nur hier: volle Rollenbreite als Verschnitt (Annahme in der Zeile).
   Fehlt Einkauf, Lieferkosten oder Gebuehrentarif, ist die Zeile „unbekannt“ ohne Zahl.
+- **Verschnitt je Monat** (`monatsKopf(…).verschnitt`): nur Kaeufe mit Flaeche im Beleg, nie aus der Schaetzung. Je
+  Bestellposition und mit gelesenen AB: `npm run -s verschnitt` (`operations/lib/verschnitt.mjs`, Quellenreihenfolge dort).
 - **Preiskontrolle:** Ziel `ZIEL_ROHERTRAG = 0.3`. Je Position zaehlt fuer die Preisfrage der
   Einkauf ohne Verschnitt (Beleg, sonst EK-Liste je Verkaufseinheit). Sortiment: aktive Varianten
   aus `lexikon/produkte.json` gegen die EK-Liste (Zuordnung ueber Handle und Variantentitel, sonst
