@@ -30,7 +30,8 @@ const laden = { daten: null, laedt: false, timer: null, nachladen: null, wer: nu
 /** Beim Betreten und Verlassen der Route: Kiosk-Klasse, Auffrischen. Aufruf vor dem Zeichnen. */
 export function ladenRouteAbgleichen() {
   const an = state.route.view === 'laden';
-  document.body.classList.toggle('nur-laden', an);
+  // Die Ladenpost (post.mjs) ist dieselbe Vollbild-Umgebung ohne Menue.
+  document.body.classList.toggle('nur-laden', an || state.route.view === 'post');
   if (an && !laden.timer) laden.timer = setInterval(ladenAuffrischen, NEU_LADEN_MS);
   if (!an && laden.timer) {
     clearInterval(laden.timer);
@@ -127,7 +128,7 @@ function wareAbschnitt(w, lesen) {
 }
 
 /**
- * Rechnungspruefung (Probebetrieb, w-414): die Wochenzeile als Lebenszeichen und, eingeklappt, Rechnungen, die der
+ * Rechnungspruefung (w-414): die Wochenzeile als Lebenszeichen und, eingeklappt, Rechnungen, die der
  * Pruefer nicht sicher lesen oder keiner AB zuordnen konnte. Abweichungen stehen rot unter "Zu tun".
  */
 function rechnungAbschnitt(r, lesen) {
@@ -158,7 +159,7 @@ function aufgabenFormular() {
 export function viewLaden() {
   const d = laden.daten;
   if (!d && !laden.laedt) holen();
-  const kopf = `<div class="page-head"><div><h1>Laden</h1></div></div>`;
+  const kopf = `<div class="page-head"><div><h1>Laden</h1></div><a class="btn laden-knopf" href="#/post">Ladenpost öffnen</a></div>`;
   if (!d) return `${kopf}<div class="empty">Lade …</div>`;
   if (d.fehler) return kopf + stoerungState(d, 'Die Übersicht für den Laden');
   const lesen = istNurLesend();

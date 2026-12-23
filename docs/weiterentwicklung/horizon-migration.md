@@ -5,6 +5,10 @@ Die Migration auf eine neuere Horizon-Version läuft nur auf ausdrücklichen Auf
 Punkte im unveränderten Horizon-Kern, die bewusst bis dahin warten – und seit 10.11.2026
 der Migrationsplan (unten). **Der Plan ist nur Analyse: nichts davon ist umgesetzt.**
 
+**Zum Arbeiten ab 04.01.2027:** [horizon-umstellungsplan-2027-01.md](horizon-umstellungsplan-2027-01.md)
+(Stand 22.12.2026, Ziel 4.5.1): Schritte, Testpakete, stille Brüche und was an jeder geänderten Kern-Datei zu tun ist.
+Hier bleiben Begründung und Entscheidungen E1 bis E7.
+
 | Punkt | Dateien | Befund | Entscheidung |
 |---|---|---|---|
 | Vorschaubilder der Produktgalerie tragen `aria-selected` an Knöpfen | `snippets/slideshow-controls.liquid` (Z. ~117, ~170), `assets/slideshow.js` (Z. ~428), CSS-Selektoren auf `[aria-selected]` | axe meldet `aria-allowed-attr` und `scrollable-region-focusable`; die Knöpfe sind per Tab bedienbar | Inhaber 07.11.2026 (Werkbank w-312): mit der Migration erledigen, dann auf `aria-current` umstellen (Liquid, JS und CSS zusammen) und mit axe auf drei Produktseiten prüfen. **Hinweis 10.11.:** Horizon 4.1.3 trägt `aria-selected` an denselben Stellen weiter (Z. 117, 170, 389) – die Migration löst den Punkt nicht von selbst, er bleibt eigene Arbeit (Schritt N1). |

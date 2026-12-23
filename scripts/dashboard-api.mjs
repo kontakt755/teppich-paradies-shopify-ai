@@ -92,7 +92,7 @@ import {
 import { bestellliste } from '../operations/lib/bestellliste.mjs';
 import { warnungenAnhaengen, bestellWarnung, leseEkListe, leseLieferkosten } from '../operations/lib/bestellwarnung.mjs';
 import { kaufArt, gewinnJeKauf, monatsKopf, monatsVorschlaege, musterJeMonat, berlinTag, preisIndex, preisKontrolleKaeufe, preisKontrolleSortiment, KANTE_REFERENZ, fuerRolle as onlineshopFuerRolle, darfOnlineshop, ZIEL_ROHERTRAG } from '../operations/lib/onlineshop-gewinn.mjs';
-import { leseWartende, setzeWartend, hebeWartendAuf, markiereWartende, BestellWartenFehler } from '../operations/lib/bestell-warten.mjs';
+import { leseWartende, setzeWartend, hebeWartendAuf, markiereWartende, BestellWartenFehler, bestellWartenPfad } from '../operations/lib/bestell-warten.mjs';
 import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, kettlerBestellmass, bestellmassFuerAuswahl, zuschnittAusGruppenmass, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
 import { markiereGlsPaket } from '../operations/lib/gls-paket.mjs';
 import {
@@ -112,7 +112,7 @@ import { lieferbelegePfad, leseBelege, entscheide as belegEntscheiden, Lieferbel
 import { abVorschlaege, offenePositionenAus } from '../operations/lib/ab-zuordnung.mjs';
 import { lieferterminAusText } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad, merkeStillLauf, abBestelltLauf } from '../operations/lib/belegvermerke.mjs';
-import { planeStillBuchungen, planeVermerke, planeDirektBuchungen } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { planeStillBuchungen, planeVermerke, planeDirektBuchungen, nachLieferort, stillUebersicht } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { ergaenzeUmGls, planeGlsBuchungen } from '../docs/ai-dashboard/lib/gls-meldung.mjs';
 import { planeAvisMails } from '../docs/ai-dashboard/lib/avis-termin.mjs';
 import { archivBezuege, mitArchiv } from '../operations/lib/lieferbeleg-archiv.mjs';
@@ -136,7 +136,11 @@ import { leseListe as leseSonderposten, verkaufeImLaden, verkaufeVonRolle, korri
 import { ohneUeberholtenFehler } from '../operations/scripts/aktualisieren.mjs';
 import { fragenPfad, leseFragen, frageBeantworten, fragenUebersicht, WerkbankFrageFehler } from '../operations/lib/werkbank-fragen.mjs';
 import { nachlaufEintraege, schreibeNachlauf } from '../operations/lib/bestell-nachlauf.mjs';
-import { vorschlaege as bestellVorschlaege, leseVorschlagsDatei, bestellLauf as bestellAssistentSenden, postfachAbgleich as bestellPostfachAbgleich } from '../operations/lib/bestell-assistent.mjs';
+import { pruefeOhneMail, ohneMailJeBestellung, gesendetAusKontakt } from '../operations/lib/bestellt-ohne-mail.mjs';
+import { leseTreffer as lesePostfachTreffer } from '../operations/lib/bestell-postfachabgleich.mjs';
+import { gesendetAusLaden } from '../operations/lib/freigabe-abgleich-laden.mjs';
+import { leseLadenZugang, ladenPostfachPfad } from '../operations/lib/laden-mails.mjs';
+import { vorschlaege as bestellVorschlaege, leseVorschlagsDatei, bestellLauf as bestellAssistentSenden, postfachAbgleich as bestellPostfachAbgleich, leseJournal as leseBestellJournal } from '../operations/lib/bestell-assistent.mjs';
 import { baueAuskunft, schreibeAuskunft } from '../operations/lib/sekretaer-auskunft.mjs';
 import { verarbeiteAbhaken, abhakenRueckmeldung, offeneRueckmeldungen, markiereGemeldet } from '../operations/lib/abhaken-befehle.mjs';
 import { verarbeiteMailEntscheidungen, offeneMailRueckmeldungen, markiereMailGemeldet, mailRueckmeldung } from '../operations/lib/sekretaer-mail.mjs';
@@ -237,11 +241,69 @@ const KUNDEN_FILTER = Object.freeze(['', 'in_arbeit', 'fertig', 'rueckruf_offen'
 
 /** Laedt und bereitet orders.json auf (dieselbe Logik wie einkaufBestellungen()); null wenn nicht vorhanden/kaputt. */
 function ladeBestellModell(dir) {
-  const file = path.join(dir, 'bestelluebersicht', 'orders.json');
-  const daten = readJsonIfExists(file);
-  if (!daten) return null;
-  try { return bereiteBestellModell(daten, dir, new Date()); }
-  catch { return null; }
+  return bestellModellGeteilt(dir, new Date()).modell;
+}
+
+/**
+ * Bestellmodell je Privatordner, solange sich seine Eingaben nicht aendern.
+ *
+ * Bis 22.12.2026 baute JEDER Aufruf das Modell neu: orders.json (rund 7 MB) lesen, zerlegen, noch einmal als Text
+ * schreiben und zerlegen, kopieren und zweimal aufbereiten - rund 0,35 s Rechenzeit, synchron auf dem Hauptthread.
+ * Die Minutentakte des Dienstes und jede Bestellansicht riefen das mehrfach hintereinander auf; war der Rechner
+ * ausgelastet, kam der Dienst aus dem Rechnen nicht mehr heraus und beantwortete minutenlang keine Anfrage.
+ *
+ * Der Schluessel ist der INHALT der Eingabedateien (nicht Groesse und Zeit: zwei Schreibvorgaenge im selben
+ * Zeittakt des Dateisystems saehen sonst gleich aus) plus die Minute von `jetzt` (Alter und Fristen im Modell).
+ * Wer eine weitere Datei in bereiteBestellModell liest, traegt sie in modellEingaben ein - sonst zeigt das Modell
+ * deren Aenderung bis zu eine Minute zu spaet.
+ *
+ * Das Modell wird zwischen Aufrufen geteilt und ist deshalb eingefroren: wer es aendern will, baut eine Kopie
+ * der Stelle (`{ ...auftrag }`), sonst wirft die Zuweisung - in den Tests, nicht erst still im Betrieb.
+ */
+const modellSpeicher = new Map();
+const MODELL_SPEICHER_MAX = 2;
+const modellEingaben = dir => [
+  path.join(dir, 'bestelluebersicht', 'orders.json'),
+  musterherkunftPfad(dir), musterlagerPfad(dir), auftragsstatusPfad(dir), lagerwarePfad(dir), stammdatenPfad(dir), bestellWartenPfad(dir),
+];
+
+const nurLesbar = () => { throw new TypeError('Das geteilte Bestellmodell ist nur lesbar.'); };
+function tiefEinfrieren(wert) {
+  if (wert === null || typeof wert !== 'object' || Object.isFrozen(wert)) return wert;
+  // Object.freeze haelt eine Map oder ein Set nicht an (musterlagerStand ist eine Map): Eintraege einfrieren, Aendern sperren.
+  if (wert instanceof Map || wert instanceof Set) {
+    for (const eintrag of wert.entries()) { tiefEinfrieren(eintrag[0]); tiefEinfrieren(eintrag[1]); }
+    for (const m of ['set', 'add', 'delete', 'clear']) if (typeof wert[m] === 'function') Object.defineProperty(wert, m, { value: nurLesbar });
+  }
+  Object.freeze(wert);
+  for (const k of Reflect.ownKeys(wert)) tiefEinfrieren(wert[k]);
+  return wert;
+}
+
+/** @returns {{daten: object|null, modell: object|null, fehler: Error|null}} wirft nie */
+function bestellModellGeteilt(dir, jetzt) {
+  const ordersDatei = path.join(dir, 'bestelluebersicht', 'orders.json');
+  const hash = createHash('sha1');
+  for (const f of modellEingaben(dir)) {
+    try { hash.update(fs.readFileSync(f)); } catch (e) { hash.update(`[${e?.code || 'fehler'}]`); }
+    hash.update('\0');
+  }
+  // Lexikon (rund 27 MB): readJsonGecacht haelt es schon vor; ein neuer Export ist ein neues Objekt.
+  let lexikon = null;
+  try { lexikon = readJsonGecacht(path.join(dir, 'lexikon', 'produkte.json')); } catch { /* wie in bereiteBestellModell: ohne Lexikon kein GLS-Vorschlag */ }
+  const marke = hash.digest('hex');
+  const platz = `${dir}|${Math.floor(jetzt.getTime() / 60_000)}`;
+  const treffer = modellSpeicher.get(platz);
+  if (treffer && treffer.marke === marke && treffer.lexikon === lexikon) return { daten: treffer.daten, modell: treffer.modell, fehler: null };
+  const daten = readJsonIfExists(ordersDatei);
+  if (!daten) return { daten: null, modell: null, fehler: null };
+  let modell;
+  try { modell = bereiteBestellModell(daten, dir, jetzt); } catch (fehler) { return { daten, modell: null, fehler }; }
+  tiefEinfrieren(modell);
+  modellSpeicher.delete(platz);
+  modellSpeicher.set(platz, { marke, lexikon, daten, modell });
+  while (modellSpeicher.size > MODELL_SPEICHER_MAX) modellSpeicher.delete(modellSpeicher.keys().next().value);
+  return { daten, modell, fehler: null };
 }
 
 /**
@@ -1688,13 +1750,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const dir = privatDirPath || privatDir();
       shopifyAbgleichen(dir);
       const file = path.join(dir, 'bestelluebersicht', 'orders.json');
-      const daten = readJsonIfExists(file);
-      if (!daten) return { verfuegbar: false, quelle: file, hinweis: 'orders.json fehlt - siehe operations/lib/bestelluebersicht.mjs bzw. den Export-Lauf dafuer.' };
-      let modell;
       // Der Export der Admin API liegt als {data:{orders:{nodes}}} vor;
-      // ladeExport bringt beide Formen auf {orders, quellvarianten}.
-      try { modell = bereiteBestellModell(daten, dir, now()); }
-      catch (e) { return { verfuegbar: false, quelle: file, hinweis: `orders.json konnte nicht ausgewertet werden: ${e.message}` }; }
+      // ladeExport bringt beide Formen auf {orders, quellvarianten}. Geteiltes Modell: nur lesen.
+      const { daten, modell, fehler } = bestellModellGeteilt(dir, now());
+      if (!daten) return { verfuegbar: false, quelle: file, hinweis: 'orders.json fehlt - siehe operations/lib/bestelluebersicht.mjs bzw. den Export-Lauf dafuer.' };
+      if (fehler) return { verfuegbar: false, quelle: file, hinweis: `orders.json konnte nicht ausgewertet werden: ${fehler.message}` };
       // "Kunde informiert" je Auftrag (Einkauf "Je Auftrag") - aus dem Auftragsverlauf, nur lesend.
       const verlauf = leseVerlauf(auftragsverlaufPfad(dir));
       const kundeInformiert = {};
@@ -1816,7 +1876,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Gesperrte Muster je Bestellung fuers To-do "Kunde informieren"; ist die Ablage kaputt, meldet das das Musterlager.
       const sperre = sperrBereinigung(dir, statusAlle);
       const gesperrteMuster = z => sperre.ids(z.auftrag);
-      const zeilen = bestellliste(modell, { statusAlle, rueckrufeAlle }).map(sperre.zeile).map(z => ({ ...z, auftrag: z.auftrag ? { ...z.auftrag, ...kettelFelder(z.auftrag, statusAlle) } : z.auftrag, gesperrteMuster: gesperrteMuster(z), musterAutomatik: musterAutomatik.auftraege[z.orderId] || null, abgehakt: haken[z.orderId] || null, lieferzeitAnfrage: lieferzeitAnfragen[z.orderId] || null, musterKaufLinks: musterKaufLinks(z.auftrag?.positionen, katalog), ...zeitleistenFelder(zl.get(z.orderId)), ...versandFelder(z.auftrag, statusAlle) }));
+      const ohneMail = ohneMailJeBestellung(dir, now());
+      const zeilen = bestellliste(modell, { statusAlle, rueckrufeAlle }).map(sperre.zeile).map(z => ({ ...z, auftrag: z.auftrag ? { ...z.auftrag, ...kettelFelder(z.auftrag, statusAlle) } : z.auftrag, gesperrteMuster: gesperrteMuster(z), ohneBestellmail: ohneMail.get(z.orderId) || null, musterAutomatik: musterAutomatik.auftraege[z.orderId] || null, abgehakt: haken[z.orderId] || null, lieferzeitAnfrage: lieferzeitAnfragen[z.orderId] || null, musterKaufLinks: musterKaufLinks(z.auftrag?.positionen, katalog), ...zeitleistenFelder(zl.get(z.orderId)), ...versandFelder(z.auftrag, statusAlle) }));
       // Liefertermin mit dem Kunden (Speditionsware): Stand fuer die Ampel der Zeile (termin_offen).
       // Lieferzeit laut Produktseite je Warenposition (Lexikon): die Bestellliste gleicht sie mit dem Termin der
       // Auftragsbestaetigung ab (lib/lieferzeit-abgleich.mjs). Fehlt das Lexikon, fehlt nur dieser Abgleich.
@@ -3401,6 +3462,54 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     },
 
     /**
+     * Was das stille Abhaken jetzt buchen wuerde - gemeinsam fuer den Dienstlauf und den Trockenlauf im Einzelnen. Liest nur.
+     * `mail`: Versandmail an den Kunden nur, solange der Beleg frisch ist (drei Wochen spaeter verwirrt sie nur) und die Ware
+     * noch nicht beim Kunden ist (Benutzer 22.12.2026) - und nie, wenn Shopify die Ware der Buchung schon ganz versendet fuehrt.
+     */
+    _stillPlan(kontext, einst) {
+      // Blockierte Positionen dieses Prozesses ueberspringen, damit sie die naechsten nicht aufhalten.
+      const vermerkPlan = planeVermerke(kontext);
+      // Zwei Wege: ueber den Belegvermerk (Lieferziel beim Bestellen vermerkt) und direkt ueber die Hersteller-Rechnung,
+      // deren PDF den Kunden als Lieferziel nennt (planeDirektBuchungen) - jede Position hoechstens einmal.
+      const ueberVermerk = planeStillBuchungen({ plan: vermerkPlan, kandidaten: kontext.kandidaten, streng: einst.stillStreng, sammelBuchen: einst.sammelBuchen });
+      const schon = new Set(ueberVermerk.map(b => `${b.orderId}::${b.lineItemId}`));
+      const direkt = planeDirektBuchungen({ belege: kontext.belege, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan, streng: einst.stillStreng })
+        .filter(b => !schon.has(`${b.orderId}::${b.lineItemId}`));
+      // Dritter Weg: GLS meldet das Paket des Herstellers an den Kunden (lib/gls-meldung.mjs). Ist die Position schon ueber
+      // einen Beleg geplant, liefert GLS Sendungsnummer und "zugestellt" dazu (dann keine Versandmail mehr).
+      const glsPlan = planeGlsBuchungen({ meldungen: kontext.ablage.gls, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan, glsVersender: einst.glsVersender, mehrere: einst.glsMehrere });
+      const ueberBeleg = ergaenzeUmGls([...ueberVermerk, ...direkt], glsPlan.info);
+      const direktIds = new Set(direkt.map(b => `${b.orderId}::${b.lineItemId}`));
+      const vergeben = new Set(ueberBeleg.map(b => `${b.orderId}::${b.lineItemId}`));
+      // Der Lieferort laut Lieferschein gilt fuer alle drei Wege gleich (w-568).
+      const buchungen = nachLieferort([...ueberBeleg, ...glsPlan.liste.filter(b => !vergeben.has(`${b.orderId}::${b.lineItemId}`))],
+        { belege: kontext.belege, kandidaten: kontext.kandidaten })
+        .filter(b => !stillBlockiert.has(`${b.orderId}::${b.lineItemId}`));
+      const versendet = new Set(kontext.kandidaten.flatMap(k => k.positionen.filter(p => p.shopifyOffen === false).map(p => `${k.orderId}::${p.lineItemId}`)));
+      const nochOffen = new Set(buchungen.filter(b => !versendet.has(`${b.orderId}::${b.lineItemId}`)).map(b => `${b.orderId}|${b.belegId}`));
+      const mail = b => !b.zugestellt && nochOffen.has(`${b.orderId}|${b.belegId}`) && now().getTime() - Date.parse(b.datum) <= STILL_MAIL_TAGE * 86400000;
+      return { vermerkPlan, glsPlan, direktIds, plan: buchungen.map(b => ({ ...b, mail: mail(b) })) };
+    },
+
+    /**
+     * Trockenlauf im Einzelnen (`npm run -s belege -- still --einzeln`, w-568): je Bestellung, was gebucht wuerde und ob der
+     * Kunde eine Mail bekaeme; je Versandbeleg, warum nicht. Bucht nie, schreibt nie.
+     */
+    belegStillUebersicht() {
+      const kontext = this._belegKontext();
+      if (!kontext.verfuegbar) return { verfuegbar: false, hinweis: kontext.hinweis };
+      const { vermerkPlan, glsPlan, plan } = this._stillPlan(kontext, leseBelegEinstellungen(kontext.dir));
+      const name = new Map(kontext.kandidaten.map(k => [k.orderId, k.orderName]));
+      const jeBuchung = new Map();
+      for (const b of plan) {
+        const key = `${b.orderId}|${b.belegId}`;
+        if (!jeBuchung.has(key)) jeBuchung.set(key, { orderName: name.get(b.orderId), positionen: 0, mail: b.mail, sendungsnummer: Boolean(b.sendung?.nummer), notiz: b.notiz });
+        jeBuchung.get(key).positionen += 1;
+      }
+      return { verfuegbar: true, buchungen: [...jeBuchung.values()], glsOffen: glsPlan.offen.map(o => o.grund), ...stillUebersicht({ ...kontext, plan: vermerkPlan, buchungen: plan }) };
+    },
+
+    /**
      * Stufe 3, stilles Abhaken (Benutzer 04.12.2026): Positionen, die laut sicher zugeordneter Versandmeldung oder
      * Rechnung am Versandtag beim Lieferanten raus sind UND deren Lieferziel Kunde vermerkt ist, als "raus" buchen -
      * ueber denselben Weg wie der Versand-Dialog (auftragsSchrittSetzen: lokaler Schritt, dann Shopify-Versand mit
@@ -3414,23 +3523,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (m === 'aus') return { modus: 'aus', uebersprungen: true };
       const kontext = this._belegKontext();
       if (!kontext.verfuegbar) return { modus: m, uebersprungen: true, hinweis: kontext.hinweis };
-      // Blockierte Positionen dieses Prozesses ueberspringen, damit sie die naechsten nicht aufhalten.
-      const vermerkPlan = planeVermerke(kontext);
-      // Zwei Wege: ueber den Belegvermerk (Lieferziel beim Bestellen vermerkt) und direkt ueber die Hersteller-Rechnung,
-      // deren PDF den Kunden als Lieferziel nennt (planeDirektBuchungen) - jede Position hoechstens einmal.
-      const ueberVermerk = planeStillBuchungen({ plan: vermerkPlan, kandidaten: kontext.kandidaten, streng: leseBelegEinstellungen(dir).stillStreng, sammelBuchen: leseBelegEinstellungen(dir).sammelBuchen });
-      const schon = new Set(ueberVermerk.map(b => `${b.orderId}::${b.lineItemId}`));
-      const direkt = planeDirektBuchungen({ belege: kontext.belege, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan, streng: leseBelegEinstellungen(dir).stillStreng })
-        .filter(b => !schon.has(`${b.orderId}::${b.lineItemId}`));
-      // Dritter Weg: GLS meldet das Paket des Herstellers an den Kunden (lib/gls-meldung.mjs). Ist die Position schon ueber
-      // einen Beleg geplant, liefert GLS Sendungsnummer und "zugestellt" dazu (dann keine Versandmail mehr).
       const einst = leseBelegEinstellungen(dir);
-      const glsPlan = planeGlsBuchungen({ meldungen: kontext.ablage.gls, kandidaten: kontext.kandidaten, stammdaten: kontext.stammdaten, plan: vermerkPlan, glsVersender: einst.glsVersender, mehrere: einst.glsMehrere });
-      const ueberBeleg = ergaenzeUmGls([...ueberVermerk, ...direkt], glsPlan.info);
-      const direktIds = new Set(direkt.map(b => `${b.orderId}::${b.lineItemId}`));
-      const vergeben = new Set(ueberBeleg.map(b => `${b.orderId}::${b.lineItemId}`));
-      const plan = [...ueberBeleg, ...glsPlan.liste.filter(b => !vergeben.has(`${b.orderId}::${b.lineItemId}`))]
-        .filter(b => !stillBlockiert.has(`${b.orderId}::${b.lineItemId}`));
+      const { glsPlan, direktIds, plan } = this._stillPlan(kontext, einst);
       const arten = plan.reduce((z, b) => { z[b.art] = (z[b.art] || 0) + 1; return z; }, {});
       const ergebnis = { modus: m, geplant: plan.length, direkt: plan.filter(b => direktIds.has(`${b.orderId}::${b.lineItemId}`)).length, ...(glsPlan.offen.length ? { glsOffen: glsPlan.offen.length } : {}), gebucht: 0, shopifyOffen: 0, fehler: 0, rest: 0, arten };
       if (m === 'scharf') {
@@ -3445,13 +3539,12 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         for (const b of alle.slice(0, STILL_MAX)) {
           try {
             const dienst = b.sendung?.dienst ? VERSANDDIENSTE.find(d => d.toLowerCase().startsWith(String(b.sendung.dienst).toLowerCase())) || null : null;
-            // Die Versandmail geht nur raus, solange der Beleg frisch ist - drei Wochen nach dem Versand verwirrt sie nur.
-            // Ist die Ware schon beim Kunden, geht keine Versandmail mehr raus (Benutzer 22.12.2026).
-            const frisch = !b.zugestellt && now().getTime() - Date.parse(b.datum) <= STILL_MAIL_TAGE * 86400000;
             const r = await auftragsSchrittSetzen({ orderId: b.orderId, schritt: 'raus', lineItemIds: b.lineItemIds, notiz: b.notiz,
-              versand: { benachrichtigen: frisch, ...(b.sendung?.nummer && dienst ? { sendungsnummer: b.sendung.nummer, versanddienst: dienst } : {}) } }, null, BELEG_ACTOR);
+              versand: { benachrichtigen: b.mail, ...(b.sendung?.nummer && dienst ? { sendungsnummer: b.sendung.nummer, versanddienst: dienst } : {}) } }, null, BELEG_ACTOR);
             ergebnis.gebucht += b.lineItemIds.length;
-            if (!frisch) ergebnis.ohneMail = (ergebnis.ohneMail || 0) + 1;
+            if (!b.mail) ergebnis.ohneMail = (ergebnis.ohneMail || 0) + 1;
+            // Je Buchung eine Protokollzeile mit Beleg: warum, wann und mit welchem Ergebnis der Dienst gebucht hat.
+            audit({ actor: BELEG_ACTOR, action: 'still-gebucht', orderId: b.orderId, positionen: b.lineItemIds.length, belegId: b.belegId, art: b.art, belegDatum: b.datum, mail: b.mail, shopify: r?.shopify?.status || null });
             // Der lokale Schritt steht; hat Shopify nicht gebucht, bleibt das wie beim Klick als Nachholen an der Position.
             if (!['gebucht', 'bereits'].includes(r?.shopify?.status)) ergebnis.shopifyOffen += 1;
           } catch (e) {
@@ -3647,14 +3740,15 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const dir = privatDirPath || privatDir();
       const stammdaten = leseStammdaten(stammdatenPfad(dir));
       const ordersDatei = path.join(dir, 'bestelluebersicht', 'orders.json');
-      const daten = musterDaten ?? readJsonIfExists(ordersDatei);
+      // Ohne mitgegebene Daten das geteilte Modell (bestellModellGeteilt): es wird nur neu gebaut, wenn sich eine Eingabe aendert.
+      let daten = musterDaten;
       let modell = null;
+      let fehler = null;
+      if (musterDaten) { try { modell = bereiteBestellModell(musterDaten, dir, now()); } catch (e) { fehler = e; } }
+      else ({ daten, modell, fehler } = bestellModellGeteilt(dir, now()));
       let hinweis = null;
       if (!daten) hinweis = leseFehler(ordersDatei) || 'orders.json fehlt - Bestelldaten noch nicht exportiert (npm run daten:aktualisieren).';
-      else {
-        try { modell = bereiteBestellModell(daten, dir, now()); }
-        catch (e) { hinweis = `orders.json konnte nicht ausgewertet werden: ${e.message}`; }
-      }
+      else if (fehler) hinweis = `orders.json konnte nicht ausgewertet werden: ${fehler.message}`;
       return {
         modell, hinweis, stammdaten,
         // Der bisherige Loader normalisiert fehlende GraphQL-nodes zu []. Fuer Belege
@@ -3826,7 +3920,15 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (!k.modell || !k.exportGueltig) return { geprueft: 0, hinweis: k.hinweis || 'Bestelldaten nicht auswertbar' };
       const r = await bestellPostfachAbgleich({ privat: dir, kontext: k, jetzt: now() });
       this.bestellAssistentAktualisieren();
-      return r;
+      // Danach: was ist als bestellt vermerkt, ohne dass eine Bestellmail existiert? Frisch lesen, der Abgleich hakt selbst ab.
+      const f = this._lieferantenKontext();
+      const l = leseLadenZugang(ladenPostfachPfad(dir));
+      const g = lesePostfach(postfachPfad(dir));
+      const ohneMail = await pruefeOhneMail({ privat: dir, jetzt: now(), modell: f.modell, statusAlle: f.statusAlle, stammdaten: f.stammdaten,
+        postfach: lesePostfachTreffer(dir), sendungen: leseBestellJournal(dir).sendungen,
+        laden: l.zugang ? seit => gesendetAusLaden(l.zugang, seit) : null,
+        kontakt: g.zugang ? (seit, lieferanten) => gesendetAusKontakt(g.zugang, seit, { stammdaten: f.stammdaten, lieferanten }) : null });
+      return { ...r, ohneMail };
     },
 
     /**
@@ -6324,8 +6426,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     werkbankFragen({ benutzer = null } = {}) {
       const dir = privatDirPath || privatDir();
       try {
-        const antwort = { verfuegbar: true, ...fragenUebersicht(leseFragen(fragenPfad(dir))), fehlerWartend: [] };
-        if (!benutzer || benutzer.rolle === 'inhaber') {
+        const inhaber = !benutzer || benutzer.rolle === 'inhaber';
+        // Fragen und Entscheidungen aus Chats (Preise, Budget, Personal ...) sieht nur der Inhaber.
+        const fragen = leseFragen(fragenPfad(dir)).filter(f => inhaber || f.werkbankId);
+        const antwort = { verfuegbar: true, ...fragenUebersicht(fragen), fehlerWartend: [] };
+        if (inhaber) {
           antwort.fehlerWartend = wartendeFuerAnzeige(meldungenPfad(dir), abgleichPfad(dir), warteschlangePfad(dir));
         }
         return antwort;
@@ -6337,6 +6442,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
 
     /** Antwort auf eine Frage; Claude holt sie beim naechsten Lauf ab (npm run werkbank:frage -- beantwortet). */
     werkbankFrageAntworten(payload = {}, { benutzer = null } = {}) {
+      if (benutzer && benutzer.rolle !== 'inhaber' && !String(payload?.id || '').startsWith('q-w-')) throw new ApiError(403, 'Diese Frage beantwortet nur der Inhaber.');
       try {
         const f = frageBeantworten(fragenPfad(privatDirPath || privatDir()), payload || {}, { von: benutzer?.name || benutzer?.kuerzel || 'Inhaber', jetzt: now() });
         merke(benutzer, null, 'Frage beantwortet', `${f.id}: ${f.antwort.label || 'Freitext'}`);

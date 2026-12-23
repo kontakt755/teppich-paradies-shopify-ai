@@ -1,0 +1,84 @@
+{
+  "id": "RAT-VI-021",
+  "handle": "pvc-lose-verlegen-oder-verkleben",
+  "title": "PVC lose verlegen oder verkleben: Was ist wann richtig?",
+  "blog": "ratgeber-vinylboden",
+  "tags": [
+    "Verlegen"
+  ],
+  "cluster": "vinylboden/verlegen",
+  "parent": "ratgeber-vinylboden",
+  "intent": "anleitung",
+  "frage": "Muss PVC von der Rolle verklebt werden?",
+  "begriff": "pvc verlegen",
+  "nebenfragen": [
+    "Bis zu welcher Raumgröße darf PVC lose liegen?",
+    "Womit wird PVC fixiert?",
+    "Wie werden Nähte bei PVC verschlossen?",
+    "Muss PVC im Bad verklebt werden?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "vinyl-oder-pvc-von-der-rolle",
+    "pvc-boden-wirft-blasen",
+    "untergrund-pruefen-und-vorbereiten"
+  ],
+  "naechster_schritt": "pvc-boden-wirft-blasen",
+  "lexikon": [
+    "fixierung",
+    "rollenbreite",
+    "fussbodenheizung"
+  ],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Kategorie Vinyl von der Rolle und Zubehör Kleber, Fixierung, Verlegeband",
+      "url": "/collections/vinylboden-vinyl-von-der-rolle"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Veröffentlichte Ratgeber Vinylboden im Bad (Verlegearten Rollenware) und Untergrund prüfen",
+      "url": "/blogs/ratgeber-vinylboden/vinylboden-im-bad"
+    }
+  ],
+  "bilder": [
+    {
+      "zweck": "Bahn mit Überstand an der Wand, Zuschnitt mit Schiene",
+      "status": "offen"
+    }
+  ],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-22",
+    "grund": "Verlegehinweise der Hersteller und Zubehörsortiment können sich ändern"
+  },
+  "expert_input": [
+    "Welche Flächengrenze nennen die Hersteller unserer Rollenware für die lose Verlegung, soll ein Wert in den Artikel?",
+    "Welchen Wandabstand empfehlen Sie bei loser Verlegung?",
+    "Nahtverschluss: immer Kaltschweißmittel, oder je nach Belag anders?",
+    "Welche Bänder und Fixierungen aus dem Shop sind für PVC/CV freigegeben und können verlinkt werden?",
+    "PVC auf altem PVC: Stimmt „viele Hersteller raten ab“ für unser Sortiment?",
+    "Dauer, Schwierigkeit, Personen und Materialliste für die Eckdaten."
+  ],
+  "excerpt": "PVC von der Rolle kann lose liegen, fixiert oder vollflächig verklebt werden. Wann welche Verlegeart passt, wie der Untergrund sein muss und wie Sie eine Bahn lose verlegen.",
+  "seo": {
+    "title": "PVC lose verlegen oder verkleben? Wann was passt",
+    "description": "PVC von der Rolle: Wann lose Verlegung reicht, wann fixiert oder vollflächig verklebt wird, was für Untergrund und Nähte gilt und wie Sie vorgehen."
+  },
+  "metafields": {
+    "kurzantwort": "In einem kleinen Raum ohne Naht darf PVC von der Rolle oft lose liegen, wenn der Hersteller das erlaubt. Bei Nähten, großen Flächen, Stuhlrollen, Fußbodenheizung und im Bad ist die vollflächige Verklebung der sichere Weg. Dazwischen liegt die Fixierung mit Verlegeband oder flüssiger Fixierung, die sich wieder lösen lässt. Maßgeblich ist immer die Verlegeanleitung des Belags.",
+    "art": "Anleitung",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "zubehoer",
+      "verlegeservice"
+    ],
+    "kollektion": "vinylboden-vinyl-von-der-rolle",
+    "zubehoer_kollektion": "zubehoer-kleber-fixierung",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

@@ -12,6 +12,8 @@
   Keine Lieferantennamen und keine fachlich falschen Gleichsetzungen eintragen.
   Liste der Kategorien: erste Kategorie liefert die Produkte, wenn die Regel
   keine eigenen Produkte nennt.
+  Ausnahme tp_st_ohne_produkte: die Regel nennt nur Kategorien, die Treffer
+  und ihre Reihenfolge bleiben, wie Shopify sie liefert.
 
   Ausgabe, wenn eine Regel greift, sonst nichts:
     <Kategorie-Handles mit Komma>|<Produkt-Handles mit Komma>
@@ -82,10 +84,43 @@
     assign tp_st_kategorien = 'teppichboden-hochflor,hochflor-teppiche'
   endif
 
+  # Vinyl in Holzoptik ("vinyl eiche"): Shopifys Suche zeigt zuerst nur Ware von
+  # der Rolle. Nur die Kategorien oben, die Treffer und ihre Reihenfolge bleiben
+  # (tp_st_ohne_produkte). Wer Rolle, Klick oder Kleben nennt, hat schon gewaehlt;
+  # "weiche" ist kein Holz.
+  assign tp_st_ohne_produkte = false
+  assign tp_st_holz = tp_st_text | remove: 'weich'
+  if tp_st_kategorien == '' and tp_st_text contains 'vinyl'
+    unless tp_st_text contains 'rolle' or tp_st_text contains 'klick' or tp_st_text contains 'kleb'
+      assign tp_st_woerter = 'eiche,buche,nussbaum,holzoptik,holzdekor,landhausdiele' | split: ','
+      for tp_st_wort in tp_st_woerter
+        if tp_st_holz contains tp_st_wort
+          assign tp_st_kategorien = 'vinylboden-klickvinyl,vinylboden-klebevinyl,vinylboden-holzoptik'
+          assign tp_st_ohne_produkte = true
+          break
+        endif
+      endfor
+    endunless
+  endif
+
   assign tp_st_woerter = 'teppichrest,teppich rest,teppichboden rest,bodenrest,restrolle,reststuck,restposten' | split: ','
   for tp_st_wort in tp_st_woerter
     if tp_st_text contains tp_st_wort
       assign tp_st_kategorien = 'restposten,reste-sonderposten'
+      break
+    endif
+  endfor
+
+  # "fussleisten weiss" brachte Klebevinyl und Teppiche (Pruefung 2026-12-22).
+  # Mit "teppich" im Begriff ist die Teppichleiste gemeint.
+  assign tp_st_woerter = 'fussleist,sockelleist,bodenleist' | split: ','
+  for tp_st_wort in tp_st_woerter
+    if tp_st_kategorien == '' and tp_st_text contains tp_st_wort
+      if tp_st_text contains 'teppich'
+        assign tp_st_kategorien = 'teppichleisten,bodenleisten'
+      else
+        assign tp_st_kategorien = 'bodenleisten'
+      endif
       break
     endif
   endfor
@@ -115,7 +150,7 @@
           assign tp_st_uebrig = tp_st_uebrig | append: tp_st_h | append: ','
         endif
       endfor
-    elsif tp_st_erste != ''
+    elsif tp_st_erste != '' and tp_st_ohne_produkte == false
       for tp_st_p in collections[tp_st_erste].products
         unless tp_st_p.available
           continue

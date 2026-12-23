@@ -6,7 +6,9 @@
 
   Der Einstieg ist der Unterpunkt mit demselben Ziel wie der Oberpunkt oder mit
   "Alle"/"Alles" am Anfang. Fehlt er, fuehrt der Knopf zum Oberpunkt selbst.
-  Unterpunkte mit eigener dritter Ebene zeigen diese als Chips unter der Zeile.
+  Unterpunkte mit eigener dritter Ebene zeigen darunter "Alle ..." und die Auswahl
+  als Felder in zwei Spalten (tp-dn-wahl). Filterspalten des Menues (Link "#",
+  snippets/tp-menu-gruppen) folgen als Chips im ersten solchen Bereich.
 
   @param {object} parent_link - Menuepunkt der ersten Ebene
   @param {string} [kacheln] - Datensaetze der Bildkacheln
@@ -50,9 +52,13 @@
     endif
   endcapture
 
+  assign tp_dl_filter_da = false
   assign tp_dl_count = 0
   if parent_link.type == 'collection_link'
     assign tp_dl_count = parent_link.object.all_products_count
+    if parent_link.object.handle == 'reste-sonderposten'
+      assign tp_dl_count = 0
+    endif
   endif
 -%}
 
@@ -66,9 +72,10 @@
   </a>
 {%- endunless -%}
 
+{%- capture tp_dl_filter -%}{%- render 'tp-menu-gruppen', parent_link: parent_link, variant: 'drawer', marken_felder: true -%}{%- endcapture -%}
 <ul class="tp-dn-list" role="list">
   {%- for c in parent_link.links -%}
-    {%- if forloop.index == tp_dl_all_i -%}
+    {%- if forloop.index == tp_dl_all_i or c.url == '#' -%}
       {%- continue -%}
     {%- endif -%}
     {%- capture tp_mls -%}{%- render 'tp-menu-link-sichtbar', link: c -%}{%- endcapture -%}
@@ -99,14 +106,45 @@
     -%}
     {%- render 'tp-drawer-zeile', url: c.url, title: c_title, sub: c_sub, count: c_count, image_html: c_img, icon: c_icon, current: c.active -%}
     {%- if c.links != blank -%}
+      {%- comment -%}
+        Benutzer 2026-12-22: Unter "Teppich nach Mass" standen nur Marken und Arten, als
+        gaebe es nichts anderes. Zuerst "Alle ..." ueber die ganze Breite, darunter die
+        Auswahl als gleich breite Felder in zwei Spalten.
+      {%- endcomment -%}
+      {%- assign c_alle = c_title | strip | replace: 'Teppich nach', 'Teppiche nach' | replace: 'boden', 'böden' -%}
       <li class="tp-dn-list__sub">
-        <ul class="tp-nav-chips list-unstyled" role="list" aria-label="{{ c.title | escape }}">
+        <ul class="tp-dn-wahl" role="list" aria-label="{{ c.title | escape }}">
+          <li>
+            <a class="tp-dn-wahl__link tp-dn-wahl__link--alle" href="{{ c.url }}"{% if c.current %} aria-current="page"{% endif %}>
+              <span>Alle {{ c_alle }}</span>
+              {%- if c_count > 0 -%}
+                <span class="tp-dn-row__count">{{ c_count }}<span class="visually-hidden"> Produkte</span></span>
+              {%- endif -%}
+            </a>
+          </li>
+        </ul>
+        {%- comment -%}
+          Bereich mit Filterspalten (Teppich nach Mass): die Unterpunkte sind die Arten.
+          Eigene Ueberschrift, weil Farbe, Raum und Marken als weitere Gruppen folgen
+          (Benutzer 2026-12-23).
+        {%- endcomment -%}
+        {%- if tp_dl_filter_da == false and tp_dl_filter contains '<li' -%}
+          <p class="tp-nav-group">Art</p>
+        {%- endif -%}
+        <ul class="tp-dn-wahl tp-dn-wahl--teil" role="list" aria-label="{{ c.title | escape }}: Auswahl">
           {%- for g in c.links -%}
             <li>
-              <a class="tp-nav-chip" href="{{ g.url }}">{%- render 'tp-menu-label', link: g -%}</a>
+              <a class="tp-dn-wahl__link" href="{{ g.url }}"{% if g.current %} aria-current="page"{% endif %}><span>{%- render 'tp-menu-label', link: g -%}</span></a>
             </li>
           {%- endfor -%}
         </ul>
+        {%- comment -%} Filter (Farbe, Raum ...) gehoeren zum ersten Bereich mit Unterpunkten, bei Teppiche also zu Teppich nach Mass {%- endcomment -%}
+        {%- if tp_dl_filter_da == false -%}
+          {%- assign tp_dl_filter_da = true -%}
+          {%- if tp_dl_filter contains '<li' -%}
+            <div class="tp-ms-gruppen tp-ms-gruppen--drawer">{{ tp_dl_filter }}</div>
+          {%- endif -%}
+        {%- endif -%}
       </li>
     {%- endif -%}
   {%- endfor -%}

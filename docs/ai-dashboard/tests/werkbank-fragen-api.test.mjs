@@ -5,7 +5,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { frageAnlegen } from '../../../operations/lib/werkbank-fragen.mjs';
+import { createApi } from '../../../scripts/dashboard-api.mjs';
+import { entscheidungMerken, frageAnlegen } from '../../../operations/lib/werkbank-fragen.mjs';
 import { meldungenPfad, abgleichPfad, meldungAnlegen } from '../../../operations/lib/fehlermeldungen.mjs';
 import { warteschlangePfad, abhaken } from '../../../operations/lib/fehler-warteschlange.mjs';
 
@@ -69,4 +70,19 @@ test('Server: Werkbank-Fragen lesen und beantworten - "lesen" gesperrt, Name aus
   } finally {
     process.env.TP_PRIVAT_DIR = PRIVAT_DIR;
   }
+});
+
+test('Fragen und Entscheidungen aus Chats sieht und beantwortet nur der Inhaber', () => {
+  const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-werkbank-fragen-rolle-'));
+  try {
+    const datei = path.join(privat, 'werkbank-fragen.json'), optionen = [{ label: 'Ja' }, { label: 'Nein' }];
+    frageAnlegen(datei, { werkbankId: 'w-901', titel: 'Aufgabe', frage: 'Welche Farbe?', optionen });
+    frageAnlegen(datei, { ausChat: true, titel: 'Budget', frage: 'Budget erhöhen?', optionen });
+    entscheidungMerken(datei, { thema: 'Budget', entscheidung: 'nein', von: 'Ina', quelle: 'klick' });
+    const api = createApi({ privatDirPath: privat });
+    const ids = rolle => { const a = api.werkbankFragen({ benutzer: { name: 'Probe', rolle } }); return [...a.offen, ...a.beantwortet].map(f => f.id); };
+    assert.deepEqual(ids('mitarbeiter'), ['q-w-901-1']);
+    assert.deepEqual(ids('inhaber'), ['q-w-901-1', 'q-chat-1', 'e-1']);
+    assert.throws(() => api.werkbankFrageAntworten({ id: 'q-chat-1', label: 'Ja' }, { benutzer: { name: 'Probe', rolle: 'mitarbeiter' } }), e => e.status === 403);
+  } finally { fs.rmSync(privat, { recursive: true, force: true }); }
 });

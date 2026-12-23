@@ -329,7 +329,7 @@ test('--trocken: zeigt Befehl, Werkzeuglisten und Kopf, startet nichts, schreibt
   assert.equal(await main(['postfach', '--trocken'], { env, jetzt: SONNTAG, aus: z => zeilen.push(z), starte: async () => { starts += 1; } }), 0);
   const text = zeilen.join('\n');
   assert.equal(starts, 0);
-  assert.match(text, /Befehl: {4}\/bin\/false -p --model sonnet/);
+  assert.match(text, /Befehl: {4}\/bin\/false -p --model opus/);
   assert.match(text, /--settings '\{"hooks":\{"PreToolUse"/);
   assert.match(text, /Wache \(PreToolUse-Hook, --settings\): nur Bash, Read, Write, ToolSearch, mcp__claude_ai_Gmail__search_threads/);
   assert.match(text, /<PROMPT>$/m);

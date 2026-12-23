@@ -50,7 +50,8 @@ test('Unterpunkt-Schleifen der Menues pruefen tp-menu-link-sichtbar', () => {
     const danach = text.slice(m.index, m.index + 600);
     assert.match(danach, /render 'tp-menu-link-sichtbar', link: (link|c)\b/, `${datei}: Unterpunkt ohne Sichtbarkeitspruefung`);
   }
-  const spalten = readFileSync(path.join(root, 'snippets/tp-menu-spalten.liquid'), 'utf8');
+  // Gruppenlinks seit 2026-12-22 in tp-menu-gruppen
+  const spalten = ['tp-menu-spalten', 'tp-menu-gruppen'].map((n) => readFileSync(path.join(root, `snippets/${n}.liquid`), 'utf8')).join('');
   const pruefungen = spalten.match(/render 'tp-menu-link-sichtbar'/g) ?? [];
   assert.ok(pruefungen.length >= 3, 'tp-menu-spalten: Karten, Kacheln und Gruppenlinks pruefen die Sichtbarkeit');
 });

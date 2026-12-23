@@ -1164,9 +1164,26 @@ Server nötig; `tests/server.test.mjs` hält MIME-Typ und `no-store` für jedes 
 Netzmodus verlangt jede Moduldatei die Sitzung – Modul-Skripte derselben Herkunft schicken das
 Cookie mit.
 
-**Ladezeit.** Statt einer Anfrage sind es rund 50 kleine; über Tailscale am Handy kostet die
-Importkette einige Umläufe mehr. Falls das spürbar wird: `<link rel="modulepreload">` in
-`index.html` – bewusst noch nicht eingebaut, weil die Liste eine neue gemeinsame Datei wäre.
+**Ladezeit.** Statt einer Anfrage sind es viele kleine (gemessen 22.12.2026 auf „Heute“: 186 Module);
+über Tailscale am Handy kostet die Importkette einige Umläufe mehr. Falls das spürbar wird:
+`<link rel="modulepreload">` in `index.html` – bewusst noch nicht eingebaut, weil die Liste eine neue
+gemeinsame Datei wäre.
+
+**Stylesheets in einem Abruf (seit 2026-12-22).** `index.html` führt weiter je Datei eine `<link>`-Zeile
+(`app.css`, `stile/*.css`) – das ist die eine Liste und gilt unverändert, wenn die Datei ohne Server
+geöffnet wird. `handleStatic()` liefert daraus eine einzige Zeile (`mitStilBuendel()`) und unter
+`/stile-gebuendelt.css` alle Dateien hintereinander in derselben Reihenfolge (`stilBuendel()`, bei jedem
+Abruf frisch gelesen, kein Build, `no-store` wie alles). Vorher 25 Abrufe bei jedem Öffnen, jetzt einer.
+Die Einzeldateien bleiben abrufbar (eine vor dem Update geöffnete Seite lädt sie weiter).
+`tests/server.test.mjs` prüft Vollständigkeit, Reihenfolge und ausgeglichene Klammern je Datei.
+
+**Arbeitsdaten beim Start nur einmal (seit 2026-12-22).** `app.js` fragt `/api/aktualisierung/status`
+vor dem ersten Zeichnen (neben `issues.json`, höchstens 1,5 s Wartezeit). Kommt der Stand an, bevor eine
+Arbeitsquelle geladen oder unterwegs ist, gilt er als Ausgangspunkt (`lib/arbeitsdaten.mjs`): alles
+danach Geholte ist mindestens so neu. Vorher kam der erste Stand nach den ersten Antworten an und holte
+alle schon geladenen Quellen ein zweites Mal (Bestellungen, Auftragsstatus, Packliste – zusammen mehrere
+MB). Der eigene Abruf `/api/aktualisierung` entfällt dabei, weil der Stand schon da ist. Ist die Seite
+beim Start verdeckt oder der Abruf langsam, bleibt es beim bisherigen sicheren Nachladen.
 
 ## 13. Sonderposten und „Im Laden verkauft“ (seit 2026-10-08)
 
@@ -1436,6 +1453,24 @@ Befunde einer Prüfung am 2026-10-12, alle mit Test (`tests/robustheit.test.mjs`
   eine eigene Prozessgruppe abgekoppelte Testkinder gehören nicht zur verwalteten Gruppe.
 - **Handy.** Der Fuß des „Mehr“-Blatts (Datenstand, Fehler melden, Passwort, Abmelden) bleibt unten
   stehen, zweispaltig; Rückmeldungen erscheinen bei offenem Blatt oben statt darüber.
+
+### Antworten trotz Rechenlast (seit 2026-12-22, #3397)
+
+Der Dienst rechnet seine Takte im selben Thread, der die Seiten ausliefert. Damit er unter Last trotzdem
+antwortet, gelten drei Regeln:
+
+- **Takte laufen über die Takt-Reihe** (`scripts/dashboard-takt.mjs`, `einreihen(...)` in
+  `scripts/serve-dashboard.mjs`): je Durchgang der Ereignisschleife startet genau ein Lauf, dazwischen kommen
+  wartende Anfragen dran; ein Lauf, der schon wartet, wird nicht doppelt eingereiht. Ein neuer Takt wird immer
+  mit `einreihen` angelegt, nie direkt an `setInterval` gehängt.
+- **Das Bestellmodell wird geteilt** (`bestellModellGeteilt` in `scripts/dashboard-api.mjs`): neu gebaut wird
+  nur, wenn sich der Inhalt einer Eingabedatei ändert (Liste `modellEingaben`) oder eine neue Minute beginnt.
+  Es ist eingefroren – wer etwas daran ändern will, baut eine Kopie der Stelle. Eine weitere Eingabedatei in
+  `bereiteBestellModell` gehört in `modellEingaben`.
+- **Kein Vergleich „jeder mit jedem“ mit teurer Zerlegung im Inneren** (Datum, Nummer, Adresse): je Text einmal
+  rechnen (`gemerkt` in `docs/ai-dashboard/lib/lieferbelege.mjs`).
+
+Nachmessen: `node --cpu-prof` gegen eine Kopie der Betriebsdaten; Test `tests/dienst-antwortet-unter-last.test.mjs`.
 
 ## 17. „An Kunden raus“ bucht den Versand in Shopify (seit 2026-10-13)
 
@@ -2163,6 +2198,26 @@ Kunden**, Sendungsnummer nur, wenn der Beleg sie nennt. Höchstens fünf Buchung
 bestätigten Vorschlag. Rückweg: Schalter auf `aus`; eine Buchung selbst nimmt „Zurück auf offen“ lokal zurück, die
 Versandmail an den Kunden nicht.
 
+**Lieferort laut Lieferschein und Trockenlauf im Einzelnen (22.12.2026, w-568).** Der Lieferort steht seit jeher am Beleg
+(`lieferort`, aus dem PDF), wurde beim Buchen aber nicht gelesen. `nachLieferort` (`lib/belegvermerke.mjs`) prüft jetzt die
+fertige Buchungsliste aller drei Wege (Belegvermerk, Direktbuchung, GLS) und nimmt nur weg, ohne eigenen Schalter:
+
+- **Abholung, Laden oder Kettler:** keine Buchung für alle Ware dieses Lieferanten in der Bestellung, samt Eigenleistung. Jeder
+  solche Schein sperrt, auch wenn ein anderer den Kunden nennt: Die gelesene Nummer ist der Vorgang, nicht der Lieferschein,
+  welcher Schein welchen ersetzt, ist also nicht belegt. Folge: Nach einem korrigierten Schein wird **von Hand** gebucht (so
+  steht es auch im Trockenlauf). Nicht gezählt wird nur ein Schein von vor der Kundenbestellung oder von vor dem Zurücksetzen
+  der Position (`zurueckGesetztAm`); `bestelltAm` taugt dafür nicht, der Klick kommt oft Tage später.
+- **Kunde:** Nennt genau der Lieferschein, der die Buchung auslöst, den Kunden, geht keine Versandmail raus – der Schein
+  entsteht bei der Übergabe (Benutzer 22.12.2026: geliefert = abhaken ohne Mail). Löst Rechnung, Avisierung oder GLS die
+  Buchung aus, bleibt es bei deren Regel. Der Lieferort ersetzt kein fehlendes Lieferziel.
+
+Ebenso bleibt jede Position aus, die Shopify **teilweise** als versendet führt; bei der Direktbuchung werden die übrigen
+gebucht, wenn sie eine eigene passende Rechnungszeile haben. Ganz Versendetes wird wie bisher lokal auf „raus“ nachgezogen,
+ohne Kundenmail. Jede Buchung schreibt eine Protokollzeile
+`still-gebucht` (Bestellung, Beleg, Mail, Shopify-Ergebnis). `npm run -s belege -- still --einzeln` zeigt ohne zu schreiben,
+welche Bestellung gebucht würde, ob der Kunde eine Mail bekäme und warum die übrigen Belege nichts auslösen
+(`stillUebersicht`). **Bekannte Lücke wie bisher:** Ein Lieferschein kann buchen, bevor sein PDF gelesen ist.
+
 **Hersteller-Rechnung lesen und direkt buchen (Benutzer 04.12.2026: „wenn Rechnung vom Hersteller kommt, ist es
 immer schon raus – immer automatisch abhaken“).** Anlass: Eine Bestellung blieb offen, obwohl die Rechnung da war –
 die Nummer stand nur im PDF, ohne „#“. Seitdem liest `belege -- uebernehmen` aus jedem Beleg-PDF (Stand `pdf.v: 2`,
@@ -2667,6 +2722,15 @@ lahm: `sperrenFehler` wird als roter Hinweis gezeigt.
   Lagerfarbe (oder bei beschädigtem Lager) bleibt die Mail wie vorher.
 - **„Ohne dieses Muster weiter packen“** (`aktion: 'ohne-muster'`): nur diese Position wird „erledigt“ und über
   `erledigtBuchen` ohne Kundenmail in Shopify gebucht. Sonst bliebe nach dem Verschicken ein leerer Umschlag.
+- **Bestellt ohne Bestellmail** (seit 23.12.2026, `operations/lib/bestellt-ohne-mail.mjs`): nach jedem Postfach-Abgleich
+  sucht der Dienst als bestellt vermerkte Ware ohne Mail an den Lieferanten in kontakt@ und, nur dafür und höchstens
+  stündlich, im Gesendet-Ordner von verkauf@. Ergebnis `sekretaer/bestellt-ohne-mail.json` (nur Kennungen), To-do
+  `ohne_bestellmail` ab dem nächsten Werktag. Beleg, Termin, Lieferant mit Weg Telefon/Portal oder eine Notiz
+  („telefonisch“, „Portal“ …) heben sie auf; ungeprüft heißt keine Warnung. Fehlt die Nummer im Betreff, zählt eine gesendete Mail an den
+  Lieferanten, die Qualität und Farbnummer nennt, wenn nur eine offene Bestellung diesen Artikel hat: dann bleibt
+  statt der roten Warnung „AB fehlt“.
+- **Doppelte Muster** (seit 23.12.2026): dasselbe Muster für denselben Kunden (E-Mail oder Telefon) bestellt die
+  Musterautomatik innerhalb von 30 Tagen nur einmal; die spätere Bestellung wird ein Klärfall mit Nummer der früheren.
 - **Musterautomatik** (seit 2026-11-05, `operations/lib/muster-bestellautomatik.mjs`): liest dieselben aktiven
   Sperren, auch unmittelbar vor jeder Mail. Ein gesperrtes Muster wird nie angefragt und steht als Klärfall an der
   Bestellung, die übrigen Muster derselben Bestellung gehen normal raus. Nach „wieder verfügbar“ wird es beim
@@ -3299,10 +3363,10 @@ Neue Staende von main kamen bis zum 26.10. nur per Hand oder KI-Lauf hinein (Ski
    `node_modules` erst loescht). Dann `git merge --ff-only` auf den getesteten Commit,
    Neustart per `launchctl kickstart -k` nur fuer geladene, betroffene Dienste
    (`neustartNoetig`): Dashboard bei allem ausser Theme-Ordnern, `.claude/`, `.github/`,
-   `docs/lessons|audits/` und Markdown im Wurzelordner; Sync und Telegram-Abholer
-   (`auszug-telegram`, Dauerbetrieb seit 08.12.2026) bei `operations/`; Social bei
-   `social/`. Erfolg = neue PID und `/login` 200 (Social: `/api/status` 401; Sync und Abholer:
-   dieselbe neue PID 10 Sekunden lang).
+   `docs/lessons|audits/` und Markdown im Wurzelordner; Sync, Telegram-Abholer
+   (`auszug-telegram`, Dauerbetrieb seit 08.12.2026) und WhatsApp-Dolmetscher (seit 23.12.2026) bei
+   `operations/`; Social bei `social/`. Erfolg = neue PID und `/login` 200 (Social: `/api/status` 401; Sync, Abholer und
+   Dolmetscher: dieselbe neue PID 10 Sekunden lang).
    Der Dashboard-Start baut zuerst `issues.json`; scheitert der GitHub-Abruf, startet er mit der
    bisherigen Datei (`--weiter-mit-alten-daten`), deshalb bis zu 4 Minuten Startzeit.
 7. Fehler nach dem Vorspulen: `git reset --keep` auf den Commit von vorher, alte Bibliotheken
@@ -3310,7 +3374,9 @@ Neue Staende von main kamen bis zum 26.10. nur per Hand oder KI-Lauf hinein (Ski
    HEAD von vorher in `.nachziehen-module-head`; nach einem Abbruch holt `moduleReste` die alten
    Bibliotheken zurueck, wenn node_modules fehlt oder HEAD noch auf dieser Marke steht. Konflikt, rote Probe und gescheiterter Neustart
    sperren genau diesen main-Stand, bis main weiterzieht; eine schmutzige Arbeitskopie oder ein
-   falscher Zweig wird bei jedem Lauf neu geprueft.
+   falscher Zweig wird bei jedem Lauf neu geprueft. Wird eine Probe-Suite am Zeitlimit (15 Minuten) beendet,
+   ist das kein roter Test: der Lauf meldet „wartet“ (Rechner ausgelastet), sperrt nichts und prueft
+   denselben Stand beim naechsten Lauf noch einmal ganz; uebernommen wird weiter nur nach gruener Probe.
 
 Zustand in `$TP_PRIVAT_DIR/betrieb-nachziehen.json` (Stand, Grund, Verlauf mit hoechstens 30
 Wechseln). `betriebszustand()` liefert daraus `nachziehen`; der Systemzustand zeigt eine Zeile
@@ -3324,7 +3390,7 @@ auch wenn jemand `npm run -s betrieb:nachziehen` von Hand startet.
 
 Fehlermeldungen → Werkbank, Postfach (Lieferbelege, Service-Anfragen) und die stündliche Prüfung des
 Datenstands laufen per launchd statt als geplante Aufgaben der Claude-App: Skript zuerst, Claude
-(`claude -p`, Sonnet, feste Werkzeugliste, Wache als PreToolUse-Hook) nur bei echter Arbeit, der
+(`claude -p`, Opus, feste Werkzeugliste, Wache als PreToolUse-Hook) nur bei echter Arbeit, der
 Datenstand ganz ohne Claude. Das Nachziehen von `~/tp-dashboard` macht `net.teppich-paradies.nachziehen`
 (Abschnitt oben); es wartet, solange eine Routine-Sperre frisch ist (`routineLaeuft`), und eine
 Routine startet nicht, solange dessen Sperre frisch ist. Einzelheiten, Werkzeuglisten und
@@ -3767,12 +3833,19 @@ Benutzer beantwortet sie unter „Entscheidungen“, der nächste Lauf macht wei
   `uebernommen`.
 - **Befehl:** `npm run -s werkbank:frage -- neu --datei <json> | offen | beantwortet | uebernommen <id>`. Gleiche offene
   Frage zur selben Aufgabe wird nicht doppelt angelegt.
+- **Entscheidungsliste aller Chats (23.12.2026):** `npm run -s entscheidungen -- suchen | offen | merken | fragen | antwort`
+  (`scripts/entscheidungen.mjs`) nutzt dieselbe Datei. Fragen aus Chats haben `werkbankId: null` (`q-chat-<n>`), im Chat
+  gefallene Entscheidungen `art: 'entscheidung'` (`e-<n>`); `werkbank:frage -- beantwortet` liefert beide nicht. Schreiben
+  läuft über eine Sperrdatei. Der Sitzungsstart nennt nur die Zahl der offenen Fragen (`dashboard-brief.mjs`).
 - **API:** `GET /api/werkbank/fragen` (offen + 10 zuletzt beantwortete), `POST /api/werkbank/antworten` (in der
   `write`-Liste). Rolle „lesen“ bekommt für beides 403; `von` kommt aus der Sitzung. Eine Frage wird nur einmal beantwortet.
 - **Ansicht:** Abschnitt oben in `ansichten/freigaben.mjs`; Zahl über `registriereNavZaehler({ freigaben })` im Zähler
   „Weitere Bereiche“/„Mehr“, auf Heute eine Zeile (`werkbankFragenZeile`). Geladen nur, wenn `darfAnsicht('freigaben')`.
 
-## 36. Rechnungsprüfung im Probebetrieb (24.11.2026, Werkbank w-414, #2301)
+## 36. Rechnungsprüfung (24.11.2026, Werkbank w-414, #2301)
+
+Fester Betrieb seit 22.12.2026 (Entscheidung des Inhabers). „Nicht prüfbar“ heißt weiter: ein Mensch sieht die
+Rechnung an – am 18.12. waren das 19 von 22.
 
 Jede Warenrechnung aus dem Rechnungsarchiv wird der Auftragsbestätigung (AB) desselben Lieferantenauftrags zugeordnet
 und Position für Position verglichen (Artikel, Menge, Einzelpreis, Fracht und Zuschläge). Die Absprache mit dem

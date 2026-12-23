@@ -107,6 +107,9 @@ kann dafuer weg?
 
 ## Ablauf je Aenderung
 
+Gilt fuer groessere Umbauten. Bei Kleinigkeiten (Text, Abstand, einzelner Fehler) entfallen
+Aufgabe (1), Plan (4) und Review-Status (8); Pruefung (6), Changelog (7) und PR bleiben.
+
 1. Aufgabe anlegen/starten: `npm run task -- create "…" --area technik --type
    technik --prio p2 --owner kontakt755`, dann `npm run task -- start <n>`.
 2. Worktree auf `origin/main`, `node_modules` verlinken

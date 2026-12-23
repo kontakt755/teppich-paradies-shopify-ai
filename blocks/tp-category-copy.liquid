@@ -62,6 +62,12 @@
     }
   }
 
+  /* Vinylboden-Uebersicht: flachere Bilder auf allen Breiten, damit die Produkte
+     hoeher stehen. */
+  main[data-template='collection.vinylboden'] .tp-category-image__image {
+    aspect-ratio: 16 / 9;
+  }
+
   @media screen and (max-width: 749px) {
     .tp-category-copy {
       gap: 4px;
@@ -94,10 +100,6 @@
 
     main[data-template='collection.vinylboden'] .tp-category-copy__detail {
       display: none;
-    }
-
-    main[data-template='collection.vinylboden'] .tp-category-image__image {
-      aspect-ratio: 16 / 9;
     }
 
     main[data-template='collection.vinylboden'] [id$='__carousel_N8CAmj'] .text-block.h3,

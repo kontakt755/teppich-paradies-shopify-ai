@@ -152,6 +152,23 @@ test('Warteschlange: ein fremdes Programm auf dem Port haelt die Pruefung nicht 
   assert.match(meldungen.join('\n'), /anderen Programm/);
 });
 
+test('Warteschlange: die Hoechstwartezeit zaehlt je Inhaber, nicht ab dem eigenen Anstellen', async () => {
+  // Der Platz ist 400 ms lang belegt, aber alle 80 ms von einem anderen Lauf: zusammen weit
+  // laenger als maxWarteMs (200 ms), doch keiner haengt. Der Wartende darf sich nicht vordraengeln.
+  const start = Date.now();
+  const belegt = net.createServer((v) => { v.on('error', () => {}); v.end(`tp-pruefen Lauf ${Math.floor((Date.now() - start) / 80)}\n`); });
+  await new Promise((r) => belegt.listen({ port: 0, host: '127.0.0.1', exclusive: true }, r));
+  const meldungen = [];
+  let dran = false;
+  const wartender = anstellen(kurz(belegt.address().port, meldungen, { maxWarteMs: 200, pauseMs: 10 })).then((f) => { dran = true; return f; });
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(dran, false, meldungen.join('\n'));
+  await new Promise((r) => belegt.close(r));
+  (await wartender)();
+  assert.doesNotMatch(meldungen.join('\n'), /trotzdem/);
+  assert.match(meldungen.join('\n'), /an der Reihe/);
+});
+
 test('Warteschlange: nach der Hoechstwartezeit laeuft die Pruefung trotzdem', async () => {
   const port = await freierPort();
   const meldungen = [];

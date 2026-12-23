@@ -69,6 +69,7 @@ export const ART_ZAHLUNG = Object.freeze({
 });
 /** Bestell-Nachlauf (Inhaber 2026-12-04): Wortlaut je Art aus operations/lib/bestell-nachlauf.mjs. */
 export const ART_NACHLAUF = Object.freeze({
+  'ohne-mail': 'Bestellt, aber keine Bestellmail gefunden – nachfragen',
   'ab-fehlt': 'Auftragsbestätigung fehlt – nachfassen',
   'ab-abweichung': 'Auftragsbestätigung weicht ab – klären',
   termin: 'Liefertermin überschritten – nachhaken',
@@ -163,6 +164,7 @@ export function klartextFuer(quelle, art, { seit = null, belegArt = null } = {})
     ? 'Die Bekanntmachung einer Ausschreibung wurde geändert. Prüfen, ob unser Angebot noch passt.'
     : 'Im Portal einer Ausschreibung können neue Fragen oder Unterlagen stehen. Einmal nachsehen.';
   switch (art) {
+    case 'ohne-mail': return `Ware${am ? ` am ${am}` : ''} als bestellt vermerkt, aber in den Postfächern liegt keine Bestellmail an den Lieferanten. Dort nachfragen, ob die Bestellung vorliegt. Am Telefon oder im Portal bestellt? Dann das als Notiz an der Bestellung eintragen.`;
     case 'ab-fehlt': return `Ware${am ? ` am ${am}` : ''} beim Lieferanten bestellt, bisher keine Auftragsbestätigung. Beim Lieferanten nachfragen, ob die Bestellung angekommen ist.`;
     case 'ab-abweichung': return 'Die Auftragsbestätigung des Lieferanten weicht von unserer Bestellung ab (zum Beispiel Menge, Maß oder Lieferweg). Im Auftrag prüfen und mit dem Lieferanten klären.';
     case 'termin': return 'Der zugesagte Liefertermin ist vorbei und es gibt noch keinen Beleg. Beim Lieferanten nachhaken.';

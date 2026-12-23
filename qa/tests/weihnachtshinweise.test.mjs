@@ -48,3 +48,15 @@ test('Maßteppich mit Lieferzeit in Wochen zeigt die Herstellerpause, aber kein 
   assert.ok(!(await am('2027-01-05T09:00:00+01:00', mass, { text, product: produkt() })).includes('Weihnachtspause'));
   assert.ok(!(await am('2026-12-22T09:00:00+01:00', mass, { text, product: produkt(['sonderposten']) })).includes('Weihnachtspause'));
 });
+
+test('Kaufweg einfassung: Lieferung und Pause als kurze Punkte, eine Zeile je Punkt (Benutzer 22.12.2026)', async () => {
+  const kurz = "{% render 'tp-lieferzeit', text: text, product: product, kontext: 'mass-kurz' %}";
+  const html = await am('2026-12-22T09:00:00+01:00', kurz, { text: 'ca. 5–8 Werktage inkl. Ketteln', product: produkt() });
+  assert.match(html, /Weihnachtspause 24\.12\. – 3\.1\.: keine Auslieferung/);
+  assert.ok(html.includes('data-tp-lieferdatum'));
+  assert.ok(!html.includes('Fachgeschäft'));
+  const wochen = await am('2026-12-22T09:00:00+01:00', kurz, { text: 'ca. 2–3 Wochen', product: produkt() });
+  assert.match(wochen, /Lieferzeit: ca\. 2–3 Wochen/);
+  assert.ok(!wochen.includes('data-tp-lieferdatum'));
+  assert.ok(!(await am('2027-01-05T09:00:00+01:00', kurz, { text: 'ca. 2–3 Wochen', product: produkt() })).includes('Weihnachtspause'));
+});

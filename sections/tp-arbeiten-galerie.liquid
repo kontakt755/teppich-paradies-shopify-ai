@@ -1,6 +1,6 @@
 {{ 'tp-arbeiten-galerie.css' | asset_url | stylesheet_tag }}
 {{ 'tp-dropdown.css' | asset_url | stylesheet_tag }}
-<script src="{{ 'tp-unterkategorien-leiste.js' | asset_url }}" defer="defer"></script>
+{%- render 'tp-uk-skript' -%}
 {%- comment -%}
   Referenzgalerie "Unsere Arbeit". Quelle sind die Metaobjekte tp_projekt -
   gepflegt im Shopify-Admin unter Inhalt > Metaobjekte, nicht im Code.

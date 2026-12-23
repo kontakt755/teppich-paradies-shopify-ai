@@ -35,6 +35,15 @@
 /** Erkennt die Leermeldung des Rasters in den Sprachen, die der Shop faehrt. */
 const LEER_MARKER = /no products found|keine produkte|nichts gefunden|gerade laufen keine angebote/i;
 
+/**
+ * Leeres Raster am Markup statt am Text (2026-12-22): Jeder Leerzustand in
+ * snippets/product-grid.liquid steht in div.main-collection-grid__empty, die
+ * Artikelzahl zeigt "0 Artikel". Ein neuer Hinweistext (z. B. "Demnaechst"
+ * bei den Resten) faellt so nicht mehr durch. Produktlinks anderswo auf der
+ * Seite (Schnellsuche, Fussleiste) spielen keine Rolle.
+ */
+const LEER_RASTER = /class="main-collection-grid__empty"|data-testid="products-count"[^>]*>\s*<span[^>]*>\s*0 Artikel\b/i;
+
 /** Menuelinks aus dem gerenderten Kopfbereich. */
 export function extractMenuLinks(html) {
   const links = new Map();
@@ -51,7 +60,7 @@ export function classify({ url, status, body }) {
   if (status !== 200) {
     return { url, severity: 'error', rule: 'MENU_LINK_TOT', message: `HTTP ${status}: ${url}` };
   }
-  if (LEER_MARKER.test(body)) {
+  if (LEER_MARKER.test(body) || LEER_RASTER.test(body)) {
     return {
       url, severity: 'error', rule: 'MENU_LINK_LEER',
       message: `Leeres Produktraster: ${url}\n`

@@ -51,7 +51,8 @@ async function holeGeduldig(path, pausen) {
   }
 }
 
-export async function fetchEinkauf(path, { pausen = LESE_PAUSEN_MS } = {}) {
+/** `servertext`: den Satz des Servers zeigen, wo er mehr sagt als "antwortet nicht" (Ladenpost: Postfach, verschobene Mail). */
+export async function fetchEinkauf(path, { pausen = LESE_PAUSEN_MS, servertext = false } = {}) {
   try {
     const r = await holeGeduldig(path, pausen);
     if (!r.ok) {
@@ -60,7 +61,7 @@ export async function fetchEinkauf(path, { pausen = LESE_PAUSEN_MS } = {}) {
       let roh = null;
       try { roh = (await r.json())?.error || null; } catch { /* kein JSON im Fehlerfall */ }
       meldeApiFehler('GET', path, r.status, roh);
-      return { verfuegbar: false, fehler: true, status: r.status, verbindung: r.status === 502, hinweis: fehlerText(r.status, roh) };
+      return { verfuegbar: false, fehler: true, status: r.status, verbindung: r.status === 502, hinweis: (servertext && [400, 404, 503].includes(r.status) && roh) || fehlerText(r.status, roh) };
     }
     return await r.json();
   } catch (e) {
