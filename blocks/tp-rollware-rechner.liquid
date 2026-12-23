@@ -317,8 +317,13 @@
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-art-icon svg { display: block; width: 40px; height: 30px; fill: #fff; stroke: var(--tp-ink, #1d1a17); stroke-width: 1.4; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-field[data-art-field] { margin-bottom: 22px; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-satz { margin: -4px 0 12px; font-size: var(--tp-fs-sm); line-height: 1.4; }
-  /* Nur eine Rollenbreite: das Laengenfeld nutzt die ganze Zeile. */
-  .tp-rwc-{{ tp_rc_id }} .tp-rwc-masse:has(> [data-width-field][hidden]):has(> [data-wunsch-box][hidden]) > .tp-rwc-mode-panel { grid-column: 1 / -1; }
+  /* Weder Breitenwahl noch feste Breite: das Laengenfeld nutzt die ganze Zeile. */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-masse:has(> [data-breite-fest][hidden]):has(> [data-width-field][hidden]):has(> [data-wunsch-box][hidden]) > .tp-rwc-mode-panel { grid-column: 1 / -1; }
+  /* Nur eine Rollenbreite (Benutzer 2026-12-23): feste Breite x Laenge in einer Zeile. */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-masse:has(> [data-breite-fest]:not([hidden])) { column-gap: 32px; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-input--fest { box-sizing: border-box; border-color: var(--tp-rwc-line); background: var(--tp-flaeche-2, #f6f2ec); font-weight: 700; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-mal { position: absolute; top: 50%; left: 100%; width: 32px; transform: translateY(-50%); text-align: center; font-size: var(--tp-fs-md); color: var(--tp-rwc-muted); }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-stueck { grid-column: 1 / -1; margin: 0; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-art-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: break-word; }
   /* K3: Preis als eigene Zeile unter dem Namen, Streichpreis davor. */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-art-title .tp-rwc-art-preis { display: block; margin-top: 2px; font-size: var(--tp-fs-md); font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -860,6 +865,18 @@
     endif
   -%}
   <div class="tp-rwc-masse" data-rwc-body>
+  {%- comment -%}
+    Nur eine Rollenbreite: keine Wahl, aber der Kunde soll sehen, womit seine
+    Laenge malgenommen wird. Reine Anzeige, Wert aus syncBreiteFest().
+  {%- endcomment -%}
+  <div class="tp-rwc-field" data-breite-fest hidden>
+    <span class="tp-rwc-label">Rollenbreite</span>
+    <div class="tp-rwc-input-wrap">
+      <div class="tp-rwc-input tp-rwc-input--fest" data-breite-fest-wert></div>
+      <span class="tp-rwc-unit">cm</span>
+      <span class="tp-rwc-mal" aria-hidden="true">×</span>
+    </div>
+  </div>
   <div class="tp-rwc-field" data-width-field>
     <span class="tp-rwc-label" data-width-label>Rollenbreite</span>
     <div class="tp-rwc-seg tp-rwc-seg--width" role="radiogroup" aria-label="Rollenbreite" data-width-seg></div>
@@ -884,7 +901,7 @@
 
   <div class="tp-rwc-mode-panel" data-mode-panel="length">
     <div class="tp-rwc-field">
-      <label class="tp-rwc-label" for="tp-rwc-len-{{ tp_rc_id }}">Länge des Stücks</label>
+      <label class="tp-rwc-label" for="tp-rwc-len-{{ tp_rc_id }}" data-laenge-label>Länge des Stücks</label>
       <div class="tp-rwc-input-wrap">
         <input
           type="text"
@@ -959,6 +976,7 @@
       <p class="tp-rwc-note tp-rwc-bahnen" data-bahnen-hint hidden></p>
     </div>
   </div>
+  <p class="tp-rwc-note tp-rwc-gegen tp-rwc-stueck" data-stueck hidden></p>
   </div>
 
   <p class="tp-rwc-note tp-rwc-note-mess" id="tp-rwc-wb-zugabe-{{ tp_rc_id }}" data-mess-raum data-rwc-body hidden>Zimmermaß gemessen? Breite und Länge je etwa 10&nbsp;cm zugeben{% if tp_rc_helfer %} – oder unten den Raum eingeben{% endif %}.</p>

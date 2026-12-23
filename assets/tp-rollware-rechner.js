@@ -548,6 +548,7 @@ window.tpRwcInit = function (tpRcCfg) {
       if (artField) artField.hidden = true;
       if (widthField) widthField.hidden = widths.length < 2;
       syncMassSchritt(false, widths);
+      syncBreiteFest(false, widths);
       if (widthStep) widthStep.hidden = true;
       if (widthLabel) widthLabel.hidden = false;
       if (wunschBox) wunschBox.hidden = true;
@@ -593,6 +594,7 @@ window.tpRwcInit = function (tpRcCfg) {
     // Eine einzige Rollenbreite ist keine Wahl: sie steht im Satz unter der Ueberschrift.
     if (widthField) widthField.hidden = raum || !multi;
     syncMassSchritt(raum, farbBreiten);
+    syncBreiteFest(raum, farbBreiten);
     if (widthStep) widthStep.hidden = !(!raumOk && multi);
     if (widthLabel) widthLabel.hidden = false;
     if (lengthNumber) lengthNumber.textContent = (raumOk || multi) ? '3' : '2';
@@ -628,10 +630,33 @@ window.tpRwcInit = function (tpRcCfg) {
     titel.textContent = raum ? 'Geben Sie Ihr Maß ein' : eine ? 'Geben Sie Ihre Länge ein' : 'Breite wählen, Länge eingeben';
     var fett = document.createElement('strong');
     fett.textContent = raum ? 'Jedes Maß ist möglich.' : eine ? 'Sie bestimmen nur die Länge.' : 'Die Länge bestimmen Sie.';
-    satz.textContent = raum ? '' : 'Die Rolle ist ' + breitenText(breiten) + ' breit. ';
+    satz.textContent = raum ? '' : eine ? 'Die Breite steht fest. ' : 'Die Rolle ist ' + breitenText(breiten) + ' breit. ';
     satz.appendChild(fett);
     if (raum) satz.appendChild(document.createTextNode(' Wir schneiden auf den Zentimeter genau zu.'));
     satz.hidden = false;
+  }
+
+  // Eine einzige Rollenbreite steht als festes Feld neben der Laenge (Benutzer 2026-12-23).
+  function syncBreiteFest(raum, breiten) {
+    var fest = root.querySelector('[data-breite-fest]');
+    var wert = fest && fest.querySelector('[data-breite-fest-wert]');
+    var label = root.querySelector('[data-laenge-label]');
+    if (!wert || !label) return;
+    fest.hidden = raum || breiten.length !== 1;
+    wert.textContent = fest.hidden ? '' : String(breiten[0]);
+    label.textContent = fest.hidden || lengthInput.readOnly ? 'Länge des Stücks' : 'Ihre Länge';
+  }
+
+  // "Ihr Stueck: 4,00 m breit x 3,50 m lang = 14 m²" ersetzt bei fester Breite die
+  // Gegenprobe "Laenge = 350 cm = 3,50 m". Nicht bei Bahnen: das ist nicht ein Stueck.
+  function zeigeStueck(w, len) {
+    var el = root.querySelector('[data-stueck]');
+    var fest = root.querySelector('[data-breite-fest]');
+    if (!el || !fest) return;
+    el.hidden = fest.hidden || !(w > 0 && len > 0) || !!bahnenAktiv();
+    el.textContent = el.hidden ? '' : ('Ihr Stück: ' + fmt(w / 100) + ' m breit × ' + fmt(len / 100) + ' m lang = ' +
+      fmtArea(Math.round(w * len / 100) / 100) + ' m²').replace(/ (m²?)(?=\s|$)/g, '\u00a0$1');
+    if (!el.hidden && lengthEcho) lengthEcho.hidden = true;
   }
 
   // Kopf der Aufklappzeile "Zuschnitt": Symbol, Name, Preis und ein kurzer Satz zur Wahl.
@@ -1386,6 +1411,7 @@ window.tpRwcInit = function (tpRcCfg) {
       errStock.hidden = true;
     }
 
+    zeigeStueck(w, valid && ok ? len : 0);
     draw(w, valid ? len : 0);
 
     // Vor der ersten Laengeneingabe zeigten Skizze und Rechenbox nur

@@ -69,7 +69,7 @@ function massSchritt({ raum = false, breiten = [400], fest = false } = {}) {
 }
 
 test('Massschritt sagt in einem Satz, was einzutragen ist', () => {
-  assert.deepEqual(massSchritt(), ['Geben Sie Ihre Länge ein', 'Die Rolle ist 4 m breit. Sie bestimmen nur die Länge.']);
+  assert.deepEqual(massSchritt(), ['Geben Sie Ihre Länge ein', 'Die Breite steht fest. Sie bestimmen nur die Länge.']);
   assert.deepEqual(massSchritt({ breiten: [400, 500] }), ['Breite wählen, Länge eingeben', 'Die Rolle ist 4 oder 5 m breit. Die Länge bestimmen Sie.']);
   assert.deepEqual(massSchritt({ breiten: [200, 300, 400] })[1], 'Die Rolle ist 2, 3 oder 4 m breit. Die Länge bestimmen Sie.');
   assert.deepEqual(massSchritt({ raum: true }), ['Geben Sie Ihr Maß ein', 'Jedes Maß ist möglich. Wir schneiden auf den Zentimeter genau zu.']);
@@ -77,6 +77,28 @@ test('Massschritt sagt in einem Satz, was einzutragen ist', () => {
   // Die Breitenwahl ist bei nur einer Breite ausgeblendet, also nennt sie der Satz.
   assert.deepEqual(massSchritt({ fest: true }), ['Breite und Länge', 'Die Rolle ist 4 m breit.']);
   assert.deepEqual(massSchritt({ fest: true, breiten: [400, 500] }), ['Breite und Länge', null]);
+});
+
+test('Eine Rollenbreite: feste Breite neben der Laenge, darunter das fertige Stueck', () => {
+  const lauf = ({ raum = false, breiten = [400], w = 400, len = 350, bahnen = null } = {}) => {
+    const teile = { '[data-breite-fest-wert]': {}, '[data-laenge-label]': {}, '[data-stueck]': {} };
+    teile['[data-breite-fest]'] = { querySelector: (s) => teile[s] };
+    const fmt = (n) => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const ctx = vm.createContext({ root: { querySelector: (s) => teile[s] }, lengthInput: { readOnly: false }, lengthEcho: { hidden: false },
+      bahnenAktiv: () => bahnen, fmt, fmtArea: (n) => (Number.isInteger(n) ? String(n) : fmt(n)) });
+    const ab = rechner.indexOf('  // Eine einzige Rollenbreite steht');
+    vm.runInContext(rechner.slice(ab, rechner.indexOf('  // Kopf der Aufklappzeile', ab)), ctx);
+    ctx.syncBreiteFest(raum, breiten);
+    ctx.zeigeStueck(w, len);
+    return [teile['[data-breite-fest-wert]'].textContent, teile['[data-laenge-label]'].textContent, teile['[data-stueck]'].textContent.replace(/\u00a0/g, ' '), ctx.lengthEcho.hidden];
+  };
+  assert.deepEqual(lauf(), ['400', 'Ihre Länge', 'Ihr Stück: 4,00 m breit × 3,50 m lang = 14 m²', true]);
+  assert.equal(lauf({ breiten: [500], w: 500, len: 333 })[2], 'Ihr Stück: 5,00 m breit × 3,33 m lang = 16,65 m²');
+  assert.deepEqual(lauf({ len: 0 }), ['400', 'Ihre Länge', '', false]);
+  // Zwei Breiten, Raummass und Bahnen behalten die bisherige Gegenprobe.
+  assert.deepEqual(lauf({ breiten: [400, 500] }), ['', 'Länge des Stücks', '', false]);
+  assert.deepEqual(lauf({ raum: true }), ['', 'Länge des Stücks', '', false]);
+  assert.deepEqual(lauf({ bahnen: { n: 2 } }), ['400', 'Ihre Länge', '', false]);
 });
 
 test('Fehlt nur ein Mass, nennt der Knopf den naechsten Schritt; kaufbereit bleibt "In den Warenkorb"', () => {
