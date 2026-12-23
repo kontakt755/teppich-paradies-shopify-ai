@@ -62,7 +62,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { altePruefOrdnerLoeschen, pruefOrdnerAnlegen, pruefOrdnerBehalten } from './dashboard-pruefung-ordner.mjs';
 import { benutzerAnlegen, schreibeBenutzer } from '../operations/lib/benutzer.mjs';
-import { datenkopieAnlegen, datenkopieLoeschen, verwaisteDatenkopien } from './dashboard-datenkopie.mjs';
+import { datenkopieAnlegen, datenkopieLoeschen, eintragKopieren, verwaisteDatenkopien } from './dashboard-datenkopie.mjs';
 import { pruefLauf, warteMsAusUmgebung, aufraeumFehlerNurHinweis } from './dashboard-pruefung-lauf.mjs';
 import { ladePuppeteer } from './puppeteer-laden.mjs';
 
@@ -152,9 +152,7 @@ function kopieFuellen(quelle, ziel) {
   for (const n of NUR_LESEN) if (fs.existsSync(path.join(quelle, n))) fs.symlinkSync(path.join(quelle, n), path.join(ziel, n));
   for (const n of KOPIEREN) {
     if (!fs.existsSync(path.join(quelle, n))) continue;
-    fs.mkdirSync(path.dirname(path.join(ziel, n)), { recursive: true });
-    // dereference: ein Link in der Quelle bliebe sonst ein Link, und die "Kopie" schriebe in den echten Ordner.
-    fs.cpSync(path.join(quelle, n), path.join(ziel, n), { recursive: true, dereference: true });
+    eintragKopieren(quelle, ziel, n); // bricht ab, wenn die Kopie einen Link enthielte
   }
   // Ansicht "Onlineshop": aus der neuesten Rentabilitaetsrechnung nur die zwei Dateien, die sie liest
   // (der Ordner selbst enthaelt Belege als PDF und Text).

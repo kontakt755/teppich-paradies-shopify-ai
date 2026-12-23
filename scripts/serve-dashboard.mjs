@@ -401,8 +401,8 @@ export async function handleApi(req, res, pathname, benutzer = null) {
       // Einzige Ausnahme: einen Fehler melden darf jeder. Die Meldung aendert keine
       // Betriebsdaten, und gerade wer nur zuschaut, stolpert oft als Erster darueber.
       if (benutzer && benutzer.rolle === 'lesen' && simple !== 'fehler/melden') { apiFehler(req, res, pathname, 403, { error: 'Rolle "lesen" darf keine Aenderungen vornehmen' }); return; }
-    } else if (simple === 'social/zugaenge' || simple === 'werkbank/fragen' || simple === 'freigaben/liste' || simple === 'angebote/lexware' || simple.startsWith('laden/post-')) {
-      // Ganze Kundenmails (laden/post-*) und offene Angebote mit Kunde und Betrag (angebote/lexware) sind nichts fuer "lesen".
+    } else if (simple === 'social/zugaenge' || simple === 'werkbank/fragen' || simple === 'freigaben/liste' || simple === 'angebote/lexware' || simple === 'einkauf/angebot-bestelltexte' || simple.startsWith('laden/post-')) {
+      // Ganze Kundenmails (laden/post-*) und offene Angebote mit Kunde und Betrag (angebote/lexware) sind nichts fuer "lesen", ebenso Bestelltexte mit Kundennamen (einkauf/angebot-bestelltexte).
       // Der Upload-Link ist ein Geheimnis, Werkbank-Fragen und die Freigabe-Liste sind wie die Werkbank selbst nichts fuer "lesen".
       if (benutzer && benutzer.rolle === 'lesen') { apiFehler(req, res, pathname, 403, { error: 'Dafür fehlt dir die Berechtigung.' }); return; }
       if (req.method !== 'GET') { apiFehler(req, res, pathname, 405, { error: 'GET erwartet' }); return; }

@@ -80,3 +80,10 @@ test('Fehlzeilen wie auf dem Fehlblatt: Avis allein und zu kleine Rechnungssumme
   assert.deepEqual(f.map(z => [z.nummer, z.avis, z.teil, z.auszug]), [[2, true, null, 'a.pdf#3'], [3, false, 60, 'a.pdf#3'], [4, false, null, 'a.pdf#3']]);
   assert.equal(f[0].zeile, zeilen[1]);
 });
+
+test('Auszug endet früh im Monat: Hinweis statt Entwarnung für den ganzen Monat', (t) => {
+  const u = umgebung(t, { buchungen: [BUCHUNGEN[0]], belege: [beleg('a.pdf')] });
+  const text = listeText(fehlendeBelege({ monat: '2026-11', ...u }));
+  assert.match(text, /Letzte Buchung im Auszug: 06\.11\.2026/);
+  assert.match(text, /Bis 06\.11\.2026 fehlt nichts/);
+});

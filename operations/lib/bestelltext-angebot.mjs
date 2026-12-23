@@ -28,6 +28,13 @@ const ARBEIT = /\b(\w*verleg(?:en|ung|earbeiten)|\w*verkleb(?:en|ung)|\w*entsorg
 const BESTAND = /\b(lagerware|teppichbodenrest\w*|(?:tb|pvc|cv|vinyl|teppichboden|teppich)[ -]*reste?|rest(?:e|stueck\w*|rolle\w*)?|sonderposten\w*|stocklott?|eigener bestand|aus (?:dem )?lager)\b/;
 const LIEFERN = /\b(liefern|lieferung und|inkl(?:usive|\.)? material|material inklusive)\b/;
 
+/** "TB X inkl. Verlegung": die Arbeit ist nur Beiwerk, bestellt werden muss der Belag. */
+const BEIWERK = /\b(?:(?:inkl(?:usive)?|incl|einschl(?:iesslich)?|samt|zzgl)\b|(?:mit|plus|und)\s+(?:verlegung|kettelung|lieferung|montage|zuschnitt|verklebung)\b).*$/;
+const RUECKBAU = /\b(\w*entsorg\w*|\w*entfern\w*|\w*aufnehmen|\w*rueckbau\w*|abriss\w*|ausbau\w*|demontier\w*|beseitigen)\b/;
+
+/** Steht ausser Belag, Arbeit und Nebenwoertern noch ein Name da? "TB Ketteln (4,00x5,00)" ist Arbeit, "TB Testflor 4,00x5,00 Zuschnitt" nicht. */
+const nenntArtikel = name => worte(name).some(w => w.length > 2 && !NEBENWORT.has(w) && !BELAG.test(w) && !ARBEIT.test(w));
+
 /** text | optional | bestand | leistungMitMaterial | arbeit | ware */
 export function positionsArt(l) {
   if (!l || l.type === 'text') return 'text';
@@ -37,6 +44,12 @@ export function positionsArt(l) {
   if (BESTAND.test(name) || /\b(lagerware|sonderposten\w*)\b/.test(alles)) return 'bestand';
   const arbeit = l.type === 'service' || ARBEIT.test(name);
   if (!arbeit) return 'ware';
+  // Belag zuerst genannt und danach nur Beiwerk, oder ein Belag mit Farbnummer, Artikelnummer oder Mass: nie still als
+  // Arbeit weglegen. Passt er zu keinem Artikel, steht er unter "Unklar".
+  const ohneBeiwerk = name.replace(BEIWERK, '');
+  if (BELAG.test(ohneBeiwerk) && !RUECKBAU.test(name) && !/unterlage|profil|leiste|schiene|sockel/.test(name)
+    && (!ARBEIT.test(ohneBeiwerk) || (l.type !== 'service' && (/#\s*\d/.test(name) || massPaare(l.name).length > 0) && (MASSTEPPICH.test(l.name) || nenntArtikel(name))))
+    && (l.type !== 'service' || ohneBeiwerk !== name)) return 'ware';
   // "Teppichboden X liefern und verlegen": der Belag selbst muss bestellt werden.
   if (LIEFERN.test(name) && BELAG.test(name) && !/unterlage|profil|leiste|schiene/.test(name)) return 'ware';
   return LIEFERN.test(alles) ? 'leistungMitMaterial' : 'arbeit';
@@ -63,8 +76,10 @@ const NEBENWORT = new Set(('teppichboden teppich teppichbodenbelag massteppich m
 /** Zusaetze, die eine andere Ware bezeichnen: stehen sie nur auf einer Seite, ist es nicht derselbe Artikel. */
 const ZUSATZ = new Set('plus ultra melange deluxe star premium comfort super extra class vlies max pro xl sd royal urban light'.split(' '));
 
+const FARBWORT = /^(?:hell|dunkel)?(?:rot|blau|gruen|grau|beige|braun|schwarz|weiss|gelb|orange|creme|anthrazit|silber|taupe|sand|terra|petrol|tuerkis|lila|rosa|pink)$/;
+
 const worte = s => norm(s).split(/[^a-z0-9]+/).filter(w => /^[a-z]{2,}$/.test(w));
-/** Nummern und Codes ("223", "4F93", "3743", "097"); fuehrende Nullen egal. */
+/** Nummern und Codes ("111", "1A11", "012"); fuehrende Nullen egal. */
 const nummern = s => norm(s).split(/[^a-z0-9]+/).filter(w => /\d/.test(w)).map(ohneNull);
 const MASS = /(\d+(?:[.,]\d+)?)\s*(cm|m)?\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*(cm|m)?(?![\da-z])/gi;
 /** Masse und Breitenangaben aus dem Text nehmen: "4,00 m x 5,00 m", "400 cm", "4m", "5,00 m Breite" sind keine Farbnummern. */
@@ -112,7 +127,7 @@ export function artikelIndex(lexikon) {
         art: warenart(p.produktgruppe) || warenart(p.titel) || 'sonst', produktgruppe: p.produktgruppe || null, titel: p.titel || null, farbe: v.farbe || null, handle: p.handle || null,
         worte: new Set(worte(eigen)), nummern: new Set([...nummern(ohneMasse(eigen)), ...nummern(e.farbnummer), ...nummern(e.artikelnummer)]),
         zusatz: worte(e.produktname).filter(w => ZUSATZ.has(w)),
-        // Qualitaetsnummern des Lieferanten ("2408" in "2408 TR 15"): muessen im Angebot stehen, sonst koennte es eine andere Qualitaet sein.
+        // Qualitaetsnummern des Lieferanten ("150" in "150-014"): muessen im Angebot stehen, sonst koennte es eine andere Qualitaet sein.
         pflicht: [...new Set(nummern(ohneMasse(ohneKollektion)))],
         shopWort: worte(p.titel)[0] || null,
       });
@@ -121,7 +136,7 @@ export function artikelIndex(lexikon) {
   return [...je.values()];
 }
 
-/** Namen je Lieferant (Stammdaten: Anzeigename, Bestell-Domain). "Rustica <Marke>" ist kein unbekannter Artikelname. */
+/** Namen je Lieferant (Stammdaten: Anzeigename, Bestell-Domain). "Testflor <Marke>" ist kein unbekannter Artikelname. */
 export function lieferantenNamen(stammdaten) {
   const je = new Map();
   for (const [id, x] of Object.entries(stammdaten?.lieferanten || {})) {
@@ -152,8 +167,17 @@ const kurzKandidat = k => `${k.bezeichnung || k.artikelnummer}${k.rolleCm ? ` ($
 export function artikelFinden(l, index, { namen = new Map() } = {}) {
   const a = angaben(l);
   const ueberNummer = index.filter(k => k.artikelnummer.length >= 6 && a.codes.includes(k.artikelnummer.toUpperCase()));
-  if (ueberNummer.length) return ueberNummer.length === 1 ? { treffer: ueberNummer } : { grund: 'Artikelnummer passt zu mehreren Farben', kandidaten: ueberNummer.slice(0, 5).map(kurzKandidat) };
-  // Ein Lieferantenname (auch gekuerzt: "Cr.") muss zum Lieferanten des Artikels gehoeren - nennt das Angebot einen anderen, passt der Artikel nicht.
+  if (ueberNummer.length === 1) {
+    // Die Nummer allein reicht nur, wenn nichts anderes im Angebot ihr widerspricht (Warenart, Farbnummer, Farbname).
+    const k = ueberNummer[0];
+    const art = warenart(l.name);
+    const farben = a.worte.filter(w => FARBWORT.test(w));
+    const farbeAnders = a.nummern.some(n => !k.nummern.has(n)) || (farben.length > 0 && worte(k.farbe).some(w => FARBWORT.test(w)) && !farben.some(w => k.worte.has(w)));
+    if ((art && k.art !== art) || farbeAnders) return { grund: `Artikelnummer ${k.artikelnummer} und ${art && k.art !== art ? 'Warenart' : 'Farbangabe'} im Angebot widersprechen sich`, kandidaten: [kurzKandidat(k)] };
+    return { treffer: ueberNummer };
+  }
+  if (ueberNummer.length) return { grund: 'Artikelnummer passt zu mehreren Farben', kandidaten: ueberNummer.slice(0, 5).map(kurzKandidat) };
+  // Ein Lieferantenname (auch auf bis zu drei Buchstaben gekuerzt) muss zum Lieferanten des Artikels gehoeren - nennt das Angebot einen anderen, passt der Artikel nicht.
   const alleNamen = new Set([...namen.values()].flatMap(n => [...n]));
   const vomLieferanten = (w, k) => [...(namen.get(k.lieferant) || []), ...worte(k.hersteller)].some(n => n === w || (w.length <= 3 && n.startsWith(w)));
   const eigen = a.worte.filter(w => !alleNamen.has(w));
@@ -233,18 +257,31 @@ function rollenMenge(l, treffer) {
   }
   const summe = [...jeRolle].reduce((n, [breite, laengen]) => n + laengen.reduce((x, y) => x + y, 0) / 100 * (einheit === 'm2' ? breite / 100 : 1), 0);
   if (!nah(menge, summe)) return { grund: `Menge im Angebot (${formatDe(menge)} ${l.unitName}) und Maße (${formatDe(summe)} ${l.unitName}) passen nicht zusammen` };
-  return { teile: [...jeRolle].map(([breite, laengen]) => {
+  const drehbar = masse.some(([b, h]) => b !== h && rollen.has(b) && rollen.has(h));
+  return { ...(drehbar ? { hinweis: 'Beide Maße sind Rollenbreiten: Gerechnet ist mit dem zuerst genannten, Laufrichtung prüfen.' } : {}), teile: [...jeRolle].map(([breite, laengen]) => {
     const lfm = Math.round(laengen.reduce((x, y) => x + y, 0)) / 100;
     return { artikel: rollen.get(breite), rollenware: true, menge: lfm, einheit: 'lfm', text: `${stueckText(laengen.map(n => [breite, n]))} (${formatDe(lfm)} lfm, ${formatDe(lfm * breite / 100)} m²)` };
   }) };
 }
 
+const MASSTEPPICH = /ma(?:ß|ss)teppich|kettelteppich/i;
+const SONDERFORM = /\b(?:\w*rund|oval\w*|durchmesser|radius|\w*foermig\w*|(?:[a-z]|frei|sonder|nieren|herz|stern|blatt)[ -]?form|\w*aussparung\w*|\w*ausschnitt\w*|ausgeschnitten|abgerundet\w*|gerundet\w*|schraeg\w*|abgeschraegt|trapez\w*|dreieck\w*|(?:drei|vier|fuenf|sechs|acht|viel|mehr)eck\w*|schablone\w*|skizze|organisch)\b/;
+const OHNE_KETTELN = /\b(?:ungekettelt\w*|un-gekettelt|(?:ohne|nicht|keine?)\s+(?:\w+\s+)?(?:ge)?kettel\w*)\b/;
+const ANDERE_EINFASSUNG = /\b(?:\w*band\w*einfass\w*|einfassband\w*|stoffband\w*|lederband\w*|bordue?re?n?|fransen|gesaeumt)\b/;
+/** Ketteln verlangt? Kettelleisten und Sockel zaehlen nicht, "ohne Kettelung" auch nicht. */
+const willKetteln = (s) => {
+  const t = norm(s).replace(new RegExp(OHNE_KETTELN.source, 'g'), ' ');
+  return /\b\w*kettel(?:n|t|ung|te[nrs]?|service|arbeiten|kante)?\b/.test(t) && !/leiste|sockel/.test(t);
+};
+
 function kettelMenge(l, treffer) {
   const menge = Number(l.quantity);
   if (einheitVon(l) !== 'stueck' || !ganz(menge) || menge < 1) return { grund: 'Maßteppich: Stückzahl nicht eindeutig' };
+  const text = `${l.name} ${l.description ?? ''}`;
+  if (SONDERFORM.test(norm(text).replace(/ø/g, ' durchmesser '))) return { grund: 'Maßteppich mit Sonderform: von Hand bestellen' };
+  if (/(?:bestellma(?:ß|ss)|zuschnitt(?:sma(?:ß|ss)|ma(?:ß|ss))?)\s*:?\s*\d/i.test(text)) return { grund: 'Maßteppich: Maß ist als Bestellmaß bezeichnet, Fertigmaß fehlt' };
   const paare = [...new Set(massPaare(`${l.name}\n${l.description ?? ''}`).map(p => p.join('x')))];
   if (paare.length !== 1) return { grund: paare.length ? 'Maßteppich: mehrere Maße in einer Position' : 'Maßteppich: Fertigmaß fehlt' };
-  if (/\brund\b|\boval\b|Ø|schablone|freiform/i.test(`${l.name} ${l.description ?? ''}`)) return { grund: 'Maßteppich mit Sonderform: von Hand bestellen' };
   // Der Shop bestellt Kettelteppiche immer unter genau einer Artikelnummer; die gilt auch hier.
   const alsKettel = treffer.filter(t => t.kettel);
   const k = alsKettel.length === 1 ? alsKettel[0] : treffer.length === 1 ? treffer[0] : null;
@@ -256,8 +293,10 @@ function kettelMenge(l, treffer) {
 function mengeFuer(l, treffer) {
   if (!(Number(l.quantity) > 0)) return { grund: 'Menge fehlt im Angebot' };
   const text = `${l.name} ${l.description ?? ''}`;
-  const kettel = /ma(?:ß|ss)teppich|kettelteppich/i.test(text) && /kettel/i.test(text);
-  if (kettel) return kettelMenge(l, treffer);
+  if (MASSTEPPICH.test(text)) {
+    if (OHNE_KETTELN.test(norm(text)) || ANDERE_EINFASSUNG.test(norm(text)) || !/kettel/i.test(text)) return { grund: 'Maßteppich: keine reine Kettelung genannt – Einfassung und Bestellweg klären' };
+    return kettelMenge(l, treffer);
+  }
   if (treffer.some(t => t.rolleCm && ['lfm', 'm2'].includes(t.bestelleinheit))) return rollenMenge(l, treffer);
   if (treffer.length !== 1) return { grund: 'Mehrere Ausführungen passen' };
   const k = treffer[0];
@@ -310,6 +349,13 @@ export function bestelltexte({ angebot, index, stammdaten = null, belege = [], a
   const jeZiel = new Map();
   const hinweise = [VORHER_PRUEFEN];
   if (!kunde) hinweise.push('Kundenname fehlt am Angebot: Kommission nur mit Angebotsnummer.');
+  // Ketteln ausserhalb eines Massteppichs (eigene Position oder im Text der Meterware): Das Kettelmass gehoert in die
+  // Referenz und die Ware zum Kettler, steht hier aber keiner Position sicher zu - Teppichware dann von Hand.
+  const kettelnExtra = (angebot.lineItems || []).some((l) => {
+    const art = positionsArt(l);
+    const text = `${l.name} ${l.description ?? ''}`;
+    return art !== 'text' && art !== 'optional' && willKetteln(text) && !(art === 'ware' && MASSTEPPICH.test(text));
+  });
   let nr = 0;
   for (const l of angebot.lineItems || []) {
     const art = positionsArt(l);
@@ -321,7 +367,9 @@ export function bestelltexte({ angebot, index, stammdaten = null, belege = [], a
     const fund = artikelFinden(l, index, { namen });
     if (!fund.treffer) { liste.unklar.push({ ...kurz, grund: fund.grund, ...(fund.kandidaten ? { kandidaten: fund.kandidaten } : {}), vorlage: vorlage(l, kommission) }); continue; }
     const m = mengeFuer(l, fund.treffer);
+    if (!m.grund && kettelnExtra && m.teile.some(t => !t.kettel && t.artikel.art === 'textil')) m.grund = 'Im Angebot steht Ketteln: Kettelmaß für die Referenz und Weg über den Kettler klären';
     if (m.grund) { liste.unklar.push({ ...kurz, grund: m.grund, kandidaten: fund.treffer.slice(0, 5).map(kurzKandidat), vorlage: vorlage(l, kommission) }); continue; }
+    if (m.hinweis) hinweise.push(`${kurz.name}: ${m.hinweis}`);
     m.teile.forEach((t, i) => {
       const k = t.artikel;
       const ziel = t.kettel ? 'kettler' : 'laden';
@@ -362,6 +410,8 @@ export function bestelltexte({ angebot, index, stammdaten = null, belege = [], a
   // Belege mit dieser Angebotsnummer: starkes Zeichen, dass schon bestellt wurde.
   const vorhanden = belege.filter(b => belegAgNummern(b).includes(nummer)).map(b => ({ art: b.art || 'beleg', datum: String(b.datum || b.eingang || '').slice(0, 10), lieferant: b.lieferant || null }));
   if (vorhanden.length) hinweise.unshift(`Achtung: Zu ${nummer} liegt schon Lieferantenpost vor (${vorhanden.length}) – wahrscheinlich ist bestellt.`);
+  // Ganz oben: ein unvollstaendiger Text darf nicht wie ein vollstaendiger aussehen.
+  if (bestellungen.length && liste.unklar.length) hinweise.unshift(`Achtung: ${liste.unklar.length === 1 ? '1 Position fehlt' : `${liste.unklar.length} Positionen fehlen`} in diesem Text – siehe „Unklar“.`);
   if (bestellungen.some(b => b.ziel === 'laden')) hinweise.push('Lieferung in den Laden angenommen. Bezugsweg (Hersteller oder Großhandel) und Lieferziel vor dem Bestellen abwägen.');
   if (liste.leistungMitMaterial.length) hinweise.push('Einige Leistungen enthalten Material (Profile, Unterlagen, Kleber): Bestand im Lager prüfen.');
   return {
@@ -376,9 +426,10 @@ export function alsText(r) {
   const pos = p => `  - ${p.name}${p.menge ? ` (${formatDe(p.menge)} ${p.einheit ?? ''})`.replace(/ \)$/, ')') : ''}${p.grund ? `: ${p.grund}` : ''}${p.kandidaten?.length ? ` [möglich: ${p.kandidaten.join(' | ')}]` : ''}`;
   const block = (titel, l) => (l.length ? ['', `${titel}:`, ...l.map(pos)] : []);
   const zumKopieren = r.unklar.filter(u => u.vorlage);
-  return [`Angebot ${r.nummer} – ${r.kunde || 'ohne Kundennamen'}`, ...r.hinweise.map(h => `! ${h}`),
+  return [`Angebot ${r.nummer} – ${r.kunde || 'ohne Kundennamen'}${r.ergebnis === 'teilweise' ? ' – TEILWEISE' : ''}`, ...r.hinweise.map(h => `! ${h}`),
+    ...block('Unklar – von Hand klären', r.unklar),
     ...r.bestellungen.flatMap(b => ['', `=== ${b.name}${b.kontakt ? ` · ${b.kontakt}` : ''} · ${b.ziel === 'kettler' ? 'für unseren Kettler' : 'in den Laden'} ===`, ...b.hinweise.map(h => `! ${h}`), `Betreff: ${b.betreff}`, '', b.text, '=== Ende ===']),
-    ...block('Unklar – von Hand klären', r.unklar), ...(zumKopieren.length ? ['', 'Zum Weiterschreiben (Lieferant und Artikelnummer selbst ergänzen):', ...zumKopieren.map(u => u.vorlage)] : []),
+    ...(zumKopieren.length ? ['', 'Zum Weiterschreiben (Lieferant und Artikelnummer selbst ergänzen):', ...zumKopieren.map(u => u.vorlage)] : []),
     ...block('Aus eigenem Bestand – nicht bestellen, Bestand prüfen', r.bestand),
     ...block('Leistung mit Material – Lager prüfen', r.leistungMitMaterial), ...block('Arbeit – nichts zu bestellen', r.arbeit)].join('\n');
 }

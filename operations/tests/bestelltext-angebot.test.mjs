@@ -176,3 +176,66 @@ test('Schutz: ein Link in den Betriebsordner wird vor dem Schreiben erkannt', (t
   assert.throws(() => nurTemp(path.join(ziel, 'lieferanten', 'stammdaten.json'), betrieb), /echten Betriebsordner/);
   assert.equal(nurTemp(path.join(ziel, 'neu', 'x.json'), betrieb), path.join(ziel, 'neu', 'x.json'));
 });
+
+// ---- Befunde der unabhaengigen Pruefung vom 24.12.2026
+
+test('Teilweise: erster Hinweis nennt die Zahl der fehlenden Positionen, Unklares steht vor dem Text', () => {
+  const r = rechne([P('Teppichboden Unbekannta #12', 20, 'm²', '4,00x5,00'), P('TB Testflor #12', 20, 'm²', '4,00x5,00')], { belege: [{ art: 'ab', betreff: 'AG900' }] });
+  assert.equal(r.hinweise[0], 'Achtung: 1 Position fehlt in diesem Text – siehe „Unklar“.');
+  const t = alsText(r);
+  assert.match(t.split('\n')[0], /TEILWEISE/);
+  assert.ok(t.indexOf('Unklar – von Hand klären') < t.indexOf('Betreff:'));
+  const zwei = rechne([P('Teppichboden Unbekannta #12', 20, 'm²'), P('Teppichboden Fremdling #3', 20, 'm²'), P('TB Testflor #12', 20, 'm²', '4,00x5,00')]);
+  assert.match(zwei.hinweise[0], /^Achtung: 2 Positionen fehlen in diesem Text/);
+});
+
+test('Belag mit Arbeit als Beiwerk gilt nie still als reine Arbeit', () => {
+  for (const [name, typ] of [['TB Testflor #12 inkl. Verlegung'], ['TB Testflor #12 inkl. Verlegung', 'service'], ['TB Testflor #12 Zuschnitt 4,00x5,00'], ['TB Testflor #12 Lieferung'], ['TB Testflor #12 mit Verlegung'], ['Teppichboden Testflor inklusive Kettelung']]) {
+    const r = rechne([P(name, 20, 'm²', '4,00x5,00', typ ? { type: typ } : {})]);
+    assert.equal(r.arbeit.length, 0, name);
+    assert.notEqual(r.ergebnis, 'nichtsZuBestellen', name);
+  }
+  assert.equal(rechne([P('Zorana 012 – Maßteppich 200 × 300 cm inkl. Kettelung', 1, 'Stück')]).ergebnis, 'vollstaendig');
+  for (const name of ['Teppichboden verlegen', 'Teppichboden verlegen inkl. Kleber', 'Teppichboden vollflächig fixieren', 'Teppichboden lose mit Klettband verlegen', 'Kokosläufer mit Flammschutz ausrüsten', 'TB Ketteln (4,00x5,00)', 'Teppichboden #12 entfernen und entsorgen', 'Altbelag Teppichboden 4,00x5,00 entfernen']) assert.equal(positionsArt(P(name, 20, 'm²')), 'arbeit', name);
+});
+
+test('Artikelnummer gegen Farbe oder Warenart: Widerspruch ist unklar', () => {
+  const grund = (name, d) => { const r = rechne([P(name, 20, 'm²', `Art.-Nr.: XTEP4_012\n4,00x5,00${d || ''}`)]); assert.equal(r.bestellungen.length, 0, name); return r.unklar[0].grund; };
+  assert.match(grund('TB Testflor Rot #15'), /Farbangabe.*widersprechen/);
+  assert.match(grund('TB Testflor Rot'), /Farbangabe.*widersprechen/);
+  assert.match(grund('TB Testflor', '\nFarbe: 015'), /Farbangabe.*widersprechen/);
+  assert.match(grund('PVC Irgendwas'), /Warenart.*widersprechen/);
+  assert.equal(rechne([P('TB Testflor Grau #12', 20, 'm²', 'Art.-Nr.: XTEP4_012\n4,00x5,00')]).ergebnis, 'vollstaendig');
+});
+
+test('Maßteppich: Sonderform, fehlende Kettelung und bezeichnetes Bestellmaß gehen nie als Rechteck zum Kettler', () => {
+  const grund = (d, name = 'Zorana 012 – Maßteppich 200 × 300 cm') => { const r = rechne([P(name, 1, 'Stück', d)]); assert.equal(r.bestellungen.length, 0, d); return r.unklar[0].grund; };
+  for (const d of ['halbrund, gekettelt', 'L-Form mit Aussparung, gekettelt', 'gekettelt, Ecken abgerundet', 'Sechseck, gekettelt', 'Freiform gekettelt']) assert.match(grund(d), /Sonderform/, d);
+  for (const d of ['ohne Kettelung', 'ungekettelt, mit Bandeinfassung', 'nicht gekettelt', 'gekettelt mit Fransen', '']) assert.match(grund(d), /keine reine Kettelung/, d);
+  assert.match(grund('gekettelt, Bestellmaß 203 x 303', 'Zorana 012 – Maßteppich'), /Fertigmaß fehlt/);
+  assert.equal(rechne([P('Zorana 012 – Maßteppich 200 × 300 cm', 1, 'Stück', 'Rechteck, rundum gekettelt')]).ergebnis, 'vollstaendig');
+});
+
+test('Ketteln als eigene Position oder im Text der Meterware: Teppichware ist unklar statt ohne Kettelmaß im Text', () => {
+  const ware = P('TB Testflor #12', 12, 'm²', '4,00x3,00');
+  for (const pos of [[ware, P('Teppich umlaufend ketteln', 14, 'lfm', '', { type: 'service' })], [ware, P('Kettelung', 14, 'lfm')], [P('TB Testflor #12', 12, 'm²', '4,00x3,00\numlaufend gekettelt')]]) {
+    const r = rechne(pos);
+    assert.equal(r.bestellungen.length, 0);
+    assert.match(r.unklar[0].grund, /Kettelmaß/);
+  }
+  assert.equal(rechne([ware, P('Kettelleisten montieren', 14, 'lfm', '', { type: 'service' })]).ergebnis, 'vollstaendig');
+  assert.equal(rechne([P('PVC Holzwelle Plus 150-014', 20, 'm²', '4,00x5,00'), P('Teppich ketteln', 14, 'lfm')]).ergebnis, 'vollstaendig');
+});
+
+test('Eine zusätzliche fremde Nummer macht den Artikel unklar; zwei mögliche Rollenbreiten geben einen Hinweis', () => {
+  assert.equal(rechne([P('TB Testflor #12 77', 20, 'm²', '4,00x5,00')]).ergebnis, 'unklar');
+  assert.match(rechne([P('TB Testflor #12', 20, 'm²', '4,00x5,00')]).hinweise.join(' '), /Laufrichtung prüfen/);
+  assert.doesNotMatch(rechne([P('TB Testflor #12', 24, 'm²', '4,00x6,00')]).hinweise.join(' '), /Laufrichtung/);
+});
+
+test('Schutz: Link auf eine noch fehlende Datei im Betriebsordner wird erkannt', (t) => {
+  const betrieb = tempOrdner(t, 'betrieb');
+  const ziel = tempOrdner(t, 'kopie');
+  fs.symlinkSync(path.join(betrieb, 'fehlt.json'), path.join(ziel, 'x.json'));
+  assert.throws(() => nurTemp(path.join(ziel, 'x.json'), betrieb), /echten Betriebsordner/);
+});

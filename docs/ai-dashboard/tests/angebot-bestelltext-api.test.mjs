@@ -1,11 +1,12 @@
-import './_testumgebung.mjs';
+import { PRIVAT_DIR } from './_testumgebung.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { tempOrdner } from '../../../operations/tests/_tempordner.mjs';
 import path from 'node:path';
 import { createApi } from '../../../scripts/dashboard-api.mjs';
-import { angebotKarte } from '../ansichten/einkauf/angebot-bestelltext.mjs';
+import { state } from '../kern/zustand.mjs';
+import { angebotKarte, viewAngebotBestelltexte } from '../ansichten/einkauf/angebot-bestelltext.mjs';
 
 // Erfundene Daten.
 function umgebung(t) {
@@ -35,7 +36,39 @@ test('Schalter an: Text zum Kopieren, Angebote ohne Ware fehlen, nichts wird ges
   assert.match(r.angebote[0].bestellungen[0].text, /XTEP4_012/);
   assert.deepEqual(fs.readdirSync(u.dir, { recursive: true }).sort(), vorher);
   const html = angebotKarte(r.angebote[0]);
+  assert.ok(html.indexOf('Unklar – von Hand klären') < html.indexOf('data-kopieren'), 'Unklares steht vor dem Kopierknopf');
+  assert.match(html, /<li>Achtung: 1 Position fehlt in diesem Text/);
   assert.match(html, /data-kopieren="abt-0-0"/);
   assert.match(html, /Erst prüfen, ob schon bestellt/);
   assert.doesNotMatch(html, /mailto:|<b>Beispiel|Bestellt</);
+});
+
+test('Rolle "lesen": Server antwortet 403 ohne Kundennamen, Oberflaeche ruft nicht ab', async (t) => {
+  const u = umgebung(t);
+  for (const von of ['lexikon/produkte.json', 'lexware-angebote/angenommen.json']) {
+    fs.mkdirSync(path.dirname(path.join(PRIVAT_DIR, von)), { recursive: true });
+    fs.copyFileSync(path.join(u.dir, von), path.join(PRIVAT_DIR, von));
+  }
+  fs.writeFileSync(path.join(PRIVAT_DIR, 'lexware-angebote', 'einstellungen.json'), JSON.stringify({ bestelltexte: true }));
+  const { handleApi } = await import('../../../scripts/serve-dashboard.mjs');
+  const pfad = '/api/einkauf/angebot-bestelltexte';
+  const ruf = async (rolle) => {
+    const res = { code: null, body: '', writeHead(c) { this.code = c; return this; }, end(b) { this.body = String(b || ''); }, setHeader() {}, getHeader() { return null; } };
+    await handleApi({ method: 'GET', url: pfad, headers: { host: 'localhost:8001' } }, res, pfad, { name: 'T', kuerzel: 't', rolle });
+    return res;
+  };
+  const lesen = await ruf('lesen');
+  assert.equal(lesen.code, 403);
+  assert.doesNotMatch(lesen.body, /Beispiel|AG900/);
+  const mitarbeiter = await ruf('mitarbeiter');
+  assert.equal(mitarbeiter.code, 200);
+  assert.match(mitarbeiter.body, /AG900/);
+  const vorher = state.session;
+  const echtesFetch = globalThis.fetch;
+  t.after(() => { state.session = vorher; globalThis.fetch = echtesFetch; });
+  let abrufe = 0;
+  globalThis.fetch = async () => { abrufe += 1; throw new Error('kein Netz im Test'); };
+  state.session = { benutzer: { rolle: 'lesen' } };
+  assert.match(viewAngebotBestelltexte(), /fehlt dir die Berechtigung/);
+  assert.equal(abrufe, 0);
 });

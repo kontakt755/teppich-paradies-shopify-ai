@@ -4472,8 +4472,11 @@ Kein Mailentwurf, kein Versand, kein Status, kein Schreibzugriff.
 - **Artikel:** nur über das Lexikon und nur eindeutig: Artikelnummer, oder Name plus Farb-/Qualitätsnummer, wobei
   jedes Wort und jede Nummer passen muss. Sonst „Unklar“ mit Grund und eine Zeile zum Weiterschreiben ohne
   Lieferant. Rollenware braucht volle Rollenbreiten, deren Fläche zur Angebotsmenge passt.
+- **Unklar statt Text** auch bei: Artikelnummer und Farbe oder Warenart widersprechen sich, Maßteppich mit Sonderform
+  oder ohne reine Kettelung, Maß als Bestellmaß bezeichnet, Teppichware in einem Angebot mit Ketteln als eigener
+  Position (das Kettelmaß gehört in die Referenz). Fehlt etwas im Text, steht das als erster Hinweis.
 - **Schon bestellt?** Der Hinweis steht immer oben; liegt Lieferantenpost mit der AG-Nummer vor, steht er als Achtung davor.
 - **Daten:** `$TP_PRIVAT_DIR/lexware-angebote/angenommen.json`, gefüllt mit `npm run -s angebot:bestelltext -- --ablegen`
   (Antworten von get_lexware_quotation auf stdin). Ohne Preise, Anschrift und Kontaktdaten, 60 Tage. Kein Dienst ruft das ab.
 - **Schalter:** `"bestelltexte": true` in `$TP_PRIVAT_DIR/lexware-angebote/einstellungen.json`. Ohne ihn liefert
-  `GET /api/einkauf/angebot-bestelltexte` nur `{ "aktiv": false, "angebote": [] }`, und der Reiter fehlt.
+  `GET /api/einkauf/angebot-bestelltexte` nur `{ "aktiv": false, "angebote": [] }`, und der Reiter fehlt. Rolle „lesen“ bekommt immer 403.

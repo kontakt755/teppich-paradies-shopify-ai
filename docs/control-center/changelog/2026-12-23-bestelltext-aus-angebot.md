@@ -8,8 +8,11 @@
   - `npm run -s angebot:bestelltext`: dasselbe im Terminal.
   - `npm run -s belege:fehlen -- --monat JJJJ-MM`: Abbuchungen ohne Beleg, nur lesend. Die Rechnung der Belegmappe
     wurde dafür herausgelöst, ihr Ergebnis bleibt gleich.
-  - `dashboard:pruefen` löst Links in der Datenquelle beim Kopieren auf; vorher konnte die Prüfkopie über einen Link in
-    den echten Ordner schreiben. Neue Tests legen Daten nur über `operations/tests/_tempordner.mjs` ab.
+  - Fehlt etwas im Text, steht das als erster Hinweis da („Achtung: N Positionen fehlen in diesem Text“), und die
+    unklaren Positionen stehen vor dem Kopierknopf. Rolle „lesen“ bekommt weder Reiter noch Daten (403).
+  - `dashboard:pruefen`: Ist ein beschreibbarer Eintrag der Datenquelle selbst ein Link, wird er echt kopiert; liegt ein
+    Link weiter innen, bricht der Lauf ab. Vorher konnte die Prüfkopie über einen Link in den echten Ordner schreiben.
+    Nur gelesene Exporte (Lexikon, EK-Liste ...) bleiben verlinkt. Die neuen Tests nutzen `operations/tests/_tempordner.mjs`.
 - **Getestet:** `operations/tests/bestelltext-angebot.test.mjs`, `operations/tests/belege-fehlen.test.mjs`,
   `docs/ai-dashboard/tests/angebot-bestelltext-api.test.mjs`, alle mit erfundenen Daten; `npm run -s pruefen`;
   Sichtprüfung bei 390 und 1440 px mit erfundenen Daten.

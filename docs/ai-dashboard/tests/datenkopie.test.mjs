@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  datenkopieAnlegen, istDatenkopie, datenkopieLoeschen, beimEndeLoeschen, verwaisteDatenkopien,
+  datenkopieAnlegen, istDatenkopie, datenkopieLoeschen, beimEndeLoeschen, verwaisteDatenkopien, eintragKopieren,
 } from '../../../scripts/dashboard-datenkopie.mjs';
 
 const SERVER = fileURLToPath(new URL('../../../scripts/serve-dashboard.mjs', import.meta.url));
@@ -144,4 +144,29 @@ test('Pruef-Instanz: kill <pid> beendet den Server und loescht seine Datenkopie'
     server.kill('SIGKILL');
     fs.rmSync(kopie, { recursive: true, force: true });
   }
+});
+
+test('Pruefkopie: Link als Eintrag wird aufgeloest, Links weiter innen brechen ab', (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-linkschutz-'));
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  const lege = (rel, text = 'echt') => { fs.mkdirSync(path.dirname(path.join(d, rel)), { recursive: true }); fs.writeFileSync(path.join(d, rel), text); };
+  lege('echt/stammdaten.json');
+  fs.mkdirSync(path.join(d, 'quelle'));
+  fs.symlinkSync(path.join(d, 'echt'), path.join(d, 'quelle', 'oben'));
+  lege('quelle/dateilink/a.json');
+  fs.symlinkSync(path.join(d, 'echt', 'stammdaten.json'), path.join(d, 'quelle', 'dateilink', 'stammdaten.json'));
+  lege('quelle/ordnerlink/tief/a.json');
+  fs.symlinkSync(path.join(d, 'echt'), path.join(d, 'quelle', 'ordnerlink', 'tief', 'lieferanten'));
+  const ziel = path.join(d, 'ziel');
+  eintragKopieren(path.join(d, 'quelle'), ziel, 'oben');
+  fs.writeFileSync(path.join(ziel, 'oben', 'stammdaten.json'), 'geaendert');
+  assert.equal(fs.readFileSync(path.join(d, 'echt', 'stammdaten.json'), 'utf8'), 'echt');
+  assert.throws(() => eintragKopieren(path.join(d, 'quelle'), ziel, 'dateilink'), /dateilink enthaelt einen Link \(stammdaten\.json\)/);
+  assert.throws(() => eintragKopieren(path.join(d, 'quelle'), ziel, 'ordnerlink'), /ordnerlink enthaelt einen Link/);
+});
+
+test('dashboard:pruefen kopiert beschreibbare Eintraege nur ueber eintragKopieren', () => {
+  const quelltext = fs.readFileSync(fileURLToPath(new URL('../../../scripts/dashboard-pruefen.mjs', import.meta.url)), 'utf8');
+  assert.match(quelltext, /for \(const n of KOPIEREN\) \{[^}]*eintragKopieren\(quelle, ziel, n\)/);
+  assert.doesNotMatch(quelltext, /cpSync/);
 });

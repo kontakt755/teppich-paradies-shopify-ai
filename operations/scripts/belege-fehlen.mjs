@@ -39,6 +39,8 @@ export function fehlendeBelege({ monat, privat, jetzt = new Date(), auszugLeser 
     hinweise.push('Kontoauszug-PDF fehlt: gerechnet nur mit dem Bankexport (vorläufig, Nummern ändern sich noch).');
     if (bankBis && bankBis < monatsEnde) hinweise.push(`Bankdaten reichen nur bis ${tag(bankBis)} – spätere Abbuchungen sind nicht geprüft.`);
     if (d.luecke) hinweise.push(`Lücke im Bankexport: ${d.luecke}.`);
+  } else if (bankBis && (Date.parse(monatsEnde) - Date.parse(bankBis)) / TAG_MS > 3) {
+    hinweise.push(`Letzte Buchung im Auszug: ${tag(bankBis)} – ist der Auszug vollständig? Spätere Abbuchungen sind nicht geprüft.`);
   }
   return {
     monat, stand: heute, pruefbar, bankBis, hinweise, fehlt,
@@ -60,7 +62,7 @@ export function listeText(e) {
     `${z.abbuchungen} Abbuchungen im Monat, ${z.fehlt} ohne vollständigen Beleg (${eur(z.summeFehlt)} €), ${z.ohnePflicht} brauchen keine Rechnung (Lohn, Steuer, Bank, Verträge).`,
     ...block('Nachfordern', e.fehlt.filter(f => !f.frisch)),
     ...block(`Jünger als ${FRISCH_TAGE} Tage, kommt oft noch von selbst`, e.fehlt.filter(f => f.frisch)),
-    ...(e.fehlt.length ? [] : ['', 'Es fehlt nichts.'])].join('\n');
+    ...(e.fehlt.length ? [] : ['', `Bis ${tag(e.bankBis)} fehlt nichts.`])].join('\n');
 }
 
 export function main(argv = process.argv.slice(2), { privat = process.env.TP_PRIVAT_DIR || undefined, jetzt = new Date(), auszugLeser, log = console.log } = {}) {
