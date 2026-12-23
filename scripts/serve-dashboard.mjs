@@ -913,12 +913,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       setTimeout(bestellPostfachLauf, 30_000).unref();
       // Service-Anfragen (Paket Nachfassen 23.12.2026): "Angebot"/"Gewonnen" aus der Lexware-Ablage, "Kontaktiert" aus
       // kontakt@ und verkauf@ (nur Kopfzeilen) - alle 30 Minuten, auch wenn niemand die Laden-Ansicht offen hat.
-      const serviceStatusLauf = einreihen(() => api.serviceStatusAbgleich().catch(e => logFehler('service-status', String(e?.message || e).split('\n')[0])));
+      // Nur mit Schalter (lexware-angebote/einstellungen.json "serviceAbgleich", Standard aus).
+      const serviceStatusLauf = einreihen(() => api.serviceStatusAbgleichImDienst().catch(e => logFehler('service-status', String(e?.message || e).split('\n')[0])));
       setInterval(serviceStatusLauf, 30 * 60_000).unref();
       setTimeout(serviceStatusLauf, 55_000).unref();
       // Angebote nachfassen (ANGEBOTE-BAU 23.12.2026): "Kunde wartet auf uns" aus verkauf@ und kontakt@ (nur Kopfzeilen,
       // gespeichert nur Zeitpunkte) und "Termin im Kalender" - stuendlich, die Liste lebt im Tagesrhythmus.
-      const lexwareAbgleichLauf = einreihen(() => api.lexwareAngeboteAbgleich().catch(e => logFehler('lexware-angebote-abgleich', String(e?.message || e).split('\n')[0])));
+      // Nur mit Schalter (lexware-angebote/einstellungen.json "angeboteAbgleich", Standard aus).
+      const lexwareAbgleichLauf = einreihen(() => api.lexwareAngeboteAbgleichImDienst().catch(e => logFehler('lexware-angebote-abgleich', String(e?.message || e).split('\n')[0])));
       setInterval(lexwareAbgleichLauf, 60 * 60_000).unref();
       setTimeout(lexwareAbgleichLauf, 95_000).unref();
       const bestellSendeLauf = einreihen(() => api.bestellAssistentLauf().catch(e => logFehler('bestell-assistent', String(e?.message || e).split('\n')[0])));

@@ -127,7 +127,7 @@ import { ladenTodos, ladenMailZeilen, gruppiereMails, wareUnterwegs, wareAngekom
 import { leseErgebnisse as leseRechnungspruefung, ergebnissePfad as rechnungspruefungPfad } from '../operations/lib/rechnungspruefung.mjs';
 import { rechnungsStand, rechnungLadenZeilen } from '../docs/ai-dashboard/lib/rechnungspruefung.mjs';
 import { rueckrufePfad, leseAlle as leseRueckrufe, setzeStatus as setzeRueckrufStatus, RUECKRUF_STATUS, RueckrufFehler } from '../operations/lib/rueckrufe.mjs';
-import { lexwareAngebotePfad, lexwareNachfassPfad, lexwareKontaktePfad, leseKontakte, leseNachfass, setzeNachfassVermerk, schreibeAngebote as schreibeLexwareDatei, NachfassFehler as NachfassVermerkFehler, alterTage } from '../operations/lib/lexware-angebote.mjs';
+import { lexwareAngebotePfad, lexwareNachfassPfad, lexwareKontaktePfad, leseKontakte, leseNachfass, setzeNachfassVermerk, schreibeAngebote as schreibeLexwareDatei, NachfassFehler as NachfassVermerkFehler, alterTage, dienstAbgleichAn } from '../operations/lib/lexware-angebote.mjs';
 import { NACHFASS_STATUS, NACHFASS_LABEL, ABSAGE_GRUENDE, nachfassVorgaenge, erledigtGrund, vorgangSchluessel } from '../docs/ai-dashboard/lib/angebote-nachfassen.mjs';
 import { angeboteAbgleichPfad, angeboteAbgleichen, leseAbgleich as leseAngeboteAbgleich } from '../operations/lib/lexware-angebote-abgleich.mjs';
 import { einstellungenPfad as laufzettelEinstellungenPfad } from '../operations/lib/laufzettel.mjs';
@@ -6670,6 +6670,19 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         holeIcs: async (url) => { const r = await fetch(url, { signal: AbortSignal.timeout(20_000) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); },
         ...deps,
       } });
+    },
+
+    /**
+     * Die beiden Abgleiche, wie der Dienst sie im Takt startet: nur mit eingeschaltetem Schalter
+     * (lexware-angebote/einstellungen.json, Standard aus). Von Hand bzw. im Test laufen die Methoden direkt.
+     */
+    async lexwareAngeboteAbgleichImDienst() {
+      if (!dienstAbgleichAn(privatDirPath || privatDir(), 'angeboteAbgleich')) return { aus: true };
+      return this.lexwareAngeboteAbgleich();
+    },
+    async serviceStatusAbgleichImDienst() {
+      if (!dienstAbgleichAn(privatDirPath || privatDir(), 'serviceAbgleich')) return { aus: true };
+      return this.serviceStatusAbgleich();
     },
 
     /**

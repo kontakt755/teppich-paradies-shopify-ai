@@ -318,6 +318,26 @@ test('verkauf@-Eingang: nur EXAMINE und BODY.PEEK, ohne Gesendet/Papierkorb/Entw
   await assert.rejects(eingangLaden({ host: 'x', port: 993, benutzer: 'x', passwort: 'test-passwort' }, am(30), async () => ({ schliessen: async () => {}, befehl: async t => ({ status: 'OK', text: t.startsWith('EXAMINE') ? '[READ-WRITE]' : '', zeilen: t.startsWith('LIST') ? LIST : [], eintraege: [] }) })), /schreibgesch/);
 });
 
+test('Schalter: beide Hintergrund-Abgleiche laufen im Dienst erst, wenn sie eingeschaltet sind (Standard aus)', async () => {
+  const ordner = ablage();
+  const api = createApi({ privatDirPath: PRIVAT_DIR, now: () => JETZT });
+  assert.deepEqual(await api.lexwareAngeboteAbgleichImDienst(), { aus: true });
+  assert.deepEqual(await api.serviceStatusAbgleichImDienst(), { aus: true });
+  assert.equal(fs.existsSync(path.join(ordner, 'abgleich.json')), false, 'ohne Schalter liest der Dienst kein Postfach');
+  fs.writeFileSync(path.join(ordner, 'einstellungen.json'), '{ kaputt');
+  assert.deepEqual(await api.lexwareAngeboteAbgleichImDienst(), { aus: true }, 'unlesbar = aus');
+  fs.writeFileSync(path.join(ordner, 'einstellungen.json'), JSON.stringify({ angeboteAbgleich: true }));
+  const r = await api.lexwareAngeboteAbgleichImDienst();
+  assert.equal(r.aus, undefined);
+  assert.equal(fs.existsSync(path.join(ordner, 'abgleich.json')), true);
+  assert.deepEqual(await api.serviceStatusAbgleichImDienst(), { aus: true }, 'jeder Schalter einzeln');
+  // Der Dienst startet nur die Varianten mit Schalter.
+  const server = fs.readFileSync(new URL('../../../scripts/serve-dashboard.mjs', import.meta.url), 'utf8');
+  assert.match(server, /api\.serviceStatusAbgleichImDienst\(\)/);
+  assert.match(server, /api\.lexwareAngeboteAbgleichImDienst\(\)/);
+  assert.doesNotMatch(server, /api\.(serviceStatusAbgleich|lexwareAngeboteAbgleich)\(\)/);
+});
+
 test('Sicherung: der ganze Ordner lexware-angebote (Vermerke, Abgleich) ist im Tagesarchiv', () => {
   assert.ok(SICHERUNGSPFADE.includes('lexware-angebote'));
 });

@@ -22,6 +22,19 @@ export const lexwareNachfassPfad = dir => path.join(dir, 'lexware-angebote', 'na
 /** E-Mail und Telefon je Lexware-Kontakt (nur diese zwei), fuer Telefon-Link und den Abgleich mit den Service-Anfragen. */
 export const lexwareKontaktePfad = dir => path.join(dir, 'lexware-angebote', 'kontakte.json');
 
+/**
+ * Schalter fuer die beiden Hintergrund-Abgleiche des Dienstes (Pruefung PR 3509, P2-7): Sie lesen Postfaecher und
+ * setzen den Stand von Service-Anfragen selbst weiter. Darum laufen sie erst, wenn der Inhaber sie in
+ * $TP_PRIVAT_DIR/lexware-angebote/einstellungen.json einschaltet: { "angeboteAbgleich": true, "serviceAbgleich": true }.
+ * Fehlt die Datei oder ist sie nicht lesbar, bleibt alles aus.
+ */
+export const dienstEinstellungenPfad = dir => path.join(dir, 'lexware-angebote', 'einstellungen.json');
+export const DIENST_SCHALTER = Object.freeze(['angeboteAbgleich', 'serviceAbgleich']);
+export function dienstAbgleichAn(dir, schalter) {
+  if (!DIENST_SCHALTER.includes(schalter)) return false;
+  try { return JSON.parse(fs.readFileSync(dienstEinstellungenPfad(dir), 'utf8'))?.[schalter] === true; } catch { return false; }
+}
+
 /** Angenommene Angebote so weit zurueck behalten: reicht fuer die aelteste offene Service-Anfrage. */
 export const ANGENOMMEN_TAGE = 180;
 
