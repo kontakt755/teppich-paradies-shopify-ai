@@ -69,7 +69,7 @@ test('Farbe im QR-Code nur, wo der Code dadurch nicht an die Lesbarkeitsgrenze r
         if (!ohne.qr) continue;
         assert.ok(punkte(mit) >= Math.min(3, punkte(ohne)), `${name}: ${punkte(mit)} statt ${punkte(ohne)} Druckpunkte`);
         assert.deepEqual(mit.zeilen, ohne.zeilen, name);
-        if (mit.url === e.url) mitFarbe++;
+        if (mit.url === e.url) { mitFarbe++; assert.ok(punkte(mit) >= 3, name); }
         else { ohneFarbe++; assert.equal(mit.url, ohneVariante(e.url), name); assert.deepEqual(mit, ohne, name); }
       }
     }

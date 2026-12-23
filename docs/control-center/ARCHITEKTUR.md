@@ -2651,8 +2651,8 @@ NiimBlue-Vorgabe). Gedruckt wird direkt aus dem Browser, ohne Installation:
   Farbe oder unklarer Zuordnung bleibt die Adresse ohne Zusatz. Ältere Aufkleber funktionieren weiter;
   vorgemerkte Bestellpositionen werden dadurch nicht „geändert“ (Vergleich ohne Variante, `ohneVariante`).
   Der Zusatz macht den Code feiner. Er bleibt deshalb nur, wenn je Kästchen mindestens 3 Druckpunkte
-  (0,375 mm) bleiben oder der Code so grob ist wie ohne Farbe und die Schrift nicht kleiner wird; sonst
-  druckt das Layout die Adresse ohne Farbe (`mitLesbaremQr`, je Format entschieden).
+  (0,375 mm) bleiben und die Schrift nicht kleiner wird; sonst druckt das Layout die Adresse ohne Farbe
+  (`mitLesbaremQr`, je Format entschieden).
 - **Lexikon:** `nutzschicht`, `format` (`custom.format_cm`) und `arten` sind seit diesem Stand Teil
   der Lexikon-Eigenschaften; sie erscheinen nach dem nächsten Lexikon-Export.
 - **Art und „Auch als“ bei Vinyl (25.10., #1682):** Vinyl von der Rolle ist keine Paketware, bekommt

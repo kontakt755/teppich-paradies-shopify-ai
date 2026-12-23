@@ -128,9 +128,9 @@ export const ohneVariante = url => String(url || '').split('?')[0];
 
 /**
  * Setzt das Etikett mit `setze(e)` und laesst die Farbe (`?variant=`) im QR-Code nur stehen, wenn er dadurch
- * nicht schlechter lesbar wird: mindestens 3 Druckpunkte je Kaestchen oder so grob wie ohne Farbe, und Schrift
- * und Zusatzzeilen bleiben, wie sie ohne Farbe waeren. Sonst gilt die Adresse ohne Farbe. `url` im Ergebnis
- * ist die Adresse, fuer die gesetzt wurde - genau die wird gezeichnet.
+ * nicht zu fein wird: mindestens 3 Druckpunkte je Kaestchen, und Schrift und Zusatzzeilen bleiben, wie sie
+ * ohne Farbe waeren. Sonst gilt die Adresse ohne Farbe. `url` im Ergebnis ist die Adresse, fuer die gesetzt
+ * wurde - genau die wird gezeichnet.
  */
 export function mitLesbaremQr(e, setze) {
   const kurz = ohneVariante(e.url), url = e.url || '';
@@ -138,9 +138,8 @@ export function mitLesbaremQr(e, setze) {
   if (kurz === url) return ohne;
   const mit = { ...setze(e), url };
   if (!mit.passt || !mit.qr) return ohne;
-  const punkte = l => (l.qr ? Math.floor(l.qr.groesse / qrModule(l.url)) : 0);
   const gleicherText = mit.masse?.skala === ohne.masse?.skala && (mit.zeilen?.length ?? 0) === (ohne.zeilen?.length ?? 0);
-  return gleicherText && punkte(mit) >= Math.min(QR_PUNKTE_MIT_FARBE, punkte(ohne) || QR_PUNKTE_MIT_FARBE) ? mit : ohne;
+  return gleicherText && mit.qr.groesse >= QR_PUNKTE_MIT_FARBE * qrModule(url) ? mit : ohne;
 }
 
 /**
