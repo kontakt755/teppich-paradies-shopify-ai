@@ -67,12 +67,16 @@ export function istMusterProdukt(p) {
 /**
  * Zusatzpositionen im Warenkorb, keine Kundenseite: UNLISTED mit Tag service
  * (Kettelservice, Wunschmass-Pauschale) und die Einfassungen der Marken-Teppiche
- * nach Mass (Tag marken-einfassung, nur in intern-* Sammlungen).
+ * nach Mass (Tag marken-einfassung, nur in intern-* Sammlungen). Dazu die Festpreis-Zeilen
+ * (apps/tp-festpreis: fp-<handle> mit Tag tp-festpreis, fp-rolle-<sku> mit tp-rollen-festpreis),
+ * die der Dienst je Mass anlegt, und die Zuschnitt-Zeilen der Restrollen (Tag rest-zuschnitt) - ohne Produktart
+ * und Kategorie gewollt (Bestandspruefung 23.12.: 137 Festpreis- und 18 Zuschnitt-Zeilen).
  */
+export const HILFS_TAGS = Object.freeze(['service', 'tp-festpreis', 'tp-rollen-festpreis', 'rest-zuschnitt']);
 export function istHilfsprodukt(p) {
   const tags = (p.tags ?? []).map(klein);
   if (tags.includes('marken-einfassung')) return true;
-  return p.status === 'UNLISTED' && tags.includes('service');
+  return p.status === 'UNLISTED' && HILFS_TAGS.some((t) => tags.includes(t));
 }
 
 /** Wortgleich zu canSample in assets/tp-sample-checkout-core.js. */
