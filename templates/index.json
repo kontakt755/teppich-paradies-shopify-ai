@@ -289,7 +289,7 @@
         "online_cta": "Teppich nach Maß berechnen",
         "service_eyebrow": "Verlegeservice · bis 50 km um Oranienburg",
         "service_titel": "Aufmaß, Lieferung, Untergrund, Verlegung, Leisten",
-        "service_text": "Teppichboden von der Rolle liefern und verlegen wir rund um Oranienburg – ab 649 € Warenwert im Nahbereich kostenlos, sonst zu fairen Festpreisen. Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis. Fixierung oder Verklebung auf Wunsch.",
+        "service_text": "Teppichboden von der Rolle liefern und verlegen wir rund um Oranienburg – ab 649 € Warenwert im Nahbereich kostenlos, sonst zu fairen Festpreisen. Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis und bei Restrollen. Fixierung oder Verklebung auf Wunsch.",
         "service_punkte": "Beratung im Fachgeschäft oder bei Ihnen zu Hause, Fester Ansprechpartner und transparentes Angebot, Bis 50 km regulär – weiter entfernt auf Anfrage",
         "service_cta": "Verlegung anfragen",
         "service_telefon": "03301 573 37 20",
@@ -495,7 +495,7 @@
           "type": "frage",
           "settings": {
             "frage": "Verlegen Sie auch – und was kostet das?",
-            "antwort": "<p>Ja, mit eigenem Team: Aufmaß, Lieferung, Untergrundvorbereitung, Verlegung und Sockelleisten für Teppichboden und Vinyl von der Rolle. Lose Verlegung kostet 8,95 €/m², mindestens 129 € je Auftrag; die Lieferung im Umkreis von 15 km kostet 39 €. Ab 649 € Warenwert sind Lieferung und lose Verlegung bis 15 km kostenlos. Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis. Regulär verlegen wir bis 50 km um Oranienburg, auch in <a href=\"/pages/verlegung-berlin-nord\">Berlin-Nord und Oberhavel</a>; weiter entfernt auf Anfrage. Alle Stufen und Preise stehen auf der Seite <a href=\"/pages/liefer-verlegeservice\">Liefer- &amp; Verlegeservice</a>. Auch Klick- und Klebevinyl verlegen wir; dafür erstellen wir <a href=\"/pages/vinylboden-verlegen\">ein individuelles Angebot</a>. Geben Sie oben Ihre Postleitzahl ein oder rufen Sie kurz an.</p>"
+            "antwort": "<p>Ja, mit eigenem Team: Aufmaß, Lieferung, Untergrundvorbereitung, Verlegung und Sockelleisten für Teppichboden und Vinyl von der Rolle. Lose Verlegung kostet 8,95 €/m², mindestens 129 € je Auftrag; die Lieferung im Umkreis von 15 km kostet 39 €. Ab 649 € Warenwert sind Lieferung und lose Verlegung bis 15 km kostenlos. Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis und bei Restrollen. Regulär verlegen wir bis 50 km um Oranienburg, auch in <a href=\"/pages/verlegung-berlin-nord\">Berlin-Nord und Oberhavel</a>; weiter entfernt auf Anfrage. Alle Stufen und Preise stehen auf der Seite <a href=\"/pages/liefer-verlegeservice\">Liefer- &amp; Verlegeservice</a>. Auch Klick- und Klebevinyl verlegen wir; dafür erstellen wir <a href=\"/pages/vinylboden-verlegen\">ein individuelles Angebot</a>. Geben Sie oben Ihre Postleitzahl ein oder rufen Sie kurz an.</p>"
           }
         },
         "q4": {

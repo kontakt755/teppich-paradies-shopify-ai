@@ -39,7 +39,7 @@ const ohneKommentare = (code) => code
 const ohneSchema = (code) => code.replace(/{%-?\s*schema\s*-?%}[\s\S]*?{%-?\s*endschema\s*-?%}/g, '');
 
 /** Aktionspreis-Regel des Inhabers, Wortlaut wie in sections/tp-verlegeservice.liquid. */
-const AKTION_SATZ = 'Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis.';
+const AKTION_SATZ = 'Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis und bei Restrollen.';
 
 const SERVICE_DATEIEN = [
   ['sections', 'tp-verlegeservice.liquid'],
