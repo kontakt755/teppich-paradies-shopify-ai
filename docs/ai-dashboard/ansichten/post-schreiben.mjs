@@ -56,7 +56,11 @@ export const briefFuer = key => (key && briefe.get(key)) || null;
 export const letzteNeue = () => [...briefe.values()].filter(b => !b.id).sort((a, b) => b.am - a.am)[0]?.key || null;
 /** Der Verkaeufer hat die neueste Mail dieser Adresse vor sich: das gilt auch fuer schon angefangene Antworten. */
 export function mailsGesehen(adresse, gesehen) {
-  for (const b of briefe.values()) if (b.id && gesehen > (b.gesehen || '') && b.an.toLowerCase().includes(adresse)) { b.gesehen = gesehen; merke(b); }
+  for (const b of briefe.values()) if (b.id && gesehen > (b.gesehen || '') && b.an.toLowerCase().includes(adresse)) {
+    b.gesehen = gesehen;
+    // Nur dieses Feld nachtragen: der Text koennte in einem anderen Reiter schon weiter sein.
+    try { const name = PRAEFIX + b.key; const d = JSON.parse(localStorage.getItem(name)); if (d) localStorage.setItem(name, JSON.stringify({ ...d, gesehen })); } catch { /* Speicher gesperrt */ }
+  }
 }
 export const netzText = e => (e.status ? e.message : 'Keine Verbindung zum Dashboard am Mac. Bitte gleich noch einmal versuchen.');
 const neueKennung = () => crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
@@ -82,7 +86,7 @@ export function briefBeginnen(art, mail, { gesehen = null } = {}) {
     key: art === 'neu' ? `neu:${sendeId}` : mail.id, art, id: art === 'neu' ? null : mail.id, sendeId, gesehen, gekuerzt: Boolean(mail?.gekuerzt), beantwortet: Boolean(mail?.beantwortet),
     an: ziel, kopie: kopie.join(', '),
     betreff: art === 'neu' ? '' : betreffMit(art === 'weiter' ? 'WG' : 'AW', mail.betreff), text: '', dateien: [], dateienWeg: false, laedt: 0,
-    original: art === 'weiter' ? mail.dateien.map(d => ({ teil: d.teil, name: d.name, mit: true })) : [],
+    original: art === 'weiter' ? mail.dateien.map(d => ({ teil: d.teil, name: d.name, bytes: d.kb * 1024, mit: true })) : [],
     ki: { stichworte: '', kurz: '', heikel: false, laeuft: false }, laeuft: false, fehler: '', mailWeg: false,
   };
   briefe.set(b.key, b);
@@ -94,7 +98,7 @@ export function briefBeginnen(art, mail, { gesehen = null } = {}) {
 export function briefHinweis(wahl, neuOffen) {
   const andere = [...briefe.values()].filter(b => b.key !== (wahl || neuOffen));
   if (!andere.length) return '';
-  return `<div class="notice post-angefangen" role="status">${andere.map(b => `<span>Angefangene Mail${b.an ? ` an ${esc(b.an)}` : b.betreff ? ` „${esc(b.betreff)}“` : ''} <button type="button" class="btn btn-sm" data-brief-zeigen="${esc(schluessel(b))}">Weiterschreiben</button> <button type="button" class="btn btn-sm" data-brief-weg="${esc(schluessel(b))}">Verwerfen</button></span>`).join('')}</div>`;
+  return `<div class="notice post-angefangen" role="status">${andere.map(b => (b.laeuft ? `<span>Mail an ${esc(b.an)} wird gesendet …</span>` : `<span>${b.fehler ? '<strong>Senden nicht abgeschlossen:</strong> Mail' : 'Angefangene Mail'}${b.an ? ` an ${esc(b.an)}` : b.betreff ? ` „${esc(b.betreff)}“` : ''} <button type="button" class="btn btn-sm" data-brief-zeigen="${esc(schluessel(b))}">Weiterschreiben</button> <button type="button" class="btn btn-sm" data-brief-weg="${esc(schluessel(b))}">Verwerfen</button></span>`)).join('')}</div>`;
 }
 
 /** Die Ursprungsmail ist weg (z. B. in Outlook verschoben): Text retten und als eigene Mail weiterschreiben. */
@@ -122,7 +126,7 @@ export function briefMaske(b, { vorschlaege = [], bausteine = [], signatur = '',
       ${b.ki.kurz ? `<p class="small" role="status"><strong>Kurz:</strong> ${esc(b.ki.kurz)}</p>` : ''}
       ${b.ki.heikel ? '<p class="notice warn small" role="status">Das klingt nach einer Reklamation oder einem Widerruf. Claude schreibt dazu keinen Entwurf, bitte selbst antworten oder den Inhaber fragen.</p>' : ''}
     </div>` : ''}
-    <label class="post-feld post-textfeld"><span>Text</span><textarea id="briefText" rows="10" data-focus-erhalten${zu}>${esc(b.text)}</textarea></label>
+    <label class="post-feld post-textfeld"><span>Text</span><textarea id="briefText" rows="10" data-focus-erhalten${zu}>\n${esc(b.text)}</textarea></label>
     <div class="post-knoepfe">${bausteine.length ? `<select id="briefBaustein" data-brief-baustein aria-label="Textbaustein einfügen"${zu}><option value="">Textbaustein einfügen …</option>${bausteine.map((x, i) => `<option value="${i}">${esc(x.titel)}</option>`).join('')}</select>` : ''}
       <button type="button" class="btn btn-sm" data-brief-baustein-neu${zu}>Text als Baustein merken</button>
       ${bausteine.length ? `<details class="post-bausteine" data-post-klapp="bausteine"><summary class="small">Bausteine entfernen</summary>${bausteine.map((x, i) => `<button type="button" class="btn btn-sm" data-brief-baustein-weg="${i}">${esc(x.titel)} entfernen</button>`).join('')}</details>` : ''}</div>
@@ -140,7 +144,7 @@ export function briefMaske(b, { vorschlaege = [], bausteine = [], signatur = '',
 const base64 = datei => new Promise((ok, nein) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => nein(r.error); r.readAsDataURL(datei); });
 
 async function dateienDazu(b, liste, zeichne) {
-  const summe = b.dateien.reduce((s, d) => s + d.bytes, 0) + liste.reduce((s, d) => s + d.size, 0);
+  const summe = b.original.filter(d => d.mit).reduce((s, d) => s + (d.bytes || 0), 0) + b.dateien.reduce((s, d) => s + d.bytes, 0) + liste.reduce((s, d) => s + d.size, 0);
   if (summe > DATEI_MAX) { toast('Die Anhänge sind zusammen größer als 15 MB.', 'err'); return; }
   if (liste.some(d => !d.size)) { toast('Eine Datei ist leer und wurde nicht angehängt.', 'err'); liste = liste.filter(d => d.size); }
   // Bis die Datei gelesen ist, bleibt "Senden" gesperrt: sonst ginge die Mail ohne sie raus.
@@ -215,6 +219,8 @@ async function senden(b, { wer, zeichne, gesendet }) {
     if (err.status === 404 && b.id) b.mailWeg = true;
     // Ohne Antwort vom Dashboard ist offen, ob die Mail raus ist. Dieselbe Sendekennung verhindert eine zweite.
     b.fehler = err.status ? err.message : 'Keine Verbindung zum Dashboard. Bitte gleich noch einmal auf „Senden“ klicken, die Mail geht dabei nicht doppelt raus.';
+    // Wer schon weitergeklickt hat, saehe den Fehler im Schreibfenster nicht.
+    if (sichtbar() !== b.key) toast(`Mail an ${b.an}: ${b.fehler}`, 'err');
     merke(b); zeichne();
   }
 }

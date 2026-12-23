@@ -93,6 +93,7 @@ button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--
 .post-bilder { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
 .post-bilder img { display: block; max-width: min(100%, 360px); max-height: 300px; border: 1px solid var(--line); border-radius: 8px; }
 .post-klein { margin: 0 0 14px; }
+.post-ohne-mail { margin: 0 10px 10px; }
 /* Drucken: nur die offene Mail mit Kopf, Anhangnamen und Text. */
 @media print {
   .post-seitenkopf, .post-angefangen, .post-neuere, .post-leiste, .post-brief, .post-klein, .post-zurueck, .post-spalte.post-ordner, .post-spalte.post-mails, .post-spalte.post-kunde, .post-dateien button { display: none !important; }

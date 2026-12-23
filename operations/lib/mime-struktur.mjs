@@ -213,10 +213,10 @@ export function terminAus(ics) {
 
 const ADRESSFELDER = ['from', 'to', 'cc', 'reply-to'];
 /** Im Anzeigenamen kann jeder Absender "<fremde@adresse>" unterbringen: dort ist es nur Text, nie eine Adresse. */
-const nurText = s => s.replace(/@/g, '(at)').replace(/[<>,;"]/g, ' ');
+const nurText = s => s.replace(/@/g, '(at)').replace(/[<>"]/g, ' ');
 function adressKopf(roh) {
   return roh.replace(/"((?:[^"\\]|\\.)*)"/g, (_, s) => `"${nurText(wortDekodieren(s.replace(/\\(.)/g, '$1')))}"`)
-    .replace(/(?:=\?[^?\s]+\?[bBqQ]\?[^?]*\?=\s*)+/g, s => `${nurText(wortDekodieren(s.trim()))} `);
+    .replace(/(?:=\?[^?\s]+\?[bBqQ]\?[^?]*\?=\s*)+/g, s => `"${nurText(wortDekodieren(s.trim()))}" `);
 }
 
 /** Ungefaltete, dekodierte Kopfzeilen. */

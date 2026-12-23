@@ -268,7 +268,7 @@ test('Links: deutsche Anfuehrungszeichen, (0) in der Nummer, nachgemachte Domain
 });
 
 test('Zitat: eigener Satz mit "schrieb" und Linie im Text bleiben offen, Outlook-Linie trennt', () => {
-  for (const t of ['Hallo,\nAm Montag war ich da, Ihr Kollege schrieb mir folgende Maße auf:\n4 x 5', 'Hallo\n____________\nMaße: 4 x 5']) assert.equal(teileZitat(t).alt, '', t);
+  for (const t of ['Hallo,\nAm Montag war ich da, Ihr Kollege schrieb mir folgende Maße auf:\n4 x 5', 'Hallo\n____________\nMaße: 4 x 5', 'Hallo,\nAm 12.12. um 10 Uhr schrieb mir Ihr Kollege folgendes:\n4 x 5', 'Lieferung bitte\nVon: Rampe 2\nDatum: 12.12.\nPasst das?']) assert.equal(teileZitat(t).alt, '', t);
   assert.match(teileZitat('Ja.\n________________________________\n\nVon: Laden\nGesendet: Montag\nText').alt, /^____/);
 });
 
@@ -318,4 +318,48 @@ test('Hauptpostfach: nur eine echte Antwort macht aus "Neu" ein "Warten auf Kund
     await post.vorgaenge(); await new Promise(r => { setTimeout(r, 20); });
     assert.equal((await post.vorgaenge()).vorgaenge[0].stand.art, automatisch ? 'neu' : 'kunde');
   }
+});
+
+test('Arbeitsliste: schnell nacheinander einsortiert, gerade erst angekommen, weggeworfen, Notiz ohne Klick', async () => {
+  const dir = ordner();
+  fs.writeFileSync(path.join(dir, 'laden-personen.json'), '["Person A"]');
+  let jetzt = new Date('2026-12-22T10:00:00Z');
+  const ein = (id, am = '2026-12-22T09:00:00Z') => ({ id, adresse: `${id}@example.com`, am, name: '', betreff: id, vonUns: false, posteingang: true });
+  let mails = [ein('eins'), ein('zwei'), ein('notiz')];
+  const spaet = ein('frisch', '2026-12-22T09:59:00Z');
+  const lib = { ...echt, juengsteMails: async () => mails.map(m => ({ ...m })), mailLesen: async (_, { id }) => { const m = [...mails, spaet].find(x => x.id === id); return { ...m, art: 'eingang', gegenueber: { name: '', adresse: m.adresse }, von: {}, text: 'x', an: '' }; } };
+  const schreiben = { ...schreib, verschiebe: async (_, { ziel }) => ({ nach: ziel, art: ziel === 'korb' ? 'papierkorb' : 'ordner' }) };
+  const neu = () => createLadenpost({ api: { kundenDetail: () => ({}), kundenSuche: () => ({}) }, dir: () => dir, lib, schreiben, now: () => jetzt });
+  const post = neu();
+  const wo = async p => Object.fromEntries((await p.vorgaenge()).vorgaenge.map(v => [v.adresse.split('@')[0], v.stand.art]));
+  await wo(post);
+  await post.vorgang({ id: 'notiz', aktion: 'notiz', text: 'fragt nach Farbe', wer: 'Person A' });
+  await post.mail({ id: 'frisch' });
+  assert.deepEqual((await Promise.all([await post.verschieben({ id: 'eins', ziel: '02' }), await post.verschieben({ id: 'zwei', ziel: '02' }), await post.verschieben({ id: 'frisch', ziel: '02' })])).map(r => r.offen), [true, true, true]);
+  mails = mails.filter(m => m.id === 'notiz');
+  assert.deepEqual(await wo(post), { eins: 'wir', zwei: 'wir', frisch: 'wir', notiz: 'neu' });
+  // Einsortiert, dann doch weggeworfen: kein Eintrag ohne Mail.
+  await post.mail({ id: 'frisch' });
+  await post.verschieben({ id: 'frisch', ziel: 'korb' });
+  assert.equal((await wo(post)).frisch, undefined);
+  jetzt = new Date('2027-01-07T10:00:00Z');
+  await wo(neu());
+  mails = []; jetzt = new Date('2027-02-10T10:00:00Z');
+  const p = neu();
+  assert.deepEqual(await wo(p), { eins: 'wir', zwei: 'wir', notiz: 'wir' });
+  await p.vorgang({ adresse: 'eins@example.com', aktion: 'erledigt', wer: 'Person A' });
+  assert.equal((await wo(p)).eins, 'erledigt');
+  await assert.rejects(p.vorgang({ adresse: 'fremd@example.com', aktion: 'erledigt', wer: 'Person A' }), e => e.status === 400);
+});
+
+test('Neue Mail an einen Kunden, dessen Frage laengst beantwortet ist: Warten auf Kunde', async () => {
+  const dir = ordner();
+  fs.writeFileSync(path.join(dir, 'laden-personen.json'), '["Person A"]');
+  fs.writeFileSync(path.join(dir, 'ladenpost-signatur.txt'), 'Testladen');
+  const m = (id, am, vonUns) => ({ id, adresse: 'kunde@example.com', am, name: '', betreff: id, vonUns, posteingang: !vonUns });
+  const lib = { ...echt, juengsteMails: async () => [m('a', '2026-12-20T09:00:00Z', false), m('b', '2026-12-20T12:00:00Z', true)], mailLesen: async () => ({ gegenueber: { name: '', adresse: 'kunde@example.com' }, betreff: 'a', am: '2026-12-20T09:00:00Z', text: '' }) };
+  const post = createLadenpost({ api: { kundenDetail: () => ({}), kundenSuche: () => ({}) }, dir: () => dir, lib, schreiben: { ...schreib, sendeLadenmail: async () => ({ hinweis: null }) }, now: () => new Date('2026-12-22T10:00:00Z') });
+  await post.vorgang({ id: 'a', aktion: 'angerufen', wer: 'Person A' });
+  await post.senden({ sendeId: 'neumail0-12345678', art: 'neu', an: 'kunde@example.com', kopie: '', betreff: 'Auskunft', text: 'T', wer: 'Person A' });
+  assert.equal((await post.vorgaenge()).vorgaenge[0].stand.art, 'kunde');
 });

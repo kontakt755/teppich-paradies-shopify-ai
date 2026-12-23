@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { anhaengeLesen, antwortZiel, gegenueber, idBauen, juengsteMails, mailLesen, mailListe, mailsMit, person, zuordnung } from '../lib/ladenpost.mjs';
+import { anhaengeLesen, antwortZiel, gegenueber, idBauen, juengsteMails, mailLesen, mailListe, mailsMit, ordnerName, person, zuordnung } from '../lib/ladenpost.mjs';
 import { koepfe, ohneHtml, parseListe, teileAus, teilText, terminAus, textTeile } from '../lib/mime-struktur.mjs';
 import { offenerPlatzhalter } from '../../docs/ai-dashboard/lib/ladenpost.mjs';
 import { adressListe, dateiName, markiereGelesen, schreibErlaubt, sendeEinmal, sendeLadenmail, verschiebe } from '../lib/ladenpost-schreiben.mjs';
@@ -344,4 +344,13 @@ test('Hauptpostfach: automatische Mails sind keine Antwort', async () => {
   const koepfeJe = [kopf('<0f9b1c1e-1111-4222-8333-444455556666@example.invalid>'), kopf('<0f9b1c1e-1111-4222-8333-444455556666@example.invalid>', 'In-Reply-To: <x@example.com>\r\n'), kopf('<CAabc@mail.gmail.com>'), kopf('<0F9B1C1E-1111-4222-8333-444455556666@example.invalid>')];
   const g = await gesendetAn(['a@example.com'], { hauptZugang: {}, tage: 30, mitNurLesenFn: (z, f) => f({ suche: async () => [0, 1, 2, 3], kopf: async i => koepfeJe[i] }) });
   assert.deepEqual(g.map(x => x.automatisch), [true, false, false, false]);
+});
+
+test('Zuordnung und Namen: noreply als Antwortadresse, Komma im Namen, Name gleich Adresse, kaputter Ordnername', () => {
+  assert.equal(zuordnung({ von: 'Anna <a@example.com>', antwortAn: 'noreply@example.org', an: SELBST, kopie: '' }, istEigen, SELBST).adresse, 'a@example.com');
+  const von = s => person(koepfe(Buffer.from(`From: ${s}\r\n`)).from);
+  assert.deepEqual(von('"Muster, Max" <m@example.com>'), { name: 'Muster, Max', adresse: 'm@example.com' });
+  assert.deepEqual(von('=?utf-8?Q?M=C3=BCller=2C_Max?= <m@example.com>'), { name: 'Müller, Max', adresse: 'm@example.com' });
+  assert.deepEqual(von('"m@example.com" <m@example.com>'), { name: '', adresse: 'm@example.com' });
+  assert.equal(ordnerName('a &AOQ- b &AAAA-'), 'a ä b &AAAA-');
 });

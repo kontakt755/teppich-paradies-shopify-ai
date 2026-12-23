@@ -14,6 +14,8 @@ import { andereReiter, briefBeginnen, briefEingabe, briefFuer, briefHinweis, bri
 
 const NEU_LADEN_MS = 60 * 1000;
 const WER_KEY = 'tp-post-wer';
+const TIPPPAUSE_MS = 30_000;
+let getippt = 0;
 const leer = () => ({ arbeit: null, bereich: null, neu: letzteNeue(),  datum: null, ordner: null, liste: null, wahl: null, mail: null, kunde: null, bilder: null, schluessel: '', ungelesen: false, q: '', laedtListe: false, laedtMehr: false, timer: null, anfrage: 0 });
 let post = leer();
 // Getippte Notizen je Kunde: sie bleiben beim Umschalten, Verschieben und Verlassen der Ansicht stehen.
@@ -50,7 +52,7 @@ const personen = () => post.arbeit?.personen || post.ordner?.personen || post.ku
 /** Beim Betreten und Verlassen der Route (gleiche Stellen wie ladenRouteAbgleichen). */
 export function postRouteAbgleichen() {
   // Ordner, Suche und offene Mail bleiben stehen: wer kurz in die Kundenakte wechselt, macht danach dort weiter.
-  if (hier() && !post.timer) { post.timer = setInterval(auffrischen, NEU_LADEN_MS); if (post.ordner) queueMicrotask(auffrischen); }
+  if (hier() && !post.timer) { post.timer = setInterval(auffrischen, NEU_LADEN_MS); if (post.ordner) queueMicrotask(() => { auffrischen(); if (post.wahl && post.kunde) holeKunde(post.wahl); }); }
   if (!hier() && post.timer) { clearInterval(post.timer); post.timer = null; }
 }
 
@@ -202,11 +204,12 @@ const zeigbar = d => !d.klein && /^image\/(jpeg|png|gif|webp)$/.test(d.typ);
 function auffrischen() {
   // Im Hintergrund nur die Zahl im Reitertitel nachziehen.
   if (document.hidden) { holeArbeit({ still: true }); return; }
-  // Wer gerade tippt oder ein Auswahlfeld offen hat, soll nicht unterbrochen werden.
-  if (document.activeElement?.matches?.('#main textarea, #main input, #main select')) return;
+  // Wer gerade tippt oder ein Auswahlfeld offen hat, soll nicht unterbrochen werden; die Zahl im Reitertitel stimmt trotzdem.
+  const aktiv = document.activeElement;
+  if (aktiv?.matches?.('#main select, #main input[type=date]') || (aktiv?.matches?.('#main textarea, #main input') && Date.now() - getippt < TIPPPAUSE_MS)) { holeArbeit({ still: true }); return; }
   // Markierten Text nicht unter der Maus wegziehen.
   const auswahl = window.getSelection?.();
-  if (auswahl && !auswahl.isCollapsed && document.querySelector('#main')?.contains(auswahl.anchorNode)) return;
+  if (auswahl && !auswahl.isCollapsed && document.querySelector('#main')?.contains(auswahl.anchorNode)) { holeArbeit({ still: true }); return; }
   holeArbeit();
   if (post.laedtListe || post.laedtMehr || post.q) return;
   holeOrdner();
@@ -250,7 +253,7 @@ function vorgangListe() {
       <span class="post-kopf"><span class="post-name">${esc(v.name)}</span><time>${esc(kurzZeit(v.stand.am))}</time></span>
       <span class="post-betreff">${esc(v.betreff)}</span>
       ${v.stand.wer || v.stand.grund || v.stand.nachfassenAm ? `<span class="post-marken">${[v.stand.grund, v.stand.wer, v.stand.nachfassenAm && `nachfassen ${fmtDate(v.stand.nachfassenAm)}`].filter(Boolean).map(esc).join(' · ')}</span>` : ''}
-    </button></li>`).join('')}</ul>${restImPosteingang()}`;
+    </button>${v.id || v.stand.art === 'erledigt' ? '' : `<button type="button" class="btn btn-sm post-ohne-mail" data-post-abschliessen="${esc(v.adresse)}">Mail nicht mehr da: Erledigt</button>`}</li>`).join('')}</ul>${restImPosteingang()}`;
 }
 
 function mailSpalte() {
@@ -340,7 +343,7 @@ function standBlock(k) {
     <div class="post-knoepfe">${wer && wer === ich ? b('zurueckgeben', 'Zurückgeben') : !wer || art === 'erledigt' ? b('uebernehmen', 'Ich übernehme') : b('abloesen', `Von ${esc(wer)} übernehmen`)}${art === 'erledigt' ? b('oeffnen', 'Wieder öffnen') : b('erledigt', 'Erledigt')}${k.art === 'lieferant' ? b('warten-lieferant', 'Warten auf Lieferant') : ''}</div>
     <h3>Was ist passiert?</h3>
     <div class="post-knoepfe">${(k.art === 'lieferant' ? AKTIONEN.slice(0, 2) : AKTIONEN).map(([a, t]) => b(a, k.art === 'lieferant' && a === 'angerufen' ? 'Lieferant angerufen' : t)).join('')}${k.art === 'lieferant' ? '' : b('warten-lieferant', 'Warten auf Lieferant')}</div>
-    <label class="post-notiz"><span class="small muted">Notiz (freiwillig, kommt zum Klick dazu)</span><textarea id="postNotiz" rows="2" maxlength="500" data-focus-erhalten>${esc(notizen.get(notizKey()) || '')}</textarea></label>
+    <label class="post-notiz"><span class="small muted">Notiz (freiwillig, kommt zum Klick dazu)</span><textarea id="postNotiz" rows="2" maxlength="500" data-focus-erhalten>\n${esc(notizen.get(notizKey()) || '')}</textarea></label>
     <div class="post-knoepfe">${b('notiz', 'Nur Notiz speichern')}${wartet ? `<label class="small">Nachfassen am <input type="date" id="postNachfassen" value="${esc(post.datum ?? stand.nachfassenAm)}" min="${tagVon(new Date())}" max="${tagPlus(new Date(), 180)}" data-focus-erhalten></label>${b('nachfassen', 'Datum speichern')}` : ''}</div>
     ${eintraege.length ? '' : '<p class="small muted">Noch keine Notiz.</p>'}
   </div>`;
@@ -423,6 +426,11 @@ export function postKlick(e) {
   if (von('data-post-ungelesen')) { markiere(post.wahl, false); return true; }
   if ((el = von('data-post-korb'))) { verschiebe(el.dataset.postKorb); return true; }
   if ((el = von('data-post-bereich'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: null, bereich: el.dataset.postBereich, q: '', wahl: null, mail: null, kunde: null }); zeichne(); return true; }
+  if ((el = von('data-post-abschliessen'))) {
+    if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return true; }
+    tu('post-vorgang', { adresse: el.dataset.postAbschliessen, aktion: 'erledigt', wer: werBinIch() }, () => 'Erledigt').then(r => { if (r) holeArbeit(); });
+    return true;
+  }
   if ((el = von('data-post-adresse'))) { document.querySelector('#postSuche').value = el.dataset.postAdresse; Object.assign(post, { q: el.dataset.postAdresse, wahl: null, mail: null, kunde: null }); holeListe(); return true; }
   if ((el = von('data-post-mail'))) { oeffne(el.dataset.postMail); return true; }
   if ((el = von('data-post-ordner'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: null, bereich: null, ungelesen: false, schluessel: el.dataset.postOrdner, q: '', wahl: null, mail: null, kunde: null }); holeListe(); return true; }
@@ -446,11 +454,12 @@ export function postAbsenden(e) {
 export function postEingabe(e) {
   if (!hier()) return false;
   const el = e.target;
+  getippt = Date.now();
   if (el.id === 'postNotiz') { if (e.type === 'input') notizen.set(notizKey(), el.value); return true; }
   if (el.id === 'postNachfassen') { post.datum = el.value; return true; }
   if (briefEingabe(e, { zeichne, bausteine: post.ordner?.bausteine })) return true;
   if (e.type !== 'change') return false;
-  if (el.matches('[data-post-wer]')) { try { localStorage.setItem(WER_KEY, JSON.stringify([tagVon(new Date()), el.value])); } catch { /* dann eben jedes Mal neu */ } zeichne(); return true; }
+  if (el.matches('[data-post-wer]')) { try { localStorage.setItem(WER_KEY, JSON.stringify([tagVon(new Date()), el.value])); } catch { /* dann eben jedes Mal neu */ } el.blur(); zeichne(); return true; }
   if (el.matches('[data-post-nur-ungelesen]')) { post.ungelesen = el.checked; holeListe(); return true; }
   if (el.matches('[data-post-ziel]')) { const ziel = el.value; el.value = ''; if (ziel) verschiebe(ziel); return true; }
   return false;

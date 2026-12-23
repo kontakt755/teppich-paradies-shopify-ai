@@ -1,16 +1,19 @@
 /** Ladenpost: kleine Regeln der Ansicht, testbar ohne DOM. */
 
-const ZITAT = /^(?:>|-{2,}\s*(?:Urspr(?:ü|ue)ngliche Nachricht|Original Message|Weitergeleitete Nachricht)|(?:Am|On) (?=.{0,60}\d).{6,160}(?:schrieb|wrote).{0,120}:\s*$)/i;
+const ZITAT = /^(?:>|-{2,}\s*(?:Urspr(?:ü|ue)ngliche Nachricht|Original Message|Weitergeleitete Nachricht))/i;
+const SCHRIEB = /^(?:Am|On) (?=.{0,60}\d).{6,160}(?:schrieb|wrote).{0,120}:\s*$/i;
 const KOPFBLOCK = /^(?:Von|From):\s.+/i;
 const LINIE = /^_{10,}$/;
 
 /** Trennt die neue Nachricht vom zitierten Verlauf darunter. Nichts geht verloren: neu + alt = ganzer Text. */
 export function teileZitat(text) {
   const zeilen = String(text || '').split('\n');
-  const kopfblock = n => n >= 0 && KOPFBLOCK.test(zeilen[n].trim()) && zeilen.slice(n + 1, n + 5).some(x => /^(?:Gesendet|Sent|Datum|Date):/i.test(x.trim()));
+  const kopfblock = n => n >= 0 && KOPFBLOCK.test(zeilen[n].trim()) && ((naechste) => naechste.some(x => /^(?:Gesendet|Sent):/i.test(x)) || (naechste.some(x => /^(?:Datum|Date):/i.test(x)) && naechste.some(x => /^(?:An|To|Betreff|Subject):/i.test(x))))(zeilen.slice(n + 1, n + 6).map(x => x.trim()));
+  // "Am … schrieb …:" kann auch ein Satz des Kunden sein: dann folgt kein Zitat und keine Adresse steht dabei.
+  const einleitung = n => { const z = zeilen[n].trim(); if (!SCHRIEB.test(z)) return false; const folgt = zeilen.slice(n + 1).find(x => x.trim()); return z.includes('@') || folgt === undefined || folgt.trim().startsWith('>'); };
   // Outlook zieht eine Linie vor den Kopf der alten Mail; eine Linie allein kann auch zum Text gehoeren.
   const nachLinie = n => zeilen.slice(n + 1, n + 4).findIndex(x => x.trim());
-  const i = zeilen.findIndex((z, n) => ZITAT.test(z.trim()) || kopfblock(n) || (LINIE.test(z.trim()) && nachLinie(n) >= 0 && kopfblock(n + 1 + nachLinie(n))));
+  const i = zeilen.findIndex((z, n) => ZITAT.test(z.trim()) || einleitung(n) || kopfblock(n) || (LINIE.test(z.trim()) && nachLinie(n) >= 0 && kopfblock(n + 1 + nachLinie(n))));
   // Steht das Zitat ganz oben (weitergeleitete Mail), ist es der Inhalt und bleibt offen.
   if (i < 0 || !zeilen.slice(0, i).join('').trim()) return { neu: String(text || '').trim(), alt: '' };
   // Antworten zwischen den Zitatzeilen: dann gehoert alles zur neuen Nachricht.
@@ -105,7 +108,7 @@ export function verlaufMit(verlauf, eintraege = []) {
   return aus.sort((a, b) => new Date(b.am) - new Date(a.am));
 }
 
-const LINK = /\bhttps?:\/\/[^\s<>"„“”«»‚‘’]{1,2000}/gi;
+const LINK = /(?<![\w@.-])(?:https?:\/\/|www\.)[^\s<>"„“”«»‚‘’]{1,2000}/gi;
 const TELEFON = /(?<![\w/.,+-])(?:\+49|0049|0[1-9])[\d ()/-]{6,20}\d(?![\w-])/g;
 /** Satzzeichen am Ende gehoeren zum Satz, nicht zur Adresse; eine schliessende Klammer nur, wenn sie im Link geoeffnet wurde. */
 function linkEnde(s) {
@@ -133,11 +136,12 @@ export function verlinkt(text, esc) {
   for (const m of s.matchAll(LINK)) {
     const u = linkEnde(m[0]);
     let url;
-    try { url = new URL(u); } catch { continue; }
+    const ziel = /^www\./i.test(u) ? `https://${u}` : u;
+    try { url = new URL(ziel); } catch { continue; }
     // Lange Adressen gekuerzt, aber immer mit dem Rechnernamen, zu dem der Link wirklich fuehrt.
     // Nachgemachte Namen mit fremden Buchstaben erscheinen in ihrer technischen Schreibweise (xn--…).
     const zeigen = u.length <= 90 && !url.username && u.toLowerCase().includes(url.host) ? u : `${url.host}/…`;
-    aus += `${nummern(s.slice(ab, m.index))}<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(u.slice(0, 500))}">${esc(zeigen)}</a>`;
+    aus += `${nummern(s.slice(ab, m.index))}<a href="${esc(ziel)}" target="_blank" rel="noopener noreferrer" title="${esc(ziel.slice(0, 500))}">${esc(zeigen)}</a>`;
     ab = m.index + u.length;
   }
   return aus + nummern(s.slice(ab));

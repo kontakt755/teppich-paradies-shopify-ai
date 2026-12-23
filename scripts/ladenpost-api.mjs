@@ -26,7 +26,7 @@ const GEMERKT_MAX = 300;
 const VERLAUF_TAGE = 365;
 /** So weit zurueck zaehlen Mails fuer "wer ist dran"; ein von Hand oder beim Senden gesetzter Stand bleibt laenger. */
 const STAND_TAGE = 30;
-const MERKEN_AB_TAGE = 25;
+const MERKEN_AB_TAGE = 14;
 const UNZUSTELLBAR = /^(?:mailer-daemon|postmaster)@/i;
 const STAND_FRISCH_MS = 90_000;
 const HAUPT_FRISCH_MS = 10 * 60_000;
@@ -89,7 +89,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   async function mail(id) {
     const z = zugang();
     const m = await hole(() => lib.mailLesen(z, { id }, { istEigen: istEigen(z) }));
-    merke(id, { gegenueber: m.gegenueber, betreff: m.betreff, vomShop: !m.gegenueber || post.SHOP_ABSENDER.test(m.gegenueber.adresse) });
+    merke(id, { am: m.am, eingang: m.art === 'eingang', vonUns: Boolean(m.vonUns), gegenueber: m.gegenueber, betreff: m.betreff, vomShop: !m.gegenueber || post.SHOP_ABSENDER.test(m.gegenueber.adresse) });
     // Bestellmail des Shops ohne Antwortadresse: die Antwort soll zum Kunden der Bestellung, nicht zum Automaten.
     let antwortAn = m.antwortAn || [];
     if (!antwortAn.length) try { const w = await werIst(id); if (w.akte?.ueber === 'nummer' && w.adresse) antwortAn = [w.adresse]; } catch { /* dann bleibt das Feld leer */ }
@@ -190,6 +190,16 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     return { adresse, stand: vorgangStand({ vorgang: v, mails: ereignisse, lieferant: Boolean(lieferant), jetzt: now() }), wer: v?.wer || null, eintraege: v?.eintraege || [] };
   }
 
+  /** Schrieb der Kunde zuletzt, und hat das noch niemand abgehakt? */
+  function offeneFrage(adresse) {
+    if (!['neu', 'wir'].includes(vorgangFuer(adresse)?.stand?.art)) return false;
+    const alle = leseVorgaenge(vorgaengePfad(dir()));
+    const v = Object.hasOwn(alle, adresse) ? alle[adresse] : null;
+    const mails = [...(index?.mails || []), ...(hauptStand?.liste || [])].filter(m => m.adresse === adresse);
+    const letzte = vonUns => mails.filter(m => Boolean(m.vonUns) === vonUns).map(m => m.am).sort().at(-1) || '';
+    return (letzte(false) > (v?.antwortAm || '') ? letzte(false) : v?.antwortAm || '') > letzte(true);
+  }
+
   function signatur() {
     const t = signaturText();
     if (!t) throw new ApiError(503, 'Die Signatur für das Laden-Postfach fehlt. Bitte dem Inhaber Bescheid geben.');
@@ -284,7 +294,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         if (!stand) continue;
         // Offen, bevor die Mail aus dem Fenster der Uebersicht faellt: auch ohne Vorgang merken.
         const offen = stand.grund || stand.art === 'neu';
-        if (v) antworten.set(adresse, stand.grund ? stand.am : null);
+        if (v?.stand || v?.antwortAm) antworten.set(adresse, stand.grund ? stand.am : null);
         else if (offen && now() - new Date(stand.am) > MERKEN_AB_TAGE * 86_400_000) antworten.set(adresse, stand.am);
         const echte = m.filter(x => x.id).sort((a, b) => String(b.am).localeCompare(String(a.am)));
         liste.push({ id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand });
@@ -295,9 +305,16 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       return { vorgaenge: liste, adressen: [...adressen].slice(0, VORSCHLAEGE_MAX).map(([adresse, name]) => ({ adresse, name })), personen: personen(), hinweise, stand: am.toISOString() };
     },
 
-    async vorgang({ id, aktion, text, wer, nachfassenAm = null, gesehen = null } = {}) {
+    async vorgang({ id, adresse: ohneMail = null, aktion, text, wer, nachfassenAm = null, gesehen = null } = {}) {
       const z = zugang();
       if (['gesendet', 'weitergeleitet'].includes(aktion)) throw new ApiError(400, 'Unbekannte Aktion');
+      // Eintrag, dessen Mail es nicht mehr gibt: er laesst sich nur noch abschliessen.
+      if (!id && ohneMail) {
+        const key = String(ohneMail).toLowerCase();
+        if (aktion !== 'erledigt' || !Object.hasOwn(leseVorgaenge(vorgaengePfad(dir())), key)) throw new ApiError(400, 'Diesen Vorgang gibt es nicht mehr.');
+        eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse: key, aktion, wer, personen: personen(), jetzt: now() }));
+        return vorgangFuer(key);
+      }
       const { adresse, lieferant } = await werIst(id);
       if (aktion === 'nachfassen') await indexStand(z);
       eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse, aktion, text, wer, personen: personen(), nachfassenAm: nachfassenAm || null, gesehen, bisher: aktion === 'nachfassen' ? vorgangFuer(adresse, { lieferant })?.stand : null, jetzt: now() }));
@@ -313,12 +330,20 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
 
     async verschieben({ id, ziel } = {}) {
       const z = zugang();
-      const eintrag = index?.mails.find(m => m.id === id);
-      const warNeu = eintrag && !AUTOMAT.test(eintrag.adresse) && !eintrag.intern && !lieferantVon(eintrag.adresse) && vorgangFuer(eintrag.adresse)?.stand?.art === 'neu';
+      // Ohne Uebersicht (gerade verschoben) oder bei einer eben erst angekommenen Mail zaehlt, was beim Oeffnen gelesen wurde.
+      if (!index) await indexHolen(z).catch(() => {});
+      const offene = gemerkt.get(id);
+      const eintrag = index?.mails.find(m => m.id === id) || (offene?.gegenueber?.adresse && offene.am ? { adresse: offene.gegenueber.adresse, am: offene.am, vonUns: offene.vonUns, posteingang: offene.eingang, intern: istEigen(z)(offene.gegenueber.adresse) } : null);
+      const warNeu = eintrag && !eintrag.vonUns && !AUTOMAT.test(eintrag.adresse) && !eintrag.intern && !lieferantVon(eintrag.adresse) && vorgangFuer(eintrag.adresse, { mails: [eintrag] })?.stand?.art === 'neu';
       const r = await hole(() => schreiben.verschiebe(z, { id, ziel }));
       // Eine neue Kundenmail, die nur einsortiert wird, ist noch nicht beantwortet.
       let offen = false;
       if (warNeu && r.art === 'ordner') try { merkeAntworten(vorgaengePfad(dir()), new Map([[eintrag.adresse, eintrag.am]]), { anlegen: true }); offen = true; } catch { /* die Mail ist trotzdem verschoben */ }
+      // Weggeworfen heisst: diese Mail braucht keine Antwort mehr. Sonst bliebe ein Eintrag ohne Mail stehen.
+      if (eintrag && ['papierkorb', 'spam'].includes(r.art)) try {
+        const v = leseVorgaenge(vorgaengePfad(dir()));
+        if (Object.hasOwn(v, eintrag.adresse) && v[eintrag.adresse].antwortAm <= eintrag.am) merkeAntworten(vorgaengePfad(dir()), new Map([[eintrag.adresse, null]]));
+      } catch { /* wie oben */ }
       // Der naechste Abruf der Uebersicht soll den neuen Ordner sehen.
       ordnerCache = null;
       bekannt.delete(id);
@@ -354,6 +379,10 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (anhaenge.reduce((s, a) => s + a.inhalt.length, 0) > ANHANG_MAX) throw new ApiError(400, 'Die Anhänge sind zusammen größer als 15 MB.');
       const rumpf = [eigen, fuss, m && (art === 'weiter' ? original(m) : zitat(m))].filter(Boolean).join('\n\n');
       const antwort = m && art !== 'weiter';
+      // Eine neue Mail beantwortet nicht, was von diesem Kunden noch offen ist.
+      const ziel = art === 'weiter' ? null : empfaenger.find(a => !istEigen(z)(a.toLowerCase()))?.toLowerCase();
+      if (art === 'neu' && ziel) await indexStand(z).catch(() => {});
+      const frageOffen = art === 'neu' && ziel && offeneFrage(ziel);
       // Erst nach der Pruefung der Sendekennung: ein zweiter Versuch derselben Mail ist keine zweite Antwort.
       const versand = async () => {
         if (antwort && ((m.beantwortet && !beantwortet) || antwortLaeuft.has(id))) throw new ApiError(409, 'Auf diese Mail hat inzwischen schon jemand geantwortet. Deine Mail ist noch nicht raus. Soll sie zusätzlich rausgehen, klicke noch einmal auf „Senden“.');
@@ -380,10 +409,9 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (!r.schon) {
         // Die Mail ist raus: ab hier darf nichts mehr wie ein Sendefehler aussehen.
         try {
-          const ziel = art === 'weiter' ? (await werIst(id)).adresse : empfaenger.find(a => !istEigen(z)(a.toLowerCase()));
-          // Eine neue Mail beantwortet nicht, was von diesem Kunden noch offen ist.
-          const bis = art !== 'neu' ? gesehen : ziel && ['neu', 'wir'].includes(vorgangFuer(ziel.toLowerCase())?.stand?.art) ? new Date(0).toISOString() : null;
-          if (ziel) setzeVorgang(vorgaengePfad(dir()), { adresse: ziel, aktion: art === 'weiter' ? 'weitergeleitet' : 'gesendet', text: (art === 'weiter' ? `an ${empfaenger.join(', ')}` : titel).slice(0, 400), wer, personen: personen(), lieferant: Boolean(lieferantVon(ziel.toLowerCase())), gesehen: bis, jetzt: now() });
+          const kunde = ziel || (art === 'weiter' ? (await werIst(id)).adresse : null);
+          const bis = art !== 'neu' ? gesehen : frageOffen ? new Date(0).toISOString() : null;
+          if (kunde) setzeVorgang(vorgaengePfad(dir()), { adresse: kunde, aktion: art === 'weiter' ? 'weitergeleitet' : 'gesendet', text: (art === 'weiter' ? `an ${empfaenger.join(', ')}` : titel).slice(0, 400), wer, personen: personen(), lieferant: Boolean(lieferantVon(kunde.toLowerCase())), gesehen: bis, jetzt: now() });
         } catch { hinweis = [hinweis, 'Die Mail ist raus, nur der Stand beim Kunden konnte nicht eingetragen werden.'].filter(Boolean).join(' '); }
         ordnerCache = null;
       }

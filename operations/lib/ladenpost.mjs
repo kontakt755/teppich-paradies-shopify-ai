@@ -33,7 +33,7 @@ const imapDatum = d => `${d.getUTCDate()}-${MONATE[d.getUTCMonth()]}-${d.getUTCF
 
 /** IMAP-Ordnernamen (modifiziertes UTF-7) lesbar machen. */
 export function ordnerName(roh) {
-  return roh.replace(/&([A-Za-z0-9+,]*)-/g, (_, b) => (b ? Buffer.from(b.replace(/,/g, '/'), 'base64').swap16().toString('utf16le') : '&'));
+  return roh.replace(/&([A-Za-z0-9+,]*)-/g, (g, b) => { const bytes = Buffer.from(b.replace(/,/g, '/'), 'base64'); return !b ? '&' : bytes.length % 2 ? g : bytes.swap16().toString('utf16le'); });
 }
 
 export const idBauen = (ordner, gueltig, uid) => `${Buffer.from(ordner).toString('base64url')}.${gueltig}.${uid}`;
@@ -217,7 +217,7 @@ export function person(wert) {
   const s = (/^\s*(?:"[^"]*"|[^",;<@])*(?:<[^<>]*>|[^\s<>,;"]+@[^\s<>,;"]+(?=\s*(?:[,;]|$)))/.exec(String(wert || ''))?.[0] || String(wert || '')).trim();
   const adresse = (/<([^<>\s]+@[^<>\s]+)>/.exec(s)?.[1] || /[^\s<>,;"]+@[^\s<>,;"]+/.exec(s)?.[0] || '').toLowerCase();
   const name = s.replace(/<[^>]*>.*$/, '').trim().replace(/^["']+|["']+$/g, '').trim();
-  return { name: name && name.toLowerCase() !== adresse ? name : '', adresse };
+  return { name: name && name.toLowerCase().replace('(at)', '@') !== adresse ? name : '', adresse };
 }
 const alleAdressen = wert => [...String(wert || '').matchAll(/[^\s<>,;"]+@[^\s<>,;"]+/g)].map(m => m[0].toLowerCase());
 
@@ -229,7 +229,7 @@ const alleAdressen = wert => [...String(wert || '').matchAll(/[^\s<>,;"]+@[^\s<>
 export function zuordnung(e, istEigen, selbst = '') {
   const ich = String(selbst).toLowerCase();
   const antwort = person(e.antwortAn); const von = person(e.von);
-  if (antwort.adresse && !istEigen(antwort.adresse)) return { ...antwort, vonUns: false, intern: false };
+  if (antwort.adresse && !istEigen(antwort.adresse) && !(KEINE_ANTWORT.test(antwort.adresse) && von.adresse && !istEigen(von.adresse))) return { ...antwort, vonUns: false, intern: false };
   if (von.adresse && !istEigen(von.adresse)) return { ...von, vonUns: false, intern: false };
   const an = alleAdressen(e.an); const erster = person(e.an);
   const benannt = adresse => ({ name: erster.adresse === adresse ? erster.name : '', adresse });
