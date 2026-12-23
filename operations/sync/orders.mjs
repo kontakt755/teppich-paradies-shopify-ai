@@ -422,7 +422,7 @@ function naechsterCursor(conn, gesehen, fehlerPraefix) {
 }
 
 /** Shopify kann dieselbe Feldliste erst mit kleinerer Seitengroesse annehmen. */
-async function seitenAbfrage(proxy, abfrage, variablen) {
+export async function seitenAbfrage(proxy, abfrage, variablen) {
   let first = variablen.first;
   for (;;) {
     try {

@@ -20,6 +20,7 @@ import { istNurLesend } from '../kern/sitzung.mjs';
 import { stoerungState } from '../bausteine/karten.mjs';
 import { liegtZuLange, teileSpalte } from '../lib/laden.mjs';
 import { wochenZeile } from '../lib/rechnungspruefung.mjs';
+import { seitGesternKarte, ueb } from '../bausteine/uebergabe.mjs';
 
 const NEU_LADEN_MS = 3 * 60 * 1000;
 const ARTEN = ['Rolle schneiden', 'Rechnung kontrollieren', 'Angebot kontrollieren', 'Sonstiges'];
@@ -54,9 +55,12 @@ async function holen() {
 }
 
 function ladenAuffrischen() {
-  if (laden.laedt || document.hidden || laden.wer || laden.formOffen) return;
+  if (laden.laedt || document.hidden || laden.wer || laden.formOffen || ueb.formOffen) return;
   holen();
 }
+
+/** Fuer die Karte "Seit gestern" (bausteine/uebergabe.mjs): nach Uebergabe oder "Gelesen" die Uebersicht neu holen. */
+export function ladenNeuLaden() { return state.route.view === 'laden' ? holen() : null; }
 
 /** Aufgeklappte Teile ueberleben das Neuzeichnen - sonst klappt alle 3 Minuten alles wieder zu. */
 function merkeAufgeklappt() {
@@ -72,6 +76,15 @@ const schnittKnopf = (e) => {
 /** Rechnung mit Abweichung (lib/rechnungspruefung.mjs): "Erledigt" nimmt sie aus der Liste - dieselbe Ablage wie "Gesehen". */
 const erledigtKnopf = e => (e.erledigen ? `<button type="button" class="btn laden-knopf" data-laden-gesehen="${esc(e.schluessel)}">Erledigt</button>` : '');
 
+/**
+ * Eigene Aufgabe abhaken. Seit 23.12.2026 auch ohne vorheriges Uebernehmen: wer die Rolle geschnitten hat, hakt
+ * direkt ab (vorher drei Klicks: Uebernehmen, Name, Erledigt - wie "Zugeschnitten"/"Gepackt" geht es jetzt mit einem).
+ */
+const aufgabeErledigtKnopf = e => (e.aufgabeId ? `<button type="button" class="btn laden-knopf" data-laden-erledigt="${esc(e.aufgabeId)}">Erledigt</button>` : '');
+
+/** Rueckruf: abgeschlossen wird er unter Kunden › Rueckrufe (mit Notiz); der Link ist der Weg dorthin, auch fuer "lesen". */
+const oeffnenLink = e => (e.href ? `<a class="btn laden-knopf" href="${esc(e.href)}">Öffnen</a>` : '');
+
 function zeile(e, { lesen }) {
   const meta = [e.art, e.von, e.anzahl ? `${e.anzahl} Mails` : null].filter(Boolean).map(esc).join(' · ');
   // Zusammengelegte Mails eines Absenders: jeder Knopf gilt fuer alle (Schluessel mit Komma, siehe ladenKlick).
@@ -83,15 +96,15 @@ function zeile(e, { lesen }) {
     : z
     ? `<span class="laden-plakette">${esc(z.wer)} kümmert sich · ${esc(since(z.seit))}</span>
        ${lesen ? '' : `<button type="button" class="btn laden-knopf" data-laden-zurueck="${k}">Zurückgeben</button>
-       ${e.aufgabeId ? `<button type="button" class="btn laden-knopf" data-laden-erledigt="${esc(e.aufgabeId)}">Erledigt</button>` : ''}${schnittKnopf(e)}${erledigtKnopf(e)}`}`
+       ${aufgabeErledigtKnopf(e)}${schnittKnopf(e)}${erledigtKnopf(e)}`}`
     : `<span class="laden-plakette${e.ton ? ` ${esc(e.ton)}` : ''}">${esc(e.alter || '')}</span>
        ${lesen ? '' : laden.wer === (e.alle || [e.schluessel]).join(',')
     ? `<span class="laden-wer"><strong>Wer?</strong>${(laden.daten.personen || []).map(n => `<button type="button" class="btn laden-knopf" data-laden-wer="${esc(n)}" data-schluessel="${k}">${esc(n)}</button>`).join('')}<button type="button" class="btn btn-ghost laden-knopf" data-laden-abbrechen>Abbrechen</button></span>`
-    : `<button type="button" class="btn laden-knopf" data-laden-uebernehmen="${k}"${laden.daten.personen ? '' : ' disabled'}>Übernehmen</button>${schnittKnopf(e)}${erledigtKnopf(e)}`}`;
+    : `<button type="button" class="btn laden-knopf" data-laden-uebernehmen="${k}"${laden.daten.personen ? '' : ' disabled'}>Übernehmen</button>${aufgabeErledigtKnopf(e)}${schnittKnopf(e)}${erledigtKnopf(e)}`}`;
   const telefon = e.schluessel.startsWith('mail:') && !lesen && !e.nurInfo ? `<button type="button" class="btn laden-knopf" data-laden-telefonisch="${k}">Telefonisch erledigt</button>` : '';
   return `<li class="laden-zeile${e.rot || (e.ton === 'crit' && e.schluessel.startsWith('mail:')) ? ' laden-zeile-rot' : ''}">
     <div class="laden-text"><p class="small muted">${meta}</p><p class="laden-titel">${esc(e.text)}</p>${e.beantwortetAm ? '<p class="small muted">Schon aus dem Hauptpostfach beantwortet</p>' : ''}${e.nurHaken ? '<p class="small muted">Hier zählt nur der Haken: bitte anrufen und danach abhaken.</p>' : ''}${e.infoText ? `<p class="small muted">${esc(e.infoText)}</p>` : ''}${e.hinweis ? `<p class="small muted">${esc(e.hinweis)}</p>` : ''}</div>
-    <div class="laden-rechts">${rechts}${telefon}</div>
+    <div class="laden-rechts">${rechts}${telefon}${oeffnenLink(e)}</div>
   </li>`;
 }
 
@@ -174,6 +187,7 @@ export function viewLaden() {
     ${zuLange ? `<div class="notice crit laden-rot" role="status">${esc(zuLange)}</div>` : ''}
     ${d.personen ? '' : `<div class="notice warn">Die Namen für „Übernehmen“ fehlen noch. Der Inhaber muss die Namen der Kolleginnen und Kollegen im Laden einmal hinterlegen (Claude im Chat Bescheid geben: „Laden-Namen eintragen“).</div>`}
     ${d.bestelldatenFehlen ? '<div class="notice warn">Die Bestelldaten fehlen. Rückrufe und wartende Kunden erscheinen erst, wenn sie wieder da sind.</div>' : ''}
+    ${seitGesternKarte(d)}
     <div class="laden-spalten">
       ${spalte(mailZeilen, { id: 'mails', titel: 'Mails', satz: 'Wer übernimmt, antwortet.', leer: mailsLeer, vorspann: mailsFehler }, lesen)}
       ${spalte(d.todos, {

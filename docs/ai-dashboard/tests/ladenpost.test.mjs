@@ -307,16 +307,18 @@ test('Arbeitsliste: Einsortieren, Alter, Weiterleiten, Unzustellbares, Hauptpost
   assert.deepEqual([l['neu@example.com'], l['alt@example.com']], ['wir', 'wir']);
 });
 
-test('Hauptpostfach: nur eine echte Antwort macht aus "Neu" ein "Warten auf Kunde"', async () => {
+test('Hauptpostfach: nur eine echte Antwort macht aus "Wir sind dran" ein "Warten auf Kunde"', async () => {
   for (const automatisch of [true, false]) {
     const dir = ordner();
     fs.mkdirSync(path.dirname(postfachPfad(dir)), { recursive: true });
     fs.writeFileSync(postfachPfad(dir), JSON.stringify({ host: 'smtp.example.invalid', port: 465, benutzer: 'haupt@example.invalid', passwort: 'test-passwort' }), { mode: 0o600 });
     assert.ok(lesePostfach(postfachPfad(dir)).zugang, 'Testzugang ist gueltig');
-    const lib = { ...echt, juengsteMails: async () => [{ id: 'a', adresse: 'kunde@example.com', am: '2026-12-21T09:00:00Z', name: '', betreff: 'Frage', vonUns: false, posteingang: true }] };
+    // Der Laden hat schon einmal an den Kunden geschrieben (nur dann wird kontakt@ gefragt, LP-FIX P1-1).
+    const lib = { ...echt, juengsteMails: async () => [{ id: 'g', adresse: 'kunde@example.com', am: '2026-12-20T09:00:00Z', name: '', betreff: 'Angebot', vonUns: true, gesendet: true, posteingang: false }, { id: 'a', adresse: 'kunde@example.com', am: '2026-12-21T09:00:00Z', name: '', betreff: 'Frage', vonUns: false, posteingang: true }] };
     const post = createLadenpost({ api: {}, dir: () => dir, lib, now: () => new Date('2026-12-22T10:00:00Z'), hauptGesendet: async () => [{ an: ['kunde@example.com'], am: Date.parse('2026-12-21T12:00:00Z'), automatisch }] });
     await post.vorgaenge(); await new Promise(r => { setTimeout(r, 20); });
-    assert.equal((await post.vorgaenge()).vorgaenge[0].stand.art, automatisch ? 'neu' : 'kunde');
+    // Automatische Antwort zaehlt nicht: der Kunde schrieb zuletzt ("Wir sind dran", Antwort da).
+    assert.equal((await post.vorgaenge()).vorgaenge[0].stand.art, automatisch ? 'wir' : 'kunde');
   }
 });
 
