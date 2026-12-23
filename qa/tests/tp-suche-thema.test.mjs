@@ -91,7 +91,7 @@ test('Buero, Objekt, Gewerbe fuehren zu Teppichboden Buero & Gewerbe, andere Boe
   for (const b of ['büro teppichboden', 'Bueroteppich', 'objektteppich', 'Objekt Teppich', 'gewerbe', 'Teppichboden Gewerbe']) {
     assert.equal(await thema(b), 'teppichboden-buero-gewerbe,|gew-a,', b);
   }
-  for (const b of ['vinyl büro', 'PVC Objektware', 'Teppichfliesen Büro', 'laminat gewerbe', 'designboden objekt']) {
+  for (const b of ['vinyl büro', 'PVC Objektware', 'Teppichfliesen Büro', 'laminat gewerbe', 'designboden objekt', 'Treppe Büro', 'Kleber Gewerbe', 'Zubehör Büro', 'Sauberlaufmatte Gewerbe']) {
     assert.equal(await thema(b), '', b);
   }
 });
@@ -99,6 +99,10 @@ test('Buero, Objekt, Gewerbe fuehren zu Teppichboden Buero & Gewerbe, andere Boe
 test('Fussleisten fuehren zu Bodenleisten, Teppichleisten nur mit Teppich im Begriff', async () => {
   for (const b of ['fussleisten weiss', 'Fußleiste', 'Sockelleiste weiß']) assert.equal(await thema(b), 'bodenleisten,|leiste-a,', b);
   assert.equal(await thema('Teppich Fußleiste'), 'teppichleisten,bodenleisten,|tleiste-a,');
+  // Review PR 3493: die Gewerberegel verdraengt die Leisten nicht.
+  for (const b of ['Fußleisten Büro', 'Sockelleisten Gewerbe']) assert.equal(await thema(b), 'bodenleisten,|leiste-a,', b);
+  assert.ok((await thema('Flurläufer Büro')).startsWith('laeufer-nach-mass,'), 'Laeufer bleibt Laeufer');
+  assert.ok((await thema('Teppichunterlage Büro')).startsWith('zubehoer-verlegeunterlagen,'), 'Unterlage bleibt Unterlage');
 });
 
 test('teppichunterlage rutschfest: Antirutsch-Unterlage zuerst, nur Lieferbares', async () => {

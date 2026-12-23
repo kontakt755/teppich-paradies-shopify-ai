@@ -118,27 +118,6 @@
     assign tp_st_kategorien = 'restposten,reste-sonderposten'
   endif
 
-  # Gewerbe (Kundenreise 2026-12-23, B5): "buro teppichboden" brachte Wohnware,
-  # "objektteppich" und "gewerbe" gar nichts. Ziel ist Teppichboden fuer Buero &
-  # Gewerbe; wer einen anderen Boden nennt, bleibt bei Shopifys Suche.
-  assign tp_st_woerter = 'buro,objektteppich,objekt teppich,objektboden,objektware,gewerbe' | split: ','
-  for tp_st_wort in tp_st_woerter
-    if tp_st_kategorien == '' and tp_st_text contains tp_st_wort
-      assign tp_st_anderer_boden = false
-      assign tp_st_boeden = 'vinyl,pvc,design,linol,laminat,parkett,kork,kautschuk,fliese,planke' | split: ','
-      for tp_st_b in tp_st_boeden
-        if tp_st_text contains tp_st_b
-          assign tp_st_anderer_boden = true
-          break
-        endif
-      endfor
-      unless tp_st_anderer_boden
-        assign tp_st_kategorien = 'teppichboden-buero-gewerbe'
-      endunless
-      break
-    endif
-  endfor
-
   # "fussleisten weiss" brachte Klebevinyl und Teppiche (Pruefung 2026-12-22).
   # Mit "teppich" im Begriff ist die Teppichleiste gemeint.
   assign tp_st_woerter = 'fussleist,sockelleist,bodenleist' | split: ','
@@ -149,6 +128,28 @@
       else
         assign tp_st_kategorien = 'bodenleisten'
       endif
+      break
+    endif
+  endfor
+
+  # Gewerbe (Kundenreise 2026-12-23, B5): "buro teppichboden" brachte Wohnware,
+  # "objektteppich" und "gewerbe" gar nichts. Ziel ist Teppichboden fuer Buero &
+  # Gewerbe; wer einen anderen Boden oder Zubehoer nennt, bleibt bei Shopifys
+  # Suche. Die Regel steht nach den Leisten, damit "fussleisten buro" Leisten bleibt.
+  assign tp_st_woerter = 'buro,objektteppich,objekt teppich,objektboden,objektware,gewerbe' | split: ','
+  for tp_st_wort in tp_st_woerter
+    if tp_st_kategorien == '' and tp_st_text contains tp_st_wort
+      assign tp_st_anderer_boden = false
+      assign tp_st_boeden = 'vinyl,pvc,design,linol,laminat,parkett,kork,kautschuk,fliese,planke,leist,treppe,kleb,zubehor,unterlage,sauberlauf,matte,profil' | split: ','
+      for tp_st_b in tp_st_boeden
+        if tp_st_text contains tp_st_b
+          assign tp_st_anderer_boden = true
+          break
+        endif
+      endfor
+      unless tp_st_anderer_boden
+        assign tp_st_kategorien = 'teppichboden-buero-gewerbe'
+      endunless
       break
     endif
   endfor
