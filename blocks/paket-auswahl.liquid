@@ -380,7 +380,7 @@
     border-radius: 7px;
     background: var(--cp-surface);
   }
-  .carpet-package__extra-{{ package_selector_id }} h3 { margin: 0 0 8px; font-size: var(--tp-fs-md); }
+  .carpet-package__extra-{{ package_selector_id }} h2 { margin: 0 0 8px; font-size: var(--tp-fs-md); }
   /* base.css setzt label:has(input[type="checkbox"]) auf align-items: center;
      das Kaestchen steht sonst neben der zweiten Zeile eines zweizeiligen Textes.
      Die Zusatzklasse hebt die Spezifitaet darueber. */
@@ -538,7 +538,8 @@
 
   {% if tp_pa_leiste_zeigen %}
     <div class="carpet-package__extra-{{ package_selector_id }}" data-rail-extra>
-      <h3>Zubehör (optional)</h3>
+      {%- comment -%} h2 statt h3: folgt direkt auf den Produkttitel (h1), Aussehen ueber die Klasse h3 wie bisher (Lighthouse heading-order 23.12.) {%- endcomment -%}
+      <h2 class="h3">Zubehör (optional)</h2>
       <label>
         <input type="checkbox" data-rail-check>
         <span>
