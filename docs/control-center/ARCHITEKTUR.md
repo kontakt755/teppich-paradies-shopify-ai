@@ -3843,6 +3843,17 @@ der Abruf gültig (ohne Markierung). Die Absenderadresse verlässt den Server ni
   nie Inhalte aus kontakt@.
 - Abmelden löscht „Ich bin“ (`tp-post-wer`, `notizenVerwerfen`), damit niemand unter dem Namen des Vorgängers handelt (Ladentag 23.12.).
 
+**Vorführsystem der Ladenpost (`npm run -s ladenpost:vorfuehrung`, seit 23.12.2026).** Eigener kleiner Server
+(`scripts/ladenpost-vorfuehrung.mjs`, nur 127.0.0.1, Port 8095) für Schulung und Ausprobieren: liefert das Control Center
+aus `docs/ai-dashboard/` mit Banner „Vorführung – keine echten Mails“ und Knopf „Auf Anfang zurücksetzen“, springt immer
+auf `#/post` und beantwortet nur die Ladenpost-Pfade (`ERLAUBTE_API`, alles andere 404). Die Ladenpost selbst läuft echt
+(`createLadenpost`), Postfach, Versand, kontakt@, Kundenakte und Entwurf sind Attrappen
+(`scripts/ladenpost-vorfuehrung-daten.mjs`, rund 30 erfundene Vorgänge, nachgespielt über dieselben API-Aufrufe wie die
+Klicks). Zweite Sicherung: `scripts/ladenpost-vorfuehrung-sperre.mjs` ist der erste Import und sperrt im Prozess jede
+ausgehende Verbindung, Namensauflösung und jeden Prozessstart; `TP_PRIVAT_DIR` zeigt auf einen Wegwerfordner, der beim
+Beenden verschwindet. Ohne wirksame Sperre startet die Vorführung nicht. Ein Vorführ-Kollege („Ben“) schreibt an einen
+Kunden, sobald dessen Mail geöffnet wird, damit die Rückfrage vor einer Doppelantwort zu sehen ist.
+
 **„Seit gestern“ und Feierabend-Übergabe (seit 2026-12-23).** Oben in `#/laden` und auf Heute (Shop-Sicht und
 Alltags-Sichten außer denen ohne Laden) steht die Karte „Seit gestern“ (`bausteine/uebergabe.mjs`). Reihenfolge
 (`seitGestern` in `lib/uebergabe.mjs`): offene Übergaben, bezahlte Warenbestellungen, seit dem Bezugspunkt rot

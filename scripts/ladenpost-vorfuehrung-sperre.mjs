@@ -41,6 +41,8 @@ if (!globalThis.__tpVorfuehrungSperre) {
   syncBuiltinESMExports();
   const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-ladenpost-vorfuehrung-'));
   process.env.TP_PRIVAT_DIR = ordner;
+  // Der Ordner haelt nur erfundene Daten dieses Prozesses: beim Beenden weg (Strg-C und kill beenden ueber process.exit).
+  process.once('exit', () => { try { fs.rmSync(ordner, { recursive: true, force: true }); } catch { /* beim Beenden nicht mehr zu melden */ } });
   globalThis.__tpVorfuehrungSperre = { seit: new Date().toISOString(), privat: ordner };
 }
 

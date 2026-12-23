@@ -399,25 +399,47 @@ export async function baueVorfuehrung({ dir, jetzt = Date.now(), kollegeMs = 20_
 }
 
 /**
- * Was in der Vorfuehrung von selbst passiert: Ben "schreibt gerade" an Moritz (jede Minute erneuert) und antwortet
- * Gustav, kurz nachdem jemand anderes angefangen hat, ihm zu schreiben - so erscheint beim Senden die Rueckfrage vor
- * einer Doppelantwort. Beides nur in der Attrappe.
+ * Was in der Vorfuehrung von selbst passiert: Ben "schreibt gerade" an Moritz (jede Minute erneuert). Sobald jemand
+ * Gustavs Mail oeffnet oder ihm zu schreiben beginnt, schreibt auch Ben an Gustav und schickt nach `kollegeMs` seine
+ * Antwort - so erscheinen erst der gelbe Hinweis und beim Senden die Rueckfrage vor einer Doppelantwort. Ist Gustav bis
+ * dahin schon beantwortet, schreibt Ben nichts. Einmal je Aufbau; alles nur in der Attrappe.
  */
 function starteLeben(s, { kollegeMs, sendeAn }) {
   const post = s.post;
   const schreibtEcht = post.schreibt.bind(post);
+  const kundeEcht = post.kunde.bind(post);
+  const mailEcht = post.mail;
   const bens = () => schreibtEcht({ an: K.moritz.adresse, wer: 'Ben' }).catch(() => {});
   bens();
   const takt = setInterval(bens, 60_000);
   takt.unref?.();
   let geplant = null;
+  const anGustav = () => [...s.mails.values()].filter(m => m.ordner === 'Gesendet' && m.adresse === K.gustav.adresse);
+  function benLegtLos() {
+    if (geplant) return;
+    const schon = anGustav().length;
+    schreibtEcht({ an: K.gustav.adresse, wer: 'Ben' }).catch(() => {});
+    geplant = setTimeout(async () => {
+      try { if (anGustav().length === schon) await sendeAn('Ben', K.gustav, 'Guten Tag Herr Gegenlicht,\n\nja, Samstag von 10 bis 14 Uhr liegen die Muster für Sie bereit.'); } catch { /* Vorfuehrung: dann eben ohne Ben */ }
+      schreibtEcht({ an: K.gustav.adresse, wer: 'Ben', fertig: true }).catch(() => {});
+    }, kollegeMs);
+    geplant.unref?.();
+  }
+  // Die Ansicht holt erst die Mail, dann den Kunden: so zeigt schon die rechte Spalte "Ben schreibt gerade".
+  post.mail = async a => {
+    const r = await mailEcht(a);
+    if (r?.gegenueber?.adresse === K.gustav.adresse && !r.vonUns) benLegtLos();
+    return r;
+  };
+  post.kunde = async a => {
+    const r = await kundeEcht(a);
+    if (r?.adresse === K.gustav.adresse) benLegtLos();
+    return r;
+  };
   post.schreibt = async a => {
     const r = await schreibtEcht(a);
-    const anGustav = String(a?.an || '').toLowerCase().includes(K.gustav.adresse) || s.mails.get(a?.id)?.adresse === K.gustav.adresse;
-    if (anGustav && a.wer !== 'Ben' && !a.fertig && !geplant) {
-      geplant = setTimeout(() => { sendeAn('Ben', K.gustav, 'Guten Tag Herr Gegenlicht,\n\nja, Samstag von 10 bis 14 Uhr liegen die Muster für Sie bereit.').catch(() => {}); }, kollegeMs);
-      geplant.unref?.();
-    }
+    const gustav = String(a?.an || '').toLowerCase().includes(K.gustav.adresse) || s.mails.get(a?.id)?.adresse === K.gustav.adresse;
+    if (gustav && a.wer !== 'Ben' && !a.fertig) benLegtLos();
     return r;
   };
   return () => { clearInterval(takt); if (geplant) clearTimeout(geplant); };

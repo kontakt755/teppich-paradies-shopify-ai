@@ -32,7 +32,7 @@ const VORFUEHRUNG_CSS = `
 .tp-vorfuehrung{position:sticky;top:0;z-index:60;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 14px;background:var(--warn-soft);color:var(--text);border-bottom:2px solid var(--warn);font-size:var(--tp-fs-sm)}
 .tp-vorfuehrung strong{font-size:var(--tp-fs-lg)}
 .tp-vorfuehrung span{flex:1 1 220px;min-width:0}
-body.tp-vorfuehrung-an #mainnav a:not([href="#/post"]),body.tp-vorfuehrung-an #tabbar,body.tp-vorfuehrung-an .kopf-start,body.tp-vorfuehrung-an a.btn[href="#/laden"]{display:none}
+body.tp-vorfuehrung-an #mainnav a:not([href="#/post"]),body.tp-vorfuehrung-an #tabbar,body.tp-vorfuehrung-an .kopf-start,body.tp-vorfuehrung-an a.btn[href="#/laden"],body.tp-vorfuehrung-an a[href^="#/kunden"]{display:none}
 @media (max-width:600px){.tp-vorfuehrung{padding:6px 10px}.tp-vorfuehrung span{display:none}}
 `;
 const VORFUEHRUNG_JS = `
@@ -191,15 +191,9 @@ export async function starteVorfuehrung({ port = STANDARD_PORT, kollegeMs = 20_0
   return { server, url, stoppe, stand: () => aktuell };
 }
 
-function aufraeumen() {
-  const ordner = sperrOrdner();
-  if (ordner) try { fs.rmSync(ordner, { recursive: true, force: true }); } catch { /* beim Beenden nicht mehr zu melden */ }
-}
-
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const i = process.argv.indexOf('--port');
   const port = Number(i > 0 ? process.argv[i + 1] : process.env.TP_VORFUEHRUNG_PORT || STANDARD_PORT);
-  process.once('exit', aufraeumen);
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(sig, () => process.exit(0));
   starteVorfuehrung({ port, kollegeMs: Number(process.env.TP_VORFUEHRUNG_KOLLEGE_MS || 20_000) }).then(({ url, stand }) => {
     const n = stand().s.mails.size;
