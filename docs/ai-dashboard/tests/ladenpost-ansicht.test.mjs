@@ -146,13 +146,18 @@ test('Z11 Uebersicht meldet eine neue Notiz beim offenen Kunden: die rechte Spal
 
 // ---------- Meldung nach gescheitertem Entwurf (L4) ----------
 function schreibfenster() {
-  const u = { toasts: [] };
+  const u = { toasts: [], gesendet: [], antworten: null };
   const speicher = new Map();
   const ctx = {
     esc, toast: t => u.toasts.push(t), betreffMit: lp.betreffMit, offenerPlatzhalter: lp.offenerPlatzhalter,
-    orgSchreiben: async () => { throw Object.assign(new Error('Claude konnte gerade keinen Entwurf schreiben. Du kannst selbst schreiben oder es später noch einmal versuchen.'), { status: 503 }); },
+    orgSchreiben: async (pfad, body) => {
+      u.gesendet.push({ pfad, body: structuredClone(body) });
+      const a = u.antworten?.shift();
+      if (a) { if (a.status) throw Object.assign(new Error(a.message), a); return a; }
+      throw Object.assign(new Error('Claude konnte gerade keinen Entwurf schreiben. Du kannst selbst schreiben oder es später noch einmal versuchen.'), { status: 503 });
+    },
     localStorage: { getItem: k => speicher.get(k) ?? null, setItem: (k, v) => speicher.set(k, v), removeItem: k => speicher.delete(k), key: () => null, length: 0 },
-    document: { querySelector: () => null }, window: { confirm: () => true }, crypto: globalThis.crypto, Object, JSON,
+    document: { querySelector: () => null }, window: { confirm: () => true }, crypto: globalThis.crypto, Object, JSON, structuredClone,
   };
   const api = vm.runInNewContext(`${BRIEF}\n({ briefBeginnen, briefHinweis, briefMaske, briefFuer, briefKlick })`, ctx);
   return { ...api, u };
@@ -167,4 +172,20 @@ test('Entwurf scheitert: oben steht nicht "Senden nicht abgeschlossen"', async (
   // Gegenprobe: ein gescheitertes Senden heisst weiter so.
   s.briefFuer(key).fehler = 'Der Mailserver antwortet gerade nicht.';
   assert.match(s.briefHinweis(null, null), /Senden nicht abgeschlossen/);
+});
+
+test('L2 Rueckfrage beim Senden: der Text bleibt, der naechste Klick sendet bewusst (trotzdem) mit dem gezeigten Klick-Stand', async () => {
+  const s = schreibfenster();
+  const klick = { am: '2026-12-23T09:55:00.000Z', wer: null };
+  const key = s.briefBeginnen('antwort', { id: 'm1', betreff: 'Frage', antwortAn: ['kunde@example.com'], an: 'laden@example.invalid', kopie: '', postfach: 'laden@example.invalid', dateien: [] }, { gesehen: '2026-12-23T09:00:00.000Z', klick });
+  s.briefFuer(key).text = 'Ja, gern.';
+  const satz = 'Person A hat um 11:01 Uhr schon eine Mail an kunde@example.com geschickt. Deine Mail ist noch nicht raus. Soll sie zusätzlich rausgehen, klicke noch einmal auf „Senden“.';
+  s.u.antworten = [{ status: 409, message: satz }, { gesendet: true, hinweis: null }];
+  const klickSenden = () => s.briefKlick({ target: { closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : sel === '[data-brief-senden]' ? {} : null) } }, { wer: 'Person B', zeichne() {}, gesendet() {} });
+  klickSenden(); await ruhe();
+  assert.equal(s.briefFuer(key).fehler, satz);
+  klickSenden(); await ruhe();
+  const [erst, dann] = s.u.gesendet;
+  assert.deepEqual([erst.body.klick, erst.body.trotzdem, dann.body.trotzdem, erst.body.sendeId === dann.body.sendeId], [klick, false, true, false]);
+  assert.equal(s.briefFuer(key), null, 'gesendet und verworfen');
 });

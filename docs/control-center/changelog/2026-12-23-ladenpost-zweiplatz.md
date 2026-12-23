@@ -10,12 +10,17 @@
     Notizen sperren niemanden.
   - Notiz und Nachfassdatum vom anderen Platz erscheinen beim nächsten Abruf (spätestens nach einer Minute).
   - Ein gescheiterter Entwurf von Claude steht im Schreibfenster, nicht mehr als „Senden nicht abgeschlossen“.
+  - Vor jedem Versand (auch „Neue Mail“ und „Als neue Mail weiterschreiben“) fragt die Ladenpost nach, wenn ein
+    Kollege dem Kunden inzwischen geschrieben hat, gerade schreibt oder aus kontakt@ geantwortet wurde, mit Namen und
+    Uhrzeit. Ein zweiter Klick auf „Senden“ schickt die Mail bewusst trotzdem. Dieselbe Person fragt sich nie selbst.
+  - Fehlt der Ordner „Gesendet“, wird die beantwortete Mail trotzdem als „Beantwortet“ markiert.
+  - Eine „Neue Mail“ kurz nach einer noch nicht angezeigten Kundenmail lässt den Kunden unter „Wir sind dran“.
 - **Getestet:**
   - Zwei-Platz-Prüfstand (eine Serverinstanz, Person A und B, Uhr stellbar, Versand als Zähler) mit den Abnahmefällen
     Z1 bis Z13; Klicktests der Ansicht ohne Browser. Noch offene Fälle stehen dort als „bleibt rot bis …“.
 - **Risiken/Annahmen:**
   - „Angerufen“ durch einen Kollegen mit aktuellem Stand macht ihn weiter zuständig (Entscheidung des Inhabers offen).
-  - Beim Senden prüft der Server noch nicht je Kunde (doppelte Antworten, Z1 und Z5 bis Z9), `#/laden` und Ladenpost
-    kennen ihre Übernahmen noch nicht gegenseitig (Z12).
+  - Ist kontakt@ beim Senden nicht in 5 s erreichbar, geht die Mail mit Hinweis raus.
+  - `#/laden` und Ladenpost kennen ihre Übernahmen noch nicht gegenseitig (Z12).
 - **Nächste Stufe:**
-  - Prüfung je Kunde beim Senden (L2), Abgleich mit `#/laden` (L5).
+  - Abgleich mit `#/laden` (L5).
