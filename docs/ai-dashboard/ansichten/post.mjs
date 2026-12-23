@@ -516,11 +516,12 @@ function standBlock(k) {
     </div>` : ''}
     <h3>Telefonat</h3>
     <div class="post-knoepfe">${b('angerufen', lieferant ? 'Lieferant angerufen – erreicht' : 'Angerufen – erreicht')}${b('nicht-erreicht', 'Nicht erreicht')}${offen ? `<button type="button" class="btn" data-post-rueckruf-auf aria-expanded="${rueckrufOffen}">Rückruf vereinbart …</button>` : ''}</div>
-    ${rueckrufOffen ? `<div class="post-klappe" role="group" aria-label="Rückruf vereinbart"><div class="post-knoepfe"><label>Rückruf am <input type="date" id="postRueckruf" value="${esc(post.rueckrufTag || tagPlus(new Date(), 1))}" min="${tagVon(new Date())}" max="${tagPlus(new Date(), 180)}" data-focus-erhalten></label>${b('rueckruf', 'Rückruf speichern', true)}<button type="button" class="btn" data-post-rueckruf-zu>Abbrechen</button></div></div>` : ''}
+    ${rueckrufOffen ? `<div class="post-klappe" role="group" aria-label="Rückruf vereinbart"><div class="post-knoepfe post-datum"><label>Rückruf am <input type="date" id="postRueckruf" value="${esc(post.rueckrufTag || tagPlus(new Date(), 1))}" min="${tagVon(new Date())}" max="${tagPlus(new Date(), 180)}" data-focus-erhalten></label>${b('rueckruf', 'Rückruf speichern', true)}<button type="button" class="btn" data-post-rueckruf-zu>Abbrechen</button></div></div>` : ''}
     ${lieferant ? '' : `<h3>Sonst passiert?</h3>
     <div class="post-knoepfe">${b('meldet-sich', 'Kunde meldet sich')}${b('im-laden', 'War im Laden')}${b('warten-lieferant', 'Warten auf Lieferant')}</div>`}
     ${uebergabeOffen ? '' : notizFeld('Notiz, z. B. was am Telefon besprochen wurde (freiwillig, kommt zum Klick dazu)')}
-    <div class="post-knoepfe">${uebergabeOffen ? '' : b('notiz', 'Nur Notiz speichern')}${offen ? `<label class="small">${wartet ? 'Nachfassen am' : 'Wieder melden am'} <input type="date" id="postNachfassen" value="${esc(post.datum ?? stand.nachfassenAm ?? '')}" min="${tagVon(new Date())}" max="${tagPlus(new Date(), 180)}" data-focus-erhalten></label>${b('nachfassen', 'Datum speichern')}` : ''}</div>
+    ${uebergabeOffen ? '' : `<div class="post-knoepfe">${b('notiz', 'Nur Notiz speichern')}</div>`}
+    <div class="post-knoepfe post-datum">${offen ? `<label class="small">${wartet ? 'Nachfassen am' : 'Wieder melden am'} <input type="date" id="postNachfassen" value="${esc(post.datum ?? stand.nachfassenAm ?? '')}" min="${tagVon(new Date())}" max="${tagPlus(new Date(), 180)}" data-focus-erhalten></label>${b('nachfassen', 'Datum speichern')}` : ''}</div>
     ${eintraege.length ? '' : '<p class="small muted">Noch keine Notiz.</p>'}
   </div>`;
 }
@@ -576,7 +577,7 @@ export function viewPost() {
       <a class="btn" href="#/laden">Zu tun im Laden</a></div>
     ${briefHinweis(post.wahl, neuOffen())}
     ${post.rueck ? `<div class="notice post-rueck" role="status">${esc(post.rueck.text)} <button type="button" class="btn" data-post-rueck>Rückgängig</button></div>` : ''}
-    <div class="post-raster${post.wahl || neuOffen() ? ' post-offen-mail' : ''}">
+    <div class="post-raster${post.wahl || neuOffen() ? ' post-offen-mail' : ''}${post.bereich === 'start' && !post.q ? ' post-start' : ''}">
       ${spalte('ordner', 'Aufgaben und Ordner', 'o', arbeitSpalte() + ordnerSpalte())}
       ${spalte('mails', 'Mails', `${post.bereich}|${post.schluessel}|${post.q}`, mailSpalte())}
       ${spalte('lesen', 'Mail', post.wahl || post.neu || '', `${post.wahl || neuOffen() ? '<button type="button" class="btn post-zurueck" data-post-zurueck>Zurück zur Liste</button>' : ''}${lesen()}`)}

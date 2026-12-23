@@ -108,7 +108,9 @@ button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--
   .post-text { max-width: none; }
 }
 /* Stufe 4: grosse Knoepfe beim Kunden, Klappen fuer Uebergeben und Rueckruf. */
-.post-stand .btn { min-height: 44px; }
+.post-stand .btn { min-height: 44px; padding-inline: 10px; white-space: normal; line-height: 1.2; text-align: center; justify-content: center; }
+/* Knoepfe als gleich breite Kacheln: zwei je Zeile in der schmalen Kundenspalte, nichts rutscht einzeln nach unten. */
+.post-stand .post-knoepfe:not(.post-datum) { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
 .post-stand h3 { margin: 16px 0 6px; font-size: var(--tp-fs-sm); color: var(--text-2); }
 .post-klappe { display: grid; gap: 10px; margin-top: 10px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface-2); }
 .post-klappe .post-notiz { margin-top: 0; }
@@ -127,3 +129,9 @@ button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--
 .post-rueck .btn { min-height: 44px; }
 .post-akte { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .post-akte-zeile { display: grid; gap: 6px; padding: 8px 10px; }
+/* Uebersicht ohne offene Mail: die Liste nimmt die ganze Breite, die leeren Spalten Mail und Kunde fallen weg. */
+@media (min-width: 861px) {
+  .post-raster.post-start:not(.post-offen-mail) { grid-template-columns: 210px minmax(0, 1fr); }
+  .post-raster.post-start:not(.post-offen-mail) .post-lesen, .post-raster.post-start:not(.post-offen-mail) .post-kunde { display: none; }
+  .post-raster.post-start:not(.post-offen-mail) .post-mails > * { max-width: 980px; }
+}
