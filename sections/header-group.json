@@ -123,15 +123,16 @@
           "type": "_tp-menu-kachel",
           "settings": {
             "menu_match": "Teppiche",
+            "image_only_match": "Alle Teppiche",
             "image": "shopify://shop_images/teppiche-menue-wohnzimmer-parkett.jpg",
             "subtitle": "Standardgrößen oder nach Maß"
           }
         },
-        "tp_kachel_teppiche_alle": {
+        "tp_kachel_zubehoer_teppichleisten": {
           "type": "_tp-menu-kachel",
           "settings": {
-            "menu_match": "Alle Teppiche",
-            "image": "shopify://shop_images/teppiche-menue-wohnzimmer-parkett.jpg",
+            "menu_match": "Teppichleisten",
+            "image": "shopify://shop_images/Cubu60-geschlossen-fern-1132-lo.png",
             "subtitle": ""
           }
         },
@@ -260,7 +261,7 @@
           "type": "_tp-menu-kachel",
           "settings": {
             "menu_match": "Profile",
-            "image": "shopify://shop_images/products_464026.jpg",
+            "image": "shopify://shop_images/treppenkante-alu-43x15-gerundet-nach-mass-alu-natur-farbansicht.jpg",
             "subtitle": ""
           }
         },
@@ -292,7 +293,7 @@
           "type": "_tp-menu-kachel",
           "settings": {
             "menu_match": "Reinigungsmittel",
-            "image": "shopify://shop_images/products_637719.jpg",
+            "image": "shopify://shop_images/products_467313.jpg",
             "subtitle": ""
           }
         },
@@ -502,7 +503,7 @@
         "tp_kachel_marke_jab",
         "tp_kachel_teppich_kunstrasen",
         "tp_kachel_teppiche",
-        "tp_kachel_teppiche_alle",
+        "tp_kachel_zubehoer_teppichleisten",
         "tp_kachel_teppiche_standard",
         "tp_kachel_teppiche_mass",
         "tp_kachel_fliesen",
