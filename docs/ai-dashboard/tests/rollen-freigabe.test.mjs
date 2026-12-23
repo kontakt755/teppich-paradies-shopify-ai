@@ -55,6 +55,7 @@ const MITARBEITER_ERLAUBT = [
   'einkauf/lieferanten',
   'einkauf/lieferant',
   'einkauf/bestellmail',
+  'einkauf/angebot-bestelltexte',
   'einkauf/musterlager',
   'einkauf/musterlager-farben',
   'einkauf/reste-abgleich',

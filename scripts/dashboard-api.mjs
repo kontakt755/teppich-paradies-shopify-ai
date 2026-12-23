@@ -14,6 +14,8 @@
  */
 
 import { leseKettelversand, aendereKettelversand, beimKettler, kettelAuftragSichtbar, packVergleich } from '../operations/lib/kettelversand.mjs';
+import { artikelIndex, bestelltexte } from '../operations/lib/bestelltext-angebot.mjs';
+import { bestelltextAktiv, leseAngenommene } from '../operations/lib/angenommene-angebote.mjs';
 import { leseVersandtarife as kettelTarife } from '../operations/lib/versandtarife.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -465,6 +467,7 @@ const DOLMETSCHER_LABEL = 'net.teppich-paradies.whatsapp-dolmetscher';
 export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.cwd(), rebuild = null, stateDir = null, ledgerPath = null, privatDirPath = null, now = () => new Date(), nachfassPostfachLesen = null, sitzungenVerwerfen = null, env = process.env, shopifyZugang = null, tailscale = leseTailscaleStatus, verbrauchSammeln = null, dolmetscherDienst = null, vorlagenStatusLesen = null, launchAgentsDir = null, gedaechtnisDir = null, ratgeberPdf = null, begleitblattPdf = null, begleitblattQr = undefined, papierDruck = null } = {}) {
   const serviceLaden = createServiceLadenAbgleich({ root, env, jetzt: () => now().getTime() });
   let userCache = null;
+  let angebotIndex = { lexikon: null, index: [] };
   let labelCache = { at: 0, names: [] };
   // Prozesszustand des Knopfs "Jetzt aktualisieren" - genau ein Lauf gleichzeitig,
   // pro Serverprozess (nicht persistent; ein Neustart des Servers vergisst einen
@@ -4044,6 +4047,27 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         if (e instanceof LieferantenFehler) throw new ApiError(400, e.message);
         throw e;
       }
+    },
+
+    /**
+     * Bestelltexte aus angenommenen Lexware-Angeboten - nur Text zum Kopieren, rein lesend. Ohne den privaten Schalter
+     * (lexware-angebote/bestelltext.json) kommt nur { aktiv: false } zurueck, kein Kundenname und kein Text.
+     */
+    einkaufAngebotBestelltexte() {
+      const dir = privatDirPath || privatDir();
+      if (!bestelltextAktiv(dir)) return { aktiv: false, angebote: [] };
+      const lexikon = readJsonGecacht(path.join(dir, 'lexikon', 'produkte.json'));
+      if (!lexikon) return { aktiv: true, stand: null, angebote: [], hinweis: 'Das Lexikon ist noch nicht exportiert – ohne Artikelliste gibt es keinen Bestelltext.' };
+      const ablage = leseAngenommene(dir);
+      // Rund 28.000 Varianten: der Index gilt, bis ein neuer Export ein neues Objekt liefert.
+      if (angebotIndex.lexikon !== lexikon) angebotIndex = { lexikon, index: artikelIndex(lexikon) };
+      let belege = [];
+      let hinweis = ablage.angebote.length ? null : 'Es sind noch keine angenommenen Angebote abgeholt.';
+      try { belege = Object.values(leseBelege(lieferbelegePfad(dir)).belege); } catch { hinweis = 'Die Lieferantenbelege sind nicht lesbar: Es wird nicht geprüft, ob schon Post zu einem Angebot vorliegt.'; }
+      const stammdaten = leseStammdaten(stammdatenPfad(dir));
+      const auchBei = readJsonGecacht(path.join(dir, 'lexikon', 'auch-bei.json'))?.produkte || {};
+      const angebote = ablage.angebote.map(angebot => bestelltexte({ angebot, index: angebotIndex.index, stammdaten, belege, auchBei, jetzt: now() })).filter(r => r.ergebnis !== 'nichtsZuBestellen');
+      return { aktiv: true, stand: ablage.stand, angebote, hinweis };
     },
 
     /**

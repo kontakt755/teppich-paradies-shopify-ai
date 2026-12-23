@@ -83,6 +83,8 @@
     "belege:eingang": "node operations/scripts/belege-eingang.mjs",
     "belege:bank": "node operations/scripts/belege-bank.mjs",
     "bank:lexware": "node operations/scripts/bank-lexware.mjs",
+    "belege:fehlen": "node operations/scripts/belege-fehlen.mjs",
+    "angebot:bestelltext": "node operations/scripts/angebot-bestelltext.mjs",
     "belege:mappe": "node operations/scripts/belege-mappe.mjs",
     "zahlung:sammeldatei": "node operations/scripts/zahlung-sammeldatei.mjs",
     "zahlung:freigeben": "node operations/scripts/zahlung-freigeben.mjs",

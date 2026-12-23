@@ -1,0 +1,55 @@
+/**
+ * Einkauf, Reiter "Aus Angebot": Bestelltext je Lieferant aus angenommenen Lexware-Angeboten, nur zum Kopieren.
+ * Der Reiter erscheint erst, wenn der Server den privaten Schalter als eingeschaltet meldet. Hier gibt es bewusst
+ * keinen Senden-, Bestellt- oder Mail-Knopf: bestellt wird wie bisher von Hand.
+ */
+import { esc, fmtDate, fmtDateTime } from '../../kern/helfer.mjs';
+import { state } from '../../kern/zustand.mjs';
+import { fetchEinkauf } from '../../kern/api.mjs';
+import { render } from '../../kern/render.mjs';
+import { emptyState, stoerungState } from '../../bausteine/karten.mjs';
+
+let daten = null;
+let laden = false;
+if (typeof window !== 'undefined') window.addEventListener('tp-sitzung-beendet', () => { daten = null; laden = false; });
+
+export function ensureBestelltexte() {
+  if (daten || laden) return;
+  laden = true;
+  fetchEinkauf('/api/einkauf/angebot-bestelltexte').then(d => { daten = d; laden = false; if (d?.aktiv && state.route.view === 'einkauf') render(); });
+}
+export const bestelltexteAktiv = () => daten?.aktiv === true;
+
+const ERGEBNIS = { vollstaendig: 'Text vollständig', teilweise: 'teilweise – Rest klären', unklar: 'von Hand klären' };
+const menge = p => (p.menge ? ` (${Number(p.menge).toLocaleString('de-DE')} ${p.einheit || ''})` : '');
+const liste = (titel, l) => (l.length ? `<details><summary>${esc(titel)} (${l.length})</summary><ul>${l.map(p => `<li>${esc(p.name)}${esc(menge(p))}</li>`).join('')}</ul></details>` : '');
+function kopierfeld(id, text, knopf) {
+  return `<textarea id="${id}" class="input" readonly rows="${Math.min(20, text.split('\n').length + 1)}" style="width:100%;font-family:inherit" aria-label="${esc(knopf)}">${esc(text)}</textarea>
+    <p><button type="button" class="btn btn-sm" data-kopieren="${id}">${esc(knopf)}</button></p>`;
+}
+
+export function angebotKarte(a, nr = 0) {
+  const zumSchreiben = a.unklar.filter(u => u.vorlage);
+  return `<section class="card" style="margin-bottom:14px">
+    <h2 style="margin:0">${esc(a.nummer)} · ${esc(a.kunde || 'ohne Kundennamen')}</h2>
+    <p class="small muted">Angebot vom ${esc(fmtDate(a.datum))} · ${esc(ERGEBNIS[a.ergebnis] || a.ergebnis)}</p>
+    <div class="notice warn"><ul>${a.hinweise.map(h => `<li>${esc(h)}</li>`).join('')}</ul></div>
+    ${a.bestellungen.map((b, i) => `<h3>${esc(b.name)}${b.ziel === 'kettler' ? ' · für unseren Kettler' : ''}</h3>
+      ${b.kontakt ? `<p class="small muted" style="overflow-wrap:anywhere">${esc(b.kontakt)}</p>` : ''}
+      ${b.hinweise.length ? `<ul class="small">${b.hinweise.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
+      ${kopierfeld(`abt-${nr}-${i}`, `${b.betreff}\n\n${b.text}`, 'Bestelltext kopieren')}`).join('')}
+    ${a.unklar.length ? `<h3>Unklar – von Hand klären</h3><ul>${a.unklar.map(u => `<li>${esc(u.name)}${esc(menge(u))}: ${esc(u.grund)}${u.kandidaten?.length ? `<br><span class="small muted">Möglich: ${esc(u.kandidaten.join(' | '))}</span>` : ''}</li>`).join('')}</ul>` : ''}
+    ${zumSchreiben.length ? `<p class="small muted">Zum Weiterschreiben – Lieferant und Artikelnummer ergänzt du selbst:</p>${kopierfeld(`abt-${nr}-v`, zumSchreiben.map(u => u.vorlage).join('\n\n'), 'Positionen kopieren')}` : ''}
+    ${liste('Aus eigenem Bestand – nicht bestellen, Bestand prüfen', a.bestand)}${liste('Leistung mit Material – Lager prüfen', a.leistungMitMaterial)}${liste('Arbeit – nichts zu bestellen', a.arbeit)}
+  </section>`;
+}
+
+export function viewAngebotBestelltexte() {
+  ensureBestelltexte();
+  if (!daten) return '<div class="empty">Lade Bestelltexte …</div>';
+  if (daten.fehler) return stoerungState(daten, 'Die Bestelltexte');
+  if (!daten.aktiv) return emptyState('Diese Funktion ist ausgeschaltet.', '');
+  if (!daten.angebote?.length) return emptyState('Gerade kein angenommenes Angebot mit Ware zum Bestellen.', daten.hinweis || '');
+  return `<p class="small muted">Angenommene Angebote aus Lexware, Stand ${esc(fmtDateTime(daten.stand))}. Die Texte sind Vorschläge zum Kopieren: Hier wird nichts gesendet und nichts als bestellt eingetragen.${daten.hinweis ? ` ${esc(daten.hinweis)}` : ''}</p>
+    ${daten.angebote.map(angebotKarte).join('')}`;
+}
