@@ -507,8 +507,34 @@
       auswahl.appendChild(ohne);
       var art = vorher && vorher !== 'ohne' ? (einfassungen.filter(function (x) { return String(x.id) === vorher; })[0] || {}).art : null;
       var gleich = art ? passend.filter(function (x) { return x.art === art; })[0] : null;
-      auswahl.value = gleich ? String(gleich.id) : (vorher === 'ohne' ? 'ohne' : (ausLink && passend[0] ? String(passend[0].id) : ''));
+      var gemerkt = String(laeuferGemerkt().einfassung || '');
+      var zurueck = gemerkt === 'ohne' || passend.some(function (x) { return String(x.id) === gemerkt; }) ? gemerkt : '';
+      auswahl.value = gleich ? String(gleich.id) : (vorher === 'ohne' ? 'ohne' : (ausLink && passend[0] ? String(passend[0].id) : zurueck));
       ausLink = false;
+    }
+
+    // Browser "Zurueck": Einfassung und Bandfarbe baut erst das Skript als Liste
+    // auf; Safari stellt darin nichts wieder her, Chrome die Bandfarbe nicht.
+    // Die Wahl des Kunden liegt deshalb am Verlaufseintrag (history.state, wie
+    // assets/tp-rollware-rechner.js) und kommt nur auf genau dieser Seite
+    // zurueck, nie in einem frischen Aufruf. Gemerkt wird nur bei einer Wahl des
+    // Kunden (change), nie beim Rechnen; zurueck kommt es nur bis zur ersten
+    // neuen Wahl, danach gilt wieder allein die Liste.
+    var MERK_LAEUFER = 'tpLaengenLaeufer-' + (el.id || '');
+    var gemerktGilt = true;
+    function laeuferMerken() {
+      try {
+        var wahl = { einfassung: auswahl ? auswahl.value : '', band: farbAuswahl ? farbAuswahl.value : '' };
+        var alt = window.history.state;
+        if (alt && JSON.stringify(alt[MERK_LAEUFER]) === JSON.stringify(wahl)) return;
+        var neu = Object.assign({}, alt);
+        neu[MERK_LAEUFER] = wahl;
+        window.history.replaceState(neu, '');
+      } catch (err) { /* Verlauf gesperrt: dann ohne Merken */ }
+    }
+    function laeuferGemerkt() {
+      if (!gemerktGilt) return {};
+      try { return (window.history.state || {})[MERK_LAEUFER] || {}; } catch (err) { return {}; }
     }
 
     // Bandfarben zur gewaehlten Ausfuehrung: eine Farbe ist fest, mehrere zur Wahl.
@@ -531,7 +557,8 @@
         o.textContent = f;
         farbAuswahl.appendChild(o);
       });
-      farbAuswahl.value = farben.indexOf(vorher) >= 0 ? vorher : (farben.length === 1 ? farben[0] : '');
+      var gemerkt = String(laeuferGemerkt().band || '');
+      farbAuswahl.value = farben.indexOf(vorher) >= 0 ? vorher : (farben.length === 1 ? farben[0] : (farben.indexOf(gemerkt) >= 0 ? gemerkt : ''));
       if (farbFeld) farbFeld.hidden = farben.length === 0;
       return farben;
     }
@@ -654,8 +681,12 @@
 
     // Zwei offene Tabs: vor dem Absenden noch einmal nachsehen, ob der
     // Sperrgut-Zuschlag inzwischen im Warenkorb steht.
+    // Vor dem Absenden aus den Feldern neu rechnen: gesendet wird, was dort steht
+    // (nach "Zurueck" konnte der Stand sonst aelter sein als die Felder).
     function hinzufuegen() {
-      if (inFlight || !stand) return;
+      if (inFlight) return;
+      zeigen();
+      if (!stand) return;
       if (sperrgut && stand.erg.sperrgut && typeof fetch === 'function') {
         inFlight = true;
         fetch('/cart.js', { headers: { Accept: 'application/json' } })
@@ -766,6 +797,10 @@
     [inLaenge, inAnzahl].forEach(function (i) { i.addEventListener('input', zeigen); });
     el.addEventListener('change', zeigen);
     cta.addEventListener('click', hinzufuegen);
+    // Erst nach dem Neurechnen merken: dann steht die Bandfarbe zur neuen Einfassung fest.
+    [auswahl, farbAuswahl].forEach(function (f) {
+      if (f) f.addEventListener('change', function () { gemerktGilt = false; setTimeout(laeuferMerken, 0); });
+    });
     document.addEventListener('tp:farbe-wechsel', function (e) {
       gewaehlt = e.detail && e.detail.variantId ? String(e.detail.variantId) : null;
       zeigen();
@@ -786,8 +821,17 @@
     window.addEventListener('popstate', function () { gewaehlt = null; zeigen(); });
     // Zuschlag schon im Warenkorb? Beim Laden und nach jeder Warenkorbaenderung.
     document.addEventListener('cart:update', function () { setTimeout(warenkorbLesen, 300); });
-    // Zurueck-Taste: die Seite kommt fertig aus dem Speicher, der Warenkorb kann neuer sein.
-    window.addEventListener('pageshow', function (e) { if (e.persisted) warenkorbLesen(); });
+    // Zurueck-Taste: Der Browser stellt Laenge, Anzahl, Stange/Zuschnitt und
+    // Einfassung erst nach dem ersten Rechnen wieder her, ohne Ereignis (Formular
+    // 100 cm x 14, Preis und Warenkorb noch ganze Stange 270 cm). Das kann auch
+    // erst nach pageshow geschehen, deshalb rechnet der naechste Takt neu - wie
+    // assets/tp-rollware-rechner.js. Laeuft gerade ein Warenkorb-Aufruf, rechnet
+    // dieser am Ende selbst neu. Aus dem Zurueck-Speicher (persisted) kann
+    // ausserdem der Warenkorb neuer sein.
+    window.addEventListener('pageshow', function (e) {
+      setTimeout(function () { if (!inFlight) zeigen(); }, 0);
+      if (e.persisted) warenkorbLesen();
+    });
     zeigen();
     warenkorbLesen();
   }

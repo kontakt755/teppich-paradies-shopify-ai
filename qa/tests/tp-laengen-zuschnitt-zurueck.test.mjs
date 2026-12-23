@@ -1,0 +1,269 @@
+// Browser "Zurueck" auf Treppenkante und Laeufer nach Mass
+// (assets/tp-laengen-zuschnitt.js). Der Browser stellt die Felder erst nach dem
+// ersten Rechnen wieder her, ohne Ereignis:
+// - Treppenkante: Formular 100 cm x 14 (Zuschnitt), Preis 27 EUR und Warenkorb
+//   eine ganze Stange 270 cm - statt 140 EUR fuer 14 Stuecke.
+// - Laeufer: Laenge und Anzahl gefuellt, der Knopf blieb bei "Bitte Laenge
+//   eingeben", die Bandfarbe leer (die Liste baut erst das Skript).
+// Hier laeuft das ganze Asset (vm) mit einem kleinen DOM-Ersatz, ohne Browser.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+
+const quelle = readFileSync(new URL('../../assets/tp-laengen-zuschnitt.js', import.meta.url), 'utf8');
+
+class El {
+  constructor(tag = 'div') {
+    Object.assign(this, { tagName: tag.toUpperCase(), textContent: '', hidden: false, disabled: false, checked: false,
+      attrs: {}, hoerer: {}, dataset: {}, kinder: [] });
+    this.klassen = new Set();
+    this.classList = { add: (k) => this.klassen.add(k), remove: (k) => this.klassen.delete(k), contains: (k) => this.klassen.has(k) };
+  }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return this.attrs[k] ?? null; }
+  addEventListener(t, f) { (this.hoerer[t] ||= []).push(f); }
+  feuer(t, e = {}) { (this.hoerer[t] || []).forEach((f) => f(e)); }
+  appendChild(k) { this.kinder.push(k); return k; }
+  insertAdjacentElement(_wo, k) { this.nachbar = k; return k; }
+  getBoundingClientRect() { return { top: 10, bottom: 20 }; }
+  scrollIntoView() {}
+  focus() {}
+}
+
+// Auswahlliste wie im Browser: ein Wert ohne passende Option wird leer, ohne
+// gesetzten Wert gilt die erste Option, textContent = '' leert die Liste.
+class Select extends El {
+  constructor() { super('select'); this.options = []; this.wert = null; }
+  get value() {
+    if (this.wert !== null && this.options.some((o) => o.value === this.wert)) return this.wert;
+    return this.wert === null && this.options[0] ? this.options[0].value : '';
+  }
+  set value(v) { this.wert = this.options.some((o) => o.value === String(v)) ? String(v) : ''; }
+  set textContent(t) { if (t === '') { this.options = []; this.wert = null; } }
+  get textContent() { return ''; }
+  appendChild(o) { this.options.push(o); return o; }
+}
+
+const PROFIL = {
+  min_cm: 20, max_cm: 270, max_stueck: 50, bohrungen: ['gebohrt'], modus: 'profil', produkt: 'Treppenkante Test',
+  produkt_id: 1, stangen: true, min_gesamt_cm: 0, selected_id: 11,
+  varianten: [{ id: 11, price: 10, compare_at_price: null, available: true, breite: null, schraube: null, stange_cm: 270, titel: 'Silber' }, null],
+};
+const LAEUFER = {
+  min_cm: 50, max_cm: 1000, max_stueck: 10, bohrungen: [], modus: 'laeufer', produkt: 'Läufer Test', produkt_id: 2,
+  pauschale: { id: 600, price: 1499 }, pauschale_promille: 0, bandfarben: { Baumwollband: ['Mohn', 'Natur'] },
+  einfassungen: [{ id: 501, price: 1053, breite: '80 cm', art: 'Baumwollband' }, null],
+  stangen: false, min_gesamt_cm: 0, selected_id: 21,
+  varianten: [{ id: 21, price: 25, compare_at_price: null, available: true, breite: '80 cm', schraube: null, stange_cm: null, titel: '80 cm' }, null],
+};
+
+// verlauf = Verlaufseintrag (history.state); dasselbe Objekt noch einmal = "Zurueck".
+function seite(daten, verlauf = { state: null }) {
+  const f = {};
+  const feld = (s, tag) => (f[s] ||= tag === 'select' ? new Select() : new El(tag));
+  const laeufer = daten.modus === 'laeufer';
+  const radio = (value, checked) => Object.assign(new El('input'), { value, checked });
+  const arten = laeufer ? [] : [radio('stange', true), radio('zuschnitt', false)];
+  // Radiogruppe: ein Haken loescht den anderen.
+  arten.forEach((r) => {
+    let an = r.checked;
+    Object.defineProperty(r, 'checked', { get: () => an, set: (v) => { if (v) arten.forEach((x) => { if (x !== r) x.checked = false; }); an = v; } });
+  });
+  const anzahl = Object.assign(feld('[data-anzahl]', 'input'), { value: '1' });
+  const laenge = Object.assign(feld('[data-laenge]', 'input'), { value: '' });
+  const daten_el = Object.assign(new El('script'), { textContent: JSON.stringify(daten) });
+  const cta = feld('[data-cta]', 'button');
+  let grund = null;
+  cta.parentNode = { querySelector: () => grund };
+  cta.insertAdjacentElement = (_w, k) => { grund = k; return k; };
+  const FEHLT = laeufer
+    ? ['[data-schrauben-feld]', '[data-schrauben]', '[data-schrauben-text]', '[data-art-feld]', '[data-stange-text]']
+    : ['[data-einfassung]', '[data-bandfarbe-feld]', '[data-bandfarbe]', '[data-ohne-hinweis]', '[data-schrauben-feld]', '[data-schrauben]', '[data-schrauben-text]'];
+  const el = new El();
+  el.id = 'tp-lz-x';
+  el.contains = () => false;
+  el.querySelectorAll = () => [];
+  el.querySelector = (s) => {
+    if (s === '[data-tp-lz-daten]') return daten_el;
+    if (s.startsWith('input[name^="tp-lz-art-"]')) {
+      if (s.includes(':checked')) return arten.find((r) => r.checked) || null;
+      return arten.find((r) => s.includes(`"${r.value}"`)) || null;
+    }
+    if (s.startsWith('input[name^="tp-lz-bohrung-"]')) return null;
+    if (FEHLT.includes(s)) return null;
+    return feld(s, s === '[data-einfassung]' || s === '[data-bandfarbe]' ? 'select' : 'div');
+  };
+  const takte = [];
+  const gesendet = [];
+  const fenster = new El();
+  const doc = new El('#document');
+  Object.assign(doc, {
+    readyState: 'complete', activeElement: null,
+    querySelectorAll: (s) => (s === '[data-tp-lz]' ? [el] : []),
+    querySelector: () => null,
+    createElement: (t) => new El(t),
+    createTextNode: (t) => ({ t }),
+    dispatchEvent() {},
+  });
+  const ctx = {
+    document: doc,
+    URLSearchParams,
+    CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } },
+    setTimeout: (fn) => { takte.push(fn); return takte.length; },
+    clearTimeout() {},
+    fetch: (url, opt) => {
+      if (url === '/cart/add.js') gesendet.push(JSON.parse(opt.body));
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(url === '/cart.js' ? { items: [] } : { id: 1 }) });
+    },
+  };
+  Object.assign(fenster, {
+    location: { search: '' }, innerHeight: 900,
+    history: { get state() { return verlauf.state; }, replaceState(s) { verlauf.state = JSON.parse(JSON.stringify(s)); } },
+  });
+  ctx.window = new Proxy(fenster, { get: (t, k) => (k in t ? t[k] : ctx[k]) });
+  vm.createContext(ctx);
+  vm.runInContext(quelle, ctx);
+  const takt = async () => {
+    for (let i = 0; i < 20 && takte.length; i++) {
+      takte.splice(0).forEach((fn) => fn());
+      await new Promise((r) => setImmediate(r));
+    }
+  };
+  // Kundenwahl wie im Browser: Wert setzen, change am Feld, dann am Block.
+  const waehlen = (s, v) => { const x = feld(s, 'select'); x.value = v; x.feuer('change', { target: x }); el.feuer('change', { target: x }); };
+  return { f, el, arten, laenge, anzahl, cta, gesendet, fenster, takt, waehlen, verlauf,
+    summe: () => f['[data-summe]'].textContent };
+}
+
+test('Treppenkante: nach Zurueck stimmen Preis und Warenkorb mit den wiederhergestellten Feldern', async () => {
+  const s = seite(PROFIL);
+  // Erstes Rechnen mit den leeren Feldern: ganze Stange.
+  assert.equal(s.summe(), '27,00 €');
+  // Der Browser stellt Zuschnitt, 100 cm und 14 Stueck wieder her - ohne Ereignis.
+  s.arten[1].checked = true;
+  s.laenge.value = '100';
+  s.anzahl.value = '14';
+  s.fenster.feuer('pageshow', { persisted: false });
+  await s.takt();
+  assert.equal(s.summe(), '140,00 €', 'Preis zum Formular');
+  s.cta.feuer('click');
+  await s.takt();
+  assert.equal(s.gesendet.length, 1);
+  assert.equal(s.gesendet[0].quantity, 1400, '14 x 100 cm, nicht eine Stange 270 cm');
+  assert.equal(s.gesendet[0].properties['Länge je Stück'], '100 cm');
+  assert.equal(s.gesendet[0].properties.Anzahl, '14 Stück');
+  assert.equal(s.gesendet[0].properties.Zuschnitt, 'nach Maß');
+});
+
+test('Treppenkante: auch ohne pageshow sendet der Klick, was in den Feldern steht', async () => {
+  const s = seite(PROFIL);
+  s.arten[1].checked = true;
+  s.laenge.value = '100';
+  s.anzahl.value = '14';
+  s.cta.feuer('click');
+  await s.takt();
+  assert.equal(s.gesendet.length, 1);
+  assert.equal(s.gesendet[0].quantity, 1400);
+  assert.equal(s.gesendet[0].properties.Zuschnitt, 'nach Maß');
+});
+
+test('Treppenkante: waehrend eines Warenkorb-Aufrufs rechnet pageshow nicht dazwischen', async () => {
+  const s = seite(PROFIL);
+  s.arten[1].checked = true;
+  s.laenge.value = '100';
+  s.anzahl.value = '14';
+  s.cta.feuer('click');
+  assert.equal(s.cta.textContent, 'Wird hinzugefügt …');
+  s.fenster.feuer('pageshow', { persisted: true });
+  // Nur den pageshow-Takt laufen lassen, bevor die Antwort kommt.
+  assert.equal(s.cta.textContent, 'Wird hinzugefügt …');
+  await s.takt();
+  assert.equal(s.gesendet.length, 1);
+});
+
+async function laeuferWaehlen(s) {
+  s.laenge.value = '300';
+  s.anzahl.value = '2';
+  s.laenge.feuer('input');
+  s.waehlen('[data-einfassung]', '501');
+  s.waehlen('[data-bandfarbe]', 'Mohn');
+  await s.takt();
+}
+
+async function laeuferSenden(s) {
+  s.cta.feuer('click');
+  await s.takt();
+  assert.equal(s.gesendet.length, 1);
+  const zeilen = s.gesendet[0].items;
+  const laeufer = zeilen.find((z) => z.id === 21);
+  const band = zeilen.find((z) => z.id === 501);
+  assert.equal(laeufer.quantity, 600);
+  assert.equal(laeufer.properties.Bandfarbe, 'Mohn');
+  assert.equal(band.quantity, 2);
+  assert.equal(band.properties.Bandfarbe, 'Mohn');
+  assert.equal(zeilen.find((z) => z.id === 600).quantity, 2);
+}
+
+test('Laeufer (Chrome): Felder und Einfassung kommen vom Browser, die Bandfarbe aus dem Verlauf', async () => {
+  const verlauf = { state: null };
+  const erst = seite(LAEUFER, verlauf);
+  await laeuferWaehlen(erst);
+  assert.equal(erst.summe(), '201,04 €');
+  // Zurueck: neue Seite, derselbe Verlaufseintrag. Der Browser stellt Laenge,
+  // Anzahl und die Einfassung nach dem ersten Rechnen wieder her.
+  const s = seite(LAEUFER, verlauf);
+  assert.equal(s.cta.textContent, 'Bitte Länge eingeben');
+  s.laenge.value = '300';
+  s.anzahl.value = '2';
+  s.f['[data-einfassung]'].value = '501';
+  s.fenster.feuer('pageshow', { persisted: false });
+  await s.takt();
+  assert.equal(s.f['[data-bandfarbe]'].value, 'Mohn');
+  assert.equal(s.summe(), '201,04 €');
+  assert.equal(s.cta.disabled, false);
+  assert.equal(s.cta.textContent, 'In den Warenkorb');
+  await laeuferSenden(s);
+});
+
+test('Laeufer (Safari): ohne wiederhergestellte Einfassung kommt die Wahl aus dem Verlauf', async () => {
+  const verlauf = { state: null };
+  await laeuferWaehlen(seite(LAEUFER, verlauf));
+  const s = seite(LAEUFER, verlauf);
+  s.laenge.value = '300';
+  s.anzahl.value = '2';
+  s.fenster.feuer('pageshow', { persisted: false });
+  await s.takt();
+  assert.equal(s.f['[data-einfassung]'].value, '501');
+  assert.equal(s.f['[data-bandfarbe]'].value, 'Mohn');
+  assert.equal(s.cta.textContent, 'In den Warenkorb');
+  await laeuferSenden(s);
+});
+
+test('Laeufer: ohne gemerkte Bandfarbe verlangt der Knopf nur sie', async () => {
+  const s = seite(LAEUFER);
+  s.laenge.value = '300';
+  s.anzahl.value = '2';
+  s.f['[data-einfassung]'].value = '501';
+  s.fenster.feuer('pageshow', { persisted: false });
+  await s.takt();
+  assert.equal(s.cta.disabled, true);
+  assert.equal(s.cta.textContent, 'Bitte Bandfarbe wählen');
+  s.cta.feuer('click');
+  await s.takt();
+  assert.equal(s.gesendet.length, 0);
+});
+
+test('Laeufer: frischer Aufruf und neue Wahl uebernehmen keine gemerkte Farbe', async () => {
+  // Frischer Aufruf: eigener Verlaufseintrag, nichts vorbelegt.
+  const frisch = seite(LAEUFER);
+  assert.equal(frisch.f['[data-einfassung]'].value, '');
+  // Nach Zurueck waehlt der Kunde die Einfassung neu: dann gilt allein die Liste.
+  const verlauf = { state: null };
+  await laeuferWaehlen(seite(LAEUFER, verlauf));
+  const s = seite(LAEUFER, verlauf);
+  s.waehlen('[data-einfassung]', 'ohne');
+  s.waehlen('[data-einfassung]', '501');
+  await s.takt();
+  assert.equal(s.f['[data-bandfarbe]'].value, '');
+});
