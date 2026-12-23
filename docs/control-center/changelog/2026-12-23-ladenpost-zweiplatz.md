@@ -20,6 +20,10 @@
   - Hat ein Kollege übernommen (auch während die Mail rausging), bleibt er nach dem Senden zuständig.
   - Mit kontakt@ abgeglichen werden nur Adressen, die der Laden selbst kennt; eine eingetippte fremde Adresse nicht.
   - Eine Bestätigung gilt nur für genau die Empfänger der Rückfrage; kommt einer dazu, fragt sie wieder.
+  - Stirbt der Dienst mitten im Senden, steht vorher schon ein Vermerk „Versand begonnen“: Kollegen werden einen Tag
+    lang gefragt („… ob sie rausging, ist unklar – bitte im Ordner „Gesendet“ nachsehen“), die Statuszeile nennt es.
+    Es wird nie von selbst neu gesendet.
+  - Ist die Mail schon beantwortet, nennt gleich die erste Rückfrage Namen und Uhrzeit; eine Bestätigung reicht.
   - „Neue Mail“ merkt sich den Stand beim Beginn des Schreibens; ein Nachladen der Liste währenddessen ändert ihn nicht.
   - Die Nachfrage zu kontakt@ fragt vor dem Senden immer frisch nach, auch wenn die Liste kurz vorher nichts fand.
   - Klicken zwei Plätze gleichzeitig „Übernehmen“, gewinnt einer, der andere bekommt den Namen statt eines Fehlers.
