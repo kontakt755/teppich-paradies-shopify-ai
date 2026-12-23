@@ -14,8 +14,11 @@ import * as post from '../operations/lib/ladenpost.mjs';
 import * as schreib from '../operations/lib/ladenpost-schreiben.mjs';
 import { AKTIONEN, ladenSchriebAn, andererPlatzText, platzVon, selbst, werText, abwesendAm, abwesendPfad, entferneAbwesend, entferneBegonnen, fremdeAenderungen, klaereBegonnen, klickStand, leseAbwesend, leseVersand, leseVorgaenge, merkeAntworten, merkeBegonnen, merkeVersand, nimmZurueck, pruefeKlick, schreibeJson, setzeAbwesend, setzeVorgang, uebergabeVon, versandPfad, vorgaengePfad, VorgangFehler, VorgangVeraltet } from '../operations/lib/ladenpost-vorgaenge.mjs';
 import { EntwurfFehler, entwurfAus, frageClaude, promptFuer } from '../operations/lib/ladenpost-entwurf.mjs';
+import { erzeugeVorschlag, kiSchalter } from '../operations/lib/ladenpost-ki.mjs';
+import { lieferantenNamen, produktNamenAus } from '../operations/lib/ladenpost-ki-fakten.mjs';
 import { ladenPersonenPfad, lesePersonen } from '../operations/lib/laden.mjs';
 import { offenerPlatzhalter, tagVon, teileZitat, vorgangStand } from '../docs/ai-dashboard/lib/ladenpost.mjs';
+import { ausVorschlag, kiSendeFehler, kiZeilen } from '../docs/ai-dashboard/lib/ladenpost-ki-senden.mjs';
 import { gesendetAn, leseLadenZugang, ladenPostfachPfad } from '../operations/lib/laden-mails.mjs';
 import { lesePostfach, postfachPfad } from '../operations/lib/nachfass-versand.mjs';
 import { leseStammdaten, stammdatenPfad, stammdatenFuer } from '../operations/lib/lieferanten.mjs';
@@ -89,6 +92,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   let hauptLauf = null;
   let hauptStand = null;
   let entwurfLaeuft = false;
+  // Mit Schalter: Zeilen der letzten Vorschlaege je Mail, damit der Server Text aus einem Vorschlag erkennt (Haken, Luecken).
+  const kiVorschlaege = new Map();
   const ladenSuche = new Map(); // laufende Pruefungen vor dem Senden, ob schon aus Outlook geantwortet wurde (ladenMails)
   const antwortLaeuft = new Map(); // Mail-ID -> Sendekennung, solange eine Antwort darauf rausgeht
   // Mail-ID -> { nr, sendeId, wer, am } der zuletzt fertig gesendeten Antwort. `nr` zaehlt jeden Versand: eine Antwort, die
@@ -498,7 +503,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (!ordnerCache || now() - ordnerCache.am > ORDNER_FRISCH_MS) ordnerCache = { am: now(), liste: await hole(() => lib.ordnerListe(z)) };
       let bausteine = [];
       try { bausteine = leseBausteine(); } catch { /* Mails gehen auch ohne */ }
-      return { ordner: ordnerCache.liste, personen: personen(), bausteine, signatur: signaturText(), stand: ordnerCache.am.toISOString() };
+      // "Antwort vorschlagen" nur mit Schalter; ohne ihn bleibt die Antwort genau wie bisher (kein zusaetzliches Feld).
+      return { ordner: ordnerCache.liste, personen: personen(), bausteine, signatur: signaturText(), stand: ordnerCache.am.toISOString(), ...(kiSchalter(dir()).aktiv ? { ki: { vorschlag: true } } : {}) };
     },
     async liste({ ordner = '', q = '', nach = '', ungelesen = false } = {}) {
       const fehlt = ohneZugang();
@@ -682,7 +688,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     },
 
     /** Sendet genau eine Mail. Ausgeloest nur vom Knopf in der Ansicht, nie von Claude oder einem Zeitplan. */
-    async senden({ sendeId, art, id = null, an, kopie, betreff, text, dateien, original: teile = [], wer, platz: platzRoh = null, gesehen = null, beantwortet = false, klick = null, seit = null, bestaetigt = null } = {}) {
+    async senden({ sendeId, art, id = null, an, kopie, betreff, text, dateien, original: teile = [], wer, platz: platzRoh = null, gesehen = null, beantwortet = false, klick = null, seit = null, bestaetigt = null, ki = null } = {}) {
       const z = zugang();
       const platz = platzVon(platzRoh);
       if (!['antwort', 'allen', 'weiter', 'neu'].includes(art)) throw new ApiError(400, 'Unbekannte Aktion');
@@ -692,6 +698,10 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (eigen.length > 50_000) throw new ApiError(400, 'Der Text ist zu lang.');
       const offen = offenerPlatzhalter(`${betreff}\n${eigen}`);
       if (offen) throw new ApiError(400, `Bitte erst ausfüllen: ${offen}`);
+      if (kiSchalter(dir()).aktiv && (ki?.vorschlag === true || ausVorschlag(eigen, kiVorschlaege.get(String(id))))) {
+        const kiFehler = kiSendeFehler({ text: eigen, geprueft: ki?.geprueft === true });
+        if (kiFehler) throw new ApiError(400, kiFehler);
+      }
       const titel = String(betreff || '').replace(/\s+/g, ' ').trim();
       if (!titel || titel.length > 250) throw new ApiError(400, 'Bitte einen Betreff eintragen (höchstens 250 Zeichen).');
       const empfaenger = await hole(() => schreiben.adressListe(an));
@@ -792,6 +802,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         if (r.anders) throw new ApiError(409, 'Die erste Fassung dieser Mail ist schon raus. Soll die geänderte Fassung zusätzlich rausgehen, klicke noch einmal auf „Senden“. Sonst auf „Verwerfen“.');
         let hinweis = r.hinweis || null;
         if (!r.schon) {
+          kiVorschlaege.delete(String(id));
           // Die Mail ist raus: ab hier darf nichts mehr wie ein Sendefehler aussehen.
           // Jeder Empfaenger behaelt seinen Vermerk, auch nach dem Ende der Reservierung (Kopien haben keinen Vorgang).
           // Weitergeleitet: auch die Empfaenger bekommen den Vermerk, sonst hielte die naechste Mail an sie die Ablage im
@@ -868,6 +879,17 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         const [m, k] = [await mail(id), await this.kunde({ id }).catch(() => null)];
         const { neu, alt } = teileZitat(m.text);
         const verlauf = k ? [...k.verlauf, ...(k.vorgang?.eintraege || [])].sort((a, b) => new Date(b.am) - new Date(a.am)) : [];
+        // Mit Schalter: Vorschlag aus belegten Fakten mit Schutzpruefung (operations/lib/ladenpost-ki.mjs). Sonst wie bisher.
+        if (kiSchalter(dir()).aktiv) {
+          let ton = [];
+          try { ton = leseBausteine(); } catch { /* Ton geht auch ohne Beispiele */ }
+          const v = await erzeugeVorschlag({ mail: { betreff: m.betreff, neu, alt, am: m.am }, kunde: k, stichworte, heute: tagVon(now()), privat: dir(), claude, ton, produktNamen: () => produktNamenAus(path.join(dir(), 'lexikon', 'produkte.json')), lieferanten: () => lieferantenNamen(leseStammdaten(stammdatenPfad(dir()))) });
+          if (v.entwurf) {
+            kiVorschlaege.delete(String(id)); kiVorschlaege.set(String(id), kiZeilen(v.entwurf));
+            if (kiVorschlaege.size > 200) kiVorschlaege.delete(kiVorschlaege.keys().next().value);
+          }
+          return v;
+        }
         return entwurfAus(await claude(promptFuer({ mail: { betreff: m.betreff, neu, alt }, kunde: k && { ...k, verlauf }, stichworte, heute: tagVon(now()) })), { stichworte });
       } catch (e) {
         if (e instanceof EntwurfFehler) throw new ApiError(503, 'Claude konnte gerade keinen Entwurf schreiben. Du kannst selbst schreiben oder es später noch einmal versuchen.');
