@@ -257,3 +257,34 @@ test('P3 Getippt, bevor der Kunde geladen war: die Notiz zieht zur Adresse mit',
   assert.equal(speicher.has('tp-post-notiz:kunde@example.com'), true);
   assert.equal(speicher.has('tp-post-notiz:m1'), false);
 });
+
+// ---------- P4: Uebergeben an eine Person, Rueckruf vereinbart ----------
+test('P4 "Übergeben an …" klappt Knoepfe je Kollege auf; ein Klick schickt Person, Notiz und gezeigten Stand', async () => {
+  const a = ansicht();
+  offenerKunde(a);
+  a.post.kunde.vorgang.wer = 'Person B';
+  a.u.zeige();
+  assert.match(a.u.html, /data-post-uebergeben-auf[^>]*>Übergeben an …</);
+  a.u.klick('data-post-uebergeben-auf');
+  assert.match(a.u.html, />An Person A übergeben</);
+  assert.doesNotMatch(a.u.html, />An Person B übergeben</, 'nicht an sich selbst');
+  tippeNotiz(a, 'Kunde will Grau');
+  a.u.antwort.schreiben = { ...a.post.kunde.vorgang, wer: 'Person A', zuletzt: 'e9' };
+  a.u.klick('data-post-uebergeben', { postUebergeben: 'Person A' });
+  await ruhe();
+  const { body } = a.u.gesendet[0];
+  assert.deepEqual([body.aktion, body.an, body.text, body.wer], ['uebergeben', 'Person A', 'Kunde will Grau', 'Person B']);
+  assert.deepEqual(body.klick, { am: null, wer: null });
+  assert.equal(a.u.toasts.at(-1)[0], 'Übergeben an Person A');
+  assert.doesNotMatch(a.u.html, />An Person A übergeben</, 'Klappe ist zu');
+});
+
+test('P4 Bei "Wir sind dran" heisst das Datum "Wieder melden am", beim Warten "Nachfassen am"', async () => {
+  const a = ansicht();
+  offenerKunde(a);
+  a.u.zeige();
+  assert.match(a.u.html, /Wieder melden am <input type="date" id="postNachfassen"/);
+  a.post.kunde.vorgang.stand = { art: 'kunde', am: '2026-12-23T09:00:00.000Z', nachfassenAm: '2026-12-30' };
+  a.u.zeige();
+  assert.match(a.u.html, /Nachfassen am <input type="date" id="postNachfassen" value="2026-12-30"/);
+});

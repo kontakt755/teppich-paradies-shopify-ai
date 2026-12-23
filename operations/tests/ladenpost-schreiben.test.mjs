@@ -111,7 +111,7 @@ test('Vorgang: Stand, Zustaendige, Notiz; beschaedigte Datei wird nie ueberschri
   v = setzeVorgang(file, { ...o, aktion: 'nachfassen', bisher: v.stand, wer: 'Person A', nachfassenAm: '2027-01-05' });
   assert.deepEqual([v.nachfassenAm, v.wer], ['2027-01-05', 'Person B'], 'eine Notiz aendert die Zustaendigkeit nicht');
   assert.equal(setzeVorgang(file, { ...o, aktion: 'gesendet', wer: 'Person A', lieferant: true }).stand.art, 'lieferant');
-  for (const f of [{ aktion: 'notiz', text: ' ' }, { aktion: 'constructor' }, { aktion: 'erledigt', wer: 'Fremd' }, { aktion: 'nachfassen', bisher: { art: 'wir' }, nachfassenAm: '2027-01-05' }, { aktion: 'meldet-sich', nachfassenAm: '2026-12-01' }, { aktion: 'erledigt', adresse: '__proto__' }]) assert.throws(() => setzeVorgang(file, { ...o, wer: 'Person A', ...f }));
+  for (const f of [{ aktion: 'notiz', text: ' ' }, { aktion: 'constructor' }, { aktion: 'erledigt', wer: 'Fremd' }, { aktion: 'nachfassen', bisher: { art: 'erledigt' }, nachfassenAm: '2027-01-05' }, { aktion: 'nachfassen', bisher: null, nachfassenAm: '2027-01-05' }, { aktion: 'meldet-sich', nachfassenAm: '2026-12-01' }, { aktion: 'erledigt', adresse: '__proto__' }]) assert.throws(() => setzeVorgang(file, { ...o, wer: 'Person A', ...f }));
   assert.deepEqual(Object.keys(leseVorgaenge(file)), ['kunde.a@example.com']);
   fs.writeFileSync(file, '{kaputt');
   assert.throws(() => setzeVorgang(file, { ...o, aktion: 'erledigt', wer: 'Person A' }), /beschädigt/);

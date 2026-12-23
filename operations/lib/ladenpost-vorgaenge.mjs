@@ -2,7 +2,8 @@
  * Ladenpost: was mit einem Kunden passiert ist - Notizen, wer sich kuemmert, wer dran ist.
  *
  * $TP_PRIVAT_DIR/ladenpost-vorgaenge.json, nie im Repository (Kundenadressen und Notizen):
- *   { version: 1, vorgaenge: { "<mailadresse>": { wer, stand: { art, am, gesehen? }, nachfassenAm, antwortAm?, eintraege: [{ id, am, wer, art, text }] } } }
+ *   { version: 1, vorgaenge: { "<mailadresse>": { wer, stand: { art, am, gesehen? }, nachfassenAm, antwortAm?, eintraege: [{ id, am, wer, art, text, an?, vorher? }] } } }
+ * `nachfassenAm`: solange wir warten der Tag zum Nachfassen, solange wir dran sind der Tag zum Wiedermelden.
  * Ein Vorgang gehoert zur Mailadresse, nicht zur einzelnen Mail: Mails wandern in Ordner und verlieren ihre Kennung.
  * Wie in laden.mjs gilt nur eine FEHLENDE Datei als leer; eine beschaedigte wirft.
  */
@@ -27,7 +28,9 @@ export const AKTIONEN = Object.freeze({
   'nicht-erreicht': { text: 'Kunde nicht erreicht', stand: 'wir' },
   'meldet-sich': { text: 'Kunde meldet sich', stand: 'kunde' },
   'im-laden': { text: 'Kunde war im Laden', stand: 'wir' },
+  rueckruf: { text: 'Rückruf vereinbart', stand: 'wir' },
   uebernehmen: { text: 'kümmert sich', stand: 'wir' },
+  uebergeben: { text: 'übergibt', stand: 'wir' },
   abloesen: { text: 'übernimmt', stand: 'wir' },
   zurueckgeben: { text: 'hat zurückgegeben', stand: 'wir' },
   'warten-kunde': { text: 'Warten auf Kunde', stand: 'kunde' },
@@ -37,6 +40,12 @@ export const AKTIONEN = Object.freeze({
   gesendet: { text: 'Mail gesendet', stand: 'kunde' },
   weitergeleitet: { text: 'Weitergeleitet' },
 });
+
+/** So lange laesst sich ein "Erledigt" rueckgaengig machen; die Ansicht bietet es 10 Sekunden an. */
+export const RUECKGAENGIG_MS = 60_000;
+/** Ein Tag zum Wiedermelden bleibt, wenn nur die Zustaendigkeit wechselt oder der Kunde nicht erreicht wurde. */
+const TAG_BLEIBT = new Set(['uebernehmen', 'abloesen', 'zurueckgeben', 'uebergeben', 'nicht-erreicht']);
+const tagText = tag => tag.split('-').reverse().join('.');
 
 /** Eintraege, die Stand oder Zustaendigkeit aendern. Eine Notiz oder Weiterleitung sperrt niemanden. */
 const aendert = e => !['notiz', 'weitergeleitet'].includes(e.art);
@@ -64,7 +73,7 @@ export function pruefeKlick(v, { klick = null, wer } = {}) {
   }
   const e = (v?.eintraege || []).filter(x => aendert(x) && x.wer !== wer && (!klick.am || x.am > new Date(klick.am).toISOString())).at(-1);
   if (!e) return;
-  const was = ['uebernehmen', 'abloesen'].includes(e.art) ? `${e.wer} kümmert sich seit ${uhrzeit(e.am)} Uhr darum.` : `${e.wer} hat um ${uhrzeit(e.am)} Uhr „${AKTIONEN[e.art]?.text || e.art}“ eingetragen.`;
+  const was = ['uebernehmen', 'abloesen'].includes(e.art) ? `${e.wer} kümmert sich seit ${uhrzeit(e.am)} Uhr darum.` : e.art === 'uebergeben' ? `${e.wer} hat den Vorgang um ${uhrzeit(e.am)} Uhr an ${e.an} übergeben.` : `${e.wer} hat um ${uhrzeit(e.am)} Uhr „${AKTIONEN[e.art]?.text || e.art}“ eingetragen.`;
   throw new VorgangVeraltet(`${was} Bitte kurz ansehen und dann noch einmal klicken.`);
 }
 
@@ -87,10 +96,20 @@ export function schreibeJson(file, wert) {
 }
 
 /**
+ * Wurde der Vorgang zuletzt an jemanden uebergeben, und hat der seitdem nichts eingetragen? Dann steht er bei ihm oben.
+ * Notizen zaehlen nicht: wer nur liest und notiert, hat die Uebergabe noch nicht angenommen.
+ */
+export function uebergabeVon(v) {
+  const e = (v?.eintraege || []).filter(aendert).at(-1);
+  if (e?.art !== 'uebergeben' || !v.wer || e.an !== v.wer || v.stand?.art === 'erledigt') return null;
+  return { von: e.wer, an: e.an, am: e.am, notiz: e.notiz || '' };
+}
+
+/**
  * Traegt eine Aktion ein. Wer schneller uebernommen hat, bleibt stehen. `klick` (Klick aus der Ansicht): gezeigter
  * Klick-Stand, siehe pruefeKlick; fehlt der Schluessel ganz (Senden, Hintergrund), wird nicht verglichen.
  */
-export function setzeVorgang(file, { adresse, aktion, text = '', wer, personen, nachfassenAm = null, lieferant = false, bisher = null, gesehen = null, klick, jetzt = new Date() } = {}) {
+export function setzeVorgang(file, { adresse, aktion, text = '', wer, an = null, personen, nachfassenAm = null, lieferant = false, bisher = null, gesehen = null, klick, jetzt = new Date() } = {}) {
   const key = String(adresse || '').trim().toLowerCase();
   if (!ADRESSE.test(key)) throw new VorgangFehler('Zu dieser Mail gibt es keine Adresse, an der die Notiz hängen kann.');
   const a = Object.hasOwn(AKTIONEN, aktion) ? AKTIONEN[aktion] : null;
@@ -99,24 +118,37 @@ export function setzeVorgang(file, { adresse, aktion, text = '', wer, personen, 
   const zusatz = String(text ?? '').trim();
   if (aktion === 'notiz' && !zusatz) throw new VorgangFehler('Bitte erst eine Notiz schreiben.');
   if (zusatz.length > NOTIZ_MAX) throw new VorgangFehler(`Bitte höchstens ${NOTIZ_MAX} Zeichen.`);
-  if (nachfassenAm !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(String(nachfassenAm)) || Number.isNaN(Date.parse(nachfassenAm)) || nachfassenAm < tagVon(jetzt))) throw new VorgangFehler('Bitte für das Nachfassen einen Tag ab heute wählen.');
-  if (aktion === 'nachfassen' && (!nachfassenAm || !['kunde', 'lieferant'].includes(bisher?.art))) throw new VorgangFehler('Nachfassen geht nur, solange wir auf eine Antwort warten.');
+  if (nachfassenAm !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(String(nachfassenAm)) || Number.isNaN(Date.parse(nachfassenAm)) || nachfassenAm < tagVon(jetzt))) throw new VorgangFehler('Bitte einen Tag ab heute wählen.');
+  if (aktion === 'nachfassen' && (!nachfassenAm || !['kunde', 'lieferant', 'wir', 'neu'].includes(bisher?.art))) throw new VorgangFehler('Ein Datum geht nur bei einem offenen Vorgang.');
+  if (aktion === 'rueckruf' && !nachfassenAm) throw new VorgangFehler('Bitte den Tag für den Rückruf wählen.');
+  if (aktion === 'uebergeben' && (!(personen || []).includes(an) || an === wer)) throw new VorgangFehler('Bitte auswählen, an wen der Vorgang geht.');
   const alle = leseVorgaenge(file);
   const v = Object.hasOwn(alle, key) ? alle[key] : { wer: null, stand: null, nachfassenAm: null, eintraege: [] };
   if (aktion === 'uebernehmen' && v.wer && v.wer !== wer && v.stand?.art !== 'erledigt') throw new VorgangFehler(`${v.wer} kümmert sich schon darum.`);
   if (klick !== undefined && aktion !== 'notiz') pruefeKlick(v, { klick, wer });
   const vorher = v.wer;
-  const eintrag = { id: crypto.randomBytes(5).toString('hex'), am: jetzt.toISOString(), wer, art: aktion, text: [aktion === 'nachfassen' ? `Nachfassen am ${nachfassenAm.split('-').reverse().join('.')}` : aktion === 'abloesen' && vorher && vorher !== wer ? `übernimmt von ${vorher}` : a.text, zusatz].filter(Boolean).join(': ') };
+  const artVorher = v.stand?.art || null;
+  const kopf = aktion === 'nachfassen' ? `${['wir', 'neu'].includes(bisher.art) ? 'Wieder melden' : 'Nachfassen'} am ${tagText(nachfassenAm)}`
+    : aktion === 'rueckruf' ? `Rückruf vereinbart am ${tagText(nachfassenAm)}`
+      : aktion === 'uebergeben' ? `übergibt an ${an}`
+        : aktion === 'abloesen' && vorher && vorher !== wer ? `übernimmt von ${vorher}` : a.text;
+  const eintrag = { id: crypto.randomBytes(5).toString('hex'), am: jetzt.toISOString(), wer, art: aktion, text: [kopf, zusatz].filter(Boolean).join(': ') };
+  if (aktion === 'uebergeben') Object.assign(eintrag, { an, ...(zusatz ? { notiz: zusatz } : {}) });
+  // Fuer "Rueckgaengig": so stand es vorher.
+  if (aktion === 'erledigt') eintrag.vorher = { wer: v.wer, stand: v.stand, nachfassenAm: v.nachfassenAm };
   v.eintraege = [...v.eintraege, eintrag].slice(-EINTRAEGE_MAX);
-  const stand = aktion === 'gesendet' && lieferant ? 'lieferant' : aktion === 'nachfassen' ? bisher.art : a.stand;
+  const stand = aktion === 'gesendet' && lieferant ? 'lieferant' : aktion === 'nachfassen' ? (bisher.art === 'neu' ? 'wir' : bisher.art) : a.stand;
   if (stand) {
     // Ein neuer Termin ist kein neues Ereignis: mit der Klickzeit verdeckte er eine Kundenmail, die gerade erst ankam.
     // `gesehen`: bis wann der Klickende die Mails kannte. Was danach kam, bleibt offen (vorgangStand).
     const bis = aktion === 'nachfassen' ? v.stand?.gesehen : Number.isFinite(Date.parse(gesehen)) ? new Date(Math.min(Date.parse(gesehen), jetzt.getTime())).toISOString() : null;
     v.stand = { art: stand, am: aktion === 'nachfassen' ? bisher.am : eintrag.am, ...(bis ? { gesehen: bis } : {}) };
-    v.nachfassenAm = ['kunde', 'lieferant'].includes(stand) ? nachfassenAm || tagPlus(jetzt, NACHFASSEN_TAGE) : null;
+    // Solange wir dran sind, gilt ein Tag nur, wenn ihn jemand gesetzt hat (Wieder melden, Rueckruf).
+    v.nachfassenAm = ['kunde', 'lieferant'].includes(stand) ? nachfassenAm || tagPlus(jetzt, NACHFASSEN_TAGE)
+      : stand !== 'wir' ? null : ['nachfassen', 'rueckruf'].includes(aktion) ? nachfassenAm : TAG_BLEIBT.has(aktion) && artVorher === 'wir' ? v.nachfassenAm || null : null;
   }
   if (aktion === 'zurueckgeben' || aktion === 'erledigt') v.wer = null;
+  else if (aktion === 'uebergeben') v.wer = an;
   else if (!['notiz', 'nachfassen', 'weitergeleitet'].includes(aktion)) v.wer = wer;
   alle[key] = v;
   schreibeJson(file, { version: 1, vorgaenge: alle });
@@ -143,4 +175,21 @@ export function merkeAntworten(file, offen, { anlegen = false } = {}) {
     neu = true;
   }
   if (neu) schreibeJson(file, { version: 1, vorgaenge: alle });
+}
+
+/**
+ * Nimmt ein eigenes "Erledigt" der letzten Minute zurueck: der Vorgang steht wieder wie vorher, der Eintrag faellt weg.
+ * Nur, wenn seitdem nichts dazukam; sonst bleibt "Wieder öffnen".
+ */
+export function nimmZurueck(file, { adresse, eintrag, wer, jetzt = new Date() } = {}) {
+  const key = String(adresse || '').trim().toLowerCase();
+  const alle = leseVorgaenge(file);
+  const v = Object.hasOwn(alle, key) ? alle[key] : null;
+  const e = v?.eintraege?.at(-1);
+  if (!e || e.id !== eintrag || e.art !== 'erledigt' || e.wer !== wer || !e.vorher || jetzt - new Date(e.am) > RUECKGAENGIG_MS) throw new VorgangFehler('Das lässt sich nicht mehr rückgängig machen. Bitte rechts beim Kunden „Wieder öffnen“ nehmen.');
+  v.eintraege = v.eintraege.slice(0, -1);
+  Object.assign(v, { wer: e.vorher.wer ?? null, stand: e.vorher.stand ?? null, nachfassenAm: e.vorher.nachfassenAm ?? null });
+  alle[key] = v;
+  schreibeJson(file, { version: 1, vorgaenge: alle });
+  return v;
 }

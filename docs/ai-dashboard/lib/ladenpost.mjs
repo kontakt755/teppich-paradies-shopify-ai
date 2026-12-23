@@ -80,15 +80,17 @@ export function vorgangStand({ vorgang = null, mails = [], lieferant = false, je
   // Ein im Laden gesetzter Termin gilt, bis der Kunde schreibt. Eine weitere Mail von uns schiebt ihn hoechstens nach hinten.
   const termin = wartet && hand?.art === art && zeit(ein) <= zeit(hand) ? vorgang.nachfassenAm : null;
   const ueblich = tagPlus(new Date(max), NACHFASSEN_TAGE);
-  const nachfassenAm = !wartet ? null : termin && (zeit(hand) === max || termin > ueblich) ? termin : ueblich;
-  return { art, grund, am: new Date(max).toISOString(), wer: art === 'neu' ? null : vorgang?.wer || null, ...frist(nachfassenAm, jetzt) };
+  // Wieder melden (auch "Rueckruf vereinbart"): ein Tag, den jemand gesetzt hat, solange danach nichts mehr kam.
+  const wiedermelden = art === 'wir' && hand?.art === 'wir' && zeit(hand) === max && vorgang?.nachfassenAm ? vorgang.nachfassenAm : null;
+  const nachfassenAm = wiedermelden || (!wartet ? null : termin && (zeit(hand) === max || termin > ueblich) ? termin : ueblich);
+  return { art, grund, am: new Date(max).toISOString(), wer: art === 'neu' ? null : vorgang?.wer || null, ...frist(nachfassenAm, jetzt), ...(wiedermelden ? { wiedermelden: true } : {}) };
 }
 
 /** Reihenfolge der Arbeitsliste: Faelliges und Wartendes mit dem aeltesten zuerst, Erledigtes mit dem neuesten. */
 export function sortiereVorgaenge(liste, art) {
   const nach = f => (a, b) => String(f(a)).localeCompare(String(f(b)));
   if (art === 'erledigt') return [...liste].sort((a, b) => nach(x => x.stand.am)(b, a));
-  if (art === 'kunde' || art === 'lieferant' || art === 'faellig') return [...liste].sort(nach(x => x.stand.nachfassenAm));
+  if (art === 'kunde' || art === 'lieferant' || art === 'faellig' || art === 'spaeter') return [...liste].sort(nach(x => x.stand.nachfassenAm));
   return [...liste].sort(nach(x => x.stand.am));
 }
 

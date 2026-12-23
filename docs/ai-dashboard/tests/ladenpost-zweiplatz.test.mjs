@@ -487,3 +487,81 @@ test('S4 Ein Fehler beim kontakt@-Abgleich legt keinen Fehlertext in laden-mails
   assert.equal(roh.includes('Geheimnis'), false);
   assert.deepEqual(Object.keys(JSON.parse(roh)).sort(), ['abgerufenAm', 'eintraege', 'fehler']);
 });
+
+// ---------- P4: Uebergeben an eine Person, Wieder melden auch bei "Wir sind dran", Rueckruf ----------
+test('P4 A uebergibt an B mit Notiz: B ist zustaendig, A entlastet, die Zeile zeigt die Uebergabe', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const a = s.platz('Person A');
+  await a.oeffne('m1');
+  await a.klick('uebernehmen');
+  s.stelle('10:05:00');
+  const v = await a.klick('uebergeben', { an: 'Person B', text: 'Kunde will Muster in Grau' });
+  assert.equal(v.wer, 'Person B');
+  assert.deepEqual(v.uebergabe, { von: 'Person A', an: 'Person B', am: um('10:05:00'), notiz: 'Kunde will Muster in Grau' });
+  assert.equal(s.gespeichert().eintraege.at(-1).text, 'übergibt an Person B: Kunde will Muster in Grau');
+  const zeile = (await s.post.vorgaenge()).vorgaenge.find(x => x.adresse === KUNDE);
+  assert.deepEqual([zeile.stand.wer, zeile.uebergabe?.an], ['Person B', 'Person B']);
+  // Sobald B etwas eintraegt, ist die Uebergabe angenommen. Eine Notiz allein zaehlt nicht.
+  const b = s.platz('Person B');
+  await b.oeffne('m1');
+  s.stelle('10:06:00'); await b.klick('notiz', { text: 'gelesen' });
+  assert.equal(b.kunde.vorgang.uebergabe?.an, 'Person B');
+  s.stelle('10:07:00'); await b.klick('angerufen');
+  assert.equal(b.kunde.vorgang.uebergabe, null);
+});
+
+test('P4 Uebergeben auf altem Stand: B hat inzwischen uebernommen, A bekommt 409 mit Namen; an sich selbst geht nicht', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const a = s.platz('Person A'); const b = s.platz('Person B');
+  await a.oeffne('m1'); await b.oeffne('m1');
+  s.stelle('10:01:00'); await b.klick('uebernehmen');
+  s.stelle('10:02:00');
+  let fehler = null;
+  try { await a.klick('uebergeben', { an: 'Person B' }); } catch (e) { fehler = e; }
+  assert.equal(fehler?.status, 409);
+  assert.match(fehler.message, /^Person B kümmert sich seit \d\d:01 Uhr darum/);
+  assert.equal(await status(b.klick('uebergeben', { an: 'Person B' })), 400);
+  assert.equal(await status(b.klick('uebergeben', { an: 'Jemand Fremdes' })), 400);
+  assert.equal(s.gespeichert().wer, 'Person B');
+});
+
+test('P4 Wieder melden bei "Wir sind dran": Datum bleibt beim Wechsel der Zustaendigkeit, wird faellig, eine Kundenmail geht vor', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const a = s.platz('Person A');
+  await a.oeffne('m1');
+  await a.klick('uebernehmen');
+  const v = await a.klick('nachfassen', { nachfassenAm: '2026-12-29' });
+  assert.deepEqual([v.stand.art, v.stand.nachfassenAm, v.stand.faellig, v.stand.wiedermelden], ['wir', '2026-12-29', false, true]);
+  assert.equal(s.gespeichert().eintraege.at(-1).text, 'Wieder melden am 29.12.2026');
+  // B uebernimmt: der Tag bleibt.
+  const b = s.platz('Person B'); await b.oeffne('m1');
+  s.stelle('10:10:00');
+  assert.equal((await b.klick('abloesen')).stand.nachfassenAm, '2026-12-29');
+  s.uhr = new Date('2026-12-29T08:00:00Z');
+  assert.equal((await s.stand()).faellig, true);
+  // Schreibt der Kunde, wartet er auf uns: kein Tag mehr.
+  s.kundenmail('m2', '08:30:00');
+  s.mails.get('m2').am = '2026-12-29T08:30:00.000Z';
+  s.uhr = new Date('2026-12-29T08:40:00Z');
+  const st = await s.stand();
+  assert.deepEqual([st.art, st.grund, st.nachfassenAm, st.wiedermelden], ['wir', 'Antwort da', null, undefined]);
+});
+
+test('P4 Rueckruf vereinbart: Datum und Notiz im Verlauf; "Angerufen - erreicht" loescht den Tag', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const a = s.platz('Person A');
+  await a.oeffne('m1');
+  assert.equal(await status(a.klick('rueckruf')), 400, 'ohne Tag');
+  const v = await a.klick('rueckruf', { nachfassenAm: '2026-12-28', text: 'nach 15 Uhr' });
+  assert.deepEqual([v.stand.art, v.stand.nachfassenAm, v.wer], ['wir', '2026-12-28', 'Person A']);
+  assert.equal(s.gespeichert().eintraege.at(-1).text, 'Rückruf vereinbart am 28.12.2026: nach 15 Uhr');
+  s.stelle('10:20:00');
+  assert.equal((await a.klick('nicht-erreicht')).stand.nachfassenAm, '2026-12-28', 'nicht erreicht: der Tag bleibt');
+  s.stelle('10:30:00');
+  const nach = await a.klick('angerufen');
+  assert.deepEqual([nach.stand.nachfassenAm, nach.stand.wiedermelden], [null, undefined]);
+});

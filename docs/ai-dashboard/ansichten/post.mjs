@@ -16,7 +16,7 @@ const NEU_LADEN_MS = 60 * 1000;
 const WER_KEY = 'tp-post-wer';
 const TIPPPAUSE_MS = 30_000;
 let getippt = 0;
-const leer = () => ({ arbeit: null, bereich: null, gruppe: 'aktuell', neu: letzteNeue(),  datum: null, ordner: null, liste: null, wahl: null, mail: null, kunde: null, bilder: null, schluessel: '', ungelesen: false, q: '', laedtListe: false, laedtMehr: false, timer: null, anfrage: 0 });
+const leer = () => ({ uebergabe: null, rueckruf: null, rueckrufTag: null, arbeit: null, bereich: null, gruppe: 'aktuell', neu: letzteNeue(),  datum: null, ordner: null, liste: null, wahl: null, mail: null, kunde: null, bilder: null, schluessel: '', ungelesen: false, q: '', laedtListe: false, laedtMehr: false, timer: null, anfrage: 0 });
 let post = leer();
 /**
  * Die Arbeitsliste, wie sie zuletzt auf dem Bildschirm stand. Im Hintergrund und beim Tippen holt die Ansicht still
@@ -143,13 +143,15 @@ function tu(pfad, rumpf, gut) {
  */
 const gesehen = () => (post.mail && post.kunde && neuereMail(post.mail) ? post.mail.gesehen : post.kunde?.gesehen || post.mail?.gesehen) || null;
 
-async function vorgang(aktion, { text = '', nachfassenAm = null } = {}) {
+async function vorgang(aktion, { text = '', nachfassenAm = null, an = null } = {}) {
   const id = post.wahl; const key = notizKey();
   if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return; }
   const name = post.kunde?.name || '';
-  const v = await tu('post-vorgang', { id, aktion, text, wer: werBinIch(), nachfassenAm, gesehen: gesehen(), klick: post.kunde?.vorgang?.klick ?? null }, () => `Eingetragen${name ? ` bei ${name}` : ''}`);
+  const v = await tu('post-vorgang', { id, aktion, text, wer: werBinIch(), ...(an ? { an } : {}), nachfassenAm, gesehen: gesehen(), klick: post.kunde?.vorgang?.klick ?? null }, () => (aktion === 'uebergeben' ? `Übergeben an ${an}` : `Eingetragen${name ? ` bei ${name}` : ''}`));
   if (!v) return;
   if (text && (notizen.get(key) || '').trim() === text) notizWeg(key);
+  if (aktion === 'uebergeben') post.uebergabe = null;
+  if (aktion === 'rueckruf') Object.assign(post, { rueckruf: null, rueckrufTag: null });
   if (post.wahl === id && post.kunde) { post.kunde.vorgang = v; post.datum = null; }
   zeichne();
   holeArbeit();
@@ -391,24 +393,43 @@ function lesen() {
     ${m.gekuerzt ? '<p class="small muted">Diese Mail ist sehr lang und wird hier gekürzt gezeigt.</p>' : ''}`;
 }
 
-const AKTIONEN = [['angerufen', 'Angerufen'], ['nicht-erreicht', 'Nicht erreicht'], ['meldet-sich', 'Kunde meldet sich'], ['im-laden', 'War im Laden']];
-/** Wer ist dran, und was ist gerade passiert: ein Klick genuegt, die Notiz ist freiwillig. */
+/** "nachfassen am 29.12." beim Warten, "wieder melden am 29.12." wenn wir uns einen Tag gesetzt haben. */
+const fristText = st => (!st?.nachfassenAm ? '' : `${st.wiedermelden ? 'wieder melden' : 'nachfassen'} ${st.faellig ? 'ist fällig' : `am ${fmtDate(st.nachfassenAm)}`}`);
+const notizFeld = (titel, rows = 2) => `<label class="post-notiz"><span class="small muted">${titel}</span><textarea id="postNotiz" rows="${rows}" maxlength="500" data-focus-erhalten>\n${esc(notizen.get(notizKey()) || '')}</textarea></label>`;
+/**
+ * Wer ist dran, und was ist gerade passiert: ein Klick genuegt, die Notiz ist freiwillig. Grosse Knoepfe in drei
+ * Gruppen (wer kuemmert sich, Telefonat, sonst), damit am Ladenrechner niemand suchen muss.
+ */
 function standBlock(k) {
   if (!k.vorgang) return '';
-  const { stand, wer, eintraege } = k.vorgang;
+  const { stand, wer, eintraege, uebergabe, adresse } = k.vorgang;
   const art = stand?.art;
   const ich = werBinIch();
+  const offen = Boolean(art) && art !== 'erledigt';
   const wartet = art === 'kunde' || art === 'lieferant';
-  const zeile = art ? `${STAENDE[art]}${wartet ? ` · nachfassen ${stand.faellig ? 'ist fällig' : `am ${fmtDate(stand.nachfassenAm)}`}` : ''}` : 'Kein offener Vorgang';
-  const b = (aktion, text) => `<button type="button" class="btn btn-sm" data-post-aktion="${aktion}">${text}</button>`;
+  const zeile = art ? [STAENDE[art], fristText(stand)].filter(Boolean).join(' · ') : 'Kein offener Vorgang';
+  const b = (aktion, text, haupt = false) => `<button type="button" class="btn${haupt ? ' btn-primary' : ''}" data-post-aktion="${aktion}">${text}</button>`;
+  const ziele = personen().filter(n => n !== ich && n !== wer);
+  const lieferant = k.art === 'lieferant';
+  const uebergabeOffen = offen && post.uebergabe === adresse;
+  const rueckrufOffen = offen && post.rueckruf === adresse;
   return `<div class="post-stand">
-    <p class="post-standzeile${stand?.faellig || art === 'neu' || art === 'wir' ? ' post-offen' : ''}">${esc(zeile)}</p>
-    ${wer ? `<p class="small">${esc(wer)} kümmert sich</p>` : ''}
-    <div class="post-knoepfe">${wer && wer === ich ? b('zurueckgeben', 'Zurückgeben') : !wer || art === 'erledigt' ? b('uebernehmen', 'Ich übernehme') : b('abloesen', `Von ${esc(wer)} übernehmen`)}${art === 'erledigt' ? b('oeffnen', 'Wieder öffnen') : b('erledigt', 'Erledigt')}${k.art === 'lieferant' ? b('warten-lieferant', 'Warten auf Lieferant') : ''}</div>
-    <h3>Was ist passiert?</h3>
-    <div class="post-knoepfe">${(k.art === 'lieferant' ? AKTIONEN.slice(0, 2) : AKTIONEN).map(([a, t]) => b(a, k.art === 'lieferant' && a === 'angerufen' ? 'Lieferant angerufen' : t)).join('')}${k.art === 'lieferant' ? '' : b('warten-lieferant', 'Warten auf Lieferant')}</div>
-    <label class="post-notiz"><span class="small muted">Notiz (freiwillig, kommt zum Klick dazu)</span><textarea id="postNotiz" rows="2" maxlength="500" data-focus-erhalten>\n${esc(notizen.get(notizKey()) || '')}</textarea></label>
-    <div class="post-knoepfe">${b('notiz', 'Nur Notiz speichern')}${wartet ? `<label class="small">Nachfassen am <input type="date" id="postNachfassen" value="${esc(post.datum ?? stand.nachfassenAm)}" min="${tagVon(new Date())}" max="${tagPlus(new Date(), 180)}" data-focus-erhalten></label>${b('nachfassen', 'Datum speichern')}` : ''}</div>
+    <p class="post-standzeile${stand?.faellig || art === 'neu' || (art === 'wir' && !stand.wiedermelden) ? ' post-offen' : ''}">${esc(zeile)}</p>
+    ${uebergabe ? `<p class="notice small post-uebergabe" role="status">${uebergabe.an === ich ? 'An dich' : `An ${esc(uebergabe.an)}`} übergeben von ${esc(uebergabe.von)}, ${esc(fmtDateTime(uebergabe.am))}${uebergabe.notiz ? `: „${esc(uebergabe.notiz)}“` : ''}</p>` : ''}
+    <p class="small">${wer ? `${esc(wer === ich ? 'Du kümmerst dich' : `${wer} kümmert sich`)}` : offen ? 'Niemand kümmert sich' : ''}</p>
+    <div class="post-knoepfe">${wer && wer === ich ? b('zurueckgeben', 'Zurückgeben') : !wer || art === 'erledigt' ? b('uebernehmen', 'Ich übernehme', !wer && offen) : b('abloesen', `Von ${esc(wer)} übernehmen`)}${offen && ziele.length ? `<button type="button" class="btn" data-post-uebergeben-auf aria-expanded="${uebergabeOffen}">Übergeben an …</button>` : ''}${art === 'erledigt' ? b('oeffnen', 'Wieder öffnen') : b('erledigt', 'Erledigt')}${lieferant ? b('warten-lieferant', 'Warten auf Lieferant') : ''}</div>
+    ${uebergabeOffen ? `<div class="post-klappe" role="group" aria-label="Übergeben">
+      <p><strong>An wen geht der Vorgang?</strong> ${wer ? `${esc(wer === ich ? 'Du bist' : `${wer} ist`)} danach entlastet.` : ''}</p>
+      ${notizFeld('Kurze Notiz für den Kollegen (freiwillig)', 3)}
+      <div class="post-knoepfe">${ziele.map(n => `<button type="button" class="btn btn-primary" data-post-uebergeben="${esc(n)}">An ${esc(n)} übergeben</button>`).join('')}<button type="button" class="btn" data-post-uebergeben-zu>Abbrechen</button></div>
+    </div>` : ''}
+    <h3>Telefonat</h3>
+    <div class="post-knoepfe">${b('angerufen', lieferant ? 'Lieferant angerufen – erreicht' : 'Angerufen – erreicht')}${b('nicht-erreicht', 'Nicht erreicht')}${offen ? `<button type="button" class="btn" data-post-rueckruf-auf aria-expanded="${rueckrufOffen}">Rückruf vereinbart …</button>` : ''}</div>
+    ${rueckrufOffen ? `<div class="post-klappe" role="group" aria-label="Rückruf vereinbart"><div class="post-knoepfe"><label>Rückruf am <input type="date" id="postRueckruf" value="${esc(post.rueckrufTag || tagPlus(new Date(), 1))}" min="${tagVon(new Date())}" max="${tagPlus(new Date(), 180)}" data-focus-erhalten></label>${b('rueckruf', 'Rückruf speichern', true)}<button type="button" class="btn" data-post-rueckruf-zu>Abbrechen</button></div></div>` : ''}
+    ${lieferant ? '' : `<h3>Sonst passiert?</h3>
+    <div class="post-knoepfe">${b('meldet-sich', 'Kunde meldet sich')}${b('im-laden', 'War im Laden')}${b('warten-lieferant', 'Warten auf Lieferant')}</div>`}
+    ${uebergabeOffen ? '' : notizFeld('Notiz, z. B. was am Telefon besprochen wurde (freiwillig, kommt zum Klick dazu)')}
+    <div class="post-knoepfe">${uebergabeOffen ? '' : b('notiz', 'Nur Notiz speichern')}${offen ? `<label class="small">${wartet ? 'Nachfassen am' : 'Wieder melden am'} <input type="date" id="postNachfassen" value="${esc(post.datum ?? stand.nachfassenAm ?? '')}" min="${tagVon(new Date())}" max="${tagPlus(new Date(), 180)}" data-focus-erhalten></label>${b('nachfassen', 'Datum speichern')}` : ''}</div>
     ${eintraege.length ? '' : '<p class="small muted">Noch keine Notiz.</p>'}
   </div>`;
 }
@@ -480,11 +501,17 @@ export function postKlick(e) {
   if ((el = von('data-post-aktion'))) {
     const aktion = el.dataset.postAktion;
     const feld = document.querySelector('#postNachfassen');
-    if (aktion !== 'nachfassen') vorgang(aktion, { text: (notizen.get(notizKey()) || '').trim() });
-    else if (!feld.value || !feld.checkValidity()) toast('Bitte einen Tag ab heute wählen, höchstens ein halbes Jahr voraus.', 'err');
-    else vorgang(aktion, { nachfassenAm: feld.value });
+    const tag = aktion === 'rueckruf' ? document.querySelector('#postRueckruf') : feld;
+    if (!['nachfassen', 'rueckruf'].includes(aktion)) vorgang(aktion, { text: (notizen.get(notizKey()) || '').trim() });
+    else if (!tag?.value || !tag.checkValidity()) toast('Bitte einen Tag ab heute wählen, höchstens ein halbes Jahr voraus.', 'err');
+    else vorgang(aktion, { nachfassenAm: tag.value, text: aktion === 'rueckruf' ? (notizen.get(notizKey()) || '').trim() : '' });
     return true;
   }
+  if ((el = von('data-post-uebergeben'))) { vorgang('uebergeben', { an: el.dataset.postUebergeben, text: (notizen.get(notizKey()) || '').trim() }); return true; }
+  if (von('data-post-uebergeben-auf')) { post.uebergabe = post.uebergabe === post.kunde?.vorgang?.adresse ? null : post.kunde?.vorgang?.adresse || null; zeichne(); return true; }
+  if (von('data-post-uebergeben-zu')) { post.uebergabe = null; zeichne(); return true; }
+  if (von('data-post-rueckruf-auf')) { post.rueckruf = post.rueckruf === post.kunde?.vorgang?.adresse ? null : post.kunde?.vorgang?.adresse || null; zeichne(); document.querySelector('#postRueckruf')?.focus(); return true; }
+  if (von('data-post-rueckruf-zu')) { Object.assign(post, { rueckruf: null, rueckrufTag: null }); zeichne(); return true; }
   if (von('data-post-drucken')) { window.print(); return true; }
   if (von('data-post-bilder')) { holeBilder(); return true; }
   if (von('data-post-ungelesene')) { Object.assign(post, { bereich: null, schluessel: '', ungelesen: true, wahl: null, mail: null, kunde: null }); holeListe(); return true; }
@@ -530,6 +557,7 @@ export function postEingabe(e) {
   getippt = Date.now();
   if (el.id === 'postNotiz') { if (e.type === 'input') notizMerken(notizKey(), el.value); return true; }
   if (el.id === 'postNachfassen') { post.datum = el.value; return true; }
+  if (el.id === 'postRueckruf') { post.rueckrufTag = el.value; return true; }
   if (briefEingabe(e, { zeichne, bausteine: post.ordner?.bausteine })) return true;
   if (e.type !== 'change') return false;
   if (el.matches('[data-post-wer]')) { try { localStorage.setItem(WER_KEY, JSON.stringify([tagVon(new Date()), el.value])); } catch { /* dann eben jedes Mal neu */ } el.blur(); zeichne(); return true; }

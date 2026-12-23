@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as post from '../operations/lib/ladenpost.mjs';
 import * as schreib from '../operations/lib/ladenpost-schreiben.mjs';
-import { VorgangFehler, VorgangVeraltet, klickStand, leseVorgaenge, merkeAntworten, pruefeKlick, schreibeJson, setzeVorgang, vorgaengePfad } from '../operations/lib/ladenpost-vorgaenge.mjs';
+import { VorgangFehler, VorgangVeraltet, klickStand, leseVorgaenge, merkeAntworten, pruefeKlick, schreibeJson, setzeVorgang, uebergabeVon, vorgaengePfad } from '../operations/lib/ladenpost-vorgaenge.mjs';
 import { EntwurfFehler, entwurfAus, frageClaude, promptFuer } from '../operations/lib/ladenpost-entwurf.mjs';
 import { ladenPersonenPfad, lesePersonen } from '../operations/lib/laden.mjs';
 import { offenerPlatzhalter, tagVon, teileZitat, vorgangStand } from '../docs/ai-dashboard/lib/ladenpost.mjs';
@@ -205,7 +205,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     const alle = leseVorgaenge(vorgaengePfad(dir()));
     const v = Object.hasOwn(alle, adresse) ? alle[adresse] : null;
     const ereignisse = [...mails, ...[...(index?.mails || []), ...(hauptStand?.liste || [])].filter(m => m.adresse === adresse)].filter(imFenster);
-    return { adresse, stand: vorgangStand({ vorgang: v, mails: ereignisse, lieferant: Boolean(lieferant), jetzt: now() }), wer: v?.wer || null, klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, eintraege: v?.eintraege || [] };
+    return { adresse, stand: vorgangStand({ vorgang: v, mails: ereignisse, lieferant: Boolean(lieferant), jetzt: now() }), wer: v?.wer || null, klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), eintraege: (v?.eintraege || []).map(({ vorher, ...e }) => e) };
   }
 
   /**
@@ -371,7 +371,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         if (v?.stand || v?.antwortAm) antworten.set(adresse, stand.grund ? stand.am : null);
         else if (offen && now() - new Date(stand.am) > MERKEN_AB_TAGE * 86_400_000) antworten.set(adresse, stand.am);
         const echte = m.filter(x => x.id).sort((a, b) => String(b.am).localeCompare(String(a.am)));
-        liste.push({ id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand, klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null });
+        liste.push({ id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand, klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v) });
       }
       try { merkeAntworten(vorgaengePfad(dir()), antworten, { anlegen: true }); } catch { /* beim naechsten Abruf wieder */ }
       const adressen = new Map();
@@ -379,7 +379,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       return { vorgaenge: liste, adressen: [...adressen].slice(0, VORSCHLAEGE_MAX).map(([adresse, name]) => ({ adresse, name })), personen: personen(), hinweise, stand: am.toISOString() };
     },
 
-    async vorgang({ id, adresse: ohneMail = null, liste = null, aktion, text, wer, nachfassenAm = null, gesehen = null, klick = null } = {}) {
+    async vorgang({ id, adresse: ohneMail = null, liste = null, aktion, text, wer, an = null, nachfassenAm = null, gesehen = null, klick = null } = {}) {
       const z = zugang();
       if (liste) return abhaken(z, { liste, aktion, wer });
       if (['gesendet', 'weitergeleitet'].includes(aktion)) throw new ApiError(400, 'Unbekannte Aktion');
@@ -402,7 +402,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (SCHLIESST.has(aktion) && !Number.isFinite(Date.parse(gesehen))) throw ohneStand();
       const { adresse, lieferant } = await werIst(id);
       if (aktion === 'nachfassen') await indexStand(z);
-      eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse, aktion, text, wer, personen: personen(), nachfassenAm: nachfassenAm || null, gesehen, klick, bisher: aktion === 'nachfassen' ? vorgangFuer(adresse, { lieferant })?.stand : null, jetzt: now() }));
+      eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse, aktion, text, wer, an, personen: personen(), nachfassenAm: nachfassenAm || null, gesehen, klick, bisher: aktion === 'nachfassen' ? vorgangFuer(adresse, { lieferant })?.stand : null, jetzt: now() }));
       return vorgangFuer(adresse, { lieferant });
     },
 
