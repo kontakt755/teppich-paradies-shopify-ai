@@ -183,11 +183,8 @@ export function startAbschnitte(vorgaenge = [], { ich = '', jetzt = new Date() }
   };
 }
 
-/**
- * Platzhalter, die ein Mensch noch fuellen muss: "[Termin eintragen]" oder die Luecke "[…]" aus "Antwort vorschlagen".
- * Damit wird nie gesendet (Ansicht und Server pruefen beide hiermit).
- */
-export const offenerPlatzhalter = text => /\[[^\]\n]*(?:eintragen|prüfen|pruefen|beifügen|ergänzen)[^\]\n]*\]|\[\s*(?:…|\.{3})\s*\]/i.exec(String(text || ''))?.[0] || null;
+/** Platzhalter, die ein Mensch noch fuellen muss: "[Termin eintragen]". Damit wird nie gesendet. */
+export const offenerPlatzhalter = text => /\[[^\]\n]*(?:eintragen|prüfen|pruefen|beifügen|ergänzen)[^\]\n]*\]/i.exec(String(text || ''))?.[0] || null;
 
 /** Betreff mit genau einem Vorsatz: "AW: AW: Re: Frage" -> "AW: Frage". */
 export const betreffMit = (vorsatz, betreff) => `${vorsatz}: ${String(betreff || '').replace(/^\s*(?:(?:re|aw|wg|fwd?)\s*:\s*)+/i, '').trim() || '(ohne Betreff)'}`;

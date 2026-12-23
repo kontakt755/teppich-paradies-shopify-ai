@@ -2,17 +2,18 @@
  * Ladenpost: Knopf "Antwort vorschlagen" (nur mit Schalter, siehe operations/lib/ladenpost-ki.mjs). Der Vorschlag landet im
  * Textfeld und ist als Vorschlag gekennzeichnet, bis er verworfen oder gesendet ist. Eigener Text wird nie ersetzt: steht
  * schon etwas da, kommt der Vorschlag nach Rueckfrage darunter. Gesendet wird nur mit "Senden"; offene Stellen
- * ("[Termin prüfen: …]", Luecken "[…]") sperren das Senden ueber offenerPlatzhalter.
+ * ("[Termin prüfen: …]", Luecken "[… eintragen]") sperren das Senden ueber offenerPlatzhalter.
  */
 import { esc, toast } from '../kern/helfer.mjs';
 import { orgSchreiben } from '../kern/api.mjs';
 
-const KLAMMER = /\[[^\]\n]*(?:eintragen|prüfen|pruefen|beifügen|ergänzen)[^\]\n]*\]|\[\s*(?:…|\.{3})\s*\]/gi;
-/** Offene Stellen im Text, je Wortlaut einmal; Luecken "[…]" gezaehlt statt einzeln. */
+const KLAMMER = /\[[^\]\n]*(?:eintragen|prüfen|pruefen|beifügen|ergänzen)[^\]\n]*\]/gi;
+const LUECKE = '[… eintragen]';
+/** Offene Stellen im Text, je Wortlaut einmal; Luecken "[… eintragen]" gezaehlt statt einzeln. */
 export function offeneStellen(text) {
   const alle = String(text || '').match(KLAMMER) || [];
-  const luecken = alle.filter(p => /^\[\s*(?:…|\.{3})\s*\]$/.test(p)).length;
-  return { stellen: [...new Set(alle.filter(p => !/^\[\s*(?:…|\.{3})\s*\]$/.test(p)).map(p => p.slice(1, -1).trim()))], luecken };
+  const luecken = alle.filter(p => p === LUECKE).length;
+  return { stellen: [...new Set(alle.filter(p => p !== LUECKE).map(p => p.slice(1, -1).trim()))], luecken };
 }
 const fehlerText = e => (e.status ? e.message : 'Keine Verbindung zum Dashboard am Mac. Bitte gleich noch einmal versuchen.');
 
@@ -20,7 +21,7 @@ const fehlerText = e => (e.status ? e.message : 'Keine Verbindung zum Dashboard 
 export function pruefListe(text) {
   const { stellen, luecken } = offeneStellen(text);
   if (!stellen.length && !luecken) return '<p class="small muted" role="status">Keine markierten Stellen mehr. Vor dem Senden trotzdem ganz lesen.</p>';
-  return `<p class="notice warn small" role="status"><strong>Bitte prüfen:</strong> ${[...stellen.map(esc), luecken ? `${luecken} ${luecken === 1 ? 'Lücke' : 'Lücken'} […] ausfüllen` : ''].filter(Boolean).join(' · ')}. Senden geht erst, wenn alles ausgefüllt ist.</p>`;
+  return `<p class="notice warn small" role="status"><strong>Bitte prüfen:</strong> ${[...stellen.map(esc), luecken ? `${luecken} ${luecken === 1 ? 'Lücke' : 'Lücken'} „[… eintragen]“ ausfüllen` : ''].filter(Boolean).join(' · ')}. Senden geht erst, wenn alles ausgefüllt ist.</p>`;
 }
 
 export function vorschlagBlock(b) {

@@ -57,13 +57,13 @@ test('Anweisung an die KI: erkannt, Hinweis, ganzer Vorschlag zur Pruefung marki
   assert.ok(offenerPlatzhalter(r.entwurf));
 });
 
-test('Luecke […]: bleibt stehen, wird gezaehlt und sperrt das Senden (auch [...])', () => {
-  const r = vorschlagAus(JSON.stringify({ kurz: 'k', entwurf: 'Guten Tag,\n\nIhr Termin ist am […], die Farbe [...].' }), {});
-  assert.equal(r.luecken, 2);
-  assert.deepEqual(offeneStellen(r.entwurf), ['…', '...']);
-  assert.equal(offenerPlatzhalter('Ihr Termin ist am […].'), '[…]');
-  assert.equal(offenerPlatzhalter('Farbe [ ... ] bitte'), '[ ... ]');
-  assert.equal(offenerPlatzhalter('Alles ausgefüllt.'), null);
+test('Luecke […] aus dem Vorschlag wird "[… eintragen]" und sperrt; von Hand getipptes […] sperrt nie', () => {
+  const r = vorschlagAus(JSON.stringify({ kurz: 'k', entwurf: 'Guten Tag,\n\nIhr Termin ist am […], die Farbe [...], die Menge [ ].' }), {});
+  assert.equal(r.entwurf, 'Guten Tag,\n\nIhr Termin ist am [… eintragen], die Farbe [… eintragen], die Menge [… eintragen].');
+  assert.equal(r.luecken, 3);
+  assert.deepEqual(offeneStellen(r.entwurf), ['… eintragen']);
+  assert.equal(offenerPlatzhalter(r.entwurf), '[… eintragen]');
+  for (const t of ['AW: Anfrage [...]', 'Sie schrieben: „Der Teppich […] ist zu kurz.“', 'Alles ausgefüllt.']) assert.equal(offenerPlatzhalter(t), null, t);
   // Eine eigene Klammer von Claude ohne bekanntes Wort sperrt erst mit "eintragen".
   assert.match(absichern('Guten Tag,\n\nam [Datum] kommt er.').text, /\[Datum eintragen\]/);
 });

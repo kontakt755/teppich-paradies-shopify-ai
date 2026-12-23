@@ -68,9 +68,13 @@ test('Ohne Klick kein Aufruf: Lesen, Ordner, Kundenakte und Liste fragen Claude 
   assert.equal(prompts.length, 0);
 });
 
-test('Senden: Server lehnt eine Mail mit Luecke […] ab', async () => {
+test('Senden: Server lehnt die Luecke aus einem Vorschlag ab, ein von Hand getipptes […] nicht', async () => {
   const { post } = aufbau({ an: true });
-  await assert.rejects(post.senden({ sendeId: 'x1', art: 'antwort', id: 'a', an: 'kunde@example.com', kopie: '', betreff: 'AW: Frage', text: 'Guten Tag,\n\nIhr Termin ist am […].', wer: 'Person A', dateien: [] }), e => e.status === 400 && /\[…\]/.test(e.message));
+  await assert.rejects(post.senden({ sendeId: 'x1', art: 'antwort', id: 'a', an: 'kunde@example.com', kopie: '', betreff: 'AW: Frage', text: 'Guten Tag,\n\nIhr Termin ist am [… eintragen].', wer: 'Person A', dateien: [] }), e => e.status === 400 && /\[… eintragen\]/.test(e.message));
+  // Schalter aus, Auslassung im Betreff und im Text: nicht gesperrt (lehnt erst spaeter ab, weil es hier kein Postfach gibt).
+  const aus = aufbau();
+  await assert.rejects(aus.post.senden({ sendeId: 'x2', art: 'antwort', id: 'a', an: 'kunde@example.com', kopie: '', betreff: 'AW: Anfrage [...]', text: 'Sie schrieben: „Der Teppich […] ist zu kurz.“ Wir kümmern uns. [...]', wer: 'Person A', dateien: [] }), e => !/ausfüllen/.test(e.message));
+  assert.equal(lp.offenerPlatzhalter('AW: Anfrage [...]\nSie schrieben: „Der Teppich […] ist zu kurz.“'), null);
 });
 
 // ---------- Ansicht ----------
@@ -93,7 +97,7 @@ function fenster({ bestaetigen = () => true } = {}) {
   const klick = (key, attr, mehr = {}) => api.briefKlick({ target: { closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : sel === `[${attr}]` ? {} : null) } }, { wer: 'Person A', zeichne() {}, gesendet() {}, ...mehr });
   return { ...api, u, beginne, klick };
 }
-const VORSCHLAG = { vorschlag: true, kurz: 'Fragt nach dem Termin.', entwurf: 'Guten Tag,\n\nIhr Termin ist am […]. Die Lieferung ist [Zusage prüfen: kostenlos].', heikel: false, spam: false, vorsicht: false, hinweise: [], pruefen: ['…', 'Zusage prüfen: kostenlos'], luecken: 1 };
+const VORSCHLAG = { vorschlag: true, kurz: 'Fragt nach dem Termin.', entwurf: 'Guten Tag,\n\nIhr Termin ist am [… eintragen]. Die Lieferung ist [Zusage prüfen: kostenlos].', heikel: false, spam: false, vorsicht: false, hinweise: [], pruefen: ['… eintragen', 'Zusage prüfen: kostenlos'], luecken: 1 };
 
 test('Ansicht, Schalter aus: Schreibfenster unveraendert (alter Knopf, kein "Antwort vorschlagen")', () => {
   const s = fenster();
@@ -115,7 +119,7 @@ test('Ansicht, Schalter an: Vorschlag landet im leeren Textfeld, ist gekennzeich
   assert.equal(b.text, VORSCHLAG.entwurf);
   const html = s.briefMaske(b, { ki: { vorschlag: true } });
   assert.match(html, /Vorschlag von Claude/);
-  assert.match(html, /Bitte prüfen:<\/strong> Zusage prüfen: kostenlos · 1 Lücke \[…\] ausfüllen/);
+  assert.match(html, /Bitte prüfen:<\/strong> Zusage prüfen: kostenlos · 1 Lücke „\[… eintragen\]“ ausfüllen/);
   assert.match(html, /data-brief-vorschlag-weg/);
 });
 
@@ -148,14 +152,14 @@ test('Ansicht: wer waehrend des Vorschlags tippt, behaelt seinen Text', async ()
   assert.ok(s.u.toasts.some(t => /dein Text bleibt stehen/.test(t)));
 });
 
-test('Ansicht: Senden gesperrt, solange […] im Text steht; nichts geht automatisch raus', async () => {
+test('Ansicht: Senden gesperrt, solange die Luecke aus dem Vorschlag im Text steht; nichts geht automatisch raus', async () => {
   const s = fenster();
   const key = s.beginne();
   const b = s.briefFuer(key);
-  s.u.antworten.push({ ...VORSCHLAG, entwurf: 'Guten Tag,\n\nIhr Termin ist am […].', pruefen: ['…'] });
+  s.u.antworten.push({ ...VORSCHLAG, entwurf: 'Guten Tag,\n\nIhr Termin ist am [… eintragen].', pruefen: ['… eintragen'] });
   s.klick(key, 'data-brief-vorschlag'); await ruhe();
   assert.deepEqual(s.u.gesendet.map(g => g.pfad), ['/api/laden/post-entwurf'], 'Vorschlag sendet nie');
   s.klick(key, 'data-brief-senden'); await ruhe();
-  assert.equal(b.fehler, 'Bitte erst ausfüllen: […]');
+  assert.equal(b.fehler, 'Bitte erst ausfüllen: [… eintragen]');
   assert.equal(s.u.gesendet.length, 1, 'kein Aufruf von post-senden');
 });

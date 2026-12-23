@@ -77,7 +77,7 @@ ${mail.alt ? fremd('frueher', String(mail.alt).slice(0, 4000)) : ''}`;
 
 const HEIKEL = /\b(?:Rechtsanw\w*|Anwalt\w*|anwaltlich\w*|Inkasso\w*|Mahnbescheid\w*|Gericht\w*|Klage\w*|verklagen|widerrufe\w*|Widerruf\w*|Rücktritt\w*|trete\s.{0,30}zurück)/i;
 const VORSICHT = /\b(?:Reklamation\w*|reklamier\w*|Mangel|Mängel|mangelhaft|beschädigt|kaputt|defekt|Beschwerde\w*|beschwer\w*|unzufrieden|verärgert|enttäuscht|unverschämt|Frechheit|Fleck\w*|Wellen|Falten|falsch\w*\s(?:geliefert|Farbe|Maß))/i;
-const KLAMMER = /\[[^\]\n]*(?:eintragen|prüfen|pruefen|beifügen|ergänzen)[^\]\n]*\]|\[\s*(?:…|\.{3})\s*\]/gi;
+const KLAMMER = /\[[^\]\n]*(?:eintragen|prüfen|pruefen|beifügen|ergänzen)[^\]\n]*\]/gi;
 /** Alle offenen Platzhalter, je Wortlaut einmal, ohne Klammern: die Liste "Bitte prüfen". */
 export const offeneStellen = text => [...new Set((String(text || '').match(KLAMMER) || []).map(p => p.slice(1, -1).trim()))];
 

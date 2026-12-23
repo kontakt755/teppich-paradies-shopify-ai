@@ -15,10 +15,14 @@
  */
 import { ART, STOPP } from './ladenpost-ki-fakten.mjs';
 
+/** Luecke, die Claude setzt, wenn eine Angabe fehlt. */
 export const LUECKE = '[…]';
-const LUECKE_MUSTER = /\[\s*(?:…|\.{3})\s*\]/g;
-/** Platzhalter, die Claude selbst setzen soll, wenn eine Angabe fehlt. Sie sperren das Senden (offenerPlatzhalter). */
-export const zaehleLuecken = text => (String(text || '').match(LUECKE_MUSTER) || []).length;
+/**
+ * Daraus macht der Schutz "[… eintragen]": das sperrt das Senden ueber das bekannte Wort "eintragen" (offenerPlatzhalter).
+ * Ein von Hand getipptes "[…]" (Auslassung im Zitat, "AW: Anfrage [...]") sperrt dagegen nie.
+ */
+export const LUECKE_MARKE = '[… eintragen]';
+export const zaehleLuecken = text => String(text || '').split(LUECKE_MARKE).length - 1;
 
 const GELD = /(\d+(?:[.,]\d+)*)(?:,[-–])?\s?(?:€|Euro\b|EUR\b)|€\s?(\d+(?:[.,]\d+)*)|(\d+),[-–]|(?<![a-zäöüß])[a-zäöüß]{3,40}\s?(?:€|Euro\b)/gi;
 const ZAHLWORT = /zehn|zig|ßig|hundert|tausend/i;
@@ -190,8 +194,8 @@ export function absichern(roh, { stichworte = '', fakten = [], produktNamen = ne
   const liste = regeln(produktNamen);
   let t = ohneGruss(String(roh || '').trim());
   if (t && !ANREDE.test(t)) t = `Guten Tag,\n\n${t}`;
-  // Eigene Klammern von Claude: "[…]" bleibt die Luecke, "[Datum]" sperrt erst mit einem der bekannten Woerter.
-  t = t.replace(/\[([^[\]\n]+)\]/g, (g, s) => (/^\s*(?:…|\.{3})\s*$/.test(s) || /(?:eintragen|prüfen|pruefen|beifügen|ergänzen)/i.test(s) ? g : `[${s} eintragen]`));
+  // Eigene Klammern von Claude: "[…]" wird die Luecke "[… eintragen]", "[Datum]" wird "[Datum eintragen]" - beides sperrt.
+  t = t.replace(/\[([^[\]\n]*)\]/g, (g, s) => (/^\s*(?:…|\.{3})?\s*$/.test(s) ? LUECKE_MARKE : /(?:eintragen|prüfen|pruefen|beifügen|ergänzen)/i.test(s) ? g : `[${s} eintragen]`));
   const aus = String(stichworte);
   const ausFunde = zeitLaeufe(aus, fundstellen(aus, liste));
   const erlaubt = new Set(ausFunde.flatMap(f => [].concat(f.schluessel).map(k => `${f.regel.gruppe}|${k}`)));
