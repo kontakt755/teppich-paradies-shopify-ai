@@ -947,3 +947,64 @@ test('belegStillBuchen laut GLS: unterwegs bucht mit Sendungsnummer und Kundenma
   assert.match(mitBeleg.rausNotiz, /Versandmeldung/);
   assert.notEqual(mitBeleg.versandMail, true, 'zugestellt: keine Mail, auch wenn der Beleg bucht');
 });
+
+// --- AB-Vorschlag aus dem Inhalt der AB (w-505) -----------------------------------------------
+
+/** Bestellung #9003 mit Artikelnummer bei Lieferant A und eine AB ohne unsere Nummer, deren gelesener Inhalt dazu passt. */
+function privatMitAb({ menge = 1 } = {}) {
+  const dir = privat();
+  const datei = path.join(dir, 'bestelluebersicht', 'orders.json');
+  const daten = JSON.parse(fs.readFileSync(datei, 'utf8'));
+  const p = position(3, 'A');
+  p.variant.metafields.nodes.push(mf('einkauf', 'artikelnummer', 'TESTART-0003'));
+  daten.orders.push(bestellung(9003, 'Petra Probe', [p]));
+  fs.writeFileSync(datei, JSON.stringify(daten));
+  uebernehmen([mail('m4', 'Auftragsbestätigung 4713', { datum: '2026-10-12T08:00:00Z' })], { privatDir: dir, jetzt: JETZT, lieferantenDomains: ['lieferant-a.example'] });
+  pdfAngabenSetzen({ m4: { nummern: [], liefertermin: null, angaben: null, ab: { layout: 'vorgang', belegnummer: 'XX050/0001', referenzText: 'KOM. PROBE',
+    positionen: [{ pos: '00500', artikel: 'TESTART0003', bezeichnung: 'Testware A', menge, einheit: 'stk', masse: [], preis: 4.5, betrag: 4.5 }] } } }, { privatDir: dir, jetzt: JETZT });
+  return dir;
+}
+const O9003 = 'gid://shopify/Order/9003';
+
+test('kundenBestellungen: AB ohne unsere Nummer, Inhalt passt -> Hinweis an genau dieser Zeile; die Zuordnung des Belegs bleibt unberuehrt', () => {
+  const dir = privatMitAb();
+  const api = apiFuer(dir);
+  const zeilen = api.kundenBestellungen().zeilen;
+  assert.deepEqual(zeilen.filter(z => z.abVorschlag).map(z => z.orderName), ['#9003']);
+  const v = zeilen.find(z => z.orderId === O9003).abVorschlag;
+  assert.deepEqual([v.belegId, v.art, v.passt, v.dagegen, v.auch], ['m4', 'eindeutig', ['Artikelnummer', 'Menge'], [], []]);
+  // Der Vorschlag ist keine Zuordnung: der Beleg bleibt "keine", der Abgleich je Auftrag kennt ihn nicht - nichts bucht daraus.
+  const r = api.einkaufBelege();
+  const m4 = r.belege.find(b => b.id === 'm4');
+  assert.equal(m4.zuordnung.stufe, 'keine');
+  assert.equal(r.zeilen.find(z => z.orderId === O9003)?.ab ?? null, null);
+  assert.equal(m4.pdf.ab, undefined, 'die gelesenen Positionen bleiben im Server');
+  assert.ok(m4.pdf.am, 'die uebrigen PDF-Angaben gehen weiter mit');
+  assert.ok(!fs.existsSync(path.join(dir, 'auftragsstatus.json')) || !/m4/.test(fs.readFileSync(path.join(dir, 'auftragsstatus.json'), 'utf8')), 'kein Vermerk am Auftrag');
+});
+
+test('kundenBestellungen: "Ja, gehört dazu" ordnet ueber den vorhandenen Weg zu, "passt nicht" verwirft - danach kein Hinweis mehr', () => {
+  const ich = { name: 'Test', rolle: 'inhaber' };
+  const ja = privatMitAb();
+  const apiJa = apiFuer(ja);
+  assert.ok(apiJa.kundenBestellungen().zeilen.find(z => z.orderId === O9003).abVorschlag);
+  apiJa.einkaufBelegSetzen({ aktion: 'zuordnen', mailId: 'm4', orderIds: [O9003] }, ich);
+  assert.equal(apiJa.kundenBestellungen().zeilen.some(z => z.abVorschlag), false);
+  assert.equal(apiJa.einkaufBelege().belege.find(b => b.id === 'm4').zuordnung.stufe, 'bestaetigt');
+  const nein = privatMitAb();
+  const apiNein = apiFuer(nein);
+  apiNein.einkaufBelegSetzen({ aktion: 'ablehnen', mailId: 'm4', orderIds: [O9003] }, ich);
+  assert.equal(apiNein.kundenBestellungen().zeilen.some(z => z.abVorschlag), false);
+  assert.equal(apiNein.einkaufBelege().belege.find(b => b.id === 'm4').zuordnung.stufe, 'keine');
+});
+
+test('kundenBestellungen: abweichende Menge -> "mehrdeutig" mit Gegengrund; ohne lesbare Belegablage bleibt die Bestellliste nutzbar', () => {
+  const dir = privatMitAb({ menge: 4 });
+  const v = apiFuer(dir).kundenBestellungen().zeilen.find(z => z.orderId === O9003).abVorschlag;
+  assert.deepEqual([v.art, v.passt, v.dagegen], ['mehrdeutig', ['Artikelnummer'], ['Menge weicht ab (AB 4 Stk., bestellt 1)']]);
+  const kaputt = privatMitAb();
+  fs.writeFileSync(lieferbelegePfad(kaputt), '{ kaputt');
+  const r = apiFuer(kaputt).kundenBestellungen();
+  assert.equal(r.verfuegbar, true);
+  assert.equal(r.zeilen.some(z => z.abVorschlag), false);
+});

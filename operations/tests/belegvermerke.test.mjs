@@ -481,3 +481,29 @@ test('PDF-Angaben: Sammelbelege werden einmal fuer Lieferschein-Bloecke nachgele
   assert.deepEqual(pdfAngabenOffen({ privatDir: dir, jetzt: jz }), [], 'danach nicht noch einmal');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('PDF-Angaben einer AB: gelesene Positionen werden ohne Preise abgelegt; eine AB ohne Positionen-Lesung wird im Fenster einmal nachgelesen', () => {
+  const dir = privat();
+  fs.mkdirSync(path.join(dir, 'lieferbelege'), { recursive: true });
+  const b = (id, extra = {}) => ({ id, art: 'ab', datum: '2026-12-01T08:00:00Z', von: 'x@lieferant-d.example', domain: 'lieferant-d.example', anhaenge: ['a.pdf'], refs: {}, ...extra });
+  fs.writeFileSync(lieferbelegePfad(dir), JSON.stringify({ version: 1, absender: {}, geprueft: {}, laeufe: [], belege: {
+    alt: b('alt', { pdf: { am: 'x', v: PDF_VERSION } }), uralt: b('uralt', { datum: '2026-10-01T08:00:00Z', pdf: { am: 'x', v: PDF_VERSION } }),
+    rechnung: b('rechnung', { art: 'rechnung', pdf: { am: 'x', v: PDF_VERSION } }),
+  } }));
+  assert.deepEqual(pdfAngabenOffen({ privatDir: dir, jetzt }).map(x => x.id), ['alt'], 'nur die AB im Fenster; Rechnungen tragen keine Positionen');
+  const ab = { layout: 'vorgang', belegnummer: 'XX001/0001', referenzText: 'KOM. MUSTERMANN 9001', summe: 99,
+    positionen: [{ pos: '00500', artikel: 'TEST-1', bezeichnung: 'Testware', farbe: '82', menge: 3, einheit: 'stk', masse: [], preis: 12.5, betrag: 37.5 }] };
+  pdfAngabenSetzen({ alt: { nummern: [], liefertermin: null, angaben: null, ab } }, { privatDir: dir, jetzt });
+  const d = leseBelege(lieferbelegePfad(dir)).belege;
+  assert.deepEqual(d.alt.pdf.ab.positionen.map(p => [p.artikel, p.menge, p.einheit]), [['TEST-1', 3, 'stk']]);
+  assert.equal(d.alt.pdf.ab.referenzText, '9001');
+  assert.ok(!/MUSTERMANN|12\.5|37\.5/.test(JSON.stringify(d.alt.pdf)), 'weder Name noch Preise in der Ablage');
+  assert.deepEqual(pdfAngabenOffen({ privatDir: dir, jetzt }), [], 'einmal gelesen reicht');
+  // ein Aufruf ohne Lesung laesst die vorhandene stehen
+  pdfAngabenSetzen({ alt: { nummern: [], liefertermin: null, angaben: null } }, { privatDir: dir, jetzt });
+  assert.equal(leseBelege(lieferbelegePfad(dir)).belege.alt.pdf.ab.positionen.length, 1);
+  // gelesen, aber keine AB erkannt: null bleibt stehen und wird nicht wiederholt
+  pdfAngabenSetzen({ alt: { nummern: [], liefertermin: null, angaben: null, ab: null } }, { privatDir: dir, jetzt });
+  assert.equal(leseBelege(lieferbelegePfad(dir)).belege.alt.pdf.ab, null);
+  assert.deepEqual(pdfAngabenOffen({ privatDir: dir, jetzt }), []);
+});

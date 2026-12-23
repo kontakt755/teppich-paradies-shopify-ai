@@ -48,6 +48,7 @@ import { teilImPdf, pdfLieferziel, pdfLieferPlz, pdfSendung } from '../../docs/a
 import { bloeckeAusText } from '../../docs/ai-dashboard/lib/sammelbeleg.mjs';
 import { masseAusText } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 import { abAngabenAusText } from '../../docs/ai-dashboard/lib/ab-termin.mjs';
+import { leseAb } from '../lib/ab-parser.mjs';
 import { leseBelegEinstellungen, einstellungenPfad, MODI } from '../lib/belegvermerke.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -146,6 +147,12 @@ export async function preiseNachtragen({ privatDir, jetzt = new Date(), sitzung 
  * offenen Beleg zurueck. Eine Mail, die das Postfach nicht mehr hergibt, wird gezaehlt und nach drei Versuchen gelassen.
  * shortcut: eigener Abruf nach preiseNachtragen (zweite kurze IMAP-Sitzung je Lauf) - zusammenlegen, wenn es stoert.
  */
+/** Die eine Auftragsbestaetigung unter den PDFs einer Mail (leseAb, strenge Leser) - null bei keiner oder mehreren. */
+export function abAusPdfs(pdfs) {
+  const gelesen = (pdfs || []).filter(t => String(t ?? '').trim()).map(t => leseAb(t)).filter(a => a.layout && a.belegnummer);
+  return gelesen.length === 1 ? gelesen[0] : null;
+}
+
 export async function pdfAngabenNachtragen({ privatDir, jetzt = new Date(), sitzung = mitNurLesen, analyse = pdfAnalyse, zugang, tage = null, max = LIEFERORTE_JE_LAUF } = {}) {
   const alle = pdfAngabenOffen({ privatDir, jetzt, tage });
   const offen = alle.slice(0, Number.isInteger(max) && max > 0 ? max : LIEFERORTE_JE_LAUF);
@@ -162,6 +169,8 @@ export async function pdfAngabenNachtragen({ privatDir, jetzt = new Date(), sitz
       ...(pdfLieferziel(text) ? { anKunde: pdfLieferziel(text) === 'kunde' } : {}), lieferPlz: pdfLieferPlz(text), sendung: pdfSendung(text),
       // Seitenmasse fuer die Pruefung auf dem Kettler-Weg (Issue #2927): nur Zahlen, nie Text.
       ...(['ab', 'lieferschein', 'avis'].includes(b?.art) ? { masse: masseAusText(text) } : {}),
+      // Positionen der AB fuer den Zuordnungsvorschlag (w-505): je PDF einzeln gelesen; nur wenn genau eines eine AB ist.
+      ...(b?.art === 'ab' ? { ab: abAusPdfs(pdfs) } : {}),
       // Lieferschein-Bloecke einer Sammelrechnung (nur Nummern, Datum, Lieferart, Artikel und Mengen - nie Preise oder Namen).
       ...(['rechnung', 'lieferschein'].includes(b?.art) ? { bloecke: bloeckeAusText(text) } : {}) }];
   }));

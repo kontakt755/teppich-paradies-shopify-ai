@@ -2,7 +2,7 @@
 // keine Namen, keine echten Belege; Lieferanten nur als Kuerzel.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ordneAbZu, offenePositionenAus } from '../lib/ab-zuordnung.mjs';
+import { ordneAbZu, offenePositionenAus, abFuerAblage, abVorschlaege } from '../lib/ab-zuordnung.mjs';
 
 const abPos = teil => ({ pos: '00500', artikel: null, bezeichnung: null, zusatz: null, farbe: null, farbname: null, menge: null, einheit: null, mass: null, masse: [], stueck: null, nebenkosten: false, ...teil });
 const ab = (positionen, teil = {}) => ({ layout: 'vorgang', belegnummer: 'XX001/0001', bestellreferenz: null, referenzText: null, lieferant: 'A', datum: '2026-12-10', positionen, ...teil });
@@ -50,7 +50,8 @@ test('abweichende Menge -> nie sicher, Kandidat mit Begruendung', () => {
   const r = ordneAbZu(ab([TEPPICH]), [offen({ menge: { m2: 16, lfm: 4, stueck: null }, masse: [{ laengeCm: 400, breiteCm: 400 }] })]);
   assert.equal(r.status, 'mehrdeutig');
   assert.equal(r.kandidaten.length, 1);
-  assert.ok(r.kandidaten[0].dagegen.some(d => /menge|mass/i.test(d)));
+  assert.ok(r.kandidaten[0].dagegen.some(d => /Menge|Maß/.test(d)));
+  assert.deepEqual(r.kandidaten[0].abweichend, ['mass']);
 });
 
 test('abweichende Farbe -> nie sicher', () => {
@@ -209,7 +210,8 @@ test('Teillieferung: AB bestaetigt nur eine Teilmenge -> nie sicher, Kandidat ne
   assert.equal(r.status, 'mehrdeutig');
   assert.equal(r.bestellung, null);
   assert.deepEqual(r.kandidaten.map(k => [k.orderName, k.lineItemId, k.stufe]), [['#9001', 'L1', 'widerspruch']]);
-  assert.match(r.kandidaten[0].dagegen[0], /Menge weicht ab \(AB 3 paket\)/);
+  assert.equal(r.kandidaten[0].dagegen[0], 'Menge weicht ab (AB 3 Pak., bestellt 5)');
+  assert.deepEqual(r.kandidaten[0].abweichend, ['menge']);
   // auch in zwei Teilmengen auf einer AB (3 + 2 von 5) wird nicht zusammengezaehlt: das entscheidet ein Mensch
   const geteilt = ordneAbZu(ab([PAKETE({ menge: 3, stueck: 3 }), PAKETE({ pos: '00600', menge: 2, stueck: 2 })]), [PAKETWARE()]);
   assert.equal(geteilt.status, 'mehrdeutig');
@@ -278,4 +280,68 @@ test('offenePositionenAus: Farbnummer aus der einen Klammernummer im Variantenna
   assert.equal(zwei.farbnummer, null, 'zwei Klammernummern: keine davon wird geraten');
   assert.deepEqual(gebinde.gebinde, { menge: 12.5, einheit: 'kg' });
   assert.equal(keins.gebinde, null, 'Gebinde nur, wenn der Variantenname nichts anderes nennt');
+});
+
+// ------------------------------------------------------------------ Ablage am Beleg und Hinweis in der Bestellliste
+
+test('abFuerAblage: nur was die Zuordnung braucht - keine Preise, kein Name aus dem Referenzfeld, kein Datum als Nummer', () => {
+  const gelesen = { layout: 'vorgang', belegnummer: 'XX001/0001', belegdatum: '2026-12-10', bestellreferenz: null, referenzText: 'KOM. MUSTERMANN 9001 LT 10.12.2026 Banf 12345678',
+    liefertermin: { art: 'datum', iso: '2026-12-15' }, summe: 99.5, probe: true,
+    positionen: [{ ...TEPPICH, preis: 9.55, betrag: 127.97, zuschlag: 3, termin: null, unklar: [] }, abPos({ pos: 91000, bezeichnung: 'Logistikkostenbeitrag', menge: 1, einheit: 'stk', nebenkosten: true, preis: 19.9 })] };
+  const a = abFuerAblage(gelesen);
+  assert.deepEqual(Object.keys(a), ['layout', 'belegnummer', 'bestellreferenz', 'referenzText', 'positionen']);
+  assert.equal(a.referenzText, '9001', 'vom Referenzfeld bleiben nur Zahlen mit vier bis sechs Stellen');
+  assert.ok(!/MUSTERMANN|9\.55|127|19\.9/.test(JSON.stringify(a)));
+  assert.deepEqual(a.positionen[0], { pos: '00500', artikel: null, bezeichnung: 'Teppichboden TESTA 400cm', zusatz: 'Testlinie 27', farbe: '082', farbname: null, menge: 13.4, einheit: 'm2', stueck: null,
+    masse: [{ laengeCm: 335, breiteCm: 400 }], nebenkosten: false });
+  assert.equal(a.positionen[1].pos, '91000');
+  // die abgelegte Form ordnet genauso zu wie die gelesene - auch ueber die Nummer im Referenzfeld
+  assert.equal(ordneAbZu({ ...a, lieferant: 'A', datum: '2026-12-10' }, [offen()]).status, 'sicher');
+  assert.ok(ordneAbZu({ ...a, lieferant: 'A', datum: '2026-12-10' }, [offen({ menge: { m2: 20, lfm: 5, stueck: null }, masse: [] })]).positionen[0].belege.includes('referenz'));
+  // keine AB gelesen: nichts ablegen
+  for (const nichts of [null, {}, { layout: null, belegnummer: null, positionen: [] }, { layout: 'vorgang', belegnummer: null }]) assert.equal(abFuerAblage(nichts), null);
+});
+
+const JETZT = new Date('2026-12-12T09:00:00Z');
+const beleg = (teil = {}) => ({ id: 'm1', art: 'ab', datum: '2026-12-10T08:00:00Z', lieferant: 'A', viewUrl: 'https://mail.example/m1', erledigt: null, entscheidung: null,
+  zuordnung: { stufe: 'keine', orderIds: [], grund: '' }, pdf: { ab: abFuerAblage({ layout: 'vorgang', belegnummer: 'XX001/0001', positionen: [TEPPICH] }) }, ...teil });
+const mitId = teil => offen({ orderId: 'O1', ...teil });
+
+test('abVorschlaege: eindeutig -> ein Hinweis an genau dieser Bestellung, mit Belegen in Worten', () => {
+  const v = abVorschlaege([beleg()], [mitId(), mitId({ orderId: 'O2', orderName: '#9002', lineItemId: 'L2', artikel: 'ANDERS4', farbnummer: '11', produktname: 'Teppichboden Anders 400 cm', kollektion: null })], { jetzt: JETZT });
+  assert.deepEqual(v, { O1: { belegId: 'm1', datum: '2026-12-10T08:00:00Z', art: 'eindeutig', passt: ['Bezeichnung', 'Farbe', 'Maß'], dagegen: [], auch: [], link: 'https://mail.example/m1' } });
+});
+
+test('abVorschlaege: gleicher Artikel in zwei Bestellungen -> mehrdeutig an beiden, jede nennt die andere', () => {
+  const v = abVorschlaege([beleg()], [mitId(), mitId({ orderId: 'O3', orderName: '#9003', lineItemId: 'L3' })], { jetzt: JETZT });
+  assert.deepEqual([v.O1.art, v.O1.auch, v.O3.art, v.O3.auch], ['mehrdeutig', ['#9003'], 'mehrdeutig', ['#9001']]);
+});
+
+test('abVorschlaege: abweichende Menge bleibt als Kandidat mit Gegengrund stehen, abweichende Farbe oder Mass nicht', () => {
+  const pakete = beleg({ pdf: { ab: abFuerAblage({ layout: 'vorgang', belegnummer: 'XX1', positionen: [PAKETE({ menge: 3, stueck: 3 })] }) } });
+  const v = abVorschlaege([pakete], [PAKETWARE({ orderId: 'O1' })], { jetzt: JETZT });
+  assert.deepEqual([v.O1.art, v.O1.passt, v.O1.dagegen], ['mehrdeutig', ['Artikelnummer', 'Bezeichnung'], ['Menge weicht ab (AB 3 Pak., bestellt 5)']]);
+  assert.deepEqual(abVorschlaege([beleg()], [mitId({ farbnummer: '45' })], { jetzt: JETZT }), {});
+  assert.deepEqual(abVorschlaege([beleg()], [mitId({ menge: { m2: 16, lfm: 4, stueck: null }, masse: [{ laengeCm: 400, breiteCm: 400 }] })], { jetzt: JETZT }), {});
+});
+
+test('abVorschlaege: kein Hinweis bei fester Zuordnung, erledigt, AB mit Nummer, ohne Lieferant, ohne gelesene AB, zu alt', () => {
+  const p = [mitId()];
+  for (const b of [beleg({ zuordnung: { stufe: 'sicher', orderIds: ['O1'] } }), beleg({ zuordnung: { stufe: 'bestaetigt', orderIds: ['O9'] } }), beleg({ zuordnung: { stufe: 'kein_shop', orderIds: [] } }),
+    beleg({ erledigt: { am: 'x' } }), beleg({ art: 'lieferschein' }), beleg({ lieferant: null }), beleg({ pdf: { ab: null } }), beleg({ pdf: {} }), beleg({ pdf: undefined }),
+    beleg({ pdf: { ab: { ...beleg().pdf.ab, bestellreferenz: '#9001' } } }), beleg({ datum: '2026-10-01T08:00:00Z' })]) {
+    assert.deepEqual(abVorschlaege([b], p, { jetzt: JETZT }), {});
+  }
+  // ein Namensvorschlag der alten Zuordnung hindert nicht
+  assert.equal(abVorschlaege([beleg({ zuordnung: { stufe: 'vorschlag', orderIds: ['O7'] } })], p, { jetzt: JETZT }).O1.art, 'eindeutig');
+});
+
+test('abVorschlaege: verworfene Bestellung kommt nicht wieder, gelieferte bekommt keinen Hinweis, eindeutig schlaegt mehrdeutig', () => {
+  const zwei = [mitId(), mitId({ orderId: 'O3', orderName: '#9003', lineItemId: 'L3' })];
+  const verworfen = abVorschlaege([beleg({ entscheidung: { art: 'abgelehnt', orderIds: ['O3'] } })], zwei, { jetzt: JETZT });
+  assert.deepEqual([Object.keys(verworfen), verworfen.O1.art], [['O1'], 'eindeutig'], 'ohne die verworfene Bestellung bleibt genau eine');
+  assert.deepEqual(abVorschlaege([beleg()], [mitId()], { jetzt: JETZT, offen: () => false }), {});
+  const nurZubehoer = beleg({ id: 'm2', datum: '2026-12-11T08:00:00Z', pdf: { ab: abFuerAblage({ layout: 'vorgang', belegnummer: 'XX2', positionen: [abPos({ bezeichnung: 'Teppichboden TESTA 400cm', menge: 5, einheit: 'stk' })] }) } });
+  assert.equal(abVorschlaege([nurZubehoer, beleg()], [mitId()], { jetzt: JETZT }).O1.belegId, 'm1');
+  assert.deepEqual(abVorschlaege(null, null), {});
 });

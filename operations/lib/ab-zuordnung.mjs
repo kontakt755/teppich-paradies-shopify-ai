@@ -7,6 +7,8 @@
  * Schnittstelle:
  *   ordneAbZu(ab, offeneBestellungen, { fensterTage }) -> sicher | mehrdeutig | keine
  *   offenePositionenAus(auftraege, statusAlle)          -> Eingabe aus Bestelluebersicht und Auftragsstatus
+ *   abFuerAblage(ab)                                    -> gelesene AB in der Form fuer die Belegablage (nie der PDF-Text)
+ *   abVorschlaege(belege, positionen)                   -> Hinweise je Bestellung fuer die Bestellliste im Control Center
  *
  * Grundsatz: nie raten. `sicher` gibt es nur, wenn jede Warenposition der AB, die ueberhaupt einen Bezug hat, genau
  * eine Bestellposition mit starkem Treffer findet (Artikel oder Bezeichnung UND Menge oder Mass, Farbe widerspricht
@@ -122,8 +124,12 @@ function mengeVergleich(p, b) {
   if (nahMenge(ist, soll)) return { urteil: 'passt', ueber: 'menge' };
   // Der Shop verkauft Meterware in ganzen m2: die AB nennt die echte Flaeche knapp darunter.
   if (p.einheit === 'm2' && Number.isInteger(soll) && ist < soll && ist > soll - 1) return { urteil: 'passt', ueber: 'menge' };
-  return { urteil: 'widerspricht', ueber: 'menge' };
+  return { urteil: 'widerspricht', ueber: 'menge', soll };
 }
+
+/** Einheiten und Zahlen, wie sie im Control Center stehen. */
+const EINHEIT_WORT = Object.freeze({ m2: 'm²', m: 'm', stk: 'Stk.', paket: 'Pak.', rolle: 'Rollen', eimer: 'Eimer', kg: 'kg', l: 'l' });
+const zahlText = n => (zahl(n) === null ? '?' : String(Math.round(n * 100) / 100).replace('.', ','));
 
 /** Steht die Bestellnummer ohne "#" als eigene Zahl im Referenzfeld der AB ("1234", "AG 1234")? Datumsangaben zaehlen nicht. */
 function nummerImReferenztext(referenzText, orderName) {
@@ -149,18 +155,20 @@ function bewerte(p, b, referenzText = null) {
   if (!gruende.length && farbe === 'passt' && kollektionTrifft(text, b)) gruende.push('kollektion');
   if (!gruende.length) return null;
   if (farbe === 'passt') gruende.push('farbe');
-  if (farbe === 'widerspricht') dagegen.push(`Farbe weicht ab (AB ${p.farbe}, bestellt ${b.farbnummer})`);
+  // `abweichend` nennt dasselbe als Kennwort (farbe, menge, mass) - die Anzeige entscheidet danach, `dagegen` ist der Wortlaut.
+  const abweichend = [];
+  if (farbe === 'widerspricht') { abweichend.push('farbe'); dagegen.push(`Farbe weicht ab (AB ${p.farbe}, bestellt ${b.farbnummer})`); }
   const menge = mengeVergleich(p, b);
   if (menge.urteil === 'passt') gruende.push(menge.ueber);
-  else if (menge.urteil === 'widerspricht') dagegen.push(menge.ueber === 'mass' ? 'Mass weicht ab (weder gleich noch Zuschnitt fuer das Fertigmass)' : `Menge weicht ab (AB ${p.menge} ${p.einheit ?? ''})`.trim());
+  else if (menge.urteil === 'widerspricht') { abweichend.push(menge.ueber === 'mass' ? 'mass' : 'menge'); dagegen.push(menge.ueber === 'mass' ? 'Maß weicht ab (weder gleich noch Zuschnitt für das Fertigmaß)' : `Menge weicht ab (AB ${zahlText(p.menge)} ${EINHEIT_WORT[p.einheit] ?? p.einheit ?? ''}, bestellt ${zahlText(menge.soll)})`); }
   else dagegen.push('Menge nicht vergleichbar');
   const widerspruch = farbe === 'widerspricht' || menge.urteil === 'widerspricht';
-  if (farbe !== 'widerspricht' && nummerImReferenztext(referenzText, b.orderName)) return { stufe: 'stark', gruende: [...gruende, 'referenz'], dagegen };
-  if (widerspruch) return { stufe: 'widerspruch', gruende, dagegen };
-  if (menge.urteil !== 'passt') return { stufe: 'moeglich', gruende, dagegen };
+  if (farbe !== 'widerspricht' && nummerImReferenztext(referenzText, b.orderName)) return { stufe: 'stark', gruende: [...gruende, 'referenz'], dagegen, abweichend };
+  if (widerspruch) return { stufe: 'widerspruch', gruende, dagegen, abweichend };
+  if (menge.urteil !== 'passt') return { stufe: 'moeglich', gruende, dagegen, abweichend };
   // Name und blosse Menge allein reichen nicht (Zubehoer bestellt auch der Laden): es braucht Artikelnummer, Farbe oder ein Mass.
   const eindeutig = gruende.includes('artikel') || farbe === 'passt' || menge.ueber !== 'menge';
-  return eindeutig ? { stufe: 'stark', gruende, dagegen } : { stufe: 'moeglich', gruende, dagegen: ['nur Bezeichnung und Menge, weder Artikelnummer noch Farbe noch Mass'] };
+  return eindeutig ? { stufe: 'stark', gruende, dagegen, abweichend } : { stufe: 'moeglich', gruende, dagegen: ['nur Bezeichnung und Menge, weder Artikelnummer noch Farbe noch Maß'], abweichend };
 }
 
 const tagVon = s => { const t = Date.parse(String(s ?? '').slice(0, 10)); return Number.isFinite(t) ? t : null; };
@@ -180,7 +188,8 @@ const tagVon = s => { const t = Date.parse(String(s ?? '').slice(0, 10)); return
  *   Fehlt der Haken, zaehlt die Bestellung des Kunden plus beide Fristen. Ohne beide Zeitpunkte wird nichts zugeordnet.
  * @returns {{status:'sicher'|'mehrdeutig'|'keine', bestellung:string|null, ueber:'bestellnummer'|'inhalt'|null,
  *   positionen:{abPos:string|null, orderName:string, lineItemId:string, belege:string[]}[], ohneBezug:(string|null)[],
- *   kandidaten:{abPos:string|null, orderName:string, lineItemId:string, stufe:'stark'|'moeglich'|'widerspruch', gruende:string[], dagegen:string[]}[],
+ *   kandidaten:{abPos:string|null, orderName:string, lineItemId:string, stufe:'stark'|'moeglich'|'widerspruch', gruende:string[], dagegen:string[],
+ *     abweichend:('farbe'|'menge'|'mass')[]}[],
  *   grund:string|null}}  `ohneBezug` = Warenpositionen der AB, zu denen keine Bestellposition passt (Zubehoer, Dienstleistung, Ladenware).
  */
 export function ordneAbZu(ab, offeneBestellungen = [], { fensterTage = 14, vorlaufTage = 7 } = {}) {
@@ -215,7 +224,7 @@ export function ordneAbZu(ab, offeneBestellungen = [], { fensterTage = 14, vorla
   if (!imFenster.length) return aus('keine', { grund: 'keine bestellte Position dieses Lieferanten im Zeitfenster' });
 
   const jePos = ware.map(p => ({ p, k: imFenster.map(b => ({ b, k: bewerte(p, b, ab.referenzText) })).filter(x => x.k) }));
-  const kandidaten = jePos.flatMap(({ p, k }) => k.map(x => ({ abPos: p.pos ?? null, orderName: x.b.orderName, lineItemId: x.b.lineItemId, stufe: x.k.stufe, gruende: x.k.gruende, dagegen: x.k.dagegen })));
+  const kandidaten = jePos.flatMap(({ p, k }) => k.map(x => ({ abPos: p.pos ?? null, orderName: x.b.orderName, lineItemId: x.b.lineItemId, stufe: x.k.stufe, gruende: x.k.gruende, dagegen: x.k.dagegen, abweichend: x.k.abweichend })));
   if (!kandidaten.length) return aus('keine', { grund: 'keine Bestellposition passt nach Artikel oder Bezeichnung' });
   const mehrdeutig = grund => aus('mehrdeutig', { kandidaten, grund });
 
@@ -224,7 +233,7 @@ export function ordneAbZu(ab, offeneBestellungen = [], { fensterTage = 14, vorla
   // Ein Widerspruch (Farbe, Menge, Mass) scheidet aus; "moeglich" (nicht vergleichbar) bleibt im Rennen und verhindert "sicher".
   const offen = jePos.filter(x => x.k.length).map(x => ({ p: x.p, k: x.k.filter(y => y.k.stufe !== 'widerspruch') }));
   const leer = offen.filter(x => !x.k.length);
-  if (leer.length) return mehrdeutig(`AB-Position ${leer.map(x => x.p.pos ?? '?').join(', ')}: Bestellposition passt nach Bezeichnung, aber Farbe, Menge oder Mass weicht ab`);
+  if (leer.length) return mehrdeutig(`AB-Position ${leer.map(x => x.p.pos ?? '?').join(', ')}: Bestellposition passt nach Bezeichnung, aber Farbe, Menge oder Maß weicht ab`);
   const viele = offen.filter(x => x.k.length > 1);
   if (viele.length) {
     const n = new Set(viele.flatMap(x => x.k.map(y => y.b.orderName))).size;
@@ -233,7 +242,7 @@ export function ordneAbZu(ab, offeneBestellungen = [], { fensterTage = 14, vorla
   const schwach = offen.filter(x => x.k[0].k.stufe !== 'stark');
   if (schwach.length) return mehrdeutig(`AB-Position ${schwach.map(x => x.p.pos ?? '?').join(', ')}: ${schwach[0].k[0].k.dagegen[0] ?? 'kein starker Treffer'}`);
   const bestellungen = [...new Set(offen.map(x => x.k[0].b.orderName))];
-  if (bestellungen.length > 1) return mehrdeutig(`AB-Positionen gehoeren zu ${bestellungen.length} Bestellungen (${bestellungen.join(', ')})`);
+  if (bestellungen.length > 1) return mehrdeutig(`AB-Positionen gehören zu ${bestellungen.length} Bestellungen (${bestellungen.join(', ')})`);
   if (new Set(offen.map(x => x.k[0].b.lineItemId)).size < offen.length) return mehrdeutig('zwei AB-Positionen zeigen auf dieselbe Bestellposition');
 
   return aus('sicher', { bestellung: bestellungen[0], ueber: 'inhalt', kandidaten, ohneBezug,
@@ -282,4 +291,86 @@ export function offenePositionenAus(auftraege = [], statusAlle = {}) {
         masse,
       };
     }));
+}
+
+// ------------------------------------------------------------------ Ablage am Beleg und Hinweis in der Bestellliste
+
+const kurzText = (v, n = 120) => { const t = v === null || v === undefined ? '' : String(v).replace(/\s+/g, ' ').trim(); return t ? t.slice(0, n) : null; };
+
+/**
+ * Gelesene AB (leseAb) in der Form, die der Belegdienst am Beleg ablegt (`pdf.ab`, operations/lib/lieferbelege.mjs):
+ * nur was die Zuordnung braucht - je Position Artikel, Bezeichnung, Farbe, Menge und Mass. Nie der ganze PDF-Text, keine
+ * Preise, keine Anschrift; vom Referenzfeld (dort steht oft der Kundenname) bleiben nur die Zahlen, an denen unsere
+ * Bestellnummer erkannt wird. null = keine AB gelesen.
+ */
+export function abFuerAblage(ab) {
+  if (!ab || typeof ab !== 'object' || !kurzText(ab.layout) || !kurzText(ab.belegnummer)) return null;
+  const positionen = (Array.isArray(ab.positionen) ? ab.positionen : []).slice(0, 40).map(p => ({
+    pos: kurzText(p?.pos, 12), artikel: kurzText(p?.artikel, 40), bezeichnung: kurzText(p?.bezeichnung), zusatz: kurzText(p?.zusatz),
+    farbe: kurzText(p?.farbe, 30), farbname: kurzText(p?.farbname, 60), menge: zahl(p?.menge), einheit: kurzText(p?.einheit, 10), stueck: zahl(p?.stueck),
+    masse: (Array.isArray(p?.masse) ? p.masse : []).filter(m => zahl(m?.laengeCm) && zahl(m?.breiteCm)).slice(0, 10).map(m => ({ laengeCm: m.laengeCm, breiteCm: m.breiteCm })),
+    nebenkosten: p?.nebenkosten === true,
+  }));
+  return { layout: kurzText(ab.layout, 30), belegnummer: kurzText(ab.belegnummer, 40), bestellreferenz: /^#\d{4,6}$/.test(String(ab.bestellreferenz ?? '')) ? ab.bestellreferenz : null,
+    referenzText: kurzText((String(ab.referenzText ?? '').replace(/\d{1,2}\.\d{1,2}\.(?:\d{2,4})?/g, ' ').match(/(?<!\d)\d{4,6}(?!\d)/g) ?? []).slice(0, 6).join(' ')), positionen };
+}
+
+/** Belege der Zuordnung in den Worten der Oberflaeche. */
+const BELEG_WORT = Object.freeze({ artikel: 'Artikelnummer', bezeichnung: 'Bezeichnung', kollektion: 'Kollektion', farbe: 'Farbe', menge: 'Menge', mass: 'Maß', zuschnitt: 'Zuschnitt zum Fertigmaß', referenz: 'unsere Nummer im Referenzfeld' });
+const REIHE = Object.keys(BELEG_WORT);
+
+/**
+ * Hinweise fuer die Bestellliste im Control Center: je Bestellung die AB ohne unsere Nummer, deren Inhalt passt.
+ * Reine Funktion - sie ordnet nichts zu. Zugeordnet wird erst, wenn ein Mensch den Hinweis bestaetigt
+ * (vorhandener Weg `entscheide` in operations/lib/lieferbelege.mjs, Aktion `zuordnen`).
+ *
+ * Gerechnet wird nur fuer AB, die noch keine feste Zuordnung haben (`zuordnung.stufe` keine oder vorschlag), die der
+ * Dienst gelesen hat (`pdf.ab`), deren Absender ein hinterlegter Lieferant ist und die hoechstens `tage` alt sind.
+ * Eine AB mit unserer Nummer gehoert der vorhandenen Zuordnung (Nummer gewinnt) und bekommt hier nichts.
+ * `eindeutig` = ordneAbZu sagt `sicher`. `mehrdeutig` = Kandidaten ohne Widerspruch bei Farbe oder Mass, hoechstens
+ * drei Bestellungen; eine abweichende Menge bleibt als Kandidat stehen (Teillieferung oder falsch bestaetigte Menge).
+ * Verworfene Bestellungen (`entscheidung.art === 'abgelehnt'`) werden nicht wieder vorgeschlagen.
+ *
+ * @param {object[]} belege  Belege mit `zuordnung`, `lieferant`, `datum`, `pdf.ab`
+ * @param {object[]} positionen  `offenePositionenAus`
+ * @param {{jetzt?:Date, tage?:number, offen?:(orderId:string, lineItemId:string)=>boolean}} [opt]  `offen`: nur Bestellungen,
+ *   bei denen eine getroffene Position noch offen ist, bekommen einen Hinweis
+ * @returns {Object<string, {belegId:string, datum:string, art:'eindeutig'|'mehrdeutig', passt:string[], dagegen:string[],
+ *   auch:string[], link:string|null}>}  je orderId der beste Hinweis (eindeutig vor mehrdeutig, dann der neueste)
+ */
+export function abVorschlaege(belege = [], positionen = [], { jetzt = new Date(), tage = 45, offen = () => true } = {}) {
+  const grenze = jetzt.getTime() - tage * TAG;
+  const idVon = new Map((positionen ?? []).map(p => [p.orderName, p.orderId]));
+  const rang = v => (v.art === 'eindeutig' ? 1 : 0);
+  const aus = {};
+  for (const b of belege ?? []) {
+    const ab = b?.pdf?.ab;
+    if (b?.art !== 'ab' || b.erledigt || !['keine', 'vorschlag'].includes(b.zuordnung?.stufe)) continue;
+    if (!ab?.positionen?.length || gesetzt(ab.bestellreferenz) || !gesetzt(b.lieferant)) continue;
+    const t = Date.parse(b.datum);
+    if (!Number.isFinite(t) || t < grenze) continue;
+    const abgelehnt = new Set(b.entscheidung?.art === 'abgelehnt' ? b.entscheidung.orderIds ?? [] : []);
+    const r = ordneAbZu({ ...ab, lieferant: b.lieferant, datum: b.datum }, (positionen ?? []).filter(p => !abgelehnt.has(p.orderId)));
+    if (r.status === 'keine') continue;
+    const zaehlt = r.status === 'sicher'
+      ? r.kandidaten.filter(k => r.positionen.some(p => p.abPos === k.abPos && p.lineItemId === k.lineItemId))
+      : r.kandidaten.filter(k => !k.abweichend.some(a => a !== 'menge'));
+    const je = new Map();
+    for (const k of zaehlt) {
+      const g = je.get(k.orderName) ?? { passt: new Set(), dagegen: new Set(), lineItemIds: new Set() };
+      k.gruende.forEach(x => g.passt.add(x)); k.dagegen.forEach(x => g.dagegen.add(x)); g.lineItemIds.add(k.lineItemId);
+      je.set(k.orderName, g);
+    }
+    if (!je.size || je.size > 3) continue;
+    for (const [name, g] of je) {
+      const orderId = idVon.get(name);
+      if (!orderId || ![...g.lineItemIds].some(id => offen(orderId, id))) continue;
+      const v = { belegId: b.id, datum: b.datum, art: r.status === 'sicher' ? 'eindeutig' : 'mehrdeutig',
+        passt: REIHE.filter(x => g.passt.has(x)).map(x => BELEG_WORT[x]), dagegen: [...g.dagegen], auch: [...je.keys()].filter(n => n !== name),
+        link: /^https:\/\//.test(String(b.viewUrl ?? '')) ? b.viewUrl : null };
+      const alt = aus[orderId];
+      if (!alt || rang(v) > rang(alt) || (rang(v) === rang(alt) && String(v.datum) > String(alt.datum))) aus[orderId] = v;
+    }
+  }
+  return aus;
 }

@@ -474,3 +474,11 @@ test('Vergleich: unlesbare AB liefert nie Abweichungen; einzige Position wird ke
   assert.deepEqual(doppelt.unklar.map(u => u.art), ['zuordnung']);
   assert.deepEqual([doppelt.status, doppelt.abweichungen], ['unklar', []]);
 });
+
+test('abAusPdfs (Belegdienst): die eine AB unter den PDFs einer Mail, sonst nichts', async () => {
+  const { abAusPdfs } = await import('../scripts/lieferbelege.mjs');
+  assert.equal(abAusPdfs([VORGANG, 'Allgemeine Geschaeftsbedingungen', '', null]).layout, 'vorgang');
+  assert.equal(abAusPdfs([VORGANG, KOPF_TERMIN]), null, 'zwei AB in einer Mail: keine wird geraten');
+  assert.equal(abAusPdfs(['irgendein Text']), null);
+  assert.equal(abAusPdfs([]), null);
+});

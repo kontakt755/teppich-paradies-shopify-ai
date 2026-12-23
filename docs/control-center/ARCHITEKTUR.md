@@ -2191,6 +2191,23 @@ ohne Mengenzeilen bucht der Dienst nur bei einer einzigen Warenposition. Im Verm
 zum Vermerk „Versandmeldung“, auch ohne Sendungsnummer und trotz „Anlieferung am …“; liegt daneben ein Lieferschein,
 gilt der Lieferschein.
 
+**AB ohne unsere Bestellnummer: Vorschlag aus dem Inhalt (w-505, 23.12.2026, vorläufig).** Viele Lieferanten drucken
+unsere Nummer nicht auf die Auftragsbestätigung. Der Belegdienst liest das PDF einer AB deshalb zusätzlich mit den strengen
+Lesern aus `operations/lib/ab-parser.mjs` und legt die Positionen am Beleg ab (`pdf.ab`, Form `abFuerAblage` in
+`operations/lib/ab-zuordnung.mjs`): Artikel, Bezeichnung, Farbe, Menge, Einheit und Maß je Position, vom Referenzfeld nur
+Zahlen. Nie der PDF-Text, keine Preise, keine Anschrift; AB, die schon gelesen waren, werden im Fenster `AB_PDF_TAGE`
+einmal nachgelesen. Die Belegliste an den Browser enthält `pdf.ab` nicht.
+`_abVorschlaege` im Server rechnet daraus je Bestellung einen Hinweis (`abVorschlaege`, dieselbe Datei) und hängt ihn als
+`abVorschlag` an die Zeile der Bestellliste. Gerechnet wird nur für AB ohne feste Zuordnung von hinterlegten Lieferanten,
+höchstens 45 Tage alt, gegen bestellte, noch nicht gelieferte Positionen im Zeitfenster. Die Bestellliste zeigt ihn als
+Zusatzgrund `ab_passt` (`lib/bestell-zusatzgruende.mjs`): „AB 12.11. passt: Artikelnummer, Farbe, Menge“ (eindeutig) oder
+„passt vielleicht“ mit Gegengrund und den anderen möglichen Bestellungen (höchstens drei; abweichende Farbe oder Maß
+scheidet aus, abweichende Menge bleibt als Kandidat stehen).
+Der Hinweis ist **keine Zuordnung**: `zuordnung.stufe` des Belegs bleibt unverändert, also greifen weder Belegvermerke noch
+„Bestellt laut AB“ noch das stille Abhaken. Erst „Ja, gehört dazu“ ordnet zu – über `/api/einkauf/belege`, Aktion
+`zuordnen`, wie jede Zuordnung von Hand; danach behandelt der Dienst die AB wie jede bestätigte. „passt nicht“ ist die
+Aktion `ablehnen`: diese Bestellung wird für den Beleg nicht wieder vorgeschlagen.
+
 **Rechnungen und PDFs.** Rechnungen der Lieferanten kommen mit jedem Postfach-Lauf (Suche nach Absender), nicht erst
 freitags; der Rechnungsprüfer (§ 36) bleibt unverändert. `belege -- uebernehmen` liest zusätzlich aus den PDFs neuer
 ABs und Rechnungen (letzte 7 Tage, nur lesend per IMAP, `pdfAngabenNachtragen`) unsere Bestellnummer
