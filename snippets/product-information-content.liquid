@@ -110,6 +110,10 @@
       # Kinderzimmer", "... fuer Buero & Gewerbe"; im Titel steht " fuer" mit
       # Umlaut): keine Hierarchieebene, aber laenger als "Teppichboden
       # Hochflor" (Durchsicht 2026-11-25, w-450).
+      # Die Sammelseite "Laminat & Parkett" ist die Elternstufe von "Laminat"
+      # und "Parkett", ihr laengerer Titel gewann aber als Unterstufe: 280
+      # Produkte zeigten "Parkett > Laminat & Parkett" (SEO-Technik S1, 2026-12-24).
+      assign tp_crumb_sammel = null
       for tp_c in product.collections
         if tp_c.handle contains 'angebote-'
           continue
@@ -125,11 +129,19 @@
           continue
         endif
         if product.type != blank and tp_c.title contains product.type
+          if tp_c.handle == 'laminat-parkett'
+            assign tp_crumb_sammel = tp_c
+            continue
+          endif
           if tp_crumb_2 == null or tp_c.title.size > tp_crumb_2.title.size
             assign tp_crumb_2 = tp_c
           endif
         endif
       endfor
+      if tp_crumb_2 == null and tp_crumb_sammel
+        assign tp_crumb_2 = tp_crumb_sammel
+        assign tp_crumb_sammel = null
+      endif
 
       if tp_crumb_2
         for tp_c in product.collections
@@ -152,6 +164,9 @@
             endif
           endif
         endfor
+        if tp_crumb_sammel
+          assign tp_crumb_1 = tp_crumb_sammel
+        endif
       else
         # Fallback nur falls product.type keiner Collection zugeordnet werden
         # kann (z.B. leerer product.type): alte, weniger praezise Heuristik.
