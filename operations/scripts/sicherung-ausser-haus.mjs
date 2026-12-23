@@ -185,12 +185,15 @@ function schlafenSync(ms) {
  * verstaendlichem Grund. Der Fehler geht den bestehenden Meldeweg (Stand-Datei, Status der
  * Huelle, To-do im Control Center). Ein Lesefehler oder eine Fehlermeldung der Dropbox in einer
  * Abfrage ist oft nur kurz: weiter abfragen, erst am Zeitlimit mit dem letzten Grund melden.
- * Nur eine Datei ausserhalb eines Cloud-Ordners bricht sofort ab, sie wird nie hochgeladen.
+ * Das gilt auch fuer `cloud: false`: scheitert in osascript das Lesen eines Merkmals (oder startet
+ * die Dropbox-App nach einem Neustart erst), kommt es kurz so an. Das Zeitlimit gilt fuer die
+ * gesamte Zeit samt haengender Abfragen (`uhr`), nicht nur fuer die Pausen.
  */
-export function warteAufUpload(dateien, { lesen = uploadZustand, schlafen = schlafenSync, wartenMs = UPLOAD_WARTEN_MS, abstandMs = UPLOAD_ABSTAND_MS } = {}) {
+export function warteAufUpload(dateien, { lesen = uploadZustand, schlafen = schlafenSync, wartenMs = UPLOAD_WARTEN_MS, abstandMs = UPLOAD_ABSTAND_MS, uhr = Date.now } = {}) {
   let offen = [...dateien];
   const letzterGrund = new Map();
-  for (let gewartet = 0; ; gewartet += abstandMs) {
+  const start = uhr();
+  for (let pausen = 0; ; pausen += abstandMs) {
     const nochOffen = [];
     for (const datei of offen) {
       const name = path.basename(datei);
@@ -200,13 +203,18 @@ export function warteAufUpload(dateien, { lesen = uploadZustand, schlafen = schl
         nochOffen.push(datei);
         continue;
       }
-      if (!z.cloud) throw new Error(`${name} liegt nicht in einem Dropbox-Ordner, der Upload ist nicht pruefbar`);
+      if (!z.cloud) {
+        letzterGrund.set(datei, `${name} liegt nicht in einem Dropbox-Ordner, der Upload ist nicht pruefbar`);
+        nochOffen.push(datei);
+        continue;
+      }
       if (z.hochgeladen) continue;
       if (z.fehler) letzterGrund.set(datei, `Dropbox meldet beim Hochladen: ${z.fehler}`);
       nochOffen.push(datei);
     }
     offen = nochOffen;
     if (!offen.length) return;
+    const gewartet = Math.max(pausen, uhr() - start);
     if (gewartet + abstandMs > wartenMs) {
       const gruende = [...new Set(offen.map((d) => letzterGrund.get(d)).filter(Boolean))];
       throw new Error(`${offen.map((d) => path.basename(d)).join(', ')} nach ${Math.round(gewartet / 60_000)} Min. noch nicht in der Dropbox angekommen (Dropbox-App laeuft? Speicher voll?)${gruende.length ? `; zuletzt: ${gruende.join('; ')}` : ''}`);
@@ -266,19 +274,26 @@ export function alteMonatsKopienAufraeumen(zielDir, monate, jetzt) {
  * Aufgeraeumt wird nach bestaetigtem Upload auf `aufbewahrenTage`. Klemmt der Upload, bleibt
  * alles Juengere liegen; nur jenseits der doppelten Frist wird trotzdem geloescht (Obergrenze,
  * sonst fuellt eine klemmende Dropbox sich selbst). Die letzte bestaetigte Kopie (`datei` im Stand)
- * und die eben abgelegte bleiben dabei immer liegen.
+ * und die eben abgelegte bleiben dabei immer liegen; ist der Stand unlesbar oder leer, wird dann nichts geloescht.
+ *
+ * Bekannte Grenzen (bewusst nicht umgebaut): Ist das Archiv unveraendert, zaehlt fuer die Tageskopie nur,
+ * dass sie da ist - eine danach beschaedigte Kopie desselben Tages faellt erst mit dem naechsten Archiv
+ * auf. Das Alter der Kopien kommt aus dem Namen und der Uhr des Macs: geht die Uhr weit vor (z. B. ein
+ * Jahr), loescht der erste bestaetigte Lauf alle anderen Tageskopien.
  *
  * `monatsKopieAn` (Standard aus): Monatskopien halten Kundendaten bis zu 12 Monate ausser Haus.
  * Das entscheidet der Inhaber; eingeschaltet wird mit TP_SICHERUNG_MONATSKOPIE=1.
  */
-export function kopieren({ privatDir, zielDir, schluessel, aufbewahrenTage = STANDARD_AUFBEWAHRUNG_TAGE, jetzt = new Date(), gpg = gpgPfad(), uploadPruefen = warteAufUpload, monatsKopieAn = false }) {
+export function kopieren({ privatDir, zielDir, schluessel, aufbewahrenTage = STANDARD_AUFBEWAHRUNG_TAGE, jetzt = new Date(), gpg = gpgPfad(), uploadOptionen = {}, uploadPruefen = (dateien) => warteAufUpload(dateien, uploadOptionen), monatsKopieAn = false, melden = (t) => console.error(t) }) {
   if (!fs.statSync(zielDir, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`Zielordner ${zielDir} nicht erreichbar`);
-  alteArbeitsordnerAufraeumen(privatDir, jetzt);
+  // Aufraeumen darf die Sicherung nie verhindern: ein Altordner, der sich nicht loeschen laesst, ist nur ein Hinweis.
+  try { alteArbeitsordnerAufraeumen(privatDir, jetzt); } catch (err) { melden(`Hinweis: alter Zwischenordner nicht entfernt (${err.code || err.message}), Sicherung laeuft weiter`); }
   const archiv = neuestesArchiv(path.join(privatDir, 'sicherungen'));
   const name = `${path.basename(archiv)}.gpg`;
   const ziel = path.join(zielDir, name);
   const summe = pruefsumme(archiv);
   const alt = standLesen(privatDir);
+  const standUnlesbar = fs.existsSync(path.join(privatDir, STAND_DATEI)) && !Object.keys(alt).length;
   if (alt.datei === name && alt.sha256 === summe && fs.existsSync(ziel)) {
     // Auch ein unveraendertes Archiv gilt erst als gesichert, wenn es (samt Monatskopie) oben liegt.
     const monat = monatsKopieAn ? monatsKopie(zielDir, name) : null;
@@ -316,9 +331,10 @@ export function kopieren({ privatDir, zielDir, schluessel, aufbewahrenTage = STA
   try {
     uploadPruefen([ziel, monat?.pfad].filter(Boolean));
   } catch (err) {
-    const notfall = alteKopienAufraeumen(zielDir, aufbewahrenTage * 2, jetzt, [name, alt.datei]);
+    // Im Zweifel nichts loeschen: ohne lesbaren Stand ist die letzte bestaetigte Kopie unbekannt.
+    const notfall = alt.datei && !standUnlesbar ? alteKopienAufraeumen(zielDir, aufbewahrenTage * 2, jetzt, [name, alt.datei]) : [];
     const anzahl = fs.readdirSync(zielDir).filter((n) => KOPIE_MUSTER.test(n)).length;
-    err.message += ` (${anzahl} Tageskopien im Ordner, Obergrenze ${aufbewahrenTage * 2} Tage${notfall.length ? `, trotzdem geloescht: ${notfall.join(', ')}` : ''})`;
+    err.message += ` (${anzahl} Tageskopien im Ordner, Obergrenze ${aufbewahrenTage * 2} Tage${alt.datei && !standUnlesbar ? '' : ', Stand unbekannt: nichts geloescht'}${notfall.length ? `, trotzdem geloescht: ${notfall.join(', ')}` : ''})`;
     throw err;
   }
   const geloescht = [...alteKopienAufraeumen(zielDir, aufbewahrenTage, jetzt, name), ...(monatsKopieAn ? alteMonatsKopienAufraeumen(zielDir, MONATE_AUFBEWAHREN, jetzt) : [])];

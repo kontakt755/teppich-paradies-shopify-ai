@@ -1586,7 +1586,12 @@ Dropbox-Zugang); sonst endet er mit „… noch nicht in der Dropbox angekommen�
 fehler oder kurze Dropbox-Meldungen brechen das Warten nicht ab). Die entschluesselte Probe ist vor dem
 Warten geloescht; Zwischenordner eines abgebrochenen Laufs (`.ausser-haus-*`, aelter als 2 Std.) raeumt
 der naechste Lauf weg. Alte Kopien werden erst nach bestaetigtem Upload geloescht; klemmt der Upload,
-raeumt der Lauf nur jenseits der doppelten Frist (28 Tage) und behaelt die letzte bestaetigte Kopie.
+raeumt der Lauf nur jenseits der doppelten Frist (28 Tage) und behaelt die letzte bestaetigte Kopie; ist
+der Stand unlesbar, loescht er dann nichts. Laesst sich ein alter Zwischenordner nicht entfernen, steht ein
+Hinweis im Protokoll und die Sicherung laeuft weiter. **Bekannte Grenzen:** Bei unveraendertem Archiv
+zaehlt nur, dass die Tageskopie da ist (eine danach beschaedigte Kopie desselben Tages faellt erst mit dem
+naechsten Archiv auf); das Alter der Kopien kommt aus Name und Mac-Uhr, eine weit vorgehende Uhr (z. B. ein
+Jahr) laesst den ersten bestaetigten Lauf alle anderen Tageskopien loeschen.
 **Monatskopie (vorbereitet, aus):** mit `TP_SICHERUNG_MONATSKOPIE=1` in der Plist bleibt die erste
 Kopie jedes Monats als `monatlich/<jjjj-mm>.tar.gz.gpg` 12 Monate liegen (heute 0,22 GB je Monat,
 wachsend). Das haelt Kundendaten verschluesselt bis zu 12 statt 0,5 Monate ausser Haus und wird erst

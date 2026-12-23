@@ -173,3 +173,6 @@ Wiederholen: vierteljährlich und nach jedem Wechsel von Schlüssel, Mac oder Cl
 2. Ein einziger Rechner; es gibt keinen zweiten Mac, der Dienste übernehmen kann.
 3. Wiederherstellung auf einem fremden Mac mit anderem Benutzernamen nicht geprobt (Pfade in Plists).
 4. Zugangs-Wächter prüft Bank, Lexware, Google und Messenger nicht.
+5. Kopie außer Haus, bekannte Grenzen: Bei unverändertem Archiv zählt nur, dass die Tageskopie da ist – eine danach beschädigte
+   Kopie desselben Tages fällt erst mit dem nächsten Archiv auf. Das Alter der Kopien kommt aus Dateiname und Mac-Uhr; geht die Uhr
+   weit vor (z. B. ein Jahr), löscht der erste bestätigte Lauf alle anderen Tageskopien (lokal rechnet `sicherung.mjs` genauso).
