@@ -11,6 +11,7 @@ import { emptyState } from '../bausteine/karten.mjs';
 import { prioBadge, statusBadge, taskLink, taskRow, echterSchritt } from '../bausteine/aufgaben.mjs';
 import { entscheidungsGruppen } from '../lib/model.mjs';
 import { personName } from '../kern/konfig.mjs';
+import { darfTechnikFreigeben, NUR_LESEN_TECHNIK as NUR_LESEN } from '../kern/sitzung.mjs';
 import { vorbereitetBlock, ensureFreigabenListe, freigabenKlick } from '../bausteine/vorbereitet-liste.mjs';
 
 // Die Liste "Vorbereitet" lebt im Baustein (auch Mitarbeiter sehen sie, auf "Heute"); die Ereignisverteilung kennt sie von hier.
@@ -80,7 +81,8 @@ function decisionCard(t) {
     ${d.recommendation ? `<div class="notice" style="margin-bottom:8px"><b>Empfehlung:</b> ${esc(d.recommendation)}</div>` : ''}
     ${t.risk ? `<p class="small muted">Risiko: ${esc(t.risk)}</p>` : ''}
     <div class="m small muted" style="display:flex;gap:12px;flex-wrap:wrap;margin:8px 0"><span>Entscheider:in ${decider ? `<b>${esc(decider)}</b>` : '<span class="badge gap">fehlt</span>'}</span><span>${statusBadge(t)}</span><span>wartet ${since(t.updatedAt)}</span></div>
-    <div class="decide-actions">
+    ${/* Am Notzugang keine Knoepfe: sonst tippt man eine Begruendung und bekommt erst dann 403 (PRUEF-CC-ROLLEN P2-2). */ ''}
+    ${!darfTechnikFreigeben() ? `<p class="notice small">${NUR_LESEN}</p>` : `<div class="decide-actions">
       ${vollstaendig
         ? `<button class="btn btn-sm btn-primary" data-decide="approve" data-task="${t.number}">Freigeben</button>
       <button class="btn btn-sm" data-decide="reject" data-task="${t.number}">Ablehnen</button>
@@ -92,7 +94,7 @@ function decisionCard(t) {
         <button class="btn btn-sm" data-decide="delegate" data-task="${t.number}">Delegieren</button>
         <button class="btn btn-sm" data-decide="later" data-task="${t.number}">Später</button>
       </div></details>
-    </div>
+    </div>`}
   </article>`;
 }
 

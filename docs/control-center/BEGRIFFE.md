@@ -528,7 +528,8 @@ gebraeuchlich), Erfassen.
 - **WhatsApp-Dolmetscher** (Seite Dolmetscher, nur Inhaber) = Karte zum Dienst, der Aufträge der Verkäufer auf Deutsch und Türkisch an den Abholer schickt und dessen Antwort zurückübersetzt: läuft er, die letzten 10 Vorgänge, Stand der beiden WhatsApp-Vorlagen.
 - **WhatsApp-Vorlagen bei Meta** = die zwei Standardtexte (Auftrag, Antwort), die WhatsApp außerhalb des 24-Stunden-Fensters verlangt. Stand: freigegeben · wird geprüft · abgelehnt.
 - **Technik** (Bereich auf „Heute“, Chip neben Laden, Website, Büro, Alles; seit 23.12.2026) = Freigaben aus den Technik-Aufgaben
-  (GitHub), Knopf **Ansehen & freigeben**. Bis dahin standen diese Freigaben unter **Büro**.
+  (GitHub). **Ansehen & freigeben** nur mit dem eigenen Zugang des Inhabers; am gemeinsamen Zugang steht **Ansehen** (nur lesen,
+  auch unter „Entscheidungen“ und im Aufgaben-Detail ohne Knöpfe). Bis dahin standen diese Freigaben unter **Büro**.
 - **Laden** / **Ladenpost** (Menü, ganz oben; seit 23.12.2026) = die Vollbildseiten für den Laden-PC. **Alle Bereiche** führt von
   „Laden“ zurück ins Menü. **Beim Öffnen … hier starten** (Haken unten auf „Laden“) = dieser Rechner öffnet das Control Center mit „Laden“.
   **Auftrags-App Laden** (unter „Weitere Dashboards“) = die Laden-Ansicht der Auftrags-App, nicht diese Seite.

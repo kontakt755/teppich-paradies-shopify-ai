@@ -14,7 +14,7 @@ import { buendleStoerungen, betriebTodos } from '../lib/stoerungen.mjs';
 const quelle = fs.readFileSync(new URL('../ansichten/heute.mjs', import.meta.url), 'utf8')
   .replace(/^import[\s\S]*?from ['"][^'"]+['"];\n/gm, '').replace(/^export\s/gm, '');
 function start(query = '', session = {}, { todos = [], abgleich = null, bestellungen = undefined, auftragsstatus = undefined, echtesAufraeumen = false, heuteDaten = {}, lexware = undefined } = {}) {
-  const geladen = [], bloecke = [], sichten = [], waren = {};
+  const geladen = [], bloecke = [], sichten = [], waren = {}, freigeben = [];
   const rolle = session.benutzer?.rolle || 'inhaber';
   // Spiegel von ANSICHT_ROLLEN (kern/router.mjs): Shop-Kontrolle, Technik und Genossenschaften nur beim Inhaber.
   const darfAnsicht = name => rolle === 'inhaber' || !['shopwache', 'arbeit', 'akquise', 'insights', 'ausschreibungen'].includes(name);
@@ -37,7 +37,7 @@ function start(query = '', session = {}, { todos = [], abgleich = null, bestellu
     aufraeumenBlock: echtesAufraeumen ? aufraeumenBlock : block('Aufräumen'), shopNacharbeitBlock: block('Nacharbeit'),
     istNurLesend: () => false, darfAnsicht,
     // Rote To-dos oben (w-206): echte problemeBlock, die Ableitung liefert die uebergebenen To-dos.
-    problemeBlock, problemOrderIds, rotMuster, nurProbleme, rotstand: { neu: new Set(), vortag: null }, meldeRotstand: () => {}, seitText: () => 'seit gestern', aufraeumenUnterProblem, arbeitsquellenStand, shopifyAbgleich: { daten: abgleich }, leiteTodosAb: (q, opt) => { sichten.push(opt.sicht); return todos; }, sortiereTodos: x => x,
+    problemeBlock, problemOrderIds, rotMuster, nurProbleme, rotstand: { neu: new Set(), vortag: null }, meldeRotstand: () => {}, seitText: () => 'seit gestern', aufraeumenUnterProblem, arbeitsquellenStand, shopifyAbgleich: { daten: abgleich }, leiteTodosAb: (q, opt) => { sichten.push(opt.sicht); freigeben.push(opt.freigeben); return todos; }, sortiereTodos: x => x,
     nachfassTodo: () => ({}), belegTodos: () => [], rechnungTodos: () => [], shopifyAbgleichTodos: () => [], datenstandTodo: () => [], veralteteQuellen: () => [], buendleStoerungen, betriebTodos,
     belege: { daten: null }, ausschreibungen: { daten: null }, ausschreibungenQuelle: () => ({ verfuegbar: true }), akquiseFaellig: () => [], hausverwaltungenFaellig: () => [], hinweisText: x => x, sichtFuer: () => 'laden',
     esc: s => String(s ?? ''), alterText: t => `${t} Tage`,
@@ -49,12 +49,14 @@ function start(query = '', session = {}, { todos = [], abgleich = null, bestellu
     // Freigabe-Liste (2026-12-03): eigener Baustein, Test vorbereitet-liste-ansicht.test.mjs; hier nur Platz und Abruf.
     // Seit 23.12.2026 (Paket CC-ROLLEN-BAU) die Laden-Liste fuer alle ausser "lesen", auch am Notzugang des Laden-PCs.
     ensureFreigabenListe: o => geladen.push(`FreigabenListe${o?.fuer === 'laden' ? '-laden' : ''}`), vorbereitetBlock: o => { bloecke.push(`Vorbereitet${o?.kompakt ? '-kompakt' : ''}${o?.fuer === 'laden' ? '-laden' : ''}`); return '<div>Vorbereitet</div>'; },
-    darfVorbereitet: () => session?.benutzer?.rolle !== 'lesen', vorbereitetOffen: () => 2, darfTechnikFreigeben: () => true,
+    darfVorbereitet: () => session?.benutzer?.rolle !== 'lesen', vorbereitetOffen: () => 2,
+    // Spiegel von kern/sitzung.mjs: Inhaber mit Kuerzel oder ohne Passwortschutz ja, Notzugang nein.
+    darfTechnikFreigeben: () => !session?.benutzer || (session.benutzer.rolle === 'inhaber' && Boolean(session.benutzer.kuerzel)),
     // Seit gestern / Kundenanliegen (23.12.2026): eigene Bausteine mit eigenen Tests (uebergabe*.test.mjs, kundenanliegen.test.mjs).
     seitGesternKarte: () => '', ensureSeitGestern: () => {}, ueb: {}, kundenanliegen: () => [], kundenanliegenZeile: () => '',
     warenkennzahlBlock: block('Warenkennzahl'), inhaberZeile: o => { waren.inhaber = o; bloecke.push('Inhaberzeile'); return '<div>Inhaberzeile</div>'; }, lexwareFaelligAnzahl: () => 3, nebenbereichZusatz: () => ' · 2 offene Anfragen', shopwache: { daten: null },
   });
-  return { html: api.viewHeute(), geladen, bloecke, sichten, waren };
+  return { html: api.viewHeute(), geladen, bloecke, sichten, waren, freigeben };
 }
 
 test('Shop ist Standard und Waren stehen vor Mustern, danach Aufraeumen und vorhandene Nacharbeit', () => {
@@ -187,4 +189,12 @@ test('Warenbestellungen bekommen die Lieferantennamen der Seite - der Teilstand-
   assert.equal(typeof r.waren.lieferantName, 'function');
   assert.equal(r.waren.lieferantName('A'), 'Testlieferant');
   assert.equal(r.waren.lieferantName('B'), 'Lieferant B', 'ohne Stammdaten der neutrale Ersatz');
+});
+
+test('Technik-Freigaben: die Ableitung bekommt "freigeben" aus der Sitzung, nicht fest (PRUEF-CC-ROLLEN P3-1)', () => {
+  const fall = session => start('', session, { bestellungen: { verfuegbar: true, zeilen: [] } }).freigeben;
+  const notzugang = fall({ benutzer: { name: 'Inhaber', kuerzel: null, rolle: 'inhaber' } });
+  assert.ok(notzugang.length, 'die Ableitung wurde aufgerufen');
+  assert.ok(notzugang.every(f => f === false), 'Notzugang: nur Ansehen');
+  assert.ok(fall({ benutzer: { name: 'Ina Inhaber', kuerzel: 'ina', rolle: 'inhaber' } }).every(f => f === true), 'Inhaber mit eigenem Zugang');
 });

@@ -415,7 +415,11 @@ Standardbetrieb wie ein Inhaber.
 
 **Notzugang am Laden-PC (seit 2026-12-23, Paket CC-ROLLEN-BAU).** Am Laden-PC arbeiten alle mit dem
 Einzelpasswort (Inhaber 23.12.: keine neuen Benutzer). Der Notzugang meldet sich als `inhaber` **ohne Kürzel**
-und hat dieselben Rechte wie der Inhaber. „Vorbereitet – nur noch prüfen“ erscheint auf „Heute“ und „Laden“ für
+und hat dieselben Rechte wie der Inhaber, mit einer Ausnahme: Technik-Aufgaben (GitHub) nur lesen. Der Server lehnt
+`tasks/<n>/transition|assign|comment` am Notzugang ab (`istNotzugang`, `darfPfad`); die Oberfläche fragt
+`darfTechnikFreigeben()` (`kern/sitzung.mjs`) und zeigt dort keine Knöpfe, `openActionDialog` öffnet keinen Dialog.
+Das schützt vor Fehlklicks am gemeinsamen Rechner, nicht vor Absicht: `team/aendern` (Inhaber anlegen) sowie die
+Freigabe von Sammelüberweisung und Fluffy-Aktionen bleiben am Notzugang offen (Entscheidung des Inhabers). „Vorbereitet – nur noch prüfen“ erscheint auf „Heute“ und „Laden“ für
 alle außer „lesen“ mit den Arten des Ladens (`/api/freigaben/liste?fuer=laden`, `quellenFuerAnsicht` in
 `operations/lib/freigabe-liste.mjs`); unter „Entscheidungen“ sieht der Notzugang weiter alle Arten. Technik-Freigaben
 (GitHub) stehen in der Sicht „Technik“. Startseite je Rechner: Haken auf „Laden“ (`localStorage` `tp-startseite`,

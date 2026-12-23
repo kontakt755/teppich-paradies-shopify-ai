@@ -5,7 +5,7 @@ import { attentionScore, dependentsOf } from '../lib/model.mjs';
 import { state } from '../kern/zustand.mjs';
 import { $, esc, fmtDate, fmtDateTime, ago, since, issueUrl } from '../kern/helfer.mjs';
 import { emptyState } from './karten.mjs';
-import { darfTechnikFreigeben } from '../kern/sitzung.mjs';
+import { darfTechnikFreigeben, NUR_LESEN_TECHNIK } from '../kern/sitzung.mjs';
 import {
   prioBadge, statusBadge, ownerText, execBadge, dueText, areaLabel, primaryAction,
 } from './aufgaben.mjs';
@@ -39,7 +39,7 @@ export async function renderSheet() {
         <button class="btn" data-act="comment" data-task="${n}">Kommentar</button>
         ${t.open ? `<button class="btn btn-ghost" data-act="move" data-task="${n}">Status ändern …</button>` : ''}
         ${!local ? `<span class="small muted" style="flex-basis:100%">Read-only: Aktionen öffnen das Issue auf GitHub. Für Aktionen hier: lokal <span class="mono">npm run dashboard</span>.</span>` : ''}
-      </div>` : '<p class="notice">Nur zum Lesen: Freigeben, Status und Kommentare gehen nur mit dem eigenen Zugang des Inhabers, nicht am gemeinsamen Zugang.</p>'}
+      </div>` : `<p class="notice">${NUR_LESEN_TECHNIK}</p>`}
       <dl class="facts">
         ${fact('Zuständig', ownerText(t) + (t.ownerHint && !t.owner ? ` <span class="small muted">Hinweis im Body: ${esc(t.ownerHint)}</span>` : ''))}
         ${fact('Ausführung', execBadge(t) || '<span class="muted">nicht gesetzt</span>')}
