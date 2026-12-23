@@ -119,18 +119,20 @@ const ANRUF = Object.freeze({ angerufen: 'angerufen', 'nicht-erreicht': 'nicht e
  * (hebt die Ansicht hervor). Erwartet die Zeile aus /api/laden/post-vorgaenge (stand, letzte, uebergabe, schreibt).
  * @returns {{text: string, wichtig: boolean}[]}
  */
-export function statusTeile(v, { ich = '', jetzt = new Date() } = {}) {
+export function statusTeile(v, { ich = '', platz = '', jetzt = new Date() } = {}) {
   const s = v.stand; const l = v.letzte || {};
   const teile = [];
   const dazu = (text, wichtig = false) => teile.push({ text, wichtig });
-  for (const w of v.schreibt || []) if (w.wer !== ich) dazu(`${w.wer} schreibt gerade (seit ${uhrVon(w.seit)} Uhr)`, true);
+  // `platz`: Kennung dieses Browsers. Derselbe Name an einem anderen Platz ist nicht "du" (Gegenpruefung P2-2).
+  const anderswo = p => Boolean(platz && p && p !== platz);
+  for (const w of v.schreibt || []) if (w.wer !== ich || anderswo(w.platz)) dazu(`${w.wer}${w.wer === ich ? ' an einem anderen Platz' : ''} schreibt gerade (seit ${uhrVon(w.seit)} Uhr)`, true);
   // Unklarer Versand: bleibt sichtbar, bis jemand rechts klaert, ob die Mail ankam.
   for (const u of v.unklar || []) dazu(`Mail von ${u.wer} ${zeitWort(u.am, jetzt)}: unklar, ob sie rausging`, true);
   if (s.art === 'erledigt') { dazu(`erledigt ${zeitWort(s.am, jetzt)}${l.erledigt?.wer ? ` (${l.erledigt.wer})` : ''}`); return teile; }
   const offen = s.art === 'neu' || (s.art === 'wir' && !s.wiedermelden);
   if (v.ohneVertretung) dazu(`${v.ohneVertretung.wer} ist nicht da${v.ohneVertretung.bis ? ` (bis ${tagKurz(v.ohneVertretung.bis)})` : ''}`, true);
   else if (v.uebergabe) dazu(v.uebergabe.an === ich ? `von ${v.uebergabe.von} an dich übergeben` : `von ${v.uebergabe.von} an ${v.uebergabe.an} übergeben`, v.uebergabe.an === ich);
-  else if (s.wer) dazu(s.wer === ich ? 'du kümmerst dich' : `${s.wer} kümmert sich`);
+  else if (s.wer) dazu(s.wer === ich && !anderswo(v.werPlatz) ? 'du kümmerst dich' : `${s.wer}${s.wer === ich ? ' an einem anderen Platz' : ''} kümmert sich`);
   else if (offen) dazu('niemand kümmert sich');
   if (l.antwort) dazu(`geantwortet ${zeitWort(l.antwort.am, jetzt)}${l.antwort.haupt ? ' aus kontakt@' : l.antwort.wer ? ` (${l.antwort.wer})` : ''}`);
   else if (['neu', 'wir'].includes(s.art)) dazu('noch nicht geantwortet');
