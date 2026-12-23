@@ -37,7 +37,7 @@ const MONAT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'O
 export const angeboteAbgleichPfad = dir => path.join(dir, 'lexware-angebote', 'abgleich.json');
 
 /** Abwesenheitsnotizen und andere Automatik sind keine Antwort des Kunden. */
-const AUTOMATIK_BETREFF = /abwesen|out of office|automatische antwort|auto(matic)?[- ]?reply|autoreply|nicht im b(ue|ü)ro|urlaub|zustellung fehlgeschlagen|undeliver|delivery status|mail delivery/i;
+const AUTOMATIK_BETREFF = /abwesen|out of office|automatische antwort|auto(matic)?[- ]?reply|autoreply|nicht im b(ue|ü)ro|zustellung fehlgeschlagen|undeliver|delivery status|mail delivery/i;
 export const istAutomatik = ({ betreff = '', autoSubmitted = '', precedence = '' } = {}) =>
   (autoSubmitted && !/^no$/i.test(autoSubmitted.trim())) || /auto_reply|bulk|junk|list/i.test(precedence) || AUTOMATIK_BETREFF.test(betreff);
 
@@ -193,7 +193,7 @@ const gruppen = (liste, n = 40) => Array.from({ length: Math.ceil(liste.length /
  */
 export async function kontaktMails(hauptZugang, { nummern = [], adressen = [], tage = ABGLEICH_TAGE, mitNurLesenFn = mitNurLesen, max = 400 } = {}) {
   const begriffe = [
-    // "AG452" und "AG 452": Gmail sucht nach Woertern, beide Schreibweisen kommen in Betreffzeilen vor.
+    // "AG912" und "AG 912": Gmail sucht nach Woertern, beide Schreibweisen kommen in Betreffzeilen vor.
     ...[...new Set(nummern)].flatMap(n => [`subject:"${n}"`, `subject:"${n.replace(/^AG/, 'AG ')}"`]),
     ...[...new Set(adressen)].filter(a => /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$/.test(a)).map(a => a.toLowerCase()),
   ];
@@ -237,13 +237,14 @@ export async function angeboteAbgleichen(datei, { daten, kontakte = {}, jetzt = 
   const seit = Math.max(Math.min(...angebote.map(a => tag0(a.datum)), jetzt.getTime()), jetzt.getTime() - ABGLEICH_TAGE * TAG_MS);
   const eingang = [], ausgang = [];
   let mailOk = false;
+  let verkaufOk = false;
   const { ladenZugang = null, hauptZugang = null, kalenderIcs = [], holeIcs = null,
     eingangLadenFn = eingangLaden, gesendetLadenFn = gesendetAusLaden, kontaktMailsFn = kontaktMails } = deps;
   if (angebote.length && ladenZugang) {
     try {
       eingang.push(...await eingangLadenFn(ladenZugang, seit));
       ausgang.push(...(await gesendetLadenFn(ladenZugang, seit)).map(g => ({ ...g, postfach: 'verkauf@' })));
-      mailOk = true;
+      mailOk = true; verkaufOk = true;
     } catch (e) { melde('verkauf@', e); }
   }
   if (angebote.length && hauptZugang) {
@@ -267,10 +268,13 @@ export async function angeboteAbgleichen(datei, { daten, kontakte = {}, jetzt = 
   const mail = mailFrisch ? mailStand({ angebote, kontakte, eingang, ausgang, lieferanten: deps.lieferantenDomains || [] }) : (alt.mail || {});
   // Sicht des Ladens (Mitarbeiter, Notzugang): Kundenmails nur aus verkauf@, aus kontakt@ nur unsere Antworten an
   // Adressen mit Ladenpost-Beleg (siehe ladenSicht). `belegt` kommt vom Aufrufer aus ladenSchriebAn().
-  const laden = mailFrisch ? mailStand({ angebote, kontakte, lieferanten: deps.lieferantenDomains || [], ...ladenSicht({ eingang, ausgang, belegt: deps.belegt }) }) : (alt.laden || {});
+  // Frisch fuer den Laden ist er, sobald verkauf@ antwortete: ein kontakt@-Ausfall darf in seiner Sicht keine Spur
+  // hinterlassen (kein aelterer "Stand von", kein Fehlertext); dann fehlen dort nur die kontakt@-Antworten.
+  const ladenFrisch = verkaufOk;
+  const laden = ladenFrisch ? mailStand({ angebote, kontakte, lieferanten: deps.lieferantenDomains || [], ...ladenSicht({ eingang, ausgang, belegt: deps.belegt }) }) : (alt.laden || {});
   const kalender = kalenderFrisch ? kalenderStand(angebote, termine) : (alt.kalender || {});
   const stand = { version: 1, stand: jetzt.toISOString(),
-    mailAm: mailFrisch ? jetzt.toISOString() : (alt.mailAm || null), kalenderAm: kalenderFrisch ? jetzt.toISOString() : (alt.kalenderAm || null),
+    mailAm: mailFrisch ? jetzt.toISOString() : (alt.mailAm || null), ladenAm: ladenFrisch ? jetzt.toISOString() : (alt.ladenAm || null), kalenderAm: kalenderFrisch ? jetzt.toISOString() : (alt.kalenderAm || null),
     mail, laden, kalender, fehler,
     quellen: { verkauf: Boolean(ladenZugang), kontakt: Boolean(hauptZugang), kalender: kalenderIcs.length } };
   schreibeAngebote(datei, stand);
@@ -302,11 +306,11 @@ export function ladenSicht({ eingang = [], ausgang = [], belegt = null } = {}) {
 export function leseAbgleich(datei) {
   let text;
   try { text = fs.readFileSync(datei, 'utf8'); } catch (e) {
-    if (e?.code === 'ENOENT') return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, kalenderAm: null, fehler: [] };
-    return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, kalenderAm: null, fehler: [`abgleich.json nicht lesbar (${e?.code || e?.message})`] };
+    if (e?.code === 'ENOENT') return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, ladenAm: null, kalenderAm: null, fehler: [] };
+    return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, ladenAm: null, kalenderAm: null, fehler: [`abgleich.json nicht lesbar (${e?.code || e?.message})`] };
   }
   try {
     const d = JSON.parse(text);
-    return { mail: d.mail || {}, laden: d.laden || {}, kalender: d.kalender || {}, stand: d.stand || null, mailAm: d.mailAm || null, kalenderAm: d.kalenderAm || null, fehler: d.fehler || [] };
-  } catch { return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, kalenderAm: null, fehler: ['abgleich.json beschädigt – der nächste Abgleich schreibt sie neu'] }; }
+    return { mail: d.mail || {}, laden: d.laden || {}, kalender: d.kalender || {}, stand: d.stand || null, mailAm: d.mailAm || null, ladenAm: d.ladenAm || null, kalenderAm: d.kalenderAm || null, fehler: d.fehler || [] };
+  } catch { return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, ladenAm: null, kalenderAm: null, fehler: ['abgleich.json beschädigt – der nächste Abgleich schreibt sie neu'] }; }
 }

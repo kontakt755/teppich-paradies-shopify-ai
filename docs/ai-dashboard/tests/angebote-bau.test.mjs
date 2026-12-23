@@ -8,7 +8,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { createApi } from '../../../scripts/dashboard-api.mjs';
 import { leseNachfass, setzeNachfassVermerk, angeboteAusLexware } from '../../../operations/lib/lexware-angebote.mjs';
-import { mailStand, kalenderStand, eingangsOrdner, eingangLaden, angeboteAbgleichen, istAutomatik } from '../../../operations/lib/lexware-angebote-abgleich.mjs';
+import { mailStand, kalenderStand, eingangsOrdner, eingangLaden, angeboteAbgleichen, istAutomatik, kontaktMails } from '../../../operations/lib/lexware-angebote-abgleich.mjs';
 import { SICHERUNGSPFADE } from '../../../operations/scripts/sicherung.mjs';
 import {
   nachfassVorgaenge, nachfassStufe, erledigtGrund, chanceVon, heuteAnrufen, agSchluessel, NACHFASS_STATUS, ABSAGE_GRUENDE, HEUTE_ANRUFEN_MAX,
@@ -92,8 +92,8 @@ test('Kunde wartet auf uns: seine Mail ist juenger als unsere Mail, das Angebot 
   assert.equal(v({ kundeAm: isoVor(3) }, { status: 'angerufen', aktualisiertAm: isoVor(1), angerufenAm: isoVor(1) }).stufe, 'wartet', 'danach gesprochen');
   assert.equal(v({ kundeAm: isoVor(3) }, { status: 'nicht_erreicht', aktualisiertAm: isoVor(1), nicht_erreichtAm: isoVor(1) }).stufe, 'wartet_auf_uns', 'nicht erreicht ist keine Antwort');
   assert.equal(v({ kundeAm: isoVor(25) }).stufe, 'faellig', 'Mail vor dem Angebot (Anfrage) zaehlt nicht');
-  // Auch ein altes Angebot (Zusage vor 48 Tagen, nie beantwortet) steht oben.
-  const alt = nachfassVorgaenge([z('21', 'k9', 98, 38000, { kundeAm: isoVor(48) })], JETZT)[0];
+  // Auch ein altes Angebot (Kundenmail vor 41 Tagen, nie beantwortet) steht oben.
+  const alt = nachfassVorgaenge([z('21', 'k9', 91, 21500, { kundeAm: isoVor(41) })], JETZT)[0];
   assert.equal(alt.stufe, 'wartet_auf_uns');
   assert.equal(alt.chance, 'hoch');
 });
@@ -430,4 +430,55 @@ test('P2-6: Rueckruf, Nachfassen, Anruf, Ausmessen, Absage und Storno im Kalende
     assert.deepEqual(kalenderStand(angebote, [{ start: '2027-01-04', summary }]), {}, summary);
   }
   assert.deepEqual(kalenderStand(angebote, [{ start: '2027-01-04', summary: 'AG981 · Testkunde · Teppich verlegen' }]), { c1: '2027-01-04' });
+});
+
+test('P3: erreichte Wiedervorlage ist nach "Gesprochen" erledigt; vorher gesetzter Status haelt sie nicht auf', async () => {
+  const wv = tageVor(2);
+  // Wiedervorlage vor 2 Tagen erreicht, heute "Gesprochen" vermerkt -> nicht mehr faellig.
+  const nach = nachfassStufe({ alterTage: 20, datum: tageVor(20), vermerk: { status: 'angerufen', aktualisiertAm: isoVor(0), angerufenAm: isoVor(0), wiedervorlage: wv }, jetzt: JETZT });
+  assert.equal(nach, 'wartet');
+  // "Meldet sich" mit Wiedervorlage in der Zukunft gesetzt -> bis dahin Ruhe, ab dem Tag faellig.
+  const vorher = { status: 'meldet_sich', aktualisiertAm: isoVor(10), wiedervorlage: wv };
+  assert.equal(nachfassStufe({ alterTage: 20, datum: tageVor(20), vermerk: vorher, jetzt: JETZT }), 'faellig');
+});
+
+test('P3: "Urlaub" im Betreff ist keine Automatik; automatische Mail im Ausgang zaehlt nicht als Antwort', () => {
+  assert.equal(istAutomatik({ betreff: 'Re: Angebot AG902 nach unserem Urlaub' }), false);
+  assert.equal(istAutomatik({ betreff: 'Abwesenheitsnotiz: Urlaub' }), true);
+  const s = mailStand({ angebote: ANGEBOTE, kontakte: KONTAKTE,
+    eingang: [{ von: 'zwei@kunde.example', betreff: 'Re: Angebot AG902 nach unserem Urlaub', am: am(2), postfach: 'verkauf@' }],
+    ausgang: [{ an: ['zwei@kunde.example'], betreff: 'Automatische Antwort: AG902', am: am(1), automatisch: true, postfach: 'verkauf@' }] });
+  assert.equal(s.a2.kundeAm, new Date(am(2)).toISOString(), 'echte Kundenmail zaehlt');
+  assert.equal(s.a2.wirAm, undefined, 'unsere Automatik ist keine Antwort');
+});
+
+test('P3: kontakt@-Suche nur in Eingang (ohne Gesendet/Spam/Papierkorb/Chats) und Gesendet, Kopfzeilen nur lesend', async () => {
+  const abfragen = [];
+  const sitzung = {
+    suche: async (q) => { abfragen.push(q); return [7]; },
+    kopf: async () => Buffer.from('From: zwei@kunde.example\r\nTo: zwei@kunde.example\r\nSubject: AW: AG902\r\nDate: Mon, 21 Dec 2026 10:00:00 +0100\r\nAuto-Submitted: auto-replied\r\n\r\n'),
+  };
+  const r = await kontaktMails({ benutzer: 'x' }, { nummern: ['AG902'], adressen: ['zwei@kunde.example'], tage: 30, mitNurLesenFn: async (_z, fn) => fn(sitzung) });
+  assert.ok(abfragen.some(q => q.startsWith('-in:sent -in:spam -in:trash -in:chats newer_than:30d {') && q.includes('subject:"AG902"') && q.includes('subject:"AG 902"') && q.includes('from:zwei@kunde.example')));
+  assert.ok(abfragen.some(q => q.startsWith('in:sent newer_than:30d {') && q.includes('to:zwei@kunde.example')));
+  assert.equal(abfragen.length, 2);
+  assert.equal(r.eingang[0].automatisch, true);
+  assert.equal(r.ausgang[0].automatisch, true, 'automatische Mail im Ausgang ist markiert');
+});
+
+test('P3: faellt ein Postfach aus, zeigt die Ansicht "Stand von"; fuer den Laden hinterlaesst ein kontakt@-Ausfall keine Spur', async () => {
+  const { mailStandAlt } = await import('../lib/angebote-nachfassen.mjs');
+  assert.equal(typeof mailStandAlt, 'function');
+  assert.equal(mailStandAlt({ stand: isoVor(0), mailAm: isoVor(1) }), isoVor(1));
+  assert.equal(mailStandAlt({ stand: isoVor(0), mailAm: isoVor(0) }), null);
+  ablage();
+  const api = createApi({ privatDirPath: PRIVAT_DIR, now: () => JETZT });
+  await api.lexwareAngeboteAbgleich({ deps: deps() });
+  const spaeter = createApi({ privatDirPath: PRIVAT_DIR, now: () => new Date(JETZT.getTime() + 3 * 3600_000) });
+  await spaeter.lexwareAngeboteAbgleich({ deps: deps({ kontaktMailsFn: async () => { throw new Error('Zeitlimit'); } }) });
+  const chef = spaeter.lexwareAngebote({ name: 'Chef', rolle: 'inhaber' }).abgleich;
+  const ben = spaeter.lexwareAngebote({ name: 'Ben', rolle: 'mitarbeiter' }).abgleich;
+  assert.equal(mailStandAlt(chef), JETZT.toISOString(), 'Inhaber: Stand von vor drei Stunden');
+  assert.equal(mailStandAlt(ben), null, 'Laden: verkauf@ ist frisch, kein Hinweis auf kontakt@');
+  assert.deepEqual(ben.fehler, []);
 });

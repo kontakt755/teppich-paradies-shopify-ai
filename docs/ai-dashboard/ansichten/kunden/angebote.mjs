@@ -12,7 +12,7 @@ import { istNurLesend } from '../../kern/sitzung.mjs';
 import { angebotAdminLink, angebotNachricht, angebotVollstaendig, whatsappLink } from '../../lib/angebot-nachricht.mjs';
 import { kunden } from './gemeinsam.mjs';
 import { lexwareKennzahlen, LEXWARE_SORTIERUNG } from '../../lib/lexware-kennzahlen.mjs';
-import { ABSAGE_GRUENDE, CHANCE_LABEL, NACHFASS_KNOEPFE, NACHFASS_LABEL, geaenderteFelder, heuteAnrufen, nachfassFaelligZahl, nachfassMailLink, telefonLink, vorgangReihe } from '../../lib/angebote-nachfassen.mjs';
+import { ABSAGE_GRUENDE, CHANCE_LABEL, NACHFASS_KNOEPFE, NACHFASS_LABEL, geaenderteFelder, heuteAnrufen, mailStandAlt, nachfassFaelligZahl, nachfassMailLink, telefonLink, vorgangReihe } from '../../lib/angebote-nachfassen.mjs';
 
 export function ensureKundenAngebote() {
   if (kunden.angebote || kunden.loadingAngebote) return;
@@ -162,7 +162,9 @@ function lexwareBlock() {
   const je = stufe => sortiereVorgaenge(vorgaenge.filter(v => v.stufe === stufe), sortierung);
   const ausgeblendet = d.ausgeblendet || [];
   const inhaber = state.session?.benutzer?.rolle === 'inhaber';
-  const abgleichHinweis = d.abgleich?.fehler?.length ? `<p class="notice warn small">${esc(d.abgleich.fehler.join(' · '))}</p>` : '';
+  const alt = mailStandAlt(d.abgleich);
+  const abgleichHinweis = (d.abgleich?.fehler?.length ? `<p class="notice warn small">${esc(d.abgleich.fehler.join(' · '))}</p>` : '')
+    + (alt ? `<p class="notice warn small">Mails: Stand von ${esc(fmtDateTime(alt))} – neuere Kundenmails fehlen noch.</p>` : '');
   return `
     <h2 style="margin:0 0 6px">Angebote nachfassen</h2>
     <p class="small muted" style="margin:0 0 10px">Hier steht, welcher Kunde heute dran ist, warum, und wer sich kümmert – je Kunde das höchste offene Angebot aus Lexware (Stand ${esc(fmtDateTime(d.stand))}). Ganz oben stehen Kunden, die uns geschrieben haben und noch auf Antwort warten. Was Sie hier vermerken, ändert in Lexware nichts und verschickt nichts.</p>

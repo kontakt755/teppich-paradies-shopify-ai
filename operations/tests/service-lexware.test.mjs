@@ -18,14 +18,14 @@ const KONTAKTE = {
 const lex = (angebote = [], angenommen = []) => ({ stand: JETZT.toISOString(), angebote, angenommen });
 
 test('Abnahmefall: angenommenes Angebot macht aus "Kontaktiert" "Gewonnen" (Treffer ueber E-Mail)', () => {
-  const r = serviceStandAusLexware([anfrage({ email: 'Eins@example.com ' })], lex([], [{ id: 'g', nummer: 'AG365', datum: '2026-11-03', kontaktId: 'k-1' }]), { 'k-1': KONTAKTE['k-1'] });
-  assert.deepEqual(r, { setzen: [{ id: 'S-001', status: 'gewonnen', nummer: 'AG365' }], pruefen: [] });
+  const r = serviceStandAusLexware([anfrage({ email: 'Eins@example.com ' })], lex([], [{ id: 'g', nummer: 'AG9365', datum: '2026-11-03', kontaktId: 'k-1' }]), { 'k-1': KONTAKTE['k-1'] });
+  assert.deepEqual(r, { setzen: [{ id: 'S-001', status: 'gewonnen', nummer: 'AG9365' }], pruefen: [] });
 });
 
 test('Treffer ueber Telefon bei anderer Mailadresse; offenes Angebot heisst "Angebot"', () => {
   const r = serviceStandAusLexware([anfrage({ status: 'neu', email: 'mitbewohner@example.com', telefon: '030 / 222 22 22' })],
-    lex([{ id: 'o', nummer: 'AG392', datum: '2026-11-02', kontaktId: 'k-2' }]), { 'k-2': KONTAKTE['k-2'] });
-  assert.deepEqual(r.setzen, [{ id: 'S-001', status: 'angebot', nummer: 'AG392' }]);
+    lex([{ id: 'o', nummer: 'AG9392', datum: '2026-11-02', kontaktId: 'k-2' }]), { 'k-2': KONTAKTE['k-2'] });
+  assert.deepEqual(r.setzen, [{ id: 'S-001', status: 'angebot', nummer: 'AG9392' }]);
 });
 
 test('Nur vorwaerts: Gewonnen/Verloren bleiben, Angebot wird nicht zu Angebot, aeltere Angebote zaehlen nicht', () => {

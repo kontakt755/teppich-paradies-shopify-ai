@@ -1,8 +1,7 @@
 ## 2026-12-23 · Angebote nachfassen je Kunde, Stand der Service-Anfragen aus Lexware und verkauf@
 
 - **Geaendert:**
-  - Kunden › Angebote heißt oben „Angebote nachfassen“: je Kunde eine Zeile mit dem höchsten offenen Lexware-Angebot
-    (Beispiel aus dem Bestand: 116 Angebote bei 87 Kunden), Alter, Betrag brutto wie im Angebot, Knöpfe
+  - Kunden › Angebote heißt oben „Angebote nachfassen“: je Kunde eine Zeile mit dem höchsten offenen Lexware-Angebot, Alter, Betrag brutto wie im Angebot, Knöpfe
     „Anrufen“, „E-Mail vorbereiten“ (fertiger Text im eigenen Mailprogramm, nichts wird automatisch gesendet) und
     die Vermerke „Angerufen“, „Kunde meldet sich“, „Kein Interesse“. Fällig ab 7 und 14 Tagen (vorher 5/12);
     Angebote über 60 Tage stehen gesammelt unter „entscheiden: anrufen oder abschreiben“. In Lexware ändert sich nichts.

@@ -1796,7 +1796,7 @@ wie im Angebot (Lexware `totalAmount`), Knopf „Anrufen <Nummer>“ (`tel:`), �
 vorbereiten“ (`mailto:` mit fertigem Text, senden tut der Mensch), „In Lexware öffnen“ und das Ergebnis des
 Kontakts. Gruppen und Regeln (`docs/ai-dashboard/lib/angebote-nachfassen.mjs`, `nachfassStufe`):
 
-**Ausbau 23.12.2026 abends (ANGEBOTE-BAU):** Die Einzelprüfung fand von 118 offenen Angeboten 36 erledigte und vier
+**Ausbau 23.12.2026 abends (ANGEBOTE-BAU):** Die Einzelprüfung fand unter den offenen Angeboten viele erledigte und
 Kunden, die auf unsere Antwort warteten – nach Alter sortiert standen sie unauffällig in der Mitte. Seitdem:
 
 | Gruppe | Regel |

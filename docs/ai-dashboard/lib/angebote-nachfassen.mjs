@@ -7,12 +7,11 @@
  * wen kontaktiert werden sollte." Das Werkzeug zeigt und bereitet vor; es sendet nichts und aendert
  * in Lexware nichts.
  *
- * Warum je Kunde: Am 23.12.2026 lagen 116 offene Angebote bei 87 Kunden; 21 Kunden hatten
- * zwei bis fuenf Varianten. Wer anruft, ruft einen Kunden an, nicht ein Angebot. Deshalb
+ * Warum je Kunde: Viele Kunden haben zwei bis fuenf Varianten eines Angebots. Wer anruft, ruft einen Kunden an, nicht ein Angebot. Deshalb
  * steht je Kunde nur das hoechste offene Angebot in der Liste, die anderen als "+2 weitere".
  *
- * Warum nicht mehr nach Alter: Die Einzelpruefung vom 23.12.2026 fand von 118 offenen Angeboten
- * 36 laengst erledigte (Variante angenommen, Termin im Kalender, Rechnung, Absage) und vier Kunden,
+ * Warum nicht mehr nach Alter: Die Einzelpruefung vom 23.12.2026 fand unter den offenen Angeboten
+ * viele laengst erledigte (Variante angenommen, Termin im Kalender, Rechnung, Absage) und Kunden,
  * die auf UNSERE Antwort warteten - in einer Liste nach Alter standen sie unauffaellig in der Mitte.
  *
  * Stufen eines Vorgangs (Reihenfolge = Reihenfolge in der Ansicht):
@@ -64,7 +63,7 @@ export function telefonSchluessel(t) {
 const ms = iso => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? t : null; };
 const tageSeit = (iso, jetzt) => { const t = ms(iso); return t === null ? Infinity : (jetzt.getTime() - t) / TAG_MS; };
 
-/** "AG 1687", "AG-452", "ag452" -> "AG1687"/"AG452" (wie die Kalender- und Betreff-Erkennung). */
+/** "AG 9123", "AG-912", "ag912" -> "AG9123"/"AG912" (wie die Kalender- und Betreff-Erkennung). */
 export function agSchluessel(nummer) {
   const m = /\bAG\s*[-.:#]?\s*(\d{3,5})\b/i.exec(String(nummer ?? ''));
   return m ? `AG${Number(m[1])}` : null;
@@ -85,7 +84,10 @@ export function nachfassStufe({ alterTage, datum, vermerk = null, wartetAufUns =
   if (ABGESCHLOSSEN.has(status)) return 'abgeschlossen';
   const dran = alterTage > ENTSCHEIDEN_AB_TAGE ? 'entscheiden' : 'faellig';
   // Wiedervorlage ("Kunde meldet sich im Maerz"): bis dahin Ruhe, ab dem Tag oben in "Heute anrufen".
-  if (/^\d{4}-\d{2}-\d{2}$/.test(vermerk?.wiedervorlage || '')) return berlinTag(jetzt) >= vermerk.wiedervorlage ? 'faellig' : 'wartet';
+  // Ein Ergebnis am oder nach dem Wiedervorlage-Tag ("Gesprochen") erledigt sie; dann gelten die normalen Regeln.
+  const wv = /^\d{4}-\d{2}-\d{2}$/.test(vermerk?.wiedervorlage || '') ? vermerk.wiedervorlage : null;
+  const erledigtWv = wv && vermerk?.status && vermerk.status !== 'offen' && ms(vermerk.aktualisiertAm) !== null && berlinTag(new Date(ms(vermerk.aktualisiertAm))) >= wv;
+  if (wv && !erledigtWv) return berlinTag(jetzt) >= wv ? 'faellig' : 'wartet';
   if (!(alterTage >= ERSTES_TAGE)) return 'spaeter';
   const ruhe = tageSeit(vermerk?.aktualisiertAm, jetzt);
   if (status === 'nicht_erreicht') return ruhe >= 1 ? dran : 'wartet';
@@ -201,6 +203,19 @@ export function geaenderteFelder(werte = {}, vorher = {}) {
     if (String(werte[k] ?? '').trim() !== String(vorher[k] ?? '').trim()) neu[k] = werte[k];
   }
   return neu;
+}
+
+/**
+ * Faellt ein Postfach aus, bleibt der alte Mailstand stehen; dann sagt die Ansicht "Stand von ..." (Pruefung 23.12., P3).
+ * Liefert den Zeitpunkt des letzten erfolgreichen Postfachabgleichs, wenn er mehr als 30 Minuten hinter dem
+ * letzten Lauf liegt, sonst null.
+ */
+export function mailStandAlt(abgleich) {
+  const lauf = ms(abgleich?.stand);
+  if (lauf === null) return null;
+  const mail = ms(abgleich?.mailAm);
+  if (mail === null) return null;
+  return lauf - mail > 30 * 60_000 ? abgleich.mailAm : null;
 }
 
 /** Ein Vorgang = ein Lexware-Kontakt; ohne Kontakt-ID zaehlt der Name. */
