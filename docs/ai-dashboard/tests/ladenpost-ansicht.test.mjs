@@ -115,6 +115,17 @@ test('Z2 "Mail nicht mehr da: Erledigt" schickt mit, bis wann die Zeile den Kund
   assert.equal(a.u.gesendet[0].body.gesehen, '2026-12-23T09:00:00.000Z');
 });
 
+// ---------- Gegenpruefung P3-5: "Erledigt" in der Zeile einer Sammelzeile (Unzustellbar) ----------
+test('P3-5 "Erledigt" in der Zeile schickt gesehenBis mit; "Alle erledigt" bleibt beim Stand der Zeile', async () => {
+  const a = ansicht();
+  a.post.bereich = 'wir';
+  a.post.arbeit = arbeit([zeile('mailer-daemon@example.net', '2026-12-23T09:10:00.000Z', { gesehenBis: '2026-12-23T09:00:00.000Z' })]);
+  a.u.zeige();
+  a.u.klick('data-post-haken', { postHaken: 'mailer-daemon@example.net' });
+  await ruhe();
+  assert.equal(a.u.gesendet.at(-1).body.liste[0].gesehen, '2026-12-23T09:00:00.000Z');
+});
+
 // ---------- Z3: eine neuere, ungeoeffnete Mail gilt nie als gesehen (L1) ----------
 const mitNeuererMail = a => {
   a.post.arbeit = arbeit([]);

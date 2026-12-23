@@ -31,7 +31,7 @@ export function bekannt(name, { paket, heute }, fn) {
 }
 
 /** Ein Laden-Postfach im Arbeitsspeicher und die Ladenpost, wie sie im Dienst laeuft. */
-export function pruefstand({ haupt = null, ablageFehlt = false, akte = [] } = {}) {
+export function pruefstand({ haupt = null, ablageFehlt = false, akte = [], sendenWartenMs } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-zweiplatz-'));
   fs.writeFileSync(ladenPostfachPfad(dir), JSON.stringify({ host: 'imap.example.invalid', benutzer: 'laden@example.invalid', passwort: 'test-passwort' }), { mode: 0o600 });
   fs.writeFileSync(path.join(dir, 'laden-personen.json'), JSON.stringify(['Person A', 'Person B']));
@@ -61,7 +61,13 @@ export function pruefstand({ haupt = null, ablageFehlt = false, akte = [] } = {}
       return { id, art: m.ordner === 'INBOX' ? 'eingang' : 'ordner', am: m.am, gegenueber: g, von: m.vonUns ? wir : g, an: m.vonUns ? m.adresse : wir.adresse, kopie: '', antwortAn: m.antwortAn || [m.adresse], betreff: m.betreff, text: 'Testtext', messageId: m.messageId, referenzen: [], dateien: [], beantwortet: m.beantwortet, vonUns: m.vonUns, gelesen: true };
     },
     // `suchKaputt`: die Suche ueber alle Ordner antwortet nicht (Zeitlimit, Verbindung weg).
-    mailsMit: async (_, adresse) => { if (s.suchKaputt) throw new Error('Zeitlimit'); return [...s.mails.values()].filter(m => m.adresse === adresse).map(m => ({ id: m.id, am: m.am, betreff: m.betreff, vonUns: m.vonUns, art: m.ordner === 'INBOX' ? 'eingang' : m.ordner === 'Gesendet' ? 'gesendet' : 'ordner' })); },
+    // `suchHaengt`: sie antwortet nie; `suchen` zaehlt jede gestartete Suche mit ihrer Frist.
+    mailsMit: async (_, adresse, o = {}) => {
+      (s.suchen ||= []).push({ adresse, fristMs: o.fristMs ?? null });
+      if (s.suchHaengt) return new Promise(() => {});
+      if (s.suchKaputt) throw new Error('Zeitlimit');
+      return [...s.mails.values()].filter(m => m.adresse === adresse).map(m => ({ id: m.id, am: m.am, betreff: m.betreff, vonUns: m.vonUns, art: m.ordner === 'INBOX' ? 'eingang' : m.ordner === 'Gesendet' ? 'gesendet' : 'ordner' }));
+    },
   };
   const schreiben = {
     ...schreib,
@@ -87,7 +93,7 @@ export function pruefstand({ haupt = null, ablageFehlt = false, akte = [] } = {}
   s.haupt = haupt;
   s.hauptAbrufe = [];
   const hauptGesendet = async adressen => { s.hauptAbrufe.push(...adressen); if (s.haupt === 'kaputt') throw new Error('Zeitlimit'); return s.haupt || []; };
-  const starte = () => createLadenpost({ api: { kundenDetail: () => ({ verfuegbar: false }), kundenSuche: ({ q }) => ({ treffer: akte.filter(k => JSON.stringify(k).includes(q)) }) }, dir: () => dir, lib, schreiben, claude, hauptGesendet, now: () => s.uhr });
+  const starte = () => createLadenpost({ api: { kundenDetail: () => ({ verfuegbar: false }), kundenSuche: ({ q }) => ({ treffer: akte.filter(k => JSON.stringify(k).includes(q)) }) }, dir: () => dir, lib, schreiben, claude, hauptGesendet, now: () => s.uhr, ...(sendenWartenMs ? { sendenWartenMs } : {}) });
   s.post = starte();
   /** Der Dienst stirbt und startet neu: Arbeitsspeicher weg, Dateien bleiben. */
   s.neustart = () => { s.post = starte(); };

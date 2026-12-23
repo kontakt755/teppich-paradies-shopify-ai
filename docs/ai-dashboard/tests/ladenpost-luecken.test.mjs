@@ -164,6 +164,66 @@ test('P2-4 Postfach beim Senden nicht pruefbar: es gilt die Uebersicht, und die 
   assert.match(r.hinweis || '', /aus Outlook oder Webmail geantwortet wurde, war gerade nicht ganz prüfbar/);
 });
 
+test('P3-4 Pruefung vor dem Senden: mit Frist, und haengt eine, startet der naechste Versand keine weitere', async () => {
+  const s = pruefstand({ sendenWartenMs: 60 });
+  s.kundenmail('m1', '08:00:00'); s.kundenmail('m2', '08:05:00', { adresse: 'zweite@example.net' });
+  const b = s.platz('Person B', { platz: P2 });
+  s.stelle('09:00:00'); await b.oeffne('m1');
+  s.suchHaengt = true; s.suchen = [];
+  const r1 = await b.antworte('antwort-b-000001');
+  assert.equal(r1.gesendet, true, 'eine haengende Suche haelt den Versand hoechstens die Frist auf');
+  assert.match(r1.hinweis || '', /nicht ganz prüfbar/);
+  assert.deepEqual(s.suchen.map(x => x.fristMs), [60], 'die Suche bekommt die Frist mit und trennt danach ihre Verbindungen');
+  s.suchHaengt = false; await b.oeffne('m2'); s.suchHaengt = true; // die Kundenspalte darf suchen
+  const vorher = s.suchen.length;
+  const r2 = await b.antworte('antwort-b-000002');
+  assert.equal(r2.gesendet, true);
+  assert.match(r2.hinweis || '', /nicht ganz prüfbar/);
+  assert.equal(s.suchen.length, vorher, 'keine zweite Suche neben der haengenden');
+});
+
+test('P3-6 Adresse mit Sonderzeichen: Senden und Kundenspalte sagen, dass nicht gesucht werden konnte', async () => {
+  const s = pruefstand();
+  const seltsam = "o'neil@example.net";
+  s.kundenmail('m1', '08:00:00', { adresse: seltsam });
+  const b = s.platz('Person B', { platz: P2 });
+  s.stelle('09:00:00'); await b.oeffne('m1');
+  const k = await s.post.kunde({ id: 'm1' });
+  assert.ok((k.hinweise || []).some(h => /konnten nicht gesucht werden \(ungewöhnliche Zeichen/.test(h)), JSON.stringify(k.hinweise));
+  const r = await b.antworte('antwort-b-000001');
+  assert.equal(r.gesendet, true);
+  assert.match(r.hinweis || '', /konnte nicht geprüft werden, ob schon aus Outlook oder Webmail geantwortet wurde \(ungewöhnliche Zeichen/);
+});
+
+test('P3-2 Outlook-Mail mit Zeitstempel kurz vor dem gezeigten Stand, aber nicht auf dem Bildschirm: fragt', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '08:00:00'); s.kundenmail('m2', '08:05:00');
+  const b = s.platz('Person B', { platz: P2 });
+  s.stelle('09:00:00'); await b.oeffne('m1');
+  // Die Ablage aus Outlook traegt die Uhrzeit des Absendens, im Ordner lag sie erst nach dem Abruf.
+  s.unsere('outlook1', '08:59:30', { betreff: 'AW: Frage 2' });
+  s.stelle('09:01:00');
+  const e = await fehlerVon(b.antworte('antwort-b-000001'));
+  assert.equal(e?.status, 409);
+  assert.match(e.message, /nicht über die Ladenpost/);
+});
+
+test('P3-3 Weiterleitung aus der Ladenpost gilt spaeter nicht als Mail "nicht über die Ladenpost"', async () => {
+  const s = pruefstand();
+  const DRITTE = 'dritte@example.net';
+  s.kundenmail('m1', '08:00:00');
+  const a = s.platz('Person A', { platz: P1 });
+  const b = s.platz('Person B', { platz: P2 });
+  s.stelle('09:00:00'); await a.oeffne('m1');
+  const w = await s.post.senden({ sendeId: 'weiterl-a-000001', art: 'weiter', id: 'm1', an: DRITTE, kopie: '', betreff: 'WG: Frage', text: 'Bitte ansehen.', wer: 'Person A', platz: P1, gesehen: a.gesehen() });
+  assert.equal(w.gesendet, true);
+  s.stelle('09:30:00');
+  const e = await fehlerVon(b.neueMail('neuemail-b-000001', { an: DRITTE }));
+  assert.ok(!/nicht über die Ladenpost/.test(e?.message || ''), e?.message);
+  // Die Weiterleitung steht mit Namen da: die Frage nennt Person A, nicht Outlook.
+  assert.match(e?.message || '', /Person A hat .* schon eine Mail an dritte@example\.net geschickt/);
+});
+
 // ---------- Vertraulichkeitspruefung 23.12.: Beleg fuer kontakt@ (P3-4) ----------
 const ZIEL = 'ziel@example.net';
 const mitHaupt = () => pruefstand({ haupt: [{ an: [ZIEL], am: Date.parse(um('09:45:00')), automatisch: false }] });

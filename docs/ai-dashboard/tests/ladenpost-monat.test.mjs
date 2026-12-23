@@ -224,6 +224,21 @@ test('Weg 8 Unzustellbar-Meldungen teilen sich einen Vorgang: die Zeile führt z
   assert.equal(await wo(s, BOUNCE), 'erledigt');
 });
 
+test('Weg 8b „Erledigt“ direkt in der Zeile (ohne Öffnen) schließt bei Unzustellbar-Meldungen ebenfalls nur die gezeigte', async () => {
+  const s = neu();
+  const b1 = s.empfange({ adresse: BOUNCE, name: 'Mail Delivery System', betreff: 'Unzustellbar: Angebot Kunde 1', art: 'bounce' });
+  s.weiter(600_000);
+  const b2 = s.empfange({ adresse: BOUNCE, name: 'Mail Delivery System', betreff: 'Unzustellbar: Angebot Kunde 2', art: 'bounce' });
+  const z = await zeile(s, BOUNCE);
+  assert.equal(z.id, b1.id);
+  assert.equal(z.gesehenBis, b1.am, 'die Zeile sagt, bis wann sie gilt');
+  // Wie post.mjs (hakeAb fuer eine Zeile): gesehen = gesehenBis, sonst der Stand der Zeile.
+  await s.post.vorgang({ aktion: 'erledigt', wer: 'Ben', liste: [{ adresse: BOUNCE, gesehen: z.gesehenBis || z.stand.am, klick: z.klick ?? null }] });
+  assert.equal(await wo(s, BOUNCE), 'wartet', 'Meldung 2 bleibt offen');
+  const danach = await zeile(s, BOUNCE);
+  assert.deepEqual([danach.id, danach.gesehenBis], [b2.id, undefined]);
+});
+
 test('Hält: „Erledigt“ von einem älteren Bildschirm verdeckt keine neue Kundenmail', async () => {
   const s = neu();
   const m = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Frage' });

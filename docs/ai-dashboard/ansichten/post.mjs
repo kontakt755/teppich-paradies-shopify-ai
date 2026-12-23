@@ -421,10 +421,14 @@ function gruppenKopf(n) {
   return `<div class="post-gruppen" role="group" aria-label="Liste filtern">${Object.entries(GRUPPEN).map(([g, text]) => `<button type="button" class="btn btn-sm" data-post-gruppe="${g}" aria-pressed="${post.gruppe === g}">${text} ${inGruppe(g).length}</button>`).join('')}</div>
     ${GRUPPE_TEXT[post.gruppe] ? `<p class="post-hinweis small">${GRUPPE_TEXT[post.gruppe]}${n > 1 ? ` <button type="button" class="btn btn-sm" data-post-alle="${post.gruppe}">Alle ${n} erledigt</button>` : ''}</p>` : ''}`;
 }
-/** Aus der Liste abhaken, ohne die Mail zu oeffnen. Eine Mail, die danach kommt, oeffnet den Vorgang wieder. */
-async function hakeAb(liste) {
+/**
+ * Aus der Liste abhaken, ohne die Mail zu oeffnen. Eine Mail, die danach kommt, oeffnet den Vorgang wieder.
+ * `gezeigte`: nur bis zur gezeigten Mail (`gesehenBis`, Sammelzeile der Unzustellbar-Meldungen) wie nach dem Oeffnen;
+ * "Alle erledigt" nimmt den ganzen Stand der Zeile.
+ */
+async function hakeAb(liste, { gezeigte = false } = {}) {
   if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return; }
-  const r = await tu('post-vorgang', { aktion: 'erledigt', wer: werBinIch(), liste: liste.map(v => ({ adresse: v.adresse, gesehen: v.stand.am, klick: v.klick ?? null })) }, () => (liste.length === 1 ? `Erledigt: ${liste[0].name}` : `${liste.length} erledigt`));
+  const r = await tu('post-vorgang', { aktion: 'erledigt', wer: werBinIch(), liste: liste.map(v => ({ adresse: v.adresse, gesehen: (gezeigte && v.gesehenBis) || v.stand.am, klick: v.klick ?? null })) }, () => (liste.length === 1 ? `Erledigt: ${liste[0].name}` : `${liste.length} erledigt`));
   if (!r) return;
   if (r.eintraege?.length) rueckgaengigAnbieten(liste.length === 1 ? `Erledigt: ${liste[0].name}.` : `${liste.length} erledigt.`, r.eintraege);
   if (post.wahl && liste.some(v => v.adresse === post.kunde?.vorgang?.adresse)) holeKunde(post.wahl);
@@ -720,7 +724,7 @@ export function postKlick(e) {
   if ((el = von('data-post-korb'))) { verschiebe(el.dataset.postKorb); return true; }
   if ((el = von('data-post-bereich'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: null, bereich: el.dataset.postBereich, gruppe: el.dataset.postGruppeWahl || 'aktuell', q: '', wahl: null, mail: null, kunde: null }); zeichne(); return true; }
   if ((el = von('data-post-gruppe'))) { Object.assign(post, { gruppe: el.dataset.postGruppe, wahl: null, mail: null, kunde: null }); zeichne(); return true; }
-  if ((el = von('data-post-haken'))) { const v = (gezeigt || post.arbeit)?.vorgaenge?.find(x => x.adresse === el.dataset.postHaken); if (v) hakeAb([v]); return true; }
+  if ((el = von('data-post-haken'))) { const v = (gezeigt || post.arbeit)?.vorgaenge?.find(x => x.adresse === el.dataset.postHaken); if (v) hakeAb([v], { gezeigte: true }); return true; }
   if ((el = von('data-post-alle'))) {
     const liste = inGruppe(el.dataset.postAlle, gezeigt || post.arbeit).slice(0, 200);
     if (liste.length && (!werBinIch() || window.confirm(`${liste.length} Einträge unter „${GRUPPEN[el.dataset.postAlle]}“ als erledigt abhaken? Sie stehen danach unter „Erledigt“.`))) hakeAb(liste);

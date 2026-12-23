@@ -46,6 +46,11 @@ const KLAEREN = new Set(['versand-angekommen', 'versand-nicht-angekommen']);
 const ohneStand = () => new ApiError(400, 'Bitte die Seite neu laden und noch einmal klicken.');
 /** So lange wartet das Senden hoechstens auf das Hauptpostfach (kontakt@), wenn dessen Stand nicht frisch ist. */
 const SENDEN_HAUPT_MS = 5_000;
+/**
+ * Eine Mail aus Outlook traegt die Uhrzeit des Absendens; im Ordner "Gesendet" liegt sie oft erst Sekunden spaeter.
+ * Stempel bis zu einer Minute vor dem gezeigten Stand zaehlen deshalb noch als "nicht gesehen" (Gegenpruefung P3-2).
+ */
+const AUSSEN_VORLAUF_MS = 60_000;
 const NOCH_NICHT = 'Deine Mail ist noch nicht raus. Soll sie zusätzlich rausgehen, klicke noch einmal auf „Senden“.';
 const berlin = (d, o) => d.toLocaleString('de-DE', { timeZone: 'Europe/Berlin', ...o });
 /** "um 10:01 Uhr", an einem anderen Tag "am 22.12. um 10:01 Uhr". */
@@ -74,7 +79,7 @@ export function protokollText(pathname, status, body) {
   return body?.technisch || body?.error || '';
 }
 
-export function createLadenpost({ api, dir, now = () => new Date(), lib = post, schreiben = schreib, claude = frageClaude, hauptGesendet = gesendetAn }) {
+export function createLadenpost({ api, dir, now = () => new Date(), lib = post, schreiben = schreib, claude = frageClaude, hauptGesendet = gesendetAn, sendenWartenMs = SENDEN_HAUPT_MS }) {
   let ordnerCache = null;
   const gemerkt = new Map(); // Mail-ID -> { gegenueber, betreff }
   const bekannt = new Map(); // Koepfe der letzten Wochen (juengsteMails)
@@ -84,6 +89,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   let hauptLauf = null;
   let hauptStand = null;
   let entwurfLaeuft = false;
+  const ladenSuche = new Map(); // laufende Pruefungen vor dem Senden, ob schon aus Outlook geantwortet wurde (ladenMails)
   const antwortLaeuft = new Map(); // Mail-ID -> Sendekennung, solange eine Antwort darauf rausgeht
   // Mail-ID -> { nr, sendeId, wer, am } der zuletzt fertig gesendeten Antwort. `nr` zaehlt jeden Versand: eine Antwort, die
   // fertig wurde, nachdem ein anderes Senden die Mail gelesen hatte, macht dessen "beantwortet: nein" ungueltig.
@@ -322,7 +328,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     const haupt = hauptZugang();
     if (!haupt || !adressen.length) return { liste: [] };
     try {
-      const l = await hoechstens(hauptGesendet(adressen, { hauptZugang: haupt, tage: STAND_TAGE }), SENDEN_HAUPT_MS);
+      const l = await hoechstens(hauptGesendet(adressen, { hauptZugang: haupt, tage: STAND_TAGE }), sendenWartenMs);
       return { liste: l.filter(g => !g.automatisch).flatMap(g => (g.an || []).map(a => String(a).toLowerCase()).filter(a => adressen.includes(a)).map(adresse => ({ adresse, am: new Date(g.am).toISOString() }))) };
     } catch {
       const alt = hauptStand && !hauptStand.hinweis && now() - hauptStand.am < HAUPT_FRISCH_MS ? hauptStand.liste.filter(h => adressen.includes(h.adresse)) : [];
@@ -386,7 +392,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       // Adresse, liegt dessen Ablage schon im Ordner, bevor er vermerkt ist: dann fragt "sendet gerade".
       const ladenpost = [...(v?.eintraege || []).filter(e => e.art === 'gesendet'), ...(Object.hasOwn(roh, a) ? roh[a] : [])].map(e => Date.parse(e.am));
       const letzteKunde = kunde.at(-1) || '';
-      const aussen = versandAn.get(a)?.size ? null : laden.filter(x => x.adresse === a && x.vonUns && x.gesendet && x.am && iso(x.am) > letzteKunde && (!bezug || iso(x.am) > bezug) && !ladenpost.some(z => Math.abs(z - Date.parse(x.am)) <= 180_000)).sort(nachAm).at(-1);
+      const aussen = versandAn.get(a)?.size ? null : laden.filter(x => x.adresse === a && x.vonUns && x.gesendet && x.am && iso(x.am) > letzteKunde && (!bezug || Date.parse(x.am) > Date.parse(bezug) - AUSSEN_VORLAUF_MS) && !ladenpost.some(z => Math.abs(z - Date.parse(x.am)) <= 180_000)).sort(nachAm).at(-1);
       if (aussen) fragen.push({ schluessel: `aussen:${a}:${iso(aussen.am)}`, text: `Aus dem Laden-Postfach ging ${zeitText(aussen.am, now())} eine Mail an ${a}, nicht über die Ladenpost (zum Beispiel aus Outlook oder Webmail): „${String(aussen.betreff || '').slice(0, 120)}“. Bitte erst ansehen, ob der Kunde damit schon Antwort hat.`, mitMail: true });
     }
     return { fragen, gleicherName };
@@ -400,11 +406,20 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   async function ladenMails(z, adressen) {
     if (!adressen.length) return { liste: [] };
     const ausIndex = () => (index?.mails || []).filter(x => adressen.includes(x.adresse)).map(x => ({ adresse: x.adresse, am: x.am, betreff: x.betreff, vonUns: Boolean(x.vonUns), gesendet: Boolean(x.gesendet) }));
+    const nichtPruefbar = { liste: ausIndex(), hinweis: 'Ob schon aus Outlook oder Webmail geantwortet wurde, war gerade nicht ganz prüfbar.' };
+    // Adressen, die nicht in die Suche duerfen (Sonderzeichen), liefen sonst still als "nichts gefunden" durch.
+    const ohne = adressen.filter(a => !lib.durchsuchbar(a));
+    if (ohne.length) return { liste: ausIndex(), hinweis: `Bei ${ohne.join(', ')} konnte nicht geprüft werden, ob schon aus Outlook oder Webmail geantwortet wurde (ungewöhnliche Zeichen in der Adresse).` };
+    // Haengt eine fruehere Pruefung ueber ihre Frist hinaus, keine weitere dazu: sie wuerden sich stapeln und dem Versand
+    // die Plaetze nehmen. Zwei Versande zur selben Zeit pruefen beide (echte Uhr: die Frist laeuft in Echtzeit).
+    if ([...ladenSuche.values()].some(seit => Date.now() - seit >= sendenWartenMs)) return nichtPruefbar;
+    const lauf = Promise.all(adressen.map(a => lib.mailsMit(z, a, { tage: STAND_TAGE, jetzt: now(), istEigen: istEigen(z), fristMs: sendenWartenMs }).then(l => l.map(x => ({ adresse: a, am: x.am, betreff: x.betreff, vonUns: Boolean(x.vonUns), gesendet: x.art === 'gesendet' })))));
+    ladenSuche.set(lauf, Date.now());
+    lauf.catch(() => {}).finally(() => ladenSuche.delete(lauf));
     try {
-      const je = await hoechstens(Promise.all(adressen.map(a => lib.mailsMit(z, a, { tage: STAND_TAGE, jetzt: now(), istEigen: istEigen(z) }).then(l => l.map(x => ({ adresse: a, am: x.am, betreff: x.betreff, vonUns: Boolean(x.vonUns), gesendet: x.art === 'gesendet' }))))), SENDEN_HAUPT_MS);
-      return { liste: je.flat() };
+      return { liste: (await hoechstens(lauf, sendenWartenMs)).flat() };
     } catch {
-      return { liste: ausIndex(), hinweis: 'Ob schon aus Outlook oder Webmail geantwortet wurde, war gerade nicht ganz prüfbar.' };
+      return nichtPruefbar;
     }
   }
 
@@ -503,6 +518,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       const bestellungen = (a?.kunde?.auftraege || []).filter(b => !b.testbestellung).slice(0, 12).map(bestellungAus);
       const hinweise = [];
       const haupt = !lieferant && kundenMail ? hauptZugang() : null;
+      if (kundenMail && !lib.durchsuchbar(kundenMail)) hinweise.push('Frühere Mails dieser Adresse konnten nicht gesucht werden (ungewöhnliche Zeichen in der Adresse).');
       const frueher = kundenMail ? lib.mailsMit(z, kundenMail, { tage: VERLAUF_TAGE, jetzt: now(), istEigen: istEigen(z) }).catch(() => { hinweise.push('Frühere Mails konnten gerade nicht geladen werden.'); return []; }) : Promise.resolve([]);
       const ausKontakt = () => hoechstens(hauptGesendet([kundenMail], { hauptZugang: haupt, tage: VERLAUF_TAGE }).then(l => l.filter(g => !g.automatisch && (g.an || []).some(x => String(x).toLowerCase() === kundenMail))), HAUPT_WARTEN_MS).catch(() => { hinweise.push('Ob schon aus dem Hauptpostfach geantwortet wurde, ist gerade nicht bekannt.'); return []; });
       // kontakt@ nur, wenn der Laden selbst schon an diese Adresse schrieb (hauptErlaubt); sonst erst nach dem Blick in
@@ -571,10 +587,11 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         const echte = m.filter(x => x.id).sort((a, b) => String(b.am).localeCompare(String(a.am)));
         // Unzustellbar-Meldungen verschiedener Mails teilen sich eine Absenderadresse und damit einen Vorgang. Die Zeile
         // fuehrt zur aeltesten offenen Meldung und sagt, wie viele es sind: wer sie oeffnet und abhakt, schliesst nur sie
-        // (gesehen = diese Mail), die naechste bleibt stehen (Monatslauf, Weg 8).
+        // (gesehen = diese Mail), die naechste bleibt stehen (Monatslauf, Weg 8). `gesehenBis`: dasselbe fuer "Erledigt"
+        // direkt in der Zeile (Weg 8b, Gegenpruefung P3-5).
         const meldungen = UNZUSTELLBAR.test(adresse) && ['neu', 'wir'].includes(stand.art) ? echte.filter(x => !x.vonUns && String(x.am) > String(v?.stand?.gesehen || v?.stand?.am || '')).reverse() : [];
         if (meldungen.length > 1) echte.unshift({ ...meldungen[0], betreff: `${meldungen[0].betreff} (und ${meldungen.length - 1 === 1 ? 'eine weitere Meldung' : `${meldungen.length - 1} weitere Meldungen`})` });
-        liste.push({ ...(v?.wer && v.platz ? { werPlatz: v.platz } : {}), id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand, ...ohneVertretung(v, stand, abwesend.heute), ...(unklarFuer(adresse, unklarAlle).length ? { unklar: unklarFuer(adresse, unklarAlle) } : {}), klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), letzte: letzteSchritte(v, m), ...mitSchreibt(adresse) });
+        liste.push({ ...(v?.wer && v.platz ? { werPlatz: v.platz } : {}), ...(meldungen.length > 1 ? { gesehenBis: meldungen[0].am } : {}), id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand, ...ohneVertretung(v, stand, abwesend.heute), ...(unklarFuer(adresse, unklarAlle).length ? { unklar: unklarFuer(adresse, unklarAlle) } : {}), klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), letzte: letzteSchritte(v, m), ...mitSchreibt(adresse) });
       }
       try {
         merkeAntworten(vorgaengePfad(dir()), antworten, { anlegen: true });
@@ -777,7 +794,10 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         if (!r.schon) {
           // Die Mail ist raus: ab hier darf nichts mehr wie ein Sendefehler aussehen.
           // Jeder Empfaenger behaelt seinen Vermerk, auch nach dem Ende der Reservierung (Kopien haben keinen Vorgang).
-          try { if (ziele.length) merkeVersand(versandPfad(dir()), ziele, { wer, platz, sendeId, jetzt: now() }); } catch { hinweis = [hinweis, 'Die Mail ist raus, nur der Vermerk je Empfänger konnte nicht gespeichert werden.'].filter(Boolean).join(' '); }
+          // Weitergeleitet: auch die Empfaenger bekommen den Vermerk, sonst hielte die naechste Mail an sie die Ablage im
+          // Ordner "Gesendet" fuer eine Mail aus Outlook (P3-3). Fuer kontakt@ (ladenSchriebAn) zaehlt das wie jene Ablage.
+          const vermerkAn = art === 'weiter' ? [...new Set([...empfaenger, ...kopien].map(a => a.toLowerCase()).filter(a => !istEigen(z)(a)))] : ziele;
+          try { if (vermerkAn.length) merkeVersand(versandPfad(dir()), vermerkAn, { wer, platz, sendeId, jetzt: now() }); } catch { hinweis = [hinweis, 'Die Mail ist raus, nur der Vermerk je Empfänger konnte nicht gespeichert werden.'].filter(Boolean).join(' '); }
           try {
             const kunde = ziel || (art === 'weiter' ? (await werIst(id)).adresse : null);
             const bis = art !== 'neu' ? gesehen : neuBis;
