@@ -513,6 +513,7 @@ class ProductFormComponent extends Component {
         }
 
         console.error(error);
+        this.#netzfehlerMelden(error, form.getAttribute('id') || ''); // TP
       })
       .finally(() => {
         this.#legtEin = false;
@@ -548,6 +549,7 @@ class ProductFormComponent extends Component {
 
     fetch(Theme.routes.cart_add_url, {
       method: 'POST',
+      signal: AbortSignal.timeout?.(20000), // TP: wie der Hauptweg, sonst haengt der Knopf ohne Meldung
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
@@ -618,7 +620,51 @@ class ProductFormComponent extends Component {
       })
       .catch((error) => {
         console.error(error);
+        this.#netzfehlerMelden(error, this.id); // TP
       });
+  }
+
+  /**
+   * TP (Pruefung 23.12.2026): Einlegen gescheitert, ohne dass der Shop einen
+   * Grund nennt (Netzausfall, 5xx/HTML-Antwort, Zeitueberschreitung). Der Knopf
+   * verliert "hinzugefuegt", die vorhandene Fehlerzeile zeigt die Meldung, und
+   * die Leiste unten (sticky-add-to-cart.js) bekommt CartErrorEvent statt
+   * Erfolg. Es wird nie erneut gesendet; nach einer Zeitueberschreitung kann
+   * der Artikel trotzdem angekommen sein, deshalb dort der Hinweis auf den Warenkorb.
+   * @param {unknown} error
+   * @param {string} sourceId
+   */
+  #netzfehlerMelden(error, sourceId) {
+    // Chromium meldet TimeoutError, Safari AbortError; nur unser Zeitlimit bricht hier ab.
+    const zeitueberschreitung = error instanceof DOMException && ['TimeoutError', 'AbortError'].includes(error.name);
+    const t = /** @type {Record<string, string | undefined>} */ (Theme.translations ?? {});
+    const meldung =
+      (zeitueberschreitung ? t.tp_warenkorb_zeitueberschreitung_hinzufuegen : t.tp_warenkorb_netzfehler_hinzufuegen) ||
+      'Der Artikel konnte nicht in den Warenkorb gelegt werden. Bitte versuchen Sie es noch einmal.';
+
+    for (const container of /** @type {NodeListOf<AddToCartComponent>} */ (
+      this.querySelectorAll('add-to-cart-component')
+    )) {
+      container.refs?.addToCartButton?.removeAttribute('data-added');
+    }
+
+    const { addToCartTextError } = this.refs;
+    if (addToCartTextError) {
+      addToCartTextError.classList.remove('hidden');
+      const textNode = addToCartTextError.childNodes[2];
+      if (textNode) {
+        textNode.textContent = meldung;
+      } else {
+        addToCartTextError.appendChild(document.createTextNode(meldung));
+      }
+      if (this.#timeout) clearTimeout(this.#timeout);
+      this.#timeout = setTimeout(() => {
+        addToCartTextError.classList.add('hidden');
+        this.#clearLiveRegionText();
+      }, ERROR_MESSAGE_DISPLAY_DURATION);
+    }
+    this.#setLiveRegionText(meldung);
+    this.dispatchEvent(new CartErrorEvent(sourceId, meldung, undefined, undefined));
   }
 
   /**
