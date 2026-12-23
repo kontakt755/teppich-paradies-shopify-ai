@@ -26,7 +26,7 @@ export const LUECKE = '[…]';
 export const LUECKE_MARKE = '[… eintragen]';
 export const zaehleLuecken = text => String(text || '').split(LUECKE_MARKE).length - 1;
 
-const ZW = '(?:[a-zäöüß]*(?:zehn|zig|ßig|hundert|tausend)|zwei|drei|vier|fünf|sechs|sieben|acht|neun|elf|zwölf|eineinhalb|anderthalb)';
+const ZW = '(?:[a-zäöüß]*(?:zehn|zig|ßig|hundert|tausend)(?:er|ern)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|elf|zwölf|eineinhalb|anderthalb)';
 const ZAHLWORT = new RegExp(`^${ZW}$`, 'i');
 const GELD = new RegExp(`(\\d+(?:[.,]\\d+)*)(?:,[-–])?\\s?(?:€|Euro\\b|EUR\\b|Cent\\b|ct\\b)|(?:€|EUR\\b)\\s?(\\d+(?:[.,]\\d+)*)|(\\d+),[-–]|(?<![a-zäöüß])([a-zäöüß]{3,40})\\s?(?:€|Euro\\b|Cent\\b)`, 'gi');
 const PROZENT = new RegExp(`(\\d+(?:,\\d+)?|${ZW})\\s?(?:%|Prozent\\b)`, 'gi');
@@ -41,18 +41,22 @@ const DATUM = new RegExp([
   `\\b(?:${Object.keys(ORDNUNG).join('|')}|[a-zäöüß]+(?:zehnten|zigsten|ßigsten))\\s${MONAT}\\b`,
   `\\bam\\s\\d{1,2}\\.(?!\\s?\\d)`,
 ].join('|'), 'gi');
-const FEIERTAGE = { heiligabend: '24.12', 'heiligen abend': '24.12', silvester: '31.12', neujahr: '1.1', weihnachten: '25.12' };
-const FEIERTAG = /\b(?:Heiligabend|Heiligen\sAbend|Silvester|Neujahr|Weihnachten|Weihnachtsfeiertag\w*|Feiertag\w*|Fest(?:tag\w*|e)?|Jahreswechsel|Ostern|Pfingsten)\b/gi;
+const FEIERTAGE = { heiligabend: '24.12', 'heiligen abend': '24.12', silvester: '31.12', neujahr: '1.1', weihnachten: '25.12', dreikönigstag: '6.1', dreikönig: '6.1', 'heilige drei könige': '6.1', 'heiligen drei könige': '6.1' };
+const FEIERTAG = /\b(?:Heiligabend|Heiligen\sAbend|Dreikönig(?:stag)?|Heiligen?\sDrei\sKönige|Silvester|Neujahr|Weihnachten|Weihnachtsfeiertag\w*|Feiertag\w*|Fest(?:tag\w*|e)?|Jahreswechsel|Ostern|Pfingsten)\b/gi;
 const WOCHENTAG = /\b(?:Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonnabend|Sonntag)(?:s|en)?\b/gi;
 const UHRZEIT = /\b(\d{1,2})(?:[:.](\d{2}))?\s?Uhr\b|\b(\d{1,2}):(\d{2})\b/g;
-const RELATIV = new RegExp(`(?<![Gg]uten\\s)(?<![\\wäöüß])(?:über)?morgen\\b|\\b(?:noch\\sheute|heute\\snoch)\\b|\\b(?:(?:über)?nächste[nmrs]?|kommende[nmrs]?|diese[nmrs]?)\\s(?:Woche|Monat|Monats|Jahr|Werktag|Tag)\\b|\\b(?:Anfang|Mitte|Ende)\\s(?:(?:der|des|nächster|nächsten|kommender|dieser)\\s)?(?:Woche|Monats?|Jahres|${MONAT})\\b|\\b(?:im|ab|bis)\\s${MONAT}\\b|\\b(?:KW|Kalenderwoche)\\s?\\d{1,2}\\b|\\b(?:sofort|umgehend|zeitnah|kurzfristig|schnellstmöglich|baldmöglichst|bald|demnächst|gleich)\\b|\\bin\\s(?:Kürze|kurzer\\sZeit)\\b|\\bin\\sden\\s(?:nächsten|kommenden)\\s(?:Tagen|Wochen|Monaten)\\b|\\bim\\s(?:neuen|kommenden|nächsten)\\sJahr\\b|\\b(?:zum\\sJahreswechsel|zwischen\\sden\\sJahren|(?:(?:Tag|Tage)\\s)?(?:vor|nach)\\s(?:dem\\sFest|Heiligabend|Weihnachten|den\\sFeiertagen|Silvester|Neujahr))\\b|\\b[a-zäöüß]*(?:wöchig|tägig|monatig)\\w*`, 'gi');
+const RELATIV = new RegExp(`(?<![Gg]uten\\s)(?<![\\wäöüß])(?:über)?morgen\\b|\\b(?:noch\\sheute|heute\\snoch|heute|gestern)\\b|(?<![Gg]uten\\s)(?<![\\wäöüß])(?:Vormittag|Nachmittag|Abend|Mittag)s?\\b|\\b(?:vormittags|nachmittags|abends|mittags)\\b|(?<![\\wäöüß])(?:(?:über)?nächste[nmrs]?|kommende[nmrs]?|diese[nmrs]?)\\s(?:Woche|Monat|Monats|Jahr|Werktag|Tag)\\b|\\b(?:Anfang|Mitte|Ende)\\s(?:(?:der|des|nächster|nächsten|kommender|dieser)\\s)?(?:Woche|Monats?|Jahres|${MONAT})\\b|\\b(?:im|ab|bis)\\s${MONAT}\\b|\\b(?:KW|Kalenderwoche)\\s?\\d{1,2}\\b|\\b(?:sofort|umgehend|zeitnah|kurzfristig|schnellstmöglich|baldmöglichst|bald|demnächst|gleich)\\b|\\bin\\s(?:Kürze|kurzer\\sZeit|wenigen\\s(?:Augenblicken|Momenten|Minuten))\\b|\\bin\\sden\\s(?:nächsten|kommenden)\\s(?:Tagen|Wochen|Monaten)\\b|\\bim\\s(?:neuen|kommenden|nächsten)\\sJahr\\b|\\b(?:zum\\sJahreswechsel|zwischen\\sden\\sJahren|(?:(?:Tag|Tage)\\s)?(?:vor|nach)\\s(?:dem\\sFest|Heiligabend|Weihnachten|den\\sFeiertagen|Silvester|Neujahr))\\b|\\b[a-zäöüß]*(?:wöchig|tägig|monatig)\\w*`, 'gi');
 const ZAHL = `(?:\\d+(?:[,.]\\d+)?(?:\\s?(?:-|–|bis)\\s?\\d+)?|eine[nmrs]?|ein|${ZW}|einige[nmr]?|wenige[nmr]?|paar)`;
-const DAUER = new RegExp(`\\b(?:(?:innerhalb(?:\\svon)?|binnen|in|nach|ca\\.|etwa|rund|spätestens|frühestens|maximal|höchstens|bis\\szu)\\s)*(${ZAHL})\\s((?:Werk|Arbeits|Kalender)?(?:tag|tage|tagen|woche|wochen|monat|monate|monaten|jahr|jahre|jahren|stunde|stunden))\\b`, 'gi');
-const KOSTEN = /(?<![\wäöüß])(?:kosten(?:los|frei)\w*|versandkostenfrei\w*|gratis|umsonst|unentgeltlich|ohne\s(?:Aufpreis|Mehrkosten|Kosten|Berechnung|Aufschlag)|keine\s(?:Kosten|Gebühr\w*|Versandkosten|Mehrkosten|Aufpreis\w*)|kostet\s(?:Sie\s|Ihnen\s)?nichts|(?:entstehen|fallen)\s(?:Ihnen\s|für\sSie\s)?(?:keine|nicht)|Rabatt\w*|Preisnachlass\w*|Nachlass\w*|Skonto|Sonderpreis\w*|Preisvorteil\w*|halbe[nmr]?\sPreis\w*|Hälfte|Gutschein\w*|Gutschrift\w*|gutschreiben|gutgeschrieben|(?:zurück)?erstatt\w*|Rückerstattung\w*|Erstattung\w*|Geld\s(?:zurück|wieder)|zurückzahl\w*|Rückzahlung\w*|Ersatz\w*|ersetzen|ersetzt|neue[nmrs]?\s[\wäöüß]+\svon\suns|Kulanz\w*|entgegenkommen|Entschädigung\w*|(?:übernehmen|tragen)\swir|wir\s(?:übernehmen|tragen)|(?:gehen|geht)\sauf\suns|auf\sunsere\sKosten|(?:dafür\s)?kommen\swir\s(?:dafür\s)?auf)\b/gi;
-const LIEFER = /\b(?:(?:auf|am|im)\sLager|vorrätig\w*|(?:sofort\s|gleich\s)?(?:lieferbar|verfügbar|abholbereit)|unterwegs|auf\sdem\sWeg|versendet|verschickt|versandt|abgeschickt|zugestellt|geliefert|angekommen|eingetroffen|liegt\s(?:für\sSie\s)?bereit|bereit\szur\sAbholung|wir\sliefern|liefern\swir|reservier\w*|zurückleg\w*|zurückgelegt|(?:legen|halten)\swir\s(?:Ihnen\s)?(?:gern\s)?(?:zurück|bereit|fest)|haben\swir\s(?:noch\s)?(?:da|hier|im\sLaden)|(?:ist|sind)\s(?:noch\s)?da|mitnehmen|abholen)\b/gi;
-const ZUSAGE = /\b(?:klappt\w*|sicher(?:lich)?|versprochen|verbindlich|definitiv|bestimmt|auf\sjeden\sFall|storniert|stornieren|Stornierung\w*|Storno\w*)\b/gi;
+const DAUER = new RegExp(`\\b(?:(?:innerhalb(?:\\svon)?|binnen|in|nach|ca\\.|etwa|rund|spätestens|frühestens|maximal|höchstens|bis\\szu)\\s)*(${ZAHL})\\s((?:Werk|Arbeits|Kalender)?(?:tag|tage|tagen|woche|wochen|monat|monate|monaten|jahr|jahre|jahren|stunde|stunden|minute|minuten))\\b`, 'gi');
+const KOSTEN = /(?<![\wäöüß])(?:kosten(?:los|frei)\w*|versandkostenfrei\w*|gratis|umsonst|unentgeltlich|ohne\s(?:Aufpreis|Mehrkosten|Kosten|Berechnung|Aufschlag)|keine\s(?:Kosten|Gebühr\w*|Versandkosten|Mehrkosten|Aufpreis\w*)|kostet\s(?:Sie\s|Ihnen\s)?nichts|(?:entstehen|fallen)\s(?:Ihnen\s|für\sSie\s)?(?:keine|nicht)|Rabatt\w*|Preisnachlass\w*|Nachlass\w*|Skonto|Sonderpreis\w*|Preisvorteil\w*|halbe[nmr]?\sPreis\w*|Hälfte|Gutschein\w*|Gutschrift\w*|gutschreiben|gutgeschrieben|(?:zurück)?erstatt\w*|Rückerstattung\w*|Erstattung\w*|Geld\s(?:zurück|wieder)|zurückzahl\w*|Rückzahlung\w*|Ersatz\w*|ersetzen|ersetzt|neue[nmrs]?\s[\wäöüß]+\svon\suns|Kulanz\w*|entgegenkommen|preislich|günstiger|billiger|teurer|preiswerter|Freundschaftspreis\w*|Mehrkosten|im\sPreis\s(?:enthalten|inbegriffen|inklusive)|inklusive|inbegriffen|geschenkt|schenken\swir|berechnen\swir\s(?:Ihnen\s|dafür\s)*(?:nichts|nicht)|(?:nichts|nicht)\s(?:zu\s)?(?:be)?zahlen|auf\sunser(?:e|em)?\s(?:Konto|Kappe|Rechnung)|Entschädigung\w*|(?:übernehmen|tragen)\swir|wir\s(?:übernehmen|tragen)|(?:gehen|geht)\sauf\suns|auf\sunsere\sKosten|(?:dafür\s)?kommen\swir\s(?:dafür\s)?auf)\b/gi;
+const LIEFER = /\b(?:(?:auf|am|im)\sLager|vorrätig\w*|(?:sofort\s|gleich\s)?(?:lieferbar|verfügbar|abholbereit)|unterwegs|auf\sdem\sWeg|auf\sder\sReise|in\s(?:die\s)?Zustellung|versendet|verschickt|versandt|abgeschickt|zugestellt|geliefert|angekommen|eingetroffen|liegt\s(?:für\sSie\s)?bereit|bereit\szur\sAbholung|wir\sliefern|liefern\swir|reservier\w*|zurückleg\w*|zurückgelegt|(?:legen|halten)\swir\s(?:Ihnen\s)?(?:gern\s)?(?:zurück|bereit|fest)|haben\swir\s(?:noch\s)?(?:da|hier|im\sLaden)|(?:ist|sind)\s(?:noch\s)?da|mitnehmen|abholen)\b/gi;
+const ZUSAGE = /\b(?:tausch\w*(?:\s[\wäöüß]+){0,4}?\sum|Austausch\w*|austausch\w*|nehmen(?:\s[\wäöüß]+){0,4}?\szurück|zurücknehm\w*|Rücknahme\w*|regeln\swir|kümmern\swir\suns|darauf\sverlassen|verlassen\sSie\ssich|rechtzeitig|klappt\w*|sicher(?:lich)?|versprochen|verbindlich|definitiv|bestimmt|auf\sjeden\sFall|storniert|stornieren|Stornierung\w*|Storno\w*)\b/gi;
 const RECHT = /\b(?:Garantie\w*|garantier\w*|Gewährleistung\w*|Widerruf\w*|Rückgaberecht\w*|Rückgabe|Rücktritt\w*|Umtausch\w*|Haftung|haften|Anspruch|Ansprüche|rechtlich\w*|Mängelrüge|Schadensersatz\w*|Minderung|unser\sFehler|unsere\sSchuld|Verschulden|verschuldet)\b/gi;
-const EIGENSCHAFT = /\b(?:fu(?:ß|ss)bodenheizung\w*|entflammbar\w*|brandschutz\w*|[BC]fl-s1|Nutzungsklasse\w*|strapazierfähig\w*|wasserfest\w*|wasserdicht\w*|feuchtraum\w*|rutschhemmend\w*|trittschall\w*|allergiker\w*|pflegeleicht\w*|lichtecht\w*|antistatisch\w*|schmutzabweisend\w*|fleckenschutz\w*|stuhlrolle\w*|geeignet)\b/gi;
+const EIGENSCHAFT = /\b(?:fu(?:ß|ss)bodenheizung\w*|entflammbar\w*|brandschutz\w*|[BC]fl-s1|Nutzungsklasse\w*|strapazierfähig\w*|wasserfest\w*|wasserdicht\w*|feuchtraum\w*|rutschhemmend\w*|trittschall\w*|allergiker\w*|pflegeleicht\w*|lichtecht\w*|antistatisch\w*|schmutzabweisend\w*|fleckenschutz\w*|stuhlrolle\w*|geeignet|eignet\ssich|unbedenklich\w*|schadstoff\w*|frei\svon|waschbar\w*|haustier\w*|tierfreundlich\w*|hergestellt|produziert|Herstellung|made\sin|Schurwolle|Wolle|Polyamid|Polypropylen|Polyester|Viskose|Baumwolle|Sisal|Jute|Kokos|Seide|Naturfaser\w*|Kunstfaser\w*|Echtholz|Massivholz|Material\w*)\b/gi;
+/** Farben: nur, wenn sie zum Produkt in Fakten oder Bestellung stehen (nicht aus der Kundenmail). */
+const FARBE = /(?<![\wäöüß-])(?:Blau|Grün|Rot|Gelb|Grau|Beige|Braun|Schwarz|Weiß|Weiss|Anthrazit|Creme|Taupe|Sand|Orange|Lila|Violett|Rosa|Türkis|Petrol|Ocker|Terrakotta|Elfenbein)(?:tön\w*|ton)?(?![\wäöüß-])/g;
+/** Leistungen und Zahlarten ("verlegen auch in Hamburg", "Filialen", "in Raten"): nur, was die Firma selbst sagt. */
+const LEISTUNG = /\b(?:Filiale\w*|Standort\w*|Niederlassung\w*|Zweigstelle\w*|Raten\w*|Ratenzahlung\w*|Finanzierung\w*|auf\sRechnung|Rechnungskauf|PayPal|Klarna|Kreditkarte\w*|Lastschrift\w*|Vorkasse|Barzahlung|bar\szahlen|(?:verlegen|liefern|montieren|kommen|fahren)(?:\s(?:wir|auch|gern|gerne|ebenfalls|bundesweit))*\s(?:in|nach)\s[A-ZÄÖÜ][\wäöüß-]+|bundesweit|deutschlandweit|europaweit)\b/g;
 const IBAN = /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,}(?:\s?[A-Z0-9]{1,4})?\b/g;
 const IP_LINK = /(?<![\w.])(?:https?:\/\/)?\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?(?:\/(?:[^\s<>()]*[^\s<>().,;:!?])?)?/g;
 const LINK = /(?<![\w@.-])(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?![\w.-]*@)\b(?:[/?#](?:[^\s<>()]*[^\s<>().,;:!?])?)?/gi;
@@ -102,7 +106,7 @@ const BELEGT_DURCH = {
   produkt: [ART.firma, ART.bestellung, ART.kunde], bestellnr: [ART.bestellung, ART.kunde],
   artnr: [ART.firma, ART.bestellung, ART.kunde], code: [ART.firma, ART.bestellung], telefon: [ART.firma, ART.kunde],
   mail: [ART.firma, ART.kunde], eigenlink: [ART.firma, ART.verweis], lieferant: [ART.bestellung],
-  zahl: [ART.firma, ART.bestellung, ART.kunde],
+  zahl: [ART.firma, ART.bestellung, ART.kunde], farbe: [ART.firma, ART.bestellung], leistung: [ART.firma],
 };
 const wortRe = w => new RegExp(`(?<![\\wäöüß.,:])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\wäöüß]|[.,:]\\d)`, 'i');
 
@@ -135,7 +139,9 @@ function regeln(produktNamen, lieferanten) {
     { muster: LIEFER, gruppe: 'liefer', art: 'Zusage', schluessel: m => gruppeAus(klein(m[0]).replace(/^(?:sofort|gleich) /, ''), LIEFER_GRUPPEN) },
     { muster: ZUSAGE, gruppe: 'zusage', art: 'Zusage', schluessel: m => (/storn/i.test(m[0]) ? 'storno' : stamm(m[0])) },
     { muster: RECHT, gruppe: 'recht', art: 'Rechtliches', schluessel: m => stamm(m[0]) },
-    { muster: EIGENSCHAFT, gruppe: 'eigenschaft', art: 'Eigenschaft', schluessel: m => stamm(m[0], 8) },
+    { muster: EIGENSCHAFT, gruppe: 'eigenschaft', art: 'Eigenschaft', nichtInFrage: true, schluessel: m => stamm(m[0], 8) },
+    { muster: FARBE, gruppe: 'farbe', art: 'Farbe', vorkommen: true, nichtInFrage: true, schluessel: m => m[0].toLowerCase() },
+    { muster: LEISTUNG, gruppe: 'leistung', art: 'Angabe', schluessel: m => stamm(m[0]) },
     { muster: INTERNA, gruppe: 'interna', art: 'Interna', schluessel: m => stamm(m[0]) },
     ...(LIEFERANT ? [{ muster: LIEFERANT, gruppe: 'lieferant', art: 'Lieferant', vorkommen: true, schluessel: m => m[0].toLowerCase() }] : []),
     { muster: BESTELLNR, gruppe: 'bestellnr', art: 'Bestellnummer', vorkommen: true, schluessel: m => m[0] },
@@ -155,6 +161,15 @@ function regeln(produktNamen, lieferanten) {
 // Zwischen zwei Zeitangaben: daraus wird eine Angabe ("nächste Woche Dienstag um 10 Uhr").
 const ZEIT_LUECKE = /^(?:\s+|[,–/-]|\b(?:am|um|ab|bis|von|und|oder|zwischen|gegen|den|dem|der|zum|zur|spätestens|frühestens)\b)*$/i;
 
+/** Frage an den Kunden ("ob Sie eine Fußbodenheizung haben", "Haben Sie ...?"): keine Aussage ueber das Produkt. */
+function inFrage(text, pos) {
+  const satz = saetze(text).find(([a, b]) => pos >= a && pos < b) || [0, text.length];
+  if (/\?\s*$/.test(text.slice(satz[0], satz[1]))) return true;
+  let a = satz[0];
+  for (const m of text.slice(0, pos).matchAll(/[,;]/g)) if (m.index >= satz[0]) a = m.index + 1;
+  return /(?<![\wäöüß])ob(?![\wäöüß])/i.test(text.slice(a, pos));
+}
+
 /** Alle Treffer ausserhalb vorhandener Klammern; Ueberlappungen: der fruehere, bei Gleichstand der laengere gewinnt. */
 function fundstellen(text, liste) {
   const klammern = [...text.matchAll(/\[[^[\]\n]+\]/g)].map(m => [m.index, m.index + m[0].length]);
@@ -164,6 +179,7 @@ function fundstellen(text, liste) {
       if (!m[0]) continue;
       const [von, bis] = regel.teil ? m.indices[regel.teil] : [m.index, m.index + m[0].length];
       if (klammern.some(([a, b]) => von < b && bis > a)) continue;
+      if (regel.nichtInFrage && inFrage(text, von)) continue;
       const schluessel = regel.schluessel ? regel.schluessel(m) : m[0];
       // Eigene Links und Adressen verdecken, was in ihnen steht ("teppich-paradies.net/pages/muster" ist kein Produkt).
       if (schluessel == null) { if (regel.deckt) roh.push({ von, bis, regel, schluessel: null }); continue; }
