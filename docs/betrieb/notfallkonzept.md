@@ -53,8 +53,11 @@ Der Shop selbst ist online.
    Alte Kopien bleiben mit dem alten Schlüssel lesbar, ihn also im Tresor behalten.
 
 **Verlustfenster:** bis zu 24 Stunden Daten (Archiv 22:30, Kopie 23:00); uncommittete Änderungen in Arbeitskopien
-und die Git-Einstellungen sind nicht im Bundle. Außer Haus liegen die letzten 14 Tageskopien und je Monat die erste
-Kopie für 12 Monate (Unterordner `monatlich/`); ein still beschädigter Stand lässt sich so bis zu einem Jahr zurückholen.
+und die Git-Einstellungen sind nicht im Bundle. Außer Haus liegen die letzten 14 Tageskopien. Vorbereitet, aber aus, bis der Inhaber
+entscheidet: je Monat die erste Kopie für 12 Monate (Unterordner `monatlich/`, Einstellung `TP_SICHERUNG_MONATSKOPIE=1`);
+damit ließe sich ein still beschädigter Stand bis zu einem Jahr zurückholen, Kundendaten lägen dann aber so lange außer Haus.
+Klemmt der Upload in die Dropbox, meldet der Lauf das jede Nacht; Kopien wachsen dann bis zur doppelten Frist (28 Tage),
+die letzte bestätigte Kopie wird nie gelöscht.
 
 **Mailprogramm im Laden:** Die Ladenpost läuft im Control Center und fällt mit dem Mac aus. Rückfall am Laden-PC ist das
 Webmail des Postfach-Anbieters (Lesezeichen am Laden-PC, Anmeldung mit dem gewohnten Zugang); damit lesen und beantworten,

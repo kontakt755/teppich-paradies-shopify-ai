@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { kopieren, alteKopienAufraeumen, entschluesseln, neuestesArchiv, pruefsumme, fehlerVermerken, gpgPfad, STAND_DATEI, warteAufUpload, monatsKopie, alteMonatsKopienAufraeumen, MONATS_ORDNER } from '../scripts/sicherung-ausser-haus.mjs';
+import { kopieren, alteKopienAufraeumen, entschluesseln, neuestesArchiv, pruefsumme, fehlerVermerken, gpgPfad, STAND_DATEI, warteAufUpload, monatsKopie, alteMonatsKopienAufraeumen, MONATS_ORDNER, UPLOAD_MERKMALE, UPLOAD_SKRIPT, uploadZustand, alteArbeitsordnerAufraeumen } from '../scripts/sicherung-ausser-haus.mjs';
 import { ausserHausStand } from '../lib/betriebszustand.mjs';
 
 const hatGpg = (() => { try { return Boolean(gpgPfad()); } catch { return false; } })();
@@ -160,10 +160,83 @@ test('warteAufUpload: Zeitlimit, fehlender Cloud-Ordner und Upload-Fehler sind v
   assert.throws(() => warteAufUpload(['/x/a.gpg'], { lesen: () => ({ cloud: true, hochgeladen: false }), schlafen, wartenMs: 3_000, abstandMs: 1_000 }),
     /a\.gpg nach 0 Min\. noch nicht in der Dropbox angekommen/);
   assert.throws(() => warteAufUpload(['/x/a.gpg'], { lesen: () => ({ cloud: false, hochgeladen: false }), schlafen }), /liegt nicht in einem Dropbox-Ordner/);
-  assert.throws(() => warteAufUpload(['/x/a.gpg'], { lesen: () => ({ cloud: true, hochgeladen: false, fehler: 'Speicher voll' }), schlafen }), /Dropbox meldet beim Hochladen: Speicher voll/);
-  assert.throws(() => warteAufUpload(['/x/a.gpg'], { lesen: () => { throw new Error('osascript kaputt'); }, schlafen }), /Upload-Zustand von a\.gpg nicht lesbar: osascript kaputt/);
+  assert.throws(() => warteAufUpload(['/x/a.gpg'], { lesen: () => ({ cloud: true, hochgeladen: false, fehler: 'Speicher voll' }), schlafen, wartenMs: 3_000, abstandMs: 1_000 }),
+    /noch nicht in der Dropbox angekommen.*zuletzt: Dropbox meldet beim Hochladen: Speicher voll/);
+  assert.throws(() => warteAufUpload(['/x/a.gpg'], { lesen: () => { throw new Error('osascript kaputt'); }, schlafen, wartenMs: 3_000, abstandMs: 1_000 }),
+    /zuletzt: Upload-Zustand von a\.gpg nicht lesbar: osascript kaputt/);
 });
 
+test('warteAufUpload: ein einzelner Lesefehler oder eine kurze Dropbox-Meldung bricht das Warten nicht ab', () => {
+  for (const stoerung of [() => { throw new Error('Zeitlimit'); }, () => ({ cloud: true, hochgeladen: false, fehler: 'kurz offline' })]) {
+    let runde = 0;
+    const lesen = () => (runde === 0 ? stoerung() : { cloud: true, hochgeladen: true });
+    warteAufUpload(['/x/a.gpg'], { lesen, schlafen: () => { runde += 1; }, wartenMs: 10_000, abstandMs: 1_000 });
+    assert.equal(runde, 1);
+  }
+});
+
+test('uploadZustand: liest die Upload-Merkmale von Apple, Datei ausserhalb der Dropbox ist kein Cloud-Objekt', { skip: process.platform !== 'darwin' }, () => {
+  assert.deepEqual({ ...UPLOAD_MERKMALE }, { cloud: 'NSURLIsUbiquitousItemKey', hochgeladen: 'NSURLUbiquitousItemIsUploadedKey', fehler: 'NSURLUbiquitousItemUploadingErrorKey' });
+  assert.match(UPLOAD_SKRIPT, /hochgeladen: wert\('NSURLUbiquitousItemIsUploadedKey'\) === true/);
+  assert.match(UPLOAD_SKRIPT, /cloud: wert\('NSURLIsUbiquitousItemKey'\) === true/);
+  const datei = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tp-upload-')), 'x.gpg');
+  fs.writeFileSync(datei, 'x');
+  assert.deepEqual(uploadZustand(datei), { cloud: false, hochgeladen: false, fehler: null });
+});
+
+test('kopieren: ohne eigene Pruefung gilt die echte Upload-Pruefung (Testordner liegt nicht in der Dropbox)', { skip: !hatGpg || process.platform !== 'darwin' }, () => {
+  const { privatDir, zielDir } = aufbau();
+  assert.throws(() => kopieren({ privatDir, zielDir, schluessel: SCHLUESSEL, jetzt: JETZT }), /liegt nicht in einem Dropbox-Ordner/);
+  assert.equal(fs.existsSync(path.join(privatDir, STAND_DATEI)), false, 'kein Erfolg vermerkt');
+});
+
+test('kopieren: waehrend des Wartens auf den Upload liegt keine entschluesselte Probe mehr im Privatordner', { skip: !hatGpg }, () => {
+  const { privatDir, zielDir } = aufbau();
+  let zwischenordner = null;
+  kopieren({ privatDir, zielDir, schluessel: SCHLUESSEL, jetzt: JETZT, uploadPruefen: () => { zwischenordner = fs.readdirSync(privatDir).filter((n) => n.startsWith('.ausser-haus-')); } });
+  assert.deepEqual(zwischenordner, []);
+});
+
+test('alte Zwischenordner eines abgebrochenen Laufs werden beim naechsten Lauf entfernt, frische bleiben', () => {
+  const { privatDir } = aufbau();
+  const alt = path.join(privatDir, '.ausser-haus-alt');
+  const frisch = path.join(privatDir, '.ausser-haus-frisch');
+  for (const d of [alt, frisch]) { fs.mkdirSync(d); fs.writeFileSync(path.join(d, 'probe.tar.gz'), 'klartext'); }
+  const vorDreiStunden = new Date(JETZT.getTime() - 3 * 3_600_000);
+  fs.utimesSync(alt, vorDreiStunden, vorDreiStunden);
+  fs.utimesSync(frisch, JETZT, JETZT);
+  assert.deepEqual(alteArbeitsordnerAufraeumen(privatDir, JETZT), ['.ausser-haus-alt']);
+  assert.equal(fs.existsSync(frisch), true);
+});
+
+test('kopieren: alte Kopien werden erst nach bestaetigtem Upload geloescht', { skip: !hatGpg }, () => {
+  const { privatDir, zielDir } = aufbau();
+  fs.writeFileSync(path.join(zielDir, '2026-10-15.tar.gz.gpg'), 'x'); // 20 Tage alt: jenseits 14, diesseits 28
+  assert.throws(() => kopieren({ privatDir, zielDir, schluessel: SCHLUESSEL, jetzt: JETZT, uploadPruefen: () => { throw new Error('klemmt'); } }), /klemmt/);
+  assert.ok(fs.existsSync(path.join(zielDir, '2026-10-15.tar.gz.gpg')), 'vor der Bestaetigung nichts geloescht');
+  kopieren({ privatDir, zielDir, schluessel: SCHLUESSEL, jetzt: JETZT, uploadPruefen: ANGEKOMMEN });
+  assert.equal(fs.existsSync(path.join(zielDir, '2026-10-15.tar.gz.gpg')), false);
+});
+
+test('kopieren: klemmt der Upload dauerhaft, wachsen die Kopien nur bis zur doppelten Frist; die letzte bestaetigte bleibt', { skip: !hatGpg }, () => {
+  const { privatDir, zielDir } = aufbau();
+  const quelle = path.join(privatDir, 'sicherungen');
+  for (const n of fs.readdirSync(quelle)) fs.rmSync(path.join(quelle, n));
+  const tag = (i) => new Date(Date.parse('2026-11-01T22:00:00Z') + i * 86400000);
+  const name = (i) => `${tag(i).toISOString().slice(0, 10)}.tar.gz`;
+  fs.writeFileSync(path.join(quelle, name(0)), 'stand-0');
+  kopieren({ privatDir, zielDir, schluessel: SCHLUESSEL, jetzt: tag(0), uploadPruefen: ANGEKOMMEN, aufbewahrenTage: 3 });
+  let letzte = '';
+  for (let i = 1; i <= 12; i++) {
+    fs.writeFileSync(path.join(quelle, name(i)), `stand-${i}`);
+    assert.throws(() => kopieren({ privatDir, zielDir, schluessel: SCHLUESSEL, jetzt: tag(i), aufbewahrenTage: 3, uploadPruefen: () => { throw new Error('klemmt'); } }),
+      (err) => { letzte = err.message; return /klemmt \(\d+ Tageskopien im Ordner, Obergrenze 6 Tage/.test(err.message); });
+  }
+  const kopien = tagesKopien(zielDir);
+  assert.ok(kopien.includes(`${name(0)}.gpg`), 'letzte bestaetigte Kopie bleibt');
+  assert.ok(kopien.length <= 6 + 2, `${kopien.length} Kopien`);
+  assert.match(letzte, /trotzdem geloescht/);
+});
 // --- Monatskopie: 12 Monate Tiefe zusaetzlich zu den 14 Tageskopien ---
 
 test('Monatskopie: erste Kopie eines Monats wird behalten, weitere Tage desselben Monats nicht', () => {
@@ -188,13 +261,48 @@ test('Monatskopie: Tagesaufraeumen laesst den Monatsordner stehen, Monatsaufraeu
   assert.deepEqual(fs.readdirSync(monate).sort(), ['2025-12.tar.gz.gpg', '2026-11.tar.gz.gpg', 'notiz.txt']);
 });
 
-test('kopieren: legt die Monatskopie an und prueft auch ihren Upload', { skip: !hatGpg }, () => {
+test('kopieren: ohne Einstellung keine Monatskopie (Aufbewahrung entscheidet der Inhaber)', { skip: !hatGpg }, () => {
+  const { privatDir, zielDir } = aufbau();
+  kopieren({ privatDir, zielDir, schluessel: SCHLUESSEL, jetzt: JETZT, uploadPruefen: ANGEKOMMEN });
+  assert.equal(fs.existsSync(path.join(zielDir, MONATS_ORDNER)), false);
+});
+
+test('Monatskopie: eine leere Datei gilt als nicht vorhanden und wird ersetzt', () => {
+  const { zielDir } = aufbau();
+  fs.writeFileSync(path.join(zielDir, '2026-11-04.tar.gz.gpg'), 'kopie-4');
+  fs.mkdirSync(path.join(zielDir, MONATS_ORDNER));
+  fs.writeFileSync(path.join(zielDir, MONATS_ORDNER, '2026-11.tar.gz.gpg'), '');
+  assert.equal(monatsKopie(zielDir, '2026-11-04.tar.gz.gpg').angelegt, true);
+  assert.equal(fs.readFileSync(path.join(zielDir, MONATS_ORDNER, '2026-11.tar.gz.gpg'), 'utf8'), 'kopie-4');
+});
+
+test('kopieren mit Monatskopie: raeumt Monatskopien ueber 12 Monate auf', { skip: !hatGpg }, () => {
+  const { privatDir, zielDir } = aufbau();
+  fs.mkdirSync(path.join(zielDir, MONATS_ORDNER));
+  fs.writeFileSync(path.join(zielDir, MONATS_ORDNER, '2025-10.tar.gz.gpg'), 'alt');
+  const e = kopieren({ privatDir, zielDir, schluessel: SCHLUESSEL, jetzt: JETZT, uploadPruefen: ANGEKOMMEN, monatsKopieAn: true });
+  assert.ok(e.geloescht.includes('2025-10.tar.gz.gpg'));
+  assert.equal(fs.existsSync(path.join(zielDir, MONATS_ORDNER, '2025-10.tar.gz.gpg')), false);
+});
+
+test('kopieren: legt mit Einstellung die Monatskopie an und prueft auch ihren Upload', { skip: !hatGpg }, () => {
   const { privatDir, zielDir } = aufbau();
   const geprueft = [];
-  kopieren({ privatDir, zielDir, schluessel: SCHLUESSEL, jetzt: JETZT, uploadPruefen: (d) => geprueft.push(...d) });
+  kopieren({ privatDir, zielDir, schluessel: SCHLUESSEL, jetzt: JETZT, uploadPruefen: (d) => geprueft.push(...d), monatsKopieAn: true });
   const monat = path.join(zielDir, MONATS_ORDNER, '2026-11.tar.gz.gpg');
   assert.equal(pruefsumme(monat), pruefsumme(path.join(zielDir, '2026-11-04.tar.gz.gpg')));
   assert.ok(geprueft.includes(monat));
   const stand = JSON.parse(fs.readFileSync(path.join(privatDir, STAND_DATEI), 'utf8'));
   assert.equal(stand.monat?.datei, '2026-11.tar.gz.gpg');
+});
+
+test('kopieren: raeumt zu Beginn den Zwischenordner eines abgebrochenen Laufs weg', { skip: !hatGpg }, () => {
+  const { privatDir, zielDir } = aufbau();
+  const rest = path.join(privatDir, '.ausser-haus-abgebrochen');
+  fs.mkdirSync(rest);
+  fs.writeFileSync(path.join(rest, 'probe.tar.gz'), 'klartext');
+  const alt = new Date(JETZT.getTime() - 5 * 3_600_000);
+  fs.utimesSync(rest, alt, alt);
+  kopieren({ privatDir, zielDir, schluessel: SCHLUESSEL, jetzt: JETZT, uploadPruefen: ANGEKOMMEN });
+  assert.equal(fs.existsSync(rest), false);
 });
