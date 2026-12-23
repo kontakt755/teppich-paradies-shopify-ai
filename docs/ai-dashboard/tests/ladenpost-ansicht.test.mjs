@@ -30,7 +30,7 @@ function ansicht() {
     ...lp, state: { route: { view: 'post' } }, esc, fmtDate: v => v, fmtDateTime: v => v, kundenLinkWert: v => v,
     toast: (text, art) => u.toasts.push([text, art]),
     fetchEinkauf: async pfad => { u.geholt.push(pfad); const name = /post-(\w+)/.exec(pfad)?.[1]; return structuredClone(u.antwort[name] ?? { fehler: true, hinweis: 'nicht nachgebaut' }); },
-    orgSchreiben: async (pfad, body) => { u.gesendet.push({ pfad, body: structuredClone(body) }); return structuredClone(u.antwort.schreiben ?? { ok: true }); },
+    orgSchreiben: async (pfad, body) => { u.gesendet.push({ pfad, body: structuredClone(body) }); if (u.wirf) throw u.wirf; return structuredClone(u.antwort.schreiben ?? { ok: true }); },
     andereReiter() {}, briefBeginnen: (art, mail, o) => { u.beginnen.push({ art, ...o }); return null; }, briefEingabe: () => false, briefFuer: () => null,
     briefHinweis: () => '', briefKlick: () => false, briefMaske: () => '', briefOhneMail: () => '', letzteNeue: () => null, mailsGesehen() {}, netzText: e => e.message,
     document: { activeElement: null, hidden: false, title: '', querySelector: () => null, querySelectorAll: () => [], getElementById: () => null },
@@ -111,6 +111,18 @@ test('Z3 "Antworten" auf die aeltere Mail: die Antwort kennt nur diese Mail', as
   const a = ansicht(); mitNeuererMail(a);
   a.u.klick('data-post-schreib', { postSchreib: 'antwort' });
   assert.equal(a.u.beginnen[0].gesehen, '2026-12-23T09:00:00.000Z');
+});
+
+test('L3 Klick schickt den gezeigten Klick-Stand mit; war jemand schneller (409), laedt die Ansicht Liste und Kunde neu', async () => {
+  const a = ansicht(); mitNeuererMail(a);
+  a.post.kunde.vorgang.klick = { am: '2026-12-23T09:55:00.000Z', wer: null };
+  const ctxFehler = Object.assign(new Error('Person A kümmert sich seit 10:01 Uhr darum. Bitte kurz ansehen und dann noch einmal klicken.'), { status: 409 });
+  a.u.wirf = ctxFehler;
+  a.u.klick('data-post-aktion', { postAktion: 'angerufen' });
+  await ruhe();
+  assert.deepEqual(a.u.gesendet[0].body.klick, { am: '2026-12-23T09:55:00.000Z', wer: null });
+  assert.match(a.u.toasts.at(-1)[0], /^Person A kümmert sich/);
+  assert.deepEqual([a.u.geholt.some(p => p.includes('post-vorgaenge')), a.u.geholt.some(p => p.includes('post-kunde'))], [true, true]);
 });
 
 // ---------- Z11: Notiz und Datum vom anderen Platz ziehen die rechte Spalte nach (L4) ----------

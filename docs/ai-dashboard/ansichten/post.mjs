@@ -95,7 +95,12 @@ function tu(pfad, rumpf, gut) {
       const r = await orgSchreiben(`/api/laden/${pfad}`, rumpf);
       toast(gut(r));
       return r;
-    } catch (e) { toast(netzText(e), 'err'); return null; } finally { offen.delete(schluessel); }
+    } catch (e) {
+      toast(netzText(e), 'err');
+      // Jemand war schneller: zeigen, was jetzt gilt, damit der naechste Klick auf dem neuen Stand beruht.
+      if (e.status === 409) { holeArbeit(); if (post.wahl && post.kunde) holeKunde(post.wahl); }
+      return null;
+    } finally { offen.delete(schluessel); }
   });
   kette = lauf;
   return lauf;
@@ -111,7 +116,7 @@ async function vorgang(aktion, { text = '', nachfassenAm = null } = {}) {
   const id = post.wahl; const key = notizKey();
   if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return; }
   const name = post.kunde?.name || '';
-  const v = await tu('post-vorgang', { id, aktion, text, wer: werBinIch(), nachfassenAm, gesehen: gesehen() }, () => `Eingetragen${name ? ` bei ${name}` : ''}`);
+  const v = await tu('post-vorgang', { id, aktion, text, wer: werBinIch(), nachfassenAm, gesehen: gesehen(), klick: post.kunde?.vorgang?.klick ?? null }, () => `Eingetragen${name ? ` bei ${name}` : ''}`);
   if (!v) return;
   if (text && (notizen.get(key) || '').trim() === text) notizen.delete(key);
   if (post.wahl === id && post.kunde) { post.kunde.vorgang = v; post.datum = null; }
@@ -264,7 +269,7 @@ function gruppenKopf(n) {
 /** Aus der Liste abhaken, ohne die Mail zu oeffnen. Eine Mail, die danach kommt, oeffnet den Vorgang wieder. */
 async function hakeAb(liste) {
   if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return; }
-  const r = await tu('post-vorgang', { aktion: 'erledigt', wer: werBinIch(), liste: liste.map(v => ({ adresse: v.adresse, gesehen: v.stand.am })) }, () => (liste.length === 1 ? `Erledigt: ${liste[0].name}` : `${liste.length} erledigt`));
+  const r = await tu('post-vorgang', { aktion: 'erledigt', wer: werBinIch(), liste: liste.map(v => ({ adresse: v.adresse, gesehen: v.stand.am, klick: v.klick ?? null })) }, () => (liste.length === 1 ? `Erledigt: ${liste[0].name}` : `${liste.length} erledigt`));
   if (!r) return;
   if (post.wahl && liste.some(v => v.adresse === post.kunde?.vorgang?.adresse)) holeKunde(post.wahl);
   holeArbeit();
@@ -463,7 +468,7 @@ export function postKlick(e) {
   if ((el = von('data-post-abschliessen'))) {
     if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return true; }
     const v = (gezeigt || post.arbeit)?.vorgaenge?.find(x => x.adresse === el.dataset.postAbschliessen);
-    tu('post-vorgang', { adresse: el.dataset.postAbschliessen, aktion: 'erledigt', wer: werBinIch(), gesehen: v?.stand.am || null }, () => 'Erledigt').then(r => { if (r) holeArbeit(); });
+    tu('post-vorgang', { adresse: el.dataset.postAbschliessen, aktion: 'erledigt', wer: werBinIch(), gesehen: v?.stand.am || null, klick: v?.klick ?? null }, () => 'Erledigt').then(r => { if (r) holeArbeit(); });
     return true;
   }
   if ((el = von('data-post-adresse'))) { document.querySelector('#postSuche').value = el.dataset.postAdresse; Object.assign(post, { q: el.dataset.postAdresse, wahl: null, mail: null, kunde: null }); holeListe(); return true; }

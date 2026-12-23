@@ -12,6 +12,8 @@ import crypto from 'node:crypto';
 import { NACHFASSEN_TAGE, tagPlus, tagVon } from '../../docs/ai-dashboard/lib/ladenpost.mjs';
 
 export class VorgangFehler extends Error {}
+/** Jemand anderes hat den Vorgang geaendert, seit die Ansicht ihn zeigte. */
+export class VorgangVeraltet extends VorgangFehler {}
 export const vorgaengePfad = dir => path.join(dir, 'ladenpost-vorgaenge.json');
 export const NOTIZ_MAX = 500;
 const EINTRAEGE_MAX = 200;
@@ -36,6 +38,36 @@ export const AKTIONEN = Object.freeze({
   weitergeleitet: { text: 'Weitergeleitet' },
 });
 
+/** Eintraege, die Stand oder Zustaendigkeit aendern. Eine Notiz oder Weiterleitung sperrt niemanden. */
+const aendert = e => !['notiz', 'weitergeleitet'].includes(e.art);
+const uhrzeit = am => new Date(am).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
+
+/**
+ * Gespeicherter Klick-Stand, den die Ansicht zeigt und beim naechsten Klick zurueckschickt: der letzte Eintrag, der
+ * Stand oder Zustaendigkeit aenderte, und wer zustaendig ist. Nicht der errechnete Stand: der wandert mit jeder Mail.
+ */
+export function klickStand(v) {
+  const e = (v?.eintraege || []).filter(aendert).at(-1);
+  return { am: e?.am || null, wer: v?.wer || null };
+}
+
+/**
+ * Wirft, wenn ein Klick auf einem veralteten Bildschirm beruht. `klick` = gezeigter Klick-Stand; null = unbekannt
+ * (aeltere Ansicht): dann wird nie der Vorgang eines Kollegen umgestellt. Eigene Klicks sperren nie, auch nicht,
+ * wenn zwei kurz nacheinander abgeschickt wurden.
+ */
+export function pruefeKlick(v, { klick = null, wer } = {}) {
+  const bekannt = klick && typeof klick === 'object' && (klick.am === null || Number.isFinite(Date.parse(klick.am)));
+  if (!bekannt) {
+    if (v?.wer && v.wer !== wer) throw new VorgangVeraltet(`${v.wer} kümmert sich darum. Bitte die Seite neu laden und noch einmal klicken.`);
+    return;
+  }
+  const e = (v?.eintraege || []).filter(x => aendert(x) && x.wer !== wer && (!klick.am || x.am > new Date(klick.am).toISOString())).at(-1);
+  if (!e) return;
+  const was = ['uebernehmen', 'abloesen'].includes(e.art) ? `${e.wer} kümmert sich seit ${uhrzeit(e.am)} Uhr darum.` : `${e.wer} hat um ${uhrzeit(e.am)} Uhr „${AKTIONEN[e.art]?.text || e.art}“ eingetragen.`;
+  throw new VorgangVeraltet(`${was} Bitte kurz ansehen und dann noch einmal klicken.`);
+}
+
 export function leseVorgaenge(file) {
   let text;
   try { text = fs.readFileSync(file, 'utf8'); } catch (e) {
@@ -54,8 +86,11 @@ export function schreibeJson(file, wert) {
   fs.renameSync(tmp, file);
 }
 
-/** Traegt eine Aktion ein. Wer schneller uebernommen hat, bleibt stehen. */
-export function setzeVorgang(file, { adresse, aktion, text = '', wer, personen, nachfassenAm = null, lieferant = false, bisher = null, gesehen = null, jetzt = new Date() } = {}) {
+/**
+ * Traegt eine Aktion ein. Wer schneller uebernommen hat, bleibt stehen. `klick` (Klick aus der Ansicht): gezeigter
+ * Klick-Stand, siehe pruefeKlick; fehlt der Schluessel ganz (Senden, Hintergrund), wird nicht verglichen.
+ */
+export function setzeVorgang(file, { adresse, aktion, text = '', wer, personen, nachfassenAm = null, lieferant = false, bisher = null, gesehen = null, klick, jetzt = new Date() } = {}) {
   const key = String(adresse || '').trim().toLowerCase();
   if (!ADRESSE.test(key)) throw new VorgangFehler('Zu dieser Mail gibt es keine Adresse, an der die Notiz hängen kann.');
   const a = Object.hasOwn(AKTIONEN, aktion) ? AKTIONEN[aktion] : null;
@@ -69,6 +104,7 @@ export function setzeVorgang(file, { adresse, aktion, text = '', wer, personen, 
   const alle = leseVorgaenge(file);
   const v = Object.hasOwn(alle, key) ? alle[key] : { wer: null, stand: null, nachfassenAm: null, eintraege: [] };
   if (aktion === 'uebernehmen' && v.wer && v.wer !== wer && v.stand?.art !== 'erledigt') throw new VorgangFehler(`${v.wer} kümmert sich schon darum.`);
+  if (klick !== undefined && aktion !== 'notiz') pruefeKlick(v, { klick, wer });
   const vorher = v.wer;
   const eintrag = { id: crypto.randomBytes(5).toString('hex'), am: jetzt.toISOString(), wer, art: aktion, text: [aktion === 'nachfassen' ? `Nachfassen am ${nachfassenAm.split('-').reverse().join('.')}` : aktion === 'abloesen' && vorher && vorher !== wer ? `übernimmt von ${vorher}` : a.text, zusatz].filter(Boolean).join(': ') };
   v.eintraege = [...v.eintraege, eintrag].slice(-EINTRAEGE_MAX);

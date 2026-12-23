@@ -294,14 +294,50 @@ const z10 = async ({ aktion, liste = false }) => {
   try { await (liste ? b.abhaken([KUNDE]) : b.klick(aktion)); } catch (e) { fehler = e; }
   return { s, fehler };
 };
-for (const [name, o, heute] of [['"Angerufen"', { aktion: 'angerufen' }, 'Person B'], ['"Zurückgeben"', { aktion: 'zurueckgeben' }, null], ['"Erledigt" in der rechten Spalte', { aktion: 'erledigt' }, null], ['"Erledigt" in der alten Liste', { aktion: 'erledigt', liste: true }, null]]) {
-  bekannt(`Z10 A uebernimmt, B klickt mit altem Stand ${name}: abgelehnt mit Namen`, { paket: 'L3', heute }, async () => {
+for (const [name, o] of [['"Angerufen"', { aktion: 'angerufen' }], ['"Zurückgeben"', { aktion: 'zurueckgeben' }], ['"Erledigt" in der rechten Spalte', { aktion: 'erledigt' }], ['"Erledigt" in der alten Liste', { aktion: 'erledigt', liste: true }]]) {
+  test(`Z10 A uebernimmt, B klickt mit altem Stand ${name}: abgelehnt mit Namen`, async () => {
     const { s, fehler } = await z10(o);
     assert.equal(s.gespeichert().wer, 'Person A');
     assert.equal(fehler?.status, 409);
-    assert.match(fehler.message, /Person A/);
+    assert.match(fehler.message, /^Person A kümmert sich seit \d\d:\d\d Uhr darum\. Bitte kurz ansehen/);
   });
 }
+
+test('Z10 Gegenproben: neu geladen, nach einer Notiz von A und eigene schnelle Klicks gehen durch', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const [a, b] = [s.platz('Person A'), s.platz('Person B')];
+  await a.oeffne('m1');
+  s.stelle('10:01:00'); await a.klick('uebernehmen');
+  // Eigener zweiter Klick, abgeschickt, bevor die Antwort des ersten da war: alter Klick-Stand, kein Fehler.
+  const alt = { am: null, wer: null };
+  await a.klick('angerufen', { klick: alt });
+  // Eine Notiz von A nach dem Laden bei B sperrt B nicht.
+  s.stelle('10:02:00'); await b.uebersicht(); await b.oeffne('m1');
+  s.stelle('10:03:00'); await a.klick('notiz', { text: 'Kunde will Muster' });
+  // Offene Entscheidung des Inhabers: "Angerufen" durch B mit aktuellem Stand macht B zustaendig (wie bisher).
+  s.stelle('10:04:00'); await b.klick('angerufen');
+  assert.equal(s.gespeichert().wer, 'Person B');
+  // B hat den eigenen Klick gesehen: Erledigen geht, auch aus der Liste mit aktuellem Stand.
+  await b.klick('erledigt');
+  assert.equal(s.gespeichert().stand.art, 'erledigt');
+  s.kundenmail('m2', '10:05:00'); s.stelle('10:07:00'); await s.post.vorgaenge(); await ruhe();
+  await a.uebersicht();
+  assert.equal((await a.abhaken([KUNDE])).anzahl, 1);
+});
+
+test('Z10 Ohne gezeigten Klick-Stand (aeltere Ansicht): nie den Vorgang eines Kollegen umstellen', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const [a, b] = [s.platz('Person A'), s.platz('Person B')];
+  await a.oeffne('m1'); await b.oeffne('m1');
+  // Niemand zustaendig: geht wie bisher (ladenpost.test.mjs, "Neue Mail an einen Kunden ...").
+  await a.klick('uebernehmen');
+  assert.equal(await status(s.post.vorgang({ id: 'm1', aktion: 'angerufen', wer: 'Person B' })), 409);
+  assert.equal(await status(s.post.vorgang({ id: 'm1', aktion: 'notiz', text: 'x', wer: 'Person B' })), 'ok', 'Notiz geht immer');
+  assert.equal(await status(s.post.vorgang({ id: 'm1', aktion: 'angerufen', wer: 'Person A' })), 'ok', 'der Zustaendige selbst');
+  assert.equal(s.gespeichert().wer, 'Person A');
+});
 
 // ---------- Z11: Notiz und Nachfassdatum am zweiten Platz (L4) ----------
 bekannt('Z11 A speichert Notiz und Nachfassdatum, B hat den Kunden offen: die Uebersicht meldet die Aenderung', { paket: 'L4', heute: false }, async () => {
