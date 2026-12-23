@@ -14,6 +14,7 @@ const end = source.indexOf('    function rechnen() {', start);
 assert.ok(start > 0 && end > start);
 const functions = source.slice(start, end);
 const bandText = source.match(/  function bandText\([^\n]+/)[0];
+const merken = source.match(/    function korbfensterMerken\(\) \{[\s\S]*?\n    \}/)[0];
 const popstate = source.match(/window.addEventListener\('popstate', (function \(\) \{[^\n]+\})\);/)[1];
 
 function browser({ url = 'https://shop.example/products/test?variant=2', art = 'fertig', forms = ['rechteck'], min = 50, maxW = 400, maxL = 1000, bands = [], width = '', length = '', product = '/products/test' } = {}) {
@@ -28,12 +29,12 @@ function browser({ url = 'https://shop.example/products/test?variant=2', art = '
     d: { produkt_url: product }, art, minCm: min, maxW, maxL,
     bandWahl: bands.length > 0, band: null, baender: bands, target: { id: 2 },
     uid: 'test', q: () => bandName,
-    bandNameLeer: bandName.textContent, massUrlZuletzt: location.href, gewaehlt: null, rechnen: () => {},
+    bandNameLeer: bandName.textContent, massUrlZuletzt: location.href, massUrlImKorbfenster: false, eigeneMasseUrl: () => {}, gewaehlt: null, rechnen: () => {},
     inBreite: { value: width }, inLaenge: { value: length },
     root: { querySelector(selector) { return radios.get(selector.match(/\[value="([^"]+)"\]/)?.[1] || forms[0]) || null; }, querySelectorAll: () => bandRadios },
     window: { location, history: { state: { existing: 1 }, replaceState(state, _, next) { writes.push({ state, next }); location.href = new URL(next, location).href; } } },
   });
-  vm.runInContext(bandText + '\n' + functions, context);
+  vm.runInContext(bandText + '\n' + merken + '\n' + functions, context);
   return { context, location, writes, bandRadios, bandName, restore: force => context.massAusUrl(force), write: mass => context.massUrlAktualisieren(mass), navigate: () => vm.runInContext('(' + popstate + ')()', context), form: () => selected };
 }
 
@@ -198,4 +199,17 @@ test('Die bestehende Gueltigkeitspruefung entscheidet weiterhin ueber URL und Ma
   assert.match(source, /function massMelden\(mass\) \{\s*massUrlAktualisieren\(mass\)/);
   assert.match(source, /massAusUrl\(\);\s*raeumeAufbauen\(\);/);
   assert.match(read('blocks/tp-einfass-konfigurator.liquid'), /"produkt_url": \{\{ product\.url \| json \}\}/);
+});
+
+test('Naechstes Mass im offenen Warenkorbfenster ueberlebt dessen Schliessen (Handy)', () => {
+  const b = browser({ url: 'https://shop.example/products/test?variant=2&breite=100&laenge=200&form=rechteck', width: '100', length: '200' });
+  const vorher = b.location.href;
+  b.context.window.history.state = { cartDrawerOpen: true };
+  b.context.inBreite.value = '200'; b.context.inLaenge.value = '300';
+  b.write({ f: 'rechteck', w: 200, l: 300 });
+  b.context.window.history.state = null; b.location.href = vorher; b.navigate();
+  assert.equal(b.context.inBreite.value, '200'); assert.equal(b.context.inLaenge.value, '300');
+  // Ein spaeteres echtes Zurueck stellt wieder den Stand der Adresse her.
+  b.location.href = 'https://shop.example/products/test?breite=80&laenge=150'; b.navigate();
+  assert.equal(b.context.inBreite.value, '80'); assert.equal(b.context.inLaenge.value, '150');
 });

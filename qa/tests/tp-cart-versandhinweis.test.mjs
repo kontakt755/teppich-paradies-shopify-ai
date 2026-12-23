@@ -42,3 +42,11 @@ test('unter der Schwelle: Versandbetrag und Rest bis versandkostenfrei', async (
   assert.match(muster, /Kostenloser Musterversand/);
   assert.doesNotMatch(muster, /4,99|noch/);
 });
+
+// Zweitpruefung 2026-12-23: die Raummass-Variante hat keine Rollenbreite.
+test('Raummass nennt die Spedition, Restposten und Teppiche nicht', async () => {
+  const raum = (suffix, tags = []) => { const i = item(); i.variant.title = 'Sand (074) / Wunschmaß'; i.product.template_suffix = suffix; i.product.tags = tags; return i; };
+  assert.match(await render([raum('rolle')], 110850), /Bordsteinkante/);
+  assert.doesNotMatch(await render([raum('rolle', ['sonderposten'])], 110850), /Bordsteinkante/);
+  assert.doesNotMatch(await render([raum('einfassung')], 110850), /Bordsteinkante/);
+});
