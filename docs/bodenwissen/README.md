@@ -66,8 +66,8 @@ npm run -s ratgeber:abgleich -- --zurueck <rollback.json>
 ```
 
 - **Erst die Richtung pruefen.** Der Abgleich kennt nur Quelle → Shop. Wurde ein
-  Artikel zuletzt von Hand im Shop geaendert (Stand 2026-12-22: SEO-Felder von zehn
-  Artikeln und mindestens ein Artikeltext), wuerde `--schreiben` das zuruecknehmen.
+  Artikel zuletzt von Hand im Shop geaendert, wuerde `--schreiben` das zuruecknehmen
+  (am 2026-12-23 waren das 16 Artikel; die Quelltexte sind seitdem nachgezogen).
   Dann zuerst den Quelltext per PR nachziehen; `--alle` nur, wenn jede gezeigte
   Abweichung gewollt ist.
 - Vor dem Schreiben liegt der alte Stand unter

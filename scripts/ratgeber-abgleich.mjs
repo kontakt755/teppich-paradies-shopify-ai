@@ -75,9 +75,13 @@ export function argumente(argv) {
   return a;
 }
 
-/** Vergleichsform: ohne Kommentare, Leerraum zwischen Tags weg, sonst auf ein Leerzeichen. */
+/**
+ * Vergleichsform: ohne Kommentare, Leerraum zwischen Tags weg, sonst auf ein Leerzeichen.
+ * &nbsp; zaehlt wie das Zeichen U+00A0 als Leerraum: Der Shop speichert je nach Schreibweg
+ * mal das eine, mal das andere (leere Tabellenkopfzelle, gelesen 2026-12-23).
+ */
 export function normalisiereBody(html) {
-  return ohneKommentare(String(html || '')).replace(/\s+/g, ' ').replace(/>\s+</g, '><').trim();
+  return ohneKommentare(String(html || '')).replace(/&nbsp;|&#160;|&#xa0;/gi, ' ').replace(/\s+/g, ' ').replace(/>\s+</g, '><').trim();
 }
 
 const text = wert => (typeof wert === 'string' && wert.trim() ? wert.trim() : null);
