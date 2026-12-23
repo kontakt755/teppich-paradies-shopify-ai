@@ -97,6 +97,7 @@
     anfragen: 'Individuell anfragen',
     leer: 'Bitte geben Sie eine Postleitzahl oder einen Ort ein.',
     unbekannt: 'Diesen Ort kennen wir nicht. Bitte geben Sie Ihre Postleitzahl ein – oder fragen Sie uns einfach direkt an.',
+    potsdam: 'In Potsdam verlegen wir auf Anfrage, ab 1.000 € Auftragswert. Fragen Sie uns einfach an.',
     fehler: 'Die Prüfung ist gerade nicht möglich. Fragen Sie uns einfach direkt an – wir sagen Ihnen, ob wir zu Ihnen kommen.'
   };
 
@@ -177,6 +178,14 @@
     return { status: 'rand', text: istPlz ? TEXTE.randPlz(was) : TEXTE.rand(was) };
   }
 
+  /* Potsdam liegt im 50-km-Kreis, gilt aber nur auf Anfrage ab 1.000 €
+     (snippets/tp-verlege-schritte, tp-service-hauptaktion). Ohne die Ausnahme
+     nannte die Pruefung das uebliche Gebiet und 69 €. */
+  function istPotsdam(wert) {
+    if (/^\d{5}$/.test(wert)) return wert >= '14467' && wert <= '14482';
+    return /^potsdam/.test(wert) && wert !== 'potsdammittelmark';
+  }
+
   /* Liefert {status, text} - die Entscheidung steckt hier, nicht in der Ausgabe. */
   function bewerten(eingabe, daten, radius, stufen, schwelle) {
     var roh = eingabe.trim();
@@ -185,6 +194,7 @@
     var plz = roh.match(/\b(\d{5})\b/);
     if (plz) {
       var code = plz[1];
+      if (istPotsdam(code)) return { status: 'rand', text: TEXTE.potsdam };
       var spanne = daten.plz[code];
       if (typeof spanne === 'number') spanne = [spanne, spanne];
       if (spanne) return einordnen(code, spanne, radius, true, stufen, schwelle);
@@ -194,6 +204,7 @@
         : { status: 'unbekannt', text: TEXTE.plzUnbekannt(code) };
     }
 
+    if (istPotsdam(normalisieren(roh))) return { status: 'rand', text: TEXTE.potsdam };
     var eintrag = daten.orte[normalisieren(roh)];
     if (!eintrag) return { status: 'unbekannt', text: TEXTE.unbekannt };
     return einordnen(roh.replace(/\s+/g, ' '), eintrag, radius, false, stufen, schwelle);

@@ -54,9 +54,11 @@ export const DIENSTE = Object.freeze({
   social: { label: 'net.teppich-paradies.social', url: 'http://127.0.0.1:8020/api/status', ok: s => s < 500 },
   // Telegram-Abholer (Dauerbetrieb): beendet sich bei SIGTERM sauber binnen 15 s; gesund = neue PID bleibt stehen.
   telegram: { label: 'net.teppich-paradies.auszug-telegram' },
+  // WhatsApp-Dolmetscher (Dauerbetrieb): bringt bei SIGTERM die laufende Nachricht zu Ende, hoechstens 15 s.
+  dolmetscher: { label: 'net.teppich-paradies.whatsapp-dolmetscher' },
 });
 
-const NAMEN = { dashboard: 'das Dashboard', sync: 'der Datenabgleich', social: 'der Social-Dienst', telegram: 'der Telegram-Abholer' };
+const NAMEN = { dashboard: 'das Dashboard', sync: 'der Datenabgleich', social: 'der Social-Dienst', telegram: 'der Telegram-Abholer', dolmetscher: 'der WhatsApp-Dolmetscher' };
 const warte = ms => new Promise(r => setTimeout(r, ms));
 const kurz = sha => String(sha || '').slice(0, 8);
 
@@ -71,7 +73,10 @@ function git(repo, args, { erlaubt = [0] } = {}) {
 
 function npm(cwd, args, { env = process.env, timeoutMs = 15 * 60000 } = {}) {
   const r = spawnSync('npm', args, { cwd, env, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 });
-  return { ok: r.status === 0, ende: `${r.stdout || ''}${r.stderr || ''}`.trim().split('\n').slice(-25).join('\n') };
+  // Am Zeitlimit beendet: kein roter Test, sondern ein nicht fertig gewordener Lauf. Faengt der Prozess
+  // TERM ab, meldet spawnSync ETIMEDOUT und zugleich Exit-Code 0 - gruen ist deshalb nur ein Lauf ohne error.
+  const zeitlimit = r.error?.code === 'ETIMEDOUT';
+  return { ok: !r.error && r.status === 0, zeitlimit, ende: `${r.stdout || ''}${r.stderr || ''}`.trim().split('\n').slice(-25).join('\n') };
 }
 
 /** Echte Dienststeuerung ueber launchd; Tests geben eigene Funktionen mit. */
@@ -109,7 +114,7 @@ export function launchdSteuerung({ uid = process.getuid?.() } = {}) {
 
 // Probekopie als losgeloeste Arbeitskopie: einige Tests lesen den Dienststand aus git,
 // ein reines Archiv ohne .git reicht deshalb nicht.
-function probeKopie(repo, commit, { lockGeaendert, aufheben, suiten, log }) {
+function probeKopie(repo, commit, { lockGeaendert, aufheben, suiten, log, zeitlimitMs }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-nachziehen-'));
   // Die Probe sieht nie die echten Betriebsdaten.
   const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-nachziehen-privat-'));
@@ -123,8 +128,8 @@ function probeKopie(repo, commit, { lockGeaendert, aufheben, suiten, log }) {
     }
     for (const suite of suiten) {
       log(`Probe: ${suite} …`);
-      const r = npm(dir, ['run', '-s', suite], { env: { ...process.env, TP_PRIVAT_DIR: privat } });
-      if (!r.ok) return { ok: false, suite, ende: r.ende };
+      const r = npm(dir, ['run', '-s', suite], { env: { ...process.env, TP_PRIVAT_DIR: privat }, timeoutMs: zeitlimitMs });
+      if (!r.ok) return { ok: false, suite, ende: r.ende, zeitlimit: r.zeitlimit };
     }
     // Die eben getesteten Bibliotheken fuer den Tausch im Dienst-Checkout aufheben.
     if (aufheben) {
@@ -197,6 +202,7 @@ export async function nachziehen({
   ruhe,
   warteMs = 10 * 60000,
   pollMs = 15000,
+  probeZeitlimitMs = 15 * 60000,
   log = () => {},
   jetzt = () => new Date(),
   buendeln = null,
@@ -287,7 +293,15 @@ export async function nachziehen({
       const suiten = probeTests(geaendert);
       log(`${rueckstand} neue Commit(s) auf main, teste ${suiten.join(', ')} in einer Probekopie`);
       aufgehoben = lockGeaendert && !probe;
-      const r = probeKopie(repo, commit, { lockGeaendert, aufheben: aufgehoben, suiten, log });
+      const r = probeKopie(repo, commit, { lockGeaendert, aufheben: aufgehoben, suiten, log, zeitlimitMs: probeZeitlimitMs });
+      // Zeitlimit (ausgelasteter Rechner) ist kein Befund am Stand: nichts uebernehmen, nicht sperren,
+      // der naechste Lauf prueft denselben Stand noch einmal ganz. Dauert es ueber eine Stunde,
+      // meldet der Systemzustand das Warten (nachziehStand).
+      if (!r.ok && r.zeitlimit) {
+        const minuten = Math.round(probeZeitlimitMs / 60000);
+        log(`Probe nicht fertig (${r.suite}, Zeitlimit ${minuten} min) – letzte Ausgabe:\n${r.ende}`);
+        return ende({ stand: 'wartet', grund: `Prüfung der neuen Version nicht fertig geworden (${r.suite}, Zeitlimit ${minuten} min, Rechner ausgelastet) – nächster Lauf prüft erneut`, ...basis, getestet: null });
+      }
       if (!r.ok) {
         log(`Probe rot (${r.suite}):\n${r.ende}`);
         return ende({ stand: 'haengt', art: 'probe', grund: `Prüfung der neuen Version fehlgeschlagen (${r.suite})`, ...basis, getestet: null, sperren: true });

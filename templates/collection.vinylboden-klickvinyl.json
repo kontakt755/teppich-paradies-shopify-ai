@@ -451,7 +451,7 @@
                   "type": "text",
                   "name": "t:names.heading",
                   "settings": {
-                    "text": "<p>Vinyl von der Rolle</p>",
+                    "text": "<p>PVC-Boden Meterware</p>",
                     "width": "fit-content",
                     "max_width": "normal",
                     "alignment": "left",

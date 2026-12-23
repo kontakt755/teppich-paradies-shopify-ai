@@ -18,6 +18,10 @@ test('Startbild, Material, Rest, Kantenbilder zuletzt', async () => {
   assert.deepEqual(await folge(medien, 5, 3), [5, 3, 2, 1, 4]);
 });
 
+test('Fertigung nach Wunschmass: Einfassung, Draufsicht, Rest', async () => {
+  assert.deepEqual(await folge([m(4, 'Einfassung'), m(1, 'Perspektive'), m(3, 'Draufsicht')], 4, 3, { template_suffix: 'wunschmass-fertig' }), [4, 3, 1]);
+});
+
 test('Materialfoto kommt auch, wenn es als Variantenbild vorher ausgeblendet war', async () => {
   assert.deepEqual(await folge([m(5), m(2)], 5, 9), [5, 9, 2]);
 });

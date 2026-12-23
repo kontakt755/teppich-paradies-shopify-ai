@@ -1,0 +1,25 @@
+/* Blaetterleiste unter jedem Ratgeber-Artikel (sections/tp-ratgeber-blaettern.liquid).
+   Eigene Datei statt stylesheet-Block der Section: nur auf Ratgeber-Artikeln geladen,
+   nicht im Section-Bundle aller Seiten (Gegenpruefung 22.12.2026). */
+.tp-mgb { max-width: 808px; margin: 0 auto; padding: 32px var(--tp-pad, 24px) 40px; color: var(--tp-ink, #1d1a17); }
+.tp-mgb__stand { margin: 0 0 16px; padding-top: 14px; border-top: 2px solid var(--tp-ink, #1d1a17); font-size: var(--tp-fs-sm); color: var(--tp-muted, #595959); }
+.tp-mgb__stand a { color: var(--tp-ink, #1d1a17); font-weight: 700; text-decoration: none; }
+.tp-mgb__stand a:hover { text-decoration: underline; }
+.tp-mgb__karten { display: grid; gap: 12px; margin-bottom: 16px; }
+.tp-mgb__karte { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; min-height: 88px; padding: 12px 14px; background: var(--tp-flaeche-2, #f6f2ec); border-radius: var(--tp-r-karte, 12px); color: inherit; text-decoration: none; transition: background var(--tp-dauer-2, 200ms); }
+.tp-mgb__karte:hover { background: var(--tp-flaeche-3, #ede7de); }
+.tp-mgb__bild { display: block; width: 84px; height: 63px; object-fit: cover; border-radius: var(--tp-r-knopf, 8px); background: var(--tp-flaeche-3, #ede7de); }
+.tp-mgb__text { display: grid; gap: 2px; }
+.tp-mgb__karte:not(:has(img)) { grid-template-columns: minmax(0, 1fr); }
+.tp-mgb__dach { font-size: var(--tp-fs-sm); color: var(--tp-muted, #595959); }
+.tp-mgb__titel { font-size: var(--tp-fs-md); font-weight: 700; line-height: 1.3; }
+.tp-mgb__inhalt { display: inline-flex; align-items: center; min-height: var(--tp-knopf-h-klein, 44px); padding: 0 18px; border: 1px solid var(--tp-ink, #1d1a17); border-radius: var(--tp-r-knopf, 8px); color: var(--tp-ink, #1d1a17); font-size: var(--tp-fs-sm); font-weight: 600; text-decoration: none; }
+.tp-mgb__inhalt:hover { background: var(--tp-flaeche-2, #f6f2ec); }
+.tp-mgb a:focus-visible { outline: 2px solid var(--tp-ink, #1d1a17); outline-offset: 2px; }
+/* Handy: der naechste Beitrag steht zuerst (DOM-Reihenfolge bleibt zurueck, weiter) */
+@media (max-width: 699px) { .tp-mgb__karte--weiter { order: -1; } }
+@media (min-width: 700px) {
+  .tp-mgb__karten { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tp-mgb__karte--weiter { grid-column: 2; }
+}
+@media (prefers-reduced-motion: reduce) { .tp-mgb__karte { transition: none; } }

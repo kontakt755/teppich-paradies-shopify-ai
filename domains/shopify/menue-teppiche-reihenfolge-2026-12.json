@@ -1,0 +1,128 @@
+{
+  "_zweck": "Menue Teppiche (Benutzer-Freigabe 2026-12-23): zuerst die Arten, dann Farbe, Raum, Marken & Angebote; Premium-Teppiche nach unten. Nur umsortiert, kein neues Ziel. \"Hochflor\" stand doppelt (Unterpunkt und Filterspalte), der zweite Eintrag mit demselben Ziel entfaellt.",
+  "_hinweis": "Die Unterpunkte von \"Teppich nach Mass\" sind die Arten (Ueberschrift \"Art\" im Handy-Menue, snippets/tp-drawer-liste). Marken gehoeren in die Gruppe \"Marken & Angebote\".",
+  "menu": "gid://shopify/Menu/268032508238",
+  "entfernen": [
+    {
+      "id": "gid://shopify/MenuItem/936961507662",
+      "_titel": "Hochflor (doppelt, gleiches Ziel wie 936826143054)"
+    }
+  ],
+  "oben": [
+    {
+      "id": "gid://shopify/MenuItem/730052297038",
+      "_titel": "Teppichboden"
+    },
+    {
+      "id": "gid://shopify/MenuItem/871684145486",
+      "_titel": "Teppiche",
+      "kinder": [
+        {
+          "id": "gid://shopify/MenuItem/871684211022",
+          "_titel": "Teppich nach Maß",
+          "kinder": [
+            {
+              "id": "gid://shopify/MenuItem/936826143054",
+              "_titel": "Hochflor"
+            },
+            {
+              "id": "gid://shopify/MenuItem/936961573198",
+              "_titel": "Velours"
+            },
+            {
+              "id": "gid://shopify/MenuItem/936961605966",
+              "_titel": "Schlinge"
+            },
+            {
+              "id": "gid://shopify/MenuItem/936961540430",
+              "_titel": "Kurzflor"
+            },
+            {
+              "id": "gid://shopify/MenuItem/936961638734",
+              "_titel": "Wolle"
+            },
+            {
+              "id": "gid://shopify/MenuItem/893084860750",
+              "_titel": "Sisal & Kokos"
+            }
+          ]
+        },
+        {
+          "id": "gid://shopify/MenuItem/936960950606",
+          "_titel": "Farbe"
+        },
+        {
+          "id": "gid://shopify/MenuItem/936961311054",
+          "_titel": "Raum"
+        },
+        {
+          "id": "gid://shopify/MenuItem/936961474894",
+          "_titel": "Flor & Material",
+          "title": "Marken & Angebote",
+          "kinder": [
+            {
+              "id": "gid://shopify/MenuItem/887163814222",
+              "_titel": "Vorwerk"
+            },
+            {
+              "id": "gid://shopify/MenuItem/892446179662",
+              "_titel": "JAB Anstoetz"
+            },
+            {
+              "id": "gid://shopify/MenuItem/887143301454",
+              "_titel": "Designteppiche"
+            },
+            {
+              "id": "gid://shopify/MenuItem/936960917838",
+              "_titel": "Sonderposten"
+            }
+          ]
+        },
+        {
+          "id": "gid://shopify/MenuItem/880157360462",
+          "_titel": "Teppiche in Standardgrößen"
+        },
+        {
+          "id": "gid://shopify/MenuItem/892536947022",
+          "_titel": "Läufer nach Maß"
+        },
+        {
+          "id": "gid://shopify/MenuItem/926743200078",
+          "_titel": "Premium-Teppiche"
+        },
+        {
+          "id": "gid://shopify/MenuItem/871684178254",
+          "_titel": "Alle Teppiche"
+        }
+      ]
+    },
+    {
+      "id": "gid://shopify/MenuItem/734281072974",
+      "_titel": "Verlegung & Service"
+    },
+    {
+      "id": "gid://shopify/MenuItem/871137182030",
+      "_titel": "Teppichfliesen"
+    },
+    {
+      "id": "gid://shopify/MenuItem/859123319118",
+      "_titel": "Vinylboden"
+    },
+    {
+      "id": "gid://shopify/MenuItem/890032816462",
+      "_titel": "Laminat & Parkett"
+    },
+    {
+      "id": "gid://shopify/MenuItem/890032849230",
+      "_titel": "Linoleum & Kautschuk"
+    },
+    {
+      "id": "gid://shopify/MenuItem/868583539022",
+      "_titel": "Zubehör & Leisten"
+    },
+    {
+      "id": "gid://shopify/MenuItem/887189668174",
+      "_titel": "Angebote & Reste"
+    }
+  ]
+}

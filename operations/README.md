@@ -822,6 +822,8 @@ meldet sich nirgends neu an.
 `scripts/postfach-zustellung.mjs` vergleicht per Message-ID, was Gmail (kontakt@) laut Label der
 Weiterleitungsfilter („Laden-Test“) an verkauf@ geschickt hat, mit allen IONOS-Ordnern von verkauf@
 (letzte 3 Tage, nur lesend). Exit 0 = alles da, 1 = es fehlt etwas, 2 = Abruf nicht möglich.
+Bei Zeitlimit oder Verbindungsabbruch versucht er den Abruf einmal neu (nie bei abgelehnter Anmeldung); Exit 1 ist kein
+Defekt des Dienstes, sondern die Meldung selbst und bleibt, bis die Mail (oder ihre „Fwd:“-Kopie) in verkauf@ liegt.
 
 - Dienst: Vorlage `launchagents/net.teppich-paradies.postfach-zustellung.plist.vorlage` (8:10 und 17:10),
   Einrichten mit `bash operations/scripts/dienste-einrichten.sh --postfach-zustellung`, läuft aus
@@ -871,7 +873,7 @@ keine Antwort); dort antwortet weiter ein Mensch in der WhatsApp-Business-App (C
   kein offener Port am Mac). Er prüft die Meta-Signatur (`X-Hub-Signature-256`, App-Secret) und legt nur Nachrichten
   von Nummern aus `ERLAUBT` (Verkäufer, Abholer) in eine D1-Tabelle. Der Mac holt sie alle 5 s ab, prüft die Signatur
   selbst noch einmal und quittiert. Keine Protokolle im Worker.
-- Übersetzung: `claude -p` über das Abo (Sonnet, ohne Werkzeuge, 90 s), bei Fehler oder ungültigem Ergebnis Gemini
+- Übersetzung: `claude -p` über das Abo (Opus, ohne Werkzeuge, 90 s), bei Fehler oder ungültigem Ergebnis Gemini
   per `agy`. Geprüft wird, dass alle Zahlen und Auftragsnummern erhalten bleiben. Scheitern beide, geht nichts an den
   Abholer und der Verkäufer bekommt einen Hinweis.
 - 24-Stunden-Fenster: Hat der Empfänger in den letzten 23,5 h geschrieben, geht freier Text; sonst (oder bei
@@ -1381,7 +1383,7 @@ und Prüfungen in `lib/google-antworten.mjs`, Tests `tests/google-antworten.test
 
 Ablauf je Lauf: Bewertungen über die Google Business Profile API lesen → ohne KI die neuen
 unbeantworteten herausfiltern (nichts Neues = Ende, kein Claude) → je Bewertung `claude -p`
-(Sonnet, ohne Werkzeuge, nur Formulieren) → Text gegen die Regeln prüfen, bei Verstoß ein
+(Opus, ohne Werkzeuge, nur Formulieren) → Text gegen die Regeln prüfen, bei Verstoß ein
 zweiter Versuch → posten und gegenlesen oder als Entwurf ablegen → Protokoll und Status.
 
 Regeln für den Text (in `pruefeAntwort` hart geprüft, nicht nur im Prompt):
@@ -1645,7 +1647,7 @@ Schritt 9. Ablauf: `git fetch`, Zusammenfuehren nur im Kopf (`merge-tree`), den 
 in einer losgeloesten Probekopie testen (`dashboard:test`, bei `operations/` bzw. `social/` auch
 deren Suiten, nie mit echten Betriebsdaten), auf Ruhe warten (keine Codex-Automation laeuft in
 diesem Checkout, zwei Minuten keine Eingabe im Dashboard), genau den getesteten Commit vorspulen,
-betroffene Dienste neu starten (Dashboard, Sync bei `operations/`, Social bei `social/`; reine
+betroffene Dienste neu starten (Dashboard; Sync, Telegram-Abholer und WhatsApp-Dolmetscher bei `operations/`; Social bei `social/`; reine
 Theme-, Regel- und Lehren-Aenderungen starten nichts) und pruefen, dass sie wieder antworten.
 Antwortet ein Dienst nicht, geht der Lauf auf den Commit von vorher zurueck (`reset --keep`) und
 startet erneut. Aendert sich `package-lock.json`, installiert die Probe die Bibliotheken frisch
@@ -1675,7 +1677,7 @@ Protokoll: `~/Library/Logs/teppich-paradies-nachziehen.log` (Leerlaeufe bleiben 
 Inhaber 2026-10-26: Die teuren Routineläufe der Claude-App (je Start rund 105k Tokens Kontext,
 `fehlermeldungen-werkbank` lief seit 15.10. zu 100 % leer) laufen als launchd-Dienste. Ein Skript
 prüft zuerst ohne KI; Claude startet nur bei echter Arbeit per `claude -p` (Abo-Anmeldung, kein
-API-Key), mit Sonnet, `--permission-mode dontAsk`, einer festen Werkzeugliste und einer Wache je
+API-Key), mit Opus, `--permission-mode dontAsk`, einer festen Werkzeugliste und einer Wache je
 Lauf. Gemessen: ein Fehlermeldungs-Lauf ohne Arbeit braucht 3 Runden, 8 s, rund 53k Tokens.
 
 | Dienst (Vorlage in `launchagents/`) | Wann | Was |
@@ -1683,7 +1685,7 @@ Lauf. Gemessen: ein Fehlermeldungs-Lauf ohne Arbeit braucht 3 Runden, 8 s, rund 
 | `net.teppich-paradies.fehler-vorpruefung` | alle 15 Min., Mo–Sa 7–19 Uhr (und beim Laden) | `claude-lauf.mjs fehlermeldungen`: `npm run -s fehler -- abgleich` ohne KI; neue Meldungen legt der Lauf ohne KI in die Warteschlange `fehlermeldungen-warteschlange.json` (kein Claude-Lauf, Schreiben in die Werkbank darf der Dienst nicht, Issue 2950; `npm run -s fehler -- offen` gibt sie fertig aus, `-- uebernommen F-005` hakt ab); Claude nur für `laufend`/`kuerzlichErledigt` (nur Lesen), höchstens alle 8 Std. (ein Lauf kostet 180–270k Tokens; vorher 2 Std.) Nach einem Fehlschlag 1 Std. Pause. |
 | `net.teppich-paradies.postfach` | 7:35, 9:35 … 19:35, Mo–Sa | `claude-lauf.mjs postfach`: erst eine IMAP-Vorprüfung ohne KI (unten), dann je Teil höchstens ein `claude -p`-Aufruf, erst Lieferbelege, dann Service-Anfragen. Ein Fehler im ersten verhindert den zweiten nicht. |
 | `net.teppich-paradies.datenstand` | stündlich :20 | `datenstand-pruefen.mjs`: `aktualisierung.json` höchstens 60 Min. alt, jeder Teil erfolgreich, Lexikon/Bestand ≤ 3 Std. Ohne KI. Ersetzt `shop-zahlen-export` ganz (die Daten holt der Sync-Dienst): meldet neue, entfernte und im Status gewechselte Produkte (`routinen/datenstand/produkte-aenderungen.json`, Mitteilung bei entfernten), baut `bestelluebersicht.html` neu und startet montags ab 8 Uhr die Musterkunden-Liste (`musterkunden-liste.mjs`, nur lesend, Ausgabe nur unter `musterkunden/`; ersetzt `musterkunden-liste-montag`). Prüft außerdem die Produktdaten des Lexikons (`lib/produktdaten-pruefung.mjs`, Stand `produktpruefung/status.json`, To-do bei neuen Befunden; ein Fehler dieser Prüfung macht den Dienst nicht rot). |
-| `net.teppich-paradies.ki-stand` | stündlich :50 | `ki-stand.mjs`: ohne KI Codex-Kontingent (ab 80 % Woche oder nicht lesbar ein To-do) und native Musterautomatik; montags Claude-Version und Werkzeugprobe (neue Version: gelbes To-do, Update nie selbst); monatlich höchstens ein Sonnet-Lauf ohne Werkzeuge, der bis zu 3 Vorschläge nach `routinen/ki-stand/` schreibt |
+| `net.teppich-paradies.ki-stand` | stündlich :50 | `ki-stand.mjs`: ohne KI Codex-Kontingent (ab 80 % Woche oder nicht lesbar ein To-do) und native Musterautomatik; montags Claude-Version und Werkzeugprobe (neue Version: gelbes To-do, Update nie selbst); monatlich höchstens ein Opus-Lauf ohne Werkzeuge, der bis zu 3 Vorschläge nach `routinen/ki-stand/` schreibt |
 
 Das Nachziehen von `~/tp-dashboard` auf main macht nicht dieser Dienst, sondern
 `net.teppich-paradies.nachziehen` (#1715, Abschnitt oben). Zusammenspiel: Das Nachziehen
@@ -1824,7 +1826,7 @@ Durchgang mit (höchstens 3). Zeitfenster: keines. Ersatz: `net.teppich-paradies
 Claude nicht. **Feste Befehle haben Vorrang** (Notiz, Aufgabe, Erinnerung, Laden, V3 …, B3 ja/mail/selbst/später,
 Posteingang-Diktat); Texte, die mit `B<n>`/`V<n>` beginnen, gehen nie in die Warteschlange, auch ohne Bestell-Assistent.
 
-- *Werkzeuge (Sonnet, `--permission-mode dontAsk`, Wache `sekretaer-frage`):* `Bash` nur `sekretaer-antwort.mjs offen`,
+- *Werkzeuge (Opus, `--permission-mode dontAsk`, Wache `sekretaer-frage`):* `Bash` nur `sekretaer-antwort.mjs offen`,
   `… antworten --id <f-…> --datei <Arbeitsordner>`, `… aufgabe --datei <Arbeitsordner>`, dazu `date -u` und `jq`;
   `Read` und `jq` nur in einer festen Liste unter `$TP_PRIVAT_DIR` (Lexikon, Lieferanten-Stammdaten, `orders.json`,
   Auftragsstand und -verlauf, `sekretaer/*.json`, Notizbuch; nie `telegram.json`, Zugangs- oder Passwortdateien);
@@ -2328,7 +2330,7 @@ naechste Takt startet wieder.
 |---|---|---|---|
 | `ki-lernen-youtube` (taeglich 21:00) | `ki-lernen:vorpruefung` | `abruf.sh liste` (yt-dlp, oeffentlich, merkt nichts) | die Liste Videos enthaelt oder der Abruf nicht sauber lief |
 | `auslauf-sammlungen-abgleichen` (montags) | `auslauf-sammlungen:vorpruefung` | Admin API lesend: aktive Produkte mit Tag `auslauf` (Zugang des Sync-Dienstes) | eine der vier Kategorien zwischen leer und gefuellt wechselt, Auslaufware ohne Kategorie neu ist, kein Lauf vermerkt oder 28 Tage Pflichtlauf (das Menue liest die Vorpruefung nicht) |
-| `gmail-aufraeumen` (taeglich 7:00, 13:00) | `gmail-aufraeumen:vorpruefung` | IMAP nur lesend (`imap-lesen.mjs`, nur Kennungen), Zugang `nachfassen/postfach.json` | eine Mail im Posteingang der letzten 2 Tage (ohne Shopify-Bestellmails und eigene Domain) beim letzten abgeschlossenen Lauf noch nicht dabei war oder 48 Std. Pflichtlauf |
+| `gmail-aufraeumen` (stuendlich 7-19 Uhr) | `gmail-aufraeumen:vorpruefung` | IMAP nur lesend (`imap-lesen.mjs`, nur Kennungen), Zugang `nachfassen/postfach.json` | eine Mail im Posteingang der letzten 2 Tage (ohne Shopify-Bestellmails und eigene Domain) beim letzten abgeschlossenen Lauf noch nicht dabei war (hoechstens jede zweite Stunde, `SORTIER_STUNDEN`), Telegram-Antworten offen sind oder 48 Std. Pflichtlauf |
 
 Die Skripte aendern nichts im Shop und im Postfach; Labeln, Archivieren und Menue bleiben bei der KI. Einzurichten ist nichts
 (kein Dienst, keine Plist): die Zeile in der `SKILL.md` der Aufgabe als ersten und letzten Schritt reicht.

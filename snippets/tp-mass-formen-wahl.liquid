@@ -6,15 +6,12 @@
   @param {string[]} formen - freigegebene Formen des Produkts
   @param {string} id - Kennung des Konfigurators (Name der Radio-Gruppe)
   @param {boolean} viele - Raster fuer viele Formen
-  @param {boolean} neu - Vorlage einfassung: vier Hauptformen in einer Zeile
+  @param {boolean} neu - Vorlage einfassung: die Auswahl liegt in einer Aufklappzeile,
+    darin stehen alle Formen ohne zweite Huerde
+  @param {number} nummer - Schrittnummer der Ueberschrift
 {%- enddoc -%}
 {%- liquid
   assign tfw_haupt = 'rechteck,rund,oval,halbrund,abgerundete-ecken'
-  # Vorlage einfassung: die Organische gehoert dazu (eigenes Raumbild), Halbrund und
-  # Ecken stehen hinter "Weitere Formen".
-  if neu and formen contains 'organisch'
-    assign tfw_haupt = 'rechteck,rund,oval,organisch'
-  endif
   assign tfw_haupt = tfw_haupt | split: ','
   assign tfw_weitere = 0
   for tfw_f in formen
@@ -22,7 +19,19 @@
       assign tfw_weitere = tfw_weitere | plus: 1
     endunless
   endfor
+  if neu
+    assign tfw_weitere = 0
+  endif
 -%}
+{%- if neu -%}
+  {% render 'tp-step-heading', number: nummer, label: 'Wählen Sie Ihre Form' %}
+  {%- capture tfw_zahl -%}{{ formen.size }} Formen zur Auswahl{%- endcapture -%}
+  <details class="tp-klappzeile" data-tp-klappzeile data-form-zeile>
+  {% render 'tp-klappzeile-kopf', name: 'Rechteck', zusatz: tfw_zahl %}
+  <div class="tp-klappzeile__inhalt">
+{%- else -%}
+  {% render 'tp-step-heading', number: nummer, label: 'Form' %}
+{%- endif -%}
 <div class="tp-ek__formen{% if viele %} tp-ek__formen--viele{% endif %}{% if tfw_weitere > 2 %} tp-ek__formen--kurz{% endif %}" role="radiogroup" aria-label="Form" data-formen>
   {%- for tfw_f in formen -%}
     <label class="tp-ek__form{% if tfw_weitere > 2 %}{% unless tfw_haupt contains tfw_f %} tp-ek__form--weitere{% endunless %}{% endif %}">
@@ -39,3 +48,7 @@
     </button>
   {%- endif -%}
 </div>
+{%- if neu -%}
+  </div>
+  </details>
+{%- endif -%}

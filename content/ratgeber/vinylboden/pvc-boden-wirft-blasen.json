@@ -1,0 +1,83 @@
+{
+  "id": "RAT-VI-022",
+  "handle": "pvc-boden-wirft-blasen",
+  "title": "PVC-Boden wirft Blasen oder Falten: Ursachen und was hilft",
+  "blog": "ratgeber-vinylboden",
+  "tags": [
+    "Fehler vermeiden"
+  ],
+  "cluster": "vinylboden/probleme",
+  "parent": "ratgeber-vinylboden",
+  "intent": "problem",
+  "frage": "Warum wirft mein PVC-Boden Blasen oder Falten?",
+  "begriff": "pvc boden blasen",
+  "nebenfragen": [
+    "Gehen Falten im PVC von selbst weg?",
+    "Darf ich eine Blase im PVC aufstechen?",
+    "Warum wellt sich PVC im Sommer?",
+    "Wann steckt Feuchtigkeit hinter Blasen?"
+  ],
+  "status": "freigegeben",
+  "verwandte": [
+    "pvc-lose-verlegen-oder-verkleben",
+    "untergrund-pruefen-und-vorbereiten",
+    "vinyl-oder-pvc-von-der-rolle"
+  ],
+  "naechster_schritt": "pvc-lose-verlegen-oder-verkleben",
+  "lexikon": [
+    "fixierung"
+  ],
+  "quellen": [
+    {
+      "art": "hausangabe",
+      "titel": "Problem-Finder-Eintrag „Blasen im PVC-Boden“ (Ursache nur vor Ort sicher zu bestimmen)",
+      "url": "/pages/kontakt"
+    },
+    {
+      "art": "hausangabe",
+      "titel": "Veröffentlichter Ratgeber Untergrund prüfen und vorbereiten",
+      "url": "/blogs/ratgeber-untergrund/untergrund-pruefen-und-vorbereiten"
+    }
+  ],
+  "bilder": [
+    {
+      "zweck": "Welle vor der Wand bei lose verlegtem PVC, Rand ohne Abstand",
+      "status": "offen"
+    },
+    {
+      "zweck": "Blase in verklebter Fläche",
+      "status": "offen"
+    }
+  ],
+  "pruefung": {
+    "zyklus_monate": 12,
+    "naechste": "2027-12-22",
+    "grund": "Erfahrungswerte des Verlegeteams nachtragen"
+  },
+  "expert_input": [
+    "Stimmt die Ursachentabelle mit Ihren Fällen überein, fehlt eine häufige Ursache?",
+    "Wie beheben Sie Blasen in verklebtem PVC, und soll der Artikel das beschreiben oder beim Verweis auf den Fachbetrieb bleiben?",
+    "Wie lange und bei welcher Temperatur lassen Sie Rollenware vor dem Zuschnitt liegen?"
+  ],
+  "excerpt": "Blasen und Falten im PVC-Boden haben meist eine von vier Ursachen. Woran Sie sie erkennen, was Sie selbst tun können und wann ein Fachbetrieb ran muss.",
+  "seo": {
+    "title": "PVC-Boden wirft Blasen oder Falten: Was tun?",
+    "description": "Blasen, Beulen oder Falten im PVC-Boden: die häufigsten Ursachen, was bei lose verlegtem und verklebtem Belag hilft und wann Feuchtigkeit dahintersteckt."
+  },
+  "metafields": {
+    "kurzantwort": "Blasen und Falten im PVC entstehen meist, weil der Belag vor dem Verlegen nicht entspannt war, sich am Rand nicht ausdehnen kann, die Verklebung Fehler hat oder Feuchtigkeit im Untergrund steckt. Wellen in lose verlegtem PVC lassen sich oft durch Nachschneiden am Rand beheben. Blasen in verklebtem Belag und alles, was nach Feuchtigkeit aussieht, gehören in die Hand eines Fachbetriebs.",
+    "art": "Problem",
+    "dauer": "",
+    "schwierigkeit": "",
+    "personen": "",
+    "material": [],
+    "cta": [
+      "verlegeservice",
+      "zubehoer"
+    ],
+    "kollektion": "vinylboden-vinyl-von-der-rolle",
+    "zubehoer_kollektion": "zubehoer-kleber-fixierung",
+    "geprueft_von": "",
+    "stand": ""
+  }
+}

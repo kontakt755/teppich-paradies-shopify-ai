@@ -116,19 +116,33 @@
   endif
   # Gruppen im Menue (Unterpunkt mit Link "#" und eigenen Unterpunkten, z. B.
   # Teppichboden > Farbe): Bildkarten plus Spalten, siehe snippets/tp-menu-spalten.liquid
-  assign tp_spalten_nav = false
+  # Haben die uebrigen Unterpunkte selbst Unterpunkte (Teppiche), stehen sie als
+  # Listen neben den Spalten: snippets/tp-menu-listen.liquid
+  assign tp_spalten_nav = ''
+  assign tp_sp_unter = false
   for tp_sp in parent_link.links
-    if tp_sp.links != blank and tp_sp.url == '#'
-      assign tp_spalten_nav = true
-      break
+    if tp_sp.links == blank
+      continue
+    endif
+    if tp_sp.url == '#'
+      assign tp_spalten_nav = 'tp-menu-spalten'
+    else
+      assign tp_sp_unter = true
     endif
   endfor
+  if tp_spalten_nav != blank and tp_sp_unter
+    assign tp_spalten_nav = 'tp-menu-listen'
+  endif
 -%}
-{%- if tp_spalten_nav -%}
+{%- if tp_spalten_nav != blank -%}
   <div class="mega-menu__intro">
     <p class="mega-menu__intro-title">{{ parent_link.title | escape }}</p>
   </div>
-  {% render 'tp-menu-spalten', parent_link: parent_link, kacheln: kacheln %}
+  {%- if tp_spalten_nav == 'tp-menu-listen' -%}
+    {% render 'tp-menu-listen', parent_link: parent_link %}
+  {%- else -%}
+    {% render 'tp-menu-spalten', parent_link: parent_link, kacheln: kacheln %}
+  {%- endif -%}
 {%- elsif tp_leisten_nav -%}
   <div class="mega-menu__intro">
     <p class="mega-menu__intro-title">{{ parent_link.title | escape }}</p>
@@ -211,7 +225,7 @@
         endif
         if tp_card_sub == blank and link.type == 'collection_link'
           capture tp_card_sub
-            render 'tp-produktzahl', anzahl: link.object.all_products_count
+            render 'tp-produktzahl', anzahl: link.object.all_products_count, handle: link.object.handle
           endcapture
         endif
         if tp_card_sub == blank and link.title == 'Kontakt'

@@ -7,7 +7,7 @@
  *
  *   $TP_PRIVAT_DIR/sekretaer/fragen/<id>.json     (Ordner 700, Datei 600, atomar geschrieben)
  *
- * Danach startet der Abholer den Lauf `sekretaer-frage` (claude-lauf.mjs, Sonnet, enge Werkzeuge, Wache); der Lauf
+ * Danach startet der Abholer den Lauf `sekretaer-frage` (claude-lauf.mjs, Opus, enge Werkzeuge, Wache); der Lauf
  * liest die offenen Fragen, sucht selbst nach und antwortet ueber operations/scripts/sekretaer-antwort.mjs.
  *
  * Eindeutige Befehle („B2 ja“, „V3 GLS …“, Notiz, Aufgabe, Erinnerung, Laden) laufen NIE hierueber - der Abholer prueft

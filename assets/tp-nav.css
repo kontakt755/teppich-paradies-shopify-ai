@@ -89,6 +89,7 @@
 .tp-nav-link:focus-visible,
 .tp-nav-chip:focus-visible,
 .tp-dn-row:focus-visible,
+.tp-dn-wahl__link:focus-visible,
 .tp-dn-cta:focus-visible,
 .tp-dn-quick__btn:focus-visible {
   outline: 2px solid currentColor;
@@ -180,6 +181,13 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* Klebereimer: breites Produktbild auf weissem Grund, im Quadrat ganz zeigen
+   statt links und rechts abschneiden (am Desktop: tp-mega-menu.css). */
+.menu-drawer .tp-dn-row[href$="/collections/zubehoer-kleber-fixierung"] .tp-dn-row__media img {
+  background: #fff;
+  object-fit: contain;
 }
 
 .menu-drawer .tp-dn-row__media svg {
@@ -396,8 +404,103 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
   list-style: none;
 }
 
+/* Bereich mit Auswahl: Kopfzeile, "Alle ..." ueber die ganze Breite, darunter
+   gleich breite Felder. Anzahl und Pfeil stehen im "Alle"-Feld, nicht doppelt. */
 .menu-drawer .tp-dn-list__sub {
-  padding: 0 8px 6px 74px;
+  margin-bottom: 10px;
+  padding: 2px 8px 16px;
+  border-bottom: 1px solid var(--tp-linie, #e6e0d8);
+}
+
+.menu-drawer .tp-dn-list__sub:last-child {
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+
+.menu-drawer .tp-dn-list__item:has(+ .tp-dn-list__sub) :is(.tp-dn-row__count, .tp-dn-row__chev) {
+  display: none;
+}
+
+.menu-drawer .tp-dn-wahl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.menu-drawer .tp-dn-wahl + .tp-dn-wahl--teil {
+  margin-top: 8px;
+}
+
+/* "Alle" und ein einzelnes letztes Feld fuellen die Zeile. --teil: ohne "Alle" davor */
+.menu-drawer .tp-dn-wahl:not(.tp-dn-wahl--teil) > li:is(:first-child, :last-child:nth-child(even)),
+.menu-drawer .tp-dn-wahl--teil > li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.menu-drawer .tp-dn-wahl__link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 46px;
+  padding: 6px 12px;
+  border: 1px solid var(--tp-linie, #e6e0d8);
+  border-radius: var(--tp-r-karte, 10px);
+  color: var(--color-foreground);
+  font-size: var(--tp-fs-sm);
+  font-weight: 500;
+  line-height: 1.25;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.menu-drawer .tp-dn-wahl__link > span:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.menu-drawer .tp-dn-wahl__link::after {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: 2px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  opacity: 0.4;
+}
+
+.menu-drawer .tp-dn-wahl__link--alle {
+  border-color: transparent;
+  background: var(--tp-flaeche-2, #f6f2ec);
+  font-size: var(--tp-fs-md);
+  font-weight: 600;
+}
+
+/* Sehr schmal: Platz fuer das Wort statt fuer den kleinen Pfeil */
+@media screen and (max-width: 359px) {
+  .menu-drawer .tp-dn-wahl__link:not(.tp-dn-wahl__link--alle) {
+    padding-inline: 10px;
+    hyphens: auto;
+  }
+
+  .menu-drawer .tp-dn-wahl__link:not(.tp-dn-wahl__link--alle)::after {
+    content: none;
+  }
+}
+
+.menu-drawer .tp-dn-wahl__link--alle::after {
+  opacity: 0.8;
+}
+
+.menu-drawer .tp-dn-wahl__link:is(:active, [aria-current='page']) {
+  border-color: var(--color-foreground);
 }
 
 .menu-drawer .tp-nav-group {
@@ -630,6 +733,66 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
   }
 }
 
+/* ------------------------------------------------------------------
+   Listen plus Filterspalten (snippets/tp-menu-listen.liquid, Teppiche,
+   Benutzer 2026-12-22): oben Teppich nach Mass mit Farbe, Raum, Flor;
+   unten alle weiteren Teppiche in je einer Zeile.
+   ------------------------------------------------------------------ */
+.tp-ml {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 1.5rem;
+  white-space: normal;
+}
+
+.tp-ml__oben {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.5fr) repeat(calc(var(--tp-ml-gruppen, 3) - 1), minmax(0, 1fr));
+  gap: 1.5rem 2rem;
+  align-items: start;
+}
+
+/* Farben in zwei Spalten, damit die Spalte nicht doppelt so hoch ist wie die anderen */
+.tp-ml .tp-ms-gruppe--farbe .tp-nav-links {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 1.25rem;
+}
+
+.header-menu .tp-ml .tp-nav-link.tp-ml__alle {
+  font-weight: 600;
+}
+
+.tp-ml__weitere {
+  display: grid;
+  gap: 0.5rem;
+  padding-block-start: 1.25rem;
+  border-block-start: 1px solid rgb(var(--color-foreground-rgb) / 0.12);
+}
+
+.tp-ml__zeilen,
+.tp-ml__unter {
+  margin: 0;
+  padding: 0;
+}
+
+.tp-ml__zeile {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  gap: 0 1rem;
+  align-items: start;
+}
+
+.tp-ml__unter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+
+.header-menu .tp-ml__weitere .tp-nav-link {
+  padding-block: 0.28rem;
+  font-size: 0.9375rem;
+}
+
 .tp-farbpunkt {
   flex: none;
   width: 0.9em;
@@ -740,6 +903,19 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
+}
+
+.menu-drawer .tp-dn-list__sub .tp-ms-gruppen--drawer {
+  margin: 0.5rem -8px 0;
+}
+
+/* Ueberschrift "Art" und Marken-Felder buendig mit den Feldern darueber */
+.menu-drawer .tp-dn-list__sub > .tp-nav-group {
+  margin-inline: 0;
+}
+
+.menu-drawer .tp-dn-list__sub .tp-ms-gruppen--drawer .tp-dn-wahl {
+  margin-inline: 8px;
 }
 
 .menu-drawer .tp-ms-gruppe--farbe .tp-nav-chip {

@@ -29,6 +29,13 @@
         if tp_cart_roll_width > 0 or tp_cart_package_area > 0
           assign tp_cart_has_spedition_item = true
         endif
+        # Raummass traegt keine Rollenbreite an der Variante, geht aber wie die Rolle per
+        # Spedition (Rollware-Rechner). Restposten je nach Mass auch per Paketdienst.
+        if item.product.template_suffix == 'rolle' and item.variant.title contains 'Wunschmaß'
+          unless item.product.tags contains 'sonderposten'
+            assign tp_cart_has_spedition_item = true
+          endunless
+        endif
       -%}
     {%- endif -%}
   {%- endfor -%}

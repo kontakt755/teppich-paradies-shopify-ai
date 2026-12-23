@@ -470,7 +470,7 @@ async function main(args) {
   const e = await lauf({ monat, schreiben: args.includes('--schreiben'), privat, zugang: zugang.zugang });
   console.log(JSON.stringify(e, null, 1));
   if (e.fehler) process.exitCode = 1;
-  // Rechnungspruefer im Probebetrieb (w-414): neue Warenrechnungen gegen die AB. Laeuft so freitags im Dienst
+  // Rechnungspruefer (w-414): neue Warenrechnungen gegen die AB. Laeuft so freitags im Dienst
   // mit; ein Fehler dort haelt weder das Archiv noch die Sammeldatei auf.
   if (args.includes('--schreiben')) {
     try {

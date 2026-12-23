@@ -51,6 +51,44 @@ test('jedes Modul der Oberflaeche wird als JavaScript und ohne Zwischenspeichern
   assert.equal(html.headers.get('cache-control'), 'no-store');
 }));
 
+test('Stylesheets kommen in einem Abruf: index.html bleibt die Liste, der Server buendelt in derselben Reihenfolge', async () => withServer(async base => {
+  const wurzel = fileURLToPath(new URL('../', import.meta.url));
+  const quelle = fs.readFileSync(path.join(wurzel, 'index.html'), 'utf8');
+  const { stilPfade, mitStilBuendel, STIL_BUENDEL } = await import('../../../scripts/serve-dashboard.mjs');
+  const pfade = stilPfade(quelle);
+  // Die Liste in index.html ist vollstaendig: app.css zuerst, dann jede Datei unter stile/ genau einmal.
+  assert.equal(pfade[0], 'app.css');
+  assert.deepEqual([...pfade.slice(1)].sort(), fs.readdirSync(path.join(wurzel, 'stile')).filter(n => n.endsWith('.css')).map(n => `stile/${n}`).sort());
+  assert.equal(new Set(pfade).size, pfade.length);
+  // Jede Stylesheet-Zeile der Seite wird erkannt - eine anders geschriebene bliebe sonst als eigener Abruf stehen.
+  assert.equal(pfade.length, (quelle.match(/rel="stylesheet"/g) || []).length);
+
+  const html = await (await fetch(`${base}/`)).text();
+  assert.deepEqual(html.match(/<link rel="stylesheet"[^>]*>/g), [`<link rel="stylesheet" href=".${STIL_BUENDEL}">`]);
+  assert.equal(html, mitStilBuendel(html), 'zweimal buendeln aendert nichts');
+  // Das Farbschema wird weiter vor dem Stylesheet gesetzt (sonst blitzt die andere Ansicht auf).
+  assert.ok(html.indexOf('tp-theme') > -1 && html.indexOf('tp-theme') < html.indexOf(STIL_BUENDEL));
+
+  const r = await fetch(`${base}${STIL_BUENDEL}`);
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type'), /^text\/css/);
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  const css = await r.text();
+  let ab = 0;
+  for (const pfad of pfade) {
+    const inhalt = fs.readFileSync(path.join(wurzel, pfad), 'utf8');
+    const stelle = css.indexOf(`/* ${pfad} */\n${inhalt}`, ab);
+    assert.ok(stelle >= ab, `${pfad} fehlt im Buendel oder steht an falscher Stelle`);
+    ab = stelle + inhalt.length;
+    // Hintereinander gehaengt wuerde eine offene Klammer alle folgenden Dateien mitreissen.
+    const ohneKommentare = inhalt.replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.equal((ohneKommentare.match(/{/g) || []).length, (ohneKommentare.match(/}/g) || []).length, `${pfad}: Klammern nicht ausgeglichen`);
+    assert.doesNotMatch(ohneKommentare, /@import|@charset/, `${pfad}: @import/@charset gelten nur am Dateianfang`);
+  }
+  // Die einzelnen Dateien bleiben abrufbar: eine noch offene Seite von vor dem Update laedt sie weiter.
+  assert.equal((await fetch(`${base}/stile/heute.css`)).status, 200);
+}));
+
 test('schreibende API-Pfade verlangen POST, JSON und lokalen Origin', async () => withServer(async base => {
   assert.equal((await fetch(`${base}/api/tasks/1/transition`)).status, 405);
   const foreign = await fetch(`${base}/api/tasks/1/comment`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://evil.example' }, body: '{}' });

@@ -16,6 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fragenPfad, leseFragen, offeneFragen } from '../operations/lib/werkbank-fragen.mjs';
 import { normalizeTask, summarize, attentionList, freshness } from '../docs/ai-dashboard/lib/model.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -68,6 +69,14 @@ export function readBrief({ file = DATA_FILE, now = new Date() } = {}) {
   }
 }
 
+/** Hinweis auf die Entscheidungsliste aller Chats; nur die Zahl, keine Inhalte. Ohne private Ablage (Cloud) still. */
+export function entscheidungsZeile(datei = fragenPfad()) {
+  if (!fs.existsSync(datei)) return [];
+  try {
+    return [`  Entscheidungsliste: ${offeneFragen(leseFragen(datei)).length} offen. Vor jeder Frage an den Benutzer: npm run -s entscheidungen -- suchen "<Thema>"`];
+  } catch { return ['  Entscheidungsliste nicht lesbar: npm run -s entscheidungen -- offen']; }
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.stdout.write(`${readBrief().join('\n')}\n`);
+  process.stdout.write(`${[...readBrief(), ...entscheidungsZeile()].join('\n')}\n`);
 }

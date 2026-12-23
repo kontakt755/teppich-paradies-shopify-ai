@@ -1,6 +1,6 @@
 // Vom Shop unabhaengiger Bedienungstest fuer assets/tp-mass-auswahl.js (Kaufweg der
-// Vorlage einfassung): Preise auf den Groessenvorschlaegen, Farbstruktur in den
-// Formkacheln, Formbild in derselben Galerie, Kantenvergleich ueber den Sprunglink,
+// Vorlage einfassung) und assets/tp-klappzeile.js: Zeile "Form" klappt nach der Wahl zu
+// und nennt die Form, Farbstruktur in den Formkacheln, Formbild in derselben Galerie, Kantenvergleich ueber den Sprunglink,
 // Muster und Beratung bei Anfrageformen, eigene Masse ohne Vorschlagspreis.
 // Lokal mit node qa/run-mass-auswahl.mjs (npm run qa:mass-auswahl).
 import { chromium, firefox, webkit } from 'playwright-core';
@@ -16,14 +16,14 @@ const SEITE = `<!doctype html><meta charset="utf-8"><div class="shopify-section"
   <label data-farb-item><input type="radio" name="farbe" value="Sand" checked><img src="/sand.png"></label>
   <label data-farb-item><input type="radio" name="farbe" value="Grau"><img src="/grau.png"></label>
   <div class="tp-ek tp-kaufweg-neu" id="tp-ek-1">
+    <details data-tp-klappzeile data-form-zeile><summary><span data-klapp-bild></span><span data-klapp-name>Rechteck</span></summary>
     <div data-formen>
       <label><input name="form" type="radio" value="rechteck" checked><span class="tp-ek__form-karte"><svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg><span>Rechteck</span></span></label>
       <label><input name="form" type="radio" value="rund"><span class="tp-ek__form-karte"><svg viewBox="0 0 10 10"><circle r="5"/></svg><span>Rund</span></span></label>
       <label><input name="form" type="radio" value="oval"><span class="tp-ek__form-karte"><svg viewBox="0 0 10 10"><circle r="5"/></svg><span>Oval</span></span></label>
-    </div>
+    </div></details>
     <div data-konfig>
     <input data-breite><input data-laenge>
-    <div data-groessen><button type="button" data-w="160" data-l="230">160 × 230</button><button type="button" data-w="999" data-l="999">999 × 999</button></div>
     <details data-kante-klappe><summary>Kante</summary><div id="tp-ek-kanten">Vergleich</div></details>
     <div data-kaufweg-fuss>Muster bestellen</div>
     <p class="danach">Preishinweis</p>
@@ -31,7 +31,6 @@ const SEITE = `<!doctype html><meta charset="utf-8"><div class="shopify-section"
     <div data-anfrage hidden>Anfrage</div>
     <div data-formbeispiel data-titel="Muster nach Maß" data-rund="/form-rund.png" data-oval="/fehlt.png"></div>
   </div>
-  <div data-tp-mass-neu><table><tr><td><a href="?variant=1&amp;breite=160&amp;laenge=230">160 × 230 cm</a></td><td><strong>423,20 €</strong></td></tr></table></div>
 </div>
 <script>
   // Wie der Konfigurator: data-auswahl nennt die Form, zu der es ein freigegebenes Bild gibt.
@@ -55,18 +54,34 @@ for (const engine of engines) {
         await page.goto('https://beispiel.test/' + query);
         await page.addStyleTag({ path: 'assets/tp-mass-auswahl.css' });
         await page.addScriptTag({ path: 'assets/tp-mass-auswahl.js' });
+        await page.addScriptTag({ path: 'assets/tp-klappzeile.js' });
       };
       const erstes = () => page.locator('slideshow-slide img').first();
       const waehle = (form) => page.locator(`[name=form][value=${form}]`).dispatchEvent('click');
 
       await laden();
-      // Preis kommt woertlich aus der Servertabelle; ohne Serverpreis kein Vorschlag.
-      assert.equal(await page.textContent('[data-w="160"] .tp-ek__groesse-preis'), '423,20 €');
-      assert.equal(await page.locator('[data-w="999"]').getAttribute('hidden'), '');
+      // Zeile "Form": aufklappen, Form antippen, die Zeile klappt zu und nennt die Wahl.
+      const zeile = page.locator('[data-form-zeile]');
+      const zu = () => page.waitForFunction(() => !document.querySelector('[data-form-zeile]').open);
+      await zeile.locator('summary').click();
+      await page.locator('.tp-ek__form-karte', { hasText: 'Rund' }).click();
+      await zu();
+      assert.equal(await page.textContent('[data-klapp-name]'), 'Rund');
+      assert.equal(await page.locator('[data-klapp-bild] circle').count(), 1);
+      assert.equal(await page.evaluate(() => document.activeElement.tagName), 'SUMMARY');
+      // Tastatur: Pfeile waehlen und lassen offen, Enter schliesst.
+      await zeile.locator('summary').press('Enter');
+      await page.locator('[value=rund]').focus();
+      await page.keyboard.press('ArrowLeft');
+      await page.waitForTimeout(200);
+      assert.equal(await zeile.getAttribute('open'), '');
+      assert.equal(await page.textContent('[data-klapp-name]'), 'Rechteck');
+      await page.keyboard.press('Enter');
+      await zu();
       await page.waitForFunction(() => /sand\.png/.test(document.querySelector('.tp-ek__form-karte pattern image').getAttribute('href')));
       assert.equal(await page.locator('[data-kante-klappe]').getAttribute('open'), null);
 
-      // Rund: freigegebenes Formbild an erster Stelle derselben Galerie, Rechteckpreise weg.
+      // Rund: freigegebenes Formbild an erster Stelle derselben Galerie.
       await waehle('rund');
       await page.waitForSelector('img[data-tp-form=rund]');
       assert.match(await erstes().getAttribute('src'), /form-rund\.png/);
@@ -74,7 +89,6 @@ for (const engine of engines) {
       assert.equal(await page.locator('slideshow-slide').count(), 2);
       // Das Zoomfenster darf nicht die grosse Fassung des rechteckigen Originals nachladen.
       assert.equal(await erstes().getAttribute('data_max_resolution'), null);
-      assert.equal(await page.locator('.tp-ek__groesse-preis').count(), 0);
 
       // Oval: Bild laesst sich nicht laden - das Original steht wieder da, keine leere Flaeche.
       await waehle('oval');
@@ -84,27 +98,12 @@ for (const engine of engines) {
       assert.equal(await erstes().getAttribute('alt'), 'Sand im Raum');
       assert.equal(await erstes().getAttribute('data_max_resolution'), '/raum.png?width=3840');
       await waehle('rechteck');
-      await page.waitForSelector('[data-w="160"] .tp-ek__groesse-preis');
 
-      // Farbwechsel: die Formkacheln zeigen die neue Farbe. Bis die Serverausgabe der neuen
-      // Farbe da ist, steht kein Preis auf den Vorschlaegen - nie der Preis der alten Farbe.
+      // Farbwechsel: die Formkacheln und der Kopf der Zeile zeigen die neue Farbe.
       await page.locator('[value=Grau]').dispatchEvent('click');
       await page.evaluate(() => document.dispatchEvent(new CustomEvent('tp:farbe-wechsel', { detail: { variantId: '2' } })));
       await page.waitForFunction(() => /grau\.png/.test(document.querySelector('pattern image').getAttribute('href')));
-      assert.equal((await page.textContent('[data-w="160"] .tp-ek__groesse-preis')).trim(), '');
-      assert.equal(await page.locator('[data-w="999"]').getAttribute('hidden'), '');
-      await page.evaluate(() => {
-        const el = document.querySelector('[data-tp-mass-neu]');
-        el.innerHTML = el.innerHTML.replace('variant=1', 'variant=2').replace('423,20', '399,00');
-      });
-      await page.waitForFunction(() => document.querySelector('[data-w="160"] .tp-ek__groesse-preis').textContent === '399,00 €');
-
-      // Eigenes Mass des Kunden (mehrere Raeume): bleibt stehen, auch ohne Preis in der Tabelle.
-      await page.evaluate(() => {
-        document.querySelector('[data-groessen]').innerHTML = '<button type="button" data-w="187" data-l="243" data-eigen>187 × 243</button>';
-      });
-      await page.waitForTimeout(50);
-      assert.equal(await page.locator('[data-w="187"]').getAttribute('hidden'), null);
+      await page.waitForFunction(() => /grau\.png/.test(document.querySelector('[data-klapp-bild] image').getAttribute('href')));
 
       // Anfrageform: Konfigurator verborgen, Muster und Beratung stehen unter der Anfrage.
       const davor = () => page.evaluate(() => document.querySelector('[data-kaufweg-fuss]').previousElementSibling.getAttributeNames().join());

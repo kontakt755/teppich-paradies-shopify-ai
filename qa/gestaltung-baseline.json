@@ -651,10 +651,6 @@
   "hex": 3,
   "radius": 0
  },
- "snippets/tp-muster-lager.liquid": {
-  "hex": 0,
-  "radius": 1
- },
  "snippets/tp-product-structured-data.liquid": {
   "hex": 3,
   "radius": 0

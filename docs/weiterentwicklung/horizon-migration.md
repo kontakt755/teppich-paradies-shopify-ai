@@ -5,6 +5,10 @@ Die Migration auf eine neuere Horizon-Version läuft nur auf ausdrücklichen Auf
 Punkte im unveränderten Horizon-Kern, die bewusst bis dahin warten – und seit 10.11.2026
 der Migrationsplan (unten). **Der Plan ist nur Analyse: nichts davon ist umgesetzt.**
 
+**Zum Arbeiten ab 04.01.2027:** [horizon-umstellungsplan-2027-01.md](horizon-umstellungsplan-2027-01.md)
+(Stand 22.12.2026, Ziel 4.5.1): Schritte, Testpakete, stille Brüche und was an jeder geänderten Kern-Datei zu tun ist.
+Hier bleiben Begründung und Entscheidungen E1 bis E7.
+
 | Punkt | Dateien | Befund | Entscheidung |
 |---|---|---|---|
 | Vorschaubilder der Produktgalerie tragen `aria-selected` an Knöpfen | `snippets/slideshow-controls.liquid` (Z. ~117, ~170), `assets/slideshow.js` (Z. ~428), CSS-Selektoren auf `[aria-selected]` | axe meldet `aria-allowed-attr` und `scrollable-region-focusable`; die Knöpfe sind per Tab bedienbar | Inhaber 07.11.2026 (Werkbank w-312): mit der Migration erledigen, dann auf `aria-current` umstellen (Liquid, JS und CSS zusammen) und mit axe auf drei Produktseiten prüfen. **Hinweis 10.11.:** Horizon 4.1.3 trägt `aria-selected` an denselben Stellen weiter (Z. 117, 170, 389) – die Migration löst den Punkt nicht von selbst, er bleibt eigene Arbeit (Schritt N1). |
@@ -257,6 +261,28 @@ einem Probelauf; nach K1 ist sie belastbar.
 | **E5** | Theme-Ruhe: keine anderen Theme-Änderungen während K1–K4 (etwa zwei Wochen) und sieben Tage nach dem Livegang? | Ja. Sonst läuft der Zweig auseinander, und der Rückweg auf das alte Theme geht mit dem nächsten Deploy verloren. Produktdaten, Preise und Dashboard sind nicht betroffen. |
 | **E6** | Farben: die sechs heutigen Schemata 1:1 nachbilden oder die Gelegenheit für eine Bereinigung nutzen? | 1:1 nachbilden. Jede optische Änderung erschwert den Vorher/Nachher-Vergleich. |
 | **E7** | Neue 4.x-Funktionen einschalten (Produkt-Pflichthinweise, umsortierbarer Blogbeitrag)? | Vorerst nicht; nach der Migration einzeln entscheiden. |
+
+### Entschieden am 22.12.2026 (Benutzer im Chat, E2 und E4–E7: „Ja, wie empfohlen“)
+
+Diese Fassung gilt, wo sie von der Tabelle oben oder den Schritten K1–K4 abweicht. Umgestellt ist damit noch nichts.
+
+| Nr. | Entscheidung |
+|---|---|
+| **E2** | Neueste 4.x zum Start von K1 (am 22.12. ist das 4.5.1 vom 14.12.2026), danach einfrieren: Neuere Versionen warten bis nach dem Livegang. |
+| **E3** (Termin) | Livegang K4 Dienstag bis Donnerstag, **02. bis 04.02.2027**, nach dem Ende der Winterschluss-Aktion (07. bis 31.01.). Ausweichtermin 09. bis 11.02. Start der Vorarbeiten bleibt der 04.01.2027. |
+| **E4** | `settings_data.json` darf in K4 **einmal** gezielt hochgeladen werden: vorher beide Fassungen (Live und Preview) sichern und vergleichen, danach den Live-Shop ohne Preview-Parameter prüfen, Schritt protokollieren. Keine Ausnahme darüber hinaus. |
+| **E5** | Kern-Ruhe statt voller Theme-Ruhe: Von K1 bis sieben Tage nach dem Livegang (etwa vier Wochen) ruhen die Hersteller-Kern-Dateien (rund 70, Liste kommt aus V1). Eigene `tp-`Dateien laufen weiter und werden täglich in den Migrationszweig gezogen. In den **sieben Tagen nach dem Livegang gar kein Theme-Deploy**, außer im Notfall, sonst ist der Rückweg weg. |
+| **E6** | Farben 1:1 nachbilden, Aufräumen später als eigener Auftrag. |
+| **E7** | Alle neuen Funktionen bleiben aus und werden nach dem Livegang einzeln entschieden. In K1 in den Produktvorlagen ausdrücklich `show_physical_stores: false` setzen: 4.5.0 zeigt sonst von selbst Läden mit Bestand. |
+
+**Was sich seit dem Plan geändert hat** (nachgerechnet am 22.12.2026 auf `291f3ea61`):
+
+- Neueste Version ist 4.5.1, nicht 4.4.0. 4.1.3 → 4.5.1: 223 Dateien, +7 013 / −2 919 Zeilen.
+- Konfliktdateien bei Ziel 4.5.1: 91 plus 10 Sprachdateien (Ziel 4.1.3 heute: 74 plus 10; im Plan 71 plus 10).
+- 68 Hersteller-Kern-Dateien sind bei uns seit dem 10.11. weiter geändert worden.
+- `config/settings_data.json` enthält **sieben** Farbschemata (eines unbenutzt), nicht sechs. K2 muss alle sieben abbilden; in `templates` und `sections` stehen 570 `color_scheme`-Werte in 93 Dateien.
+- `snippets/fonts.liquid` hat der Hersteller nach 4.1.3 ebenfalls entfernt; bei uns ist sie geändert und in `layout/theme.liquid` und `layout/password.liquid` eingebunden.
+- Schritt N1 (`aria-current` in der Galerie, w-312) ist seit dem 05.12.2026 erledigt.
 
 ## Ungeprüft
 

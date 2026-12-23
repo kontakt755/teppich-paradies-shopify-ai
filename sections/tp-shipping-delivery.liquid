@@ -38,7 +38,7 @@
       <p>
         Für Rollenware mit Liefer- und Verlegeservice: Bis {{ settings.tp_vs_radius_basis }}&nbsp;km liefern wir ab
         {{ settings.tp_vs_schwelle }}&nbsp;€ Warenwert kostenlos selbst an – ebenerdig bzw. in die Wohnung, obere Etagen gegen Aufpreis nach Absprache.
-        Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis.
+        Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis und bei Restrollen.
       </p>
       <p><a href="{{ pages['liefer-verlegeservice'].url | default: '/pages/liefer-verlegeservice' }}">Liefer- &amp; Verlegeservice</a></p>
     </article>
@@ -46,6 +46,7 @@
 
     <article>
       <h2>Lieferzeiten</h2>
+      {% render 'tp-lieferpause', product: product, ausgabe: 'hinweis' %}
       <p>Die Lieferzeit kann je nach Produkt und Verfügbarkeit abweichen. Angaben auf der Produktseite gelten, sofern vorhanden. Bei Fragen zur Lieferzeit von Maßanfertigungen und Auslaufartikeln helfen wir Ihnen gerne persönlich weiter.</p>
     </article>
 

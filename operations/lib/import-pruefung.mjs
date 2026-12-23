@@ -27,6 +27,28 @@ export const SKU_UEBLICH_AB = 0.95;
 /** Variantenbilder fehlen nur dort, wo die Produktart sie sonst ueberwiegend hat. */
 export const BILD_UEBLICH_AB = 0.5;
 
+/**
+ * Bildgroesse beim Import (domains/shopify/produktimport-arbeitsweise.md, Abschnitt 1, Regel "Bildgröße"):
+ * hoechstens 2400 px an der langen Kante, Hauptbild mindestens 1000 px. Ueber 2 MB ist die Datei
+ * zu schwer (Bilder-Audit 17.12.2026). Nur Hinweis - die Datei ist schon hochgeladen.
+ */
+export const BILD_MAX_PX = 2400;
+export const BILD_MIN_PX = 1000;
+export const BILD_MAX_BYTES = 2 * 1024 * 1024;
+
+/** Befundtext zum Hauptbild oder null; ohne Masse (Video, noch in Verarbeitung) kein Urteil. */
+export function hauptbildProblem(bild) {
+  if (!bild) return null;
+  const kante = Math.max(Number(bild.breite) || 0, Number(bild.hoehe) || 0);
+  const mb = Number(bild.bytes) > 0 ? Number(bild.bytes) / 1024 / 1024 : null;
+  const masse = `${bild.breite}x${bild.hoehe} px${mb != null ? `, ${mb.toFixed(1).replace('.', ',')} MB` : ''}`;
+  if (kante > 0 && kante < BILD_MIN_PX) return `Hauptbild zu klein (${masse}) - lange Kante mindestens ${BILD_MIN_PX} px`;
+  if (kante > BILD_MAX_PX || (mb != null && Number(bild.bytes) > BILD_MAX_BYTES)) {
+    return `Hauptbild uebergross (${masse}) - vor dem Upload auf hoechstens ${BILD_MAX_PX} px, JPG Qualitaet ca. 82`;
+  }
+  return null;
+}
+
 /** Florklasse aus der Polhoehe: bis 5,0 mm Kurzflor, unter 10 mm Mittelflor, ab 10 mm Hochflor (Inhaber 07.10.2026). */
 export function florklasseAusMm(mm) {
   const n = Number(mm);
@@ -296,6 +318,8 @@ export function pruefeImporte({ produkte, seit, handles = null, nachBezeichnung 
     }
     if (!p.productType) befunde.push(befund(p, 'fehler', 'produktart', 'keine Produktart (productType)'));
     if (!p.mediaCount) befunde.push(befund(p, p.status === 'DRAFT' ? 'hinweis' : 'fehler', 'bilder', 'keine Bilder'));
+    const bildProblem = hauptbildProblem(p.hauptbild);
+    if (bildProblem) befunde.push(befund(p, 'hinweis', 'hauptbild-groesse', bildProblem));
     if (p.status !== 'DRAFT' && !istEinfassungsart(p) && kategorieSammlungen(p).length === 0) {
       befunde.push(befund(p, 'fehler', 'kategorie', 'in keiner Kategorie (nur intern-* oder gar keine Sammlung)'));
     }
@@ -477,6 +501,7 @@ function normalisiereProdukt(o) {
     onlineStoreUrl: o.onlineStoreUrl ?? null,
     category: o.category?.fullName ?? null,
     mediaCount: o.mediaCount?.count ?? 0,
+    hauptbild: o.featuredMedia?.image ? { breite: o.featuredMedia.image.width, hoehe: o.featuredMedia.image.height, bytes: o.featuredMedia.originalSource?.fileSize ?? null } : null,
     options: (o.options ?? []).map((x) => ({ name: x.name, values: x.values ?? [] })),
     collections: [],
     custom: {},

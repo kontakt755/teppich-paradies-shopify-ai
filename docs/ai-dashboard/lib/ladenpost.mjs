@@ -1,0 +1,160 @@
+/** Ladenpost: kleine Regeln der Ansicht, testbar ohne DOM. */
+
+const ZITAT = /^(?:>|-{2,}\s*(?:Urspr(?:ü|ue)ngliche Nachricht|Original Message|Weitergeleitete Nachricht))/i;
+const SCHRIEB = /^(?:Am|On) (?=.{0,60}\d).{6,160}(?:schrieb|wrote).{0,120}:\s*$/i;
+const KOPFBLOCK = /^(?:Von|From):\s.+/i;
+const LINIE = /^_{10,}$/;
+
+/** Trennt die neue Nachricht vom zitierten Verlauf darunter. Nichts geht verloren: neu + alt = ganzer Text. */
+export function teileZitat(text) {
+  const zeilen = String(text || '').split('\n');
+  const kopfblock = n => n >= 0 && KOPFBLOCK.test(zeilen[n].trim()) && ((naechste) => naechste.some(x => /^(?:Gesendet|Sent):/i.test(x)) || (naechste.some(x => /^(?:Datum|Date):/i.test(x)) && naechste.some(x => /^(?:An|To|Betreff|Subject):/i.test(x))))(zeilen.slice(n + 1, n + 6).map(x => x.trim()));
+  // "Am … schrieb …:" kann auch ein Satz des Kunden sein: dann folgt kein Zitat und keine Adresse steht dabei.
+  const einleitung = n => { const z = zeilen[n].trim(); if (!SCHRIEB.test(z)) return false; const folgt = zeilen.slice(n + 1).find(x => x.trim()); return z.includes('@') || folgt === undefined || folgt.trim().startsWith('>'); };
+  // Outlook zieht eine Linie vor den Kopf der alten Mail; eine Linie allein kann auch zum Text gehoeren.
+  const nachLinie = n => zeilen.slice(n + 1, n + 4).findIndex(x => x.trim());
+  const i = zeilen.findIndex((z, n) => ZITAT.test(z.trim()) || einleitung(n) || kopfblock(n) || (LINIE.test(z.trim()) && nachLinie(n) >= 0 && kopfblock(n + 1 + nachLinie(n))));
+  // Steht das Zitat ganz oben (weitergeleitete Mail), ist es der Inhalt und bleibt offen.
+  if (i < 0 || !zeilen.slice(0, i).join('').trim()) return { neu: String(text || '').trim(), alt: '' };
+  // Antworten zwischen den Zitatzeilen: dann gehoert alles zur neuen Nachricht.
+  const danach = zeilen.slice(zeilen[i].trim().startsWith('>') ? i : i + 1).map(z => z.trim()).filter(Boolean);
+  if (danach[0]?.startsWith('>') && danach.some(z => !z.startsWith('>'))) return { neu: String(text).trim(), alt: '' };
+  return { neu: zeilen.slice(0, i).join('\n').trim(), alt: zeilen.slice(i).join('\n').trim() };
+}
+
+/** Heute nur Uhrzeit, sonst Tag und Monat, aeltere Jahre mit Jahr. */
+export function kurzZeit(iso, jetzt = new Date()) {
+  const d = new Date(iso || '');
+  if (Number.isNaN(d.getTime())) return '';
+  if (d.toDateString() === jetzt.toDateString()) return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', ...(d.getFullYear() === jetzt.getFullYear() ? {} : { year: '2-digit' }) });
+}
+
+/** Staende eines Vorgangs, in der Reihenfolge der Oberflaeche. */
+export const STAENDE = Object.freeze({ neu: 'Neu', wir: 'Wir sind dran', kunde: 'Warten auf Kunde', lieferant: 'Warten auf Lieferant', erledigt: 'Erledigt' });
+export const NACHFASSEN_TAGE = 7;
+/** Ohne einen Klick im Laden gilt eine Mail von uns nur so lange als "wartet" - die meisten brauchen gar keine Antwort. */
+const OHNE_VORGANG_TAGE = 14;
+const TAG_MS = 86_400_000;
+const WARTET = ['kunde', 'lieferant'];
+const frist = (nachfassenAm, jetzt) => ({ nachfassenAm, faellig: Boolean(nachfassenAm && nachfassenAm <= tagVon(jetzt)) });
+
+/** Kalendertag im Laden (nicht UTC): "heute faellig" soll um Mitternacht hier umspringen. */
+export const tagVon = d => new Date(d).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+export const tagPlus = (d, tage) => new Date(Date.parse(tagVon(d)) + tage * TAG_MS).toISOString().slice(0, 10);
+
+/**
+ * Wer ist dran? Das juengste Ereignis entscheidet: eine Mail vom Kunden -> wir, eine Mail von uns -> Kunde,
+ * ein Klick im Laden -> was geklickt wurde. So muss niemand den Stand von Hand nachziehen.
+ * null = gehoert in keine Liste (z. B. laengst abgelegte Mail, zu der es nie einen Vorgang gab).
+ *
+ * @param {object} p
+ * @param {{stand?: {art: string, am: string, gesehen?: string}, wer?: string|null, nachfassenAm?: string|null, antwortAm?: string}|null} p.vorgang
+ * @param {{am: string, vonUns: boolean, posteingang?: boolean}[]} p.mails  Mails mit dieser Adresse
+ */
+export function vorgangStand({ vorgang = null, mails = [], lieferant = false, jetzt = new Date() } = {}) {
+  const alle = vorgang?.antwortAm ? [...mails, { am: vorgang.antwortAm, vonUns: false }] : mails;
+  const neueste = vonUns => alle.filter(m => m.am && Boolean(m.vonUns) === vonUns).sort((a, b) => new Date(b.am) - new Date(a.am))[0] || null;
+  const ein = neueste(false);
+  // Eine blosse Notiz oder Weiterleitung ist noch kein Stand.
+  const hand = vorgang?.stand || null;
+  // Bestellungen und Rueckfragen bei Lieferanten zaehlen nur, wenn jemand den Vorgang bewusst angelegt hat.
+  const angelegt = Boolean(hand || vorgang?.antwortAm);
+  const aus = lieferant && !angelegt ? null : neueste(true);
+  const zeit = x => (x?.am ? new Date(x.am).getTime() : -1);
+  const max = Math.max(zeit(ein), zeit(aus), zeit(hand));
+  if (max < 0) return null;
+  // Kam die Kundenmail, waehrend noch die alte offen war, hat sie beim Klick auf "Erledigt" oder "Senden" niemand gesehen.
+  if (hand?.gesehen && zeit(ein) > new Date(hand.gesehen).getTime() && zeit(ein) <= zeit(hand) && zeit(aus) <= zeit(hand) + 120_000) return { art: 'wir', grund: 'Antwort da', am: new Date(ein.am).toISOString(), wer: vorgang.wer || null, ...frist(null, jetzt) };
+  let art; let grund = null;
+  // Senden traegt den Vorgang ein, kurz bevor die Ablage der Mail ihre eigene Uhrzeit bekommt: das ist ein Ereignis, kein zweites.
+  if (hand && WARTET.includes(hand.art) && zeit(aus) === max && max - zeit(hand) <= 120_000) return { art: hand.art, grund: null, am: new Date(max).toISOString(), wer: vorgang.wer || null, ...frist(vorgang.nachfassenAm || tagPlus(new Date(max), NACHFASSEN_TAGE), jetzt) };
+  // Bei gleicher Zeit gilt der Klick, dann unsere Mail.
+  if (hand && zeit(hand) === max) art = hand.art;
+  else if (aus && zeit(aus) === max) art = lieferant ? 'lieferant' : 'kunde';
+  else if (angelegt || aus) { art = 'wir'; grund = 'Antwort da'; }
+  else if (ein.posteingang) art = 'neu';
+  else return null;
+  if (!angelegt && art === 'kunde' && new Date(jetzt).getTime() - max > OHNE_VORGANG_TAGE * TAG_MS) return null;
+  const wartet = WARTET.includes(art);
+  // Ein im Laden gesetzter Termin gilt, bis der Kunde schreibt. Eine weitere Mail von uns schiebt ihn hoechstens nach hinten.
+  const termin = wartet && hand?.art === art && zeit(ein) <= zeit(hand) ? vorgang.nachfassenAm : null;
+  const ueblich = tagPlus(new Date(max), NACHFASSEN_TAGE);
+  const nachfassenAm = !wartet ? null : termin && (zeit(hand) === max || termin > ueblich) ? termin : ueblich;
+  return { art, grund, am: new Date(max).toISOString(), wer: art === 'neu' ? null : vorgang?.wer || null, ...frist(nachfassenAm, jetzt) };
+}
+
+/** Reihenfolge der Arbeitsliste: Faelliges und Wartendes mit dem aeltesten zuerst, Erledigtes mit dem neuesten. */
+export function sortiereVorgaenge(liste, art) {
+  const nach = f => (a, b) => String(f(a)).localeCompare(String(f(b)));
+  if (art === 'erledigt') return [...liste].sort((a, b) => nach(x => x.stand.am)(b, a));
+  if (art === 'kunde' || art === 'lieferant' || art === 'faellig') return [...liste].sort(nach(x => x.stand.nachfassenAm));
+  return [...liste].sort(nach(x => x.stand.am));
+}
+
+/** "Wir sind dran" in drei Gruppen: was wirklich eine Antwort braucht, steht vorn. Keine Gruppe verschwindet, jede zeigt ihre Zahl. */
+export const GRUPPEN = Object.freeze({ aktuell: 'Aktuell', bestaetigung: 'Bestätigungen', aelter: 'Älter' });
+export const AELTER_TAGE = 14;
+// Nur am Anfang des Betreffs: "AW: Auftragsbestätigung …" ist eine Rueckfrage und bleibt vorn.
+const BESTAETIGUNG = /^\s*(?:Ihre?\s+|Unsere\s+)?(?:(?:Auftrags|Bestell)best(?:ä|ae)tigung|Order confirmation|Auftrag bei\s)/i;
+export function gruppeVon(v, jetzt = new Date()) {
+  // Kuemmert sich jemand, ist es laufende Arbeit - egal wie alt.
+  if (v.stand.wer) return 'aktuell';
+  if (BESTAETIGUNG.test(v.betreff || '')) return 'bestaetigung';
+  return new Date(jetzt) - new Date(v.stand.am) > AELTER_TAGE * TAG_MS ? 'aelter' : 'aktuell';
+}
+
+/** Platzhalter, die ein Mensch noch fuellen muss: "[Termin eintragen]". Damit wird nie gesendet. */
+export const offenerPlatzhalter = text => /\[[^\]\n]*(?:eintragen|prüfen|pruefen|beifügen|ergänzen)[^\]\n]*\]/i.exec(String(text || ''))?.[0] || null;
+
+/** Betreff mit genau einem Vorsatz: "AW: AW: Re: Frage" -> "AW: Frage". */
+export const betreffMit = (vorsatz, betreff) => `${vorsatz}: ${String(betreff || '').replace(/^\s*(?:(?:re|aw|wg|fwd?)\s*:\s*)+/i, '').trim() || '(ohne Betreff)'}`;
+
+/** Notizen in den Verlauf einsortieren. "Mail gesendet" und die Mail selbst sind ein Ereignis: dort steht nur, wer es war. */
+export function verlaufMit(verlauf, eintraege = []) {
+  const aus = verlauf.map(v => ({ ...v }));
+  for (const e of eintraege) {
+    const mail = e.art === 'gesendet' && aus.find(v => v.art === 'aus' && !v.wer && Math.abs(new Date(v.am) - new Date(e.am)) <= 180_000);
+    if (mail) mail.wer = e.wer; else aus.push({ art: 'notiz', am: e.am, text: e.text, wer: e.wer });
+  }
+  return aus.sort((a, b) => new Date(b.am) - new Date(a.am));
+}
+
+const LINK = /(?<![\w@.-])(?:https?:\/\/|www\.)[^\s<>"„“”«»‚‘’]{1,2000}/gi;
+const TELEFON = /(?<![\w/.,+-])(?:\+49|0049|0[1-9])[\d ()/-]{6,20}\d(?![\w-])/g;
+/** Satzzeichen am Ende gehoeren zum Satz, nicht zur Adresse; eine schliessende Klammer nur, wenn sie im Link geoeffnet wurde. */
+function linkEnde(s) {
+  let u = s.replace(/[.,;:!?'*\]]+$/, '');
+  let zuviel = 0;
+  for (const c of u) zuviel += c === ')' ? 1 : c === '(' ? -1 : 0;
+  while (zuviel > 0 && u.endsWith(')')) { u = u.slice(0, -1); zuviel -= 1; }
+  return u.replace(/[.,;:!?]+$/, '');
+}
+/** Mailtext als sicheres HTML: Links und Telefonnummern anklickbar, das echte Ziel bleibt sichtbar. `esc` maskiert Text. */
+export function verlinkt(text, esc) {
+  const s = String(text || '');
+  const nummern = t => {
+    let aus = ''; let ab = 0;
+    for (const m of t.matchAll(TELEFON)) {
+      // "+49 (0)3301 ...": die Null in Klammern waehlt niemand mit.
+      const ziffern = m[0].replace(/^(\+|00)(.*?)\(0\)/, '$1$2').replace(/\D/g, '');
+      if (ziffern.length < 8 || ziffern.length > 15) continue;
+      aus += `${esc(t.slice(ab, m.index))}<a href="tel:${m[0].startsWith('+') ? '+' : ''}${ziffern}">${esc(m[0])}</a>`;
+      ab = m.index + m[0].length;
+    }
+    return aus + esc(t.slice(ab));
+  };
+  let aus = ''; let ab = 0;
+  for (const m of s.matchAll(LINK)) {
+    const u = linkEnde(m[0]);
+    let url;
+    const ziel = /^www\./i.test(u) ? `https://${u}` : u;
+    try { url = new URL(ziel); } catch { continue; }
+    // Lange Adressen gekuerzt, aber immer mit dem Rechnernamen, zu dem der Link wirklich fuehrt.
+    // Nachgemachte Namen mit fremden Buchstaben erscheinen in ihrer technischen Schreibweise (xn--…).
+    const zeigen = u.length <= 90 && !url.username && u.toLowerCase().includes(url.host) ? u : `${url.host}/…`;
+    aus += `${nummern(s.slice(ab, m.index))}<a href="${esc(ziel)}" target="_blank" rel="noopener noreferrer" title="${esc(ziel.slice(0, 500))}">${esc(zeigen)}</a>`;
+    ab = m.index + u.length;
+  }
+  return aus + nummern(s.slice(ab));
+}
