@@ -1,5 +1,5 @@
 /** Etikettenauswahl aus dem Produktlexikon, ohne Bestellung oder Drucker. */
-import { andereArten, breitenAus, etikett, farbVariante, ohneVariante, originalHandle, serieUndFarbe, technikZeilen } from './muster-etiketten.mjs';
+import { andereArten, breitenAus, etikett, originalHandle, serieUndFarbe, technikZeilen } from './muster-etiketten.mjs';
 
 const text = v => v === null || v === undefined || ['–', '-', 'UNGEKLAERT', 'Default Title'].includes(String(v).trim()) ? '' : String(v).trim();
 const norm = v => text(v).toLowerCase();
@@ -43,7 +43,7 @@ function originalVariante(muster, produkt) {
   return farbe ? eindeutig(varianten.filter(v => norm(farbeOderAusfuehrung(v)) === farbe)) : null;
 }
 
-function ausVariante(produkt, variante, fehlt = [], alleFarben = produkt) {
+function ausVariante(produkt, variante, fehlt = []) {
   let sf = serieUndFarbe(produkt?.titel, farbeOderAusfuehrung(variante), produkt?.eigenschaften?.marke);
   // Ohne Farboption verwendet der Shop den vollstaendigen Produkttitel als Einzeldekor.
   // Gruppe/Marke sind belegte Ueberschriften; wir zerlegen den Titel nicht in erfundene Farben.
@@ -52,8 +52,8 @@ function ausVariante(produkt, variante, fehlt = [], alleFarben = produkt) {
     && text(produkt?.titel) && text(produkt?.produktgruppe)) {
     sf = { serie: text(produkt.eigenschaften?.marke) || text(produkt.produktgruppe), farbe: text(produkt.titel) };
   }
-  const e = etikett({ ...sf, sku: variante?.sku, handle: produkt?.handle, variante: farbVariante(alleFarben, variante, farbeOderAusfuehrung), technik: technikZeilen(produkt?.eigenschaften, andereArten(produkt), breitenAus(produkt, farbeOderAusfuehrung(variante))) });
-  if (Object.hasOwn(produkt || {}, 'onlineStoreUrl') && (!text(produkt.onlineStoreUrl) || produkt.onlineStoreUrl !== ohneVariante(e.url))) fehlt.push('Veröffentlichte Produktseite');
+  const e = etikett({ ...sf, sku: variante?.sku, handle: produkt?.handle, technik: technikZeilen(produkt?.eigenschaften, andereArten(produkt), breitenAus(produkt, farbeOderAusfuehrung(variante))) });
+  if (Object.hasOwn(produkt || {}, 'onlineStoreUrl') && (!text(produkt.onlineStoreUrl) || produkt.onlineStoreUrl !== e.url)) fehlt.push('Veröffentlichte Produktseite');
   e.fehlt = [...new Set([...e.fehlt, ...fehlt])];
   return e;
 }
@@ -94,8 +94,7 @@ export function etikettenAusLexikon(produkt, originalProdukte = new Map(), besuc
         if (!variante) { variante = { farbe: farbeOderAusfuehrung(v) }; fehlt = ['Originalvariante']; }
       }
     }
-    // Aus einer Bestellung kommt das Produkt mit nur einer Variante: die Farben zaehlt der volle Eintrag.
-    const e = ausVariante(quelle, variante, fehlt, originalProdukte.get(quelle.handle) || quelle);
+    const e = ausVariante(quelle, variante, fehlt);
     // Ohne SKU ist die Gleichheit zweier Varianten nicht belegt: nicht still zusammenfassen.
     const key = JSON.stringify([quelle.handle || produkt.handle, norm(e.sku), norm(e.farbe), e.sku ? '' : text(v.id) || index]);
     if (je.has(key)) continue;

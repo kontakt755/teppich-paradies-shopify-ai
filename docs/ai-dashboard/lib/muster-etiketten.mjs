@@ -116,22 +116,9 @@ const text = v => (leer(v) ? '' : String(v).trim());
 const istMusterSku = s => /^(TP-MUSTER|M-)/i.test(text(s));
 
 /** Produktseite zum Handle. Ein eigenes Musterprodukt heisst "muster-<handle>" - der QR-Code soll zum Original. */
-export function produktUrl(handle, variante = '') {
+export function produktUrl(handle) {
   const h = originalHandle(handle);
-  return h ? `${SHOP_URL}/products/${h}${/^\d+$/.test(variante) ? `?variant=${variante}` : ''}` : '';
-}
-
-/** Adresse ohne Farbwahl: fuer jeden Vergleich mit der Produktseite (aeltere Aufkleber tragen keine Variante). */
-export const ohneVariante = url => String(url || '').split('?')[0];
-
-/**
- * Variantennummer fuer den QR-Code, damit die Produktseite die Farbe des Musters zeigt statt der ersten.
- * Nur bei mehreren Farben - sonst bliebe nur ein laengerer, feinerer Code ohne Nutzen.
- */
-export function farbVariante(produkt, variante, farbeVon = v => text(v?.farbe)) {
-  const nummer = text(variante?.id).match(/^(?:gid:\/\/shopify\/ProductVariant\/)?(\d+)$/)?.[1] || '';
-  const farben = new Set((produkt?.varianten || []).filter(v => !v.wunschmass).map(farbeVon).filter(Boolean));
-  return farben.size > 1 && farbeVon(variante) ? nummer : '';
+  return h ? `${SHOP_URL}/products/${h}` : '';
 }
 
 export function originalHandle(handle) {
@@ -242,8 +229,8 @@ export function technikZeilen(eig = {}, auchAls = [], breiten = '') {
 }
 
 /** Ein Etikett aus Werten (Bestellposition oder Eingabe von Hand). `fehlt` nennt leere Pflichtfelder; ohne SKU entfaellt die Art.-Nr.-Zeile ohne Hinweis. */
-export function etikett({ serie, farbe, sku, handle, variante = '', technik = [] } = {}) {
-  const e = { serie: text(serie), farbe: text(farbe), sku: istMusterSku(sku) ? '' : text(sku), url: produktUrl(handle, variante), technik: technik || [] };
+export function etikett({ serie, farbe, sku, handle, technik = [] } = {}) {
+  const e = { serie: text(serie), farbe: text(farbe), sku: istMusterSku(sku) ? '' : text(sku), url: produktUrl(handle), technik: technik || [] };
   e.fehlt = [['serie', 'Serie'], ['farbe', 'Farbe'], ['url', 'Produktseite']].filter(([k]) => !e[k]).map(([, l]) => l);
   return e;
 }
@@ -272,14 +259,11 @@ export function etikettFuerPosition(p, produkt = null) {
   const farbe = text(variante?.farbe) || text(p?.farbe);
   const titel = text(produkt?.titel) || text(p?.musterQuelle?.titel).split(/\s+[–—]\s+/)[0] || p?.titel;
   const sf = serieUndFarbe(titel, farbe, produkt?.eigenschaften?.marke);
-  // Dieselbe Farbe in mehreren Breiten ohne eindeutige SKU: fuer die Farbwahl genuegt die erste davon.
-  const ziel = variante || (farbe && (produkt?.varianten || []).find(v => !v.wunschmass && text(v.farbe).toLowerCase() === farbe.toLowerCase())) || null;
   return etikett({
     serie: sf.serie,
     farbe: sf.farbe,
     sku: text(variante?.sku) || text(p?.musterQuelle?.sku),
     handle: handleFuerPosition(p),
-    variante: farbVariante(produkt, ziel),
     technik: technikZeilen(produkt?.eigenschaften, andereArten(produkt), breitenAus(produkt, farbe)),
   });
 }

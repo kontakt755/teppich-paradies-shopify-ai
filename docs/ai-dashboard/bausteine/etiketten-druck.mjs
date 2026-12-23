@@ -12,7 +12,7 @@
 import { $, esc, toast } from '../kern/helfer.mjs';
 import { fetchEinkauf, orgSchreiben } from '../kern/api.mjs';
 import { DRUCK_LIMIT, auswahlSignatur, druckBloecke, druckVorschau, fertigeSeiten, motivSchluessel, setzeMotivAnzahl, weiterAbFuer, weiterAbSchaetzen, weiterNachAbbruch } from '../lib/druckliste.mjs';
-import { ETIKETT, ETIKETT_FORMATE, FREIE_FORMATE, etikettFormat, etikett, etikettFuerPosition, etikettenAusPositionen, handleFuerPosition, layout, ohneVariante, originalHandle, schwarzWeiss } from '../lib/muster-etiketten.mjs';
+import { ETIKETT, ETIKETT_FORMATE, FREIE_FORMATE, etikettFormat, etikett, etikettFuerPosition, etikettenAusPositionen, handleFuerPosition, layout, originalHandle, schwarzWeiss } from '../lib/muster-etiketten.mjs';
 import { adressLayout } from '../lib/adress-etiketten.mjs';
 import { etikettenAusLexikon } from '../lib/lexikon-etiketten.mjs';
 import { EIGEN_BREITE, EIGEN_LAENGE, FORMAT_EIGEN, FREI_MAX_ANZAHL, FREI_MAX_ZEICHEN, FREI_SCHRIFT_MM, eigeneGroesseFehler, eigenesFormat, freiLayout, freiStil, freieEtiketten, freieZeilen, produktEntwurf, zeilenSchluessel, versatzGrenze } from '../lib/freie-etiketten.mjs';
@@ -771,9 +771,7 @@ export async function oeffneEtikettenDruck({ etiketten = [], titel = 'Druckvorsc
       const neu = etikett({
         serie: wert('serie') || ausLexikon.serie, farbe: wert('farbe') || ausLexikon.farbe,
         sku: wert('sku') || ausLexikon.sku, handle,
-        // Farbe von Hand anders als im Lexikon: dann ohne Farbwahl statt mit der falschen.
-        variante: !wert('farbe') || wert('farbe').toLowerCase() === ausLexikon.farbe.toLowerCase() ? ausLexikon.url.split('?variant=')[1] : '',
-        technik: produkt ? ausLexikon.technik : (ohneVariante(vorher?.url) === ohneVariante(ausLexikon.url) ? vorher.technik : []),
+        technik: produkt ? ausLexikon.technik : (vorher?.url === ausLexikon.url ? vorher.technik : []),
       });
       // Die Karte steht fuer alle Kopien des Motivs: Aendern gilt fuer alle, sonst spaltet sich die Stueckzahl auf.
       if (vorher) { const alt = motivSchluessel(vorher); druck.etiketten = druck.etiketten.map(e => motivSchluessel(e) === alt ? neu : e); }

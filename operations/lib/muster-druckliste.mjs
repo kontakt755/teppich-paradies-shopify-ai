@@ -4,7 +4,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { DRUCK_LIMIT } from '../../docs/ai-dashboard/lib/druckliste.mjs';
-import { ohneVariante } from '../../docs/ai-dashboard/lib/muster-etiketten.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const STATUS = ['offen', 'in_druck', 'gedruckt', 'entfernt'];
@@ -47,13 +46,10 @@ function quelleGueltig(q) {
     && Object.keys(q).every(k => ['art', 'orderId', 'lineItemId', 'orderName', 'bestellmenge'].includes(k));
 }
 
-// Bis 24.12.2026 trug der QR-Code keine Farbe. Vorgemerkte und gedruckte Aufkleber gelten weiter:
-// nur die Farbwahl in der Adresse ist kein geaendertes Etikett.
-const druckbild = e => (objekt(e) ? { ...e, url: ohneVariante(e.url) } : e);
 /** Bestellreferenz bleibt ausserhalb des Druckbilds; ein alter Stand wird nie still ersetzt. */
 export function gleicheBestellungsVormerkung(alt, neu) {
   return !!alt?.quelle && !!neu?.quelle && quellKey(alt.quelle) === quellKey(neu.quelle)
-    && alt.quelle.bestellmenge === neu.quelle.bestellmenge && hash(druckbild(alt.etikett)) === hash(druckbild(neu.etikett));
+    && alt.quelle.bestellmenge === neu.quelle.bestellmenge && hash(alt.etikett) === hash(neu.etikett);
 }
 
 function druckauftragGueltig(d) { return objekt(d) && uuid(d.id) && text(d.von, 200) && datum(d.am); }

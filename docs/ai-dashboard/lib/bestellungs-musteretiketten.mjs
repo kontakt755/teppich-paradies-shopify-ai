@@ -1,6 +1,6 @@
 /** Bestellpositionen mit dem aktuellen Produktlexikon verbinden; keine Mengen- oder Produktdaten raten. */
 import { etikettenAusLexikon, farbeOderAusfuehrung } from './lexikon-etiketten.mjs';
-import { etikett, ohneVariante, produktUrl } from './muster-etiketten.mjs';
+import { etikett, produktUrl } from './muster-etiketten.mjs';
 
 const text = v => v === null || v === undefined || ['–', '-', 'UNGEKLAERT'].includes(String(v).trim()) ? '' : String(v).trim();
 const norm = v => text(v).toLowerCase();
@@ -47,7 +47,7 @@ function kanonisch(produkt, variante, produkte, musterSku = '') {
   if (zeilen.length !== 1) return null;
   const zeile = zeilen[0];
   // Bei Mustern bestimmt die belegte Originalreferenz den Zielartikel, nicht der Musterhandle.
-  const ziel = [...produkte.values()].find(p => istOriginal(p) && ohneVariante(zeile.etikett.url) === produktUrl(p.handle));
+  const ziel = [...produkte.values()].find(p => istOriginal(p) && zeile.etikett.url === produktUrl(p.handle));
   return ziel ? { ...zeile, produkt: ziel } : null;
 }
 
