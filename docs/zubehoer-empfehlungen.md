@@ -26,8 +26,6 @@ Die Empfehlung ist ein Link auf die Zubehörseite, kein direkter
 Warenkorb-Knopf: Unterlagen und Kleber werden je m², je lfm oder je Gebinde
 verkauft, die Menge rechnet dort die Mengenhilfe (`blocks/tp-zubehoer-menge`).
 Paketrechner, Rollenrechner und Warenkorblogik des Bodens bleiben unberührt.
-Eine schon eingegebene Fläche geht beim Klick als `?flaeche=` mit; die Mengenhilfe
-startet damit ausgefüllt.
 
 ## Wie der Boden eingeordnet wird
 

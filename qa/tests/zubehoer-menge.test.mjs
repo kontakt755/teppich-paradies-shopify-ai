@@ -26,8 +26,6 @@ function ladeElement() {
     document: { addEventListener() {}, removeEventListener() {} },
     Event: class { constructor(type) { this.type = type; } },
     setTimeout: () => 0,
-    URLSearchParams,
-    window: { location: { search: '' } },
   };
   vm.runInNewContext(script[1], sandbox);
   const Klasse = registry.get('tp-zubehoer-menge');
