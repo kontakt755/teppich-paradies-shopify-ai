@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   jsonlZuBestand, ladeExport, leseGewichte, pruefeBestand, zusammenfassung, REGELN,
-  dateiStamm, istRaumbild, abstand, breitenAusText, linienName, schindeln, jaccard,
+  dateiStamm, istRaumbild, abstand, breitenAusText, linienName, schindeln, jaccard, arbeitsliste, arbeitslisteCsv,
 } from '../lib/bestand-qualitaet.mjs';
 import { argumente, zielImRepository, cliProxy, BULK_QUERY } from '../scripts/bestand-pruefen.mjs';
 
@@ -256,4 +256,51 @@ test('Export-Ordner lesen, Argumente, Ziel nie im Repository, CLI-Weg ohne Schre
   assert.ok(!aufruf.includes('--allow-mutations'));
   assert.ok(!/mutation/i.test(BULK_QUERY));
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('Restrollen brauchen kein Raumbild, aber ein Bild der Schnittkante', () => {
+  const rolle = { tags: ['Sonderposten'], medien: [bild({ alt: 'Wolkenmeer Draufsicht' }), bild({ alt: 'Wolkenmeer Flaeche' })] };
+  const ohneKante = produkt(rolle);
+  const mitKante = produkt({ ...rolle, medien: [bild({ alt: 'Draufsicht' }), bild({ alt: 'Ecke mit Schnittkante' })] });
+  const mass = produkt({ ...rolle, productType: 'Teppich nach Maß' });
+  const erg = pruefeBestand({ produkte: [...geschwister(6), ohneKante, mitKante, mass] });
+  assert.deepEqual(handles(erg, 'kein-raumbild'), []);
+  assert.deepEqual(handles(erg, 'restrolle-kante-fehlt'), [ohneKante.handle]);
+});
+
+test('Teppich nach Mass: Kante der eigenen Farbe, Skizze und andere Farbe zaehlen nicht', () => {
+  const m = (medien) => produkt({ productType: 'Teppich nach Maß', options: [{ name: 'Farbe', values: ['Grau', 'Grau Dunkel'] }], medien });
+  const voll = m([bild({ alt: 'Linie | Farbe: Grau | Kettelecke' }), bild({ alt: 'Linie | Farbe: Grau Dunkel | Einfassung (Beispielbild)' })]);
+  const teil = m([bild({ alt: 'Linie Kettelteppich | Farbe: Grau | Raumansicht' }), bild({ alt: 'Linie | Farbe: Grau Dunkel | Kettelecke' }), bild({ alt: 'Kante: Gekettelt - Skizze, Grau weicht ab' })]);
+  const komma = m([bild({ alt: 'Linie, Grau, Kante' }), bild({ alt: 'Linie, Grau Dunkel, Teppichecke' })]);
+  const erg = pruefeBestand({ produkte: [voll, teil, komma] });
+  assert.deepEqual(handles(erg, 'kante-fehlt'), [teil.handle]);
+  assert.match(regel(erg, 'kante-fehlt').faelle[0].text, /^1 von 2 Farben ohne Bild der eingefassten Kante: Grau$/);
+});
+
+test('"pflegeleicht" allein ist kein Pflegehinweis; Arten ohne Mehrheit stehen als Hinweis da', () => {
+  const lang = 'Ein Boden mit vielen Worten. '.repeat(10) + 'Verlegung verklebt. ';
+  const nur = produkt({ description: `${lang}Robust und pflegeleicht.` });
+  const echt = produkt({ description: `${lang}Pflegeleicht: Flecken mit Pflegemittel behandeln.` });
+  const vinyl = geschwister(5, { productType: 'Klickvinyl', description: `${lang}Pflegeleicht.` });
+  const erg = pruefeBestand({ produkte: [...geschwister(6), nur, echt, ...vinyl] });
+  assert.deepEqual(handles(erg, 'pflege-verlegung-fehlt'), [nur.handle]);
+  assert.ok(erg.hinweise.some((h) => /Pflegehinweis: Klickvinyl .*0 von 5/.test(h)));
+});
+
+test('Arbeitsliste: eine Zeile je Produkt, nach Gewicht, ohne Produkte ohne Nachfrage', () => {
+  const a = produkt({ handle: 'viel', title: 'Wolken; "Meer"', medien: [bild({ alt: 'raum', breite: 800, hoehe: 600 })] });
+  const b = produkt({ handle: 'wenig', medien: [bild({ alt: 'raum' })] });
+  const c = produkt({ handle: 'nichts', medien: [bild({ alt: 'raum' })] });
+  const erg = pruefeBestand({ produkte: [c, b, a], gewichte: new Map([['viel', 90], ['wenig', 5]]) });
+  const liste = arbeitsliste(erg);
+  assert.deepEqual(liste.map((z) => z.handle), ['viel', 'wenig']);
+  assert.ok(liste[0].regeln.includes('bild-nur-eins') && liste[0].regeln.includes('bild-unter-1000px'));
+  assert.equal(new Set(liste[0].regeln).size, liste[0].regeln.length, 'jede Regel nur einmal');
+  const csv = arbeitslisteCsv([{ ...liste[0], titel: '=1+1' }, liste[0]]).split('\n');
+  assert.equal(csv[0], 'rang;gewicht;handle;titel;produktart;luecken;befunde');
+  assert.match(csv[1], /^1;90;viel;'=1\+1;/, 'Formeln werden nicht ausgefuehrt');
+  assert.match(csv[2], /"Wolken; ""Meer"""/);
+  assert.equal(argumente(['--export', 'x', '--gewichte', 'g.csv', '--arbeitsliste', 'a.csv']).arbeitsliste, 'a.csv');
+  assert.throws(() => argumente(['--export', 'x', '--arbeitsliste', 'a.csv']), /--gewichte/);
 });
