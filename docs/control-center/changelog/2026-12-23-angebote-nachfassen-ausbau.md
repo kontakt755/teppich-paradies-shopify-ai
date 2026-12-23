@@ -19,7 +19,7 @@
     Lieferanten); Rückruf/Anruf/Ausmessen/Absage/Storno im Kalender sind kein Auftrag; das Formular sendet nur
     geänderte Felder; „Stand von …“ bei Postfachausfall.
 - **Getestet:**
-  - Neue Tests `docs/ai-dashboard/tests/angebote-bau.test.mjs` (30, alle mit erfundenen Daten, je Prüfbefund einer, vorher rot): Ausblenden mit Grund,
+  - Neue Tests `docs/ai-dashboard/tests/angebote-bau.test.mjs` (27, alle mit erfundenen Daten, je Prüfbefund einer, vorher rot): Ausblenden mit Grund,
     Rahmenkunde, Mail-/Kalenderstand, wartet auf uns, Chance/Nutzen, fünf Karten, Wiedervorlage, Vermerk-Felder,
     Abgleich speichert keinen Betreff/keine Adresse, Rollen (Mitarbeiter ohne kontakt@-Quelle und ohne Quote, „lesen“ 403),
     verkauf@ nur EXAMINE/BODY.PEEK, Sicherung. Gegenprobe: Regel „wartet“ aus → 5 rot, Quelle für alle → 1 rot,
