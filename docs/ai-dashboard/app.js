@@ -55,6 +55,7 @@ import { ladeAktivitaetsdaten, viewAktivitaet } from './ansichten/aktivitaet.mjs
 import { viewHeute } from './ansichten/heute.mjs';
 import { viewProzesse } from './ansichten/prozesse.mjs';
 import { viewLaden, ladenRouteAbgleichen } from './ansichten/laden.mjs';
+import { uebergabeRouteAbgleichen } from './bausteine/uebergabe.mjs';
 import { viewPost, postRouteAbgleichen } from './ansichten/post.mjs';
 import { viewZuschnitt, zuschnittOffen } from './ansichten/zuschnitt.mjs';
 import { bindEvents } from './ereignisse.mjs';
@@ -77,6 +78,7 @@ async function init() {
   registriereNavZaehler({ freigaben: werkbankFragenOffen, zuschnitt: zuschnittOffen, bestellungen: () => bestellungenOffen({ art: 'ware' }),packen: musterPackenOffen, fragen: musterAnrufeOffen, kunden: () => kundenMenueZahl(faelleFuerMenue(), kunden.serviceanfragen) });
   parseRoute();
   ladenRouteAbgleichen();
+  uebergabeRouteAbgleichen();
   postRouteAbgleichen();
   bindEvents();
   renderThemeButton();

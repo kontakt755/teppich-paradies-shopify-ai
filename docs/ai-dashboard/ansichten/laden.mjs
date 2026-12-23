@@ -20,6 +20,7 @@ import { istNurLesend } from '../kern/sitzung.mjs';
 import { stoerungState } from '../bausteine/karten.mjs';
 import { liegtZuLange, teileSpalte } from '../lib/laden.mjs';
 import { wochenZeile } from '../lib/rechnungspruefung.mjs';
+import { seitGesternKarte, ueb } from '../bausteine/uebergabe.mjs';
 
 const NEU_LADEN_MS = 3 * 60 * 1000;
 const ARTEN = ['Rolle schneiden', 'Rechnung kontrollieren', 'Angebot kontrollieren', 'Sonstiges'];
@@ -54,9 +55,12 @@ async function holen() {
 }
 
 function ladenAuffrischen() {
-  if (laden.laedt || document.hidden || laden.wer || laden.formOffen) return;
+  if (laden.laedt || document.hidden || laden.wer || laden.formOffen || ueb.formOffen) return;
   holen();
 }
+
+/** Fuer die Karte "Seit gestern" (bausteine/uebergabe.mjs): nach Uebergabe oder "Gelesen" die Uebersicht neu holen. */
+export function ladenNeuLaden() { return state.route.view === 'laden' ? holen() : null; }
 
 /** Aufgeklappte Teile ueberleben das Neuzeichnen - sonst klappt alle 3 Minuten alles wieder zu. */
 function merkeAufgeklappt() {
@@ -183,6 +187,7 @@ export function viewLaden() {
     ${zuLange ? `<div class="notice crit laden-rot" role="status">${esc(zuLange)}</div>` : ''}
     ${d.personen ? '' : `<div class="notice warn">Die Namen für „Übernehmen“ fehlen noch. Der Inhaber muss die Namen der Kolleginnen und Kollegen im Laden einmal hinterlegen (Claude im Chat Bescheid geben: „Laden-Namen eintragen“).</div>`}
     ${d.bestelldatenFehlen ? '<div class="notice warn">Die Bestelldaten fehlen. Rückrufe und wartende Kunden erscheinen erst, wenn sie wieder da sind.</div>' : ''}
+    ${seitGesternKarte(d)}
     <div class="laden-spalten">
       ${spalte(mailZeilen, { id: 'mails', titel: 'Mails', satz: 'Wer übernimmt, antwortet.', leer: mailsLeer, vorspann: mailsFehler }, lesen)}
       ${spalte(d.todos, {

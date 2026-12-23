@@ -48,6 +48,8 @@ function start(query = '', session = {}, { todos = [], abgleich = null, bestellu
     werkbankFragenZeile: () => '',
     // Freigabe-Liste fuer Mitarbeiter (2026-12-03): eigener Baustein, Test vorbereitet-liste-ansicht.test.mjs; hier nur Platz und Abruf.
     ensureFreigabenListe: () => geladen.push('FreigabenListe'), vorbereitetBlock: o => { bloecke.push(`Vorbereitet${o?.kompakt ? '-kompakt' : ''}`); return '<div>Vorbereitet</div>'; },
+    // Seit gestern / Kundenanliegen (23.12.2026): eigene Bausteine mit eigenen Tests (uebergabe*.test.mjs, kundenanliegen.test.mjs).
+    seitGesternKarte: () => '', ensureSeitGestern: () => {}, ueb: {}, kundenanliegen: () => [], kundenanliegenZeile: () => '',
     warenkennzahlBlock: block('Warenkennzahl'), inhaberZeile: o => { waren.inhaber = o; bloecke.push('Inhaberzeile'); return '<div>Inhaberzeile</div>'; }, lexwareFaelligAnzahl: () => 3, nebenbereichZusatz: () => ' · 2 offene Anfragen', shopwache: { daten: null },
   });
   return { html: api.viewHeute(), geladen, bloecke, sichten, waren };
@@ -62,7 +64,9 @@ test('Shop ist Standard und Waren stehen vor Mustern, danach Aufraeumen und vorh
   assert.ok(r.geladen.includes('FreigabenListe'), 'Mitarbeiter laden die Liste');
   for (const name of ['KundenBestellungen', 'EinkaufAuftragsstatus', 'EinkaufBestellungen', 'MusterPacken']) assert.ok(r.geladen.includes(name));
   // Block "Probleme" seit 08.12.2026 entfernt (Inhaber): seine Quellen laedt die Shop-Übersicht nicht mehr.
-  for (const name of ['KundenRueckrufe', 'ShopifyAbgleich', 'Belege']) assert.ok(!r.geladen.includes(name), `${name} nur noch in der Gesamtübersicht`);
+  assert.ok(!r.geladen.includes('ShopifyAbgleich'), 'ShopifyAbgleich nur noch in der Gesamtübersicht');
+  // Zeile "Kundenanliegen" (23.12.2026): Rueckrufe und Stornos (Belege) zaehlen wieder auf der Shop-Übersicht.
+  for (const name of ['KundenRueckrufe', 'Belege']) assert.ok(r.geladen.includes(name), `${name} fuer die Zeile Kundenanliegen`);
   // Kundenfaelle und Team-Aufgaben gehoeren in den Nebenbereich - ihre To-dos stehen nie oben, also kein Abruf.
   for (const name of ['KundenFaelle', 'HeuteAufgaben', 'LadenZahlen', 'EinkaufKennzahlen', 'Shopwache', 'Akquise', 'Ausschreibungen']) assert.ok(!r.geladen.includes(name), `${name} gehoert nicht zum Standardabruf eines Mitarbeiters`);
   // Die Service-Anfragen kommen fuer die Zahl an "Weitere Bereiche" mit (#44).

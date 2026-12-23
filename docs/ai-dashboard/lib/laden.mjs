@@ -28,7 +28,8 @@ export function ladenTodos({ rueckrufe = [], kundeWartet = [], aufgaben = [], zu
   const heute = alsTag(jetzt);
   const zeile = (z) => {
     const alterTage = tageSeit(z.seit, jetzt);
-    return { ...z, alterTage, ton: tonNachAlter(alterTage, ...z.frist), alter: alterText(alterTage, z.alterBezug), frist: undefined };
+    // rotAb: ab so vielen Tagen ist die Zeile rot - "Seit gestern" erkennt daran, was erst seitdem rot ist (lib/uebergabe.mjs).
+    return { ...z, alterTage, ton: tonNachAlter(alterTage, ...z.frist), alter: alterText(alterTage, z.alterBezug), rotAb: z.frist?.[1] ?? null, frist: undefined };
   };
   const liste = [
     // href: abgeschlossen wird ein Rueckruf nur unter Kunden › Rueckrufe (mit Notiz). Der Laden laeuft ohne Menue,
@@ -55,7 +56,8 @@ export function ladenTodos({ rueckrufe = [], kundeWartet = [], aufgaben = [], zu
         hinweis: s.hinweis, ...(vorsatz === 'schnitt' ? { schnitt: bezug } : {}), ...(vorsatz === 'packen' ? { packen: bezug } : {}),
       });
     }),
-    ...aufgaben.filter(a => !a.erledigtAm).map(a => zeile({
+    // Die Feierabend-Uebergabe liegt in derselben Ablage, ist aber keine Aufgabe: sie steht oben unter "Seit gestern".
+    ...aufgaben.filter(a => !a.erledigtAm && a.art !== 'Übergabe').map(a => zeile({
       schluessel: `aufgabe:${a.id}`, art: a.art, von: null, text: a.text, seit: a.erstelltAm, frist: FRISTEN.laden_aufgabe, aufgabeId: a.id,
     })),
   ];
