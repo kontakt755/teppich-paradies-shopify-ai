@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   ORDERS_QUERY, ORDER_IDS_QUERY, BEZUG_QUERY, ORDER_AGREEMENTS_QUERY, BASIS_ROLLEN_QUERY, FESTPREIS_QUELLEN_QUERY,
-  fetchOrdersGeaendert,
+  fetchOrdersGeaendert, unvollstaendigeBestellungen,
 } from '../sync/orders.mjs';
 import { TEIL_FN } from '../scripts/aktualisieren.mjs';
 
@@ -25,7 +25,8 @@ const nr = (gid) => Number(String(gid).split('/').pop());
  * `relevant` steht fuer die Abgrenzung von baueRelevantQuery.
  */
 function attrappe() {
-  const s = { orders: new Map(), varianten: new Map(), kunden: new Map(), basis: new Map(), aufrufe: [] };
+  // kaputt.basis / kaputt.agreements: diese Abfrage scheitert (wie "Throttled" nach dem einen Neuversuch).
+  const s = { orders: new Map(), varianten: new Map(), kunden: new Map(), basis: new Map(), aufrufe: [], kaputt: { basis: false, agreements: false } };
   const variante = (id) => (s.varianten.has(id) ? kopie(s.varianten.get(id)) : null);
   const alsApi = (o) => ({
     ...kopie(o.daten),
@@ -54,6 +55,8 @@ function attrappe() {
       if (query === BEZUG_QUERY || query.includes('OpsQuellvarianten') || query === FESTPREIS_QUELLEN_QUERY) {
         return { nodes: v.ids.map((id) => (s.kunden.has(id) && query === BEZUG_QUERY ? kopie(s.kunden.get(id)) : variante(id))) };
       }
+      if (query === ORDER_AGREEMENTS_QUERY && s.kaputt.agreements) throw new Error('Shopify GraphQL: Throttled');
+      if (query === BASIS_ROLLEN_QUERY && s.kaputt.basis) throw new Error('Shopify GraphQL: Throttled');
       if (query === ORDER_AGREEMENTS_QUERY) return { nodes: v.ids.map((id) => ({ id, agreements: { pageInfo: { hasNextPage: false }, nodes: [] } })) };
       if (query === BASIS_ROLLEN_QUERY) return { product: { id: v.id, variants: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: kopie(s.basis.get(v.id) ?? []) } } };
       if (query.includes('OpsLieferanten')) return { metaobjects: { nodes: [{ id: 'gid://shopify/Metaobject/1', kuerzel: { value: 'A' } }] } };
@@ -203,4 +206,93 @@ test('Festpreis-Zeilen werden immer nachgeladen, unveraenderte Bestellungen nie'
   assert.equal(g.neuGeladen, 1);
   assert.equal(g.unveraendert, 4);
   assert.equal(g.orders.find((o) => o.id === 'gid://shopify/Order/2').lineItems.nodes[0].festpreis, undefined, 'frisch geladen statt gespeichert');
+});
+
+/** Voller Lauf, Kopie, eine Aenderung, dann voller und kurzer Lauf auf denselben Daten. */
+async function vergleiche(aendern) {
+  const a = aufbauen();
+  const voll = tmp();
+  await lauf(voll, a, 'voll');
+  const neu = tmp();
+  fs.cpSync(path.join(voll, 'bestelluebersicht'), path.join(neu, 'bestelluebersicht'), { recursive: true });
+  const updatedAtVorher = [...a.s.orders.values()].map((o) => [o.id, o.updatedAt]);
+  aendern(a.s);
+  assert.deepEqual([...a.s.orders.values()].map((o) => [o.id, o.updatedAt]), updatedAtVorher, 'updatedAt bleibt ueberall gleich');
+  await lauf(voll, a, 'voll');
+  const r = await lauf(neu, a, 'geaendert');
+  const ist = lese(neu, 'bestelluebersicht/orders.json');
+  assert.deepEqual(ohneZeit(ist), ohneZeit(lese(voll, 'bestelluebersicht/orders.json')));
+  return { r, ist, bestellung: (n) => ist.orders.find((o) => o.id === `gid://shopify/Order/${n}`) };
+}
+
+test('isoliert: nur der Kunde aendert sich (numberOfOrders), updatedAt gleich - Kundenvergleich', async () => {
+  const { r, bestellung } = await vergleiche((s) => { s.kunden.get('gid://shopify/Customer/2').numberOfOrders = '3'; });
+  assert.match(r.hinweis, /1 neu geladen, 4 unverändert/);
+  assert.equal(bestellung(3).customer.numberOfOrders, '3');
+});
+
+test('isoliert: nur das Produktbild aendert sich, updatedAt gleich - Variantenvergleich (Bild)', async () => {
+  const { r, bestellung } = await vergleiche((s) => { s.varianten.get('gid://shopify/ProductVariant/12').product.featuredMedia.preview.image.url = 'https://cdn.example/12-neu.jpg'; });
+  assert.match(r.hinweis, /1 neu geladen, 4 unverändert/);
+  assert.equal(bestellung(2).lineItems.nodes[0].variant.product.featuredImage.url, 'https://cdn.example/12-neu.jpg');
+});
+
+test('isoliert: nur ein Einkaufs-Metafeld der Variante aendert sich, updatedAt gleich - Variantenvergleich (Metafelder)', async () => {
+  const { r, bestellung } = await vergleiche((s) => { s.varianten.get('gid://shopify/ProductVariant/13').metafields.nodes[0].value = 'A-301'; });
+  assert.match(r.hinweis, /1 neu geladen, 4 unverändert/);
+  assert.equal(bestellung(3).lineItems.nodes[0].variant.metafields[0].value, 'A-301');
+});
+
+test('Rollenbreiten nicht geladen: Bestellung bleibt markiert, der naechste kurze Lauf laedt sie neu, die Warnung geht nicht verloren', async () => {
+  const a = aufbauen();
+  const dir = tmp();
+  a.s.kaputt.basis = true;
+  const r1 = await lauf(dir, a, 'voll');
+  assert.match(r1.hinweis, /Rollenbreiten nicht geladen/);
+  assert.deepEqual(lese(dir, 'bestelluebersicht/orders.json').unvollstaendig, { ids: ['gid://shopify/Order/5'] });
+
+  // Scheitert es wieder: Bestellung 5 neu geladen (nicht als unveraendert uebernommen), Warnung bleibt.
+  const r2 = await lauf(dir, a, 'geaendert');
+  assert.match(r2.hinweis, /1 neu geladen, 4 unverändert/);
+  assert.match(r2.hinweis, /Rollenbreiten nicht geladen/);
+  assert.deepEqual(lese(dir, 'bestelluebersicht/orders.json').unvollstaendig, { ids: ['gid://shopify/Order/5'] });
+
+  // Klappt es: Rollen da, Markierung und Warnung weg; danach wieder nichts nachzuladen.
+  a.s.kaputt.basis = false;
+  const r3 = await lauf(dir, a, 'geaendert');
+  assert.doesNotMatch(r3.hinweis, /Rollenbreiten nicht geladen/);
+  const j = lese(dir, 'bestelluebersicht/orders.json');
+  assert.equal(j.unvollstaendig, undefined);
+  assert.equal(j.orders.find((o) => o.id === 'gid://shopify/Order/5').lineItems.nodes[0].variant.product.basisRollen[0].rolleCm, 400);
+  const r4 = await lauf(dir, a, 'geaendert');
+  assert.match(r4.hinweis, /0 neu geladen, 5 unverändert/);
+});
+
+test('Nachbestellungen nicht geladen: betroffene Bestellungen werden im naechsten kurzen Lauf neu geladen', async () => {
+  const a = aufbauen();
+  const dir = tmp();
+  a.s.kaputt.agreements = true;
+  const r1 = await lauf(dir, a, 'voll');
+  assert.match(r1.hinweis, /Nachbestellungen nicht geladen/);
+  const ids = lese(dir, 'bestelluebersicht/orders.json').unvollstaendig.ids;
+  assert.deepEqual(ids, ['gid://shopify/Order/1', 'gid://shopify/Order/2', 'gid://shopify/Order/3', 'gid://shopify/Order/5'], 'offen und nachtraeglich geaendert, ohne die versendete #4');
+  a.s.kaputt.agreements = false;
+  const r2 = await lauf(dir, a, 'geaendert');
+  assert.match(r2.hinweis, /4 neu geladen, 1 unverändert/);
+  assert.doesNotMatch(r2.hinweis, /Nachbestellungen nicht geladen/);
+  const j = lese(dir, 'bestelluebersicht/orders.json');
+  assert.equal(j.unvollstaendig, undefined);
+  assert.ok(j.orders.filter((o) => ids.includes(o.id)).every((o) => o.agreements));
+});
+
+test('unvollstaendigeBestellungen: ohne Fehler leer, je Fehlerart nur die betroffenen', () => {
+  const o = (id, extra = {}) => ({ id, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-02T00:00:00Z', cancelledAt: null, displayFulfillmentStatus: 'UNFULFILLED', lineItems: { nodes: [] }, ...extra });
+  const mitBasis = o('A', { lineItems: { nodes: [{ variant: { product: { metafields: [{ namespace: 'service', key: 'einfass_basis', value: 'gid://shopify/Product/9' }] } } }] } });
+  const mitFestpreis = o('F', { lineItems: { nodes: [{ festpreis: { sku: 'FP' } }] } });
+  const fertig = o('V', { displayFulfillmentStatus: 'FULFILLED' });
+  const alle = [mitBasis, mitFestpreis, fertig];
+  assert.deepEqual(unvollstaendigeBestellungen(alle, {}), []);
+  assert.deepEqual(unvollstaendigeBestellungen(alle, { basisRollen: { fehler: 'x' } }), ['A']);
+  assert.deepEqual(unvollstaendigeBestellungen(alle, { festpreis: { fehler: 'x' } }), ['F']);
+  assert.deepEqual(unvollstaendigeBestellungen(alle, { agreements: { fehler: 'x' } }), ['A', 'F']);
 });

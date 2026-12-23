@@ -632,11 +632,32 @@ function bezugUnveraendert(order, frisch) {
  * Teppich nach Mass (basisRollen), Aenderungen an Sendungen oder Metafeldern, die updatedAt nicht setzen.
  * Deshalb laeuft der volle Abruf weiter regelmaessig (sync-dienst.mjs, TP_SYNC_VOLL_MINUTEN).
  *
+ * `erzwingen`: Kennungen, die in jedem Fall neu geladen werden (unvollstaendigeBestellungen des letzten Laufs).
+ *
  * @returns {Promise<{orders?:Array, seiten:number, gesammelt:boolean, query:string, agreements?:object,
  *   neuGeladen:number, unveraendert:number, vollNoetig?:string}>} vollNoetig: Grund, warum nur der volle Abruf
  *   ein sicheres Ergebnis liefert (dann ohne orders).
  */
-export async function fetchOrdersGeaendert(proxy, bisher, { tageFenster = STANDARD_TAGE_FENSTER, warten, jetzt } = {}) {
+/**
+ * Bestellungen, deren Zusatzdaten im letzten Abruf nicht vollstaendig ankamen: scheiterten die Rollenbreiten
+ * (ergaenzeBasisRollen), alle mit Teppich nach Mass (service.einfass_basis); scheiterten die Nachbestellungen,
+ * alle, die sie brauchen und nicht haben; scheiterten die Festpreis-Quellen, alle mit Festpreis-Zeile. Bewusst
+ * grosszuegig: ein Fehler bricht die Ergaenzung mittendrin ab. fetchOrdersGeaendert laedt diese Bestellungen im
+ * naechsten Lauf in jedem Fall neu - sonst galten sie als unveraendert, der Warnhinweis verschwaende, und ein
+ * Teppich nach Mass wuerde still mit der verknuepften (zu schmalen) Rolle bestellt.
+ * Arbeitet auf der normalisierten Form (orders.json).
+ */
+export function unvollstaendigeBestellungen(orders = [], { basisRollen, agreements, festpreis } = {}) {
+  const hatEinfassBasis = (o) => (o.lineItems?.nodes ?? []).some(li => (li?.variant?.product?.metafields ?? []).some(m => m?.namespace === 'service' && m?.key === 'einfass_basis'));
+  const hatFestpreis = (o) => (o.lineItems?.nodes ?? []).some(li => li?.festpreis);
+  return orders.filter(o => o?.id && (
+    (basisRollen?.fehler && hatEinfassBasis(o))
+    || (agreements?.fehler && brauchtAgreements(o) && !o.agreements)
+    || (festpreis?.fehler && hatFestpreis(o))
+  )).map(o => o.id);
+}
+
+export async function fetchOrdersGeaendert(proxy, bisher, { tageFenster = STANDARD_TAGE_FENSTER, warten, jetzt, erzwingen = [] } = {}) {
   if (!proxy || typeof proxy.execute !== 'function') throw new Error('fetchOrdersGeaendert: proxy fehlt');
   if (!(tageFenster > 0)) throw new Error('fetchOrdersGeaendert: tageFenster muss > 0 sein');
   const query = baueRelevantQuery(tageFenster, jetzt);
@@ -670,7 +691,8 @@ export async function fetchOrdersGeaendert(proxy, bisher, { tageFenster = STANDA
 
   // 2. Bezug der unveraenderten Bestellungen
   const alt = new Map(bisher.filter(o => o?.id).map(o => [o.id, o]));
-  const kandidaten = liste.map(n => alt.get(n.id)).filter((o, i) => o && o.updatedAt === liste[i].updatedAt);
+  const neuLaden = new Set(erzwingen);
+  const kandidaten = liste.map(n => alt.get(n.id)).filter((o, i) => o && o.updatedAt === liste[i].updatedAt && !neuLaden.has(o.id));
   const bezugIds = [...new Set(kandidaten.flatMap(o => [o.customer?.id, ...(o.lineItems?.nodes ?? []).map(li => li?.variant?.id)]).filter(Boolean))];
   const frisch = new Map();
   for (let i = 0; i < bezugIds.length; i += BEZUG_JE_ABRUF) {

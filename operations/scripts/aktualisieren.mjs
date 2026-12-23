@@ -92,8 +92,9 @@ function bisherigeBestellungen(ziel, jetzt = new Date()) {
     throw e;
   }
   try {
-    const orders = JSON.parse(roh)?.orders;
-    if (Array.isArray(orders)) return { orders };
+    const j = JSON.parse(roh);
+    const orders = j?.orders;
+    if (Array.isArray(orders)) return { orders, unvollstaendig: Array.isArray(j?.unvollstaendig?.ids) ? j.unvollstaendig.ids : [] };
   } catch { /* unten beiseitelegen */ }
   const kopie = `orders.unlesbar-${jetzt.toISOString().replace(/[:.]/g, '-')}.json`;
   fs.copyFileSync(ziel, path.join(path.dirname(ziel), kopie));
@@ -271,7 +272,7 @@ function inGruppen(liste, groesse) {
  */
 async function teilBestellungen(dir, _eingabe = null, optionen = {}) {
   const { erzeugeProxy } = await import('../sync/zugang.mjs');
-  const { fetchOrdersRelevant, fetchOrdersGeaendert, wartenBeiThrottle, mitArchiv, STANDARD_TAGE_FENSTER } = await import('../sync/orders.mjs');
+  const { fetchOrdersRelevant, fetchOrdersGeaendert, unvollstaendigeBestellungen, wartenBeiThrottle, mitArchiv, STANDARD_TAGE_FENSTER } = await import('../sync/orders.mjs');
   const { proxy, art } = optionen.proxy ? { proxy: optionen.proxy, art: optionen.proxy.live === false ? 'sammeln' : 'test' } : await erzeugeProxy();
   if (art === 'sammeln') throw new Error(KEIN_ZUGANG);
 
@@ -283,12 +284,13 @@ async function teilBestellungen(dir, _eingabe = null, optionen = {}) {
   const fensterAb = new Date(Date.now() - STANDARD_TAGE_FENSTER * 24 * 60 * 60 * 1000).toISOString();
   // Archiv: aeltere, abgeschlossene Bestellungen aus dem bisherigen Stand behalten (mitArchiv).
   const ziel = path.join(dir, 'bestelluebersicht', 'orders.json');
-  const { orders: bisher, unlesbar } = bisherigeBestellungen(ziel);
+  const { orders: bisher, unlesbar, unvollstaendig: bisherUnvollstaendig = [] } = bisherigeBestellungen(ziel);
   let abruf = null;
   let abrufArt = 'voll';
   if (optionen.bestellungen === 'geaendert' && unlesbar) abrufArt = 'voll (orders.json unlesbar)';
   else if (optionen.bestellungen === 'geaendert') {
-    abruf = await fetchOrdersGeaendert(proxy, bisher);
+    // Was im letzten Lauf unvollstaendig ankam (Rollenbreiten, Nachbestellungen), wird in jedem Fall neu geladen.
+    abruf = await fetchOrdersGeaendert(proxy, bisher, { erzwingen: bisherUnvollstaendig });
     if (abruf.vollNoetig) { abrufArt = `voll (${abruf.vollNoetig})`; abruf = null; } else abrufArt = `nur Geändertes: ${abruf.neuGeladen} neu geladen, ${abruf.unveraendert} unverändert`;
   }
   abruf ??= await fetchOrdersRelevant(proxy);
@@ -322,7 +324,10 @@ async function teilBestellungen(dir, _eingabe = null, optionen = {}) {
 
   fs.mkdirSync(path.dirname(ziel), { recursive: true });
   const exportiertAm = new Date().toISOString();
-  schreibeJson(ziel, { exportiertAm, orders, quellvarianten, lieferanten });
+  // Merkt sich, welche Bestellungen dieser Lauf nur unvollstaendig ergaenzen konnte (sync/orders.mjs
+  // unvollstaendigeBestellungen): der naechste Lauf mit "nur Geaendertes" laedt sie neu, statt sie zu uebernehmen.
+  const offenIds = unvollstaendigeBestellungen(frisch, { basisRollen, agreements, festpreis });
+  schreibeJson(ziel, { exportiertAm, orders, quellvarianten, lieferanten, ...(offenIds.length ? { unvollstaendig: { ids: offenIds } } : {}) });
 
   // Erfuellungen/Rueckerstattungen stecken schon in denselben Bestelldaten
   // (fulfillments/refunds in ORDERS_QUERY) - kein zweiter Abruf noetig.
