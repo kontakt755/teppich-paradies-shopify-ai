@@ -1580,8 +1580,13 @@ unlesbarem Stand; gelb „Sicherungsstand fehlt“, wenn `sicherungsstand.json` 
 `net.teppich-paradies.sicherung-ausser-haus` legt taeglich um 23:00 Uhr das neueste Tagesarchiv mit
 gpg (AES-256) verschluesselt in den Dropbox-Ordner `Teppich Paradies Sicherung`
 (`scripts/sicherung-ausser-haus.mjs`, 14 Tage Frist). Jeder Lauf entschluesselt die abgelegte Datei
-noch einmal und vergleicht die Pruefsumme. Der Stand steht in `sicherung-ausser-haus.json`;
-ein Fehlschlag oder mehr als 48 Stunden ohne Kopie werden auf „Heute“ zum roten To-do.
+noch einmal und vergleicht die Pruefsumme. Danach wartet er bis zu 45 Minuten, bis die Dropbox-App die
+Datei hochgeladen hat (Upload-Zustand der Datei im Dropbox-Ordner, ueber `osascript`; kein eigener
+Dropbox-Zugang); sonst endet er mit „… noch nicht in der Dropbox angekommen“. Die erste Kopie jedes
+Monats bleibt zusaetzlich als `monatlich/<jjjj-mm>.tar.gz.gpg` 12 Monate liegen (rund 0,2–0,3 GB je
+Monat). Der Stand steht in `sicherung-ausser-haus.json`; ein Fehlschlag oder mehr als 48 Stunden ohne
+Kopie werden auf „Heute“ zum roten To-do. Die Huellen beider Sicherungsdienste melden „stumm“ nach
+26 Stunden ohne Erfolg (`DIENST_HUELLEN` in `lib/routinen.mjs`).
 
 Einrichten und Umstellen: `bash operations/scripts/dienste-einrichten.sh --nur-sicherung` **nur aus
 `~/tp-dashboard`** starten, und erst nachdem dort `main` nachgezogen ist. Das Skript schreibt den Pfad

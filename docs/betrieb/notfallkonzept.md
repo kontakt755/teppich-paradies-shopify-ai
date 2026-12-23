@@ -12,7 +12,9 @@ auf einem neuen Mac wieder anlaufen. Geheimnisse stehen nie hier.
 2. **Was nur auf dem Mac liegt**, steckt im Tagesarchiv (22:30) und in dessen verschlüsselter Kopie außer Haus (23:00).
    Ohne diese beiden sind Auftragsstatus, Musterlager, Stopplisten, Service-Anfragen, Belege und der Quelltext
    der Auftrags-App weg.
-3. **Zugangsdaten sind absichtlich nicht im Archiv.** Sie werden neu erzeugt (Tabelle unten), nie aus alten Dateien kopiert.
+3. **Zugangsdaten sind fast alle absichtlich nicht im Archiv.** Sie werden neu erzeugt (Tabelle unten), nie aus alten Dateien kopiert.
+   Ausnahmen stehen in `SICHERUNGSPFADE` (`operations/scripts/sicherung.mjs`), z. B. der Zugang für die Daten von Lieferant A und die
+   Upload-Zugänge der Social-Zentrale: deshalb gehört das Tagesarchiv wie die Zugänge selbst behandelt (nie unverschlüsselt weitergeben).
 4. **Anmelden macht der Inhaber** (Passwort, Code, Zustimmung). Technik bereitet alles vor und nennt den einen Handgriff.
 5. **Nach jedem Szenario:** Prüfliste „Nach einem Neustart prüfen“ in `operations/README.md` durchgehen,
    dann auf „Heute“ im Control Center kein rotes To-do.
@@ -51,7 +53,12 @@ Der Shop selbst ist online.
    Alte Kopien bleiben mit dem alten Schlüssel lesbar, ihn also im Tresor behalten.
 
 **Verlustfenster:** bis zu 24 Stunden Daten (Archiv 22:30, Kopie 23:00); uncommittete Änderungen in Arbeitskopien
-und die Git-Einstellungen sind nicht im Bundle.
+und die Git-Einstellungen sind nicht im Bundle. Außer Haus liegen die letzten 14 Tageskopien und je Monat die erste
+Kopie für 12 Monate (Unterordner `monatlich/`); ein still beschädigter Stand lässt sich so bis zu einem Jahr zurückholen.
+
+**Mailprogramm im Laden:** Die Ladenpost läuft im Control Center und fällt mit dem Mac aus. Rückfall am Laden-PC ist das
+Webmail des Postfach-Anbieters (Lesezeichen am Laden-PC, Anmeldung mit dem gewohnten Zugang); damit lesen und beantworten,
+bis das Control Center wieder läuft. Outlook erst abschalten, wenn dieser Rückfall am Laden-PC einmal ausprobiert ist.
 
 ## Szenario 2: Die Platte ist voll
 
@@ -158,6 +165,8 @@ Wiederholen: vierteljährlich und nach jedem Wechsel von Schlüssel, Mac oder Cl
 ## Bekannte Lücken (Stand 06.12.2026)
 
 1. Auftrags-App-Quelltext: privates GitHub-Repository seit 09.12.2026 (w-598), wird aber nicht automatisch gepusht; aktuellste Kopie bleibt die verschlüsselte Tagessicherung (≤ 24 h alt).
+1a. Erkennung (seit 23.12.2026): Eine Sicherung ohne Erfolg fällt nach 26 Stunden als „stumm“ auf (vorher 50); die Kopie außer Haus
+    gilt erst als Erfolg, wenn die Dropbox-App sie hochgeladen hat (bis zu 45 Min. Warten, sonst Fehler „nicht in der Dropbox angekommen“).
 2. Ein einziger Rechner; es gibt keinen zweiten Mac, der Dienste übernehmen kann.
 3. Wiederherstellung auf einem fremden Mac mit anderem Benutzernamen nicht geprobt (Pfade in Plists).
 4. Zugangs-Wächter prüft Bank, Lexware, Google und Messenger nicht.
