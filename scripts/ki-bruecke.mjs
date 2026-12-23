@@ -29,6 +29,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { privatDir, schreibStatus } from '../operations/lib/routinen.mjs';
 import { auftragsOrdner, ergebnisPfad, gueltigeId, lesen, liste, STATUS_AKTIV, verwaisteMarkieren } from './ki-auftraege.mjs';
 
 export const MAX_BYTES = 24000;
@@ -202,15 +203,27 @@ export function rueckmelden(dir, register) {
   }
 }
 
+/** Lebenszeichen des Dauerdienstes (Status `ki-bruecke` in STATUS_DATEIEN, 23.12.2026): ohne Takt sieht sonst niemand,
+ * ob er haengt. Ok, solange der letzte Durchlauf ohne Fehler endete; sonst rot mit fester Art (kein freier Text). */
+export const LEBENSZEICHEN_MS = 10 * 60_000;
+export function lebenszeichen(letzterFehler) {
+  return letzterFehler ? { ok: false, art: 'durchlauf', meldung: 'Durchlauf der Warteschlange scheitert (Protokoll ki-bruecke ansehen).' }
+    : { ok: true, art: null, meldung: 'bereit' };
+}
+
 async function dienst() {
   process.umask(0o077);
   const dir = warteschlangeSichern(warteschlange());
   const wurzel = repoWurzel();
   const register = registerOrdner(wurzel);
   log(`ki-bruecke bereit: ${dir} · Repository ${wurzel}`);
-  const takt = () => { try { durchlauf(dir, { wurzel, register }); } catch (e) { log(`Fehler im Durchlauf: ${e.message}`); } };
+  let letzterFehler = null;
+  const takt = () => { try { durchlauf(dir, { wurzel, register }); letzterFehler = null; } catch (e) { letzterFehler = e; log(`Fehler im Durchlauf: ${e.message}`); } };
   takt();
   setInterval(takt, 2000);
+  const melde = () => { try { schreibStatus(privatDir(), 'ki-bruecke', lebenszeichen(letzterFehler)); } catch (e) { log(`Lebenszeichen nicht geschrieben: ${e.message}`); } };
+  melde();
+  setInterval(melde, LEBENSZEICHEN_MS);
   // Alte Antworten nach sieben Tagen wegraeumen
   setInterval(() => {
     for (const n of fs.readdirSync(dir)) {

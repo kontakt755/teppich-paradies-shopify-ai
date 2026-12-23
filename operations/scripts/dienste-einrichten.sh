@@ -38,6 +38,9 @@
 # (Liste DIENST_HUELLEN in operations/lib/routinen.mjs): nach jedem Lauf steht dann unter
 # ~/teppich-paradies-analyse/routinen/dienste/<name>.json, ob er sauber endete. Erst main nach ~/tp-dashboard
 # nachziehen, sonst fehlt die Huelle. Sicherung und Sicherung ausser Haus laufen beim Laden einmal (RunAtLoad).
+# Seit 23.12.2026 gehoeren auch Preisverlauf, Betriebskennzahlen und die Shop-Wache dazu (die Shop-Wache hatte
+# vorher keine Vorlage im Repository; sie laeuft beim Laden einmal). Social-Takt und -Tageslauf huellt
+# social/scripts/dienste-einrichten.sh, die KI-Bruecke schreibt ihr Lebenszeichen nach einem Neustart selbst.
 #
 # --sekretaer richtet net.teppich-paradies.sekretaer ein: meldet stuendlich (Mo-Sa 7-19 Uhr) den
 # Betriebsstand ohne KI per Telegram, ersatzweise Mac-Mitteilung und Datei (operations/scripts/sekretaer.mjs).

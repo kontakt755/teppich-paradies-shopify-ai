@@ -1033,7 +1033,7 @@ bestellt nichts, ändert nichts in Shopify, Lexware oder Gmail.
   (`zuletzt.json`: `gesehen`, `zeilen`, `slots`, `bestellungenSeit`).
 - **Technik-Alarm (seit 23.12.2026, `lib/technik-alarm.mjs`):** eigener Weg neben dem Bericht, im selben stündlichen
   Lauf. Bleibt ein wichtiger Dienst (`WICHTIGE_DIENSTE`: Sync, Sicherung, Sicherung außer Haus, Postfach-Dienste,
-  Musterautomatik „steht“, Sendungswächter) länger als 3 Stunden gestört oder stumm, geht **eine**
+  Preisverlauf, Musterautomatik „steht“, Sendungswächter) länger als 3 Stunden gestört oder stumm, geht **eine**
   Meldung hinaus, beim Ende eine Entwarnung. Nur an Ladentagen (`ladentage.mjs`) 8–19 Uhr, sonst gesammelt zum
   nächsten Morgen. Empfänger in `$TP_PRIVAT_DIR/sekretaer/technik-alarm.json`, ein Wert genügt:
   `{"empfaenger":"mac"}` (Voreinstellung, Datei fehlt: Mac-Mitteilung für den Benutzer am Mac), `"inhaber"` (Telegram

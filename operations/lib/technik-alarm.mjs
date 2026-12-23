@@ -39,6 +39,7 @@ export const WICHTIGE_DIENSTE = Object.freeze({
   'postfach-entwuerfe': { arten: null },
   'dienst-postfach-zustellung': { arten: null },
   'mail-entwuerfe': { arten: null },
+  'dienst-preisverlauf': { arten: null },
   'muster-versand': { arten: ['steht', 'unlesbar'] },
   sendungswaechter: { arten: null },
 });

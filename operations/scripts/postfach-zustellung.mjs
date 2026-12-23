@@ -72,7 +72,7 @@ export async function main(argv = process.argv.slice(2)) {
   }
   console.log(a.json ? JSON.stringify(erg, null, 2) : berichtText(erg));
   if (erg.fehlend.length) {
-    // Letzte Zeile auf stderr = Grund im Control Center (dienst-status.mjs), wenn der Lauf rot wird.
+    // Letzte Zeile auf stderr = Hinweis des Befunds im Control Center (dienst-status.mjs --befund 1: gelb, nicht rot).
     const f = erg.fehlend[0];
     console.error(`${erg.fehlend.length} Weiterleitung(en) fehlen bei verkauf@, z. B. ${String(f.betreff || '').slice(0, 80)}`);
   }

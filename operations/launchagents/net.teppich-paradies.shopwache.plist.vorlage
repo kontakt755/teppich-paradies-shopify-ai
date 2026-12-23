@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>net.teppich-paradies.shopwache</string>
+
+  <!-- Shop-Wache (operations/scripts/shopwache.mjs): stuendlich zur Minute 5 Stichproben im Shop. Bis 23.12.2026 lag
+       die Plist nur auf dem Mac; diese Vorlage gibt sie mit der Huelle dienst-status.mjs wieder (Status
+       routinen/dienste/shopwache.json, Stumm-Erkennung). Exit 2 = Shop kritisch meldet die Wache selbst
+       (Stoerungsverlauf), deshalb -\-ok 0,2; rot wird der Dienst nur, wenn die Wache selbst nicht laeuft.
+       Einrichten: bash operations/scripts/dienste-einrichten.sh -\-erfolgsmeldung -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>cd "$HOME/tp-dashboard" &amp;&amp; exec node operations/scripts/dienst-status.mjs dienst-shopwache --ok 0,2 -- npm run -s shop:wache -- --stichproben 3</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Minute</key><integer>5</integer></dict>
+  <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key><string>__HOME__/teppich-paradies-analyse/shopwache.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/teppich-paradies-analyse/shopwache.log</string>
+</dict>
+</plist>

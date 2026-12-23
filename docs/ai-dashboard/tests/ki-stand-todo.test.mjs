@@ -38,3 +38,13 @@ test('echter Ausfall bleibt rot: andere Routine und unlesbare Codex-Statusdatei'
   const kaputt = mit([{ id: 'codex-stand', titel: 'Codex-Kontingent', ok: false, art: 'unlesbar', meldung: 'Statusdatei unlesbar' }]);
   assert.equal(kaputt.find(x => x.id === 'routinen').ton, 'crit');
 });
+
+test('Befund eines Dienstes (dienst-status --befund): gelb, kein gestoerter Mac-Dienst', () => {
+  const r = { id: 'dienst-postfach-zustellung', titel: 'Zustellung kontakt@ → verkauf@', ok: true, befund: true, hinweis: '2 Weiterleitung(en) fehlen bei verkauf@' };
+  const t = mit([r]);
+  assert.equal(t.find(x => x.id === 'routinen'), undefined);
+  const b = t.find(x => x.id === 'befund-dienst-postfach-zustellung');
+  assert.equal(b?.ton, 'warn');
+  assert.match(b.kontext, /2 Weiterleitung/);
+  assert.equal(mit([{ ...r, befund: false }]).find(x => x.id.startsWith('befund-')), undefined, 'Hinweis ohne Befund: nichts');
+});

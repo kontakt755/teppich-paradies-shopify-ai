@@ -11,6 +11,11 @@
   <string>net.teppich-paradies.social-takt</string>
   <key>ProgramArguments</key>
   <array>
+    <!-- Huelle dienst-status.mjs (23.12.2026): Status routinen/dienste/social-takt.json, Stumm-Erkennung im Control Center. -->
+    <string>__NODE_PFAD__</string>
+    <string>__REPO_PFAD__/operations/scripts/dienst-status.mjs</string>
+    <string>dienst-social-takt</string>
+    <string>--</string>
     <string>__NODE_PFAD__</string>
     <string>__REPO_PFAD__/social/scripts/social.mjs</string>
     <string>takt</string>

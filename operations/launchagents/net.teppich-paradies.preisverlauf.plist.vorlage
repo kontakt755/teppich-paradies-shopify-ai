@@ -8,9 +8,17 @@
        Preise aller aktiven Varianten in $TP_PRIVAT_DIR/preisverlauf/verlauf.json ein und prueft den Bezugspreis
        laufender Aktionen gegen den niedrigsten Preis der letzten 30 Tage (§ 11 PAngV). Nur lesend gegen Shopify.
        Laeuft aus dem Dienst-Checkout ~/tp-dashboard.
+       Startet ueber die Huelle dienst-status.mjs (Status routinen/dienste/preisverlauf.json, Stumm-Erkennung und
+       Technik-Alarm); Exit 1 = Bezugspreis zu hoch ist ein Befund (gelbes To-do), kein Ausfall.
        Einrichten: bash operations/scripts/dienste-einrichten.sh -\-preisverlauf -->
   <key>ProgramArguments</key>
   <array>
+    <string>__NODE_PFAD__</string>
+    <string>__HOME__/tp-dashboard/operations/scripts/dienst-status.mjs</string>
+    <string>dienst-preisverlauf</string>
+    <string>--befund</string>
+    <string>1</string>
+    <string>--</string>
     <string>__NODE_PFAD__</string>
     <string>__HOME__/tp-dashboard/operations/scripts/preisverlauf.mjs</string>
     <string>--schreiben</string>
