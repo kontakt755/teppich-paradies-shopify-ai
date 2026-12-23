@@ -3,7 +3,7 @@
 // Chats (operations/lib/werkbank-fragen.mjs, Suche: npm run -s entscheidungen -- suchen "...").
 // Warum (Benutzer 2026-12-23): das Eintragen von Hand hing daran, dass jeder Chat daran denkt.
 //
-// Gespeichert werden nur Klicks auf angebotene Optionen. Getippter Text ist oft Rueckfrage oder Aufschub und der
+// Gespeichert werden nur Klicks auf angebotene Optionen ohne Notiz. Getippter Text (auch die Notiz) ist oft Rueckfrage oder Aufschub und der
 // einzige Ort, an dem ein Passwort landen kann - ihn traegt der Chat bei Bedarf selbst ein. Was der Hook auslaesst,
 // sagt er dem Chat; still verloren geht nichts.
 // Er erlaubt, sperrt und aendert nichts und endet immer mit Exit 0. Ohne privaten Ordner (Cloud) bleibt er still.
@@ -23,8 +23,15 @@ const VERTRAULICH = [
   /([a-zäöüß-](stra(ß|ss)e|str\.|weg|allee|platz|gasse|ring|damm|ufer|chaussee)|\s(Stra(ß|ss)e|Str\.|Weg|Allee|Platz|Ring|Damm|Ufer|Chaussee))\s+\d+/, // Anschrift
   /\b(Frau|Herrn?|Familie|Fam\.|Eheleute)\s+((von|van|de|zu)\s+)*[A-ZÄÖÜ]/,                 // Anrede mit Name
   /(passw(or[dt]|ört)|kennwort|token|schl(ü|ue)ssel|api[- ]?key|\b(pin|tan|puk)|code)\s*(ist|lautet|[:=])?\s*["„']?(?=[^\s"„']*\d)[^\s"„']{4,}/i, // Zugang mit Wert
+  /\b\d{5}\s+(?!Euro|Produkt|Artikel|Variant|Bild|Datei|Zeile|Kunde|Bestell|Treffer|St(ü|ue)ck)[A-ZÄÖÜ][a-zäöüß]{2,}/,          // PLZ Ort
+  /\b(Am|An der|An den|Im|Unter den|Zum|Zur)\s+[A-ZÄÖÜ][a-zäöüß]+\s+\d+[a-z]?\b/,                // Am Markt 5
+  /\bKund(e|in|en)\s+[A-ZÄÖÜ][a-zäöüß]+/,                                                  // Kunde mit Name
+  /(?<![\d.])0\d{2,4}\.\d{4,}/,                                                              // Telefon mit Punkt
   /shp(at|ss|ca|pa)_|\bgithub_pat_|\b(sk|gh[pousr]|xox[a-z]|GOCSPX)[-_]\w|\bAKIA[0-9A-Z]{12}|\bAIza[\w-]{20}|\b\d{8,}:[\w-]{30}|-----BEGIN/, // Schluessel
 ];
+
+/** Angeklickt, aber nichts entschieden ("Später entscheiden"); "Warten bis nach Weihnachten" ist eine Entscheidung. */
+const AUFSCHUB = /^(sp(ä|ae)ter( (entscheiden|kl(ä|ae)ren|fragen))?|noch (offen|unklar|nicht entscheiden)|wei(ß|ss) (ich )?(noch )?nicht|(jetzt )?nicht entscheiden|unsicher|erst (mal )?(erkl(ä|ae)ren|zeigen|fragen|kl(ä|ae)ren|besprechen).*|(bitte )?(genauer )?erkl(ä|ae)ren|muss ich .*)[.!…]*$/i;
 
 /** Gewaehlte Optionen einer Antwort ("A" oder bei Mehrfachwahl "A, B"); null, wenn etwas Getipptes dabei ist. */
 function gewaehlt(q, roh) {
@@ -53,10 +60,11 @@ export function auswerten(eingabe) {
     const thema = String(q.header || '').trim().length >= 3 ? q.header : q.question;
     const wahl = gewaehlt(q, roh);
     if (!wahl) { ausgelassen.push({ thema, grund: 'getippt' }); continue; }
-    // Erst Erklaerung und Notiz sagen einem anderen Chat, was "Variante B" heisst und unter welcher Bedingung.
-    const notiz = r.annotations?.[q.question]?.notes;
-    const entscheidung = [wahl.map(o => (o.description ? `${o.label} (${o.description})` : o.label)).join('; '),
-      typeof notiz === 'string' && notiz.trim() ? `Notiz: ${notiz.trim()}` : null].filter(Boolean).join(' – ');
+    // Eine Notiz ist oft die Bedingung der Wahl: ohne sie waere der Eintrag falsch, mit ihr stuende Getipptes in der Liste.
+    if (String(r.annotations?.[q.question]?.notes ?? '').trim()) { ausgelassen.push({ thema, grund: 'getippt' }); continue; }
+    if (wahl.every(o => AUFSCHUB.test(o.label))) { ausgelassen.push({ thema, grund: 'aufschub' }); continue; }
+    // Erst die Erklaerung sagt einem anderen Chat, was "Variante B" heisst.
+    const entscheidung = wahl.map(o => (o.description ? `${o.label} (${o.description})` : o.label)).join('; ');
     if (VERTRAULICH.some(m => m.test(`${thema}\n${q.question}\n${entscheidung}`))) { ausgelassen.push({ thema: 'eine Frage', grund: 'vertraulich' }); continue; }
     // Bei langen Texten steht die eigentliche Frage am Ende.
     const frage = q.question.length > FRAGE_MAX ? `… ${q.question.slice(-(FRAGE_MAX - 2))}` : q.question;
@@ -71,8 +79,10 @@ export function lauf(roh, { datei = fragenPfad() } = {}) {
   if (!fs.existsSync(path.dirname(datei))) return { fehler: null, hinweise };
   const { eintraege, ausgelassen } = auswerten(JSON.parse(roh));
   for (const a of ausgelassen) {
-    hinweise.push(a.grund === 'getippt'
-      ? `Getippte Antwort zu „${a.thema}“ nicht automatisch gespeichert. Ist sie eine Entscheidung mit Wirkung über den Chat hinaus: entscheidungen -- merken.`
+    hinweise.push(a.grund === 'aufschub'
+      ? `„${a.thema}“ ist noch nicht entschieden und nicht gespeichert. Soll es offen bleiben: entscheidungen -- fragen --datei <json>.`
+      : a.grund === 'getippt'
+      ? `Getippte Antwort oder Notiz zu „${a.thema}“ nicht automatisch gespeichert. Ist sie eine Entscheidung mit Wirkung über den Chat hinaus: entscheidungen -- merken.`
       : 'Eine Antwort wurde nicht gespeichert, weil Kunden- oder Zugangsdaten darin stehen könnten. Bei Bedarf ohne diese Daten: entscheidungen -- merken.');
   }
   try {

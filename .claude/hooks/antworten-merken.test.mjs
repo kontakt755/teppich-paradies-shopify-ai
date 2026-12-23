@@ -42,13 +42,14 @@ test('Suche: viele Klicks verdraengen die gemerkte Regel nicht, ein neuerer Klic
   assert.deepEqual(ids, ['e-10', 'e-9', 'e-8', 'e-7', 'e-6', 'e-1']);
 });
 const eine = (question, antwort) => auswerten(eingabe({ [question]: antwort }, [{ question, header: 'Thema', options: [{ label: 'Ja' }, { label: 'Nein' }] }]));
-test('Erklaerung, Notiz und Mehrfachwahl gehoeren zur Entscheidung', () => {
+test('Erklaerung und Mehrfachwahl gehoeren zur Entscheidung; mit Notiz traegt der Chat ein', () => {
   const options = [{ label: 'A, gross', description: 'alle Preise lassen' }, { label: 'B' }, { label: 'A' }];
   const mit = (antwort, multiSelect, annotations) => { const x = eingabe({ [FRAGE.question]: antwort }, [{ ...FRAGE, options, multiSelect }]); x.tool_response.annotations = annotations; return auswerten(x).eintraege.map(e => e.entscheidung); };
   assert.deepEqual(mit('A, gross', false), ['A, gross (alle Preise lassen)']);
   assert.deepEqual(mit('A, gross, B', true), ['A, gross (alle Preise lassen); B']);
   assert.deepEqual(mit(['B', 'A'], true), ['B; A']);
-  assert.deepEqual(mit('B', false, { [FRAGE.question]: { notes: 'nur Startseite' } }), ['B – Notiz: nur Startseite']);
+  assert.deepEqual(mit('B', false, { [FRAGE.question]: { notes: 'Passwort ist Sommerregen' } }), []);
+  assert.deepEqual(mit('B', false, { [FRAGE.question]: { notes: ' ' } }), ['B']);
   assert.deepEqual(mit('B, und noch etwas', true), []);
 });
 test('getippte Antworten speichert der Hook nicht, sagt es aber dem Chat, ohne den Text zu wiederholen', t => {
@@ -56,7 +57,7 @@ test('getippte Antworten speichert der Hook nicht, sagt es aber dem Chat, ohne d
   for (const a of ['Was empfiehlst du?', 'nimm A, aber heller', 'Passwort geheim123']) assert.deepEqual(eine('Welches?', a), { eintraege: [], ausgelassen: [{ thema: 'Thema', grund: 'getippt' }] });
   for (const a of ['', null, undefined, []]) assert.deepEqual(eine('Welches?', a), { eintraege: [], ausgelassen: [] });
   const r = hook(JSON.stringify(eingabe({ [FRAGE.question]: 'Passwort geheim123' })), dir);
-  assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /Getippte Antwort zu „Startbild“/); assert.doesNotMatch(r.stdout, /geheim123/);
+  assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /Getippte Antwort oder Notiz zu „Startbild“/); assert.doesNotMatch(r.stdout, /geheim123/);
   assert.equal(fs.existsSync(path.join(dir, 'werkbank-fragen.json')), false);
   assert.deepEqual(auswerten({ tool_name: 'AskUserQuestion', tool_response: 'abgelehnt' }).eintraege, []);
   assert.deepEqual(auswerten({ ...eingabe({ [FRAGE.question]: 'Bild A' }), tool_name: 'Bash' }).eintraege, []);
@@ -64,6 +65,7 @@ test('getippte Antworten speichert der Hook nicht, sagt es aber dem Chat, ohne d
 test('Fragen mit Kunden- oder Zugangsdaten bleiben draussen, gewoehnliche Zahlen nicht', () => {
   for (const q of ['Mail an probe@example.invalid?', 'Anrufen unter 0170 0000000?', 'Anrufen unter +49 170 0000000?', 'IBAN DE00 0000 0000 0000 0000 00 eintragen?',
     'Lieferung an Musterweg 1?', 'Lieferung an Berliner Straße 12?', 'Lieferung an Bernauer Str. 12?', 'Hallo Frau Muster, senden?', 'Mail an Frau A. Muster?', 'Mail an Herrn von Muster?', 'Mail an Fam. Muster?',
+    'Kundin Erika Muster anrufen?', 'Paket nach Am Markt 5?', 'Versand nach 00000 Musterort?', 'Anrufen unter 0170.1234567?',
     'Passwort geheim123 eintragen?', 'Zugangscode 4711 verwenden?', 'PIN: 1234 richtig?', `Schlüssel shpat_${'a'.repeat(32)} nehmen?`]) {
     assert.deepEqual(eine(q, 'Ja').ausgelassen.map(x => x.grund), ['vertraulich'], q);
   }
@@ -71,6 +73,9 @@ test('Fragen mit Kunden- oder Zugangsdaten bleiben draussen, gewoehnliche Zahlen
     'Preis von 1.299,00 € auf 1.199,00 €?', 'Anmeldung mit Passwort oder mit Link?', 'Mach es in Claude Code oder Codex?', 'Maß 200 x 300 cm in 2 Wochen?']) {
     assert.equal(eine(q, 'Ja').eintraege.length, 1, q);
   }
+  const wahl = label => auswerten(eingabe({ [FRAGE.question]: label }, [{ ...FRAGE, options: [{ label }, { label: 'Ja' }] }]));
+  for (const l of ['Später', 'Später entscheiden', 'Weiß nicht', 'Erst erklären', 'Noch offen']) assert.deepEqual(wahl(l).ausgelassen.map(x => x.grund), ['aufschub'], l);
+  for (const l of ['Warten bis nach Weihnachten', 'Noch nicht live stellen', 'Später im Januar bauen', 'So lassen']) assert.equal(wahl(l).eintraege.length, 1, l);
   const [e] = eine(`${'Vorgeschichte '.repeat(80)}Welches Bild?`, 'Ja').eintraege;
   assert.ok(e.frage.length <= 600); assert.match(e.frage, /Welches Bild\?$/);
 });
