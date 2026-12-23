@@ -9,7 +9,7 @@ import { esc, fmtDate, fmtDateTime, toast } from '../kern/helfer.mjs';
 import { fetchEinkauf, orgSchreiben } from '../kern/api.mjs';
 import { render } from '../kern/render.mjs';
 import { kundenLinkWert } from '../lib/kunden-linkwert.mjs';
-import { AELTER_TAGE, GRUPPEN, STAENDE, gruppeVon, kurzZeit, sortiereVorgaenge, statusTeile, tagPlus, tagVon, teileZitat, verlaufMit, verlinkt } from '../lib/ladenpost.mjs';
+import { AELTER_TAGE, GRUPPEN, STAENDE, bereichVon, gruppeVon, kurzZeit, sortiereVorgaenge, startAbschnitte, statusTeile, tagPlus, tagVon, teileZitat, verlaufMit, verlinkt } from '../lib/ladenpost.mjs';
 import { andereReiter, beiBriefWeg, briefBeginnen, briefEingabe, briefFuer, briefHinweis, briefKlick, briefMaske, briefOhneMail, letzteNeue, mailsGesehen, netzText, offeneBriefe } from './post-schreiben.mjs';
 
 const NEU_LADEN_MS = 60 * 1000;
@@ -17,7 +17,7 @@ const WER_KEY = 'tp-post-wer';
 const TIPPPAUSE_MS = 30_000;
 let getippt = 0;
 // Beim Oeffnen steht "Was ist zu tun" (Uebersicht), nicht der Posteingang: der ist links einen Klick entfernt.
-const leer = () => ({ rueck: null, uebergabe: null, rueckruf: null, rueckrufTag: null, arbeit: null, bereich: 'start', gruppe: 'aktuell', neu: letzteNeue(),  datum: null, ordner: null, liste: null, wahl: null, mail: null, kunde: null, bilder: null, schluessel: '', ungelesen: false, q: '', laedtListe: false, laedtMehr: false, timer: null, anfrage: 0 });
+const leer = () => ({ rueck: null, uebergabe: null, abwesendOffen: false, rueckruf: null, rueckrufTag: null, arbeit: null, bereich: 'start', gruppe: 'aktuell', neu: letzteNeue(),  datum: null, ordner: null, liste: null, wahl: null, mail: null, kunde: null, bilder: null, schluessel: '', ungelesen: false, q: '', laedtListe: false, laedtMehr: false, timer: null, anfrage: 0 });
 let post = leer();
 /**
  * Die Arbeitsliste, wie sie zuletzt auf dem Bildschirm stand. Im Hintergrund und beim Tippen holt die Ansicht still
@@ -99,6 +99,8 @@ const adr = (pfad, p) => `/api/laden/${pfad}?${new URLSearchParams(p)}`;
 /** Gilt nur fuer heute: am gemeinsamen Rechner stuende sonst morgen noch der Name von gestern. */
 export const werBinIch = () => { try { const [tag, w] = JSON.parse(localStorage.getItem(WER_KEY) || '[]'); return tag === tagVon(new Date()) && personen().includes(w) ? w : ''; } catch { return ''; } };
 const personen = () => post.arbeit?.personen || post.ordner?.personen || post.kunde?.personen || [];
+/** Wer heute laut Eintrag nicht da ist: an ihn wird nicht uebergeben. */
+const heuteWeg = () => { const heute = tagVon(new Date()); return new Set((post.arbeit?.abwesend || []).filter(a => a.von <= heute && a.bis >= heute).map(a => a.wer)); };
 
 /** Beim Betreten und Verlassen der Route (gleiche Stellen wie ladenRouteAbgleichen). */
 export function postRouteAbgleichen() {
@@ -165,7 +167,7 @@ async function vorgang(aktion, { text = '', nachfassenAm = null, an = null } = {
   const id = post.wahl; const key = notizKey();
   if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return; }
   const name = post.kunde?.name || '';
-  const v = await tu('post-vorgang', { id, aktion, text, wer: werBinIch(), ...(an ? { an } : {}), nachfassenAm, gesehen: gesehen(), klick: post.kunde?.vorgang?.klick ?? null }, () => (aktion === 'uebergeben' ? `Übergeben an ${an}` : `Eingetragen${name ? ` bei ${name}` : ''}`));
+  const v = await tu('post-vorgang', { id, aktion, text, wer: werBinIch(), ...(an ? { an } : {}), nachfassenAm, gesehen: gesehen(), klick: post.kunde?.vorgang?.klick ?? null }, r => klickMeldung(aktion, { name, an, r }));
   if (!v) return;
   if (text && (notizen.get(key) || '').trim() === text) notizWeg(key);
   if (aktion === 'uebergeben') post.uebergabe = null;
@@ -176,13 +178,57 @@ async function vorgang(aktion, { text = '', nachfassenAm = null, an = null } = {
   holeArbeit();
 }
 
+/**
+ * Rueckmeldung nach einem Klick rechts: sagt, was jetzt gilt (Fuenf-Minuten-Test 23.12.: "Eingetragen bei …" nach
+ * „Ich übernehme“, „Angerufen“ und „Datum speichern“ liess offen, was eingetragen war).
+ */
+function klickMeldung(aktion, { name = '', an = null, r = null } = {}) {
+  const bei = name ? ` bei ${name}` : '';
+  const tag = r?.stand?.nachfassenAm ? tagText(r.stand.nachfassenAm) : '';
+  const texte = {
+    uebergeben: `Übergeben an ${an}`,
+    uebernehmen: `Du kümmerst dich${name ? ` um ${name}` : ''}`,
+    abloesen: `Du kümmerst dich jetzt${name ? ` um ${name}` : ''}`,
+    zurueckgeben: `Zurückgegeben${name ? `: ${name}` : ''}. Jetzt kümmert sich niemand.`,
+    angerufen: `Anruf eingetragen${bei}`,
+    'nicht-erreicht': `„Nicht erreicht“ eingetragen${bei}`,
+    rueckruf: `Rückruf${tag ? ` am ${tag}` : ''} eingetragen${bei}`,
+    nachfassen: tag ? `Am ${tag} steht ${name || 'der Kunde'} unter „Heute fällig“.` : 'Datum gespeichert',
+    notiz: `Notiz gespeichert${bei}`,
+    erledigt: `Erledigt${name ? `: ${name}` : ''}`,
+    oeffnen: `Wieder offen${name ? `: ${name}` : ''}`,
+  };
+  return texte[aktion] || `Eingetragen${bei}`;
+}
+
 async function verschiebe(ziel) {
   const id = post.wahl;
-  if (!await tu('post-verschieben', { id, ziel }, r => `Verschoben nach ${r.nach}${r.offen ? '. Der Kunde steht jetzt unter „Wir sind dran“.' : ''}`)) return;
+  const name = post.kunde?.name || '';
+  if (!await tu('post-verschieben', { id, ziel, wer: werBinIch() || null }, r => `Verschoben nach ${r.nach}${r.offen ? '. Der Kunde steht jetzt unter „Wir sind dran“.' : r.erledigt ? `. ${name || 'Der Kunde'} steht jetzt unter „Erledigt“.` : ''}`)) return;
   if (post.liste?.mails) post.liste = { ...post.liste, mails: post.liste.mails.filter(m => m.id !== id) };
   if (post.wahl === id) Object.assign(post, { wahl: null, mail: null, kunde: null });
   zeichne();
   holeOrdner(); holeListe({ still: true }); holeArbeit();
+}
+
+async function abwesendSetzen() {
+  if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return; }
+  const wert = s => document.querySelector(s)?.value || '';
+  const person = wert('#postAbwesendWer'); const von = wert('#postAbwesendVon'); const bis = wert('#postAbwesendBis');
+  const r = await tu('post-abwesend', { aktion: 'setzen', person, von, bis, wer: werBinIch() }, () => `Eingetragen: ${person} ist ${von === bis ? `am ${tagText(von)}` : `vom ${tagText(von)} bis ${tagText(bis)}`} nicht da.`);
+  if (!r) return;
+  post.abwesendOffen = false;
+  if (post.arbeit) post.arbeit.abwesend = r.abwesend;
+  zeichne();
+  holeArbeit();
+}
+async function abwesendWeg(id) {
+  if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return; }
+  const r = await tu('post-abwesend', { aktion: 'entfernen', id, wer: werBinIch() }, () => 'Eintrag entfernt');
+  if (!r) return;
+  if (post.arbeit) post.arbeit.abwesend = r.abwesend;
+  zeichne();
+  holeArbeit();
 }
 
 async function markiere(id, gelesen) {
@@ -294,11 +340,7 @@ function ordnerSpalte() {
 }
 
 const BEREICHE = [['start', 'Übersicht'], ['neu', 'Neu'], ['wir', 'Wir sind dran'], ['faellig', 'Heute fällig'], ['kunde', 'Warten auf Kunde'], ['lieferant', 'Warten auf Lieferant'], ['spaeter', 'Wieder melden'], ['erledigt', 'Erledigt']];
-/**
- * Jeder Vorgang steht in genau einer Liste; was zum Nachfassen oder Wiedermelden faellig ist, nur unter "Heute faellig".
- * Ein Tag zum Wiedermelden in der Zukunft nimmt den Vorgang aus "Wir sind dran", bis er faellig ist.
- */
-const bereichVon = v => (v.stand.faellig ? 'faellig' : v.stand.wiedermelden ? 'spaeter' : v.stand.art);
+/** Jeder Vorgang steht in genau einer Liste (bereichVon in lib/ladenpost.mjs). */
 const imBereich = (art, arbeit = post.arbeit) => (arbeit?.vorgaenge || []).filter(v => bereichVon(v) === art);
 const inGruppe = (g, arbeit = post.arbeit) => imBereich('wir', arbeit).filter(v => gruppeVon(v) === g);
 /** Was die Zahl links zaehlt: dieselbe Menge, die nach dem Klick dasteht. */
@@ -312,7 +354,26 @@ function arbeitSpalte() {
     // Die Uebersicht zeigt dieselben Vorgaenge wie die Listen darunter: keine eigene Zahl.
     const n = art === 'start' ? 0 : zuTun(art).length;
     return `<li><button type="button" class="post-ordner" data-post-bereich="${art}"${!post.q && post.bereich === art ? ' aria-current="true"' : ''}><span>${text}</span><span class="post-zahl${n && ['neu', 'wir', 'faellig'].includes(art) ? ' post-neu' : ''}">${n || ''}</span></button></li>`;
-  }).join('')}</ul>${post.arbeit.hinweise.map(h => `<p class="post-hinweis small">${esc(h)}</p>`).join('')}`;
+  }).join('')}</ul>${post.arbeit.hinweise.map(h => `<p class="post-hinweis small">${esc(h)}</p>`).join('')}${abwesendBlock()}`;
+}
+
+const tagText = tag => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.`;
+/**
+ * Wer nicht im Laden ist: eintragen, ansehen, entfernen. Seine offenen Vorgaenge stehen dann fuer alle oben unter
+ * "Ohne Vertretung – bitte übernehmen". Nichts wird umgehaengt, keine Mail geht raus.
+ */
+function abwesendBlock() {
+  const liste = post.arbeit?.abwesend || [];
+  const heute = tagVon(new Date());
+  const zeile = a => `<li class="small">${esc(a.wer)}: ${a.von === a.bis ? tagText(a.von) : `${tagText(a.von)} bis ${tagText(a.bis)}`} <button type="button" class="post-link" data-post-abwesend-weg="${esc(a.id)}" aria-label="Eintrag für ${esc(a.wer)} entfernen">Entfernen</button></li>`;
+  const form = post.abwesendOffen ? `<div class="post-klappe" role="group" aria-label="Abwesenheit eintragen">
+      <label class="small">Wer? <select id="postAbwesendWer">${personen().map(n => `<option>${esc(n)}</option>`).join('')}</select></label>
+      <label class="small">von <input type="date" id="postAbwesendVon" value="${heute}" min="${heute}" max="${tagPlus(new Date(), 180)}"></label>
+      <label class="small">bis <input type="date" id="postAbwesendBis" value="${heute}" min="${heute}" max="${tagPlus(new Date(), 270)}"></label>
+      <div class="post-knoepfe"><button type="button" class="btn btn-primary" data-post-abwesend-setzen>Eintragen</button><button type="button" class="btn" data-post-abwesend-auf>Abbrechen</button></div>
+    </div>` : '';
+  return `<h2 class="post-gruppe">Nicht im Laden</h2>${liste.length ? `<ul class="post-liste post-abwesend">${liste.map(zeile).join('')}</ul>` : '<p class="post-hinweis small">Alle sind da.</p>'}
+    ${post.abwesendOffen ? form : '<button type="button" class="btn btn-sm" data-post-abwesend-auf>Abwesenheit eintragen</button>'}`;
 }
 
 /** "Neu" zeigt nur Kunden: sagen, was sonst noch ungelesen im Posteingang liegt. */
@@ -374,10 +435,11 @@ function vorgangZeile(v) {
 }
 
 const START_MAX = 25;
+/** Ohne `bereich` (eigene Liste links) stehen alle da: sonst fiele ab dem 26. Eintrag einer aus jeder Liste. */
 function abschnitt(titel, liste, { bereich = '', hinweis = '' } = {}) {
   if (!liste.length) return '';
   return `<section class="post-abschnitt" aria-label="${esc(titel)}"><h2 class="post-gruppe">${esc(titel)} <span class="post-zahl post-neu">${liste.length}</span></h2>${hinweis}
-    <ul class="post-liste">${liste.slice(0, START_MAX).map(vorgangZeile).join('')}</ul>
+    <ul class="post-liste">${liste.slice(0, bereich ? START_MAX : 200).map(vorgangZeile).join('')}</ul>
     ${liste.length > START_MAX && bereich ? `<button type="button" class="btn post-mehr" data-post-bereich="${bereich}">Alle ${liste.length} zeigen</button>` : ''}</section>`;
 }
 /**
@@ -387,23 +449,19 @@ function abschnitt(titel, liste, { bereich = '', hinweis = '' } = {}) {
 function startListe() {
   if (!post.arbeit) return '<p class="post-hinweis">Lade …</p>';
   if (post.arbeit.fehler) return stoerung(post.arbeit);
-  const ich = werBinIch();
-  const fuerMich = ich ? sortiereVorgaenge(post.arbeit.vorgaenge.filter(v => v.uebergabe?.an === ich), 'wir') : [];
-  const ohne = l => l.filter(v => !fuerMich.includes(v));
-  const wartet = ohne(sortiereVorgaenge([...imBereich('neu'), ...inGruppe('aktuell')], 'wir'));
-  const faellig = ohne(sortiereVorgaenge(imBereich('faellig'), 'faellig'));
-  const warten = ohne(sortiereVorgaenge([...imBereich('kunde'), ...imBereich('lieferant'), ...imBereich('spaeter')], 'spaeter'));
-  const erledigt = sortiereVorgaenge(imBereich('erledigt'), 'erledigt');
-  const nebenbei = Object.keys(GRUPPE_TEXT).map(g => [g, inGruppe(g).length]).filter(([, n]) => n);
+  const ab = startAbschnitte(post.arbeit.vorgaenge, { ich: werBinIch() });
+  const nebenbei = Object.entries(ab.nebenbei).map(([g, l]) => [g, l.length]).filter(([, n]) => n);
   const eingang = post.ordner?.fehler ? null : post.ordner?.ordner?.find(o => o.art === 'eingang');
   const kopf = `<div class="post-start-kopf"><p class="post-hinweis small">Hier steht, wer auf uns wartet, was heute fällig ist und auf wen wir warten.</p>${eingang ? `<button type="button" class="btn" data-post-ordner="${esc(eingang.schluessel)}">Zum Posteingang${eingang.ungelesen ? ` (${eingang.ungelesen} ungelesen)` : ''}</button>` : ''}</div>`;
   const rest = nebenbei.length ? `<p class="post-hinweis small">Dazu ${nebenbei.map(([g, n]) => `<button type="button" class="post-link" data-post-bereich="wir" data-post-gruppe-wahl="${g}">${n} ${g === 'bestaetigung' ? (n === 1 ? 'Auftragsbestätigung' : 'Auftragsbestätigungen') : n === 1 ? 'älterer Vorgang' : 'ältere Vorgänge'}</button>`).join(' und ')} ohne Zuständigen.</p>` : '';
   const html = [
-    abschnitt('An dich übergeben', fuerMich),
-    abschnitt('Kunde wartet auf uns', wartet, { bereich: 'wir', hinweis: rest }) || (rest ? `<section class="post-abschnitt"><h2 class="post-gruppe">Kunde wartet auf uns</h2><p class="post-hinweis small">Gerade wartet niemand auf eine Antwort.</p>${rest}</section>` : ''),
-    abschnitt('Heute fällig: nachfassen, wieder melden', faellig, { bereich: 'faellig' }),
-    abschnitt('Wir warten', warten, { bereich: 'kunde' }),
+    abschnitt('An dich übergeben', ab.fuerMich),
+    abschnitt('Ohne Vertretung – bitte übernehmen', ab.ohneVertretung, { hinweis: '<p class="post-hinweis small">Wer sich darum kümmert, ist heute nicht da. Mail öffnen und rechts „Von … übernehmen“.</p>' }),
+    abschnitt('Kunde wartet auf uns', ab.wartet, { bereich: 'wir', hinweis: rest }) || (rest ? `<section class="post-abschnitt"><h2 class="post-gruppe">Kunde wartet auf uns</h2><p class="post-hinweis small">Gerade wartet niemand auf eine Antwort.</p>${rest}</section>` : ''),
+    abschnitt('Heute fällig: nachfassen, wieder melden', ab.faellig, { bereich: 'faellig' }),
+    abschnitt('Wir warten', ab.warten, { bereich: 'kunde' }),
   ].join('');
+  const erledigt = ab.erledigt;
   const fertig = erledigt.length ? `<details class="post-alt post-abschnitt" data-post-klapp="erledigt"><summary>Erledigt (${erledigt.length})</summary><ul class="post-liste">${erledigt.slice(0, START_MAX).map(vorgangZeile).join('')}</ul>${erledigt.length > START_MAX ? `<button type="button" class="btn post-mehr" data-post-bereich="erledigt">Alle ${erledigt.length} zeigen</button>` : ''}</details>` : '';
   return `${kopf}${html || '<p class="post-hinweis">Gerade ist nichts zu tun. Neue Mails stehen im Posteingang.</p>'}${fertig}`;
 }
@@ -503,7 +561,8 @@ function standBlock(k) {
   const wartet = art === 'kunde' || art === 'lieferant';
   const zeile = art ? [STAENDE[art], fristText(stand)].filter(Boolean).join(' · ') : 'Kein offener Vorgang';
   const b = (aktion, text, haupt = false) => `<button type="button" class="btn${haupt ? ' btn-primary' : ''}" data-post-aktion="${aktion}">${text}</button>`;
-  const ziele = personen().filter(n => n !== ich && n !== wer);
+  const weg = heuteWeg();
+  const ziele = personen().filter(n => n !== ich && n !== wer && !weg.has(n));
   const lieferant = k.art === 'lieferant';
   const uebergabeOffen = offen && post.uebergabe === adresse;
   const rueckrufOffen = offen && post.rueckruf === adresse;
@@ -511,8 +570,8 @@ function standBlock(k) {
     ${(k.vorgang.schreibt || []).filter(w => w.wer !== ich).map(w => `<p class="notice warn small" role="status">${esc(w.wer)} schreibt gerade eine Mail an diesen Kunden (seit ${esc(new Date(w.seit).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }))} Uhr).</p>`).join('')}
     <p class="post-standzeile${stand?.faellig || art === 'neu' || (art === 'wir' && !stand.wiedermelden) ? ' post-offen' : ''}">${esc(zeile)}</p>
     ${uebergabe ? `<p class="notice small post-uebergabe" role="status">${uebergabe.an === ich ? 'An dich' : `An ${esc(uebergabe.an)}`} übergeben von ${esc(uebergabe.von)}, ${esc(fmtDateTime(uebergabe.am))}${uebergabe.notiz ? `: „${esc(uebergabe.notiz)}“` : ''}</p>` : ''}
-    <p class="small">${wer ? `${esc(wer === ich ? 'Du kümmerst dich' : `${wer} kümmert sich`)}` : offen ? 'Niemand kümmert sich' : ''}</p>
-    <div class="post-knoepfe">${wer && wer === ich ? b('zurueckgeben', 'Zurückgeben') : !wer || art === 'erledigt' ? b('uebernehmen', 'Ich übernehme', !wer && offen) : b('abloesen', `Von ${esc(wer)} übernehmen`)}${offen && ziele.length ? `<button type="button" class="btn" data-post-uebergeben-auf aria-expanded="${uebergabeOffen}">Übergeben an …</button>` : ''}${art === 'erledigt' ? b('oeffnen', 'Wieder öffnen') : b('erledigt', 'Erledigt')}${lieferant ? b('warten-lieferant', 'Warten auf Lieferant') : ''}</div>
+    ${k.vorgang.ohneVertretung ? `<p class="notice warn small" role="status">${esc(wer)} ist ${k.vorgang.ohneVertretung.bis ? `bis ${esc(tagText(k.vorgang.ohneVertretung.bis))}` : 'heute'} nicht da. Bitte übernehmen.</p>` : `<p class="small">${wer ? `${esc(wer === ich ? 'Du kümmerst dich' : `${wer} kümmert sich`)}` : offen ? 'Niemand kümmert sich' : ''}</p>`}
+    <div class="post-knoepfe">${wer && wer === ich ? b('zurueckgeben', 'Zurückgeben') : !wer || art === 'erledigt' ? b('uebernehmen', 'Ich übernehme', !wer && offen) : b('abloesen', `Von ${esc(wer)} übernehmen`, Boolean(k.vorgang.ohneVertretung))}${offen && ziele.length ? `<button type="button" class="btn" data-post-uebergeben-auf aria-expanded="${uebergabeOffen}">Übergeben an …</button>` : ''}${art === 'erledigt' ? b('oeffnen', 'Wieder öffnen') : b('erledigt', 'Erledigt')}${lieferant ? b('warten-lieferant', 'Warten auf Lieferant') : ''}</div>
     ${uebergabeOffen ? `<div class="post-klappe" role="group" aria-label="Übergeben">
       <p><strong>An wen geht der Vorgang?</strong> ${wer ? `${esc(wer === ich ? 'Du bist' : `${wer} ist`)} danach entlastet.` : ''}</p>
       ${notizFeld('Kurze Notiz für den Kollegen (freiwillig)', 3)}
@@ -522,7 +581,7 @@ function standBlock(k) {
     <div class="post-knoepfe">${b('angerufen', lieferant ? 'Lieferant angerufen – erreicht' : 'Angerufen – erreicht')}${b('nicht-erreicht', 'Nicht erreicht')}${offen ? `<button type="button" class="btn" data-post-rueckruf-auf aria-expanded="${rueckrufOffen}">Rückruf vereinbart …</button>` : ''}</div>
     ${rueckrufOffen ? `<div class="post-klappe" role="group" aria-label="Rückruf vereinbart"><div class="post-knoepfe post-datum"><label>Rückruf am <input type="date" id="postRueckruf" value="${esc(post.rueckrufTag || tagPlus(new Date(), 1))}" min="${tagVon(new Date())}" max="${tagPlus(new Date(), 180)}" data-focus-erhalten></label>${b('rueckruf', 'Rückruf speichern', true)}<button type="button" class="btn" data-post-rueckruf-zu>Abbrechen</button></div></div>` : ''}
     ${lieferant ? '' : `<h3>Sonst passiert?</h3>
-    <div class="post-knoepfe">${b('meldet-sich', 'Kunde meldet sich')}${b('im-laden', 'War im Laden')}${b('warten-lieferant', 'Warten auf Lieferant')}</div>`}
+    <div class="post-knoepfe">${b('meldet-sich', 'Kunde meldet sich später')}${b('im-laden', 'Kunde war im Laden')}${b('warten-lieferant', 'Warten auf Lieferant')}</div>`}
     ${uebergabeOffen ? '' : notizFeld('Notiz, z. B. was am Telefon besprochen wurde (freiwillig, kommt zum Klick dazu)')}
     ${uebergabeOffen ? '' : `<div class="post-knoepfe">${b('notiz', 'Nur Notiz speichern')}</div>`}
     <div class="post-knoepfe post-datum">${offen ? `<label class="small">${wartet ? 'Nachfassen am' : 'Wieder melden am'} <input type="date" id="postNachfassen" value="${esc(post.datum ?? stand.nachfassenAm ?? '')}" min="${tagVon(new Date())}" max="${tagPlus(new Date(), 180)}" data-focus-erhalten></label>${b('nachfassen', 'Datum speichern')}` : ''}</div>
@@ -610,6 +669,9 @@ export function postKlick(e) {
   if (von('data-post-rueckruf-auf')) { post.rueckruf = post.rueckruf === post.kunde?.vorgang?.adresse ? null : post.kunde?.vorgang?.adresse || null; zeichne(); document.querySelector('#postRueckruf')?.focus(); return true; }
   if (von('data-post-rueckruf-zu')) { Object.assign(post, { rueckruf: null, rueckrufTag: null }); zeichne(); return true; }
   if (von('data-post-rueck')) { rueckgaengig(); return true; }
+  if (von('data-post-abwesend-auf')) { post.abwesendOffen = !post.abwesendOffen; zeichne(); return true; }
+  if (von('data-post-abwesend-setzen')) { abwesendSetzen(); return true; }
+  if ((el = von('data-post-abwesend-weg'))) { abwesendWeg(el.dataset.postAbwesendWeg); return true; }
   if (von('data-post-drucken')) { window.print(); return true; }
   if (von('data-post-bilder')) { holeBilder(); return true; }
   if (von('data-post-ungelesene')) { Object.assign(post, { bereich: null, schluessel: '', ungelesen: true, wahl: null, mail: null, kunde: null }); holeListe(); return true; }

@@ -39,8 +39,12 @@ const TAG_MS = 86_400_000;
 const WARTET = ['kunde', 'lieferant'];
 const frist = (nachfassenAm, jetzt) => ({ nachfassenAm, faellig: Boolean(nachfassenAm && nachfassenAm <= tagVon(jetzt)) });
 
-/** Kalendertag im Laden (nicht UTC): "heute faellig" soll um Mitternacht hier umspringen. */
-export const tagVon = d => new Date(d).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+/**
+ * Kalendertag im Laden (nicht UTC): "heute faellig" soll um Mitternacht hier umspringen. Ein fester Formatierer:
+ * toLocaleDateString baut bei jedem Aufruf einen neuen, und die Uebersicht ruft das je Vorgang mehrmals auf.
+ */
+const TAG_FORMAT = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' });
+export const tagVon = d => { const t = new Date(d); return Number.isNaN(t.getTime()) ? 'Invalid Date' : TAG_FORMAT.format(t); };
 export const tagPlus = (d, tage) => new Date(Date.parse(tagVon(d)) + tage * TAG_MS).toISOString().slice(0, 10);
 
 /**
@@ -119,7 +123,8 @@ export function statusTeile(v, { ich = '', jetzt = new Date() } = {}) {
   for (const w of v.schreibt || []) if (w.wer !== ich) dazu(`${w.wer} schreibt gerade (seit ${uhrVon(w.seit)} Uhr)`, true);
   if (s.art === 'erledigt') { dazu(`erledigt ${zeitWort(s.am, jetzt)}${l.erledigt?.wer ? ` (${l.erledigt.wer})` : ''}`); return teile; }
   const offen = s.art === 'neu' || (s.art === 'wir' && !s.wiedermelden);
-  if (v.uebergabe) dazu(v.uebergabe.an === ich ? `von ${v.uebergabe.von} an dich übergeben` : `von ${v.uebergabe.von} an ${v.uebergabe.an} übergeben`, v.uebergabe.an === ich);
+  if (v.ohneVertretung) dazu(`${v.ohneVertretung.wer} ist nicht da${v.ohneVertretung.bis ? ` (bis ${tagKurz(v.ohneVertretung.bis)})` : ''}`, true);
+  else if (v.uebergabe) dazu(v.uebergabe.an === ich ? `von ${v.uebergabe.von} an dich übergeben` : `von ${v.uebergabe.von} an ${v.uebergabe.an} übergeben`, v.uebergabe.an === ich);
   else if (s.wer) dazu(s.wer === ich ? 'du kümmerst dich' : `${s.wer} kümmert sich`);
   else if (offen) dazu('niemand kümmert sich');
   if (l.antwort) dazu(`geantwortet ${zeitWort(l.antwort.am, jetzt)}${l.antwort.haupt ? ' aus kontakt@' : l.antwort.wer ? ` (${l.antwort.wer})` : ''}`);
@@ -143,6 +148,34 @@ export function gruppeVon(v, jetzt = new Date()) {
   if (v.stand.wer) return 'aktuell';
   if (BESTAETIGUNG.test(v.betreff || '')) return 'bestaetigung';
   return new Date(jetzt) - new Date(v.stand.am) > AELTER_TAGE * TAG_MS ? 'aelter' : 'aktuell';
+}
+
+/**
+ * Jeder Vorgang steht in genau einer Liste; was zum Nachfassen oder Wiedermelden faellig ist, nur unter "Heute faellig".
+ * Ein Tag zum Wiedermelden in der Zukunft nimmt den Vorgang aus "Wir sind dran", bis er faellig ist.
+ */
+export const bereichVon = v => (v.stand.faellig ? 'faellig' : v.stand.wiedermelden ? 'spaeter' : v.stand.art);
+
+/**
+ * Abschnitte der Startansicht "Was ist zu tun" fuer `ich`: zuerst, was ein Kollege an mich uebergeben hat, dann was
+ * jemandem gehoert, der heute nicht da ist (`ohneVertretung`), dann wer auf uns wartet (aelteste zuerst), was heute
+ * faellig ist und auf wen wir warten. Jeder Vorgang steht in hoechstens einem Abschnitt. `nebenbei`: Zahl der
+ * Vorgaenge in "Bestätigungen" und "Älter" (nur als Verweis sichtbar).
+ */
+export function startAbschnitte(vorgaenge = [], { ich = '', jetzt = new Date() } = {}) {
+  const im = art => vorgaenge.filter(v => bereichVon(v) === art);
+  const gruppe = g => im('wir').filter(v => gruppeVon(v, jetzt) === g);
+  const ohneVertretung = sortiereVorgaenge(vorgaenge.filter(v => v.ohneVertretung && v.stand.art !== 'erledigt'), 'wir');
+  const fuerMich = ich ? sortiereVorgaenge(vorgaenge.filter(v => v.uebergabe?.an === ich && !ohneVertretung.includes(v)), 'wir') : [];
+  const ohne = l => l.filter(v => !fuerMich.includes(v) && !ohneVertretung.includes(v));
+  return {
+    fuerMich, ohneVertretung,
+    wartet: ohne(sortiereVorgaenge([...im('neu'), ...gruppe('aktuell')], 'wir')),
+    faellig: ohne(sortiereVorgaenge(im('faellig'), 'faellig')),
+    warten: ohne(sortiereVorgaenge([...im('kunde'), ...im('lieferant'), ...im('spaeter')], 'spaeter')),
+    erledigt: sortiereVorgaenge(im('erledigt'), 'erledigt'),
+    nebenbei: Object.fromEntries(['bestaetigung', 'aelter'].map(g => [g, ohne(gruppe(g))])),
+  };
 }
 
 /** Platzhalter, die ein Mensch noch fuellen muss: "[Termin eintragen]". Damit wird nie gesendet. */

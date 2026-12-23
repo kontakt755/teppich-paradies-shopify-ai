@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as post from '../operations/lib/ladenpost.mjs';
 import * as schreib from '../operations/lib/ladenpost-schreiben.mjs';
-import { AKTIONEN, entferneBegonnen, fremdeAenderungen, klickStand, leseVersand, leseVorgaenge, merkeAntworten, merkeBegonnen, merkeVersand, nimmZurueck, pruefeKlick, schreibeJson, setzeVorgang, uebergabeVon, versandPfad, vorgaengePfad, VorgangFehler, VorgangVeraltet } from '../operations/lib/ladenpost-vorgaenge.mjs';
+import { AKTIONEN, abwesendAm, abwesendPfad, entferneAbwesend, entferneBegonnen, fremdeAenderungen, klickStand, leseAbwesend, leseVersand, leseVorgaenge, merkeAntworten, merkeBegonnen, merkeVersand, nimmZurueck, pruefeKlick, schreibeJson, setzeAbwesend, setzeVorgang, uebergabeVon, versandPfad, vorgaengePfad, VorgangFehler, VorgangVeraltet } from '../operations/lib/ladenpost-vorgaenge.mjs';
 import { EntwurfFehler, entwurfAus, frageClaude, promptFuer } from '../operations/lib/ladenpost-entwurf.mjs';
 import { ladenPersonenPfad, lesePersonen } from '../operations/lib/laden.mjs';
 import { offenerPlatzhalter, tagVon, teileZitat, vorgangStand } from '../docs/ai-dashboard/lib/ladenpost.mjs';
@@ -159,6 +159,15 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   }
 
   const personen = () => lesePersonen(ladenPersonenPfad(dir())) || [];
+  /**
+   * Wer heute nicht da ist (Name -> letzter Tag). Ist die Datei nicht lesbar, gilt jeder als da und `hinweis` sagt es:
+   * lieber ein Hinweis zu viel als ein Vorgang, der still bei jemandem liegt, der nicht da ist.
+   */
+  function abwesendHeute() {
+    try { return { heute: abwesendAm(leseAbwesend(abwesendPfad(dir())), tagVon(now())), hinweis: null }; } catch (e) { return { heute: new Map(), hinweis: `Wer heute nicht da ist, ist gerade nicht lesbar (${e.message}).` }; }
+  }
+  const ohneVertretung = (v, stand, heute) => (v?.wer && heute.has(v.wer) && stand && stand.art !== 'erledigt' ? { ohneVertretung: { wer: v.wer, bis: heute.get(v.wer) } } : {});
+  const aktuelleAbwesenheiten = () => { const heute = tagVon(now()); return leseAbwesend(abwesendPfad(dir())).filter(a => a.bis >= heute).sort((a, b) => a.von.localeCompare(b.von)).map(({ id, wer, von, bis }) => ({ id, wer, von, bis })); };
   // Veraltet = jemand war schneller: 409 laesst die Ansicht neu laden, statt nur den Satz zu zeigen.
   const eigene = fn => { try { return fn(); } catch (e) { throw e instanceof VorgangVeraltet ? new ApiError(409, e.message) : e instanceof VorgangFehler ? new ApiError(400, e.message) : e; } };
 
@@ -242,7 +251,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     const alle = leseVorgaenge(vorgaengePfad(dir()));
     const v = Object.hasOwn(alle, adresse) ? alle[adresse] : null;
     const ereignisse = [...mails, ...[...(index?.mails || []), ...(hauptStand?.liste || [])].filter(m => m.adresse === adresse)].filter(imFenster);
-    return { adresse, stand: vorgangStand({ vorgang: v, mails: ereignisse, lieferant: Boolean(lieferant), jetzt: now() }), wer: v?.wer || null, klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), schreibt: schreibtFuer(adresse), eintraege: (v?.eintraege || []).map(({ vorher, ...e }) => e) };
+    const stand = vorgangStand({ vorgang: v, mails: ereignisse, lieferant: Boolean(lieferant), jetzt: now() });
+    return { adresse, stand, ...ohneVertretung(v, stand, abwesendHeute().heute), wer: v?.wer || null, klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), schreibt: schreibtFuer(adresse), eintraege: (v?.eintraege || []).map(({ vorher, ...e }) => e) };
   }
 
   /**
@@ -428,7 +438,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (fehlt) return fehlt;
       const { mails, am } = await indexStand(zugang());
       const haupt = hauptStand?.liste || [];
-      const hinweise = [hauptStand?.hinweis, !hauptStand && hauptLauf && hauptZugang() && 'Antworten aus dem Hauptpostfach werden noch abgeglichen.'].filter(Boolean);
+      const abwesend = abwesendHeute();
+      const hinweise = [hauptStand?.hinweis, !hauptStand && hauptLauf && hauptZugang() && 'Antworten aus dem Hauptpostfach werden noch abgeglichen.', abwesend.hinweis].filter(Boolean);
       try { hinweise.push(...unklareVersande().slice(0, 5).map(unklarText)); } catch { /* Vermerke nicht lesbar: der Versand fragt dann */ }
       const alle = leseVorgaenge(vorgaengePfad(dir()));
       const jeAdresse = new Map(Object.keys(alle).map(a => [a, []]));
@@ -449,12 +460,14 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         if (v?.stand || v?.antwortAm) antworten.set(adresse, stand.grund ? stand.am : null);
         else if (offen && now() - new Date(stand.am) > MERKEN_AB_TAGE * 86_400_000) antworten.set(adresse, stand.am);
         const echte = m.filter(x => x.id).sort((a, b) => String(b.am).localeCompare(String(a.am)));
-        liste.push({ id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand, klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), letzte: letzteSchritte(v, m), ...mitSchreibt(adresse) });
+        liste.push({ id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand, ...ohneVertretung(v, stand, abwesend.heute), klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), letzte: letzteSchritte(v, m), ...mitSchreibt(adresse) });
       }
       try { merkeAntworten(vorgaengePfad(dir()), antworten, { anlegen: true }); } catch { /* beim naechsten Abruf wieder */ }
       const adressen = new Map();
       for (const m of [...mails].sort((a, b) => String(b.am).localeCompare(String(a.am)))) if (m.adresse && !AUTOMAT.test(m.adresse) && !adressen.get(m.adresse)) adressen.set(m.adresse, m.name || '');
-      return { vorgaenge: liste, adressen: [...adressen].slice(0, VORSCHLAEGE_MAX).map(([adresse, name]) => ({ adresse, name })), personen: personen(), hinweise, stand: am.toISOString() };
+      let abwesenheiten = [];
+      try { abwesenheiten = aktuelleAbwesenheiten(); } catch { /* steht schon in den Hinweisen */ }
+      return { vorgaenge: liste, adressen: [...adressen].slice(0, VORSCHLAEGE_MAX).map(([adresse, name]) => ({ adresse, name })), personen: personen(), abwesend: abwesenheiten, hinweise, stand: am.toISOString() };
     },
 
     async vorgang({ id, adresse: ohneMail = null, liste = null, aktion, text, wer, an = null, nachfassenAm = null, gesehen = null, klick = null } = {}) {
@@ -482,6 +495,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         return vorgangFuer(key);
       }
       if (SCHLIESST.has(aktion) && !Number.isFinite(Date.parse(gesehen))) throw ohneStand();
+      if (aktion === 'uebergeben' && abwesendHeute().heute.has(an)) throw new ApiError(400, `${an} ist bis ${abwesendHeute().heute.get(an).split('-').reverse().slice(0, 2).join('.')}. nicht da. Bitte jemand anderen wählen.`);
       const { adresse, lieferant } = await werIst(id);
       if (aktion === 'nachfassen') await indexStand(z);
       eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse, aktion, text, wer, an, personen: personen(), nachfassenAm: nachfassenAm || null, gesehen, klick, bisher: aktion === 'nachfassen' ? vorgangFuer(adresse, { lieferant })?.stand : null, jetzt: now() }));
@@ -495,24 +509,38 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       return { ok: true };
     },
 
-    async verschieben({ id, ziel } = {}) {
+    async verschieben({ id, ziel, wer = null } = {}) {
       const z = zugang();
       // Ohne Uebersicht (gerade verschoben) oder bei einer eben erst angekommenen Mail zaehlt, was beim Oeffnen gelesen wurde.
       if (!index) await indexHolen(z).catch(() => {});
       const offene = gemerkt.get(id);
       const eintrag = index?.mails.find(m => m.id === id) || (offene?.gegenueber?.adresse && offene.am ? { adresse: offene.gegenueber.adresse, am: offene.am, vonUns: offene.vonUns, posteingang: offene.eingang, intern: istEigen(z)(offene.gegenueber.adresse) } : null);
-      const warNeu = eintrag && !eintrag.vonUns && !AUTOMAT.test(eintrag.adresse) && !eintrag.intern && !lieferantVon(eintrag.adresse) && vorgangFuer(eintrag.adresse, { mails: [eintrag] })?.stand?.art === 'neu';
+      const kunde = eintrag && !eintrag.vonUns && !AUTOMAT.test(eintrag.adresse) && !eintrag.intern && !lieferantVon(eintrag.adresse);
+      const standVorher = kunde ? vorgangFuer(eintrag.adresse, { mails: [eintrag] })?.stand : null;
+      const warNeu = standVorher?.art === 'neu';
+      // Wartet der Kunde auf uns (neu oder "Antwort da"), verschwaende er mit der Mail im Papierkorb aus jeder Liste.
+      // Dann gilt Wegwerfen als "Erledigt" mit Name und Zeit: dafuer muss feststehen, wer es ist.
+      const wartet = warNeu || (standVorher?.art === 'wir' && Boolean(standVorher.grund));
+      const papierkorb = /^papierkorb$|^trash$|gel(?:ö|oe)scht|deleted/i.test(String(ziel || '')) || (ordnerCache?.liste || []).find(o => o.schluessel === ziel)?.art === 'papierkorb';
+      if (wartet && papierkorb && !personen().includes(wer)) throw new ApiError(400, 'Bitte oben auswählen, wer du bist. Die Mail ist noch nicht verschoben.');
       const r = await hole(() => schreiben.verschiebe(z, { id, ziel }));
       // Eine neue Kundenmail, die nur einsortiert wird, ist noch nicht beantwortet.
       let offen = false;
       if (warNeu && r.art === 'ordner') try { merkeAntworten(vorgaengePfad(dir()), new Map([[eintrag.adresse, eintrag.am]]), { anlegen: true }); offen = true; } catch { /* die Mail ist trotzdem verschoben */ }
-      // Beim Wegwerfen bleibt der Vorgang stehen: es kann noch eine aeltere Frage offen sein. Abgeschlossen wird von Hand.
+      // Weggeworfen: liegt vom Kunden keine andere offene Mail mehr da, steht er unter "Erledigt" (wer, wann). Sonst bleibt
+      // er offen wie bisher (es kann noch eine aeltere Frage offen sein).
+      let erledigt = false;
+      if (wartet && r.art === 'papierkorb') {
+        const andere = (index?.mails || []).filter(m => m.adresse === eintrag.adresse && m.id !== id);
+        const zuletzt = andere.filter(m => m.vonUns).map(m => m.am).sort().at(-1) || '';
+        if (!andere.some(m => !m.vonUns && m.am > zuletzt)) try { setzeVorgang(vorgaengePfad(dir()), { adresse: eintrag.adresse, aktion: 'erledigt', text: 'In den Papierkorb gelegt', wer, personen: personen(), gesehen: new Date(eintrag.am).toISOString(), jetzt: now() }); erledigt = true; } catch { /* die Mail ist trotzdem verschoben */ }
+      }
       // Der naechste Abruf der Uebersicht soll den neuen Ordner sehen.
       ordnerCache = null;
       bekannt.delete(id);
       indexNr += 1;
       index = null;
-      return { ...r, offen };
+      return { ...r, offen, ...(erledigt ? { erledigt } : {}) };
     },
 
     /** Sendet genau eine Mail. Ausgeloest nur vom Knopf in der Ansicht, nie von Claude oder einem Zeitplan. */
@@ -646,6 +674,18 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (m.size) schreibtGerade.set(adresse, m); else schreibtGerade.delete(adresse);
       if (schreibtGerade.size > 300) for (const [a, x] of schreibtGerade) if ([...x.values()].every(y => y.bis <= t)) schreibtGerade.delete(a);
       return { ok: true };
+    },
+
+    /**
+     * Wer nicht da ist: `setzen` (person, von, bis), `entfernen` (id), `liste`. Seine offenen Vorgaenge stehen dann fuer
+     * alle unter "Ohne Vertretung"; umgehaengt wird nichts, und keine Mail geht raus.
+     */
+    async abwesenheit({ aktion = 'liste', person = null, von = null, bis = null, id = null, wer = null } = {}) {
+      const file = abwesendPfad(dir());
+      if (aktion === 'setzen') eigene(() => setzeAbwesend(file, { person, von, bis, wer, personen: personen(), jetzt: now() }));
+      else if (aktion === 'entfernen') eigene(() => entferneAbwesend(file, { id, wer, personen: personen(), jetzt: now() }));
+      else if (aktion !== 'liste') throw new ApiError(400, 'Unbekannte Aktion');
+      return { abwesend: aktuelleAbwesenheiten() };
     },
 
     /** Textbaustein merken oder (ohne Text) entfernen; gleicher Titel ersetzt. */
