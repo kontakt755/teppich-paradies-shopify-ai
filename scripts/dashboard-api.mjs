@@ -183,6 +183,7 @@ import { packhilfeDaten } from '../operations/lib/packhilfe-daten.mjs';
 import { gelKandidat, gelLauf, leseGelJournal, leseGelKonfig, gelMeldungenQuittieren, gelMeldungenPortion } from '../operations/lib/gel-portal.mjs';
 import { gelAbholungLauf } from '../operations/lib/gel-abholung.mjs';
 import { berechnePackhilfe } from '../docs/ai-dashboard/lib/packhilfe.mjs';
+import { verpackungKg as rollenVerpackungKg } from '../operations/lib/gel-sendung.mjs';
 import { EASYCONNECT_LINK, versandKandidaten, kopierBlock, speditionsText, lesePortale as leseVersandPortale, bereiteVor as versandBereiteVor, verarbeiteBefehle as versandBefehleAbarbeiten, legeSpeditionsEntwurfAn, markiereVorbereitet as versandMarkiereVorbereitet, befehlRueckmeldung, ENTWUERFE_LINK, LADEN as VERSAND_LADEN } from '../operations/lib/versand-vorbereitung.mjs';
 import { leseTelegram, sendeTelegram, teile as telegramTeile } from '../operations/lib/sekretaer.mjs';
 import { leseJournal as leseSendungsJournal, zugestelltJeBestellung } from '../operations/lib/sendungswaechter.mjs';
@@ -4175,12 +4176,15 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const roh = positionenVon(rohAuftraege.find(a => a?.id === auftrag.id)).filter(x => x?.id === p.lineItemId);
         const produkte = p.handle ? katalog.filter(x => x?.handle === p.handle) : [];
         const daten = packhilfeDaten({ position: p, rohPosition: roh.length === 1 ? roh[0] : null, produkt: produkte.length === 1 ? produkte[0] : null });
-        // Ohne Rollenkern, 2 cm Zugabe: derselbe Vorschlag wie im Kettler-Dialog. Gewicht ohne Verpackung - der Mensch wiegt nach.
+        // Ohne Rollenkern, 2 cm Zugabe: derselbe Mass-Vorschlag wie im Kettler-Dialog. Rollen werden nie gewogen
+        // (Benutzer 09.12.2026): Gewicht = Herstellerwert + geschaetzter Pappkern + Folie wie bei GEL, die Spedition wiegt nach.
         // Je Stueck ein Packstueck (packstuecke): dann auch je Stueck rechnen, sonst traegt jedes Paket Gewicht und
         // Durchmesser der ganzen Position. Eine unklare Menge (null) bleibt ein Fehlstand.
         const jeStueck = ['stueck', 'paket'].includes(p.bestellmenge?.einheit) && Number.isInteger(daten.menge) && daten.menge > 1;
         const r = berechnePackhilfe([{ id: p.lineItemId, ...daten, menge: jeStueck ? 1 : daten.menge }], { kernCm: 0, zugabeCm: 2, verpackungKg: null });
-        return { laengeCm: r.laengeCm, breiteCm: r.breiteCm, hoeheCm: r.hoeheCm, gewichtKg: r.bruttogewichtKg ?? r.produktgewichtKg, quelle: 'Artikeldaten (ohne Verpackung, bitte nachwiegen)' };
+        const vKg = rollenVerpackungKg(r.rollenachseCm) ?? 0;
+        const kg = Number.isFinite(r.produktgewichtKg) ? Math.round((r.produktgewichtKg + vKg) * 10) / 10 : null;
+        return { laengeCm: r.laengeCm, breiteCm: r.breiteCm, hoeheCm: r.hoeheCm, gewichtKg: kg, quelle: 'Artikeldaten (Gewicht geschätzt: Hersteller + Pappkern + Folie)' };
       };
     },
 

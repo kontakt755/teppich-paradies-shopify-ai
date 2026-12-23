@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { eingangLauf, anbieterErkennen, neuesterExport } from '../scripts/belege-eingang.mjs';
+import zlib from 'node:zlib';
+import { execFileSync } from 'node:child_process';
+import { eingangLauf, anbieterErkennen, neuesterExport, bildTyp, BILD_MAX_BYTES, bildZuPdf } from '../scripts/belege-eingang.mjs';
 
 const pdf = text => Buffer.from(`%PDF-1.4\n${text}\n%%EOF`);
 const analyse = inhalt => ({ text: inhalt.toString('utf8'), lesbar: true, seiten: 1 });
@@ -135,4 +137,74 @@ test('neuer Bank-Export ohne neue Belege: einmal abgleichen, danach nicht mehr',
   assert.equal(zweit.abgleich, null);
   assert.deepEqual(u.bankAufrufe, ['neu.csv']);
   assert.equal(eingangLauf({ eingang: u.eingang, privat: u.privat, bankOrdner: u.bankOrdner, analyse, bank, jetzt, probe: true }).abgleich, null);
+});
+
+// ---------------------------------------------------------------- Fotos von Kassenbons (JPG, PNG, HEIC)
+
+/** Kleinstes gueltiges PNG (1x1, grau) - erfunden, kein echter Beleg. */
+function kleinesPng() {
+  const chunk = (typ, daten) => {
+    const t = Buffer.from(typ, 'ascii');
+    const laenge = Buffer.alloc(4); laenge.writeUInt32BE(daten.length);
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(Buffer.concat([t, daten])));
+    return Buffer.concat([laenge, t, daten, crc]);
+  };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(1, 0); ihdr.writeUInt32BE(1, 4); ihdr[8] = 8; ihdr[9] = 0;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.from([0, 0x80]))), chunk('IEND', Buffer.alloc(0))]);
+}
+const jpgKopf = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+const heicKopf = brand => Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from(`ftyp${brand}`, 'ascii'), Buffer.alloc(12)]);
+/** Ersatz fuer sips in Tests: ein PDF, das sagt, woraus es entstand. */
+const umwandeln = (inhalt, typ) => pdf(`Foto ${typ} ${inhalt.length} Byte`);
+
+test('bildTyp: am Inhalt, nicht an der Endung', () => {
+  assert.equal(bildTyp(kleinesPng()), 'png');
+  assert.equal(bildTyp(jpgKopf), 'jpg');
+  assert.equal(bildTyp(heicKopf('heic')), 'heic');
+  assert.equal(bildTyp(heicKopf('mif1')), 'heic');
+  assert.equal(bildTyp(heicKopf('isom')), null, 'MP4-Video ist kein Foto');
+  assert.equal(bildTyp(Buffer.from('hallo')), null);
+  assert.equal(bildTyp(pdf('x')), null);
+  assert.equal(bildTyp(Buffer.alloc(0)), null);
+});
+
+test('Foto eines Kassenbons: als PDF ins Archiv (Papierbeleg), Original bleibt unveraendert im Eingang unter abgelegt/', () => {
+  const u = umgebung();
+  const foto = kleinesPng();
+  u.datei('Baumarkt XY/bon.png', foto, new Date('2026-12-05T10:00:00Z'));
+  u.datei('Baumarkt XY/IMG_0001.HEIC', heicKopf('heic'), new Date('2026-12-05T10:00:00Z'));
+  u.datei('Baumarkt XY/scan.jpeg', jpgKopf, new Date('2026-12-05T10:00:00Z'));
+  const r = eingangLauf({ eingang: u.eingang, privat: u.privat, bankOrdner: u.bankOrdner, analyse, bank: u.bank, jetzt, umwandeln });
+  assert.deepEqual(r.uebernommen.map(x => x.name).sort(), ['IMG_0001.HEIC', 'bon.png', 'scan.jpeg']);
+  const belege = u.manifest('2026', '12').belege;
+  const b = belege.find(x => x.original?.name === 'bon.png');
+  assert.deepEqual([b.format, b.herkunft, b.anbieter, b.original.typ, b.original.groesse], ['pdf', 'papier', 'Baumarkt XY', 'png', foto.length]);
+  assert.match(b.betreff, /^Papierbeleg Baumarkt XY/);
+  assert.ok(fs.readFileSync(path.join(u.privat, 'belege-archiv', '2026', '12', b.datei)).subarray(0, 5).equals(Buffer.from('%PDF-')));
+  assert.ok(fs.readFileSync(path.join(u.eingang, 'abgelegt', '2026-12', 'bon.png')).equals(foto), 'Original unveraendert');
+});
+
+test('Foto: dasselbe Bild zweimal = schon im Archiv; zu gross, falscher Inhalt hinter Bild-Endung und Umwandlungsfehler bleiben liegen', () => {
+  const u = umgebung();
+  const foto = kleinesPng();
+  u.datei('Baumarkt XY/bon.png', foto);
+  eingangLauf({ eingang: u.eingang, privat: u.privat, bankOrdner: u.bankOrdner, analyse, bank: u.bank, jetzt, umwandeln: (i, t) => pdf(`Foto ${t} ${Math.random()}`) });
+  u.datei('Baumarkt XY/bon-kopie.png', foto);
+  u.datei('Baumarkt XY/riesig.jpg', Buffer.concat([jpgKopf, Buffer.alloc(BILD_MAX_BYTES)]));
+  u.datei('Baumarkt XY/kein-bild.jpg', Buffer.from('nur Text mit falscher Endung'));
+  u.datei('Baumarkt XY/kaputt.heic', heicKopf('heic'));
+  const kaputt = (i, t) => { if (t === 'heic') throw new Error('sips: Fehler'); return pdf(`Foto ${t} ${Math.random()}`); };
+  const r = eingangLauf({ eingang: u.eingang, privat: u.privat, bankOrdner: u.bankOrdner, analyse, bank: u.bank, jetzt, umwandeln: kaputt });
+  assert.deepEqual(r.schonDa.map(x => x.name), ['bon-kopie.png']);
+  const grund = Object.fromEntries(r.offen.map(o => [o.name, o.grund]));
+  assert.match(grund['riesig.jpg'], /zu gross/);
+  assert.match(grund['kein-bild.jpg'], /weder PDF/);
+  assert.match(grund['kaputt.heic'], /Umwandlung/);
+  assert.equal(u.manifest('2026', '12').belege.length, 1);
+  assert.equal(fs.existsSync(path.join(u.eingang, 'Baumarkt XY', 'kaputt.heic')), true, 'bleibt liegen');
+});
+
+test('bildZuPdf mit sips (nur macOS): kleines PNG wird ein PDF', { skip: process.platform !== 'darwin' || (() => { try { execFileSync('sips', ['--help'], { stdio: 'ignore' }); return false; } catch { return true; } })() }, () => {
+  const aus = bildZuPdf(kleinesPng(), 'png');
+  assert.ok(aus.subarray(0, 5).equals(Buffer.from('%PDF-')));
 });

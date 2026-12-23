@@ -510,6 +510,9 @@ export function pdfAngabenSetzen(angaben, { privatDir, jetzt = new Date() } = {}
       delete b.pdfFehlt;
       n.gelesen += 1;
       if (nummern.length) { b.refs = { ...(b.refs || {}), pdfNummern: nummern }; n.mitNummer += 1; }
+      // Angebotsnummer aus Lexware im PDF (Laden-Auftrag): kommt zu der aus Betreff/Mailtext dazu, nie ersetzt.
+      const ag = (Array.isArray(a.agNummern) ? a.agNummern : []).filter(x => /^AG\d{3,4}$/.test(String(x)));
+      if (ag.length) { b.refs = { ...(b.refs || {}), agNummern: [...new Set([...(b.refs?.agNummern || []), ...ag])].slice(0, 5) }; n.mitAg = (n.mitAg || 0) + 1; }
       if (b.pdf.anKunde === true) n.anKunde = (n.anKunde || 0) + 1;
       if (b.art !== 'ab') continue;
       const tag = /^\d{4}-\d{2}-\d{2}$/.test(String(a.liefertermin || '')) ? a.liefertermin : null;
