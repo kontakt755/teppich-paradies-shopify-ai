@@ -21,6 +21,7 @@ entscheidet.** Einweisung für die Mitarbeiter: `ladenpost-einweisung.md`.
       (Doppelantwort möglich). Vermerk muss vor oder unabhängig vom Ende des Sendens stehen.
 - [ ] Erste Rückfrage nach einer Antwort eines Kollegen nennt keinen Namen und keine Uhrzeit
       („Auf diese Mail hat inzwischen schon jemand geantwortet“); danach kommt eine zweite Rückfrage mit Namen.
+- [ ] Nach einer Rückfrage beim Senden zeigt die rechte Spalte bis zu einer Minute den alten Stand („noch nicht geantwortet“).
 - [x] „Ich bin“ blieb nach dem Abmelden am gemeinsamen Rechner stehen (die Nächste handelte unter falschem Namen):
       behoben im Branch `claude/ladenpost-arbeitstag`, Abmelden löscht „Ich bin“.
 
