@@ -216,7 +216,7 @@ export function person(wert) {
   // Nur der erste Eintrag. Ein Komma im Namen ohne Anfuehrungszeichen trennt nicht: davor steht dann keine Adresse.
   const s = (/^\s*(?:"[^"]*"|[^",;<@])*(?:<[^<>]*>|[^\s<>,;"]+@[^\s<>,;"]+(?=\s*(?:[,;]|$)))/.exec(String(wert || ''))?.[0] || String(wert || '')).trim();
   const adresse = (/<([^<>\s]+@[^<>\s]+)>/.exec(s)?.[1] || /[^\s<>,;"]+@[^\s<>,;"]+/.exec(s)?.[0] || '').toLowerCase();
-  const name = s.replace(/<[^>]*>.*$/, '').trim().replace(/^["']+|["']+$/g, '').trim();
+  const name = s.replace(/<[^>]*>.*$/, '').replace(/"/g, '').replace(/\s+/g, ' ').trim().replace(/^'+|'+$/g, '').trim();
   return { name: name && name.toLowerCase().replace('(at)', '@') !== adresse ? name : '', adresse };
 }
 const alleAdressen = wert => [...String(wert || '').matchAll(/[^\s<>,;"]+@[^\s<>,;"]+/g)].map(m => m[0].toLowerCase());

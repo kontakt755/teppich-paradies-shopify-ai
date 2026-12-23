@@ -193,6 +193,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   /** Schrieb der Kunde zuletzt, und hat das noch niemand abgehakt? */
   function offeneFrage(adresse) {
     if (!['neu', 'wir'].includes(vorgangFuer(adresse)?.stand?.art)) return false;
+    // Ohne Uebersicht lieber offen lassen als eine Frage uebersehen.
+    if (!index) return true;
     const alle = leseVorgaenge(vorgaengePfad(dir()));
     const v = Object.hasOwn(alle, adresse) ? alle[adresse] : null;
     const mails = [...(index?.mails || []), ...(hauptStand?.liste || [])].filter(m => m.adresse === adresse);
@@ -339,11 +341,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       // Eine neue Kundenmail, die nur einsortiert wird, ist noch nicht beantwortet.
       let offen = false;
       if (warNeu && r.art === 'ordner') try { merkeAntworten(vorgaengePfad(dir()), new Map([[eintrag.adresse, eintrag.am]]), { anlegen: true }); offen = true; } catch { /* die Mail ist trotzdem verschoben */ }
-      // Weggeworfen heisst: diese Mail braucht keine Antwort mehr. Sonst bliebe ein Eintrag ohne Mail stehen.
-      if (eintrag && ['papierkorb', 'spam'].includes(r.art)) try {
-        const v = leseVorgaenge(vorgaengePfad(dir()));
-        if (Object.hasOwn(v, eintrag.adresse) && v[eintrag.adresse].antwortAm <= eintrag.am) merkeAntworten(vorgaengePfad(dir()), new Map([[eintrag.adresse, null]]));
-      } catch { /* wie oben */ }
+      // Beim Wegwerfen bleibt der Vorgang stehen: es kann noch eine aeltere Frage offen sein. Abgeschlossen wird von Hand.
       // Der naechste Abruf der Uebersicht soll den neuen Ordner sehen.
       ordnerCache = null;
       bekannt.delete(id);

@@ -351,6 +351,7 @@ test('Zuordnung und Namen: noreply als Antwortadresse, Komma im Namen, Name glei
   const von = s => person(koepfe(Buffer.from(`From: ${s}\r\n`)).from);
   assert.deepEqual(von('"Muster, Max" <m@example.com>'), { name: 'Muster, Max', adresse: 'm@example.com' });
   assert.deepEqual(von('=?utf-8?Q?M=C3=BCller=2C_Max?= <m@example.com>'), { name: 'Müller, Max', adresse: 'm@example.com' });
+  assert.deepEqual(von('=?utf-8?Q?J=C3=BCrgen?= Schmidt <m@example.com>'), { name: 'Jürgen Schmidt', adresse: 'm@example.com' });
   assert.deepEqual(von('"m@example.com" <m@example.com>'), { name: '', adresse: 'm@example.com' });
   assert.equal(ordnerName('a &AOQ- b &AAAA-'), 'a ä b &AAAA-');
 });

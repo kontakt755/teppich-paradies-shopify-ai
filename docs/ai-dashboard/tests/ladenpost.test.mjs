@@ -338,15 +338,17 @@ test('Arbeitsliste: schnell nacheinander einsortiert, gerade erst angekommen, we
   assert.deepEqual((await Promise.all([await post.verschieben({ id: 'eins', ziel: '02' }), await post.verschieben({ id: 'zwei', ziel: '02' }), await post.verschieben({ id: 'frisch', ziel: '02' })])).map(r => r.offen), [true, true, true]);
   mails = mails.filter(m => m.id === 'notiz');
   assert.deepEqual(await wo(post), { eins: 'wir', zwei: 'wir', frisch: 'wir', notiz: 'neu' });
-  // Einsortiert, dann doch weggeworfen: kein Eintrag ohne Mail.
+  // Eine weggeworfene Mail raeumt eine offene Frage nicht still ab; der Eintrag laesst sich von Hand abschliessen.
   await post.mail({ id: 'frisch' });
   await post.verschieben({ id: 'frisch', ziel: 'korb' });
-  assert.equal((await wo(post)).frisch, undefined);
+  assert.equal((await wo(post)).frisch, 'wir');
+  await post.vorgang({ adresse: 'frisch@example.com', aktion: 'erledigt', wer: 'Person A' });
+  assert.equal((await wo(post)).frisch, 'erledigt');
   jetzt = new Date('2027-01-07T10:00:00Z');
   await wo(neu());
   mails = []; jetzt = new Date('2027-02-10T10:00:00Z');
   const p = neu();
-  assert.deepEqual(await wo(p), { eins: 'wir', zwei: 'wir', notiz: 'wir' });
+  assert.deepEqual(await wo(p), { eins: 'wir', zwei: 'wir', notiz: 'wir', frisch: 'erledigt' });
   await p.vorgang({ adresse: 'eins@example.com', aktion: 'erledigt', wer: 'Person A' });
   assert.equal((await wo(p)).eins, 'erledigt');
   await assert.rejects(p.vorgang({ adresse: 'fremd@example.com', aktion: 'erledigt', wer: 'Person A' }), e => e.status === 400);

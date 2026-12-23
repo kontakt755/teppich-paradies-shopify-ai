@@ -14,8 +14,8 @@
     Weiterleiten erzeugt keinen Vorgang, unzustellbare Mails erscheinen unter „Neu“.
   - „In allen Ordnern suchen“ sucht wirklich überall, mehrere Wörter dürfen getrennt stehen. Ordner, Suche und offene Mail bleiben
     beim Wechsel in die Kundenakte stehen.
-  - Schnell nacheinander einsortierte oder gerade erst angekommene Mails bleiben in „Wir sind dran“; weggeworfene hinterlassen keinen
-    Eintrag, und ein Eintrag ohne Mail lässt sich abschließen. Scheitert ein Senden nach dem Weiterklicken, steht das sichtbar da.
+  - Schnell nacheinander einsortierte oder gerade erst angekommene Mails bleiben in „Wir sind dran“, auch wenn eine
+    zweite Mail des Kunden weggeworfen wird; ein Eintrag ohne Mail lässt sich abschließen. Scheitert ein Senden nach dem Weiterklicken, steht das sichtbar da.
   - Eine Leerzeile am Textanfang sperrt das Senden nicht mehr. Namen mit Komma, `www.`-Adressen und noreply-Antwortadressen stimmen.
 - **Getestet:**
   - Bibliotheks- und Ansichtstests, Klickstrecke am nachgebauten Postfach (Desktop und 390 px). Am echten Postfach nur lesend gemessen.
