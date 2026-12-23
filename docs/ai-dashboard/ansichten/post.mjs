@@ -10,7 +10,7 @@ import { fetchEinkauf, orgSchreiben } from '../kern/api.mjs';
 import { render } from '../kern/render.mjs';
 import { kundenLinkWert } from '../lib/kunden-linkwert.mjs';
 import { AELTER_TAGE, GRUPPEN, STAENDE, gruppeVon, kurzZeit, sortiereVorgaenge, statusTeile, tagPlus, tagVon, teileZitat, verlaufMit, verlinkt } from '../lib/ladenpost.mjs';
-import { andereReiter, briefBeginnen, briefEingabe, briefFuer, briefHinweis, briefKlick, briefMaske, briefOhneMail, letzteNeue, mailsGesehen, netzText } from './post-schreiben.mjs';
+import { andereReiter, beiBriefWeg, briefBeginnen, briefEingabe, briefFuer, briefHinweis, briefKlick, briefMaske, briefOhneMail, letzteNeue, mailsGesehen, netzText, offeneBriefe } from './post-schreiben.mjs';
 
 const NEU_LADEN_MS = 60 * 1000;
 const WER_KEY = 'tp-post-wer';
@@ -77,6 +77,19 @@ function titelSetzen() {
   document.title = `${n ? `(${n}) ` : ''}Ladenpost · Teppich Dashboard`;
 }
 andereReiter(() => zeichne());
+
+/**
+ * "schreibt gerade": fuer jede angefangene Mail meldet die Ansicht dem Server Kunde und Name, nie den Text. Jede Minute
+ * mit dem Auffrischen und beim ersten Tippen; gesendet oder verworfen endet es sofort, sonst nach drei Minuten Stille.
+ */
+let gemeldet = 0;
+function schreibtMelden() {
+  const wer = werBinIch();
+  if (!wer) return;
+  gemeldet = Date.now();
+  for (const b of offeneBriefe()) orgSchreiben('/api/laden/post-schreibt', { id: b.id, an: b.an, wer }).catch(() => {});
+}
+beiBriefWeg(b => { const wer = werBinIch(); if (wer && b.an?.trim()) orgSchreiben('/api/laden/post-schreibt', { id: b.id, an: b.an, wer, fertig: true }).catch(() => {}); });
 const adr = (pfad, p) => `/api/laden/${pfad}?${new URLSearchParams(p)}`;
 
 /** Gilt nur fuer heute: am gemeinsamen Rechner stuende sonst morgen noch der Name von gestern. */
@@ -251,6 +264,7 @@ async function holeBilder() {
 const zeigbar = d => !d.klein && /^image\/(jpeg|png|gif|webp)$/.test(d.typ);
 
 function auffrischen() {
+  schreibtMelden();
   // Im Hintergrund nur die Zahl im Reitertitel nachziehen.
   if (document.hidden) { holeArbeit({ still: true }); return; }
   // Wer gerade tippt oder ein Auswahlfeld offen hat, soll nicht unterbrochen werden; die Zahl im Reitertitel stimmt trotzdem.
@@ -463,6 +477,7 @@ function standBlock(k) {
   const uebergabeOffen = offen && post.uebergabe === adresse;
   const rueckrufOffen = offen && post.rueckruf === adresse;
   return `<div class="post-stand">
+    ${(k.vorgang.schreibt || []).filter(w => w.wer !== ich).map(w => `<p class="notice warn small" role="status">${esc(w.wer)} schreibt gerade eine Mail an diesen Kunden (seit ${esc(new Date(w.seit).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }))} Uhr).</p>`).join('')}
     <p class="post-standzeile${stand?.faellig || art === 'neu' || (art === 'wir' && !stand.wiedermelden) ? ' post-offen' : ''}">${esc(zeile)}</p>
     ${uebergabe ? `<p class="notice small post-uebergabe" role="status">${uebergabe.an === ich ? 'An dich' : `An ${esc(uebergabe.an)}`} übergeben von ${esc(uebergabe.von)}, ${esc(fmtDateTime(uebergabe.am))}${uebergabe.notiz ? `: „${esc(uebergabe.notiz)}“` : ''}</p>` : ''}
     <p class="small">${wer ? `${esc(wer === ich ? 'Du kümmerst dich' : `${wer} kümmert sich`)}` : offen ? 'Niemand kümmert sich' : ''}</p>
@@ -607,7 +622,7 @@ export function postEingabe(e) {
   if (el.id === 'postNotiz') { if (e.type === 'input') notizMerken(notizKey(), el.value); return true; }
   if (el.id === 'postNachfassen') { post.datum = el.value; return true; }
   if (el.id === 'postRueckruf') { post.rueckrufTag = el.value; return true; }
-  if (briefEingabe(e, { zeichne, bausteine: post.ordner?.bausteine })) return true;
+  if (briefEingabe(e, { zeichne, bausteine: post.ordner?.bausteine })) { if (e.type === 'input' && Date.now() - gemeldet > 20_000) schreibtMelden(); return true; }
   if (e.type !== 'change') return false;
   if (el.matches('[data-post-wer]')) { try { localStorage.setItem(WER_KEY, JSON.stringify([tagVon(new Date()), el.value])); } catch { /* dann eben jedes Mal neu */ } el.blur(); zeichne(); return true; }
   if (el.matches('[data-post-nur-ungelesen]')) { post.ungelesen = el.checked; holeListe(); return true; }

@@ -1,7 +1,8 @@
 /**
  * Ladenpost: Schreibfenster (Antworten, Weiterleiten, neue Mail) und Entwurf von Claude.
  * Je Mail eine angefangene Antwort, dazu beliebig viele neue Mails. Texte bleiben auf diesem Rechner, bis sie gesendet oder
- * verworfen sind (localStorage, hoechstens 14 Tage, beim Abmelden geloescht), Dateien nicht.
+ * verworfen sind (localStorage, hoechstens 14 Tage, auch ueber Neuladen und Abmelden hinweg), Dateien nicht. Andere Plaetze
+ * erfahren nur, DASS hier jemand an einen Kunden schreibt (offeneBriefe, post.mjs meldet es dem Server), nie den Text.
  * Gesendet wird nur mit dem Knopf, Claude fuellt nur das Textfeld.
  */
 import { esc, toast } from '../kern/helfer.mjs';
@@ -44,12 +45,17 @@ function merke(b) {
   b.am = Date.now();
   try { localStorage.setItem(PRAEFIX + schluessel(b), JSON.stringify({ ...b, dateien: b.dateien.map(d => ({ name: d.name })) })); } catch { /* Speicher voll oder gesperrt */ }
 }
+let wegMelden = null;
+/** post.mjs: Bescheid, wenn eine Mail gesendet oder verworfen ist ("schreibt gerade" endet sofort). */
+export function beiBriefWeg(fn) { wegMelden = fn; }
 function verwirf(b) {
   briefe.delete(schluessel(b));
   try { localStorage.removeItem(PRAEFIX + schluessel(b)); } catch { /* Speicher gesperrt */ }
+  try { wegMelden?.(b); } catch { /* nur ein Hinweis fuer andere Plaetze */ }
 }
-/** Beim Abmelden: alle angefangenen Mails auf diesem Rechner loeschen. */
-export function briefVerwerfen() { for (const b of [...briefe.values()]) verwirf(b); }
+const SCHREIBT_FRISCH_MS = 15 * 60_000;
+/** Angefangene Mails mit Empfaenger, an denen in der letzten Viertelstunde geschrieben wurde: dafuer gilt "schreibt gerade". */
+export const offeneBriefe = () => [...briefe.values()].filter(b => !b.laeuft && b.an.trim() && (b.text.trim() || b.dateien.length) && Date.now() - b.am < SCHREIBT_FRISCH_MS).map(b => ({ id: b.id, an: b.an }));
 /** Die angefangene Mail zu diesem Schluessel (Mail-ID oder Schluessel einer neuen Mail). */
 export const briefFuer = key => (key && briefe.get(key)) || null;
 /** Schluessel der zuletzt bearbeiteten neuen Mail, fuer die Rueckkehr nach dem Neuladen. */

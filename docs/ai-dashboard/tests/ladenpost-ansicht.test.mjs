@@ -45,13 +45,13 @@ function ansicht({ speicher = WER() } = {}) {
     fetchEinkauf: async pfad => { u.geholt.push(pfad); const name = /post-(\w+)/.exec(pfad)?.[1]; return structuredClone(u.antwort[name] ?? { fehler: true, hinweis: 'nicht nachgebaut' }); },
     orgSchreiben: async (pfad, body) => { u.gesendet.push({ pfad, body: structuredClone(body) }); if (u.wirf) throw u.wirf; return structuredClone(u.antwort.schreiben ?? { ok: true }); },
     andereReiter() {}, briefBeginnen: (art, mail, o) => { u.beginnen.push({ art, ...o }); return null; }, briefEingabe: () => false, briefFuer: () => null,
-    briefHinweis: () => '', briefKlick: () => false, briefMaske: () => '', briefOhneMail: () => '', letzteNeue: () => null, mailsGesehen() {}, netzText: e => e.message,
+    briefHinweis: () => '', briefKlick: () => false, beiBriefWeg: fn => { u.wegMelden = fn; }, offeneBriefe: () => u.briefe || [], briefMaske: () => '', briefOhneMail: () => '', letzteNeue: () => null, mailsGesehen() {}, netzText: e => e.message,
     document: { activeElement: null, hidden: false, title: '', querySelector: () => null, querySelectorAll: () => [], getElementById: () => null },
     window: { confirm: () => true, getSelection: () => null, print() {} },
     localStorage: speicherVon(speicher),
     CSS: { escape: s => s }, setInterval: () => 1, clearInterval() {}, queueMicrotask() {}, structuredClone, URLSearchParams,
   };
-  const api = vm.runInNewContext(`${POST}\n({ viewPost, postKlick, postEingabe, notizenVerwerfen, holeArbeit, holeKunde, zustand: () => post })`, ctx);
+  const api = vm.runInNewContext(`${POST}\n({ viewPost, postKlick, postEingabe, notizenVerwerfen, holeArbeit, holeKunde, auffrischen, zustand: () => post })`, ctx);
   ctx.render = () => { u.html = api.viewPost(); };
   u.post = api.zustand();
   u.zeige = () => ctx.render();
@@ -172,7 +172,7 @@ function schreibfenster() {
     localStorage: { getItem: k => speicher.get(k) ?? null, setItem: (k, v) => speicher.set(k, v), removeItem: k => speicher.delete(k), key: () => null, length: 0 },
     document: { querySelector: () => null }, window: { confirm: () => true }, crypto: globalThis.crypto, Object, JSON, structuredClone,
   };
-  const api = vm.runInNewContext(`${BRIEF}\n({ briefBeginnen, briefHinweis, briefMaske, briefFuer, briefKlick })`, ctx);
+  const api = vm.runInNewContext(`${BRIEF}\n({ briefBeginnen, briefHinweis, briefMaske, briefFuer, briefKlick, offeneBriefe })`, ctx);
   return { ...api, u };
 }
 test('Entwurf scheitert: oben steht nicht "Senden nicht abgeschlossen"', async () => {
@@ -333,4 +333,39 @@ test('P5 Beim Oeffnen steht "Was ist zu tun": an mich Uebergebenes, wer wartet (
   assert.match(h, /data-post-bereich="start" aria-current="true"><span>Übersicht<\/span>/);
   assert.match(h, /data-post-bereich="spaeter"><span>Wieder melden<\/span><span class="post-zahl">1<\/span>/);
   assert.match(h, /data-post-bereich="wir"><span>Wir sind dran<\/span><span class="post-zahl post-neu">2<\/span>/);
+});
+
+// ---------- P6: angefangene Mails melden "schreibt gerade", der zweite Platz sieht es ----------
+test('P6 Auffrischen meldet jede angefangene Mail mit Kunde und Namen, nie den Text; Verwerfen meldet "fertig"', async () => {
+  const a = ansicht();
+  a.post.arbeit = arbeit([]);
+  a.u.briefe = [{ id: 'm1', an: 'kunde@example.com' }, { id: null, an: 'neu@example.com' }];
+  a.auffrischen();
+  await ruhe();
+  const meldungen = a.u.gesendet.filter(x => x.pfad === '/api/laden/post-schreibt').map(x => x.body);
+  assert.deepEqual(meldungen, [{ id: 'm1', an: 'kunde@example.com', wer: 'Person B' }, { id: null, an: 'neu@example.com', wer: 'Person B' }]);
+  a.u.wegMelden({ id: 'm1', an: 'kunde@example.com', text: 'geheimer Text' });
+  await ruhe();
+  assert.deepEqual(a.u.gesendet.at(-1).body, { id: 'm1', an: 'kunde@example.com', wer: 'Person B', fertig: true });
+});
+
+test('P6 Rechts beim Kunden steht, wer gerade an ihn schreibt (nicht man selbst)', () => {
+  const a = ansicht();
+  offenerKunde(a);
+  a.post.kunde.vorgang.schreibt = [{ wer: 'Person A', seit: '2026-12-23T09:05:00.000Z' }, { wer: 'Person B', seit: '2026-12-23T09:06:00.000Z' }];
+  a.u.zeige();
+  assert.match(a.u.html, /Person A schreibt gerade eine Mail an diesen Kunden \(seit \d\d:05 Uhr\)/);
+  assert.doesNotMatch(a.u.html, /Person B schreibt gerade/);
+});
+
+test('P6 Nur angefangene Mails mit Empfaenger aus der letzten Viertelstunde gelten als "schreibt gerade"', () => {
+  const s = schreibfenster();
+  const mail = { id: 'm1', betreff: 'Frage', antwortAn: ['kunde@example.com'], an: 'laden@example.invalid', kopie: '', postfach: 'laden@example.invalid', dateien: [] };
+  const key = s.briefBeginnen('antwort', mail, { gesehen: '2026-12-23T09:00:00.000Z' });
+  const offen = () => JSON.parse(JSON.stringify(s.offeneBriefe()));
+  assert.deepEqual(offen(), [], 'noch kein Text');
+  s.briefFuer(key).text = 'Guten Tag';
+  assert.deepEqual(offen(), [{ id: 'm1', an: 'kunde@example.com' }]);
+  s.briefFuer(key).am = Date.now() - 16 * 60_000;
+  assert.deepEqual(offen(), [], 'liegt seit einer Viertelstunde');
 });

@@ -585,3 +585,30 @@ test('P5 Zeile: letzte Antwort mit Namen, aus kontakt@ nur der Zeitpunkt; letzte
   assert.deepEqual(zwei.letzte.antwort, { am: um('09:40:00'), wer: null, haupt: true });
   assert.equal(JSON.stringify(zeilen).includes('Geheim'), false);
 });
+
+// ---------- P6: ein zweiter Platz sieht, DASS jemand an den Kunden schreibt (nie den Text) ----------
+test('P6 A schreibt an den Kunden: B sieht Name und seit wann; endet nach Senden, Verwerfen oder drei Minuten Stille', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const zeile = async () => (await s.post.vorgaenge()).vorgaenge.find(v => v.adresse === KUNDE);
+  assert.equal(await status(s.post.schreibt({ an: KUNDE, wer: 'Fremd' })), 400);
+  await s.post.schreibt({ an: `laden@example.invalid, Testkunde <${KUNDE}>`, wer: 'Person A' });
+  assert.deepEqual((await zeile()).schreibt, [{ wer: 'Person A', seit: um('10:00:00') }]);
+  const b = s.platz('Person B'); await b.oeffne('m1');
+  assert.deepEqual(b.kunde.vorgang.schreibt, [{ wer: 'Person A', seit: um('10:00:00') }]);
+  // Lebenszeichen nach zwei Minuten: "seit" bleibt.
+  s.stelle('10:02:00'); await s.post.schreibt({ an: KUNDE, wer: 'Person A' });
+  s.stelle('10:04:30');
+  assert.deepEqual((await zeile()).schreibt, [{ wer: 'Person A', seit: um('10:00:00') }]);
+  // Drei Minuten ohne Lebenszeichen: vorbei.
+  s.stelle('10:05:01');
+  assert.equal((await zeile()).schreibt, undefined);
+  // Verworfen: sofort vorbei.
+  await s.post.schreibt({ an: KUNDE, wer: 'Person A' });
+  await s.post.schreibt({ an: KUNDE, wer: 'Person A', fertig: true });
+  assert.equal((await zeile()).schreibt, undefined);
+  // Gesendet: sofort vorbei.
+  await s.post.schreibt({ an: KUNDE, wer: 'Person B' });
+  await b.antworte('antwort-p6-00001');
+  assert.equal((await zeile()).schreibt, undefined);
+});

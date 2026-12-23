@@ -44,6 +44,8 @@ const zeitText = (am, jetzt) => { const d = new Date(am); return `${tagVon(d) ==
 const WEITER_MAX = 60;
 const VORSCHLAEGE_MAX = 400;
 const BAUSTEINE_MAX = 60;
+/** So lange gilt "schreibt gerade" ohne neues Lebenszeichen der Ansicht (die meldet sich jede Minute). */
+const SCHREIBT_MS = 3 * 60_000;
 /**
  * Bis wann der Bildschirm die Mails eines Kunden kennt: die neueste gezeigte, mindestens aber eine Minute vor dem Abruf.
  * Der Abstand faengt ab, dass Mailserver nur volle Sekunden kennen und ihre Uhr abweichen kann.
@@ -66,6 +68,14 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   let entwurfLaeuft = false;
   const antwortLaeuft = new Map(); // Mail-ID -> Sendekennung, solange eine Antwort darauf rausgeht
   const versandAn = new Map(); // Kundenadresse -> { wer, sendeId }, bis der Versand im Vorgang steht
+  // Kundenadresse -> Map(wer -> { seit, bis }): wer gerade eine Mail an diesen Kunden schreibt. Nur im Arbeitsspeicher,
+  // nie der Text: ein zweiter Platz soll nur sehen, DASS jemand schreibt.
+  const schreibtGerade = new Map();
+  function schreibtFuer(adresse) {
+    const t = now().getTime();
+    return [...(schreibtGerade.get(adresse) || [])].filter(([, x]) => x.bis > t).map(([wer, x]) => ({ wer, seit: new Date(x.seit).toISOString() }));
+  }
+  const mitSchreibt = adresse => { const l = schreibtFuer(adresse); return l.length ? { schreibt: l } : {}; };
 
   function zugang() {
     const z = leseLadenZugang(ladenPostfachPfad(dir()));
@@ -221,7 +231,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     const alle = leseVorgaenge(vorgaengePfad(dir()));
     const v = Object.hasOwn(alle, adresse) ? alle[adresse] : null;
     const ereignisse = [...mails, ...[...(index?.mails || []), ...(hauptStand?.liste || [])].filter(m => m.adresse === adresse)].filter(imFenster);
-    return { adresse, stand: vorgangStand({ vorgang: v, mails: ereignisse, lieferant: Boolean(lieferant), jetzt: now() }), wer: v?.wer || null, klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), eintraege: (v?.eintraege || []).map(({ vorher, ...e }) => e) };
+    return { adresse, stand: vorgangStand({ vorgang: v, mails: ereignisse, lieferant: Boolean(lieferant), jetzt: now() }), wer: v?.wer || null, klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), schreibt: schreibtFuer(adresse), eintraege: (v?.eintraege || []).map(({ vorher, ...e }) => e) };
   }
 
   /**
@@ -387,7 +397,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         if (v?.stand || v?.antwortAm) antworten.set(adresse, stand.grund ? stand.am : null);
         else if (offen && now() - new Date(stand.am) > MERKEN_AB_TAGE * 86_400_000) antworten.set(adresse, stand.am);
         const echte = m.filter(x => x.id).sort((a, b) => String(b.am).localeCompare(String(a.am)));
-        liste.push({ id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand, klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), letzte: letzteSchritte(v, m) });
+        liste.push({ id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand, klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), letzte: letzteSchritte(v, m), ...mitSchreibt(adresse) });
       }
       try { merkeAntworten(vorgaengePfad(dir()), antworten, { anlegen: true }); } catch { /* beim naechsten Abruf wieder */ }
       const adressen = new Map();
@@ -530,8 +540,29 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
           } catch { hinweis = [hinweis, 'Die Mail ist raus, nur der Stand beim Kunden konnte nicht eingetragen werden.'].filter(Boolean).join(' '); }
           ordnerCache = null;
         }
+        for (const a of ziele) schreibtGerade.get(a)?.delete(wer);
         return { gesendet: true, hinweis: [hinweis, r.schon ? null : pruefHinweis].filter(Boolean).join(' ') || null };
       } finally { for (const a of reserviert) if (versandAn.get(a)?.sendeId === sendeId) versandAn.delete(a); }
+    },
+
+    /**
+     * Lebenszeichen einer angefangenen Mail: `an` (oder die Mail `id`) nennt den Kunden. Ohne Text, nur wer und seit wann.
+     * `fertig`: verworfen. Antwortet immer ohne Stoerung, damit das stille Melden der Ansicht nie eine Fehlermeldung zeigt.
+     */
+    async schreibt({ id = null, an = '', wer, fertig = false } = {}) {
+      if (!personen().includes(wer)) throw new ApiError(400, 'Bitte oben auswählen, wer du bist.');
+      let eigen = () => false;
+      try { eigen = istEigen(zugang()); } catch { /* ohne Postfach gilt keine Adresse als eigen */ }
+      let adresse = (String(an || '').match(/[^\s<>,;"]+@[^\s<>,;"]+/g) || []).map(a => a.toLowerCase()).find(a => !eigen(a)) || null;
+      if (!adresse && id) try { adresse = (await werIst(id)).adresse; } catch { /* Mail nicht mehr da */ }
+      if (!adresse) return { ok: false };
+      const t = now().getTime();
+      const m = schreibtGerade.get(adresse) || new Map();
+      if (fertig) m.delete(wer);
+      else m.set(wer, { seit: m.get(wer)?.bis > t ? m.get(wer).seit : t, bis: t + SCHREIBT_MS });
+      if (m.size) schreibtGerade.set(adresse, m); else schreibtGerade.delete(adresse);
+      if (schreibtGerade.size > 300) for (const [a, x] of schreibtGerade) if ([...x.values()].every(y => y.bis <= t)) schreibtGerade.delete(a);
+      return { ok: true };
     },
 
     /** Textbaustein merken oder (ohne Text) entfernen; gleicher Titel ersetzt. */
