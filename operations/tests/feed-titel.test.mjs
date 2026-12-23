@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { basisTitel, feedTitel, restrollenTitel, feedZeilen, grundpreis, tnmPreisZeilen } from '../scripts/feed-titel.mjs';
+import { basisTitel, feedTitel, mitOptionen, restrollenTitel, feedZeilen, grundpreis, tnmPreisZeilen } from '../scripts/feed-titel.mjs';
 
 const v = (opts) => ({ selectedOptions: Object.entries(opts).map(([name, value]) => ({ name, value })) });
 
@@ -113,4 +113,34 @@ test('M3/M5 in feedZeilen: Meterware nur bei Teppichboden mit Rollenbreite', () 
     'Evolve 96 Teppichboden – Restposten, 400 cm breit',
     'Kontura Teppichboden Meterware, 500 cm breit',
   ]);
+});
+
+test('Groesse, Laenge und Ausfuehrung stehen im Titel, Masse im Namen bleiben ganz', () => {
+  assert.equal(basisTitel('Brixona Sauberlaufmatte 90 × 155 cm | Teppich Paradies'), 'Brixona Sauberlaufmatte 90 × 155 cm');
+  assert.equal(basisTitel('Linox 400cm 500cm'), 'Linox', 'x am Wortende ist kein Malzeichen');
+  const titel = (name, opts, farben) => mitOptionen(feedTitel(name, v(opts), farben), v(opts));
+  assert.equal(titel('Fellara Dekofell', { Farbe: 'Grau', Größe: '55\u00a0×\u00a080 cm Fellform' }, 6), 'Fellara Dekofell Grau, 55 × 80 cm Fellform');
+  assert.equal(titel('Läuferstange massiv 9 mm', { Farbe: 'Messing', Länge: '65 cm', Stangendurchmesser: '9 mm' }, 2), 'Läuferstange massiv 9 mm Messing, 65 cm');
+  assert.equal(titel('Dispersionsgrundierung, 10 kg', { Gebinde: '10 kg' }, 0), 'Dispersionsgrundierung, 10 kg', 'schon im Namen');
+  assert.equal(titel('Dämmmatte 1,8 mm, Rolle 6,5 m²', { Ausführung: 'Rolle 6,5 m² (1,8 mm)' }, 0), 'Dämmmatte 1,8 mm, Rolle 6,5 m²');
+  assert.equal(titel('Pflegeset für geölte oder lackierte Böden', { Ausführung: 'für geölte Böden' }, 0), 'Pflegeset für geölte oder lackierte Böden, für geölte Böden', 'sonst hiessen beide Sets gleich');
+  assert.equal(titel('Narvik Eiche Grau – Laminat 7mm', { Title: 'Default Title' }, 0), 'Narvik Eiche Grau – Laminat 7mm');
+  assert.equal(feedTitel('Cocora Kokosteppich nach Maß', v({ Qualität: 'Fischgrat Natur', Rücken: 'Latexrücken' }), 0), 'Cocora Kokosteppich nach Maß', 'feedTitel bleibt fuer den Teppich-nach-Mass-Feed unveraendert');
+});
+
+test('Wohnteppich: Marke vorn, Farbe und Groesse; Hausware ohne Marke', () => {
+  const zeile = (vendor, title, opts) => feedZeilen([
+    { id: 'gid://shopify/Product/5', title, vendor, handle: 'x', productType: 'Wohnteppich' },
+    { id: 'gid://shopify/ProductVariant/51', __parentId: 'gid://shopify/Product/5', ...v(opts) },
+  ].map((o) => JSON.stringify(o)).join('\n'))[0][1];
+  assert.equal(zeile('Musterweberei', 'Space 1900 Red Kurzflor Teppich', { Farbe: 'Rot', Größe: '240\u00a0×\u00a0340 cm' }), 'Musterweberei Space 1900 Red Kurzflor Teppich Rot, 240 × 340 cm');
+  assert.equal(zeile('TeppichParadies', 'Velora Wohnteppich', { Farbe: 'Beige/Grau', Größe: 'Ø 160 cm rund' }), 'Velora Wohnteppich Beige/Grau, Ø 160 cm rund');
+});
+
+test('feedZeilen laesst Laeufer, Treppenkanten und Matten nach Mass aus (tp-nachmass-preise.txt)', () => {
+  const jsonl = [
+    { id: 'gid://shopify/Product/6', title: 'Cocora Kokosmatte nach Maß', handle: 'cocora-kokosmatte-nach-mass', productType: 'Sauberlauf' },
+    { id: 'gid://shopify/ProductVariant/61', __parentId: 'gid://shopify/Product/6', ...v({ Farbe: 'Natur', Stärke: '17 mm' }) },
+  ].map((o) => JSON.stringify(o)).join('\n');
+  assert.deepEqual(feedZeilen(jsonl), []);
 });
