@@ -205,16 +205,38 @@ test('Weg 7 (schwach) Älter als 14 Tage ohne Zuständigen oder Betreff „Auftr
   assert.equal(await wo(s, 'femke.moosbach@example.net'), 'nebenbei:bestaetigung');
 });
 
-test('Weg 8 (klein) Unzustellbar-Meldungen teilen sich einen Vorgang: „Erledigt“ an der neuesten schließt alle', async () => {
+test('Weg 8 Unzustellbar-Meldungen teilen sich einen Vorgang: die Zeile führt zur ältesten, „Erledigt“ dort schließt nur sie', async () => {
   const s = neu();
-  s.empfange({ adresse: BOUNCE, name: 'Mail Delivery System', betreff: 'Unzustellbar: Angebot Kunde 1', art: 'bounce' });
+  const b1 = s.empfange({ adresse: BOUNCE, name: 'Mail Delivery System', betreff: 'Unzustellbar: Angebot Kunde 1', art: 'bounce' });
   s.weiter(600_000);
   const b2 = s.empfange({ adresse: BOUNCE, name: 'Mail Delivery System', betreff: 'Unzustellbar: Angebot Kunde 2', art: 'bounce' });
   assert.equal(await wo(s, BOUNCE), 'wartet');
+  const z = await zeile(s, BOUNCE);
+  assert.deepEqual([z.id, z.betreff], [b1.id, 'Unzustellbar: Angebot Kunde 1 (und eine weitere Meldung)']);
   const ben = platz(s, 'Ben');
-  await ben.oeffne(b2.id);
+  await ben.oeffne(z.id);
   await ben.klick('erledigt');
-  assert.equal(await wo(s, BOUNCE), 'erledigt', 'Meldung 1 ist mit abgehakt, obwohl nur Meldung 2 offen war');
+  assert.equal(await wo(s, BOUNCE), 'wartet', 'Meldung 2 bleibt offen');
+  const danach = await zeile(s, BOUNCE);
+  assert.deepEqual([danach.id, danach.betreff], [b2.id, 'Unzustellbar: Angebot Kunde 2']);
+  await ben.oeffne(danach.id);
+  await ben.klick('erledigt');
+  assert.equal(await wo(s, BOUNCE), 'erledigt');
+});
+
+test('Weg 8b „Erledigt“ direkt in der Zeile (ohne Öffnen) schließt bei Unzustellbar-Meldungen ebenfalls nur die gezeigte', async () => {
+  const s = neu();
+  const b1 = s.empfange({ adresse: BOUNCE, name: 'Mail Delivery System', betreff: 'Unzustellbar: Angebot Kunde 1', art: 'bounce' });
+  s.weiter(600_000);
+  const b2 = s.empfange({ adresse: BOUNCE, name: 'Mail Delivery System', betreff: 'Unzustellbar: Angebot Kunde 2', art: 'bounce' });
+  const z = await zeile(s, BOUNCE);
+  assert.equal(z.id, b1.id);
+  assert.equal(z.gesehenBis, b1.am, 'die Zeile sagt, bis wann sie gilt');
+  // Wie post.mjs (hakeAb fuer eine Zeile): gesehen = gesehenBis, sonst der Stand der Zeile.
+  await s.post.vorgang({ aktion: 'erledigt', wer: 'Ben', liste: [{ adresse: BOUNCE, gesehen: z.gesehenBis || z.stand.am, klick: z.klick ?? null }] });
+  assert.equal(await wo(s, BOUNCE), 'wartet', 'Meldung 2 bleibt offen');
+  const danach = await zeile(s, BOUNCE);
+  assert.deepEqual([danach.id, danach.gesehenBis], [b2.id, undefined]);
 });
 
 test('Hält: „Erledigt“ von einem älteren Bildschirm verdeckt keine neue Kundenmail', async () => {
@@ -286,11 +308,26 @@ test('Hält: Abwesenheitsnotiz des Kunden holt ihn wieder nach vorn (Rauschen, k
   assert.equal(await wo(s), 'wartet');
 });
 
-test('Weg 9 (klein) 30-Tage-Fenster: öffnet 16 Tage niemand die Übersicht, fällt eine offene Mail ohne Vorgang heraus', async () => {
+test('Weg 9 30-Tage-Fenster: auch nach 31 Tagen ohne Blick in die Übersicht bleibt eine offene Mail ohne Vorgang sichtbar', async () => {
   const s = neu();
+  await s.uebersicht(); // der Dienst lief, dann war der Laden zu (Feiertage, Rechner aus)
+  s.weiter(60_000);
   s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot' });
   s.weiter(31 * TAG);
-  assert.equal(await zeile(s), null);
+  assert.equal(await wo(s), 'wartet', 'das Fenster reicht bis vor den letzten Blick: die Mail liegt noch im Posteingang');
+  // Danach gilt wieder das normale Fenster, die Mail bleibt gemerkt (wie nach einem Blick zwischen Tag 14 und 30).
+  s.weiter(2 * 3_600_000);
+  assert.equal(await wo(s), 'nebenbei:aelter');
+  // Laenger als das groesste Fenster zu: die Uebersicht sagt es, statt still abzuschneiden.
+  const u = neu();
+  await u.uebersicht();
+  u.weiter(130 * TAG);
+  assert.match((await u.uebersicht()).hinweise.join(' '), /Die Ladenpost war seit dem \d\d\.\d\d\.\d{4} nicht offen\. Kundenmails, die älter als 120 Tage sind, stehen nur im Posteingang/);
+  // Ohne gespeicherten letzten Blick (neu eingerichtet): das normale Fenster, wie bisher.
+  const v = neu();
+  v.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot' });
+  v.weiter(31 * TAG);
+  assert.equal(await zeile(v), null);
   // Gegenprobe: wer zwischen Tag 14 und 30 hineinsieht, haelt sie fest.
   const t = neu();
   t.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot' });

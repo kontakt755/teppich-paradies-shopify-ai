@@ -1831,6 +1831,16 @@ Betreff, keine Adresse, kein Name. Fällt eine Quelle aus, bleibt deren alter St
 und die Ansicht zeigt „Mails: Stand von …“ (`mailStandAlt`, Zeitpunkt `mailAm`; für den Laden `ladenAm`, der nur von
 verkauf@ abhängt). Mitarbeiter sehen nur „hatte zuletzt eine Störung“ und nur bei Störungen von verkauf@/Kalender.
 
+**Unsere Antwort erkennen** (`gelernteAdressen`, 23.12.2026): Antworten tragen oft keine Angebotsnummer. Kennt Lexware
+keine Adresse, lernt der Lauf sie aus dem Mailverkehr – aus einer Kundenmail mit der Nummer im Betreff, ersatzweise
+aus unserer Mail mit der Nummer an genau einen Fremden, und nur eindeutig (keine Weiterleitung, kein Betreff wie „Termin“ oder „Material“, keine Adresse aus den
+Lieferanten-Stammdaten, kein anderer Kontakt, nicht mehrere Fremde). Unsere Mail mit Nummer zählt nur an eine bekannte oder
+gelernte Kundenadresse: „WG: Angebot AG…“ an den Verleger beantwortet nichts. Im Zweifel bleibt „wartet“ stehen. Nur im Speicher. In kontakt@ folgt
+bei Bedarf eine zweite Suche mit dort gelernten Adressen; ihr Ergebnis geht nur in den Inhaber-Stand `mail`. Eigene Mails
+in Themenordnern von verkauf@ zählen mit (`abgelegteAntworten`; Papierkorb nicht, dort liegen auch verworfene Entwürfe),
+`googlemail.com` gilt als `gmail.com`, Belegversand (Rechnung, Auftragsbestätigung, Mahnung, Lieferschein … ohne „AW:“) zählt nicht als Antwort. Fehlt die Lexware-Adresse, sagt es die
+Ansicht (`ohneAdresseText`); eine Antwort ohne jede Nummer im Verkehr ist nur mit `kontakte.json` erkennbar.
+
 **Vertraulichkeit kontakt@ (Laden-Sicht):** Der Abgleich rechnet zwei Stände: `mail` (Inhaber, alle Quellen) und
 `laden` (Mitarbeiter und Notzugang am Laden-PC, `ladenSicht`): Kundenmails nur aus verkauf@; aus kontakt@ nur unsere
 Antworten, und nur an Adressen, an die der Laden selbst nachweislich schrieb – dieselbe Schranke wie die Ladenpost
@@ -4460,6 +4470,24 @@ nichts in Shopify.
 - **Oberfläche:** Menüpunkt „Dolmetscher“ ohne `data-nur-inhaber`, `ANSICHT_ROLLEN` ohne `dolmetscher`. Formular wird beim Nachladen nie neu gezeichnet (nur Status und Verlauf), Nachladen alle 20 s, bei wartenden Nachrichten alle 5 s, nur solange die Seite offen ist. Die Dienstkarte darunter zeigt nur der Inhaber. Stile `stile/dolmetscher.css` (nur Tokens).
 - **Dateien:** `operations/lib/dolmetscher-postausgang.mjs` (Postausgang, Prüfung, Absender), `docs/ai-dashboard/lib/dolmetscher.mjs` (`verlaufAus`), `ansichten/dolmetscher.mjs`, `scripts/dashboard-api.mjs` (`dolmetscherVerlauf`, `dolmetscherSenden`). Tests: `operations/tests/dolmetscher-postausgang.test.mjs`, `docs/ai-dashboard/tests/dolmetscher-nachricht.test.mjs`.
 - **Nach dem Merge:** Der Dolmetscher-Dienst (`net.teppich-paradies.whatsapp-dolmetscher`) muss neu starten, sonst holt er den Postausgang nicht ab (der Automat `betrieb:nachziehen` startet ihn bei Änderungen in `operations/` mit). Das Dashboard zeigt vorher gespeicherte Nachrichten nach 15 Minuten als „nicht zugestellt“.
+
+**Ladenpost „Antwort vorschlagen“ (23.12.2026, Schalter, Vorgabe aus).**
+- Schalter `$TP_PRIVAT_DIR/ladenpost-ki.json` `{"aktiv": true}` (`kiSchalter` in `operations/lib/ladenpost-ki.mjs`). Aus:
+  `post-ordner` ohne Feld `ki`, `post-entwurf` auf dem alten Weg (`ladenpost-entwurf.mjs`). An: `post-ordner` meldet
+  `ki: { vorschlag: true }`, `post-entwurf` liefert `{ vorschlag, kurz, entwurf, heikel, spam, vorsicht, hinweise, pruefen, luecken }`.
+- Faktenlage `operations/lib/ladenpost-ki-fakten.mjs` (je Zeile eine Art: firma, bestellung, eingang, kunde, verweis),
+  Schutz `operations/lib/ladenpost-ki-schutz.mjs` (je Art, was sie belegen darf; Mailtext belegt nur Namen und Nummern;
+  Öffnung/Schließung/Lieferpause müssen die Richtung des Fakts haben), Ansicht `docs/ai-dashboard/ansichten/post-ki.mjs`.
+  Produktnamen aus `lexikon/produkte.json` (nur Titel, gemerkt je Stand), Lieferantennamen zur Laufzeit aus den Stammdaten (nie
+  als Liste im Repository).
+- Notizen und Vermerke am Vorgang gehen nie an die KI und belegen nichts.
+- Der Schutz fängt bekannte Muster ab (jede Zahl, jedes Datum, Zeitwörter, Nummern, Links, Produktnamen ohne wörtlichen
+  Beleg), keine Vollständigkeit; der Mitarbeiter prüft. Lücken heißen „[… eintragen]“ und laufen über die vorhandene
+  Sendesperre `offenerPlatzhalter`; ein von Hand getipptes „[…]“ sperrt nichts.
+- Senden bei Text aus einem Vorschlag (`docs/ai-dashboard/lib/ladenpost-ki-senden.mjs`, Ansicht und Server gleich):
+  Pflicht-Haken (`ki: { vorschlag, geprueft }` im Sendeaufruf) und Lücken in jeder Schreibweise. Der Server erkennt den
+  Vorschlag auch ohne Flag an den Zeilen des letzten Vorschlags je Mail (im Speicher, höchstens 200). Schalter aus: nichts davon.
+- KI-Weg wie bisher: `frageClaude` (`claude -p` ohne Werkzeuge über die lokale Anmeldung, kein API-Schlüssel).
 
 ## Bestelltext aus Angebot (23.12.2026, Schalter aus)
 

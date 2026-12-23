@@ -8,134 +8,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { createLadenpost } from '../../../scripts/ladenpost-api.mjs';
-import * as echt from '../../../operations/lib/ladenpost.mjs';
 import * as schreib from '../../../operations/lib/ladenpost-schreiben.mjs';
-import { leseVersand, leseVorgaenge, versandPfad, vorgaengePfad } from '../../../operations/lib/ladenpost-vorgaenge.mjs';
-import { ladenPostfachPfad } from '../../../operations/lib/laden-mails.mjs';
+import { leseVersand, versandPfad, vorgaengePfad } from '../../../operations/lib/ladenpost-vorgaenge.mjs';
 import { ladenTelefonischPfad, setzeTelefonisch } from '../../../operations/lib/laden.mjs';
 import { abrufenUndSpeichern, ladenMailsPfad } from '../../../operations/lib/laden-mails.mjs';
-import { postfachPfad } from '../../../operations/lib/nachfass-versand.mjs';
 import { idBauen } from '../../../operations/lib/ladenpost.mjs';
 import { mailserver } from '../../../operations/tests/_ladenpost-server.mjs';
-
-const KUNDE = 'kunde@example.com';
-const um = zeit => new Date(`2026-12-23T${zeit}Z`).toISOString();
-const ruhe = async () => { for (let i = 0; i < 30; i += 1) await new Promise(r => { setImmediate(r); }); };
-
-/**
- * Heute falsch: der Fall muss an der entscheidenden Pruefung mit genau dem heutigen Wert scheitern
- * (`heute` = tatsaechlicher Wert der Pruefung). So belegt der Test den gemeldeten Grund, nicht irgendeinen.
- */
-function bekannt(name, { paket, heute }, fn) {
-  test(`${name} [bleibt rot bis ${paket}]`, async () => {
-    let fehler = null;
-    try { await fn(); } catch (e) { fehler = e; }
-    assert.ok(fehler, `${name} ist jetzt gruen: Markierung "bekannt" entfernen (${paket})`);
-    assert.ok(fehler instanceof assert.AssertionError, `${name} scheitert an etwas anderem: ${fehler?.stack || fehler}`);
-    assert.deepEqual(fehler.actual, heute, `${name} scheitert aus einem anderen Grund als gemeldet: ${fehler.message}`);
-  });
-}
-
-/** Ein Laden-Postfach im Arbeitsspeicher und die Ladenpost, wie sie im Dienst laeuft. */
-function pruefstand({ haupt = null, ablageFehlt = false, akte = [] } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-zweiplatz-'));
-  fs.writeFileSync(ladenPostfachPfad(dir), JSON.stringify({ host: 'imap.example.invalid', benutzer: 'laden@example.invalid', passwort: 'test-passwort' }), { mode: 0o600 });
-  fs.writeFileSync(path.join(dir, 'laden-personen.json'), JSON.stringify(['Person A', 'Person B']));
-  fs.writeFileSync(path.join(dir, 'ladenpost-signatur.txt'), 'Testladen');
-  if (haupt) {
-    fs.mkdirSync(path.dirname(postfachPfad(dir)), { recursive: true });
-    fs.writeFileSync(postfachPfad(dir), JSON.stringify({ host: 'smtp.example.invalid', port: 465, benutzer: 'haupt@example.invalid', passwort: 'test-passwort' }), { mode: 0o600 });
-  }
-  const s = { dir, uhr: new Date(um('10:00:00')), mails: new Map(), versand: [], entwuerfe: 0, bremse: null, claudeWarte: null, nr: 0 };
-  s.stelle = zeit => { s.uhr = new Date(um(zeit)); };
-  s.kundenmail = (id, zeit, { adresse = KUNDE, betreff = 'Frage' } = {}) => s.mails.set(id, { id, adresse, am: um(zeit), betreff, vonUns: false, ordner: 'INBOX', beantwortet: false, messageId: `<${id}@example.com>` });
-  s.unsere = (id, zeit, { adresse = KUNDE, betreff = 'AW: Frage' } = {}) => s.mails.set(id, { id, adresse, am: um(zeit), betreff, vonUns: true, ordner: 'Gesendet', beantwortet: false, messageId: `<${id}@example.invalid>` });
-  const kopf = m => ({ id: m.id, adresse: m.adresse, am: m.am, name: 'Testkunde', betreff: m.betreff, vonUns: m.vonUns, posteingang: m.ordner === 'INBOX', ...(m.ordner === 'Gesendet' ? { gesendet: true } : {}), intern: false });
-  const lib = {
-    ...echt,
-    juengsteMails: async () => [...s.mails.values()].map(kopf),
-    mailListe: async (_, { q }) => { s.gesucht = q; return { mails: [], gesamt: 0, weiter: null }; },
-    // Wie IMAP: gelesen wird der Stand beim Abruf, die Antwort kann danach noch unterwegs sein (Z9).
-    mailLesen: async (_, { id }) => {
-      const roh = s.mails.get(id);
-      const m = roh && { ...roh };
-      const warte = s.bremse; s.bremse = null;
-      if (warte) await warte;
-      if (!m) throw new echt.ImapFehler('Diese Mail liegt nicht mehr hier.');
-      const g = { name: 'Testkunde', adresse: m.adresse };
-      const wir = { name: 'Teppich Paradies', adresse: 'laden@example.invalid' };
-      return { id, art: m.ordner === 'INBOX' ? 'eingang' : 'ordner', am: m.am, gegenueber: g, von: m.vonUns ? wir : g, an: m.vonUns ? m.adresse : wir.adresse, kopie: '', antwortAn: [m.adresse], betreff: m.betreff, text: 'Testtext', messageId: m.messageId, referenzen: [], dateien: [], beantwortet: m.beantwortet, vonUns: m.vonUns, gelesen: true };
-    },
-    mailsMit: async (_, adresse) => [...s.mails.values()].filter(m => m.adresse === adresse).map(m => ({ id: m.id, am: m.am, betreff: m.betreff, vonUns: m.vonUns, art: m.ordner === 'INBOX' ? 'eingang' : m.ordner === 'Gesendet' ? 'gesendet' : 'ordner' })),
-  };
-  const schreiben = {
-    ...schreib,
-    sendeLadenmail: async (_, x) => {
-      s.versand.push(x);
-      // Ohne Ordner "Gesendet" gibt es keine Ablage und keine Markierung "Beantwortet" (Z8).
-      if (!ablageFehlt) {
-        const id = `aus${(s.nr += 1)}`;
-        s.mails.set(id, { id, adresse: x.an[0].toLowerCase(), am: s.uhr.toISOString(), betreff: x.betreff, vonUns: true, ordner: 'Gesendet', beantwortet: false });
-        if (x.antwortAuf && s.mails.has(x.antwortAuf)) s.mails.get(x.antwortAuf).beantwortet = true;
-      }
-      return { hinweis: ablageFehlt ? 'Die Mail ist raus. Nur die Ablage hat nicht geklappt.' : null };
-    },
-    verschiebe: async (_, { id, ziel }) => {
-      const m = s.mails.get(id);
-      s.mails.delete(id);
-      s.mails.set(`${id}-${ziel}`, { ...m, id: `${id}-${ziel}`, ordner: ziel });
-      return { nach: ziel, art: ziel === 'Papierkorb' ? 'papierkorb' : 'ordner' };
-    },
-    markiereGelesen: async () => {},
-  };
-  const claude = async () => { s.entwuerfe += 1; await s.claudeWarte; return '{"kurz":"k","entwurf":"Guten Tag,","heikel":false}'; };
-  s.haupt = haupt;
-  s.hauptAbrufe = [];
-  const hauptGesendet = async adressen => { s.hauptAbrufe.push(...adressen); if (s.haupt === 'kaputt') throw new Error('Zeitlimit'); return s.haupt || []; };
-  const starte = () => createLadenpost({ api: { kundenDetail: () => ({ verfuegbar: false }), kundenSuche: ({ q }) => ({ treffer: akte.filter(k => JSON.stringify(k).includes(q)) }) }, dir: () => dir, lib, schreiben, claude, hauptGesendet, now: () => s.uhr });
-  s.post = starte();
-  /** Der Dienst stirbt und startet neu: Arbeitsspeicher weg, Dateien bleiben. */
-  s.neustart = () => { s.post = starte(); };
-  /** Der naechste Versand haengt, bis `halt` erfuellt ist (Mail ist auf dem Weg zum Mailserver). */
-  s.platzSendenAnhalten = (halt, lauf) => { const vorher = schreiben.sendeLadenmail; schreiben.sendeLadenmail = async (...x) => { schreiben.sendeLadenmail = vorher; await halt; return vorher(...x); }; return lauf(); };
-  /** Der naechste Versand endet unklar: die Verbindung reisst nach der Uebergabe an den Mailserver ab (Mail kann da sein). */
-  s.versandUnklar = () => { const vorher = schreiben.sendeLadenmail; schreiben.sendeLadenmail = async (_, x) => { schreiben.sendeLadenmail = vorher; s.versand.push({ ...x, unklar: true }); throw Object.assign(new Error('Keine Antwort vom Mailserver'), { unklar: true }); }; };
-  /** Stand nach dem naechsten Abruf der Uebersicht (die Uebersicht frischt im Hintergrund auf). */
-  s.stand = async (adresse = KUNDE) => {
-    s.uhr = new Date(s.uhr.getTime() + 100_000);
-    await s.post.vorgaenge(); await ruhe();
-    return (await s.post.vorgaenge()).vorgaenge.find(v => v.adresse === adresse)?.stand || null;
-  };
-  s.gespeichert = (adresse = KUNDE) => leseVorgaenge(vorgaengePfad(dir))[adresse] || null;
-  /** Ein Arbeitsplatz: merkt sich, was auf seinem Bildschirm steht, und klickt damit wie die Ansicht. */
-  s.platz = wer => {
-    const p = { wer, zeilen: [], stand: null, mail: null, kunde: null };
-    p.zeile = adresse => p.zeilen.find(v => v.adresse === adresse);
-    p.oeffne = async id => { p.mail = await s.post.mail({ id }); p.kunde = await s.post.kunde({ id }); return p; };
-    // Wie post.mjs: steht eine neuere, ungeoeffnete Mail im Verlauf, kennt der Bildschirm nur die offene Mail.
-    p.gesehen = () => {
-      const neuer = (p.kunde?.verlauf || []).some(x => x.art === 'ein' && x.id && x.id !== p.mail?.id && p.mail?.am && x.am > p.mail.am);
-      return (neuer ? p.mail?.gesehen : p.kunde?.gesehen || p.mail?.gesehen) || null;
-    };
-    p.klick = async (aktion, mehr = {}) => {
-      const v = await s.post.vorgang({ id: p.mail.id, aktion, wer, gesehen: p.gesehen(), klick: p.kunde?.vorgang?.klick, ...mehr });
-      if (p.kunde) p.kunde.vorgang = v;
-      return v;
-    };
-    p.abhaken = adressen => s.post.vorgang({ aktion: 'erledigt', wer, liste: adressen.map(a => ({ adresse: a, gesehen: p.zeile(a).stand.am, klick: p.zeile(a).klick })) });
-    p.ohneMail = adresse => s.post.vorgang({ adresse, aktion: 'erledigt', wer, gesehen: p.zeile(adresse).stand.am, klick: p.zeile(adresse).klick });
-    p.antworte = (sendeId, mehr = {}) => s.post.senden({ sendeId, art: 'antwort', id: p.mail.id, an: p.mail.antwortAn.join(', '), kopie: '', betreff: `AW: ${p.mail.betreff}`, text: 'Ja.', wer, gesehen: p.gesehen(), beantwortet: Boolean(p.mail.beantwortet), klick: p.kunde?.vorgang?.klick ?? null, seit: p.kunde?.stand ?? null, ...mehr });
-    p.neueMail = (sendeId, mehr = {}) => s.post.senden({ sendeId, art: 'neu', an: KUNDE, kopie: '', betreff: 'Auskunft', text: 'Hallo.', wer, ...mehr });
-    // `stand`: Stand der Uebersicht, wie ihn die Ansicht beim Beginn einer neuen Mail festhaelt.
-    p.uebersicht = async () => { const d = await s.post.vorgaenge(); p.zeilen = d.vorgaenge; p.stand = d.stand; return p.zeilen; };
-    return p;
-  };
-  return s;
-}
-const status = async lauf => { try { await lauf; return 'ok'; } catch (e) { return e.status || e.message; } };
+import { KUNDE, bekannt, fehlerVon, pruefstand, ruhe, status, um } from './_ladenpost-pruefstand.mjs';
 
 // ---------- Z1: neue Mail, waehrend die Uebersicht noch die alte kennt (L2) ----------
 test('Z1 Kundenmail 10:01:00, B sendet "Neue Mail" 10:01:20: der Kunde bleibt bei uns', async () => {
@@ -307,7 +187,6 @@ test('Z9 Textabruf bei B verzoegert, A sendet dazwischen: eine Mail, B bekommt 4
 });
 
 // ---------- L2: Rueckfrage je Kunde, bewusst trotzdem senden, Gegenproben ----------
-const fehlerVon = async lauf => { try { await lauf; return null; } catch (e) { return e; } };
 test('L2 Rueckfrage nennt Namen und Uhrzeit; bestaetigt sendet bewusst die zweite Mail', async () => {
   const s = pruefstand();
   s.kundenmail('m1', '09:00:00');

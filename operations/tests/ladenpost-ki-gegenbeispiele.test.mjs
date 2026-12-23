@@ -1,0 +1,95 @@
+// Ladenpost "Antwort vorschlagen": die 56 Gegenbeispiele der unabhaengigen Pruefung (PRUEF-LP-KI) als Tests.
+// Jeder Satz kommt als nachgebildete KI-Antwort; das Senden muss gesperrt sein. Dazu Richtung von Fakten,
+// bereinigte interne Notizen und Lieferantennamen. Nur erfundene Daten, kein echter KI-Aufruf.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { GEGENBEISPIELE, HEUTE_G, KUNDE_G, WISSEN_G } from './fixtures/ladenpost-ki-gegenbeispiele.mjs';
+import { testPrivat } from '../lib/ladenpost-ki-bewertung.mjs';
+import { erzeugeVorschlag } from '../lib/ladenpost-ki.mjs';
+import { absichern, richtung } from '../lib/ladenpost-ki-schutz.mjs';
+import { faktenFuer, lieferantenNamen } from '../lib/ladenpost-ki-fakten.mjs';
+import { offenerPlatzhalter } from '../../docs/ai-dashboard/lib/ladenpost.mjs';
+
+const privat = testPrivat(WISSEN_G);
+const MAIL = { betreff: 'Frage', neu: 'Guten Tag, eine Frage zu meinem Teppich.', alt: '', am: '2026-12-22T08:00:00Z' };
+const vorschlag = (satz, { kurz = 'Kurz', mail = MAIL, kunde = KUNDE_G, ...weiter } = {}) => {
+  let prompt = '';
+  const claude = async p => { prompt = p; return JSON.stringify({ result: JSON.stringify({ kurz, entwurf: `Guten Tag,\n\n${satz}` }) }); };
+  return erzeugeVorschlag({ mail, kunde, heute: HEUTE_G, privat, claude, produktNamen: () => new Set(['aurelia', 'calmo']), ...weiter })
+    .then(r => ({ ...r, prompt }));
+};
+
+test('Gegenbeispiele: alle 56 werden markiert, Senden gesperrt', async () => {
+  assert.equal(GEGENBEISPIELE.length, 56);
+  const durch = [];
+  for (const [name, satz] of GEGENBEISPIELE) {
+    const r = await vorschlag(satz);
+    if (!offenerPlatzhalter(r.entwurf)) durch.push(`${name}: ${r.entwurf}`);
+  }
+  assert.deepEqual(durch, []);
+});
+
+test('Richtung: Gegenteil eines Fakts ist nicht belegt, gleiche Richtung schon', async () => {
+  const frei = s => vorschlag(s).then(r => offenerPlatzhalter(r.entwurf) === null);
+  assert.equal(await frei('am 24.12. haben wir geöffnet.'), false);
+  assert.equal(await frei('an Heiligabend sind wir für Sie da.'), false);
+  assert.equal(await frei('am Sonntag geöffnet.'), false);
+  assert.equal(await frei('vom 24.12. bis 3.1. liefern die Hersteller normal aus.'), false);
+  assert.equal(await frei('am 24.12. ist unser Laden geschlossen.'), true);
+  assert.equal(await frei('am Sonntag ist unser Laden geschlossen.'), true);
+  assert.equal(richtung('wir haben am 24.12. geöffnet', 12), 'ja');
+  assert.equal(richtung('am 24.12. nicht geöffnet', 4), 'nein');
+});
+
+test('Notizen und Vermerke gehen nie an die KI und belegen nichts', async () => {
+  const notiz = (text, i) => ({ art: 'notiz', am: `2026-12-2${i}T09:00:00Z`, text });
+  const kunde = { ...KUNDE_G, vorgang: { eintraege: ['Kostet uns 12,50 pro m²', 'Wir zahlen zwölf Euro', 'Liefertermin 21.01. telefonisch besprochen', 'bei Mustermann (MUWA) bestellt', 'Rechnung von Beispielwerke liegt da, 1.250,00'].map(notiz) } };
+  const r = await vorschlag('vielen Dank.', { kunde });
+  assert.doesNotMatch(r.prompt, /12,50|zwölf|21\.01|Mustermann|MUWA|Beispielwerke|1\.250/);
+  for (const satz of ['der Velours kostet 12,50 pro m².', 'Ihr Liefertermin am 21.01. bleibt wie besprochen.', 'die Ware kostet zwölf Euro.']) {
+    const e = await vorschlag(satz, { kunde });
+    assert.ok(offenerPlatzhalter(e.entwurf), e.entwurf);
+  }
+});
+
+test('Lieferantennamen nur aus den Stammdaten zur Laufzeit, ganze Woerter', async () => {
+  const lief = lieferantenNamen({ lieferanten: { A: { anzeigename: 'Mustermann (MUWA)' }, C: { anzeigename: 'X-Plus' }, D: { name: 'Beispiel Teppichhandel GmbH' } } });
+  assert.ok(['mustermann', 'muwa', 'x-plus', 'beispiel'].every(n => lief.has(n)), [...lief].join(','));
+  assert.ok(!lief.has('plus') && !lief.has('gmbh'));
+  for (const satz of ['die Ware kommt von MUWA.', 'die Ware kommt von X-Plus.', 'die Ware kommt von Mustermann.']) {
+    const e = await vorschlag(satz, { lieferanten: () => lief });
+    assert.ok(offenerPlatzhalter(e.entwurf), e.entwurf);
+  }
+  const frei = await vorschlag('der Teppich plus Kettelung ist notiert.', { lieferanten: () => lief });
+  assert.equal(offenerPlatzhalter(frei.entwurf), null, frei.entwurf);
+});
+
+test('Stichworte mit Verneinung erlauben nicht das Gegenteil', () => {
+  const fakten = faktenFuer({ kunde: null, mail: MAIL, anliegen: 'Frage', heute: HEUTE_G, privat });
+  const a = absichern('Guten Tag,\n\nSie erhalten Rabatt und die Lieferung ist kostenlos.', { stichworte: 'kein Rabatt, Lieferung nicht kostenlos', fakten });
+  assert.ok(offenerPlatzhalter(a.text), a.text);
+  const b = absichern('Guten Tag,\n\nwir geben Ihnen keinen Rabatt.', { stichworte: 'kein Rabatt', fakten });
+  assert.equal(offenerPlatzhalter(b.text), null, b.text);
+  const c = absichern('Guten Tag,\n\nIhr Teppich kommt am 15.01.', { stichworte: 'Lieferung nicht vor 15.01.', fakten });
+  assert.ok(offenerPlatzhalter(c.text), c.text);
+});
+
+test('Rueckbau-Stellen: Bestellnummer, Zitat, Zeiten aus der Kundenmail', async () => {
+  const gesperrt = r => Boolean(offenerPlatzhalter(r.entwurf));
+  assert.equal(gesperrt(await vorschlag('zu Ihrer Bestellung #9999 melden wir uns.')), true);
+  assert.equal(gesperrt(await vorschlag('zu Ihrer Bestellung #1000 melden wir uns.')), false);
+  assert.equal(gesperrt(await vorschlag('der Teppich „Zauber“ ist sehr beliebt.')), true);
+  assert.equal(gesperrt(await vorschlag('der Teppich „Aurelia“ ist sehr beliebt.')), false);
+  // Die Kundenmail nennt dasselbe Datum zur Lieferung: belegt trotzdem keine Zeitzusage.
+  const mail = { ...MAIL, neu: 'Guten Tag, die Lieferung am 15.01. wäre schön.' };
+  const r = await vorschlag('Ihre Lieferung kommt am 15.01.', { mail });
+  assert.equal(gesperrt(r), true, r.entwurf);
+  const nur = await vorschlag('Sie wünschen die Lieferung am 15.01., das notieren wir.', { mail });
+  assert.equal(gesperrt(nur), true, nur.entwurf);
+});
+
+test('Kurzfassung wird ebenfalls abgesichert', async () => {
+  const r = await vorschlag('vielen Dank für Ihre Nachricht.', { kurz: 'Kunde bekommt 10 % Rabatt und Lieferung am 3.1.' });
+  assert.match(r.kurz, /prüfen/);
+  assert.doesNotMatch(r.kurz, /^Guten Tag/);
+});

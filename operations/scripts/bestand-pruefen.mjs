@@ -5,6 +5,7 @@
  *   npm run -s bestand:pruefen -- --holen --ziel <ordner>        # Export holen (ein Bulk-Export + kleine Seitenabfragen)
  *   npm run -s bestand:pruefen -- --export <ordner>              # pruefen, ohne Netz
  *   npm run -s bestand:pruefen -- --export <ordner> --json <datei> [--gewichte <csv>] [--auslauf <status.json>] [--top 10]
+ *   npm run -s bestand:pruefen -- --export <ordner> --gewichte <csv> --arbeitsliste <csv>   # eine Zeile je Produkt mit Nachfrage, alle Luecken
  *   npm run -s bestand:pruefen -- --bulk-query                   # nur die Bulk-Abfrage ausgeben
  *
  * Der Export-Ordner enthaelt produkte.jsonl (bulkOperationRunQuery, Abfrage BULK_QUERY) und
@@ -26,7 +27,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { ladeExport, pruefeBestand, zusammenfassung, leseGewichte } from '../lib/bestand-qualitaet.mjs';
+import { ladeExport, pruefeBestand, zusammenfassung, leseGewichte, arbeitsliste, arbeitslisteCsv } from '../lib/bestand-qualitaet.mjs';
 
 /** Fuenf Verbindungen, zwei Ebenen - die Grenze von bulkOperationRunQuery. Variantenbild ueber das alte Feld image (variant.media waere die sechste Verbindung). */
 export const BULK_QUERY = `
@@ -228,7 +229,7 @@ async function holen(ziel, { pollMs = 5000 } = {}) {
   throw new Error('Massenabfrage nach 30 Minuten nicht fertig');
 }
 
-const MIT_WERT = ['export', 'ziel', 'json', 'gewichte', 'auslauf', 'top'];
+const MIT_WERT = ['export', 'ziel', 'json', 'gewichte', 'auslauf', 'top', 'arbeitsliste'];
 const SCHALTER = ['holen', 'bulk-query', 'hilfe'];
 
 export function argumente(argv) {
@@ -246,6 +247,7 @@ export function argumente(argv) {
   }
   if (o.holen && !o.ziel) throw new Error('--holen braucht --ziel <ordner> (privat, ausserhalb des Repositorys)');
   if (!o.holen && !o.export && !o['bulk-query'] && !o.hilfe) throw new Error('--export <ordner> oder --holen --ziel <ordner>');
+  if (o.arbeitsliste && !o.gewichte) throw new Error('--arbeitsliste braucht --gewichte <csv> (Nachfrage je Produkt)');
   if (o.top != null && !/^\d+$/.test(o.top)) throw new Error('--top als ganze Zahl');
   return o;
 }
@@ -259,19 +261,25 @@ export function zielImRepository(ziel, repo = path.resolve(path.dirname(fileURLT
 async function main() {
   let o;
   try { o = argumente(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(2); }
-  if (o.hilfe) { console.log('npm run -s bestand:pruefen -- --holen --ziel <ordner> | --export <ordner> [--json datei] [--gewichte csv] [--auslauf status.json] [--top N] | --bulk-query'); return; }
+  if (o.hilfe) { console.log('npm run -s bestand:pruefen -- --holen --ziel <ordner> | --export <ordner> [--json datei] [--gewichte csv] [--auslauf status.json] [--top N] [--arbeitsliste csv] | --bulk-query'); return; }
   if (o['bulk-query']) { console.log(BULK_QUERY.trim()); return; }
   if (o.holen) {
     if (zielImRepository(o.ziel)) { console.error('--ziel liegt im Repository - Exporte nur privat ablegen'); process.exit(2); }
     await holen(o.ziel);
     if (!o.export) o.export = o.ziel;
   }
+  if (o.arbeitsliste && zielImRepository(o.arbeitsliste)) { console.error('--arbeitsliste liegt im Repository - Nachfragezahlen nur privat ablegen'); process.exit(2); }
   const daten = ladeExport(o.export);
   if (!daten.produkte.length) throw new Error('keine Produkte im Export');
   const gewichte = o.gewichte ? leseGewichte(fs.readFileSync(o.gewichte, 'utf8')) : new Map();
   const auslauf = o.auslauf ? JSON.parse(fs.readFileSync(o.auslauf, 'utf8')) : null;
   const ergebnis = pruefeBestand({ ...daten, gewichte, auslauf });
   console.log(zusammenfassung(ergebnis, { top: Number(o.top ?? 10) }));
+  if (o.arbeitsliste) {
+    const zeilen = arbeitsliste(ergebnis);
+    fs.writeFileSync(o.arbeitsliste, arbeitslisteCsv(zeilen));
+    console.log(`\nArbeitsliste: ${zeilen.length} Produkte mit Nachfrage und Befund`);
+  }
   if (o.json) fs.writeFileSync(o.json, JSON.stringify(ergebnis, null, 1));
 }
 

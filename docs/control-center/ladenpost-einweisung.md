@@ -30,6 +30,7 @@ des Inhabers (kontakt@) bleibt beim Inhaber. Von dort sieht man nur: „geantwor
 **Morgens**
 1. Im Control Center die Ansicht Laden öffnen, dort „Ladenpost öffnen“ (Seite `#/post`).
 2. Oben bei „Ich bin“ den eigenen Namen wählen. **Wer sich an einen fremden Platz setzt, stellt den Namen um.**
+   Steht in einer Rückfrage „… an einem anderen Platz“, arbeitet dort auch jemand unter deinem Namen: Namen oben prüfen.
 3. In der Mitte steht „Was ist zu tun“: zuerst „An dich übergeben“, dann „Ohne Vertretung – bitte übernehmen“
    (Kunden von Kollegen, die heute nicht da sind), dann „Kunde wartet auf uns“ (der älteste zuerst),
    dann „Heute fällig“, dann „Wir warten“. Von oben nach unten abarbeiten.
@@ -204,7 +205,7 @@ Nichts wird automatisch umverteilt, es geht keine Mail raus. Die Abwesenheitsnot
 | Kalender, Termine zusagen | Einladungen werden nur angezeigt. Kalender weiter wie bisher. |
 | Abwesenheitsnotiz | Nur im Webmail des Postfachs; dem Inhaber Bescheid geben. |
 | Spam aussortieren | Kein Spam-Knopf. „In den Papierkorb“. |
-| Kundenmail im Spam-Ordner | Mails im Ordner „Spam“ zeigt „Was ist zu tun“ nicht. Den Ordner einmal am Tag ansehen und Kundenmails mit „In Ordner legen …“ → Posteingang holen. |
+| Kundenmail im Spam-Ordner | Mails im Ordner „Spam“ zeigt „Was ist zu tun“ nicht. Liegen dort ungelesene Mails, steht oben in der Übersicht ein Hinweis mit „Ansehen“. Kundenmails mit „In Ordner legen …“ → Posteingang holen. |
 | Blindkopie (BCC) | Gibt es nicht. |
 | Bilder in den Text, Schriftarten, Fett | Nur Text. Bilder als Anhang. |
 | Ordner anlegen oder umbenennen | Nur in Outlook oder Webmail. |

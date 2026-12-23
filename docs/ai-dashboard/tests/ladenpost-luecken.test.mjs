@@ -1,0 +1,338 @@
+// Ladenpost, Luecken aus der Gegenpruefung vom 23.12. (P2-2, P2-4) und dem Monatslauf. Jeder Test war vor der Korrektur
+// rot (Nachstellungen G1 und G7 der Gegenpruefung, umgedreht). Nur erfundene Mails, Versand ist ein Zaehler.
+import './_testumgebung.mjs'; // muss zuerst stehen
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { ladenSchriebAn, leseVersand, platzVon, versandPfad, vorgaengePfad } from '../../../operations/lib/ladenpost-vorgaenge.mjs';
+import { KUNDE, fehlerVon, pruefstand, ruhe, status, um } from './_ladenpost-pruefstand.mjs';
+
+const P1 = 'platz-kasse-0001';
+const P2 = 'platz-lager-0002';
+
+// ---------- P2-2: Schutz am Platz, nicht nur am Namen ----------
+test('P2-2 Zwei Plaetze mit demselben "Ich bin": die zweite neue Mail fragt nach und nennt den anderen Platz', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const [p1, p2] = [s.platz('Person A', { platz: P1 }), s.platz('Person A', { platz: P2 })];
+  await p1.uebersicht(); await p2.uebersicht();
+  s.stelle('10:01:00'); assert.equal((await p1.neueMail('neumail-p1-000001', { seit: p1.stand })).gesendet, true);
+  s.stelle('10:02:00');
+  const e = await fehlerVon(p2.neueMail('neumail-p2-000001', { seit: p2.stand }));
+  assert.equal(e?.status, 409, 'gleicher Name, anderer Platz zaehlt wie ein Kollege');
+  assert.match(e.message, /Person A an einem anderen Platz hat um 11:01 Uhr schon eine Mail an kunde@example\.com geschickt\./);
+  assert.match(e.message, /An einem anderen Platz arbeitet auch jemand als „Person A“\. Bitte oben prüfen, ob „Ich bin“ stimmt\./);
+  assert.equal(s.versand.length, 1);
+  // Bewusst bestaetigt: geht raus.
+  assert.equal((await p2.neueMail('neumail-p2-000002', { seit: p2.stand, bestaetigt: e.extra.konflikt })).gesendet, true);
+  assert.equal(s.versand.length, 2);
+  // Kennung steht am Versandvermerk und am Eintrag, kein Name daraus abgeleitet.
+  assert.deepEqual(leseVersand(versandPfad(s.dir))[KUNDE].map(x => x.platz), [P1, P2]);
+  assert.deepEqual(s.gespeichert().eintraege.filter(x => x.art === 'gesendet').map(x => x.platz), [P1, P2]);
+});
+
+test('P2-2 Gleicher Name am selben Platz fragt nie; alte Eintraege und aeltere Ansichten ohne Kennung zaehlen nach dem Namen', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const a = s.platz('Person A', { platz: P1 });
+  await a.uebersicht();
+  s.stelle('10:01:00'); await a.neueMail('neumail-a-000001', { seit: a.stand });
+  s.stelle('10:02:00'); assert.equal(await status(a.neueMail('neumail-a-000002', { seit: a.stand })), 'ok', 'eigener Platz');
+  // Ohne Kennung (Eintrag von vor dem Update, Ansicht noch nicht neu geladen): wie bisher nur der Name.
+  const alt = s.platz('Person A');
+  s.stelle('10:03:00'); assert.equal(await status(alt.neueMail('neumail-alt-000001', { seit: a.stand })), 'ok');
+  const t = pruefstand();
+  t.kundenmail('m1', '09:00:00');
+  const vorher = t.platz('Person A'); const nachher = t.platz('Person A', { platz: P2 });
+  await vorher.uebersicht(); await nachher.uebersicht();
+  t.stelle('10:01:00'); await vorher.neueMail('neumail-v-000001', { seit: vorher.stand });
+  t.stelle('10:02:00'); assert.equal(await status(nachher.neueMail('neumail-n-000001', { seit: nachher.stand })), 'ok', 'Vermerk ohne Kennung: nur der Name zaehlt');
+  // Nur gueltige Kennungen: alles andere ist "keine Kennung".
+  assert.deepEqual([platzVon('platz-kasse-0001'), platzVon('kurz'), platzVon('mit leerzeichen 123'), platzVon(42), platzVon(null)], ['platz-kasse-0001', null, null, null, null]);
+});
+
+test('P2-2 Veralteter Klick am anderen Platz unter demselben Namen: 409 mit dem anderen Platz, am selben Platz nicht', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const [p1, p2] = [s.platz('Person A', { platz: P1 }), s.platz('Person A', { platz: P2 })];
+  await p1.oeffne('m1'); await p2.oeffne('m1');
+  s.stelle('10:05:00'); await p1.klick('uebernehmen');
+  s.stelle('10:06:00');
+  const e = await fehlerVon(p2.klick('erledigt'));
+  assert.equal(e?.status, 409);
+  assert.match(e.message, /^Person A an einem anderen Platz kümmert sich seit 11:05 Uhr darum\. An einem anderen Platz arbeitet auch jemand als „Person A“/);
+  assert.equal(s.gespeichert().stand.art, 'wir');
+  // Am eigenen Platz zwei schnelle Klicks hintereinander: kein 409.
+  s.stelle('10:07:00'); await p1.klick('angerufen');
+  assert.equal(await status(p1.klick('erledigt', { klick: { am: null, wer: null } })), 'ok');
+  // Zustaendig ist der Platz, der zuletzt uebernommen hat; die Ansicht bekommt ihn mit.
+  const u = pruefstand();
+  u.kundenmail('m1', '09:00:00');
+  const q1 = u.platz('Person A', { platz: P1 });
+  await q1.oeffne('m1'); await q1.klick('uebernehmen');
+  assert.equal(u.gespeichert().platz, P1);
+  assert.equal((await u.post.vorgaenge()).vorgaenge.find(v => v.adresse === KUNDE).werPlatz, P1);
+  // Ohne gezeigten Klick-Stand (aeltere Ansicht) am anderen Platz: nie den Vorgang umstellen.
+  const q2 = u.platz('Person A', { platz: P2 });
+  await q2.oeffne('m1');
+  assert.equal((await fehlerVon(q2.klick('erledigt', { klick: null })))?.status, 409);
+});
+
+test('P2-2 Laufender Versand am anderen Platz unter demselben Namen: die zweite Mail fragt "sendet gerade"', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const [p1, p2] = [s.platz('Person A', { platz: P1 }), s.platz('Person A', { platz: P2 })];
+  await p1.oeffne('m1'); await p2.oeffne('m1');
+  let weiter; const halt = new Promise(r => { weiter = r; });
+  const lauf = s.platzSendenAnhalten(halt, () => p1.antworte('antwort-p1-000001'));
+  await ruhe();
+  const e = await fehlerVon(p2.antworte('antwort-p2-000001'));
+  weiter(); await lauf;
+  assert.equal(e?.status, 409);
+  assert.match(e.message, /Person A an einem anderen Platz sendet gerade eine Mail an kunde@example\.com\./);
+  assert.equal(s.versand.length, 1);
+});
+
+test('P2-2 "Schreibt gerade": derselbe Name an zwei Plaetzen steht zweimal da, je mit Kennung', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const [p1, p2] = [s.platz('Person A', { platz: P1 }), s.platz('Person A', { platz: P2 })];
+  await p1.schreibt(); await p2.schreibt();
+  const zeile = async () => (await s.post.vorgaenge()).vorgaenge.find(v => v.adresse === KUNDE);
+  assert.deepEqual((await zeile()).schreibt.map(w => [w.wer, w.platz]), [['Person A', P1], ['Person A', P2]]);
+  await p1.schreibt({ fertig: true });
+  assert.deepEqual((await zeile()).schreibt.map(w => w.platz), [P2], 'Verwerfen am Platz 1 beendet nur dessen Eintrag');
+});
+
+// ---------- P2-4: Antwort aus Outlook oder Webmail auf eine andere Mail desselben Kunden ----------
+test('P2-4 Kollege antwortet in Outlook auf Mail 2, B antwortet in der Ladenpost auf Mail 1: Rueckfrage mit Uhrzeit und Betreff', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '08:00:00', { betreff: 'Frage 1' }); s.kundenmail('m2', '08:05:00', { betreff: 'Frage 2' });
+  const b = s.platz('Person B', { platz: P2 });
+  s.stelle('09:00:00'); await b.uebersicht(); await b.oeffne('m1');
+  // Die Uebersicht ist nicht erneuert: nur der Blick ins Postfach beim Senden kennt die Outlook-Mail.
+  s.unsere('outlook1', '09:30:00', { betreff: 'AW: Frage 2' }); s.mails.get('m2').beantwortet = true;
+  s.stelle('09:30:30');
+  const e = await fehlerVon(b.antworte('antwort-b-000001'));
+  assert.equal(e?.status, 409);
+  assert.match(e.message, /Aus dem Laden-Postfach ging um 10:30 Uhr eine Mail an kunde@example\.com, nicht über die Ladenpost \(zum Beispiel aus Outlook oder Webmail\): „AW: Frage 2“\./);
+  assert.equal(s.versand.length, 0);
+  assert.equal((await b.antworte('antwort-b-000002', { bestaetigt: e.extra.konflikt })).gesendet, true);
+});
+
+test('P2-4 Gegenproben: eigene Ladenpost-Mails, Outlook-Mail vor der letzten Kundenmail und eine schon gezeigte fragen nicht', async () => {
+  // (a) A antwortet ueber die Ladenpost: deren Ablage im Ordner "Gesendet" ist keine Outlook-Mail.
+  const s = pruefstand();
+  s.kundenmail('m1', '08:00:00');
+  const [a, b] = [s.platz('Person A', { platz: P1 }), s.platz('Person B', { platz: P2 })];
+  await a.oeffne('m1'); await b.oeffne('m1');
+  s.stelle('10:01:00'); await a.antworte('antwort-a-000001');
+  s.stelle('10:02:00');
+  const e = await fehlerVon(b.antworte('antwort-b-000001'));
+  assert.equal(e?.status, 409);
+  assert.doesNotMatch(e.message, /nicht über die Ladenpost/, e.message);
+  assert.match(e.message, /Person A hat um 11:01 Uhr schon eine Mail/);
+  // (b) Outlook-Mail, danach schrieb der Kunde noch einmal: die Antwort auf die neue Kundenmail ist keine Doppelantwort.
+  const t = pruefstand();
+  t.kundenmail('m1', '08:00:00'); t.unsere('outlook1', '08:30:00'); t.kundenmail('m2', '09:00:00');
+  const c = t.platz('Person B', { platz: P2 });
+  t.stelle('09:30:00'); await c.oeffne('m2');
+  assert.equal(await status(c.antworte('antwort-c-000001')), 'ok');
+  // (c) Die Outlook-Mail stand schon auf dem Bildschirm (vor dem Oeffnen): keine Rueckfrage.
+  const u = pruefstand();
+  u.kundenmail('m1', '08:00:00'); u.kundenmail('m2', '08:05:00'); u.unsere('outlook1', '08:30:00', { betreff: 'AW: Frage 2' });
+  const d = u.platz('Person B', { platz: P2 });
+  u.stelle('09:00:00'); await d.oeffne('m1');
+  assert.equal(await status(d.antworte('antwort-d-000001')), 'ok');
+});
+
+test('P2-4 Postfach beim Senden nicht pruefbar: es gilt die Uebersicht, und die Antwort nennt das', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '08:00:00'); s.kundenmail('m2', '08:05:00');
+  const b = s.platz('Person B', { platz: P2 });
+  s.stelle('09:00:00'); await b.oeffne('m1');
+  s.unsere('outlook1', '09:30:00', { betreff: 'AW: Frage 2' });
+  s.stelle('09:40:00'); await s.post.vorgaenge(); await ruhe(); // die Uebersicht kennt die Outlook-Mail
+  s.suchKaputt = true;
+  s.stelle('09:40:30');
+  const e = await fehlerVon(b.antworte('antwort-b-000001'));
+  assert.equal(e?.status, 409);
+  assert.match(e.message, /nicht über die Ladenpost/);
+  // Bestaetigt geht sie raus, mit dem Hinweis, dass nicht alles pruefbar war.
+  const r = await b.antworte('antwort-b-000002', { bestaetigt: e.extra.konflikt });
+  assert.equal(r.gesendet, true);
+  assert.match(r.hinweis || '', /aus Outlook oder Webmail geantwortet wurde, war gerade nicht ganz prüfbar/);
+});
+
+test('P3-4 Pruefung vor dem Senden: mit Frist, und haengt eine, startet der naechste Versand keine weitere', async () => {
+  const s = pruefstand({ sendenWartenMs: 60 });
+  s.kundenmail('m1', '08:00:00'); s.kundenmail('m2', '08:05:00', { adresse: 'zweite@example.net' });
+  const b = s.platz('Person B', { platz: P2 });
+  s.stelle('09:00:00'); await b.oeffne('m1');
+  s.suchHaengt = true; s.suchen = [];
+  const r1 = await b.antworte('antwort-b-000001');
+  assert.equal(r1.gesendet, true, 'eine haengende Suche haelt den Versand hoechstens die Frist auf');
+  assert.match(r1.hinweis || '', /nicht ganz prüfbar/);
+  assert.deepEqual(s.suchen.map(x => x.fristMs), [60], 'die Suche bekommt die Frist mit und trennt danach ihre Verbindungen');
+  s.suchHaengt = false; await b.oeffne('m2'); s.suchHaengt = true; // die Kundenspalte darf suchen
+  const vorher = s.suchen.length;
+  const r2 = await b.antworte('antwort-b-000002');
+  assert.equal(r2.gesendet, true);
+  assert.match(r2.hinweis || '', /nicht ganz prüfbar/);
+  assert.equal(s.suchen.length, vorher, 'keine zweite Suche neben der haengenden');
+});
+
+test('P3-6 Adresse mit Sonderzeichen: Senden und Kundenspalte sagen, dass nicht gesucht werden konnte', async () => {
+  const s = pruefstand();
+  const seltsam = "o'neil@example.net";
+  s.kundenmail('m1', '08:00:00', { adresse: seltsam });
+  const b = s.platz('Person B', { platz: P2 });
+  s.stelle('09:00:00'); await b.oeffne('m1');
+  const k = await s.post.kunde({ id: 'm1' });
+  assert.ok((k.hinweise || []).some(h => /konnten nicht gesucht werden \(ungewöhnliche Zeichen/.test(h)), JSON.stringify(k.hinweise));
+  const r = await b.antworte('antwort-b-000001');
+  assert.equal(r.gesendet, true);
+  assert.match(r.hinweis || '', /konnte nicht geprüft werden, ob schon aus Outlook oder Webmail geantwortet wurde \(ungewöhnliche Zeichen/);
+});
+
+test('P3-2 Outlook-Mail mit Zeitstempel kurz vor dem gezeigten Stand, aber nicht auf dem Bildschirm: fragt', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '08:00:00'); s.kundenmail('m2', '08:05:00');
+  const b = s.platz('Person B', { platz: P2 });
+  s.stelle('09:00:00'); await b.oeffne('m1');
+  // Die Ablage aus Outlook traegt die Uhrzeit des Absendens, im Ordner lag sie erst nach dem Abruf.
+  s.unsere('outlook1', '08:59:30', { betreff: 'AW: Frage 2' });
+  s.stelle('09:01:00');
+  const e = await fehlerVon(b.antworte('antwort-b-000001'));
+  assert.equal(e?.status, 409);
+  assert.match(e.message, /nicht über die Ladenpost/);
+});
+
+test('P3-3 Weiterleitung aus der Ladenpost gilt spaeter nicht als Mail "nicht über die Ladenpost"', async () => {
+  const s = pruefstand();
+  const DRITTE = 'dritte@example.net';
+  s.kundenmail('m1', '08:00:00');
+  const a = s.platz('Person A', { platz: P1 });
+  const b = s.platz('Person B', { platz: P2 });
+  s.stelle('09:00:00'); await a.oeffne('m1');
+  const w = await s.post.senden({ sendeId: 'weiterl-a-000001', art: 'weiter', id: 'm1', an: DRITTE, kopie: '', betreff: 'WG: Frage', text: 'Bitte ansehen.', wer: 'Person A', platz: P1, gesehen: a.gesehen() });
+  assert.equal(w.gesendet, true);
+  s.stelle('09:30:00');
+  const e = await fehlerVon(b.neueMail('neuemail-b-000001', { an: DRITTE }));
+  assert.ok(!/nicht über die Ladenpost/.test(e?.message || ''), e?.message);
+  // Die Weiterleitung steht mit Namen da: die Frage nennt Person A, nicht Outlook.
+  assert.match(e?.message || '', /Person A hat .* schon eine Mail an dritte@example\.net geschickt/);
+});
+
+// ---------- Vertraulichkeitspruefung 23.12.: Beleg fuer kontakt@ (P3-4) ----------
+const ZIEL = 'ziel@example.net';
+const mitHaupt = () => pruefstand({ haupt: [{ an: [ZIEL], am: Date.parse(um('09:45:00')), automatisch: false }] });
+const fragtKontakt = async (s, id = 'x1') => { s.hauptAbrufe = []; await s.post.kunde({ id }); await ruhe(); return s.hauptAbrufe.includes(ZIEL); };
+
+test('P3-4 Ein Vorgangseintrag ohne gesendete Mail ("angerufen") ist kein Beleg fuer kontakt@', async () => {
+  const s = mitHaupt();
+  s.kundenmail('x1', '09:50:00', { adresse: ZIEL });
+  const b = s.platz('Person B'); await b.oeffne('x1');
+  await b.klick('angerufen');
+  assert.equal(s.gespeichert(ZIEL).eintraege.length, 1);
+  assert.equal(await fragtKontakt(s), false);
+  assert.equal(ladenSchriebAn(s.dir).has(ZIEL), false);
+});
+
+test('P3-4 Ein nur begonnener Versand ist kein Beleg; ein abgeschlossener schon', async () => {
+  const s = mitHaupt();
+  s.kundenmail('x1', '09:50:00', { adresse: ZIEL });
+  fs.writeFileSync(versandPfad(s.dir), JSON.stringify({ version: 1, versand: { [ZIEL]: [{ am: um('09:55:00'), wer: 'Person A', sendeId: 'abgebrochen-0001', begonnen: true }] } }));
+  assert.equal(await fragtKontakt(s), false, 'begonnen');
+  fs.writeFileSync(versandPfad(s.dir), JSON.stringify({ version: 1, versand: { [ZIEL]: [{ am: um('09:55:00'), wer: 'Person A', sendeId: 'raus-0001' }] } }));
+  assert.equal(await fragtKontakt(s), true, 'Gegenprobe: abgeschlossener Versand belegt');
+});
+
+test('P3-4 "Ist angekommen" nach unklarem Versand: zaehlt fuer die Rueckfrage, aber nie als Beleg fuer kontakt@', async () => {
+  const s = mitHaupt();
+  s.kundenmail('x1', '09:50:00', { adresse: ZIEL });
+  const b = s.platz('Person B'); await b.oeffne('x1');
+  s.versandUnklar();
+  assert.equal((await fehlerVon(b.antworte('antwort-b-000001')))?.status, 503);
+  await b.klick('versand-angekommen');
+  assert.deepEqual(leseVersand(versandPfad(s.dir))[ZIEL].map(x => [x.begonnen ?? false, x.geklaert]), [[false, true]]);
+  assert.equal(await fragtKontakt(s), false, 'keine Mail im Ordner "Gesendet": nur ein Klick');
+  // Fuer eine zweite Mail an denselben Kunden gilt der Versand weiter.
+  const a = s.platz('Person A'); await a.oeffne('x1');
+  s.stelle('10:30:00');
+  const e = await fehlerVon(a.antworte('antwort-a-000001', { seit: null, klick: null }));
+  assert.equal(e?.status, 409);
+});
+
+test('P3-4 ladenSchriebAn: abgeschlossener Versand und "Mail gesendet" belegen; begonnen und Anruf nicht', async () => {
+  const s = pruefstand();
+  fs.writeFileSync(versandPfad(s.dir), JSON.stringify({ version: 1, versand: { 'kunde.a@example.com': [{ am: um('09:00:00'), wer: 'Person A' }], 'nur.begonnen@example.com': [{ am: um('09:00:00'), wer: 'Person A', sendeId: 'x-00000001', begonnen: true }] } }));
+  fs.writeFileSync(vorgaengePfad(s.dir), JSON.stringify({ version: 1, vorgaenge: { 'kunde.b@example.com': { wer: null, stand: null, eintraege: [{ id: 'e1', am: um('09:00:00'), wer: 'Person A', art: 'gesendet', text: 'AW' }] }, 'nur.anruf@example.com': { wer: null, stand: null, eintraege: [{ id: 'e2', am: um('09:00:00'), wer: 'Person A', art: 'angerufen', text: '' }] } } }));
+  assert.deepEqual([...ladenSchriebAn(s.dir)].sort(), ['kunde.a@example.com', 'kunde.b@example.com']);
+});
+
+// ---------- Am Rand der Vertraulichkeitspruefung: zwei Antwortadressen ----------
+test('Zwei Antwortadressen: rechts steht ein Hinweis, dass "Antworten" auch an die zweite geht', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00', { antwortAn: [KUNDE, 'dritter@example.org'] });
+  const k = await s.post.kunde({ id: 'm1' });
+  assert.ok(k.hinweise.some(h => /mehr als eine Antwortadresse: „Antworten“ geht auch an dritter@example\.org\. Die Angaben hier gehören nur zu kunde@example\.com/.test(h)), JSON.stringify(k.hinweise));
+  s.kundenmail('m2', '09:05:00');
+  assert.equal((await s.post.kunde({ id: 'm2' })).hinweise.some(h => /Antwortadresse/.test(h)), false, 'eine Adresse: kein Hinweis');
+});
+
+// ---------- Gesamtpruefung 23.12. (PRUEF-LADENPOST): P3-1 zwei Reiter, P3-3 Geisterzeile ----------
+for (const [name, platz] of [['ohne Platz-Kennung', undefined], ['mit derselben Platz-Kennung (beide Reiter teilen den Browser-Speicher)', P1]]) {
+  test(`PRUEF-1 Dieselbe Person, zwei Reiter, dieselbe Mail, ${name}: Reiter 2 wird gefragt, nur eine Antwort geht raus`, async () => {
+    const s = pruefstand();
+    s.kundenmail('m1', '09:00:00');
+    const r1 = s.platz('Person A', { platz }); const r2 = s.platz('Person A', { platz });
+    await r1.oeffne('m1'); await r2.oeffne('m1');
+    let los; s.bremse = new Promise(r => { los = r; });
+    const zwei = fehlerVon(r2.antworte('antwort-r2-0000000001')); // Reiter 2 liest die Mail, der Server haengt beim Lesen
+    await ruhe();
+    assert.equal(await status(r1.antworte('antwort-r1-0000000001')), 'ok');
+    los();
+    const e = await zwei;
+    assert.equal(s.versand.length, 1, 'zweite Antwort nur nach Rueckfrage');
+    assert.equal(e?.status, 409);
+    assert.match(e.message, /Auf diese Mail ist um 11:00 Uhr gerade eine Antwort rausgegangen \(unter deinem Namen, vielleicht aus einem anderen Fenster\)\./);
+    assert.equal((await r2.antworte('antwort-r2-0000000002', { bestaetigt: e.extra.konflikt, beantwortet: true })).gesendet, true, 'bewusst bestaetigt geht sie raus');
+  });
+}
+
+test('PRUEF-1 Gegenproben: nacheinander fragt Reiter 2 wie bisher; dieselbe Person beantwortet zwei verschiedene Mails ohne Rueckfrage', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const r1 = s.platz('Person A', { platz: P1 }); const r2 = s.platz('Person A', { platz: P1 });
+  await r1.oeffne('m1'); await r2.oeffne('m1');
+  await r1.antworte('antwort-r1-0000000001');
+  assert.equal(await status(r2.antworte('antwort-r2-0000000001')), 409);
+  assert.equal(s.versand.length, 1);
+  const t2 = pruefstand();
+  t2.kundenmail('m1', '09:00:00', { betreff: 'Frage 1' }); t2.kundenmail('m2', '09:05:00', { betreff: 'Frage 2' });
+  const a = t2.platz('Person A', { platz: P1 });
+  await a.oeffne('m1'); assert.equal(await status(a.antworte('antwort-a-0000000001')), 'ok');
+  t2.stelle('10:01:00'); await a.oeffne('m2'); assert.equal(await status(a.antworte('antwort-a-0000000002')), 'ok');
+});
+
+test('PRUEF-4 Kundenspalte eines alten Kunden legt keine Zeile ohne Mail an; im Fenster wirkt die kontakt@-Antwort sofort', async () => {
+  const s = pruefstand({ haupt: [{ an: [KUNDE], am: Date.parse(um('09:30:00')), automatisch: false }] });
+  s.mails.set('m0', { id: 'm0', adresse: KUNDE, am: '2026-11-10T09:00:00.000Z', betreff: 'Alt', vonUns: false, ordner: 'INBOX', beantwortet: true, messageId: '<m0@example.com>' });
+  s.mails.set('a0', { id: 'a0', adresse: KUNDE, am: '2026-11-10T10:00:00.000Z', betreff: 'AW: Alt', vonUns: true, ordner: 'Gesendet', beantwortet: false, messageId: '<a0@example.invalid>' });
+  await s.post.vorgaenge(); await ruhe();
+  assert.equal((await s.post.vorgaenge()).vorgaenge.length, 0, 'vorher keine Zeile');
+  const k = await s.post.kunde({ id: 'a0' });
+  assert.equal(k.verlauf.filter(v => v.art === 'haupt').length, 1, 'die Kundenspalte zeigt die Antwort aus kontakt@ weiter');
+  assert.equal((await s.post.vorgaenge()).vorgaenge.find(v => v.adresse === KUNDE), undefined, 'keine Geisterzeile');
+  // Gegenprobe: Kunde im Fenster, kontakt@ antwortet: die Zeile kennt die Antwort sofort, nicht erst nach zehn Minuten.
+  const t2 = pruefstand({ haupt: [{ an: [KUNDE], am: Date.parse(um('09:30:00')), automatisch: false }] });
+  t2.unsere('a1', '08:00:00'); t2.kundenmail('m1', '09:00:00');
+  await t2.post.vorgaenge(); await ruhe();
+  t2.haupt = []; t2.stelle('09:00:30');
+  await t2.post.vorgaenge(); await ruhe();
+  t2.haupt = [{ an: [KUNDE], am: Date.parse(um('09:30:00')), automatisch: false }];
+  t2.stelle('09:31:00');
+  await t2.post.kunde({ id: 'm1' });
+  assert.equal((await t2.post.vorgaenge()).vorgaenge.find(v => v.adresse === KUNDE)?.stand.art, 'kunde');
+});
