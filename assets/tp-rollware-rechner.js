@@ -1468,7 +1468,8 @@ window.tpRwcInit = function (tpRcCfg) {
       if (formulaRound) {
         var isRounded = !target.quote_only && !target.rest_raum && !cmExact && qty > area + 0.0001;
         if (isRounded) {
-          formulaRound.textContent = 'Rollenware wird in vollen m² zugeschnitten und berechnet – aufgerundet auf ' + qty + ' m².';
+          // Zugeschnitten wird das eingegebene Mass, nur die Abrechnung geht auf volle m².
+          formulaRound.textContent = 'Berechnet wird in vollen m² – aufgerundet auf ' + qty + ' m². Zugeschnitten wird Ihr Maß ' + w + ' × ' + len + ' cm.';
         }
         formulaRound.hidden = !isRounded;
       }

@@ -249,3 +249,9 @@ test('Breite und Länge bleiben bei leeren Feldern ohne grüne Bestätigung, Feh
   assert.match(input, /aria-describedby="[^"]*tp-rwc-wb-error-/);
   assert.match(source, /id="tp-rwc-wb-error-\{\{ tp_rc_id \}\}" data-wunsch-error/);
 });
+
+
+test('Rundungstext: berechnet wird in vollen m², zugeschnitten das eingegebene Mass', () => {
+  assert.doesNotMatch(source, /in vollen m² zugeschnitten/);
+  assert.match(source, /'Berechnet wird in vollen m² – aufgerundet auf ' \+ qty \+ ' m²\. Zugeschnitten wird Ihr Maß ' \+ w \+ ' × ' \+ len \+ ' cm\.'/);
+});
