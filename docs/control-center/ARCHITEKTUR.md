@@ -1773,6 +1773,83 @@ Styles `stile/serviceanfragen.css`.
   Adresse der Vorseite. Grenze: ohne Einwilligung ist die Herkunft nach dem zweiten Seitenwechsel
   leer, die Anfrage zählt dann als Formular.
 
+**Stand automatisch zurück (seit 2026-12-23, Paket Nachfassen):** Der Dashboard-Dienst ruft alle 30 Minuten
+`api.serviceStatusAbgleich()` auf (`scripts/serve-dashboard.mjs`, nicht in der Prüf-Instanz), unabhängig davon,
+ob jemand die Laden-Ansicht offen hat:
+
+- **Kontaktiert** aus beiden Postfächern (`operations/lib/service-kontaktiert.mjs`): Gesendet von kontakt@
+  (Gmail, `gesendetAn`) und von verkauf@ (IONOS, `gesendetAusLaden`), nur Kopfzeilen An/Datum, keine Inhalte.
+  Eine Mail an die Adresse der Anfrage ab dem Anfragetag zählt; automatische Antworten (`Auto-Submitted`,
+  eigene Automatik-Mails) nicht. Verlauf: „Postfach-Abgleich (kontakt@)“ bzw. „(verkauf@)“. Fällt ein Postfach
+  aus, zählt das andere; der Fehler steht in `lexware-angebote/service-abgleich.json` (`postfachFehler`).
+- **Angebot / Gewonnen** aus der Lexware-Ablage (`operations/lib/service-lexware.mjs`): Kontakt passt nur über
+  E-Mail oder Telefon (`telefonSchluessel`), nie über den Namen. Zählt nur ein Angebot ab drei Tage vor dem
+  Anfragetag; angenommen → „Gewonnen“, offen → „Angebot“. Nur vorwärts, nie bei Gewonnen/Verloren, und einen
+  Schritt, den der Abgleich schon einmal gesetzt hat, nicht noch einmal (Rücknahme von Hand gilt). Mehrdeutig
+  (zwei Kontakte zu einer Anfrage, ein Kontakt zu zwei Anfragen): nichts setzen, „Bitte prüfen“ an der Anfrage
+  (nur der Grund, keine Angebotsnummer – Lexware bleibt Inhabersache). Verlauf: „automatisch aus Lexware“.
+- In Lexware wird nie etwas geschrieben. Die Daten legt die Claude-Routine `lexware-angebote-abruf` ab
+  (`operations/scripts/lexware-angebote-ablegen.mjs`): offene Angebote mit Kontakt-ID, angenommene der letzten
+  180 Tage (nur Kennungen), dazu mit `--kontakte-fehlen` / `--kontakte` je Kontakt nur E-Mail und Telefon
+  (`lexware-angebote/kontakte.json`, höchstens 40 neue je Lauf).
+
+### 20a. Kunden › Angebote: „Angebote nachfassen“ (w-351, neu gebaut 2026-12-23)
+
+Inhaber und Mitarbeiter, mit Betrag (Entscheidung Inhaber 23.12.2026: „Mitarbeiter, mit Beträgen – der Laden
+sieht auch die Summen“). `angebote/lexware` steht deshalb nicht mehr in `NUR_INHABER`; Rolle „lesen“ bekommt
+für GET und POST 403. Die Abschlussquote (`abschluss`) liefert `api.lexwareAngebote(benutzer)` nur dem Inhaber;
+die Zahl auf „Heute“ bleibt in der Inhaber-Zeile. Je Kunde (Lexware-Kontakt, sonst Name) eine Zeile mit dem
+höchsten offenen Angebot, die anderen als „+2 weitere“. Je Zeile: Alter, Angebotsdatum, genauer Betrag brutto
+wie im Angebot (Lexware `totalAmount`), Knopf „Anrufen <Nummer>“ (`tel:`), „E-Mail
+vorbereiten“ (`mailto:` mit fertigem Text, senden tut der Mensch), „In Lexware öffnen“ und das Ergebnis des
+Kontakts. Gruppen und Regeln (`docs/ai-dashboard/lib/angebote-nachfassen.mjs`, `nachfassStufe`):
+
+**Ausbau 23.12.2026 abends (ANGEBOTE-BAU):** Die Einzelprüfung fand unter den offenen Angeboten viele erledigte und
+Kunden, die auf unsere Antwort warteten – nach Alter sortiert standen sie unauffällig in der Mitte. Seitdem:
+
+| Gruppe | Regel |
+|---|---|
+| Heute anrufen – die N wichtigsten | höchstens fünf (`heuteAnrufen`, `HEUTE_ANRUFEN_MAX`): zuerst **Kunde wartet auf uns**, dann „fällig“ nach Nutzen |
+| Kunde wartet auf uns (Stufe `wartet_auf_uns`) | jüngste Kundenmail (Angebotsnummer im Betreff oder Adresse aus `kontakte.json`; per Adresse erst ab dem Tag nach dem Angebot; Abwesenheitsnotizen und eigene Adressen zählen nicht; mit Nummer muss der Absender eine Adresse des Kunden oder seiner Firmendomain sein, ohne hinterlegte Adresse jeder Fremde außer Lieferantendomains) ist jünger als unsere letzte Mail an ihn, das neueste Angebotsdatum (0 Uhr) und unser letzter Vermerk mit Kontakt („Nicht erreicht“ zählt nicht). Vor jedem Abschluss, jeder Ruhezeit und Wiedervorlage; schlägt auch das automatische Ausblenden (Grund steht dann als Hinweis) |
+| Weitere, die heute dran sind | fällig, aber nicht unter den fünf: 7–60 Tage alt (erstes Nachfassen ab Tag 7, zweites ab Tag 14, „nicht erreicht“ am Folgetag wieder, „Kunde meldet sich“ nach 14 Tagen wieder) oder Wiedervorlage erreicht (ein Ergebnis am oder nach dem Tag erledigt sie) |
+| Älter als 60 Tage – entscheiden | über 60 Tage, ohne Vermerk der letzten 14 Tage: anrufen oder mit Grund abschließen |
+| Wartet oder noch nicht dran | jünger als 7 Tage, gerade vermerkt oder Wiedervorlage in der Zukunft |
+| Ausgeblendet, weil erledigt | je Angebot mit Grund (`erledigtGrund`): Rechnung (`rechnungen`, nur wenn der Abruf `relatedVouchers` mitliefert) · Kalendertermin mit der Angebotsnummer am/nach dem Angebotsdatum, kein Aufmaß, Beratung, Rückruf, Nachfassen, Anruf, Ausmessen, Absage, Storno (`TERMIN_KEIN_AUFTRAG`) (Inhaber: Termin heißt angenommen) · anderes Angebot desselben Kontakts innerhalb 31 Tagen angenommen oder mit Termin (Variante; nicht bei Rahmenkunden ab 5 angenommenen Angeboten) · Ergebnis „Beauftragt“, „Abgesagt“, „Kein Interesse“, „Erledigt“ (ganzer Vorgang, „Wieder öffnen“ möglich; gilt nicht für ein später geschriebenes Angebot desselben Kunden) |
+
+**Chance und Nutzen** (`chanceVon`, `CHANCE_GEWICHT`, feste Regel statt KI-Urteil, aus der Einzelprüfung): bis 30 Tage
+mittel, über 60 Tage gering, 31–60 Tage unter 3.000 € mittel, sonst gering; Kunde hat sich nach dem Angebot gemeldet:
+eine Stufe höher; wartet auf uns: hoch. Nutzen = Betrag × 0,6/0,3/0,1. Sortierung: Stufe, Nutzen, Betrag
+(`vorgangReihe`); umschaltbar auf „höchste zuerst“ und „älteste zuerst“ (`las=betrag|alter`).
+
+**Ergebnis, Notiz, Wiedervorlage, zuständig:** Knöpfe „Nicht erreicht“, „Gesprochen“, „Kunde meldet sich“, „Beauftragt“
+und die Auswahl „Abgesagt, weil …“ (feste Gründe `ABSAGE_GRUENDE`, speichert mit einem Griff). Aufklappbar Notiz
+(ein Satz), Wiedervorlage (Tag) und zuständig (Name/Kürzel). Alles in `lexware-angebote/nachfass.json` am höchsten
+Angebot des Vorgangs mit `verlauf` (wer, wann, was, Notiztext; der Verlauf geht nie an die Oberfläche); das Formular sendet nur geänderte Felder (`geaenderteFelder`); beim Zusammenführen mehrerer Angebote eines Kunden gilt je Feld der
+jüngste Wert, gelöscht wird mit `''`. Notiz/Wiedervorlage ohne Ergebnis verschieben die Ruhezeiten nicht
+(`geaendertAm` statt `aktualisiertAm`). Der Ordner `lexware-angebote` steht als Ganzes in `npm run daten:sichern`.
+
+**Abgleich** (`operations/lib/lexware-angebote-abgleich.mjs`, `api.lexwareAngeboteAbgleich()`, im Dienst stündlich, erster Lauf 95 s
+nach dem Start – nur mit Schalter `{"angeboteAbgleich": true}` in `lexware-angebote/einstellungen.json`, Standard aus;
+ebenso der halbstündliche Service-Abgleich mit `"serviceAbgleich": true`): liest nur über die vorhandenen Zugänge – verkauf@ (`laden-postfach.json`) alle Ordner außer Gesendet,
+Papierkorb, Entwürfe, Spam (EXAMINE, BODY.PEEK, nur Kopfzeilen) plus „Gesendete Objekte“ (`gesendetAusLaden`),
+kontakt@ (`nachfassen/postfach.json`, Gmail-Suche nach Angebotsnummern und Kundenadressen, nur Kopfzeilen), die
+iCal-Adressen aus `laufzettel/einstellungen.json`. Zeitraum 150 Tage. Gespeichert wird je Angebots-ID nur
+`{ kundeAm, kundePostfach, wirAm, wirPostfach }` und das Termin-Datum in `lexware-angebote/abgleich.json` – kein
+Betreff, keine Adresse, kein Name. Fällt eine Quelle aus, bleibt deren alter Stand, der Fehler steht in `fehler`
+und die Ansicht zeigt „Mails: Stand von …“ (`mailStandAlt`, Zeitpunkt `mailAm`; für den Laden `ladenAm`, der nur von
+verkauf@ abhängt). Mitarbeiter sehen nur „hatte zuletzt eine Störung“ und nur bei Störungen von verkauf@/Kalender.
+
+**Vertraulichkeit kontakt@ (Laden-Sicht):** Der Abgleich rechnet zwei Stände: `mail` (Inhaber, alle Quellen) und
+`laden` (Mitarbeiter und Notzugang am Laden-PC, `ladenSicht`): Kundenmails nur aus verkauf@; aus kontakt@ nur unsere
+Antworten, und nur an Adressen, an die der Laden selbst nachweislich schrieb – dieselbe Schranke wie die Ladenpost
+(`ladenSchriebAn` aus `operations/lib/ladenpost-vorgaenge.mjs`; fehlt sie, zählt aus kontakt@ nichts). So gibt es in
+Quelle, Reihenfolge, Zähler, Zeitstand und Fehlertext nichts, woraus sich kontakt@ ablesen ließe. Die Abschlussquote
+sieht nur der Inhaber. „E-Mail vorbereiten“ fehlt
+bei wartenden Kunden (die brauchen eine Antwort auf ihre Mail, keinen Standardtext).
+
+Die Zahl am Reiter und auf „Heute“ (`lexwareFaelligAnzahl`) zählt die Kunden, die heute dran sind oder auf uns warten.
+`nachfassFaelligZahl(antwort)` liefert `{ faellig, wartetAufUns, entscheiden }` oder `null` (nicht geladen, keine Rechte).
+
 ## 21. Insights › „Claude-Verbrauch“ (seit 2026-10-16, #671)
 
 - **Frage:** Wohin geht das Wochenbudget des Max-Plans? Gezeigt wird nur, was die lokalen

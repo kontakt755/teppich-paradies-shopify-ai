@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { anhangLesen, gegenueber, idBauen, person, kundenVerlauf, ladenpostFehlerText, mailLesen, mailListe, mailsMit, nurLesend, ordnerArt, ordnerListe, ordnerName, ImapFehler } from '../lib/ladenpost.mjs';
+import { anhangLesen, durchsuchbar, gegenueber, idBauen, person, kundenVerlauf, ladenpostFehlerText, mailLesen, mailListe, mailsMit, nurLesend, ordnerArt, ordnerListe, ordnerName, ImapFehler } from '../lib/ladenpost.mjs';
 
 const ZUGANG = { host: 'imap.example.invalid', port: 993, benutzer: 'laden@example.invalid', passwort: 'test-passwort' };
 const istEigen = a => a.endsWith('@example.invalid');
@@ -22,7 +22,7 @@ const ORDNER = {
 const TEXT = '("TEXT" "PLAIN" ("CHARSET" "utf-8") NIL NIL "8BIT" 20 1 NIL NIL NIL NIL)';
 const PDF = `("APPLICATION" "PDF" ("NAME" ${BOESE}) NIL NIL "BASE64" 12 NIL ("ATTACHMENT" ("FILENAME" ${BOESE})) NIL NIL)`;
 
-function server({ readOnly = true } = {}) {
+function server({ readOnly = true, haengt = false } = {}) {
   const befehle = [];
   const verbinden = () => {
     const sock = new EventEmitter();
@@ -44,6 +44,7 @@ function server({ readOnly = true } = {}) {
       else if (cmd.startsWith('STATUS')) senden(`* STATUS "x" (MESSAGES 5 UNSEEN 2)\r\n${marke} OK\r\n`);
       else if (cmd.startsWith('EXAMINE')) { box = /"(.*)"/.exec(cmd)[1]; senden(`* OK [UIDVALIDITY 77] gut\r\n${marke} OK ${readOnly ? '[READ-ONLY]' : '[READ-WRITE]'} offen\r\n`); }
       else if (/^UID SEARCH CHARSET/.test(cmd)) { wartet = marke; senden('+ weiter\r\n'); }
+      else if (haengt && cmd.startsWith('UID SEARCH')) { /* antwortet nie */ }
       else if (cmd.startsWith('UID SEARCH')) {
         const adr = /FROM "([^"]+)"/.exec(cmd)?.[1];
         senden(`* SEARCH ${Object.keys(ORDNER[box]).filter(u => !adr || ORDNER[box][u].kopf.includes(adr)).join(' ')}\r\n${marke} OK\r\n`);
@@ -148,4 +149,28 @@ test('Verlauf: neueste zuerst; Fehlertext nennt nie den Serverwortlaut', () => {
   assert.deepEqual(v.map(x => x.art), ['haupt', 'ein', 'schritt']);
   assert.ok(!('id' in v[0]), 'aus dem Hauptpostfach nur der Zeitpunkt');
   assert.doesNotMatch(ladenpostFehlerText(new ImapFehler('IMAP LOGIN: NO geheim')), /geheim/);
+});
+
+test('Suche mit Frist: nach Ablauf sind alle Verbindungen getrennt, keine wartende verbindet noch, der Platz ist frei', async () => {
+  const h = server({ haengt: true });
+  const start = Date.now();
+  const anmeldungen = () => h.befehle.filter(b => b.startsWith('LOGIN')).length;
+  // Zwei haengende Suchen zugleich: mehr Verbindungen, als Plaetze da sind (fuenf), einige warten in der Schlange.
+  const zwei = [mailsMit(ZUGANG, 'kunde.a@example.com', { fristMs: 150, ...h }), mailsMit(ZUGANG, 'b@example.org', { fristMs: 150, ...h })];
+  for (const r of await Promise.allSettled(zwei)) assert.equal(r.status, 'rejected');
+  assert.ok(Date.now() - start < 2_000, `nach der Frist beendet, nicht erst nach dem Zeitlimit (${Date.now() - start} ms)`);
+  const danach = anmeldungen();
+  await new Promise(r => { setTimeout(r, 100); });
+  assert.equal(anmeldungen(), danach, 'nach der Frist meldet sich keine wartende Abfrage mehr an');
+  // Alle fuenf Plaetze sind wieder frei: fuenf Abfragen gleichzeitig laufen sofort.
+  const t = Date.now();
+  const o = await Promise.all(Array.from({ length: 5 }, () => ordnerListe(ZUGANG, server())));
+  assert.equal(o.length, 5);
+  assert.ok(Date.now() - t < 1_000);
+});
+
+test('Adressen mit Sonderzeichen gehen nicht in die Suche; durchsuchbar sagt es vorher', () => {
+  assert.equal(durchsuchbar('kunde.a@example.com'), true);
+  assert.equal(durchsuchbar('a" DELETED "@example.com'), false);
+  assert.equal(durchsuchbar("o'neil@example.com"), false);
 });

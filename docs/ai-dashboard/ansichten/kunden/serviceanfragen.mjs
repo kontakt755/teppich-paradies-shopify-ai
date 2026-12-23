@@ -98,6 +98,7 @@ function zeileHtml(e) {
       <div class="m"><span class="badge plain">${esc(LEISTUNG_LABEL[e.leistung] || e.leistung)}</span><span>${esc(QUELLE_LABEL[e.quelle] || e.quelle)}${e.herkunft ? ` · ${esc(e.herkunft)}` : ''}</span><span>${esc(fmtDate(e.datum))}</span>${e.mailId ? '<span>aus dem Postfach übernommen</span>' : ''}</div>
       ${kontakt ? `<div class="sa-kontakt">${kontakt}</div>` : ''}
       ${laden}
+      ${e.lexwarePruefen ? `<p class="small"><span class="badge gap">Bitte prüfen</span> Lexware: ${esc(e.lexwarePruefen)}. Den Stand bitte von Hand setzen.</p>` : ''}
       ${e.naechsterSchritt ? `<div class="next">${esc(e.naechsterSchritt)}</div>` : ''}
       ${notiz ? `<div class="small muted sa-notiz">${esc(notiz)}</div>` : ''}
     </div>
