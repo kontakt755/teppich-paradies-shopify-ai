@@ -39,6 +39,10 @@ class CartItemsComponent extends Component {
   /** @type {Promise<unknown>} */
   #warteschlange = Promise.resolve();
 
+  // TP: zaehlt Aenderungen; ein Nachlade-GET nach einem Fehlschlag spielt nur
+  // ein, solange keine neuere Aenderung losgeschickt wurde.
+  #aenderungNr = 0;
+
   connectedCallback() {
     super.connectedCallback();
 
@@ -209,6 +213,7 @@ class CartItemsComponent extends Component {
    */
   updateQuantity(config) {
     const cartPerformaceUpdateMarker = cartPerformance.createStartingMarker(`${config.action}:user-action`);
+    const aenderungNr = ++this.#aenderungNr; // TP
 
     this.#disableCartItems();
 
@@ -248,7 +253,7 @@ class CartItemsComponent extends Component {
 
         if (parsedResponseText.errors) {
           // TP: abgelehntes Entfernen - Zeile zurueck, Grund an der Zeile
-          if (config.rueckweg) return this.#nachFehlschlag(config, String(parsedResponseText.errors));
+          if (config.rueckweg) return this.#nachFehlschlag(config, aenderungNr, String(parsedResponseText.errors));
           this.#handleCartError(line, parsedResponseText);
           return;
         }
@@ -292,7 +297,7 @@ class CartItemsComponent extends Component {
       })
       .catch((error) => {
         console.error(error);
-        if (!antwortGelesen) this.#nachFehlschlag(config); // TP: Netz, 5xx/HTML, Zeitueberschreitung
+        if (!antwortGelesen) this.#nachFehlschlag(config, aenderungNr); // TP: Netz, 5xx/HTML, Zeitueberschreitung
       })
       .finally(() => {
         this.#enableCartItems();
@@ -410,17 +415,22 @@ class CartItemsComponent extends Component {
    * Stand einmal vom Server lesen (GET, nie erneut senden): kam das Entfernen
    * doch an, verschwindet die Zeile dort richtig.
    * Eigener fetch statt sectionRenderer.renderSection: dessen gescheiterte
-   * Anfrage bliebe dauerhaft in #pendingPromises haengen.
-   * @param {{line: number, key?: string, rueckweg?: {erledigt: boolean, zeile: HTMLElement, ausfuehren: () => void}}} config
+   * Anfrage bliebe dauerhaft in #pendingPromises haengen. Wurde inzwischen eine
+   * neuere Aenderung losgeschickt, wird der gelesene Stand verworfen. Zeigt der
+   * Server die angeforderte Menge (Zeitueberschreitung, aber gespeichert),
+   * entfaellt die Meldung.
+   * @param {{line: number, key?: string, quantity: number, rueckweg?: {erledigt: boolean, zeile: HTMLElement, ausfuehren: () => void}}} config
+   * @param {number} aenderungNr - Nummer der gescheiterten Aenderung.
    * @param {string} [text] - Grund vom Server; sonst die Netzfehler-Meldung.
    */
-  #nachFehlschlag(config, text) {
+  #nachFehlschlag(config, aenderungNr, text) {
     const meldung =
       text ||
       Theme.translations?.tp_warenkorb_netzfehler_aendern ||
       'Ihre Änderung wurde nicht gespeichert. Bitte versuchen Sie es noch einmal.';
-    resetShimmer(this);
+    // Erst die abgetrennten Inhalte zurueck (letzter Artikel: auch die Summe), dann die Ladeanzeige weg.
     config.rueckweg?.ausfuehren();
+    resetShimmer(this);
     const key = config.rueckweg?.zeile.dataset.key ?? config.key;
     const zeigen = () => {
       const row = Array.from(this.querySelectorAll('[data-key]')).find(
@@ -435,6 +445,8 @@ class CartItemsComponent extends Component {
     };
     zeigen();
 
+    const veraltet = () => aenderungNr !== this.#aenderungNr;
+    if (veraltet()) return;
     const url = new URL(window.location.href);
     url.searchParams.set('section_id', this.sectionId);
     fetch(url, { signal: AbortSignal.timeout?.(20000) })
@@ -442,9 +454,19 @@ class CartItemsComponent extends Component {
         if (!response.ok) throw new Error(`Warenkorb nicht lesbar: ${response.status}`);
         return response.text();
       })
-      .then((html) => morphSection(this.sectionId, html, { mode: this.isDrawer ? 'hydration' : 'full' }))
+      .then((html) => {
+        if (veraltet()) throw new Error('Warenkorb inzwischen neuer');
+        return morphSection(this.sectionId, html, { mode: this.isDrawer ? 'hydration' : 'full' });
+      })
       .then(() => {
-        zeigen();
+        const row = Array.from(this.querySelectorAll('[data-key]')).find(
+          (r) => r instanceof HTMLElement && r.dataset.key === key
+        );
+        const input = row?.querySelector('[ref="quantitySelectors[]"] input');
+        const gespeichert =
+          config.quantity > 0 && input instanceof HTMLInputElement && input.defaultValue === String(config.quantity);
+        if (gespeichert) row?.querySelector('.cart-items__error')?.classList.add('hidden');
+        else zeigen();
         this.#updateCartQuantitySelectorButtonStates();
         this.#checkoutSperreAnwenden();
       })

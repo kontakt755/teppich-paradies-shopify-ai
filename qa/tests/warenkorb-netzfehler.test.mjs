@@ -170,11 +170,10 @@ function zeile(key, gruppe = '') {
 }
 
 // ---------- Warenkorb ----------
-function warenkorb(zeilen, { antwort, abschnitt = 'offline', transitionSpaeter = false } = {}) {
+function warenkorb(zeilen, { antwort, abschnitt = 'offline', transitionSpaeter = false, serverMorph } = {}) {
   const anfragen = [];
   const animationsEnde = [];
   const transitionen = [];
-  const shimmer = { an: 0 };
   const wurzel = new HTMLElement();
   wurzel.istWurzel = true;
   const template = new HTMLTemplateElement();
@@ -192,7 +191,7 @@ function warenkorb(zeilen, { antwort, abschnitt = 'offline', transitionSpaeter =
       return {
         cartItemRows: this.querySelectorAll('[data-key]'),
         quantitySelectors: this.querySelectorAll('[ref="quantitySelectors[]"]'),
-        cartTotal: { shimmer: () => shimmer.an++ },
+        cartTotal: this.querySelector('[ref="cartTotal"]'),
       };
     }
     set refs(_) {}
@@ -211,6 +210,7 @@ function warenkorb(zeilen, { antwort, abschnitt = 'offline', transitionSpaeter =
     if (u.includes('section_id=')) {
       anfragen.push('abschnitt');
       if (abschnitt === 'offline') throw new TypeError('Failed to fetch');
+      if (typeof abschnitt === 'function') return abschnitt();
       return { ok: true, text: async () => abschnitt };
     }
     anfragen.push(u);
@@ -225,11 +225,12 @@ function warenkorb(zeilen, { antwort, abschnitt = 'offline', transitionSpaeter =
     Theme: { translations: T, routes: { cart_change_url: '/cart/change.js', cart_update_url: '/cart/update.js' } },
     cartPerformance: { createStartingMarker() {}, measureFromMarker() {} },
     fetchConfig: (_, c) => c,
-    resetShimmer: () => { shimmer.an = 0; },
+    // wie utilities.js: nur, was gerade im Container haengt
+    resetShimmer: (c) => c.querySelectorAll('[shimmer]').forEach((e) => e.removeAttribute('shimmer')),
     prefersReducedMotion: () => false,
     onAnimationEnd: (_, f) => animationsEnde.push(f),
     startViewTransition: (f) => (transitionSpaeter ? transitionen.push(f) : f()),
-    morphSection: (id, html) => morphe.push(html),
+    morphSection: (id, html) => { morphe.push(html); serverMorph?.(teil, html); },
     sectionRenderer: {},
     DOMParser: class { parseFromString() { return { querySelector: () => null }; } },
     fetch, URL, AbortSignal,
@@ -242,6 +243,9 @@ function warenkorb(zeilen, { antwort, abschnitt = 'offline', transitionSpaeter =
   wurzel.appendChild(teil);
   const tabelle = teil.appendChild(new HTMLElement());
   for (const z of zeilen) tabelle.appendChild(zeile(...z));
+  // Summe wie text-component: shimmer() setzt das Attribut
+  const summe = teil.appendChild(new HTMLElement({ ref: 'cartTotal' }));
+  summe.shimmer = () => { summe.attrs.shimmer = ''; };
   teil.connectedCallback();
   const zustand = () => ({
     zeilen: teil.querySelectorAll('[data-key]').filter((r) => !r.classList.contains('removing')).map((r) => r.dataset.key),
@@ -250,7 +254,7 @@ function warenkorb(zeilen, { antwort, abschnitt = 'offline', transitionSpaeter =
       .filter((b) => !b.classList.contains('hidden'))
       .map((b) => b.querySelector('.cart-item__error-text').textContent),
     leer: teil.querySelector('.leer') !== null,
-    shimmer: shimmer.an,
+    shimmer: teil.querySelectorAll('[shimmer]').length,
   });
   return { teil, zustand, anfragen, animationsEnde, transitionen, morphe };
 }
@@ -310,6 +314,58 @@ test('Nach Zeitueberschreitung: Stand einmal frisch lesen (GET) und einspielen, 
   assert.deepEqual(w.morphe, ['<div id="shopify-section-cart"></div>']);
   assert.deepEqual(w.anfragen, ['/cart/change.js', 'abschnitt']);
 });
+
+test('Letzter Artikel offline: die Summe blinkt nicht weiter (Ladeanzeige erst nach dem Zuruecksetzen geloescht)', async () => {
+  const w = warenkorb([['a:1']], { antwort: netzaus });
+  w.teil.onLineItemRemove(1);
+  assert.equal(w.teil.querySelector('.leer') !== null, true, 'Leer-Zustand optimistisch gezeigt');
+  await warten(5);
+  assert.equal(w.zustand().shimmer, 0);
+  assert.equal(w.teil.querySelector('[ref="cartTotal"]').getAttribute('shimmer'), null);
+});
+
+test('Nachlade-GET kommt nach einer neueren, erfolgreichen Aenderung an: veralteter Stand wird verworfen', async () => {
+  let freigeben;
+  const spaet = new Promise((r) => { freigeben = r; });
+  let mal = 0;
+  const w = warenkorb([['a:1'], ['b:2']], {
+    antwort: async () => {
+      if (mal++ === 0) throw new TypeError('Failed to fetch');
+      return { text: async () => JSON.stringify({ sections: { cart: 'neu' }, items: [] }) };
+    },
+    abschnitt: async () => { await spaet; return { ok: true, text: async () => 'alt' }; },
+  });
+  w.teil.onLineItemRemove(1); // scheitert, GET haengt
+  await warten(5);
+  w.teil.updateQuantity({ line: 2, key: 'b:2', quantity: 4, action: 'change' }); // gelingt
+  await warten(5);
+  freigeben();
+  await warten(5);
+  assert.deepEqual(w.morphe, ['neu'], 'nur der neue Stand, nie der alte GET');
+});
+
+for (const [name, serverMenge, meldungen] of [
+  ['Server hat die Menge doch gespeichert: keine Meldung', '3', []],
+  ['Server zeigt die alte Menge: Meldung bleibt', '1', [MELDUNG]],
+]) {
+  test(`Mengenaenderung mit Zeitueberschreitung, ${name}`, async () => {
+    const w = warenkorb([['a:1'], ['b:2']], {
+      antwort: zeitUeber,
+      abschnitt: 'stand',
+      serverMorph: (teil) => {
+        // wie der Server-Abschnitt: Menge als Attribut, Fehlerzeile verborgen
+        const input = teil.querySelector('[data-key="a:1"]').querySelector('input');
+        input.defaultValue = input.value = serverMenge;
+        teil.querySelectorAll('.cart-items__error').forEach((b) => b.classList.add('hidden'));
+      },
+    });
+    w.teil.querySelector('[data-key="a:1"]').querySelector('input').value = '3';
+    w.teil.updateQuantity({ line: 1, key: 'a:1', quantity: 3, action: 'change' });
+    await warten(5);
+    assert.deepEqual(w.zustand().meldungen, meldungen);
+    assert.deepEqual(w.anfragen, ['/cart/change.js', 'abschnitt']);
+  });
+}
 
 test('Gegenprobe Erfolg: Zeile geht optimistisch sofort weg, kein Abschnittsabruf, keine Meldung', async () => {
   const w = warenkorb([['a:1'], ['b:2']], {
