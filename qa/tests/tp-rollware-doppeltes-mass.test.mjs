@@ -147,7 +147,7 @@ test('#3 Verlegung steht unter dem Kaufknopf, nicht zwischen Zubehoer und Preis'
 });
 
 test('#56 Bestellfelder sagen Bestellmass, die Zugabe passt zum Raummass-Helfer', () => {
-  assert.match(rechner, />Breite des Stücks \(Bestellmaß\)</);
+  assert.match(rechner, />Breite des Stücks</);
   assert.match(rechner, />Länge des Stücks</);
   // tp-raummass.js rechnet ZUGABE_CM = 10 auf Breite und Laenge (350 -> 360).
   assert.match(rechner, /Zimmermaß gemessen\? Breite und Länge je etwa 10&nbsp;cm zugeben/);

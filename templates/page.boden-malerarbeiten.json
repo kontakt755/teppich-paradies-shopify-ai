@@ -292,7 +292,7 @@
           "type": "ziel",
           "settings": {
             "label": "Alle Böden",
-            "ziel": "/collections/all"
+            "ziel": "/collections/teppichboden"
           }
         }
       },

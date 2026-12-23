@@ -153,7 +153,10 @@ test('offene Instanz bleibt bis zur ausdruecklichen Abbruch-Bereinigung erhalten
 test('ignoriertes TERM wird begrenzt mit KILL beendet', { skip: !POSIX }, () => mitTmp(async tmp => {
   const daten = datenkopieAnlegen(tmp);
   const kind = await kindStarten(daten, { ignoriertTerm: true });
-  const lauf = pruefLauf({ daten, tmp, warteMs: 50 });
+  // warteMs gilt fuer beide Schritte: die TERM-Frist laeuft hier immer ganz ab (TERM wird
+  // ignoriert), danach ist sie nur Obergrenze fuer das exit-Ereignis nach KILL. 50 ms
+  // reichten unter Last 300-600 nicht bis zum exit, dann warf aufraeumen() (22.12.2026).
+  const lauf = pruefLauf({ daten, tmp, warteMs: 3000 });
   lauf.serverSetzen(kind);
   try {
     await lauf.aufraeumen();

@@ -223,7 +223,7 @@ function starte(befehl, args, { env, cwd, zeitlimitMs }) {
 }
 
 /** Claude ueber das Abo: ohne Werkzeuge, ohne Sitzung, kein API-Schluessel. */
-export async function kiClaude(prompt, { env = process.env, cwd = os.tmpdir(), zeitlimitMs = 90_000, modell = 'sonnet' } = {}) {
+export async function kiClaude(prompt, { env = process.env, cwd = os.tmpdir(), zeitlimitMs = 90_000, modell = 'opus' } = {}) {
   const sauber = Object.fromEntries(Object.entries(env).filter(([k]) => !/^(CLAUDE|ANTHROPIC_)/.test(k)));
   const nutzer = env.USER || env.LOGNAME || os.userInfo().username;
   const args = ['-p', '--model', modell, '--tools', '', '--output-format', 'json', '--no-session-persistence', '--disable-slash-commands', '--permission-mode', 'dontAsk', '--', prompt];

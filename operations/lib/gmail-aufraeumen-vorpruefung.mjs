@@ -1,5 +1,5 @@
 /**
- * Vorpruefung der geplanten Aufgabe `gmail-aufraeumen` (taeglich 7 und 13 Uhr) ohne KI.
+ * Vorpruefung der geplanten Aufgabe `gmail-aufraeumen` (stuendlich 7-19 Uhr) ohne KI.
  * Die Aufgabe labelt eindeutige Werbung und Muster-Belege neuer Mails im Posteingang. Ohne neue
  * Mail seit dem letzten abgeschlossenen Lauf gibt es nichts zu beurteilen: Bereits Bearbeitetes
  * fasst der Auftrag ausdruecklich nicht erneut an.
@@ -20,6 +20,8 @@ import { stundenSeit } from './ki-vorpruefung.mjs';
 export const ID = 'gmail-aufraeumen';
 /** Ohne bestaetigten Lauf in dieser Zeit startet die KI trotzdem (faengt Aenderungen am Auftrag oder an den Labels ab). */
 export const PFLICHT_STUNDEN = 48;
+/** Mindestabstand zwischen zwei Sortierlaeufen: hoechstens jede zweite Stunde. 1,5 statt 2, weil der Takt um Minuten schwankt. */
+export const SORTIER_STUNDEN = 1.5;
 /** Die Suche des Auftrags: Posteingang der letzten 2 Tage (24 Stunden plus Ueberlappung), ohne Eigenes. */
 export const SUCHE = `in:inbox newer_than:2d -in:sent -from:${EIGENE_DOMAIN} -from:mailer@shopify.com`;
 

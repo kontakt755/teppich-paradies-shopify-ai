@@ -372,7 +372,8 @@
         "reste_text": "<p>Reststücke und Rollenreste, die nicht online stehen – jedes Stück gibt es nur einmal. Schicken Sie uns Ihr Raummaß: Wir schauen nach, was passt, und senden Ihnen Fotos und Preise.</p>",
         "reste_wa_text": "Hallo, ich suche einen Rest aus dem Reste-Regal. Raum ca. … × … m, gewünschter Boden: …",
         "zeiten": "Mo–Fr 8:30–18:00 · Sa 8:30–14:30",
-        "shop_link_label": "Lieber gleich online stöbern"
+        "shop_link_label": "Lieber gleich online stöbern",
+        "shop_link": "/collections/teppichboden"
       }
     },
     "tp_kategorie_beschreibung": {

@@ -176,3 +176,10 @@ test('Frist: naechster Werktag, Freitag springt auf Montag', () => {
   assert.equal(fristText(new Date('2026-12-04T10:00:00Z')), 'Montag, 07.12.2026');
   assert.ok(zuschnittKonfigPfad('/x').endsWith('sekretaer/zuschnitt-bitte.json'));
 });
+
+test('Frist: geschlossene Tage (24./31.12.) und Feiertage zaehlen wie Wochenende', () => {
+  assert.equal(fristText(new Date('2026-12-23T10:00:00Z')), 'Montag, 28.12.2026');
+  assert.equal(fristText(new Date('2026-12-30T10:00:00Z')), 'Montag, 04.01.2027');
+  assert.equal(fristText(new Date('2026-12-22T23:30:00Z')), 'Montag, 28.12.2026', '00:30 Berlin ist schon der 23.');
+  assert.equal(fristText(new Date('2027-01-05T10:00:00Z')), 'Mittwoch, 06.01.2027', 'normaler Dienstag');
+});

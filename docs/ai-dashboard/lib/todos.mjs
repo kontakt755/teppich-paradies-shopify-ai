@@ -388,6 +388,7 @@ function ausBestellungen(quellen, k) {
   const bestellen = new Map();   // lieferant|art -> Muster, noch nicht beim Lieferanten bestellt
   const wareBestellen = new Map(); // orderId -> Ware ohne Status: je Bestellung, kein Kunde verschwindet in "+3"
   const ohneBestaetigung = new Map(); // orderId -> Ware als bestellt markiert, keine AB (weder Beleg noch Vermerk)
+  const ohneMail = new Map();    // orderId -> Ware als bestellt markiert, aber keine Bestellmail gefunden
   const angefragt = new Map();   // orderId -> Ware beim Lieferanten angefragt, noch nicht bestellt
   const abAbweichung = new Map(); // orderId -> AB geprueft, weicht aber ab (Menge, Masse, Lieferweg, Zuschlaege)
   const gesperrt = new Map();    // orderId -> Muster, die der Lieferant nicht mehr liefern kann
@@ -470,6 +471,13 @@ function ausBestellungen(quellen, k) {
         const termin = x.eintrag?.beschaffung?.liefertermin;
         const verzug = termin ? null : verzugAmpel(x.eintrag, k.jetzt, { lieferzeitWerktage: k.lieferzeitFuer?.(x.p.lieferant) ?? null, art: x.p.istMuster ? 'muster' : 'ware' });
         if (!x.p.istMuster && lieferantenStand(x.eintrag, { jetzt: k.jetzt }).abweichungen.length) sammle(abAbweichung, z.orderId, pos);
+        // Keine Bestellmail in den Postfaechern (operations/lib/bestellt-ohne-mail.mjs): staerker als "AB fehlt" und
+        // "ueberfaellig", denn dann weiss der Lieferant womoeglich nichts davon. Ab dem naechsten Werktag.
+        if ((z.ohneBestellmail?.positionen || []).includes(x.p.lineItemId) && !termin && !x.eintrag?.beschaffung?.ab
+          && (werktageSeit(x.eintrag.bestelltAm, k.jetzt) ?? 0) >= 1 && !belegZu(z.orderId, x.p.lieferant)) {
+          sammle(ohneMail, z.orderId, { ...pos, tage });
+          continue;
+        }
         // Tage aus der Ampel (Kalendertage), damit die Marke dieselbe Zahl nennt wie Stufe und Einkauf.
         if (verzug) sammle(nachhaken, x.p.lieferant ?? UNGEKLAERT, { ...pos, tage: verzug.tage ?? tage, ampel: verzug });
         // Nur wenn die Belege geladen sind: ohne sie ist "kein Beleg" nicht belegt. Ab 2 Werktagen ohne AB
@@ -559,6 +567,19 @@ function ausBestellungen(quellen, k) {
       titel: `Ware ${wer}bestellen: ${fuer}`,
       kontext: [wasKurz(positionen), `bezahlt, Bestellung ${vorText(tage)}`, quellen.belegZeilen ? 'kein zugeordneter Beleg' : null].filter(Boolean).join(' · '),
       knopf: { text: 'Bestellen', href: lieferanten.length === 1 ? einkaufLink(lieferanten[0]) : vorgangsLink('einkauf', { auftrag: orderId }) },
+    });
+  }
+  for (const [orderId, positionen] of ohneMail) {
+    const z = positionen[0].z;
+    const lieferanten = [...new Set(positionen.map(x => x.p.lieferant).filter(l => l && l !== UNGEKLAERT))];
+    const tage = Math.max(...positionen.map(x => x.tage ?? 0));
+    todos.push({
+      id: `ohne-bestellmail:${orderId}`, orderIds: [orderId], art: 'ohne_bestellmail', bereich: 'laden', ton: 'crit', alterTage: tage,
+      titel: `Bestellt, aber keine Bestellmail gefunden: ${z.orderName} ${kundeVon(z)}`,
+      kontext: [lieferanten.map(l => k.lieferantName(l)).join(', '), wasKurz(positionen), `als bestellt vermerkt ${vorText(tage)}`,
+        z.ohneBestellmail.ladenGeprueft ? null : 'verkauf@ konnte nicht geprüft werden',
+        'beim Lieferanten nachfragen; am Telefon oder im Portal bestellt: als Notiz eintragen'].filter(Boolean).join(' · '),
+      knopf: { text: 'Ansehen', href: vorgangsLink('einkauf', { auftrag: orderId, af: 'bestellt' }) },
     });
   }
   for (const [orderId, positionen] of ohneBestaetigung) {

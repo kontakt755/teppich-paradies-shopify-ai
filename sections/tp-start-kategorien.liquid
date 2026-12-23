@@ -101,8 +101,10 @@
             zwei Bilder mit "high" teilen sich die Bandbreite (Analyse 25.10.). Die zweite
             Kachel bekommt "low", sonst hebt Chrome sie auf "High" (Lighthouse 09.11.).
             Zwischenbreiten 500/700: mobil braucht die Kachel rund 490 px, ohne 500
-            lud der Browser 600 px (107 statt 74 KB, Theme-Audit 09.11.). {%- endcomment -%}
-          {%- if img != blank and kat_gross and forloop.first -%}
+            lud der Browser 600 px (107 statt 74 KB, Theme-Audit 09.11.).
+            Steht darueber ein Hero mit Bild, ist das Hero-Bild das LCP-Bild: dann
+            "erste_kachel_vorrang" ausschalten, damit nur ein Bild "high" laedt. {%- endcomment -%}
+          {%- if img != blank and kat_gross and forloop.first and section.settings.erste_kachel_vorrang -%}
             {{ img | image_url: width: 1200 | image_tag: loading: 'eager', fetchpriority: 'high', widths: '400, 500, 600, 700, 800, 1000, 1200', sizes: kat_sizes_gross, alt: kat_alt, class: 'tp-kat__img' }}
           {%- elsif img != blank and kat_gross -%}
             {{ img | image_url: width: 1200 | image_tag: loading: 'eager', fetchpriority: 'low', widths: '400, 500, 600, 700, 800, 1000, 1200', sizes: kat_sizes_gross, alt: kat_alt, class: 'tp-kat__img' }}
@@ -159,7 +161,8 @@
     { "type": "text", "id": "text", "label": "Unterzeile", "default": "Kategorien direkt zur Auswahl. Preise und Verkaufseinheiten stehen am Produkt. Muster kostenlos." },
     { "type": "text", "id": "link_label", "label": "Link rechts", "default": "Alle Produkte ansehen" },
     { "type": "url", "id": "link", "label": "Link-Ziel" },
-    { "type": "checkbox", "id": "gross_vorne", "label": "Erste zwei Karten gross", "info": "Ab Tablet vier Spalten, die ersten beiden Karten doppelt breit. Fuer den ersten Bildschirm der Startseite.", "default": false }
+    { "type": "checkbox", "id": "gross_vorne", "label": "Erste zwei Karten gross", "info": "Ab Tablet vier Spalten, die ersten beiden Karten doppelt breit. Fuer den ersten Bildschirm der Startseite.", "default": false },
+    { "type": "checkbox", "id": "erste_kachel_vorrang", "label": "Erste Karte mit Vorrang laden", "info": "Ausschalten, wenn darüber ein Hero mit Bild steht.", "default": true }
   ],
   "blocks": [
     {

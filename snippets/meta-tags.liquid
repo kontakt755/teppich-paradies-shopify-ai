@@ -53,6 +53,18 @@
   if request.page_type == 'page' and tp_canonical_url contains '?handle='
     assign tp_canonical_url = tp_canonical_url | split: '?' | first
   endif
+  # Ratgeber-Uebersicht und Artikel blaettern nicht. Die Heftfolge paginiert aber die Blogs,
+  # mit ?page=2 bleibt das Verzeichnis deshalb leer: das Canonical zeigt auf die gefuellte
+  # Seite ohne Parameter (Gegenpruefung 2026-12-22, PR 3373).
+  assign tp_ratgeber_ohne_seite = false
+  if request.page_type == 'article'
+    assign tp_ratgeber_ohne_seite = true
+  elsif request.page_type == 'page' and template.suffix == 'ratgeber-start'
+    assign tp_ratgeber_ohne_seite = true
+  endif
+  if tp_ratgeber_ohne_seite and tp_canonical_url contains '?page='
+    assign tp_canonical_url = tp_canonical_url | split: '?' | first
+  endif
   assign og_url = tp_canonical_url
   assign og_type = 'website'
   # Ohne eigene SEO-Beschreibung nimmt Shopify die ersten 320 Zeichen des
@@ -251,6 +263,14 @@
 
 {%- comment -%} Merkliste (w-583): persoenliche Seite, nicht indexieren {%- endcomment -%}
 {%- if page.handle == 'merkliste' -%}
+  <meta name="robots" content="noindex,follow">
+{%- endif -%}
+
+{%- comment -%}
+  Warenkorb: persoenliche Seite ohne eigenen Inhalt, Shopify liefert dort kein
+  robots-Meta (seo:check 2026-12-22, NOINDEX_UNCLEAR). Verfolgen ja, indexieren nein.
+{%- endcomment -%}
+{%- if request.page_type == 'cart' -%}
   <meta name="robots" content="noindex,follow">
 {%- endif -%}
 
@@ -528,6 +548,11 @@
     assign tp_noindex_handles = 'angebote-teppichboden,angebote-vinylboden,angebote-linoleum,angebote-leisten-zubehoer' | split: ','
     assign tp_shopify_sammel = false
     if collection.handle == 'vendors' or collection.handle == 'types' or collection.handle == 'all' or request.path == '/collections/all' or request.path == '/collections/vendors' or request.path == '/collections/types'
+      assign tp_shopify_sammel = true
+    endif
+    # Leere Seite "Angebote" (nur zwischen Aktionen): nicht indexieren, sobald
+    # wieder Artikel drin sind, von selbst wieder ja (Pruefung 2026-12-22)
+    if collection.handle == 'angebote' and collection.all_products_count == 0
       assign tp_shopify_sammel = true
     endif
   -%}

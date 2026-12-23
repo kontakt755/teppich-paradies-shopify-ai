@@ -21,7 +21,20 @@
   var result = root.querySelector('.tp-form-error');
   if (!result) result = root.querySelector(isSample ? '.tp-success--sample' : '.tp-success--generic');
   if (result) result.focus();
-  else if (params.get('thema') === 'musteranfrage') musteranfrageFokussieren();
+  // Jede Anfrage mit Thema (Reklamation, Verlegung, Angebot ...) springt zum
+  // Formular: am Handy steht es rund 1.100 px unter Telefon und Zeiten.
+  else if (!isSample && params.get('thema')) anfrageFokussieren();
+
+  // Doppeltes Tippen schickte zwei gleiche Nachrichten (wie sections/tp-start-kontakt).
+  var kontaktformular = root.querySelector('form.contact-form');
+  if (kontaktformular) {
+    var gesendet = false;
+    kontaktformular.addEventListener('submit', function (event) {
+      if (gesendet) { event.preventDefault(); return; }
+      if (!event.defaultPrevented) gesendet = true;
+    });
+    window.addEventListener('pageshow', function (event) { if (event.persisted) gesendet = false; });
+  }
 
   if (!isSample) return;
 
@@ -43,7 +56,7 @@
     if (input) input.value = value;
   }
 
-  function musteranfrageFokussieren() {
+  function anfrageFokussieren() {
     if (window.location.hash) return;
     var navigation = window.performance && typeof window.performance.getEntriesByType === 'function' && window.performance.getEntriesByType('navigation')[0];
     if (!navigation || navigation.type !== 'navigate') return;
@@ -290,8 +303,8 @@
 
     feld('Betreff', betreff || 'Anfrage zum Produkt');
     feld('Produkt', produkt);
-    // Verlegung und Angebot brauchen den Ort (Einzugsgebiet) und fuer das
-    // Aufmass einen Rueckruf: PLZ und Telefon einblenden, beide freiwillig
+    // Verlegung und Angebot brauchen den Ort (Einzugsgebiet): PLZ einblenden,
+    // freiwillig; das Telefonfeld ist immer sichtbar
     // (Rundgang 26.10.2026; ob die PLZ Pflicht wird, entscheidet der Inhaber).
     if (thema === 'verlegung' || thema === 'angebot' || thema === 'maler') root.setAttribute('data-anfrage-felder', '');
     // Reklamation: Feld Bestellnummer zeigen und freischalten. Freiwillig,

@@ -52,7 +52,7 @@
       Muster und Skript wie bei den Preisklassen (assets/tp-dropdown.css).
     {%- endcomment -%}
     {{ 'tp-dropdown.css' | asset_url | stylesheet_tag }}
-    <script src="{{ 'tp-unterkategorien-leiste.js' | asset_url }}" defer="defer"></script>
+    {%- render 'tp-uk-skript' -%}
     <div class="tp-mdd" data-tp-mdd>
     <button type="button" class="tp-mdd__knopf" data-tp-mdd-knopf aria-expanded="false">
       <span class="tp-mdd__text"><span class="tp-mdd__label">Zubehör:</span> <span class="tp-mdd__wert" data-tp-mdd-wert="Kategorie wählen">Kategorie wählen</span></span>

@@ -9,7 +9,7 @@
   window.Shopify.analytics.publish UND window.dataLayer.push. Ein Custom
   Pixel im Admin kann die Ereignisse mit analytics.subscribe abonnieren.
 
-  Ereignisse: tp_farbe_gewaehlt, tp_masse_eingegeben, tp_muster_cta_klick, tp_muster_lager_ansicht,
+  Ereignisse: tp_farbe_gewaehlt, tp_masse_eingegeben, tp_muster_cta_klick,
   tp_muster_im_warenkorb, tp_in_den_warenkorb_konfiguriert,
   tp_rabattcode_eingegeben, tp_newsletter_anmeldung_abgeschickt,
   tp_newsletter_anmeldung_erfolg, tp_ratgeber_cta_klick, tp_preisklasse_klick.
@@ -78,28 +78,6 @@
         window.dataLayer.push(copy(data, { event: name }));
       } catch (e) {}
     }
-    // tp_muster_lager_ansicht (Issue 3219, Messung in 2071): Die Zeile "Muster dieser Farbe auf Lager"
-    // (snippets/tp-muster-lager) wird im Sichtfeld sichtbar. Einmal je Seitenaufruf und Farbe.
-    // Beobachtet nur, aendert die Zeile nicht; ohne IntersectionObserver kein Ereignis.
-    var lagerGemeldet = {};
-    function lagerAnsicht() {
-      try {
-        if (!('IntersectionObserver' in window)) return;
-        var io = new IntersectionObserver(function (eintraege) {
-          eintraege.forEach(function (e) {
-            if (!e.isIntersecting) return;
-            var farbe = String(e.target.getAttribute('data-tp-ms-aktiv') || e.target.getAttribute('data-tp-ms-option') || '');
-            var schluessel = handle() + '|' + farbe;
-            if (lagerGemeldet[schluessel]) return;
-            lagerGemeldet[schluessel] = true;
-            publish('tp_muster_lager_ansicht', { product_handle: handle() });
-          });
-        }, { threshold: 0.6 });
-        document.querySelectorAll('[data-tp-ms-zeile]').forEach(function (z) { io.observe(z); });
-      } catch (e) {}
-    }
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', lagerAnsicht);
-    else lagerAnsicht();
     // Einmal je Seitenaufruf, siehe Klick-Delegation weiter unten.
     var bwRechnerGemeldet = false;
     function handle() {
@@ -189,7 +167,7 @@
           var href = link.getAttribute('href') || '';
           // data-muster-link: Muster im Rollenware-Rechner, absolute Adresse - bis 10/2026 nicht gezaehlt
           if (href.indexOf('/pages/muster') === 0 || href.indexOf('thema=muster') !== -1 || link.hasAttribute('data-muster-link') || link.closest('[class*="tp-muster-cta"]')) {
-            publish('tp_muster_cta_klick', { product_handle: handle(), ort: link.getAttribute('data-tp-klick-ort') || 'seite', lager_hinweis: !!document.querySelector('[data-tp-ms-zeile]:not([hidden])') });
+            publish('tp_muster_cta_klick', { product_handle: handle(), ort: link.getAttribute('data-tp-klick-ort') || 'seite' });
           }
           var kachel = link.closest('.tp-pk__kachel, .tp-pk__alle');
           if (kachel) {
@@ -444,7 +422,7 @@
     // Masse und Betraege. Geprueft wird, sobald 800 ms Ruhe ist.
     var MESSEN = [
       { n: 'einfassung', r: '[data-tp-ek]', i: '[data-breite], [data-laenge]', k: '[data-groessen] button', p: '[data-summe]' },
-      { n: 'rollware', r: '.tp-kaufweg:not([data-tp-ek])', i: '[data-length-input], [data-wunsch-input], [data-tp-rm-rolle] input', k: '[data-tp-rm-rolle] button, [data-laengen-schnell] button', p: '[data-total]' }
+      { n: 'rollware', r: '.tp-kaufweg:not([data-tp-ek])', i: '[data-length-input], [data-wunsch-input], [data-tp-rm-rolle] input', k: '[data-tp-rm-rolle] button', p: '[data-total]' }
     ];
     var benutzt = Object.create(null), gemessen = Object.create(null), messTimer = 0;
     // Mitte des Preises liegt im Fenster und nichts (Kopfzeile, Kaufleiste, Dialog) verdeckt sie.

@@ -117,7 +117,11 @@ export function verwirfVerbindungsfehler(quellen) {
   return n;
 }
 
-/** Einmal beim Start (app.js): derselbe Takt prueft Arbeitsstand und schreibt die Datumszeile. */
+/**
+ * Einmal beim Start (app.js): derselbe Takt prueft Arbeitsstand und schreibt die Datumszeile.
+ * Gibt den ersten Lauf zurueck: app.js wartet kurz darauf, bevor es zeichnet. Kommt der Stand vor den
+ * Daten an, ist er der Ausgangspunkt (lib/arbeitsdaten.mjs) und nichts wird doppelt geholt.
+ */
 export function starteDatenstand() {
   const tick = async () => {
     if (state.capabilities.mode === 'local' && !document.hidden && !beschaeftigt()) {
@@ -128,7 +132,8 @@ export function starteDatenstand() {
     if (state.capabilities.mode === 'local' && !document.hidden && !beschaeftigt()) ensureOrgDaten();
     zeichneDatenstand();
   };
-  void tick();
+  const erster = tick().catch(() => {});
   setInterval(() => void tick(), ZEILE_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void tick(); });
+  return erster;
 }
