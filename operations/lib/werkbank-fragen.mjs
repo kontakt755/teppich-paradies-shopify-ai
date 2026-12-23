@@ -153,7 +153,9 @@ export function entscheidungMerken(datei, eingabe = {}, { jetzt = new Date() } =
     const fragen = leseFragen(datei);
     const am = jetzt.toISOString();
     const erledigt = { label: null, freitext: antwort, von, am };
-    const offen = fragen.find(f => !f.antwort && f.frage === frage);
+    // Ein automatisch gespeicherter Klick beantwortet nie eine offene Frage: gleicher Wortlaut ("Wie weiter?") heisst
+    // nicht gleiche Sache, und der Werkbank-Lauf handelte danach. Das macht nur `antwort <id>` oder bewusstes Merken.
+    const offen = eingabe.quelle === 'klick' ? null : fragen.find(f => !f.antwort && f.frage === frage);
     if (offen) {
       const passend = offen.optionen.find(o => o.label === antwort);
       offen.antwort = passend ? { ...erledigt, label: passend.label, freitext: null } : erledigt;
@@ -183,14 +185,17 @@ export function trefferAnteil(inhalt, worte) {
   return begriffe.filter(da).length / begriffe.length;
 }
 
-/** Fragen und Entscheidungen zu einem Thema: beste Treffer zuerst, bei Gleichstand die neueste. */
-export function sucheEntscheidungen(fragen, worte, { max = 8 } = {}) {
+/**
+ * Fragen und Entscheidungen zu einem Thema: beste Treffer zuerst, bei Gleichstand die neueste. Automatisch
+ * gespeicherte Klicks stehen danach und sind eigens begrenzt, sonst verdraengten Einzelfaelle die gemerkte Regel.
+ */
+export function sucheEntscheidungen(fragen, worte, { max = 8, maxKlicks = 5 } = {}) {
   const zeit = f => String(f.antwort?.am || f.gestellt);
-  return fragen
+  const treffer = fragen
     .map(f => ({ f, wert: trefferAnteil([f.id, f.werkbankId, f.titel, f.frage, f.antwort?.label, f.antwort?.freitext].join(' '), worte) }))
     .filter(x => x.wert >= 0.5)
-    .sort((a, b) => b.wert - a.wert || zeit(b.f).localeCompare(zeit(a.f)))
-    .slice(0, max).map(x => x.f);
+    .sort((a, b) => b.wert - a.wert || zeit(b.f).localeCompare(zeit(a.f))).map(x => x.f);
+  return [...treffer.filter(f => f.quelle !== 'klick').slice(0, max), ...treffer.filter(f => f.quelle === 'klick').slice(0, maxKlicks)];
 }
 
 export function frageUebernommen(datei, id, { jetzt = new Date() } = {}) {

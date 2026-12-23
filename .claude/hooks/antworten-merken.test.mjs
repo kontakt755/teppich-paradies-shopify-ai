@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { eintraege } from './antworten-merken.mjs';
-import { frageAnlegen, fragenUebersicht, leseFragen } from '../../operations/lib/werkbank-fragen.mjs';
+import { frageAnlegen, fragenUebersicht, leseFragen, sucheEntscheidungen } from '../../operations/lib/werkbank-fragen.mjs';
 import { main as entscheidungen } from '../../scripts/entscheidungen.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -26,20 +26,30 @@ test('Klick wird ueber den echten Hook-Befehl gespeichert und ist fuer andere Ch
   assert.match(z[0], /ENTSCHIEDEN .*Benutzer im Chat.*Startbild: Welches Bild/); assert.match(z[0], /-> Bild B/);
   assert.match(z[0], /nur für denselben Fall/);
 });
-test('eine offene Frage mit gleichem Wortlaut wird durch den Klick beantwortet', t => {
+test('gleicher Wortlaut beantwortet keine offene Frage; eintragen per id geht danach weiter', t => {
   const dir = privat(t), datei = path.join(dir, 'werkbank-fragen.json');
+  frageAnlegen(datei, { werkbankId: 'w-901', titel: 'Anderes Thema', frage: FRAGE.question, optionen: FRAGE.options });
   frageAnlegen(datei, { ausChat: true, titel: 'Startbild', frage: FRAGE.question, optionen: FRAGE.options });
   hook(JSON.stringify(eingabe({ [FRAGE.question]: 'Bild A' })), dir);
-  const l = leseFragen(datei);
-  assert.equal(l.length, 1); assert.equal(l[0].antwort.label, 'Bild A');
+  assert.deepEqual(leseFragen(datei).map(f => [f.id, Boolean(f.antwort)]), [['q-w-901-1', false], ['q-chat-1', false], ['e-1', true]]);
+  entscheidungen(['antwort', 'q-chat-1', '--label', 'Bild A', '--von', 'Ina'], { datei, aus: () => {} });
+  assert.equal(leseFragen(datei)[1].antwort.von, 'Ina');
+});
+test('eine gemerkte Regel bleibt trotz vieler Klicks in der Suche oben', () => {
+  const e = (id, am, mehr) => ({ id, titel: 'Mail an Kunden', frage: 'Mail raus?', antwort: { label: 'Ja', von: 'Ina', am }, ...mehr });
+  const treffer = sucheEntscheidungen([e('e-1', '2026-12-01'), ...Array.from({ length: 9 }, (_, i) => e(`e-${i + 2}`, `2026-12-1${i}`, { quelle: 'klick' }))], 'Mail Kunden');
+  assert.equal(treffer[0].id, 'e-1'); assert.equal(treffer.length, 6);
 });
 test('gespeichert wird nur eine Entscheidung: keine Rueckfrage, nichts Leeres, keine Zugangsdaten', () => {
   const nur = a => eintraege(eingabe({ [FRAGE.question]: a })).map(e => e.entscheidung);
   assert.deepEqual(nur('nimm Bild A, aber heller'), ['nimm Bild A, aber heller']);
   assert.deepEqual(nur(['Bild A', 'Bild B']), ['Bild A, Bild B']);
-  for (const a of ['Was empfiehlst du?', '', null, undefined, 'Passwort: geheim123', `shpat_${'a'.repeat(32)}`]) assert.deepEqual(nur(a), [], String(a));
-  const mitFragezeichen = { ...FRAGE, options: [{ label: 'Noch unklar?' }, { label: 'Ja' }] };
-  assert.equal(eintraege(eingabe({ [FRAGE.question]: 'Noch unklar?' }, [mitFragezeichen])).length, 1, 'angebotene Option zaehlt immer');
+  for (const a of ['Was empfiehlst du?', 'Was empfiehlst du? Bin unsicher.', 'Erklär das bitte genauer', 'Später', 'weiß nicht', '', null, undefined,
+    'Passwort: geheim123', 'Passwort geheim123', 'API-Schlüssel: abc123', 'PIN: 1234', 'Der Code ist 123456', `shpat_${'a'.repeat(32)}`,
+    'an probe@example.invalid', 'Tel. 0170 0000000', 'Musterweg 1', '00000 Musterort', 'DE00 0000 0000 0000 0000 00', 'nur für Frau Muster']) assert.deepEqual(nur(a), [], String(a));
+  const mit = question => eintraege(eingabe({ [question]: 'Ja' }, [{ ...FRAGE, question, options: [{ label: 'Ja' }, { label: 'Nein' }] }])).length;
+  assert.equal(mit('Soll die Mail an probe@example.invalid raus?'), 0); assert.equal(mit('Hallo Frau Muster, Ihre Ware ist da. Senden?'), 0);
+  for (const q of ['Terminmail zu #1345 senden?', 'PR 3446 am 23.12.2026 mergen?', 'Preis von 1.299,00 € auf 1.199,00 €?', 'Anmeldung mit Passwort oder mit Link?', 'Maß 200 x 300 cm in 2 Wochen liefern?']) assert.equal(mit(q), 1, q);
   assert.deepEqual(eintraege({ tool_name: 'AskUserQuestion', tool_response: 'abgelehnt' }), []);
   assert.deepEqual(eintraege({ ...eingabe({ [FRAGE.question]: 'Bild A' }), tool_name: 'Bash' }), []);
   const lang = { ...FRAGE, question: `${'Vorgeschichte '.repeat(80)}Welches Bild?` };
@@ -51,7 +61,7 @@ test('haelt nie einen Chat auf: kaputte Eingabe, kaputte Liste, fehlender privat
   assert.equal(hook('kein json', dir).status, 0);
   fs.writeFileSync(datei, '{kaputt');
   const r = hook(gut, dir);
-  assert.equal(r.status, 0); assert.match(r.stderr, /nicht in der Entscheidungsliste/); assert.equal(fs.readFileSync(datei, 'utf8'), '{kaputt');
+  assert.equal(r.status, 0); assert.match(JSON.parse(r.stdout).systemMessage, /nicht in der Entscheidungsliste gespeichert: .*beschädigt/); assert.equal(fs.readFileSync(datei, 'utf8'), '{kaputt');
   const weg = path.join(dir, 'gibt-es-nicht');
   assert.deepEqual([hook(gut, weg).status, fs.existsSync(weg)], [0, false]);
 });
