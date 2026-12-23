@@ -35,6 +35,7 @@ export const ERGEBNISSE = Object.freeze(['passt', 'abweichung', 'nicht_pruefbar'
 export const PRUEFSTAND = 3;
 
 const r2 = x => Math.round((x + Number.EPSILON) * 100) / 100;
+const r4 = n => Math.round(n * 10000) / 10000;
 
 // ------------------------------------------------------------------ Zahlen in einer Zeile
 
@@ -592,15 +593,19 @@ export function pruefeRechnung(rechnung, abs = [], { vorgang = null, frueher = n
 
 const kennungVon = p => p.kennungen.zeile[0];
 
-/** Positionen mit derselben Kennung zusammenzaehlen (Teilmengen, doppelt gedruckte Vorgaenge): verglichen wird die Summe. */
+/**
+ * Positionen mit derselben Kennung zusammenzaehlen (Teilmengen, doppelt gedruckte Vorgaenge): verglichen wird die Summe.
+ * Haben die Teile verschiedene Preise, ist der Preis der Summe nur ein Mittelwert (`gemischt`).
+ */
 function zusammenfassen(positionen) {
   const je = new Map();
   for (const p of positionen) {
     const k = `${kennungVon(p)}|${p.art ?? ''}`;
     const alt = je.get(k);
     if (!alt) { je.set(k, { ...p }); continue; }
+    if (p.menge !== undefined && !nah(p.preis, alt.preis, 0.005)) alt.gemischt = true;
     alt.betrag = r2(alt.betrag + p.betrag);
-    if (p.menge !== undefined) { alt.menge = Math.round((alt.menge + p.menge) * 10000) / 10000; alt.preis = alt.betrag / alt.menge; }
+    if (p.menge !== undefined) { alt.menge = r4(alt.menge + p.menge); alt.preis = alt.betrag / alt.menge; }
   }
   return [...je.values()];
 }
@@ -610,51 +615,76 @@ const DOPPELT_FENSTER_TAGE = 150;
 
 /**
  * Was andere Rechnungen desselben Lieferanten je Kennung ("<Vorgang>/<Position>") schon berechnet haben - aus dem Feld
- * `berechnet` der gespeicherten Ergebnisse. Meldet eine andere Rechnung die Kennung selbst schon als doppelt
- * (`doppelt`), zaehlt sie nicht mit: von zwei Rechnungen meldet genau eine, egal in welcher Reihenfolge geprueft wird.
- * Dieselbe Rechnungsnummer ist dieselbe Rechnung (noch einmal geschickt), keine zweite Berechnung.
+ * `berechnet` der gespeicherten Ergebnisse. Was eine andere Rechnung davon selbst schon als zu viel meldet (`zuViel`),
+ * zaehlt nicht mit, ihr berechtigter Teil schon: jedes Zuviel meldet genau eine Rechnung, egal in welcher Reihenfolge
+ * geprueft wird. Ist die Kennung dort als doppelt gemeldet, ohne dass eine AB das Zuviel beziffert, zaehlt sie nur fuer
+ * spaetere Rechnungen.
+ * Dieselbe Rechnungsnummer ist dieselbe Rechnung (noch einmal geschickt), keine zweite Berechnung; ohne Nummer gilt
+ * das bei gleichem Rechnungsdatum und gleichem Bruttobetrag.
  * @returns {Map<string, { menge: number, betrag: number, nummern: string[] }>}
  */
-export function schonBerechnet(ergebnisse, { schluessel, anbieterSchluessel, nummer = null, eingang }) {
+export function schonBerechnet(ergebnisse, { schluessel, anbieterSchluessel, nummer = null, eingang, rechnungsdatum = null, brutto = null }) {
   const je = new Map();
+  const dieselbe = e => (nummer ? e.nummer === nummer
+    : !e.nummer && Boolean(rechnungsdatum) && brutto != null && e.rechnungsdatum === rechnungsdatum && e.brutto === brutto);
   for (const e of ergebnisse) {
-    if (!Array.isArray(e.berechnet) || e.schluessel === schluessel || e.anbieterSchluessel !== anbieterSchluessel || (nummer && e.nummer === nummer)) continue;
+    if (!Array.isArray(e.berechnet) || e.schluessel === schluessel || e.anbieterSchluessel !== anbieterSchluessel || dieselbe(e)) continue;
     if (Math.abs(Date.parse(e.eingang) - Date.parse(eingang)) > DOPPELT_FENSTER_TAGE * 86400000) continue;
-    for (const b of e.berechnet.filter(x => !(e.doppelt || []).includes(x.kennung))) {
+    for (const b of e.berechnet) {
+      const unbeziffert = b.zuViel === undefined && (e.doppelt || []).includes(b.kennung);
+      if (unbeziffert && Date.parse(e.eingang) >= Date.parse(eingang)) continue;
+      // zuViel zaehlt wie der Vergleich: Ware nach Menge, Zuschlaege nach Betrag.
+      const teil = b.zuViel ? 1 - b.zuViel / (b.menge ?? b.betrag) : 1;
+      if (teil < 0.0001) continue;
       const x = je.get(b.kennung) || { menge: 0, betrag: 0, nummern: [] };
-      je.set(b.kennung, { menge: x.menge + (b.menge ?? 0), betrag: r2(x.betrag + b.betrag), nummern: [...new Set([...x.nummern, e.nummer || 'ohne Nummer'])] });
+      je.set(b.kennung, { menge: r4(x.menge + (b.menge ?? 0) * teil), betrag: r2(x.betrag + b.betrag * teil), nummern: [...new Set([...x.nummern, e.nummer || 'ohne Nummer'])] });
     }
   }
   return je;
 }
 
-/** Zusammen mit frueheren Rechnungen mehr berechnet als bestaetigt? Ware nach Menge, Zuschlaege nach Betrag. */
+/**
+ * Zusammen mit frueheren Rechnungen mehr berechnet als bestaetigt? Ware nach Menge, Zuschlaege nach Betrag.
+ * @returns {{ zuViel: number, abweichung: object|null }}  zuViel = alles, was diese Rechnung ueber die AB hinaus berechnet
+ */
 function doppeltBerechnet(r, a, frueher) {
-  const f = frueher.get(kennungVon(r));
-  if (!f) return null;
+  const f = frueher.get(kennungVon(a));
   const feld = r.art ? 'betrag' : 'menge';
   // Was diese Rechnung allein zu viel hat, ist schon als eigene Abweichung gemeldet.
-  const mehr = Math.min(r[feld], f[feld] + r[feld] - a[feld]) - Math.max(0, r[feld] - a[feld]);
-  if (mehr <= (r.art ? TOLERANZ_EUR : a.menge * 0.005 + 0.01)) return null;
-  return { position: r.text, art: 'doppelt', ab: a[feld], rechnung: r[feld], frueher: f.nummern, differenz: r2(r.art ? mehr : mehr * Math.min(einzelpreis(r), einzelpreis(a))) };
+  const allein = Math.max(0, r[feld] - a[feld]);
+  const mehr = f ? Math.min(r[feld], f[feld] + r[feld] - a[feld]) - allein : 0;
+  if (mehr <= (r.art ? TOLERANZ_EUR : a.menge * 0.005 + 0.01)) return { zuViel: r4(allein), abweichung: null };
+  return {
+    zuViel: r4(allein + mehr),
+    abweichung: { position: r.text, art: 'doppelt', ab: a[feld], rechnung: r[feld], frueher: f.nummern, differenz: r2(r.art ? mehr : mehr * Math.min(einzelpreis(r), einzelpreis(a))) },
+  };
 }
 
 /**
  * Ein Vorgang der Rechnung gegen denselben Vorgang der AB, beide je Kennung zusammengefasst. Strenger als vergleichen():
  * jeder Zuschlag wird mit seinem Gegenstueck in der AB auf den Betrag verglichen.
- * @returns {{ abweichungen: object[], offen: string[], doppelt: string[] }}  offen = Gruende, warum es nicht "passt" heisst
+ * @returns {{ abweichungen: object[], offen: string[], doppelt: string[], gegen: Map }}  offen = Gruende, warum es nicht
+ *   "passt" heisst; gegen = je Rechnungsposition die Kennung des Gegenstuecks in der AB und was zu viel berechnet ist
  */
 function vergleicheVorgang(rechnung, ab, abText, frueher) {
   const abweichungen = [];
   const offen = [];
   const doppelt = [];
-  const nochmal = (r, a) => { const d = doppeltBerechnet(r, a, frueher); if (d) { abweichungen.push(d); doppelt.push(kennungVon(r)); } };
+  const gegen = new Map();
+  const nochmal = (r, a) => {
+    const { zuViel, abweichung } = doppeltBerechnet(r, a, frueher);
+    gegen.set(r, { kennung: kennungVon(a), ...(zuViel > 0 ? { zuViel } : {}) });
+    if (abweichung) { abweichungen.push(abweichung); doppelt.push(kennungVon(a)); }
+  };
   const abWare = ab.filter(p => !p.art);
   for (const r of rechnung.filter(p => !p.art)) {
     const e = vergleichen([r], abWare, abText);
     if (e.ergebnis === 'nicht_pruefbar') { offen.push(e.grund); continue; }
+    const a = abWare.find(x => kennungVon(x) === kennungVon(r));
+    // Gegen einen Mittelwert laesst sich kein Preis pruefen: welcher Teil berechnet ist, sagt die Rechnung nicht.
+    if (a.gemischt) { offen.push(`„${r.text}“ steht in der AB mit verschiedenen Preisen`); continue; }
     abweichungen.push(...e.abweichungen);
-    nochmal(r, abWare.find(a => kennungVon(a) === kennungVon(r)));
+    nochmal(r, a);
   }
   // Zuschlaege: erst dieselbe Kennung, dann dieselbe Art unter den uebrigen (andere Positionsnummer auf der Rechnung).
   const zuschlaege = rechnung.filter(p => p.art && p.betrag > 0);
@@ -680,7 +710,7 @@ function vergleicheVorgang(rechnung, ab, abText, frueher) {
   for (const a of ab.filter(p => p.betrag < 0)) {
     if (!rechnung.some(r => kennungVon(r) === kennungVon(a) && r.betrag <= a.betrag + TOLERANZ_EUR)) offen.push(`Abzug „${a.text}“ aus der AB fehlt auf der Rechnung oder ist kleiner`);
   }
-  return { abweichungen, offen, doppelt };
+  return { abweichungen, offen, doppelt, gegen };
 }
 
 /**
@@ -688,9 +718,12 @@ function vergleicheVorgang(rechnung, ab, abText, frueher) {
  * Position fuer Position. Gelesen wird der PDF-Text (die XML kennt keine Vorgaenge).
  * - Abweichung in einem Vorgang -> `abweichung`, auch wenn andere Vorgaenge ohne AB sind (die Abweichung ist belegt).
  * - Sonst fehlt einem Vorgang die AB oder ist etwas nicht pruefbar -> `nicht_pruefbar` mit Zahl und Beispiel.
- * - Sonst `passt`; kleine Vorgaenge ohne AB (ohneAbBis) stehen dann in `ungeprueft`.
+ * - Sonst `passt`, wenn mindestens ein Vorgang mit seiner AB verglichen ist; kleine Vorgaenge ohne AB (ohneAbBis)
+ *   stehen dann in `ungeprueft`.
+ * - Besteht die Rechnung nur aus solchen kleinen Vorgaengen, heisst sie `nicht_verglichen`: keine offene Aufgabe, aber
+ *   auch nie "passt".
  * `vorgaenge` haelt alle Vorgaenge der Rechnung fest (Gutschriften finden ihre Rechnung darueber), `berechnet` je
- * Kennung Menge und Betrag (schonBerechnet).
+ * Kennung (die der AB, wenn es ein Gegenstueck gibt) Menge und Betrag, dazu `zuViel` (schonBerechnet).
  */
 function pruefeNachVorgang(rechnung, abs, { vorgang, frueher, suchtext, nicht }) {
   const { vorgaenge, jeVorgang } = abNachVorgang(suchtext, abs, vorgang);
@@ -702,7 +735,6 @@ function pruefeNachVorgang(rechnung, abs, { vorgang, frueher, suchtext, nicht })
 
   // Vorgaenge ohne Betrag (nur Lademittel, Hinweise) haben nichts zu pruefen.
   const bloecke = vorgaenge.map(v => [v, zusammenfassen(gelesen.positionen.filter(p => p.vorgang === v))]).filter(([, pos]) => pos.length);
-  const berechnet = bloecke.flatMap(([, pos]) => pos.map(p => ({ kennung: kennungVon(p), ...(p.art ? {} : { menge: p.menge }), betrag: p.betrag })));
   // Klein ist ein Vorgang nur ohne Minuszeile: sonst versteckt ein Abzug einen grossen Vorgang unter der Grenze.
   const netto = pos => r2(pos.reduce((x, p) => x + p.betrag, 0));
   const klein = pos => vorgang.ohneAbBis > 0 && pos.every(p => p.betrag >= 0) && netto(pos) <= vorgang.ohneAbBis;
@@ -712,6 +744,7 @@ function pruefeNachVorgang(rechnung, abs, { vorgang, frueher, suchtext, nicht })
   const passtIn = [];
   const abweichungen = [];
   const doppelt = [];
+  const gegen = new Map();
   for (const [v, pos] of bloecke) {
     const ab = jeVorgang.get(v);
     const a = ab ? abLesen(ab, v) : null;
@@ -730,11 +763,13 @@ function pruefeNachVorgang(rechnung, abs, { vorgang, frueher, suchtext, nicht })
     abweichungen.push(...e.abweichungen.map(x => ({ ...x, vorgang: v })));
     offen.push(...e.offen.map(g => `Vorgang ${v}: ${g}`));
     doppelt.push(...e.doppelt);
+    for (const [p, g] of e.gegen) gegen.set(p, g);
     if (!e.abweichungen.length && !e.offen.length) passtIn.push(v);
   }
   if (r2(ungeprueft.reduce((x, u) => x + u.netto, 0)) > UNGEPRUEFT_FAKTOR * vorgang.ohneAbBis) {
     offen.push(`${ungeprueft.length} kleine Vorgänge ohne AB, zusammen über der Grenze für Ungeprüftes`);
   }
+  const berechnet = bloecke.flatMap(([, pos]) => pos.map(p => ({ kennung: kennungVon(p), ...(p.art ? {} : { menge: p.menge }), betrag: p.betrag, ...gegen.get(p) })));
   // Je Vorgang, was geprueft ist: passt, nicht pruefbar (mit Grund), ohne AB - fuer die Anzeige und den Bericht.
   const basis = {
     abIds, quelle: 'pdf-text', vorgaenge, berechnet, vorgaengePasst: passtIn,
@@ -746,6 +781,7 @@ function pruefeNachVorgang(rechnung, abs, { vorgang, frueher, suchtext, nicht })
   if (!abIds.length && ohneAb.length) return nicht('keine AB gefunden', basis);
   if (ohneAb.length) return nicht(`${ohneAb.length} von ${bloecke.length} Vorgängen ohne AB (z. B. ${ohneAb[0]})`, basis);
   if (offen.length) return nicht(offen.length === 1 ? offen[0] : `${offen[0]} (und ${offen.length - 1} weitere)`, basis);
+  if (!passtIn.length) return ungeprueft.length ? { ergebnis: 'nicht_verglichen', grund: 'nur kleine Vorgänge ohne AB, unter der Grenze', abweichungen: [], ...basis } : nicht('keine Position mit Betrag', basis);
   return { ergebnis: 'passt', abweichungen: [], ...basis };
 }
 
@@ -797,16 +833,21 @@ export function kettlerHinweis(einst) {
 // "… 100,00 lfdm 1,10 110,00 EUR": Menge, Einheit, Preis, Betrag am Zeilenende.
 const SATZ_ZEILE = /(?<![\d.,-])(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?\s*([a-zäöüß²³.]+\d?(?:\s[a-z]+\.?)?)?\s+(\d[\d.]*,\d{2,4})\s*(?:€|EUR)?\s+(\d[\d.]*,\d{2})\s*(?:€|EUR)?\s*$/i;
 const LAUFENDE_METER = /^(?:lfd?m|lfd\.?\s?m(?:tr|eter)?|m|mtr|meter|laufmeter|laufende meter)\.?$/i;
+// Andere Zeilen mit Betrag am Ende (Leisten, Zuschlaege): der Satz sagt nichts ueber sie. Summenzeilen zaehlen nicht.
+const BETRAG_ENDE = /[a-zäöüß]{3,}.*\s-?\d[\d.]*,\d{2}\s*(?:€|EUR)?\s*$/i;
+const SATZ_SUMMENZEILE = /(?<![a-zäöüß])(?:netto|brutto|mwst|ust|umsatzsteuer|mehrwertsteuer|(?:zwischen|gesamt|end)?summe|(?:gesamt|end|rechnungs|zahl)betrag|übertrag|skonto)(?![a-zäöüß])/i;
 const deutsch = x => Number(String(x).replace(/\./g, '').replace(',', '.'));
 
 /**
  * Rechnung gegen einen festen Satz je laufendem Meter pruefen. Jede Zeile nach dem Muster muss Menge, Einheit, Preis
  * und Betrag nennen, nach laufenden Metern abrechnen und aufgehen; sonst ist sie nicht pruefbar - Stueck, m2 oder eine
  * unbekannte Einheit heissen nie "passt". Kostet eine Zeile mehr als der Satz, ist das eine Abweichung (art "satz").
- * @returns {null | { ergebnis, grund?, abweichungen, abIds: [], quelle: 'satz', zeilenOffen?, teilweise? }}  null = keine betroffene Zeile
+ * Das Ergebnis gilt nur fuer diese Zeilen; die uebrigen Zeilen mit Betrag stehen in `zeilenUngeprueft`.
+ * @returns {null | { ergebnis, grund?, abweichungen, abIds: [], quelle: 'satz', zeilenOffen?, zeilenUngeprueft?, teilweise? }}  null = keine betroffene Zeile
  */
 export function pruefeSatz(text, { sollJeLfm, zeile }) {
-  const zeilen = String(text ?? '').split(/\r?\n/).filter(l => zeile.test(l));
+  const alle = String(text ?? '').split(/\r?\n/);
+  const zeilen = alle.filter(l => zeile.test(l));
   if (!zeilen.length) return null;
   const abweichungen = [];
   const offen = [];
@@ -820,7 +861,8 @@ export function pruefeSatz(text, { sollJeLfm, zeile }) {
     const differenz = r2(betrag - sollJeLfm * menge);
     if (differenz > TOLERANZ_EUR) abweichungen.push({ position: kurzText(z), art: 'satz', ab: sollJeLfm, rechnung: preis, menge, differenz });
   }
-  const basis = { abIds: [], quelle: 'satz', ...(offen.length ? { zeilenOffen: offen } : {}) };
+  const andere = alle.filter(l => !zeile.test(l) && BETRAG_ENDE.test(l) && (!SATZ_SUMMENZEILE.test(l) || SATZ_ZEILE.test(l))).map(kurzText);
+  const basis = { abIds: [], quelle: 'satz', ...(offen.length ? { zeilenOffen: offen } : {}), ...(andere.length ? { zeilenUngeprueft: andere } : {}) };
   if (abweichungen.length) return { ergebnis: 'abweichung', abweichungen, ...basis, ...(offen.length ? { teilweise: true } : {}) };
   return offen.length ? { ergebnis: 'nicht_pruefbar', grund: offen[0], abweichungen, ...basis } : { ergebnis: 'passt', abweichungen, ...basis };
 }
@@ -831,13 +873,16 @@ export const ordnerVon = privatDir => path.join(privatDir || process.env.TP_PRIV
 export const ergebnissePfad = privatDir => path.join(ordnerVon(privatDir), 'ergebnisse.json');
 export const einstellungenPfad = privatDir => path.join(ordnerVon(privatDir), 'einstellungen.json');
 
-/** Ergebnisse je Rechnung (Schluessel: sha256 des PDFs) und die Laeufe; fehlt die Datei, ist sie leer. */
+/**
+ * Ergebnisse je Rechnung (Schluessel: sha256 des PDFs), die Laeufe und `vorgangSeit` (je Rechnungsdomain, seit wann die
+ * Vorgangszuordnung laeuft: fuer aeltere Rechnungen geht keine Mail raus); fehlt die Datei, ist alles leer.
+ */
 export function leseErgebnisse(pfad) {
   try {
     const d = JSON.parse(fs.readFileSync(pfad, 'utf8'));
-    return { rechnungen: d.rechnungen && typeof d.rechnungen === 'object' ? d.rechnungen : {}, laeufe: Array.isArray(d.laeufe) ? d.laeufe : [] };
+    return { rechnungen: d.rechnungen && typeof d.rechnungen === 'object' ? d.rechnungen : {}, laeufe: Array.isArray(d.laeufe) ? d.laeufe : [], vorgangSeit: d.vorgangSeit && typeof d.vorgangSeit === 'object' ? d.vorgangSeit : {} };
   } catch (e) {
-    if (e.code === 'ENOENT') return { rechnungen: {}, laeufe: [] };
+    if (e.code === 'ENOENT') return { rechnungen: {}, laeufe: [], vorgangSeit: {} };
     throw e;
   }
 }

@@ -53,7 +53,7 @@ const bezug = e => (e.quelle === 'satz' ? 'vom vereinbarten Satz' : 'von der AB'
 /** Angehaengte Gutschriften (rechnungen-pruefen.mjs): " · Gutschrift 4711 (12,00 €) liegt vor". */
 const gutschriftText = (e, mitBetraegen) => (e.gutschriften || []).map(g => ` · Gutschrift${g.nummer ? ` ${g.nummer}` : ''}${mitBetraegen && g.brutto ? ` (${eur(g.brutto)} brutto)` : ''} liegt vor`).join('');
 /** Was an einer Rechnung mit Abweichung nicht geprueft ist: weitere Vorgaenge/Zeilen und kleine Vorgaenge ohne AB. */
-const restText = e => `${e.teilweise ? ' · Rest der Rechnung nicht vollständig geprüft' : ''}${e.ungeprueft?.length ? ` · ${mehrzahl(e.ungeprueft.length, 'kleiner Vorgang', 'kleine Vorgänge')} ohne AB nicht geprüft` : ''}`;
+const restText = e => `${e.teilweise ? ' · Rest der Rechnung nicht vollständig geprüft' : ''}${e.ungeprueft?.length ? ` · ${mehrzahl(e.ungeprueft.length, 'kleiner Vorgang', 'kleine Vorgänge')} ohne AB nicht geprüft` : ''}${e.zeilenUngeprueft?.length ? ` · ${mehrzahl(e.zeilenUngeprueft.length, 'weitere Zeile', 'weitere Zeilen')} nicht geprüft` : ''}`;
 
 /**
  * Stand fuer die Anzeige.
@@ -62,15 +62,19 @@ const restText = e => `${e.teilweise ? ' · Rest der Rechnung nicht vollständig
  */
 export function rechnungsStand({ rechnungen = {}, laeufe = [] } = {}, { jetzt = new Date(), gesehen = {}, mitBetraegen = false } = {}) {
   const alle = Object.values(rechnungen).sort((a, b) => String(a.eingang).localeCompare(String(b.eingang)));
-  const offen = e => e.ergebnis !== 'passt' && !gesehen[`rechnung:${e.schluessel}`];
+  // "nicht_verglichen" (nur kleine Vorgaenge ohne AB, unter der Grenze) ist keine Aufgabe, zaehlt aber auch nie als "passt".
+  const offen = e => !['passt', 'nicht_verglichen'].includes(e.ergebnis) && !gesehen[`rechnung:${e.schluessel}`];
   const woche = alle.filter(e => Date.parse(e.eingang) >= jetzt.getTime() - 7 * TAG_MS);
   const zeile = ({ berechnet, ...e }) => (mitBetraegen ? { ...e, entwurf: lieferantEntwurf(e) } : ohneBetraege(e));
-  // "Passt" mit Luecke: kleine Vorgaenge ohne AB (Einstellung ohneAbBis) - die Wochenzeile nennt sie je Rechnung.
-  const luecken = woche.filter(e => e.ergebnis === 'passt' && e.ungeprueft?.length)
-    .map(e => ({ nummer: e.nummer ?? null, vorgaenge: e.ungeprueft.length, ...(mitBetraegen ? { netto: Math.round(e.ungeprueft.reduce((x, u) => x + u.netto, 0) * 100) / 100 } : {}) }));
+  // "Passt" mit Luecke: kleine Vorgaenge ohne AB (Einstellung ohneAbBis) oder Zeilen, fuer die der Kettelsatz nicht
+  // gilt - die Wochenzeile nennt sie je Rechnung. Ebenso die Rechnungen, an denen gar nichts verglichen ist.
+  const luecke = e => ({ nummer: e.nummer ?? null, vorgaenge: e.ungeprueft.length, ...(mitBetraegen ? { netto: Math.round(e.ungeprueft.reduce((x, u) => x + u.netto, 0) * 100) / 100 } : {}) });
+  const luecken = woche.filter(e => e.ergebnis === 'passt' && e.ungeprueft?.length).map(luecke);
+  const nichtVerglichen = woche.filter(e => e.ergebnis === 'nicht_verglichen').map(luecke);
+  const zeilen = woche.filter(e => e.ergebnis === 'passt' && e.zeilenUngeprueft?.length).map(e => ({ nummer: e.nummer ?? null, zeilen: e.zeilenUngeprueft.length }));
   return {
     letzterLauf: laeufe.at(-1)?.am || null,
-    woche: { geprueft: woche.length, passt: woche.filter(e => e.ergebnis === 'passt').length, offen: woche.filter(offen).length, ...(luecken.length ? { ungeprueft: luecken } : {}) },
+    woche: { geprueft: woche.length, passt: woche.filter(e => e.ergebnis === 'passt').length, offen: woche.filter(offen).length, ...(luecken.length ? { ungeprueft: luecken } : {}), ...(nichtVerglichen.length ? { nichtVerglichen } : {}), ...(zeilen.length ? { zeilenUngeprueft: zeilen } : {}) },
     ...(laeufe.at(-1)?.kettlerHinweis ? { hinweis: laeufe.at(-1).kettlerHinweis } : {}),
     abweichungen: alle.filter(e => e.ergebnis === 'abweichung' && offen(e)).map(zeile),
     nichtPruefbar: alle.filter(e => e.ergebnis === 'nicht_pruefbar' && offen(e) && Date.parse(e.eingang) >= jetzt.getTime() - ANSEHEN_TAGE * TAG_MS).map(ohneBetraege),
@@ -83,9 +87,13 @@ export function wochenZeile(stand, { jetzt = new Date() } = {}) {
   const w = stand.woche;
   const tage = tageSeit(stand.letzterLauf, jetzt);
   const alt = tage > LEBENSZEICHEN_TAGE;
-  const luecken = (w.ungeprueft || []).map(u => `Rechnung ${u.nummer || 'ohne Nummer'} (${mehrzahl(u.vorgaenge, 'Vorgang', 'Vorgänge')}${u.netto !== undefined ? `, ${eur(u.netto)} netto` : ''})`);
+  const rechnung = u => `Rechnung ${u.nummer || 'ohne Nummer'}`;
+  const nenne = u => `${rechnung(u)} (${mehrzahl(u.vorgaenge, 'Vorgang', 'Vorgänge')}${u.netto !== undefined ? `, ${eur(u.netto)} netto` : ''})`;
+  const luecken = (w.ungeprueft || []).map(nenne);
+  const nichtVerglichen = (w.nichtVerglichen || []).map(nenne);
+  const zeilen = (w.zeilenUngeprueft || []).map(u => `${rechnung(u)} (${mehrzahl(u.zeilen, 'weitere Zeile', 'weitere Zeilen')})`);
   return {
-    text: `Rechnungsprüfung, letzte 7 Tage: ${w.geprueft} geprüft · ${w.passt} passt · ${w.offen} offen${alt ? ` – letzter Lauf ${alterText(tage)} her` : ''}${luecken.length ? `. „Passt“ mit kleinen Vorgängen ohne AB, die nicht geprüft sind: ${luecken.join(', ')}` : ''}${stand.hinweis ? `. ${stand.hinweis}` : ''}`,
+    text: `Rechnungsprüfung, letzte 7 Tage: ${w.geprueft} geprüft · ${w.passt} passt${nichtVerglichen.length ? ` · ${nichtVerglichen.length} nicht verglichen, unter Grenze` : ''} · ${w.offen} offen${alt ? ` – letzter Lauf ${alterText(tage)} her` : ''}${luecken.length ? `. „Passt“ mit kleinen Vorgängen ohne AB, die nicht geprüft sind: ${luecken.join(', ')}` : ''}${nichtVerglichen.length ? `. Nicht verglichen (nur kleine Vorgänge ohne AB): ${nichtVerglichen.join(', ')}` : ''}${zeilen.length ? `. „Passt“ nur für die Kettelzeilen, Rest nicht geprüft: ${zeilen.join(', ')}` : ''}${stand.hinweis ? `. ${stand.hinweis}` : ''}`,
     ton: alt || w.offen || stand.hinweis ? 'warn' : '',
   };
 }

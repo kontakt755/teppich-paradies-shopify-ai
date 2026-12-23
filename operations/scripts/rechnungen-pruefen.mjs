@@ -11,7 +11,8 @@
  * AB-Texte kommen nur lesend aus dem Postfach (wie bei den Lieferbelegen) und werden nie gespeichert.
  * Ergebnis: $TP_PRIVAT_DIR/rechnungspruefung/ergebnisse.json - das Control Center zeigt es (Heute, Laden).
  * Mail an verkauf@ nur mit einstellungen.json "mailAnVerkauf": true (Ja des Benutzers 24.11.2026), je Abweichung
- * einmal, auch fuer schon gefundene der letzten 30 Tage. Nie eine Mail an Lieferanten. Die Ausgabe nennt nur Zahlen.
+ * einmal, auch fuer schon gefundene der letzten 30 Tage (mit Vorgangszuordnung nur fuer Rechnungen, die nach deren
+ * erstem Lauf kamen). Nie eine Mail an Lieferanten. Die Ausgabe nennt nur Zahlen.
  */
 
 import fs from 'node:fs';
@@ -68,7 +69,7 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
     if (istKettler(b) && kettler.gueltigAb && String(b.datum).slice(0, 10) < kettler.gueltigAb) return false;
     const alt = ablage.rechnungen[b.sha256];
     const alter = jetzt.getTime() - Date.parse(b.datum);
-    return !alt || (alt.ergebnis === 'nicht_pruefbar' && alter <= NOCHMAL_TAGE * TAG_MS)
+    return !alt || (['nicht_pruefbar', 'nicht_verglichen'].includes(alt.ergebnis) && alter <= NOCHMAL_TAGE * TAG_MS)
       || (alt.ergebnis === 'abweichung' && (alt.pruefStand ?? 1) < PRUEFSTAND && alter <= NEU_LESEN_TAGE * TAG_MS);
   });
 
@@ -108,20 +109,22 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
       return { id: ab.id, datum: ab.datum, texte: t, nummern: abNummern({ belegnummer: ab.refs?.belegnummer, anhaenge: ab.anhaenge, texte: t }) };
     });
     const schluessel = b.sha256.slice(0, 16);
-    const frueher = vorgang ? schonBerechnet(Object.values({ ...ablage.rechnungen, ...neu }), { schluessel, anbieterSchluessel: b.anbieterSchluessel, nummer: b.rechnungsnummer, eingang: b.datum }) : undefined;
+    const frueher = vorgang ? schonBerechnet(Object.values({ ...ablage.rechnungen, ...neu }), { schluessel, anbieterSchluessel: b.anbieterSchluessel, nummer: b.rechnungsnummer, eingang: b.datum, rechnungsdatum: b.rechnungsdatum, brutto: b.brutto }) : undefined;
     const e = satz ? pruefeSatz(text, kettler) : pruefeRechnung({ xml, text, brutto: b.brutto }, abs, { vorgang, frueher });
     // Kettler-Rechnung ohne Kettelzeile (nur Leisten, Bild-PDF derselben Mail): nichts zu pruefen, nichts abgelegt.
     if (!e) { ohneKettelzeile += 1; continue; }
     neu[b.sha256] = {
       schluessel, monat, datei: b.datei, anbieter: b.anbieter, anbieterSchluessel: b.anbieterSchluessel,
       eingang: b.datum, nummer: b.rechnungsnummer, brutto: b.brutto, mailId: b.mailId,
+      // Ohne Nummer erkennt nur das Rechnungsdatum dieselbe Rechnung wieder (schonBerechnet).
+      ...(vorgang && !b.rechnungsnummer && b.rechnungsdatum ? { rechnungsdatum: b.rechnungsdatum } : {}),
       ...e, pruefStand: PRUEFSTAND, geprueftAm: jetzt.toISOString(), gemeldetAm: ablage.rechnungen[b.sha256]?.gemeldetAm ?? null,
       ...(ablage.rechnungen[b.sha256]?.gutschriften ? { gutschriften: ablage.rechnungen[b.sha256].gutschriften } : {}),
     };
   }
 
   const zahlen = { monat, faellig: faellig.length, geprueft: Object.keys(neu).length, abGeholt: Object.keys(abTexte).length, passt: 0, abweichung: 0, nicht_pruefbar: 0 };
-  for (const e of Object.values(neu)) zahlen[e.ergebnis] += 1;
+  for (const e of Object.values(neu)) zahlen[e.ergebnis] = (zahlen[e.ergebnis] ?? 0) + 1;
   if (ohneKettelzeile) zahlen.ohneKettelzeile = ohneKettelzeile;
   // Halb eingerichtet (Satz oder Absender fehlt) zeigt auch das Control Center; gar nicht eingerichtet steht nur im Lauf.
   if (!kettler) zahlen[einst.kettler ? 'kettlerHinweis' : 'kettler'] = kettlerHinweis(einst);
@@ -129,6 +132,12 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
   const alle = { ...ablage.rechnungen, ...neu };
   const gutschriften = gutschriftenAnhaengen({ manifest, ordner, alle, einst, waren, analyse });
   if (gutschriften) zahlen.gutschriften = gutschriften;
+
+  // Seit wann laeuft die Vorgangszuordnung je Lieferant? Der erste schreibende Lauf nach dem Einschalten haelt es fest.
+  // Was vorher kam, steht nur im Control Center: das Einschalten loest keinen Schwung Mails ueber alte Rechnungen aus.
+  const vorgangSeit = Object.fromEntries(Object.keys(einst.warenlieferanten).filter(d => warenlieferant(einst, d).vorgang)
+    .map(d => [d, ablage.vorgangSeit[d] ?? jetzt.toISOString()]));
+  const vorEinschalten = e => Boolean(e.vorgaenge) && !(Date.parse(e.eingang) >= Date.parse(vorgangSeit[e.anbieterSchluessel]));
 
   // Mail an verkauf@ nur mit eingeschaltetem Schalter und nur einmal je Rechnung - auch fuer Abweichungen aus
   // frueheren Laeufen, die noch keine Mail hatten (Schalter spaeter eingeschaltet). Abweichungen vom Kettelsatz
@@ -138,7 +147,7 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
   if (schreiben && einst.mailAnVerkauf && einst.verkaufAn) {
     const pf = lesePostfach(postfachPfad(privat));
     const ab = jetzt.getTime() - MAIL_NACHHOLEN_TAGE * TAG_MS;
-    for (const e of Object.values(alle).filter(x => x.ergebnis === 'abweichung' && x.quelle !== 'satz' && !x.gemeldetAm && Date.parse(x.eingang) >= ab)) {
+    for (const e of Object.values(alle).filter(x => x.ergebnis === 'abweichung' && x.quelle !== 'satz' && !x.gemeldetAm && !vorEinschalten(x) && Date.parse(x.eingang) >= ab)) {
       if (!pf.zugang) break;
       const m = rechnungMail(e);
       try {
@@ -158,7 +167,7 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
   const pfad = ergebnissePfad(privat);
   fs.mkdirSync(path.dirname(pfad), { recursive: true, mode: 0o700 });
   const daten = {
-    version: 1, rechnungen: alle,
+    version: 1, rechnungen: alle, ...(Object.keys(vorgangSeit).length ? { vorgangSeit } : {}),
     laeufe: [...ablage.laeufe, { am: jetzt.toISOString(), ...zahlen, gemeldet, ...(mailFehler ? { mailFehler } : {}) }].slice(-LAEUFE_MAX),
   };
   const temp = `${pfad}.${process.pid}.tmp`;
