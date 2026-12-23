@@ -57,7 +57,7 @@ test('Zahl fuer Heute/Laden: nur geladen und erlaubt; zaehlt faellig und entsche
   assert.equal(nachfassFaelligZahl(null), null);
   assert.equal(nachfassFaelligZahl({ verfuegbar: false }), null);
   assert.equal(nachfassFaelligZahl({ fehler: 'Kein Zugriff', verfuegbar: true }), null);
-  assert.deepEqual(nachfassFaelligZahl({ verfuegbar: true, vorgaenge: [{ stufe: 'faellig' }, { stufe: 'faellig' }, { stufe: 'entscheiden' }, { stufe: 'wartet' }] }), { faellig: 2, entscheiden: 1 });
+  assert.deepEqual(nachfassFaelligZahl({ verfuegbar: true, vorgaenge: [{ stufe: 'faellig' }, { stufe: 'faellig' }, { stufe: 'entscheiden' }, { stufe: 'wartet' }, { stufe: 'wartet_auf_uns' }] }), { faellig: 3, wartetAufUns: 1, entscheiden: 1 }, 'wer auf uns wartet, zaehlt als heute dran');
 });
 
 test('Nachfass-Mail als mailto (kein Versand), Telefon-Link', () => {
@@ -99,7 +99,7 @@ test('API: Vorgaenge je Kunde mit Telefon/E-Mail; Vermerk bleibt nach Neuladen; 
   assert.equal(eins.email, 'eins@example.com');
   assert.equal(eins.stufe, 'faellig');
   assert.equal(d.vorgaenge.find(v => v.kunde === 'Testkunde Zwei').stufe, 'entscheiden');
-  assert.deepEqual(nachfassFaelligZahl(d), { faellig: 1, entscheiden: 1 });
+  assert.deepEqual(nachfassFaelligZahl(d), { faellig: 1, wartetAufUns: 0, entscheiden: 1 });
   assert.deepEqual(d.zeilen.filter(z => z.faellig).map(z => z.id), ['x2'], 'Zahl am Reiter = Zeilen in "Heute anrufen"');
 
   const vorher = fs.readFileSync(path.join(PRIVAT_DIR, 'lexware-angebote', 'offen.json'), 'utf8');
@@ -109,7 +109,8 @@ test('API: Vorgaenge je Kunde mit Telefon/E-Mail; Vermerk bleibt nach Neuladen; 
   const neu = createApi({ privatDirPath: PRIVAT_DIR, now: () => JETZT }).lexwareAngebote();
   assert.equal(neu.vorgaenge.find(v => v.kunde === 'Testkunde Eins').status, 'meldet_sich');
   assert.equal(neu.vorgaenge.find(v => v.kunde === 'Testkunde Eins').stufe, 'wartet');
-  assert.equal(neu.vorgaenge.find(v => v.kunde === 'Testkunde Zwei').stufe, 'abgeschlossen');
+  assert.equal(neu.vorgaenge.find(v => v.kunde === 'Testkunde Zwei'), undefined, 'abgeschlossen: nicht mehr in der Liste');
+  assert.equal(neu.ausgeblendet.find(x => x.kunde === 'Testkunde Zwei').grund, 'Kein Interesse (Buero)', 'sondern ausgeblendet mit Grund');
   assert.equal(fs.readFileSync(path.join(PRIVAT_DIR, 'lexware-angebote', 'offen.json'), 'utf8'), vorher, 'Lexware-Ablage unveraendert');
   await assert.rejects(api.lexwareAngebotSetzen({ id: 'x2', status: 'abgelehnt' }, { name: 'x', rolle: 'inhaber' }), /Unbekannter Status/);
 });

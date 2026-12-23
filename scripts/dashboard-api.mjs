@@ -128,7 +128,9 @@ import { leseErgebnisse as leseRechnungspruefung, ergebnissePfad as rechnungspru
 import { rechnungsStand, rechnungLadenZeilen } from '../docs/ai-dashboard/lib/rechnungspruefung.mjs';
 import { rueckrufePfad, leseAlle as leseRueckrufe, setzeStatus as setzeRueckrufStatus, RUECKRUF_STATUS, RueckrufFehler } from '../operations/lib/rueckrufe.mjs';
 import { lexwareAngebotePfad, lexwareNachfassPfad, lexwareKontaktePfad, leseKontakte, leseNachfass, setzeNachfassVermerk, schreibeAngebote as schreibeLexwareDatei, NachfassFehler as NachfassVermerkFehler, alterTage } from '../operations/lib/lexware-angebote.mjs';
-import { NACHFASS_STATUS, NACHFASS_LABEL, nachfassVorgaenge } from '../docs/ai-dashboard/lib/angebote-nachfassen.mjs';
+import { NACHFASS_STATUS, NACHFASS_LABEL, ABSAGE_GRUENDE, nachfassVorgaenge, erledigtGrund, vorgangSchluessel } from '../docs/ai-dashboard/lib/angebote-nachfassen.mjs';
+import { angeboteAbgleichPfad, angeboteAbgleichen, leseAbgleich as leseAngeboteAbgleich } from '../operations/lib/angebote-abgleich.mjs';
+import { einstellungenPfad as laufzettelEinstellungenPfad } from '../operations/lib/laufzettel.mjs';
 import { serviceLexwareAbgleichen, lexwarePruefenJeAnfrage, serviceAbgleichPfad } from '../operations/lib/service-lexware.mjs';
 import { serviceKontaktiertAbgleichen } from '../operations/lib/service-kontaktiert.mjs';
 import { rollenware, paketware, stueck as stueckware, formatDe, UNGEKLAERT as MENGE_UNGEKLAERT } from '../operations/lib/umrechnung.mjs';
@@ -6560,10 +6562,12 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     },
 
     /**
-     * Offene Lexware-Angebote mit Nachfass-Stand (w-351). `zeilen` je Angebot (Kennzahlen), `vorgaenge` je Kunde
-     * mit Stufe faellig/entscheiden/wartet/spaeter/abgeschlossen (docs/ai-dashboard/lib/angebote-nachfassen.mjs).
-     * Telefon und E-Mail kommen aus kontakte.json (Lexware-Routine); fehlen sie, bleibt der Link "In Lexware oeffnen".
+     * Offene Lexware-Angebote mit Nachfass-Stand (w-351, Ausbau ANGEBOTE-BAU 23.12.2026). `zeilen` je Angebot
+     * (Kennzahlen; erledigte mit `ausgeblendet` und Grund), `vorgaenge` je Kunde mit Stufe, Chance und Nutzen
+     * (docs/ai-dashboard/lib/angebote-nachfassen.mjs). Telefon und E-Mail kommen aus kontakte.json (Lexware-Routine),
+     * Mail- und Kalenderstand aus abgleich.json (api.angeboteAbgleich, nur Zeitpunkte).
      * Mitarbeiter sehen die Liste mit Betrag (Inhaber 23.12.2026); die Abschlussquote (`abschluss`) bleibt Inhabersache.
+     * kontakt@ ist vertraulich: Mitarbeiter erfahren nur, dass und wann der Kunde schrieb, nicht wo.
      */
     lexwareAngebote(benutzer = null) {
       const dir = privatDirPath || privatDir();
@@ -6572,45 +6576,89 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (!daten || !Array.isArray(daten.angebote)) {
         return { verfuegbar: false, quelle: file, hinweis: 'Die Lexware-Angebote wurden noch nicht abgerufen. Das macht die Claude-Routine „Lexware-Angebote“ werktags früh.' };
       }
+      const inhaber = !benutzer || benutzer.rolle === 'inhaber';
       const status = leseNachfass(lexwareNachfassPfad(dir));
       let kontakte = {};
       try { kontakte = leseKontakte(lexwareKontaktePfad(dir)); } catch { kontakte = {}; }
+      const abgleich = leseAngeboteAbgleich(angeboteAbgleichPfad(dir));
       const jetzt = now();
       const zeilen = daten.angebote.map(a => {
         const s = status[a.id] || {};
         const k = (a.kontaktId && kontakte[a.kontaktId]) || {};
-        const vermerk = s.status ? { status: s.status, aktualisiertAm: s.aktualisiertAm || null, aktualisiertVon: s.aktualisiertVon || null, angerufenAm: s.angerufenAm || null } : null;
+        const { verlauf, ...vermerkOhneVerlauf } = s;
+        const vermerk = s.status || s.notiz || s.wiedervorlage || s.zustaendig ? vermerkOhneVerlauf : null;
+        const m = abgleich.mail[a.id] || {};
         return { ...a, alterTage: alterTage(a.datum, jetzt), status: s.status || 'offen', notiz: s.notiz || null, aktualisiertAm: s.aktualisiertAm || null, aktualisiertVon: s.aktualisiertVon || null,
-          vermerk, telefon: k.telefone?.[0] || null, email: k.emails?.[0] || null };
+          vermerk, telefon: k.telefone?.[0] || null, email: k.emails?.[0] || null,
+          termin: abgleich.kalender[a.id] || null,
+          kundeAm: m.kundeAm || null, wirAm: m.wirAm || null,
+          // Woher die Kundenmail kam, sieht nur der Inhaber; fuer Mitarbeiter nur verkauf@ (ihr eigenes Postfach).
+          kundeQuelle: m.kundeAm && (inhaber || m.kundePostfach === 'verkauf@') ? (m.kundePostfach || null) : null };
       });
+      for (const z of zeilen) {
+        const g = erledigtGrund(z, { angenommen: daten.angenommen || [], zeilen });
+        if (g) z.ausgeblendet = g;
+      }
       const vorgaenge = nachfassVorgaenge(zeilen, jetzt);
       // "faellig" je Angebot = sein Kunde ist heute dran (Kennzahlen und Sortierung zaehlen so wie die Liste).
-      const dran = new Set(vorgaenge.filter(v => v.stufe === 'faellig').map(v => v.id));
+      const dran = new Set(vorgaenge.filter(v => v.stufe === 'faellig' || v.stufe === 'wartet_auf_uns').map(v => v.id));
       for (const z of zeilen) z.faellig = dran.has(z.id);
       zeilen.sort((x, y) => (y.faellig - x.faellig) || (y.alterTage - x.alterTage));
-      const inhaber = !benutzer || benutzer.rolle === 'inhaber';
-      return { verfuegbar: true, stand: daten.stand || null, zeilen, vorgaenge, abschluss: inhaber ? (daten.abschluss || null) : null };
+      // Ausgeblendet: je Angebot mit Grund - automatisch erkannt oder als Ergebnis vermerkt ("in Lexware schliessen").
+      const abgeschlossen = new Map(vorgaenge.filter(v => v.stufe === 'abgeschlossen').map(v => [v.schluessel, v]));
+      for (const z of zeilen) if (!z.ausgeblendet && abgeschlossen.has(vorgangSchluessel(z))) z.abgeschlossen = true;
+      const ausgeblendet = [
+        ...zeilen.filter(z => z.ausgeblendet).map(z => ({ id: z.id, nummer: z.nummer, kunde: z.kunde, datum: z.datum, betrag: Number(z.betrag) || 0, waehrung: z.waehrung || 'EUR', url: z.url || null, art: z.ausgeblendet.art, grund: z.ausgeblendet.text })),
+        ...[...abgeschlossen.values()].map(v => ({ id: v.id, nummer: [v.nummer, ...v.weitere].join(', '), kunde: v.kunde, datum: v.datum, betrag: v.betrag, waehrung: v.waehrung, url: v.url, art: 'vermerk',
+          grund: `${NACHFASS_LABEL[v.status] || v.status}${v.absagegrund ? `: ${ABSAGE_GRUENDE[v.absagegrund] || v.absagegrund}` : ''}${v.vermerkVon ? ` (${v.vermerkVon})` : ''}`, vorgang: true })),
+      ];
+      return { verfuegbar: true, stand: daten.stand || null, zeilen, vorgaenge: vorgaenge.filter(v => v.stufe !== 'abgeschlossen'), ausgeblendet,
+        abgleich: { stand: abgleich.stand, fehler: inhaber ? abgleich.fehler : (abgleich.fehler.length ? ['Der Postfach-Abgleich hatte zuletzt eine Störung.'] : []) },
+        abschluss: inhaber ? (daten.abschluss || null) : null };
     },
 
     async lexwareAngebotSetzen(payload = {}, benutzer = null) {
       const actor = benutzer?.name || benutzer?.kuerzel || await currentUser() || 'Unbekannt';
-      const { id, status, notiz } = payload || {};
+      const { id, status, notiz, wiedervorlage, zustaendig, absagegrund } = payload || {};
       if (!id) throw new ApiError(400, 'id ist Pflicht');
-      if (!NACHFASS_STATUS.includes(status)) throw new ApiError(400, `Unbekannter Status „${status}"`);
+      if (status !== undefined && status !== null && !NACHFASS_STATUS.includes(status)) throw new ApiError(400, `Unbekannter Status „${status}"`);
       const dir = privatDirPath || privatDir();
       const daten = readJsonIfExists(lexwareAngebotePfad(dir));
       if (!daten?.angebote?.some(a => a.id === id)) throw new ApiError(404, 'Angebot nicht in der Liste');
       let eintrag;
       try {
-        // Nur der Vermerk hier im Control Center; in Lexware wird nichts geaendert (auch nicht bei "Kein Interesse").
-        eintrag = setzeNachfassVermerk(lexwareNachfassPfad(dir), { id, status, actor, notiz: notiz ?? null, jetzt: now() }, NACHFASS_STATUS);
+        // Nur der Vermerk hier im Control Center; in Lexware wird nichts geaendert (auch nicht bei "Beauftragt"/"Abgesagt").
+        eintrag = setzeNachfassVermerk(lexwareNachfassPfad(dir), { id, status: status || undefined, actor, notiz, wiedervorlage, zustaendig, absagegrund, jetzt: now() }, NACHFASS_STATUS, Object.keys(ABSAGE_GRUENDE));
       } catch (e) {
         if (e instanceof NachfassVermerkFehler) throw new ApiError(400, e.message);
         throw e;
       }
-      audit({ actor, action: 'lexware-nachfassen', id, status });
-      merke(benutzer, actor, 'Angebot nachgefasst', `${daten.angebote.find(a => a.id === id).nummer}: ${NACHFASS_LABEL[status]}`);
+      audit({ actor, action: 'lexware-nachfassen', id, status: status || null, felder: ['notiz', 'wiedervorlage', 'zustaendig'].filter(k => payload[k] !== undefined) });
+      const nummer = daten.angebote.find(a => a.id === id).nummer;
+      merke(benutzer, actor, 'Angebot nachgefasst', status ? `${nummer}: ${NACHFASS_LABEL[status]}${status === 'abgesagt' ? ` (${ABSAGE_GRUENDE[absagegrund]})` : ''}` : `${nummer}: Notiz/Wiedervorlage`);
       return { ok: true, eintrag };
+    },
+
+    /**
+     * Angebote mit Postfaechern und Kalender abgleichen (ANGEBOTE-BAU): "Kunde wartet auf uns" und "Termin im
+     * Kalender". Nur lesend an verkauf@, kontakt@ und den iCal-Adressen des Laufzettels; geschrieben wird nur
+     * lexware-angebote/abgleich.json (Zeitpunkte je Angebot, kein Betreff, keine Adresse).
+     */
+    async angeboteAbgleich({ deps = {} } = {}) {
+      const dir = privatDirPath || privatDir();
+      const daten = readJsonIfExists(lexwareAngebotePfad(dir));
+      if (!daten?.angebote?.length) return { angebote: 0, fehler: [] };
+      let kontakte = {};
+      try { kontakte = leseKontakte(lexwareKontaktePfad(dir)); } catch { kontakte = {}; }
+      const g = lesePostfach(postfachPfad(dir));
+      const l = leseLadenZugang(ladenPostfachPfad(dir));
+      const einst = readJsonIfExists(laufzettelEinstellungenPfad(dir)) || {};
+      return angeboteAbgleichen(angeboteAbgleichPfad(dir), { daten, kontakte, jetzt: now(), deps: {
+        hauptZugang: g.zugang || null, ladenZugang: l.zugang || null,
+        kalenderIcs: Array.isArray(einst.kalenderIcs) ? einst.kalenderIcs : [],
+        holeIcs: async (url) => { const r = await fetch(url, { signal: AbortSignal.timeout(20_000) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); },
+        ...deps,
+      } });
     },
 
     /**

@@ -39,6 +39,7 @@ import { kundenKlickBestellungen } from './ansichten/kunden/bestellungen.mjs';
 import { musterNachfassenKlick, musterNachfassenEingabe } from './ansichten/heute/muster-nachfassen.mjs';
 import { aufraeumenKlick } from './ansichten/heute/aufraeumen.mjs';
 import { kundenKlickAkte } from './ansichten/kunden.mjs';
+import { lexwareAenderung } from './ansichten/kunden/angebote.mjs';
 import { openOrgSchnell } from './ansichten/organisation/dialoge.mjs';
 import {
   orgKlickZuruecksetzen, orgKlickSchnell, orgKlick, orgAenderungAnhang, orgAenderungFeld, orgTaste,
@@ -169,6 +170,7 @@ export function bindEvents() {
     if (orgAenderungAnhang(e)) return;
     if (teamAenderung(e)) return;
     if (akquiseAenderung(e)) return;
+    if (lexwareAenderung(e)) return;
     if (einkaufAenderungAblauf(e)) return;
     const el = e.target.closest('select[data-param]'); if (el) { setParam(el.dataset.param, el.value); return; }
     orgAenderungFeld(e);

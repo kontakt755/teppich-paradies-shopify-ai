@@ -1793,21 +1793,48 @@ für GET und POST 403. Die Abschlussquote (`abschluss`) liefert `api.lexwareAnge
 die Zahl auf „Heute“ bleibt in der Inhaber-Zeile. Je Kunde (Lexware-Kontakt, sonst Name) eine Zeile mit dem
 höchsten offenen Angebot, die anderen als „+2 weitere“. Je Zeile: Alter, Angebotsdatum, genauer Betrag brutto
 wie im Angebot (Lexware `totalAmount`), Knopf „Anrufen <Nummer>“ (`tel:`), „E-Mail
-vorbereiten“ (`mailto:` mit fertigem Text, senden tut der Mensch), „In Lexware öffnen“, und die Vermerke
-„Angerufen“, „Kunde meldet sich“, „Kein Interesse“ (`lexware-angebote/nachfass.json`, je Angebots-ID mit
-`verlauf`; der jüngste Vermerk eines Kunden gilt für alle seine Angebote). Gruppen
-(`docs/ai-dashboard/lib/angebote-nachfassen.mjs`, `nachfassStufe`):
+vorbereiten“ (`mailto:` mit fertigem Text, senden tut der Mensch), „In Lexware öffnen“ und das Ergebnis des
+Kontakts. Gruppen und Regeln (`docs/ai-dashboard/lib/angebote-nachfassen.mjs`, `nachfassStufe`):
+
+**Ausbau 23.12.2026 abends (ANGEBOTE-BAU):** Die Einzelprüfung fand von 118 offenen Angeboten 36 erledigte und vier
+Kunden, die auf unsere Antwort warteten – nach Alter sortiert standen sie unauffällig in der Mitte. Seitdem:
 
 | Gruppe | Regel |
 |---|---|
-| Heute anrufen | 7–60 Tage alt; erstes Nachfassen ab Tag 7, zweites ab Tag 14 (Anruf davor), „nicht erreicht“ am Folgetag wieder, „Kunde meldet sich“ nach 14 Tagen wieder |
-| Älter als 60 Tage – entscheiden | über 60 Tage, ohne Vermerk der letzten 14 Tage: anrufen oder abschreiben (in Lexware ändert sich nichts) |
-| Wartet oder noch nicht dran | jünger als 7 Tage oder gerade vermerkt |
-| Abgeschlossen | „Kein Interesse“ (oder alter Vermerk „Erledigt“) |
+| Heute anrufen – die N wichtigsten | höchstens fünf (`heuteAnrufen`, `HEUTE_ANRUFEN_MAX`): zuerst **Kunde wartet auf uns**, dann „fällig“ nach Nutzen |
+| Kunde wartet auf uns (Stufe `wartet_auf_uns`) | jüngste Kundenmail (Angebotsnummer im Betreff oder Adresse aus `kontakte.json`; per Adresse erst ab dem Tag nach dem Angebot; Abwesenheitsnotizen und eigene Adressen zählen nicht) ist jünger als unsere letzte Mail an ihn, das neueste Angebotsdatum (0 Uhr) und unser letzter Vermerk mit Kontakt („Nicht erreicht“ zählt nicht). Vor jeder Ruhezeit und Wiedervorlage |
+| Weitere, die heute dran sind | fällig, aber nicht unter den fünf: 7–60 Tage alt (erstes Nachfassen ab Tag 7, zweites ab Tag 14, „nicht erreicht“ am Folgetag wieder, „Kunde meldet sich“ nach 14 Tagen wieder) oder Wiedervorlage erreicht |
+| Älter als 60 Tage – entscheiden | über 60 Tage, ohne Vermerk der letzten 14 Tage: anrufen oder mit Grund abschließen |
+| Wartet oder noch nicht dran | jünger als 7 Tage, gerade vermerkt oder Wiedervorlage in der Zukunft |
+| Ausgeblendet, weil erledigt | je Angebot mit Grund (`erledigtGrund`): Rechnung (`rechnungen`, nur wenn der Abruf `relatedVouchers` mitliefert) · Kalendertermin mit der Angebotsnummer am/nach dem Angebotsdatum, kein Aufmaß/Beratung (Inhaber: Termin heißt angenommen) · anderes Angebot desselben Kontakts innerhalb 31 Tagen angenommen oder mit Termin (Variante; nicht bei Rahmenkunden ab 5 angenommenen Angeboten) · Ergebnis „Beauftragt“, „Abgesagt“, „Kein Interesse“, „Erledigt“ (ganzer Vorgang, „Wieder öffnen“ möglich) |
 
-Die Zahl am Reiter und auf „Heute“ (`lexwareFaelligAnzahl`) zählt die Kunden unter „Heute anrufen“.
-`nachfassFaelligZahl(antwort)` liefert `{ faellig, entscheiden }` oder `null` (nicht geladen, keine Rechte) –
-zum späteren Einhängen in „Heute“ oder die Laden-Ansicht.
+**Chance und Nutzen** (`chanceVon`, `CHANCE_GEWICHT`, feste Regel statt KI-Urteil, aus der Einzelprüfung): bis 30 Tage
+mittel, über 60 Tage gering, 31–60 Tage unter 3.000 € mittel, sonst gering; Kunde hat sich nach dem Angebot gemeldet:
+eine Stufe höher; wartet auf uns: hoch. Nutzen = Betrag × 0,6/0,3/0,1. Sortierung: Stufe, Nutzen, Betrag
+(`vorgangReihe`); umschaltbar auf „höchste zuerst“ und „älteste zuerst“ (`las=betrag|alter`).
+
+**Ergebnis, Notiz, Wiedervorlage, zuständig:** Knöpfe „Nicht erreicht“, „Gesprochen“, „Kunde meldet sich“, „Beauftragt“
+und die Auswahl „Abgesagt, weil …“ (feste Gründe `ABSAGE_GRUENDE`, speichert mit einem Griff). Aufklappbar Notiz
+(ein Satz), Wiedervorlage (Tag) und zuständig (Name/Kürzel). Alles in `lexware-angebote/nachfass.json` am höchsten
+Angebot des Vorgangs mit `verlauf` (wer, wann, was); beim Zusammenführen mehrerer Angebote eines Kunden gilt je Feld der
+jüngste Wert, gelöscht wird mit `''`. Notiz/Wiedervorlage ohne Ergebnis verschieben die Ruhezeiten nicht
+(`geaendertAm` statt `aktualisiertAm`). Der Ordner `lexware-angebote` steht als Ganzes in `npm run daten:sichern`.
+
+**Abgleich** (`operations/lib/angebote-abgleich.mjs`, `api.angeboteAbgleich()`, stündlich im Dienst, erster Lauf 95 s
+nach dem Start): liest nur über die vorhandenen Zugänge – verkauf@ (`laden-postfach.json`) alle Ordner außer Gesendet,
+Papierkorb, Entwürfe, Spam (EXAMINE, BODY.PEEK, nur Kopfzeilen) plus „Gesendete Objekte“ (`gesendetAusLaden`),
+kontakt@ (`nachfassen/postfach.json`, Gmail-Suche nach Angebotsnummern und Kundenadressen, nur Kopfzeilen), die
+iCal-Adressen aus `laufzettel/einstellungen.json`. Zeitraum 150 Tage. Gespeichert wird je Angebots-ID nur
+`{ kundeAm, kundePostfach, wirAm, wirPostfach }` und das Termin-Datum in `lexware-angebote/abgleich.json` – kein
+Betreff, keine Adresse, kein Name. Fällt eine Quelle aus, bleibt deren alter Stand, der Fehler steht in `fehler`
+(Mitarbeiter sehen nur „hatte zuletzt eine Störung“).
+
+**Vertraulichkeit kontakt@:** Mitarbeiter erfahren nur, *dass und wann* der Kunde schrieb („Kunde hat am … geschrieben“).
+`kundeQuelle` liefert der Server ihnen nur für verkauf@; „kontakt@“ sieht nur der Inhaber. „E-Mail vorbereiten“ fehlt
+bei wartenden Kunden (die brauchen eine Antwort auf ihre Mail, keinen Standardtext).
+
+Die Zahl am Reiter und auf „Heute“ (`lexwareFaelligAnzahl`) zählt die Kunden, die heute dran sind oder auf uns warten.
+`nachfassFaelligZahl(antwort)` liefert `{ faellig, wartetAufUns, entscheiden }` oder `null` (nicht geladen, keine Rechte).
 
 ## 21. Insights › „Claude-Verbrauch“ (seit 2026-10-16, #671)
 

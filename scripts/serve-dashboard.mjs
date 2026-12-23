@@ -914,6 +914,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const serviceStatusLauf = einreihen(() => api.serviceStatusAbgleich().catch(e => logFehler('service-status', String(e?.message || e).split('\n')[0])));
       setInterval(serviceStatusLauf, 30 * 60_000).unref();
       setTimeout(serviceStatusLauf, 55_000).unref();
+      // Angebote nachfassen (ANGEBOTE-BAU 23.12.2026): "Kunde wartet auf uns" aus verkauf@ und kontakt@ (nur Kopfzeilen,
+      // gespeichert nur Zeitpunkte) und "Termin im Kalender" - stuendlich, die Liste lebt im Tagesrhythmus.
+      const angeboteAbgleichLauf = einreihen(() => api.angeboteAbgleich().catch(e => logFehler('angebote-abgleich', String(e?.message || e).split('\n')[0])));
+      setInterval(angeboteAbgleichLauf, 60 * 60_000).unref();
+      setTimeout(angeboteAbgleichLauf, 95_000).unref();
       const bestellSendeLauf = einreihen(() => api.bestellAssistentLauf().catch(e => logFehler('bestell-assistent', String(e?.message || e).split('\n')[0])));
       setInterval(bestellSendeLauf, 60_000).unref();
       // Shop-Hinweis "Muster sofort lieferbar": neue Bestellungen reservieren Lagermuster auch ohne Klick im Lager.

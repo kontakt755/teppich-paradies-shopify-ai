@@ -1,138 +1,266 @@
-// Tag-Abgleich fuer die Kollektion "Angebote" (Smart-Regel: Tag = angebot).
-// Konzept: docs/weiterentwicklung/angebote.md.
-//
-// Die Regel ist dieselbe wie im Theme - beide aendern sich nur gemeinsam:
-//   snippets/tp-angebot-sichtbar.liquid
-//     = tp-rabatt-sichtbar ("ja") UND angezeigte Variante mit compare_at > price
-//       ODER tp-aktion-laufend (zentrale Aktion aus Metaobjekt tp_aktion)
-//   snippets/tp-rabatt-sichtbar.liquid
-//     = Dauerrabatt (aktion.klasse = preisanker, bis aktion.ende)
-//       ODER befristete Aktion (tp-aktion-aktiv: aktion.start <= heute <= aktion.ende)
-//       Rollenware mit Raummass: nur wenn alle regulaeren Varianten reduziert sind.
-//   Sonderposten sind nie ein Angebot - erkannt am Produkttyp "Sonderposten" oder am
-//   Tag "sonderposten" (Reststuecke mit dem Typ der Ursprungsware, z. B. Yasmin;
-//   angebote.md Abschnitt 3, Rundgang 2026-10-26 #69).
-// "Heute" ist der Kalendertag in Europe/Berlin, wie im Shop (Zeitzone des Shops).
+/**
+ * Abgleich der offenen Lexware-Angebote mit Postfaechern und Kalender (Paket ANGEBOTE-BAU, 23.12.2026).
+ *
+ * Fragen, die die Nachfass-Liste beantworten muss:
+ *   - Hat der Kunde zuletzt geschrieben, und wir haben nicht geantwortet? ("Kunde wartet auf uns")
+ *   - Steht das Angebot schon als Termin im Kalender? (Inhaber: Kalendertermin heisst angenommen)
+ *
+ * Gelesen wird nur ueber die Wege, die der Dashboard-Dienst schon hat (kein neuer Postfachzugang):
+ *   - verkauf@ (Laden-Postfach, laden-postfach.json): alle Ordner ausser Gesendet, Papierkorb, Entwuerfe, Spam
+ *     fuer Kundenmails; "Gesendete Objekte" ueber gesendetAusLaden() fuer unsere Mails. EXAMINE und BODY.PEEK,
+ *     nur Kopfzeilen (From, To, Subject, Date, Auto-Submitted).
+ *   - kontakt@ (Gmail, nachfassen/postfach.json): Gmail-Suche nach Angebotsnummern und Kundenadressen, nur Kopfzeilen.
+ *   - Kalender: die iCal-Adressen aus laufzettel/einstellungen.json (wie der Laufzettel).
+ *
+ * VERTRAULICH (Inhaber): Aus kontakt@ darf der Laden nur erfahren, DASS und WANN etwas kam oder beantwortet wurde,
+ * nie Betreff oder Inhalt. Darum werden Betreffzeilen nur im Speicher nach Angebotsnummern durchsucht und sofort
+ * verworfen; gespeichert wird je Angebot nur { kundeAm, kundePostfach, wirAm, wirPostfach, termin } in
+ * $TP_PRIVAT_DIR/lexware-angebote/abgleich.json. Keine Adresse, kein Betreff, kein Absendername.
+ * Lexware wird nie geaendert, es wird nichts gesendet, nichts verschoben, nichts als gelesen markiert.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { verbinde, anmelden, pruefe, imapText, suchErgebnis, mitNurLesen } from './imap-lesen.mjs';
+import { kopfzeilen, dekodiereKopf, internaldate, absenderAusFrom } from './laden-mails.mjs';
+import { gesendetAusLaden } from './freigabe-abgleich-laden.mjs';
+import { EIGENE_ABSENDER } from './zustellung-abgleich.mjs';
+import { leseIcs, agNummern } from './laufzettel.mjs';
+import { schreibeAngebote } from './lexware-angebote.mjs';
+import { agSchluessel, TERMIN_KEIN_AUFTRAG } from '../../docs/ai-dashboard/lib/angebote-nachfassen.mjs';
 
-export const TAG = 'angebot';
-export const SONDERPOSTEN_TAG = 'sonderposten';
+const TAG_MS = 86_400_000;
+/** So weit zurueck werden Mails gelesen: das aelteste noch offene Angebot war am 23.12.2026 rund 4 Monate alt. */
+export const ABGLEICH_TAGE = 150;
+const MONAT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** snippets/tp-ist-sonderposten.liquid (Typ) plus Tag - wie in snippets/tp-angebot-sichtbar.liquid. */
-export function istSonderposten(produkt) {
-  return produkt?.typ === 'Sonderposten' || (produkt?.tags ?? []).includes(SONDERPOSTEN_TAG);
-}
+export const angeboteAbgleichPfad = dir => path.join(dir, 'lexware-angebote', 'abgleich.json');
 
-/** JJJJ-MM-TT in Europe/Berlin. */
-export function heuteBerlin(jetzt = new Date()) {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(jetzt);
-}
+/** Abwesenheitsnotizen und andere Automatik sind keine Antwort des Kunden. */
+const AUTOMATIK_BETREFF = /abwesen|out of office|automatische antwort|auto(matic)?[- ]?reply|autoreply|nicht im b(ue|ü)ro|urlaub|zustellung fehlgeschlagen|undeliver|delivery status|mail delivery/i;
+export const istAutomatik = ({ betreff = '', autoSubmitted = '', precedence = '' } = {}) =>
+  (autoSubmitted && !/^no$/i.test(autoSubmitted.trim())) || /auto_reply|bulk|junk|list/i.test(precedence) || AUTOMATIK_BETREFF.test(betreff);
 
-const tag = (wert) => (wert ? String(wert).slice(0, 10) : '');
-const geld = (wert) => (wert == null || wert === '' ? null : Number(wert));
+const adressenAus = text => (String(text ?? '').replace(/"(?:[^"\\]|\\.)*"/g, ' ').match(/[^\s<>,;()]+@[^\s<>,;()]+/g) || []).map(a => a.toLowerCase());
+const tag0 = datum => Date.parse(`${datum}T00:00:00`);
 
-/** snippets/tp-aktion-aktiv.liquid */
-export function aktionAktiv(mf, heute) {
-  const start = tag(mf?.aktion_start);
-  if (!start) return false;
-  const ende = tag(mf?.aktion_ende) || '9999-12-31';
-  return start <= heute && heute <= ende;
-}
-
-/** snippets/tp-rabatt-sichtbar.liquid (ohne Sonderposten-Weg, der hier nie zaehlt). */
-export function rabattSichtbar(produkt, heute) {
-  const mf = produkt.mf ?? {};
-  let aktiv = false;
-  if (mf.aktion_klasse === 'preisanker') {
-    const ende = tag(mf.aktion_ende);
-    aktiv = !ende || heute <= ende;
-  } else {
-    aktiv = aktionAktiv(mf, heute);
+/**
+ * Reine Rechnung: Mailstand je Angebot.
+ * Eine Mail gehoert zu einem Angebot, wenn ihr Betreff die Angebotsnummer nennt oder die Adresse des Kunden
+ * (aus kontakte.json der Lexware-Routine) Absender bzw. Empfaenger ist. Kundenmails zaehlen ab dem Angebotstag,
+ * per Adresse erst ab dem Folgetag (die Anfrage vom Angebotstag ist keine Antwort aufs Angebot).
+ * @param {{ angebote: object[], kontakte: object, eingang: object[], ausgang: object[] }} p
+ *   eingang: [{ von, betreff, am (ms), automatisch, postfach }] · ausgang: [{ an: [], betreff, am (ms), automatisch, postfach }]
+ * @returns {Record<string, { kundeAm?: string, kundePostfach?: string, wirAm?: string, wirPostfach?: string }>}
+ */
+export function mailStand({ angebote = [], kontakte = {}, eingang = [], ausgang = [] }) {
+  const jeNummer = new Map();
+  const jeAdresse = new Map();
+  for (const a of angebote) {
+    const n = agSchluessel(a.nummer);
+    if (n) { if (!jeNummer.has(n)) jeNummer.set(n, []); jeNummer.get(n).push(a); }
+    for (const e of kontakte[a.kontaktId]?.emails || []) {
+      const k = String(e).toLowerCase();
+      if (EIGENE_ABSENDER.test(k)) continue;
+      if (!jeAdresse.has(k)) jeAdresse.set(k, []);
+      jeAdresse.get(k).push(a);
+    }
   }
-  if (!aktiv) return false;
-  let roll = false;
-  let raum = false;
-  let alleReduziert = true;
-  for (const v of produkt.varianten ?? []) {
-    if (String(v.titel ?? '').toLowerCase().includes('opc-')) continue;
-    const optionen = ` ${(v.optionen ?? []).join(' ')}`.toLowerCase();
-    if (optionen.includes('wunschmaß') || optionen.includes('wunschmass')) raum = true;
-    else if (optionen.includes(' cm')) roll = true;
-    else continue;
-    const preis = geld(v.preis);
-    const vergleich = geld(v.vergleichspreis);
-    // Wie Liquid: "compare_at_price == blank or compare_at_price <= price" - eine
-    // Variante ohne Vergleichspreis gilt als nicht reduziert und kippt die Regel.
-    if (vergleich == null || vergleich <= preis) alleReduziert = false;
-  }
-  return roll && raum ? alleReduziert : true;
-}
-
-/** Die Variante, die der Shop zeigt: erste kaufbare, sonst erste. */
-export function angezeigteVariante(produkt) {
-  const v = produkt.varianten ?? [];
-  return v.find((x) => x.kaufbar) ?? v[0] ?? null;
-}
-
-/** Zentrale Aktionen (Metaobjekt tp_aktion), die heute laufen - wie snippets/tp-aktion-laufend.liquid. */
-export function laufendeAktionen(aktionen, heute) {
-  return (aktionen ?? []).filter((a) => a.aktiv === true
-    && tag(a.start) && tag(a.ende) && tag(a.start) <= heute && heute <= tag(a.ende)
-    && a.kollektion && Number(a.prozent) > 0);
-}
-
-/** snippets/tp-aktion-laufend.liquid: laeuft eine zentrale Aktion fuer eine Kollektion des Produkts? */
-export function aktionLaufend(produkt, aktionen, heute) {
-  const kollektionen = new Set(produkt.kollektionen ?? []);
-  return laufendeAktionen(aktionen, heute).some((a) => kollektionen.has(a.kollektion));
-}
-
-/** snippets/tp-angebot-sichtbar.liquid */
-export function istAngebot(produkt, { heute, aktionen = [] } = {}) {
-  if (istSonderposten(produkt)) return false;
-  const v = angezeigteVariante(produkt);
-  if (rabattSichtbar(produkt, heute) && v && geld(v.vergleichspreis) > geld(v.preis)) return true;
-  return aktionLaufend(produkt, aktionen, heute);
-}
-
-/** Was zu tun ist: Tag setzen, wo ein Angebot ohne Tag ist, entfernen, wo der Tag ohne Angebot steht. */
-export function plan(produkte, { heute, aktionen = [] } = {}) {
-  const setzen = [];
-  const entfernen = [];
-  for (const p of produkte ?? []) {
-    const hat = (p.tags ?? []).includes(TAG);
-    const soll = istAngebot(p, { heute, aktionen });
-    if (soll && !hat) setzen.push(p);
-    if (!soll && hat) entfernen.push(p);
-  }
-  return { setzen, entfernen, angebote: (produkte ?? []).filter((p) => istAngebot(p, { heute, aktionen })).length };
-}
-
-/** Admin-API-Knoten -> internes Produktmodell. */
-export function ausAdminKnoten(n) {
-  return {
-    id: n.id,
-    handle: n.handle,
-    titel: n.title,
-    typ: n.productType ?? '',
-    tags: n.tags ?? [],
-    kollektionen: (n.collections?.nodes ?? []).map((c) => c.id),
-    mf: {
-      aktion_start: n.aStart?.value ?? '',
-      aktion_ende: n.aEnde?.value ?? '',
-      aktion_klasse: n.aKlasse?.value ?? '',
-    },
-    varianten: (n.variants?.nodes ?? []).map((v) => ({
-      titel: v.title,
-      optionen: (v.selectedOptions ?? []).map((o) => o.value),
-      preis: v.price,
-      vergleichspreis: v.compareAtPrice,
-      kaufbar: v.availableForSale,
-    })),
+  const stand = {};
+  const merke = (id, feld, am, postfach) => {
+    const s = stand[id] ||= {};
+    if (!s[`${feld}Am`] || Date.parse(s[`${feld}Am`]) < am) { s[`${feld}Am`] = new Date(am).toISOString(); s[`${feld}Postfach`] = postfach; }
   };
+  const treffer = (betreff, adressen) => {
+    const perNummer = new Set(agNummern(betreff).flatMap(n => jeNummer.get(n) || []));
+    const perAdresse = new Set(adressen.flatMap(x => jeAdresse.get(x) || []));
+    return { perNummer, perAdresse };
+  };
+  for (const m of eingang) {
+    if (!Number.isFinite(m.am) || m.automatisch) continue;
+    const von = String(m.von || '').toLowerCase();
+    if (!von || EIGENE_ABSENDER.test(von)) continue;
+    const { perNummer, perAdresse } = treffer(m.betreff, [von]);
+    for (const a of perNummer) if (m.am >= tag0(a.datum)) merke(a.id, 'kunde', m.am, m.postfach);
+    for (const a of perAdresse) if (!perNummer.has(a) && m.am >= tag0(a.datum) + TAG_MS) merke(a.id, 'kunde', m.am, m.postfach);
+  }
+  for (const m of ausgang) {
+    if (!Number.isFinite(m.am) || m.automatisch) continue;
+    const { perNummer, perAdresse } = treffer(m.betreff, (m.an || []).map(x => String(x).toLowerCase()));
+    for (const a of new Set([...perNummer, ...perAdresse])) merke(a.id, 'wir', m.am, m.postfach);
+  }
+  return stand;
 }
 
-/** Metaobjekt tp_aktion (Admin API, fields[]) -> {aktiv,start,ende,kollektion,prozent}. */
-export function aktionAusMetaobjekt(m) {
-  const f = Object.fromEntries((m.fields ?? []).map((x) => [x.key, x.value]));
-  return { aktiv: f.aktiv === 'true', start: f.start ?? '', ende: f.ende ?? '', kollektion: f.kollektion ?? '', prozent: Number(f.prozent ?? 0) };
+/**
+ * Reine Rechnung: Kalendertermin je Angebot - der frueheste Termin mit dieser Angebotsnummer am oder nach dem
+ * Angebotsdatum. Aufmass, Besichtigung und Beratung sind noch kein Auftrag.
+ * @param {object[]} angebote  [{ id, nummer, datum }]
+ * @param {object[]} termine   leseIcs()-Termine { start, summary, description }
+ * @returns {Record<string, string>} id -> JJJJ-MM-TT
+ */
+export function kalenderStand(angebote = [], termine = []) {
+  const jeNummer = new Map();
+  for (const t of termine) {
+    if (!t?.start || TERMIN_KEIN_AUFTRAG.test(t.summary || '')) continue;
+    for (const n of agNummern(`${t.summary || ''}\n${t.description || ''}`)) {
+      if (!jeNummer.has(n)) jeNummer.set(n, []);
+      jeNummer.get(n).push(t.start);
+    }
+  }
+  const aus = {};
+  for (const a of angebote) {
+    const tage = (jeNummer.get(agSchluessel(a.nummer)) || []).filter(d => d >= a.datum).sort();
+    if (tage.length) aus[a.id] = tage[0];
+  }
+  return aus;
+}
+
+// --- Postfaecher lesen (nur Kopfzeilen) -----------------------------------------------
+
+const imapDatum = ms => { const d = new Date(ms - TAG_MS); return `${d.getUTCDate()}-${MONAT[d.getUTCMonth()]}-${d.getUTCFullYear()}`; };
+const NICHT_EINGANG = /\\(Sent|Trash|Drafts|Junk|Noselect)\b/i;
+const NICHT_EINGANG_NAME = /^(gesendet|gesendete objekte|sent|papierkorb|trash|entw(&apw-|ü|ue)rfe|drafts|spam|junk)/i;
+
+/** Ordnernamen aus LIST fuer den Eingang: ohne Gesendet, Papierkorb, Entwuerfe, Spam. */
+export function eingangsOrdner(zeilen) {
+  const aus = [];
+  for (const z of zeilen) {
+    const m = /^\* LIST \(([^)]*)\) (?:"[^"]*"|NIL) (?:"((?:[^"\\]|\\.)*)"|(\S+))$/i.exec(z);
+    if (!m || NICHT_EINGANG.test(m[1])) continue;
+    const name = m[2] !== undefined ? m[2].replace(/\\(.)/g, '$1') : m[3];
+    const letzter = name.split(/[/.]/).at(-1);
+    if (NICHT_EINGANG_NAME.test(name) || NICHT_EINGANG_NAME.test(letzter)) continue;
+    aus.push(name);
+  }
+  return aus;
+}
+
+/** verkauf@: Kopfzeilen aller Eingangsordner seit `seitMs`. Nur EXAMINE (muss [READ-ONLY] melden) und BODY.PEEK. */
+export async function eingangLaden(zugang, seitMs, verbindeFn = verbinde) {
+  const v = await verbindeFn({ host: zugang.host, port: zugang.port, zeitLimitMs: 180_000 });
+  const aus = [];
+  try {
+    await anmelden(v, zugang);
+    const ordner = eingangsOrdner(pruefe(await v.befehl('LIST "" "*"'), 'LIST').zeilen);
+    for (const name of ordner) {
+      const ex = await v.befehl(`EXAMINE ${imapText(name)}`);
+      if (ex.status !== 'OK') continue;
+      if (!/\[READ-ONLY\]/i.test(ex.text || '')) throw new Error('Ordner nicht schreibgeschützt geöffnet – Abbruch');
+      const uids = suchErgebnis(pruefe(await v.befehl(`UID SEARCH SINCE ${imapDatum(seitMs)}`), 'SEARCH').zeilen);
+      for (let i = 0; i < uids.length; i += 200) {
+        const r = pruefe(await v.befehl(`UID FETCH ${uids.slice(i, i + 200).join(',')} (UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM REPLY-TO SUBJECT AUTO-SUBMITTED PRECEDENCE)])`), 'FETCH');
+        for (const e of r.eintraege) {
+          if (!e.literale[0]) continue;
+          const am = Date.parse(internaldate(/\bINTERNALDATE "([^"]*)"/i.exec(e.aussen)?.[1]) ?? '');
+          if (!Number.isFinite(am)) continue;
+          const k = kopfzeilen(e.literale[0].toString('utf8'));
+          const betreff = dekodiereKopf(k.subject || '');
+          aus.push({ von: absenderAusFrom(k['reply-to'] || k.from).adresse, betreff, am, postfach: 'verkauf@',
+            automatisch: istAutomatik({ betreff, autoSubmitted: k['auto-submitted'], precedence: k.precedence }) });
+        }
+      }
+    }
+  } finally {
+    await v.schliessen();
+  }
+  return aus;
+}
+
+/** Gmail-Suchbegriffe in Gruppen, damit keine Anfrage zu lang wird. */
+const gruppen = (liste, n = 40) => Array.from({ length: Math.ceil(liste.length / n) }, (_, i) => liste.slice(i * n, (i + 1) * n));
+
+/**
+ * kontakt@ (Gmail): Kopfzeilen eingehender und gesendeter Mails, die eine Angebotsnummer oder eine Kundenadresse
+ * treffen. Betreffzeilen bleiben im Speicher dieses Laufs.
+ * @returns {Promise<{ eingang: object[], ausgang: object[] }>}
+ */
+export async function kontaktMails(hauptZugang, { nummern = [], adressen = [], tage = ABGLEICH_TAGE, mitNurLesenFn = mitNurLesen, max = 400 } = {}) {
+  const begriffe = [
+    // "AG452" und "AG 452": Gmail sucht nach Woertern, beide Schreibweisen kommen in Betreffzeilen vor.
+    ...[...new Set(nummern)].flatMap(n => [`subject:"${n}"`, `subject:"${n.replace(/^AG/, 'AG ')}"`]),
+    ...[...new Set(adressen)].filter(a => /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$/.test(a)).map(a => a.toLowerCase()),
+  ];
+  if (!begriffe.length) return { eingang: [], ausgang: [] };
+  return mitNurLesenFn(hauptZugang, async (s) => {
+    const lies = async (abfrage, richtung) => {
+      const uids = new Set();
+      for (const g of gruppen(begriffe)) {
+        const teil = g.map(b => (b.startsWith('subject:') ? b : `${richtung === 'ein' ? 'from' : 'to'}:${b}`));
+        for (const u of await s.suche(`${abfrage} newer_than:${tage}d {${teil.join(' ')}}`)) uids.add(u);
+      }
+      const aus = [];
+      for (const uid of [...uids].sort((a, b) => a - b).slice(-max)) {
+        const k = kopfzeilen((await s.kopf(uid)).toString('utf8'));
+        const am = Date.parse(k.date || '');
+        if (!Number.isFinite(am)) continue;
+        const betreff = dekodiereKopf(k.subject || '');
+        const automatisch = istAutomatik({ betreff, autoSubmitted: k['auto-submitted'], precedence: k.precedence });
+        if (richtung === 'ein') aus.push({ von: absenderAusFrom(k['reply-to'] || k.from).adresse, betreff, am, automatisch, postfach: 'kontakt@' });
+        else aus.push({ an: [...adressenAus(k.to), ...adressenAus(k.cc)], betreff, am, automatisch, postfach: 'kontakt@' });
+      }
+      return aus;
+    };
+    return { eingang: await lies('-in:sent -in:spam -in:trash -in:chats', 'ein'), ausgang: await lies('in:sent', 'aus') };
+  });
+}
+
+/**
+ * Ein Lauf: Postfaecher und Kalender lesen, Stand je Angebot rechnen, abgleich.json schreiben.
+ * Faellt eine Quelle aus, bleiben deren alte Werte stehen und der Fehler steht in `fehler` (ohne Zugangsdaten).
+ * @param {object} p
+ * @param {object} p.daten     Inhalt von offen.json
+ * @param {object} p.kontakte  kontakte.json ({ kontaktId: { emails } })
+ * @param {object} [p.deps]    { ladenZugang, hauptZugang, kalenderIcs: [url], holeIcs, eingangLadenFn, gesendetLadenFn, kontaktMailsFn }
+ */
+export async function angeboteAbgleichen(datei, { daten, kontakte = {}, jetzt = new Date(), deps = {} } = {}) {
+  const angebote = (daten?.angebote || []).filter(a => a.id && /^\d{4}-\d{2}-\d{2}$/.test(a.datum || ''));
+  const alt = (() => { try { return JSON.parse(fs.readFileSync(datei, 'utf8')); } catch { return {}; } })();
+  const fehler = [];
+  const melde = (quelle, e) => fehler.push(`${quelle}: ${String(e?.message || e).split('\n')[0].slice(0, 80)}`);
+  const seit = Math.max(Math.min(...angebote.map(a => tag0(a.datum)), jetzt.getTime()), jetzt.getTime() - ABGLEICH_TAGE * TAG_MS);
+  const eingang = [], ausgang = [];
+  let mailOk = false;
+  const { ladenZugang = null, hauptZugang = null, kalenderIcs = [], holeIcs = null,
+    eingangLadenFn = eingangLaden, gesendetLadenFn = gesendetAusLaden, kontaktMailsFn = kontaktMails } = deps;
+  if (angebote.length && ladenZugang) {
+    try {
+      eingang.push(...await eingangLadenFn(ladenZugang, seit));
+      ausgang.push(...(await gesendetLadenFn(ladenZugang, seit)).map(g => ({ ...g, postfach: 'verkauf@' })));
+      mailOk = true;
+    } catch (e) { melde('verkauf@', e); }
+  }
+  if (angebote.length && hauptZugang) {
+    try {
+      const nummern = angebote.map(a => agSchluessel(a.nummer)).filter(Boolean);
+      const adressen = angebote.flatMap(a => kontakte[a.kontaktId]?.emails || []);
+      const k = await kontaktMailsFn(hauptZugang, { nummern, adressen, tage: Math.ceil((jetzt.getTime() - seit) / TAG_MS) + 1 });
+      eingang.push(...k.eingang); ausgang.push(...k.ausgang);
+      mailOk = true;
+    } catch (e) { melde('kontakt@', e); }
+  }
+  const termine = [];
+  let kalenderOk = false;
+  for (const url of kalenderIcs) {
+    try { termine.push(...leseIcs(await holeIcs(url))); kalenderOk = true; } catch (e) { melde('Kalender', e); }
+  }
+  // Nur die Quellen ersetzen, die geantwortet haben: ein Postfachausfall loescht nicht den Stand von gestern.
+  const mail = mailOk && !fehler.some(f => /^(verkauf|kontakt)@/.test(f)) ? mailStand({ angebote, kontakte, eingang, ausgang }) : (alt.mail || {});
+  const kalender = kalenderOk && !fehler.some(f => f.startsWith('Kalender')) ? kalenderStand(angebote, termine) : (alt.kalender || {});
+  const stand = { version: 1, stand: jetzt.toISOString(), mail, kalender, fehler,
+    quellen: { verkauf: Boolean(ladenZugang), kontakt: Boolean(hauptZugang), kalender: kalenderIcs.length } };
+  schreibeAngebote(datei, stand);
+  return { angebote: angebote.length, wartetMail: Object.keys(mail).length, termine: Object.keys(kalender).length, fehler };
+}
+
+/** abgleich.json lesen; fehlend -> leer. Beschaedigt -> leer mit Hinweis (die Datei ist nur ein Zwischenstand). */
+export function leseAbgleich(datei) {
+  let text;
+  try { text = fs.readFileSync(datei, 'utf8'); } catch (e) {
+    if (e?.code === 'ENOENT') return { mail: {}, kalender: {}, stand: null, fehler: [] };
+    return { mail: {}, kalender: {}, stand: null, fehler: [`abgleich.json nicht lesbar (${e?.code || e?.message})`] };
+  }
+  try {
+    const d = JSON.parse(text);
+    return { mail: d.mail || {}, kalender: d.kalender || {}, stand: d.stand || null, fehler: d.fehler || [] };
+  } catch { return { mail: {}, kalender: {}, stand: null, fehler: ['abgleich.json beschädigt – der nächste Abgleich schreibt sie neu'] }; }
 }

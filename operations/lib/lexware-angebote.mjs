@@ -47,9 +47,20 @@ export function angeboteAusLexware(seiten, jetzt = new Date()) {
       waehrung: q.currency || 'EUR',
       // Nur Links auf Lexware selbst durchreichen.
       url: /^https:\/\/app\.lexware\.de\//.test(q.viewUrl || '') ? q.viewUrl : null,
+      // Rechnungen zum Angebot: die Listensuche liefert sie (Stand 12/2026) nicht, nur die Einzelabfrage
+      // (relatedVouchers). Liefert ein Abruf sie mit, blendet die Nachfass-Liste das Angebot als "berechnet" aus.
+      ...rechnungenAus(q),
     }))
     .filter(a => a.id && /^\d{4}-\d{2}-\d{2}$/.test(a.datum));
   return { version: 1, stand: jetzt.toISOString(), angebote, angenommen: angenommenAusLexware(liste, jetzt), abschluss: abschlussAusLexware(liste, jetzt) };
+}
+
+const RECHNUNG_ART = new Set(['invoice', 'downpaymentinvoice']);
+function rechnungenAus(q) {
+  const re = (Array.isArray(q.relatedVouchers) ? q.relatedVouchers : [])
+    .filter(r => RECHNUNG_ART.has(String(r?.voucherType || '').toLowerCase()) && r.voucherNumber)
+    .map(r => String(r.voucherNumber));
+  return re.length ? { rechnungen: [...new Set(re)] } : {};
 }
 
 /**
@@ -181,26 +192,45 @@ export function fehlendeKontakte(daten, kontakte, max = 40) {
 // --- Nachfass-Vermerke ---------------------------------------------------------
 
 /**
- * Vermerk "Angerufen", "Kunde meldet sich", "Kein Interesse" (und die alten "Nicht erreicht",
- * "Erledigt") je Lexware-Angebots-ID in nachfass.json. Gleiche Dateiform wie die Rueckrufe
- * ({ version, eintraege }), damit aeltere Vermerke weiter gelten. Jeder Klick liest die Datei
- * frisch und haengt an `verlauf` an: zwei Plaetze, die gleichzeitig vermerken, verlieren nichts.
- * In Lexware wird dabei nie etwas geaendert.
+ * Vermerk je Lexware-Angebots-ID in nachfass.json: Ergebnis des Kontakts (Status), Notiz, Wiedervorlage,
+ * zustaendig, Absagegrund. Gleiche Dateiform wie die Rueckrufe ({ version, eintraege }), damit aeltere
+ * Vermerke weiter gelten. Jeder Klick liest die Datei frisch und haengt an `verlauf` an (wer, wann, was):
+ * zwei Plaetze, die gleichzeitig vermerken, verlieren nichts. In Lexware wird dabei nie etwas geaendert.
+ *
+ * Ohne `status` aendert der Aufruf nur Notiz/Wiedervorlage/zustaendig und laesst das Ergebnis stehen.
+ * `wiedervorlage: ''` bzw. `zustaendig: ''` loescht den Wert. "abgesagt" braucht einen Grund aus `gruende`.
  */
-export function setzeNachfassVermerk(file, { id, status, actor, notiz = null, jetzt = new Date() }, erlaubt) {
+export function setzeNachfassVermerk(file, { id, status, actor, notiz, wiedervorlage, zustaendig, absagegrund, jetzt = new Date() }, erlaubt, gruende = []) {
   const key = String(id ?? '').trim();
   if (!key) throw new NachfassFehler('id ist Pflicht');
-  if (!erlaubt.includes(status)) throw new NachfassFehler(`Unbekannter Status „${status}“`);
+  if (status !== undefined && status !== null && !erlaubt.includes(status)) throw new NachfassFehler(`Unbekannter Status „${status}“`);
   if (!actor) throw new NachfassFehler('actor ist Pflicht');
+  if (status === 'abgesagt' && !gruende.includes(absagegrund)) throw new NachfassFehler('Bitte einen Absagegrund wählen');
+  if (wiedervorlage !== undefined && wiedervorlage !== null && wiedervorlage !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(String(wiedervorlage))) throw new NachfassFehler('Wiedervorlage bitte als Datum');
+  const felder = { notiz, wiedervorlage, zustaendig };
+  if (!status && Object.values(felder).every(w => w === undefined || w === null)) throw new NachfassFehler('Nichts zu speichern');
   const alle = leseNachfass(file);
   const bisher = alle[key] || {};
   const zeit = jetzt.toISOString();
-  const eintrag = {
-    ...bisher, orderId: key, status, aktualisiertAm: zeit, aktualisiertVon: actor,
-    [`${status}Am`]: zeit, [`${status}Von`]: actor,
-    verlauf: [...(bisher.verlauf || []), { wann: zeit, wer: actor, status }].slice(-20),
-  };
-  if (notiz !== null && notiz !== undefined) eintrag.notiz = String(notiz).trim().slice(0, 500);
+  const eintrag = { ...bisher, orderId: key, aktualisiertAm: zeit, aktualisiertVon: actor };
+  const schritt = { wann: zeit, wer: actor };
+  if (status) {
+    Object.assign(eintrag, { status, [`${status}Am`]: zeit, [`${status}Von`]: actor });
+    schritt.status = status;
+    if (status === 'abgesagt') { eintrag.absagegrund = absagegrund; schritt.grund = absagegrund; }
+  } else if (bisher.status) {
+    // Nur Notiz/Wiedervorlage: der Zeitpunkt des Ergebnisses bleibt der alte (Ruhezeiten rechnen ab dem Ergebnis).
+    eintrag.aktualisiertAm = bisher.aktualisiertAm; eintrag.aktualisiertVon = bisher.aktualisiertVon;
+    eintrag.geaendertAm = zeit; eintrag.geaendertVon = actor;
+  } else {
+    eintrag.geaendertAm = zeit; eintrag.geaendertVon = actor;
+  }
+  if (notiz !== undefined && notiz !== null) { eintrag.notiz = String(notiz).trim().slice(0, 500); schritt.notiz = true; }
+  // Geloescht wird mit '' statt durch Weglassen: so gewinnt beim Zusammenfuehren mehrerer Angebote eines
+  // Kunden der juengste Eintrag auch dann, wenn er "keine Wiedervorlage mehr" sagt.
+  if (wiedervorlage !== undefined && wiedervorlage !== null) { eintrag.wiedervorlage = String(wiedervorlage); schritt.wiedervorlage = wiedervorlage || null; }
+  if (zustaendig !== undefined && zustaendig !== null) { eintrag.zustaendig = String(zustaendig).trim().slice(0, 40); schritt.zustaendig = eintrag.zustaendig || null; }
+  eintrag.verlauf = [...(bisher.verlauf || []), schritt].slice(-30);
   alle[key] = eintrag;
   schreibeAngebote(file, { version: 1, eintraege: alle });
   return eintrag;

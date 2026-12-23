@@ -12,7 +12,24 @@
   .row.nachfass-zeile { grid-template-columns: 1fr; }
   .row.nachfass-zeile .r { justify-content: flex-start; }
   .nachfass-kontakt a { white-space: normal; }
-  /* Drei Vermerk-Knoepfe nebeneinander statt 2 + 1 Zeilen; lange Beschriftung darf umbrechen. */
-  .row .nachfass-knoepfe { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  /* Vier Ergebnis-Knoepfe als 2 x 2, darunter die Absage-Auswahl ueber die ganze Breite. */
+  .row .nachfass-knoepfe { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .row .nachfass-knoepfe select { grid-column: 1 / -1; }
   .row .nachfass-knoepfe .btn { white-space: normal; text-align: center; justify-content: center; padding-left: 6px; padding-right: 6px; }
+}
+/* Ausbau ANGEBOTE-BAU: "Kunde wartet auf uns" mit roter Kante (Problem, das jemand loesen muss), Grund-Satz,
+   Notiz, aufklappbare Felder fuer Notiz/Wiedervorlage/zustaendig. */
+.row.nachfass-zeile.wartet-auf-uns { border-left: 3px solid var(--crit); }
+.nachfass-warum { font-size: .85rem; margin-top: 2px; }
+.nachfass-warum.crit { color: var(--crit); font-weight: 600; }
+.nachfass-notiz { overflow-wrap: anywhere; }
+.row .nachfass-mehr-zeile { grid-column: 1 / -1; }
+.nachfass-mehr > summary { cursor: pointer; font-size: .85rem; color: var(--text-2); padding: 2px 0; }
+.nachfass-felder { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 6px; }
+.nachfass-felder label { display: flex; flex-direction: column; gap: 2px; font-size: .8rem; color: var(--text-2); }
+.nachfass-felder input[type=text] { min-width: 12rem; }
+.row .nachfass-knoepfe select { max-width: 100%; }
+@media (max-width: 640px) {
+  .nachfass-felder { flex-direction: column; align-items: stretch; }
+  .nachfass-felder input[type=text] { min-width: 0; width: 100%; }
 }
