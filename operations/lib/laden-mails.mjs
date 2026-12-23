@@ -22,6 +22,7 @@ import { verbinde, imapText, ImapFehler, mitNurLesen } from './imap-lesen.mjs';
 import { zerlegeMail } from './mime.mjs';
 import { serviceKontaktiertAbgleichen } from './service-kontaktiert.mjs';
 import { serviceanfragenPfad } from './serviceanfragen.mjs';
+import { ladenSchriebAn } from './ladenpost-vorgaenge.mjs';
 import { lesePostfach, ORDNER as NACHFASS_ORDNER, POSTFACH_DATEI as NACHFASS_DATEI } from './nachfass-versand.mjs';
 
 export const MAILS_ZEITLIMIT_MS = 60_000;
@@ -195,14 +196,22 @@ export async function gesendetAn(adressen, { hauptZugang, mitNurLesenFn = mitNur
   }, { verbinden: verbindenHaupt });
 }
 
-/** Markiert Eintraege, an deren Absender nach dem Eingang eine Mail rausging. Mutiert die Eintraege nicht. */
-async function beantwortetMarkieren(eintraege, o) {
+/**
+ * Markiert Eintraege, an deren Absender nach dem Eingang eine Mail rausging. Mutiert die Eintraege nicht.
+ * kontakt@ wird nur fuer Absender gefragt, an die der Laden selbst schon geschrieben hat (`belegt`, aus ladenSchriebAn):
+ * Absender, Betreff und Message-ID einer Mail an verkauf@ bestimmt der Absender, und sonst liesse sich fuer jede
+ * beliebige Adresse erfragen, ob und wann kontakt@ an sie schrieb (Vertraulichkeitspruefung 23.12., Befund A).
+ */
+async function beantwortetMarkieren(alle, { belegt, ...o }) {
+  const eintraege = alle.filter(e => belegt.has(String(e.adresse || '').toLowerCase()));
+  if (!eintraege.length) return alle;
   const gesendet = await gesendetAn(eintraege.map(e => e.adresse), { ...o, betreffe: eintraege.map(e => e.text) });
-  return eintraege.map((e) => {
+  const markiert = new Map(eintraege.map((e) => {
     // Antwort = Mail an den Absender ODER im selben Verlauf (In-Reply-To/References nennt die Message-ID des Eintrags).
     const nach = gesendet.filter(g => (g.an.includes(e.adresse) || (e.messageId && g.bezug?.includes(e.messageId))) && g.am >= new Date(e.seit).getTime()).map(g => g.am).sort((a, b) => a - b)[0];
-    return nach === undefined ? e : { ...e, beantwortetAm: new Date(nach).toISOString() };
-  });
+    return [e, nach === undefined ? e : { ...e, beantwortetAm: new Date(nach).toISOString() }];
+  }));
+  return alle.map(e => markiert.get(e) || e);
 }
 
 /**
@@ -212,8 +221,9 @@ async function beantwortetMarkieren(eintraege, o) {
  * @param {Function} [o.verbinden]      Verbindung des Laden-Postfachs (Tests: gefaelscht)
  * @param {object|null} [o.hauptZugang] Gmail-Zugang (lesePostfach().zugang) fuer die Markierung, sonst keine
  * @param {Function} [o.mitNurLesenFn]  Sitzung im Hauptpostfach (Standard: imap-lesen.mjs mitNurLesen)
+ * @param {Set<string>|null} [o.belegt] Adressen mit Beleg (ladenSchriebAn); ohne wird kontakt@ fuer niemanden gefragt
  */
-export async function abrufenNurLesend(zugang, { verbinden, jetzt = new Date(), tage = 14, max = 50, hauptZugang = null, mitNurLesenFn = mitNurLesen, verbindenHaupt } = {}) {
+export async function abrufenNurLesend(zugang, { verbinden, jetzt = new Date(), tage = 14, max = 50, hauptZugang = null, belegt = null, mitNurLesenFn = mitNurLesen, verbindenHaupt } = {}) {
   const v = await verbinde({ host: zugang.host, port: zugang.port, verbinden, zeitLimitMs: MAILS_ZEITLIMIT_MS });
   let eintraege;
   try {
@@ -243,9 +253,9 @@ export async function abrufenNurLesend(zugang, { verbinden, jetzt = new Date(), 
     await v.schliessen();
   }
   eintraege.sort((a, b) => String(b.seit).localeCompare(String(a.seit)));
-  if (!hauptZugang || !eintraege.length) return { eintraege, markierungFehler: null };
+  if (!hauptZugang || !belegt?.size || !eintraege.length) return { eintraege, markierungFehler: null };
   try {
-    return { eintraege: await beantwortetMarkieren(eintraege, { hauptZugang, mitNurLesenFn, tage, verbindenHaupt }), markierungFehler: null };
+    return { eintraege: await beantwortetMarkieren(eintraege, { belegt, hauptZugang, mitNurLesenFn, tage, verbindenHaupt }), markierungFehler: null };
   } catch (e) {
     return { eintraege, markierungFehler: String(e?.message || e).slice(0, 80) };
   }
@@ -272,7 +282,7 @@ export async function abrufenUndSpeichern(dir, { jetzt = new Date(), abrufen = a
     const z = leseLadenZugang(ladenPostfachPfad(dir));
     if (!z.zugang) throw new ImapFehler(z.hinweis || 'nicht eingerichtet');
     const haupt = lesePostfach(path.join(dir, NACHFASS_ORDNER, NACHFASS_DATEI));
-    const r = await abrufen(z.zugang, { jetzt, hauptZugang: haupt.zugang || null, ...o });
+    const r = await abrufen(z.zugang, { jetzt, hauptZugang: haupt.zugang || null, belegt: ladenSchriebAn(dir), ...o });
     stand = { abgerufenAm: jetzt.toISOString(), eintraege: r.eintraege, fehler: null };
     // Mitlaufender Abgleich der Serviceanfragen; scheitert er, bleibt der Mailabruf gueltig. shortcut: laeuft nur, solange die Ansicht Laden offen ist.
     if (haupt.zugang) await serviceKontaktiertAbgleichen(serviceanfragenPfad(dir), { hauptZugang: haupt.zugang, ...o }).catch(() => {});

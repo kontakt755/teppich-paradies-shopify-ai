@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as post from '../operations/lib/ladenpost.mjs';
 import * as schreib from '../operations/lib/ladenpost-schreiben.mjs';
-import { AKTIONEN, abwesendAm, abwesendPfad, entferneAbwesend, entferneBegonnen, fremdeAenderungen, klaereBegonnen, klickStand, leseAbwesend, leseVersand, leseVorgaenge, merkeAntworten, merkeBegonnen, merkeVersand, nimmZurueck, pruefeKlick, schreibeJson, setzeAbwesend, setzeVorgang, uebergabeVon, versandPfad, vorgaengePfad, VorgangFehler, VorgangVeraltet } from '../operations/lib/ladenpost-vorgaenge.mjs';
+import { AKTIONEN, ladenSchriebAn, andererPlatzText, platzVon, selbst, werText, abwesendAm, abwesendPfad, entferneAbwesend, entferneBegonnen, fremdeAenderungen, klaereBegonnen, klickStand, leseAbwesend, leseVersand, leseVorgaenge, merkeAntworten, merkeBegonnen, merkeVersand, nimmZurueck, pruefeKlick, schreibeJson, setzeAbwesend, setzeVorgang, uebergabeVon, versandPfad, vorgaengePfad, VorgangFehler, VorgangVeraltet } from '../operations/lib/ladenpost-vorgaenge.mjs';
 import { EntwurfFehler, entwurfAus, frageClaude, promptFuer } from '../operations/lib/ladenpost-entwurf.mjs';
 import { ladenPersonenPfad, lesePersonen } from '../operations/lib/laden.mjs';
 import { offenerPlatzhalter, tagVon, teileZitat, vorgangStand } from '../docs/ai-dashboard/lib/ladenpost.mjs';
@@ -27,6 +27,13 @@ const VERLAUF_TAGE = 365;
 /** So weit zurueck zaehlen Mails fuer "wer ist dran"; ein von Hand oder beim Senden gesetzter Stand bleibt laenger. */
 const STAND_TAGE = 30;
 const MERKEN_AB_TAGE = 14;
+/**
+ * So weit holt die Uebersicht hoechstens zurueck. Normal sind es STAND_TAGE; war sie laenger nicht offen (Feiertage,
+ * Rechner aus), reicht das Fenster bis vor den letzten Blick, damit eine offene Mail ohne Vorgang nicht still aus dem
+ * Fenster faellt, bevor sie gemerkt ist (Monatslauf, Weg 9). Der letzte Blick steht in ladenpost-uebersicht.json.
+ */
+const FENSTER_MAX_TAGE = 120;
+const UEBERSICHT_MERKEN_MS = 3_600_000;
 const UNZUSTELLBAR = /^(?:mailer-daemon|postmaster)@/i;
 const STAND_FRISCH_MS = 90_000;
 const HAUPT_FRISCH_MS = 10 * 60_000;
@@ -79,12 +86,13 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   let entwurfLaeuft = false;
   const antwortLaeuft = new Map(); // Mail-ID -> Sendekennung, solange eine Antwort darauf rausgeht
   const versandAn = new Map(); // Kundenadresse -> Map(Sendekennung -> wer), je laufender Mail, bis sie im Vorgang steht
-  // Kundenadresse -> Map(wer -> { seit, bis }): wer gerade eine Mail an diesen Kunden schreibt. Nur im Arbeitsspeicher,
-  // nie der Text: ein zweiter Platz soll nur sehen, DASS jemand schreibt.
+  // Kundenadresse -> Map(Name und Platz -> { wer, platz, seit, bis }): wer gerade eine Mail an diesen Kunden schreibt. Nur
+  // im Arbeitsspeicher, nie der Text: ein zweiter Platz soll nur sehen, DASS jemand schreibt (auch unter demselben Namen).
   const schreibtGerade = new Map();
+  const schreibtKey = (wer, platz) => `${wer}\u0000${platz || ''}`;
   function schreibtFuer(adresse) {
     const t = now().getTime();
-    return [...(schreibtGerade.get(adresse) || [])].filter(([, x]) => x.bis > t).map(([wer, x]) => ({ wer, seit: new Date(x.seit).toISOString() }));
+    return [...(schreibtGerade.get(adresse) || []).values()].filter(x => x.bis > t).map(x => ({ wer: x.wer, ...(x.platz ? { platz: x.platz } : {}), seit: new Date(x.seit).toISOString() }));
   }
   const mitSchreibt = adresse => { const l = schreibtFuer(adresse); return l.length ? { schreibt: l } : {}; };
 
@@ -121,7 +129,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   async function mail(id) {
     const z = zugang();
     const m = await hole(() => lib.mailLesen(z, { id }, { istEigen: istEigen(z) }));
-    merke(id, { am: m.am, eingang: m.art === 'eingang', vonUns: Boolean(m.vonUns), gegenueber: m.gegenueber, betreff: m.betreff, vomShop: !m.gegenueber || post.SHOP_ABSENDER.test(m.gegenueber.adresse) });
+    merke(id, { am: m.am, eingang: m.art === 'eingang', vonUns: Boolean(m.vonUns), gegenueber: m.gegenueber, betreff: m.betreff, vomShop: !m.gegenueber || post.SHOP_ABSENDER.test(m.gegenueber.adresse), antwortAn: (m.antwortAn || []).map(x => String(x).toLowerCase()) });
     // Bestellmail des Shops ohne Antwortadresse: die Antwort soll zum Kunden der Bestellung, nicht zum Automaten.
     let antwortAn = m.antwortAn || [];
     if (!antwortAn.length) try { const w = await werIst(id); if (w.akte?.ueber === 'nummer' && w.adresse) antwortAn = [w.adresse]; } catch { /* dann bleibt das Feld leer */ }
@@ -208,15 +216,15 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
    * Die einzige Stelle, die entscheidet, fuer welche Adressen kontakt@ gefragt wird (Uebersicht, Kundenspalte, Senden).
    * Inhaber: aus kontakt@ erkennt der Laden nur, ob und wann geantwortet wurde, nie Inhalte. Strenge Fassung (23.12.):
    * nur Adressen, an die der Laden selbst schon geschrieben hat - eine Mail im eigenen Ordner "Gesendet" (Uebersicht oder
-   * fruehere Mails der Kundenspalte, `gesendetAn`), ein Eintrag "Mail gesendet" im Vorgang oder ein abgeschlossener Versandvermerk der Ladenpost.
+   * fruehere Mails der Kundenspalte, `gesendetAn`) oder der Beleg aus ladenSchriebAn (Eintrag "Mail gesendet", abgeschlossener
+   * Versandvermerk; dieselbe Funktion nutzt die aeltere Laden-Ansicht).
    * Nie allein wegen einer eingehenden Mail: Absender, Antwortadresse und Kopie bestimmt der Absender selbst.
-   * Erlaubt der Inhaber spaeter mehr (offene Frage q-chat-11, z. B. Kunden mit Kundenakte), dann nur hier.
+   * Erlaubt der Inhaber spaeter mehr (offene Frage q-chat-11, z. B. Kunden mit Kundenakte), dann nur hier und in ladenSchriebAn.
    */
   function hauptErlaubt({ mails = index?.mails || [], gesendetAn = [] } = {}) {
-    const ja = new Set(gesendetAn.map(a => String(a).toLowerCase()));
+    const ja = ladenSchriebAn(dir());
+    for (const a of gesendetAn) ja.add(String(a).toLowerCase());
     for (const m of mails) if (m.vonUns && m.gesendet && m.id && m.adresse) ja.add(String(m.adresse).toLowerCase());
-    try { for (const [a, v] of Object.entries(leseVorgaenge(vorgaengePfad(dir())))) if ((v?.eintraege || []).some(e => e.art === 'gesendet')) ja.add(a); } catch { /* dann nur, was sonst belegt ist */ }
-    try { for (const [a, l] of Object.entries(leseVersand(versandPfad(dir())))) if (l.some(x => !x.begonnen)) ja.add(a); } catch { /* dann nur, was sonst belegt ist */ }
     return a => ja.has(String(a || '').toLowerCase());
   }
 
@@ -239,11 +247,23 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       hauptStand = { am: now(), liste, hinweis: null, gefragt };
     } catch { hauptStand = { am: now(), liste: hauptStand?.liste || [], hinweis: 'Antworten aus dem Hauptpostfach sind gerade nicht berücksichtigt.' }; }
   }
+  const uebersichtPfad = () => path.join(dir(), 'ladenpost-uebersicht.json');
+  /** Wann die Uebersicht zuletzt offene Mails gemerkt hat (ms); fehlt oder unlesbar: unbekannt, dann das normale Fenster. */
+  function letzterBlick() {
+    try { const am = Date.parse(JSON.parse(fs.readFileSync(uebersichtPfad(), 'utf8'))?.am); return Number.isFinite(am) ? am : null; } catch { return null; }
+  }
+  /** Fenster der Uebersicht in Tagen (siehe FENSTER_MAX_TAGE) und ob es fuer die Luecke seit dem letzten Blick reicht. */
+  function fenster() {
+    const l = letzterBlick();
+    const noetig = l === null ? STAND_TAGE : Math.ceil((now().getTime() - l) / 86_400_000) + MERKEN_AB_TAGE + 1;
+    return { tage: Math.min(FENSTER_MAX_TAGE, Math.max(STAND_TAGE, noetig)), luecke: noetig > FENSTER_MAX_TAGE ? new Date(l) : null };
+  }
   function indexHolen(z) {
     indexLauf ??= (async () => {
       const nr = indexNr;
-      const mails = await lib.juengsteMails(z, { tage: STAND_TAGE, jetzt: now(), istEigen: istEigen(z), bekannt });
-      index = { am: nr === indexNr ? now() : new Date(0), mails };
+      const f = fenster();
+      const mails = await lib.juengsteMails(z, { tage: f.tage, jetzt: now(), istEigen: istEigen(z), bekannt });
+      index = { am: nr === indexNr ? now() : new Date(0), mails, tage: f.tage, luecke: f.luecke };
       // Das Hauptpostfach braucht viel laenger: die Liste steht schon, der Abgleich kommt nach.
       hauptLauf ??= hauptAntworten(mails, z).finally(() => { hauptLauf = null; });
       return index;
@@ -256,7 +276,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     if (now() - index.am > STAND_FRISCH_MS) indexHolen(z).catch(() => {});
     return index;
   }
-  const imFenster = m => m.am && now() - new Date(m.am) <= STAND_TAGE * 86_400_000;
+  const imFenster = m => m.am && now() - new Date(m.am) <= (index?.tage || STAND_TAGE) * 86_400_000;
 
   /**
    * Fuer die Statuszeile der Arbeitsliste: letzte Antwort (Laden mit Namen oder aus kontakt@, nur Zeitpunkt), letzter
@@ -285,7 +305,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     const ereignisse = [...mails, ...[...(index?.mails || []), ...(hauptStand?.liste || [])].filter(m => m.adresse === adresse)].filter(imFenster);
     const stand = vorgangStand({ vorgang: v, mails: ereignisse, lieferant: Boolean(lieferant), jetzt: now() });
     const unklar = unklarFuer(adresse);
-    return { adresse, stand, ...ohneVertretung(v, stand, abwesendHeute().heute), ...(unklar.length ? { unklar } : {}), wer: v?.wer || null, klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), schreibt: schreibtFuer(adresse), eintraege: (v?.eintraege || []).map(({ vorher, ...e }) => e) };
+    return { adresse, stand, ...ohneVertretung(v, stand, abwesendHeute().heute), ...(unklar.length ? { unklar } : {}), wer: v?.wer || null, ...(v?.wer && v.platz ? { werPlatz: v.platz } : {}), klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), schreibt: schreibtFuer(adresse), eintraege: (v?.eintraege || []).map(({ vorher, ...e }) => e) };
   }
 
   /**
@@ -323,34 +343,64 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
    * anderen Platzes, eine Aenderung am Vorgang (Mail, Uebernahme, Erledigt ...), eine Mail laut Versand je Empfaenger
    * (auch Kopien) und eine Antwort aus kontakt@, die neuer ist als die letzte Mail des Kunden und unsere eigene. Jede
    * Spur hat einen Schluessel mit Adresse; gesendet wird nur, wenn alle bestaetigt sind. Laeuft ohne await.
+   * "Ein anderer" ist auch derselbe Name an einem anderen Platz (`platz`, Gegenpruefung P2-2). `laden`: Mails des
+   * Laden-Postfachs an diese Empfaenger (siehe ladenMails): was dort im Ordner "Gesendet" liegt, ohne dass die Ladenpost
+   * es geschickt hat (Outlook, Webmail, Handy), zaehlt seit der letzten Kundenmail als Spur (Gegenpruefung P2-4).
+   * Gibt die Fragen zurueck und `gleicherName`, wenn eine davon denselben Namen an einem anderen Platz nennt.
    */
-  function rueckfragen({ ziele, wer, bezug, kontakt, m }) {
+  function rueckfragen({ ziele, wer, platz = null, bezug, kontakt, laden = [], m }) {
     const alle = leseVorgaenge(vorgaengePfad(dir()));
     const roh = leseVersand(versandPfad(dir()));
     const unklar = unklareVersande(roh);
     const versand = Object.fromEntries(Object.entries(roh).map(([a, l]) => [a, l.filter(x => !x.begonnen)]));
     const fragen = [];
+    let gleicherName = false;
+    const name = x => { if (x.wer === wer) gleicherName = true; return werText(x, wer); };
+    const iso = x => new Date(x).toISOString();
     for (const a of ziele) {
       for (const u of unklar.filter(x => x.adresse === a)) fragen.push({ schluessel: `unklar:${a}:${u.sendeId}`, text: unklarText(u) });
-      for (const [id, l] of versandAn.get(a) || []) if (l.wer !== wer) fragen.push({ schluessel: `laeuft:${a}:${id}`, text: `${l.wer} sendet gerade eine Mail an ${a}.` });
+      for (const [id, l] of versandAn.get(a) || []) if (!selbst(l, wer, platz)) fragen.push({ schluessel: `laeuft:${a}:${id}`, text: `${name(l)} sendet gerade eine Mail an ${a}.` });
       const v = Object.hasOwn(alle, a) ? alle[a] : null;
       const nachAm = (x, y) => String(x.am).localeCompare(String(y.am));
-      const spur = [...fremdeAenderungen(v, { wer, nach: bezug }), ...(Object.hasOwn(versand, a) ? versand[a] : []).filter(x => x.wer !== wer && (!bezug || x.am > bezug)).map(x => ({ ...x, art: 'gesendet' }))].filter(imFenster).sort(nachAm);
+      const spur = [...fremdeAenderungen(v, { wer, platz, nach: bezug }), ...(Object.hasOwn(versand, a) ? versand[a] : []).filter(x => !selbst(x, wer, platz) && (!bezug || x.am > bezug)).map(x => ({ ...x, art: 'gesendet' }))].filter(imFenster).sort(nachAm);
       const mail = spur.filter(e => e.art === 'gesendet').at(-1);
       const sonst = spur.filter(e => e.art !== 'gesendet' && (!mail || e.am > mail.am)).at(-1);
       const texte = [
-        mail && `${mail.wer} hat ${zeitText(mail.am, now())} schon eine Mail an ${a} geschickt.`,
-        sonst && (['uebernehmen', 'abloesen'].includes(sonst.art) ? `${sonst.wer} kümmert sich seit ${zeitText(sonst.am, now()).replace(/^(um|am) /, '')} um ${a}.` : `${sonst.wer} hat ${zeitText(sonst.am, now())} bei ${a} „${AKTIONEN[sonst.art]?.text || sonst.art}“ eingetragen.`),
+        mail && `${name(mail)} hat ${zeitText(mail.am, now())} schon eine Mail an ${a} geschickt.`,
+        sonst && (['uebernehmen', 'abloesen'].includes(sonst.art) ? `${name(sonst)} kümmert sich seit ${zeitText(sonst.am, now()).replace(/^(um|am) /, '')} um ${a}.` : `${name(sonst)} hat ${zeitText(sonst.am, now())} bei ${a} „${AKTIONEN[sonst.art]?.text || sonst.art}“ eingetragen.`),
       ].filter(Boolean);
       // `mitMail`: die Spur nennt eine gesendete Mail mit Namen und Uhrzeit (dann ist "schon beantwortet" erklaert).
       if (texte.length) fragen.push({ schluessel: `spur:${a}:${spur.at(-1).am}`, text: texte.join(' '), mitMail: Boolean(mail) });
-      const gesendet = [...(v?.eintraege || []).filter(e => e.art === 'gesendet' && e.wer === wer), ...(Object.hasOwn(versand, a) ? versand[a] : []).filter(e => e.wer === wer)];
-      const kunde = [...(index?.mails || []).filter(x => x.adresse === a && !x.vonUns).map(x => x.am), m && !m.vonUns && m.gegenueber?.adresse?.toLowerCase() === a ? m.am : null, v?.antwortAm].filter(Boolean);
-      const seit = [...kunde, ...gesendet.map(e => e.am)].map(x => new Date(x).toISOString()).sort().at(-1) || '';
+      const gesendet = [...(v?.eintraege || []).filter(e => e.art === 'gesendet' && selbst(e, wer, platz)), ...(Object.hasOwn(versand, a) ? versand[a] : []).filter(e => selbst(e, wer, platz))];
+      const kunde = [...(index?.mails || []).filter(x => x.adresse === a && !x.vonUns).map(x => x.am), ...laden.filter(x => x.adresse === a && !x.vonUns).map(x => x.am), m && !m.vonUns && m.gegenueber?.adresse?.toLowerCase() === a ? m.am : null, v?.antwortAm].filter(Boolean).map(iso).sort();
+      const seit = [...kunde, ...gesendet.map(e => iso(e.am))].sort().at(-1) || '';
       const k = kontakt.filter(h => h.adresse === a && h.am > seit).map(h => h.am).sort().at(-1);
       if (k) fragen.push({ schluessel: `kontakt:${a}:${k}`, text: `Aus dem Hauptpostfach (kontakt@) wurde ${zeitText(k, now())} an ${a} geschrieben.` });
+      // Mail im eigenen Ordner "Gesendet" seit der letzten Kundenmail, zu der die Ladenpost keinen Versand kennt (drei
+      // Minuten Abstand wie letzteSchritte: die Ablage bekommt ihre eigene Uhrzeit). Laeuft gerade ein Versand an diese
+      // Adresse, liegt dessen Ablage schon im Ordner, bevor er vermerkt ist: dann fragt "sendet gerade".
+      const ladenpost = [...(v?.eintraege || []).filter(e => e.art === 'gesendet'), ...(Object.hasOwn(roh, a) ? roh[a] : [])].map(e => Date.parse(e.am));
+      const letzteKunde = kunde.at(-1) || '';
+      const aussen = versandAn.get(a)?.size ? null : laden.filter(x => x.adresse === a && x.vonUns && x.gesendet && x.am && iso(x.am) > letzteKunde && (!bezug || iso(x.am) > bezug) && !ladenpost.some(z => Math.abs(z - Date.parse(x.am)) <= 180_000)).sort(nachAm).at(-1);
+      if (aussen) fragen.push({ schluessel: `aussen:${a}:${iso(aussen.am)}`, text: `Aus dem Laden-Postfach ging ${zeitText(aussen.am, now())} eine Mail an ${a}, nicht über die Ladenpost (zum Beispiel aus Outlook oder Webmail): „${String(aussen.betreff || '').slice(0, 120)}“. Bitte erst ansehen, ob der Kunde damit schon Antwort hat.`, mitMail: true });
     }
-    return fragen;
+    return { fragen, gleicherName };
+  }
+
+  /**
+   * Mails des Laden-Postfachs an diese Empfaenger in den letzten Wochen, vor dem Versand live (hoechstens fuenf Sekunden):
+   * die Uebersicht ist bis zu 90 Sekunden alt, und eine Antwort aus Outlook kann gerade erst im Ordner "Gesendet" liegen.
+   * Klappt es nicht, gilt die Uebersicht mit Hinweis. Nur Kopf (Zeit, Betreff, Richtung, Ordner), nie der Text.
+   */
+  async function ladenMails(z, adressen) {
+    if (!adressen.length) return { liste: [] };
+    const ausIndex = () => (index?.mails || []).filter(x => adressen.includes(x.adresse)).map(x => ({ adresse: x.adresse, am: x.am, betreff: x.betreff, vonUns: Boolean(x.vonUns), gesendet: Boolean(x.gesendet) }));
+    try {
+      const je = await hoechstens(Promise.all(adressen.map(a => lib.mailsMit(z, a, { tage: STAND_TAGE, jetzt: now(), istEigen: istEigen(z) }).then(l => l.map(x => ({ adresse: a, am: x.am, betreff: x.betreff, vonUns: Boolean(x.vonUns), gesendet: x.art === 'gesendet' }))))), SENDEN_HAUPT_MS);
+      return { liste: je.flat() };
+    } catch {
+      return { liste: ausIndex(), hinweis: 'Ob schon aus Outlook oder Webmail geantwortet wurde, war gerade nicht ganz prüfbar.' };
+    }
   }
 
   /** Schrieb der Kunde zuletzt, und hat das noch niemand abgehakt? */
@@ -366,7 +416,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   }
 
   /** Direkt aus der Arbeitsliste abhaken, ohne die Mails zu oeffnen. `gesehen` = Stand der Zeile: was danach kam, bleibt offen. */
-  async function abhaken(z, { liste, aktion, wer }) {
+  async function abhaken(z, { liste, aktion, wer, platz = null }) {
     if (aktion !== 'erledigt' || !Array.isArray(liste) || !liste.length || liste.length > 200) throw new ApiError(400, 'Unbekannte Aktion');
     // Nach einem Verschieben ist die Uebersicht leer, bis sie neu geholt ist: ohne sie gaebe es Kunden ohne Vorgang "nicht mehr".
     if (!index) await indexHolen(z).catch(() => {});
@@ -377,10 +427,10 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     for (const [i, e] of eintraege.entries()) {
       if (!Number.isFinite(Date.parse(e.gesehen))) throw new ApiError(400, 'Bitte die Seite neu laden und noch einmal abhaken.');
       if (!Object.hasOwn(alle, e.adresse) && !(index?.mails || []).some(m => m.adresse === e.adresse)) throw new ApiError(400, 'Diesen Vorgang gibt es nicht mehr. Bitte die Seite neu laden.');
-      if (Object.hasOwn(alle, e.adresse)) eigene(() => pruefeKlick(alle[e.adresse], { klick: liste[i]?.klick ?? null, wer }));
+      if (Object.hasOwn(alle, e.adresse)) eigene(() => pruefeKlick(alle[e.adresse], { klick: liste[i]?.klick ?? null, wer, platz }));
     }
     // Die Kennungen der neuen Eintraege: damit laesst sich das Abhaken kurz rueckgaengig machen.
-    const neu = eintraege.map(e => ({ adresse: e.adresse, eintrag: eigene(() => setzeVorgang(vorgaengePfad(dir()), { ...e, aktion, wer, personen: personen(), jetzt: now() })).eintraege.at(-1).id }));
+    const neu = eintraege.map(e => ({ adresse: e.adresse, eintrag: eigene(() => setzeVorgang(vorgaengePfad(dir()), { ...e, aktion, wer, platz, personen: personen(), jetzt: now() })).eintraege.at(-1).id }));
     return { ok: true, anzahl: eintraege.length, eintraege: neu };
   }
 
@@ -388,7 +438,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
    * "Ist angekommen" / "Nicht angekommen" zu einem unklaren Versand: erst dann hoert die Rueckfrage auf. Angekommen zaehlt
    * wie gesendet (Warten auf Kunde; eine spaetere Kundenmail bleibt offen), nicht angekommen nimmt nur den Vermerk weg.
    */
-  async function versandKlaeren({ id, ohneMail, aktion, wer }) {
+  async function versandKlaeren({ id, ohneMail, aktion, wer, platz = null }) {
     if (!personen().includes(wer)) throw new ApiError(400, 'Bitte oben auswählen, wer du bist.');
     const adresse = id ? (await werIst(id)).adresse : String(ohneMail || '').toLowerCase();
     // Ab hier ohne await: erst pruefen, dann schreiben.
@@ -397,7 +447,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     const angekommen = aktion === 'versand-angekommen';
     eigene(() => klaereBegonnen(versandPfad(dir()), offen.map(u => u.sendeId), { angekommen }));
     const zuletzt = offen.map(u => u.am).sort().at(-1);
-    eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse, aktion, text: offen.map(u => `${u.wer} ${zeitText(u.am, now())}`).join(', '), wer, personen: personen(), gesehen: zuletzt, jetzt: now() }));
+    eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse, aktion, text: offen.map(u => `${u.wer} ${zeitText(u.am, now())}`).join(', '), wer, platz, personen: personen(), gesehen: zuletzt, jetzt: now() }));
     return vorgangFuer(adresse);
   }
 
@@ -462,6 +512,10 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       // Frischer als der Abgleich alle zehn Minuten: auch die Uebersicht soll es gleich wissen.
       if (hauptStand) for (const x of ausHaupt) if (!hauptStand.liste.some(h => h.adresse === kundenMail && h.am === x.am)) hauptStand.liste.push({ adresse: kundenMail, ...x });
       try { for (const u of unklareVersande()) if (u.adresse === kundenMail) hinweise.push(unklarText(u)); } catch { /* Vermerke nicht lesbar: der Versand fragt dann */ }
+      // Mehrere Antwortadressen: rechts steht nur die Akte der ersten, "Antworten" fuellt aber alle ein. Wer die Mail
+      // schreibt, bestimmt diese Kopfzeile; eine Antwort mit Angaben aus der Akte ginge sonst unbemerkt auch an Dritte.
+      const weitere = (gemerkt.get(id)?.antwortAn || []).filter(x => x && x !== kundenMail);
+      if (kundenMail && weitere.length) hinweise.push(`Diese Mail nennt mehr als eine Antwortadresse: „Antworten“ geht auch an ${weitere.join(', ')}. Die Angaben hier gehören nur zu ${kundenMail}. Bitte vor dem Senden prüfen, ob alle Adressen stimmen, und sonst bei „An“ streichen.`);
       const intern = Boolean(kundenMail && istEigen(z)(kundenMail));
       const k = a?.kunde?.kunde || {};
       const echt = v => (v && v !== '–' ? v : null);
@@ -481,10 +535,10 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     async vorgaenge() {
       const fehlt = ohneZugang();
       if (fehlt) return fehlt;
-      const { mails, am } = await indexStand(zugang());
+      const { mails, am, luecke = null } = await indexStand(zugang());
       const haupt = hauptStand?.liste || [];
       const abwesend = abwesendHeute();
-      const hinweise = [hauptStand?.hinweis, !hauptStand && hauptLauf && hauptZugang() && 'Antworten aus dem Hauptpostfach werden noch abgeglichen.', abwesend.hinweis].filter(Boolean);
+      const hinweise = [hauptStand?.hinweis, !hauptStand && hauptLauf && hauptZugang() && 'Antworten aus dem Hauptpostfach werden noch abgeglichen.', abwesend.hinweis, luecke && `Die Ladenpost war seit dem ${berlin(luecke, { day: '2-digit', month: '2-digit', year: 'numeric' })} nicht offen. Kundenmails, die älter als ${FENSTER_MAX_TAGE} Tage sind, stehen nur im Posteingang: bitte dort nachsehen.`].filter(Boolean);
       try { hinweise.push(...unklareVersande().slice(0, 5).map(unklarText)); } catch { /* Vermerke nicht lesbar: der Versand fragt dann */ }
       const alle = leseVorgaenge(vorgaengePfad(dir()));
       const jeAdresse = new Map(Object.keys(alle).map(a => [a, []]));
@@ -507,9 +561,19 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         if (v?.stand || v?.antwortAm) antworten.set(adresse, stand.grund ? stand.am : null);
         else if (offen && now() - new Date(stand.am) > MERKEN_AB_TAGE * 86_400_000) antworten.set(adresse, stand.am);
         const echte = m.filter(x => x.id).sort((a, b) => String(b.am).localeCompare(String(a.am)));
-        liste.push({ id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand, ...ohneVertretung(v, stand, abwesend.heute), ...(unklarFuer(adresse, unklarAlle).length ? { unklar: unklarFuer(adresse, unklarAlle) } : {}), klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), letzte: letzteSchritte(v, m), ...mitSchreibt(adresse) });
+        // Unzustellbar-Meldungen verschiedener Mails teilen sich eine Absenderadresse und damit einen Vorgang. Die Zeile
+        // fuehrt zur aeltesten offenen Meldung und sagt, wie viele es sind: wer sie oeffnet und abhakt, schliesst nur sie
+        // (gesehen = diese Mail), die naechste bleibt stehen (Monatslauf, Weg 8).
+        const meldungen = UNZUSTELLBAR.test(adresse) && ['neu', 'wir'].includes(stand.art) ? echte.filter(x => !x.vonUns && String(x.am) > String(v?.stand?.gesehen || v?.stand?.am || '')).reverse() : [];
+        if (meldungen.length > 1) echte.unshift({ ...meldungen[0], betreff: `${meldungen[0].betreff} (und ${meldungen.length - 1 === 1 ? 'eine weitere Meldung' : `${meldungen.length - 1} weitere Meldungen`})` });
+        liste.push({ ...(v?.wer && v.platz ? { werPlatz: v.platz } : {}), id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand, ...ohneVertretung(v, stand, abwesend.heute), ...(unklarFuer(adresse, unklarAlle).length ? { unklar: unklarFuer(adresse, unklarAlle) } : {}), klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), letzte: letzteSchritte(v, m), ...mitSchreibt(adresse) });
       }
-      try { merkeAntworten(vorgaengePfad(dir()), antworten, { anlegen: true }); } catch { /* beim naechsten Abruf wieder */ }
+      try {
+        merkeAntworten(vorgaengePfad(dir()), antworten, { anlegen: true });
+        // Erst wenn gemerkt ist, gilt der Blick: sonst wuerde das naechste Fenster wieder zu kurz.
+        const l = letzterBlick();
+        if (am.getTime() > 0 && (l === null || am.getTime() - l >= UEBERSICHT_MERKEN_MS)) schreibeJson(uebersichtPfad(), { version: 1, am: am.toISOString() });
+      } catch { /* beim naechsten Abruf wieder */ }
       const adressen = new Map();
       for (const m of [...mails].sort((a, b) => String(b.am).localeCompare(String(a.am)))) if (m.adresse && !AUTOMAT.test(m.adresse) && !adressen.get(m.adresse)) adressen.set(m.adresse, m.name || '');
       let abwesenheiten = [];
@@ -517,15 +581,16 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       return { vorgaenge: liste, adressen: [...adressen].slice(0, VORSCHLAEGE_MAX).map(([adresse, name]) => ({ adresse, name })), personen: personen(), abwesend: abwesenheiten, hinweise, stand: am.toISOString() };
     },
 
-    async vorgang({ id, adresse: ohneMail = null, liste = null, aktion, text, wer, an = null, nachfassenAm = null, gesehen = null, klick = null } = {}) {
+    async vorgang({ id, adresse: ohneMail = null, liste = null, aktion, text, wer, platz: platzRoh = null, an = null, nachfassenAm = null, gesehen = null, klick = null } = {}) {
       const z = zugang();
+      const platz = platzVon(platzRoh);
       if (aktion === 'rueckgaengig') {
         if (!personen().includes(wer)) throw new ApiError(400, 'Bitte oben auswählen, wer du bist.');
-        return { ok: true, ...eigene(() => nimmZurueck(vorgaengePfad(dir()), { liste, wer, jetzt: now() })) };
+        return { ok: true, ...eigene(() => nimmZurueck(vorgaengePfad(dir()), { liste, wer, platz, jetzt: now() })) };
       }
-      if (liste) return abhaken(z, { liste, aktion, wer });
+      if (liste) return abhaken(z, { liste, aktion, wer, platz });
       if (['gesendet', 'weitergeleitet', 'versand-unklar'].includes(aktion)) throw new ApiError(400, 'Unbekannte Aktion');
-      if (KLAEREN.has(aktion)) return versandKlaeren({ id, ohneMail, aktion, wer });
+      if (KLAEREN.has(aktion)) return versandKlaeren({ id, ohneMail, aktion, wer, platz });
       // Eintrag, dessen Mail es nicht mehr gibt: er laesst sich nur noch abschliessen.
       if (!id && ohneMail) {
         const key = String(ohneMail).toLowerCase();
@@ -539,14 +604,14 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
           if (index.mails.some(m => m.adresse === key)) throw new ApiError(409, 'Zu diesem Kunden ist inzwischen eine Mail da. Bitte die Liste neu laden.');
           bis = new Date(index.am.getTime() - 60_000).toISOString();
         }
-        eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse: key, aktion, wer, personen: personen(), gesehen: bis, klick, jetzt: now() }));
+        eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse: key, aktion, wer, platz, personen: personen(), gesehen: bis, klick, jetzt: now() }));
         return vorgangFuer(key);
       }
       if (SCHLIESST.has(aktion) && !Number.isFinite(Date.parse(gesehen))) throw ohneStand();
       if (aktion === 'uebergeben' && abwesendHeute().heute.has(an)) throw new ApiError(400, `${an} ist bis ${abwesendHeute().heute.get(an).split('-').reverse().slice(0, 2).join('.')}. nicht da. Bitte jemand anderen wählen.`);
       const { adresse, lieferant } = await werIst(id);
       if (aktion === 'nachfassen') await indexStand(z);
-      eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse, aktion, text, wer, an, personen: personen(), nachfassenAm: nachfassenAm || null, gesehen, klick, bisher: aktion === 'nachfassen' ? vorgangFuer(adresse, { lieferant })?.stand : null, jetzt: now() }));
+      eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse, aktion, text, wer, platz, an, personen: personen(), nachfassenAm: nachfassenAm || null, gesehen, klick, bisher: aktion === 'nachfassen' ? vorgangFuer(adresse, { lieferant })?.stand : null, jetzt: now() }));
       return vorgangFuer(adresse, { lieferant });
     },
 
@@ -557,7 +622,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       return { ok: true };
     },
 
-    async verschieben({ id, ziel, wer = null } = {}) {
+    async verschieben({ id, ziel, wer = null, platz = null } = {}) {
       const z = zugang();
       // Ohne Uebersicht (gerade verschoben) oder bei einer eben erst angekommenen Mail zaehlt, was beim Oeffnen gelesen wurde.
       if (!index) await indexHolen(z).catch(() => {});
@@ -581,7 +646,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (wartet && r.art === 'papierkorb') {
         const andere = (index?.mails || []).filter(m => m.adresse === eintrag.adresse && m.id !== id);
         const zuletzt = andere.filter(m => m.vonUns).map(m => m.am).sort().at(-1) || '';
-        if (!andere.some(m => !m.vonUns && m.am > zuletzt)) try { setzeVorgang(vorgaengePfad(dir()), { adresse: eintrag.adresse, aktion: 'erledigt', text: 'In den Papierkorb gelegt', wer, personen: personen(), gesehen: new Date(eintrag.am).toISOString(), jetzt: now() }); erledigt = true; } catch { /* die Mail ist trotzdem verschoben */ }
+        if (!andere.some(m => !m.vonUns && m.am > zuletzt)) try { setzeVorgang(vorgaengePfad(dir()), { adresse: eintrag.adresse, aktion: 'erledigt', text: 'In den Papierkorb gelegt', wer, platz: platzVon(platz), personen: personen(), gesehen: new Date(eintrag.am).toISOString(), jetzt: now() }); erledigt = true; } catch { /* die Mail ist trotzdem verschoben */ }
       }
       // Der naechste Abruf der Uebersicht soll den neuen Ordner sehen.
       ordnerCache = null;
@@ -592,8 +657,9 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     },
 
     /** Sendet genau eine Mail. Ausgeloest nur vom Knopf in der Ansicht, nie von Claude oder einem Zeitplan. */
-    async senden({ sendeId, art, id = null, an, kopie, betreff, text, dateien, original: teile = [], wer, gesehen = null, beantwortet = false, klick = null, seit = null, bestaetigt = null } = {}) {
+    async senden({ sendeId, art, id = null, an, kopie, betreff, text, dateien, original: teile = [], wer, platz: platzRoh = null, gesehen = null, beantwortet = false, klick = null, seit = null, bestaetigt = null } = {}) {
       const z = zugang();
+      const platz = platzVon(platzRoh);
       if (!['antwort', 'allen', 'weiter', 'neu'].includes(art)) throw new ApiError(400, 'Unbekannte Aktion');
       if (!personen().includes(wer)) throw new ApiError(400, 'Bitte oben auswählen, wer du bist.');
       const eigen = String(text || '').trim();
@@ -641,10 +707,10 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       const versand = async () => {
         if (ziele.length && !index) await indexStand(z).catch(() => {});
         const erlaubt = hauptErlaubt();
-        const kontakt = await kontaktAntworten(ziele.filter(erlaubt));
-        pruefHinweis = kontakt.hinweis || null;
+        const [kontakt, laden] = await Promise.all([kontaktAntworten(ziele.filter(erlaubt)), ladenMails(z, ziele)]);
+        pruefHinweis = [kontakt.hinweis, laden.hinweis].filter(Boolean).join(' ') || null;
         // Ab hier ohne await bis zur Reservierung.
-        const fragen = rueckfragen({ ziele, wer, bezug, kontakt: kontakt.liste, m: antwort ? m : null });
+        const { fragen, gleicherName } = rueckfragen({ ziele, wer, platz, bezug, kontakt: kontakt.liste, laden: laden.liste, m: antwort ? m : null });
         // Dieselbe Mail: eine laufende Antwort fragt immer; "schon beantwortet" nur dann nicht, wenn eine Spur oben eine
         // gesendete Mail mit Namen und Uhrzeit nennt (sonst muesste man zweimal bestaetigen). Ein Anruf, eine Uebernahme
         // oder kontakt@ erklaert die Antwort nicht (Gegenpruefung P2-3).
@@ -654,13 +720,13 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         const anSchluessel = `an:${[...ziele].sort().join(',')}`;
         const neu = bestaetigtSet.has(anSchluessel) ? fragen.filter(f => !bestaetigtSet.has(f.schluessel)) : fragen;
         // Die Antwort nennt alle Schluessel: ein Klick bestaetigt alles Gezeigte und Bestaetigte zusammen.
-        if (neu.length) throw new ApiError(409, `${neu.map(f => f.text).join(' ')} ${NOCH_NICHT}`, { konflikt: [...fragen.map(f => f.schluessel), anSchluessel] });
+        if (neu.length) throw new ApiError(409, `${[...neu.map(f => f.text), gleicherName && andererPlatzText(wer)].filter(Boolean).join(' ')} ${NOCH_NICHT}`, { konflikt: [...fragen.map(f => f.schluessel), anSchluessel] });
         if (antwort) antwortLaeuft.set(id, sendeId);
-        for (const a of ziele) { if (!versandAn.has(a)) versandAn.set(a, new Map()); versandAn.get(a).set(sendeId, { wer }); reserviert.push(a); }
+        for (const a of ziele) { if (!versandAn.has(a)) versandAn.set(a, new Map()); versandAn.get(a).set(sendeId, { wer, ...(platz ? { platz } : {}) }); reserviert.push(a); }
         try {
           // Dauerhaft vor dem Versand: stirbt der Dienst mitten im Senden, sehen Kollegen nach dem Neustart den Vermerk.
           if (ziele.length) {
-            try { merkeBegonnen(versandPfad(dir()), ziele, { wer, sendeId, jetzt: now() }); } catch { throw new ApiError(503, 'Die Mail wurde nicht gesendet. Der Versandvermerk konnte nicht gespeichert werden. Bitte dem Inhaber Bescheid geben.'); }
+            try { merkeBegonnen(versandPfad(dir()), ziele, { wer, platz, sendeId, jetzt: now() }); } catch { throw new ApiError(503, 'Die Mail wurde nicht gesendet. Der Versandvermerk konnte nicht gespeichert werden. Bitte dem Inhaber Bescheid geben.'); }
           }
           try {
             return await schreiben.sendeLadenmail(z, {
@@ -671,7 +737,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
             // Sicher nicht raus: Vermerk weg. Unklar (Verbindung riss nach der Uebergabe ab): Vermerk bleibt, bis jemand klaert,
             // und der Vorgang bekommt eine Spur, die auch spaeter im Verlauf steht.
             if (ziele.length && !e?.unklar) try { entferneBegonnen(versandPfad(dir()), sendeId, { jetzt: now() }); } catch { /* fragt dann im Zweifel */ }
-            if (e?.unklar && ziel) try { setzeVorgang(vorgaengePfad(dir()), { adresse: ziel, aktion: 'versand-unklar', text: `Betreff „${titel.slice(0, 120)}“`, wer, personen: personen(), jetzt: now() }); } catch { /* der Vermerk je Empfaenger fragt trotzdem */ }
+            if (e?.unklar && ziel) try { setzeVorgang(vorgaengePfad(dir()), { adresse: ziel, aktion: 'versand-unklar', text: `Betreff „${titel.slice(0, 120)}“`, wer, platz, personen: personen(), jetzt: now() }); } catch { /* der Vermerk je Empfaenger fragt trotzdem */ }
             throw e;
           }
         } finally { if (antwort) antwortLaeuft.delete(id); }
@@ -693,16 +759,16 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         if (!r.schon) {
           // Die Mail ist raus: ab hier darf nichts mehr wie ein Sendefehler aussehen.
           // Jeder Empfaenger behaelt seinen Vermerk, auch nach dem Ende der Reservierung (Kopien haben keinen Vorgang).
-          try { if (ziele.length) merkeVersand(versandPfad(dir()), ziele, { wer, sendeId, jetzt: now() }); } catch { hinweis = [hinweis, 'Die Mail ist raus, nur der Vermerk je Empfänger konnte nicht gespeichert werden.'].filter(Boolean).join(' '); }
+          try { if (ziele.length) merkeVersand(versandPfad(dir()), ziele, { wer, platz, sendeId, jetzt: now() }); } catch { hinweis = [hinweis, 'Die Mail ist raus, nur der Vermerk je Empfänger konnte nicht gespeichert werden.'].filter(Boolean).join(' '); }
           try {
             const kunde = ziel || (art === 'weiter' ? (await werIst(id)).adresse : null);
             const bis = art !== 'neu' ? gesehen : neuBis;
             // `bezug`: eine Uebernahme durch einen Kollegen seit dem gezeigten Stand (auch waehrend des Versands) bleibt stehen.
-            if (kunde) setzeVorgang(vorgaengePfad(dir()), { adresse: kunde, aktion: art === 'weiter' ? 'weitergeleitet' : 'gesendet', text: (art === 'weiter' ? `an ${empfaenger.join(', ')}` : titel).slice(0, 400), wer, personen: personen(), lieferant: Boolean(lieferantVon(kunde.toLowerCase())), gesehen: bis, bezug, jetzt: now() });
+            if (kunde) setzeVorgang(vorgaengePfad(dir()), { adresse: kunde, aktion: art === 'weiter' ? 'weitergeleitet' : 'gesendet', text: (art === 'weiter' ? `an ${empfaenger.join(', ')}` : titel).slice(0, 400), wer, platz, personen: personen(), lieferant: Boolean(lieferantVon(kunde.toLowerCase())), gesehen: bis, bezug, jetzt: now() });
           } catch { hinweis = [hinweis, 'Die Mail ist raus, nur der Stand beim Kunden konnte nicht eingetragen werden.'].filter(Boolean).join(' '); }
           ordnerCache = null;
         }
-        for (const a of ziele) schreibtGerade.get(a)?.delete(wer);
+        for (const a of ziele) schreibtGerade.get(a)?.delete(schreibtKey(wer, platz));
         return { gesendet: true, hinweis: [hinweis, r.schon ? null : pruefHinweis].filter(Boolean).join(' ') || null };
       } finally { for (const a of reserviert) { versandAn.get(a)?.delete(sendeId); if (!versandAn.get(a)?.size) versandAn.delete(a); } }
     },
@@ -711,7 +777,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
      * Lebenszeichen einer angefangenen Mail: `an` (oder die Mail `id`) nennt den Kunden. Ohne Text, nur wer und seit wann.
      * `fertig`: verworfen. Antwortet immer ohne Stoerung, damit das stille Melden der Ansicht nie eine Fehlermeldung zeigt.
      */
-    async schreibt({ id = null, an = '', wer, fertig = false } = {}) {
+    async schreibt({ id = null, an = '', wer, platz: platzRoh = null, fertig = false } = {}) {
+      const platz = platzVon(platzRoh);
       if (!personen().includes(wer)) throw new ApiError(400, 'Bitte oben auswählen, wer du bist.');
       let eigen = () => false;
       try { eigen = istEigen(zugang()); } catch { /* ohne Postfach gilt keine Adresse als eigen */ }
@@ -720,8 +787,9 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (!adresse) return { ok: false };
       const t = now().getTime();
       const m = schreibtGerade.get(adresse) || new Map();
-      if (fertig) m.delete(wer);
-      else m.set(wer, { seit: m.get(wer)?.bis > t ? m.get(wer).seit : t, bis: t + SCHREIBT_MS });
+      const key = schreibtKey(wer, platz);
+      if (fertig) m.delete(key);
+      else m.set(key, { wer, platz, seit: m.get(key)?.bis > t ? m.get(key).seit : t, bis: t + SCHREIBT_MS });
       if (m.size) schreibtGerade.set(adresse, m); else schreibtGerade.delete(adresse);
       if (schreibtGerade.size > 300) for (const [a, x] of schreibtGerade) if ([...x.values()].every(y => y.bis <= t)) schreibtGerade.delete(a);
       return { ok: true };

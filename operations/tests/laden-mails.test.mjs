@@ -109,6 +109,24 @@ test('Abruf: nur die neuesten max Mails werden geholt', async () => {
   assert.match(s.befehle.find(c => c.startsWith('UID FETCH')), /^UID FETCH 6,7 /);
 });
 
+/** Adressen, an die der Laden selbst schon geschrieben hat (ladenSchriebAn): nur fuer sie wird kontakt@ gefragt. */
+const BELEGT = new Set(['kunde.a@example.com', 'kunde-b@example.com', 'kunde-c@example.com']);
+
+test('Befund A: ohne Beleg wird kontakt@ fuer keinen Absender gefragt, mit Beleg nur fuer die belegten', async () => {
+  const gefragt = [];
+  const mitNurLesenFn = async (zugang, arbeit) => arbeit({
+    suche: async (q) => { gefragt.push(q); return [11]; },
+    kopf: async () => Buffer.from('To: kunde.a@example.com, kunde-b@example.com\r\nDate: Mon, 16 Nov 2026 12:00:00 +0100\r\n\r\n'),
+  });
+  const ohne = await abrufenNurLesend(ZUGANG, { verbinden: falscherServer().verbinden, jetzt: JETZT, hauptZugang: { benutzer: 'a', passwort: 'b' }, mitNurLesenFn });
+  assert.deepEqual([gefragt.length, ohne.eintraege.some(e => e.beantwortetAm)], [0, false], 'fremde Absender: keine Abfrage');
+  const nurA = await abrufenNurLesend(ZUGANG, { verbinden: falscherServer().verbinden, jetzt: JETZT, hauptZugang: { benutzer: 'a', passwort: 'b' }, belegt: new Set(['kunde.a@example.com']), mitNurLesenFn });
+  assert.equal(gefragt.length, 1);
+  assert.match(gefragt[0], /to:kunde\.a@example\.com/);
+  assert.doesNotMatch(gefragt[0], /kunde-b/, 'der Absender ohne Beleg steht nicht in der Suche, auch nicht sein Betreff');
+  assert.deepEqual(nurA.eintraege.map(e => [e.adresse, Boolean(e.beantwortetAm)]).sort(), [['kunde-b@example.com', false], ['kunde.a@example.com', true]]);
+});
+
 test('Beantwortet: Gesendet im Hauptpostfach an dieselbe Adresse nach Eingang markiert, sonst nicht', async () => {
   const gefragt = [];
   const mitNurLesenFn = async (zugang, arbeit) => arbeit({
@@ -117,7 +135,7 @@ test('Beantwortet: Gesendet im Hauptpostfach an dieselbe Adresse nach Eingang ma
       ? 'To: "x@example.com" <Kunde.A@example.com>\r\nDate: Mon, 16 Nov 2026 12:00:00 +0100\r\n\r\n'
       : 'To: kunde-b@example.com\r\nDate: Mon, 02 Nov 2026 12:00:00 +0100\r\n\r\n'),
   });
-  const r = await abrufenNurLesend(ZUGANG, { verbinden: falscherServer().verbinden, jetzt: JETZT, hauptZugang: { benutzer: 'a', passwort: 'b' }, mitNurLesenFn });
+  const r = await abrufenNurLesend(ZUGANG, { verbinden: falscherServer().verbinden, jetzt: JETZT, hauptZugang: { benutzer: 'a', passwort: 'b' }, belegt: BELEGT, mitNurLesenFn });
   assert.match(gefragt[0], /^in:sent newer_than:14d \{.*to:kunde\.a@example\.com.*\}$/);
   assert.match(gefragt[0], /to:kunde-b@example\.com/);
   assert.equal(r.eintraege.find(e => e.adresse === 'kunde.a@example.com').beantwortetAm, '2026-11-16T11:00:00.000Z');
@@ -133,7 +151,7 @@ test('Beantwortet: Thread-Abgleich - Antwort an andere Adresse zaehlt, wenn In-R
       ? 'To: andere@example.com\r\nIn-Reply-To: <x@example.com>\r\nReferences: <x@example.com> <ABC@example.com>\r\nDate: Mon, 16 Nov 2026 12:00:00 +0100\r\n\r\n'
       : 'To: dritte@example.com\r\nDate: Mon, 16 Nov 2026 13:00:00 +0100\r\n\r\n'),
   });
-  const r = await abrufenNurLesend(ZUGANG, { verbinden: falscherServer({ uids: [5, 7, 8] }).verbinden, jetzt: JETZT, hauptZugang: { benutzer: 'a', passwort: 'b' }, mitNurLesenFn });
+  const r = await abrufenNurLesend(ZUGANG, { verbinden: falscherServer({ uids: [5, 7, 8] }).verbinden, jetzt: JETZT, hauptZugang: { benutzer: 'a', passwort: 'b' }, belegt: BELEGT, mitNurLesenFn });
   // Ein ASCII-Betreff wird weiter gesucht; der Umlaut-Betreff nicht - die Suche geht ohne Literal an IMAP.
   assert.match(gefragt[0], /subject:"Angebot AG324 von Teppich Paradies"/);
   assert.doesNotMatch(gefragt[0], /Läufer/);
@@ -150,7 +168,7 @@ test('Beantwortet: ein Umlaut im Betreff laesst die Markierung nicht scheitern (
       ? 'To: Kunde.A@example.com\r\nDate: Mon, 16 Nov 2026 12:00:00 +0100\r\n\r\n'
       : 'To: kunde-b@example.com\r\nDate: Wed, 18 Nov 2026 12:00:00 +0100\r\n\r\n'),
   });
-  const r = await abrufenNurLesend(ZUGANG, { verbinden: falscherServer().verbinden, jetzt: JETZT, hauptZugang: { benutzer: 'a', passwort: 'b' }, mitNurLesenFn });
+  const r = await abrufenNurLesend(ZUGANG, { verbinden: falscherServer().verbinden, jetzt: JETZT, hauptZugang: { benutzer: 'a', passwort: 'b' }, belegt: BELEGT, mitNurLesenFn });
   assert.equal(r.markierungFehler, null);
   assert.equal(gefragt.length, 1);
   assert.equal(r.eintraege.find(e => e.adresse === 'kunde.a@example.com').beantwortetAm, '2026-11-16T11:00:00.000Z');
@@ -159,7 +177,7 @@ test('Beantwortet: ein Umlaut im Betreff laesst die Markierung nicht scheitern (
 
 test('Beantwortet: scheitert das Hauptpostfach, bleibt der Abruf gueltig', async () => {
   const mitNurLesenFn = async () => { throw new ImapFehler('IMAP: kaputt'); };
-  const r = await abrufenNurLesend(ZUGANG, { verbinden: falscherServer().verbinden, jetzt: JETZT, hauptZugang: { benutzer: 'a', passwort: 'b' }, mitNurLesenFn });
+  const r = await abrufenNurLesend(ZUGANG, { verbinden: falscherServer().verbinden, jetzt: JETZT, hauptZugang: { benutzer: 'a', passwort: 'b' }, belegt: BELEGT, mitNurLesenFn });
   assert.equal(r.eintraege.length, 2);
   assert.ok(r.eintraege.every(e => !e.beantwortetAm));
   assert.match(r.markierungFehler, /kaputt/);
