@@ -93,7 +93,8 @@ function pruefstand({ haupt = null, ablageFehlt = false, akte = [] } = {}) {
   };
   const claude = async () => { s.entwuerfe += 1; await s.claudeWarte; return '{"kurz":"k","entwurf":"Guten Tag,","heikel":false}'; };
   s.haupt = haupt;
-  const hauptGesendet = async () => { if (s.haupt === 'kaputt') throw new Error('Zeitlimit'); return s.haupt || []; };
+  s.hauptAbrufe = [];
+  const hauptGesendet = async adressen => { s.hauptAbrufe.push(...adressen); if (s.haupt === 'kaputt') throw new Error('Zeitlimit'); return s.haupt || []; };
   s.post = createLadenpost({ api: { kundenDetail: () => ({ verfuegbar: false }), kundenSuche: ({ q }) => ({ treffer: akte.filter(k => JSON.stringify(k).includes(q)) }) }, dir: () => dir, lib, schreiben, claude, hauptGesendet, now: () => s.uhr });
   /** Der naechste Versand haengt, bis `halt` erfuellt ist (Mail ist auf dem Weg zum Mailserver). */
   s.platzSendenAnhalten = (halt, lauf) => { const vorher = schreiben.sendeLadenmail; schreiben.sendeLadenmail = async (...x) => { schreiben.sendeLadenmail = vorher; await halt; return vorher(...x); }; return lauf(); };
@@ -406,6 +407,36 @@ test('Review 2 P1: Uebernahme durch A nach dem Oeffnen: Rueckfrage bei B; A blei
   const gb = g.platz('Person B');
   await gb.oeffne('m1'); g.stelle('10:01:00'); await gb.antworte('antwort-b-000001');
   assert.equal(g.gespeichert().wer, 'Person B');
+});
+
+test('Review 3 P1: eine eingetippte, dem Laden unbekannte Adresse wird nie mit kontakt@ abgeglichen', async () => {
+  const s = pruefstand({ haupt: [{ an: ['fremd@example.net'], am: Date.parse(um('10:01:00')), automatisch: false }] });
+  s.kundenmail('m1', '09:00:00');
+  const b = s.platz('Person B');
+  await b.uebersicht(); await ruhe();
+  s.stelle('10:02:00');
+  const r = await b.neueMail('neumail-b-000001', { an: 'fremd@example.net', seit: b.stand });
+  assert.deepEqual([r.gesendet, s.hauptAbrufe.includes('fremd@example.net')], [true, false]);
+  // Gegenprobe: ein Kunde aus dem Laden-Postfach wird weiter abgeglichen (Z7).
+  s.haupt = [{ an: [KUNDE], am: Date.parse(um('10:03:00')), automatisch: false }];
+  s.stelle('10:04:00');
+  const e = await fehlerVon(b.neueMail('neumail-b-000002', { seit: b.stand }));
+  assert.deepEqual([e?.status, /^Aus dem Hauptpostfach/.test(e?.message)], [409, true]);
+});
+
+test('Review 3 P2: kommt nach der Rueckfrage ein Empfaenger ohne eigene Spur dazu, fragt sie wieder', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const [a, b] = [s.platz('Person A'), s.platz('Person B')];
+  await a.oeffne('m1'); await b.oeffne('m1');
+  s.stelle('10:01:00'); await a.antworte('antwort-a-000001');
+  s.stelle('10:02:00');
+  const erste = await fehlerVon(b.antworte('antwort-b-000001', { beantwortet: true }));
+  const zwei = `${KUNDE}, neu@example.org`;
+  const zweite = await fehlerVon(b.antworte('antwort-b-000002', { beantwortet: true, bestaetigt: erste.extra.konflikt, an: zwei }));
+  assert.deepEqual([zweite?.status, s.versand.length], [409, 1]);
+  assert.equal((await b.antworte('antwort-b-000003', { beantwortet: true, bestaetigt: zweite.extra.konflikt, an: zwei })).gesendet, true);
+  assert.deepEqual(s.versand.at(-1).an, [KUNDE, 'neu@example.org']);
 });
 
 test('Review 2 P2: zwei Mails derselben Person an einen Kunden laufen; endet die erste, sieht B die zweite', async () => {

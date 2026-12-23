@@ -91,6 +91,17 @@ test('Z4 "Alle n erledigt" hakt nur die gezeigten Zeilen ab', async () => {
   assert.equal(a.u.gesendet[0].body.liste.length, 2);
 });
 
+test('Review 3 P2: "Neue Mail" nach einem stillen Abruf nimmt den gezeigten Stand, nicht den unsichtbaren', async () => {
+  const a = ansicht();
+  a.post.bereich = 'wir';
+  a.post.arbeit = arbeit([zeile('kunde@example.com', '2026-12-23T09:00:00.000Z')]);
+  a.u.zeige();
+  a.u.antwort.vorgaenge = { ...arbeit([zeile('kunde@example.com', '2026-12-23T10:01:00.000Z')]), stand: '2026-12-23T10:02:00.000Z' };
+  await a.holeArbeit({ still: true });
+  a.u.klick('data-post-schreib', { postSchreib: 'neu' });
+  assert.equal(a.u.beginnen.at(-1)?.seit, '2026-12-23T10:00:00.000Z');
+});
+
 // ---------- Z2: "Mail nicht mehr da: Erledigt" schickt den gezeigten Stand mit (L1) ----------
 test('Z2 "Mail nicht mehr da: Erledigt" schickt mit, bis wann die Zeile den Kunden kannte', async () => {
   const a = ansicht();

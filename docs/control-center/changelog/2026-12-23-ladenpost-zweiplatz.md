@@ -18,6 +18,8 @@
     dazu (weitere Antwort, weiterer Empfänger), fragt sie erneut. Dieselbe Person fragt sich nie selbst. Jeder Versand
     wird je Empfänger vermerkt (`ladenpost-versand.json`, 60 Tage), auch für Kopien.
   - Hat ein Kollege übernommen (auch während die Mail rausging), bleibt er nach dem Senden zuständig.
+  - Mit kontakt@ abgeglichen werden nur Adressen, die der Laden selbst kennt; eine eingetippte fremde Adresse nicht.
+  - Eine Bestätigung gilt nur für genau die Empfänger der Rückfrage; kommt einer dazu, fragt sie wieder.
   - „Neue Mail“ merkt sich den Stand beim Beginn des Schreibens; ein Nachladen der Liste währenddessen ändert ihn nicht.
   - Die Nachfrage zu kontakt@ fragt vor dem Senden immer frisch nach, auch wenn die Liste kurz vorher nichts fand.
   - Klicken zwei Plätze gleichzeitig „Übernehmen“, gewinnt einer, der andere bekommt den Namen statt eines Fehlers.

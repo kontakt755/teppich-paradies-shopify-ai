@@ -294,6 +294,17 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     return fragen;
   }
 
+  /**
+   * Adressen, die der Laden selbst kennt: Gegenueber einer Mail im Laden-Postfach (Uebersicht), ein Vorgang, Absender und
+   * Empfaenger der beantworteten Mail. Nur sie werden mit kontakt@ abgeglichen: eine eingetippte fremde Adresse verraet
+   * nichts ueber das Hauptpostfach (Trennung 22.12.).
+   */
+  function ladenKennt(m) {
+    const alle = leseVorgaenge(vorgaengePfad(dir()));
+    const aus = m ? [m.gegenueber?.adresse, m.von?.adresse, ...(m.antwortAn || []), ...(`${m.an || ''},${m.kopie || ''}`.match(/[^\s<>,;"]+@[^\s<>,;"]+/g) || [])] : [];
+    return new Set([...(index?.mails || []).map(x => x.adresse), ...Object.keys(alle), ...aus].filter(Boolean).map(a => String(a).toLowerCase()));
+  }
+
   /** Schrieb der Kunde zuletzt, und hat das noch niemand abgehakt? */
   function offeneFrage(adresse) {
     if (!['neu', 'wir'].includes(vorgangFuer(adresse)?.stand?.art)) return false;
@@ -536,14 +547,18 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       const reserviert = [];
       // Erst nach der Pruefung der Sendekennung: ein zweiter Versuch derselben Mail ist keine zweite Antwort.
       const versand = async () => {
-        const kontakt = await kontaktAntworten(ziele);
+        if (ziele.length && !index) await indexStand(z).catch(() => {});
+        const kennt = ladenKennt(m);
+        const kontakt = await kontaktAntworten(ziele.filter(a => kennt.has(a)));
         pruefHinweis = kontakt.hinweis || null;
         // Ab hier ohne await bis zur Reservierung.
         if (antwort && ((m.beantwortet && !beantwortet) || antwortLaeuft.has(id))) throw new ApiError(409, `Auf diese Mail hat inzwischen schon jemand geantwortet. ${NOCH_NICHT}`);
         const fragen = rueckfragen({ ziele, wer, bezug, kontakt: kontakt.liste, m: antwort ? m : null });
-        const neu = fragen.filter(f => !bestaetigtSet.has(f.schluessel));
+        // Die Bestaetigung gilt nur fuer genau diese Empfaenger: kommt einer dazu oder faellt einer weg, fragt sie wieder.
+        const anSchluessel = `an:${[...ziele].sort().join(',')}`;
+        const neu = bestaetigtSet.has(anSchluessel) ? fragen.filter(f => !bestaetigtSet.has(f.schluessel)) : fragen;
         // Die Antwort nennt alle Schluessel: ein Klick bestaetigt alles Gezeigte und Bestaetigte zusammen.
-        if (neu.length) throw new ApiError(409, `${neu.map(f => f.text).join(' ')} ${NOCH_NICHT}`, { konflikt: fragen.map(f => f.schluessel) });
+        if (neu.length) throw new ApiError(409, `${neu.map(f => f.text).join(' ')} ${NOCH_NICHT}`, { konflikt: [...fragen.map(f => f.schluessel), anSchluessel] });
         if (antwort) antwortLaeuft.set(id, sendeId);
         for (const a of ziele) { if (!versandAn.has(a)) versandAn.set(a, new Map()); versandAn.get(a).set(sendeId, { wer }); reserviert.push(a); }
         try {
