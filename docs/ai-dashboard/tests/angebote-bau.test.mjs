@@ -57,7 +57,7 @@ const am = n => JETZT.getTime() - n * 86_400_000;
 test('Mailstand: Nummer im Betreff oder Kundenadresse; Abwesenheit, eigene Adressen und die Anfrage vom Angebotstag zaehlen nicht', () => {
   const s = mailStand({ angebote: ANGEBOTE, kontakte: KONTAKTE,
     eingang: [
-      { von: 'andere@firma.example', betreff: 'Re: Angebot AG1901', am: am(2), postfach: 'kontakt@' },
+      { von: 'kollege@kunde.example', betreff: 'Re: Angebot AG1901', am: am(2), postfach: 'kontakt@' }, // gleiche Firmendomain
       { von: 'zwei@kunde.example', betreff: 'Anfrage', am: am(10) + 3600_000, postfach: 'verkauf@' }, // Angebotstag: noch keine Antwort
       { von: 'zwei@kunde.example', betreff: 'Abwesenheitsnotiz', am: am(1), automatisch: true, postfach: 'verkauf@' },
       { von: 'laden@teppich-paradies.net', betreff: 'AG902 intern', am: am(1), postfach: 'verkauf@' },
@@ -396,4 +396,30 @@ test('P2-3: ein altes Formular loescht weder Notiz noch Zustaendigen des Kollege
   assert.equal(e.wiedervorlage, '2027-01-08');
   assert.equal(e.verlauf[0].notiz, 'Will Muster in Grau', 'Verlauf behaelt den Text der Notiz');
   assert.deepEqual(geaenderteFelder({ notiz: 'x ', wiedervorlage: '', zustaendig: 'Ben' }, { notiz: 'x', wiedervorlage: '', zustaendig: 'Ben' }), {}, 'nichts geaendert');
+});
+
+test('P2-4: interne Weiterleitung ist keine Antwort an den Kunden, Lieferantenmail mit der Nummer keine Kundenmail', () => {
+  const angebote = [
+    { id: 'p1', nummer: 'AG971', datum: tageVor(20), kontaktId: 'kb' }, // Kundenadresse bekannt
+    { id: 'p2', nummer: 'AG972', datum: tageVor(20), kontaktId: 'ku' }, // keine Adresse hinterlegt
+  ];
+  const kontakte = { kb: { emails: ['kunde@familie.example'] } };
+  const s = mailStand({ angebote, kontakte, lieferanten: ['lieferant-c.example'],
+    eingang: [
+      { von: 'auftrag@lieferant-c.example', betreff: 'AB zu AG972', am: am(2), postfach: 'verkauf@' },
+      { von: 'fremder@irgendwo.example', betreff: 'AW: AG971', am: am(2), postfach: 'verkauf@' },
+    ],
+    ausgang: [
+      { an: ['kollegin@teppich-paradies.net'], betreff: 'WG: Angebot AG971', am: am(1), postfach: 'verkauf@' },
+      { an: ['bestellung@lieferant-c.example'], betreff: 'Bestellung zu AG972', am: am(1), postfach: 'verkauf@' },
+    ] });
+  assert.equal(s.p1, undefined, 'Weiterleitung an Kollegin und fremder Absender zaehlen nicht');
+  assert.equal(s.p2, undefined, 'Lieferant schreibt bzw. bekommt die Nummer: weder Kunde noch Antwort');
+  // Gegenprobe: der Kunde selbst und unbekannter Kunde ohne hinterlegte Adresse zaehlen weiter.
+  const t = mailStand({ angebote, kontakte, lieferanten: ['lieferant-c.example'],
+    eingang: [{ von: 'kunde@familie.example', betreff: 'AW: AG971', am: am(2), postfach: 'verkauf@' }, { von: 'neu@privat.example', betreff: 'Frage AG972', am: am(2), postfach: 'verkauf@' }],
+    ausgang: [{ an: ['kunde@familie.example', 'kollegin@teppich-paradies.net'], betreff: 'AG971', am: am(1), postfach: 'verkauf@' }] });
+  assert.equal(t.p1.kundeAm, new Date(am(2)).toISOString());
+  assert.equal(t.p1.wirAm, new Date(am(1)).toISOString());
+  assert.equal(t.p2.kundeAm, new Date(am(2)).toISOString());
 });

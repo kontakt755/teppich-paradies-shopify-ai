@@ -6669,7 +6669,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const g = lesePostfach(postfachPfad(dir));
       const l = leseLadenZugang(ladenPostfachPfad(dir));
       const einst = readJsonIfExists(laufzettelEinstellungenPfad(dir)) || {};
+      // Lieferantendomains aus den Stammdaten: deren Mails mit einer AG-Nummer sind keine Kundenmails (Pruefung P2-4).
+      let lieferantenDomains = [];
+      try { lieferantenDomains = (await import('../operations/scripts/lieferbelege.mjs')).lieferantenDomains(dir); } catch { lieferantenDomains = []; }
       return angeboteAbgleichen(angeboteAbgleichPfad(dir), { daten, kontakte, jetzt: now(), deps: {
+        lieferantenDomains,
         hauptZugang: g.zugang || null, ladenZugang: l.zugang || null,
         // Beleg der Ladenpost (gleiche Schranke wie dort); fehlt die Funktion noch, zaehlt aus kontakt@ fuer den Laden nichts.
         belegt: typeof ladenpostBeleg.ladenSchriebAn === 'function' ? ladenpostBeleg.ladenSchriebAn(dir) : new Set(),

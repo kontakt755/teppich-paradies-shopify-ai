@@ -27,6 +27,7 @@ import { EIGENE_ABSENDER } from './zustellung-abgleich.mjs';
 import { leseIcs, agNummern } from './laufzettel.mjs';
 import { schreibeAngebote } from './lexware-angebote.mjs';
 import { agSchluessel, TERMIN_KEIN_AUFTRAG } from '../../docs/ai-dashboard/lib/angebote-nachfassen.mjs';
+import { FREEMAIL } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
 
 const TAG_MS = 86_400_000;
 /** So weit zurueck werden Mails gelesen: das aelteste noch offene Angebot war am 23.12.2026 rund 4 Monate alt. */
@@ -52,7 +53,20 @@ const tag0 = datum => Date.parse(`${datum}T00:00:00`);
  *   eingang: [{ von, betreff, am (ms), automatisch, postfach }] · ausgang: [{ an: [], betreff, am (ms), automatisch, postfach }]
  * @returns {Record<string, { kundeAm?: string, kundePostfach?: string, wirAm?: string, wirPostfach?: string }>}
  */
-export function mailStand({ angebote = [], kontakte = {}, eingang = [], ausgang = [] }) {
+export function mailStand({ angebote = [], kontakte = {}, eingang = [], ausgang = [], lieferanten = [] }) {
+  const lieferant = new Set(lieferanten.map(d => String(d).toLowerCase()));
+  const domain = x => String(x).split('@').at(-1);
+  const kundenAdressen = a => (kontakte[a.kontaktId]?.emails || []).map(e => String(e).toLowerCase()).filter(e => !EIGENE_ABSENDER.test(e));
+  // Nummer im Betreff allein reicht nicht (Pruefung 23.12., P2-4): die Adresse muss zum Kunden passen - eine
+  // bekannte Adresse oder dieselbe Firmendomain; ohne bekannte Adresse jeder Fremde ausser Lieferanten.
+  // Eigene Adressen (interne Weiterleitung "WG: AG...") zaehlen nie.
+  const vomKunden = (a, adr) => {
+    if (!adr || EIGENE_ABSENDER.test(adr)) return false;
+    if (lieferant.has(domain(adr))) return false;
+    const bekannt = kundenAdressen(a);
+    if (!bekannt.length) return true;
+    return bekannt.includes(adr) || (!FREEMAIL.includes(domain(adr)) && bekannt.some(b => domain(b) === domain(adr)));
+  };
   const jeNummer = new Map();
   const jeAdresse = new Map();
   for (const a of angebote) {
@@ -80,13 +94,16 @@ export function mailStand({ angebote = [], kontakte = {}, eingang = [], ausgang 
     const von = String(m.von || '').toLowerCase();
     if (!von || EIGENE_ABSENDER.test(von)) continue;
     const { perNummer, perAdresse } = treffer(m.betreff, [von]);
-    for (const a of perNummer) if (m.am >= tag0(a.datum)) merke(a.id, 'kunde', m.am, m.postfach);
+    for (const a of perNummer) if (m.am >= tag0(a.datum) && vomKunden(a, von)) merke(a.id, 'kunde', m.am, m.postfach);
     for (const a of perAdresse) if (!perNummer.has(a) && m.am >= tag0(a.datum) + TAG_MS) merke(a.id, 'kunde', m.am, m.postfach);
   }
   for (const m of ausgang) {
     if (!Number.isFinite(m.am) || m.automatisch) continue;
-    const { perNummer, perAdresse } = treffer(m.betreff, (m.an || []).map(x => String(x).toLowerCase()));
-    for (const a of new Set([...perNummer, ...perAdresse])) merke(a.id, 'wir', m.am, m.postfach);
+    const an = (m.an || []).map(x => String(x).toLowerCase()).filter(x => x && !EIGENE_ABSENDER.test(x));
+    if (!an.length) continue;
+    const { perNummer, perAdresse } = treffer(m.betreff, an);
+    for (const a of perNummer) if (an.some(x => vomKunden(a, x))) merke(a.id, 'wir', m.am, m.postfach);
+    for (const a of perAdresse) if (!perNummer.has(a)) merke(a.id, 'wir', m.am, m.postfach);
   }
   return stand;
 }
@@ -247,10 +264,10 @@ export async function angeboteAbgleichen(datei, { daten, kontakte = {}, jetzt = 
   // Zeitpunkt (`mailAm`, `kalenderAm`) bleibt dann der alte, damit die Ansicht "Stand von ..." zeigen kann.
   const mailFrisch = mailOk && !fehler.some(f => /^(verkauf|kontakt)@/.test(f));
   const kalenderFrisch = kalenderOk && !fehler.some(f => f.startsWith('Kalender'));
-  const mail = mailFrisch ? mailStand({ angebote, kontakte, eingang, ausgang }) : (alt.mail || {});
+  const mail = mailFrisch ? mailStand({ angebote, kontakte, eingang, ausgang, lieferanten: deps.lieferantenDomains || [] }) : (alt.mail || {});
   // Sicht des Ladens (Mitarbeiter, Notzugang): Kundenmails nur aus verkauf@, aus kontakt@ nur unsere Antworten an
   // Adressen mit Ladenpost-Beleg (siehe ladenSicht). `belegt` kommt vom Aufrufer aus ladenSchriebAn().
-  const laden = mailFrisch ? mailStand({ angebote, kontakte, ...ladenSicht({ eingang, ausgang, belegt: deps.belegt }) }) : (alt.laden || {});
+  const laden = mailFrisch ? mailStand({ angebote, kontakte, lieferanten: deps.lieferantenDomains || [], ...ladenSicht({ eingang, ausgang, belegt: deps.belegt }) }) : (alt.laden || {});
   const kalender = kalenderFrisch ? kalenderStand(angebote, termine) : (alt.kalender || {});
   const stand = { version: 1, stand: jetzt.toISOString(),
     mailAm: mailFrisch ? jetzt.toISOString() : (alt.mailAm || null), kalenderAm: kalenderFrisch ? jetzt.toISOString() : (alt.kalenderAm || null),
