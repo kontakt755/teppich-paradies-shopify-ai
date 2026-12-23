@@ -374,3 +374,15 @@ test('Zwei Stuecke getrennt bestellt: Holz- und gekettelte Leiste werden in kein
     assert.doesNotMatch(leiste.umfangText, /Ihr Raum/, `Stück ${stueck}: gekettelte Leiste`);
   }
 });
+
+// Codex-Review #3489 Runde 2 (P2): Raum 360 x 420 -> 390 x 420 ergibt dasselbe
+// Stueck 400 x 430. Erst nach erneutem Uebernehmen gilt der neue Raum - dann
+// zeigen Anzeige und Warenkorb beide 2 x (3,9 + 4,2) = 16,2 -> 17 -> 5 Streifen = 20 m.
+test('Neuer Raum mit gleichem Stueck: nach Uebernehmen Anzeige = Warenkorb = neuer Raum', async () => {
+  const neu = await rollCase('', true, null, { w: 400, len: 430 }, { untouched: true, raum: [390, 420] });
+  assert.equal(neu.umfangText, '20 m × 10,95 €');
+  assert.equal(neu.payload.body.items[0].quantity, 20);
+  assert.match(neu.hint, /^Vorschlag nach Ihrem Raum \(Umfang 16,2 m\)\. /);
+  const ohneHaken = await rollCase('', false, null, { w: 400, len: 430 }, { untouched: true, raum: [390, 420] });
+  assert.equal(ohneHaken.umfangText, 'Ihr Raum: Umfang 16,2 m · 20 m × 10,95 €');
+});

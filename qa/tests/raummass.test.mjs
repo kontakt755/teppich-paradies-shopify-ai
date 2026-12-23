@@ -344,3 +344,36 @@ test('Mit Reserve: gekuerzte Stuecke zaehlen nicht', () => {
   assert.equal(v.mitReserve, null);
   assert.match(RM.reserveText(v.empfohlen, 10, v.mitReserve), /Breiter gibt es diesen Boden nicht aus einem Stück\.$/);
 });
+
+// Codex-Review #3489 Runde 2 (P3): Richtung der Reserve-Loesung aus ihr selbst.
+test('Mit Reserve: "quer zum Raum verlegt" nur, wenn die Reserve-Loesung gedreht ist', () => {
+  // 420 x 400: 400er Rolle nur gedreht (400 quer), 500er ungedreht (420 quer).
+  const a = RM.rolleVorschlag({ breite: 420, laenge: 400, rollen: [400, 500], raum: false, preis: piumera });
+  assert.deepEqual([a.empfohlen.breite, a.empfohlen.gedreht, a.mitReserve.breite, a.mitReserve.gedreht], [400, true, 500, false]);
+  assert.match(RM.reserveText(a.empfohlen, 10, a.mitReserve), /Mit Reserve: Meterware 500 × 410 cm von der breiteren Rolle\.$/);
+  // 400 x 420: 400er ungedreht, 500er gedreht.
+  const b = RM.rolleVorschlag({ breite: 400, laenge: 420, rollen: [400, 500], raum: false, preis: piumera });
+  assert.deepEqual([b.empfohlen.gedreht, b.mitReserve.gedreht], [false, true]);
+  assert.match(RM.reserveText(b.empfohlen, 10, b.mitReserve), /500 × 410 cm von der breiteren Rolle, quer zum Raum verlegt\.$/);
+});
+
+// Codex-Review #3489 Runde 2 (P2): Raummasse aendern ohne Uebernehmen.
+test('Entwurfshinweis: gemerkter Raum weicht ab, auch wenn das Bestellmass gleich bleibt', () => {
+  const cur = { art: 'meter', breite: 400, laenge: 430 };
+  const gemerkt = { b: 360, l: 420, stueck: 'meter:400:430' };
+  const angebote = [{ art: 'meter', breite: 400, laenge: 430 }];
+  // Uebernommen, nichts geaendert: kein Hinweis.
+  assert.equal(RM.entwurfText(cur, angebote, gemerkt, { b: 360, l: 420 }), '');
+  // 390 x 420 ergibt wieder 400 x 430: Hinweis auf den alten Raum.
+  assert.equal(RM.entwurfText(cur, angebote, gemerkt, { b: 390, l: 420 }),
+    'Ihr Bestellmaß gehört noch zum Raum 360 × 420 cm. Neue Raummaße gelten erst nach „Übernehmen“.');
+  // Feld geleert oder fehlerhaft (keine Vorschlaege): Hinweis bleibt.
+  assert.match(RM.entwurfText(cur, [], gemerkt, null), /^Ihr Bestellmaß gehört noch zum Raum 360 × 420 cm/);
+  // Anderes Bestellmass: bisheriger Hinweis.
+  assert.equal(RM.entwurfText(cur, [{ art: 'meter', breite: 400, laenge: 500 }], gemerkt, { b: 390, l: 490 }),
+    'Aktuelles Bestellmaß: Meterware 400 × 430 cm');
+  // Stueck im Rechner von Hand geaendert: gemerkter Raum gilt nicht mehr, kein Raum-Hinweis.
+  assert.equal(RM.entwurfText({ art: 'meter', breite: 400, laenge: 500 }, [], gemerkt, { b: 390, l: 420 }), '');
+  // Nie uebernommen: kein Hinweis.
+  assert.equal(RM.entwurfText(cur, angebote, null, { b: 390, l: 420 }), '');
+});

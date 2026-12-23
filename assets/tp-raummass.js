@@ -438,10 +438,35 @@
     if (!besser) return t + ' Breiter gibt es diesen Boden nicht aus einem Stück.';
     return t + ' Mit Reserve: ' + (besser.art === 'raum' ? 'Raummaß ' : 'Meterware ') +
       besser.breite + ' × ' + besser.laenge + ' cm' + (besser.art === 'meter' && besser.breite > k.breite ? ' von der breiteren Rolle' : '') +
-      (besser.gedreht !== k.gedreht ? ', quer zum Raum verlegt' : '') + '.';
+      (besser.gedreht ? ', quer zum Raum verlegt' : '') + '.';
+  }
+
+  // Hinweis "Noch nicht uebernommen" (Text nach der Marke) oder '' = keiner.
+  // cur: Bestellmass im Rechner {art, breite, laenge}; angebote: Vorschlaege
+  // der Raumhilfe; gemerkt: beim Uebernehmen gemerkter Raum {b, l, stueck}
+  // (data-raum-*), raum: aktuelle Eingabe {b, l} oder null (leer/fehlerhaft).
+  // Der gemerkte Raum zaehlt nur, solange sein Stueck im Rechner steht -
+  // dann rechnet die Leiste damit; weicht die Eingabe ab, muss das sichtbar
+  // sein, auch wenn das Bestellmass gleich bleibt (Codex-Review #3489).
+  function entwurfText(cur, angebote, gemerkt, raum) {
+    if (!cur) return '';
+    var liste = angebote || [];
+    var passt = liste.some(function (v) { return v.art === cur.art && v.breite === cur.breite && v.laenge === cur.laenge; });
+    if (liste.length && !passt) {
+      return cur.breite > 0 && cur.laenge > 0
+        ? 'Aktuelles Bestellmaß: ' + (cur.art === 'raum' ? 'Raummaß ' : 'Meterware ') + fmtZahl(cur.breite, 0) + ' × ' + fmtZahl(cur.laenge, 0) + ' cm'
+        : 'Im Rechner ist noch kein Bestellmaß eingetragen.';
+    }
+    var g = gemerkt || {};
+    var inGebrauch = g.b > 0 && g.l > 0 && g.stueck === cur.art + ':' + cur.breite + ':' + cur.laenge;
+    if (inGebrauch && (!raum || raum.b !== g.b || raum.l !== g.l)) {
+      return 'Ihr Bestellmaß gehört noch zum Raum ' + fmtZahl(g.b, 0) + ' × ' + fmtZahl(g.l, 0) + ' cm. Neue Raummaße gelten erst nach „Übernehmen“.';
+    }
+    return '';
   }
 
   root.TPRaummass = {
+    entwurfText: entwurfText,
     ZUGABE_CM: ZUGABE_CM,
     knapp: knapp,
     reserveText: reserveText,
@@ -692,19 +717,18 @@ if (typeof document !== 'undefined') (function () {
     entwurf.hidden = true;
     function entwurfZeigen() {
       var cur = typeof rechner.tpRwcBestellmass === 'function' ? rechner.tpRwcBestellmass() : null;
-      if (!cur || !angebote.length || !entwurf.parentNode) { entwurf.hidden = true; return; }
-      var passt = angebote.some(function (v) {
-        return v.art === cur.art && v.breite === cur.breite && v.laenge === cur.laenge;
-      });
-      if (passt) { entwurf.hidden = true; return; }
+      var rb = RM.leseCm(bIn.value), rl = RM.leseCm(lIn.value);
+      var text = entwurf.parentNode ? RM.entwurfText(cur, angebote, {
+        b: Number(rechner.getAttribute('data-raum-b')) || 0,
+        l: Number(rechner.getAttribute('data-raum-l')) || 0,
+        stueck: rechner.getAttribute('data-raum-stueck') || ''
+      }, rb.cm > 0 && rl.cm > 0 && !rb.fehler && !rl.fehler ? { b: rb.cm, l: rl.cm } : null) : '';
+      if (!text) { entwurf.hidden = true; return; }
       entwurf.textContent = '';
       var marke = document.createElement('strong');
       marke.textContent = 'Noch nicht übernommen.';
       entwurf.appendChild(marke);
-      entwurf.appendChild(document.createTextNode(' ' + (cur.breite > 0 && cur.laenge > 0
-        ? 'Aktuelles Bestellmaß: ' + (cur.art === 'raum' ? 'Raummaß ' : 'Meterware ') +
-          RM.fmtZahl(cur.breite, 0) + ' × ' + RM.fmtZahl(cur.laenge, 0) + ' cm'
-        : 'Im Rechner ist noch kein Bestellmaß eingetragen.')));
+      entwurf.appendChild(document.createTextNode(' ' + text));
       entwurf.hidden = false;
     }
     // Aenderungen im Rechner selbst (Laenge, Breite, Art) - nach dessen
@@ -984,8 +1008,9 @@ if (typeof document !== 'undefined') (function () {
     function rechnen() {
       angebote = [];
       rechnenInhalt();
-      // Hinweis vor die Vorschlaege, sobald es etwas zu uebernehmen gibt.
-      if (angebote.length) aus.insertBefore(entwurf, aus.firstChild);
+      // Hinweis immer oben (versteckt, wenn nichts offen ist): auch ohne
+      // Vorschlaege (Feld leer/fehlerhaft) kann ein gemerkter Raum abweichen.
+      aus.insertBefore(entwurf, aus.firstChild);
       entwurfZeigen();
     }
 
