@@ -59,7 +59,7 @@ const LAEUFER = {
 };
 
 // verlauf = Verlaufseintrag (history.state); dasselbe Objekt noch einmal = "Zurueck".
-function seite(daten, verlauf = { state: null }, { suche = '', addHalten = false } = {}) {
+function seite(daten, verlauf = { state: null }, { suche = '', addHalten = false, speicher = new Map(), navTyp = 'navigate' } = {}) {
   const f = {};
   const feld = (s, tag) => (f[s] ||= tag === 'select' ? new Select() : new El(tag));
   const laeufer = daten.modus === 'laeufer';
@@ -122,7 +122,10 @@ function seite(daten, verlauf = { state: null }, { suche = '', addHalten = false
     },
   };
   Object.assign(fenster, {
-    location: { search: suche }, innerHeight: 900,
+    location: { search: suche, pathname: '/products/laeufer-test' }, innerHeight: 900,
+    // sessionStorage des Tabs (bleibt ueber Seitenwechsel) und Navigationsart.
+    sessionStorage: { getItem: (k) => (speicher.has(k) ? speicher.get(k) : null), setItem: (k, v) => speicher.set(k, String(v)) },
+    performance: { getEntriesByType: (t) => (t === 'navigation' ? [{ type: navTyp }] : []) },
     history: { get state() { return verlauf.state; }, replaceState(s) { verlauf.state = JSON.parse(JSON.stringify(s)); } },
   });
   ctx.window = new Proxy(fenster, { get: (t, k) => (k in t ? t[k] : ctx[k]) });
@@ -312,3 +315,53 @@ for (const [wahl, band, zeilenId] of [['502', 'Natur', 502], ['ohne', '', null]]
     else assert.equal(s.gesendet[0].items.find((z) => z.id === 21).properties.Einfassung, 'ohne Einfassung');
   });
 }
+
+// Warenkorb-Fenster am Handy (assets/cart-drawer.js): pushState({cartDrawerOpen: true})
+// legt einen neuen Verlaufseintrag an, beim naechsten Laden leert replaceState(null)
+// ihn. Kommt der Kunde aus dem Warenkorb dorthin zurueck, fehlt die Wahl am Eintrag.
+test('Laeufer: nach Warenkorb-Fenster und Zurueck bleibt die Bandfarbe erhalten', async () => {
+  const speicher = new Map();
+  const verlauf = { state: null };
+  const erst = seite(LAEUFER, verlauf, { speicher });
+  await laeuferWaehlen(erst);
+  // Drawer: neuer Eintrag, danach vom Drawer beim Laden geleert.
+  const drawerEintrag = { state: { cartDrawerOpen: true } };
+  drawerEintrag.state = null;
+  const s = seite(LAEUFER, drawerEintrag, { speicher, navTyp: 'back_forward' });
+  s.laenge.value = '300';
+  s.anzahl.value = '2';
+  s.f['[data-einfassung]'].value = '501';
+  s.fenster.feuer('pageshow', { persisted: false });
+  await s.takt();
+  assert.equal(s.f['[data-bandfarbe]'].value, 'Mohn');
+  assert.equal(s.cta.disabled, false);
+  assert.equal(s.cta.textContent, 'In den Warenkorb');
+  await laeuferSenden(s);
+});
+
+test('Laeufer: der Tab-Speicher gilt nie in einem frischen Aufruf', async () => {
+  const speicher = new Map();
+  await laeuferWaehlen(seite(LAEUFER, { state: null }, { speicher }));
+  const s = seite(LAEUFER, { state: null }, { speicher, navTyp: 'navigate' });
+  assert.equal(s.f['[data-einfassung]'].value, '');
+  s.waehlen('[data-einfassung]', '501');
+  await s.takt();
+  assert.equal(s.f['[data-bandfarbe]'].value, '');
+});
+
+test('Laeufer: der Verlaufseintrag geht dem Tab-Speicher vor', async () => {
+  const speicher = new Map();
+  const verlauf = { state: null };
+  await laeuferWaehlen(seite(LAEUFER, verlauf, { speicher }));
+  // Spaeter im selben Tab erneut aufgerufen und Natur gewaehlt.
+  const spaeter = seite(LAEUFER, { state: null }, { speicher });
+  spaeter.waehlen('[data-einfassung]', '501');
+  spaeter.waehlen('[data-bandfarbe]', 'Natur');
+  await spaeter.takt();
+  // Zurueck auf den ersten Eintrag: dort war Mohn gewaehlt.
+  const s = seite(LAEUFER, verlauf, { speicher, navTyp: 'back_forward' });
+  s.f['[data-einfassung]'].value = '501';
+  s.fenster.feuer('pageshow', { persisted: false });
+  await s.takt();
+  assert.equal(s.f['[data-bandfarbe]'].value, 'Mohn');
+});

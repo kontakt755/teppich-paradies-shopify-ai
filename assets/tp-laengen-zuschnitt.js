@@ -518,15 +518,22 @@
     // Browser "Zurueck": Einfassung und Bandfarbe baut erst das Skript als Liste
     // auf; Safari stellt darin nichts wieder her, Chrome die Bandfarbe nicht.
     // Die Wahl des Kunden liegt deshalb am Verlaufseintrag (history.state, wie
-    // assets/tp-rollware-rechner.js) und kommt nur auf genau dieser Seite
-    // zurueck, nie in einem frischen Aufruf. Gemerkt wird nur bei einer Wahl des
-    // Kunden (change), nie beim Rechnen; zurueck kommt es nur bis zur ersten
-    // neuen Wahl, danach gilt wieder allein die Liste.
+    // assets/tp-rollware-rechner.js) und zusaetzlich im sessionStorage des Tabs:
+    // Das Warenkorb-Fenster legt am Handy einen eigenen Eintrag
+    // {cartDrawerOpen: true} an (assets/cart-drawer.js) und leert ihn beim
+    // naechsten Laden - kommt der Kunde dorthin zurueck, fehlt der Eintrag.
+    // Der sessionStorage gilt nur bei Zurueck/Vor (Navigationsart back_forward),
+    // nie in einem frischen Aufruf; der Verlaufseintrag geht vor, weil er genau
+    // zu dieser Seite gehoert. Gemerkt wird nur bei einer Wahl des Kunden
+    // (change), nie beim Rechnen; zurueck kommt es nur bis zur ersten neuen
+    // Wahl, danach gilt wieder allein die Liste.
     var MERK_LAEUFER = 'tpLaengenLaeufer-' + (el.id || '');
+    var MERK_TAB = MERK_LAEUFER + ':' + window.location.pathname;
     var gemerktGilt = true;
     function laeuferMerken() {
+      var wahl = { einfassung: auswahl ? auswahl.value : '', band: farbAuswahl ? farbAuswahl.value : '' };
+      try { window.sessionStorage.setItem(MERK_TAB, JSON.stringify(wahl)); } catch (err) { /* Speicher gesperrt */ }
       try {
-        var wahl = { einfassung: auswahl ? auswahl.value : '', band: farbAuswahl ? farbAuswahl.value : '' };
         var alt = window.history.state;
         if (alt && JSON.stringify(alt[MERK_LAEUFER]) === JSON.stringify(wahl)) return;
         var neu = Object.assign({}, alt);
@@ -534,9 +541,20 @@
         window.history.replaceState(neu, '');
       } catch (err) { /* Verlauf gesperrt: dann ohne Merken */ }
     }
+    function zurueckNavigiert() {
+      try {
+        var nav = window.performance && window.performance.getEntriesByType ? window.performance.getEntriesByType('navigation')[0] : null;
+        return !!nav && nav.type === 'back_forward';
+      } catch (err) { return false; }
+    }
     function laeuferGemerkt() {
       if (!gemerktGilt) return {};
-      try { return (window.history.state || {})[MERK_LAEUFER] || {}; } catch (err) { return {}; }
+      try {
+        var amEintrag = (window.history.state || {})[MERK_LAEUFER];
+        if (amEintrag) return amEintrag;
+      } catch (err) { /* Verlauf gesperrt */ }
+      if (!zurueckNavigiert()) return {};
+      try { return JSON.parse(window.sessionStorage.getItem(MERK_TAB) || '{}') || {}; } catch (err) { return {}; }
     }
 
     // Bandfarben zur gewaehlten Ausfuehrung: eine Farbe ist fest, mehrere zur Wahl.
