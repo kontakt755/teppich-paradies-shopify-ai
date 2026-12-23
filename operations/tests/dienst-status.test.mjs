@@ -80,3 +80,25 @@ test('routinenStand: eingerichteter Huellen-Dienst ohne Lauf wird nach seiner Fr
   fs.writeFileSync(path.join(privat, 'routinen', 'dienste', 'nachziehen.json'), JSON.stringify({ ok: true, letzterErfolg: new Date().toISOString() }));
   assert.equal(zeile().stumm, false);
 });
+
+test('Sicherung: stumm nach 26 Stunden ohne Erfolg, nicht schon beim normalen Tagesabstand (NOTFALL R5)', () => {
+  // Lauf taeglich 22:30 (Sicherung) bzw. 23:00 (ausser Haus), auch am Wochenende; nach einem Neustart
+  // laeuft die Sicherung sofort (RunAtLoad). Ein normaler Abstand ist 24 Std., bei der Zeitumstellung 25 Std.,
+  // ausser Haus bis zu 24 Std. 45 Min. (Warten auf den Upload). Erst 26 Std. ohne Erfolg sind ein Ausfall.
+  for (const id of ['dienst-sicherung', 'dienst-sicherung-ausser-haus']) {
+    const privat = tmp();
+    const agents = tmp();
+    const name = id.replace(/^dienst-/, '');
+    const plist = path.join(agents, `net.teppich-paradies.${name}.plist`);
+    fs.writeFileSync(plist, '');
+    const lang = new Date('2026-11-01T00:00:00Z');
+    fs.utimesSync(plist, lang, lang);
+    fs.mkdirSync(path.join(privat, 'routinen', 'dienste'), { recursive: true });
+    // Erfolg Samstag 22:30 Ortszeit (21:30 UTC, Winterzeit)
+    fs.writeFileSync(path.join(privat, 'routinen', 'dienste', `${name}.json`), JSON.stringify({ ok: true, letzterErfolg: '2026-12-19T21:30:38Z' }));
+    const stumm = (jetzt) => routinenStand(privat, { jetzt: new Date(jetzt), agentsDir: agents }).find(z => z.id === id).stumm;
+    assert.equal(stumm('2026-12-20T22:15:00Z'), false, `${id}: Sonntag 23:15, Lauf ausser Haus wartet noch auf den Upload`);
+    assert.equal(stumm('2026-12-20T23:20:00Z'), false, `${id}: 25 Std. 50 Min.`);
+    assert.equal(stumm('2026-12-20T23:45:00Z'), true, `${id}: 26 Std. 15 Min.`);
+  }
+});

@@ -23,23 +23,37 @@ const summe = e => Math.round((e.abweichungen || []).filter(a => a.art !== 'zusc
 
 /** Eine Abweichung in einem Satz; ohne Betraege nur, was abweicht. */
 export function abweichungText(a, { mitBetraegen = false } = {}) {
-  const p = `„${a.position}“`;
+  const p = `${a.vorgang ? `Vorgang ${a.vorgang}, ` : ''}„${a.position}“`;
   const plus = mitBetraegen && a.differenz > 0 ? ` – ${eur(a.differenz)} mehr` : '';
   if (a.art === 'preis') return mitBetraegen ? `${p}: ${eur(a.ab)} laut AB, ${eur(a.rechnung)} auf der Rechnung (je Einheit)${plus}` : `${p}: Preis höher als in der AB`;
   if (a.art === 'zuschlag-hinweis') return mitBetraegen ? `${p}: Zuschlag laut AB-Hinweis, bitte ansehen (${eur(a.ab)} laut AB, ${eur(a.rechnung)} mit Zuschlag auf der Rechnung)` : `${p}: Zuschlag laut AB-Hinweis, bitte ansehen`;
   if (a.art === 'menge') return mitBetraegen ? `${p}: ${zahl(a.rechnung)} berechnet, ${zahl(a.ab)} bestätigt${plus}` : `${p}: mehr berechnet als in der AB bestätigt`;
   if (a.art === 'zuschlag') return mitBetraegen ? `${p} steht nicht in der AB${plus}` : `${p} steht nicht in der AB`;
+  if (a.art === 'zuschlag-betrag') return mitBetraegen ? `${p}: ${eur(a.rechnung)} berechnet, ${eur(a.ab)} laut AB${plus}` : `${p}: höher als in der AB`;
+  if (a.art === 'doppelt') return `${p}: schon auf Rechnung ${(a.frueher || []).join(', ')} berechnet, zusammen mehr als in der AB${plus}`;
   if (a.art === 'prozent') return mitBetraegen ? `${p}: ${zahl(a.rechnung)} % statt ${zahl(a.ab)} % laut AB${plus}` : `${p}: anderer Prozentsatz als in der AB`;
+  if (a.art === 'satz') return mitBetraegen ? `${p}: ${eur(a.rechnung)} je Meter berechnet, vereinbart ${eur(a.ab)}${plus}` : `${p}: höherer Satz als vereinbart`;
   if (a.art === 'rabatt') return mitBetraegen ? `Rabatt ${p}: ${zahl(a.ab)} % laut AB, auf der Rechnung ${a.rechnung ? `${zahl(a.rechnung)} %` : 'keiner'}${plus}` : `Rabatt ${p} aus der AB fehlt oder ist kleiner`;
   return `${p} weicht ab`;
 }
 
-/** Ohne Einkaufspreise: fuer alle ausser dem Inhaber und fuer die Ansicht Laden. */
-export function ohneBetraege({ brutto, abweichungen = [], ...rest }) {
-  return { ...rest, abweichungen: abweichungen.map(({ position, art }) => ({ position, art })) };
+/** Ohne Einkaufspreise: fuer alle ausser dem Inhaber und fuer die Ansicht Laden. `berechnet` (Betraege je Position) bleibt immer in der Ablage. */
+export function ohneBetraege({ brutto, berechnet, abweichungen = [], gutschriften, ungeprueft, ...rest }) {
+  return {
+    ...rest,
+    abweichungen: abweichungen.map(({ position, art, vorgang, frueher }) => ({ position, art, ...(vorgang ? { vorgang } : {}), ...(frueher ? { frueher } : {}) })),
+    ...(gutschriften ? { gutschriften: gutschriften.map(({ schluessel, nummer }) => ({ schluessel, nummer })) } : {}),
+    ...(ungeprueft ? { ungeprueft: ungeprueft.map(({ vorgang }) => ({ vorgang })) } : {}),
+  };
 }
 
 const titel = e => `Rechnung${e.nummer ? ` ${e.nummer}` : ''} von ${e.anbieter || 'Lieferant'}`;
+/** Wogegen geprueft wurde: die AB, beim Kettler der vereinbarte Satz je Meter (quelle "satz"). */
+const bezug = e => (e.quelle === 'satz' ? 'vom vereinbarten Satz' : 'von der AB');
+/** Angehaengte Gutschriften (rechnungen-pruefen.mjs): " · Gutschrift 4711 (12,00 €) liegt vor". */
+const gutschriftText = (e, mitBetraegen) => (e.gutschriften || []).map(g => ` · Gutschrift${g.nummer ? ` ${g.nummer}` : ''}${mitBetraegen && g.brutto ? ` (${eur(g.brutto)} brutto)` : ''} liegt vor`).join('');
+/** Was an einer Rechnung mit Abweichung nicht geprueft ist: weitere Vorgaenge/Zeilen und kleine Vorgaenge ohne AB. */
+const restText = e => `${e.teilweise ? ' · Rest der Rechnung nicht vollständig geprüft' : ''}${e.ungeprueft?.length ? ` · ${mehrzahl(e.ungeprueft.length, 'kleiner Vorgang', 'kleine Vorgänge')} ohne AB nicht geprüft` : ''}${e.zeilenUngeprueft?.length ? ` · ${mehrzahl(e.zeilenUngeprueft.length, 'weitere Zeile', 'weitere Zeilen')} nicht geprüft` : ''}`;
 
 /**
  * Stand fuer die Anzeige.
@@ -48,12 +62,20 @@ const titel = e => `Rechnung${e.nummer ? ` ${e.nummer}` : ''} von ${e.anbieter |
  */
 export function rechnungsStand({ rechnungen = {}, laeufe = [] } = {}, { jetzt = new Date(), gesehen = {}, mitBetraegen = false } = {}) {
   const alle = Object.values(rechnungen).sort((a, b) => String(a.eingang).localeCompare(String(b.eingang)));
-  const offen = e => e.ergebnis !== 'passt' && !gesehen[`rechnung:${e.schluessel}`];
+  // "nicht_verglichen" (nur kleine Vorgaenge ohne AB, unter der Grenze) ist keine Aufgabe, zaehlt aber auch nie als "passt".
+  const offen = e => !['passt', 'nicht_verglichen'].includes(e.ergebnis) && !gesehen[`rechnung:${e.schluessel}`];
   const woche = alle.filter(e => Date.parse(e.eingang) >= jetzt.getTime() - 7 * TAG_MS);
-  const zeile = e => (mitBetraegen ? { ...e, entwurf: lieferantEntwurf(e) } : ohneBetraege(e));
+  const zeile = ({ berechnet, ...e }) => (mitBetraegen ? { ...e, entwurf: lieferantEntwurf(e) } : ohneBetraege(e));
+  // "Passt" mit Luecke: kleine Vorgaenge ohne AB (Einstellung ohneAbBis) oder Zeilen, fuer die der Kettelsatz nicht
+  // gilt - die Wochenzeile nennt sie je Rechnung. Ebenso die Rechnungen, an denen gar nichts verglichen ist.
+  const luecke = e => ({ nummer: e.nummer ?? null, vorgaenge: e.ungeprueft.length, ...(mitBetraegen ? { netto: Math.round(e.ungeprueft.reduce((x, u) => x + u.netto, 0) * 100) / 100 } : {}) });
+  const luecken = woche.filter(e => e.ergebnis === 'passt' && e.ungeprueft?.length).map(luecke);
+  const nichtVerglichen = woche.filter(e => e.ergebnis === 'nicht_verglichen').map(luecke);
+  const zeilen = woche.filter(e => e.ergebnis === 'passt' && e.zeilenUngeprueft?.length).map(e => ({ nummer: e.nummer ?? null, zeilen: e.zeilenUngeprueft.length }));
   return {
     letzterLauf: laeufe.at(-1)?.am || null,
-    woche: { geprueft: woche.length, passt: woche.filter(e => e.ergebnis === 'passt').length, offen: woche.filter(offen).length },
+    woche: { geprueft: woche.length, passt: woche.filter(e => e.ergebnis === 'passt').length, offen: woche.filter(offen).length, ...(luecken.length ? { ungeprueft: luecken } : {}), ...(nichtVerglichen.length ? { nichtVerglichen } : {}), ...(zeilen.length ? { zeilenUngeprueft: zeilen } : {}) },
+    ...(laeufe.at(-1)?.kettlerHinweis ? { hinweis: laeufe.at(-1).kettlerHinweis } : {}),
     abweichungen: alle.filter(e => e.ergebnis === 'abweichung' && offen(e)).map(zeile),
     nichtPruefbar: alle.filter(e => e.ergebnis === 'nicht_pruefbar' && offen(e) && Date.parse(e.eingang) >= jetzt.getTime() - ANSEHEN_TAGE * TAG_MS).map(ohneBetraege),
   };
@@ -65,9 +87,14 @@ export function wochenZeile(stand, { jetzt = new Date() } = {}) {
   const w = stand.woche;
   const tage = tageSeit(stand.letzterLauf, jetzt);
   const alt = tage > LEBENSZEICHEN_TAGE;
+  const rechnung = u => `Rechnung ${u.nummer || 'ohne Nummer'}`;
+  const nenne = u => `${rechnung(u)} (${mehrzahl(u.vorgaenge, 'Vorgang', 'Vorgänge')}${u.netto !== undefined ? `, ${eur(u.netto)} netto` : ''})`;
+  const luecken = (w.ungeprueft || []).map(nenne);
+  const nichtVerglichen = (w.nichtVerglichen || []).map(nenne);
+  const zeilen = (w.zeilenUngeprueft || []).map(u => `${rechnung(u)} (${mehrzahl(u.zeilen, 'weitere Zeile', 'weitere Zeilen')})`);
   return {
-    text: `Rechnungsprüfung, letzte 7 Tage: ${w.geprueft} geprüft · ${w.passt} passt · ${w.offen} offen${alt ? ` – letzter Lauf ${alterText(tage)} her` : ''}`,
-    ton: alt ? 'warn' : w.offen ? 'warn' : '',
+    text: `Rechnungsprüfung, letzte 7 Tage: ${w.geprueft} geprüft · ${w.passt} passt${nichtVerglichen.length ? ` · ${nichtVerglichen.length} nicht verglichen, unter Grenze` : ''} · ${w.offen} offen${alt ? ` – letzter Lauf ${alterText(tage)} her` : ''}${luecken.length ? `. „Passt“ mit kleinen Vorgängen ohne AB, die nicht geprüft sind: ${luecken.join(', ')}` : ''}${nichtVerglichen.length ? `. Nicht verglichen (nur kleine Vorgänge ohne AB): ${nichtVerglichen.join(', ')}` : ''}${zeilen.length ? `. „Passt“ nur für die Kettelzeilen, Rest nicht geprüft: ${zeilen.join(', ')}` : ''}${stand.hinweis ? `. ${stand.hinweis}` : ''}`,
+    ton: alt || w.offen || stand.hinweis ? 'warn' : '',
   };
 }
 
@@ -81,8 +108,8 @@ export function rechnungLadenZeilen(stand, { jetzt = new Date() } = {}) {
     return {
       schluessel: `rechnung:${e.schluessel}`, art: 'Rechnung prüfen', von: e.anbieter || null, seit: e.eingang, alterTage, alter: alterText(alterTage),
       ton: tonNachAlter(alterTage, ...FRISTEN.laden_aufgabe), rot: true,
-      text: `${titel(e)}: ${mehrzahl(e.abweichungen.length, 'Abweichung', 'Abweichungen')} zur Auftragsbestätigung`,
-      hinweis: `${e.abweichungen.map(a => abweichungText(a, { mitBetraegen: Boolean(e.entwurf) })).join(' · ')}${e.entwurf && summe(e) > 0 ? ` · zusammen ${eur(summe(e))} zu viel` : ''}. Rechnung und AB nebeneinanderlegen; stimmt die Rechnung nicht, Lieferant bzw. Vertreter anrufen.`,
+      text: `${titel(e)}: ${mehrzahl(e.abweichungen.length, 'Abweichung', 'Abweichungen')} ${e.quelle === 'satz' ? 'zum vereinbarten Satz' : 'zur Auftragsbestätigung'}`,
+      hinweis: `${e.abweichungen.map(a => abweichungText(a, { mitBetraegen: Boolean(e.entwurf) })).join(' · ')}${e.entwurf && summe(e) > 0 ? ` · zusammen ${eur(summe(e))} zu viel` : ''}${gutschriftText(e, Boolean(e.entwurf))}${restText(e)}. ${e.quelle === 'satz' ? 'Rechnung gegen die Zusage legen' : 'Rechnung und AB nebeneinanderlegen'}; stimmt die Rechnung nicht, Lieferant bzw. Vertreter anrufen.`,
       erledigen: true,
     };
   });
@@ -93,8 +120,8 @@ export function rechnungTodos(stand, { jetzt = new Date(), href = '#/laden' } = 
   if (!stand) return [];
   const todos = (stand.abweichungen || []).map(e => ({
     id: `rechnung-${e.schluessel}`, art: 'rechnung_abweichung', bereich: 'laden', ton: 'crit', zuerst: true, alterTage: tageSeit(e.eingang, jetzt),
-    titel: `${titel(e)} weicht von der AB ab`,
-    kontext: `${e.abweichungen.map(a => abweichungText(a, { mitBetraegen: Boolean(e.entwurf) })).join(' · ')}${e.entwurf && summe(e) > 0 ? ` · zusammen ${eur(summe(e))} zu viel` : ''}`,
+    titel: `${titel(e)} weicht ${bezug(e)} ab`,
+    kontext: `${e.abweichungen.map(a => abweichungText(a, { mitBetraegen: Boolean(e.entwurf) })).join(' · ')}${e.entwurf && summe(e) > 0 ? ` · zusammen ${eur(summe(e))} zu viel` : ''}${gutschriftText(e, Boolean(e.entwurf))}${restText(e)}`,
     // Der Entwurf kommt nur beim Inhaber an; die anderen sehen die Zeile in der Ansicht Laden.
     knopf: e.entwurf ? { text: 'Text für den Lieferanten', vertreter: `rechnung-${e.schluessel}` } : { text: 'Ansehen', href },
   }));
@@ -138,10 +165,10 @@ export function lieferantEntwurf(e) {
   const nurHinweis = (e.abweichungen || []).length > 0 && e.abweichungen.every(a => a.art === 'zuschlag-hinweis');
   return {
     an: null,
-    betreff: `Ihre Rechnung${e.nummer ? ` ${e.nummer}` : ''}: Abweichung zur Auftragsbestätigung`,
+    betreff: `Ihre Rechnung${e.nummer ? ` ${e.nummer}` : ''}: Abweichung ${e.quelle === 'satz' ? 'zum vereinbarten Preis' : 'zur Auftragsbestätigung'}`,
     text: [
       'Guten Tag,', '',
-      `in Ihrer Rechnung${e.nummer ? ` ${e.nummer}` : ''} weichen folgende Positionen von Ihrer Auftragsbestätigung ab:`, '',
+      `in Ihrer Rechnung${e.nummer ? ` ${e.nummer}` : ''} weichen folgende Positionen ${e.quelle === 'satz' ? 'vom vereinbarten Preis' : 'von Ihrer Auftragsbestätigung'} ab:`, '',
       ...e.abweichungen.map(a => `- ${abweichungText(a, { mitBetraegen: true })}`), '',
       nurHinweis ? 'Können Sie uns bitte bestätigen, in welcher Höhe der Zuschlag gilt und wo er in der Auftragsbestätigung steht?'
         : `Können Sie das bitte prüfen und uns eine korrigierte Rechnung oder eine Gutschrift${s > 0 ? ` über ${eur(s)} netto` : ''} schicken?`, '',

@@ -58,7 +58,7 @@ entscheidet.** Einweisung für die Mitarbeiter: `ladenpost-einweisung.md`.
 - [ ] Spamschutz des Postfachs prüfen (Ladenpost hat keinen Spam-Knopf).
 
 **Entscheidungen des Inhabers** (aus der Lückenprüfung, Empfehlung zuerst)
-- [ ] **KI-Entwurf mit Kundenmails:** freigeben erst mit PR 3484 (belegte Fakten, „Bitte prüfen“) und geklärter Abo-Frage; bis dahin nicht benutzen.
+- [ ] **KI-Entwurf mit Kundenmails:** „Antwort vorschlagen“ (belegte Fakten, „Bitte prüfen“, Lücken sperren das Senden) ist gebaut und per `ladenpost-ki.json` ausgeschaltet; einschalten erst nach geklärter Abo-Frage (q-chat-12). Bis dahin den alten Knopf „Entwurf von Claude“ nicht benutzen.
 - [ ] **Angefangene Mails nach dem Abmelden:** Empfehlung behalten (heute so): sie bleiben am Rechner, die Nächste sieht sie oben und kann sie weiterschreiben oder verwerfen; sonst löschen.
 - [ ] **Was aus kontakt@ an den Laden weitergeleitet wird:** Empfehlung nur Lieferanten-Belege, nie Kundenmails.
 - [ ] **Reihenfolge:** Empfehlung zunächst nach Wartezeit (heute so); Bestellkunden vorziehen später.
