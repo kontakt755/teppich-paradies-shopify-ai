@@ -94,6 +94,45 @@ export function sortiereVorgaenge(liste, art) {
   return [...liste].sort(nach(x => x.stand.am));
 }
 
+const uhrVon = d => new Date(d).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
+const tagKurz = tag => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.`;
+/** "heute 14:10", "gestern 14:10", "22.12. 14:10", aus einem anderen Jahr "22.12.25 14:10" (Uhr des Ladens). */
+export function zeitWort(iso, jetzt = new Date()) {
+  const d = new Date(iso || '');
+  if (Number.isNaN(d.getTime())) return '';
+  const tag = tagVon(d);
+  const vorn = tag === tagVon(jetzt) ? 'heute' : tag === tagPlus(jetzt, -1) ? 'gestern' : `${tagKurz(tag)}${tag.slice(0, 4) === tagVon(jetzt).slice(0, 4) ? '' : tag.slice(2, 4)}`;
+  return `${vorn} ${uhrVon(d)}`;
+}
+const ANRUF = Object.freeze({ angerufen: 'angerufen', 'nicht-erreicht': 'nicht erreicht', rueckruf: 'Rückruf vereinbart', 'im-laden': 'war im Laden' });
+
+/**
+ * Statuszeile je Vorgang in der Arbeitsliste. Beantwortet ohne Klick: wer kuemmert sich, wurde geantwortet oder
+ * angerufen, wartet der Kunde auf uns oder wir auf ihn, wann wird nachgefasst, ist es erledigt. `wichtig` = zu tun
+ * (hebt die Ansicht hervor). Erwartet die Zeile aus /api/laden/post-vorgaenge (stand, letzte, uebergabe, schreibt).
+ * @returns {{text: string, wichtig: boolean}[]}
+ */
+export function statusTeile(v, { ich = '', jetzt = new Date() } = {}) {
+  const s = v.stand; const l = v.letzte || {};
+  const teile = [];
+  const dazu = (text, wichtig = false) => teile.push({ text, wichtig });
+  for (const w of v.schreibt || []) if (w.wer !== ich) dazu(`${w.wer} schreibt gerade (seit ${uhrVon(w.seit)} Uhr)`, true);
+  if (s.art === 'erledigt') { dazu(`erledigt ${zeitWort(s.am, jetzt)}${l.erledigt?.wer ? ` (${l.erledigt.wer})` : ''}`); return teile; }
+  const offen = s.art === 'neu' || (s.art === 'wir' && !s.wiedermelden);
+  if (v.uebergabe) dazu(v.uebergabe.an === ich ? `von ${v.uebergabe.von} an dich übergeben` : `von ${v.uebergabe.von} an ${v.uebergabe.an} übergeben`, v.uebergabe.an === ich);
+  else if (s.wer) dazu(s.wer === ich ? 'du kümmerst dich' : `${s.wer} kümmert sich`);
+  else if (offen) dazu('niemand kümmert sich');
+  if (l.antwort) dazu(`geantwortet ${zeitWort(l.antwort.am, jetzt)}${l.antwort.haupt ? ' aus kontakt@' : l.antwort.wer ? ` (${l.antwort.wer})` : ''}`);
+  else if (['neu', 'wir'].includes(s.art)) dazu('noch nicht geantwortet');
+  if (l.anruf) dazu(`${ANRUF[l.anruf.art] || 'angerufen'} ${zeitWort(l.anruf.am, jetzt)}${l.anruf.wer ? ` (${l.anruf.wer})` : ''}`);
+  if (s.art === 'neu' || (offen && s.grund)) dazu(`Kunde wartet seit ${zeitWort(s.am, jetzt)}`, true);
+  else if (offen) dazu(`wir sind dran seit ${zeitWort(s.am, jetzt)}`, true);
+  else if (s.art === 'kunde') dazu('wartet auf Kunde');
+  else if (s.art === 'lieferant') dazu('wartet auf Lieferant');
+  if (s.nachfassenAm) dazu(`${s.wiedermelden ? 'wieder melden' : 'nachfassen'} ${!s.faellig ? `am ${tagKurz(s.nachfassenAm)}` : s.nachfassenAm === tagVon(jetzt) ? 'heute' : `seit ${tagKurz(s.nachfassenAm)}`}`, Boolean(s.faellig));
+  return teile;
+}
+
 /** "Wir sind dran" in drei Gruppen: was wirklich eine Antwort braucht, steht vorn. Keine Gruppe verschwindet, jede zeigt ihre Zahl. */
 export const GRUPPEN = Object.freeze({ aktuell: 'Aktuell', bestaetigung: 'Bestätigungen', aelter: 'Älter' });
 export const AELTER_TAGE = 14;

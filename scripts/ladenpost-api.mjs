@@ -200,6 +200,22 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   }
   const imFenster = m => m.am && now() - new Date(m.am) <= STAND_TAGE * 86_400_000;
 
+  /**
+   * Fuer die Statuszeile der Arbeitsliste: letzte Antwort (Laden mit Namen oder aus kontakt@, nur Zeitpunkt), letzter
+   * Telefonvermerk und wer abgehakt hat. Alles aus Mails der Uebersicht und Eintraegen, nichts Neues wird abgefragt.
+   */
+  function letzteSchritte(v, mails) {
+    const e = v?.eintraege || [];
+    const gesendet = e.filter(x => x.art === 'gesendet');
+    const aus = mails.filter(m => m.vonUns && m.am).sort((a, b) => String(a.am).localeCompare(String(b.am))).at(-1) || null;
+    const eigen = gesendet.at(-1);
+    let antwort = aus ? { am: new Date(aus.am).toISOString(), wer: aus.id ? gesendet.find(g => Math.abs(new Date(g.am) - new Date(aus.am)) <= 180_000)?.wer || null : null, haupt: !aus.id } : null;
+    if (eigen && (!antwort || eigen.am > antwort.am)) antwort = { am: eigen.am, wer: eigen.wer, haupt: false };
+    const anruf = e.filter(x => ['angerufen', 'nicht-erreicht', 'rueckruf', 'im-laden'].includes(x.art)).at(-1);
+    const erledigt = v?.stand?.art === 'erledigt' ? e.filter(x => x.art === 'erledigt').at(-1) : null;
+    return { antwort, anruf: anruf ? { art: anruf.art, am: anruf.am, wer: anruf.wer } : null, erledigt: erledigt ? { am: erledigt.am, wer: erledigt.wer } : null };
+  }
+
   function vorgangFuer(adresse, { lieferant = false, mails = [] } = {}) {
     if (!adresse) return null;
     const alle = leseVorgaenge(vorgaengePfad(dir()));
@@ -371,7 +387,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         if (v?.stand || v?.antwortAm) antworten.set(adresse, stand.grund ? stand.am : null);
         else if (offen && now() - new Date(stand.am) > MERKEN_AB_TAGE * 86_400_000) antworten.set(adresse, stand.am);
         const echte = m.filter(x => x.id).sort((a, b) => String(b.am).localeCompare(String(a.am)));
-        liste.push({ id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand, klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v) });
+        liste.push({ id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand, klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), letzte: letzteSchritte(v, m) });
       }
       try { merkeAntworten(vorgaengePfad(dir()), antworten, { anlegen: true }); } catch { /* beim naechsten Abruf wieder */ }
       const adressen = new Map();

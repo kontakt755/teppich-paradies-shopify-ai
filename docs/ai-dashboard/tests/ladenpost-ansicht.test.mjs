@@ -288,3 +288,49 @@ test('P4 Bei "Wir sind dran" heisst das Datum "Wieder melden am", beim Warten "N
   a.u.zeige();
   assert.match(a.u.html, /Nachfassen am <input type="date" id="postNachfassen" value="2026-12-30"/);
 });
+
+// ---------- P5: Startansicht "Was ist zu tun" mit Statuszeile ----------
+test('P5 Statuszeile beantwortet die Fragen ohne Klick', () => {
+  const jetzt = new Date('2026-12-23T12:00:00Z');
+  const text = v => lp.statusTeile(v, { ich: 'Person B', jetzt }).map(t => t.text).join(' · ');
+  assert.equal(text({ stand: { art: 'kunde', wer: 'Anna', am: '2026-12-22T13:10:00Z', nachfassenAm: '2026-12-29', faellig: false }, letzte: { antwort: { am: '2026-12-22T13:10:00Z', wer: null, haupt: false } } }),
+    'Anna kümmert sich · geantwortet gestern 14:10 · wartet auf Kunde · nachfassen am 29.12.');
+  assert.equal(text({ stand: { art: 'neu', am: '2026-12-23T08:05:00Z', wer: null }, letzte: {} }), 'niemand kümmert sich · noch nicht geantwortet · Kunde wartet seit heute 09:05');
+  assert.equal(text({ stand: { art: 'wir', am: '2026-12-23T09:00:00Z', wer: 'Person A', nachfassenAm: '2026-12-23', faellig: true, wiedermelden: true }, letzte: { anruf: { art: 'rueckruf', am: '2026-12-20T09:00:00Z', wer: 'Person A' }, antwort: { am: '2026-12-19T09:00:00Z', haupt: true } } }),
+    'Person A kümmert sich · geantwortet 19.12. 10:00 aus kontakt@ · Rückruf vereinbart 20.12. 10:00 (Person A) · wieder melden heute');
+  assert.equal(text({ stand: { art: 'erledigt', am: '2026-12-23T10:00:00Z' }, letzte: { erledigt: { am: '2026-12-23T10:00:00Z', wer: 'Person A' } } }), 'erledigt heute 11:00 (Person A)');
+  assert.equal(text({ stand: { art: 'wir', am: '2026-12-23T10:00:00Z', wer: 'Person B' }, uebergabe: { von: 'Person A', an: 'Person B', am: '2026-12-23T10:00:00Z' }, schreibt: [{ wer: 'Person A', seit: '2026-12-23T11:30:00Z' }, { wer: 'Person B', seit: '2026-12-23T11:00:00Z' }], letzte: {} }),
+    'Person A schreibt gerade (seit 12:30 Uhr) · von Person A an dich übergeben · noch nicht geantwortet · wir sind dran seit heute 11:00');
+});
+
+test('P5 Beim Oeffnen steht "Was ist zu tun": an mich Uebergebenes, wer wartet (aelteste zuerst), Faelliges, wir warten, Erledigtes zu', async () => {
+  const a = ansicht();
+  const z = (adresse, stand, mehr = {}) => ({ id: `${adresse}-m`, adresse, name: adresse.split('@')[0], betreff: 'Frage', stand: { wer: null, ...stand }, letzte: {}, ...mehr });
+  a.u.antwort.vorgaenge = arbeit([
+    z('erledigt@example.com', { art: 'erledigt', am: '2026-12-23T08:00:00.000Z' }),
+    z('wartet@example.com', { art: 'kunde', am: '2026-12-22T08:00:00.000Z', nachfassenAm: '2026-12-29' }),
+    z('jung@example.com', { art: 'wir', grund: 'Antwort da', am: '2026-12-23T09:00:00.000Z' }),
+    z('faellig@example.com', { art: 'kunde', am: '2026-12-10T08:00:00.000Z', nachfassenAm: '2026-12-17', faellig: true }),
+    z('alt@example.com', { art: 'neu', am: '2026-12-23T07:00:00.000Z' }),
+    z('fuermich@example.com', { art: 'wir', am: '2026-12-23T09:30:00.000Z', wer: 'Person B' }, { uebergabe: { von: 'Person A', an: 'Person B', am: '2026-12-23T09:30:00.000Z', notiz: 'bitte Muster schicken' } }),
+    z('spaeter@example.com', { art: 'wir', am: '2026-12-23T09:00:00.000Z', wer: 'Person A', nachfassenAm: '2026-12-30', wiedermelden: true }),
+  ]);
+  a.u.antwort.ordner = { ordner: [{ schluessel: 'SU5CT1g', name: 'Posteingang', art: 'eingang', ungelesen: 3, mails: 10 }], personen: PERSONEN, bausteine: [] };
+  await a.holeArbeit();
+  a.post.ordner = a.u.antwort.ordner;
+  a.u.zeige();
+  const h = a.u.html;
+  const pos = t => h.indexOf(t);
+  assert.equal(a.post.bereich, 'start');
+  assert.ok(pos('aria-label="An dich übergeben"') > 0);
+  const reihe = ['fuermich@', 'alt@', 'jung@', 'faellig@', 'wartet@', 'spaeter@', 'erledigt@'].map(t => pos(`data-post-mail="${t}`));
+  assert.deepEqual([...reihe].sort((x, y) => x - y), reihe, `Reihenfolge ${reihe}`);
+  assert.ok(reihe.every(x => x > 0));
+  assert.match(h, /<details class="post-alt post-abschnitt" data-post-klapp="erledigt"><summary>Erledigt \(1\)<\/summary>/);
+  assert.match(h, /„bitte Muster schicken“/);
+  assert.match(h, /data-post-ordner="SU5CT1g">Zum Posteingang \(3 ungelesen\)</);
+  // Links: "Übersicht" ist gewaehlt, Wieder melden hat eine eigene Liste, "Wir sind dran" zaehlt den vorgemerkten nicht.
+  assert.match(h, /data-post-bereich="start" aria-current="true"><span>Übersicht<\/span>/);
+  assert.match(h, /data-post-bereich="spaeter"><span>Wieder melden<\/span><span class="post-zahl">1<\/span>/);
+  assert.match(h, /data-post-bereich="wir"><span>Wir sind dran<\/span><span class="post-zahl post-neu">2<\/span>/);
+});

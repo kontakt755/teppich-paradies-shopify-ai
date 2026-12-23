@@ -565,3 +565,23 @@ test('P4 Rueckruf vereinbart: Datum und Notiz im Verlauf; "Angerufen - erreicht"
   const nach = await a.klick('angerufen');
   assert.deepEqual([nach.stand.nachfassenAm, nach.stand.wiedermelden], [null, undefined]);
 });
+
+// ---------- P5: die Zeile der Arbeitsliste weiss, wer geantwortet oder angerufen hat ----------
+test('P5 Zeile: letzte Antwort mit Namen, aus kontakt@ nur der Zeitpunkt; letzter Telefonvermerk', async () => {
+  const s = pruefstand({ haupt: [{ an: ['zwei@example.com'], am: Date.parse(um('09:40:00')), automatisch: false, betreff: 'Geheim', text: 'Geheim' }] });
+  s.kundenmail('m1', '09:00:00');
+  s.kundenmail('m2', '09:10:00', { adresse: 'zwei@example.com' });
+  const a = s.platz('Person A');
+  await a.oeffne('m1');
+  s.stelle('10:00:00'); await a.antworte('antwort-p5-00001');
+  s.stelle('10:05:00'); await a.oeffne('m1'); await a.klick('angerufen');
+  await s.post.vorgaenge(); await ruhe();
+  s.stelle('10:06:00');
+  const zeilen = (await s.post.vorgaenge()).vorgaenge;
+  const eins = zeilen.find(v => v.adresse === KUNDE);
+  assert.deepEqual(eins.letzte.antwort, { am: um('10:00:00'), wer: 'Person A', haupt: false });
+  assert.deepEqual(eins.letzte.anruf, { art: 'angerufen', am: um('10:05:00'), wer: 'Person A' });
+  const zwei = zeilen.find(v => v.adresse === 'zwei@example.com');
+  assert.deepEqual(zwei.letzte.antwort, { am: um('09:40:00'), wer: null, haupt: true });
+  assert.equal(JSON.stringify(zeilen).includes('Geheim'), false);
+});
