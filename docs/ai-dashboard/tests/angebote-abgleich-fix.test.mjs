@@ -30,12 +30,54 @@ test('Antwort ohne Nummer zaehlt, wenn die Adresse aus einer Mail mit der Nummer
 test('Gelernt wird nur Eindeutiges: Weiterleitung, zwei Fremde, Lieferant, fremder Kontakt verdecken keinen wartenden Kunden', () => {
   const wir = p => mailStand({ angebote: [A], eingang: [], ausgang: [], ...p }).x1?.wirAm;
   const verleger = { an: ['verleger@handwerk.example'], betreff: 'Termin naechste Woche', am: am(1), postfach: V };
-  assert.equal(wir({ ausgang: [{ ...verleger, betreff: 'WG: AG9701', am: am(12) }, verleger] }), iso(12), 'Weiterleitung lehrt keine Adresse');
+  assert.equal(wir({ ausgang: [{ ...verleger, betreff: 'WG: AG9701', am: am(12) }, verleger] }), undefined, 'Weiterleitung ist keine Antwort und lehrt keine Adresse');
   assert.equal(wir({ eingang: [frage, { ...frage, von: 'verleger@handwerk.example' }], ausgang: [verleger] }), undefined, 'zwei Fremde: nicht raten');
   assert.equal(wir({ eingang: [{ ...frage, von: 'info@liefert.example' }], ausgang: [{ ...verleger, an: ['info@liefert.example'] }], lieferanten: ['liefert.example'] }), undefined);
   assert.equal(wir({ kontakte: { anderer: { emails: ['mia@privat.example'] } }, eingang: [frage], ausgang: [antwort] }), undefined, 'Adresse gehoert einem anderen Kontakt');
   const B = { id: 'x2', nummer: 'AG9702', datum: tageVor(30), kontaktId: 'ky' };
   assert.equal(mailStand({ angebote: [A, B], eingang: [frage, { ...frage, betreff: 'AG9702' }], ausgang: [antwort] }).x1.wirAm, undefined, 'eine Adresse, zwei Kunden');
+});
+
+test('Belegversand jeder Art ist keine Antwort; mit AW: schon - bei gelernter und bei Lexware-Adresse', () => {
+  for (const kontakte of [{}, { kx: { emails: [frage.von] } }]) {
+    const wir = betreff => mailStand({ angebote: [A], kontakte, eingang: [frage], ausgang: [{ ...antwort, betreff }] }).x1.wirAm;
+    for (const b of ['Auftragsbestätigung AB9001 von Teppich Paradies', 'Mahnung zu RE99001', '2. Mahnung', 'Zahlungserinnerung RE99001', 'Lieferschein LS9001',
+      'Ihre Rechnung', 'Abschlagsrechnung RE99001', 'Rechnungskorrektur RK9001', 'Gutschrift GS9001', 'Bestellung #9001 bestätigt']) assert.equal(wir(b), undefined, b);
+    for (const b of ['AW: Auftragsbestätigung AB9001', 'Rechnungsadresse geklärt', 'Bestellung der Leisten', 'Lieferscheinfrage geklärt', 'Angebot AG9701']) assert.equal(wir(b), iso(9), b);
+  }
+});
+
+test('Mail mit Nummer an Unbekannte ist keine Antwort an den wartenden Kunden', () => {
+  const wir = (ausgang, extra = {}) => mailStand({ angebote: [A], eingang: [frage], ausgang, ...extra }).x1.wirAm;
+  const an = (x, betreff) => ({ an: [x], betreff, am: am(1), postfach: V });
+  assert.equal(wir([an('verleger@handwerk.example', 'WG: Angebot AG9701')]), undefined);
+  assert.equal(wir([an('neu@material.example', 'Material für AG9701')]), undefined);
+  assert.equal(wir([an('neu@material.example', 'Angebot AG9701')]), undefined, 'der Kunde ist aus seiner eigenen Mail bekannt');
+  assert.equal(wir([an(frage.von, 'Angebot AG9701')]), iso(1), 'an den Kunden selbst zaehlt');
+  assert.equal(wir([an('chef@bau.example', 'WG: AG9701')], { kontakte: { kx: { emails: ['chef@bau.example', frage.von] } } }), iso(1), 'bekannte Adresse zaehlt auch weitergeleitet');
+});
+
+test('Lernen aus unserer Mail: genau ein Fremder, kein Betreff an Dritte, nie Verleger oder Adressen aus den Stammdaten', async () => {
+  const { gelernteAdressen, lieferantenAdressen } = await import('../../../operations/lib/lexware-angebote-abgleich.mjs');
+  const lernt = (an, betreff, lieferanten = []) => [...(gelernteAdressen({ angebote: [A], ausgang: [{ an, betreff, am: am(8) }], lieferanten }).get('k:kx') || [])];
+  assert.deepEqual(lernt(['mia@privat.example'], 'Angebot AG9701'), ['mia@privat.example']);
+  assert.deepEqual(lernt(['mia@privat.example', 'verleger@handwerk.example'], 'Angebot AG9701'), [], 'zwei Fremde: nicht raten');
+  assert.deepEqual(lernt(['verleger@handwerk.example'], 'Termin AG9701'), [], 'Betreff an Dritte');
+  assert.deepEqual(lernt(['mia@privat.example'], 'Ihr neuer Boden (AG9701)'), ['mia@privat.example'], 'freier Betreff an den Kunden');
+  const stamm = { lieferanten: { Z: { ware: { mail: 'Vera <Vertreter@privat.example>' }, mail: { x: 1 }, vertreter: { mail: 'zwei@privat.example' } } } };
+  assert.deepEqual(typeof lieferantenAdressen === 'function' && lieferantenAdressen(stamm), ['vertreter@privat.example', 'zwei@privat.example']);
+  assert.deepEqual(lernt(['vertreter@privat.example'], 'Angebot AG9701', ['vertreter@privat.example']), []);
+});
+
+test('Zweite kontakt@-Suche: ihr Ergebnis erreicht den Laden-Stand nie, auch nicht bei belegter, dem Laden bekannter Adresse', async () => {
+  const datei = path.join(fs.mkdtempSync(path.join(PRIVAT_DIR, 'abgleich-zweite-')), 'abgleich.json');
+  const bekannt = 'paar@privat.example';
+  await angeboteAbgleichen(datei, { daten: { angebote: [A, { ...A, id: 'x3', nummer: 'AG9703', kontaktId: 'kz' }] }, kontakte: { kz: { emails: [bekannt] } }, jetzt: JETZT, deps: {
+    ladenZugang: {}, hauptZugang: {}, belegt: new Set([bekannt]), eingangLadenFn: async () => [], gesendetLadenFn: async () => [],
+    kontaktMailsFn: async (_z, o) => (o.adressen.includes(frage.von) ? { eingang: [], ausgang: [{ ...antwort, an: [frage.von, bekannt] }] } : { eingang: [{ ...frage, postfach: K }], ausgang: [] }) } });
+  const d = JSON.parse(fs.readFileSync(datei, 'utf8'));
+  assert.equal(d.mail.x3.wirAm, iso(9));
+  assert.deepEqual(d.laden, {});
 });
 
 test('Rechnungsversand ist keine Antwort auf die Kundenfrage, eine Antwort auf die Rechnungsmail schon', () => {
@@ -111,6 +153,8 @@ test('Ansicht: letzter eigener Kontakt steht in der Zeile; Zahl der Kunden ohne 
   const v = { datum: tageVor(30), wirAm: iso(7) };
   assert.equal(nachfassen.letzterKontaktText(v), 'Zuletzt von uns geschrieben am 16.12., seitdem keine Rückmeldung.');
   assert.equal(nachfassen.letzterKontaktText({ ...v, wirAm: `${v.datum}T10:00:00` }), null, 'die Angebotsmail selbst ist kein Nachfassen');
+  assert.equal(nachfassen.letzterKontaktText({ ...v, kundeAm: iso(3) }), 'Zuletzt von uns geschrieben am 16.12., danach hat der Kunde geschrieben.');
+  assert.match(nachfassen.letzterKontaktText({ ...v, kundeAm: iso(9) }), /seitdem keine Rückmeldung/);
   assert.equal(nachfassen.ohneAdresseText({ ohneAdresse: 3 }), null, 'ohne Abgleich kein Hinweis');
   assert.match(nachfassen.ohneAdresseText({ stand: iso(0), ohneAdresse: 3 }), /Bei 3 Kunden fehlt/);
   const ordner = path.join(PRIVAT_DIR, 'lexware-angebote');

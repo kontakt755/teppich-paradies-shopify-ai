@@ -241,6 +241,7 @@ export function wartetText(v, { inhaber = false } = {}) {
 export function letzterKontaktText(v) {
   if (!v.wirAm || !(ms(v.wirAm) >= ms(`${v.datum}T00:00:00`) + TAG_MS)) return null;
   const tag = new Date(v.wirAm).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit' });
+  if ((ms(v.kundeAm) ?? 0) > ms(v.wirAm)) return `Zuletzt von uns geschrieben am ${tag}, danach hat der Kunde geschrieben.`;
   return `Zuletzt von uns geschrieben am ${tag}, seitdem keine Rückmeldung.`;
 }
 

@@ -1832,11 +1832,13 @@ und die Ansicht zeigt „Mails: Stand von …“ (`mailStandAlt`, Zeitpunkt `mai
 verkauf@ abhängt). Mitarbeiter sehen nur „hatte zuletzt eine Störung“ und nur bei Störungen von verkauf@/Kalender.
 
 **Unsere Antwort erkennen** (`gelernteAdressen`, 23.12.2026): Antworten tragen oft keine Angebotsnummer. Kennt Lexware
-keine Adresse, lernt der Lauf sie aus dem Mailverkehr – aus einer Mail mit der Nummer im Betreff, nur wenn sie eindeutig
-ist (keine Weiterleitung, kein Lieferant, kein anderer Kontakt, nicht mehrere Fremde). Nur im Speicher. In kontakt@ folgt
+keine Adresse, lernt der Lauf sie aus dem Mailverkehr – aus einer Kundenmail mit der Nummer im Betreff, ersatzweise
+aus unserer Mail mit der Nummer an genau einen Fremden, und nur eindeutig (keine Weiterleitung, kein Betreff wie „Termin“ oder „Material“, keine Adresse aus den
+Lieferanten-Stammdaten, kein anderer Kontakt, nicht mehrere Fremde). Unsere Mail mit Nummer zählt nur an eine bekannte oder
+gelernte Kundenadresse: „WG: Angebot AG…“ an den Verleger beantwortet nichts. Im Zweifel bleibt „wartet“ stehen. Nur im Speicher. In kontakt@ folgt
 bei Bedarf eine zweite Suche mit dort gelernten Adressen; ihr Ergebnis geht nur in den Inhaber-Stand `mail`. Eigene Mails
 in Themenordnern von verkauf@ zählen mit (`abgelegteAntworten`; Papierkorb nicht, dort liegen auch verworfene Entwürfe),
-`googlemail.com` gilt als `gmail.com`, Rechnungsversand zählt nicht als Antwort. Fehlt die Lexware-Adresse, sagt es die
+`googlemail.com` gilt als `gmail.com`, Belegversand (Rechnung, Auftragsbestätigung, Mahnung, Lieferschein … ohne „AW:“) zählt nicht als Antwort. Fehlt die Lexware-Adresse, sagt es die
 Ansicht (`ohneAdresseText`); eine Antwort ohne jede Nummer im Verkehr ist nur mit `kontakte.json` erkennbar.
 
 **Vertraulichkeit kontakt@ (Laden-Sicht):** Der Abgleich rechnet zwei Stände: `mail` (Inhaber, alle Quellen) und

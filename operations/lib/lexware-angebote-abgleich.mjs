@@ -51,8 +51,12 @@ export const istAutomatik = ({ betreff = '', autoSubmitted = '', precedence = ''
   (autoSubmitted && !/^no$/i.test(autoSubmitted.trim())) || /auto_reply|bulk|junk|list/i.test(precedence) || AUTOMATIK_BETREFF.test(betreff);
 
 const adressenAus = text => (String(text ?? '').replace(/"(?:[^"\\]|\\.)*"/g, ' ').match(/[^\s<>,;()]+@[^\s<>,;()]+/g) || []).map(a => a.toLowerCase());
-/** Rechnungsversand aus Lexware ("Rechnung RE... von ...") ist keine Antwort auf eine Kundenfrage; "AW: Rechnung ..." schon. */
-const RECHNUNGSVERSAND = /^\s*(abschlags|schluss|teil|anzahlungs)?rechnung\s+re\s*\d+/i;
+/**
+ * Belegversand (Lexware, Shop) ist keine Antwort auf eine Kundenfrage: Betreff beginnt mit einer Belegart, auch "Ihre Rechnung"
+ * oder "2. Mahnung". "AW: Rechnung ..." ist eine Antwort. Im Zweifel bleibt "wartet" stehen: ein Fehlalarm ist besser als
+ * ein verlorener Kunde. "Angebot AG..." zaehlt weiter: ein erneut geschicktes Angebot ist eine Reaktion.
+ */
+const BELEGVERSAND = /^\s*(\d+\.\s*)?((ihre?|unsere?|neue)\s+)?([a-zäöüß]*rechnung(skorrektur)?|(auftrags|bestell|versand|liefer|zahlungs)best(ä|ae)tigung|(\S+\s+)?mahnung|zahlungserinnerung|lieferschein|gutschrift|stornierung|bestellung\s+#|sendungsverfolgung)(?![a-zäöüß])/i;
 
 /** Vergleichsform einer Adresse: klein; googlemail.com und gmail.com sind dasselbe Postfach. */
 export const adresseNorm = a => String(a ?? '').trim().toLowerCase().replace(/@googlemail\.com$/, '@gmail.com');
@@ -60,16 +64,25 @@ const tag0 = datum => Date.parse(`${datum}T00:00:00`);
 
 const domainVon = x => String(x).split('@').at(-1);
 
+/** Betreffs, mit denen wir eher Verleger und Lieferanten anschreiben als den Kunden. */
+const AN_DRITTE = /\b(termin|material|montage|einsatz|bestellung|lieferung|preisanfrage)/i;
+
+/** Alle Mailadressen aus den Lieferanten-Stammdaten (Felder `mail`, auch Vertreter mit Privatadresse) - keine davon ist ein Kunde. */
+export function lieferantenAdressen(wert) {
+  if (!wert || typeof wert !== 'object') return [];
+  return [...new Set(Object.entries(wert).flatMap(([k, w]) => (k === 'mail' ? (typeof w === 'string' ? adressenAus(w).map(adresseNorm) : lieferantenAdressen(w)) : lieferantenAdressen(w))))];
+}
+
 /** Wem gehoert eine Adresse: bekannte Adressen aus Lexware je Kontakt und die Pruefung "kann das der Kunde sein?". */
 function adressPruefung({ kontakte = {}, lieferanten = [] }) {
-  const lieferant = new Set(lieferanten.map(d => String(d).toLowerCase()));
+  const lieferant = new Set(lieferanten.map(adresseNorm)); // Domains und einzelne Adressen
   const kundenAdressen = a => (kontakte[a.kontaktId]?.emails || []).map(adresseNorm).filter(e => e && !EIGENE_ABSENDER.test(e));
   // Nummer im Betreff allein reicht nicht (Pruefung 23.12., P2-4): die Adresse muss zum Kunden passen - eine
   // bekannte Adresse oder dieselbe Firmendomain; ohne bekannte Adresse jeder Fremde ausser Lieferanten.
   // Eigene Adressen (interne Weiterleitung "WG: AG...") zaehlen nie.
   const vomKunden = (a, adr) => {
     if (!adr || EIGENE_ABSENDER.test(adr)) return false;
-    if (lieferant.has(domainVon(adr))) return false;
+    if (lieferant.has(domainVon(adr)) || lieferant.has(adr)) return false;
     const bekannt = kundenAdressen(a);
     if (!bekannt.length) return true;
     return bekannt.includes(adr) || (!PRIVATMAIL.has(domainVon(adr)) && bekannt.some(b => domainVon(b) === domainVon(adr)));
@@ -84,8 +97,10 @@ const kontaktSchluessel = a => (a.kontaktId ? `k:${a.kontaktId}` : `a:${a.id}`);
  * Kundenadressen aus dem Mailverkehr selbst (Fehlalarme 23.12.2026): Lexware kennt oft keine Adresse, oder die
  * Kontaktablage ist noch nicht gefuellt. Schrieb der Kunde einmal mit der Angebotsnummer im Betreff, ist seine
  * Adresse bekannt - und unsere spaetere Antwort OHNE Nummer wird erkannt. Gelernt wird nur, was eindeutig ist:
- *   - Mail ab dem Angebotstag mit der Nummer im Betreff, von einer moeglichen Kundenadresse (vomKunden), oder von
- *     uns an genau einen Fremden (keine Weiterleitung - die geht an Kollegen, Verleger, Lieferanten)
+ *   - Mail ab dem Angebotstag mit der Nummer im Betreff, von einer moeglichen Kundenadresse (vomKunden)
+ *   - nur wenn der Kunde nie mit der Nummer schrieb: unsere Mail mit der Nummer an genau einen Fremden. Keine
+ *     Weiterleitung und kein Betreff wie "Termin AG..." oder "Material fuer AG..." (AN_DRITTE) - die gehen an Verleger und
+ *     Lieferanten. Rutscht doch einer durch, gibt es hoechstens einen Fehlalarm; ein wartender Kunde geht nicht verloren
  *   - die Adresse gehoert keinem anderen Kontakt, weder in Lexware noch gelernt
  *   - ohne Adresse in Lexware bleibt genau eine uebrig; bei mehreren wird nicht geraten
  * Nur im Speicher; gespeichert werden weiter nur Zeitpunkte.
@@ -98,8 +113,8 @@ export function gelernteAdressen({ angebote = [], kontakte = {}, eingang = [], a
   const gehoert = (adr, k) => { if (!besitzer.has(adr)) besitzer.set(adr, new Set()); besitzer.get(adr).add(k); };
   for (const [id, k] of Object.entries(kontakte)) for (const e of k?.emails || []) gehoert(adresseNorm(e), `k:${id}`);
   for (const a of angebote) { const n = agSchluessel(a.nummer); if (n) jeNummer.set(n, [...(jeNummer.get(n) || []), a]); }
-  const roh = new Map();
-  const lerne = (m, adr) => {
+  const vonIhm = new Map(), anIhn = new Map();
+  const lerne = (roh, m, adr) => {
     for (const a of agNummern(m.betreff).flatMap(n => jeNummer.get(n) || [])) {
       if (!(m.am >= tag0(a.datum)) || !vomKunden(a, adr)) continue;
       const k = kontaktSchluessel(a);
@@ -109,14 +124,14 @@ export function gelernteAdressen({ angebote = [], kontakte = {}, eingang = [], a
       roh.get(k).adressen.add(adr);
     }
   };
-  for (const m of eingang) if (Number.isFinite(m.am) && !m.automatisch) lerne(m, adresseNorm(m.von));
+  for (const m of eingang) if (Number.isFinite(m.am) && !m.automatisch) lerne(vonIhm, m, adresseNorm(m.von));
   for (const m of ausgang) {
-    if (!Number.isFinite(m.am) || m.automatisch || istWeiterleitung(m.betreff)) continue;
+    if (!Number.isFinite(m.am) || m.automatisch || istWeiterleitung(m.betreff) || AN_DRITTE.test(m.betreff)) continue;
     const fremde = [...new Set((m.an || []).map(adresseNorm))].filter(x => x && !EIGENE_ABSENDER.test(x));
-    if (fremde.length === 1) lerne(m, fremde[0]);
+    if (fremde.length === 1) lerne(anIhn, m, fremde[0]);
   }
   const aus = new Map();
-  for (const [k, { adressen, inLexware }] of roh) {
+  for (const [k, { adressen, inLexware }] of new Map([...anIhn, ...vonIhm])) {
     if (!inLexware && adressen.size > 1) continue;
     const sicher = [...adressen].filter(x => besitzer.get(x).size === 1);
     if (sicher.length) aus.set(k, new Set(sicher));
@@ -165,11 +180,14 @@ export function mailStand({ angebote = [], kontakte = {}, eingang = [], ausgang 
     for (const a of perAdresse) if (!perNummer.has(a) && m.am >= tag0(a.datum) + TAG_MS) merke(a.id, 'kunde', m.am, m.postfach);
   }
   for (const m of ausgang) {
-    if (!Number.isFinite(m.am) || m.automatisch || RECHNUNGSVERSAND.test(m.betreff || '')) continue;
+    if (!Number.isFinite(m.am) || m.automatisch || BELEGVERSAND.test(m.betreff || '')) continue;
     const an = (m.an || []).map(adresseNorm).filter(x => x && !EIGENE_ABSENDER.test(x));
     if (!an.length) continue;
     const { perNummer, perAdresse } = treffer(m.betreff, an);
-    for (const a of perNummer) if (an.some(x => vomKunden(a, x))) merke(a.id, 'wir', m.am, m.postfach);
+    // Die Nummer im Betreff allein macht den Empfaenger nicht zum Kunden (Pruefung PR 3521, P2-2): "WG: Angebot AG..." an den
+    // Verleger ist keine Antwort. Er muss aus Lexware bekannt oder gelernt sein, sonst bleibt "wartet" stehen.
+    const istKunde = (a, x) => (kundenAdressen(a).length > 0 && vomKunden(a, x)) || Boolean(gelernt.get(kontaktSchluessel(a))?.has(x));
+    for (const a of perNummer) if (an.some(x => istKunde(a, x))) merke(a.id, 'wir', m.am, m.postfach);
     for (const a of perAdresse) if (!perNummer.has(a)) merke(a.id, 'wir', m.am, m.postfach);
   }
   return stand;
