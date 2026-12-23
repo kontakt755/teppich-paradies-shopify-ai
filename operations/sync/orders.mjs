@@ -640,19 +640,20 @@ function bezugUnveraendert(order, frisch) {
  */
 /**
  * Bestellungen, deren Zusatzdaten im letzten Abruf nicht vollstaendig ankamen: scheiterten die Rollenbreiten
- * (ergaenzeBasisRollen), alle mit Teppich nach Mass (service.einfass_basis); scheiterten die Nachbestellungen,
- * alle, die sie brauchen und nicht haben; scheiterten die Festpreis-Quellen, alle mit Festpreis-Zeile. Bewusst
+ * (ergaenzeBasisRollen), alle mit Teppich nach Mass (service.einfass_basis); alle, die Nachbestellungen brauchen
+ * und keine haben (Abruf gescheitert oder nodes(ids:) lieferte fuer sie nichts); scheiterten die Festpreis-Quellen, alle mit Festpreis-Zeile. Bewusst
  * grosszuegig: ein Fehler bricht die Ergaenzung mittendrin ab. fetchOrdersGeaendert laedt diese Bestellungen im
  * naechsten Lauf in jedem Fall neu - sonst galten sie als unveraendert, der Warnhinweis verschwaende, und ein
  * Teppich nach Mass wuerde still mit der verknuepften (zu schmalen) Rolle bestellt.
  * Arbeitet auf der normalisierten Form (orders.json).
  */
-export function unvollstaendigeBestellungen(orders = [], { basisRollen, agreements, festpreis } = {}) {
+export function unvollstaendigeBestellungen(orders = [], { basisRollen, festpreis } = {}) {
   const hatEinfassBasis = (o) => (o.lineItems?.nodes ?? []).some(li => (li?.variant?.product?.metafields ?? []).some(m => m?.namespace === 'service' && m?.key === 'einfass_basis'));
   const hatFestpreis = (o) => (o.lineItems?.nodes ?? []).some(li => li?.festpreis);
   return orders.filter(o => o?.id && (
     (basisRollen?.fehler && hatEinfassBasis(o))
-    || (agreements?.fehler && brauchtAgreements(o) && !o.agreements)
+    // Auch ohne Fehlermeldung: liefert nodes(ids:) fuer eine Bestellung null oder nichts, bleibt sie ohne agreements.
+    || (brauchtAgreements(o) && !o.agreements)
     || (festpreis?.fehler && hatFestpreis(o))
   )).map(o => o.id);
 }

@@ -286,7 +286,8 @@ test('Nachbestellungen nicht geladen: betroffene Bestellungen werden im naechste
 });
 
 test('unvollstaendigeBestellungen: ohne Fehler leer, je Fehlerart nur die betroffenen', () => {
-  const o = (id, extra = {}) => ({ id, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-02T00:00:00Z', cancelledAt: null, displayFulfillmentStatus: 'UNFULFILLED', lineItems: { nodes: [] }, ...extra });
+  const mitAg = { agreements: { nodes: [] } };
+  const o = (id, extra = {}) => ({ id, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-02T00:00:00Z', cancelledAt: null, displayFulfillmentStatus: 'UNFULFILLED', lineItems: { nodes: [] }, ...mitAg, ...extra });
   const mitBasis = o('A', { lineItems: { nodes: [{ variant: { product: { metafields: [{ namespace: 'service', key: 'einfass_basis', value: 'gid://shopify/Product/9' }] } } }] } });
   const mitFestpreis = o('F', { lineItems: { nodes: [{ festpreis: { sku: 'FP' } }] } });
   const fertig = o('V', { displayFulfillmentStatus: 'FULFILLED' });
@@ -294,5 +295,27 @@ test('unvollstaendigeBestellungen: ohne Fehler leer, je Fehlerart nur die betrof
   assert.deepEqual(unvollstaendigeBestellungen(alle, {}), []);
   assert.deepEqual(unvollstaendigeBestellungen(alle, { basisRollen: { fehler: 'x' } }), ['A']);
   assert.deepEqual(unvollstaendigeBestellungen(alle, { festpreis: { fehler: 'x' } }), ['F']);
-  assert.deepEqual(unvollstaendigeBestellungen(alle, { agreements: { fehler: 'x' } }), ['A', 'F']);
+  const ohneAg = alle.map(({ agreements, ...x }) => x);
+  assert.deepEqual(unvollstaendigeBestellungen(ohneAg, {}), ['A', 'F'], 'fehlende Nachbestellungen auch ohne Fehlermeldung; die versendete V braucht keine');
+});
+
+test('nodes(ids:) liefert fuer eine Bestellung null: ohne Fehler, trotzdem markiert und im naechsten Kurzlauf neu geladen', async () => {
+  const a = aufbauen();
+  const dir = tmp();
+  const execute = a.proxy.execute.bind(a.proxy);
+  let luecke = true;
+  a.proxy.execute = async (q, v) => {
+    const r = await execute(q, v);
+    if (q === ORDER_AGREEMENTS_QUERY && luecke) return { nodes: r.nodes.map((n) => (n.id === 'gid://shopify/Order/2' ? null : n)) };
+    return r;
+  };
+  const r1 = await lauf(dir, a, 'voll');
+  assert.doesNotMatch(r1.hinweis, /Nachbestellungen nicht geladen/, 'Shopify meldet keinen Fehler');
+  assert.deepEqual(lese(dir, 'bestelluebersicht/orders.json').unvollstaendig, { ids: ['gid://shopify/Order/2'] });
+  luecke = false;
+  const r2 = await lauf(dir, a, 'geaendert');
+  assert.match(r2.hinweis, /1 neu geladen, 4 unverändert/);
+  const j = lese(dir, 'bestelluebersicht/orders.json');
+  assert.equal(j.unvollstaendig, undefined);
+  assert.ok(j.orders.find((o) => o.id === 'gid://shopify/Order/2').agreements);
 });

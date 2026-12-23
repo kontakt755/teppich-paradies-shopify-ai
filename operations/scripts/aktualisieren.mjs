@@ -326,7 +326,7 @@ async function teilBestellungen(dir, _eingabe = null, optionen = {}) {
   const exportiertAm = new Date().toISOString();
   // Merkt sich, welche Bestellungen dieser Lauf nur unvollstaendig ergaenzen konnte (sync/orders.mjs
   // unvollstaendigeBestellungen): der naechste Lauf mit "nur Geaendertes" laedt sie neu, statt sie zu uebernehmen.
-  const offenIds = unvollstaendigeBestellungen(frisch, { basisRollen, agreements, festpreis });
+  const offenIds = unvollstaendigeBestellungen(frisch, { basisRollen, festpreis });
   schreibeJson(ziel, { exportiertAm, orders, quellvarianten, lieferanten, ...(offenIds.length ? { unvollstaendig: { ids: offenIds } } : {}) });
 
   // Erfuellungen/Rueckerstattungen stecken schon in denselben Bestelldaten
