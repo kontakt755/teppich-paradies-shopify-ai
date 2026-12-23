@@ -8,7 +8,7 @@
  *
  * Laeuft freitags nach `belege:monat --schreiben` mit (Dienst net.teppich-paradies.sammeldatei), nur fuer
  * neue Rechnungen und solche, die in den letzten 14 Tagen nicht pruefbar waren (die AB kann spaeter kommen). Mit
- * Vorgangszuordnung auch solche, an denen noch Vorgaenge ungeprueft sind, dazu einmal jede, die noch ohne sie geprueft
+ * Vorgangszuordnung auch solche, an denen noch Vorgaenge ungeprueft sind (bis nach der Frist fuer die AB), dazu einmal jede, die noch ohne sie geprueft
  * wurde (nach dem Einschalten je Monat ein Lauf, der aelteste zuerst). Kommt dabei eine Abweichung dazu, geht noch
  * eine Mail raus.
  * AB-Texte kommen nur lesend aus dem Postfach (wie bei den Lieferbelegen) und werden nie gespeichert.
@@ -41,6 +41,10 @@ const AB_FENSTER_TAGE = 150;
 const UHR_TOLERANZ_MS = 3600000;
 /** So lange wird eine nicht pruefbare Rechnung erneut versucht. */
 const NOCHMAL_TAGE = 14;
+/** Mit Vorgangszuordnung: So lange nach der Rechnung darf die AB kommen. */
+const AB_NACH_TAGE = 14;
+/** Zuschlag, bis eine AB sicher in der Lieferbeleg-Ablage steht. */
+const AB_ABLAGE_TAGE = 2;
 const abweichungSchluessel = a => `${a.vorgang ?? ''}|${a.position}|${a.art}`;
 /** Abweichungen, die gegenueber dem gespeicherten Stand neu oder groesser sind. */
 function neueAbweichungen(jetzige, alte = []) {
@@ -80,6 +84,10 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
   const istKettler = b => Boolean(kettler) && b.anbieterSchluessel === kettler.absender;
   const mitVorgang = b => Boolean(warenlieferant(einst, b.anbieterSchluessel).vorgang);
   const eingetragen = new Set(vorgangDomains(einst));
+  // Der Pruefer laeuft nur etwa einmal je Woche. Darum zaehlt nicht das Alter der Rechnung: Ein offener Rest wird so
+  // lange erneut geprueft, bis ein Lauf nach dem letzten Tag stattfand, an dem seine AB kommen darf.
+  const mitRest = e => Boolean(e.teilweise || e.ungeprueft?.length || ['nicht_pruefbar', 'nicht_verglichen'].includes(e.ergebnis));
+  const nachFrist = (e, b) => Date.parse(e.geprueftAm) > Date.parse(b.datum) + (AB_NACH_TAGE + AB_ABLAGE_TAGE) * TAG_MS;
   const istFaellig = (b) => {
     if (b.rolle !== 'rechnung' || b.art !== 'rechnung' || b.format !== 'pdf' || b.dublette || b.nichtMehrGefunden || !(waren.has(b.anbieterSchluessel) || istKettler(b))) return false;
     if (istKettler(b) && kettler.gueltigAb && String(b.datum).slice(0, 10) < kettler.gueltigAb) return false;
@@ -87,11 +95,11 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
     const alter = jetzt.getTime() - Date.parse(b.datum);
     // Muster gerade ungueltig (vorgangHinweis): was je Vorgang geprueft ist, bleibt stehen, bis es repariert ist.
     if (alt?.jeVorgang && eingetragen.has(b.anbieterSchluessel) && !mitVorgang(b)) return false;
-    if (alt && mitVorgang(b) && (!alt.jeVorgang || ((alt.teilweise || alt.ungeprueft?.length) && alter <= NOCHMAL_TAGE * TAG_MS))) return true;
+    if (alt && mitVorgang(b) && (!alt.jeVorgang || (mitRest(alt) && !nachFrist(alt, b)))) return true;
     return !alt || (['nicht_pruefbar', 'nicht_verglichen'].includes(alt.ergebnis) && alter <= NOCHMAL_TAGE * TAG_MS)
       || (alt.ergebnis === 'abweichung' && (alt.pruefStand ?? 1) < PRUEFSTAND && alter <= NEU_LESEN_TAGE * TAG_MS);
   };
-  // Die 14 Tage enden nicht am Monatswechsel: schon je Vorgang Geprueftes mit offenem Rest auch aus dem Vormonat.
+  // Die Frist endet nicht am Monatswechsel: schon je Vorgang Geprueftes mit offenem Rest auch aus dem Vormonat.
   const davor = monatsGrenzen(monatDavor(monat));
   const ordnerDavor = path.join(belegeOrdner(privat), davor.jahr, davor.mm);
   const ausVormonat = vorgangDomains(einst).length ? (jsonLesen(path.join(ordnerDavor, 'manifest.json'), {}).belege || [])
@@ -112,7 +120,7 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
     // Rechnung steht (mit Vorgangszuordnung: deren Vorgang auf der Rechnung steht) - oder die (noch) keine Nummer
     // haben. Nur diese werden geholt. Mit Vorgangszuordnung darf die AB auch nach der Rechnung kommen: der Vorgang
     // ordnet sie eindeutig zu.
-    const bis = t + (wl.vorgang ? NOCHMAL_TAGE : 1) * TAG_MS;
+    const bis = t + (wl.vorgang ? AB_NACH_TAGE : 1) * TAG_MS;
     const kandidaten = abAlle.filter((ab) => {
       if (ab.domain !== wl.abDomain || Date.parse(ab.datum) > bis || Date.parse(ab.datum) < t - AB_FENSTER_TAGE * TAG_MS) return false;
       const n = abNummern({ belegnummer: ab.refs?.belegnummer, anhaenge: ab.anhaenge });
@@ -205,7 +213,9 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
   if (schreiben && einst.mailAnVerkauf && einst.verkaufAn) {
     const pf = lesePostfach(postfachPfad(privat));
     const ab = jetzt.getTime() - MAIL_NACHHOLEN_TAGE * TAG_MS;
-    for (const e of Object.values(alle).filter(x => x.ergebnis === 'abweichung' && x.quelle !== 'satz' && !x.gemeldetAm && !vorEinschalten(x) && Date.parse(x.eingang) >= ab)) {
+    // Je Vorgang kann die Abweichung lange nach dem Eingang auffallen (spaete AB): dann zaehlt der Tag der Pruefung.
+    const seit = x => Date.parse(x.jeVorgang ? x.geprueftAm : x.eingang);
+    for (const e of Object.values(alle).filter(x => x.ergebnis === 'abweichung' && x.quelle !== 'satz' && !x.gemeldetAm && !vorEinschalten(x) && seit(x) >= ab)) {
       if (!pf.zugang) break;
       const m = rechnungMail(e);
       try {

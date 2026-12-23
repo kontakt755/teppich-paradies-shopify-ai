@@ -76,14 +76,20 @@ export function rechnungsStand({ rechnungen = {}, laeufe = [] } = {}, { jetzt = 
   const luecken = woche.filter(e => e.ergebnis === 'passt' && e.ungeprueft?.length).map(luecke);
   const nichtVerglichen = woche.filter(e => e.ergebnis === 'nicht_verglichen').map(luecke);
   const zeilen = woche.filter(e => e.ergebnis === 'passt' && e.zeilenUngeprueft?.length).map(e => ({ nummer: e.nummer ?? null, zeilen: e.zeilenUngeprueft.length }));
+  const spaeteAb = woche.filter(e => e.ergebnis === 'passt' && e.spaeteAb?.length).map(e => ({ nummer: e.nummer ?? null, vorgaenge: e.spaeteAb.length }));
+  // "offen" in der Wochenzeile zaehlt genau die Zeilen, die auch zu sehen sind - auch aeltere als 7 Tage.
+  const abweichungen = alle.filter(e => e.ergebnis === 'abweichung' && offen(e));
+  const nichtPruefbar = alle.filter(e => e.ergebnis === 'nicht_pruefbar' && offen(e) && Date.parse(e.eingang) >= jetzt.getTime() - ANSEHEN_TAGE * TAG_MS);
+  const sichtbar = [...abweichungen, ...nichtPruefbar];
+  const aelter = sichtbar.filter(e => !woche.includes(e)).length;
   const { kettlerHinweis, vorgangHinweis } = laeufe.at(-1) || {};
   const hinweis = [vorgangHinweis, kettlerHinweis].filter(Boolean).join('. ');
   return {
     letzterLauf: laeufe.at(-1)?.am || null,
-    woche: { geprueft: woche.length, passt: woche.filter(e => e.ergebnis === 'passt').length, offen: woche.filter(offen).length, ...(luecken.length ? { ungeprueft: luecken } : {}), ...(nichtVerglichen.length ? { nichtVerglichen } : {}), ...(zeilen.length ? { zeilenUngeprueft: zeilen } : {}) },
+    woche: { geprueft: woche.length, passt: woche.filter(e => e.ergebnis === 'passt').length, offen: sichtbar.length, ...(aelter ? { offenAelter: aelter } : {}), ...(luecken.length ? { ungeprueft: luecken } : {}), ...(nichtVerglichen.length ? { nichtVerglichen } : {}), ...(zeilen.length ? { zeilenUngeprueft: zeilen } : {}), ...(spaeteAb.length ? { spaeteAb } : {}) },
     ...(hinweis ? { hinweis } : {}), ...(vorgangHinweis ? { vorgangHinweis } : {}),
-    abweichungen: alle.filter(e => e.ergebnis === 'abweichung' && offen(e)).map(zeile),
-    nichtPruefbar: alle.filter(e => e.ergebnis === 'nicht_pruefbar' && offen(e) && Date.parse(e.eingang) >= jetzt.getTime() - ANSEHEN_TAGE * TAG_MS).map(ohneBetraege),
+    abweichungen: abweichungen.map(zeile),
+    nichtPruefbar: nichtPruefbar.map(ohneBetraege),
   };
 }
 
@@ -98,8 +104,9 @@ export function wochenZeile(stand, { jetzt = new Date() } = {}) {
   const luecken = (w.ungeprueft || []).map(nenne);
   const nichtVerglichen = (w.nichtVerglichen || []).map(nenne);
   const zeilen = (w.zeilenUngeprueft || []).map(u => `${rechnung(u)} (${mehrzahl(u.zeilen, 'weitere Zeile', 'weitere Zeilen')})`);
+  const spaet = (w.spaeteAb || []).map(nenne);
   return {
-    text: `Rechnungsprüfung, letzte 7 Tage: ${w.geprueft} geprüft · ${w.passt} passt${nichtVerglichen.length ? ` · ${nichtVerglichen.length} nicht verglichen, unter Grenze` : ''} · ${w.offen} offen${alt ? ` – letzter Lauf ${alterText(tage)} her` : ''}${luecken.length ? `. „Passt“ mit kleinen Vorgängen ohne AB, die nicht geprüft sind: ${luecken.join(', ')}` : ''}${nichtVerglichen.length ? `. Nicht verglichen (nur kleine Vorgänge ohne AB): ${nichtVerglichen.join(', ')}` : ''}${zeilen.length ? `. „Passt“ nur für die Kettelzeilen, Rest nicht geprüft: ${zeilen.join(', ')}` : ''}${stand.hinweis ? `. ${stand.hinweis}` : ''}`,
+    text: `Rechnungsprüfung, letzte 7 Tage: ${w.geprueft} geprüft · ${w.passt} passt${nichtVerglichen.length ? ` · ${nichtVerglichen.length} nicht verglichen, unter Grenze` : ''} · ${w.offen} offen${w.offenAelter ? ` (${w.offenAelter} davon älter)` : ''}${alt ? ` – letzter Lauf ${alterText(tage)} her` : ''}${luecken.length ? `. „Passt“ mit kleinen Vorgängen ohne AB, die nicht geprüft sind: ${luecken.join(', ')}` : ''}${nichtVerglichen.length ? `. Nicht verglichen (nur kleine Vorgänge ohne AB): ${nichtVerglichen.join(', ')}` : ''}${zeilen.length ? `. „Passt“ nur für die Kettelzeilen, Rest nicht geprüft: ${zeilen.join(', ')}` : ''}${spaet.length ? `. AB kam erst nach der Rechnung: ${spaet.join(', ')}` : ''}${stand.hinweis ? `. ${stand.hinweis}` : ''}`,
     ton: alt || w.offen || stand.hinweis ? 'warn' : '',
   };
 }
@@ -165,7 +172,7 @@ export function rechnungMail(e) {
         ...(bekannt.length ? ['', 'Schon gemeldet:', ...zeilen(bekannt)] : [])]
         : [`die automatische Prüfung hat bei der ${titel(e)} Abweichungen zur Auftragsbestätigung gefunden:`, '', ...zeilen(e.abweichungen)]),
       ...(summe(e) > 0 ? [`Zusammen ${eur(summe(e))} netto zu viel.`] : []), '',
-      ...(rest.length ? ['Noch nicht geprüft ist der Rest dieser Rechnung:', ...rest.map(x => `- ${x}`), 'Kommt eine AB innerhalb von 14 Tagen nach der Rechnung, wird er nachgeprüft; eine neue Abweichung meldet sich wieder.', ''] : []),
+      ...(rest.length ? ['Noch nicht geprüft ist der Rest dieser Rechnung:', ...rest.map(x => `- ${x}`), 'Kommt eine lesbare AB innerhalb von 14 Tagen nach der Rechnung, prüft der nächste Lauf danach auch diesen Rest. Findet er dabei eine weitere Abweichung, kommt eine neue Mail. Eine spätere AB bitte selbst mit der Rechnung vergleichen.', ''] : []),
       'Bitte Rechnung und AB nebeneinanderlegen. Stimmt die Rechnung nicht, den Lieferanten bzw. Vertreter anrufen.',
       'Ein Textvorschlag für den Lieferanten steht im Control Center auf „Heute“ („Text für den Lieferanten“).',
       'Erledigt wird die Zeile im Control Center unter Laden („Erledigt“).', '',

@@ -4036,10 +4036,11 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   mögliche Teilmenge ist „nicht prüfbar“. Kleine Vorgänge ohne AB (`ohneAbBis`, ohne Minuszeile,
   zusammen höchstens das Doppelte) blockieren „passt“ nicht; die Wochenzeile nennt sie je Rechnung mit Betrag. Besteht
   die Rechnung nur aus solchen, heißt sie `nicht_verglichen`: in der Wochenzeile getrennt gezählt („nicht verglichen,
-  unter Grenze“), keine Aufgabe, 14 Tage lang erneut versucht.
+  unter Grenze“), keine Aufgabe, erneut versucht wie unter „Nachprüfen“.
 - **Nachprüfen (24.12.2026):** Ist an einer Rechnung noch ein Vorgang ungeprüft (`teilweise`, `ungeprueft`), wird sie
-  14 Tage ab Eingang erneut geprüft, auch über den Monatswechsel und mit einer AB, die erst nach der Rechnung kam (eine
-  frühere lesbare AB geht vor). Kommt eine Abweichung dazu, geht eine Nachtragsmail raus (`gemeldetVorher`), und die
+  erneut geprüft, auch über den Monatswechsel. Die AB darf bis 14 Tage nach der Rechnung kommen (eine frühere lesbare
+  geht vor); geprüft wird, bis ein Lauf mindestens 16 Tage nach der Rechnung stattfand, egal wie weit die Läufe
+  auseinanderliegen. Stützt sich „passt“ auf eine so späte AB, nennt die Wochenzeile es (`spaeteAb`). Kommt eine Abweichung dazu, geht eine Nachtragsmail raus (`gemeldetVorher`), und die
   Zeile im Laden ist trotz „Erledigt“ wieder offen (`nachtrag`). Jede Mail nennt den ungeprüften Rest.
 - **Tippfehler in der Vorgangseinstellung** stehen als `vorgangHinweis` im Lauf, in der Wochenzeile und als To-do auf
   „Heute“; je Vorgang Geprüftes bleibt bis zur Reparatur unverändert.
@@ -4094,7 +4095,7 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   (sonst Rechnungsdatum) jede Buchung an den Lieferanten genau den darin genannten anderen Rechnungen entspricht.
 - **Mail an verkauf@:** seit 24.11. eingeschaltet (Ja des Benutzers). Mit `mailAnVerkauf: true` geht je Rechnung mit
   Abweichung genau eine Mail mit Beträgen an `verkaufAn`, auch für noch nicht gemeldete der letzten 30 Tage
-  (`gemeldetAm`; Ausnahme Vorgangszuordnung, siehe `vorgangSeit`). Nie eine Mail an Lieferanten.
+  (`gemeldetAm`; mit Vorgangszuordnung ab dem Tag der Prüfung gerechnet und erst ab `vorgangSeit`). Nie eine Mail an Lieferanten.
 
 ### 36a. Versand-Istkosten GLS (09.12.2026, Werkbank w-559)
 

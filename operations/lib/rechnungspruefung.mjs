@@ -806,6 +806,7 @@ function pruefeNachVorgang(rechnung, abs, { vorgang, frueher, suchtext, nicht })
   const ohneAb = [];
   const offen = [];
   const passtIn = [];
+  const spaeteAb = [];   // AB kam erst nach der Rechnung: sie belegt den Preis schwaecher, darum ein Vermerk
   const abweichungen = [];
   const doppelt = [];
   const gegen = new Map();
@@ -829,6 +830,7 @@ function pruefeNachVorgang(rechnung, abs, { vorgang, frueher, suchtext, nicht })
     doppelt.push(...e.doppelt);
     for (const [p, g] of e.gegen) gegen.set(p, g);
     if (!e.abweichungen.length && !e.offen.length) passtIn.push(v);
+    if (ab.nachgereicht) spaeteAb.push(v);
   }
   if (r2(ungeprueft.reduce((x, u) => x + u.netto, 0)) > UNGEPRUEFT_FAKTOR * vorgang.ohneAbBis) {
     offen.push(`${ungeprueft.length} kleine Vorgänge ohne AB, zusammen über der Grenze für Ungeprüftes`);
@@ -838,7 +840,7 @@ function pruefeNachVorgang(rechnung, abs, { vorgang, frueher, suchtext, nicht })
   const basis = {
     abIds, quelle: 'pdf-text', vorgaenge, berechnet, vorgaengePasst: passtIn,
     ...(ungeprueft.length ? { ungeprueft } : {}), ...(ohneAb.length ? { ohneAb } : {}),
-    ...(offen.length ? { vorgaengeOffen: offen } : {}), ...(doppelt.length ? { doppelt: [...new Set(doppelt)] } : {}),
+    ...(spaeteAb.length ? { spaeteAb } : {}), ...(offen.length ? { vorgaengeOffen: offen } : {}), ...(doppelt.length ? { doppelt: [...new Set(doppelt)] } : {}),
   };
   if (abweichungen.length) return { ergebnis: 'abweichung', abweichungen, ...basis, ...(offen.length || ohneAb.length ? { teilweise: true } : {}) };
   if (doppelt.length) return nicht(offen[0], basis);
