@@ -411,8 +411,15 @@ gebraeuchlich), Erfassen.
 - **Ladenpost (22.12.)** = Vollbild-Seite `#/post` (Knopf „Ladenpost öffnen“ in der Ansicht Laden): das Laden-Postfach mit
   allen Ordnern, Suche und Anhängen, rechts der Kunde mit Bestellungen und **Verlauf**. „Aus dem Hauptpostfach
   geantwortet“ nennt nur den Zeitpunkt, nie den Inhalt.
-- **Was ist zu tun** (Ladenpost, 22.12.) = je Kunde genau eine Liste: **Neu** (noch niemand dran), **Wir sind dran**, **Nachfassen**
-  (Termin erreicht), **Warten auf Kunde**, **Warten auf Lieferant**, **Erledigt**. Das jüngste Ereignis entscheidet, eine neue Mail
+- **Was ist zu tun** (Ladenpost, 22.12.) = je Kunde genau eine Liste: **Neu** (noch niemand dran), **Wir sind dran**, **Heute fällig**
+  (Nachfassen oder Wieder melden erreicht; bis 23.12. „Nachfassen“), **Warten auf Kunde**, **Warten auf Lieferant**, **Wieder melden**
+  (ein Tag ist vorgemerkt, noch nicht erreicht), **Erledigt**. **Übersicht** (23.12.) = Startansicht beim Öffnen: **An dich übergeben**,
+  **Kunde wartet auf uns**, **Heute fällig: nachfassen, wieder melden**, **Wir warten**, Erledigt eingeklappt; je Zeile eine
+  Statuszeile („Anna kümmert sich · geantwortet gestern 14:10 · wartet auf Kunde · nachfassen am 29.12.“).
+  **Übergeben an …** = Vorgang mit kurzer Notiz an einen Kollegen geben, der bisherige ist entlastet. **Wieder melden am** = Tag,
+  an dem ein Vorgang, bei dem wir dran sind, wieder oben steht (Begriff für „Wiedervorlage“). **Telefonat**: **Angerufen – erreicht**,
+  **Nicht erreicht**, **Rückruf vereinbart …** (mit Tag). **… schreibt gerade** = ein Kollege hat eine Mail an diesen Kunden
+  angefangen. **Rückgängig** = 10 Sekunden nach „Erledigt“. **In der Kundenakte** = Treffer der Suche aus der Kundenakte. Das jüngste Ereignis entscheidet, eine neue Mail
   öffnet Erledigtes wieder. **Entwurf von Claude** = Vorschlag im Textfeld, gesendet wird nur mit „Senden“.
 - **Aktuell / Bestätigungen / Älter** (Ladenpost, 23.12.) = Filter in „Wir sind dran“: was eine Antwort braucht, Auftragsbestätigungen
   von Lieferanten, seit über 14 Tagen Offenes ohne Zuständigen. Links zählt nur „Aktuell“.
