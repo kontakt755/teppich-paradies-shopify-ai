@@ -188,6 +188,20 @@ function vermerkeZusammen(liste) {
   return v;
 }
 
+/**
+ * Nur die Felder, die im Formular wirklich geaendert wurden (Pruefung 23.12., P2-3): ein altes, offenes Formular
+ * ueberschreibt sonst die Notiz oder den Zustaendigen, den ein Kollege inzwischen eingetragen hat.
+ * `werte` = jetzige Eingaben, `vorher` = Werte beim Anzeigen des Formulars.
+ */
+export function geaenderteFelder(werte = {}, vorher = {}) {
+  const neu = {};
+  for (const k of ['notiz', 'wiedervorlage', 'zustaendig']) {
+    if (werte[k] === undefined) continue;
+    if (String(werte[k] ?? '').trim() !== String(vorher[k] ?? '').trim()) neu[k] = werte[k];
+  }
+  return neu;
+}
+
 /** Ein Vorgang = ein Lexware-Kontakt; ohne Kontakt-ID zaehlt der Name. */
 export const vorgangSchluessel = z => (z.kontaktId ? `k:${z.kontaktId}` : `n:${String(z.kunde || z.id).trim().toLowerCase()}`);
 

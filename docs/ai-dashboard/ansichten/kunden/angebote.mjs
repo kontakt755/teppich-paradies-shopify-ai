@@ -12,7 +12,7 @@ import { istNurLesend } from '../../kern/sitzung.mjs';
 import { angebotAdminLink, angebotNachricht, angebotVollstaendig, whatsappLink } from '../../lib/angebot-nachricht.mjs';
 import { kunden } from './gemeinsam.mjs';
 import { lexwareKennzahlen, LEXWARE_SORTIERUNG } from '../../lib/lexware-kennzahlen.mjs';
-import { ABSAGE_GRUENDE, CHANCE_LABEL, NACHFASS_KNOEPFE, NACHFASS_LABEL, heuteAnrufen, nachfassFaelligZahl, nachfassMailLink, telefonLink, vorgangReihe } from '../../lib/angebote-nachfassen.mjs';
+import { ABSAGE_GRUENDE, CHANCE_LABEL, NACHFASS_KNOEPFE, NACHFASS_LABEL, geaenderteFelder, heuteAnrufen, nachfassFaelligZahl, nachfassMailLink, telefonLink, vorgangReihe } from '../../lib/angebote-nachfassen.mjs';
 
 export function ensureKundenAngebote() {
   if (kunden.angebote || kunden.loadingAngebote) return;
@@ -221,8 +221,12 @@ export function lexwareKlick(e) {
   if (f) {
     e.preventDefault();
     const box = f.closest('[data-lexware-felder]');
-    const wert = n => box?.querySelector(`[name="${n}"]`)?.value ?? '';
-    lexwareVermerken({ id: f.dataset.lexwareFelderSpeichern, notiz: wert('notiz'), wiedervorlage: wert('wiedervorlage'), zustaendig: wert('zustaendig') }, 'Gespeichert');
+    // Nur geaenderte Felder senden; defaultValue ist der Wert beim Anzeigen (ein Kollege kann inzwischen gespeichert haben).
+    const feld = n => box?.querySelector(`[name="${n}"]`);
+    const namen = ['notiz', 'wiedervorlage', 'zustaendig'];
+    const neu = geaenderteFelder(Object.fromEntries(namen.map(n => [n, feld(n)?.value ?? ''])), Object.fromEntries(namen.map(n => [n, feld(n)?.defaultValue ?? ''])));
+    if (!Object.keys(neu).length) { toast('Nichts geändert'); return true; }
+    lexwareVermerken({ id: f.dataset.lexwareFelderSpeichern, ...neu }, 'Gespeichert');
     return true;
   }
   return false;

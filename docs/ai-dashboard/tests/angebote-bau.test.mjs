@@ -376,3 +376,24 @@ test('P2-2: schreibt der Kunde nach Abschluss oder Termin, ist er wieder oben (K
   assert.equal(t.hinweis, 'Termin im Kalender am 04.01.2027');
   assert.ok(!d.ausgeblendet.some(x => x.nummer === 'AG963'));
 });
+
+test('P2-3: ein altes Formular loescht weder Notiz noch Zustaendigen des Kollegen; der Verlauf behaelt den Text', async () => {
+  const { geaenderteFelder } = await import('../lib/angebote-nachfassen.mjs');
+  assert.equal(typeof geaenderteFelder, 'function', 'Hilfsfunktion fuer geaenderte Felder fehlt');
+  const datei = path.join(PRIVAT_DIR, 'p23-nachfass.json');
+  fs.rmSync(datei, { force: true });
+  const gr = Object.keys(ABSAGE_GRUENDE);
+  // Lea oeffnet das Formular (alles leer), Ben speichert in der Zwischenzeit Notiz und Zustaendig.
+  const leaVorher = { notiz: '', wiedervorlage: '', zustaendig: '' };
+  setzeNachfassVermerk(datei, { id: 'q9', actor: 'Ben', notiz: 'Will Muster in Grau', zustaendig: 'Ben', jetzt: JETZT }, NACHFASS_STATUS, gr);
+  // Lea traegt nur die Wiedervorlage ein; ihr Formular haelt fuer Notiz/Zustaendig noch die leeren Werte.
+  const neu = geaenderteFelder({ notiz: '', wiedervorlage: '2027-01-08', zustaendig: '' }, leaVorher);
+  assert.deepEqual(neu, { wiedervorlage: '2027-01-08' });
+  setzeNachfassVermerk(datei, { id: 'q9', actor: 'Lea', ...neu, jetzt: new Date(JETZT.getTime() + 60_000) }, NACHFASS_STATUS, gr);
+  const e = leseNachfass(datei).q9;
+  assert.equal(e.notiz, 'Will Muster in Grau');
+  assert.equal(e.zustaendig, 'Ben');
+  assert.equal(e.wiedervorlage, '2027-01-08');
+  assert.equal(e.verlauf[0].notiz, 'Will Muster in Grau', 'Verlauf behaelt den Text der Notiz');
+  assert.deepEqual(geaenderteFelder({ notiz: 'x ', wiedervorlage: '', zustaendig: 'Ben' }, { notiz: 'x', wiedervorlage: '', zustaendig: 'Ben' }), {}, 'nichts geaendert');
+});

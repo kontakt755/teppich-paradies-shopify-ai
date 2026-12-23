@@ -238,7 +238,7 @@ export function setzeNachfassVermerk(file, { id, status, actor, notiz, wiedervor
   } else {
     eintrag.geaendertAm = zeit; eintrag.geaendertVon = actor;
   }
-  if (notiz !== undefined && notiz !== null) { eintrag.notiz = String(notiz).trim().slice(0, 500); schritt.notiz = true; }
+  if (notiz !== undefined && notiz !== null) { eintrag.notiz = String(notiz).trim().slice(0, 500); schritt.notiz = eintrag.notiz || null; }
   // Geloescht wird mit '' statt durch Weglassen: so gewinnt beim Zusammenfuehren mehrerer Angebote eines
   // Kunden der juengste Eintrag auch dann, wenn er "keine Wiedervorlage mehr" sagt.
   if (wiedervorlage !== undefined && wiedervorlage !== null) { eintrag.wiedervorlage = String(wiedervorlage); schritt.wiedervorlage = wiedervorlage || null; }
