@@ -303,8 +303,9 @@ export function setzeVorgang(file, { adresse, aktion, text = '', wer, platz: pla
     // `gesehen`: bis wann der Klickende die Mails kannte. Was danach kam, bleibt offen (vorgangStand).
     const bis = aktion === 'nachfassen' ? v.stand?.gesehen : Number.isFinite(Date.parse(gesehen)) ? new Date(Math.min(Date.parse(gesehen), jetzt.getTime())).toISOString() : null;
     v.stand = { art: stand, am: aktion === 'nachfassen' ? bisher.am : eintrag.am, ...(bis ? { gesehen: bis } : {}) };
-    // Bis wohin abgeschlossen wurde, bleibt am Eintrag: ein spaeteres "Ich übernehme" ueberschreibt den Stand (P3-c).
-    if (bis && ['erledigt', 'gesendet'].includes(aktion)) eintrag.gesehen = bis;
+    // Bis wohin abgeschlossen wurde (Erledigt, Mail gesendet, Warten auf …), bleibt am Eintrag: ein spaeteres "Ich übernehme"
+    // ueberschreibt den Stand (P3-c).
+    if (bis && ['erledigt', 'kunde', 'lieferant'].includes(stand)) eintrag.gesehen = bis;
     // Solange wir dran sind, gilt ein Tag nur, wenn ihn jemand gesetzt hat (Wieder melden, Rueckruf).
     // Ein von Hand gesetzter Tag (Rueckruf, Wieder melden) geht mit einer Mail an den Kunden nicht verloren: der fruehere gilt.
     const handTag = artVorher === 'wir' && v.nachfassenAm && v.nachfassenAm >= tagVon(jetzt) ? v.nachfassenAm : null;

@@ -220,8 +220,8 @@ test('P3-3 Weiterleitung aus der Ladenpost gilt spaeter nicht als Mail "nicht ü
   s.stelle('09:30:00');
   const e = await fehlerVon(b.neueMail('neuemail-b-000001', { an: DRITTE }));
   assert.ok(!/nicht über die Ladenpost/.test(e?.message || ''), e?.message);
-  // Eine Weiterleitung ist keine Antwort an den Dritten: keine Rueckfrage "hat schon geschickt" (zweite Runde, P3-a).
-  assert.equal(e, null);
+  // Die Weiterleitung steht mit Namen da: die Frage nennt Person A, nicht Outlook (dritte Runde: Spur fuer Kollegen bleibt).
+  assert.match(e?.message || '', /Person A hat .* schon eine Mail an dritte@example\.net geschickt/);
 });
 
 // ---------- Vertraulichkeitspruefung 23.12.: Beleg fuer kontakt@ (P3-4) ----------
@@ -404,4 +404,40 @@ test('P3-e Sonderzeichen-Adresse in Kopie: die anderen Empfaenger werden trotzde
   assert.equal(r.gesendet, true);
   assert.match(r.hinweis || '', /Bei o'neil@example\.net konnte nicht geprüft werden/);
   assert.doesNotMatch(r.hinweis || '', /kunde/i);
+});
+
+// ---------- Dritte Pruefrunde PR 3519 ----------
+test('R3-P2 Leitet ein Kollege dem Kunden etwas weiter, fragt die Antwort vom alten Bildschirm mit Name und Uhrzeit', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '08:00:00', { betreff: 'Wann kommt mein Teppich?' });
+  s.kundenmail('l1', '08:30:00', { adresse: 'lieferant@example.org', betreff: 'Liefertermin' });
+  const a = s.platz('Person A', { platz: P1 });
+  const b = s.platz('Person B', { platz: P2 });
+  s.stelle('09:00:00'); await b.oeffne('m1'); await a.oeffne('l1');
+  s.stelle('09:10:00');
+  assert.equal((await s.post.senden({ sendeId: 'weiterl-a-000002', art: 'weiter', id: 'l1', an: KUNDE, kopie: '', betreff: 'WG: Liefertermin', text: 'Ihr Teppich kommt Dienstag.', wer: 'Person A', platz: P1, gesehen: a.gesehen() })).gesendet, true);
+  s.stelle('09:15:00');
+  const e = await fehlerVon(b.antworte('antwort-b-000001'));
+  assert.equal(e?.status, 409);
+  assert.match(e.message, /Person A hat um 10:10 Uhr schon eine Mail an kunde@example\.com geschickt/);
+});
+
+test('R3-P3 Ein Weiterleitungsvermerk ist kein Beleg fuer kontakt@ (ladenSchriebAn)', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '08:00:00');
+  const a = s.platz('Person A', { platz: P1 });
+  s.stelle('09:00:00'); await a.oeffne('m1');
+  await weiterleiten(s, DRITTER);
+  assert.equal(leseVersand(versandPfad(s.dir))[DRITTER].length, 1);
+  assert.equal(ladenSchriebAn(s.dir).has(DRITTER), false);
+});
+
+test('R3-P3 Nach "Warten auf Kunde" zaehlt die Zeile bei einer neuen Unzustellbar-Meldung nur diese', async () => {
+  const s = pruefstand();
+  s.kundenmail('b1', '08:00:00', { adresse: BOUNCE2, betreff: 'U1' }); s.kundenmail('b2', '08:30:00', { adresse: BOUNCE2, betreff: 'U2' });
+  const a = s.platz('Person A', { platz: P1 });
+  s.stelle('09:00:00'); await a.oeffne('b2'); await a.klick('warten-kunde');
+  s.kundenmail('b3', '09:30:00', { adresse: BOUNCE2, betreff: 'U3' });
+  s.stelle('09:40:00'); await s.stand(BOUNCE2); await a.uebersicht();
+  assert.equal(a.zeile(BOUNCE2).betreff, 'U3');
 });

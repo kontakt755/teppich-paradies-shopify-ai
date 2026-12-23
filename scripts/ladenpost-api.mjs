@@ -78,9 +78,12 @@ function gestaffelt(adresse, mails) {
   for (const ids of je.values()) [...ids].sort().forEach((id, i) => versatz.set(id, i));
   return mails.map(m => (versatz.get(m.id) ? { ...m, am: new Date(Date.parse(m.am) + versatz.get(m.id)).toISOString() } : m));
 }
-/** Bis wohin ein Unzustellbar-Vorgang zuletzt abgeschlossen wurde ("Erledigt" oder Antwort), unabhaengig von spaeteren Klicks (P3-c). */
+/**
+ * Bis wohin ein Unzustellbar-Vorgang zuletzt abgeschlossen wurde ("Erledigt", Antwort, "Warten auf …": Eintraege mit
+ * `gesehen`), unabhaengig von spaeteren Klicks wie "Ich übernehme" (P3-c).
+ */
 function abgeschlossenBis(v) {
-  const e = (v?.eintraege || []).filter(x => x.art === 'erledigt' || x.art === 'gesendet').at(-1);
+  const e = (v?.eintraege || []).filter(x => x.gesehen || x.art === 'erledigt' || x.art === 'gesendet').at(-1);
   if (!e) return '';
   // Eintraege von vor der zweiten Pruefrunde tragen kein `gesehen`: dann der Stand, wenn er von diesem Eintrag stammt.
   return e.gesehen || (v.stand?.am === e.am ? v.stand.gesehen || e.am : e.am);
@@ -387,8 +390,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     const alle = leseVorgaenge(vorgaengePfad(dir()));
     const roh = leseVersand(versandPfad(dir()));
     const unklar = unklareVersande(roh);
-    // Weiterleitungsvermerke nur fuer den Abgleich mit "Gesendet" (unten `ladenpost`), nie als Antwort oder Spur (P3-a).
-    const versand = Object.fromEntries(Object.entries(roh).map(([a, l]) => [a, l.filter(x => !x.begonnen && !x.weiter)]));
+    const versand = Object.fromEntries(Object.entries(roh).map(([a, l]) => [a, l.filter(x => !x.begonnen)]));
     const fragen = [];
     let gleicherName = false;
     const name = x => { if (x.wer === wer) gleicherName = true; return werText(x, wer); };
@@ -407,7 +409,9 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       ].filter(Boolean);
       // `mitMail`: die Spur nennt eine gesendete Mail mit Namen und Uhrzeit (dann ist "schon beantwortet" erklaert).
       if (texte.length) fragen.push({ schluessel: `spur:${a}:${spur.at(-1).am}`, text: texte.join(' '), mitMail: Boolean(mail) });
-      const gesendet = [...(v?.eintraege || []).filter(e => e.art === 'gesendet' && selbst(e, wer, platz)), ...(Object.hasOwn(versand, a) ? versand[a] : []).filter(e => selbst(e, wer, platz))];
+      // Eigene Weiterleitungen (`weiter`) sind keine Antwort: sie verbrauchen die Rueckfrage zu kontakt@ nicht (P3-a). Fuer
+      // Kollegen bleiben sie oben als Spur "hat schon eine Mail geschickt" (dritte Pruefrunde, P2).
+      const gesendet = [...(v?.eintraege || []).filter(e => e.art === 'gesendet' && selbst(e, wer, platz)), ...(Object.hasOwn(versand, a) ? versand[a] : []).filter(e => selbst(e, wer, platz) && !e.weiter)];
       const kunde = [...(index?.mails || []).filter(x => x.adresse === a && !x.vonUns).map(x => x.am), ...laden.filter(x => x.adresse === a && !x.vonUns).map(x => x.am), m && !m.vonUns && m.gegenueber?.adresse?.toLowerCase() === a ? m.am : null, v?.antwortAm].filter(Boolean).map(iso).sort();
       const seit = [...kunde, ...gesendet.map(e => iso(e.am))].sort().at(-1) || '';
       const k = kontakt.filter(h => h.adresse === a && h.am > seit).map(h => h.am).sort().at(-1);
