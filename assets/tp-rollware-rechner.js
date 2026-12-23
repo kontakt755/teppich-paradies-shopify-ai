@@ -950,11 +950,18 @@ window.tpRwcInit = function (tpRcCfg) {
     var res = { items: [], sum: 0, lines: [], rows: [], leisteInvalid: false, leisteInvalidField: null, holzInvalid: false, holzInvalidField: null };
     var allowed = extrasAllowed();
     var geteilt = !!bahnenAktiv();
-    // Raummass aus der Raumhilfe (tp-raummass.js setzt es bei "Uebernehmen"):
-    // Umfang in cm fuer die Leisten-Vorschlaege, 0 = unbekannt.
-    var raumB = root && root.getAttribute ? parseInt(root.getAttribute('data-raum-b') || '', 10) : 0;
-    var raumL = root && root.getAttribute ? parseInt(root.getAttribute('data-raum-l') || '', 10) : 0;
-    var raumCm = raumB > 0 && raumL > 0 ? 2 * (raumB + raumL) : 0;
+    // Raummass aus der Raumhilfe (tp-raummass.js setzt es bei "Uebernehmen"
+    // samt dem uebernommenen Stueck): Umfang in cm fuer die Leisten-Vorschlaege.
+    // Gilt nur, solange genau dieses Stueck im Rechner steht; sonst 0 =
+    // unbekannt. Zwei Stuecke in zwei Warenkorbzeilen (Vermerk) werden nie
+    // vorbelegt - sonst kaeme die Leiste fuer den Raum doppelt.
+    var attr = function (n) { return root && root.getAttribute ? root.getAttribute(n) || '' : ''; };
+    var raumB = parseInt(attr('data-raum-b'), 10);
+    var raumL = parseInt(attr('data-raum-l'), 10);
+    var bahnenInfo = bahnenAktiv();
+    var zweiZeilen = !!(bahnenInfo && bahnenInfo.text);
+    var raumCm = raumB > 0 && raumL > 0 && !zweiZeilen && attr('data-raum-stueck') === artMode() + ':' + w + ':' + len
+      ? 2 * (raumB + raumL) : 0;
     if (leisteBox) {
       // Preisstufe aus dem Materialwert des gewaehlten Teppichbodens (siehe
       // leisteMaterial). Teurer als die hoechste Stufe: keine Leiste.
@@ -987,9 +994,8 @@ window.tpRwcInit = function (tpRcCfg) {
       if (raumHinweis) raumHinweis.hidden = !geteilt;
       // Vorschlag: Umfang des Raums aus der Raumhilfe (die Leiste laeuft an
       // der Wand), sonst als Schaetzung der Umfang des Stuecks, aufgerundet.
-      // Eigene Eingabe gewinnt. Zwei Stuecke in zwei Zeilen (Vermerk) nie
-      // vorbelegen - sonst kaeme die Leiste fuer den Raum doppelt.
-      var nachRaum = raumCm > 0 && !(bahnenAktiv() && bahnenAktiv().text);
+      // Eigene Eingabe gewinnt.
+      var nachRaum = raumCm > 0;
       var vorbelegt = meterIn && !meterIn.getAttribute('data-touched');
       if (vorbelegt && w > 0 && len > 0) {
         meterIn.value = nachRaum ? Math.ceil(raumCm / 100 - 1e-9) : geteilt ? '' : Math.ceil((2 * (w + len)) / 100);
@@ -1110,7 +1116,8 @@ window.tpRwcInit = function (tpRcCfg) {
       if (holzVorbelegt && w > 0 && len > 0) {
         // Holzleisten werden in Leisten berechnet: der echte Umfang darf
         // vorher nicht auf volle Meter aufgerundet werden. Raum vor Stueck.
-        holzInput.value = String((holzRaumCm > 0 ? holzRaumCm : 2 * (w + len)) / 100).replace('.', ',');
+        // Zwei Stuecke in zwei Zeilen: nicht vorbelegen (wie die gekettelte Leiste).
+        holzInput.value = zweiZeilen ? '' : String((holzRaumCm > 0 ? holzRaumCm : 2 * (w + len)) / 100).replace('.', ',');
       }
       var holzText = String((holzInput && holzInput.value) || '').trim();
       var holzMeter = /^\d+([,.]\d+)?$/.test(holzText) ? Number(holzText.replace(',', '.')) : 0;

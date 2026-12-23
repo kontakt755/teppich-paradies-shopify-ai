@@ -216,7 +216,8 @@
   // dieses Produkt keins gibt. liste: bewertete Kandidaten mit Zugabe.
   function mitReserve(empfohlen, liste, z) {
     if (!knapp(empfohlen, z)) return null;
-    return (liste || []).filter(function (k) { return k !== empfohlen && !knapp(k, z); })[0] || null;
+    // Gekuerzte Stuecke haben laengs keine volle Zugabe: keine Reserve-Loesung.
+    return (liste || []).filter(function (k) { return k !== empfohlen && !knapp(k, z) && !k.gekuerzt; })[0] || null;
   }
 
   // Raum breiter als jede Rolle: guenstigste Loesung aus 2 Stuecken
@@ -633,9 +634,12 @@ if (typeof document !== 'undefined') (function () {
       // Raummass fuer den Leisten-Vorschlag im Rechner (Umfang des Raums,
       // nicht des Teppichstuecks). Vor den Events setzen.
       var rb = RM.leseCm(bIn.value), rl = RM.leseCm(lIn.value);
+      // Mit dem Stueck: der Rechner nimmt den Raum nur, solange genau dieses
+      // Stueck eingestellt ist (aendert der Kunde das Mass, rechnet er neu).
       if (rb.cm > 0 && rl.cm > 0 && !rb.fehler && !rl.fehler) {
         rechner.setAttribute('data-raum-b', String(rb.cm));
         rechner.setAttribute('data-raum-l', String(rl.cm));
+        rechner.setAttribute('data-raum-stueck', v.art + ':' + v.breite + ':' + v.laenge);
       }
       // Bahnen: der Rechner schreibt daraus den Vermerk "Zuschnitt" in die
       // Warenkorbzeile. Vor den Events setzen, damit er es gleich sieht.
@@ -1083,14 +1087,10 @@ if (typeof document !== 'undefined') (function () {
       aus.appendChild(raum);
     }
 
-    [bIn, lIn].forEach(function (f) {
-      f.addEventListener('input', function () {
-        // Neues Raummass: der alte Raum gilt fuer die Leiste erst wieder nach "Uebernehmen".
-        rechner.removeAttribute('data-raum-b');
-        rechner.removeAttribute('data-raum-l');
-        rechnen();
-      });
-    });
+    // Neue Raummasse ohne "Uebernehmen" aendern den Rechner nicht: der
+    // gemerkte Raum gehoert weiter zum eingestellten Stueck (Codex-Review
+    // #3489: sonst zeigte die Leiste 16 m und bestellt wurden 20 m).
+    [bIn, lIn].forEach(function (f) { f.addEventListener('input', rechnen); });
     // Farbwechsel aendert Rollen und Raummass-Verfuegbarkeit.
     document.addEventListener('change', function (e) {
       if (e.target && e.target.name && e.target.name.indexOf('tp-rwc-') === 0) return;

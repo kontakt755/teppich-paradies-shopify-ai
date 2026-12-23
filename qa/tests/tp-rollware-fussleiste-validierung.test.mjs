@@ -82,7 +82,9 @@ async function rollCase(raw, checked = true, holz = null, dimensions = { w: 400,
   const context = vm.createContext({
     serviceFor: (v) => ({ wunschmass: !v || v.wunschmass !== false }), findVariant: () => context.target,
     // Raummass aus der Raumhilfe (data-raum-b/-l), wenn der Test es setzt.
-    root: { querySelectorAll: () => [], getAttribute: (n) => ({ 'data-raum-b': opts.raum?.[0], 'data-raum-l': opts.raum?.[1] })[n] ?? null },
+    // data-raum-stueck: das uebernommene Stueck (Standard: das im Rechner).
+    root: { querySelectorAll: () => [], getAttribute: (n) => ({ 'data-raum-b': opts.raum?.[0], 'data-raum-l': opts.raum?.[1],
+      'data-raum-stueck': opts.raum ? (opts.stueck ?? `${opts.art ?? 'meter'}:${dimensions.w}:${dimensions.len}`) : null })[n] ?? null },
     leisteBox, haftBox: null, holzBox, formulaExtras: null,
     leisteVarianten: opts.leiste ?? [{ id: 'audit-leiste', title: '5 cm', price: 1095 }],
     holzVarianten: holz ? [{ id: 'audit-holz', title: 'Eiche', price: 1688 }] : [],
@@ -109,7 +111,7 @@ async function rollCase(raw, checked = true, holz = null, dimensions = { w: 400,
     // Doppeltes-Mass-Pruefung (#20) hat ihren eigenen Test; hier leerer Korb.
     doppeltFreigabe: '', massSignatur: () => '', liegtSchonImKorb: async () => false,
     // Bahnen aus dem Raummass-Helfer: hier keine (Vermerk "Zuschnitt" entfaellt).
-    bahnenAktiv: () => null,
+    bahnenAktiv: () => opts.bahnen ?? null,
     document: { dispatchEvent() {}, querySelector: () => null },
     CustomEvent: class {},
     fetch: async (url, options) => {
@@ -346,4 +348,29 @@ test('Holzleisten-Vorschlag nach Raum: 360 x 420 ergibt 15,6 m', async () => {
   const r = await rollCase('12', false, { meters: '', variant: 'audit-holz', touched: false }, { w: 400, len: 430 }, { raum: [360, 420] });
   assert.equal(r.holzMeters, '15,6');
   assert.equal(r.payload.body.items[0].quantity, 7);
+});
+
+// Codex-Review #3489 (P1): Der Raum gilt nur fuer das uebernommene Stueck.
+// Angezeigte Menge = bestellte Menge, auch wenn das Stueck danach geaendert wurde.
+test('Leiste nach Raum nur fuer das uebernommene Stueck; Anzeige = Warenkorb', async () => {
+  const passt = await rollCase('', true, null, { w: 400, len: 430 }, { untouched: true, raum: [360, 420] });
+  assert.match(passt.umfangText, /^16 m × /);
+  assert.equal(passt.payload.body.items[0].quantity, 16);
+  // Stueck im Rechner geaendert (430 -> 500): Raum gilt nicht mehr, Schaetzung aus dem Stueck.
+  const anders = await rollCase('', true, null, { w: 400, len: 500 }, { untouched: true, raum: [360, 420], stueck: 'meter:400:430' });
+  assert.match(anders.umfangText, /^20 m × /);
+  assert.equal(anders.payload.body.items[0].quantity, 20);
+  assert.match(anders.hint, /^Vorschlag geschätzt aus dem Umfang Ihres Stücks/);
+});
+
+// Codex-Review #3489 (P2): zwei Stuecke in zwei Warenkorbzeilen - keine Vorbelegung, sonst doppelt.
+test('Zwei Stuecke getrennt bestellt: Holz- und gekettelte Leiste werden in keinem Schritt vorbelegt', async () => {
+  for (const [stueck, w, text] of [[1, 400, 'Stück 1 von 2 (zusammen mit 200 × 430 cm)'], [2, 200, 'Stück 2 von 2 (zusammen mit 400 × 430 cm)']]) {
+    const bahnen = { n: 1, laenge: 430, text };
+    const holz = await rollCase('', false, { meters: '', variant: 'audit-holz', touched: false }, { w, len: 430 },
+      { raum: [600, 420], bahnen, ohneKlick: true });
+    assert.equal(holz.holzMeters, '', `Stück ${stueck}: Holzleiste`);
+    const leiste = await rollCase('', false, null, { w, len: 430 }, { untouched: true, raum: [600, 420], bahnen, ohneKlick: true });
+    assert.doesNotMatch(leiste.umfangText, /Ihr Raum/, `Stück ${stueck}: gekettelte Leiste`);
+  }
 });

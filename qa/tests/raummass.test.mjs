@@ -330,5 +330,17 @@ test('Raumhilfe-Texte: Zugabe nur in der Laenge, wenn quer knapp; Raum fuer die 
   assert.match(src, /Naht\. Inkl\. ' \+ RM\.ZUGABE_CM \+ ' cm Zugabe in der Länge\.'\);/);
   assert.doesNotMatch(src, /Naht\. Inkl\. ' \+ RM\.ZUGABE_CM \+ ' cm Zugabe\.'\)/);
   assert.match(src, /rechner\.setAttribute\('data-raum-b'/);
-  assert.match(src, /rechner\.removeAttribute\('data-raum-b'\)/);
+  assert.match(src, /rechner\.setAttribute\('data-raum-stueck', v\.art \+ ':' \+ v\.breite \+ ':' \+ v\.laenge\)/);
+  // Raummasse tippen ohne Uebernehmen aendert den Rechner nicht (Codex-Review #3489).
+  assert.doesNotMatch(src, /removeAttribute\('data-raum-b'\)/);
+});
+
+// Codex-Review #3489 (P2): 400 x 360, nur 400er Rolle, hoechstens 400 cm lang.
+// Gedreht (360 quer) waere die Laenge auf 400 gekuerzt - laengs ohne Zugabe,
+// also keine "Mit Reserve"-Loesung.
+test('Mit Reserve: gekuerzte Stuecke zaehlen nicht', () => {
+  const v = RM.rolleVorschlag({ breite: 400, laenge: 360, rollen: [400], raum: false, preis: piumera, maxLaenge: 400 });
+  assert.deepEqual([v.empfohlen.breite, v.empfohlen.laenge, v.empfohlen.reserveQuer], [400, 370, 0]);
+  assert.equal(v.mitReserve, null);
+  assert.match(RM.reserveText(v.empfohlen, 10, v.mitReserve), /Breiter gibt es diesen Boden nicht aus einem Stück\.$/);
 });
