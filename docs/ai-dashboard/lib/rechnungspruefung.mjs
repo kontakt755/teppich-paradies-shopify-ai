@@ -30,16 +30,21 @@ export function abweichungText(a, { mitBetraegen = false } = {}) {
   if (a.art === 'menge') return mitBetraegen ? `${p}: ${zahl(a.rechnung)} berechnet, ${zahl(a.ab)} bestätigt${plus}` : `${p}: mehr berechnet als in der AB bestätigt`;
   if (a.art === 'zuschlag') return mitBetraegen ? `${p} steht nicht in der AB${plus}` : `${p} steht nicht in der AB`;
   if (a.art === 'prozent') return mitBetraegen ? `${p}: ${zahl(a.rechnung)} % statt ${zahl(a.ab)} % laut AB${plus}` : `${p}: anderer Prozentsatz als in der AB`;
+  if (a.art === 'satz') return mitBetraegen ? `${p}: ${eur(a.rechnung)} je Meter berechnet, vereinbart ${eur(a.ab)}${plus}` : `${p}: höherer Satz als vereinbart`;
   if (a.art === 'rabatt') return mitBetraegen ? `Rabatt ${p}: ${zahl(a.ab)} % laut AB, auf der Rechnung ${a.rechnung ? `${zahl(a.rechnung)} %` : 'keiner'}${plus}` : `Rabatt ${p} aus der AB fehlt oder ist kleiner`;
   return `${p} weicht ab`;
 }
 
 /** Ohne Einkaufspreise: fuer alle ausser dem Inhaber und fuer die Ansicht Laden. */
-export function ohneBetraege({ brutto, abweichungen = [], ...rest }) {
-  return { ...rest, abweichungen: abweichungen.map(({ position, art }) => ({ position, art })) };
+export function ohneBetraege({ brutto, abweichungen = [], gutschriften, ...rest }) {
+  return { ...rest, abweichungen: abweichungen.map(({ position, art }) => ({ position, art })), ...(gutschriften ? { gutschriften: gutschriften.map(({ schluessel, nummer }) => ({ schluessel, nummer })) } : {}) };
 }
 
 const titel = e => `Rechnung${e.nummer ? ` ${e.nummer}` : ''} von ${e.anbieter || 'Lieferant'}`;
+/** Wogegen geprueft wurde: die AB, beim Kettler der vereinbarte Satz je Meter (quelle "satz"). */
+const bezug = e => (e.quelle === 'satz' ? 'vom vereinbarten Satz' : 'von der AB');
+/** Angehaengte Gutschriften (rechnungen-pruefen.mjs): " · Gutschrift 4711 (12,00 €) liegt vor". */
+const gutschriftText = (e, mitBetraegen) => (e.gutschriften || []).map(g => ` · Gutschrift${g.nummer ? ` ${g.nummer}` : ''}${mitBetraegen && g.brutto ? ` (${eur(g.brutto)} brutto)` : ''} liegt vor`).join('');
 
 /**
  * Stand fuer die Anzeige.
@@ -81,8 +86,8 @@ export function rechnungLadenZeilen(stand, { jetzt = new Date() } = {}) {
     return {
       schluessel: `rechnung:${e.schluessel}`, art: 'Rechnung prüfen', von: e.anbieter || null, seit: e.eingang, alterTage, alter: alterText(alterTage),
       ton: tonNachAlter(alterTage, ...FRISTEN.laden_aufgabe), rot: true,
-      text: `${titel(e)}: ${mehrzahl(e.abweichungen.length, 'Abweichung', 'Abweichungen')} zur Auftragsbestätigung`,
-      hinweis: `${e.abweichungen.map(a => abweichungText(a, { mitBetraegen: Boolean(e.entwurf) })).join(' · ')}${e.entwurf && summe(e) > 0 ? ` · zusammen ${eur(summe(e))} zu viel` : ''}. Rechnung und AB nebeneinanderlegen; stimmt die Rechnung nicht, Lieferant bzw. Vertreter anrufen.`,
+      text: `${titel(e)}: ${mehrzahl(e.abweichungen.length, 'Abweichung', 'Abweichungen')} ${e.quelle === 'satz' ? 'zum vereinbarten Satz' : 'zur Auftragsbestätigung'}`,
+      hinweis: `${e.abweichungen.map(a => abweichungText(a, { mitBetraegen: Boolean(e.entwurf) })).join(' · ')}${e.entwurf && summe(e) > 0 ? ` · zusammen ${eur(summe(e))} zu viel` : ''}${gutschriftText(e, Boolean(e.entwurf))}. ${e.quelle === 'satz' ? 'Rechnung gegen die Zusage legen' : 'Rechnung und AB nebeneinanderlegen'}; stimmt die Rechnung nicht, Lieferant bzw. Vertreter anrufen.`,
       erledigen: true,
     };
   });
@@ -93,8 +98,8 @@ export function rechnungTodos(stand, { jetzt = new Date(), href = '#/laden' } = 
   if (!stand) return [];
   const todos = (stand.abweichungen || []).map(e => ({
     id: `rechnung-${e.schluessel}`, art: 'rechnung_abweichung', bereich: 'laden', ton: 'crit', zuerst: true, alterTage: tageSeit(e.eingang, jetzt),
-    titel: `${titel(e)} weicht von der AB ab`,
-    kontext: `${e.abweichungen.map(a => abweichungText(a, { mitBetraegen: Boolean(e.entwurf) })).join(' · ')}${e.entwurf && summe(e) > 0 ? ` · zusammen ${eur(summe(e))} zu viel` : ''}`,
+    titel: `${titel(e)} weicht ${bezug(e)} ab`,
+    kontext: `${e.abweichungen.map(a => abweichungText(a, { mitBetraegen: Boolean(e.entwurf) })).join(' · ')}${e.entwurf && summe(e) > 0 ? ` · zusammen ${eur(summe(e))} zu viel` : ''}${gutschriftText(e, Boolean(e.entwurf))}`,
     // Der Entwurf kommt nur beim Inhaber an; die anderen sehen die Zeile in der Ansicht Laden.
     knopf: e.entwurf ? { text: 'Text für den Lieferanten', vertreter: `rechnung-${e.schluessel}` } : { text: 'Ansehen', href },
   }));
@@ -138,10 +143,10 @@ export function lieferantEntwurf(e) {
   const nurHinweis = (e.abweichungen || []).length > 0 && e.abweichungen.every(a => a.art === 'zuschlag-hinweis');
   return {
     an: null,
-    betreff: `Ihre Rechnung${e.nummer ? ` ${e.nummer}` : ''}: Abweichung zur Auftragsbestätigung`,
+    betreff: `Ihre Rechnung${e.nummer ? ` ${e.nummer}` : ''}: Abweichung ${e.quelle === 'satz' ? 'zum vereinbarten Preis' : 'zur Auftragsbestätigung'}`,
     text: [
       'Guten Tag,', '',
-      `in Ihrer Rechnung${e.nummer ? ` ${e.nummer}` : ''} weichen folgende Positionen von Ihrer Auftragsbestätigung ab:`, '',
+      `in Ihrer Rechnung${e.nummer ? ` ${e.nummer}` : ''} weichen folgende Positionen ${e.quelle === 'satz' ? 'vom vereinbarten Preis' : 'von Ihrer Auftragsbestätigung'} ab:`, '',
       ...e.abweichungen.map(a => `- ${abweichungText(a, { mitBetraegen: true })}`), '',
       nurHinweis ? 'Können Sie uns bitte bestätigen, in welcher Höhe der Zuschlag gilt und wo er in der Auftragsbestätigung steht?'
         : `Können Sie das bitte prüfen und uns eine korrigierte Rechnung oder eine Gutschrift${s > 0 ? ` über ${eur(s)} netto` : ''} schicken?`, '',

@@ -20,7 +20,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { belegeOrdner, monatsGrenzen } from '../lib/belege.mjs';
 import { leseBelege, lieferbelegePfad } from '../lib/lieferbelege.mjs';
-import { PRUEFSTAND, pruefeRechnung, abNummern, nummerImText, leseErgebnisse, leseEinstellungen, ergebnissePfad, einstellungenPfad } from '../lib/rechnungspruefung.mjs';
+import {
+  PRUEFSTAND, pruefeRechnung, pruefeSatz, abNummern, nummerImText, vorgaengeIn, warenlieferant, kettlerEinstellung, rechnungenZurGutschrift,
+  leseErgebnisse, leseEinstellungen, ergebnissePfad, einstellungenPfad,
+} from '../lib/rechnungspruefung.mjs';
 import { lesePostfach, postfachPfad } from '../lib/nachfass-versand.mjs';
 import { sendeMail } from '../lib/smtp.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
@@ -57,8 +60,12 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
 
   // Warenlieferant: schickt ABs per Mail, steht in den Stammdaten oder ist in den Einstellungen genannt.
   const waren = new Set([...abAlle.map(b => b.domain), ...lieferantenDomains(privat), ...Object.keys(einst.warenlieferanten)]);
+  // Kettler (Einstellung `kettler`, sonst aus): seine Rechnung wird gegen den Sollsatz je Meter geprueft, nicht gegen eine AB.
+  const kettler = kettlerEinstellung(einst);
+  const istKettler = b => Boolean(kettler) && b.anbieterSchluessel === kettler.absender;
   const faellig = (manifest.belege || []).filter((b) => {
-    if (b.rolle !== 'rechnung' || b.art !== 'rechnung' || b.format !== 'pdf' || b.dublette || b.nichtMehrGefunden || !waren.has(b.anbieterSchluessel)) return false;
+    if (b.rolle !== 'rechnung' || b.art !== 'rechnung' || b.format !== 'pdf' || b.dublette || b.nichtMehrGefunden || !(waren.has(b.anbieterSchluessel) || istKettler(b))) return false;
+    if (istKettler(b) && kettler.gueltigAb && String(b.datum).slice(0, 10) < kettler.gueltigAb) return false;
     const alt = ablage.rechnungen[b.sha256];
     const alter = jetzt.getTime() - Date.parse(b.datum);
     return !alt || (alt.ergebnis === 'nicht_pruefbar' && alter <= NOCHMAL_TAGE * TAG_MS)
@@ -69,16 +76,23 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
     const text = analyse(fs.readFileSync(path.join(ordner, b.datei)))?.text || '';
     const xml = b.xmlDatei ? fs.readFileSync(path.join(ordner, b.xmlDatei), 'utf8') : null;
     const suchtext = `${text}\n${String(xml || '').replace(/<[^>]+>/g, ' ')}`;
-    const abDomain = einst.warenlieferanten[b.anbieterSchluessel] || b.anbieterSchluessel;
+    if (istKettler(b)) return { b, text, xml, kandidaten: [], satz: true };
+    const wl = warenlieferant(einst, b.anbieterSchluessel);
     const t = Date.parse(b.datum);
+    const rv = wl.vorgang ? vorgaengeIn(suchtext, wl.vorgang.rechnung) : [];
     // Vorauswahl ohne Postfach: ABs dieses Lieferanten im Zeitfenster, deren Nummer aus Betreff/Dateiname in der
-    // Rechnung steht - oder die (noch) keine Nummer haben. Nur diese werden geholt.
+    // Rechnung steht (mit Vorgangszuordnung: deren Vorgang auf der Rechnung steht) - oder die (noch) keine Nummer
+    // haben. Nur diese werden geholt.
     const kandidaten = abAlle.filter((ab) => {
-      if (ab.domain !== abDomain || Date.parse(ab.datum) > t + TAG_MS || Date.parse(ab.datum) < t - AB_FENSTER_TAGE * TAG_MS) return false;
+      if (ab.domain !== wl.abDomain || Date.parse(ab.datum) > t + TAG_MS || Date.parse(ab.datum) < t - AB_FENSTER_TAGE * TAG_MS) return false;
       const n = abNummern({ belegnummer: ab.refs?.belegnummer, anhaenge: ab.anhaenge });
+      if (wl.vorgang) {
+        const av = vorgaengeIn([ab.refs?.belegnummer, ab.betreff, ...(ab.anhaenge || [])].filter(Boolean).join('\n'), wl.vorgang.ab);
+        return av.length ? av.some(v => rv.includes(v)) : !n.length;
+      }
       return !n.length || n.some(x => nummerImText(x, suchtext));
     });
-    return { b, text, xml, kandidaten };
+    return { b, text, xml, kandidaten, vorgang: wl.vorgang };
   });
 
   const offen = [...new Map(lesen.flatMap(x => x.kandidaten).map(ab => [ab.id, { id: ab.id, von: ab.von }])).values()];
@@ -86,12 +100,15 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
   if (!abTexte) return { monat, geprueft: 0, faellig: faellig.length, fehler: 'kein Postfach-Zugang' };
 
   const neu = {};
-  for (const { b, text, xml, kandidaten } of lesen) {
+  let ohneKettelzeile = 0;
+  for (const { b, text, xml, kandidaten, satz, vorgang } of lesen) {
     const abs = kandidaten.map((ab) => {
       const t = (abTexte[ab.id] || []).filter(Boolean);
       return { id: ab.id, datum: ab.datum, texte: t, nummern: abNummern({ belegnummer: ab.refs?.belegnummer, anhaenge: ab.anhaenge, texte: t }) };
     });
-    const e = pruefeRechnung({ xml, text, brutto: b.brutto }, abs);
+    const e = satz ? pruefeSatz(text, { sollJeEinheit: kettler.sollJeLfm, zeile: kettler.zeile }) : pruefeRechnung({ xml, text, brutto: b.brutto }, abs, { vorgang });
+    // Kettler-Rechnung ohne Kettelzeile (nur Leisten, Bild-PDF derselben Mail): nichts zu pruefen, nichts abgelegt.
+    if (!e) { ohneKettelzeile += 1; continue; }
     neu[b.sha256] = {
       schluessel: b.sha256.slice(0, 16), monat, datei: b.datei, anbieter: b.anbieter, anbieterSchluessel: b.anbieterSchluessel,
       eingang: b.datum, nummer: b.rechnungsnummer, brutto: b.brutto, mailId: b.mailId,
@@ -101,16 +118,21 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
 
   const zahlen = { monat, faellig: faellig.length, geprueft: Object.keys(neu).length, abGeholt: Object.keys(abTexte).length, passt: 0, abweichung: 0, nicht_pruefbar: 0 };
   for (const e of Object.values(neu)) zahlen[e.ergebnis] += 1;
+  if (ohneKettelzeile) zahlen.ohneKettelzeile = ohneKettelzeile;
+
+  const alle = { ...ablage.rechnungen, ...neu };
+  const gutschriften = gutschriftenAnhaengen({ manifest, ordner, alle, einst, waren, analyse });
+  if (gutschriften) zahlen.gutschriften = gutschriften;
 
   // Mail an verkauf@ nur mit eingeschaltetem Schalter und nur einmal je Rechnung - auch fuer Abweichungen aus
-  // frueheren Laeufen, die noch keine Mail hatten (Schalter spaeter eingeschaltet).
-  const alle = { ...ablage.rechnungen, ...neu };
+  // frueheren Laeufen, die noch keine Mail hatten (Schalter spaeter eingeschaltet). Abweichungen vom Kettelsatz
+  // gehen nicht per Mail: sie stehen nur im Control Center (Entscheidung beim Inhaber, w-676).
   let gemeldet = 0;
   let mailFehler = null;
   if (schreiben && einst.mailAnVerkauf && einst.verkaufAn) {
     const pf = lesePostfach(postfachPfad(privat));
     const ab = jetzt.getTime() - MAIL_NACHHOLEN_TAGE * TAG_MS;
-    for (const e of Object.values(alle).filter(x => x.ergebnis === 'abweichung' && !x.gemeldetAm && Date.parse(x.eingang) >= ab)) {
+    for (const e of Object.values(alle).filter(x => x.ergebnis === 'abweichung' && x.quelle !== 'satz' && !x.gemeldetAm && Date.parse(x.eingang) >= ab)) {
       if (!pf.zugang) break;
       const m = rechnungMail(e);
       try {
@@ -137,6 +159,30 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
   fs.writeFileSync(temp, `${JSON.stringify(daten, null, 1)}\n`, { mode: 0o600 });
   fs.renameSync(temp, pfad);
   return { ...zahlen, gemeldet, ...(mailFehler ? { mailFehler } : {}) };
+}
+
+/**
+ * Gutschriften des Monats an das Pruefergebnis ihrer Rechnung haengen (Feld `gutschriften`): die Gutschrift nennt die
+ * Rechnungsnummer oder - mit Vorgangszuordnung - einen Vorgang der Rechnung. Gesucht wird in allen gespeicherten
+ * Ergebnissen, die Rechnung kann also aus einem frueheren Monat stammen. Jede Gutschrift haengt nur einmal.
+ * @returns Zahl neu angehaengter Gutschriften
+ */
+function gutschriftenAnhaengen({ manifest, ordner, alle, einst, waren, analyse }) {
+  let neu = 0;
+  const liste = Object.values(alle);
+  for (const g of (manifest.belege || []).filter(b => b.rolle === 'rechnung' && b.art === 'gutschrift' && b.format === 'pdf' && !b.dublette && waren.has(b.anbieterSchluessel))) {
+    const schluessel = g.sha256.slice(0, 16);
+    if (liste.some(e => (e.gutschriften || []).some(x => x.schluessel === schluessel))) continue;
+    let text = '';
+    try { text = analyse(fs.readFileSync(path.join(ordner, g.datei)))?.text || ''; } catch { continue; }
+    const muster = warenlieferant(einst, g.anbieterSchluessel).vorgang?.rechnung ?? null;
+    const treffer = rechnungenZurGutschrift({ text, anbieterSchluessel: g.anbieterSchluessel, nummer: g.rechnungsnummer }, liste, muster);
+    for (const e of treffer) {
+      e.gutschriften = [...(e.gutschriften || []), { schluessel, nummer: g.rechnungsnummer ?? null, brutto: g.brutto ?? null, eingang: g.datum, datei: g.datei }];
+    }
+    if (treffer.length) neu += 1;
+  }
+  return neu;
 }
 
 function argWert(args, name) {
