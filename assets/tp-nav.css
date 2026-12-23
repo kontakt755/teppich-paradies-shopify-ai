@@ -183,6 +183,13 @@
   object-fit: cover;
 }
 
+/* Klebereimer: breites Produktbild auf weissem Grund, im Quadrat ganz zeigen
+   statt links und rechts abschneiden (am Desktop: tp-mega-menu.css). */
+.menu-drawer .tp-dn-row[href$="/collections/zubehoer-kleber-fixierung"] .tp-dn-row__media img {
+  background: #fff;
+  object-fit: contain;
+}
+
 .menu-drawer .tp-dn-row__media svg {
   width: 24px;
   height: 24px;
