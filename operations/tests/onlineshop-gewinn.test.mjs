@@ -389,7 +389,10 @@ test('Fehlender Wareneinkauf ist keine Null, geschätzte Nebenkosten bleiben erk
 test('Monatskopf: Verschnitt nur aus Kaeufen mit Flaeche im Beleg, weniger Berechnetes hebt Mehrflaeche nicht auf', () => {
   const z = (flaeche, verschnitt) => ({ monat: '2099-03', netto: 100, rohertrag: 10, guete: 'belegt', flaeche, verschnitt });
   const [m] = monatsKopf([z({ verkauft: 10, berechnet: 14 }, 40), z({ verkauft: 10, berechnet: 9 }, 0), z(null, null)]);
-  assert.deepEqual(m.verschnitt, { kaeufe: 2, verkauftM2: 20, mehrM2: 4, anteil: 0.2, euro: 40 });
+  assert.deepEqual(m.verschnitt, { kaeufe: 2, verkauftM2: 20, mehrM2: 4, anteil: 0.2, euro: 40, ohneEuro: 0 });
+  const [teils] = monatsKopf([z({ verkauft: 10, berechnet: 14 }, 40), z({ verkauft: 10, berechnet: 12 }, null)]);
+  assert.deepEqual([teils.verschnitt.mehrM2, teils.verschnitt.euro, teils.verschnitt.ohneEuro], [6, 40, 1], 'fehlender Einkauf ist nicht 0 Euro');
+  assert.equal(monatsKopf([z({ verkauft: 10, berechnet: 12 }, null)])[0].verschnitt.euro, null);
   assert.equal(monatsKopf([z(null, null)])[0].verschnitt, null, 'ohne Beleg keine Zahl statt 0');
   assert.deepEqual(kostenAusBeleg({ klasse: 'R', kosten: [{ art: 'ware', betrag: 60, klasse: 'R' }], qm_verkauft: 10, qm_berechnet: 12 }).flaeche, { verkauft: 10, berechnet: 12 });
 });

@@ -112,6 +112,8 @@ test('Ansicht Gewinn: Monat mit Abdeckung, Verlust rot, unbekannt ohne Zahl mit 
 test('Ansicht Gewinn: Verschnitt-Zeile nur, wenn Belege Mehrflaeche nennen', () => {
   const mit = v => ansicht({ ...DATEN, monate: [{ ...DATEN.monate[0], verschnitt: v }] });
   assert.match(mit({ kaeufe: 2, verkauftM2: 20, mehrM2: 4.25, anteil: 0.2125, euro: 40.4 }), /Verschnitt: 4,3 m² mehr bezahlt als verkauft \(21 %\), rund 40 € im Einkauf – aus 2 Käufen mit Fläche im Beleg/);
+  assert.match(mit({ kaeufe: 2, verkauftM2: 20, mehrM2: 4, anteil: 0.2, euro: 40, ohneEuro: 1 }), /rund 40 € im Einkauf \(1 Kauf nicht rechenbar\)/);
+  assert.match(mit({ kaeufe: 1, verkauftM2: 10, mehrM2: 2, anteil: 0.2, euro: null, ohneEuro: 1 }), /Betrag nicht rechenbar/);
   assert.doesNotMatch(mit({ kaeufe: 2, verkauftM2: 20, mehrM2: 0, anteil: 0, euro: 0 }), /Verschnitt:/);
   assert.doesNotMatch(ansicht(DATEN), /Verschnitt:/);
 });

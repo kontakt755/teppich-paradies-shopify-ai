@@ -2341,8 +2341,9 @@ Der Hinweis ist **keine Zuordnung**: `zuordnung.stufe` des Belegs bleibt unverä
 Aktion `ablehnen`: diese Bestellung wird für den Beleg nicht wieder vorgeschlagen.
 
 **AB-Abgleich (23.12.2026).** Ist eine gelesene AB fest zugeordnet, vergleicht `operations/lib/ab-abgleich.mjs` ihre
-Positionen mit der Bestellung (dieselben Vergleichsregeln wie `ordneAbZu`): Menge, Maß, Farbe und Liefertermin (gegen den
-eingetragenen Termin, sonst gegen die Lieferzeit im Shop). `abweichung` nur, wenn beide Seiten lesbar sind und sich
+Positionen mit der Bestellung (`ordneAbZu` mit `streng`): Menge, Maß, Farbe und Liefertermin (gegen den eingetragenen
+Termin, sonst gegen die Lieferzeit im Shop; entfällt, wenn die Ware unterwegs ist), bei Direktlieferung die Postleitzahl.
+Ist ein Bestellmaß gespeichert, zählt nur dieses (`befundBeleg`, `kettel-masspruefung.mjs`), danach die Stückzahl. `abweichung` nur, wenn beide Seiten lesbar sind und sich
 widersprechen; fehlende, unbekannte und doppelt bestätigte Positionen sind Hinweise, nicht Vergleichbares bleibt `offen`.
 Ausgabe: `npm run -s belege -- ab-abgleich [--tage 45] [--alle]` (Exit 1 = Abweichung, 2 = keine AB geprüft). Mit
 `npm run -s belege -- schalter ab-abgleich scharf` steht das Ergebnis neben „AB prüfen“ im Reiter Belege; Standard aus. Der

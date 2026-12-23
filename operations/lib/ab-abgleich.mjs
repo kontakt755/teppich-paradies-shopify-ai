@@ -19,11 +19,13 @@ const tag = s => String(s ?? '').slice(0, 10);
 const datumText = iso => (/^\d{4}-\d{2}-\d{2}$/.test(iso ?? '') ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : String(iso ?? '?'));
 const name = p => p.titel ?? p.produktname ?? p.artikel ?? 'Position';
 const nr = p => p?.pos ?? '?';
+/** Was ein Kandidat belegt, in Worten fuer die Anzeige: genannt wird nur, was wirklich verglichen wurde. */
+const VERGLICHEN = { artikel: 'Artikel', bezeichnung: 'Artikel', kollektion: 'Artikel', farbe: 'Farbe', mass: 'Maß', zuschnitt: 'Maß', menge: 'Menge' };
 
 /** Kandidaten einer AB-Position unter den Positionen der zugeordneten Bestellung. Das Zeitfenster ist hier ohne Belang. */
 const kandidatenFuer = (abPos, b, positionen) => ordneAbZu(
   { positionen: [{ ...abPos, pos: 'x' }], lieferant: b.lieferant, datum: b.datum },
-  positionen, { fensterTage: 1e5, vorlaufTage: 1e5 }).kandidaten;
+  positionen, { fensterTage: 1e5, vorlaufTage: 1e5, streng: true }).kandidaten;
 
 /**
  * Teilstuecke: mehrere AB-Zeilen desselben Artikels, die alle nur zu EINER Bestellposition gehoeren koennen (zwei Zuschnitte
@@ -36,47 +38,53 @@ function zusammen(gruppe) {
     masse: gruppe.flatMap(p => p.masse ?? []) };
 }
 
-function pruefeBeleg(b, positionen) {
+function pruefeBeleg(b, positionen, vergeben) {
   const abweichungen = [];
   const hinweise = [];
   const offen = [];
   const flaechen = [];
   const getroffen = new Set();
+  let verglichen = null;
   const ware = b.pdf.ab.positionen.filter(p => !p.nebenkosten);
   const gruppen = new Map();
   for (const p of ware) {
     const k = kandidatenFuer(p, b, positionen);
     if (!k.length) { hinweise.push({ art: 'nicht_bestellt', abPos: nr(p), lineItemId: null, text: `AB-Position ${nr(p)} (${p.bezeichnung ?? p.artikel ?? 'ohne Bezeichnung'}) finden wir nicht in der Bestellung` }); continue; }
-    k.forEach(x => getroffen.add(x.lineItemId));
     const schluessel = k.length === 1 ? [k[0].lineItemId, p.artikel, p.bezeichnung, p.zusatz, p.farbe].join('|') : `${k.map(x => x.lineItemId).join('|')}#${nr(p)}`;
     gruppen.set(schluessel, [...(gruppen.get(schluessel) ?? []), p]);
   }
-  for (const gruppe of gruppen.values()) {
-    const p = zusammen(gruppe);
-    const k = kandidatenFuer(p, b, positionen);
-    if (!k.length) continue;
+  // Zeilen mit nur einer passenden Position zuerst: sonst nimmt ihnen eine mehrdeutige Zeile ihre Position weg.
+  const zeilen = [...gruppen.values()].map((gruppe) => { const p = zusammen(gruppe); const k = kandidatenFuer(p, b, positionen); return { p, k, gut: k.filter(x => !x.abweichend.length) }; })
+    .filter(x => x.k.length).sort((x, y) => (x.gut.length || 1e3) - (y.gut.length || 1e3));
+  for (const { p, k, gut } of zeilen) {
     // Bestaetigte Flaeche fuer die Verschnitt-Auswertung (verschnitt.mjs) - nur, wenn die Zeile einer Position allein gehoert.
     if (k.length === 1 && p.einheit === 'm2' && p.menge > 0) flaechen.push({ lineItemId: k[0].lineItemId, m2: p.menge });
     // Passt die Zeile zu einer der moeglichen Positionen, ist nichts zu melden.
-    const gut = k.filter(x => !x.abweichend.length);
     if (gut.length) {
-      if (gut.every(x => x.stufe === 'moeglich')) offen.push({ abPos: nr(p), text: `AB-Position ${nr(p)}: ${gut[0].dagegen[0] ?? 'nicht vergleichbar'}` });
-      if (gruppe.length > 1 && gut.some(x => x.gruende.includes('mass') || x.gruende.includes('zuschnitt'))) {
-        hinweise.push({ art: 'mehrfach', abPos: nr(p), lineItemId: gut[0].lineItemId, text: `AB-Positionen ${nr(p)} nennen ${gruppe.length} Stücke für dieselbe Bestellposition – Stückzahl prüfen` });
-      }
+      // Eine AB-Zeile bestaetigt genau eine Position: bei gleichen die naechste, die noch keine AB nennt.
+      const rang = x => (x.stufe === 'moeglich' ? 2 : 0) + (vergeben.has(x.lineItemId) ? 1 : 0);
+      const wahl = [...gut].sort((x, y) => rang(x) - rang(y))[0];
+      const bm = positionen.find(x => x.lineItemId === wahl.lineItemId)?.bestellmass;
+      // Gemeinsamer Zuschnitt: das eine Stueck bestaetigt alle Teppiche, die daraus geschnitten werden.
+      const mit = bm?.gemeinsam ? positionen.filter(x => bm.gruppeIds.includes(String(x.lineItemId))).map(x => x.lineItemId) : [];
+      for (const id of [wahl.lineItemId, ...mit]) { getroffen.add(id); vergeben.add(id); }
+      if (wahl.stufe === 'moeglich') offen.push({ abPos: nr(p), text: `AB-Position ${nr(p)}: ${wahl.dagegen[0] ?? 'nicht vergleichbar'}` });
+      const worte = new Set(wahl.gruende.map(g => VERGLICHEN[g]).filter(Boolean));
+      verglichen = verglichen ? verglichen.filter(w => worte.has(w)) : [...worte];
       continue;
     }
+    k.forEach(x => getroffen.add(x.lineItemId));
     // Sonst zaehlt die Position mit den wenigsten Widerspruechen; bei mehreren moeglichen steht das dabei.
     const beste = [...k].sort((x, y) => x.abweichend.length - y.abweichend.length)[0];
     const pos = positionen.find(x => x.lineItemId === beste.lineItemId);
     const texte = beste.dagegen.filter(t => /weicht ab/.test(t));
     beste.abweichend.forEach((art, i) => {
-      const mass = art === 'mass' ? `: AB ${massText(p.masse)}, unser Maß ${massText(pos.masse)}` : '';
+      const mass = art === 'mass' && !pos.bestellmass ? `: AB ${massText(p.masse)}, unser Maß ${massText(pos.masse)}` : '';
       abweichungen.push({ art, abPos: nr(p), lineItemId: beste.lineItemId, orderName: beste.orderName,
-        text: `${name(pos)}: ${art === 'mass' ? 'Maß weicht ab' : texte[i] ?? `${art} weicht ab`}${mass}${k.length > 1 ? ` (passt zu keiner der ${k.length} möglichen Positionen)` : ''}` });
+        text: `${name(pos)}: ${art === 'mass' && !pos.bestellmass ? 'Maß weicht ab' : texte[i] ?? `${art} weicht ab`}${mass}${k.length > 1 ? ` (passt zu keiner der ${k.length} möglichen Positionen)` : ''}` });
     });
   }
-  return { abweichungen, hinweise, offen, flaechen, getroffen };
+  return { abweichungen, hinweise, offen, flaechen, getroffen, verglichen: verglichen ?? [] };
 }
 
 const cm = n => String(Math.round(n * 10) / 10).replace('.', ',');
@@ -86,9 +94,13 @@ const massText = (masse = []) => masse.slice(0, 3).map(m => `${cm(m.breiteCm)} �
  * Liefertermin der AB gegen die Lieferzeit, die der Kunde im Shop gelesen hat (dieselbe Rechnung wie das To-do "Lieferzeit im
  * Shop pruefen"), und gegen einen Termin, den schon jemand an der Position eingetragen hat.
  */
-function pruefeTermin(b, positionen) {
-  if (!b.liefertermin) return { abweichungen: [], hinweise: [{ art: 'termin_fehlt', abPos: null, lineItemId: null, text: 'Kein Liefertermin auf der AB gelesen' }] };
+function pruefeTermin(b, alle) {
+  // Schon unterwegs oder angekommen (Haken oder Rechnung am Versandtag): der angekuendigte Termin ist ueberholt.
+  const positionen = alle.filter(p => !p.unterwegs);
+  if (!positionen.length) return { abweichungen: [], hinweise: [], verglichen: false };
+  if (!b.liefertermin) return { abweichungen: [], verglichen: false, hinweise: [{ art: 'termin_fehlt', abPos: null, lineItemId: null, text: 'Kein Liefertermin auf der AB gelesen' }] };
   const abweichungen = [];
+  let verglichen = true;
   for (const p of positionen) {
     const basis = { art: 'termin', abPos: null, lineItemId: p.lineItemId, orderName: p.orderName };
     if (p.termin && b.liefertermin > p.termin) {
@@ -96,46 +108,88 @@ function pruefeTermin(b, positionen) {
       continue;
     }
     const r = p.shopLieferzeit ? lieferzeitAbgleich({ bestelltAm: p.bestellungVom, tag: b.liefertermin, angaben: b.lieferangaben ?? null, direkt: p.direkt === true, shop: p.shopLieferzeit }) : null;
+    if (!p.termin && !r) verglichen = false;
     if (r?.stand === 'laenger') abweichungen.push({ ...basis, text: `${name(p)}: Liefertermin ${datumText(b.liefertermin)}, im Shop steht „${r.shop.spanne}“ (${r.ueberTage} Tage länger)` });
   }
-  return { abweichungen, hinweise: [] };
+  return { abweichungen, hinweise: [], verglichen };
+}
+
+/**
+ * Lieferanschrift: Postleitzahl im Anschriftfeld der AB gegen die Lieferadresse der Bestellung. Nur, wenn die Ware direkt
+ * zum Kunden geht; unsere eigene Anschrift und die des Kettlers (`eigenePlz`) stehen oft daneben und sagen nichts.
+ */
+function pruefeAnschrift(b, positionen, eigenePlz) {
+  const soll = new Set(positionen.map(p => (p.direkt ? p.lieferPlz : null)).filter(Boolean));
+  const ist = (b.pdf.lieferPlz ?? []).map(String);
+  if (soll.size !== 1 || !ist.length) return { abweichungen: [], verglichen: false };
+  const [plz] = soll;
+  if (ist.includes(plz)) return { abweichungen: [], verglichen: true };
+  const fremd = ist.filter(x => !eigenePlz.includes(x));
+  if (!fremd.length) return { abweichungen: [], verglichen: false };
+  return { verglichen: true, abweichungen: [{ art: 'anschrift', abPos: null, lineItemId: null, orderName: positionen[0].orderName, text: `Lieferanschrift: AB nennt Postleitzahl ${fremd.join(', ')}, in der Bestellung steht ${plz}` }] };
+}
+
+/** Was sich zwischen zwei Fassungen derselben AB geaendert hat (Menge, Mass, Farbe, Artikel, Termin); leer = nur noch einmal geschickt. */
+function fassungsAenderungen(alt, neu) {
+  const je = b => new Map((b.pdf?.ab?.positionen ?? []).filter(p => !p.nebenkosten).map(p => [nr(p), p]));
+  const [a, n] = [je(alt), je(neu)];
+  if (!a.size || !n.size) return [];
+  const menge = p => `${String(p.menge ?? '?').replace('.', ',')} ${p.einheit ?? ''}`.trim();
+  const aenderungen = [];
+  for (const [pos, p] of n) {
+    const v = a.get(pos);
+    if (!v) { aenderungen.push(`Position ${pos} neu`); continue; }
+    for (const [wort, wert] of [['Artikel', x => x.artikel], ['Farbe', x => x.farbe], ['Menge', menge], ['Maß', x => massText(x.masse ?? [])]]) {
+      if (wert(v) !== wert(p)) aenderungen.push(`Position ${pos} ${wort} ${wert(v) ?? '?'} → ${wert(p) ?? '?'}`);
+    }
+  }
+  for (const pos of a.keys()) if (!n.has(pos)) aenderungen.push(`Position ${pos} entfallen`);
+  if (alt.liefertermin && neu.liefertermin && alt.liefertermin !== neu.liefertermin) aenderungen.push(`Liefertermin ${datumText(alt.liefertermin)} → ${datumText(neu.liefertermin)}`);
+  return aenderungen;
 }
 
 /**
  * @param {object[]} belege  Belege mit `art`, `datum`, `lieferant`, `zuordnung`, `pdf.ab`, `liefertermin` (_belegKontext im Server)
  * @param {object[]} positionen  `offenePositionenAus` (ab-zuordnung.mjs), wahlweise ergaenzt um `termin` (eingetragener
- *   Liefertermin), `shopLieferzeit` (Text der Produktseite) und `direkt` (geht vom Lieferanten zum Kunden)
- * @param {{jetzt?:Date, tage?:number}} [opt]  nur AB der letzten `tage`
+ *   Liefertermin), `shopLieferzeit` (Text der Produktseite), `direkt` (geht vom Lieferanten zum Kunden), `lieferPlz` (Lieferadresse
+ *   der Bestellung) und `unterwegs` (schon raus oder am Versandtag berechnet)
+ * @param {{jetzt?:Date, tage?:number, eigenePlz?:string[]}} [opt]  nur AB der letzten `tage`; `eigenePlz` = wir und unser Kettler
  * @returns {{befunde:{belegId:string, datum:string, lieferant:string, belegnummer:string|null, orderIds:string[], orderNames:string[],
- *   stand:'abweichung'|'hinweis'|'offen'|'passt', abweichungen:object[], hinweise:object[], offen:object[], flaechen:{lineItemId:string, m2:number}[]}[],
+ *   stand:'abweichung'|'hinweis'|'offen'|'passt', verglichen:string[], abweichungen:object[], hinweise:object[], offen:object[], flaechen:{lineItemId:string, m2:number}[]}[],
  *   zahlen:{ab:number, geprueft:number, ohneBestellung:number, nichtGelesen:number, passt:number, abweichung:number, hinweis:number, offen:number}}}
  */
-export function abAbgleich(belege = [], positionen = [], { jetzt = new Date(), tage = 45 } = {}) {
+export function abAbgleich(belege = [], positionen = [], { jetzt = new Date(), tage = 45, eigenePlz = [] } = {}) {
   const grenze = jetzt.getTime() - tage * TAG;
   const zahlen = { ab: 0, geprueft: 0, ohneBestellung: 0, nichtGelesen: 0, passt: 0, abweichung: 0, hinweis: 0, offen: 0 };
   // Dieselbe AB kommt oft zweimal (Nachsendung, korrigierte Fassung): je Lieferant und Belegnummer zaehlt die neueste.
   const neueste = new Map();
-  for (const b of belege ?? []) {
+  const vorige = new Map(); // Belegkennung der neuesten Fassung -> die Fassung davor
+  for (const b of [...(belege ?? [])].sort((x, y) => String(x?.datum).localeCompare(String(y?.datum)))) {
     if (b?.art !== 'ab' || !(Date.parse(b.datum) >= grenze)) continue;
     const schluessel = b.pdf?.ab?.belegnummer ? `${b.lieferant}|${b.pdf.ab.belegnummer}` : b.id;
-    const alt = neueste.get(schluessel);
-    if (!alt || String(b.datum) > String(alt.datum)) neueste.set(schluessel, b);
+    if (neueste.has(schluessel)) vorige.set(b.id, neueste.get(schluessel));
+    neueste.set(schluessel, b);
   }
   const befunde = [];
+  const vergeben = new Set(); // Positionen, die schon eine AB-Zeile haben
   const bestaetigt = new Map(); // lineItemId -> Befunde, deren AB sie nennt
   const jeBestellung = new Map(); // orderId|lieferant -> Befunde
-  for (const b of neueste.values()) {
+  for (const b of [...neueste.values()].sort((x, y) => String(x.datum).localeCompare(String(y.datum)))) {
     zahlen.ab += 1;
     if (!FEST.has(b.zuordnung?.stufe)) { zahlen.ohneBestellung += 1; continue; }
     const eigene = positionen.filter(p => b.zuordnung.orderIds.includes(p.orderId) && p.lieferant === b.lieferant);
     if (!eigene.length) { zahlen.ohneBestellung += 1; continue; }
     if (!b.pdf?.ab?.positionen?.some(p => !p.nebenkosten)) { zahlen.nichtGelesen += 1; continue; }
     zahlen.geprueft += 1;
-    const r = pruefeBeleg(b, eigene);
+    const r = pruefeBeleg(b, eigene, vergeben);
     const t = pruefeTermin(b, eigene.filter(p => r.getroffen.has(p.lineItemId)));
+    const a = pruefeAnschrift(b, eigene, eigenePlz);
+    const geaendert = vorige.has(b.id) ? fassungsAenderungen(vorige.get(b.id), b) : [];
+    const fassung = geaendert.length ? [{ art: 'fassung', abPos: null, lineItemId: null, text: `Neue Fassung der AB: ${geaendert.join('; ')}` }] : [];
     const befund = { belegId: b.id, datum: b.datum, lieferant: b.lieferant, belegnummer: b.pdf.ab.belegnummer ?? null,
       orderIds: [...new Set(eigene.map(p => p.orderId))], orderNames: [...new Set(eigene.map(p => p.orderName))],
-      abweichungen: [...r.abweichungen, ...t.abweichungen], hinweise: [...r.hinweise, ...t.hinweise], offen: r.offen, flaechen: r.flaechen };
+      abweichungen: [...a.abweichungen, ...r.abweichungen, ...t.abweichungen], hinweise: [...fassung, ...r.hinweise, ...t.hinweise], offen: r.offen, flaechen: r.flaechen,
+      verglichen: [...r.verglichen, ...(t.verglichen ? ['Liefertermin'] : []), ...(a.verglichen ? ['Postleitzahl'] : [])] };
     befunde.push(befund);
     for (const id of r.getroffen) bestaetigt.set(id, [...(bestaetigt.get(id) ?? []), befund]);
     for (const id of befund.orderIds) jeBestellung.set(`${id}|${b.lieferant}`, [...(jeBestellung.get(`${id}|${b.lieferant}`) ?? []), befund]);
@@ -170,7 +224,7 @@ export function abAbgleichText({ befunde, zahlen }, { alle = false } = {}) {
   const kopf = `AB-Abgleich: ${zahlen.ab} Auftragsbestätigungen, ${zahlen.geprueft} gegen die Bestellung geprüft – ${zahlen.abweichung} mit Abweichung, ${zahlen.hinweis} mit Hinweis, ${zahlen.offen} nicht vergleichbar, ${zahlen.passt} passen. `
     + `Nicht geprüft: ${zahlen.ohneBestellung} ohne Shop-Bestellung, ${zahlen.nichtGelesen} ohne gelesene Positionen.`;
   const zeilen = befunde.filter(f => alle || f.stand !== 'passt').flatMap(f => [
-    `${WORT[f.stand]}  ${f.orderNames.join(', ')} · Lieferant ${f.lieferant} · AB ${f.belegnummer ?? '?'} vom ${datumText(tag(f.datum))}`,
+    `${WORT[f.stand]}${f.stand === 'passt' ? ` (${f.verglichen.join(', ')})` : ''}  ${f.orderNames.join(', ')} · Lieferant ${f.lieferant} · AB ${f.belegnummer ?? '?'} vom ${datumText(tag(f.datum))}`,
     ...[...befundTexte(f), ...f.offen.map(x => x.text)].map(t => `    ${t}`)]);
   return [kopf, ...zeilen].join('\n');
 }

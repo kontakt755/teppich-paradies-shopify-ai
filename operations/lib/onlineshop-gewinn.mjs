@@ -267,8 +267,12 @@ function verschnittImMonat(zeilen) {
   const l = zeilen.filter(z => z.flaeche);
   if (!l.length) return null;
   const verkauft = summe(l.map(z => z.flaeche.verkauft));
+  // Kaeufe mit Mehrflaeche, deren Einkauf nicht rechenbar ist: nie als 0 Euro mitzaehlen, sondern nennen.
+  const mehrere = l.filter(z => z.flaeche.berechnet > z.flaeche.verkauft + 0.05);
+  const mitEuro = mehrere.filter(z => istZahl(z.verschnitt));
+  const ohneEuro = mehrere.length - mitEuro.length;
   const mehr = summe(l.map(z => Math.max(0, z.flaeche.berechnet - z.flaeche.verkauft)));
-  return { kaeufe: l.length, verkauftM2: r2(verkauft), mehrM2: r2(mehr), anteil: mehr / verkauft, euro: r2(summe(l.map(z => z.verschnitt ?? 0))) };
+  return { kaeufe: l.length, verkauftM2: r2(verkauft), mehrM2: r2(mehr), anteil: mehr / verkauft, euro: mitEuro.length || !ohneEuro ? r2(summe(mitEuro.map(z => z.verschnitt))) : null, ohneEuro };
 }
 
 /** Kopf je Monat: Umsatz aller Kaeufe, Rohertrag nur ueber die rechenbaren - und wie viel das abdeckt. */

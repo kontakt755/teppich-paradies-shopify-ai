@@ -26,9 +26,9 @@ test('Menge, Mass und Farbe weichen ab: je eine Meldung mit beiden Werten', () =
   assert.equal(menge.stand, 'abweichung');
   assert.deepEqual(arten(menge.abweichungen), ['menge']);
   assert.match(menge.abweichungen[0].text, /^Testa Teppichboden: Menge weicht ab/);
-  const mass = einer(beleg([abPos({ menge: 3, masse: [{ laengeCm: 75, breiteCm: 400 }] })]), position({ menge: { m2: 0.9, lfm: null, stueck: null }, masse: [{ laengeCm: 180, breiteCm: 50 }] }));
+  const mass = einer(beleg([abPos({ menge: 3.6, masse: [{ laengeCm: 90, breiteCm: 400 }] })]), position({ menge: { m2: 1.26, lfm: null, stueck: null }, masse: [{ laengeCm: 210, breiteCm: 60 }] }));
   assert.ok(arten(mass.abweichungen).includes('mass'));
-  assert.match(befundTexte(mass).join(' '), /Maß weicht ab: AB 400 × 75 cm, unser Maß 50 × 180 cm/);
+  assert.match(befundTexte(mass).join(' '), /Maß weicht ab: AB 400 × 90 cm, unser Maß 60 × 210 cm/);
   const farbe = einer(beleg([abPos({ farbe: '045' })]), position());
   assert.deepEqual(arten(farbe.abweichungen), ['farbe']);
 });
@@ -38,14 +38,14 @@ test('Zuschnitt in voller Rollenbreite deckt das Fertigmass: keine falsche Meldu
   assert.equal(f.stand, 'passt', JSON.stringify(f));
 });
 
-test('Zwei Teilstuecke fuer dieselbe Position zaehlen zusammen; doppeltes Stueck in Bestellmass bleibt als Hinweis stehen', () => {
+test('Zwei Teilstuecke fuer dieselbe Position zaehlen zusammen; ein Stueck zu viel ist eine Abweichung', () => {
   const teile = [abPos({ pos: '00500', menge: 6, masse: [] }), abPos({ pos: '00600', menge: 7.4, masse: [] })];
   const f = einer(beleg(teile), position({ masse: [] }));
   assert.equal(f.stand, 'passt', JSON.stringify(f));
   assert.deepEqual(f.flaechen, [{ lineItemId: 'L1', m2: 13.4 }]);
   const doppelt = einer(beleg([abPos({ pos: '00500' }), abPos({ pos: '00600' })]), position());
-  assert.deepEqual(arten(doppelt.hinweise), ['mehrfach']);
-  assert.match(doppelt.hinweise[0].text, /00500\+00600 nennen 2 Stücke/);
+  assert.deepEqual(arten(doppelt.abweichungen), ['menge']);
+  assert.match(doppelt.abweichungen[0].text, /AB 2 Stück, bestellt 1/);
 });
 
 test('Liefertermin: spaeter als eingetragen oder deutlich spaeter als im Shop; frueher ist keine Meldung', () => {
@@ -77,7 +77,8 @@ test('Zweite AB mit anderer Nummer fragt nach doppelter Bestellung; dieselbe Num
   assert.deepEqual(r.befunde.map(f => [f.belegId, f.stand]), [['m2', 'hinweis'], ['m1', 'passt']]);
   assert.match(r.befunde[0].hinweise[0].text, /XX001\/0001, XX001\/0002.*doppelt bestellt\?/);
   const korrigiert = lauf([beleg([abPos({ menge: 99, masse: [] })]), beleg([abPos()], { id: 'm3', datum: '2099-03-12T08:00:00Z' })], [position()]);
-  assert.deepEqual(korrigiert.befunde.map(f => [f.belegId, f.stand]), [['m3', 'passt']]);
+  assert.deepEqual(korrigiert.befunde.map(f => [f.belegId, f.stand]), [['m3', 'hinweis']]);
+  assert.deepEqual(arten(korrigiert.befunde[0].hinweise), ['fassung'], 'die falsche Menge der alten Fassung ist keine Abweichung mehr, die Aenderung steht da');
 });
 
 test('Nur fest zugeordnete, gelesene AB im Zeitraum werden geprueft - der Rest wird gezaehlt, nicht geraten', () => {
@@ -111,5 +112,77 @@ test('Ausgabe: Zahlen und Bestellnummern, passende nur mit --alle; Eingabe bleib
   assert.match(kurz, /2 gegen die Bestellung geprüft – 1 mit Abweichung/);
   assert.match(kurz, /ABWEICHUNG {2}#9001 · Lieferant A · AB XX001\/0001 vom 10\.03\.2099/);
   assert.doesNotMatch(kurz, /#9002|Erika/);
-  assert.match(abAbgleichText(r, { alle: true }), /passt {2}#9002/);
+  assert.match(abAbgleichText(r, { alle: true }), /passt \(Artikel, Farbe, Maß, Menge\) {2}#9002/);
+});
+
+const BM = teil => ({ v: 1, referenz: '#9001-1', stueck: 1, bestellt: { b: 233, l: 313 }, kettel: { b: 230, l: 310 }, text: '', ...teil });
+const mitBm = (bm = {}, teil = {}) => position({ masse: [{ laengeCm: 310, breiteCm: 230 }], menge: { m2: 7.13, lfm: null, stueck: null }, bestellmass: BM(bm), ...teil });
+const stueck = (b, l, n = 1) => abPos({ masse: [{ laengeCm: l, breiteCm: b }], menge: Math.round(b * l * n / 100) / 100 });
+
+test('Gespeichertes Bestellmass: nur dieses zaehlt - Kettelmass, falsche Rollenbreite oder fehlende Zugabe sind Abweichungen', () => {
+  assert.equal(einer(beleg([stueck(233, 313)]), mitBm()).stand, 'passt');
+  const kettel = einer(beleg([stueck(230, 310)]), mitBm());
+  assert.deepEqual(arten(kettel.abweichungen), ['mass']);
+  assert.match(kettel.abweichungen[0].text, /Kettelmaß, bestellt war 233 × 313 cm/);
+  const rolle = mitBm({ bestellt: { b: 400, l: 313 }, volleBreite: true });
+  assert.equal(einer(beleg([stueck(400, 313)]), rolle).stand, 'passt');
+  for (const [b, l] of [[400, 310], [500, 313]]) assert.equal(einer(beleg([stueck(b, l)]), rolle).stand, 'abweichung', `${b} x ${l}`);
+});
+
+test('Nach passendem Mass zaehlt die Stueckzahl; nicht ablesbar heisst offen, nie passt', () => {
+  assert.equal(einer(beleg([stueck(233, 313)]), mitBm({ stueck: 2 }, { menge: { m2: 14.26, lfm: null, stueck: null } })).abweichungen[0].art, 'menge');
+  const drei = einer(beleg([stueck(233, 313, 3)]), mitBm());
+  assert.match(drei.abweichungen[0].text, /AB 3 Stück, bestellt 1/);
+  assert.equal(einer(beleg([stueck(230, 310)]), mitBm({}, { bestellmass: null, menge: { m2: 14.26, lfm: null, stueck: null } })).stand, 'abweichung', 'auch ohne Bestellmass, ueber die verkaufte Flaeche');
+  const unklar = einer(beleg([{ ...stueck(233, 313), menge: null }]), mitBm());
+  assert.equal(unklar.stand, 'offen');
+  assert.match(unklar.offen[0].text, /Stückzahl nicht prüfbar/);
+});
+
+test('Zwei gleiche Positionen, eine AB-Zeile: die zweite fehlt; zwei Zeilen oder zwei AB bestaetigen beide', () => {
+  const zwei = [position(), position({ lineItemId: 'L2' })];
+  assert.deepEqual(arten(einer(beleg([abPos()]), zwei).hinweise), ['fehlt_in_ab']);
+  assert.equal(einer(beleg([abPos(), abPos({ pos: '00600' })]), zwei).stand, 'passt');
+  assert.deepEqual(lauf([beleg([abPos()]), beleg([abPos()], { id: 'm2', nummer: 'XX2', datum: '2099-03-11T08:00:00Z' })], zwei).befunde.map(f => f.stand), ['passt', 'passt']);
+});
+
+test('Gemeinsamer Zuschnitt: das eine Stueck bestaetigt alle Teppiche daraus', () => {
+  const bm = { gemeinsam: true, bestellt: { b: 400, l: 313 }, gruppeIds: ['L1', 'L2'], gruppenRefs: [], mitglieder: [{ b: 230, l: 310 }, { b: 150, l: 310 }] };
+  const f = einer(beleg([stueck(400, 313)]), [mitBm(bm), mitBm({ ...bm, kettel: { b: 150, l: 310 } }, { lineItemId: 'L2', masse: [{ laengeCm: 310, breiteCm: 150 }], menge: { m2: 4.65, lfm: null, stueck: null } })]);
+  assert.equal(f.stand, 'passt', JSON.stringify(f));
+});
+
+test('Termin: ist die Ware schon unterwegs, gibt es keine Terminmeldung mehr', () => {
+  const spaet = teil => einer(beleg([abPos()], { liefertermin: '2099-05-15' }), position({ termin: '2099-03-12', ...teil }));
+  assert.equal(spaet({}).stand, 'abweichung');
+  assert.equal(spaet({ unterwegs: true }).stand, 'passt');
+  assert.equal(einer(beleg([abPos()], { liefertermin: null }), position({ unterwegs: true })).stand, 'passt');
+});
+
+test('Lieferanschrift: falsche Postleitzahl bei Direktlieferung; unsere und die des Kettlers sagen nichts', () => {
+  const plz = (liste, teil = {}) => abAbgleich([{ ...beleg([abPos()]), pdf: { ...beleg([abPos()]).pdf, lieferPlz: liste } }], [position({ direkt: true, lieferPlz: '01234', ...teil })], { jetzt: JETZT, eigenePlz: ['00001', '00002'] }).befunde[0];
+  const falsch = plz(['01243']);
+  assert.deepEqual(arten(falsch.abweichungen), ['anschrift']);
+  assert.match(falsch.abweichungen[0].text, /AB nennt Postleitzahl 01243, in der Bestellung steht 01234/);
+  assert.ok(plz(['00001', '01234']).verglichen.includes('Postleitzahl'));
+  for (const f of [plz(['00001']), plz(['00002']), plz([]), plz(['01243'], { direkt: false }), plz(['01243'], { lieferPlz: null })]) {
+    assert.equal(f.stand, 'passt');
+    assert.ok(!f.verglichen.includes('Postleitzahl'), 'nicht verglichen, also auch nicht behauptet');
+  }
+});
+
+test('Neue Fassung derselben AB nennt, was sich geaendert hat; unveraendert nachgeschickt bleibt still', () => {
+  const alt = beleg([abPos({ menge: 12, masse: [{ laengeCm: 300, breiteCm: 400 }] })], { liefertermin: '2099-03-15' });
+  const neu = beleg([abPos()], { id: 'm2', datum: '2099-03-12T08:00:00Z' });
+  for (const belege of [[alt, neu], [neu, alt]]) {
+    const [f] = lauf(belege, [position()]).befunde;
+    assert.deepEqual([f.belegId, ...arten(f.hinweise)], ['m2', 'fassung']);
+    assert.match(f.hinweise[0].text, /Menge 12 m2 → 13,4 m2; Position 00500 Maß 400 × 300 cm → 400 × 335 cm; Liefertermin 15\.03\.2099 → 17\.03\.2099/);
+  }
+  assert.equal(lauf([beleg([abPos()]), neu], [position()]).befunde[0].stand, 'passt');
+});
+
+test('passt nennt nur, was wirklich verglichen wurde', () => {
+  assert.deepEqual(einer(beleg([abPos({ farbe: null })]), position()).verglichen, ['Artikel', 'Maß', 'Menge']);
+  assert.deepEqual(einer(beleg([abPos()]), position({ termin: '2099-03-18' })).verglichen, ['Artikel', 'Farbe', 'Maß', 'Menge', 'Liefertermin']);
 });

@@ -180,7 +180,8 @@ if (typeof document !== 'undefined') {
 function verschnittZeile(v) {
   if (!v || !(v.mehrM2 > 0)) return '';
   const m2 = v.mehrM2.toLocaleString('de-DE', { maximumFractionDigits: 1 });
-  return `<div class="small muted">Verschnitt: ${m2} m² mehr bezahlt als verkauft (${prozent(v.anteil)}), rund ${euroRund(v.euro)} im Einkauf – aus ${v.kaeufe} ${v.kaeufe === 1 ? 'Kauf' : 'Käufen'} mit Fläche im Beleg</div>`;
+  const euro = v.euro === null ? 'Betrag nicht rechenbar' : `rund ${euroRund(v.euro)} im Einkauf${v.ohneEuro ? ` (${v.ohneEuro} ${v.ohneEuro === 1 ? 'Kauf' : 'Käufe'} nicht rechenbar)` : ''}`;
+  return `<div class="small muted">Verschnitt: ${m2} m² mehr bezahlt als verkauft (${prozent(v.anteil)}), ${euro} – aus ${v.kaeufe} ${v.kaeufe === 1 ? 'Kauf' : 'Käufen'} mit Fläche im Beleg</div>`;
 }
 
 function monatsKarte(m, ziel) {
