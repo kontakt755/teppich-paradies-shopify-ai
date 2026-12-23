@@ -74,7 +74,8 @@ function seite(verlauf = { state: null }) {
   };
   const fenster = new El();
   verlauf.schreiben ??= 0;
-  verlauf.replaceState = (s) => { verlauf.state = structuredClone(s); verlauf.schreiben++; };
+  const takte = [];
+  verlauf.replaceState = (s) => { if (verlauf.gesperrt) throw new Error('SecurityError'); verlauf.state = structuredClone(s); verlauf.schreiben++; };
   Object.assign(fenster, {
     history: verlauf,
     location: { search: '', href: 'https://shop.example/p', origin: 'https://shop.example' },
@@ -86,7 +87,7 @@ function seite(verlauf = { state: null }) {
     createElement: (t) => new El(t), createElementNS: (_, t) => new El(t),
     createTextNode: (t) => Object.assign(new El('#text'), { textContent: t }),
   });
-  const ctx = vm.createContext({ window: fenster, document, URL, URLSearchParams, Node: class {}, setTimeout() {}, getComputedStyle: () => ({}) });
+  const ctx = vm.createContext({ window: fenster, document, URL, URLSearchParams, Node: class {}, setTimeout: (f) => { takte.push(f); }, getComputedStyle: () => ({}) });
   vm.runInContext(art, ctx);
   fenster.TPRollwareArt ??= ctx.TPRollwareArt;
   vm.runInContext(rechner, ctx);
@@ -99,7 +100,12 @@ function seite(verlauf = { state: null }) {
     tippe(f, wert) { f.value = wert; f.feuer('input'); },
     waehle(cm) { breiteSetzen(cm); root.feuer('change', { target: breiten().find((r) => r.checked) }); },
     waehleArt(w) { arten.forEach((r) => { r.checked = r.value === w; }); root.feuer('change', { target: arten[0] }); },
-    zeigeSeite: (persisted = false) => fenster.feuer('pageshow', { persisted }),
+    // spaet: was der Browser erst nach pageshow, vor dem naechsten Takt setzt.
+    zeigeSeite(persisted = false, spaet = () => {}) {
+      fenster.feuer('pageshow', { persisted });
+      spaet();
+      takte.splice(0).forEach((f) => f());
+    },
     breite: () => Number(breiten().find((r) => r.checked).value),
     art: () => arten.find((r) => r.checked).value,
     dreiMeter: () => feld('[data-laengen-schnell]').children[0].children[1].textContent.replace(/\s/g, ' '),
@@ -178,17 +184,28 @@ test('Frischer Aufruf bleibt leer, fremder Verlaufsstand bleibt erhalten', () =>
 });
 
 test('Gesperrter Verlauf stoert den Rechner nicht', () => {
-  const s = seite();
-  s.verlauf.replaceState = () => { throw new Error('SecurityError'); };
+  const s = seite({ state: null, gesperrt: true });
   s.tippe(s.laenge, '300');
   assert.equal(s.summe(), '659,40 €');
 });
 
+test('Gesperrter Verlauf, 500 cm kommt still erst nach pageshow: Preise stimmen', () => {
+  for (const persisted of [false, true]) {
+    const s = seite({ state: null, gesperrt: true });
+    s.zeigeSeite(persisted, () => s.breiteSetzen(500));
+    assert.equal(s.dreiMeter(), '824,25 €');
+    assert.equal(s.root.getAttribute('data-tp-breite'), '500');
+  }
+});
+
 test('pageshow ueberschreibt die laufende Warenkorb-Rueckmeldung nicht', () => {
-  const s = seite();
-  s.tippe(s.laenge, '300');
-  s.cta.tpGesperrt = true;
-  s.cta.textContent = '12 m² hinzugefügt';
-  s.zeigeSeite(true);
-  assert.equal(s.cta.textContent, '12 m² hinzugefügt');
+  const sperre = (s) => { s.cta.tpGesperrt = true; s.cta.textContent = '12 m² hinzugefügt'; };
+  // Sperre schon vor pageshow oder erst zwischen pageshow und dem naechsten Takt.
+  for (const spaet of [false, true]) {
+    const s = seite();
+    s.tippe(s.laenge, '300');
+    if (!spaet) sperre(s);
+    s.zeigeSeite(true, () => { if (spaet) sperre(s); });
+    assert.equal(s.cta.textContent, '12 m² hinzugefügt');
+  }
 });

@@ -2097,10 +2097,14 @@ window.tpRwcInit = function (tpRcCfg) {
 
   // Der Browser stellt Formularfelder nach dem ersten Rechnen wieder her, ohne
   // dass der Rechner davon erfaehrt: 500 cm war gewaehlt, die Laengen-Knoepfe
-  // zeigten noch die Preise der 400er-Rolle. pageshow kommt danach, auch aus
-  // dem Zurueck-Speicher (bfcache). Laeuft gerade ein Warenkorb-Aufruf oder
-  // dessen Rueckmeldung, rechnet dieser am Ende selbst neu.
+  // zeigten noch die Preise der 400er-Rolle. Das kann auch erst nach pageshow
+  // geschehen, deshalb rechnet erst der naechste Takt (setTimeout 0) neu.
+  // pageshow kommt auch aus dem Zurueck-Speicher (bfcache). Laeuft dann gerade
+  // ein Warenkorb-Aufruf oder dessen Rueckmeldung, rechnet dieser am Ende
+  // selbst neu.
   window.addEventListener('pageshow', function () {
-    if (!inFlight && !cta.tpGesperrt) calculate();
+    setTimeout(function () {
+      if (!inFlight && !cta.tpGesperrt) calculate();
+    }, 0);
   });
 };
