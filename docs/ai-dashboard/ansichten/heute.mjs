@@ -77,6 +77,9 @@ import { inhaberZeile, nebenbereichZusatz } from './heute/inhaber-zeile.mjs';
 import { restrollenZeile } from './heute/restrollen.mjs';
 import { warenkennzahlBlock } from './heute/warenkennzahl.mjs';
 import { meineAufgabenBlock } from './heute/meine-aufgaben.mjs';
+import { seitGesternKarte, ensureSeitGestern, ueb } from '../bausteine/uebergabe.mjs';
+import { kundenanliegen } from '../lib/kundenanliegen.mjs';
+import { kundenanliegenZeile } from './heute/kundenanliegen.mjs';
 
 const TODOS_SICHTBAR = 3;      // Bestellarbeit zuerst, weitere Aufgaben bleiben kurz und vollstaendig erreichbar.
 const SPALTE_SICHTBAR = 8;
@@ -232,6 +235,9 @@ function viewShop() {
       <p>Hier erledigst du Warenbestellungen, Muster und Versand. Zahlende Warenkunden kommen zuerst.</p>
     </header>
     ${warenkennzahl()}
+    ${/* Morgens zuerst: Uebergabe vom Vorabend und was seitdem neu ist; abends der Knopf "Feierabend-Übergabe" (23.12.2026). */ ''}
+    ${seitGestern()}
+    ${kundenanliegenBlock()}
     ${lesend ? '' : meineAufgabenBlock({ bestellungen: kunden.bestellungen, selbst, arbeit, pack: kunden.musterPacken })}
     ${warenbestellungenBlock({ daten: kunden.bestellungen, lesend, lieferantName, ohneZahl })}
     ${selbstAbschickenBlock(selbst, { lesend, ohneZahl })}
@@ -259,6 +265,26 @@ function viewShop() {
       </nav>
     </details>
   </div>`;
+}
+
+/** "Seit gestern" mit Feierabend-Uebergabe (bausteine/uebergabe.mjs) - dieselbe Karte wie in der Laden-Ansicht. */
+function seitGestern() {
+  ensureSeitGestern();
+  return seitGesternKarte(ueb.uebersicht);
+}
+
+/**
+ * Zeile "Kundenanliegen" (23.12.2026): Rueckrufe, Storno vom Lieferanten, Muster nicht lieferbar, neue
+ * Verlegeanfragen als Zahlen mit Sprung in die Liste. Zaehlt mit denselben Regeln wie die Listen (lib/kundenanliegen.mjs).
+ */
+function kundenanliegenBlock() {
+  ensureKundenRueckrufe(); ensureServiceanfragen();
+  const belegeSichtbar = darfAnsicht('einkauf');
+  if (belegeSichtbar) ensureBelege();
+  const todos = kunden.bestellungen?.verfuegbar ? leiteTodosAb(quellen(), { ...todoOptionen('laden'), alle: true }) : null;
+  return kundenanliegenZeile(kundenanliegen({
+    rueckrufe: kunden.rueckrufe, belege: belegeSichtbar ? belege.daten : undefined, todos, serviceanfragen: kunden.serviceanfragen,
+  }));
 }
 
 /** Auf/Zu merkt ereignisse.mjs je Abschnitt (data-collapsible); ohne Wahl zu. */
@@ -313,9 +339,12 @@ function viewAlltag() {
   const chips = istInhaber() ? chipZahlen(q) : null;
   const wartet = werWartet(q, { ...opt, nachfassen: new Set(nf.alleOffen.map(e => e.orderId)) });
 
+  // "Seit gestern" gehoert zur Ladenarbeit - in den Sichten Website und Buero nicht.
+  const karte = OHNE_LADEN.includes(sicht) ? '' : seitGestern();
   if (istMitarbeiter()) {
     return `<div class="heute heute-einfach">
     ${kopf(liste.length, sicht, null)}
+    ${karte}
     ${bestellEinstieg()}
     ${todoListe(liste)}
   </div>`;
@@ -323,6 +352,7 @@ function viewAlltag() {
 
   return `<div class="heute">
     ${kopf(liste.length, sicht, chips)}
+    ${karte}
     ${bestellEinstieg()}
     ${todoListe(liste)}
     ${hintergrund(wartet, sicht)}

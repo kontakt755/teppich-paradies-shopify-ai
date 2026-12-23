@@ -22,6 +22,7 @@ function zeichne(todos, { lesen = false } = {}) {
     toast: () => {}, since: () => 'seit 1 Std.', fetchEinkauf: async () => ({}), orgSchreiben: async () => ({}), render: () => {},
     istNurLesend: () => lesen, stoerungState: () => '', liegtZuLange, teileSpalte, wochenZeile: () => ({ text: '' }),
     document: { querySelector: () => null, querySelectorAll: () => [] }, URLSearchParams,
+    seitGesternKarte: () => '<section>Seit gestern</section>', ueb: { formOffen: false },
   });
   return api.viewLaden();
 }

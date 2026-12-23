@@ -3825,6 +3825,34 @@ das nicht. Ist der Gmail-Zugang (`nachfassen/postfach.json`) vorhanden, sucht de
 Hinweis „Schon aus dem Hauptpostfach beantwortet“ und zählen nie als „liegt zu lange“. Scheitert dieser Teil, bleibt
 der Abruf gültig (ohne Markierung). Die Absenderadresse verlässt den Server nicht (`ladenMailZeilen`).
 
+**„Seit gestern“ und Feierabend-Übergabe (seit 2026-12-23).** Oben in `#/laden` und auf Heute (Shop-Sicht und
+Alltags-Sichten außer denen ohne Laden) steht die Karte „Seit gestern“ (`bausteine/uebergabe.mjs`). Reihenfolge
+(`seitGestern` in `lib/uebergabe.mjs`): offene Übergaben, bezahlte Warenbestellungen, seit dem Bezugspunkt rot
+gewordene Zeilen, neue Rückrufe, neue Anfragen, heute fällige Rückrufe, unbezahlte Ware, eine Sammelzeile Muster;
+höchstens 5 Zeilen, der Rest als „N weitere“. Bezugspunkt (`seitWann`): die letzte Übergabe, wenn sie jünger als
+4 Tage ist, sonst 24 Stunden (montags 48). Die Daten kommen mit `/api/laden/uebersicht` (`seitGestern`,
+`uebergaben`, `uebergabeStand`).
+
+Die Übergabe ist **ein Eintrag in `laden-aufgaben.json`** mit `art: 'Übergabe'`, einer je Berliner Tag
+(`uebergebe` in `operations/lib/laden.mjs`), keine eigene Ablage. Jede Person hat darin einen Teil
+`{ wer, am, text, stand }`; wer am selben Tag noch einmal übergibt, ersetzt den eigenen Teil (Abgleich über `basis` =
+`am`), eine zweite Person hängt ihren an. Lesen und Schreiben laufen synchron im einen Dienstprozess, zwei
+gleichzeitige Übergaben gehen deshalb nicht verloren (Test mit parallelen Anfragen). `stand` (heute erledigt aus dem Audit-Protokoll, offen je Person, rot geblieben)
+rechnet der Server beim Speichern neu; das Formular zeigt die Momentaufnahme beim Öffnen und verschiebt sich nicht,
+wenn im Hintergrund neue Daten kommen. „Gelesen“ setzt `erledigtAm` über `/api/laden/aufgabe-erledigt`; eine neue
+Übergabe am selben Tag öffnet den Eintrag wieder. In der Aufgabenliste des Ladens erscheinen Übergaben nicht.
+Ein zweiter Platz fragt `GET /api/laden/uebergabe` jede Minute ab (`ABFRAGE_MS`). Der Text „Für morgen“ wird beim
+Tippen als Entwurf im Browser gemerkt (`tp-uebergabe-entwurf`, nur für denselben Tag), Neuladen verliert nichts.
+Rolle „lesen“ sieht die Karte ohne Knöpfe. Audit: `laden-uebergabe`, `laden-uebergabe-gelesen`.
+
+**Zeile „Kundenanliegen“ (Heute, Shop-Sicht).** Unter „Seit gestern“: Rückrufe, Storno vom Lieferanten (nur mit
+Einkauf-Recht), Muster nicht lieferbar, neue Verlegeanfragen – nur Zahlen, jede führt in ihre Liste, Nullen fallen
+weg (`lib/kundenanliegen.mjs`, `ansichten/heute/kundenanliegen.mjs`). Dafür lädt die Shop-Sicht wieder Rückrufe und
+Belege nach.
+
+`dashboard:pruefen` kopiert seitdem auch `laden-aufgaben.json`, `laden-zustaendig.json` und
+`laden-telefonisch.json` in die Datenkopie; vorher zeigte die Prüfkopie nie Zuständigkeiten oder eigene Aufgaben.
+
 ## 35. Fragen von Claude zu Werkbank-Aufgaben (18.11.2026, #2250)
 
 Claude-Läufe nehmen offene Werkbank-Aufgaben selbst. Fehlt eine Entscheidung, legt der Lauf eine Frage an; der
