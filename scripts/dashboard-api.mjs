@@ -109,6 +109,7 @@ import { musterKennzahlen } from '../docs/ai-dashboard/lib/muster-ideen.mjs';
 import { musterAnrufePfad, leseMusterAnrufe, trageAnrufEin, MusterAnrufFehler } from '../operations/lib/muster-anrufe.mjs';
 import { rotstandPfad, merkeRot, RotstandFehler } from '../operations/lib/rotstand.mjs';
 import { lieferbelegePfad, leseBelege, entscheide as belegEntscheiden, LieferbelegFehler } from '../operations/lib/lieferbelege.mjs';
+import { abVorschlaege, offenePositionenAus } from '../operations/lib/ab-zuordnung.mjs';
 import { lieferterminAusText } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad, merkeStillLauf, abBestelltLauf } from '../operations/lib/belegvermerke.mjs';
 import { planeStillBuchungen, planeVermerke, planeDirektBuchungen, nachLieferort, stillUebersicht } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
@@ -1470,6 +1471,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   const STILL_MAIL_TAGE = 10; // stilles Abhaken: Versandmail nur, wenn der Beleg hoechstens so alt ist
   const STILL_MAX = 5; // stilles Abhaken: hoechstens so viele Buchungen je Lauf (der naechste Lauf macht weiter)
   let belegvermerkeMarke = null; // Belegvermerke: Stand der Eingangsdateien beim letzten Lauf (nur bei Aenderung neu rechnen)
+  let abVorschlagStand = { marke: null, wert: {} }; // AB-Vorschlaege je Bestellung: nur bei geaenderten Eingangsdateien neu rechnen
   let zuschnittBitteLauf = null; // Zuschnitt-Bitte an verkauf@: nie zwei Laeufe gleichzeitig
   let kundenFragenLaeuft = null; // Tagesmail "Kunden nach Produkt fragen": nie zwei Laeufe gleichzeitig
   let musterEntwurfLauf = null; // Muster-Absage: Buchung gesendeter Entwuerfe, nie zwei Laeufe gleichzeitig
@@ -1883,6 +1885,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       for (const z of zeilen) { const je = shopLieferzeitJePosition(z.auftrag?.positionen, h => shopLieferzeit.get(h)); if (Object.keys(je).length) z.shopLieferzeit = je; }
       const terminStaende = this._terminStaende(dir, modell);
       for (const z of zeilen) { const t = terminStaende.get(String(z.orderId)); const g = ampelGrundTermin(t?.stand); if (g) z.terminOffen = { stufe: g.stufe, wort: g.stufe === 'rot' ? 'Termin überfällig' : 'Termin offen', handgriff: g.text, tage: t.stand.alterTage, titel: 'Speditionsware direkt zum Kunden' }; }
+      // AB ohne unsere Nummer, deren Inhalt zu dieser Bestellung passt (w-505): nur ein Hinweis mit Knopf an der Zeile
+      // (lib/bestell-zusatzgruende.mjs, ab_passt). Zusatz: sind die Belege nicht lesbar, fehlt nur dieser Hinweis.
+      try { const v = this._abVorschlaege(); for (const z of zeilen) if (v[z.orderId] && !z.storniert && !z.testbestellung) z.abVorschlag = v[z.orderId]; } catch { /* Fehler der Belegablage meldet der Belegdienst */ }
       // lagerwareFehler: beschaedigte Regeldatei (operations/lib/lagerware.mjs) - Heute sagt es laut.
       return { verfuegbar: true, lagerwareFehler: modell.lagerwareFehler || null, ratgeberVorlagen: [...RATGEBER.map(r => ({ schluessel: r.schluessel, titel: ratgeberKurzTitel(r) })), ...BEWERTUNGSKARTEN.map(k => ({ schluessel: k.schluessel, titel: k.titel }))], musterAutomatik: { aktiv: musterAutomatik.aktiv, hinweis: musterAutomatik.hinweis }, zeilen: zeilen.map(z => ({ ...z, aufraeumen: aufraeumFall(z, { jetzt, packen }) })) };
     },
@@ -3366,9 +3371,30 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         verfuegbar: true, hinweis: k.hinweis,
         letzterLauf: ablage.laeufe.at(-1) || null,
         // Die gelesenen Einkaufspreise bleiben im Server - die Belegliste geht an jede Rolle.
-        belege: belege.map(({ preise, ...b }) => b), zeilen: abgleichZeilen, abweichungen, auftraege, auswahl, lieferanten,
+        // Auch die gelesenen AB-Positionen (pdf.ab) braucht nur der Server (_abVorschlaege).
+        belege: belege.map(({ preise, ...b }) => (b.pdf?.ab === undefined ? b : { ...b, pdf: (({ ab, ...pdf }) => pdf)(b.pdf) })), zeilen: abgleichZeilen, abweichungen, auftraege, auswahl, lieferanten,
         absender: ablage.absender, rechnungen,
       };
+    },
+
+    /**
+     * AB-Vorschlaege je Bestellung (operations/lib/ab-zuordnung.mjs, abVorschlaege): Auftragsbestaetigungen ohne unsere
+     * Nummer, deren gelesener Inhalt (pdf.ab) zu einer bestellten, noch nicht gelieferten Position passt. Liest nur und
+     * ordnet nichts zu - zugeordnet wird erst mit dem Klick in der Bestellliste (belegEntscheiden, Aktion zuordnen).
+     * Gerechnet wird nur, wenn sich Belege, Auftragsfluss, Bestellungen oder Stammdaten geaendert haben.
+     */
+    _abVorschlaege() {
+      const dir = privatDirPath || privatDir();
+      const marke = [lieferbelegePfad(dir), auftragsstatusPfad(dir), path.join(dir, 'bestelluebersicht', 'orders.json'), stammdatenPfad(dir)]
+        .map((f) => { try { const st = fs.statSync(f); return `${st.size}:${st.mtimeMs}`; } catch { return '-'; } }).join('|') + `|${now().toISOString().slice(0, 10)}`;
+      if (abVorschlagStand.marke === marke) return abVorschlagStand.wert;
+      const kontext = this._belegKontext();
+      const wert = kontext.verfuegbar
+        ? abVorschlaege(kontext.belege, offenePositionenAus(kontext.k.modell.auftraege, kontext.k.statusAlle), { jetzt: now(),
+          offen: (orderId, lineItemId) => !['geliefert', 'raus', 'erledigt'].includes(kontext.k.statusAlle?.[`${orderId}::${lineItemId}`]?.status) })
+        : {};
+      abVorschlagStand = { marke, wert };
+      return wert;
     },
 
     /**

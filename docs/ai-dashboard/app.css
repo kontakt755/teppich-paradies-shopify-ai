@@ -290,6 +290,9 @@ body.rolle-mitarbeiter [data-nicht-mitarbeiter] { display: none !important; }
    Zeichen und Wort - nie Farbe allein, keine Flaeche fuer "alles gut". */
 .ampel { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 8px; border-radius: 999px; font-size: .78rem; font-weight: 650; line-height: 1.45; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ampel-zeichen { font-weight: 800; }
+/* Bestellliste: eine lange Plakette (Hinweis mit Begruendung, z. B. "AB 12.11. passt: Artikelnummer, Farbe, Menge") bricht um,
+   statt die Karte am Handy breiter als das Fenster zu machen. 12px bleibt einzeilig eine Pille. */
+.bq-karte .ampel, .bq-neben .ampel { white-space: normal; border-radius: 12px; }
 .ampel-rot { background: var(--crit-soft); color: var(--crit); }
 .ampel-gelb { background: var(--warn-soft); color: var(--warn); }
 .ampel-ruhig { padding-inline: 0; color: var(--text-3); font-weight: 500; }
