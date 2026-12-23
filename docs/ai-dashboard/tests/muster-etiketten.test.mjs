@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
   ETIKETT, ETIKETT_FORMATE, MIN_SCHRIFT, QR_HINWEIS, SCHWELLE, andereArten, breitenAus, etikett, etikettFormat, etikettenAusPositionen, etikettFuerPosition, klassenNummern, layout,
   layoutProbleme, ohneVariante, produktUrl, qrMindest, qrModule, qrRaster, schwarzWeiss, serieAus, serieUndFarbe, technikZeilen, tinte, umbrechen, varianteFuer,
@@ -51,8 +52,35 @@ test('QR-Code mit Variante bleibt auf allen Formaten lesbar', () => {
   for (const f of Object.values(ETIKETT_FORMATE)) {
     const l = layout(e, mass, f);
     assert.deepEqual(l.probleme, [], f.name);
-    assert.ok(l.qr.groesse >= qrMindest(e.url), f.name);
+    assert.ok(l.qr.groesse >= qrMindest(l.url), f.name);
   }
+});
+
+test('Farbe im QR-Code nur, wo der Code dadurch nicht an die Lesbarkeitsgrenze rutscht', () => {
+  const punkte = l => l.qr.groesse / qrModule(l.url);
+  let mitFarbe = 0, ohneFarbe = 0;
+  for (const laenge of [5, 20, 35, 50, 65, 80]) {
+    for (const technik of [[], technikZeilen({ ...vinyl.eigenschaften })]) {
+      const basis = { serie: 'Testvelours', farbe: 'Mokka (079)', sku: 'TV-079', handle: 'x'.repeat(laenge), technik };
+      const e = etikett({ ...basis, variante: '60267152212302' });
+      for (const f of Object.values(ETIKETT_FORMATE)) {
+        const mit = layout(e, mass, f), ohne = layout(etikett(basis), mass, f), name = `${f.name}, ${laenge} Zeichen`;
+        assert.ok(mit.passt || !ohne.passt, name);
+        if (!ohne.qr) continue;
+        assert.ok(punkte(mit) >= Math.min(3, punkte(ohne)), `${name}: ${punkte(mit)} statt ${punkte(ohne)} Druckpunkte`);
+        assert.deepEqual(mit.zeilen, ohne.zeilen, name);
+        if (mit.url === e.url) mitFarbe++;
+        else { ohneFarbe++; assert.equal(mit.url, ohneVariante(e.url), name); assert.deepEqual(mit, ohne, name); }
+      }
+    }
+  }
+  assert.ok(mitFarbe && ohneFarbe, `beide Faelle kommen vor: ${mitFarbe} mit, ${ohneFarbe} ohne Farbe`);
+});
+
+test('Der Druckdialog zeichnet die Adresse, fuer die das Layout gerechnet wurde', () => {
+  const quelle = fs.readFileSync(new URL('../bausteine/etiketten-druck.mjs', import.meta.url), 'utf8');
+  assert.match(quelle, /const \{[^}]*\burl\b[^}]*\} = etikettLayout\(e\);/);
+  assert.match(quelle, /q\.addData\(url \?\? e\.url\)/);
 });
 
 test('serieAus: Farbe und Warengruppe fallen weg', () => {

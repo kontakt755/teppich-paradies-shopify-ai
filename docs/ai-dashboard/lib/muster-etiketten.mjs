@@ -83,6 +83,8 @@ export function qrModule(url) {
 }
 /** Kleinster QR-Code, den ein Handy sicher liest: jedes Modul mindestens 2 Druckpunkte (0,25 mm). */
 export const qrMindest = url => 2 * qrModule(url);
+/** Druckpunkte je Kaestchen (0,375 mm), ab denen ein laengerer Code mit Farbe unbedenklich ist. */
+const QR_PUNKTE_MIT_FARBE = 3;
 
 /**
  * Groesste QR-Flaeche bis `g`, die genau auf das Kaestchenraster passt. Gezeichnet wird in ganzen Druckpunkten
@@ -123,6 +125,23 @@ export function produktUrl(handle, variante = '') {
 
 /** Adresse ohne Farbwahl: fuer jeden Vergleich mit der Produktseite (aeltere Aufkleber tragen keine Variante). */
 export const ohneVariante = url => String(url || '').split('?')[0];
+
+/**
+ * Setzt das Etikett mit `setze(e)` und laesst die Farbe (`?variant=`) im QR-Code nur stehen, wenn er dadurch
+ * nicht schlechter lesbar wird: mindestens 3 Druckpunkte je Kaestchen oder so grob wie ohne Farbe, und Schrift
+ * und Zusatzzeilen bleiben, wie sie ohne Farbe waeren. Sonst gilt die Adresse ohne Farbe. `url` im Ergebnis
+ * ist die Adresse, fuer die gesetzt wurde - genau die wird gezeichnet.
+ */
+export function mitLesbaremQr(e, setze) {
+  const kurz = ohneVariante(e.url), url = e.url || '';
+  const ohne = { ...setze({ ...e, url: kurz }), url: kurz };
+  if (kurz === url) return ohne;
+  const mit = { ...setze(e), url };
+  if (!mit.passt || !mit.qr) return ohne;
+  const punkte = l => (l.qr ? Math.floor(l.qr.groesse / qrModule(l.url)) : 0);
+  const gleicherText = mit.masse?.skala === ohne.masse?.skala && (mit.zeilen?.length ?? 0) === (ohne.zeilen?.length ?? 0);
+  return gleicherText && punkte(mit) >= Math.min(QR_PUNKTE_MIT_FARBE, punkte(ohne) || QR_PUNKTE_MIT_FARBE) ? mit : ohne;
+}
 
 /**
  * Variantennummer fuer den QR-Code, damit die Produktseite die Farbe des Musters zeigt statt der ersten.
@@ -392,9 +411,14 @@ export function layoutProbleme({ texte = [], linien = [], qr = null }, mass, for
  * Zuerst in der Groesse des Formats; meldet layoutProbleme etwas, wird das ganze Etikett in Schritten von
  * 2 % kleiner gesetzt, bis zur Mindestschrift. `passt: false` heisst: auch dann nicht - so nicht drucken.
  * `zeilen`: die Technikzeilen, die wirklich auf dem Etikett stehen (Zusatzzeilen nur, wo Platz war).
- * @returns {{texte: {text: string, x: number, y: number, groesse: number, fett: boolean}[], linien: {x1: number, x2: number, y: number}[], qr: {x: number, y: number, groesse: number}|null, passt: boolean, probleme: string[], zeilen: {label: string, wert: string, zusatz?: boolean}[]}}
+ * `url`: die Adresse im QR-Code, ohne Farbe, wo der Code sonst zu fein wuerde (mitLesbaremQr).
+ * @returns {{url: string, texte: {text: string, x: number, y: number, groesse: number, fett: boolean}[], linien: {x1: number, x2: number, y: number}[], qr: {x: number, y: number, groesse: number}|null, passt: boolean, probleme: string[], zeilen: {label: string, wert: string, zusatz?: boolean}[]}}
  */
 export function layout(e, mass, format = ETIKETT) {
+  return mitLesbaremQr(e, x => layoutFuerUrl(x, mass, format));
+}
+
+function layoutFuerUrl(e, mass, format) {
   const technik = e.technik || [];
   const fest = technik.filter(z => !z.zusatz);
   const basis = layoutMit({ ...e, technik: fest }, mass, format);
