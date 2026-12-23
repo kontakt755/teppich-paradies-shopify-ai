@@ -3896,6 +3896,24 @@ das nicht. Ist der Gmail-Zugang (`nachfassen/postfach.json`) vorhanden, sucht de
 Hinweis „Schon aus dem Hauptpostfach beantwortet“ und zählen nie als „liegt zu lange“. Scheitert dieser Teil, bleibt
 der Abruf gültig (ohne Markierung). Die Absenderadresse verlässt den Server nicht (`ladenMailZeilen`).
 
+**Ladenpost Stufe 3 (23.12.2026): Übergeben, Wieder melden, Übersicht, nichts Getipptes geht verloren.**
+- Vorgang (`ladenpost-vorgaenge.json`): Aktion `uebergeben` (Ziel `an` aus `laden-personen.json`, Eintrag mit `an` und
+  `notiz`) setzt `wer` auf den Empfänger; `uebergabeVon()` meldet die Übergabe, bis der Empfänger etwas einträgt (Notizen
+  zählen nicht). `nachfassenAm` gilt seit Stufe 3 auch bei „wir“ („Wieder melden“, Aktion `rueckruf` oder `nachfassen`),
+  bleibt bei Übernehmen, Zurückgeben, Übergeben und „Nicht erreicht“; `vorgangStand` meldet ihn als `wiedermelden`, solange
+  danach nichts kam. „Erledigt“ speichert `vorher`; `nimmZurueck()` stellt eigene Einträge der letzten Minute wieder her
+  (alle oder keiner). Gleiche Zwei-Platz-Regeln wie bei allen Klicks (`pruefeKlick`, 409 mit Namen).
+- Übersicht: `post-vorgaenge` liefert je Zeile `letzte` (Antwort mit Namen oder `haupt` = aus kontakt@, nur Zeitpunkt;
+  Telefonvermerk; wer erledigt hat), `uebergabe` und `schreibt`. Die Statuszeile baut `statusTeile()` in
+  `docs/ai-dashboard/lib/ladenpost.mjs`. Reihenfolge nur nach Wartezeit.
+- „schreibt gerade“: `POST /api/laden/post-schreibt` (`{ id, an, wer, fertig? }`, write-Liste) hält je Kundenadresse nur
+  Name und Beginn im Arbeitsspeicher, drei Minuten ohne Lebenszeichen und nach dem Senden vorbei. Kein Mailtext auf dem Server.
+- Browser: angefangene Mails (`tp-post-brief:*`) bleiben 14 Tage, auch nach dem Abmelden; angefangene Notizen
+  (`tp-post-notiz:<adresse>`) bis zum Speichern, beim Abmelden gelöscht.
+- Suche: `post-liste` mit `q` liefert zusätzlich `kunden` aus `api.kundenSuche` (Name, Adresse, Bestellnummer, höchstens 5),
+  nie Inhalte aus kontakt@.
+- Abmelden löscht „Ich bin“ (`tp-post-wer`, `notizenVerwerfen`), damit niemand unter dem Namen des Vorgängers handelt (Ladentag 23.12.).
+
 **„Seit gestern“ und Feierabend-Übergabe (seit 2026-12-23).** Oben in `#/laden` und auf Heute (Shop-Sicht und
 Alltags-Sichten außer denen ohne Laden) steht die Karte „Seit gestern“ (`bausteine/uebergabe.mjs`). Reihenfolge
 (`seitGestern` in `lib/uebergabe.mjs`): offene Übergaben, bezahlte Warenbestellungen, seit dem Bezugspunkt rot

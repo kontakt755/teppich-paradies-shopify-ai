@@ -23,13 +23,18 @@ import { markiereSitzungAbgelaufen } from './sitzung.mjs';
  * Kern kennt den Baustein nicht, deshalb ein Ereignis statt eines Imports.
  * 404 bleibt aussen vor: das heisst hier "Export noch nicht da", kein Fehler.
  */
+/** Ladenpost: Rueckfragen und Hinweise nennen Kundenadressen und Uhrzeiten aus kontakt@; an Fehlermeldungen haengt nur die Art. */
+export function fehlerZusatz(pfad, status, text) {
+  if (/^\/api\/laden\/post-/.test(String(pfad || '')) && status >= 400 && status < 500) return status === 409 ? 'Rückfrage' : 'Hinweis an den Laden';
+  return text || '';
+}
 function meldeApiFehler(methode, pfad, status, text) {
   if (status === 401) markiereSitzungAbgelaufen();
   if (status === 404 || typeof window === 'undefined') return;
   // Nur echte Stoerungen (Server kaputt, keine Verbindung) bekommen den
   // Melden-Knopf - eine fehlende Berechtigung ist kein Fehler im Dashboard.
   if (!status || status >= 500) merkeStoerung();
-  try { window.dispatchEvent(new CustomEvent('tp-api-fehler', { detail: `${methode} ${pfad} → ${status || 'keine Verbindung'}: ${text || ''}` })); } catch { /* nur Zusatzinfo */ }
+  try { window.dispatchEvent(new CustomEvent('tp-api-fehler', { detail: `${methode} ${pfad} → ${status || 'keine Verbindung'}: ${fehlerZusatz(pfad, status, text)}` })); } catch { /* nur Zusatzinfo */ }
 }
 
 /**

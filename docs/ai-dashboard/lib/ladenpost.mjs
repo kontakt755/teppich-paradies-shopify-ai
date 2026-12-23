@@ -39,8 +39,12 @@ const TAG_MS = 86_400_000;
 const WARTET = ['kunde', 'lieferant'];
 const frist = (nachfassenAm, jetzt) => ({ nachfassenAm, faellig: Boolean(nachfassenAm && nachfassenAm <= tagVon(jetzt)) });
 
-/** Kalendertag im Laden (nicht UTC): "heute faellig" soll um Mitternacht hier umspringen. */
-export const tagVon = d => new Date(d).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+/**
+ * Kalendertag im Laden (nicht UTC): "heute faellig" soll um Mitternacht hier umspringen. Ein fester Formatierer:
+ * toLocaleDateString baut bei jedem Aufruf einen neuen, und die Uebersicht ruft das je Vorgang mehrmals auf.
+ */
+const TAG_FORMAT = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' });
+export const tagVon = d => { const t = new Date(d); return Number.isNaN(t.getTime()) ? 'Invalid Date' : TAG_FORMAT.format(t); };
 export const tagPlus = (d, tage) => new Date(Date.parse(tagVon(d)) + tage * TAG_MS).toISOString().slice(0, 10);
 
 /**
@@ -80,16 +84,63 @@ export function vorgangStand({ vorgang = null, mails = [], lieferant = false, je
   // Ein im Laden gesetzter Termin gilt, bis der Kunde schreibt. Eine weitere Mail von uns schiebt ihn hoechstens nach hinten.
   const termin = wartet && hand?.art === art && zeit(ein) <= zeit(hand) ? vorgang.nachfassenAm : null;
   const ueblich = tagPlus(new Date(max), NACHFASSEN_TAGE);
-  const nachfassenAm = !wartet ? null : termin && (zeit(hand) === max || termin > ueblich) ? termin : ueblich;
-  return { art, grund, am: new Date(max).toISOString(), wer: art === 'neu' ? null : vorgang?.wer || null, ...frist(nachfassenAm, jetzt) };
+  // Wieder melden (auch "Rueckruf vereinbart"): ein Tag, den jemand gesetzt hat, solange danach nichts mehr kam. Schrieb der
+  // Kunde nach dem Setzen des Tages, gilt der Tag nicht mehr, auch wenn danach nur die Zustaendigkeit wechselte
+  // (Monats-Haertetest: "Von … übernehmen" versteckte sonst eine neue Kundenmail bis zum Rueckruf-Tag).
+  const tagGesetzt = (vorgang?.eintraege || []).filter(e => e.art === 'nachfassen' || e.art === 'rueckruf').at(-1);
+  const wiedermelden = art === 'wir' && hand?.art === 'wir' && zeit(hand) === max && vorgang?.nachfassenAm && !(tagGesetzt && zeit(ein) > zeit(tagGesetzt)) ? vorgang.nachfassenAm : null;
+  const nachfassenAm = wiedermelden || (!wartet ? null : termin && (zeit(hand) === max || termin > ueblich) ? termin : ueblich);
+  return { art, grund, am: new Date(max).toISOString(), wer: art === 'neu' ? null : vorgang?.wer || null, ...frist(nachfassenAm, jetzt), ...(wiedermelden ? { wiedermelden: true } : {}) };
 }
 
 /** Reihenfolge der Arbeitsliste: Faelliges und Wartendes mit dem aeltesten zuerst, Erledigtes mit dem neuesten. */
 export function sortiereVorgaenge(liste, art) {
   const nach = f => (a, b) => String(f(a)).localeCompare(String(f(b)));
   if (art === 'erledigt') return [...liste].sort((a, b) => nach(x => x.stand.am)(b, a));
-  if (art === 'kunde' || art === 'lieferant' || art === 'faellig') return [...liste].sort(nach(x => x.stand.nachfassenAm));
+  if (art === 'kunde' || art === 'lieferant' || art === 'faellig' || art === 'spaeter') return [...liste].sort(nach(x => x.stand.nachfassenAm));
   return [...liste].sort(nach(x => x.stand.am));
+}
+
+const uhrVon = d => new Date(d).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
+const tagKurz = tag => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.`;
+/** "heute 14:10", "gestern 14:10", "22.12. 14:10", aus einem anderen Jahr "22.12.25 14:10" (Uhr des Ladens). */
+export function zeitWort(iso, jetzt = new Date()) {
+  const d = new Date(iso || '');
+  if (Number.isNaN(d.getTime())) return '';
+  const tag = tagVon(d);
+  const vorn = tag === tagVon(jetzt) ? 'heute' : tag === tagPlus(jetzt, -1) ? 'gestern' : `${tagKurz(tag)}${tag.slice(0, 4) === tagVon(jetzt).slice(0, 4) ? '' : tag.slice(2, 4)}`;
+  return `${vorn} ${uhrVon(d)}`;
+}
+const ANRUF = Object.freeze({ angerufen: 'angerufen', 'nicht-erreicht': 'nicht erreicht', rueckruf: 'Rückruf vereinbart', 'im-laden': 'war im Laden' });
+
+/**
+ * Statuszeile je Vorgang in der Arbeitsliste. Beantwortet ohne Klick: wer kuemmert sich, wurde geantwortet oder
+ * angerufen, wartet der Kunde auf uns oder wir auf ihn, wann wird nachgefasst, ist es erledigt. `wichtig` = zu tun
+ * (hebt die Ansicht hervor). Erwartet die Zeile aus /api/laden/post-vorgaenge (stand, letzte, uebergabe, schreibt).
+ * @returns {{text: string, wichtig: boolean}[]}
+ */
+export function statusTeile(v, { ich = '', jetzt = new Date() } = {}) {
+  const s = v.stand; const l = v.letzte || {};
+  const teile = [];
+  const dazu = (text, wichtig = false) => teile.push({ text, wichtig });
+  for (const w of v.schreibt || []) if (w.wer !== ich) dazu(`${w.wer} schreibt gerade (seit ${uhrVon(w.seit)} Uhr)`, true);
+  // Unklarer Versand: bleibt sichtbar, bis jemand rechts klaert, ob die Mail ankam.
+  for (const u of v.unklar || []) dazu(`Mail von ${u.wer} ${zeitWort(u.am, jetzt)}: unklar, ob sie rausging`, true);
+  if (s.art === 'erledigt') { dazu(`erledigt ${zeitWort(s.am, jetzt)}${l.erledigt?.wer ? ` (${l.erledigt.wer})` : ''}`); return teile; }
+  const offen = s.art === 'neu' || (s.art === 'wir' && !s.wiedermelden);
+  if (v.ohneVertretung) dazu(`${v.ohneVertretung.wer} ist nicht da${v.ohneVertretung.bis ? ` (bis ${tagKurz(v.ohneVertretung.bis)})` : ''}`, true);
+  else if (v.uebergabe) dazu(v.uebergabe.an === ich ? `von ${v.uebergabe.von} an dich übergeben` : `von ${v.uebergabe.von} an ${v.uebergabe.an} übergeben`, v.uebergabe.an === ich);
+  else if (s.wer) dazu(s.wer === ich ? 'du kümmerst dich' : `${s.wer} kümmert sich`);
+  else if (offen) dazu('niemand kümmert sich');
+  if (l.antwort) dazu(`geantwortet ${zeitWort(l.antwort.am, jetzt)}${l.antwort.haupt ? ' aus kontakt@' : l.antwort.wer ? ` (${l.antwort.wer})` : ''}`);
+  else if (['neu', 'wir'].includes(s.art)) dazu('noch nicht geantwortet');
+  if (l.anruf) dazu(`${ANRUF[l.anruf.art] || 'angerufen'} ${zeitWort(l.anruf.am, jetzt)}${l.anruf.wer ? ` (${l.anruf.wer})` : ''}`);
+  if (s.art === 'neu' || (offen && s.grund)) dazu(`Kunde wartet seit ${zeitWort(s.am, jetzt)}`, true);
+  else if (offen) dazu(`wir sind dran seit ${zeitWort(s.am, jetzt)}`, true);
+  else if (s.art === 'kunde') dazu('wartet auf Kunde');
+  else if (s.art === 'lieferant') dazu('wartet auf Lieferant');
+  if (s.nachfassenAm) dazu(`${s.wiedermelden ? 'wieder melden' : 'nachfassen'} ${!s.faellig ? `am ${tagKurz(s.nachfassenAm)}` : s.nachfassenAm === tagVon(jetzt) ? 'heute' : `seit ${tagKurz(s.nachfassenAm)}`}`, Boolean(s.faellig));
+  return teile;
 }
 
 /** "Wir sind dran" in drei Gruppen: was wirklich eine Antwort braucht, steht vorn. Keine Gruppe verschwindet, jede zeigt ihre Zahl. */
@@ -102,6 +153,34 @@ export function gruppeVon(v, jetzt = new Date()) {
   if (v.stand.wer) return 'aktuell';
   if (BESTAETIGUNG.test(v.betreff || '')) return 'bestaetigung';
   return new Date(jetzt) - new Date(v.stand.am) > AELTER_TAGE * TAG_MS ? 'aelter' : 'aktuell';
+}
+
+/**
+ * Jeder Vorgang steht in genau einer Liste; was zum Nachfassen oder Wiedermelden faellig ist, nur unter "Heute faellig".
+ * Ein Tag zum Wiedermelden in der Zukunft nimmt den Vorgang aus "Wir sind dran", bis er faellig ist.
+ */
+export const bereichVon = v => (v.stand.faellig ? 'faellig' : v.stand.wiedermelden ? 'spaeter' : v.stand.art);
+
+/**
+ * Abschnitte der Startansicht "Was ist zu tun" fuer `ich`: zuerst, was ein Kollege an mich uebergeben hat, dann was
+ * jemandem gehoert, der heute nicht da ist (`ohneVertretung`), dann wer auf uns wartet (aelteste zuerst), was heute
+ * faellig ist und auf wen wir warten. Jeder Vorgang steht in hoechstens einem Abschnitt. `nebenbei`: Zahl der
+ * Vorgaenge in "Bestätigungen" und "Älter" (nur als Verweis sichtbar).
+ */
+export function startAbschnitte(vorgaenge = [], { ich = '', jetzt = new Date() } = {}) {
+  const im = art => vorgaenge.filter(v => bereichVon(v) === art);
+  const gruppe = g => im('wir').filter(v => gruppeVon(v, jetzt) === g);
+  const ohneVertretung = sortiereVorgaenge(vorgaenge.filter(v => v.ohneVertretung && v.stand.art !== 'erledigt'), 'wir');
+  const fuerMich = ich ? sortiereVorgaenge(vorgaenge.filter(v => v.uebergabe?.an === ich && !ohneVertretung.includes(v)), 'wir') : [];
+  const ohne = l => l.filter(v => !fuerMich.includes(v) && !ohneVertretung.includes(v));
+  return {
+    fuerMich, ohneVertretung,
+    wartet: ohne(sortiereVorgaenge([...im('neu'), ...gruppe('aktuell')], 'wir')),
+    faellig: ohne(sortiereVorgaenge(im('faellig'), 'faellig')),
+    warten: ohne(sortiereVorgaenge([...im('kunde'), ...im('lieferant'), ...im('spaeter')], 'spaeter')),
+    erledigt: sortiereVorgaenge(im('erledigt'), 'erledigt'),
+    nebenbei: Object.fromEntries(['bestaetigung', 'aelter'].map(g => [g, ohne(gruppe(g))])),
+  };
 }
 
 /** Platzhalter, die ein Mensch noch fuellen muss: "[Termin eintragen]". Damit wird nie gesendet. */
