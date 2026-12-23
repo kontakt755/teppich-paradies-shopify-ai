@@ -173,9 +173,10 @@ const HERKUNFT_KONFIGURATOR = 'Maß-Konfigurator';
  * (/pages/kontakt?thema=…, assets/tp-sample-request.js): dasselbe Formular wie
  * die Musteranfrage (Kennung "sample", Feld "Produkt"), aber mit eigenem
  * Betreff. Nur diese vier sind Service - Musteranfrage, Reklamation und
- * "Anfrage zum Produkt" stehen in BETREFF_KEIN_SERVICE.
+ * "Anfrage zum Produkt" stehen in BETREFF_KEIN_SERVICE. Dazu "Rückruf" von der
+ * Seite "Rückruf anfordern" (sections/tp-rueckruf.liquid, w-758).
  */
-export const BETREFF_PRODUKTSEITE = Object.freeze(['Verlegeanfrage', 'Angebotsanfrage', 'Beratungstermin', 'Maleranfrage']);
+export const BETREFF_PRODUKTSEITE = Object.freeze(['Verlegeanfrage', 'Angebotsanfrage', 'Beratungstermin', 'Maleranfrage', 'Rückruf']);
 
 /** Warum eine Mail mit Produktfeld nicht in die Liste kommt. */
 function abweisGrund(betreff) {

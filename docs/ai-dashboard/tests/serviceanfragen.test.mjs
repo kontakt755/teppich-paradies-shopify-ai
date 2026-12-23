@@ -344,6 +344,9 @@ test('Theme: jeder Betreff und jedes Feld des Kontaktformulars ist im Mail-Leser
   for (const b of betreffe) {
     assert.ok(BETREFF_PRODUKTSEITE.includes(b) !== BETREFF_KEIN_SERVICE.includes(b), `Betreff „${b}“ in lib/serviceanfragen.mjs einordnen`);
   }
+  // Rückruf-Seite: fester Betreff im versteckten Feld der Section.
+  const rueckruf = fs.readFileSync(path.join(REPO, 'sections/tp-rueckruf.liquid'), 'utf8');
+  betreffe.push(...[...rueckruf.matchAll(/name="contact\[Betreff\]" value="([^"]+)"/g)].map(m => m[1]));
   for (const b of BETREFF_PRODUKTSEITE) assert.ok(betreffe.includes(b), `„${b}“ setzt das Theme nicht mehr`);
 
   const quelle = fs.readFileSync(path.join(REPO, 'sections/contact-form.liquid'), 'utf8');
@@ -547,4 +550,48 @@ test('Server: Mitarbeiter legt an und aendert, Rolle "lesen" darf nur lesen', as
   } finally {
     process.env.TP_PRIVAT_DIR = PRIVAT_DIR;
   }
+});
+
+// Seite "Rückruf anfordern" (sections/tp-rueckruf.liquid, w-758): fester Betreff "Rückruf".
+// Ohne Eintrag in BETREFF_PRODUKTSEITE bliebe die Bitte eine gewoehnliche Mail.
+const RUECKRUF_MAIL = `Neue Kundennachricht vom 5. Januar 2027 um 09:12
+
+Ländercode:
+DE
+
+Betreff:
+Rückruf
+
+Anliegen:
+Rückruf
+
+Herkunft:
+
+
+Name:
+Erika Beispiel
+
+Telefon:
+030 1234567
+
+E-Mail:
+erika@example.com
+
+Wunschzeitraum:
+vormittags
+`;
+
+test('Rückruf-Seite: Betreff "Rückruf" ist eine Service-Anfrage mit Nummer und Wunschzeit', () => {
+  assert.ok(BETREFF_PRODUKTSEITE.includes('Rückruf'));
+  const r = ausFormularMail(RUECKRUF_MAIL);
+  assert.equal(r.erkannt, true);
+  assert.equal(r.felder.herkunft, 'Rückruf');
+  assert.equal(r.felder.telefon, '030 1234567');
+  assert.equal(r.felder.email, 'erika@example.com');
+  assert.match(r.felder.notiz, /Wunschzeitraum: vormittags/);
+  assert.deepEqual(automatischUebernehmbar(r), { ok: true });
+  assert.equal(rueckrufAusMail(r), null, 'keine Musterberatung');
+  // Der Betreff steht so im Theme.
+  const section = fs.readFileSync(path.join(REPO, 'sections/tp-rueckruf.liquid'), 'utf8');
+  assert.match(section, /name="contact\[Betreff\]" value="Rückruf"/);
 });

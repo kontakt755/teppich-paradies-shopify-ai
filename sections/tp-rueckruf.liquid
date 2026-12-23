@@ -1,0 +1,69 @@
+{{ 'tp-start-abschnitte.css' | asset_url | stylesheet_tag }}
+{%- comment -%}
+  TP Rueckruf (w-758, ENTWURF 2026-12-18): Rueckrufbitte mit Name und Nummer,
+  gesendet ueber das Shopify-Kontaktformular - keine Fremd-App, keine Weitergabe
+  an Dritte. Shopify verlangt fuer das Kontaktformular eine E-Mail-Adresse
+  (Antwortadresse der Mail); sie steht deshalb als Pflichtfeld da. Betreff
+  "Rueckruf": das Control Center fuehrt ihn in BETREFF_PRODUKTSEITE
+  (docs/ai-dashboard/lib/serviceanfragen.mjs) und uebernimmt die Bitte als
+  Serviceanfrage; der Test dort liest den Betreff aus dieser Datei.
+  Zusage (Inhaber 22.12., w-758): Rueckruf durch den Laden, spaetestens am
+  naechsten Werktag. Keine Uhrzeit zusagen.
+  Datenschutz-Satz aus snippets/tp-datenschutz-hinweis.
+{%- endcomment -%}
+<section class="tp-s-sec tp-rr" aria-labelledby="tp-rr-h1">
+  <div class="tp-s-wrap tp-rr__wrap">
+    <h1 id="tp-rr-h1" class="tp-s-h2">{{ section.settings.heading | escape }}</h1>
+    {%- if section.settings.text != blank -%}<p class="tp-rr__lead">{{ section.settings.text | escape }}</p>{%- endif -%}
+    {%- form 'contact', id: 'tp-rueckruf', class: 'tp-rr__form' -%}
+      <input type="hidden" name="contact[Betreff]" value="Rückruf">
+      <input type="hidden" name="contact[Anliegen]" value="Rückruf">
+      <input type="hidden" name="contact[Herkunft]" value="" data-tp-herkunft>
+      {%- if form.posted_successfully? -%}
+        <p class="tp-rr__ok" role="status" data-tp-lead-success><b>Danke, Ihre Rückrufbitte ist angekommen.</b> {{ section.settings.zusage | escape }}</p>
+      {%- else -%}
+        {%- if form.errors -%}
+          <p class="tp-rr__err" id="tp-rr-fehler-{{ section.id }}" role="alert">Bitte prüfen Sie Name, Telefonnummer und E-Mail-Adresse.</p>
+        {%- endif -%}
+        <label class="tp-rr__feld">Name<input type="text" name="contact[name]" autocomplete="name" required value="{{ form.name }}"></label>
+        <label class="tp-rr__feld">Telefonnummer<input type="tel" name="contact[Telefon]" autocomplete="tel" inputmode="tel" required></label>
+        <label class="tp-rr__feld">E-Mail<input type="email" name="contact[email]" autocomplete="email" required value="{{ form.email }}"></label>
+        <label class="tp-rr__feld">Wann passt es Ihnen? (optional)<input type="text" name="contact[Wunschzeitraum]" maxlength="80" placeholder="z. B. vormittags"></label>
+        <p class="tp-s-note tp-rr__hinweis">{% render 'tp-datenschutz-hinweis' %}</p>
+        <button class="tp-s-btn tp-s-btn--primary" type="submit">Rückruf anfordern</button>
+        {%- liquid
+          assign tp_ff_id = 'tp-rr-fehler-' | append: section.id
+          render 'tp-formular-fehler', fehler_id: tp_ff_id
+        -%}
+      {%- endif -%}
+    {%- endform -%}
+    <p class="tp-rr__alt">Lieber direkt sprechen? <a href="tel:{{ section.settings.telefon | remove: ' ' | remove: '/' | remove_first: '0' | prepend: '+49' }}">{{ section.settings.telefon | escape }}</a></p>
+  </div>
+</section>
+
+{% stylesheet %}
+  .tp-rr__wrap { max-width: 560px; }
+  .tp-rr__lead { margin: 10px 0 0; font-size: var(--tp-fs-md); }
+  .tp-rr__form { display: grid; gap: 14px; margin-top: 22px; }
+  .tp-rr__feld { display: grid; gap: 6px; font-size: var(--tp-fs-sm); font-weight: 500; }
+  .tp-rr__feld input { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--tp-linie-eingabe, #8a8a8a); border-radius: var(--tp-r-knopf, 6px); font: inherit; font-size: var(--tp-fs-md); font-weight: 400; background: #fff; }
+  .tp-rr__feld input:focus-visible { outline: 2px solid var(--tp-ink, #222); outline-offset: 2px; }
+  .tp-rr__hinweis { margin: 0; font-size: var(--tp-fs-sm); }
+  .tp-rr__ok { margin: 22px 0 0; padding: 14px 16px; border: 1px solid var(--tp-linie, #e3e3e3); border-radius: var(--tp-r-karte, 10px); background: var(--tp-flaeche-2, #f5f5f5); }
+  .tp-rr__err { margin: 0; color: var(--tp-fehler, #b3261e); font-size: var(--tp-fs-sm); }
+  .tp-rr__alt { margin-top: 18px; font-size: var(--tp-fs-sm); }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "TP Rückruf",
+  "tag": "div",
+  "settings": [
+    { "type": "text", "id": "heading", "label": "Überschrift (H1)", "default": "Rückruf anfordern" },
+    { "type": "text", "id": "text", "label": "Einleitung", "default": "Name, Telefonnummer und E-Mail-Adresse genügen. Unser Laden ruft Sie spätestens am nächsten Werktag zurück." },
+    { "type": "text", "id": "zusage", "label": "Zusage nach dem Absenden", "info": "Festgelegt 22.12. (w-758): Laden, spätestens nächster Werktag. Keine Uhrzeit zusagen.", "default": "Unser Laden ruft Sie spätestens am nächsten Werktag zurück." },
+    { "type": "text", "id": "telefon", "label": "Telefon", "default": "03301 573 37 20" }
+  ],
+  "presets": [ { "name": "TP Rückruf" } ]
+}
+{% endschema %}
