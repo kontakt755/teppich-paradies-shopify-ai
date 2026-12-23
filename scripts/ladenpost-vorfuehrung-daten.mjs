@@ -39,7 +39,7 @@ const ruhe = async () => { for (let i = 0; i < 30; i += 1) await new Promise(r =
  * einen Mailserver anspricht) ist in der Attrappe neu geschrieben; der Test prueft das gegen die Aufrufe in
  * ladenpost-api.mjs.
  */
-export const REIN_LIB = Object.freeze(['ImapFehler', 'ladenpostFehlerText', 'kundenVerlauf', 'KEINE_ANTWORT', 'SHOP_ABSENDER']);
+export const REIN_LIB = Object.freeze(['ImapFehler', 'ladenpostFehlerText', 'kundenVerlauf', 'KEINE_ANTWORT', 'SHOP_ABSENDER', 'durchsuchbar']);
 export const REIN_SCHREIBEN = Object.freeze(['adressListe', 'sendeEinmal', 'dateiName']);
 
 /* ------------------------------------------------------------------ Dateien (erfunden, im Code erzeugt) */

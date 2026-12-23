@@ -343,9 +343,9 @@ const NUR_INHABER = new Set([
   'verbrauch/claude',
   // WhatsApp-Dolmetscher: Auftraege und Antworten der Verkaeufer im Klartext - Inhabersache wie die Ansicht Insights.
   'dolmetscher/stand',
-  // Lexware-Angebote: Kunde, Betrag und Link ins Angebot. Mitarbeiter sollen keine Einsicht in
-  // Lexware haben (Inhaber 2026-11-23); bisher sperrte nur die Oberflaeche nichts davon.
-  'angebote/lexware',
+  // angebote/lexware (Liste "Angebote nachfassen") steht NICHT mehr hier: seit 2026-12-23 sehen und vermerken
+  // auch Mitarbeiter sie mit Betrag (Inhaber 23.12.: "Mitarbeiter, mit Betraegen"). Die Abschlussquote laesst
+  // api.lexwareAngebote() fuer sie weg; "lesen" bekommt unten 403.
   // Ausschreibungen (Fristen, Preise, Entscheidungen): Inhabersache wie die Ansicht selbst.
   'ausschreibungen/liste',
   // Freigabe-Liste (freigaben/liste, /abhaken, /uebernehmen) steht NICHT hier: seit 2026-12-03 sehen und bearbeiten
@@ -409,8 +409,8 @@ export async function handleApi(req, res, pathname, benutzer = null) {
       // Einzige Ausnahme: einen Fehler melden darf jeder. Die Meldung aendert keine
       // Betriebsdaten, und gerade wer nur zuschaut, stolpert oft als Erster darueber.
       if (benutzer && benutzer.rolle === 'lesen' && simple !== 'fehler/melden') { apiFehler(req, res, pathname, 403, { error: 'Rolle "lesen" darf keine Aenderungen vornehmen' }); return; }
-    } else if (simple === 'social/zugaenge' || simple === 'werkbank/fragen' || simple === 'freigaben/liste' || simple.startsWith('laden/post-')) {
-      // Ganze Kundenmails (laden/post-*) sind nichts fuer "lesen".
+    } else if (simple === 'social/zugaenge' || simple === 'werkbank/fragen' || simple === 'freigaben/liste' || simple === 'angebote/lexware' || simple.startsWith('laden/post-')) {
+      // Ganze Kundenmails (laden/post-*) und offene Angebote mit Kunde und Betrag (angebote/lexware) sind nichts fuer "lesen".
       // Der Upload-Link ist ein Geheimnis, Werkbank-Fragen und die Freigabe-Liste sind wie die Werkbank selbst nichts fuer "lesen".
       if (benutzer && benutzer.rolle === 'lesen') { apiFehler(req, res, pathname, 403, { error: 'Dafür fehlt dir die Berechtigung.' }); return; }
       if (req.method !== 'GET') { apiFehler(req, res, pathname, 405, { error: 'GET erwartet' }); return; }
@@ -587,7 +587,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     else if (simple === 'kunden/serviceanfragen' && req.method === 'POST') result = api.kundenServiceanfrageSetzen(await readJson(req), benutzer);
     else if (simple === 'kunden/liste') result = api.kundenListe({ q: url.searchParams.get('q') || '' });
     else if (simple === 'angebote/liste') result = api.angeboteListe();
-    else if (simple === 'angebote/lexware' && req.method === 'GET') result = api.lexwareAngebote();
+    else if (simple === 'angebote/lexware' && req.method === 'GET') result = api.lexwareAngebote(benutzer);
     else if (simple === 'angebote/lexware' && req.method === 'POST') result = await api.lexwareAngebotSetzen(await readJson(req), benutzer);
     else if (simple === 'warenkoerbe/liste') result = api.warenkoerbeListe();
     else if (simple === 'bestand/liste') result = api.bestandListe();
@@ -919,6 +919,18 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const bestellPostfachLauf = einreihen(() => api.bestellPostfachPruefen().catch(e => logFehler('bestell-postfach', String(e?.message || e).split('\n')[0])));
       setInterval(bestellPostfachLauf, 10 * 60_000).unref();
       setTimeout(bestellPostfachLauf, 30_000).unref();
+      // Service-Anfragen (Paket Nachfassen 23.12.2026): "Angebot"/"Gewonnen" aus der Lexware-Ablage, "Kontaktiert" aus
+      // kontakt@ und verkauf@ (nur Kopfzeilen) - alle 30 Minuten, auch wenn niemand die Laden-Ansicht offen hat.
+      // Nur mit Schalter (lexware-angebote/einstellungen.json "serviceAbgleich", Standard aus).
+      const serviceStatusLauf = einreihen(() => api.serviceStatusAbgleichImDienst().catch(e => logFehler('service-status', String(e?.message || e).split('\n')[0])));
+      setInterval(serviceStatusLauf, 30 * 60_000).unref();
+      setTimeout(serviceStatusLauf, 55_000).unref();
+      // Angebote nachfassen (ANGEBOTE-BAU 23.12.2026): "Kunde wartet auf uns" aus verkauf@ und kontakt@ (nur Kopfzeilen,
+      // gespeichert nur Zeitpunkte) und "Termin im Kalender" - stuendlich, die Liste lebt im Tagesrhythmus.
+      // Nur mit Schalter (lexware-angebote/einstellungen.json "angeboteAbgleich", Standard aus).
+      const lexwareAbgleichLauf = einreihen(() => api.lexwareAngeboteAbgleichImDienst().catch(e => logFehler('lexware-angebote-abgleich', String(e?.message || e).split('\n')[0])));
+      setInterval(lexwareAbgleichLauf, 60 * 60_000).unref();
+      setTimeout(lexwareAbgleichLauf, 95_000).unref();
       const bestellSendeLauf = einreihen(() => api.bestellAssistentLauf().catch(e => logFehler('bestell-assistent', String(e?.message || e).split('\n')[0])));
       setInterval(bestellSendeLauf, 60_000).unref();
       // Shop-Hinweis "Muster sofort lieferbar": neue Bestellungen reservieren Lagermuster auch ohne Klick im Lager.

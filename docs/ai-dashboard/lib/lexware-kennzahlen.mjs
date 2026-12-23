@@ -11,7 +11,8 @@
 /** @returns {{offen:number, summe:number, faellig:number, mittelTage:number|null, aeltesteTage:number|null, quote:number|null, angenommen:number, abgelehnt:number, zeitraumTage:number|null}|null} */
 export function lexwareKennzahlen(d) {
   if (!d?.verfuegbar) return null;
-  const offen = (d.zeilen || []).filter(z => z.status !== 'erledigt');
+  // Ausgeblendete (Variante angenommen, Termin, Rechnung) und abgeschlossene Vorgaenge zaehlen nicht als offen.
+  const offen = (d.zeilen || []).filter(z => z.status !== 'erledigt' && !z.ausgeblendet && !z.abgeschlossen);
   const alter = offen.map(z => z.alterTage).filter(Number.isFinite);
   const a = d.abschluss;
   const entschieden = a ? (a.angenommen || 0) + (a.abgelehnt || 0) : 0;
@@ -28,8 +29,8 @@ export function lexwareKennzahlen(d) {
   };
 }
 
-/** Sortierung der Liste: faellige zuerst, darin nach Wahl die aeltesten oder die hoechsten. */
-export const LEXWARE_SORTIERUNG = Object.freeze({ alter: 'älteste zuerst', betrag: 'höchste zuerst' });
+/** Sortierung der Liste: faellige zuerst, darin nach Nutzen (Chance x Betrag, Standard), Betrag oder Alter. */
+export const LEXWARE_SORTIERUNG = Object.freeze({ nutzen: 'nach Nutzen', betrag: 'höchste zuerst', alter: 'älteste zuerst' });
 
 export function sortiereLexware(zeilen, nach = 'alter') {
   const schluessel = nach === 'betrag' ? z => Number(z.betrag) || 0 : z => z.alterTage ?? -1;

@@ -21,6 +21,8 @@ function lade(name, wert) {
     const b = JSON.parse(wert);
     if (!b || typeof b.text !== 'string' || !b.key || !(Date.now() - b.am < AUFHEBEN_MS)) { localStorage.removeItem(name); return; }
     const alt = briefe.get(schluessel(b));
+    // Aeltere Staende trugen Rueckfragetext und Schluessel (mit kontakt@-Uhrzeit) im Speicher: beim Laden entfernen.
+    if (b.fehler || b.bestaetigt) { Object.assign(b, { fehler: '', bestaetigt: null }); localStorage.setItem(name, JSON.stringify(b)); }
     briefe.set(schluessel(b), { ...b, laeuft: false, laedt: 0, ki: { ...b.ki, laeuft: false, fehler: '' }, dateien: alt?.dateien || [], dateienWeg: !alt?.dateien?.length && b.dateien?.length > 0 });
   } catch { /* unlesbar: dann eben ohne */ }
 }
@@ -40,10 +42,15 @@ export function andereReiter(zeichne) {
   });
 }
 
+/**
+ * Gespeichert wird die Mail, nie die Rueckfrage des Servers (`fehler`) und ihre Bestaetigung (`bestaetigt`): sie nennen
+ * Kundenadressen und kontakt@-Uhrzeiten und blieben sonst bis 14 Tage im Browser, auch nach dem Abmelden
+ * (Vertraulichkeitspruefung P3-1). Nach dem Neuladen fragt der Server beim Senden einfach noch einmal.
+ */
 function merke(b) {
   if (briefe.get(schluessel(b)) !== b) return;
   b.am = Date.now();
-  try { localStorage.setItem(PRAEFIX + schluessel(b), JSON.stringify({ ...b, dateien: b.dateien.map(d => ({ name: d.name })) })); } catch { /* Speicher voll oder gesperrt */ }
+  try { localStorage.setItem(PRAEFIX + schluessel(b), JSON.stringify({ ...b, fehler: '', bestaetigt: null, dateien: b.dateien.map(d => ({ name: d.name })) })); } catch { /* Speicher voll oder gesperrt */ }
 }
 let wegMelden = null;
 /** post.mjs: Bescheid, wenn eine Mail gesendet oder verworfen ist ("schreibt gerade" endet sofort). */
@@ -208,7 +215,7 @@ async function entwurf(b, zeichne) {
   zeichne();
 }
 
-async function senden(b, { wer, zeichne, gesendet }) {
+async function senden(b, { wer, platz = null, zeichne, gesendet }) {
   // Sicherung: weicht der Bildschirm vom Speicher ab, geht nichts raus.
   const [feldAn, feldText] = ['#briefAn', '#briefText'].map(q => document.querySelector(q)?.value);
   if ((feldAn !== undefined && feldAn !== b.an) || (feldText !== undefined && feldText.replace(/\r\n/g, '\n') !== b.text.replace(/\r\n/g, '\n'))) { b.fehler = 'Die Anzeige war nicht aktuell. Bitte Empfänger und Text prüfen und noch einmal auf „Senden“ klicken.'; zeichne(); return; }
@@ -219,7 +226,7 @@ async function senden(b, { wer, zeichne, gesendet }) {
   b.laeuft = true;
   zeichne();
   try {
-    const r = await orgSchreiben('/api/laden/post-senden', { sendeId: b.sendeId, art: b.art, id: b.id, an: b.an, kopie: b.kopie, betreff: b.betreff, text: b.text, wer, gesehen: b.gesehen, beantwortet: b.beantwortet, klick: b.klick ?? null, seit: b.seit ?? null, bestaetigt: b.bestaetigt ?? null, dateien: b.dateien.map(({ name, typ, inhalt }) => ({ name, typ, inhalt })), original: b.original.filter(d => d.mit).map(d => d.teil) });
+    const r = await orgSchreiben('/api/laden/post-senden', { sendeId: b.sendeId, art: b.art, id: b.id, an: b.an, kopie: b.kopie, betreff: b.betreff, text: b.text, wer, platz, gesehen: b.gesehen, beantwortet: b.beantwortet, klick: b.klick ?? null, seit: b.seit ?? null, bestaetigt: b.bestaetigt ?? null, dateien: b.dateien.map(({ name, typ, inhalt }) => ({ name, typ, inhalt })), original: b.original.filter(d => d.mit).map(d => d.teil) });
     verwirf(b);
     toast(r.hinweis || 'Mail gesendet', r.hinweis ? 'err' : '');
     zeichne();
@@ -242,7 +249,7 @@ async function bausteinSetzen(rumpf, text, neueBausteine) {
   try { neueBausteine((await orgSchreiben('/api/laden/post-baustein', rumpf)).bausteine); toast(text); } catch (err) { toast(netzText(err), 'err'); }
 }
 
-export function briefKlick(e, { wer, zeichne, gesendet, oeffne, bausteine = [], neueBausteine }) {
+export function briefKlick(e, { wer, platz = null, zeichne, gesendet, oeffne, bausteine = [], neueBausteine }) {
   const von = a => e.target.closest(`[${a}]`);
   let el;
   if ((el = von('data-brief-zeigen'))) { const b = briefe.get(el.dataset.briefZeigen); if (b) oeffne(b.id, b.id ? null : b.key); return true; }
@@ -257,7 +264,7 @@ export function briefKlick(e, { wer, zeichne, gesendet, oeffne, bausteine = [], 
   }
   const b = briefVon(e.target);
   if (!b) return false;
-  if (von('data-brief-senden')) { if (!b.laeuft && !b.laedt) senden(b, { wer, zeichne, gesendet }); return true; }
+  if (von('data-brief-senden')) { if (!b.laeuft && !b.laedt) senden(b, { wer, platz, zeichne, gesendet }); return true; }
   if (von('data-brief-ki')) { if (!b.ki.laeuft) entwurf(b, zeichne); return true; }
   if ((el = von('data-brief-datei-weg'))) { b.dateien.splice(Number(el.dataset.briefDateiWeg), 1); merke(b); zeichne(); return true; }
   if (von('data-brief-baustein-neu')) {
