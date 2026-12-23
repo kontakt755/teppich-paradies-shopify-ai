@@ -18,7 +18,7 @@ let laden = false;
 let sitzung = 0; // eine Antwort aus einer beendeten Sitzung zaehlt nicht mehr
 if (typeof window !== 'undefined') window.addEventListener('tp-sitzung-beendet', () => { daten = null; laden = false; sitzung += 1; });
 
-export function ensureBestelltexte() {
+export function ensureBestelltexte({ zeichnen = render } = {}) {
   // Rolle "lesen" bekommt vom Server 403: gar nicht erst abrufen, der Reiter bleibt weg.
   if (laden || istNurLesend() || (daten && Date.now() - geholtAm < FRISCH_MS)) return null;
   laden = true;
@@ -28,7 +28,7 @@ export function ensureBestelltexte() {
     const vorher = daten;
     daten = d; geholtAm = Date.now(); laden = false;
     if (JSON.stringify(vorher) === JSON.stringify(d)) return;
-    if (state.route.view === 'einkauf' && (vorher?.aktiv || d?.aktiv || state.route.params.get('tab') === 'angebot')) render();
+    if (state.route.view === 'einkauf' && (vorher?.aktiv || d?.aktiv || state.route.params.get('tab') === 'angebot')) zeichnen();
   });
 }
 export const bestelltexteAktiv = () => daten?.aktiv === true && !istNurLesend();
@@ -57,13 +57,21 @@ export function angebotKarte(a, nr = 0) {
   </section>`;
 }
 
+/** Nichts verschwindet still: Angebote ohne Bestellung stehen eingeklappt mit ihren Positionen unter der Liste. */
+export function ohneBestellungListe(l = []) {
+  return l.length ? `<details class="card"><summary>Nichts zu bestellen: ${l.length} ${l.length === 1 ? 'Angebot' : 'Angebote'}, ansehen</summary>
+    <ul>${l.map(a => `<li><strong>${esc(a.nummer)} · ${esc(a.kunde || 'ohne Kundennamen')}</strong><br><span class="small muted">${esc(a.positionen.join(' | ') || 'keine Positionen')}</span></li>`).join('')}</ul></details>` : '';
+}
+
 export function viewAngebotBestelltexte() {
   if (istNurLesend()) return emptyState('Dafür fehlt dir die Berechtigung.', '');
   ensureBestelltexte();
   if (!daten) return '<div class="empty">Lade Bestelltexte …</div>';
   if (daten.fehler) return stoerungState(daten, 'Die Bestelltexte');
   if (!daten.aktiv) return emptyState('Diese Funktion ist ausgeschaltet.', '');
-  if (!daten.angebote?.length) return emptyState('Gerade kein angenommenes Angebot mit Ware zum Bestellen.', daten.hinweis || '');
+  if (!daten.angebote?.length) return emptyState('Gerade kein angenommenes Angebot mit Ware zum Bestellen.', daten.hinweis || '') + ohneBestellungListe(daten.ohneBestellung);
+  const zahl = e => daten.angebote.filter(a => a.ergebnis === e).length;
   return `<p class="small muted">Angenommene Angebote aus Lexware, Stand ${esc(fmtDateTime(daten.stand))}. Die Texte sind Vorschläge zum Kopieren: Hier wird nichts gesendet und nichts als bestellt eingetragen.${daten.hinweis ? ` ${esc(daten.hinweis)}` : ''}</p>
-    ${daten.angebote.map(angebotKarte).join('')}`;
+    <p><strong>${zahl('vollstaendig')} vollständig, ${zahl('teilweise')} teilweise, ${zahl('unklar')} von Hand zu klären.</strong> Fertiges steht oben, Angebote mit Lieferantenpost am Ende.</p>
+    ${daten.angebote.map(angebotKarte).join('')}${ohneBestellungListe(daten.ohneBestellung)}`;
 }

@@ -14,7 +14,7 @@
  */
 
 import { leseKettelversand, aendereKettelversand, beimKettler, kettelAuftragSichtbar, packVergleich } from '../operations/lib/kettelversand.mjs';
-import { artikelIndex, bestelltexte } from '../operations/lib/bestelltext-angebot.mjs';
+import { artikelIndex, bestelltexte, fuerAnsicht } from '../operations/lib/bestelltext-angebot.mjs';
 import { bestelltextAktiv, leseAngenommene } from '../operations/lib/angenommene-angebote.mjs';
 import { leseVersandtarife as kettelTarife } from '../operations/lib/versandtarife.mjs';
 import fs from 'node:fs';
@@ -4076,8 +4076,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       try { belege = Object.values(leseBelege(lieferbelegePfad(dir)).belege); } catch { hinweis = 'Die Lieferantenbelege sind nicht lesbar: Es wird nicht geprüft, ob schon Post zu einem Angebot vorliegt.'; }
       const stammdaten = leseStammdaten(stammdatenPfad(dir));
       const auchBei = readJsonGecacht(path.join(dir, 'lexikon', 'auch-bei.json'))?.produkte || {};
-      const angebote = ablage.angebote.map(angebot => bestelltexte({ angebot, index: angebotIndex.index, stammdaten, belege, auchBei, jetzt: now() })).filter(r => r.ergebnis !== 'nichtsZuBestellen');
-      return { aktiv: true, stand: ablage.stand, angebote, hinweis };
+      const ergebnisse = ablage.angebote.map(angebot => bestelltexte({ angebot, index: angebotIndex.index, stammdaten, belege, auchBei, jetzt: now() }));
+      return { aktiv: true, stand: ablage.stand, ...fuerAnsicht(ergebnisse), hinweis };
     },
 
     /**

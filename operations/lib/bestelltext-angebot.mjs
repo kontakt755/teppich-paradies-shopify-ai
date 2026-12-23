@@ -32,7 +32,7 @@ const LIEFERN = /\b(liefern|lieferung und|inkl(?:usive|\.)? material|material in
 const BEIWERK = /\b(?:(?:inkl(?:usive)?|incl|einschl(?:iesslich)?|samt|zzgl)\b|(?:mit|plus|und)\s+(?:verlegung|kettelung|lieferung|montage|zuschnitt|verklebung)\b).*$/;
 const RUECKBAU = /\b(\w*entsorg\w*|\w*entfern\w*|\w*aufnehmen|\w*rueckbau\w*|abriss\w*|ausbau\w*|demontier\w*|beseitigen)\b/;
 
-/** Steht ausser Belag, Arbeit und Nebenwoertern noch ein Name da? "TB Ketteln (4,00x5,00)" ist Arbeit, "TB Testflor 4,00x5,00 Zuschnitt" nicht. */
+/** Steht ausser Belag, Arbeit und Nebenwoertern noch ein Name da? "TB Ketteln (3,00x3,50)" ist Arbeit, "TB Testflor 4,00x5,00 Zuschnitt" nicht. */
 const nenntArtikel = name => worte(name).some(w => w.length > 2 && !NEBENWORT.has(w) && !BELAG.test(w) && !ARBEIT.test(w));
 
 /** text | optional | bestand | leistungMitMaterial | arbeit | ware */
@@ -61,7 +61,7 @@ const ARBEITSWORT = new Set(('lose loser loses losen lagiger vollflaechig vollfl
   + 'pauschale pauschal angebot extra aufwand grosses grosse kleines stueck material raum raeume einzelraum dachgeschoss obergeschoss erdgeschoss keller buero laden oberen unteren oberer unterer wand schrankwand vorhandener vorhandenen vorhandene '
   + 'treppen treppenstufe treppenstufen stufe stufen trittstufe trittstufen setzstufe setzstufen tritt podeste offene geschlossene blende blenden schwellen balkontrittstufe balkon '
   + 'daemmung daemmunterlage dampfbremse unterlage untergrund untergrundvorbereitung sockelstreifen naht naehte stoesse kante kanten teppichkanten seitliches seitlich umlaufend rundum streifen silikon homogenes '
-  + 'flammschutz anpassen einspannen verfugen spannen klicken klick kleben klebe schneiden zuschneiden ketteln verlgen verlegt verlegte darauf dreiseitig abdichten zimmer rohre heizung heizkoerper tueren tuer kuerzen konzentrat intensiv leicht reinigen'
+  + 'flammschutz anpassen einspannen verfugen spannen klicken klick kleben klebe schneiden zuschneiden ketteln verlgen verlegt verlegte darauf dreiseitig abdichten zimmer rohre heizung heizkoerper tueren tuer kuerzen konzentrat intensiv leicht reinigen treppenhaus fachgerecht oelen vom teils geklebte geklebten verklebte verklebten fixierte fixierten'
 ).split(' '));
 const RAUS = /\b(?:\w*rau?s+(?:reissen|schneiden)|raus|alte[nrsm]?|vorhandene[nrsm]?)\b/;
 
@@ -71,14 +71,17 @@ const RAUS = /\b(?:\w*rau?s+(?:reissen|schneiden)|raus|alte[nrsm]?|vorhandene[nr
  * Nicht gemeint: Rueckbau und Ware, die schon als eigene Position im Angebot steht.
  */
 function arbeitNenntWare(l, waren) {
-  const name = norm(l.name);
-  if (!(BELAG.test(name) || /\bdesign[ -]?belag/.test(name)) || RUECKBAU.test(name) || RAUS.test(name) || /unterlage|profil|leiste|schiene|sockel/.test(name)) return false;
-  const eigen = worte(ohneMasse(l.name)).filter(w => w.length > 2 && !NEBENWORT.has(w) && !ARBEITSWORT.has(w) && !BELAG.test(w) && !ARBEIT.test(w));
-  const nr = nummern(ohneMasse(l.name).replace(/\b\d\.\s/g, ' ')).filter(n => /\d{2}/.test(n));
-  if (!eigen.length && !nr.length) return false;
-  return !waren.some((w) => {
-    const text = `${w.name} ${w.description ?? ''}`;
-    return eigen.every(x => worte(text).includes(x)) && nr.every(n => nummern(text).includes(n));
+  // Satzteile einzeln: "Alten Belag entfernen und Teppichboden Testflor 012 verlegen" ist nur im ersten Teil Rueckbau.
+  return String(l.name ?? '').split(/\s(?:und|sowie|samt|inkl\w*\.?|incl\.?|einschl\w*\.?)\s|[,;+&](?!\d)/i).some((teil) => {
+    const t = norm(teil);
+    if (!(BELAG.test(t) || /\bdesign[ -]?belag/.test(t)) || RUECKBAU.test(t) || RAUS.test(t) || /unterlage|profil|leiste|schiene|sockel/.test(t)) return false;
+    const eigen = worte(ohneMasse(teil)).filter(w => w.length > 2 && !NEBENWORT.has(w) && !ARBEITSWORT.has(w) && !BELAG.test(w) && !ARBEIT.test(w));
+    const nr = nummern(ohneMasse(teil)).filter(n => /\d{2}/.test(n));
+    if (!eigen.length && !nr.length) return false;
+    return !waren.some((w) => {
+      const text = `${w.name} ${w.description ?? ''}`;
+      return eigen.every(x => worte(text).includes(x)) && nr.every(n => nummern(text).includes(n));
+    });
   });
 }
 
@@ -305,14 +308,19 @@ const willKetteln = s => norm(s).replace(new RegExp(OHNE_KETTELN.source, 'g'), '
 
 /**
  * Woerter, mit denen ein Massteppich sicher ein rundum gekettelter rechteckiger ist. Wortlisten fuer Sonderformen bleiben
- * lueckenhaft, darum gilt es umgekehrt: steht sonst noch etwas da ("Kreis", "2 Seiten", "entfaellt"), ist die Position unklar.
+ * lueckenhaft, darum gilt es umgekehrt: Nach Abzug von Mass, Artikel und Farbe muss jedes Wort, jede Zahl und jedes
+ * Zeichen bekannt sein. Steht sonst noch etwas da ("Kreis", "3seitig", "R=20", "6 lfm"), ist die Position unklar.
  */
-const KETTELWORT = new Set(('fertigmass kundenmass masse mass einschliesslich inklusive inkl incl zuschnitt kettelung gekettelt ketteln kettelkante umlaufend umlaufende rundum ringsum komplett rechteck rechteckig rechteckige quadratisch '
-  + 'garn kettelgarn passend passendem passendes passende farblich ton stueck teppichware').split(' '));
+const KETTELWORT = new Set(('fertigmass kundenmass masse mass massteppich massteppiche kettelteppich teppich teppichboden einschliesslich inklusive inkl incl zuschnitt kettelung gekettelt ketteln kettelkante umlaufend umlaufende rundum ringsum '
+  + 'rechteck rechteckig rechteckige garn kettelgarn passend passendem passendes passende farblich farbe farb farbton ton nr art artikel artikelnummer in nach und mit der die das von').split(' '));
 function kettelUnbekannt(l, k, namen) {
-  const text = norm(ohneMasse(`${l.name}\n${l.description ?? ''}`)).replace(/\b(?:an |auf )?(?:allen?|allseitig|vier|4)(?: (?:4|vier))? seiten\b|\ballseitig\b/g, ' ');
+  const text = norm(`${l.name}\n${l.description ?? ''}`).replace(MASS, ' ')
+    .replace(/\b(?:an |auf )?(?:allen?|vier|4)(?: (?:4|vier))? seiten(?![a-z0-9])|\ballseitig\b/g, ' ');
   const hersteller = new Set([...(namen.get(k.lieferant) || []), ...worte(k.hersteller)]);
-  return [...new Set(worte(text))].filter(w => !NEBENWORT.has(w) && !KETTELWORT.has(w) && !FARBWORT.test(w) && !k.worte.has(w) && !hersteller.has(w));
+  // Nur uebliche Satzzeichen trennen; "/", "=", "?" oder ein Durchmesserzeichen bleiben stehen und fallen auf.
+  return [...new Set(text.split(/[\s.,;:()#+&_„“"–—-]+/).filter(Boolean))].filter(w => (/^[a-z]+$/.test(w)
+    ? !KETTELWORT.has(w) && !FARBWORT.test(w) && !k.worte.has(w) && !hersteller.has(w)
+    : !k.nummern.has(ohneNull(w))));
 }
 
 function kettelMenge(l, treffer, namen) {
@@ -360,6 +368,20 @@ function mengeFuer(l, treffer, namen) {
 }
 
 // ---------------------------------------------------------------- Angebot -> Texte
+
+const RANG = { vollstaendig: 0, teilweise: 1, unklar: 2 };
+/**
+ * Ergebnisse fuer die Ansicht: Fertiges zuerst, Angebote mit Lieferantenpost (wahrscheinlich bestellt) ans Ende. Was
+ * "nichts zu bestellen" ergibt, faellt nicht weg, sondern steht mit seinen Positionen in einer eigenen Liste.
+ */
+export function fuerAnsicht(ergebnisse) {
+  const rang = r => (r.vorhanden.length ? 10 : 0) + RANG[r.ergebnis];
+  return {
+    angebote: ergebnisse.filter(r => r.ergebnis !== 'nichtsZuBestellen').sort((a, b) => rang(a) - rang(b)),
+    ohneBestellung: ergebnisse.filter(r => r.ergebnis === 'nichtsZuBestellen')
+      .map(r => ({ nummer: r.nummer, kunde: r.kunde, datum: r.datum, positionen: [...r.bestand, ...r.leistungMitMaterial, ...r.arbeit].sort((a, b) => a.nr - b.nr).map(p => p.name) })),
+  };
+}
 
 /**
  * Unklare Ware zum Weitertippen: Bezeichnung und Masse genau wie im Angebot, dazu die Kommission. Bewusst ohne

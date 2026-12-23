@@ -6,7 +6,7 @@ import { tempOrdner } from '../../../operations/tests/_tempordner.mjs';
 import path from 'node:path';
 import { createApi } from '../../../scripts/dashboard-api.mjs';
 import { state } from '../kern/zustand.mjs';
-import { angebotKarte, viewAngebotBestelltexte, ensureBestelltexte, bestelltexteAktiv } from '../ansichten/einkauf/angebot-bestelltext.mjs';
+import { angebotKarte, ohneBestellungListe, viewAngebotBestelltexte, ensureBestelltexte, bestelltexteAktiv } from '../ansichten/einkauf/angebot-bestelltext.mjs';
 
 // Erfundene Daten.
 function umgebung(t) {
@@ -27,7 +27,7 @@ test('Schalter aus (Vorgabe): keine Namen, keine Texte', (t) => {
   assert.deepEqual(u.api.einkaufAngebotBestelltexte(), { aktiv: false, angebote: [] });
 });
 
-test('Schalter an: Text zum Kopieren, Angebote ohne Ware fehlen, nichts wird geschrieben', (t) => {
+test('Schalter an: Text zum Kopieren, Angebote ohne Ware eingeklappt, nichts wird geschrieben', (t) => {
   const u = umgebung(t);
   u.schreibe('lexware-angebote/einstellungen.json', { bestelltexte: true });
   const vorher = fs.readdirSync(u.dir, { recursive: true }).sort();
@@ -35,6 +35,8 @@ test('Schalter an: Text zum Kopieren, Angebote ohne Ware fehlen, nichts wird ges
   assert.deepEqual(r.angebote.map(a => [a.nummer, a.ergebnis]), [['AG900', 'teilweise']]);
   assert.match(r.angebote[0].bestellungen[0].text, /XTEP4_012/);
   assert.deepEqual(fs.readdirSync(u.dir, { recursive: true }).sort(), vorher);
+  assert.deepEqual(r.ohneBestellung.map(a => a.nummer), ['AG901'], 'ausgeblendet heisst eingeklappt, nicht weg');
+  assert.match(ohneBestellungListe(r.ohneBestellung), /<details[^>]*><summary>Nichts zu bestellen: 1 Angebot, ansehen<[\s\S]*AG901[\s\S]*Teppichboden verlegen/);
   const html = angebotKarte(r.angebote[0]);
   assert.ok(html.indexOf('Unklar – von Hand klären') < html.indexOf('data-kopieren'), 'Unklares steht vor dem Kopierknopf');
   assert.match(html, /<li>Achtung: 1 Position fehlt in diesem Text/);
@@ -88,10 +90,17 @@ test('Nach dem Ausschalten leert der naechste Abruf die geladenen Texte', async 
   assert.equal(bestelltexteAktiv(), true);
   assert.match(viewAngebotBestelltexte(), /Erika Beispiel/);
   assert.equal(abrufe, 1, 'innerhalb einer Minute kein zweiter Abruf');
+  // Offener Tab im Einkauf: Die neue Antwort muss die Ansicht neu zeichnen, eine unveraenderte nicht.
+  state.route = { view: 'einkauf', params: new URLSearchParams() };
+  let gezeichnet = 0;
+  const zeichnen = () => { gezeichnet += 1; };
+  t.mock.timers.tick(61_000);
+  ensureBestelltexte({ zeichnen }); await warte();
+  assert.deepEqual([abrufe, gezeichnet], [2, 0]);
   antwort = { aktiv: false, angebote: [] };
   t.mock.timers.tick(61_000);
-  ensureBestelltexte(); await warte();
-  assert.equal(abrufe, 2);
+  ensureBestelltexte({ zeichnen }); await warte();
+  assert.deepEqual([abrufe, gezeichnet], [3, 1]);
   assert.equal(bestelltexteAktiv(), false);
   assert.doesNotMatch(viewAngebotBestelltexte(), /Erika Beispiel/);
 });
