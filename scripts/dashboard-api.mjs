@@ -112,9 +112,10 @@ import { musterAnrufePfad, leseMusterAnrufe, trageAnrufEin, MusterAnrufFehler } 
 import { rotstandPfad, merkeRot, RotstandFehler } from '../operations/lib/rotstand.mjs';
 import { lieferbelegePfad, leseBelege, entscheide as belegEntscheiden, LieferbelegFehler } from '../operations/lib/lieferbelege.mjs';
 import { abVorschlaege, offenePositionenAus } from '../operations/lib/ab-zuordnung.mjs';
+import { abAbgleich, abAbgleichText, befundTexte } from '../operations/lib/ab-abgleich.mjs';
 import { lieferterminAusText } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad, merkeStillLauf, abBestelltLauf } from '../operations/lib/belegvermerke.mjs';
-import { planeStillBuchungen, planeVermerke, planeDirektBuchungen, nachLieferort, stillUebersicht } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { planeStillBuchungen, planeVermerke, planeDirektBuchungen, nachLieferort, stillUebersicht, versandVorschlag, UNSERE_PLZ } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { ergaenzeUmGls, planeGlsBuchungen } from '../docs/ai-dashboard/lib/gls-meldung.mjs';
 import { planeAvisMails } from '../docs/ai-dashboard/lib/avis-termin.mjs';
 import { archivBezuege, mitArchiv } from '../operations/lib/lieferbeleg-archiv.mjs';
@@ -175,7 +176,7 @@ import { zaehleAmpeln } from '../docs/ai-dashboard/lib/ampel.mjs';
 import { prozesslinksPfad, leseProzesslinks, schreibeProzesslinks, ProzesslinksFehler, ProzesslinksSpeicherFehler } from '../operations/lib/prozesslinks.mjs';
 import { leseMusterDruckliste, aendereMusterDruckliste, gleicheBestellungsVormerkung, MusterDrucklisteFehler } from '../operations/lib/muster-druckliste.mjs';
 import { etikettenAusLexikon } from '../docs/ai-dashboard/lib/lexikon-etiketten.mjs';
-import { shopLieferzeitJePosition, lieferzeitBericht, terminNachricht } from '../docs/ai-dashboard/lib/lieferzeit-abgleich.mjs';
+import { shopLieferzeitJePosition, lieferzeitBericht, terminNachricht, gehtDirekt } from '../docs/ai-dashboard/lib/lieferzeit-abgleich.mjs';
 import { KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei, abAuskunft } from '../docs/ai-dashboard/lib/ab-termin.mjs';
 import { bestellmassAusMail, bestellmassPasstZurRechnung } from '../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 import { abholerNachricht, kettlerNachricht, abholerVorlage, kettlerVorlage, waLink, abholerStueck } from '../operations/lib/kettel-nachrichten.mjs';
@@ -3391,6 +3392,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       abweichungen.unshift(...einkaufUeberVerkauf({ belege, kandidaten }).map(w => (mitPreisen
         ? { ...w, entwurf: vertreterNachricht(w, { vertreter: k.stammdaten.lieferanten?.[w.lieferant]?.vertreter, absender: absenderZeilen }) }
         : ohneBetraege(w))));
+      // AB-Abgleich neben "AB pruefen" - nur mit Schalter (`npm run -s belege -- schalter ab-abgleich`), Standard aus.
+      if (leseBelegEinstellungen(dir).abAbgleich) {
+        const je = new Map(this._abAbgleich(kontext).befunde.map(f => [f.belegId, f]));
+        for (const a of abweichungen) { const f = a.art === 'ab_pruefen' ? je.get(a.belegId) : null; if (f) a.befund = { stand: f.stand, texte: befundTexte(f), verglichen: f.verglichen }; }
+      }
       // Name und Nummer nur der Bestellungen, die eine Zeile, ein Beleg oder ein Vorschlag nennt.
       const genannt = new Set([...abgleichZeilen.map(z => z.orderId), ...abweichungen.map(a => a.orderId), ...belege.flatMap(b => b.zuordnung.orderIds)]);
       const auftraege = Object.fromEntries(kandidaten.filter(c => genannt.has(c.orderId)).map(c => [c.orderId, { orderName: c.orderName, kundenname: c.kundenname, datum: c.datum }]));
@@ -3428,6 +3434,33 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         : {};
       abVorschlagStand = { marke, wert };
       return wert;
+    },
+
+    /**
+     * AB-Abgleich (operations/lib/ab-abgleich.mjs): gelesene Auftragsbestaetigungen (pdf.ab), die schon fest einer Bestellung
+     * zugeordnet sind, gegen Menge, Mass, Farbe und Liefertermin. Liest nur, bucht nichts, setzt keinen Haken "AB geprueft".
+     */
+    _abAbgleich(kontext = this._belegKontext(), { tage = 45 } = {}) {
+      const { k, belege } = kontext;
+      const plzJe = new Map(kontext.kandidaten.map(c => [c.orderId, c.plz]));
+      const roh = new Map(k.modell.auftraege.flatMap(a => (a.positionen ?? []).map(p => [p.lineItemId, p])));
+      let lieferzeit = new Map();
+      try { lieferzeit = new Map(this._lexikonProdukte().map(p => [p?.handle, p?.lieferzeit])); } catch { /* ohne Lexikon fehlt nur der Terminvergleich mit dem Shop */ }
+      const positionen = offenePositionenAus(k.modell.auftraege, k.statusAlle).map((p) => {
+        const e = k.statusAlle?.[`${p.orderId}::${p.lineItemId}`] ?? null;
+        return { ...p, termin: e?.beschaffung?.liefertermin ?? null, shopLieferzeit: lieferzeit.get(roh.get(p.lineItemId)?.handle) ?? null, direkt: gehtDirekt(roh.get(p.lineItemId), e), lieferPlz: plzJe.get(p.orderId) ?? null,
+          unterwegs: ['raus', 'geliefert', 'erledigt'].includes(e?.status) || versandVorschlag(roh.get(p.lineItemId) ?? {}, e) !== null };
+      });
+      const a = k.stammdaten?.absender;
+      return abAbgleich(belege, positionen, { jetzt: now(), tage, eigenePlz: [UNSERE_PLZ, a?.kettelservice?.plz].filter(Boolean) });
+    },
+
+    /** Text des AB-Abgleichs fuer `npm run -s belege -- ab-abgleich` (Bestellnummern und Artikel, keine Kundennamen). */
+    abAbgleichBericht({ alle = false, tage = 45 } = {}) {
+      const kontext = this._belegKontext();
+      if (!kontext.verfuegbar) return { verfuegbar: false, text: kontext.hinweis || 'Bestelldaten fehlen.' };
+      const ergebnis = this._abAbgleich(kontext, { tage });
+      return { verfuegbar: true, ...ergebnis, text: abAbgleichText(ergebnis, { alle }) };
     },
 
     /**
