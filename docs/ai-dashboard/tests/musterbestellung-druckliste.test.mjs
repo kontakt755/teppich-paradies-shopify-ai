@@ -203,3 +203,13 @@ test('zwei parallele Serverprozesse mit verschiedenen Vorgangs-IDs erzeugen fuer
   assert.deepEqual(u.lesen().eintraege[0].quelle, a.quelle);
   assert.equal(u.lesen().eintraege[0].anzahl, 2);
 });
+
+test('Aufkleber von vor dem 24.12. (QR ohne Farbe) gelten weiter und werden nicht "geaendert"', t => {
+  const u = umgebung(t), alt = eintrag();
+  u.vormerken([alt]);
+  const neu = { ...structuredClone(alt), id: randomUUID(), etikett: { ...etikett, url: `${etikett.url}?variant=101` } };
+  assert.equal(gleicheBestellungsVormerkung(alt, neu), true);
+  const r = u.vormerken([neu]);
+  assert.deepEqual([r.neu, r.bereits], [0, 1]);
+  assert.equal(gleicheBestellungsVormerkung(alt, { ...neu, etikett: { ...neu.etikett, url: 'https://www.teppich-paradies.net/products/anderes?variant=101' } }), false);
+});
