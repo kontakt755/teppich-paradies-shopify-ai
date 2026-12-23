@@ -235,6 +235,7 @@ export async function dauerschleife({ privat, takt = 5000, log = console.log, si
       if (!postFehlerSeit) log(`Postausgang gestört: ${String(e?.message || e).slice(0, 200)}`);
       postFehlerSeit = postFehlerSeit || Date.now();
     }
+    if (signal?.aborted) break; // beim Stoppen keinen neuen Abruf anfangen
     if (!zugang?.appSecret || !zugang?.eingang?.url || !zugang?.eingang?.schluessel) {
       if (!fehlerSeit) log('wartet-zugang: appSecret oder eingang {url, schluessel} fehlt in whatsapp/zugang.json');
       fehlerSeit = fehlerSeit || Date.now();
