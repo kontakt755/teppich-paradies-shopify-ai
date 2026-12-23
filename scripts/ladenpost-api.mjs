@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as post from '../operations/lib/ladenpost.mjs';
 import * as schreib from '../operations/lib/ladenpost-schreiben.mjs';
-import { AKTIONEN, VorgangFehler, VorgangVeraltet, fremdeAenderungen, klickStand, leseVersand, leseVorgaenge, merkeAntworten, merkeVersand, nimmZurueck, pruefeKlick, schreibeJson, setzeVorgang, uebergabeVon, versandPfad, vorgaengePfad } from '../operations/lib/ladenpost-vorgaenge.mjs';
+import { AKTIONEN, entferneBegonnen, fremdeAenderungen, klickStand, leseVersand, leseVorgaenge, merkeAntworten, merkeBegonnen, merkeVersand, nimmZurueck, pruefeKlick, schreibeJson, setzeVorgang, uebergabeVon, versandPfad, vorgaengePfad, VorgangFehler, VorgangVeraltet } from '../operations/lib/ladenpost-vorgaenge.mjs';
 import { EntwurfFehler, entwurfAus, frageClaude, promptFuer } from '../operations/lib/ladenpost-entwurf.mjs';
 import { ladenPersonenPfad, lesePersonen } from '../operations/lib/laden.mjs';
 import { offenerPlatzhalter, tagVon, teileZitat, vorgangStand } from '../docs/ai-dashboard/lib/ladenpost.mjs';
@@ -263,6 +263,17 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   }
 
   /**
+   * Vermerke "Versand begonnen", zu denen kein Versand mehr laeuft (Absturz mitten im Senden): ob die Mail rausging,
+   * ist unklar. Einen Tag lang fragt jeder Kollege nach und die Statuszeile nennt es; nie wird neu gesendet.
+   */
+  const UNKLAR_MS = 86_400_000;
+  function unklareVersande(versand = leseVersand(versandPfad(dir()))) {
+    const laeuft = new Set([...versandAn.values()].flatMap(mp => [...mp.keys()]));
+    return Object.entries(versand).flatMap(([adresse, l]) => l.filter(x => x.begonnen && !laeuft.has(x.sendeId) && now() - new Date(x.am) < UNKLAR_MS).map(x => ({ ...x, adresse })));
+  }
+  const unklarText = u => `${u.wer} hat ${zeitText(u.am, now())} eine Mail an ${u.adresse} begonnen; ob sie rausging, ist unklar. Bitte im Ordner „Gesendet“ nachsehen.`;
+
+  /**
    * Rueckfragen vor dem Versand, eine Regel fuer alle Faelle: jede fremde Spur bei einem Empfaenger, die der Bildschirm
    * nicht kannte (`bezug`; null = unbekannt, dann zaehlt alles im Fenster). Spuren sind ein laufender Versand eines
    * anderen Platzes, eine Aenderung am Vorgang (Mail, Uebernahme, Erledigt ...), eine Mail laut Versand je Empfaenger
@@ -271,9 +282,12 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
    */
   function rueckfragen({ ziele, wer, bezug, kontakt, m }) {
     const alle = leseVorgaenge(vorgaengePfad(dir()));
-    const versand = leseVersand(versandPfad(dir()));
+    const roh = leseVersand(versandPfad(dir()));
+    const unklar = unklareVersande(roh);
+    const versand = Object.fromEntries(Object.entries(roh).map(([a, l]) => [a, l.filter(x => !x.begonnen)]));
     const fragen = [];
     for (const a of ziele) {
+      for (const u of unklar.filter(x => x.adresse === a && x.wer !== wer)) fragen.push({ schluessel: `unklar:${a}:${u.sendeId}`, text: unklarText(u) });
       for (const [id, l] of versandAn.get(a) || []) if (l.wer !== wer) fragen.push({ schluessel: `laeuft:${a}:${id}`, text: `${l.wer} sendet gerade eine Mail an ${a}.` });
       const v = Object.hasOwn(alle, a) ? alle[a] : null;
       const nachAm = (x, y) => String(x.am).localeCompare(String(y.am));
@@ -392,6 +406,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       const ausHaupt = antworten.map(x => ({ am: new Date(x.am).toISOString(), vonUns: true }));
       // Frischer als der Abgleich alle zehn Minuten: auch die Uebersicht soll es gleich wissen.
       if (hauptStand) for (const x of ausHaupt) if (!hauptStand.liste.some(h => h.adresse === kundenMail && h.am === x.am)) hauptStand.liste.push({ adresse: kundenMail, ...x });
+      try { for (const u of unklareVersande()) if (u.adresse === kundenMail) hinweise.push(unklarText(u)); } catch { /* Vermerke nicht lesbar: der Versand fragt dann */ }
       const intern = Boolean(kundenMail && istEigen(z)(kundenMail));
       const k = a?.kunde?.kunde || {};
       const echt = v => (v && v !== '–' ? v : null);
@@ -414,6 +429,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       const { mails, am } = await indexStand(zugang());
       const haupt = hauptStand?.liste || [];
       const hinweise = [hauptStand?.hinweis, !hauptStand && hauptLauf && hauptZugang() && 'Antworten aus dem Hauptpostfach werden noch abgeglichen.'].filter(Boolean);
+      try { hinweise.push(...unklareVersande().slice(0, 5).map(unklarText)); } catch { /* Vermerke nicht lesbar: der Versand fragt dann */ }
       const alle = leseVorgaenge(vorgaengePfad(dir()));
       const jeAdresse = new Map(Object.keys(alle).map(a => [a, []]));
       for (const m of [...mails, ...haupt].filter(imFenster)) { if (!jeAdresse.has(m.adresse)) jeAdresse.set(m.adresse, []); jeAdresse.get(m.adresse).push(m); }
@@ -552,8 +568,11 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         const kontakt = await kontaktAntworten(ziele.filter(a => kennt.has(a)));
         pruefHinweis = kontakt.hinweis || null;
         // Ab hier ohne await bis zur Reservierung.
-        if (antwort && ((m.beantwortet && !beantwortet) || antwortLaeuft.has(id))) throw new ApiError(409, `Auf diese Mail hat inzwischen schon jemand geantwortet. ${NOCH_NICHT}`);
         const fragen = rueckfragen({ ziele, wer, bezug, kontakt: kontakt.liste, m: antwort ? m : null });
+        // Dieselbe Mail: eine laufende Antwort fragt immer; "schon beantwortet" nur, wenn keine Spur oben Namen und
+        // Uhrzeit nennt (sonst muesste man zweimal bestaetigen).
+        if (antwort && antwortLaeuft.has(id) && !fragen.some(f => f.schluessel.endsWith(`:${antwortLaeuft.get(id)}`))) fragen.push({ schluessel: `antwort:${id}:${antwortLaeuft.get(id)}`, text: 'Auf diese Mail geht gerade schon eine Antwort raus.' });
+        if (antwort && m.beantwortet && !beantwortet && !fragen.length) fragen.push({ schluessel: `beantwortet:${id}`, text: 'Auf diese Mail hat inzwischen schon jemand geantwortet.' });
         // Die Bestaetigung gilt nur fuer genau diese Empfaenger: kommt einer dazu oder faellt einer weg, fragt sie wieder.
         const anSchluessel = `an:${[...ziele].sort().join(',')}`;
         const neu = bestaetigtSet.has(anSchluessel) ? fragen.filter(f => !bestaetigtSet.has(f.schluessel)) : fragen;
@@ -562,10 +581,20 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         if (antwort) antwortLaeuft.set(id, sendeId);
         for (const a of ziele) { if (!versandAn.has(a)) versandAn.set(a, new Map()); versandAn.get(a).set(sendeId, { wer }); reserviert.push(a); }
         try {
-          return await schreiben.sendeLadenmail(z, {
-            an: empfaenger, kopie: kopien, betreff: titel, text: rumpf, anhaenge,
-            antwortAuf: antwort ? id : null, inReplyTo: antwort ? m.messageId : null, references: antwort && m.messageId ? [...m.referenzen, m.messageId].slice(-20) : [],
-          });
+          // Dauerhaft vor dem Versand: stirbt der Dienst mitten im Senden, sehen Kollegen nach dem Neustart den Vermerk.
+          if (ziele.length) {
+            try { merkeBegonnen(versandPfad(dir()), ziele, { wer, sendeId, jetzt: now() }); } catch { throw new ApiError(503, 'Die Mail wurde nicht gesendet. Der Versandvermerk konnte nicht gespeichert werden. Bitte dem Inhaber Bescheid geben.'); }
+          }
+          try {
+            return await schreiben.sendeLadenmail(z, {
+              an: empfaenger, kopie: kopien, betreff: titel, text: rumpf, anhaenge,
+              antwortAuf: antwort ? id : null, inReplyTo: antwort ? m.messageId : null, references: antwort && m.messageId ? [...m.referenzen, m.messageId].slice(-20) : [],
+            });
+          } catch (e) {
+            // Sicher nicht raus: Vermerk weg. Unklar (Verbindung riss nach der Uebergabe ab): Vermerk bleibt.
+            if (ziele.length && !e?.unklar) try { entferneBegonnen(versandPfad(dir()), sendeId, { jetzt: now() }); } catch { /* fragt dann im Zweifel */ }
+            throw e;
+          }
         } finally { if (antwort) antwortLaeuft.delete(id); }
       };
       // Die Reservierung je Kunde endet erst, wenn der Versand im Vorgang steht: sonst saehe ein zweiter Platz dazwischen nichts.
@@ -585,7 +614,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         if (!r.schon) {
           // Die Mail ist raus: ab hier darf nichts mehr wie ein Sendefehler aussehen.
           // Jeder Empfaenger behaelt seinen Vermerk, auch nach dem Ende der Reservierung (Kopien haben keinen Vorgang).
-          try { if (ziele.length) merkeVersand(versandPfad(dir()), ziele, { wer, jetzt: now() }); } catch { hinweis = [hinweis, 'Die Mail ist raus, nur der Vermerk je Empfänger konnte nicht gespeichert werden.'].filter(Boolean).join(' '); }
+          try { if (ziele.length) merkeVersand(versandPfad(dir()), ziele, { wer, sendeId, jetzt: now() }); } catch { hinweis = [hinweis, 'Die Mail ist raus, nur der Vermerk je Empfänger konnte nicht gespeichert werden.'].filter(Boolean).join(' '); }
           try {
             const kunde = ziel || (art === 'weiter' ? (await werIst(id)).adresse : null);
             const bis = art !== 'neu' ? gesehen : neuBis;

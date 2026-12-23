@@ -95,7 +95,10 @@ function pruefstand({ haupt = null, ablageFehlt = false, akte = [] } = {}) {
   s.haupt = haupt;
   s.hauptAbrufe = [];
   const hauptGesendet = async adressen => { s.hauptAbrufe.push(...adressen); if (s.haupt === 'kaputt') throw new Error('Zeitlimit'); return s.haupt || []; };
-  s.post = createLadenpost({ api: { kundenDetail: () => ({ verfuegbar: false }), kundenSuche: ({ q }) => ({ treffer: akte.filter(k => JSON.stringify(k).includes(q)) }) }, dir: () => dir, lib, schreiben, claude, hauptGesendet, now: () => s.uhr });
+  const starte = () => createLadenpost({ api: { kundenDetail: () => ({ verfuegbar: false }), kundenSuche: ({ q }) => ({ treffer: akte.filter(k => JSON.stringify(k).includes(q)) }) }, dir: () => dir, lib, schreiben, claude, hauptGesendet, now: () => s.uhr });
+  s.post = starte();
+  /** Der Dienst stirbt und startet neu: Arbeitsspeicher weg, Dateien bleiben. */
+  s.neustart = () => { s.post = starte(); };
   /** Der naechste Versand haengt, bis `halt` erfuellt ist (Mail ist auf dem Weg zum Mailserver). */
   s.platzSendenAnhalten = (halt, lauf) => { const vorher = schreiben.sendeLadenmail; schreiben.sendeLadenmail = async (...x) => { schreiben.sendeLadenmail = vorher; await halt; return vorher(...x); }; return lauf(); };
   /** Stand nach dem naechsten Abruf der Uebersicht (die Uebersicht frischt im Hintergrund auf). */
@@ -437,6 +440,59 @@ test('Review 3 P2: kommt nach der Rueckfrage ein Empfaenger ohne eigene Spur daz
   assert.deepEqual([zweite?.status, s.versand.length], [409, 1]);
   assert.equal((await b.antworte('antwort-b-000003', { beantwortet: true, bestaetigt: zweite.extra.konflikt, an: zwei })).gesendet, true);
   assert.deepEqual(s.versand.at(-1).an, [KUNDE, 'neu@example.org']);
+});
+
+test('Arbeitstag B2: Dienst stirbt mitten im Senden: nach dem Neustart fragt B nach, die Statuszeile nennt es', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const [a, b] = [s.platz('Person A'), s.platz('Person B')];
+  await a.oeffne('m1'); await b.oeffne('m1');
+  s.stelle('10:01:00');
+  // Die Mail ist beim Mailserver, die Antwort kommt nie an: der Dienst stirbt.
+  s.platzSendenAnhalten(new Promise(() => {}), () => a.antworte('antwort-a-000001')).catch(() => {});
+  await ruhe();
+  s.neustart();
+  s.stelle('10:05:00');
+  const e = await fehlerVon(b.antworte('antwort-b-000001'));
+  assert.deepEqual([e?.status, e?.message.startsWith('Person A hat um 11:01 Uhr eine Mail an kunde@example.com begonnen; ob sie rausging, ist unklar. Bitte im Ordner „Gesendet“ nachsehen.')], [409, true]);
+  assert.equal((await s.post.vorgaenge()).hinweise.some(h => /begonnen; ob sie rausging, ist unklar/.test(h)), true);
+  assert.equal((await s.post.kunde({ id: 'm1' })).hinweise.some(h => /Person A hat um 11:01 Uhr eine Mail/.test(h)), true);
+  assert.equal(s.versand.length, 0, 'nie automatisch neu gesendet');
+  assert.equal((await b.antworte('antwort-b-000002', { bestaetigt: e.extra.konflikt })).gesendet, true);
+  assert.equal(s.versand.length, 1);
+});
+
+test('Arbeitstag B2 Gegenproben: abgelehnte Mail und fertiger Versand hinterlassen keinen Vermerk "begonnen"', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const [a, b] = [s.platz('Person A'), s.platz('Person B')];
+  await a.oeffne('m1');
+  // Eindeutige Ablehnung des Mailservers: die Mail ging sicher nicht raus.
+  const echt = s.versand;
+  s.versand = { push() { throw Object.assign(new Error('abgelehnt'), { code: 550, schritt: 'Empfänger kunde@example.com' }); } };
+  s.stelle('10:01:00');
+  assert.equal((await fehlerVon(a.antworte('antwort-a-000001')))?.status, 400);
+  s.versand = echt;
+  s.neustart();
+  await b.oeffne('m1');
+  s.stelle('10:02:00');
+  assert.equal((await b.antworte('antwort-b-000001')).gesendet, true, 'keine Rueckfrage nach einer abgelehnten Mail');
+  const datei = JSON.parse(fs.readFileSync(path.join(s.dir, 'ladenpost-versand.json'), 'utf8'));
+  assert.deepEqual(Object.values(datei.versand).flat().filter(x => x.begonnen), []);
+});
+
+test('Arbeitstag B1: schon beantwortet: die erste Rueckfrage nennt Namen und Uhrzeit, eine Bestaetigung reicht', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const [a, b] = [s.platz('Person A'), s.platz('Person B')];
+  await a.oeffne('m1'); await b.oeffne('m1');
+  s.stelle('10:01:00'); await a.antworte('antwort-a-000001');
+  s.stelle('10:02:00');
+  // B hat die Mail geoeffnet, bevor A antwortete: auf dem Bildschirm steht sie noch unbeantwortet.
+  const e = await fehlerVon(b.antworte('antwort-b-000001'));
+  assert.deepEqual([e?.status, e?.message.startsWith('Person A hat um 11:01 Uhr schon eine Mail an kunde@example.com geschickt.'), Array.isArray(e?.extra?.konflikt)], [409, true, true]);
+  assert.equal((await b.antworte('antwort-b-000002', { bestaetigt: e.extra.konflikt })).gesendet, true);
+  assert.equal(s.versand.length, 2);
 });
 
 test('Review 2 P2: zwei Mails derselben Person an einen Kunden laufen; endet die erste, sieht B die zweite', async () => {

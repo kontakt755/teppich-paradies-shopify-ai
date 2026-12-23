@@ -81,8 +81,10 @@ export function pruefeKlick(v, { klick = null, wer } = {}) {
 export const fremdeAenderungen = (v, { wer, nach = null } = {}) => (v?.eintraege || []).filter(x => aendert(x) && x.wer !== wer && (!nach || x.am > nach));
 
 /**
- * Versand je Empfaenger, getrennt vom Vorgang: { version: 1, versand: { "<adresse>": [{ am, wer }] } }, je Adresse die
- * letzten 20 der letzten 60 Tage. Dient nur der Rueckfrage vor einer zweiten Mail; legt keinen Vorgang an.
+ * Versand je Empfaenger, getrennt vom Vorgang: { version: 1, versand: { "<adresse>": [{ am, wer, sendeId?, begonnen? }] } },
+ * je Adresse die letzten 20 der letzten 60 Tage. Dient nur der Rueckfrage vor einer zweiten Mail; legt keinen Vorgang an.
+ * `begonnen`: steht vor dem Versand dauerhaft da und wird danach zu "gesendet" oder entfernt. Bleibt er nach einem
+ * Absturz stehen, ist unklar, ob die Mail rausging (im Zweifel fragen).
  */
 export const versandPfad = dir => path.join(dir, 'ladenpost-versand.json');
 const VERSAND_TAGE = 60;
@@ -98,12 +100,24 @@ export function leseVersand(file) {
   if (!d?.versand || typeof d.versand !== 'object' || Array.isArray(d.versand)) throw new Error(`${path.basename(file)} ist beschädigt – bitte aus der Sicherung holen`);
   return d.versand;
 }
-export function merkeVersand(file, adressen, { wer, jetzt = new Date() } = {}) {
+function aendereVersand(file, adressen, { jetzt, sendeId = null, neu = null }) {
   const alle = leseVersand(file);
   const grenze = new Date(jetzt.getTime() - VERSAND_TAGE * 86_400_000).toISOString();
-  for (const a of Object.keys(alle)) { alle[a] = (alle[a] || []).filter(x => x.am >= grenze); if (!alle[a].length) delete alle[a]; }
-  for (const a of adressen) if (ADRESSE.test(a)) alle[a] = [...(Object.hasOwn(alle, a) ? alle[a] : []), { am: jetzt.toISOString(), wer }].slice(-VERSAND_JE);
+  for (const a of Object.keys(alle)) { alle[a] = (alle[a] || []).filter(x => x.am >= grenze && !(sendeId && x.begonnen && x.sendeId === sendeId)); if (!alle[a].length) delete alle[a]; }
+  if (neu) for (const a of adressen) if (ADRESSE.test(a)) alle[a] = [...(Object.hasOwn(alle, a) ? alle[a] : []), neu].slice(-VERSAND_JE);
   schreibeJson(file, { version: 1, versand: alle });
+}
+/** Mail ist raus: ein Vermerk "begonnen" mit derselben Sendekennung wird zu "gesendet". */
+export function merkeVersand(file, adressen, { wer, sendeId = null, jetzt = new Date() } = {}) {
+  aendereVersand(file, adressen, { jetzt, sendeId, neu: { am: jetzt.toISOString(), wer } });
+}
+/** Vor dem Versand, dauerhaft: wer, wann, an wen. */
+export function merkeBegonnen(file, adressen, { wer, sendeId, jetzt = new Date() } = {}) {
+  aendereVersand(file, adressen, { jetzt, neu: { am: jetzt.toISOString(), wer, sendeId, begonnen: true } });
+}
+/** Die Mail ging sicher nicht raus: der Vermerk "begonnen" faellt weg. */
+export function entferneBegonnen(file, sendeId, { jetzt = new Date() } = {}) {
+  aendereVersand(file, [], { jetzt, sendeId });
 }
 
 export function leseVorgaenge(file) {
