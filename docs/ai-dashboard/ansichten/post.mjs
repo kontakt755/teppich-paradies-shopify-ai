@@ -50,8 +50,12 @@ function notizMerken(key, text) {
   notizen.set(key, text);
   try { localStorage.setItem(NOTIZ_PRAEFIX + key, JSON.stringify({ text, am: Date.now() })); } catch { /* Speicher voll oder gesperrt */ }
 }
-/** Beim Abmelden: angefangene Notizen auf diesem Rechner loeschen. */
+/**
+ * Beim Abmelden: angefangene Notizen und "Ich bin" auf diesem Rechner loeschen. Sonst handelte, wer sich danach am
+ * gemeinsamen Rechner anmeldet, unter dem Namen des Vorgaengers (Ladentag-Simulation 23.12.).
+ */
 export function notizenVerwerfen() {
+  try { localStorage.removeItem(WER_KEY); } catch { /* Speicher gesperrt */ }
   for (const key of [...notizen.keys()]) notizWeg(key);
   try { for (const name of Object.keys(localStorage)) if (name.startsWith(NOTIZ_PRAEFIX)) localStorage.removeItem(name); } catch { /* Speicher gesperrt */ }
 }

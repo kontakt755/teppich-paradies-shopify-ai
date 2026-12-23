@@ -259,6 +259,18 @@ test('P3 Nach "Nur Notiz speichern" ist die Notiz aus dem Speicher weg, beim Abm
   assert.doesNotMatch(b.u.html, /zweite Notiz/);
 });
 
+test('Ladentag 11: Abmelden am gemeinsamen Rechner loescht "Ich bin", die Naechste handelt nicht unter fremdem Namen', () => {
+  const speicher = WER('Person A');
+  const a = ansicht({ speicher });
+  a.u.post.arbeit = arbeit([]);
+  a.notizenVerwerfen();
+  assert.equal(speicher.has('tp-post-wer'), false);
+  const b = ansicht({ speicher });
+  b.u.post.arbeit = arbeit([]);
+  b.u.zeige();
+  assert.match(b.u.html, /<option value="">bitte wählen<\/option><option>Person A<\/option>/);
+});
+
 test('P3 Getippt, bevor der Kunde geladen war: die Notiz zieht zur Adresse mit', async () => {
   const speicher = WER();
   const a = ansicht({ speicher });
