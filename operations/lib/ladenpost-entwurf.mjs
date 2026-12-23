@@ -70,7 +70,7 @@ function absichern(text, stichworte) {
     .replace(/\[([^\[\]\n]+)\]/g, (g, s) => (offenerPlatzhalter(g) ? g : `[${s} eintragen]`))
     .replace(/\[[^\[\]\n]+\]|[^[]+|\[/g, stueck => (stueck.startsWith('[') ? stueck : stueck
       .replace(/\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,}(?:\s?[A-Z0-9]{1,4})?\b/g, '\u0001Bankverbindung prüfen\u0002')
-      .replace(/(?<![\w@.-])(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?![\w.-]*@)\b(?:[/?#][^\s<>()]*)?/gi, u => (/^(?:https?:\/\/)?(?:www\.)?teppich-paradies\.net(?:[/?#]|$)/i.test(u) ? u : '\u0001Link prüfen\u0002'))
+      .replace(/(?<![\w@.-])(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?![\w.-]*@)\b(?:[/?#][^\s<>()]*)?/gi, u => (/^(?:https?:\/\/)?(?:www\.)?teppich-paradies\.net(?:[/?#]|$)/i.test(u) ? u : `\u0001Link prüfen: ${u.replace(/^https?:\/\//i, '').replace(/[[\]]/g, '')}\u0002`))
       .replace(GELD, (g, a, b, c) => ((!(a || b || c) && !ZAHLWORT.test(g)) || preise.has(zahl(a || b || c) || g.toLowerCase()) ? g : `\u0001Preis prüfen: ${g.trim()}\u0002`))
       .replace(PROZENT, (g, a) => (prozente.has(a) ? g : `\u0001Angabe prüfen: ${g}\u0002`))
       .replace(DATUM, g => (tage.has(tag(g)) ? g : `\u0001Termin prüfen: ${g}\u0002`))

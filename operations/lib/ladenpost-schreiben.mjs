@@ -5,9 +5,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { ImapFehler, imapText, pruefe, verbinde } from './imap-lesen.mjs';
+import { ImapFehler, imapText, pruefe } from './imap-lesen.mjs';
 import { adresse, baueNachricht, sendeMail } from './smtp.mjs';
-import { idLesen, mitLadenpost } from './ladenpost.mjs';
+import { angemeldet, idLesen, mitLadenpost } from './ladenpost.mjs';
 import { schreibeJson } from './ladenpost-vorgaenge.mjs';
 
 const ERLAUBT = [
@@ -17,14 +17,7 @@ const ERLAUBT = [
 ];
 export const schreibErlaubt = b => ERLAUBT.some(r => r.test(b));
 
-async function mitSchreiben(zugang, arbeit, { verbinden } = {}) {
-  const v = await verbinde({ host: zugang.host, port: zugang.port, verbinden, zeitLimitMs: 90_000 });
-  const befehl = (t, literal = null) => (schreibErlaubt(t) ? v.befehl(t, literal) : Promise.reject(new ImapFehler('IMAP: Befehl gesperrt')));
-  try {
-    if ((await befehl(`LOGIN ${imapText(zugang.benutzer)} ${imapText(zugang.passwort)}`)).status !== 'OK') throw new ImapFehler('IMAP-Anmeldung abgelehnt');
-    return await arbeit(befehl);
-  } finally { await v.schliessen(); }
-}
+const mitSchreiben = (zugang, arbeit, o) => angemeldet(zugang, 90_000, schreibErlaubt, arbeit, o);
 
 /** Ordner zum Schreiben oeffnen und pruefen, dass die Kennung noch dieselbe Mail meint. */
 async function waehle(befehl, id) {
@@ -45,7 +38,7 @@ export async function verschiebe(zugang, { id, ziel }, o) {
   const roh = Buffer.from(String(ziel || ''), 'base64url').toString('utf8');
   const box = (await mitLadenpost(zugang, s => s.ordner(), o)).find(b => b.roh === roh);
   if (!box) throw new ImapFehler('Diesen Ordner gibt es nicht mehr.');
-  if (idLesen(id).ordner === roh) return { nach: box.name };
+  if (idLesen(id).ordner === roh) return { nach: box.name, art: box.art };
   await mitSchreiben(zugang, async befehl => {
     const kann = pruefe(await befehl('CAPABILITY'), 'CAPABILITY').zeilen.join(' ');
     if (!/\b(?:MOVE|UIDPLUS)\b/i.test(kann)) throw new ImapFehler('IMAP: kein gezieltes Verschieben');
@@ -56,12 +49,17 @@ export async function verschiebe(zugang, { id, ziel }, o) {
     // Nur genau diese Mail entfernen, nie ein allgemeines EXPUNGE.
     pruefe(await befehl(`UID EXPUNGE ${uid}`), 'EXPUNGE');
   }, o);
-  return { nach: box.name };
+  return { nach: box.name, art: box.art };
 }
 
-/** "a@x.de; b@y.de" -> Liste; eine ungueltige Adresse wirft, statt still wegzufallen. */
+/**
+ * "a@x.de; Muster, Anna <b@y.de>" -> Liste. Kommas im Namen trennen nicht (Outlook schreibt "Nachname, Vorname");
+ * eine ungueltige Adresse wirft, statt still wegzufallen.
+ */
 export function adressListe(wert) {
-  const teile = String(wert ?? '').split(/[,;]/).map(s => s.trim()).filter(Boolean).map(s => /<([^<>]+)>$/.exec(s)?.[1] || s).map(s => s.replace(/^'+|'+$/g, ''));
+  const roh = String(wert ?? '').replace(/"[^"]*"/g, ' ').split(/[,;]/).map(s => s.trim()).filter(Boolean);
+  const teile = roh.filter((s, i) => s.includes('@') || !/^[^<]+<[^<>@]+@[^<>]+>$/.test(roh[i + 1] || ''))
+    .map(s => /<([^<>]+)>$/.exec(s)?.[1] || s).map(s => s.replace(/^'+|'+$/g, '').replace(/^mailto:/i, '').replace(/\.+$/, ''));
   for (const t of teile) if (!adresse(t) || !/^[\x21-\x7e]+$/.test(t)) throw new ImapFehler(`Diese Adresse stimmt nicht: ${t.slice(0, 80)}`);
   return [...new Map(teile.map(t => [t.toLowerCase(), t])).values()];
 }
@@ -74,6 +72,9 @@ export function dateiName(name) {
   return s.slice(0, s.length - endung.length).slice(0, 90) + endung;
 }
 
+// Eine angehaengte Mail (message/rfc822) darf nicht base64 verschickt werden; als gewoehnliche .eml-Datei kommt sie ueberall an.
+const dateiTyp = typ => (/^(?!message\/|multipart\/)[a-z]+\/[a-z0-9.+-]+$/i.test(typ || '') ? typ : 'application/octet-stream');
+
 const smtpZugang = z => ({ host: z.host.replace(/^imap\./, 'smtp.'), port: 465, sicherheit: 'tls', benutzer: z.benutzer, passwort: z.passwort });
 
 /**
@@ -81,7 +82,7 @@ const smtpZugang = z => ({ host: z.host.replace(/^imap\./, 'smtp.'), port: 465, 
  * unklar ist (SmtpFehler mit unklar: true); was danach schiefgeht, steht als hinweis im Ergebnis.
  */
 export async function sendeLadenmail(zugang, { an, kopie = [], betreff, text, anhaenge = [], antwortAuf = null, inReplyTo = null, references = [] }, { versenden = sendeMail, ...o } = {}) {
-  const mail = { von: { name: 'Teppich Paradies', adresse: zugang.benutzer }, an, cc: kopie, betreff, text, anhaenge: anhaenge.map(a => ({ ...a, name: dateiName(a.name) })), inReplyTo, references };
+  const mail = { von: { name: 'Teppich Paradies', adresse: zugang.benutzer }, an, cc: kopie, betreff, text, anhaenge: anhaenge.map(a => ({ ...a, name: dateiName(a.typ === 'message/rfc822' && !/\.eml$/i.test(a.name) ? `${a.name}.eml` : a.name), typ: dateiTyp(a.typ) })), inReplyTo, references };
   const nachricht = baueNachricht(mail);
   const box = (await mitLadenpost(zugang, s => s.ordner(), o)).find(b => b.art === 'gesendet');
   await versenden(smtpZugang(zugang), { ...mail, bcc: kopie, messageId: nachricht.messageId });
