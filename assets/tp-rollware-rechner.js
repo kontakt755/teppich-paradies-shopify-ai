@@ -617,9 +617,14 @@ window.tpRwcInit = function (tpRcCfg) {
     var titel = schritt && schritt.querySelector('.tp-step-heading__label');
     var satz = schritt && schritt.querySelector('[data-mass-satz]');
     if (!titel || !satz) return;
-    // Ganze Rolle mit fester Laenge: nichts einzugeben, die Ueberschrift aus dem HTML bleibt.
-    if (lengthInput.readOnly || !breiten.length) { satz.hidden = true; return; }
     var eine = breiten.length === 1;
+    // Ganze Rolle mit fester Laenge: nichts einzugeben, die Ueberschrift aus dem HTML bleibt.
+    // Bei nur einer Breite ist die Breitenwahl ausgeblendet, dann nennt sie der Satz.
+    if (lengthInput.readOnly || !breiten.length) {
+      satz.hidden = raum || !eine;
+      satz.textContent = satz.hidden ? '' : 'Die Rolle ist ' + breitenText(breiten) + ' breit.';
+      return;
+    }
     titel.textContent = raum ? 'Geben Sie Ihr Maß ein' : eine ? 'Geben Sie Ihre Länge ein' : 'Breite wählen, Länge eingeben';
     var fett = document.createElement('strong');
     fett.textContent = raum ? 'Jedes Maß ist möglich.' : eine ? 'Sie bestimmen nur die Länge.' : 'Die Länge bestimmen Sie.';
@@ -1493,7 +1498,8 @@ window.tpRwcInit = function (tpRcCfg) {
 
     renumberSteps();
 
-    // Der Button bleibt stehen. Bereit oder nicht steckt in aria-disabled und
+    // Der Button bleibt stehen. Bereit oder nicht steckt in aria-disabled (Ausnahme:
+    // Hinweisknopf .ist-schritt, siehe unten) und
     // der Klasse - so bleibt er fokussierbar und sein Klick meldet, was fehlt.
     // Waehrend eines laufenden /cart/add.js sperrt der Klick-Handler den Knopf
     // (cta.tpGesperrt, aria-disabled, .is-busy); das darf calculate() nicht
@@ -1537,6 +1543,9 @@ window.tpRwcInit = function (tpRcCfg) {
       ctaHint.hidden = schritt;
     }
     cta.classList.toggle('ist-schritt', schritt);
+    // Der Hinweisknopf fuehrt zum fehlenden Feld, ist also bedienbar. Kaufen kann er nicht:
+    // Der Klick-Handler endet bei fehlendesFeld() vor dem Warenkorb.
+    if (schritt) cta.setAttribute('aria-disabled', 'false');
 
     applyServiceState();
     merkeEingaben();

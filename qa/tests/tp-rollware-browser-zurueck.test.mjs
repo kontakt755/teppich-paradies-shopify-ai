@@ -20,6 +20,7 @@ class El {
     this.classList = {
       add: (k) => this.klassen.add(k), remove: (k) => this.klassen.delete(k),
       toggle: (k, an) => (an ? this.klassen.add(k) : this.klassen.delete(k)),
+      contains: (k) => this.klassen.has(k),
     };
   }
   get firstChild() { return this.children[0]; }
@@ -35,6 +36,8 @@ class El {
   addEventListener(t, f) { (this.hoerer[t] ||= []).push(f); }
   feuer(t, e = {}) { (this.hoerer[t] || []).forEach((f) => f(e)); }
   querySelector() { return null; }
+  focus() {}
+  scrollIntoView() {}
   querySelectorAll() { return []; }
 }
 
@@ -208,4 +211,19 @@ test('pageshow ueberschreibt die laufende Warenkorb-Rueckmeldung nicht', () => {
     s.zeigeSeite(true, () => { if (spaet) sperre(s); });
     assert.equal(s.cta.textContent, '12 m² hinzugefügt');
   }
+});
+
+// Codex-Review zu #3456: "Bitte Laenge eingeben" fuehrt zum Feld, ist also kein
+// gesperrter Knopf. fetch fehlt im Testkontext: Ein Kaufversuch wuerde abstuerzen.
+test('Hinweisknopf ist bedienbar, kauft aber nicht; echte Fehleingabe bleibt gesperrt', () => {
+  const s = seite();
+  const stand = () => [s.cta.textContent, s.cta.getAttribute('aria-disabled')];
+  assert.deepEqual(stand(), ['Bitte Länge eingeben', 'false']);
+  s.cta.feuer('click');
+  assert.deepEqual(stand(), ['Bitte Länge eingeben', 'false']);
+  assert.equal(s.cta.getAttribute('data-geklickt'), '');
+  s.tippe(s.laenge, '20');
+  assert.equal(s.cta.getAttribute('aria-disabled'), 'true');
+  s.tippe(s.laenge, '300');
+  assert.deepEqual(stand(), ['In den Warenkorb', 'false']);
 });

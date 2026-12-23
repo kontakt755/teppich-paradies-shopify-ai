@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { Liquid } from 'liquidjs';
 
 const lies = (f) => readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 const vorlage = (n) => JSON.parse(lies(`templates/product.${n}.json`).replace(/^\s*\/\*[\s\S]*?\*\/\s*/, '')).sections.main.blocks;
@@ -73,7 +74,9 @@ test('Massschritt sagt in einem Satz, was einzutragen ist', () => {
   assert.deepEqual(massSchritt({ breiten: [200, 300, 400] })[1], 'Die Rolle ist 2, 3 oder 4 m breit. Die Länge bestimmen Sie.');
   assert.deepEqual(massSchritt({ raum: true }), ['Geben Sie Ihr Maß ein', 'Jedes Maß ist möglich. Wir schneiden auf den Zentimeter genau zu.']);
   // Ganze Rolle mit fester Laenge: nichts versprechen, was es nicht gibt.
-  assert.deepEqual(massSchritt({ fest: true }), ['Breite und Länge', null]);
+  // Die Breitenwahl ist bei nur einer Breite ausgeblendet, also nennt sie der Satz.
+  assert.deepEqual(massSchritt({ fest: true }), ['Breite und Länge', 'Die Rolle ist 4 m breit.']);
+  assert.deepEqual(massSchritt({ fest: true, breiten: [400, 500] }), ['Breite und Länge', null]);
 });
 
 test('Fehlt nur ein Mass, nennt der Knopf den naechsten Schritt; kaufbereit bleibt "In den Warenkorb"', () => {
@@ -81,4 +84,17 @@ test('Fehlt nur ein Mass, nennt der Knopf den naechsten Schritt; kaufbereit blei
   assert.match(rechner, /cta\.classList\.toggle\('ist-schritt', schritt\);/);
   assert.match(konfigurator, /klappweg \? 'Bitte ' \+ \(b\.wert > 0 \? 'Länge' : massWort\) \+ ' eingeben'/);
   assert.match(konfigurator, /'In den Warenkorb'/);
+});
+
+test('Startnummer im Konfigurator passt zu Schritt 1 aus tp-step', async () => {
+  const quelle = lies('snippets/tp-mass-erster-schritt.liquid').replace(/\{%- doc -%\}[\s\S]*?\{%- enddoc -%\}/, '');
+  const nr = async (name, farben, suffix = 'einfassung') => (await new Liquid().parseAndRender(quelle, { product: {
+    template_suffix: suffix, options_with_values: name ? [{ name, values: Array(farben).fill('x') }] : [{ name: 'Größe', values: ['a', 'b'] }],
+  } })).trim();
+  for (const name of ['Farbe', 'Color', 'Dekor']) {
+    assert.equal(await nr(name, 3), '2', name);
+    assert.equal(await nr(name, 1), '1', name);
+  }
+  assert.equal(await nr(null), '1', 'ohne Farboption zeigt tp-step keinen Schritt 1');
+  assert.equal(await nr('Ausführung', 2, 'matte-nach-mass'), '1');
 });
