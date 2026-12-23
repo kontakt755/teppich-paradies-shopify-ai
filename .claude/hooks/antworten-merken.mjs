@@ -3,67 +3,94 @@
 // Chats (operations/lib/werkbank-fragen.mjs, Suche: npm run -s entscheidungen -- suchen "...").
 // Warum (Benutzer 2026-12-23): das Eintragen von Hand hing daran, dass jeder Chat daran denkt.
 //
-// Nur Auskunft: der Hook erlaubt, sperrt und aendert nichts und endet immer mit Exit 0 - eine nicht
-// gespeicherte Antwort darf keinen Chat aufhalten. Ohne privaten Ordner (Cloud, anderer Rechner) bleibt er still.
+// Gespeichert werden nur Klicks auf angebotene Optionen. Getippter Text ist oft Rueckfrage oder Aufschub und der
+// einzige Ort, an dem ein Passwort landen kann - ihn traegt der Chat bei Bedarf selbst ein. Was der Hook auslaesst,
+// sagt er dem Chat; still verloren geht nichts.
+// Er erlaubt, sperrt und aendert nichts und endet immer mit Exit 0. Ohne privaten Ordner (Cloud) bleibt er still.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { entscheidungMerken, fragenPfad } from '../../operations/lib/werkbank-fragen.mjs';
+import { entscheidungMerken, fragenPfad, leseFragen } from '../../operations/lib/werkbank-fragen.mjs';
 
 export const VON = 'Benutzer im Chat';
 const FRAGE_MAX = 600;
-// Zugangs- und Kundendaten gehoeren nie in die Liste (AGENTS.md): im Zweifel nicht speichern.
-const SCHLUESSEL = /shp(at|ss|ca|pa)_|\bsk-[\w-]{16,}|\bgh[pousr]_|\bgithub_pat_|\bAKIA[0-9A-Z]{12,}|\bAIza[\w-]{20,}|-----BEGIN/;
-const ZUGANGSWORT = /passw(or[dt]|ört)|kennwort|zugangsdaten|\btoken\b|api[- ]?(key|schl(ü|ue)ssel)|\b(pin|tan|puk)\b|\b(einmal|sicherheits|best(ä|ae)tigungs|anmelde)?code\b/i;
-const WERT_DAHINTER = new RegExp(`(${ZUGANGSWORT.source})\\s*(ist|lautet|[:=])`, 'i');
-const KUNDENDATEN = [
-  /[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}/i,                                        // E-Mail
-  /(?<![\w#-])(\+|00?)[1-9][\d\s/().-]{6,}\d/,                              // Telefon
-  /\b[A-Z]{2}\d{2}(\s?[\dA-Z]{4}){3,}/,                                     // IBAN
-  /\b\d{5}\s+[A-ZÄÖÜ][a-zäöüß]+/,                                           // PLZ Ort
-  /[A-ZÄÖÜ][\wäöüß.-]*(stra(ß|ss)e|str\.|weg|allee|platz|gasse|ring|damm|ufer|chaussee)\s+\d+/i, // Anschrift
-  /\b(Frau|Herrn?|Familie)\s+[A-ZÄÖÜ][a-zäöüß]+/,                          // Anrede mit Name
+// Fragen schreibt Claude, nicht der Benutzer; trotzdem kann darin eine Kundenadresse oder ein Zugang stehen.
+// Grob und im Zweifel zu streng: der Chat bekommt dann den Hinweis und traegt es ohne die Daten ein.
+const VERTRAULICH = [
+  /[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}/i,                                                        // E-Mail
+  /(?<![\w#.,-])(\+\d|0\d)[\d\s/()-]{6,}\d/,                                                // Telefon (Datum hat Punkte)
+  /\b[A-Z]{2}\d{2}(\s?[\dA-Z]{4}){3,}/,                                                     // IBAN
+  /([a-zäöüß-](stra(ß|ss)e|str\.|weg|allee|platz|gasse|ring|damm|ufer|chaussee)|\s(Stra(ß|ss)e|Str\.|Weg|Allee|Platz|Ring|Damm|Ufer|Chaussee))\s+\d+/, // Anschrift
+  /\b(Frau|Herrn?|Familie|Fam\.|Eheleute)\s+((von|van|de|zu)\s+)*[A-ZÄÖÜ]/,                 // Anrede mit Name
+  /(passw(or[dt]|ört)|kennwort|token|schl(ü|ue)ssel|api[- ]?key|\b(pin|tan|puk)|code)\s*(ist|lautet|[:=])?\s*["„']?(?=[^\s"„']*\d)[^\s"„']{4,}/i, // Zugang mit Wert
+  /shp(at|ss|ca|pa)_|\bgithub_pat_|\b(sk|gh[pousr]|xox[a-z]|GOCSPX)[-_]\w|\bAKIA[0-9A-Z]{12}|\bAIza[\w-]{20}|\b\d{8,}:[\w-]{30}|-----BEGIN/, // Schluessel
 ];
-const AUFSCHUB = /^(sp(ä|ae)ter|noch (nicht|unklar|offen)|weiß (ich )?nicht|weiss (ich )?nicht|keine ahnung|unsicher|bin unsicher|erkl(ä|ae)r|moment|warte|muss ich (erst )?(kl(ä|ae)ren|fragen|(ü|ue)berlegen))/i;
 
-/** Hook-Eingabe -> Eintraege. Uebersprungen: nicht beantwortet, Rueckfragen, Aufschub, Zugangs- und Kundendaten. */
-export function eintraege(eingabe) {
-  const r = eingabe?.tool_response;
-  if (eingabe?.tool_name !== 'AskUserQuestion' || !r || typeof r !== 'object' || !Array.isArray(r.questions)) return [];
-  const aus = [];
-  for (const q of r.questions) {
-    const roh = r.answers?.[q?.question];
-    const antwort = (Array.isArray(roh) ? roh.join(', ') : typeof roh === 'string' ? roh : '').trim();
-    if (!antwort || typeof q.question !== 'string') continue;
-    const angeboten = (q.options || []).some(o => o?.label === antwort);
-    // Rueckfragen ("Was empfiehlst du? Bin unsicher.") und Aufschub sind keine Entscheidung.
-    if ((!angeboten && antwort.includes('?')) || AUFSCHUB.test(antwort)) continue;
-    const beides = `${q.header || ''}\n${q.question}\n${antwort}`;
-    if (SCHLUESSEL.test(beides) || WERT_DAHINTER.test(beides) || (!angeboten && ZUGANGSWORT.test(antwort)) || KUNDENDATEN.some(r => r.test(beides))) continue;
-    // Bei langen Texten steht die eigentliche Frage am Ende.
-    const frage = q.question.length > FRAGE_MAX ? `… ${q.question.slice(-(FRAGE_MAX - 2))}` : q.question;
-    aus.push({ thema: String(q.header || '').trim().length >= 3 ? q.header : frage, frage, entscheidung: antwort, von: VON, quelle: 'klick' });
+/** Gewaehlte Optionen einer Antwort ("A" oder bei Mehrfachwahl "A, B"); null, wenn etwas Getipptes dabei ist. */
+function gewaehlt(q, roh) {
+  const optionen = (q.options || []).filter(o => typeof o?.label === 'string');
+  const finde = label => optionen.find(o => o.label === label);
+  if (Array.isArray(roh)) { const l = roh.map(finde); return l.length && l.every(Boolean) ? l : null; }
+  if (finde(roh)) return [finde(roh)];
+  if (!q.multiSelect) return null;
+  // Labels duerfen selbst Kommas enthalten: laengste zuerst vom Text abziehen.
+  let rest = roh; const l = [];
+  while (rest) {
+    const o = optionen.filter(x => !l.includes(x) && (rest === x.label || rest.startsWith(`${x.label}, `))).sort((a, b) => b.label.length - a.label.length)[0];
+    if (!o) return null;
+    l.push(o); rest = rest.slice(o.label.length).replace(/^, /, '');
   }
-  return aus;
+  return l.length ? l : null;
 }
 
-/** Speichert jede Antwort einzeln; gibt die Fehler zurueck, damit eine die anderen nicht mitreisst. */
-export function lauf(roh, { datei = fragenPfad() } = {}) {
-  if (!fs.existsSync(path.dirname(datei))) return [];
-  const fehler = [];
-  for (const e of eintraege(JSON.parse(roh))) {
-    try { entscheidungMerken(datei, e); } catch (err) { fehler.push(String(err?.message || err).split('\n')[0]); }
+/** Hook-Eingabe -> { eintraege, ausgelassen }: was gespeichert wird und welche beantworteten Fragen der Chat selbst eintragen muss. */
+export function auswerten(eingabe) {
+  const r = eingabe?.tool_response, eintraege = [], ausgelassen = [];
+  if (eingabe?.tool_name !== 'AskUserQuestion' || !r || typeof r !== 'object' || !Array.isArray(r.questions)) return { eintraege, ausgelassen };
+  for (const q of r.questions) {
+    const roh = r.answers?.[q?.question];
+    if (typeof q?.question !== 'string' || !(Array.isArray(roh) ? roh.length : typeof roh === 'string' && roh.trim())) continue;
+    const thema = String(q.header || '').trim().length >= 3 ? q.header : q.question;
+    const wahl = gewaehlt(q, roh);
+    if (!wahl) { ausgelassen.push({ thema, grund: 'getippt' }); continue; }
+    // Erst Erklaerung und Notiz sagen einem anderen Chat, was "Variante B" heisst und unter welcher Bedingung.
+    const notiz = r.annotations?.[q.question]?.notes;
+    const entscheidung = [wahl.map(o => (o.description ? `${o.label} (${o.description})` : o.label)).join('; '),
+      typeof notiz === 'string' && notiz.trim() ? `Notiz: ${notiz.trim()}` : null].filter(Boolean).join(' – ');
+    if (VERTRAULICH.some(m => m.test(`${thema}\n${q.question}\n${entscheidung}`))) { ausgelassen.push({ thema: 'eine Frage', grund: 'vertraulich' }); continue; }
+    // Bei langen Texten steht die eigentliche Frage am Ende.
+    const frage = q.question.length > FRAGE_MAX ? `… ${q.question.slice(-(FRAGE_MAX - 2))}` : q.question;
+    eintraege.push({ thema, frage, entscheidung, von: VON, quelle: 'klick' });
   }
-  return fehler;
+  return { eintraege, ausgelassen };
+}
+
+/** Speichert und gibt die Hinweise fuer den Chat zurueck: { fehler, hinweise }. */
+export function lauf(roh, { datei = fragenPfad() } = {}) {
+  const hinweise = [];
+  if (!fs.existsSync(path.dirname(datei))) return { fehler: null, hinweise };
+  const { eintraege, ausgelassen } = auswerten(JSON.parse(roh));
+  for (const a of ausgelassen) {
+    hinweise.push(a.grund === 'getippt'
+      ? `Getippte Antwort zu „${a.thema}“ nicht automatisch gespeichert. Ist sie eine Entscheidung mit Wirkung über den Chat hinaus: entscheidungen -- merken.`
+      : 'Eine Antwort wurde nicht gespeichert, weil Kunden- oder Zugangsdaten darin stehen könnten. Bei Bedarf ohne diese Daten: entscheidungen -- merken.');
+  }
+  try {
+    // Beim ersten Fehler aufhoeren: jede weitere Antwort wartete sonst erneut auf eine belegte Sperre.
+    for (const e of eintraege) entscheidungMerken(datei, e);
+    for (const f of leseFragen(datei).filter(x => !x.antwort && eintraege.some(e => e.frage === x.frage))) {
+      hinweise.push(`In der Liste ist ${f.id} mit gleichem Wortlaut noch offen. Betrifft die Antwort dieselbe Sache: entscheidungen -- antwort ${f.id} --von <Name> --label <Wahl>.`);
+    }
+  } catch (e) { return { fehler: String(e?.message || e).split('\n')[0], hinweise }; }
+  return { fehler: null, hinweise };
 }
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  let fehler;
-  try { fehler = lauf(fs.readFileSync(0, 'utf8')); } catch (e) { fehler = [String(e?.message || e).split('\n')[0]]; }
-  // stderr zeigt Claude Code bei Exit 0 nicht: der Chat muss wissen, dass er selbst eintragen soll.
-  if (fehler.length) {
-    const text = `Antwort nicht in der Entscheidungsliste gespeichert: ${[...new Set(fehler)].join('; ')}`;
-    console.log(JSON.stringify({ systemMessage: text, hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: `${text}. Bei Wirkung ueber den Chat hinaus selbst eintragen: npm run -s entscheidungen -- merken` } }));
-  }
+  let r;
+  try { r = lauf(fs.readFileSync(0, 'utf8')); } catch (e) { r = { fehler: String(e?.message || e).split('\n')[0], hinweise: [] }; }
+  const meldung = r.fehler ? `Antworten nicht vollständig in der Entscheidungsliste gespeichert: ${r.fehler}` : null;
+  const fuerChat = [meldung && `${meldung}. Bei Bedarf selbst eintragen: entscheidungen -- merken.`, ...r.hinweise].filter(Boolean).join('\n');
+  // stderr zeigt Claude Code bei Exit 0 nicht, deshalb JSON auf stdout.
+  if (fuerChat) console.log(JSON.stringify({ ...(meldung ? { systemMessage: meldung } : {}), hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: fuerChat } }));
   process.exitCode = 0;
 }
