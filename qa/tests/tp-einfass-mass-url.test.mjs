@@ -14,7 +14,6 @@ const end = source.indexOf('    function rechnen() {', start);
 assert.ok(start > 0 && end > start);
 const functions = source.slice(start, end);
 const bandText = source.match(/  function bandText\([^\n]+/)[0];
-const merken = source.match(/    function korbfensterMerken\(\) \{[\s\S]*?\n    \}/)[0];
 const popstate = source.match(/window.addEventListener\('popstate', (function \(\) \{[^\n]+\})\);/)[1];
 
 function browser({ url = 'https://shop.example/products/test?variant=2', art = 'fertig', forms = ['rechteck'], min = 50, maxW = 400, maxL = 1000, bands = [], width = '', length = '', product = '/products/test' } = {}) {
@@ -34,7 +33,7 @@ function browser({ url = 'https://shop.example/products/test?variant=2', art = '
     root: { querySelector(selector) { return radios.get(selector.match(/\[value="([^"]+)"\]/)?.[1] || forms[0]) || null; }, querySelectorAll: () => bandRadios },
     window: { location, history: { state: { existing: 1 }, replaceState(state, _, next) { writes.push({ state, next }); location.href = new URL(next, location).href; } } },
   });
-  vm.runInContext(bandText + '\n' + merken + '\n' + functions, context);
+  vm.runInContext(bandText + '\n' + functions, context);
   return { context, location, writes, bandRadios, bandName, restore: force => context.massAusUrl(force), write: mass => context.massUrlAktualisieren(mass), navigate: () => vm.runInContext('(' + popstate + ')()', context), form: () => selected };
 }
 

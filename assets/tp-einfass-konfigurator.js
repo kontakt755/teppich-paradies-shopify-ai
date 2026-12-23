@@ -441,9 +441,6 @@
     // (assets/cart-drawer.js) und geht beim Schliessen zurueck. Was in dieser Zeit in die
     // Adresse geschrieben wurde (naechstes Mass), steht dann nicht mehr darin.
     var massUrlImKorbfenster = false;
-    function korbfensterMerken() {
-      if (window.history.state && window.history.state.cartDrawerOpen) massUrlImKorbfenster = true;
-    }
     var target = null;
     var stand = null;
     var vorbelegt = false;
@@ -1288,6 +1285,9 @@
         korbfensterMerken();
       }
       massUrlZuletzt = window.location.href;
+    }
+    function korbfensterMerken() {
+      if (window.history.state && window.history.state.cartDrawerOpen) massUrlImKorbfenster = true;
     }
 
     function massAusUrl(ersetzen) {
