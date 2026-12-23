@@ -114,7 +114,11 @@
         var roh = mitZugabe(o[1], z, grenzen);
         var laenge = inGrenzen(roh, grenzen);
         if (!laenge) return;
-        var k = { art: 'meter', breite: rolle, laenge: laenge, gedreht: o[2], m2: m2(rolle, laenge) };
+        var k = { art: 'meter', breite: rolle, laenge: laenge, gedreht: o[2], m2: m2(rolle, laenge),
+          // Reserve quer: Rollenbreite minus Raumseite. Die Zugabe z steckt nur
+          // in der Laenge; quer bleibt, was die Rolle uebrig laesst (0 bei
+          // 400er Raum aus 400er Rolle).
+          reserveQuer: rolle - o[0] };
         // roh: Laenge vor dem Anheben, fuer die Aufteilung auf schmale Rollen.
         if (laenge > roh) { k.angehoben = true; k.roh = roh; }
         if (roh < o[1] + z) k.gekuerzt = true;
@@ -191,13 +195,28 @@
       var bahn = Math.ceil(inGrenzen(n * (k.roh || k.laenge), grenzen) / n);
       if (n >= 2 && n * w <= k.breite && bahn && inGrenzen(n * bahn, grenzen)) {
         var t = { art: 'meter', breite: w, laenge: n * bahn, bahnen: n, bahnLaenge: bahn,
-          gedreht: k.gedreht, m2: m2(w, n * bahn) };
+          gedreht: k.gedreht, m2: m2(w, n * bahn), reserveQuer: n * w - quer };
         t.preis = typeof preis === 'function' ? preis('meter', t.breite, t.laenge) : 0;
         if (typeof preis === 'function' && !(t.preis > 0)) continue;
         return t;
       }
     }
     return null;
+  }
+
+  // Quer zu wenig Reserve (unter der Zugabe z): Wand und Naht lassen sich
+  // nicht mehr anpassen (Bodenleger, Paket SHOP-FIX-G 2026-12-23). Der
+  // Vorschlag bleibt, er wird nur ehrlich beschriftet.
+  function knapp(k, z) {
+    return !!(k && typeof k.reserveQuer === 'number' && k.reserveQuer < z);
+  }
+
+  // Guenstigstes Stueck mit voller Reserve quer, wenn die Empfehlung knapp
+  // ist - meist die naechstbreitere Rolle oder gedreht. null, wenn es fuer
+  // dieses Produkt keins gibt. liste: bewertete Kandidaten mit Zugabe.
+  function mitReserve(empfohlen, liste, z) {
+    if (!knapp(empfohlen, z)) return null;
+    return (liste || []).filter(function (k) { return k !== empfohlen && !knapp(k, z); })[0] || null;
   }
 
   // Raum breiter als jede Rolle: guenstigste Loesung aus 2 Stuecken
@@ -229,6 +248,9 @@
           var k = {
             stuecke: [{ art: 'meter', breite: w1, laenge: entlang }, { art: 'meter', breite: w2, laenge: entlang }],
             gedreht: gedreht, gemischt: w1 !== w2, m2: m2(w1 + w2, entlang),
+            // Reserve quer fuer beide Waende und den Nahtschnitt (0 bei 400 + 200
+            // fuer 600 cm). Die Zugabe z steckt nur in der Laenge.
+            reserveQuer: w1 + w2 - quer,
             preis: typeof preis === 'function' ? Math.round((p1 + p2) * 100) / 100 : 0,
             _k: p1 + p2
           };
@@ -283,17 +305,19 @@
       nurSinnvoll(eingabe.raum ? [raummass(b, l, eingabe.maxRaum, z, undefined, gr)] : [], z, rollen)), preis);
     var empfohlen = mit[0] || null;
     var alternative = empfohlen ? mit.filter(function (k) { return k.art !== empfohlen.art; })[0] || null : null;
+    var reserve = mitReserve(empfohlen, mit, z);
 
     var ohne = bewerte(nurSinnvoll(eingabe.raum ? [raummass(b, l, eingabe.maxRaum, 0, undefined, gr)] : [], 0, rollen), preis)[0] ||
       bewerte(meterKandidaten(b, l, rollen, 0, gr), preis)[0] || null;
     // Auf die Mindestlaenge angehoben ist nicht "genau Ihre Masse".
     var genau = (!ohne || ohne.angehoben || gleich(ohne, empfohlen) || gleich(ohne, alternative)) ? null : ohne;
 
-    [empfohlen, alternative, genau].forEach(function (k) { if (k) delete k._kosten; });
+    [empfohlen, alternative, genau, reserve].forEach(function (k) { if (k) delete k._kosten; });
     return {
       empfohlen: empfohlen,
       alternative: alternative,
       genau: genau,
+      mitReserve: reserve,
       teilung: teilung(empfohlen, b, l, rollen, preis, gr),
       zwei: (!empfohlen && !ohne) ? zweiStuecke(b, l, rollen, z, preis, undefined, gr) : null,
       naht: !empfohlen && !ohne,
@@ -317,11 +341,13 @@
     var ohne = inRichtung(b, l, rollen, 0, preis, eingabe, gedreht)[0] || null;
     var genau = (!ohne || ohne.angehoben || gleich(ohne, empfohlen)) ? null : ohne;
     var andere = dort[0] || null;
-    [empfohlen, genau, andere].forEach(function (k) { if (k) delete k._kosten; });
+    var reserve = mitReserve(empfohlen, hier, z);
+    [empfohlen, genau, andere, reserve].forEach(function (k) { if (k) delete k._kosten; });
     return {
       empfohlen: empfohlen,
       alternative: null,
       genau: genau,
+      mitReserve: reserve,
       andereRichtung: andere,
       teilung: teilung(empfohlen || andere, b, l, rollen, preis, gr),
       zwei: empfohlen ? null : zweiStuecke(b, l, rollen, z, preis, gedreht, gr),
@@ -389,8 +415,35 @@
       berechnet.map(fmtKurz).join(' + ') + ' = ' + fmtKurz(summe) + ' m² berechnet.';
   }
 
+  // Warnung fuer einen knappen Vorschlag (siehe knapp), sonst ''.
+  // k: Stueck (reserveQuer, breite), Bahnen (bahnen) oder Zwei-Stuecke-
+  // Loesung (stuecke). besser: Stueck mit Reserve (mitReserve) oder null.
+  function reserveText(k, z, besser) {
+    if (!knapp(k, z)) return '';
+    var r = Math.max(0, k.reserveQuer);
+    var mehrteilig = !!(k.stuecke || k.bahnen > 1);
+    if (mehrteilig) {
+      var summe = k.stuecke ? k.stuecke.reduce(function (a, st) { return a + st.breite; }, 0) : k.bahnen * k.breite;
+      return 'Achtung: Zusammen sind die Stücke nur ' + summe + ' cm breit – ' +
+        (r ? 'nur ' + r + ' cm Reserve' : 'keine Reserve') + ' für Wände und Nahtschnitt. ' +
+        'Bitte lassen Sie sich beraten oder vereinbaren Sie ein Aufmaß.';
+    }
+    var t = 'Achtung: In der Breite ' + (r
+      ? 'bleiben nur ' + r + ' cm Reserve (Rolle ' + k.breite + ' cm).'
+      : 'bleibt keine Reserve – die Rolle (' + k.breite + ' cm) ist genau so breit wie Ihr Raum.') +
+      ' Wände sind selten ganz gerade: bitte genau nachmessen oder beraten lassen.';
+    // besser undefined: kein Zusatz (Nebenvorschlag), null: es gibt keins.
+    if (besser === undefined) return t;
+    if (!besser) return t + ' Breiter gibt es diesen Boden nicht aus einem Stück.';
+    return t + ' Mit Reserve: ' + (besser.art === 'raum' ? 'Raummaß ' : 'Meterware ') +
+      besser.breite + ' × ' + besser.laenge + ' cm' + (besser.art === 'meter' && besser.breite > k.breite ? ' von der breiteren Rolle' : '') +
+      (besser.gedreht !== k.gedreht ? ', quer zum Raum verlegt' : '') + '.';
+  }
+
   root.TPRaummass = {
     ZUGABE_CM: ZUGABE_CM,
+    knapp: knapp,
+    reserveText: reserveText,
     leseCm: leseCm,
     fehlerText: fehlerText,
     finderRaum: finderRaum,
@@ -654,7 +707,8 @@ if (typeof document !== 'undefined') (function () {
 
     // knopf: Beschriftung des Uebernehmen-Knopfs; primaer = Empfehlung.
     // raum: {b, l} -> Raumskizze mit Dielen (nur Dielenoptik).
-    function zeile(titel, v, text, knopf, primaer, raum) {
+    // warn: Warnkasten (reserveBox) unter dem Text oder null.
+    function zeile(titel, v, text, knopf, primaer, raum, warn) {
       var div = document.createElement('div');
       div.className = 'tp-rm__vorschlag' + (primaer ? ' tp-rm__vorschlag--empfohlen' : '');
       var kopf = document.createElement('p');
@@ -680,6 +734,7 @@ if (typeof document !== 'undefined') (function () {
       div.appendChild(preis);
       if (raum) div.appendChild(skizze(raum.b, raum.l, v));
       div.appendChild(info);
+      if (warn) div.appendChild(warn);
       div.appendChild(btn);
       return div;
     }
@@ -688,8 +743,29 @@ if (typeof document !== 'undefined') (function () {
       if (v.angehoben) return 'Auf die Mindestlänge von ' + RM.fmtZahl(v.laenge, 0) + ' cm angehoben.';
       if (v.gekuerzt) return 'Mehr als ' + RM.fmtZahl(v.laenge, 0) + ' cm Länge sind nicht verfügbar, die Zugabe ist deshalb kleiner als ' + z + ' cm. Bitte genau nachmessen.';
       return v.art === 'meter'
-        ? 'Inkl. ' + z + ' cm Zugabe zum Anpassen an die Wand.'
+        ? (RM.knapp(v, z) ? 'Inkl. ' + z + ' cm Zugabe in der Länge.' : 'Inkl. ' + z + ' cm Zugabe zum Anpassen an die Wand.')
         : 'Inkl. je ' + z + ' cm Zugabe an Breite und Länge.';
+    }
+
+    // Warnkasten, wenn quer zu wenig Reserve bleibt (RM.reserveText). Gibt es
+    // ein Stueck mit Reserve, laesst es sich direkt uebernehmen.
+    function reserveBox(k, besser) {
+      var text = RM.reserveText(k, RM.ZUGABE_CM, besser);
+      if (!text) return null;
+      var p = document.createElement('p');
+      p.className = 'tp-rm__reserve';
+      p.setAttribute('data-rm-reserve', '');
+      p.appendChild(document.createTextNode(text + (besser ? ' ' : '')));
+      if (besser) {
+        angebote.push(besser);
+        var so = document.createElement('button');
+        so.type = 'button';
+        so.className = 'tp-rm__link';
+        so.textContent = 'Mit Reserve übernehmen';
+        so.addEventListener('click', function () { uebernehmen(besser); });
+        p.appendChild(so);
+      }
+      return p;
     }
 
     // Passt der Raum in eine Rolle, scheitert es an der verfuegbaren Laenge.
@@ -711,7 +787,7 @@ if (typeof document !== 'undefined') (function () {
         ' cm – leichter zu tragen' + (teilungSpart(e, t) ? ' und ' + euro(teilungSpart(e, t)) + ' günstiger' : '') + '. Beim Verlegen entsteht eine Naht.';
     }
     function teilungsZeile(t, e) {
-      return zeile(t.bahnen + ' schmale Rollen statt einer breiten', t, teilungsText(t, e), 'Diese Variante übernehmen', false);
+      return zeile(t.bahnen + ' schmale Rollen statt einer breiten', t, teilungsText(t, e), 'Diese Variante übernehmen', false, null, reserveBox(t));
     }
 
     function mehrBox(weitere) {
@@ -764,7 +840,9 @@ if (typeof document !== 'undefined') (function () {
       t('tp-rm__preis', 'Zusammen ' + RM.flaecheText(zw.m2, zwBer) + (zwPreis > 0 ? ' · ' + euro(zwPreis) : ''));
       div.appendChild(skizze(b, l, { stuecke: zw.stuecke, gedreht: zw.gedreht, breite: zw.stuecke[0].breite, laenge: zw.stuecke[0].laenge }));
       t('tp-rm__info', (!passtQuer(b, l, rollen()) ? 'Ihr Raum ist breiter als die breiteste Rolle.'
-        : (muster ? 'In dieser Richtung ist Ihr Raum breiter als die breiteste Rolle.' : 'Aus einem Stück reicht die verfügbare Länge nicht.')) + ' Die Stücke werden nebeneinander verlegt, dazwischen entsteht eine Naht. Inkl. ' + RM.ZUGABE_CM + ' cm Zugabe.');
+        : (muster ? 'In dieser Richtung ist Ihr Raum breiter als die breiteste Rolle.' : 'Aus einem Stück reicht die verfügbare Länge nicht.')) + ' Die Stücke werden nebeneinander verlegt, dazwischen entsteht eine Naht. Inkl. ' + RM.ZUGABE_CM + ' cm Zugabe in der Länge.');
+      var zwWarn = reserveBox(zw);
+      if (zwWarn) div.appendChild(zwWarn);
       var rundung = zw.gemischt && Math.abs(zwBer[0] + zwBer[1] - zw.m2) >= 0.005 ? RM.stueckeRundungText(zwBer) : '';
       if (rundung) t('tp-rm__info', rundung);
       if (zw.gemischt) {
@@ -872,7 +950,7 @@ if (typeof document !== 'undefined') (function () {
       ok.className = 'tp-rm__knopf tp-rm__knopf--primaer';
       ok.textContent = 'Maß übernehmen';
       ok.addEventListener('click', function () { uebernehmen(e); });
-      [kopf, mass, preis, info, ok].forEach(function (n) { div.appendChild(n); });
+      [kopf, mass, preis, info, reserveBox(e, v.mitReserve), ok].forEach(function (n) { if (n) div.appendChild(n); });
       aus.appendChild(div);
 
       if (v.teilung) {
@@ -887,6 +965,8 @@ if (typeof document !== 'undefined') (function () {
         so.addEventListener('click', function () { uebernehmen(v.teilung); });
         t2.appendChild(so);
         aus.appendChild(t2);
+        var tWarn = reserveBox(v.teilung);
+        if (tWarn) aus.appendChild(tWarn);
       }
     }
 

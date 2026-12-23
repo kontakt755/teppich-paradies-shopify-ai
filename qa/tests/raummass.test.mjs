@@ -265,3 +265,68 @@ test('Paketware: erst nach Raum 1 bedienbar, auch nach verzögertem Laden nur ei
   klick();
   assert.equal(zeilen.length, 2);
 });
+
+// Paket SHOP-FIX-G (2026-12-23): Die Zugabe steckt bei Meterware nur in der
+// Laenge. Bleibt quer zu wenig Reserve, sagt der Helfer das ehrlich, statt
+// "10 cm Zugabe" zu versprechen. Der guenstigste Vorschlag bleibt.
+test('Reserve quer: 400 x 420 aus 400er Rolle hat 0 cm, Warnung ohne breitere Rolle', () => {
+  const v = RM.rolleVorschlag({ breite: 400, laenge: 420, rollen: [400], raum: false, preis: piumera });
+  assert.deepEqual([v.empfohlen.breite, v.empfohlen.laenge, v.empfohlen.reserveQuer], [400, 430, 0]);
+  assert.equal(RM.knapp(v.empfohlen, 10), true);
+  assert.equal(v.mitReserve, null);
+  assert.equal(RM.reserveText(v.empfohlen, 10, v.mitReserve),
+    'Achtung: In der Breite bleibt keine Reserve – die Rolle (400 cm) ist genau so breit wie Ihr Raum. ' +
+    'Wände sind selten ganz gerade: bitte genau nachmessen oder beraten lassen. Breiter gibt es diesen Boden nicht aus einem Stück.');
+});
+
+test('Reserve quer: mit 500er Rolle bleibt 400 x 430 empfohlen, die breitere Rolle wird genannt', () => {
+  const v = RM.rolleVorschlag({ breite: 400, laenge: 420, rollen: [400, 500], raum: false, preis: piumera });
+  assert.deepEqual([v.empfohlen.breite, v.empfohlen.laenge], [400, 430]);
+  assert.deepEqual([v.mitReserve.breite, v.mitReserve.laenge, v.mitReserve.gedreht, v.mitReserve.reserveQuer], [500, 410, true, 80]);
+  assert.match(RM.reserveText(v.empfohlen, 10, v.mitReserve),
+    /Mit Reserve: Meterware 500 × 410 cm von der breiteren Rolle, quer zum Raum verlegt\.$/);
+});
+
+test('Reserve quer: 398 cm bei 400er Rolle nennt die 2 cm, 360 cm ist nicht knapp', () => {
+  const k = RM.rolleVorschlag({ breite: 398, laenge: 420, rollen: [400], raum: false, preis: piumera }).empfohlen;
+  assert.match(RM.reserveText(k, 10, null), /^Achtung: In der Breite bleiben nur 2 cm Reserve \(Rolle 400 cm\)\./);
+  const ok = RM.rolleVorschlag({ breite: 360, laenge: 420, rollen: [400], raum: false, preis: piumera });
+  assert.equal(ok.empfohlen.reserveQuer, 40);
+  assert.equal(ok.mitReserve, null);
+  assert.equal(RM.reserveText(ok.empfohlen, 10, ok.mitReserve), '');
+});
+
+test('Reserve quer: Dielenrichtung fest, Reserve-Vorschlag in derselben Richtung', () => {
+  const v = RM.rolleVorschlag({ breite: 400, laenge: 500, rollen: [400, 500], raum: false, preis: piumera, richtung: 'laenge' });
+  assert.deepEqual([v.empfohlen.breite, v.empfohlen.laenge, v.empfohlen.gedreht], [400, 510, false]);
+  assert.deepEqual([v.mitReserve.breite, v.mitReserve.laenge, v.mitReserve.gedreht], [500, 510, false]);
+});
+
+test('Zwei Stuecke 400 + 200 fuer 600 cm: keine Reserve fuer Wand und Naht, Warnung mit Beratung', () => {
+  const v = RM.rolleVorschlag({ breite: 600, laenge: 420, rollen: [200, 400], raum: false, preis: vinyl });
+  assert.deepEqual(v.zwei.stuecke.map((s) => [s.breite, s.laenge]), [[400, 430], [200, 430]]);
+  assert.equal(v.zwei.reserveQuer, 0);
+  assert.equal(RM.reserveText(v.zwei, 10),
+    'Achtung: Zusammen sind die Stücke nur 600 cm breit – keine Reserve für Wände und Nahtschnitt. ' +
+    'Bitte lassen Sie sich beraten oder vereinbaren Sie ein Aufmaß.');
+  const breit = RM.rolleVorschlag({ breite: 550, laenge: 650, rollen: [200, 400], raum: false, preis: vinyl, richtung: 'laenge' });
+  assert.equal(breit.zwei.reserveQuer, 50);
+  assert.equal(RM.reserveText(breit.zwei, 10), '');
+});
+
+test('Bahnen 2 x 200 fuer 400 cm quer: Warnung, 2 x 200 fuer 360 cm nicht', () => {
+  const v = RM.rolleVorschlag({ breite: 400, laenge: 500, rollen: [200, 400], raum: false, preis: vinyl, richtung: 'laenge' });
+  assert.deepEqual([v.teilung.bahnen, v.teilung.breite, v.teilung.reserveQuer], [2, 200, 0]);
+  assert.match(RM.reserveText(v.teilung, 10), /^Achtung: Zusammen sind die Stücke nur 400 cm breit – keine Reserve/);
+  const ok = RM.rolleVorschlag({ breite: 550, laenge: 360, rollen: [200, 400], raum: false, preis: vinyl, richtung: RM.autoRichtung(550, 360) });
+  assert.equal(ok.teilung.reserveQuer, 40);
+  assert.equal(RM.reserveText(ok.teilung, 10), '');
+});
+
+test('Raumhilfe-Texte: Zugabe nur in der Laenge, wenn quer knapp', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../../assets/tp-raummass.js', import.meta.url), 'utf8');
+  assert.match(src, /RM\.knapp\(v, z\) \? 'Inkl\. ' \+ z \+ ' cm Zugabe in der Länge\.'/);
+  assert.match(src, /Naht\. Inkl\. ' \+ RM\.ZUGABE_CM \+ ' cm Zugabe in der Länge\.'\);/);
+  assert.doesNotMatch(src, /Naht\. Inkl\. ' \+ RM\.ZUGABE_CM \+ ' cm Zugabe\.'\)/);
+});
