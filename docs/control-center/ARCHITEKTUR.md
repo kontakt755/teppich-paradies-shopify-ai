@@ -1831,6 +1831,16 @@ Betreff, keine Adresse, kein Name. Fällt eine Quelle aus, bleibt deren alter St
 und die Ansicht zeigt „Mails: Stand von …“ (`mailStandAlt`, Zeitpunkt `mailAm`; für den Laden `ladenAm`, der nur von
 verkauf@ abhängt). Mitarbeiter sehen nur „hatte zuletzt eine Störung“ und nur bei Störungen von verkauf@/Kalender.
 
+**Unsere Antwort erkennen** (`gelernteAdressen`, 23.12.2026): Antworten tragen oft keine Angebotsnummer. Kennt Lexware
+keine Adresse, lernt der Lauf sie aus dem Mailverkehr – aus einer Kundenmail mit der Nummer im Betreff, ersatzweise
+aus unserer Mail mit der Nummer an genau einen Fremden, und nur eindeutig (keine Weiterleitung, kein Betreff wie „Termin“ oder „Material“, keine Adresse aus den
+Lieferanten-Stammdaten, kein anderer Kontakt, nicht mehrere Fremde). Unsere Mail mit Nummer zählt nur an eine bekannte oder
+gelernte Kundenadresse: „WG: Angebot AG…“ an den Verleger beantwortet nichts. Im Zweifel bleibt „wartet“ stehen. Nur im Speicher. In kontakt@ folgt
+bei Bedarf eine zweite Suche mit dort gelernten Adressen; ihr Ergebnis geht nur in den Inhaber-Stand `mail`. Eigene Mails
+in Themenordnern von verkauf@ zählen mit (`abgelegteAntworten`; Papierkorb nicht, dort liegen auch verworfene Entwürfe),
+`googlemail.com` gilt als `gmail.com`, Belegversand (Rechnung, Auftragsbestätigung, Mahnung, Lieferschein … ohne „AW:“) zählt nicht als Antwort. Fehlt die Lexware-Adresse, sagt es die
+Ansicht (`ohneAdresseText`); eine Antwort ohne jede Nummer im Verkehr ist nur mit `kontakte.json` erkennbar.
+
 **Vertraulichkeit kontakt@ (Laden-Sicht):** Der Abgleich rechnet zwei Stände: `mail` (Inhaber, alle Quellen) und
 `laden` (Mitarbeiter und Notzugang am Laden-PC, `ladenSicht`): Kundenmails nur aus verkauf@; aus kontakt@ nur unsere
 Antworten, und nur an Adressen, an die der Laden selbst nachweislich schrieb – dieselbe Schranke wie die Ladenpost
@@ -4014,6 +4024,28 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   dazu die Läufe) und `einstellungen.json`: `mailAnVerkauf` (Standard aus), `verkaufAn`, `warenlieferanten`
   { Rechnungsdomain: AB-Domain | null } für Lieferanten, deren Rechnung von woanders kommt oder die keine AB mailen.
   Warenlieferant ist sonst, wer ABs per Mail schickt oder in den Lieferanten-Stammdaten steht.
+- **Sammelrechnungen über Vorgänge** (23.12.2026, nur mit Einstellung): Nennt eine Rechnung je Block nur eine kurze
+  Vorgangsnummer, darf der Eintrag in `warenlieferanten` ein Objekt sein: `{ "ab": "<AB-Domain>", "vorgang":
+  { "rechnung": "<Muster>", "ab": "<Muster>", "ohneAbBis": <Betrag> } }` (Muster mit genau einer Klammergruppe). Dann
+  wird Vorgang gegen Vorgang verglichen, Zuschläge auf den **Betrag**; ein Zuschlag ohne Gegenstück in der AB und ein
+  fehlender fester Abzug heißen nie „passt“. Mengen und Zuschläge derselben Position zählen zusammen, auch über
+  mehrere Rechnungen (Feld `berechnet` in `ergebnisse.json`, 150 Tage): Ist mehr berechnet als bestätigt, meldet genau
+  eine Rechnung „schon auf Rechnung … berechnet“. Das greift erst für Rechnungen, die mit dieser Einstellung geprüft
+  wurden. Eine gemeldete Rechnung zählt dabei mit ihrem berechtigten Teil weiter (`zuViel`). Führt die AB dieselbe
+  Position mit verschiedenen Preisen, ist sie „nicht prüfbar“. Kleine Vorgänge ohne AB (`ohneAbBis`, ohne Minuszeile,
+  zusammen höchstens das Doppelte) blockieren „passt“ nicht; die Wochenzeile nennt sie je Rechnung mit Betrag. Besteht
+  die Rechnung nur aus solchen, heißt sie `nicht_verglichen`: in der Wochenzeile getrennt gezählt („nicht verglichen,
+  unter Grenze“), keine Aufgabe, 14 Tage lang erneut versucht.
+- **Einschalten der Vorgänge und Mail:** Der erste schreibende Lauf hält je Rechnungsdomain `vorgangSeit` in
+  `ergebnisse.json` fest. Abweichungen auf Rechnungen, die vorher eingingen, stehen nur im Control Center; eine Mail an
+  `verkaufAn` gibt es erst für spätere Rechnungen.
+- **Gutschriften** werden an das Ergebnis ihrer Rechnung gehängt (Rechnungsnummer oder Vorgang) und dort angezeigt; am
+  Prüfergebnis ändern sie nichts.
+- **Kettelsatz** (nur mit Einstellung `kettler: { absender, sollJeLfm, gueltigAb?, zeile? }`): Kettelzeilen gegen den
+  vereinbarten Satz je laufendem Meter. Der Satz ist ein Einkaufspreis und steht nur in der privaten Einstellung;
+  fehlt er, ist die Prüfung aus, Lauf und Wochenzeile sagen es. Zeilen nach Stück, m² oder ohne bekannte Einheit sind
+  „nicht prüfbar“. „Passt“ gilt nur für die Kettelzeilen; die übrigen Zeilen mit Betrag stehen in `zeilenUngeprueft`
+  und zählen in der Wochenzeile als nicht geprüft. Eine Satzabweichung geht nicht per Mail raus.
 - **Anzeige** (`docs/ai-dashboard/lib/rechnungspruefung.mjs`): Abweichungen rot auf „Heute“ (über
   `/api/einkauf/belege` → `rechnungen`, auch ohne Bestelldaten) und als rote Zeile „Rechnung prüfen“ unter „Zu tun“
   in der Ansicht Laden mit „Erledigt“ (Ablage `laden-telefonisch.json`, Schlüssel `rechnung:<16 Hex>`); die Plakette
@@ -4051,7 +4083,7 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   (sonst Rechnungsdatum) jede Buchung an den Lieferanten genau den darin genannten anderen Rechnungen entspricht.
 - **Mail an verkauf@:** seit 24.11. eingeschaltet (Ja des Benutzers). Mit `mailAnVerkauf: true` geht je Rechnung mit
   Abweichung genau eine Mail mit Beträgen an `verkaufAn`, auch für noch nicht gemeldete der letzten 30 Tage
-  (`gemeldetAm`). Nie eine Mail an Lieferanten.
+  (`gemeldetAm`; Ausnahme Vorgangszuordnung, siehe `vorgangSeit`). Nie eine Mail an Lieferanten.
 
 ### 36a. Versand-Istkosten GLS (09.12.2026, Werkbank w-559)
 
@@ -4460,3 +4492,22 @@ nichts in Shopify.
 - **Oberfläche:** Menüpunkt „Dolmetscher“ ohne `data-nur-inhaber`, `ANSICHT_ROLLEN` ohne `dolmetscher`. Formular wird beim Nachladen nie neu gezeichnet (nur Status und Verlauf), Nachladen alle 20 s, bei wartenden Nachrichten alle 5 s, nur solange die Seite offen ist. Die Dienstkarte darunter zeigt nur der Inhaber. Stile `stile/dolmetscher.css` (nur Tokens).
 - **Dateien:** `operations/lib/dolmetscher-postausgang.mjs` (Postausgang, Prüfung, Absender), `docs/ai-dashboard/lib/dolmetscher.mjs` (`verlaufAus`), `ansichten/dolmetscher.mjs`, `scripts/dashboard-api.mjs` (`dolmetscherVerlauf`, `dolmetscherSenden`). Tests: `operations/tests/dolmetscher-postausgang.test.mjs`, `docs/ai-dashboard/tests/dolmetscher-nachricht.test.mjs`.
 - **Nach dem Merge:** Der Dolmetscher-Dienst (`net.teppich-paradies.whatsapp-dolmetscher`) muss neu starten, sonst holt er den Postausgang nicht ab (der Automat `betrieb:nachziehen` startet ihn bei Änderungen in `operations/` mit). Das Dashboard zeigt vorher gespeicherte Nachrichten nach 15 Minuten als „nicht zugestellt“.
+
+**Ladenpost „Antwort vorschlagen“ (23.12.2026, Schalter, Vorgabe aus).**
+- Schalter `$TP_PRIVAT_DIR/ladenpost-ki.json` `{"aktiv": true}` (`kiSchalter` in `operations/lib/ladenpost-ki.mjs`). Aus:
+  `post-ordner` ohne Feld `ki`, `post-entwurf` auf dem alten Weg (`ladenpost-entwurf.mjs`). An: `post-ordner` meldet
+  `ki: { vorschlag: true }`, `post-entwurf` liefert `{ vorschlag, kurz, entwurf, heikel, spam, vorsicht, hinweise, pruefen, luecken }`.
+- Faktenlage `operations/lib/ladenpost-ki-fakten.mjs` (je Zeile eine Art: firma, bestellung, eingang, kunde, verweis),
+  Schutz `operations/lib/ladenpost-ki-schutz.mjs` (je Art, was sie belegen darf; Mailtext belegt nur Namen und Nummern;
+  Öffnung/Schließung/Lieferpause müssen die Richtung des Fakts haben), Ansicht `docs/ai-dashboard/ansichten/post-ki.mjs`.
+  Produktnamen aus `lexikon/produkte.json` (nur Titel, gemerkt je Stand), Lieferantennamen zur Laufzeit aus den Stammdaten (nie
+  als Liste im Repository).
+- Notizen und Vermerke am Vorgang gehen nie an die KI und belegen nichts.
+- Der Schutz fängt bekannte Muster ab (jede Zahl, jedes Datum, Zeitwörter, Nummern, Links, Produktnamen ohne wörtlichen
+  Beleg), keine Vollständigkeit; der Mitarbeiter prüft. Lücken heißen „[… eintragen]“ und laufen über die vorhandene
+  Sendesperre `offenerPlatzhalter`; ein von Hand getipptes „[…]“ sperrt nichts.
+- Senden bei Text aus einem Vorschlag (`docs/ai-dashboard/lib/ladenpost-ki-senden.mjs`, Ansicht und Server gleich):
+  Pflicht-Haken (`ki: { vorschlag, geprueft }` im Sendeaufruf) und Lücken in jeder Schreibweise. Der Server erkennt den
+  Vorschlag auch ohne Flag an den Zeilen des letzten Vorschlags je Mail (im Speicher, höchstens 200). Schalter aus: nichts davon.
+- KI-Weg wie bisher: `frageClaude` (`claude -p` ohne Werkzeuge über die lokale Anmeldung, kein API-Schlüssel).
+

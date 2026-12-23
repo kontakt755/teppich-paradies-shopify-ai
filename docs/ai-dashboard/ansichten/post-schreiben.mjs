@@ -8,6 +8,7 @@
 import { esc, toast } from '../kern/helfer.mjs';
 import { orgSchreiben } from '../kern/api.mjs';
 import { betreffMit, offenerPlatzhalter } from '../lib/ladenpost.mjs';
+import { vorschlagBlock, vorschlagHaken, vorschlagKlick, vorschlagNachTippen, vorschlagSendeFehler } from './post-ki.mjs';
 
 const PRAEFIX = 'tp-post-brief:';
 const AUFHEBEN_MS = 14 * 86_400_000;
@@ -123,7 +124,7 @@ export function briefOhneMail(b) {
   return `<div class="notice warn" role="status">Die Mail, auf die du antwortest, liegt nicht mehr hier. Dein Text ist noch da. <button type="button" class="btn btn-sm" data-brief-loesen="${esc(schluessel(b))}">Als neue Mail weiterschreiben</button>${b.art === 'weiter' ? ' Die weitergeleitete Mail und ihre Anhänge sind dann nicht dabei.' : ''}</div>`;
 }
 
-export function briefMaske(b, { vorschlaege = [], bausteine = [], signatur = '', wer = '' } = {}) {
+export function briefMaske(b, { vorschlaege = [], bausteine = [], signatur = '', wer = '', ki = null } = {}) {
   const zu = b.laeuft ? ' disabled' : '';
   const feld = (id, name, wert, platz = '', mehr = '') => `<label class="post-feld"><span>${name}</span><input id="${id}" value="${esc(wert)}" placeholder="${platz}" autocomplete="off" data-focus-erhalten${mehr}${zu}></label>`;
   const antwort = b.art === 'antwort' || b.art === 'allen';
@@ -137,7 +138,7 @@ export function briefMaske(b, { vorschlaege = [], bausteine = [], signatur = '',
     ${feld('briefKopie', 'Kopie', b.kopie, 'freiwillig', liste)}
     ${liste ? `<datalist id="briefAdressen">${vorschlaege.map(v => `<option value="${esc(v.adresse)}">${esc(v.name)}</option>`).join('')}</datalist>` : ''}
     ${feld('briefBetreff', 'Betreff', b.betreff)}
-    ${antwort ? `<div class="post-ki">
+    ${antwort && ki?.vorschlag ? vorschlagBlock(b) : antwort ? `<div class="post-ki">
       <label class="post-feld"><span>Stichworte</span><input id="briefStichworte" value="${esc(b.ki.stichworte)}" maxlength="1000" placeholder="z. B. Muster kommt morgen, Termin Dienstag 10 Uhr" autocomplete="off" data-focus-erhalten${b.ki.laeuft ? ' disabled' : zu}></label>
       <button type="button" class="btn" data-brief-ki${b.ki.laeuft ? ' disabled' : zu}>${b.ki.laeuft ? 'Claude schreibt …' : 'Entwurf von Claude'}</button>
       ${b.ki.kurz ? `<p class="small" role="status"><strong>Kurz:</strong> ${esc(b.ki.kurz)}</p>` : ''}
@@ -155,6 +156,7 @@ export function briefMaske(b, { vorschlaege = [], bausteine = [], signatur = '',
       <label class="btn btn-sm post-dateiwahl">${b.laedt ? 'Datei wird gelesen …' : 'Datei anhängen'}<input type="file" id="briefDateien" multiple data-brief-dateien${zu}></label></div>
     ${b.dateienWeg ? '<p class="notice warn small">Die Seite wurde neu geladen. Angehängte Dateien bitte noch einmal auswählen.</p>' : ''}
     ${b.fehler ? `<p class="notice crit" role="alert">${esc(b.fehler)}</p>` : ''}
+    ${antwort && ki?.vorschlag ? vorschlagHaken(b) : ''}
     <div class="post-knoepfe"><button type="button" class="btn btn-primary" data-brief-senden${b.ki.laeuft || b.laedt ? ' disabled' : zu}>${b.laeuft ? 'Wird gesendet …' : 'Senden'}</button><button type="button" class="btn" data-brief-weg="${esc(schluessel(b))}"${zu}>Verwerfen</button>${wer ? `<span class="small muted">als ${esc(wer)}</span>` : ''}</div>
   </div>`;
 }
@@ -181,7 +183,10 @@ export function briefEingabe(e, { zeichne, bausteine = [] }) {
   // Beim Neuzeichnen meldet das alte Textfeld noch ein "change" mit altem Inhalt: getippt wird nur ueber "input".
   if (e.type === 'change' && (FELDER[el.id] || el.id === 'briefStichworte')) return true;
   if (FELDER[el.id]) b[FELDER[el.id]] = el.value;
+  // Nur mit "Antwort vorschlagen" (Schalter): Liste "Bitte prüfen" beim Tippen nachziehen.
+  if (el.id === 'briefText' && b.ki?.vorschlag) vorschlagNachTippen(el, b);
   else if (el.id === 'briefStichworte') b.ki.stichworte = el.value;
+  else if (el.id === 'briefKiGeprueft') { if (b.ki?.vorschlag) b.ki.vorschlag.geprueft = el.checked; }
   else if (el.matches('[data-brief-original]')) b.original[Number(el.dataset.briefOriginal)].mit = el.checked;
   else if (el.matches('[data-brief-baustein]')) {
     if (e.type !== 'change' || el.value === '') return true;
@@ -220,13 +225,13 @@ async function senden(b, { wer, platz = null, zeichne, gesendet }) {
   const [feldAn, feldText] = ['#briefAn', '#briefText'].map(q => document.querySelector(q)?.value);
   if ((feldAn !== undefined && feldAn !== b.an) || (feldText !== undefined && feldText.replace(/\r\n/g, '\n') !== b.text.replace(/\r\n/g, '\n'))) { b.fehler = 'Die Anzeige war nicht aktuell. Bitte Empfänger und Text prüfen und noch einmal auf „Senden“ klicken.'; zeichne(); return; }
   const offen = offenerPlatzhalter(`${b.betreff}\n${b.text}`);
-  b.fehler = !wer ? 'Bitte oben auswählen, wer du bist.' : !b.an.trim() ? 'Bitte einen Empfänger eintragen.' : !b.text.trim() && b.art !== 'weiter' ? 'Die Mail hat noch keinen Text.' : offen ? `Bitte erst ausfüllen: ${offen}` : '';
+  b.fehler = !wer ? 'Bitte oben auswählen, wer du bist.' : !b.an.trim() ? 'Bitte einen Empfänger eintragen.' : !b.text.trim() && b.art !== 'weiter' ? 'Die Mail hat noch keinen Text.' : offen ? `Bitte erst ausfüllen: ${offen}` : b.ki?.vorschlag ? vorschlagSendeFehler(b) : '';
   if (b.fehler) { zeichne(); return; }
   if (b.dateienWeg && !window.confirm('Die Dateien von vorhin hängen nicht mehr an. Trotzdem senden?')) return;
   b.laeuft = true;
   zeichne();
   try {
-    const r = await orgSchreiben('/api/laden/post-senden', { sendeId: b.sendeId, art: b.art, id: b.id, an: b.an, kopie: b.kopie, betreff: b.betreff, text: b.text, wer, platz, gesehen: b.gesehen, beantwortet: b.beantwortet, klick: b.klick ?? null, seit: b.seit ?? null, bestaetigt: b.bestaetigt ?? null, dateien: b.dateien.map(({ name, typ, inhalt }) => ({ name, typ, inhalt })), original: b.original.filter(d => d.mit).map(d => d.teil) });
+    const r = await orgSchreiben('/api/laden/post-senden', { sendeId: b.sendeId, art: b.art, id: b.id, an: b.an, kopie: b.kopie, betreff: b.betreff, text: b.text, wer, platz, gesehen: b.gesehen, beantwortet: b.beantwortet, klick: b.klick ?? null, seit: b.seit ?? null, bestaetigt: b.bestaetigt ?? null, ...(b.ki?.vorschlag ? { ki: { vorschlag: true, geprueft: Boolean(b.ki.vorschlag.geprueft) } } : {}), dateien: b.dateien.map(({ name, typ, inhalt }) => ({ name, typ, inhalt })), original: b.original.filter(d => d.mit).map(d => d.teil) });
     verwirf(b);
     toast(r.hinweis || 'Mail gesendet', r.hinweis ? 'err' : '');
     zeichne();
@@ -266,6 +271,7 @@ export function briefKlick(e, { wer, platz = null, zeichne, gesendet, oeffne, ba
   if (!b) return false;
   if (von('data-brief-senden')) { if (!b.laeuft && !b.laedt) senden(b, { wer, platz, zeichne, gesendet }); return true; }
   if (von('data-brief-ki')) { if (!b.ki.laeuft) entwurf(b, zeichne); return true; }
+  if (von('data-brief-vorschlag') || von('data-brief-vorschlag-weg')) { vorschlagKlick(e, b, { zeichne, merke }); return true; }
   if ((el = von('data-brief-datei-weg'))) { b.dateien.splice(Number(el.dataset.briefDateiWeg), 1); merke(b); zeichne(); return true; }
   if (von('data-brief-baustein-neu')) {
     if (!b.text.trim()) { toast('Bitte erst den Text schreiben, der gemerkt werden soll.', 'err'); return true; }
