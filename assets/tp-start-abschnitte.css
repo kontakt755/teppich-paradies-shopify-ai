@@ -61,7 +61,7 @@
     .tp-hero--kompakt .tp-hero__h1 { margin-bottom: 4px; }
     .tp-hero--kompakt .tp-hero__ctas { gap: var(--tp-abstand-2, 8px); }
     .tp-hero--kompakt .tp-hero__ctas .tp-s-btn:not(.tp-s-btn--primary) { min-height: var(--tp-knopf-h-klein, 44px); }
-    .tp-hero--kompakt .tp-hero__meta { margin-top: 0; }
+    .tp-hero--kompakt .tp-hero__meta { margin-top: 8px; }
     .tp-hero--kompakt .tp-hero__meta a { min-height: var(--tp-knopf-h-klein, 44px); }
   }
   /* SNL Paket 9: Bewertungshinweis ueber die ganze Zeile der Kompaktansicht statt nur
@@ -431,7 +431,19 @@
       font-size: var(--tp-fs-xl);
     }
   }
-  .tp-zw__plz { margin: 4px 0 16px; }
+  /* Spalten der Service-Box: ohne Wirkung, solange beide Boxen stehen. */
+  .tp-zw__spalte { display: contents; }
+  /* Nur Service: ganze Breite, ab 750 px Text links, PLZ-Pruefung und Knopf rechts. */
+  .tp-zw--nur-service { padding-block: 24px; }
+  .tp-zw--nur-service .tp-zw__grid { grid-template-columns: minmax(0, 1fr); }
+  .tp-zw--nur-service .tp-zw__box--service { grid-column: auto; }
+  @media screen and (min-width: 750px) {
+    .tp-zw--nur-service .tp-zw__box--service { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 32px; align-items: center; }
+    .tp-zw--nur-service .tp-zw__spalte { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
+    .tp-zw--nur-service .tp-zw__cta { margin-top: 0; }
+  }
+  /* max-width: sonst ragt der Kasten bei schmaler Karte (Tablet hochkant) ueber den Rand */
+  .tp-zw__plz { max-width: 100%; margin: 4px 0 16px; }
 
 /* sections/tp-start-so-gehts.liquid */
   .tp-sg__liste { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
@@ -489,25 +501,18 @@
   .tp-seo__wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--tp-abstand-6, 32px); }
   .tp-seo__text { color: var(--tp-ink-2, #4a443f); margin-top: 12px; max-width: 62ch; }
   .tp-seo__text p { margin: 0 0 12px; }
-  /* Linklisten als kompakte Link-Chips statt Spalten (Audit 06.12. Befund 13): die
-     senkrechten Listen sahen aus wie die Fusszeile direkt darunter. Alle Links bleiben. */
+  /* Linklisten als schlichte Textlinks (Inhaber 2026-12-18: runde Knoepfe sehen schlecht aus).
+     Alle Links bleiben, keine Rahmen, keine Pillen. */
   .tp-seo__cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--tp-abstand-5, 24px) var(--tp-abstand-7, 48px); align-content: start; }
   .tp-seo__h4 { font-size: var(--tp-fs-xs); letter-spacing: 0.1em; text-transform: uppercase; color: var(--tp-muted, #655e57); margin: 0 0 var(--tp-abstand-2, 8px); font-weight: 600; }
-  .tp-seo__cols ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--tp-abstand-2, 8px); }
+  .tp-seo__cols ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
   .tp-seo__cols a {
-    display: inline-flex; align-items: center; min-block-size: 32px; padding: 0 var(--tp-abstand-3, 12px);
-    border: 1px solid var(--tp-linie, #e6e0d8); border-radius: var(--tp-r-pille, 999px); background: #fff;
-    color: var(--tp-ink-2, #4a443f); font-size: var(--tp-fs-sm); line-height: 1.2; text-decoration: none; white-space: nowrap;
+    display: inline-block; padding: 6px 0; color: var(--tp-ink-2, #4a443f); font-size: var(--tp-fs-sm); line-height: 1.3; text-decoration: none;
   }
-  .tp-seo__cols a:hover { border-color: var(--tp-ink, #1d1a17); color: var(--tp-ink, #1d1a17); }
+  .tp-seo__cols a:hover { color: var(--tp-ink, #1d1a17); text-decoration: underline; text-underline-offset: 3px; }
   @media (max-width: 749px) {
-    /* Am Handy je Liste umbrechende Pillen statt vier Klappzeilen. */
     .tp-seo__cols { grid-template-columns: minmax(0, 1fr); gap: var(--tp-abstand-4, 16px); }
-    .tp-seo__cols ul {
-      /* Umbrechen statt wischen (Rundgang 2026-12-11): alle Links ohne seitliches Scrollen erreichbar. */
-      flex-wrap: wrap;
-    }
-    .tp-seo__cols a { min-block-size: 40px; }
+    .tp-seo__cols a { padding: 9px 0; }
   }
 
 /* sections/tp-start-fachhandel.liquid */
@@ -557,6 +562,19 @@
   --page-width: calc(var(--page-content-width) + var(--page-margin) * 2);
   /* inline gesetzt von spacing-style, deshalb !important */
   padding-block-end: 0 !important;
+}
+/* Desktop: Karussell im Raster (Rundgang 2026-12-17, Befund 3). Horizon laesst Karussells
+   mit Seitenbreite bis an den Fensterrand laufen (force-full-width plus Rand-Polster), die
+   fuenfte Karte stand dadurch abgeschnitten rechts neben dem Raster. Jetzt endet die Leiste
+   an der Rasterkante; die angeschnittene naechste Karte (Horizon-Peek) bleibt als Hinweis
+   aufs Wischen, ebenso die Pfeile. Am Telefon unveraendert (dort ist das Anschneiden gewollt). */
+@media screen and (min-width: 750px) {
+  [id$="__start_restrollen"] .section > .resource-list__carousel.force-full-width {
+    grid-column: 2;
+  }
+  /* Die Breite des Rand-Polsters steht inline am Wrapper (snippets/resource-list-carousel). */
+  [id$="__start_restrollen"] .resource-list__carousel > div { --gutter-slide-width: 0px !important; }
+  [id$="__start_restrollen"] .resource-list__carousel slideshow-arrows { padding-inline: 0; }
 }
 [id$="__start_restrollen"] .section-resource-list__header a.link {
   display: inline-flex;

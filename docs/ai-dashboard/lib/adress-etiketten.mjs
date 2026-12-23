@@ -14,6 +14,31 @@ const text = v => (v === null || v === undefined ? '' : String(v).trim());
 const leer = v => !text(v) || ['–', '-', 'UNGEKLAERT'].includes(text(v));
 const INLAND = /^(de|deu|deutschland|germany)$/i;
 
+/*
+ * Packstation/Postfiliale ohne Postnummer: dieselben Regeln wie die Adresspruefung beim Bestelleingang
+ * (operations/lib/adresspruefung.mjs reicht sie von hier weiter). Ohne Postnummer stellt DHL nicht zu,
+ * der Brief kommt zurueck (Vorfall 12./13.11.2026).
+ */
+const PACKSTATION = /packstation|postfiliale|paketshop|postnummer|post[\s-]?id/i;
+/** "Packstation 110", "Postfiliale 502": die Stationsnummer ist keine Postnummer. */
+const STATIONSNUMMER = /(packstation|postfiliale|paketshop|filiale|station)\s*(nr\.?|nummer|#)?\s*\d{1,5}/gi;
+/** Ziffernfolge mit Leerzeichen/Punkten/Strichen dazwischen ("511 378 38"), 6 bis 10 Ziffern. */
+const ZIFFERNFOLGE = /\d(?:[\s.\-/]?\d){5,11}/g;
+
+export function istPackstation(a = {}) {
+  return PACKSTATION.test([a.company, a.address1, a.address2].map(text).join(' | '));
+}
+
+/** Plausible Postnummer (6-10 Ziffern) irgendwo in Firma/Strasse/Zusatz, ohne Stationsnummer und PLZ. */
+export function findePostnummer(a = {}) {
+  const roh = [a.company, a.address2, a.address1].map(text).filter(Boolean).join(' | ').replace(STATIONSNUMMER, ' ');
+  for (const m of roh.match(ZIFFERNFOLGE) || []) {
+    const ziffern = m.replace(/\D/g, '');
+    if (ziffern.length >= 6 && ziffern.length <= 10) return ziffern;
+  }
+  return null;
+}
+
 /**
  * Etikett aus der Lieferadresse der Bestellung. `strasse` kommt als "address1, address2" und wird
  * wieder in zwei Zeilen geteilt. Ausland bekommt das Land als letzte Zeile.
@@ -31,6 +56,8 @@ export function adressEtikett(adresse = {}, bestellungen = []) {
   if (leer(name)) fehlt.push('Name');
   if (leer(strasse)) fehlt.push('Straße');
   if (leer(plz) || leer(ort)) fehlt.push('PLZ/Ort');
+  // strasse enthaelt Firma, address1 und address2 (dort steht die Postnummer), die PLZ nicht.
+  if (!leer(strasse) && istPackstation({ address1: text(strasse) }) && !findePostnummer({ address1: text(strasse) })) fehlt.push('Postnummer');
   const nr = bestellungen.map(text).filter(Boolean);
   return {
     art: 'adresse', empfaenger, bestellungen: nr, fehlt,

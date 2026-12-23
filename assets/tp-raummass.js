@@ -1070,7 +1070,13 @@ if (typeof document !== 'undefined') (function () {
       var s = RM.summeRaeume(zz);
       letzte = s;
       fehler.hidden = !s.fehler;
-      if (s.fehler) fehler.textContent = 'Bitte jede Zeile mit Breite und Länge ausfüllen (z. B. 350 oder 3,5 m).';
+      if (s.fehler) {
+        // Nur bei einer halb leeren Zeile fehlt etwas; sonst nennt fehlerText die Grenzen und die Meter-Schreibweise.
+        var halb = zz.some(function (z) { return !z.breite.trim() !== !z.laenge.trim(); });
+        fehler.textContent = halb
+          ? 'Bitte jede Zeile mit Breite und Länge ausfüllen (z. B. 350 oder 3,5 m).'
+          : RM.fehlerText(zz.reduce(function (t, z) { return t.concat(z.breite, z.laenge); }, []));
+      }
       var leer = s.raeume ? RM.leereRaeume(zz) : [];
       var namen = [];
       liste.querySelectorAll('[data-rm-zeile]').forEach(function (z, i) {
@@ -1111,6 +1117,7 @@ if (typeof document !== 'undefined') (function () {
     var erste = neueZeile();
     finderVorfuellen(box, erste.querySelector('[data-rm-b]'), erste.querySelector('[data-rm-l]'));
     rechnen();
+    add.disabled = false;
   }
 
   function alle() {

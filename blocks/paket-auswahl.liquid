@@ -789,6 +789,7 @@
     const wasteCheckbox = component.querySelector('[data-waste-checkbox]');
     const addToCartButton = component.querySelector('[data-add-to-cart]');
     const cartMessage = component.querySelector('[data-cart-message]');
+    const PRUEFEN_TEXT = 'Bitte Fläche prüfen';
 
     function formatGermanNumber(value, decimals) {
       const places = typeof decimals === 'number' ? decimals : 2;
@@ -987,6 +988,13 @@
       if (sqmInput) {
         if (isError && inputError) sqmInput.setAttribute('aria-invalid', 'true');
         else sqmInput.removeAttribute('aria-invalid');
+      }
+      // Der Knopf bleibt bei ungueltiger Flaeche anklickbar: der Klick legt nichts
+      // in den Warenkorb, sondern fuehrt zum Feld. Die Beschriftung sagt es vorher
+      // (die Kaufleiste am Handy uebernimmt sie).
+      if (addToCartButton) {
+        if (isError && inputError) addToCartButton.textContent = PRUEFEN_TEXT;
+        else if (addToCartButton.textContent === PRUEFEN_TEXT) addToCartButton.textContent = 'In den Warenkorb';
       }
 
       if (isError) {
@@ -1257,7 +1265,10 @@
 
       const parsed = parseSqm(text);
       if (parsed === null) return { state: 'invalid' };
-      if (parsed <= 0) return { state: 'reset' };
+      // Eine getippte 0 oder negative Flaeche ist keine Bestellmenge: gleiche
+      // Meldung wie bei unlesbarer Eingabe, kein stiller Ein-Paket-Kauf.
+      // Nur das leere Feld bleibt der Ruhezustand (ein Paket kaufbar).
+      if (parsed <= 0) return { state: 'invalid' };
       if (!isSafeSqm(parsed)) return { state: 'unsafe' };
       return { state: 'ok', value: parsed };
     }
@@ -1285,10 +1296,9 @@
         renderResults();
       });
 
-      // Beim Verlassen wird die Eingabe normalisiert. Eine leere, eine 0 und
-      // eine negative Eingabe fuehren zurueck in den Ruhezustand: Feld leer,
-      // ein Paket kaufbar. Vorher schrieb das Feld dort "0,01" hinein - eine
-      // Zahl, die der Kunde nie eingegeben hat. Eine unlesbare oder unsicher
+      // Beim Verlassen wird die Eingabe normalisiert. Eine leere Eingabe
+      // fuehrt zurueck in den Ruhezustand: Feld leer, ein Paket kaufbar.
+      // Eine unlesbare, eine 0 oder negative oder eine unsicher
       // große Eingabe wird dagegen NICHT stillschweigend zurückgesetzt,
       // sondern bleibt mit Fehlermeldung stehen, bis sie korrigiert ist
       // (TP-001/TP-002).
@@ -1305,7 +1315,7 @@
         }
 
         setMessage('', false);
-        if (result.state === 'empty' || result.state === 'reset') {
+        if (result.state === 'empty') {
           sqmInput.value = '';
           // Nur zuruecksetzen, wenn eine Eingabe die Flaeche geleert hat
           // (input setzt dann 0). Ein blosses Hinein- und Hinausklicken bei

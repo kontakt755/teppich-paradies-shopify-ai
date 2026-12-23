@@ -1,0 +1,6 @@
+## 2026-12-23 · Entscheidungsliste für alle Chats, Warnung ohne Bestellmail, Sperre für doppelte Muster
+
+- **Geändert:** (1) `npm run -s entscheidungen` führt Fragen und Entscheidungen aller Chats in der vorhandenen Fragenliste; jeder Chat sucht dort, bevor er fragt, und „Entscheidungen“ zeigt sie mit an. (2) Neues rotes To-do „Bestellt, aber keine Bestellmail gefunden“: Ware ist als bestellt vermerkt, aber weder in kontakt@ noch in verkauf@ liegt eine Mail an den Lieferanten. Es ersetzt für diese Position „AB fehlt“ und „überfällig“. (3) Die Musterautomatik bestellt dasselbe Muster für denselben Kunden innerhalb von 30 Tagen nur einmal, die zweite Anfrage wird ein Klärfall.
+- **Getestet:** neue Tests `entscheidungen`, `bestellt-ohne-mail`, ergänzt `muster-bestellautomatik`, `bestell-nachlauf`; `npm run -s pruefen`.
+- **Risiken/Annahmen:** Bestellmails ohne Bestellnummer („#1234“) im Betreff werden nicht erkannt. Bestellungen am Telefon oder im Portal brauchen eine Notiz an der Bestellung. Bestellungen, die der Postfach-Abgleich nicht prüft (älter als 21 Tage, Lieferant ohne bekannte Adresse), lösen keine Warnung aus.
+- **Nächste Stufe:** Antworten auf anklickbare Fragen automatisch in die Entscheidungsliste übernehmen.

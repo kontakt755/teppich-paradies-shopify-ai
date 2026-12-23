@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  leseBenutzer, benutzerDateiExistiert, authentifiziere, benutzerDateiPfad, findeAktivenBenutzer,
+  leseBenutzer, benutzerDateiExistiert, authentifiziere, benutzerDateiPfad,
 } from '../operations/lib/benutzer.mjs';
 import { passwortAbdruck } from '../operations/lib/anmeldeschutz.mjs';
 
@@ -204,7 +204,10 @@ export function createAuth({ password = null, benutzerDatei = benutzerDateiPfad(
       // loeschen - sonst waeren nach dem Zurueckholen alle abgemeldet.
       return { gueltig: false, benutzer: null };
     }
-    const aktuell = findeAktivenBenutzer(liste, kuerzel);
+    // Nur ueber das Kuerzel, ohne Rueckfall auf den Namen: sonst erbte die Sitzung eines
+    // gesperrten Kuerzels "max" den aktiven Zugang mit dem Namen "Max" samt dessen Rolle.
+    const k = String(kuerzel).trim().toLowerCase();
+    const aktuell = liste.find(b => b.aktiv !== false && String(b.kuerzel ?? '').trim().toLowerCase() === k) || null;
     if (!aktuell) {
       // Gesperrt oder geloescht: die Sitzung ist wertlos und verschwindet sofort.
       if (sessions.delete(sidHash(sid))) speichereSitzungen();
@@ -275,16 +278,37 @@ export function createAuth({ password = null, benutzerDatei = benutzerDateiPfad(
     return s;
   }
 
+  // Ein Eintrag ist erledigt, wenn keine Sperre mehr laeuft und sein Zaehlfenster vorbei ist -
+  // er wuerde beim naechsten Fehlversuch ohnehin neu beginnen. Laufende Sperren bleiben immer.
+  function abgelaufen(s, now) {
+    return !(s.lockedUntil > now) && now - s.firstFailAt > LOCK_WINDOW_MS;
+  }
+
+  // Abgelaufene Eintraege hoechstens einmal je Minute entfernen: vorher wuchs die Map ohne
+  // Grenze, geloescht wurde nur bei erfolgreicher Anmeldung.
+  let letzteBereinigung = 0;
+  function bereinigeVersuche(now) {
+    if (now - letzteBereinigung < 60 * 1000) return;
+    letzteBereinigung = now;
+    for (const [k, s] of attempts) if (abgelaufen(s, now)) attempts.delete(k);
+  }
+
   function isLocked(key) {
-    const s = rateState(key);
-    if (s.lockedUntil && s.lockedUntil > Date.now()) return true;
-    if (s.lockedUntil && s.lockedUntil <= Date.now()) { s.count = 0; s.lockedUntil = 0; }
+    // Nur lesen: frueher legte jede Pruefung einen Eintrag an - auch fuer jeden neuen Namen
+    // einer laengst gesperrten Adresse, bis der Speicher voll war.
+    const s = attempts.get(key);
+    if (!s) return false;
+    const now = Date.now();
+    if (s.lockedUntil && s.lockedUntil > now) return true;
+    if (s.lockedUntil && s.lockedUntil <= now) { s.count = 0; s.lockedUntil = 0; }
+    if (abgelaufen(s, now)) attempts.delete(key);
     return false;
   }
 
   function registerFailure(key) {
-    const s = rateState(key);
     const now = Date.now();
+    bereinigeVersuche(now);
+    const s = rateState(key);
     if (!s.firstFailAt || now - s.firstFailAt > LOCK_WINDOW_MS) { s.firstFailAt = now; s.count = 0; }
     s.count += 1;
     if (s.count >= MAX_FAILS) s.lockedUntil = now + LOCK_DURATION_MS;
@@ -308,6 +332,7 @@ export function createAuth({ password = null, benutzerDatei = benutzerDateiPfad(
     isLocked,
     registerFailure,
     registerSuccess,
+    get sperrEintraege() { return attempts.size; },
     failDelayMs: FAIL_DELAY_MS,
     lockDurationMs: LOCK_DURATION_MS,
   };

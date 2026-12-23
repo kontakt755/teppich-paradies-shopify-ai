@@ -28,7 +28,7 @@ function browser({ url = 'https://shop.example/products/test?variant=2', art = '
     d: { produkt_url: product }, art, minCm: min, maxW, maxL,
     bandWahl: bands.length > 0, band: null, baender: bands, target: { id: 2 },
     uid: 'test', q: () => bandName,
-    bandNameLeer: bandName.textContent, massUrlZuletzt: location.href, gewaehlt: null, rechnen: () => {},
+    bandNameLeer: bandName.textContent, massUrlZuletzt: location.href, massUrlImKorbfenster: false, eigeneMasseUrl: () => {}, gewaehlt: null, rechnen: () => {},
     inBreite: { value: width }, inLaenge: { value: length },
     root: { querySelector(selector) { return radios.get(selector.match(/\[value="([^"]+)"\]/)?.[1] || forms[0]) || null; }, querySelectorAll: () => bandRadios },
     window: { location, history: { state: { existing: 1 }, replaceState(state, _, next) { writes.push({ state, next }); location.href = new URL(next, location).href; } } },
@@ -198,4 +198,17 @@ test('Die bestehende Gueltigkeitspruefung entscheidet weiterhin ueber URL und Ma
   assert.match(source, /function massMelden\(mass\) \{\s*massUrlAktualisieren\(mass\)/);
   assert.match(source, /massAusUrl\(\);\s*raeumeAufbauen\(\);/);
   assert.match(read('blocks/tp-einfass-konfigurator.liquid'), /"produkt_url": \{\{ product\.url \| json \}\}/);
+});
+
+test('Naechstes Mass im offenen Warenkorbfenster ueberlebt dessen Schliessen (Handy)', () => {
+  const b = browser({ url: 'https://shop.example/products/test?variant=2&breite=100&laenge=200&form=rechteck', width: '100', length: '200' });
+  const vorher = b.location.href;
+  b.context.window.history.state = { cartDrawerOpen: true };
+  b.context.inBreite.value = '200'; b.context.inLaenge.value = '300';
+  b.write({ f: 'rechteck', w: 200, l: 300 });
+  b.context.window.history.state = null; b.location.href = vorher; b.navigate();
+  assert.equal(b.context.inBreite.value, '200'); assert.equal(b.context.inLaenge.value, '300');
+  // Ein spaeteres echtes Zurueck stellt wieder den Stand der Adresse her.
+  b.location.href = 'https://shop.example/products/test?breite=80&laenge=150'; b.navigate();
+  assert.equal(b.context.inBreite.value, '80'); assert.equal(b.context.inLaenge.value, '150');
 });

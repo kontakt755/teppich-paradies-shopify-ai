@@ -2,6 +2,7 @@
 
 | Datum | Entscheidung | Quelle |
 |---|---|---|
+| 2026-12-23 | Kostenlose Lieferung und lose Verlegung (ab Schwelle, im Nahbereich) gilt auch für Restrollen mit durchgestrichenem Preis. Ausgenommen bleibt nur Ware in einer laufenden Aktion (`aktion.start`). | Benutzer (Chat Shop-Prüfung) |
 | 2026-11-07 | Direktbezug Lieferant J: das ganze Sortiment mit Couponpreis anlegen statt eines Pilots mit 10–15 Qualitäten, dazu die Gelschaum-Läufer. Nicht: Qualitäten nur als ganze Rolle. Qualitäten, die schon über A oder C im Shop sind, bekommen kein zweites Produkt. Anlegen erst mit Datenblättern und Bildern des Herstellers. | Inhaber (Umfang), Claude (Ausnahmen) |
 | 2026-11-04 | Direktbezug Lieferant K: Verkaufspreis = UVP laut aktueller Hersteller-Preisliste, wie bei D und E. Der Couponzuschlag des Herstellers wird nicht extra berechnet. Produkte erst mit der aktuellen Liste anlegen (vorliegende von 09/2022). | Inhaber |
 | 2026-11-04 | Direktbezug Lieferant J (Liste ohne UVP): Verkaufspreis = Einkauf × 2,0. Annahmen bis zum Einwand: Einkauf = Coupon-Preis netto laut aktueller Liste inklusive Rohstoffzuschlag je Polmaterial; Verkauf brutto = Einkauf × 2,0 × 1,19, auf die nächste ,90 aufgerundet, nie unter Faktor 2 (wie Lieferant I brutto gerechnet). Produkte erst mit der aktuellen Liste (vorliegende von 03/2024 abgelaufen). | Inhaber (Faktor), Claude (Annahmen) |

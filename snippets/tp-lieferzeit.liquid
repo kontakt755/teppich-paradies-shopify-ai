@@ -44,18 +44,23 @@
   - 'mass'    nur die Datumszeile im Preishinweis des Mass-Konfigurators
               (blocks/tp-einfass-konfigurator); die Werktage nennt dort der
               Preishinweis selbst, deshalb ohne Zusatz und ohne Rueckfalltext.
+  - 'mass-kurz' Kaufweg der Vorlage einfassung: Lieferzeit (oder Datum) und Pause
+              als kurze Punkte unter dem Kaufknopf (Benutzer 2026-12-22)
   - 'warenkorb' Zeile unter dem Titel einer Warenkorbposition
               (snippets/tp-cart-lieferzeit). Wie bei 'mass' gilt allein der
               uebergebene Text: er kommt fertig aus snippets/tp-lieferzeit-quelle.
 
   @param {string} [text] - Lieferzeit aus der Block-Einstellung, z. B. "2–5 Werktage"
   @param {object} product - Produkt fuer Metafeld und Tags
-  @param {string} [kontext] - { 'produkt' | 'rechner' | 'mass' | 'warenkorb' }, Standard 'produkt'
+  @param {string} [kontext] - { 'produkt' | 'rechner' | 'mass' | 'mass-kurz' | 'warenkorb' }, Standard 'produkt'
+  @param {string} [art] - nur 'mass-kurz': Einfassart, 'raummass' nennt den Punkt "ohne Einfassung"
 {%- enddoc -%}
 
 {%- liquid
   assign tp_lz_kontext = kontext | default: 'produkt'
   if tp_lz_kontext == 'mass'
+    assign tp_lz_text = text | strip
+  elsif tp_lz_kontext == 'mass-kurz'
     assign tp_lz_text = text | strip
   elsif tp_lz_kontext == 'warenkorb'
     assign tp_lz_text = text | strip
@@ -114,8 +119,16 @@
     {%- when 'mass' -%}
       {%- if tp_lz_datum -%}
         <p class="tp-ek__preishinweis tp-lieferzeit tp-lieferzeit--mass"{{ tp_lz_attr }} data-zusatz="0" hidden></p>
-        {%- render 'tp-lieferpause', product: product, ausgabe: 'hinweis' -%}
       {%- endif -%}
+      {%- comment -%} Auch bei Angaben in Wochen ("ca. 2-3 Wochen"): die Pause gilt dort genauso, nur ohne Datum. {%- endcomment -%}
+      {%- render 'tp-lieferpause', product: product, ausgabe: 'hinweis' -%}
+    {%- when 'mass-kurz' -%}
+      {%- if art == 'raummass' -%}<p class="tp-lieferpunkt">Zuschnitt nach Maß, ohne Einfassung</p>{%- endif -%}
+      <p class="tp-lieferpunkt tp-ek__lieferzeit">Lieferzeit: {{ tp_lz_text | escape }}</p>
+      {%- if tp_lz_datum -%}
+        <p class="tp-lieferpunkt tp-lieferzeit tp-lieferzeit--mass"{{ tp_lz_attr }} data-zusatz="0" hidden></p>
+      {%- endif -%}
+      {%- render 'tp-lieferpause', product: product, ausgabe: 'kurz' -%}
     {%- when 'warenkorb' -%}
       <p class="tp-lieferzeit tp-lieferzeit--warenkorb"{{ tp_lz_attr }}>Lieferzeit: {{ tp_lz_text | escape }}</p>
       {%- comment -%} Pausenhinweis steht einmal ueber den Positionen (snippets/tp-cart-lieferpause) {%- endcomment -%}

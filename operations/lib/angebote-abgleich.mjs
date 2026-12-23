@@ -60,9 +60,9 @@ export function rabattSichtbar(produkt, heute) {
     else continue;
     const preis = geld(v.preis);
     const vergleich = geld(v.vergleichspreis);
-    // Wie Liquid: "compare_at_price <= price" ist bei fehlendem Vergleichspreis
-    // (nil) falsch - eine Variante ohne Vergleichspreis kippt die Regel also nicht.
-    if (vergleich != null && vergleich <= preis) alleReduziert = false;
+    // Wie Liquid: "compare_at_price == blank or compare_at_price <= price" - eine
+    // Variante ohne Vergleichspreis gilt als nicht reduziert und kippt die Regel.
+    if (vergleich == null || vergleich <= preis) alleReduziert = false;
   }
   return roll && raum ? alleReduziert : true;
 }

@@ -12,6 +12,7 @@ export function arbeitsFingerabdruck(a) {
  * Kein Zeitgeber hier: der bestehende Datenstand-Takt und Tabwechsel rufen pruefe() auf.
  * Eine fehlgeschlagene Gruppe behaelt ihren bisherigen Stand. Andere Gruppen koennen nachladen.
  * Erst ein vollstaendiger Lauf bestaetigt die Kennung; Teilfehler werden spaeter erneut versucht.
+ * Ausnahme: der erste Stand, der ankommt, bevor irgendeine Quelle geladen oder angefragt ist (Seitenstart).
  */
 export function erzeugeArbeitsabgleich({ holen, quellen, darfAktualisieren, kontext = () => '',
   statusUebernehmen = () => {}, vorUebernahme = () => {}, nachUebernahme = () => {},
@@ -34,6 +35,14 @@ export function erzeugeArbeitsabgleich({ holen, quellen, darfAktualisieren, kont
       const neu = arbeitsFingerabdruck(stand);
       if (!arbeitsstandFehler && neu === kennung) { fehlerMelden(null); return false; }
       const exportNeu = exportFingerabdruck(stand);
+      // Erster Stand nach dem Seitenstart: ist bei seiner Ankunft noch keine Quelle geladen und keine
+      // unterwegs, wird alles erst danach geholt und ist mindestens so neu wie dieser Stand. Dann gilt er
+      // als Ausgangspunkt - sonst holte jede frisch geoeffnete Seite alle Arbeitsdaten ein zweites Mal.
+      if (kennung === null && !arbeitsstandFehler && !quellen().some(q => (q.lesen() !== null && q.lesen() !== undefined) || q.laedt?.())) {
+        kennung = neu; exportKennung = exportNeu;
+        fehlerMelden(null);
+        return false;
+      }
       const exportGeaendert = exportKennung !== null && exportNeu !== exportKennung;
       const geladen = quellen().filter(q => q.lesen() !== null && q.lesen() !== undefined);
       if (geladen.some(q => q.laedt?.())) return false;

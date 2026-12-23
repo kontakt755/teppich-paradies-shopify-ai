@@ -1,0 +1,101 @@
+{%- comment -%}
+  TP Ratgeber als Magazin (page.ratgeber-start): Titelseite mit Heftkopf,
+  Titelthemen, haeufige Fragen, Suche und das Inhaltsverzeichnis ueber alle
+  Ratgeber-Blogs. Reihenfolge, Themen und Seitenzahlen kommen aus
+  snippets/tp-ratgeber-heftfolge.liquid. Artikel behalten ihre Adressen:
+  jeder Eintrag ist ein echter Link, das Heft (assets/tp-magazin-heft.js)
+  legt sich nur darueber. Ohne JavaScript bleibt alles lesbar und verlinkt;
+  die Suche fuehrt dann zur Shop-Suche.
+{%- endcomment -%}
+{%- liquid
+  capture mg_roh
+    render 'tp-ratgeber-heftfolge', modus: 'karten', ersatzbilder: section.settings.ersatzbilder, aufmacher: section.settings.aufmacher
+  endcapture
+  assign mg_teile = mg_roh | split: '<!--mg-->'
+  assign mg_toc = mg_teile[0]
+  assign mg_chips = mg_teile[1]
+  assign mg_auf = mg_teile[2]
+  assign mg_zahlen = mg_teile[3] | strip | split: '¦'
+  assign mg_erster = mg_zahlen[0]
+-%}
+
+{%- comment -%} CSS der Uebersicht und des Hefts in einer Asset-Datei, nur auf dieser Seite geladen (nicht im Section-Bundle aller Seiten). Vor dem Inhalt, damit nichts ungestaltet aufblitzt. {%- endcomment -%}
+{{ 'tp-magazin-heft.css' | asset_url | stylesheet_tag }}
+<div class="tp-mg" data-telefon="{{ section.settings.telefon | escape }}">
+  {%- comment -%} Wie bisher auf der Ratgeber-Seite: Breadcrumb samt BreadcrumbList, Seitentitel in der H1, Einleitung der Seite. {%- endcomment -%}
+  {%- render 'tp-ratgeber-breadcrumb' -%}
+  <div class="tp-mg__auftakt">
+    <header class="tp-mg__kopf">
+      {%- if section.settings.bild -%}
+        {{- section.settings.bild | image_url: width: 1600 | image_tag: alt: '', loading: 'eager', fetchpriority: 'high', widths: '480,720,960,1280,1600', sizes: '(min-width: 1000px) 500px, 100vw', class: 'tp-mg__titelbild' -}}
+      {%- endif -%}
+      <div class="tp-mg__titel">
+        <p class="tp-mg__marke">Teppich Paradies Oranienburg</p>
+        <h1 class="tp-mg__h1"><span class="tp-mg__seite">{{ page.title | escape }}</span> {{ section.settings.titel | escape }}</h1>
+        <p class="tp-mg__unterzeile">{{ section.settings.text | escape }}</p>
+        {%- if mg_erster != blank -%}<a class="tp-mg__knopf" href="{{ mg_erster }}" data-heft-start>Heft durchblättern</a>{%- endif -%}
+      </div>
+    </header>
+    <div class="tp-mg__neben">
+      {%- if page.content != blank -%}<div class="tp-mg__intro">{{ page.content }}</div>{%- endif -%}
+      {%- if mg_zahlen[1] != blank -%}<p class="tp-mg__umfang">{{ mg_zahlen[1] }} Beiträge · {{ mg_zahlen[2] }} Themen</p>{%- endif -%}
+      <section class="tp-mg__fragen" aria-labelledby="tp-mg-fragen">
+        <h2 class="tp-mg__h2" id="tp-mg-fragen">Häufig gefragt</h2>
+        <ul class="tp-mg__fragenliste">
+          <li><a class="tp-mg__frage" href="/blogs/ratgeber-teppichboden/teppichboden-pflegen-und-flecken-entfernen" data-heft-seite><span class="tp-mg__fragetext">Wie bekomme ich einen Fleck raus?</span><span class="tp-mg__antwort" data-antwort>Antwort lesen</span></a></li>
+          <li><a class="tp-mg__frage" href="/blogs/ratgeber-teppichboden/teppichboden-richtig-ausmessen" data-heft-seite><span class="tp-mg__fragetext">Wie messe ich richtig aus?</span><span class="tp-mg__antwort" data-antwort>Antwort lesen</span></a></li>
+          <li><a class="tp-mg__frage" href="/blogs/ratgeber-teppichboden/welcher-teppichboden-fuer-welchen-raum" data-heft-seite><span class="tp-mg__fragetext">Welcher Teppichboden für welchen Raum?</span><span class="tp-mg__antwort" data-antwort>Antwort lesen</span></a></li>
+          <li><a class="tp-mg__frage" href="/blogs/ratgeber-vinylboden/vinylboden-im-bad" data-heft-seite><span class="tp-mg__fragetext">Geht Vinyl auch im Bad?</span><span class="tp-mg__antwort" data-antwort>Antwort lesen</span></a></li>
+          <li><a class="tp-mg__frage" href="/blogs/ratgeber-teppichboden/teppichboden-wirft-wellen" data-heft-seite><span class="tp-mg__fragetext">Mein Teppich wirft Wellen. Was tun?</span><span class="tp-mg__antwort" data-antwort>Antwort lesen</span></a></li>
+        </ul>
+      </section>
+    </div>
+  </div>
+
+  {%- if mg_auf != blank -%}
+    <section class="tp-mg__block" aria-labelledby="tp-mg-titelthemen">
+      <h2 class="tp-mg__h2" id="tp-mg-titelthemen">{{ section.settings.aufmacher_titel | escape }}</h2>
+      <ul class="tp-mg__aufmacher">{{ mg_auf }}</ul>
+    </section>
+  {%- endif -%}
+
+  <section class="tp-mg__block" aria-labelledby="tp-mg-inhalt">
+    <div class="tp-mg__inhaltkopf">
+      <h2 class="tp-mg__h2" id="tp-mg-inhalt">Inhalt</h2>
+      {%- comment -%} Sofort filtern per Skript; Enter und "keine Treffer" fuehren zur Shop-Suche (wie auf der bisherigen Uebersicht). {%- endcomment -%}
+      <form class="tp-mg__suchform" role="search" action="{{ routes.search_url }}" method="get" data-mag-suche>
+        <label class="tp-mg__suchlabel" for="tp-mg-suche-{{ section.id }}">Im Ratgeber suchen</label>
+        <input type="hidden" name="type" value="article,page,product">
+        <input id="tp-mg-suche-{{ section.id }}" class="tp-mg__suche" type="search" name="q" autocomplete="off" placeholder="Zum Beispiel Rotwein">
+        <button class="tp-mg__suchknopf" type="submit">Suchen</button>
+      </form>
+    </div>
+    <nav class="tp-mg__themen" aria-label="Themen" data-mag-themen>
+      <ul class="tp-mg__chips">{{ mg_chips }}</ul>
+    </nav>
+    <p class="tp-mg__status visually-hidden" role="status" data-mag-status></p>
+    <ul class="tp-mg__liste tp-mg__treffer" data-mag-treffer hidden></ul>
+    <p class="tp-mg__leer" data-mag-leer hidden>Dazu gibt es noch keinen Beitrag. <a href="{{ routes.search_url }}" data-mag-shopsuche>Im ganzen Shop suchen</a></p>
+    <div class="tp-mg__toc">{{ mg_toc }}</div>
+  </section>
+</div>
+
+<script src="{{ 'tp-magazin-heft.js' | asset_url }}" defer></script>
+
+
+{% schema %}
+{
+  "name": "TP Ratgeber Magazin",
+  "enabled_on": { "templates": ["page"] },
+  "settings": [
+    { "type": "text", "id": "titel", "label": "Titel", "default": "Das Bodenmagazin" },
+    { "type": "text", "id": "text", "label": "Unterzeile", "default": "Antworten aus unserem Laden in Oranienburg: messen, verlegen, reinigen." },
+    { "type": "text", "id": "telefon", "label": "Telefon unter jeder Heftseite", "default": "03301 573 37 20" },
+    { "type": "image_picker", "id": "bild", "label": "Titelbild" },
+    { "type": "text", "id": "aufmacher_titel", "label": "Ueberschrift der Aufmacher", "default": "Titelthemen" },
+    { "type": "text", "id": "aufmacher", "label": "Aufmacher (grosse Karten)", "default": "teppichboden-richtig-ausmessen,vinylboden-verlegen,teppichboden-pflegen-und-flecken-entfernen", "info": "Zwei oder drei Artikel-Handles mit Komma; der erste wird gross." },
+    { "type": "text", "id": "ersatzbilder", "label": "Ersatzbilder (Artikel ohne Titelbild)", "info": "Handles mit Komma; je Handle eine Datei assets/tp-magazin-<handle>.jpg. Ohne Bild erscheint der Eintrag ohne Bild." }
+  ],
+  "presets": [{ "name": "TP Ratgeber Magazin" }]
+}
+{% endschema %}

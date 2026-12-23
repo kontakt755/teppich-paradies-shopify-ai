@@ -162,6 +162,31 @@ export function gelKandidat({ auftrag: a, roh = null, datenFuer, statusAlle = {}
 
 const cookies = antwort => (antwort.headers.getSetCookie?.() || []).map(c => c.split(';')[0]).join('; ');
 
+/** Windows-1252 belegt 0x80-0x9F mit diesen Zeichen (\0 = in 1252 nicht belegt). */
+const WIN1252_80 = '€\0‚ƒ„…†‡ˆ‰Š‹Œ\0Ž\0\0‘’“”•–—˜™š›œ\0žŸ';
+const WIN1252 = new Map([...WIN1252_80].map((z, i) => [z, 0x80 + i]).filter(([z]) => z !== '\0'));
+/** Buchstaben ohne Zerlegung in Grundbuchstabe + Akzent. */
+const WIN1252_ERSATZ = new Map([['Ł', 'L'], ['ł', 'l'], ['ı', 'i'], ['Đ', 'D'], ['đ', 'd']]);
+const win1252Byte = (z) => {
+  const c = z.codePointAt(0);
+  if (c <= 0xff && !(c >= 0x80 && c <= 0x9f)) return c;
+  return WIN1252.get(z) ?? null;
+};
+/**
+ * Text als Windows-1252-Bytes, wie das Portal sie liest (Buffer 'latin1' nahm nur das untere Byte: Ł wurde "A").
+ * Was es in 1252 nicht gibt, wird lesbar ersetzt (ř -> r, Ł -> L), sonst "?". Je Codepoint, nicht je UTF-16-Einheit.
+ */
+export function alsWin1252(text) {
+  const bytes = [];
+  for (const z of String(text ?? '').normalize('NFC')) {
+    const b = win1252Byte(z);
+    if (b !== null) { bytes.push(b); continue; }
+    const rest = [...(WIN1252_ERSATZ.get(z) ?? z.normalize('NFD').replace(/\p{M}/gu, ''))].map(win1252Byte);
+    if (rest.every(x => x !== null)) bytes.push(...rest); else bytes.push(0x3f);
+  }
+  return Buffer.from(bytes);
+}
+
 /**
  * Anmelden und eine CSV-Datei in den Sendungsimport laden. Wirft bei jedem Zweifel.
  * Erzeugt KEINE Sendung und gibt nichts frei: der Schritt "Sendungen erzeugen" bleibt beim Menschen.
@@ -194,7 +219,7 @@ async function hochladen({ csv, dateiname, passwort, fetchImpl, speichertJetzt }
   const sitzung = await gelAnmelden({ passwort, fetchImpl });
   const daten = new FormData();
   // Das Portal erwartet Windows-1252/Latin-1 wie aus Excel; Umlaute sonst kaputt.
-  daten.append('shipment_data_file_name', new Blob([Buffer.from(`${csv}\r\n`, 'latin1')], { type: 'text/csv' }), dateiname);
+  daten.append('shipment_data_file_name', new Blob([alsWin1252(`${csv}\r\n`)], { type: 'text/csv' }), dateiname);
   const up = await fetchImpl(`${GEL_PORTAL.basis}${GEL_PORTAL.upload}`, { method: 'POST', body: daten, headers: { cookie: sitzung }, redirect: 'manual', signal: AbortSignal.timeout(ZEITLIMIT_MS) });
   if (up.status >= 400) throw new Error(`GEL-Import nicht angenommen (HTTP ${up.status})`);
   // Der Upload liest nur ein und leitet auf die Vorschau (shipmentimport_display.jsp). Erst "SPEICHERN" erzeugt die
@@ -250,6 +275,8 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
   const gesperrt = () => Boolean(journal.anmeldungAbgelehnt || leseJson(path.join(privat, 'sekretaer', 'gel-abholung.json'), {})?.anmeldungAbgelehnt);
   let passwort; let zugang;
   let uploads = 0;
+  // Fehlt das Passwort, entfaellt nur der Upload; Vorbereitung, Meldungen und Telefon-Anfragen laufen fuer alle weiter.
+  let ohnePasswort = false;
   for (const k of kandidaten.filter(Boolean)) {
     const alt = journal.sendungen[k.orderId];
     if (alt?.status === 'hochgeladen') {
@@ -289,7 +316,8 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
     if (!(alt?.status === 'csv-bereit' && alt.stand === k.stand)) {
       const dateiname = `gel-${String(k.bestellung).replace(/[^\w-]/g, '')}-${jetzt.toISOString().slice(0, 10)}.csv`;
       fs.mkdirSync(csvOrdner(privat), { recursive: true, mode: 0o700 });
-      fs.writeFileSync(path.join(csvOrdner(privat), dateiname), `${k.csv}\r\n`, { mode: 0o600 });
+      // Dieselben Bytes wie beim Upload: die Datei wird ohne Schalter oder nach Importfehler von Hand hochgeladen.
+      fs.writeFileSync(path.join(csvOrdner(privat), dateiname), alsWin1252(`${k.csv}\r\n`), { mode: 0o600 });
       journal.sendungen[k.orderId] = { ...eintrag, status: 'csv-bereit', datei: dateiname };
       ergebnis.neu += 1;
     }
@@ -299,8 +327,9 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
       melde('GEL-Anmeldung wurde abgelehnt – es wird nichts mehr hochgeladen, bis der Zugang geprüft und die Sperre von Hand gelöst ist.');
     }
     if (!konfig.aktiv || gesperrt() || uploads >= UPLOADS_JE_LAUF) continue;
+    if (ohnePasswort) continue;
     passwort ??= passwortLesen();
-    if (!passwort) { ergebnis.fehler.push('GEL-Passwort fehlt im Schlüsselbund'); break; }
+    if (!passwort) { ohnePasswort = true; ergebnis.fehler.push('GEL-Passwort fehlt im Schlüsselbund'); continue; }
     uploads += 1;
     const e0 = journal.sendungen[k.orderId];
     journal.sendungen[k.orderId] = { ...e0, status: 'hochladen', versuche: (e0.versuche || 0) + 1 };

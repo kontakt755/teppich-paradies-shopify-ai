@@ -86,6 +86,19 @@ test('Doppelt eingeworfene Datei: schon im Archiv, wird trotzdem weggeraeumt; ab
   assert.equal(u.manifest('2026', '11').belege.length, 1);
 });
 
+test('zwei verschiedene PDFs mit gleichem Kopf und gleicher Groesse werden je fuer sich gelesen (U03#3)', () => {
+  const u = umgebung();
+  const kopf = `Amazon.de Rechnung${' '.repeat(80)}`;
+  const a = pdf(`${kopf}\nRechnungsnummer: DE-111\nRechnungsdatum: 17.11.2026\nGesamtbetrag: 49,90 EUR`);
+  const b = pdf(`${kopf}\nRechnungsnummer: DE-222\nRechnungsdatum: 18.11.2026\nGesamtbetrag: 59,90 EUR`);
+  assert.equal(a.length, b.length);
+  assert.ok(a.subarray(0, 64).equals(b.subarray(0, 64)));
+  u.datei('a.pdf', a);
+  u.datei('b.pdf', b);
+  const r = eingangLauf({ eingang: u.eingang, privat: u.privat, bankOrdner: u.bankOrdner, analyse, bank: u.bank, jetzt });
+  assert.deepEqual(r.uebernommen.map(x => [x.name, x.nummer, x.brutto]), [['a.pdf', 'DE-111', 49.9], ['b.pdf', 'DE-222', 59.9]]);
+});
+
 test('fehlender Eingang wird gemeldet, neuester Export ohne Ordner ist null', () => {
   assert.equal(eingangLauf({ eingang: '/gibt/es/nicht', privat: os.tmpdir(), bankOrdner: '/x' }).fehlt, true);
   assert.equal(neuesterExport('/gibt/es/nicht'), null);

@@ -12,7 +12,7 @@
  * Ablauf: Sperre gegen Doppelstart -> Zugang lesen (fehlt er: Status "wartet-zugang", To-do im
  * Control Center, Ende) -> Bewertungen ueber die Google Business Profile API lesen -> ohne KI die
  * neuen unbeantworteten herausfiltern (operations/lib/google-antworten.mjs) -> nur dann Claude
- * (claude -p, Sonnet, ohne Werkzeuge) je Bewertung um einen Text bitten -> Regeln pruefen
+ * (claude -p, Opus, ohne Werkzeuge) je Bewertung um einen Text bitten -> Regeln pruefen
  * (ein zweiter Versuch mit den Verstoessen) -> 3-5 Sterne posten und gegenlesen, 1-2 Sterne
  * und Vorwuerfe als Entwurf ablegen und per Mac-Mitteilung melden -> Protokoll und Status.
  *
@@ -122,11 +122,35 @@ export async function bewertungenLesen(zugang, token, deps = {}) {
   return alle.map(normalisiere);
 }
 
+/** Text fuer den Vergleich: Unicode NFC, Zeilenumbrueche und Leerraum zu einem Leerzeichen. */
+export function vergleichsText(t) {
+  return String(t ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
+}
+
+const PAUSE = ms => new Promise(r => setTimeout(r, ms));
+
+/**
+ * Antwort setzen und zurueckpruefen. Die PUT-Anfrage wirft bei Fehler (dann ist nichts gepostet).
+ * Danach bis zu `versuche` Gegenproben mit Wartezeit (Google liefert die Antwort manchmal verzoegert
+ * oder leicht normalisiert). Bleibt die Gegenprobe offen (Textabweichung, 404, Lesefehler), wirft das
+ * NICHT: die Antwort ist gesendet und wird nie automatisch noch einmal gesendet.
+ * Liefert { gegenprobe: 'ok' | 'offen', hinweis }.
+ */
 export async function antwortPosten(b, text, token, deps = {}) {
-  await api(`https://mybusiness.googleapis.com/v4/${b.name}/reply`, token, { ...deps, methode: 'PUT', body: { comment: text } });
-  // Gegenprobe: erst die gelesene Antwort zaehlt als gepostet.
-  const zurueck = await api(`https://mybusiness.googleapis.com/v4/${b.name}`, token, deps);
-  if ((zurueck.reviewReply?.comment || '').trim() !== text.trim()) throw new Error('Gegenprobe: Antwort steht nicht an der Bewertung');
+  const { versuche = 3, wartenMs = 3000, warten = PAUSE, ...apiDeps } = deps;
+  await api(`https://mybusiness.googleapis.com/v4/${b.name}/reply`, token, { ...apiDeps, methode: 'PUT', body: { comment: text } });
+  let hinweis = '';
+  for (let i = 0; i < versuche; i++) {
+    if (i > 0 || wartenMs) await warten(wartenMs);
+    try {
+      const zurueck = await api(`https://mybusiness.googleapis.com/v4/${b.name}`, token, apiDeps);
+      if (vergleichsText(zurueck.reviewReply?.comment) === vergleichsText(text)) return { gegenprobe: 'ok', hinweis: '' };
+      hinweis = 'Antwort steht (noch) nicht mit diesem Text an der Bewertung';
+    } catch (e) {
+      hinweis = String(e?.message || e).slice(0, 160);
+    }
+  }
+  return { gegenprobe: 'offen', hinweis };
 }
 
 // --- Claude ---------------------------------------------------------------
@@ -141,7 +165,7 @@ function claudeBin(env) {
 export function formuliere(prompt, { env = process.env, cwd, zeitlimitMs = 180_000 } = {}) {
   const sauber = Object.fromEntries(Object.entries(env).filter(([k]) => !/^(CLAUDE|ANTHROPIC_)/.test(k)));
   const nutzer = env.USER || env.LOGNAME || os.userInfo().username;
-  const args = ['-p', '--model', 'sonnet', '--tools', '', '--output-format', 'json', '--no-session-persistence', '--disable-slash-commands', '--permission-mode', 'dontAsk', '--', prompt];
+  const args = ['-p', '--model', 'opus', '--tools', '', '--output-format', 'json', '--no-session-persistence', '--disable-slash-commands', '--permission-mode', 'dontAsk', '--', prompt];
   return new Promise((resolve, reject) => {
     const kind = spawn(claudeBin(env), args, { cwd, env: { ...sauber, USER: nutzer, LOGNAME: nutzer }, stdio: ['ignore', 'pipe', 'pipe'] });
     let aus = ''; let fehler = '';
@@ -174,28 +198,43 @@ export async function antwortFuer(b, { fruehere, namen = [], formulieren = formu
  * Ein Lauf ueber eine Liste Bewertungen. `posten` ist im Trocken- und Probelauf null.
  * Liefert { gepostet: [...], entwuerfe: [...], uebersprungen: [...] }.
  */
-export async function bearbeite(bewertungen, { jetzt = new Date(), protokoll = [], entwuerfe = [], namen = [], posten, formulieren, cwd, env, log = console.log } = {}) {
+export async function bearbeite(bewertungen, { jetzt = new Date(), protokoll = [], entwuerfe = [], namen = [], posten, formulieren, cwd, env, log = console.log, beiGepostet = null } = {}) {
   const offen = neueOffene(bewertungen);
   const bekannt = new Set(entwuerfe.map(e => e.id));
+  // Schon (auch mit offener Gegenprobe) gepostet: nie ein zweites Mal senden.
+  const geposted = new Set(protokoll.map(p => p.id).filter(Boolean));
   const fruehere = protokoll.map(p => p.antwort).filter(Boolean).slice(-12);
-  const ergebnis = { gepostet: [], entwuerfe: [], uebersprungen: [] };
+  const ergebnis = { gepostet: [], entwuerfe: [], uebersprungen: [], fehler: [], gegenprobeOffen: [] };
   for (const b of offen) {
-    if (bekannt.has(b.id)) { ergebnis.uebersprungen.push(b.id); continue; }
-    const { weg, grund } = einstufen(b, { jetzt });
-    const { text, fehler } = await antwortFuer(b, { fruehere, namen, formulieren, cwd, env });
-    const regelnOk = fehler.length === 0;
-    if (weg === 'auto' && regelnOk && posten) {
-      await posten(b, text);
-      const zeile = protokollZeile(b, text, { jetzt });
-      ergebnis.gepostet.push(zeile);
+    if (bekannt.has(b.id) || geposted.has(b.id)) { ergebnis.uebersprungen.push(b.id); continue; }
+    try {
+      const { weg, grund } = einstufen(b, { jetzt });
+      const { text, fehler } = await antwortFuer(b, { fruehere, namen, formulieren, cwd, env });
+      const regelnOk = fehler.length === 0;
+      if (weg === 'auto' && regelnOk && posten) {
+        const probe = await posten(b, text);
+        const offenGeblieben = probe?.gegenprobe === 'offen';
+        const zeile = { ...protokollZeile(b, text, { jetzt }), ...(offenGeblieben ? { gegenprobe: 'offen', hinweis: probe.hinweis } : {}) };
+        // Sofort nach dem Post festhalten, nicht erst am Ende des Laufs.
+        try { beiGepostet?.(zeile); } catch (e) { log(`Protokoll nicht geschrieben (${e.message}): ${JSON.stringify(zeile)}`); }
+        ergebnis.gepostet.push(zeile);
+        geposted.add(b.id);
+        fruehere.push(text);
+        if (offenGeblieben) {
+          ergebnis.gegenprobeOffen.push({ id: b.id, hinweis: probe.hinweis });
+          log(`gepostet, Gegenprobe offen (${probe.hinweis}): ${b.sterne}★ ${b.erstellt?.slice(0, 10)} – ${text}`);
+        } else log(`gepostet: ${b.sterne}★ ${b.erstellt?.slice(0, 10)} – ${text}`);
+        continue;
+      }
       fruehere.push(text);
-      log(`gepostet: ${b.sterne}★ ${b.erstellt?.slice(0, 10)} – ${text}`);
-      continue;
+      const warum = weg === 'auto' ? (regelnOk ? 'Trockenlauf' : `Text verstößt gegen Regeln: ${fehler.join('; ')}`) : grund;
+      ergebnis.entwuerfe.push({ id: b.id, name: b.name, sterne: b.sterne, bewertungVom: b.erstellt, autor: b.autor, auszug: auszug(b.text, 200) || '(nur Sterne)', entwurf: text, grund: warum, regelverstoesse: fehler, seit: jetzt.toISOString(), weg });
+      log(`${posten ? 'Entwurf' : 'Vorschlag'}: ${b.sterne}★ ${b.erstellt?.slice(0, 10)} (${warum}) – ${text}`);
+    } catch (e) {
+      // Nur diese Bewertung ueberspringen (z. B. 404: nicht mehr vorhanden); der Lauf geht weiter.
+      ergebnis.fehler.push({ id: b.id, fehler: String(e?.message || e).slice(0, 200) });
+      log(`uebersprungen (${b.id}): ${e?.message || e}`);
     }
-    fruehere.push(text);
-    const warum = weg === 'auto' ? (regelnOk ? 'Trockenlauf' : `Text verstößt gegen Regeln: ${fehler.join('; ')}`) : grund;
-    ergebnis.entwuerfe.push({ id: b.id, name: b.name, sterne: b.sterne, bewertungVom: b.erstellt, autor: b.autor, auszug: auszug(b.text, 200) || '(nur Sterne)', entwurf: text, grund: warum, regelverstoesse: fehler, seit: jetzt.toISOString(), weg });
-    log(`${posten ? 'Entwurf' : 'Vorschlag'}: ${b.sterne}★ ${b.erstellt?.slice(0, 10)} (${warum}) – ${text}`);
   }
   return ergebnis;
 }
@@ -244,9 +283,10 @@ async function dienstlauf(o, a) {
   const protokoll = liesProtokoll(o.protokoll);
   const namen = liesJson(path.join(o.dir, 'namen.json'), { namen: [] }).namen || [];
   const posten = a.trocken ? null : (b, text) => antwortPosten(b, text, token);
+  const beiGepostet = a.trocken ? null : z => { fs.mkdirSync(path.dirname(o.protokoll), { recursive: true }); fs.appendFileSync(o.protokoll, `${JSON.stringify(z)}\n`); };
   let r;
   try {
-    r = await bearbeite(bewertungen, { protokoll, entwuerfe: alteEntwuerfe, namen, posten, cwd: o.dir });
+    r = await bearbeite(bewertungen, { protokoll, entwuerfe: alteEntwuerfe, namen, posten, beiGepostet, cwd: o.dir });
   } catch (e) {
     console.error(`fehler: ${e.message}`);
     fertig('fehler', e.message);
@@ -254,15 +294,19 @@ async function dienstlauf(o, a) {
     return 1;
   }
   if (a.trocken) return 0;
-  for (const z of r.gepostet) fs.appendFileSync(o.protokoll, `${JSON.stringify(z)}\n`);
   const entwuerfe = [...alteEntwuerfe, ...r.entwuerfe];
   schreibJson(o.entwuerfe, { entwuerfe });
-  fertig('ok', `${r.gepostet.length} gepostet, ${r.entwuerfe.length} neue Entwürfe`, { entwuerfe, gepostet: r.gepostet.length });
+  const teile = [`${r.gepostet.length} gepostet, ${r.entwuerfe.length} neue Entwürfe`];
+  if (r.gegenprobeOffen.length) teile.push(`${r.gegenprobeOffen.length} gepostet, Gegenprobe offen (nicht erneut gesendet, bitte im Profil ansehen)`);
+  if (r.fehler.length) teile.push(`${r.fehler.length} Bewertung(en) übersprungen: ${r.fehler.map(f => `${f.id}: ${f.fehler}`).join('; ')}`);
+  const gescheitert = r.fehler.length > 0;
+  fertig(gescheitert ? 'fehler' : 'ok', teile.join(' · '), { entwuerfe, gepostet: r.gepostet.length });
+  if (r.gegenprobeOffen.length || gescheitert) mitteilung('Google-Bewertungen', teile.slice(1).join(' · '));
   if (r.entwuerfe.length) {
     const e = r.entwuerfe[0];
     mitteilung('Google-Bewertung: Antwort prüfen', `${r.entwuerfe.length} Entwurf/Entwürfe – ${e.sterne}★ (${e.grund}). Im Control Center unter Heute.`);
   }
-  return 0;
+  return gescheitert ? 1 : 0;
 }
 
 async function probelauf(datei, o) {
@@ -289,8 +333,9 @@ async function entwurfAbschliessen(o, id, { senden, text }) {
     const fehler = pruefeAntwort(endtext, b).filter(f => !/wortgleich/.test(f));
     if (fehler.length) console.warn(`Hinweis, Regeln: ${fehler.join('; ')} – wird trotzdem gepostet (freigegeben)`);
     const token = await zugriffstoken(zugang);
-    await antwortPosten({ name: e.name }, endtext, token);
-    fs.appendFileSync(o.protokoll, `${JSON.stringify(protokollZeile({ ...b, erstellt: e.bewertungVom }, endtext, { jetzt, weg: 'freigegeben' }))}\n`);
+    const probe = await antwortPosten({ name: e.name }, endtext, token);
+    fs.appendFileSync(o.protokoll, `${JSON.stringify({ ...protokollZeile({ ...b, erstellt: e.bewertungVom }, endtext, { jetzt, weg: 'freigegeben' }), ...(probe.gegenprobe === 'offen' ? { gegenprobe: 'offen', hinweis: probe.hinweis } : {}) })}\n`);
+    if (probe.gegenprobe === 'offen') console.warn(`Gegenprobe offen (${probe.hinweis}) – nicht erneut senden, im Profil ansehen`);
     console.log(`gepostet: ${endtext}`);
   }
   e.erledigt = jetzt.toISOString();

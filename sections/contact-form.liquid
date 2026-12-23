@@ -11,11 +11,6 @@
     flex: 1;
     min-width: 300px;
   }
-  .kontakt-info h2 {
-    font-size: var(--tp-fs-xl);
-    margin-bottom: 20px;
-    color: #333;
-  }
   .kontakt-info p {
     font-size: var(--tp-fs-md);
     margin: 6px 0;
@@ -153,7 +148,8 @@
     display: block;
   }
   /* Verlege- und Angebotsanfrage von der Produktseite: PLZ (Einzugsgebiet)
-     und Telefon (Termin fuers Aufmass) zeigen, beide freiwillig. Setzt
+     zeigen, freiwillig. Telefon steht seit 23.12.2026 immer da, auch
+     freiwillig (Wunsch des Benutzers). Setzt
      assets/tp-sample-request.js bei ?thema=verlegung bzw. angebot. */
   [data-tp-sample-request][data-anfrage-felder] [data-anfrage-feld] {
     display: block;
@@ -182,10 +178,12 @@
   /* Felder in einer Huelle (Adresse, PLZ, Telefon) stehen wie Name und
      E-Mail untereinander und volle Breite, statt Beschriftung und Feld
      nebeneinander. */
-  .kontakt-formular [data-sample-field] > label {
+  .kontakt-formular [data-sample-field] > label,
+  .kontakt-formular [data-telefon-feld] > label {
     display: block;
   }
-  .kontakt-formular [data-sample-field] > input {
+  .kontakt-formular [data-sample-field] > input,
+  .kontakt-formular [data-telefon-feld] > input {
     box-sizing: border-box;
     width: 100%;
   }
@@ -502,7 +500,8 @@
 
 <section class="kontakt-section">
   <div class="kontakt-info">
-    <h2>Kontaktieren Sie uns</h2>
+    {%- comment -%} Keine eigene Ueberschrift: die Seite traegt schon die H1 "Kontakt" (templates/page.contact.json).
+      Doppelte Ueberschrift entfernt (Rundgang 2026-12-17, Befund 27). {%- endcomment -%}
     {%- comment -%} Kontaktwege als grosse Tippflaechen direkt unter der Ueberschrift (Service-Audit 06.12., Befund 3). {%- endcomment -%}
     <ul class="tp-kontaktwege" role="list">
       <li>
@@ -527,6 +526,7 @@
     <p><strong>Adresse:</strong> Saarlandstraße 73-81, 16515 Oranienburg</p>
     <p><strong>Öffnungszeiten:</strong><br>Mo–Fr: 8:30–18:00 Uhr<br>Sa: 8:30–14:30 Uhr</p>
     {%- render 'tp-sondertage', ausgabe: 'hinweis' -%}
+    {%- render 'tp-sondertage', ausgabe: 'pause' -%}
   </div>
 
   <div class="kontakt-formular" data-tp-sample-request>
@@ -571,7 +571,9 @@
           {{- 'icon-checkmark.svg' | inline_asset_content -}}
           <span>Vielen Dank! Ihre Musteranfrage ist bei uns eingegangen – wir senden Ihnen das Muster schnellstmöglich zu.</span>
         </div>
-      {%- endif -%}
+      {%- else -%}
+      {%- comment -%} Nach dem Absenden nur die Meldung zeigen: das leere Formular darunter
+        sah aus, als sei nichts passiert (wie sections/tp-start-kontakt, w-111). {%- endcomment -%}
 
       {%- if form.errors -%}
         <div class="tp-form-error" role="alert" tabindex="-1">
@@ -633,7 +635,7 @@
 
       <div data-sample-field data-anfrage-feld>
         <label for="ContactFormZip">PLZ</label>
-        <input type="text" id="ContactFormZip" name="contact[PLZ]" autocomplete="postal-code" inputmode="numeric">
+        <input type="text" id="ContactFormZip" name="contact[PLZ]" autocomplete="postal-code" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" title="Fünf Ziffern">
       </div>
 
       <div data-sample-field>
@@ -641,7 +643,7 @@
         <input type="text" id="ContactFormCity" name="contact[Ort]" autocomplete="address-level2">
       </div>
 
-      <div data-sample-field data-anfrage-feld>
+      <div data-telefon-feld>
         <label for="ContactFormPhone">Telefon (optional)</label>
         <input type="tel" id="ContactFormPhone" name="contact[Telefon]" autocomplete="tel">
       </div>
@@ -652,6 +654,7 @@
       <p class="tp-kontakt-datenschutz">{% render 'tp-datenschutz-hinweis' %}</p>
 
       <button type="submit">Nachricht senden</button>
+      {%- endif -%}
     {%- endform -%}
   </div>
 </section>

@@ -59,12 +59,12 @@
   assign vg_lat = 52.73417
   assign vg_lon = 13.24482
 
-  # Der Alt-Text wird vorgelesen, deshalb mit Umlauten. Berlin und Potsdam
+  # Der Alt-Text wird vorgelesen, deshalb mit Umlauten. Berlin-Nord und Oberhavel
   # liegen erst bei 50 km vollstaendig in der Flaeche - bei 30 oder 40 km waere
   # der Satz falsch.
   assign vg_karte_alt = 'Karte der Region um Oranienburg. Die markierte Fläche zeigt unser Verlegegebiet im Umkreis von etwa ' | append: vg_radius | append: ' Kilometern.'
   if vg_radius >= 50
-    assign vg_karte_alt = vg_karte_alt | append: ' Berlin und Potsdam liegen darin.'
+    assign vg_karte_alt = vg_karte_alt | append: ' Berlin-Nord und Oberhavel liegen darin. Potsdam auf Anfrage ab 1.000 Euro Auftragswert.'
   endif
 
   # Das Ziel fuer "Route planen" entsteht aus derselben Adresse, die auf der
@@ -205,7 +205,7 @@
     <ul class="tp-vg__stufen tp-vg__stufen--zonen" role="list">
       <li class="tp-vg__stufe">
         <span class="tp-vg__stufe-marke">Bis {{ settings.tp_vs_radius_basis }} km</span>
-        <span class="tp-vg__stufe-text">Ab {{ settings.tp_vs_schwelle }} € Warenwert Lieferung und lose Verlegung kostenlos. Darunter Lieferung und Anfahrt {{ settings.tp_vs_anfahrt_nah | escape | replace: ' €', '&nbsp;€' }}, lose Verlegung {{ settings.tp_vs_lose | escape | replace: ' €', '&nbsp;€' }} (mind. {{ settings.tp_vs_lose_mindest | escape | replace: ' €', '&nbsp;€' }} je Auftrag).{% if section.settings.aktionshinweis %} Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis.{% endif %}</span>
+        <span class="tp-vg__stufe-text">Ab {{ settings.tp_vs_schwelle }} € Warenwert Lieferung und lose Verlegung kostenlos. Darunter Lieferung und Anfahrt {{ settings.tp_vs_anfahrt_nah | escape | replace: ' €', '&nbsp;€' }}, lose Verlegung {{ settings.tp_vs_lose | escape | replace: ' €', '&nbsp;€' }} (mind. {{ settings.tp_vs_lose_mindest | escape | replace: ' €', '&nbsp;€' }} je Auftrag).{% if section.settings.aktionshinweis %} Den kostenlosen Vor-Ort-Liefer- und Verlegeservice gibt es nur zum regulären Preis und bei Restrollen.{% endif %}</span>
       </li>
       <li class="tp-vg__stufe">
         <span class="tp-vg__stufe-marke">Bis {{ settings.tp_vs_radius_mitte }} km</span>

@@ -198,11 +198,11 @@ class Reel:
 
     def bild(self, t):
         bild = Image.new('RGBA', (W, H), HG + (255,))
-        a = raus(anteil(t, 0.0, 0.6))
-        bild.alpha_composite(mit_alpha(self.logo, a), ((W - self.logo.width) // 2, int(170 - 20 * (1 - a))))
-        av = raus(anteil(t, 0.15, 0.6))
-        bild.alpha_composite(mit_alpha(self.sch, av), (self.vx - 80, self.vy - 80))
-        v = Image.fromarray(self.s.bei(t)).convert('RGBA'); v.putalpha(self.msk.point(lambda p: int(p * av)))
+        # Logo und Raumbild stehen ab dem ersten Bild: Instagram und Facebook nehmen es als
+        # Titelbild, und beim Durchscrollen zaehlt die erste halbe Sekunde (leere Kacheln bis 22.12.2026).
+        bild.alpha_composite(self.logo, ((W - self.logo.width) // 2, 170))
+        bild.alpha_composite(self.sch, (self.vx - 80, self.vy - 80))
+        v = Image.fromarray(self.s.bei(t)).convert('RGBA'); v.putalpha(self.msk)
         bild.alpha_composite(v, (self.vx, self.vy))
         for im, x, y, st, d, art in self.el:
             p = anteil(t, st, d)

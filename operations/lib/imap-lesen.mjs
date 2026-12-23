@@ -246,7 +246,11 @@ export function verbinde({ host, port = 993, verbinden = tls.connect, zeitLimitM
     }
     async function schliessen() {
       if (beendet) return;
-      try { await befehl('LOGOUT'); } catch { /* egal */ }
+      // Die Arbeit ist fertig: auf einen Server, der das Abmelden nicht bestaetigt, nur kurz warten.
+      let frist;
+      const abmelden = befehl('LOGOUT').catch(() => { /* egal */ });
+      await Promise.race([abmelden, new Promise(r => { frist = setTimeout(r, 2000); })]);
+      clearTimeout(frist);
       beendet = true;
       clearTimeout(uhr);
       try { sock.end(); } catch { /* schon zu */ }

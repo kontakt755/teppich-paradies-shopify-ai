@@ -26,6 +26,19 @@
   assign bw_titel = section.settings.titel | default: 'Was moechten Sie ueber Ihren Boden wissen?'
 -%}
 
+{%- if section.settings.seitenkopf -%}
+  {{ 'tp-ratgeber-bereiche.css' | asset_url | stylesheet_tag }}
+  <div class="tp-rg-ueber tp-rg-ueber--nur-kopf">
+    <div class="tp-s-wrap">
+      {%- render 'tp-ratgeber-breadcrumb' -%}
+      <header class="tp-rg-ueber__kopf">
+        <h1 class="tp-rg-ueber__h1">{{ page.title | escape }}</h1>
+        {%- if page.content != blank -%}<div class="tp-rg-ueber__intro">{{ page.content }}</div>{%- endif -%}
+      </header>
+    </div>
+  </div>
+{%- endif -%}
+
 <div class="tp-bw-suche">
   <div class="tp-s-wrap">
     <form class="tp-bw-suche__form" role="search" action="{{ routes.search_url }}" method="get" data-tp-bw-form data-tp-bw-index-id="tp-bw-index-{{ section.id }}">
@@ -101,6 +114,7 @@
   "class": "tp-rg-section",
   "enabled_on": { "templates": ["page"] },
   "settings": [
+    { "type": "checkbox", "id": "seitenkopf", "label": "Seitentitel und Einleitung ueber der Suche", "default": false },
     { "type": "text", "id": "titel", "label": "Ueberschrift ueber dem Feld", "default": "Was möchten Sie über Ihren Boden wissen?" },
     { "type": "text", "id": "platzhalter", "label": "Platzhalter im Feld", "default": "z. B. Teppichboden ausmessen" },
     { "type": "url", "id": "lexikon_seite", "label": "Lexikonseite", "info": "Leer lassen, solange es die Seite nicht gibt - die Begriffe fehlen dann in den Vorschlaegen." },

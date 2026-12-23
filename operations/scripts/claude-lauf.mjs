@@ -12,9 +12,9 @@
  *   node operations/scripts/claude-lauf.mjs <lauf> --werkzeugprobe        # startet claude -p nur bis zum init-Ereignis
  *
  * Ablauf: Zeitfenster Mo-Sa 7-19 Uhr (Europe/Berlin) -> kein Nachziehen des Dienst-Checkouts
- * im Gang (#1715, betrieb-nachziehen.lock) -> Sperre gegen Doppelstart -> (fehlermeldungen)
+ * im Tausch (#1715, routinen/betrieb-nachziehen.tausch) -> Sperre gegen Doppelstart -> (fehlermeldungen)
  * `npm run -s fehler -- abgleich` ohne KI, (postfach) IMAP-Abfrage der Mail-Kennungen ohne KI
- * und Werkzeugprobe fuer die MCP-Sperren -> je Teil `claude -p` mit Sonnet, fester
+ * und Werkzeugprobe fuer die MCP-Sperren -> je Teil `claude -p` mit Opus, fester
  * Werkzeugliste, Wache (PreToolUse-Hook) und Zeitlimit -> Status nach $TP_PRIVAT_DIR/routinen/,
  * bei neuem Fehler eine Mitteilung auf dem Mac und ein To-do im Control Center (Heute).
  *
@@ -35,7 +35,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   LAEUFE, privatDir, dienstDir, routinenDir, arbeitsOrdner, auftragPfad, imFenster, berlinZeit,
-  auftragOhneKopf, promptKopf, claudeArgumente, bewerteLauf, vorpruefung, liesStatus, schreibStatus,
+  auftragOhneKopf, promptKopf, claudeArgumente, bewerteLauf, vorpruefung, standListe, liesStatus, schreibStatus,
   nimmSperre, sperrPfad, sperrAlterMs, neuerSammler, sammle, abschliessen, pruefeWerkzeuge,
   mcpSperren, harmloseAblehnung, artifactAbfrageImScratchpad, entwuerfeBremsePfad, entwuerfeLabels, ENTWUERFE_LABELS,
   ENTWUERFE_LOKAL, entwuerfeLokalAn, entwuerfeLokalPfad,
@@ -53,7 +53,7 @@ import { bekannt as entwuerfeBekannt, bekanntAktuell as entwuerfeBekanntAktuell,
 import { leseBelege, lieferbelegePfad } from '../lib/lieferbelege.mjs';
 import { leseGeprueft, postfachPfad as servicePostfachPfad } from '../lib/serviceanfragen.mjs';
 import { bekannt as serviceBekannt } from './serviceanfragen.mjs';
-import { sperreVerwaist } from './betrieb-nachziehen.mjs';
+import { sperreVerwaist, tauschMarke } from './betrieb-nachziehen.mjs';
 import { meldungenPfad, abgleichPfad } from '../lib/fehlermeldungen.mjs';
 import { einreihen, warteschlangePfad } from '../lib/fehler-warteschlange.mjs';
 import { absagenZustellen, absageVormerken, alteFragenWeg, frageAendern, fragenAus, fragenAusPfad, offeneAbsagen, offeneFragen, MAX_VERSUCHE } from '../lib/sekretaer-fragen.mjs';
@@ -270,7 +270,7 @@ export async function teilAusfuehren(lauf, teil, o) {
   const bin = claudeBin(env);
   const kopf = promptKopf(lauf, teil, { dienst, arbeit, privat });
   const argsFuer = prompt => claudeArgumente(lauf, {
-    dienst, arbeit, privat, prompt, modell: env.TP_ROUTINE_MODELL || 'sonnet', effort: env.TP_ROUTINE_EFFORT || 'medium', node: o.node, skript: o.skript,
+    dienst, arbeit, privat, prompt, modell: env.TP_ROUTINE_MODELL || 'opus', effort: env.TP_ROUTINE_EFFORT || 'medium', node: o.node, skript: o.skript,
     mcpGesperrt: o.mcpGesperrt || [],
   });
   if (probe) {
@@ -659,9 +659,13 @@ async function entwuerfeLokalProbe(o, deps) {
   }
 }
 
-/** Laeuft gerade ein Nachziehen des Dienst-Checkouts (#1715)? Frisch = Prozess lebt, juenger als dessen SPERRE_ALT_MS. */
+/**
+ * Tauscht ein Nachziehen gerade den Dienst-Checkout (#1715)? Nur die kurze kritische Phase (tauschMarke);
+ * Fetch, Probe und Warten auf Ruhe halten nur dessen Laufsperre und halten keine Routine auf.
+ * Frisch = Prozess lebt, juenger als dessen SPERRE_ALT_MS.
+ */
 export function nachziehenAktiv(privat) {
-  return !sperreVerwaist(path.join(privat, 'betrieb-nachziehen.lock'));
+  return !sperreVerwaist(tauschMarke(privat));
 }
 
 const pause = ms => new Promise(r => setTimeout(r, ms));
@@ -679,6 +683,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const env = deps.env || process.env;
   const aus = deps.aus || console.log;
   const jetzt = deps.jetzt || new Date();
+  const startMs = Date.now();
   // Hier meldet melde nur Stoerungen der Routinen - seit 03.12. still (lib/mac-mitteilung.mjs, w-506).
   const melde = deps.melde || stoerungMitteilung;
   let a;
@@ -720,7 +725,10 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   if (!a.trocken && await nachziehenAbwarten(privat, { aktiv, warte: deps.warte || pause, maxMs: deps.nachziehenWartenMs ?? NACHZIEHEN_WARTEN_MS })) {
     return ueberspringen('wartet auf Nachziehen');
   }
-  const sperre = a.trocken ? { freigeben() {} } : nimmSperre(sperrPfad(privat, a.lauf), { jetzt, maxAlterMs: sperrAlterMs(a.lauf) });
+  // Das Alter der Sperre zaehlt ab dem Nehmen, nicht ab dem Start: das Warten auf das Nachziehen (bis 4 Min.)
+  // gehoert nicht dazu. jetzt plus die seither vergangene Zeit - im Betrieb die Uhrzeit, in Tests deren feste Uhr.
+  const genommen = new Date(jetzt.getTime() + (Date.now() - startMs));
+  const sperre = a.trocken ? { freigeben() {} } : nimmSperre(sperrPfad(privat, a.lauf), { jetzt: genommen, maxAlterMs: sperrAlterMs(a.lauf) });
   if (!sperre) return ueberspringen('läuft noch (Sperre eines früheren Laufs)');
   // Erst die eigene Sperre, dann noch einmal nachsehen: so sieht entweder das Nachziehen die
   // Routine (routineLaeuft) oder die Routine das Nachziehen - nie keiner den anderen.
@@ -900,9 +908,13 @@ async function fehlermeldungenLauf(a, o, deps) {
   try { r = await teilAusfuehren('fehlermeldungen', teil, o); } catch (e) { r = { ok: false, art: e.art || 'start', meldung: e.message, start: jetzt.toISOString() }; }
   // Eine Abfrage im Scratchpad lehnt die Wache ab; hat Claude danach im Arbeitsordner abgefragt und den Stand eingetragen, ist das keine Stoerung.
   if (r.art === 'abgelehnt') r = harmloseAblehnung(r, (r.aufrufe || []).some(x => /^Bash: .*fehler -- werkbank-stand /.test(x)), artifactAbfrageImScratchpad);
+  // Stand nach dem Lauf: Claude hat Eintraege abgeschlossen, das zaehlt beim naechsten Mal nicht als neu.
+  let nachher = vorher;
+  if (r.ok) { try { nachher = abgleichen(); } catch { nachher = vorher; } }
   const { mitteilen } = schreibStatus(privat, teil.id, {
     ok: r.ok, art: r.art, meldung: r.meldung, vorpruefung: ent.grund, hinweis: wartenHinweis,
     letzterClaudeLauf: r.start || jetzt.toISOString(), letzterClaudeOk: r.ok, tokens: r.tokens ?? null,
+    ...(r.ok ? { letzterStand: standListe(nachher) } : {}),
   }, new Date());
   if (mitteilen) melde(teil.titel, r.meldung);
   return r.ok ? 0 : 1;

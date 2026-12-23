@@ -51,6 +51,38 @@ test('geladene Arbeitsquellen werden gemeinsam ersetzt; unveraenderter Stand ver
   assert.equal(u.render, 2);
 });
 
+test('Seitenstart: kommt der erste Stand an, bevor eine Quelle geladen oder unterwegs ist, wird nichts doppelt geholt', async () => {
+  const u = umgebung();
+  for (const s of u.speicher) s.daten = null;
+  assert.equal(await u.pruefe(), false);
+  assert.deepEqual(u.anfragen, ['/api/aktualisierung/status'], 'nur der Stand, keine Arbeitsdaten');
+  // Die Ansicht laedt danach selbst (ensure...): diese Daten sind mindestens so neu wie der Stand.
+  for (const s of u.speicher) s.daten = { verfuegbar: true, stand: 'frisch' };
+  assert.equal(await u.pruefe(), false);
+  assert.deepEqual(u.anfragen, ['/api/aktualisierung/status', '/api/aktualisierung/status'], 'gleicher Stand: kein zweiter Abruf der Daten');
+  assert.ok(u.speicher.every(s => s.daten.stand === 'frisch'));
+  assert.equal(u.render, 0);
+  // Eine echte Aenderung danach wird weiter erkannt und geholt.
+  u.stand = status('lokal2');
+  assert.equal(await u.pruefe(), true);
+  assert.ok(u.speicher.every(s => s.daten.stand === `neu:${s.pfad}`));
+});
+
+test('Seitenstart: ist beim ersten Stand schon eine Quelle geladen, bleibt es beim sicheren Nachladen', async () => {
+  const u = umgebung();
+  for (const s of u.speicher.slice(1)) s.daten = null;
+  // Die geladene Quelle koennte aelter sein als der Stand: sie wird geholt, die uebrigen nicht.
+  assert.equal(await u.pruefe(), true);
+  assert.deepEqual(u.anfragen, ['/api/aktualisierung/status', u.speicher[0].pfad]);
+  assert.equal(u.speicher[0].daten.stand, `neu:${u.speicher[0].pfad}`);
+
+  const kaputt = umgebung();
+  for (const s of kaputt.speicher) s.daten = null;
+  kaputt.stand = { ...status(), arbeitsstand: { verfuegbar: false } };
+  assert.equal(await kaputt.pruefe(), false);
+  assert.ok(kaputt.fehler.at(-1), 'ein nicht lesbarer Arbeitsstand wird nie Ausgangspunkt');
+});
+
 test('gleiche Quelle fuer Heute und Einkauf wird nur einmal geladen; unbesuchte Quellen bleiben unangetastet', async () => {
   const u = umgebung();
   u.speicher[1].pfad = u.speicher[0].pfad;

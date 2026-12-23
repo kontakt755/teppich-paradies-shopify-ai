@@ -908,3 +908,130 @@ test('uebernehmen/bekannt: auch die Unterdomain des Dienstleisters wird nie als 
   assert.deepEqual(bekannt({ privatDir: dir, domains: [], dienstleister }).domains, [], 'Unterdomain nicht gelernt');
   assert.equal(uebernehmen([dlMail('u3', 'Leider nicht lieferbar', { von: 'x@mail.rechnungsportal.example', quelle: 'stichwort' })], { privatDir: dir, jetzt: JETZT, dienstleister }).neu.length, 0, 'auch beim Uebernehmen nicht gelernt');
 });
+
+test('belegStillBuchen laut GLS: unterwegs bucht mit Sendungsnummer und Kundenmail, zugestellt ohne Mail', async () => {
+  const { leseAlle, auftragsstatusPfad } = await import('../../../operations/lib/auftragsstatus.mjs');
+  const text = titel => `${titel}\nSendungsnummer\n40000000001 (Z0AAAAAA)\nVersender\nHersteller I GmbH\nWerkstr. 2, 12345 Musterstadt\nEmpfänger\nErika Beispiel\nBeispielweg 1, 10115 Berlin`;
+  const gls = (id, betreff, datum) => ({ id, threadId: id, von: 'GLS Paket <no-reply@gls-pakete.de>', datum, betreff, text: text(betreff), anhaenge: [], quelle: 'gls' });
+  const lauf = async (mails, vorher = () => {}) => {
+    const dir = privat();
+    const r = uebernehmen(mails, { privatDir: dir, jetzt: JETZT });
+    assert.equal(r.neu.length, 0, 'kein Lieferantenbeleg');
+    const od = path.join(dir, 'bestelluebersicht', 'orders.json');
+    const o = JSON.parse(fs.readFileSync(od, 'utf8'));
+    o.orders[0].shippingAddress = { name: 'Erika Beispiel', address1: 'Beispielweg 1', zip: '10115', city: 'Berlin', country: 'Germany', countryCodeV2: 'DE' };
+    fs.writeFileSync(od, JSON.stringify(o));
+    fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify({ vermerke: 'scharf', still: 'scharf', glsVersender: { A: ['Hersteller I'] } }));
+    const api = apiFuer(dir);
+    vorher(dir, api);
+    const b = await api.belegStillBuchen();
+    assert.deepEqual([b.geplant, b.gebucht, b.fehler], [1, 1, 0]);
+    assert.equal((await api.belegStillBuchen()).geplant, 0, 'nur einmal');
+    return leseAlle(auftragsstatusPfad(dir))['gid://shopify/Order/9001::gid://shopify/LineItem/1'];
+  };
+  const a = gls('g1', 'Dein GLS Paket ist unterwegs!', '2026-10-15T16:00:00Z');
+  const unterwegs = await lauf([a]);
+  assert.deepEqual([unterwegs.status, unterwegs.versandMail], ['raus', true]);
+  assert.match(unterwegs.rausNotiz, /laut GLS: unterwegs seit 15\.10\.2026/);
+  assert.match(JSON.stringify(unterwegs), /40000000001/);
+  const da = await lauf([a, gls('g2', 'Dein GLS Paket wurde erfolgreich zugestellt.', '2026-10-16T09:00:00Z')]);
+  assert.equal(da.status, 'raus');
+  assert.notEqual(da.versandMail, true);
+  // Laeuft die Buchung schon ueber die Versandmeldung des Lieferanten, liefert GLS "zugestellt" und Nummer dazu.
+  const { setzeStatus } = await import('../../../operations/lib/auftragsstatus.mjs');
+  const mitBeleg = await lauf([a, gls('g2', 'Dein GLS Paket wurde erfolgreich zugestellt.', '2026-10-16T09:00:00Z')], (dir, api) => {
+    preiseSetzen({ m3: [{ artikel: 'TEST-A-1', menge: 1, einheit: 'STK', netto: 6 }] }, { privatDir: dir, jetzt: JETZT });
+    setzeStatus(auftragsstatusPfad(dir), { orderId: 'gid://shopify/Order/9001', lineItemId: 'gid://shopify/LineItem/1', status: 'bestellt', ueber: 'kunde', actor: 'Person Eins', jetzt: new Date('2026-10-12T08:00:00Z') });
+    api.belegvermerkeNachziehen();
+  });
+  assert.match(mitBeleg.rausNotiz, /Versandmeldung/);
+  assert.notEqual(mitBeleg.versandMail, true, 'zugestellt: keine Mail, auch wenn der Beleg bucht');
+});
+
+test('w-568: ausloesender Lieferschein nennt den Kunden - gebucht ohne Kundenmail, mit Protokollzeile; Trockenlauf schreibt nichts; storniert nie', async () => {
+  const { setzeStatus, leseAlle, auftragsstatusPfad } = await import('../../../operations/lib/auftragsstatus.mjs');
+  const { lieferorteSetzen } = await import('../../../operations/lib/lieferbelege.mjs');
+  const ziel = { orderId: 'gid://shopify/Order/9001', lineItemId: 'gid://shopify/LineItem/1' };
+  const dir = privat();
+  const f = auftragsstatusPfad(dir);
+  setzeStatus(f, { ...ziel, status: 'bestellt', ueber: 'kunde', actor: 'Person Eins', jetzt: new Date('2026-10-12T08:00:00Z') });
+  lieferorteSetzen({ m3: 'kunde' }, { privatDir: dir, jetzt: JETZT });
+  fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify({ vermerke: 'scharf', still: 'scharf' }));
+  const api = apiFuer(dir);
+  api.belegvermerkeNachziehen();
+
+  const vorher = fs.readFileSync(f, 'utf8');
+  assert.deepEqual(api.belegStillUebersicht().buchungen.map(b => [b.orderName, b.positionen, b.mail]), [['#9001', 1, false]]);
+  assert.equal(fs.readFileSync(f, 'utf8'), vorher, 'der Trockenlauf schreibt nichts');
+
+  // In Shopify storniert: aus der Zuordnung heraus, nichts zu buchen.
+  const od = path.join(dir, 'bestelluebersicht', 'orders.json');
+  const orders = fs.readFileSync(od, 'utf8');
+  const o = JSON.parse(orders);
+  o.orders[0].cancelledAt = '2026-10-15T09:00:00Z';
+  fs.writeFileSync(od, JSON.stringify(o));
+  assert.equal(apiFuer(dir).belegStillUebersicht().buchungen.length, 0, 'storniert');
+  fs.writeFileSync(od, orders);
+
+  const r = await api.belegStillBuchen();
+  assert.deepEqual([r.geplant, r.gebucht, r.ohneMail, r.fehler], [1, 1, 1, 0]);
+  const e = leseAlle(f)[`${ziel.orderId}::${ziel.lineItemId}`];
+  assert.deepEqual([e.status, e.rausVon, e.versandMail], ['raus', 'Belegdienst', false]);
+  assert.equal((await api.belegStillBuchen()).geplant, 0, 'nur einmal');
+  const protokoll = fs.readFileSync(path.join(dir, '.router', 'control-center-audit.jsonl'), 'utf8').trim().split('\n').map(z => JSON.parse(z)).filter(z => z.action === 'still-gebucht');
+  assert.deepEqual(protokoll.map(z => [z.actor, z.orderId, z.belegId, z.mail]), [['Belegdienst', ziel.orderId, 'm3', false]]);
+});
+
+test('w-568: hoechstens fuenf Buchungen je Lauf, der naechste Lauf macht weiter', async () => {
+  const { setzeStatus, auftragsstatusPfad } = await import('../../../operations/lib/auftragsstatus.mjs');
+  const dir = privat();
+  const nummern = [9011, 9012, 9013, 9014, 9015, 9016];
+  fs.writeFileSync(path.join(dir, 'bestelluebersicht', 'orders.json'), JSON.stringify({ orders: nummern.map(n => bestellung(n, `Test Person${n}`, [position(n, 'A')])) }));
+  uebernehmen(nummern.map(n => mail(`ls${n}`, `Lieferschein ${n}7 #${n}`, { datum: '2026-10-15T08:00:00Z' })), { privatDir: dir, jetzt: JETZT, lieferantenDomains: ['lieferant-a.example'] });
+  for (const n of nummern) setzeStatus(auftragsstatusPfad(dir), { orderId: `gid://shopify/Order/${n}`, lineItemId: `gid://shopify/LineItem/${n}`, status: 'bestellt', ueber: 'kunde', actor: 'Person Eins', jetzt: new Date('2026-10-12T08:00:00Z') });
+  fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify({ vermerke: 'scharf', still: 'scharf' }));
+  const api = apiFuer(dir);
+  api.belegvermerkeNachziehen();
+  const r1 = await api.belegStillBuchen();
+  assert.deepEqual([r1.geplant, r1.gebucht, r1.rest], [6, 5, 1]);
+  const r2 = await api.belegStillBuchen();
+  assert.deepEqual([r2.geplant, r2.gebucht, r2.rest], [1, 1, 0]);
+});
+
+test('w-568: auch die GLS-Meldung bucht nicht, wenn der Lieferschein Abholung, Laden oder Kettler nennt', async () => {
+  const { lieferorteSetzen } = await import('../../../operations/lib/lieferbelege.mjs');
+  const text = 'Dein GLS Paket ist unterwegs!\nSendungsnummer\n40000000001 (Z0AAAAAA)\nVersender\nHersteller I GmbH\nWerkstr. 2, 12345 Musterstadt\nEmpfänger\nErika Beispiel\nBeispielweg 1, 10115 Berlin';
+  const lauf = async (ort) => {
+    const dir = privat();
+    uebernehmen([{ id: 'g1', threadId: 'g1', von: 'GLS Paket <no-reply@gls-pakete.de>', datum: '2026-10-15T16:00:00Z', betreff: 'Dein GLS Paket ist unterwegs!', text, anhaenge: [], quelle: 'gls' }], { privatDir: dir, jetzt: JETZT });
+    if (ort) lieferorteSetzen({ m3: ort }, { privatDir: dir, jetzt: JETZT });
+    const od = path.join(dir, 'bestelluebersicht', 'orders.json');
+    const o = JSON.parse(fs.readFileSync(od, 'utf8'));
+    o.orders[0].shippingAddress = { name: 'Erika Beispiel', address1: 'Beispielweg 1', zip: '10115', city: 'Berlin', country: 'Germany', countryCodeV2: 'DE' };
+    fs.writeFileSync(od, JSON.stringify(o));
+    fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify({ vermerke: 'scharf', still: 'scharf', glsVersender: { A: ['Hersteller I'] } }));
+    return (await apiFuer(dir).belegStillBuchen()).geplant;
+  };
+  assert.equal(await lauf(null), 1, 'Grundfall');
+  for (const ort of ['abholung', 'laden', 'kettler']) assert.equal(await lauf(ort), 0, ort);
+});
+
+test('w-568: in Shopify schon ganz versendet - lokal auf "raus", ohne geplante Kundenmail', async () => {
+  const { setzeStatus, leseAlle, auftragsstatusPfad } = await import('../../../operations/lib/auftragsstatus.mjs');
+  const ziel = { orderId: 'gid://shopify/Order/9001', lineItemId: 'gid://shopify/LineItem/1' };
+  const lauf = async (versendet) => {
+    const dir = privat();
+    setzeStatus(auftragsstatusPfad(dir), { ...ziel, status: 'bestellt', ueber: 'kunde', actor: 'Person Eins', jetzt: new Date('2026-10-12T08:00:00Z') });
+    fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify({ vermerke: 'scharf', still: 'scharf' }));
+    const api = apiFuer(dir);
+    api.belegvermerkeNachziehen();
+    const kontext = api._belegKontext.bind(api);
+    api._belegKontext = () => { const c = kontext(); for (const k of c.kandidaten) for (const p of k.positionen) p.shopifyOffen = !versendet; return c; };
+    const mail = api.belegStillUebersicht().buchungen.map(b => b.mail);
+    const r = await api.belegStillBuchen();
+    const e = leseAlle(auftragsstatusPfad(dir))[`${ziel.orderId}::${ziel.lineItemId}`];
+    return [mail, r.gebucht, e.status, e.versandMail];
+  };
+  assert.deepEqual(await lauf(false), [[true], 1, 'raus', true], 'Grundfall');
+  assert.deepEqual(await lauf(true), [[false], 1, 'raus', false]);
+});

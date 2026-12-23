@@ -434,9 +434,16 @@
     var band = null;
     var bandNameLeer = q('[data-band-name]') ? q('[data-band-name]').textContent : '';
     var massUrlZuletzt = window.location.href;
+    // Am Handy legt das Warenkorbfenster einen eigenen Verlaufseintrag an
+    // (assets/cart-drawer.js) und geht beim Schliessen zurueck. Was in dieser Zeit in die
+    // Adresse geschrieben wurde (naechstes Mass), steht dann nicht mehr darin.
+    var massUrlImKorbfenster = false;
     var target = null;
     var stand = null;
     var vorbelegt = false;
+    // Vorlage einfassung (Benutzer 2026-12-23): leere Massfelder, kein Beispielmass und
+    // keine festen Groessen - sonst wirkt es, als gaebe es nur diese Masse.
+    var klappweg = !!(root.dataset && root.dataset.tpKlappweg !== undefined);
     // Erst nach einer eigenen Masseingabe wird der Festpreis-Artikel vorab angelegt (festpreisVorab).
     var massEingegeben = false;
     var vorMass = null;
@@ -500,6 +507,7 @@
       if (eigeneMasse.length > 1) url.searchParams.set('masse', eigeneMasse.map(function (m) { return m.w + 'x' + m.l; }).join(','));
       else url.searchParams.delete('masse');
       try { window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash); } catch (e) {}
+      korbfensterMerken();
     }
     function eigeneMasseNeu() {
       groessenForm = null;
@@ -600,13 +608,14 @@
       liste = liste.map(function (x) { return [x, x]; });
       // Radius und Halbrund bekommen keine Vorschlaege.
       if (f === 'eckig') liste = eckigVorschlaege.filter(function (p) { return passt('rechteck', p[0], p[1]); });
+      if (klappweg) liste = [];
       // Eigene Masse (mehrere Raeume) ersetzen beim Rechteck die Vorschlaege.
       var eigene = f === 'eckig' && eigeneMasse.length > 0;
       if (eigene) liste = eigeneMasse.map(function (m) { return [m.w, m.l, m.fertig]; });
       if (groessenLabel) groessenLabel.textContent = eigene ? 'Ihre Maße – nacheinander in den Warenkorb' : groessenLabelText;
       if (plusMass) plusMass.hidden = f !== 'eckig' || eigeneMasse.length >= 5;
       if (groessenLabel) groessenLabel.hidden = liste.length === 0;
-      if (groessenWrap) groessenWrap.hidden = liste.length === 0 && f !== 'eckig';
+      if (groessenWrap) groessenWrap.hidden = liste.length === 0 && (klappweg || f !== 'eckig');
       liste.forEach(function (p) {
         var b = document.createElement('button');
         b.type = 'button';
@@ -615,6 +624,8 @@
         if (p[2]) b.setAttribute('aria-label', p[0] + ' × ' + p[1] + ' cm, schon im Warenkorb');
         b.setAttribute('data-w', p[0]);
         b.setAttribute('data-l', p[1]);
+        // Eigenes Mass des Kunden, kein Vorschlag (assets/tp-mass-auswahl.js)
+        if (eigene) b.setAttribute('data-eigen', '');
         b.setAttribute('aria-pressed', 'false');
         b.addEventListener('click', function () {
           vorbelegungEnde(false);
@@ -696,11 +707,19 @@
     function preisLeeren() {
       var summeFeld = q('[data-summe]');
       if (summeFeld) summeFeld.textContent = '–';
+      preisTitel('Ihr Preis erscheint hier, sobald Ihr Maß eingetragen ist.');
+      if (klappweg) rechnung.setAttribute('data-leer', '');
       ['[data-summe-alt]', '[data-rechenzeile]', '[data-uvp-ersparnis]', '[data-zuschlag-hinweis]', '[data-rund-hinweis]', '[data-mindest-hinweis]'].forEach(function (sel) {
         var el = q(sel);
         if (el) el.hidden = true;
       });
       rechnung.hidden = false;
+    }
+
+    // Beschriftung neben dem Preis (nur Vorlage einfassung).
+    function preisTitel(text) {
+      var titel = klappweg ? q('[data-summe-label]') : null;
+      if (titel) titel.textContent = text;
     }
 
     // Platzhalter an der Stelle des verborgenen Kaufknopfs: sagt, was fehlt.
@@ -1202,7 +1221,7 @@
     // stehen; die Kaufleiste fuehrt weiter zum Massfeld (data-tp-ek-vorbelegt,
     // assets/sticky-add-to-cart.js) und legt nichts ungesehen in den Warenkorb.
     function vorbelegen() {
-      if (vorbelegt || art === 'raummass' || !inBreite || !inLaenge || inBreite.value || inLaenge.value) return;
+      if (klappweg || vorbelegt || art === 'raummass' || !inBreite || !inLaenge || inBreite.value || inLaenge.value) return;
       if (form() !== 'rechteck' || konfig.hidden) return;
       var v = d.wort === 'matte' ? VORBELEGUNG.matte : VORBELEGUNG.teppich;
       if (M.pruefeMasse({ form: 'rechteck', w: v.w, l: v.l, maxW: maxW, maxL: maxL, minW: minCm, minL: minCm, richtung: rollenRichtung }).length) return;
@@ -1248,8 +1267,12 @@
       }
       if (url.href !== window.location.href) {
         try { window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash); } catch (e) {}
+        korbfensterMerken();
       }
       massUrlZuletzt = window.location.href;
+    }
+    function korbfensterMerken() {
+      if (window.history.state && window.history.state.cartDrawerOpen) massUrlImKorbfenster = true;
     }
 
     function massAusUrl(ersetzen) {
@@ -1309,6 +1332,10 @@
       if (vorbelegt && (inBreite.value !== String(vorMass.w) || inLaenge.value !== String(vorMass.l))) vorbelegungEnde(false);
       maxW = (target && Number(target.max_breite_cm) > 0) ? Number(target.max_breite_cm) : d.max_breite_cm;
       var f = form();
+      var beispiel = q('[data-formbeispiel]');
+      if (beispiel && beispiel.dataset?.formbeispiel) {
+        beispiel.dataset.auswahl = target && String(target.id) === beispiel.dataset.formbeispiel ? f : '';
+      }
       // Fail closed: fremde oder nicht freigegebene Variante - weder Angebot noch Anfrage.
       if (formSchritt) formSchritt.hidden = !target || formSchrittAus;
       if (!target) {
@@ -1344,12 +1371,20 @@
         ? 'Möglich: Ø ' + minCm + ' bis ' + maxW + ' cm'
         : einMass ? einMassGrenzen
         : rollenRichtung === 'laengs' ? 'Möglich: Breite bis ' + maxW + ' cm, Länge bis ' + maxL + ' cm.'
+        : klappweg ? 'Möglich: ' + minCm + ' bis ' + maxW + ' cm, die längere Seite bis ' + maxL + ' cm'
         : 'Möglich: kürzere Seite bis ' + maxW + ' cm, längere bis ' + maxL + ' cm (Reihenfolge egal)';
       groessenAufbauen(rund ? 'rund' : !einMass ? 'eckig' : eingabeArt === 'durchmesser' ? 'durchmesser' : 'keine');
 
       var b = lesen(inBreite);
       // Bei einem Mass ist die zweite Seite die der Box (umschliessendes Rechteck).
       var l = einMass ? { wert: b.wert ? M.boxCm(f, b.wert).l : 0, komma: false, ungueltig: false } : lesen(inLaenge);
+      // Vorlage einfassung: "= 2,00 m" unter dem Feld - wer Meter statt Zentimeter tippt, sieht es sofort.
+      [['[data-echo-breite]', b.wert], ['[data-echo-laenge]', einMass ? 0 : l.wert]].forEach(function (e) {
+        var echo = klappweg ? q(e[0]) : null;
+        if (!echo) return;
+        echo.hidden = false;
+        echo.textContent = e[1] > 0 && e[1] <= 99999 ? '= ' + fmt(e[1] / 100) + ' m' : '';
+      });
       if (groessen) {
         groessen.querySelectorAll('button').forEach(function (btn) {
           var aktiv = +btn.getAttribute('data-w') === b.wert && (einMass || +btn.getAttribute('data-l') === l.wert);
@@ -1468,7 +1503,7 @@
         cta.hidden = true;
         grundZeigen(cta, '');
         cta.disabled = true;
-        hinweisKnopf(serviceZeilen.length ? '' : massZeilen.length ? 'Bitte Maße prüfen' : !eingegeben ? 'Bitte Maße eingeben' : '');
+        hinweisKnopf(serviceZeilen.length ? '' : massZeilen.length ? 'Bitte Maße prüfen' : !eingegeben ? (klappweg ? 'Bitte ' + (b.wert > 0 ? 'Länge' : massWort) + ' eingeben' : 'Bitte Maße eingeben') : '');
         return;
       }
 
@@ -1611,16 +1646,15 @@
           ? 'statt UVP ' + euro(uvpM2Cent) + '/m² · bei ' + fmt(uvpEinheiten / 100) + '\u00a0m² sparen Sie ' + euro(uvpSparCent)
           : '';
       }
-      // Der Endpreis enthaelt den Zuschlag; der Hinweis nennt ihn, nur wenn er faellig ist.
+      // Nur den Endpreis zeigen. Bei Aktionen die eingeschraenkte Rabattbasis nennen.
       var zh = q('[data-zuschlag-hinweis]');
       if (zh) {
-        // Der Rabattsatz nur bei zentral gesteuerter Aktion (Rabatt im Warenkorb).
-        zh.textContent = zuschlagCent > 0
-          ? 'Enthält ' + euro(zuschlagCent) + ' Formzuschlag.' + (aktionLaeuft ? ' Der Aktionsrabatt gilt nicht für den Formzuschlag.' : '')
-          : '';
-        zh.hidden = !(zuschlagCent > 0);
+        zh.hidden = !(aktionLaeuft && zuschlagCent > 0);
+        zh.textContent = zh.hidden ? '' : 'Der Aktionsrabatt gilt nur für den Teppich, nicht für den zusätzlichen Formzuschnitt.';
       }
       rechnung.hidden = false;
+      preisTitel('Ihr Preis für ' + masse);
+      if (klappweg) rechnung.removeAttribute('data-leer');
 
       stand = {
         form: f, w: b.wert, l: l.wert, flaeche: abgerechnet, menge: menge,
@@ -2061,7 +2095,7 @@
       gewaehlt = variantVonHorizon(e, d.produkt_id, gewaehlt);
       setTimeout(rechnen, 60);
     });
-    window.addEventListener('popstate', function () { gewaehlt = null; if (window.location.href !== massUrlZuletzt) massAusUrl(true); rechnen(); });
+    window.addEventListener('popstate', function () { if (massUrlImKorbfenster) { massUrlImKorbfenster = false; eigeneMasseUrl(); rechnen(); return; } gewaehlt = null; if (window.location.href !== massUrlZuletzt) massAusUrl(true); rechnen(); });
 
     // Nach dem Absenden des Anfrageformulars laedt die Seite neu - die
     // Erfolgs- oder Fehlermeldung steht im Anfragebereich, also dorthin.

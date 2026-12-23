@@ -10,7 +10,7 @@
   @param {object} product - Produkt (Tag sonderposten schliesst aus)
   @param {string} ausgabe - 'attr': data-Attribute fuer assets/tp-lieferdatum.js
     (Datumsrechnung zaehlt die Pause nicht mit); 'hinweis': ein allgemeiner Satz
-    fuer Kunden
+    fuer Kunden; 'kurz': derselbe Hinweis als ein Punkt unter dem Kaufknopf
 {%- enddoc -%}
 {%- liquid
   assign tp_lp_von = settings.tp_lieferpause_von | strip
@@ -27,8 +27,10 @@
   endif
 -%}
 {%- if tp_lp_aktiv -%}
-  {%- if ausgabe == 'attr' %} data-pause-von="{{ tp_lp_von | escape }}" data-pause-bis="{{ tp_lp_bis | escape }}"{% elsif ausgabe == 'hinweis' -%}
-    <p class="tp-lieferpause" role="note">Weihnachtspause: Vom {{ tp_lp_von | date: '%-d.%-m.' }} bis {{ tp_lp_bis | date: '%-d.%-m.' }} liefern unsere Hersteller nicht aus, Lieferungen verzögern sich entsprechend.</p>
+  {%- if ausgabe == 'attr' %} data-pause-von="{{ tp_lp_von | escape }}" data-pause-bis="{{ tp_lp_bis | escape }}"{% elsif ausgabe == 'kurz' -%}
+    <p class="tp-lieferpunkt">Weihnachtspause {{ tp_lp_von | date: '%-d.%-m.' }} – {{ tp_lp_bis | date: '%-d.%-m.' }}: keine Auslieferung</p>
+  {%- elsif ausgabe == 'hinweis' -%}
+    <p class="tp-lieferpause" role="note">Weihnachtspause: Vom {{ tp_lp_von | date: '%-d.%-m.' }} bis {{ tp_lp_bis | date: '%-d.%-m.' }} liefern unsere Hersteller nicht aus, Lieferungen verzögern sich entsprechend.{% if tp_lp_jetzt < 1798675200 %} Unser Fachgeschäft in Oranienburg ist von Montag, 28.12., bis Mittwoch, 30.12., normal geöffnet.{% endif %}</p>
   {%- endif -%}
 {%- endif -%}
 

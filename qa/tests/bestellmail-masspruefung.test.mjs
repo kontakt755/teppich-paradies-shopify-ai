@@ -83,6 +83,25 @@ const faelle = [
  ['Unlesbar: Masse Muell', [mass(600,'<b>x</b>')], true, {unlesbar:1}],
 ];
 
+// Dasselbe Mass zweimal im Warenkorb legt Shopify zu einer Zeile zusammen: kein Alarm, aber die Stueckzahl muss da stehen.
+for (const [name, zeile, erwartet] of [
+  ['Meterware 400 x 300 zweimal', meter(24), '2 STÜCK à 400 × 300 cm'],
+  ['Raummass 365 x 302 zweimal', line('Raum', 2204, { 'Ihre Breite':'365 cm', 'Gewünschte Länge':'302 cm' }, true), '2 STÜCK à 365 × 302 cm'],
+  ['Meterware einmal', meter(12), null],
+  ['Meterware mit krummer Menge', meter(13), null],
+  ['Teppich nach Mass mit Mindestmenge (50 x 50, 100 statt 25)', mass(100, '50 × 50 cm'), null],
+]) {
+  test(`Stueckzahl: ${name}`, async () => {
+    const html = await eng.parseAndRender(tpl, {
+      name: '#1042', created_at: '2026-09-19T10:00:00Z', email: 'k@example.com', line_items: [zeile],
+      customer: { name: 'Test' }, shipping_address: { address1: 'Weg 1', zip: '16515', city: 'Oranienburg' },
+    });
+    assert.equal(/\d+ STÜCK à/.test(html), Boolean(erwartet));
+    if (erwartet) assert.ok(html.includes(erwartet));
+    assert.doesNotMatch(html, /MENGE ZU KLEIN/);
+  });
+}
+
 for (const [name, items, alarm, erw] of faelle) {
   test(name, async () => {
     const html = await eng.parseAndRender(tpl, {

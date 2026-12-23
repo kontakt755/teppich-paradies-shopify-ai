@@ -390,7 +390,9 @@ test('Jetzt senden: Postfach lehnt ab -> 502, Protokoll "fehler", Zeitleiste off
 });
 
 // #2651: Der Mailserver hat die Nachricht schon, nur seine Antwort bleibt aus. Ein zweiter Versuch waere die zweite Mail.
-const unklarSenden = (z, m) => sendeMail(z, m, { zeitLimitMs: 150 });
+// Die Grenze muss fuer Verbindung und Uebergabe auch auf einem ausgelasteten Mac reichen: Mit 150 ms brach eine
+// Sendung schon vorher ab, und das Control Center zog deshalb keinen neuen Stand nach (22.12.2026).
+const unklarSenden = (z, m) => sendeMail(z, m, { zeitLimitMs: 1500 });
 
 test('Jetzt senden: Antwort des Mailservers bleibt aus -> 502 "unklar", Protokoll bleibt "sendet", kein zweiter Versand per Klick oder Lauf', async () => {
   const u = umgebung();

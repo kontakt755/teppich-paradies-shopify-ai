@@ -582,6 +582,9 @@ class FacetRemoveComponent extends Component {
     const chipIndex = desktopChip
       ? [...(this.parentElement?.querySelectorAll('facet-remove-component[role="button"]') ?? [])].indexOf(this)
       : -1;
+    // Suche am Telefon: Chips unter dem Filterknopf, ausserhalb des Formulars.
+    const handyChips = this.closest('[data-tp-suche-chips]');
+    const handyIndex = handyChips ? [...handyChips.querySelectorAll('facet-remove-component')].indexOf(this) : -1;
     const sectionUpdate = facetsForm.updateFiltersByURL(url);
     if (dialog?.contains(document.activeElement)) {
       dialog.querySelector('.facets-drawer__close')?.focus({ preventScroll: true });
@@ -605,6 +608,17 @@ class FacetRemoveComponent extends Component {
         )].find((element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible');
 
         (nextChip ?? nextControl)?.focus({ preventScroll: true });
+      });
+    }
+
+    if (handyChips) {
+      const updatedUrl = `${window.location.pathname}${window.location.search}`;
+      sectionUpdate.then(() => {
+        if (`${window.location.pathname}${window.location.search}` !== updatedUrl) return;
+        if (document.activeElement !== document.body && document.activeElement?.isConnected) return;
+        const chips = document.querySelectorAll('[data-tp-suche-chips] facet-remove-component');
+        const ziel = chips[Math.min(handyIndex, chips.length - 1)] ?? document.querySelector('.facets-toggle__button');
+        ziel?.focus({ preventScroll: true });
       });
     }
   }

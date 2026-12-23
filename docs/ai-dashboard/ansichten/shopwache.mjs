@@ -41,8 +41,18 @@ export function viewShopwache() {
   // Ziel des To-dos zur Tagessicherung - nur wenn etwas nicht stimmt.
   const sl = sicherungsLage(d?.sicherung);
   const sicherung = sl ? `<p class="notice ${sl.ton === 'crit' ? 'crit' : 'warn'}" role="status" style="margin:0 0 12px"><b>${esc(sl.titel)}:</b> ${esc(sl.kontext)}.</p>` : '';
+  // Warenkorb-Test am Handy (taeglich): vier Kaufwege bis in den Warenkorb, nie zur Kasse.
+  const wk = d?.warenkorb;
+  const wkBadge = (w) => w.ergebnis === 'ok' ? '<span class="badge ok">in Ordnung</span>'
+    : w.ergebnis === 'kaputt' ? `<span class="badge crit">kaputt${w.unbestaetigt ? ' · unbestätigt' : ''}</span>`
+    : `<span class="badge gap">nicht prüfbar${w.nichtPruefbarTage > 1 ? ` · ${esc(w.nichtPruefbarTage)} Tage` : ''}</span>`;
+  const warenkorb = wk ? `<section class="card" style="margin-bottom:14px"><div class="card-head"><h2>Warenkorb-Test am Handy</h2></div>
+      <p class="small muted" style="margin:0 0 8px">Zuletzt: ${esc(fmtDateTime(wk.geprueftAm))} · jeder Weg legt ein Testprodukt in den Warenkorb (nie zur Kasse) und vergleicht Zeile, Maß und Preis. „Nicht prüfbar“ (Bot-Sperre, Netz) ist kein Alarm.</p>
+      <div class="table-scroll"><table class="tasks"><thead><tr><th>Kaufweg</th><th>Ergebnis</th><th>Testprodukt</th><th>Befund</th></tr></thead>
+      <tbody>${(wk.wege || []).map(w => `<tr><td>${esc(w.name)}</td><td>${wkBadge(w)}</td><td class="small muted mono">${esc(w.produkt || '–')}</td><td class="small">${esc((w.befunde || []).join('; ') || w.grund || '')}${(w.hinweise || []).length ? `<div class="muted">Hinweis: ${esc(w.hinweise.join('; '))}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    </section>` : '';
   if (!d || !d.verfuegbar) {
-    return kopf + tailscale + routinen + sicherung + emptyState('Die Shop-Kontrolle ist noch nie gelaufen.', `Auf dem Mac starten: ${d?.befehl || 'npm run shop:wache'}`);
+    return kopf + tailscale + routinen + sicherung + warenkorb + emptyState('Die Shop-Kontrolle ist noch nie gelaufen.', `Auf dem Mac starten: ${d?.befehl || 'npm run shop:wache'}`);
   }
   const zeile = (s) => {
     if (s.botSperre) return `<tr><td>${esc(s.name)}</td><td><span class="badge gap">Bot-Prüfung, später nochmal</span></td><td class="muted">–</td><td class="small muted mono">${esc(s.pfad)}</td></tr>`;
@@ -61,7 +71,7 @@ export function viewShopwache() {
     <td>${p.imShop === null ? NICHT_HINTERLEGT : `${esc(fmtPreis(p.imShop))} €`}</td>
     <td><span class="badge ${p.inOrdnung ? 'ok' : 'crit'}">${p.inOrdnung ? 'gleich' : 'weicht ab'}</span></td>
   </tr>`;
-  return kopf + tailscale + routinen + sicherung + speicher + `
+  return kopf + tailscale + routinen + sicherung + speicher + warenkorb + `
     <p class="small muted" style="margin:0 0 12px">Zuletzt geprüft: ${esc(fmtDateTime(d.geprueftAm))} · ${esc(d.basis)}</p>
     ${d.ampel === 'gruen'
       ? `<p class="notice ok">Alles in Ordnung: jede Pflichtseite antwortet, keine Preisabweichung.</p>`

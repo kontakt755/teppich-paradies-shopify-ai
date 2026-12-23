@@ -225,7 +225,7 @@ export function inStuecken(liste, groesse = MAX_ZUEGE) {
 
 // ─── Shopify ────────────────────────────────────────────────────────────
 
-function admin(query, variables = {}, { mutation = false } = {}) {
+export function admin(query, variables = {}, { mutation = false } = {}) {
   const args = ['store', 'execute', '-s', STORE, '-j', '--no-input', '-q', query];
   if (Object.keys(variables).length) args.push('-v', JSON.stringify(variables));
   if (mutation) args.push('--allow-mutations');

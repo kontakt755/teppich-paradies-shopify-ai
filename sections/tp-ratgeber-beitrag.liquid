@@ -120,8 +120,19 @@
   Vor dem Artikel erfasst, weil die Karten auf Wunsch auch oben stehen
   (Kaufbox nach der Kurzantwort, Einstellung passend_oben).
 {%- endcomment -%}
+{%- comment -%} Vinyl und Laminat bieten die Verlegung immer mit an, auch wenn am Artikel nur Muster steht. {%- endcomment -%}
+{%- liquid
+  assign rg_cta_liste = rg_cta | join: ',' | downcase
+  if blog.handle == 'ratgeber-vinylboden' or article.handle contains 'laminat'
+    unless rg_cta_liste contains 'verlegeservice'
+      assign rg_cta_liste = rg_cta_liste | append: ',verlegeservice'
+    endunless
+  endif
+  assign rg_cta_werte = rg_cta_liste | split: ','
+-%}
+
 {%- capture rg_cta_html -%}
-  {%- for rg_cta_wert in rg_cta -%}
+  {%- for rg_cta_wert in rg_cta_werte -%}
     {%- liquid
       assign rg_cta_typ = rg_cta_wert | strip | downcase
       assign rg_cta_titel = ''
@@ -139,7 +150,16 @@
         when 'verlegeservice'
           assign rg_cta_titel = section.settings.verlege_titel
           assign rg_cta_text = section.settings.verlege_text
-          assign rg_cta_link = section.settings.verlege_link | default: '/pages/liefer-verlegeservice'
+          # Ziel je Thema (21.12.2026): die allgemeine Seite gilt der Rollenware.
+          assign rg_verlege_ziel = '/pages/liefer-verlegeservice'
+          if article.handle contains 'treppe'
+            assign rg_verlege_ziel = '/pages/treppenverlegung'
+          elsif blog.handle == 'ratgeber-vinylboden' or article.handle contains 'laminat' or article.handle contains 'parkett'
+            assign rg_verlege_ziel = '/pages/vinylboden-verlegen'
+          elsif blog.handle == 'ratgeber-teppichboden'
+            assign rg_verlege_ziel = '/pages/teppichboden-verlegen-lassen'
+          endif
+          assign rg_cta_link = section.settings.verlege_link | default: rg_verlege_ziel
         when 'zubehoer'
           assign rg_cta_titel = section.settings.zubehoer_titel
           assign rg_cta_text = section.settings.zubehoer_text
@@ -362,15 +382,17 @@
     {%- comment -%}
       Naechster Schritt: kuratierter, hervorgehobener Verweis vor den verwandten
       Beitraegen. Erscheint nur, wenn ratgeber.naechster_schritt auf einen Artikel
-      desselben Blogs aufloest - unabhaengig davon, ob die Liste darunter an ist.
+      eines Ratgeber-Blogs aufloest - unabhaengig davon, ob die Liste darunter an ist.
     {%- endcomment -%}
     {%- liquid
       assign rg_naechster_artikel = blank
       if rg_naechster_handle != blank
-        for rg_naechster_kandidat in blog.articles
-          # article.handle ist "<blog>/<artikel>" - siehe sections/tp-bodenprobleme.liquid
-          assign rg_naechster_kandidat_handle = rg_naechster_kandidat.handle | split: '/' | last
-          if rg_naechster_kandidat_handle == rg_naechster_handle and rg_naechster_kandidat.id != article.id
+        # Ueber alle vier Ratgeber-Blogs suchen: Verweise duerfen den Bereich wechseln.
+        assign rg_blog_handles = 'ratgeber-teppichboden,ratgeber-vinylboden,ratgeber-untergrund,ratgeber-weitere-boeden' | split: ','
+        for rg_blog_handle in rg_blog_handles
+          assign rg_voll = rg_blog_handle | append: '/' | append: rg_naechster_handle
+          assign rg_naechster_kandidat = articles[rg_voll]
+          if rg_naechster_kandidat.id != blank and rg_naechster_kandidat.id != article.id
             assign rg_naechster_artikel = rg_naechster_kandidat
             break
           endif
@@ -393,8 +415,8 @@
 
     {%- comment -%}
       Verwandte Beitraege: die kuratierte Liste (ratgeber.verwandte) hat Vorrang,
-      in genau der hinterlegten Reihenfolge, aufgeloest ueber die Artikel
-      desselben Blogs. Handles ohne Treffer werden still uebersprungen, der
+      in genau der hinterlegten Reihenfolge, aufgeloest ueber alle vier
+      Ratgeber-Blogs. Handles ohne Treffer werden still uebersprungen, der
       Naechster-Schritt-Artikel taucht hier nicht noch einmal auf. Ist das
       Metafeld leer oder ergibt es keinen Treffer, greift die bisherige
       Tag-Ableitung: zuerst Artikel desselben Blogs mit gemeinsamem Tag, dann mit
@@ -412,9 +434,11 @@
           {%- assign rg_v_handle = rg_v_handle | strip -%}
           {%- if rg_v_handle == blank -%}{%- continue -%}{%- endif -%}
           {%- assign rg_v_kandidat = blank -%}
-          {%- for rg_v_probe_artikel in blog.articles -%}
-            {%- assign rg_v_probe_handle = rg_v_probe_artikel.handle | split: '/' | last -%}
-            {%- if rg_v_probe_handle == rg_v_handle -%}
+          {%- assign rg_v_blogs = 'ratgeber-teppichboden,ratgeber-vinylboden,ratgeber-untergrund,ratgeber-weitere-boeden' | split: ',' -%}
+          {%- for rg_v_blog in rg_v_blogs -%}
+            {%- assign rg_v_voll = rg_v_blog | append: '/' | append: rg_v_handle -%}
+            {%- assign rg_v_probe_artikel = articles[rg_v_voll] -%}
+            {%- if rg_v_probe_artikel.id != blank -%}
               {%- assign rg_v_kandidat = rg_v_probe_artikel -%}
               {%- break -%}
             {%- endif -%}
@@ -582,13 +606,13 @@
     { "type": "url", "id": "muster_link", "label": "Muster: Link", "info": "Leer = /pages/muster" },
     { "type": "text", "id": "verlege_titel", "label": "Verlegeservice: Titel", "default": "Verlegen lassen" },
     { "type": "text", "id": "verlege_text", "label": "Verlegeservice: Text", "default": "Aufmaß, Lieferung und Verlegung durch unser Team – in Oranienburg, Oberhavel und im Norden Berlins." },
-    { "type": "url", "id": "verlege_link", "label": "Verlegeservice: Link", "info": "Leer = /pages/liefer-verlegeservice" },
+    { "type": "url", "id": "verlege_link", "label": "Verlegeservice: Link", "info": "Leer = Ziel je nach Thema" },
     { "type": "text", "id": "zubehoer_titel", "label": "Zubehoer: Titel", "default": "Passendes Zubehör" },
     { "type": "text", "id": "zubehoer_text", "label": "Zubehoer: Text", "default": "Was Sie für die Verlegung zusätzlich brauchen." },
     { "type": "url", "id": "zubehoer_link", "label": "Zubehoer: Link", "info": "Nur wenn der Artikel keine Zubehoer-Kollektion nennt. Leer = /collections/zubehoer" },
 
     { "type": "header", "content": "Naechster Schritt" },
-    { "type": "paragraph", "content": "Erscheint nur, wenn das Artikel-Metafeld ratgeber.naechster_schritt auf einen Artikel desselben Blogs zeigt." },
+    { "type": "paragraph", "content": "Erscheint nur, wenn das Artikel-Metafeld ratgeber.naechster_schritt auf einen Ratgeber-Artikel zeigt." },
     { "type": "text", "id": "naechster_heading", "label": "Ueberschrift", "default": "Als Nächstes" },
 
     { "type": "header", "content": "Weitere Beitraege" },

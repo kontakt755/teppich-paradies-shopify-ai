@@ -47,6 +47,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { resolveBrowserExecutable } from '../qa/browser-resolver.mjs';
+import { wartenBisRuhig } from './last-warten.mjs';
 
 /** Dieselbe Version wie beim Ausgangswert vom 2026-09-22. */
 export const LIGHTHOUSE_VERSION = '13.5.0';
@@ -264,6 +265,9 @@ async function main() {
   console.log(`  OK  Browser ${browser.source}: ${browser.executablePath}`);
   const theme = await vorpruefung(planSeiten);
   if (nurPruefen) return console.log('\nVorpruefung bestanden, kein Lauf gestartet.');
+  // Unter Last misst Lighthouse den Rechner, nicht die Seite.
+  const lastlage = await wartenBisRuhig();
+  if (lastlage.grund === 'hoechstwartezeit') console.error('ACHTUNG: Messung unter hoher Rechnerlast - Werte nicht als Beleg verwenden.');
 
   const datum = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
   const ordner = join(homedir(), 'teppich-paradies-analyse', 'lighthouse', datum);

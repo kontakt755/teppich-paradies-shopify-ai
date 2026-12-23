@@ -130,6 +130,14 @@ test('manuelles Wiedereroeffnen loest keine doppelte Bestellung aus; geaenderte 
   await u.lauf(); assert.equal(u.mails.length, 1);
   assert.match(musterAutomatikAnzeige(u.dir, u.kontext(), u.katalog).auftraege.o1.klaeren[0].grund, /geändert/);
 });
+test('Teillieferung: erfuelltes Muster bei offener Bestellung ist kein geaenderter Umfang, Erstattung schon', async t => {
+  const u = umgebung(t); u.p.mengeBestellt = 1; await u.lauf(); assert.equal(u.mails.length, 1);
+  // Muster erfuellt, Bestellung bleibt offen (PARTIALLY_FULFILLED): offene Menge 0, bestellt bleibt 1.
+  u.p.bestellmenge.menge = 0;
+  assert.equal(musterAutomatikAnzeige(u.dir, u.kontext(), u.katalog).auftraege.o1.klaeren.length, 0);
+  u.p.mengeBestellt = 0;
+  assert.match(musterAutomatikAnzeige(u.dir, u.kontext(), u.katalog).auftraege.o1.klaeren[0].grund, /geändert/);
+});
 test('gesperrte oder kaputte Betriebsdateien werden nicht als leer interpretiert', async t => {
   const u = umgebung(t); fs.writeFileSync(path.join(u.dir, 'musterlager.json'), '{kaputt');
   await assert.rejects(u.lauf(), /Ablage/); assert.equal(u.mails.length, 0);
@@ -315,4 +323,39 @@ test('Sperrliste repariert: Hinweis weg, Bestellung laeuft weiter', async t => {
 test('Plan ohne Sperrliste bricht ab statt alles freizugeben', t => {
   const u = umgebung(t); const { konfig, journal } = musterAutomatikDaten(u.dir);
   assert.throws(() => musterAutomatikPlan(u.kontext(), u.katalog, konfig, journal), /Sperrliste fehlt/);
+});
+
+const bestellte = u => musterAutomatikDaten(u.dir).journal.sendungen.map(x => x.orderName);
+/** Zweite Bestellung `o2` eines Kunden mit demselben Muster, acht Minuten nach `o1`. */
+function zweite(u, { email = 'kunde@example.invalid', datum = '2026-10-23T11:08:00Z' } = {}) {
+  u.p.sku = 'M-TEST-1-050'; u.a.details.kunde.email = 'kunde@example.invalid';
+  const p2 = { ...u.p, orderId: 'o2', orderName: '#T2', lineItemId: 'p2', orderDatum: datum };
+  const a2 = { ...u.a, id: 'o2', name: '#T2', datum, positionen: [p2], details: { ...u.a.details, kunde: { name: 'Testkunde', email } } };
+  // Neueste zuerst, wie im Export: die Reihenfolge darf nicht entscheiden, welche Bestellung die doppelte ist.
+  u.modell.auftraege.unshift(a2); u.modell.musterGruppen[0].positionen.unshift(p2);
+  return { p2, a2 };
+}
+test('gleiches Muster, gleicher Kunde: nur die erste Bestellung geht raus, die zweite wird ein Klaerfall', async t => {
+  const u = umgebung(t); zweite(u);
+  assert.equal((await u.lauf()).verschickt, 1); assert.equal((await u.lauf()).verschickt, 0);
+  assert.deepEqual(bestellte(u), ['#T1']);
+  const plan = u.plan();
+  assert.deepEqual(plan.klaeren.map(k => [k.orderId, k.grund]), [['o2', 'Doppelt: gleiches Muster schon in #T1 angefragt']]);
+});
+for (const [name, aendern] of [
+  ['anderer Kunde', (u, z) => { z.a2.details.kunde.email = 'anderer@example.invalid'; }],
+  ['andere Farbe', (u, z) => { z.p2.sku = 'M-TEST-1-060'; }],
+  ['nur gleicher Name, ohne E-Mail und Telefon', (u, z) => { delete u.a.details.kunde.email; delete z.a2.details.kunde.email; }],
+  ['erste Bestellung liegt lange zurueck', (u, z) => { u.a.datum = '2026-09-01T10:00:00Z'; u.a.offen = false; }],
+  ['erste storniert und nie bestellt', u => { u.a.storniert = true; }],
+]) test(`Doppelt-Sperre greift nicht: ${name}`, async t => {
+  const u = umgebung(t); const z = zweite(u); aendern(u, z);
+  await u.lauf();
+  assert.ok(bestellte(u).includes('#T2'), 'die zweite Bestellung geht raus');
+});
+test('Doppelt-Sperre: erste storniert, aber schon beim Lieferanten bestellt - zweite bleibt stehen', async t => {
+  const u = umgebung(t); zweite(u);
+  setzeStatus(u.statusFile, { orderId: 'o1', lineItemId: 'p1', status: 'bestellt', actor: 'Test', jetzt: JETZT });
+  u.a.storniert = true;
+  assert.equal((await u.lauf()).verschickt, 0); assert.equal(u.mails.length, 0);
 });

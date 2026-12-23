@@ -31,7 +31,7 @@
 //
 // Optionen: --faden <name> (eigener Gespraechsname, Standard = ki),
 //           --modell <m> (Gemini: Standard = neuestes Gemini in -high laut `agy models`;
-//                         Claude: Standard sonnet, bei review opus, oder TP_KI_CLAUDE_MODELL),
+//                         Claude: Standard opus, oder TP_KI_CLAUDE_MODELL),
 //           --aufwand <low|medium|high|xhigh> (Codex, Claude und Gemini),
 //           --durch <codex|claude> (wer umsetzt oder prueft, Standard codex),
 //           --von <codex|claude|gemini|mensch> (wer beauftragt; Standard wird erkannt),
@@ -450,7 +450,14 @@ async function auftragAusfuehren(a, { datei, faeden, tiefe, aord }) {
   const art = auftragsArt(a);
   const an = art === 'frage' ? a.befehl : (a.durch || 'codex');
   const thema = a.thema ?? (art === 'review' ? `pr-${a.pr}${an === 'claude' ? '-claude' : ''}` : (a.faden || an));
-  a.zusatz = await stdinText(); // gehoert zum Auftragstext (Wiederholungsschutz, Hintergrundkind)
+  // gehoert zum Auftragstext (Wiederholungsschutz, Hintergrundkind). Das Hintergrundkind liest
+  // seine Eingabedatei direkt: process.stdin.destroy() auf einer Datei schliesst fd 0 und bricht
+  // unter Node 24 mit "uv__close: Assertion fd > STDERR_FILENO" ab (Issue 3282).
+  if (a.auftrag) {
+    try { a.zusatz = fs.readFileSync(path.join(aord, `${a.auftrag}.eingabe`), 'utf8'); } catch { a.zusatz = ''; }
+  } else {
+    a.zusatz = await stdinText();
+  }
 
   let auftrag;
   const token = a.hintergrund && !a.auftrag ? crypto.randomBytes(8).toString('hex') : null;
@@ -619,9 +626,9 @@ function meldung(text) {
   auftragErgebnis.meldungen.push(text.trim());
 }
 
-/** Standardmodell fuer Claude: sonnet (Fragen, Umsetzen), opus nur fuer Reviews (Skill model-routing). */
+/** Standardmodell fuer Claude: opus fuer alles (Benutzer 2026-12-22, Skill codex). */
 export function claudeModell(art, modell, env = process.env) {
-  return modell || env.TP_KI_CLAUDE_MODELL || (art === 'review' ? 'opus' : 'sonnet');
+  return modell || env.TP_KI_CLAUDE_MODELL || 'opus';
 }
 
 async function frageKi({ ki, id, frage, cd, tiefe, modell, aufwand, schreiben = false, art = 'frage', auftrag = null, haupt = null }) {

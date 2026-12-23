@@ -136,7 +136,7 @@
                   "type": "tp-category-image",
                   "name": "TP Kategoriebild",
                   "settings": {
-                    "asset_filename": "tp-vinyl-klickvinyl-kategorie-2026.jpg",
+                    "asset_filename": "tp-vinyl-klickvinyl-kategorie-2026.webp",
                     "sofort_laden": true,
                     "alt": "Klickvinyl-Planken mit sichtbarer Klickverbindung und Schichtaufbau",
                     "link": "shopify://collections/vinylboden-klickvinyl"
@@ -207,7 +207,7 @@
                   "type": "tp-category-image",
                   "name": "TP Kategoriebild",
                   "settings": {
-                    "asset_filename": "tp-vinyl-klebevinyl-kategorie-2026.jpg",
+                    "asset_filename": "tp-vinyl-klebevinyl-kategorie-2026.webp",
                     "sofort_laden": true,
                     "alt": "Sehr dünne Klebevinyl-Planke ohne Klickverbindung auf vorbereitetem Untergrund",
                     "link": "shopify://collections/vinylboden-klebevinyl"
@@ -278,7 +278,7 @@
                   "type": "tp-category-image",
                   "name": "TP Kategoriebild",
                   "settings": {
-                    "asset_filename": "tp-vinyl-rollenvinyl-kategorie-2026.jpg",
+                    "asset_filename": "tp-vinyl-rollenvinyl-kategorie-2026.webp",
                     "sofort_laden": true,
                     "alt": "Breite Rolle mit teilweise ausgerollter Vinyl-Bahnenware",
                     "link": "shopify://collections/vinylboden-vinyl-von-der-rolle"
@@ -289,7 +289,7 @@
                   "type": "tp-category-copy",
                   "name": "TP Kategorietext",
                   "settings": {
-                    "category": "Vinyl von der Rolle",
+                    "category": "PVC-Boden Meterware",
                     "benefit": "Große Flächen. Weniger Fugen.",
                     "detail": "Pflegeleichte Bahnenware für Wohn- und Nutzräume."
                   },
@@ -299,7 +299,7 @@
                   "type": "button",
                   "name": "t:names.button",
                   "settings": {
-                    "label": "Rollenvinyl ansehen",
+                    "label": "PVC-Boden Meterware ansehen",
                     "link": "shopify://collections/vinylboden-vinyl-von-der-rolle",
                     "open_in_new_tab": false,
                     "style_class": "button-secondary",
@@ -406,6 +406,7 @@
         "button": "Boden-Finder starten",
         "bequem_link": "Oder: Vorschläge von uns anfordern",
         "kompakt": true,
+        "einzeilig": true,
         "abstand_oben": 0,
         "abstand_unten": 16
       }
@@ -439,6 +440,12 @@
           },
           "blocks": {}
         },
+        "tp_kategorie_produktsprung": {
+          "type": "tp-kategorie-produktsprung",
+          "settings": {
+            "als_knopf": true
+          }
+        },
         "tp_unterkategorien": {
           "type": "tp-unterkategorien",
           "settings": {
@@ -458,6 +465,7 @@
       "block_order": [
         "text_tqQTNE",
         "text_twGGkJ",
+        "tp_kategorie_produktsprung",
         "tp_unterkategorien"
       ],
       "name": "Collection heading",
@@ -485,8 +493,8 @@
         "overlay_color": "#00000026",
         "overlay_style": "solid",
         "gradient_direction": "to top",
-        "padding-block-start": 48,
-        "padding-block-end": 48
+        "padding-block-start": 24,
+        "padding-block-end": 16
       }
     },
     "main": {

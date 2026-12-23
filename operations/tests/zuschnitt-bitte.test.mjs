@@ -46,6 +46,20 @@ test('Erkennung: Restposten ja, normale Ware, Muster, Eigenleistung, Einzelstuec
   assert.deepEqual(f[0].positionen.map(p => p.lineItemId), ['a', 'f']);
 });
 
+test('Erkennung: Rollen-Komponente eines Bundles (Bestandsabgang) wird nicht zum Schneiden geschickt', async t => {
+  const teppich = position({ lineItemId: 'k1', sku: 'TPR0001-VOR-KETTEL', titel: 'Testteppich Kettelteppich nach Maß' });
+  const komponente = position({ lineItemId: 'k2', sku: 'TPR0001-VOR-ROLLE', titel: 'Testrolle – Restposten, 400 cm', menge: 8, kundenmenge: '8 Stk.', ausfuehrung: [], masspruefung: { status: 'bestand', hinweis: 'Bestandsabgang – nicht separat zuschneiden' } });
+  const f = zuschnittFaelle({ daten: { verfuegbar: true, zeilen: [zeile('o1', '#T1', [teppich, komponente])] }, jetzt: JETZT });
+  assert.deepEqual(f[0].positionen.map(p => p.lineItemId), ['k1']);
+  // Eine direkt verkaufte Restrolle (ohne Bundle) bleibt dabei.
+  assert.deepEqual(zuschnittFaelle({ daten: { verfuegbar: true, zeilen: [zeile('o1', '#T1', [position({ masspruefung: { status: 'ok' } })])] }, jetzt: JETZT })[0].positionen.length, 1);
+  const u = umgebung(t, { zeilen: [zeile('o1', '#T1', [teppich, komponente])] });
+  await u.lauf();
+  assert.equal(u.mails.length, 1);
+  assert.doesNotMatch(u.mails[0].betreff, /weitere/);
+  assert.equal(leseAufgaben(ladenAufgabenPfad(u.dir)).length, 1);
+});
+
 test('Erkennung: Storno, unbezahlt, Test, schon zugeschnitten und raus nie', () => {
   const p = position();
   const daten = { verfuegbar: true, zeilen: [
@@ -161,4 +175,11 @@ test('Frist: naechster Werktag, Freitag springt auf Montag', () => {
   assert.equal(fristText(new Date('2026-12-07T10:00:00Z')), 'Dienstag, 08.12.2026');
   assert.equal(fristText(new Date('2026-12-04T10:00:00Z')), 'Montag, 07.12.2026');
   assert.ok(zuschnittKonfigPfad('/x').endsWith('sekretaer/zuschnitt-bitte.json'));
+});
+
+test('Frist: geschlossene Tage (24./31.12.) und Feiertage zaehlen wie Wochenende', () => {
+  assert.equal(fristText(new Date('2026-12-23T10:00:00Z')), 'Montag, 28.12.2026');
+  assert.equal(fristText(new Date('2026-12-30T10:00:00Z')), 'Montag, 04.01.2027');
+  assert.equal(fristText(new Date('2026-12-22T23:30:00Z')), 'Montag, 28.12.2026', '00:30 Berlin ist schon der 23.');
+  assert.equal(fristText(new Date('2027-01-05T10:00:00Z')), 'Mittwoch, 06.01.2027', 'normaler Dienstag');
 });

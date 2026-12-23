@@ -13,7 +13,7 @@ import { LABELS, NAMESPACE, KEY } from '../../scripts/preisfilter-abgleich.mjs';
 const root = path.resolve(import.meta.dirname, '../..');
 const lies = (d) => fs.readFileSync(path.join(root, d), 'utf8');
 const ohneDoc = (s) => s.replace(/{%-?\s*doc\s*-?%}[\s\S]*?{%-?\s*enddoc\s*-?%}/, '');
-const ohneScript = (s) => s.replace(/<script[^>]*tp-preisklassen\.js[^>]*><\/script>/, '').replace(/<script[^>]*tp-unterkategorien-leiste\.js[^>]*><\/script>\n/, '');
+const ohneScript = (s) => s.replace(/<script[^>]*tp-preisklassen\.js[^>]*><\/script>/, '').replace(/<script>\s*\(function \(src\) \{[\s\S]*?tp-unterkategorien-leiste\.js[\s\S]*?<\/script>\n/, '');
 const ohneBloecke = (s) => s
   .replace(/\{\{ 'tp-preisklassen\.css' \| asset_url \| stylesheet_tag \}\}\n/, '')
   .replace(/\{\{ 'tp-dropdown\.css' \| asset_url \| stylesheet_tag \}\}\n/, '')
@@ -108,6 +108,26 @@ test('andere aktive Filter und Sortierung bleiben erhalten; aktive Klasse nimmt 
   assert.deepEqual(hin.searchParams.getAll(PARAM), ['40 bis 60 €/m²']);
   assert.equal(hin.searchParams.get('filter.v.t.shopify.color-pattern'), 'gid://shopify/TaxonomyValue/8');
   assert.match(html, /Alle Preise zeigen/);
+});
+
+test('zwei aktive Klassen: Abwaehlen der einen laesst die anderen gesetzten Bereiche stehen', async () => {
+  const html = await render(sammlung({ sort: 'price-ascending', werte: [
+    wert('40 bis 60 €/m²', 12, true), wert('80 bis 100 €/m²', 5, true),
+    wert('100 bis 150 €/m²', 4), wert('ab 150 €/m²', 3, true),
+  ] }));
+  const k = kacheln(html);
+  const komfort = k.find((x) => x.name === 'Komfort');
+  const premium = k.find((x) => x.name === 'Premium');
+  assert.equal(komfort.aktiv, true);
+  assert.equal(premium.aktiv, true);
+  const ohneKomfort = new URL(komfort.href, 'https://x.test');
+  assert.deepEqual(ohneKomfort.searchParams.getAll(PARAM), ['80 bis 100 €/m²', 'ab 150 €/m²']);
+  assert.equal(ohneKomfort.searchParams.get('sort_by'), 'price-ascending');
+  const ohnePremium = new URL(premium.href, 'https://x.test');
+  assert.deepEqual(ohnePremium.searchParams.getAll(PARAM), ['40 bis 60 €/m²', 'ab 150 €/m²']);
+  // "Alle Preise zeigen" nimmt weiterhin alle Bereiche heraus.
+  const alle = html.match(/<a class="tp-pk__alle" href="([^"]*)"/)[1].replace(/&amp;/g, '&');
+  assert.deepEqual(new URL(alle, 'https://x.test').searchParams.getAll(PARAM), []);
 });
 
 test('ohne Filter oder mit weniger als zwei Klassen erscheint nichts, die leere Huelle bleibt fuer die naechste Filteraenderung', async () => {
@@ -244,4 +264,11 @@ test('nur ein Bereich einer Klasse gesetzt: Kachel bleibt ungewaehlt und fuehrt 
   assert.deepEqual(ziel.searchParams.getAll(PARAM), ['100 bis 150 €/m²', 'ab 150 €/m²']);
   assert.match(html, /Alle Preise zeigen/);
   assert.match(html, /data-tp-mdd-wert="ab 150 €\/m²"/);
+});
+
+test('Dropdown-Skript wird nicht doppelt eingebunden: nur nachladen, wenn die Seite es noch nicht hat', () => {
+  const roh = lies('sections/tp-preisklassen.liquid');
+  assert.doesNotMatch(roh, /<script src="{{ 'tp-unterkategorien-leiste\.js'/, 'kein fester Script-Tag, die Unterkategorien-Leiste laedt es schon');
+  assert.match(roh, /document\.querySelector\('script\[src\*="\/tp-unterkategorien-leiste\.js"\]'\)/);
+  assert.match(roh, /\{\{ 'tp-unterkategorien-leiste\.js' \| asset_url \| json \}\}/);
 });

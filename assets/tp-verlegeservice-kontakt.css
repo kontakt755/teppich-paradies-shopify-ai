@@ -182,7 +182,7 @@
 
   .tp-vsk__eyebrow {
     margin: 0 0 10px;
-    color: #8d714c;
+    color: var(--tp-muted, #595959);
     font-size: var(--tp-fs-sm);
     font-weight: 700;
     letter-spacing: 0.08em;

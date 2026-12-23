@@ -36,6 +36,7 @@ Besuch -> Produkt angesehen -> Farbe gewaehlt -> Masse eingegeben
 | Ratgeber (Einstieg vor dem Produkt) | `tp_ratgeber_cta_klick` | dieses Snippet |
 | Bodenwissen (Einstieg vor dem Produkt) | `tp_bodenwissen_problem_gewaehlt`, `tp_bodenwissen_lexikon`, `tp_bodenwissen_rechner` | dieses Snippet |
 | Bodenwissen-Suche | `tp_bodenwissen_suche`, `tp_bodenwissen_suche_leer` | `assets/tp-bodenwissen-suche.js` |
+| Ratgeber-Heft (Lesen im Heft der Uebersicht) | `tp_ratgeber_heft_seite` | `assets/tp-magazin-heft.js` |
 
 ## Ereignisse
 
@@ -45,8 +46,7 @@ Besuch -> Produkt angesehen -> Farbe gewaehlt -> Masse eingegeben
 | `tp_masse_eingegeben` | erste gueltige Eingabe (`change`) je Rechner und Seitenaufruf | `page`, `product_handle`, `rechner` (rollware\|paket\|wunschmass\|einfassung\|zubehoer) | Masse eingegeben |
 | `tp_mass_gueltig` | Eigene Eingabe am Maß (Felder, Größenvorschlag, Raummaß-Helfer), danach zeigt der Rechner einen Preis; Vorbelegung und Maß aus der Adresse allein zählen nicht. Einmal je Rechner und Seitenaufruf | `page`, `product_handle`, `rechner` (einfassung\|rollware) | Maß gültig (#2996) |
 | `tp_endpreis_sichtbar` | Wie oben, und die Mitte des Preises im Rechner liegt unverdeckt im Fenster (geprüft nach 800 ms Ruhe). Der Preis in der Kaufleiste zählt nicht. Einmal je Rechner und Seitenaufruf | wie oben, keine Maße oder Beträge | Preis gesehen (#2996) |
-| `tp_muster_cta_klick` | Klick auf einen Link zu `/pages/muster`, den Muster-Knopf (`tp-muster-cta.liquid`) oder den Muster-Link im Rollenware-Rechner (`data-muster-link`) | `page`, `product_handle`, `ort` (`leiste` = Knopf „Muster“ in der Kaufleiste unten, sonst `seite`), `lager_hinweis` (true = Zeile „Muster dieser Farbe auf Lager“ war beim Klick sichtbar) | Muster |
-| `tp_muster_lager_ansicht` | Die Zeile „Muster dieser Farbe auf Lager“ wird zu mind. 60 % sichtbar, einmal je Seitenaufruf (Issue 3219, Messung in 2071) | `product_handle` | Muster |
+| `tp_muster_cta_klick` | Klick auf einen Link zu `/pages/muster`, den Muster-Knopf (`tp-muster-cta.liquid`) oder den Muster-Link im Rollenware-Rechner (`data-muster-link`) | `page`, `product_handle`, `ort` (`leiste` = Knopf „Muster“ in der Kaufleiste unten, sonst `seite`) | Muster |
 | `tp_muster_im_warenkorb` | erfolgreiches `/cart/add.js` im Musterkonfigurator (`tp:muster-warenkorb`), Uebergabe per sessionStorage an `/cart`, nur mit Analyse-Einwilligung (siehe Risiken) | `page`, `anzahl` (hinzugefuegte Farben) | Muster |
 | `tp_muster_seite_geoeffnet` | Aufruf der Musterseite (`[data-tp-sample-checkout]`), einmal je Seitenaufruf, nur mit Analyse-Einwilligung | `page`, `herkunft` (`direkt`\|`extern`\|`startseite`\|`produktseite`\|`kategorie`\|`warenkorb`\|`muster`\|`sonstige`, nur ein Wort aus dem Referrer-Pfad), `product_handle` (aus `?produkt=`, fehlt ohne gueltigen Wert) | Muster (Musterweg, Dez. 2026) |
 | `tp_muster_farbkarte_gewaehlt` | Farbkarte auf der Musterseite angetippt und dadurch gewaehlt (`tp:muster-farbkarte`); Abwahl und Vorauswahl aus `?farbe=` zaehlen nicht | `page`, `product_handle`, `position` (Nummer der Karte, ab 1), `anzahl_ausgewaehlt` (nach der Wahl) | Muster |
@@ -59,10 +59,13 @@ Besuch -> Produkt angesehen -> Farbe gewaehlt -> Masse eingegeben
 | `tp_rabattcode_eingegeben` | `submit` auf dem Rabattcode-Formular im Warenkorb | `page`, `erfolg` (true\|false\|unknown) | Warenkorb-Pflege |
 | `tp_newsletter_anmeldung_abgeschickt` | `submit` auf `form[data-tp-newsletter-form]` | `page`, `quelle` (`data-tp-newsletter-quelle`) | Newsletter |
 | `tp_newsletter_anmeldung_erfolg` | Seitenaufruf mit `[data-tp-newsletter-erfolg]` oder `?customer_posted=true` | `page` | Newsletter |
-| `tp_ratgeber_cta_klick` | Klick auf einen Link innerhalb `[data-tp-rg-cta]` | `page`, `ziel` (Pfad ohne Query), `cta_typ` (Wert von `data-tp-rg-cta`), `ort` (`oben` = Kaufbox nach der Kurzantwort, `unten` = „Passend dazu“) | Ratgeber |
+| `tp_ratgeber_cta_klick` | Klick auf einen Link innerhalb `[data-tp-rg-cta]` | `page`, `ziel` (Pfad ohne Query), `cta_typ` (Wert von `data-tp-rg-cta`), `ort` (`oben` = Kaufbox nach der Kurzantwort, `unten` = „Passend dazu“, `heft` = im Heft der Ratgeber-Uebersicht; dort auch `cta_typ` `beitrag` = Link zur ganzen Artikelseite) | Ratgeber |
+| `tp_ratgeber_heft_seite` | Heftseite aufgeschlagen (Klick im Verzeichnis, Blaettern, Zurueck/Vorwaerts) in `assets/tp-magazin-heft.js`; ersetzt den Seitenaufruf, den das Heft nicht ausloest. `dataLayer` nur mit Analyse-Einwilligung | `page`, `ziel` (Pfad des Artikels), `seite` (Seitenzahl im Heft) | Ratgeber |
 | `tp_bodenwissen_problem_gewaehlt` | Klick auf `.tp-bp__link` im Problem-Finder | `page`, `belag`, `symptom`, `ziel` | Ratgeber |
 | `tp_bodenwissen_lexikon` | Aufklappen eines Fachbegriffs (`summary` ueber `[data-tp-bw-lexikon]`) oder Sprung in der Lexikon-Navigation | `page`, `begriff`, `von` (`produkt`\|`ratgeber`\|`lexikon`) | Ratgeber |
 | `tp_bodenwissen_rechner` | erster Klick auf `[data-berechnen]` im Bedarfsrechner, einmal je Seitenaufruf | `page`, `rechner` | Ratgeber |
+
+`tp_haupt_in_warenkorb` (Custom Pixel, aus `product_added_to_cart`): zaehlt nur die Hauptposition, ohne Muster und ohne Produkttyp `Service` (Kettelservice, Formzuschlag, Wunschmass-Pauschale, Laeufer-Einfassung), ohne Menge; fuer Quoten statt dem `add_to_cart` der Google-App (zaehlt je Zeile, Menge in cm).
 
 Alle `tp_`-Ereignisse tragen `intern: '1'`, wenn das Geraet einmal `?tp_intern=1` aufgerufen hat
 (eigene Testsitzungen, #3009; `?tp_intern=0` hebt es auf). In GA4 danach filtern.

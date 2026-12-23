@@ -361,6 +361,10 @@ class StickyAddToCartComponent extends Component {
     // bleibt trotzdem und fuehrt zum Feld (w-376).
     const usable = !target.hidden || unvollstaendig;
     addToCartButton.disabled = !unvollstaendig && this.#targetBlocked(target);
+    // Seiten mit Aufklappzeilen: der Schritt zum Massfeld ist dunkel, Rot bleibt dem Kauf
+    // (snippets/tp-klappzeile-kopf) - wie der Knopf im Kaufbereich.
+    if (unvollstaendig && target.closest('[data-tp-klappweg]')) addToCartButton.setAttribute('data-tp-schritt', '');
+    else addToCartButton.removeAttribute('data-tp-schritt');
 
     const label = addToCartButton.querySelector('.add-to-cart-text__content > span');
     if (label) {
@@ -789,19 +793,41 @@ class StickyAddToCartComponent extends Component {
    * Mass "Muster" und "Masse eingeben" (springt zum Feld, siehe
    * handleAddToCartClick); kaufbereit legt sie nichts ungesehen in den
    * Warenkorb.
+   * "Im Bild" endet an der unteren Kante des freien Bildes (#bildUnten): ein
+   * Knopf unter dem Cookie-Hinweis ist nicht zu sehen.
    * @param {DOMRect} rect Kante des Kaufweg-Ankers (Rueckfall ohne Knopf)
    */
   #leisteZeigen(rect) {
-    const vh = window.innerHeight;
+    const unten = this.#bildUnten();
     // Messpunkt ist der Hauptkaufknopf; ist er nicht messbar (verborgen,
     // Paketprodukt ohne Knopf), gilt die Kante des Kaufweg-Ankers.
-    const knopf = this.#targetAddToCartButton?.getBoundingClientRect();
+    // Vorlage einfassung: solange der Kaufknopf verborgen ist, steht an seiner Stelle
+    // der Hinweisknopf zum Massfeld.
+    const ziel = this.#targetAddToCartButton;
+    const hinweis = ziel?.hidden ? ziel.closest('[data-tp-ek][data-tp-klappweg]')?.querySelector('[data-cta-hinweis]') : null;
+    const knopf = (hinweis ?? ziel)?.getBoundingClientRect();
     const ref = knopf && knopf.height > 0 ? knopf : rect;
     if (ref.bottom < 0) return true;
     // Knopf im Bild: Leiste weg
-    if (ref.top < vh) return false;
+    if (ref.top < unten) return false;
     // Knopf unterhalb: erst nach dem ersten Scrollen
     return window.scrollY > 120;
+  }
+
+  /**
+   * Untere Kante des freien Bildes: die Fensterhoehe - oder die Oberkante des
+   * Cookie-Hinweises von Shopify, solange er unten fest im Bild steht (am
+   * Handy, bis der Kunde entschieden hat: snippets/tp-mobil.liquid). Ist die
+   * Leiste eingeblendet, steht der Hinweis 74 px hoeher; die Leiste geht also
+   * erst weg, wenn der Knopf darueber frei ist, und flackert nicht. Am Desktop
+   * steht der Hinweis oben und zaehlt hier nicht.
+   * @returns {number}
+   */
+  #bildUnten() {
+    const vh = window.innerHeight;
+    const hinweis = document.getElementById('shopify-pc__banner')?.getBoundingClientRect();
+    if (!hinweis || hinweis.height <= 0 || hinweis.top < vh / 2 || hinweis.top >= vh) return vh;
+    return hinweis.top;
   }
 
   #clearPendingCartAdd() {

@@ -95,8 +95,17 @@ test('Allgemeine Musteranfrage ohne Produkt behaelt den vorhandenen Kontext', ()
   assert.equal(p.fields.get('Produkt').value, '');
 });
 
-test('Andere Themen und selbstbedienter Mustermodus erhalten keinen Einstiegssprung', () => {
-  for (const thema of ['', 'angebot', 'beratung', 'verlegung', 'muster', 'unbekannt']) {
+test('Alle bekannten Anfragethemen springen zum vorbelegten Formular (Pruefung 22.12.2026)', () => {
+  for (const thema of ['angebot', 'beratung', 'verlegung', 'maler', 'reklamation']) {
+    const p = seite({ search: '?thema=' + thema });
+    p.flush();
+    assert.deepEqual(p.focus.map(x => x.target), ['hint'], thema);
+    assert.equal(p.scroll.length, 1, thema);
+  }
+});
+
+test('Ohne oder mit unbekanntem Thema und im selbstbedienten Mustermodus kein Einstiegssprung', () => {
+  for (const thema of ['', 'muster', 'unbekannt']) {
     const p = seite({ search: thema ? '?thema=' + thema : '' });
     p.flush();
     assert.equal(p.focus.length, 0, thema);
@@ -192,7 +201,7 @@ test('Vorhandener Hinweis ist fokussierbar, ohne Eingabe-Autofokus oder neuen Ta
   assert.doesNotMatch(markup, /\sautofocus(?:\s|=|>)/);
 });
 
-test('Verlege- und Angebotsanfrage blenden PLZ und Telefon ein, andere Themen nicht', () => {
+test('Verlege- und Angebotsanfrage blenden die PLZ ein, andere Themen nicht; Telefon steht immer da', () => {
   for (const thema of ['verlegung', 'angebot']) {
     const p = seite({ search: '?thema=' + thema + '&produkt=Eiche%20Hell' });
     assert.equal(p.rootAttributes.has('data-anfrage-felder'), true, thema);
@@ -201,9 +210,13 @@ test('Verlege- und Angebotsanfrage blenden PLZ und Telefon ein, andere Themen ni
     const p = seite({ search: thema ? '?thema=' + thema : '' });
     assert.equal(p.rootAttributes.has('data-anfrage-felder'), false, thema);
   }
-  // Im Markup tragen genau PLZ und Telefon die Markierung, beide ohne required.
+  // Im Markup traegt genau die PLZ die Markierung, ohne required.
   const felder = [...markup.matchAll(/<div data-sample-field data-anfrage-feld>\s*<label for="(\w+)"[\s\S]*?<input([^>]*)>/g)];
-  assert.deepEqual(felder.map(m => m[1]), ['ContactFormZip', 'ContactFormPhone']);
+  assert.deepEqual(felder.map(m => m[1]), ['ContactFormZip']);
   for (const m of felder) assert.doesNotMatch(m[2], /required/);
   assert.match(markup, /\[data-tp-sample-request\]\[data-anfrage-felder\] \[data-anfrage-feld\] \{\s*display: block;/);
+  // Telefon: genau ein Feld, freiwillig, in keiner standardmaessig versteckten Huelle.
+  assert.equal(markup.match(/name="contact\[Telefon\]"/g).length, 1);
+  assert.match(markup, /<div data-telefon-feld>\s*<label for="ContactFormPhone">Telefon \(optional\)<\/label>\s*<input type="tel"(?![^>]*required)[^>]*>/);
+  assert.doesNotMatch(markup, /\[data-telefon-feld\] \{\s*display: none/);
 });

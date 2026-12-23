@@ -11,7 +11,7 @@ zweite Regelquelle. Vorfaelle: `docs/lessons/produktimport.md`. Schreibzugriff u
 Produktdatenregeln: `shopify-daten.md` in diesem Ordner.
 
 Lieferantennamen gehoeren nicht ins Repository, in Commit-/PR-Texte oder in
-`npm run task`-Notizen: nur **Lieferant A** bis **D**, Linien **A-1** bis **A-3**,
+`npm run task`-Notizen: nur Pseudonyme (**Lieferant A, B, C …**), Linien **A-1** bis **A-3**,
 URLs als `lieferant-a.example`. Rohdaten nur unter `~/teppich-paradies-analyse/lieferantendaten/`.
 
 ## Ablauf
@@ -57,16 +57,18 @@ URLs als `lieferant-a.example`. Rohdaten nur unter `~/teppich-paradies-analyse/l
    Einkaufsfelder. Nie bei Massanfertigung (`einfassung`, `wunschmass-fertig`):
    die tragen ihre eigene Lieferzeit (z. B. "ca. 2–3 Wochen", "ca. 14 Tage").
 7. **Medien:** `productCreateMedia` mit der Lieferanten-URL, 15-20 je Aufruf; danach
-   Variantenbild per `productVariantsBulkUpdate` mit `mediaId`.
+   Variantenbild per `productVariantsBulkUpdate` mit `mediaId`. Bildgroesse vorher
+   pruefen (hoechstens 2400 px, JPG ≈ 82): Regel "Bildgröße" in Abschnitt 1 der Arbeitsweise.
 8. **Veroeffentlichen:** `status: ACTIVE` reicht nicht - `publishablePublish` auf die
    Verkaufskanaele des Referenzprodukts (IDs aus Schritt 1 lesen, nicht aus dem Gedaechtnis).
 9. **Gegenprobe nach jedem Schreibvorgang:** Variantenzahl, SKU, Optionswerte,
    `variant.image`, Metafelder, Veroeffentlichung. `userErrors: []` ist kein Beleg.
 10. **Muster - zuerst klaeren, ob die Ware Musterservice hat** (Arbeitsweise, Abschnitt 9):
     Teppichfliesen, Teppichplanken und Sauberlauf-Fliesen bekommen den Tag `ohne-muster` und
-    **kein** Musterprodukt. Dasselbe gilt fuer die ganze Kollektion, sobald der Lieferant
-    eine ihrer Farben nicht als Muster liefert: Tag an jedes Warenprodukt, kein Musterprodukt
-    (ein vorhandenes auf DRAFT).
+    **kein** Musterprodukt. Liefert der Lieferant bei Teppichboden einzelne Farben nicht als
+    Muster, wird nur diese Farbe gesperrt, die Linie behaelt ihre Muster (Benutzer 2026-12-03);
+    Einzelprodukte ohne Farbvarianten bekommen `ohne-muster`. Uebrige Kollektionen: Arbeitsweise,
+    Abschnitt 9.
     Sonst nach `domains/shopify/benachrichtigungen/musterartikel.md` (verbindlich):
     eigenes Produkt `muster-<Handle des Quellprodukts>`, Titel `Muster <Name ohne Breite>`,
     dieselbe Option wie die Quelle, eine Variante je Farbe, SKU `M-<SKU der Quellvariante>`,

@@ -1,0 +1,64 @@
+{% doc %}
+  Kopf einer Aufklappzeile auf der Produktseite (Benutzer 2026-12-23, Variante A):
+  Bild, Name, Unterzeile und "Aendern". Steht als erstes Kind in
+  <details class="tp-klappzeile" data-tp-klappzeile>; darin liegt die Auswahl als
+  gewoehnliche Radio-Gruppe. Nach dem Antippen einer Moeglichkeit klappt
+  assets/tp-klappzeile.js die Zeile wieder zu. Ohne Skript bleibt sie bedienbar.
+
+  Name, Unterzeile und Bild aktualisiert, wem die Auswahl gehoert:
+  assets/tp-mass-auswahl.js (Form) und assets/tp-rollware-rechner.js (Zuschnitt).
+
+  @param {string} name - gewaehlte Moeglichkeit
+  @param {string} zusatz - Unterzeile, z. B. "9 Formen zur Auswahl"
+  @param {string} [bild] - SVG der gewaehlten Moeglichkeit
+{% enddoc %}
+<summary class="tp-klappzeile__kopf">
+  <span class="tp-klappzeile__bild" data-klapp-bild aria-hidden="true">{{ bild }}</span>
+  <span class="tp-klappzeile__text">
+    <span class="tp-klappzeile__name" data-klapp-name>{{ name }}</span>
+    <span class="tp-klappzeile__zusatz" data-klapp-zusatz>{{ zusatz }}</span>
+  </span>
+  <span class="tp-klappzeile__aktion"><span class="tp-klappzeile__auf">Ändern</span><span class="tp-klappzeile__zu">Schließen</span></span>
+</summary>
+<script src="{{ 'tp-klappzeile.js' | asset_url }}" defer></script>
+
+{% stylesheet %}
+  /* Schrittkoepfe auf Seiten mit Aufklappzeilen: gefuellter Kreis, normale Schreibweise */
+  .shopify-section:has([data-tp-klappweg]) .tp-step-heading.tp-step-heading { gap: 10px; margin: 0 0 10px; }
+  .shopify-section:has([data-tp-klappweg]) .tp-step-heading .tp-step-heading__number.tp-step-heading__number {
+    display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%;
+    background: var(--tp-ink, #1d1a17); color: #fff; font-size: var(--tp-fs-sm); line-height: 1;
+  }
+  .shopify-section:has([data-tp-klappweg]) .tp-step-heading .tp-step-heading__number.tp-step-heading__number::after { content: none; }
+  .shopify-section:has([data-tp-klappweg]) .tp-step-heading .tp-step-heading__label.tp-step-heading__label {
+    font-size: var(--tp-fs-md); font-weight: 700; line-height: 1.3; letter-spacing: 0; text-transform: none;
+  }
+
+  .shopify-section:has([data-tp-klappweg]) .tp-step .tp-step-heading.tp-step-heading { margin: 0; }
+  /* Bildzaehler am Handy rechts unten: in der Mitte laege er auf dem Bildhinweis */
+  .shopify-section:has([data-tp-klappweg]) .media-gallery__mobile-controls .slideshow-controls__counter { margin-inline: auto var(--margin-sm); }
+
+  /* Eine Zeile sieht ueberall gleich aus: Farbe (tp-farbauswahl), Form und Zuschnitt */
+  .tp-klappzeile { border: 1px solid var(--tp-linie-eingabe, #8a8178); border-radius: var(--tp-r-karte, 10px); background: var(--color-background, #fff); }
+  .tp-klappzeile__kopf {
+    display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 14px 8px 8px; cursor: pointer; list-style: none;
+  }
+  .tp-klappzeile__kopf::-webkit-details-marker { display: none; }
+  .tp-klappzeile__kopf:focus-visible { outline: 2px solid var(--tp-ink, #1d1a17); outline-offset: 2px; border-radius: var(--tp-r-karte, 10px); }
+  .tp-klappzeile__bild {
+    flex: none; display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: var(--tp-r-knopf, 8px);
+    background: var(--tp-flaeche-2, #f6f2ec);
+  }
+  .tp-klappzeile__bild svg { width: 44px; height: 32px; fill: #fff; stroke: var(--tp-ink, #1d1a17); stroke-width: 1.2; }
+  .tp-klappzeile__text { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .tp-klappzeile__name { font-size: var(--tp-fs-md); font-weight: 600; line-height: 1.25; }
+  .tp-klappzeile__zusatz { font-size: var(--tp-fs-sm); line-height: 1.3; color: var(--tp-muted, #595959); }
+  .tp-klappzeile__aktion { flex: none; font-size: var(--tp-fs-sm); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+  .tp-klappzeile__zu, .tp-klappzeile[open] .tp-klappzeile__auf { display: none; }
+  .tp-klappzeile[open] .tp-klappzeile__zu { display: inline; }
+  .tp-klappzeile__inhalt { padding: 4px 10px 10px; }
+  .shopify-section:has([data-tp-klappweg]) .tp-fa__ausloeser { border-color: var(--tp-linie-eingabe, #8a8178); }
+
+  /* Naechster Schritt statt Kauf: die klebende Leiste ist dann dunkel, Rot bleibt dem Kauf */
+  sticky-add-to-cart button[data-tp-schritt], sticky-add-to-cart button[data-tp-schritt]:hover { background: var(--tp-ink, #1d1a17) !important; color: #fff !important; }
+{% endstylesheet %}

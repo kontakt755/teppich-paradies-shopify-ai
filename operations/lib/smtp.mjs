@@ -169,19 +169,17 @@ function verbinde(socket, zeitLimitMs) {
   };
 }
 
-function tlsVerbindung(host, port, socket = null) {
+/** Zeitlimit auch fuer den Aufbau: ein Server, der annimmt und dann schweigt, liesse den Versand sonst ewig haengen. */
+function aufbauen(starten, zeitLimitMs) {
   return new Promise((resolve, reject) => {
-    const s = tls.connect({ host, port, servername: host, ...(socket ? { socket } : {}) }, () => resolve(s));
-    s.once('error', reject);
+    let uhr;
+    const s = starten(() => { clearTimeout(uhr); resolve(s); });
+    uhr = setTimeout(() => { s.destroy(); reject(new SmtpFehler('Der Mailserver antwortet nicht', { schritt: 'verbindung' })); }, zeitLimitMs);
+    s.once('error', e => { clearTimeout(uhr); reject(e); });
   });
 }
-
-function netVerbindung(host, port) {
-  return new Promise((resolve, reject) => {
-    const s = net.connect({ host, port }, () => resolve(s));
-    s.once('error', reject);
-  });
-}
+const tlsVerbindung = (host, port, socket, zeitLimitMs) => aufbauen(fertig => tls.connect({ host, port, servername: host, ...(socket ? { socket } : {}) }, fertig), zeitLimitMs);
+const netVerbindung = (host, port, zeitLimitMs) => aufbauen(fertig => net.connect({ host, port }, fertig), zeitLimitMs);
 
 /**
  * Verschickt genau eine Mail. Gibt { messageId, antwort } zurueck (die 250-Antwort auf DATA),
@@ -191,7 +189,7 @@ function netVerbindung(host, port) {
  * @param {{host: string, port: number, sicherheit?: 'tls'|'starttls'|'keine', benutzer?: string, passwort?: string}} zugang
  * @param {{von: string|{name?: string, adresse: string}, an: string[], bcc?: string[], betreff: string, text: string, messageId?: string, datum?: Date}} mail
  */
-export async function sendeMail(zugang, mail, { zeitLimitMs = 30_000, eigenerName = os.hostname() || 'localhost' } = {}) {
+export async function sendeMail(zugang, mail, { zeitLimitMs = 60_000, eigenerName = os.hostname() || 'localhost' } = {}) {
   const host = String(zugang?.host ?? '').trim();
   const port = Number(zugang?.port);
   const sicherheit = zugang?.sicherheit || (port === 465 ? 'tls' : 'starttls');
@@ -203,7 +201,7 @@ export async function sendeMail(zugang, mail, { zeitLimitMs = 30_000, eigenerNam
   const vonAdresse = typeof mail.von === 'string' ? adresse(mail.von) : adresse(mail.von?.adresse);
   const empfaenger = [...new Set([...(mail.an || []), ...(mail.bcc || [])].map(adresse).filter(Boolean))];
 
-  let v = verbinde(sicherheit === 'tls' ? await tlsVerbindung(host, port) : await netVerbindung(host, port), zeitLimitMs);
+  let v = verbinde(sicherheit === 'tls' ? await tlsVerbindung(host, port, null, zeitLimitMs) : await netVerbindung(host, port, zeitLimitMs), zeitLimitMs);
   const erwarte = async (schritt, zeile, gut) => {
     if (zeile !== null) await v.schreib(zeile);
     const a = await v.lies();
@@ -222,7 +220,7 @@ export async function sendeMail(zugang, mail, { zeitLimitMs = 30_000, eigenerNam
       await erwarte('STARTTLS', 'STARTTLS', [220]);
       const roh = v.socket;
       roh.removeAllListeners('data'); roh.removeAllListeners('close'); roh.removeAllListeners('error'); roh.setTimeout(0);
-      v = verbinde(await tlsVerbindung(host, port, roh), zeitLimitMs);
+      v = verbinde(await tlsVerbindung(host, port, roh, zeitLimitMs), zeitLimitMs);
       faehigkeiten = await ehlo();
     }
     if (zugang.benutzer) {

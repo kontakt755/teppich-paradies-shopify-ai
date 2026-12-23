@@ -1,0 +1,21 @@
+{%- doc -%}
+  Vertrauen im Kaufbereich der Vorlage einfassung (Teppich nach Mass): eine kurze
+  Haekchen-Liste und die zwei Beratungsknoepfe, direkt unter Kaufknopf und Muster
+  (Inhaber 2026-12-06: Stichpunkte statt Textzeilen).
+
+  Nur belegte Aussagen:
+  - Kante und Zuschnitt im Preis: Wort aus snippets/tp-mass-kante-wort. Der Satz
+    stand bis 2026-12-22 im Seitenkopf (blocks/tp-product-h1) ueber dem Bild.
+  - Abholung und Zahlarten: Theme-Einstellungen, snippets/tp-zahlung-abholung.
+
+  @param {object} product - Teppich nach Mass
+{%- enddoc -%}
+{%- capture tmv_wort -%}{%- render 'tp-mass-kante-wort', product: product -%}{%- endcapture -%}
+{%- assign tmv_wort = tmv_wort | strip | split: '|' -%}
+<ul class="tp-haken tp-kaufweg-haken" role="list">
+  {%- if tmv_wort[1] != blank -%}
+    <li>Fertig eingefasst geliefert – {{ tmv_wort[1] | escape }} im Preis enthalten</li>
+  {%- endif -%}
+  {%- render 'tp-zahlung-abholung', kontext: 'liste' -%}
+</ul>
+{%- render 'tp-kontakt-knoepfe', product: product -%}

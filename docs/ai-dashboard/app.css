@@ -611,6 +611,7 @@ table.tasks tr.in-group td:first-child { padding-left: 28px; }
 
 /* Kunden (Kundensuche, Rueckruf-/Beratungsliste, Druckansicht) */
 .badge.ok { background: var(--ok-soft); color: var(--ok); }
+.badge.crit { background: var(--crit-soft); color: var(--crit); }
 .tel-link { font-size: 1.15rem; font-weight: 700; color: var(--accent); }
 .tel-gross { margin-top: 4px; }
 .rueckruf-row { align-items: flex-start; flex-wrap: wrap; gap: 10px; }
@@ -1336,3 +1337,7 @@ table.tasks td { padding-top: 12px; padding-bottom: 12px; }
 .bw-karte strong{color:var(--crit);font-size:1.35rem;line-height:1.25}
 .bw-karte p{margin:4px 0 0}
 .bw-knoepfe{display:flex;flex-wrap:wrap;gap:8px}
+/* Handy: Tippziele mindestens 44 px (Pruefung 2026-12-17); steht am Ende, damit fruehere min-height-Werte nicht gewinnen. */
+@media (max-width: 760px) {
+  .btn, .btn-sm, .chip, .tab, .mainnav a, .nav-gruppe-menu a, .side-knopf, .sync-chip, .suchknopf, .seg button, .org-filterzeile select { min-height: 44px; }
+}

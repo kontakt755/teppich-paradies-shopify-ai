@@ -344,7 +344,7 @@
                   "type": "tp-category-image",
                   "name": "TP Kategoriebild",
                   "settings": {
-                    "asset_filename": "tp-vinyl-klebevinyl-kategorie-2026.jpg",
+                    "asset_filename": "tp-vinyl-klebevinyl-kategorie-2026.webp",
                     "alt": "Sehr dünne Klebevinyl-Planke auf vorbereitetem Untergrund",
                     "link": "shopify://collections/vinylboden-klebevinyl"
                   },
@@ -441,7 +441,7 @@
                   "type": "tp-category-image",
                   "name": "TP Kategoriebild",
                   "settings": {
-                    "asset_filename": "tp-vinyl-rollenvinyl-kategorie-2026.jpg",
+                    "asset_filename": "tp-vinyl-rollenvinyl-kategorie-2026.webp",
                     "alt": "Breite Rolle mit teilweise ausgerollter Vinyl-Bahnenware",
                     "link": "shopify://collections/vinylboden-vinyl-von-der-rolle"
                   },
@@ -451,7 +451,7 @@
                   "type": "text",
                   "name": "t:names.heading",
                   "settings": {
-                    "text": "<p>Vinyl von der Rolle</p>",
+                    "text": "<p>PVC-Boden Meterware</p>",
                     "width": "fit-content",
                     "max_width": "normal",
                     "alignment": "left",

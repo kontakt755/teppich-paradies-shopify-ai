@@ -29,6 +29,17 @@
 {%- enddoc -%}
 
 {% stylesheet %}
+  /* Fotos "rundum gekettelt" der Restrollen sind Querformat und zeigen den ganzen
+     Teppich. In quadratischen Bildfeldern (Karten, Produktseite am Handy) schnitt
+     "cover" links und rechts die Kante ab (Benutzer 2026-12-22): ganz zeigen, der
+     Fotogrund ist weiss. Erkennung am festen Dateinamen aus der Bildkette.
+     !important: Galerie, Vorschaubilder und Karten setzen "cover" je mit eigener,
+     teils sehr spezifischer Regel. */
+  img[src*='-kettel-rundum'] {
+    object-fit: contain !important;
+    background-color: #fff;
+  }
+
   .tp-kartenraster {
     --tp-raster-reihenabstand: var(--tp-raster-reihenabstand-mobile, 12px);
   }
@@ -209,7 +220,6 @@
     background: #fff;
     border: 1px solid var(--tp-linie, #e6e0d8);
     border-radius: var(--tp-r-karte, 10px);
-    box-shadow: 0 1px 2px rgb(29 26 23 / 0.04), 0 4px 14px rgb(29 26 23 / 0.06);
     padding: 0 var(--tp-karte-innen) var(--tp-karte-innen);
     overflow: hidden;
   }
@@ -233,7 +243,6 @@
     background: #fff;
     border: 1px solid var(--tp-linie, #e6e0d8);
     border-radius: var(--tp-r-karte, 10px);
-    box-shadow: 0 1px 2px rgb(29 26 23 / 0.04), 0 4px 14px rgb(29 26 23 / 0.06);
     padding: 0 var(--tp-karte-innen) var(--tp-karte-innen);
     overflow: hidden;
   }
@@ -385,6 +394,13 @@
 
     .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content:has(> .tp-merken-karte) > a.contents > * {
       padding-inline-end: 40px;
+    }
+
+    /* Herz in die Ecke: mit 8 px Abstand lag es auf dem Ende der Eigenschaften-
+       Zeile ("5 mm Flor"), sobald der Titel nur eine Zeile hat. */
+    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content > .tp-merken-karte {
+      top: 1px;
+      right: 1px;
     }
 
     /* Plaketten im schmalen Bild: das Rabattschild steht oben links (das Herz

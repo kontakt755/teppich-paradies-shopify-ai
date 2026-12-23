@@ -39,9 +39,12 @@ test('Der angezeigte Hinweis behauptet keine feste Zuordnung Breite x Laenge', (
   const js = readFileSync(path.join(root, 'assets/tp-einfass-konfigurator.js'), 'utf8');
   const zeile = js.split('\n').find((l) => l.includes('grenzen.textContent') || l.includes("'Möglich: kürzere Seite bis '"));
   assert.ok(zeile, 'Zeile mit dem Grenzen-Hinweis nicht gefunden');
-  const block = js.slice(js.indexOf('grenzen.textContent'), js.indexOf('grenzen.textContent') + 400);
+  const block = js.slice(js.indexOf('grenzen.textContent'), js.indexOf('grenzen.textContent') + 520);
   assert.ok(!/bis '\s*\+\s*maxW\s*\+\s*' × '/.test(block),
     'Der Hinweis nennt wieder "maxW × maxL" und widerspricht damit pruefeMasse.');
   assert.match(block, /kürzere Seite bis/);
   assert.match(block, /Reihenfolge egal/);
+  // Vorlage einfassung (2026-12-22): kuerzer, aber mit derselben Regel - jede Seite bis
+  // maxW, nur die laengere darf darueber.
+  assert.match(block, /klappweg \? 'Möglich: ' \+ minCm \+ ' bis ' \+ maxW \+ ' cm, die längere Seite bis ' \+ maxL/);
 });

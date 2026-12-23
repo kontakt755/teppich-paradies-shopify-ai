@@ -40,7 +40,10 @@ Sonderfälle.
 | Vorlage | Wofür | Aufbau |
 |---|---|---|
 | `foto` | Baustelle, Kundenprojekt, Referenz, Einblick | Foto bildfüllend; unten links die Signatur mit einer Zeile („Oranienburg · Klebevinyl"). Folgebilder eines Karussells ganz ohne Signatur. |
-| `vorher_nachher` | Vorher/Nachher | zwei Fotos übereinander, „Vorher" dunkel, „Nachher" rot |
+| `vorher_nachher` | Vorher/Nachher | zwei Fotos übereinander, „Vorher" dunkel, „Nachher" rot; mit `titel` steht auf der Naht eine rote Schlagzeile (Story) |
+| `raumpreis` | Preis für den ganzen Raum | Raumbild oben, rotes Feld mit Raum und Maß, Preis groß, darunter was er enthält, Boden mit Quadratmeterpreis, Bedingungen klein. Angaben kommen nur aus `lib/raumpreis.mjs` |
+| `frage` | Story mit zwei Böden zur Wahl | dunkler Grund, Frage oben, zwei Bilder mit A und B, „Antworten Sie mit A oder B" |
+| `clip` | Rahmen für einen Videoclip im Reel | Sandgrund, Schlagzeile oben, freies Fenster 1080 × 1350 für das Video, Logo unten |
 | `produkt` | Neu im Shop, Produkt der Woche, Wohnidee, Angebot | Bild oben, darunter Sandfeld mit roter Linie: Kicker, Name, eine Zeile; rechts optional der Quadratmeterpreis; beim Angebot ein rundes Abzeichen |
 | `farben_titel` | Titelbild einer Farb- oder Dekorvorstellung | Raster aus bis zu sechs Farbflächen, darunter Name und Anzahl |
 | `farbe` | einzelne Farbe im Karussell | Bild bildfüllend, unten links der Farbname, darüber „3 / 9" |
@@ -57,7 +60,8 @@ Welche Inhaltsart welche Vorlage bekommt, legt `standardBauplan` in
 
 Ton, Aufbau und Verbotsliste stehen in `lib/texte.mjs` (`STILREGELN`) und
 werden vor jedem Entwurf geprüft. Kurz: sagen, was gemacht wurde; Sie-Form;
-Ort nur, wenn bekannt; Preise nur je Quadratmeter; keine Floskeln.
+Ort nur, wenn bekannt; Preise nur je Quadratmeter oder als gerechneter Raumpreis;
+keine Floskeln.
 
 ## Ändern
 

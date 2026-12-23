@@ -419,3 +419,12 @@
   /* Der Haken sitzt oben rechts in der Karte: der Name laeuft nicht darunter. */
   .tp-ek__kante.is-aktiv .tp-ek__kante-kopf { padding-right: 40px; }
 }
+
+.tp-ek__anfrage-kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tp-ek__anfrage-kopf > div:first-child { flex: 1 1 155px; }
+.tp-ek__anfrage-kopf .tp-ek__anfrage-text { margin-top: 5px; }
+.tp-ek__beispiel { width: min(32%, 150px); min-width: 0; }
+.tp-ek__beispiel:has([aria-expanded="true"]) { width: 100%; }
+.tp-ek__beispiel button { position: relative; display: block; width: 100%; background: none; padding: 0; border: 0; cursor: zoom-in; }
+.tp-ek__beispiel button[aria-expanded="true"] { cursor: zoom-out; }
+.tp-ek__beispiel img { display: block; width: 100%; height: auto; border-radius: var(--tp-ek-r-karte); }

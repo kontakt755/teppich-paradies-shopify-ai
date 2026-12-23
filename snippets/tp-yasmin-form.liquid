@@ -1,0 +1,13 @@
+{%- doc -%}
+  Historischer Dateiname der Formvorschau. Zeigt ausschliesslich das zugeordnete Raumbild.
+  @param {string} variante - Variante des Raumbilds
+  @param {string} quelle - Bildadresse
+  @param {string} [rund] - Rundes Beispiel
+  @param {string} [oval] - Ovales Beispiel
+  @param {string} titel - Produktname
+{%- enddoc -%}
+<tp-formraum class="tp-ek__beispiel" data-formbeispiel="{{ variante }}" data-titel="{{ titel | escape }}" data-organisch="{{ quelle }}" data-rund="{{ rund }}" data-oval="{{ oval }}" hidden>
+  <button type="button" aria-expanded="false" aria-label="Raumbild vergrößern">
+  </button>
+</tp-formraum>
+<script src="{{ 'tp-yasmin-form.js' | asset_url }}" defer></script>

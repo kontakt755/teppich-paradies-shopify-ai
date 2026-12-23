@@ -57,6 +57,9 @@
     var m = MASS.exec(t);
     if (!m) return { cm: null, fehler: 'ungueltig', einheit: std };
     var unit = m[2] ? (/^m/i.test(m[2]) ? 'm' : 'cm') : std;
+    // "1.500" in cm ist mehrdeutig (Tausenderpunkt = 1500 oder Dezimal =
+    // 1,5): ablehnen statt still auf 2 cm umzudeuten.
+    if (unit === 'cm' && /^\d{1,3}\.\d{3}$/.test(m[1])) return { cm: null, fehler: 'ungueltig', einheit: unit };
     var teile = m[1].replace(',', '.').split('.');
     var ganz = (teile[0] || '0').replace(/^0+(?=\d)/, '');
     var bruch = teile[1] || '';

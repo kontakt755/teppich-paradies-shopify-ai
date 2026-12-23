@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { kopieren, alteKopienAufraeumen, entschluesseln, neuestesArchiv, pruefsumme, fehlerVermerken, gpgPfad, STAND_DATEI } from '../scripts/sicherung-ausser-haus.mjs';
 import { ausserHausStand } from '../lib/betriebszustand.mjs';
 
@@ -10,11 +11,23 @@ const hatGpg = (() => { try { return Boolean(gpgPfad()); } catch { return false;
 const SCHLUESSEL = 'test-platzhalter';
 const JETZT = new Date('2026-11-04T22:00:00Z');
 
+// gpg startet je GNUPGHOME einen gpg-agent als eigenen Daemon. Der haengt an keiner
+// Prozessgruppe und ueberlebt den Testlauf: am 2026-12-22 liefen 136 davon, bis zu
+// 13 Tage alt. Deshalb beendet der Test jeden Agenten selbst und loescht das Home.
+const gpgHomes = [];
+test.after(() => {
+  for (const home of gpgHomes) {
+    try { spawnSync('gpgconf', ['--homedir', home, '--kill', 'gpg-agent'], { stdio: 'ignore', timeout: 5000 }); } catch { /* ohne gpgconf gibt es auch keinen Agenten */ }
+    try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* Temp-Ordner, raeumt der Starter */ }
+  }
+});
+
 function aufbau() {
   const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-ausser-haus-'));
   // Kurzer Pfad fuer den gpg-agent-Socket: eigenes GNUPGHOME, nie das des Benutzers.
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tpg-'));
   fs.chmodSync(home, 0o700);
+  gpgHomes.push(home);
   process.env.GNUPGHOME = home;
   const privatDir = path.join(wurzel, 'privat');
   const zielDir = path.join(wurzel, 'dropbox');

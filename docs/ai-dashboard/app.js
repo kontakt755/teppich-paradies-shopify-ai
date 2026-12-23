@@ -56,6 +56,7 @@ import { ladeAktivitaetsdaten, viewAktivitaet } from './ansichten/aktivitaet.mjs
 import { viewHeute } from './ansichten/heute.mjs';
 import { viewProzesse } from './ansichten/prozesse.mjs';
 import { viewLaden, ladenRouteAbgleichen } from './ansichten/laden.mjs';
+import { viewPost, postRouteAbgleichen } from './ansichten/post.mjs';
 import { viewZuschnitt, zuschnittOffen } from './ansichten/zuschnitt.mjs';
 import { bindEvents } from './ereignisse.mjs';
 import { pruefeAntworten } from './bausteine/fehler-melden.mjs';
@@ -66,7 +67,7 @@ import { starteNachOben } from './bausteine/nach-oben.mjs';
 import { kundenMenueZahl } from './lib/serviceanfragen.mjs';
 import { faelleFuerMenue } from './ansichten/kunden/faelle.mjs';
 
-const VIEWS = { heute: viewHeute, zuschnitt: viewZuschnitt, laden: viewLaden,prozesse: viewProzesse, fotos: viewFotos, sonderposten: viewSonderposten, akquise: viewAkquise, hausverwaltungen: viewHausverwaltungen, ausschreibungen: viewAusschreibungen, onlineshop: viewOnlineshop, bildrechte: viewBildrechte, forderungen: viewForderungen, social: viewSocial, team: viewTeam, hilfe: viewHilfe, organisation: viewOrganisation, shopwache: viewShopwache, arbeit: viewArbeit, freigaben: viewFreigaben, bereiche: viewBereiche, insights: viewInsights, dolmetscher: viewDolmetscher, aktivitaet: viewAktivitaet, einkauf: viewEinkauf, kunden: viewKunden, lexikon: viewLexikon, ratgeber: viewRatgeber };
+const VIEWS = { heute: viewHeute, zuschnitt: viewZuschnitt, laden: viewLaden, post: viewPost, prozesse: viewProzesse, fotos: viewFotos, sonderposten: viewSonderposten, akquise: viewAkquise, hausverwaltungen: viewHausverwaltungen, ausschreibungen: viewAusschreibungen, onlineshop: viewOnlineshop, bildrechte: viewBildrechte, forderungen: viewForderungen, social: viewSocial, team: viewTeam, hilfe: viewHilfe, organisation: viewOrganisation, shopwache: viewShopwache, arbeit: viewArbeit, freigaben: viewFreigaben, bereiche: viewBereiche, insights: viewInsights, dolmetscher: viewDolmetscher, aktivitaet: viewAktivitaet, einkauf: viewEinkauf, kunden: viewKunden, lexikon: viewLexikon, ratgeber: viewRatgeber };
 
 async function init() {
   registriereAnsichten(VIEWS);
@@ -77,12 +78,18 @@ async function init() {
   registriereNavZaehler({ freigaben: werkbankFragenOffen, zuschnitt: zuschnittOffen, bestellungen: () => bestellungenOffen({ art: 'ware' }),packen: musterPackenOffen, fragen: musterAnrufeOffen, kunden: () => kundenMenueZahl(faelleFuerMenue(), kunden.serviceanfragen) });
   parseRoute();
   ladenRouteAbgleichen();
+  postRouteAbgleichen();
   bindEvents();
   renderThemeButton();
   await loadSession();
   await loadCapabilities();
   zeichneDashboards();
+  // Betriebsdaten (Bestellungen, Kunden, Lexikon) holt die offene Seite selbst nach. Der erste Stand wird
+  // schon jetzt gefragt, neben den Aufgaben: kommt er vor dem ersten Zeichnen an, laedt die Startseite
+  // ihre Arbeitsdaten nur einmal. Haengt der Abruf (Dienst startet neu), wird nach 1,5 s trotzdem gezeichnet.
+  const ersterStand = starteDatenstand();
   await loadData();
+  await Promise.race([ersterStand, new Promise(fertig => setTimeout(fertig, 1500))]);
   renderSyncChip();
   if (state.route.view === 'aktivitaet') { await ladeAktivitaetsdaten(); }
   render();
@@ -91,8 +98,6 @@ async function init() {
   // Antwort auf eine eigene Fehlermeldung? Eine Zeile unten, Zahl am Knopf.
   pruefeAntworten();
   setInterval(() => refresh({ silent: true }), CONFIG.refreshMs);
-  // Betriebsdaten (Bestellungen, Kunden, Lexikon) holt die offene Seite selbst nach.
-  starteDatenstand();
   starteDienstversion();
   starteNachOben();
 }

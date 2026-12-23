@@ -104,6 +104,7 @@ function quellen() {
     // Null, solange die Belege fehlen: dann sagt kein To-do "kein zugeordneter Beleg".
     belegZeilen: darfAnsicht('einkauf') && belege.daten?.verfuegbar ? belege.daten.zeilen : null,
     schwellen: heuteDaten.lieferanten?.schwellen,
+    lieferanten: heuteDaten.lieferanten?.lieferanten || [],
     rueckrufe: kunden.rueckrufe?.verfuegbar ? kunden.rueckrufe.zeilen : [],
     faelle: kunden.faelle?.verfuegbar ? kunden.faelle.faelle : [],
     serviceanfragen: kunden.serviceanfragen?.eintraege || [],
@@ -253,8 +254,8 @@ function viewShop() {
       <nav class="chips" aria-label="Weitere Bereiche">
         <a class="chip" href="#/heute?sicht=laden">Laden &amp; Anfragen</a>
         <a class="chip" href="#/organisation">Aufgaben</a>
-        ${darfAnsicht('arbeit') ? '<a class="chip" href="#/arbeit">Shop &amp; Technik</a>' : ''}
-        <a class="chip" href="#/heute?sicht=alles">Bisherige Gesamtübersicht</a>
+        ${darfAnsicht('arbeit') ? '<a class="chip" href="#/arbeit">Technik</a>' : ''}
+        <a class="chip" href="#/heute?sicht=alles">Alles auf einer Seite</a>
       </nav>
     </details>
   </div>`;

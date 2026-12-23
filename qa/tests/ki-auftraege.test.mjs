@@ -132,9 +132,9 @@ test('claudeAufruf: Fragen nur lesend, ohne MCP-Server; Umsetzen mit Sandbox, ni
   }
 });
 
-test('claudeModell: sonnet fuer Fragen und Umsetzen, opus fuer Reviews, Override gewinnt', () => {
-  assert.equal(claudeModell('frage'), 'sonnet');
-  assert.equal(claudeModell('umsetzen'), 'sonnet');
+test('claudeModell: opus fuer Fragen, Umsetzen und Reviews, Override gewinnt', () => {
+  assert.equal(claudeModell('frage'), 'opus');
+  assert.equal(claudeModell('umsetzen'), 'opus');
   assert.equal(claudeModell('review'), 'opus');
   assert.equal(claudeModell('review', 'haiku'), 'haiku');
   assert.equal(claudeModell('frage', undefined, { TP_KI_CLAUDE_MODELL: 'opus' }), 'opus');
@@ -213,14 +213,14 @@ process.stdin.on('data', (d) => { s += d; }).on('end', () => {
   return { dir, repo, lauf, aufrufe };
 }
 
-test('e2e Frage an Claude: Plan-Modus, sonnet, keine MCP, keine Zugangsdaten, Ergebnis im Register', () => {
+test('e2e Frage an Claude: Plan-Modus, opus, keine MCP, keine Zugangsdaten, Ergebnis im Register', () => {
   const { lauf, aufrufe } = umgebung();
   const r = lauf(['claude', '--von', 'codex', 'Wie viel ist 1+1?']);
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /Geaendert: neu\.txt/);
   const [a] = aufrufe();
   assert.equal(a.args[a.args.indexOf('--permission-mode') + 1], 'plan');
-  assert.equal(a.args[a.args.indexOf('--model') + 1], 'sonnet');
+  assert.equal(a.args[a.args.indexOf('--model') + 1], 'opus');
   assert.ok(a.args.includes('--strict-mcp-config'));
   assert.equal(a.loop, '1', 'auch Fragen laufen als unbeaufsichtigter Lauf: kein commit, push, PR, Merge');
   assert.equal(a.geheim, null, 'weder Shopify-Token noch API-Key kommen bei Claude an');
@@ -283,14 +283,18 @@ test('e2e Fehlerfaelle: Kontingent (Exit 3), Zeitlimit, Tagesgrenze (Exit 4), Wi
 });
 
 test('e2e Hintergrund: ID sofort, status laeuft, abbrechen beendet Kind und Auftrag, warten meldet Ende', () => {
-  const { lauf } = umgebung();
+  const { lauf, repo } = umgebung();
   const h = lauf(['claude', '--hintergrund', '--faden', 'bg', 'LANGSAM bitte']);
   assert.equal(h.code, 0, h.err);
   const id = h.out.trim();
   assert.match(id, /^a\d{14}-[0-9a-f]{4}$/);
+  // Issue 3282: Log des Hintergrundprozesses fuer die Fehlermeldung lesen
+  const logDatei = path.join(repo, '.git', 'ki-austausch', 'auftraege', `${id}.log`);
+  const prozessLog = () => (fs.existsSync(logDatei) ? fs.readFileSync(logDatei, 'utf8').slice(-1500) : '(kein Log)');
   assert.match(lauf(['status']).out, /(wartet|laeuft)\s+(mensch|codex|claude)/);
   assert.equal(lauf(['ergebnis', id]).code, 2, 'noch nicht fertig: Exit 2');
-  assert.equal(lauf(['warten', id, '--bis', '1']).code, 2);
+  const wartet = lauf(['warten', id, '--bis', '1']);
+  assert.equal(wartet.code, 2, `Auftrag schon beendet (Ursache fuer wackelnden Test, Issue 3282): warten=${JSON.stringify(wartet)} status=${lauf(['status', id]).out} log=${prozessLog()}`);
   const doppelt = lauf(['claude', '--hintergrund', '--faden', 'bg', 'andere Frage']);
   assert.equal(doppelt.code, 1);
   assert.match(doppelt.err, /Doppelte Bearbeitung/);

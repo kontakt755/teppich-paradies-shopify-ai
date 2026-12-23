@@ -1,6 +1,20 @@
 {{ 'tp-preisklassen.css' | asset_url | stylesheet_tag }}
 {{ 'tp-dropdown.css' | asset_url | stylesheet_tag }}
-<script src="{{ 'tp-unterkategorien-leiste.js' | asset_url }}" defer="defer"></script>
+{%- comment -%}
+  Skript fuer das Handy-Dropdown nur nachladen, wenn die Seite es nicht schon
+  einbindet (die Unterkategorien-Leiste im Kopf der Kategorie steht davor und
+  laedt es selbst; Sections teilen keine Liquid-Variablen, deshalb die Pruefung
+  im Browser). Ohne JavaScript bleibt die Liste ohnehin offen.
+{%- endcomment -%}
+<script>
+  (function (src) {
+    if (document.querySelector('script[src*="/tp-unterkategorien-leiste.js"]')) return;
+    var s = document.createElement('script');
+    s.src = src;
+    s.defer = true;
+    document.head.appendChild(s);
+  })({{ 'tp-unterkategorien-leiste.js' | asset_url | json }});
+</script>
 {%- comment -%}
   Preisklassen fuer Teppichboden (Inhaber 2026-11-04): fuenf Kacheln direkt
   unter dem Kopf der Kategorie, damit Kunden zuerst ihr Budget waehlen und
@@ -98,6 +112,8 @@
     assign k_aktiv = false
     assign k_teil = false
     assign k_params = ''
+    # Aktive Bereiche anderer Klassen: bleiben beim Abwaehlen dieser Klasse gesetzt.
+    assign k_rest_aktiv = ''
     for v in pk_filter.values
       if k_werte contains v.value
         if v.active
@@ -111,6 +127,9 @@
           assign pk_vw = v.value | url_encode
           assign k_params = k_params | append: '&' | append: pk_param | append: '=' | append: pk_vw
         endif
+      elsif v.active
+        assign pk_vw = v.value | url_encode
+        assign k_rest_aktiv = k_rest_aktiv | append: '&' | append: pk_param | append: '=' | append: pk_vw
       endif
     endfor
     # Gewaehlt ist eine Klasse nur, wenn alle ihre Bereiche gesetzt sind. Ist nur
@@ -122,7 +141,7 @@
     if k_summe > 0 or k_aktiv
       assign pk_anzahl_klassen = pk_anzahl_klassen | plus: 1
       if k_aktiv
-        assign k_query = pk_rest
+        assign k_query = k_rest_aktiv | append: pk_rest
       else
         assign k_query = k_params | append: pk_rest
       endif
