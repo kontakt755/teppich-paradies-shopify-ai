@@ -126,15 +126,22 @@ test('L3 Klick schickt den gezeigten Klick-Stand mit; war jemand schneller (409)
 });
 
 // ---------- Z11: Notiz und Datum vom anderen Platz ziehen die rechte Spalte nach (L4) ----------
-bekannt('Z11 Uebersicht meldet eine neue Notiz beim offenen Kunden: die rechte Spalte wird neu geholt', { paket: 'L4', heute: false }, async () => {
+test('Z11 Uebersicht meldet eine neue Notiz beim offenen Kunden: die rechte Spalte wird neu geholt', async () => {
   const a = ansicht();
   Object.assign(a.post, { wahl: 'm1', mail: { id: 'm1', am: '2026-12-23T09:00:00.000Z', betreff: 'Frage', text: '', dateien: [], von: {} },
     kunde: { name: 'Testkunde', adresse: 'kunde@example.com', verlauf: [], hinweise: [], bestellungen: [], personen: PERSONEN,
       vorgang: { adresse: 'kunde@example.com', stand: { art: 'kunde', am: '2026-12-23T09:30:00.000Z' }, wer: null, eintraege: [], zuletzt: 'e1' } } });
   a.u.antwort.vorgaenge = arbeit([zeile('kunde@example.com', '2026-12-23T09:30:00.000Z', { id: 'm1', stand: { art: 'kunde', am: '2026-12-23T09:30:00.000Z' }, zuletzt: 'e2' })]);
+  a.u.antwort.kunde = { ...structuredClone(a.post.kunde), vorgang: { ...a.post.kunde.vorgang, eintraege: [{ id: 'e2', art: 'notiz', text: 'ruft morgen an' }], zuletzt: 'e2' } };
   await a.holeArbeit();
   await ruhe();
   assert.equal(a.u.geholt.some(p => p.includes('post-kunde')), true);
+  assert.equal(a.post.kunde.vorgang.zuletzt, 'e2');
+  // Gegenprobe: nichts Neues, kein zweites Nachladen.
+  a.u.geholt.length = 0;
+  await a.holeArbeit();
+  await ruhe();
+  assert.equal(a.u.geholt.some(p => p.includes('post-kunde')), false);
 });
 
 // ---------- Meldung nach gescheitertem Entwurf (L4) ----------
@@ -150,11 +157,14 @@ function schreibfenster() {
   const api = vm.runInNewContext(`${BRIEF}\n({ briefBeginnen, briefHinweis, briefMaske, briefFuer, briefKlick })`, ctx);
   return { ...api, u };
 }
-bekannt('Entwurf scheitert: oben steht nicht "Senden nicht abgeschlossen"', { paket: 'L4', heute: true }, async () => {
+test('Entwurf scheitert: oben steht nicht "Senden nicht abgeschlossen"', async () => {
   const s = schreibfenster();
   const key = s.briefBeginnen('antwort', { id: 'm1', betreff: 'Frage', antwortAn: ['kunde@example.com'], an: 'laden@example.invalid', kopie: '', postfach: 'laden@example.invalid', dateien: [] }, { gesehen: '2026-12-23T09:00:00.000Z' });
   s.briefKlick({ target: { closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : sel === '[data-brief-ki]' ? {} : null) } }, { wer: 'Person A', zeichne() {} });
   await ruhe();
   assert.match(s.briefMaske(s.briefFuer(key)), /keinen Entwurf/);
   assert.equal(/Senden nicht abgeschlossen/.test(s.briefHinweis(null, null)), false);
+  // Gegenprobe: ein gescheitertes Senden heisst weiter so.
+  s.briefFuer(key).fehler = 'Der Mailserver antwortet gerade nicht.';
+  assert.match(s.briefHinweis(null, null), /Senden nicht abgeschlossen/);
 });

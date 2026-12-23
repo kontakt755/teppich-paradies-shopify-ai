@@ -340,7 +340,7 @@ test('Z10 Ohne gezeigten Klick-Stand (aeltere Ansicht): nie den Vorgang eines Ko
 });
 
 // ---------- Z11: Notiz und Nachfassdatum am zweiten Platz (L4) ----------
-bekannt('Z11 A speichert Notiz und Nachfassdatum, B hat den Kunden offen: die Uebersicht meldet die Aenderung', { paket: 'L4', heute: false }, async () => {
+test('Z11 A speichert Notiz und Nachfassdatum, B hat den Kunden offen: die Uebersicht meldet die Aenderung', async () => {
   const s = pruefstand();
   s.kundenmail('m1', '09:00:00'); s.unsere('a1', '09:30:00');
   const [a, b] = [s.platz('Person A'), s.platz('Person B')];

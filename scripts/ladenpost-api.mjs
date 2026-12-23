@@ -193,7 +193,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     const alle = leseVorgaenge(vorgaengePfad(dir()));
     const v = Object.hasOwn(alle, adresse) ? alle[adresse] : null;
     const ereignisse = [...mails, ...[...(index?.mails || []), ...(hauptStand?.liste || [])].filter(m => m.adresse === adresse)].filter(imFenster);
-    return { adresse, stand: vorgangStand({ vorgang: v, mails: ereignisse, lieferant: Boolean(lieferant), jetzt: now() }), wer: v?.wer || null, klick: klickStand(v), eintraege: v?.eintraege || [] };
+    return { adresse, stand: vorgangStand({ vorgang: v, mails: ereignisse, lieferant: Boolean(lieferant), jetzt: now() }), wer: v?.wer || null, klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, eintraege: v?.eintraege || [] };
   }
 
   /** Schrieb der Kunde zuletzt, und hat das noch niemand abgehakt? */
@@ -320,7 +320,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         if (v?.stand || v?.antwortAm) antworten.set(adresse, stand.grund ? stand.am : null);
         else if (offen && now() - new Date(stand.am) > MERKEN_AB_TAGE * 86_400_000) antworten.set(adresse, stand.am);
         const echte = m.filter(x => x.id).sort((a, b) => String(b.am).localeCompare(String(a.am)));
-        liste.push({ id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand, klick: klickStand(v) });
+        liste.push({ id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand, klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null });
       }
       try { merkeAntworten(vorgaengePfad(dir()), antworten, { anlegen: true }); } catch { /* beim naechsten Abruf wieder */ }
       const adressen = new Map();

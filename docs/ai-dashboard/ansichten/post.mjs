@@ -77,9 +77,12 @@ async function holeArbeit({ still = false } = {}) {
   if (!d.fehler || !post.arbeit) post.arbeit = d;
   if (still) { titelSetzen(); return; }
   zeichne();
-  // Kam zum offenen Kunden etwas Neues, die rechte Spalte nachziehen.
-  const v = post.kunde?.vorgang?.adresse && post.arbeit.vorgaenge?.find(x => x.adresse === post.kunde.vorgang.adresse);
-  if (v && v.stand.am > (post.kunde.vorgang.stand?.am || '') && nachgezogen !== `${post.wahl}|${v.stand.am}`) { nachgezogen = `${post.wahl}|${v.stand.am}`; holeKunde(post.wahl); }
+  // Kam zum offenen Kunden etwas Neues, die rechte Spalte nachziehen: eine Mail (Stand) oder ein Eintrag von einem
+  // anderen Platz (`zuletzt`, auch Notiz und Nachfassdatum, die den Stand nicht aendern).
+  const k = post.kunde?.vorgang;
+  const v = k?.adresse && post.arbeit.vorgaenge?.find(x => x.adresse === k.adresse);
+  const merkmal = v && `${post.wahl}|${v.stand.am}|${v.zuletzt || ''}`;
+  if (v && (v.stand.am > (k.stand?.am || '') || (v.zuletzt || null) !== (k.zuletzt || null)) && nachgezogen !== merkmal) { nachgezogen = merkmal; holeKunde(post.wahl); }
 }
 let nachgezogen = '';
 

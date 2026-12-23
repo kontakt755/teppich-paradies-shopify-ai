@@ -20,7 +20,7 @@ function lade(name, wert) {
     const b = JSON.parse(wert);
     if (!b || typeof b.text !== 'string' || !b.key || !(Date.now() - b.am < AUFHEBEN_MS)) { localStorage.removeItem(name); return; }
     const alt = briefe.get(schluessel(b));
-    briefe.set(schluessel(b), { ...b, laeuft: false, laedt: 0, ki: { ...b.ki, laeuft: false }, dateien: alt?.dateien || [], dateienWeg: !alt?.dateien?.length && b.dateien?.length > 0 });
+    briefe.set(schluessel(b), { ...b, laeuft: false, laedt: 0, ki: { ...b.ki, laeuft: false, fehler: '' }, dateien: alt?.dateien || [], dateienWeg: !alt?.dateien?.length && b.dateien?.length > 0 });
   } catch { /* unlesbar: dann eben ohne */ }
 }
 try { for (const name of Object.keys(localStorage)) if (name.startsWith(PRAEFIX)) lade(name, localStorage.getItem(name)); } catch { /* Speicher gesperrt */ }
@@ -124,6 +124,7 @@ export function briefMaske(b, { vorschlaege = [], bausteine = [], signatur = '',
       <label class="post-feld"><span>Stichworte</span><input id="briefStichworte" value="${esc(b.ki.stichworte)}" maxlength="1000" placeholder="z. B. Muster kommt morgen, Termin Dienstag 10 Uhr" autocomplete="off" data-focus-erhalten${b.ki.laeuft ? ' disabled' : zu}></label>
       <button type="button" class="btn" data-brief-ki${b.ki.laeuft ? ' disabled' : zu}>${b.ki.laeuft ? 'Claude schreibt …' : 'Entwurf von Claude'}</button>
       ${b.ki.kurz ? `<p class="small" role="status"><strong>Kurz:</strong> ${esc(b.ki.kurz)}</p>` : ''}
+      ${b.ki.fehler ? `<p class="notice warn small" role="alert">${esc(b.ki.fehler)}</p>` : ''}
       ${b.ki.heikel ? '<p class="notice warn small" role="status">Das klingt nach einer Reklamation oder einem Widerruf. Claude schreibt dazu keinen Entwurf, bitte selbst antworten oder den Inhaber fragen.</p>' : ''}
     </div>` : ''}
     <label class="post-feld post-textfeld"><span>Text</span><textarea id="briefText" rows="10" data-focus-erhalten${zu}>\n${esc(b.text)}</textarea></label>
@@ -182,7 +183,8 @@ export function briefEingabe(e, { zeichne, bausteine = [] }) {
 async function entwurf(b, zeichne) {
   if (b.text.trim() && !window.confirm('Den bisherigen Text durch den Entwurf ersetzen?')) return;
   const vorher = b.text;
-  Object.assign(b.ki, { laeuft: true, kurz: '', heikel: false }); b.fehler = '';
+  // Ein gescheiterter Entwurf ist kein gescheitertes Senden: eigenes Feld, sonst stuende oben "Senden nicht abgeschlossen".
+  Object.assign(b.ki, { laeuft: true, kurz: '', heikel: false, fehler: '' });
   zeichne();
   try {
     const r = await orgSchreiben('/api/laden/post-entwurf', { id: b.id, stichworte: b.ki.stichworte });
@@ -190,7 +192,7 @@ async function entwurf(b, zeichne) {
     // Wer in der Zwischenzeit selbst weitergeschrieben hat, behaelt seinen Text.
     if (r.entwurf && b.text === vorher) b.text = r.entwurf;
     else if (r.entwurf) toast('Du hast inzwischen selbst geschrieben, dein Text bleibt stehen.');
-  } catch (err) { b.fehler = netzText(err); }
+  } catch (err) { b.ki.fehler = netzText(err); }
   b.ki.laeuft = false;
   merke(b);
   zeichne();
