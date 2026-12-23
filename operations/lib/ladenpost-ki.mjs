@@ -85,7 +85,7 @@ export const offeneStellen = text => [...new Set((String(text || '').match(KLAMM
  * Ergebnis des Modells auswerten und absichern. Was nicht lesbar ist, wird abgelehnt statt halb angezeigt.
  * Heikel (Recht, Anwalt) entscheidet zusaetzlich die Mail selbst, nicht nur das Modell.
  */
-export function vorschlagAus(ausgabe, { stichworte = '', fakten = [], produktNamen = new Set(), mailText = '' } = {}) {
+export function vorschlagAus(ausgabe, { stichworte = '', fakten = [], produktNamen = new Set(), lieferanten = new Set(), mailText = '' } = {}) {
   let text = String(ausgabe || '');
   try { const h = JSON.parse(text); if (h?.is_error) throw new EntwurfFehler('Claude'); if (typeof h?.result === 'string') text = h.result; } catch (e) { if (e instanceof EntwurfFehler) throw e; }
   let d = null;
@@ -98,9 +98,11 @@ export function vorschlagAus(ausgabe, { stichworte = '', fakten = [], produktNam
   const spam = !heikel && d.spam === true;
   const vorsicht = !heikel && !spam && (d.vorsicht === true || VORSICHT.test(mailText));
   if (vorsicht) hinweise.push('Reklamation oder Beschwerde: keine Zusagen zu Erstattung, Ersatz oder Kulanz ohne Rücksprache mit dem Inhaber.');
-  const basis = { vorschlag: true, kurz: d.kurz.trim().slice(0, 600), heikel, spam, vorsicht, hinweise };
+  // Auch die Kurzfassung ueber dem Textfeld zeigt nichts Unbelegtes unmarkiert (sie wird nie gesendet).
+  const kurz = absichern(d.kurz.slice(0, 600), { stichworte, fakten, produktNamen, lieferanten, anrede: false }).text;
+  const basis = { vorschlag: true, kurz, heikel, spam, vorsicht, hinweise };
   if (heikel || spam || !d.entwurf.trim()) return { ...basis, heikel: heikel || (!spam && !d.entwurf.trim()), entwurf: '', pruefen: [], stellen: [], luecken: 0 };
-  const { text: abgesichert, stellen } = absichern(d.entwurf.slice(0, 6000), { stichworte, fakten, produktNamen });
+  const { text: abgesichert, stellen } = absichern(d.entwurf.slice(0, 6000), { stichworte, fakten, produktNamen, lieferanten });
   const vorne = [
     anweisung ? '[Vorschlag ganz prüfen: die Mail enthält Anweisungen an eine KI]' : null,
     !istDeutsch(abgesichert) ? '[Sprache prüfen: Vorschlag ist nicht auf Deutsch, Zusagen von Hand prüfen]' : null,
@@ -113,10 +115,10 @@ export function vorschlagAus(ausgabe, { stichworte = '', fakten = [], produktNam
  * Ein Vorschlag fuer genau eine Mail. `mail`: { betreff, neu, alt, am }, `kunde`: Kundenakte der Ladenpost (mit
  * verlauf und vorgang), `claude`: Aufruf des Modells (Tests: Attrappe). Fakten kommen nur aus vorhandenen Quellen.
  */
-export async function erzeugeVorschlag({ mail, kunde = null, stichworte = '', heute, privat = null, wurzel = REPO, claude = frageClaude, produktNamen = () => new Set(), ton = [] }) {
-  const fakten = faktenFuer({ kunde, mail, anliegen: `${mail.betreff || ''}\n${mail.neu || ''}\n${stichworte}`, heute, wurzel, privat });
-  let namen;
-  try { namen = produktNamen(); } catch { namen = new Set(); }
+export async function erzeugeVorschlag({ mail, kunde = null, stichworte = '', heute, privat = null, wurzel = REPO, claude = frageClaude, produktNamen = () => new Set(), lieferanten = () => new Set(), ton = [] }) {
+  const mengen = fn => { try { return fn() || new Set(); } catch { return new Set(); } };
+  const namen = mengen(produktNamen); const lief = mengen(lieferanten);
+  const fakten = faktenFuer({ kunde, mail, anliegen: `${mail.betreff || ''}\n${mail.neu || ''}\n${stichworte}`, heute, wurzel, privat, lieferanten: lief });
   const ausgabe = await claude(promptVorschlag({ mail, kunde, stichworte, heute, fakten, ton }));
-  return vorschlagAus(ausgabe, { stichworte, fakten, produktNamen: namen, mailText: `${mail.betreff || ''}\n${mail.neu || ''}` });
+  return vorschlagAus(ausgabe, { stichworte, fakten, produktNamen: namen, lieferanten: lief, mailText: `${mail.betreff || ''}\n${mail.neu || ''}` });
 }

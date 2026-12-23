@@ -184,9 +184,31 @@ export function bestellStand(kunde) {
 }
 
 /** Notizen am Vorgang (Ladenpost "Notiz"), neueste zuerst. */
-export function vermerke(kunde) {
+/**
+ * Notizen am Vorgang (Ladenpost "Notiz"), neueste zuerst. Sie bleiben drin, weil dort telefonische Absprachen stehen
+ * ("Liefertermin 21.01. besprochen"). Interna gehen nie an die KI: Betraege werden entfernt, Teilsaetze mit Einkauf,
+ * Grosshandel, Lieferant oder einem Lieferantennamen fallen ganz weg (Pruefbericht PRUEF-LP-KI, Befund 2).
+ */
+const INTERN = /\b(?:EK|VK|Einkauf\w*|Großhand\w*|Grosshand\w*|Großhändler\w*|Grosshändler\w*|Händler\w*|Haendler\w*|Lieferant\w*|Zulieferer\w*|bezieh\w*|bezogen|Bezug\w*|netto|brutto|Marge|Kalkulation\w*|Aufschlag)\b/i;
+const BETRAG = /(?:€|EUR\b)\s?\d+(?:[.,]\d+)*|\d+(?:[.,]\d+)*(?:,[-–])?\s?(?:€|Euro\b|EUR\b|Cent\b|ct\b)|\d+,[-–]|\d+\s?%|\d+\s?Prozent\b/gi;
+export function vermerke(kunde, { lieferanten = new Set() } = {}) {
+  const name = new RegExp(`(?<![\\wäöüß])(?:${[...lieferanten].map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') || '(?!)'})(?![\\wäöüß])`, 'i');
   return (kunde?.vorgang?.eintraege || []).filter(e => e.art === 'notiz' && e.text).slice(-VERMERKE_MAX).reverse()
-    .map(e => `Vermerk vom ${datumDe(e.am)}: ${String(e.text).replace(/\s+/g, ' ').slice(0, 400)}`);
+    .map(e => [datumDe(e.am), String(e.text).replace(/\s+/g, ' ').slice(0, 400).split(/(?<=[,;.!?])\s+/).filter(t => !INTERN.test(t) && !name.test(t)).join(' ').replace(BETRAG, '(Betrag entfernt)').trim()])
+    .filter(([, t]) => t).map(([am, t]) => `Vermerk vom ${am}: ${t}`);
+}
+
+/** Namen der Lieferanten aus den Stammdaten (erstes kennzeichnendes Wort), kleingeschrieben. */
+const FIRMA_WORT = /^(?:gmbh|ag|kg|co|und|der|die|das|teppich\w*|boden\w*|handel\w*|großhandel\w*|grosshandel\w*|vertrieb\w*|deutschland|international|gruppe|werk\w*)$/i;
+export function lieferantenNamen(stammdaten) {
+  const aus = new Set();
+  for (const l of Object.values(stammdaten?.lieferanten || {})) {
+    for (const n of [l?.anzeigename, l?.name]) {
+      const wort = String(n || '').split(/[\s,&/.-]+/).find(w => w.length >= 3 && !FIRMA_WORT.test(w));
+      if (wort) aus.add(wort.toLowerCase());
+    }
+  }
+  return aus;
 }
 
 /**
@@ -205,7 +227,7 @@ const VERWEISE = `Seiten zum Verweisen: Muster ${SHOP}/pages/muster · Versand u
  * Produktnamen des Shops fuer den Schutz: Woerter aus den Produkttiteln des Lexikon-Exports, die nur zu wenigen Linien
  * gehoeren ("Landora", nicht "Eiche"). Nur die Titel werden gelesen (kein JSON.parse der ganzen Datei), gemerkt je Stand.
  */
-const GATTUNG = new Set('muster teppich teppichboden teppiche vinyl vinylboden klebe klick laminat parkett linoleum kork fliese fliesen leiste sockelleiste fußleiste läufer zuschnitt restrolle rolle kettelteppich nach maß maßteppich designboden designbelag kautschuk kunstrasen sauberlauf treppe stufe profil kleber grundierung spachtel ausgleich zubehör paket velours schlinge hochflor kurzflor sonderposten farbe dekor eiche grau beige braun weiß schwarz anthrazit natur creme sand hell dunkel mittel diele planke allover rund oval quadrat rechteck'.split(' '));
+export const GATTUNG = new Set('muster teppich teppichboden teppiche vinyl vinylboden klebe klick laminat parkett linoleum kork fliese fliesen leiste sockelleiste fußleiste läufer zuschnitt restrolle rolle kettelteppich nach maß maßteppich designboden designbelag kautschuk kunstrasen sauberlauf treppe stufe profil kleber grundierung spachtel ausgleich zubehör paket velours schlinge hochflor kurzflor sonderposten farbe dekor eiche grau beige braun weiß schwarz anthrazit natur creme sand hell dunkel mittel diele planke allover rund oval quadrat rechteck'.split(' '));
 let produktCache = null;
 export function produktNamenAus(datei) {
   let stand;
@@ -228,7 +250,7 @@ export function produktNamenAus(datei) {
  * Alle Fakten fuer einen Vorschlag: [{ art, text }]. Faellt eine Quelle aus, fehlt nur sie: weniger Fakten heisst mehr
  * markierte Stellen, nie eine falsche Angabe.
  */
-export function faktenFuer({ kunde = null, mail = null, anliegen = '', heute, wurzel = REPO, privat = null } = {}) {
+export function faktenFuer({ kunde = null, mail = null, anliegen = '', heute, wurzel = REPO, privat = null, lieferanten = new Set() } = {}) {
   const sicher = fn => { try { return fn(); } catch { return null; } };
   const zeilen = [
     ...[sicher(() => oeffnungszeiten(wurzel))].map(t => [ART.firma, t]),
@@ -238,7 +260,7 @@ export function faktenFuer({ kunde = null, mail = null, anliegen = '', heute, wu
     ...(sicher(() => passendeFragen(anliegen, shopFragen(wurzel))) || []).map(f => [ART.firma, `Auskunft im Shop – ${f.frage} ${f.antwort}`]),
     ...(sicher(() => passendesLexikon(anliegen, lexikon(wurzel))) || []).map(e => [ART.firma, `Lexikon ${e.begriff}: ${e.kurz}`]),
     ...bestellStand(kunde).map(t => [ART.bestellung, t]),
-    ...vermerke(kunde).map(t => [ART.vermerk, t]),
+    ...vermerke(kunde, { lieferanten }).map(t => [ART.vermerk, t]),
     ...kundenAngaben(mail),
     [ART.verweis, VERWEISE],
   ];

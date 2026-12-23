@@ -15,7 +15,7 @@ import * as schreib from '../operations/lib/ladenpost-schreiben.mjs';
 import { AKTIONEN, abwesendAm, abwesendPfad, entferneAbwesend, entferneBegonnen, fremdeAenderungen, klaereBegonnen, klickStand, leseAbwesend, leseVersand, leseVorgaenge, merkeAntworten, merkeBegonnen, merkeVersand, nimmZurueck, pruefeKlick, schreibeJson, setzeAbwesend, setzeVorgang, uebergabeVon, versandPfad, vorgaengePfad, VorgangFehler, VorgangVeraltet } from '../operations/lib/ladenpost-vorgaenge.mjs';
 import { EntwurfFehler, entwurfAus, frageClaude, promptFuer } from '../operations/lib/ladenpost-entwurf.mjs';
 import { erzeugeVorschlag, kiSchalter } from '../operations/lib/ladenpost-ki.mjs';
-import { produktNamenAus } from '../operations/lib/ladenpost-ki-fakten.mjs';
+import { lieferantenNamen, produktNamenAus } from '../operations/lib/ladenpost-ki-fakten.mjs';
 import { ladenPersonenPfad, lesePersonen } from '../operations/lib/laden.mjs';
 import { offenerPlatzhalter, tagVon, teileZitat, vorgangStand } from '../docs/ai-dashboard/lib/ladenpost.mjs';
 import { gesendetAn, leseLadenZugang, ladenPostfachPfad } from '../operations/lib/laden-mails.mjs';
@@ -769,7 +769,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         if (kiSchalter(dir()).aktiv) {
           let ton = [];
           try { ton = leseBausteine(); } catch { /* Ton geht auch ohne Beispiele */ }
-          return await erzeugeVorschlag({ mail: { betreff: m.betreff, neu, alt, am: m.am }, kunde: k, stichworte, heute: tagVon(now()), privat: dir(), claude, ton, produktNamen: () => produktNamenAus(path.join(dir(), 'lexikon', 'produkte.json')) });
+          return await erzeugeVorschlag({ mail: { betreff: m.betreff, neu, alt, am: m.am }, kunde: k, stichworte, heute: tagVon(now()), privat: dir(), claude, ton, produktNamen: () => produktNamenAus(path.join(dir(), 'lexikon', 'produkte.json')), lieferanten: () => lieferantenNamen(leseStammdaten(stammdatenPfad(dir()))) });
         }
         return entwurfAus(await claude(promptFuer({ mail: { betreff: m.betreff, neu, alt }, kunde: k && { ...k, verlauf }, stichworte, heute: tagVon(now()) })), { stichworte });
       } catch (e) {
