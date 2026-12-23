@@ -4061,7 +4061,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
 
     /**
      * Bestelltexte aus angenommenen Lexware-Angeboten - nur Text zum Kopieren, rein lesend. Ohne den privaten Schalter
-     * (lexware-angebote/bestelltext.json) kommt nur { aktiv: false } zurueck, kein Kundenname und kein Text.
+     * ("bestelltexte" in lexware-angebote/einstellungen.json) kommt nur { aktiv: false } zurueck, kein Kundenname und kein Text.
      */
     einkaufAngebotBestelltexte() {
       const dir = privatDirPath || privatDir();

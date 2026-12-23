@@ -535,3 +535,9 @@ gebraeuchlich), Erfassen.
 - **Notiz, Wiedervorlage, zuständig** (Angebote nachfassen) = ein Satz zum Gespräch, ein Tag zum Wiederanrufen, wer sich kümmert (Name oder Kürzel).
 - **E-Mail vorbereiten** (Angebote nachfassen) = öffnet das eigene Mailprogramm mit fertigem Nachfass-Text; abschicken tut der Mensch.
 - **Bitte prüfen** (Service-Anfragen) = der Lexware-Abgleich fand mehrere passende Kontakte; den Stand bitte von Hand setzen.
+
+## Neu: Bestelltext aus Angebot (23.12.2026, erst nach Einschalten sichtbar)
+
+- **Aus Angebot** (Bestellen, Reiter) = Bestelltexte aus angenommenen Lexware-Angeboten, je Lieferant ein Feld mit **Bestelltext kopieren**. Hier wird nichts gesendet und nichts als bestellt eingetragen.
+- **Unklar – von Hand klären** (Aus Angebot) = Artikel, Farbe, Maß oder Menge sind nicht eindeutig; der Grund steht dabei. **Positionen kopieren** nimmt die Zeilen aus dem Angebot mit, Lieferant und Artikelnummer ergänzt du selbst.
+- **Aus eigenem Bestand** / **Leistung mit Material** / **Arbeit** (Aus Angebot) = Positionen, die nicht im Bestelltext stehen, damit nichts still fehlt.

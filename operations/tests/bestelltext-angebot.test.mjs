@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { artikelIndex, artikelFinden, bestelltexte, bestellmasse, positionsArt, alsText, VORHER_PRUEFEN } from '../lib/bestelltext-angebot.mjs';
-import { legeAngenommeneAb, leseAngenommene, bestelltextAktiv, schalterPfad, angenommenPfad } from '../lib/angenommene-angebote.mjs';
+import { legeAngenommeneAb, leseAngenommene, bestelltextAktiv, angenommenPfad } from '../lib/angenommene-angebote.mjs';
+import { dienstEinstellungenPfad } from '../lib/lexware-angebote.mjs';
 import { pruefeStammdaten } from '../lib/lieferanten.mjs';
 import { main } from '../scripts/angebot-bestelltext.mjs';
 
@@ -164,8 +165,8 @@ test('Schalter: ohne Datei, kaputt oder nicht genau true heißt aus', (t) => {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   assert.equal(bestelltextAktiv(dir), false);
   fs.mkdirSync(path.join(dir, 'lexware-angebote'));
-  for (const [inhalt, soll] of [['{', false], ['{"aktiv":"ja"}', false], ['{"aktiv":true}', true]]) {
-    fs.writeFileSync(schalterPfad(dir), inhalt);
+  for (const [inhalt, soll] of [['{', false], ['{"angeboteAbgleich":true}', false], ['{"bestelltexte":"ja"}', false], ['{"bestelltexte":true}', true]]) {
+    fs.writeFileSync(dienstEinstellungenPfad(dir), inhalt);
     assert.equal(bestelltextAktiv(dir), soll);
   }
 });

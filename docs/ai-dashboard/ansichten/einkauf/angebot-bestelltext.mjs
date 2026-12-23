@@ -34,11 +34,11 @@ export function angebotKarte(a, nr = 0) {
     <h2 style="margin:0">${esc(a.nummer)} · ${esc(a.kunde || 'ohne Kundennamen')}</h2>
     <p class="small muted">Angebot vom ${esc(fmtDate(a.datum))} · ${esc(ERGEBNIS[a.ergebnis] || a.ergebnis)}</p>
     <div class="notice warn"><ul>${a.hinweise.map(h => `<li>${esc(h)}</li>`).join('')}</ul></div>
-    ${a.bestellungen.map((b, i) => `<h3>${esc(b.name)}${b.ziel === 'kettler' ? ' · für unseren Kettler' : ''}</h3>
+    ${a.bestellungen.map((b, i) => `<h3 style="margin:18px 0 4px">${esc(b.name)}${b.ziel === 'kettler' ? ' · für unseren Kettler' : ''}</h3>
       ${b.kontakt ? `<p class="small muted" style="overflow-wrap:anywhere">${esc(b.kontakt)}</p>` : ''}
       ${b.hinweise.length ? `<ul class="small">${b.hinweise.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
       ${kopierfeld(`abt-${nr}-${i}`, `${b.betreff}\n\n${b.text}`, 'Bestelltext kopieren')}`).join('')}
-    ${a.unklar.length ? `<h3>Unklar – von Hand klären</h3><ul>${a.unklar.map(u => `<li>${esc(u.name)}${esc(menge(u))}: ${esc(u.grund)}${u.kandidaten?.length ? `<br><span class="small muted">Möglich: ${esc(u.kandidaten.join(' | '))}</span>` : ''}</li>`).join('')}</ul>` : ''}
+    ${a.unklar.length ? `<h3 style="margin:18px 0 4px">Unklar – von Hand klären</h3><ul>${a.unklar.map(u => `<li>${esc(u.name)}${esc(menge(u))}: ${esc(u.grund)}${u.kandidaten?.length ? `<br><span class="small muted">Möglich: ${esc(u.kandidaten.join(' | '))}</span>` : ''}</li>`).join('')}</ul>` : ''}
     ${zumSchreiben.length ? `<p class="small muted">Zum Weiterschreiben – Lieferant und Artikelnummer ergänzt du selbst:</p>${kopierfeld(`abt-${nr}-v`, zumSchreiben.map(u => u.vorlage).join('\n\n'), 'Positionen kopieren')}` : ''}
     ${liste('Aus eigenem Bestand – nicht bestellen, Bestand prüfen', a.bestand)}${liste('Leistung mit Material – Lager prüfen', a.leistungMitMaterial)}${liste('Arbeit – nichts zu bestellen', a.arbeit)}
   </section>`;

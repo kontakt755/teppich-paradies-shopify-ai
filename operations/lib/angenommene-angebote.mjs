@@ -5,21 +5,20 @@
  * die Antworten an `angebot:bestelltext -- --ablegen`. Gespeichert wird privat und schlank - ohne Preise, Telefon,
  * Mail und Anschrift: fuer die Bestellung zaehlen Artikel, Mass, Menge, Kundenname und Angebotsnummer.
  *
- * Schalter: lexware-angebote/bestelltext.json { "aktiv": true }. Fehlt die Datei, ist die Ansicht im Control Center aus.
+ * Schalter: "bestelltexte": true in lexware-angebote/einstellungen.json (dieselbe Datei wie die Abgleiche der
+ * Angebotsliste). Fehlt er, ist die Ansicht im Control Center aus.
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { dienstAbgleichAn } from './lexware-angebote.mjs';
 
 export const BEHALTEN_TAGE = 60;
 const TAG_MS = 86_400_000;
 
 export const angenommenPfad = dir => path.join(dir, 'lexware-angebote', 'angenommen.json');
-export const schalterPfad = dir => path.join(dir, 'lexware-angebote', 'bestelltext.json');
 
 /** Nur ein ausdruecklich gesetztes true schaltet ein; fehlende oder kaputte Datei heisst aus. */
-export function bestelltextAktiv(dir) {
-  try { return JSON.parse(fs.readFileSync(schalterPfad(dir), 'utf8'))?.aktiv === true; } catch { return false; }
-}
+export const bestelltextAktiv = dir => dienstAbgleichAn(dir, 'bestelltexte');
 
 /** Antwort von get_lexware_quotation -> das Noetigste. null, wenn nicht angenommen oder archiviert. */
 export function schlankesAngebot(roh) {

@@ -29,7 +29,7 @@ test('Schalter aus (Vorgabe): keine Namen, keine Texte', (t) => {
 
 test('Schalter an: Text zum Kopieren, Angebote ohne Ware fehlen, nichts wird geschrieben', (t) => {
   const u = umgebung(t);
-  u.schreibe('lexware-angebote/bestelltext.json', { aktiv: true });
+  u.schreibe('lexware-angebote/einstellungen.json', { bestelltexte: true });
   const vorher = fs.readdirSync(u.dir, { recursive: true }).sort();
   const r = u.api.einkaufAngebotBestelltexte();
   assert.deepEqual(r.angebote.map(a => [a.nummer, a.ergebnis]), [['AG900', 'teilweise']]);
