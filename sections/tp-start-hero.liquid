@@ -89,7 +89,8 @@
         {%- comment -%}
           sizes: Die Luxus-Gestaltung zeigt das Bild ueber die volle Fensterbreite
           (assets/tp-lux-start.css). Mit der frueheren Spaltenbreite (560px) lud der
-          Desktop ein halb so grosses Bild wie noetig. Wird die Gestaltungsebene
+          Desktop ein halb so grosses Bild wie noetig. Zuschnitt 16:9 schon auf dem
+          Server, sonst laedt das Handy das ganze Quadrat (259 KB). Wird die Gestaltungsebene
           zurueckgenommen, muss hier die Spaltenbreite wieder hinein.
 
           Perf (#662): 700 ergaenzt, weil das die naechste Kandidatengroesse
@@ -99,7 +100,7 @@
           Bildschirme/hoehere DPR erreichen weiter 1000-1600, das aendert sich
           nicht - die Liste bekommt nur eine feinere Stufe im mobilen Bereich.
         {%- endcomment -%}
-        {{ section.settings.bild | image_url: width: 1200 | image_tag: loading: 'eager', fetchpriority: 'high', preload: true, widths: '400, 600, 700, 800, 1000, 1200, 1600, 2000, 2400', sizes: '100vw', alt: hero_alt, class: 'tp-hero__img' }}
+        {{ section.settings.bild | image_url: width: 2000, height: 1125, crop: 'center' | image_tag: loading: 'eager', fetchpriority: 'high', preload: true, widths: '400, 600, 700, 800, 1000, 1200, 1600, 2000', sizes: '100vw', alt: hero_alt, class: 'tp-hero__img' }}
       {%- else -%}
         <div class="tp-hero__platzhalter">{{ 'image' | placeholder_svg_tag }}</div>
       {%- endif -%}

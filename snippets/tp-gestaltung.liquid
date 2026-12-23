@@ -9,8 +9,19 @@
 
 <style>
   {%- if settings.tp_lux_serif -%}
-    {{ settings.tp_lux_serif | font_face: font_display: 'swap' }}
-    {{ settings.tp_lux_serif | font_modify: 'weight', '300' | font_face: font_display: 'swap' }}
+    {%- comment -%}
+      Newsreader (SIL Open Font License 1.1, The Newsreader Project Authors) als
+      eigene, auf lateinische Zeichen verkleinerte Dateien: 2 x 20 KB statt
+      2 x 70 KB. Die grossen Dateien verzoegerten am Handy das Kopfbild.
+      Andere Schrift im Editor gewaehlt: wieder ueber Shopify.
+    {%- endcomment -%}
+    {%- if settings.tp_lux_serif.family == 'Newsreader' -%}
+      @font-face { font-family: "Newsreader"; font-weight: 300; font-style: normal; font-display: swap; src: url("{{ 'tp-serif-300.woff2' | asset_url }}") format("woff2"); }
+      @font-face { font-family: "Newsreader"; font-weight: 400; font-style: normal; font-display: swap; src: url("{{ 'tp-serif-400.woff2' | asset_url }}") format("woff2"); }
+    {%- else -%}
+      {{ settings.tp_lux_serif | font_face: font_display: 'swap' }}
+      {{ settings.tp_lux_serif | font_modify: 'weight', '300' | font_face: font_display: 'swap' }}
+    {%- endif -%}
   {%- endif -%}
   :root {
     --tp-hauptaktion: {{ settings.tp_hauptaktion_farbe | default: '#B0303F' }};
