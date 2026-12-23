@@ -22,6 +22,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as schlafe } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { leseZugang, sendeText, sendeVorlage, reicheVorlageEin, vorlagenStatus } from '../lib/whatsapp-api.mjs';
 import {
@@ -146,7 +147,7 @@ export async function verarbeitePost(p, { zugang, zustand, rollen, uebersetzen =
 const POST_VERGESSEN_MS = 5 * 24 * 3600_000;
 
 /** Ein Durchgang ueber den Postausgang. Rueckgabe Anzahl verarbeiteter Nachrichten. */
-export async function postAbarbeiten({ privat, zugang, fetchFn = fetch, uebersetzen = uebersetze, log = console.log, jetzt = () => Date.now(), melde = mitteilung }) {
+export async function postAbarbeiten({ privat, zugang, fetchFn = fetch, uebersetzen = uebersetze, log = console.log, jetzt = () => Date.now(), melde = mitteilung, signal }) {
   const { eintraege, unlesbar } = leseAusgang(postausgangPfad(privat));
   if (unlesbar) log(`Postausgang: ${unlesbar} unlesbare Zeile(n) übersprungen`);
   const file = zustandPfad(privat);
@@ -158,6 +159,7 @@ export async function postAbarbeiten({ privat, zugang, fetchFn = fetch, ueberset
   const rollen = rollenAus(JSON.parse(fs.readFileSync(stammdatenPfad(privat), 'utf8')).absender || {});
   let zahl = 0;
   for (const p of offen) {
+    if (signal?.aborted) break; // Rest holt der neue Prozess
     // Vor dem Senden merken: lieber eine Nachricht verlieren als dem Abholer doppelt schreiben.
     zustand.verarbeitet[`post:${p.id}`] = jetzt();
     schreibeZustand(file, zustand);
@@ -181,7 +183,7 @@ async function eingang(zugang, pfad, init = {}, fetchFn = fetch) {
 }
 
 /** Ein Abruf: holen, pruefen, verarbeiten, quittieren. Rueckgabe Anzahl verarbeiteter Nachrichten. */
-export async function abrufen({ privat, zugang, fetchFn = fetch, uebersetzen = uebersetze, log = console.log, jetzt = () => Date.now() }) {
+export async function abrufen({ privat, zugang, fetchFn = fetch, uebersetzen = uebersetze, log = console.log, jetzt = () => Date.now(), signal }) {
   const { ereignisse = [] } = await eingang(zugang, '/abholen', {}, fetchFn);
   if (!ereignisse.length) return 0;
   const absender = JSON.parse(fs.readFileSync(stammdatenPfad(privat), 'utf8')).absender || {};
@@ -194,6 +196,8 @@ export async function abrufen({ privat, zugang, fetchFn = fetch, uebersetzen = u
     let body; try { body = JSON.parse(ev.roh); } catch { continue; }
     for (const n of nachrichtenAus(body, zugang.phoneNumberId)) {
       if (zustand.verarbeitet[n.id]) continue;
+      // Beim Stoppen nichts Neues anfangen und nicht quittieren: der neue Prozess holt die Ereignisse noch einmal.
+      if (signal?.aborted) return zahl;
       if (n.zeit && jetzt() - n.zeit > HOECHSTALTER_MS) {
         zustand.verarbeitet[n.id] = jetzt();
         log(`Nachricht ${n.id.slice(-8)}: älter als ${HOECHSTALTER_MS / 60_000} min – nicht verarbeitet`);
@@ -219,26 +223,29 @@ export async function abrufen({ privat, zugang, fetchFn = fetch, uebersetzen = u
   return zahl;
 }
 
-async function dauerschleife({ privat, takt = 5000, log = console.log }) {
+/** Pause, die beim Stoppen sofort endet. */
+const pause = (ms, signal) => schlafe(ms, undefined, { signal }).catch(() => {});
+
+export async function dauerschleife({ privat, takt = 5000, log = console.log, signal, ...rest }) {
   let fehlerSeit = 0; let postFehlerSeit = 0;
-  for (;;) {
+  while (!signal?.aborted) {
     const zugang = leseZugang(privat);
     // Nachrichten aus dem Control Center brauchen den Webhook-Eingang nicht: eigener Durchgang, eigener Fehlerweg.
-    if (zugang) try { await postAbarbeiten({ privat, zugang, log }); postFehlerSeit = 0; } catch (e) {
+    if (zugang) try { await postAbarbeiten({ privat, zugang, log, signal, ...rest }); postFehlerSeit = 0; } catch (e) {
       if (!postFehlerSeit) log(`Postausgang gestört: ${String(e?.message || e).slice(0, 200)}`);
       postFehlerSeit = postFehlerSeit || Date.now();
     }
     if (!zugang?.appSecret || !zugang?.eingang?.url || !zugang?.eingang?.schluessel) {
       if (!fehlerSeit) log('wartet-zugang: appSecret oder eingang {url, schluessel} fehlt in whatsapp/zugang.json');
       fehlerSeit = fehlerSeit || Date.now();
-      await new Promise(r => setTimeout(r, 60_000));
+      await pause(60_000, signal);
       continue;
     }
-    try { await abrufen({ privat, zugang, log }); if (fehlerSeit) log('Eingang wieder erreichbar'); fehlerSeit = 0; } catch (e) {
+    try { await abrufen({ privat, zugang, log, signal, ...rest }); if (fehlerSeit) log('Eingang wieder erreichbar'); fehlerSeit = 0; } catch (e) {
       if (!fehlerSeit) log(`Abruf gestört: ${String(e?.message || e).slice(0, 200)}`);
       fehlerSeit = fehlerSeit || Date.now();
     }
-    await new Promise(r => setTimeout(r, fehlerSeit ? Math.min(60_000, takt * 6) : takt));
+    await pause(fehlerSeit ? Math.min(60_000, takt * 6) : takt, signal);
   }
 }
 
@@ -271,8 +278,14 @@ async function main(argv) {
   if (argv[0] === '--einmal') { console.log(`${await abrufen({ privat, zugang })} Nachricht(en) verarbeitet`); return 0; }
   if (argv.length) throw new Error(`Unbekanntes Argument: ${argv[0]}`);
   // Zweite Schleife im selben Dienst: Antwortvorschlaege fuer Kundennachrichten (sendet nie an Kunden).
-  await Promise.all([dauerschleife({ privat }), antwortSchleife({ privat, leseZugang })]);
-  return 0;
+  // Beim Stoppen (Nachziehen, Neustart) die laufende Nachricht zu Ende bringen: sie ist vor dem Senden schon als verarbeitet
+  // gemerkt und ginge sonst verloren. Spaetestens nach 15 s enden (launchd erzwingt nach 20 s). Ein unterbrochener
+  // Antwortvorschlag bleibt offen und wird neu versucht, darauf wird nicht gewartet.
+  const stopp = new AbortController();
+  for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { stopp.abort(); setTimeout(() => process.exit(0), 15_000).unref(); });
+  antwortSchleife({ privat, leseZugang });
+  await dauerschleife({ privat, signal: stopp.signal });
+  process.exit(0);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
