@@ -41,6 +41,9 @@ const globals = {
     bodenleisten: kategorie(['leiste-a']),
     teppichleisten: kategorie(['tleiste-a']),
     'teppichboden-buero-gewerbe': kategorie(['gew-a']),
+    'sisal-kokos-teppiche-nach-mass': kategorie(['sisal-mass-a']),
+    'teppichboden-sisal': kategorie(['sisal-boden-a']),
+    kunstrasen: kategorie(['rasen-a']),
   },
   all_products: {
     'antirutsch-unterlage-fuer-teppiche-rollenware': produkt('antirutsch-unterlage-fuer-teppiche-rollenware'),
@@ -92,6 +95,27 @@ test('Buero, Objekt, Gewerbe fuehren zu Teppichboden Buero & Gewerbe, andere Boe
     assert.equal(await thema(b), 'teppichboden-buero-gewerbe,|gew-a,', b);
   }
   for (const b of ['vinyl büro', 'PVC Objektware', 'Teppichfliesen Büro', 'laminat gewerbe', 'designboden objekt', 'Treppe Büro', 'Kleber Gewerbe', 'Zubehör Büro', 'Sauberlaufmatte Gewerbe']) {
+    assert.equal(await thema(b), '', b);
+  }
+});
+
+test('sisal, kunstrasen, treppenlaeufer fuehren zur passenden Kategorie (Paket C, 23.12.)', async () => {
+  for (const b of ['sisal', 'Sisalteppich', 'sisalteppich nach maß', 'Sisal Sand']) {
+    assert.equal(await thema(b), 'sisal-kokos-teppiche-nach-mass,teppichboden-sisal,|sisal-mass-a,', b);
+  }
+  for (const b of ['Kokosteppich', 'kokos teppich']) assert.equal(await thema(b), 'sisal-kokos-teppiche-nach-mass,|sisal-mass-a,', b);
+  for (const b of ['sisal teppichboden', 'Sisalteppichboden', 'Teppichboden Sisal']) {
+    assert.equal(await thema(b), 'teppichboden-sisal,sisal-kokos-teppiche-nach-mass,|sisal-boden-a,', b);
+  }
+  for (const b of ['sisalläufer', 'Sisal Läufer', 'kokosläufer']) assert.ok((await thema(b)).startsWith('laeufer-nach-mass,'), b);
+  for (const b of ['kunstrasen', 'Kunstrasen grün', 'Kunstrasenteppich', 'rasenteppich']) {
+    assert.equal(await thema(b), 'kunstrasen,|rasen-a,', b);
+  }
+  for (const b of ['treppenläufer', 'Treppenlaeufer', 'Treppenteppich', 'treppen läufer', 'stufenmatte']) {
+    assert.ok((await thema(b)).startsWith('laeufer-nach-mass,teppich-nach-mass,|'), b);
+  }
+  // Zubehoer und Dienstleistung bleiben bei Shopifys Suche.
+  for (const b of ['kunstrasen kleber', 'Kunstrasen Klebeband', 'Kunstrasen Quarzsand', 'treppenläufer stange', 'Ösen Treppenläufer', 'Läuferstange Treppe', 'Treppenkante', 'treppe verlegen']) {
     assert.equal(await thema(b), '', b);
   }
 });

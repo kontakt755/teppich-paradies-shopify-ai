@@ -84,6 +84,49 @@
     assign tp_st_kategorien = 'teppichboden-hochflor,hochflor-teppiche'
   endif
 
+  # Sisal, Kunstrasen, Treppenlaeufer (Paket C, 2026-12-23): Kategorie-Zeile statt
+  # loser Treffer. Zubehoer ("kunstrasen kleber", "treppenlaufer stange") bleibt bei
+  # Shopifys Suche. Eine Stufenmatten-Kategorie gibt es nicht, Ziel sind die Laeufer.
+  assign tp_st_zubehoer = false
+  assign tp_st_woerter = 'stange,kleb,nagel,quarzsand,vlies,osen' | split: ','
+  for tp_st_wort in tp_st_woerter
+    if tp_st_text contains tp_st_wort
+      assign tp_st_zubehoer = true
+      break
+    endif
+  endfor
+  unless tp_st_zubehoer
+    assign tp_st_woerter = 'treppenlaufer,treppen laufer,treppenteppich,stufenmatte' | split: ','
+    for tp_st_wort in tp_st_woerter
+      if tp_st_kategorien == '' and tp_st_text contains tp_st_wort
+        assign tp_st_kategorien = 'laeufer-nach-mass,teppich-nach-mass'
+        break
+      endif
+    endfor
+
+    if tp_st_kategorien == ''
+      if tp_st_text contains 'sisal' or tp_st_text contains 'kokosteppich' or tp_st_text contains 'kokos teppich' or tp_st_text contains 'kokoslaufer'
+        if tp_st_text contains 'laufer'
+          assign tp_st_kategorien = 'laeufer-nach-mass,sisal-kokos-teppiche-nach-mass'
+        elsif tp_st_text contains 'teppichboden' or tp_st_text contains 'auslegware'
+          assign tp_st_kategorien = 'teppichboden-sisal,sisal-kokos-teppiche-nach-mass'
+        elsif tp_st_text contains 'sisal'
+          assign tp_st_kategorien = 'sisal-kokos-teppiche-nach-mass,teppichboden-sisal'
+        else
+          assign tp_st_kategorien = 'sisal-kokos-teppiche-nach-mass'
+        endif
+      endif
+    endif
+
+    assign tp_st_woerter = 'kunstrasen,rasenteppich' | split: ','
+    for tp_st_wort in tp_st_woerter
+      if tp_st_kategorien == '' and tp_st_text contains tp_st_wort
+        assign tp_st_kategorien = 'kunstrasen'
+        break
+      endif
+    endfor
+  endunless
+
   # Vinyl in Holzoptik ("vinyl eiche"): Shopifys Suche zeigt zuerst nur Ware von
   # der Rolle. Nur die Kategorien oben, die Treffer und ihre Reihenfolge bleiben
   # (tp_st_ohne_produkte). Wer Rolle, Klick oder Kleben nennt, hat schon gewaehlt;
