@@ -48,7 +48,7 @@ const themeEvents = ['tp_farbe_gewaehlt', 'tp_masse_eingegeben', 'tp_muster_cta_
   'tp_mass_gueltig', 'tp_endpreis_sichtbar', 'tp_rabattcode_eingegeben', 'tp_newsletter_anmeldung_abgeschickt',
   'tp_intern_sitzung', 'tp_bodenwissen_problem_gewaehlt', 'tp_bodenwissen_lexikon', 'tp_bodenwissen_rechner',
   'tp_muster_seite_geoeffnet', 'tp_muster_farbkarte_gewaehlt', 'tp_muster_absenden_klick', 'tp_muster_absenden_scheitert',
-  'tp_finder_start', 'tp_finder_ergebnis', 'tp_finder_anfrage', 'tp_ratgeber_heft_seite'];
+  'tp_finder_start', 'tp_finder_ergebnis', 'tp_finder_anfrage', 'tp_ratgeber_heft_seite', 'tp_sample_form_submit'];
 // tp_bodenwissen_suche und tp_bodenwissen_suche_leer (assets/tp-bodenwissen-suche.js) fehlen bewusst:
 // sie tragen den Freitext der Suche (begriff); Weitergabe an GA4 erst nach Freigabe.
 // Interne Sitzung (Issue 3009): die Seite meldet tp_intern_sitzung (wert 1/0), das Pixel merkt es sich
