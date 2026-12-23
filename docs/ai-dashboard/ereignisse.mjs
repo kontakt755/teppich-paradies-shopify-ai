@@ -55,8 +55,7 @@ import { sonderpostenKlick } from './ansichten/sonderposten.mjs';
 import { ladeAktivitaetsdaten } from './ansichten/aktivitaet.mjs';
 import { ladenKlick, ladenAbsenden, ladenRouteAbgleichen, ladenNeuLaden } from './ansichten/laden.mjs';
 import { uebergabeKlick, uebergabeAbsenden, uebergabeEingabe, uebergabeRouteAbgleichen } from './bausteine/uebergabe.mjs';
-import { postKlick, postAbsenden, postEingabe, postRouteAbgleichen } from './ansichten/post.mjs';
-import { briefVerwerfen } from './ansichten/post-schreiben.mjs';
+import { notizenVerwerfen, postKlick, postAbsenden, postEingabe, postRouteAbgleichen } from './ansichten/post.mjs';
 import { prozesseKlick, prozesseEingabe, prozesseAbsenden, verwerfeProzessKontext } from './ansichten/prozesse.mjs';
 
 export function bindEvents() {
@@ -71,7 +70,7 @@ export function bindEvents() {
   window.addEventListener('pagehide', verwerfeProzessKontext);
   window.addEventListener('tp-sitzung-beendet', verwerfeProzessKontext);
   document.addEventListener('click', e => {
-    if (e.target.closest('[data-abmelden]')) { verwerfeProzessKontext(); verwerfeVersandkosten(); briefVerwerfen(); logout(); return; }
+    if (e.target.closest('[data-abmelden]')) { verwerfeProzessKontext(); verwerfeVersandkosten(); notizenVerwerfen(); logout(); return; }
     if (versandkostenKlick(e)) return;
     if (versandVorbereitenKlick(e)) return;
     if (prozesseKlick(e)) return;
@@ -237,7 +236,7 @@ export function bindEvents() {
   });
   $('#searchBtn').addEventListener('click', openPalette);
   $('#themeBtn')?.addEventListener('click', toggleTheme);
-  $('#sessionBtn').addEventListener('click', () => { verwerfeProzessKontext(); verwerfeVersandkosten(); briefVerwerfen(); logout(); });
+  $('#sessionBtn').addEventListener('click', () => { verwerfeProzessKontext(); verwerfeVersandkosten(); notizenVerwerfen(); logout(); });
   $('#meinPasswortBtn')?.addEventListener('click', openMeinPasswort);
   // Der Chip fuehrt in den Systemzustand - fuer Mitarbeiter gibt es dort nichts,
   // also fuehrt er sie auf die Startseite statt in eine leere Umleitung.

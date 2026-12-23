@@ -88,11 +88,13 @@ export async function sendeLadenmail(zugang, { an, kopie = [], betreff, text, an
   await versenden(smtpZugang(zugang), { ...mail, bcc: kopie, messageId: nachricht.messageId });
   let hinweis = null;
   try {
-    if (!box) throw new Error('Ordner fehlt');
+    let abgelegt = false;
     await mitSchreiben(zugang, async befehl => {
-      pruefe(await befehl(`APPEND ${imapText(box.roh)} (\\Seen)`, Buffer.from(nachricht.daten)), 'APPEND');
+      if (box) try { pruefe(await befehl(`APPEND ${imapText(box.roh)} (\\Seen)`, Buffer.from(nachricht.daten)), 'APPEND'); abgelegt = true; } catch { /* "Beantwortet" trotzdem setzen */ }
+      // Auch ohne Ablage: sonst saehe der naechste Platz die Mail als unbeantwortet und schickte eine zweite Antwort.
       if (antwortAuf) pruefe(await befehl(`UID STORE ${await waehle(befehl, antwortAuf)} +FLAGS (\\Answered)`), 'STORE');
     }, o);
+    if (!abgelegt) throw new Error('Ablage fehlt');
   } catch { hinweis = 'Die Mail ist raus. Nur die Ablage unter „Gesendet“ oder die Markierung „Beantwortet“ hat nicht geklappt. Bitte nicht noch einmal senden.'; }
   return { messageId: nachricht.messageId, hinweis };
 }

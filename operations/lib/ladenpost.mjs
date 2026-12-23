@@ -353,7 +353,7 @@ export async function juengsteMails(zugang, { tage = 30, jetzt = new Date(), ist
     uids.forEach(u => da.add(id(u)));
     for (const e of await s.kurz(uids.filter(u => !bekannt.has(id(u))))) {
       const g = zuordnung(e, istEigen, zugang.benutzer);
-      bekannt.set(id(e.uid), { id: id(e.uid), am: zeit(e) ? new Date(zeit(e)).toISOString() : null, adresse: g?.adresse || null, name: g?.name || '', betreff: e.betreff || '(ohne Betreff)', vonUns: Boolean(g?.vonUns), intern: Boolean(g?.intern), posteingang: box.art === 'eingang' });
+      bekannt.set(id(e.uid), { id: id(e.uid), am: zeit(e) ? new Date(zeit(e)).toISOString() : null, adresse: g?.adresse || null, name: g?.name || '', betreff: e.betreff || '(ohne Betreff)', vonUns: Boolean(g?.vonUns), intern: Boolean(g?.intern), posteingang: box.art === 'eingang', ...(box.art === 'gesendet' ? { gesendet: true } : {}) });
     }
     return [];
   }, o);
