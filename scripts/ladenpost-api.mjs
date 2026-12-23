@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as post from '../operations/lib/ladenpost.mjs';
 import * as schreib from '../operations/lib/ladenpost-schreiben.mjs';
-import { VorgangFehler, VorgangVeraltet, klickStand, leseVorgaenge, merkeAntworten, pruefeKlick, schreibeJson, setzeVorgang, uebergabeVon, vorgaengePfad } from '../operations/lib/ladenpost-vorgaenge.mjs';
+import { VorgangFehler, VorgangVeraltet, klickStand, leseVorgaenge, merkeAntworten, nimmZurueck, pruefeKlick, schreibeJson, setzeVorgang, uebergabeVon, vorgaengePfad } from '../operations/lib/ladenpost-vorgaenge.mjs';
 import { EntwurfFehler, entwurfAus, frageClaude, promptFuer } from '../operations/lib/ladenpost-entwurf.mjs';
 import { ladenPersonenPfad, lesePersonen } from '../operations/lib/laden.mjs';
 import { offenerPlatzhalter, tagVon, teileZitat, vorgangStand } from '../docs/ai-dashboard/lib/ladenpost.mjs';
@@ -162,6 +162,17 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   // Veraltet = jemand war schneller: 409 laesst die Ansicht neu laden, statt nur den Satz zu zeigen.
   const eigene = fn => { try { return fn(); } catch (e) { throw e instanceof VorgangVeraltet ? new ApiError(409, e.message) : e instanceof VorgangFehler ? new ApiError(400, e.message) : e; } };
 
+  /**
+   * Suche auch in der Kundenakte: "#1234" oder ein Name findet den Kunden, selbst wenn die Bestellmail nur in kontakt@
+   * liegt (seit 23.12.). Nur Name, Adresse und Bestellnummer aus der Akte, nie etwas aus kontakt@.
+   */
+  function akteTreffer(q) {
+    try {
+      return (api.kundenSuche({ q: String(q).trim() }).treffer || []).filter(k => k.key && !k.nurTestbestellungen).slice(0, 5)
+        .map(k => ({ key: k.key, name: k.name && k.name !== '–' ? k.name : k.email || 'Kunde', adresse: k.email && k.email !== '–' ? String(k.email).toLowerCase() : null, nummer: k.trefferNummer || k.bestellungen?.[0]?.name || null }));
+    } catch { return []; }
+  }
+
   /** Mail einer Bestellmail des Shops zaehlt fuer den Kunden der Bestellung, sonst fuer das Gegenueber. */
   async function werIst(id) {
     if (!gemerkt.has(id)) await mail(id);
@@ -296,8 +307,9 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (!Object.hasOwn(alle, e.adresse) && !(index?.mails || []).some(m => m.adresse === e.adresse)) throw new ApiError(400, 'Diesen Vorgang gibt es nicht mehr. Bitte die Seite neu laden.');
       if (Object.hasOwn(alle, e.adresse)) eigene(() => pruefeKlick(alle[e.adresse], { klick: liste[i]?.klick ?? null, wer }));
     }
-    for (const e of eintraege) eigene(() => setzeVorgang(vorgaengePfad(dir()), { ...e, aktion, wer, personen: personen(), jetzt: now() }));
-    return { ok: true, anzahl: eintraege.length };
+    // Die Kennungen der neuen Eintraege: damit laesst sich das Abhaken kurz rueckgaengig machen.
+    const neu = eintraege.map(e => ({ adresse: e.adresse, eintrag: eigene(() => setzeVorgang(vorgaengePfad(dir()), { ...e, aktion, wer, personen: personen(), jetzt: now() })).eintraege.at(-1).id }));
+    return { ok: true, anzahl: eintraege.length, eintraege: neu };
   }
 
   function signatur() {
@@ -334,7 +346,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (fehlt) return fehlt;
       const z = zugang();
       if (q && String(q).trim().length < 3) throw new ApiError(400, 'Bitte mindestens 3 Zeichen eingeben.');
-      return { ...(await hole(() => lib.mailListe(z, { ordner, q, nach, ungelesen }, { istEigen: istEigen(z) }))), stand: now().toISOString() };
+      return { ...(await hole(() => lib.mailListe(z, { ordner, q, nach, ungelesen }, { istEigen: istEigen(z) }))), ...(q && !nach ? { kunden: akteTreffer(q) } : {}), stand: now().toISOString() };
     },
     mail: ({ id }) => mail(id),
     async anhang({ id, teil }) { const z = zugang(); return hole(() => lib.anhangLesen(z, { id, teil })); },
@@ -407,6 +419,10 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
 
     async vorgang({ id, adresse: ohneMail = null, liste = null, aktion, text, wer, an = null, nachfassenAm = null, gesehen = null, klick = null } = {}) {
       const z = zugang();
+      if (aktion === 'rueckgaengig') {
+        if (!personen().includes(wer)) throw new ApiError(400, 'Bitte oben auswählen, wer du bist.');
+        return { ok: true, ...eigene(() => nimmZurueck(vorgaengePfad(dir()), { liste, wer, jetzt: now() })) };
+      }
       if (liste) return abhaken(z, { liste, aktion, wer });
       if (['gesendet', 'weitergeleitet'].includes(aktion)) throw new ApiError(400, 'Unbekannte Aktion');
       // Eintrag, dessen Mail es nicht mehr gibt: er laesst sich nur noch abschliessen.

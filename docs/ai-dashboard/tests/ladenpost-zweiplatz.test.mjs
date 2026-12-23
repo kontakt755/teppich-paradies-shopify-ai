@@ -40,7 +40,7 @@ function bekannt(name, { paket, heute }, fn) {
 }
 
 /** Ein Laden-Postfach im Arbeitsspeicher und die Ladenpost, wie sie im Dienst laeuft. */
-function pruefstand({ haupt = null, ablageFehlt = false } = {}) {
+function pruefstand({ haupt = null, ablageFehlt = false, akte = [] } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-zweiplatz-'));
   fs.writeFileSync(ladenPostfachPfad(dir), JSON.stringify({ host: 'imap.example.invalid', benutzer: 'laden@example.invalid', passwort: 'test-passwort' }), { mode: 0o600 });
   fs.writeFileSync(path.join(dir, 'laden-personen.json'), JSON.stringify(['Person A', 'Person B']));
@@ -57,6 +57,7 @@ function pruefstand({ haupt = null, ablageFehlt = false } = {}) {
   const lib = {
     ...echt,
     juengsteMails: async () => [...s.mails.values()].map(kopf),
+    mailListe: async (_, { q }) => { s.gesucht = q; return { mails: [], gesamt: 0, weiter: null }; },
     // Wie IMAP: gelesen wird der Stand beim Abruf, die Antwort kann danach noch unterwegs sein (Z9).
     mailLesen: async (_, { id }) => {
       const roh = s.mails.get(id);
@@ -92,7 +93,7 @@ function pruefstand({ haupt = null, ablageFehlt = false } = {}) {
   };
   const claude = async () => { s.entwuerfe += 1; await s.claudeWarte; return '{"kurz":"k","entwurf":"Guten Tag,","heikel":false}'; };
   const hauptGesendet = async () => { if (haupt === 'kaputt') throw new Error('Zeitlimit'); return haupt || []; };
-  s.post = createLadenpost({ api: { kundenDetail: () => ({ verfuegbar: false }), kundenSuche: () => ({ treffer: [] }) }, dir: () => dir, lib, schreiben, claude, hauptGesendet, now: () => s.uhr });
+  s.post = createLadenpost({ api: { kundenDetail: () => ({ verfuegbar: false }), kundenSuche: ({ q }) => ({ treffer: akte.filter(k => JSON.stringify(k).includes(q)) }) }, dir: () => dir, lib, schreiben, claude, hauptGesendet, now: () => s.uhr });
   /** Der naechste Versand haengt, bis `halt` erfuellt ist (Mail ist auf dem Weg zum Mailserver). */
   s.platzSendenAnhalten = (halt, lauf) => { const vorher = schreiben.sendeLadenmail; schreiben.sendeLadenmail = async (...x) => { schreiben.sendeLadenmail = vorher; await halt; return vorher(...x); }; return lauf(); };
   /** Stand nach dem naechsten Abruf der Uebersicht (die Uebersicht frischt im Hintergrund auf). */
@@ -611,4 +612,51 @@ test('P6 A schreibt an den Kunden: B sieht Name und seit wann; endet nach Senden
   await s.post.schreibt({ an: KUNDE, wer: 'Person B' });
   await b.antworte('antwort-p6-00001');
   assert.equal((await zeile()).schreibt, undefined);
+});
+
+// ---------- Kleines: "Rueckgaengig" nach Erledigt, Suche in der Kundenakte ----------
+test('Rueckgaengig: eigenes "Erledigt" der letzten Minute stellt den Stand davor wieder her, sonst 400', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const a = s.platz('Person A');
+  await a.oeffne('m1');
+  await a.klick('uebernehmen');
+  await a.klick('nachfassen', { nachfassenAm: '2026-12-29' });
+  const vorher = structuredClone(s.gespeichert());
+  s.stelle('10:00:10');
+  const v = await a.klick('erledigt');
+  assert.equal(v.stand.art, 'erledigt');
+  assert.equal(await status(s.post.vorgang({ aktion: 'rueckgaengig', wer: 'Person B', liste: [{ adresse: KUNDE, eintrag: v.zuletzt }] })), 400, 'nur wer abgehakt hat');
+  s.stelle('10:00:40');
+  await s.post.vorgang({ aktion: 'rueckgaengig', wer: 'Person A', liste: [{ adresse: KUNDE, eintrag: v.zuletzt }] });
+  assert.deepEqual(s.gespeichert(), vorher);
+  assert.deepEqual([(await s.stand()).art, (await s.stand()).nachfassenAm], ['wir', '2026-12-29']);
+  // Nach mehr als einer Minute oder wenn danach etwas eingetragen wurde: nicht mehr.
+  s.stelle('10:05:00');
+  const w = await a.klick('erledigt');
+  s.stelle('10:06:01');
+  assert.equal(await status(s.post.vorgang({ aktion: 'rueckgaengig', wer: 'Person A', liste: [{ adresse: KUNDE, eintrag: w.zuletzt }] })), 400);
+});
+
+test('Rueckgaengig nach "Erledigt" aus der Liste: alle oder keiner', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00'); s.kundenmail('m2', '09:05:00', { adresse: 'zwei@example.com' });
+  const a = s.platz('Person A');
+  await a.uebersicht();
+  const r = await a.abhaken([KUNDE, 'zwei@example.com']);
+  assert.equal(r.eintraege.length, 2);
+  const kaputt = [r.eintraege[0], { ...r.eintraege[1], eintrag: 'falsch' }];
+  assert.equal(await status(s.post.vorgang({ aktion: 'rueckgaengig', wer: 'Person A', liste: kaputt })), 400);
+  assert.equal(s.gespeichert().stand.art, 'erledigt', 'nichts halb zurueckgenommen');
+  await s.post.vorgang({ aktion: 'rueckgaengig', wer: 'Person A', liste: r.eintraege });
+  assert.deepEqual([(await s.stand()).art, (await s.stand('zwei@example.com')).art], ['neu', 'neu']);
+});
+
+test('Suche "#1001" findet den Kunden in der Kundenakte, auch ohne Mail im Laden-Postfach', async () => {
+  const s = pruefstand({ akte: [{ key: 'email:kunde@example.com', name: 'Testkunde', email: 'Kunde@example.com', trefferNummer: '#1001', bestellungen: [{ name: '#1001' }] }] });
+  const r = await s.post.liste({ q: '#1001' });
+  assert.equal(s.gesucht, '#1001');
+  assert.deepEqual(r.kunden, [{ key: 'email:kunde@example.com', name: 'Testkunde', adresse: KUNDE, nummer: '#1001' }]);
+  assert.equal((await s.post.liste({ q: 'nichts' })).kunden.length, 0);
+  assert.equal((await s.post.liste({})).kunden, undefined, 'ohne Suche keine Akte');
 });

@@ -17,7 +17,7 @@ const WER_KEY = 'tp-post-wer';
 const TIPPPAUSE_MS = 30_000;
 let getippt = 0;
 // Beim Oeffnen steht "Was ist zu tun" (Uebersicht), nicht der Posteingang: der ist links einen Klick entfernt.
-const leer = () => ({ uebergabe: null, rueckruf: null, rueckrufTag: null, arbeit: null, bereich: 'start', gruppe: 'aktuell', neu: letzteNeue(),  datum: null, ordner: null, liste: null, wahl: null, mail: null, kunde: null, bilder: null, schluessel: '', ungelesen: false, q: '', laedtListe: false, laedtMehr: false, timer: null, anfrage: 0 });
+const leer = () => ({ rueck: null, uebergabe: null, rueckruf: null, rueckrufTag: null, arbeit: null, bereich: 'start', gruppe: 'aktuell', neu: letzteNeue(),  datum: null, ordner: null, liste: null, wahl: null, mail: null, kunde: null, bilder: null, schluessel: '', ungelesen: false, q: '', laedtListe: false, laedtMehr: false, timer: null, anfrage: 0 });
 let post = leer();
 /**
  * Die Arbeitsliste, wie sie zuletzt auf dem Bildschirm stand. Im Hintergrund und beim Tippen holt die Ansicht still
@@ -165,6 +165,7 @@ async function vorgang(aktion, { text = '', nachfassenAm = null, an = null } = {
   if (!v) return;
   if (text && (notizen.get(key) || '').trim() === text) notizWeg(key);
   if (aktion === 'uebergeben') post.uebergabe = null;
+  if (aktion === 'erledigt' && v.zuletzt && v.adresse) rueckgaengigAnbieten(`Erledigt${name ? `: ${name}` : ''}.`, [{ adresse: v.adresse, eintrag: v.zuletzt }]);
   if (aktion === 'rueckruf') Object.assign(post, { rueckruf: null, rueckrufTag: null });
   if (post.wahl === id && post.kunde) { post.kunde.vorgang = v; post.datum = null; }
   zeichne();
@@ -326,7 +327,26 @@ async function hakeAb(liste) {
   if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return; }
   const r = await tu('post-vorgang', { aktion: 'erledigt', wer: werBinIch(), liste: liste.map(v => ({ adresse: v.adresse, gesehen: v.stand.am, klick: v.klick ?? null })) }, () => (liste.length === 1 ? `Erledigt: ${liste[0].name}` : `${liste.length} erledigt`));
   if (!r) return;
+  if (r.eintraege?.length) rueckgaengigAnbieten(liste.length === 1 ? `Erledigt: ${liste[0].name}.` : `${liste.length} erledigt.`, r.eintraege);
   if (post.wahl && liste.some(v => v.adresse === post.kunde?.vorgang?.adresse)) holeKunde(post.wahl);
+  holeArbeit();
+}
+
+/** Nach "Erledigt" zehn Sekunden lang ein grosser Knopf "Rückgängig": ein falscher Klick ist sofort wieder gut. */
+const RUECK_MS = 10_000;
+function rueckgaengigAnbieten(text, liste) {
+  const r = { text, liste };
+  post.rueck = r;
+  zeichne();
+  setTimeout(() => { if (post.rueck === r) { post.rueck = null; zeichne(); } }, RUECK_MS);
+}
+async function rueckgaengig() {
+  const r = post.rueck;
+  if (!r || !werBinIch()) return;
+  post.rueck = null;
+  zeichne();
+  if (!await tu('post-vorgang', { aktion: 'rueckgaengig', wer: werBinIch(), liste: r.liste }, () => 'Rückgängig gemacht')) return;
+  if (post.wahl && post.kunde) holeKunde(post.wahl);
   holeArbeit();
 }
 function vorgangListe() {
@@ -384,13 +404,20 @@ function startListe() {
   return `${kopf}${html || '<p class="post-hinweis">Gerade ist nichts zu tun. Neue Mails stehen im Posteingang.</p>'}${fertig}`;
 }
 
+/** Suche: Kunden aus der Kundenakte (Name, Bestellnummer) ueber den Mails, mit Sprung in die Akte oder zu seinen Mails. */
+function akteBlock(kunden = []) {
+  if (!kunden?.length) return '';
+  return `<div class="post-akte"><h2 class="post-gruppe">In der Kundenakte</h2><ul class="post-liste">${kunden.map(k => `<li class="post-akte-zeile"><span><strong>${esc(k.name)}</strong>${k.nummer ? ` · Bestellung ${esc(k.nummer)}` : ''}${k.adresse ? `<br><span class="small muted">${esc(k.adresse)}</span>` : ''}</span>
+    <span class="post-knoepfe"><a class="btn btn-sm" href="#/kunden?kunde=${encodeURIComponent(kundenLinkWert(k.key))}">Kundenakte öffnen</a>${k.adresse && k.adresse !== post.q.toLowerCase() ? `<button type="button" class="btn btn-sm" data-post-adresse="${esc(k.adresse)}">Mails dieses Kunden</button>` : ''}</span></li>`).join('')}</ul></div>`;
+}
+
 function mailSpalte() {
   if (post.bereich === 'start' && !post.q) return startListe();
   if (post.bereich && !post.q) return vorgangListe();
   if (!post.liste) return `<p class="post-hinweis">Lade ${post.q ? 'Suche' : 'Mails'} …</p>`;
   if (post.liste.fehler) return stoerung(post.liste);
   const { mails, gesamt, weiter } = post.liste;
-  const filter = post.q ? '' : `<label class="post-filter small"><input type="checkbox" data-post-nur-ungelesen${post.ungelesen ? ' checked' : ''}> Nur ungelesene</label>`;
+  const filter = post.q ? akteBlock(post.liste.kunden) : `<label class="post-filter small"><input type="checkbox" data-post-nur-ungelesen${post.ungelesen ? ' checked' : ''}> Nur ungelesene</label>`;
   if (!mails.length) return `${filter}<p class="post-hinweis">${post.q ? 'Keine Mail gefunden. Andere Schreibweise oder einen Teil des Namens versuchen.' : post.ungelesen ? 'In diesem Ordner ist alles gelesen.' : 'In diesem Ordner liegt keine Mail.'}</p>`;
   return `${filter}${post.q ? `<p class="post-hinweis">${gesamt === 1 ? '1 Mail' : `${gesamt} Mails`} zu „${esc(post.q)}“</p>` : ''}
     <ul class="post-liste">${mails.map(m => `<li><button type="button" class="post-zeile${m.gelesen ? '' : ' post-ungelesen'}" data-post-mail="${esc(m.id)}"${m.id === post.wahl ? ' aria-current="true"' : ''}>
@@ -548,6 +575,7 @@ export function viewPost() {
       ${personen().length ? `<label class="post-wer">Ich bin <select id="postWer" data-post-wer><option value="">bitte wählen</option>${personen().map(n => `<option${n === werBinIch() ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
       <a class="btn" href="#/laden">Zu tun im Laden</a></div>
     ${briefHinweis(post.wahl, neuOffen())}
+    ${post.rueck ? `<div class="notice post-rueck" role="status">${esc(post.rueck.text)} <button type="button" class="btn" data-post-rueck>Rückgängig</button></div>` : ''}
     <div class="post-raster${post.wahl || neuOffen() ? ' post-offen-mail' : ''}">
       ${spalte('ordner', 'Aufgaben und Ordner', 'o', arbeitSpalte() + ordnerSpalte())}
       ${spalte('mails', 'Mails', `${post.bereich}|${post.schluessel}|${post.q}`, mailSpalte())}
@@ -576,6 +604,7 @@ export function postKlick(e) {
   if (von('data-post-uebergeben-zu')) { post.uebergabe = null; zeichne(); return true; }
   if (von('data-post-rueckruf-auf')) { post.rueckruf = post.rueckruf === post.kunde?.vorgang?.adresse ? null : post.kunde?.vorgang?.adresse || null; zeichne(); document.querySelector('#postRueckruf')?.focus(); return true; }
   if (von('data-post-rueckruf-zu')) { Object.assign(post, { rueckruf: null, rueckrufTag: null }); zeichne(); return true; }
+  if (von('data-post-rueck')) { rueckgaengig(); return true; }
   if (von('data-post-drucken')) { window.print(); return true; }
   if (von('data-post-bilder')) { holeBilder(); return true; }
   if (von('data-post-ungelesene')) { Object.assign(post, { bereich: null, schluessel: '', ungelesen: true, wahl: null, mail: null, kunde: null }); holeListe(); return true; }
@@ -592,7 +621,7 @@ export function postKlick(e) {
   if ((el = von('data-post-abschliessen'))) {
     if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return true; }
     const v = (gezeigt || post.arbeit)?.vorgaenge?.find(x => x.adresse === el.dataset.postAbschliessen);
-    tu('post-vorgang', { adresse: el.dataset.postAbschliessen, aktion: 'erledigt', wer: werBinIch(), gesehen: v?.stand.am || null, klick: v?.klick ?? null }, () => 'Erledigt').then(r => { if (r) holeArbeit(); });
+    tu('post-vorgang', { adresse: el.dataset.postAbschliessen, aktion: 'erledigt', wer: werBinIch(), gesehen: v?.stand.am || null, klick: v?.klick ?? null }, () => 'Erledigt').then(r => { if (!r) return; if (r.zuletzt) rueckgaengigAnbieten(`Erledigt: ${v?.name || r.adresse}.`, [{ adresse: r.adresse, eintrag: r.zuletzt }]); holeArbeit(); });
     return true;
   }
   if ((el = von('data-post-adresse'))) { document.querySelector('#postSuche').value = el.dataset.postAdresse; Object.assign(post, { q: el.dataset.postAdresse, wahl: null, mail: null, kunde: null }); holeListe(); return true; }

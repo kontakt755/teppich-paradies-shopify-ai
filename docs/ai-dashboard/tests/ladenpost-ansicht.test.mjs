@@ -49,7 +49,7 @@ function ansicht({ speicher = WER() } = {}) {
     document: { activeElement: null, hidden: false, title: '', querySelector: () => null, querySelectorAll: () => [], getElementById: () => null },
     window: { confirm: () => true, getSelection: () => null, print() {} },
     localStorage: speicherVon(speicher),
-    CSS: { escape: s => s }, setInterval: () => 1, clearInterval() {}, queueMicrotask() {}, structuredClone, URLSearchParams,
+    CSS: { escape: s => s }, setInterval: () => 1, clearInterval() {}, setTimeout: fn => { (u.uhren ||= []).push(fn); return 1; }, queueMicrotask() {}, structuredClone, URLSearchParams,
   };
   const api = vm.runInNewContext(`${POST}\n({ viewPost, postKlick, postEingabe, notizenVerwerfen, holeArbeit, holeKunde, auffrischen, zustand: () => post })`, ctx);
   ctx.render = () => { u.html = api.viewPost(); };
@@ -368,4 +368,38 @@ test('P6 Nur angefangene Mails mit Empfaenger aus der letzten Viertelstunde gelt
   assert.deepEqual(offen(), [{ id: 'm1', an: 'kunde@example.com' }]);
   s.briefFuer(key).am = Date.now() - 16 * 60_000;
   assert.deepEqual(offen(), [], 'liegt seit einer Viertelstunde');
+});
+
+// ---------- Kleines: "Rueckgaengig" 10 Sekunden nach Erledigt, Kundenakte in der Suche ----------
+test('Nach "Erledigt" steht 10 Sekunden ein Knopf "Rückgängig"; er schickt genau den neuen Eintrag zurueck', async () => {
+  const a = ansicht();
+  offenerKunde(a);
+  // Nach jedem Klick holt die Ansicht Liste und Kunde neu: dieselben Daten liefern.
+  Object.assign(a.u.antwort, { vorgaenge: arbeit([]), kunde: structuredClone(a.post.kunde) });
+  a.u.antwort.schreiben = { ...a.post.kunde.vorgang, stand: { art: 'erledigt', am: '2026-12-23T10:00:00.000Z' }, zuletzt: 'e7' };
+  a.u.klick('data-post-aktion', { postAktion: 'erledigt' });
+  await ruhe();
+  assert.match(a.u.html, /Erledigt: Testkunde\. <button type="button" class="btn" data-post-rueck>Rückgängig<\/button>/);
+  a.u.antwort.schreiben = { ok: true, anzahl: 1 };
+  a.u.klick('data-post-rueck');
+  await ruhe();
+  assert.deepEqual(a.u.gesendet.at(-1).body, { aktion: 'rueckgaengig', wer: 'Person B', liste: [{ adresse: 'kunde@example.com', eintrag: 'e7' }] });
+  assert.doesNotMatch(a.u.html, /data-post-rueck>/);
+  // Ohne Klick: nach 10 Sekunden ist der Knopf weg.
+  a.u.antwort.schreiben = { ...a.post.kunde.vorgang, stand: { art: 'erledigt', am: '2026-12-23T10:01:00.000Z' }, zuletzt: 'e8' };
+  a.u.klick('data-post-aktion', { postAktion: 'erledigt' });
+  await ruhe();
+  assert.match(a.u.html, /data-post-rueck>/);
+  a.u.uhren.at(-1)();
+  assert.doesNotMatch(a.u.html, /data-post-rueck>/);
+});
+
+test('Suche zeigt Kunden aus der Kundenakte ueber den Mails, mit Sprung zur Akte und zu seinen Mails', () => {
+  const a = ansicht();
+  Object.assign(a.post, { q: '#1001', bereich: null, liste: { mails: [], gesamt: 0, weiter: null, kunden: [{ key: 'email:kunde@example.com', name: 'Testkunde', adresse: 'kunde@example.com', nummer: '#1001' }] } });
+  a.u.zeige();
+  assert.match(a.u.html, /In der Kundenakte.*<strong>Testkunde<\/strong> · Bestellung #1001/s);
+  assert.match(a.u.html, /href="#\/kunden\?kunde=email%3Akunde%40example\.com">Kundenakte öffnen/);
+  assert.match(a.u.html, /data-post-adresse="kunde@example.com">Mails dieses Kunden/);
+  assert.match(a.u.html, /Keine Mail gefunden/);
 });

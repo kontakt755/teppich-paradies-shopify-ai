@@ -122,3 +122,8 @@ button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--
 .post-abschnitt { margin-bottom: 14px; }
 .post-abschnitt .post-gruppe { display: flex; gap: 8px; align-items: baseline; color: var(--text); font-size: 1rem; }
 .post-abschnitt > summary { padding: 0 10px; }
+/* Rueckgaengig nach "Erledigt" und Treffer aus der Kundenakte in der Suche. */
+.post-rueck { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+.post-rueck .btn { min-height: 44px; }
+.post-akte { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.post-akte-zeile { display: grid; gap: 6px; padding: 8px 10px; }

@@ -178,18 +178,23 @@ export function merkeAntworten(file, offen, { anlegen = false } = {}) {
 }
 
 /**
- * Nimmt ein eigenes "Erledigt" der letzten Minute zurueck: der Vorgang steht wieder wie vorher, der Eintrag faellt weg.
- * Nur, wenn seitdem nichts dazukam; sonst bleibt "Wieder öffnen".
+ * Nimmt eigene "Erledigt" der letzten Minute zurueck (`liste`: [{ adresse, eintrag }]): jeder Vorgang steht wieder wie
+ * vorher, der Eintrag faellt weg. Erst alles pruefen, dann schreiben; kam seitdem etwas dazu, bleibt "Wieder öffnen".
  */
-export function nimmZurueck(file, { adresse, eintrag, wer, jetzt = new Date() } = {}) {
-  const key = String(adresse || '').trim().toLowerCase();
+export function nimmZurueck(file, { liste = [], wer, jetzt = new Date() } = {}) {
   const alle = leseVorgaenge(file);
-  const v = Object.hasOwn(alle, key) ? alle[key] : null;
-  const e = v?.eintraege?.at(-1);
-  if (!e || e.id !== eintrag || e.art !== 'erledigt' || e.wer !== wer || !e.vorher || jetzt - new Date(e.am) > RUECKGAENGIG_MS) throw new VorgangFehler('Das lässt sich nicht mehr rückgängig machen. Bitte rechts beim Kunden „Wieder öffnen“ nehmen.');
-  v.eintraege = v.eintraege.slice(0, -1);
-  Object.assign(v, { wer: e.vorher.wer ?? null, stand: e.vorher.stand ?? null, nachfassenAm: e.vorher.nachfassenAm ?? null });
-  alle[key] = v;
+  if (!Array.isArray(liste) || !liste.length || liste.length > 200) throw new VorgangFehler('Unbekannte Aktion');
+  const ziele = liste.map(({ adresse, eintrag }) => {
+    const key = String(adresse || '').trim().toLowerCase();
+    const v = Object.hasOwn(alle, key) ? alle[key] : null;
+    const e = v?.eintraege?.at(-1);
+    if (!e || e.id !== eintrag || e.art !== 'erledigt' || e.wer !== wer || !e.vorher || jetzt - new Date(e.am) > RUECKGAENGIG_MS) throw new VorgangFehler('Das lässt sich nicht mehr rückgängig machen. Bitte rechts beim Kunden „Wieder öffnen“ nehmen.');
+    return [v, e];
+  });
+  for (const [v, e] of ziele) {
+    v.eintraege = v.eintraege.slice(0, -1);
+    Object.assign(v, { wer: e.vorher.wer ?? null, stand: e.vorher.stand ?? null, nachfassenAm: e.vorher.nachfassenAm ?? null });
+  }
   schreibeJson(file, { version: 1, vorgaenge: alle });
-  return v;
+  return { anzahl: ziele.length };
 }
