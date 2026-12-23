@@ -91,14 +91,18 @@ export function taktAusPlist(plist = {}) {
 export function statusJeLabel(zeilen, defs = STATUS_DATEIEN) {
   const labelVon = new Map(defs.map(d => [d.id, d.label]));
   const fensterVon = new Map(defs.map(d => [d.id, d.fenster != null]));
+  const stummVon = new Map(defs.map(d => [d.id, Number(d.stummNachMin) || 0]));
   const karte = new Map();
   for (const z of zeilen) {
     const label = labelVon.get(z.id);
     if (!label) continue;
-    const alt = karte.get(label) || { ok: true, stumm: false, fenster: false, letzterErfolg: null, titel: [] };
+    const alt = karte.get(label) || { ok: true, stumm: false, fenster: false, letzterErfolg: null, stummNachMin: 0, titel: [] };
     alt.ok = alt.ok && z.ok !== false;
     alt.stumm = alt.stumm || Boolean(z.stumm);
     alt.fenster = alt.fenster || fensterVon.get(z.id) === true;
+    // Groesste Frist der Statusdateien dieses Dienstes: ein Mitlaeufer (z. B. wochentlicher Bericht im
+    // stuendlichen Dienst) schreibt seltener, als der Dienst laeuft.
+    alt.stummNachMin = Math.max(alt.stummNachMin, stummVon.get(z.id) || 0);
     if (z.letzterErfolg && (!alt.letzterErfolg || z.letzterErfolg > alt.letzterErfolg)) alt.letzterErfolg = z.letzterErfolg;
     alt.titel.push(z.titel);
     karte.set(label, alt);
@@ -132,7 +136,10 @@ export function baueDienste(dienste, geladen, status, jetzt = new Date(), { laun
       if (s.ok === false) gruende.push('Status gestört');
       else if (s.stumm) gruende.push('Status stumm');
       // Dienste mit Zeitfenster (z. B. Mo-Sa 7-19 Uhr) laufen laut Plist auch ausserhalb; dort entscheidet nur `stumm`.
-      else if (!s.fenster && alterMs != null && takt.lueckeMin && alterMs > TAKTE_OHNE_ERFOLG * takt.lueckeMin * 60_000) {
+      // Schreibt die Statusdatei seltener als der Takt (Frist `stummNachMin` laenger), zaehlt die Frist, nicht der Takt -
+      // sonst meldet z. B. der stuendliche Dienst sammeldatei mit seinem woechentlichen GLS-Abgleich Fehlalarm.
+      else if (!s.fenster && alterMs != null && takt.lueckeMin
+        && alterMs > Math.max(TAKTE_OHNE_ERFOLG * takt.lueckeMin, Number(s.stummNachMin) || 0) * 60_000) {
         gruende.push(`kein Erfolg seit ${dauerText(alterMs)}`);
       }
     }
