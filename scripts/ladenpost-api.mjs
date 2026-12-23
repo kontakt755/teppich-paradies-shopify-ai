@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as post from '../operations/lib/ladenpost.mjs';
 import * as schreib from '../operations/lib/ladenpost-schreiben.mjs';
-import { VorgangFehler, VorgangVeraltet, klickStand, leseVorgaenge, merkeAntworten, pruefeKlick, schreibeJson, setzeVorgang, vorgaengePfad } from '../operations/lib/ladenpost-vorgaenge.mjs';
+import { VorgangFehler, VorgangVeraltet, klickStand, leseVersand, leseVorgaenge, merkeAntworten, merkeVersand, pruefeKlick, schreibeJson, setzeVorgang, versandPfad, vorgaengePfad } from '../operations/lib/ladenpost-vorgaenge.mjs';
 import { EntwurfFehler, entwurfAus, frageClaude, promptFuer } from '../operations/lib/ladenpost-entwurf.mjs';
 import { ladenPersonenPfad, lesePersonen } from '../operations/lib/laden.mjs';
 import { offenerPlatzhalter, tagVon, teileZitat, vorgangStand } from '../docs/ai-dashboard/lib/ladenpost.mjs';
@@ -209,39 +209,45 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
   }
 
   /**
-   * Antworten aus dem Hauptpostfach (kontakt@) an diese Adressen, nur Zeitpunkte. Aus dem Abgleich, solange er hoechstens
-   * zehn Minuten alt ist und die Adresse kennt, sonst live mit hoechstens fuenf Sekunden Wartezeit.
+   * Antworten aus dem Hauptpostfach (kontakt@) an diese Adressen, nur Zeitpunkte. Vor dem Versand immer live (hoechstens
+   * fuenf Sekunden): ein "noch keine Antwort" aus dem Abgleich kann bis zu zehn Minuten alt sein. Klappt es nicht, gilt
+   * der Abgleich mit Hinweis.
    */
   async function kontaktAntworten(adressen) {
     const haupt = hauptZugang();
     if (!haupt || !adressen.length) return { liste: [] };
-    if (hauptStand && !hauptStand.hinweis && now() - hauptStand.am < HAUPT_FRISCH_MS && adressen.every(a => hauptStand.gefragt?.has(a))) return { liste: hauptStand.liste.filter(h => adressen.includes(h.adresse)) };
     try {
       const l = await hoechstens(hauptGesendet(adressen, { hauptZugang: haupt, tage: STAND_TAGE }), SENDEN_HAUPT_MS);
       return { liste: l.filter(g => !g.automatisch).flatMap(g => (g.an || []).map(a => String(a).toLowerCase()).filter(a => adressen.includes(a)).map(adresse => ({ adresse, am: new Date(g.am).toISOString() }))) };
-    } catch { return { liste: [], hinweis: 'Ob schon aus dem Hauptpostfach geantwortet wurde, war gerade nicht prüfbar.' }; }
+    } catch {
+      const alt = hauptStand && !hauptStand.hinweis && now() - hauptStand.am < HAUPT_FRISCH_MS ? hauptStand.liste.filter(h => adressen.includes(h.adresse)) : [];
+      return { liste: alt, hinweis: 'Ob schon aus dem Hauptpostfach geantwortet wurde, war gerade nicht prüfbar.' };
+    }
   }
 
   /**
-   * Rueckfrage vor dem Versand je Kunde: eine Mail eines anderen Platzes nach dem gezeigten Stand (`bezug`), ein
-   * laufender Versand eines anderen Platzes oder eine Antwort aus kontakt@, die neuer ist als die letzte Mail des Kunden
-   * und unsere eigene. Laeuft ohne await: Pruefung und Reservierung danach koennen sich nicht ueberholen.
+   * Rueckfragen vor dem Versand je Empfaenger: eine Mail eines anderen Platzes nach dem gezeigten Stand (`bezug`; Vorgang
+   * und Versand je Empfaenger), ein laufender Versand eines anderen Platzes oder eine Antwort aus kontakt@, die neuer ist
+   * als die letzte Mail des Kunden und unsere eigene. Jede Rueckfrage hat einen Schluessel: bestaetigt wird genau dieser
+   * Konflikt bei genau dieser Adresse, ein neuer fragt wieder. Laeuft ohne await bis zur Reservierung.
    */
-  function rueckfrage({ ziele, wer, bezug, kontakt, m }) {
+  function rueckfrage({ ziele, wer, bezug, kontakt, m, bestaetigt }) {
     const alle = leseVorgaenge(vorgaengePfad(dir()));
+    const versand = leseVersand(versandPfad(dir()));
+    const fragen = [];
     for (const a of ziele) {
       const l = versandAn.get(a);
-      if (l && l.wer !== wer) return `${l.wer} sendet gerade eine Mail an ${a}.`;
+      if (l && l.wer !== wer) fragen.push({ schluessel: `laeuft:${a}:${l.sendeId}`, text: `${l.wer} sendet gerade eine Mail an ${a}.` });
       const v = Object.hasOwn(alle, a) ? alle[a] : null;
-      const gesendet = (v?.eintraege || []).filter(e => e.art === 'gesendet');
+      const gesendet = [...(v?.eintraege || []).filter(e => e.art === 'gesendet'), ...(Object.hasOwn(versand, a) ? versand[a] : [])].sort((x, y) => String(x.am).localeCompare(String(y.am)));
       const fremd = gesendet.filter(e => e.wer !== wer && (!bezug || e.am > bezug)).at(-1);
-      if (fremd) return `${fremd.wer} hat ${zeitText(fremd.am, now())} schon eine Mail an ${a} geschickt.`;
+      if (fremd) fragen.push({ schluessel: `gesendet:${a}:${fremd.am}`, text: `${fremd.wer} hat ${zeitText(fremd.am, now())} schon eine Mail an ${a} geschickt.` });
       const kunde = [...(index?.mails || []).filter(x => x.adresse === a && !x.vonUns).map(x => x.am), m && !m.vonUns && m.gegenueber?.adresse?.toLowerCase() === a ? m.am : null, v?.antwortAm].filter(Boolean);
       const seit = [...kunde, ...gesendet.filter(e => e.wer === wer).map(e => e.am)].map(x => new Date(x).toISOString()).sort().at(-1) || '';
       const k = kontakt.filter(h => h.adresse === a && h.am > seit).map(h => h.am).sort().at(-1);
-      if (k) return `Aus dem Hauptpostfach (kontakt@) wurde ${zeitText(k, now())} an ${a} geschrieben.`;
+      if (k) fragen.push({ schluessel: `kontakt:${a}:${k}`, text: `Aus dem Hauptpostfach (kontakt@) wurde ${zeitText(k, now())} an ${a} geschrieben.` });
     }
-    return null;
+    return fragen.find(f => f.schluessel !== bestaetigt) || null;
   }
 
   /** Schrieb der Kunde zuletzt, und hat das noch niemand abgehakt? */
@@ -334,7 +340,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       const k = a?.kunde?.kunde || {};
       const echt = v => (v && v !== '–' ? v : null);
       return {
-        art: lieferant ? 'lieferant' : intern ? 'intern' : a ? 'kunde' : 'unbekannt', gesehen: kenntBis(abruf, mails),
+        art: lieferant ? 'lieferant' : intern ? 'intern' : a ? 'kunde' : 'unbekannt', gesehen: kenntBis(abruf, mails), stand: abruf.toISOString(),
         name: lieferant || echt(k.name) || gegenueber?.name || kundenMail || 'Unbekannt',
         adresse: kundenMail || null, telefon: echt(k.telefon) || echt(a?.kunde?.lieferadresse?.telefon) || null,
         key: a?.kunde?.key || null, ueberNummer: a?.ueber === 'nummer' ? a.nummer : null,
@@ -434,7 +440,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     },
 
     /** Sendet genau eine Mail. Ausgeloest nur vom Knopf in der Ansicht, nie von Claude oder einem Zeitplan. */
-    async senden({ sendeId, art, id = null, an, kopie, betreff, text, dateien, original: teile = [], wer, gesehen = null, beantwortet = false, klick = null, trotzdem = false } = {}) {
+    async senden({ sendeId, art, id = null, an, kopie, betreff, text, dateien, original: teile = [], wer, gesehen = null, beantwortet = false, klick = null, seit = null, bestaetigt = null } = {}) {
       const z = zugang();
       if (!['antwort', 'allen', 'weiter', 'neu'].includes(art)) throw new ApiError(400, 'Unbekannte Aktion');
       if (!personen().includes(wer)) throw new ApiError(400, 'Bitte oben auswählen, wer du bist.');
@@ -469,19 +475,23 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       const frageOffen = art === 'neu' && ziel && offeneFrage(ziel);
       // Eine neue Mail kennt nur, was die Uebersicht kannte (eine Minute Abstand wie kenntBis): eine Kundenmail, die
       // gerade erst ankam, bleibt danach offen. Nur hier leitet der Server den Stand selbst ab.
-      const neuBis = new Date(frageOffen || !index ? 0 : index.am.getTime() - 60_000).toISOString();
-      // Bis wann der Bildschirm die Mails dieses Kunden kannte; ohne gezeigten Stand: die Uebersicht.
-      const bezug = klickGueltig ? (klick.am ? new Date(klick.am).toISOString() : null) : new Date(index ? index.am.getTime() - 60_000 : 0).toISOString();
+      // `seit`: Stand des Bildschirms beim Beginn der Mail (Serveruhr). Ein spaeter erneuerter Index verschiebt ihn nicht.
+      const seitAm = Number.isFinite(Date.parse(seit)) ? Math.min(Date.parse(seit), now().getTime()) : null;
+      const neuBis = new Date(frageOffen || !index ? 0 : Math.min(index.am.getTime(), seitAm ?? Infinity) - 60_000).toISOString();
+      // Was der Bildschirm von unseren Mails an diese Empfaenger wissen konnte: Beginn der Mail, sonst der gezeigte
+      // Klick-Stand, sonst die Uebersicht.
+      const bezug = seitAm !== null ? new Date(seitAm).toISOString() : klickGueltig ? (klick.am ? new Date(klick.am).toISOString() : null) : new Date(index ? index.am.getTime() - 60_000 : 0).toISOString();
+      const bestaetigtText = typeof bestaetigt === 'string' ? bestaetigt : null;
       let pruefHinweis = null;
       const reserviert = [];
       // Erst nach der Pruefung der Sendekennung: ein zweiter Versuch derselben Mail ist keine zweite Antwort.
       const versand = async () => {
-        const kontakt = trotzdem ? { liste: [] } : await kontaktAntworten(ziele);
+        const kontakt = await kontaktAntworten(ziele);
         pruefHinweis = kontakt.hinweis || null;
         // Ab hier ohne await bis zur Reservierung.
         if (antwort && ((m.beantwortet && !beantwortet) || antwortLaeuft.has(id))) throw new ApiError(409, `Auf diese Mail hat inzwischen schon jemand geantwortet. ${NOCH_NICHT}`);
-        const grund = trotzdem ? null : rueckfrage({ ziele, wer, bezug, kontakt: kontakt.liste, m: antwort ? m : null });
-        if (grund) throw new ApiError(409, `${grund} ${NOCH_NICHT}`);
+        const frage = rueckfrage({ ziele, wer, bezug, kontakt: kontakt.liste, m: antwort ? m : null, bestaetigt: bestaetigtText });
+        if (frage) throw new ApiError(409, `${frage.text} ${NOCH_NICHT}`, { konflikt: frage.schluessel });
         if (antwort) antwortLaeuft.set(id, sendeId);
         for (const a of ziele) if (!versandAn.has(a)) { versandAn.set(a, { wer, sendeId }); reserviert.push(a); }
         try {
@@ -507,6 +517,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         let hinweis = r.hinweis || null;
         if (!r.schon) {
           // Die Mail ist raus: ab hier darf nichts mehr wie ein Sendefehler aussehen.
+          // Jeder Empfaenger behaelt seinen Vermerk, auch nach dem Ende der Reservierung (Kopien haben keinen Vorgang).
+          try { if (ziele.length) merkeVersand(versandPfad(dir()), ziele, { wer, jetzt: now() }); } catch { hinweis = [hinweis, 'Die Mail ist raus, nur der Vermerk je Empfänger konnte nicht gespeichert werden.'].filter(Boolean).join(' '); }
           try {
             const kunde = ziel || (art === 'weiter' ? (await werIst(id)).adresse : null);
             const bis = art !== 'neu' ? gesehen : neuBis;

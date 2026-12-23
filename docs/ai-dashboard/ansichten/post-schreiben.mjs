@@ -70,9 +70,10 @@ const angefangen = b => Boolean(b && (b.text.trim() || b.dateien.length));
 
 /**
  * Beginnt eine Mail und liefert ihren Schluessel; null, wenn der Benutzer seine angefangene behalten will. `gesehen`: bis wann
- * die Mails bekannt sind; `klick`: gezeigter Klick-Stand des Kunden (der Server fragt nach, wenn danach ein anderer Platz schrieb).
+ * die Mails bekannt sind; `klick`: gezeigter Klick-Stand des Kunden; `seit`: Stand des Bildschirms (Serveruhr) beim Beginn.
+ * Schrieb danach ein anderer Platz an einen Empfaenger, fragt der Server nach.
  */
-export function briefBeginnen(art, mail, { gesehen = null, klick = null } = {}) {
+export function briefBeginnen(art, mail, { gesehen = null, klick = null, seit = null } = {}) {
   if (art !== 'neu' && !mail) return null;
   // Leere neue Mails sammeln sich sonst an.
   if (art === 'neu') for (const b of [...briefe.values()]) if (!b.id && !b.laeuft && !angefangen(b) && !b.an.trim() && !b.betreff.trim()) verwirf(b);
@@ -86,7 +87,7 @@ export function briefBeginnen(art, mail, { gesehen = null, klick = null } = {}) 
   const kopie = art === 'allen' ? [...new Set(adressen(`${mail.an},${mail.kopie}`).map(a => a.toLowerCase()))].filter(a => !alle.includes(a) && a !== uns) : [];
   const sendeId = neueKennung();
   const b = {
-    key: art === 'neu' ? `neu:${sendeId}` : mail.id, art, id: art === 'neu' ? null : mail.id, sendeId, gesehen, klick, trotzdem: false, gekuerzt: Boolean(mail?.gekuerzt), beantwortet: Boolean(mail?.beantwortet),
+    key: art === 'neu' ? `neu:${sendeId}` : mail.id, art, id: art === 'neu' ? null : mail.id, sendeId, gesehen, klick, seit, bestaetigt: null, gekuerzt: Boolean(mail?.gekuerzt), beantwortet: Boolean(mail?.beantwortet),
     an: ziel, kopie: kopie.join(', '),
     betreff: art === 'neu' ? '' : betreffMit(art === 'weiter' ? 'WG' : 'AW', mail.betreff), text: '', dateien: [], dateienWeg: false, laedt: 0,
     original: art === 'weiter' ? mail.dateien.map(d => ({ teil: d.teil, name: d.name, bytes: d.kb * 1024, mit: true })) : [],
@@ -212,7 +213,7 @@ async function senden(b, { wer, zeichne, gesendet }) {
   b.laeuft = true;
   zeichne();
   try {
-    const r = await orgSchreiben('/api/laden/post-senden', { sendeId: b.sendeId, art: b.art, id: b.id, an: b.an, kopie: b.kopie, betreff: b.betreff, text: b.text, wer, gesehen: b.gesehen, beantwortet: b.beantwortet, klick: b.klick ?? null, trotzdem: Boolean(b.trotzdem), dateien: b.dateien.map(({ name, typ, inhalt }) => ({ name, typ, inhalt })), original: b.original.filter(d => d.mit).map(d => d.teil) });
+    const r = await orgSchreiben('/api/laden/post-senden', { sendeId: b.sendeId, art: b.art, id: b.id, an: b.an, kopie: b.kopie, betreff: b.betreff, text: b.text, wer, gesehen: b.gesehen, beantwortet: b.beantwortet, klick: b.klick ?? null, seit: b.seit ?? null, bestaetigt: b.bestaetigt ?? null, dateien: b.dateien.map(({ name, typ, inhalt }) => ({ name, typ, inhalt })), original: b.original.filter(d => d.mit).map(d => d.teil) });
     verwirf(b);
     toast(r.hinweis || 'Mail gesendet', r.hinweis ? 'err' : '');
     zeichne();
@@ -220,7 +221,8 @@ async function senden(b, { wer, zeichne, gesendet }) {
   } catch (err) {
     b.laeuft = false;
     // Erste Fassung ist raus oder jemand war schneller: der naechste Klick ist eine bewusste zweite Mail.
-    if (err.status === 409) Object.assign(b, { sendeId: neueKennung(), beantwortet: true, trotzdem: true });
+    // Eine Rueckfrage je Kunde gilt nur fuer genau diesen Konflikt: andere Empfaenger oder eine weitere Mail fragen wieder.
+    if (err.status === 409) Object.assign(b, { sendeId: neueKennung() }, err.daten?.konflikt ? { bestaetigt: err.daten.konflikt } : { beantwortet: true });
     if (err.status === 404 && b.id) b.mailWeg = true;
     // Ohne Antwort vom Dashboard ist offen, ob die Mail raus ist. Dieselbe Sendekennung verhindert eine zweite.
     b.fehler = err.status ? err.message : 'Keine Verbindung zum Dashboard. Bitte gleich noch einmal auf „Senden“ klicken, die Mail geht dabei nicht doppelt raus.';

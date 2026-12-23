@@ -91,7 +91,8 @@ function pruefstand({ haupt = null, ablageFehlt = false } = {}) {
     markiereGelesen: async () => {},
   };
   const claude = async () => { s.entwuerfe += 1; await s.claudeWarte; return '{"kurz":"k","entwurf":"Guten Tag,","heikel":false}'; };
-  const hauptGesendet = async () => { if (haupt === 'kaputt') throw new Error('Zeitlimit'); return haupt || []; };
+  s.haupt = haupt;
+  const hauptGesendet = async () => { if (s.haupt === 'kaputt') throw new Error('Zeitlimit'); return s.haupt || []; };
   s.post = createLadenpost({ api: { kundenDetail: () => ({ verfuegbar: false }), kundenSuche: () => ({ treffer: [] }) }, dir: () => dir, lib, schreiben, claude, hauptGesendet, now: () => s.uhr });
   /** Der naechste Versand haengt, bis `halt` erfuellt ist (Mail ist auf dem Weg zum Mailserver). */
   s.platzSendenAnhalten = (halt, lauf) => { const vorher = schreiben.sendeLadenmail; schreiben.sendeLadenmail = async (...x) => { schreiben.sendeLadenmail = vorher; await halt; return vorher(...x); }; return lauf(); };
@@ -104,8 +105,7 @@ function pruefstand({ haupt = null, ablageFehlt = false } = {}) {
   s.gespeichert = (adresse = KUNDE) => leseVorgaenge(vorgaengePfad(dir))[adresse] || null;
   /** Ein Arbeitsplatz: merkt sich, was auf seinem Bildschirm steht, und klickt damit wie die Ansicht. */
   s.platz = wer => {
-    const p = { wer, zeilen: [], mail: null, kunde: null };
-    p.uebersicht = async () => { p.zeilen = (await s.post.vorgaenge()).vorgaenge; return p.zeilen; };
+    const p = { wer, zeilen: [], stand: null, mail: null, kunde: null };
     p.zeile = adresse => p.zeilen.find(v => v.adresse === adresse);
     p.oeffne = async id => { p.mail = await s.post.mail({ id }); p.kunde = await s.post.kunde({ id }); return p; };
     // Wie post.mjs: steht eine neuere, ungeoeffnete Mail im Verlauf, kennt der Bildschirm nur die offene Mail.
@@ -120,8 +120,10 @@ function pruefstand({ haupt = null, ablageFehlt = false } = {}) {
     };
     p.abhaken = adressen => s.post.vorgang({ aktion: 'erledigt', wer, liste: adressen.map(a => ({ adresse: a, gesehen: p.zeile(a).stand.am, klick: p.zeile(a).klick })) });
     p.ohneMail = adresse => s.post.vorgang({ adresse, aktion: 'erledigt', wer, gesehen: p.zeile(adresse).stand.am, klick: p.zeile(adresse).klick });
-    p.antworte = (sendeId, mehr = {}) => s.post.senden({ sendeId, art: 'antwort', id: p.mail.id, an: p.mail.antwortAn.join(', '), kopie: '', betreff: `AW: ${p.mail.betreff}`, text: 'Ja.', wer, gesehen: p.gesehen(), beantwortet: Boolean(p.mail.beantwortet), klick: p.kunde?.vorgang?.klick ?? null, ...mehr });
+    p.antworte = (sendeId, mehr = {}) => s.post.senden({ sendeId, art: 'antwort', id: p.mail.id, an: p.mail.antwortAn.join(', '), kopie: '', betreff: `AW: ${p.mail.betreff}`, text: 'Ja.', wer, gesehen: p.gesehen(), beantwortet: Boolean(p.mail.beantwortet), klick: p.kunde?.vorgang?.klick ?? null, seit: p.kunde?.stand ?? null, ...mehr });
     p.neueMail = (sendeId, mehr = {}) => s.post.senden({ sendeId, art: 'neu', an: KUNDE, kopie: '', betreff: 'Auskunft', text: 'Hallo.', wer, ...mehr });
+    // `stand`: Stand der Uebersicht, wie ihn die Ansicht beim Beginn einer neuen Mail festhaelt.
+    p.uebersicht = async () => { const d = await s.post.vorgaenge(); p.zeilen = d.vorgaenge; p.stand = d.stand; return p.zeilen; };
     return p;
   };
   return s;
@@ -235,7 +237,7 @@ test('Z5 A antwortet und verschiebt, B sendet, dann "Als neue Mail": Rueckfrage,
   s.stelle('10:02:00');
   assert.equal(await status(b.antworte('antwort-b-000001')), 404);
   // "Als neue Mail weiterschreiben" behaelt Text und Sendekennung.
-  const zweite = await status(s.post.senden({ sendeId: 'antwort-b-000001', art: 'neu', an: KUNDE, kopie: '', betreff: 'AW: Frage', text: 'Ja.', wer: 'Person B', klick: b.kunde.vorgang.klick }));
+  const zweite = await status(s.post.senden({ sendeId: 'antwort-b-000001', art: 'neu', an: KUNDE, kopie: '', betreff: 'AW: Frage', text: 'Ja.', wer: 'Person B', klick: b.kunde.vorgang.klick, seit: b.kunde.stand }));
   assert.equal(s.versand.length, 1);
   assert.equal(zweite, 409);
 });
@@ -289,7 +291,7 @@ test('Z9 Textabruf bei B verzoegert, A sendet dazwischen: eine Mail, B bekommt 4
   let frei; s.bremse = new Promise(r => { frei = r; });
   const lauf = status(b.antworte('antwort-b-000001'));
   await ruhe();
-  await a.antworte('antwort-a-000001');
+  s.stelle('10:00:30'); await a.antworte('antwort-a-000001');
   frei();
   const zweite = await lauf;
   assert.equal(s.versand.length, 1);
@@ -297,20 +299,85 @@ test('Z9 Textabruf bei B verzoegert, A sendet dazwischen: eine Mail, B bekommt 4
 });
 
 // ---------- L2: Rueckfrage je Kunde, bewusst trotzdem senden, Gegenproben ----------
-test('L2 Rueckfrage nennt Namen und Uhrzeit; "trotzdem" sendet bewusst die zweite Mail', async () => {
+const fehlerVon = async lauf => { try { await lauf; return null; } catch (e) { return e; } };
+test('L2 Rueckfrage nennt Namen und Uhrzeit; bestaetigt sendet bewusst die zweite Mail', async () => {
   const s = pruefstand();
   s.kundenmail('m1', '09:00:00');
   const [a, b] = [s.platz('Person A'), s.platz('Person B')];
   await a.oeffne('m1'); await b.oeffne('m1');
   s.stelle('10:01:00'); await a.antworte('antwort-a-000001');
   s.stelle('10:02:00');
-  await assert.rejects(b.antworte('antwort-b-000001', { beantwortet: true }), e => e.status === 409 && e.message === 'Person A hat um 11:01 Uhr schon eine Mail an kunde@example.com geschickt. Deine Mail ist noch nicht raus. Soll sie zusätzlich rausgehen, klicke noch einmal auf „Senden“.');
+  const e = await fehlerVon(b.antworte('antwort-b-000001', { beantwortet: true }));
+  assert.deepEqual([e.status, e.message], [409, 'Person A hat um 11:01 Uhr schon eine Mail an kunde@example.com geschickt. Deine Mail ist noch nicht raus. Soll sie zusätzlich rausgehen, klicke noch einmal auf „Senden“.']);
   assert.equal(s.versand.length, 1);
-  assert.equal((await b.antworte('antwort-b-000002', { beantwortet: true, trotzdem: true })).gesendet, true);
+  assert.equal((await b.antworte('antwort-b-000002', { beantwortet: true, bestaetigt: e.extra.konflikt })).gesendet, true);
   assert.equal(s.versand.length, 2);
   // Wiederholung derselben Sendekennung (Antwort ging verloren): keine Rueckfrage, keine zweite Mail.
-  assert.equal((await b.antworte('antwort-b-000002', { beantwortet: true, trotzdem: true })).gesendet, true);
+  assert.equal((await b.antworte('antwort-b-000002', { beantwortet: true, bestaetigt: e.extra.konflikt })).gesendet, true);
   assert.equal(s.versand.length, 2);
+});
+
+test('Review P1: eine Bestaetigung gilt nur fuer genau den Konflikt; neue Mail eines Kollegen oder anderer Empfaenger fragt wieder', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const [a, b] = [s.platz('Person A'), s.platz('Person B')];
+  await a.oeffne('m1'); await b.oeffne('m1');
+  s.stelle('10:01:00'); await a.antworte('antwort-a-000001');
+  s.stelle('10:02:00');
+  const erste = await fehlerVon(b.antworte('antwort-b-000001', { beantwortet: true }));
+  // A schreibt noch einmal, bevor B bestaetigt.
+  s.stelle('10:03:00'); await a.neueMail('neumail-a-000001');
+  s.stelle('10:04:00');
+  const zweite = await fehlerVon(b.antworte('antwort-b-000002', { beantwortet: true, bestaetigt: erste.extra.konflikt }));
+  assert.deepEqual([zweite?.status, /um 11:03 Uhr/.test(zweite?.message)], [409, true]);
+  // Gleicher Konflikt bestaetigt, aber jetzt mit einem weiteren Empfaenger, dem A auch geschrieben hat.
+  s.stelle('10:05:00'); await a.neueMail('neumail-a-000002', { an: 'zweiter@example.org' });
+  const dritte = await fehlerVon(b.antworte('antwort-b-000003', { beantwortet: true, bestaetigt: zweite.extra.konflikt, an: `${KUNDE}, zweiter@example.org` }));
+  assert.deepEqual([dritte?.status, /zweiter@example\.org/.test(dritte?.message)], [409, true]);
+  assert.equal(s.versand.length, 3, 'B hat noch nichts gesendet');
+});
+
+test('Review P1: "Neue Mail" haelt den Stand beim Beginn fest; ein spaeter erneuerter Index verdeckt keine Mail des Kollegen', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const [a, b] = [s.platz('Person A'), s.platz('Person B')];
+  await b.uebersicht();
+  const beginn = b.stand;
+  s.stelle('10:01:00'); await a.oeffne('m1'); await a.antworte('antwort-a-000001');
+  // Die Uebersicht wird erneuert, waehrend B noch schreibt.
+  s.stelle('10:03:00'); await s.post.vorgaenge(); await ruhe(); await s.post.vorgaenge();
+  s.stelle('10:04:00');
+  const e = await fehlerVon(b.neueMail('neumail-b-000001', { seit: beginn }));
+  assert.deepEqual([e?.status, /^Person A hat um 11:01 Uhr/.test(e?.message)], [409, true]);
+  assert.equal(s.versand.length, 1);
+});
+
+test('Review P1: Versand an Empfaenger und Kopie bleibt je Empfaenger vermerkt', async () => {
+  const s = pruefstand();
+  const [a, b] = [s.platz('Person A'), s.platz('Person B')];
+  await b.uebersicht();
+  const beginn = b.stand;
+  s.stelle('10:01:00'); await a.neueMail('neumail-a-000001', { kopie: 'zweiter@example.org' });
+  s.stelle('10:02:00');
+  const e = await fehlerVon(b.neueMail('neumail-b-000001', { an: 'zweiter@example.org', seit: beginn }));
+  assert.deepEqual([e?.status, /^Person A hat um 11:01 Uhr schon eine Mail an zweiter@example\.org geschickt/.test(e?.message)], [409, true]);
+  assert.equal(s.gespeichert('zweiter@example.org'), null, 'die Kopie bekommt keinen Vorgang');
+  // Gegenprobe: A selbst schreibt der Kopie ohne Rueckfrage.
+  assert.equal((await a.neueMail('neumail-a-000002', { an: 'zweiter@example.org', seit: beginn })).gesendet, true);
+});
+
+test('Review P2: Z7 auch nach einem frueheren Abgleich ohne Antwort aus kontakt@', async () => {
+  const s = pruefstand({ haupt: [] });
+  s.kundenmail('m1', '09:00:00');
+  const b = s.platz('Person B');
+  await b.uebersicht(); await ruhe(); await b.uebersicht();
+  await b.oeffne('m1');
+  // kontakt@ antwortet, der Abgleich der Uebersicht ist noch keine zehn Minuten alt.
+  s.haupt = [{ an: [KUNDE], am: Date.parse(um('10:01:00')), automatisch: false }];
+  s.stelle('10:02:00');
+  const e = await fehlerVon(b.antworte('antwort-b-000001'));
+  assert.deepEqual([e?.status, /^Aus dem Hauptpostfach \(kontakt@\) wurde um 11:01 Uhr/.test(e?.message)], [409, true]);
+  assert.equal(s.versand.length, 0);
 });
 
 test('L2 Laeuft bei A gerade der Versand an den Kunden, fragt B nach', async () => {
@@ -399,6 +466,18 @@ test('Z10 Gegenproben: neu geladen, nach einer Notiz von A und eigene schnelle K
   s.kundenmail('m2', '10:05:00'); s.stelle('10:07:00'); await s.post.vorgaenge(); await ruhe();
   await a.uebersicht();
   assert.equal((await a.abhaken([KUNDE])).anzahl, 1);
+});
+
+test('Review P2: gleichzeitiges "Ich übernehme" mit altem Stand: 409 mit Namen, einer gewinnt', async () => {
+  const s = pruefstand();
+  s.kundenmail('m1', '09:00:00');
+  const [a, b] = [s.platz('Person A'), s.platz('Person B')];
+  await a.oeffne('m1'); await b.oeffne('m1');
+  const ergebnis = await Promise.all([fehlerVon(a.klick('uebernehmen')), fehlerVon(b.klick('uebernehmen'))]);
+  const verlierer = ergebnis.filter(Boolean);
+  assert.equal(verlierer.length, 1);
+  assert.equal(verlierer[0].status, 409);
+  assert.match(verlierer[0].message, new RegExp(`^${s.gespeichert().wer} kümmert sich seit`));
 });
 
 test('Z10 Ohne gezeigten Klick-Stand (aeltere Ansicht): nie den Vorgang eines Kollegen umstellen', async () => {

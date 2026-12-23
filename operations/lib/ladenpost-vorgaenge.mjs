@@ -68,6 +68,32 @@ export function pruefeKlick(v, { klick = null, wer } = {}) {
   throw new VorgangVeraltet(`${was} Bitte kurz ansehen und dann noch einmal klicken.`);
 }
 
+/**
+ * Versand je Empfaenger, getrennt vom Vorgang: { version: 1, versand: { "<adresse>": [{ am, wer }] } }, je Adresse die
+ * letzten 20 der letzten 60 Tage. Dient nur der Rueckfrage vor einer zweiten Mail; legt keinen Vorgang an.
+ */
+export const versandPfad = dir => path.join(dir, 'ladenpost-versand.json');
+const VERSAND_TAGE = 60;
+const VERSAND_JE = 20;
+export function leseVersand(file) {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (e) {
+    if (e?.code === 'ENOENT') return {};
+    throw new Error(`${path.basename(file)} ist nicht lesbar (${e?.code || e?.message}) – bitte aus der Sicherung holen`);
+  }
+  let d;
+  try { d = JSON.parse(text); } catch { d = null; }
+  if (!d?.versand || typeof d.versand !== 'object' || Array.isArray(d.versand)) throw new Error(`${path.basename(file)} ist beschädigt – bitte aus der Sicherung holen`);
+  return d.versand;
+}
+export function merkeVersand(file, adressen, { wer, jetzt = new Date() } = {}) {
+  const alle = leseVersand(file);
+  const grenze = new Date(jetzt.getTime() - VERSAND_TAGE * 86_400_000).toISOString();
+  for (const a of Object.keys(alle)) { alle[a] = (alle[a] || []).filter(x => x.am >= grenze); if (!alle[a].length) delete alle[a]; }
+  for (const a of adressen) if (ADRESSE.test(a)) alle[a] = [...(Object.hasOwn(alle, a) ? alle[a] : []), { am: jetzt.toISOString(), wer }].slice(-VERSAND_JE);
+  schreibeJson(file, { version: 1, versand: alle });
+}
+
 export function leseVorgaenge(file) {
   let text;
   try { text = fs.readFileSync(file, 'utf8'); } catch (e) {
@@ -103,8 +129,9 @@ export function setzeVorgang(file, { adresse, aktion, text = '', wer, personen, 
   if (aktion === 'nachfassen' && (!nachfassenAm || !['kunde', 'lieferant'].includes(bisher?.art))) throw new VorgangFehler('Nachfassen geht nur, solange wir auf eine Antwort warten.');
   const alle = leseVorgaenge(file);
   const v = Object.hasOwn(alle, key) ? alle[key] : { wer: null, stand: null, nachfassenAm: null, eintraege: [] };
-  if (aktion === 'uebernehmen' && v.wer && v.wer !== wer && v.stand?.art !== 'erledigt') throw new VorgangFehler(`${v.wer} kümmert sich schon darum.`);
+  // Erst der gezeigte Stand: wer gleichzeitig uebernimmt, bekommt 409, und die Ansicht zeigt danach den Gewinner.
   if (klick !== undefined && aktion !== 'notiz') pruefeKlick(v, { klick, wer });
+  if (aktion === 'uebernehmen' && v.wer && v.wer !== wer && v.stand?.art !== 'erledigt') throw new VorgangFehler(`${v.wer} kümmert sich schon darum.`);
   const vorher = v.wer;
   const eintrag = { id: crypto.randomBytes(5).toString('hex'), am: jetzt.toISOString(), wer, art: aktion, text: [aktion === 'nachfassen' ? `Nachfassen am ${nachfassenAm.split('-').reverse().join('.')}` : aktion === 'abloesen' && vorher && vorher !== wer ? `übernimmt von ${vorher}` : a.text, zusatz].filter(Boolean).join(': ') };
   v.eintraege = [...v.eintraege, eintrag].slice(-EINTRAEGE_MAX);
