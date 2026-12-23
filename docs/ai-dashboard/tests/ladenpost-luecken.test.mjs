@@ -4,6 +4,7 @@ import './_testumgebung.mjs'; // muss zuerst stehen
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { ladenSchriebAn, leseVersand, platzVon, versandPfad, vorgaengePfad } from '../../../operations/lib/ladenpost-vorgaenge.mjs';
 import { KUNDE, fehlerVon, pruefstand, ruhe, status, um } from './_ladenpost-pruefstand.mjs';
 
@@ -441,3 +442,29 @@ test('R3-P3 Nach "Warten auf Kunde" zaehlt die Zeile bei einer neuen Unzustellba
   s.stelle('09:40:00'); await s.stand(BOUNCE2); await a.uebersicht();
   assert.equal(a.zeile(BOUNCE2).betreff, 'U3');
 });
+
+// ---------- Zusammen mit "Antwort vorschlagen" (PR 3510): Feld `ki` im Sendeaufruf, Schalter aus ----------
+for (const [fall, ki] of [['ohne Feld ki', undefined], ['mit Feld ki bei ausgeschaltetem Schalter', { vorschlag: true, geprueft: false }]]) {
+  test(`Mit PR 3510: Weiterleitung durch eine Kollegin, Antwort vom alten Bildschirm fragt mit Name und Uhrzeit (${fall})`, async () => {
+    const s = pruefstand();
+    assert.equal(fs.existsSync(path.join(s.dir, 'ladenpost-ki.json')), false, 'wie am Betriebsrechner: keine Schalterdatei');
+    s.kundenmail('m1', '08:00:00', { betreff: 'Wann kommt mein Teppich?' });
+    s.kundenmail('l1', '08:30:00', { adresse: 'lieferant@example.org', betreff: 'Liefertermin' });
+    const a = s.platz('Person A', { platz: P1 });
+    const b = s.platz('Person B', { platz: P2 });
+    s.stelle('09:00:00'); await b.oeffne('m1'); await a.oeffne('l1');
+    s.stelle('09:10:00');
+    assert.equal((await s.post.senden({ sendeId: 'weiterl-a-000003', art: 'weiter', id: 'l1', an: KUNDE, kopie: '', betreff: 'WG: Liefertermin', text: 'Ihr Teppich kommt Dienstag.', wer: 'Person A', platz: P1, gesehen: a.gesehen() })).gesendet, true);
+    s.stelle('09:15:00');
+    const mehr = ki === undefined ? {} : { ki };
+    const e = await fehlerVon(b.antworte('antwort-b-000001', mehr));
+    assert.equal(e?.status, 409, e?.message);
+    assert.match(e.message, /Person A hat um 10:10 Uhr schon eine Mail an kunde@example\.com geschickt/);
+    // Bestaetigt geht sie raus; das Feld ki aendert ohne Schalter nichts (keine Pflicht-Haken-Sperre).
+    const r = await b.antworte('antwort-b-000002', { ...mehr, bestaetigt: e.extra.konflikt });
+    assert.equal(r.gesendet, true);
+    // Die Weiterleitung von A verbraucht bei A selbst die Rueckfrage nicht (eigene Versaende), auch nicht mit ki.
+    const v = leseVersand(versandPfad(s.dir))[KUNDE];
+    assert.deepEqual(v.map(x => [x.wer, Boolean(x.weiter)]), [['Person A', true], ['Person B', false]]);
+  });
+}
