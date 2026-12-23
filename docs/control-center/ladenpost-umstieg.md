@@ -45,8 +45,8 @@ entscheidet.** Einweisung für die Mitarbeiter: `ladenpost-einweisung.md`.
       ging (Outlook, Webmail, Handy), fragt die Ladenpost vor dem Senden und nennt Uhrzeit und Betreff. Bleibt trotzdem:
       im Parallelbetrieb nur in der Ladenpost antworten.
 - [x] Spam-Ordner: die Startansicht nennt die Zahl ungelesener Mails im Spam und führt hin (nichts wird verschoben).
-- [x] Ältere Laden-Ansicht (`#/laden`): „Schon aus dem Hauptpostfach beantwortet“ nur noch für Kunden, an die der Laden
-      über die Ladenpost geschrieben hat (dieselbe Regel wie in der Ladenpost).
+- [ ] Ältere Laden-Ansicht (`#/laden`) fragt kontakt@ für jeden Absender einer Mail an verkauf@ (Vertraulichkeitsprüfung
+      23.12., Befund A). Bewusst nicht geändert: entscheidet der Inhaber mit q-chat-11.
 
 **Technik am Laden-PC**
 - [x] Kein eigener Benutzer je Platz: Der Laden-PC bleibt beim Notzugang (Entscheidung des Inhabers 23.12.). Deshalb

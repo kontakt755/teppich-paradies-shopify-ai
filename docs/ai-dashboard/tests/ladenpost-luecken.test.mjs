@@ -5,7 +5,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { ladenSchriebAn, leseVersand, platzVon, versandPfad, vorgaengePfad } from '../../../operations/lib/ladenpost-vorgaenge.mjs';
-import { abrufenUndSpeichern } from '../../../operations/lib/laden-mails.mjs';
 import { KUNDE, fehlerVon, pruefstand, ruhe, status, um } from './_ladenpost-pruefstand.mjs';
 
 const P1 = 'platz-kasse-0001';
@@ -165,7 +164,7 @@ test('P2-4 Postfach beim Senden nicht pruefbar: es gilt die Uebersicht, und die 
   assert.match(r.hinweis || '', /aus Outlook oder Webmail geantwortet wurde, war gerade nicht ganz prüfbar/);
 });
 
-// ---------- Vertraulichkeitspruefung 23.12.: Beleg fuer kontakt@ (P3-4) und aeltere Laden-Ansicht (Befund A) ----------
+// ---------- Vertraulichkeitspruefung 23.12.: Beleg fuer kontakt@ (P3-4) ----------
 const ZIEL = 'ziel@example.net';
 const mitHaupt = () => pruefstand({ haupt: [{ an: [ZIEL], am: Date.parse(um('09:45:00')), automatisch: false }] });
 const fragtKontakt = async (s, id = 'x1') => { s.hauptAbrufe = []; await s.post.kunde({ id }); await ruhe(); return s.hauptAbrufe.includes(ZIEL); };
@@ -205,13 +204,11 @@ test('P3-4 "Ist angekommen" nach unklarem Versand: zaehlt fuer die Rueckfrage, a
   assert.equal(e?.status, 409);
 });
 
-test('Befund A Die aeltere Laden-Ansicht bekommt den Beleg aus der Ladenpost, sonst nichts', async () => {
+test('P3-4 ladenSchriebAn: abgeschlossener Versand und "Mail gesendet" belegen; begonnen und Anruf nicht', async () => {
   const s = pruefstand();
   fs.writeFileSync(versandPfad(s.dir), JSON.stringify({ version: 1, versand: { 'kunde.a@example.com': [{ am: um('09:00:00'), wer: 'Person A' }], 'nur.begonnen@example.com': [{ am: um('09:00:00'), wer: 'Person A', sendeId: 'x-00000001', begonnen: true }] } }));
   fs.writeFileSync(vorgaengePfad(s.dir), JSON.stringify({ version: 1, vorgaenge: { 'kunde.b@example.com': { wer: null, stand: null, eintraege: [{ id: 'e1', am: um('09:00:00'), wer: 'Person A', art: 'gesendet', text: 'AW' }] }, 'nur.anruf@example.com': { wer: null, stand: null, eintraege: [{ id: 'e2', am: um('09:00:00'), wer: 'Person A', art: 'angerufen', text: '' }] } } }));
-  let belegt = null;
-  await abrufenUndSpeichern(s.dir, { jetzt: s.uhr, abrufen: async (_, o) => { belegt = o.belegt; return { eintraege: [] }; } });
-  assert.deepEqual([...belegt].sort(), ['kunde.a@example.com', 'kunde.b@example.com']);
+  assert.deepEqual([...ladenSchriebAn(s.dir)].sort(), ['kunde.a@example.com', 'kunde.b@example.com']);
 });
 
 // ---------- Am Rand der Vertraulichkeitspruefung: zwei Antwortadressen ----------

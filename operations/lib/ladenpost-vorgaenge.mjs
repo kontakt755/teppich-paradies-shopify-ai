@@ -160,9 +160,8 @@ export function klaereBegonnen(file, sendeIds, { angekommen } = {}) {
 /**
  * Adressen, an die der Laden ueber die Ladenpost nachweislich geschrieben hat: ein Eintrag "Mail gesendet" im Vorgang oder
  * ein abgeschlossener Versandvermerk (nicht "begonnen", nicht nur per Klick "Ist angekommen" geklaert). Beides entsteht
- * nur nach einem echten Versand; der Absender einer eingehenden Mail kann es nicht setzen. Einzige Quelle fuer diesen
- * Beleg: hauptErlaubt() in scripts/ladenpost-api.mjs (dort zusaetzlich der Ordner "Gesendet") und die aeltere
- * Laden-Ansicht (laden-mails.mjs). Inhaber: aus kontakt@ erfaehrt der Laden nur etwas zu solchen Adressen.
+ * nur nach einem echten Versand; der Absender einer eingehenden Mail kann es nicht setzen. Genutzt von
+ * hauptErlaubt() in scripts/ladenpost-api.mjs (dort zusaetzlich der Ordner "Gesendet"). Inhaber: aus kontakt@ erfaehrt der Laden nur etwas zu solchen Adressen.
  * Nicht lesbare Ablagen zaehlen nicht (dann nur, was sonst belegt ist).
  */
 export function ladenSchriebAn(dir) {

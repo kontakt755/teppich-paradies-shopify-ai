@@ -222,9 +222,9 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
    * Inhaber: aus kontakt@ erkennt der Laden nur, ob und wann geantwortet wurde, nie Inhalte. Strenge Fassung (23.12.):
    * nur Adressen, an die der Laden selbst schon geschrieben hat - eine Mail im eigenen Ordner "Gesendet" (Uebersicht oder
    * fruehere Mails der Kundenspalte, `gesendetAn`) oder der Beleg aus ladenSchriebAn (Eintrag "Mail gesendet", abgeschlossener
-   * Versandvermerk; dieselbe Funktion nutzt die aeltere Laden-Ansicht).
+   * Versandvermerk).
    * Nie allein wegen einer eingehenden Mail: Absender, Antwortadresse und Kopie bestimmt der Absender selbst.
-   * Erlaubt der Inhaber spaeter mehr (offene Frage q-chat-11, z. B. Kunden mit Kundenakte), dann nur hier und in ladenSchriebAn.
+   * Erlaubt der Inhaber spaeter mehr (offene Frage q-chat-11, z. B. Kunden mit Kundenakte), dann nur hier.
    */
   function hauptErlaubt({ mails = index?.mails || [], gesendetAn = [] } = {}) {
     const ja = ladenSchriebAn(dir());
