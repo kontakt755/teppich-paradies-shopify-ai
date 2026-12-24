@@ -4,11 +4,12 @@
  *   gelKandidat   Bestellung -> Colli (ineinander gerollt, ab 35 kg getrennt), GEL ja/nein, CSV-Zeile oder was fehlt
  *   gelHochladen  Anmeldung + CSV-Import im Portal (nur Import, NIE "freigeben": Freigabe = Kosten + Abholung)
  *   gelLauf       Dashboard-Dienst: je Bestellung genau einmal; CSV liegt immer unter $TP_PRIVAT_DIR/gel/,
- *                 hochgeladen wird nur mit Schalter (sekretaer/gel-portal-konfig.json {"aktiv": true}) und
- *                 Passwort im Schluesselbund (Dienst tp-gel-gisa, Konto = Feld "benutzer" der Konfiguration).
+ *                 hochgeladen wird nur mit Schalter ("aktiv" in der Konfiguration) und Passwort im
+ *                 Schluesselbund (Dienst tp-gel-gisa, Konto = Feld "benutzer" der Konfiguration).
  *
- * Unsere Anmeldeangaben (depot, kunde, benutzer) stehen nur in der privaten gel-portal-konfig.json. Fehlt eine,
- * gibt es keine Anmeldung: leere Angaben zaehlen im Portal als Fehlversuch (Kontosperre).
+ * Konfiguration: sekretaer/gel-portal-konfig.json, nur privat, immer mit allen vier Feldern (Werte hier erfunden):
+ *   {"aktiv": true, "depot": "901", "kunde": "90011", "benutzer": "Testkonto Beispiel"}
+ * Fehlt depot, kunde oder benutzer, gibt es keine Anmeldung: leere Angaben koennten als Fehlversuch zaehlen (Kontosperre).
  *
  * Fehlt die Telefonnummer (Depot-Avis braucht sie), legt der Lauf einen Gmail-Entwurf an den Kunden an
  * (nur Entwurf, nie senden) und die Sendung wartet.
@@ -53,7 +54,8 @@ const fingerabdruck = (...t) => createHash('sha1').update(JSON.stringify(t)).dig
 function leseJson(datei, leerWert) {
   try { return JSON.parse(fs.readFileSync(datei, 'utf8')); } catch (e) {
     if (e.code === 'ENOENT') return leerWert;
-    throw new Error(`${path.basename(datei)} nicht lesbar: ${e.message}`);
+    // Nie e.message: bei kaputtem JSON zitiert Node darin den Dateiinhalt, also auch Anmeldeangaben.
+    throw new Error(`${path.basename(datei)} nicht lesbar: ${e.code || 'kein gültiges JSON'}`);
   }
 }
 function schreibeJson(datei, daten) {

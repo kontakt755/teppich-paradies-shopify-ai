@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { gelKandidat, gelLauf, gelHochladen, leseGelJournal, gelMeldungenQuittieren, gelMeldungenPortion, alsWin1252, gelPasswort, GEL_PORTAL } from '../lib/gel-portal.mjs';
+import { gelKandidat, gelLauf, gelHochladen, leseGelJournal, gelMeldungenQuittieren, gelMeldungenPortion, alsWin1252, gelPasswort, leseGelZugang, GEL_PORTAL } from '../lib/gel-portal.mjs';
 
 const jetzt = new Date('2026-12-09T10:00:00Z');
 // Erfundene Anmeldeangaben; die echten stehen nur in der privaten Konfiguration.
@@ -377,6 +377,22 @@ test('Lauf ohne vollstaendige Anmeldeangaben: ein Fehler, kein Upload, kein Vers
   assert.equal((await lauf()).hochgeladen, 2);
   assert.deepEqual(gefragt, [{ ...ZUGANG }]);
   assert.deepEqual(hoch.map(o => o.zugang), [{ ...ZUGANG }, { ...ZUGANG }]);
+});
+
+test('Konfiguration kaputt: Meldung ohne Dateiinhalt, kein Upload', async () => {
+  const dir = privat();
+  fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
+  const datei = path.join(dir, 'sekretaer', 'gel-portal-konfig.json');
+  let aufrufe = 0;
+  const k = gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt });
+  for (const kaputt of [`{"kunde": ${ZUGANG.benutzer}}`, ZUGANG.kunde + ZUGANG.benutzer, KONFIG.slice(0, -1), `${KONFIG}${ZUGANG.kunde}`]) {
+    fs.writeFileSync(datei, kaputt);
+    // eslint-disable-next-line no-await-in-loop
+    await assert.rejects(gelLauf({ privat: dir, kandidaten: [k], jetzt, passwortLesen: () => { aufrufe += 1; return 'x'; }, hochladen: async () => { aufrufe += 1; } }),
+      e => e.message === 'gel-portal-konfig.json nicht lesbar: kein gültiges JSON');
+    assert.throws(() => leseGelZugang(dir), { message: 'gel-portal-konfig.json nicht lesbar: kein gültiges JSON' });
+  }
+  assert.equal(aufrufe, 0);
 });
 
 test('Schluesselbund: Konto kommt aus der Konfiguration, ohne Konto keine Abfrage', () => {
