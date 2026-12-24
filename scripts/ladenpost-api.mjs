@@ -17,7 +17,7 @@ import { EntwurfFehler, entwurfAus, frageClaude, promptFuer } from '../operation
 import { erzeugeVorschlag, kiSchalter, VorschlagGesperrt } from '../operations/lib/ladenpost-ki.mjs';
 import { alleLieferantenNamen, produktNamenAus } from '../operations/lib/ladenpost-ki-fakten.mjs';
 import { ladenPersonenPfad, lesePersonen } from '../operations/lib/laden.mjs';
-import { UNZUSTELLBAR, offenerPlatzhalter, tagVon, teileZitat, ungeoeffneteMails, vorgangStand } from '../docs/ai-dashboard/lib/ladenpost.mjs';
+import { UNZUSTELLBAR, nurVerzoegert, offenerPlatzhalter, tagVon, teileZitat, ungeoeffneteMails, vorgangStand } from '../docs/ai-dashboard/lib/ladenpost.mjs';
 import { ausVorschlag, kiSendeFehler, kiZeilen } from '../docs/ai-dashboard/lib/ladenpost-ki-senden.mjs';
 import { gesendetAn, leseLadenZugang, ladenPostfachPfad } from '../operations/lib/laden-mails.mjs';
 import { lesePostfach, postfachPfad } from '../operations/lib/nachfass-versand.mjs';
@@ -659,7 +659,9 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         // Mehrere Kundenmails seit unserem letzten Schritt: die Zeile nennt die Zahl, bevor dort jemand abhakt (Pruefung PR 3549,
         // P3). Ob sie geoeffnet sind, weiss die Uebersicht nicht (der Index fuehrt kein Kennzeichen "gelesen").
         const neueMails = ['neu', 'wir'].includes(stand.art) && !UNZUSTELLBAR.test(adresse) ? ungeoeffneteMails({ verlauf: m.map(x => ({ art: x.vonUns ? (x.id ? 'aus' : 'haupt') : 'ein', id: x.id || null, am: x.am })), eintraege: v?.eintraege || [] }).neu : 0;
-        liste.push({ ...(v?.wer && v.platz ? { werPlatz: v.platz } : {}), ...(meldungen.length > 1 ? { gesehenBis: meldungen[0].am } : {}), ...(neueMails > 1 ? { neueMails } : {}), id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand, ...ohneVertretung(v, stand, abwesend.heute), ...(unklarFuer(adresse, unklarAlle).length ? { unklar: unklarFuer(adresse, unklarAlle) } : {}), klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), letzte: letzteSchritte(v, m), ...mitSchreibt(adresse) });
+        // "Zustellung verzögert" nur, wenn ALLE offenen Meldungen bloss eine Verzoegerung melden (Pruefung PR 3564).
+        const verzoegert = meldungen.length > 0 && meldungen.every(x => nurVerzoegert(x.betreff));
+        liste.push({ ...(verzoegert ? { nurVerzoegert: true } : {}), ...(v?.wer && v.platz ? { werPlatz: v.platz } : {}), ...(meldungen.length > 1 ? { gesehenBis: meldungen[0].am } : {}), ...(neueMails > 1 ? { neueMails } : {}), id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand, ...ohneVertretung(v, stand, abwesend.heute), ...(unklarFuer(adresse, unklarAlle).length ? { unklar: unklarFuer(adresse, unklarAlle) } : {}), klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), letzte: letzteSchritte(v, m), ...mitSchreibt(adresse) });
       }
       try {
         merkeAntworten(vorgaengePfad(dir()), antworten, { anlegen: true });
