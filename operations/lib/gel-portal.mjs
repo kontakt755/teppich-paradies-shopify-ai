@@ -5,7 +5,10 @@
  *   gelHochladen  Anmeldung + CSV-Import im Portal (nur Import, NIE "freigeben": Freigabe = Kosten + Abholung)
  *   gelLauf       Dashboard-Dienst: je Bestellung genau einmal; CSV liegt immer unter $TP_PRIVAT_DIR/gel/,
  *                 hochgeladen wird nur mit Schalter (sekretaer/gel-portal-konfig.json {"aktiv": true}) und
- *                 Passwort im Schluesselbund (Dienst tp-gel-gisa, Konto "Teppich Paradies").
+ *                 Passwort im Schluesselbund (Dienst tp-gel-gisa, Konto = Feld "benutzer" der Konfiguration).
+ *
+ * Unsere Anmeldeangaben (depot, kunde, benutzer) stehen nur in der privaten gel-portal-konfig.json. Fehlt eine,
+ * gibt es keine Anmeldung: leere Angaben zaehlen im Portal als Fehlversuch (Kontosperre).
  *
  * Fehlt die Telefonnummer (Depot-Avis braucht sie), legt der Lauf einen Gmail-Entwurf an den Kunden an
  * (nur Entwurf, nie senden) und die Sendung wartet.
@@ -25,9 +28,6 @@ export const GEL_PORTAL = Object.freeze({
   basis: 'https://www.service.equicon.de',
   login: '/gel/dologinCustomer',
   upload: '/gel/customer/SShipmentUpload',
-  depot: '177',
-  kunde: '22627',
-  benutzer: 'Teppich Paradies',
   schluesselbund: 'tp-gel-gisa',
 });
 /**
@@ -63,6 +63,13 @@ function schreibeJson(datei, daten) {
   fs.renameSync(tmp, datei);
 }
 export const leseGelKonfig = privat => ({ aktiv: leseJson(konfigPfad(privat), {})?.aktiv === true });
+/** Wirft mit den Namen der fehlenden Felder, nie mit Werten. */
+export function pruefeGelZugang(zugang) {
+  const fehlt = ['depot', 'kunde', 'benutzer'].filter(f => !['string', 'number'].includes(typeof zugang?.[f]) || leer(zugang[f]));
+  if (fehlt.length) throw new Error(`GEL-Zugang unvollständig: in gel-portal-konfig.json fehlt ${fehlt.join(', ')}`);
+  return { depot: text(zugang.depot), kunde: text(zugang.kunde), benutzer: text(zugang.benutzer) };
+}
+export const leseGelZugang = privat => pruefeGelZugang(leseJson(konfigPfad(privat), {}));
 export const leseGelJournal = privat => leseJson(journalPfad(privat), { version: 1, sendungen: {} });
 /** Die aeltesten offenen Meldungen, die zusammen in eine Telegram-Nachricht passen (mindestens eine). */
 export function gelMeldungenPortion(meldungen = [], maxZeichen = 3500) {
@@ -85,9 +92,10 @@ export function gelMeldungenQuittieren(privat, zugestellt = []) {
 }
 
 /** Passwort aus dem macOS-Schluesselbund; null, wenn nicht hinterlegt. Nie ausgeben. */
-export function gelPasswort({ ausfuehren = execFileSync } = {}) {
+export function gelPasswort({ benutzer, ausfuehren = execFileSync } = {}) {
+  if (leer(benutzer)) return null;
   try {
-    const pw = String(ausfuehren('security', ['find-generic-password', '-s', GEL_PORTAL.schluesselbund, '-a', GEL_PORTAL.benutzer, '-w'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).replace(/\n$/, '');
+    const pw = String(ausfuehren('security', ['find-generic-password', '-s', GEL_PORTAL.schluesselbund, '-a', benutzer, '-w'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).replace(/\n$/, '');
     return pw || null;
   } catch { return null; }
 }
@@ -192,9 +200,10 @@ export function alsWin1252(text) {
  * Erzeugt KEINE Sendung und gibt nichts frei: der Schritt "Sendungen erzeugen" bleibt beim Menschen.
  */
 /** Anmelden; gibt den Cookie-Kopf der Sitzung zurueck. Wirft "GEL-Anmeldung abgelehnt" (nie wiederholen: Kontosperre). */
-export async function gelAnmelden({ passwort, fetchImpl = fetch }) {
+export async function gelAnmelden({ zugang, passwort, fetchImpl = fetch }) {
+  const { depot, kunde, benutzer } = pruefeGelZugang(zugang);
   if (!passwort) throw new Error('GEL-Passwort fehlt im Schlüsselbund (tp-gel-gisa)');
-  const form = new URLSearchParams({ depot: GEL_PORTAL.depot, knr: GEL_PORTAL.kunde, username: GEL_PORTAL.benutzer, password: passwort });
+  const form = new URLSearchParams({ depot, knr: kunde, username: benutzer, password: passwort });
   const login = await fetchImpl(`${GEL_PORTAL.basis}${GEL_PORTAL.login}`, { method: 'POST', body: form, redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(ZEITLIMIT_MS) });
   const sitzung = cookies(login);
   const ziel = login.headers.get('location') || '';
@@ -203,10 +212,10 @@ export async function gelAnmelden({ passwort, fetchImpl = fetch }) {
   return sitzung;
 }
 
-export async function gelHochladen({ csv, dateiname, passwort, fetchImpl = fetch }) {
+export async function gelHochladen({ csv, dateiname, zugang, passwort, fetchImpl = fetch }) {
   // `wiederholbar`: der Fehler kam, bevor irgendetwas gespeichert wurde (Netz, 5xx) - ein neuer Versuch erzeugt keine Dublette.
   let gespeichert = false;
-  try { return await hochladen({ csv, dateiname, passwort, fetchImpl, speichertJetzt: () => { gespeichert = true; } }); } catch (e) {
+  try { return await hochladen({ csv, dateiname, zugang, passwort, fetchImpl, speichertJetzt: () => { gespeichert = true; } }); } catch (e) {
     const m = String(e?.message || e);
     // `unklar`: beim Speichern abgebrochen - die Sendung kann schon im Portal stehen, nie von selbst wiederholen.
     e.unklar = gespeichert;
@@ -215,8 +224,8 @@ export async function gelHochladen({ csv, dateiname, passwort, fetchImpl = fetch
   }
 }
 
-async function hochladen({ csv, dateiname, passwort, fetchImpl, speichertJetzt }) {
-  const sitzung = await gelAnmelden({ passwort, fetchImpl });
+async function hochladen({ csv, dateiname, zugang, passwort, fetchImpl, speichertJetzt }) {
+  const sitzung = await gelAnmelden({ zugang, passwort, fetchImpl });
   const daten = new FormData();
   // Das Portal erwartet Windows-1252/Latin-1 wie aus Excel; Umlaute sonst kaputt.
   daten.append('shipment_data_file_name', new Blob([alsWin1252(`${csv}\r\n`)], { type: 'text/csv' }), dateiname);
@@ -273,10 +282,10 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
   const sichern = () => schreibeJson(journalPfad(privat), journal);
   // Die Abholung fuehrt ihre eigene Sperre: eine dort abgelehnte Anmeldung gilt auch hier (Kontosperre).
   const gesperrt = () => Boolean(journal.anmeldungAbgelehnt || leseJson(path.join(privat, 'sekretaer', 'gel-abholung.json'), {})?.anmeldungAbgelehnt);
-  let passwort; let zugang;
+  let passwort; let zugang; let gelZugang;
   let uploads = 0;
-  // Fehlt das Passwort, entfaellt nur der Upload; Vorbereitung, Meldungen und Telefon-Anfragen laufen fuer alle weiter.
-  let ohnePasswort = false;
+  // Fehlt das Passwort oder eine Anmeldeangabe, entfaellt nur der Upload; Vorbereitung, Meldungen und Telefon-Anfragen laufen fuer alle weiter.
+  let ohneAnmeldung = false;
   for (const k of kandidaten.filter(Boolean)) {
     const alt = journal.sendungen[k.orderId];
     if (alt?.status === 'hochgeladen') {
@@ -327,16 +336,17 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
       melde('GEL-Anmeldung wurde abgelehnt – es wird nichts mehr hochgeladen, bis der Zugang geprüft und die Sperre von Hand gelöst ist.');
     }
     if (!konfig.aktiv || gesperrt() || uploads >= UPLOADS_JE_LAUF) continue;
-    if (ohnePasswort) continue;
-    passwort ??= passwortLesen();
-    if (!passwort) { ohnePasswort = true; ergebnis.fehler.push('GEL-Passwort fehlt im Schlüsselbund'); continue; }
+    if (ohneAnmeldung) continue;
+    try { gelZugang ??= leseGelZugang(privat); } catch (e) { ohneAnmeldung = true; ergebnis.fehler.push(e.message); continue; }
+    passwort ??= passwortLesen(gelZugang);
+    if (!passwort) { ohneAnmeldung = true; ergebnis.fehler.push('GEL-Passwort fehlt im Schlüsselbund'); continue; }
     uploads += 1;
     const e0 = journal.sendungen[k.orderId];
     journal.sendungen[k.orderId] = { ...e0, status: 'hochladen', versuche: (e0.versuche || 0) + 1 };
     sichern();
     try {
       // eslint-disable-next-line no-await-in-loop -- hoechstens drei, nacheinander
-      const r = await hochladen({ csv: k.csv, dateiname: e0.datei, passwort });
+      const r = await hochladen({ csv: k.csv, dateiname: e0.datei, zugang: gelZugang, passwort });
       const nummern = r?.sendungsnummern ?? [];
       journal.sendungen[k.orderId] = { ...e0, status: 'hochgeladen', hochgeladenAm: jetzt.toISOString(), sendungsnummern: nummern };
       ergebnis.hochgeladen += 1;
