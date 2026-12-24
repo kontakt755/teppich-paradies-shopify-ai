@@ -469,9 +469,8 @@ export function pdfSendung(text) {
  * Direktbuchung (Benutzer 04.12.2026: "wenn Rechnung vom Hersteller kommt, ist es immer schon raus - immer
  * automatisch abhaken"): Die Rechnung eines Herstellers (`rechnungAmVersandtag: true`) ist dieser einen Bestellung
  * sicher zugeordnet und ihr PDF nennt als Lieferziel den Kunden. Dann braucht es weder den Schritt "Bestellt" noch
- * den Vermerk des Lieferziels - gebucht werden die offenen Positionen dieses Lieferanten samt Eigenleistungen der
- * Bestellung. Positionen anderer Lieferanten bleiben offen; Positionen ohne zugeordneten Lieferanten bucht nur eine
- * passende Belegzeile (24.12.2026).
+ * den Vermerk des Lieferziels - gebucht werden die offenen Positionen dieses Lieferanten (oder mit ungeklaertem
+ * Lieferanten) samt Eigenleistungen der Bestellung. Positionen anderer Lieferanten bleiben offen.
  * Ebenso die Avisierung eines Lieferanten mit `avisIstVersand: true` ("wird Ihnen angeliefert! Adresse: …"), wenn
  * Postleitzahl und Strasse der Lieferadresse in der Adresse der Mail stehen und der genannte Anliefertag nah ist;
  * ohne Mengenzeilen nur bei einer Warenposition.
@@ -532,16 +531,14 @@ export function planeDirektBuchungen({ belege = [], kandidaten = [], stammdaten 
     const wegPasst = (p) => { const lw = p.eintrag ? lieferwegVon(p, p.eintrag, { vorschlag: false }) : null; return !lw?.belegt || ['hersteller', 'baustelle'].includes(lw.weg); };
     const offen = p => !p.istMuster && p.lagerware !== true && wegPasst(p) && [undefined, null, 'bestellt'].includes(p.eintrag?.status)
       && !gestoppt.has(`${k.orderId}|${p.lineItemId}`) && !verworfen(p.eintrag?.belegvermerke?.rechnung) && !verworfen(p.eintrag?.belegvermerke?.versand);
-    const ungeklaert = p => !p.lieferant || p.lieferant === 'UNGEKLAERT';
-    const ware = (k.positionen || []).filter(p => offen(p) && !p.eigenleistung && (p.lieferant === von || ungeklaert(p)));
+    const ware = (k.positionen || []).filter(p => offen(p) && !p.eigenleistung && (p.lieferant === von || !p.lieferant || p.lieferant === 'UNGEKLAERT'));
     // Teilweise Versendetes bleibt aus; die uebrigen brauchen dann ihre eigene Belegzeile (ware.length zaehlt alle).
     const buchbar = ware.filter(nichtTeilversendet);
     if (!buchbar.length) continue;
     // Mengen wie beim Vermerk, unabhaengig vom Schritt: mehrere Positionen brauchen je eine Belegzeile; eine Zeile mit
     // weniger Stueck als bestellt ist eine Teilmenge. `streng` verlangt die Belegzeile mit voller Menge immer.
     const zeilen = Array.isArray(b.preise?.positionen) && b.preise.positionen.length ? b.preise.positionen : null;
-    // Ohne lesbare Zeilen belegt nichts, dass eine Position ohne zugeordneten Lieferanten zu diesem Beleg gehoert.
-    if (!zeilen && (ware.length > 1 || streng || ware.some(ungeklaert))) continue;
+    if (!zeilen && (ware.length > 1 || streng)) continue;
     // Streng: auch ein ungelesenes PDF irgendeines Belegs der Position haelt an (wie planeStillBuchungen).
     if (streng && ware.some(p => pdfOffen.has(`${k.orderId}|${p.lineItemId}`))) continue;
     const teile = x => String(x ?? '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);

@@ -5,6 +5,9 @@ import path from 'node:path';
 import { ausfuehrungFuer, aufbereiten, renderHtml, kopierText, adminLink, istOffen, lieferantFuer, einkaufsmenge } from '../lib/bestelluebersicht.mjs';
 import { argumente, pruefeAusgabe, ladeExport, STANDARD_AUSGABE } from '../scripts/bestelluebersicht.mjs';
 import { UNGEKLAERT } from '../lib/umrechnung.mjs';
+import { bestellliste } from '../lib/bestellliste.mjs';
+import { kandidatenAus } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { planeDirektBuchungen, planeVermerke } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
 
 // Nur synthetische Testdaten: erfundene Artikel, keine Kunden, Lieferanten als A/B.
 const mf = (namespace, key, value) => ({ namespace, key, value });
@@ -567,4 +570,20 @@ test('Ampel: Muster ohne Lieferant ist rot, das Muster eines Restpostens nicht (
   assert.equal(offen.positionen[0].lieferant, UNGEKLAERT);
   assert.equal(offen.ampel, 'rot');
   assert.equal(ersterAuftrag([musterM], {}, [qv(['sonderposten'])]).ampel, 'gruen');
+});
+
+test('Rote Ampel "Lieferant nicht zugeordnet" haelt das stille Abhaken nicht auf: Rechnung und Avisierung buchen ohne Belegzeile', () => {
+  // Entscheidung des Benutzers vom 04.12. und 22.12.2026: Belege haken still ab, auch ohne lesbare Belegzeilen.
+  const modell = aufbereiten({ orders: [bestellung(71, [nurLieferantFehlt()], { shippingAddress: { name: 'Erika Beispiel', address1: 'Beispielweg 7a', zip: '12345', city: 'Musterdorf' } })] });
+  const [a] = modell.auftraege;
+  assert.equal(a.ampel, 'rot');
+  const kandidaten = kandidatenAus(bestellliste(modell));
+  const stammdaten = { lieferanten: { D: { rechnungAmVersandtag: true }, A: { avisIstVersand: true } } };
+  const beleg = { id: 'b1', datum: '2026-01-08T10:00:00.000Z', refs: { belegnummer: 'V-1' }, zuordnung: { stufe: 'sicher', orderIds: [a.id] } };
+  const rechnung = { ...beleg, art: 'rechnung', lieferant: 'D', pdf: { am: 'x', v: 2, lieferPlz: ['12345'] } };
+  const avis = { ...beleg, art: 'avis', lieferant: 'A', betreff: 'Avisierung Vorgang: AB12 0007', auszug: 'Ihr bestellter Auftrag AB12 / 0007 wird Ihnen angeliefert! Adresse: Anlieferung Erika Beispiel Beispielweg 7a 12345 Musterdorf Siehe angehängtes PDF-Dokument. Anlieferung am 9.1.26 um ca. 10:56 Uhr' };
+  for (const b of [rechnung, avis]) {
+    const plan = planeVermerke({ belege: [b], kandidaten, stammdaten });
+    assert.deepEqual(planeDirektBuchungen({ belege: [b], kandidaten, stammdaten, plan }).map(x => x.lineItemId), [a.positionen[0].lineItemId], b.art);
+  }
 });
