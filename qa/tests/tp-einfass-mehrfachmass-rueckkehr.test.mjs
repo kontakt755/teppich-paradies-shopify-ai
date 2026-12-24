@@ -24,7 +24,7 @@ const DATEN = {
     { id: 2, price: 39, available: true, max_breite_cm: 400, farbe: 'Beige', farbnummer: '02' }],
 };
 
-const SEITE = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>
+const SEITE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>
 <div data-tp-ek id="ek">
   <div data-schritt="form"><label><input type="radio" name="tp-ek-form-x" value="rechteck" checked> Rechteck</label>
     <label><input type="radio" name="tp-ek-form-x" value="oval"> Oval</label></div>
