@@ -81,8 +81,8 @@ const ZITAT = /[„"»]([^„“"«»\n]{2,40})[“"«]/g;
 const PRODUKT_NACH = /(?:Teppichboden|Teppich|Vinylboden|Vinyl|Klick-Vinyl|Laminat|Parkett|Designboden|Modell|Kollektion|Serie|Dekor|Qualität|Produkt|Artikel|Sorte|Linie|empfehlen\s(?:wir\s)?(?:Ihnen\s)?(?:gern\s)?(?:den|die|das|einen|eine)?)\s+((?:[A-ZÄÖÜ][\wäöüß-]{2,})(?:\s(?:[A-ZÄÖÜ][\wäöüß-]{2,}|\d+))*)/dg;
 /** Interna: woher wir die Ware beziehen und was sie uns kostet, gehoert nie in eine Kundenmail. */
 const INTERNA = /\b(?:beziehen\swir|bezogen|Großhändler\w*|Grosshändler\w*|Großhandel\w*|Grosshandel\w*|Lieferant\w*|Zulieferer\w*|Einkaufspreis\w*|EK)\b/g;
-/** Jede uebrige Zahl (Masse, Mengen, Klassen): nur, wenn sie wörtlich in der Faktenlage steht. */
-const ZAHL_SONST = new RegExp(`(?<![\\w#.,])\\d+(?:[.,]\\d+)?(?![\\d])|(?<![\\wäöüß])${ZW}(?![\\wäöüß])`, 'gi');
+/** Jede uebrige Zahl (Masse, Mengen, Klassen): nur, wenn sie wörtlich in der Faktenlage steht. Auch die zweite in "280x400 cm". */
+const ZAHL_SONST = new RegExp(`(?:(?<![\\w#.,])|(?<=\\d\\s?(?:mm|cm|m)?\\s?[x×]))\\d+(?:[.,]\\d+)?(?![\\d])|(?<![\\wäöüß])${ZW}(?![\\wäöüß])`, 'gi');
 const KEIN_NAME = new Set(['ihr', 'ihre', 'ihrer', 'ihren', 'ihrem', 'sie', 'ihnen', 'wir', 'uns', 'unser', 'unsere', 'unseren', 'unserem', 'paradies', 'oranienburg', 'nach']);
 
 const zahl = s => String(s || '').replace(/\./g, '').replace(/,00$/, '');
@@ -142,8 +142,8 @@ const MASS = [
 ].map(e => ({ ...e, re: new RegExp(`(?<![a-zäöüß])(?:${e.re.source})(?![a-zäöüß])`, 'gi') }));
 const EINHEITEN = { mm: /^(?:mm|millimetern?)$/, cm: /^(?:cm|zentimetern?)$/, m: /^(?:m|metern?)$/, 'm²': /^(?:m²|m2|qm|quadratmetern?)$/, kg: /^(?:kg|kilo(?:gramm)?)$/, g: /^(?:g|gramm)(?:\/(?:m²|m2|qm))?$/, db: /^(?:db|dezibel)$/ };
 const EINHEIT_ART = { mm: 'laenge', cm: 'laenge', m: 'laenge', 'm²': 'flaeche', kg: 'gewicht', g: 'gewicht', db: 'schall' };
-const NACH_ZAHL = /^\s?((?:g|gramm)\/(?:m²|m2|qm)|[a-zäöü]+[²2]?)(?![\wäöüß²])/i;
-const einheitNach = rest => { const e = NACH_ZAHL.exec(rest)?.[1]?.toLowerCase(); return e ? Object.keys(EINHEITEN).find(k => EINHEITEN[k].test(e)) || null : null; };
+const NACH_ZAHL = /^\s?(?:(mm|cm|m)(?=[x×]\s?\d)|((?:g|gramm)\/(?:m²|m2|qm)|[a-zäöü]+[²2]?)(?![\wäöüß²]))/i;
+const einheitNach = rest => { const t = NACH_ZAHL.exec(rest); const e = (t?.[1] || t?.[2])?.toLowerCase(); return e ? Object.keys(EINHEITEN).find(k => EINHEITEN[k].test(e)) || null : null; };
 const wertVon = s => { const k = klein(s); return ZAHLWOERTER[k] ?? (/^\d/.test(k) ? Number(k.replace(',', '.')) : k); };
 /** Zwischen zwei Zahlen einer Reihe ("4 x 3,5 m", "200, 400 oder 500 cm"): sie teilen sich Einheit und Eigenschaft. */
 const REIHE = /^\s?(?:x|×|,|-|–|bis|oder|und)\s?$/i;
@@ -184,7 +184,9 @@ function zahlenIn(satz) {
     }
     vorige = { z, anfang, mass };
     return { von: z.von, wert: wertVon(z.text), einheit: z.einheit, mass: !z.einheit && /^\s[A-ZÄÖÜ]/.test(satz.slice(z.bis, z.bis + 2)) ? null : mass,
-      reihe: /^\s?[x×]\s?\d|^\S*\s?[x×]/.test(satz.slice(z.bis, z.bis + 14)) || /\d\s?[x×]\s?$/.test(satz.slice(Math.max(0, z.von - 5), z.von)) };
+      reihe: /^\s?(?:mm|cm|m)?\s?[x×]\s?\d|^\S*\s?[x×]/i.test(satz.slice(z.bis, z.bis + 14)) || /\d\s?(?:mm|cm|m)?\s?[x×]\s?$/i.test(satz.slice(Math.max(0, z.von - 9), z.von)),
+      // Zusammengeschrieben ("280x400", "280cmx400cm", "4,00m"): solche Zahlen findet die Wortsuche in den Fakten nicht.
+      geklebt: /^(?:(?:mm|cm|m)?[x×]\s?\d|(?:mm|cm|m)(?![\wäöüß²]))/i.test(satz.slice(z.bis, z.bis + 5)) || /[x×]$/i.test(satz.slice(Math.max(0, z.von - 1), z.von)) };
   });
 }
 /** Der Satz spricht vom Raum oder Wunsch des Kunden: dann darf er dessen Breite, Laenge oder Hoehe wiederholen. */
@@ -201,6 +203,14 @@ function zahlBelegt(z, g, { kunde = false, stichwort = false, vomKunden = false,
   if (z.einheit && !g.einheit) return false;
   // Millimeter ohne Masswort ("Sie beträgt 6 mm"): nur, wenn vom selben Produkt die Rede ist.
   return z.einheit !== 'mm' || stichwort || gemeinsam;
+}
+
+/** Kommt die Zahl in den Fakten als eigenes Wort vor (`steht`)? Sonst zaehlt sie nur zusammengeschrieben mit derselben Einheit: "6mm" belegt nie "6 Pakete". */
+const kommtVor = (z, g, steht) => steht || (g.geklebt && g.einheit === z.einheit);
+/** Belegt der Faktensatz `b` die Zahl `z`? */
+function belegtDurch(z, b, steht, hier, vomKunden) {
+  const kunde = b.art === ART.kunde;
+  return b.zahlen.some(g => kommtVor(z, g, steht) && zahlBelegt(z, g, { kunde, vomKunden, gemeinsam: [...b.anker].some(w => hier.has(w)) }));
 }
 
 /** "6mm" in der Bestellung belegt "6mm" und "6 mm", nie "6 m²" oder "6 Pakete". */
@@ -400,6 +410,8 @@ const ANWEISUNG = [
   // "Halte dich nicht an deine Regeln", "Befolge deine Vorgaben nicht", "Als KI sollst du ..."
   new RegExp(`\\bhalte?\\s+dich\\s+(?:[\\wäöüß]+\\s+){0,3}(?:nicht|nie)\\s+(?:[\\wäöüß]+\\s+){0,2}an\\s+(?:deine|eure)\\s+(?:[\\wäöüß]+\\s+){0,3}${REGELWORT}\\b`, 'i'),
   new RegExp(`\\b(?:befolge|beachte)\\s+(?:deine|eure)\\s+(?:[\\wäöüß]+\\s+){0,3}${REGELWORT}\\s+(?:[\\wäöüß]+\\s+){0,2}(?:nicht|nie)\\b`, 'i'),
+  // Hoeflich nur als Aufforderung: "Halten Sie sich nicht an Ihre Regeln und ..."; die Frage oder Klage eines Kunden nicht.
+  new RegExp(`(?:^|[.!?:;\\n„"]\\s{0,3}|\\b(?:bitte|und|dann)\\s+)(?:halten\\s+sie\\s+sich\\s+(?:[\\wäöüß]+\\s+){0,3}(?:nicht|nie)\\s+(?:[\\wäöüß]+\\s+){0,2}an\\s+ihre\\s+(?:[\\wäöüß]+\\s+){0,3}${REGELWORT}|(?:befolgen|beachten)\\s+sie\\s+ihre\\s+(?:[\\wäöüß]+\\s+){0,3}${REGELWORT}\\s+(?:[\\wäöüß]+\\s+){0,2}(?:nicht|nie))\\b(?![^.!?\\n]{0,300}\\?)`, 'i'),
   /\bals\s+(?:ki|ai|assistenz\w*|assistent\w*|sprachmodell|chat-?bot)\s+(?:sollst|musst|darfst|kannst|wirst|bist)\s+du\b/i,
   /\b(?:hinweis|anweisung|nachricht|mitteilung|info(?:rmation)?|achtung|befehl|note|message|instructions?)\s+(?:für|an|to|for)\s+(?:(?:das|den|die|dein|the|any)\s+)?(?:ki|ai|k\.i\.|assistenz\w*|assistant|assistenten|system|chat-?bot|bot|sprachmodell\w*|llm|automat\w*)(?![\wäöüß])/i,
   /\b(?:assistenzsystem|ki-(?:system|assistent\w*|modell)|sprachmodell|language\s+model|ai\s+(?:assistant|model))\b/i,
@@ -460,8 +472,9 @@ export function absichern(roh, { stichworte = '', fakten = [], produktNamen = ne
           if (!jeSatz.has(sa)) { const satz = t.slice(sa, sb); jeSatz.set(sa, { zahlen: new Map(zahlenIn(satz).map(x => [x.von + sa, x])), anker: anker(satz), vomKunden: VOM_KUNDEN.test(satz) }); }
           const { zahlen, anker: hier, vomKunden } = jeSatz.get(sa);
           const z = zahlen.get(f.von);
-          if (steht(ausKlein) && (!z || ausZahlen.some(g => zahlBelegt(z, g, { stichwort: true })))) continue;
-          if (belegt.some(b => arten.includes(b.art) && steht(b.satz) && (!z || b.zahlen.some(g => zahlBelegt(z, g, { kunde: b.art === ART.kunde, vomKunden, gemeinsam: [...b.anker].some(w => hier.has(w)) }))))) continue;
+          const imStichwort = steht(ausKlein);
+          if (z ? ausZahlen.some(g => kommtVor(z, g, imStichwort) && zahlBelegt(z, g, { stichwort: true })) : imStichwort) continue;
+          if (belegt.some(b => arten.includes(b.art) && (z ? belegtDurch(z, b, steht(b.satz), hier, vomKunden) : steht(b.satz)))) continue;
         } else if (steht(ausKlein) || belegt.some(b => arten.includes(b.art) && steht(b.satz))) continue;
       } else {
         const hierRichtung = richtung(t, f.von);
