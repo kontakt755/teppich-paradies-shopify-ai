@@ -6561,7 +6561,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       let belegZeilen = null;
       try { const b = this.einkaufBelege({ rolle: 'mitarbeiter' }); if (b.verfuegbar) belegZeilen = b.zeilen; } catch { /* ohne Belege: Datei sagt belege=false */ }
       const statusAlle = leseAktuellenStatus(auftragsstatusPfad(dir));
-      const eintraege = nachlaufEintraege({ bestellzeilen: bestellungen.zeilen, statusAlle, belegZeilen, jetzt: now() });
+      let kettelversand = null;
+      try { kettelversand = leseKettelversand(dir); } catch { /* ohne Ablage: Kettler-Eingang zaehlt als nicht bestaetigt */ }
+      const eintraege = nachlaufEintraege({ bestellzeilen: bestellungen.zeilen, statusAlle, belegZeilen, kettelversand, jetzt: now() });
       schreibeNachlauf(dir, eintraege, { jetzt: now(), belege: belegZeilen !== null });
       return { ok: true, eintraege: eintraege.length, belege: belegZeilen !== null };
     },
