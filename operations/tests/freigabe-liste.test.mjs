@@ -234,6 +234,23 @@ test('Einkauf: dieselbe Ermittlung wie der Sekretär (keine zweite Logik)', asyn
   assert.deepEqual(ausListe, ['#1067', '#1070']);
 });
 
+test('Einkauf: fehlt nur der Lieferant, steht die Bestellung mit diesem Grund in der Liste - auch beim Sekretär', async () => {
+  const { bewerteBestellungen } = await import('../lib/sekretaer.mjs');
+  const ohneLieferant = id => {
+    const z = artikel({ id, einkauf: [['bestelleinheit', 'paket'], ['route', 'SUPPLIER_TO_TP']], custom: [['qm_pro_paket', '2,2']] });
+    z.variant.product.grosshandel = { nodes: [{ namespace: 'grosshandel', key: 'sku', value: 'GH-TEXT-1' }] };
+    return z;
+  };
+  const privat = tmp();
+  const orders = [bestellung(1081, [ohneLieferant(1), klar(2)]), bestellung(1082, [klar(3)]), bestellung(1084, [unklar(6)])];
+  schreibeExport(privat, orders);
+  const liste = einkaufVorschlaege(privat, JETZT);
+  assert.deepEqual(liste.map(v => v.zusatz).sort(), ['#1081', '#1084']);
+  assert.match(liste.find(v => v.zusatz === '#1081').klartext, /Lieferant nicht zugeordnet/);
+  assert.doesNotMatch(liste.find(v => v.zusatz === '#1084').klartext, /Lieferant nicht zugeordnet/);
+  assert.deepEqual(bewerteBestellungen({ orders }, { jetzt: JETZT, seit: vorTagen(30) }).einkaufOffen.sort(), ['#1081', '#1084']);
+});
+
 test('Einkauf: nur BEZAHLTE Bestellungen (PAID, teilweise erstattet); ausstehend, teilbezahlt, erstattet, storniert nicht', async () => {
   const privat = tmp();
   const mit = (nr, status) => bestellung(nr, [unklar(nr)], { displayFinancialStatus: status });

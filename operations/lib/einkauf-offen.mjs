@@ -52,7 +52,7 @@ export const istBezahlt = x => BEZAHLT_STATUS.includes(String(x?.bezahlt));
 export const ZAHLSTATUS_FEHLT = 'Zahlstatus fehlt im Export – es werden alle offenen Bestellungen gezeigt, auch unbezahlte';
 
 /**
- * Offene BEZAHLTE Bestellungen, bei denen Grosshaendler oder Menge ungeklaert ist (Muster nicht: ihre
+ * Offene BEZAHLTE Bestellungen, bei denen Artikelnummer, Lieferant oder Menge ungeklaert ist (Muster nicht: ihre
  * Klaerung meldet die Musterautomatik). Unbezahlte (ausstehend, teilbezahlt, erstattet) sind noch kein
  * Einkauf. Traegt keine einzige Bestellung einen Zahlstatus (alter Export, `bezahlt` ueberall "–"),
  * gilt das Verhalten von frueher und `hinweis` sagt es - nie still leer.
@@ -62,7 +62,7 @@ export function einkaufOffenErgebnis(echt) {
   const zahlstatusFehlt = echt.length > 0 && echt.every(x => !x.bezahlt || x.bezahlt === '–');
   const bestellungen = echt
     .filter(x => zahlstatusFehlt || istBezahlt(x))
-    .filter(x => x.offen && x.positionen.some(p => !p.eigenleistung && !p.istMuster && (p.grosshaendlerId === UNGEKLAERT || p.bestellmenge?.menge === UNGEKLAERT)));
+    .filter(x => x.offen && x.positionen.some(p => !p.eigenleistung && !p.istMuster && (p.grosshaendlerId === UNGEKLAERT || p.lieferantFehlt || p.bestellmenge?.menge === UNGEKLAERT)));
   return { bestellungen, hinweis: zahlstatusFehlt ? ZAHLSTATUS_FEHLT : null };
 }
 

@@ -529,3 +529,42 @@ test('Paketware: geaenderte Warenkorb-Menge gewinnt gegen den alten Rechner-Beda
   // Ohne Rechner-Bedarf: Shopify-Menge, wie bisher.
   assert.equal(einkaufsmenge(paket(null), 3).menge, 3);
 });
+
+// Artikelnummer und Menge sind da, nur der Lieferant fehlt: bis 24.12.2026 blieb die Ampel dabei gruen.
+const nurLieferantFehlt = (extra = {}) => zeile({ id: 71, sku: 'TEST-OL-1', title: 'Testteppich ohne Lieferant', variantTitle: 'Grau', gh: 'GH-TEXT-7', einkauf: [['bestelleinheit', 'paket'], ['route', 'SUPPLIER_TO_TP']], custom: [['qm_pro_paket', '2,2']], ...extra });
+const ersterAuftrag = (zeilen, extra, quellvarianten = []) => aufbereiten({ orders: [bestellung(71, zeilen, extra)], quellvarianten }).auftraege[0];
+
+test('Ampel: offene Position mit Artikelnummer, aber ohne Lieferant ist rot und nennt den Grund', () => {
+  const a = ersterAuftrag([nurLieferantFehlt(), paket]);
+  assert.equal(a.positionen[0].lieferant, UNGEKLAERT);
+  assert.notEqual(a.positionen[0].grosshaendlerId, UNGEKLAERT);
+  assert.equal(a.positionen[0].lieferantFehlt, true);
+  assert.equal('lieferantFehlt' in a.positionen[1], false, 'zugeordnete Position unveraendert');
+  assert.equal(a.ampel, 'rot');
+  assert.equal(a.ampelOhneIdGrund, 'rot', 'der Grund bleibt, auch wenn gesperrte Muster herausgenommen werden');
+  assert.deepEqual(a.hinweise, ['1 Position(en): Lieferant nicht zugeordnet']);
+  assert.deepEqual(a.ohneIdPositionen, []);
+});
+
+test('Ampel: kein Alarm wegen Lieferant bei nichts Offenem, Eigenleistung, abgeschlossener oder zugeordneter Ware', () => {
+  const versendet = { ...nurLieferantFehlt(), unfulfilledQuantity: 0 };
+  const teil = ersterAuftrag([versendet, paket]);
+  assert.equal(teil.positionen[0].lieferantFehlt, undefined);
+  assert.ok(!teil.hinweise.some(h => /Lieferant/.test(h)));
+  assert.equal(ersterAuftrag([nurLieferantFehlt({ handle: 'kettelservice' }), paket]).positionen[0].lieferantFehlt, undefined);
+  const zu = ersterAuftrag([nurLieferantFehlt()], { cancelledAt: '2026-01-06T10:00:00Z' });
+  assert.equal(zu.ampel, 'grau');
+  assert.equal(zu.positionen[0].lieferantFehlt, undefined);
+  assert.equal(ersterAuftrag([paket]).ampel, 'gruen');
+  // Fehlt auch die Artikelnummer, bleibt es beim bisherigen Grund (kein zweiter Hinweis zur selben Position).
+  assert.deepEqual(ersterAuftrag([nichts]).hinweise.filter(h => /Lieferant/.test(h)), []);
+});
+
+test('Ampel: Muster ohne Lieferant ist rot, das Muster eines Restpostens nicht (liegt bei uns im Laden)', () => {
+  const qv = tags => ({ ...quellvariante, lieferant: { nodes: [] }, product: { ...quellvariante.product, tags, grosshandel: { nodes: [mf('grosshandel', 'sku', 'GH-TEXT-8')] } } });
+  const offen = ersterAuftrag([musterM], {}, [qv([])]);
+  assert.equal(offen.positionen[0].istMuster, true);
+  assert.equal(offen.positionen[0].lieferant, UNGEKLAERT);
+  assert.equal(offen.ampel, 'rot');
+  assert.equal(ersterAuftrag([musterM], {}, [qv(['sonderposten'])]).ampel, 'gruen');
+});

@@ -177,7 +177,7 @@ export function auftragskarte(order, { staende = new Map(), quellvarianten = [] 
     kundenmenge: p.kundenmenge,
     einkaufsmenge: p.bestellmenge,
     route: routeAnzeige(p),
-    ampel: p.grosshaendlerId === UNGEKLAERT ? 'rot' : p.bestellmenge?.menge === UNGEKLAERT && !p.istMuster ? 'gelb' : 'gruen',
+    ampel: p.grosshaendlerId === UNGEKLAERT || p.lieferantFehlt ? 'rot' : p.bestellmenge?.menge === UNGEKLAERT && !p.istMuster ? 'gelb' : 'gruen',
     masspruefung: p.masspruefung,
     istMuster: p.istMuster,
     musterId: p.musterQuelle?.quellvariante ?? null,

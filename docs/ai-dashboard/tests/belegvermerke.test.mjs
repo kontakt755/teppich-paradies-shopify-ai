@@ -478,8 +478,16 @@ test('Direktbuchung: sichere Rechnung eines Herstellers mit Lieferziel Kunde im 
   assert.deepEqual(d.map(x => [x.lineItemId, x.art, x.belegId]), [['l1', 'rechnung', 'r9'], ['l2', 'rechnung', 'r9']]);
   assert.equal(d[0].sendung.nummer, '1Z7129576876383170');
   assert.match(d[0].notiz, /Still abgehakt laut Beleg: Rechnung vom 03\.12\./);
-  // Lieferant der Bestellung ungeklaert (Wunschmass): die Rechnung nennt unsere Nummer, das reicht.
-  assert.equal(plan([r()], k([offen('l1', { lieferant: 'UNGEKLAERT' })])).length, 1);
+  // Position ohne zugeordneten Lieferanten (24.12.2026): nur mit passender Belegzeile, sonst bleibt sie offen - allein,
+  // neben Ware eines anderen Lieferanten und samt Eigenleistung. Leerer Lieferant zaehlt genauso.
+  const mitZeile = r({ preise: { positionen: [{ artikel: 'SKU-l1', menge: 1, einheit: 'STK' }] } });
+  for (const lieferant of ['UNGEKLAERT', null]) {
+    assert.deepEqual(plan([r()], k([offen('l1', { lieferant })])), []);
+    assert.deepEqual(plan([r()], k([offen('l1', { lieferant }), offen('l2', { lieferant: 'A' }), offen('l3', { eigenleistung: true, lieferant: 'UNGEKLAERT' })])), []);
+    assert.deepEqual(plan([mitZeile], k([offen('l1', { lieferant }), offen('l2', { lieferant: 'A' })])).map(x => x.lineItemId), ['l1']);
+  }
+  // Zugeordnete Ware bucht weiter ohne Belegzeile, auch mit Eigenleistung ohne Lieferant.
+  assert.deepEqual(plan([r()], k([offen('l1'), offen('l2', { eigenleistung: true, lieferant: 'UNGEKLAERT' })])).map(x => x.lineItemId), ['l1', 'l2']);
   // Nie: Ware an uns, Lieferziel unbekannt, Grosshaendler, Teilrechnung, Rechnung vor der Bestellung, Vorschlag statt sicher,
   // Sammelrechnung, Storno, "stimmt nicht", Muster, schon raus.
   const ein = () => k([offen('l1')]);
@@ -584,7 +592,7 @@ test('Direktbuchung ueber die Avisierung an den Kunden: ohne vermerktes Lieferzi
   assert.deepEqual(ok.map(b => [b.lineItemId, b.art, b.belegId]), [['l1', 'versand', 'a1']]);
   assert.match(ok[0].notiz, /Avisierung vom .*Lieferung an den Kunden laut Avisierung/);
   assert.equal(direkt([avis('a1')], k([ware('l1', { eintrag: undefined })])).length, 1, 'auch ohne Schritt Bestellt');
-  assert.equal(direkt([avis('a1')], k([ware('l1', { lieferant: undefined, eintrag: undefined })])).length, 1, 'Lieferant an der Position nicht gepflegt');
+  assert.deepEqual(direkt([avis('a1')], k([ware('l1', { lieferant: undefined, eintrag: undefined })])), [], 'Lieferant nicht zugeordnet und keine Belegzeile: bleibt offen (24.12.2026)');
   assert.equal(direkt([avis('a1'), avis('a2')], k()).length, 1, 'dieselbe Avisierung doppelt');
   assert.deepEqual(direkt([avis('a1', { auszug: text('Werkstatt Fremd Ringstr. 105 54321 Anderswo') })], k()), [], 'Kettler');
   assert.deepEqual(direkt([avis('a1', { auszug: text('Werkstatt Fremd Ringstr. 105 12345 Musterdorf') })], k()), [], 'Review: Kettler im selben Ort');

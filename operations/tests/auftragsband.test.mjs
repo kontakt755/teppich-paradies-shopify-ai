@@ -137,3 +137,14 @@ test('suche meldet Bestellungen, deren Karte sich nicht aufbereiten laesst, stat
   assert.deepEqual(r.nichtLesbar, ['#KAPUTT']);
   assert.deepEqual(suche(d, '#T1').nichtLesbar, []);
 });
+
+test('Positionsampel: Artikelnummer da, aber Lieferant nicht zugeordnet - rot', () => {
+  const ohne = structuredClone(paketzeile);
+  ohne.variant.metafields = { nodes: [] };
+  ohne.variant.lieferant = { nodes: [] };
+  ohne.variant.product.grosshandel = { nodes: [{ namespace: 'grosshandel', key: 'sku', value: 'GH-TEXT-9' }] };
+  const p = auftragskarte(bestellung(1, [ohne])).positionen[0];
+  assert.equal(p.grosshaendlerId, 'GH-TEXT-9');
+  assert.equal(p.lieferant, UNGEKLAERT);
+  assert.equal(p.ampel, 'rot');
+});

@@ -579,6 +579,10 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
       };
       // Fuer die Kopierliste im Browser: dasselbe Zuschnittmass wie in der Bestellmail.
       pos.kettelZusatz = kettelZusatz(pos);
+      // Offene Ware mit Artikelnummer, aber ohne Lieferant: niemand weiss, wo sie bestellt wird - nie gruen. Nicht bei
+      // Bestandsabgang und beim Muster eines Restpostens (beides liegt bei uns). Ohne Artikelnummer gilt der Grund oben.
+      if (offen && menge > 0 && ghId !== UNGEKLAERT && (!lieferant || lieferant === UNGEKLAERT)
+        && !item.bundle?.bestandsabgang && !mq?.restposten) pos.lieferantFehlt = true;
       // Rollenware als Komponente unter "Zuschnitt von der Rolle" ist ein
       // Bestandsabgang; das Material steht schon an der Teppichzeile.
       if (!istTest && offen && menge > 0 && !item.bundle?.bestandsabgang) (istM ? muster : einkaufPositionen).push(pos);
@@ -592,6 +596,7 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
     const massAttr = attributWert(order, 'Maßprüfung');
     const massProbleme = positionen.filter(p => ['abweichung', 'unlesbar', 'waise'].includes(p.masspruefung?.status));
     const ohneId = positionen.filter(p => !p.eigenleistung && p.grosshaendlerId === UNGEKLAERT);
+    const ohneLieferant = positionen.filter(p => p.lieferantFehlt);
     const mengeOffen = positionen.filter(p => !p.istMuster && p.bestellmenge.menge === UNGEKLAERT);
 
     const hinweise = [];
@@ -605,6 +610,7 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
     if (beratung.toLowerCase() === 'ja' && !telefon) rot('Beratung gewünscht, aber keine Telefonnummer');
     else if (beratung.toLowerCase() === 'ja') gelb('Beratung gewünscht – vor Einkauf anrufen');
     if (ohneId.length) rot(`${ohneId.length} Position(en) ohne Großhändler-ID`, { ohneIdGrund: true });
+    if (ohneLieferant.length) rot(`${ohneLieferant.length} Position(en): Lieferant nicht zugeordnet`);
     if (mengeOffen.length) gelb(`${mengeOffen.length} Einkaufsmenge(n) UNGEKLAERT`);
     if (jaNein(verlegung) === 'Ja') gelb('Verlegung gebucht');
     // Nur der Musterversand erstattet (ein Muster fehlte): die uebrigen Muster gehen trotzdem raus -
