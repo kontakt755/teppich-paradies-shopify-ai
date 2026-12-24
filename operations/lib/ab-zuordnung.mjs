@@ -164,7 +164,12 @@ function mengeVergleich(p, b, streng = false) {
   const lfm = zahl(b.menge?.lfm);
   if (masseAb.length === 1 && lfm) {
     const m = masseAb[0];
-    if ([m.laengeCm, m.breiteCm].some(seite => Math.abs(seite - lfm * 100) <= 1)) return { urteil: 'passt', ueber: 'menge' };
+    if ([m.laengeCm, m.breiteCm].some(seite => Math.abs(seite - lfm * 100) <= 1)) {
+      // Die Laufmeter sind die ganze Bestellung: im strengen Vergleich darf die AB dieses Stueck nur einmal nennen.
+      const { ist } = streng ? stueckzahlen(p, masseAb, b, []) : { ist: 1 };
+      if (ist === null) return { urteil: null, ueber: null, grund: 'Länge passt, Stückzahl nicht prüfbar' };
+      return ist === 1 ? { urteil: 'passt', ueber: 'menge' } : { urteil: 'widerspricht', ueber: 'menge', grund: `Menge weicht ab (AB ${ist} Stück, bestellt 1)` };
+    }
   }
   const ist = zahl(p.menge);
   // Gebindeware: die AB nennt Gewicht oder Inhalt, bestellt sind Gebinde - Stueck mal Gebindegroesse in derselben Einheit.
