@@ -30,6 +30,7 @@ const NUR_INHABER_ERWARTET = [
   'verbrauch/claude',
   'dolmetscher/stand',
   'ausschreibungen/liste',
+  'seo/monitor',
 ];
 
 // Eigene Regel in darfPfad() (nicht die Rolle allein).

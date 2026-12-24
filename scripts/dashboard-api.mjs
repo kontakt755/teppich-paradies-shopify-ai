@@ -146,6 +146,7 @@ import { wendeHvAenderungAn, leererBestand as leererHvBestand } from '../docs/ai
 import { fuehreZusammen as fuehreAusschreibungenZusammen } from '../docs/ai-dashboard/lib/ausschreibungen.mjs';
 import { leseListe as leseSonderposten, verkaufeImLaden, verkaufeVonRolle, korrigiereRollenbestand, SonderpostenFehler, ladenStandAusProtokoll } from '../operations/lib/sonderposten.mjs';
 import { ohneUeberholtenFehler } from '../operations/scripts/aktualisieren.mjs';
+import { datenalter, ruhezeitenAktiv } from '../operations/lib/seo-monitor.mjs';
 import { fragenPfad, leseFragen, frageBeantworten, fragenUebersicht, WerkbankFrageFehler } from '../operations/lib/werkbank-fragen.mjs';
 import { nachlaufEintraege, schreibeNachlauf } from '../operations/lib/bestell-nachlauf.mjs';
 import { pruefeOhneMail, ohneMailJeBestellung, gesendetAusKontakt } from '../operations/lib/bestellt-ohne-mail.mjs';
@@ -6213,6 +6214,26 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       haengeAn(datei, { id: eingabe.id, zeit: jetzt.toISOString(), von: eingabe.von, text: eingabe.text, benutzer: anzeigename(benutzer, null) }, jetzt.getTime());
       merke(benutzer, null, 'Dolmetscher', `Nachricht von ${eingabe.von} an den Abholer`);
       return { ok: true, id: eingabe.id };
+    },
+
+    /**
+     * Ansicht "Google-Suche" (#/seo): Ergebnis von npm run seo:monitor aus dem Privatordner, dazu das Alter
+     * der Daten und die laufenden Ruhezeiten von heute. Nur lesen, kein Abruf, keine KI. Die Zahlen gibt es
+     * nur hier im lokalen Dienst, nie in docs/ (GitHub Pages).
+     */
+    seoMonitor() {
+      const privat = privatDirPath || privatDir();
+      const heute = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+      const datei = path.join(privat, 'seo-monitor', 'auswertung.json');
+      const d = readJsonGecacht(datei);
+      if (!d && leseFehler(datei)) throw new ApiError(500, `Auswertung der Google-Suche: ${leseFehler(datei)}`);
+      const ruheDatei = path.join(privat, 'seo-monitor', 'ruhezeiten.json');
+      const ruhe = readJsonIfExists(ruheDatei);
+      return {
+        ...(d ?? {}), verfuegbar: Boolean(d), alter: datenalter(d?.stand?.bis, heute),
+        ruhezeiten: { ...ruhezeitenAktiv(ruhe, heute), fehler: leseFehler(ruheDatei) },
+        abrufBereit: fs.existsSync(path.join(privat, 'seo-monitor', 'zugang.json')),
+      };
     },
 
     /**

@@ -4549,6 +4549,12 @@ nichts in Shopify.
   Vorschlag auch ohne Flag an den Zeilen des letzten Vorschlags je Mail (im Speicher, höchstens 200). Schalter aus: nichts davon.
 - KI-Weg wie bisher: `frageClaude` (`claude -p` ohne Werkzeuge über die lokale Anmeldung, kein API-Schlüssel).
 
+## Google-Suche (SEO) (24.12.2026)
+
+- **Zweck:** `#/seo` (Menü „Weitere Bereiche“, nur Inhaber) zeigt, wie der Shop bei Google gefunden wird: Überblick, Rankingchancen (Filter nach Platzbereich), Doppelungen, Gewinner und Verlierer, Ruhezeiten. Keine Aufgaben, Haken oder Status; die Ansicht verweist auf Werkbank und Technik.
+- **Daten:** `npm run seo:monitor` schreibt `$TP_PRIVAT_DIR/seo-monitor/auswertung.json` (Regeln `operations/lib/seo-monitor.mjs`, Ablauf `operations/README.md`, „SEO-Monitor“). `GET /api/seo/monitor` (`NUR_INHABER`) liest nur diese Datei und `ruhezeiten.json`; Alter der Daten und laufende Ruhezeiten rechnet der Server am Tag des Ansehens. Kein Abruf bei Google und keine KI aus dem Dashboard.
+- **Öffentlich ist nur der Code:** GitHub Pages veröffentlicht `docs/ai-dashboard`. Dort liegt keine Datendatei; ohne lokalen Dienst gibt es kein `/api/*` und damit keine Zahlen. `tests/seo-ansicht.test.mjs` prüft beides und die Rollen.
+
 ## Bestelltext aus Angebot (23.12.2026, Schalter aus)
 
 Reiter „Aus Angebot“ unter Bestellen: aus angenommenen Lexware-Angeboten je Lieferant ein Bestelltext zum Kopieren.
