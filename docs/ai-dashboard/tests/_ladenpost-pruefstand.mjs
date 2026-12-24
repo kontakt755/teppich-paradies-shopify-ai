@@ -109,6 +109,8 @@ export function pruefstand({ haupt = null, ablageFehlt = false, akte = [], sende
     return (await s.post.vorgaenge()).vorgaenge.find(v => v.adresse === adresse)?.stand || null;
   };
   s.gespeichert = (adresse = KUNDE) => leseVorgaenge(vorgaengePfad(dir))[adresse] || null;
+  /** Wegwerfordner dieses Pruefstands (nur fuer Eingriffe "genau dazwischen", etwa LP6). */
+  s.dir = dir;
   /** Ein Arbeitsplatz: merkt sich, was auf seinem Bildschirm steht, und klickt damit wie die Ansicht. */
   /** `platz`: Platz-Kennung des Browsers (wie post.mjs sie mitschickt); ohne = aeltere Ansicht, dann zaehlt nur der Name. */
   s.platz = (wer, { platz = undefined } = {}) => {
