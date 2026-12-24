@@ -306,7 +306,6 @@
     // Variantenwahl neu gesetzt.
     var maxW = d.max_breite_cm;
     var groessenMaxW = null;
-    var groessenHaken = null;
     var maxL = d.max_laenge_cm;
     // Kleinste Seite und Wort in den Kundentexten (Matten nach Mass, 15.10.):
     // ohne Angabe wie bisher 50 cm und "Teppich".
@@ -502,11 +501,6 @@
       });
       return liste.length > 1 ? liste : [];
     }
-    // Erledigt: in diesem Seitenaufruf gekauft (Farbe egal, die Liste laeuft einmal durch)
-    // oder als dieser Teppich in dieser Farbe und Form schon im Warenkorb (/cart.js).
-    var imKorb = {};
-    function massImKorb(m) { return !!target && imKorb[target.id + '|' + FORM[form()] + '|' + m.w + 'x' + m.l] === true; }
-    function istFertig(m) { return m.fertig || massImKorb(m); }
     function eigeneMasseUrl() {
       if (!window.history || typeof window.history.replaceState !== 'function') return;
       var url = new URL(window.location.href);
@@ -535,61 +529,13 @@
       if (M.eingabe(form()) !== 'seiten' || !eigeneMasse.length) return false;
       var jetzt = eingetragenesMass();
       if (jetzt) eigenesMassMerken(jetzt, true);
-      var offen = eigeneMasse.filter(function (x) { return !istFertig(x); })[0];
+      var offen = eigeneMasse.filter(function (x) { return !x.fertig; })[0];
       eigeneMasseNeu();
       if (!offen) return false;
       vorbelegungEnde(false);
       inBreite.value = String(offen.w);
       if (inLaenge) inLaenge.value = String(offen.l);
       return true;
-    }
-    // Nach Browser-Zurueck kennt die Adresse nur die Liste (?masse=), nicht, was schon
-    // im Warenkorb liegt - sonst kam ein gekauftes Mass wieder als naechstes dran
-    // (Doppelkauf). Darum mit /cart.js abgleichen: Hauptzeilen dieses Teppichs mit genau
-    // dieser Farbe, Form und diesem Mass gelten als erledigt. Die Festpreis-Zeile traegt
-    // eine eigene Variante; ihre Farbe steht hinter dem Namen in _Zuschnitt. Fehlt der
-    // Warenkorb oder passt nichts eindeutig, bleibt alles wie bisher.
-    function korbMasse(korb) {
-      var da = {};
-      korb.items.forEach(function (z) {
-        var p = (z && z.properties) || {};
-        var m = /^(\d{2,4}) × (\d{2,4}) cm$/.exec(p['Maße'] || p['_Maße'] || '');
-        // Pauschale und Servicezeilen ("Zu Teppich") sind kein eigener Teppich.
-        if (!m || p['Zu Teppich'] || p['_Zu Teppich']) return;
-        var zs = String(p._Zuschnitt || '');
-        varianten.forEach(function (v) {
-          var festpreis = !!d.produkt && zs.indexOf([d.produkt, v.farbe].filter(Boolean).join(' · ') + ' · ') === 0;
-          var eigen = String(z.product_id) === String(d.produkt_id) ? String(z.id) === String(v.id) : festpreis;
-          if (eigen) da[v.id + '|' + (p.Form || p._Form) + '|' + Number(m[1]) + 'x' + Number(m[2])] = true;
-        });
-      });
-      return da;
-    }
-    function eigeneMasseAbgleichen() {
-      if (eigeneMasse.length < 2 || typeof window.fetch !== 'function') return;
-      window.fetch('/cart.js', { headers: { Accept: 'application/json' } })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (korb) {
-          if (!korb || !Array.isArray(korb.items)) return;
-          var vorher = eigeneMasse.map(istFertig).join();
-          imKorb = korbMasse(korb);
-          if (eigeneMasse.map(istFertig).join() === vorher) return;
-          // Kaufbestaetigung laeuft noch: Ihr Ende schaltet selbst weiter (naechstesMass).
-          // Jetzt schon weiterzuschalten, hakte dort ein nie gekauftes Mass ab.
-          if (cta.classList.contains('is-done')) return;
-          // Steht im Feld noch das schon gekaufte Mass aus der Adresse (Kunde hat nichts
-          // getippt), kommt das naechste offene hinein - wie nach einem Kauf.
-          var jetzt = eingetragenesMass();
-          var offen = eigeneMasse.filter(function (x) { return !istFertig(x); })[0];
-          if (offen && jetzt && massImKorb(jetzt) && !massEingegeben && !inFlight && M.eingabe(form()) === 'seiten') {
-            vorbelegungEnde(false);
-            inBreite.value = String(offen.w);
-            if (inLaenge) inLaenge.value = String(offen.l);
-          }
-          rechnen();
-        })
-        // Warenkorb nicht lesbar: kein Haken, alles bleibt wie ohne Abgleich.
-        .catch(function () { return null; });
     }
     // Die eigene Kachel ist schon gewaehlt: ihr Link traegt die Variante vom
     // Seitenaufruf und wuerde Farbe und Mass zuruecksetzen.
@@ -651,11 +597,8 @@
     }
 
     function groessenAufbauen(f) {
-      // Haken haengen an Farbe und Form: nach einem Wechsel stimmen sie sonst nicht mehr.
-      var haken = eigeneMasse.map(istFertig).join();
-      if (!groessen || (groessenForm === f && groessenMaxW === maxW && groessenHaken === haken)) return;
+      if (!groessen || (groessenForm === f && groessenMaxW === maxW)) return;
       groessenForm = f;
-      groessenHaken = haken;
       groessenMaxW = maxW;
       leeren(groessen);
       var passt = function (form, w, l) { return !M.pruefeMasse({ form: form, w: w, l: l, minW: minCm, minL: minCm, maxW: maxW, maxL: maxL, richtung: rollenRichtung }).length; };
@@ -668,7 +611,7 @@
       if (klappweg) liste = [];
       // Eigene Masse (mehrere Raeume) ersetzen beim Rechteck die Vorschlaege.
       var eigene = f === 'eckig' && eigeneMasse.length > 0;
-      if (eigene) liste = eigeneMasse.map(function (m) { return [m.w, m.l, istFertig(m)]; });
+      if (eigene) liste = eigeneMasse.map(function (m) { return [m.w, m.l, m.fertig]; });
       if (groessenLabel) groessenLabel.textContent = eigene ? 'Ihre Maße – nacheinander in den Warenkorb' : groessenLabelText;
       if (plusMass) plusMass.hidden = f !== 'eckig' || eigeneMasse.length >= 5;
       if (groessenLabel) groessenLabel.hidden = liste.length === 0;
@@ -1725,10 +1668,7 @@
       hinweisKnopf('');
       cta.disabled = inFlight || bandFehlt;
       // Der Preis steht direkt darueber unter "Ihr Preis" - im Knopf waere er doppelt (Inhaber 2026-09-20).
-      // Gleiche Schrift nicht neu schreiben: Rundet das Feld beim Tipp auf den Knopf auf (300.5),
-      // meldet Safari sonst keinen Klick (qa/tests/tp-einfass-erster-klick.test.mjs).
-      var knopfText = bandFehlt ? 'Bitte Bandfarbe wählen' : 'In den Warenkorb';
-      if (!inFlight && cta.textContent !== knopfText) cta.textContent = knopfText;
+      if (!inFlight) cta.textContent = bandFehlt ? 'Bitte Bandfarbe wählen' : 'In den Warenkorb';
       festpreisVorab();
     }
 
@@ -1858,21 +1798,8 @@
       return teile.filter(Boolean).join(' · ');
     }
 
-    function ladefehler() {
-      cta.textContent = 'Nicht hinzugefügt – erneut versuchen';
-      cta.classList.add('is-error');
-      clearTimeout(resetTimer);
-      resetTimer = setTimeout(function () { cta.classList.remove('is-error'); rechnen(); }, 3000);
-      return cta.textContent;
-    }
-
     function hinzufuegen() {
       if (inFlight) return;
-      // Eine andere Variante laedt noch: erst danach kaufen (assets/tp-kauf-warten.js).
-      if (window.TPKaufWarten && window.TPKaufWarten.merken(d.produkt_id, {
-        knopf: cta, rechnen: rechnen, kaufen: hinzufuegen, gescheitert: ladefehler,
-        preis: function () { return (root.querySelector('[data-summe]') || cta).textContent; }
-      })) return;
       if (!stand || !target || !target.available || (bandWahl && !band)) return;
       // Genau die Laenge, die als Menge der Kettelzeile abgerechnet wird.
       var kanteText = fmt(M.kanteEinheiten(stand.kante) / 100) + ' m';
@@ -2182,9 +2109,6 @@
     // Erst nach dem ersten Lauf: Variante, Grenzen und Anfrage-Formen stehen dann fest.
     vorbelegen();
     if (vorbelegt) rechnen();
-    // Mehrere Masse: erledigte aus dem Warenkorb abhaken (Neuladen und Zurueck-Speicher).
-    eigeneMasseAbgleichen();
-    window.addEventListener('pageshow', function (e) { if (e.persisted) eigeneMasseAbgleichen(); });
 
     // Nach dem Wechsel per Kantenkachel (#tp-ek-kanten) dort weitermachen, wo der
     // Kunde war - das Theme springt beim Laden sonst an den Seitenanfang.
