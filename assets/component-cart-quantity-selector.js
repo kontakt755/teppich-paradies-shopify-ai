@@ -10,7 +10,10 @@ import { QuantitySelectorComponent } from '@theme/component-quantity-selector';
 class CartQuantitySelectorComponent extends QuantitySelectorComponent {
   /**
    * Was der Kunde ins Feld getippt hat und noch nicht gemeldet ist, sonst null.
-   * @type {string | null}
+   * feld ist der Name updates[<Zeilen-Key>]: Verschieben sich die Zeilen, gehoert
+   * dieses Element nach dem Neuzeichnen zu einem anderen Artikel (morph.js ordnet
+   * die Zeilen nach Position zu).
+   * @type {{ feld: string, menge: string } | null}
    */
   #getippt = null;
 
@@ -25,7 +28,8 @@ class CartQuantitySelectorComponent extends QuantitySelectorComponent {
   }
 
   #merken = () => {
-    this.#getippt = this.refs.quantityInput.value;
+    const { name, value } = this.refs.quantityInput;
+    this.#getippt = { feld: name, menge: value };
   };
 
   /**
@@ -36,8 +40,11 @@ class CartQuantitySelectorComponent extends QuantitySelectorComponent {
    * @param {Event} event
    */
   setQuantity(event) {
-    if (this.#getippt === null) return;
-    this.refs.quantityInput.value = this.#getippt;
+    const getippt = this.#getippt;
+    this.#getippt = null;
+    // Im Zweifel verwerfen: Die Menge darf nie beim Nachbarartikel landen.
+    if (getippt?.feld !== this.refs.quantityInput.name) return;
+    this.refs.quantityInput.value = getippt.menge;
     super.setQuantity(event);
   }
 

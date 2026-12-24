@@ -43,7 +43,7 @@ const seite = (korb, { imFenster, ohneRequestSubmit, ohneBeforeunload }) => `<!d
   <script>window.Theme={routes:{cart_change_url:'/cart/change',cart_update_url:'/cart/update'}};window.gezaehlt=[];window.Shopify={analytics:{publish:(n)=>gezaehlt.push(n)}};
   ${ohneBeforeunload ? "addEventListener('beforeunload', (e) => e.stopImmediatePropagation());" : ''}
   ${ohneRequestSubmit ? 'delete HTMLFormElement.prototype.requestSubmit;' : ''}</script><script>${messung}</script>
-  <style>${css} .hidden{display:none} @keyframes zu{to{opacity:0}} .dialog-closing{animation:zu .2s}</style></head><body>${imFenster ? fenster(abschnitt(korb)) : abschnitt(korb)}
+  <style>${css} :root{--animation-speed:.125s;--animation-easing:ease} .hidden{display:none} @keyframes zu{to{opacity:0}} .dialog-closing{animation:zu .2s}</style></head><body>${imFenster ? fenster(abschnitt(korb)) : abschnitt(korb)}
   <a id="link" href="/ziel">Teppiche</a><a id="sprung" href="#oben">Menue</a><form id="suche" action="/ziel"><button>Suchen</button></form>
   <script type="module">import '@theme/component-cart-quantity-selector'; import '@theme/component-cart-items'; import '@theme/dialog';
   ${imFenster ? "document.getElementById('fenster').showDialog();" : ''} window.bereit = true;</script></body></html>`;
@@ -53,8 +53,9 @@ before(async () => { if (!skip) browser = await chromium.launch({ executablePath
 after(async () => { await browser?.close(); });
 
 // antwort(n): undefined = speichern, 'abgelehnt' = 422 mit Meldung, 'netz' = Verbindung bricht ab
-async function warenkorb(lauf, { verzug = 700, antwort = () => undefined, zielVerzug = 0, ...aufbau } = {}) {
+async function warenkorb(lauf, { verzug = 700, antwort = () => undefined, zielVerzug = 0, dritteZeile, fremderZugang, ...aufbau } = {}) {
   const korb = [{ key: 'a:1', menge: 2 }, { key: 'b:2', menge: 1 }];
+  if (dritteZeile) korb.push({ key: 'c:3', menge: 1 });
   const anfragen = [];
   const kasse = [];
   let gespeichert = 0;
@@ -78,6 +79,7 @@ async function warenkorb(lauf, { verzug = 700, antwort = () => undefined, zielVe
         await new Promise((r) => setTimeout(r, verzug));
         if (art === 'netz') return route.abort().catch(() => {});
         if (art === 'abgelehnt') return route.fulfill({ status: 422, json: { errors: 'Nur 2 verfuegbar' } }).catch(() => {});
+        if (fremderZugang && gespeichert === 0) korb.unshift({ key: 'n:9', menge: 4 });
         const i = korb.findIndex((z) => z.key === id);
         if (quantity) korb[i].menge = quantity;
         else korb.splice(i, 1);
@@ -410,3 +412,27 @@ test('In B getippt, Antwort auf A ueberschreibt das Feld, dann "Zur Kasse": die 
     assert.deepEqual(anfragen, [['a:1', 3], ['b:2', 5]]);
     assert.equal(kasse[0].felder['updates[b:2]'], '5');
   }));
+
+// Nachpruefung 24.12.2026: Die Zeilen haben keine id, morph.js ordnet sie nach
+// Position zu. Verschieben sie sich, gehoert das Feld danach dem Nachbarartikel.
+for (const [fall, was, aufbau, kasseErwartet] of [
+  ['A entfernt, Antwort noch waehrend der Animation', '.weg', { verzug: 60 }, { 'updates[c:3]': '1' }],
+  ['Artikel aus zweitem Tab steht jetzt vorn, Plus in A', '[name=plus]', { fremderZugang: true, verzug: 300 },
+    { 'updates[n:9]': '4', 'updates[a:1]': '3', 'updates[b:2]': '1', 'updates[c:3]': '1' }],
+]) {
+  test(`In B getippt, dann verschieben sich die Zeilen (${fall}): kein anderer Artikel bekommt die Menge`, { skip }, () =>
+    warenkorb(async ({ page, anfragen, kasse, tippKasse, inZeile, inKasse }) => {
+      await page.evaluate(() => document.addEventListener('mousedown', (e) => e.preventDefault()));
+      await inZeile('b:2', 'input').focus();
+      await inZeile('b:2', 'input').fill('5');
+      await inZeile('a:1', was).click();
+      await page.waitForFunction(() => document.querySelector('.cart-items-disabled'));
+      await page.waitForFunction(() => !document.querySelector('.cart-items-disabled'));
+      await tippKasse();
+      await inKasse();
+      assert.deepEqual(anfragen, [['a:1', was === '.weg' ? 0 : 3]]);
+      assert.equal(kasse.length, 1);
+      for (const [feld, menge] of Object.entries(kasseErwartet)) assert.equal(kasse[0].felder[feld], menge, feld);
+      assert.ok(!Object.values(kasse[0].felder).includes('5'));
+    }, { dritteZeile: true, ...aufbau }));
+}
