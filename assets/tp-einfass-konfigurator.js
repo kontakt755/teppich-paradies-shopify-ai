@@ -1798,8 +1798,21 @@
       return teile.filter(Boolean).join(' · ');
     }
 
+    function ladefehler() {
+      cta.textContent = 'Nicht hinzugefügt – erneut versuchen';
+      cta.classList.add('is-error');
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(function () { cta.classList.remove('is-error'); rechnen(); }, 3000);
+      return cta.textContent;
+    }
+
     function hinzufuegen() {
       if (inFlight) return;
+      // Eine andere Variante laedt noch: erst danach kaufen (assets/tp-kauf-warten.js).
+      if (window.TPKaufWarten && window.TPKaufWarten.merken(d.produkt_id, {
+        knopf: cta, rechnen: rechnen, kaufen: hinzufuegen, gescheitert: ladefehler,
+        preis: function () { return (root.querySelector('[data-summe]') || cta).textContent; }
+      })) return;
       if (!stand || !target || !target.available || (bandWahl && !band)) return;
       // Genau die Laenge, die als Menge der Kettelzeile abgerechnet wird.
       var kanteText = fmt(M.kanteEinheiten(stand.kante) / 100) + ' m';

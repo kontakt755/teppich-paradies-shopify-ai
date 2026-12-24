@@ -279,10 +279,12 @@ for (const [name, typ, executablePath] of BROWSER) {
       await s.kauf.tap();
       await s.bis(() => s.gesendet.length);
       await s.waehle(80);
+      await s.page.evaluate((x) => { window.ansagen = 0; const r = document.querySelector('[ref=liveRegion]'); new MutationObserver(() => { if (r.textContent === x) window.ansagen++; }).observe(r, { childList: true, characterData: true, subtree: true }); }, WARTET);
       await s.kauf.tap();
       s.antworten();
       await s.fertig(80);
       await s.ruhe();
+      assert.equal(await s.page.evaluate(() => window.ansagen), 1, 'nur eine Ansage beim Warten');
       assert.equal(s.gesendet.length, 1);
       addFrei();
       await s.bis(() => s.gesendet.length === 2);
@@ -298,6 +300,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       await s.ruhe();
       assert.deepEqual(s.gesendet, []);
       assert.equal(await s.kauf.isDisabled(), true);
+      assert.equal(await s.kauf.getAttribute('aria-busy'), null);
       assert.equal(await s.hinzugefuegt(), null);
     });
 
