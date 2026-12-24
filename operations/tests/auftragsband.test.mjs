@@ -150,4 +150,6 @@ test('Positionsampel: versendete Position ohne Artikelnummer ist gruen, eine off
   const offen = daten().orders.find(o => o.name === '#T3');
   const mitMenge = unfulfilledQuantity => auftragskarte({ ...offen, lineItems: { nodes: offen.lineItems.nodes.map(li => ({ ...li, unfulfilledQuantity })) } }).positionen[0].ampel;
   assert.deepEqual([mitMenge(1), mitMenge(0)], ['rot', 'gruen']);
+  // Ohne Angabe zur offenen Menge zaehlt die bestellte Menge: die Position gilt als offen.
+  for (const fehlt of [undefined, null]) assert.equal(mitMenge(fehlt), 'rot');
 });
