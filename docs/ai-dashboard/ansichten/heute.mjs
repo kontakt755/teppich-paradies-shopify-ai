@@ -45,11 +45,11 @@ import { ensureMusterPacken } from './kunden/muster-packen.mjs';
 import { ensureMusterAnrufe, musterAnrufeOffen } from './kunden/muster-anrufe.mjs';
 import { werkbankFragenZeile } from './freigaben.mjs';
 import { vorbereitetBlock, ensureFreigabenListe } from '../bausteine/vorbereitet-liste.mjs';
-import { bestellungenOffen } from './kunden/bestellungen.mjs';
+import { bestellungenOffen, stornoIds, belegWarnung } from './kunden/bestellungen.mjs';
 import { ensureKundenBestellungen } from './kunden/bestellungen.mjs';
 import { ensureKundenRueckrufe } from './kunden/rueckrufe.mjs';
 import { ensureKundenFaelle } from './kunden/faelle.mjs';
-import { ensureLexwareAngebote, lexwareFaelligAnzahl } from './kunden/angebote.mjs';
+import { darfLexware, ensureLexwareAngebote, lexwareFaelligAnzahl, lexwareWartenAnzahl } from './kunden/angebote.mjs';
 import { ensureServiceanfragen } from './kunden/serviceanfragen.mjs';
 import { heuteLaden, heuteMontage, ladenKachel, ensureLadenZahlen } from './heute/laden.mjs';
 import { shopwache, ensureShopwache } from './shopwache.mjs';
@@ -73,10 +73,13 @@ import { shopNacharbeitBlock } from './heute/shop-nacharbeit.mjs';
 import { aufraeumenBlock } from './heute/aufraeumen.mjs';
 // Belege bleiben geladen: "Nachfassen" laesst Posten mit AB/Lieferschein weg (lib/todos.mjs belegZu).
 import { belege, ensureBelege } from './einkauf/belege.mjs';
-import { inhaberZeile, nebenbereichZusatz } from './heute/inhaber-zeile.mjs';
+import { angeboteZeile, inhaberZeile, nebenbereichZusatz } from './heute/inhaber-zeile.mjs';
 import { restrollenZeile } from './heute/restrollen.mjs';
 import { warenkennzahlBlock } from './heute/warenkennzahl.mjs';
 import { meineAufgabenBlock } from './heute/meine-aufgaben.mjs';
+import { seitGesternKarte, ensureSeitGestern, ueb } from '../bausteine/uebergabe.mjs';
+import { kundenanliegen } from '../lib/kundenanliegen.mjs';
+import { kundenanliegenZeile } from './heute/kundenanliegen.mjs';
 
 const TODOS_SICHTBAR = 3;      // Bestellarbeit zuerst, weitere Aufgaben bleiben kurz und vollstaendig erreichbar.
 const SPALTE_SICHTBAR = 8;
@@ -232,8 +235,11 @@ function viewShop() {
       <p>Hier erledigst du Warenbestellungen, Muster und Versand. Zahlende Warenkunden kommen zuerst.</p>
     </header>
     ${warenkennzahl()}
-    ${lesend ? '' : meineAufgabenBlock({ bestellungen: kunden.bestellungen, selbst, arbeit, pack: kunden.musterPacken })}
-    ${warenbestellungenBlock({ daten: kunden.bestellungen, lesend, lieferantName, ohneZahl })}
+    ${/* Morgens zuerst: Uebergabe vom Vorabend und was seitdem neu ist; abends der Knopf "Feierabend-Übergabe" (23.12.2026). */ ''}
+    ${seitGestern()}
+    ${kundenanliegenBlock()}
+    ${lesend ? '' : meineAufgabenBlock({ bestellungen: kunden.bestellungen, selbst, arbeit, pack: kunden.musterPacken, stornos: stornoIds() })}
+    ${warenbestellungenBlock({ daten: kunden.bestellungen, lesend, lieferantName, ohneZahl, stornos: stornoIds(), warnungFuer: belegWarnung })}
     ${selbstAbschickenBlock(selbst, { lesend, ohneZahl })}
     ${mitarbeiterVorbereitet()}
     ${werkbankFragenZeile()}
@@ -261,6 +267,26 @@ function viewShop() {
   </div>`;
 }
 
+/** "Seit gestern" mit Feierabend-Uebergabe (bausteine/uebergabe.mjs) - dieselbe Karte wie in der Laden-Ansicht. */
+function seitGestern() {
+  ensureSeitGestern();
+  return seitGesternKarte(ueb.uebersicht);
+}
+
+/**
+ * Zeile "Kundenanliegen" (23.12.2026): Rueckrufe, Storno vom Lieferanten, Muster nicht lieferbar, neue
+ * Verlegeanfragen als Zahlen mit Sprung in die Liste. Zaehlt mit denselben Regeln wie die Listen (lib/kundenanliegen.mjs).
+ */
+function kundenanliegenBlock() {
+  ensureKundenRueckrufe(); ensureServiceanfragen();
+  const belegeSichtbar = darfAnsicht('einkauf');
+  if (belegeSichtbar) ensureBelege();
+  const todos = kunden.bestellungen?.verfuegbar ? leiteTodosAb(quellen(), { ...todoOptionen('laden'), alle: true }) : null;
+  return kundenanliegenZeile(kundenanliegen({
+    rueckrufe: kunden.rueckrufe, belege: belegeSichtbar ? belege.daten : undefined, todos, serviceanfragen: kunden.serviceanfragen,
+  }));
+}
+
 /** Auf/Zu merkt ereignisse.mjs je Abschnitt (data-collapsible); ohne Wahl zu. */
 function weiteresOffen() {
   try { return localStorage.getItem('tp-heute-shop-weiteres') === '1'; } catch { return false; }
@@ -273,9 +299,16 @@ function warenkennzahl() {
   return warenkennzahlBlock(einkauf.kennzahlen);
 }
 
+/** Angebote zum Nachfassen fuer Mitarbeiter: dieselbe Rollenregel wie die Liste (darfLexware; Inhaber 23.12.2026: Mitarbeiter ja, "lesen" nein). */
+function angeboteFuerMitarbeiter() {
+  if (!darfLexware()) return '';
+  ensureLexwareAngebote();
+  return kunden.lexware?.verfuegbar ? angeboteZeile({ lexwareFaellig: lexwareFaelligAnzahl(), lexwareWarten: lexwareWartenAnzahl() }) : '';
+}
+
 /** Inhaber: Shop, Entscheidungen und Frist in einer Zeile; die weiteren Kennzahlen klappen darunter auf. */
 function inhaberUeberblick() {
-  if (!istInhaber()) return '';
+  if (!istInhaber()) return angeboteFuerMitarbeiter();
   ensureEinkaufKennzahlen();
   if (darfAnsicht('shopwache')) ensureShopwache();
   ensureLexwareAngebote();
@@ -284,6 +317,7 @@ function inhaberUeberblick() {
     shop: darfAnsicht('shopwache') ? shopwache.daten : undefined,
     tasks: state.tasks, aufgabenGeladen: Boolean(state.raw), kzOffen,
     lexwareFaellig: kunden.lexware?.verfuegbar ? lexwareFaelligAnzahl() : null,
+    lexwareWarten: kunden.lexware?.verfuegbar ? lexwareWartenAnzahl() : 0,
   }) + (kzOffen ? kennzahlenBlock() : '');
 }
 
@@ -313,9 +347,12 @@ function viewAlltag() {
   const chips = istInhaber() ? chipZahlen(q) : null;
   const wartet = werWartet(q, { ...opt, nachfassen: new Set(nf.alleOffen.map(e => e.orderId)) });
 
+  // "Seit gestern" gehoert zur Ladenarbeit - in den Sichten Website und Buero nicht.
+  const karte = OHNE_LADEN.includes(sicht) ? '' : seitGestern();
   if (istMitarbeiter()) {
     return `<div class="heute heute-einfach">
     ${kopf(liste.length, sicht, null)}
+    ${karte}
     ${bestellEinstieg()}
     ${todoListe(liste)}
   </div>`;
@@ -323,6 +360,7 @@ function viewAlltag() {
 
   return `<div class="heute">
     ${kopf(liste.length, sicht, chips)}
+    ${karte}
     ${bestellEinstieg()}
     ${todoListe(liste)}
     ${hintergrund(wartet, sicht)}
@@ -562,10 +600,13 @@ function kennzahlenBlock() {
   const z30 = k?.verfuegbar ? k.zeitraeume?.['30'] : null;
   const zahl = v => (typeof v === 'number' ? v.toLocaleString('de-DE') : null);
   const geld = (v, z) => (typeof v === 'number' ? v.toLocaleString('de-DE', { style: 'currency', currency: z?.waehrung || 'EUR', maximumFractionDigits: 0 }) : null);
+  // Solange der Abruf laeuft (k noch leer), steht "…" - nicht "nicht verfügbar", das behauptete
+  // waehrend jedes Ladens einen fehlenden Export (Pruefung 23.12.2026, Bildschirmfoto Sicht Laden).
+  const fehlt = k ? 'nicht verfügbar' : '…';
   const kachel = (titel, w7, w30) => `<div class="heute-kpi">
-      <div class="n${w7 === null ? ' fehlt' : ''}">${esc(w7 ?? 'nicht verfügbar')}</div>
+      <div class="n${w7 === null ? ' fehlt' : ''}">${esc(w7 ?? fehlt)}</div>
       <div class="l">${esc(titel)}</div>
-      <div class="d">${w30 === null ? '30 Tage: nicht verfügbar' : `30 Tage: ${esc(w30)}`}</div>
+      <div class="d">${w30 === null ? `30 Tage: ${fehlt}` : `30 Tage: ${esc(w30)}`}</div>
     </div>`;
   const hinweis = !k ? 'Lade …'
     : k.verfuegbar ? `letzte 7 Tage · Stand ${fmtDateTime(k.erstellt)}`

@@ -1,7 +1,8 @@
 {%- doc -%}
   Sonderoeffnungszeiten des Fachgeschaefts, gleich wie im Google-
   Unternehmensprofil: geschlossen am 31.10., 24.12., 25.12., 26.12., 31.12.
-  und 01.01. (Inhaber 2026-12-22: Heiligabend und Silvester ganz zu).
+  und 01.01. (Inhaber 2026-12-22: Heiligabend und Silvester ganz zu);
+  am 23.12. nur bis 17 Uhr (Benutzer 2026-12-23).
   Format je Eintrag: Datum|Name|oeffnet|schliesst (00:00|00:00 = geschlossen).
   Vergangene Tage fallen von selbst heraus; die Liste jaehrlich fortschreiben
   und mit dem Google-Profil abgleichen.
@@ -17,7 +18,7 @@
     nur bis einschliesslich 30.12.2026.
 {%- enddoc -%}
 {%- liquid
-  assign tpst_liste = '2026-10-31|Reformationstag|00:00|00:00,2026-12-24|Heiligabend|00:00|00:00,2026-12-25|1. Weihnachtsfeiertag|00:00|00:00,2026-12-26|2. Weihnachtsfeiertag|00:00|00:00,2026-12-31|Silvester|00:00|00:00,2027-01-01|Neujahr|00:00|00:00' | split: ','
+  assign tpst_liste = '2026-10-31|Reformationstag|00:00|00:00,2026-12-23|Tag vor Heiligabend|08:30|17:00,2026-12-24|Heiligabend|00:00|00:00,2026-12-25|1. Weihnachtsfeiertag|00:00|00:00,2026-12-26|2. Weihnachtsfeiertag|00:00|00:00,2026-12-31|Silvester|00:00|00:00,2027-01-01|Neujahr|00:00|00:00' | split: ','
   assign tpst_jetzt = 'now' | date: '%s' | plus: 0
   assign tpst_bald = tpst_jetzt | plus: 864000
   assign tpst_zu = ''

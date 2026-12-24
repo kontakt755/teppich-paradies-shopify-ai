@@ -46,12 +46,12 @@ import { sendungAusText } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { abAngabenAusText, saubereAngaben } from '../../docs/ai-dashboard/lib/ab-termin.mjs';
 import { saubereMasse } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 import { saubereBloecke } from '../../docs/ai-dashboard/lib/sammelbeleg.mjs';
+import { abFuerAblage } from './ab-zuordnung.mjs';
+import { mitDateisperre } from './dateisperre.mjs';
 import { glsMeldung, istGlsMail, merkeMeldung } from '../../docs/ai-dashboard/lib/gls-meldung.mjs';
 
 export const LAEUFE_MAX = 60;
 export const GEPRUEFT_MAX = 5000;
-const SPERRE_WARTEN_MS = 3000;
-const SPERRE_ALT_MS = 30_000;
 
 export class LieferbelegFehler extends Error {}
 
@@ -87,75 +87,18 @@ function schreibe(datei, daten) {
   fs.renameSync(tmp, datei);
 }
 
-function warte(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
-
-function lebt(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; }
-}
-
-function leseSperre(sperre) {
-  try { return JSON.parse(fs.readFileSync(sperre, 'utf8')); } catch { return null; }
-}
-
 /**
- * Verwaiste Sperre entfernen - nur unter einer eigenen Raeum-Sperre, damit nicht zwei Prozesse
- * gleichzeitig pruefen und der langsamere die frische Sperre des schnelleren loescht
- * (Codex-Nachpruefung #1432). Gibt true zurueck, wenn ein neuer Versuch lohnt.
- */
-function raeumeVerwaisteSperre(sperre) {
-  const wache = `${sperre}.raeumen`;
-  let fd;
-  try { fd = fs.openSync(wache, 'wx'); } catch (e) {
-    if (e?.code !== 'EEXIST') throw e;
-    // Die Raeum-Sperre selbst bleibt nur nach einem Absturz mitten im Raeumen liegen.
-    try { if (Date.now() - fs.statSync(wache).mtimeMs > SPERRE_ALT_MS) fs.unlinkSync(wache); } catch { /* schon weg */ }
-    return false;
-  }
-  try {
-    const st = fs.statSync(sperre);
-    if (Date.now() - st.mtimeMs <= SPERRE_ALT_MS || lebt(leseSperre(sperre)?.pid)) return false;
-    fs.unlinkSync(sperre);
-    return true;
-  } catch { return true; /* Sperre ist schon weg */ } finally {
-    fs.closeSync(fd);
-    try { fs.unlinkSync(wache); } catch { /* schon weg */ }
-  }
-}
-
-/**
- * Lesen-Aendern-Schreiben unter einer Sperrdatei. Synchron und kurz: haelt die Sperre nur fuer
- * eine Aenderung. Die Sperre traegt Prozess und Kennung; uebernommen wird sie nur, wenn sie aelter
- * als 30 s ist UND ihr Prozess nicht mehr lebt, freigegeben nur die eigene (Codex-Review #1432).
+ * Lesen-Aendern-Schreiben unter der gemeinsamen Dateisperre (operations/lib/dateisperre.mjs).
  * @param {string} datei
  * @param {(daten: object) => any} aendern  aendert `daten` und gibt das Ergebnis zurueck
  */
 export function mitSperre(datei, aendern) {
-  fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
-  const sperre = `${datei}.lock`;
-  const kennung = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const bis = Date.now() + SPERRE_WARTEN_MS;
-  let fd = null;
-  while (fd === null) {
-    try {
-      fd = fs.openSync(sperre, 'wx');
-      fs.writeSync(fd, JSON.stringify({ pid: process.pid, kennung, am: new Date().toISOString() }));
-    } catch (e) {
-      if (e?.code !== 'EEXIST') throw e;
-      if (raeumeVerwaisteSperre(sperre)) continue;
-      if (Date.now() > bis) throw new LieferbelegFehler('Die Belegablage ist gerade gesperrt (ein anderer Vorgang schreibt) – bitte gleich noch einmal versuchen.');
-      warte(50);
-    }
-  }
-  try {
+  return mitDateisperre(datei, () => {
     const daten = leseBelege(datei);
     const ergebnis = aendern(daten);
     schreibe(datei, daten);
     return ergebnis;
-  } finally {
-    fs.closeSync(fd);
-    if (leseSperre(sperre)?.kennung === kennung) { try { fs.unlinkSync(sperre); } catch { /* schon weg */ } }
-  }
+  }, () => new LieferbelegFehler('Die Belegablage ist gerade gesperrt (ein anderer Vorgang schreibt) – bitte gleich noch einmal versuchen.'));
 }
 
 /** Fuer den Postfach-Lauf: welche Mails kennen wir schon, nach welchen Absendern soll er suchen, seit wann? */
@@ -459,8 +402,11 @@ export function pdfAngabenOffen({ privatDir, jetzt = new Date(), tage = null } =
   // Sammelbelege (mehrere Bestellnummern im PDF) werden bis SAMMEL_TAGE zurueck einmal fuer die Lieferschein-Bloecke gelesen.
   const sammelAb = jetzt.getTime() - SAMMEL_TAGE * 86400000;
   const sammelOffen = b => ['rechnung', 'lieferschein'].includes(b.art) && (b.refs?.pdfNummern?.length || 0) > 1 && b.pdf && b.pdf.bloecke === undefined && Date.parse(b.datum) >= sammelAb;
+  // Auftragsbestaetigungen, die vor dem 23.12.2026 gelesen wurden, tragen noch keine Positionen (pdf.ab, w-505):
+  // im Fenster der AB einmal nachlesen. null = gelesen, aber keine AB erkannt - das wird nicht wiederholt.
+  const abOffen = b => b.art === 'ab' && b.pdf && b.pdf.ab === undefined;
   return Object.values(leseBelege(lieferbelegePfad(privatDir)).belege)
-    .filter(b => ['ab', 'rechnung', 'lieferschein', 'avis'].includes(b.art) && (b.pdf === undefined || (b.pdf.v || 1) < PDF_VERSION || sammelOffen(b))
+    .filter(b => ['ab', 'rechnung', 'lieferschein', 'avis'].includes(b.art) && (b.pdf === undefined || (b.pdf.v || 1) < PDF_VERSION || sammelOffen(b) || abOffen(b))
       && (b.pdfFehlt || 0) < PDF_VERSUCHE && (Date.parse(b.datum) >= fenster(b.art) || sammelOffen(b)) && (b.anhaenge || []).some(a => /\.pdf$/i.test(a)))
     .sort((a, b) => String(b.datum).localeCompare(String(a.datum)))
     .map(b => ({ id: b.id, von: b.von, art: b.art, datum: b.datum }));
@@ -468,7 +414,8 @@ export function pdfAngabenOffen({ privatDir, jetzt = new Date(), tage = null } =
 
 /**
  * Gelesene Angaben ablegen: { <mailId>: { nummern: ['#1041'], liefertermin: 'JJJJ-MM-TT'|null, angaben: {…}|null } }.
- * Gespeichert werden nur die Bestellnummern (refs.pdfNummern), bei einer AB Termin und Lieferangaben und der Vermerk
+ * Gespeichert werden nur die Bestellnummern (refs.pdfNummern), bei einer AB Termin, Lieferangaben und die gelesenen
+ * Positionen (pdf.ab, Form: abFuerAblage in lib/ab-zuordnung.mjs) und der Vermerk
  * "gelesen" (pdf.am) - nie der PDF-Text. Jede Mail wird so nur einmal geholt.
  * Der Termin aus dem Mailtext geht vor; ein Termin, der schon aus dem PDF kam (pdf.termin), wird beim erneuten Lesen ersetzt.
  * `{ nichtGefunden: true }` zaehlt nur den Fehlversuch (pdfFehlt) - die Mail bleibt bis PDF_VERSUCHE offen.
@@ -497,10 +444,17 @@ export function pdfAngabenSetzen(angaben, { privatDir, jetzt = new Date() } = {}
         // Lieferschein-Bloecke einer Sammelrechnung (22.12.2026, lib/sammelbeleg.mjs): [] = gelesen, aber kein erkanntes Layout.
         ...(Array.isArray(a.bloecke) ? { bloecke: saubereBloecke(a.bloecke) } : {}),
         // Seitenmasse aus AB/Lieferschein fuer die Pruefung auf dem Kettler-Weg (Issue #2927): nur Zahlen und Referenz.
-        ...(saubereMasse(a.masse).length ? { masse: saubereMasse(a.masse) } : {}) };
+        ...(saubereMasse(a.masse).length ? { masse: saubereMasse(a.masse) } : {}),
+        // Gelesene Positionen der AB fuer den Zuordnungsvorschlag (w-505, lib/ab-zuordnung.mjs): Artikel, Farbe, Menge,
+        // Mass - nie Text, Preise oder Anschrift. null = gelesen, aber keine AB in einem bekannten Aufbau.
+        // Nennt der Aufrufer keine Lesung (a.ab fehlt), bleibt eine vorhandene stehen.
+        ...(b.art !== 'ab' ? {} : a.ab !== undefined ? { ab: abFuerAblage(a.ab) } : b.pdf?.ab !== undefined ? { ab: b.pdf.ab } : {}) };
       delete b.pdfFehlt;
       n.gelesen += 1;
       if (nummern.length) { b.refs = { ...(b.refs || {}), pdfNummern: nummern }; n.mitNummer += 1; }
+      // Angebotsnummer aus Lexware im PDF (Laden-Auftrag): kommt zu der aus Betreff/Mailtext dazu, nie ersetzt.
+      const ag = (Array.isArray(a.agNummern) ? a.agNummern : []).filter(x => /^AG\d{3,4}$/.test(String(x)));
+      if (ag.length) { b.refs = { ...(b.refs || {}), agNummern: [...new Set([...(b.refs?.agNummern || []), ...ag])].slice(0, 5) }; n.mitAg = (n.mitAg || 0) + 1; }
       if (b.pdf.anKunde === true) n.anKunde = (n.anKunde || 0) + 1;
       if (b.art !== 'ab') continue;
       const tag = /^\d{4}-\d{2}-\d{2}$/.test(String(a.liefertermin || '')) ? a.liefertermin : null;

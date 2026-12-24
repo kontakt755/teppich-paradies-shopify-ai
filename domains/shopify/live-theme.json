@@ -3,14 +3,14 @@
   "live": {
     "themeId": "204438208846",
     "name": "preview-main-2026-09-15",
-    "verifiedAt": "2026-12-22T23:25:40.000Z",
-    "verifiedBy": "Shopify Admin API: live nach workflow:live von main f23de2be4 (PR #3425 Warenkorb, #3431 Paketrechner, #3433 Karten, #3434 Zurueck). Oeffentlicher Shop ohne Preview-Parameter geprueft."
+    "verifiedAt": "2026-12-23T17:47:08.000Z",
+    "verifiedBy": "Shopify Admin API (role MAIN) nach workflow:live von main ac329ee1a (PR #3491 Saison gedrosselt/Layoutsprung, PR #3493 Suche erster Buchstabe/Angebotslink/Buero & Gewerbe). Oeffentlicher Shop ohne Preview-Parameter geprueft."
   },
   "preview": {
     "themeId": "204436144462",
     "name": "Kopie von preview-main-2026-09-04",
-    "verifiedAt": "2026-12-22T23:25:40.000Z",
-    "verifiedBy": "Shopify Admin API: unpublished nach workflow:live von main f23de2be4."
+    "verifiedAt": "2026-12-23T17:47:08.000Z",
+    "verifiedBy": "Shopify Admin API (role UNPUBLISHED) nach workflow:live von main ac329ee1a."
   },
   "fallback": {
     "themeId": "206590509390",

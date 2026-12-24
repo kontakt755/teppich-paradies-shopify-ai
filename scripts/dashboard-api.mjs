@@ -14,6 +14,8 @@
  */
 
 import { leseKettelversand, aendereKettelversand, beimKettler, kettelAuftragSichtbar, packVergleich } from '../operations/lib/kettelversand.mjs';
+import { artikelIndex, bestelltexte, fuerAnsicht } from '../operations/lib/bestelltext-angebot.mjs';
+import { bestelltextAktiv, leseAngenommene } from '../operations/lib/angenommene-angebote.mjs';
 import { leseVersandtarife as kettelTarife } from '../operations/lib/versandtarife.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -109,22 +111,33 @@ import { musterKennzahlen } from '../docs/ai-dashboard/lib/muster-ideen.mjs';
 import { musterAnrufePfad, leseMusterAnrufe, trageAnrufEin, MusterAnrufFehler } from '../operations/lib/muster-anrufe.mjs';
 import { rotstandPfad, merkeRot, RotstandFehler } from '../operations/lib/rotstand.mjs';
 import { lieferbelegePfad, leseBelege, entscheide as belegEntscheiden, LieferbelegFehler } from '../operations/lib/lieferbelege.mjs';
+import { abVorschlaege, offenePositionenAus } from '../operations/lib/ab-zuordnung.mjs';
+import { abAbgleich, abAbgleichText, befundZeilen, ungeklaerteAeltere } from '../operations/lib/ab-abgleich.mjs';
 import { lieferterminAusText } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad, merkeStillLauf, abBestelltLauf } from '../operations/lib/belegvermerke.mjs';
-import { planeStillBuchungen, planeVermerke, planeDirektBuchungen, nachLieferort, stillUebersicht } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
+import { planeStillBuchungen, planeVermerke, planeDirektBuchungen, nachLieferort, stillUebersicht, versandVorschlag, UNSERE_PLZ } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { ergaenzeUmGls, planeGlsBuchungen } from '../docs/ai-dashboard/lib/gls-meldung.mjs';
 import { planeAvisMails } from '../docs/ai-dashboard/lib/avis-termin.mjs';
 import { archivBezuege, mitArchiv } from '../operations/lib/lieferbeleg-archiv.mjs';
-import { kandidatenAus, domainVon, lieferantZurDomain, lieferantZumBeleg, ordneAlleZu, neuBewertet, abgleich as belegAbgleich } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { kandidatenAus, domainVon, lieferantZurDomain, lieferantZumBeleg, ordneAlleZu, neuBewertet, abgleich as belegAbgleich, offenFuer as belegOffenFuer } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
 import { einkaufUeberVerkauf, ohneBetraege, vertreterNachricht } from '../docs/ai-dashboard/lib/einkauf-ueber-verkauf.mjs';
-import { serviceanfragenPfad, leseAlle as leseServiceanfragen, anlegen as serviceanfrageAnlegen, aendern as serviceanfrageAendern, ServiceanfrageFehler } from '../operations/lib/serviceanfragen.mjs';
+import { serviceanfragenPfad, leseAlle as leseServiceanfragen, anlegen as serviceanfrageAnlegen, aendern as serviceanfrageAendern, ServiceanfrageFehler, ServiceanfragenGesperrt } from '../operations/lib/serviceanfragen.mjs';
 import { createServiceLadenAbgleich, serviceMitLaden } from './service-laden-abgleich.mjs';
-import { ladenPersonenPfad, ladenZustaendigPfad, ladenAufgabenPfad, lesePersonen as leseLadenPersonen, leseZustaendig as leseLadenZustaendig, setzeZustaendig as setzeLadenZustaendig, leseAufgaben as leseLadenAufgaben, ladenTelefonischPfad, leseTelefonisch as leseLadenTelefonisch, setzeTelefonisch as setzeLadenTelefonisch, legeAufgabeAn as legeLadenAufgabeAn, erledigeAufgabe as erledigeLadenAufgabe, kundeWartet, ladenMails, LadenFehler } from '../operations/lib/laden.mjs';
+import { ladenPersonenPfad, ladenZustaendigPfad, ladenAufgabenPfad, lesePersonen as leseLadenPersonen, leseZustaendig as leseLadenZustaendig, setzeZustaendig as setzeLadenZustaendig, leseAufgaben as leseLadenAufgaben, ladenTelefonischPfad, leseTelefonisch as leseLadenTelefonisch, setzeTelefonisch as setzeLadenTelefonisch, legeAufgabeAn as legeLadenAufgabeAn, erledigeAufgabe as erledigeLadenAufgabe, uebergebe as ladenUebergebe, uebergaben as ladenUebergaben, kundeWartet, ladenMails, LadenFehler } from '../operations/lib/laden.mjs';
+import { seitWann, seitGestern, uebergabeStand } from '../docs/ai-dashboard/lib/uebergabe.mjs';
+import { alsTag } from '../docs/ai-dashboard/lib/todos.mjs';
 import { ladenTodos, ladenMailZeilen, gruppiereMails, wareUnterwegs, wareAngekommen, zuschnitte } from '../docs/ai-dashboard/lib/laden.mjs';
 import { leseErgebnisse as leseRechnungspruefung, ergebnissePfad as rechnungspruefungPfad } from '../operations/lib/rechnungspruefung.mjs';
 import { rechnungsStand, rechnungLadenZeilen } from '../docs/ai-dashboard/lib/rechnungspruefung.mjs';
 import { rueckrufePfad, leseAlle as leseRueckrufe, setzeStatus as setzeRueckrufStatus, RUECKRUF_STATUS, RueckrufFehler } from '../operations/lib/rueckrufe.mjs';
-import { lexwareAngebotePfad, lexwareNachfassPfad, nachfassFaellig, alterTage } from '../operations/lib/lexware-angebote.mjs';
+import { lexwareAngebotePfad, lexwareNachfassPfad, lexwareKontaktePfad, leseKontakte, leseNachfass, setzeNachfassVermerk, schreibeAngebote as schreibeLexwareDatei, NachfassFehler as NachfassVermerkFehler, alterTage, dienstAbgleichAn, nichtPruefbar, mailstandGrund } from '../operations/lib/lexware-angebote.mjs';
+import { NACHFASS_STATUS, NACHFASS_LABEL, ABSAGE_GRUENDE, KONTAKT_STATUS, agSchluessel, nachfassVorgaenge, erledigtGrund, vorgangSchluessel } from '../docs/ai-dashboard/lib/angebote-nachfassen.mjs';
+import { angeboteAbgleichPfad, angeboteAbgleichen, lieferantenAdressen, leseAbgleich as leseAngeboteAbgleich } from '../operations/lib/lexware-angebote-abgleich.mjs';
+import { agNummern, einstellungenPfad as laufzettelEinstellungenPfad } from '../operations/lib/laufzettel.mjs';
+// Namensraum statt benanntem Import: ladenSchriebAn() kommt mit der Ladenpost-Ueberarbeitung; bis dahin fehlt sie.
+import * as ladenpostBeleg from '../operations/lib/ladenpost-vorgaenge.mjs';
+import { serviceLexwareAbgleichen, lexwarePruefenJeAnfrage, serviceAbgleichPfad } from '../operations/lib/service-lexware.mjs';
+import { serviceKontaktiertAbgleichen } from '../operations/lib/service-kontaktiert.mjs';
 import { rollenware, paketware, stueck as stueckware, formatDe, UNGEKLAERT as MENGE_UNGEKLAERT } from '../operations/lib/umrechnung.mjs';
 import { ausVariantentitel } from '../operations/lib/resolve.mjs';
 import { ladeEnvLocal, erzeugeProxy, KEIN_ZUGANG, mitHinweis } from '../operations/sync/zugang.mjs';
@@ -133,9 +146,10 @@ import { wendeHvAenderungAn, leererBestand as leererHvBestand } from '../docs/ai
 import { fuehreZusammen as fuehreAusschreibungenZusammen } from '../docs/ai-dashboard/lib/ausschreibungen.mjs';
 import { leseListe as leseSonderposten, verkaufeImLaden, verkaufeVonRolle, korrigiereRollenbestand, SonderpostenFehler, ladenStandAusProtokoll } from '../operations/lib/sonderposten.mjs';
 import { ohneUeberholtenFehler } from '../operations/scripts/aktualisieren.mjs';
+import { datenalter, ruhezeitenAktiv } from '../operations/lib/seo-monitor.mjs';
 import { fragenPfad, leseFragen, frageBeantworten, fragenUebersicht, WerkbankFrageFehler } from '../operations/lib/werkbank-fragen.mjs';
 import { nachlaufEintraege, schreibeNachlauf } from '../operations/lib/bestell-nachlauf.mjs';
-import { pruefeOhneMail, ohneMailJeBestellung } from '../operations/lib/bestellt-ohne-mail.mjs';
+import { pruefeOhneMail, ohneMailJeBestellung, gesendetAusKontakt } from '../operations/lib/bestellt-ohne-mail.mjs';
 import { leseTreffer as lesePostfachTreffer } from '../operations/lib/bestell-postfachabgleich.mjs';
 import { gesendetAusLaden } from '../operations/lib/freigabe-abgleich-laden.mjs';
 import { leseLadenZugang, ladenPostfachPfad } from '../operations/lib/laden-mails.mjs';
@@ -163,7 +177,7 @@ import { zaehleAmpeln } from '../docs/ai-dashboard/lib/ampel.mjs';
 import { prozesslinksPfad, leseProzesslinks, schreibeProzesslinks, ProzesslinksFehler, ProzesslinksSpeicherFehler } from '../operations/lib/prozesslinks.mjs';
 import { leseMusterDruckliste, aendereMusterDruckliste, gleicheBestellungsVormerkung, MusterDrucklisteFehler } from '../operations/lib/muster-druckliste.mjs';
 import { etikettenAusLexikon } from '../docs/ai-dashboard/lib/lexikon-etiketten.mjs';
-import { shopLieferzeitJePosition, lieferzeitBericht, terminNachricht } from '../docs/ai-dashboard/lib/lieferzeit-abgleich.mjs';
+import { shopLieferzeitJePosition, lieferzeitBericht, terminNachricht, gehtDirekt } from '../docs/ai-dashboard/lib/lieferzeit-abgleich.mjs';
 import { KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei, abAuskunft } from '../docs/ai-dashboard/lib/ab-termin.mjs';
 import { bestellmassAusMail, bestellmassPasstZurRechnung } from '../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 import { abholerNachricht, kettlerNachricht, abholerVorlage, kettlerVorlage, waLink, abholerStueck } from '../operations/lib/kettel-nachrichten.mjs';
@@ -177,6 +191,7 @@ import { packhilfeDaten } from '../operations/lib/packhilfe-daten.mjs';
 import { gelKandidat, gelLauf, leseGelJournal, leseGelKonfig, gelMeldungenQuittieren, gelMeldungenPortion } from '../operations/lib/gel-portal.mjs';
 import { gelAbholungLauf } from '../operations/lib/gel-abholung.mjs';
 import { berechnePackhilfe } from '../docs/ai-dashboard/lib/packhilfe.mjs';
+import { verpackungKg as rollenVerpackungKg } from '../operations/lib/gel-sendung.mjs';
 import { EASYCONNECT_LINK, versandKandidaten, kopierBlock, speditionsText, lesePortale as leseVersandPortale, bereiteVor as versandBereiteVor, verarbeiteBefehle as versandBefehleAbarbeiten, legeSpeditionsEntwurfAn, markiereVorbereitet as versandMarkiereVorbereitet, befehlRueckmeldung, ENTWUERFE_LINK, LADEN as VERSAND_LADEN } from '../operations/lib/versand-vorbereitung.mjs';
 import { leseTelegram, sendeTelegram, teile as telegramTeile } from '../operations/lib/sekretaer.mjs';
 import { leseJournal as leseSendungsJournal, zugestelltJeBestellung } from '../operations/lib/sendungswaechter.mjs';
@@ -461,6 +476,7 @@ const DOLMETSCHER_LABEL = 'net.teppich-paradies.whatsapp-dolmetscher';
 export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.cwd(), rebuild = null, stateDir = null, ledgerPath = null, privatDirPath = null, now = () => new Date(), nachfassPostfachLesen = null, sitzungenVerwerfen = null, env = process.env, shopifyZugang = null, tailscale = leseTailscaleStatus, verbrauchSammeln = null, dolmetscherDienst = null, vorlagenStatusLesen = null, launchAgentsDir = null, gedaechtnisDir = null, ratgeberPdf = null, begleitblattPdf = null, begleitblattQr = undefined, papierDruck = null } = {}) {
   const serviceLaden = createServiceLadenAbgleich({ root, env, jetzt: () => now().getTime() });
   let userCache = null;
+  let angebotIndex = { lexikon: null, index: [] };
   let labelCache = { at: 0, names: [] };
   // Prozesszustand des Knopfs "Jetzt aktualisieren" - genau ein Lauf gleichzeitig,
   // pro Serverprozess (nicht persistent; ein Neustart des Servers vergisst einen
@@ -547,6 +563,23 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       fs.mkdirSync(path.dirname(auditPath), { recursive: true });
       fs.appendFileSync(auditPath, `${JSON.stringify({ at: now().toISOString(), ...entry })}\n`);
     } catch { /* Audit darf die Aktion nicht verhindern; der GitHub-Kommentar ist die fuehrende Spur. */ }
+  }
+
+  /**
+   * Heutige Zeilen des Betriebsprotokolls fuer die Feierabend-Uebergabe ("heute erledigt"). Nur das Ende der Datei
+   * (sie waechst ueber Monate); unlesbar oder fehlend heisst: keine Zeilen, die Uebergabe geht trotzdem.
+   */
+  function protokollHeute() {
+    try {
+      const groesse = fs.statSync(auditPath).size;
+      const laenge = Math.min(groesse, 512 * 1024);
+      const fd = fs.openSync(auditPath, 'r');
+      const puffer = Buffer.alloc(laenge);
+      try { fs.readSync(fd, puffer, 0, laenge, groesse - laenge); } finally { fs.closeSync(fd); }
+      const heute = alsTag(now());
+      return puffer.toString('utf8').split('\n').map((z) => { try { return JSON.parse(z); } catch { return null; } })
+        .filter(e => e?.at && alsTag(new Date(e.at)) === heute);
+    } catch { return []; }
   }
 
   /** Handelnde Person fuer Anzeige/Protokoll: der angemeldete Dashboard-Benutzer, sonst der gh-Login (Notzugang). */
@@ -1470,6 +1503,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   const STILL_MAIL_TAGE = 10; // stilles Abhaken: Versandmail nur, wenn der Beleg hoechstens so alt ist
   const STILL_MAX = 5; // stilles Abhaken: hoechstens so viele Buchungen je Lauf (der naechste Lauf macht weiter)
   let belegvermerkeMarke = null; // Belegvermerke: Stand der Eingangsdateien beim letzten Lauf (nur bei Aenderung neu rechnen)
+  let abVorschlagStand = { marke: null, wert: {} }; // AB-Vorschlaege je Bestellung: nur bei geaenderten Eingangsdateien neu rechnen
   let zuschnittBitteLauf = null; // Zuschnitt-Bitte an verkauf@: nie zwei Laeufe gleichzeitig
   let kundenFragenLaeuft = null; // Tagesmail "Kunden nach Produkt fragen": nie zwei Laeufe gleichzeitig
   let musterEntwurfLauf = null; // Muster-Absage: Buchung gesendeter Entwuerfe, nie zwei Laeufe gleichzeitig
@@ -1883,6 +1917,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       for (const z of zeilen) { const je = shopLieferzeitJePosition(z.auftrag?.positionen, h => shopLieferzeit.get(h)); if (Object.keys(je).length) z.shopLieferzeit = je; }
       const terminStaende = this._terminStaende(dir, modell);
       for (const z of zeilen) { const t = terminStaende.get(String(z.orderId)); const g = ampelGrundTermin(t?.stand); if (g) z.terminOffen = { stufe: g.stufe, wort: g.stufe === 'rot' ? 'Termin überfällig' : 'Termin offen', handgriff: g.text, tage: t.stand.alterTage, titel: 'Speditionsware direkt zum Kunden' }; }
+      // AB ohne unsere Nummer, deren Inhalt zu dieser Bestellung passt (w-505): nur ein Hinweis mit Knopf an der Zeile
+      // (lib/bestell-zusatzgruende.mjs, ab_passt). Zusatz: sind die Belege nicht lesbar, fehlt nur dieser Hinweis.
+      try { const v = this._abVorschlaege(); for (const z of zeilen) if (v[z.orderId] && !z.storniert && !z.testbestellung) z.abVorschlag = v[z.orderId]; } catch { /* Fehler der Belegablage meldet der Belegdienst */ }
       // lagerwareFehler: beschaedigte Regeldatei (operations/lib/lagerware.mjs) - Heute sagt es laut.
       return { verfuegbar: true, lagerwareFehler: modell.lagerwareFehler || null, ratgeberVorlagen: [...RATGEBER.map(r => ({ schluessel: r.schluessel, titel: ratgeberKurzTitel(r) })), ...BEWERTUNGSKARTEN.map(k => ({ schluessel: k.schluessel, titel: k.titel }))], musterAutomatik: { aktiv: musterAutomatik.aktiv, hinweis: musterAutomatik.hinweis }, zeilen: zeilen.map(z => ({ ...z, aufraeumen: aufraeumFall(z, { jetzt, packen }) })) };
     },
@@ -3301,8 +3338,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     /** Service-Anfragen (Verlegeservice, Treppe, Aufmass): alle, neueste zuerst. */
     async kundenServiceanfragen() {
       const dir = privatDirPath || privatDir();
+      // "Bitte pruefen" aus dem Lexware-Abgleich: nur der Grund, keine Angebotsnummer (Lexware ist Inhabersache).
+      const pruefen = lexwarePruefenJeAnfrage(dir);
       const eintraege = leseServiceanfragen(serviceanfragenPfad(dir))
-        .slice().sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || (b.id || '').localeCompare(a.id || ''));
+        .slice().sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || (b.id || '').localeCompare(a.id || ''))
+        .map(e => (pruefen[e.id] ? { ...e, lexwarePruefen: pruefen[e.id].grund } : e));
       const abgleich = await serviceLaden.abrufen(eintraege);
       if (!abgleich.verfuegbar) return { verfuegbar: true, eintraege };
       return { verfuegbar: true, eintraege: serviceMitLaden(eintraege, abgleich, abgleich.basis),
@@ -3328,6 +3368,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         return { ok: true, eintrag, doppelt };
       } catch (e) {
         if (e instanceof ServiceanfrageFehler) throw new ApiError(400, e.message);
+        if (e instanceof ServiceanfragenGesperrt) throw new ApiError(409, e.message);
         throw e;
       }
     },
@@ -3353,6 +3394,23 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       abweichungen.unshift(...einkaufUeberVerkauf({ belege, kandidaten }).map(w => (mitPreisen
         ? { ...w, entwurf: vertreterNachricht(w, { vertreter: k.stammdaten.lieferanten?.[w.lieferant]?.vertreter, absender: absenderZeilen }) }
         : ohneBetraege(w))));
+      // AB-Abgleich neben "AB pruefen" - nur mit Schalter (`npm run -s belege -- schalter ab-abgleich`), Standard aus.
+      if (leseBelegEinstellungen(dir).abAbgleich) {
+        const { befunde } = this._abAbgleich(kontext);
+        const beleg = new Map(belege.map(b => [b.id, b]));
+        // Sammel-AB: der Befund gilt der ganzen AB - `auch` nennt die anderen Bestellungen, damit niemand einen Punkt der falschen zuschreibt.
+        const fuerAnzeige = (f, a) => {
+          const auch = f.orderNames.filter(n => n !== a.orderName);
+          return { stand: f.stand, zeilen: befundZeilen(f), verglichen: f.verglichen, nichtVerglichen: f.nichtVerglichen, ...(auch.length ? { auch } : {}) };
+        };
+        for (const a of abweichungen.filter(x => x.art === 'ab_pruefen')) {
+          const f = befunde.find(x => x.belegId === a.belegId);
+          if (f) a.befund = fuerAnzeige(f, a);
+          // Neueste AB ungelesen, nicht pruefbar oder zu einer anderen Position: eine aeltere, noch offene Abweichung darf nicht verschwinden.
+          const aeltere = ungeklaerteAeltere(befunde, a).filter(x => belegOffenFuer(beleg.get(x.belegId), a.orderId));
+          if (aeltere.length) a.aeltere = aeltere.map(x => ({ ...fuerAnzeige(x, a), belegId: x.belegId, datum: x.datum, ...(x.neuereFassung ? { neuereFassung: x.neuereFassung } : {}) }));
+        }
+      }
       // Name und Nummer nur der Bestellungen, die eine Zeile, ein Beleg oder ein Vorschlag nennt.
       const genannt = new Set([...abgleichZeilen.map(z => z.orderId), ...abweichungen.map(a => a.orderId), ...belege.flatMap(b => b.zuordnung.orderIds)]);
       const auftraege = Object.fromEntries(kandidaten.filter(c => genannt.has(c.orderId)).map(c => [c.orderId, { orderName: c.orderName, kundenname: c.kundenname, datum: c.datum }]));
@@ -3366,9 +3424,59 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         verfuegbar: true, hinweis: k.hinweis,
         letzterLauf: ablage.laeufe.at(-1) || null,
         // Die gelesenen Einkaufspreise bleiben im Server - die Belegliste geht an jede Rolle.
-        belege: belege.map(({ preise, ...b }) => b), zeilen: abgleichZeilen, abweichungen, auftraege, auswahl, lieferanten,
+        // Auch die gelesenen AB-Positionen (pdf.ab) braucht nur der Server (_abVorschlaege).
+        belege: belege.map(({ preise, ...b }) => (b.pdf?.ab === undefined ? b : { ...b, pdf: (({ ab, ...pdf }) => pdf)(b.pdf) })), zeilen: abgleichZeilen, abweichungen, auftraege, auswahl, lieferanten,
         absender: ablage.absender, rechnungen,
       };
+    },
+
+    /**
+     * AB-Vorschlaege je Bestellung (operations/lib/ab-zuordnung.mjs, abVorschlaege): Auftragsbestaetigungen ohne unsere
+     * Nummer, deren gelesener Inhalt (pdf.ab) zu einer bestellten, noch nicht gelieferten Position passt. Liest nur und
+     * ordnet nichts zu - zugeordnet wird erst mit dem Klick in der Bestellliste (belegEntscheiden, Aktion zuordnen).
+     * Gerechnet wird nur, wenn sich Belege, Auftragsfluss, Bestellungen oder Stammdaten geaendert haben.
+     */
+    _abVorschlaege() {
+      const dir = privatDirPath || privatDir();
+      const marke = [lieferbelegePfad(dir), auftragsstatusPfad(dir), path.join(dir, 'bestelluebersicht', 'orders.json'), stammdatenPfad(dir)]
+        .map((f) => { try { const st = fs.statSync(f); return `${st.size}:${st.mtimeMs}`; } catch { return '-'; } }).join('|') + `|${now().toISOString().slice(0, 10)}`;
+      if (abVorschlagStand.marke === marke) return abVorschlagStand.wert;
+      const kontext = this._belegKontext();
+      const wert = kontext.verfuegbar
+        ? abVorschlaege(kontext.belege, offenePositionenAus(kontext.k.modell.auftraege, kontext.k.statusAlle), { jetzt: now(),
+          offen: (orderId, lineItemId) => !['geliefert', 'raus', 'erledigt'].includes(kontext.k.statusAlle?.[`${orderId}::${lineItemId}`]?.status) })
+        : {};
+      abVorschlagStand = { marke, wert };
+      return wert;
+    },
+
+    /**
+     * AB-Abgleich (operations/lib/ab-abgleich.mjs): gelesene Auftragsbestaetigungen (pdf.ab), die schon fest einer Bestellung
+     * zugeordnet sind, gegen Menge, Mass, Farbe und Liefertermin. Liest nur, bucht nichts, setzt keinen Haken "AB geprueft".
+     */
+    _abAbgleich(kontext = this._belegKontext(), { tage = 45 } = {}) {
+      const { k, belege } = kontext;
+      const plzJe = new Map(kontext.kandidaten.map(c => [c.orderId, c.plz]));
+      const roh = new Map(k.modell.auftraege.flatMap(a => (a.positionen ?? []).map(p => [p.lineItemId, p])));
+      let lieferzeit = new Map();
+      try { lieferzeit = new Map(this._lexikonProdukte().map(p => [p?.handle, p?.lieferzeit])); } catch { /* ohne Lexikon fehlt nur der Terminvergleich mit dem Shop */ }
+      const positionen = offenePositionenAus(k.modell.auftraege, k.statusAlle).map((p) => {
+        const e = k.statusAlle?.[`${p.orderId}::${p.lineItemId}`] ?? null;
+        // Ohne Vermerk ist jeder Weg, der nicht direkt zum Kunden geht, nur Vorgabe oder Vorschlag: nicht bekannt (null).
+        const direkt = gehtDirekt(roh.get(p.lineItemId), e) || (lieferwegVon(roh.get(p.lineItemId), e)?.belegt ? false : null);
+        return { ...p, termin: e?.beschaffung?.liefertermin ?? null, shopLieferzeit: lieferzeit.get(roh.get(p.lineItemId)?.handle) ?? null, direkt, lieferPlz: plzJe.get(p.orderId) ?? null,
+          unterwegs: ['raus', 'geliefert', 'erledigt'].includes(e?.status) || versandVorschlag(roh.get(p.lineItemId) ?? {}, e) !== null };
+      });
+      const a = k.stammdaten?.absender;
+      return abAbgleich(belege, positionen, { jetzt: now(), tage, eigenePlz: [UNSERE_PLZ, a?.kettelservice?.plz].filter(Boolean) });
+    },
+
+    /** Text des AB-Abgleichs fuer `npm run -s belege -- ab-abgleich` (Bestellnummern und Artikel, keine Kundennamen). */
+    abAbgleichBericht({ alle = false, tage = 45 } = {}) {
+      const kontext = this._belegKontext();
+      if (!kontext.verfuegbar) return { verfuegbar: false, text: kontext.hinweis || 'Bestelldaten fehlen.' };
+      const ergebnis = this._abAbgleich(kontext, { tage });
+      return { verfuegbar: true, ...ergebnis, text: abAbgleichText(ergebnis, { alle }) };
     },
 
     /**
@@ -3630,6 +3738,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       try {
         const e = belegEntscheiden(lieferbelegePfad(dir), p, { person: actor, jetzt: now(), ...pruefung });
         merke(benutzer, actor, 'Lieferbeleg', `${p.aktion}${e.domain ? ` ${e.domain}` : ''}`);
+        // Fuer "heute erledigt" in der Feierabend-Uebergabe (lib/uebergabe.mjs) - nur Kennungen, kein Betreff.
+        if (p.aktion === 'erledigt' && e.beleg?.art === 'storno') audit({ actor, action: 'storno-erledigt', belegId: e.beleg.id, ...(p.orderId ? { orderId: String(p.orderId).slice(0, 100) } : {}) });
       } catch (e) {
         if (e instanceof LieferbelegFehler) throw new ApiError(400, e.message);
         throw e;
@@ -3897,9 +4007,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Danach: was ist als bestellt vermerkt, ohne dass eine Bestellmail existiert? Frisch lesen, der Abgleich hakt selbst ab.
       const f = this._lieferantenKontext();
       const l = leseLadenZugang(ladenPostfachPfad(dir));
+      const g = lesePostfach(postfachPfad(dir));
       const ohneMail = await pruefeOhneMail({ privat: dir, jetzt: now(), modell: f.modell, statusAlle: f.statusAlle, stammdaten: f.stammdaten,
         postfach: lesePostfachTreffer(dir), sendungen: leseBestellJournal(dir).sendungen,
-        laden: l.zugang ? seit => gesendetAusLaden(l.zugang, seit) : null });
+        laden: l.zugang ? seit => gesendetAusLaden(l.zugang, seit) : null,
+        kontakt: g.zugang ? (seit, lieferanten) => gesendetAusKontakt(g.zugang, seit, { stammdaten: f.stammdaten, lieferanten }) : null });
       return { ...r, ohneMail };
     },
 
@@ -3996,6 +4108,27 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         if (e instanceof LieferantenFehler) throw new ApiError(400, e.message);
         throw e;
       }
+    },
+
+    /**
+     * Bestelltexte aus angenommenen Lexware-Angeboten - nur Text zum Kopieren, rein lesend. Ohne den privaten Schalter
+     * ("bestelltexte" in lexware-angebote/einstellungen.json) kommt nur { aktiv: false } zurueck, kein Kundenname und kein Text.
+     */
+    einkaufAngebotBestelltexte() {
+      const dir = privatDirPath || privatDir();
+      if (!bestelltextAktiv(dir)) return { aktiv: false, angebote: [] };
+      const lexikon = readJsonGecacht(path.join(dir, 'lexikon', 'produkte.json'));
+      if (!lexikon) return { aktiv: true, stand: null, angebote: [], hinweis: 'Das Lexikon ist noch nicht exportiert – ohne Artikelliste gibt es keinen Bestelltext.' };
+      const ablage = leseAngenommene(dir);
+      // Rund 28.000 Varianten: der Index gilt, bis ein neuer Export ein neues Objekt liefert.
+      if (angebotIndex.lexikon !== lexikon) angebotIndex = { lexikon, index: artikelIndex(lexikon) };
+      let belege = [];
+      let hinweis = ablage.angebote.length ? null : 'Es sind noch keine angenommenen Angebote abgeholt.';
+      try { belege = Object.values(leseBelege(lieferbelegePfad(dir)).belege); } catch { hinweis = 'Die Lieferantenbelege sind nicht lesbar: Es wird nicht geprüft, ob schon Post zu einem Angebot vorliegt.'; }
+      const stammdaten = leseStammdaten(stammdatenPfad(dir));
+      const auchBei = readJsonGecacht(path.join(dir, 'lexikon', 'auch-bei.json'))?.produkte || {};
+      const ergebnisse = ablage.angebote.map(angebot => bestelltexte({ angebot, index: angebotIndex.index, stammdaten, belege, auchBei, jetzt: now() }));
+      return { aktiv: true, stand: ablage.stand, ...fuerAnsicht(ergebnisse), hinweis };
     },
 
     /**
@@ -4122,12 +4255,15 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const roh = positionenVon(rohAuftraege.find(a => a?.id === auftrag.id)).filter(x => x?.id === p.lineItemId);
         const produkte = p.handle ? katalog.filter(x => x?.handle === p.handle) : [];
         const daten = packhilfeDaten({ position: p, rohPosition: roh.length === 1 ? roh[0] : null, produkt: produkte.length === 1 ? produkte[0] : null });
-        // Ohne Rollenkern, 2 cm Zugabe: derselbe Vorschlag wie im Kettler-Dialog. Gewicht ohne Verpackung - der Mensch wiegt nach.
+        // Ohne Rollenkern, 2 cm Zugabe: derselbe Mass-Vorschlag wie im Kettler-Dialog. Rollen werden nie gewogen
+        // (Benutzer 09.12.2026): Gewicht = Herstellerwert + geschaetzter Pappkern + Folie wie bei GEL, die Spedition wiegt nach.
         // Je Stueck ein Packstueck (packstuecke): dann auch je Stueck rechnen, sonst traegt jedes Paket Gewicht und
         // Durchmesser der ganzen Position. Eine unklare Menge (null) bleibt ein Fehlstand.
         const jeStueck = ['stueck', 'paket'].includes(p.bestellmenge?.einheit) && Number.isInteger(daten.menge) && daten.menge > 1;
         const r = berechnePackhilfe([{ id: p.lineItemId, ...daten, menge: jeStueck ? 1 : daten.menge }], { kernCm: 0, zugabeCm: 2, verpackungKg: null });
-        return { laengeCm: r.laengeCm, breiteCm: r.breiteCm, hoeheCm: r.hoeheCm, gewichtKg: r.bruttogewichtKg ?? r.produktgewichtKg, quelle: 'Artikeldaten (ohne Verpackung, bitte nachwiegen)' };
+        const vKg = rollenVerpackungKg(r.rollenachseCm) ?? 0;
+        const kg = Number.isFinite(r.produktgewichtKg) ? Math.round((r.produktgewichtKg + vKg) * 10) / 10 : null;
+        return { laengeCm: r.laengeCm, breiteCm: r.breiteCm, hoeheCm: r.hoeheCm, gewichtKg: kg, quelle: 'Artikeldaten (Gewicht geschätzt: Hersteller + Pappkern + Folie)' };
       };
     },
 
@@ -6098,6 +6234,26 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     },
 
     /**
+     * Ansicht "Google-Suche" (#/seo): Ergebnis von npm run seo:monitor aus dem Privatordner, dazu das Alter
+     * der Daten und die laufenden Ruhezeiten von heute. Nur lesen, kein Abruf, keine KI. Die Zahlen gibt es
+     * nur hier im lokalen Dienst, nie in docs/ (GitHub Pages).
+     */
+    seoMonitor() {
+      const privat = privatDirPath || privatDir();
+      const heute = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+      const datei = path.join(privat, 'seo-monitor', 'auswertung.json');
+      const d = readJsonGecacht(datei);
+      if (!d && leseFehler(datei)) throw new ApiError(500, `Auswertung der Google-Suche: ${leseFehler(datei)}`);
+      const ruheDatei = path.join(privat, 'seo-monitor', 'ruhezeiten.json');
+      const ruhe = readJsonIfExists(ruheDatei);
+      return {
+        ...(d ?? {}), verfuegbar: Boolean(d), alter: datenalter(d?.stand?.bis, heute),
+        ruhezeiten: { ...ruhezeitenAktiv(ruhe, heute), fehler: leseFehler(ruheDatei) },
+        abrufBereit: fs.existsSync(path.join(privat, 'seo-monitor', 'zugang.json')),
+      };
+    },
+
+    /**
      * Ergebnis der Shop-Wache (operations/scripts/shopwache.mjs). Zeigt, ob
      * der oeffentliche Shop laeuft - das sieht man den Admin-Daten nicht an.
      */
@@ -6193,13 +6349,25 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           ware.eintraege = [...wareAngekommen(belege, o), ...wareUnterwegs(belege, o)].filter(e => !telefonisch[e.schluessel]);
         } catch { ware.fehler = 'Die Liste der Lieferantenbelege ist nicht lesbar. „Ware unterwegs“ fehlt, bis sie wieder da ist.'; }
       }
+      const mailEintraege = gruppiereMails(ladenMailZeilen(mails.eintraege.map(m => ({ ...m, lieferantenpost: ware.eingerichtet && Boolean(lieferantZurDomain(domainVon(m.adresse || ''), { stammdaten, absender: belegAbsender })) })), { jetzt }).filter(e => !telefonisch[e.schluessel]).map(mit));
+      const aufgaben = leseLadenAufgaben(ladenAufgabenPfad(dir));
+      const todos = [...ladenTodos({ rueckrufe, kundeWartet: wartet, aufgaben, zuschnitte: schnitte }, { jetzt }), ...rechnungLadenZeilen(rechnungen, { jetzt })].map(mit);
+      // "Seit gestern" und Feierabend-Uebergabe (23.12.2026): dieselben Zeilen, kein eigener Abruf.
+      const ueb = ladenUebergaben(aufgaben);
+      const offeneMails = mailEintraege.filter(e => !e.nurInfo);
+      const { seit, durchUebergabe } = seitWann(ueb.letzte, jetzt);
+      let anfragen = [];
+      try { anfragen = leseServiceanfragen(serviceanfragenPfad(dir)); } catch { /* beschaedigt: nur die Zeilen "Neue Anfrage" fehlen */ }
       return {
         ware,
         verfuegbar: true, personen, jetzt: jetzt.toISOString(),
-        mails: { eingerichtet: mails.eingerichtet, stand: mails.stand ?? null, fehler: mails.fehler ?? null, laeuft: Boolean(mails.laeuft), eintraege: gruppiereMails(ladenMailZeilen(mails.eintraege.map(m => ({ ...m, lieferantenpost: ware.eingerichtet && Boolean(lieferantZurDomain(domainVon(m.adresse || ''), { stammdaten, absender: belegAbsender })) })), { jetzt }).filter(e => !telefonisch[e.schluessel]).map(mit)) },
-        todos: [...ladenTodos({ rueckrufe, kundeWartet: wartet, aufgaben: leseLadenAufgaben(ladenAufgabenPfad(dir)), zuschnitte: schnitte }, { jetzt }), ...rechnungLadenZeilen(rechnungen, { jetzt })].map(mit),
+        mails: { eingerichtet: mails.eingerichtet, stand: mails.stand ?? null, fehler: mails.fehler ?? null, laeuft: Boolean(mails.laeuft), eintraege: mailEintraege },
+        todos,
+        uebergaben: ueb.offen,
+        seitGestern: { seit: seit.toISOString(), durchUebergabe, ...seitGestern({ uebergaben: ueb.offen, seit, zeilen: [...todos, ...offeneMails], auftraege: modell?.auftraege || [], rueckrufe, anfragen }, { jetzt }) },
+        uebergabeStand: uebergabeStand({ protokoll: protokollHeute(), zeilen: [...todos, ...offeneMails] }, { jetzt }),
         // Wochenzeile und "nicht pruefbar" der Rechnungspruefung, ohne Einkaufspreise (die Ansicht hat keine Rolle).
-        rechnungen: rechnungen && { letzterLauf: rechnungen.letzterLauf, woche: rechnungen.woche, nichtPruefbar: rechnungen.nichtPruefbar },
+        rechnungen: rechnungen && { letzterLauf: rechnungen.letzterLauf, woche: rechnungen.woche, nichtPruefbar: rechnungen.nichtPruefbar, ...(rechnungen.hinweis ? { hinweis: rechnungen.hinweis } : {}) },
         // Ohne Bestelldaten fehlen nur die Rueckrufe und wartenden Kunden - von Hand angelegte Aufgaben gibt es trotzdem.
         bestelldatenFehlen: !modell,
       };
@@ -6238,11 +6406,36 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     ladenAufgabeErledigen({ id } = {}, benutzer = null) {
       const dir = privatDirPath || privatDir();
       try {
-        erledigeLadenAufgabe(ladenAufgabenPfad(dir), { id, jetzt: now() });
+        const a = erledigeLadenAufgabe(ladenAufgabenPfad(dir), { id, jetzt: now() });
         // Die Zustaendigkeit ist mit der Aufgabe erledigt - sonst bliebe sie als Rest in der Datei.
         setzeLadenZustaendig(ladenZustaendigPfad(dir), { schluessel: `aufgabe:${id}`, wer: null, jetzt: now() });
-        audit({ actor: anzeigename(benutzer, null), action: 'laden-aufgabe-erledigt', id });
+        // Uebergabe gelesen ist keine erledigte Arbeit - eigener Name, damit "heute erledigt" sie nicht zaehlt.
+        audit({ actor: anzeigename(benutzer, null), action: a?.art === 'Übergabe' ? 'laden-uebergabe-gelesen' : 'laden-aufgabe-erledigt', id });
         return { ok: true };
+      } catch (e) { if (e instanceof LadenFehler) throw new ApiError(400, e.message); throw e; }
+    },
+
+    /** Offene Uebergaben allein - billig genug fuer den Abruf jede Minute (zweiter Platz sieht sie nach hoechstens 60 s). */
+    ladenUebergabeLesen() {
+      const dir = privatDirPath || privatDir();
+      return { verfuegbar: true, jetzt: now().toISOString(), personen: leseLadenPersonen(ladenPersonenPfad(dir)), uebergaben: ladenUebergaben(leseLadenAufgaben(ladenAufgabenPfad(dir))).offen };
+    },
+
+    /**
+     * Feierabend-Uebergabe speichern: ein Eintrag je Tag in laden-aufgaben.json (operations/lib/laden.mjs uebergebe).
+     * Die Momentaufnahme (erledigt / offen bei wem / rot) rechnet der Server jetzt - nie vom Browser uebernommen.
+     * wer: ein Name aus laden-personen.json oder der angemeldete Benutzer selbst.
+     */
+    ladenUebergeben({ wer, text = '', basis = null } = {}, benutzer = null) {
+      const dir = privatDirPath || privatDir();
+      const personen = leseLadenPersonen(ladenPersonenPfad(dir)) || [];
+      const ich = benutzer?.name ? String(benutzer.name).trim() : null;
+      const erlaubt = [...personen, ...(ich ? [ich] : [])];
+      const stand = this.ladenUebersicht().uebergabeStand;
+      try {
+        const e = ladenUebergebe(ladenAufgabenPfad(dir), { wer, text, stand, basis: basis || null, personen: erlaubt.length ? erlaubt : null, jetzt: now() });
+        audit({ actor: anzeigename(benutzer, null), action: 'laden-uebergabe', id: e.id, wer: String(wer ?? '').slice(0, 40) });
+        return { ok: true, uebergabe: e };
       } catch (e) { if (e instanceof LadenFehler) throw new ApiError(400, e.message); throw e; }
     },
 
@@ -6398,8 +6591,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     werkbankFragen({ benutzer = null } = {}) {
       const dir = privatDirPath || privatDir();
       try {
-        const antwort = { verfuegbar: true, ...fragenUebersicht(leseFragen(fragenPfad(dir))), fehlerWartend: [] };
-        if (!benutzer || benutzer.rolle === 'inhaber') {
+        const inhaber = !benutzer || benutzer.rolle === 'inhaber';
+        // Fragen und Entscheidungen aus Chats (Preise, Budget, Personal ...) sieht nur der Inhaber.
+        const fragen = leseFragen(fragenPfad(dir)).filter(f => inhaber || f.werkbankId);
+        const antwort = { verfuegbar: true, ...fragenUebersicht(fragen), fehlerWartend: [] };
+        if (inhaber) {
           antwort.fehlerWartend = wartendeFuerAnzeige(meldungenPfad(dir), abgleichPfad(dir), warteschlangePfad(dir));
         }
         return antwort;
@@ -6411,6 +6607,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
 
     /** Antwort auf eine Frage; Claude holt sie beim naechsten Lauf ab (npm run werkbank:frage -- beantwortet). */
     werkbankFrageAntworten(payload = {}, { benutzer = null } = {}) {
+      if (benutzer && benutzer.rolle !== 'inhaber' && !String(payload?.id || '').startsWith('q-w-')) throw new ApiError(403, 'Diese Frage beantwortet nur der Inhaber.');
       try {
         const f = frageBeantworten(fragenPfad(privatDirPath || privatDir()), payload || {}, { von: benutzer?.name || benutzer?.kuerzel || 'Inhaber', jetzt: now() });
         merke(benutzer, null, 'Frage beantwortet', `${f.id}: ${f.antwort.label || 'Freitext'}`);
@@ -6461,41 +6658,202 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       return { verfuegbar: true, quelle: file, ...daten, kontodaten };
     },
 
-    /** Offene Lexware-Angebote mit Nachfass-Stand (w-351); faellige zuerst, dann die aeltesten. */
-    lexwareAngebote() {
+    /**
+     * Offene Lexware-Angebote mit Nachfass-Stand (w-351, Ausbau ANGEBOTE-BAU 23.12.2026). `zeilen` je Angebot
+     * (Kennzahlen; erledigte mit `ausgeblendet` und Grund), `vorgaenge` je Kunde mit Stufe, Chance und Nutzen
+     * (docs/ai-dashboard/lib/angebote-nachfassen.mjs). Telefon und E-Mail kommen aus kontakte.json (Lexware-Routine),
+     * Mail- und Kalenderstand aus abgleich.json (api.angeboteAbgleich, nur Zeitpunkte).
+     * Mitarbeiter sehen die Liste mit Betrag (Inhaber 23.12.2026); die Abschlussquote (`abschluss`) bleibt Inhabersache.
+     * kontakt@ ist vertraulich: Mitarbeiter erfahren nur, dass und wann der Kunde schrieb, nicht wo.
+     */
+    lexwareAngebote(benutzer = null, { abgleich: vorgabe = null } = {}) {
       const dir = privatDirPath || privatDir();
       const file = lexwareAngebotePfad(dir);
       const daten = readJsonIfExists(file);
       if (!daten || !Array.isArray(daten.angebote)) {
         return { verfuegbar: false, quelle: file, hinweis: 'Die Lexware-Angebote wurden noch nicht abgerufen. Das macht die Claude-Routine „Lexware-Angebote“ werktags früh.' };
       }
-      const status = leseRueckrufe(lexwareNachfassPfad(dir));
+      // Abschlussquote nur fuer den Inhaber mit eigenem Konto; der Notzugang am Laden-PC zaehlt wie ein Mitarbeiter
+      // (Pruefung PR 3509, P2-5).
+      const inhaber = benutzer?.rolle === 'inhaber';
+      // Voller Postfachstand (auch eingehende kontakt@-Mails) nur fuer den Inhaber mit eigenem Konto. Mitarbeiter und
+      // Notzugang (Laden-PC) bekommen die Sicht des Ladens: Kundenmails nur aus verkauf@, aus kontakt@ nur unsere
+      // Antworten an Adressen mit Ladenpost-Beleg (lexware-angebote-abgleich.mjs, ladenSicht). Dadurch gibt es in
+      // Quelle, Reihenfolge, Zaehler und Fehlertext nichts, woraus sich kontakt@ ablesen liesse.
+      const vollerStand = benutzer?.rolle === 'inhaber';
+      const status = leseNachfass(lexwareNachfassPfad(dir));
+      let kontakte = {};
+      try { kontakte = leseKontakte(lexwareKontaktePfad(dir)); } catch { kontakte = {}; }
+      const abgleich = vorgabe || leseAngeboteAbgleich(angeboteAbgleichPfad(dir));
       const jetzt = now();
+      const mailAm = vollerStand ? abgleich.mailAm : abgleich.ladenAm;
+      const standGrund = mailstandGrund(abgleich.stand, mailAm, jetzt);
       const zeilen = daten.angebote.map(a => {
         const s = status[a.id] || {};
-        return { ...a, alterTage: alterTage(a.datum, jetzt), faellig: nachfassFaellig(a, s, jetzt), status: s.status || 'offen', notiz: s.notiz || null, aktualisiertAm: s.aktualisiertAm || null, aktualisiertVon: s.aktualisiertVon || null };
-      }).sort((x, y) => (y.faellig - x.faellig) || (y.alterTage - x.alterTage));
-      return { verfuegbar: true, stand: daten.stand || null, zeilen, abschluss: daten.abschluss || null };
+        const k = (a.kontaktId && kontakte[a.kontaktId]) || {};
+        const { verlauf, ...vermerkOhneVerlauf } = s;
+        const vermerk = s.status || s.notiz || s.wiedervorlage || s.zustaendig ? vermerkOhneVerlauf : null;
+        const m = (vollerStand ? abgleich.mail : abgleich.laden)[a.id] || {};
+        return { ...a, alterTage: alterTage(a.datum, jetzt), status: s.status || 'offen', notiz: s.notiz || null, aktualisiertAm: s.aktualisiertAm || null, aktualisiertVon: s.aktualisiertVon || null,
+          vermerk, telefon: k.telefone?.[0] || null, email: k.emails?.[0] || null,
+          // Im Zweifel "nicht pruefbar", nie "keine Rueckmeldung" (Pruefung PR 3528).
+          nichtPruefbar: nichtPruefbar(a.kontaktId, kontakte, mailAm) || standGrund || ((Date.parse(m.fremdAm || '') || 0) > (Date.parse(m.kundeAm || '') || 0) ? 'andere_adresse' : null),
+          termin: abgleich.kalender[a.id] || null,
+          kundeAm: m.kundeAm || null, wirAm: m.wirAm || null,
+          // Woher die Kundenmail kam, sieht nur der Inhaber; fuer Mitarbeiter nur verkauf@ (ihr eigenes Postfach).
+          kundeQuelle: m.kundeAm ? (m.kundePostfach || null) : null };
+      });
+      // Letzter Kontakt-Vermerk je Kunde ("Gesprochen" ...): danach ist eine fruehere Kundenmail beantwortet.
+      const kontaktJe = new Map();
+      for (const z of zeilen) {
+        const t = Math.max(0, ...KONTAKT_STATUS.map(s => Date.parse(z.vermerk?.[`${s}Am`] || '') || 0));
+        const k = vorgangSchluessel(z);
+        if (t > (kontaktJe.get(k) || 0)) kontaktJe.set(k, t);
+      }
+      for (const z of zeilen) {
+        const g = erledigtGrund(z, { angenommen: daten.angenommen || [], zeilen });
+        if (!g) continue;
+        // Schrieb der Kunde nach unserer letzten Mail und nach dem Angebot, bleibt es sichtbar - mit dem Grund als
+        // Hinweis (Pruefung 23.12., P2-2: "Kunde hat geschrieben" schlaegt das Ausblenden).
+        const kundeMs = Date.parse(z.kundeAm || '') || 0;
+        const wirMs = Math.max(Date.parse(z.wirAm || '') || 0, Date.parse(`${z.datum}T00:00:00`) || 0, kontaktJe.get(vorgangSchluessel(z)) || 0);
+        if (kundeMs > wirMs) z.erledigtHinweis = g.text; else z.ausgeblendet = g;
+      }
+      const vorgaenge = nachfassVorgaenge(zeilen, jetzt);
+      // "faellig" je Angebot = sein Kunde ist heute dran (Kennzahlen und Sortierung zaehlen so wie die Liste).
+      const dran = new Set(vorgaenge.filter(v => v.stufe === 'faellig' || v.stufe === 'wartet_auf_uns').map(v => v.id));
+      for (const z of zeilen) z.faellig = dran.has(z.id);
+      zeilen.sort((x, y) => (y.faellig - x.faellig) || (y.alterTage - x.alterTage));
+      // Ausgeblendet: je Angebot mit Grund - automatisch erkannt oder als Ergebnis vermerkt ("in Lexware schliessen").
+      const abgeschlossen = new Map(vorgaenge.filter(v => v.stufe === 'abgeschlossen').map(v => [v.schluessel, v]));
+      for (const z of zeilen) if (!z.ausgeblendet && abgeschlossen.has(vorgangSchluessel(z))) z.abgeschlossen = true;
+      const ausgeblendet = [
+        ...zeilen.filter(z => z.ausgeblendet).map(z => ({ id: z.id, nummer: z.nummer, kunde: z.kunde, datum: z.datum, betrag: Number(z.betrag) || 0, waehrung: z.waehrung || 'EUR', url: z.url || null, art: z.ausgeblendet.art, grund: z.ausgeblendet.text })),
+        ...[...abgeschlossen.values()].map(v => ({ id: v.id, nummer: [v.nummer, ...v.weitere].join(', '), kunde: v.kunde, datum: v.datum, betrag: v.betrag, waehrung: v.waehrung, url: v.url, art: 'vermerk',
+          grund: `${NACHFASS_LABEL[v.status] || v.status}${v.absagegrund ? `: ${ABSAGE_GRUENDE[v.absagegrund] || v.absagegrund}` : ''}${v.vermerkVon ? ` (${v.vermerkVon})` : ''}`, vorgang: true })),
+      ];
+      const sichtbar = vorgaenge.filter(v => v.stufe !== 'abgeschlossen');
+      return { verfuegbar: true, stand: daten.stand || null, zeilen, vorgaenge: sichtbar, ausgeblendet,
+        // Zaehlt nur, was Lexware kennt - nie die aus Mails gelernten Adressen (das liesse auf kontakt@ schliessen).
+        abgleich: { ohneAdresse: sichtbar.filter(v => ['nicht_geholt', 'abruf_fehler', 'keine_adresse'].includes(v.nichtPruefbar)).length,
+          // Nur fuer den Inhaber: wurde kontakt@ mitgelesen? Danach richtet sich, wie sicher die Saetze klingen duerfen.
+          ...(vollerStand ? { kontakt: Boolean(abgleich.quellen.kontakt) } : {}), stand: abgleich.stand, mailAm, kalenderAm: abgleich.kalenderAm,
+          // Fuer den Laden nur ein allgemeiner Satz und nur bei Stoerungen, die seine Sicht betreffen (verkauf@, Kalender).
+          fehler: vollerStand ? abgleich.fehler : (abgleich.fehler.some(f => !/^kontakt@/.test(f)) ? ['Der Abgleich mit Postfach und Kalender hatte zuletzt eine Störung.'] : []) },
+        abschluss: inhaber ? (daten.abschluss || null) : null };
     },
 
     async lexwareAngebotSetzen(payload = {}, benutzer = null) {
       const actor = benutzer?.name || benutzer?.kuerzel || await currentUser() || 'Unbekannt';
-      const { id, status, notiz } = payload || {};
+      const { id, status, notiz, wiedervorlage, zustaendig, absagegrund } = payload || {};
       if (!id) throw new ApiError(400, 'id ist Pflicht');
-      if (!RUECKRUF_STATUS.includes(status)) throw new ApiError(400, `Unbekannter Status „${status}"`);
+      if (status !== undefined && status !== null && !NACHFASS_STATUS.includes(status)) throw new ApiError(400, `Unbekannter Status „${status}"`);
       const dir = privatDirPath || privatDir();
       const daten = readJsonIfExists(lexwareAngebotePfad(dir));
       if (!daten?.angebote?.some(a => a.id === id)) throw new ApiError(404, 'Angebot nicht in der Liste');
       let eintrag;
       try {
-        eintrag = setzeRueckrufStatus(lexwareNachfassPfad(dir), { orderId: id, status, actor, notiz, jetzt: now() });
+        // Nur der Vermerk hier im Control Center; in Lexware wird nichts geaendert (auch nicht bei "Beauftragt"/"Abgesagt").
+        eintrag = setzeNachfassVermerk(lexwareNachfassPfad(dir), { id, status: status || undefined, actor, notiz, wiedervorlage, zustaendig, absagegrund, jetzt: now() }, NACHFASS_STATUS, Object.keys(ABSAGE_GRUENDE));
       } catch (e) {
-        if (e instanceof RueckrufFehler) throw new ApiError(400, e.message);
+        if (e instanceof NachfassVermerkFehler) throw new ApiError(400, e.message);
         throw e;
       }
-      audit({ actor, action: 'lexware-nachfassen', id, status });
-      merke(benutzer, actor, 'Angebot nachgefasst', `${daten.angebote.find(a => a.id === id).nummer}: ${status}`);
+      audit({ actor, action: 'lexware-nachfassen', id, status: status || null, felder: ['notiz', 'wiedervorlage', 'zustaendig'].filter(k => payload[k] !== undefined) });
+      const nummer = daten.angebote.find(a => a.id === id).nummer;
+      merke(benutzer, actor, 'Angebot nachgefasst', status ? `${nummer}: ${NACHFASS_LABEL[status]}${status === 'abgesagt' ? ` (${ABSAGE_GRUENDE[absagegrund]})` : ''}` : `${nummer}: Notiz/Wiedervorlage`);
       return { ok: true, eintrag };
+    },
+
+    /**
+     * Angebote mit Postfaechern und Kalender abgleichen (ANGEBOTE-BAU): "Kunde wartet auf uns" und "Termin im
+     * Kalender". Nur lesend an verkauf@, kontakt@ und den iCal-Adressen des Laufzettels; geschrieben wird nur
+     * lexware-angebote/abgleich.json (Zeitpunkte je Angebot, kein Betreff, keine Adresse).
+     */
+    async lexwareAngeboteAbgleich({ deps = {}, trocken = false } = {}) {
+      const dir = privatDirPath || privatDir();
+      const daten = readJsonIfExists(lexwareAngebotePfad(dir));
+      if (!daten?.angebote?.length) return { angebote: 0, fehler: [] };
+      let kontakte = {};
+      try { kontakte = leseKontakte(lexwareKontaktePfad(dir)); } catch { kontakte = {}; }
+      // kontakt@ nur mit eigenem Schalter (Standard aus): ob der Abgleich dort lesen darf, entscheidet der Inhaber.
+      const g = dienstAbgleichAn(dir, 'angeboteKontaktPostfach') ? lesePostfach(postfachPfad(dir)) : {};
+      const l = leseLadenZugang(ladenPostfachPfad(dir));
+      const einst = readJsonIfExists(laufzettelEinstellungenPfad(dir)) || {};
+      // Lieferantendomains aus den Stammdaten: deren Mails mit einer AG-Nummer sind keine Kundenmails (Pruefung P2-4).
+      let lieferantenDomains = [];
+      try { lieferantenDomains = (await import('../operations/scripts/lieferbelege.mjs')).lieferantenDomains(dir); } catch { lieferantenDomains = []; }
+      // Dazu einzelne Adressen (Vertreter mit Privatadresse) - deren Domain allein sagt nichts.
+      try { lieferantenDomains = [...lieferantenDomains, ...lieferantenAdressen(leseStammdaten(stammdatenPfad(dir)))]; } catch { /* nur Domains */ }
+      return angeboteAbgleichen(angeboteAbgleichPfad(dir), { daten, kontakte, jetzt: now(), trocken, deps: {
+        lieferantenDomains,
+        hauptZugang: g.zugang || null, ladenZugang: l.zugang || null,
+        // Beleg der Ladenpost (gleiche Schranke wie dort); fehlt die Funktion noch, zaehlt aus kontakt@ fuer den Laden nichts.
+        belegt: typeof ladenpostBeleg.ladenSchriebAn === 'function' ? ladenpostBeleg.ladenSchriebAn(dir) : new Set(),
+        kalenderIcs: Array.isArray(einst.kalenderIcs) ? einst.kalenderIcs : [],
+        holeIcs: async (url) => { const r = await fetch(url, { signal: AbortSignal.timeout(20_000) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); },
+        ...deps,
+      } });
+    },
+
+    /**
+     * Trockenlauf (operations/scripts/lexware-angebote-trockenlauf.mjs): derselbe Abgleich, schreibt nichts und liefert nur
+     * Zahlen je Angebot in der Sicht des Inhabers. `nur`: Text mit Angebotsnummern fuer eine Stichprobe. null = keine Angebote.
+     */
+    async lexwareAngeboteTrockenlauf({ nur = null, deps = {} } = {}) {
+      const { stand } = await this.lexwareAngeboteAbgleich({ deps, trocken: true });
+      if (!stand) return null;
+      const d = this.lexwareAngebote({ rolle: 'inhaber' }, { abgleich: stand });
+      const wahl = nur === null ? null : new Set(agNummern(nur));
+      const dabei = nummer => !wahl || wahl.has(agSchluessel(nummer));
+      const zeilen = d.zeilen.filter(z => dabei(z.nummer));
+      const offen = zeilen.filter(z => !z.kundeAm);
+      const gruende = {};
+      for (const z of offen) if (z.nichtPruefbar) gruende[z.nichtPruefbar] = (gruende[z.nichtPruefbar] || 0) + 1;
+      const nichtPruefbarZahl = offen.filter(z => z.nichtPruefbar).length;
+      return { angebote: zeilen.length, beantwortet: zeilen.length - offen.length, nichtPruefbar: nichtPruefbarZahl, keineAntwort: offen.length - nichtPruefbarZahl, gruende,
+        wartetAufUns: d.vorgaenge.filter(v => v.stufe === 'wartet_auf_uns' && [v.nummer, ...v.weitere].some(dabei)).length,
+        ausgeblendet: zeilen.filter(z => z.ausgeblendet).length,
+        nichtGefunden: wahl ? [...wahl].filter(n => !zeilen.some(z => agSchluessel(z.nummer) === n)).length : 0,
+        // Nur die Quelle: der Fehlertext eines Mailservers kann eine Adresse nennen.
+        gestoert: [...new Set([...(stand.quellen.verkauf ? [] : ['verkauf@']), ...stand.fehler.map(f => f.split(':')[0])])],
+        kontakt: stand.quellen.kontakt };
+    },
+
+    /**
+     * Die beiden Abgleiche, wie der Dienst sie im Takt startet: nur mit eingeschaltetem Schalter
+     * (lexware-angebote/einstellungen.json, Standard aus). Von Hand bzw. im Test laufen die Methoden direkt.
+     */
+    async lexwareAngeboteAbgleichImDienst() {
+      if (!dienstAbgleichAn(privatDirPath || privatDir(), 'angeboteAbgleich')) return { aus: true };
+      return this.lexwareAngeboteAbgleich();
+    },
+    async serviceStatusAbgleichImDienst() {
+      if (!dienstAbgleichAn(privatDirPath || privatDir(), 'serviceAbgleich')) return { aus: true };
+      return this.serviceStatusAbgleich();
+    },
+
+    /**
+     * Service-Anfragen: Stand aus Lexware (Angebot/Gewonnen) und "Kontaktiert" aus beiden Postfaechern
+     * (kontakt@, verkauf@) - im Takt des Dienstes, unabhaengig davon, ob jemand die Laden-Ansicht offen hat.
+     * Nur lesend an Lexware-Ablage und Postfaechern; geschrieben wird serviceanfragen.json (aendern) und
+     * lexware-angebote/service-abgleich.json (Stand, "bitte pruefen").
+     */
+    async serviceStatusAbgleich({ kontaktiert = serviceKontaktiertAbgleichen } = {}) {
+      const dir = privatDirPath || privatDir();
+      const jetzt = now();
+      const lexware = serviceLexwareAbgleichen(dir, { jetzt });
+      const fehler = [];
+      const g = lesePostfach(postfachPfad(dir));
+      const l = leseLadenZugang(ladenPostfachPfad(dir));
+      const gesetzt = await kontaktiert(serviceanfragenPfad(dir), { hauptZugang: g.zugang || null, ladenZugang: l.zugang || null, jetzt,
+        melde: (postfach, e) => fehler.push(`${postfach}: ${String(e?.message || e).split('\n')[0].slice(0, 80)}`) });
+      if (lexware.verfuegbar || gesetzt.length || fehler.length) {
+        const datei = serviceAbgleichPfad(dir);
+        const alt = readJsonIfExists(datei) || {};
+        schreibeLexwareDatei(datei, { ...alt, version: 1, postfachAm: jetzt.toISOString(), postfachFehler: fehler, kontaktiert: gesetzt.length ? gesetzt : (alt.kontaktiert || []) });
+      }
+      return { lexware: { gesetzt: lexware.gesetzt.length, pruefen: lexware.pruefen.length }, kontaktiert: gesetzt.length, fehler };
     },
 
     /** Abgebrochene Warenkoerbe der letzten 30 Tage - verlorener Umsatz. */

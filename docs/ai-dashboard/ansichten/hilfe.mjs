@@ -105,7 +105,8 @@ export function viewHilfe() {
     ${hilfeKarte('Der Ladenrechner', `
       <p>Die Seite <a href="#/laden">Laden</a> zeigt ohne Menü, was im Laden offen ist: links Mails, rechts Rückrufe, Kunden, die sich nicht melden, und eigene Aufgaben. <b>Übernehmen</b> fragt „Wer?“, dann steht dort, wer sich kümmert. Im Browser auf Vollbild stellen.</p>
       <p>Die <a href="#/post">Ladenpost</a> zeigt das ganze Laden-Postfach mit allen Ordnern und Anhängen. Rechts neben der Mail steht, was der Kunde bestellt hat und was schon passiert ist. </p>
-      <p>Oben rechts zuerst auswählen, wer du bist. Links unter „Was ist zu tun“ steht, wer dran ist: Schreibt ein Kunde, sind wir dran; haben wir geschrieben, steht dort „Warten auf Kunde“, und nach 7 Tagen kommt er unter „Nachfassen“. Rechts trägst du mit einem Klick ein, was passiert ist, zum Beispiel „Angerufen“. „Entwurf von Claude“ füllt nur das Textfeld. Lies ihn durch, ergänze die Stellen in eckigen Klammern und klicke selbst auf „Senden“.</p>`)}
+      <p>Oben rechts zuerst auswählen, wer du bist. Links unter „Was ist zu tun“ steht, wer dran ist: Schreibt ein Kunde, sind wir dran; haben wir geschrieben, steht dort „Warten auf Kunde“, und nach 7 Tagen kommt er unter „Nachfassen“. Mit „Erledigt“ in der Zeile hakst du direkt ab. Bei „Wir sind dran“ stehen Auftragsbestätigungen und Älteres in eigenen Filtern. Rechts trägst du mit einem Klick ein, was passiert ist, zum Beispiel „Angerufen“. „Entwurf von Claude“ füllt nur das Textfeld. Lies ihn durch, ergänze die Stellen in eckigen Klammern und klicke selbst auf „Senden“.</p>
+      <p>Häufige Antworten kannst du mit „Text als Baustein merken“ speichern und später einfügen. Angefangene Mails bleiben an diesem Rechner stehen, bis du sie sendest, verwirfst oder dich abmeldest, höchstens 14 Tage. Wähle „Ich bin“ jeden Tag neu.</p>`)}
 
     ${hilfeKarte('Ein Kunde ruft an', `
       <ol style="margin:0;padding-left:20px;line-height:1.9">

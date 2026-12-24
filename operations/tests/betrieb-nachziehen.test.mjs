@@ -19,11 +19,15 @@ const alt = (datei, sekunden) => { const t = (Date.now() - sekunden * 1000) / 10
 
 test('privatRuhe: nur Eingaben im Privatordner zaehlen, nicht Protokolle und Sync-Unterordner', () => {
   const dir = tmp('ruhe');
-  fs.writeFileSync(path.join(dir, 'muster-packen.json'), '{}'); alt(path.join(dir, 'muster-packen.json'), 300);
+  // Fester Zeitpunkt: mit der laufenden Uhr wurden aus 300 unter Last 301 Sekunden (22.12.2026).
+  const jetzt = new Date();
+  const vor300 = new Date(jetzt.getTime() - 300_000);
+  fs.writeFileSync(path.join(dir, 'muster-packen.json'), '{}'); fs.utimesSync(path.join(dir, 'muster-packen.json'), vor300, vor300);
   fs.writeFileSync(path.join(dir, 'dashboard-dienst.log'), 'x');
   fs.writeFileSync(path.join(dir, 'aktualisierung.json'), '{}');
   fs.mkdirSync(path.join(dir, 'lexikon')); fs.writeFileSync(path.join(dir, 'lexikon', 'produkte.json'), '[]');
-  assert.deepEqual(privatRuhe(dir), { ruhig: true, datei: 'muster-packen.json', alterSekunden: 300 });
+  assert.deepEqual(privatRuhe(dir, { jetzt }), { ruhig: true, datei: 'muster-packen.json', alterSekunden: 300 });
+  assert.equal(privatRuhe(dir).ruhig, true, 'ohne `jetzt` gilt die laufende Uhr'); // aelter wird die Datei unter Last nur weiter
   fs.writeFileSync(path.join(dir, 'auftragsstatus.json'), '{}');
   const r = privatRuhe(dir);
   assert.equal(r.ruhig, false);
@@ -59,9 +63,9 @@ test('Codex: offener Lauf blockiert, fertiger, fremder oder seit 30 Minuten stil
 test('Neustart nur fuer betroffene Dienste, Theme- und Regeldateien starten nichts', () => {
   assert.deepEqual(neustartNoetig(['sections/main.liquid', 'AGENTS.md', '.claude/skills/x/SKILL.md', 'docs/lessons/a.md']), []);
   assert.deepEqual(neustartNoetig(['docs/ai-dashboard/app.js']), ['dashboard']);
-  assert.deepEqual(neustartNoetig(['operations/lib/sync.mjs']), ['dashboard', 'sync', 'telegram']);
+  assert.deepEqual(neustartNoetig(['operations/lib/sync.mjs']), ['dashboard', 'sync', 'telegram', 'dolmetscher']);
   assert.deepEqual(neustartNoetig(['social/scripts/server.mjs']), ['dashboard', 'social']);
-  assert.deepEqual(neustartNoetig(['package-lock.json']), ['dashboard', 'sync', 'social', 'telegram']);
+  assert.deepEqual(neustartNoetig(['package-lock.json']), ['dashboard', 'sync', 'social', 'telegram', 'dolmetscher']);
   assert.deepEqual(probeTests(['docs/ai-dashboard/app.js']), ['dashboard:test']);
   assert.deepEqual(probeTests(['operations/lib/a.mjs', 'social/b.mjs']), ['dashboard:test', 'operations:test', 'social:test']);
   assert.deepEqual(prZeilen('Merge pull request #1707 from x/y\tPackstation: Wareneingang\nzweite Zeile\nMerge branch main\t'), ['#1707 Packstation: Wareneingang']);
@@ -370,6 +374,58 @@ test('Ablauf: eigene Aenderungen im Dienst-Ordner, falscher Zweig und Probe von 
   assert.equal(s.neustarts.length, 0);
 });
 
+test('GitHub nicht erreichbar: ein gesperrter Stand haengt mit seinem Grund weiter, ohne Sperre wird gewartet', async () => {
+  const u = aufbau();
+  const s = steuerung();
+  const t0 = Date.parse('2026-12-18T05:34:00Z');
+  const uhr = min => new Date(t0 + min * 60000);
+  const bei = (min, extra = {}) => lauf(u, s, { jetzt: () => uhr(min), ...extra });
+  const adresse = g(u.betrieb, 'remote', 'get-url', 'origin');
+  const netz = an => g(u.betrieb, 'remote', 'set-url', 'origin', an ? adresse : path.join(u.privat, 'gibt-es-nicht'));
+  const text = () => fs.readFileSync(path.join(u.privat, 'betrieb-nachziehen.json'), 'utf8');
+
+  // Ohne Sperre wie bisher: warten.
+  netz(false);
+  const frei = await bei(0);
+  assert.equal(frei.stand, 'wartet');
+  assert.match(frei.grund, /main nicht erreichbar/);
+  netz(true);
+
+  u.aufMain('ROT', 'x');
+  const rot = await bei(5);
+  assert.equal(rot.stand, 'haengt');
+  const gesperrt = text();
+  netz(false);
+  for (const min of [10, 15, 180]) assert.deepEqual(await bei(min), { stand: 'haengt', grund: rot.grund, still: true });
+  assert.match((await bei(15, { probe: true })).grund, /main nicht erreichbar/, 'eine Probe von Hand nennt den echten Grund');
+  assert.equal(text(), gesperrt, 'der Ausfall aendert den gemerkten Stand nicht');
+  const meldung = nachziehStand(u.privat, { jetzt: uhr(200) });
+  assert.deepEqual([meldung.status, meldung.art, meldung.grund], ['fehler', 'probe', rot.grund], 'auch nach Stunden derselbe Text');
+
+  // Netz wieder da: Sperre wie bisher, erst der naechste Commit wird geprueft und uebernommen.
+  netz(true);
+  assert.equal((await bei(205)).still, true);
+  assert.equal(u.probeLaeufe(), 1);
+  fs.rmSync(path.join(u.dev, 'ROT'));
+  u.aufMain('docs/ai-dashboard/app.js', 'repariert\n');
+  assert.equal((await bei(210)).nachgezogen, true);
+  assert.equal(JSON.parse(text()).gesperrt, null);
+});
+
+test('GitHub nicht erreichbar: eine alte Sperre zaehlt nicht, wenn der Stand inzwischen nur wartet', async () => {
+  const u = aufbau();
+  const s = steuerung();
+  u.aufMain('ROT', 'x');
+  await lauf(u, s);
+  fs.rmSync(path.join(u.dev, 'ROT'));
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  assert.equal((await lauf(u, s, { probeZeitlimitMs: 1 })).stand, 'wartet', 'neuer Commit, Probe am Zeitlimit');
+  g(u.betrieb, 'remote', 'set-url', 'origin', path.join(u.privat, 'gibt-es-nicht'));
+  const r = await lauf(u, s);
+  assert.equal(r.stand, 'wartet');
+  assert.match(r.grund, /main nicht erreichbar/);
+});
+
 test('Sperre: lebender Lauf blockiert, toter oder uralter nicht', () => {
   const dir = tmp('sperre');
   const datei = path.join(dir, 'betrieb-nachziehen.lock');
@@ -483,7 +539,7 @@ test('Ablauf: neue Bibliotheken kommen getestet aus der Probe, nie per npm ci im
   const s = steuerung();
   assert.equal((await lauf(u, s)).nachgezogen, true);
   assert.equal(imBetrieb(), '1.0.0');
-  assert.deepEqual(s.neustarts, ['net.teppich-paradies.dashboard', 'net.teppich-paradies.sync', 'net.teppich-paradies.social', 'net.teppich-paradies.auszug-telegram']);
+  assert.deepEqual(s.neustarts, ['net.teppich-paradies.dashboard', 'net.teppich-paradies.sync', 'net.teppich-paradies.social', 'net.teppich-paradies.auszug-telegram', 'net.teppich-paradies.whatsapp-dolmetscher']);
 
   // Ohne Ruhe wird gewartet; die aufgehobenen Bibliotheken bleiben nicht liegen und werden neu geprueft.
   version('2.0.0');
@@ -501,7 +557,7 @@ test('Ablauf: neue Bibliotheken kommen getestet aus der Probe, nie per npm ci im
   // Rueckweg: alte Bibliotheken zurueck, ohne npm und ohne Netz.
   const zwei = herkunft();
   version('3.0.0');
-  const r = await lauf(u, steuerung({ gesund: [false, true, true, true] }));
+  const r = await lauf(u, steuerung({ gesund: [false, true, true, true, true] }));
   assert.equal(r.stand, 'haengt');
   assert.match(r.grund, /der bisherige Stand läuft wieder/);
   assert.equal(imBetrieb(), '2.0.0');

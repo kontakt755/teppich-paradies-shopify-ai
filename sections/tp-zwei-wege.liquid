@@ -16,6 +16,10 @@
   - Reihenfolge auf dem Handy: untereinander gewinnt die obere Box fast alles
   - der Servicebereich als Text ("Oranienburg und 50 km Umkreis") ist eine Zusage.
     Eine echte PLZ-Pruefung ist bewusst NICHT Teil dieser Section.
+
+  "Box Online kaufen zeigen" aus: Nur der Service steht da, ab 750 px zweispaltig
+  (Text links, PLZ-Pruefung und Knopf rechts). Fuer die Startseite, deren Hero den
+  Online-Weg mit demselben Ziel schon nennt.
 {% endcomment %}
 
 {%- liquid
@@ -34,12 +38,13 @@
 {%- if section.settings.plz_pruefung -%}
   {{ 'tp-verlegegebiet.css' | asset_url | stylesheet_tag }}
 {%- endif -%}
-<div class="tp-zw color-{{ section.settings.color_scheme }}">
+<div class="tp-zw{% unless section.settings.online_zeigen %} tp-zw--nur-service{% endunless %} color-{{ section.settings.color_scheme }}">
   <div
     class="tp-zw__grid tp-zw__grid--mobile-{{ section.settings.mobil_zuerst }}"
     style="--tp-zw-online: {{ tp_zw_online_span }}; --tp-zw-service: {{ tp_zw_service_span }};"
   >
 
+    {%- if section.settings.online_zeigen -%}
     <div class="tp-zw__box tp-zw__box--online">
       <p class="tp-zw__eyebrow">{{ section.settings.online_eyebrow }}</p>
       <h2 class="tp-zw__title"><span class="tp-zw__desktop-copy">{{ section.settings.online_titel }}</span><span class="tp-zw__mobile-copy">{{ section.settings.online_mobil_titel | default: 'Boden online bestellen' | escape }}</span></h2>
@@ -63,7 +68,10 @@
       </a>
     </div>
 
+    {%- endif -%}
+
     <div class="tp-zw__box tp-zw__box--service">
+      <div class="tp-zw__spalte">
       <p class="tp-zw__eyebrow">{{ section.settings.service_eyebrow }}</p>
       <h2 class="tp-zw__title"><span class="tp-zw__desktop-copy">{{ section.settings.service_titel }}</span><span class="tp-zw__mobile-copy">{{ section.settings.service_mobil_titel | default: 'Aufmaß & Verlegung vor Ort' | escape }}</span></h2>
       <p class="tp-zw__text tp-zw__desktop-copy">{{ section.settings.service_text }}</p>
@@ -81,6 +89,8 @@
         </ul>
       {%- endif -%}
 
+      </div>
+      <div class="tp-zw__spalte">
       {%- if section.settings.plz_pruefung -%}
         {%- comment -%}
           A2: PLZ-Pruefung direkt in der Verlegeservice-Spalte. Dieselbe Logik wie
@@ -132,6 +142,7 @@
           </a>
         </p>
       {%- endif -%}
+      </div>
     </div>
 
   </div>
@@ -143,6 +154,13 @@
   "tag": "section",
   "class": "section",
   "settings": [
+    {
+      "type": "checkbox",
+      "id": "online_zeigen",
+      "label": "Box Online kaufen zeigen",
+      "info": "Aus: nur der Verlegeservice, kompakt über die ganze Breite.",
+      "default": true
+    },
     {
       "type": "header",
       "content": "Gewichtung"

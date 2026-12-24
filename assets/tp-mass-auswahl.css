@@ -1,7 +1,7 @@
 /*
-  Kaufweg der Vorlage einfassung (Teppich nach Mass, 2026-12-22).
-  Farbe, Form, Masse, Kante, Preis und Knopf stehen offen untereinander und passen
-  am Handy zusammen auf einen Bildschirm. Aufbauend auf tp-einfass-konfigurator.css;
+  Kaufweg der Vorlage einfassung (Teppich nach Mass; Benutzer 2026-12-23, Variante A).
+  Farbe und Form sind Zeilen zum Aufklappen (snippets/tp-klappzeile-kopf), die
+  Massfelder stehen immer offen und leer, darunter Preis und Knopf. Aufbauend auf tp-einfass-konfigurator.css;
   dieselben Farbrollen (Tinte = Auswahl, Rot nur Kaufknopf und Fehler).
 */
 
@@ -11,88 +11,55 @@
   .product-information__grid .product-details.product-details .layout-panel-flex:has(> .tp-kaufweg-neu) > .tp-bn--mobil.tp-bn--mobil { margin-block-start: 0; }
   .product-information__grid .product-details.product-details.product-details .layout-panel-flex:has(> .tp-kaufweg-neu) > :is([class*="color-swatch-picker-"], .tp-kaufweg-neu) { margin-block-start: 18px; }
 }
-.layout-panel-flex:has(> .tp-kaufweg-neu) > [class*="color-swatch-picker-"] [class*="color-swatch-picker__kopf-"] { margin: 0 0 8px; font-size: var(--tp-fs-sm); }
-.layout-panel-flex:has(> .tp-kaufweg-neu) > [class*="color-swatch-picker-"] [class*="color-swatch-picker__list-"] { padding: 0; }
-
-/* Der Farbname steht schon ueber den Farbfeldern; hier bleibt nur der Hinweis bei fehlendem Foto. */
+.product-information__grid .product-details.product-details.product-details .layout-panel-flex:has(> .tp-kaufweg-neu) > .tp-fa { margin-block-start: 12px; }
+/* Der Farbname steht schon in der Farbzeile; hier bleibt nur der Hinweis bei fehlendem Foto. */
 .layout-panel-flex:has(> .tp-kaufweg-neu) > .tp-farbanzeige:not(:has(> .tp-farbanzeige__hinweis:not([hidden]))),
 .layout-panel-flex:has(> .tp-kaufweg-neu) > .tp-farbanzeige > :not(.tp-farbanzeige__hinweis) { display: none; }
 
-/* ---- Ueberschriften: Name links, Hilfe rechts, keine Nummern ---- */
-.tp-kaufweg-neu .tp-step-heading { margin: 0 0 8px; }
-.tp-kaufweg-neu .tp-step-heading__number { display: none; }
-.tp-kaufweg-neu .tp-step-heading__label { font-size: var(--tp-fs-sm); font-weight: 600; letter-spacing: 0; text-transform: none; }
-.tp-kaufweg-neu .tp-ek__schritt { margin-bottom: 16px; }
-
-/* ---- Form: eine Zeile mit vier Hauptformen, "Weitere Formen" als Textlink im Kopf ---- */
-.tp-kaufweg-neu [data-schritt="form"] { position: relative; }
-.tp-kaufweg-neu .tp-ek__formen.tp-ek__formen { align-items: stretch; grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); grid-auto-rows: auto; gap: 6px; }
-.tp-kaufweg-neu .tp-ek__formen--kurz.tp-ek__formen--kurz.tp-ek__formen--kurz.tp-ek__formen--kurz.tp-ek__formen { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 359px) {
-  .tp-kaufweg-neu .tp-ek__formen--kurz.tp-ek__formen--kurz.tp-ek__formen--kurz.tp-ek__formen--kurz:is(.is-offen, :has(.tp-ek__form--weitere input:checked)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-.tp-kaufweg-neu .tp-ek__formen .tp-ek__form.tp-ek__form.tp-ek__form { display: grid; min-width: 0; grid-column: auto; }
+/* ---- Form: alle Formen in der aufgeklappten Zeile ---- */
+.tp-kaufweg-neu .tp-ek__schritt { margin-bottom: 20px; }
+.tp-kaufweg-neu .tp-ek__formen.tp-ek__formen { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); grid-auto-rows: auto; align-items: stretch; gap: 8px; }
+.tp-kaufweg-neu .tp-ek__formen .tp-ek__form.tp-ek__form.tp-ek__form { display: grid; grid-column: auto; min-width: 0; }
 .tp-kaufweg-neu .tp-ek__formen .tp-ek__form.tp-ek__form.tp-ek__form .tp-ek__form-karte { flex-direction: column; }
-.tp-kaufweg-neu .tp-ek__form-karte.tp-ek__form-karte {
-  min-height: 62px; padding: 6px 2px; gap: 4px; font-size: var(--tp-fs-xs); font-weight: 500; line-height: 1.15; hyphens: manual;
-}
-.tp-kaufweg-neu .tp-ek__form-karte > span { letter-spacing: -.02em; }
-.tp-kaufweg-neu .tp-ek__form-karte svg { width: 38px; height: 26px; stroke: rgb(0 0 0 / .45); stroke-width: .8; }
+.tp-kaufweg-neu .tp-ek__form-karte.tp-ek__form-karte { min-height: 78px; padding: 8px 4px; gap: 6px; font-size: var(--tp-fs-sm); font-weight: 500; line-height: 1.2; }
+.tp-kaufweg-neu .tp-ek__form-karte svg { width: 44px; height: 30px; stroke: rgb(0 0 0 / .45); stroke-width: .8; }
 .tp-kaufweg-neu .tp-ek__form input:checked + .tp-ek__form-karte::after { content: none; }
 @media (hover: none) {
   .tp-kaufweg-neu .tp-ek__form:hover input:not(:checked) + .tp-ek__form-karte { border-color: var(--tp-ek-line); }
 }
-.tp-kaufweg-neu .tp-ek__formen-plus { display: none; }
-.tp-kaufweg-neu .tp-ek__formen .tp-ek__formen-mehr {
-  position: absolute; top: -11px; right: 0; min-height: 44px; padding: 0; border: 0; font-size: var(--tp-fs-sm); font-weight: 400;
-  text-decoration: underline; text-underline-offset: 3px;
-}
 
-/* ---- Masse: zwei grosse Felder, Beschriftung im Feld ---- */
-.tp-kaufweg-neu [data-schritt="masse"] { position: relative; display: flex; flex-direction: column; }
-.tp-kaufweg-neu [data-schritt="masse"] > .tp-ek__groessen-wrap { order: 1; }
-.tp-kaufweg-neu [data-schritt="masse"] > .tp-groessenhilfe { order: 2; }
-.tp-kaufweg-neu .tp-ek__masse { gap: 8px; align-items: center; }
-.tp-kaufweg-neu .tp-ek__mass { position: relative; display: block; }
-.tp-kaufweg-neu .tp-ek__masse .tp-ek__mass-label {
-  position: absolute; z-index: 1; top: 7px; left: 14px; font-size: var(--tp-fs-xs); font-weight: 500; line-height: 1.2;
-  letter-spacing: 0; text-transform: none; pointer-events: none;
-}
-.tp-kaufweg-neu .tp-ek__eingabe input { min-height: 58px; padding: 24px 40px 6px 14px; font-size: var(--tp-fs-lg); font-weight: 600; line-height: 1.2; }
-.tp-kaufweg-neu .tp-ek__eingabe > span { top: auto; bottom: 9px; transform: none; }
-.tp-kaufweg-neu .tp-ek__mal { padding: 0; }
+/* ---- Masse: zwei grosse Felder, Beschriftung darueber, Meter darunter ---- */
+.tp-kaufweg-neu .tp-ek__jedes-mass { margin: -4px 0 12px; font-size: var(--tp-fs-sm); line-height: 1.4; }
+.tp-kaufweg-neu .tp-ek__masse { gap: 8px; align-items: start; }
+.tp-kaufweg-neu .tp-ek__masse .tp-ek__mass-label { font-size: var(--tp-fs-md); font-weight: 600; letter-spacing: 0; text-transform: none; }
+.tp-kaufweg-neu .tp-ek__eingabe input { min-height: 56px; font-size: var(--tp-fs-lg); font-weight: 600; }
+.tp-kaufweg-neu .tp-ek__eingabe input::placeholder { color: var(--tp-ek-muted); opacity: 1; font-size: var(--tp-fs-md); font-weight: 400; }
+.tp-kaufweg-neu .tp-ek__echo { display: block; min-height: 1.4em; margin-top: 4px; font-size: var(--tp-fs-sm); line-height: 1.4; color: var(--tp-ek-muted); }
+.tp-kaufweg-neu .tp-ek__mal { padding: 44px 0 0; }
 .tp-kaufweg-neu .tp-ek__masse:has(> .tp-ek__mal[hidden]) { grid-template-columns: 1fr; max-width: none; }
-/* Beispielmass: grau, damit es nicht wie eine eigene Eingabe aussieht. */
-.tp-kaufweg-neu[data-tp-ek-vorbelegt] .tp-ek__eingabe input { padding-left: 50px; color: color-mix(in srgb, var(--tp-ek-muted) 85%, white); font-size: var(--tp-fs-md); font-weight: 400; }
-.tp-kaufweg-neu[data-tp-ek-vorbelegt] .tp-ek__eingabe::before {
-  content: "z. B."; position: absolute; z-index: 1; bottom: 8px; left: 15px; color: color-mix(in srgb, var(--tp-ek-muted) 85%, white); font-size: var(--tp-fs-md); line-height: 1.5; pointer-events: none;
-}
-.tp-kaufweg-neu .tp-ek__eingabe input::placeholder { color: color-mix(in srgb, var(--tp-ek-muted) 85%, white); opacity: 1; font-size: var(--tp-fs-md); }
-.tp-kaufweg-neu .tp-ek__grenzen { margin: 6px 0 0; }
+.tp-kaufweg-neu .tp-ek__grenzen { margin: 4px 0 0; }
 
-/* Groessenvorschlaege als Preisleiter */
+/* Eigene Masse fuer mehrere Raeume */
 .tp-kaufweg-neu .tp-ek__groessen-wrap { margin-top: 10px; }
-.tp-kaufweg-neu .tp-ek__groessen-label { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 .tp-kaufweg-neu .tp-ek__groessen { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; }
 .tp-kaufweg-neu .tp-ek__groesse {
   display: grid; align-content: center; justify-items: center; gap: 1px; min-height: 48px; padding: 5px 6px; border-radius: var(--tp-ek-r-knopf);
   font-weight: 500; line-height: 1.25; white-space: nowrap;
 }
-.tp-kaufweg-neu .tp-ek__groesse-preis { font-size: var(--tp-fs-xs); font-weight: 400; color: var(--tp-ek-muted); }
 .tp-kaufweg-neu .tp-ek__groesse[aria-pressed="true"] { font-weight: 600; }
 /* Ein weiteres Mass gibt es erst, wenn das erste steht: leiser Textknopf unter dem Kaufknopf. */
 .tp-kaufweg-neu:has([data-cta][hidden]) .tp-ek__plus-mass { display: none; }
 .tp-kaufweg-neu .tp-ek__plus-mass { justify-content: center; width: 100%; margin: 4px 0 -4px; font-weight: 500; }
 .tp-kaufweg-neu .tp-ek__plus-mass span { width: auto; height: auto; border: 0; font-size: var(--tp-fs-lg); line-height: 1; }
 
-/* Groessenhilfe: Textlink rechts neben "Masse", oeffnet sich darunter */
+/* Groessenhilfe: leiser Textlink unter den Feldern */
 .tp-kaufweg-neu .tp-groessenhilfe { margin: 0; border: 0; background: none; }
 .tp-kaufweg-neu .tp-groessenhilfe > summary {
-  position: absolute; top: -11px; right: 0; display: flex; align-items: center; min-height: 44px; padding: 0; list-style: none;
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0; list-style: none;
   font-weight: 400; text-decoration: underline; text-underline-offset: 3px;
 }
 .tp-kaufweg-neu .tp-groessenhilfe > summary::-webkit-details-marker { display: none; }
-.tp-kaufweg-neu .tp-groessenhilfe__inhalt { margin-top: 12px; padding: 14px; border: 1px solid var(--tp-ek-line); border-radius: var(--tp-ek-r-karte); }
+.tp-kaufweg-neu .tp-groessenhilfe__inhalt { margin-top: 4px; padding: 14px; border: 1px solid var(--tp-ek-line); border-radius: var(--tp-ek-r-karte); }
 
 /* ---- Kante: entschieden und im Preis, Vergleich auf Wunsch ---- */
 .tp-kaufweg-mehr { border-block: 1px solid var(--tp-ek-line); }
@@ -106,6 +73,8 @@
 .tp-kaufweg-mehr[open] { padding-bottom: 16px; }
 
 /* ---- Preis: eine Zahl, direkt ueber dem Knopf ---- */
+/* Noch kein Mass: der Satz daneben erklaert es, der Strich waere nur ein Raetsel. Der Platz bleibt. */
+.tp-kaufweg-neu [data-rechnung][data-leer] [data-summe] { visibility: hidden; }
 .tp-kaufweg-neu .tp-ek__preis { margin: 0 0 12px; padding: 12px 14px; border: 0; border-radius: var(--tp-ek-r-karte); background: var(--tp-flaeche-2, #f6f2ec); font-size: var(--tp-fs-xs); line-height: 1.45; }
 .tp-kaufweg-neu .tp-ek__summe { align-items: baseline; }
 .tp-kaufweg-neu .tp-ek__summe > [data-summe-label] { font-size: var(--tp-fs-sm); font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--tp-ek-ink); }
@@ -122,8 +91,6 @@
 .tp-kaufweg-neu .tp-ek__cta { min-height: 52px; }
 /* Naechster Schritt statt grauem Knopf: dunkel und tippbar, Rot bleibt dem Kauf. */
 .tp-kaufweg-neu .tp-ek__cta--offen, .tp-kaufweg-neu .tp-ek__cta--offen:hover:not(:disabled) { background: var(--tp-ek-ink); color: #fff; box-shadow: none; }
-
-sticky-add-to-cart button[data-tp-schritt], sticky-add-to-cart button[data-tp-schritt]:hover { background: var(--tp-ink, #1d1a17) !important; color: #fff !important; }
 
 /* ---- Muster und Vertrauen ---- */
 .tp-kaufweg-neu [class*="tp-muster-cta-"] p { font-size: var(--tp-fs-xs); }

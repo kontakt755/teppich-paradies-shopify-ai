@@ -284,11 +284,10 @@
     endif
     # Schrittnummern stehen schon im HTML richtig (ohne Farbwahl beginnt die
     # Zaehlung bei 1); das Skript zaehlt nur noch nach, wenn ein Schritt wegfaellt.
-    assign tp_ek_nr_form = 2
-    # Matten waehlen Ausfuehrung/Staerke im normalen Variantenfeld ohne Nummer.
-    if product.has_only_default_variant or product.template_suffix == 'matte-nach-mass'
-      assign tp_ek_nr_form = 1
-    endif
+    capture tp_ek_nr_form
+      render 'tp-mass-erster-schritt', product: product
+    endcapture
+    assign tp_ek_nr_form = tp_ek_nr_form | strip | plus: 0
     assign tp_ek_nr_masse = tp_ek_nr_form
     if tp_ek_formen.size > 1
       assign tp_ek_nr_masse = tp_ek_nr_form | plus: 1
@@ -321,22 +320,26 @@
   {%- endif -%}
 
   {%- comment -%}
-    Vorlage einfassung (2026-12-22): alles auf einen Blick, Rechteck vorgewaehlt, keine
-    Pflichtreihenfolge. data-tp-ek-beispiel="fragen": das vorbelegte Beispielmass kann
-    nicht versehentlich in den Warenkorb, der Knopf fuehrt zuerst zum Massfeld.
+    Vorlage einfassung (Benutzer 2026-12-23, Variante A): Farbe und Form als Zeilen zum
+    Aufklappen, die Massfelder immer offen und leer. data-tp-klappweg: kein Beispielmass
+    und keine festen Groessen, sonst wirkt es, als gaebe es nur diese Masse.
   {%- endcomment -%}
   {%- assign tp_ek_neu = false -%}
   {%- if product.template_suffix == 'einfassung' -%}{%- assign tp_ek_neu = true -%}{%- endif -%}
   {% render 'tp-mass-auswahl', teil: 'css' %}
-  <div class="tp-ek tp-kaufweg tp-ek--mass{% if tp_ek_neu %} tp-kaufweg-neu{% endif %}" id="tp-ek-{{ tp_ek_id }}" data-tp-ek{% if tp_ek_neu %} data-tp-ek-beispiel="fragen"{% endif %} {{ block.shopify_attributes }}>
+  <div class="tp-ek tp-kaufweg tp-ek--mass{% if tp_ek_neu %} tp-kaufweg-neu{% endif %}" id="tp-ek-{{ tp_ek_id }}" data-tp-ek{% if tp_ek_neu %} data-tp-klappweg{% endif %} {{ block.shopify_attributes }}>
     <div class="tp-ek__schritt" data-schritt="form"{% if tp_ek_formen.size < 2 %} hidden{% endif %}>
-      {% render 'tp-step-heading', number: tp_ek_nr_form, label: 'Form' %}
-      {% render 'tp-mass-formen-wahl', formen: tp_ek_formen, id: tp_ek_id, viele: tp_ek_formen_viele, neu: tp_ek_neu %}
+      {% render 'tp-mass-formen-wahl', formen: tp_ek_formen, id: tp_ek_id, viele: tp_ek_formen_viele, neu: tp_ek_neu, nummer: tp_ek_nr_form %}
     </div>
 
     <div class="tp-ek__konfig" data-konfig>
       <div class="tp-ek__schritt" data-schritt="masse">
-        {% render 'tp-step-heading', number: tp_ek_nr_masse, label: 'Maße' %}
+        {%- if tp_ek_neu -%}
+          {% render 'tp-step-heading', number: tp_ek_nr_masse, label: 'Geben Sie Ihr Maß ein' %}
+          <p class="tp-ek__jedes-mass"><strong>Jedes Maß ist möglich.</strong> Wir fertigen auf den Zentimeter genau.</p>
+        {%- else -%}
+          {% render 'tp-step-heading', number: tp_ek_nr_masse, label: 'Maße' %}
+        {%- endif -%}
         <div class="tp-ek__masse">
           <label class="tp-ek__mass">
             <span class="tp-ek__mass-label" data-label-breite>Breite</span>
@@ -344,6 +347,7 @@
               <input type="number" inputmode="decimal" min="{{ tp_ek_min_cm }}" step="1" placeholder="{{ tp_ek_zb }}{{ tp_ek_ph[0] }}" aria-describedby="tp-ek-grenzen-{{ tp_ek_id }} tp-ek-fehler-{{ tp_ek_id }}" data-breite>
               <span>cm</span>
             </span>
+            <span class="tp-ek__echo" data-echo-breite hidden></span>
           </label>
           <span class="tp-ek__mal" data-feld-laenge aria-hidden="true">×</span>
           <label class="tp-ek__mass" data-feld-laenge>
@@ -352,6 +356,7 @@
               <input type="number" inputmode="decimal" min="{{ tp_ek_min_cm }}" step="1" placeholder="{{ tp_ek_zb }}{{ tp_ek_ph[1] }}" aria-describedby="tp-ek-grenzen-{{ tp_ek_id }} tp-ek-fehler-{{ tp_ek_id }}" data-laenge>
               <span>cm</span>
             </span>
+            <span class="tp-ek__echo" data-echo-laenge hidden></span>
           </label>
         </div>
         <p class="tp-ek__fehler" id="tp-ek-fehler-{{ tp_ek_id }}" role="alert" data-fehler hidden></p>

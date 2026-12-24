@@ -8,9 +8,11 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import {
   klassifiziere, referenzen, pdfNummern, aktuellerTeil, domainVon, lieferantZurDomain, kandidatenAus, ordneZu,
   zuordnungMitEntscheidung, abgleich, belegMarke, belegFilter, dienstleisterRegeln, dienstleisterRegel, lieferantZumBeleg,
+  angebotsNummern, belegAgNummern,
 } from '../lib/lieferbelege.mjs';
 import { lieferbelegePfad, leseBelege, uebernehmen, entscheide, bekannt, LieferbelegFehler, preiseSetzen, pdfAngabenSetzen } from '../../../operations/lib/lieferbelege.mjs';
 import { createApi } from '../../../scripts/dashboard-api.mjs';
@@ -54,6 +56,39 @@ test('referenzen: Bestellnummern nach Fundort, Belegnummer, Kommission ohne unse
   const a = referenzen({ betreff: 'Auftr.-Best. KD050/0217 MUSTERMANN' });
   assert.equal(a.belegnummer, 'KD050/0217');
   assert.equal(a.kommission, 'MUSTERMANN');
+});
+
+// Angebotsnummer aus Lexware (Laden-Auftrag) in Lieferbelegen - nur die belegten Schreibweisen "AG123" und "AG 123".
+test('angebotsNummern: AG mit 3-4 Ziffern; Firmen-AG, Lieferantennummern, Betraege und Postleitzahlen zaehlen nicht', () => {
+  assert.deepEqual(angebotsNummern('Auftragsbestaetigung XY1234567 AG 912 - LT. 05.05.2026'), ['AG912']);
+  assert.deepEqual(angebotsNummern('Auftr.-Best. ZZ090/0901 AG917'), ['AG917']);
+  assert.deepEqual(angebotsNummern('Referenz: AG000 Beispiel'), ['AG000'], 'fuehrende Null bleibt wie in Lexware');
+  assert.deepEqual(angebotsNummern('Kommission AG918, AG 918 und AG1205'), ['AG918', 'AG1205']);
+  assert.deepEqual(angebotsNummern('Beispiel Stahl AG, Lieferung'), [], 'AG im Firmennamen');
+  assert.deepEqual(angebotsNummern('Muster AG 16515 Oranienburg'), [], 'Postleitzahl nach Firmen-AG (5 Ziffern)');
+  assert.deepEqual(angebotsNummern('Muster AG 1.234,50 EUR'), [], 'Betrag');
+  assert.deepEqual(angebotsNummern('MAG123 AG12 TAG 412 ag412'), [], 'kein Wortanfang, zu kurz, klein geschrieben');
+  assert.deepEqual(angebotsNummern(''), []);
+  // Freier Text und PDF: nur in der Zeile einer Kommission/Referenz oder direkt darunter.
+  const pdf = 'Beispiel Holding AG 8001 Zuerich\nPosition 1\nIhre Kommission / Bauvorhaben:\nAG413 Beispiel\nMenge 2';
+  assert.deepEqual(angebotsNummern(pdf, { nurMitMarker: true }), ['AG413']);
+  assert.deepEqual(angebotsNummern('Vorgang: ZZ090 0902 Ihre AuftragsNr: AG916', { nurMitMarker: true }), ['AG916']);
+  assert.deepEqual(angebotsNummern('Gruesse aus der AG 123', { nurMitMarker: true }), []);
+});
+
+test('referenzen: agNummern aus Betreff und Kommission im Mailtext, nie aus Anhangsnamen (dort oft abgeschnitten)', () => {
+  assert.deepEqual(referenzen({ betreff: 'Ihre Auftragsbestaetigung XY9000001 AG 913' }).agNummern, ['AG913']);
+  assert.deepEqual(referenzen({ betreff: 'Auftragsbestaetigung 4711', text: 'Ihre Kommission / Bauvorhaben: AG000 Beispiel\nDanke.' }).agNummern, ['AG000']);
+  assert.deepEqual(referenzen({ betreff: 'Lieferschein ZZ090_903, Betreff: AG915 vom 07.Mai.2026', anhaenge: ['Auftr.-Best. ZZ090_0903 AG91.pdf'] }).agNummern, ['AG915']);
+  assert.deepEqual(referenzen({ betreff: 'Auftragsbestaetigung 4711 Kommission Erika Beispiel #9001' }).agNummern, [], 'Shop-Bestellung ohne AG');
+  assert.deepEqual(referenzen({ betreff: 'Rechnung 4711', text: 'Mit freundlichen Gruessen\nBeispiel Stahl AG 4000 Basel' }).agNummern, [], 'Firmenzeile ohne Kommission');
+});
+
+test('belegAgNummern: gespeichertes Feld, sonst aus Betreff und Kommission alter Belege nachgelesen', () => {
+  assert.deepEqual(belegAgNummern({ refs: { agNummern: ['AG101'] }, betreff: 'AB AG 202' }), ['AG101', 'AG202']);
+  assert.deepEqual(belegAgNummern({ betreff: 'Ihre Auftragsbestaetigung XY1 AG 914 - LT 06.05.2026', refs: { kommission: 'AG 914 - LT 06.05.2026' } }), ['AG914']);
+  assert.deepEqual(belegAgNummern({ betreff: 'Rechnung 4711', refs: { kommission: 'Erika Beispiel' } }), []);
+  assert.deepEqual(belegAgNummern(null), []);
 });
 
 test('lieferantZurDomain: Stammdaten-Adressen, postfachDomains, Unterdomain, nie Freemail', () => {
@@ -948,6 +983,67 @@ test('belegStillBuchen laut GLS: unterwegs bucht mit Sendungsnummer und Kundenma
   assert.notEqual(mitBeleg.versandMail, true, 'zugestellt: keine Mail, auch wenn der Beleg bucht');
 });
 
+// --- AB-Vorschlag aus dem Inhalt der AB (w-505) -----------------------------------------------
+
+/** Bestellung #9003 mit Artikelnummer bei Lieferant A und eine AB ohne unsere Nummer, deren gelesener Inhalt dazu passt. */
+function privatMitAb({ menge = 1 } = {}) {
+  const dir = privat();
+  const datei = path.join(dir, 'bestelluebersicht', 'orders.json');
+  const daten = JSON.parse(fs.readFileSync(datei, 'utf8'));
+  const p = position(3, 'A');
+  p.variant.metafields.nodes.push(mf('einkauf', 'artikelnummer', 'TESTART-0003'));
+  daten.orders.push(bestellung(9003, 'Petra Probe', [p]));
+  fs.writeFileSync(datei, JSON.stringify(daten));
+  uebernehmen([mail('m4', 'Auftragsbestätigung 4713', { datum: '2026-10-12T08:00:00Z' })], { privatDir: dir, jetzt: JETZT, lieferantenDomains: ['lieferant-a.example'] });
+  pdfAngabenSetzen({ m4: { nummern: [], liefertermin: null, angaben: null, ab: { layout: 'vorgang', belegnummer: 'XX050/0001', referenzText: 'KOM. PROBE',
+    positionen: [{ pos: '00500', artikel: 'TESTART0003', bezeichnung: 'Testware A', menge, einheit: 'stk', masse: [], preis: 4.5, betrag: 4.5 }] } } }, { privatDir: dir, jetzt: JETZT });
+  return dir;
+}
+const O9003 = 'gid://shopify/Order/9003';
+
+test('kundenBestellungen: AB ohne unsere Nummer, Inhalt passt -> Hinweis an genau dieser Zeile; die Zuordnung des Belegs bleibt unberuehrt', () => {
+  const dir = privatMitAb();
+  const api = apiFuer(dir);
+  const zeilen = api.kundenBestellungen().zeilen;
+  assert.deepEqual(zeilen.filter(z => z.abVorschlag).map(z => z.orderName), ['#9003']);
+  const v = zeilen.find(z => z.orderId === O9003).abVorschlag;
+  assert.deepEqual([v.belegId, v.art, v.passt, v.dagegen, v.auch], ['m4', 'eindeutig', ['Artikelnummer', 'Menge'], [], []]);
+  // Der Vorschlag ist keine Zuordnung: der Beleg bleibt "keine", der Abgleich je Auftrag kennt ihn nicht - nichts bucht daraus.
+  const r = api.einkaufBelege();
+  const m4 = r.belege.find(b => b.id === 'm4');
+  assert.equal(m4.zuordnung.stufe, 'keine');
+  assert.equal(r.zeilen.find(z => z.orderId === O9003)?.ab ?? null, null);
+  assert.equal(m4.pdf.ab, undefined, 'die gelesenen Positionen bleiben im Server');
+  assert.ok(m4.pdf.am, 'die uebrigen PDF-Angaben gehen weiter mit');
+  assert.ok(!fs.existsSync(path.join(dir, 'auftragsstatus.json')) || !/m4/.test(fs.readFileSync(path.join(dir, 'auftragsstatus.json'), 'utf8')), 'kein Vermerk am Auftrag');
+});
+
+test('kundenBestellungen: "Ja, gehört dazu" ordnet ueber den vorhandenen Weg zu, "passt nicht" verwirft - danach kein Hinweis mehr', () => {
+  const ich = { name: 'Test', rolle: 'inhaber' };
+  const ja = privatMitAb();
+  const apiJa = apiFuer(ja);
+  assert.ok(apiJa.kundenBestellungen().zeilen.find(z => z.orderId === O9003).abVorschlag);
+  apiJa.einkaufBelegSetzen({ aktion: 'zuordnen', mailId: 'm4', orderIds: [O9003] }, ich);
+  assert.equal(apiJa.kundenBestellungen().zeilen.some(z => z.abVorschlag), false);
+  assert.equal(apiJa.einkaufBelege().belege.find(b => b.id === 'm4').zuordnung.stufe, 'bestaetigt');
+  const nein = privatMitAb();
+  const apiNein = apiFuer(nein);
+  apiNein.einkaufBelegSetzen({ aktion: 'ablehnen', mailId: 'm4', orderIds: [O9003] }, ich);
+  assert.equal(apiNein.kundenBestellungen().zeilen.some(z => z.abVorschlag), false);
+  assert.equal(apiNein.einkaufBelege().belege.find(b => b.id === 'm4').zuordnung.stufe, 'keine');
+});
+
+test('kundenBestellungen: abweichende Menge -> "mehrdeutig" mit Gegengrund; ohne lesbare Belegablage bleibt die Bestellliste nutzbar', () => {
+  const dir = privatMitAb({ menge: 4 });
+  const v = apiFuer(dir).kundenBestellungen().zeilen.find(z => z.orderId === O9003).abVorschlag;
+  assert.deepEqual([v.art, v.passt, v.dagegen], ['mehrdeutig', ['Artikelnummer'], ['Menge weicht ab (AB 4 Stk., bestellt 1)']]);
+  const kaputt = privatMitAb();
+  fs.writeFileSync(lieferbelegePfad(kaputt), '{ kaputt');
+  const r = apiFuer(kaputt).kundenBestellungen();
+  assert.equal(r.verfuegbar, true);
+  assert.equal(r.zeilen.some(z => z.abVorschlag), false);
+});
+
 test('w-568: ausloesender Lieferschein nennt den Kunden - gebucht ohne Kundenmail, mit Protokollzeile; Trockenlauf schreibt nichts; storniert nie', async () => {
   const { setzeStatus, leseAlle, auftragsstatusPfad } = await import('../../../operations/lib/auftragsstatus.mjs');
   const { lieferorteSetzen } = await import('../../../operations/lib/lieferbelege.mjs');
@@ -1034,4 +1130,209 @@ test('w-568: in Shopify schon ganz versendet - lokal auf "raus", ohne geplante K
   };
   assert.deepEqual(await lauf(false), [[true], 1, 'raus', true], 'Grundfall');
   assert.deepEqual(await lauf(true), [[false], 1, 'raus', false]);
+});
+
+test('uebernehmen + pdfAngabenSetzen: agNummern am Beleg; aus dem PDF kommen sie dazu, ohne Nummer bleibt das Feld leer', () => {
+  const dir = privat();
+  uebernehmen([
+    mail('ag1', 'Auftragsbestätigung 900200 AG 912'),
+    mail('ag2', 'Rechnung 900201', { anhaenge: ['Rechnung 900201.pdf'] }),
+    mail('ag3', 'Rechnung 900202', { anhaenge: ['Rechnung 900202.pdf'] }),
+  ], { privatDir: dir, jetzt: JETZT, lieferantenDomains: ['lieferant-a.example'] });
+  let d = leseBelege(lieferbelegePfad(dir)).belege;
+  assert.deepEqual([d.ag1.refs.agNummern, d.ag2.refs.agNummern], [['AG912'], []]);
+  pdfAngabenSetzen({ ag2: { nummern: [], agNummern: ['AG413', 'unsinn', '#9001'] }, ag3: { nummern: [] }, ag1: { nummern: [], agNummern: ['AG912', 'AG919'] } }, { privatDir: dir, jetzt: JETZT });
+  d = leseBelege(lieferbelegePfad(dir)).belege;
+  assert.deepEqual(d.ag2.refs.agNummern, ['AG413'], 'nur gueltige Nummern');
+  assert.deepEqual(d.ag3.refs.agNummern, [], 'keine Zuordnung erzwingen');
+  assert.deepEqual(d.ag1.refs.agNummern, ['AG912', 'AG919'], 'Betreff und PDF zusammen, ohne Doppel');
+});
+
+test('AB-Abgleich: Schalter aus zeigt nichts, scharf haengt das Ergebnis neben "AB pruefen"; der Befehl schaltet nur sein Feld', async () => {
+  const { setzeStatus, auftragsstatusPfad } = await import('../../../operations/lib/auftragsstatus.mjs');
+  const dir = privatMitAb({ menge: 3 });
+  apiFuer(dir).einkaufBelegSetzen({ aktion: 'zuordnen', mailId: 'm4', orderIds: [O9003] }, { name: 'Test', rolle: 'inhaber' });
+  setzeStatus(auftragsstatusPfad(dir), { orderId: O9003, lineItemId: 'gid://shopify/LineItem/3', status: 'bestellt', actor: 'Test', jetzt: new Date('2026-10-11T08:00:00Z') });
+  const abPruefen = () => apiFuer(dir).einkaufBelege().abweichungen.find(a => a.art === 'ab_pruefen' && a.belegId === 'm4');
+  assert.ok(abPruefen(), 'die Aufgabe "AB pruefen" gibt es ohnehin');
+  assert.equal(abPruefen().befund, undefined);
+  const datei = path.join(dir, 'lieferbelege', 'einstellungen.json');
+  fs.writeFileSync(datei, JSON.stringify({ vermerke: 'scharf', glsMehrere: true }));
+  const belege = (...arg) => spawnSync(process.execPath, [new URL('../../../operations/scripts/lieferbelege.mjs', import.meta.url).pathname, ...arg], { encoding: 'utf8', env: { ...process.env, TP_PRIVAT_DIR: dir } });
+  assert.equal(belege('schalter', 'ab-abgleich', 'trocken').status, 2, 'nur aus oder scharf');
+  assert.equal(belege('ab-abgleich', '--tage', '3650').status, 1, 'Abweichung');
+  assert.equal(belege('schalter', 'ab-abgleich', 'scharf').status, 0);
+  const { geaendertAm, ...rest } = JSON.parse(fs.readFileSync(datei, 'utf8'));
+  assert.deepEqual(rest, { vermerke: 'scharf', glsMehrere: true, abAbgleich: true });
+  const befund = abPruefen().befund;
+  assert.equal(befund.stand, 'abweichung');
+  assert.equal(befund.zeilen[0].art, 'abweichung');
+  assert.match(befund.zeilen[0].text, /Menge weicht ab/);
+  assert.ok(Array.isArray(befund.verglichen));
+  assert.equal('auch' in befund, false, 'nur eine Bestellung auf der AB');
+  // an der Bestellung sehen alle Rollen dasselbe Ergebnis, ohne Betraege
+  for (const rolle of ['mitarbeiter', 'lesen']) {
+    const seine = apiFuer(dir).einkaufBelege({ rolle, name: 'Test' }).abweichungen.find(a => a.art === 'ab_pruefen' && a.belegId === 'm4');
+    assert.deepEqual(seine.befund, befund, rolle);
+    assert.doesNotMatch(JSON.stringify(seine), /€|preis/i, rolle);
+  }
+  // Sammel-AB m4 fuer zwei Bestellungen: #9003 nennt die andere, denn der Befund gilt der ganzen AB.
+  // #9001 zeigt ihre eigene, neuere AB m1 (je Bestellung nur die neueste) - ohne gelesenen Inhalt kein Befund.
+  const O9001 = 'gid://shopify/Order/9001';
+  apiFuer(dir).einkaufBelegSetzen({ aktion: 'zuordnen', mailId: 'm4', orderIds: [O9003, O9001] }, { name: 'Test', rolle: 'inhaber' });
+  setzeStatus(auftragsstatusPfad(dir), { orderId: O9001, lineItemId: 'gid://shopify/LineItem/1', status: 'bestellt', actor: 'Test', jetzt: new Date('2026-10-11T08:00:00Z') });
+  const sammel = apiFuer(dir).einkaufBelege().abweichungen.filter(x => x.art === 'ab_pruefen');
+  assert.deepEqual(sammel.map(x => [x.orderName, x.belegId, x.befund?.auch ?? null]).sort(), [['#9001', 'm1', null], ['#9003', 'm4', ['#9001']]]);
+  assert.equal(belege('schalter', 'still', 'trocken').status, 0);
+  assert.equal(JSON.parse(fs.readFileSync(datei, 'utf8')).abAbgleich, true, 'ein anderer Schalter laesst ihn stehen');
+  assert.equal(belege('schalter', 'ab-abgleich', 'aus').status, 0);
+  assert.equal(abPruefen().befund, undefined);
+});
+
+test('AB-Abgleich: neueste AB ungelesen oder nicht pruefbar -> die aeltere Abweichung bleibt sichtbar; passt die neuere oder ist die aeltere erledigt, nicht', async () => {
+  const { setzeStatus, auftragsstatusPfad } = await import('../../../operations/lib/auftragsstatus.mjs');
+  const ich = { name: 'Test', rolle: 'inhaber' };
+  const dir = privatMitAb({ menge: 3 });
+  uebernehmen([mail('m5', 'Auftragsbestätigung 4799 #9003', { datum: '2026-10-14T08:00:00Z' })], { privatDir: dir, jetzt: JETZT, lieferantenDomains: ['lieferant-a.example'] });
+  apiFuer(dir).einkaufBelegSetzen({ aktion: 'zuordnen', mailId: 'm4', orderIds: [O9003] }, ich);
+  setzeStatus(auftragsstatusPfad(dir), { orderId: O9003, lineItemId: 'gid://shopify/LineItem/3', status: 'bestellt', actor: 'Test', jetzt: new Date('2026-10-11T08:00:00Z') });
+  const lies = () => apiFuer(dir).einkaufBelege().abweichungen.find(a => a.art === 'ab_pruefen' && a.orderId === O9003);
+  assert.deepEqual([lies().belegId, lies().befund, lies().aeltere], ['m5', undefined, undefined], 'Schalter aus');
+  fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify({ abAbgleich: true }));
+  const ungelesen = lies();
+  assert.deepEqual([ungelesen.belegId, ungelesen.befund, ungelesen.aeltere.length, ungelesen.aeltere[0].belegId, ungelesen.aeltere[0].stand], ['m5', undefined, 1, 'm4', 'abweichung']);
+  assert.equal(Date.parse(ungelesen.aeltere[0].datum), Date.parse('2026-10-12T08:00:00Z'));
+  assert.match(ungelesen.aeltere[0].zeilen[0].text, /Menge weicht ab/);
+  assert.doesNotMatch(JSON.stringify(ungelesen), /€|preis/i);
+  const lesen = teil => pdfAngabenSetzen({ m5: { nummern: [], liefertermin: null, angaben: null, ab: { layout: 'vorgang', belegnummer: 'XX050/0002',
+    positionen: [{ pos: '00500', artikel: 'TESTART0003', bezeichnung: 'Testware A', menge: 1, einheit: 'stk', masse: [], ...teil }] } } }, { privatDir: dir, jetzt: JETZT });
+  // neuere gelesen, nennt aber nur etwas anderes: die alte Abweichung ist nicht geklaert
+  lesen({ artikel: 'FREMD-77', bezeichnung: 'Unbekannt' });
+  assert.deepEqual([lies().befund.stand, lies().aeltere?.[0].belegId], ['hinweis', 'm4']);
+  apiFuer(dir).einkaufBelegSetzen({ aktion: 'erledigt', mailId: 'm4', orderId: O9003 }, ich);
+  assert.deepEqual([lies().befund.stand, lies().aeltere], ['hinweis', undefined], 'aeltere AB erledigt');
+  apiFuer(dir).einkaufBelegSetzen({ aktion: 'wieder_offen', mailId: 'm4' }, ich);
+  assert.equal(lies().aeltere[0].belegId, 'm4');
+  // neuere nennt dieselbe Position mit richtiger Menge: die aeltere ist ueberholt
+  lesen({});
+  assert.ok(lies().befund.verglichen.includes('Menge'));
+  assert.equal(lies().aeltere, undefined);
+  // neue Fassung mit derselben AB-Nummer ohne lesbare Positionen: die Warnung bleibt und nennt die neue Fassung
+  pdfAngabenSetzen({ m5: { nummern: [], liefertermin: null, angaben: null, ab: { layout: 'vorgang', belegnummer: 'XX050/0001', positionen: [] } } }, { privatDir: dir, jetzt: JETZT });
+  assert.deepEqual([lies().belegId, lies().befund, lies().aeltere?.map(x => [x.belegId, x.stand, Date.parse(x.neuereFassung)])], ['m5', undefined, [['m4', 'abweichung', Date.parse('2026-10-14T08:00:00Z')]]]);
+});
+
+test('Reiter Belege: nur Abweichungen stehen in Warnfarbe, ohne Ergebnis (Schalter aus) aendert sich nichts', async () => {
+  globalThis.document ||= { addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; } };
+  const { abBefundHtml } = await import('../ansichten/einkauf/belege.mjs');
+  assert.equal(abBefundHtml(undefined), '');
+  const gemischt = abBefundHtml({ stand: 'abweichung', zeilen: [{ art: 'abweichung', text: 'Menge <weicht> ab' }, { art: 'hinweis', text: 'Hinweis' }, { art: 'offen', text: 'Farbe nicht prüfbar' }], verglichen: [], nichtVerglichen: [] });
+  assert.equal(gemischt, '<div class="bl-warn">Menge &lt;weicht&gt; ab</div><div>Hinweis</div><div>Farbe nicht prüfbar</div>');
+  const passt = teil => abBefundHtml({ stand: 'passt', zeilen: [], verglichen: ['Artikelname', 'Menge'], nichtVerglichen: [], ...teil });
+  assert.match(passt(), /passend: Artikelname, Menge\. Alles andere/);
+  assert.match(passt({ nichtVerglichen: ['Artikelnummer'] }), /passend: Artikelname, Menge\. Artikelnummer nicht verglichen\. Alles andere/);
+});
+
+test('AB-Abgleich: ohne eine einzige gepruefte AB endet der Befehl mit 2, nie mit "passt"', () => {
+  const r = spawnSync(process.execPath, [new URL('../../../operations/scripts/lieferbelege.mjs', import.meta.url).pathname, 'ab-abgleich', '--tage', '3650'], { encoding: 'utf8', env: { ...process.env, TP_PRIVAT_DIR: privat() } });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /Keine einzige AB geprüft/);
+});
+
+test('AB-Abgleich im Server: falsche Liefer-Postleitzahl faellt auf, die Terminmeldung endet mit der Rechnung vom Versandtag', async () => {
+  const { setzeStatus, leseAlle, schreibeAlle, setzeBelegvermerke, auftragsstatusPfad } = await import('../../../operations/lib/auftragsstatus.mjs');
+  const dir = privatMitAb();
+  const orders = path.join(dir, 'bestelluebersicht', 'orders.json');
+  const daten = JSON.parse(fs.readFileSync(orders, 'utf8'));
+  daten.orders.find(o => o.name === '#9003').shippingAddress = { name: 'Petra Probe', address1: 'Probeweg 1', zip: '01234', city: 'Musterstadt', countryCodeV2: 'DE' };
+  fs.writeFileSync(orders, JSON.stringify(daten));
+  apiFuer(dir).einkaufBelegSetzen({ aktion: 'zuordnen', mailId: 'm4', orderIds: [O9003] }, { name: 'Test', rolle: 'inhaber' });
+  const ablage = JSON.parse(fs.readFileSync(lieferbelegePfad(dir), 'utf8'));
+  Object.assign(ablage.belege.m4, { liefertermin: '2026-12-01', pdf: { ...ablage.belege.m4.pdf, lieferPlz: ['01243'] } });
+  fs.writeFileSync(lieferbelegePfad(dir), JSON.stringify(ablage));
+  const f = auftragsstatusPfad(dir);
+  const pos = { orderId: O9003, lineItemId: 'gid://shopify/LineItem/3' };
+  setzeStatus(f, { ...pos, status: 'bestellt', ueber: 'kunde', actor: 'Test', jetzt: new Date('2026-10-11T08:00:00Z') });
+  const alle = leseAlle(f);
+  alle[`${pos.orderId}::${pos.lineItemId}`].beschaffung = { liefertermin: '2026-11-01' };
+  schreibeAlle(f, alle);
+  const meldungen = () => apiFuer(dir)._abAbgleich().befunde.find(b => b.belegId === 'm4').abweichungen;
+  assert.deepEqual(meldungen().map(a => a.art), ['anschrift', 'termin']);
+  assert.match(meldungen()[0].text, /AB nennt Postleitzahl 01243, in der Bestellung steht 01234/);
+  assert.equal(setzeBelegvermerke(f, [{ ...pos, art: 'rechnung', belegId: 'r1', datum: '2026-10-14T08:00:00Z', amVersandtag: true }], { jetzt: JETZT }).gesetzt.length, 1);
+  assert.deepEqual(meldungen().map(a => a.art), ['anschrift']);
+  // Lieferweg weder vermerkt noch am Produkt: die fremde Postleitzahl ist dann nicht pruefbar, aber sie steht da
+  const ohneWeg = leseAlle(f);
+  delete ohneWeg[`${pos.orderId}::${pos.lineItemId}`].ueber;
+  schreibeAlle(f, ohneWeg);
+  assert.deepEqual(meldungen(), []);
+  const api = apiFuer(dir);
+  assert.match(api._abAbgleich().befunde.find(b => b.belegId === 'm4').offen[0].text, /Lieferanschrift nicht prüfbar: AB nennt Postleitzahl 01243, der Lieferweg ist nicht vermerkt/);
+  // Vermerk "ueber uns", aber die AB nennt die Adresse des Kunden
+  ohneWeg[`${pos.orderId}::${pos.lineItemId}`].ueber = 'laden';
+  schreibeAlle(f, ohneWeg);
+  ablage.belege.m4.pdf.lieferPlz = ['01234'];
+  fs.writeFileSync(lieferbelegePfad(dir), JSON.stringify(ablage));
+  assert.match(meldungen()[0]?.text ?? '', /Postleitzahl 01234 des Kunden/);
+});
+
+// --- Storno ohne Bestellung (24.12.2026) ------------------------------------------------------
+
+test('Storno ohne Bestellung: sichtbar mit Datum, Lieferant, Betreff, abhakbar ueber den vorhandenen Weg; "kein Shop" und Erledigtes nicht', async () => {
+  globalThis.document ||= { addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; } };
+  const { stornoOhneBestellungHtml, belege } = await import('../ansichten/einkauf/belege.mjs');
+  const { state } = await import('../kern/zustand.mjs');
+  const { stornosOhneBestellung } = await import('../lib/lieferbelege.mjs');
+  const ich = { name: 'Test', rolle: 'mitarbeiter' };
+  const dir = privat();
+  const s = (id, betreff, datum, teil = {}) => mail(id, betreff, { datum, text: 'Der Artikel ist leider nicht mehr lieferbar.', ...teil });
+  uebernehmen([s('s1', 'Stornierung <Probe> 4811', '2026-08-01T08:00:00Z'), s('s2', 'Stornierung 4812', '2026-10-14T08:00:00Z'), s('s3', 'Stornierung 4813 #9001', '2026-10-15T08:00:00Z')],
+    { privatDir: dir, jetzt: JETZT, lieferantenDomains: ['lieferant-a.example'] });
+  const lies = () => apiFuer(dir).einkaufBelege(ich);
+  const ids = () => stornosOhneBestellung(lies()).map(b => b.id);
+  assert.deepEqual(ids(), ['s2', 's1'], 'neueste zuerst, ohne Altersgrenze; s3 steht an ihrer Bestellung');
+  const vorher = state.session;
+  try {
+    belege.daten = lies();
+    const html = stornoOhneBestellungHtml();
+    assert.match(html, /Storno ohne Bestellung <span[^>]*>· 2</);
+    assert.match(html, /14\.10\.2026 · [^<]+</);
+    assert.match(html, /„Stornierung &lt;Probe&gt; 4811“/);
+    assert.match(html, /data-bl-erledigt="s1" data-bl-frage="Storno von [^"]*keine Nachricht raus\. Zurücknehmen geht im Control Center nicht\.">Storno erledigt</);
+    assert.match(html, /storniert oder kann nicht liefern – Ware oder Muster/, 'stimmt auch fuer Muster-Absagen');
+    assert.doesNotMatch(html, /data-bl-order|data-bl-erledigt="s3"/);
+    state.session = { benutzer: { rolle: 'lesen' } };
+    assert.doesNotMatch(stornoOhneBestellungHtml(), /data-bl-erledigt/, 'Rolle lesen');
+  } finally { state.session = vorher; belege.daten = null; }
+  apiFuer(dir).einkaufBelegSetzen({ aktion: 'erledigt', mailId: 's1' }, ich);
+  assert.deepEqual(ids(), ['s2']);
+  assert.ok(lies().abweichungen.some(a => a.art === 'storno' && a.belegId === 's3'), 'das Storno der Bestellung bleibt offen');
+  apiFuer(dir).einkaufBelegSetzen({ aktion: 'kein_shop', mailId: 's2' }, ich);
+  assert.deepEqual(ids(), []);
+  assert.equal(stornoOhneBestellungHtml(lies()), '');
+  assert.deepEqual(stornosOhneBestellung({ verfuegbar: false }), []);
+  const b = (id, datum) => ({ id, datum, art: 'storno', zuordnung: { stufe: 'keine' } });
+  assert.deepEqual(stornosOhneBestellung({ verfuegbar: true, belege: [b('a', '2026-10-01'), b('b', '2026-10-03'), b('c', '2026-10-02')] }).map(x => x.id), ['b', 'c', 'a']);
+});
+
+test('Klick "Storno erledigt": erst die Rueckfrage, bei Nein geht nichts raus, bei Ja genau die Aktion "erledigt"', async () => {
+  globalThis.document ||= { addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; } };
+  const { einkaufKlickBelege, belege } = await import('../ansichten/einkauf/belege.mjs');
+  const alt = { window: globalThis.window, fetch: globalThis.fetch };
+  const fragen = [];
+  const raus = [];
+  let antwort = false;
+  try {
+    globalThis.window = { confirm: (t) => { fragen.push(t); return antwort; } };
+    // die Antwort bleibt aus: geprueft wird nur, was der Klick abschickt
+    globalThis.fetch = (url, opt) => { raus.push([url, opt.method, JSON.parse(opt.body)]); return new Promise(() => {}); };
+    belege.daten = { verfuegbar: true, belege: [{ id: 's1', art: 'storno', zuordnung: { stufe: 'keine', orderIds: [] } }] };
+    const klick = (dataset) => { const k = { dataset, disabled: false }; assert.equal(einkaufKlickBelege({ target: { closest: () => k } }), true); return k; };
+    assert.equal(klick({ blErledigt: 's1', blFrage: 'Wirklich?' }).disabled, false);
+    assert.deepEqual([fragen, raus], [['Wirklich?'], []]);
+    antwort = true;
+    assert.equal(klick({ blErledigt: 's1', blFrage: 'Wirklich?' }).disabled, true, 'waehrend des Speicherns gesperrt');
+    klick({ blErledigt: 's1', blOrder: 'o1', blFrage: 'Wirklich?' });
+    assert.deepEqual(raus, [['/api/einkauf/belege', 'POST', { aktion: 'erledigt', mailId: 's1' }], ['/api/einkauf/belege', 'POST', { aktion: 'erledigt', mailId: 's1', orderId: 'o1' }]]);
+  } finally { belege.daten = null; for (const [k, v] of Object.entries(alt)) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; } }
 });

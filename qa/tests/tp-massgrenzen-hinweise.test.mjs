@@ -19,7 +19,7 @@ function auswahl({ widths = [400, 500], farbBreiten = widths, raum = true } = {}
     artField: element(), widthField: element(), widthStep: element(), widthLabel: element(), lengthNumber: element(),
     artRaumCard: element(), artRadios: [], artSubMeter: element(), artSubRaum: element(),
     artTitleMeter: element(), artTitleRaum: element(), wunschBox: element(), wunschHint: element(),
-    root: { querySelector: () => Object.values(chipByWidth).find(c => c.input.checked)?.input },
+    root: { querySelector: (s) => (!s.startsWith('input') ? null : Object.values(chipByWidth).find(c => c.input.checked)?.input) },
     baseOptions: () => [], byWidth: w => w, variantFor: (_t, w) => context.verfuegbar.includes(w) ? { price: 1 } : null,
     raumVariant: () => ({}), raumMoeglich: () => context.raumMoeglichWert,
     artMode: () => context.modus, setArt: mode => { context.modus = mode; },

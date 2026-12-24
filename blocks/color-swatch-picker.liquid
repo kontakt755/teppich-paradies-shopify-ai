@@ -376,6 +376,7 @@
 {% if color_option != blank %}
   <color-swatch-picker-{{ color_picker_id }}
     class="color-swatch-picker-{{ color_picker_id }}"
+    id="tp-farbwahl"
     data-tp-farbwahl
     data-product-id="{{ product.id }}"
     data-option-name="{{ color_option.name | escape }}"
@@ -493,8 +494,8 @@
           {% endfor %}
         {% endif %}
 
-        {%- if tp_cs_reihe and swatch_image != blank -%}
-          {%- comment -%} Raumfoto als Variantenbild: das Feld zeigt die flache Farbprobe der Meterware {%- endcomment -%}
+        {%- if swatch_image != blank and tp_cs_reihe or product.template_suffix == 'einfassung' -%}
+          {%- comment -%} Raumfoto als Variantenbild: das Feld (und damit die Formkacheln) zeigt die flache Farbprobe der Meterware {%- endcomment -%}
           {%- for variant in product.variants -%}
             {%- if variant.options[color_option_index] == value_name -%}
               {%- capture tp_cs_flach -%}{% render 'tp-farbfeld-flach', variant: variant %}{%- endcapture -%}
@@ -944,6 +945,11 @@
         assign tp_cs_muster_url = tp_cs_muster_url | strip
       endunless
       assign tp_cs_host = 'color-swatch-picker-' | append: color_picker_id
+      # Seiten mit Aufklappzeilen (snippets/tp-klappzeile-kopf): alle Zeilen sehen gleich aus.
+      assign tp_cs_aendern = false
+      if product.template_suffix == 'einfassung' or product.template_suffix == 'rolle'
+        assign tp_cs_aendern = true
+      endif
     -%}
     {%- render 'tp-farbauswahl',
       product: product,
@@ -952,7 +958,8 @@
       id: color_picker_id,
       host: tp_cs_host,
       muster_url: tp_cs_muster_url,
-      nur_dialog: tp_cs_fenster
+      nur_dialog: tp_cs_fenster,
+      aendern: tp_cs_aendern
     -%}
   {%- endif -%}
 {% endif %}

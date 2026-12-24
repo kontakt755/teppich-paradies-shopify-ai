@@ -39,7 +39,7 @@ function start(query = '', session = {}, { todos = [], abgleich = null, bestellu
     // Rote To-dos oben (w-206): echte problemeBlock, die Ableitung liefert die uebergebenen To-dos.
     problemeBlock, problemOrderIds, rotMuster, nurProbleme, rotstand: { neu: new Set(), vortag: null }, meldeRotstand: () => {}, seitText: () => 'seit gestern', aufraeumenUnterProblem, arbeitsquellenStand, shopifyAbgleich: { daten: abgleich }, leiteTodosAb: (q, opt) => { sichten.push(opt.sicht); return todos; }, sortiereTodos: x => x,
     nachfassTodo: () => ({}), belegTodos: () => [], rechnungTodos: () => [], shopifyAbgleichTodos: () => [], datenstandTodo: () => [], veralteteQuellen: () => [], buendleStoerungen, betriebTodos,
-    belege: { daten: null }, ausschreibungen: { daten: null }, ausschreibungenQuelle: () => ({ verfuegbar: true }), akquiseFaellig: () => [], hausverwaltungenFaellig: () => [], hinweisText: x => x, sichtFuer: () => 'laden',
+    belege: { daten: null }, stornoIds: () => null, belegWarnung: () => 'Ampel der Liste', ausschreibungen: { daten: null }, ausschreibungenQuelle: () => ({ verfuegbar: true }), akquiseFaellig: () => [], hausverwaltungenFaellig: () => [], hinweisText: x => x, sichtFuer: () => 'laden',
     esc: s => String(s ?? ''), alterText: t => `${t} Tage`,
     // Inhaberzeile (Rundgang 26.10., #44): eigener Baustein, hier nur ihr Platz und ihre Abrufe.
     // Restrollen-Zeile (2026-11-06): eigener Baustein mit eigenem Test (sonderposten-restrollen.test.mjs).
@@ -48,7 +48,11 @@ function start(query = '', session = {}, { todos = [], abgleich = null, bestellu
     werkbankFragenZeile: () => '',
     // Freigabe-Liste fuer Mitarbeiter (2026-12-03): eigener Baustein, Test vorbereitet-liste-ansicht.test.mjs; hier nur Platz und Abruf.
     ensureFreigabenListe: () => geladen.push('FreigabenListe'), vorbereitetBlock: o => { bloecke.push(`Vorbereitet${o?.kompakt ? '-kompakt' : ''}`); return '<div>Vorbereitet</div>'; },
-    warenkennzahlBlock: block('Warenkennzahl'), inhaberZeile: o => { waren.inhaber = o; bloecke.push('Inhaberzeile'); return '<div>Inhaberzeile</div>'; }, lexwareFaelligAnzahl: () => 3, nebenbereichZusatz: () => ' · 2 offene Anfragen', shopwache: { daten: null },
+    // Seit gestern / Kundenanliegen (23.12.2026): eigene Bausteine mit eigenen Tests (uebergabe*.test.mjs, kundenanliegen.test.mjs).
+    seitGesternKarte: () => '', ensureSeitGestern: () => {}, ueb: {}, kundenanliegen: () => [], kundenanliegenZeile: () => '',
+    warenkennzahlBlock: block('Warenkennzahl'), inhaberZeile: o => { waren.inhaber = o; bloecke.push('Inhaberzeile'); return '<div>Inhaberzeile</div>'; }, lexwareFaelligAnzahl: () => 3, lexwareWartenAnzahl: () => 1,
+    // Rollenregel der Angebots-Ansicht (darfLexware, Test cc-rundgang-fix.test.mjs).
+    darfLexware: () => ['inhaber', 'mitarbeiter'].includes(rolle), angeboteZeile: o => { waren.angebote = o; bloecke.push('Angebote'); return '<div>Angebote</div>'; }, nebenbereichZusatz: () => ' · 2 offene Anfragen', shopwache: { daten: null },
   });
   return { html: api.viewHeute(), geladen, bloecke, sichten, waren };
 }
@@ -59,10 +63,13 @@ test('Shop ist Standard und Waren stehen vor Mustern, danach Aufraeumen und vorh
   assert.ok(r.html.indexOf('Meine Aufgaben') < r.html.indexOf('<div>Waren</div>'), 'Kacheln ganz oben');
   // Mitarbeiter: die Freigabe-Liste (2026-12-03) steht nach den Waren, vor den Mustern.
   assert.deepEqual(r.bloecke, ['Waren', 'Vorbereitet-kompakt', 'Muster', 'Aufräumen', 'Nacharbeit']);
+  assert.equal(r.waren.warnungFuer(), 'Ampel der Liste', 'Storno und AB-Abweichung kommen aus der Bestellliste');
   assert.ok(r.geladen.includes('FreigabenListe'), 'Mitarbeiter laden die Liste');
   for (const name of ['KundenBestellungen', 'EinkaufAuftragsstatus', 'EinkaufBestellungen', 'MusterPacken']) assert.ok(r.geladen.includes(name));
   // Block "Probleme" seit 08.12.2026 entfernt (Inhaber): seine Quellen laedt die Shop-Übersicht nicht mehr.
-  for (const name of ['KundenRueckrufe', 'ShopifyAbgleich', 'Belege']) assert.ok(!r.geladen.includes(name), `${name} nur noch in der Gesamtübersicht`);
+  assert.ok(!r.geladen.includes('ShopifyAbgleich'), 'ShopifyAbgleich nur noch in der Gesamtübersicht');
+  // Zeile "Kundenanliegen" (23.12.2026): Rueckrufe und Stornos (Belege) zaehlen wieder auf der Shop-Übersicht.
+  for (const name of ['KundenRueckrufe', 'Belege']) assert.ok(r.geladen.includes(name), `${name} fuer die Zeile Kundenanliegen`);
   // Kundenfaelle und Team-Aufgaben gehoeren in den Nebenbereich - ihre To-dos stehen nie oben, also kein Abruf.
   for (const name of ['KundenFaelle', 'HeuteAufgaben', 'LadenZahlen', 'EinkaufKennzahlen', 'Shopwache', 'Akquise', 'Ausschreibungen']) assert.ok(!r.geladen.includes(name), `${name} gehoert nicht zum Standardabruf eines Mitarbeiters`);
   // Die Service-Anfragen kommen fuer die Zahl an "Weitere Bereiche" mit (#44).
@@ -85,6 +92,20 @@ test('Inhaberzeile: faellige Lexware-Angebote erst nach dem Abruf, vorher keine 
   assert.ok(vorher.geladen.includes('LexwareAngebote'), 'Heute laedt die Lexware-Angebote');
   assert.equal(vorher.waren.inhaber.lexwareFaellig, null);
   assert.equal(start('', {}, { lexware: { verfuegbar: true, zeilen: [] } }).waren.inhaber.lexwareFaellig, 3);
+});
+
+test('Angebote nachfassen: Mitarbeiter bekommen die Zeile nach dem Abruf, "lesen" weder Zeile noch Abruf, der Inhaber seine Inhaberzeile', () => {
+  const als = (rolle, lexware) => start('', { benutzer: { name: 'Test', rolle } }, { lexware });
+  const da = { verfuegbar: true, zeilen: [] };
+  assert.ok(als('mitarbeiter').geladen.includes('LexwareAngebote'));
+  assert.ok(!als('mitarbeiter').bloecke.includes('Angebote'), 'vor dem Abruf keine Zahl');
+  const m = als('mitarbeiter', da);
+  assert.equal(JSON.stringify(m.waren.angebote), '{"lexwareFaellig":3,"lexwareWarten":1}');
+  assert.ok(m.bloecke.includes('Angebote') && !m.bloecke.includes('Inhaberzeile'));
+  assert.ok(!als('lesen', da).bloecke.includes('Angebote'));
+  assert.ok(!als('lesen').geladen.includes('LexwareAngebote'));
+  assert.ok(!als('inhaber', da).bloecke.includes('Angebote'));
+  assert.equal(als('inhaber', da).waren.inhaber.lexwareWarten, 1);
 });
 
 test('Block "Probleme" ist entfernt (Inhaber 08.12.2026): auch rote To-dos und Ausschreibungen stehen nicht mehr auf Heute', () => {

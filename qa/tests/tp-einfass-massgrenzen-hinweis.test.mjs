@@ -46,5 +46,5 @@ test('Der angezeigte Hinweis behauptet keine feste Zuordnung Breite x Laenge', (
   assert.match(block, /Reihenfolge egal/);
   // Vorlage einfassung (2026-12-22): kuerzer, aber mit derselben Regel - jede Seite bis
   // maxW, nur die laengere darf darueber.
-  assert.match(block, /beispielFragen \? 'Möglich: ' \+ minCm \+ ' bis ' \+ maxW \+ ' cm, die längere Seite bis ' \+ maxL/);
+  assert.match(block, /klappweg \? 'Möglich: ' \+ minCm \+ ' bis ' \+ maxW \+ ' cm, die längere Seite bis ' \+ maxL/);
 });

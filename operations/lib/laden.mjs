@@ -119,6 +119,67 @@ export function erledigeAufgabe(file, { id, jetzt = new Date() } = {}) {
 }
 
 /**
+ * Feierabend-Uebergabe (23.12.2026): ein Eintrag der Art "Übergabe" je Kalendertag in DERSELBEN Ablage wie die
+ * Laden-Aufgaben - keine neue Datei. Der Eintrag traegt `tag` (JJJJ-MM-TT, Berlin) und `teile`: je Uebergabe
+ * { wer, am, text, stand } (stand = Momentaufnahme "erledigt / offen bei wem / rot", vom Server gerechnet).
+ * "Gelesen" ist erledigeAufgabe() wie bei jeder Laden-Aufgabe.
+ *
+ * Zwei Plaetze gleichzeitig: Der Dienst ist ein Prozess, Lesen-Aendern-Schreiben laeuft synchron - zwei Anfragen
+ * werden nacheinander ausgefuehrt. Wer zum zweiten Mal am selben Tag uebergibt, ersetzt seinen Teil nur, wenn er
+ * auf dem Stand aufbaut, den er gesehen hat (`basis` = `am` seines Teils); sonst kommt ein weiterer Teil dazu.
+ * So geht keine Uebergabe verloren, und niemand verdoppelt sich durch erneutes Speichern.
+ */
+export const UEBERGABE_ART = 'Übergabe';
+export const UEBERGABE_TEXT_MAX = 1000;
+const STAND_LISTE_MAX = 8;
+const STAND_ZEILE_MAX = 160;
+
+const berlinTag = d => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(d);
+const kurzListe = l => (Array.isArray(l) ? l : []).map(x => String(x ?? '').trim().slice(0, STAND_ZEILE_MAX)).filter(Boolean).slice(0, STAND_LISTE_MAX);
+
+/** Nur die drei Listen, gekuerzt - die Momentaufnahme kommt vom Server, trotzdem nie ungeprueft speichern. */
+function standKurz(stand) {
+  return { erledigt: kurzListe(stand?.erledigt), offen: kurzListe(stand?.offen), rot: kurzListe(stand?.rot) };
+}
+
+export function uebergebe(file, { wer, text = '', stand = null, basis = null, personen = null, jetzt = new Date() } = {}) {
+  const name = String(wer ?? '').trim().slice(0, 40);
+  if (!name) throw new LadenFehler('Bitte auswählen, wer übergibt');
+  if (personen && !personen.includes(name)) throw new LadenFehler('Diesen Namen gibt es in der Liste nicht');
+  const fuerMorgen = String(text ?? '').trim();
+  if (fuerMorgen.length > UEBERGABE_TEXT_MAX) throw new LadenFehler(`Bitte höchstens ${UEBERGABE_TEXT_MAX} Zeichen`);
+  const aufgaben = leseAufgaben(file);
+  const tag = berlinTag(jetzt);
+  const am = jetzt.toISOString();
+  const teil = { wer: name, am, text: fuerMorgen, stand: standKurz(stand) };
+  let eintrag = aufgaben.find(a => a.art === UEBERGABE_ART && a.tag === tag);
+  if (!eintrag) {
+    eintrag = { id: crypto.randomBytes(5).toString('hex'), art: UEBERGABE_ART, tag, text: '', erstelltAm: am, erledigtAm: null, teile: [] };
+    aufgaben.push(eintrag);
+  }
+  eintrag.teile = Array.isArray(eintrag.teile) ? eintrag.teile : [];
+  const eigen = eintrag.teile.findIndex(t => t.wer === name);
+  if (eigen >= 0 && basis && eintrag.teile[eigen].am === basis) eintrag.teile[eigen] = teil;
+  else eintrag.teile.push(teil);
+  // Kommt nach "gelesen" noch etwas dazu, ist die Uebergabe wieder offen - sonst saehe sie morgen niemand.
+  eintrag.erledigtAm = null;
+  eintrag.aktualisiertAm = am;
+  // `text` bleibt fuer alte Leser der Ablage gefuellt (kurz, ohne Momentaufnahme).
+  eintrag.text = eintrag.teile.map(t => `${t.wer}: ${t.text || '–'}`).join(' · ').slice(0, AUFGABE_TEXT_MAX);
+  schreibeJson(file, { version: 1, aufgaben });
+  return eintrag;
+}
+
+/** Offene (nicht gelesene) Uebergaben, neueste zuerst; dazu die Zeit der letzten Uebergabe ueberhaupt (fuer "seit"). */
+export function uebergaben(aufgaben = []) {
+  const alle = aufgaben.filter(a => a.art === UEBERGABE_ART && Array.isArray(a.teile) && a.teile.length);
+  const zeit = a => a.teile.reduce((m, t) => (String(t.am) > m ? String(t.am) : m), '');
+  const offen = alle.filter(a => !a.erledigtAm).sort((a, b) => zeit(b).localeCompare(zeit(a)));
+  const letzte = alle.map(zeit).sort().at(-1) || null;
+  return { offen, letzte };
+}
+
+/**
  * Bestellungen, bei denen laut Zeitleiste der Kunde dran ist (Rueckmeldung, Empfang) - dieselbe
  * Quelle wie "Kunden > Zu tun" (kundenfaelle.mjs). Wer nur wartet, steht dort nie in der Liste;
  * hier ist es der Fall "Kunde antwortet nicht". Wie lange, sagt die Zeitleiste (wartetSeitTagen).

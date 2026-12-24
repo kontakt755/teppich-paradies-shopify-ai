@@ -130,6 +130,11 @@ export function openRueckrufDialog(orderId, status) {
   });
 }
 
+/** Rueckweg dorthin, woher der Sprung kam: aus der Laden-Ansicht (#/laden, ohne Menue) zurueck zum Laden, sonst zu Heute. */
+export function rueckweg(von = state.route.params.get('von')) {
+  return von === 'laden' ? '<a href="#/laden">← Zurück zum Laden</a>' : '<a href="#/heute">← Zurück zu Heute</a>';
+}
+
 export function viewKundenRueckrufe() {
   ensureKundenRueckrufe();
   const r = kunden.rueckrufe;
@@ -147,7 +152,7 @@ export function viewKundenRueckrufe() {
   const erledigt = zeilen.filter(z => z.status === 'erledigt');
   const tests = zeilen.filter(z => z.status !== 'erledigt' && z.testbestellung);
   return `
-    ${auftrag ? '<p><a href="#/heute">← Zurück zu Heute</a> · <a href="#/kunden?tab=rueckrufe">Alle Rückrufe</a></p>' : ''}
+    ${auftrag ? `<p>${rueckweg()} · <a href="#/kunden?tab=rueckrufe">Alle Rückrufe</a></p>` : ''}
     <p class="small muted" style="margin:0 0 10px">Alle Bestellungen mit Beratungswunsch, Maßprüfung „Ja" oder angefragter Verlegung, jede Musterberatung aus dem Warenkorb und jede als „Falsch geliefert“ gemeldete Bestellung – „Nicht erreicht“ zuerst, sonst älteste zuerst. Nachgefasst wird nur hier, nicht in der Laden-Ansicht. Status und Notiz werden lokal auf diesem Mac gespeichert.</p>
     <div class="rows">${offen.length ? offen.map(rueckrufZeileHtml).join('') : emptyState('Keine offenen Rückrufe.', '')}</div>
     ${tests.length ? `<details style="margin-top:14px"><summary>${tests.length} aus Testbestellungen</summary><div class="rows">${tests.map(rueckrufZeileHtml).join('')}</div></details>` : ''}

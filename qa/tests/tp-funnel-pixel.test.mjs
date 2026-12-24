@@ -245,3 +245,45 @@ test('tp_haupt_in_warenkorb: nur Hauptposition, ohne Service und Muster, mit int
   const ev = Array.from(ctx.dataLayer, (a) => Array.from(a)).filter((a) => a[1] === 'tp_haupt_in_warenkorb').map((a) => a[2]);
   assert.deepEqual(ev.map((e) => [e.item_id, e.intern, 'quantity' in e]), [['T-1', undefined, false], ['B-1', '1', false]]);
 });
+
+// Befund 23.12.: tp_sample_form_submit (Musteranfrage per Formular, snippets/tp-lead-events.liquid) fehlte in
+// themeEvents und kam deshalb nie in GA4 an. Jedes Ereignis, das das Theme veroeffentlicht, steht jetzt in der
+// Liste oder ausdruecklich unten als nicht weitergeleitet.
+test('jedes vom Theme veroeffentlichte tp_-Ereignis wird weitergereicht oder ist bewusst ausgenommen', async () => {
+  const { readdirSync } = await import('node:fs');
+  const liste = JSON.parse('[' + /const themeEvents = \[([\s\S]*?)\];/.exec(quelle)[1].replace(/'/g, '"') + ']');
+  const ausgenommen = {
+    tp_bodenwissen_suche: 'Freitext der Suche, erst nach Freigabe',
+    tp_bodenwissen_suche_leer: 'Freitext der Suche, erst nach Freigabe',
+    tp_lead_contact_click: 'nicht weitergeleitet, offen laut Bericht 23.12.',
+    tp_beratung_checkout_gesperrt: 'nicht weitergeleitet, offen laut Bericht 23.12.',
+  };
+  const veroeffentlicht = new Set();
+  for (const ordner of ['snippets', 'blocks', 'sections', 'assets']) {
+    const pfad = new URL(`../../${ordner}/`, import.meta.url);
+    for (const datei of readdirSync(pfad)) {
+      if (!/\.(liquid|js)$/.test(datei)) continue;
+      for (const m of readFileSync(new URL(datei, pfad), 'utf8').matchAll(/publish\(\s*['"](tp_[a-z0-9_]+)['"]/g)) veroeffentlicht.add(m[1]);
+    }
+  }
+  assert.ok(veroeffentlicht.has('tp_sample_form_submit'));
+  const fehlt = [...veroeffentlicht].filter((n) => !liste.includes(n) && !(n in ausgenommen));
+  assert.deepEqual(fehlt, [], `Pixel reicht nicht weiter: ${fehlt.join(', ')}`);
+  assert.ok(liste.includes('tp_sample_form_submit'));
+});
+
+test('tp_sample_form_submit geht mit Formular-ID an GA4', () => {
+  const handler = {};
+  const ctx = {
+    document: { createElement: () => ({}), head: { appendChild() {} }, getElementsByTagName: () => [{ parentNode: { insertBefore() {} } }] },
+    init: { customerPrivacy: {}, context: { document: { location: { href: 'https://x/' } } } },
+    analytics: { subscribe: (name, fn) => { handler[name] = fn; } },
+    browser: { localStorage: { getItem: () => null } },
+  };
+  ctx.window = ctx;
+  vm.runInNewContext(quelle, ctx);
+  handler.tp_sample_form_submit({ customData: { form: 'ContactForm-muster' }, context: { document: { location: { href: 'https://x/products/p' } } } });
+  const ev = Array.from(ctx.dataLayer, (a) => Array.from(a)).filter((a) => a[0] === 'event' && a[1] === 'tp_sample_form_submit');
+  assert.equal(ev.length, 1);
+  assert.equal(ev[0][2].form, 'ContactForm-muster');
+});

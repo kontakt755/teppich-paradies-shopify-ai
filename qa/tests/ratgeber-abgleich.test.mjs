@@ -58,6 +58,8 @@ test('Body: Leerraum und Kommentare zaehlen nicht, Text schon', () => {
   assert.notEqual(normalisiereBody('<p>Hallo</p>'), normalisiereBody('<p>Hallo!</p>'));
   // So formatiert Shopify gespeicherten Text um (gelesen 2026-12-22).
   assert.equal(normalisiereBody('<ol>\n<li>\n<strong>A</strong> Text</li>\n</ol><tr>\n<th>x</th>\n</tr>'), normalisiereBody('<ol>\n<li><strong>A</strong> Text</li>\n</ol><tr><th>x</th></tr>'));
+  // Geschuetztes Leerzeichen: Quelle schreibt &nbsp;, der Shop liefert teils das Zeichen U+00A0 (gelesen 2026-12-23).
+  assert.equal(normalisiereBody('<tr><th>&nbsp;</th><th>5&nbsp;m</th></tr>'), normalisiereBody('<tr>\n<th>\u00a0</th>\n<th>5\u00a0m</th>\n</tr>'));
 });
 
 test('Gleicher Stand: keine Unterschiede', () => {

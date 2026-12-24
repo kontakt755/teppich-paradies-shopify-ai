@@ -219,9 +219,25 @@ test('Vorpruefungen: Merkzettel lesen, nicht eingerichtete zeigen, Chat-Waechter
   assert.match(u.auffaellig.zeile, /Vorprüfung ohne Befund, KI startet wie bisher: ki-lernen-youtube \(Vorprüfung nicht möglich \(abruf\.sh fehlt\)\), auslauf-sammlungen \(Merkzettel unlesbar\)/);
   const text = rendere(u);
   assert.match(text, /Vorprüfungen ohne KI \(4;/);
-  assert.match(text, /gmail-aufraeumen\s+gmail-aufraeumen\s+täglich 7:00 und 13:00/);
+  assert.match(text, /gmail-aufraeumen\s+gmail-aufraeumen\s+stündlich 7–19 Uhr/);
   assert.match(text, /chat-waechter\s+chat-waechter\s+stündlich Mo–Sa\s+.*\s\?\s+40/, 'Chat-Wächter kennt keine Startzahl: Fragezeichen');
   // Ohne Befund: keine Vorpruefungs-Meldung, Abschnitt nur mit Eintraegen
   assert.equal(auffaellig([], [], [{ id: 'x', fehler: false }]).zeile, 'Auffällig: nichts');
   assert.doesNotMatch(rendere({ ...u, vorpruefungen: [] }), /Vorprüfungen ohne KI/);
+});
+
+test('Mitlaeufer mit laengerer Frist: stuendlicher Dienst mit woechentlicher Statusdatei ist nach 5 Tagen nicht auffaellig', () => {
+  // Fall 23.12.2026: sammeldatei (stuendlich) traegt nur den GLS-Abgleich (versand-istkosten, Frist 10 Tage) -
+  // vorher meldete die Uebersicht "kein Erfolg seit 5 Tagen".
+  const defs = [{ id: 'gls', label: L('sammel'), fenster: null, stummNachMin: 14_400 }];
+  const vor = h => new Date(JETZT.getTime() - h * 3_600_000).toISOString();
+  const status = statusJeLabel([{ id: 'gls', titel: 'GLS', ok: true, stumm: false, letzterErfolg: vor(24 * 5) }], defs);
+  assert.equal(status.get(L('sammel')).stummNachMin, 14_400);
+  const geladen = parseLaunchctl(`-\t0\t${L('sammel')}`);
+  const [d] = baueDienste([{ label: L('sammel'), plist: { StartCalendarInterval: { Minute: 0 } } }], geladen, status, JETZT);
+  assert.deepEqual(d.gruende, []);
+  // Ueber der Frist meldet sie weiter.
+  const alt = statusJeLabel([{ id: 'gls', titel: 'GLS', ok: true, stumm: false, letzterErfolg: vor(24 * 11) }], defs);
+  const [d2] = baueDienste([{ label: L('sammel'), plist: { StartCalendarInterval: { Minute: 0 } } }], geladen, alt, JETZT);
+  assert.deepEqual(d2.gruende, ['kein Erfolg seit 11 Tagen']);
 });

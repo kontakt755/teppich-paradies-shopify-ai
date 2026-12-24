@@ -1,12 +1,16 @@
-<a class="tp-kategorie-produktsprung" href="#ResultsList" {{ block.shopify_attributes }}>Direkt zu den Produkten <span aria-hidden="true">↓</span></a>
+{%- comment -%}
+  Sprung zum Produktraster. Standard: Textlink nur am Handy. "Als Knopf" zeigt
+  ihn auf allen Breiten, fuer Kategorien mit Beratung vor dem Raster (Vinylboden).
+{%- endcomment -%}
+<a class="tp-kategorie-produktsprung{% if block.settings.als_knopf %} tp-kategorie-produktsprung--knopf tp-s-btn tp-s-btn--dark{% endif %}" href="#ResultsList" {{ block.shopify_attributes }}>Direkt zu den Produkten <span aria-hidden="true">↓</span></a>
 
 {% stylesheet %}
-  .tp-kategorie-produktsprung {
+  .tp-kategorie-produktsprung:not(.tp-kategorie-produktsprung--knopf) {
     display: none;
   }
 
   @media (max-width: 749px) {
-    .tp-kategorie-produktsprung {
+    .tp-kategorie-produktsprung:not(.tp-kategorie-produktsprung--knopf) {
       display: inline-flex;
       align-items: center;
       gap: 6px;
@@ -17,10 +21,14 @@
       text-underline-offset: 3px;
     }
 
-    .tp-kategorie-produktsprung:focus-visible {
-      outline: 2px solid currentColor;
-      outline-offset: 3px;
+    .tp-kategorie-produktsprung--knopf {
+      width: 100%;
     }
+  }
+
+  .tp-kategorie-produktsprung:focus-visible {
+    outline: 2px solid var(--tp-ink, #1d1a17);
+    outline-offset: 3px;
   }
 {% endstylesheet %}
 
@@ -28,7 +36,9 @@
 {
   "name": "TP Produktsprung",
   "tag": null,
-  "settings": [],
+  "settings": [
+    { "type": "checkbox", "id": "als_knopf", "label": "Als Knopf zeigen (Handy und Desktop)", "default": false }
+  ],
   "presets": [{ "name": "TP Produktsprung" }]
 }
 {% endschema %}

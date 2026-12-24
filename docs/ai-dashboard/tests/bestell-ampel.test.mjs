@@ -47,6 +47,20 @@ test('Rot: Liefertermin vorbei, Einkauf ungeklaert, Storno, 14 Tage beim Liefera
   assert.equal(handgriffText(liegt), 'Eingetroffen – noch packen · heute');
 });
 
+test('Offenes Storno bleibt rot, auch wenn die Bestellung abgehakt oder abgeschlossen ist - sonst zaehlt "Heute" etwas, das niemand findet', () => {
+  const stornos = new Set(['S']);
+  const status = { a: { status: 'bestellt', bestelltAm: tag(2) } };
+  const faelle = { versendet: { fulfillmentstatus: 'FULFILLED' }, 'frisch abgehakt': { abgehakt: { zeit: tag(1), von: 'Test' } }, 'lange abgehakt': { abgehakt: { zeit: tag(9), von: 'Test' } } };
+  for (const [name, extra] of Object.entries(faelle)) {
+    const z = zeile('S', [wp('a')], status, extra);
+    assert.notEqual(ampel(z).stufe, 'rot', name);
+    assert.deepEqual([...kurz(ampel(z, { stornos })), handgriffText(ampel(z, { stornos }))], ['rot', 'storno', 'Storno-Mail lesen, Kunde informieren · heute'], name);
+  }
+  // reine Musterbestellung: der Haken wird dort eigens geprueft
+  for (const n of [1, 9]) assert.deepEqual(kurz(ampel(zeile('S', [wp('m', { istMuster: true })], {}, { abgehakt: { zeit: tag(n), von: 'Test' } }), { stornos })), ['rot', 'storno'], `Muster, vor ${n} Tagen abgehakt`);
+  for (const extra of [{ storniert: true }, { testbestellung: true }]) assert.equal(ampel(zeile('S', [wp('a')], status, extra), { stornos }).stufe, null, JSON.stringify(extra));
+});
+
 test('Gelb: bezahlt und nicht bestellt, Ware eingetroffen, 7 bis 13 Tage beim Lieferanten', () => {
   const neu = ampel(zeile('N', [wp('a')]));
   assert.deepEqual([...kurz(neu), neu.wort, handgriffText(neu)], ['gelb', 'bestellen', 'Noch nicht bestellt', 'Beim Lieferanten bestellen · heute']);
@@ -152,4 +166,43 @@ test('Rangfolge und Sortierung: rot vor gelb vor ruhig, je Stufe die aelteste zu
   const z = (orderId, stufe, datum) => ({ orderId, datum, bestellAmpel: { stufe } });
   const sortiert = sortiereNachAmpel([z('r2', null, '2026-11-01'), z('g1', 'gelb', '2026-11-20'), z('r1', 'rot', '2026-11-25'), z('g0', 'gelb', '2026-11-02'), z('r0', 'rot', '2026-11-03')]);
   assert.deepEqual(sortiert.map(x => x.orderId), ['r0', 'r1', 'g0', 'g1', 'r2']);
+});
+
+test('Zusatzgrund ab_passt: Plakette nennt die Belege, bei mehreren Moeglichkeiten Gegengrund und die anderen Bestellungen; Knoepfe gehen den vorhandenen Weg', async () => {
+  const { zusatzGrund } = await import('../lib/bestell-zusatzgruende.mjs');
+  const zeile = (v, mehr = {}) => ({ orderId: 'O1', orderName: '#9001', abVorschlag: v, ...mehr });
+  const eindeutig = { belegId: 'm4', datum: '2026-11-12T08:00:00Z', art: 'eindeutig', passt: ['Artikelnummer', 'Farbe', 'Menge'], dagegen: [], auch: [], link: 'https://mail.example/m4' };
+  const g = zusatzGruende(zeile(eindeutig)).find(x => x.grund === 'ab_passt');
+  assert.deepEqual([g.stufe, g.wort, g.handgriff], ['gelb', 'AB 12.11. passt: Artikelnummer, Farbe, Menge', 'Auftragsbestätigung ansehen und zuordnen']);
+  assert.match(g.titel, /ohne unsere Bestellnummer.*Dafür: Artikelnummer, Farbe, Menge\..*zugeordnet wird erst mit „Ja, gehört dazu“/);
+  assert.deepEqual(zusatzGrund('ab_passt').knopf(zeile(eindeutig)).map(k => [k.text, k.aktion, !!k.leise]), [['AB ansehen', 'ansehen', true], ['Ja, gehört dazu', 'zuordnen', false], ['passt nicht', 'ablehnen', true]]);
+  const mehrdeutig = { ...eindeutig, art: 'mehrdeutig', passt: ['Bezeichnung'], dagegen: ['Menge weicht ab (AB 4 Stk., bestellt 5)'], auch: ['#9003'], link: null };
+  const m = zusatzGruende(zeile(mehrdeutig)).find(x => x.grund === 'ab_passt');
+  assert.equal(m.wort, 'AB 12.11. passt vielleicht: Bezeichnung · Menge weicht ab (AB 4 Stk., bestellt 5) · auch möglich: #9003');
+  assert.match(m.titel, /könnte zu dieser Bestellung gehören.*Dagegen: Menge weicht ab.*Auch möglich: #9003\./);
+  assert.deepEqual(zusatzGrund('ab_passt').knopf(zeile(mehrdeutig)).map(k => k.aktion), ['zuordnen', 'ablehnen'], 'ohne Link kein "AB ansehen"');
+  // Fehlt das Feld oder hat es nicht die erwartete Form, passiert nichts (anderer Stand des Servers).
+  for (const z of [{}, { orderId: 'O1' }, zeile({ art: 'eindeutig' }), zeile({ ...eindeutig, art: 'sicher' }), zeile(eindeutig, { storniert: true })]) {
+    assert.equal(zusatzGruende(z).some(x => x.grund === 'ab_passt'), false);
+  }
+  // Klick: derselbe Weg wie jede Beleg-Zuordnung von Hand (/api/einkauf/belege), nichts sonst.
+  const rufe = []; const meldungen = []; let geladen = 0;
+  const fetchVorher = globalThis.fetch; const openVorher = globalThis.open;
+  globalThis.fetch = async (url, opt) => { rufe.push([url, opt.method, JSON.parse(opt.body)]); return { ok: rufe.length < 3, status: 400, json: async () => ({ error: 'Beleg nicht gefunden' }) }; };
+  const offen = []; globalThis.open = (...a) => { offen.push(a); };
+  try {
+    const hilfen = { neuLaden: () => { geladen += 1; }, toast: (...a) => meldungen.push(a) };
+    await zusatzGrund('ab_passt').klick(zeile(eindeutig), { ...hilfen, aktion: 'zuordnen' });
+    await zusatzGrund('ab_passt').klick(zeile(eindeutig), { ...hilfen, aktion: 'ablehnen' });
+    await zusatzGrund('ab_passt').klick(zeile(eindeutig), { ...hilfen, aktion: 'zuordnen' });
+    await zusatzGrund('ab_passt').klick(zeile(eindeutig), { ...hilfen, aktion: 'ansehen' });
+    await zusatzGrund('ab_passt').klick(zeile(eindeutig), { ...hilfen, aktion: 'irgendwas' });
+  } finally { globalThis.fetch = fetchVorher; globalThis.open = openVorher; }
+  assert.deepEqual(rufe.map(r => [r[0], r[1], r[2]]), [
+    ['/api/einkauf/belege', 'POST', { aktion: 'zuordnen', mailId: 'm4', orderIds: ['O1'] }],
+    ['/api/einkauf/belege', 'POST', { aktion: 'ablehnen', mailId: 'm4', orderIds: ['O1'] }],
+    ['/api/einkauf/belege', 'POST', { aktion: 'zuordnen', mailId: 'm4', orderIds: ['O1'] }]]);
+  assert.deepEqual(meldungen, [['Auftragsbestätigung zugeordnet'], ['Vorschlag verworfen'], ['Nicht gespeichert: Beleg nicht gefunden', 'crit']]);
+  assert.equal(geladen, 2, 'nach einem Fehler wird nicht neu geladen');
+  assert.deepEqual(offen, [['https://mail.example/m4', '_blank', 'noopener']]);
 });

@@ -183,6 +183,13 @@
   object-fit: cover;
 }
 
+/* Klebereimer: breites Produktbild auf weissem Grund, im Quadrat ganz zeigen
+   statt links und rechts abschneiden (am Desktop: tp-mega-menu.css). */
+.menu-drawer .tp-dn-row[href$="/collections/zubehoer-kleber-fixierung"] .tp-dn-row__media img {
+  background: #fff;
+  object-fit: contain;
+}
+
 .menu-drawer .tp-dn-row__media svg {
   width: 24px;
   height: 24px;
@@ -423,8 +430,13 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
   list-style: none;
 }
 
-/* "Alle" und ein einzelnes letztes Feld fuellen die Zeile */
-.menu-drawer .tp-dn-wahl > li:is(:first-child, :last-child:nth-child(even)) {
+.menu-drawer .tp-dn-wahl + .tp-dn-wahl--teil {
+  margin-top: 8px;
+}
+
+/* "Alle" und ein einzelnes letztes Feld fuellen die Zeile. --teil: ohne "Alle" davor */
+.menu-drawer .tp-dn-wahl:not(.tp-dn-wahl--teil) > li:is(:first-child, :last-child:nth-child(even)),
+.menu-drawer .tp-dn-wahl--teil > li:last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
 
@@ -895,6 +907,15 @@ header-drawer:not([data-tp-bilder]) .tp-dn-foot img {
 
 .menu-drawer .tp-dn-list__sub .tp-ms-gruppen--drawer {
   margin: 0.5rem -8px 0;
+}
+
+/* Ueberschrift "Art" und Marken-Felder buendig mit den Feldern darueber */
+.menu-drawer .tp-dn-list__sub > .tp-nav-group {
+  margin-inline: 0;
+}
+
+.menu-drawer .tp-dn-list__sub .tp-ms-gruppen--drawer .tp-dn-wahl {
+  margin-inline: 8px;
 }
 
 .menu-drawer .tp-ms-gruppe--farbe .tp-nav-chip {

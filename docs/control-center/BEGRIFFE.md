@@ -27,6 +27,7 @@ Leute im Laden genauso wie fuer alte Hasen).
 | – (neu 28.10.) | **Hausverwaltungen** | Menue „Kunden & Einkauf“, Seite und To-do „Hausverwaltungen: N wieder melden“; Verwaltungen mit Ansprechpartner, Objekten und Angeboten. Die Erstansprache bleibt unter „Genossenschaften“ |
 | – (neu 26.11.) | **Ausschreibungen** | Menue „Weitere Bereiche“ (nur Inhaber), Seite „Ausschreibungen“: öffentliche Verfahren offen nach Frist, darunter „Neu im Suchlauf, noch nicht geprüft“ und „Erledigt oder abgesagt“. Pillen: In Arbeit, Wir bieten, Beobachten, Extern, Abgegeben, Nicht geboten, Verpasst, Ungeprüft |
 | – (neu 28.11.) | **Onlineshop** | Menue „Weitere Bereiche“ (nur Inhaber), Reiter **Gewinn je Kauf** und **Preiskontrolle**. Je Kauf: Erlös netto, Einkauf, Ketteln/Zuschläge, Weg zum Kunden, Zahlungsgebühr, **Rohertrag**; Güte **belegt** (Rechnung/AB), **geschätzt** (EK-Liste und Tarife), **unbekannt** (mit „Fehlt: …“). Preiskontrolle: **Nötig mindestens** (Preis brutto je Verkaufseinheit für 30 % Rohertrag), **inzwischen angehoben**, **nicht vergleichbar** (Einheiten passen nicht) |
+| – (neu 24.12.) | **Google-Suche** | Menue „Weitere Bereiche“ (nur Inhaber), Seite „Google-Suche (SEO)“. **Einblendungen** (Impressionen), **Platz** (Position), **Rankingchancen**, **Doppelungen** (zwei eigene Seiten für dieselbe Suche; Lesart „gemeinsam angezeigt“, „Konkurrenz möglich“ oder „nicht bestimmbar“), **Gewinner und Verlierer**, **Ruhezeiten** (Seite bis zum Datum nicht ändern, weil eine Messung läuft) |
 | Kunden & Einkauf, Shop & Inhalte, Verwaltung (Menuegruppen) | **Weitere Bereiche** | Eine aufklappbare Gruppe statt drei (2026-11-11, #2143); aeltere Zeilen hier nennen noch die alten Gruppennamen. Technik, Entscheidungen, Bereiche, Kennzahlen und Verlauf ohne Menuepunkt (Werkbank) |
 | – (neu 03.11.) | **Wer kettelt?** | Frage im Bestelldialog je gekettelten Teppich: „Lieferant kettelt, direkt an Kunden“ oder „Unser Kettler“; in der Kundenakte kurz „Kettelt“ |
 | Einkauf | **Bestellen** | Menue und Seitentitel; gemeint ist immer: wir bestellen beim Lieferanten. Die Bestellungen der Kunden heissen weiter „Bestellungen“ |
@@ -35,6 +36,7 @@ Leute im Laden genauso wie fuer alte Hasen).
 | Belege (Reiter) | **Lieferantenpost** | seit 08.12.2026 nicht mehr im Dashboard (Inhaber); die Belege laufen im Hintergrund weiter |
 | AB | **Auftragsbestätigung** | ausgeschrieben in Ueberschriften und Feldern |
 | – (neu 04.12.) | **vermutlich versendet** / **vermutlich unterwegs zu uns** | gelber Hinweis in der Bestellliste: der Lieferant hat die Rechnung geschickt (bei einzeln geprüften Herstellern am Versandtag). Knöpfe „Versand buchen“ (öffnet den Versand-Dialog) und „stimmt nicht“. Im Positionstext: „AB da (…, laut Beleg, noch nicht geprüft)“, „Rechnung da (…)“ – Vermerke des Dienstes, keine Bestätigung |
+| – (neu 23.12.) | **AB … passt** / **AB … passt vielleicht** | gelber Hinweis in der Bestellliste: eine Auftragsbestätigung ohne unsere Bestellnummer passt nach ihrem Inhalt zu dieser Bestellung. „passt: Artikelnummer, Farbe, Menge“ = nur diese Bestellung kommt in Frage; „passt vielleicht“ nennt den Gegengrund und andere mögliche Bestellungen. Knöpfe „AB ansehen“, „Ja, gehört dazu“ (ordnet den Beleg zu) und „passt nicht“. Nur ein Vorschlag, der Dienst bucht daraus nichts |
 | – (neu 04.12.) | **still abgehakt** / **Versandmeldung da** | der Dienst hat eine Position selbst als „raus“ gebucht, weil Versandmeldung oder Rechnung am Versandtag sicher zugeordnet ist und das Lieferziel Kunde vermerkt war (mit Shopify-Versand und Kundenmail); „Versandmeldung da“ ist der Belegvermerk dazu |
 | – (neu 13.11.) | **Einkauf über Verkauf** | rote Zeile in Lieferantenpost, an der Auftragskarte und auf „Heute“: der Lieferant berechnet mehr, als der Kunde netto bezahlt hat. Knopf „Nachricht an Vertreter“ (fertiger Text, nichts wird gesendet) |
 | Wiedervorlage | **wieder melden (am)** | Spalten, Kacheln, Leerzustaende |
@@ -410,9 +412,21 @@ gebraeuchlich), Erfassen.
 - **Ladenpost (22.12.)** = Vollbild-Seite `#/post` (Knopf „Ladenpost öffnen“ in der Ansicht Laden): das Laden-Postfach mit
   allen Ordnern, Suche und Anhängen, rechts der Kunde mit Bestellungen und **Verlauf**. „Aus dem Hauptpostfach
   geantwortet“ nennt nur den Zeitpunkt, nie den Inhalt.
-- **Was ist zu tun** (Ladenpost, 22.12.) = je Kunde genau eine Liste: **Neu** (noch niemand dran), **Wir sind dran**, **Nachfassen**
-  (Termin erreicht), **Warten auf Kunde**, **Warten auf Lieferant**, **Erledigt**. Das jüngste Ereignis entscheidet, eine neue Mail
+- **Was ist zu tun** (Ladenpost, 22.12.) = je Kunde genau eine Liste: **Neu** (noch niemand dran), **Wir sind dran**, **Heute fällig**
+  (Nachfassen oder Wieder melden erreicht; bis 23.12. „Nachfassen“), **Warten auf Kunde**, **Warten auf Lieferant**, **Wieder melden**
+  (ein Tag ist vorgemerkt, noch nicht erreicht), **Erledigt**. **Übersicht** (23.12.) = Startansicht beim Öffnen: **An dich übergeben**,
+  **Kunde wartet auf uns**, **Heute fällig: nachfassen, wieder melden**, **Wir warten**, Erledigt eingeklappt; je Zeile eine
+  Statuszeile („Anna kümmert sich · geantwortet gestern 14:10 · wartet auf Kunde · nachfassen am 29.12.“).
+  **Übergeben an …** = Vorgang mit kurzer Notiz an einen Kollegen geben, der bisherige ist entlastet. **Wieder melden am** = Tag,
+  an dem ein Vorgang, bei dem wir dran sind, wieder oben steht (Begriff für „Wiedervorlage“). **Telefonat**: **Angerufen – erreicht**,
+  **Nicht erreicht**, **Rückruf vereinbart …** (mit Tag). **… schreibt gerade** = ein Kollege hat eine Mail an diesen Kunden
+  angefangen. **Rückgängig** = 10 Sekunden nach „Erledigt“. **In der Kundenakte** = Treffer der Suche aus der Kundenakte. Das jüngste Ereignis entscheidet, eine neue Mail
   öffnet Erledigtes wieder. **Entwurf von Claude** = Vorschlag im Textfeld, gesendet wird nur mit „Senden“.
+- **Aktuell / Bestätigungen / Älter** (Ladenpost, 23.12.) = Filter in „Wir sind dran“: was eine Antwort braucht, Auftragsbestätigungen
+  von Lieferanten, seit über 14 Tagen Offenes ohne Zuständigen. Links zählt nur „Aktuell“.
+- **Textbaustein** (Ladenpost, 23.12.) = gespeicherte Antwort zum Einfügen, gilt für alle. **Angefangene Mail** = noch nicht
+  gesendeter Text an diesem Rechner. **Von <Name> übernehmen** = ein Kollege ist nicht da, jemand anderes kümmert sich.
+  **Eigene Adresse** = Mail von uns selbst oder einem Kollegen, kein Kunde.
 - **Ware unterwegs / Gesehen (11.11.)** = Abschnitt in der Ansicht Laden: von diesem Lieferanten ist in den letzten
   7 Tagen eine Rechnung gekommen, die Ware ist dann meist schon verladen. „Gesehen“ blendet die Zeile aus.
 - **Abholung <Ort>, dann zum Kettler (05.12.)** = Kettler-Weg, bei dem der Lieferant nicht liefert, sondern die Ware an
@@ -513,3 +527,19 @@ gebraeuchlich), Erfassen.
 - **Verlauf** (Dolmetscher) = die letzten 15 Nachrichten mit Zeit, Von, Text, Zustellung und Antwort.
 - **WhatsApp-Dolmetscher** (Seite Dolmetscher, nur Inhaber) = Karte zum Dienst, der Aufträge der Verkäufer auf Deutsch und Türkisch an den Abholer schickt und dessen Antwort zurückübersetzt: läuft er, die letzten 10 Vorgänge, Stand der beiden WhatsApp-Vorlagen.
 - **WhatsApp-Vorlagen bei Meta** = die zwei Standardtexte (Auftrag, Antwort), die WhatsApp außerhalb des 24-Stunden-Fensters verlangt. Stand: freigegeben · wird geprüft · abgelehnt.
+- **Angebote nachfassen** (Kunden › Angebote, Inhaber und Mitarbeiter mit Betrag seit 23.12.2026, vorher „Lexware-Angebote nachfassen“) = je Kunde das höchste offene Lexware-Angebot. Gruppen: **Heute anrufen – die N wichtigsten** (höchstens fünf Karten: zuerst wer auf uns wartet, dann nach Nutzen), **Weitere, die heute dran sind**, **Älter als 60 Tage – entscheiden: anrufen oder abschließen**, **Wartet oder noch nicht dran**, **Ausgeblendet, weil erledigt** (seit 23.12.2026 abends, vorher „Abgeschlossen (kein Interesse)“).
+- **Kunde wartet auf uns** (Angebote nachfassen) = der Kunde hat geschrieben, und seitdem kam nichts von uns (keine Mail aus verkauf@ oder kontakt@, kein neues Angebot, kein Vermerk „Gesprochen“ o. ä.). Steht ganz oben, rot. Aus kontakt@ steht nur „Kunde hat am … geschrieben“, nie Betreff oder Inhalt.
+- **Chance hoch/mittel/gering** (Angebote nachfassen) = feste Regel, kein KI-Urteil: bis 30 Tage mittel, über 60 Tage gering, dazwischen unter 3.000 € mittel, sonst gering; hat sich der Kunde gemeldet, eine Stufe höher; wartet er auf uns, hoch.
+- **Nach Nutzen** (Sortierung, Standard) = Chance × Betrag (hoch 0,6, mittel 0,3, gering 0,1) – nur die Reihenfolge, keine Prognose.
+- **Ausgeblendet, weil erledigt** = in Lexware noch offen, aber erledigt: Variante angenommen, Termin im Kalender, Rechnung gestellt oder als Ergebnis „Beauftragt“/„Abgesagt“ vermerkt. In Lexware schließt das weiter nur ein Mensch.
+- **Nicht erreicht / Gesprochen / Kunde meldet sich / Beauftragt / Abgesagt, weil …** (Ergebnis des Kontakts, vorher „Angerufen / Kunde meldet sich / Kein Interesse“) = Vermerk nur im Control Center mit wer und wann; in Lexware ändert sich nichts. „Kunde meldet sich“ ruht 14 Tage, eine **Wiedervorlage** bis zum gewählten Tag. Absagegründe: zu teuer, woanders gekauft, Projekt verschoben oder fällt aus, keine Rückmeldung, anderer Grund.
+- **Notiz, Wiedervorlage, zuständig** (Angebote nachfassen) = ein Satz zum Gespräch, ein Tag zum Wiederanrufen, wer sich kümmert (Name oder Kürzel).
+- **E-Mail vorbereiten** (Angebote nachfassen) = öffnet das eigene Mailprogramm mit fertigem Nachfass-Text; abschicken tut der Mensch.
+- **Bitte prüfen** (Service-Anfragen) = der Lexware-Abgleich fand mehrere passende Kontakte; den Stand bitte von Hand setzen.
+
+## Neu: Bestelltext aus Angebot (23.12.2026, erst nach Einschalten sichtbar)
+
+- **Aus Angebot** (Bestellen, Reiter) = Bestelltexte aus angenommenen Lexware-Angeboten, je Lieferant ein Feld mit **Bestelltext kopieren**. Hier wird nichts gesendet und nichts als bestellt eingetragen.
+- **Unklar – von Hand klären** (Aus Angebot) = Artikel, Farbe, Maß oder Menge sind nicht eindeutig; der Grund steht dabei. **Positionen kopieren** nimmt die Zeilen aus dem Angebot mit, Lieferant und Artikelnummer ergänzt du selbst.
+- **Nichts zu bestellen: N Angebote, ansehen** (Aus Angebot) = eingeklappte Liste der Angebote, die nur Arbeit oder eigenen Bestand enthalten, mit ihren Positionen zum Gegenlesen.
+- **Aus eigenem Bestand** / **Leistung mit Material** / **Arbeit** (Aus Angebot) = Positionen, die nicht im Bestelltext stehen, damit nichts still fehlt.

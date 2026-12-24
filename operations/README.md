@@ -1580,8 +1580,24 @@ unlesbarem Stand; gelb „Sicherungsstand fehlt“, wenn `sicherungsstand.json` 
 `net.teppich-paradies.sicherung-ausser-haus` legt taeglich um 23:00 Uhr das neueste Tagesarchiv mit
 gpg (AES-256) verschluesselt in den Dropbox-Ordner `Teppich Paradies Sicherung`
 (`scripts/sicherung-ausser-haus.mjs`, 14 Tage Frist). Jeder Lauf entschluesselt die abgelegte Datei
-noch einmal und vergleicht die Pruefsumme. Der Stand steht in `sicherung-ausser-haus.json`;
-ein Fehlschlag oder mehr als 48 Stunden ohne Kopie werden auf „Heute“ zum roten To-do.
+noch einmal und vergleicht die Pruefsumme. Danach wartet er bis zu 45 Minuten, bis die Dropbox-App die
+Datei hochgeladen hat (Upload-Zustand der Datei im Dropbox-Ordner, ueber `osascript`; kein eigener
+Dropbox-Zugang); sonst endet er mit „… noch nicht in der Dropbox angekommen“ und dem letzten Grund (einzelne Lese-
+fehler oder kurze Dropbox-Meldungen brechen das Warten nicht ab). Die entschluesselte Probe ist vor dem
+Warten geloescht; Zwischenordner eines abgebrochenen Laufs (`.ausser-haus-*`, aelter als 2 Std.) raeumt
+der naechste Lauf weg. Alte Kopien werden erst nach bestaetigtem Upload geloescht; klemmt der Upload,
+raeumt der Lauf nur jenseits der doppelten Frist (28 Tage) und behaelt die letzte bestaetigte Kopie; ist
+der Stand unlesbar, loescht er dann nichts. Laesst sich ein alter Zwischenordner nicht entfernen, steht ein
+Hinweis im Protokoll und die Sicherung laeuft weiter. **Bekannte Grenzen:** Bei unveraendertem Archiv
+zaehlt nur, dass die Tageskopie da ist (eine danach beschaedigte Kopie desselben Tages faellt erst mit dem
+naechsten Archiv auf); das Alter der Kopien kommt aus Name und Mac-Uhr, eine weit vorgehende Uhr (z. B. ein
+Jahr) laesst den ersten bestaetigten Lauf alle anderen Tageskopien loeschen.
+**Monatskopie (vorbereitet, aus):** mit `TP_SICHERUNG_MONATSKOPIE=1` in der Plist bleibt die erste
+Kopie jedes Monats als `monatlich/<jjjj-mm>.tar.gz.gpg` 12 Monate liegen (heute 0,22 GB je Monat,
+wachsend). Das haelt Kundendaten verschluesselt bis zu 12 statt 0,5 Monate ausser Haus und wird erst
+nach dem Ja des Inhabers eingeschaltet. Der Stand steht in `sicherung-ausser-haus.json`; ein Fehlschlag oder mehr als 48 Stunden ohne
+Kopie werden auf „Heute“ zum roten To-do. Die Huellen beider Sicherungsdienste melden „stumm“ nach
+26 Stunden ohne Erfolg (`DIENST_HUELLEN` in `lib/routinen.mjs`).
 
 Einrichten und Umstellen: `bash operations/scripts/dienste-einrichten.sh --nur-sicherung` **nur aus
 `~/tp-dashboard`** starten, und erst nachdem dort `main` nachgezogen ist. Das Skript schreibt den Pfad
@@ -1647,7 +1663,7 @@ Schritt 9. Ablauf: `git fetch`, Zusammenfuehren nur im Kopf (`merge-tree`), den 
 in einer losgeloesten Probekopie testen (`dashboard:test`, bei `operations/` bzw. `social/` auch
 deren Suiten, nie mit echten Betriebsdaten), auf Ruhe warten (keine Codex-Automation laeuft in
 diesem Checkout, zwei Minuten keine Eingabe im Dashboard), genau den getesteten Commit vorspulen,
-betroffene Dienste neu starten (Dashboard, Sync bei `operations/`, Social bei `social/`; reine
+betroffene Dienste neu starten (Dashboard; Sync, Telegram-Abholer und WhatsApp-Dolmetscher bei `operations/`; Social bei `social/`; reine
 Theme-, Regel- und Lehren-Aenderungen starten nichts) und pruefen, dass sie wieder antworten.
 Antwortet ein Dienst nicht, geht der Lauf auf den Commit von vorher zurueck (`reset --keep`) und
 startet erneut. Aendert sich `package-lock.json`, installiert die Probe die Bibliotheken frisch
@@ -1961,7 +1977,13 @@ laufen von Hand, einmal im Monat.
 npm run -s belege:monat -- --monat 2026-10              # Probelauf: liest, schreibt nichts
 npm run -s belege:monat -- --monat 2026-10 --schreiben  # legt ab und baut das Druck-PDF
 npm run -s belege:bank -- <kontoauszug.csv|camt053.xml|kontoauszug.pdf> # Liste je Empfaenger, grobe Zuordnung
+npm run -s belege:fehlen -- --monat 2026-11             # Abbuchungen ohne Beleg, nur lesend
 ```
+
+`belege:fehlen` nimmt dieselbe Zuordnung wie die Belegmappe (`mappeDaten` in `operations/scripts/belege-mappe.mjs`),
+schreibt aber nichts: je Abbuchung ohne Beleg Datum, Betrag, Empfaenger, was fehlt und wo sie im Auszug steht.
+Abbuchungen juenger als sieben Tage stehen getrennt (der Beleg kommt oft noch). Reichen die Bankdaten nicht bis zum
+Monatsende, steht das dabei; ganz ohne Bankdaten oder mit leerem Archiv heisst es „nicht geprueft“ (Exit 1).
 
 - **Handbelege** (Portal-Download wie Google Ads, SumUp, eBay, Amazon; Scan eines Papierbelegs):
   `npm run -s belege:hand -- --monat 2026-11 --anbieter Google --schluessel google.com <datei.pdf …> [--schreiben]`
@@ -2330,7 +2352,7 @@ naechste Takt startet wieder.
 |---|---|---|---|
 | `ki-lernen-youtube` (taeglich 21:00) | `ki-lernen:vorpruefung` | `abruf.sh liste` (yt-dlp, oeffentlich, merkt nichts) | die Liste Videos enthaelt oder der Abruf nicht sauber lief |
 | `auslauf-sammlungen-abgleichen` (montags) | `auslauf-sammlungen:vorpruefung` | Admin API lesend: aktive Produkte mit Tag `auslauf` (Zugang des Sync-Dienstes) | eine der vier Kategorien zwischen leer und gefuellt wechselt, Auslaufware ohne Kategorie neu ist, kein Lauf vermerkt oder 28 Tage Pflichtlauf (das Menue liest die Vorpruefung nicht) |
-| `gmail-aufraeumen` (taeglich 7:00, 13:00) | `gmail-aufraeumen:vorpruefung` | IMAP nur lesend (`imap-lesen.mjs`, nur Kennungen), Zugang `nachfassen/postfach.json` | eine Mail im Posteingang der letzten 2 Tage (ohne Shopify-Bestellmails und eigene Domain) beim letzten abgeschlossenen Lauf noch nicht dabei war oder 48 Std. Pflichtlauf |
+| `gmail-aufraeumen` (stuendlich 7-19 Uhr) | `gmail-aufraeumen:vorpruefung` | IMAP nur lesend (`imap-lesen.mjs`, nur Kennungen), Zugang `nachfassen/postfach.json` | eine Mail im Posteingang der letzten 2 Tage (ohne Shopify-Bestellmails und eigene Domain) beim letzten abgeschlossenen Lauf noch nicht dabei war (hoechstens jede zweite Stunde, `SORTIER_STUNDEN`), Telegram-Antworten offen sind oder 48 Std. Pflichtlauf |
 
 Die Skripte aendern nichts im Shop und im Postfach; Labeln, Archivieren und Menue bleiben bei der KI. Einzurichten ist nichts
 (kein Dienst, keine Plist): die Zeile in der `SKILL.md` der Aufgabe als ersten und letzten Schritt reicht.
@@ -2425,3 +2447,49 @@ Ein Ping wird nur gespeichert, wenn sich die Teile ändern oder der gespeicherte
   Mac, aber seit 15 Minuten stehendem Teil „Telegram-Abholer steht“ bzw. „Control Center antwortet nicht“; bei Rückkehr „Mac ist wieder da
   (Ausfall HH:MM bis HH:MM)“. Zeiten in Europe/Berlin. Der Cron schreibt nur bei Zustandswechsel in KV (Gratis-Tarif: 1000 Schreibvorgänge/Tag,
   die Pings allein sind 288). Secrets stehen nie im Repository und nie in Ausgaben.
+
+## SEO-Monitor (von Hand, ohne KI, seit 24.12.2026)
+
+`npm run -s seo:monitor` rechnet aus Tabellen der Google Search Console die Ansicht „Google-Suche“
+im Control Center (`#/seo`, nur Inhaber): Kennzahlen 28 gegen 28 Tage, Rankingchancen je Platzbereich,
+Doppelungen, Gewinner und Verlierer, Verlust über Monate (erst ab sieben vollen Monaten). Regeln in
+`lib/seo-monitor.mjs` und `lib/schreibweisen.mjs`, Tests `tests/seo-monitor.test.mjs`. Keine KI, keine Aufgabenliste: Was daraus
+gemacht wird, steht in der Werkbank oder in den Issues.
+
+**Rankingchancen** sind eine Reihenfolgehilfe, keine Prognose: Schreibweisen derselben Suche werden zu einem Thema
+zusammengelegt (ab 20 Einblendungen), Punkte = Einblendungen × Nähe (Platz 4–10: 1 · 11–20: 0,7 · 21–30: 0,35 ·
+1–3: 0,3) × Gewicht der Absicht × Nachfrage (Suchvolumen, höchstens 1,5). Ortsfremde, fremdsprachige und
+ausgeschlossene Suchen bekommen 0 Punkte; Platz 1–3 fast ohne Klick zählt nur zu 30 %.
+
+**Doppelungen** tragen eine Lesart: „gemeinsam angezeigt“ (beide Seiten haben zusammen über 10 % mehr Einblendungen
+als die Suchanfrage insgesamt, stehen also im selben Ergebnis), „Konkurrenz möglich“ oder „nicht bestimmbar“ (Suche
+fehlt im Gesamtexport). Ihre Zahl steigt mit der Sichtbarkeit und ist keine Kennzahl.
+
+Datenordner `$TP_PRIVAT_DIR/seo-monitor/` (anderer Ordner: `-- --ordner <pfad>`), nie im Repository:
+
+- `export/` – Exporte der Search Console („Leistung“ → „Exportieren“ → CSV), entpackt, je ZIP ein
+  Unterordner. Die Art erkennt der Monitor an der Kopfzeile, nicht am Dateinamen. Für Gewinner und
+  Verlierer den Export mit Datumsvergleich „Letzte 28 Tage mit vorherigem Zeitraum“ dazulegen, für
+  Doppelungen Exporte einzelner Seiten (Filter „Seite“; die `Filter.csv` muss im selben Ordner liegen).
+  CSV nicht über Excel speichern: aus Position 8,5 wird sonst ein Datum; solche Werte zählt der
+  Monitor als „nicht lesbar“, statt sie zu raten.
+- `monate/JJJJ-MM-seiten.csv` – Seiten-Tabelle je vollem Monat für den Langzeitvergleich.
+- `suchvolumen.json` – optional, `{"begriffe": [{"begriff", "volumen_monat", "intention"}]}`.
+- `rankingchancen-ausschluss.csv` – optional, von Hand gepflegt, `suchanfrage;grund` je Zeile: Suchen, die nicht
+  zu uns passen. Der Grund steht als Hinweis in der Liste.
+- `ruhezeiten.json` – von Hand gepflegt, `{"ruhezeiten": [{"adresse", "bis", "grund"}]}`: Seiten, die
+  wegen einer laufenden Messung bis zum Datum nicht geändert werden. Abgelaufenes blendet die Ansicht
+  aus; ein `*` in der Adresse steht für eine Gruppe von Seiten.
+- `auswertung.json` – Ergebnis; `abruf/`, `zugang.json` – siehe unten.
+
+**Abruf ohne Handarbeit** (`-- --abrufen`, nur lesend, Scope `webmasters.readonly`,
+`lib/search-console.mjs`): holt alle Tabellen samt fehlender Monate und rechnet danach. Einmalig nötig,
+nur durch den Inhaber:
+
+1. im vorhandenen Google-Cloud-Projekt die „Google Search Console API“ einschalten,
+2. am Mac `npm run -s seo:monitor -- --anmelden` ausführen und im Browser mit dem Konto bestätigen,
+   das die Search Console sieht.
+
+Die Anmeldung nimmt den OAuth-Client aus `google-antworten/zugang.json` und legt einen eigenen Zugang in
+`seo-monitor/zugang.json` (0600) ab. Liegen Export und Abruf vor, zählt der Satz mit dem neueren letzten
+Tag. Scheitert ein Abruf, bleibt der vorige Stand unverändert. Ein Mac-Dienst ist noch nicht eingerichtet.

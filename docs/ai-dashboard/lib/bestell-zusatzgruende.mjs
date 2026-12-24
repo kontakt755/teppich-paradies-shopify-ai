@@ -19,9 +19,40 @@
  * Bei gleicher Stufe stehen diese Gruende hinter den festen (BESTELL_GRUENDE in lib/ampel.mjs).
  */
 import { versandVorschlaege } from './belegvermerke.mjs';
+import { belegMarke } from './lieferbelege.mjs';
 
 /** Erster offener Hinweis "vermutlich versendet/unterwegs" einer Bestellzeile oder null. */
 const belegHinweis = z => (z?.auftrag && !z.storniert ? versandVorschlaege(z.auftrag.positionen || [], p => z.positionsstatus?.[p.lineItemId] || null)[0] || null : null);
+
+/** AB-Vorschlag der Zeile (Server: _abVorschlaege in scripts/dashboard-api.mjs) oder null, wenn er fehlt oder nicht die erwartete Form hat. */
+const abHinweis = (z) => {
+  const v = z?.abVorschlag;
+  return v && typeof v.belegId === 'string' && v.belegId && ['eindeutig', 'mehrdeutig'].includes(v.art) && !z.storniert ? v : null;
+};
+const liste = x => (Array.isArray(x) ? x.filter(t => typeof t === 'string' && t) : []);
+/** Plakette: "AB 12.11. passt: Artikelnummer, Farbe, Menge" - bei mehreren Moeglichkeiten "passt vielleicht" samt Gegengrund und den anderen Bestellungen. */
+function abWort(v) {
+  const marke = belegMarke({ art: 'ab', datum: v.datum });
+  const passt = liste(v.passt).join(', ');
+  if (v.art === 'eindeutig') return `${marke} passt${passt ? `: ${passt}` : ' vermutlich'}`;
+  const dagegen = liste(v.dagegen)[0];
+  const auch = liste(v.auch);
+  return `${marke} passt vielleicht${passt ? `: ${passt}` : ''}${dagegen ? ` · ${dagegen.length > 60 ? `${dagegen.slice(0, 57)}…` : dagegen}` : ''}${auch.length ? ` · auch möglich: ${auch.join(', ')}` : ''}`;
+}
+function abTitel(v) {
+  const teile = [v.art === 'eindeutig' ? 'Auftragsbestätigung ohne unsere Bestellnummer – der Inhalt passt nur zu dieser Bestellung.' : 'Auftragsbestätigung ohne unsere Bestellnummer – der Inhalt könnte zu dieser Bestellung gehören.'];
+  if (liste(v.passt).length) teile.push(`Dafür: ${liste(v.passt).join(', ')}.`);
+  if (liste(v.dagegen).length) teile.push(`Dagegen: ${liste(v.dagegen).join('; ')}.`);
+  if (liste(v.auch).length) teile.push(`Auch möglich: ${liste(v.auch).join(', ')}.`);
+  teile.push('Nur ein Vorschlag: zugeordnet wird erst mit „Ja, gehört dazu“.');
+  return teile.join(' ');
+}
+/** Entscheidung zum Beleg ueber den vorhandenen Weg (/api/einkauf/belege, operations/lib/lieferbelege.mjs entscheide). */
+async function belegEntscheiden(body) {
+  const r = await fetch('/api/einkauf/belege', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.status);
+}
 
 export const ZUSATZGRUENDE = [
   // Speditionsware ist da bzw. avisiert, mit dem Kunden ist noch kein Liefertag ausgemacht (Modul Terminkarte).
@@ -62,6 +93,39 @@ export const ZUSATZGRUENDE = [
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || r.status);
         toast?.('Hinweis verworfen');
+        neuLaden?.();
+      } catch (e) {
+        toast?.(`Nicht gespeichert: ${e.message}`, 'crit');
+      }
+    } },
+  // AB-Abgleich (operations/lib/ab-abgleich.mjs): die zugeordnete AB weicht von der Bestellung ab. Das Ergebnis kommt nur mit Schalter
+  // `ab-abgleich`; die Ansicht setzt `abWeichtAb` und zeigt die Punkte samt Knopf darunter (abgleichHtml in ansichten/kunden/bestellungen.mjs).
+  { id: 'ab_abweichung', stufe: 'gelb', wort: 'AB weicht ab', handgriff: 'Auftragsbestätigung mit der Bestellung vergleichen', trifft: z => z?.abWeichtAb === true },
+  // Eine Auftragsbestaetigung ohne unsere Bestellnummer passt nach ihrem Inhalt zu dieser Bestellung (w-505,
+  // operations/lib/ab-zuordnung.mjs). Eindeutig: genau diese Bestellung, mit den Belegen. Mehrdeutig: "passt vielleicht"
+  // samt Gegengrund und den anderen moeglichen Bestellungen. Nur ein Vorschlag - der Dienst bucht daraus nichts.
+  { id: 'ab_passt', stufe: 'gelb', wort: 'AB passt vermutlich', handgriff: 'Auftragsbestätigung ansehen und zuordnen',
+    trifft: (z) => {
+      const v = abHinweis(z);
+      return v ? { wort: abWort(v), titel: abTitel(v) } : false;
+    },
+    knopf: (z) => {
+      const v = abHinweis(z);
+      if (!v) return null;
+      return [typeof v.link === 'string' && /^https:\/\//.test(v.link) ? { text: 'AB ansehen', aktion: 'ansehen', leise: true } : null,
+        { text: 'Ja, gehört dazu', aktion: 'zuordnen' }, { text: 'passt nicht', aktion: 'ablehnen', leise: true }].filter(Boolean);
+    },
+    // "Ja, gehört dazu" ordnet den Beleg dieser Bestellung zu - derselbe Weg wie jede Zuordnung von Hand; alles Weitere
+    // (Vermerk "AB da" an der Position) macht der Belegdienst wie bei jeder bestaetigten AB. "passt nicht" merkt nur,
+    // dass diese Bestellung fuer den Beleg nicht wieder vorgeschlagen wird. "AB ansehen" oeffnet die Mail.
+    klick: async (z, { neuLaden, toast, aktion } = {}) => {
+      const v = abHinweis(z);
+      if (!v) return;
+      if (aktion === 'ansehen') { if (typeof v.link === 'string' && /^https:\/\//.test(v.link)) globalThis.open?.(v.link, '_blank', 'noopener'); return; }
+      if (!['zuordnen', 'ablehnen'].includes(aktion)) return;
+      try {
+        await belegEntscheiden({ aktion, mailId: v.belegId, orderIds: [z.orderId] });
+        toast?.(aktion === 'zuordnen' ? 'Auftragsbestätigung zugeordnet' : 'Vorschlag verworfen');
         neuLaden?.();
       } catch (e) {
         toast?.(`Nicht gespeichert: ${e.message}`, 'crit');

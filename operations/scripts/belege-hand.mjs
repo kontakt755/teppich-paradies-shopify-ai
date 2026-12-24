@@ -49,11 +49,16 @@ export function handAblegen({ monat, anbieter, schluessel, herkunft = 'portal', 
   let manifest = {};
   try { manifest = JSON.parse(fs.readFileSync(manifestPfad, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   const belege = manifest.belege || [];
-  const vorhanden = new Set(belege.map(b => b.sha256));
+  // Ein Foto ergibt bei jeder Umwandlung ein anderes PDF: doppelt ist es, wenn das Foto schon da ist (original.sha256).
+  const vorhanden = new Set(belege.flatMap(b => [b.sha256, b.original?.sha256].filter(Boolean)));
   const abgelegt = [];
   const uebersprungen = [];
-  for (const datei of dateien) {
-    const inhalt = fs.readFileSync(datei);
+  for (const eintrag of dateien) {
+    // Pfad oder { name, inhalt, original } (umgewandeltes Foto aus dem Belege-Eingang, belege-eingang.mjs).
+    const datei = typeof eintrag === 'string' ? eintrag : eintrag.name;
+    const inhalt = typeof eintrag === 'string' ? fs.readFileSync(eintrag) : eintrag.inhalt;
+    const original = typeof eintrag === 'string' ? null : eintrag.original || null;
+    if (original?.sha256 && vorhanden.has(original.sha256)) { uebersprungen.push({ datei, grund: 'schon im Archiv' }); continue; }
     const pdf = istPdf(inhalt);
     const xmlText = pdf ? null : inhalt.toString('utf8');
     if (!pdf && !istRechnungsXml(xmlText)) { uebersprungen.push({ datei, grund: 'weder PDF noch E-Rechnung (XML)' }); continue; }
@@ -73,10 +78,12 @@ export function handAblegen({ monat, anbieter, schluessel, herkunft = 'portal', 
       rolle, format: pdf ? 'pdf' : 'xml', seiten: info?.seiten ?? null, pdfLesbar: pdf ? info?.lesbar !== false : null, zugferd: false, xrechnung: !pdf,
       rechnungsnummer: felder.nummer, rechnungsdatum: felder.datum, netto: felder.netto, steuer: felder.steuer, brutto: felder.brutto,
       waehrung: felder.waehrung, art: felder.art, quelle: felder.quelle, pruefen: felder.pruefen, herkunft,
+      ...(original ? { original: { name: original.name, typ: original.typ, groesse: original.groesse, sha256: original.sha256 } } : {}),
     };
     if (schreiben) ablegenUnveraenderlich(path.join(ordner, meta.datei), inhalt);
     belege.push(meta);
     vorhanden.add(hash);
+    if (original?.sha256) vorhanden.add(original.sha256);
     abgelegt.push(meta);
   }
   if (schreiben && abgelegt.length) {

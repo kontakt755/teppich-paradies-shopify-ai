@@ -57,6 +57,12 @@
   capture bf_mk
     render 'tp-mobil-kompakt'
   endcapture
+  # Einzeilig: dieselbe Darstellung per Einstellung, ohne den Musterlink (nicht
+  # jeder Vinylboden hat einen Musterservice).
+  assign bf_schmal = false
+  if bf_mk contains 'ja' or section.settings.einzeilig
+    assign bf_schmal = true
+  endif
   assign bf_fragen = 4
   if bf_vorwahl != blank
     assign bf_fragen = 3
@@ -75,7 +81,7 @@
   {%- endif -%}
 {%- else -%}
 <section
-  class="tp-bf{% if section.settings.kompakt %} tp-bf--kompakt{% endif %}{% if bf_mk contains 'ja' %} tp-bf--mobil-kompakt{% endif %}"
+  class="tp-bf{% if section.settings.kompakt %} tp-bf--kompakt{% endif %}{% if bf_schmal %} tp-bf--mobil-kompakt{% endif %}{% if section.settings.einzeilig %} tp-bf--einzeilig{% endif %}"
   id="{{ bf_root_id }}"
   data-bf-root
   aria-labelledby="tp-bf-h-{{ section.id }}"
@@ -430,6 +436,7 @@
     { "type": "text", "id": "button", "label": "Knopf", "default": "Boden-Finder starten" },
     { "type": "text", "id": "bequem_link", "label": "Link für persönliche Vorschläge", "default": "Oder: Vorschläge von uns anfordern" },
     { "type": "checkbox", "id": "kompakt", "label": "Kompakte Darstellung", "default": false },
+    { "type": "checkbox", "id": "einzeilig", "label": "Einzeilig (Handy und Desktop)", "info": "Nur eine schmale Zeile, damit die Produkte höher stehen.", "default": false },
     { "type": "range", "id": "abstand_oben", "label": "Abstand oben", "min": 0, "max": 64, "step": 4, "unit": "px", "default": 8 },
     { "type": "range", "id": "abstand_unten", "label": "Abstand unten", "min": 0, "max": 64, "step": 4, "unit": "px", "default": 40 }
   ],

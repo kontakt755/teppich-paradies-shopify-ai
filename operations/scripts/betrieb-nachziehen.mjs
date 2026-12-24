@@ -54,9 +54,11 @@ export const DIENSTE = Object.freeze({
   social: { label: 'net.teppich-paradies.social', url: 'http://127.0.0.1:8020/api/status', ok: s => s < 500 },
   // Telegram-Abholer (Dauerbetrieb): beendet sich bei SIGTERM sauber binnen 15 s; gesund = neue PID bleibt stehen.
   telegram: { label: 'net.teppich-paradies.auszug-telegram' },
+  // WhatsApp-Dolmetscher (Dauerbetrieb): bringt bei SIGTERM die laufende Nachricht zu Ende, hoechstens 15 s.
+  dolmetscher: { label: 'net.teppich-paradies.whatsapp-dolmetscher' },
 });
 
-const NAMEN = { dashboard: 'das Dashboard', sync: 'der Datenabgleich', social: 'der Social-Dienst', telegram: 'der Telegram-Abholer' };
+const NAMEN = { dashboard: 'das Dashboard', sync: 'der Datenabgleich', social: 'der Social-Dienst', telegram: 'der Telegram-Abholer', dolmetscher: 'der WhatsApp-Dolmetscher' };
 const warte = ms => new Promise(r => setTimeout(r, ms));
 const kurz = sha => String(sha || '').slice(0, 8);
 
@@ -250,7 +252,12 @@ export async function nachziehen({
       if (reste === 'wartet') return ende({ stand: 'wartet', grund: 'Bibliotheken eines abgebrochenen Laufs warten auf eine ruhige Minute' });
     }
     try { git(repo, ['fetch', '--quiet', 'origin']); }
-    catch (e) { return ende({ stand: 'wartet', grund: `main nicht erreichbar (${e.message.slice(0, 120)})` }); }
+    catch (e) {
+      // Ein gesperrter Stand haengt weiter, auch wenn GitHub kurz nicht erreichbar ist: „wartet“ loeschte die
+      // Meldung, und kein gesperrter Lauf schrieb sie danach zurueck. Wie dort nichts schreiben.
+      if (!probe && alt.stand === 'haengt' && alt.gesperrt) return { stand: 'haengt', grund: alt.gesperrt.grund, still: true };
+      return ende({ stand: 'wartet', grund: `main nicht erreichbar (${e.message.slice(0, 120)})` });
+    }
     const main = git(repo, ['rev-parse', 'origin/main']).out;
     const rueckstand = Number(git(repo, ['rev-list', '--count', 'HEAD..origin/main']).out);
     const basis = { betrieb: kurz(head), main: kurz(main), rueckstand };

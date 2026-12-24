@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { kandidatenOhneMail, pruefeOhneMail, ohneMailJeBestellung, leseOhneMail } from '../lib/bestellt-ohne-mail.mjs';
+import { kandidatenOhneMail, pruefeOhneMail, ohneMailJeBestellung, leseOhneMail, artikelKennung, gesendetAusKontakt } from '../lib/bestellt-ohne-mail.mjs';
 import { leiteTodosAb } from '../../docs/ai-dashboard/lib/todos.mjs';
 import { positionKey } from '../lib/auftragsstatus.mjs';
 
@@ -54,6 +54,36 @@ test('verkauf@ zaehlt mit, wird hoechstens stuendlich gelesen, und ein Ausfall w
   fs.rmSync(path.join(privat, 'sekretaer'), { recursive: true });
   assert.deepEqual(await pruefeOhneMail({ privat, laden: async () => { throw new Error('Netz'); }, ...lage() }), { faelle: 1, ladenGeprueft: false });
   assert.doesNotMatch(JSON.stringify(leseOhneMail(privat)), /lieferant-a|Testboden/, 'nur Kennungen');
+});
+test('Mail ohne Bestellnummer: Qualitaet und Farbnummer im Betreff reichen, wenn der Artikel eindeutig ist', async t => {
+  const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-ohne-mail-')); t.after(() => fs.rmSync(privat, { recursive: true, force: true }));
+  const pos = { lineItemId: 'p1', lieferant: 'A', titel: 'Marke Probe Kettelteppich nach Maß', farbe: 'Beige Dunkel (378)' };
+  assert.deepEqual(artikelKennung(pos), { qualitaet: 'probe', code: '378' });
+  assert.equal(artikelKennung({ ...pos, farbe: 'Beige' }), null);
+  const faelle = async (betreff, { an = 'bestellung@lieferant-a.example', am = '2026-12-14T09:00:00Z', quelle = 'kontakt', zweite = false } = {}) => {
+    fs.rmSync(path.join(privat, 'sekretaer'), { recursive: true, force: true });
+    const l = lage({ positionen: [pos] });
+    l.modell.auftraege[0].datum = '2026-12-13T10:00:00Z';
+    if (zweite) l.modell.auftraege.push({ ...l.modell.auftraege[0], id: 'o2', name: '#1240' });
+    return (await pruefeOhneMail({ privat, ...l, [quelle]: async () => [{ an: [an], betreff, am: Date.parse(am) }] })).faelle;
+  };
+  assert.equal(await faelle('Bestellung – Probe – Beige Dunkel (378)'), 0);
+  assert.equal(await faelle('Lieferzeit Probe 3784/378', { quelle: 'laden' }), 0);
+  assert.equal(await faelle('Bestellung Probe 3781'), 1, 'andere Farbe');
+  assert.equal(await faelle('Bestellung Marke 378'), 1, 'andere Qualitaet');
+  assert.equal(await faelle('Muster Probe 378'), 1);
+  assert.equal(await faelle('Bestellung #1199 Probe 378'), 1, 'gehoert zu einer anderen Bestellung');
+  assert.equal(await faelle('Bestellung Probe 378', { an: 'order@lieferant-b.example' }), 1);
+  assert.equal(await faelle('Bestellung Probe 378', { am: '2026-12-01T09:00:00Z' }), 1, 'vor dem Kauf');
+  assert.equal(await faelle('Bestellung Probe 378', { zweite: true }), 1, 'zwei offene Bestellungen mit dem Artikel');
+});
+test('kontakt@ liest nur eigene gesendete Mails an die gefragten Lieferanten', async () => {
+  let frage;
+  const koepfe = { 1: 'From: kontakt@teppich-paradies.example\r\nTo: bestellung@lieferant-a.example\r\nSubject: Probe 378\r\nDate: Mon, 14 Dec 2026 09:00:00 +0000', 2: 'From: fremd@kunde.example\r\nTo: bestellung@lieferant-a.example\r\nSubject: Probe 378' };
+  const sitzung = (_z, arbeit) => arbeit({ suche: async q => { frage = q; return [1, 2]; }, kopf: async uid => Buffer.from(koepfe[uid]) });
+  const mails = await gesendetAusKontakt({}, Date.parse('2026-12-02T00:00:00Z'), { stammdaten: lage().stammdaten, lieferanten: ['A'] }, sitzung);
+  assert.equal(frage, 'in:sent to:(lieferant-a.example) after:2026/12/01');
+  assert.deepEqual(mails, [{ an: ['bestellung@lieferant-a.example'], betreff: 'Probe 378', am: Date.parse('2026-12-14T09:00:00Z') }]);
 });
 test('To-do: rot, statt "AB fehlt" und "ueberfaellig", ab dem naechsten Werktag, weg bei Beleg', () => {
   const { modell, statusAlle } = lage();
