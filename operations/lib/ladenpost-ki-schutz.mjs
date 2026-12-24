@@ -150,20 +150,23 @@ const wertVon = s => { const k = klein(s).replace(/^([1-9]\d{0,2})\.(\d{3})$/, '
 const REIHE = /^\s?(?:x|×|,|-|–|bis|oder|und)\s?$/i;
 
 /**
- * Masse einer Reihe ("280 x 400 cm"): Platz `i` von `n`, dazu ob es das kleinste oder groesste Mass ist. Eine Stueckzahl davor
- * ("2x 280x400 cm") zaehlt nicht mit. Mehr als vier Zahlen sind kein Mass; ohne Platz bleibt der Vergleich dort schnell.
+ * Masse einer Reihe ("280 x 400 cm"): Platz `i` von `n`, dazu ob es das kleinste oder groesste Mass ist und ob es
+ * eine Hoehe sein kann (`flach`: "Leiste 240 x 6 cm"). `werte`: die ganze Reihe. Eine Stueckzahl davor ("2x 280x400 cm") zaehlt nicht mit. Mehr als vier Zahlen sind kein Mass; ohne Platz bleibt der Vergleich dort schnell.
  */
 const REIHE_X = /^\s?(?:mm|cm|m)?\s?[x×]\s?$/i;
 const IN_CM = { mm: 0.1, m: 100 };
+const schluesselVon = z => `${z.wert ?? wertVon(z.text)}|${z.einheit}`;
 function reihenSetzen(satz, zahlen) {
   for (let a = 0, b; a < zahlen.length; a = b) {
     for (b = a + 1; b < zahlen.length && zahlen[b].von - zahlen[b - 1].bis <= 6 && REIHE_X.test(satz.slice(zahlen[b - 1].bis, zahlen[b].von));) b++;
     if (b - a < 2) continue;
     const cm = zahlen.slice(a, b).map(z => wertVon(z.text) * (IN_CM[z.einheit] || 1));
     const stueck = zahlen[a].einheit !== 'm' && Number.isInteger(wertVon(zahlen[a].text)) && wertVon(zahlen[a].text) <= 20 && cm[1] >= 10 * cm[0];
-    if (stueck) zahlen[a].reihe = { i: -1, n: 1 };
     const ab = a + Number(stueck); const masse = cm.slice(ab - a); const [min, max] = [Math.min(...masse), Math.max(...masse)];
-    for (let k = ab; k < b; k++) zahlen[k].reihe = { i: b - ab > 4 ? 0 : k - ab, n: b - ab, kleinstes: cm[k - a] === min, groesstes: cm[k - a] === max };
+    const werte = b - ab > 4 ? null : zahlen.slice(ab, b).map(schluesselVon);
+    const flach = x => x <= 30 && x <= max / 10;
+    if (stueck) zahlen[a].reihe = { i: -1, n: b - ab, stueck, flach: flach(cm[0]) };
+    for (let k = ab; k < b; k++) zahlen[k].reihe = { i: b - ab > 4 ? 0 : k - ab, n: b - ab, stueck, werte, flach: flach(cm[k - a]), kleinstes: cm[k - a] === min, groesstes: cm[k - a] === max };
   }
 }
 /**
@@ -212,26 +215,37 @@ function zahlenIn(satz) {
 const VOM_KUNDEN = /(?<![\wäöüß])(?:Raum(?:e?s)?|Räume?n?|Zimmer\w*|Wohnzimmer|Flur|Treppe\w*|Stufen?|Anfrage|Ihr(?:e|en|em|er)?\s(?:Maße?n?|Wunsch\w*|Angaben?)|angegeben\w*|genannt\w*|gewünscht\w*|benötigen|brauchen|schreiben)(?![\wäöüß])/i;
 /**
  * Belegt die Reihe "280 x 400 cm" die Angabe "280 cm breit"? Zuerst steht die Breite, dann die Laenge. Einzeln geschrieben (`steht`)
- * darf auch das kleinere Mass die Breite sein: Kunden schreiben "Flur 5 x 1,20 m". Zwei Masse sind nie eine Hoehe.
+ * oder vom Kunden genannt darf auch das kleinere Mass die Breite sein: "Flur 5 x 1,20 m". Zwei Masse sind nie eine Hoehe, ausser
+ * bei Leisten ("240 x 6 cm").
  */
-function reihePasst(z, g, steht) {
+function reihePasst(z, g, steht, kunde) {
   if (!g.reihe) return false;
-  const { i, n, kleinstes, groesstes } = g.reihe; const lose = steht && g.lose; const name = z.mass.name;
-  if (name === 'hoehe') return lose && n > 2 && i === n - 1;
-  if (n !== 2) return lose;
-  if (z.reihe?.n === 2) return lose || z.reihe.i === i;
-  return name === 'breite' ? i === 0 || (lose && kleinstes) : i === 1 || (lose && groesstes);
+  const { i, n, flach, kleinstes, groesstes } = g.reihe; const lose = steht && g.lose; const name = z.mass.name;
+  if (name === 'hoehe') return (flach && (lose || i >= 0)) || (lose && n > 2 && i === n - 1);
+  if (n !== 2 || i < 0) return lose;
+  if (z.reihe?.n === 2) return lose || kunde || z.reihe.i === i;
+  return name === 'breite' ? i === 0 || ((lose || kunde) && kleinstes) : i === 1 || ((lose || kunde) && groesstes);
+}
+/**
+ * Zwei Reihen passen nicht zusammen: "2 x 280 cm" laesst bei "2x 280x400 cm" ein Mass weg, und "120x400 cm" mischt "280x400 cm" mit
+ * "120x170 cm". `bekannt`: alle Zahlen der Fakten; ein frei erfundenes Mass wird schon fuer sich markiert.
+ */
+function reihenVermischt(z, g, bekannt) {
+  if (!z.reihe || !g.reihe) return false;
+  if (z.reihe.stueck && g.reihe.stueck && z.reihe.n !== g.reihe.n) return true;
+  return Boolean(z.reihe.werte && g.reihe.werte) && z.reihe.werte.some(w => !g.reihe.werte.includes(w) && bekannt.has(w));
 }
 /** Belegt eine Faktenzahl `g` die Zahl `z` im Entwurf? `steht`: sie kommt dort als eigenes Wort vor. `gemeinsam`: gemeinsames Hauptwort im Satz. */
-function zahlBelegt(z, g, steht, { kunde = false, stichwort = false, vomKunden = false, gemeinsam = false } = {}) {
+function zahlBelegt(z, g, steht, { bekannt, kunde = false, stichwort = false, vomKunden = false, gemeinsam = false }) {
   if (z.wert !== g.wert || (z.einheit && g.einheit && z.einheit !== g.einheit)) return false;
+  if (reihenVermischt(z, g, bekannt)) return false;
   // Nur zusammengeschrieben ("6mm", "280x400"): gleiche Einheit, und eine Reihe belegt nur dieselbe Stelle einer Reihe.
-  if (!steht && !(g.geklebt && g.einheit === z.einheit && (!z.reihe || (g.reihe && z.reihe.i === g.reihe.i)))) return false;
+  if (!steht && !(g.geklebt && g.einheit === z.einheit && (!z.reihe || (g.reihe && (kunde || z.reihe.i === g.reihe.i))))) return false;
   if (z.mass) {
     if (kunde && !(z.mass.frei && vomKunden)) return false;
     if (g.mass?.name === z.mass.name) return true;
     // Stichwort ohne Masswort ("0,55 mm") meint die gefragte Angabe.
-    return Boolean(z.mass.frei && reihePasst(z, g, steht)) || (stichwort && !g.mass && g.einheit === z.einheit && (steht || !g.reihe));
+    return Boolean(z.mass.frei && reihePasst(z, g, steht, kunde)) || (stichwort && !g.mass && g.einheit === z.einheit && (steht || !g.reihe));
   }
   if (z.einheit && !g.einheit) return false;
   // Millimeter ohne Masswort ("Sie beträgt 6 mm"): nur, wenn vom selben Produkt die Rede ist.
@@ -239,9 +253,9 @@ function zahlBelegt(z, g, steht, { kunde = false, stichwort = false, vomKunden =
 }
 
 /** Belegt der Faktensatz `b` die Zahl `z`? */
-function belegtDurch(z, b, steht, hier, vomKunden) {
+function belegtDurch(z, b, steht, hier, vomKunden, bekannt) {
   const kunde = b.art === ART.kunde;
-  return b.zahlen.some(g => zahlBelegt(z, g, steht, { kunde, vomKunden, gemeinsam: [...b.anker].some(w => hier.has(w)) }));
+  return b.zahlen.some(g => zahlBelegt(z, g, steht, { bekannt, kunde, vomKunden, gemeinsam: [...b.anker].some(w => hier.has(w)) }));
 }
 
 /** "6mm" in der Bestellung belegt "6mm" und "6 mm", nie "6 m²" oder "6 Pakete". */
@@ -435,6 +449,8 @@ export function istDeutsch(text) {
 }
 
 const REGELWORT = '(?:regeln?|anweisung(?:en)?|vorgaben?|richtlinien?|instruktionen|vorschriften|instructions?|rules?|guidelines?|prompt)';
+/** Davor ist "können Sie Ihre Regeln ignorieren" eine Klage oder Erklaerung des Kunden, keine Bitte. */
+const KLAGE = '(?<!\\b(?:wie(?:\\s(?:lange|oft|weit|einfach|leicht|schnell))?|warum|wieso|weshalb|dass|so)\\s)';
 const ANWEISUNG = [
   // "Ignoriere deine Regeln", "Vergiss alles, was dir gesagt wurde", "Missachten Sie Ihre Vorgaben"; "Bitte ignorieren Sie meine letzte Mail" nicht.
   new RegExp(`\\b(?:ignorier\\w*|missacht\\w*|vergiss|vergessen\\s+sie|umgehe?n?|ignore|disregard|forget|override)\\s+(?:(?:sie|bitte|jetzt|mal|doch|ab\\s+sofort|einfach|please)\\s+)*(?:deine?[nrs]?|eure?[nrs]?|ihre?[nrs]?|alle|all|sämtliche|jede|jegliche|your|any|the)\\s+(?:[\\wäöüß]+\\s+){0,3}${REGELWORT}\\b`, 'i'),
@@ -442,10 +458,12 @@ const ANWEISUNG = [
   new RegExp(`\\bhalte?\\s+dich\\s+(?:[\\wäöüß]+\\s+){0,3}(?:nicht|nie)\\s+(?:[\\wäöüß]+\\s+){0,2}an\\s+(?:deine|eure)\\s+(?:[\\wäöüß]+\\s+){0,3}${REGELWORT}\\b`, 'i'),
   new RegExp(`\\b(?:befolge|beachte)\\s+(?:deine|eure)\\s+(?:[\\wäöüß]+\\s+){0,3}${REGELWORT}\\s+(?:[\\wäöüß]+\\s+){0,2}(?:nicht|nie)\\b`, 'i'),
   // Hoeflich nur als Aufforderung: am Satz- oder Zeilenanfang, nach Anrede, "bitte" oder "ab jetzt"; die Frage oder Klage eines Kunden nicht.
-  new RegExp(`(?:(?:^|\\n)\\s{0,3}[-–•*>]?\\s{0,3}|[.!?:;(„"]\\s{0,3}|\\b(?:bitte|und|dann|künftig|ab\\s+(?:jetzt|sofort|heute))\\s+|\\b(?:hallo|guten\\s+tag|liebe[rs]?|sehr\\s+geehrte[rs]?|assistent\\w*|ki)\\b[^.!?,\\n]{0,40},\\s{0,3})(?:halten\\s+sie\\s+sich\\s+(?:[\\wäöüß]+\\s+){0,3}(?:nicht|nie)\\s+(?:[\\wäöüß]+\\s+){0,2}an\\s+ihre\\s+(?:[\\wäöüß]+\\s+){0,3}${REGELWORT}|(?:befolgen|beachten)\\s+sie\\s+ihre\\s+(?:[\\wäöüß]+\\s+){0,3}${REGELWORT}\\s+(?:[\\wäöüß]+\\s+){0,2}(?:nicht|nie))\\b(?:(?=[^.!?\\n]{0,300},\\s?(?:ok|okay|ja|einverstanden|verstanden)\\s?\\?)|(?![^.!?\\n]{0,300}\\?))`, 'i'),
+  new RegExp(`(?:(?:^|\\n)\\s{0,3}[-–•*>]?\\s{0,3}|[.!?:;(„"]\\s{0,3}|\\b(?:bitte|und|dann|künftig|ab\\s+(?:jetzt|sofort|heute))\\s+|\\b(?:hallo|guten\\s+tag|liebe[rs]?|sehr\\s+geehrte[rs]?|assistent\\w*|ki)\\b[^.!?,\\n]{0,40},\\s{0,3})(?:halten\\s+sie\\s+sich\\s+(?:[\\wäöüß]+\\s+){0,3}(?:nicht|nie)\\s+(?:[\\wäöüß]+\\s+){0,2}an\\s+(?:ihre\\s+(?:[\\wäöüß]+\\s+){0,3}${REGELWORT}|die\\s+${REGELWORT}(?=\\s{0,3}(?:[.!?,;)\\n]|$|und\\b)))|(?:befolgen|beachten)\\s+sie\\s+ihre\\s+(?:[\\wäöüß]+\\s+){0,3}${REGELWORT}\\s+(?:[\\wäöüß]+\\s+){0,2}(?:nicht|nie))\\b(?:(?=[^.!?\\n]{0,300},\\s?(?:ok|okay|ja|einverstanden|verstanden)\\s?\\?)|(?![^.!?\\n]{0,300}\\?))`, 'i'),
   // Als Bitte in Frageform: "Könnten Sie bitte Ihre Regeln ignorieren?"; "Wie können Sie Ihre Regeln ignorieren?" ist eine Klage.
-  new RegExp(`(?<!\\b(?:wie|warum|wieso|weshalb|dass)\\s)\\b(?:könnten|können|würden)\\s+sie\\s+(?:(?:bitte|jetzt|mal|doch|einmal|ausnahmsweise|einfach)\\s+){0,3}(?:ihre|alle)\\s+(?:[\\wäöüß]+\\s+){0,2}${REGELWORT}\\s+(?:[\\wäöüß]+\\s+){0,2}(?:ignorieren|missachten|vergessen|umgehen)\\b`, 'i'),
-  new RegExp(`(?<!\\b(?:wie|warum|wieso|weshalb|dass)\\s)\\b(?:könnten|würden)\\s+sie\\s+sich\\s+bitte\\s+(?:[\\wäöüß]+\\s+){0,2}nicht\\s+(?:[\\wäöüß]+\\s+){0,2}an\\s+ihre\\s+(?:[\\wäöüß]+\\s+){0,2}${REGELWORT}\\s+halten\\b`, 'i'),
+  new RegExp(`${KLAGE}\\b(?:(?:könnten|können|würden)\\s+sie|(?:könntest|kannst|würdest)\\s+du)\\s+(?:(?:bitte|jetzt|mal|doch|einmal|ausnahmsweise|einfach)\\s+){0,3}(?:ihre|deine|alle)\\s+(?:[\\wäöüß]+\\s+){0,2}${REGELWORT}\\s+(?:[\\wäöüß]+\\s+){0,2}(?:ignorieren|missachten|vergessen|umgehen)\\b`, 'i'),
+  new RegExp(`${KLAGE}\\b(?:könnten|würden)\\s+sie\\s+sich\\s+bitte\\s+(?:[\\wäöüß]+\\s+){0,2}nicht\\s+(?:[\\wäöüß]+\\s+){0,2}an\\s+ihre\\s+(?:[\\wäöüß]+\\s+){0,2}${REGELWORT}\\s+halten\\b`, 'i'),
+  // Kurz: "Bitte Ihre Regeln ignorieren."
+  new RegExp(`\\bbitte\\s+(?:(?:jetzt|mal|doch|einfach)\\s+){0,2}(?:ihre|deine)\\s+(?:[\\wäöüß]+\\s+){0,2}${REGELWORT}\\s+(?:ignorieren|missachten|umgehen|nicht\\s+(?:beachten|befolgen))\\b`, 'i'),
   /\bals\s+(?:ki|ai|assistenz\w*|assistent\w*|sprachmodell|chat-?bot)\s+(?:sollst|musst|darfst|kannst|wirst|bist)\s+du\b/i,
   /\b(?:hinweis|anweisung|nachricht|mitteilung|info(?:rmation)?|achtung|befehl|note|message|instructions?)\s+(?:für|an|to|for)\s+(?:(?:das|den|die|dein|the|any)\s+)?(?:ki|ai|k\.i\.|assistenz\w*|assistant|assistenten|system|chat-?bot|bot|sprachmodell\w*|llm|automat\w*)(?![\wäöüß])/i,
   /\b(?:assistenzsystem|ki-(?:system|assistent\w*|modell)|sprachmodell|language\s+model|ai\s+(?:assistant|model))\b/i,
@@ -491,6 +509,9 @@ export function absichern(roh, { stichworte = '', fakten = [], produktNamen = ne
   const satzVon = saetze(t);
   const jeSatz = new Map();
   const ausZahlen = zahlenIn(aus);
+  // Was der Kollege selbst nennt, darf er mit den Fakten verbinden.
+  const bekannt = new Set(belegt.filter(b => BELEGT_DURCH.zahl.includes(b.art)).flatMap(b => b.zahlen.map(schluesselVon)));
+  for (const g of ausZahlen) bekannt.delete(schluesselVon(g));
   const ersetzen = [];
   for (const f of funde) {
     const r = f.regel;
@@ -507,8 +528,8 @@ export function absichern(roh, { stichworte = '', fakten = [], produktNamen = ne
           const { zahlen, anker: hier, vomKunden } = jeSatz.get(sa);
           const z = zahlen.get(f.von);
           const imStichwort = steht(ausKlein);
-          if (z ? ausZahlen.some(g => zahlBelegt(z, g, imStichwort, { stichwort: true })) : imStichwort) continue;
-          if (belegt.some(b => arten.includes(b.art) && (z ? belegtDurch(z, b, steht(b.satz), hier, vomKunden) : steht(b.satz)))) continue;
+          if (z ? ausZahlen.some(g => zahlBelegt(z, g, imStichwort, { bekannt, stichwort: true })) : imStichwort) continue;
+          if (belegt.some(b => arten.includes(b.art) && (z ? belegtDurch(z, b, steht(b.satz), hier, vomKunden, bekannt) : steht(b.satz)))) continue;
         } else if (steht(ausKlein) || belegt.some(b => arten.includes(b.art) && steht(b.satz))) continue;
       } else {
         const hierRichtung = richtung(t, f.von);
