@@ -529,3 +529,29 @@ test('Paketware: geaenderte Warenkorb-Menge gewinnt gegen den alten Rechner-Beda
   // Ohne Rechner-Bedarf: Shopify-Menge, wie bisher.
   assert.equal(einkaufsmenge(paket(null), 3).menge, 3);
 });
+
+// Teilversand: an der versendeten Position ist nichts mehr zu bestellen, ihre Einkaufsmenge heisst "keine offene Menge".
+const mengeUnklar = () => zeile({ id: 73, sku: 'TEST-MENGE-1', title: 'Testware ohne Mengenbasis', einkauf: [['lieferant', 'B'], ['bestelleinheit', 'paket'], ['route', 'SUPPLIER_TO_TP']], lieferant: [['lieferant_b_artikelnummer', 'B-4712']] });
+const teilAuftrag = (zeilen, extra) => aufbereiten({ orders: [bestellung(71, zeilen, extra)] }).auftraege[0];
+const versendetVon = z => ({ ...z, unfulfilledQuantity: 0 });
+
+test('Ampel: eine schon versendete Position ist keine ungeklaerte Einkaufsmenge', () => {
+  const zweites = { ...paket, id: 'gid://shopify/LineItem/72' };
+  const a = teilAuftrag([versendetVon(paket), zweites], { displayFulfillmentStatus: 'PARTIALLY_FULFILLED' });
+  assert.equal(a.offen, true);
+  assert.equal(a.ampel, 'gruen');
+  assert.deepEqual(a.hinweise, []);
+  // Der Bestellweg liest die Menge selbst: an der Position aendert sich nichts.
+  assert.equal(a.positionen[0].bestellmenge.menge, UNGEKLAERT);
+  assert.equal(a.positionen[0].bestellmenge.grund, 'keine offene Menge');
+});
+
+test('Ampel: beim Teilversand bleibt eine wirklich unklare offene Restposition gelb', () => {
+  const teil = { displayFulfillmentStatus: 'PARTIALLY_FULFILLED' };
+  // Paketware ohne Paketinhalt am Produkt: Menge laesst sich nicht berechnen. Einmal ganz offen, einmal zum Teil versendet.
+  for (const rest of [mengeUnklar(), { ...mengeUnklar(), quantity: 3, currentQuantity: 3, unfulfilledQuantity: 1 }]) {
+    const a = teilAuftrag([versendetVon(paket), rest], teil);
+    assert.equal(a.ampel, 'gelb');
+    assert.deepEqual(a.hinweise, ['1 Einkaufsmenge(n) UNGEKLAERT']);
+  }
+});

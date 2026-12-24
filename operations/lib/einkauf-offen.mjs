@@ -9,7 +9,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { aufbereiten } from './bestelluebersicht.mjs';
+import { aufbereiten, mengeZuKlaeren } from './bestelluebersicht.mjs';
 import { UNGEKLAERT } from './umrechnung.mjs';
 
 /** Vorgangsnummer wie "#1066": alles andere (etwa ein Name im Bestellfeld) wird nie gemeldet. */
@@ -62,7 +62,7 @@ export function einkaufOffenErgebnis(echt) {
   const zahlstatusFehlt = echt.length > 0 && echt.every(x => !x.bezahlt || x.bezahlt === '–');
   const bestellungen = echt
     .filter(x => zahlstatusFehlt || istBezahlt(x))
-    .filter(x => x.offen && x.positionen.some(p => !p.eigenleistung && !p.istMuster && (p.grosshaendlerId === UNGEKLAERT || p.bestellmenge?.menge === UNGEKLAERT)));
+    .filter(x => x.offen && x.positionen.some(p => !p.eigenleistung && !p.istMuster && (p.grosshaendlerId === UNGEKLAERT || mengeZuKlaeren(p))));
   return { bestellungen, hinweis: zahlstatusFehlt ? ZAHLSTATUS_FEHLT : null };
 }
 

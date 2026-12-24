@@ -234,6 +234,18 @@ test('Einkauf: dieselbe Ermittlung wie der Sekretär (keine zweite Logik)', asyn
   assert.deepEqual(ausListe, ['#1067', '#1070']);
 });
 
+test('Einkauf: Teilversand steht nur in der Liste, wenn eine noch offene Position unklar ist - auch beim Sekretär', async () => {
+  const { bewerteBestellungen } = await import('../lib/sekretaer.mjs');
+  const versendet = { ...klar(1), unfulfilledQuantity: 0 };
+  const mengeUnklar = artikel({ id: 2, einkauf: [['lieferant', 'B'], ['bestelleinheit', 'paket'], ['route', 'SUPPLIER_TO_TP']], lieferant: [['lieferant_b_artikelnummer', 'B-4712']] });
+  const teil = { displayFulfillmentStatus: 'PARTIALLY_FULFILLED' };
+  const privat = tmp();
+  const orders = [bestellung(1091, [versendet, klar(3)], teil), bestellung(1092, [versendet, mengeUnklar], teil)];
+  schreibeExport(privat, orders);
+  assert.deepEqual(einkaufVorschlaege(privat, JETZT).map(v => v.zusatz), ['#1092']);
+  assert.deepEqual(bewerteBestellungen({ orders }, { jetzt: JETZT, seit: vorTagen(30) }).einkaufOffen, ['#1092']);
+});
+
 test('Einkauf: nur BEZAHLTE Bestellungen (PAID, teilweise erstattet); ausstehend, teilbezahlt, erstattet, storniert nicht', async () => {
   const privat = tmp();
   const mit = (nr, status) => bestellung(nr, [unklar(nr)], { displayFinancialStatus: status });
