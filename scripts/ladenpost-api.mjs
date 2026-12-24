@@ -17,7 +17,7 @@ import { EntwurfFehler, entwurfAus, frageClaude, promptFuer } from '../operation
 import { erzeugeVorschlag, kiSchalter, VorschlagGesperrt } from '../operations/lib/ladenpost-ki.mjs';
 import { alleLieferantenNamen, produktNamenAus } from '../operations/lib/ladenpost-ki-fakten.mjs';
 import { ladenPersonenPfad, lesePersonen } from '../operations/lib/laden.mjs';
-import { offenerPlatzhalter, tagVon, teileZitat, vorgangStand } from '../docs/ai-dashboard/lib/ladenpost.mjs';
+import { offenerPlatzhalter, tagVon, teileZitat, ungeoeffneteMails, vorgangStand } from '../docs/ai-dashboard/lib/ladenpost.mjs';
 import { ausVorschlag, kiSendeFehler, kiZeilen } from '../docs/ai-dashboard/lib/ladenpost-ki-senden.mjs';
 import { gesendetAn, leseLadenZugang, ladenPostfachPfad } from '../operations/lib/laden-mails.mjs';
 import { lesePostfach, postfachPfad } from '../operations/lib/nachfass-versand.mjs';
@@ -175,6 +175,16 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     gemerkt.delete(id);
     gemerkt.set(id, wert);
     if (gemerkt.size > GEMERKT_MAX) gemerkt.delete(gemerkt.keys().next().value);
+  }
+
+  // Mails, die seit dem Start des Dienstes an irgendeinem Platz in der Ladenpost geoeffnet wurden (nur Kennungen, nur
+  // Arbeitsspeicher). Fuer Mails ohne Kennzeichen "gelesen" im Verlauf (Kontaktformular, Adresse mit Sonderzeichen, Suche
+  // gestoert): sonst galten sie an jedem anderen Platz als ungeoeffnet (Pruefung PR 3549, S8). Nach einem Neustart fragt
+  // die Ansicht wieder (lieber einmal zu oft).
+  const geoeffnetIrgendwo = new Set();
+  function geoeffnetMerken(id) {
+    geoeffnetIrgendwo.delete(id); geoeffnetIrgendwo.add(id);
+    if (geoeffnetIrgendwo.size > GEMERKT_MAX * 10) geoeffnetIrgendwo.delete(geoeffnetIrgendwo.values().next().value);
   }
 
   async function mail(id) {
@@ -558,7 +568,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (q && String(q).trim().length < 3) throw new ApiError(400, 'Bitte mindestens 3 Zeichen eingeben.');
       return { ...(await hole(() => lib.mailListe(z, { ordner, q, nach, ungelesen }, { istEigen: istEigen(z) }))), ...(q && !nach ? { kunden: akteTreffer(q) } : {}), stand: now().toISOString() };
     },
-    mail: ({ id }) => mail(id),
+    mail: async ({ id }) => { const m = await mail(id); geoeffnetMerken(id); return m; },
     async anhang({ id, teil }) { const z = zugang(); return hole(() => lib.anhangLesen(z, { id, teil })); },
 
     /** Rechte Spalte: wer ist das, was ist offen, was ist schon passiert. Fehlt eine Quelle, sagt es `hinweise`. */
@@ -604,7 +614,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         adresse: kundenMail || null, telefon: echt(k.telefon) || echt(a?.kunde?.lieferadresse?.telefon) || null,
         key: a?.kunde?.key || null, ueberNummer: a?.ueber === 'nummer' ? a.nummer : null,
         bestellungen: bestellungen.map(({ schritte, ...b }) => b),
-        verlauf: lib.kundenVerlauf({ mails, bestellungen, hauptAntworten: ausHaupt.map(x => x.am) }),
+        verlauf: lib.kundenVerlauf({ mails, bestellungen, hauptAntworten: ausHaupt.map(x => x.am) }).map(x => (x.art === 'ein' && x.id && x.gelesen === undefined && geoeffnetIrgendwo.has(x.id) ? { ...x, gelesen: true } : x)),
         vorgang: vorgangFuer(kundenMail, { lieferant, mails: [...gefunden.map(m => ({ am: m.am, vonUns: m.vonUns, posteingang: m.art === 'eingang' })), ...ausHaupt] }),
         personen: personen(), hinweise,
       };
@@ -647,7 +657,10 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         // direkt in der Zeile (Weg 8b, Gegenpruefung P3-5).
         const meldungen = UNZUSTELLBAR.test(adresse) && ['neu', 'wir'].includes(stand.art) ? echte.filter(x => !x.vonUns && String(x.am) > String(abgeschlossenBis(v))).reverse() : [];
         if (meldungen.length > 1) echte.unshift({ ...meldungen[0], betreff: `${meldungen[0].betreff} (und ${meldungen.length - 1 === 1 ? 'eine weitere Meldung' : `${meldungen.length - 1} weitere Meldungen`})` });
-        liste.push({ ...(v?.wer && v.platz ? { werPlatz: v.platz } : {}), ...(meldungen.length > 1 ? { gesehenBis: meldungen[0].am } : {}), id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand, ...ohneVertretung(v, stand, abwesend.heute), ...(unklarFuer(adresse, unklarAlle).length ? { unklar: unklarFuer(adresse, unklarAlle) } : {}), klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), letzte: letzteSchritte(v, m), ...mitSchreibt(adresse) });
+        // Mehrere Kundenmails seit unserem letzten Schritt: die Zeile nennt die Zahl, bevor dort jemand abhakt (Pruefung PR 3549,
+        // P3). Ob sie geoeffnet sind, weiss die Uebersicht nicht (der Index fuehrt kein Kennzeichen "gelesen").
+        const neueMails = ['neu', 'wir'].includes(stand.art) && !UNZUSTELLBAR.test(adresse) ? ungeoeffneteMails({ verlauf: m.map(x => ({ art: x.vonUns ? (x.id ? 'aus' : 'haupt') : 'ein', id: x.id || null, am: x.am })), eintraege: v?.eintraege || [] }).neu : 0;
+        liste.push({ ...(v?.wer && v.platz ? { werPlatz: v.platz } : {}), ...(meldungen.length > 1 ? { gesehenBis: meldungen[0].am } : {}), ...(neueMails > 1 ? { neueMails } : {}), id: echte[0]?.id || null, adresse, name: echte.find(x => x.name && !x.vonUns)?.name || echte.find(x => x.name)?.name || adresse, betreff: echte[0]?.betreff || v?.eintraege?.at(-1)?.text || '', stand, ...ohneVertretung(v, stand, abwesend.heute), ...(unklarFuer(adresse, unklarAlle).length ? { unklar: unklarFuer(adresse, unklarAlle) } : {}), klick: klickStand(v), zuletzt: v?.eintraege?.at(-1)?.id || null, uebergabe: uebergabeVon(v), letzte: letzteSchritte(v, m), ...mitSchreibt(adresse) });
       }
       try {
         merkeAntworten(vorgaengePfad(dir()), antworten, { anlegen: true });

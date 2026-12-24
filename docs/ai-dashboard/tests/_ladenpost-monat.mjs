@@ -406,8 +406,9 @@ export async function monat({ seed, faelle = 520, personen = ['Anna', 'Ben', 'Ce
       if (v && !v.rueckfrage && frueher.length && v.art !== 'weiter' && !['outlook', 'kontakt@'].includes(v.wer)) P.doppelt.push({ adresse: a, fall: fall?.nr, wer: v.wer, am: z.am, seit: v.seit, seitKunde, vorher: frueher.map(x => x.versuch?.wer || '?'), vorherAm: frueher.map(x => x.am), ladenSchriebVorher: Boolean(fall?.vorgeschichte) || zustellungen.some(x => x !== z && x.an.includes(a) && x.versuch?.wer !== 'kontakt@' && x.am < frueher[0].am), autoDazwischen: [...s.mails.values()].some(x => x.art === 'auto' && x.adresse === a && x.am > frueher[0].am), sendeId: v.sendeId,
         // Bekannte Grenzen der Ladenpost, getrennt gezaehlt: Adresse nicht durchsuchbar (Hinweis beim Senden statt
         // Rueckfrage) und Outlook-Mail bis drei Minuten neben einem Ladenpost-Versand an dieselbe Adresse (gilt bewusst als
-        // dessen Ablage, `aussen` in scripts/ladenpost-api.mjs).
-        nichtPruefbar: !echt.durchsuchbar(a),
+        // dessen Ablage, `aussen` in scripts/ladenpost-api.mjs). "Nicht pruefbar" nur, wenn alle frueheren Mails aus Outlook oder
+        // kontakt@ kamen: die Rueckfrage zu Kollegen haengt nicht an der Suche und muss auch hier kommen (Pruefung PR 3549).
+        nichtPruefbar: !echt.durchsuchbar(a) && frueher.every(x => ['outlook', 'kontakt@'].includes(x.versuch?.wer)),
         ablageNah: frueher.every(x => x.versuch?.wer === 'outlook' && zustellungen.some(y => y !== x && y.an.includes(a) && y.versuch && !['outlook', 'kontakt@'].includes(y.versuch.wer) && Math.abs(Date.parse(y.am) - Date.parse(x.am)) <= 180_000)) });
       taten.push({ adresse: a, am: z.am, platz: v?.platz || v?.wer, wer: v?.wer, art: 'mail' });
       if (fall && v?.wer !== 'kontakt@' && a !== (fall.dritter && fall.adressen[1])) reagiere(fall, a, z);
