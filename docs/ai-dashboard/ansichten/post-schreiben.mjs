@@ -5,7 +5,7 @@
  * erfahren nur, DASS hier jemand an einen Kunden schreibt (offeneBriefe, post.mjs meldet es dem Server), nie den Text.
  * Gesendet wird nur mit dem Knopf, Claude fuellt nur das Textfeld.
  */
-import { esc, toast } from '../kern/helfer.mjs';
+import { esc, stehendeHinweise, toast } from '../kern/helfer.mjs';
 import { orgSchreiben } from '../kern/api.mjs';
 import { betreffMit, offenerPlatzhalter } from '../lib/ladenpost.mjs';
 import { vorschlagBestaetigt, vorschlagBlock, vorschlagErkannt, vorschlagFeld, vorschlagHaken, vorschlagKlick, vorschlagNachTippen, vorschlagSendeFehler } from './post-ki.mjs';
@@ -166,12 +166,13 @@ export function briefMaske(b, { vorschlaege = [], bausteine = [], signatur = '',
 const base64 = datei => new Promise((ok, nein) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => nein(r.error); r.readAsDataURL(datei); });
 
 async function dateienDazu(b, liste, zeichne) {
+  const alteWeg = stehendeHinweise();
   const summe = b.original.filter(d => d.mit).reduce((s, d) => s + (d.bytes || 0), 0) + b.dateien.reduce((s, d) => s + d.bytes, 0) + liste.reduce((s, d) => s + d.size, 0);
   if (summe > DATEI_MAX) { toast('Die Anhänge sind zusammen größer als 15 MB.', 'err'); return; }
   if (liste.some(d => !d.size)) { toast('Eine Datei ist leer und wurde nicht angehängt.', 'err'); liste = liste.filter(d => d.size); }
   // Bis die Datei gelesen ist, bleibt "Senden" gesperrt: sonst ginge die Mail ohne sie raus.
   b.laedt += 1; zeichne();
-  try { b.dateien.push(...await Promise.all(liste.map(async d => ({ name: d.name, typ: d.type, bytes: d.size, inhalt: await base64(d) })))); b.dateienWeg = false; } catch { toast('Die Datei konnte nicht gelesen werden.', 'err'); }
+  try { b.dateien.push(...await Promise.all(liste.map(async d => ({ name: d.name, typ: d.type, bytes: d.size, inhalt: await base64(d) })))); b.dateienWeg = false; if (liste.length) alteWeg(); } catch { toast('Die Datei konnte nicht gelesen werden.', 'err'); }
   b.laedt -= 1;
   merke(b); zeichne();
 }
@@ -247,10 +248,12 @@ async function senden(b, { wer, platz = null, zeichne, gesendet, rueckfrage = nu
     if (!weiter) { document.querySelector('[data-brief-senden]')?.focus?.(); return; }
   }
   b.laeuft = true;
+  const alteWeg = stehendeHinweise();
   zeichne();
   try {
     const r = await orgSchreiben('/api/laden/post-senden', { sendeId: b.sendeId, art: b.art, id: b.id, an: b.an, kopie: b.kopie, betreff: b.betreff, text: b.text, wer, platz, gesehen: b.gesehen, beantwortet: b.beantwortet, klick: b.klick ?? null, seit: b.seit ?? null, bestaetigt: b.bestaetigt ?? null, ...(ausKi(b) ? vorschlagFeld(b) : {}), dateien: b.dateien.map(({ name, typ, inhalt }) => ({ name, typ, inhalt })), original: b.original.filter(d => d.mit).map(d => d.teil) });
     verwirf(b);
+    alteWeg();
     toast(r.hinweis || 'Mail gesendet', r.hinweis ? 'err' : '');
     zeichne();
     gesendet(b);
@@ -271,7 +274,8 @@ async function senden(b, { wer, platz = null, zeichne, gesendet, rueckfrage = nu
 }
 
 async function bausteinSetzen(rumpf, text, neueBausteine) {
-  try { neueBausteine((await orgSchreiben('/api/laden/post-baustein', rumpf)).bausteine); toast(text); } catch (err) { toast(netzText(err), 'err'); }
+  const alteWeg = stehendeHinweise();
+  try { neueBausteine((await orgSchreiben('/api/laden/post-baustein', rumpf)).bausteine); alteWeg(); toast(text); } catch (err) { toast(netzText(err), 'err'); }
 }
 
 export function briefKlick(e, { wer, platz = null, zeichne, gesendet, rueckfrage = null, vorDemSenden = null, oeffne, bausteine = [], neueBausteine }) {

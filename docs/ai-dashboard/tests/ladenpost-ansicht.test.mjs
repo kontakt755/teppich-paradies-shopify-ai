@@ -43,6 +43,8 @@ function ansicht({ speicher = WER(), briefKlick = () => false } = {}) {
   const u = { gesendet: [], geholt: [], toasts: [], beginnen: [], antwort: {}, html: '' };
   const ctx = {
     ...lp, state: { route: { view: 'post' } }, esc, fmtDate: v => v, fmtDateTime: v => v, kundenLinkWert: v => v,
+    // kern/helfer.mjs: merkt beim Klick, was steht; `u.weg` zaehlt, wann es weggenommen wird.
+    stehendeHinweise: (text = null) => () => { (u.weg ||= []).push([text, u.toasts.length]); },
     toast: (text, art) => u.toasts.push([text, art]),
     fetchEinkauf: async pfad => { u.geholt.push(pfad); const name = /post-(\w+)/.exec(pfad)?.[1]; return structuredClone(u.antwort[name] ?? { fehler: true, hinweis: 'nicht nachgebaut' }); },
     orgSchreiben: async (pfad, body) => { u.gesendet.push({ pfad, body: structuredClone(body) }); if (u.wirf) throw u.wirf; return structuredClone(u.antwort.schreiben ?? { ok: true }); },
@@ -192,7 +194,7 @@ function schreibfenster() {
   const speicher = new Map();
   const u = { toasts: [], gesendet: [], antworten: null, speicher };
   const ctx = {
-    esc, toast: t => u.toasts.push(t), betreffMit: lp.betreffMit, offenerPlatzhalter: lp.offenerPlatzhalter,
+    esc, stehendeHinweise: () => () => { u.weg = (u.weg || 0) + 1; }, toast: t => u.toasts.push(t), betreffMit: lp.betreffMit, offenerPlatzhalter: lp.offenerPlatzhalter,
     orgSchreiben: async (pfad, body) => {
       u.gesendet.push({ pfad, body: structuredClone(body) });
       const a = u.antworten?.shift();
@@ -556,7 +558,7 @@ test('LP-LAYOUT A1 861 bis 1250 px: Spalten rollen einzeln, Kundenspalte neben d
     assert.doesNotMatch(block, /height:\s*auto|overflow:\s*visible|post-kunde\s*\{[^}]*grid-column:\s*1 \/ -1/, `@media ${bedingung}`);
   }
   // Ohne Media-Query: feste Hoehe, jede Spalte rollt fuer sich.
-  assert.match(css, /\.post-raster \{[^}]*height: calc\(100vh - 130px\)[^}]*overflow: hidden/);
+  assert.match(css, /\.post-raster \{[^}]*height: calc\(100vh - 130px - var\(--hinweis-h, 0px\)\)[^}]*overflow: hidden/);
   assert.match(css, /\.post-spalte \{[^}]*overflow-y: auto/);
 });
 
@@ -884,7 +886,7 @@ test('LP-LUECKEN Vertraulichkeit P3-1: Rueckfragetext und bestaetigte Schluessel
   // Aeltere Staende mit Rueckfrage im Speicher werden beim Laden bereinigt.
   const alt = { key: 'm2', id: 'm2', art: 'antwort', an: 'kunde@example.com', kopie: '', betreff: 'AW', text: 'x', am: Date.now(), dateien: [], original: [], ki: {}, fehler: satz, bestaetigt: ['kontakt:kunde@example.com:2026-12-23T09:55:00.000Z'] };
   const map = new Map([['tp-post-brief:m2', JSON.stringify(alt)]]);
-  const ctx = { esc, toast() {}, betreffMit: lp.betreffMit, offenerPlatzhalter: lp.offenerPlatzhalter, orgSchreiben: async () => ({}), localStorage: Object.assign(Object.create({ getItem: k => map.get(k) ?? null, setItem: (k, v) => map.set(k, v), removeItem: k => map.delete(k) }), { 'tp-post-brief:m2': map.get('tp-post-brief:m2') }), document: { querySelector: () => null }, window: { confirm: () => true }, crypto: globalThis.crypto, Object, JSON, structuredClone };
+  const ctx = { esc, stehendeHinweise: () => () => {}, toast() {}, betreffMit: lp.betreffMit, offenerPlatzhalter: lp.offenerPlatzhalter, orgSchreiben: async () => ({}), localStorage: Object.assign(Object.create({ getItem: k => map.get(k) ?? null, setItem: (k, v) => map.set(k, v), removeItem: k => map.delete(k) }), { 'tp-post-brief:m2': map.get('tp-post-brief:m2') }), document: { querySelector: () => null }, window: { confirm: () => true }, crypto: globalThis.crypto, Object, JSON, structuredClone };
   vm.runInNewContext(`${BRIEF}\n0`, ctx);
   assert.doesNotMatch(map.get('tp-post-brief:m2'), /kontakt/);
   assert.match(map.get('tp-post-brief:m2'), /"text":"x"/);
@@ -1117,4 +1119,39 @@ test('LP5 Schreibfenster: Entwurf während der Frage verworfen: „Trotzdem send
   ja(true); await ruhe();
   assert.equal(s.u.gesendet.length, 0);
   assert.deepEqual(s.u.toasts, ['Nicht gesendet: Die Mail an kunde@example.com wurde inzwischen verworfen.']);
+});
+
+// ---------- Fehlerhinweise bleiben stehen (kern/helfer.mjs, tests/hinweis-bleibt.test.mjs) ----------
+test('Hinweis bleibt: erst eine gelungene Aktion nimmt alte Fehlerhinweise weg, eine gescheiterte nicht', async () => {
+  const a = ansicht();
+  offenerKunde(a);
+  a.post.arbeit = arbeit([]); a.u.antwort.vorgaenge = arbeit([]);
+  a.u.wirf = Object.assign(new Error('Bestelldaten sind gerade nicht lesbar.'), { status: 503 });
+  a.u.klick('data-post-korb', { postKorb: 'Papierkorb' }); await ruhe();
+  assert.deepEqual(a.u.toasts.at(-1), ['Bestelldaten sind gerade nicht lesbar.', 'err']);
+  assert.equal(a.u.weg, undefined, 'gescheitert: nichts wegnehmen');
+  a.u.wirf = null;
+  a.u.antwort.schreiben = { nach: 'Archiv', art: 'ordner' };
+  a.u.klick('data-post-korb', { postKorb: 'Archiv' }); await ruhe();
+  assert.equal(a.u.toasts.length, 2);
+  assert.deepEqual(a.u.weg, [[null, 1]], 'gelungen: einmal, vor der Erfolgsmeldung');
+});
+
+test('Hinweis bleibt: „Ich bin“ gewählt nimmt nur die Bitte darum weg', () => {
+  const a = ansicht();
+  a.postEingabe({ type: 'change', target: { id: 'postWer', value: 'Person A', matches: sel => sel === '[data-post-wer]', blur() {} } });
+  assert.deepEqual(a.u.weg, [['Bitte oben auswählen, wer du bist.', 0]]);
+});
+
+test('Hinweis bleibt: Senden nimmt alte Fehlerhinweise erst weg, wenn die Mail raus ist', async () => {
+  const s = schreibfenster();
+  const key = s.briefBeginnen('antwort', MAIL);
+  s.briefFuer(key).text = 'Ja, gern.';
+  const senden = async () => { s.briefKlick({ target: { closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : sel === '[data-brief-senden]' ? {} : null) } }, { wer: 'Person B', zeichne() {}, gesendet() {} }); await ruhe(); };
+  s.u.antworten = [{ status: 503, message: 'Postfach nicht erreichbar.' }, { ok: true }];
+  await senden();
+  assert.equal(s.u.weg, undefined);
+  await senden();
+  assert.equal(s.u.weg, 1);
+  assert.equal(s.u.toasts.at(-1), 'Mail gesendet');
 });
