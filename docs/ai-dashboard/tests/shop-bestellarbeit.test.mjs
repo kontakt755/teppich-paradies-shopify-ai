@@ -304,8 +304,8 @@ test('Offenes Storno vom Lieferanten haelt eine fertige Warenbestellung im Zaehl
   assert.deepEqual(ids(a).sort(), ['offen', 'versendet']);
   assert.equal(a.offen, 2);
   const s = a.zeilen.find(z => z.zeile.orderId === 'versendet');
-  assert.deepEqual([s.naechstes, s.wartet], ['Storno vom Lieferanten prüfen', null]);
+  assert.deepEqual([s.naechstes, s.wartet], ['Storno-Mail lesen, Kunde informieren', null]);
   const html = warenbestellungenBlock({ daten: d, stornos });
   assert.match(html, /Warenbestellungen · 2/);
-  assert.match(html, /#TEST-versendet<[\s\S]*?Storno vom Lieferanten prüfen/);
+  assert.match(html, /#TEST-versendet<[\s\S]*?Storno-Mail lesen, Kunde informieren/);
 });

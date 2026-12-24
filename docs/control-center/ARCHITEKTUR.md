@@ -413,14 +413,11 @@ Höchstens fünf Einträge; jeder Eintrag zeigt die Gründe.
 Zugänge und Anmeldung: Abschnitt 1e. Ohne Zugang und ohne Passwort (nur am Mac, `127.0.0.1`) gilt der
 Standardbetrieb wie ein Inhaber.
 
-**Notzugang am Laden-PC (seit 2026-12-23, Paket CC-ROLLEN-BAU).** Am Laden-PC arbeiten alle mit dem
-Einzelpasswort (Inhaber 23.12.: keine neuen Benutzer). Der Notzugang meldet sich als `inhaber` **ohne Kürzel**
-und hat dieselben Rechte wie der Inhaber. „Vorbereitet – nur noch prüfen“ erscheint auf „Heute“ und „Laden“ für
-alle außer „lesen“ mit den Arten des Ladens (`/api/freigaben/liste?fuer=laden`, `quellenFuerAnsicht` in
-`operations/lib/freigabe-liste.mjs`); unter „Entscheidungen“ sieht der Notzugang weiter alle Arten. Technik-Freigaben
-(GitHub) stehen in der Sicht „Technik“. Startseite je Rechner: Haken auf „Laden“ (`localStorage` `tp-startseite`,
-`kern/router.mjs`). Kennwort eines eigenen Zugangs vergessen: der Notzugang setzt es unter „Zugänge“ (`#/team`) neu,
-am Mac geht es mit `npm run benutzer -- passwort <kürzel>`.
+**Gemeinsamer Zugang am Laden-PC (seit 2026-12-23, Paket CC-ROLLEN-BAU).** „Vorbereitet – nur noch prüfen“ erscheint
+auf „Heute“ und „Laden“ für alle außer „lesen“ mit den Arten des Ladens (`/api/freigaben/liste?fuer=laden`,
+`quellenFuerAnsicht` in `operations/lib/freigabe-liste.mjs`). Technik-Freigaben (GitHub) stehen in der Sicht „Technik“.
+Startseite je Rechner: Haken auf „Laden“ (`localStorage` `tp-startseite`, `kern/router.mjs`).
+Kennwort eines eigenen Zugangs vergessen: `npm run benutzer -- passwort <kürzel>`.
 
 Externe Schreibaktionen zu Shopify/Google finden **nicht** im Control Center statt (weiterhin nur über
 den Workflow mit Gates). Das Control Center schreibt ausschließlich Labels, Assignees und Kommentare nach GitHub.
@@ -2397,7 +2394,8 @@ und die AB nennt die Adresse des Kunden, ist das eine Abweichung; bei „Abholun
 Ausgabe: `npm run -s belege -- ab-abgleich [--tage 45] [--alle]` (Exit 1 = Abweichung, 2 = keine AB geprüft). Mit
 `npm run -s belege -- schalter ab-abgleich scharf` steht das Ergebnis an der Bestellung unter „Bestellungen“; Standard aus.
 Abweichung: Bestellung gelb (Zusatzgrund `ab_abweichung`), jeder Punkt in Warnfarbe, „AB ansehen“ und „AB prüfen…“ (vorhandener
-Dialog, nicht für „lesen“). Gewinnt ein anderer Grund die Ampel, steht die Plakette „AB weicht ab“ trotzdem da. Nicht prüfbar und
+Dialog, nicht für „lesen“). Der Dialog nennt die gefundenen Punkte (`abgleichImDialog()`), beantwortet aber nichts vor; ohne geladenen
+Einkaufsstand lädt er ihn erst nach und bleibt zu, wenn das scheitert. Gewinnt ein anderer Grund die Ampel, steht die Plakette „AB weicht ab“ trotzdem da. Nicht prüfbar und
 Hinweise: eine leise Zeile, „passt“ nur ein leises Zeichen (`abgleichHtml()` in `ansichten/kunden/bestellungen.mjs`). `aeltere` nennt
 Abweichungen früherer AB, die keine neuere geklärt hat (`ungeklaerteAeltere()`: gleiche Position, diese Position ganz
 prüfbar und dort genau das verglichen; Offenes an einer anderen Position zählt nicht).
@@ -3591,6 +3589,9 @@ Knopf „Weitere Kennzahlen“ (`kz` klappt `kennzahlenBlock` auf), offene Entsc
 offener Aufgaben. Die Frist einer Entscheidung zaehlt nur, bis entschieden ist (`fristGilt`): ab
 `bereit` meldet sie nichts mehr, das Issue darf fuer Nacharbeit offen bleiben. Nur Inhaber; dafuer laedt die Shop-Übersicht beim Inhaber zusaetzlich
 Kennzahlen und Shop-Kontrolle, fuer alle die Service-Anfragen (Zahl an „Weitere Bereiche“).
+Angebote zum Nachfassen stehen darin zweigeteilt: Kunden, die auf unsere Antwort warten (rot), und die uebrigen faelligen;
+zusammen die Zahl am Reiter „Angebote“. Mitarbeiter bekommen nur diesen Teil (`angeboteZeile()`), nach derselben Rollenregel
+wie die Liste (`darfLexware()`: Inhaber und Mitarbeiter, nicht „lesen“).
 Tests: `inhaber-ueberblick.test.mjs`, `shop-start.test.mjs`.
 
 **Entscheidungen (#43).** Zaehler in der Seitenleiste und Liste nutzen `offeneEntscheidungen`
@@ -3815,7 +3816,8 @@ Plakette und der nächste Handgriff („Lieferanten anrufen · heute“). Ruhig 
 **Storno vom Lieferanten** bleibt rot, bis jemand „Storno erledigt“ drückt, auch an abgehakten und versendeten Bestellungen; so lange
 stehen sie in der offenen Liste (`istErledigt()`). „Heute“ zählt dieselben Bestellungen (`lib/kundenanliegen.mjs`);
 Menüzahl, Kachel „Bestellungen bearbeiten“ und der Block „Warenbestellungen“ zählen Ware mit offenem Storno ebenfalls mit
-(`shopBestellarbeit(…, { stornos })`, sobald die Belege gelesen sind). Der Knopf nutzt den
+(`shopBestellarbeit(…, { stornos })`, sobald die Belege gelesen sind). Der Block zeigt bei offenem Storno und bei „AB weicht ab“
+Plakette und Handgriff derselben Ampel wie die Liste (`belegWarnung()`); die Zeile gilt dann nicht als wartend. Der Knopf nutzt den
 vorhandenen Weg `/api/einkauf/belege`, Aktion `erledigt` je Bestellung; die Rolle „lesen“ sieht nur die Mail. Der Klick steht als `storno-erledigt` im
 Audit-Protokoll und damit in der Feierabend-Übergabe. Danach darf der Belegdienst
 an der Bestellung wieder vermerken. Storno-Mails ohne bestätigte Bestellung (`stornosOhneBestellung()`, ohne Altersgrenze, nicht „Kein

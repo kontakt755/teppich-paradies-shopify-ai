@@ -311,6 +311,8 @@ const VERWEISE = `Seiten zum Verweisen: Muster ${SHOP}/pages/muster · Versand u
  * gehoeren ("Landora", nicht "Eiche"). Nur die Titel werden gelesen (kein JSON.parse der ganzen Datei), gemerkt je Stand.
  */
 export const GATTUNG = new Set('muster teppich teppichboden teppiche vinyl vinylboden klebe klick laminat parkett linoleum kork fliese fliesen leiste sockelleiste fußleiste läufer zuschnitt restrolle rolle kettelteppich nach maß maßteppich designboden designbelag kautschuk kunstrasen sauberlauf treppe stufe profil kleber grundierung spachtel ausgleich zubehör paket velours schlinge hochflor kurzflor sonderposten farbe dekor eiche grau beige braun weiß schwarz anthrazit natur creme sand hell dunkel mittel diele planke allover rund oval quadrat rechteck'.split(' '));
+/** Alltagswoerter aus Titeln ("Läuferstangen, Paar", "für geölte Böden"), nie ein Produktname. */
+const ALLTAG = new Set(['paar', 'böden']);
 let produktCache = null;
 export function produktNamenAus(datei) {
   let stand;
@@ -324,7 +326,7 @@ export function produktNamenAus(datei) {
     const linie = (woerter[0] || '').toLowerCase();
     for (const w of woerter) { const k = w.toLowerCase(); if (!jeWort.has(k)) jeWort.set(k, new Set()); jeWort.get(k).add(linie); }
   }
-  const namen = new Set([...jeWort].filter(([w, linien]) => linien.size <= 3 && !GATTUNG.has(w) && !STOPP.has(w)).map(([w]) => w));
+  const namen = new Set([...jeWort].filter(([w, linien]) => linien.size <= 3 && !GATTUNG.has(w) && !STOPP.has(w) && !ALLTAG.has(w)).map(([w]) => w));
   produktCache = { datei, stand, namen };
   return namen;
 }
