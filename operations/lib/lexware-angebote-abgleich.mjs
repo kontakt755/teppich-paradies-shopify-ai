@@ -46,7 +46,7 @@ const MONAT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'O
 export const angeboteAbgleichPfad = dir => path.join(dir, 'lexware-angebote', 'abgleich.json');
 
 /** Abwesenheitsnotizen und andere Automatik sind keine Antwort des Kunden. */
-const AUTOMATIK_BETREFF = /abwesen|out of office|automatische antwort|auto(matic)?[- ]?reply|autoreply|nicht im b(ue|ü)ro|zustellung fehlgeschlagen|undeliver|delivery status|mail delivery/i;
+const AUTOMATIK_BETREFF = /^\s*unzustellbar\b|abwesen|out of office|automatische antwort|auto(matic)?[- ]?reply|autoreply|nicht im b(ue|ü)ro|zustellung fehlgeschlagen|undeliver|delivery status|mail delivery/i;
 export const istAutomatik = ({ betreff = '', autoSubmitted = '', precedence = '' } = {}) =>
   (autoSubmitted && !/^no$/i.test(autoSubmitted.trim())) || /auto_reply|bulk|junk|list/i.test(precedence) || AUTOMATIK_BETREFF.test(betreff);
 
@@ -82,10 +82,12 @@ function adressPruefung({ kontakte = {}, lieferanten = [] }) {
   // Eigene Adressen (interne Weiterleitung "WG: AG...") zaehlen nie.
   const vomKunden = (a, adr) => {
     if (!adr || EIGENE_ABSENDER.test(adr)) return false;
-    if (lieferant.has(domainVon(adr)) || lieferant.has(adr)) return false;
     const bekannt = kundenAdressen(a);
+    // Steht genau diese Adresse beim Kunden in Lexware, zaehlt sie auch bei einer Lieferantendomain.
+    if (bekannt.includes(adr)) return true;
+    if (lieferant.has(domainVon(adr)) || lieferant.has(adr)) return false;
     if (!bekannt.length) return true;
-    return bekannt.includes(adr) || (!PRIVATMAIL.has(domainVon(adr)) && bekannt.some(b => domainVon(b) === domainVon(adr)));
+    return !PRIVATMAIL.has(domainVon(adr)) && bekannt.some(b => domainVon(b) === domainVon(adr));
   };
   // Mail mit der Angebotsnummer von einer Adresse, die Lexware nicht kennt (Adresse gewechselt, Partner antwortet).
   const fremd = (a, adr) => Boolean(adr) && !EIGENE_ABSENDER.test(adr) && !lieferant.has(domainVon(adr)) && !lieferant.has(adr) && !vomKunden(a, adr);
@@ -332,9 +334,10 @@ export async function kontaktMails(hauptZugang, { nummern = [], adressen = [], t
  * @param {object} p
  * @param {object} p.daten     Inhalt von offen.json
  * @param {object} p.kontakte  kontakte.json ({ kontaktId: { emails } })
+ * @param {boolean} [p.trocken]  nur rechnen: nichts schreiben, der Stand kommt als `stand` zurueck
  * @param {object} [p.deps]    { ladenZugang, hauptZugang, kalenderIcs: [url], holeIcs, eingangLadenFn, gesendetLadenFn, kontaktMailsFn }
  */
-export async function angeboteAbgleichen(datei, { daten, kontakte = {}, jetzt = new Date(), deps = {} } = {}) {
+export async function angeboteAbgleichen(datei, { daten, kontakte = {}, jetzt = new Date(), trocken = false, deps = {} } = {}) {
   const angebote = (daten?.angebote || []).filter(a => a.id && /^\d{4}-\d{2}-\d{2}$/.test(a.datum || ''));
   const alt = (() => { try { return JSON.parse(fs.readFileSync(datei, 'utf8')); } catch { return {}; } })();
   const fehler = [];
@@ -396,11 +399,12 @@ export async function angeboteAbgleichen(datei, { daten, kontakte = {}, jetzt = 
   const laden = ladenFrisch ? mailStand({ angebote, kontakte, lieferanten, ...ladenSicht({ eingang, ausgang, belegt: deps.belegt }) }) : (alt.laden || {});
   const kalender = kalenderFrisch ? kalenderStand(angebote, termine) : (alt.kalender || {});
   const stand = { version: 1, stand: jetzt.toISOString(),
-    mailAm: mailFrisch ? jetzt.toISOString() : (mailLeeren ? null : (alt.mailAm || null)), ladenAm: ladenFrisch ? jetzt.toISOString() : (alt.ladenAm || null), kalenderAm: kalenderFrisch ? jetzt.toISOString() : (alt.kalenderAm || null),
+    // Ohne verkauf@ kein frischer Zeitpunkt: kontakt@ allein belegt kein "keine Rueckmeldung".
+    mailAm: mailFrisch && verkaufOk ? jetzt.toISOString() : (mailLeeren ? null : (alt.mailAm || null)), ladenAm: ladenFrisch ? jetzt.toISOString() : (alt.ladenAm || null), kalenderAm: kalenderFrisch ? jetzt.toISOString() : (alt.kalenderAm || null),
     mail, laden, kalender, fehler,
     quellen: { verkauf: Boolean(ladenZugang), kontakt: Boolean(hauptZugang), kalender: kalenderIcs.length } };
-  schreibeAngebote(datei, stand);
-  return { angebote: angebote.length, wartetMail: Object.keys(mail).length, termine: Object.keys(kalender).length, fehler };
+  if (!trocken) schreibeAngebote(datei, stand);
+  return { ...(trocken ? { stand } : {}), angebote: angebote.length, wartetMail: Object.keys(mail).length, termine: Object.keys(kalender).length, fehler };
 }
 
 /**

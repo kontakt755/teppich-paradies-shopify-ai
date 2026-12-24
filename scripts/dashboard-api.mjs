@@ -131,9 +131,9 @@ import { leseErgebnisse as leseRechnungspruefung, ergebnissePfad as rechnungspru
 import { rechnungsStand, rechnungLadenZeilen } from '../docs/ai-dashboard/lib/rechnungspruefung.mjs';
 import { rueckrufePfad, leseAlle as leseRueckrufe, setzeStatus as setzeRueckrufStatus, RUECKRUF_STATUS, RueckrufFehler } from '../operations/lib/rueckrufe.mjs';
 import { lexwareAngebotePfad, lexwareNachfassPfad, lexwareKontaktePfad, leseKontakte, leseNachfass, setzeNachfassVermerk, schreibeAngebote as schreibeLexwareDatei, NachfassFehler as NachfassVermerkFehler, alterTage, dienstAbgleichAn, nichtPruefbar, mailstandGrund } from '../operations/lib/lexware-angebote.mjs';
-import { NACHFASS_STATUS, NACHFASS_LABEL, ABSAGE_GRUENDE, KONTAKT_STATUS, nachfassVorgaenge, erledigtGrund, vorgangSchluessel } from '../docs/ai-dashboard/lib/angebote-nachfassen.mjs';
+import { NACHFASS_STATUS, NACHFASS_LABEL, ABSAGE_GRUENDE, KONTAKT_STATUS, agSchluessel, nachfassVorgaenge, erledigtGrund, vorgangSchluessel } from '../docs/ai-dashboard/lib/angebote-nachfassen.mjs';
 import { angeboteAbgleichPfad, angeboteAbgleichen, lieferantenAdressen, leseAbgleich as leseAngeboteAbgleich } from '../operations/lib/lexware-angebote-abgleich.mjs';
-import { einstellungenPfad as laufzettelEinstellungenPfad } from '../operations/lib/laufzettel.mjs';
+import { agNummern, einstellungenPfad as laufzettelEinstellungenPfad } from '../operations/lib/laufzettel.mjs';
 // Namensraum statt benanntem Import: ladenSchriebAn() kommt mit der Ladenpost-Ueberarbeitung; bis dahin fehlt sie.
 import * as ladenpostBeleg from '../operations/lib/ladenpost-vorgaenge.mjs';
 import { serviceLexwareAbgleichen, lexwarePruefenJeAnfrage, serviceAbgleichPfad } from '../operations/lib/service-lexware.mjs';
@@ -6628,7 +6628,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      * Mitarbeiter sehen die Liste mit Betrag (Inhaber 23.12.2026); die Abschlussquote (`abschluss`) bleibt Inhabersache.
      * kontakt@ ist vertraulich: Mitarbeiter erfahren nur, dass und wann der Kunde schrieb, nicht wo.
      */
-    lexwareAngebote(benutzer = null) {
+    lexwareAngebote(benutzer = null, { abgleich: vorgabe = null } = {}) {
       const dir = privatDirPath || privatDir();
       const file = lexwareAngebotePfad(dir);
       const daten = readJsonIfExists(file);
@@ -6646,7 +6646,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const status = leseNachfass(lexwareNachfassPfad(dir));
       let kontakte = {};
       try { kontakte = leseKontakte(lexwareKontaktePfad(dir)); } catch { kontakte = {}; }
-      const abgleich = leseAngeboteAbgleich(angeboteAbgleichPfad(dir));
+      const abgleich = vorgabe || leseAngeboteAbgleich(angeboteAbgleichPfad(dir));
       const jetzt = now();
       const mailAm = vollerStand ? abgleich.mailAm : abgleich.ladenAm;
       const standGrund = mailstandGrund(abgleich.stand, mailAm, jetzt);
@@ -6732,7 +6732,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      * Kalender". Nur lesend an verkauf@, kontakt@ und den iCal-Adressen des Laufzettels; geschrieben wird nur
      * lexware-angebote/abgleich.json (Zeitpunkte je Angebot, kein Betreff, keine Adresse).
      */
-    async lexwareAngeboteAbgleich({ deps = {} } = {}) {
+    async lexwareAngeboteAbgleich({ deps = {}, trocken = false } = {}) {
       const dir = privatDirPath || privatDir();
       const daten = readJsonIfExists(lexwareAngebotePfad(dir));
       if (!daten?.angebote?.length) return { angebote: 0, fehler: [] };
@@ -6747,7 +6747,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       try { lieferantenDomains = (await import('../operations/scripts/lieferbelege.mjs')).lieferantenDomains(dir); } catch { lieferantenDomains = []; }
       // Dazu einzelne Adressen (Vertreter mit Privatadresse) - deren Domain allein sagt nichts.
       try { lieferantenDomains = [...lieferantenDomains, ...lieferantenAdressen(leseStammdaten(stammdatenPfad(dir)))]; } catch { /* nur Domains */ }
-      return angeboteAbgleichen(angeboteAbgleichPfad(dir), { daten, kontakte, jetzt: now(), deps: {
+      return angeboteAbgleichen(angeboteAbgleichPfad(dir), { daten, kontakte, jetzt: now(), trocken, deps: {
         lieferantenDomains,
         hauptZugang: g.zugang || null, ladenZugang: l.zugang || null,
         // Beleg der Ladenpost (gleiche Schranke wie dort); fehlt die Funktion noch, zaehlt aus kontakt@ fuer den Laden nichts.
@@ -6756,6 +6756,30 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         holeIcs: async (url) => { const r = await fetch(url, { signal: AbortSignal.timeout(20_000) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); },
         ...deps,
       } });
+    },
+
+    /**
+     * Trockenlauf (operations/scripts/lexware-angebote-trockenlauf.mjs): derselbe Abgleich, schreibt nichts und liefert nur
+     * Zahlen je Angebot in der Sicht des Inhabers. `nur`: Text mit Angebotsnummern fuer eine Stichprobe. null = keine Angebote.
+     */
+    async lexwareAngeboteTrockenlauf({ nur = null, deps = {} } = {}) {
+      const { stand } = await this.lexwareAngeboteAbgleich({ deps, trocken: true });
+      if (!stand) return null;
+      const d = this.lexwareAngebote({ rolle: 'inhaber' }, { abgleich: stand });
+      const wahl = nur === null ? null : new Set(agNummern(nur));
+      const dabei = nummer => !wahl || wahl.has(agSchluessel(nummer));
+      const zeilen = d.zeilen.filter(z => dabei(z.nummer));
+      const offen = zeilen.filter(z => !z.kundeAm);
+      const gruende = {};
+      for (const z of offen) if (z.nichtPruefbar) gruende[z.nichtPruefbar] = (gruende[z.nichtPruefbar] || 0) + 1;
+      const nichtPruefbarZahl = offen.filter(z => z.nichtPruefbar).length;
+      return { angebote: zeilen.length, beantwortet: zeilen.length - offen.length, nichtPruefbar: nichtPruefbarZahl, keineAntwort: offen.length - nichtPruefbarZahl, gruende,
+        wartetAufUns: d.vorgaenge.filter(v => v.stufe === 'wartet_auf_uns' && [v.nummer, ...v.weitere].some(dabei)).length,
+        ausgeblendet: zeilen.filter(z => z.ausgeblendet).length,
+        nichtGefunden: wahl ? [...wahl].filter(n => !zeilen.some(z => agSchluessel(z.nummer) === n)).length : 0,
+        // Nur die Quelle: der Fehlertext eines Mailservers kann eine Adresse nennen.
+        gestoert: [...new Set([...(stand.quellen.verkauf ? [] : ['verkauf@']), ...stand.fehler.map(f => f.split(':')[0])])],
+        kontakt: stand.quellen.kontakt };
     },
 
     /**

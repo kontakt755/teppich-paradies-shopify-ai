@@ -12,7 +12,7 @@ import { istNurLesend } from '../../kern/sitzung.mjs';
 import { angebotAdminLink, angebotNachricht, angebotVollstaendig, whatsappLink } from '../../lib/angebot-nachricht.mjs';
 import { kunden } from './gemeinsam.mjs';
 import { lexwareKennzahlen, LEXWARE_SORTIERUNG } from '../../lib/lexware-kennzahlen.mjs';
-import { ABSAGE_GRUENDE, CHANCE_LABEL, NACHFASS_KNOEPFE, NACHFASS_LABEL, geaenderteFelder, heuteAnrufen, mailStandAlt, ohneAdresseText, dranText, wartetText, nachfassFaelligZahl, nachfassMailLink, telefonLink, vorgangReihe } from '../../lib/angebote-nachfassen.mjs';
+import { ABSAGE_GRUENDE, CHANCE_LABEL, NACHFASS_KNOEPFE, NACHFASS_LABEL, geaenderteFelder, heuteAnrufen, mailStandAlt, erkennungText, ohneAdresseText, dranText, wartetText, nachfassFaelligZahl, nachfassMailLink, telefonLink, vorgangReihe } from '../../lib/angebote-nachfassen.mjs';
 
 export function ensureKundenAngebote() {
   if (kunden.angebote || kunden.loadingAngebote) return;
@@ -161,7 +161,7 @@ function lexwareBlock() {
   const ausgeblendet = d.ausgeblendet || [];
   const inhaber = state.session?.benutzer?.rolle === 'inhaber';
   const alt = mailStandAlt(d.abgleich);
-  const ohneAdresse = ohneAdresseText(d.abgleich);
+  const ohneAdresse = [erkennungText(d.abgleich), ohneAdresseText(d.abgleich)].filter(Boolean).join(' ');
   const abgleichHinweis = (d.abgleich?.fehler?.length ? `<p class="notice warn small">${esc(d.abgleich.fehler.join(' · '))}</p>` : '')
     + (alt ? `<p class="notice warn small">Mails: Stand von ${esc(fmtDateTime(alt))} – neuere Kundenmails fehlen noch.</p>` : '')
     + (ohneAdresse ? `<p class="small muted">${esc(ohneAdresse)}</p>` : '');

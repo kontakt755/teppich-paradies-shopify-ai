@@ -1848,6 +1848,10 @@ nicht geholt, Abruf gescheitert, keine Adresse in Lexware, Adresse jünger als d
 gestört, letzter guter Lauf über 24 Stunden her, Mail mit der Nummer von fremder Adresse schon beantwortet); die Zeile bleibt sichtbar, eine erkannte Kundenmail zählt weiter
 als „wartet auf uns“. Ohne Abgleich steht nur das Alter da.
 
+**Trockenlauf** (`npm run -s angebote:trockenlauf`, `api.lexwareAngeboteTrockenlauf()`, 24.12.2026): derselbe Abgleich ohne
+Schreiben und unabhängig vom Schalter `angeboteAbgleich`; Ausgabe nur Zahlen (beantwortet, nicht prüfbar mit Gründen, keine
+Antwort). `-- --nur AG…` rechnet nur die genannten Angebote, für die Stichprobe vor dem Einschalten.
+
 Eine Mail mit der Angebotsnummer zählt auch von einer Adresse, die Lexware nicht kennt, als Kundenmail (nicht: eigene Adressen,
 Lieferanten); schreibt dort der Verleger, ist das ein Fehlalarm. Eine beschädigte `kontakte.json` legt die Routine als
 `kontakte.json.defekt-<Zeit>` beiseite, meldet es einmal und füllt neu.

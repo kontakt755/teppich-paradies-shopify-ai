@@ -97,6 +97,7 @@
     "operations:test": "node scripts/abhaengigkeiten.mjs && node scripts/test-temp.mjs --test operations/tests/*.test.mjs",
     "bildrechte:inventur": "node operations/scripts/bildrechte-inventur.mjs",
     "angebote:abgleich": "node operations/scripts/angebote-abgleich.mjs",
+    "angebote:trockenlauf": "node operations/scripts/lexware-angebote-trockenlauf.mjs",
     "operations:verbindung": "node operations/scripts/verbindung-pruefen.mjs",
     "ops:bestelluebersicht": "node operations/scripts/bestelluebersicht.mjs",
     "kennzahlen:export": "node operations/scripts/kennzahlen-export.mjs",

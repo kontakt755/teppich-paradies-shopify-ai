@@ -290,6 +290,12 @@ export function ohneAdresseText(abgleich) {
   return `Bei ${n === 1 ? 'einem Kunden' : `${n} Kunden`} fehlt die E-Mail-Adresse aus Lexware. Antworten an sie erkennt die Liste oft nicht – nach jedem Kontakt bitte „Gesprochen“ antippen.`;
 }
 
+/** Hinweis ueber der Liste: eine Mail von anderer Adresse ohne Nummer erkennt der Abgleich nicht (Pruefung PR 3528, P3). */
+export function erkennungText(abgleich) {
+  if (!abgleich?.stand) return null;
+  return 'Die Liste erkennt Antworten nur von der Adresse aus Lexware oder mit der Angebotsnummer im Betreff. Andere Mails und Anrufe sieht sie nicht.';
+}
+
 /** Ein Vorgang = ein Lexware-Kontakt; ohne Kontakt-ID zaehlt der Name. */
 export const vorgangSchluessel = z => (z.kontaktId ? `k:${z.kontaktId}` : `n:${String(z.kunde || z.id).trim().toLowerCase()}`);
 
