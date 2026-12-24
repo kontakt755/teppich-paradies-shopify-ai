@@ -35,7 +35,7 @@ export function qrBild(inhalt) {
   return `data:image/svg+xml;base64,${svg.toString('base64')}`;
 }
 
-/** "Frau Helen Buchner" -> "Helen Buchner", "yvonne schwerdt" -> "Yvonne Schwerdt"; Gemischtes bleibt, wie es ist. */
+/** "Frau Erika Beispiel" -> "Erika Beispiel", "mira testname" -> "Mira Testname"; Gemischtes bleibt, wie es ist. */
 export function anzeigename(name) {
   const n = String(name || '').trim().replace(/^(frau|herr)\s+/i, '');
   if (n !== n.toLowerCase() && n !== n.toUpperCase()) return n;

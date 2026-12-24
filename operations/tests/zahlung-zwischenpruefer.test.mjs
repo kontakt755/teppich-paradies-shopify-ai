@@ -12,7 +12,7 @@ const PYTHON = process.env.TP_ANALYSE_PYTHON || 'python3';
 const EIGEN = 'DE89370400440532013000';
 const LIEF = 'DE02120300000000202051';
 
-const TEXT = `Rechnung | 260007406Muster BV\nVST 2% Skonto innerhalb 8 Tagen, 30 Tagen netoZahlungsbedingung\n:\nKundenservice      :     Muster       Datum         :     09-12-2026\nRechnung : 260007406      Fälligkeitsdatum   :  08-01-2027\nWährung EUR:\n 50,10  398,30m2 15  7,95Muster 20-03\n AddTransport Frachtkosten 1 35,00 1,00 35,00Stück\nBite beachten Sie: Das oben genannte Datum entspricht dem Versanddatum. Das voraussichtliche Lieferdatum ist der 14.12.2026\nGesamt  433,30\nMwSt 0,00%  0,00\nTotal inkl Mwst € 433,30\nIBAN: ${LIEF}`;
+const TEXT = `Rechnung | 990001234Muster BV\nVST 2% Skonto innerhalb 8 Tagen, 30 Tagen netoZahlungsbedingung\n:\nKundenservice      :     Muster       Datum         :     09-12-2026\nRechnung : 990001234      Fälligkeitsdatum   :  08-01-2027\nWährung EUR:\n 30,10  269,40m2 14  8,95Muster 10-01\n AddTransport Frachtkosten 1 28,00 1,00 28,00Stück\nBite beachten Sie: Das oben genannte Datum entspricht dem Versanddatum. Das voraussichtliche Lieferdatum ist der 14.12.2026\nGesamt  297,40\nMwSt 0,00%  0,00\nTotal inkl Mwst € 297,40\nIBAN: ${LIEF}`;
 const VORLAGE = { skontoTage: 8, skontoProzent: 2, datumZeile: 'Datum', frachtImGesamt: true, bedingungen: '2% Skonto innerhalb 8 Tagen, 30 Tagen neto' };
 
 const pain = (nummer, betrag, zweck) => {
@@ -36,7 +36,7 @@ function zwischenpruefer({ text = TEXT, vorlage = VORLAGE, xml, heute = '2026-12
   const eingabe = {
     text, xml, heute, buchungen, entschieden,
     lieferanten: { 'nl.example': { name: 'Muster BV', iban: LIEF, ...(vorlage ? { vorlage } : {}) } },
-    beleg: { xml: false, schluessel: 'nl.example', nummer: '260007406', brutto: 433.3, datum: '2026-12-09', rechnungsdatum: null, art: 'rechnung', datei: '260007406.pdf' },
+    beleg: { xml: false, schluessel: 'nl.example', nummer: '990001234', brutto: 297.4, datum: '2026-12-09', rechnungsdatum: null, art: 'rechnung', datei: '990001234.pdf' },
   };
   const r = spawnSync(PYTHON, ['-c', SKRIPT], { cwd: WURZEL, input: JSON.stringify(eingabe), encoding: 'utf8', timeout: 60_000 });
   assert.equal(r.status, 0, r.stderr || r.error?.message);
@@ -44,17 +44,17 @@ function zwischenpruefer({ text = TEXT, vorlage = VORLAGE, xml, heute = '2026-12
 }
 
 test('S03#1: Skonto „2% Skonto innerhalb 8 Tagen“ mit Fracht als Position und Datum TT-MM-JJJJ – Erzeuger und Zwischenpruefer stimmen überein', () => {
-  const erzeuger = pdfRechnungPruefen({ text: TEXT, nummer: '260007406', brutto: 433.3, waehrung: 'EUR', datum: '2026-12-09T15:32:27.000Z', rechnungsdatum: null }, { iban: LIEF, vorlage: VORLAGE });
+  const erzeuger = pdfRechnungPruefen({ text: TEXT, nummer: '990001234', brutto: 297.4, waehrung: 'EUR', datum: '2026-12-09T12:00:00.000Z', rechnungsdatum: null }, { iban: LIEF, vorlage: VORLAGE });
   assert.equal(erzeuger.status, 'ok', erzeuger.grund);
-  assert.equal(erzeuger.skonto.zahlbetrag, 424.63);
-  const xml = pain('260007406', erzeuger.skonto.zahlbetrag, 'RE 260007406 abzgl Skonto 8,67 EUR');
+  assert.equal(erzeuger.skonto.zahlbetrag, 291.45);
+  const xml = pain('990001234', erzeuger.skonto.zahlbetrag, 'RE 990001234 abzgl Skonto 5,95 EUR');
   const r = zwischenpruefer({ xml });
   assert.deepEqual(r.fehler, []);
-  assert.ok(r.hinweise.some(h => /Skonto 8,67 EUR \(2\.0 %\), Frist 2026-12-17/.test(h)), r.hinweise.join('\n'));
+  assert.ok(r.hinweise.some(h => /Skonto 5,95 EUR \(2\.0 %\), Frist 2026-12-17/.test(h)), r.hinweise.join('\n'));
 });
 
 test('S03#1: Zwischenpruefer bleibt so streng wie der Erzeuger (Gegenbeispiele sperren)', () => {
-  const xml = pain('260007406', 424.63, 'RE 260007406 abzgl Skonto 8,67 EUR');
+  const xml = pain('990001234', 291.45, 'RE 990001234 abzgl Skonto 5,95 EUR');
   const faelle = [
     { text: TEXT, heute: '2026-12-18' },
     { text: TEXT, vorlage: { ...VORLAGE, frachtImGesamt: false } },
@@ -63,7 +63,7 @@ test('S03#1: Zwischenpruefer bleibt so streng wie der Erzeuger (Gegenbeispiele s
     { text: `${TEXT}\nDatum : 10-12-2026` },
     { text: TEXT.replace('2% Skonto innerhalb 8', '3% Skonto innerhalb 8') },
     { text: `${TEXT}\nSkonto nicht auf Frachtkosten` },
-    { text: TEXT.replace('Frachtkosten 1 35,00', 'Frachtkosten ohne Abzug 1 35,00') },
+    { text: TEXT.replace('Frachtkosten 1 28,00', 'Frachtkosten ohne Abzug 1 28,00') },
     { text: `${TEXT}\nzzgl. Fracht` },
     { text: `Rechnungsdatum: 03/11/2026\n${TEXT}` },
     { text: `Belegdatum 03/11/2026\n${TEXT}` },
@@ -71,7 +71,7 @@ test('S03#1: Zwischenpruefer bleibt so streng wie der Erzeuger (Gegenbeispiele s
     { text: `${TEXT}\nFrachtkosten sind in voller Höhe zu zahlen.` },
   ];
   for (const f of faelle) {
-    const erzeuger = pdfRechnungPruefen({ text: f.text, nummer: '260007406', brutto: 433.3, waehrung: 'EUR', datum: '2026-12-09T15:32:27.000Z', rechnungsdatum: null }, { iban: LIEF, ...(f.vorlage === null ? {} : { vorlage: f.vorlage || VORLAGE }) });
+    const erzeuger = pdfRechnungPruefen({ text: f.text, nummer: '990001234', brutto: 297.4, waehrung: 'EUR', datum: '2026-12-09T12:00:00.000Z', rechnungsdatum: null }, { iban: LIEF, ...(f.vorlage === null ? {} : { vorlage: f.vorlage || VORLAGE }) });
     const r = zwischenpruefer({ ...f, xml });
     assert.notDeepEqual(r.fehler, [], JSON.stringify(f));
     // Wo der Erzeuger schon unklar meldet, darf der Pruefer erst recht nicht frei geben (Frist: nur der Pruefer kennt heute).
@@ -86,8 +86,8 @@ test('Python-Tests des Zwischenpruefers bleiben grün', () => {
 
 test('Lastschrift-Vermerk: Zwischenpruefer laesst ihn nur mit Entscheidung und frischem Kontoauszug durch', () => {
   const text = `${TEXT}\nZahlung per Lastschrift`;
-  const xml = pain('260007406', 433.3, 'RE 260007406');
-  const eintrag = { '260007406.pdf': { nummer: '260007406', brutto: 433.3, trotzLastschrift: { auszugAb: '2026-12-28' } } };
+  const xml = pain('990001234', 297.4, 'RE 990001234');
+  const eintrag = { '990001234.pdf': { nummer: '990001234', brutto: 297.4, trotzLastschrift: { auszugAb: '2026-12-28' } } };
   const buchung = (datum, betrag = -5, name = 'Post', t = 'Porto') => ({ datum, betrag, name, ibans: [], text: t });
   const einzug = extra => zwischenpruefer({ text, xml, heute: '2026-12-30', ...extra }).fehler;
   const passt = f => f.some(x => /Lastschrift oder Einzug/.test(x));
@@ -95,6 +95,6 @@ test('Lastschrift-Vermerk: Zwischenpruefer laesst ihn nur mit Entscheidung und f
   assert.equal(passt(einzug({ entschieden: eintrag, buchungen: [buchung('2026-12-16')] })), true, 'Auszug zu alt');
   assert.deepEqual(einzug({ entschieden: eintrag, buchungen: [buchung('2026-12-29')] }), []);
   assert.equal(passt(einzug({ entschieden: eintrag, buchungen: [buchung('2026-12-29'), buchung('2026-12-20', -900, 'Muster BV', 'Sammeleinzug')] })), true, 'ungeklaerte Abbuchung');
-  assert.equal(passt(einzug({ entschieden: { '260007406.pdf': { ...eintrag['260007406.pdf'], trotzLastschrift: { auszugAb: '2026-02-31' } } }, buchungen: [buchung('2026-12-29')] })), true, 'kein echter Tag');
-  assert.ok(einzug({ entschieden: eintrag, buchungen: [buchung('2026-12-29'), buchung('2026-12-20', -433.3, 'Muster BV', 'RE 260007406')] }).some(x => /schon bezahlt/.test(x)));
+  assert.equal(passt(einzug({ entschieden: { '990001234.pdf': { ...eintrag['990001234.pdf'], trotzLastschrift: { auszugAb: '2026-02-31' } } }, buchungen: [buchung('2026-12-29')] })), true, 'kein echter Tag');
+  assert.ok(einzug({ entschieden: eintrag, buchungen: [buchung('2026-12-29'), buchung('2026-12-20', -297.4, 'Muster BV', 'RE 990001234')] }).some(x => /schon bezahlt/.test(x)));
 });

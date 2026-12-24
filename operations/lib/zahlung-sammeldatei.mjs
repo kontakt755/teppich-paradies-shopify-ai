@@ -164,7 +164,7 @@ export function xrechnungSkontoLesen(text, { datum, brutto, zuschlaege = 0, ware
   if (treffer.length !== 1 || !tagOk || !(brutto > 0)) return null;
   const [, tage, prozent, basisText] = treffer[0];
   // Zuschlaege (Fracht) ohne angegebene Basis: Skonto nur auf den Warenanteil, brutto im Verhaeltnis
-  // Warensumme zu Steuerbasis (so zahlt der Inhaber: Lieferant AKO 4037401, 302,24 -> 290,39 am 06.11.2026).
+  // Warensumme zu Steuerbasis (so zahlt der Inhaber: erfundenes Beispiel 280,13 -> 269,18).
   // Nur wenn die Summen aufgehen; sonst lieber voll zahlen als zu wenig.
   let basis = basisText === undefined ? brutto : Number(basisText);
   if (basisText === undefined && zuschlaege > 0) {
@@ -319,7 +319,7 @@ export function pdfRechnungPruefen({ text, nummer, brutto, waehrung, datum, rech
   if (ent?.fehler) return unklar(NICHT_ANGEWENDET + ent.fehler);
   if (ent) kopf.skonto = ent.skonto;
   // Skonto nur mit genau einer lesbaren Stufe (Tage + Satz) und Rechnungsdatum, gerechnet auf den Rechnungsbetrag
-  // (so zahlt der Inhaber, z. B. 105,11 -> 100,91 am 09.11.2026). Sonst von Hand.
+  // (so zahlt der Inhaber, erfundenes Beispiel 125,30 -> 120,29). Sonst von Hand.
   if (!ent && /skonto/i.test(t)) {
     // Auch umgekehrt: „2% Skonto innerhalb 8 Tagen“ (niederlaendischer Lieferant). Je Treffer [ganzer Text, Tage, Satz].
     const stufen = [
@@ -416,7 +416,7 @@ export function konfigPruefen(k) {
  * @returns Map(offene-Eintrag -> { buchung, ueber: 'nummer'|'betrag' })
  */
 // Als eigenes Wort: eine Ziffernfolge mitten in IBAN oder Kundennummer ist keine Rechnungsnummer.
-// Reine Ziffern duerfen rechts an Buchstaben grenzen („208415TP050“), links nie („RE700001“ ist eine andere Nummer).
+// Reine Ziffern duerfen rechts an Buchstaben grenzen („300415KD050“), links nie („RE700001“ ist eine andere Nummer).
 const nummerIm = (zweck, nummer) => {
   const rechts = /^\d+$/.test(nummer) ? '0-9' : 'A-Z0-9';
   return new RegExp(`(^|[^A-Z0-9])${nummer.toUpperCase().replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}($|[^${rechts}])`).test(String(zweck).toUpperCase());
@@ -576,7 +576,7 @@ export function auswaehlen({ belege, fremde = [], erledigt = {}, entschieden = {
   const treffer = buchungen ? bankAbgleich(buchungen, [...ok, ...unklare], { ...fremdeLieferanten, ...konfig.lieferanten }, geprueft.filter(z => z.nummer)) : new Map();
   const bank = new Map([...treffer].map(([k, v]) => [k.quelle || k, v]));
   // Gutschrift gilt als verrechnet, wenn eine spaetere Zahlung an denselben Empfaenger sie im Zweck nennt.
-  // Die Bank zerreisst Text an Zeilengrenzen („Gut schrift Nummer208860TP050“, „Gutschrift 1051 90“).
+  // Die Bank zerreisst Text an Zeilengrenzen („Gut schrift Nummer300860KD050“, „Gutschrift 3001 90“).
   const alle = { ...fremdeLieferanten, ...konfig.lieferanten };
   const verrechnet = (z) => {
     const muster = new RegExp(`GUT\\s?SCHRIFT[^0-9]{0,20}${[...String(z.nummer).toUpperCase()].map(c => c.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('\\s?')}(?![0-9])`);
@@ -641,7 +641,7 @@ export function lastschriftFazit({ buchungen, konfig, heute, tage = 90 }) {
   for (const b of buchungen || []) {
     if (b.art !== 'ueberweisung' || !(b.betrag < 0) || b.datum < ab || !String(b.name || '').trim() || nurZeichen(b.name) === eigen) continue;
     const l = Object.entries(konfig.lieferanten).find(([k, x]) => !x.lastschrift && !x.anders && namePasst(b.name, { anbieter: x.name, anbieterSchluessel: k }))?.[1];
-    // Ohne Eintrag: Name ohne Umlaute und Satzzeichen („Timzo … Teppichböden“ = „… Teppichboeden“).
+    // Ohne Eintrag: Name ohne Umlaute und Satzzeichen („Muster … Teppichböden“ = „… Teppichboeden“).
     const k = l ? `L:${l.name}` : nurZeichen(String(b.name).replace(/[äöüÄÖÜß]/g, c => UMLAUT[c]));
     const g = gruppen.get(k) || { name: l?.name || String(b.name).trim(), anzahl: 0, cent: 0, letzte: '', stand: l?.sepaAnfrage || '' };
     g.anzahl += 1; g.cent += cent(-b.betrag); if (b.datum > g.letzte) g.letzte = b.datum;

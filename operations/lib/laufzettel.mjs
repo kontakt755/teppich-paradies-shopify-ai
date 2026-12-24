@@ -59,7 +59,7 @@ export const normalisiere = s => String(s ?? '').toLowerCase()
   .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
   .normalize('NFKD').replace(/[̀-ͯ]/g, '');
 
-/** AG-Nummern ("AG413", "AG 413", "AG-413", "AG: 413") -> ["AG413"]. */
+/** AG-Nummern ("AG902", "AG 902", "AG-902", "AG: 902") -> ["AG902"]. */
 export function agNummern(text) {
   const aus = new Set();
   for (const m of String(text ?? '').matchAll(/\bAG\s*[-.:#]?\s*(\d{3,5})\b/gi)) aus.add(`AG${Number(m[1])}`);
@@ -79,7 +79,7 @@ export function nameWoerter(text) {
   return [...new Set(normalisiere(text).split(/[^a-z]+/).filter(w => w.length >= 4 && !KEIN_NAME.has(w)))];
 }
 
-/** Kommissions-Zeilen aus einem PDF-Text ("Kommission: Hahn", "Ihre Referenz ...", "KOM. GRASMANN"). */
+/** Kommissions-Zeilen aus einem PDF-Text ("Kommission: Beispiel", "Ihre Referenz ...", "KOM. TESTKUNDE"). */
 export function kommissionAusText(text) {
   const zeilen = [];
   for (const m of String(text ?? '').matchAll(/(?:kommission|komm?\.|ihre\s+referenz|ihr\s+zeichen|bestellzeichen|bauvorhaben|referenz)\s*[:.]?\s*([^\n]{2,60})/gi)) zeilen.push(m[1].trim());
@@ -136,7 +136,7 @@ export function terminText(datum, zeit) {
   return `${WOTAG[d.getUTCDay()]} ${datum.slice(8, 10)}.${datum.slice(5, 7)}.${zeit && zeit !== '00:00' ? ` ${zeit}` : ''}`;
 }
 
-/** Name aus einem Termin: "AG408 · Hahn · PVC verlegen" -> Hahn; sonst "Kunde: …"/"Kundin: Frau Richter" aus der Beschreibung. */
+/** Name aus einem Termin: "AG901 · Beispiel · PVC verlegen" -> Beispiel; sonst "Kunde: …"/"Kundin: Frau Platzhalter" aus der Beschreibung. */
 export function terminName(t) {
   const teile = String(t.summary || '').split('·').map(s => s.trim()).filter(Boolean);
   if (teile.length >= 3 && agNummern(teile[0]).length) return teile[1];

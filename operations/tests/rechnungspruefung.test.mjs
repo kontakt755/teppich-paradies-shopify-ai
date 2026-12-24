@@ -282,25 +282,25 @@ test('Zuschlag laut AB-Hinweis zaehlt nicht als Ueberberechnung: keine Summe, En
 
 // Zweiter Fehlalarm im Probebetrieb (11.12.2026, w-414): Rechnung mit Spalten "Preis, Menge, Betrag" und der Einheit
 // hinter dem Betrag. Beide Lesarten gehen auf (Menge x Preis ist vertauschbar); die Reihenfolge Menge-Preis-Betrag
-// las 7,95 als Menge und 50,10 als Preis und meldete 335,10 EUR zu viel, obwohl der Betrag 398,30 der AB entspricht.
+// las 8,95 als Menge und 30,10 als Preis und meldete 189,30 EUR zu viel, obwohl der Betrag 269,40 der AB entspricht.
 const AB_PREIS_MENGE = `Auftragsbestätigung Nr. 7700456
 Pos  Artikel          Bezeichnung               Menge        Preis     Betrag
-1    TST1000Muster    Muster 12345 Plank        50,10 m²     7,95      398,30
-     Fracht pauschal                                                     35,00
-Summe Positionen netto                                                  433,30`;
+1    TST1000Muster    Muster 12345 Plank        30,10 m²     8,95      269,40
+     Fracht pauschal                                                     28,00
+Summe Positionen netto                                                  297,40`;
 
-const rechnungPreisMenge = ({ preis = '7,95', menge = '50,10', betrag = '398,30', summe = '433,30' } = {}) => `Factuur 260000001
+const rechnungPreisMenge = ({ preis = '8,95', menge = '30,10', betrag = '269,40', summe = '297,40' } = {}) => `Factuur 260000001
 Uw order 7700456
-TST1000Muster                TestFLOOR       10-01 Muster       12345 | Plank 100.00 x                15          ${preis} ${menge}                 ${betrag}m2
-AddTransport                 Frachtkosten                                  1       35,00 1,00                  35,00Stück
+TST1000Muster                TestFLOOR       10-01 Muster       12345 | Plank 100.00 x                14          ${preis} ${menge}                 ${betrag}m2
+AddTransport                 Frachtkosten                                  1       28,00 1,00                  28,00Stück
 Gesamt                                                                                              ${summe}`;
 const abPreisMenge = [{ id: 'ab2', datum: '2026-12-01T08:00:00Z', nummern: ['7700456'], texte: [AB_PREIS_MENGE] }];
 
 test('zeileLesen: Preis vor Menge, Einheit hinter dem Betrag - beide Lesarten bleiben erhalten', () => {
-  const z = zeileLesen('TST1000Muster  TestFLOOR  10-01 Muster  12345 | Plank 100.00 x   15   7,95  50,10   398,30m2');
-  assert.equal(z.betrag, 398.3);
-  assert.deepEqual([z.menge, z.preis].sort((a, b) => a - b), [7.95, 50.1]);
-  assert.deepEqual([z.alternativ.menge, z.alternativ.preis].sort((a, b) => a - b), [7.95, 50.1]);
+  const z = zeileLesen('TST1000Muster  TestFLOOR  10-01 Muster  12345 | Plank 100.00 x   14   8,95  30,10   269,40m2');
+  assert.equal(z.betrag, 269.4);
+  assert.deepEqual([z.menge, z.preis].sort((a, b) => a - b), [8.95, 30.1]);
+  assert.deepEqual([z.alternativ.menge, z.alternativ.preis].sort((a, b) => a - b), [8.95, 30.1]);
   assert.notEqual(z.alternativ.menge, z.menge, 'die Gegenlesart ist vertauscht');
   // Menge mit Einheit dahinter ist eindeutig: keine Gegenlesart.
   assert.equal(zeileLesen('1  4711  Testware  20,00 m²  10,00  200,00').alternativ, undefined);
@@ -315,14 +315,14 @@ test('pruefeRechnung: Preis und Menge in vertauschter Spaltenfolge sind kein Pre
 });
 
 test('pruefeRechnung: ein echter Preisfehler bleibt auch bei vertauschter Spaltenfolge sichtbar - mit dem richtigen Preis', () => {
-  // 8,50 statt 7,95 je m2: 50,10 x 8,50 = 425,85.
-  const e = pruefeRechnung({ text: rechnungPreisMenge({ preis: '8,50', betrag: '425,85', summe: '460,85' }) }, abPreisMenge);
+  // 9,50 statt 8,95 je m2: 30,10 x 9,50 = 285,95.
+  const e = pruefeRechnung({ text: rechnungPreisMenge({ preis: '9,50', betrag: '285,95', summe: '313,95' }) }, abPreisMenge);
   assert.equal(e.ergebnis, 'abweichung');
-  assert.deepEqual(e.abweichungen.map(a => [a.art, a.ab, a.rechnung, a.differenz]), [['preis', 7.95, 8.5, 27.55]]);
-  // Mehr Menge bleibt ebenfalls sichtbar: 55,00 m2 x 7,95 = 437,25.
-  const m = pruefeRechnung({ text: rechnungPreisMenge({ menge: '55,00', betrag: '437,25', summe: '472,25' }) }, abPreisMenge);
+  assert.deepEqual(e.abweichungen.map(a => [a.art, a.ab, a.rechnung, a.differenz]), [['preis', 8.95, 9.5, 16.55]]);
+  // Mehr Menge bleibt ebenfalls sichtbar: 35,00 m2 x 8,95 = 313,25.
+  const m = pruefeRechnung({ text: rechnungPreisMenge({ menge: '35,00', betrag: '313,25', summe: '341,25' }) }, abPreisMenge);
   assert.equal(m.ergebnis, 'abweichung');
-  assert.deepEqual(m.abweichungen.map(a => [a.art, a.ab, a.rechnung]), [['menge', 50.1, 55]]);
+  assert.deepEqual(m.abweichungen.map(a => [a.art, a.ab, a.rechnung]), [['menge', 30.1, 35]]);
 });
 
 // Codex-Review Runde 1 (PR #3108): die vertauschte Lesart darf nie einen Fehler zudecken.
@@ -369,10 +369,10 @@ test('vergleichen: Preis je Stueck in der AB - die vertauschte Lesart darf die S
 
 test('vergleichen: gleiche Kennung und Bezeichnung in der AB - die Zuordnung folgt der naechsten Lesart (Review Runde 2)', () => {
   const ab = [
-    { menge: 5, preis: 50, betrag: 250, art: null, text: 'Ware', kennungen: kennung },
-    { menge: 50.1, preis: 7.95, betrag: 398.3, art: null, text: 'Ware', kennungen: kennung },
+    { menge: 5, preis: 30, betrag: 150, art: null, text: 'Ware', kennungen: kennung },
+    { menge: 30.1, preis: 8.95, betrag: 269.4, art: null, text: 'Ware', kennungen: kennung },
   ];
-  const re = [{ menge: 7.95, preis: 50.1, betrag: 398.3, alternativ: { menge: 50.1, preis: 7.95 }, art: null, text: 'Ware', kennungen: kennung }];
+  const re = [{ menge: 8.95, preis: 30.1, betrag: 269.4, alternativ: { menge: 30.1, preis: 8.95 }, art: null, text: 'Ware', kennungen: kennung }];
   assert.equal(vergleichen(re, ab).ergebnis, 'passt');
   assert.equal(vergleichen(re, [...ab].reverse()).ergebnis, 'passt');
 });
@@ -395,14 +395,14 @@ test('rechnungenPruefen: Abweichung aus aelteren Leseregeln wird einmal neu gepr
   fs.mkdirSync(ordner, { recursive: true });
   fs.writeFileSync(path.join(ordner, 'r1.pdf'), 'r1');
   const sha = 'c'.repeat(64);
-  fs.writeFileSync(path.join(ordner, 'manifest.json'), JSON.stringify({ belege: [{ datei: 'r1.pdf', sha256: sha, rolle: 'rechnung', art: 'rechnung', format: 'pdf', anbieter: 'Lieferant X', anbieterSchluessel: 'lieferant-x.example', datum: '2026-12-09T15:00:00Z', rechnungsnummer: 'R-9', brutto: 433.3, mailId: 'm9' }] }));
+  fs.writeFileSync(path.join(ordner, 'manifest.json'), JSON.stringify({ belege: [{ datei: 'r1.pdf', sha256: sha, rolle: 'rechnung', art: 'rechnung', format: 'pdf', anbieter: 'Lieferant X', anbieterSchluessel: 'lieferant-x.example', datum: '2026-12-09T15:00:00Z', rechnungsnummer: 'R-9', brutto: 297.4, mailId: 'm9' }] }));
   fs.mkdirSync(path.join(dir, 'lieferbelege'));
   fs.writeFileSync(path.join(dir, 'lieferbelege', 'belege.json'), JSON.stringify({ version: 1, belege: {
     ab2: { id: 'ab2', art: 'ab', domain: 'lieferant-x.example', von: 'ab@lieferant-x.example', datum: '2026-12-01T08:00:00Z', refs: { belegnummer: '7700456' }, anhaenge: ['7700456.pdf'] },
   }, absender: {}, geprueft: {}, laeufe: [] }));
-  // Gespeichert von der alten Fassung: Fehlalarm "335,10 EUR zu viel", schon gemeldet, ohne pruefStand.
+  // Gespeichert von der alten Fassung: Fehlalarm "189,30 EUR zu viel", schon gemeldet, ohne pruefStand.
   fs.mkdirSync(path.dirname(ergebnissePfad(dir)), { recursive: true });
-  const alt = { schluessel: sha.slice(0, 16), monat: '2026-12', datei: 'r1.pdf', anbieter: 'Lieferant X', anbieterSchluessel: 'lieferant-x.example', eingang: '2026-12-09T15:00:00Z', nummer: 'R-9', brutto: 433.3, mailId: 'm9', ergebnis: 'abweichung', abweichungen: [{ position: 'Ware', art: 'preis', ab: 7.95, rechnung: 50.1, differenz: 335.1, menge: 7.95 }], abIds: ['ab2'], quelle: 'pdf-text', geprueftAm: '2026-12-11T09:00:00Z', gemeldetAm: '2026-12-11T09:00:00Z' };
+  const alt = { schluessel: sha.slice(0, 16), monat: '2026-12', datei: 'r1.pdf', anbieter: 'Lieferant X', anbieterSchluessel: 'lieferant-x.example', eingang: '2026-12-09T15:00:00Z', nummer: 'R-9', brutto: 297.4, mailId: 'm9', ergebnis: 'abweichung', abweichungen: [{ position: 'Ware', art: 'preis', ab: 8.95, rechnung: 30.1, differenz: 189.3, menge: 8.95 }], abIds: ['ab2'], quelle: 'pdf-text', geprueftAm: '2026-12-11T09:00:00Z', gemeldetAm: '2026-12-11T09:00:00Z' };
   fs.writeFileSync(ergebnissePfad(dir), JSON.stringify({ version: 1, rechnungen: { [sha]: alt }, laeufe: [] }));
   const texte = async offen => Object.fromEntries(offen.map(o => [o.id, [AB_PREIS_MENGE]]));
   const analyse = () => ({ text: rechnungPreisMenge() });
@@ -418,11 +418,11 @@ test('rechnungenPruefen: Abweichung aus aelteren Leseregeln wird einmal neu gepr
   // Danach bleibt das Ergebnis stehen, keine Dauerschleife.
   assert.equal((await rechnungenPruefen({ privatDir: dir, monat: '2026-12', schreiben: true, jetzt: heute, analyse, texte })).geprueft, 0);
   // Eine echte Abweichung aus der alten Fassung bleibt eine (nur der Stand wird nachgezogen) und geht nicht noch einmal raus.
-  const echt = () => ({ text: rechnungPreisMenge({ preis: '8,50', betrag: '425,85', summe: '460,85' }) });
+  const echt = () => ({ text: rechnungPreisMenge({ preis: '9,50', betrag: '285,95', summe: '313,95' }) });
   fs.writeFileSync(ergebnissePfad(dir), JSON.stringify({ version: 1, rechnungen: { [sha]: alt }, laeufe: [] }));
   await rechnungenPruefen({ privatDir: dir, monat: '2026-12', schreiben: true, jetzt: heute, analyse: echt, texte });
   const e2 = leseErgebnisse(ergebnissePfad(dir)).rechnungen[sha];
-  assert.deepEqual([e2.ergebnis, e2.abweichungen[0].differenz, e2.gemeldetAm], ['abweichung', 27.55, '2026-12-11T09:00:00Z']);
+  assert.deepEqual([e2.ergebnis, e2.abweichungen[0].differenz, e2.gemeldetAm], ['abweichung', 16.55, '2026-12-11T09:00:00Z']);
 });
 
 // Ganzer Lauf ueber mehrere Lieferanten und Belegarten ohne Vorgangsmuster und ohne Kettler-Eintrag. Die erwarteten

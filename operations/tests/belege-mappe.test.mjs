@@ -49,16 +49,16 @@ test('Mappe: Rechnungsdatum im Monat, mit Abbuchung nach Kontoauszug, ohne Abbuc
 });
 
 test('Mappe: unplausible Zuordnung (zu frueh, anderer Betrag, Gutschrift) zaehlt nicht als Abbuchung', () => {
-  const jeMonat = [{ monat: '2026-11', belege: [R('frueh', { rechnungsdatum: '2026-11-20', brutto: 3579.52 }), R('gut', { rechnungsdatum: '2026-11-11', brutto: -72.89 }), R('skonto', { rechnungsdatum: '2026-11-05', brutto: 100 })] }];
+  const jeMonat = [{ monat: '2026-11', belege: [R('frueh', { rechnungsdatum: '2026-11-20', brutto: 3200.50 }), R('gut', { rechnungsdatum: '2026-11-11', brutto: -60.40 }), R('skonto', { rechnungsdatum: '2026-11-05', brutto: 100 })] }];
   const buchungen = [
-    B('2026-10-06', -3579.52, 'X', { beleg: { datei: 'frueh' } }),
-    B('2026-11-12', -320.22, 'X', { beleg: { datei: 'gut' } }),
+    B('2026-10-06', -3200.50, 'X', { beleg: { datei: 'frueh' } }),
+    B('2026-11-12', -315.40, 'X', { beleg: { datei: 'gut' } }),
     B('2026-11-08', -98, 'X', { beleg: { datei: 'skonto' } }),
   ];
   const m = mappePlanen({ jeMonat, buchungen, monat: '2026-11' });
   assert.deepEqual(m.mitAbbuchung.map(b => b.datei), ['skonto']);
   assert.deepEqual(m.ohneAbbuchung.map(b => b.datei).sort(), ['frueh', 'gut']);
-  assert.deepEqual(m.fehlend.map(x => x.betrag), [-320.22]); // Oktober-Abbuchung gehoert nicht in den November
+  assert.deepEqual(m.fehlend.map(x => x.betrag), [-315.40]); // Oktober-Abbuchung gehoert nicht in den November
 });
 
 test('Sammelueberweisung: eine Abbuchung auf den eigenen Namen deckt alle Rechnungen der Sammeldatei', () => {

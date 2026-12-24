@@ -311,7 +311,7 @@ test('Bankabgleich: reine Ziffern-Rechnungsnummer darf an Buchstaben grenzen, ni
   const privat = privatOrdner({ bank: false });
   const ordner = path.join(privat, 'laden-entlastung-2026-11', 'bank-export');
   fs.mkdirSync(ordner, { recursive: true });
-  fs.writeFileSync(path.join(ordner, 'u.csv'), `Buchungstag;Buchungstext;Verwendungszweck;Beguenstigter;IBAN;Betrag\n09.11.2026;Überweisung;Rechnungs Nummer 700002TP050 abzgl Gutschrift;Muster & Söhne GmbH;${LIEFER};-1000,00\n09.11.2026;Überweisung;Kd 1700001;Muster & Söhne GmbH;${LIEFER};-1,00\n`);
+  fs.writeFileSync(path.join(ordner, 'u.csv'), `Buchungstag;Buchungstext;Verwendungszweck;Beguenstigter;IBAN;Betrag\n09.11.2026;Überweisung;Rechnungs Nummer 700002KD050 abzgl Gutschrift;Muster & Söhne GmbH;${LIEFER};-1000,00\n09.11.2026;Überweisung;Kd 1700001;Muster & Söhne GmbH;${LIEFER};-1,00\n`);
   const liste = listeLesen(privat, sammelLauf({ privat, jetzt: HEUTE }));
   assert.equal(statusVon(liste, '700002'), 'bezahlt');
   assert.equal(statusVon(liste, '700001'), 'IN DATEI');
@@ -601,35 +601,35 @@ test('Lesbare Rechnung und unklare Fassung derselben Nummer mit anderem Betrag: 
 
 test('Fehler 20.11.2026: Datum mit Leerzeichen, Skonto nur auf Ware, Skonto-Vorschlag im PDF', () => {
   // Lieferant A schrieb „Zahlung bis 23 11 26“ statt „23.11.26“
-  assert.deepEqual(zahlungsbedingungenLesen('Zahlung bis 23 11 26 2,00 % Skonto 10,41 EUR Zahlung 558,77 EUR Nettofälligkeit 9.12.26 netto Zahlung 569,18 EUR').skonto,
-    { bis: '2026-11-23', betrag: 10.41, zahlbetrag: 558.77 });
-  // Fracht: Skonto nur auf den Warenanteil (so am 06.11.2026 bezahlt: 302,24 -> 290,39)
-  assert.deepEqual(xrechnungSkontoLesen('#SKONTO#TAGE=10#PROZENT=04.00#', { datum: '2026-11-06', brutto: 302.24, zuschlaege: 4.98, warensumme: 249, steuerbasis: 253.98 }).skonto,
-    { bis: '2026-11-16', betrag: 11.85, zahlbetrag: 290.39 });
+  assert.deepEqual(zahlungsbedingungenLesen('Zahlung bis 23 11 26 2,00 % Skonto 12,30 EUR Zahlung 627,70 EUR Nettofälligkeit 9.12.26 netto Zahlung 640,00 EUR').skonto,
+    { bis: '2026-11-23', betrag: 12.30, zahlbetrag: 627.70 });
+  // Fracht: Skonto nur auf den Warenanteil (erfundenes Beispiel: 280,13 -> 269,18)
+  assert.deepEqual(xrechnungSkontoLesen('#SKONTO#TAGE=10#PROZENT=04.00#', { datum: '2026-11-06', brutto: 280.13, zuschlaege: 5.40, warensumme: 230, steuerbasis: 235.40 }).skonto,
+    { bis: '2026-11-16', betrag: 10.95, zahlbetrag: 269.18 });
   // Summen gehen nicht auf: voller Betrag
-  assert.equal(xrechnungSkontoLesen('#SKONTO#TAGE=10#PROZENT=04.00#', { datum: '2026-11-06', brutto: 302.24, zuschlaege: 4.98, warensumme: 249, steuerbasis: 260 }).vollerBetrag, true);
-  const pdf = pdfRechnungPruefen({ text: `Rechnung Nr. 417546 Gesamtbetrag 105,11 Zahlbar innerhalb von 10 Tagen mit 4% Skonto, innerhalb von 30 Tagen ohne Abzug. IBAN ${LIEFER}`, nummer: '417546', brutto: 105.11, waehrung: 'EUR', datum: '2026-11-06' }, { iban: LIEFER });
+  assert.equal(xrechnungSkontoLesen('#SKONTO#TAGE=10#PROZENT=04.00#', { datum: '2026-11-06', brutto: 280.13, zuschlaege: 5.40, warensumme: 230, steuerbasis: 260 }).vollerBetrag, true);
+  const pdf = pdfRechnungPruefen({ text: `Rechnung Nr. 700546 Gesamtbetrag 125,30 Zahlbar innerhalb von 10 Tagen mit 4% Skonto, innerhalb von 30 Tagen ohne Abzug. IBAN ${LIEFER}`, nummer: '700546', brutto: 125.30, waehrung: 'EUR', datum: '2026-11-06' }, { iban: LIEFER });
   // Ohne Vorlage: von Hand mit Vorschlag; mit bestaetigter Vorlage (10 Tage 4 %): Skonto auf den Rechnungsbetrag
   assert.equal(pdf.status, 'unklar');
-  const mitVorlage = pdfRechnungPruefen({ text: `Rechnung Nr. 417546 Gesamtbetrag 105,11 Zahlbar innerhalb von 10 Tagen mit 4% Skonto, innerhalb von 30 Tagen ohne Abzug. IBAN ${LIEFER}`, nummer: '417546', brutto: 105.11, waehrung: 'EUR', datum: '2026-11-06' }, { iban: LIEFER, vorlage: { skontoTage: 10, skontoProzent: 4, bedingungen: 'Zahlbar innerhalb von 10 Tagen mit 4% Skonto, innerhalb von 30 Tagen ohne Abzug.' } });
+  const mitVorlage = pdfRechnungPruefen({ text: `Rechnung Nr. 700546 Gesamtbetrag 125,30 Zahlbar innerhalb von 10 Tagen mit 4% Skonto, innerhalb von 30 Tagen ohne Abzug. IBAN ${LIEFER}`, nummer: '700546', brutto: 125.30, waehrung: 'EUR', datum: '2026-11-06' }, { iban: LIEFER, vorlage: { skontoTage: 10, skontoProzent: 4, bedingungen: 'Zahlbar innerhalb von 10 Tagen mit 4% Skonto, innerhalb von 30 Tagen ohne Abzug.' } });
   assert.equal(mitVorlage.status, 'ok');
-  assert.deepEqual(mitVorlage.skonto, { bis: '2026-11-16', betrag: 4.2, zahlbetrag: 100.91 });
+  assert.deepEqual(mitVorlage.skonto, { bis: '2026-11-16', betrag: 5.01, zahlbetrag: 120.29 });
   // Zwei Stufen: von Hand, mit Vorschlag
-  const zwei = pdfRechnungPruefen({ text: `Rechnung Nr. 417546 Gesamtbetrag 105,11 Zahlbar innerhalb von 10 Tagen mit 4% Skonto, innerhalb von 20 Tagen mit 2% Skonto. IBAN ${LIEFER}`, nummer: '417546', brutto: 105.11, waehrung: 'EUR', datum: '2026-11-06' }, { iban: LIEFER });
+  const zwei = pdfRechnungPruefen({ text: `Rechnung Nr. 700546 Gesamtbetrag 125,30 Zahlbar innerhalb von 10 Tagen mit 4% Skonto, innerhalb von 20 Tagen mit 2% Skonto. IBAN ${LIEFER}`, nummer: '700546', brutto: 125.30, waehrung: 'EUR', datum: '2026-11-06' }, { iban: LIEFER });
   assert.equal(zwei.status, 'unklar');
-  assert.match(zwei.grund, /Vorschlag: 4 % Skonto bis 2026-11-16 = 100,91 EUR/);
+  assert.match(zwei.grund, /Vorschlag: 4 % Skonto bis 2026-11-16 = 120,29 EUR/);
 });
 
 test('Wochenfazit: wiederkehrende Ueberweisungen, Stand der Lastschrift-Anfrage, eigene Umbuchung zaehlt nicht', () => {
   const konfig = { auftraggeber: { name: 'Muster Boden GmbH' }, lieferanten: { 'a.de': { name: 'A Handels GmbH', sepaAnfrage: 'angefragt' }, 'b.de': { name: 'B GmbH', lastschrift: true } } };
   const u = (datum, betrag, name) => ({ datum, betrag, name, art: 'ueberweisung' });
   const f = lastschriftFazit({ konfig, heute: '2026-11-24', buchungen: [
-    u('2026-11-02', -10, 'A Handels GmbH'), u('2026-11-03', -5, 'Handels A'), u('2026-11-04', -7, 'Timzo Teppichböden'), u('2026-11-05', -3, 'Timzo Teppichboeden'),
+    u('2026-11-02', -10, 'A Handels GmbH'), u('2026-11-03', -5, 'Handels A'), u('2026-11-04', -7, 'Beispiel Teppichböden'), u('2026-11-05', -3, 'Beispiel Teppichboeden'),
     u('2026-11-06', -1, 'Einmal KG'), u('2026-11-07', -9, 'Muster Boden GmbH'), u('2026-11-08', -9, 'Muster Boden GmbH'), u('2026-05-01', -9, 'Einmal KG'),
     { ...u('2026-11-09', -2, 'Einmal KG'), art: 'lastschrift' }] });
   assert.deepEqual(f, [
     { name: 'A Handels GmbH', anzahl: 2, letzte: '2026-11-03', stand: 'angefragt', summe: 15 },
-    { name: 'Timzo Teppichböden', anzahl: 2, letzte: '2026-11-05', stand: '', summe: 10 },
+    { name: 'Beispiel Teppichböden', anzahl: 2, letzte: '2026-11-05', stand: '', summe: 10 },
   ]);
 });
 
@@ -740,15 +740,15 @@ test('Spaltensatz aus der Texterkennung: Brutto nur ueber die Rechenprobe Netto 
 test('Gutschrift, die eine spaetere Zahlung im Zweck nennt, ist verrechnet (auch zerrissen geschrieben)', () => {
   const konfig = { lieferanten: { 'lieferant-a.example': { name: 'Muster & Söhne GmbH', iban: LIEFER, zweck: '' } } };
   const g = nummer => ({ schluessel: 'lieferant-a.example', datei: `g${nummer}.pdf`, xml: rechnungXml({ nummer, brutto: '50.00', typ: '381', bedingungen: 'Gutschrift' }), pdfText: () => '' });
-  const belege = [g('105190'), g('208860'), g('300001'), g('300002')];
+  const belege = [g('300190'), g('300860'), g('300001'), g('300002')];
   const buchungen = [
-    { datum: '2026-11-12', betrag: -320.22, name: 'Muster', iban: LIEFER, zweck: 'Rechnungs Nummer 208415TP050 -Gut schrift Nummer208860TP050/ 11.11.20 26' },
-    { datum: '2026-10-29', betrag: -156.29, name: 'Muster', iban: LIEFER, zweck: 'Re.-Nr.: 156153 / -2 Skonto/ - Gutschrift 1051 90 45,65 Euro' },
+    { datum: '2026-11-12', betrag: -315.40, name: 'Muster', iban: LIEFER, zweck: 'Rechnungs Nummer 300415KD050 -Gut schrift Nummer300860KD050/ 11.11.20 26' },
+    { datum: '2026-10-29', betrag: -150.80, name: 'Muster', iban: LIEFER, zweck: 'Re.-Nr.: 300153 / -2 Skonto/ - Gutschrift 3001 90 40,20 Euro' },
     { datum: '2026-11-12', betrag: -10, name: 'Andere GmbH', iban: FREMD, zweck: 'Gutschrift 300001' },
     { datum: '2026-11-12', betrag: -10, name: 'Muster', iban: LIEFER, zweck: 'Gutschrift 3000021' },
   ];
   const { zeilen } = auswaehlen({ belege, konfig, buchungen, heute: '2026-11-20' });
-  assert.deepEqual(zeilen.map(z => [z.nummer, z.status]), [['105190', 'erledigt'], ['208860', 'erledigt'], ['300001', 'gutschrift'], ['300002', 'gutschrift']]);
+  assert.deepEqual(zeilen.map(z => [z.nummer, z.status]), [['300190', 'erledigt'], ['300860', 'erledigt'], ['300001', 'gutschrift'], ['300002', 'gutschrift']]);
 });
 
 test('Freigabe: weicht die Auswahl vom Entwurf ab, entsteht keine Datei und nichts wird vorgemerkt', () => {
@@ -763,13 +763,13 @@ test('Freigabe: weicht die Auswahl vom Entwurf ab, entsteht keine Datei und nich
 
 test('Lieferant mit Skonto vor der Frist („2% Skonto innerhalb 8 Tagen“), Fracht als Position und Datum TT-MM-JJJJ', () => {
   // Aufbau wie die Rechnung eines niederlaendischen Lieferanten, Kontodaten erfunden.
-  const text = `Rechnung | 260007406Muster BV\nVST 2% Skonto innerhalb 8 Tagen, 30 Tagen netoZahlungsbedingung\n:\nKundenservice      :     Muster       Datum         :     09-12-2026\nRechnung : 260007406      Fälligkeitsdatum   :  08-01-2027\nWährung EUR:\n 50,10  398,30m2 15  7,95Muster 20-03\n AddTransport Frachtkosten 1 35,00 1,00 35,00Stück\nBite beachten Sie: Das oben genannte Datum entspricht dem Versanddatum. Das voraussichtliche Lieferdatum ist der 14.12.2026\nGesamt  433,30\nMwSt 0,00%  0,00\nTotal inkl Mwst € 433,30\nIBAN: ${LIEFER}`;
+  const text = `Rechnung | 990001234Muster BV\nVST 2% Skonto innerhalb 8 Tagen, 30 Tagen netoZahlungsbedingung\n:\nKundenservice      :     Muster       Datum         :     09-12-2026\nRechnung : 990001234      Fälligkeitsdatum   :  08-01-2027\nWährung EUR:\n 30,10  269,40m2 14  8,95Muster 10-01\n AddTransport Frachtkosten 1 28,00 1,00 28,00Stück\nBite beachten Sie: Das oben genannte Datum entspricht dem Versanddatum. Das voraussichtliche Lieferdatum ist der 14.12.2026\nGesamt  297,40\nMwSt 0,00%  0,00\nTotal inkl Mwst € 297,40\nIBAN: ${LIEFER}`;
   const V = { skontoTage: 8, skontoProzent: 2, datumZeile: 'Datum', frachtImGesamt: true, bedingungen: '2% Skonto innerhalb 8 Tagen, 30 Tagen neto' };
-  const beleg = { text, nummer: '260007406', brutto: 433.3, waehrung: 'EUR', datum: '2026-12-09T15:32:27.000Z', rechnungsdatum: null };
+  const beleg = { text, nummer: '990001234', brutto: 297.4, waehrung: 'EUR', datum: '2026-12-09T12:00:00.000Z', rechnungsdatum: null };
   const r = pdfRechnungPruefen(beleg, { iban: LIEFER, vorlage: V });
   assert.equal(r.status, 'ok', r.grund);
   // So zahlt der Inhaber: 2 % auf den Gesamtbetrag inkl. Fracht, Frist ab Rechnungsdatum
-  assert.deepEqual(r.skonto, { bis: '2026-12-17', betrag: 8.67, zahlbetrag: 424.63 });
+  assert.deepEqual(r.skonto, { bis: '2026-12-17', betrag: 5.95, zahlbetrag: 291.45 });
   // Ohne die Freigabe der Fracht bleibt sie unklar
   assert.equal(pdfRechnungPruefen(beleg, { iban: LIEFER, vorlage: { ...V, frachtImGesamt: false } }).status, 'unklar');
   // Ohne lesbares Rechnungsdatum keine Skontofrist
@@ -780,8 +780,8 @@ test('Lieferant mit Skonto vor der Frist („2% Skonto innerhalb 8 Tagen“), Fr
   // Andere Stufe als die Vorlage oder eine Einschraenkung: von Hand
   assert.equal(pdfRechnungPruefen({ ...beleg, text: text.replace('2% Skonto innerhalb 8', '3% Skonto innerhalb 8') }, { iban: LIEFER, vorlage: V }).status, 'unklar');
   assert.equal(pdfRechnungPruefen({ ...beleg, text: `${text}\nSkonto nicht auf Frachtkosten` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
-  assert.equal(pdfRechnungPruefen({ ...beleg, text: text.replace('Frachtkosten 1 35,00', 'Frachtkosten (ohne Skonto) 1 35,00') }, { iban: LIEFER, vorlage: V }).status, 'unklar');
-  assert.equal(pdfRechnungPruefen({ ...beleg, text: text.replace('Frachtkosten 1 35,00', 'Frachtkosten ohne Abzug 1 35,00') }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: text.replace('Frachtkosten 1 28,00', 'Frachtkosten (ohne Skonto) 1 28,00') }, { iban: LIEFER, vorlage: V }).status, 'unklar');
+  assert.equal(pdfRechnungPruefen({ ...beleg, text: text.replace('Frachtkosten 1 28,00', 'Frachtkosten ohne Abzug 1 28,00') }, { iban: LIEFER, vorlage: V }).status, 'unklar');
   assert.equal(pdfRechnungPruefen({ ...beleg, text: `${text}\nzzgl. Fracht` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
   // Weiteres, unlesbares Rechnungsdatum oder zweite Beschriftung: nicht raten
   assert.equal(pdfRechnungPruefen({ ...beleg, text: `Rechnungsdatum: 03/11/2026\n${text}` }, { iban: LIEFER, vorlage: V }).status, 'unklar');
@@ -896,14 +896,14 @@ test('entschieden.json ersetzt nur Skonto und fehlende PDF-IBAN: Waehrung, fremd
   assert.equal(lauf({ xml: eigen }, { nummer: '700012', brutto: 80, zahlbetrag: 70, bis: '2026-11-13' }).status, 'unklar'); // ueber 5 %
 
   // Abholbeleg ohne IBAN (Skonto in anderem Satzbau, USt-IdNr. sieht aus wie ein Kontoanfang)
-  const beleg = `RECHNUNG NR:264999 DATUM: 9.12.26\nUSt-IdNr: DE811219201\nGesamt 156,37 EUR\nZahlung bis 23.12.26 2,00 % Skonto 3,13 EUR Zahlung 153,24 EUR\n`;
-  const pdf = text => ({ pdf: { text, nummer: '264999', brutto: 156.37, waehrung: 'EUR', datum: '2026-12-09' } });
-  const e = { nummer: '264999', brutto: 156.37, zahlbetrag: 153.24, bis: '2026-12-23' };
+  const beleg = `RECHNUNG NR:700999 DATUM: 9.12.26\nUSt-IdNr: DE123456789\nGesamt 148,90 EUR\nZahlung bis 23.12.26 2,00 % Skonto 2,98 EUR Zahlung 145,92 EUR\n`;
+  const pdf = text => ({ pdf: { text, nummer: '700999', brutto: 148.90, waehrung: 'EUR', datum: '2026-12-09' } });
+  const e = { nummer: '700999', brutto: 148.90, zahlbetrag: 145.92, bis: '2026-12-23' };
   assert.equal(lauf(pdf(beleg), undefined).status, 'unklar');
   const ok = auswaehlen({ belege: [{ schluessel: 'lieferant-a.example', datei: 'r.pdf', ...pdf(beleg) }], entschieden: { 'r.pdf': e }, konfig, buchungen: [], heute: '2026-12-18' }).zeilen[0];
-  assert.deepEqual([ok.status, ok.zahlbetrag], ['zahlen', 153.24]);
+  assert.deepEqual([ok.status, ok.zahlbetrag], ['zahlen', 145.92]);
   assert.match(ok.grund, /vom Inhaber entschieden/);
-  for (const [zusatz, grund] of [[`Bankverbindung ${FREMD.replace(/(.{4})/g, '$1 ')}`, /andere IBAN/], [`Bankverbindung\n${FREMD.replace(/(.{4})/g, '$1\n')}`, /andere IBAN/], [`DE811219201\nBank ${FREMD}`, /andere IBAN/], ['Bitte auf unsere IBAN überweisen', /andere IBAN/],
+  for (const [zusatz, grund] of [[`Bankverbindung ${FREMD.replace(/(.{4})/g, '$1 ')}`, /andere IBAN/], [`Bankverbindung\n${FREMD.replace(/(.{4})/g, '$1\n')}`, /andere IBAN/], [`DE123456789\nBank ${FREMD}`, /andere IBAN/], ['Bitte auf unsere IBAN überweisen', /andere IBAN/],
     ['Der Betrag wird per Lastschrift eingezogen.', /eingezogen|Einzug/], ['Gutschrift', /Gutschrift/], ['Betrag dankend erhalten', /schon bezahlt|Vorkasse/]]) {
     const z = auswaehlen({ belege: [{ schluessel: 'lieferant-a.example', datei: 'r.pdf', ...pdf(beleg + zusatz) }], entschieden: { 'r.pdf': e }, konfig, buchungen: [], heute: '2026-12-18' }).zeilen[0];
     assert.equal(z.status, 'unklar', zusatz);

@@ -70,8 +70,8 @@ test('angebotsNummern: AG mit 3-4 Ziffern; Firmen-AG, Lieferantennummern, Betrae
   assert.deepEqual(angebotsNummern('MAG123 AG12 TAG 412 ag412'), [], 'kein Wortanfang, zu kurz, klein geschrieben');
   assert.deepEqual(angebotsNummern(''), []);
   // Freier Text und PDF: nur in der Zeile einer Kommission/Referenz oder direkt darunter.
-  const pdf = 'Beispiel Holding AG 8001 Zuerich\nPosition 1\nIhre Kommission / Bauvorhaben:\nAG413 Beispiel\nMenge 2';
-  assert.deepEqual(angebotsNummern(pdf, { nurMitMarker: true }), ['AG413']);
+  const pdf = 'Beispiel Holding AG 8001 Zuerich\nPosition 1\nIhre Kommission / Bauvorhaben:\nAG902 Beispiel\nMenge 2';
+  assert.deepEqual(angebotsNummern(pdf, { nurMitMarker: true }), ['AG902']);
   assert.deepEqual(angebotsNummern('Vorgang: ZZ090 0902 Ihre AuftragsNr: AG916', { nurMitMarker: true }), ['AG916']);
   assert.deepEqual(angebotsNummern('Gruesse aus der AG 123', { nurMitMarker: true }), []);
 });
@@ -142,12 +142,12 @@ test('ordneZu: sicher nur mit Nummer im Betreff UND passendem Lieferanten', () =
 
 test('ordneZu: gekuerzter Anhangsname (#900 statt #9001) macht die Nummer im Betreff nicht unsicher', () => {
   // Lieferant A kuerzt den Dateinamen ("… #129.pdf" zur AB "#1292", Fall 09.12.2026).
-  const b = { ...beleg('AB TP050/0379 #9001'), refs: { ...referenzen({ betreff: 'AB TP050/0379 #9001' }), anhangNummern: ['#900'] } };
+  const b = { ...beleg('AB KD050/0001 #9001'), refs: { ...referenzen({ betreff: 'AB KD050/0001 #9001' }), anhangNummern: ['#900'] } };
   const z = ordneZu(b, KANDIDATEN);
   assert.equal(z.stufe, 'sicher');
   assert.deepEqual(z.orderIds, ['gid://shopify/Order/9001']);
   // Eine echte zweite Nummer im Anhang (kein Anfang einer anderen) bleibt ein Widerspruch.
-  const fremd = { ...beleg('AB TP050/0379 #9001'), refs: { ...referenzen({ betreff: 'AB TP050/0379 #9001' }), anhangNummern: ['#9003'] } };
+  const fremd = { ...beleg('AB KD050/0001 #9001'), refs: { ...referenzen({ betreff: 'AB KD050/0001 #9001' }), anhangNummern: ['#9003'] } };
   assert.equal(ordneZu(fremd, KANDIDATEN).stufe, 'vorschlag');
 });
 
@@ -1141,9 +1141,9 @@ test('uebernehmen + pdfAngabenSetzen: agNummern am Beleg; aus dem PDF kommen sie
   ], { privatDir: dir, jetzt: JETZT, lieferantenDomains: ['lieferant-a.example'] });
   let d = leseBelege(lieferbelegePfad(dir)).belege;
   assert.deepEqual([d.ag1.refs.agNummern, d.ag2.refs.agNummern], [['AG912'], []]);
-  pdfAngabenSetzen({ ag2: { nummern: [], agNummern: ['AG413', 'unsinn', '#9001'] }, ag3: { nummern: [] }, ag1: { nummern: [], agNummern: ['AG912', 'AG919'] } }, { privatDir: dir, jetzt: JETZT });
+  pdfAngabenSetzen({ ag2: { nummern: [], agNummern: ['AG902', 'unsinn', '#9001'] }, ag3: { nummern: [] }, ag1: { nummern: [], agNummern: ['AG912', 'AG919'] } }, { privatDir: dir, jetzt: JETZT });
   d = leseBelege(lieferbelegePfad(dir)).belege;
-  assert.deepEqual(d.ag2.refs.agNummern, ['AG413'], 'nur gueltige Nummern');
+  assert.deepEqual(d.ag2.refs.agNummern, ['AG902'], 'nur gueltige Nummern');
   assert.deepEqual(d.ag3.refs.agNummern, [], 'keine Zuordnung erzwingen');
   assert.deepEqual(d.ag1.refs.agNummern, ['AG912', 'AG919'], 'Betreff und PDF zusammen, ohne Doppel');
 });
