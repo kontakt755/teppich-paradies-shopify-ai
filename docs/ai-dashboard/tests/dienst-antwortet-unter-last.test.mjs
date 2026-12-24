@@ -61,11 +61,14 @@ test('Takt-Reihe: ein Lauf je Durchgang, in Reihenfolge, Wartendes nicht doppelt
   assert.equal(reihe.wartend(), 0);
 });
 
-test('Takt-Reihe: abgelehnte Zusage eines Laufs wird gemeldet, nicht verschluckt', async () => {
+test('Takt-Reihe: abgelehnte Zusage eines Laufs wird gemeldet, nicht verschluckt', { timeout: 30_000 }, async () => {
   const gemeldet = [];
-  const reihe = createTaktReihe({ melde: e => gemeldet.push(e.message) });
-  reihe.einreihen(() => Promise.reject(new Error('Zusage abgelehnt')))();
-  await leerlauf();
+  // Auf die Meldung selbst warten: feste 20 ms liefen unter Last ab, bevor setImmediate dran war (22. bis 24.12.2026).
+  await new Promise((gekommen) => {
+    const reihe = createTaktReihe({ melde: (e) => { gemeldet.push(e.message); gekommen(); } });
+    reihe.einreihen(() => Promise.reject(new Error('Zusage abgelehnt')))();
+  });
+  await leerlauf(); // eine zweite Meldung fiele hier auf
   assert.deepEqual(gemeldet, ['Zusage abgelehnt']);
 });
 
