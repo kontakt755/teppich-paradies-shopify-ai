@@ -20,7 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const WURZEL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const EINBINDUNG = /^import\s[^;'"]*\bwebkit\w*\b[^;'"]*\sfrom\s*['"]|^(?:const|let|var)\s[^;'"=]*\bwebkit\b[^;'"=]*=\s*(?:await\s+)?(?:import|require)\(/m;
+const EINBINDUNG = /^import\s[^;'"]*\bwebkit\b[^;'"]*\sfrom\s*['"]|^(?:const|let|var)\s[^;'"=]*\bwebkit\b[^;'"=]*=\s*(?:await\s+)?(?:import|require)\(/m;
 
 export const hatWebkitTest = (quelltext) => EINBINDUNG.test(quelltext);
 
