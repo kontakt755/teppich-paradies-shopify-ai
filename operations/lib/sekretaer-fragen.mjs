@@ -197,7 +197,7 @@ const SCHWAERZEN = Object.freeze([
 
 /** @returns {{ text: string, ersetzt: number }} */
 export function schwaerzen(text) {
-  // Unsere Kundennummer beim Lieferanten ist kein Telefon (Test 07.12.: „0014334051“ wurde geschwaerzt) - vorher schuetzen.
+  // Unsere Kundennummer beim Lieferanten ist kein Telefon (Test 07.12.: „0012345678“ wurde geschwaerzt) - vorher schuetzen.
   const geschuetzt = [];
   let t = String(text ?? '').replace(/[\uE000\uE001]/g, '').replace(KUNDENNUMMER, (m, wort, zwischen, nr) => {
     geschuetzt.push(nr);
@@ -209,7 +209,7 @@ export function schwaerzen(text) {
   return { text: t, ersetzt };
 }
 
-/** „Kundennummer 0014334051“, „Kd.-Nr. TP050“, „Kunden-Nr.: 12345“ (ohne Leerzeichen in der Nummer). */
+/** „Kundennummer 0012345678“, „Kd.-Nr. KD050“, „Kunden-Nr.: 12345“ (ohne Leerzeichen in der Nummer). */
 const KUNDENNUMMER = /\b(Kundennummer|Kundennr\.?|Kunden-Nr\.?|Kd\.?-?\s?Nr\.?)(\s*[:=]?\s*)([A-Z]{0,4}\d{3,12})\b/gi;
 
 // --- Lauf starten ------------------------------------------------------------------------------------------

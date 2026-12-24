@@ -76,7 +76,7 @@ const BQ_SORT_LABEL = { wichtigkeit: 'Dringlichkeit', datum: 'Datum', orderName:
 
 const KANAL_TEXT = { web: 'Onlineshop', pos: 'Ladengeschäft', shopify_draft_order: 'Angebot' };
 
-// Jedes Wort irgendwo in der Bestellung, ein Tippfehler im Namen erlaubt ("Jana Hampel" findet "Jaana Hampel", 09.12.2026).
+// Jedes Wort irgendwo in der Bestellung, ein Tippfehler im Namen erlaubt ("Tara Beispiel" findet "Taara Beispiel", 09.12.2026).
 function bqFeldTreffer(felder, q) { return woerterPassen(felder, q); }
 
 /** Anzeigename je Lieferant fuer den Teilstand - dieselbe Quelle wie "Je Auftrag" (einkauf.lieferanten). */

@@ -54,6 +54,7 @@ const SENDEN_HAUPT_MS = 5_000;
  * ausser die Mail stand nachweislich in der rechten Spalte (`gezeigt`, P3-b).
  */
 const AUSSEN_VORLAUF_MS = 60_000;
+const BESTELLDATEN_FEHLEN = 'Die Bestelldaten sind gerade nicht lesbar. Deshalb ist unklar, zu welchem Kunden diese Bestellmail gehört.';
 const NOCH_NICHT = 'Deine Mail ist noch nicht raus. Soll sie zusätzlich rausgehen, klicke noch einmal auf „Senden“.';
 const berlin = (d, o) => d.toLocaleString('de-DE', { timeZone: 'Europe/Berlin', ...o });
 /** "um 10:01 Uhr", an einem anderen Tag "am 22.12. um 10:01 Uhr". */
@@ -272,7 +273,9 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     // Bestellmail des Shops, deren Bestellung nicht zugeordnet werden konnte, weil die Bestelldaten fehlen oder beschaedigt
     // sind (nicht: "Kunde nicht gefunden"). Dann ist unbekannt, wessen Vorgang es ist (Pruefung PR 3574, P3-1).
     const nummer = !a && !lieferant && vomShop ? /#\d{3,6}\b/.exec(betreff || '')?.[0] : null;
-    const bestelldatenFehlen = Boolean(nummer) && api.kundenSuche({ q: nummer })?.verfuegbar === false;
+    // Ein gueltiger, aber leerer Export zaehlt genauso: er kennt keine Bestellung, also auch nicht diese (Pruefung PR 3575).
+    const suche = nummer ? api.kundenSuche({ q: nummer }) : null;
+    const bestelldatenFehlen = Boolean(nummer) && (suche?.verfuegbar === false || suche?.ohneBestellungen === true);
     return { gegenueber, lieferant, akte: a, adresse: roh && roh.includes('@') ? roh : null, bestelldatenFehlen };
   }
 
@@ -708,7 +711,10 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       }
       if (SCHLIESST.has(aktion) && !Number.isFinite(Date.parse(gesehen))) throw ohneStand();
       if (aktion === 'uebergeben' && abwesendHeute().heute.has(an)) throw new ApiError(400, `${an} ist bis ${abwesendHeute().heute.get(an).split('-').reverse().slice(0, 2).join('.')}. nicht da. Bitte jemand anderen wählen.`);
-      const { adresse, lieferant } = await werIst(id);
+      const { adresse, lieferant, bestelldatenFehlen } = await werIst(id);
+      // Wie beim Papierkorb: ohne Bestelldaten ist unklar, zu welchem Kunden die Bestellmail gehoert. Sonst landete der
+      // Eintrag beim Shop-Absender und eine Uebernahme durch einen Kollegen bliebe ungeprueft (Pruefung PR 3575).
+      if (bestelldatenFehlen) throw new ApiError(503, `${BESTELLDATEN_FEHLEN} Es ist nichts eingetragen. Bitte dem Inhaber Bescheid geben.`);
       if (aktion === 'nachfassen') {
         await indexStand(z);
         // Ein Tag fuer "Wieder melden" verdeckte bis dahin eine Kundenmail, die der Klickende nicht gesehen hat (Weg 15b).
@@ -766,7 +772,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
           const nichtLesbar = new ApiError(503, 'Zu welchem Kunden die Mail gehört, ist gerade nicht lesbar. Die Mail ist noch nicht verschoben. Bitte gleich noch einmal versuchen.');
           // Fehlen die Bestelldaten, gilt das wie ein Lesefehler, aber nur fuer Bestellmails (mit Bestellnummer): andere
           // Mails des Shop-Absenders bleiben mit einem Klick wegzuwerfen (keine Dauersperre wie vor PR 3565).
-          try { const w = await werIst(id); if (w.bestelldatenFehlen) schluesselFehlt = new ApiError(503, 'Die Bestelldaten sind gerade nicht lesbar. Deshalb ist unklar, zu welchem Kunden diese Bestellmail gehört. Die Mail ist noch nicht verschoben. Bitte dem Inhaber Bescheid geben.'); else schluessel = w.adresse; } catch { schluesselFehlt = nichtLesbar; }
+          try { const w = await werIst(id); if (w.bestelldatenFehlen) schluesselFehlt = new ApiError(503, `${BESTELLDATEN_FEHLEN} Die Mail ist noch nicht verschoben. Bitte dem Inhaber Bescheid geben.`); else schluessel = w.adresse; } catch { schluesselFehlt = nichtLesbar; }
         } else schluessel = eintrag.adresse;
       }
       const wieErledigt = () => {
@@ -887,6 +893,14 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
           // fuer die verschobene Mail (gleiche Message-ID, neue Kennung).
           const frueher = Object.values(roh).flat().filter(x => !x.begonnen && (x.antwortAuf === String(id) || (mid && x.mid === mid)) && x.sendeId !== sendeId).sort((x, y) => String(x.am).localeCompare(String(y.am))).at(-1);
           if (frueher) fragen.push({ schluessel: `vermerkt:${id}:${frueher.am}`, text: `Auf diese Mail ist ${zeitText(frueher.am, now())} schon eine Antwort rausgegangen (${frueher.wer === wer ? 'unter deinem Namen, vielleicht aus einem anderen Fenster' : frueher.wer}). Im Postfach fehlt nur das Kennzeichen „Beantwortet“.`, mitMail: true });
+        }
+        // Unklarer Versand auf dieselbe Mail an eine andere Adresse: rueckfragen() kennt nur die Empfaenger dieser Mail
+        // (Pruefung PR 3575, P3-a). Gleicher Schluessel wie dort, damit eine Bestaetigung fuer beide Wege gilt.
+        if (antwort) {
+          for (const u of unklareVersande().filter(x => !ziele.includes(x.adresse) && (x.antwortAuf === String(id) || (mid && x.mid === mid)))) {
+            const schl = `unklar:${u.adresse}:${u.sendeId}`;
+            if (!fragen.some(f => f.schluessel === schl)) fragen.push({ schluessel: schl, text: unklarText(u) });
+          }
         }
         // Weiterleiten wie Antworten: hat ein anderer (auch derselbe Name an einem anderen Platz) seit dem gezeigten Stand
         // eine Mail dieses Kunden weitergeleitet, fragt es mit Name und Uhrzeit (sonst gingen zwei Mails an den Dritten).
