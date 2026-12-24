@@ -148,6 +148,10 @@ test('Verlauf: neueste zuerst; Fehlertext nennt nie den Serverwortlaut', () => {
   const v = kundenVerlauf({ mails: [{ id: 'a', am: '2026-11-02T10:00:00Z', betreff: 'Frage', vonUns: false }], bestellungen: [{ name: '#1000', schritte: [{ label: 'Kunde hat bestellt', am: '2026-11-01T10:00:00Z' }] }], hauptAntworten: ['2026-11-03T10:00:00Z'] });
   assert.deepEqual(v.map(x => x.art), ['haupt', 'ein', 'schritt']);
   assert.ok(!('id' in v[0]), 'aus dem Hauptpostfach nur der Zeitpunkt');
+  assert.deepEqual(Object.keys(v[0]).sort(), ['am', 'art', 'text'], 'auch kein gelesen, kein Betreff, kein Empfaenger');
+  // Kundenmails des Laden-Postfachs tragen, ob sie schon geoeffnet wurden; unsere eigenen und unbekannte nicht.
+  const g = kundenVerlauf({ mails: [{ id: 'a', am: '2026-11-02T10:00:00Z', betreff: 'Frage', vonUns: false, gelesen: false }, { id: 'b', am: '2026-11-03T10:00:00Z', betreff: 'AW', vonUns: true, gelesen: true }, { id: 'c', am: '2026-11-01T10:00:00Z', betreff: 'Formular', vonUns: false }] });
+  assert.deepEqual(g.map(x => [x.id, x.gelesen]), [['b', undefined], ['a', false], ['c', undefined]]);
   assert.doesNotMatch(ladenpostFehlerText(new ImapFehler('IMAP LOGIN: NO geheim')), /geheim/);
 });
 
@@ -157,9 +161,14 @@ test('Suche mit Frist: nach Ablauf sind alle Verbindungen getrennt, keine warten
   const anmeldungen = () => h.befehle.filter(b => b.startsWith('LOGIN')).length;
   // Zwei haengende Suchen zugleich: mehr Verbindungen, als Plaetze da sind (fuenf), einige warten in der Schlange.
   const zwei = [mailsMit(ZUGANG, 'kunde.a@example.com', { fristMs: 150, ...h }), mailsMit(ZUGANG, 'b@example.org', { fristMs: 150, ...h })];
+  const frist = Date.now() + 150;
   for (const r of await Promise.allSettled(zwei)) assert.equal(r.status, 'rejected');
   assert.ok(Date.now() - start < 2_000, `nach der Frist beendet, nicht erst nach dem Zeitlimit (${Date.now() - start} ms)`);
+  // Gezaehlt wird erst, wenn beide Fristen sicher vorbei sind: vorher darf eine Anmeldung noch unterwegs sein.
+  await new Promise(r => { setTimeout(r, Math.max(0, frist + 50 - Date.now())); });
   const danach = anmeldungen();
+  // Zwei Ordnerabfragen und fuenf Plaetze: keine wartende Abfrage meldet sich an, auch nicht kurz vor ihrer Frist.
+  assert.equal(danach, 7, 'nur die fuenf Plaetze und die zwei Ordnerabfragen haben sich angemeldet');
   await new Promise(r => { setTimeout(r, 100); });
   assert.equal(anmeldungen(), danach, 'nach der Frist meldet sich keine wartende Abfrage mehr an');
   // Alle fuenf Plaetze sind wieder frei: fuenf Abfragen gleichzeitig laufen sofort.

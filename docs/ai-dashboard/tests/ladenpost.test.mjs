@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { betreffMit, gruppeVon, kurzZeit, offenerPlatzhalter, teileZitat, verlaufMit, verlinkt, vorgangStand } from '../lib/ladenpost.mjs';
+import { betreffMit, gruppeVon, kurzZeit, offenerPlatzhalter, teileZitat, ungeoeffneteMails, verlaufMit, verlinkt, vorgangStand } from '../lib/ladenpost.mjs';
 import { createLadenpost } from '../../../scripts/ladenpost-api.mjs';
 import * as echt from '../../../operations/lib/ladenpost.mjs';
 import * as schreib from '../../../operations/lib/ladenpost-schreiben.mjs';
@@ -394,4 +394,25 @@ test('Aus der Liste abhaken: mehrere auf einmal, eine neuere Mail bleibt offen, 
   // Kam vor dem Klick, stand aber noch nicht auf dem Bildschirm.
   mails = [...mails, m('zwei', '2026-12-22T09:30:00Z')];
   assert.deepEqual(await wo(neu()), { eins: 'erledigt', zwei: 'wir' });
+});
+
+// ---------- LP-LUECKEN-4: mehrere neue Mails, nur die neueste geoeffnet (Weg 16) ----------
+test('ungeoeffneteMails: zaehlt Kundenmails seit unserem letzten Schritt, die niemand geoeffnet hat', () => {
+  const ein = (id, am, mehr = {}) => ({ art: 'ein', id, am, text: 'Frage', ...mehr });
+  // Wie Startwert 7, Vorgang 19: Nachtrag kam beim Schreiben, danach eine automatische Antwort; offen ist die neueste.
+  const verlauf = [ein('auto', '2027-03-10T08:10:57Z'), { art: 'aus', id: 'o1', am: '2027-03-10T07:35:15Z' }, ein('nachtrag', '2027-03-10T07:31:55Z', { gelesen: false }), ein('m1', '2027-03-09T19:02:00Z', { gelesen: true })];
+  const eintraege = [{ art: 'uebernehmen', am: '2027-03-10T07:32:15Z' }, { art: 'gesendet', am: '2027-03-10T07:35:15Z', gesehen: '2027-03-10T07:29:55Z' }];
+  assert.deepEqual(ungeoeffneteMails({ verlauf, eintraege, offen: 'auto' }), { neu: 2, ungeoeffnet: 1 });
+  // Im Postfach gelesen (auch aus Outlook) oder an diesem Platz geoeffnet: kein Hinweis.
+  assert.equal(ungeoeffneteMails({ verlauf: verlauf.map(x => (x.id === 'nachtrag' ? { ...x, gelesen: true } : x)), eintraege, offen: 'auto' }).ungeoeffnet, 0);
+  assert.equal(ungeoeffneteMails({ verlauf, eintraege, offen: 'auto', geoeffnet: new Set(['nachtrag']) }).ungeoeffnet, 0);
+  // Ohne den gesehen-Stand der eigenen Mail zaehlte der Nachtrag als beantwortet.
+  assert.deepEqual(ungeoeffneteMails({ verlauf, eintraege: [], offen: 'auto' }), { neu: 1, ungeoeffnet: 0 });
+  // Nach "Erledigt" oder einer Antwort aus dem Hauptpostfach (nur Zeitpunkt) zaehlt nur, was danach kam.
+  assert.equal(ungeoeffneteMails({ verlauf, eintraege: [...eintraege, { art: 'erledigt', am: '2027-03-10T09:00:00Z', gesehen: '2027-03-10T08:59:00Z' }], offen: 'auto' }).neu, 0);
+  assert.equal(ungeoeffneteMails({ verlauf: [{ art: 'haupt', am: '2027-03-10T08:00:00Z' }, ...verlauf], eintraege, offen: 'auto' }).neu, 1);
+  // "Ich übernehme" schliesst nichts ab: die beiden Mails bleiben neu.
+  assert.deepEqual(ungeoeffneteMails({ verlauf, eintraege: [...eintraege, { art: 'uebernehmen', am: '2027-03-10T09:00:00Z' }], offen: 'auto' }), { neu: 2, ungeoeffnet: 1 });
+  // Eine einzelne neue Mail, die offen ist: nichts zu fragen.
+  assert.deepEqual(ungeoeffneteMails({ verlauf: [ein('x', '2027-03-11T08:00:00Z'), ...verlauf], eintraege: [...eintraege, { art: 'erledigt', am: '2027-03-10T09:00:00Z' }], offen: 'x' }), { neu: 1, ungeoeffnet: 0 });
 });

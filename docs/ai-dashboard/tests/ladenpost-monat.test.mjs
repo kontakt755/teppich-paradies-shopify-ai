@@ -508,9 +508,11 @@ test('Weg 15d Alles beantwortet, eine ältere Mail ist offen, „Nachfassen am �
   assert.equal(await wo(s), 'warten', 'steht unter „Warten auf Kunde“, nicht unter „Kunde wartet auf uns“');
 });
 
-// Ist die neueste Mail offen, gilt die ganze rechte Spalte als gesehen (post.mjs, gesehen()). Welche Mail jemand wirklich
-// geoeffnet hat, weiss die Ladenpost nicht; das zu merken waere ein eigener Umbau. Monatslauf: Startwert 7.
-test('Weg 16 (offen) „Warten auf Kunde“ auf einer automatischen Antwort schließt einen nie geöffneten Nachtrag mit', async () => {
+// Ist die neueste Mail offen, gilt die ganze rechte Spalte als gesehen (post.mjs, gesehen()). Der Server weiss nicht, welche
+// Mail jemand wirklich geoeffnet hat. Seit LP-LUECKEN-4 fragt deshalb die Ansicht vor dem Klick, wenn eine neue Mail des
+// Kunden noch ungeoeffnet ist (ladenpost-ansicht.test.mjs, "Weg 16"); dieser Test klickt am Server vorbei und haelt fest,
+// was ohne die Rueckfrage geschieht. Monatslauf: Startwert 7, kurze Woche.
+test('Weg 16 (Server, offen) „Warten auf Kunde“ auf einer automatischen Antwort schließt einen nie geöffneten Nachtrag mit; die Ansicht fragt vorher', async () => {
   const s = neu();
   const m = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
   await s.uebersicht();
@@ -582,22 +584,25 @@ for (const personen of [['Anna', 'Ben'], ['Anna', 'Ben', 'Cem']]) {
  * steht oben als kleinster Test mit "(offen)"; alles andere faellt durch.
  */
 // Papierkorb ohne Namen, Erledigt trotz neuer Mail, verdeckende Wiedervorlage und "haengt" sind behoben (Weg 10, 11, 15,
-// 15b) und deshalb nicht mehr erlaubt. `ohne-rueckfrage:laden` (zweite Mail ohne Rueckfrage, z. B. Blindkopie wie Weg 13
-// und Weiterleitung) nur bis zur gemessenen Hoechstzahl je Lauf, fuer jeden Startwert: faellt die Outlook-Rueckfrage aus,
-// wird es mehr. Nicht erlaubt bleibt `verloren:wartet-obwohl-kunde-schrieb`: Startwert 7 ist deshalb rot (Weg 16, offen),
-// Startwert 2 auch (kontakt@ antwortet in derselben Sekunde, in der der Nachtrag kommt; gleiche Zeit zaehlt fuer uns).
-// Die festen Startwerte sind gruen.
-const DANEBEN_BEKANNT = new Set(['verloren:abwesend-nicht-eingetragen', 'verloren:outlook-verschoben', 'verloren:outlook-geloescht', 'ohne-rueckfrage:kontakt', 'offen-trotz-antwort', 'falsche-rueckfrage:aussen-schon-gezeigt', 'ohne-rueckfrage:laden']);
-// Gemessen 24.12. mit den Startwerten 1, 2, 3, 5, 7: kurze Woche nie, voller Monat hoechstens einer (Startwert 1 und 5:
-// Adresse mit "&", nicht durchsuchbar, Hinweis beim Senden). Der Lauf ist je Startwert fest, die Grenze wackelt nicht.
-async function pruefeDaneben(t, { hoechstens, ...opt }) {
+// 15b) und deshalb nicht mehr erlaubt. Eine zweite Mail aus dem Laden ohne Rueckfrage zaehlt nach Ursache:
+// - `ohne-rueckfrage:nicht-pruefbar`: Adresse mit Sonderzeichen (Apostroph, "&"), die Suche darf sie nicht nehmen; beim
+//   Senden steht ein Hinweis statt einer Rueckfrage (P3-6).
+// - `ohne-rueckfrage:ablage-nah`: die fruehere Mail ging aus Outlook bis drei Minuten neben einem Ladenpost-Versand an
+//   dieselbe Adresse; sie gilt bewusst als dessen Ablage im Ordner "Gesendet" (`aussen` in scripts/ladenpost-api.mjs).
+// - `ohne-rueckfrage:laden`: alles andere. Darf in keinem Lauf und bei keinem Startwert vorkommen (gemessen 24.12. mit den
+//   Startwerten 1, 2, 3, 5, 7, 11: alle Faelle gehoerten zu den beiden Ursachen oben).
+// Nicht erlaubt bleibt `verloren:wartet-obwohl-kunde-schrieb`. Rot sind deshalb Startwert 7, kurze Woche (Weg 16: der
+// Monatslauf klickt am Server vorbei, die Rueckfrage der Ansicht ist hier nicht nachgebaut), und die "gleiche Sekunde"
+// (kontakt@ oder unsere Mail in derselben Sekunde wie der Nachtrag; gleiche Zeit zaehlt fuer uns): Startwert 2 kurze
+// Woche, Startwert 7 voller Monat. Die festen Startwerte sind gruen.
+const DANEBEN_BEKANNT = new Set(['verloren:abwesend-nicht-eingetragen', 'verloren:outlook-verschoben', 'verloren:outlook-geloescht', 'ohne-rueckfrage:kontakt', 'offen-trotz-antwort', 'falsche-rueckfrage:aussen-schon-gezeigt', 'ohne-rueckfrage:nicht-pruefbar', 'ohne-rueckfrage:ablage-nah']);
+async function pruefeDaneben(t, opt) {
   const seed = Number(process.env.LP_MONAT_SEED || opt.seed);
   const e = await monat({ start: '2027-03-08', zu: ['2027-03-26', '2027-03-29'], ...opt, seed, postweg: 'imap', parallel: true });
   const je = {};
   for (const u of e.urteil.values()) for (const was of u) je[was] = (je[was] || 0) + 1;
   t.diagnostic(`Startwert ${seed}: ${e.stats.faelle} Vorgänge, ${e.stats.faelle - e.urteil.size} ohne Befund, ${e.stats.kundenmails} Kundenmails, ${e.stats.gesendet} gesendet, ${e.stats.rueckfragen} Rückfragen, ${e.stats.pruefungen} Prüfungen, Befunde je Vorgang ${JSON.stringify(je)}`);
   assert.deepEqual(Object.keys(je).filter(k => !DANEBEN_BEKANNT.has(k)), [], `unbekannter Befund (Startwert ${seed}): ${JSON.stringify([...e.urteil].map(([nr, u]) => [nr, ...u]))}`);
-  for (const [was, n] of Object.entries(hoechstens)) assert.ok((je[was] || 0) <= n, `${was}: ${je[was]} statt höchstens ${n} (Startwert ${seed})`);
   assert.deepEqual(e.s.vertraulich, [], 'aus kontakt@ ist nie Inhalt sichtbar');
   assert.deepEqual(e.verloren, [], 'jede gespeicherte Notiz steht beim Kunden');
   assert.deepEqual(e.zweimal, [], 'keine Mail ging mit derselben Sendekennung zweimal raus');
@@ -608,11 +613,11 @@ async function pruefeDaneben(t, { hoechstens, ...opt }) {
 }
 
 test('Kurze Woche mit Outlook und kontakt@ daneben: 60 Vorgänge gegen den nachgebauten Mailserver', async t => {
-  const e = await pruefeDaneben(t, { seed: 5, faelle: 60, tage: 7, personen: ['Anna', 'Ben', 'Cem'], hoechstens: { 'ohne-rueckfrage:laden': 0 } });
+  const e = await pruefeDaneben(t, { seed: 5, faelle: 60, tage: 7, personen: ['Anna', 'Ben', 'Cem'] });
   assert.ok(e.stats.outlook.antwort > 0 && e.stats.suchen > 0);
 });
 
 test('Voller Monat mit Outlook und kontakt@ daneben: 600 Vorgänge, drei Mitarbeiter', { skip: !VOLL && 'nur mit npm run -s ladenpost:monat' }, async t => {
-  const e = await pruefeDaneben(t, { seed: 1, faelle: 600, tage: 28, personen: ['Anna', 'Ben', 'Cem'], hoechstens: { 'ohne-rueckfrage:laden': 1 } });
+  const e = await pruefeDaneben(t, { seed: 1, faelle: 600, tage: 28, personen: ['Anna', 'Ben', 'Cem'] });
   assert.ok(e.stats.weitergeleitet > 0 && e.stats.entwuerfe > 0 && e.stats.neustarts > 0 && e.stats.unklar > 0 && e.stats.wiederholt > 0);
 });

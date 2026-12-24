@@ -93,6 +93,24 @@ export function vorgangStand({ vorgang = null, mails = [], lieferant = false, je
   return { art, grund, am: new Date(max).toISOString(), wer: art === 'neu' ? null : vorgang?.wer || null, ...frist(nachfassenAm, jetzt), ...(wiedermelden ? { wiedermelden: true } : {}) };
 }
 
+/** Klicks rechts, nach denen der Kunde nicht mehr unter "Kunde wartet auf uns" steht. */
+export const SCHLIESST = Object.freeze(['nachfassen', 'rueckruf', 'warten-kunde', 'warten-lieferant', 'erledigt', 'meldet-sich']);
+/**
+ * Kundenmails seit unserem letzten Schritt (Mail von uns, Antwort aus dem Hauptpostfach, ein Klick aus SCHLIESST):
+ * `neu` alle, `ungeoeffnet` die ausser der offenen Mail, die niemand geoeffnet hat (im Postfach ungelesen und an diesem
+ * Platz nicht geoeffnet). Ist die neueste Mail offen, gilt die ganze rechte Spalte als gesehen; ohne diese Zahl
+ * verschwand eine aeltere, nie geoeffnete Mail mit dem Klick aus "zu tun" (Weg 16).
+ * Eine Mail aus der Ladenpost zaehlt ab dem Stand, den der Absender kannte: was beim Schreiben kam, ist noch neu.
+ */
+export function ungeoeffneteMails({ verlauf = [], eintraege = [], offen = null, geoeffnet = new Set() } = {}) {
+  const zeit = x => Date.parse(x || '') || 0;
+  const gesendet = eintraege.filter(e => e.art === 'gesendet' && e.gesehen);
+  const ab = x => gesendet.find(e => Math.abs(zeit(e.am) - zeit(x.am)) <= 120_000)?.gesehen || x.am;
+  const grenze = Math.max(0, ...verlauf.filter(x => x.art === 'aus' || x.art === 'haupt').map(x => zeit(ab(x))), ...eintraege.filter(e => SCHLIESST.includes(e.art) || e.art === 'gesendet').map(e => zeit(e.gesehen || e.am)));
+  const neu = verlauf.filter(x => x.art === 'ein' && x.id && zeit(x.am) > grenze);
+  return { neu: neu.length, ungeoeffnet: neu.filter(x => x.id !== offen && x.gelesen !== true && !geoeffnet.has(x.id)).length };
+}
+
 /** Reihenfolge der Arbeitsliste: Faelliges und Wartendes mit dem aeltesten zuerst, Erledigtes mit dem neuesten. */
 export function sortiereVorgaenge(liste, art) {
   const nach = f => (a, b) => String(f(a)).localeCompare(String(f(b)));

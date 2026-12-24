@@ -195,8 +195,12 @@ const VOLL = /too many|maximum|limit|connections?\b|unavailable|try again|busy/i
  * `bis` (Zeitpunkt in ms): danach wird nicht mehr verbunden, und eine offene Verbindung wird dann getrennt. So halten
  * abgebrochene Abfragen (Pruefung vor dem Senden) keine Plaetze mehr, die der Versand danach braucht.
  */
+// Mit weniger Restfrist wird nicht mehr angemeldet: die Abfrage kaeme nicht weiter als bis zur Anmeldung. Laufen zwei
+// Suchen mit fast gleicher Frist, bekam eine wartende sonst den Platz der ersten 1-2 ms vor ihrer eigenen Frist und
+// meldete sich noch an (Test "Suche mit Frist", in der CI einmal 9 statt 7 Anmeldungen).
+const MINDEST_REST_MS = 50;
 export async function angemeldet(zugang, zeitLimitMs, erlaubt, arbeit, { verbinden, pauseMs = 1500, bis = null } = {}) {
-  const frist = () => { const rest = bis === null ? Infinity : bis - Date.now(); if (rest <= 0) throw new ImapFehler('IMAP: Frist abgelaufen'); return rest; };
+  const frist = () => { const rest = bis === null ? Infinity : bis - Date.now(); if (rest < MINDEST_REST_MS) throw new ImapFehler('IMAP: Frist abgelaufen'); return rest; };
   for (let versuch = 1; ; versuch += 1) {
     const r = await mitPlatz(async () => {
       const v = await verbinde({ host: zugang.host, port: zugang.port, verbinden, zeitLimitMs: Math.min(zeitLimitMs, frist()) });
@@ -450,7 +454,8 @@ export function ladenpostFehlerText(e) {
  */
 export function kundenVerlauf({ mails = [], bestellungen = [], hauptAntworten = [] } = {}) {
   return [
-    ...mails.map(m => ({ art: m.vonUns ? 'aus' : 'ein', am: m.am, text: m.betreff, id: m.id })),
+    // `gelesen` (nur eigene Mails des Laden-Postfachs, Kennzeichen des Postfachs): wurde die Kundenmail schon geoeffnet?
+    ...mails.map(m => ({ art: m.vonUns ? 'aus' : 'ein', am: m.am, text: m.betreff, id: m.id, ...(!m.vonUns && typeof m.gelesen === 'boolean' ? { gelesen: m.gelesen } : {}) })),
     ...bestellungen.flatMap(b => b.schritte.map(s => ({ art: 'schritt', am: s.am, text: `${b.name}: ${s.label}` }))),
     ...hauptAntworten.map(am => ({ art: 'haupt', am, text: 'Aus dem Hauptpostfach geantwortet' })),
   ].filter(x => x.am).sort((a, b) => new Date(b.am) - new Date(a.am)).slice(0, 60);
