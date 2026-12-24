@@ -72,7 +72,7 @@ gebraeuchlich), Erfassen.
 
 ## Noch offen
 
-- **Gewicht & Rollenmaße berechnen:** unverbindliche Vorschlaege aus Teppichmassen, Gesamtgewicht je m², Gesamtdicke und Verpackung; fertiges Packstueck weiterhin messen und wiegen.
+- **Gewicht & Rollenmaße berechnen:** unverbindliche Vorschlaege aus Teppichmassen, Gesamtgewicht je m², Gesamtdicke und Verpackung; fertiges Packstueck nachmessen, das Gewicht bleibt geschaetzt (Rollen werden nie gewogen).
 - **Rollenachse:** Laenge der aufgerollten Teppichkante; bei mehreren Teppichen mindestens die laengste kurze Seite.
 
 - In der Tabelle der Lieferantenpost steht in den Zellen weiter die Kurzmarke
