@@ -178,7 +178,12 @@ const FAKTOR = '(?:' + [
 const COUPON = wort(String.raw`Coupon-?preis\p{L}*`);
 /** "Einkauf × 2": eine ganze Zahl zaehlt nur direkt daneben, sonst ist es eine Menge oder ein Mass. */
 const VIELFACHES = String.raw`\s*${MAL}\s*[2-9](?![\d.,_/]|\s*(?:[×x*]|cm|mm|m(?!\p{L})|m²|m2|€))`;
-const KALKULATION = [`${EINKAUF}${VIELFACHES}`, `${EINKAUF}${NAH}${FAKTOR}`, `${FAKTOR}${NAH}${EINKAUF}`, `${COUPON}${NAH}${BETRAG}`, `${BETRAG}${NAH}${COUPON}`].map((m) => new RegExp(m, 'giu'));
+/** Aufschlag auf den UVP in Euro ("UVP + 7,77 €", "+7,77 € auf UVP", "VK = UVP + (Gebuehr ...") verraet die Gebuehr des Lieferanten. */
+const LISTENPREIS = wort('UVP|VK|Endpreis|Verkaufspreis');
+const UVP_AUFSCHLAG = [
+  String.raw`\+\s*${BETRAG}\s+(?:auf|zum)\s+(?:den\s+)?${LISTENPREIS}`, String.raw`${LISTENPREIS}[^+|]{0,20}\+\s*(?:${BETRAG}|\((?=[^)]*(?:netto|Gebuehr)))`,
+];
+const KALKULATION = [...UVP_AUFSCHLAG, `${EINKAUF}${VIELFACHES}`, `${EINKAUF}${NAH}${FAKTOR}`, `${FAKTOR}${NAH}${EINKAUF}`, `${COUPON}${NAH}${BETRAG}`, `${BETRAG}${NAH}${COUPON}`].map((m) => new RegExp(m, 'giu'));
 
 /** Google-Ads-Konten haben die Form 123-456-7890; daneben das Merchant Center. Beispielnummern zaehlen nicht. */
 const KEIN_KONTO = '(?!123-456-7890|000-000-0000)';
@@ -190,7 +195,7 @@ const KONTO = [
 ].map((m) => new RegExp(m, 'giu'));
 
 /** Billige Vorauswahl, damit der Lauf ueber den ganzen Bestand nicht jede Zeile durch alle Muster schickt. */
-const KALKULATION_VORAB = /ek|einkauf|einstand|coupon/i;
+const KALKULATION_VORAB = /ek|einkauf|einstand|coupon|uvp|vk|endpreis|verkaufspreis/i;
 const KONTO_VORAB = /\d{3}-\d{3}-\d{4}|merchant|customers\//i;
 
 /** Geschaeftszahlen nur in Doku und Daten: in Tests und Programmcode schluegen diese Muster staendig an. */
@@ -218,15 +223,15 @@ function tabellen(zeilen, csv) {
   const aus = [];
   const zellen = (t) => (csv ? t.split(/[;,\t]/) : t.trim().replace(/^\||\|$/g, '').split('|')).map((c) => glatt(c).trim());
   const zahl = (c) => /\d/.test(c) && !/^\W*0+(?:[.,]0+)?\W*(?:€|EUR|%)?\W*$/.test(c) && /^[^\p{L}]*\d[\d.,]*\s*(?:€|EUR|%|x|\(|\/|→|–|-|\*|$)/u.test(c);
-  let spalten = null; let kopf = ''; let kopfzeile = '';
+  let spalten = null; let kopf = ''; let kopfzeile = ''; let kopfNr = 0;
   zeilen.forEach(({ nr, text }, i) => {
     const naechste = zeilen[i + 1];
     const istKopf = csv ? nr === 1 : /^\s*\|/.test(text) && naechste?.nr === nr + 1 && /^\s*\|[\s:|-]+\|?\s*$/.test(naechste.text) && naechste.text.includes('-');
-    if (istKopf) { spalten = zellen(text).flatMap((c, n) => (SPALTE.test(c) ? [n] : [])); kopf = zellen(text)[spalten[0]]; kopfzeile = text; return; }
+    if (istKopf) { spalten = zellen(text).flatMap((c, n) => (SPALTE.test(c) ? [n] : [])); kopf = zellen(text)[spalten[0]]; kopfzeile = text; kopfNr = nr; return; }
     if (!csv && !/^\s*\|/.test(text)) { spalten = null; return; }
     if (!spalten?.length) return;
     const z = zellen(text);
-    if (spalten.some((n) => zahl(z[n] || ''))) { aus.push({ nr, kopf, kopfzeile }); spalten = null; }
+    if (spalten.some((n) => zahl(z[n] || ''))) { aus.push({ nr, kopf, kopfzeile, kopfNr }); spalten = null; }
   });
   return aus;
 }
@@ -262,6 +267,8 @@ const passt = (a, datei, regel, zeile) => a.regel === regel && AUSNAHME_REGELN.i
   && a.datei === datei && glatt(zeile).includes(glatt(a.enthaelt));
 
 const WORTE = /[\p{L}\p{N}]+/gu;
+/** So viele Woerter vor und nach einem Zeilenumbruch gehoeren zusammen geprueft. */
+const UMBRUCH = 6;
 const nurAnfang = (t, n) => { const w = [...t.matchAll(WORTE)][n - 1]; return w ? t.slice(0, w.index + w[0].length) : t; };
 const nurEnde = (t, n) => { const w = [...t.matchAll(WORTE)].at(-n); return w ? t.slice(w.index) : t; };
 
@@ -271,7 +278,9 @@ const nurEnde = (t, n) => { const w = [...t.matchAll(WORTE)].at(-n); return w ? 
  */
 export function pruefeZeilen(zeilen, { ort, art, datei = '', listen }) {
   const funde = [];
-  const melde = (stufe, was, nr, treffer, regel = 'name') => { for (const t of treffer) funde.push({ stufe, was, regel, ort: nr ? ort(nr) : ort(0), text: t?.trim() ?? null }); };
+  // Zeilen mit Kundendaten: dort zitiert auch keine andere Regel ein Stueck.
+  const gesperrt = new Set();
+  const melde = (stufe, was, nr, treffer, regel = 'name') => { for (const t of treffer) funde.push({ nr, stufe, was, regel, ort: nr ? ort(nr) : ort(0), text: t?.trim() ?? null }); };
   const frei = (regel, zeile) => art === 'datei' && (datei === AUSNAHMEN_DATEI || AUSNAHMEN.some((a) => passt(a, datei, regel, zeile)));
   const kunden = (text) => (listen.abgleich ? sucheKunden(text, listen.abgleich, glatt) : []);
   const namenStufe = listen.ausnahmenKaputt ? 'HINWEIS' : 'FEHLER';
@@ -284,15 +293,19 @@ export function pruefeZeilen(zeilen, { ort, art, datei = '', listen }) {
       const einzeln = [...hier, ...suche(listen.namen, rest, listen.ausnahmen)].map((t) => t.toLowerCase());
       melde(namenStufe, 'Lieferantenname (umbrochen)', nr, suche(listen.namen, `${text.trimEnd()} ${rest}`, listen.ausnahmen).filter((t) => !einzeln.some((e) => t.toLowerCase().includes(e))));
     }
+    const da = kunden(text);
+    if (da.length) gesperrt.add(nr);
     // Mitwirkende in Commit-Texten nennt Git selbst.
     if (!(art === 'text' && /^\s*(?:Co-Authored|Signed-off)-By:/i.test(text))) {
-      const da = kunden(text);
       for (const f of da) melde('FEHLER', `${f.was} (Spalte ${f.spalte}, Wert nicht angezeigt)`, nr, [null], 'kunde');
-      if (listen.abgleich?.namen.size && naechste && naechste.nr === nr + 1) {
-        const rest = nurAnfang(naechste.text.replace(PREFIX, ''), 4);
-        const ende = nurEnde(text.trimEnd(), 4);
-        const name = (t) => kunden(t).some((f) => f.was === 'Kundenname');
-        if (name(`${ende} ${rest}`) && !name(ende) && !name(rest)) melde('FEHLER', 'Kundenname (umbrochen, Wert nicht angezeigt)', nr, [null], 'kunde');
+      if (naechste && naechste.nr === nr + 1) {
+        const rest = nurAnfang(naechste.text.replace(PREFIX, ''), UMBRUCH);
+        const ende = nurEnde(text.trimEnd(), UMBRUCH);
+        const beide = [...new Set(kunden(`${ende} ${rest}`).map((f) => f.was))];
+        const einzeln = beide.length ? new Set([...da, ...kunden(naechste.text)].map((f) => f.was)) : null;
+        const neu = beide.filter((w) => !einzeln.has(w));
+        for (const w of neu) melde('FEHLER', `${w} (umbrochen, Wert nicht angezeigt)`, nr, [null], 'kunde');
+        if (neu.length) gesperrt.add(nr).add(naechste.nr);
       }
     }
     if (art === 'pfad') return;
@@ -301,10 +314,10 @@ export function pruefeZeilen(zeilen, { ort, art, datei = '', listen }) {
     const preis = suche(THEME_JS.test(datei) ? PREIS : [...PREIS, ...PREIS_EK_KLEIN], text, listen.ausnahmen);
     if (preis.length && !frei('preis', text)) melde('PREIS', 'Einkaufspreis oder Satz mit Betrag', nr, kurz(preis), 'preis');
     const konto = KONTO_VORAB.test(text) ? suche(KONTO, text, []) : [];
-    if (konto.length) melde('FEHLER', 'Nummer des Werbe- oder Haendlerkontos', nr, kurz(konto), 'konto');
+    if (konto.length) melde('FEHLER', 'Nummer des Werbe- oder Haendlerkontos (Wert nicht angezeigt)', nr, [null], 'konto');
     if (!preis.length && !THEME_JS.test(datei) && KALKULATION_VORAB.test(text) && !frei('kalkulation', text)) {
       const kalk = suche(KALKULATION, text, listen.ausnahmen);
-      if (kalk.length) melde('PREIS', 'Einkauf mit Faktor oder Prozentsatz', nr, kurz(kalk), 'kalkulation');
+      if (kalk.length) melde('PREIS', 'Einkauf mit Faktor, Prozentsatz oder Aufschlag', nr, kurz(kalk), 'kalkulation');
     }
     if ((art === 'text' || DOKU.test(datei)) && !frei('zahlen', text)) {
       const zahlen = suche(ZAHLEN, text, []);
@@ -315,10 +328,19 @@ export function pruefeZeilen(zeilen, { ort, art, datei = '', listen }) {
   });
   if (art !== 'pfad' && (art === 'text' || /\.(?:md|csv)$/i.test(datei))) {
     for (const t of tabellen(zeilen, /\.csv$/i.test(datei))) {
-      if (!frei('zahlen', t.kopfzeile)) melde('HINWEIS', 'Tabelle mit Umsatz, Bestellzahl oder Budget', t.nr, [`Spalte ${t.kopf}`], 'zahlen');
+      if (!frei('zahlen', t.kopfzeile)) melde('HINWEIS', 'Tabelle mit Umsatz, Bestellzahl oder Budget', t.nr, [gesperrt.has(t.kopfNr) ? null : `Spalte ${t.kopf}`], 'zahlen');
     }
   }
-  return funde;
+  return funde.map((f) => (f.text !== null && (gesperrt.has(f.nr) || kunden(f.text).length) ? { ...f, text: null } : f));
+}
+
+const ENDUNG = /\.(?:md|m?js|json|csv|txt|html|liquid|css|py|sh|ya?ml|pdf|png|jpe?g|webp|svg)$/i;
+/** Pfad fuer die Ausgabe: Teile mit Kundendaten werden durch … ersetzt. */
+function zeigePfad(p, listen) {
+  const trifft = (t) => Boolean(listen.abgleich) && sucheKunden(t, listen.abgleich, glatt).length > 0;
+  if (!trifft(p)) return p;
+  const t = p.split('/').map((x) => (trifft(x) ? `…${x.match(ENDUNG)?.[0] ?? ''}` : x)).join('/');
+  return trifft(t) ? '…' : t;
 }
 
 export const alsZeilen = (text) => String(text).split(/\r?\n/).map((t, i) => ({ nr: i + 1, text: t }));
@@ -357,7 +379,7 @@ export function pruefeZweig({ cwd, listen, basis = BASIS }) {
   if (versuch('rev-parse', '--verify', '-q', `${basis}^{commit}`) === null) return { funde: [], commits: 0, ohneBasis: true };
   const wurzel = git('rev-parse', '--show-toplevel').trim();
   const funde = [];
-  const pfade = (liste, wo) => funde.push(...liste.filter(Boolean).flatMap((p) => pruefeZeilen([{ nr: 0, text: p }], { art: 'pfad', ort: () => `Dateiname ${p}${wo}`, listen })));
+  const pfade = (liste, wo) => funde.push(...liste.filter(Boolean).flatMap((p) => pruefeZeilen([{ nr: 0, text: p }], { art: 'pfad', ort: () => `Dateiname ${zeigePfad(p, listen)}${wo}`, listen })));
   // Ein Kommentar ERFUNDEN in der heutigen Fassung gilt auch fuer aeltere Commits: sonst bliebe der Zweig fuer immer rot.
   const erfunden = new Map();
   const istErfunden = (p) => {
@@ -366,7 +388,7 @@ export function pruefeZweig({ cwd, listen, basis = BASIS }) {
   };
   const dateien = (karte, wo) => {
     for (const [p, zeilen] of karte) {
-      const f = pruefeZeilen(zeilen, { art: 'datei', datei: p, ort: (nr) => `${p}:${nr}${wo}`, listen });
+      const f = pruefeZeilen(zeilen, { art: 'datei', datei: p, ort: (nr) => `${zeigePfad(p, listen)}:${nr}${wo}`, listen });
       funde.push(...f.map((x) => (x.stufe === 'PREIS' && istErfunden(p) ? { ...x, stufe: 'ERFUNDEN' } : x)));
     }
   };
@@ -400,11 +422,11 @@ export function pruefeBestand({ cwd, listen }) {
   const funde = [];
   const pfade = git('ls-files', '--full-name', '-z', ':/').split('\0').filter(Boolean);
   for (const p of pfade) {
-    funde.push(...pruefeZeilen([{ nr: 0, text: p }], { art: 'pfad', ort: () => `Dateiname ${p}`, listen }));
+    funde.push(...pruefeZeilen([{ nr: 0, text: p }], { art: 'pfad', ort: () => `Dateiname ${zeigePfad(p, listen)}`, listen }));
     let inhalt; try { inhalt = fs.readFileSync(path.join(wurzel, p)); } catch { continue; }
     if (inhalt.subarray(0, 8000).includes(0)) continue;
     const text = inhalt.toString('utf8');
-    const f = pruefeZeilen(alsZeilen(text), { art: 'datei', datei: p, ort: (nr) => `${p}:${nr}`, listen });
+    const f = pruefeZeilen(alsZeilen(text), { art: 'datei', datei: p, ort: (nr) => `${zeigePfad(p, listen)}:${nr}`, listen });
     funde.push(...(text.includes(ERFUNDEN) ? f.map((x) => (x.stufe === 'PREIS' ? { ...x, stufe: 'ERFUNDEN' } : x)) : f));
   }
   return { funde, dateien: pfade.length };
@@ -448,7 +470,7 @@ export function main(argv, { env = process.env, cwd = process.cwd() } = {}) {
   }
   if (argv.length) {
     let text;
-    try { text = fs.readFileSync(path.resolve(env.INIT_CWD || cwd, argv[1]), 'utf8'); } catch { return { text: `Datei nicht lesbar: ${argv[1]}`, exitCode: 2 }; }
+    try { text = fs.readFileSync(path.resolve(env.INIT_CWD || cwd, argv[1]), 'utf8'); } catch { return { text: 'Datei nicht lesbar (Pfad pruefen)', exitCode: 2 }; }
     return bericht({ funde: pruefeZeilen(alsZeilen(text), { art: 'text', ort: (nr) => `Text:${nr}`, listen }), listen, was: 'Text geprueft', ci });
   }
   const { funde, commits, ohneBasis } = pruefeZweig({ cwd, listen });
@@ -462,7 +484,14 @@ export function main(argv, { env = process.env, cwd = process.cwd() } = {}) {
 }
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { text, exitCode } = main(process.argv.slice(2));
-  console.log(text);
-  process.exitCode = exitCode;
+  try {
+    const { text, exitCode } = main(process.argv.slice(2));
+    console.log(text);
+    process.exitCode = exitCode;
+  } catch (e) {
+    // Meldung und Stacktrace koennen Dateinamen oder Inhalte tragen; die Stelle im Skript genuegt zur Suche.
+    const stelle = String(e?.stack).match(/vertraulich-(?:guard|privat)\.mjs:\d+/)?.[0] ?? 'unbekannt';
+    console.log(`FEHLER Vertraulich-Guard abgebrochen (${e?.code ?? e?.name ?? 'Fehler'}, ${stelle}); nichts geprueft.`);
+    process.exitCode = 1;
+  }
 }

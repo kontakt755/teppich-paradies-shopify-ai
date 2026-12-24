@@ -327,6 +327,73 @@ test('Kundenabgleich im Zweig: Datei, Dateiname und Commit-Text zaehlen, Mitwirk
   assert.match(aus, /, 3 Fehler,/);
 });
 
+const WERTE = /quirina|zwirnfeld|kettelbein|987650012|quastenallee|3920012|392 00/i;
+
+test('kein privater Wert in der Ausgabe, auch wenn eine andere Regel dieselbe Zeile, die Folgezeile oder den Tabellenkopf trifft', (t) => {
+  const a = aufbau(t, { privatDaten: KUNDEN });
+  for (const s of ['Umsatz Quirina Zwirnfeld 7.700 €', 'Quirina Zwirnfeld EK 12,50 €', 'EK zu 987650012: 12,50 €', '777 Kunden, z. B. 0171 392 00 12', 'Quastenwerk Quirina Zwirnfeld', '| Umsatz Odo Kettelbein |\n|---|\n| 77 € |',
+    '| Umsatz Odo | Kettelbein |\n|---|---|\n| 77 € | x |', 'Anruf bei Quirina\nZwirnfeld EK 12,50 €', 'EK 12,50 € Quirina\nZwirnfeld', `Konto ${ADS_KONTO} von Odo Kettelbein`]) {
+    const { code, aus } = a.text(s);
+    assert.equal(code, 1, aus);
+    assert.match(aus, /Wert nicht angezeigt/);
+    assert.doesNotMatch(aus, WERTE, s);
+    assert.ok(!aus.includes(ADS_KONTO), s);
+  }
+});
+
+test('kein privater Wert ueber Dateinamen, Fehlertext oder Abbruch', (t) => {
+  const a = aufbau(t, { privatDaten: KUNDEN });
+  a.commit({ 'post/odo-kettelbein.md': 'EK 12,50 €\n', 'post/quirina.zwirnfeld': 'EK 12,50 €\n', 'quirina/zwirnfeld/x.md': 'EK 12,50 €\n' });
+  a.schreibe('neu/Odo Kettelbein.md', 'EK 12,50 €\n');
+  for (const argv of [[], ['--bestand']]) {
+    const { code, aus } = a.lauf(argv);
+    assert.equal(code, 1);
+    assert.match(aus, /Dateiname post\/…\.md/);
+    assert.match(aus, /post\/…\.md:1/);
+    assert.doesNotMatch(aus, WERTE);
+  }
+  const fehlt = a.lauf(['--text', path.join(a.dir, 'quirina-zwirnfeld.md')]);
+  assert.equal(fehlt.code, 2);
+  assert.doesNotMatch(fehlt.aus, WERTE);
+  // Kein Git-Verzeichnis: Abbruch ohne Meldungstext und Stacktrace.
+  const fremd = path.join(a.dir, 'odo-kettelbein'); fs.mkdirSync(fremd);
+  const r = spawnSync(process.execPath, [SKRIPT, '--bestand'], { cwd: fremd, env: { ...process.env, TP_PRIVAT_DIR: a.privat, GIT_CEILING_DIRECTORIES: a.dir }, encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /FEHLER Vertraulich-Guard abgebrochen/);
+  assert.doesNotMatch(r.stdout + r.stderr, /kettelbein|\n\s+at /i);
+});
+
+test('ein fehlerhafter Datensatz: nur er faellt weg, die Zahl wird genannt, nicht der Inhalt', (t) => {
+  const kunden = [null, { name: 'Tilda Fadenlos', weitereAnschriften: 7 }, ...KUNDEN['kunden/kunden.json'].kunden];
+  const a = aufbau(t, { privatDaten: { ...KUNDEN, 'kunden/kunden.json': { kunden } } });
+  const { code, aus } = a.text('Quirina Zwirnfeld');
+  assert.equal(code, 1, aus);
+  assert.match(aus, /HINWEIS Kundenabgleich: 2 fehlerhafte Datensaetze in kunden\/kunden\.json uebersprungen/);
+  assert.doesNotMatch(aus, /tilda|fadenlos/i);
+});
+
+test('Kundenabgleich: getrennte Felder, Genitiv, Fettung und Werte ueber den Zeilenumbruch', (t) => {
+  const { text } = aufbau(t, { privatDaten: { ...KUNDEN, 'lieferanten/stammdaten.json': { lieferanten: { A: { kundennummer: '907263' }, B: { kundennummer: 4711 } } } } });
+  for (const [s, art] of [
+    ['{ "vorname": "Quirina", "ort": "x", "nachname": "Zwirnfeld" }', 'Kundenname'], ["nachname: 'Zwirnfeld',\n  vorname: 'Quirina',", 'Kundenname'], ['first_name=Quirina last_name=Zwirnfeld', 'Kundenname'],
+    ['| Quirina | Zwirnfeld |', 'Kundenname'], ['1;Zwirnfeld;Quirina;x', 'Kundenname'], ['"Quirina","Zwirnfeld"', 'Kundenname'], ['Quirina Zwirnfelds Teppich', 'Kundenname'], ['**Quirina** Zwirnfeld', 'Kundenname'],
+    ['Telefon 0171\n392 00 12', 'Kunden-Telefonnummer'], ['Quastenallee\n12a', 'Kundenanschrift'], ['RE 98765\n0012', 'Rechnungsnummer'], ['RE 987 650 012', 'Rechnungsnummer'], ['RE 987-650-012', 'Rechnungsnummer'],
+    ['Nr. 90 72 63', 'eigene Kundennummer'], ['Nr. 907 - 263', 'eigene Kundennummer'], ['Kundennummer:\n4711', 'eigene Kundennummer'],
+  ]) {
+    const { code, aus } = text(s);
+    assert.equal(code, 1, `nicht gefunden: ${s}\n${aus}`);
+    assert.match(aus, new RegExp(`FEHLER {2}Text:1: ${art}`), s);
+    assert.match(aus, /, 1 Fehler,/, s);
+  }
+  for (const s of ['vorname: Quirina, nachname: Anders', 'Quirina | Preis | Zwirnfeld', '90 72 64', 'Stand 4711\nweiter']) assert.equal(text(s).code, 0, `falscher Treffer: ${s}`);
+});
+
+test('Aufschlag auf den UVP in Euro: Fehler; Versandkosten und Verkaufspreis nicht', (t) => {
+  const { text } = aufbau(t, { eigen: null });
+  for (const s of ['Linie: +7,77 € auf UVP', 'VK = UVP + 7,77 €', 'VK = UVP + (Gebühr netto − Ertrag netto) × 1,19', 'unter 50 € Endpreis +7,77 €']) assert.equal(text(s).code, 1, `nicht gefunden: ${s}`);
+  for (const s of ['UVP 77 €', 'UVP 77 €, jetzt 70 €', 'Endpreis inkl. MwSt. 77 € + Versand', 'zzgl. 7,77 € Versand']) assert.equal(text(s).code, 0, `falscher Treffer: ${s}\n${text(s).aus}`);
+});
+
 test('private Daten fehlen: Kundenabgleich uebersprungen, Exit unveraendert, kein stilles Gruen', (t) => {
   const a = aufbau(t, { eigen: null });
   a.commit({ 'neu.md': 'Quirina Zwirnfeld, Quastenallee 12a, Kundennummer QZ070\n' });

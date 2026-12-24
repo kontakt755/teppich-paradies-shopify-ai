@@ -60,16 +60,16 @@ function strasse(anschrift, glatt) {
 
 const istMail = (m) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m);
 
-/** Kontakte je Quelle: { namen, mails, telefone, strassen }. Unbekannte Felder werden uebergangen. */
+/** Je Quelle: Datei, Liste der Datensaetze, Kontakte eines Datensatzes ({ name, email, telefon, strasse }). */
 const QUELLEN = [
-  ['kunden/kunden.json', (j) => j.kunden.flatMap((k) => [k, k.anschrift, ...(k.weitereAnschriften || [])])],
-  ['bestelluebersicht/orders.json', (j) => j.orders.flatMap((o) => [
+  ['kunden/kunden.json', (j) => j.kunden, (k) => [{ name: k.name, email: k.email, telefon: k.telefon }, k.anschrift, ...(k.weitereAnschriften || [])]],
+  ['bestelluebersicht/orders.json', (j) => j.orders, (o) => [
     { email: o.email, telefon: o.phone }, { name: o.customer?.displayName, email: o.customer?.email, telefon: o.customer?.phone },
     ...[o.billingAddress, o.shippingAddress].filter(Boolean).map((a) => ({ name: a.name, telefon: a.phone, strasse: [a.address1, a.address2].filter(Boolean).join(' ') })),
-  ])],
-  ['angebote/angebote.json', (j) => j.angebote.map((a) => ({ name: a.kunde, email: a.email, telefon: a.telefon }))],
-  ['serviceanfragen.json', (j) => j.eintraege],
-  ['laufzettel/register.json', (j) => Object.values(j.auftraege).map((a) => ({ name: a.name }))],
+  ]],
+  ['angebote/angebote.json', (j) => j.angebote, (a) => [{ name: a.kunde, email: a.email, telefon: a.telefon }]],
+  ['serviceanfragen.json', (j) => j.eintraege, (e) => [{ name: e.name, email: e.email, telefon: e.telefon }]],
+  ['laufzettel/register.json', (j) => Object.values(j.auftraege), (a) => [{ name: a.name }]],
 ];
 
 const lies = (datei) => {
@@ -81,20 +81,26 @@ export function ladeAbgleich({ privat, eigen, glatt }) {
   const stamm = lies(path.join(privat, 'lieferanten', 'stammdaten.json')).json;
 
   const geladen = [];
-  for (const [ort, kontakte] of QUELLEN) {
+  for (const [ort, liste, kontakte] of QUELLEN) {
     const { json, fehlt } = lies(path.join(privat, ort));
-    if (fehlt) { geladen.push([ort, false]); continue; }
-    try {
-      for (const k of kontakte(json).filter(Boolean)) {
-        if (k.name) namensFormen(k.name, glatt).forEach((f) => a.namen.add(f));
-        if (k.email && istMail(k.email)) a.mails.add(k.email.trim().toLowerCase());
-        const tel = k.telefon && rufnummer(k.telefon);
-        if (tel) a.telefone.add(tel);
-        const str = k.strasse && strasse(k.strasse, glatt);
-        if (str) a.strassen.add(str);
-      }
-      geladen.push([ort, true]);
-    } catch { geladen.push([ort, false]); a.hinweise.push(`Kundenabgleich ohne ${ort}: Datei kaputt`); }
+    let saetze; try { saetze = liste(json); } catch { /* gilt als kaputt */ }
+    if (!Array.isArray(saetze)) { geladen.push([ort, false]); if (!fehlt) a.hinweise.push(`Kundenabgleich ohne ${ort}: Datei kaputt`); continue; }
+    geladen.push([ort, true]);
+    // Ein fehlerhafter Datensatz darf die uebrigen Kunden nicht aus dem Abgleich nehmen.
+    let uebersprungen = 0;
+    for (const satz of saetze) {
+      try {
+        for (const k of kontakte(satz).filter(Boolean)) {
+          if (k.name) namensFormen(k.name, glatt).forEach((f) => a.namen.add(f));
+          if (k.email && istMail(k.email)) a.mails.add(k.email.trim().toLowerCase());
+          const tel = k.telefon && rufnummer(k.telefon);
+          if (tel) a.telefone.add(tel);
+          const str = k.strasse && strasse(k.strasse, glatt);
+          if (str) a.strassen.add(str);
+        }
+      } catch { uebersprungen += 1; }
+    }
+    if (uebersprungen) a.hinweise.push(`Kundenabgleich: ${uebersprungen} fehlerhafte Datensaetze in ${ort} uebersprungen`);
   }
 
   for (const t of BETRIEB.telefone) a.telefone.delete(t);
@@ -134,8 +140,11 @@ export function ladeAbgleich({ privat, eigen, glatt }) {
 const NUMMERNWORT = /kunden-?\s*(?:nr|nummer|no)|kd\.?-?\s*nr|customer\s*(?:id|no)/i;
 const MAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
 const RUF = /(?<![\p{L}\p{N}])(?:\+|00)?\d[\d\s/().-]{6,24}\d(?![\p{L}\p{N}])/gu;
-const KENNUNG = /[\p{L}\p{N}]+(?:[-/._ ][\p{L}\p{N}]+)*/gu;
-const NAMENSLUECKE = /^(?:[\s_.+-]|,\s?|\s{1,3})$/;
+const KENNUNG = /[\p{L}\p{N}]+(?:[-/._ ]{1,3}[\p{L}\p{N}]+)*/gu;
+/** Leerzeichen, Trenner, Fettung - und die Grenze zweier Felder: "A","B" | A | B | A;B. */
+const NAMENSLUECKE = /^(?:[*_]{0,2}(?:[\s_.+/-]|\s{1,3}|&nbsp;)[*_]{0,2}|["'`*]{0,2}\s*[,;|]\s*["'`*]{0,2})$/;
+const VORNAME = /(?:vor_?name|first_?name)["'`]?\s*[:=]\s*["'`]?([\p{L}][\p{L} -]*)/iu;
+const NACHNAME = /(?:nach_?name|last_?name|familien_?name|surname)["'`]?\s*[:=]\s*["'`]?([\p{L}][\p{L} -]*)/iu;
 
 /** Treffer einer Zeile: [{ was, spalte }]. Der Wert selbst wird nie zurueckgegeben, damit er in keiner Ausgabe landet. */
 export function sucheKunden(zeile, a, glatt) {
@@ -151,7 +160,7 @@ export function sucheKunden(zeile, a, glatt) {
         for (let j = i + 1; j < Math.min(w.length, i + NAME_MAX); j++) {
           if (!NAMENSLUECKE.test(g.slice(w[j - 1].bis, w[j].von))) break;
           s += ` ${w[j].w}`;
-          if (a.namen.has(s)) { melde('Kundenname', w[i].von); break; }
+          if (a.namen.has(s) || (s.endsWith('s') && a.namen.has(s.slice(0, -1)))) { melde('Kundenname', w[i].von); break; }
         }
       }
       if (a.strassen.size && i > 0 && /^\d{1,4}[a-z]?$/.test(w[i].w)) {
@@ -165,6 +174,10 @@ export function sucheKunden(zeile, a, glatt) {
         }
       }
     }
+  }
+  if (a.namen.size && /name/.test(g)) {
+    const [vor, nach] = [VORNAME, NACHNAME].map((m) => g.match(m));
+    if (vor && nach && namensFormen(`${vor[1]} ${nach[1]}`, glatt).some((f) => a.namen.has(f))) melde('Kundenname', Math.min(vor.index, nach.index));
   }
   if (a.mails.size && g.includes('@')) for (const m of g.matchAll(MAIL)) if (a.mails.has(m[0].replace(/^[.%+-]+/, ''))) melde('Kunden-Mailadresse', m.index);
   if (a.telefone.size) for (const m of g.matchAll(RUF)) if (telefonTreffer(m[0], a.telefone)) melde('Kunden-Telefonnummer', m.index);
@@ -190,7 +203,7 @@ function telefonTreffer(text, telefone) {
 function nummernTreffer(g, nummern, melde) {
   const mitWort = NUMMERNWORT.test(g);
   for (const m of g.matchAll(KENNUNG)) {
-    if (!/\d{3}/.test(m[0])) continue;
+    if (ziffern(m[0]).length < 3) continue;
     // "208415AB050" traegt hinten die Kundennummer: vor zwei Buchstaben nach einer Ziffer beginnt ein neues Stueck.
     const t = worte(m[0]).flatMap(({ w, von }) => { let ab = von; return w.split(/(?<=\d)(?=\p{L}{2})/u).map((x) => { ab += x.length; return { w: x, von: ab - x.length }; }); });
     for (let i = 0; i < t.length; i++) {
