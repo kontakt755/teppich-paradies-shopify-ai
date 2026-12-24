@@ -478,6 +478,7 @@ Unverändert bleiben `_cart-summary`, `main-cart`, `cart-summary` als Aufrufstel
 - `component-cart-items.js`: Neuladen bei 422 ohne sections (Issue 3249). Der Hersteller zeichnet neu (Z:375–395).
 - `header-actions.liquid`: ID-Ersatz im Leer-Template und Tablet-Korrektur in `tp-nav.css:1357`.
 - `product-form.js`: Rettung bei verbrauchtem Antwortkörper. Nur behalten, wenn eine Preis-App das heute noch auslöst.
+- `product-form.js` und `variant-picker.js`: gemerkter Kaufklick beim Variantenwechsel (Kommentare „TP:“). Nur weglassen, wenn `qa/tests/kauf-waehrend-variantenwechsel.test.mjs` auch mit dem Hersteller-Stand grün ist.
 - Teilweise: Laufzähler in `cart-icon.js` (Hersteller hat `#cartRenderRevision`).
 
 ## B: Produktseite, Galerie, SEO

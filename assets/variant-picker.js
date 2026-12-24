@@ -310,6 +310,9 @@ export default class VariantPicker extends Component {
     this.#abortController?.abort();
     this.#abortController = new AbortController();
 
+    // TP: Haengt der Abruf, darf der naechste Kaufklick neu laden; abgebrochen wird hier nichts.
+    const haengt = setTimeout(() => this.#ladefehlerMelden(requestUrl, morphElementSelector, true), 20000);
+
     fetch(requestUrl, { signal: this.#abortController.signal })
       .then((response) => response.text())
       .then((responseText) => {
@@ -319,7 +322,10 @@ export default class VariantPicker extends Component {
         html.querySelector('overflow-list[defer]')?.removeAttribute('defer');
 
         const textContent = html.querySelector(`variant-picker script[type="application/json"]`)?.textContent;
-        if (!textContent) return;
+        if (!textContent) {
+          this.#ladefehlerMelden(requestUrl, morphElementSelector); // TP: z. B. Fehlerseite statt Produkt
+          return;
+        }
 
         let newProduct;
 
@@ -358,8 +364,29 @@ export default class VariantPicker extends Component {
           console.warn('Fetch aborted by user');
         } else {
           console.error(error);
+          this.#ladefehlerMelden(requestUrl, morphElementSelector); // TP
         }
-      });
+      })
+      .finally(() => clearTimeout(haengt)); // TP
+  }
+
+  /**
+   * TP: Ohne variant:update wartet product-form.js sonst fuer immer.
+   * @param {string} requestUrl
+   * @param {string} [morphElementSelector]
+   * @param {boolean} [haengt] - Abruf laeuft noch, dauert aber zu lange
+   */
+  #ladefehlerMelden(requestUrl, morphElementSelector, haengt = false) {
+    this.dispatchEvent(
+      new CustomEvent('tp:variante-ladefehler', {
+        bubbles: true,
+        detail: {
+          productId: this.dataset.productId,
+          haengt,
+          neuLaden: () => this.fetchUpdatedSection(requestUrl, morphElementSelector),
+        },
+      })
+    );
   }
 
   /**
