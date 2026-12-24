@@ -4006,10 +4006,16 @@ Benutzer beantwortet sie unter „Entscheidungen“, der nächste Lauf macht wei
   `uebernommen`.
 - **Befehl:** `npm run -s werkbank:frage -- neu --datei <json> | offen | beantwortet | uebernommen <id>`. Gleiche offene
   Frage zur selben Aufgabe wird nicht doppelt angelegt.
-- **Entscheidungsliste aller Chats (23.12.2026):** `npm run -s entscheidungen -- suchen | offen | merken | fragen | antwort`
+- **Entscheidungsliste aller Chats (23.12.2026):** `npm run -s entscheidungen -- suchen | offen | merken | fragen | antwort | zurueckziehen | berichtigen`
   (`scripts/entscheidungen.mjs`) nutzt dieselbe Datei. Fragen aus Chats haben `werkbankId: null` (`q-chat-<n>`), im Chat
   gefallene Entscheidungen `art: 'entscheidung'` (`e-<n>`); `werkbank:frage -- beantwortet` liefert beide nicht. Schreiben
   läuft über eine Sperrdatei. Der Sitzungsstart nennt nur die Zahl der offenen Fragen (`dashboard-brief.mjs`).
+- **Zurückziehen und Berichtigen (24.12.2026), nur bei offenen Fragen:** `zurueckziehen <id> --grund … --von …
+  [--ersetzt-durch <id>]` setzt `zurueckgezogen` {`grund`, `von`, `am`, `ersetztDurch`}; `antwort` bleibt null, es ist keine
+  Entscheidung. `leseFragen` lässt solche Einträge weg, damit bei allen Lesern `!antwort` weiter „offen“ heißt; die Suche und
+  jeder Schreibvorgang nehmen `leseAlleFragen`. `berichtigen <id> --datei <json> --grund … --von …` ersetzt `titel`, `frage`,
+  `optionen`, `empfehlung` (nur die genannten) und legt die alte Fassung in `verlauf` ab. Beide weisen Texte mit erkennbaren
+  Kunden- oder Zugangsdaten ab (Muster aus `antworten-merken.mjs`); `fragen` prüft das nicht.
 - **API:** `GET /api/werkbank/fragen` (offen + 10 zuletzt beantwortete), `POST /api/werkbank/antworten` (in der
   `write`-Liste). Rolle „lesen“ bekommt für beides 403; `von` kommt aus der Sitzung. Eine Frage wird nur einmal beantwortet.
 - **Ansicht:** Abschnitt oben in `ansichten/freigaben.mjs`; Zahl über `registriereNavZaehler({ freigaben })` im Zähler
