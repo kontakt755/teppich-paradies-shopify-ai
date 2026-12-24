@@ -480,6 +480,7 @@ export function einkaufKlickBelege(ev) {
   if (ds.blZuordnen) { oeffneZuordnen(b); return true; }
   if (ds.blWaehlen) { oeffneZuordnen(b, { nur: b.zuordnung.orderIds }); return true; }
   // Erledigt an einer Abweichung gilt fuer diese Bestellung (ein Sammelbeleg kann mehrere betreffen).
+  if (ds.blErledigt && ds.blFrage && !window.confirm(ds.blFrage)) return true;
   if (ds.blErledigt) aktion(k, { aktion: 'erledigt', mailId: id, ...(ds.blOrder ? { orderId: ds.blOrder } : {}) }, 'Erledigt');
   else if (ds.blAnnehmen) {
     // Ein Vorschlag mit einer Bestellung: ein Klick. Unbekannter Absender und mehrere Lieferanten: Dialog.

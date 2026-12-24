@@ -89,10 +89,24 @@ function zeilenNachArt(zeilen, art) {
     .map(z => art === 'ware' ? { ...z, warenarbeit: warenArbeitsstand(z, { lieferantName, lieferzeitFuer }) } : z);
 }
 
-/** Bestellungen mit offenem Storno vom Lieferanten (Belegabgleich); null, solange die Belege nicht gelesen sind. */
+/** Offene Stornos der Lieferanten (Belegabgleich), alle oder die einer Bestellung. */
+const offeneStornos = orderId => (belege.daten?.verfuegbar ? belege.daten.abweichungen || [] : []).filter(a => a.art === 'storno' && (!orderId || a.orderId === orderId));
+/** Bestellungen mit offenem Storno; null, solange die Belege nicht gelesen sind. */
 function stornoIds() {
-  const d = belege.daten;
-  return d?.verfuegbar ? new Set((d.abweichungen || []).filter(a => a.art === 'storno').map(a => a.orderId)) : null;
+  return belege.daten?.verfuegbar ? new Set(offeneStornos().map(a => a.orderId)) : null;
+}
+/**
+ * Zur roten Ampel "Storno vom Lieferanten": je Mail Lieferant, Datum, Link und "Storno erledigt". Der Knopf stand bis 08.12.2026 im
+ * Reiter "Belege"; Klick und Server sind dieselben (einkaufKlickBelege in ansichten/einkauf/belege.mjs, Aktion "erledigt" je Bestellung).
+ */
+function stornoZeilen(z, a) {
+  if (a.grund !== 'storno') return '';
+  return offeneStornos(z.orderId).map((s) => {
+    const b = (belege.daten.belege || []).find(x => x.id === s.belegId);
+    const mail = b?.viewUrl ? ` <a class="btn btn-sm btn-ghost" href="${esc(b.viewUrl)}" target="_blank" rel="noopener noreferrer" title="${esc(b.betreff || '')}">Storno-Mail öffnen</a>` : '';
+    const knopf = istNurLesend() ? '' : ` <button type="button" class="btn btn-sm" data-bl-erledigt="${esc(s.belegId)}" data-bl-order="${esc(s.orderId)}" data-bl-frage="${esc(`Storno zu ${z.orderName} abhaken? Der rote Hinweis verschwindet. An der Bestellung ändert sich nichts, der Kunde bekommt keine Nachricht.`)}">Storno erledigt</button>`;
+    return `<div class="bq-neben"><span class="small">${esc([s.lieferant ? lieferantName(s.lieferant) : 'Lieferant', fmtDate(s.datum)].filter(Boolean).join(' · '))}</span>${mail}${knopf}</div>`;
+  }).join('');
 }
 
 /**
@@ -103,12 +117,12 @@ const ampelVon = z => z.bestellAmpel || bestellAmpel(z, { lieferantName, lieferz
 const ampelPunkt = z => { const s = ampelVon(z).stufe; return `<span class="bq-punkt${s ? ` ${s}` : ''}" aria-hidden="true"></span>`; };
 function ampelGrund(z) {
   const a = ampelVon(z);
-  return `${a.stufe ? `<div>${ampelPlakette(a.stufe, a.wort, { titel: a.titel })}</div>` : ''}${nebenGruende(z, a)}`;
+  return `${a.stufe ? `<div>${ampelPlakette(a.stufe, a.wort, { titel: a.titel })}</div>` : ''}${stornoZeilen(z, a)}${nebenGruende(z, a)}`;
 }
 /** Karte: Hauptgrund und Zusatzgruende nebeneinander in einer umbrechenden Zeile statt untereinander. */
 function ampelPlaketten(z) {
   const a = ampelVon(z);
-  return `${a.stufe ? ampelPlakette(a.stufe, a.wort, { titel: a.titel }) : ''}${nebenGruende(z, a)}`;
+  return `${a.stufe ? ampelPlakette(a.stufe, a.wort, { titel: a.titel }) : ''}${stornoZeilen(z, a)}${nebenGruende(z, a)}`;
 }
 /**
  * Zusatzgruende mit Knopf, die an der Ampel nicht gewonnen haben (z. B. "vermutlich versendet" hinter "Ueberfaellig"):
@@ -432,7 +446,8 @@ function betragText(z) {
 // Auch in Shopify archiviert oder voll erstattet (#1698) - ausgeblendet ohne den eigenen Haken.
 function automatischErledigt(z) { return bestellungAusgeblendet({ ...z, abgehakt: null }); }
 // Ein Haken ohne Versandbuchung haelt nur 7 Tage: danach kommt die Bestellung gelb zurueck (Benutzer 04.12.2026).
-function istErledigt(z) { return z.warenarbeit ? z.warenarbeit.abgeschlossen : bestellungAusgeblendet(z) && !hakenUeberfaellig(z); }
+// Ein offenes Storno haelt sie in der Arbeitsliste: sonst zaehlt "Heute" etwas, das hier niemand sieht.
+function istErledigt(z) { return offeneStornos(z.orderId).length ? false : z.warenarbeit ? z.warenarbeit.abgeschlossen : bestellungAusgeblendet(z) && !hakenUeberfaellig(z); }
 export function bestellungenOffen({ art = 'alle' } = {}) {
   if (art === 'ware') return shopBestellarbeit(kunden.bestellungen).offen;
   return kunden.bestellungen?.verfuegbar ? zeilenNachArt(kunden.bestellungen.zeilen, art).filter(z => !z.testbestellung && !z.storniert && !istErledigt(z)).length : null;

@@ -3,8 +3,8 @@
  * Liste. Seit der Block "Probleme" weg ist (Inhaber 08.12.), standen Rueckrufe, Stornos und gesperrte Muster nur
  * hinter "Weitere Bereiche" - Mitarbeiter landen auf der Shop-Uebersicht und sahen sie nicht.
  *
- * Keine eigene Regel: Rueckrufe zaehlt rueckrufFaellig (wie Laden und Heute-Liste), Stornos die offenen
- * Beleg-Abweichungen (lib/lieferbelege.mjs), gesperrte Muster die To-dos "muster_gesperrt" (lib/todos.mjs),
+ * Keine eigene Regel: Rueckrufe zaehlt rueckrufFaellig (wie Laden und Heute-Liste), Stornos die
+ * Bestellungen mit offener Storno-Abweichung (lib/lieferbelege.mjs), gesperrte Muster die To-dos "muster_gesperrt" (lib/todos.mjs),
  * Verlegeanfragen die offenen Service-Anfragen mit Status "neu" (serviceOffen) - nur als eine Zahl.
  * Eine Quelle, die noch laedt oder fehlt, ist `null`: dann steht dort nichts statt einer erfundenen 0.
  */
@@ -36,7 +36,7 @@ export function kundenanliegen({ rueckrufe, belege, todos, serviceanfragen } = {
     { id: 'rueckrufe', ton: 'warn', href: '#/kunden?tab=rueckrufe', wort: n => mehrzahl(n, 'Rückruf', 'Rückrufe'),
       n: zahl(rueckrufe?.verfuegbar && !rueckrufe.fehler, () => (rueckrufe.zeilen || []).filter(r => rueckrufFaellig(r, heute)).length) },
     ...(belege === undefined ? [] : [{ id: 'storno', ton: 'crit', href: stornoLink(belege), wort: n => mehrzahl(n, 'Storno vom Lieferanten', 'Stornos vom Lieferanten'),
-      n: zahl(belege?.verfuegbar && !belege.fehler, () => (belege.abweichungen || []).filter(a => a.art === 'storno').length) }]),
+      n: zahl(belege?.verfuegbar && !belege.fehler, () => new Set((belege.abweichungen || []).filter(a => a.art === 'storno').map(a => a.orderId)).size) }]),
     { id: 'muster', ton: 'crit', href: '#/kunden?tab=muster&mpbereich=klaeren', wort: n => `${mehrzahl(n, 'Muster', 'Muster')} nicht lieferbar`,
       n: zahl(Array.isArray(todos), () => todos.filter(t => t.art === 'muster_gesperrt').length) },
     { id: 'anfragen', ton: 'warn', href: '#/kunden?tab=service', wort: n => mehrzahl(n, 'neue Verlegeanfrage', 'neue Verlegeanfragen'),
