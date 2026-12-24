@@ -66,7 +66,7 @@ for (const [name, typ, executablePath] of BROWSER) {
         await context.route('**/*', async (route) => {
           const request = route.request();
           const url = new URL(request.url());
-          if (url.searchParams.has('section_id')) { s.abrufe++; return route.abort(); }
+          if (url.searchParams.has('section_id')) { s.abrufe++; return route.fulfill({ contentType: 'text/html; charset=utf-8', body: abschnitt(korb, fenster) }).catch(() => {}); }
           if (url.pathname === '/korb') { s.seiten++; return route.fulfill({ contentType: 'text/html; charset=utf-8', body: seite(korb, fenster) }); }
           if (url.pathname.startsWith('/assets/')) return route.fulfill({ contentType: 'text/javascript', body: lies(url.pathname.slice(1)) });
           if (url.pathname === '/cart/change') {
@@ -92,6 +92,7 @@ for (const [name, typ, executablePath] of BROWSER) {
         const knopf = (key, sel) => page.locator(`[data-key^="${key}:"] ${sel}`).evaluate((b) => b.click());
         s.plus = (key) => knopf(key, '[name=plus]');
         s.weg = (key) => knopf(key, '.weg');
+        s.unterwegs = async () => { for (let i = 0; !s.anfragen.length && i < 200; i++) await page.waitForTimeout(10); };
         // Alle Antworten da, dazu die Animation (0,4 s) abwarten
         s.ruhe = async (n) => {
           await page.waitForFunction(() => document.querySelector('.cart-items-disabled'));
@@ -172,6 +173,28 @@ for (const [name, typ, executablePath] of BROWSER) {
       await s.erstZeigen('b=1 c=1 Summe 20');
     });
 
+    for (const [art, soll] of [['netz', 'a=2 b=1 c=1'], ['verloren', 'b=1 c=1']]) {
+      await fall(`Entfernen scheitert (${art}) erst nach der Rueckkehr per Browser-Zurueck: ein Abruf, der frische Stand gilt`, [{ art, ms: 500 }], async (s) => {
+        await s.page.evaluate(() => {
+          window.gemeldet = false;
+          new MutationObserver(() => { window.gemeldet ||= !!document.querySelector('.cart-items__error:not(.hidden)'); })
+            .observe(document.body, { subtree: true, attributes: true, childList: true });
+        });
+        await s.weg('a');
+        await s.unterwegs();
+        await s.page.evaluate(() => {
+          window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+          window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+        });
+        await s.page.waitForFunction(() => !document.querySelector('.cart-items-disabled'));
+        await s.page.waitForTimeout(600);
+        assert.equal(s.abrufe, 1);
+        assert.equal(await s.sieht(), `${soll} Summe ${soll.includes('a') ? 40 : 20}`);
+        assert.equal(await s.page.evaluate(() => window.gemeldet), false, 'keine Meldung, die gleich wieder verschwindet');
+        await s.inKasse(soll);
+      });
+    }
+
     await fall('Zweiter Versuch gelingt: Meldung weg, ein Tipp genuegt bis zur Kasse', [{ art: 'netz' }], async (s) => {
       await s.weg('a');
       await s.ruhe(1);
@@ -191,7 +214,7 @@ for (const [name, typ, executablePath] of BROWSER) {
 
     await fall('Antwort auf Plus kommt, waehrend eine andere Zeile verschwindet, deren Entfernen scheitert: keine fehlt, keine doppelt', [{ ms: 500 }, { art: 'netz', ms: 900 }], async (s) => {
       await s.plus('b');
-      await s.page.waitForRequest('**/cart/change');
+      await s.unterwegs();
       await s.weg('a');
       await s.ruhe(2);
       assert.equal(await s.sieht(), 'a=2! b=2 c=1 Summe 50');
@@ -199,7 +222,7 @@ for (const [name, typ, executablePath] of BROWSER) {
 
     await fall('dieselbe Lage, Zeile beim Eintreffen noch in der Animation', [{ ms: 200 }, { art: 'netz', ms: 900 }], async (s) => {
       await s.plus('b');
-      await s.page.waitForRequest('**/cart/change');
+      await s.unterwegs();
       await s.weg('a');
       await s.ruhe(2);
       assert.equal(await s.sieht(), 'a=2! b=2 c=1 Summe 50');
@@ -225,7 +248,7 @@ for (const [name, typ, executablePath] of BROWSER) {
 
       await fall(`Letzter Artikel, vorher noch Plus unterwegs (${wo}): es gilt der gezeichnete Stand`, [{ ms: 500 }, { art: 'netz', ms: 700 }], async (s) => {
         await s.plus('a');
-        await s.page.waitForRequest('**/cart/change');
+        await s.unterwegs();
         await s.weg('a');
         await s.ruhe(2);
         assert.equal(await s.sieht(), 'a=3! Summe 30');
