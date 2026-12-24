@@ -11,7 +11,7 @@ jedem Import) nennt `AGENTS.md` weiter selbst.
 
 | Befehl | Zweck |
 |---|---|
-| `npm run -s pruefen` | **vor jedem Commit** und in der PR-Validierung derselbe Lauf: alle Testsuiten, die Guards darunter (ohne menu/unmerged/essential), Theme Check gegen die Baseline, Secret-Scan, Python-Bildtest; meldet alle Fehler auf einmal. Letzte Zeile `BROWSER-TESTS:` = wie viele Tests in Chromium und WebKit wirklich liefen und welche uebersprungen wurden (die CI hat kein WebKit); steht auch am Ende jedes `node scripts/test-temp.mjs --test <datei>`. `-- --nur a,b` / `-- --ohne themecheck` (ohne Shopify CLI) |
+| `npm run -s pruefen` | **vor jedem Commit** und in der PR-Validierung derselbe Lauf: alle Testsuiten, die Guards darunter (ohne menu/unmerged/essential), Theme Check gegen die Baseline, Secret-Scan, Python-Bildtest; meldet alle Fehler auf einmal. Letzte Zeile `BROWSER-TESTS:` = wie viele Tests in Chromium und WebKit wirklich liefen und welche uebersprungen wurden (die CI hat kein WebKit); `nicht zuordenbar uebersprungen` = Browser nicht erkennbar, Datei ansehen; `Zaehlung unvollstaendig/nicht moeglich` = Zahl nicht verlaesslich (Zaehlen braucht Node ab 24.19 bzw. 26.1). Browser-Tests immer mit `skip: 'kein WebKit vorhanden'` ueberspringen, nie per `return`; steht auch am Ende jedes `node scripts/test-temp.mjs --test <datei>`. `-- --nur a,b` / `-- --ohne themecheck` (ohne Shopify CLI) |
 | `npm run workflow:doctor` | **vor jedem Deploy**: alle Voraussetzungen in einem Lauf |
 | `npm run -s deploy:frei` | **vor jedem Merge nach main**: läuft gerade ein Deploy (Preview bis Live)? Exit 1 = nicht mergen |
 | `npm run theme:block list\|add\|remove` | Bloecke in Templates setzen, statt im Editor zu klicken |

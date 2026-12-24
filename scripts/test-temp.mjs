@@ -63,9 +63,12 @@ function starter(argumente) {
   }
   const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-testlauf-'));
   const posix = process.platform !== 'win32';
+  const protokoll = path.join(ordner, 'browser-tests.jsonl');
+  // Leer angelegt: fehlt die Datei am Ende, meldet die Zaehlung das statt "0 gelaufen".
+  if (argumente.includes('--test')) fs.writeFileSync(protokoll, '');
   const kind = spawn(process.execPath, mitBrowserZaehlung(argumente), {
     stdio: 'inherit',
-    env: { ...process.env, TMPDIR: ordner, TMP: ordner, TEMP: ordner, TP_AUDIT_PATH: path.join(ordner, 'control-center-audit.jsonl'), TP_BROWSER_PROTOKOLL: path.join(ordner, 'browser-tests.jsonl') },
+    env: { ...process.env, TMPDIR: ordner, TMP: ordner, TEMP: ordner, TP_AUDIT_PATH: path.join(ordner, 'control-center-audit.jsonl'), TP_BROWSER_PROTOKOLL: protokoll },
     // Eigene Gruppe: auch Enkelprozesse bekommen den Abbruch, ohne den Starter
     // oder andere parallel laufende Testsuiten zu treffen.
     detached: posix,

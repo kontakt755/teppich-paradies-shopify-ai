@@ -14,61 +14,99 @@
  *  - Test-Reporter (default export): sammelt die uebersprungenen Tests und gibt am Ende
  *    die Zeilen mit KENNUNG aus. scripts/pruefen.mjs wiederholt sie als Letztes.
  *
- * Grenzen: Teilen sich mehrere Tests einen ausserhalb gestarteten Browser (z. B. in before()),
- * ist nur der Start bekannt; er steht dann als "Start ausserhalb eines Tests" da. Startet
- * erst ein Unterprozess des Tests den Browser (Skript-Probelauf der Warenkorb-Wache),
- * zaehlt der Test nicht mit - die Zahl ist also nie zu hoch.
+ * Zwei Grundsaetze:
+ *  - Im Zweifel zu viel melden: Ein uebersprungener Test, der sich keinem Browser sicher
+ *    zuordnen laesst, steht als eigene Zahl da, er faellt nie weg.
+ *  - Ein Fehler der Zaehlung macht keinen Lauf rot und behauptet kein "0 gelaufen",
+ *    sondern steht als "Zaehlung unvollstaendig" oder "nicht moeglich" da.
+ *
+ * Grenzen: Teilen sich mehrere Tests einen ausserhalb gestarteten Browser (before(),
+ * beforeEach()), ist nur der Start bekannt ("mindestens", "Start ausserhalb eines Tests").
+ * Startet erst ein Unterprozess des Tests den Browser (Skript-Probelauf der
+ * Warenkorb-Wache), zaehlt der Test nicht mit. Nicht erkennbar ist ein Test, der ohne
+ * Browser einfach zurueckkehrt (`if (!pfad) return;`) oder gar nicht erst angemeldet wird:
+ * Browser-Tests immer mit `skip: 'kein WebKit vorhanden'` ueberspringen.
  */
 
 import diagnostics from 'node:diagnostics_channel';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getTestContext } from 'node:test';
+// Als Namensraum: getTestContext gibt es erst ab Node 24.19 und 26.1. Ein fester Import
+// liesse darunter keinen einzigen Test mehr starten.
+import * as nodeTest from 'node:test';
 
 export const KENNUNG = 'BROWSER-TESTS:';
 export const PROTOKOLL_VARIABLE = 'TP_BROWSER_PROTOKOLL';
+const STOERUNG = 'BROWSER-ZAEHLUNG-STOERUNG';
+const MOEGLICH = typeof nodeTest.getTestContext === 'function';
 
 /** Browser hinter einem gestarteten Programm, sonst null (ffmpeg, node, git ...). */
 export function motorAusProgramm(programm) {
   const p = String(programm || '');
-  if (/(?:^|[\\/])webkit-\d+[\\/]/i.test(p)) return 'WebKit';
+  // Auch webkit_mac14_arm64_special-2251 (Playwright auf aelterem macOS).
+  if (/(?:^|[\\/])webkit[^\\/]*-\d+[\\/]/i.test(p)) return 'WebKit';
   const name = p.split(/[\\/]/).pop();
   if (/^(?:google[- ]chrome|chrome|chromium|microsoft[- ]edge|msedge)/i.test(name)) return 'Chromium';
   return /^firefox/i.test(name) ? 'Firefox' : null;
 }
 
-/** Welcher Browser fehlte einem uebersprungenen Test? null = kein Browser-Test. */
+// `import … from`, auch ueber mehrere Zeilen, und `const … = await import(…)` bzw. require(…).
+const EINBINDUNG = /(?:\bimport\s+([^;'"]*?)\s*from\s*|\b(?:const|let|var)\s+([^;='"]*?)\s*=\s*(?:await\s+)?(?:import|require)\(\s*)['"](playwright|puppeteer)(?:-core)?['"]/g;
+
+/** Welcher Browser fehlte einem uebersprungenen Test? null = nicht sicher zuzuordnen. */
 export function motorAusSkip({ name = '', grund = '', quelltext = '' }) {
-  const ausText = (t) => (/webkit|safari/i.test(t) ? 'WebKit' : /chrom/i.test(t) ? 'Chromium' : /firefox/i.test(t) ? 'Firefox' : null);
-  if (ausText(grund)) return ausText(grund);
-  const importe = quelltext.match(/^import .*from\s+['"](?:playwright|puppeteer)(?:-core)?['"]/gm) || [];
-  if (!importe.length && !/browser/i.test(grund)) return null;
-  if (ausText(name)) return ausText(name);
+  for (const text of [grund, name]) {
+    if (/webkit|safari/i.test(text)) return 'WebKit';
+    if (/chrom/i.test(text)) return 'Chromium';
+    if (/firefox/i.test(text)) return 'Firefox';
+  }
   // Bindet die Datei nur einen Browser ein, war es dieser (Puppeteer startet hier immer Chrome).
-  const moeglich = new Set(importe.flatMap((z) => (/puppeteer/.test(z) ? ['Chromium'] : [/\bchromium\b/.test(z) && 'Chromium', /\bwebkit\b/.test(z) && 'WebKit', /\bfirefox\b/.test(z) && 'Firefox'])).filter(Boolean));
-  return moeglich.size === 1 ? [...moeglich][0] : 'Browser unbekannt';
+  const motoren = new Set();
+  for (const [, statisch, dynamisch, paket] of quelltext.matchAll(EINBINDUNG)) {
+    if (paket === 'puppeteer') { motoren.add('Chromium'); continue; }
+    const namen = statisch ?? dynamisch;
+    const treffer = [['chromium', 'Chromium'], ['webkit', 'WebKit'], ['firefox', 'Firefox']].filter(([n]) => new RegExp(`\\b${n}\\b`).test(namen));
+    if (!treffer.length) return null; // z. B. `import * as pw`: jeder Browser moeglich
+    for (const [, motor] of treffer) motoren.add(motor);
+  }
+  return motoren.size === 1 ? [...motoren][0] : null;
 }
 
-/** starts: [{motor, datei, test}] (test leer = ausserhalb), skips: [{motor, datei, grund}] */
-export function zusammenfassung({ starts = [], skips = [] }) {
-  const motoren = [...new Set(['Chromium', 'WebKit', ...starts.map((s) => s.motor), ...skips.map((s) => s.motor)])];
+const jeDatei = (liste) => {
+  const zahl = new Map();
+  for (const { datei } of liste) zahl.set(datei || 'Datei unbekannt', (zahl.get(datei || 'Datei unbekannt') || 0) + 1);
+  return [...zahl].map(([d, n]) => `${d} (${n})`).join(', ');
+};
+
+/**
+ * starts: [{motor, datei, test}] (test leer = ausserhalb), skips: [{motor, datei, grund}]
+ * (motor null = nicht zuordenbar), stoerungen: Gruende, warum die Zaehlung lueckenhaft ist,
+ * nichtMoeglich: Grund, warum gar keine Starts gezaehlt wurden.
+ */
+export function zusammenfassung({ starts = [], skips = [], stoerungen = [], nichtMoeglich = '' }) {
+  const unklar = skips.filter((s) => !s.motor);
+  const klar = skips.filter((s) => s.motor);
+  const motoren = [...new Set(['Chromium', 'WebKit', ...starts.map((s) => s.motor), ...klar.map((s) => s.motor)])];
+  const luecke = stoerungen.length > 0;
   const teile = motoren.map((motor) => {
     const gelaufen = new Set(starts.filter((s) => s.motor === motor && s.test).map((s) => JSON.stringify([s.datei, s.test]))).size;
     const ausserhalb = new Set(starts.filter((s) => s.motor === motor && !s.test).map((s) => s.datei));
-    const weg = skips.filter((s) => s.motor === motor);
-    const zusatz = [];
-    const gruende = [...new Set(weg.map((s) => s.grund || 'ohne Grundangabe'))];
-    if (gruende.length) zusatz.push(gruende.join('; '));
+    const weg = klar.filter((s) => s.motor === motor);
+    const zusatz = [...new Set(weg.map((s) => s.grund || 'ohne Grundangabe'))];
     if (ausserhalb.size) zusatz.push(`Start ausserhalb eines Tests: ${[...ausserhalb].join(', ')}`);
-    if (!gelaufen && !weg.length && !ausserhalb.size) zusatz.push('kein solcher Test in diesem Lauf');
-    return `${motor} ${gelaufen} gelaufen, ${weg.length} uebersprungen${zusatz.length ? ` (${zusatz.join('; ')})` : ''}`;
+    if (!gelaufen && !weg.length && !ausserhalb.size && !luecke) zusatz.push('keiner erkannt');
+    const lief = !gelaufen && luecke ? 'unbekannt viele gelaufen' : `${luecke || ausserhalb.size ? 'mindestens ' : ''}${gelaufen} gelaufen`;
+    return `${motor} ${lief}, ${weg.length} uebersprungen${zusatz.length ? ` (${zusatz.join('; ')})` : ''}`;
   });
-  const zeilen = [`${KENNUNG} ${teile.join(' | ')}`];
+  if (unklar.length) teile.push(`nicht zuordenbar uebersprungen: ${unklar.length}`);
+  const zeilen = [nichtMoeglich
+    ? `${KENNUNG} Zaehlung nicht moeglich (${nichtMoeglich}) - unbekannt, welche liefen.`
+    : `${KENNUNG} ${luecke ? `Zaehlung unvollstaendig (${[...new Set(stoerungen)].join('; ')}) - ` : ''}${teile.join(' | ')}`];
   for (const motor of motoren) {
-    const jeDatei = new Map();
-    for (const s of skips.filter((x) => x.motor === motor)) jeDatei.set(s.datei, (jeDatei.get(s.datei) || 0) + 1);
-    if (jeDatei.size) zeilen.push(`${KENNUNG} NICHT GEPRUEFT in ${motor}: ${[...jeDatei].map(([d, n]) => `${d} (${n})`).join(', ')}`);
+    const weg = klar.filter((s) => s.motor === motor);
+    if (weg.length) zeilen.push(`${KENNUNG} NICHT GEPRUEFT in ${motor}: ${jeDatei(weg)}`);
   }
+  if (unklar.length) zeilen.push(`${KENNUNG} nicht zuordenbar uebersprungen: ${jeDatei(unklar)}`);
   return zeilen;
 }
 
@@ -77,33 +115,70 @@ const relativ = (datei) => (datei ? path.relative(process.cwd(), datei).split(pa
 // Rolle 1: im Prozess einer Testdatei. Der Kanal meldet im Aufruf von spawn(), deshalb ist
 // der laufende Test hier bekannt; das Programm steht erst fest, wenn es gestartet ist.
 const protokoll = process.env[PROTOKOLL_VARIABLE];
-if (protokoll && process.env.NODE_TEST_CONTEXT) {
-  diagnostics.subscribe('child_process', ({ process: kind }) => {
-    const test = getTestContext()?.fullName || '';
-    kind.once('spawn', () => {
+if (MOEGLICH && protokoll && process.env.NODE_TEST_CONTEXT) {
+  // Eine Stoerung geht ueber stderr an den Reporter: das klappt auch, wenn das Protokoll nicht schreibbar ist.
+  const ohneStoerung = (tu) => { try { tu(); } catch (e) { process.stderr.write(`${STOERUNG} ${e.code || e.name}\n`); } };
+  const schreibe = (eintrag) => fs.appendFileSync(protokoll, `${JSON.stringify(eintrag)}\n`);
+  let nummer = 0;
+  diagnostics.subscribe('child_process', ({ process: kind }) => ohneStoerung(() => {
+    const kontext = nodeTest.getTestContext();
+    const inTest = kontext && kontext.fullName !== '<root>'; // <root>: before()/beforeEach() der Datei
+    kind.once('spawn', () => ohneStoerung(() => {
       const motor = motorAusProgramm(kind.spawnfile);
       if (!motor) return;
-      try { fs.appendFileSync(protokoll, `${JSON.stringify({ motor, datei: relativ(process.argv[1]), test })}\n`); } catch { /* Zaehlen darf keinen Test stoeren */ }
-    });
-  });
+      const id = `${process.pid}-${++nummer}`;
+      schreibe({ id, motor, datei: relativ(process.argv[1]), test: inTest ? kontext.fullName : '', name: inTest ? kontext.name : '' });
+      // Ein Browser, der mit Fehler endet (fehlende Bibliothek, Exit 127), hat nichts geprueft.
+      kind.once('exit', (code) => { if (code) ohneStoerung(() => schreibe({ id, abgebrochen: code })); });
+    }));
+  }));
 }
 
-// Rolle 2: Reporter.
+/** Protokoll lesen; unlesbare Zeilen sind eine Stoerung, die uebrigen gelten weiter. */
+function leseProtokoll(datei, stoerungen) {
+  let text;
+  // scripts/test-temp.mjs legt die Datei leer an: fehlt sie, ging etwas verloren.
+  try { text = fs.readFileSync(datei, 'utf8'); } catch (e) { stoerungen.push(`Protokoll nicht lesbar: ${e.code || e.name}`); return []; }
+  const starts = new Map();
+  let kaputt = 0;
+  for (const zeile of text.split('\n').filter(Boolean)) {
+    try {
+      const e = JSON.parse(zeile);
+      if (e.abgebrochen) starts.delete(e.id);
+      else if (e.id && e.motor) starts.set(e.id, e);
+      else kaputt++;
+    } catch { kaputt++; }
+  }
+  if (kaputt) stoerungen.push(`${kaputt} Protokollzeilen nicht lesbar`);
+  return [...starts.values()];
+}
+
+// Rolle 2: Reporter. Ein Fehler hier risse den ganzen Lauf mit, deshalb wird jeder aufgefangen.
 export default async function* reporter(quelle) {
   const skips = [];
+  const stoerungen = [];
+  const gruppen = new Set();
   const quelltexte = new Map();
-  for await (const { type, data } of quelle) {
-    if (type !== 'test:pass' || !data.skip) continue;
-    if (!quelltexte.has(data.file)) {
-      let text = '';
-      try { text = fs.readFileSync(data.file, 'utf8'); } catch { /* ohne Datei zaehlt nur der Grund */ }
-      quelltexte.set(data.file, text);
-    }
-    const grund = typeof data.skip === 'string' ? data.skip : '';
-    const motor = motorAusSkip({ name: data.name, grund, quelltext: quelltexte.get(data.file) });
-    if (motor) skips.push({ motor, datei: relativ(data.file), grund });
+  for await (const ereignis of quelle) {
+    try {
+      const { type, data } = ereignis;
+      if (type === 'test:stderr' && String(data.message).includes(STOERUNG)) stoerungen.push('Browserstart nicht aufgezeichnet');
+      if (type !== 'test:pass' && type !== 'test:fail') continue;
+      if (data.details?.type === 'suite') gruppen.add(JSON.stringify([relativ(data.file), data.name]));
+      if (type !== 'test:pass' || data.skip === undefined || data.skip === false) continue;
+      if (!quelltexte.has(data.file)) {
+        let text = '';
+        try { text = fs.readFileSync(data.file, 'utf8'); } catch { /* ohne Quelltext zaehlen Grund und Name */ }
+        quelltexte.set(data.file, text);
+      }
+      const grund = typeof data.skip === 'string' ? data.skip : '';
+      skips.push({ motor: motorAusSkip({ name: data.name, grund, quelltext: quelltexte.get(data.file) }), datei: relativ(data.file), grund });
+    } catch (e) { stoerungen.push(`Testergebnis nicht lesbar: ${e.name}`); }
   }
-  let starts = [];
-  try { starts = fs.readFileSync(process.env[PROTOKOLL_VARIABLE], 'utf8').split('\n').filter(Boolean).map((z) => JSON.parse(z)); } catch { /* kein Browser gestartet */ }
-  yield `${zusammenfassung({ starts, skips }).join('\n')}\n`;
+  try {
+    // Der Start im before() einer describe-Gruppe traegt den Namen der Gruppe, nicht den eines Tests.
+    const starts = MOEGLICH ? leseProtokoll(process.env[PROTOKOLL_VARIABLE], stoerungen)
+      .map((s) => (gruppen.has(JSON.stringify([s.datei, s.name])) ? { ...s, test: '' } : s)) : [];
+    yield `${zusammenfassung({ starts, skips, stoerungen, nichtMoeglich: MOEGLICH ? '' : `Node ${process.versions.node}` }).join('\n')}\n`;
+  } catch (e) { yield `${KENNUNG} Zaehlung unvollstaendig (${e.name}) - unbekannt, welche liefen.\n`; }
 }
