@@ -82,6 +82,23 @@ jedem Import) nennt `AGENTS.md` weiter selbst.
 Weitere Pruefungen (`qa`, `seo:check`, `compare:check`, `sales:check`,
 `secret:scan`) stehen im Skill `theme-regeln` unter „Tests“.
 
+## Warten auf CI, Laeufe und Dateien
+
+Immer als Hintergrundbefehl (`run_in_background`) oder Monitor; das Ende wird
+von selbst gemeldet, der Ausgabe eines Hintergrundbefehls nicht hinterherlesen.
+
+- CI: `gh pr checks <PR> --watch --fail-fast`
+- Rechnerlast: `npm run -s last:warten`; Deploy-Fenster: Skill `tp-ship`, Schritt 4
+- Datei oder Zustand: `for i in {1..120}; do <Pruefung> && break; sleep 5; done`,
+  immer mit Obergrenze. `sleep` ist nur im Vordergrund tabu.
+
+**Nie `read -t 5 < <(tail -f /dev/null)` als Ersatz fuer `sleep`.** In zsh (Shell
+auf dem Mac) endet das nie: Die Zeile wartet auf das Ende des `tail`, das Zeitlimit
+greift nicht (in bash schon). Am 24.12.2026 hingen so 18 Shells, und Agenten
+warteten auf eine Meldung, die nie kam. Haengt so eine Shell, den
+Hintergrundbefehl ueber seine ID stoppen, nicht das `tail` beenden: Sonst laufen
+die Befehle dahinter Stunden spaeter noch los.
+
 ## Abhaengigkeiten aktualisieren
 
 npm (ab 11.19) fuehrt Installationsskripte von Abhaengigkeiten nur aus, wenn

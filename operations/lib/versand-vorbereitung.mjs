@@ -67,7 +67,7 @@ export const DIENST_ALIAS = Object.freeze({ gls: 'GLS', gel: 'GEL', dhl: 'DHL', 
 export const sekretaerDir = privat => path.join(privat, 'sekretaer');
 export const vorbereitungPfad = privat => path.join(sekretaerDir(privat), 'versand-vorbereitung.json');
 export const befehlePfad = privat => path.join(sekretaerDir(privat), 'versand-befehle.json');
-const leerZustand = () => ({ version: 1, aktualisiertAm: null, naechste: 1, nummern: {}, kandidaten: [], schnappschussAm: null, vorbereitet: {}, entwuerfe: {}, befehle: {}, gebucht: [] });
+const leerZustand = () => ({ version: 1, aktualisiertAm: null, naechste: 1, nummern: {}, kandidaten: [], schnappschussAm: null, vorbereitet: {}, entwuerfe: {}, textKopiert: {}, mailAufgehoben: {}, befehle: {}, gebucht: [] });
 
 function leseJson(datei, leer) {
   try { return JSON.parse(fs.readFileSync(datei, 'utf8')); } catch (e) {
@@ -505,11 +505,47 @@ export async function legeSpeditionsEntwurfAn({ privat, kandidat, auftrag, zugan
   return { ok: true };
 }
 
-/** Der Mensch hat die Unterlagen geholt (Kopieren) oder den Entwurf geoeffnet: ab jetzt "wartet auf Nummer". */
+const SPEDITIONSWEGE = ['GEL', 'Spedition'];
+/** Auftragstext fuer die Spedition kopiert (nicht Portalfelder, nicht GLS/DHL). */
+export const istTextKopie = v => v?.art === 'kopiert' && SPEDITIONSWEGE.includes(v.weg);
+/**
+ * Ist die Sendung vielleicht schon per Mail beauftragt? { art: 'entwurf'|'kopiert', am } oder null. Kopiert zaehlt wie ein
+ * Entwurf: den Auftragstext kopiert man, um ihn zu verschicken. Dann legt der Dienst nichts im GEL-Portal an.
+ */
+export function mailauftragVon(zustand, orderId) {
+  const e = zustand.entwuerfe?.[orderId];
+  if (e) return { art: 'entwurf', am: e.am ?? null };
+  // Vermerke von vor dem 24.12.2026 stehen nur unter `vorbereitet`.
+  const v = zustand.vorbereitet?.[orderId];
+  const k = zustand.textKopiert?.[orderId] || (istTextKopie(v) ? v : null);
+  return k ? { art: 'kopiert', am: k.am ?? null } : null;
+}
+/** Ein Mensch bestaetigt, dass per Mail nichts beauftragt ist: Spuren weg, Vermerk mit Name und Zeit. false = nichts (mehr) da. */
+export function hebeMailauftragAuf(privat, orderId, { wer, am, jetzt = new Date() }) {
+  return aendereZustand(privat, (z) => {
+    const m = mailauftragVon(z, orderId);
+    if (!m || m.am !== (am ?? null)) return false;
+    for (const feld of ['entwuerfe', 'textKopiert', 'vorbereitet']) delete z[feld][orderId];
+    z.mailAufgehoben[orderId] = { am: jetzt.toISOString(), wer: String(wer), art: m.art };
+    return true;
+  }, { jetzt });
+}
+
+/**
+ * Der Mensch hat die Unterlagen geholt oder den Entwurf geoeffnet: ab jetzt "wartet auf Nummer". `kopiert` mit Weg
+ * GEL/Spedition ist der Auftragstext, `felder` sind die Portalfelder (kein Auftrag per Mail).
+ */
+export const VORBEREITET_ARTEN = ['kopiert', 'felder', 'entwurf'];
 export function markiereVorbereitet(privat, orderId, art, weg, { jetzt = new Date(), kandidat = null } = {}) {
-  if (!['kopiert', 'entwurf'].includes(art)) throw new Error('Unbekannte Art');
+  if (!VORBEREITET_ARTEN.includes(art)) throw new Error('Unbekannte Art');
   // Ohne Stand der Karte (basis) gilt die Markierung nie: sie wuerde sonst auch fuer spaetere Teillieferungen stehen.
-  aendereZustand(privat, (z) => { z.vorbereitet[orderId] = { am: jetzt.toISOString(), art, weg: weg || null, basis: kandidat?.basis || null, stand: kandidat?.stand || null }; }, { jetzt });
+  aendereZustand(privat, (z) => {
+    // Eine Mail-Spur, die nur unter `vorbereitet` steht, erst sichern: sonst loescht das Kopieren der Portalfelder die Sperre.
+    const alt = z.vorbereitet[orderId];
+    if (istTextKopie(alt)) z.textKopiert[orderId] ??= { am: alt.am ?? null, weg: alt.weg };
+    z.vorbereitet[orderId] = { am: jetzt.toISOString(), art, weg: weg || null, basis: kandidat?.basis || null, stand: kandidat?.stand || null };
+    if (istTextKopie({ art, weg })) z.textKopiert[orderId] = { am: jetzt.toISOString(), weg };
+  }, { jetzt });
 }
 
 /**
@@ -517,11 +553,11 @@ export function markiereVorbereitet(privat, orderId, art, weg, { jetzt = new Dat
  * Auftragsmail - die Entwuerfe anlegen (hoechstens ENTWUERFE_JE_LAUF). Ein Fehler beim Entwurf bricht nichts ab.
  * @returns {Promise<{kandidaten: number, entwuerfe: number, fehler: string[]}>}
  */
-/** `gelImPortal`: Bestell-IDs, die schon im GEL-Portal angelegt sind - fuer sie entsteht kein zweiter Auftrag per Mail-Entwurf. null = nicht feststellbar: dann fuer keine GEL-Sendung. */
-export async function bereiteVor({ privat, kandidaten, auftraege = [], zugangLesen = null, ablegen = entwurfAblegen, jetzt = new Date(), gelImPortal = new Set() }) {
+/** Kandidaten mit `gel.sperre` (gelAuftragsweg in gel-portal.mjs) laufen ueber das GEL-Portal oder sind unklar: kein Auftrag per Mail-Entwurf. */
+export async function bereiteVor({ privat, kandidaten, auftraege = [], zugangLesen = null, ablegen = entwurfAblegen, jetzt = new Date() }) {
   const ergebnis = { kandidaten: kandidaten.length, entwuerfe: 0, fehler: [] };
   const k = lesePortale(privat);
-  const brauchtEntwurf = kandidaten.filter(c => c.bereit && ['GEL', 'Spedition'].includes(c.weg?.weg) && !c.entwurf && !c.nurTagGeaendert && !(c.weg.weg === 'GEL' && (!gelImPortal || gelImPortal.has(c.orderId))) && (k.auftragsmail[c.weg.weg] || k.auftragsmail.Spedition));
+  const brauchtEntwurf = kandidaten.filter(c => c.bereit && ['GEL', 'Spedition'].includes(c.weg?.weg) && !c.entwurf && !c.nurTagGeaendert && !c.gel?.sperre && (k.auftragsmail[c.weg.weg] || k.auftragsmail.Spedition));
   let zugang = null;
   if (brauchtEntwurf.length && zugangLesen) { try { zugang = zugangLesen(); } catch (e) { ergebnis.fehler.push(`Postfach: ${String(e.message).split('\n')[0]}`); } }
   for (const c of brauchtEntwurf.slice(0, ENTWUERFE_JE_LAUF)) {
@@ -536,7 +572,7 @@ export async function bereiteVor({ privat, kandidaten, auftraege = [], zugangLes
   // Schnappschuss ohne Namen und Adressen: nur, was der Bericht braucht.
   aendereZustand(privat, (z) => {
     z.schnappschussAm = jetzt.toISOString();
-    z.kandidaten = kandidaten.map(c => ({ nr: c.nr, orderId: c.orderId, bestellung: c.bestellung, bereit: c.bereit, kurz: c.kurz, weg: c.weg?.weg || null, wegKurz: c.weg?.kurz || '', entwurf: Boolean(c.entwurf), vorbereitet: Boolean(c.vorbereitet), seit: c.seit, easyConnect: c.easyConnect?.stand || null }));
+    z.kandidaten = kandidaten.map(c => ({ nr: c.nr, orderId: c.orderId, bestellung: c.bestellung, bereit: c.bereit, kurz: c.kurz, weg: c.weg?.weg || null, wegKurz: c.weg?.kurz || '', entwurf: Boolean(c.entwurf), vorbereitet: Boolean(c.vorbereitet), seit: c.seit, easyConnect: c.easyConnect?.stand || null, gel: c.gel?.kurz || null }));
   }, { jetzt });
   return ergebnis;
 }
@@ -696,7 +732,7 @@ export const befehlRueckmeldung = ergebnisse => (ergebnisse.length ? `Versand:\n
 export function versandZeile(k) {
   const vorschlag = k.weg ? `Vorschlag ${k.weg}${k.wegKurz ? ` (${k.wegKurz})` : ''}` : 'Maße fehlen';
   const ec = { offen: 'Label in easyConnect erstellen', label: 'Label erstellt, noch nicht übergeben', unterwegs: 'GLS hat das Paket – als verschickt eintragen', zugestellt: 'laut GLS zugestellt – als verschickt eintragen' }[k.easyConnect] || null;
-  return [k.nr, k.bestellung, k.kurz, vorschlag, k.entwurf ? 'Entwurf liegt bereit' : null, ec].filter(Boolean).join(' · ');
+  return [k.nr, k.bestellung, k.kurz, vorschlag, k.entwurf ? 'Entwurf liegt bereit' : null, k.gel || null, ec].filter(Boolean).join(' · ');
 }
 
 /**

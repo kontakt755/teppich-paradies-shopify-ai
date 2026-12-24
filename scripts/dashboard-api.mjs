@@ -188,11 +188,11 @@ import { musterEtikettenStatus } from '../docs/ai-dashboard/lib/muster-etiketten
 import { grossbriefPfad, leseGrossbriefe, grossbriefStand, speichereGrossbrief, GrossbriefSpeicherFehler } from '../operations/lib/muster-grossbrief.mjs';
 import { musterwirkung } from '../operations/lib/musterwirkung.mjs';
 import { packhilfeDaten } from '../operations/lib/packhilfe-daten.mjs';
-import { gelKandidat, gelLauf, leseGelJournal, leseGelKonfig, gelStandUnklar, GEL_UNKLAR, gelMeldungenQuittieren, gelMeldungenPortion } from '../operations/lib/gel-portal.mjs';
+import { gelKandidat, gelLauf, gelAuftragsweg, gelMeldungenQuittieren, gelMeldungenPortion } from '../operations/lib/gel-portal.mjs';
 import { gelAbholungLauf } from '../operations/lib/gel-abholung.mjs';
 import { berechnePackhilfe } from '../docs/ai-dashboard/lib/packhilfe.mjs';
 import { verpackungKg as rollenVerpackungKg } from '../operations/lib/gel-sendung.mjs';
-import { EASYCONNECT_LINK, versandKandidaten, kopierBlock, speditionsText, lesePortale as leseVersandPortale, bereiteVor as versandBereiteVor, verarbeiteBefehle as versandBefehleAbarbeiten, legeSpeditionsEntwurfAn, markiereVorbereitet as versandMarkiereVorbereitet, befehlRueckmeldung, ENTWUERFE_LINK, LADEN as VERSAND_LADEN } from '../operations/lib/versand-vorbereitung.mjs';
+import { EASYCONNECT_LINK, versandKandidaten, kopierBlock, speditionsText, lesePortale as leseVersandPortale, bereiteVor as versandBereiteVor, verarbeiteBefehle as versandBefehleAbarbeiten, legeSpeditionsEntwurfAn, VORBEREITET_ARTEN, istTextKopie, hebeMailauftragAuf, markiereVorbereitet as versandMarkiereVorbereitet, befehlRueckmeldung, ENTWUERFE_LINK, LADEN as VERSAND_LADEN } from '../operations/lib/versand-vorbereitung.mjs';
 import { leseTelegram, sendeTelegram, teile as telegramTeile } from '../operations/lib/sekretaer.mjs';
 import { leseJournal as leseSendungsJournal, zugestelltJeBestellung } from '../operations/lib/sendungswaechter.mjs';
 import { musterPackliste, musterZuordnen, ohneMusterMoeglich, umschlagStand } from '../docs/ai-dashboard/lib/muster-packen.mjs';
@@ -473,7 +473,7 @@ const ABHAKEN_ACTOR = 'Abhaken (Telegram)';
 
 const DOLMETSCHER_LABEL = 'net.teppich-paradies.whatsapp-dolmetscher';
 
-export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.cwd(), rebuild = null, stateDir = null, ledgerPath = null, privatDirPath = null, now = () => new Date(), nachfassPostfachLesen = null, sitzungenVerwerfen = null, env = process.env, shopifyZugang = null, tailscale = leseTailscaleStatus, verbrauchSammeln = null, dolmetscherDienst = null, vorlagenStatusLesen = null, launchAgentsDir = null, gedaechtnisDir = null, ratgeberPdf = null, begleitblattPdf = null, begleitblattQr = undefined, papierDruck = null } = {}) {
+export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.cwd(), rebuild = null, stateDir = null, ledgerPath = null, privatDirPath = null, now = () => new Date(), nachfassPostfachLesen = null, sitzungenVerwerfen = null, env = process.env, shopifyZugang = null, tailscale = leseTailscaleStatus, verbrauchSammeln = null, dolmetscherDienst = null, vorlagenStatusLesen = null, launchAgentsDir = null, gedaechtnisDir = null, ratgeberPdf = null, begleitblattPdf = null, begleitblattQr = undefined, papierDruck = null, entwurfAblegen = undefined } = {}) {
   const serviceLaden = createServiceLadenAbgleich({ root, env, jetzt: () => now().getTime() });
   let userCache = null;
   let angebotIndex = { lexikon: null, index: [] };
@@ -4269,7 +4269,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     },
 
     /** GEL-Kandidaten aus allen frischen Auftraegen: Rohwerte je Position (Lexikon + Bestellposition), Rohbestellung fuer Anschrift und Telefon. */
-    _gelKandidaten(dir, k = this._lieferantenKontext()) {
+    _gelKandidaten(dir, k = this._lieferantenKontext(), unberechnet = new Set()) {
       if (!k.modell) return [];
       let katalog = [];
       try { katalog = this._lexikonProdukte(); } catch { /* ohne Artikeldaten fehlen Gewicht/Dicke */ }
@@ -4285,7 +4285,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           const produkte = p.handle ? katalog.filter(x => x?.handle === p.handle) : [];
           return packhilfeDaten({ position: p, rohPosition: r.length === 1 ? r[0] : null, produkt: produkte.length === 1 ? produkte[0] : null });
         };
-        try { return gelKandidat({ auftrag, roh, datenFuer, statusAlle: k.statusAlle, tarif, jetzt, glsMax }); } catch (e) { logFehler('versand-vorbereitung', `GEL ${auftrag?.name || ''}: ${String(e?.message || e).split('\n')[0]}`); return null; }
+        try { return gelKandidat({ auftrag, roh, datenFuer, statusAlle: k.statusAlle, tarif, jetzt, glsMax }); } catch (e) { logFehler('versand-vorbereitung', `GEL ${auftrag?.name || ''}: ${String(e?.message || e).split('\n')[0]}`); unberechnet.add(auftrag?.id); return null; }
       }).filter(Boolean);
     },
 
@@ -4296,7 +4296,13 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       let ruhen = new Set();
       try { ruhen = adresspruefungGesperrt(leseAdresspruefung(adresspruefungPfad(dir))); } catch { /* ohne Ablage keine Sperre */ }
       const kandidaten = versandKandidaten({ privat: dir, jetzt: now(), auftraege: k.modell.auftraege.filter(a => !ruhen.has(a.id)), statusAlle: k.statusAlle, packFuer: this._versandPackFuer(dir), tarif, abholPlz: VERSAND_LADEN.plz });
-      if (kandidaten.some(c => c.weg?.weg === 'GEL') && gelStandUnklar(dir)) for (const c of kandidaten) if (c.weg?.weg === 'GEL') c.gelUnklar = GEL_UNKLAR;
+      // Je Sendung ein Auftragsweg: `gel` sagt Karte, Knopf, Entwurf und Bericht, ob das GEL-Portal schon dran ist.
+      const bereit = kandidaten.filter(c => c.bereit);
+      const unberechnet = new Set(); let dienst = []; let alleUnberechnet = false;
+      if (bereit.some(c => ['GEL', 'Spedition'].includes(c.weg?.weg))) {
+        try { dienst = this._gelKandidaten(dir, k, unberechnet); } catch { alleUnberechnet = true; }
+      }
+      for (const c of bereit) c.gel = gelAuftragsweg({ privat: dir, kandidat: c, dienst: dienst.find(x => x.orderId === c.orderId) || null, unberechnet: alleUnberechnet || unberechnet.has(c.orderId) });
       return { modell: k.modell, kandidaten, tarif: Boolean(tarif) };
     },
 
@@ -4316,7 +4322,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const auftrag = stand.modell.auftraege.find(a => a.id === c.orderId);
         const wegName = c.weg?.weg || null;
         const weg = mitKosten ? c.weg : { ...c.weg, grund: c.weg.grundOhneKosten ?? c.weg.grund, kosten: null };
-        const sped = ['GEL', 'Spedition'].includes(wegName) && !c.gelUnklar ? speditionsText({ auftrag, kandidat: c, jetzt: now(), ladenTelefon: konfig.ladenTelefon }) : null;
+        const sped = ['GEL', 'Spedition'].includes(wegName) && !c.gel?.sperre ? speditionsText({ auftrag, kandidat: c, jetzt: now(), ladenTelefon: konfig.ladenTelefon }) : null;
         return {
           ...c, weg, portal: c.easyConnect ? EASYCONNECT_LINK : wegName ? konfig.portale[wegName] || null : null,
           unterlagen: c.bereit ? {
@@ -4337,7 +4343,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      * Ein Lauf zur Zeit. Schreiber auf auftragsstatus.json bleibt dieser Dienst; gesendet wird nie, nur Entwurf.
      * Rueckmeldung an Telegram nur zu Befehlen, ohne Namen und Adressen. Rueckgabe: nur Zahlen.
      */
-    versandVorbereitungNachziehen({ senden = sendeTelegram, ablegen } = {}) {
+    versandVorbereitungNachziehen({ senden = sendeTelegram, ablegen = entwurfAblegen } = {}) {
       if (versandVorbereitungLauf) return Promise.resolve({ uebersprungen: true });
       const dir = privatDirPath || privatDir();
       versandVorbereitungLauf = (async () => {
@@ -4362,13 +4368,6 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         ergebnis.kandidaten = stand.kandidaten.length;
         const vorb = await versandBereiteVor({
           privat: dir, ablegen, kandidaten: stand.kandidaten, auftraege: stand.modell?.auftraege || [], jetzt: now(),
-          // Schon im Portal oder gleich in diesem Takt dran (der GEL-Lauf folgt unten): kein zweiter Auftrag per Mail-Entwurf.
-          gelImPortal: (() => { try {
-            if (gelStandUnklar(dir)) return null;
-            const aktiv = leseGelKonfig(dir).aktiv;
-            const imJournal = Object.entries(leseGelJournal(dir).sendungen || {}).filter(([, e]) => ['hochgeladen', 'hochladen', ...(aktiv ? ['csv-bereit'] : [])].includes(e?.status)).map(([id]) => id);
-            return new Set([...imJournal, ...(aktiv ? this._gelKandidaten(dir, k).filter(c => c.csv).map(c => c.orderId) : [])]);
-          } catch { return null; } })(),
           zugangLesen: () => { const pf = lesePostfach(postfachPfad(dir)); if (!pf.zugang) throw new Error(pf.hinweis || 'kein Postfach-Zugang'); return pf.zugang; },
         });
         ergebnis.entwuerfe = vorb.entwuerfe;
@@ -4509,10 +4508,33 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const { orderId, lineItemId, status, lieferantBestellnummer, notiz, aktion } = payload || {};
       // Versand vorbereiten: "Unterlagen geholt" (Kopieren) und "Entwurf anlegen" - buchen nie, senden nie.
       if (aktion === 'versandVorbereitet') {
-        if (!['kopiert', 'entwurf'].includes(payload.art) || !orderId) throw new ApiError(400, 'orderId und art (kopiert oder entwurf) sind Pflicht');
+        if (!VORBEREITET_ARTEN.includes(payload.art) || !orderId) throw new ApiError(400, 'orderId und art (kopiert, felder oder entwurf) sind Pflicht');
         const dirV = privatDirPath || privatDir();
-        const kV = this._versandVorbereitungKandidaten(dirV).kandidaten.find(x => x.orderId === String(orderId)) || null;
-        versandMarkiereVorbereitet(dirV, String(orderId), payload.art, typeof payload.weg === 'string' ? payload.weg.slice(0, 20) : null, { jetzt: now(), kandidat: kV });
+        const karteV = (s = this._versandVorbereitungKandidaten(dirV)) => s.kandidaten.find(x => x.orderId === String(orderId)) || null;
+        const standV = this._versandVorbereitungKandidaten(dirV);
+        const kV = karteV(standV);
+        const wegV = typeof payload.weg === 'string' ? payload.weg.slice(0, 20) : kV?.weg?.weg || null;
+        const merkeV = () => versandMarkiereVorbereitet(dirV, String(orderId), payload.art, wegV, { jetzt: now(), kandidat: kV });
+        if (!istTextKopie({ art: payload.art, weg: wegV })) { merkeV(); return { ok: true }; }
+        // Auftragstext von einer veralteten Seite: Die Karte zeigt ihn bei einer Sperre nicht mehr. Ohne Karte (schon
+        // gebucht) sagt das Journal, ob die Sendung im Portal liegt.
+        const gelV = k => k?.gel ?? gelAuftragsweg({ privat: dirV, kandidat: { orderId: String(orderId), weg: { weg: wegV } } });
+        const vorher = gelV(kV);
+        // Schon im Portal: das Journal sperrt, eine Mail-Spur waere nur irrefuehrend. Sonst zaehlt die Kopie wie immer.
+        if (!vorher?.imPortal) merkeV();
+        const jetztV = vorher?.sperre ? (vorher.imPortal ? vorher : gelV(karteV())) : null;
+        // Ohne Portal verschickt (schon gebucht) oder sonst nicht mehr versandbereit: auch dann zeigt keine aktuelle Seite den Text.
+        const grundV = jetztV?.text || (standV.modell && !kV?.bereit ? 'Diese Bestellung ist nicht mehr versandbereit. Bitte in der Bestellung nachsehen, warum (z. B. schon verschickt, storniert oder Angaben fehlen).' : null);
+        return { ok: true, ...(grundV ? { warnung: `Bitte nicht verschicken: Die Seite war nicht mehr aktuell. ${grundV}` } : {}) };
+      }
+      // "Nicht per Mail beauftragt": hebt nur die Mail-Sperre auf; unklarer Stand, laufende oder angelegte Sendung bleiben gesperrt.
+      if (aktion === 'versandMailAufheben') {
+        const dir = privatDirPath || privatDir();
+        const c = this._versandVorbereitungKandidaten(dir).kandidaten.find(x => x.orderId === orderId);
+        if (!c?.bereit) throw new ApiError(404, 'Diese Bestellung ist nicht versandbereit.');
+        if (!c.gel?.mail) throw new ApiError(409, c.gel?.text || 'Hier ist keine Mail-Sperre aufzuheben. Bitte neu laden.');
+        if (!hebeMailauftragAuf(dir, orderId, { wer: actor, am: payload.am, jetzt: now() })) throw new ApiError(409, 'Der Stand hat sich geändert. Bitte neu laden und noch einmal prüfen.');
+        audit({ actor, action: 'versand-mail-aufgehoben', orderId, art: c.gel.mail.art });
         return { ok: true };
       }
       if (aktion === 'versandEntwurf') {
@@ -4521,11 +4543,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         const c = stand.kandidaten.find(x => x.orderId === orderId);
         if (!c?.bereit) throw new ApiError(404, 'Diese Bestellung ist nicht versandbereit.');
         if (!['GEL', 'Spedition'].includes(c.weg?.weg)) throw new ApiError(409, 'Einen Speditionsentwurf gibt es nur bei GEL oder Spedition.');
-        if (c.gelUnklar) throw new ApiError(409, c.gelUnklar);
+        if (c.gel?.sperre) throw new ApiError(409, c.gel.text);
         const pf = lesePostfach(postfachPfad(dir));
         if (!pf.zugang) throw new ApiError(409, 'Kein Postfach-Zugang eingerichtet – der Entwurf kann nicht angelegt werden. Den Text kannst du kopieren.');
         let r;
-        try { r = await legeSpeditionsEntwurfAn({ privat: dir, kandidat: c, auftrag: stand.modell.auftraege.find(a => a.id === orderId), zugang: pf.zugang, jetzt: now() }); } catch (e) { throw new ApiError(502, `Entwurf nicht angelegt: ${String(e?.message || e).split('\n')[0].slice(0, 160)}`); }
+        try { r = await legeSpeditionsEntwurfAn({ privat: dir, kandidat: c, auftrag: stand.modell.auftraege.find(a => a.id === orderId), zugang: pf.zugang, ablegen: entwurfAblegen, jetzt: now() }); } catch (e) { throw new ApiError(502, `Entwurf nicht angelegt: ${String(e?.message || e).split('\n')[0].slice(0, 160)}`); }
         if (!r.ok) throw new ApiError(409, r.grund === 'keine-adresse' ? 'Die Adresse der Spedition ist noch nicht hinterlegt (versandkosten/portale.json, Feld auftragsmail). Den Text kannst du kopieren.' : 'Entwurf nicht möglich.');
         audit({ actor, action: 'versand-entwurf', orderId, weg: c.weg.weg });
         return { ok: true, schon: Boolean(r.schon), entwuerfeLink: ENTWUERFE_LINK };
@@ -6539,7 +6561,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       let belegZeilen = null;
       try { const b = this.einkaufBelege({ rolle: 'mitarbeiter' }); if (b.verfuegbar) belegZeilen = b.zeilen; } catch { /* ohne Belege: Datei sagt belege=false */ }
       const statusAlle = leseAktuellenStatus(auftragsstatusPfad(dir));
-      const eintraege = nachlaufEintraege({ bestellzeilen: bestellungen.zeilen, statusAlle, belegZeilen, jetzt: now() });
+      let kettelversand = null;
+      try { kettelversand = leseKettelversand(dir); } catch { /* ohne Ablage: Kettler-Eingang zaehlt als nicht bestaetigt */ }
+      const eintraege = nachlaufEintraege({ bestellzeilen: bestellungen.zeilen, statusAlle, belegZeilen, kettelversand, jetzt: now() });
       schreibeNachlauf(dir, eintraege, { jetzt: now(), belege: belegZeilen !== null });
       return { ok: true, eintraege: eintraege.length, belege: belegZeilen !== null };
     },
