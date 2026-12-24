@@ -4,7 +4,7 @@ Stand 30.09.2026. Gleicher Inhalt wie [`search-ads-editor-import-2026-09-29/`](.
 
 | Datei | Inhalt |
 |---|---|
-| `1-kampagnen.csv` | Drei Search-Kampagnen, `Paused`, nur `Google search`, Sprache `de`, `50 \| km \| Oranienburg, Brandenburg, Germany`, `Maximize clicks`, Tagesbudget-Entwurf 15/10/10 € |
+| `1-kampagnen.csv` | Drei Search-Kampagnen, `Paused`, nur `Google search`, Sprache `de`, `50 \| km \| Oranienburg, Brandenburg, Germany`, `Maximize clicks`, Budgetspalte leer: vor dem Hochladen mit dem freigegebenen Betrag füllen |
 | `2-anzeigengruppen.csv` | Eine Anzeigengruppe je Kampagne, `Paused` |
 | `3-keywords.csv` | 18 Keywords, `Exact match`/`Phrase match`, `Paused` |
 | `4-anzeigen.csv` | Drei Responsive Search Ads, `Paused`, je acht Headlines (≤ 30) und vier Beschreibungen (≤ 90) |

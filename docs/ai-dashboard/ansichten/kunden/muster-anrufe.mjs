@@ -182,7 +182,7 @@ function sucheHtml(m) {
   const ergebnis = !q ? ''
     : treffer.length ? `<ul class="fragen-liste">${treffer.slice(0, 10).map(fragenKarte).join('')}</ul>`
       : `<p class="small muted" role="status">„${esc(q)}“ steht nicht auf der Liste (nur Musterkunden der letzten Wochen). <a href="#/kunden?tab=suche&amp;kq=${encodeURIComponent(q)}">In allen Kunden suchen →</a></p>`;
-  return `<div class="toolbar fragen-suche"><input type="search" data-param="aq" value="${esc(q)}" aria-label="Kunde suchen: Name oder Bestellnummer" placeholder="Name oder Bestellnummer, z. B. Vanessa Schulze oder 1234"></div>${ergebnis}`;
+  return `<div class="toolbar fragen-suche"><input type="search" data-param="aq" value="${esc(q)}" aria-label="Kunde suchen: Name oder Bestellnummer" placeholder="Name oder Bestellnummer, z. B. Erika Beispiel oder 1234"></div>${ergebnis}`;
 }
 
 function tageslisteHtml(m) {

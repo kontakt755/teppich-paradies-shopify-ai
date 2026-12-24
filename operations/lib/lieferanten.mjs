@@ -1037,7 +1037,8 @@ export function kettlerBestellmass(p, st, { einzige = false, gemeinsam = null } 
     grosshandelsname: p?.grosshandelsname ?? wert(p?.einkauf?.lieferant_produktname),
   };
   const z = zuschnittFuer(q, st);
-  const stueck = Number(q.menge ?? q.bestellmenge?.menge) || 1;
+  // Im Bestellmodell ist `menge` die Shopify-Menge (Massware: Flaeche in 0,01 m2), die Stueckzahl steht in `bestellmenge`.
+  const stueck = Number(p?.bestellmenge ? p.bestellmenge.menge : q.menge) || 1;
   const bm = bestellmassAusZuschnitt(z, { referenz: etikettReferenz(q, z), stueck });
   if (bm && gemeinsam) {
     // Gemeinsamer Zuschnitt: bestellt wird EIN Stueck fuer alle Mitglieder; die Fertigmasse der Mitglieder sind kein Fehler.
