@@ -224,10 +224,11 @@ export function mailStandAlt(abgleich) {
  * sieht nur verkauf@ (und belegte kontakt@-Antworten): dort kann der Inhaber schon geantwortet haben, also neutral
  * "bitte pruefen" statt "bitte antworten" - sonst droht eine doppelte Antwort (zweite Pruefung 23.12., P2).
  */
-export function wartetText(v, { inhaber = false } = {}) {
+export function wartetText(v, { inhaber = false, kontakt = true } = {}) {
   const tag = v.kundeAm ? new Date(v.kundeAm).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit' }) : '';
   const hinweis = v.hinweis ? ` Hinweis: ${v.hinweis}.` : '';
-  if (inhaber) {
+  // Ohne kontakt@ kann auch der Inhaber dort schon geantwortet haben - dann gilt der vorsichtige Satz.
+  if (inhaber && kontakt) {
     const wo = v.kundeQuelle ? ` (${v.kundeQuelle})` : '';
     return `Kunde hat am ${tag} geschrieben${wo} – seitdem kam nichts von uns. Bitte antworten.${hinweis}`;
   }
@@ -243,6 +244,43 @@ export function letzterKontaktText(v) {
   const tag = new Date(v.wirAm).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit' });
   if ((ms(v.kundeAm) ?? 0) > ms(v.wirAm)) return `Zuletzt von uns geschrieben am ${tag}, danach hat der Kunde geschrieben.`;
   return `Zuletzt von uns geschrieben am ${tag}, seitdem keine Rückmeldung.`;
+}
+
+export const NICHT_PRUEFBAR_GRUND = Object.freeze({
+  nicht_geholt: 'seine E-Mail-Adresse wurde aus Lexware noch nicht geholt',
+  abruf_fehler: 'seine E-Mail-Adresse ließ sich nicht aus Lexware holen',
+  keine_adresse: 'in Lexware steht keine E-Mail-Adresse',
+  adresse_neu: 'seine E-Mail-Adresse ist neu und wird erst beim nächsten Postfachabgleich gesucht',
+  postfach_gestoert: 'das Postfach war beim letzten Abgleich nicht erreichbar',
+  stand_alt: 'der letzte Postfachabgleich ist länger als einen Tag her',
+  andere_adresse: 'eine Mail mit dieser Angebotsnummer kam von einer Adresse, die nicht in Lexware steht',
+});
+
+/**
+ * Was wissen wir ueber die Antwort des Kunden? "Keine Rueckmeldung" steht nur da, wenn der Abgleich lief und die Adresse
+ * kennt. Ohne Adresse "nicht pruefbar" mit Grund; ohne Abgleich nur das Alter. Ohne kontakt@ gilt die Aussage fuer verkauf@.
+ * Der Laden liest immer die verkauf@-Fassung - so verraet der Satz nicht, ob kontakt@ mitgelesen wird.
+ * @param {{ geprueft?: boolean, kontakt?: boolean }} o  Abgleich lief schon einmal / kontakt@ gelesen (nur Inhaber)
+ */
+export function rueckmeldungText(v, { geprueft = false, kontakt = false } = {}) {
+  const seit = `Seit ${v.alterTage} ${v.alterTage === 1 ? 'Tag' : 'Tagen'}`;
+  if (!geprueft) return `${seit} offen.`;
+  const zuletzt = letzterKontaktText(v);
+  if (v.nichtPruefbar) {
+    const wir = zuletzt ? ` ${zuletzt.split(',')[0]}` : '';
+    return `Nicht prüfbar, ob der Kunde geantwortet hat: ${NICHT_PRUEFBAR_GRUND[v.nichtPruefbar]}.${wir}`;
+  }
+  const satz = zuletzt || `${seit} keine Rückmeldung.`;
+  return kontakt ? satz : satz.replace('keine Rückmeldung.', 'keine Rückmeldung in verkauf@.');
+}
+
+/** Warum ist der Kunde heute dran (Stufen "faellig" und "entscheiden")? "Nicht pruefbar" steht auch bei Wiedervorlage und zweitem Nachfassen. */
+export function dranText(v, stand = {}) {
+  const lage = stand.geprueft && v.nichtPruefbar ? ` ${rueckmeldungText(v, stand)}` : '';
+  if (v.stufe === 'entscheiden') return `Über 60 Tage offen: ein letzter Anruf oder mit Grund abschließen.${stand.geprueft ? ` ${rueckmeldungText(v, stand)}` : ''}`;
+  if (v.wiedervorlage) return `Wiedervorlage seit ${datumDe(v.wiedervorlage)}.${lage}`;
+  if (v.alterTage >= ZWEITES_TAGE && v.status === 'angerufen') return `Zweites Nachfassen ist dran.${lage}`;
+  return rueckmeldungText(v, stand);
 }
 
 /** Hinweis ueber der Liste: ohne E-Mail aus Lexware erkennt der Abgleich Antworten oft nicht. */
@@ -299,7 +337,7 @@ export function nachfassVorgaenge(zeilen = [], jetzt = new Date()) {
       // Genauer Betrag brutto wie im Angebot - auch fuer Mitarbeiter (Inhaber 23.12.2026: "der Laden sieht auch die Summen").
       betrag, waehrung: top.waehrung || 'EUR',
       weitere: sortiert.slice(1).map(z => z.nummer),
-      telefon: top.telefon || null, email: top.email || null, url: top.url || null,
+      telefon: top.telefon || null, email: top.email || null, nichtPruefbar: sortiert.map(z => z.nichtPruefbar).find(Boolean) || null, url: top.url || null,
       status, vermerkVon: vermerk?.aktualisiertVon || null, vermerkAm: vermerk?.aktualisiertAm || null,
       notiz: vermerk?.notiz || null, wiedervorlage: vermerk?.wiedervorlage || null, zustaendig: vermerk?.zustaendig || null,
       absagegrund: status === 'abgesagt' ? (vermerk?.absagegrund || null) : null,
