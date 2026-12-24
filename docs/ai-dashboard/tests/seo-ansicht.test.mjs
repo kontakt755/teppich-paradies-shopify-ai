@@ -88,7 +88,7 @@ const ZWEITE = 'https://beispiel.test/collections/b';
 const DATEN = {
   ...auswerten({
     tage: { zeilen: tage },
-    suchanfragen: { zeilen: [zeile('spitze ganz oben hier', 30, 100, 1), zeile('mitte <b> kaufen', 5, 100, 3), ...Array.from({ length: 30 }, (_, i) => zeile(`testware nummer ${i}`, 0, 100 + i, 8))] },
+    suchanfragen: { zeilen: [zeile('spitze ganz oben hier', 30, 100, 1), zeile('mitte <b> kaufen', 5, 100, 3), zeile('kaufen mitte <b>', 0, 10, 3), ...Array.from({ length: 30 }, (_, i) => zeile(`testware nummer ${i}`, 0, 100 + i, 8))] },
     seiten: { zeilen: [zeile(EINE, 9, 300, 7)] },
     vergleichSeiten: { zeitraum: null, zeilen: [{ name: EINE, neu: zeile('', 5, 400, 6), alt: zeile('', 1, 100, 9) }, { name: ZWEITE, neu: zeile('', 0, 50, 12), alt: zeile('', 2, 150, 8) }] },
     jeSeite: [EINE, ZWEITE].map((seite, i) => ({ seite, suchanfrage: 'mitte <b> kaufen', klicks: 1, impressionen: 60 - 20 * i, position: 3 + i })),
@@ -117,12 +117,16 @@ test('Rankingchancen: Filter nach Band, 25 je Seite, Zaehler gleich Liste, escap
   const vorn = ansicht(DATEN, 'teil=chancen&g=1-3');
   assert.equal(vorn.match(/<tr>\s*<td/g).length, 2);
   assert.match(vorn, /mitte &lt;b&gt; kaufen/);
+  assert.match(vorn, /auch „kaufen mitte &lt;b&gt;“ \(10\)/, 'zusammengelegte Schreibweise steht dabei');
+  assert.match(alle, /Reihenfolgehilfe, keine Prognose/);
   assert.match(vorn, /Titel und Beschreibung klickstärker/);
   assert.match(ansicht(DATEN, 'teil=chancen&g=11-20'), /Keine Suchanfragen in diesem Bereich/);
 });
 
 test('Doppelungen, Verlauf und Ruhezeiten', () => {
   assert.match(ansicht(DATEN, 'teil=doppelt'), /\/collections\/a<span class="muted"> gegen <\/span>\/collections\/b/);
+  assert.match(ansicht(DATEN, 'teil=doppelt'), /data-l="Lesart">Konkurrenz möglich</);
+  assert.match(ansicht(DATEN, 'teil=doppelt'), /1 Suchanfrage · 100 Einblendungen · Konkurrenz möglich</);
   const verlauf = ansicht(DATEN, 'teil=verlauf');
   assert.match(verlauf, /<b>−100<\/b>/);
   assert.match(verlauf, /<b>\+300<\/b>/);

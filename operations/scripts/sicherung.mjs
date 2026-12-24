@@ -221,8 +221,9 @@ export const SICHERUNGSPFADE = Object.freeze([
   // Stoerungsverlauf der Shop-Wache (Beginn, Ende, Seiten).
   'shopwache/verlauf.jsonl',
   'shopwache/warenkorb-verlauf.jsonl',
-  // SEO-Monitor: Ruhezeiten von Hand gepflegt; Monatsdateien loescht Google nach 16 Monaten.
+  // SEO-Monitor: Ruhezeiten und Ausschlussliste von Hand gepflegt; Monatsdateien loescht Google nach 16 Monaten.
   'seo-monitor/ruhezeiten.json',
+  'seo-monitor/rankingchancen-ausschluss.csv',
   'seo-monitor/monate',
   // Abzug der Mac-Dienste (~/Library/LaunchAgents/net.teppich-paradies.*.plist), den jeder Lauf
   // vor dem Archivieren auffrischt (dienstPlistsAbziehen). Vier davon gibt es ohne Vorlage im

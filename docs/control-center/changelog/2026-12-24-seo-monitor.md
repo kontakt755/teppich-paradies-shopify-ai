@@ -2,7 +2,10 @@
 
 - **Geaendert:** Neue Ansicht „Google-Suche“ (`#/seo`, nur Inhaber) unter „Weitere Bereiche“, dazu das Skript
   `npm run seo:monitor`. Es rechnet mit festen Regeln aus Tabellen der Search Console, ohne KI. Die Ansicht führt keine
-  Aufgaben, sondern verweist auf Werkbank und Technik. Daten älter als 35 Tage lösen einen Hinweis aus. Der Abruf direkt
+  Aufgaben, sondern verweist auf Werkbank und Technik. Daten älter als 35 Tage lösen einen Hinweis aus.
+  Die Rankingchancen fassen Schreibweisen derselben Suche zusammen und ordnen nach Einblendungen, Nähe zu den vorderen
+  Plätzen, Absicht und Nachfrage: Reihenfolgehilfe, keine Prognose. Doppelungen zeigen, ob beide Seiten gemeinsam im
+  Ergebnis stehen oder sich Konkurrenz machen können. Der Abruf direkt
   bei Google (`--abrufen`, nur lesend) ist vorbereitet, aber noch nicht freigeschaltet.
 - **Getestet:** `operations/tests/seo-monitor.test.mjs` (Zahlenformate, Datumsfalle, Regeln, leere Daten, Abruf mit
   ausgedachten Antworten), `docs/ai-dashboard/tests/seo-ansicht.test.mjs` (Ansicht, Rollen, keine Datendatei unter `docs/`).

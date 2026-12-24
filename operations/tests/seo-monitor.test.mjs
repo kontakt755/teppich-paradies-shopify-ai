@@ -4,10 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  auswerten, bandVon, datenalter, dezimalzahl, doppelungen, ganzzahl, kennzahlen, klickrateJePlatz, konsolentext, langzeit,
+  auswerten, ausschlussLesen, bandVon, datenalter, dezimalzahl, doppelungen, ganzzahl, kennzahlen, konsolentext, langzeit,
   leseTabelle, ortVon, positionLesen, rankingchancen, ruhezeitenAktiv, tagPlus, verbinde,
 } from '../lib/seo-monitor.mjs';
 import { abfrage, abfrageKoerper, abrufen, fehlendeMonate, propertyWaehlen, SCOPE, ZEILEN_JE_ANTWORT } from '../lib/search-console.mjs';
+import { schluessel } from '../lib/schreibweisen.mjs';
 import { argumente, leseMonate, leseSatz, rechne } from '../scripts/seo-monitor.mjs';
 
 // Alle Suchanfragen, Seiten und Zahlen sind ausgedacht. Echte Suchdaten gehoeren nie ins Repository.
@@ -74,14 +75,6 @@ test('Datenalter: Warnung erst nach 35 Tagen', () => {
   assert.deepEqual(datenalter(null, '2099-02-06'), { tage: null, veraltet: false });
 });
 
-test('Klickrate je Platz: ohne Markensuchen, steigt nie mit schlechterem Platz', () => {
-  const rate = klickrateJePlatz([z('teppich paradies', 90, 100, 1), z('a', 10, 100, 1), z('b', 1, 100, 3), z('c', 5, 100, 4)]);
-  assert.equal(rate(1), 0.1);
-  assert.equal(rate(3), 0.03, 'Platz 3 und 4 zusammengelegt: 6 von 200');
-  assert.equal(rate(4), 0.03);
-  assert.equal(rate(9), 0.03, 'Platz ohne Daten nimmt den naechstbesseren');
-});
-
 test('Rankingchancen: Baender, Ausschluss, Hinweise, Reihenfolge', () => {
   assert.deepEqual([3.5, 3.6, 10.5, 20.5, 30.5, 30.6].map(bandVon), ['1-3', '4-10', '4-10', '11-20', '21-30', null]);
   const { zeilen, baender } = rankingchancen([
@@ -97,15 +90,59 @@ test('Rankingchancen: Baender, Ausschluss, Hinweise, Reihenfolge', () => {
   assert.deepEqual([von('testboden münchen').hinweis, von('testboden münchen').punkte], ['ortsfremd', 0]);
   assert.deepEqual([von('test carpet').hinweis, von('test carpet').punkte], ['fremdsprachig', 0]);
   assert.equal(von('nur im seitenexport').band, '11-20');
-  assert.equal(Object.values(baender).reduce((s, b) => s + b.suchanfragen, 0), zeilen.length, 'Zaehler und Liste zaehlen dieselbe Menge');
+  assert.equal(Object.values(baender).reduce((s, b) => s + b.themen, 0), zeilen.length, 'Zaehler und Liste zaehlen dieselbe Menge');
 });
 
 test('Suchvolumen hebt die Reihenfolge, fehlt es, bleibt das Feld leer', () => {
-  const q = [z('spitze lang genug', 40, 100, 1), z('drei', 10, 100, 3), z('a b c', 0, 100, 8), z('d e f', 0, 100, 8)];
+  const q = [z('a b c', 0, 100, 8), z('d e f', 0, 100, 8)];
   const { zeilen } = rankingchancen(q, [], new Map([['d e f', { volumen_monat: 10000, intention: 'Orientierung' }], ['a b c', { volumen_monat: null }]]));
-  assert.ok(zeilen.findIndex(x => x.suchanfrage === 'd e f') < zeilen.findIndex(x => x.suchanfrage === 'a b c'));
-  assert.equal(zeilen.find(x => x.suchanfrage === 'd e f').punkte, 30, '10 Klicks x Zuschlag 3 fuer 10.000 Suchen');
-  assert.equal(zeilen.find(x => x.suchanfrage === 'a b c').volumen, null);
+  assert.deepEqual(zeilen.map(x => [x.suchanfrage, x.punkte, x.volumen]), [['d e f', 150, 10000], ['a b c', 100, null]]);
+  const riesig = rankingchancen([z('d e f', 0, 100, 8)], [], new Map([['d e f', { volumen_monat: 9000000 }]])).zeilen[0];
+  assert.equal(riesig.punkte, 150, 'der Zuschlag endet bei 1,5');
+});
+
+test('Punkte: gut geklickte Suchanfrage auf Platz 10 steht vor einer kleineren ohne Klick', () => {
+  const { zeilen } = rankingchancen([z('testware rot kaufen', 0, 300, 10), z('testware blau kaufen', 40, 1000, 10)]);
+  assert.deepEqual(zeilen.map(x => [x.suchanfrage, x.punkte]), [['testware blau kaufen', 1500], ['testware rot kaufen', 450]]);
+  const naehe = rankingchancen([z('eins lang genug', 9, 100, 2), z('zwei lang genug', 9, 100, 5), z('drei lang genug', 9, 100, 15), z('vier lang genug', 9, 100, 25)]).zeilen;
+  assert.deepEqual(naehe.map(x => [x.band, x.punkte]), [['4-10', 100], ['11-20', 70], ['21-30', 35], ['1-3', 30]]);
+});
+
+test('Schreibweisen: gleiche Suche ist ein Thema, Wortgrenzen auch vor Umlauten', () => {
+  assert.equal(schluessel('Teppiche nach mass'), schluessel('teppich nach maß'));
+  assert.equal(schluessel('vinylboden von der rolle'), schluessel('rollenware vinylböden'));
+  assert.notEqual(schluessel('teppich rot'), schluessel('teppich blau'));
+  assert.equal(schluessel('läufer 3 m breit'), '3m läufer');
+  assert.equal(schluessel('3 mäntel'), '3 mäntel', 'kein Meter: hinter dem m geht das Wort weiter');
+});
+
+test('Rankingchancen: zwei Schreibweisen werden ein Thema mit gemeinsamen Zahlen', () => {
+  const { zeilen } = rankingchancen(
+    [z('teppiche nach mass', 1, 10, 20), z('teppich nach maß', 3, 30, 8), z('teppich nach mass', 0, 5, null)],
+    [js('/collections/a', 'teppich nach maß', 16, 8), js('/collections/b', 'teppiche nach mass', 9, 20), js('/collections/b', 'teppich nach maß', 10, 9)],
+    new Map([['teppich nach maß', { volumen_monat: 100, intention: 'Info' }], ['teppiche nach mass', { volumen_monat: 1000, intention: 'Kauf' }]]),
+  );
+  assert.equal(zeilen.length, 1);
+  const { suchanfrage, klicks, impressionen, position, volumen, absicht, seite, schreibweisen, zusammengelegtMit } = zeilen[0];
+  assert.deepEqual([suchanfrage, klicks, impressionen, position, volumen, absicht], ['teppich nach maß', 4, 45, 11, 1000, 'Kauf']);
+  assert.equal(seite, '/collections/b', 'Seiten zaehlen ueber alle Schreibweisen');
+  assert.deepEqual([schreibweisen, zusammengelegtMit], [3, [{ suchanfrage: 'teppiche nach mass', impressionen: 10 }, { suchanfrage: 'teppich nach mass', impressionen: 5 }]]);
+  assert.equal(rankingchancen([z('teppiche nach mass', 0, 9, 8), z('teppich nach maß', 0, 10, 8)]).zeilen.length, 0, 'unter 20 Einblendungen je Thema');
+});
+
+test('Platz 1 bis 3 fast ohne Klick wird abgewertet, mit Klicks nicht', () => {
+  const { zeilen } = rankingchancen([z('testware in gross kaufen', 0, 200, 1.5), z('testware in klein kaufen', 2, 200, 1.5), z('testware in mittel kaufen', 0, 99, 1.5)]);
+  const von = n => zeilen.find(x => x.suchanfrage === `testware in ${n} kaufen`);
+  assert.deepEqual([von('gross').punkte, von('gross').hinweis], [27, 'Platz 1–3 fast ohne Klick: vermutlich Karten- oder Bildtreffer']);
+  assert.deepEqual([von('klein').punkte, von('klein').hinweis], [90, '']);
+  assert.equal(von('mittel').hinweis, '', 'unter 100 Einblendungen sagt null Klicks nichts');
+});
+
+test('Ausschlussliste: 0 Punkte mit Grund, auch ueber eine andere Schreibweise', () => {
+  const liste = ausschlussLesen('\ufeffsuchanfrage;grund\r\nTestwaren Alt;Aktion vorbei, seit Mai\r\nohne grund\r\n\r\n');
+  assert.deepEqual([...liste], [['testwaren alt', 'Aktion vorbei, seit Mai'], ['ohne grund', 'von Hand ausgeschlossen']]);
+  const { zeilen } = rankingchancen([z('teppich alt', 5, 500, 8), z('teppiche alt', 0, 20, 8), z('teppich neu', 0, 30, 8)], [], new Map(), ausschlussLesen('teppiche alt;Aktion vorbei'));
+  assert.deepEqual(zeilen.map(x => [x.suchanfrage, x.punkte, x.hinweis]), [['teppich neu', 30, ''], ['teppich alt', 0, 'Aktion vorbei']]);
 });
 
 test('Ort: mehrteilige Orte, Wortgrenzen', () => {
@@ -128,6 +165,14 @@ test('Doppelungen: Schwellen, Gruppe nach Seitenpaar, staerkste zuerst', () => {
   assert.deepEqual([d.paare[0].a, d.paare[0].b, d.paare[0].art, d.paare[0].impressionen], ['/collections/a', '/collections/b', 'Kategorie gegen Kategorie', 200]);
   assert.deepEqual(d.paare[0].faelle[1].a, { impressionen: 20, position: 9 }, 'Werte haengen an der Seite, nicht an der Reihenfolge');
   assert.equal(d.paare[1].art, 'Ratgeber gegen Verkaufsseite');
+});
+
+test('Doppelungen: Lesart aus dem Vergleich mit der Suchanfrage insgesamt, Einblendungen nur der beiden Seiten', () => {
+  const seiten = q => [js('/collections/a', q, 60, 5), js('/collections/b', q, 40, 8), js('/collections/c', q, 20, 9)];
+  const d = doppelungen([...seiten('zusammen'), ...seiten('grenze'), ...seiten('fehlt')], [z('zusammen', 0, 100, 5), z('grenze', 0, 110, 5)]);
+  assert.deepEqual(d.paare[0].faelle.map(f => [f.suchanfrage, f.lesart, f.impressionen]), [['zusammen', 'gemeinsam angezeigt', 100], ['grenze', 'Konkurrenz möglich', 100], ['fehlt', 'nicht bestimmbar', 100]]);
+  assert.equal(d.paare[0].impressionen, 300);
+  assert.deepEqual(d.lesarten, { 'Konkurrenz möglich': 1, 'gemeinsam angezeigt': 1, 'nicht bestimmbar': 1 });
 });
 
 test('Gewinner und Verlierer: Seiten verlieren erst ab 100 Einblendungen', () => {
@@ -193,6 +238,9 @@ test('Lauf: neuerer Satz gewinnt, Ergebnis nur fuer den Benutzer lesbar, ohne Ta
   assert.equal(e.quelle, 'export');
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'auswertung.json'), 'utf8')).stand.bis, '2099-04-01');
   assert.equal(fs.statSync(path.join(dir, 'auswertung.json')).mode & 0o077, 0);
+  fs.writeFileSync(path.join(dir, 'export', 'suchanfragen.csv'), `${KOPF_Q}\ntestware,1,50,2,8`);
+  fs.writeFileSync(path.join(dir, 'rankingchancen-ausschluss.csv'), 'suchanfrage;grund\ntestware;Aktion vorbei');
+  assert.deepEqual(rechne(dir).chancen.zeilen.map(x => [x.punkte, x.hinweis]), [[0, 'Aktion vorbei']]);
   fs.writeFileSync(path.join(dir, 'suchvolumen.json'), '{kaputt');
   assert.throws(() => rechne(dir), /beschädigt/, 'kaputte Datei ist nicht dasselbe wie keine');
 });

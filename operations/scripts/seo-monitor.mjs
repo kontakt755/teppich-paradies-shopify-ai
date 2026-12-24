@@ -13,6 +13,7 @@
  *   abruf/            dieselben Tabellen aus --abrufen; ausgewertet wird der Satz mit dem neueren letzten Tag
  *   monate/           JJJJ-MM-seiten.csv je vollem Monat (Langzeitvergleich)
  *   suchvolumen.json  optional: { "begriffe": [{ "begriff", "volumen_monat", "intention" }] }
+ *   rankingchancen-ausschluss.csv  optional, von Hand: suchanfrage;grund (bekommt 0 Punkte)
  *   ruhezeiten.json   von Hand: { "ruhezeiten": [{ "adresse", "bis", "grund" }] }
  *   auswertung.json   Ergebnis fuer das Control Center
  *   zugang.json       Google-Zugang (0600), entsteht mit --anmelden
@@ -25,7 +26,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { zugriffstoken } from './google-antworten.mjs';
-import { auswerten, konsolentext, leseTabelle } from '../lib/seo-monitor.mjs';
+import { ausschlussLesen, auswerten, konsolentext, leseTabelle } from '../lib/seo-monitor.mjs';
 import { SCOPE, abrufen, propertiesLesen, propertyWaehlen } from '../lib/search-console.mjs';
 
 export const HANDGRIFFE = 'Zugang zur Search Console fehlt. Einmalig durch den Inhaber: (1) im vorhandenen Google-Cloud-Projekt die „Google Search Console API“ einschalten, (2) am Mac `npm run -s seo:monitor -- --anmelden` ausführen und im Browser mit dem Konto bestätigen, das die Search Console sieht.';
@@ -117,7 +118,9 @@ export function rechne(dir, jetzt = new Date()) {
   if (!saetze.length) return null;
   const [quelle, satz] = saetze.sort((a, b) => (a[1].bis === b[1].bis ? 0 : a[1].bis > b[1].bis ? -1 : 1))[0];
   const volumen = new Map((liesJson(path.join(dir, 'suchvolumen.json'))?.begriffe ?? []).map(b => [b.begriff, b]));
-  const ergebnis = auswerten({ ...satz, monate: leseMonate(path.join(dir, 'monate')), volumen, quelle, jetzt });
+  const ausDatei = path.join(dir, 'rankingchancen-ausschluss.csv');
+  const ausschluss = ausschlussLesen(fs.existsSync(ausDatei) ? fs.readFileSync(ausDatei, 'utf8') : '');
+  const ergebnis = auswerten({ ...satz, monate: leseMonate(path.join(dir, 'monate')), volumen, ausschluss, quelle, jetzt });
   schreibJson(path.join(dir, 'auswertung.json'), ergebnis);
   return ergebnis;
 }

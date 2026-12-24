@@ -100,8 +100,10 @@ function teilUeberblick(d) {
 // ------------------------------------------------------------------ Rankingchancen
 
 function chanceZeile(z) {
+  const auch = z.zusammengelegtMit.map(s => `„${s.suchanfrage}“ (${zahl(s.impressionen)})`).join(', ');
+  const mehr = z.schreibweisen - 1 - z.zusammengelegtMit.length;
   return `<tr>
-    <td data-l="Suchanfrage" class="seo-text"><div class="cell-title">${esc(z.suchanfrage)}</div><div class="small muted">${esc([z.absicht, z.hinweis].filter(Boolean).join(' · '))}</div></td>
+    <td data-l="Suchanfrage" class="seo-text"><div class="cell-title">${esc(z.suchanfrage)}</div><div class="small muted">${esc([z.absicht, z.hinweis].filter(Boolean).join(' · '))}</div>${auch ? `<div class="small muted">auch ${esc(auch)}${mehr > 0 ? ` und ${zahl(mehr)} weitere` : ''}</div>` : ''}</td>
     <td data-l="Platz" class="num">${zahl(z.position)}</td>
     <td data-l="Einblendungen" class="num">${zahl(z.impressionen)}</td>
     <td data-l="Klicks" class="num">${zahl(z.klicks)}</td>
@@ -120,24 +122,30 @@ function teilChancen(d) {
   const nr = Math.min(seiten, Math.max(1, Math.trunc(Number(state.route.params.get('seite'))) || 1));
   const chip = (wert, text, n) => `<button type="button" class="chip" aria-pressed="${band === wert}" data-param="g" data-value="${wert}">${text}<span class="chip-zahl">${zahl(n)}</span></button>`;
   const blaettern = (ziel, text) => (ziel >= 1 && ziel <= seiten ? `<button type="button" class="chip" data-param="seite" data-value="${ziel === 1 ? '' : ziel}">${text}</button>` : '');
-  return `<div class="chips">${chip('', 'Alle', zeilen.length)}${BAENDER.map(b => chip(b, `Platz ${b.replace('-', '–')}`, baender[b].suchanfragen)).join('')}</div>
+  return `<div class="chips">${chip('', 'Alle', zeilen.length)}${BAENDER.map(b => chip(b, `Platz ${b.replace('-', '–')}`, baender[b].themen)).join('')}</div>
     ${band ? `<p class="seo-hebel">${esc(HEBEL[band])}</p>` : ''}
-    <p class="small muted">Ohne Suchen nach unserem Namen, ab 20 Einblendungen. Oben steht, was mit unserer eigenen Klickrate weiter vorn die meisten Klicks brächte; das ist eine Reihenfolge, keine Vorhersage. „Kartenpaket vermutet“: Treffer kommt wohl vom Google-Unternehmensprofil, nicht von der Seite. Ortsfremde und fremdsprachige Suchen stehen hinten.</p>
+    <p class="small muted">Reihenfolgehilfe, keine Prognose: Oben steht, was oft angezeigt wird, nah an den vorderen Plätzen liegt, nach Kauf klingt und oft gesucht wird. Schreibweisen derselben Suche sind ein Thema. Ohne Suchen nach unserem Namen, ab 20 Einblendungen. „Kartenpaket“ und „Karten- oder Bildtreffer“: Der Treffer kommt wohl nicht von der Seite selbst. Ortsfremde, fremdsprachige und von Hand ausgeschlossene Suchen stehen hinten.</p>
     ${liste.length ? tabelle([['Suchanfrage'], ['Platz', 1], ['Einblendungen', 1], ['Klicks', 1], ['Suchen im Monat', 1], ['Gefundene Seite']], liste.slice((nr - 1) * JE_SEITE, nr * JE_SEITE).map(chanceZeile)) : emptyState('Keine Suchanfragen in diesem Bereich.', '')}
     ${seiten > 1 ? `<div class="seo-seiten">${blaettern(nr - 1, 'Zurück')}<span class="small muted">Seite ${zahl(nr)} von ${zahl(seiten)}</span>${blaettern(nr + 1, 'Weiter')}</div>` : ''}`;
 }
 
 // ------------------------------------------------------------------ Doppelungen
 
+/** Lesarten eines Paars; nur eine: der Name genuegt. */
+function lesartText(faelle) {
+  const arten = [...new Set(faelle.map(f => f.lesart))];
+  return ` · ${esc(arten.map(a => (arten.length === 1 ? a : `${zahl(faelle.filter(f => f.lesart === a).length)} ${a}`)).join(', '))}`;
+}
+
 function teilDoppelt(d) {
   const x = d.doppelungen;
   if (!x) return emptyState('Noch keine Daten je Seite.', 'Dafür in der Search Console eine einzelne Seite filtern und exportieren – oder den Abruf freischalten, dann kommen alle Seiten.');
   if (!x.paare.length) return emptyState('Keine Doppelungen gefunden.', 'Keine Suchanfrage verteilt sich spürbar auf zwei eigene Seiten.');
-  return `<p class="small muted">Zwei eigene Seiten erscheinen für dieselbe Suche und nehmen sich Einblendungen weg: ${zahl(x.faelle)} Suchanfragen, geprüft für ${zahl(x.seitenMitDaten)} Seiten mit Daten. Kategorie gegen eigenes Produkt ist meist unschädlich. Nie pauschal zusammenlegen oder weiterleiten, sondern jedes Paar einzeln ansehen.</p>
+  return `<p class="small muted">Zwei eigene Seiten erscheinen für dieselbe Suche. „Gemeinsam angezeigt“: Beide stehen zusammen im Ergebnis, das ist meist gut. „Konkurrenz möglich“: Google zeigt wohl mal die eine, mal die andere. „Nicht bestimmbar“: Die Suche fehlt im Gesamtexport. Geprüft für ${zahl(x.seitenMitDaten)} Seiten mit Daten. Die Zahl der Fälle steigt mit der Sichtbarkeit und sagt allein nichts. Kategorie gegen eigenes Produkt ist meist unschädlich. Nie pauschal zusammenlegen oder weiterleiten, sondern jedes Paar einzeln ansehen.</p>
     ${x.paare.map(p => `<details class="card seo-paar"><summary><span class="seo-paar-titel">${p.a === '/' ? 'Startseite' : esc(p.a)}<span class="muted"> gegen </span>${p.b === '/' ? 'Startseite' : esc(p.b)}</span>
-      <span class="small muted">${esc(p.art)} · ${p.faelle.length === 1 ? '1 Suchanfrage' : `${zahl(p.faelle.length)} Suchanfragen`} · ${zahl(p.impressionen)} Einblendungen</span></summary>
+      <span class="small muted">${esc(p.art)} · ${p.faelle.length === 1 ? '1 Suchanfrage' : `${zahl(p.faelle.length)} Suchanfragen`} · ${zahl(p.impressionen)} Einblendungen${lesartText(p.faelle)}</span></summary>
       <div class="details-body"><p class="small">Ansehen: ${seite(p.a)} · ${seite(p.b)}</p>
-      ${tabelle([['Suchanfrage'], ['Einblendungen', 1], ['Erste Seite: Platz', 1], ['Zweite Seite: Platz', 1]], p.faelle.map(f => `<tr><td data-l="Suchanfrage" class="seo-text">${esc(f.suchanfrage)}</td><td data-l="Einblendungen" class="num">${zahl(f.impressionen)}</td>
+      ${tabelle([['Suchanfrage'], ['Lesart'], ['Einblendungen', 1], ['Erste Seite: Platz', 1], ['Zweite Seite: Platz', 1]], p.faelle.map(f => `<tr><td data-l="Suchanfrage" class="seo-text">${esc(f.suchanfrage)}</td><td data-l="Lesart">${esc(f.lesart)}</td><td data-l="Einblendungen" class="num">${zahl(f.impressionen)}</td>
         <td data-l="Erste Seite: Platz" class="num">${zahl(f.a.position)} <span class="small muted">(${zahl(f.a.impressionen)}-mal)</span></td><td data-l="Zweite Seite: Platz" class="num">${zahl(f.b.position)} <span class="small muted">(${zahl(f.b.impressionen)}-mal)</span></td></tr>`))}</div></details>`).join('')}`;
 }
 

@@ -2453,8 +2453,17 @@ Ein Ping wird nur gespeichert, wenn sich die Teile ändern oder der gespeicherte
 `npm run -s seo:monitor` rechnet aus Tabellen der Google Search Console die Ansicht „Google-Suche“
 im Control Center (`#/seo`, nur Inhaber): Kennzahlen 28 gegen 28 Tage, Rankingchancen je Platzbereich,
 Doppelungen, Gewinner und Verlierer, Verlust über Monate (erst ab sieben vollen Monaten). Regeln in
-`lib/seo-monitor.mjs`, Tests `tests/seo-monitor.test.mjs`. Keine KI, keine Aufgabenliste: Was daraus
+`lib/seo-monitor.mjs` und `lib/schreibweisen.mjs`, Tests `tests/seo-monitor.test.mjs`. Keine KI, keine Aufgabenliste: Was daraus
 gemacht wird, steht in der Werkbank oder in den Issues.
+
+**Rankingchancen** sind eine Reihenfolgehilfe, keine Prognose: Schreibweisen derselben Suche werden zu einem Thema
+zusammengelegt (ab 20 Einblendungen), Punkte = Einblendungen × Nähe (Platz 4–10: 1 · 11–20: 0,7 · 21–30: 0,35 ·
+1–3: 0,3) × Gewicht der Absicht × Nachfrage (Suchvolumen, höchstens 1,5). Ortsfremde, fremdsprachige und
+ausgeschlossene Suchen bekommen 0 Punkte; Platz 1–3 fast ohne Klick zählt nur zu 30 %.
+
+**Doppelungen** tragen eine Lesart: „gemeinsam angezeigt“ (beide Seiten haben zusammen über 10 % mehr Einblendungen
+als die Suchanfrage insgesamt, stehen also im selben Ergebnis), „Konkurrenz möglich“ oder „nicht bestimmbar“ (Suche
+fehlt im Gesamtexport). Ihre Zahl steigt mit der Sichtbarkeit und ist keine Kennzahl.
 
 Datenordner `$TP_PRIVAT_DIR/seo-monitor/` (anderer Ordner: `-- --ordner <pfad>`), nie im Repository:
 
@@ -2466,6 +2475,8 @@ Datenordner `$TP_PRIVAT_DIR/seo-monitor/` (anderer Ordner: `-- --ordner <pfad>`)
   Monitor als „nicht lesbar“, statt sie zu raten.
 - `monate/JJJJ-MM-seiten.csv` – Seiten-Tabelle je vollem Monat für den Langzeitvergleich.
 - `suchvolumen.json` – optional, `{"begriffe": [{"begriff", "volumen_monat", "intention"}]}`.
+- `rankingchancen-ausschluss.csv` – optional, von Hand gepflegt, `suchanfrage;grund` je Zeile: Suchen, die nicht
+  zu uns passen. Der Grund steht als Hinweis in der Liste.
 - `ruhezeiten.json` – von Hand gepflegt, `{"ruhezeiten": [{"adresse", "bis", "grund"}]}`: Seiten, die
   wegen einer laufenden Messung bis zum Datum nicht geändert werden. Abgelaufenes blendet die Ansicht
   aus; ein `*` in der Adresse steht für eine Gruppe von Seiten.

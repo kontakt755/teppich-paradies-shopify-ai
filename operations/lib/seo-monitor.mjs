@@ -10,6 +10,7 @@
  * Suchanfragen, Klicks und Impressionen sind Betriebsdaten: nie ins (oeffentliche) Repository.
  */
 import { csvZeile } from './belege-bank.mjs';
+import { schluessel } from './schreibweisen.mjs';
 
 /** Davor liefert die Search Console fuer unseren Shop keine Daten. */
 export const DATEN_AB = '2026-09-24';
@@ -182,6 +183,8 @@ const KAUF = /kaufen|bestellen|preis|günstig|guenstig|meterware|nach ma(ß|ss)|
 const INFO = /^(wie|was|warum|wann|wo|wer|kann|welche)\b|anleitung|selber|selbst|reinig|flecken|wellen|wellig|wellt|entfernen|erfahrung|unterschied|vergleich| oder |kosten|kostet/;
 const ENGLISCH = /\b(carpet|installation|quote|pricing|flooring|rug|rugs|buy|cheap|price|near me|floor)\b/;
 const GEWICHT = { Kauf: 1.5, Muster: 1.5, lokal: 1.3, 'lokal/Dienstleistung': 1.3, Vergleich: 1.2, Orientierung: 1, Info: 0.6, 'Marke/Navigation': 0, 'Marke/Navigation (fremd)': 0.3 };
+/** Platz 4 bis 10 ist der klassische Fall, Seite 2 braucht mehr, ganz oben bleibt nur noch die Klickrate. */
+const NAEHE = { '4-10': 1, '11-20': 0.7, '21-30': 0.35, '1-3': 0.3 };
 
 export const istMarkensuche = q => MARKE.test(String(q).toLowerCase());
 
@@ -205,8 +208,6 @@ export function seitentyp(pfad) {
 }
 
 const rund = (x, stellen = 1) => { const f = 10 ** stellen; return Math.round(x * f) / f; };
-/** Zur geraden Zahl runden wie die Vorlage: Position 2,5 zaehlt zu Platz 2. */
-const platz = p => { const r = Math.round(p); return Math.max(1, Math.min(31, Math.abs(p % 1) === 0.5 && r % 2 ? r - 1 : r)); };
 
 // ------------------------------------------------------------------ Kennzahlen
 
@@ -243,39 +244,6 @@ export function datenalter(bis, heute) {
 
 // ------------------------------------------------------------------ Rankingchancen
 
-/**
- * Eigene Klickrate je Platz, ohne Markensuchen, nach Impressionen gewichtet und geglaettet: sie darf mit
- * schlechterem Platz nicht steigen (benachbarte Plaetze werden dann zusammengelegt).
- */
-export function klickrateJePlatz(suchanfragen) {
-  const topf = new Map();
-  for (const z of suchanfragen) {
-    if (z.position === null || istMarkensuche(z.name)) continue;
-    const t = topf.get(platz(z.position)) ?? { klicks: 0, impressionen: 0 };
-    t.klicks += z.klicks;
-    t.impressionen += z.impressionen;
-    topf.set(platz(z.position), t);
-  }
-  const rate = b => b.klicks / Math.max(b.impressionen, 1);
-  const bloecke = [];
-  for (const p of [...topf.keys()].sort((a, b) => a - b)) {
-    bloecke.push({ plaetze: [p], ...topf.get(p) });
-    while (bloecke.length > 1 && rate(bloecke.at(-2)) < rate(bloecke.at(-1))) {
-      const b = bloecke.pop();
-      const v = bloecke.at(-1);
-      v.plaetze.push(...b.plaetze);
-      v.klicks += b.klicks;
-      v.impressionen += b.impressionen;
-    }
-  }
-  const kurve = new Map(bloecke.flatMap(b => b.plaetze.map(p => [p, b.impressionen ? b.klicks / b.impressionen : 0])));
-  return position => {
-    let p = platz(position);
-    while (!kurve.has(p) && p > 1) p -= 1;
-    return kurve.get(p) ?? 0;
-  };
-}
-
 /** Suchanfrage -> Seiten, die dafuer erscheinen, staerkste zuerst. */
 function seitenJeSuchanfrage(jeSeite) {
   const m = new Map();
@@ -288,48 +256,77 @@ function seitenJeSuchanfrage(jeSeite) {
   return m;
 }
 
-export function rankingchancen(suchanfragen, jeSeite = [], volumen = new Map()) {
-  const seiten = seitenJeSuchanfrage(jeSeite);
-  const klickrateAuf = klickrateJePlatz(suchanfragen);
+/** Von Hand ausgeschlossene Suchanfragen: "suchanfrage;grund" je Zeile, mit oder ohne Kopfzeile. */
+export function ausschlussLesen(text) {
+  const zeilen = String(text ?? '').replace(/^\ufeff/, '').split(/\r?\n/).map(z => csvZeile(z, ';').map(f => f.trim()));
+  return new Map(zeilen.filter(([q]) => q && q.toLowerCase() !== 'suchanfrage').map(([q, grund]) => [q.toLowerCase(), grund || 'von Hand ausgeschlossen']));
+}
+
+/** Schreibweisen eines Themas zusammenfassen; die haeufigste gibt den Namen. Unlesbare Positionen wiegen nicht mit. */
+function thema(gruppe, seitenJe, volumen) {
+  gruppe.sort((a, b) => b.impressionen - a.impressionen);
+  const summe = feld => gruppe.reduce((s, z) => s + z[feld], 0);
+  const mitPosition = gruppe.filter(z => z.position !== null);
+  const gewicht = mitPosition.reduce((s, z) => s + z.impressionen, 0);
+  const seiten = new Map();
+  for (const z of gruppe.flatMap(g => seitenJe.get(g.name) ?? [])) seiten.set(z.seite, (seiten.get(z.seite) ?? 0) + z.impressionen);
+  return {
+    name: gruppe[0].name, klicks: summe('klicks'), impressionen: summe('impressionen'),
+    position: gewicht ? mitPosition.reduce((s, z) => s + z.position * z.impressionen, 0) / gewicht : null,
+    volumen: gruppe.map(z => volumen.get(z.name)).filter(Boolean).reduce((a, b) => (a && (Number(a.volumen_monat) || 0) >= (Number(b.volumen_monat) || 0) ? a : b), null),
+    seite: [...seiten].map(([seite, impressionen]) => ({ seite, impressionen })).sort((a, b) => b.impressionen - a.impressionen)[0] ?? null,
+  };
+}
+
+/**
+ * Themen (zusammengelegte Schreibweisen) auf Platz 1 bis 30. Punkte = Impressionen x Naehe x Gewicht der Absicht
+ * x Nachfrage: eine Reihenfolgehilfe, keine Prognose. Die Klickrate senkt die Punkte nur bei Platz 1 bis 3 fast
+ * ohne Klick; eine gut geklickte Suchanfrage weiter hinten ist gerade ein Beleg, dass sie zu uns passt.
+ */
+export function rankingchancen(suchanfragen, jeSeite = [], volumen = new Map(), ausschluss = new Map()) {
+  const seitenJe = seitenJeSuchanfrage(jeSeite);
   const alle = new Map(suchanfragen.map(z => [z.name, z]));
   // Suchanfragen, die nur in den Exporten je Seite stehen, mit ihrer staerksten Seite ergaenzen.
-  for (const [q, liste] of seiten) {
+  for (const [q, liste] of seitenJe) {
     if (!alle.has(q)) alle.set(q, { name: q, klicks: liste.reduce((s, z) => s + z.klicks, 0), impressionen: liste[0].impressionen, position: liste[0].position });
   }
+  const gruppen = Map.groupBy([...alle.values()].filter(z => !istMarkensuche(z.name)), z => schluessel(z.name));
   const zeilen = [];
-  for (const [q, d] of alle) {
-    if (d.position === null || d.impressionen < MIN_IMPRESSIONEN || istMarkensuche(q)) continue;
-    const band = bandVon(d.position);
-    if (!band) continue;
-    const text = q.toLowerCase();
-    const v = volumen.get(q);
-    const suchen = Number(v?.volumen_monat) || 0;
-    const absicht = v?.intention || (KAUF.test(text) ? 'Kauf' : INFO.test(text) ? 'Info' : 'Orientierung');
-    const ziel = { '1-3': d.position, '4-10': 3, '11-20': 8, '21-30': 10 }[band];
-    const rechenwert = Math.max(0, klickrateAuf(ziel) - d.klicks / d.impressionen) * d.impressionen;
-    // Belegtes Suchvolumen hebt die Reihenfolge, senkt sie aber nie.
-    let gewicht = (GEWICHT[absicht] ?? 1) * (suchen >= 100 ? Math.max(1, 1 + Math.log10(suchen / 100)) : 1);
-    const ort = ortVon(q);
-    const liste = seiten.get(q) ?? [];
-    let hinweis = '';
-    if (ort === 'ortsfremd') { gewicht = 0; hinweis = 'ortsfremd'; }
+  for (const gruppe of gruppen.values()) {
+    const t = thema(gruppe, seitenJe, volumen);
+    const band = t.position === null ? null : bandVon(t.position);
+    if (!band || t.impressionen < MIN_IMPRESSIONEN) continue;
+    const text = t.name.toLowerCase();
+    const suchen = Number(t.volumen?.volumen_monat) || 0;
+    const absicht = t.volumen?.intention || (KAUF.test(text) ? 'Kauf' : INFO.test(text) ? 'Info' : 'Orientierung');
+    const nachfrage = suchen >= 100 ? Math.min(1.5, 1 + 0.25 * Math.log10(suchen / 100)) : 1;
+    const ort = ortVon(t.name);
+    const grund = gruppe.map(z => ausschluss.get(z.name.toLowerCase())).find(Boolean);
+    let gewicht = GEWICHT[absicht] ?? 1;
+    let hinweis = ort;
+    if (grund) { gewicht = 0; hinweis = grund; }
+    else if (ort === 'ortsfremd') gewicht = 0;
     else if (ENGLISCH.test(text)) { gewicht = 0; hinweis = 'fremdsprachig'; }
-    else if (band === '1-3' && text.trim().split(/\s+/).length <= 2 && (!liste.length || liste[0].seite === '/') && !KAUF.test(text.replaceAll('kaufen', ''))) {
+    else if (band === '1-3' && t.impressionen >= 100 && t.klicks / t.impressionen < 0.01) {
+      gewicht *= 0.3;
+      hinweis = 'Platz 1–3 fast ohne Klick: vermutlich Karten- oder Bildtreffer';
+    } else if (band === '1-3' && text.trim().split(/\s+/).length <= 2 && (!t.seite || t.seite.seite === '/') && !KAUF.test(text.replaceAll('kaufen', ''))) {
       // Allgemeiner Begriff, Startseite, ganz oben: fast immer das Unternehmensprofil im Kartenpaket.
       gewicht *= 0.3;
       hinweis = 'Kartenpaket vermutet';
     }
     zeilen.push({
-      suchanfrage: q, klicks: d.klicks, impressionen: d.impressionen, klickrate: rund(d.klicks / d.impressionen * 100, 2),
-      position: rund(d.position), band, absicht, volumen: suchen || null, hinweis: hinweis || ort,
-      punkte: rund(rechenwert * gewicht),
-      seite: liste.length && liste[0].impressionen >= 0.4 * d.impressionen ? liste[0].seite : '',
+      suchanfrage: t.name, klicks: t.klicks, impressionen: t.impressionen, klickrate: rund(t.klicks / t.impressionen * 100, 2),
+      position: rund(t.position), band, absicht, volumen: suchen || null, hinweis,
+      punkte: rund(t.impressionen * NAEHE[band] * gewicht * nachfrage),
+      seite: t.seite && t.seite.impressionen >= 0.4 * t.impressionen ? t.seite.seite : '',
+      schreibweisen: gruppe.length, zusammengelegtMit: gruppe.slice(1, 6).map(z => ({ suchanfrage: z.name, impressionen: z.impressionen })),
     });
   }
   zeilen.sort((a, b) => b.punkte - a.punkte || b.impressionen - a.impressionen);
   const baender = Object.fromEntries(BAENDER.map(b => {
     const teil = zeilen.filter(z => z.band === b);
-    return [b, { suchanfragen: teil.length, impressionen: teil.reduce((s, z) => s + z.impressionen, 0), klicks: teil.reduce((s, z) => s + z.klicks, 0) }];
+    return [b, { themen: teil.length, impressionen: teil.reduce((s, z) => s + z.impressionen, 0), klicks: teil.reduce((s, z) => s + z.klicks, 0) }];
   }));
   return { baender, zeilen };
 }
@@ -343,9 +340,15 @@ function artDesPaars(a, b) {
   return typen.join(' gegen ');
 }
 
-/** Zwei eigene Seiten fuer dieselbe Suchanfrage, gruppiert nach Seitenpaar. */
-export function doppelungen(jeSeite) {
+/**
+ * Zwei eigene Seiten fuer dieselbe Suchanfrage, gruppiert nach Seitenpaar. `lesart`: Zusammen mehr Einblendungen
+ * als die Suchanfrage insgesamt gibt es nur, wenn beide Seiten im selben Ergebnis stehen. Die Zahl der Faelle
+ * steigt mit der Sichtbarkeit und ist deshalb keine Kennzahl.
+ */
+export function doppelungen(jeSeite, suchanfragen = []) {
   const paare = new Map();
+  const insgesamt = new Map(suchanfragen.map(z => [z.name, z.impressionen]));
+  const lesarten = { 'Konkurrenz möglich': 0, 'gemeinsam angezeigt': 0, 'nicht bestimmbar': 0 };
   let faelle = 0;
   for (const [q, liste] of seitenJeSuchanfrage(jeSeite)) {
     if (istMarkensuche(q)) continue;
@@ -354,16 +357,19 @@ export function doppelungen(jeSeite) {
     if (stark.length < 2 || stark[1].impressionen / gesamt < DOPPELT_MIN_ANTEIL) continue;
     faelle += 1;
     const [a, b] = [stark[0].seite, stark[1].seite].sort();
-    const schluessel = `${a}\n${b}`;
-    if (!paare.has(schluessel)) paare.set(schluessel, { a, b, art: artDesPaars(a, b), impressionen: 0, faelle: [] });
-    const paar = paare.get(schluessel);
+    const kennung = `${a}\n${b}`;
+    if (!paare.has(kennung)) paare.set(kennung, { a, b, art: artDesPaars(a, b), impressionen: 0, faelle: [] });
+    const paar = paare.get(kennung);
     const seite = pfad => { const z = stark.find(x => x.seite === pfad); return { impressionen: z.impressionen, position: rund(z.position) }; };
-    paar.impressionen += gesamt;
-    paar.faelle.push({ suchanfrage: q, impressionen: gesamt, a: seite(a), b: seite(b) });
+    const lesart = !insgesamt.has(q) ? 'nicht bestimmbar' : gesamt > 1.1 * insgesamt.get(q) ? 'gemeinsam angezeigt' : 'Konkurrenz möglich';
+    lesarten[lesart] += 1;
+    const beide = stark[0].impressionen + stark[1].impressionen;
+    paar.impressionen += beide;
+    paar.faelle.push({ suchanfrage: q, impressionen: beide, lesart, a: seite(a), b: seite(b) });
   }
   const liste = [...paare.values()].sort((x, y) => y.impressionen - x.impressionen);
   for (const p of liste) p.faelle.sort((x, y) => y.impressionen - x.impressionen);
-  return { faelle, seitenMitDaten: new Set(jeSeite.map(z => pfadVon(z.seite))).size, paare: liste };
+  return { faelle, lesarten, seitenMitDaten: new Set(jeSeite.map(z => pfadVon(z.seite))).size, paare: liste };
 }
 
 // ------------------------------------------------------------------ Gewinner und Verlierer
@@ -439,9 +445,9 @@ const seitenname = pfad => (pfad === '/' ? 'Startseite' : pfad);
 function saetze(e) {
   const s = [];
   const chance = e.chancen?.zeilen.find(z => z.punkte > 0);
-  if (chance) s.push(`Größte Chance: „${chance.suchanfrage}“ steht auf Platz ${zahl(chance.position)} und wurde ${zahl(chance.impressionen)}-mal angezeigt.`);
-  const paar = e.doppelungen?.paare[0];
-  if (paar) s.push(`Stärkste Doppelung: ${seitenname(paar.a)} und ${seitenname(paar.b)} erscheinen bei ${zahl(paar.faelle.length)} ${paar.faelle.length === 1 ? 'Suchanfrage' : 'Suchanfragen'} gegeneinander.`);
+  if (chance) s.push(`Oben auf der Liste der Rankingchancen: „${chance.suchanfrage}“ steht im Schnitt auf Platz ${zahl(chance.position)} und wurde ${zahl(chance.impressionen)}-mal angezeigt.`);
+  const paar = e.doppelungen?.paare.find(p => p.faelle.some(f => f.lesart === 'Konkurrenz möglich'));
+  if (paar) s.push(`Doppelung zum Ansehen: ${seitenname(paar.a)} und ${seitenname(paar.b)} erscheinen für dieselben Suchen, Konkurrenz möglich.`);
   const auf = e.veraenderung?.seiten?.gewinner[0];
   const ab = e.veraenderung?.seiten?.verlierer[0];
   if (auf) s.push(`Größter Gewinner: ${seitenname(auf.name)} mit ${zahl(auf.diff)} Einblendungen mehr als davor.`);
@@ -451,9 +457,9 @@ function saetze(e) {
 
 /**
  * @param {object} q gelesene Tabellen: tage, suchanfragen, seiten, vergleichSuchanfragen, vergleichSeiten
- *   (je { zeilen, zeitraum? } oder null), jeSeite (Zeilen), monate, volumen (Map), hinweise
+ *   (je { zeilen, zeitraum? } oder null), jeSeite (Zeilen), monate, volumen (Map), ausschluss (Map), hinweise
  */
-export function auswerten({ tage = null, suchanfragen = null, seiten = null, vergleichSuchanfragen = null, vergleichSeiten = null, jeSeite = [], monate = {}, volumen = new Map(), hinweise = [], quelle = 'export', jetzt = new Date() } = {}) {
+export function auswerten({ tage = null, suchanfragen = null, seiten = null, vergleichSuchanfragen = null, vergleichSeiten = null, jeSeite = [], monate = {}, volumen = new Map(), ausschluss = new Map(), hinweise = [], quelle = 'export', jetzt = new Date() } = {}) {
   const vergleich = vergleichSeiten ?? vergleichSuchanfragen;
   const bis = tage?.zeilen.at(-1)?.tag ?? vergleich?.zeitraum?.neu?.bis ?? null;
   const e = {
@@ -462,8 +468,8 @@ export function auswerten({ tage = null, suchanfragen = null, seiten = null, ver
     kennzahlen: tage ? kennzahlen(tage.zeilen) : null,
     topSeiten: seiten ? [...seiten.zeilen].sort((a, b) => b.klicks - a.klicks || b.impressionen - a.impressionen).slice(0, 10)
       .map(z => ({ seite: pfadVon(z.name), klicks: z.klicks, impressionen: z.impressionen, position: z.position === null ? null : rund(z.position) })) : null,
-    chancen: suchanfragen ? rankingchancen(suchanfragen.zeilen, jeSeite, volumen) : null,
-    doppelungen: jeSeite.length ? doppelungen(jeSeite) : null,
+    chancen: suchanfragen ? rankingchancen(suchanfragen.zeilen, jeSeite, volumen, ausschluss) : null,
+    doppelungen: jeSeite.length ? doppelungen(jeSeite, suchanfragen?.zeilen) : null,
     veraenderung: vergleich ? {
       zeitraum: vergleich.zeitraum ?? null,
       seiten: vergleichSeiten ? veraenderung(vergleichSeiten.zeilen, { verlustAb: VERLUST_AB_IMPRESSIONEN, pfad: true }) : null,
@@ -490,8 +496,8 @@ export function konsolentext(e, heute) {
     const paar = (name, a, b, einheit = '') => `${name} ${a === null ? '–' : zahl(a)}${einheit}${k.vergleichbar && b !== null ? ` (davor ${zahl(b)}${einheit})` : ''}`;
     z.push(`28 Tage: ${paar('Klicks', k.neu.klicks, k.alt.klicks)} · ${paar('Impressionen', k.neu.impressionen, k.alt.impressionen)} · ${paar('Klickrate', k.neu.klickrate, k.alt.klickrate, ' %')} · ${paar('Position', k.neu.position, k.alt.position)}`);
   }
-  if (e.chancen) z.push(`Rankingchancen: ${BAENDER.map(b => `Platz ${b}: ${zahl(e.chancen.baender[b].suchanfragen)}`).join(' · ')}`);
-  if (e.doppelungen) z.push(`Doppelungen: ${zahl(e.doppelungen.faelle)} Suchanfragen in ${zahl(e.doppelungen.paare.length)} Seitenpaaren`);
+  if (e.chancen) z.push(`Rankingchancen: ${BAENDER.map(b => `Platz ${b}: ${zahl(e.chancen.baender[b].themen)}`).join(' · ')} Themen`);
+  if (e.doppelungen) z.push(`Doppelungen: ${Object.entries(e.doppelungen.lesarten).map(([l, n]) => `${l} ${zahl(n)}`).join(' · ')} (keine Kennzahl: steigt mit der Sichtbarkeit)`);
   z.push(...e.zusammenfassung);
   if (!e.langzeit.bereit) z.push(`Langzeitvergleich: Daten erst ab ${tagText(e.langzeit.datenAb)}, ${e.langzeit.monate} von ${e.langzeit.noetig} nötigen Monaten vorhanden.`);
   z.push(...e.hinweise.map(h => `Hinweis: ${h}`));
