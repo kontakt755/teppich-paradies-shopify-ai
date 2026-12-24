@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { inspect } from 'node:util';
 import { planeColli, gelCsvZeile, telefonFuerGel } from './gel-sendung.mjs';
 import { empfehleWeg, LADEN, GLS_MAX, ROLLEN_ZUGABE_CM } from './versand-vorbereitung.mjs';
 import { lieferwegVon } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
@@ -91,6 +92,44 @@ export function gelMeldungenQuittieren(privat, zugestellt = []) {
   for (const t of zugestellt) { const i = offen.indexOf(t); if (i >= 0) offen.splice(i, 1); }
   journal.meldungenOffen = offen;
   schreibeJson(journalPfad(privat), journal);
+}
+
+const PASSWORT_FEHLT = 'GEL-Passwort fehlt im Schlüsselbund';
+/**
+ * Stoerung am Zugang (Angabe fehlt, Datei nicht lesbar, Passwort fehlt): einmal je Stoerung als offene Meldung ins
+ * Journal, null = behoben. `stoerung` nennt nur Feld- und Dateinamen. true, wenn sich das Journal geaendert hat.
+ */
+function merkeStoerung(journal, stoerung) {
+  if ((journal.zugangGemeldet ?? null) === stoerung) return false;
+  if (!stoerung) { delete journal.zugangGemeldet; return true; }
+  journal.zugangGemeldet = stoerung;
+  journal.meldungenOffen = [...(Array.isArray(journal.meldungenOffen) ? journal.meldungenOffen : []), `${stoerung} – bis das behoben ist, wird nichts hochgeladen und kein Abholauftrag erkannt.`];
+  return true;
+}
+const merkePasswort = (journal, passwort) => (passwort ? journal.zugangGemeldet === PASSWORT_FEHLT && merkeStoerung(journal, null) : merkeStoerung(journal, PASSWORT_FEHLT));
+/** Fuer die Abholung: Ergebnis der Passwortabfrage im selben Journal merken; zugestellt wird im naechsten gelLauf. */
+export function gelPasswortMerken(privat, passwort) {
+  const journal = leseGelJournal(privat);
+  if (merkePasswort(journal, passwort)) schreibeJson(journalPfad(privat), journal);
+}
+
+/**
+ * Fehler ohne Anmeldeangaben: das Portal kann sie in Fehlertext oder Adresse zuruecksenden. Jeder Wert wird durch
+ * seinen Feldnamen ersetzt; Ursache und Stacktrace fallen dann weg, weil sie denselben Text tragen koennen.
+ */
+export function gelFehlerOhneWerte(e, { zugang, passwort } = {}) {
+  const werte = Object.entries({ passwort, benutzer: zugang?.benutzer, kunde: zugang?.kunde, depot: zugang?.depot })
+    .filter(([, w]) => !leer(w))
+    .flatMap(([feld, w]) => [String(w), text(w)].flatMap(x => [x, encodeURIComponent(x), new URLSearchParams({ x }).toString().slice(2)]).map(x => [feld, x]))
+    .sort((a, b) => b[1].length - a[1].length)
+    // Nur als eigenes Wort: die kurze Depotnummer steckt sonst zufaellig in Sendungsnummern.
+    .map(([feld, x]) => [feld, new RegExp(`(?<![\\p{L}\\p{N}])${x.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'giu')]);
+  const meldung = String(e?.message ?? e);
+  if (!werte.some(([, r]) => meldung.search(r) >= 0 || inspect(e, { depth: 5 }).search(r) >= 0)) return e;
+  const neu = new Error(werte.reduce((t, [feld, r]) => t.replace(r, `[${feld}]`), meldung));
+  neu.name = e?.name || 'Error';
+  neu.stack = `${neu.name}: ${neu.message}`;
+  return neu;
 }
 
 /** Passwort aus dem macOS-Schluesselbund; null, wenn nicht hinterlegt. Nie ausgeben. */
@@ -217,7 +256,8 @@ export async function gelAnmelden({ zugang, passwort, fetchImpl = fetch }) {
 export async function gelHochladen({ csv, dateiname, zugang, passwort, fetchImpl = fetch }) {
   // `wiederholbar`: der Fehler kam, bevor irgendetwas gespeichert wurde (Netz, 5xx) - ein neuer Versuch erzeugt keine Dublette.
   let gespeichert = false;
-  try { return await hochladen({ csv, dateiname, zugang, passwort, fetchImpl, speichertJetzt: () => { gespeichert = true; } }); } catch (e) {
+  try { return await hochladen({ csv, dateiname, zugang, passwort, fetchImpl, speichertJetzt: () => { gespeichert = true; } }); } catch (roh) {
+    const e = gelFehlerOhneWerte(roh, { zugang, passwort });
     const m = String(e?.message || e);
     // `unklar`: beim Speichern abgebrochen - die Sendung kann schon im Portal stehen, nie von selbst wiederholen.
     e.unklar = gespeichert;
@@ -280,18 +320,17 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
   journal.meldungenOffen = Array.isArray(journal.meldungenOffen) ? journal.meldungenOffen : [];
   // Jede Meldung passt sicher in eine Telegram-Nachricht: gespeichert wird genau das, was zugestellt wird.
   const melde = (t) => { journal.meldungenOffen.push(String(t).slice(0, MELDUNG_MAX_ZEICHEN)); };
-  const konfig = leseGelKonfig(privat);
+  // Kaputte Konfiguration: wie eine fehlende Angabe behandeln, sonst erreicht die Meldung niemanden.
+  let konfig = { aktiv: false }; let stoerung = null;
+  try { konfig = leseGelKonfig(privat); } catch (e) { stoerung = e.message; ergebnis.fehler.push(stoerung); }
   const sichern = () => schreibeJson(journalPfad(privat), journal);
   // Die Abholung fuehrt ihre eigene Sperre: eine dort abgelehnte Anmeldung gilt auch hier (Kontosperre).
   const gesperrt = () => Boolean(journal.anmeldungAbgelehnt || leseJson(path.join(privat, 'sekretaer', 'gel-abholung.json'), {})?.anmeldungAbgelehnt);
   // Fehlt eine Anmeldeangabe, ruhen Upload und Abholung - auch ohne wartende Sendung. Einmal je Stoerung melden, nur mit Feldnamen.
-  if (konfig.aktiv && !gesperrt()) {
-    let fehlt = null;
-    try { leseGelZugang(privat); } catch (e) { fehlt = e.message; }
-    if (fehlt && journal.zugangGemeldet !== fehlt) {
-      journal.zugangGemeldet = fehlt; ergebnis.neu += 1;
-      melde(`${fehlt} – bis das eingetragen ist, wird nichts hochgeladen und kein Abholauftrag erkannt.`);
-    } else if (!fehlt && journal.zugangGemeldet) { delete journal.zugangGemeldet; ergebnis.neu += 1; }
+  // Ob das Passwort da ist, zeigt erst die naechste echte Abfrage (Upload oder Abholung), nicht jeder Takt.
+  if ((konfig.aktiv || stoerung) && !gesperrt()) {
+    if (!stoerung) try { leseGelZugang(privat); } catch (e) { stoerung = e.message; }
+    if ((stoerung || journal.zugangGemeldet !== PASSWORT_FEHLT) && merkeStoerung(journal, stoerung)) ergebnis.neu += 1;
   }
   let passwort; let zugang; let gelZugang;
   let uploads = 0;
@@ -350,7 +389,8 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
     if (ohneAnmeldung) continue;
     try { gelZugang ??= leseGelZugang(privat); } catch (e) { ohneAnmeldung = true; ergebnis.fehler.push(e.message); continue; }
     passwort ??= passwortLesen(gelZugang);
-    if (!passwort) { ohneAnmeldung = true; ergebnis.fehler.push('GEL-Passwort fehlt im Schlüsselbund'); continue; }
+    if (merkePasswort(journal, passwort)) ergebnis.neu += 1;
+    if (!passwort) { ohneAnmeldung = true; ergebnis.fehler.push(PASSWORT_FEHLT); continue; }
     uploads += 1;
     const e0 = journal.sendungen[k.orderId];
     journal.sendungen[k.orderId] = { ...e0, status: 'hochladen', versuche: (e0.versuche || 0) + 1 };

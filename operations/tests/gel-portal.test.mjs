@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { inspect } from 'node:util';
 import { gelKandidat, gelLauf, gelHochladen, leseGelJournal, gelMeldungenQuittieren, gelMeldungenPortion, alsWin1252, gelPasswort, leseGelZugang, GEL_PORTAL } from '../lib/gel-portal.mjs';
+import { gelAbholungLauf, gelListeHolen } from '../lib/gel-abholung.mjs';
 
 const jetzt = new Date('2026-12-09T10:00:00Z');
 // Erfundene Anmeldeangaben; die echten stehen nur in der privaten Konfiguration.
@@ -418,11 +420,94 @@ test('Konfiguration kaputt: Meldung ohne Dateiinhalt, kein Upload', async () => 
   for (const kaputt of [`{"kunde": ${ZUGANG.benutzer}}`, ZUGANG.kunde + ZUGANG.benutzer, KONFIG.slice(0, -1), `${KONFIG}${ZUGANG.kunde}`]) {
     fs.writeFileSync(datei, kaputt);
     // eslint-disable-next-line no-await-in-loop
-    await assert.rejects(gelLauf({ privat: dir, kandidaten: [k], jetzt, passwortLesen: () => { aufrufe += 1; return 'x'; }, hochladen: async () => { aufrufe += 1; } }),
-      e => e.message === 'gel-portal-konfig.json nicht lesbar: kein gültiges JSON');
+    const r = await gelLauf({ privat: dir, kandidaten: [k], jetzt, passwortLesen: () => { aufrufe += 1; return 'x'; }, hochladen: async () => { aufrufe += 1; } });
+    assert.deepEqual(r.fehler, ['gel-portal-konfig.json nicht lesbar: kein gültiges JSON']);
+    assert.deepEqual(r.meldungen, ['gel-portal-konfig.json nicht lesbar: kein gültiges JSON – bis das behoben ist, wird nichts hochgeladen und kein Abholauftrag erkannt.'], 'eine Meldung, auch nach mehreren Takten');
     assert.throws(() => leseGelZugang(dir), { message: 'gel-portal-konfig.json nicht lesbar: kein gültiges JSON' });
   }
   assert.equal(aufrufe, 0);
+});
+
+test('Passwort fehlt: eine Meldung je Stoerung aus Upload und Abholung zusammen, zurueckgesetzt, sobald es wieder da ist', async () => {
+  const dir = privat();
+  fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), KONFIG);
+  const k = gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt });
+  let pw = null; let gefragt = 0;
+  const passwortLesen = () => { gefragt += 1; return pw; };
+  const upload = (kandidaten = []) => gelLauf({ privat: dir, kandidaten, jetzt, passwortLesen, hochladen: async () => ({ sendungsnummern: ['1'] }) });
+  const abholung = () => gelAbholungLauf({ privat: dir, jetzt, erzwingen: true, auftraege: [], statusAlle: {}, passwortLesen, listeHolen: async () => [] });
+  await upload();
+  assert.equal(gefragt, 0, 'ohne Anlass keine Abfrage im Schluesselbund');
+  assert.deepEqual((await abholung()).fehler, ['GEL-Passwort fehlt im Schlüsselbund']);
+  const { meldungen } = await upload([k]);
+  assert.deepEqual(meldungen, ['GEL-Passwort fehlt im Schlüsselbund – bis das behoben ist, wird nichts hochgeladen und kein Abholauftrag erkannt.']);
+  gelMeldungenQuittieren(dir, meldungen);
+  await abholung();
+  assert.deepEqual((await upload([k])).meldungen, [], 'zugestellt: still');
+  pw = 'x';
+  await abholung();
+  assert.equal(leseGelJournal(dir).zugangGemeldet, undefined);
+  pw = null;
+  await abholung();
+  assert.equal((await upload()).meldungen.length, 1, 'neue Stoerung');
+  pw = 'x';
+  assert.equal((await upload([k])).hochgeladen, 1);
+  assert.equal(leseGelJournal(dir).zugangGemeldet, undefined, 'auch der Upload setzt zurueck');
+});
+
+test('kein Wert aus Zugangsdatei oder Schluesselbund in Fehler, Meldung, Journal oder Konsole', async (t) => {
+  const GEHEIM = { depot: 'PLATZHALTER-D1', kunde: 'PLATZHALTER-K2', benutzer: 'PLATZHALTER B3+ä' };
+  const PW = 'PLATZHALTER/P4 (x)';
+  const formen = [...Object.values(GEHEIM), PW].flatMap(w => [w, encodeURIComponent(w), new URLSearchParams({ w }).toString().slice(2)]);
+  const alleWerte = formen.join(' | ');
+  const konsole = [];
+  for (const art of ['log', 'info', 'warn', 'error', 'debug']) t.mock.method(console, art, (...a) => { konsole.push(a); });
+  const ok = () => new Response('', { status: 302, headers: { location: '/gel/customer/x.jsp', 'set-cookie': 'JSESSIONID=x' } });
+  const vorschau = '<td id="sts_1" class="valid"></td><td id="sts_1_idx">1</td>';
+  // Das Portal wirft die Angaben an jeder Stelle zurueck, an der ein Fehler entstehen kann.
+  const portale = {
+    netz: async () => { throw new TypeError(`fetch failed ${alleWerte}`, { cause: new Error(alleWerte) }); },
+    nurUrsache: async () => { throw new TypeError('fetch failed', { cause: new Error(alleWerte) }); },
+    abgelehnt: async () => new Response(`inkorrekt ${alleWerte}`, { status: 200, headers: { 'set-cookie': 'x=1' } }),
+    speichern: async (url) => (String(url).includes('a=store') ? new Response(Buffer.from(`<status>FEHLER</status><error>${formen.join(' ')}</error>`, 'latin1')) : String(url).endsWith('x.jsp') ? new Response(vorschau) : ok()),
+    liste: async (url) => { if (String(url).includes('dologin')) return ok(); throw new Error(`Seite ${alleWerte}`); },
+  };
+  const k = gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt });
+  const ausgaben = [];
+  for (const [name, fetchImpl] of Object.entries(portale)) {
+    const dir = privat();
+    fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), JSON.stringify({ aktiv: true, ...GEHEIM }));
+    /* eslint-disable no-await-in-loop -- nacheinander, je Portal ein eigener Ordner */
+    const ab = await gelAbholungLauf({ privat: dir, jetzt, erzwingen: true, auftraege: [], statusAlle: {}, passwortLesen: () => PW, listeHolen: o => gelListeHolen({ ...o, fetchImpl }) });
+    assert.equal(ab.fehler.length, 1, name);
+    fs.rmSync(path.join(dir, 'sekretaer', 'gel-abholung.json'));
+    const r = await gelLauf({ privat: dir, kandidaten: [k], jetzt, passwortLesen: () => PW, hochladen: o => gelHochladen({ ...o, fetchImpl }) });
+    const direkt = await gelHochladen({ csv: 'a', dateiname: 'x.csv', zugang: GEHEIM, passwort: PW, fetchImpl }).catch(e => e);
+    assert.ok(direkt instanceof Error, name);
+    if (name === 'netz') assert.equal(direkt.wiederholbar, true, 'Netzfehler bleibt wiederholbar');
+    /* eslint-enable no-await-in-loop */
+    ausgaben.push(name, inspect([ab, r, direkt], { depth: 9 }), fs.readFileSync(path.join(dir, 'sekretaer', 'gel-portal.json'), 'utf8'));
+  }
+  // Je ein Feld fehlt oder hat den falschen Typ, die uebrigen tragen Werte; dazu kaputte Dateien.
+  const kaputt = [...Object.keys(GEHEIM).flatMap(f => [{ ...GEHEIM, [f]: '' }, { ...GEHEIM, [f]: { x: GEHEIM[f] } }]).map(z => JSON.stringify({ aktiv: true, ...z })), GEHEIM.benutzer, `{"aktiv": true, "benutzer": ${GEHEIM.benutzer}}`];
+  for (const inhalt of kaputt) {
+    const dir = privat();
+    fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), inhalt);
+    // eslint-disable-next-line no-await-in-loop
+    const r = await gelLauf({ privat: dir, kandidaten: [k], jetzt, passwortLesen: () => PW, hochladen: async () => assert.fail('Portal') });
+    assert.equal(r.meldungen.length, 1);
+    // eslint-disable-next-line no-await-in-loop
+    const ab = await gelAbholungLauf({ privat: dir, jetzt, erzwingen: true, auftraege: [], statusAlle: {}, passwortLesen: () => PW, listeHolen: async () => assert.fail('Portal') }).catch(e => e);
+    ausgaben.push(inspect([r, ab], { depth: 9 }), fs.readFileSync(path.join(dir, 'sekretaer', 'gel-portal.json'), 'utf8'));
+  }
+  // execFileSync nennt im Fehler den ganzen Aufruf samt Konto.
+  assert.equal(gelPasswort({ benutzer: GEHEIM.benutzer, ausfuehren: () => { throw new Error(`Command failed: security -a ${GEHEIM.benutzer}`); } }), null);
+  assert.deepEqual(konsole, []);
+  assert.doesNotMatch(ausgaben.join('\n'), /PLATZHALTER/i);
+  assert.match(ausgaben.join('\n'), /\[benutzer\]/);
 });
 
 test('Schluesselbund: Konto kommt aus der Konfiguration, ohne Konto keine Abfrage', () => {

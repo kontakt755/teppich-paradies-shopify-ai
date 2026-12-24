@@ -404,6 +404,16 @@ test('Kundenabgleich: geschuetztes Leerzeichen als Zeichen, HTML-Schreibweise od
   for (const s of ['Quirina&nbsp;Anders', 'Quirina&nbsp;Preis&nbsp;Zwirnfeld', 'Quirina nbsp Zwirnfeld', 'Quirina&nbsp;12,50&nbsp;€']) assert.equal(text(s).code, 0, `falscher Treffer: ${s}`);
 });
 
+test('Spaltenangabe stimmt mit dem Original ueberein, auch nach geschuetztem Leerzeichen, Umlaut und Akzent', (t) => {
+  const { text } = aufbau(t, { privatDaten: KUNDEN });
+  for (const vorn of ['', 'x ', 'a&nbsp;b ', '&nbsp;&#160;', 'Für Größe\u00a0', 'u\u0308ber e\u0301 ', '\\u00a0', 'zwei\u200b ', '😀 ']) {
+    for (const wert of ['Quirina&nbsp;Zwirnfeld', 'Quastenallee 12a', 'q.zwirnfeld@webkante.invalid', '0171 392 00 12']) {
+      const { aus } = text(`${vorn}${wert}`);
+      assert.match(aus, new RegExp(`\\(Spalte ${vorn.length + 1}, `), `${JSON.stringify(vorn)} ${wert}\n${aus}`);
+    }
+  }
+});
+
 test('Aufschlag auf den UVP in Euro: Fehler; Versandkosten und Verkaufspreis nicht', (t) => {
   const { text } = aufbau(t, { eigen: null });
   for (const s of ['Linie: +7,77 € auf UVP', 'VK = UVP + 7,77 €', 'VK = UVP + (Gebühr netto − Ertrag netto) × 1,19', 'unter 50 € Endpreis +7,77 €']) assert.equal(text(s).code, 1, `nicht gefunden: ${s}`);
