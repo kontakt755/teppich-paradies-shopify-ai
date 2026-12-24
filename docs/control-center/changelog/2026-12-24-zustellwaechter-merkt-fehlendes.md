@@ -1,4 +1,4 @@
-## 2026-12-24 · Zustellungs-Wächter vergisst einen fehlenden Beleg nicht mehr nach drei Tagen (#PRNR)
+## 2026-12-24 · Zustellungs-Wächter vergisst einen fehlenden Beleg nicht mehr nach drei Tagen (#3636)
 
 - **Geaendert:** Fehlte ein Beleg in verkauf@, wurde der Wächter nach drei Tagen von selbst grün, obwohl der Beleg nie
   angekommen war (Issue 3635). Jetzt merkt er sich Fehlendes und meldet es weiter, bis die Mail oder ihre nachgeleitete
