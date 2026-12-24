@@ -209,10 +209,16 @@ class ProductFormComponent extends Component {
   /** @type {number | undefined} TP: gemerkter Kaufklick, zugleich der Timer seiner Wartezeit */
   #kaufwunsch;
 
+  /** TP: Ende der Wartezeit als Uhrzeit - Timer stehen, solange das Handy schlaeft */
+  #kaufwunschBis = 0;
+
+  /** @type {Map<Element, string | null>} TP: Knopfschrift und ihr Text vor dem Warten */
+  #knopftexte = new Map();
+
   /** @type {number | undefined} TP */
   #wechselTimer;
 
-  /** @type {(() => void) | undefined} TP: holt die Variante nach einem Ladefehler noch einmal */
+  /** @type {(() => void) | undefined} TP: holt die Variante nach Ladefehler oder haengendem Abruf noch einmal */
   #neuLaden;
 
   connectedCallback() {
@@ -223,6 +229,8 @@ class ProductFormComponent extends Component {
     target?.addEventListener(ThemeEvents.variantUpdate, this.#onVariantUpdate, { signal });
     target?.addEventListener(ThemeEvents.variantSelected, this.#onVariantSelected, { signal });
     target?.addEventListener('tp:variante-ladefehler', this.#onVarianteLadefehler, { signal }); // TP: variant-picker.js
+    // TP: Seite verlassen. Aus dem Zurueck-Speicher heraus darf kein alter Klick mehr kaufen.
+    window.addEventListener('pagehide', () => this.#kaufwunschVerwerfen(), { signal });
 
     // Listen for cart updates to sync data-cart-quantity
     document.addEventListener(ThemeEvents.cartUpdate, this.#onCartUpdate, { signal });
@@ -316,11 +324,15 @@ class ProductFormComponent extends Component {
 
   /**
    * TP: Merkt den Kaufklick, statt mit altem Stand zu senden. Mehrere Klicks
-   * bleiben ein Kauf. War das Laden schon gescheitert, wird es neu versucht.
+   * bleiben ein Kauf. Ist das Laden gescheitert oder haengt es, wird es neu versucht.
    */
   #kaufMerken() {
     if (this.#kaufwunsch) return;
     this.#kaufwunsch = setTimeout(() => this.#kaufGescheitert(), KAUFWUNSCH_WARTEZEIT);
+    this.#kaufwunschBis = Date.now() + KAUFWUNSCH_WARTEZEIT;
+    if (this.#timeout) clearTimeout(this.#timeout);
+    this.refs.addToCartTextError?.classList.add('hidden');
+    this.#warteAnzeigen();
 
     const neuLaden = this.#neuLaden;
     this.#neuLaden = undefined;
@@ -328,8 +340,35 @@ class ProductFormComponent extends Component {
   }
 
   #kaufwunschVerwerfen() {
+    if (!this.#kaufwunsch) return;
     clearTimeout(this.#kaufwunsch);
     this.#kaufwunsch = undefined;
+
+    for (const [schrift, vorher] of this.#knopftexte) {
+      schrift.closest('button')?.removeAttribute('aria-busy');
+      // Hat der Variantenwechsel den Knopf schon neu beschriftet, gilt das.
+      if (schrift.textContent === Theme.translations.adding_to_cart) schrift.textContent = vorher;
+    }
+    this.#knopftexte.clear();
+    this.#clearLiveRegionText();
+  }
+
+  /** TP: "Wird hinzugefügt..." am Knopf, an der klebenden Leiste und fuer Screenreader. */
+  #warteAnzeigen() {
+    const text = Theme.translations.adding_to_cart ?? '';
+    const leiste = this.closest('.shopify-section')?.querySelector(
+      `sticky-add-to-cart[data-product-id="${this.dataset.productId}"] [ref="addToCartButton"]`
+    );
+    for (const knopf of [this.refs.addToCartButtonContainer?.refs.addToCartButton, leiste]) {
+      const feld = knopf?.querySelector('.add-to-cart-text__content > span:first-child');
+      const schrift = feld?.firstElementChild ?? feld; // Leiste: Text direkt, Knopf: noch ein span
+      if (!knopf || !schrift) continue;
+      knopf.setAttribute('aria-busy', 'true');
+      if (schrift.textContent === text) continue;
+      this.#knopftexte.set(schrift, schrift.textContent);
+      schrift.textContent = text;
+    }
+    this.#setLiveRegionText(text);
   }
 
   /**
@@ -338,14 +377,18 @@ class ProductFormComponent extends Component {
    * die Variante ausverkauft, ist der Knopf gesperrt und sagt das selbst.
    */
   #wechselFertig() {
+    this.#neuLaden = undefined;
+
     // Voriger Artikel noch unterwegs: kurz warten, sonst ginge der Klick verloren.
     if (this.#kaufwunsch && this.#legtEin) {
+      this.#warteAnzeigen(); // der Wechsel hat den Knopf neu beschriftet
       this.#wechselTimer = setTimeout(() => this.#wechselFertig(), 100);
       return;
     }
 
     this.#variantChangeInProgress = false;
     if (!this.#kaufwunsch) return;
+    if (Date.now() > this.#kaufwunschBis) return this.#kaufGescheitert();
     this.#kaufwunschVerwerfen();
     this.refs.addToCartButtonContainer?.refs.addToCartButton.click();
   }
@@ -814,6 +857,11 @@ class ProductFormComponent extends Component {
     );
 
     if (quantitySelector?.updateConstraints && newQuantityInput) {
+      // TP: Bei ausverkaufter Startvariante ist das Feld gesperrt und fehlte sonst in
+      // den Formulardaten (Shopify legt dann 1 ein). Die Warenkorbmenge zaehlt fuer das Maximum.
+      const { quantityInput } = quantitySelector.refs;
+      quantityInput.disabled = newQuantityInput.disabled;
+      quantityInput.dataset.cartQuantity = newQuantityInput.dataset.cartQuantity ?? '0';
       quantitySelector.updateConstraints(newQuantityInput.min, newQuantityInput.max || null, newQuantityInput.step);
     }
 
@@ -887,13 +935,14 @@ class ProductFormComponent extends Component {
 
   /**
    * TP: Auswahl und Formular passen nicht zusammen, deshalb bleibt der Kauf
-   * gesperrt; der naechste Klick laedt die Variante neu.
-   * @param {CustomEvent<{productId?: string, neuLaden: () => void}>} event
+   * gesperrt; der naechste Klick laedt die Variante neu. Haengt der Abruf nur,
+   * laeuft er weiter, und ein gemerkter Klick wartet seine Zeit ab.
+   * @param {CustomEvent<{productId?: string, haengt: boolean, neuLaden: () => void}>} event
    */
   #onVarianteLadefehler = (event) => {
     if (!this.#variantChangeInProgress || event.detail.productId !== this.dataset.productId) return;
     this.#neuLaden = event.detail.neuLaden;
-    if (this.#kaufwunsch) this.#kaufGescheitert();
+    if (this.#kaufwunsch && !event.detail.haengt) this.#kaufGescheitert();
   };
 }
 

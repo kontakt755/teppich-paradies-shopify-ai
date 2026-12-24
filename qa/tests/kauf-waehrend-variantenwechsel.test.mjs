@@ -11,7 +11,10 @@ import { resolveBrowserExecutable } from '../browser-resolver.mjs';
 
 const lesen = (pfad) => fs.readFileSync(new URL(`../../${pfad}`, import.meta.url), 'utf8');
 const BASIS = 'http://tp.test';
-const FEHLER = JSON.parse(lesen('locales/de.json').replace(/^\s*\/\*[\s\S]*?\*\//, '')).products.product.add_to_cart_error;
+const TEXTE = JSON.parse(lesen('locales/de.json').replace(/^\s*\/\*[\s\S]*?\*\//, '')).products.product;
+const FEHLER = TEXTE.add_to_cart_error;
+const WARTET = TEXTE.adding_to_cart;
+const KAUFEN = TEXTE.add_to_cart;
 const IMPORTE = JSON.stringify({ imports: Object.fromEntries(fs.readdirSync(new URL('../../assets', import.meta.url))
   .filter((f) => f.endsWith('.js')).map((f) => [`@theme/${f.slice(0, -3)}`, `/assets/${f}`])) });
 const MENGENHILFE = lesen('blocks/tp-zubehoer-menge.liquid').match(/<script>[\s\S]*?<\/script>/)[0];
@@ -21,11 +24,11 @@ const BREITEN = [180, 80, 100];
 const farben = Object.fromEntries(BREITEN.map((b) => [b, { name: `F${b}`, nummer: `N${b}`, intern: `I${b}` }]));
 const karte = Object.fromEntries(BREITEN.map((b) => [b, { m: 'lfm', w: b, a: 0, n: '' }]));
 
-const seite = (v, { hilfe = true, ausverkauft } = {}) => {
+const seite = (v, { hilfe = true, ausverkauft, hoechstens, imKorb = {} } = {}) => {
   const da = v !== ausverkauft;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <script type="importmap">${IMPORTE}</script>
-<script>window.Theme={routes:{cart_add_url:'/cart/add.js'},translations:{added:'Hinzugefügt',add_to_cart_error:${JSON.stringify(FEHLER)}}};window.Shopify={};</script>
+<script>window.Theme={routes:{cart_add_url:'/cart/add.js'},translations:{added:'Hinzugefügt',add_to_cart_error:${JSON.stringify(FEHLER)},adding_to_cart:${JSON.stringify(WARTET)}}};window.Shopify={};</script>
 <style>.hidden{display:none}</style></head><body><div class="shopify-section" id="shopify-section-x">
 <variant-picker data-product-id="1" data-product-url="/products/x" data-template-product-match="true"><form><fieldset ref="fieldsets[]" data-fieldset-index="0">
 ${BREITEN.map((b, i) => `<label id="v${b}"><input type="radio" name="b" value="${b}" data-fieldset-index="0" data-input-index="${i}" data-option-value-id="${b}" data-variant-id="${b}" data-connected-product-url="" data-current-checked="${b === v}" ${b === v ? 'checked' : ''}>${b} cm breit</label>`).join('')}
@@ -37,11 +40,11 @@ ${hilfe ? `<tp-zubehoer-menge id="tp-zm-x" data-map='${JSON.stringify(karte)}' d
 <div class="product-form-buttons" ref="productFormButtons"><span class="product-form-text__error hidden" ref="addToCartTextError">
 <span class="svg-wrapper"></span>
 </span>
-<quantity-selector-component ref="quantitySelector"><button type="button" name="minus" ref="minusButton" on:click="/decreaseQuantity">-</button><input type="number" name="quantity" value="1" min="1" step="1" data-cart-quantity="0" ref="quantityInput" on:blur="/setQuantity" on:focus="/selectInputValue"><button type="button" name="plus" ref="plusButton" on:click="/increaseQuantity">+</button></quantity-selector-component>
-<add-to-cart-component ref="addToCartButtonContainer" data-add-to-cart-animation="false"><button type="submit" name="add" id="kauf" ref="addToCartButton" on:click="/handleClick" ${da ? '' : 'disabled'}>${da ? 'In den Warenkorb legen' : 'Ausverkauft'}</button></add-to-cart-component>
+<quantity-selector-component ref="quantitySelector"><button type="button" name="minus" ref="minusButton" on:click="/decreaseQuantity">-</button><input type="number" name="quantity" value="1" min="1" step="1" ${hoechstens ? `max="${hoechstens}"` : ''} data-cart-quantity="${imKorb[v] ?? 0}" ${da ? '' : 'disabled'} ref="quantityInput" on:blur="/setQuantity" on:focus="/selectInputValue"><button type="button" name="plus" ref="plusButton" on:click="/increaseQuantity">+</button></quantity-selector-component>
+<add-to-cart-component ref="addToCartButtonContainer" data-add-to-cart-animation="false"><button type="submit" name="add" id="kauf" ref="addToCartButton" on:click="/handleClick" ${da ? '' : 'disabled'}><span class="add-to-cart-text"><span class="add-to-cart-text__content"><span><span>${da ? KAUFEN : 'Ausverkauft'}</span></span></span></span></button></add-to-cart-component>
 </div></form></product-form-component></div>
 <sticky-add-to-cart data-product-id="1" data-variant-available="${da}" data-initial-quantity="1"><div ref="stickyBar" data-stuck="false"><img ref="productImage" alt="">
-<button type="button" id="leiste" ref="addToCartButton" on:click="/handleAddToCartClick">In den Warenkorb<span ref="quantityDisplay">(<span ref="quantityNumber">1</span>)</span></button></div></sticky-add-to-cart>
+<button type="button" id="leiste" ref="addToCartButton" on:click="/handleAddToCartClick" ${da ? '' : 'disabled'}><span class="add-to-cart-text"><span class="add-to-cart-text__content"><span>${da ? KAUFEN : 'Ausverkauft'}</span><span ref="quantityDisplay">(<span ref="quantityNumber">1</span>)</span></span></span></button></div></sticky-add-to-cart>
 </div><footer></footer>
 <script type="module">import '@theme/component-quantity-selector';import '@theme/product-form';import '@theme/variant-picker';import '@theme/tp-farbe';import '@theme/sticky-add-to-cart';window.bereit=true;</script></body></html>`;
 };
@@ -62,6 +65,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
       try {
         const page = await context.newPage();
+        page.setDefaultTimeout(5000);
         if (optionen.uhr) await page.clock.install();
         const gesendet = [];
         const offen = [];       // festgehaltene Varianten-Abrufe
@@ -103,6 +107,8 @@ for (const [name, typ, executablePath] of BROWSER) {
           ruhe: () => page.waitForTimeout(250),
           fertig: (v) => page.waitForFunction((id) => document.querySelector('[name=id]').value === String(id), v),
           hinzugefuegt: () => page.locator('#kauf').getAttribute('data-added'),
+          text: (id) => page.locator(`#${id} .add-to-cart-text__content > span:first-child`).textContent(),
+          ansage: () => page.locator('[ref=liveRegion]').textContent(),
           fehlertext: async () => ((await page.locator('.product-form-text__error').isVisible()) ? (await page.locator('.product-form-text__error').textContent()).trim() : ''),
         });
       } finally { await context.close(); }
@@ -114,11 +120,69 @@ for (const [name, typ, executablePath] of BROWSER) {
       await s.ruhe();
       assert.deepEqual(s.gesendet, [], 'waehrend des Ladens geht nichts hinaus');
       assert.equal(await s.hinzugefuegt(), null, 'und der Knopf behauptet es auch nicht');
+      assert.equal(await s.text('kauf'), WARTET);
+      assert.equal(await s.ansage(), WARTET);
+      assert.equal(await s.kauf.getAttribute('aria-busy'), 'true');
       s.antworten();
       await s.bis(() => s.gesendet.length);
       await s.ruhe();
       assert.equal(await s.page.locator('[name=quantity]').inputValue(), '22');
       assert.deepEqual(s.gesendet, ['80 x 22 N80 I80']);
+      assert.equal(await s.text('kauf'), KAUFEN);
+      assert.equal(await s.kauf.getAttribute('aria-busy'), null);
+      assert.notEqual(await s.ansage(), WARTET);
+    });
+
+    // Auf der ausverkauften Variante ist auch der Kaufknopf gesperrt. Im Ladefenster
+    // kaufen geht deshalb erst beim zweiten Wechsel - das Mengenfeld blieb da gesperrt.
+    await fall('Start auf ausverkaufter Variante: nach dem Laden geht die angezeigte Menge hinaus', { hilfe: false, ausverkauft: 180 }, async (s) => {
+      await s.page.locator('[name=plus]').tap();
+      await s.waehle(80);
+      assert.equal(await s.kauf.isDisabled(), true);
+      s.antworten();
+      await s.fertig(80);
+      await s.ruhe();
+      await s.kauf.tap();
+      await s.bis(() => s.gesendet.length);
+      assert.equal(await s.page.locator('[name=quantity]').inputValue(), '2');
+      assert.deepEqual(s.gesendet, ['80 x 2 N80 I80']);
+    });
+
+    await fall('Start auf ausverkaufter Variante, zweiter Wechsel, Kauf waehrend des Ladens: angezeigte Menge', { hilfe: false, ausverkauft: 180 }, async (s) => {
+      await s.page.locator('[name=plus]').tap();
+      await s.waehle(80);
+      s.antworten();
+      await s.fertig(80);
+      await s.ruhe();
+      await s.waehle(100);
+      await s.kauf.tap();
+      s.antworten();
+      await s.bis(() => s.gesendet.length);
+      assert.equal(await s.page.locator('[name=quantity]').inputValue(), '2');
+      assert.deepEqual(s.gesendet, ['100 x 2 N100 I100']);
+    });
+
+    await fall('von verfuegbar ueber ausverkauft zurueck: Mengenfeld wieder frei', { hilfe: false, ausverkauft: 80 }, async (s) => {
+      await s.page.locator('[name=quantity]').fill('3');
+      await s.waehle(80);
+      s.antworten();
+      await s.fertig(80);
+      await s.waehle(100);
+      s.antworten();
+      await s.fertig(100);
+      await s.ruhe();
+      await s.kauf.tap();
+      await s.bis(() => s.gesendet.length);
+      assert.deepEqual(s.gesendet, ['100 x 3 N100 I100']);
+    });
+
+    await fall('Hoechstmenge: gezaehlt wird der Warenkorb der neuen Variante', { hilfe: false, hoechstens: 5, imKorb: { 180: 5 } }, async (s) => {
+      await s.waehle(80);
+      await s.kauf.tap();
+      s.antworten();
+      await s.bis(() => s.gesendet.length);
+      assert.equal(await s.fehlertext(), '');
+      assert.deepEqual(s.gesendet, ['80 x 1 N80 I80']);
     });
 
     await fall('ohne Mengenhilfe bleibt die eigene Menge, die Farbnummer folgt', { hilfe: false }, async (s) => {
@@ -136,15 +200,70 @@ for (const [name, typ, executablePath] of BROWSER) {
       await s.page.locator('#leiste').tap();
       await s.ruhe();
       assert.equal(await s.page.locator('#leiste').getAttribute('data-added'), null);
+      assert.equal(await s.text('leiste'), WARTET);
       s.antworten();
       await s.page.locator('#leiste[data-added="true"]').waitFor();
       assert.deepEqual(s.gesendet, ['80 x 22 N80 I80']);
+    });
+
+    await fall('Leiste und Hauptknopf getippt: ein Kauf', {}, async (s) => {
+      await s.waehle(80);
+      await s.page.locator('#leiste').tap();
+      await s.kauf.tap();
+      await s.page.locator('#leiste').tap();
+      s.antworten();
+      await s.bis(() => s.gesendet.length);
+      await s.ruhe();
+      assert.deepEqual(s.gesendet, ['80 x 22 N80 I80']);
+      assert.equal(await s.text('leiste'), KAUFEN);
+    });
+
+    await fall('Ladefehler ueber die Leiste: Meldung im Bild, Leiste nicht bestaetigt', {}, async (s) => {
+      await s.page.evaluate(() => { document.querySelector('sticky-add-to-cart').style.cssText = 'position:fixed;bottom:0;left:0'; document.querySelector('.buy-buttons-block').style.cssText = 'display:block;margin-top:3000px'; });
+      await s.waehle(80);
+      await s.page.evaluate(() => document.querySelector('#leiste').click());
+      s.antworten('ausfall');
+      await s.page.locator('.product-form-text__error').waitFor();
+      await s.ruhe();
+      assert.equal(await s.fehlertext(), FEHLER);
+      assert.equal(await s.page.locator('.product-form-text__error').evaluate((e) => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; }), true);
+      assert.equal(await s.page.locator('#leiste').getAttribute('data-added'), null);
+      assert.equal(await s.text('leiste'), KAUFEN);
+      assert.deepEqual(s.gesendet, []);
+    });
+
+    // Der Zurueck-Speicher selbst laesst sich mit abgefangenen Abrufen nicht
+    // herstellen; geprueft wird das Ereignis, das der Browser davor ausloest.
+    await fall('Seite verlassen (pagehide): nach der Rueckkehr kauft der alte Klick nichts', {}, async (s) => {
+      await s.waehle(80);
+      await s.kauf.tap();
+      await s.page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+      assert.equal(await s.text('kauf'), KAUFEN);
+      s.antworten();
+      await s.fertig(80);
+      await s.ruhe();
+      assert.deepEqual(s.gesendet, []);
+      await s.kauf.tap();
+      await s.bis(() => s.gesendet.length);
+      assert.deepEqual(s.gesendet, ['80 x 22 N80 I80']);
+    });
+
+    await fall('Handy lag in der Tasche: Antwort nach mehr als 20 Sekunden kauft nicht', { uhr: true }, async (s) => {
+      await s.waehle(80);
+      await s.kauf.tap();
+      await s.page.evaluate(() => { const echt = Date.now; Date.now = () => echt() + 60000; }); // Uhr weiter, Timer standen
+      s.antworten();
+      await s.fertig(80);
+      await s.page.clock.runFor(1000);
+      assert.equal(await s.fehlertext(), FEHLER);
+      assert.deepEqual(s.gesendet, []);
     });
 
     await fall('nach dem Klick noch einmal umgewaehlt: der Klick gilt nicht fuer die andere Variante', {}, async (s) => {
       await s.waehle(80);
       await s.kauf.tap();
       await s.waehle(100);
+      assert.equal(await s.text('kauf'), KAUFEN, 'der Knopf wartet nicht mehr');
       s.antworten();
       await s.fertig(100);
       await s.ruhe();
@@ -189,6 +308,8 @@ for (const [name, typ, executablePath] of BROWSER) {
         s.antworten(art);
         await s.page.locator('.product-form-text__error').waitFor();
         assert.equal(await s.fehlertext(), FEHLER);
+        assert.equal(await s.ansage(), FEHLER);
+        assert.equal(await s.text('kauf'), KAUFEN);
         assert.equal(await s.hinzugefuegt(), null);
         // Der gescheiterte Wunsch darf beim naechsten Wechsel nicht mit hinaus.
         await s.waehle(100);
@@ -234,6 +355,19 @@ for (const [name, typ, executablePath] of BROWSER) {
       assert.deepEqual(s.gesendet, ['80 x 22 N80 I80']);
     });
 
+    await fall('Laden haengt: der naechste Tipp laedt neu', { uhr: true }, async (s) => {
+      await s.waehle(80);
+      await s.page.clock.runFor(21000);
+      assert.equal(await s.fehlertext(), '', 'ohne Tipp keine Meldung');
+      await s.kauf.tap();
+      await s.bis(() => s.offen.length === 2);
+      s.antworten();
+      await s.fertig(80);
+      await s.page.clock.runFor(1000);
+      await s.bis(() => s.gesendet.length);
+      assert.deepEqual(s.gesendet, ['80 x 22 N80 I80']);
+    });
+
     await fall('ohne laufenden Wechsel bleibt alles wie bisher', {}, async (s) => {
       await s.kauf.tap();
       await s.bis(() => s.gesendet.length);
@@ -243,7 +377,10 @@ for (const [name, typ, executablePath] of BROWSER) {
   });
 }
 
-test('Die Fehlermeldung ist ein vorhandener Theme-Text und kommt im Skript an', () => {
+test('Fehler- und Wartemeldung sind vorhandene Theme-Texte und kommen im Skript an', () => {
   assert.equal(FEHLER, 'Fehler beim Hinzufügen zum Warenkorb');
-  assert.match(lesen('snippets/scripts.liquid'), /add_to_cart_error: `{{ 'products\.product\.add_to_cart_error' \| t }}`/);
+  assert.equal(WARTET, 'Wird hinzugefügt...');
+  for (const name of ['add_to_cart_error', 'adding_to_cart']) {
+    assert.ok(lesen('snippets/scripts.liquid').includes(`${name}: \`{{ 'products.product.${name}' | t }}\``), name);
+  }
 });
