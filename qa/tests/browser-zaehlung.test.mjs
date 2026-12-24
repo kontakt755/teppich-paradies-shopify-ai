@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import zaehlReporter, { motorAusProgramm, motorAusSkip, zusammenfassung } from '../../scripts/browser-zaehlung.mjs';
+import zaehlReporter, { KEIN_BROWSER_TEST, motorAusProgramm, motorAusSkip, stiller, veralteteEintraege, zusammenfassung } from '../../scripts/browser-zaehlung.mjs';
 import { mitBrowserZaehlung, wegwerfOrdner } from '../../scripts/test-temp.mjs';
 
 const STARTER = fileURLToPath(new URL('../../scripts/test-temp.mjs', import.meta.url));
@@ -115,10 +115,12 @@ test('Start in before() steht als Start ausserhalb eines Tests da', OHNE_WINDOWS
   }
 });
 
-test('ein beim Start abgestuerzter Browser zaehlt nicht als gelaufen', OHNE_WINDOWS, () => {
+test('ein mit Fehlercode beendeter Browser steht als abgebrochen da, nicht als gelaufen', OHNE_WINDOWS, () => {
   const r = probe("test('w', async (t) => { await starte(KAPUTT); t.skip('WebKit startet nicht'); });");
   assert.equal(r.status, 0, r.alles);
-  assert.match(r.zeilen[0], /WebKit 0 gelaufen, 1 uebersprungen \(WebKit startet nicht\)$/);
+  assert.match(r.zeilen[0], /WebKit 0 gelaufen, 1 abgebrochen, 1 uebersprungen \(WebKit startet nicht\)$/);
+  const beide = probe("test('a', () => starte(KAPUTT)); test('b', async () => { await starte(KAPUTT); await starte(WEBKIT); });");
+  assert.match(beide.zeilen[0], /WebKit 1 gelaufen, 1 abgebrochen, 0 uebersprungen$/, 'nicht verschwunden, und ein sauberer zweiter Start zaehlt');
 });
 
 test('Node ohne getTestContext: die Tests laufen, die Zaehlung sagt, dass sie ausfaellt', OHNE_WINDOWS, () => {
@@ -131,7 +133,7 @@ test('Node ohne getTestContext: die Tests laufen, die Zaehlung sagt, dass sie au
   const r = probe("test('c1', () => starte(CHROME)); test('w', { skip: 'kein WebKit vorhanden' }, () => {});", { starter });
   assert.equal(r.status, 0, r.alles);
   assert.match(r.stdout, /✔ c1/);
-  assert.deepEqual(r.zeilen, [
+  assert.deepEqual(r.zeilen.slice(0, 2), [
     `BROWSER-TESTS: Zaehlung nicht moeglich (Node ${process.versions.node}) - unbekannt, welche liefen.`,
     'BROWSER-TESTS: NICHT GEPRUEFT in WebKit: x.test.mjs (1)',
   ]);
@@ -159,4 +161,31 @@ test('Fehler im Reporter reisst den Lauf nicht mit', async () => {
   for await (const teil of zaehlReporter(ereignisse())) text += teil;
   assert.match(text, /Zaehlung unvollstaendig \(Testergebnis nicht lesbar: TypeError/);
   assert.match(text, /NICHT GEPRUEFT in WebKit: Datei unbekannt \(1\)/);
+});
+
+const wurzel = path.resolve(path.dirname(STARTER), '..');
+const gelistet = Object.keys(KEIN_BROWSER_TEST);
+async function meldung(datei) {
+  let text = '';
+  async function* ereignisse() { yield { type: 'test:pass', data: { name: 'x', skip: true, file: datei } }; }
+  for await (const teil of zaehlReporter(ereignisse())) text += teil;
+  return text;
+}
+
+test('gelistete Dateien ohne Browser-Test bleiben still, jede andere Datei wird gemeldet', async () => {
+  for (const d of gelistet) assert.doesNotMatch(await meldung(path.join(wurzel, d)), /nicht zuordenbar|veraltet/, d);
+  const neu = path.join(fs.realpathSync(wegwerfOrdner('browser-liste-')), 'neu.test.mjs');
+  fs.writeFileSync(neu, "import test from 'node:test';\n");
+  assert.match(await meldung(neu), /nicht zuordenbar uebersprungen: \S*neu\.test\.mjs \(1\)/);
+});
+
+test('gelistete Datei mit Browserbegriff oder ohne Datei wird wieder gemeldet', () => {
+  const [d] = gelistet;
+  const datei = path.join(wurzel, d);
+  assert.equal(stiller(datei, "import test from 'node:test';"), true);
+  for (const t of ["import { webkit } from 'playwright-core';", '// Safari', 'const browser = await starte();']) assert.equal(stiller(datei, t), false, t);
+  assert.equal(stiller(datei, ''), false, 'nicht lesbar: nicht still');
+  const leer = fs.realpathSync(wegwerfOrdner('browser-liste-'));
+  assert.deepEqual(veralteteEintraege(leer), gelistet);
+  assert.match(zusammenfassung({ veraltet: [d] }).at(-1), /KEIN_BROWSER_TEST .* veraltet, Datei fehlt: docs\//);
 });
