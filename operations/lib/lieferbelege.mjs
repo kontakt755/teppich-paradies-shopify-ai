@@ -47,12 +47,11 @@ import { abAngabenAusText, saubereAngaben } from '../../docs/ai-dashboard/lib/ab
 import { saubereMasse } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
 import { saubereBloecke } from '../../docs/ai-dashboard/lib/sammelbeleg.mjs';
 import { abFuerAblage } from './ab-zuordnung.mjs';
+import { mitDateisperre } from './dateisperre.mjs';
 import { glsMeldung, istGlsMail, merkeMeldung } from '../../docs/ai-dashboard/lib/gls-meldung.mjs';
 
 export const LAEUFE_MAX = 60;
 export const GEPRUEFT_MAX = 5000;
-const SPERRE_WARTEN_MS = 3000;
-const SPERRE_ALT_MS = 30_000;
 
 export class LieferbelegFehler extends Error {}
 
@@ -88,75 +87,18 @@ function schreibe(datei, daten) {
   fs.renameSync(tmp, datei);
 }
 
-function warte(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
-
-function lebt(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; }
-}
-
-function leseSperre(sperre) {
-  try { return JSON.parse(fs.readFileSync(sperre, 'utf8')); } catch { return null; }
-}
-
 /**
- * Verwaiste Sperre entfernen - nur unter einer eigenen Raeum-Sperre, damit nicht zwei Prozesse
- * gleichzeitig pruefen und der langsamere die frische Sperre des schnelleren loescht
- * (Codex-Nachpruefung #1432). Gibt true zurueck, wenn ein neuer Versuch lohnt.
- */
-function raeumeVerwaisteSperre(sperre) {
-  const wache = `${sperre}.raeumen`;
-  let fd;
-  try { fd = fs.openSync(wache, 'wx'); } catch (e) {
-    if (e?.code !== 'EEXIST') throw e;
-    // Die Raeum-Sperre selbst bleibt nur nach einem Absturz mitten im Raeumen liegen.
-    try { if (Date.now() - fs.statSync(wache).mtimeMs > SPERRE_ALT_MS) fs.unlinkSync(wache); } catch { /* schon weg */ }
-    return false;
-  }
-  try {
-    const st = fs.statSync(sperre);
-    if (Date.now() - st.mtimeMs <= SPERRE_ALT_MS || lebt(leseSperre(sperre)?.pid)) return false;
-    fs.unlinkSync(sperre);
-    return true;
-  } catch { return true; /* Sperre ist schon weg */ } finally {
-    fs.closeSync(fd);
-    try { fs.unlinkSync(wache); } catch { /* schon weg */ }
-  }
-}
-
-/**
- * Lesen-Aendern-Schreiben unter einer Sperrdatei. Synchron und kurz: haelt die Sperre nur fuer
- * eine Aenderung. Die Sperre traegt Prozess und Kennung; uebernommen wird sie nur, wenn sie aelter
- * als 30 s ist UND ihr Prozess nicht mehr lebt, freigegeben nur die eigene (Codex-Review #1432).
+ * Lesen-Aendern-Schreiben unter der gemeinsamen Dateisperre (operations/lib/dateisperre.mjs).
  * @param {string} datei
  * @param {(daten: object) => any} aendern  aendert `daten` und gibt das Ergebnis zurueck
  */
 export function mitSperre(datei, aendern) {
-  fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
-  const sperre = `${datei}.lock`;
-  const kennung = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const bis = Date.now() + SPERRE_WARTEN_MS;
-  let fd = null;
-  while (fd === null) {
-    try {
-      fd = fs.openSync(sperre, 'wx');
-      fs.writeSync(fd, JSON.stringify({ pid: process.pid, kennung, am: new Date().toISOString() }));
-    } catch (e) {
-      if (e?.code !== 'EEXIST') throw e;
-      if (raeumeVerwaisteSperre(sperre)) continue;
-      if (Date.now() > bis) throw new LieferbelegFehler('Die Belegablage ist gerade gesperrt (ein anderer Vorgang schreibt) – bitte gleich noch einmal versuchen.');
-      warte(50);
-    }
-  }
-  try {
+  return mitDateisperre(datei, () => {
     const daten = leseBelege(datei);
     const ergebnis = aendern(daten);
     schreibe(datei, daten);
     return ergebnis;
-  } finally {
-    fs.closeSync(fd);
-    if (leseSperre(sperre)?.kennung === kennung) { try { fs.unlinkSync(sperre); } catch { /* schon weg */ } }
-  }
+  }, () => new LieferbelegFehler('Die Belegablage ist gerade gesperrt (ein anderer Vorgang schreibt) – bitte gleich noch einmal versuchen.'));
 }
 
 /** Fuer den Postfach-Lauf: welche Mails kennen wir schon, nach welchen Absendern soll er suchen, seit wann? */
@@ -510,6 +452,9 @@ export function pdfAngabenSetzen(angaben, { privatDir, jetzt = new Date() } = {}
       delete b.pdfFehlt;
       n.gelesen += 1;
       if (nummern.length) { b.refs = { ...(b.refs || {}), pdfNummern: nummern }; n.mitNummer += 1; }
+      // Angebotsnummer aus Lexware im PDF (Laden-Auftrag): kommt zu der aus Betreff/Mailtext dazu, nie ersetzt.
+      const ag = (Array.isArray(a.agNummern) ? a.agNummern : []).filter(x => /^AG\d{3,4}$/.test(String(x)));
+      if (ag.length) { b.refs = { ...(b.refs || {}), agNummern: [...new Set([...(b.refs?.agNummern || []), ...ag])].slice(0, 5) }; n.mitAg = (n.mitAg || 0) + 1; }
       if (b.pdf.anKunde === true) n.anKunde = (n.anKunde || 0) + 1;
       if (b.art !== 'ab') continue;
       const tag = /^\d{4}-\d{2}-\d{2}$/.test(String(a.liefertermin || '')) ? a.liefertermin : null;

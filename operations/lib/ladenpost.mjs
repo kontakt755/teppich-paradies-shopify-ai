@@ -190,11 +190,20 @@ export async function mitPlatz(arbeit) {
   try { return await arbeit(); } finally { const naechster = schlange.shift(); if (naechster) naechster(); else belegt -= 1; }
 }
 const VOLL = /too many|maximum|limit|connections?\b|unavailable|try again|busy/i;
-/** Anmelden; "zu viele Verbindungen" ist kein falsches Passwort und wird einmal wiederholt. */
-export async function angemeldet(zugang, zeitLimitMs, erlaubt, arbeit, { verbinden, pauseMs = 1500 } = {}) {
+/**
+ * Anmelden; "zu viele Verbindungen" ist kein falsches Passwort und wird einmal wiederholt.
+ * `bis` (Zeitpunkt in ms): danach wird nicht mehr verbunden, und eine offene Verbindung wird dann getrennt. So halten
+ * abgebrochene Abfragen (Pruefung vor dem Senden) keine Plaetze mehr, die der Versand danach braucht.
+ */
+// Mit weniger Restfrist wird nicht mehr angemeldet: die Abfrage kaeme nicht weiter als bis zur Anmeldung. Laufen zwei
+// Suchen mit fast gleicher Frist, bekam eine wartende sonst den Platz der ersten 1-2 ms vor ihrer eigenen Frist und
+// meldete sich noch an (Test "Suche mit Frist", in der CI einmal 9 statt 7 Anmeldungen).
+const MINDEST_REST_MS = 50;
+export async function angemeldet(zugang, zeitLimitMs, erlaubt, arbeit, { verbinden, pauseMs = 1500, bis = null } = {}) {
+  const frist = () => { const rest = bis === null ? Infinity : bis - Date.now(); if (rest < MINDEST_REST_MS) throw new ImapFehler('IMAP: Frist abgelaufen'); return rest; };
   for (let versuch = 1; ; versuch += 1) {
     const r = await mitPlatz(async () => {
-      const v = await verbinde({ host: zugang.host, port: zugang.port, verbinden, zeitLimitMs });
+      const v = await verbinde({ host: zugang.host, port: zugang.port, verbinden, zeitLimitMs: Math.min(zeitLimitMs, frist()) });
       const befehl = (text, literal = null) => (erlaubt(text) ? v.befehl(text, literal) : Promise.reject(new ImapFehler('IMAP: Befehl gesperrt')));
       try {
         const an = await befehl(`LOGIN ${imapText(zugang.benutzer)} ${imapText(zugang.passwort)}`);
@@ -204,7 +213,7 @@ export async function angemeldet(zugang, zeitLimitMs, erlaubt, arbeit, { verbind
     });
     if (!r.voll) return r.wert;
     if (versuch === 2) throw new ImapFehler('IMAP: zu viele Verbindungen');
-    await new Promise(weiter => { setTimeout(weiter, pauseMs); });
+    await new Promise(weiter => { setTimeout(weiter, Math.min(pauseMs, frist())); });
   }
 }
 
@@ -353,7 +362,7 @@ export async function juengsteMails(zugang, { tage = 30, jetzt = new Date(), ist
     uids.forEach(u => da.add(id(u)));
     for (const e of await s.kurz(uids.filter(u => !bekannt.has(id(u))))) {
       const g = zuordnung(e, istEigen, zugang.benutzer);
-      bekannt.set(id(e.uid), { id: id(e.uid), am: zeit(e) ? new Date(zeit(e)).toISOString() : null, adresse: g?.adresse || null, name: g?.name || '', betreff: e.betreff || '(ohne Betreff)', vonUns: Boolean(g?.vonUns), intern: Boolean(g?.intern), posteingang: box.art === 'eingang' });
+      bekannt.set(id(e.uid), { id: id(e.uid), am: zeit(e) ? new Date(zeit(e)).toISOString() : null, adresse: g?.adresse || null, name: g?.name || '', betreff: e.betreff || '(ohne Betreff)', vonUns: Boolean(g?.vonUns), intern: Boolean(g?.intern), posteingang: box.art === 'eingang', ...(box.art === 'gesendet' ? { gesendet: true } : {}) });
     }
     return [];
   }, o);
@@ -402,9 +411,19 @@ export function anhaengeLesen(zugang, { id, teile }, o) {
 }
 export const anhangLesen = async (zugang, { id, teil }, o) => (await anhaengeLesen(zugang, { id, teile: [teil] }, o))[0];
 
-/** Alle Mails von und an eine Adresse (ohne Papierkorb, Spam, Entwuerfe), neueste zuerst. */
-export async function mailsMit(zugang, adresse, { tage = 365, max = 30, jetzt = new Date(), istEigen = null, ...o } = {}) {
-  if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$/.test(String(adresse))) return [];
+/**
+ * Nur solche Adressen gehen in die IMAP-Suche (Schutz vor eingeschleusten Suchbefehlen). Andere liefern bei mailsMit
+ * eine leere Liste; wer das Ergebnis zeigt, sagt dann, dass nicht gesucht werden konnte.
+ */
+export const durchsuchbar = adresse => /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$/.test(String(adresse));
+
+/**
+ * Alle Mails von und an eine Adresse (ohne Papierkorb, Spam, Entwuerfe), neueste zuerst.
+ * `fristMs`: so lange hoechstens; danach sind alle Verbindungen dieser Suche getrennt, und sie wirft.
+ */
+export async function mailsMit(zugang, adresse, { tage = 365, max = 30, jetzt = new Date(), istEigen = null, fristMs = null, ...rest } = {}) {
+  if (!durchsuchbar(adresse)) return [];
+  const o = fristMs === null ? rest : { ...rest, bis: Date.now() + fristMs };
   const seit = new Date(jetzt.getTime() - tage * 86_400_000);
   const ordner = (await mitLadenpost(zugang, s => s.ordner(), o)).filter(b => !NICHT_DURCHSUCHEN.includes(b.art)).map(b => b.roh);
   const treffer = await verteilt(zugang, ordner, async (s, roh) => {
@@ -435,7 +454,8 @@ export function ladenpostFehlerText(e) {
  */
 export function kundenVerlauf({ mails = [], bestellungen = [], hauptAntworten = [] } = {}) {
   return [
-    ...mails.map(m => ({ art: m.vonUns ? 'aus' : 'ein', am: m.am, text: m.betreff, id: m.id })),
+    // `gelesen` (nur eigene Mails des Laden-Postfachs, Kennzeichen des Postfachs): wurde die Kundenmail schon geoeffnet?
+    ...mails.map(m => ({ art: m.vonUns ? 'aus' : 'ein', am: m.am, text: m.betreff, id: m.id, ...(!m.vonUns && typeof m.gelesen === 'boolean' ? { gelesen: m.gelesen } : {}) })),
     ...bestellungen.flatMap(b => b.schritte.map(s => ({ art: 'schritt', am: s.am, text: `${b.name}: ${s.label}` }))),
     ...hauptAntworten.map(am => ({ art: 'haupt', am, text: 'Aus dem Hauptpostfach geantwortet' })),
   ].filter(x => x.am).sort((a, b) => new Date(b.am) - new Date(a.am)).slice(0, 60);

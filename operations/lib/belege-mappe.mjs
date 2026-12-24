@@ -155,3 +155,17 @@ export function auszugBlaetter({ buchungen, mitAbbuchung, monat, proBlatt = 45, 
   nachgang.sort((a, b) => a.abbuchung.datum.localeCompare(b.abbuchung.datum));
   return { blaetter, nachgang };
 }
+
+/**
+ * Was auf den Blaettern noch fehlt - dieselbe Liste wie das Fehlblatt vorn in der Mappe:
+ * kein Beleg, Rechnung passt nicht, nur ein Zahlungsavis dahinter, oder die Rechnungen decken deutlich weniger
+ * als abgebucht (mehr als 5 % darunter). `zeile` ist die Originalzeile des Blatts, `auszug` ihre Auszugsseite.
+ */
+export function fehlendeZeilen(blaetter) {
+  const nurAvis = z => z.status === 'beleg' && z.belege.every(b => /avis/i.test(String(b.datei)));
+  const gedecktSumme = z => [...(z.belege || []), ...(z.anderswo || [])].reduce((n, b) => n + (Number(b.brutto) || 0), 0);
+  const teil = z => z.status === 'beleg' && z.x.beleg?.guete !== 'fest' && (z.belege || []).every(b => b.brutto != null) && gedecktSumme(z) < -z.x.betrag * 0.95;
+  return blaetter.flatMap(bl => bl.zeilen.map(zeile => ({ zeile, auszug: bl.auszug || null })))
+    .filter(({ zeile: z }) => z.status === 'fehlt' || (z.status === 'andererMonat' && !z.erledigt) || nurAvis(z) || teil(z))
+    .map(({ zeile: z, auszug }) => ({ ...z, zeile: z, auszug, avis: nurAvis(z), teil: teil(z) ? gedecktSumme(z) : null }));
+}

@@ -22,19 +22,21 @@ function packFuer(t) {
   return api._versandPackFuer(dir);
 }
 
-test('Zwei Teppiche einer Position: jedes Packstueck traegt Gewicht und Durchmesser eines Teppichs, Vorschlag GLS', (t) => {
+test('Zwei Teppiche einer Position: jedes Packstueck traegt Gewicht (mit Pappkern und Folie) und Durchmesser eines Teppichs, Vorschlag GLS', (t) => {
   const pf = packFuer(t);
   const packs = packstuecke(auftrag, [position(2)], { packFuer: pf });
   assert.equal(packs.length, 2);
   for (const p of packs) {
-    assert.equal(p.gewichtKg, 15);
+    // 2,5 kg/m² × 6 m² = 15 kg Ware + 2 m Rolle × (0,5 kg Pappkern + 0,1 kg Folie) = 16,2 kg - geschaetzt, nie gewogen
+    assert.equal(p.gewichtKg, 16.2);
+    assert.doesNotMatch(p.quelle, /wiegen/);
     assert.deepEqual([p.laengeCm, p.breiteCm, p.hoeheCm], [202, 22, 22]);
     assert.equal(glsGrund(p), null);
   }
   assert.equal(empfehleWeg({ adresse: auftrag.details.lieferadresse, packs }).weg, 'GLS');
   // Ein Teppich bleibt wie bisher.
   const [eins] = packstuecke(auftrag, [position(1)], { packFuer: pf });
-  assert.deepEqual([eins.gewichtKg, eins.breiteCm], [15, 22]);
+  assert.deepEqual([eins.gewichtKg, eins.breiteCm], [16.2, 22]);
 });
 
 test('Widerspruechliche Anzahl bleibt ein Fehlstand und wird nicht je Stueck geschaetzt', (t) => {

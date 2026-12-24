@@ -27,11 +27,78 @@
  *   zaehlt trotzdem schon, seine Tage stehen getrennt in tageBisKaufOffen).
  * - Warengruppe des Musters: aus Titel und Angaben der Musterposition (Wortliste
  *   unten), die Gruppe des Kaufs aus der Produktart der gekauften Ware.
+ * - Versanddauer (MUSTER-TEMPO, 23.12.2026): Bestellung bis "an den Kunden raus",
+ *   in Werktagen (Mo-Fr nach Berliner Datum, Feiertage zaehlen mit). Quelle wie die
+ *   Zeitleiste im Control Center (auftragsverlauf.mjs): erst der Positionsstatus
+ *   (auftragsstatus.json, alle Positionen mindestens "raus", spaeteste rausAm),
+ *   sonst der Shopify-Versand (FULFILLED, spaeteste nicht stornierte Sendung).
+ *   Steht der Status ohne rausAm auf "erledigt", ist das "versendet, Datum fehlt".
+ * - Monat: Kalendermonat der ersten Musterbestellung (Berliner Datum).
+ * Die Aufteilungen zeigen einen Zusammenhang, keine Ursache: schnelle und langsame
+ * Muster unterscheiden sich auch in Monat, Lieferant, Produkt und Kunde.
  */
 import { istMusterPosition, istNurMusterBestellung } from './muster.mjs';
 import { istTestbestellung } from './testbestellung.mjs';
 
 const TAG_MS = 24 * 60 * 60 * 1000;
+
+/** Feste Reihenfolge der Versandstufen (auch leere Stufen stehen in der Ausgabe). */
+export const VERSAND_STUFEN = Object.freeze([
+  'bis 2 Werktage',
+  '3 bis 5 Werktage',
+  '6 bis 10 Werktage',
+  'über 10 Werktage',
+  'versendet, Datum fehlt',
+  'ohne Versandeintrag',
+]);
+
+/** Positionsstatus ab "raus" (auftragsstatus.mjs STATUS_ORDER). */
+const AB_RAUS = new Set(['raus', 'erledigt']);
+
+const berlinTag = (iso) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+
+/** Werktage (Mo-Fr) nach dem Bestelltag bis einschliesslich Versandtag, nie negativ. */
+export function werktage(vonIso, bisIso) {
+  const von = Date.parse(`${berlinTag(vonIso)}T12:00:00Z`);
+  const bis = Date.parse(`${berlinTag(bisIso)}T12:00:00Z`);
+  let n = 0;
+  for (let t = von + TAG_MS; t <= bis; t += TAG_MS) {
+    const wt = new Date(t).getUTCDay();
+    if (wt !== 0 && wt !== 6) n += 1;
+  }
+  return n;
+}
+
+const zeilenVon = (order) => (Array.isArray(order?.lineItems) ? order.lineItems : order?.lineItems?.nodes ?? []);
+
+/**
+ * Wann ging das Muster an den Kunden? { am, quelle } oder null (kein Eintrag).
+ * am = null heisst: laut Status versendet/abgeschlossen, aber ohne Datum.
+ */
+export function versandAm(order, statusAlle = null) {
+  const zeilen = zeilenVon(order).filter((li) => li?.id && (li.currentQuantity ?? li.quantity ?? 1) > 0);
+  if (statusAlle && zeilen.length) {
+    const eintraege = zeilen.map((li) => statusAlle[`${order.id}::${li.id}`]);
+    if (eintraege.every((e) => e && AB_RAUS.has(e.status))) {
+      const zeiten = eintraege.map((e) => e.rausAm).filter(Boolean).sort();
+      // wie positionsStand in auftragsverlauf.mjs: spaeteste vorhandene rausAm, auch wenn nicht jede eine hat
+      return { am: zeiten.at(-1) ?? null, quelle: 'status' };
+    }
+  }
+  if (String(order?.displayFulfillmentStatus ?? '').toUpperCase() === 'FULFILLED') {
+    const am = (order.fulfillments ?? []).filter((f) => !/CANCEL|FAIL|ERROR/i.test(String(f?.status ?? ''))).map((f) => f.createdAt).filter(Boolean).sort().at(-1);
+    if (am) return { am, quelle: 'shopify' };
+  }
+  return null;
+}
+
+/** Stufe aus VERSAND_STUFEN fuer eine Musterbestellung. */
+export function versandStufe(bestelltIso, versand) {
+  if (!versand) return VERSAND_STUFEN[5];
+  if (!versand.am) return VERSAND_STUFEN[4];
+  const n = werktage(bestelltIso, versand.am);
+  return n <= 2 ? VERSAND_STUFEN[0] : n <= 5 ? VERSAND_STUFEN[1] : n <= 10 ? VERSAND_STUFEN[2] : VERSAND_STUFEN[3];
+}
 
 /** Reihenfolge zaehlt: "Teppich nach Mass" vor "Teppichboden" vor "Teppich". */
 const GRUPPEN = [
@@ -112,8 +179,9 @@ export function istWarenPosition(p) {
  * @param {number}   o.tage       Musterbestellungen der letzten N Tage (Standard 90)
  * @param {number}   o.nachTagen  Kauffenster nach dem Muster (Standard 30)
  * @param {number}   o.jetzt      Zeitpunkt in ms (Standard Date.now())
+ * @param {object}   [o.statusAlle] Positionsstatus (auftragsstatus.json); ohne nur Shopify-Versand
  */
-export function musterKauf(orders = [], { tage = 90, nachTagen = 30, jetzt = Date.now() } = {}) {
+export function musterKauf(orders = [], { tage = 90, nachTagen = 30, jetzt = Date.now(), statusAlle = null } = {}) {
   const von = jetzt - tage * TAG_MS;
   const gueltig = orders.filter((o) => !o.cancelledAt && !istTestbestellung(o));
   const kundeVon = kundenZuordnung(gueltig);
@@ -131,7 +199,7 @@ export function musterKauf(orders = [], { tage = 90, nachTagen = 30, jetzt = Dat
       const bisher = muster.get(kunde);
       if (!bisher || zeit < bisher.zeit) {
         const text = pos.map((p) => `${p.titel} ${p.produkt}`).join(' ');
-        muster.set(kunde, { zeit, gruppe: warengruppe(text), name: o.name });
+        muster.set(kunde, { zeit, gruppe: warengruppe(text), name: o.name, stufe: versandStufe(o.createdAt, versandAm(o, statusAlle)), monat: berlinTag(o.createdAt).slice(0, 7) });
       }
     }
     if (ware.length) {
@@ -143,13 +211,16 @@ export function musterKauf(orders = [], { tage = 90, nachTagen = 30, jetzt = Dat
   const gruppen = {};
   const leer = () => ({ musterkunden: 0, reif: 0, kaufReif: 0, fensterOffen: 0, kaufOffen: 0, tageBisKauf: [], tageBisKaufOffen: [], gekauft: {} });
   const summe = leer();
+  const versand = Object.fromEntries(VERSAND_STUFEN.map((s) => [s, leer()]));
+  const monate = {};
   for (const [kunde, m] of muster) {
     const g = (gruppen[m.gruppe] ??= leer());
+    const mo = (monate[m.monat] ??= leer());
     const kauf = (waren.get(kunde) ?? [])
       .filter((w) => w.zeit > m.zeit && w.zeit <= m.zeit + nachTagen * TAG_MS)
       .sort((a, b) => a.zeit - b.zeit)[0];
     const reif = m.zeit + nachTagen * TAG_MS <= jetzt;
-    for (const z of [g, summe]) {
+    for (const z of [g, summe, versand[m.stufe], mo]) {
       z.musterkunden += 1;
       if (reif) z.reif += 1; else z.fensterOffen += 1;
       if (kauf) {
@@ -170,6 +241,9 @@ export function musterKauf(orders = [], { tage = 90, nachTagen = 30, jetzt = Dat
     bestellungen: { geprueft: orders.length, gezaehlt: gueltig.length, musterOhneKunde: ohneKunde },
     gesamt: fertig(summe),
     gruppen: Object.fromEntries(Object.entries(gruppen).sort((a, b) => b[1].musterkunden - a[1].musterkunden).map(([k, v]) => [k, fertig(v)])),
+    versandQuelle: statusAlle ? 'Positionsstatus + Shopify-Versand' : 'nur Shopify-Versand (ohne Positionsstatus)',
+    versand: Object.fromEntries(Object.entries(versand).map(([k, v]) => [k, fertig(v)])),
+    monate: Object.fromEntries(Object.keys(monate).sort().map((k) => [k, fertig(monate[k])])),
   };
 }
 

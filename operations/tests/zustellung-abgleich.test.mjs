@@ -59,7 +59,7 @@ test('domainsAusAdressen: nur fremde Firmendomains, ohne Freemail und eigene', (
 });
 
 test('istRelevant: AB, Rechnung, Avis, Lieferschein ja; Werbung und Abwesenheit nein', () => {
-  for (const b of ['Auftragsbestätigung 123', 'Rechnung 8191', 'Avisierung Vorgang 5', 'Ihr Lieferschein', 'Orderbevestiging 260007522', 'Bestellbestätigung B2026-1']) assert.equal(istRelevant(b), true, b);
+  for (const b of ['Auftragsbestätigung 123', 'Rechnung 8191', 'Avisierung Vorgang 5', 'Ihr Lieferschein', 'Orderbevestiging 990007522', 'Bestellbestätigung B2026-1']) assert.equal(istRelevant(b), true, b);
   for (const b of ['Neue Kollektion 2027', 'Automatische Antwort: Auftragsbestätigung 1', 'Unzustellbar: Rechnung 4']) assert.equal(istRelevant(b), false, b);
 });
 

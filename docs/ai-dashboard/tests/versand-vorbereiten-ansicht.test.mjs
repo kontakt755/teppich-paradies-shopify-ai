@@ -50,7 +50,7 @@ test('Karte GLS: Kopierblock mit Feldern, offen; Packstation-Hinweis; ohne Vorsc
   assert.match(gls, /<details class="vv-block" open><summary>Felder für das GLS-Portal/);
   assert.match(gls, /Alles kopieren/);
   assert.doesNotMatch(gls, /Auftragstext/);
-  const keiner = versandKarteHtml(kandidat({ weg: { weg: null, grund: 'Maße fehlen – Rolle bitte messen und wiegen.', geschaetzt: true, kosten: null }, portal: null }));
+  const keiner = versandKarteHtml(kandidat({ weg: { weg: null, grund: 'Maße fehlen – Rolle bitte messen, dann kommt der Vorschlag.', geschaetzt: true, kosten: null }, portal: null }));
   assert.match(keiner, /Noch kein Vorschlag/);
 });
 

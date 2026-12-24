@@ -208,6 +208,9 @@ details.card.section { margin-top: 14px; }
 details.card > summary { padding: 16px 18px; margin-bottom: 0; cursor: pointer; list-style: none; }
 details.card > summary::-webkit-details-marker { display: none; }
 details.card > summary::marker { content: ""; }
+/* Schlichte Karten ohne eigenes Aufklapp-Zeichen (Summary ist hier kein Flex-Container). */
+details.card:not(.section):not(.seo-paar) > summary::before { content: '▸'; margin-right: 8px; color: var(--text-2); }
+details.card[open]:not(.section):not(.seo-paar) > summary::before { content: '▾'; }
 details.card .details-body { padding: 0 18px 16px; }
 .collapsible-head { display: flex; align-items: center; gap: 10px; }
 .collapsible-head .chev { flex: none; display: inline-block; color: var(--text-3); font-size: 1rem; transition: transform .12s ease; }
@@ -449,6 +452,7 @@ table.tasks .gapc { color: var(--warn); font-size: .8rem; }
 .field { display: flex; flex-direction: column; gap: 5px; font-size: .88rem; }
 .field label { font-weight: 600; }
 .field textarea { min-height: 80px; resize: vertical; }
+.kopier-text { display: block; width: 100%; box-sizing: border-box; field-sizing: content; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; resize: vertical; }
 .field .hint { color: var(--text-3); font-size: .8rem; }
 .dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .missing { margin: 0; padding-left: 18px; color: var(--warn); font-size: .86rem; }
@@ -484,7 +488,19 @@ table.tasks .gapc { color: var(--warn); font-size: .8rem; }
 /* Toasts */
 .toasts { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 90; }
 .toast { background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-size: .88rem; box-shadow: var(--shadow); }
-.toast.crit { background: var(--crit); color: var(--bg); }
+.toast.crit, .toast.err { background: var(--crit); color: var(--bg); }
+/* Fehlerhinweise der Ladenpost bleiben stehen (kern/helfer.mjs). Solange einer steht, laesst die Seite unten seine Hoehe
+   frei: so laesst sich jeder Knopf darunter hervorrollen. */
+.toast.err { display: flex; align-items: center; gap: 12px; line-height: 1.4; }
+.toast.err .toast-knopf { flex: none; max-width: 112px; min-height: 44px; margin-left: 0; }
+/* Nur der neueste ist zu sehen, sein Knopf zaehlt die uebrigen: drei lange nahmen am Handy zwei Drittel der Hoehe. */
+.toast.err:has(~ .toast.err) { display: none; }
+/* Springt der Fokus per Tabulator weiter, rollt der Browser den Knopf ueber den Hinweis, nicht darunter. */
+html:has(.toast.err) { scroll-padding-bottom: calc(var(--hinweis-h, 0px) + var(--tabbar-h, 0px)); }
+/* Dialog, Blatt, Suche oder Menue offen: der Hinweis wartet und steht danach wieder da. Oben laege er sonst dauerhaft ueber
+   deren Feldern ("Fehler melden" gleich nach einem Fehler). */
+body.nav-offen .toast.err, body:has(#dialogRoot .dialog-backdrop, #sheetRoot .sheet-backdrop, #paletteRoot .palette-backdrop) .toast.err { display: none; }
+body:has(.toast.err) #main::after { content: ''; display: block; height: var(--hinweis-h, 0px); }
 
 /* Skeleton */
 .skeleton { display: flex; flex-direction: column; gap: 14px; }

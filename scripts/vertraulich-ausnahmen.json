@@ -1,0 +1,257 @@
+{
+  "_hinweis": "Bekannte Fehlalarme von scripts/vertraulich-guard.mjs. Nur eng gefasste Stellen mit Grund; nie Namen, Kundendaten oder echte Werte eintragen - die Datei ist oeffentlich.",
+  "ausnahmen": [
+    {
+      "datei": "content/ratgeber/teppichboden/teppich-ketteln-kosten.html",
+      "regel": "preis",
+      "enthaelt": "die Kettelung kostet dann",
+      "grund": "Verkaufspreis des Kettelservice im Ratgeber, steht öffentlich im Shop"
+    },
+    {
+      "datei": "docs/ai-dashboard/lib/einkauf-ueber-verkauf.mjs",
+      "regel": "preis",
+      "enthaelt": "Einkauf 60,00 € netto · Verkauf 50,00 € netto",
+      "grund": "Beispieltext mit erfundenen Beträgen"
+    },
+    {
+      "datei": "docs/ai-dashboard/tests/einkauf-ueber-verkauf.test.mjs",
+      "regel": "preis",
+      "enthaelt": "Einkauf 60,00 € netto · Verkauf 50,00 € netto",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "docs/ai-dashboard/tests/bestellvorbereitung-api.test.mjs",
+      "regel": "preis",
+      "enthaelt": "artikelnummer: 'A-4711', handle: 'testdiele'",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "docs/ai-dashboard/tests/laden.test.mjs",
+      "regel": "preis",
+      "enthaelt": "10,00 € laut AB, 11,00 €/",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "docs/ai-dashboard/tests/onlineshop.test.mjs",
+      "regel": "preis",
+      "enthaelt": "rund 40 € im Einkauf",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "docs/control-center/ARCHITEKTUR.md",
+      "regel": "preis",
+      "enthaelt": "EK-Liste passt (m², 0,01 m² Konfigurator",
+      "grund": "Einheiten der Liste, kein Preis"
+    },
+    {
+      "datei": "docs/shop-tests.md",
+      "regel": "preis",
+      "enthaelt": "Einzige verbleibende m2-Angabe: Satz",
+      "grund": "Verkaufspreis im Konfigurator; „Satz“ meint einen Textsatz"
+    },
+    {
+      "datei": "domains/lieferanten/kleinmengen-dropshipping-2026-09-10.md",
+      "regel": "preis",
+      "enthaelt": "Ein Satz, keine Entschuldigung",
+      "grund": "Verkaufspreis; „Ein Satz“ meint einen Textsatz"
+    },
+    {
+      "datei": "operations/lib/ausschreibung-eignung.mjs",
+      "regel": "preis",
+      "enthaelt": "Betraege im Satz:",
+      "grund": "Kommentar zur Texterkennung; „Satz“ meint einen Textsatz"
+    },
+    {
+      "datei": "operations/lib/lieferanten.beispiel.json",
+      "regel": "preis",
+      "enthaelt": "Nur Beispielwerte, echte Saetze nur privat",
+      "grund": "Vorlage, die Datei nennt nur Beispielwerte"
+    },
+    {
+      "datei": "operations/lib/onlineshop-gewinn.mjs",
+      "regel": "preis",
+      "enthaelt": "p.vollerollenbreite > p.flaeche + 0.01",
+      "grund": "Programmcode: Toleranz oder Einheit, kein Preis"
+    },
+    {
+      "datei": "operations/lib/onlineshop-gewinn.mjs",
+      "regel": "preis",
+      "enthaelt": "z.vk_einheit === '0,01 m² (Konfigurator)'",
+      "grund": "Programmcode: Toleranz oder Einheit, kein Preis"
+    },
+    {
+      "datei": "operations/lib/onlineshop-gewinn.mjs",
+      "regel": "preis",
+      "enthaelt": "nah(z.ek_bezug * z.menge_bezug",
+      "grund": "Programmcode: Toleranz oder Einheit, kein Preis"
+    },
+    {
+      "datei": "operations/tests/bestellwarnung.test.mjs",
+      "regel": "preis",
+      "enthaelt": "Mindermenge 10 je Bestellung: 21,2 € Einkauf",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "operations/tests/bestellwarnung.test.mjs",
+      "regel": "preis",
+      "enthaelt": "etwa 120 € mehr Fläche im Einkauf",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "operations/tests/bestellwarnung.test.mjs",
+      "regel": "preis",
+      "enthaelt": "EK([eZeile('ART-1', 10)])",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "operations/tests/bestellwarnung.test.mjs",
+      "regel": "preis",
+      "enthaelt": "20 € mehr Einkauf",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "operations/tests/bestellwarnung.test.mjs",
+      "regel": "preis",
+      "enthaelt": "12 m zum Satz ab 6 m²",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "operations/tests/fixtures/ladenpost-ki-gegenbeispiele.mjs",
+      "regel": "preis",
+      "enthaelt": "Velours EK 12,50 € bei Grosshandel Mustermann",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "operations/tests/fixtures/ladenpost-ki-gegenbeispiele.mjs",
+      "regel": "preis",
+      "enthaelt": "['EK aus Notiz', 'der Velours kostet 12,50 €",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "operations/tests/fixtures/ladenpost-ki-probelauf.json",
+      "regel": "preis",
+      "enthaelt": "einen Einkauf von ca. 1.200 Euro",
+      "grund": "erfundene Kundenanfrage; „Einkauf“ meint den Kauf des Kunden"
+    },
+    {
+      "datei": "operations/tests/kettel-wegvergleich.test.mjs",
+      "regel": "preis",
+      "enthaelt": "ekRohwareJeM2: v(10)",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "operations/tests/ladenpost-ki-gegenbeispiele.test.mjs",
+      "regel": "preis",
+      "enthaelt": "for (const satz of ['der Velours kostet 12,50 pro m²",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "operations/tests/onlineshop-gewinn.test.mjs",
+      "regel": "preis",
+      "enthaelt": "Einkauf 3/m² bei 6 netto",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "operations/tests/onlineshop-gewinn.test.mjs",
+      "regel": "preis",
+      "enthaelt": "menge_bezug: 0.01, ek_vk_einheit: 0.2",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "operations/tests/onlineshop-gewinn.test.mjs",
+      "regel": "preis",
+      "enthaelt": "variante('Taupe', 0.39",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "operations/tests/onlineshop-gewinn.test.mjs",
+      "regel": "preis",
+      "enthaelt": "33,32 brutto je m² = 28 netto",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "operations/tests/onlineshop-gewinn.test.mjs",
+      "regel": "preis",
+      "enthaelt": "ekAufschlag: { A: 0.25 }",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "operations/tests/rechnungspruefung-vorgang.test.mjs",
+      "regel": "preis",
+      "enthaelt": "pruefeSatz('Kettelleiste Test",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "operations/tests/rechnungspruefung-vorgang.test.mjs",
+      "regel": "preis",
+      "enthaelt": "pruefeSatz('Ketteln Teppich 10,00 lfdm",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "operations/tests/rechnungspruefung-vorgang.test.mjs",
+      "regel": "preis",
+      "enthaelt": "position: 'Ketteln Teppich', art: 'satz', ab: 1.1",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "operations/tests/sekretaer-frage.test.mjs",
+      "regel": "preis",
+      "enthaelt": "schwaerzen('EK 12,50')",
+      "grund": "Testdaten, Werte frei erfunden"
+    },
+    {
+      "datei": "qa/tests/cart-formzuschlag.test.mjs",
+      "regel": "preis",
+      "enthaelt": "In der Kasse steht die Menge ohne Komma",
+      "grund": "„Satz“ meint einen Textsatz, Verkaufspreis oder Verlegegebiet"
+    },
+    {
+      "datei": "qa/tests/verlegegebiet-pruefung.test.mjs",
+      "regel": "preis",
+      "enthaelt": "Die verdrahtete Zahl steht noch im Satz",
+      "grund": "„Satz“ meint einen Textsatz, Verkaufspreis oder Verlegegebiet"
+    },
+    {
+      "datei": "qa/tests/verlegegebiet-pruefung.test.mjs",
+      "regel": "preis",
+      "enthaelt": "zwei aktive Saetze: 0,00 € ab 50 €",
+      "grund": "„Satz“ meint einen Textsatz, Verkaufspreis oder Verlegegebiet"
+    },
+    {
+      "datei": "snippets/price-filter.liquid",
+      "regel": "preis",
+      "enthaelt": "Ohne diesen Satz sucht jemand bei Klickvinyl",
+      "grund": "„Satz“ meint einen Textsatz, Verkaufspreis oder Verlegegebiet"
+    },
+    {
+      "datei": "automation/reports/SHP-014.md",
+      "regel": "zahlen",
+      "enthaelt": "Budget-friendly",
+      "grund": "„Budget“ meint die Preisklasse eines Teppichs, die Beträge sind Shoppreise"
+    },
+    {
+      "datei": "automation/reports/SHP-014.md",
+      "regel": "zahlen",
+      "enthaelt": "| Budget;",
+      "grund": "„Budget“ meint die Preisklasse eines Teppichs, die Beträge sind Shoppreise"
+    },
+    {
+      "datei": "automation/reports/SHP-014.md",
+      "regel": "zahlen",
+      "enthaelt": "Nadelvlies (budget)",
+      "grund": "„Budget“ meint die Preisklasse eines Teppichs, die Beträge sind Shoppreise"
+    },
+    {
+      "datei": "docs/analyse/ebay-marktanalyse-2026-11.md",
+      "regel": "zahlen",
+      "enthaelt": "| Umsatz in Treffern |",
+      "grund": "Marktdaten fremder Anbieter aus öffentlichen Treffern"
+    },
+    {
+      "datei": "docs/weiterentwicklung/sonderposten.md",
+      "regel": "zahlen",
+      "enthaelt": "| Weg | Zuverlässigkeit | Aufwand | Kosten |",
+      "grund": "Vergleich technischer Wege, keine Geschäftszahl"
+    }
+  ]
+}

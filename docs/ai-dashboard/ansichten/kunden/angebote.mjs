@@ -11,7 +11,8 @@ import { emptyState, stoerungState } from '../../bausteine/karten.mjs';
 import { istNurLesend } from '../../kern/sitzung.mjs';
 import { angebotAdminLink, angebotNachricht, angebotVollstaendig, whatsappLink } from '../../lib/angebot-nachricht.mjs';
 import { kunden } from './gemeinsam.mjs';
-import { lexwareKennzahlen, sortiereLexware, LEXWARE_SORTIERUNG } from '../../lib/lexware-kennzahlen.mjs';
+import { lexwareKennzahlen, LEXWARE_SORTIERUNG } from '../../lib/lexware-kennzahlen.mjs';
+import { ABSAGE_GRUENDE, CHANCE_LABEL, NACHFASS_KNOEPFE, NACHFASS_LABEL, geaenderteFelder, heuteAnrufen, mailStandAlt, erkennungText, ohneAdresseText, dranText, wartetText, nachfassFaelligZahl, nachfassMailLink, telefonLink, vorgangReihe } from '../../lib/angebote-nachfassen.mjs';
 
 export function ensureKundenAngebote() {
   if (kunden.angebote || kunden.loadingAngebote) return;
@@ -22,8 +23,8 @@ export function ensureKundenAngebote() {
   });
 }
 
-// Lexware ist Inhabersache; der Server antwortet anderen Rollen mit 403 (NUR_INHABER).
-function darfLexware() { const r = state.session?.benutzer?.rolle; return !r || r === 'inhaber'; }
+// "Angebote nachfassen": Inhaber und Mitarbeiter (Inhaber 23.12.2026, mit Betraegen); "lesen" bekommt vom Server 403.
+export function darfLexware() { const r = state.session?.benutzer?.rolle; return !r || r === 'inhaber' || r === 'mitarbeiter'; }
 
 export function ensureLexwareAngebote() {
   if (!darfLexware() || kunden.lexware || kunden.loadingLexware) return;
@@ -34,33 +35,122 @@ export function ensureLexwareAngebote() {
   });
 }
 
-/** Zahl am Reiter und auf "Heute": heute faellige Lexware-Angebote (dieselbe Menge wie der Block darunter). */
+/**
+ * Zahl am Reiter und auf "Heute": Kunden, bei denen heute Nachfassen dran ist oder die auf uns warten
+ * ("Heute anrufen" und "Weitere, die heute dran sind" darunter). Aelter als 60 Tage zaehlt nicht mit -
+ * das ist eine eigene Entscheidung.
+ */
 export function lexwareFaelligAnzahl() {
-  return (kunden.lexware?.zeilen || []).filter(z => z.faellig).length;
+  return nachfassFaelligZahl(kunden.lexware)?.faellig || 0;
 }
 
-const NACHFASS_LABEL = { offen: 'Offen', nicht_erreicht: 'Nicht erreicht', angerufen: 'Angerufen', erledigt: 'Erledigt' };
+/** Davon Kunden, deren letzte Mail noch auf unsere Antwort wartet - auf "Heute" eigens und rot. */
+export function lexwareWartenAnzahl() {
+  return nachfassFaelligZahl(kunden.lexware)?.wartetAufUns || 0;
+}
 
-function lexwareZeile(z) {
-  const stand = z.status !== 'offen' ? `<span class="small muted">${esc(NACHFASS_LABEL[z.status] || z.status)}${z.aktualisiertVon ? ` von ${esc(z.aktualisiertVon)}` : ''}${z.aktualisiertAm ? `, ${esc(fmtDateTime(z.aktualisiertAm))}` : ''}</span>` : '';
-  const knoepfe = istNurLesend() ? '' : ['nicht_erreicht', 'angerufen', 'erledigt'].map(s => `<button type="button" class="btn btn-sm${z.status === s ? ' btn-primary' : ' btn-ghost'}" data-lexware-nachfass="${esc(z.id)}" data-status="${s}">${esc(NACHFASS_LABEL[s])}</button>`).join('');
-  return `<div class="row">
+const tageKurz = n => `${n} ${n === 1 ? 'Tag' : 'Tagen'}`;
+const tagDe = d => (/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || '')) || []).slice(1).reverse().join('.');
+
+function vermerkText(v) {
+  const teile = [];
+  if (v.status !== 'offen') {
+    const grund = v.status === 'abgesagt' && v.absagegrund ? `: ${ABSAGE_GRUENDE[v.absagegrund] || v.absagegrund}` : '';
+    teile.push(`${esc(NACHFASS_LABEL[v.status] || v.status)}${esc(grund)}${v.vermerkVon ? ` von ${esc(v.vermerkVon)}` : ''}${v.vermerkAm ? `, ${esc(fmtDateTime(v.vermerkAm))}` : ''}`);
+  }
+  if (v.zustaendig) teile.push(`zuständig: ${esc(v.zustaendig)}`);
+  if (v.wiedervorlage) teile.push(`Wiedervorlage ${esc(tagDe(v.wiedervorlage))}`);
+  const zeilen = teile.length ? `<div class="small muted">${teile.join(' · ')}</div>` : '';
+  return zeilen + (v.notiz ? `<div class="small nachfass-notiz">Notiz: ${esc(v.notiz)}</div>` : '');
+}
+
+/**
+ * Warum ist der Kunde heute dran? Ein Satz, damit niemand raten muss. Bei "Kunde wartet auf uns" steht nur,
+ * DASS und WANN er schrieb - aus kontakt@ nie Betreff oder Inhalt (Vertraulichkeit, Inhaber 23.12.2026).
+ */
+export function warumText(v) {
+  const inhaber = state.session?.benutzer?.rolle === 'inhaber';
+  const abgleich = kunden.lexware?.abgleich;
+  const stand = { geprueft: Boolean(abgleich?.stand), kontakt: inhaber && Boolean(abgleich?.kontakt) };
+  if (v.stufe === 'wartet_auf_uns') {
+    return `<div class="nachfass-warum crit">${esc(wartetText(v, { inhaber, kontakt: stand.kontakt }))}</div>`;
+  }
+  if (v.stufe === 'faellig' || v.stufe === 'entscheiden') return `<div class="nachfass-warum">${esc(dranText(v, stand))}</div>`;
+  return '';
+}
+
+function ergebnisKnoepfe(v) {
+  if (istNurLesend()) return '';
+  const knopf = st => `<button type="button" class="btn btn-sm${v.status === st ? ' btn-primary' : ' btn-ghost'}" data-lexware-nachfass="${esc(v.id)}" data-status="${st}" aria-pressed="${v.status === st}">${esc(NACHFASS_LABEL[st])}</button>`;
+  const absage = `<select class="btn btn-sm btn-ghost" data-lexware-absage="${esc(v.id)}" aria-label="Abgesagt mit Grund vermerken">
+      <option value="">Abgesagt, weil …</option>
+      ${Object.entries(ABSAGE_GRUENDE).map(([k, t]) => `<option value="${esc(k)}">${esc(t)}</option>`).join('')}
+    </select>`;
+  const mehr = `<details class="nachfass-mehr"><summary>Notiz, Wiedervorlage, zuständig</summary>
+      <div class="nachfass-felder" data-lexware-felder="${esc(v.id)}">
+        <label>Notiz <input type="text" name="notiz" maxlength="500" value="${esc(v.notiz || '')}" placeholder="ein Satz zum Gespräch"></label>
+        <label>Wiedervorlage <input type="date" name="wiedervorlage" value="${esc(v.wiedervorlage || '')}"></label>
+        <label>Zuständig <input type="text" name="zustaendig" maxlength="40" value="${esc(v.zustaendig || '')}" placeholder="Name oder Kürzel"></label>
+        <button type="button" class="btn btn-sm" data-lexware-felder-speichern="${esc(v.id)}">Speichern</button>
+      </div></details>`;
+  return `<div class="r nachfass-knoepfe">${NACHFASS_KNOEPFE.map(knopf).join('')}${absage}</div><div class="nachfass-mehr-zeile">${mehr}</div>`;
+}
+
+/** Eine Zeile je Kunde: wer, warum jetzt, wie gross, anrufen oder Mail vorbereiten, Ergebnis vermerken. */
+function nachfassZeile(v) {
+  const tel = telefonLink(v.telefon);
+  // Schreibt der Kunde, braucht er eine Antwort auf seine Mail, keinen Nachfass-Standardtext.
+  const mail = v.stufe === 'wartet_auf_uns' ? null : nachfassMailLink(v);
+  const weitere = v.weitere.length ? ` <span class="small muted">+${v.weitere.length} weitere (${esc(v.weitere.join(', '))})</span>` : '';
+  const kontakt = [
+    tel ? `<a class="btn btn-sm" href="${esc(tel)}">Anrufen ${esc(v.telefon)}</a>` : '',
+    mail ? `<a class="btn btn-sm" href="${esc(mail)}" title="Öffnet Ihr Mailprogramm mit fertigem Text. Abschicken tun Sie selbst.">E-Mail vorbereiten</a>` : '',
+    v.url ? `<a class="btn btn-sm btn-ghost" href="${esc(v.url)}" target="_blank" rel="noopener">In Lexware öffnen ↗</a>` : '',
+  ].filter(Boolean).join('');
+  const ohneKontakt = !tel && !mail ? '<div class="small muted">Telefon und E-Mail stehen im Angebot in Lexware.</div>' : '';
+  const chance = v.chance ? ` · ${esc(CHANCE_LABEL[v.chance])}` : '';
+  return `<div class="row nachfass-zeile${v.stufe === 'wartet_auf_uns' ? ' wartet-auf-uns' : ''}">
     <div>
-      <div class="t">${esc(z.nummer)} · ${esc(z.kunde || 'ohne Kundennamen')} ${z.faellig ? '<span class="badge gap">nachfassen</span>' : ''}</div>
-      <div class="m">vom ${esc(fmtDate(z.datum))} · seit ${z.alterTage} ${z.alterTage === 1 ? 'Tag' : 'Tagen'} ohne Rückmeldung</div>
-      ${stand ? `<div>${stand}</div>` : ''}
+      <div class="t">${esc(v.kunde || 'ohne Kundennamen')} · ${esc(v.nummer)}${weitere}</div>
+      <div class="m">${esc(geldText(v))} brutto · Angebot vom ${esc(fmtDate(v.datum))}, seit ${esc(tageKurz(v.alterTage))} offen${chance}</div>
+      ${warumText(v)}${vermerkText(v)}${ohneKontakt}
     </div>
-    <div class="r">
-      <div class="t">${betragText(z.betrag, z.waehrung)}</div>
-      ${z.url ? `<a class="btn btn-sm" href="${esc(z.url)}" target="_blank" rel="noopener" title="Kontakt und Telefonnummer stehen im Angebot">In Lexware öffnen ↗</a>` : ''}
+    <div class="r nachfass-kontakt">${kontakt}</div>
+    ${ergebnisKnoepfe(v)}
+  </div>`;
+}
+
+const SORTIERER = {
+  nutzen: vorgangReihe,
+  betrag: (a, b) => b.betrag - a.betrag || b.alterTage - a.alterTage,
+  alter: (a, b) => b.alterTage - a.alterTage || b.betrag - a.betrag,
+};
+const sortiereVorgaenge = (liste, nach) => [...liste].sort(SORTIERER[nach] || vorgangReihe);
+
+function gruppe(titel, liste, { offen = false, leer = '', zeile = nachfassZeile } = {}) {
+  if (!liste.length) return leer ? `<h3 class="nachfass-titel">${esc(titel)}</h3>${emptyState(leer, '')}` : '';
+  const zeilen = `<div class="rows">${liste.map(zeile).join('')}</div>`;
+  if (offen) return `<h3 class="nachfass-titel">${esc(titel)} <span class="badge gap">${liste.length}</span></h3>${zeilen}`;
+  return `<details class="nachfass-gruppe"><summary>${esc(titel)} (${liste.length})</summary>${zeilen}</details>`;
+}
+
+/** Ausgeblendet mit Grund: automatisch erkannt (Variante, Termin, Rechnung) oder als Ergebnis vermerkt. */
+function ausgeblendetZeile(x) {
+  const oeffnen = x.vorgang && !istNurLesend()
+    ? `<button type="button" class="btn btn-sm btn-ghost" data-lexware-nachfass="${esc(x.id)}" data-status="offen">Wieder öffnen</button>` : '';
+  return `<div class="row nachfass-zeile">
+    <div>
+      <div class="t">${esc(x.kunde || 'ohne Kundennamen')} · ${esc(x.nummer)}</div>
+      <div class="m">${esc(geldText(x))} brutto · ${esc(x.grund)}</div>
     </div>
-    ${knoepfe ? `<div class="r" style="grid-column:1 / -1">${knoepfe}</div>` : ''}
+    <div class="r">${x.url ? `<a class="btn btn-sm btn-ghost" href="${esc(x.url)}" target="_blank" rel="noopener">In Lexware öffnen ↗</a>` : ''}${oeffnen}</div>
   </div>`;
 }
 
 /**
- * Offene Lexware-Angebote (w-351): ab Tag 5 anrufen, nach einem Anruf ab Tag 12 noch einmal.
- * Angenommene oder abgelehnte Angebote fallen beim naechsten Abruf von selbst heraus.
+ * Offene Lexware-Angebote nachfassen (w-351, Ausbau ANGEBOTE-BAU 23.12.2026): oben hoechstens fuenf Karten
+ * "Heute anrufen" - zuerst wer auf uns wartet, dann nach Nutzen (Chance x Betrag); Erledigtes ist mit Grund
+ * ausgeblendet. Vermerke bleiben im Control Center; in Lexware wird nichts geaendert, verschickt wird nichts.
  */
 function lexwareBlock() {
   if (!darfLexware()) return '';
@@ -69,57 +159,92 @@ function lexwareBlock() {
   if (!d && kunden.loadingLexware) return `<div class="empty">Lade Lexware-Angebote …</div>`;
   if (d?.fehler) return stoerungState(d, 'Die Lexware-Angebote');
   if (!d || !d.verfuegbar) return emptyState('Noch keine Lexware-Angebote abgerufen.', d?.hinweis || '');
-  const sortierung = state.route.params.get('las') === 'betrag' ? 'betrag' : 'alter';
-  const offen = sortiereLexware(d.zeilen.filter(z => z.status !== 'erledigt'), sortierung);
-  const faellig = offen.filter(z => z.faellig);
-  const rest = offen.filter(z => !z.faellig);
-  const summe = faellig.reduce((s, z) => s + (z.betrag || 0), 0);
+  const sortierung = Object.hasOwn(LEXWARE_SORTIERUNG, state.route.params.get('las') || '') ? state.route.params.get('las') : 'nutzen';
+  const vorgaenge = d.vorgaenge || [];
+  const { karten, rest } = heuteAnrufen(vorgaenge);
+  const je = stufe => sortiereVorgaenge(vorgaenge.filter(v => v.stufe === stufe), sortierung);
+  const ausgeblendet = d.ausgeblendet || [];
+  const inhaber = state.session?.benutzer?.rolle === 'inhaber';
+  const alt = mailStandAlt(d.abgleich);
+  const ohneAdresse = [erkennungText(d.abgleich), ohneAdresseText(d.abgleich)].filter(Boolean).join(' ');
+  const abgleichHinweis = (d.abgleich?.fehler?.length ? `<p class="notice warn small">${esc(d.abgleich.fehler.join(' · '))}</p>` : '')
+    + (alt ? `<p class="notice warn small">Mails: Stand von ${esc(fmtDateTime(alt))} – neuere Kundenmails fehlen noch.</p>` : '')
+    + (ohneAdresse ? `<p class="small muted">${esc(ohneAdresse)}</p>` : '');
   return `
-    <h2 style="margin:0 0 6px">Lexware-Angebote nachfassen</h2>
-    <p class="small muted" style="margin:0 0 10px">Offene Angebote aus Lexware, Stand ${esc(fmtDateTime(d.stand))}. Ab 5 Tagen ohne Rückmeldung anrufen, nach einem Anruf ab Tag 12 noch einmal.${faellig.length ? ` Heute ${faellig.length} dran, zusammen ${geldText({ betrag: summe })}.` : ''}</p>
+    <h2 style="margin:0 0 6px">Angebote nachfassen</h2>
+    <p class="small muted" style="margin:0 0 10px">Hier steht, welcher Kunde heute dran ist, warum, und wer sich kümmert – je Kunde das höchste offene Angebot aus Lexware (Stand ${esc(fmtDateTime(d.stand))}). Ganz oben stehen Kunden, die uns geschrieben haben und noch auf Antwort warten. Was Sie hier vermerken, ändert in Lexware nichts und verschickt nichts.</p>
+    ${abgleichHinweis}
     ${lexwareKennzahlZeile(d, sortierung)}
-    <div class="rows">${faellig.length ? faellig.map(lexwareZeile).join('') : emptyState('Heute ist kein Angebot zum Nachfassen dran.', '')}</div>
-    ${rest.length ? `<details style="margin-top:10px"><summary>${rest.length} weitere offene Angebote (noch nicht dran)</summary><div class="rows">${rest.map(lexwareZeile).join('')}</div></details>` : ''}`;
+    ${gruppe(`Heute anrufen – die ${karten.length === 1 ? 'wichtigste' : `${karten.length} wichtigsten`}`, karten, { offen: true, leer: 'Heute ist bei keinem Kunden Nachfassen dran.' })}
+    ${gruppe('Weitere, die heute dran sind', sortiereVorgaenge(rest, sortierung))}
+    ${gruppe('Älter als 60 Tage – entscheiden: anrufen oder abschließen', je('entscheiden'))}
+    ${gruppe('Wartet oder noch nicht dran', [...je('wartet'), ...je('spaeter')])}
+    ${ausgeblendet.length ? `<details class="nachfass-gruppe"><summary>Ausgeblendet, weil erledigt (${ausgeblendet.length})</summary>
+      <p class="small muted" style="margin:6px 0">${inhaber ? 'Diese Angebote sind in Lexware noch offen, aber erledigt. Bitte in Lexware auf angenommen oder abgelehnt setzen – das macht nur ein Mensch.' : 'Diese Angebote sind erledigt und erscheinen deshalb nicht mehr oben.'}</p>
+      <div class="rows">${ausgeblendet.map(ausgeblendetZeile).join('')}</div></details>` : ''}`;
 }
 
 const tageText = n => `${n} ${n === 1 ? 'Tag' : 'Tagen'}`;
 
 /**
  * Eine ruhige Zeile ueber der Liste (w-486): wie viel liegt offen, wie alt, wie oft wird
- * aus einem Angebot ein Auftrag. Die Zahl "heute dran" steht schon im Satz darueber.
+ * aus einem Angebot ein Auftrag (nur Inhaber). Die Zahl "heute dran" steht schon im Satz darueber.
  */
 function lexwareKennzahlZeile(d, sortierung) {
   const k = lexwareKennzahlen(d);
   if (!k || !k.offen) return '';
   const teile = [
-    `${k.offen} offen, zusammen ${geldText({ betrag: k.summe })}`,
+    `${k.offen} offen${d.vorgaenge?.length ? ` bei ${d.vorgaenge.length} ${d.vorgaenge.length === 1 ? 'Kunde' : 'Kunden'}` : ''}, zusammen ${geldText({ betrag: k.summe })}`,
     k.mittelTage !== null ? `im Schnitt seit ${tageText(k.mittelTage)}` : null,
     k.aeltesteTage !== null ? `ältestes seit ${tageText(k.aeltesteTage)}` : null,
     k.quote !== null ? `Abschlussquote ${k.quote} % (12 Monate: ${k.angenommen} angenommen, ${k.abgelehnt} abgelehnt)` : null,
   ].filter(Boolean);
   const knoepfe = Object.entries(LEXWARE_SORTIERUNG).map(([wert, text]) =>
-    `<button type="button" class="btn btn-sm${sortierung === wert ? ' btn-primary' : ' btn-ghost'}" data-param="las" data-value="${wert === 'alter' ? '' : wert}" aria-pressed="${sortierung === wert}">${esc(text)}</button>`).join('');
+    `<button type="button" class="btn btn-sm${sortierung === wert ? ' btn-primary' : ' btn-ghost'}" data-param="las" data-value="${wert === 'nutzen' ? '' : wert}" aria-pressed="${sortierung === wert}">${esc(text)}</button>`).join('');
   return `<div class="small" style="display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 10px">
-    <span>${esc(teile.join(' · '))}</span><span style="display:flex;gap:6px">${knoepfe}</span></div>`;
+    <span>${esc(teile.join(' · '))}</span><span style="display:flex;flex-wrap:wrap;gap:6px">${knoepfe}</span></div>`;
 }
 
-async function lexwareNachfassSetzen(id, status) {
+async function lexwareVermerken(body, meldung) {
   try {
-    const r = await fetch('/api/angebote/lexware', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, status }) });
+    const r = await fetch('/api/angebote/lexware', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { toast(`Fehler: ${j.error || r.status}`, 'crit'); return; }
-    // Faelligkeit rechnet der Server; neu laden statt im Browser nachrechnen.
+    // Stufe und Reihenfolge rechnet der Server; neu laden statt im Browser nachrechnen.
     kunden.lexware = null;
     ensureLexwareAngebote();
-    toast(`Angebot: ${NACHFASS_LABEL[status]}`);
+    toast(meldung);
   } catch (e) { toast(`Fehler: ${e.message}`, 'crit'); }
 }
 
 export function lexwareKlick(e) {
   const b = e.target.closest('[data-lexware-nachfass]');
-  if (!b) return false;
-  e.preventDefault();
-  lexwareNachfassSetzen(b.dataset.lexwareNachfass, b.dataset.status);
+  if (b) {
+    e.preventDefault();
+    lexwareVermerken({ id: b.dataset.lexwareNachfass, status: b.dataset.status }, b.dataset.status === 'offen' ? 'Wieder geöffnet' : `Vermerkt: ${NACHFASS_LABEL[b.dataset.status]}`);
+    return true;
+  }
+  const f = e.target.closest('[data-lexware-felder-speichern]');
+  if (f) {
+    e.preventDefault();
+    const box = f.closest('[data-lexware-felder]');
+    // Nur geaenderte Felder senden; defaultValue ist der Wert beim Anzeigen (ein Kollege kann inzwischen gespeichert haben).
+    const feld = n => box?.querySelector(`[name="${n}"]`);
+    const namen = ['notiz', 'wiedervorlage', 'zustaendig'];
+    const neu = geaenderteFelder(Object.fromEntries(namen.map(n => [n, feld(n)?.value ?? ''])), Object.fromEntries(namen.map(n => [n, feld(n)?.defaultValue ?? ''])));
+    if (!Object.keys(neu).length) { toast('Nichts geändert'); return true; }
+    lexwareVermerken({ id: f.dataset.lexwareFelderSpeichern, ...neu }, 'Gespeichert');
+    return true;
+  }
+  return false;
+}
+
+/** "Abgesagt, weil …": ein Griff in die Auswahl vermerkt Ergebnis und Grund zusammen. */
+export function lexwareAenderung(e) {
+  const s = e.target.closest?.('select[data-lexware-absage]');
+  if (!s) return false;
+  if (!s.value) return true;
+  lexwareVermerken({ id: s.dataset.lexwareAbsage, status: 'abgesagt', absagegrund: s.value }, `Vermerkt: Abgesagt (${ABSAGE_GRUENDE[s.value]})`);
   return true;
 }
 

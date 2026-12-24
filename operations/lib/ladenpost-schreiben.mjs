@@ -33,12 +33,17 @@ export const markiereGelesen = (zugang, { id, gelesen }, o) => mitSchreiben(zuga
   pruefe(await befehl(`UID STORE ${await waehle(befehl, id)} ${gelesen ? '+' : '-'}FLAGS (\\Seen)`), 'STORE');
 }, o);
 
-/** Verschiebt genau eine Mail. `ziel` ist der Schluessel aus der Ordnerliste und muss auf dem Server stehen. */
-export async function verschiebe(zugang, { id, ziel }, o) {
+/**
+ * Verschiebt genau eine Mail. `ziel` ist der Schluessel aus der Ordnerliste und muss auf dem Server stehen.
+ * `vorher(art)`: laeuft mit der frisch geholten Art des Zielordners, unmittelbar vor dem Verschieben; wirft er, bleibt
+ * die Mail liegen.
+ */
+export async function verschiebe(zugang, { id, ziel, vorher = null }, o) {
   const roh = Buffer.from(String(ziel || ''), 'base64url').toString('utf8');
   const box = (await mitLadenpost(zugang, s => s.ordner(), o)).find(b => b.roh === roh);
   if (!box) throw new ImapFehler('Diesen Ordner gibt es nicht mehr.');
   if (idLesen(id).ordner === roh) return { nach: box.name, art: box.art };
+  await vorher?.(box.art);
   await mitSchreiben(zugang, async befehl => {
     const kann = pruefe(await befehl('CAPABILITY'), 'CAPABILITY').zeilen.join(' ');
     if (!/\b(?:MOVE|UIDPLUS)\b/i.test(kann)) throw new ImapFehler('IMAP: kein gezieltes Verschieben');
@@ -88,11 +93,13 @@ export async function sendeLadenmail(zugang, { an, kopie = [], betreff, text, an
   await versenden(smtpZugang(zugang), { ...mail, bcc: kopie, messageId: nachricht.messageId });
   let hinweis = null;
   try {
-    if (!box) throw new Error('Ordner fehlt');
+    let abgelegt = false;
     await mitSchreiben(zugang, async befehl => {
-      pruefe(await befehl(`APPEND ${imapText(box.roh)} (\\Seen)`, Buffer.from(nachricht.daten)), 'APPEND');
+      if (box) try { pruefe(await befehl(`APPEND ${imapText(box.roh)} (\\Seen)`, Buffer.from(nachricht.daten)), 'APPEND'); abgelegt = true; } catch { /* "Beantwortet" trotzdem setzen */ }
+      // Auch ohne Ablage: sonst saehe der naechste Platz die Mail als unbeantwortet und schickte eine zweite Antwort.
       if (antwortAuf) pruefe(await befehl(`UID STORE ${await waehle(befehl, antwortAuf)} +FLAGS (\\Answered)`), 'STORE');
     }, o);
+    if (!abgelegt) throw new Error('Ablage fehlt');
   } catch { hinweis = 'Die Mail ist raus. Nur die Ablage unter „Gesendet“ oder die Markierung „Beantwortet“ hat nicht geklappt. Bitte nicht noch einmal senden.'; }
   return { messageId: nachricht.messageId, hinweis };
 }
