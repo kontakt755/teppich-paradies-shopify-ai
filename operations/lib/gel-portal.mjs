@@ -118,6 +118,7 @@ export const mailauftragText = ({ art, am }) => `${art === 'kopiert' ? `Der Auft
  *   { sperre: true, text, kurz, entwurf }   text fuer Karte und Knopf, kurz fuer den Versandbericht (oder null),
  *                                           entwurf: es liegt schon ein Mail-Entwurf
  *   mail: { art, am }  nur wenn allein die Mail-Spur sperrt - ein Mensch darf sie aufheben (hebeMailauftragAuf)
+ *   imPortal: true     die Sendung ist im GEL-Portal angelegt
  *   vermerk            wer die Mail-Spur wann aufgehoben hat
  * Ob der Dienst die Sendung ueberhaupt anlegt, sagt allein seine eigene Kandidatenliste, nie eine zweite Regel hier:
  * Was er auslaesst (zu alt, zu gross ...), behaelt Auftragstext und Entwurf, sonst bliebe es still liegen.
@@ -140,7 +141,7 @@ export function gelAuftragsweg({ privat, kandidat: c, dienst: k = null, unberech
   const zusatz = !mail ? '' : mail.art === 'entwurf' ? ' Es liegt auch ein Mail-Entwurf an die Spedition bereit – nicht absenden.' : ' Der Auftragstext wurde auch kopiert – nicht zusätzlich per Mail beauftragen.';
   if (e?.status === 'hochgeladen') {
     const nr = (e.sendungsnummern || []).filter(Boolean).join(', ');
-    return sperre(`Für diese Bestellung ist schon eine Sendung im GEL-Portal angelegt${nr ? ` (${nr})` : ''} – dort prüfen und freigeben. Eine Restlieferung dort von Hand anlegen.${zusatz}`, 'schon im GEL-Portal angelegt');
+    return { imPortal: true, ...sperre(`Für diese Bestellung ist schon eine Sendung im GEL-Portal angelegt${nr ? ` (${nr})` : ''} – dort prüfen und freigeben. Eine Restlieferung dort von Hand anlegen.${zusatz}`, 'schon im GEL-Portal angelegt') };
   }
   if (e?.status === 'hochladen') return sperre(`Upload wurde unterbrochen – im GEL-Portal nachsehen, ob die Sendung angelegt ist.${zusatz}`, 'Upload unterbrochen – im GEL-Portal nachsehen');
   if (unklar || !ueberPortal || !leseGelKonfig(privat).aktiv) return null;

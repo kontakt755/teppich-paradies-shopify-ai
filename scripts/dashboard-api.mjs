@@ -192,7 +192,7 @@ import { gelKandidat, gelLauf, gelAuftragsweg, gelMeldungenQuittieren, gelMeldun
 import { gelAbholungLauf } from '../operations/lib/gel-abholung.mjs';
 import { berechnePackhilfe } from '../docs/ai-dashboard/lib/packhilfe.mjs';
 import { verpackungKg as rollenVerpackungKg } from '../operations/lib/gel-sendung.mjs';
-import { EASYCONNECT_LINK, versandKandidaten, kopierBlock, speditionsText, lesePortale as leseVersandPortale, bereiteVor as versandBereiteVor, verarbeiteBefehle as versandBefehleAbarbeiten, legeSpeditionsEntwurfAn, VORBEREITET_ARTEN, hebeMailauftragAuf, markiereVorbereitet as versandMarkiereVorbereitet, befehlRueckmeldung, ENTWUERFE_LINK, LADEN as VERSAND_LADEN } from '../operations/lib/versand-vorbereitung.mjs';
+import { EASYCONNECT_LINK, versandKandidaten, kopierBlock, speditionsText, lesePortale as leseVersandPortale, bereiteVor as versandBereiteVor, verarbeiteBefehle as versandBefehleAbarbeiten, legeSpeditionsEntwurfAn, VORBEREITET_ARTEN, istTextKopie, hebeMailauftragAuf, markiereVorbereitet as versandMarkiereVorbereitet, befehlRueckmeldung, ENTWUERFE_LINK, LADEN as VERSAND_LADEN } from '../operations/lib/versand-vorbereitung.mjs';
 import { leseTelegram, sendeTelegram, teile as telegramTeile } from '../operations/lib/sekretaer.mjs';
 import { leseJournal as leseSendungsJournal, zugestelltJeBestellung } from '../operations/lib/sendungswaechter.mjs';
 import { musterPackliste, musterZuordnen, ohneMusterMoeglich, umschlagStand } from '../docs/ai-dashboard/lib/muster-packen.mjs';
@@ -4510,9 +4510,19 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (aktion === 'versandVorbereitet') {
         if (!VORBEREITET_ARTEN.includes(payload.art) || !orderId) throw new ApiError(400, 'orderId und art (kopiert, felder oder entwurf) sind Pflicht');
         const dirV = privatDirPath || privatDir();
-        const kV = this._versandVorbereitungKandidaten(dirV).kandidaten.find(x => x.orderId === String(orderId)) || null;
-        versandMarkiereVorbereitet(dirV, String(orderId), payload.art, typeof payload.weg === 'string' ? payload.weg.slice(0, 20) : kV?.weg?.weg || null, { jetzt: now(), kandidat: kV });
-        return { ok: true };
+        const karteV = () => this._versandVorbereitungKandidaten(dirV).kandidaten.find(x => x.orderId === String(orderId)) || null;
+        const kV = karteV();
+        const wegV = typeof payload.weg === 'string' ? payload.weg.slice(0, 20) : kV?.weg?.weg || null;
+        const merkeV = () => versandMarkiereVorbereitet(dirV, String(orderId), payload.art, wegV, { jetzt: now(), kandidat: kV });
+        if (!istTextKopie({ art: payload.art, weg: wegV })) { merkeV(); return { ok: true }; }
+        // Auftragstext von einer veralteten Seite: Die Karte zeigt ihn bei einer Sperre nicht mehr. Ohne Karte (schon
+        // gebucht) sagt das Journal, ob die Sendung im Portal liegt.
+        const gelV = k => k?.gel ?? gelAuftragsweg({ privat: dirV, kandidat: { orderId: String(orderId), weg: { weg: wegV } } });
+        const vorher = gelV(kV);
+        // Schon im Portal: das Journal sperrt, eine Mail-Spur waere nur irrefuehrend. Sonst zaehlt die Kopie wie immer.
+        if (!vorher?.imPortal) merkeV();
+        const jetztV = vorher?.sperre ? (vorher.imPortal ? vorher : gelV(karteV())) : null;
+        return { ok: true, ...(jetztV?.text ? { warnung: `Bitte nicht verschicken: Die Seite war nicht mehr aktuell. ${jetztV.text}` } : {}) };
       }
       // "Nicht per Mail beauftragt": hebt nur die Mail-Sperre auf; unklarer Stand, laufende oder angelegte Sendung bleiben gesperrt.
       if (aktion === 'versandMailAufheben') {
