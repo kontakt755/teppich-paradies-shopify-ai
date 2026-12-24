@@ -19,6 +19,8 @@ import { privatDir, schreibStatus } from '../lib/routinen.mjs';
 import { stoerungMitteilung } from '../lib/mac-mitteilung.mjs';
 import { auftragsstatusPfad, leseAlle } from '../lib/auftragsstatus.mjs';
 import { leseBestellExport, bestellExportZeit } from '../lib/einkauf-offen.mjs';
+import { liesNachlauf, LIEGEND_ARTEN } from '../lib/bestell-nachlauf.mjs';
+import { ART_NACHLAUF, NACHLAUF_MAX_STUNDEN } from '../lib/freigabe-liste.mjs';
 import { leseTelegram, sendeTelegram, teile } from '../lib/sekretaer.mjs';
 import { legeVorschlagAn, vorschauText, vorschauKnoepfe, empfaengerAnzeige } from '../lib/sekretaer-mail.mjs';
 import { freigabeNummer, liesAbgehakt, istAbgehakt } from '../lib/freigabe-liste.mjs';
@@ -30,6 +32,28 @@ import {
 export const TITEL = 'Sendungswächter';
 /** Aelterer Export: der Shopify-Status kann fehlen - der Lauf arbeitet weiter, sagt es aber. */
 const EXPORT_MAX_STUNDEN = 6;
+
+/**
+ * Liegende Ware aus dem Bestell-Nachlauf (lib/liegende-ware.mjs): je Bestellung und Art einmal melden. Verschwindet
+ * ein Fall und kommt wieder, wird er erneut gemeldet. Ein alter oder fehlender Nachlauf aendert das Gemerkte nicht.
+ */
+export function liegendMeldungen(privat, gemerkt = {}, jetzt = new Date()) {
+  let daten = null;
+  try { daten = liesNachlauf(privat); } catch { /* kaputt: meldet die Freigabe-Liste */ }
+  if (!daten?.erzeugtAm || jetzt.getTime() - Date.parse(daten.erzeugtAm) > NACHLAUF_MAX_STUNDEN * 3_600_000) {
+    return { neu: [], gemerkt, hinweis: 'Bestell-Nachlauf fehlt oder ist alt – liegende Ware nicht geprüft' };
+  }
+  const faelle = daten.eintraege.filter(e => LIEGEND_ARTEN.includes(e.art));
+  return {
+    neu: faelle.filter(e => !gemerkt[`${e.art}:${e.nr}`]),
+    gemerkt: Object.fromEntries(faelle.map(e => [`${e.art}:${e.nr}`, gemerkt[`${e.art}:${e.nr}`] || berlinTag(jetzt)])),
+    hinweis: null,
+  };
+}
+
+export const liegendText = neu => (neu.length
+  ? ['Ware liegt – bitte nachsehen:', ...neu.map(e => `#${e.nr} · ${ART_NACHLAUF[e.art]}`)].join('\n')
+  : '');
 
 /** Schluessel der Sendungen, deren Karte im Control Center abgehakt ist. */
 export function geklaerteSendungen(privat, sendungen) {
@@ -107,7 +131,10 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     const hinweise = [...gel.fehler];
     if (!(alterStd <= EXPORT_MAX_STUNDEN)) hinweise.push(`Bestellexport ist ${Number.isFinite(alterStd) ? `${Math.round(alterStd)} Std.` : 'unbekannt'} alt – Zustellstatus kann fehlen`);
     const kurz = `${sendungen.length} Sendungen überwacht, ${p.offen.length} auffällig, ${p.neu.length} neu, ${p.zugestellt.length} zugestellt`;
+    const liegend = liegendMeldungen(privat, journalAlt?.liegend || {}, jetzt);
+    if (liegend.hinweis) hinweise.push(liegend.hinweis);
     if (trocken) {
+      for (const e of liegend.neu) aus(`  würde melden: #${e.nr} ${ART_NACHLAUF[e.art]}`);
       aus(`${jetzt.toISOString()} TROCKENLAUF${konfig.melden ? '' : ' (Schalter „melden“ ist aus)'}: ${kurz}`);
       for (const n of p.neu) aus(`  würde melden: ${zeile(n)}`);
       return 0;
@@ -116,6 +143,9 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     const ungesendet = [...(journalAlt?.ungesendet || [])];
     const text = telegramText(p.neu, { zugestellt: p.zugestellt });
     if (text) ungesendet.push(text);
+    const liegt = liegendText(liegend.neu);
+    if (liegt) ungesendet.push(liegt);
+    journal.liegend = liegend.gemerkt;
     journal.ungesendet = ungesendet;
     // Erst das Journal (die Karte steht dann im Control Center und nichts wird doppelt gemeldet), dann Telegram.
     schreibeJournal(privat, journal);

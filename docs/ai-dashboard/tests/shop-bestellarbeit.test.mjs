@@ -327,3 +327,8 @@ test('Teilversand: eine noch offene Ware mit unklarer Menge bleibt "Einkaufsmeng
   const a = warenArbeitsstand(zeile('teil', [versendeteWare, unklar], { raus: versendetStand }, teilversand), { jetzt });
   assert.deepEqual([a.naechstes, a.kontrollieren], ['Einkaufsmenge klären', true]);
 });
+
+test('Einkaufsmenge klären: fehlt die offene Menge ganz, gilt die Ware als offen', () => {
+  const ohneMenge = p('w', false, { menge: undefined, bestellmenge: { menge: 'UNGEKLAERT' } });
+  assert.equal(warenArbeitsstand(zeile('ohne-menge', [ohneMenge]), { jetzt }).naechstes, 'Einkaufsmenge klären');
+});

@@ -2429,6 +2429,8 @@ eine Sendung, höchstens 30 Tage. Der Lauf liest den Auftragsstatus und den Best
   (`STATUS_DATEIEN`): ein Fehler oder drei Tage ohne Erfolg erscheinen als „Mac-Dienst gestört“.
 - **Nicht dabei:** Ware, die der Hersteller direkt schickt (keine Sendungsnummer bei uns), DHL, UPS und Post.
 
+**Liegende Ware (24.12.2026):** Derselbe Lauf meldet aus dem Bestell-Nachlauf je Bestellung einmal „Abholung nicht bestätigt“ und „Ware noch nicht verschickt – GLS oder GEL fehlt“ (Regeln und Fristen: `lib/liegende-ware.mjs`).
+
 ## Externer Herzschlag (Cloudflare Worker, ohne KI)
 
 Fallen Strom, Internet oder der Mac mini aus, merkt das unterwegs sonst niemand. Der Mac meldet sich deshalb alle

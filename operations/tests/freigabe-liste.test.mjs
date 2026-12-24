@@ -269,6 +269,13 @@ test('Einkauf: Teilversand steht nur in der Liste, wenn eine noch offene Positio
   assert.deepEqual(bewerteBestellungen({ orders }, { jetzt: JETZT, seit: vorTagen(30) }).einkaufOffen, ['#1092']);
 });
 
+test('Einkauf: versendete Ware ohne Artikelnummer steht nicht in der Liste, offene schon', () => {
+  const privat = tmp();
+  const teil = { displayFulfillmentStatus: 'PARTIALLY_FULFILLED' };
+  schreibeExport(privat, [bestellung(1095, [{ ...unklar(1), unfulfilledQuantity: 0 }, klar(2)], teil), bestellung(1096, [{ ...unklar(3), unfulfilledQuantity: 1 }, klar(4)], teil)]);
+  assert.deepEqual(einkaufVorschlaege(privat, JETZT).map(v => v.zusatz), ['#1096']);
+});
+
 test('Einkauf: nur BEZAHLTE Bestellungen (PAID, teilweise erstattet); ausstehend, teilbezahlt, erstattet, storniert nicht', async () => {
   const privat = tmp();
   const mit = (nr, status) => bestellung(nr, [unklar(nr)], { displayFinancialStatus: status });
