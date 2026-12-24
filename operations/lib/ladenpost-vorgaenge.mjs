@@ -135,8 +135,10 @@ const mitPlatz = platz => (platzVon(platz) ? { platz: platzVon(platz) } : {});
  * Outlook) und als Spur fuer Kollegen ("hat schon eine Mail geschickt"); bei eigenen Versaenden ist er keine Antwort, und
  * er ist nie ein Beleg fuer kontakt@ (Gegenpruefung P3-a, dritte Pruefrunde).
  */
-export function merkeVersand(file, adressen, { wer, platz = null, sendeId = null, weiter = false, jetzt = new Date() } = {}) {
-  aendereVersand(file, adressen, { jetzt, sendeId, neu: { am: jetzt.toISOString(), wer, ...mitPlatz(platz), ...(weiter ? { weiter: true } : {}) } });
+// `antwortAuf`: Kennung der beantworteten Mail (kein Inhalt). Fallen Ablage und Kennzeichen "Beantwortet" beide aus,
+// kennt nur dieser Vermerk die Antwort, auch nach einem Neustart.
+export function merkeVersand(file, adressen, { wer, platz = null, sendeId = null, weiter = false, antwortAuf = null, jetzt = new Date() } = {}) {
+  aendereVersand(file, adressen, { jetzt, sendeId, neu: { am: jetzt.toISOString(), wer, ...mitPlatz(platz), ...(weiter ? { weiter: true } : {}), ...(antwortAuf ? { antwortAuf: String(antwortAuf) } : {}) } });
 }
 /** Vor dem Versand, dauerhaft: wer, wann, an wen. */
 export function merkeBegonnen(file, adressen, { wer, platz = null, sendeId, jetzt = new Date() } = {}) {
