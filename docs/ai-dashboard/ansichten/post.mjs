@@ -273,7 +273,6 @@ async function markiere(id, gelesen) {
   holeOrdner();
 }
 
-/** Nach dem Senden: Mail gilt als beantwortet, Verlauf und Listen neu holen. */
 /**
  * Rueckfrage beim Senden (ein Kollege hat inzwischen geschrieben): die rechte Spalte holt den neuen Stand gleich, sonst
  * lehnte der naechste Klick (etwa "Erledigt") mit dem alten Stand noch einmal ab (Vorfuehrung, Uebung 6).
@@ -284,6 +283,7 @@ export function nachDerRueckfrage() {
   holeArbeit({ still: true });
 }
 
+/** Nach dem Senden: Mail gilt als beantwortet, Verlauf und Listen neu holen. */
 export function nachDemSenden(brief) {
   if (!hier()) return;
   if (post.mail && post.wahl === brief.id && brief.art !== 'weiter') post.mail.beantwortet = true;

@@ -302,10 +302,14 @@ export function setzeVorgang(file, { adresse, aktion, text = '', wer, platz: pla
   if (stand) {
     // Ein neuer Termin ist kein neues Ereignis: mit der Klickzeit verdeckte er eine Kundenmail, die gerade erst ankam.
     // `gesehen`: bis wann der Klickende die Mails kannte. Was danach kam, bleibt offen (vorgangStand).
-    // "Wieder melden am …": der gesehen-Stand des Klicks gilt auch hier, sonst wirkte der Tag nach einer Kundenantwort nur
-    // mit "Ich übernehme" (Monatslauf, Weg 15). Was der Klickende nicht gesehen hat, lehnt die API vorher ab (Weg 15b).
-    const bis = Number.isFinite(Date.parse(gesehen)) ? new Date(Math.min(Date.parse(gesehen), jetzt.getTime())).toISOString() : aktion === 'nachfassen' ? v.stand?.gesehen : null;
-    v.stand = { art: stand, am: aktion === 'nachfassen' ? bisher.am : eintrag.am, ...(bis ? { gesehen: bis } : {}) };
+    // "Wieder melden am …" (wir sind dran) mit bekanntem gesehen-Stand ist ein Klick wie jeder andere: Klickzeit und
+    // gesehen-Stand des Klicks. Sonst wirkte der Tag nach einer Kundenantwort nur mit "Ich übernehme" (Weg 15), und ein
+    // geoeffneter Nachtrag rutschte unter "Warten auf Kunde" (Weg 15c). Was der Klickende nicht gesehen hat, lehnt die
+    // API vorher ab (Weg 15b). "Nachfassen am …" (wir warten) aendert nur den Tag: Zeit und gesehen-Stand bleiben, sonst
+    // holte ein aelterer offener Bildschirm einen beantworteten Kunden zurueck (Weg 15d).
+    const wiederMelden = aktion === 'nachfassen' && ['wir', 'neu'].includes(bisher.art) && Number.isFinite(Date.parse(gesehen));
+    const bis = aktion === 'nachfassen' && !wiederMelden ? v.stand?.gesehen : Number.isFinite(Date.parse(gesehen)) ? new Date(Math.min(Date.parse(gesehen), jetzt.getTime())).toISOString() : null;
+    v.stand = { art: stand, am: aktion === 'nachfassen' && !wiederMelden ? bisher.am : eintrag.am, ...(bis ? { gesehen: bis } : {}) };
     // Bis wohin abgeschlossen wurde (Erledigt, Mail gesendet, Warten auf …), bleibt am Eintrag: ein spaeteres "Ich übernehme"
     // ueberschreibt den Stand (P3-c).
     if (bis && ['erledigt', 'kunde', 'lieferant'].includes(stand)) eintrag.gesehen = bis;

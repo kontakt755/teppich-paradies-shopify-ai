@@ -471,6 +471,66 @@ test('Weg 15b „Wieder melden am …“ mit einem ungesehenen Nachtrag: abgeleh
   assert.deepEqual([(await zeile(s)).stand.wiedermelden, (await zeile(s)).stand.nachfassenAm], [true, tagIn(s, 2)]);
 });
 
+test('Weg 15c Nachtrag kam beim Schreiben, ein Kollege öffnet ihn und wählt „Wieder melden am …“: bleibt bei uns, der Tag gilt', async () => {
+  const s = neu();
+  const m = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
+  await s.uebersicht();
+  const ben = platz(s, 'Ben');
+  await ben.oeffne(m.id);
+  s.weiter(60_000);
+  const n = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Nachtrag: auch die Treppe' });
+  s.weiter(120_000);
+  await ben.antworte('nachtrag-test-000000001');
+  assert.equal((await zeile(s)).stand.grund, 'Antwort da', 'der Nachtrag ist offen');
+  s.weiter(3_600_000);
+  const anna = platz(s, 'Anna');
+  await anna.oeffne(n.id);
+  await anna.klick('nachfassen', { nachfassenAm: tagIn(s, 2) });
+  const { stand } = await zeile(s);
+  assert.deepEqual([stand.art, stand.nachfassenAm, stand.wiedermelden], ['wir', tagIn(s, 2), true], 'nicht unter „Warten auf Kunde“');
+});
+
+test('Weg 15d Alles beantwortet, eine ältere Mail ist offen, „Nachfassen am …“: der Tag gilt, keine zweite Antwort droht', async () => {
+  const s = neu();
+  const m1 = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
+  s.weiter(1_800_000);
+  const m2 = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Noch eine Frage' });
+  s.weiter(1_800_000);
+  await s.uebersicht();
+  const ben = platz(s, 'Ben');
+  await ben.oeffne(m2.id); await ben.antworte('nachfassen-test-0000001');
+  s.weiter(600_000);
+  assert.equal((await zeile(s)).stand.art, 'kunde');
+  await ben.oeffne(m1.id);
+  await ben.klick('nachfassen', { nachfassenAm: tagIn(s, 2) });
+  const { stand } = await zeile(s);
+  assert.deepEqual([stand.art, stand.grund, stand.nachfassenAm], ['kunde', null, tagIn(s, 2)]);
+  assert.equal(await wo(s), 'warten', 'steht unter „Warten auf Kunde“, nicht unter „Kunde wartet auf uns“');
+});
+
+// Ist die neueste Mail offen, gilt die ganze rechte Spalte als gesehen (post.mjs, gesehen()). Welche Mail jemand wirklich
+// geoeffnet hat, weiss die Ladenpost nicht; das zu merken waere ein eigener Umbau. Monatslauf: Startwert 2 und 7.
+test('Weg 16 (offen) „Warten auf Kunde“ auf einer automatischen Antwort schließt einen nie geöffneten Nachtrag mit', async () => {
+  const s = neu();
+  const m = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
+  await s.uebersicht();
+  const ben = platz(s, 'Ben');
+  await ben.oeffne(m.id);
+  s.weiter(60_000);
+  s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Nachtrag: auch die Treppe' });
+  s.weiter(120_000);
+  await ben.antworte('auto-test-0000000001');
+  assert.equal(await wo(s), 'wartet', 'der Nachtrag ist erst offen');
+  s.weiter(600_000);
+  const auto = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Automatische Antwort: AW: Angebot Flur' });
+  s.weiter(600_000);
+  const anna = platz(s, 'Anna');
+  await anna.oeffne(auto.id);
+  await anna.klick('warten-kunde');
+  // Richtig waere "wartet" (Kunde wartet auf uns): den Nachtrag hat niemand geoeffnet.
+  assert.equal(await wo(s), 'warten');
+});
+
 // ======================================================================= Monat
 
 /** Was nach dem Monat noch als Weg auftreten darf: bekannt, dokumentiert, nicht durch Code loesbar. */
@@ -523,18 +583,20 @@ for (const personen of [['Anna', 'Ben'], ['Anna', 'Ben', 'Cem']]) {
  */
 // Papierkorb ohne Namen, Erledigt trotz neuer Mail, verdeckende Wiedervorlage und "haengt" sind behoben (Weg 10, 11, 15,
 // 15b) und deshalb nicht mehr erlaubt. `ohne-rueckfrage:laden` (zweite Mail ohne Rueckfrage, z. B. Blindkopie wie Weg 13
-// und Weiterleitung) nur bis zur gemessenen Hoechstzahl je Startwert: faellt die Outlook-Rueckfrage aus, wird es mehr.
+// und Weiterleitung) nur bis zur gemessenen Hoechstzahl je Lauf, fuer jeden Startwert: faellt die Outlook-Rueckfrage aus,
+// wird es mehr. Nicht erlaubt bleibt `verloren:wartet-obwohl-kunde-schrieb` (Weg 16, offen): Startwert 2 und 7 sind
+// deshalb rot, die festen Startwerte gruen.
 const DANEBEN_BEKANNT = new Set(['verloren:abwesend-nicht-eingetragen', 'verloren:outlook-verschoben', 'verloren:outlook-geloescht', 'ohne-rueckfrage:kontakt', 'offen-trotz-antwort', 'falsche-rueckfrage:aussen-schon-gezeigt', 'ohne-rueckfrage:laden']);
-// Gemessen 24.12.: Startwert 5 keiner, Startwert 1 einer (Adresse mit "&", nicht durchsuchbar, Hinweis beim Senden).
-const DANEBEN_HOECHSTENS = { 'ohne-rueckfrage:laden': { 5: 0, 1: 1 } };
-async function pruefeDaneben(t, opt) {
+// Gemessen 24.12. mit den Startwerten 1, 2, 3, 5, 7: kurze Woche nie, voller Monat hoechstens einer (Startwert 1 und 5:
+// Adresse mit "&", nicht durchsuchbar, Hinweis beim Senden). Der Lauf ist je Startwert fest, die Grenze wackelt nicht.
+async function pruefeDaneben(t, { hoechstens, ...opt }) {
   const seed = Number(process.env.LP_MONAT_SEED || opt.seed);
   const e = await monat({ start: '2027-03-08', zu: ['2027-03-26', '2027-03-29'], ...opt, seed, postweg: 'imap', parallel: true });
   const je = {};
   for (const u of e.urteil.values()) for (const was of u) je[was] = (je[was] || 0) + 1;
   t.diagnostic(`Startwert ${seed}: ${e.stats.faelle} Vorgänge, ${e.stats.faelle - e.urteil.size} ohne Befund, ${e.stats.kundenmails} Kundenmails, ${e.stats.gesendet} gesendet, ${e.stats.rueckfragen} Rückfragen, ${e.stats.pruefungen} Prüfungen, Befunde je Vorgang ${JSON.stringify(je)}`);
   assert.deepEqual(Object.keys(je).filter(k => !DANEBEN_BEKANNT.has(k)), [], `unbekannter Befund (Startwert ${seed}): ${JSON.stringify([...e.urteil].map(([nr, u]) => [nr, ...u]))}`);
-  for (const [was, je2] of Object.entries(DANEBEN_HOECHSTENS)) if (Object.hasOwn(je2, seed)) assert.ok((je[was] || 0) <= je2[seed], `${was}: ${je[was]} statt höchstens ${je2[seed]} (Startwert ${seed})`);
+  for (const [was, n] of Object.entries(hoechstens)) assert.ok((je[was] || 0) <= n, `${was}: ${je[was]} statt höchstens ${n} (Startwert ${seed})`);
   assert.deepEqual(e.s.vertraulich, [], 'aus kontakt@ ist nie Inhalt sichtbar');
   assert.deepEqual(e.verloren, [], 'jede gespeicherte Notiz steht beim Kunden');
   assert.deepEqual(e.zweimal, [], 'keine Mail ging mit derselben Sendekennung zweimal raus');
@@ -545,11 +607,11 @@ async function pruefeDaneben(t, opt) {
 }
 
 test('Kurze Woche mit Outlook und kontakt@ daneben: 60 Vorgänge gegen den nachgebauten Mailserver', async t => {
-  const e = await pruefeDaneben(t, { seed: 5, faelle: 60, tage: 7, personen: ['Anna', 'Ben', 'Cem'] });
+  const e = await pruefeDaneben(t, { seed: 5, faelle: 60, tage: 7, personen: ['Anna', 'Ben', 'Cem'], hoechstens: { 'ohne-rueckfrage:laden': 0 } });
   assert.ok(e.stats.outlook.antwort > 0 && e.stats.suchen > 0);
 });
 
 test('Voller Monat mit Outlook und kontakt@ daneben: 600 Vorgänge, drei Mitarbeiter', { skip: !VOLL && 'nur mit npm run -s ladenpost:monat' }, async t => {
-  const e = await pruefeDaneben(t, { seed: 1, faelle: 600, tage: 28, personen: ['Anna', 'Ben', 'Cem'] });
+  const e = await pruefeDaneben(t, { seed: 1, faelle: 600, tage: 28, personen: ['Anna', 'Ben', 'Cem'], hoechstens: { 'ohne-rueckfrage:laden': 1 } });
   assert.ok(e.stats.weitergeleitet > 0 && e.stats.entwuerfe > 0 && e.stats.neustarts > 0 && e.stats.unklar > 0 && e.stats.wiederholt > 0);
 });
