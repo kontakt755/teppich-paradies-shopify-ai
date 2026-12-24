@@ -409,20 +409,29 @@ test('Nachpruefung: liegen eigene Aenderungen im Dienst-Ordner, bleibt die Wiede
   assert.equal(u.probeLaeufe(), 2, 'und nur einmal');
 });
 
-/** Stellt eine Huelle vor git, die nach `scharf()` genau einen `git -C <repo> status` scheitern laesst. */
-function statusScheitertEinmal(t) {
+/** Stellt eine Huelle vor git: nach `scharf(befehl, n)` scheitert genau der n-te Aufruf `git -C <repo> <befehl>`. */
+function gitScheitertEinmal(t) {
   const dir = tmp('git-huelle'), marke = path.join(dir, 'scheitern'), pfad = process.env.PATH;
   const echt = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
-  fs.writeFileSync(path.join(dir, 'git'), `#!/bin/sh\nif [ "$3" = status ] && [ -e "${marke}" ]; then rm "${marke}"; echo "fatal: gestellt" >&2; exit 128; fi\nexec "${echt}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, 'git'), `#!/bin/sh
+if [ -e "${marke}" ]; then
+  read -r befehl n < "${marke}"
+  if [ "$3" = "$befehl" ]; then
+    if [ "$n" -le 1 ]; then rm "${marke}"; echo "fatal: gestellt" >&2; exit 128; fi
+    echo "$befehl $((n - 1))" > "${marke}"
+  fi
+fi
+exec "${echt}" "$@"
+`, { mode: 0o755 });
   process.env.PATH = `${dir}${path.delimiter}${pfad}`;
   t.after(() => { process.env.PATH = pfad; fs.rmSync(dir, { recursive: true, force: true }); });
-  return { scharf: () => fs.writeFileSync(marke, ''), ausgeloest: () => !fs.existsSync(marke) };
+  return { scharf: (befehl = 'status', n = 1) => fs.writeFileSync(marke, `${befehl} ${n}\n`), ausgeloest: () => !fs.existsSync(marke) };
 }
 
 test('Nachpruefung: scheitert git status einmal, bleibt die Sperre nach roter Probe - vor, bei und nach der Wiederholung', async (t) => {
   const { u, bei, text } = nachpruefAufbau({ rotBis: 2 });
   const vorher = u.kopf();
-  const status = statusScheitertEinmal(t);
+  const status = gitScheitertEinmal(t);
   u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
   await bei(0);
   const mitFehler = async (min) => {
@@ -447,7 +456,7 @@ test('Nachpruefung: scheitert git status einmal, bleibt die Sperre nach roter Pr
 test('Nachpruefung: scheitert git status einmal nach gescheitertem Neustart, wird die defekte Version nicht erneut ausgerollt', async (t) => {
   const { u, s, bei, text } = nachpruefAufbau();
   const vorher = u.kopf();
-  const status = statusScheitertEinmal(t);
+  const status = gitScheitertEinmal(t);
   u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
   const antworten = [false, true];
   s.gesund = async () => (antworten.length ? antworten.shift() : true);
@@ -461,6 +470,53 @@ test('Nachpruefung: scheitert git status einmal nach gescheitertem Neustart, wir
   assert.equal(s.neustarts.length, neustarts);
   assert.equal(u.probeLaeufe(), 1);
   assert.equal(u.kopf(), vorher);
+});
+
+test('Nachpruefung: wird der Dienst-Ordner erst nach der ersten Abfrage schmutzig, bleibt die Wiederholung aufgehoben und laeuft danach genau einmal', async () => {
+  const { u, bei, text } = nachpruefAufbau({ rotBis: 2 });
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  await bei(0);
+  // Einmal verschoben: auch dieser Vermerk muss den Ausstieg ueberstehen.
+  await bei(20, { lastRuhig: () => false });
+  const gesperrt = text();
+  assert.match(gesperrt, /"verschoben": true/);
+  // Die Lastabfrage liegt zwischen beiden Statusabfragen.
+  const dazwischen = () => { fs.writeFileSync(path.join(u.betrieb, 'docs/ai-dashboard/app.js'), 'eigene Aenderung\n'); return true; };
+  assert.equal((await bei(40, { lastRuhig: dazwischen })).still, true);
+  assert.equal(text(), gesperrt);
+  assert.equal(u.probeLaeufe(), 1);
+  g(u.betrieb, 'checkout', '-q', '--', 'docs/ai-dashboard/app.js');
+  assert.equal((await bei(45)).stand, 'haengt');
+  assert.equal(u.probeLaeufe(), 2);
+  for (const min of [50, 90, 300]) assert.equal((await bei(min)).still, true);
+  assert.equal(u.probeLaeufe(), 2);
+});
+
+test('Nachpruefung: jeder Fehler zwischen Sperre und Probe laesst die Wiederholung stehen, danach laeuft sie genau einmal', async (t) => {
+  const { u, bei, text, protokoll } = nachpruefAufbau({ rotBis: 2 });
+  const git = gitScheitertEinmal(t);
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  await bei(0);
+  const gesperrt = text();
+  let min = 20;
+  // Alle git-Aufrufe nach der ersten Statusabfrage, in der Reihenfolge des Ablaufs; `log` zweimal (PR-Zeilen, Buendeln).
+  for (const [befehl, n] of [['status', 2], ['merge-tree', 1], ['log', 1], ['diff', 1], ['log', 2], ['commit-tree', 1]]) {
+    git.scharf(befehl, n);
+    assert.equal((await bei(min, { buendeln: { ruheMinuten: 0 } })).still, true, `${befehl} ${n}`);
+    assert.equal(git.ausgeloest(), true, `${befehl} ${n}: der gestellte Fehler ist wirklich aufgetreten`);
+    assert.equal(text(), gesperrt, `${befehl} ${n}: Sperre und Wiederholung unveraendert`);
+    min += 5;
+  }
+  assert.equal((await bei(min, { lastRuhig: () => { throw new Error('Last nicht messbar'); } })).still, true);
+  // Buendeln wartet noch: ebenfalls kein Verbrauch.
+  assert.equal((await bei(min, { buendeln: { ruheMinuten: 1e9, hoechstensMinuten: 1e9 } })).still, true);
+  assert.match(protokoll.at(-1), /aufgehoben: bündelt/);
+  assert.equal(text(), gesperrt);
+  assert.equal(u.probeLaeufe(), 1);
+  assert.equal((await bei(min + 5)).stand, 'haengt');
+  assert.equal(u.probeLaeufe(), 2);
+  for (const m of [min + 10, min + 60, min + 300]) assert.equal((await bei(m)).still, true);
+  assert.equal(u.probeLaeufe(), 2);
 });
 
 test('Nachpruefung: ohne eigene Vorgabe gilt die Lastschwelle von last:warten', async (t) => {

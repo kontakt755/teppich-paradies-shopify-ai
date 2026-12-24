@@ -217,8 +217,16 @@ export async function nachziehen({
   const alt = zustandLesen(privatDir);
   let wiederholung = false;
   let gruen = false;
+  // Gesperrter Stand erkannt, Wiederholung noch nicht verbraucht (das geschieht erst direkt vor der Probe).
+  let offen = false;
   // Eine Probe von Hand aendert nie den Zustand des Dienstes.
   const ende = ergebnis => {
+    // Vor der Probe ausgestiegen (eigene Aenderungen, git-Fehler ...): Sperre, Wiederholung und Verschiebung
+    // bleiben, wie sie in der Datei stehen, der naechste Lauf versucht es wieder. Nur ein Konflikt sperrt neu.
+    if (offen && !ergebnis.sperren) {
+      if (wiederholung) log(`Nachprüfung noch nicht begonnen, bleibt aufgehoben: ${ergebnis.grund}`);
+      return { ...ergebnis, stand: 'haengt', grund: alt.gesperrt.grund, still: true };
+    }
     // Nachpruefung ohne Ergebnis (Zeitlimit, Fehler): der Stand haengt weiter wie zuvor. „wartet“ mit
     // stehender Sperre waere ein stiller Dauerzustand, ohne Sperre begaenne eine Schleife.
     if (wiederholung && !gruen && !ergebnis.sperren) {
@@ -229,6 +237,13 @@ export async function nachziehen({
     if (!probe) zustandSchreiben(privatDir, zustandNach(alt, ergebnis, jetzt()));
     // Derselbe Stand wie beim letzten Lauf: das Protokoll muss ihn nicht alle 5 Minuten wiederholen.
     return { ...ergebnis, wiederholt: alt.stand === ergebnis.stand && alt.grund === (ergebnis.grund ?? null) };
+  };
+  // Die eine Wiederholung ist vergeben: gespeichert, bevor die Probe beginnt.
+  const verbrauchen = main => {
+    const { nachpruefenAb, ...rest } = alt.gesperrt;
+    zustandSchreiben(privatDir, { ...alt, gesperrt: rest, nachgeprueft: main });
+    alt.gesperrt = rest; alt.nachgeprueft = main;
+    offen = false;
   };
   let aufgehoben = false;
   const spaeter = () => new Date(jetzt().getTime() + neuPruefen.minuten * 60000).toISOString();
@@ -272,20 +287,17 @@ export async function nachziehen({
     const basis = { betrieb: kurz(head), main: kurz(main), rueckstand };
     if (rueckstand === 0) return ende({ stand: 'aktuell', ...basis });
     if (alt.gesperrt?.main === kurz(main) && !probe) {
-      // Eigene Aenderungen im Dienst-Ordner verhindern die Probe (unten): dann bleibt die Wiederholung
-      // aufgehoben, bis der Ordner sauber ist, statt ungenutzt zu verfallen. Scheitert die Abfrage, gilt
-      // er als nicht sauber: ueber den Fehlerweg fiele sonst die Sperre weg, auch die nach gescheitertem Neustart.
+      offen = true;
+      // Eigene Aenderungen im Dienst-Ordner verhindern die Probe (unten): dann auch nicht nach der Last fragen,
+      // sonst waere die eine Verschiebung umsonst vergeben. Scheitert die Abfrage, gilt er als nicht sauber.
       const sauber = () => { try { return !git(repo, ['status', '--porcelain', '--untracked-files=no']).out; } catch { return false; } };
       const was = neuPruefen && sauber() ? await nachpruefung(alt.gesperrt, { jetztMs: jetzt().getTime(), lastRuhig }) : 'nein';
-      if (was !== 'nein') {
-        const { nachpruefenAb, ...rest } = alt.gesperrt;
-        if (was === 'verschieben') alt.gesperrt = { ...rest, nachpruefenAb: spaeter(), verschoben: true };
-        else { alt.gesperrt = rest; alt.nachgeprueft = kurz(main); }
-        // Vor dem Lauf festhalten: auch nach einem Abbruch gibt es keine zweite Wiederholung.
-        zustandSchreiben(privatDir, alt);
-        log(was === 'pruefen' ? `Nachprüfung (einmalig) von ${kurz(main)} nach roter Probe`
-          : was === 'verschieben' ? `Nachprüfung von ${kurz(main)} einmal verschoben (Rechner ausgelastet)`
-            : `Nachprüfung von ${kurz(main)} entfällt (Rechner weiter ausgelastet)`);
+      if (was === 'verschieben') {
+        zustandSchreiben(privatDir, { ...alt, gesperrt: { ...alt.gesperrt, nachpruefenAb: spaeter(), verschoben: true } });
+        log(`Nachprüfung von ${kurz(main)} einmal verschoben (Rechner ausgelastet)`);
+      } else if (was === 'entfaellt') {
+        verbrauchen(kurz(main));
+        log(`Nachprüfung von ${kurz(main)} entfällt (Rechner weiter ausgelastet)`);
       }
       if (was !== 'pruefen') return { stand: 'haengt', grund: alt.gesperrt.grund, ...basis, still: true };
       wiederholung = true;
@@ -325,6 +337,12 @@ export async function nachziehen({
       const suiten = probeTests(geaendert);
       log(`${rueckstand} neue Commit(s) auf main, teste ${suiten.join(', ')} in einer Probekopie`);
       aufgehoben = lockGeaendert && !probe;
+      // Letzter Schritt vor der Probe (das Anlegen der Probekopie zaehlt dazu): auch nach einem Abbruch
+      // gibt es keine zweite Wiederholung. Dazwischen darf kein weiterer Ausstieg liegen.
+      if (wiederholung) {
+        verbrauchen(kurz(main));
+        log(`Nachprüfung (einmalig) von ${kurz(main)} nach roter Probe`);
+      }
       const r = probeKopie(repo, commit, { lockGeaendert, aufheben: aufgehoben, suiten, log, zeitlimitMs: probeZeitlimitMs });
       // Zeitlimit (ausgelasteter Rechner) ist kein Befund am Stand: nichts uebernehmen, nicht sperren,
       // der naechste Lauf prueft denselben Stand noch einmal ganz. Dauert es ueber eine Stunde,
