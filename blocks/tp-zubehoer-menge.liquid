@@ -298,11 +298,13 @@
         if (teile) {
           const einheit = teile[2].toLowerCase().replace(/[.^\s]/g, '');
           const passt = (liste) => liste.some((name) => name.startsWith(einheit));
-          laenge = passt(LAENGE);
+          // Das Feld fragt nach m²: ein blosses "m" bleibt die Flaeche, sonst
+          // fehlte bei schmalen Bahnen Ware. Laenge nur, wenn es eindeutig ist.
+          laenge = passt(LAENGE) && !passt(FLAECHE);
           if (laenge || passt(FLAECHE)) zahl = teile[1];
         }
         // Gerechnet wird bei jedem Tastendruck: "12," ist 12, "1.234," ist 1234.
-        zahl = zahl.replace(/\.$/, '').replace(/,$/, ',0').replace(/^[.,](?=\d)/, '0$&');
+        zahl = zahl.replace(/^(\d{1,3}(?:\.\d{3})+),$/, '$1,0').replace(/[.,]$/, '').replace(/^[.,](?=\d)/, '0$&');
         return { menge: parseSqm(zahl), laenge };
       }
 

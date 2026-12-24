@@ -90,12 +90,16 @@ test('Mengenhilfe: Leisten mit Einheit rechnen, Unbekanntes bleibt abgelehnt', (
 
 test('Mengenhilfe: Bahnenware rechnet eine Laengenangabe nicht als m²', () => {
   const bahn = zubehoer({ m: 'lfm', w: 200, a: 0, n: '' });
-  for (const text of ['25 lfm', '25 lfd. Meter', '25 lfd. m', '25 Meter', '25 m', '24,3 lfm']) {
+  for (const text of ['25 lfm', '25 lfd. Meter', '25 lfd. m', '25 Meter', '24,3 lfm']) {
     const r = bahn(text);
     assert.equal(r.menge, '25', text);
     assert.match(r.text, /^25 lfd\. Meter bestellen \(deckt 50 m²\)/);
   }
-  for (const text of ['25', '25 m²', '25m2', '25 qm', '25 Quadratmeter', '25 m^2']) assert.equal(bahn(text).menge, '13', text);
+  for (const text of ['25', '25 m²', '25m2', '25 qm', '25 Quadratmeter', '25 m^2', '25 m', '25 m.']) assert.equal(bahn(text).menge, '13', text);
+  // Blosses "m" im m²-Feld: schmale Bahnen duerfen nicht zu knapp werden.
+  for (const [w, soll] of [[80, '32'], [120, '21'], [180, '14']]) {
+    assert.equal(zubehoer({ m: 'lfm', w, a: 0, n: '' })('25 m').menge, soll, `${w} cm breit`);
+  }
 });
 
 test('Mengenhilfe: beim Tippen einer Einheit springt die Menge nicht auf 1', () => {
@@ -109,6 +113,7 @@ test('Mengenhilfe: ",5" ist ein halber, "1.234," ein Tausender', () => {
   assert.match(zubehoer(GEBINDE)(',5').text, /^1 Gebinde bestellen/);
   assert.equal(zubehoer(GEBINDE)('1.234,').menge, '124');
   assert.equal(zubehoer(GEBINDE)('1.234').menge, '1');
+  assert.equal(zubehoer(GEBINDE)('12,5,').menge, '2');
 });
 
 test('Beide Bloecke lesen Zahlen mit wortgleichem Code', () => {
