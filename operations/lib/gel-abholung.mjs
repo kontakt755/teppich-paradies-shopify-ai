@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { GEL_PORTAL, gelAnmelden, gelPasswort, leseGelKonfig, leseGelZugang, leseGelJournal, gelPasswortMerken, gelFehlerOhneWerte } from './gel-portal.mjs';
+import { GEL_PORTAL, gelAnmelden, gelPasswort, leseGelKonfig, leseGelZugang, leseGelJournal, gelPasswortMerken, gelFehlerOhneWerte, istAbgelehnt } from './gel-portal.mjs';
 import { positionKey } from './auftragsstatus.mjs';
 import { lieferwegVon } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
 
@@ -135,7 +135,7 @@ export async function gelAbholungLauf({ privat, auftraege, statusAlle, buchen, n
   try { zeilen = await listeHolen({ zugang, passwort, jetzt }); } catch (e) {
     const m = String(e?.message || e).split('\n')[0];
     // Eine abgelehnte Anmeldung wird nie wiederholt (Kontosperre); zuruecksetzen nur von Hand.
-    if (/Anmeldung abgelehnt/.test(m)) z.anmeldungAbgelehnt = jetzt.toISOString();
+    if (istAbgelehnt(e)) z.anmeldungAbgelehnt = jetzt.toISOString();
     schreibeZustand(privat, z);
     ergebnis.fehler.push(m);
     return ergebnis;

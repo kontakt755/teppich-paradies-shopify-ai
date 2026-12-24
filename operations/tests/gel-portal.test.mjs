@@ -510,6 +510,48 @@ test('kein Wert aus Zugangsdatei oder Schluesselbund in Fehler, Meldung, Journal
   assert.match(ausgaben.join('\n'), /\[benutzer\]/);
 });
 
+test('Zugangswert steckt im Fehlertext: eingestuft wird am Original, ausgegeben ohne Wert', async () => {
+  const k = gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt });
+  const ordner = (zugang) => {
+    const dir = privat();
+    fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), JSON.stringify({ aktiv: true, ...zugang }));
+    return dir;
+  };
+  const journalText = dir => fs.readFileSync(path.join(dir, 'sekretaer', 'gel-portal.json'), 'utf8');
+  const lauf = (dir, passwort, fetchImpl) => gelLauf({ privat: dir, kandidaten: [k], jetzt, passwortLesen: () => passwort, hochladen: o => gelHochladen({ ...o, fetchImpl }) });
+  /* eslint-disable no-await-in-loop -- nacheinander */
+  // Serverfehler beim Import: dreimal versuchen, auch wenn die Depotnummer wie der Statuscode aussieht.
+  for (const status of [500, 503]) {
+    const zugang = { ...ZUGANG, depot: String(status) };
+    const fetchImpl = async url => (String(url).includes('dologin') ? new Response('', { status: 302, headers: { location: '/x', 'set-cookie': 'x=1' } }) : new Response('', { status }));
+    const direkt = await gelHochladen({ csv: 'a', dateiname: 'x.csv', zugang, passwort: 'p', fetchImpl }).catch(e => e);
+    assert.deepEqual([direkt.wiederholbar, direkt.unklar, direkt.message], [true, false, 'GEL-Import nicht angenommen (HTTP [depot])']);
+    const dir = ordner(zugang);
+    const laeufe = [];
+    for (const [versuche, stand] of [[1, 'csv-bereit'], [2, 'csv-bereit'], [3, 'import-fehler']]) {
+      laeufe.push(await lauf(dir, 'p', fetchImpl));
+      const e = leseGelJournal(dir).sendungen[k.orderId];
+      assert.deepEqual([e.versuche, e.status], [versuche, stand]);
+    }
+    assert.match(laeufe[2].meldungen.join(), /GEL-Import fehlgeschlagen/);
+    assert.doesNotMatch(inspect([direkt, laeufe], { depth: 9 }) + journalText(dir), new RegExp(`(?<!\\d)${status}(?!\\d)`));
+  }
+  // Abgelehnte Anmeldung sperrt immer (Kontosperre), auch wenn das Passwort ein Wort aus der Meldung ist.
+  const ablehnen = async () => { aufrufe += 1; return new Response('inkorrekt', { status: 200, headers: { 'set-cookie': 'x=1' } }); };
+  let aufrufe = 0;
+  const dir = ordner(ZUGANG);
+  for (let i = 0; i < 2; i += 1) await lauf(dir, 'abgelehnt', ablehnen);
+  assert.ok(leseGelJournal(dir).anmeldungAbgelehnt);
+  const dir2 = ordner(ZUGANG);
+  for (let i = 0; i < 2; i += 1) {
+    const r = await gelAbholungLauf({ privat: dir2, jetzt, erzwingen: true, auftraege: [], statusAlle: {}, passwortLesen: () => 'abgelehnt', listeHolen: o => gelListeHolen({ ...o, fetchImpl: ablehnen }) });
+    assert.doesNotMatch(r.fehler.join(), /abgelehnt/);
+  }
+  assert.equal(aufrufe, 2, 'je Weg genau ein Anmeldeversuch');
+  /* eslint-enable no-await-in-loop */
+});
+
 test('Schluesselbund: Konto kommt aus der Konfiguration, ohne Konto keine Abfrage', () => {
   const aufrufe = [];
   const ausfuehren = (...a) => { aufrufe.push(a); return 'geheim\n'; };

@@ -116,6 +116,7 @@ export function gelPasswortMerken(privat, passwort) {
 /**
  * Fehler ohne Anmeldeangaben: das Portal kann sie in Fehlertext oder Adresse zuruecksenden. Jeder Wert wird durch
  * seinen Feldnamen ersetzt; Ursache und Stacktrace fallen dann weg, weil sie denselben Text tragen koennen.
+ * Nur fuer die Ausgabe: eingestuft wird immer am Original, sonst wird aus "HTTP 500" bei Depot 500 "HTTP [depot]".
  */
 export function gelFehlerOhneWerte(e, { zugang, passwort } = {}) {
   const werte = Object.entries({ passwort, benutzer: zugang?.benutzer, kunde: zugang?.kunde, depot: zugang?.depot })
@@ -129,8 +130,11 @@ export function gelFehlerOhneWerte(e, { zugang, passwort } = {}) {
   const neu = new Error(werte.reduce((t, [feld, r]) => t.replace(r, `[${feld}]`), meldung));
   neu.name = e?.name || 'Error';
   neu.stack = `${neu.name}: ${neu.message}`;
+  neu.abgelehnt = istAbgelehnt(e);
   return neu;
 }
+/** Anmeldung abgelehnt? Auch dann, wenn ein Wert in der Meldung schon ersetzt ist. */
+export const istAbgelehnt = e => e?.abgelehnt === true || /Anmeldung abgelehnt/.test(String(e?.message ?? e));
 
 /** Passwort aus dem macOS-Schluesselbund; null, wenn nicht hinterlegt. Nie ausgeben. */
 export function gelPasswort({ benutzer, ausfuehren = execFileSync } = {}) {
@@ -258,10 +262,10 @@ export async function gelHochladen({ csv, dateiname, zugang, passwort, fetchImpl
   let gespeichert = false;
   try { return await hochladen({ csv, dateiname, zugang, passwort, fetchImpl, speichertJetzt: () => { gespeichert = true; } }); } catch (roh) {
     const e = gelFehlerOhneWerte(roh, { zugang, passwort });
-    const m = String(e?.message || e);
+    const m = String(roh?.message || roh);
     // `unklar`: beim Speichern abgebrochen - die Sendung kann schon im Portal stehen, nie von selbst wiederholen.
     e.unklar = gespeichert;
-    e.wiederholbar = !gespeichert && !/Anmeldung abgelehnt|keine importierbare Zeile|Passwort fehlt/.test(m) && (/HTTP 5\d\d/.test(m) || e.name === 'TimeoutError' || e.name === 'AbortError' || e.name === 'TypeError');
+    e.wiederholbar = !gespeichert && !/Anmeldung abgelehnt|keine importierbare Zeile|Passwort fehlt/.test(m) && (/HTTP 5\d\d/.test(m) || ['TimeoutError', 'AbortError', 'TypeError'].includes(roh?.name));
     throw e;
   }
 }
@@ -405,7 +409,7 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
     } catch (e) {
       const meldung = String(e.message).split('\n')[0];
       const versuche = (e0.versuche || 0) + 1;
-      if (/Anmeldung abgelehnt/.test(meldung)) {
+      if (istAbgelehnt(e)) {
         journal.sendungen[k.orderId] = e0; journal.anmeldungAbgelehnt = jetzt.toISOString(); ergebnis.neu += 1;
         ergebnis.fehler.push(`${k.bestellung}: ${meldung}`);
         journal.sperreGemeldet = jetzt.toISOString();
