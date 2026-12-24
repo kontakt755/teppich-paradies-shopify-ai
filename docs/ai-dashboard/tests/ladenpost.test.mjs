@@ -213,21 +213,24 @@ test('Stand: eine Mail, die beim Klick noch niemand kannte, bleibt offen', () =>
   assert.equal(vorgangStand({ vorgang: { ...v, antwortAm: '2026-12-22T11:00:00Z' }, jetzt, mails: [] }).art, 'wir', 'aelter als das Fenster der Uebersicht');
 });
 
-const sendeAufbau = (mail = {}, sende = async () => ({ hinweis: null })) => {
+const sendeAufbau = (mail = {}, sende = async () => ({ hinweis: null }), libExtra = {}) => {
   const dir = ordner();
   fs.writeFileSync(path.join(dir, 'laden-personen.json'), '["Person A"]');
   fs.writeFileSync(path.join(dir, 'ladenpost-signatur.txt'), 'Testladen');
   const gesendet = [];
   const m = { gegenueber: { name: 'T', adresse: 'kunde@example.com' }, antwortAn: ['kunde@example.com'], von: { name: 'T', adresse: 'kunde@example.com' }, betreff: 'Frage', am: '2026-12-20T10:00:00Z', text: 'x', an: 'laden@example.invalid', messageId: '<a@example.com>', referenzen: [], dateien: [], beantwortet: false, ...mail };
-  const post = createLadenpost({ api: { kundenDetail: ({ key }) => (key === 'email:kunde@example.com' ? AKTE : { verfuegbar: false }), kundenSuche: () => ({ treffer: [{ key: 'email:kunde@example.com', bestellungen: [{ name: '#1000' }] }] }) }, dir: () => dir, lib: { ...echt, mailLesen: async () => m, juengsteMails: async () => [] }, schreiben: { ...schreib, sendeLadenmail: async (_, x) => { gesendet.push(x); return sende(); } } });
+  const post = createLadenpost({ api: { kundenDetail: ({ key }) => (key === 'email:kunde@example.com' ? AKTE : { verfuegbar: false }), kundenSuche: () => ({ treffer: [{ key: 'email:kunde@example.com', bestellungen: [{ name: '#1000' }] }] }) }, dir: () => dir, lib: { ...echt, mailLesen: async () => m, juengsteMails: async () => [], mailsMit: async () => [], ...libExtra }, schreiben: { ...schreib, sendeLadenmail: async (_, x) => { gesendet.push(x); return sende(); } } });
   return { post, m, gesendet, gut: { sendeId: 'abcdefgh-12345678', art: 'antwort', id: 'a', an: 'kunde@example.com', kopie: '', betreff: 'AW: Frage', text: 'Ja.', wer: 'Person A' } };
 };
 
-test('Senden: schon beantwortet fragt nach, auch bei zwei gleichzeitigen Antworten; Wiederholung derselben Mail nicht', async () => {
+// Zeitgrenze: faellt die Sperre weg, wartet ein Test sonst endlos auf den Mailserver-Ersatz und die CI haengt.
+test('Senden: schon beantwortet fragt nach, auch bei zwei gleichzeitigen Antworten; Wiederholung derselben Mail nicht', { timeout: 10_000 }, async () => {
   let frei; const warte = new Promise(r => { frei = r; });
-  const a = sendeAufbau({}, () => warte);
+  // Ohne feste Wartezeit: die zweite Antwort startet erst, wenn die erste wirklich beim Mailserver ist (CI-Lauf 51532379856).
+  let imVersand; const drin = new Promise(r => { imVersand = r; });
+  const a = sendeAufbau({}, () => { imVersand(); return warte; });
   const erste = a.post.senden(a.gut);
-  await new Promise(r => { setTimeout(r, 20); });
+  await drin;
   await assert.rejects(a.post.senden({ ...a.gut, sendeId: 'zweiter0-12345678' }), e => e.status === 409 && /noch nicht raus/.test(e.message));
   frei({ hinweis: null }); await erste;
   a.m.beantwortet = true;
@@ -235,6 +238,38 @@ test('Senden: schon beantwortet fragt nach, auch bei zwei gleichzeitigen Antwort
   await assert.rejects(a.post.senden({ ...a.gut, sendeId: 'dritter0-12345678' }), e => e.status === 409);
   await a.post.senden({ ...a.gut, sendeId: 'vierter0-12345678', beantwortet: true });
   assert.equal(a.gesendet.length, 2);
+});
+
+test('Senden: zwei gleichzeitige Antworten, die zweite ist zuerst an der Sperre: genau eine geht raus, die erste fragt nach', { timeout: 10_000 }, async () => {
+  let frei; const warte = new Promise(r => { frei = r; });
+  let imVersand; const drin = new Promise(r => { imVersand = r; });
+  // Die erste haengt beim Lesen der Mail, bis die zweite schon beim Mailserver ist.
+  let weiter; const halt = new Promise(r => { weiter = r; });
+  let gelesen = 0;
+  const a = sendeAufbau({}, () => { imVersand(); return warte; }, { mailLesen: async () => { gelesen += 1; if (gelesen === 1) await halt; return a.m; } });
+  const erste = a.post.senden(a.gut);
+  const zweite = a.post.senden({ ...a.gut, sendeId: 'zweiter0-12345678' });
+  await drin;
+  weiter();
+  await assert.rejects(erste, e => e.status === 409 && /noch nicht raus/.test(e.message) && e.extra?.konflikt?.includes('antwort:a:zweiter0-12345678'));
+  frei({ hinweis: null });
+  assert.equal((await zweite).gesendet, true);
+  assert.equal(a.gesendet.length, 1, 'genau eine Mail raus');
+});
+
+test('Senden: zwei Antworten im selben Augenblick: Prüfung und Sperre ohne Lücke, genau eine geht raus', { timeout: 10_000 }, async () => {
+  let frei; const warte = new Promise(r => { frei = r; });
+  let zweimal; const doppelt = new Promise(r => { zweimal = r; });
+  let zahl = 0;
+  const a = sendeAufbau({}, () => { zahl += 1; if (zahl === 2) zweimal(); return warte; });
+  const beide = [a.post.senden(a.gut), a.post.senden({ ...a.gut, sendeId: 'zweiter0-12345678' })];
+  // Entweder lehnt eine ab, oder beide sind beim Mailserver (dann gaebe es die Luecke).
+  const ausgang = await Promise.race([...beide.map(p => p.then(() => new Promise(() => {}), e => e)), doppelt.then(() => 'beide beim Mailserver')]);
+  assert.ok(ausgang?.status === 409 && /noch nicht raus/.test(ausgang.message), String(ausgang?.message || ausgang));
+  frei({ hinweis: null });
+  const r = await Promise.allSettled(beide);
+  assert.deepEqual(r.map(x => x.status).sort(), ['fulfilled', 'rejected']);
+  assert.equal(a.gesendet.length, 1, 'genau eine Mail raus');
 });
 
 test('Bestellmail des Shops: Antwort an den Kunden der Bestellung, nie an den Automaten', async () => {
