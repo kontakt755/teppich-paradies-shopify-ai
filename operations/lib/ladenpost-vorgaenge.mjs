@@ -313,6 +313,9 @@ export function setzeVorgang(file, { adresse, aktion, text = '', wer, platz: pla
     // Bis wohin abgeschlossen wurde (Erledigt, Mail gesendet, Warten auf …), bleibt am Eintrag: ein spaeteres "Ich übernehme"
     // ueberschreibt den Stand (P3-c).
     if (bis && ['erledigt', 'kunde', 'lieferant'].includes(stand)) eintrag.gesehen = bis;
+    // Tag gesetzt, waehrend wir dran sind (Wieder melden, Rueckruf): was der Setzende kannte. Ein Nachtrag danach hebt den
+    // Tag auf (vorgangStand), auch wenn er waehrend des Klicks kam. Eigener Name: `gesehen` heisst "abgeschlossen bis".
+    if (bis && stand === 'wir' && ['nachfassen', 'rueckruf'].includes(aktion)) eintrag.tagGesehen = bis;
     // Solange wir dran sind, gilt ein Tag nur, wenn ihn jemand gesetzt hat (Wieder melden, Rueckruf).
     // Ein von Hand gesetzter Tag (Rueckruf, Wieder melden) geht mit einer Mail an den Kunden nicht verloren: der fruehere gilt.
     const handTag = artVorher === 'wir' && v.nachfassenAm && v.nachfassenAm >= tagVon(jetzt) ? v.nachfassenAm : null;

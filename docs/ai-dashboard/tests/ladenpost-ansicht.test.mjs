@@ -50,11 +50,14 @@ function ansicht({ speicher = WER(), briefKlick = () => false } = {}) {
     briefHinweis: () => '', briefKlick, beiBriefWeg: fn => { u.wegMelden = fn; }, offeneBriefe: () => u.briefe || [], briefMaske: () => '', briefOhneMail: () => '', letzteNeue: () => null, mailsGesehen() {}, netzText: e => e.message,
     document: { activeElement: null, hidden: false, title: '', querySelector: sel => u.felder?.[sel] ?? null, querySelectorAll: () => [], getElementById: () => null },
     window: { confirm: frage => { (u.fragen ||= []).push(frage); return u.confirmJa ?? true; }, getSelection: () => null, print() {} },
+    // bausteine/rueckfrage.mjs ("Abbrechen" als Vorgabe): wie confirm, nur asynchron; `u.knoepfe` merkt die Beschriftung.
+    rueckfrage: async (frage, { ja } = {}) => { (u.fragen ||= []).push(frage); (u.knoepfe ||= []).push(ja); if (u.frageHaelt) await u.frageHaelt; return u.confirmJa ?? true; },
     localStorage: speicherVon(speicher),
     CSS: { escape: s => s }, setInterval: () => 1, clearInterval() {}, setTimeout: fn => { (u.uhren ||= []).push(fn); return 1; }, queueMicrotask() {}, structuredClone, URLSearchParams,
   };
   const api = vm.runInNewContext(`${POST}\n({ viewPost, postKlick, postEingabe, notizenVerwerfen, abmeldenErlaubt, holeArbeit, holeKunde, auffrischen, werBinIch, zustand: () => post })`, ctx);
   ctx.render = () => { u.html = api.viewPost(); };
+  u.state = ctx.state;
   u.post = api.zustand();
   u.zeige = () => ctx.render();
   /** Klick auf ein Element mit genau diesem data-Attribut. */
@@ -728,11 +731,11 @@ test('LP-LUECKEN Gesamtpruefung P3-2: Abmelden mit ungespeicherter Notiz fragt e
 });
 
 // ---------- LP-LUECKEN-4: mehrere neue Mails, nur die neueste geoeffnet (Weg 16) ----------
-test('Weg 16 Zwei neue Mails, nur die neueste offen: vor „Erledigt“, „Wieder melden“, „Rückruf“, „Kunde meldet sich“ fragt die Ansicht; „Abbrechen“ schickt nichts', async () => {
+test('Weg 16 Zwei neue Mails, nur die neueste offen: vor „Erledigt“, „Wieder melden“, „Rückruf“, „Kunde meldet sich“, „Warten auf Kunde/Lieferant“ fragt die Ansicht; „Abbrechen“ schickt nichts', async () => {
   const zwei = a => offenerKunde(a, {
     wahl: 'm2', mail: { id: 'm2', am: '2026-12-23T09:50:00.000Z', gesehen: '2026-12-23T09:55:00.000Z', betreff: 'Noch eine Frage', text: '', dateien: [], von: {} },
   });
-  for (const [aktion, felder] of [['erledigt', null], ['meldet-sich', null], ['nachfassen', { '#postNachfassen': { value: '2026-12-28', checkValidity: () => true } }], ['rueckruf', { '#postRueckruf': { value: '2026-12-28', checkValidity: () => true } }]]) {
+  for (const [aktion, felder] of [['erledigt', null], ['meldet-sich', null], ['warten-kunde', null], ['warten-lieferant', null], ['nachfassen', { '#postNachfassen': { value: '2026-12-28', checkValidity: () => true } }], ['rueckruf', { '#postRueckruf': { value: '2026-12-28', checkValidity: () => true } }]]) {
     const a = ansicht();
     zwei(a);
     a.post.kunde.verlauf = [{ art: 'ein', id: 'm2', am: '2026-12-23T09:50:00.000Z', text: 'Noch eine Frage' }, { art: 'ein', id: 'm1', am: '2026-12-23T09:00:00.000Z', text: 'Frage', gelesen: false }, { art: 'aus', id: 'o1', am: '2026-12-22T15:00:00.000Z', text: 'AW: Angebot' }];
@@ -775,4 +778,128 @@ test('LP6 Papierkorb schickt Name, Platz und den gezeigten Klick-Stand mit (wie 
   a.u.klick('data-post-korb', { postKorb: 'Papierkorb' }); await ruhe();
   const b = a.u.gesendet.find(x => x.pfad.endsWith('post-verschieben'))?.body;
   assert.deepEqual([b?.wer, b?.platz, b?.klick], ['Person B', PLATZ, { am: '2026-12-23T09:30:00.000Z', wer: 'Person A' }]);
+});
+
+// ---------- LP-LUECKEN-5 (Pruefung PR 3549) ----------
+const M1 = { id: 'm1', am: '2026-12-23T09:00:00.000Z', gesehen: '2026-12-23T09:00:00.000Z', betreff: 'Frage', text: '', dateien: [], von: {} };
+const M2 = { id: 'm2', am: '2026-12-23T09:50:00.000Z', gesehen: '2026-12-23T09:55:00.000Z', betreff: 'Noch eine Frage', text: '', dateien: [], von: {} };
+const ZWEI = (gelesen = false) => [{ art: 'ein', id: 'm2', am: M2.am, text: 'Noch eine Frage' }, { art: 'ein', id: 'm1', am: M1.am, text: 'Frage', gelesen }, { art: 'aus', id: 'o1', am: '2026-12-22T15:00:00.000Z', text: 'AW: Angebot' }];
+
+test('LP5 Senden: neueste Mail offen, ältere nie geöffnet: dieselbe Frage wie vor „Erledigt“ („Trotzdem senden“); Weiterleiten, neue Mail und ältere offen fragen nicht', async () => {
+  let o = null;
+  const a = ansicht({ briefKlick: (e, opt) => { o = opt; return false; } });
+  offenerKunde(a, { wahl: 'm2', mail: { ...M2 } });
+  a.post.kunde.verlauf = ZWEI();
+  a.u.klick('data-nichts');
+  assert.equal(typeof o?.vorDemSenden, 'function', 'die Ansicht gibt dem Schreibfenster die Frage mit');
+  a.u.confirmJa = false;
+  assert.equal(await o.vorDemSenden({ art: 'antwort', id: 'm2' }), false, 'Abbrechen: nicht senden');
+  assert.match(a.u.fragen[0], /^Von Testkunde sind 2 neue Mails da, eine davon ist noch nicht geöffnet\. Bitte erst alle ansehen\.$/);
+  assert.equal(a.u.knoepfe[0], 'Trotzdem senden');
+  a.u.confirmJa = true;
+  assert.equal(await o.vorDemSenden({ art: 'allen', id: 'm2' }), true, '„Trotzdem senden“');
+  for (const b of [{ art: 'weiter', id: 'm2' }, { art: 'neu', id: null }, { art: 'antwort', id: 'm9' }]) assert.equal(await o.vorDemSenden(b), true, b.art);
+  assert.equal(a.u.fragen.length, 2, 'nur Antworten auf die gezeigte Mail fragen');
+  // Aeltere Mail offen: die Antwort kennt nur sie, die neuere haelt den Kunden in "zu tun" (vorgangStand, `gesehen`).
+  Object.assign(a.post, { wahl: 'm1', mail: { ...M1 } });
+  assert.equal(await o.vorDemSenden({ art: 'antwort', id: 'm1' }), true);
+  assert.equal(a.u.fragen.length, 2);
+});
+
+test('LP5 Schreibfenster: „Abbrechen“ in der Frage sendet nichts und lässt den Entwurf, wie er ist; ein zweiter Klick währenddessen fragt nicht doppelt', async () => {
+  const s = schreibfenster();
+  const key = s.briefBeginnen('antwort', { id: 'm2', betreff: 'Noch eine Frage', antwortAn: ['kunde@example.com'], an: 'laden@example.invalid', kopie: '', postfach: 'laden@example.invalid', dateien: [] }, { gesehen: '2026-12-23T09:55:00.000Z' });
+  const b = s.briefFuer(key);
+  b.text = 'Guten Tag, anbei das Angebot.';
+  const vorher = JSON.stringify(b);
+  let fragen = 0; let ja = false; let antworte = null;
+  const vorDemSenden = () => { fragen += 1; return new Promise(r => { antworte = () => r(ja); }); };
+  const klick = () => s.briefKlick({ target: { closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : sel === '[data-brief-senden]' ? {} : null) } }, { wer: 'Person A', zeichne() {}, gesendet() {}, vorDemSenden });
+  klick(); klick(); await ruhe();
+  assert.equal(fragen, 1, 'solange die Frage steht, fragt ein zweiter Klick nicht noch einmal');
+  let fokus = 0;
+  s.u.felder = { '[data-brief-senden]': { focus: () => { fokus += 1; } } };
+  antworte(); await ruhe();
+  assert.equal(s.u.gesendet.length, 0, 'nichts gesendet');
+  assert.equal(fokus, 1, 'nach „Abbrechen“ steht der Fokus wieder auf „Senden“');
+  assert.equal(JSON.stringify(s.briefFuer(key)), vorher, 'Entwurf unverändert');
+  ja = true; s.u.antworten = [{ ok: true }];
+  klick(); await ruhe(); antworte(); await ruhe();
+  assert.equal(fragen, 2);
+  assert.deepEqual(s.u.gesendet.map(x => x.pfad), ['/api/laden/post-senden']);
+  assert.equal(s.u.gesendet[0].body.text, 'Guten Tag, anbei das Angebot.');
+});
+
+test('LP5 Ältere Mail wirklich an diesem Platz geöffnet (Klick in der Liste), danach die neueste: „Erledigt“ fragt nicht; ohne das Öffnen fragt es', async () => {
+  for (const auchM1 of [true, false]) {
+    const a = ansicht();
+    a.post.arbeit = arbeit([]); a.u.antwort.vorgaenge = arbeit([]);
+    a.u.antwort.kunde = { name: 'Testkunde', adresse: 'kunde@example.com', gesehen: '2026-12-23T09:55:00.000Z', hinweise: [], bestellungen: [], personen: PERSONEN, verlauf: ZWEI(false),
+      vorgang: { adresse: 'kunde@example.com', stand: { art: 'wir', am: M2.am }, wer: null, eintraege: [], klick: { am: null, wer: null } } };
+    for (const m of auchM1 ? [M1, M2] : [M2]) {
+      a.u.antwort.mail = { ...m, gelesen: true, antwortAn: ['kunde@example.com'] };
+      a.u.klick('data-post-mail', { postMail: m.id }); await ruhe();
+    }
+    assert.equal(a.post.wahl, 'm2'); assert.equal(a.post.kunde?.name, 'Testkunde');
+    a.u.antwort.schreiben = { ...a.post.kunde.vorgang, stand: { art: 'erledigt', am: '2026-12-23T10:00:00.000Z' } };
+    a.u.confirmJa = false;
+    a.u.klick('data-post-aktion', { postAktion: 'erledigt' }); await ruhe();
+    assert.equal(a.u.fragen?.length ?? 0, auchM1 ? 0 : 1, auchM1 ? 'm1 hier geöffnet' : 'm1 nie geöffnet');
+    assert.equal(a.u.gesendet.filter(x => x.pfad.includes('post-vorgang')).length, auchM1 ? 1 : 0);
+  }
+});
+
+test('LP5 Während der Frage vor dem Senden Ansicht oder Mail gewechselt: „Trotzdem senden“ sendet nicht', async () => {
+  for (const wechsel of ['ansicht', 'mail']) {
+    let o = null;
+    const a = ansicht({ briefKlick: (e, opt) => { o = opt; return false; } });
+    offenerKunde(a, { wahl: 'm2', mail: { ...M2 } });
+    a.post.kunde.verlauf = ZWEI();
+    a.u.klick('data-nichts');
+    let weiter;
+    a.u.frageHaelt = new Promise(r => { weiter = r; });
+    a.u.confirmJa = true;
+    const antwort = o.vorDemSenden({ art: 'antwort', id: 'm2' });
+    await ruhe();
+    if (wechsel === 'ansicht') a.u.state.route.view = 'heute'; else a.post.wahl = 'm1';
+    weiter();
+    // Nicht senden, aber nie still: das Schreibfenster bekommt den Grund (Pruefung PR 3553, zweite Runde).
+    assert.match((await antwort)?.nichtGesendet || '', /^Nicht gesendet: Die Mail ist nicht mehr offen\. Dein Entwurf ist gespeichert/, wechsel);
+  }
+  // Ohne Wechsel bleibt "Abbrechen" ein schlichtes Nein (keine Meldung).
+  let o = null;
+  const a = ansicht({ briefKlick: (e, opt) => { o = opt; return false; } });
+  offenerKunde(a, { wahl: 'm2', mail: { ...M2 } });
+  a.post.kunde.verlauf = ZWEI();
+  a.u.klick('data-nichts');
+  a.u.confirmJa = false;
+  assert.equal(await o.vorDemSenden({ art: 'antwort', id: 'm2' }), false);
+});
+
+test('LP5 Schreibfenster: Mail während der Frage nicht mehr offen: nichts gesendet, sichtbare Meldung, Entwurf bleibt mit Hinweis oben', async () => {
+  const s = schreibfenster();
+  const key = s.briefBeginnen('antwort', { id: 'm2', betreff: 'Noch eine Frage', antwortAn: ['kunde@example.com'], an: 'laden@example.invalid', kopie: '', postfach: 'laden@example.invalid', dateien: [] }, { gesehen: '2026-12-23T09:55:00.000Z' });
+  s.briefFuer(key).text = 'Guten Tag, anbei das Angebot.';
+  const grund = 'Nicht gesendet: Die Mail ist nicht mehr offen. Dein Entwurf ist gespeichert, bitte noch einmal auf „Senden“ klicken.';
+  s.briefKlick({ target: { closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : sel === '[data-brief-senden]' ? {} : null) } }, { wer: 'Person A', zeichne() {}, gesendet() {}, vorDemSenden: async () => ({ nichtGesendet: grund }) });
+  await ruhe();
+  assert.equal(s.u.gesendet.length, 0, 'nichts gesendet');
+  assert.deepEqual(s.u.toasts, [`Mail an kunde@example.com: ${grund}`], 'sichtbare Meldung');
+  assert.equal(s.briefFuer(key)?.text, 'Guten Tag, anbei das Angebot.', 'Entwurf bleibt');
+  assert.match(s.briefHinweis(null, null), /Senden nicht abgeschlossen:<\/strong> Mail an kunde@example\.com/, 'oben auffindbar');
+});
+
+test('LP5 Schreibfenster: Entwurf während der Frage verworfen: „Trotzdem senden“ sendet nichts und sagt es', async () => {
+  const s = schreibfenster();
+  const key = s.briefBeginnen('antwort', { id: 'm2', betreff: 'Noch eine Frage', antwortAn: ['kunde@example.com'], an: 'laden@example.invalid', kopie: '', postfach: 'laden@example.invalid', dateien: [] }, { gesehen: '2026-12-23T09:55:00.000Z' });
+  s.briefFuer(key).text = 'Guten Tag.';
+  let ja;
+  const ziel = attr => ({ target: { closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : sel === attr ? { dataset: { briefWeg: key } } : null) } });
+  s.briefKlick(ziel('[data-brief-senden]'), { wer: 'Person A', zeichne() {}, gesendet() {}, vorDemSenden: () => new Promise(r => { ja = r; }) });
+  await ruhe();
+  s.briefKlick(ziel('[data-brief-weg]'), { wer: 'Person A', zeichne() {} });
+  assert.equal(s.briefFuer(key), null, 'verworfen');
+  ja(true); await ruhe();
+  assert.equal(s.u.gesendet.length, 0);
+  assert.deepEqual(s.u.toasts, ['Nicht gesendet: Die Mail an kunde@example.com wurde inzwischen verworfen.']);
 });
