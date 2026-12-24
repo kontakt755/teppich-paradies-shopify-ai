@@ -8,12 +8,11 @@ Nur lesende Auswertung. Geändert wurde nichts, weder in Shopify noch bei eBay.
 genannten eBay-Preise liegen bei Standardware deutlich unter unseren: Teppichboden etwa 10 bis
 24 €/m² gegen 69,90 €/m² im Median, Klickvinyl etwa 11 bis 17 €/m² gegen 52,99 €/m². Dazu kommen
 13 bis 14 % Provision. Unsere Ware ist nicht automatisch vergleichbar, Qualität und Marke sind hier
-nicht bewertet. Der interne Abgleich mit den Einkaufspreisen (2026-11-04, privat abgelegt, nicht Teil
-dieses öffentlichen Berichts) bestätigt das: Wo Einkaufspreise vorliegen, bleibt zum eBay-Preis fast
-nirgends ein auskömmlicher Rohertrag. Für einen Teil der Ware von Lieferant A und C fehlen sie noch.
+nicht bewertet. Der interne Abgleich (2026-11-04, privat abgelegt, nicht Teil dieses öffentlichen
+Berichts) spricht ebenfalls gegen einen breiten Start.
 
-**Entscheidung des Inhabers (2026-11-04):** eBay wird trotzdem angegangen, Warenumschlag geht vor Marge.
-Zuerst Sonderposten, danach Ware bis 45 €/m². Eingestellt ist noch nichts.
+**Entscheidung des Inhabers (2026-11-04):** eBay wird trotzdem angegangen, mit einer begrenzten Auswahl.
+Umfang und Preisregel stehen in der privaten Ablage. Eingestellt ist noch nichts.
 
 ## Datengrundlage
 
@@ -123,8 +122,8 @@ Verkäufer nicht sicher ausgewertet. Keiner der Verkäufer steht in unserem priv
 
 ## Empfehlung für den Start
 
-1. **Kein breiter Start zu Shop-Preisen.** Der Inhaber startet deshalb gezielt mit Sonderposten und Ware bis 45 €/m², siehe oben.
-2. **Einkaufspreise:** Der interne Abgleich spricht gegen einen Start. Offen sind vor allem Klickvinyl, PVC und Kunstrasen von Lieferant A, dort fehlen die Händlerpreise.
+1. **Kein breiter Start zu Shop-Preisen.** Der Inhaber startet deshalb gezielt mit einer begrenzten Auswahl, siehe oben.
+2. **Interner Abgleich:** Er spricht gegen einen breiten Start. Offene Punkte dazu stehen in der privaten Ablage.
 3. **Nur falls diese Preise tragen, kleiner Test.** Nach Nachfrage und wenigen Anbietern kämen zuerst **Kunstrasen und Klickvinyl** infrage.
 4. **Vorerst nicht:** Sockelleisten und Wohnteppiche wegen Preiskampf und vieler Anbieter.
 5. **Nadelfilz nur nach Prüfung:** Die Nachfrage dort ist stark durch Bastelfilz verzerrt.
@@ -134,8 +133,8 @@ Unsere Stärke im Shop (Beratung, Maß, Muster, Montage) lässt sich aus diesen 
 
 ## Offene Entscheidungen für den Inhaber
 
-1. **Händlerpreise von Lieferant A:** Beschaffen oder eBay vorerst zurückstellen.
-2. **Preisstrategie:** eigener eBay-Preis mit Aufschlag oder nur Ware, die am Markt mithalten kann.
+1. **Interner Abgleich:** Offene Punkte klären oder eBay vorerst zurückstellen.
+2. **Preisstrategie:** wird intern entschieden.
 3. **Konto:** Ein Firmenkonto mit Verkäufer-Cockpit besteht. Ob es für den Neustart taugt (Status, Rechtstexte, Zahlungsdaten), ist nicht geprüft.
 4. **Anbindungs-App:** Nicht recherchiert; erst nötig, wenn der Test beschlossen ist.
 5. **Rechtstexte:** Impressum, Widerruf, AGB, Datenschutz; Widerruf bei Zuschnitt gesondert prüfen lassen.

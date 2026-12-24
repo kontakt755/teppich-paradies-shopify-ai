@@ -94,9 +94,9 @@ Stand 2026-10-16: Liste abgeschlossen bis auf S-10 (EK-Rest) und S-16 (eigener V
 - Rueckweg: Sicherung in `~/teppich-paradies-analyse/sicherungen/kollektions-reihenfolge-2026-09-20.json` (Schluessel `teppiche`).
 
 ## S-15 Welle 1 (2026-09-20)
-- Entscheidung Ahmet: Rabatte 5-25 % unabhaengig vom EK einpflegen; Tabelle im Chat freigegeben ("Ja, genau so, 4 Wochen"), Preise laut ihm 30 Tage unveraendert -> heutiger Preis ist der Streichpreis.
-- Umfang: 20 von 113 Teppichboeden (18 %), nur Rollenware der Hauptkollektion. Knaller -25 %: torvana, vantana, sentira. Aktion -15 %: piumera, vireno, palenza, corvella, velano/velluna, kontura, reganza, callista. Normal -10 %: vallora, alvento, nuvara, tessara, novaris, fortiva. Normal -5 %: merinda, lanova, fibrella. Premium (boucella, regalia): kein Rabatt.
-- Auswahlregel: Band M (40-75 EUR/m2) mit den meisten Farben zuerst; Endungen bleiben (,90 Rollenpreis / ,00 Wunschmass-Variante); gleicher Prozentsatz fuer alle Varianten eines Produkts.
-- Technik: `compareAtPrice` = alter Preis, `aktion.start` 2026-09-20, `aktion.ende` 2026-10-18, `aktion.klasse`. Folge laut Regel: auf diesen 20 Produkten steht der Aktionshinweis statt des Kostenlos-Versprechens.
+- Entscheidung Ahmet: Rabattstufen und Auswahl freigegeben (Laufzeit 4 Wochen), Preise laut ihm 30 Tage unveraendert -> heutiger Preis ist der Streichpreis.
+- Umfang: ein kleiner Teil der Teppichboeden, nur Rollenware der Hauptkollektion, Premium ohne Rabatt.
+- Endungen bleiben (,90 Rollenpreis / ,00 Wunschmass-Variante); gleicher Prozentsatz fuer alle Varianten eines Produkts. Stufen, Produktliste und Auswahlregel stehen nur in der privaten Ablage.
+- Technik: `compareAtPrice` = alter Preis, `aktion.start` 2026-09-20, `aktion.ende` 2026-10-18, `aktion.klasse`. Folge laut Regel: auf diesen Produkten steht der Aktionshinweis statt des Kostenlos-Versprechens.
 - Nicht enthalten: Teppiche nach Mass (der ab-Preis zeigt keinen Streichpreis - braucht Theme-Arbeit, S-30), Fliesen, Vinyl.
 - Detailtabelle, Auftragsdateien, Soll-Stand und RUECKSTELLEN-Datei liegen lokal unter `~/teppich-paradies-analyse/rabattplan/` (Preisstrategie gehoert nicht ins oeffentliche Repo).

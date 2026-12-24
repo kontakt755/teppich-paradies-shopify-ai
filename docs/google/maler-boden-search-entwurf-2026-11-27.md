@@ -1,6 +1,6 @@
 # Search-Entwurf: Malerarbeiten + Boden aus einer Hand
 
-Stand 27.11.2026, Konto `334-557-2870`. **Im Konto angelegt (27.11.2026, pausiert), noch nicht aktiviert.** Kampagne `customers/3345572870/campaigns/24559975091`, Budget 8 €/Tag, zwei Anzeigengruppen mit je einer Suchanzeige, Gebiet Berlin, Oberhavel, Oranienburg, Bernau bei Berlin (Präsenz), politische Werbung: nein. **Noch offen:** negative Keywords (Liste unten) als eigener Entwurf, Sitelinks, Conversion-Ziel `Kontaktformular` als Kampagnenziel, Gebotsanpassung nach Ort; Anzeigengruppen tragen den Platzhalter-CPC 0,01 € (greift bei „Klicks maximieren“ nicht, im Konto trotzdem prüfen). Die Kampagne bleibt pausiert, bis die Seite live ist, die Formular-Conversion nachgewiesen ist und der Inhaber Budget und Wortlaut freigibt. Zahlen (Suchvolumen, CPC) aus dem Keyword Planner vom 27.11.2026, Deutschland, keine Kontodaten dieser Kampagne.
+Stand 27.11.2026, Kontonummer privat. **Im Konto angelegt (27.11.2026, pausiert), noch nicht aktiviert.** Kampagnenkennung und Budget stehen im Konto, zwei Anzeigengruppen mit je einer Suchanzeige, Gebiet Berlin, Oberhavel, Oranienburg, Bernau bei Berlin (Präsenz), politische Werbung: nein. **Noch offen:** negative Keywords (Liste unten) als eigener Entwurf, Sitelinks, Conversion-Ziel `Kontaktformular` als Kampagnenziel, Gebotsanpassung nach Ort; Anzeigengruppen tragen den Platzhalter-CPC 0,01 € (greift bei „Klicks maximieren“ nicht, im Konto trotzdem prüfen). Die Kampagne bleibt pausiert, bis die Seite live ist, die Formular-Conversion nachgewiesen ist und der Inhaber Budget und Wortlaut freigibt. Zahlen (Suchvolumen, CPC) aus dem Keyword Planner vom 27.11.2026, Deutschland, keine Kontodaten dieser Kampagne.
 
 ## Kampagne `TP | Search | Maler + Boden lokal`
 
@@ -9,8 +9,8 @@ Stand 27.11.2026, Konto `334-557-2870`. **Im Konto angelegt (27.11.2026, pausier
 | Netzwerk | nur Google-Suche, ohne Partner und Display |
 | Standort | 50 km um Oranienburg plus ganz Berlin; „Präsenz oder regelmäßiges Interesse“ aus, nur **Präsenz** |
 | Gebotsanpassung (Annahme) | plus für Oranienburg, Oberhavel und Berlin-Nord, minus für weit entfernte Berliner Bezirke; nach den ersten Suchbegriffen anpassen |
-| Gebot | Klicks maximieren mit CPC-Obergrenze 2,50 € (Annahme, Berlin-Begriffe liegen bei 5 € und mehr); Wechsel auf Conversions erst nach genügend Anfragen |
-| Tagesbudget | 8 € (Annahme, Inhaber entscheidet) |
+| Gebot | Klicks maximieren mit CPC-Obergrenze (Höhe privat); Wechsel auf Conversions erst nach genügend Anfragen |
+| Tagesbudget | legt der Inhaber fest |
 | Conversion-Ziel | nur `Kontaktformular` (eigenes Kampagnenziel, siehe `search-ads-kontoeinrichtung-2026-09-29.md`) |
 | Ziel-URL | `https://www.teppich-paradies.net/pages/maler-oranienburg`, **ohne UTMs** (automatische Tag-Kennzeichnung, `utm-regeln.md`) |
 | Status | pausiert |
@@ -58,4 +58,4 @@ Malerarbeiten anfragen (`/pages/maler-oranienburg#tp-anfrage`), Boden verlegen l
 
 ## Auswertung nach 6 Wochen
 
-Suchbegriffe, Kosten, Anfragen (Formular und Anrufe), Kosten je Anfrage gegen das Ziel des Inhabers (Annahme bis 50 €), Abgleich mit den im Control Center eingetragenen Anfragen (Leistung „Malerarbeiten“). Entscheidung: ausbauen, Berlin einschränken oder beenden.
+Suchbegriffe, Kosten, Anfragen (Formular und Anrufe), Kosten je Anfrage gegen das Ziel des Inhabers, Abgleich mit den im Control Center eingetragenen Anfragen (Leistung „Malerarbeiten“). Entscheidung: ausbauen, Berlin einschränken oder beenden.

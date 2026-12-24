@@ -1,6 +1,6 @@
 # Google Ads: Kontoeinrichtung bis zur Startfreigabe
 
-Stand 29.09.2026, Konto `334-557-2870`. **Ausführungsplan, keine Änderung im Ads-Konto.** Die Oberfläche zeigt weiterhin „Turn off ad blockers“. Alle neuen Kampagnen bleiben pausiert; das Budget ist nicht freigegeben.
+Stand 29.09.2026, Kontonummer privat. **Ausführungsplan, keine Änderung im Ads-Konto.** Die Oberfläche zeigt weiterhin „Turn off ad blockers“. Alle neuen Kampagnen bleiben pausiert; das Budget ist nicht freigegeben.
 
 ## 1. Conversion-Ziele anhand der sichtbaren Aktionen prüfen
 
