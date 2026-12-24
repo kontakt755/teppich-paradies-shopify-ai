@@ -2385,6 +2385,12 @@ prüfbar (zwei Nummernkreise möglich), der gleiche Name belegt den Artikel dann
 Gegenstück zählt genauso („Leiste 80“ gegen „60 mm“), auch „Serie 2000“ oder „550 g/m²“. Als gleich gelten nur andere Schreibweisen
 („4 mtr“ = „400 cm“, „1.000 mm“ = „1 m“). Soll die Ware zu uns oder zum Kettler
 und die AB nennt die Adresse des Kunden, ist das eine Abweichung; bei „Abholung“ zählt die Adresse auf der AB nicht.
+
+**Rohstück-Regel (24.12.2026, w-505):** Bestätigt der Lieferant ein einziges Stück und kettelt unser Kettler daraus, passt
+das Maß, wenn alle Fertigmaße mit 3 cm Zugabe zusammen hineinpassen (Packrechnung `gemeinsamerZuschnitt`, Velours und
+Hochflor ungedreht). Bis 50 cm länger als nötig ist ein Hinweis, darüber eine Abweichung. Ein einzelner Teppich mit
+gespeichertem Bestellmaß wird weiter nur gegen dieses geprüft.
+
 Ausgabe: `npm run -s belege -- ab-abgleich [--tage 45] [--alle]` (Exit 1 = Abweichung, 2 = keine AB geprüft). Mit
 `npm run -s belege -- schalter ab-abgleich scharf` steht das Ergebnis an der Bestellung unter „Bestellungen“; Standard aus.
 Abweichung: Bestellung gelb (Zusatzgrund `ab_abweichung`), jeder Punkt in Warnfarbe, „AB ansehen“ und „AB prüfen…“ (vorhandener

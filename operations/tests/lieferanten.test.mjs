@@ -1560,6 +1560,8 @@ test('Bestellmass fuer den Vermerk: nur aus der tatsaechlichen Auswahl, manuelle
   const einzel = bestellmassFuerAuswahl(p1, stA, pos, { statusAlle: {} });
   assert.deepEqual(einzel.bestellt, { b: 400, l: 53 });
   assert.equal(einzel.gemeinsam, undefined);
+  // Im Bestellmodell ist `menge` die Shopify-Menge (Flaeche in 0,01 m2): sie ist keine Stueckzahl.
+  assert.equal(bestellmassFuerAuswahl({ ...p1, menge: 300, bestellmenge: { menge: 1, einheit: 'stueck' } }, stA, pos, {}).stueck, 1);
   // Teilauswahl aus zwei Teppichen: gemeinsam nur dieser beiden.
   const zwei = bestellmassFuerAuswahl(p1, stA, pos, { nur: new Set([p1.lineItemId, p2.lineItemId]) });
   assert.deepEqual(zwei.gruppeIds.sort(), [p1.lineItemId, p2.lineItemId].map(String).sort());
