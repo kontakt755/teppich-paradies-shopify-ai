@@ -192,7 +192,7 @@ import { gelKandidat, gelLauf, gelAuftragsweg, gelMeldungenQuittieren, gelMeldun
 import { gelAbholungLauf } from '../operations/lib/gel-abholung.mjs';
 import { berechnePackhilfe } from '../docs/ai-dashboard/lib/packhilfe.mjs';
 import { verpackungKg as rollenVerpackungKg } from '../operations/lib/gel-sendung.mjs';
-import { EASYCONNECT_LINK, versandKandidaten, kopierBlock, speditionsText, lesePortale as leseVersandPortale, bereiteVor as versandBereiteVor, verarbeiteBefehle as versandBefehleAbarbeiten, legeSpeditionsEntwurfAn, markiereVorbereitet as versandMarkiereVorbereitet, befehlRueckmeldung, ENTWUERFE_LINK, LADEN as VERSAND_LADEN } from '../operations/lib/versand-vorbereitung.mjs';
+import { EASYCONNECT_LINK, versandKandidaten, kopierBlock, speditionsText, lesePortale as leseVersandPortale, bereiteVor as versandBereiteVor, verarbeiteBefehle as versandBefehleAbarbeiten, legeSpeditionsEntwurfAn, VORBEREITET_ARTEN, hebeMailauftragAuf, markiereVorbereitet as versandMarkiereVorbereitet, befehlRueckmeldung, ENTWUERFE_LINK, LADEN as VERSAND_LADEN } from '../operations/lib/versand-vorbereitung.mjs';
 import { leseTelegram, sendeTelegram, teile as telegramTeile } from '../operations/lib/sekretaer.mjs';
 import { leseJournal as leseSendungsJournal, zugestelltJeBestellung } from '../operations/lib/sendungswaechter.mjs';
 import { musterPackliste, musterZuordnen, ohneMusterMoeglich, umschlagStand } from '../docs/ai-dashboard/lib/muster-packen.mjs';
@@ -4508,10 +4508,20 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const { orderId, lineItemId, status, lieferantBestellnummer, notiz, aktion } = payload || {};
       // Versand vorbereiten: "Unterlagen geholt" (Kopieren) und "Entwurf anlegen" - buchen nie, senden nie.
       if (aktion === 'versandVorbereitet') {
-        if (!['kopiert', 'entwurf'].includes(payload.art) || !orderId) throw new ApiError(400, 'orderId und art (kopiert oder entwurf) sind Pflicht');
+        if (!VORBEREITET_ARTEN.includes(payload.art) || !orderId) throw new ApiError(400, 'orderId und art (kopiert, felder oder entwurf) sind Pflicht');
         const dirV = privatDirPath || privatDir();
         const kV = this._versandVorbereitungKandidaten(dirV).kandidaten.find(x => x.orderId === String(orderId)) || null;
-        versandMarkiereVorbereitet(dirV, String(orderId), payload.art, typeof payload.weg === 'string' ? payload.weg.slice(0, 20) : null, { jetzt: now(), kandidat: kV });
+        versandMarkiereVorbereitet(dirV, String(orderId), payload.art, typeof payload.weg === 'string' ? payload.weg.slice(0, 20) : kV?.weg?.weg || null, { jetzt: now(), kandidat: kV });
+        return { ok: true };
+      }
+      // "Nicht per Mail beauftragt": hebt nur die Mail-Sperre auf; unklarer Stand, laufende oder angelegte Sendung bleiben gesperrt.
+      if (aktion === 'versandMailAufheben') {
+        const dir = privatDirPath || privatDir();
+        const c = this._versandVorbereitungKandidaten(dir).kandidaten.find(x => x.orderId === orderId);
+        if (!c?.bereit) throw new ApiError(404, 'Diese Bestellung ist nicht versandbereit.');
+        if (!c.gel?.mail) throw new ApiError(409, c.gel?.text || 'Hier ist keine Mail-Sperre aufzuheben. Bitte neu laden.');
+        if (!hebeMailauftragAuf(dir, orderId, { wer: actor, am: payload.am, jetzt: now() })) throw new ApiError(409, 'Der Stand hat sich geändert. Bitte neu laden und noch einmal prüfen.');
+        audit({ actor, action: 'versand-mail-aufgehoben', orderId, art: c.gel.mail.art });
         return { ok: true };
       }
       if (aktion === 'versandEntwurf') {

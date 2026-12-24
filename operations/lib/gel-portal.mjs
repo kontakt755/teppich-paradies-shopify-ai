@@ -20,7 +20,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { inspect } from 'node:util';
 import { planeColli, gelCsvZeile, telefonFuerGel } from './gel-sendung.mjs';
-import { empfehleWeg, leseZustand, LADEN, GLS_MAX, ROLLEN_ZUGABE_CM } from './versand-vorbereitung.mjs';
+import { empfehleWeg, leseZustand, mailauftragVon, LADEN, GLS_MAX, ROLLEN_ZUGABE_CM } from './versand-vorbereitung.mjs';
 import { lieferwegVon } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
 import { positionKey } from './auftragsstatus.mjs';
 import { baueNachricht } from './smtp.mjs';
@@ -107,15 +107,17 @@ function uploadStoerung(privat, journal) {
   return journal.zugangGemeldet === PASSWORT_FEHLT ? PASSWORT_FEHLT : null;
 }
 
-export const ENTWURF_DA = 'Für diese Sendung gibt es schon einen Mail-Entwurf an die Spedition – erst klären, dann anlegen. Bitte im Postfach unter „Entwürfe“ und „Gesendet“ nachsehen. Schon gesendet: nichts weiter anlegen. Sonst den Entwurf absenden, oder ihn löschen und die Sendung im GEL-Portal von Hand anlegen. Von selbst wird sie dort nicht angelegt.';
-/** Speditionsentwuerfe je Bestellung (versand-vorbereitung.json). Wirft, wenn die Datei nicht lesbar ist. */
-const speditionsEntwuerfe = privat => leseZustand(privat).entwuerfe || {};
+export const MAIL_AUFHEBEN = 'Nicht per Mail beauftragt – im GEL-Portal anlegen';
+/** Warum der Dienst eine Sendung mit Mail-Spur (mailauftragVon) nicht anlegt; fuer Karte und Telegram. */
+export const mailauftragText = art => `${art === 'kopiert' ? 'Der Auftragstext für die Spedition wurde kopiert' : 'Für diese Sendung gibt es schon einen Mail-Entwurf an die Spedition'} – erst klären, dann anlegen. Ist die Mail schon raus? Bitte unter „Gesendet“ nachsehen. Ja: nichts weiter anlegen. Nein: auf der Versandkarte „${MAIL_AUFHEBEN}“ drücken. Bis dahin wird nichts im GEL-Portal angelegt.`;
 
 /**
  * Je Sendung hoechstens ein Auftragsweg: Liegt sie im Portal oder laeuft sie bei eingeschaltetem Portal darueber,
  * gibt es keinen Auftrag per Mail. Liefert fuer einen Versandkandidaten null (kein Einwand) oder
  *   { sperre: true, text, kurz, entwurf }   text fuer Karte und Knopf, kurz fuer den Versandbericht (oder null),
  *                                           entwurf: es liegt schon ein Mail-Entwurf
+ *   mail: { art, am }  nur wenn allein die Mail-Spur sperrt - ein Mensch darf sie aufheben (hebeMailauftragAuf)
+ *   vermerk            wer die Mail-Spur wann aufgehoben hat
  * Ob der Dienst die Sendung ueberhaupt anlegt, sagt allein seine eigene Kandidatenliste, nie eine zweite Regel hier:
  * Was er auslaesst (zu alt, zu gross ...), behaelt Auftragstext und Entwurf, sonst bliebe es still liegen.
  * @param {object|null} p.dienst        Eintrag des Dienstes zu dieser Bestellung (gelKandidat), null = legt er nicht an
@@ -129,16 +131,18 @@ export function gelAuftragsweg({ privat, kandidat: c, dienst: k = null, unberech
   if (unklar?.journal) return null;
   const journal = leseGelJournal(privat);
   const e = journal.sendungen[c.orderId];
-  let entwurf; try { entwurf = Boolean(speditionsEntwuerfe(privat)[c.orderId]); } catch { entwurf = false; }
-  const sperre = (text, kurz) => ({ sperre: true, text, kurz, entwurf });
-  const zusatz = entwurf ? ' Es liegt auch ein Mail-Entwurf an die Spedition bereit – nicht absenden.' : '';
+  let mail = null; let auf = null;
+  try { const z = leseZustand(privat); mail = mailauftragVon(z, c.orderId); auf = z.mailAufgehoben?.[c.orderId] || null; } catch { /* ohne Zustand gibt es auch keine Karte */ }
+  const vermerk = auf ? `Von ${auf.wer} am ${new Date(auf.am).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' })} bestätigt: nicht per Mail beauftragt.` : null;
+  const sperre = (text, kurz) => ({ sperre: true, text, kurz, entwurf: mail?.art === 'entwurf', vermerk });
+  const zusatz = !mail ? '' : mail.art === 'entwurf' ? ' Es liegt auch ein Mail-Entwurf an die Spedition bereit – nicht absenden.' : ' Der Auftragstext wurde auch kopiert – nicht zusätzlich per Mail beauftragen.';
   if (e?.status === 'hochgeladen') {
     const nr = (e.sendungsnummern || []).filter(Boolean).join(', ');
     return sperre(`Für diese Bestellung ist schon eine Sendung im GEL-Portal angelegt${nr ? ` (${nr})` : ''} – dort prüfen und freigeben. Eine Restlieferung dort von Hand anlegen.${zusatz}`, 'schon im GEL-Portal angelegt');
   }
   if (e?.status === 'hochladen') return sperre(`Upload wurde unterbrochen – im GEL-Portal nachsehen, ob die Sendung angelegt ist.${zusatz}`, 'Upload unterbrochen – im GEL-Portal nachsehen');
   if (unklar || !ueberPortal || !leseGelKonfig(privat).aktiv) return null;
-  if (entwurf) return sperre(ENTWURF_DA, 'Mail-Entwurf da – erst klären, dann anlegen');
+  if (mail) return { ...sperre(mailauftragText(mail.art), mail.art === 'entwurf' ? 'Mail-Entwurf da – erst klären, dann anlegen' : 'Auftragstext kopiert – erst klären, dann anlegen'), mail };
   if (!k) return sperre('Der Dienst konnte diese Sendung nicht für das GEL-Portal berechnen, sie ist dort noch nicht angelegt. Claude oder Codex mit der Prüfung beauftragen.', 'für das GEL-Portal nicht berechenbar');
   if (e?.status === 'import-fehler' && e.stand === k.stand) return sperre('GEL-Import fehlgeschlagen – bitte im Portal von Hand anlegen.', 'GEL-Import fehlgeschlagen');
   const stoerung = uploadStoerung(privat, journal);
@@ -488,12 +492,13 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
     }
     if (!konfig.aktiv || gesperrt() || uploads >= UPLOADS_JE_LAUF) continue;
     if (ohneAnmeldung) continue;
-    // Je Sendung ein Auftragsweg: Liegt schon ein Mail-Entwurf, entscheidet ein Mensch (Text ENTWURF_DA), nie der Dienst.
-    let entwuerfe;
-    try { entwuerfe = speditionsEntwuerfe(privat); } catch (e) { ergebnis.fehler.push(`${k.bestellung}: ${e.message.split(':')[0]} – nicht hochgeladen`); continue; }
-    if (entwuerfe[k.orderId]) {
-      const eintragJetzt = journal.sendungen[k.orderId];
-      if (!eintragJetzt.entwurfGemeldet) { eintragJetzt.entwurfGemeldet = jetzt.toISOString(); ergebnis.neu += 1; melde(`${k.bestellung}: ${ENTWURF_DA}`); }
+    // Je Sendung ein Auftragsweg: Mail-Entwurf da oder Auftragstext kopiert - dann entscheidet ein Mensch, nie der Dienst.
+    let mail;
+    try { mail = mailauftragVon(leseZustand(privat), k.orderId); } catch (e) { ergebnis.fehler.push(`${k.bestellung}: ${e.message.split(':')[0]} – nicht hochgeladen`); continue; }
+    const eintragJetzt = journal.sendungen[k.orderId];
+    if (!mail) delete eintragJetzt.entwurfGemeldet;
+    else {
+      if (!eintragJetzt.entwurfGemeldet) { eintragJetzt.entwurfGemeldet = jetzt.toISOString(); ergebnis.neu += 1; melde(`${k.bestellung}: ${mailauftragText(mail.art)}`); }
       continue;
     }
     try { gelZugang ??= leseGelZugang(privat); } catch (e) { ohneAnmeldung = true; ergebnis.fehler.push(e.message); continue; }
