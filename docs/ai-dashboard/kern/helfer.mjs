@@ -35,6 +35,44 @@ export const newIssueUrl = (params = {}) => `${REPO_URL}/issues/new?${new URLSea
 let letzteStoerung = 0;
 export function merkeStoerung() { letzteStoerung = Date.now(); }
 
+/**
+ * Fehlerhinweise der Ladenpost (Art 'err') bleiben stehen, bis jemand sie schliesst (Knopf, Esc) oder die naechste
+ * Aktion gelingt: lange Saetze waren nach 4,2 s weg, bevor man sie gelesen hatte. Alle anderen verschwinden von selbst.
+ */
+const bleibt = el => / err( |$)/.test(el.className);
+const stehende = () => [...($('#toastRoot')?.children || [])].filter(bleibt);
+/**
+ * Merkt die Fehlerhinweise, die JETZT stehen, und liefert die Funktion, die genau sie wegnimmt. Beim Klick aufrufen, das
+ * Ergebnis erst nach dem Gelingen: ein Fehler, der inzwischen dazukam, bleibt so stehen. `text`: nur dieser Hinweis.
+ */
+export function stehendeHinweise(text = null) {
+  const da = stehende().filter(el => text === null || el.dataset.text === text);
+  return () => { for (const el of da) el.remove(); };
+}
+/** Esc: den neuesten stehenden Hinweis schliessen; false = es stand keiner. */
+export function schliesseHinweis() {
+  const el = stehende().at(-1);
+  el?.remove();
+  return Boolean(el);
+}
+function schliessKnopf(el) {
+  const knopf = document.createElement('button');
+  knopf.type = 'button'; knopf.className = 'toast-knopf'; knopf.textContent = 'Schließen';
+  knopf.setAttribute('aria-label', 'Hinweis schließen');
+  // Nach dem Schliessen dort weiterarbeiten, wo der Fokus vorher war (etwa im Textfeld).
+  let vorher = null;
+  knopf.addEventListener('focus', e => { vorher = e.relatedTarget; });
+  knopf.addEventListener('click', () => { el.remove(); if (vorher?.isConnected) vorher.focus({ preventScroll: true }); });
+  return knopf;
+}
+/** Hoehe der stehenden Hinweise als --hinweis-h: die Seite laesst unten so viel Platz, kein Knopf bleibt darunter (app.css). */
+let waechter = null;
+function haltePlatzFrei(ablage) {
+  if (waechter || !globalThis.ResizeObserver) return;
+  waechter = new ResizeObserver(() => document.documentElement.style.setProperty('--hinweis-h', stehende().length ? `${ablage.offsetHeight + 20}px` : '0px'));
+  waechter.observe(ablage);
+}
+
 export function toast(text, kind = '', { dauer = null } = {}) {
   const el = document.createElement('div');
   el.className = `toast ${kind}`; el.textContent = text;
@@ -47,10 +85,21 @@ export function toast(text, kind = '', { dauer = null } = {}) {
     el.append(knopf);
   }
   const ablage = $('#toastRoot');
+  const steht = bleibt(el);
+  if (steht) {
+    // Derselbe Fehler noch einmal: nicht stapeln, aber neu einsetzen, damit er wieder vorgelesen wird.
+    stehendeHinweise(text)();
+    el.dataset.text = text;
+    el.append(schliessKnopf(el));
+    haltePlatzFrei(ablage);
+  }
   ablage.appendChild(el);
   // Hoechstens drei auf einmal, sonst stapeln sie sich bis ueber die Dialogfelder.
-  while (ablage.children.length > 3) ablage.firstElementChild.remove();
-  setTimeout(() => el.remove(), dauer || (melden ? 9000 : 4200));
+  // Ein stehender Fehlerhinweis weicht erst, wenn nichts Kurzlebiges mehr da ist.
+  // Einmal auswaehlen, dann entfernen (keine while-Schleife): ein Durchgang, der nie haengen kann.
+  const andere = [...ablage.children].filter(x => x !== el);
+  for (const x of [...andere.filter(y => !bleibt(y)), ...andere.filter(bleibt)].slice(0, Math.max(0, andere.length - 2))) x.remove();
+  if (!steht) setTimeout(() => el.remove(), dauer || (melden ? 9000 : 4200));
 }
 
 /** Geldbetrag deutsch: "0,00 €", "1.234,50 €"; andere Waehrungen mit ihrem Kuerzel. */

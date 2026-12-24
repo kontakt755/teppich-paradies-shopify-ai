@@ -5,7 +5,7 @@
  * macht lib/ladenpost.mjs anklickbar; Bilder sind Anhaenge aus dem Postfach und kommen erst auf Klick.
  */
 import { state } from '../kern/zustand.mjs';
-import { esc, fmtDate, fmtDateTime, toast } from '../kern/helfer.mjs';
+import { esc, fmtDate, fmtDateTime, stehendeHinweise, toast } from '../kern/helfer.mjs';
 import { fetchEinkauf, orgSchreiben } from '../kern/api.mjs';
 import { render } from '../kern/render.mjs';
 import { kundenLinkWert } from '../lib/kunden-linkwert.mjs';
@@ -177,9 +177,11 @@ function tu(pfad, rumpf, gut) {
   const schluessel = JSON.stringify([pfad, rumpf]);
   if (offen.has(schluessel)) return Promise.resolve(null);
   offen.add(schluessel);
+  const alteWeg = stehendeHinweise();
   const lauf = kette.then(async () => {
     try {
       const r = await orgSchreiben(`/api/laden/${pfad}`, { ...rumpf, platz: platzKennung() });
+      alteWeg();
       toast(gut(r));
       return r;
     } catch (e) {
@@ -307,9 +309,10 @@ async function abwesendWeg(id) {
 }
 
 async function markiere(id, gelesen) {
+  const alteWeg = stehendeHinweise();
   try { await orgSchreiben('/api/laden/post-gelesen', { id, gelesen }); } catch (e) { if (!gelesen) toast(netzText(e), 'err'); return; }
   for (const m of [post.mail, ...(post.liste?.mails || [])]) if (m?.id === id) m.gelesen = gelesen;
-  if (!gelesen) toast('Als ungelesen markiert');
+  if (!gelesen) { alteWeg(); toast('Als ungelesen markiert'); }
   zeichne();
   holeOrdner();
 }
@@ -853,7 +856,7 @@ export function postEingabe(e) {
   if (el.id === 'postRueckruf') { post.rueckrufTag = el.value; return true; }
   if (briefEingabe(e, { zeichne, bausteine: post.ordner?.bausteine })) { if (e.type === 'input' && Date.now() - gemeldet > 20_000) schreibtMelden(); return true; }
   if (e.type !== 'change') return false;
-  if (el.matches('[data-post-wer]')) { try { localStorage.setItem(WER_KEY, JSON.stringify([tagVon(new Date()), el.value])); } catch { /* dann eben jedes Mal neu */ } el.blur(); zeichne(); return true; }
+  if (el.matches('[data-post-wer]')) { try { localStorage.setItem(WER_KEY, JSON.stringify([tagVon(new Date()), el.value])); } catch { /* dann eben jedes Mal neu */ } if (el.value) stehendeHinweise('Bitte oben auswählen, wer du bist.')(); el.blur(); zeichne(); return true; }
   if (el.matches('[data-post-nur-ungelesen]')) { post.ungelesen = el.checked; holeListe(); return true; }
   if (el.matches('[data-post-ziel]')) { const ziel = el.value; el.value = ''; if (ziel) verschiebe(ziel); return true; }
   return false;
