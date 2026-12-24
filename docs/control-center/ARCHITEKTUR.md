@@ -3513,7 +3513,8 @@ Neue Staende von main kamen bis zum 26.10. nur per Hand oder KI-Lauf hinein (Ski
    denselben Stand beim naechsten Lauf noch einmal ganz; uebernommen wird weiter nur nach gruener Probe.
 
 Zustand in `$TP_PRIVAT_DIR/betrieb-nachziehen.json` (Stand, Grund, Verlauf mit hoechstens 30
-Wechseln). `betriebszustand()` liefert daraus `nachziehen`; der Systemzustand zeigt eine Zeile
+Wechseln). Ist GitHub nicht erreichbar, während ein main-Stand gesperrt ist, bleibt
+„haengt“ mit seinem Grund stehen; ohne Sperre meldet der Lauf „wartet“. `betriebszustand()` liefert daraus `nachziehen`; der Systemzustand zeigt eine Zeile
 „Dashboard-Update hängt“ (warn), „Dashboard-Update wartet seit …“ (ueber eine Stunde),
 „Automatische Dashboard-Updates laufen nicht“ (zwei Stunden ohne Pruefung) oder ruhig
 „Dashboard-Updates: aktuell“. Offene Seiten bemerken die neue Version wie bisher ueber
