@@ -158,3 +158,11 @@ test('Auftragskarte kennt die Lieferanten aus dem Export, nicht nur die feste Li
   const p = auftragskarte(bestellung(1, [neu]), { lieferanten: [{ id, kuerzel: 'X' }] }).positionen[0];
   assert.deepEqual([p.lieferant, p.ampel], ['X', 'gruen']);
 });
+
+test('Positionsampel: versendete Position ist gruen, eine offene mit unklarer Menge bleibt gelb', () => {
+  const ohneInhalt = structuredClone(paketzeile);
+  ohneInhalt.variant.product.metafields = { nodes: [] };
+  const ampel = z => auftragskarte(bestellung(1, [z])).positionen[0].ampel;
+  assert.equal(ampel({ ...paketzeile, unfulfilledQuantity: 0 }), 'gruen');
+  assert.equal(ampel(ohneInhalt), 'gelb');
+});
