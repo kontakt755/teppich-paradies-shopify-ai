@@ -1081,3 +1081,45 @@ test('P3574-4 Ins Archiv verschoben und neu geöffnet: dieselbe Mail (Message-ID
   assert.match(e.message, /schon eine Antwort rausgegangen/);
   assert.equal(s.versand.length, 1);
 });
+
+// ---------- Pruefung PR 3575: offene P3 ----------
+test('P3575-a Unklarer Versand, zweiter Reiter antwortet an eine andere Adresse: Rückfrage „ob sie rausging, ist unklar“', async () => {
+  const { s, r: [r1, r2] } = reiter(2);
+  await r1.oeffne('m1'); await r2.oeffne('m1');
+  s.stelle('10:01:00'); s.versandUnklar();
+  assert.equal((await fehlerVon(r1.antworte('antwort-r1-000001')))?.status, 503);
+  s.stelle('10:05:00');
+  const e = await fehlerVon(r2.antworte('antwort-r2-000001', { an: 'zweite@example.com' }));
+  assert.equal(e?.status, 409);
+  assert.match(e.message, /ob sie rausging, ist unklar/);
+  assert.equal(s.versand.filter(x => !x.unklar).length, 0, 'keine Mail raus');
+  // Bewusst bestaetigt: dann geht sie raus.
+  assert.equal((await r2.antworte('antwort-r2-000001', { an: 'zweite@example.com', bestaetigt: e.extra.konflikt })).gesendet, true);
+});
+
+for (const [art, schalter] of [['fehlen', 'bestelldatenFehlen'], ['sind ein leerer Export', 'bestellexportLeer']]) {
+  test(`P3575 Bestelldaten ${art}: Papierkorb und „Erledigt“ lassen eine übernommene Bestellmail liegen, andere Mails nicht`, async () => {
+    const s = shopStand();
+    const a = s.platz('Person A', { platz: P1 });
+    const b = s.platz('Person B', { platz: P2 });
+    s.kundenmail('b1', '08:00:00', { adresse: SHOP, betreff: 'Bestellung #1234' });
+    s.kundenmail('x1', '08:05:00', { adresse: SHOP, betreff: 'Hinweis zum Shop' });
+    s.stelle('09:00:00'); await a.uebersicht(); await a.oeffne('b1'); await b.oeffne('b1'); await b.oeffne('x1');
+    s.stelle('09:05:00'); await a.klick('uebernehmen');
+    const vorher = s.gespeichert(KUNDE);
+    s[schalter] = true;
+    s.stelle('09:06:00');
+    await b.oeffne('b1');
+    const korb = await fehlerVon(s.post.verschieben({ id: 'b1', ziel: 'Papierkorb', wer: 'Person B', platz: P2, klick: b.kunde?.vorgang?.klick ?? null }));
+    assert.equal(korb?.status, 503);
+    assert.match(korb.message, /Bestelldaten sind gerade nicht lesbar/);
+    assert.ok(s.mails.has('b1'));
+    const erledigt = await fehlerVon(b.klick('erledigt'));
+    assert.equal(erledigt?.status, 503);
+    assert.match(erledigt.message, /Bestelldaten sind gerade nicht lesbar/);
+    assert.deepEqual([s.gespeichert(KUNDE), s.gespeichert(SHOP)], [vorher, null], 'nichts eingetragen');
+    // Keine Dauersperre: die Shop-Mail ohne Bestellnummer geht mit einem Klick.
+    await b.oeffne('x1');
+    assert.equal((await b.klick('erledigt'))?.stand?.art, 'erledigt');
+  });
+}
