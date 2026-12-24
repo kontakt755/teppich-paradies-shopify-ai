@@ -1,8 +1,12 @@
 // Zustellungs-Waechter: reiner Vergleich und LIST-Auswertung, ohne Netz.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { vergleiche, normMid, ordnerAusList, berichtText, domainsAusAdressen, istRelevant, kopieAusKopf, mitEinemNeuversuch, istVoruebergehend } from '../lib/zustellung-abgleich.mjs';
-import { argumente } from '../scripts/postfach-zustellung.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { vergleiche, normMid, ordnerAusList, berichtText, domainsAusAdressen, istRelevant, kopieAusKopf, mitEinemNeuversuch, istVoruebergehend,
+  MERK_TAGE, STANDARD_TAGE, suchTage } from '../lib/zustellung-abgleich.mjs';
+import { argumente, main, merkPfad } from '../scripts/postfach-zustellung.mjs';
 
 const JETZT = new Date('2026-12-15T10:00:00Z');
 const mail = (mid, min, extra = {}) => ({ mid, von: 'a@lieferant.example', betreff: `AB ${mid}`, zeit: new Date(JETZT.getTime() - min * 60_000).toISOString(), ...extra });
@@ -103,4 +107,113 @@ test('mitEinemNeuversuch: abgelehnte Anmeldung und Schreibschutz-Abbruch werden 
   }
   assert.equal(istVoruebergehend(Object.assign(new Error('read'), { code: 'ECONNRESET' })), true);
   assert.equal(istVoruebergehend(new Error('IMAP LOGIN: NO')), false);
+});
+
+// ---- Gedaechtnis: einmal Fehlendes bleibt gemeldet (Issue 3635) ----
+
+const tag = n => new Date(Date.UTC(2026, 11, n, 7, 10));
+const beleg = (nr, tagNr) => ({ mid: `<${nr}@lieferant.example>`, von: 'a@lieferant.example', betreff: `Auftragsbestätigung ${nr}`, zeit: new Date(Date.UTC(2026, 11, tagNr, 5)).toISOString() });
+
+/** Nachgestellter Dienst: Gmail liefert nur das 3-Tage-Fenster, verkauf@ das angefragte Fenster. */
+function dienst(t) {
+  const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-zustellung-'));
+  t.after(() => fs.rmSync(privat, { recursive: true, force: true }));
+  const d = { privat, datei: merkPfad(privat), gmail: [], laden: [], kopien: [] };
+  d.merk = () => JSON.parse(fs.readFileSync(d.datei, 'utf8')).offen;
+  d.lauf = async (jetzt, argv = [], extra = {}) => {
+    const imFenster = tage => e => Date.parse(e.zeit) >= jetzt.getTime() - tage * 86_400_000;
+    const zeilen = { out: [], err: [] };
+    const [log, error] = [console.log, console.error];
+    console.log = z => zeilen.out.push(z);
+    console.error = z => zeilen.err.push(z);
+    try {
+      const code = await main(argv, {
+        privat, jetzt, gmail: { zugang: {} }, laden: { zugang: {} },
+        holeErwartet: async (_z, { tage }) => d.gmail.filter(imFenster(tage)),
+        holeAngekommen: async (_z, { tage }) => ({ ids: new Set(d.laden.filter(imFenster(tage + 1)).map(e => normMid(e.mid))), kopien: d.kopien }),
+        ...extra,
+      });
+      return { code, out: zeilen.out.join('\n'), err: zeilen.err.join('\n') };
+    } finally { console.log = log; console.error = error; }
+  };
+  return d;
+}
+
+test('Gedaechtnis: Beleg fehlt an Tag 1, an Tag 5 steht er nicht mehr im Fenster und bleibt trotzdem gemeldet', async (t) => {
+  const d = dienst(t);
+  d.gmail = [beleg(4711001, 1)];
+  assert.equal((await d.lauf(tag(1))).code, 1);
+  const r = await d.lauf(tag(5));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /Auftragsbestätigung 4711001/);
+  assert.match(r.err.split('\n').at(-1), /^1 Weiterleitung\(en\) fehlen bei verkauf@, z\. B\. Auftragsbestätigung 4711001$/, 'Text des To-dos unveraendert');
+  assert.equal(d.merk()[0].seit, tag(1).toISOString(), 'Beginn bleibt die erste Meldung');
+  assert.equal(fs.statSync(d.datei).mode & 0o777, 0o600);
+});
+
+test('Gedaechtnis: Beleg kommt spaeter an (auch mit altem Datum oder als Kopie), Meldung weg', async (t) => {
+  const d = dienst(t);
+  d.gmail = [beleg(4711001, 1), beleg(4711002, 1)];
+  await d.lauf(tag(1));
+  d.laden = [beleg(4711001, 1)];
+  const r = await d.lauf(tag(9));
+  assert.equal(r.code, 1, 'der zweite fehlt noch');
+  assert.match(r.err, /Inzwischen in verkauf@ gefunden: Auftragsbestätigung 4711001/);
+  assert.deepEqual(d.merk().map(e => e.mid), ['<4711002@lieferant.example>']);
+  d.kopien = [kopieAusKopf({ von: 'kontakt@teppich-paradies.net', betreff: 'Fwd: Auftragsbestätigung 4711002', datum: tag(9).toISOString() })];
+  assert.equal((await d.lauf(tag(10))).code, 0);
+  assert.deepEqual(d.merk(), []);
+  assert.equal((await d.lauf(tag(11))).err, '', 'danach still');
+});
+
+test('Gedaechtnis: Obergrenze beendet die Meldung mit Protokollzeile', async (t) => {
+  const d = dienst(t);
+  d.gmail = [beleg(4711001, 1)];
+  await d.lauf(tag(1));
+  assert.equal((await d.lauf(new Date(tag(1 + MERK_TAGE).getTime() - 60_000))).code, 1, 'kurz vorher noch gemeldet');
+  const r = await d.lauf(tag(1 + MERK_TAGE));
+  assert.equal(r.code, 0);
+  assert.match(r.err, /Nach 14 Tagen nicht mehr gemeldet, nie in verkauf@ gefunden: Auftragsbestätigung 4711001/);
+  assert.equal((await d.lauf(tag(2 + MERK_TAGE))).err, '', 'Protokollzeile nur einmal');
+});
+
+test('Gedaechtnis: fehlende oder kaputte Datei verhaelt sich wie ohne Gedaechtnis und heilt sich', async (t) => {
+  for (const inhalt of [null, '', '{halb', 'null', '[]', '{"offen":{}}', '{"offen":[null,7,{"mid":"<a@x>"},{"mid":"","zeit":"2026-12-01"}]}']) {
+    const d = dienst(t);
+    if (inhalt !== null) { fs.mkdirSync(path.dirname(d.datei), { recursive: true }); fs.writeFileSync(d.datei, inhalt); }
+    const r = await d.lauf(tag(5));
+    assert.equal(r.code, 0, String(inhalt));
+    assert.equal(/Gemerkte fehlende Mails/.test(r.err), inhalt !== null, String(inhalt));
+    d.gmail = [beleg(4711001, 5)];
+    assert.equal((await d.lauf(tag(6))).code, 1);
+    assert.equal(d.merk().length, 1, String(inhalt));
+  }
+});
+
+test('Gedaechtnis: nicht speicherbar ist kein Absturz', async (t) => {
+  const d = dienst(t);
+  fs.mkdirSync(d.datei, { recursive: true });
+  d.gmail = [beleg(4711001, 1)];
+  const r = await d.lauf(tag(1));
+  assert.equal(r.code, 1);
+  assert.match(r.err, /nicht gespeichert/);
+  assert.match(r.err.split('\n').at(-1), /fehlen bei verkauf@/);
+});
+
+test('Gedaechtnis: gescheiterter Abruf und eigener Zeitraum lassen den Merkstand unberuehrt', async (t) => {
+  const d = dienst(t);
+  d.gmail = [beleg(4711001, 1)];
+  await d.lauf(tag(1));
+  const vorher = fs.readFileSync(d.datei, 'utf8');
+  assert.equal((await d.lauf(tag(2), [], { holeAngekommen: async () => { throw new Error('IMAP LOGIN: NO'); } })).code, 2);
+  assert.equal(fs.readFileSync(d.datei, 'utf8'), vorher);
+  d.laden = [beleg(4711001, 1)];
+  assert.equal((await d.lauf(tag(2), ['--tage', '7'])).code, 0);
+  assert.equal(fs.readFileSync(d.datei, 'utf8'), vorher);
+});
+
+test('suchTage: so weit wie noetig, nach oben begrenzt', () => {
+  assert.equal(suchTage([], STANDARD_TAGE, tag(20)), STANDARD_TAGE);
+  assert.equal(suchTage([beleg(1, 10)], STANDARD_TAGE, tag(20)), 11);
+  assert.equal(suchTage([{ zeit: '2020-01-01T00:00:00Z' }], STANDARD_TAGE, tag(20)), MERK_TAGE + STANDARD_TAGE);
 });

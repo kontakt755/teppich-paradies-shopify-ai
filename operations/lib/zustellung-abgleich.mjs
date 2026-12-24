@@ -18,9 +18,15 @@
  * Belegnummer, nicht aelter als das Original) im Postfach, hat der Laden den Beleg: zaehlt als
  * angekommen und wird als Kopie ausgewiesen.
  *
+ * Gedaechtnis des Dienstes: Was einmal fehlte, wird weiter geprueft und gemeldet, auch wenn es aus dem
+ * Abruffenster (3 Tage) faellt - sonst wuerde der Waechter gruen, ohne dass der Beleg da ist (24.12.2026).
+ * Schluss ist, wenn die Mail oder ihre Kopie gefunden wird, spaetestens nach MERK_TAGE.
+ *
  * Nur lesend: Gmail ueber mitNurLesen (EXAMINE, BODY.PEEK), IONOS ueber EXAMINE + BODY.PEEK.
  * Kein STORE, COPY, MOVE oder EXPUNGE, kein Versand. Das Passwort geht nur in den LOGIN-Befehl.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { mitNurLesen, verbinde, anmelden, pruefe, imapText, suchErgebnis } from './imap-lesen.mjs';
 import { kopfzeilen, dekodiereKopf } from './laden-mails.mjs';
 
@@ -89,6 +95,68 @@ export function vergleiche({ erwartet = [], angekommen = [], kopien = [], jetzt 
   }
   fehlend.sort((a, b) => new Date(a.zeit) - new Date(b.zeit));
   return { erwartet: erwartet.length, angekommen: ok, alsKopie, fehlend, zuJung };
+}
+
+/**
+ * So lange bleibt eine fehlende Mail gemeldet, gezaehlt ab der ersten Meldung. Verschwundene Belege kamen bis zu
+ * gut einen Tag spaeter zurueck; 14 Tage decken dazu Feiertage und Betriebsruhe ab, ohne dass ein nie
+ * gefundener Beleg den Dienst fuer immer rot haelt.
+ */
+export const MERK_TAGE = 14;
+const TAG_MS = 86_400_000;
+
+/** Gemerkte fehlende Mails lesen: { offen, fehler }. Fehlt die Datei: leer. Kaputt: leer und `fehler`, nie Abbruch. */
+export function leseGemerkt(datei, jetzt = new Date()) {
+  let text;
+  try { text = fs.readFileSync(datei, 'utf8'); } catch (e) {
+    return { offen: [], fehler: e.code === 'ENOENT' ? null : `nicht lesbar (${e.code || 'Fehler'})` };
+  }
+  let liste;
+  try { liste = JSON.parse(text)?.offen; } catch { liste = null; }
+  if (!Array.isArray(liste)) return { offen: [], fehler: 'kein gueltiger Inhalt' };
+  const offen = [];
+  for (const e of liste) {
+    if (!e || typeof e.mid !== 'string' || !normMid(e.mid) || !Number.isFinite(Date.parse(e.zeit))) continue;
+    // Unbrauchbarer Beginn (fehlt, Zukunft): ab jetzt zaehlen, sonst liefe die Obergrenze nie ab.
+    const seit = Date.parse(e.seit) <= jetzt.getTime() ? e.seit : jetzt.toISOString();
+    offen.push({ mid: e.mid, von: String(e.von ?? ''), betreff: String(e.betreff ?? ''), zeit: e.zeit, seit });
+  }
+  const weg = liste.length - offen.length;
+  return { offen, fehler: weg ? `${weg} unbrauchbare Eintraege uebergangen` : null };
+}
+
+/** Atomar schreiben, nur fuer den Benutzer lesbar (Absender und Betreff stehen darin). */
+export function schreibeGemerkt(datei, offen, jetzt = new Date()) {
+  fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
+  const tmp = `${datei}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, `${JSON.stringify({ schema: 1, zeit: jetzt.toISOString(), offen }, null, 2)}\n`, { mode: 0o600 });
+  fs.renameSync(tmp, datei);
+}
+
+/** Gemerktes in weiter zu Pruefendes und Abgelaufenes (Obergrenze) teilen. */
+export function teileGemerkt(offen, jetzt = new Date()) {
+  const abgelaufen = offen.filter(e => jetzt.getTime() - Date.parse(e.seit) >= MERK_TAGE * TAG_MS);
+  return { aktiv: offen.filter(e => !abgelaufen.includes(e)), abgelaufen };
+}
+
+/** Wie viele Tage verkauf@ durchsucht werden muss, damit auch die aelteste gemerkte Mail gefunden wuerde. */
+export function suchTage(aktiv, tage, jetzt = new Date()) {
+  const aelteste = Math.max(0, ...aktiv.map(e => Math.ceil((jetzt.getTime() - Date.parse(e.zeit)) / TAG_MS)));
+  return Math.max(tage, Math.min(aelteste, MERK_TAGE + tage));
+}
+
+/** Erwartete Mails um die gemerkten ergaenzen, jede Message-ID einmal. */
+export function mitGemerkten(erwartet, aktiv) {
+  const da = new Set(erwartet.map(e => normMid(e.mid)));
+  return [...erwartet, ...aktiv.filter(e => !da.has(normMid(e.mid)))];
+}
+
+/** Neuer Merkstand nach dem Vergleich: { offen, gefunden }. `seit` bleibt vom ersten Mal. */
+export function naechsterMerkstand(aktiv, fehlend, jetzt = new Date()) {
+  const seit = new Map(aktiv.map(e => [normMid(e.mid), e.seit]));
+  const offen = fehlend.map(({ mid, von, betreff, zeit }) => ({ mid, von, betreff, zeit, seit: seit.get(normMid(mid)) || jetzt.toISOString() }));
+  const nochOffen = new Set(offen.map(e => normMid(e.mid)));
+  return { offen, gefunden: aktiv.filter(e => !nochOffen.has(normMid(e.mid))) };
 }
 
 /** Gmail: fremde Mails mit dem Label der Weiterleitungsfilter aus den letzten `tage` Tagen. */

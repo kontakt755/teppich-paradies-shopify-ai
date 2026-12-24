@@ -12,17 +12,22 @@
  *       Absender wie Vergabeportale heraus.
  *
  * Meldet jede Mail, die Gmail (kontakt@) laut Label der Weiterleitungsfilter an verkauf@ geschickt
- * hat und die in keinem Ordner von verkauf@ steht. Exit 0 = alles da, 1 = es fehlt etwas,
+ * hat und die in keinem Ordner von verkauf@ steht.
+ * Der Standardlauf (ohne --tage und --lieferanten, so laeuft der Dienst) merkt sich Fehlendes in
+ * <privat>/routinen/dienste/postfach-zustellung-offen.json und meldet es weiter, bis es ankommt,
+ * hoechstens MERK_TAGE Tage. Laeufe mit eigenem Zeitraum lassen dieses Gedaechtnis unberuehrt.
+ * Exit 0 = alles da, 1 = es fehlt etwas,
  * 2 = Abruf nicht moeglich (Zugang fehlt, Server nicht erreichbar). Zugaenge liegen im Privatordner:
  * nachfassen/postfach.json (Gmail) und laden-postfach.json (IONOS), siehe laden-mails.mjs.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { privatDir } from '../lib/routinen.mjs';
+import { privatDir, routinenDir } from '../lib/routinen.mjs';
 import { lesePostfach } from '../lib/nachfass-versand.mjs';
 import { leseLadenZugang, ladenPostfachPfad } from '../lib/laden-mails.mjs';
-import { vergleiche, erwartetAusGmail, erwartetAusGmailLieferanten, angekommenAusLaden, berichtText, mitEinemNeuversuch, STANDARD_TAGE } from '../lib/zustellung-abgleich.mjs';
+import { vergleiche, erwartetAusGmail, erwartetAusGmailLieferanten, angekommenAusLaden, berichtText, mitEinemNeuversuch, STANDARD_TAGE, MERK_TAGE,
+  leseGemerkt, schreibeGemerkt, teileGemerkt, suchTage, mitGemerkten, naechsterMerkstand } from '../lib/zustellung-abgleich.mjs';
 
 export function argumente(argv) {
   const a = { tage: STANDARD_TAGE, json: false, lieferanten: false, domains: [], ohne: [] };
@@ -36,15 +41,26 @@ export function argumente(argv) {
   return a;
 }
 
-export async function main(argv = process.argv.slice(2)) {
+export const merkPfad = privat => path.join(routinenDir(privat), 'dienste', 'postfach-zustellung-offen.json');
+
+/** `deps` nur fuer Tests: privat, jetzt, gmail, laden, holeErwartet, holeAngekommen. */
+export async function main(argv = process.argv.slice(2), deps = {}) {
   const a = argumente(argv);
-  const privat = privatDir();
-  const gmail = lesePostfach(path.join(privat, 'nachfassen', 'postfach.json'));
-  const laden = leseLadenZugang(ladenPostfachPfad(privat));
+  const privat = deps.privat || privatDir();
+  const jetzt = deps.jetzt || new Date();
+  const holeErwartet = deps.holeErwartet || erwartetAusGmail;
+  const holeAngekommen = deps.holeAngekommen || angekommenAusLaden;
+  const gmail = deps.gmail || lesePostfach(path.join(privat, 'nachfassen', 'postfach.json'));
+  const laden = deps.laden || leseLadenZugang(ladenPostfachPfad(privat));
   if (!gmail.zugang || !laden.zugang) {
     console.error(`Kein Zugang: ${gmail.zugang ? '' : 'Gmail (nachfassen/postfach.json) '}${laden.zugang ? '' : 'IONOS (laden-postfach.json)'}`.trim());
     return 2;
   }
+  // Protokollzeilen auf stderr, damit --json auf stdout lesbar bleibt.
+  const mitGedaechtnis = !a.lieferanten && a.tage === STANDARD_TAGE;
+  const gelesen = mitGedaechtnis ? leseGemerkt(merkPfad(privat), jetzt) : { offen: [], fehler: null };
+  if (gelesen.fehler) console.error(`Gemerkte fehlende Mails: ${gelesen.fehler}`);
+  const { aktiv, abgelaufen } = teileGemerkt(gelesen.offen, jetzt);
   let erg;
   try {
     let domainsExtra = a.domains;
@@ -61,14 +77,21 @@ export async function main(argv = process.argv.slice(2)) {
     const [gm, postfach] = await mitEinemNeuversuch(() => Promise.all([
       a.lieferanten
         ? erwartetAusGmailLieferanten(gmail.zugang, { tage: a.tage, domainsExtra, domainsOhne })
-        : erwartetAusGmail(gmail.zugang, { tage: a.tage }).then(erwartet => ({ erwartet })),
-      angekommenAusLaden(laden.zugang, { tage: a.tage }),
+        : holeErwartet(gmail.zugang, { tage: a.tage }).then(erwartet => ({ erwartet })),
+      holeAngekommen(laden.zugang, { tage: suchTage(aktiv, a.tage, jetzt), jetzt }),
     ]), { melde: e => console.error(`Abruf gestoert, zweiter Versuch: ${String(e?.message || e).slice(0, 120)}`) });
-    erg = vergleiche({ erwartet: gm.erwartet, angekommen: postfach.ids, kopien: postfach.kopien });
+    erg = vergleiche({ erwartet: mitGemerkten(gm.erwartet, aktiv), angekommen: postfach.ids, kopien: postfach.kopien, jetzt });
     if (gm.domains) erg.domains = gm.domains;
   } catch (e) {
     console.error(`Abruf nicht moeglich: ${String(e?.message || e).slice(0, 160)}`);
     return 2;
+  }
+  if (mitGedaechtnis) {
+    // Obergrenze: die Meldung endet, obwohl der Beleg nie ankam - das muss im Protokoll stehen.
+    for (const e of abgelaufen) console.error(`Nach ${MERK_TAGE} Tagen nicht mehr gemeldet, nie in verkauf@ gefunden: ${e.betreff.slice(0, 80)}`);
+    const { offen, gefunden } = naechsterMerkstand(aktiv, erg.fehlend, jetzt);
+    for (const e of gefunden) console.error(`Inzwischen in verkauf@ gefunden: ${e.betreff.slice(0, 80)}`);
+    try { schreibeGemerkt(merkPfad(privat), offen, jetzt); } catch (e) { console.error(`Gemerkte fehlende Mails nicht gespeichert (${e.code || 'Fehler'})`); }
   }
   console.log(a.json ? JSON.stringify(erg, null, 2) : berichtText(erg));
   if (erg.fehlend.length) {
