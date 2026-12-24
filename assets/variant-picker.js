@@ -319,7 +319,10 @@ export default class VariantPicker extends Component {
         html.querySelector('overflow-list[defer]')?.removeAttribute('defer');
 
         const textContent = html.querySelector(`variant-picker script[type="application/json"]`)?.textContent;
-        if (!textContent) return;
+        if (!textContent) {
+          this.#ladefehlerMelden(requestUrl, morphElementSelector); // TP: z. B. Fehlerseite statt Produkt
+          return;
+        }
 
         let newProduct;
 
@@ -358,8 +361,26 @@ export default class VariantPicker extends Component {
           console.warn('Fetch aborted by user');
         } else {
           console.error(error);
+          this.#ladefehlerMelden(requestUrl, morphElementSelector); // TP
         }
       });
+  }
+
+  /**
+   * TP: Ohne variant:update wartet product-form.js sonst fuer immer.
+   * @param {string} requestUrl
+   * @param {string} [morphElementSelector]
+   */
+  #ladefehlerMelden(requestUrl, morphElementSelector) {
+    this.dispatchEvent(
+      new CustomEvent('tp:variante-ladefehler', {
+        bubbles: true,
+        detail: {
+          productId: this.dataset.productId,
+          neuLaden: () => this.fetchUpdatedSection(requestUrl, morphElementSelector),
+        },
+      })
+    );
   }
 
   /**
