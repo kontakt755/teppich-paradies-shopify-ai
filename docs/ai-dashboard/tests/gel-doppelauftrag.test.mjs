@@ -9,7 +9,7 @@ import path from 'node:path';
 import { createApi } from '../../../scripts/dashboard-api.mjs';
 import { versandAttrappe, BESTELLUNG, li } from '../../../operations/tests/versand-attrappe.mjs';
 import { postfachPfad } from '../../../operations/lib/nachfass-versand.mjs';
-import { gelLauf, gelMeldungenQuittieren, leseGelJournal, ENTWURF_DA } from '../../../operations/lib/gel-portal.mjs';
+import { gelLauf, gelMeldungenQuittieren, leseGelJournal, mailauftragText } from '../../../operations/lib/gel-portal.mjs';
 
 const JETZT = new Date('2026-12-04T10:00:00Z');
 const CHEF = { name: 'Chef', rolle: 'inhaber' };
@@ -53,18 +53,20 @@ async function umgebung(t, { konfig, portal, entwurf = false, telefon = '030 123
   const ablegen = async (_z, d) => { entwuerfe.push(String(d)); };
   const api = createApi({ gh: async () => '', root: dir, privatDirPath: dir, now: () => JETZT, entwurfAblegen: ablegen, shopifyZugang: async () => ({ proxy: versandAttrappe().proxy, art: 'client-credentials', scope: 'read_orders' }) });
   await api.einkaufAuftragsstatusSetzen({ orderId: BESTELLUNG, lineItemId: li(1), status: 'geliefert' }, CHEF);
-  const takt = () => api.versandVorbereitungNachziehen({ senden: async () => {} });
-  const karte = () => api.einkaufVersandVorbereitung(CHEF).kandidaten[0];
-  const knopf = () => api.einkaufAuftragsstatusSetzen({ aktion: 'versandEntwurf', orderId: BESTELLUNG }, CHEF);
+  const u = {}; // `u.api` laesst sich austauschen (Neustart)
+  const takt = () => u.api.versandVorbereitungNachziehen({ senden: async () => {} });
+  const karte = () => u.api.einkaufVersandVorbereitung(CHEF).kandidaten[0];
+  const knopf = () => u.api.einkaufAuftragsstatusSetzen({ aktion: 'versandEntwurf', orderId: BESTELLUNG }, CHEF);
   /** Portal-Lauf mit Attrappe: Zahl der Uploads und die Meldungen (gleich quittiert, wie nach der Zustellung). */
   const portalLauf = async (fehler = null) => {
     let uploads = 0;
-    const r = await gelLauf({ privat: dir, kandidaten: api._gelKandidaten(dir), jetzt: JETZT, passwortLesen: () => 'x', ablegen, hochladen: async () => { uploads += 1; if (fehler) throw fehler; return { sendungsnummern: ['1'] }; } });
+    const r = await gelLauf({ privat: dir, kandidaten: u.api._gelKandidaten(dir), jetzt: JETZT, passwortLesen: () => 'x', ablegen, hochladen: async () => { uploads += 1; if (fehler) throw fehler; return { sendungsnummern: ['1'] }; } });
     gelMeldungenQuittieren(dir, r.meldungen);
     return { uploads, meldungen: r.meldungen, fehler: r.fehler };
   };
   const speditionsmails = () => entwuerfe.filter(d => /spedition@example\.invalid/.test(d)).length;
-  return { dir, api, schreibe, takt, karte, knopf, portalLauf, speditionsmails };
+  Object.assign(u, { dir, api, schreibe, takt, karte, knopf, portalLauf, speditionsmails });
+  return u;
 }
 
 const UNKLAR = datei => new RegExp(`^Unklar, ob die Sendung schon im GEL-Portal angelegt ist .*muss die Datei ${datei.replaceAll('.', '\\.')} .*Ordner „sekretaer“.*Claude oder Codex`);
@@ -263,9 +265,9 @@ for (const [name, start, zwischen] of [
     u.schreibe('sekretaer/gel-portal-konfig.json', KONFIG);
     const a = await u.portalLauf(); const b = await u.portalLauf();
     assert.deepEqual([a.uploads, b.uploads, u.speditionsmails()], [0, 0, 1]);
-    assert.deepEqual([a.meldungen, b.meldungen], [[`#T5001: ${ENTWURF_DA}`], []]);
+    assert.deepEqual([a.meldungen, b.meldungen], [[`#T5001: ${mailauftragText({ art: 'entwurf' })}`], []]);
     const k = u.karte();
-    assert.equal(k.gel.text, ENTWURF_DA);
+    assert.equal(k.gel.text, mailauftragText({ art: 'entwurf' }));
     assert.equal(k.gel.entwurf, true);
   });
 }
@@ -278,6 +280,113 @@ test('Import fehlgeschlagen: kein Entwurf, Karte schickt ins Portal, kein zweite
   assert.equal(u.karte().gel.text, 'GEL-Import fehlgeschlagen – bitte im Portal von Hand anlegen.');
   await assert.rejects(u.knopf, /im Portal von Hand anlegen/);
   assert.equal(u.speditionsmails(), 0);
+});
+
+// Auftragstext kopiert = vielleicht selbst verschickt: sperrt wie ein Entwurf, bis ein Mensch es aufhebt.
+const setze = (u, was, wer = CHEF) => u.api.einkaufAuftragsstatusSetzen({ orderId: BESTELLUNG, ...was }, wer);
+const KOPIERT = mailauftragText({ art: 'kopiert', am: JETZT.toISOString() });
+const kopiere = u => setze(u, { aktion: 'versandVorbereitet', art: 'kopiert', weg: 'GEL' });
+const hebeAuf = (u, wer) => setze(u, { aktion: 'versandMailAufheben', am: u.karte().gel?.mail?.am ?? null }, wer);
+/** Neuer Dienst auf demselben Ordner: was nur im Speicher stand, ist weg. */
+const neustart = (u) => { u.api = createApi({ gh: async () => '', root: u.dir, privatDirPath: u.dir, now: () => JETZT, entwurfAblegen: async () => { throw new Error('kein Entwurf erwartet'); }, shopifyZugang: async () => ({ proxy: versandAttrappe().proxy, art: 'client-credentials', scope: 'read_orders' }) }); };
+const zustandVon = u => JSON.parse(fs.readFileSync(path.join(u.dir, 'sekretaer', 'versand-vorbereitung.json'), 'utf8'));
+
+for (const [name, start, danach] of [
+  ['Schalter aus, dann an', { konfig: aus }, u => u.schreibe('sekretaer/gel-portal-konfig.json', KONFIG)],
+  ['zu groß, dann Maß berichtigt', { konfig: KONFIG, bestellung: masse(400, 1500) }, (u) => {
+    const f = path.join(u.dir, 'bestelluebersicht', 'orders.json');
+    const o = JSON.parse(fs.readFileSync(f, 'utf8')); masse(400, 300)(o.orders[0]);
+    u.schreibe('bestelluebersicht/orders.json', o);
+  }],
+]) {
+  test(`Auftragstext kopiert (${name}): kein Upload, einmal gemeldet; aufgehoben: genau ein Upload, auch mit Neustart`, async (t) => {
+    const u = await umgebung(t, start);
+    assert.match(u.karte().unterlagen.spedition.text, /bitte um Abholung/);
+    await kopiere(u);
+    danach(u);
+    neustart(u);
+    const a = await u.portalLauf(); const b = await u.portalLauf();
+    assert.deepEqual([a.uploads, b.uploads, a.meldungen, b.meldungen], [0, 0, [`#T5001: ${KOPIERT}`], []]);
+    const k = u.karte();
+    assert.equal(k.gel.text, KOPIERT);
+    assert.equal(k.unterlagen.spedition, null);
+
+    await hebeAuf(u);
+    assert.deepEqual(zustandVon(u).mailAufgehoben[BESTELLUNG], { am: JETZT.toISOString(), wer: 'Chef', art: 'kopiert' });
+    neustart(u);
+    assert.match(u.karte().gel.text, UEBER_PORTAL);
+    assert.match(u.karte().gel.vermerk, /^Von Chef am 04\.12\.2026.* 11:00 bestätigt: nicht per Mail beauftragt\.$/);
+    assert.equal((await u.portalLauf()).uploads, 1);
+    neustart(u);
+    assert.equal((await u.portalLauf()).uploads, 0);
+    assert.match(u.karte().gel.text, IM_PORTAL);
+    await assert.rejects(hebeAuf(u), /schon eine Sendung im GEL-Portal/);
+    assert.equal(u.speditionsmails(), 0);
+  });
+}
+
+test('nach dem Aufheben neu kopiert: Sperre nennt den Zeitpunkt, alte Bestaetigung steht nicht mehr daneben', async (t) => {
+  const u = await umgebung(t, { konfig: KONFIG, entwurf: true });
+  await hebeAuf(u);
+  assert.match(u.karte().gel.vermerk, /nicht per Mail beauftragt/);
+  await kopiere(u);
+  const { gel } = u.karte();
+  assert.match(gel.text, /^Der Auftragstext für die Spedition wurde am 04\.12\.2026, 11:00 kopiert – erst klären/);
+  assert.equal(gel.vermerk, null);
+  assert.equal(gel.mail.art, 'kopiert');
+  await hebeAuf(u);
+  assert.match(u.karte().gel.vermerk, /nicht per Mail beauftragt/);
+  assert.match(mailauftragText({ art: 'kopiert', am: null }), /wurde kopiert – erst/, 'alter Vermerk ohne Zeit');
+});
+
+test('Entwurf aufgehoben: genau ein Upload, kein neuer Entwurf', async (t) => {
+  const u = await umgebung(t, { konfig: KONFIG, entwurf: true });
+  assert.equal((await u.portalLauf()).uploads, 0);
+  await hebeAuf(u);
+  await u.takt();
+  assert.deepEqual([(await u.portalLauf()).uploads, (await u.portalLauf()).uploads, u.speditionsmails()], [1, 0, 0]);
+});
+
+test('Aufheben: nur bei Mail-Sperre, nur mit dem gezeigten Stand, nicht mit Rolle lesen', async (t) => {
+  const u = await umgebung(t, { konfig: KONFIG, entwurf: true });
+  await assert.rejects(hebeAuf(u, { name: 'Leser', rolle: 'lesen' }), /lesen/);
+  await assert.rejects(setze(u, { aktion: 'versandMailAufheben', am: '2026-01-01T00:00:00Z' }), /Stand hat sich geändert/);
+  await assert.rejects(setze(u, { aktion: 'versandMailAufheben' }), /Stand hat sich geändert/);
+  assert.equal((await u.portalLauf()).uploads, 0);
+  await hebeAuf(u);
+  await assert.rejects(hebeAuf(u), /läuft über das GEL-Portal/, 'zweiter Klick aendert nichts');
+});
+
+for (const [name, lage, grund] of [
+  ['Journal kaputt', { konfig: KONFIG, portal: KAPUTT }, JOUR],
+  ['Konfiguration kaputt', { konfig: KAPUTT }, KONF],
+  ['Upload unterbrochen', { konfig: KONFIG, portal: journal('hochladen') }, /^Upload wurde unterbrochen/],
+]) {
+  test(`Aufheben (${name}): bleibt gesperrt, Spur bleibt stehen`, async (t) => {
+    const u = await umgebung(t, { ...lage, entwurf: true });
+    await kopiere(u);
+    await assert.rejects(hebeAuf(u), { message: u.karte().gel.text });
+    assert.match(u.karte().gel.text, grund);
+    assert.equal((await u.portalLauf()).uploads, 0);
+    const z = zustandVon(u);
+    assert.ok(z.entwuerfe[BESTELLUNG] && z.textKopiert[BESTELLUNG]);
+    assert.equal(z.mailAufgehoben?.[BESTELLUNG], undefined);
+  });
+}
+
+test('Portalfelder kopieren ist kein Auftrag; alter Vermerk "kopiert" (vor textKopiert) sperrt', async (t) => {
+  const u = await umgebung(t, { konfig: KONFIG });
+  await setze(u, { aktion: 'versandVorbereitet', art: 'felder', weg: 'GEL' });
+  assert.match(u.karte().gel.text, UEBER_PORTAL);
+  await kopiere(u);
+  await setze(u, { aktion: 'versandVorbereitet', art: 'felder', weg: 'GEL' });
+  assert.equal(u.karte().gel.mail.art, 'kopiert', 'spaeteres Kopieren der Felder loescht die Sperre nicht');
+  const z = zustandVon(u); delete z.textKopiert; delete z.mailAufgehoben;
+  z.vorbereitet[BESTELLUNG] = { am: '2026-12-03T10:00:00Z', art: 'kopiert', weg: 'GEL', basis: 'x', stand: null };
+  u.schreibe('sekretaer/versand-vorbereitung.json', z);
+  assert.equal((await u.portalLauf()).uploads, 0);
+  await hebeAuf(u);
+  assert.equal((await u.portalLauf()).uploads, 1);
 });
 
 test('Entwurfsliste nicht lesbar: kein Upload, Fehler im Protokoll', async (t) => {
