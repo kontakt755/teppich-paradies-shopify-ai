@@ -360,3 +360,53 @@ test('Plus bei Fokus im Feld, gespeichert, dann "Zur Kasse": keine zweite Anfrag
     assert.deepEqual(anfragen, [['a:1', 3]]);
     assert.equal(kasse[0].felder['updates[a:1]'], '3');
   }));
+
+// Pruefung 24.12.2026: Die Antwort auf Zeile A setzt das Feld von B auf den alten
+// Serverstand (1), waehrend B=2 noch laeuft. Beim Verlassen galt diese 1 als Eingabe.
+// Der Fokus bleibt in B wie am iPhone.
+const ersteAntwort = (page) => page.waitForFunction(() => document.querySelector('[data-key="a:1"] input').defaultValue === '3');
+const zweiSchnelle = async (page, inZeile) => {
+  await page.evaluate(() => document.addEventListener('mousedown', (e) => e.preventDefault()));
+  await inZeile('b:2', 'input').focus();
+  await inZeile('a:1', '[name=plus]').click();
+  await inZeile('b:2', '[name=plus]').click();
+};
+for (const fertig of [false, true]) {
+  test(`Plus A, Plus B, ${fertig ? '"Fertig" und ' : ''}"Zur Kasse" zwischen den Antworten, Fokus in B: B geht mit 2`, { skip }, () =>
+    warenkorb(async ({ page, anfragen, kasse, tippKasse, inZeile, inKasse }) => {
+      await zweiSchnelle(page, inZeile);
+      await ersteAntwort(page);
+      assert.equal(await inZeile('b:2', 'input').inputValue(), '1', 'Ausgangslage: B ist zurueckgesetzt');
+      if (fertig) await inZeile('b:2', 'input').blur();
+      await tippKasse();
+      await inKasse();
+      assert.deepEqual(anfragen, [['a:1', 3], ['b:2', 2]]);
+      assert.equal(kasse.length, 1);
+      assert.equal(kasse[0].gespeichert, 2);
+      assert.equal(kasse[0].felder['updates[b:2]'], '2');
+    }));
+}
+
+test('Zwischen den Antworten bewusst wieder die alte Menge getippt: die Eingabe gilt', { skip }, () =>
+  warenkorb(async ({ page, anfragen, kasse, tippKasse, inZeile, inKasse }) => {
+    await zweiSchnelle(page, inZeile);
+    await ersteAntwort(page);
+    await inZeile('b:2', 'input').fill('1');
+    await tippKasse();
+    await inKasse();
+    assert.deepEqual(anfragen, [['a:1', 3], ['b:2', 2], ['b:2', 1]]);
+    assert.equal(kasse[0].felder['updates[b:2]'], '1');
+  }));
+
+test('In B getippt, Antwort auf A ueberschreibt das Feld, dann "Zur Kasse": die Eingabe geht mit', { skip }, () =>
+  warenkorb(async ({ page, anfragen, kasse, tippKasse, inZeile, inKasse }) => {
+    await page.evaluate(() => document.addEventListener('mousedown', (e) => e.preventDefault()));
+    await inZeile('b:2', 'input').focus();
+    await inZeile('a:1', '[name=plus]').click();
+    await inZeile('b:2', 'input').fill('5');
+    await ersteAntwort(page);
+    await tippKasse();
+    await inKasse();
+    assert.deepEqual(anfragen, [['a:1', 3], ['b:2', 5]]);
+    assert.equal(kasse[0].felder['updates[b:2]'], '5');
+  }));

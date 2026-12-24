@@ -9,32 +9,40 @@ import { QuantitySelectorComponent } from '@theme/component-quantity-selector';
  */
 class CartQuantitySelectorComponent extends QuantitySelectorComponent {
   /**
-   * Menge beim Betreten des Feldes oder, falls danach geaendert, die zuletzt gemeldete.
+   * Was der Kunde ins Feld getippt hat und noch nicht gemeldet ist, sonst null.
    * @type {string | null}
    */
-  #bekannteMenge = null;
+  #getippt = null;
 
-  /** @param {FocusEvent} event */
-  selectInputValue(event) {
-    super.selectInputValue(event);
-    this.#bekannteMenge = this.refs.quantityInput.value;
+  connectedCallback() {
+    super.connectedCallback();
+    this.addEventListener('input', this.#merken);
   }
 
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.removeEventListener('input', this.#merken);
+  }
+
+  #merken = () => {
+    this.#getippt = this.refs.quantityInput.value;
+  };
+
   /**
-   * Feld verlassen, ohne die Menge zu aendern: keine Anfrage. Sie sperrte sonst
-   * den ganzen Warenkorb bis zur Antwort. Beide Vergleiche sind noetig: Nach
-   * Browser-Zurueck oder einer noch laufenden Aenderung weicht der angezeigte
-   * Wert vom Stand des Servers (defaultValue) ab.
+   * Feld verlassen: nur melden, was der Kunde getippt hat. Ohne Eingabe keine
+   * Anfrage, sie sperrte sonst den ganzen Warenkorb bis zur Antwort. Der Wert im
+   * Feld allein taugt nicht als Massstab: Die Antwort auf eine andere Zeile setzt
+   * ihn auf den alten Serverstand zurueck, waehrend die eigene Aenderung noch laeuft.
    * @param {Event} event
    */
   setQuantity(event) {
-    const { quantityInput } = this.refs;
-    if (quantityInput.value === this.#bekannteMenge && quantityInput.value === quantityInput.defaultValue) return;
+    if (this.#getippt === null) return;
+    this.refs.quantityInput.value = this.#getippt;
     super.setQuantity(event);
   }
 
   onQuantityChange() {
-    this.#bekannteMenge = this.refs.quantityInput.value;
+    this.#getippt = null;
     super.onQuantityChange();
   }
 
