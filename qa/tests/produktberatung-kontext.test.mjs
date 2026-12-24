@@ -107,6 +107,44 @@ test('Modus "auswahl" gibt die aktuelle Farbe mit und laesst die geprueften Mass
   assert.equal(q.get('variante'), 'Mokka (079)');
 });
 
+// Review PR 3515 (P2): Masse eines frueheren Klicks gingen mit der neuen Farbe mit.
+// Beide echten Handler laufen am selben Link, in der Reihenfolge der Seite (Link vor document).
+test('Zweiter Klick mit ungueltigen Massen und neuer Farbe: alte Masse weg, neue Farbe da', () => {
+  const rechner = readFileSync(new URL('../../assets/tp-rollware-rechner.js', import.meta.url), 'utf8');
+  const start = rechner.indexOf("  [root.querySelector('[data-rwc-verlegung]'), angebotBox].forEach");
+  const ende = rechner.indexOf("\n  cta.addEventListener('click'", start);
+  assert.ok(start > 0 && ende > start, 'Anker fehlt');
+  for (const thema of ['verlegung', 'angebot']) for (const ausloeser of ['click', 'auxclick', 'contextmenu']) {
+    const p = seite({ mode: 'auswahl', noPicker: true, customColor: true, href: `https://shop.example/pages/kontakt?thema=${thema}&produkt=Alt&handle=alt` });
+    const handler = {};
+    const link = {
+      get href() { return p.link.href; },
+      set href(wert) { p.link.href = new URL(wert, 'https://shop.example').toString(); },
+      getAttribute: () => p.link.href,
+      addEventListener: (name, fn) => { handler[name] = fn; },
+    };
+    let laenge = '430';
+    vm.runInNewContext(rechner.slice(start, ende), {
+      URL, window: { location: { origin: 'https://shop.example' } }, MAX_LENGTH_CM: 5000, tpRcCfg: {}, einheitAktiv: 'cm',
+      root: { querySelector: () => (thema === 'verlegung' ? link : null) }, angebotBox: thema === 'angebot' ? link : null,
+      fehlendesFeld: () => (laenge ? null : { feld: 'laenge' }), selectedWidth: () => 400,
+      getEffectiveLengthCm: () => Number(laenge), lengthInput: { value: laenge }, ART: { parseMass: () => ({ fehler: '' }) },
+    });
+    const klick = (name) => {
+      handler[name]?.();
+      p.activate(name);
+      const q = new URL(p.link.href).searchParams;
+      return ['thema', 'variante', 'breite', 'laenge_cm'].map(k => q.get(k));
+    };
+    assert.deepEqual(klick('click'), [thema, 'Petrol (082)', '400 cm', '430']);
+    laenge = '';
+    p.colorSelection.value = 'Mokka (079)';
+    assert.deepEqual(klick(ausloeser), [thema, 'Mokka (079)', null, null], `${thema}/${ausloeser}`);
+    laenge = '700';
+    assert.deepEqual(klick(ausloeser), [thema, 'Mokka (079)', '400 cm', '700'], `${thema}/${ausloeser}`);
+  }
+});
+
 test('Alle Anfragelinks am Kaufbereich tragen den Produktkontext, die Vorlagen liefern die Daten dazu', () => {
   const lies = pfad => readFileSync(new URL(`../../${pfad}`, import.meta.url), 'utf8');
   const kontext = /data-tp-produktberatung="auswahl" data-tp-produkt-id="\{\{ product\.id \}\}"/;

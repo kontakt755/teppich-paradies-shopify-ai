@@ -22,8 +22,8 @@ for (const ordner of ['teppichboden', 'vinylboden', 'weitere-boeden', 'untergrun
 
 const engine = new Liquid();
 const alle = Object.fromEntries([...belegt.keys()].map(p => [p, { id: p, url: `/blogs/${p}`, title: `Titel & ${p}` }]));
-const html = (type, { tags = [], articles = alle } = {}) => engine.parseAndRender(src, {
-  product: { type, tags }, articles, block: { id: 'b1', settings: { titel: 'Aus dem Ratgeber' } },
+const html = (type, { tags = [], articles = alle, template_suffix = null } = {}) => engine.parseAndRender(src, {
+  product: { type, tags, template_suffix }, articles, block: { id: 'b1', settings: { titel: 'Aus dem Ratgeber' } },
 });
 const links = h => [...h.matchAll(/href="([^"]+)"/g)].map(m => m[1]);
 
@@ -38,6 +38,8 @@ test('Jede Bodenart zeigt ein bis zwei Links, Teppichfliesen den eigenen', async
     assert.ok(l.length >= 1 && l.length <= 2, `${type}: ${l.length} Links`);
   }
   assert.deepEqual(links(await html('Teppichboden', { tags: ['art: teppichfliese'] })), ['/blogs/ratgeber-teppichboden/teppichfliesen-im-buero']);
+  // Eine Fliese traegt den Tag nicht, aber die Vorlage "fliese".
+  assert.deepEqual(links(await html('Teppichboden', { tags: ['art: teppichboden'], template_suffix: 'fliese' })), ['/blogs/ratgeber-teppichboden/teppichfliesen-im-buero']);
 });
 
 test('Unveroeffentlichtes faellt weg, ohne Treffer und bei fremder Produktart rendert nichts', async () => {

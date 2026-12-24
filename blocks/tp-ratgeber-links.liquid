@@ -14,7 +14,7 @@
   assign tp_rl_artikel = ''
   case product.type
     when 'Teppichboden'
-      if product.tags contains 'art: teppichfliese'
+      if product.tags contains 'art: teppichfliese' or product.template_suffix == 'fliese'
         assign tp_rl_artikel = 'ratgeber-teppichboden/teppichfliesen-im-buero'
       else
         assign tp_rl_artikel = 'ratgeber-teppichboden/welcher-teppichboden-fuer-welchen-raum,ratgeber-teppichboden/teppichboden-verlegen-lose-fixieren-oder-kleben'
