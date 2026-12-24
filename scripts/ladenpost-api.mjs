@@ -744,12 +744,16 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       // 3558, Runde 2). Ausgenommen ist nur unsere eigene gesendete Mail (Monatslauf, Weg 2).
       // Ist die Uebersicht nicht lesbar und die Mail auch nicht geoeffnet, ist unbekannt, wessen Vorgang es ist: lieber
       // nicht verschieben als ungeprueft (Pruefung PR 3558, Runde 2, P3).
+      // Geprueft wird der Vorgang, den auch die Kundenspalte zeigt: bei Bestellmails des Shops der Bestellkunde, sonst der
+      // Absender. Mit dem Absender sperrte ein abgehakter Shop-Vorgang jede Bestellmail dieses Absenders, und eine
+      // uebernommene Bestellmail ging ungeprueft weg (Pruefung PR 3565, Runde 2).
+      const schluessel = !eintrag || eintrag.vonUns ? null : gemerkt.has(id) ? (await werIst(id)).adresse : eintrag.adresse;
       const wieErledigt = () => {
         if (wartet && !personen().includes(wer)) throw ohneName();
-        if (!eintrag && ohneUebersicht) throw new ApiError(503, 'Die Mailübersicht ist gerade nicht lesbar. Die Mail ist noch nicht verschoben, bitte gleich noch einmal versuchen.');
+        if (!eintrag && ohneUebersicht) throw new ApiError(503, 'Die Mailübersicht ist gerade nicht lesbar. Die Mail ist noch nicht verschoben. Bitte die Mail neu anklicken und dann noch einmal versuchen.');
         if (!eintrag || eintrag.vonUns) return;
         const alle = leseVorgaenge(vorgaengePfad(dir()));
-        if (Object.hasOwn(alle, eintrag.adresse)) eigene(() => pruefeKlick(alle[eintrag.adresse], { klick, wer, platz: platzVon(platz) }));
+        if (schluessel && Object.hasOwn(alle, schluessel)) eigene(() => pruefeKlick(alle[schluessel], { klick, wer, platz: platzVon(platz) }));
       };
       if (papierkorb) wieErledigt();
       // Ist die Ordnerliste gerade leer (kurz nach dem Oeffnen), kennt erst verschiebe() die Art des Ziels: dort, unmittelbar
