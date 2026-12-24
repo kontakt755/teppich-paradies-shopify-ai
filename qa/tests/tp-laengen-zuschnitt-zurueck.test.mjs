@@ -61,7 +61,7 @@ const LAEUFER = {
 };
 
 // verlauf = Verlaufseintrag (history.state); dasselbe Objekt noch einmal = "Zurueck".
-function seite(daten, verlauf = { state: null }, { suche = '', addHalten = false, speicher = new Map(), navTyp = 'navigate', vorSkript = () => {} } = {}) {
+function seite(daten, verlauf = { state: null }, { suche = '', addHalten = false, vorSkript = () => {} } = {}) {
   const f = {};
   const feld = (s, tag) => (f[s] ||= tag === 'select' ? new Select() : new El(tag));
   const laeufer = daten.modus === 'laeufer';
@@ -124,10 +124,7 @@ function seite(daten, verlauf = { state: null }, { suche = '', addHalten = false
     },
   };
   Object.assign(fenster, {
-    location: { search: suche, pathname: '/products/laeufer-test' }, innerHeight: 900,
-    // sessionStorage des Tabs (bleibt ueber Seitenwechsel) und Navigationsart.
-    sessionStorage: { getItem: (k) => (speicher.has(k) ? speicher.get(k) : null), setItem: (k, v) => speicher.set(k, String(v)) },
-    performance: { getEntriesByType: (t) => (t === 'navigation' ? [{ type: navTyp }] : []) },
+    location: { search: suche }, innerHeight: 900,
     history: { get state() { return verlauf.state; }, replaceState(s) { verlauf.state = JSON.parse(JSON.stringify(s)); } },
   });
   ctx.window = new Proxy(fenster, { get: (t, k) => (k in t ? t[k] : ctx[k]) });
@@ -341,8 +338,9 @@ function korbFenster(s, tab, { handy = true } = {}) {
   let klasse = null;
   s.doc.body = { style: {} };
   s.doc.dispatchEvent = (e) => s.doc.feuer(e.type, e);
-  // Zurueck innerhalb der Seite: Eintrag wechseln, dann popstate.
-  const zurueck = () => { tab.pos -= 1; s.fenster.feuer('popstate', { state: tab.state }); };
+  // Zurueck und Vor innerhalb der Seite: Eintrag wechseln, dann popstate.
+  const gehe = (schritt) => () => { tab.pos += schritt; s.fenster.feuer('popstate', { state: tab.state }); };
+  const zurueck = gehe(-1);
   s.fenster.scrollTo = () => {};
   vm.runInNewContext(FENSTER_QUELLE, {
     document: s.doc, window: s.fenster, Event, CustomEvent, AbortController, setTimeout: (fn) => fn(),
@@ -368,7 +366,7 @@ function korbFenster(s, tab, { handy = true } = {}) {
   const korb = new klasse();
   s.doc.querySelector = (wahl) => (wahl === 'cart-drawer-component' ? korb : null);
   korb.connectedCallback();
-  return { korb, dialog, zurueck };
+  return { korb, dialog, zurueck, vor: gehe(1) };
 }
 
 // Laeufer-Seite laden wie im Shop: Das Fenster steht im Kopf der Seite und laeuft
@@ -466,14 +464,37 @@ test('Warenkorb-Fenster am Desktop: kein eigener Verlaufseintrag', async () => {
   assert.equal(tab.state.cartDrawerOpen, undefined);
 });
 
+// Review PR 3492: Der Eintrag des Fensters behaelt die Kopie vom Oeffnen. Ohne Abgleich
+// kam nach Schliessen, Umwaehlen, "Vor" und Neuladen die alte Farbe zurueck, der Knopf war frei.
+for (const [name, zwischendurch] of [
+  ['', (tab, k) => k],
+  [', dazwischen neu geladen', async (tab) => { const k = laden(tab); await felderVomBrowser(k.s); return k; }],
+]) {
+  test(`Laeufer: Fenster schliessen, umwaehlen${name}, Vor, neu laden - es gilt die zuletzt gewaehlte Farbe`, async () => {
+    const tab = new Tab();
+    const erst = await kaufenMitFenster(tab);
+    await erst.korb.closeDialog();
+    erst.s.waehlen('[data-bandfarbe]', 'Natur');
+    await erst.s.takt();
+    const k = await zwischendurch(tab, erst);
+    assert.equal(k.s.f['[data-bandfarbe]'].value, 'Natur');
+    k.vor();
+    await k.s.takt();
+    assert.equal(tab.pos, 1);
+    assert.equal(k.s.f['[data-bandfarbe]'].value, 'Natur');
+    const { s } = laden(tab);
+    await felderVomBrowser(s);
+    assert.equal(s.f['[data-bandfarbe]'].value, 'Natur');
+  });
+}
+
 // Codex-Review PR 3492: erster Besuch waehlt Mohn, zweiter Besuch derselben
 // Seite waehlt nichts. Zurueck auf den zweiten Besuch darf keine Farbe setzen.
 test('Laeufer: Zurueck auf einen zweiten Besuch ohne eigene Wahl bleibt die Bandfarbe leer', async () => {
-  const speicher = new Map();
-  await laeuferWaehlen(seite(LAEUFER, { state: null }, { speicher }));
+  await laeuferWaehlen(seite(LAEUFER, { state: null }));
   const zweiter = { state: null };
-  seite(LAEUFER, zweiter, { speicher });
-  const s = seite(LAEUFER, zweiter, { speicher, navTyp: 'back_forward' });
+  seite(LAEUFER, zweiter);
+  const s = seite(LAEUFER, zweiter);
   s.laenge.value = '300';
   s.anzahl.value = '2';
   s.f['[data-einfassung]'].value = '501';
@@ -483,9 +504,8 @@ test('Laeufer: Zurueck auf einen zweiten Besuch ohne eigene Wahl bleibt die Band
 });
 
 test('Laeufer: die Wahl gilt nie in einem frischen Aufruf', async () => {
-  const speicher = new Map();
-  await laeuferWaehlen(seite(LAEUFER, { state: null }, { speicher }));
-  const s = seite(LAEUFER, { state: null }, { speicher, navTyp: 'navigate' });
+  await laeuferWaehlen(seite(LAEUFER, { state: null }));
+  const s = seite(LAEUFER, { state: null });
   assert.equal(s.f['[data-einfassung]'].value, '');
   s.waehlen('[data-einfassung]', '501');
   await s.takt();
@@ -493,16 +513,15 @@ test('Laeufer: die Wahl gilt nie in einem frischen Aufruf', async () => {
 });
 
 test('Laeufer: Zurueck auf den ersten Besuch bringt dessen Wahl', async () => {
-  const speicher = new Map();
   const verlauf = { state: null };
-  await laeuferWaehlen(seite(LAEUFER, verlauf, { speicher }));
+  await laeuferWaehlen(seite(LAEUFER, verlauf));
   // Spaeter im selben Tab erneut aufgerufen und Natur gewaehlt.
-  const spaeter = seite(LAEUFER, { state: null }, { speicher });
+  const spaeter = seite(LAEUFER, { state: null });
   spaeter.waehlen('[data-einfassung]', '501');
   spaeter.waehlen('[data-bandfarbe]', 'Natur');
   await spaeter.takt();
   // Zurueck auf den ersten Eintrag: dort war Mohn gewaehlt.
-  const s = seite(LAEUFER, verlauf, { speicher, navTyp: 'back_forward' });
+  const s = seite(LAEUFER, verlauf);
   s.f['[data-einfassung]'].value = '501';
   s.fenster.feuer('pageshow', { persisted: false });
   await s.takt();

@@ -522,9 +522,9 @@
     // zurueck, nie in einem frischen Aufruf und nie in einem spaeteren Besuch
     // derselben Seite (lieber leer als eine falsche Farbe). Das Warenkorb-Fenster
     // am Handy legt einen eigenen Eintrag an; assets/cart-drawer.js uebernimmt
-    // dabei den Stand des Eintrags und behaelt ihn beim Leeren. Gemerkt wird nur
-    // bei einer Wahl des Kunden (change), nie beim Rechnen; zurueck kommt es nur
-    // bis zur ersten neuen Wahl, danach gilt wieder allein die Liste.
+    // dabei den Stand des Eintrags und behaelt ihn beim Leeren. Gemerkt wird bei
+    // einer Wahl des Kunden (change) und bei popstate, nie beim Rechnen; zurueck
+    // kommt es nur bis zur ersten neuen Wahl, danach gilt wieder allein die Liste.
     var MERK_LAEUFER = 'tpLaengenLaeufer-' + (el.id || '');
     var gemerktGilt = true;
     function laeuferMerken() {
@@ -823,7 +823,9 @@
       gewaehlt = variantVonHorizon(e, d.produkt_id, gewaehlt);
       setTimeout(zeigen, 60);
     });
-    window.addEventListener('popstate', function () { gewaehlt = null; zeigen(); });
+    // Zurueck/Vor innerhalb der Seite: Der erreichte Eintrag kann eine aeltere Wahl tragen
+    // (Kopie des Warenkorb-Fensters). Es gilt, was sichtbar ist, auch nach dem Neuladen.
+    window.addEventListener('popstate', function () { gewaehlt = null; zeigen(); if (auswahl) laeuferMerken(); });
     // Zuschlag schon im Warenkorb? Beim Laden und nach jeder Warenkorbaenderung.
     document.addEventListener('cart:update', function () { setTimeout(warenkorbLesen, 300); });
     // Zurueck-Taste: Der Browser stellt Laenge, Anzahl, Stange/Zuschnitt und

@@ -2128,4 +2128,7 @@ window.tpRwcInit = function (tpRcCfg) {
       if (!inFlight && !cta.tpGesperrt) calculate();
     }, 0);
   });
+  // Zurueck/Vor innerhalb der Seite: Der erreichte Eintrag kann aeltere Eingaben tragen
+  // (Kopie des Warenkorb-Fensters, assets/cart-drawer.js). Es gilt, was sichtbar ist.
+  window.addEventListener('popstate', merkeEingaben);
 };
