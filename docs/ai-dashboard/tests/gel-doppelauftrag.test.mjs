@@ -404,6 +404,40 @@ for (const [name, lage, grund] of [
   });
 }
 
+test('Auftragstext auf alter Seite kopiert, Sendung ohne Portal verschickt oder Ware nicht mehr da: Warnung', async (t) => {
+  for (const status of ['raus', 'bestellt']) {
+    const u = await umgebung(t, { konfig: aus });
+    assert.deepEqual(await kopiere(u), { ok: true }, 'vorher aktuell: keine Warnung');
+    await setze(u, { lineItemId: li(1), status });
+    assert.notEqual(u.karte()?.bereit, true);
+    assert.match((await kopiere(u)).warnung, /^Bitte nicht verschicken: Die Seite war nicht mehr aktuell\. Diese Bestellung ist nicht mehr versandbereit\. Bitte in der Bestellung nachsehen, warum \(z\. B\. schon verschickt, storniert oder Angaben fehlen\)\.$/);
+    assert.deepEqual(await setze(u, { aktion: 'versandVorbereitet', art: 'felder', weg: 'GEL' }), { ok: true });
+  }
+});
+
+test('Auftragstext kopiert, Bestellung nicht versandbereit: Vermerk entsteht trotzdem und sperrt den Upload', async (t) => {
+  const u = await umgebung(t, { konfig: KONFIG });
+  assert.equal(u.karte().bereit, true);
+  await setze(u, { lineItemId: li(1), status: 'bestellt' });
+  assert.equal(u.karte(), undefined);
+  assert.equal(u.api._gelKandidaten(u.dir).length, 1, 'der Dienst wuerde sie anlegen');
+  assert.ok((await kopiere(u)).warnung);
+  assert.ok(zustandVon(u).textKopiert?.[BESTELLUNG], 'Vermerk');
+  neustart(u);
+  assert.equal((await u.portalLauf()).uploads, 0);
+});
+
+test('Auftragstext auf alter Seite kopiert, Karte steht inzwischen auf "wird bald fertig": Warnung', async (t) => {
+  const u = await umgebung(t, { konfig: aus });
+  // Ware aus dem eigenen Lager, der Zuschnitt wird zurueckgenommen.
+  u.schreibe('lieferanten/lagerware.json', { regeln: [{ skuPraefix: 'T-TEST' }] });
+  assert.equal(u.karte().bereit, true);
+  await setze(u, { aktion: 'zurueckAufOffen', lineItemId: li(1) });
+  const k = u.karte();
+  assert.deepEqual([k?.bereit, k?.bald], [false, true]);
+  assert.match((await kopiere(u)).warnung, /Diese Bestellung ist nicht mehr versandbereit\./);
+});
+
 test('aktuelle Seite: Kopieren des Auftragstexts ohne Warnung', async (t) => {
   for (const lage of [{ konfig: aus }, {}, { konfig: KONFIG, bestellung: vorTagen(91) }]) {
     const u = await umgebung(t, lage);
