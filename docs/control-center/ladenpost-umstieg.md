@@ -76,7 +76,7 @@ fragt sie nicht: die neuere hält den Kunden dann in „zu tun“. In der Liste 
 - [ ] **Angefangene Mails nach dem Abmelden:** Empfehlung behalten (heute so): sie bleiben am Rechner, die Nächste sieht sie oben und kann sie weiterschreiben oder verwerfen; sonst löschen.
 - [ ] **Was aus kontakt@ an den Laden weitergeleitet wird:** Empfehlung nur Lieferanten-Belege, nie Kundenmails.
 - [ ] **Reihenfolge:** Empfehlung zunächst nach Wartezeit (heute so); Bestellkunden vorziehen später.
-- [ ] **Name des Schreibenden in der Mail** („Viele Grüße, Kevin“): Empfehlung ja, Wortlaut festlegen.
+- [ ] **Name des Schreibenden in der Mail** („Viele Grüße, Mira“): Empfehlung ja, Wortlaut festlegen.
 - [ ] **Umstiegstermin** nach dem Probetag.
 
 ## Im Laden zu testen (geht nur am echten Platz)

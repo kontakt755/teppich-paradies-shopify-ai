@@ -292,3 +292,20 @@ test('Heute-Warenblock: eine Teillieferung nennt denselben Satz wie Kunden › B
   const ohneDatum = zeile('ohne-datum', [ware('a')], { a: { status: 'bestellt' } });
   assert.equal(shopBestellarbeit(daten([ohneDatum]), { jetzt }).zeilen[0].naechstes, 'wartet auf Lieferant');
 });
+
+test('Offenes Storno vom Lieferanten haelt eine fertige Warenbestellung im Zaehler und auf "Heute"; Muster, Test und storniert bleiben draussen', () => {
+  const fertig = { fulfillmentstatus: 'FULFILLED' };
+  const d = daten([zeile('versendet', [p('w')], {}, fertig), zeile('versendet-ruhig', [p('w')], {}, fertig), zeile('offen'),
+    zeile('muster', [p('m', true)], {}, fertig), zeile('test', [p('w')], {}, { ...fertig, testbestellung: true }), zeile('kunde-storniert', [p('w')], {}, { ...fertig, storniert: true })]);
+  assert.deepEqual(ids(shopBestellarbeit(d, { jetzt })), ['offen'], 'ohne Belege wie bisher');
+  assert.deepEqual(ids(shopBestellarbeit(d, { jetzt, stornos: null })), ['offen'], 'Belege noch nicht gelesen: nichts erfinden');
+  const stornos = new Set(['versendet', 'muster', 'test', 'kunde-storniert']);
+  const a = shopBestellarbeit(d, { jetzt, stornos });
+  assert.deepEqual(ids(a).sort(), ['offen', 'versendet']);
+  assert.equal(a.offen, 2);
+  const s = a.zeilen.find(z => z.zeile.orderId === 'versendet');
+  assert.deepEqual([s.naechstes, s.wartet], ['Storno-Mail lesen, Kunde informieren', null]);
+  const html = warenbestellungenBlock({ daten: d, stornos });
+  assert.match(html, /Warenbestellungen · 2/);
+  assert.match(html, /#TEST-versendet<[\s\S]*?Storno-Mail lesen, Kunde informieren/);
+});

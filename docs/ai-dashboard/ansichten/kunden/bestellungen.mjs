@@ -91,8 +91,8 @@ function zeilenNachArt(zeilen, art) {
 
 /** Offene Stornos der Lieferanten (Belegabgleich), alle oder die einer Bestellung. */
 const offeneStornos = orderId => (belege.daten?.verfuegbar ? belege.daten.abweichungen || [] : []).filter(a => a.art === 'storno' && (!orderId || a.orderId === orderId));
-/** Bestellungen mit offenem Storno; null, solange die Belege nicht gelesen sind. */
-function stornoIds() {
+/** Bestellungen mit offenem Storno; null, solange die Belege nicht gelesen sind. Auch fuer die Zahlen auf "Heute". */
+export function stornoIds() {
   return belege.daten?.verfuegbar ? new Set(offeneStornos().map(a => a.orderId)) : null;
 }
 /**
@@ -145,7 +145,7 @@ function abgleichHtml(z, { kurz = false } = {}) {
     const wort = f.stand === 'hinweis' ? 'mit Hinweis' : 'nicht ganz prüfbar';
     const zeilen = f.zeilen || [];
     const punkte = abweichung || auf ? punkteHtml(zeilen)
-      : `<span class="bq-ab-leise">AB ${wort}: ${esc(zeilen[0]?.text || '')}${zeilen.length > 1 ? ` (+${zeilen.length - 1})` : ''}</span>`;
+      : `<span class="bq-ab-leise">AB ${wort}: ${esc(zeilen[0]?.text || '')}${zeilen.length > 2 ? ` · und ${zeilen.length - 1} weitere Hinweise` : zeilen.length > 1 ? ' · und 1 weiterer Hinweis' : ''}</span>`;
     const kopf = abweichung || auf ? `<div class="bq-ab-leise">AB vom ${esc(fmtDate(a.datum))}${abweichung ? '' : ` ${wort}`}${auchHtml(f)}</div>` : '';
     const knoepfe = alt || !(abweichung || auf) ? '' : `<div class="bq-neben">${mailLink(a.belegId, 'AB ansehen')}${pruefen()}</div>`;
     return `${vorn}<div class="bq-ab bq-abgleich">${abweichung && !alt ? plakette() : ''}${kopf}${punkte}${knoepfe}</div>`;
@@ -157,6 +157,11 @@ function abgleichHtml(z, { kurz = false } = {}) {
  * Punkt vorn, daneben immer Grund (Plakette) und Handgriff - Farbe steht nie allein. Ruhig bleibt ohne Farbe.
  */
 const ampelVon = z => z.bestellAmpel || bestellAmpel(mitAbgleich(z), { lieferantName, lieferzeitFuer, stornos: stornoIds() });
+/** Fuer "Heute › Warenbestellungen": die Ampel der Liste, wenn ein Storno offen ist oder die AB abweicht - sonst null. */
+export function belegWarnung(z) {
+  const mit = mitAbgleich(z);
+  return offeneStornos(z.orderId).length || mit.abWeichtAb ? bestellAmpel(mit, { lieferantName, lieferzeitFuer, stornos: stornoIds(), art: 'ware' }) : null;
+}
 const ampelPunkt = z => { const s = ampelVon(z).stufe; return `<span class="bq-punkt${s ? ` ${s}` : ''}" aria-hidden="true"></span>`; };
 function ampelGrund(z) {
   const a = ampelVon(z);
@@ -492,7 +497,7 @@ function automatischErledigt(z) { return bestellungAusgeblendet({ ...z, abgehakt
 // Ein offenes Storno haelt sie in der Arbeitsliste: sonst zaehlt "Heute" etwas, das hier niemand sieht.
 function istErledigt(z) { return offeneStornos(z.orderId).length ? false : z.warenarbeit ? z.warenarbeit.abgeschlossen : bestellungAusgeblendet(z) && !hakenUeberfaellig(z); }
 export function bestellungenOffen({ art = 'alle' } = {}) {
-  if (art === 'ware') return shopBestellarbeit(kunden.bestellungen).offen;
+  if (art === 'ware') return shopBestellarbeit(kunden.bestellungen, { stornos: stornoIds() }).offen;
   return kunden.bestellungen?.verfuegbar ? zeilenNachArt(kunden.bestellungen.zeilen, art).filter(z => !z.testbestellung && !z.storniert && !istErledigt(z)).length : null;
 }
 

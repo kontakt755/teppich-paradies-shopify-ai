@@ -121,7 +121,7 @@ import { planeAvisMails } from '../docs/ai-dashboard/lib/avis-termin.mjs';
 import { archivBezuege, mitArchiv } from '../operations/lib/lieferbeleg-archiv.mjs';
 import { kandidatenAus, domainVon, lieferantZurDomain, lieferantZumBeleg, ordneAlleZu, neuBewertet, abgleich as belegAbgleich, offenFuer as belegOffenFuer } from '../docs/ai-dashboard/lib/lieferbelege.mjs';
 import { einkaufUeberVerkauf, ohneBetraege, vertreterNachricht } from '../docs/ai-dashboard/lib/einkauf-ueber-verkauf.mjs';
-import { serviceanfragenPfad, leseAlle as leseServiceanfragen, anlegen as serviceanfrageAnlegen, aendern as serviceanfrageAendern, ServiceanfrageFehler } from '../operations/lib/serviceanfragen.mjs';
+import { serviceanfragenPfad, leseAlle as leseServiceanfragen, anlegen as serviceanfrageAnlegen, aendern as serviceanfrageAendern, ServiceanfrageFehler, ServiceanfragenGesperrt } from '../operations/lib/serviceanfragen.mjs';
 import { createServiceLadenAbgleich, serviceMitLaden } from './service-laden-abgleich.mjs';
 import { ladenPersonenPfad, ladenZustaendigPfad, ladenAufgabenPfad, lesePersonen as leseLadenPersonen, leseZustaendig as leseLadenZustaendig, setzeZustaendig as setzeLadenZustaendig, leseAufgaben as leseLadenAufgaben, ladenTelefonischPfad, leseTelefonisch as leseLadenTelefonisch, setzeTelefonisch as setzeLadenTelefonisch, legeAufgabeAn as legeLadenAufgabeAn, erledigeAufgabe as erledigeLadenAufgabe, uebergebe as ladenUebergebe, uebergaben as ladenUebergaben, kundeWartet, ladenMails, LadenFehler } from '../operations/lib/laden.mjs';
 import { seitWann, seitGestern, uebergabeStand } from '../docs/ai-dashboard/lib/uebergabe.mjs';
@@ -3368,6 +3368,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         return { ok: true, eintrag, doppelt };
       } catch (e) {
         if (e instanceof ServiceanfrageFehler) throw new ApiError(400, e.message);
+        if (e instanceof ServiceanfragenGesperrt) throw new ApiError(409, e.message);
         throw e;
       }
     },
@@ -3737,6 +3738,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       try {
         const e = belegEntscheiden(lieferbelegePfad(dir), p, { person: actor, jetzt: now(), ...pruefung });
         merke(benutzer, actor, 'Lieferbeleg', `${p.aktion}${e.domain ? ` ${e.domain}` : ''}`);
+        // Fuer "heute erledigt" in der Feierabend-Uebergabe (lib/uebergabe.mjs) - nur Kennungen, kein Betreff.
+        if (p.aktion === 'erledigt' && e.beleg?.art === 'storno') audit({ actor, action: 'storno-erledigt', belegId: e.beleg.id, ...(p.orderId ? { orderId: String(p.orderId).slice(0, 100) } : {}) });
       } catch (e) {
         if (e instanceof LieferbelegFehler) throw new ApiError(400, e.message);
         throw e;

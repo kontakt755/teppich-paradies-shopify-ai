@@ -166,14 +166,22 @@ export function warenArbeitsstand(z = {}, { jetzt = Date.now(), lieferantName = 
     teilstand, ampel: lage ? warenAmpel(lage.ab, lage.e) : null };
 }
 
-/** Eine gemeinsam verwendbare Projektion fuer Waren-Startseite und bewusste Artfilter. */
-export function shopBestellarbeit(daten, { jetzt = Date.now(), lieferantName } = {}) {
+/**
+ * Eine gemeinsam verwendbare Projektion fuer Waren-Startseite und bewusste Artfilter.
+ * @param opt.stornos  Set der orderIds mit offenem Lieferanten-Storno (Belegabgleich) oder null = unbekannt: eine sonst fertige
+ *                     Bestellung zaehlt dann weiter, wie in Kunden > Bestellungen (istErledigt)
+ * @param opt.warnungFuer  Bestellzeile -> Ampel, wenn ein Storno offen ist oder die AB abweicht, sonst null (belegWarnung in
+ *                     ansichten/kunden/bestellungen.mjs): die Zeile nennt dann denselben Handgriff wie die Bestellliste
+ */
+export function shopBestellarbeit(daten, { jetzt = Date.now(), lieferantName, stornos = null, warnungFuer = null } = {}) {
   if (daten == null) return { verfuegbar: false, laedt: true, hinweis: 'Warenbestellungen werden geladen …', zeilen: [], offen: null };
   if (!daten.verfuegbar || fehlerhaft(daten) || !Array.isArray(daten.zeilen)) return {
     verfuegbar: false, laedt: false, hinweis: daten.hinweis || 'Warenbestellungen können gerade nicht vollständig gelesen werden.', zeilen: [], offen: null,
   };
   const zeilen = daten.zeilen.filter(z => z && !z.testbestellung && !z.storniert && bestellArtPasst(z, 'ware'))
     .map(z => ({ zeile: z, ...warenArbeitsstand(z, { jetzt, lieferantName }) }))
+    .map(a => (a.abgeschlossen && stornos?.has(a.zeile.orderId) ? { ...a, abgeschlossen: false, naechstes: STORNO_GRUND.handgriff, wartet: null } : a))
+    .map((a) => { const warnung = a.abgeschlossen ? null : warnungFuer?.(a.zeile); return warnung ? { ...a, warnung, naechstes: handgriffText(warnung), wartet: null } : a; })
     .filter(z => !z.abgeschlossen)
     .sort((a, b) => a.zahlungsRang - b.zahlungsRang || Number(Boolean(a.wartet)) - Number(Boolean(b.wartet))
       || Number(b.kontrollieren) - Number(a.kontrollieren)
@@ -189,6 +197,7 @@ export function shopBestellarbeit(daten, { jetzt = Date.now(), lieferantName } =
 /** Ab so vielen Tagen bei uns ist eingetroffene Ware rot; ab so vielen Tagen holt ein Haken ohne Versandbuchung die Bestellung zurueck. */
 export const BESTELL_AMPEL_TAGE = Object.freeze({ liegt: 7, haken: 7, zahlung: 7, musterBestellen: 3 });
 
+const STORNO_GRUND = Object.freeze({ stufe: 'rot', grund: 'storno', wort: 'Storno vom Lieferanten', handgriff: 'Storno-Mail lesen, Kunde informieren', wann: 'heute', tage: null, titel: '' });
 const RUHIG = Object.freeze({ stufe: null, grund: null, wort: '', handgriff: '', wann: null, tage: null, titel: '', gruende: [] });
 const heuteTag = jetzt => new Date(Number(jetzt)).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
 const datumKurz = iso => { const [, m, t] = String(iso || '').slice(0, 10).split('-'); return t && m ? `${t}.${m}.` : ''; };
@@ -229,7 +238,7 @@ export function bestellAmpel(z = {}, { jetzt = Date.now(), lieferantName, liefer
   const jetztMs = Number(jetzt);
   const waren = warenVon(z);
   const w = waren.length ? warenArbeitsstand(z, { jetzt: jetztMs, lieferzeitFuer, ...(lieferantName ? { lieferantName } : {}) }) : null;
-  const storno = stornos?.has?.(z.orderId) ? { stufe: 'rot', grund: 'storno', wort: 'Storno vom Lieferanten', handgriff: 'Storno-Mail lesen, Kunde informieren', wann: 'heute', tage: null, titel: '' } : null;
+  const storno = stornos?.has?.(z.orderId) ? { ...STORNO_GRUND } : null;
   const stornoAllein = storno && { ...storno, gruende: [storno] };
   // Abgeschlossen ohne den eigenen Haken: Shopify versendet/archiviert/erstattet bzw. Auftragsfluss erledigt.
   if (w ? w.abgeschlossen : bestellungAusgeblendet({ ...z, abgehakt: null })) return stornoAllein || RUHIG;

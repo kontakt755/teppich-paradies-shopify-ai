@@ -36,8 +36,10 @@ export const bestelltexteAktiv = () => daten?.aktiv === true && !istNurLesend();
 const ERGEBNIS = { vollstaendig: 'Text vollständig', teilweise: 'TEILWEISE – Text ist unvollständig', unklar: 'von Hand klären' };
 const menge = p => (p.menge ? ` (${Number(p.menge).toLocaleString('de-DE')} ${p.einheit || ''})` : '');
 const liste = (titel, l) => (l.length ? `<details><summary>${esc(titel)} (${l.length})</summary><ul>${l.map(p => `<li>${esc(p.name)}${esc(menge(p))}</li>`).join('')}</ul></details>` : '');
+// Der ganze Text ist zu sehen, auch der Gruss am Ende: Hoehe nach Inhalt (CSS field-sizing), in aelteren Browsern nach geschaetzten Zeilen.
+const zeilenZahl = text => text.split('\n').reduce((n, z) => n + Math.max(1, Math.ceil(z.length / 45)), 1);
 function kopierfeld(id, text, knopf) {
-  return `<textarea id="${id}" class="input" readonly rows="${Math.min(20, text.split('\n').length + 1)}" style="width:100%;font-family:inherit" aria-label="${esc(knopf)}">${esc(text)}</textarea>
+  return `<textarea id="${id}" class="kopier-text" readonly rows="${zeilenZahl(text)}" aria-label="${esc(knopf)}">${esc(text)}</textarea>
     <p><button type="button" class="btn btn-sm" data-kopieren="${id}">${esc(knopf)}</button></p>`;
 }
 

@@ -54,6 +54,9 @@ function ansicht({ speicher = WER(), briefKlick = () => false } = {}) {
     rueckfrage: async (frage, { ja } = {}) => { (u.fragen ||= []).push(frage); (u.knoepfe ||= []).push(ja); if (u.frageHaelt) await u.frageHaelt; return u.confirmJa ?? true; },
     localStorage: speicherVon(speicher),
     CSS: { escape: s => s }, setInterval: () => 1, clearInterval() {}, setTimeout: fn => { (u.uhren ||= []).push(fn); return 1; }, queueMicrotask() {}, structuredClone, URLSearchParams,
+    // Fensterbreite und Rollen (LP-LAYOUT): `u.schmal` = Handy bis 860 px; `u.rollen` merkt scrollTo.
+    matchMedia: q => ({ matches: Boolean(u.schmal) && q === '(max-width: 860px)' }),
+    get scrollY() { return u.scrollY ?? 0; }, scrollTo: (x, y) => { (u.rollen ||= []).push(y); u.scrollY = y; },
   };
   const api = vm.runInNewContext(`${POST}\n({ viewPost, postKlick, postEingabe, notizenVerwerfen, abmeldenErlaubt, holeArbeit, holeKunde, auffrischen, werBinIch, zustand: () => post })`, ctx);
   ctx.render = () => { u.html = api.viewPost(); };
@@ -495,7 +498,7 @@ test('Teil 2 "Ohne Vertretung – bitte übernehmen" steht oben; rechts ist "Von
   assert.ok(h.indexOf('aria-label="Ohne Vertretung – bitte übernehmen"') > 0);
   assert.ok(h.indexOf('data-post-mail="urlaub@') < h.indexOf('data-post-mail="neu@'), 'vor „Kunde wartet auf uns“');
   assert.match(h, /Person A ist nicht da \(bis \d\d\.\d\d\.\)/);
-  assert.match(h, /<h2 class="post-gruppe">Nicht im Laden<\/h2><ul class="post-liste post-abwesend"><li class="small">Person A: \d\d\.\d\d\. <button type="button" class="post-link" data-post-abwesend-weg="a1"/);
+  assert.match(h, /<h2 class="post-gruppe">Nicht im Laden<\/h2><ul class="post-liste post-abwesend"><li class="small">Person A: \d\d\.\d\d\. <button type="button" class="btn btn-sm" data-post-abwesend-weg="a1"/);
   // Rechte Spalte: Hinweis und Hauptknopf; Person A ist kein Ziel fuer "Übergeben".
   offenerKunde(a);
   Object.assign(a.post.kunde.vorgang, { wer: 'Person A', ohneVertretung: { wer: 'Person A', bis: heute } });
@@ -527,6 +530,106 @@ test('Teil 2 Abwesenheit eintragen schickt Person, von, bis und "Ich bin"; Entfe
   a.u.klick('data-post-abwesend-weg', { postAbwesendWeg: 'a1' });
   await ruhe();
   assert.deepEqual(a.u.gesendet.at(-1).body, { aktion: 'entfernen', id: 'a1', wer: 'Person B', platz: PLATZ });
+});
+
+// ---------- LP-LAYOUT (Bildschirm-Rundgang CC-RUNDGANG, 24.12.) ----------
+/** @media-Bloecke aus post.css: [Bedingung, Inhalt]. Nur fuer die Layout-Pruefung, ohne CSS-Parser. */
+function mediaBloecke(css) {
+  const bloecke = [];
+  for (const m of css.matchAll(/@media\s*([^{]+)\{/g)) {
+    let tiefe = 1; let i = m.index + m[0].length;
+    for (; i < css.length && tiefe; i += 1) tiefe += css[i] === '{' ? 1 : css[i] === '}' ? -1 : 0;
+    bloecke.push([m[1].trim(), css.slice(m.index + m[0].length, i - 1)]);
+  }
+  return bloecke;
+}
+test('LP-LAYOUT A1 861 bis 1250 px: Spalten rollen einzeln, Kundenspalte neben der Mail, nicht unter der Liste', () => {
+  const css = fs.readFileSync(new URL('../stile/post.css', import.meta.url), 'utf8');
+  const mitte = mediaBloecke(css).filter(([b]) => /min-width:\s*861px/.test(b) && /max-width:\s*1250px/.test(b));
+  assert.equal(mitte.length, 1, 'ein Block fuer 861 bis 1250 px');
+  const [, inhalt] = mitte[0];
+  assert.match(inhalt, /\.post-spalte\.post-lesen\s*\{\s*grid-area:\s*1 \/ 2 \/ 3 \/ 3;/);
+  assert.match(inhalt, /\.post-spalte\.post-kunde\s*\{\s*grid-area:\s*1 \/ 3 \/ 3 \/ 4;/);
+  // Die Seite darf hier nicht mitwachsen: sonst stehen die Knoepfe wieder unter der ganzen Liste.
+  for (const [bedingung, block] of mediaBloecke(css)) {
+    if (/max-width:\s*860px/.test(bedingung) || /print/.test(bedingung)) continue;
+    assert.doesNotMatch(block, /height:\s*auto|overflow:\s*visible|post-kunde\s*\{[^}]*grid-column:\s*1 \/ -1/, `@media ${bedingung}`);
+  }
+  // Ohne Media-Query: feste Hoehe, jede Spalte rollt fuer sich.
+  assert.match(css, /\.post-raster \{[^}]*height: calc\(100vh - 130px\)[^}]*overflow: hidden/);
+  assert.match(css, /\.post-spalte \{[^}]*overflow-y: auto/);
+});
+
+test('LP-LAYOUT A1 Handy: Klick auf eine Mail springt an ihren Anfang, auch nach dem Laden; „Zurück zur Liste“ an die alte Stelle', async () => {
+  const a = ansicht();
+  a.post.arbeit = arbeit([zeile('kunde@example.com', '2026-12-23T09:00:00.000Z')]);
+  a.u.zeige();
+  const sprung = [];
+  a.u.felder = { '#main [data-post-rolle="lesen"]': { dataset: {}, scrollIntoView: o => sprung.push(o) } };
+  a.u.antwort.mail = { id: 'kunde@example.com-mail', am: '2026-12-23T09:00:00.000Z', gelesen: true, betreff: 'Frage', text: '', dateien: [], von: {} };
+  a.u.schmal = true; a.u.scrollY = 3000;
+  a.u.klick('data-post-mail', { postMail: 'kunde@example.com-mail' });
+  // Objekte aus dem vm-Kontext: nur den Wert vergleichen (anderer Prototyp).
+  assert.deepEqual(sprung.map(o => o.block), ['start'], 'sofort');
+  await ruhe();
+  assert.deepEqual(sprung.map(o => o.block), ['start', 'start'], 'noch einmal, sobald die Mail geladen ist');
+  // Ein Verlauf-Link bei offener Mail aendert die gemerkte Stelle der Liste nicht.
+  a.u.scrollY = 120;
+  a.u.klick('data-post-mail', { postMail: 'kunde@example.com-mail' }); await ruhe();
+  a.u.klick('data-post-zurueck');
+  assert.deepEqual(a.u.rollen, [3000]);
+  assert.equal(a.post.wahl, null);
+  // Breit: kein Springen, kein Zurueckrollen (die Spalten rollen einzeln).
+  const b = ansicht();
+  b.post.arbeit = arbeit([zeile('kunde@example.com', '2026-12-23T09:00:00.000Z')]);
+  const breit = [];
+  b.u.felder = { '#main [data-post-rolle="lesen"]': { dataset: {}, scrollIntoView: o => breit.push(o) } };
+  b.u.antwort.mail = a.u.antwort.mail; b.u.scrollY = 500;
+  b.u.klick('data-post-mail', { postMail: 'kunde@example.com-mail' }); await ruhe();
+  b.u.klick('data-post-zurueck');
+  assert.deepEqual([breit.length, (b.u.rollen ?? []).length], [0, 0]);
+});
+
+test('LP-LAYOUT A7 Verlauf markiert genau die Mails, nach denen „Bitte erst alle ansehen“ fragt', () => {
+  const a = ansicht();
+  offenerKunde(a, { wahl: 'm2', mail: { id: 'm2', am: '2026-12-23T09:50:00.000Z', gesehen: '2026-12-23T09:55:00.000Z', betreff: 'Noch eine Frage', text: '', dateien: [], von: {} } });
+  a.post.kunde.verlauf = [{ art: 'ein', id: 'm2', am: '2026-12-23T09:50:00.000Z', text: 'Noch eine Frage' }, { art: 'ein', id: 'm1', am: '2026-12-23T09:00:00.000Z', text: 'Frage' }, { art: 'aus', id: 'o1', am: '2026-12-22T15:00:00.000Z', text: 'AW: Angebot' }];
+  a.u.zeige();
+  assert.match(a.u.html, /data-post-mail="m1">Frage<\/button> <strong class="post-wichtig">· noch nicht geöffnet<\/strong>/);
+  assert.equal(a.u.html.match(/noch nicht geöffnet<\/strong>/g).length, 1, 'die offene Mail und unsere eigene nicht');
+  a.post.kunde.verlauf[1].gelesen = true;
+  a.u.zeige();
+  assert.doesNotMatch(a.u.html, /noch nicht geöffnet<\/strong>/);
+});
+
+test('LP-LAYOUT A8 Unzustellbar-Meldung: „Mail kam nicht an“ statt „Kunde wartet“', () => {
+  const jetzt = new Date('2026-12-23T12:00:00Z');
+  const text = v => lp.statusTeile(v, { ich: 'Person B', jetzt }).map(t => t.text).join(' · ');
+  const stand = { art: 'neu', am: '2026-12-23T08:05:00Z', wer: null };
+  assert.equal(text({ adresse: 'mailer-daemon@mx.example.net', stand, letzte: {} }), 'niemand kümmert sich · Mail kam nicht an (gemeldet heute 09:05)');
+  assert.equal(text({ adresse: 'Postmaster@example.org', stand: { ...stand, art: 'wir', grund: 'Antwort da' }, letzte: {} }), 'niemand kümmert sich · Mail kam nicht an (gemeldet heute 09:05)');
+  assert.equal(text({ adresse: 'kunde@example.com', stand, letzte: {} }), 'niemand kümmert sich · noch nicht geantwortet · Kunde wartet seit heute 09:05');
+  assert.equal(lp.UNZUSTELLBAR.test('mailer-daemon.fan@example.com'), false);
+});
+
+test('LP-LAYOUT A10 Abwesenheit entfernen: Knopf statt Textlink, „Rückgängig“ trägt sie wieder ein', async () => {
+  const a = ansicht();
+  a.post.arbeit = { ...arbeit([]), abwesend: [{ id: 'a1', wer: 'Person A', von: '2026-12-28', bis: '2026-12-30' }] };
+  a.u.zeige();
+  assert.match(a.u.html, /<button type="button" class="btn btn-sm" data-post-abwesend-weg="a1"/);
+  a.u.antwort.schreiben = { abwesend: [] };
+  a.u.klick('data-post-abwesend-weg', { postAbwesendWeg: 'a1' }); await ruhe();
+  assert.match(a.u.html, />Entfernt: Person A, 28\.12\. bis 30\.12\. <button type="button" class="btn" data-post-rueck>Rückgängig<\/button>/);
+  a.u.antwort.schreiben = { abwesend: [{ id: 'a2', wer: 'Person A', von: '2026-12-28', bis: '2026-12-30' }] };
+  a.u.klick('data-post-rueck'); await ruhe();
+  assert.deepEqual(a.u.gesendet.at(-1), { pfad: '/api/laden/post-abwesend', body: { aktion: 'setzen', person: 'Person A', von: '2026-12-28', bis: '2026-12-30', wer: 'Person B', platz: PLATZ } });
+  assert.equal(a.u.gesendet.filter(x => x.pfad.includes('post-vorgang')).length, 0, 'kein Rueckgaengig an Vorgaengen');
+  assert.match(a.u.html, /Person A: 28\.12\. bis 30\.12\./);
+  // Ohne Klick: nach 10 Sekunden ist der Knopf weg.
+  a.u.antwort.schreiben = { abwesend: [] };
+  a.u.klick('data-post-abwesend-weg', { postAbwesendWeg: 'a2' }); await ruhe();
+  a.u.uhren.at(-1)();
+  assert.doesNotMatch(a.u.html, /data-post-rueck>/);
 });
 
 test('Weg 2 Papierkorb schickt "Ich bin" mit; steht der Kunde danach unter "Erledigt", sagt es die Meldung', async () => {

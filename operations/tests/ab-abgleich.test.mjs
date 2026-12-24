@@ -447,6 +447,24 @@ test('Aeltere Abweichung: geklaert nur, wenn eine neuere AB dieselbe Position ne
   assert.deepEqual(offen([falsch, mitPlz(neu({}), ['01234'])], direkt), []);
 });
 
+test('Aeltere Abweichung: offene Punkte einer anderen Position halten sie nicht fest, die der eigenen schon', () => {
+  const p2 = position({ lineItemId: 'L2', artikel: 'ANDERS9', titel: 'Zweites', produktname: 'Zweites', farbnummer: '11' });
+  const zwei = [position(), p2];
+  const z2 = teil => abPos({ pos: '02', artikel: 'ANDERS9', bezeichnung: 'Zweites', farbe: '11', ...teil });
+  const ab = (id, tagImMaerz, pos) => beleg(pos, { id, nummer: id, datum: `2099-03-${tagImMaerz}T08:00:00Z` });
+  const offen = (...belege) => ungeklaerteAeltere(lauf(belege, zwei).befunde, { belegId: 'neu', datum: '2099-03-14T08:00:00Z', orderId: O1, lieferant: 'A' })
+    .map(f => [f.belegId, f.abweichungen.map(x => `${x.lineItemId}:${x.art}`).join()]);
+  const alt = ab('alt', '10', [abPos({ farbe: '099' }), z2()]);
+  const l1 = position().lineItemId;
+  assert.equal(lauf([ab('neu', '14', [abPos(), z2({ artikel: 'FREMD1' })])], zwei).befunde[0].offen.length, 1, 'die zweite Position ist nicht ganz pruefbar');
+  assert.deepEqual(offen(alt, ab('neu', '14', [abPos(), z2({ artikel: 'FREMD1' })])), [], 'Farbe der ersten passt jetzt - geklaert');
+  assert.deepEqual(offen(alt, ab('neu', '14', [abPos({ artikel: 'TESTB7' }), z2()])), [['alt', `${l1}:farbe`]], 'offener Punkt an derselben Position: bleibt');
+  // Verglichen zaehlt je Position: nennt die neue bei der ersten keine Farbe, hilft die Farbe der zweiten nicht.
+  assert.deepEqual(offen(alt, ab('neu', '14', [abPos({ farbe: null }), z2()])), [['alt', `${l1}:farbe`]]);
+  const altMenge = ab('alt', '10', [abPos({ menge: 20, masse: [] }), z2()]);
+  assert.deepEqual(offen(altMenge, ab('neu', '14', [abPos({ farbe: '099', menge: 2, einheit: 'rolle', masse: [] }), z2()])), [['alt', `${l1}:menge`]], 'erste weicht in der Farbe ab, ihre Menge ist nicht vergleichbar');
+});
+
 test('Neue Fassung mit gleicher AB-Nummer: die Abweichung der alten bleibt, bis die neue genau diesen Punkt geprueft hat', () => {
   const alt = beleg([abPos({ menge: 20, masse: [] })], { id: 'v1', datum: '2099-03-10T08:00:00Z' });
   const neu = (pos, mehr = {}) => beleg(pos, { id: 'v2', datum: '2099-03-14T08:00:00Z', ...mehr });

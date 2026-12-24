@@ -784,7 +784,7 @@ test('LP5 Nachtrag beim Schreiben, die Zeile öffnet danach unsere eigene Mail: 
   const id = b.zeile(KUNDE).id;
   await b.oeffne(id);
   assert.equal(b.kunde.verlauf.find(x => x.id === id)?.art, 'aus', 'die Zeile führt zu unserer eigenen Mail');
-  assert.deepEqual(ungeoeffneteMails({ verlauf: b.kunde.verlauf, eintraege: b.kunde.vorgang?.eintraege || [], offen: id }), { neu: 1, ungeoeffnet: 1 }, 'der Nachtrag ist ungeöffnet');
+  assert.deepEqual(ungeoeffneteMails({ verlauf: b.kunde.verlauf, eintraege: b.kunde.vorgang?.eintraege || [], offen: id }), { neu: 1, ungeoeffnet: 1, ids: ['n1'] }, 'der Nachtrag ist ungeöffnet');
 });
 
 test('LP5 Zwei Kundenmails in derselben Sekunde, eine offen: die andere zählt als ungeöffnet', async () => {

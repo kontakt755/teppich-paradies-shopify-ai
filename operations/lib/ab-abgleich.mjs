@@ -46,6 +46,9 @@ function pruefeBeleg(b, positionen, vergeben) {
   const getroffen = new Set();
   const hier = new Set(); // Positionen, die schon eine andere Zeile dieser AB bestaetigt
   let verglichen = null;
+  const verglichenJe = {}; // lineItemId -> was an dieser Position verglichen wurde (bei mehreren Zeilen: an jeder)
+  const merke = (id, worte) => { verglichenJe[id] = verglichenJe[id] ? verglichenJe[id].filter(w => worte.has(w)) : [...worte]; };
+  const worteVon = k => new Set(k.gruende.map(g => VERGLICHEN[g]).filter(Boolean));
   const nichtVerglichen = new Set();
   const ware = b.pdf.ab.positionen.filter(p => !p.nebenkosten);
   const gruppen = new Map();
@@ -72,15 +75,17 @@ function pruefeBeleg(b, positionen, vergeben) {
       // Gemeinsamer Zuschnitt: das eine Stueck bestaetigt alle Teppiche, die daraus geschnitten werden.
       const mit = bm?.gemeinsam ? positionen.filter(x => bm.gruppeIds.includes(String(x.lineItemId))).map(x => x.lineItemId) : [];
       for (const id of [wahl.lineItemId, ...mit]) { getroffen.add(id); vergeben.add(id); hier.add(id); }
-      for (const grund of [...(wahl.stufe === 'moeglich' ? [wahl.dagegen[0] ?? 'nicht vergleichbar'] : []), ...wahl.offen]) offen.push({ abPos: nr(p), text: `AB-Position ${nr(p)}: ${grund}` });
+      for (const grund of [...(wahl.stufe === 'moeglich' ? [wahl.dagegen[0] ?? 'nicht vergleichbar'] : []), ...wahl.offen]) offen.push({ abPos: nr(p), lineItemIds: [wahl.lineItemId, ...mit], text: `AB-Position ${nr(p)}: ${grund}` });
       wahl.nichtVerglichen.forEach(w => nichtVerglichen.add(w));
-      const worte = new Set(wahl.gruende.map(g => VERGLICHEN[g]).filter(Boolean));
+      const worte = worteVon(wahl);
+      for (const id of new Set([wahl.lineItemId, ...mit])) merke(id, worte);
       verglichen = verglichen ? verglichen.filter(w => worte.has(w)) : [...worte];
       continue;
     }
     k.forEach(x => getroffen.add(x.lineItemId));
     // Sonst zaehlt die Position mit den wenigsten Widerspruechen; bei mehreren moeglichen steht das dabei.
     const beste = [...k].sort((x, y) => x.abweichend.length - y.abweichend.length)[0];
+    merke(beste.lineItemId, worteVon(beste));
     const pos = positionen.find(x => x.lineItemId === beste.lineItemId);
     const texte = beste.dagegen.filter(t => /weicht ab/.test(t));
     beste.abweichend.forEach((art, i) => {
@@ -89,7 +94,7 @@ function pruefeBeleg(b, positionen, vergeben) {
         text: `${name(pos)}: ${art === 'mass' && !pos.bestellmass ? 'Maß weicht ab' : texte[i] ?? `${art} weicht ab`}${mass}${k.length > 1 ? ` (passt zu keiner der ${k.length} möglichen Positionen)` : ''}` });
     });
   }
-  return { abweichungen, hinweise, offen, flaechen, getroffen, nichtVerglichen: [...nichtVerglichen],
+  return { abweichungen, hinweise, offen, flaechen, getroffen, verglichenJe, nichtVerglichen: [...nichtVerglichen],
     // Belegt die Nummer den Artikel, sagt der Name nichts Zusaetzliches.
     verglichen: (verglichen ?? []).filter(w => w !== 'Artikelname' || !verglichen.includes('Artikel')) };
 }
@@ -217,7 +222,7 @@ export function abAbgleich(belege = [], positionen = [], { jetzt = new Date(), t
     const fassung = geaendert.length ? [{ art: 'fassung', abPos: null, lineItemId: null, text: `Neue Fassung der AB: ${geaendert.join('; ')}` }] : [];
     return { belegId: b.id, datum: b.datum, lieferant: b.lieferant, belegnummer: b.pdf.ab.belegnummer ?? null,
       orderIds: [...new Set(eigene.map(p => p.orderId))], orderNames: [...new Set(eigene.map(p => p.orderName))],
-      abweichungen: [...a.abweichungen, ...r.abweichungen, ...t.abweichungen], hinweise: [...fassung, ...r.hinweise, ...t.hinweise], offen: [...a.offen, ...r.offen], flaechen: r.flaechen, positionen: [...r.getroffen],
+      abweichungen: [...a.abweichungen, ...r.abweichungen, ...t.abweichungen], hinweise: [...fassung, ...r.hinweise, ...t.hinweise], offen: [...a.offen, ...r.offen], flaechen: r.flaechen, positionen: [...r.getroffen], verglichenJe: r.verglichenJe,
       verglichen: [...r.verglichen, ...(t.verglichen ? ['Liefertermin'] : []), ...(a.verglichen ? ['Postleitzahl'] : [])], nichtVerglichen: r.nichtVerglichen };
   };
   for (const b of [...neueste.values()].sort((x, y) => String(x.datum).localeCompare(String(y.datum)))) {
@@ -265,10 +270,17 @@ export function abAbgleich(belege = [], positionen = [], { jetzt = new Date(), t
 }
 
 const WORT_JE_ART = { menge: 'Menge', mass: 'Maß', farbe: 'Farbe', termin: 'Liefertermin', anschrift: 'Postleitzahl' };
-/** Geklaert ist ein Punkt nur, wenn eine neuere AB dieselbe Position nennt, ganz pruefbar war und genau das verglichen hat (passt oder weicht selbst ab). */
-const geklaertDurch = (neuere, alt, x) => neuere.some(n => !n.offen.length
-  && (x.lineItemId ? [x.lineItemId] : alt.positionen).every(id => n.positionen.includes(id))
-  && (n.verglichen.includes(WORT_JE_ART[x.art]) || n.abweichungen.some(y => y.art === x.art && y.lineItemId === x.lineItemId)));
+/**
+ * Geklaert ist ein Punkt nur, wenn eine neuere AB dieselbe Position nennt, diese Position ganz pruefbar war und dort genau das verglichen
+ * wurde (passt oder weicht selbst ab). Offenes an einer anderen Position zaehlt nicht. Termin und Anschrift gelten der ganzen AB.
+ */
+const geklaertDurch = (neuere, alt, x) => {
+  const ids = x.lineItemId ? [x.lineItemId] : alt.positionen;
+  const wort = WORT_JE_ART[x.art];
+  return neuere.some(n => ids.every(id => n.positionen.includes(id)) && !n.offen.some(o => (o.lineItemIds ?? []).some(id => ids.includes(id)))
+    && ((x.art === 'termin' || x.art === 'anschrift' ? n.verglichen.includes(wort) : (n.verglichenJe[x.lineItemId] ?? []).includes(wort))
+      || n.abweichungen.some(y => y.art === x.art && y.lineItemId === x.lineItemId)));
+};
 
 /**
  * Abweichungen aelterer AB, die keine neuere geklaert hat (`geklaertDurch`) - die Ansicht zeigt je Bestellung sonst nur die neueste AB.

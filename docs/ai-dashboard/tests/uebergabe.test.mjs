@@ -143,6 +143,21 @@ test('Seit gestern: hoechstens fuenf Zeilen, der Rest als Zahl; leerer Tag = kei
   assert.deepEqual(seitGestern({ seit: new Date(vorStunden(20)) }, { jetzt: JETZT }), { zeilen: [], weitere: 0 });
 });
 
+test('Storno erledigt (Klick an der Bestellung oder ohne Bestellung) steht namentlich in "heute erledigt"; andere Beleg-Klicks nicht', () => {
+  const { dir, api } = umgebung();
+  const beleg = (id, art) => ({ id, art, datum: vorStunden(5), domain: 'lieferant-a.example', betreff: 'Geheim Testkunde' });
+  fs.mkdirSync(path.join(dir, 'lieferbelege'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'lieferbelege', 'belege.json'), JSON.stringify({ version: 1, belege: Object.fromEntries([beleg('s1', 'storno'), beleg('s2', 'storno'), beleg('a1', 'ab')].map(b => [b.id, b])), absender: {}, geprueft: {}, laeufe: [] }));
+  const ich = { name: 'Person B', rolle: 'mitarbeiter' };
+  api.einkaufBelegSetzen({ aktion: 'erledigt', mailId: 's1', orderId: 'gid://shopify/Order/1' }, ich);
+  api.einkaufBelegSetzen({ aktion: 'erledigt', mailId: 's2' }, ich);
+  api.einkaufBelegSetzen({ aktion: 'erledigt', mailId: 'a1' }, ich);
+  api.einkaufBelegSetzen({ aktion: 'wieder_offen', mailId: 's2' }, ich);
+  assert.throws(() => api.einkaufBelegSetzen({ aktion: 'erledigt', mailId: 'fehlt' }, ich));
+  assert.deepEqual(api.ladenUebersicht().uebergabeStand.erledigt.filter(z => /Storno|weiter/.test(z)), ['Stornos vom Lieferanten erledigt: 2 (Person B)']);
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, 'audit.jsonl'), 'utf8'), /Geheim|Testkunde/, 'keine Betreffe im Protokoll');
+});
+
 test('Stand fuer die Uebergabe: heute erledigt aus dem Protokoll, offen je Person, rot geblieben', () => {
   const protokoll = [
     { at: vorStunden(3), actor: 'Person A', action: 'auftragsstatus' }, { at: vorStunden(2), actor: 'Person B', action: 'auftragsstatus' },
