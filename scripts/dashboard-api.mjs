@@ -3407,7 +3407,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           if (f) a.befund = fuerAnzeige(f, a);
           // Neueste AB ungelesen, nicht pruefbar oder zu einer anderen Position: eine aeltere, noch offene Abweichung darf nicht verschwinden.
           const aeltere = ungeklaerteAeltere(befunde, a).filter(x => belegOffenFuer(beleg.get(x.belegId), a.orderId));
-          if (aeltere.length) a.aeltere = aeltere.map(x => ({ ...fuerAnzeige(x, a), belegId: x.belegId, datum: x.datum }));
+          if (aeltere.length) a.aeltere = aeltere.map(x => ({ ...fuerAnzeige(x, a), belegId: x.belegId, datum: x.datum, ...(x.neuereFassung ? { neuereFassung: x.neuereFassung } : {}) }));
         }
       }
       // Name und Nummer nur der Bestellungen, die eine Zeile, ein Beleg oder ein Vorschlag nennt.

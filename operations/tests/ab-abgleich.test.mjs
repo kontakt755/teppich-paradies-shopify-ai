@@ -446,3 +446,35 @@ test('Aeltere Abweichung: geklaert nur, wenn eine neuere AB dieselbe Position ne
   assert.deepEqual(offen([falsch, neu({})], direkt), [['alt', 'anschrift']], 'neuere ohne Postleitzahl');
   assert.deepEqual(offen([falsch, mitPlz(neu({}), ['01234'])], direkt), []);
 });
+
+test('Neue Fassung mit gleicher AB-Nummer: die Abweichung der alten bleibt, bis die neue genau diesen Punkt geprueft hat', () => {
+  const alt = beleg([abPos({ menge: 20, masse: [] })], { id: 'v1', datum: '2099-03-10T08:00:00Z' });
+  const neu = (pos, mehr = {}) => beleg(pos, { id: 'v2', datum: '2099-03-14T08:00:00Z', ...mehr });
+  const kurz = r => r.befunde.map(f => [f.belegId, f.stand, f.neuereFassung ?? null]);
+  const bleibt = ['v1', 'abweichung', '2099-03-14T08:00:00Z'];
+  assert.deepEqual(kurz(lauf([alt], [position()])), [['v1', 'abweichung', null]], 'allein wie bisher');
+  // ohne lesbare Positionen
+  const ungelesen = lauf([alt, neu([])], [position()]);
+  assert.deepEqual(kurz(ungelesen), [bleibt]);
+  assert.match(ungelesen.befunde[0].abweichungen[0].text, /Menge weicht ab/);
+  assert.deepEqual(ungelesen.befunde[0].hinweise.map(h => h.text), ['Neuere Fassung vom 14.03.2099 noch nicht prüfbar']);
+  assert.deepEqual([ungelesen.zahlen.ab, ungelesen.zahlen.geprueft, ungelesen.zahlen.nichtGelesen, ungelesen.zahlen.abweichung], [2, 1, 1, 1]);
+  assert.match(abAbgleichText(ungelesen), /ABWEICHUNG[^]*Neuere Fassung vom 14\.03\.2099 noch nicht prüfbar/);
+  // lesbar, aber Menge nicht vergleichbar: beides steht da
+  const rolle = lauf([alt, neu([abPos({ menge: 2, einheit: 'rolle', masse: [] })])], [position()]);
+  assert.deepEqual(kurz(rolle).find(x => x[0] === 'v1'), bleibt);
+  assert.ok(rolle.befunde.some(f => f.belegId === 'v2' && f.offen.length && f.stand !== 'passt'));
+  assert.ok(!rolle.befunde.flatMap(f => f.hinweise).some(h => h.art === 'zweite_ab'), 'zwei Fassungen sind keine doppelte Bestellung');
+  // geklaert: neue passt oder weicht selbst in der Menge ab
+  assert.deepEqual(kurz(lauf([alt, neu([abPos()])], [position()])).map(x => x[0]), ['v2']);
+  assert.deepEqual(kurz(lauf([alt, neu([abPos({ menge: 30, masse: [] })])], [position()])), [['v2', 'abweichung', null]]);
+  // drei Fassungen: die mittlere hat den Punkt geklaert, die letzte ist unlesbar - auch dann keine alte Warnung
+  const mitte = beleg([abPos()], { id: 'v1b', datum: '2099-03-12T08:00:00Z' });
+  assert.deepEqual(kurz(lauf([alt, mitte, neu([])], [position()])), []);
+  // gleiche Uhrzeit (dieselbe Mail in zwei Postfaechern), unlesbare dritte: genau eine Warnung
+  assert.equal(lauf([alt, { ...alt, id: 'v1c' }, neu([])], [position()]).befunde.length, 1);
+  // die Flaeche fuer die Verschnitt-Auswertung bleibt die der neuesten Fassung
+  assert.deepEqual(ungelesen.befunde[0].flaechen, []);
+  // an der Bestellung: steht als fruehere Fassung unter der neuesten AB
+  assert.deepEqual(ungeklaerteAeltere(ungelesen.befunde, { belegId: 'v2', datum: '2099-03-14T08:00:00Z', orderId: O1, lieferant: 'A' }).map(f => [f.belegId, f.neuereFassung]), [['v1', '2099-03-14T08:00:00Z']]);
+});
