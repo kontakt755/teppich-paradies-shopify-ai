@@ -999,3 +999,85 @@ for (const neustart of [false, true]) {
     assert.equal((await r1.antworte('antwort-r1-000002')).gesendet, true);
   });
 }
+
+// ---------- Pruefung PR 3574: P3-1 bis P3-4 ----------
+for (const neustart of [false, true]) {
+  test(`P3574-1 Bestelldaten fehlen: übernommene Bestellmail bleibt liegen${neustart ? ' (nach Neustart)' : ''}, andere Mails gehen mit einem Klick`, async () => {
+    const s = shopStand();
+    const a = s.platz('Person A', { platz: P1 });
+    const b = s.platz('Person B', { platz: P2 });
+    s.kundenmail('b1', '08:00:00', { adresse: SHOP, betreff: 'Bestellung #1234' });
+    s.kundenmail('x1', '08:05:00', { adresse: SHOP, betreff: 'Hinweis zum Shop' });
+    s.kundenmail('k1', '08:10:00', { adresse: 'andere@example.com', betreff: 'Frage' });
+    s.stelle('09:00:00'); await a.uebersicht(); await a.oeffne('b1'); await b.oeffne('b1'); await b.oeffne('x1'); await b.oeffne('k1');
+    s.stelle('09:05:00'); await a.klick('uebernehmen');
+    s.bestelldatenFehlen = true;
+    if (neustart) s.neustart();
+    s.stelle('09:06:00');
+    const korb = await fehlerVon(s.post.verschieben({ id: 'b1', ziel: 'Papierkorb', wer: 'Person B', platz: P2, klick: b.kunde?.vorgang?.klick ?? null }));
+    assert.equal(korb?.status, 503);
+    assert.match(korb.message, /Bestelldaten sind gerade nicht lesbar.*noch nicht verschoben/);
+    assert.ok(s.mails.has('b1'));
+    // Keine Dauersperre: Shop-Mail ohne Bestellnummer und gewoehnliche Mail gehen weiter mit einem Klick.
+    assert.equal((await s.post.verschieben({ id: 'x1', ziel: 'Papierkorb', wer: 'Person B', platz: P2, klick: null })).art, 'papierkorb');
+    assert.equal((await s.post.verschieben({ id: 'k1', ziel: 'Papierkorb', wer: 'Person B', platz: P2, klick: null })).art, 'papierkorb');
+  });
+}
+
+/** Zwei oder drei Reiter derselben Person am selben Platz; Ablage und "Beantwortet" fallen aus. */
+const reiter = (n, mehr = {}) => {
+  const s = pruefstand({ ablageFehlt: true, ...mehr });
+  s.kundenmail('m1', '09:00:00');
+  return { s, r: Array.from({ length: n }, () => s.platz('Person A', { platz: P1 })) };
+};
+
+test('P3574-2 Drei Reiter: eine alte Bestätigung deckt keine spätere Antwort', async () => {
+  const { s, r: [r1, r2, r3] } = reiter(3);
+  for (const x of [r1, r2, r3]) await x.oeffne('m1');
+  s.stelle('10:01:00'); await r1.antworte('antwort-r1-000001');
+  s.stelle('10:02:00'); const e2 = await fehlerVon(r2.antworte('antwort-r2-000001'));
+  s.stelle('10:03:00'); const e3 = await fehlerVon(r3.antworte('antwort-r3-000001'));
+  assert.deepEqual([e2?.status, e3?.status], [409, 409]);
+  assert.equal((await r3.antworte('antwort-r3-000001', { bestaetigt: e3.extra.konflikt })).gesendet, true);
+  s.stelle('10:04:00');
+  const noch = await fehlerVon(r2.antworte('antwort-r2-000001', { bestaetigt: e2.extra.konflikt }));
+  assert.equal(noch?.status, 409, 'die Antwort von Reiter 3 ist neu');
+  assert.match(noch.message, /um 11:03 Uhr schon eine Antwort rausgegangen/);
+  assert.equal(s.versand.length, 2);
+});
+
+test('P3574-3 Nach „Ist angekommen“ fragt der zweite Reiter weiter nach', async () => {
+  const { s, r: [r1, r2] } = reiter(2);
+  await r1.oeffne('m1'); await r2.oeffne('m1');
+  s.stelle('10:01:00'); s.versandUnklar();
+  assert.equal((await fehlerVon(r1.antworte('antwort-r1-000001')))?.status, 503);
+  await r1.klick('versand-angekommen');
+  s.stelle('10:05:00');
+  const e = await fehlerVon(r2.antworte('antwort-r2-000001'));
+  assert.equal(e?.status, 409);
+  assert.match(e.message, /schon eine Antwort rausgegangen/);
+});
+
+test('P3574-3 Antwort an eine andere Adresse: der zweite Reiter wird trotzdem gefragt', async () => {
+  const { s, r: [r1, r2] } = reiter(2);
+  await r1.oeffne('m1'); await r2.oeffne('m1');
+  s.stelle('10:01:00'); await r1.antworte('antwort-r1-000001');
+  s.stelle('10:05:00');
+  const e = await fehlerVon(r2.antworte('antwort-r2-000001', { an: 'zweite@example.com' }));
+  assert.equal(e?.status, 409);
+  assert.match(e.message, /schon eine Antwort rausgegangen/);
+  assert.equal(s.versand.length, 1);
+});
+
+test('P3574-4 Ins Archiv verschoben und neu geöffnet: dieselbe Mail (Message-ID) fragt nach', async () => {
+  const { s, r: [r1, r2] } = reiter(2);
+  await r1.oeffne('m1');
+  s.stelle('10:01:00'); await r1.antworte('antwort-r1-000001');
+  await s.post.verschieben({ id: 'm1', ziel: '05 Archiv', wer: 'Person A', platz: P1 });
+  assert.ok(s.mails.has('m1-05 Archiv'));
+  s.stelle('10:05:00'); await r2.oeffne('m1-05 Archiv');
+  const e = await fehlerVon(r2.antworte('antwort-r2-000001'));
+  assert.equal(e?.status, 409);
+  assert.match(e.message, /schon eine Antwort rausgegangen/);
+  assert.equal(s.versand.length, 1);
+});
