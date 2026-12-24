@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bindetWebkitEin } from '../../scripts/browser-zaehlung.mjs';
-import { beurteile, offeneTests, testOrdner, webkitDateien } from '../../scripts/webkit-tests.mjs';
+import { beurteile, leseVerlauf, testOrdner, webkitDateien } from '../../scripts/webkit-tests.mjs';
 import { wegwerfOrdner } from '../../scripts/test-temp.mjs';
 
 const wurzel = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -64,13 +64,15 @@ test('Urteil: rot nur bei rotem Test in laufendem WebKit, jede Luecke ist offen,
     assert.deepEqual([e.urteil, e.befund], [urteil, befund], ausgabe);
   }
   assert.deepEqual(beurteile({ exitCode: 1, ausgabe: ROT + zeile('6 gelaufen, 0 uebersprungen') }).rot, ['WebKit: Menge']);
-  const abbruch = beurteile({ exitCode: 143, ausgabe: ROT + zeile('6 gelaufen, 0 uebersprungen'), abgelaufen: true });
-  assert.deepEqual([abbruch.urteil, abbruch.befund], ['offen', 'Lauf nicht beendet, bis dahin 1 rot']);
+  const abbruch = (rotBisher) => { const e = beurteile({ exitCode: 143, ausgabe: ROT, abgelaufen: true, rotBisher }); return [e.urteil, e.befund, e.rot]; };
+  assert.deepEqual(abbruch(['a', 'a']), ['rot', '1 rot, Lauf nicht beendet', ['a']], 'ein roter Test bleibt rot, auch wenn danach die Zeit ablaeuft');
+  assert.deepEqual(abbruch([]), ['offen', 'Lauf nicht beendet', []], 'was erst beim Abbrechen scheitert, zaehlt nicht');
 });
 
-test('Verlauf nennt den Test, der beim Abbruch noch lief', () => {
-  const z = (ende, name, tiefe) => JSON.stringify({ ende, name, tiefe });
-  assert.deepEqual(offeneTests([z(false, 'a', 0), z(true, 'a', 0), z(false, 'b', 0), z(false, 'b1', 1), '{"halb'].join('\n')), ['b', 'b1']);
+test('Verlauf nennt den Test, der beim Abbruch noch lief, und die schon roten', () => {
+  const z = (ende, name, tiefe, rot = false) => JSON.stringify({ ende, rot, name, tiefe });
+  assert.deepEqual(leseVerlauf([z(false, 'a', 0), z(true, 'a', 0), z(false, 'b', 0), z(false, 'b1', 1), z(true, 'b1', 1, true), z(false, 'b2', 1), '{"halb'].join('\n')),
+    { offen: ['b', 'b2'], rotBisher: ['b1'] });
 });
 
 /** Kopie von scripts/ mit einer Testdatei und Browser-Attrappen, danach der echte Aufruf. */
@@ -124,6 +126,16 @@ test('ganzer Lauf: ein haengender Test endet offen und steht mit Namen da, Ferti
   assert.match(r.alles, /Zeitgrenze 3 s\. Zuletzt lief: .*haengt \(WebKit\)/);
 });
 
+test('ganzer Lauf: ein roter Untertest bleibt rot, wenn danach ein anderer haengt', LAUF, () => {
+  const r = probe(`test('Kauf (WebKit)', async (t) => {
+  await webkit();
+  await t.test('Klick', () => { throw new Error('rot'); });
+  await t.test('haengt', () => new Promise((ok) => setTimeout(ok, 50_000)));
+});`, '3000');
+  assert.deepEqual([r.status, r.urteil, r.schluss], [1, 'rot', 'WEBKIT-TESTS: ROT - 1 rot, Lauf nicht beendet'], r.alles);
+  assert.match(r.alles, /Zuletzt lief: .*Kauf \(WebKit\) > haengt/);
+});
+
 const YML = fs.readFileSync(path.join(wurzel, '.github/workflows/webkit-tests.yml'), 'utf8');
 
 /** Verstoesse gegen: PR-Code nur mit Leserecht, schreibender Job ohne PR-Code, keine Werte direkt in der Shell. */
@@ -148,6 +160,14 @@ test('Workflow: PR-Code laeuft nur mit Leserecht, der schreibende Job holt keine
   assert.deepEqual(umbau('  contents: read', '  contents: write'), ['Leserecht', 'Schreibrecht im ersten Job']);
   assert.deepEqual(umbau('name="WebKit ohne Urteil: $BEFUND"', 'name="${{ needs.webkit.outputs.offen }}"'), ['Ausdruck ausserhalb von env']);
   assert.deepEqual(umbau('          gh api', '          npm ci\n          gh api'), ['Code im schreibenden Job']);
+});
+
+/** Testdateien, bei deren Aenderung der Workflow nicht startet. */
+const ohneAusloeser = (dateien) => dateien.filter((d) => !YML.includes(`\n      - '${path.posix.dirname(d)}/**'\n`));
+
+test('Workflow startet bei jedem Ordner, in dem ein WebKit-Test liegt', () => {
+  assert.deepEqual(ohneAusloeser(webkitDateien(wurzel)), [], 'Ordner in webkit-tests.yml unter paths ergaenzen');
+  assert.deepEqual(ohneAusloeser(['qa/tests/a.test.mjs', 'operations/tests/b.test.mjs']), ['operations/tests/b.test.mjs']);
 });
 
 test('Workflow: rot wird der Job nur durch das Urteil "rot", jede Stoerung davor laeuft weiter', () => {

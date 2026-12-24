@@ -29,6 +29,7 @@ on:
       - 'scripts/webkit-tests.mjs'
       - 'scripts/browser-zaehlung.mjs'
       - 'scripts/test-temp.mjs'
+      - 'scripts/test-kein-netz.mjs'
       - '.github/workflows/webkit-tests.yml'
 
 permissions:
@@ -110,4 +111,5 @@ jobs:
             -f name="WebKit ohne Urteil: $BEFUND" -f head_sha="$SHA" -f status=completed -f conclusion=neutral \
             -f details_url="$LAUF" -f "output[title]=$BEFUND - kein Urteil" \
             -f "output[summary]=Kein Testbefund, aber Safari ist fuer diesen Stand nicht geprueft. Von Hand auf dem Mac nachpruefen (webkit:tests, Skill werkzeuge). Lauf: $LAUF" \
-            -f "output[text]=$TEXT" --jq .html_url
+            -f "output[text]=$TEXT" --jq .html_url \
+            || { echo "::error title=WebKit ohne Urteil::Grauer Check nicht angelegt. Befund: $BEFUND"; exit 1; }

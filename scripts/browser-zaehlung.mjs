@@ -218,7 +218,7 @@ export default async function* reporter(quelle) {
     try {
       const { type, data } = ereignis;
       if (process.env[VERLAUF_VARIABLE] && (type === 'test:dequeue' || type === 'test:complete')) {
-        fs.appendFileSync(process.env[VERLAUF_VARIABLE], `${JSON.stringify({ ende: type === 'test:complete', name: data.name, tiefe: data.nesting })}\n`);
+        fs.appendFileSync(process.env[VERLAUF_VARIABLE], `${JSON.stringify({ ende: type === 'test:complete', rot: data.details?.passed === false, name: data.name, tiefe: data.nesting })}\n`);
       }
       if (type === 'test:stderr' && String(data.message).includes(STOERUNG)) stoerungen.push('Browserstart nicht aufgezeichnet');
       if (type !== 'test:pass' && type !== 'test:fail') continue;

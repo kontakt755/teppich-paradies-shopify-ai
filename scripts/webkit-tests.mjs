@@ -8,7 +8,8 @@
  * Drei Urteile, denn eine Stoerung der Umgebung ist kein Befund am Shop:
  *   gruen  Exit 0  alle WebKit-Tests liefen und sind gruen
  *   rot    Exit 1  WebKit lief, und mindestens ein Test ist rot. In der CI wird der Check rot.
- *   offen  Exit 3  kein Urteil: Zeitgrenze, Browser startet nicht, Zaehlung unklar oder ein Test
+ *                  Das gilt auch, wenn danach die Zeitgrenze zuschlaegt.
+ *   offen  Exit 3  kein Urteil: Zeitgrenze ohne roten Test, Browser startet nicht, Zaehlung unklar oder ein Test
  *                  uebersprungen. In der CI ein grauer Check; dann von Hand auf dem Mac pruefen.
  *
  * Gestartet werden ganze Dateien, also auch ihre Chromium-Tests. Welche Datei WebKit einbindet,
@@ -44,14 +45,19 @@ export function webkitDateien(wurzel = WURZEL) {
 }
 
 /** { urteil: 'gruen' | 'rot' | 'offen', befund, rot: Namen, zeilen } - siehe Dateikopf. */
-export function beurteile({ exitCode, ausgabe, abgelaufen = false }) {
+export function beurteile({ exitCode, ausgabe, abgelaufen = false, rotBisher = [] }) {
   const text = String(ausgabe || '');
   const zeilen = text.split('\n').filter((z) => z.startsWith('BROWSER-TESTS:'));
+  // Nach der Zeitgrenze gilt der Verlauf: Rote Untertests druckt der Spec-Reporter erst, wenn der aeussere
+  // Test endet, und beim Abbrechen kaemen Tests dazu, die nur wegen des Abbruchs scheitern.
+  if (abgelaufen) {
+    const rot = [...new Set(rotBisher)];
+    return { urteil: rot.length ? 'rot' : 'offen', befund: [...(rot.length ? [`${rot.length} rot`] : []), 'Lauf nicht beendet'].join(', '), rot, zeilen };
+  }
   // Der Spec-Reporter nennt rote Tests zweimal (im Lauf und unter "failing tests").
   const rot = [...new Set([...text.matchAll(/^\s*✖ (.+?) \([\d.]+ms\)/gm)].map((m) => m[1]))];
   const erste = zeilen[0] || '';
   const ergebnis = (urteil, befunde) => ({ urteil, befund: befunde.join(', '), rot, zeilen });
-  if (abgelaufen) return ergebnis('offen', ['Lauf nicht beendet', ...(rot.length ? [`bis dahin ${rot.length} rot`] : [])]);
 
   // "mindestens 0 gelaufen": Browser in before() gestartet, er lief also.
   const zahl = /WebKit (mindestens )?(\d+) gelaufen(?:, (\d+) abgebrochen)?, (\d+) uebersprungen/.exec(erste);
@@ -70,17 +76,19 @@ export function beurteile({ exitCode, ausgabe, abgelaufen = false }) {
   return ergebnis(luecken.length ? 'offen' : 'gruen', luecken);
 }
 
-/** Tests, die begonnen, aber nicht beendet wurden (aeusserster zuerst). */
-export function offeneTests(verlauf) {
+/** Aus dem Verlauf des Reporters: offene Tests (aeusserster zuerst) und schon beendete rote. */
+export function leseVerlauf(verlauf) {
   const offen = [];
+  const rotBisher = [];
   for (const zeile of String(verlauf || '').split('\n').filter(Boolean)) {
     let e;
     try { e = JSON.parse(zeile); } catch { continue; } // beim Abbruch halb geschrieben
     if (!e.ende) { offen.push(e); continue; }
+    if (e.rot) rotBisher.push(e.name);
     const i = offen.findLastIndex((o) => o.name === e.name && o.tiefe === e.tiefe);
     if (i >= 0) offen.splice(i, 1);
   }
-  return offen.map((e) => e.name);
+  return { offen: offen.map((e) => e.name), rotBisher };
 }
 
 /** Startet die Dateien; die Ausgabe laeuft sofort mit, damit auch ein Abbruch von aussen ein Protokoll hinterlaesst. */
@@ -89,16 +97,15 @@ async function starteTests(dateien) {
   const verlauf = path.join(ordner, 'verlauf.jsonl');
   const env = { ...process.env, [VERLAUF_VARIABLE]: verlauf };
   let ausgabe = '';
-  let abgelaufen = false;
+  let stand = null; // Verlauf im Augenblick der Zeitgrenze, vor dem Abbrechen
   const kind = spawn(process.execPath, [path.join('scripts', 'test-temp.mjs'), '--test', '--test-concurrency=1', ...dateien],
     { cwd: WURZEL, env, stdio: ['ignore', 'pipe', 'inherit'] });
   kind.stdout.setEncoding('utf8').on('data', (d) => { ausgabe += d; process.stdout.write(d); });
-  const frist = setTimeout(() => { abgelaufen = true; kind.kill('SIGTERM'); }, FRIST_MS); // test-temp beendet die ganze Gruppe
+  const frist = setTimeout(() => { stand = leseVerlauf(fs.existsSync(verlauf) ? fs.readFileSync(verlauf, 'utf8') : ''); kind.kill('SIGTERM'); }, FRIST_MS); // test-temp beendet die ganze Gruppe
   const exitCode = await new Promise((ok) => { kind.on('error', () => ok(null)); kind.on('close', ok); });
   clearTimeout(frist);
-  const offen = fs.existsSync(verlauf) ? offeneTests(fs.readFileSync(verlauf, 'utf8')) : [];
   fs.rmSync(ordner, { recursive: true, force: true });
-  return { exitCode, ausgabe, abgelaufen, offen };
+  return { exitCode, ausgabe, abgelaufen: Boolean(stand), ...stand };
 }
 
 /** Werte fuer spaetere Schritte des Workflows; lokal ohne Wirkung. */
