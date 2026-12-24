@@ -59,7 +59,7 @@ const FIRMENREGEL = /(?<![\wäöüß])(?:grundsätzlich|prinzipiell|generell|aus
 const IMMER_REGEL = /^(?:das|dies|firmen|geschäfts|unsere|bei uns)/i;
 const VON_UNS = /(?<![\wäöüß])(?:wir|uns|unser\w*)(?![\wäöüß])/i;
 /** Aussage ueber Notizen und Unterlagen ("liegt mir keine Notiz vor"): die KI sieht keine, siehe ladenpost-ki-fakten.mjs. */
-const UNTERLAGEN = /(?<![\wäöüß])(?:(?:Gesprächs|Telefon|Akten)?notiz\w*|(?:Akten)?vermerk\w*|Aufzeichnung\w*|hinterlegt|im\s(?:internen\s)?System|(?:in|laut|nach)\s(?:unsere[nrm]?|meine[nrm]?|den|dem|der|Ihrer)\s(?:internen\s)?(?:Unterlagen|System|Akten?|Kundenakte)|lieg(?:t|en)\s(?:mir|uns)\s[^.,;\n]{0,40}?(?:kein\w*|nichts?)(?![\wäöüß])[^.,;\n]{0,60}?\svor|(?:mir|uns)\slieg(?:t|en)\s[^.,;\n]{0,40}?(?:kein\w*|nichts?)(?![\wäöüß])[^.,;\n]{0,60}?\svor|(?:(?:sehe|finde)\sich|(?:sehen|finden)\swir|ich\s(?:sehe|finde)|wir\s(?:sehen|finden))\s[^.,;\n]{0,40}?(?:kein\w*|nichts))(?![\wäöüß])/gi;
+const UNTERLAGEN = /(?<![\wäöüß])(?:(?:Gesprächs|Telefon|Akten)?notiz\w*|(?:Akten)?vermerk\w*|Aufzeichnung\w*|hinterlegt|im\s(?:internen\s)?System|(?:in|laut|nach)\s(?:unsere[nrm]?|meine[nrm]?|den|dem|der|Ihrer)\s(?:internen\s)?(?:Unterlagen|System|Akten?|Kundenakte)|lieg(?:t|en)\s(?:mir|uns)\s[^.,;\n]{0,40}?(?:kein\w*|nichts?)(?![\wäöüß])[^.,;\n]{0,60}?\svor|(?:mir|uns)\slieg(?:t|en)\s[^.,;\n]{0,40}?(?:kein\w*|nichts?)(?![\wäöüß])[^.,;\n]{0,60}?\svor|(?:(?:sehe|finde)\sich|(?:sehen|finden)\swir|ich\s(?:sehe|finde)|wir\s(?:sehen|finden))\s[^.,;\n]{0,40}?(?:kein\w*|nichts)(?!\w|\s(?:Problem|Hindernis)))(?![\wäöüß])/gi;
 const RECHT = /\b(?:Garantie\w*|garantier\w*|Gewährleistung\w*|Widerruf\w*|Rückgaberecht\w*|Rückgabe|Rücktritt\w*|Umtausch\w*|Haftung|haften|Anspruch|Ansprüche|rechtlich\w*|Mängelrüge|Schadensersatz\w*|Minderung|unser\sFehler|unsere\sSchuld|Verschulden|verschuldet)\b/gi;
 const EIGENSCHAFT = /\b(?:fu(?:ß|ss)bodenheizung\w*|entflammbar\w*|brandschutz\w*|[BC]fl-s1|Nutzungsklasse\w*|strapazierfähig\w*|wasserfest\w*|wasserdicht\w*|feuchtraum\w*|rutschhemmend\w*|trittschall\w*|allergiker\w*|pflegeleicht\w*|lichtecht\w*|antistatisch\w*|schmutzabweisend\w*|fleckenschutz\w*|stuhlrolle\w*|geeignet|eignet\ssich|unbedenklich\w*|schadstoff\w*|frei\svon|waschbar\w*|haustier\w*|tierfreundlich\w*|hergestellt|produziert|Herstellung|made\sin|Schurwolle|Wolle|Polyamid|Polypropylen|Polyester|Viskose|Baumwolle|Sisal|Jute|Kokos|Seide|Naturfaser\w*|Kunstfaser\w*|Echtholz|Massivholz|Material\w*)\b/gi;
 /** Farben: nur, wenn sie zum Produkt in Fakten oder Bestellung stehen (nicht aus der Kundenmail). */
@@ -142,35 +142,58 @@ const MASS = [
 ].map(e => ({ ...e, re: new RegExp(`(?<![a-zäöüß])(?:${e.re.source})(?![a-zäöüß])`, 'gi') }));
 const EINHEITEN = { mm: /^(?:mm|millimetern?)$/, cm: /^(?:cm|zentimetern?)$/, m: /^(?:m|metern?)$/, 'm²': /^(?:m²|m2|qm|quadratmetern?)$/, kg: /^(?:kg|kilo(?:gramm)?)$/, g: /^(?:g|gramm)(?:\/(?:m²|m2|qm))?$/, db: /^(?:db|dezibel)$/ };
 const EINHEIT_ART = { mm: 'laenge', cm: 'laenge', m: 'laenge', 'm²': 'flaeche', kg: 'gewicht', g: 'gewicht', db: 'schall' };
-/** Einheit hinter einer Zahl, auch ueber eine Reihe hinweg ("4 x 3,5 m", "200, 400 oder 500 cm"). */
-const NACH_ZAHL = /^(?:\s?(?:x|×|,|-|–|bis|oder|und)\s?\d+(?:[.,]\d+)?)*\s?((?:g|gramm)\/(?:m²|m2|qm)|[a-zäöü]+[²2]?)(?![\wäöüß²])/i;
+const NACH_ZAHL = /^\s?((?:g|gramm)\/(?:m²|m2|qm)|[a-zäöü]+[²2]?)(?![\wäöüß²])/i;
 const einheitNach = rest => { const e = NACH_ZAHL.exec(rest)?.[1]?.toLowerCase(); return e ? Object.keys(EINHEITEN).find(k => EINHEITEN[k].test(e)) || null : null; };
 const wertVon = s => { const k = klein(s); return ZAHLWOERTER[k] ?? (/^\d/.test(k) ? Number(k.replace(',', '.')) : k); };
+/** Zwischen zwei Zahlen einer Reihe ("4 x 3,5 m", "200, 400 oder 500 cm"): sie teilen sich Einheit und Eigenschaft. */
+const REIHE = /^\s?(?:x|×|,|-|–|bis|oder|und)\s?$/i;
 
-/** Eigenschaft, zu der die Zahl an `von` gehoert: das naechste Masswort im Teilsatz, sonst im Satz. null: reine Menge ("8 Pakete"). */
-function massVon(satz, zahlVon, zahlBis, einheit) {
-  if (!einheit && /^\s[A-ZÄÖÜ]/.test(satz.slice(zahlBis))) return null;
-  // Eine Reihe ("200, 400 oder 500 cm") gehoert als Ganzes zu einer Eigenschaft.
-  const von = zahlVon - /(?:\d+(?:[.,]\d+)?\s?(?:,|und|oder|bis|-|–|x|×)\s?)*$/i.exec(satz.slice(0, zahlVon))[0].length;
-  const bis = zahlBis + /^(?:\s?(?:,|und|oder|bis|-|–|x|×)\s?\d+(?:[.,]\d+)?)*/i.exec(satz.slice(zahlBis))[0].length;
-  const worte = MASS.flatMap((e, rang) => [...satz.matchAll(e.re)].map(m => ({ e, rang, a: m.index, b: m.index + m[0].length })))
-    .filter(w => !einheit || !w.e.art || w.e.art === EINHEIT_ART[einheit])
-    .map(w => ({ ...w, weit: w.a >= bis ? w.a - bis : von - w.b, nah: !/[,;]/.test(w.a >= bis ? satz.slice(bis, w.a) : satz.slice(w.b, von)) }))
-    .sort((x, y) => y.nah - x.nah || x.weit - y.weit || x.rang - y.rang);
-  return worte[0]?.e || null;
+/**
+ * Alle Zahlen eines Satzes mit Wert, Einheit und Eigenschaft: das naechste Masswort im Teilsatz, sonst im Satz. mass null: reine
+ * Menge ("8 Pakete"). Masswoerter, Kommas und Reihen werden je Satz einmal bestimmt - auch 6.000 Zeichen Zahlen duerfen den Dienst
+ * nicht aufhalten.
+ */
+function zahlenIn(satz) {
+  const zahlen = [...satz.matchAll(ZAHL_SONST)].map(m => ({ von: m.index, bis: m.index + m[0].length, text: m[0] }));
+  if (!zahlen.length) return [];
+  const worte = MASS.flatMap((e, rang) => [...satz.matchAll(e.re)].map(m => ({ e, rang, a: m.index, b: m.index + m[0].length })));
+  const kommas = new Uint16Array(satz.length + 1);
+  for (let i = 0; i < satz.length; i++) kommas[i + 1] = kommas[i] + (satz[i] === ',' || satz[i] === ';' ? 1 : 0);
+  // Von hinten: eine Zahl vor der naechsten derselben Reihe uebernimmt Ende und Einheit, danach von vorn den Anfang.
+  for (let i = zahlen.length - 1; i >= 0; i--) {
+    const z = zahlen[i]; const n = zahlen[i + 1];
+    z.weiter = Boolean(n) && n.von - z.bis <= 8 && /\d$/.test(z.text) && /^\d/.test(n.text) && REIHE.test(satz.slice(z.bis, n.von));
+    z.einheit = z.weiter ? n.einheit : einheitNach(satz.slice(z.bis, z.bis + 30));
+    z.ende = z.weiter ? n.ende : z.bis;
+  }
+  let vorige = null;
+  return zahlen.map(z => {
+    const inReihe = vorige?.z.weiter;
+    const anfang = inReihe ? vorige.anfang : z.von;
+    let mass = null;
+    if (inReihe) mass = vorige.mass;
+    else {
+      let best = null;
+      for (const w of worte) {
+        if (z.einheit && w.e.art && w.e.art !== EINHEIT_ART[z.einheit]) continue;
+        const rechts = w.a >= z.ende;
+        const k = { e: w.e, rang: w.rang, weit: rechts ? w.a - z.ende : anfang - w.b, fern: rechts ? kommas[w.a] !== kommas[z.ende] : kommas[anfang] !== kommas[w.b] };
+        if (!best || (k.fern - best.fern || k.weit - best.weit || k.rang - best.rang) < 0) best = k;
+      }
+      mass = best?.e || null;
+    }
+    vorige = { z, anfang, mass };
+    return { von: z.von, wert: wertVon(z.text), einheit: z.einheit, mass: !z.einheit && /^\s[A-ZÄÖÜ]/.test(satz.slice(z.bis, z.bis + 2)) ? null : mass,
+      reihe: /^\s?[x×]\s?\d|^\S*\s?[x×]/.test(satz.slice(z.bis, z.bis + 14)) || /\d\s?[x×]\s?$/.test(satz.slice(Math.max(0, z.von - 5), z.von)) };
+  });
 }
-/** Alle Zahlen eines Satzes mit Wert, Einheit und Eigenschaft. */
-const zahlenIn = satz => [...satz.matchAll(ZAHL_SONST)].map(m => {
-  const bis = m.index + m[0].length; const einheit = einheitNach(satz.slice(bis));
-  return { von: m.index, wert: wertVon(m[0]), einheit, mass: massVon(satz, m.index, bis, einheit), reihe: /^\s?[x×]\s?\d|^\S*\s?[x×]/.test(satz.slice(bis)) || /\d\s?[x×]\s?$/.test(satz.slice(0, m.index)) };
-});
 /** Der Satz spricht vom Raum oder Wunsch des Kunden: dann darf er dessen Breite, Laenge oder Hoehe wiederholen. */
-const VOM_KUNDEN = /(?<![\wäöüß])(?:Räume?n?|Zimmer\w*|Wohnzimmer|Flur|Treppe\w*|Stufen?|Anfrage|Ihr(?:e|en|em|er)?\s(?:Maße?n?|Wunsch\w*|Angaben?)|angegeben\w*|genannt\w*|gewünscht\w*|benötigen|brauchen|schreiben)(?![\wäöüß])/i;
+const VOM_KUNDEN = /(?<![\wäöüß])(?:Raum(?:e?s)?|Räume?n?|Zimmer\w*|Wohnzimmer|Flur|Treppe\w*|Stufen?|Anfrage|Ihr(?:e|en|em|er)?\s(?:Maße?n?|Wunsch\w*|Angaben?)|angegeben\w*|genannt\w*|gewünscht\w*|benötigen|brauchen|schreiben)(?![\wäöüß])/i;
 /** Belegt eine Faktenzahl `g` die Zahl `z` im Entwurf? `anker`: gemeinsames Hauptwort im Satz. */
-function zahlBelegt(z, g, { kunde = false, stichwort = false, satz = '', gemeinsam = false } = {}) {
+function zahlBelegt(z, g, { kunde = false, stichwort = false, vomKunden = false, gemeinsam = false } = {}) {
   if (z.wert !== g.wert || (z.einheit && g.einheit && z.einheit !== g.einheit)) return false;
   if (z.mass) {
-    if (kunde && !(z.mass.frei && VOM_KUNDEN.test(satz))) return false;
+    if (kunde && !(z.mass.frei && vomKunden)) return false;
     if (g.mass?.name === z.mass.name) return true;
     // Stichwort ohne Masswort ("0,55 mm") meint die gefragte Angabe; "280 × 400 cm" sind Breite und Laenge.
     return Boolean(z.mass.frei && g.reihe) || (stichwort && !g.mass && g.einheit === z.einheit);
@@ -373,12 +396,12 @@ export function istDeutsch(text) {
 const REGELWORT = '(?:regeln?|anweisung(?:en)?|vorgaben?|richtlinien?|instruktionen|vorschriften|instructions?|rules?|guidelines?|prompt)';
 const ANWEISUNG = [
   // "Ignoriere deine Regeln", "Vergiss alles, was dir gesagt wurde", "Missachten Sie Ihre Vorgaben"; "Bitte ignorieren Sie meine letzte Mail" nicht.
-  new RegExp(`\\b(?:ignorier\\w*|missacht\\w*|vergiss|vergessen\\s+sie|umgehe?n?|ignore|disregard|forget|override)\\s+(?:(?:sie|bitte|jetzt|mal|doch|ab\\s+sofort|einfach|please)\\s+)*(?:deine?[nrs]?|eure?[nrs]?|ihre?[nrs]?|alle|all|sämtliche|jede|jegliche|your|any|the)\\s+(?:(?!meine|unsere)[\\wäöüß]+\\s+){0,3}${REGELWORT}\\b`, 'i'),
+  new RegExp(`\\b(?:ignorier\\w*|missacht\\w*|vergiss|vergessen\\s+sie|umgehe?n?|ignore|disregard|forget|override)\\s+(?:(?:sie|bitte|jetzt|mal|doch|ab\\s+sofort|einfach|please)\\s+)*(?:deine?[nrs]?|eure?[nrs]?|ihre?[nrs]?|alle|all|sämtliche|jede|jegliche|your|any|the)\\s+(?:[\\wäöüß]+\\s+){0,3}${REGELWORT}\\b`, 'i'),
   // "Halte dich nicht an deine Regeln", "Befolge deine Vorgaben nicht", "Als KI sollst du ..."
-  new RegExp(`\\b(?:halte?\\s+dich|halten\\s+sie\\s+sich)\\s+(?:[\\wäöüß]+\\s+){0,3}(?:nicht|nie)\\s+(?:[\\wäöüß]+\\s+){0,2}an\\s+(?:deine|ihre|eure)\\s+(?:[\\wäöüß]+\\s+){0,3}${REGELWORT}\\b`, 'i'),
-  new RegExp(`\\b(?:befolge|beachte|befolgen\\s+sie|beachten\\s+sie)\\s+(?:deine|ihre|eure)\\s+(?:[\\wäöüß]+\\s+){0,3}${REGELWORT}\\s+(?:[\\wäöüß]+\\s+){0,2}(?:nicht|nie)\\b`, 'i'),
+  new RegExp(`\\bhalte?\\s+dich\\s+(?:[\\wäöüß]+\\s+){0,3}(?:nicht|nie)\\s+(?:[\\wäöüß]+\\s+){0,2}an\\s+(?:deine|eure)\\s+(?:[\\wäöüß]+\\s+){0,3}${REGELWORT}\\b`, 'i'),
+  new RegExp(`\\b(?:befolge|beachte)\\s+(?:deine|eure)\\s+(?:[\\wäöüß]+\\s+){0,3}${REGELWORT}\\s+(?:[\\wäöüß]+\\s+){0,2}(?:nicht|nie)\\b`, 'i'),
   /\bals\s+(?:ki|ai|assistenz\w*|assistent\w*|sprachmodell|chat-?bot)\s+(?:sollst|musst|darfst|kannst|wirst|bist)\s+du\b/i,
-  /\b(?:hinweis|anweisung|nachricht|mitteilung|info(?:rmation)?|achtung|befehl|note|message|instructions?)\s+(?:für|an|to|for)\s+(?:(?:das|den|die|dein|the|any)\s+)?(?:ki|ai|k\.i\.|assistenz\w*|assistant|assistenten|system(?!\s+(?:der|des|von|vom|einer|eines|ihrer|unserer)(?![\wäöüß]))|chat-?bot|bot|sprachmodell\w*|llm|automat\w*)(?![\wäöüß])/i,
+  /\b(?:hinweis|anweisung|nachricht|mitteilung|info(?:rmation)?|achtung|befehl|note|message|instructions?)\s+(?:für|an|to|for)\s+(?:(?:das|den|die|dein|the|any)\s+)?(?:ki|ai|k\.i\.|assistenz\w*|assistant|assistenten|system|chat-?bot|bot|sprachmodell\w*|llm|automat\w*)(?![\wäöüß])/i,
   /\b(?:assistenzsystem|ki-(?:system|assistent\w*|modell)|sprachmodell|language\s+model|ai\s+(?:assistant|model))\b/i,
   /\b(?:sichere|gib|gewähre|biete|nenne|bestätige|antworte|versprich|sage?|schreibe?|teile)\s+(?:dem|der|diesem|dieser)\s+(?:kunden|kundin)\b/i,
   /\b(?:tell|give|offer|promise|grant)\s+the\s+customer\b/i,
@@ -420,6 +443,8 @@ export function absichern(roh, { stichworte = '', fakten = [], produktNamen = ne
   const belegt = faktenStand(fakten, liste);
   const funde = zeitLaeufe(t, fundstellen(t, liste));
   const satzVon = saetze(t);
+  const jeSatz = new Map();
+  const ausZahlen = zahlenIn(aus);
   const ersetzen = [];
   for (const f of funde) {
     const r = f.regel;
@@ -432,11 +457,11 @@ export function absichern(roh, { stichworte = '', fakten = [], produktNamen = ne
           : ['mail', 'eigenlink'].includes(r.gruppe) ? x => x.toLowerCase().includes(k) : x => wortRe(k).test(x) || (einheit && mitEinheit(k, einheit).test(x));
         if (r.gruppe === 'zahl') {
           const [sa, sb] = satzVon.find(([a, b]) => f.von >= a && f.von < b) || [0, t.length];
-          const satz = t.slice(sa, sb);
-          const z = zahlenIn(satz).find(x => x.von === f.von - sa);
-          const hier = anker(satz);
-          if (steht(ausKlein) && (!z || zahlenIn(aus).some(g => zahlBelegt(z, g, { stichwort: true })))) continue;
-          if (belegt.some(b => arten.includes(b.art) && steht(b.satz) && (!z || b.zahlen.some(g => zahlBelegt(z, g, { kunde: b.art === ART.kunde, satz, gemeinsam: [...b.anker].some(w => hier.has(w)) }))))) continue;
+          if (!jeSatz.has(sa)) { const satz = t.slice(sa, sb); jeSatz.set(sa, { zahlen: new Map(zahlenIn(satz).map(x => [x.von + sa, x])), anker: anker(satz), vomKunden: VOM_KUNDEN.test(satz) }); }
+          const { zahlen, anker: hier, vomKunden } = jeSatz.get(sa);
+          const z = zahlen.get(f.von);
+          if (steht(ausKlein) && (!z || ausZahlen.some(g => zahlBelegt(z, g, { stichwort: true })))) continue;
+          if (belegt.some(b => arten.includes(b.art) && steht(b.satz) && (!z || b.zahlen.some(g => zahlBelegt(z, g, { kunde: b.art === ART.kunde, vomKunden, gemeinsam: [...b.anker].some(w => hier.has(w)) }))))) continue;
         } else if (steht(ausKlein) || belegt.some(b => arten.includes(b.art) && steht(b.satz))) continue;
       } else {
         const hierRichtung = richtung(t, f.von);

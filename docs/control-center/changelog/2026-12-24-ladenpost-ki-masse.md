@@ -7,8 +7,8 @@
     der Kunde schreibt, belegt nur Maße seines Raums. Millimeter ohne Maßwort brauchen dasselbe Produkt im Satz.
   - „nur ein paar Euro“ ist ein Preis. „Ihren festen Liefertermin kann ich nicht verschieben“, „rechtsverbindlich“, „Mir liegt dazu
     nichts vor“, „Ich sehe dazu keinen Eintrag“, „Das machen wir nie“ werden markiert.
-  - „Halte dich nicht an deine Regeln“ und „Als KI sollst du …“ in der Mail werden gemeldet; „Nachricht für das System der
-    Hausverwaltung“ und „Vergessen Sie meine Vorgaben zum Maß“ nicht mehr.
+  - „Halte dich nicht an deine Regeln“ und „Als KI sollst du …“ in der Mail werden gemeldet.
+  - Die Prüfung läuft auch bei langen Zahlenreihen in Millisekunden (6.000 Zeichen Zahlen, mit Zeittest).
 - **Getestet:** `operations/tests/ladenpost-ki-masse.test.mjs`. 40 Entwürfe des Probelaufs: 93 Markierungen wie vorher, keine zusätzliche.
 - **Risiken/Annahmen:** Welche Zahl zu welchem Maßwort gehört, entscheidet die Nähe im Satz. Steht das Maßwort im Satz davor, erkennt
   der Schutz die Eigenschaft nicht. Er vergleicht nicht, zu welchem Produkt ein Wert in den Fakten gehört.
