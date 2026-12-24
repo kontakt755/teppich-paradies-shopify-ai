@@ -726,7 +726,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     async verschieben({ id, ziel, wer = null, platz = null, klick = null } = {}) {
       const z = zugang();
       // Ohne Uebersicht (gerade verschoben) oder bei einer eben erst angekommenen Mail zaehlt, was beim Oeffnen gelesen wurde.
-      if (!index) await indexHolen(z).catch(() => {});
+      let ohneUebersicht = false;
+      if (!index) await indexHolen(z).catch(() => { ohneUebersicht = true; });
       const offene = gemerkt.get(id);
       const eintrag = index?.mails.find(m => m.id === id) || (offene?.gegenueber?.adresse && offene.am ? { adresse: offene.gegenueber.adresse, am: offene.am, vonUns: offene.vonUns, posteingang: offene.eingang, intern: istEigen(z)(offene.gegenueber.adresse) } : null);
       const kunde = eintrag && !eintrag.vonUns && !AUTOMAT.test(eintrag.adresse) && !eintrag.intern && !lieferantVon(eintrag.adresse);
@@ -740,13 +741,21 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       // Papierkorb: immer dieselbe Pruefung wie der Knopf "Erledigt" (kuemmert sich ein Kollege, war jemand seit dem gezeigten
       // Klick-Stand schneller?), vor dem Verschieben. Sonst warf ein Kollege die Kundenmail weg (Nachtpruefung P2-A), auch
       // wenn der Kunde gerade nicht wartet, weil der andere eben "Ich übernehme", "Angerufen" oder einen Rückruf eingetragen
-      // hatte (Pruefung PR 3558). Den Namen braucht es nur, wenn das Wegwerfen als "Erledigt" zaehlt (`wartet`). Nur fuer
-      // Kundenmails: unsere eigene gesendete Mail, Lieferanten und Automaten beruehren den Vorgang nicht (Monatslauf, Weg 2).
+      // hatte (Pruefung PR 3558). Den Namen braucht es nur, wenn das Wegwerfen als "Erledigt" zaehlt (`wartet`). Das gilt
+      // auch fuer Lieferanten, Automaten und Shop-Absender: "Ich übernehme" legt dort ebenso einen Vorgang an (Pruefung PR
+      // 3558, Runde 2). Ausgenommen ist nur unsere eigene gesendete Mail (Monatslauf, Weg 2).
+      // Ist die Uebersicht nicht lesbar und die Mail auch nicht geoeffnet, ist unbekannt, wessen Vorgang es ist: lieber
+      // nicht verschieben als ungeprueft (Pruefung PR 3558, Runde 2, P3).
+      // Geprueft wird der Vorgang, den auch die Kundenspalte zeigt: bei Bestellmails des Shops der Bestellkunde, sonst der
+      // Absender. Mit dem Absender sperrte ein abgehakter Shop-Vorgang jede Bestellmail dieses Absenders, und eine
+      // uebernommene Bestellmail ging ungeprueft weg (Pruefung PR 3565, Runde 2).
+      const schluessel = !eintrag || eintrag.vonUns ? null : gemerkt.has(id) ? (await werIst(id)).adresse : eintrag.adresse;
       const wieErledigt = () => {
         if (wartet && !personen().includes(wer)) throw ohneName();
-        if (!kunde) return;
+        if (!eintrag && ohneUebersicht) throw new ApiError(503, 'Die Mailübersicht ist gerade nicht lesbar. Die Mail ist noch nicht verschoben. Bitte die Mail neu anklicken und dann noch einmal versuchen.');
+        if (!eintrag || eintrag.vonUns) return;
         const alle = leseVorgaenge(vorgaengePfad(dir()));
-        if (Object.hasOwn(alle, eintrag.adresse)) eigene(() => pruefeKlick(alle[eintrag.adresse], { klick, wer, platz: platzVon(platz) }));
+        if (schluessel && Object.hasOwn(alle, schluessel)) eigene(() => pruefeKlick(alle[schluessel], { klick, wer, platz: platzVon(platz) }));
       };
       if (papierkorb) wieErledigt();
       // Ist die Ordnerliste gerade leer (kurz nach dem Oeffnen), kennt erst verschiebe() die Art des Ziels: dort, unmittelbar

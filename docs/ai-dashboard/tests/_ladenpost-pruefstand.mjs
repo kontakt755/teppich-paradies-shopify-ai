@@ -31,7 +31,7 @@ export function bekannt(name, { paket, heute }, fn) {
 }
 
 /** Ein Laden-Postfach im Arbeitsspeicher und die Ladenpost, wie sie im Dienst laeuft. */
-export function pruefstand({ haupt = null, ablageFehlt = false, akte = [], sendenWartenMs, suchdauer } = {}) {
+export function pruefstand({ haupt = null, ablageFehlt = false, akte = [], kundenDetail = () => ({ verfuegbar: false }), sendenWartenMs, suchdauer } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-zweiplatz-'));
   fs.writeFileSync(ladenPostfachPfad(dir), JSON.stringify({ host: 'imap.example.invalid', benutzer: 'laden@example.invalid', passwort: 'test-passwort' }), { mode: 0o600 });
   fs.writeFileSync(path.join(dir, 'laden-personen.json'), JSON.stringify(['Person A', 'Person B']));
@@ -47,7 +47,7 @@ export function pruefstand({ haupt = null, ablageFehlt = false, akte = [], sende
   const kopf = m => ({ id: m.id, adresse: m.adresse, am: m.am, name: 'Testkunde', betreff: m.betreff, vonUns: m.vonUns, posteingang: m.ordner === 'INBOX', ...(m.ordner === 'Gesendet' ? { gesendet: true } : {}), intern: false });
   const lib = {
     ...echt,
-    juengsteMails: async () => [...s.mails.values()].map(kopf),
+    juengsteMails: async () => { if (s.uebersichtKaputt) throw new Error('Zeitlimit'); return [...s.mails.values()].map(kopf); },
     mailListe: async (_, { q }) => { s.gesucht = q; return { mails: [], gesamt: 0, weiter: null }; },
     // Wie IMAP: gelesen wird der Stand beim Abruf, die Antwort kann danach noch unterwegs sein (Z9).
     mailLesen: async (_, { id }) => {
@@ -81,12 +81,15 @@ export function pruefstand({ haupt = null, ablageFehlt = false, akte = [], sende
       }
       return { hinweis: ablageFehlt ? 'Die Mail ist raus. Nur die Ablage hat nicht geklappt.' : null };
     },
+    // `s.korbOrdner`: weitere Ordner, die erst das Postfach als Papierkorb erkennt; `s.verschiebeAufrufe` zaehlt Zugriffe.
     verschiebe: async (_, { id, ziel, vorher }) => {
+      s.verschiebeAufrufe = (s.verschiebeAufrufe || 0) + 1;
       const m = s.mails.get(id);
-      await vorher?.(ziel === 'Papierkorb' ? 'papierkorb' : 'ordner');
+      const korb = ziel === 'Papierkorb' || (s.korbOrdner || []).includes(ziel);
+      await vorher?.(korb ? 'papierkorb' : 'ordner');
       s.mails.delete(id);
       s.mails.set(`${id}-${ziel}`, { ...m, id: `${id}-${ziel}`, ordner: ziel });
-      return { nach: ziel, art: ziel === 'Papierkorb' ? 'papierkorb' : 'ordner' };
+      return { nach: ziel, art: korb ? 'papierkorb' : 'ordner' };
     },
     markiereGelesen: async () => {},
   };
@@ -94,7 +97,7 @@ export function pruefstand({ haupt = null, ablageFehlt = false, akte = [], sende
   s.haupt = haupt;
   s.hauptAbrufe = [];
   const hauptGesendet = async adressen => { s.hauptAbrufe.push(...adressen); if (s.haupt === 'kaputt') throw new Error('Zeitlimit'); return s.haupt || []; };
-  const starte = () => createLadenpost({ api: { kundenDetail: () => ({ verfuegbar: false }), kundenSuche: ({ q }) => ({ treffer: akte.filter(k => JSON.stringify(k).includes(q)) }) }, dir: () => dir, lib, schreiben, claude, hauptGesendet, now: () => s.uhr, ...(sendenWartenMs ? { sendenWartenMs } : {}), ...(suchdauer ? { suchdauer } : {}) });
+  const starte = () => createLadenpost({ api: { kundenDetail, kundenSuche: ({ q }) => ({ treffer: akte.filter(k => JSON.stringify(k).includes(q)) }) }, dir: () => dir, lib, schreiben, claude, hauptGesendet, now: () => s.uhr, ...(sendenWartenMs ? { sendenWartenMs } : {}), ...(suchdauer ? { suchdauer } : {}) });
   s.post = starte();
   /** Der Dienst stirbt und startet neu: Arbeitsspeicher weg, Dateien bleiben. */
   s.neustart = () => { s.post = starte(); };
