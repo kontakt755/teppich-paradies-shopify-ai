@@ -19,6 +19,9 @@ export const SCHALTER_DATEI = 'ladenpost-ki.json';
 const MAIL_MAX = 8000;
 const TON_MAX = 3;
 
+/** Kein Vorschlag, weil dem Schutz etwas fehlt. `message` ist die Meldung fuer den Mitarbeiter, ohne Namen und Pfade. */
+export class VorschlagGesperrt extends EntwurfFehler {}
+
 /** Schalter lesen. Nur {"aktiv": true} schaltet ein; fehlt die Datei oder ist sie kaputt, bleibt alles aus. */
 export function kiSchalter(privat) {
   if (!privat) return { aktiv: false };
@@ -114,10 +117,13 @@ export function vorschlagAus(ausgabe, { stichworte = '', fakten = [], produktNam
 /**
  * Ein Vorschlag fuer genau eine Mail. `mail`: { betreff, neu, alt, am }, `kunde`: Kundenakte der Ladenpost (mit
  * verlauf und vorgang), `claude`: Aufruf des Modells (Tests: Attrappe). Fakten kommen nur aus vorhandenen Quellen.
+ * Sind die Lieferantennamen nicht lesbar, gibt es keinen Vorschlag, und die Mail geht nicht an die KI.
  */
 export async function erzeugeVorschlag({ mail, kunde = null, stichworte = '', heute, privat = null, wurzel = REPO, claude = frageClaude, produktNamen = () => new Set(), lieferanten = () => new Set(), ton = [] }) {
   const mengen = fn => { try { return fn() || new Set(); } catch { return new Set(); } };
-  const namen = mengen(produktNamen); const lief = mengen(lieferanten);
+  const namen = mengen(produktNamen);
+  let lief;
+  try { lief = lieferanten(); } catch { throw new VorschlagGesperrt('Kein Vorschlag möglich: Die Liste der Lieferantennamen fehlt oder ist unvollständig. Bitte selbst schreiben und dem Inhaber Bescheid geben.'); }
   const fakten = faktenFuer({ kunde, mail, anliegen: `${mail.betreff || ''}\n${mail.neu || ''}\n${stichworte}`, heute, wurzel, privat });
   const ausgabe = await claude(promptVorschlag({ mail, kunde, stichworte, heute, fakten, ton }));
   return vorschlagAus(ausgabe, { stichworte, fakten, produktNamen: namen, lieferanten: lief, mailText: `${mail.betreff || ''}\n${mail.neu || ''}` });

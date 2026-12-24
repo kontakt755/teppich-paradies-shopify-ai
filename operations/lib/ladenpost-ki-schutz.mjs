@@ -115,10 +115,16 @@ const wortRe = w => new RegExp(`(?<![\\wäöüß.,:])${w.replace(/[.*+?^${}()|[\
  * wenn der Schluessel wörtlich in einer erlaubten Faktenzeile steht (Namen, Nummern) - sonst gilt Zusammenhang und Richtung.
  */
 function regeln(produktNamen, lieferanten) {
-  const liste = n => [...n].filter(x => x.length >= 3).sort((a, b) => b.length - a.length).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  const namen = liste(produktNamen); const lief = liste(lieferanten);
+  const liste = n => [...n].sort((a, b) => b.length - a.length).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+'));
+  const namen = liste([...produktNamen].filter(x => x.length >= 3));
+  // Lieferanten: auch "Namens Ware" und "Name-Ware", aber nie der hintere Teil eines anderen Worts ("x-name"). Namen mit
+  // Grossbuchstaben (kurze, siehe alleLieferantenNamen) gelten nur genau so und nicht als Betreffkuerzel ("QX: Frage").
+  const lieferant = (menge, flags, ende) => {
+    const worte = liste(menge);
+    return worte.length ? [{ muster: new RegExp(`(?<![\\wäöüß-])(${worte.join('|')})s?(?:-[\\wäöüß-]+)?(?![\\wäöüß${ende}])`, flags), gruppe: 'lieferant', art: 'Lieferant', vorkommen: true, schluessel: m => klein(m[1]) }] : [];
+  };
+  const istKlein = n => n === n.toLowerCase();
   const PRODUKT = namen.length ? new RegExp(`(?<![\\wäöüß])(?:${namen.join('|')})(?![\\wäöüß])`, 'gi') : null;
-  const LIEFERANT = lief.length ? new RegExp(`(?<![\\wäöüß-])(?:${lief.join('|')})(?![\\wäöüß-])`, 'gi') : null;
   return [
     { muster: IBAN, gruppe: 'bank', nie: true, ersatz: () => 'Bankverbindung prüfen' },
     { muster: IP_LINK, gruppe: 'link', nie: true, ersatz: g => `Link prüfen: ${g.replace(/^https?:\/\//i, '')}` },
@@ -143,7 +149,7 @@ function regeln(produktNamen, lieferanten) {
     { muster: FARBE, gruppe: 'farbe', art: 'Farbe', vorkommen: true, nichtInFrage: true, schluessel: m => m[0].toLowerCase() },
     { muster: LEISTUNG, gruppe: 'leistung', art: 'Angabe', schluessel: m => stamm(m[0]) },
     { muster: INTERNA, gruppe: 'interna', art: 'Interna', schluessel: m => stamm(m[0]) },
-    ...(LIEFERANT ? [{ muster: LIEFERANT, gruppe: 'lieferant', art: 'Lieferant', vorkommen: true, schluessel: m => m[0].toLowerCase() }] : []),
+    ...lieferant([...lieferanten].filter(n => n.length >= 3 && istKlein(n)), 'gi', ''), ...lieferant([...lieferanten].filter(n => !istKlein(n)), 'g', ':'),
     { muster: BESTELLNR, gruppe: 'bestellnr', art: 'Bestellnummer', vorkommen: true, schluessel: m => m[0] },
     { muster: CODE, gruppe: 'code', art: 'Code', vorkommen: true, schluessel: m => m[0].toLowerCase() },
     { muster: ARTNR, gruppe: 'artnr', art: 'Artikelnummer', vorkommen: true, schluessel: m => klein(m[0]).replace(/^.*?[\s:]+(?=[a-z0-9]*\d)/, '') },

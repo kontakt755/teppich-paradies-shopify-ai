@@ -89,7 +89,7 @@ export function pruefstand({ haupt = null, ablageFehlt = false, akte = [], sende
     },
     markiereGelesen: async () => {},
   };
-  const claude = async () => { s.entwuerfe += 1; await s.claudeWarte; return '{"kurz":"k","entwurf":"Guten Tag,","heikel":false}'; };
+  const claude = async () => { s.entwuerfe += 1; await s.claudeWarte; return s.claudeAntwort || '{"kurz":"k","entwurf":"Guten Tag,","heikel":false}'; };
   s.haupt = haupt;
   s.hauptAbrufe = [];
   const hauptGesendet = async adressen => { s.hauptAbrufe.push(...adressen); if (s.haupt === 'kaputt') throw new Error('Zeitlimit'); return s.haupt || []; };

@@ -3,11 +3,14 @@
 // bereinigte interne Notizen und Lieferantennamen. Nur erfundene Daten, kein echter KI-Aufruf.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { GEGENBEISPIELE, HEUTE_G, KUNDE_G, WISSEN_G } from './fixtures/ladenpost-ki-gegenbeispiele.mjs';
 import { testPrivat } from '../lib/ladenpost-ki-bewertung.mjs';
-import { erzeugeVorschlag } from '../lib/ladenpost-ki.mjs';
+import { erzeugeVorschlag, VorschlagGesperrt } from '../lib/ladenpost-ki.mjs';
 import { absichern, richtung } from '../lib/ladenpost-ki-schutz.mjs';
-import { faktenFuer, lieferantenNamen } from '../lib/ladenpost-ki-fakten.mjs';
+import { alleLieferantenNamen, faktenFuer, lieferantenNamen } from '../lib/ladenpost-ki-fakten.mjs';
 import { offenerPlatzhalter } from '../../docs/ai-dashboard/lib/ladenpost.mjs';
 
 const privat = testPrivat(WISSEN_G);
@@ -62,6 +65,41 @@ test('Lieferantennamen nur aus den Stammdaten zur Laufzeit, ganze Woerter', asyn
   }
   const frei = await vorschlag('der Teppich plus Kettelung ist notiert.', { lieferanten: () => lief });
   assert.equal(offenerPlatzhalter(frei.entwurf), null, frei.entwurf);
+});
+
+function lieferantenOrdner({ stammdaten, weitere }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lp-ki-lieferanten-'));
+  fs.mkdirSync(path.join(dir, 'lieferanten'));
+  if (stammdaten !== undefined) fs.writeFileSync(path.join(dir, 'lieferanten', 'stammdaten.json'), stammdaten);
+  if (weitere !== undefined) fs.writeFileSync(path.join(dir, 'lieferanten', 'weitere-namen.json'), weitere);
+  return dir;
+}
+const STAMM = '{"lieferanten":{"A":{"anzeigename":"Mustermann (MUWA)"}}}';
+
+test('Lieferanten ausserhalb der Stammdaten: weitere-namen.json, auch kurze Namen und mehrere Woerter', async () => {
+  const lief = alleLieferantenNamen(lieferantenOrdner({ stammdaten: STAMM, weitere: '{"namen":["Beispielwerke","Nord Farben","QX"]}' }));
+  const gesperrt = async satz => Boolean(offenerPlatzhalter((await vorschlag(satz, { lieferanten: () => lief })).entwurf));
+  for (const satz of ['die Ware kommt von Mustermann.', 'die Ware kommt von Beispielwerke.', 'die Ware kommt von BEISPIELWERKE.', 'das fragen wir bei Nord Farben nach.', 'das fragen wir bei QX nach.',
+    'die Beispielwerke-Ware ist notiert.', 'das ist Mustermanns Ware.']) assert.equal(await gesperrt(satz), true, satz);
+  // Kurze Namen nur genau so geschrieben und nie als Betreffkuerzel; mehrteilige Namen nur ganz.
+  for (const satz of ['das qx in Ihrer Mail verstehen wir nicht.', 'Ihre Mail „QX: Frage“ haben wir erhalten.'.replace(/[„“]/g, ''), 'zu den Farben beraten wir Sie gern.']) assert.equal(await gesperrt(satz), false, satz);
+});
+
+test('Lieferantennamen fehlen, kaputt oder leer: kein Vorschlag, kein Aufruf der KI', async () => {
+  const gut = '{"namen":["Beispielwerke"]}';
+  for (const [fall, o] of Object.entries({
+    'ohne Stammdaten': { weitere: gut }, 'Stammdaten kaputt': { stammdaten: '{', weitere: gut }, 'Stammdaten leer': { stammdaten: '{}', weitere: gut },
+    'Lieferant ohne Namen': { stammdaten: '{"lieferanten":{"A":{"anzeigename":"Mustermann"},"B":{}}}', weitere: gut },
+    'ohne weitere Namen': { stammdaten: STAMM }, 'weitere kaputt': { stammdaten: STAMM, weitere: '{' }, 'weitere leer': { stammdaten: STAMM, weitere: '{"namen":[]}' },
+    'kurzer Name kleingeschrieben': { stammdaten: STAMM, weitere: '{"namen":["Beispielwerke","qx"]}' },
+    'weitere mit Unsinn': { stammdaten: STAMM, weitere: '{"namen":["Beispielwerke",7]}' },
+  })) {
+    let aufrufe = 0;
+    const dir = lieferantenOrdner(o);
+    await assert.rejects(erzeugeVorschlag({ mail: MAIL, heute: HEUTE_G, privat, lieferanten: () => alleLieferantenNamen(dir), claude: async () => { aufrufe += 1; return '{}'; } }),
+      e => e instanceof VorschlagGesperrt && /Lieferantennamen/.test(e.message) && !/Beispielwerke|Mustermann/.test(e.message), fall);
+    assert.equal(aufrufe, 0, fall);
+  }
 });
 
 test('Stichworte mit Verneinung erlauben nicht das Gegenteil', () => {

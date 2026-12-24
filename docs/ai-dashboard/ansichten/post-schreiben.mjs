@@ -8,7 +8,7 @@
 import { esc, toast } from '../kern/helfer.mjs';
 import { orgSchreiben } from '../kern/api.mjs';
 import { betreffMit, offenerPlatzhalter } from '../lib/ladenpost.mjs';
-import { vorschlagBlock, vorschlagHaken, vorschlagKlick, vorschlagNachTippen, vorschlagSendeFehler } from './post-ki.mjs';
+import { vorschlagBestaetigt, vorschlagBlock, vorschlagErkannt, vorschlagFeld, vorschlagHaken, vorschlagKlick, vorschlagNachTippen, vorschlagSendeFehler } from './post-ki.mjs';
 
 const PRAEFIX = 'tp-post-brief:';
 const AUFHEBEN_MS = 14 * 86_400_000;
@@ -80,6 +80,8 @@ export const netzText = e => (e.status ? e.message : 'Keine Verbindung zum Dashb
 const neueKennung = () => crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
 
 const adressen = s => (String(s || '').match(/[^\s<>,;"]+@[^\s<>,;"]+/g) || []).map(a => a.replace(/^'+|'+$/g, ''));
+/** Text aus einem Vorschlag im Schreibfenster? Sonst bleibt post-ki.mjs aussen vor. */
+const ausKi = b => Boolean(b.ki?.vorschlag || b.ki?.erkannt);
 const angefangen = b => Boolean(b && (b.text.trim() || b.dateien.length));
 
 /**
@@ -156,7 +158,7 @@ export function briefMaske(b, { vorschlaege = [], bausteine = [], signatur = '',
       <label class="btn btn-sm post-dateiwahl">${b.laedt ? 'Datei wird gelesen …' : 'Datei anhängen'}<input type="file" id="briefDateien" multiple data-brief-dateien${zu}></label></div>
     ${b.dateienWeg ? '<p class="notice warn small">Die Seite wurde neu geladen. Angehängte Dateien bitte noch einmal auswählen.</p>' : ''}
     ${b.fehler ? `<p class="notice crit" role="alert">${esc(b.fehler)}</p>` : ''}
-    ${antwort && ki?.vorschlag ? vorschlagHaken(b) : ''}
+    ${ausKi(b) ? vorschlagHaken(b) : ''}
     <div class="post-knoepfe"><button type="button" class="btn btn-primary" data-brief-senden${b.ki.laeuft || b.laedt ? ' disabled' : zu}>${b.laeuft ? 'Wird gesendet …' : 'Senden'}</button><button type="button" class="btn" data-brief-weg="${esc(schluessel(b))}"${zu}>Verwerfen</button>${wer ? `<span class="small muted">als ${esc(wer)}</span>` : ''}</div>
   </div>`;
 }
@@ -186,7 +188,7 @@ export function briefEingabe(e, { zeichne, bausteine = [] }) {
   // Nur mit "Antwort vorschlagen" (Schalter): Liste "Bitte prüfen" beim Tippen nachziehen.
   if (el.id === 'briefText' && b.ki?.vorschlag) vorschlagNachTippen(el, b);
   else if (el.id === 'briefStichworte') b.ki.stichworte = el.value;
-  else if (el.id === 'briefKiGeprueft') { if (b.ki?.vorschlag) b.ki.vorschlag.geprueft = el.checked; }
+  else if (el.id === 'briefKiGeprueft') vorschlagBestaetigt(b, el.checked);
   else if (el.matches('[data-brief-original]')) b.original[Number(el.dataset.briefOriginal)].mit = el.checked;
   else if (el.matches('[data-brief-baustein]')) {
     if (e.type !== 'change' || el.value === '') return true;
@@ -225,13 +227,13 @@ async function senden(b, { wer, platz = null, zeichne, gesendet }) {
   const [feldAn, feldText] = ['#briefAn', '#briefText'].map(q => document.querySelector(q)?.value);
   if ((feldAn !== undefined && feldAn !== b.an) || (feldText !== undefined && feldText.replace(/\r\n/g, '\n') !== b.text.replace(/\r\n/g, '\n'))) { b.fehler = 'Die Anzeige war nicht aktuell. Bitte Empfänger und Text prüfen und noch einmal auf „Senden“ klicken.'; zeichne(); return; }
   const offen = offenerPlatzhalter(`${b.betreff}\n${b.text}`);
-  b.fehler = !wer ? 'Bitte oben auswählen, wer du bist.' : !b.an.trim() ? 'Bitte einen Empfänger eintragen.' : !b.text.trim() && b.art !== 'weiter' ? 'Die Mail hat noch keinen Text.' : offen ? `Bitte erst ausfüllen: ${offen}` : b.ki?.vorschlag ? vorschlagSendeFehler(b) : '';
+  b.fehler = !wer ? 'Bitte oben auswählen, wer du bist.' : !b.an.trim() ? 'Bitte einen Empfänger eintragen.' : !b.text.trim() && b.art !== 'weiter' ? 'Die Mail hat noch keinen Text.' : offen ? `Bitte erst ausfüllen: ${offen}` : ausKi(b) ? vorschlagSendeFehler(b) : '';
   if (b.fehler) { zeichne(); return; }
   if (b.dateienWeg && !window.confirm('Die Dateien von vorhin hängen nicht mehr an. Trotzdem senden?')) return;
   b.laeuft = true;
   zeichne();
   try {
-    const r = await orgSchreiben('/api/laden/post-senden', { sendeId: b.sendeId, art: b.art, id: b.id, an: b.an, kopie: b.kopie, betreff: b.betreff, text: b.text, wer, platz, gesehen: b.gesehen, beantwortet: b.beantwortet, klick: b.klick ?? null, seit: b.seit ?? null, bestaetigt: b.bestaetigt ?? null, ...(b.ki?.vorschlag ? { ki: { vorschlag: true, geprueft: Boolean(b.ki.vorschlag.geprueft) } } : {}), dateien: b.dateien.map(({ name, typ, inhalt }) => ({ name, typ, inhalt })), original: b.original.filter(d => d.mit).map(d => d.teil) });
+    const r = await orgSchreiben('/api/laden/post-senden', { sendeId: b.sendeId, art: b.art, id: b.id, an: b.an, kopie: b.kopie, betreff: b.betreff, text: b.text, wer, platz, gesehen: b.gesehen, beantwortet: b.beantwortet, klick: b.klick ?? null, seit: b.seit ?? null, bestaetigt: b.bestaetigt ?? null, ...(ausKi(b) ? vorschlagFeld(b) : {}), dateien: b.dateien.map(({ name, typ, inhalt }) => ({ name, typ, inhalt })), original: b.original.filter(d => d.mit).map(d => d.teil) });
     verwirf(b);
     toast(r.hinweis || 'Mail gesendet', r.hinweis ? 'err' : '');
     zeichne();
@@ -242,6 +244,7 @@ async function senden(b, { wer, platz = null, zeichne, gesendet }) {
     // Eine Rueckfrage je Kunde gilt nur fuer genau diesen Konflikt: andere Empfaenger oder eine weitere Mail fragen wieder.
     if (err.status === 409) Object.assign(b, { sendeId: neueKennung() }, err.daten?.konflikt ? { bestaetigt: err.daten.konflikt } : { beantwortet: true });
     if (err.status === 404 && b.id) b.mailWeg = true;
+    if (err.daten?.kiHaken) vorschlagErkannt(b);
     // Ohne Antwort vom Dashboard ist offen, ob die Mail raus ist. Dieselbe Sendekennung verhindert eine zweite.
     b.fehler = err.status ? err.message : 'Keine Verbindung zum Dashboard. Bitte gleich noch einmal auf „Senden“ klicken, die Mail geht dabei nicht doppelt raus.';
     // Wer schon weitergeklickt hat, saehe den Fehler im Schreibfenster nicht.

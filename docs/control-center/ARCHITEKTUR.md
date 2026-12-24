@@ -4544,15 +4544,18 @@ nichts in Shopify.
 - Faktenlage `operations/lib/ladenpost-ki-fakten.mjs` (je Zeile eine Art: firma, bestellung, eingang, kunde, verweis),
   Schutz `operations/lib/ladenpost-ki-schutz.mjs` (je Art, was sie belegen darf; Mailtext belegt nur Namen und Nummern;
   Öffnung/Schließung/Lieferpause müssen die Richtung des Fakts haben), Ansicht `docs/ai-dashboard/ansichten/post-ki.mjs`.
-  Produktnamen aus `lexikon/produkte.json` (nur Titel, gemerkt je Stand), Lieferantennamen zur Laufzeit aus den Stammdaten (nie
-  als Liste im Repository).
+  Produktnamen aus `lexikon/produkte.json` (nur Titel, gemerkt je Stand), Lieferantennamen zur Laufzeit aus den Stammdaten und
+  `lieferanten/weitere-namen.json` im Privatordner (nie als Liste im Repository). Fehlt eine der beiden Listen oder ist sie
+  unvollständig: kein Vorschlag, kein Aufruf der KI, Meldung an den Mitarbeiter (`VorschlagGesperrt`).
 - Notizen und Vermerke am Vorgang gehen nie an die KI und belegen nichts.
 - Der Schutz fängt bekannte Muster ab (jede Zahl, jedes Datum, Zeitwörter, Nummern, Links, Produktnamen ohne wörtlichen
   Beleg), keine Vollständigkeit; der Mitarbeiter prüft. Lücken heißen „[… eintragen]“ und laufen über die vorhandene
   Sendesperre `offenerPlatzhalter`; ein von Hand getipptes „[…]“ sperrt nichts.
 - Senden bei Text aus einem Vorschlag (`docs/ai-dashboard/lib/ladenpost-ki-senden.mjs`, Ansicht und Server gleich):
   Pflicht-Haken (`ki: { vorschlag, geprueft }` im Sendeaufruf) und Lücken in jeder Schreibweise. Der Server erkennt den
-  Vorschlag auch ohne Flag an den Zeilen des letzten Vorschlags je Mail (im Speicher, höchstens 200). Schalter aus: nichts davon.
+  Vorschlag auch ohne Flag an den Zeilen des letzten Vorschlags je Mail (im Speicher, höchstens 200; Anrede und
+  Höflichkeitssätze zählen nicht) und meldet dann `kiHaken`, damit die Ansicht den Haken einblendet. Der Haken ist an jeder
+  Mail mit Text aus einem Vorschlag zu sehen, auch in einer neuen Mail. Schalter aus: der Server prüft nichts davon.
 - KI-Weg wie bisher: `frageClaude` (`claude -p` ohne Werkzeuge über die lokale Anmeldung, kein API-Schlüssel).
 
 ## Google-Suche (SEO) (24.12.2026)
