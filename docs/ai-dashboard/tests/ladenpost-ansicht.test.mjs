@@ -51,12 +51,13 @@ function ansicht({ speicher = WER(), briefKlick = () => false } = {}) {
     document: { activeElement: null, hidden: false, title: '', querySelector: sel => u.felder?.[sel] ?? null, querySelectorAll: () => [], getElementById: () => null },
     window: { confirm: frage => { (u.fragen ||= []).push(frage); return u.confirmJa ?? true; }, getSelection: () => null, print() {} },
     // bausteine/rueckfrage.mjs ("Abbrechen" als Vorgabe): wie confirm, nur asynchron; `u.knoepfe` merkt die Beschriftung.
-    rueckfrage: async (frage, { ja } = {}) => { (u.fragen ||= []).push(frage); (u.knoepfe ||= []).push(ja); return u.confirmJa ?? true; },
+    rueckfrage: async (frage, { ja } = {}) => { (u.fragen ||= []).push(frage); (u.knoepfe ||= []).push(ja); if (u.frageHaelt) await u.frageHaelt; return u.confirmJa ?? true; },
     localStorage: speicherVon(speicher),
     CSS: { escape: s => s }, setInterval: () => 1, clearInterval() {}, setTimeout: fn => { (u.uhren ||= []).push(fn); return 1; }, queueMicrotask() {}, structuredClone, URLSearchParams,
   };
   const api = vm.runInNewContext(`${POST}\n({ viewPost, postKlick, postEingabe, notizenVerwerfen, abmeldenErlaubt, holeArbeit, holeKunde, auffrischen, werBinIch, zustand: () => post })`, ctx);
   ctx.render = () => { u.html = api.viewPost(); };
+  u.state = ctx.state;
   u.post = api.zustand();
   u.zeige = () => ctx.render();
   /** Klick auf ein Element mit genau diesem data-Attribut. */
@@ -804,8 +805,11 @@ test('LP5 Schreibfenster: „Abbrechen“ in der Frage sendet nichts und lässt 
   const klick = () => s.briefKlick({ target: { closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : sel === '[data-brief-senden]' ? {} : null) } }, { wer: 'Person A', zeichne() {}, gesendet() {}, vorDemSenden });
   klick(); klick(); await ruhe();
   assert.equal(fragen, 1, 'solange die Frage steht, fragt ein zweiter Klick nicht noch einmal');
+  let fokus = 0;
+  s.u.felder = { '[data-brief-senden]': { focus: () => { fokus += 1; } } };
   antworte(); await ruhe();
   assert.equal(s.u.gesendet.length, 0, 'nichts gesendet');
+  assert.equal(fokus, 1, 'nach „Abbrechen“ steht der Fokus wieder auf „Senden“');
   assert.equal(JSON.stringify(s.briefFuer(key)), vorher, 'Entwurf unverändert');
   ja = true; s.u.antworten = [{ ok: true }];
   klick(); await ruhe(); antworte(); await ruhe();
@@ -830,5 +834,23 @@ test('LP5 Ältere Mail wirklich an diesem Platz geöffnet (Klick in der Liste), 
     a.u.klick('data-post-aktion', { postAktion: 'erledigt' }); await ruhe();
     assert.equal(a.u.fragen?.length ?? 0, auchM1 ? 0 : 1, auchM1 ? 'm1 hier geöffnet' : 'm1 nie geöffnet');
     assert.equal(a.u.gesendet.filter(x => x.pfad.includes('post-vorgang')).length, auchM1 ? 1 : 0);
+  }
+});
+
+test('LP5 Während der Frage vor dem Senden Ansicht oder Mail gewechselt: „Trotzdem senden“ sendet nicht', async () => {
+  for (const wechsel of ['ansicht', 'mail']) {
+    let o = null;
+    const a = ansicht({ briefKlick: (e, opt) => { o = opt; return false; } });
+    offenerKunde(a, { wahl: 'm2', mail: { ...M2 } });
+    a.post.kunde.verlauf = ZWEI();
+    a.u.klick('data-nichts');
+    let weiter;
+    a.u.frageHaelt = new Promise(r => { weiter = r; });
+    a.u.confirmJa = true;
+    const antwort = o.vorDemSenden({ art: 'antwort', id: 'm2' });
+    await ruhe();
+    if (wechsel === 'ansicht') a.u.state.route.view = 'heute'; else a.post.wahl = 'm1';
+    weiter();
+    assert.equal(await antwort, false, wechsel);
   }
 });

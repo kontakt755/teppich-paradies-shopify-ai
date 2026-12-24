@@ -117,7 +117,9 @@ export function ungeoeffneteMails({ verlauf = [], eintraege = [], offen = null, 
   if (!juengste) return { neu: 0, ungeoeffnet: 0 };
   const grenze = Math.max(zeit(juengste.am) - AELTER_TAGE * TAG_MS, ...verlauf.filter(x => x.art === 'aus' || x.art === 'haupt').map(x => zeit(ab(x))), ...eintraege.filter(e => SCHLIESST.includes(e.art) || e.art === 'gesendet').map(e => zeit(e.gesehen || e.am)));
   const neu = verlauf.filter(x => x.art === 'ein' && x.id && zeit(x.am) > grenze);
-  if (offen && juengste.id !== offen) return { neu: neu.length, ungeoeffnet: 0 };
+  // Nur eine wirklich aeltere Kundenmail zaehlt als "aeltere offen". Unsere eigene Mail (die Zeile fuehrt nach einem
+  // Nachtrag beim Schreiben dorthin) oder eine Kundenmail derselben Sekunde ist kein Grund, nicht zu fragen (Pruefung PR 3553).
+  if (offen && verlauf.some(x => x.art === 'ein' && x.id === offen && zeit(x.am) < zeit(juengste.am))) return { neu: neu.length, ungeoeffnet: 0 };
   return { neu: neu.length, ungeoeffnet: neu.filter(x => x.id !== offen && x.gelesen !== true && !geoeffnet.has(x.id)).length };
 }
 

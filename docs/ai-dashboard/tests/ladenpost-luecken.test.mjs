@@ -630,3 +630,37 @@ test('LP5 Mail ohne Kennzeichen „gelesen“ (hier: Suche ohne Kennzeichen) an 
   await b.oeffne('m2');
   assert.equal(frage(b), 1, 'nach einem Neustart weiss der Dienst es nicht mehr: lieber einmal zu oft gefragt');
 });
+
+// ---------- LP-LUECKEN-5, Korrektur nach der Pruefung von PR 3553 ----------
+test('LP5 Nachtrag beim Schreiben, die Zeile öffnet danach unsere eigene Mail: vor „Erledigt“ fragt die Ansicht weiter', async () => {
+  const s = pruefstand();
+  const a = s.platz('Person A', { platz: P1 });
+  const b = s.platz('Person B', { platz: P2 });
+  s.kundenmail('m1', '08:00:00');
+  s.stelle('09:00:00'); await a.uebersicht(); await a.oeffne('m1');
+  s.kundenmail('n1', '09:02:00', { betreff: 'Nachtrag' });
+  s.stelle('09:05:00'); await a.antworte('antwort-a-lp5-0101');
+  assert.deepEqual(reihe(await s.stand()).slice(0, 2), ['wir', 'Antwort da']);
+  await b.uebersicht();
+  const id = b.zeile(KUNDE).id;
+  await b.oeffne(id);
+  assert.equal(b.kunde.verlauf.find(x => x.id === id)?.art, 'aus', 'die Zeile führt zu unserer eigenen Mail');
+  assert.deepEqual(ungeoeffneteMails({ verlauf: b.kunde.verlauf, eintraege: b.kunde.vorgang?.eintraege || [], offen: id }), { neu: 1, ungeoeffnet: 1 }, 'der Nachtrag ist ungeöffnet');
+});
+
+test('LP5 Zwei Kundenmails in derselben Sekunde, eine offen: die andere zählt als ungeöffnet', async () => {
+  const s = pruefstand();
+  const a = s.platz('Person A', { platz: P1 });
+  s.kundenmail('m1', '08:30:00'); s.kundenmail('m2', '08:30:00');
+  s.stelle('09:00:00');
+  for (const id of ['m1', 'm2']) {
+    const t = pruefstand();
+    const p = t.platz('Person A', { platz: P1 });
+    t.kundenmail('m1', '08:30:00'); t.kundenmail('m2', '08:30:00'); t.stelle('09:00:00');
+    await p.oeffne(id);
+    assert.equal(ungeoeffneteMails({ verlauf: p.kunde.verlauf, eintraege: p.kunde.vorgang?.eintraege || [], offen: id }).ungeoeffnet, 1, `offen ${id}`);
+  }
+  // Beide geöffnet: keine Frage.
+  await a.oeffne('m1'); await a.oeffne('m2');
+  assert.equal(ungeoeffneteMails({ verlauf: a.kunde.verlauf, eintraege: a.kunde.vorgang?.eintraege || [], offen: 'm2' }).ungeoeffnet, 0);
+});

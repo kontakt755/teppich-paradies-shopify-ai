@@ -217,7 +217,12 @@ async function alleGesehen(aktion) {
  * Vor dem Senden einer Antwort auf die gezeigte Mail (Pruefung PR 3549, P2): dieselbe Frage wie vor "Erledigt". Nach dem
  * Senden wartet der Kunde auf uns nicht mehr, eine nie geoeffnete aeltere Mail verschwaende sonst aus "zu tun".
  */
-const vorDemSenden = b => (['antwort', 'allen'].includes(b.art) && b.id && post.wahl === b.id && post.kunde ? alleGesehen('senden') : true);
+async function vorDemSenden(b) {
+  if (!(['antwort', 'allen'].includes(b.art) && b.id && post.wahl === b.id && post.kunde)) return true;
+  const ja = await alleGesehen('senden');
+  // Waehrend der Frage Ansicht oder Mail gewechselt: im Zweifel nicht senden (Pruefung PR 3553).
+  return Boolean(ja) && hier() && post.wahl === b.id;
+}
 
 async function vorgang(aktion, { text = '', nachfassenAm = null, an = null } = {}) {
   const id = post.wahl; const key = notizKey();

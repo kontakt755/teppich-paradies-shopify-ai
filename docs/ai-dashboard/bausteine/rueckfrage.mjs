@@ -11,15 +11,22 @@ export function rueckfrage(text, { ja = 'Trotzdem', titel = 'Bitte erst prüfen'
   if (!root || root.children.length) return Promise.resolve(window.confirm(`${text}\n\n${ja}?`));
   return new Promise(fertig => {
     let offen = true;
+    // Fokus vorher (etwa "Senden"): nach der Antwort wieder dorthin, sonst steht er nirgends (Pruefung PR 3553).
+    const vorher = document.activeElement;
     const beende = antwort => {
       if (!offen) return;
       offen = false;
       beobachter?.disconnect();
       root.removeEventListener('keydown', taste);
       root.removeEventListener('click', klick);
+      globalThis.removeEventListener?.('hashchange', weg);
+      globalThis.removeEventListener?.('popstate', weg);
       root.innerHTML = '';
+      if (vorher?.isConnected !== false) vorher?.focus?.();
       fertig(antwort);
     };
+    // Seitenwechsel (Zurueck-Taste, anderer Bereich): die Frage schliesst, es gilt "Abbrechen".
+    const weg = () => beende(false);
     const taste = e => {
       if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); beende(false); return; }
       // Fokus bleibt in der Frage: Tab springt nur zwischen den beiden Knoepfen.
@@ -38,7 +45,9 @@ export function rueckfrage(text, { ja = 'Trotzdem', titel = 'Bitte erst prüfen'
     </div></div>`;
     root.addEventListener('keydown', taste);
     root.addEventListener('click', klick);
-    // Leert jemand anderes die Flaeche (Seitenwechsel, Escape ausserhalb), gilt das als Abbrechen.
+    globalThis.addEventListener?.('hashchange', weg);
+    globalThis.addEventListener?.('popstate', weg);
+    // Leert jemand anderes die Flaeche (Escape ausserhalb), gilt das ebenfalls als Abbrechen.
     const beobachter = typeof MutationObserver === 'function' ? new MutationObserver(() => { if (!root.children.length) beende(false); }) : null;
     beobachter?.observe(root, { childList: true });
     root.querySelector('[data-rueckfrage="nein"]')?.focus();

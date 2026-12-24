@@ -434,4 +434,9 @@ test('ungeoeffneteMails (LP-LUECKEN-5): aeltere Mail offen fragt nicht; Mails me
   // "Warten auf Lieferant" ist ein Schritt von uns wie "Erledigt".
   assert.equal(ungeoeffneteMails({ verlauf: zwei, eintraege: [{ art: 'warten-lieferant', am: '2027-03-10T09:55:00Z' }], offen: 'm2' }).neu, 0);
   assert.equal(SCHLIESST.includes('warten-lieferant'), true);
+  // Pruefung PR 3553: offen ist unsere eigene Mail oder eine Kundenmail derselben Sekunde -> trotzdem fragen.
+  const mitAus = [{ art: 'aus', id: 'o1', am: '2027-03-10T10:05:00Z' }, ein('n1', '2027-03-10T10:02:00Z', { gelesen: false }), ein('m1', '2027-03-10T09:00:00Z', { gelesen: true })];
+  assert.deepEqual(ungeoeffneteMails({ verlauf: mitAus, eintraege: [{ art: 'gesendet', am: '2027-03-10T10:05:00Z', gesehen: '2027-03-10T10:00:00Z' }], offen: 'o1' }), { neu: 1, ungeoeffnet: 1 });
+  const gleich = [ein('a', '2027-03-10T09:00:00Z', { gelesen: false }), ein('b', '2027-03-10T09:00:00Z', { gelesen: false })];
+  for (const offen of ['a', 'b']) assert.equal(ungeoeffneteMails({ verlauf: gleich, offen }).ungeoeffnet, 1, `offen ${offen}`);
 });

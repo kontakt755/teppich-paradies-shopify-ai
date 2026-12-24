@@ -235,7 +235,12 @@ async function senden(b, { wer, platz = null, zeichne, gesendet, rueckfrage = nu
   if (b.fehler) { zeichne(); return; }
   if (b.dateienWeg && !window.confirm('Die Dateien von vorhin hängen nicht mehr an. Trotzdem senden?')) return;
   // Waehrend der Frage gilt der Entwurf als belegt: ein zweiter Klick auf "Senden" fragt nicht noch einmal.
-  if (vorDemSenden) { b.fragt = true; let weiter; try { weiter = await vorDemSenden(b); } finally { b.fragt = false; } if (!weiter || !briefe.has(b.key)) return; }
+  if (vorDemSenden) {
+    b.fragt = true; let weiter;
+    try { weiter = await vorDemSenden(b); } finally { b.fragt = false; }
+    // Abgebrochen: nichts senden, der Fokus geht zurueck auf "Senden" (Pruefung PR 3553).
+    if (!weiter || !briefe.has(b.key)) { if (!weiter) document.querySelector('[data-brief-senden]')?.focus?.(); return; }
+  }
   b.laeuft = true;
   zeichne();
   try {
