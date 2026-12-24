@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ladenSchriebAn, leseVersand, platzVon, versandPfad, vorgaengePfad } from '../../../operations/lib/ladenpost-vorgaenge.mjs';
+import { ladenSchriebAn, leseVersand, platzVon, setzeVorgang, versandPfad, vorgaengePfad } from '../../../operations/lib/ladenpost-vorgaenge.mjs';
 import { KUNDE, fehlerVon, pruefstand, ruhe, status, um } from './_ladenpost-pruefstand.mjs';
 import { suchdauerText } from '../../../scripts/ladenpost-api.mjs';
 import { statusTeile, ungeoeffneteMails } from '../lib/ladenpost.mjs';
@@ -633,6 +633,74 @@ test('LP6 „In Ordner legen“ schließt nichts ab und fragt deshalb nicht, auc
   assert.equal(r.art, 'ordner');
   assert.equal(r.erledigt, undefined);
   assert.equal(s.gespeichert().wer, 'Person A', 'Zuständigkeit unverändert');
+});
+
+// Pruefung PR 3558 (Runde 2): auch wenn der Kunde gerade nicht "wartet", weil A eben geklickt hat, fragt der Papierkorb wie
+// "Erledigt". Sonst lag die Kundenmail von A ohne Rueckfrage im Papierkorb, der Vorgang blieb offen, ohne Namen im Verlauf.
+for (const [fall, klickA, klickB] of [
+  ['A klickt „Ich übernehme“, B hat den alten Bildschirm', ['uebernehmen', {}], 'alt'],
+  ['A hat einen Rückruf vereinbart, B ohne Klick-Stand', ['rueckruf', { nachfassenAm: TAG }], null],
+  ['A hat eben „Angerufen“ eingetragen, B alter Bildschirm', ['angerufen', {}], 'alt'],
+]) {
+  test(`LP6 Runde 2: ${fall}: Papierkorb 409 wie „Erledigt“, Mail bleibt, Vorgang unverändert bei A`, async () => {
+    const s = pruefstand();
+    s.a = s.platz('Person A', { platz: P1 });
+    s.b = s.platz('Person B', { platz: P2 });
+    s.kundenmail('m1', '08:00:00');
+    s.stelle('09:00:00'); await s.a.oeffne('m1'); await s.b.oeffne('m1');
+    const alt = s.b.kunde?.vorgang?.klick ?? null;
+    s.stelle('09:05:00'); await s.a.klick(...klickA);
+    const vorher = s.gespeichert();
+    assert.equal(vorher.wer, 'Person A');
+    assert.equal((await s.stand()).grund ?? null, null, 'Kunde „wartet“ nicht mehr: bisher keine Prüfung');
+    const klick = klickB === 'alt' ? alt : null;
+    s.stelle('09:06:00');
+    const erledigt = await fehlerVon(s.post.vorgang({ id: 'm1', aktion: 'erledigt', wer: 'Person B', platz: P2, gesehen: s.b.gesehen(), klick }));
+    assert.equal(erledigt?.status, 409, 'Erledigt fragt');
+    const korb = await fehlerVon(s.post.verschieben({ id: 'm1', ziel: 'Papierkorb', wer: 'Person B', platz: P2, klick }));
+    assert.equal(korb?.status, 409, 'Papierkorb fragt genauso');
+    assert.equal(korb.message, erledigt.message, 'mit demselben Text');
+    assert.ok(s.mails.has('m1'), 'die Mail liegt noch im Posteingang');
+    assert.deepEqual(s.gespeichert(), vorher, 'Vorgang unverändert');
+  });
+}
+
+test('LP6 Runde 2 Gegenproben: neue Mail ohne Zuständigen und der eigene Vorgang gehen weiter mit einem Klick in den Papierkorb', async () => {
+  // Neue Mail, niemand kuemmert sich: ein Klick, gilt als "Erledigt" mit Namen.
+  const t = pruefstand();
+  const b = t.platz('Person B', { platz: P2 });
+  t.kundenmail('n1', '08:00:00'); t.stelle('09:00:00'); await b.oeffne('n1');
+  assert.equal((await t.post.verschieben({ id: 'n1', ziel: 'Papierkorb', wer: 'Person B', platz: P2, klick: b.kunde?.vorgang?.klick ?? null })).erledigt, true);
+  // Eigener Vorgang nach "Ich übernehme" (Kunde wartet nicht mehr): ein Klick, auch ohne gezeigten Klick-Stand; nichts
+  // wird abgeschlossen (wie bisher), die Mail ist weg.
+  const s = pruefstand();
+  const a = s.platz('Person A', { platz: P1 });
+  s.kundenmail('m1', '08:00:00'); s.stelle('09:00:00'); await a.oeffne('m1');
+  await a.klick('uebernehmen');
+  const r1 = await s.post.verschieben({ id: 'm1', ziel: 'Papierkorb', wer: 'Person A', platz: P1, klick: null });
+  assert.equal(r1.art, 'papierkorb');
+  assert.equal(s.mails.has('m1'), false);
+  assert.equal(s.gespeichert().wer, 'Person A');
+  // Wartet der Kunde nicht, braucht der Papierkorb wie bisher kein "Ich bin" (gezeigter Stand ist aktuell).
+  const u = pruefstand();
+  const c = u.platz('Person A', { platz: P1 });
+  u.kundenmail('m1', '08:00:00'); u.stelle('09:00:00'); await c.oeffne('m1');
+  await c.klick('uebernehmen'); await c.oeffne('m1');
+  assert.equal((await u.post.verschieben({ id: 'm1', ziel: 'Papierkorb', wer: null, platz: P1, klick: c.kunde?.vorgang?.klick ?? null })).art, 'papierkorb');
+});
+
+test('LP6 Runde 2: jemand klickt genau zwischen Prüfung und Verschieben: Mail weg, Vorgang bleibt offen bei dem anderen', async () => {
+  const s = pruefstand();
+  const b = s.platz('Person B', { platz: P2 });
+  s.kundenmail('n1', '08:00:00'); s.stelle('09:00:00'); await b.oeffne('n1');
+  // A uebernimmt, waehrend der Server die Mail schon verschiebt (nach der Pruefung im `vorher`).
+  const loeschen = s.mails.delete.bind(s.mails);
+  s.mails.delete = id => { setzeVorgang(vorgaengePfad(s.dir), { adresse: KUNDE, aktion: 'uebernehmen', wer: 'Person A', platz: platzVon(P1), personen: ['Person A', 'Person B'], jetzt: new Date(s.uhr.getTime() + 1000) }); s.mails.delete = loeschen; return loeschen(id); };
+  const r = await s.post.verschieben({ id: 'n1', ziel: 'Papierkorb', wer: 'Person B', platz: P2, klick: b.kunde?.vorgang?.klick ?? null });
+  assert.equal(r.art, 'papierkorb');
+  assert.equal(r.erledigt, undefined, 'nicht als erledigt eingetragen');
+  const v = s.gespeichert();
+  assert.deepEqual([v.wer, v.stand?.art === 'erledigt'], ['Person A', false]);
 });
 
 // ---------- LP-LUECKEN-5 (Pruefung PR 3549) ----------
