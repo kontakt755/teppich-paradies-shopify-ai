@@ -78,7 +78,7 @@ export function mailRueckrufZeilen(statusAlle = {}) {
       telefon: e.telefon || null,
       email: e.email || null,
       thema: e.thema || 'Musterberatung',
-      wunschzeit: null,
+      wunschzeit: e.wunschzeit || null,
       quelle: 'mail',
       muster: Array.isArray(e.muster) ? e.muster : [],
       nachricht: e.nachricht || null,

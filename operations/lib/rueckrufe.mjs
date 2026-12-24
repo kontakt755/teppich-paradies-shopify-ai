@@ -5,7 +5,7 @@
  * Repository, nie auf GitHub Pages. Schluessel ist die Bestell-ID (ein
  * Rueckruf gehoert zum ganzen Auftrag, nicht zu einer einzelnen Position).
  * Seit 2026-11-06 auch "mail-<Mail-ID>": Rueckrufwunsch aus der Musterberatung
- * im Warenkorb, ohne Bestellung - der Eintrag traegt dann Name, Telefon und Muster selbst.
+ * im Warenkorb oder von der Seite "Rückruf anfordern", ohne Bestellung - der Eintrag traegt dann Name, Telefon und Muster selbst.
  *
  * Gleiche Bauart wie operations/lib/auftragsstatus.mjs: atomares Schreiben
  * (tmp-Datei + rename), "last write wins" je Schluessel.
@@ -133,6 +133,7 @@ export function rueckrufAusMailAnlegen(file, f = {}, { actor, jetzt = new Date()
   const eingang = Date.parse(f.eingangAm) ? new Date(f.eingangAm).toISOString() : jetzt.toISOString();
   const muster = (Array.isArray(f.muster) ? f.muster : []).map(m => clip(m, 200)).filter(Boolean).slice(0, 30);
   const nachricht = clip(f.nachricht, 2000) || null;
+  const wunschzeit = clip(f.wunschzeit, 120) || null;
   const vorhanden = offenerMailRueckruf(alle, { telefon, email, eingangAm: eingang });
   if (vorhanden) {
     // Die neuere Mail ist der letzte Stand des Kunden; die aeltere fuellt nur, was fehlt.
@@ -141,6 +142,7 @@ export function rueckrufAusMailAnlegen(file, f = {}, { actor, jetzt = new Date()
       ...vorhanden,
       muster: neuer && muster.length ? muster : vorhanden.muster,
       nachricht: neuer && nachricht ? nachricht : vorhanden.nachricht || nachricht,
+      ...(wunschzeit && (neuer || !vorhanden.wunschzeit) ? { wunschzeit } : {}),
       kundenname: vorhanden.kundenname || clip(f.name, 120) || null,
       telefon: vorhanden.telefon || telefon || null,
       email: vorhanden.email || email || null,
@@ -153,9 +155,9 @@ export function rueckrufAusMailAnlegen(file, f = {}, { actor, jetzt = new Date()
     return { eintrag, doppelt: false, zusammengefasst: true };
   }
   const eintrag = {
-    orderId: key, quelle: 'mail', mailId, thema: 'Musterberatung',
+    orderId: key, quelle: 'mail', mailId, thema: clip(f.thema, 300) || 'Musterberatung',
     eingangAm: eingang, kundenname: clip(f.name, 120) || null, telefon: telefon || null, email: email || null,
-    muster, nachricht,
+    muster, nachricht, ...(wunschzeit ? { wunschzeit } : {}),
     status: 'offen', erstelltAm: jetzt.toISOString(), erstelltVon: actor,
   };
   alle[key] = eintrag;

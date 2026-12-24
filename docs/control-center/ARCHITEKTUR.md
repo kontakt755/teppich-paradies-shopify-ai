@@ -1758,6 +1758,11 @@ Styles `stile/serviceanfragen.css`.
   `weitereMailIds`; Status, Notiz, Wiedervorlage und das Alter ab der ersten Mail bleiben. Die Zeile zeigt
   dann „2× angefragt, zuletzt …“. **Ohne Telefon** steht die E-Mail als Link in der Zeile („keine
   Telefonnummer, per Mail antworten“), das To-do sagt dasselbe.
+- **Seite „Rückruf anfordern“ (w-758, Livegang im Januar 2027):** `sections/tp-rueckruf.liquid` schickt den
+  Betreff `Rückruf` (`BETREFF_RUECKRUF`) und geht denselben Weg wie die Musterberatung in die Rückrufliste,
+  Thema „Rückrufwunsch“, mit `wunschzeit` aus dem Feld `Wunschzeitraum`. Keine Service-Anfrage, damit
+  Rückrufbitten die Auswertung der Verlegeanfragen nicht verfälschen. E-Mail ist im Formular Pflicht, weil
+  Shopify ein Kontaktformular ohne `contact[email]` nicht annimmt.
 - **Kampagnenfeld:** `snippets/tp-herkunft.liquid` (im Layout) füllt das versteckte Feld
   `contact[Herkunft]` der Formulare auf den Verlegeseiten und der Kontaktseite aus der Adresse der Seite: „Google-Anzeige“ (gclid/gbraid/wbraid),
   „Microsoft-Anzeige“ (msclkid), „Anzeige (<utm_source>)“ bei bezahltem `utm_medium`, sonst „Link

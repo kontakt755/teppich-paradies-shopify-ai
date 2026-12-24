@@ -173,10 +173,9 @@ const HERKUNFT_KONFIGURATOR = 'Maß-Konfigurator';
  * (/pages/kontakt?thema=…, assets/tp-sample-request.js): dasselbe Formular wie
  * die Musteranfrage (Kennung "sample", Feld "Produkt"), aber mit eigenem
  * Betreff. Nur diese vier sind Service - Musteranfrage, Reklamation und
- * "Anfrage zum Produkt" stehen in BETREFF_KEIN_SERVICE. Dazu "Rückruf" von der
- * Seite "Rückruf anfordern" (sections/tp-rueckruf.liquid, w-758).
+ * "Anfrage zum Produkt" stehen in BETREFF_KEIN_SERVICE.
  */
-export const BETREFF_PRODUKTSEITE = Object.freeze(['Verlegeanfrage', 'Angebotsanfrage', 'Beratungstermin', 'Maleranfrage', 'Rückruf']);
+export const BETREFF_PRODUKTSEITE = Object.freeze(['Verlegeanfrage', 'Angebotsanfrage', 'Beratungstermin', 'Maleranfrage']);
 
 /** Warum eine Mail mit Produktfeld nicht in die Liste kommt. */
 function abweisGrund(betreff) {
@@ -228,8 +227,8 @@ export function ausFormularMail(roh) {
   return {
     erkannt: true,
     betreff, anliegen, massanfrage,
-    // Nur fuer die Musterberatung (rueckrufAusMail): Musterliste und Kundentext getrennt.
-    muster: wert('Muster'), nachricht,
+    // Nur fuer Rueckrufe (rueckrufAusMail): Musterliste, Kundentext und Wunschzeit getrennt.
+    muster: wert('Muster'), nachricht, zeitraum,
     felder: {
       datum: datumAusBetreffzeile(roh),
       name: text(wert('Name'), GRENZEN.name),
@@ -276,26 +275,34 @@ export const ANLIEGEN_KEIN_SERVICE = Object.freeze(['Beratung zum Produkt', 'Mus
  * rueckrufAusMail() liest die Mail fuer die Rueckrufliste (Kunden > Rueckrufe & Beratungen).
  */
 export const BETREFF_MUSTERBERATUNG = 'RÜCKRUF – Musterberatung';
+/**
+ * Seite "Rückruf anfordern" (sections/tp-rueckruf.liquid, w-758): auch das ist ein Anruf, keine
+ * Service-Anfrage - sonst zaehlte jede Rueckrufbitte in der Auswertung der Verlegeanfragen mit.
+ */
+export const BETREFF_RUECKRUF = 'Rückruf';
 /** Bekannte Betreffe ohne Service-Anfrage (Reinigung, Boden-Finder, Muster, Reklamation). */
-export const BETREFF_KEIN_SERVICE = Object.freeze(['Anfrage Teppichreinigung', 'Boden-Finder: persönliche Vorschläge', BETREFF_MUSTERBERATUNG,
+export const BETREFF_KEIN_SERVICE = Object.freeze(['Anfrage Teppichreinigung', 'Boden-Finder: persönliche Vorschläge', BETREFF_MUSTERBERATUNG, BETREFF_RUECKRUF,
   'Musteranfrage', 'Kostenlose Musteranfrage', 'Reklamation', 'Anfrage zum Produkt']);
 
-export const RUECKRUF_GRENZEN = Object.freeze({ muster: 30, musterZeile: 200, nachricht: 2000 });
+export const RUECKRUF_GRENZEN = Object.freeze({ muster: 30, musterZeile: 200, nachricht: 2000, wunschzeit: 120 });
 
 /**
- * Ergebnis von ausFormularMail() -> Rueckruf aus der Musterberatung, sonst null.
+ * Ergebnis von ausFormularMail() -> Rueckruf aus der Musterberatung oder von der Rueckruf-Seite, sonst null.
  * Die Musterliste kommt als eine Zeile "Produkt – Farbe (SKU) · Produkt – Farbe (SKU)";
  * umbricht der Mailtext sie, werden die Zeilen wieder zusammengefuegt.
  */
 export function rueckrufAusMail(ergebnis) {
   // Gedankenstrich, Bindestrich und Leerzeichen koennen beim Weiterleiten oder Kopieren wechseln.
-  if (!ergebnis?.erkannt || !/^R[ÜU]E?CKRUF\s*[–—-]\s*Musterberatung$/i.test(String(ergebnis.betreff || '').trim())) return null;
+  const betreff = String(ergebnis?.betreff || '').trim();
+  const seite = betreff === BETREFF_RUECKRUF;
+  if (!ergebnis?.erkannt || (!seite && !/^R[ÜU]E?CKRUF\s*[–—-]\s*Musterberatung$/i.test(betreff))) return null;
   const f = ergebnis.felder || {};
   const muster = String(ergebnis.muster || '').replace(/\s*\n\s*/g, ' ').split(' · ')
     .map(m => text(m, RUECKRUF_GRENZEN.musterZeile)).filter(Boolean).slice(0, RUECKRUF_GRENZEN.muster);
   return {
     datum: f.datum || null, name: f.name || '', telefon: f.telefon || '', email: f.email || '',
     muster, nachricht: text(ergebnis.nachricht, RUECKRUF_GRENZEN.nachricht),
+    ...(seite ? { thema: 'Rückrufwunsch', wunschzeit: text(ergebnis.zeitraum, RUECKRUF_GRENZEN.wunschzeit) } : {}),
   };
 }
 

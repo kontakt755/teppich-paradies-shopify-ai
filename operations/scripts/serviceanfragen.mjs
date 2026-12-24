@@ -65,7 +65,7 @@ export function uebernehmen(mails, { privatDir, jetzt = new Date() } = {}) {
     if (leseAlle(datei).some(e => e.mailId === mailId)) continue;
     if (!ABSENDER.test(String(m.von || ''))) { merke('Absender ist nicht das Shopify-Kontaktformular'); continue; }
     const gelesen = ausFormularMail(`${m.betreff || ''}\n\n${m.text || ''}`);
-    // Musterberatung im Warenkorb: der Kunde will angerufen werden. Das ist ein Rueckruf
+    // Musterberatung im Warenkorb oder Seite "Rückruf anfordern": der Kunde will angerufen werden. Das ist ein Rueckruf
     // (Kunden > Rueckrufe & Beratungen), keine Service-Anfrage und kein Fall fuer eine Antwortmail.
     const rueckruf = rueckrufAusMail(gelesen);
     if (rueckruf) {
