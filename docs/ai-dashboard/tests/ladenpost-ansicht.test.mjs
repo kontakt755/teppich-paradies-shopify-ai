@@ -532,7 +532,7 @@ test('Weg 2 Papierkorb schickt "Ich bin" mit; steht der Kunde danach unter "Erle
   a.u.antwort.schreiben = { nach: 'Papierkorb', art: 'papierkorb', erledigt: true };
   a.u.klick('data-post-korb', { postKorb: 'Papierkorb' });
   await ruhe();
-  assert.deepEqual(a.u.gesendet[0].body, { id: 'm1', ziel: 'Papierkorb', wer: 'Person B', platz: PLATZ });
+  assert.deepEqual(a.u.gesendet[0].body, { id: 'm1', ziel: 'Papierkorb', wer: 'Person B', klick: { am: null, wer: null }, platz: PLATZ });
   assert.equal(a.u.toasts.at(-1)[0], 'Verschoben nach Papierkorb. Testkunde steht jetzt unter „Erledigt“.');
 });
 
@@ -763,4 +763,16 @@ test('Weg 16 Gegenproben: „Ich übernehme“ fragt nicht; ist die ältere Mail
   a.u.klick('data-post-aktion', { postAktion: 'erledigt' }); await ruhe();
   assert.equal(a.u.fragen?.length ?? 0, 0);
   assert.equal(a.u.gesendet.filter(x => x.pfad.includes('post-vorgang')).length, 2);
+});
+
+// ---------- LP-LUECKEN-6: Papierkorb und Mehrplatz-Schutz (Nachtpruefung P2-A) ----------
+test('LP6 Papierkorb schickt Name, Platz und den gezeigten Klick-Stand mit (wie „Erledigt“)', async () => {
+  const a = ansicht();
+  offenerKunde(a);
+  a.post.kunde.vorgang.klick = { am: '2026-12-23T09:30:00.000Z', wer: 'Person A' };
+  a.post.arbeit = arbeit([]); a.u.antwort.vorgaenge = arbeit([]);
+  a.u.antwort.schreiben = { nach: 'Papierkorb', art: 'papierkorb', erledigt: true };
+  a.u.klick('data-post-korb', { postKorb: 'Papierkorb' }); await ruhe();
+  const b = a.u.gesendet.find(x => x.pfad.endsWith('post-verschieben'))?.body;
+  assert.deepEqual([b?.wer, b?.platz, b?.klick], ['Person B', PLATZ, { am: '2026-12-23T09:30:00.000Z', wer: 'Person A' }]);
 });

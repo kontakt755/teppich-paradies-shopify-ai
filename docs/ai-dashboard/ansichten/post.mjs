@@ -255,7 +255,7 @@ function klickMeldung(aktion, { name = '', an = null, r = null } = {}) {
 async function verschiebe(ziel) {
   const id = post.wahl;
   const name = post.kunde?.name || '';
-  if (!await tu('post-verschieben', { id, ziel, wer: werBinIch() || null }, r => `Verschoben nach ${r.nach}${r.offen ? '. Der Kunde steht jetzt unter „Wir sind dran“.' : r.erledigt ? `. ${name || 'Der Kunde'} steht jetzt unter „Erledigt“.` : ''}`)) return;
+  if (!await tu('post-verschieben', { id, ziel, wer: werBinIch() || null, klick: post.kunde?.vorgang?.klick ?? null }, r => `Verschoben nach ${r.nach}${r.offen ? '. Der Kunde steht jetzt unter „Wir sind dran“.' : r.erledigt ? `. ${name || 'Der Kunde'} steht jetzt unter „Erledigt“.` : ''}`)) return;
   if (post.liste?.mails) post.liste = { ...post.liste, mails: post.liste.mails.filter(m => m.id !== id) };
   if (post.wahl === id) Object.assign(post, { wahl: null, mail: null, kunde: null });
   zeichne();

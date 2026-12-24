@@ -709,7 +709,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       return { ok: true };
     },
 
-    async verschieben({ id, ziel, wer = null, platz = null } = {}) {
+    async verschieben({ id, ziel, wer = null, platz = null, klick = null } = {}) {
       const z = zugang();
       // Ohne Uebersicht (gerade verschoben) oder bei einer eben erst angekommenen Mail zaehlt, was beim Oeffnen gelesen wurde.
       if (!index) await indexHolen(z).catch(() => {});
@@ -723,10 +723,18 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       const wartet = warNeu || (standVorher?.art === 'wir' && Boolean(standVorher.grund));
       const papierkorb = /^papierkorb$|^trash$|gel(?:ö|oe)scht|deleted/i.test(String(ziel || '')) || (ordnerCache?.liste || []).find(o => o.schluessel === ziel)?.art === 'papierkorb';
       const ohneName = () => new ApiError(400, 'Bitte oben auswählen, wer du bist. Die Mail ist noch nicht verschoben.');
-      if (wartet && papierkorb && !personen().includes(wer)) throw ohneName();
+      // Wegwerfen gilt dann als "Erledigt": dieselbe Pruefung wie der Knopf (kuemmert sich ein Kollege, war jemand seit dem
+      // gezeigten Klick-Stand schneller?), vor dem Verschieben. Sonst warf ein Kollege die Kundenantwort weg, und der Vorgang
+      // des anderen stand ohne Rueckfrage unter "Erledigt" (Nachtpruefung P2-A).
+      const wieErledigt = () => {
+        if (!personen().includes(wer)) throw ohneName();
+        const alle = leseVorgaenge(vorgaengePfad(dir()));
+        if (Object.hasOwn(alle, eintrag.adresse)) eigene(() => pruefeKlick(alle[eintrag.adresse], { klick, wer, platz: platzVon(platz) }));
+      };
+      if (wartet && papierkorb) wieErledigt();
       // Ist die Ordnerliste gerade leer (kurz nach dem Oeffnen), kennt erst verschiebe() die Art des Ziels: dort, unmittelbar
-      // vor dem Verschieben, gilt die Namenspflicht noch einmal (Monatslauf, Weg 10).
-      const r = await hole(() => schreiben.verschiebe(z, { id, ziel, vorher: art => { if (wartet && art === 'papierkorb' && !personen().includes(wer)) throw ohneName(); } }));
+      // vor dem Verschieben, gelten Namenspflicht und Pruefung noch einmal (Monatslauf, Weg 10).
+      const r = await hole(() => schreiben.verschiebe(z, { id, ziel, vorher: art => { if (wartet && art === 'papierkorb') wieErledigt(); } }));
       // Eine neue Kundenmail, die nur einsortiert wird, ist noch nicht beantwortet.
       let offen = false;
       if (warNeu && r.art === 'ordner') try { merkeAntworten(vorgaengePfad(dir()), new Map([[eintrag.adresse, eintrag.am]]), { anlegen: true }); offen = true; } catch { /* die Mail ist trotzdem verschoben */ }
@@ -741,7 +749,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         const alle = leseVorgaenge(vorgaengePfad(dir()));
         const hand = Object.hasOwn(alle, eintrag.adresse) ? alle[eintrag.adresse].stand : null;
         const ungesehen = m => Boolean(hand?.gesehen) && Date.parse(m.am) > Date.parse(hand.gesehen) && Date.parse(m.am) <= Date.parse(hand.am) && (!zuletzt || Date.parse(zuletzt) <= Date.parse(hand.am) + 120_000);
-        if (!andere.some(m => !m.vonUns && (m.am > zuletzt || ungesehen(m)))) try { setzeVorgang(vorgaengePfad(dir()), { adresse: eintrag.adresse, aktion: 'erledigt', text: 'In den Papierkorb gelegt', wer, platz: platzVon(platz), personen: personen(), gesehen: new Date(eintrag.am).toISOString(), jetzt: now() }); erledigt = true; } catch { /* die Mail ist trotzdem verschoben */ }
+        if (!andere.some(m => !m.vonUns && (m.am > zuletzt || ungesehen(m)))) try { setzeVorgang(vorgaengePfad(dir()), { adresse: eintrag.adresse, aktion: 'erledigt', text: 'In den Papierkorb gelegt', wer, platz: platzVon(platz), personen: personen(), gesehen: new Date(eintrag.am).toISOString(), klick, jetzt: now() }); erledigt = true; } catch { /* die Mail ist trotzdem verschoben */ }
       }
       // Der naechste Abruf der Uebersicht soll den neuen Ordner sehen.
       ordnerCache = null;

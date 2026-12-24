@@ -562,3 +562,74 @@ test('Suchdauer zaehlt nur die gesuchten Empfaenger, nicht die mit Sonderzeichen
   await b.antworte('antwort-b-000032');
   assert.equal(zeilen.length, 1, JSON.stringify(zeilen));
 });
+
+// ---------- LP-LUECKEN-6: Papierkorb und Mehrplatz-Schutz (Nachtpruefung P2-A) ----------
+const inDenKorb = (s, p, mehr = {}) => s.post.verschieben({ id: p.mail.id, ziel: 'Papierkorb', wer: p.wer, platz: p === s.a ? P1 : P2, klick: p.kunde?.vorgang?.klick ?? null, ...mehr });
+function zweiPlaetzeMitAntwort() {
+  const s = pruefstand();
+  s.a = s.platz('Person A', { platz: P1 });
+  s.b = s.platz('Person B', { platz: P2 });
+  s.kundenmail('m1', '08:00:00');
+  return s;
+}
+
+test('LP6 Person A kümmert sich, Person B legt die Kundenantwort ohne gezeigten Klick-Stand in den Papierkorb: 409 wie bei „Erledigt“, nichts verschoben, Vorgang bleibt bei A', async () => {
+  const s = zweiPlaetzeMitAntwort();
+  s.stelle('09:00:00'); await s.a.oeffne('m1'); await s.a.antworte('antwort-a-lp6-0001');
+  s.kundenmail('m2', '10:00:00', { betreff: 'AW: Frage' });
+  s.stelle('10:05:00');
+  const st = await s.stand();
+  assert.deepEqual([st.art, st.grund, st.wer], ['wir', 'Antwort da', 'Person A']);
+  await s.b.oeffne('m2');
+  // Nachstellung Nachtpruefung P2-A: ohne gezeigten Klick-Stand (aeltere Ansicht, rechte Spalte noch nicht geladen).
+  const erledigt = await fehlerVon(s.post.vorgang({ id: 'm2', aktion: 'erledigt', wer: 'Person B', platz: P2, gesehen: s.b.gesehen(), klick: null }));
+  assert.equal(erledigt?.status, 409, 'Erledigt fragt');
+  const korb = await fehlerVon(inDenKorb(s, s.b, { klick: null }));
+  assert.equal(korb?.status, 409, 'Papierkorb fragt genauso');
+  assert.equal(korb.message, erledigt.message, 'mit demselben Text');
+  assert.match(korb.message, /^Person A kümmert sich darum\./);
+  assert.ok(s.mails.has('m2'), 'die Mail liegt noch im Posteingang');
+  const v = s.gespeichert();
+  assert.equal(v.wer, 'Person A');
+  assert.equal(v.eintraege.some(e => e.text?.includes('Papierkorb')), false);
+  // Mit gezeigtem, aktuellem Stand entscheidet B bewusst: wie "Erledigt" erlaubt, mit Namen.
+  await s.stand();
+  assert.equal((await inDenKorb(s, s.b)).erledigt, true);
+  assert.deepEqual([s.gespeichert().eintraege.at(-1).wer, s.gespeichert().eintraege.at(-1).vorher.wer], ['Person B', 'Person A']);
+});
+
+test('LP6 Gegenproben: eigener Vorgang oder niemand zuständig: Papierkorb gilt als „Erledigt“ mit Name; ohne „Ich bin“ weiter 400', async () => {
+  const s = zweiPlaetzeMitAntwort();
+  s.stelle('09:00:00'); await s.a.oeffne('m1'); await s.a.antworte('antwort-a-lp6-0002');
+  s.kundenmail('m2', '10:00:00', { betreff: 'AW: Frage' });
+  s.stelle('10:05:00'); await s.a.oeffne('m2');
+  await s.stand(); // Uebersicht nach dem Senden neu (wie die Ansicht)
+  const r = await inDenKorb(s, s.a);
+  assert.equal(r.erledigt, true, 'A wirft die eigene Kundenantwort weg');
+  assert.equal((await s.stand()).art, 'erledigt');
+  assert.equal(s.gespeichert().eintraege.at(-1).wer, 'Person A');
+
+  // Niemand kuemmert sich (neue Kundenmail): B darf, steht mit Namen da.
+  const t = pruefstand();
+  const b = t.platz('Person B', { platz: P2 });
+  t.kundenmail('n1', '08:00:00'); t.stelle('09:00:00'); await b.oeffne('n1');
+  assert.equal((await t.post.verschieben({ id: 'n1', ziel: 'Papierkorb', wer: 'Person B', platz: P2, klick: b.kunde?.vorgang?.klick ?? null })).erledigt, true);
+  assert.equal(t.gespeichert().eintraege.at(-1).wer, 'Person B');
+  // Ohne "Ich bin": wie bisher 400, nichts verschoben.
+  const u = pruefstand();
+  const c = u.platz('Person B', { platz: P2 });
+  u.kundenmail('k1', '08:00:00'); u.stelle('09:00:00'); await c.oeffne('k1');
+  assert.equal((await fehlerVon(u.post.verschieben({ id: 'k1', ziel: 'Papierkorb', wer: null, platz: P2, klick: null })))?.status, 400);
+  assert.ok(u.mails.has('k1'));
+});
+
+test('LP6 „In Ordner legen“ schließt nichts ab und fragt deshalb nicht, auch wenn ein Kollege sich kümmert', async () => {
+  const s = zweiPlaetzeMitAntwort();
+  s.stelle('09:00:00'); await s.a.oeffne('m1'); await s.a.antworte('antwort-a-lp6-0003');
+  s.kundenmail('m2', '10:00:00', { betreff: 'AW: Frage' });
+  s.stelle('10:05:00'); await s.stand(); await s.b.oeffne('m2');
+  const r = await s.post.verschieben({ id: 'm2', ziel: 'Kunden', wer: 'Person B', platz: P2, klick: null });
+  assert.equal(r.art, 'ordner');
+  assert.equal(r.erledigt, undefined);
+  assert.equal(s.gespeichert().wer, 'Person A', 'Zuständigkeit unverändert');
+});
