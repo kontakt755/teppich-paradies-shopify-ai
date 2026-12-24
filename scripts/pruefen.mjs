@@ -46,6 +46,8 @@ export const SCHRITTE = [
   { name: 'bewertung', npm: 'bewertung:guard' },
   { name: 'themecheck', npm: 'themecheck:guard' },
   { name: 'secrets', npm: 'secret:scan' },
+  // Lieferantennamen und Einkaufspreise im eigenen Zweig; ohne private Namensliste (CI) nur ein Hinweis im Bericht.
+  { name: 'vertraulich', npm: 'vertraulich:guard', zeigeHinweise: true },
 ];
 
 const NAMEN = SCHRITTE.map((s) => s.name);
@@ -100,6 +102,7 @@ export function bericht(ergebnisse, { zeilen = 30 } = {}) {
     const status = e.ausgelassen ? 'AUSGELASSEN' : e.ok ? 'OK' : 'FEHLER';
     const dauer = e.ausgelassen ? '' : ` (${Math.round(e.ms / 1000)} s)`;
     z.push(`${status.padEnd(11)} ${e.name}${dauer}${e.grund ? ` - ${e.grund}` : ''}`);
+    if (e.zeigeHinweise && e.ok && !e.ausgelassen) z.push(...String(e.ausgabe || '').split('\n').filter((h) => h.startsWith('HINWEIS')).slice(0, 10).map((h) => `            ${h}`));
   }
   for (const e of ergebnisse.filter((x) => !x.ausgelassen && !x.ok)) {
     const marken = fehlerzeilen(e.ausgabe);

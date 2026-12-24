@@ -59,6 +59,16 @@ durchsuchen, nicht nur Titel und Beschreibung prüfen. Den Plan auf Reste des
 Seitenparsers prüfen (` | `, `millimeter`); unbekannte Spezifikationsfelder
 hängen sich sonst an den Vorwert (`R10 | Florhöhe in millimeter | 2.8`).
 
+## Vertrauliches vor dem Push finden (2026-12-24)
+
+Was einmal gepusht ist, laesst sich nicht zuruecknehmen: Eine spaeter entfernte
+Zeile steht weiter im alten Commit, und fruehere Fassungen eines PR-Textes
+bleiben im Verlauf. Deshalb **vor** dem Push `npm run -s vertraulich:guard` und
+vor jedem PR-Text `-- --text <datei>`. Beispiele in Kommentaren und Tests sind
+immer erfunden, auch Betraege und Nummern. Ist doch etwas gepusht: neuer Zweig
+ohne die betroffenen Commits und den Inhaber informieren, nicht im PR darauf
+hinweisen.
+
 ## Dieselben Dekore unter anderer Nummer (2026-10-10)
 
 Beim Linoleum der Hausmarke von C waren 38 von 89 Farben schon im Shop, als
