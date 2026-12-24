@@ -1838,7 +1838,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         .filter(t => q2.length < 2 || kontaktPasst([t.name, t.email, t.telefon, t.ort], q2));
       const zahlen = Object.fromEntries(KUNDEN_FILTER.map(f => [f || 'alle',
         ungefiltert.filter(passtZuKundenFilter(f)).length + stammAlle.filter(passtZuKundenFilter(f)).length]));
-      return { verfuegbar: true, treffer, gesamt: treffer.length, zahlen };
+      // `ohneBestellungen`: gueltiger, aber leerer Export. Die Ladenpost haelt Bestellmails dann an wie bei fehlender Datei.
+      return { verfuegbar: true, treffer, gesamt: treffer.length, zahlen, ...(modell.auftraege?.length || modell.testauftraege?.length ? {} : { ohneBestellungen: true }) };
     },
 
     /** Kunden-Detailansicht: Kontakt, Anschriften, alle Bestellungen mit Positionen. */

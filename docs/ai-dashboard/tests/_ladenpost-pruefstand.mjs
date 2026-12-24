@@ -97,8 +97,10 @@ export function pruefstand({ haupt = null, ablageFehlt = false, akte = [], kunde
   s.haupt = haupt;
   s.hauptAbrufe = [];
   const hauptGesendet = async adressen => { s.hauptAbrufe.push(...adressen); if (s.haupt === 'kaputt') throw new Error('Zeitlimit'); return s.haupt || []; };
-  const starte = () => createLadenpost({ api: { kundenDetail, kundenSuche: ({ q }) => ({ treffer: akte.filter(k => JSON.stringify(k).includes(q)) }) }, dir: () => dir, lib, schreiben, claude, hauptGesendet, now: () => s.uhr, ...(sendenWartenMs ? { sendenWartenMs } : {}), ...(suchdauer ? { suchdauer } : {}) });
+  const starte = () => createLadenpost({ api: { kundenDetail, kundenSuche: ({ q }) => (s.bestelldatenFehlen ? { verfuegbar: false, hinweis: 'orders.json fehlt.' } : s.bestellexportLeer ? { verfuegbar: true, treffer: [], gesamt: 0, ohneBestellungen: true } : { verfuegbar: true, treffer: akte.filter(k => JSON.stringify(k).includes(q)) }) }, dir: () => dir, lib, schreiben, claude, hauptGesendet, now: () => s.uhr, ...(sendenWartenMs ? { sendenWartenMs } : {}), ...(suchdauer ? { suchdauer } : {}) });
   s.post = starte();
+  /** `s.bestelldatenFehlen`: orders.json fehlt oder ist beschaedigt (wie dashboard-api: verfuegbar false). */
+  /** `s.bestellexportLeer`: orders.json ist gueltig, enthaelt aber keine Bestellung (dashboard-api: ohneBestellungen). */
   /** Der Dienst stirbt und startet neu: Arbeitsspeicher weg, Dateien bleiben. */
   s.neustart = () => { s.post = starte(); };
   /** Der naechste Versand haengt, bis `halt` erfuellt ist (Mail ist auf dem Weg zum Mailserver). */

@@ -23,7 +23,7 @@
 > Die Entscheidung vom 2026-10-08 unten ist damit überholt.
 
 > **Entscheidung 2026-10-08 (überholt):** keine Bewertungs-App. Die Google-Unternehmensbewertung bleibt das
-> Vertrauenssignal (Block `tp-bewertungsbeleg`). Grund: rund 22 bezahlte Online-Bestellungen in
+> Vertrauenssignal (Block `tp-bewertungsbeleg`). Grund: erst wenige bezahlte Online-Bestellungen in
 > 90 Tagen auf ~1.290 Produkte – Produktbewertungen kämen zu langsam, um zu wirken. Die
 > Sterne-Darstellung (`tp-sterne`, `tp-produkt-sterne`, `tp-card-sterne`, `aggregateRating`) bleibt
 > im Theme und zeigt ohne `reviews.*`-Daten nichts; eine App lässt sich später nachrüsten.

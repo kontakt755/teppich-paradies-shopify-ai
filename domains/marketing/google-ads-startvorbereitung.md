@@ -97,7 +97,7 @@ nicht der Kauf.
 ## 3. Conversion-Aktionen
 
 Ein Bodenbelag wird selten beim ersten Besuch gekauft. Wer nur den Kauf
-misst, optimiert auf ein Ereignis, das bei 6 Bestellungen im Monat zu
+misst, optimiert auf ein Ereignis, das bei der heutigen Bestellzahl zu
 selten eintritt, als dass Googles Gebotsautomatik lernen könnte.
 Deshalb mehrere Stufen:
 
@@ -228,7 +228,7 @@ sonst laufen Anzeigen mit Anrufoption außerhalb der Öffnungszeiten).
 ## 7. Was hier nicht entschieden wird
 
 Budget, Gebotsstrategie und Zielregion sind Unternehmerentscheidungen.
-Was sich sagen lässt: Bei 6 Bestellungen im Monat ist die
+Was sich sagen lässt: Bei der heutigen Bestellzahl ist die
 Datengrundlage für automatische Gebote dünn. Ein Start mit manuellem CPC
 und kleinem Budget auf der Regionalkampagne liefert schneller
 verwertbare Erkenntnisse als ein breiter Bundesstart.

@@ -4,7 +4,7 @@
 
 | Test | Ergebnis |
 |---|---|
-| Live-Query Shop/Orders/Locations/Metafeld-Definitionen (read-only) | 9 Bestellungen (alle Test), 1 Standort, 0 Order-Metafelder, 0 Webhooks |
+| Live-Query Shop/Orders/Locations/Metafeld-Definitionen (read-only) | nur Testbestellungen, 1 Standort, 0 Order-Metafelder, 0 Webhooks |
 | Stichprobe 100 aktive Produkte: `grosshandel.sku`, `lieferant.*`, `custom.farbcode` | Rollenware-Vinyl: `lieferant.*` leer; Fliesen: `lieferant_a_artikelnummer` = SKU; `grosshandel.sku` Freitext mit mehreren SKUs |
 | Regel-8-Pruefung dieses Ordners (Lieferantennamen) | siehe `13-FINAL-REPORT.md` |
 
