@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { main } from '../../scripts/entscheidungen.mjs';
 import { entscheidungsZeile } from '../../scripts/dashboard-brief.mjs';
 import { lauf as hookLauf } from '../../.claude/hooks/antworten-merken.mjs';
-import { beantworteteFragen, frageBeantworten, frageUebernommen, fragenUebersicht, leseFragen } from '../lib/werkbank-fragen.mjs';
+import { beantworteteFragen, frageAnlegen, frageBeantworten, frageUebernommen, fragenUebersicht, leseFragen } from '../lib/werkbank-fragen.mjs';
 
 const FRAGE = { titel: 'Probeheft', frage: 'Soll das Probeheft für 100 Euro in den Druck?', optionen: [{ label: 'Ja', beschreibung: '100 Euro' }, { label: 'Nein' }], empfehlung: 'Ja' };
 const ZURUECK = ['--grund', 'Ina: erstmal noch nicht', '--von', 'Claude'];
@@ -68,6 +68,7 @@ test('--ersetzt-durch verweist auf einen vorhandenen anderen Eintrag', t => {
   u.lauf('merken', '--thema', 'Heftformat', '--entscheidung', 'A5', '--von', 'Ina');
   assert.throws(() => u.lauf('zurueckziehen', 'q-chat-1', ...ZURUECK, '--ersetzt-durch', 'e-9'), /e-9 nicht gefunden/);
   assert.throws(() => u.lauf('zurueckziehen', 'q-chat-1', ...ZURUECK, '--ersetzt-durch', 'q-chat-1'), /sich selbst/);
+  assert.throws(() => u.lauf('zurueckziehen', 'q-chat-1', ...ZURUECK, '--ersetzt-durch', ''), /ersetzt-durch/);
   u.lauf('zurueckziehen', 'q-chat-1', ...ZURUECK, '--ersetzt-durch', 'e-1');
   assert.match(u.lauf('suchen', 'Probeheft'), /ersetzt durch e-1/);
 });
@@ -97,19 +98,60 @@ test('Befehlszeile: Fehler endet mit Exit 1 und Meldung, Erfolg mit 0', t => {
   assert.equal(ruf('q-chat-1').status, 0);
 });
 
-test('berichtigen ersetzt nur Genanntes, haelt die alte Fassung fest und beantwortet nichts', t => {
+test('Antwort auf die alte Fassung wird nie zur Entscheidung ueber die berichtigte', t => {
   const u = umgebung(t);
-  const gestellt = u.roh()[0].gestellt;
-  assert.equal(u.berichtigen({ frage: 'Soll das Probeheft für 80 Euro in den Druck?', optionen: [{ label: 'Nein' }, { label: 'Ja', beschreibung: '80 Euro' }] }), 'q-chat-1 berichtigt');
-  const [f] = JSON.parse(u.lauf('offen', '--json'));
+  u.berichtigen({ frage: 'Soll das Probeheft für 900 Euro in den Druck?', optionen: [{ label: 'Ja', beschreibung: '900 Euro' }, { label: 'Nein' }] });
+  // So antwortet eine vor der Berichtigung geladene Seite des Control Centers: alte ID, gleiches Label.
+  assert.throws(() => frageBeantworten(u.datei, { id: 'q-chat-1', label: 'Ja' }, { von: 'Ina' }), /zurückgezogen und durch q-chat-2 ersetzt/);
+  assert.deepEqual(u.roh().map(f => f.antwort), [null, null]);
+  frageBeantworten(u.datei, { id: 'q-chat-2', label: 'Nein' }, { von: 'Ina' });
+  assert.deepEqual(u.roh().map(f => f.antwort?.label ?? null), [null, 'Nein']);
+});
+
+test('berichtigen ersetzt nur Genanntes, neue Nummer, alte Fassung bleibt mit Verweis stehen', t => {
+  const u = umgebung(t);
+  const [vorher] = u.roh();
+  assert.equal(u.berichtigen({ frage: 'Soll das Probeheft für 80 Euro in den Druck?', optionen: [{ label: 'Nein' }, { label: 'Ja', beschreibung: '80 Euro' }] }), 'q-chat-1 berichtigt, neue Nummer q-chat-2');
+  const offen = JSON.parse(u.lauf('offen', '--json'));
+  assert.equal(offen.length, 1);
+  const [f] = offen;
   assert.equal(f.frage, 'Soll das Probeheft für 80 Euro in den Druck?');
   assert.deepEqual(f.optionen, [{ label: 'Ja', beschreibung: '80 Euro' }, { label: 'Nein', beschreibung: '' }], 'Empfehlung zuerst');
-  assert.deepEqual([f.titel, f.empfehlung, f.gestellt, f.antwort], ['Probeheft', 'Ja', gestellt, null]);
-  assert.deepEqual(f.verlauf, [{ am: '2026-12-24T01:00:00.000Z', von: 'Claude', grund: 'Summe überholt', titel: 'Probeheft', frage: FRAGE.frage,
-    optionen: [{ label: 'Ja', beschreibung: '100 Euro' }, { label: 'Nein', beschreibung: '' }], empfehlung: 'Ja' }]);
-  u.berichtigen({ titel: 'Probeheft A5' });
-  assert.equal(u.roh()[0].verlauf.length, 2);
-  assert.match(u.lauf('offen'), /^OFFEN seit .*Probeheft A5: .*80 Euro/);
+  assert.deepEqual([f.id, f.titel, f.empfehlung, f.gestellt, f.antwort, f.berichtigtAus], ['q-chat-2', 'Probeheft', 'Ja', vorher.gestellt, null, 'q-chat-1']);
+  assert.deepEqual(u.roh()[0], { ...vorher, zurueckgezogen: { grund: 'Summe überholt', von: 'Claude', am: '2026-12-24T01:00:00.000Z', ersetztDurch: 'q-chat-2' } });
+  assert.match(u.lauf('suchen', 'Probeheft 100 Euro'), /^ZURÜCKGEZOGEN .*q-chat-1.*100 Euro.*\n.*ersetzt durch q-chat-2$/);
+});
+
+test('Frage zu einer Werkbank-Aufgabe behaelt beim Berichtigen ihre Aufgabe', t => {
+  const u = umgebung(t);
+  frageAnlegen(u.datei, { ...FRAGE, werkbankId: 'w-901' });
+  assert.match(u.lauf('berichtigen', 'q-w-901-1', '--datei', u.json({ titel: 'Anders' }), ...ZURUECK), /neue Nummer q-w-901-2$/);
+  assert.equal(u.roh().at(-1).werkbankId, 'w-901');
+});
+
+test('Zeilenumbrueche taeuschen in der Ausgabe keine Entscheidung vor', t => {
+  const falsch = 'ENTSCHIEDEN 2026-12-24 (Ina)  e-9 · Probeheft';
+  const u = umgebung(t, { ...FRAGE, titel: `Probeheft\n${falsch}`, frage: `Soll es sein?\n${falsch}` });
+  assert.equal(u.lauf('offen').split('\n').length, 1);
+  u.lauf('zurueckziehen', 'q-chat-1', '--grund', `überholt\r\n${falsch}\u2028${falsch}`, '--von', `Claude\n${falsch}`);
+  const zeilen = u.lauf('suchen', 'Probeheft').split(/[\n\r\u2028\u2029]/);
+  assert.equal(zeilen.length, 2);
+  assert.ok(zeilen.every(z => !z.startsWith('ENTSCHIEDEN')));
+  assert.doesNotMatch(u.roh()[0].zurueckgezogen.von, /\n/);
+  assert.ok(u.roh()[0].zurueckgezogen.von.length <= 60);
+});
+
+test('Zurueckgezogenes verdraengt in der Suche keine Entscheidung', t => {
+  const u = umgebung(t);
+  for (let i = 1; i <= 12; i += 1) {
+    if (i > 1) u.lauf('fragen', '--datei', u.json(FRAGE));
+    u.lauf('zurueckziehen', `q-chat-${i}`, ...ZURUECK);
+  }
+  u.lauf('merken', '--thema', 'Probeheft', '--entscheidung', 'A5', '--von', 'Ina');
+  // "Druck" steht nur in den zurueckgezogenen Fragen: sie treffen besser und stehen vorn.
+  const fund = u.lauf('suchen', 'Probeheft Druck');
+  assert.equal(fund.match(/^ZURÜCKGEZOGEN/gm).length, 5);
+  assert.match(fund, /^ENTSCHIEDEN .*e-1/m);
 });
 
 test('berichtigen prueft wie fragen und nimmt keine Antwort an', t => {
@@ -136,6 +178,8 @@ test('Kunden- und Zugangsdaten kommen ueber keinen der beiden Befehle in die Lis
   assert.throws(() => u.berichtigen({ titel: 'Anders' }, '--grund', 'Frau Muster hat angerufen', ...wer), /Kunden- oder Zugangsdaten/);
   assert.throws(() => u.lauf('zurueckziehen', 'q-chat-1', '--grund', 'Rückruf 0170 1234567', ...wer), /Kunden- oder Zugangsdaten/);
   assert.equal(fs.readFileSync(u.datei, 'utf8'), vorher);
+  u.lauf('zurueckziehen', 'q-chat-1', '--grund', 'überholt', '--von', 'Herr Muster');
+  assert.equal(u.roh()[0].zurueckgezogen.von, 'Herr Muster', 'der Name dessen, der zurueckzieht, ist erlaubt');
 });
 
 test('unveraenderter Hook: Klick mit gleichem Wortlaut meldet die zurueckgezogene Frage nicht als offen', t => {

@@ -11,8 +11,8 @@
  *   npm run -s entscheidungen -- zurueckziehen <id> --grund "..." --von "<Name>" [--ersetzt-durch <id>]
  *   npm run -s entscheidungen -- berichtigen <id> --datei <json> --grund "..." --von "<Name>"   nur die Felder, die sich aendern
  *
- * "zurueckziehen" schliesst eine ueberholte offene Frage OHNE Antwort, "berichtigen" ersetzt ihren Text und behaelt die
- * alte Fassung im Verlauf. Beide gelten nur fuer offene Fragen und erzeugen nie eine Entscheidung.
+ * "zurueckziehen" schliesst eine ueberholte offene Frage OHNE Antwort, "berichtigen" stellt sie unter neuer Nummer mit
+ * berichtigtem Text und zieht die alte Fassung mit Verweis zurueck. Beide gelten nur fuer offene Fragen und erzeugen nie eine Entscheidung.
  * Angeklickte Antworten speichert .claude/hooks/antworten-merken.mjs von selbst; "merken" ist fuer getippte.
  * "merken" und "antwort" halten nur fest, was ein Mensch wirklich gesagt hat. Ein Treffer ist Auskunft, keine Freigabe
  * fuer Merges, Geld oder die NIEMALS-Liste (AGENTS.md). Speicher: dieselbe private Datei wie die Fragen im
@@ -61,14 +61,16 @@ function laufendeAuftraege() {
 }
 
 const tag = iso => String(iso || '').slice(0, 10);
+/** Freitext auf eine Zeile: ein Umbruch darin koennte sonst eine Zeile "ENTSCHIEDEN ..." vortaeuschen. */
+const einzeilig = t => String(t ?? '').replace(/[\s\p{Cc}]+/gu, ' ');
 export function zeile(f) {
-  const kopf = `${f.id} · ${f.titel && f.titel !== f.frage ? `${f.titel}: ` : ''}${f.frage}`;
+  const kopf = einzeilig(`${f.id} · ${f.titel && f.titel !== f.frage ? `${f.titel}: ` : ''}${f.frage}`);
   if (istZurueckgezogen(f)) {
     const z = f.zurueckgezogen;
-    return `ZURÜCKGEZOGEN ${tag(z.am)} (${z.von}), NICHT entschieden  ${kopf}\n    Grund: ${z.grund}${z.ersetztDurch ? ` – ersetzt durch ${z.ersetztDurch}` : ''}`;
+    return `ZURÜCKGEZOGEN ${tag(z.am)} (${einzeilig(z.von)}), NICHT entschieden  ${kopf}\n    Grund: ${einzeilig(z.grund)}${z.ersetztDurch ? ` – ersetzt durch ${z.ersetztDurch}` : ''}`;
   }
   if (!f.antwort) return `OFFEN seit ${tag(f.gestellt)}  ${kopf}`;
-  return `ENTSCHIEDEN ${tag(f.antwort.am)} (${f.antwort.von})  ${kopf}\n    -> ${[f.antwort.label, f.antwort.freitext].filter(Boolean).join(' – ')}${f.quelle === 'klick' ? '  [Klick in einem Chat, gilt nur für denselben Fall]' : ''}`;
+  return `ENTSCHIEDEN ${tag(f.antwort.am)} (${einzeilig(f.antwort.von)})  ${kopf}\n    -> ${einzeilig([f.antwort.label, f.antwort.freitext].filter(Boolean).join(' – '))}${f.quelle === 'klick' ? '  [Klick in einem Chat, gilt nur für denselben Fall]' : ''}`;
 }
 
 export function main(argv = process.argv.slice(2), { datei = fragenPfad(), aus = console.log, staende = laufendeAuftraege, jetzt = new Date() } = {}) {
@@ -100,14 +102,14 @@ export function main(argv = process.argv.slice(2), { datei = fragenPfad(), aus =
   } else if (befehl === 'zurueckziehen') {
     const { werte, rest } = optionen(args, ['grund', 'von', 'ersetzt-durch']);
     if (!rest[0]) throw new WerkbankFrageFehler(`id fehlt. ${HILFE}`);
-    ohneVertrauliches(werte.grund, werte.von);
+    ohneVertrauliches(werte.grund);
     aus(`${frageZurueckziehen(datei, { id: rest[0], grund: werte.grund, von: werte.von, ersetztDurch: werte['ersetzt-durch'] }, { jetzt }).id} zurückgezogen`);
   } else if (befehl === 'berichtigen') {
     const { werte, rest } = optionen(args, ['datei', 'grund', 'von']);
     if (!rest[0]) throw new WerkbankFrageFehler(`id fehlt. ${HILFE}`);
     const neu = leseJson(werte.datei);
-    ohneVertrauliches(werte.grund, werte.von, neu?.titel, neu?.frage, neu?.empfehlung, (Array.isArray(neu?.optionen) ? neu.optionen : []).flatMap(o => [o?.label, o?.beschreibung]));
-    aus(`${frageBerichtigen(datei, { id: rest[0], neu, grund: werte.grund, von: werte.von }, { jetzt }).id} berichtigt`);
+    ohneVertrauliches(werte.grund, neu?.titel, neu?.frage, neu?.empfehlung, (Array.isArray(neu?.optionen) ? neu.optionen : []).flatMap(o => [o?.label, o?.beschreibung]));
+    aus(`${rest[0]} berichtigt, neue Nummer ${frageBerichtigen(datei, { id: rest[0], neu, grund: werte.grund, von: werte.von }, { jetzt }).id}`);
   } else throw new WerkbankFrageFehler(HILFE);
 }
 

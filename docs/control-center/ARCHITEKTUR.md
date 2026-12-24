@@ -4013,8 +4013,9 @@ Benutzer beantwortet sie unter „Entscheidungen“, der nächste Lauf macht wei
 - **Zurückziehen und Berichtigen (24.12.2026), nur bei offenen Fragen:** `zurueckziehen <id> --grund … --von …
   [--ersetzt-durch <id>]` setzt `zurueckgezogen` {`grund`, `von`, `am`, `ersetztDurch`}; `antwort` bleibt null, es ist keine
   Entscheidung. `leseFragen` lässt solche Einträge weg, damit bei allen Lesern `!antwort` weiter „offen“ heißt; die Suche und
-  jeder Schreibvorgang nehmen `leseAlleFragen`. `berichtigen <id> --datei <json> --grund … --von …` ersetzt `titel`, `frage`,
-  `optionen`, `empfehlung` (nur die genannten) und legt die alte Fassung in `verlauf` ab. Beide weisen Texte mit erkennbaren
+  jeder Schreibvorgang nehmen `leseAlleFragen`. `berichtigen <id> --datei <json> --grund … --von …` ändert `titel`, `frage`,
+  `optionen`, `empfehlung` (nur die genannten): neue Fassung unter neuer Nummer (`berichtigtAus`), die alte wird im selben
+  Schreibvorgang zurückgezogen. So gilt eine Antwort aus einer schon geladenen Seite nie für den neuen Text. Beide weisen Texte mit erkennbaren
   Kunden- oder Zugangsdaten ab (Muster aus `antworten-merken.mjs`); `fragen` prüft das nicht.
 - **API:** `GET /api/werkbank/fragen` (offen + 10 zuletzt beantwortete), `POST /api/werkbank/antworten` (in der
   `write`-Liste). Rolle „lesen“ bekommt für beides 403; `von` kommt aus der Sitzung. Eine Frage wird nur einmal beantwortet.

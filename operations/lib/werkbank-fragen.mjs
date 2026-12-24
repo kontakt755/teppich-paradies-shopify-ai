@@ -144,7 +144,10 @@ export function frageBeantworten(datei, { id, label, freitext = '' } = {}, { von
     const f = fragen.find(x => x.id === id);
     if (!f) throw new WerkbankFrageFehler('Frage nicht gefunden');
     if (f.antwort) throw new WerkbankFrageFehler('Diese Frage ist schon beantwortet.');
-    if (istZurueckgezogen(f)) throw new WerkbankFrageFehler('Diese Frage wurde zurückgezogen.');
+    if (istZurueckgezogen(f)) {
+      const ersatz = f.zurueckgezogen.ersetztDurch;
+      throw new WerkbankFrageFehler(`Diese Frage wurde zurückgezogen${ersatz ? ` und durch ${ersatz} ersetzt – bitte neu laden` : ''}.`);
+    }
     const frei = text(freitext, FREITEXT_MAX);
     const gewaehlt = String(label || '');
     if (gewaehlt && !f.optionen.some(o => o.label === gewaehlt)) throw new WerkbankFrageFehler('Unbekannte Option');
@@ -156,9 +159,9 @@ export function frageBeantworten(datei, { id, label, freitext = '' } = {}, { von
   });
 }
 
-/** Fuer Zurueckziehen und Berichtigen: nur eine offene Frage, nur mit Grund und Name. `aendern` bekommt Frage, Vermerk und alle Eintraege. */
+/** Fuer Zurueckziehen und Berichtigen: nur eine offene Frage, nur mit Grund und Name. `aendern` bekommt Frage, Vermerk und alle Eintraege, sein Ergebnis wird zurueckgegeben. */
 function offeneAendern(datei, { id, grund, von }, jetzt, aendern) {
-  const vermerk = { grund: text(grund, FREITEXT_MAX), von: text(von, 60), am: jetzt.toISOString() };
+  const vermerk = { grund: text(grund, FREITEXT_MAX), von: text(String(von ?? '').replace(/\s+/g, ' '), 60), am: jetzt.toISOString() };
   if (!vermerk.grund) throw new WerkbankFrageFehler('grund fehlt');
   if (!vermerk.von) throw new WerkbankFrageFehler('von fehlt (wer ändert die Frage?)');
   return mitSperre(datei, () => {
@@ -167,9 +170,9 @@ function offeneAendern(datei, { id, grund, von }, jetzt, aendern) {
     if (!f) throw new WerkbankFrageFehler(`Frage ${id} nicht gefunden`);
     if (f.antwort) throw new WerkbankFrageFehler(`Frage ${id} ist schon beantwortet`);
     if (istZurueckgezogen(f)) throw new WerkbankFrageFehler(`Frage ${id} ist schon zurückgezogen`);
-    aendern(f, vermerk, fragen);
+    const ergebnis = aendern(f, vermerk, fragen);
     schreib(datei, fragen, jetzt);
-    return f;
+    return ergebnis;
   });
 }
 
@@ -177,14 +180,18 @@ function offeneAendern(datei, { id, grund, von }, jetzt, aendern) {
 export function frageZurueckziehen(datei, { id, grund, von, ersetztDurch = null } = {}, { jetzt = new Date() } = {}) {
   return offeneAendern(datei, { id, grund, von }, jetzt, (f, vermerk, fragen) => {
     if (ersetztDurch === id) throw new WerkbankFrageFehler('Eine Frage kann nicht durch sich selbst ersetzt werden');
-    if (ersetztDurch && !fragen.some(x => x.id === ersetztDurch)) throw new WerkbankFrageFehler(`Ersatz ${ersetztDurch} nicht gefunden`);
-    f.zurueckgezogen = { ...vermerk, ersetztDurch: ersetztDurch || null };
+    if (ersetztDurch !== null && !fragen.some(x => x.id === ersetztDurch)) throw new WerkbankFrageFehler(`ersetzt-durch: ${ersetztDurch || '(leer)'} nicht gefunden`);
+    f.zurueckgezogen = { ...vermerk, ersetztDurch };
+    return f;
   });
 }
 
 const BERICHTIGBAR = ['titel', 'frage', 'optionen', 'empfehlung'];
 
-/** Ersetzt die genannten Felder einer offenen Frage; die alte Fassung steht danach mit Grund und Zeitpunkt in `verlauf`. */
+/**
+ * Berichtigte Fassung unter NEUER Nummer, die alte wird im selben Schreibvorgang zurueckgezogen und verweist darauf.
+ * Gleiche Nummer waere gefaehrlich: Eine schon geladene Seite zeigt "100 Euro", und ihr "Ja" gaelte dann fuer "900 Euro".
+ */
 export function frageBerichtigen(datei, { id, neu, grund, von } = {}, { jetzt = new Date() } = {}) {
   if (!neu || typeof neu !== 'object' || Array.isArray(neu)) throw new WerkbankFrageFehler('Die Berichtigung muss ein JSON-Objekt sein');
   const fremd = Object.keys(neu).find(k => !BERICHTIGBAR.includes(k));
@@ -195,7 +202,10 @@ export function frageBerichtigen(datei, { id, neu, grund, von } = {}, { jetzt = 
     if (JSON.stringify(fassung) === JSON.stringify(alt)) throw new WerkbankFrageFehler('Die Berichtigung ändert nichts');
     const gleich = fragen.find(x => x !== f && istOffen(x) && x.werkbankId === f.werkbankId && x.frage === fassung.frage);
     if (gleich) throw new WerkbankFrageFehler(`Diese Frage steht schon offen als ${gleich.id}`);
-    Object.assign(f, fassung, { verlauf: [...(f.verlauf || []), { ...vermerk, ...alt }] });
+    const ersatz = { ...f, ...fassung, id: neueId(fragen, f.werkbankId ? `q-${f.werkbankId}` : 'q-chat'), berichtigtAus: f.id };
+    f.zurueckgezogen = { ...vermerk, ersetztDurch: ersatz.id };
+    fragen.push(ersatz);
+    return ersatz;
   });
 }
 
