@@ -12,6 +12,7 @@
  * Rein lokal unter $TP_PRIVAT_DIR: Werkbank-Inhalte sind privat und gehoeren
  * nicht ins oeffentliche Repository.
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -102,40 +103,54 @@ function sichtbarKuerzen(t, max) {
 
 const neueId = (fragen, kopf) => `${kopf}-${Math.max(0, ...fragen.filter(f => f.id.startsWith(`${kopf}-`)).map(f => Number(f.id.slice(kopf.length + 1)) || 0)) + 1}`;
 
+const roh = wert => String(wert ?? '').replace(/\r\n?/g, '\n').trim();
+const zuLangMeldung = liste => new WerkbankFrageFehler(`Zu lang, nichts gespeichert: ${liste.map(z => `${z.feld} hat ${z.laenge} Zeichen, erlaubt sind ${z.max}`).join('; ')}. Bitte kürzer fassen.`);
+
+/** Fuer alles, was ein Mensch entschieden hat: nie kuerzen, sonst fehlte einer Freigabe ihre Einschraenkung. */
+function ungekuerzt(wert, max, feld) {
+  const t = roh(wert);
+  if (t.length > max) throw zuLangMeldung([{ feld, laenge: t.length, max }]);
+  return t;
+}
+
 /**
  * Prueft Titel, Frage, Optionen und Empfehlung - gleich beim Anlegen und beim Berichtigen. Zu lange Texte sind ein Fehler:
  * bis 24.12.2026 wurden sie still abgeschnitten, und Fragen standen ohne ihren letzten Punkt zur Wahl.
- * `kuerzen: true` (Werkbank-Lauf, darf nicht abbrechen) kuerzt sichtbar und nennt die Felder in `gekuerzt`.
+ * `kuerzen: true` (nur scripts/werkbank-frage.mjs) kuerzt sichtbar und nennt die Felder in `gekuerzt`. Labels sind auch dort
+ * ein Fehler: Das Label ist die Antwort, eine weggefallene Bedingung stuende spaeter als Entscheidung in der Liste.
  */
 function geprueft(eingabe, { titelPflicht, kuerzen = false }) {
-  const zuLang = [];
-  const text = (wert, max, feld) => {
-    const t = String(wert ?? '').replace(/\r\n?/g, '\n').trim();
+  const zuLang = [], gekuerzt = [];
+  const text = (wert, max, feld, { fest = false } = {}) => {
+    const t = roh(wert);
     if (t.length <= max) return t;
-    zuLang.push({ feld, laenge: t.length, max });
-    return kuerzen ? sichtbarKuerzen(t, max) : t;
+    const kuerzbar = kuerzen && !fest;
+    (kuerzbar ? gekuerzt : zuLang).push({ feld, laenge: t.length, max });
+    return kuerzbar ? sichtbarKuerzen(t, max) : t;
   };
   const titel = text(eingabe.titel, TITEL_MAX, 'titel');
   if (titelPflicht && !titel) throw new WerkbankFrageFehler('titel fehlt (worum geht es?)');
   const frage = text(eingabe.frage, FRAGE_MAX, 'frage');
   if (frage.length < 5) throw new WerkbankFrageFehler('frage fehlt');
   const optionen = (Array.isArray(eingabe.optionen) ? eingabe.optionen : [])
-    .map((o, i) => ({ label: text(o?.label, LABEL_MAX, `optionen[${i + 1}].label`), beschreibung: text(o?.beschreibung, BESCHREIBUNG_MAX, `optionen[${i + 1}].beschreibung`) }))
+    .map((o, i) => ({ label: text(o?.label, LABEL_MAX, `optionen[${i + 1}].label`, { fest: true }), beschreibung: text(o?.beschreibung, BESCHREIBUNG_MAX, `optionen[${i + 1}].beschreibung`) }))
     .filter(o => o.label);
+  if (zuLang.length) throw zuLangMeldung(zuLang);
   if (optionen.length < 2 || optionen.length > 4) throw new WerkbankFrageFehler('2 bis 4 Optionen mit label nötig');
   if (new Set(optionen.map(o => o.label)).size !== optionen.length) throw new WerkbankFrageFehler('Optionen brauchen verschiedene Labels');
-  const empfehlung = text(eingabe.empfehlung ?? optionen[0].label, LABEL_MAX, 'empfehlung');
+  const empfehlung = roh(eingabe.empfehlung ?? optionen[0].label);
   if (!optionen.some(o => o.label === empfehlung)) throw new WerkbankFrageFehler('empfehlung muss eines der Options-Labels sein');
-  if (zuLang.length && !kuerzen) {
-    throw new WerkbankFrageFehler(`Zu lang, nichts gespeichert: ${zuLang.map(z => `${z.feld} hat ${z.laenge} Zeichen, erlaubt sind ${z.max}`).join('; ')}. Bitte kürzer fassen.`);
-  }
   // Empfehlung zuerst, damit sie auch im Control Center oben steht.
   optionen.sort((a, b) => (b.label === empfehlung) - (a.label === empfehlung));
-  return { fassung: { titel, frage, optionen, empfehlung }, gekuerzt: zuLang };
+  return { fassung: { titel, frage, optionen, empfehlung }, gekuerzt };
 }
 
-// Ohne Nummer: Die Optionen werden nach dem Pruefen umsortiert. Die Empfehlung ist immer eines ihrer Labels.
-const gekuerzteFelder = liste => [...new Set(liste.map(z => (/^(titel|frage)$/.test(z.feld) ? z.feld : 'optionen')))];
+const summe = t => createHash('sha256').update(roh(t)).digest('hex');
+/** Dieselbe Frage? Bei gekuerzten zaehlt der volle Text (`frageSumme`), sonst gaelten zwei Fragen mit gleichem Anfang als eine. */
+const gleicheFrage = (f, voll) => f.frage === roh(voll) || Boolean(f.frageSumme && f.frageSumme === summe(voll));
+/** Welche Felder enden noch auf " […]"? Ohne Nummer der Option, denn sie werden nach dem Pruefen umsortiert. */
+const gekuerzteFelder = f => [...new Set([['titel', f.titel], ['frage', f.frage], ...f.optionen.map(o => ['optionen', o.beschreibung])]
+  .filter(([, t]) => String(t ?? '').endsWith(GEKUERZT_ENDE)).map(([feld]) => feld))];
 
 const GRENZEN = f => [['titel', f.titel, TITEL_MAX], ['frage', f.frage, FRAGE_MAX],
   ...(f.optionen || []).flatMap((o, i) => [[`optionen[${i + 1}].label`, o.label, LABEL_MAX], [`optionen[${i + 1}].beschreibung`, o.beschreibung, BESCHREIBUNG_MAX]])];
@@ -146,18 +161,18 @@ export const moeglicherweiseAbgeschnitten = f => GRENZEN(f)
 
 /**
  * Legt eine Frage an und gibt sie zurueck. Dieselbe offene Frage zur selben Aufgabe wird nicht doppelt angelegt.
- * `ausChat: true`: Frage aus einem Chat ohne Werkbank-Eintrag, dann ist `titel` (das Thema) Pflicht, und zu lange
- * Texte sind ein Fehler. Zu einer Werkbank-Aufgabe wird sichtbar gekuerzt, `gekuerzt` nennt die Felder.
+ * `ausChat: true`: Frage aus einem Chat ohne Werkbank-Eintrag, dann ist `titel` (das Thema) Pflicht.
+ * Zu lange Texte sind ein Fehler; nur der Werkbank-Lauf laesst mit `kuerzen: true` sichtbar kuerzen.
  */
-export function frageAnlegen(datei, eingabe = {}, { jetzt = new Date() } = {}) {
+export function frageAnlegen(datei, eingabe = {}, { jetzt = new Date(), kuerzen = false } = {}) {
   const ausChat = eingabe.ausChat === true && !eingabe.werkbankId;
   const werkbankId = ausChat ? null : text(eingabe.werkbankId, 20);
   if (!ausChat && !/^w-\d+$/.test(werkbankId)) throw new WerkbankFrageFehler('werkbankId fehlt oder hat nicht die Form w-123');
-  const { fassung: { titel, frage, optionen, empfehlung }, gekuerzt } = geprueft(eingabe, { titelPflicht: ausChat, kuerzen: !ausChat });
+  const { fassung: { titel, frage, optionen, empfehlung }, gekuerzt } = geprueft(eingabe, { titelPflicht: ausChat, kuerzen });
 
   return mitSperre(datei, () => {
     const fragen = leseAlleFragen(datei);
-    const doppelt = fragen.find(f => f.werkbankId === werkbankId && f.frage === frage && istOffen(f));
+    const doppelt = fragen.find(f => f.werkbankId === werkbankId && istOffen(f) && gleicheFrage(f, eingabe.frage));
     if (doppelt) return { frage: doppelt, doppelt: true, gekuerzt };
     const neu = {
       id: neueId(fragen, ausChat ? 'q-chat' : `q-${werkbankId}`),
@@ -167,7 +182,8 @@ export function frageAnlegen(datei, eingabe = {}, { jetzt = new Date() } = {}) {
       optionen,
       empfehlung,
       freitextErlaubt: eingabe.freitextErlaubt === true,
-      ...(gekuerzt.length ? { gekuerzt: gekuerzteFelder(gekuerzt) } : {}),
+      ...(gekuerzt.length ? { gekuerzt: gekuerzteFelder({ titel, frage, optionen }) } : {}),
+      ...(gekuerzt.some(z => z.feld === 'frage') ? { frageSumme: summe(eingabe.frage) } : {}),
       gestellt: jetzt.toISOString(),
       antwort: null,
       uebernommen: null,
@@ -189,7 +205,7 @@ export function frageBeantworten(datei, { id, label, freitext = '' } = {}, { von
       const ersatz = f.zurueckgezogen.ersetztDurch;
       throw new WerkbankFrageFehler(`Diese Frage wurde zurückgezogen${ersatz ? ` und durch ${ersatz} ersetzt – bitte neu laden` : ''}.`);
     }
-    const frei = text(freitext, FREITEXT_MAX);
+    const frei = ungekuerzt(freitext, FREITEXT_MAX, 'freitext');
     const gewaehlt = String(label || '');
     if (gewaehlt && !f.optionen.some(o => o.label === gewaehlt)) throw new WerkbankFrageFehler('Unbekannte Option');
     if (frei && !f.freitextErlaubt) throw new WerkbankFrageFehler('Freitext ist bei dieser Frage nicht vorgesehen.');
@@ -241,11 +257,12 @@ export function frageBerichtigen(datei, { id, neu, grund, von } = {}, { jetzt = 
     const alt = Object.fromEntries(BERICHTIGBAR.map(k => [k, f[k]]));
     const { fassung } = geprueft({ ...alt, ...neu }, { titelPflicht: !f.werkbankId });
     if (JSON.stringify(fassung) === JSON.stringify(alt)) throw new WerkbankFrageFehler('Die Berichtigung ändert nichts');
-    const gleich = fragen.find(x => x !== f && istOffen(x) && x.werkbankId === f.werkbankId && x.frage === fassung.frage);
+    const gleich = fragen.find(x => x !== f && istOffen(x) && x.werkbankId === f.werkbankId && gleicheFrage(x, fassung.frage));
     if (gleich) throw new WerkbankFrageFehler(`Diese Frage steht schon offen als ${gleich.id}`);
     const ersatz = { ...f, ...fassung, id: neueId(fragen, f.werkbankId ? `q-${f.werkbankId}` : 'q-chat'), berichtigtAus: f.id };
-    // Neu geschriebene Felder sind vollstaendig, unveraenderte bleiben als gekuerzt vermerkt.
-    const nochGekuerzt = (f.gekuerzt || []).filter(feld => !(feld in neu));
+    // Der Vermerk bleibt, solange der Text selbst noch gekuerzt ist, auch wenn das Feld mit uebergeben wurde.
+    const nochGekuerzt = f.gekuerzt ? gekuerzteFelder(fassung).filter(feld => f.gekuerzt.includes(feld)) : [];
+    if (fassung.frage !== f.frage) delete ersatz.frageSumme;
     if (nochGekuerzt.length) ersatz.gekuerzt = nochGekuerzt; else delete ersatz.gekuerzt;
     f.zurueckgezogen = { ...vermerk, ersetztDurch: ersatz.id };
     fragen.push(ersatz);
@@ -258,30 +275,35 @@ export function frageBerichtigen(datei, { id, neu, grund, von } = {}, { jetzt = 
  * Frage noch offen in der Liste, wird sie damit beantwortet. Eine spaetere Entscheidung zum selben Thema gilt neu.
  */
 export function entscheidungMerken(datei, eingabe = {}, { jetzt = new Date() } = {}) {
-  const titel = text(eingabe.thema, TITEL_MAX);
-  const antwort = text(eingabe.entscheidung, FREITEXT_MAX);
+  const klick = eingabe.quelle === 'klick';
+  // Beim gespeicherten Klick ist das Thema nur die Ueberschrift (oft die ganze Frage), sie darf sichtbar gekuerzt werden.
+  const thema = roh(eingabe.thema);
+  const titel = klick && thema.length > TITEL_MAX ? sichtbarKuerzen(thema, TITEL_MAX) : ungekuerzt(thema, TITEL_MAX, 'thema');
+  const antwort = ungekuerzt(eingabe.entscheidung, FREITEXT_MAX, 'entscheidung');
   const von = text(eingabe.von, 60);
   if (titel.length < 3) throw new WerkbankFrageFehler('thema fehlt');
   if (!antwort) throw new WerkbankFrageFehler('entscheidung fehlt');
   if (!von) throw new WerkbankFrageFehler('von fehlt (wer hat entschieden?)');
-  const frage = text(eingabe.frage || titel, FRAGE_MAX);
+  const volleFrage = roh(eingabe.frage || titel);
   return mitSperre(datei, () => {
     const fragen = leseAlleFragen(datei);
     const am = jetzt.toISOString();
     const erledigt = { label: null, freitext: antwort, von, am };
     // Ein automatisch gespeicherter Klick beantwortet nie eine offene Frage: gleicher Wortlaut ("Wie weiter?") heisst
     // nicht gleiche Sache, und der Werkbank-Lauf handelte danach. Das macht nur `antwort <id>` oder bewusstes Merken.
-    const offen = eingabe.quelle === 'klick' ? null : fragen.find(f => istOffen(f) && f.frage === frage);
+    const offen = klick ? null : fragen.find(f => istOffen(f) && gleicheFrage(f, volleFrage));
     if (offen) {
       const passend = offen.optionen.find(o => o.label === antwort);
       offen.antwort = passend ? { ...erledigt, label: passend.label, freitext: null } : erledigt;
       schreib(datei, fragen, jetzt);
       return offen;
     }
+    // Erst hier: Der volle Text einer gekuerzten Werkbank-Frage darf laenger sein und schliesst sie oben.
+    const frage = ungekuerzt(volleFrage, FRAGE_MAX, 'frage');
     const neu = { id: neueId(fragen, 'e'), art: 'entscheidung', werkbankId: null, titel, frage, optionen: [], empfehlung: null,
       freitextErlaubt: false, gestellt: am, antwort: erledigt, uebernommen: am,
       // Automatisch gespeicherter Klick (.claude/hooks/antworten-merken.mjs), nicht bewusst gemerkt.
-      ...(eingabe.quelle === 'klick' ? { quelle: 'klick' } : {}) };
+      ...(klick ? { quelle: 'klick' } : {}) };
     fragen.push(neu);
     schreib(datei, fragen, jetzt);
     return neu;

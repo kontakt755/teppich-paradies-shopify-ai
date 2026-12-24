@@ -7,7 +7,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { main } from '../../scripts/entscheidungen.mjs';
 import { main as werkbank } from '../../scripts/werkbank-frage.mjs';
-import { leseAlleFragen, moeglicherweiseAbgeschnitten } from '../lib/werkbank-fragen.mjs';
+import { lauf as hookLauf } from '../../.claude/hooks/antworten-merken.mjs';
+import { frageBeantworten, leseAlleFragen, moeglicherweiseAbgeschnitten } from '../lib/werkbank-fragen.mjs';
 
 const FRAGE = { titel: 'Probeheft', frage: 'Soll das Probeheft in den Druck?', optionen: [{ label: 'Ja', beschreibung: 'Druck' }, { label: 'Nein' }], empfehlung: 'Ja' };
 const genau = (n, ende = '?') => 'x'.repeat(n - ende.length) + ende;
@@ -62,18 +63,15 @@ test('Werkbank-Lauf bricht nicht ab: Satzgrenze, sichtbares Ende, Vermerk und Hi
   assert.match(u.neu({ frage: SATZ.repeat(30) }), /gab es schon/, 'auch gekuerzt nicht doppelt');
 });
 
-test('Kuerzen: Datum ist kein Satzende, ohne Satzgrenze am Wort, lange Labels bleiben waehlbar', t => {
+test('Kuerzen: Datum ist kein Satzende, ohne Satzgrenze oder bei sehr fruehem Satzende am Wort', t => {
   const u = umgebung(t);
   u.neu({ frage: `${'wort '.repeat(115)}am 22.12. Danach ${'mehr '.repeat(30)}` });
   assert.match(leseAlleFragen(u.datei)[0].frage, /(wort|am|22\.12\.|Danach|mehr) \[…\]$/);
   assert.doesNotMatch(leseAlleFragen(u.datei)[0].frage, /22\.12\. \[…\]$/, 'nicht am Datum');
   u.neu({ frage: genau(700) });
   assert.equal(leseAlleFragen(u.datei)[1].frage.length, 600, 'ein einziges langes Wort');
-  const label = `Alles umsetzen ${'und mehr '.repeat(12)}`;
-  u.neu({ optionen: [{ label: 'Nein' }, { label }], empfehlung: label });
-  const f = leseAlleFragen(u.datei)[2];
-  assert.equal(f.optionen[0].label, f.empfehlung);
-  assert.ok(f.empfehlung.length <= 80);
+  u.neu({ frage: `Kurz vorweg. ${'wort '.repeat(150)}` });
+  assert.ok(leseAlleFragen(u.datei)[2].frage.length > 580, 'nicht nur der erste kurze Satz');
 });
 
 test('kurze Werkbank-Frage traegt keinen Vermerk und die Ausgabe bleibt die Nummer', t => {
@@ -101,4 +99,77 @@ test('offen: Altfall an der Grenze ohne Satzschluss bekommt nur einen Hinweis, D
   assert.deepEqual(JSON.parse(u.lauf('offen', '--json')).map(f => f.hinweis), ['möglicherweise abgeschnitten (frage)', undefined, undefined, undefined]);
   assert.equal(fs.readFileSync(u.datei, 'utf8'), vorher);
   assert.deepEqual(moeglicherweiseAbgeschnitten({ titel: genau(160, 'x'), frage: 'Ja?', optionen: [{ label: 'Ja', beschreibung: genau(300, '…') }] }), ['titel', 'optionen[1].beschreibung']);
+});
+
+test('fragen mit werkbankId kuerzt nicht, sondern bricht ab', t => {
+  const u = umgebung(t);
+  assert.throws(() => u.lauf('fragen', '--datei', u.json({ ...FRAGE, werkbankId: 'w-901', frage: SATZ.repeat(30) })), /frage hat 929 Zeichen/);
+  assert.equal(fs.existsSync(u.datei), false);
+  assert.equal(u.lauf('fragen', '--datei', u.json({ ...FRAGE, werkbankId: 'w-901' })), 'q-w-901-1');
+});
+
+const FREIGABE = `Freigegeben. ${SATZ.repeat(40)}Aber nur bis Regal 5.`;
+
+test('merken und antwort: zu lange Entscheidung wird abgewiesen, die Einschraenkung am Ende faellt nie still weg', t => {
+  const u = umgebung(t);
+  u.lauf('fragen', '--datei', u.json(FRAGE));
+  const alt = JSON.parse(fs.readFileSync(u.datei, 'utf8')); alt.fragen[0].freitextErlaubt = true;
+  fs.writeFileSync(u.datei, JSON.stringify(alt));
+  const vorher = fs.readFileSync(u.datei, 'utf8');
+  assert.throws(() => u.lauf('merken', '--thema', 'Regal', '--entscheidung', FREIGABE, '--von', 'Ina'), new RegExp(`entscheidung hat ${FREIGABE.length} Zeichen, erlaubt sind 1000`));
+  assert.throws(() => u.lauf('merken', '--thema', genau(161), '--entscheidung', 'ja', '--von', 'Ina'), /thema hat 161 Zeichen, erlaubt sind 160/);
+  assert.throws(() => u.lauf('merken', '--thema', 'Regal', '--frage', genau(601), '--entscheidung', 'ja', '--von', 'Ina'), /frage hat 601 Zeichen, erlaubt sind 600/);
+  assert.throws(() => u.lauf('antwort', 'q-chat-1', '--label', 'Ja', '--freitext', FREIGABE, '--von', 'Ina'), new RegExp(`freitext hat ${FREIGABE.length} Zeichen, erlaubt sind 1000`));
+  assert.equal(fs.readFileSync(u.datei, 'utf8'), vorher, 'nichts gespeichert, Frage bleibt offen');
+  // Ein Formular schickt Umbrueche als zwei Zeichen, gezaehlt wird wie im Eingabefeld.
+  frageBeantworten(u.datei, { id: 'q-chat-1', label: 'Ja', freitext: genau(1000).replace('xxx', 'x\r\nx') });
+  u.lauf('merken', '--thema', 'Regal', '--entscheidung', genau(1000), '--von', 'Ina');
+  assert.deepEqual(leseAlleFragen(u.datei).map(f => f.antwort.freitext.length), [1000, 1000], 'genau an der Grenze');
+});
+
+test('Hook fuer Klicks: zu lange Entscheidung wird gemeldet, langes Thema sichtbar gekuerzt', t => {
+  const u = umgebung(t);
+  const klick = (question, description) => hookLauf(JSON.stringify({ tool_name: 'AskUserQuestion', tool_response: { questions: [{ question, options: [{ label: 'Ja', description }] }], answers: { [question]: 'Ja' } } }), { datei: u.datei });
+  assert.match(klick('Regal bauen?', FREIGABE).fehler, /entscheidung hat \d+ Zeichen/);
+  assert.equal(fs.existsSync(u.datei), false);
+  assert.equal(klick(SATZ.repeat(8), 'kurz').fehler, null);
+  assert.match(leseAlleFragen(u.datei)[0].titel, / \[…\]$/);
+});
+
+test('zwei lange Fragen mit gleichem Anfang sind zwei Fragen, dieselbe bleibt eine', t => {
+  const u = umgebung(t);
+  const [a, b] = ['Regal', 'Tisch'].map(w => `${SATZ.repeat(12)}Und dann ${`${w} `.repeat(60)}?`);
+  assert.match(u.neu({ frage: a }), /^q-w-901-1\n/);
+  assert.match(u.neu({ frage: b }), /^q-w-901-2\n/);
+  assert.equal(leseAlleFragen(u.datei)[0].frage, leseAlleFragen(u.datei)[1].frage, 'gekuerzt gleich');
+  assert.match(u.neu({ frage: b }), /^q-w-901-2 \(gab es schon/);
+});
+
+test('merken --frage mit dem vollen Text schliesst die gekuerzte Werkbank-Frage', t => {
+  const u = umgebung(t);
+  const voll = SATZ.repeat(30);
+  u.neu({ frage: voll });
+  assert.equal(u.lauf('merken', '--thema', 'Test', '--frage', voll, '--entscheidung', 'Ja', '--von', 'Ina'), 'q-w-901-1 gemerkt');
+  assert.equal(leseAlleFragen(u.datei).length, 1);
+});
+
+test('zu lange Labels: auch der Werkbank-Lauf bricht mit Meldung ab, keine Bedingung faellt weg', t => {
+  const u = umgebung(t);
+  const label = ende => `Ja, alle Punkte aus der Liste wie besprochen umsetzen. Ausnahme ist der Punkt ${ende}`;
+  assert.throws(() => u.neu({ frage: SATZ.repeat(30), optionen: [{ label: label('drei') }, { label: label('vier') }], empfehlung: label('drei') }),
+    /optionen\[1\]\.label hat 8\d Zeichen, erlaubt sind 80; optionen\[2\]\.label/);
+  assert.equal(fs.existsSync(u.datei), false);
+});
+
+test('berichtigen mit allen Feldern: der Vermerk bleibt, solange der Text gekuerzt ist', t => {
+  const u = umgebung(t);
+  u.neu({ frage: SATZ.repeat(30) });
+  const { titel, frage, optionen, empfehlung } = leseAlleFragen(u.datei)[0];
+  u.lauf('berichtigen', 'q-w-901-1', '--datei', u.json({ titel: `${titel} neu`, frage, optionen, empfehlung }), '--grund', 'Titel', '--von', 'Claude');
+  const f = leseAlleFragen(u.datei)[1];
+  assert.deepEqual(f.gekuerzt, ['frage']);
+  assert.ok(f.frageSumme, 'voller Text bleibt erkennbar');
+  u.lauf('berichtigen', 'q-w-901-2', '--datei', u.json({ frage: 'Kurz und vollständig?' }), '--grund', 'Text', '--von', 'Claude');
+  const neu = leseAlleFragen(u.datei)[2];
+  assert.equal('frageSumme' in neu || 'gekuerzt' in neu, false);
 });
