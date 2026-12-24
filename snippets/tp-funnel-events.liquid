@@ -300,7 +300,8 @@
         var t = event.target;
         if (!t || typeof t.closest !== 'function') return;
         var knopf = t.closest('button[name="checkout"], a[href^="/checkout"]');
-        if (!knopf) return;
+        // Ladekreis steht: Dieser Tipp auf "Zur Kasse" ist schon gezaehlt und wird gerade ausgefuehrt.
+        if (!knopf || knopf.getAttribute('aria-busy') === 'true') return;
         publish('tp_kasse_klick', { korb: korb.typ, zeilen: korb.zeilen, ort: knopf.closest('cart-drawer-component') ? 'drawer' : 'seite' });
       } catch (e) {}
     }, { capture: true, passive: true });

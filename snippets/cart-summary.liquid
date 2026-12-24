@@ -723,6 +723,15 @@
     pointer-events: none;
   }
 
+  /*
+    Waehrend eine Mengenaenderung laeuft, sperrt .cart-items-disabled den ganzen
+    Warenkorb. "Zur Kasse" bleibt tippbar: assets/component-cart-items.js merkt
+    den Tipp und geht nach der Antwort zur Kasse.
+  */
+  .cart-items-disabled .cart__ctas .cart__checkout-button {
+    pointer-events: auto;
+  }
+
   .cart__checkout-button[aria-busy='true'] .button-text {
     display: inline-flex;
     align-items: center;
