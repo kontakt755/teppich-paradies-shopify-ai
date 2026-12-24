@@ -128,3 +128,15 @@ test('Mass aendert sich waehrend der Anfrage: Ergebnis gilt nicht fuer den neuen
   assert.equal(t.grund.hidden, true, 'keine alte Begruendung unter dem neuen Vorschlag');
   assert.equal(t.knopf.textContent, 'Mit in den Warenkorb');
 });
+
+test('gleiches Mass noch einmal gemeldet (Feld verlassen): die Knopfschrift wird nicht neu geschrieben', () => {
+  // Safari meldet sonst keinen Klick, wenn der Kunde direkt aus dem Massfeld tippt.
+  const t = aufbau([]);
+  t.mass(200, 301);
+  let schrift = t.knopf.textContent;
+  let geschrieben = 0;
+  Object.defineProperty(t.knopf, 'textContent', { get: () => schrift, set: (wert) => { geschrieben += 1; schrift = wert; } });
+  t.mass(200, 301);
+  assert.equal(geschrieben, 0);
+  assert.equal(schrift, 'Mit in den Warenkorb');
+});

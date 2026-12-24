@@ -369,6 +369,7 @@ class StickyAddToCartComponent extends Component {
     const label = addToCartButton.querySelector('.add-to-cart-text__content > span');
     if (label) {
       const text = (target.textContent || '').trim();
+      let soll = target.closest('[data-tp-ek]') ? 'Maße eingeben' : 'Länge eingeben';
       if (unvollstaendig) {
         // Meterware: die Rollenbreite ist immer gewaehlt (data-tp-breite am
         // Kaufweg gesetzt), es fehlt nur die Laenge. Raummass ohne Breite und
@@ -378,12 +379,13 @@ class StickyAddToCartComponent extends Component {
         // zeigt schon "In den Warenkorb"): "Maße prüfen" statt "Maße eingeben",
         // damit Leiste und Knopf im Text sich nicht widersprechen.
         const vorbelegt = Boolean(target.closest('[data-tp-ek]')?.hasAttribute('data-tp-ek-vorbelegt'));
-        label.textContent = target.closest('[data-tp-lz]') ? 'Länge eingeben' : nurLaenge ? 'Länge eingeben' : vorbelegt ? 'Maße prüfen' : 'Maße eingeben';
+        soll = target.closest('[data-tp-lz]') ? 'Länge eingeben' : nurLaenge ? 'Länge eingeben' : vorbelegt ? 'Maße prüfen' : 'Maße eingeben';
       } else if (usable && text) {
-        label.textContent = text;
-      } else {
-        label.textContent = target.closest('[data-tp-ek]') ? 'Maße eingeben' : 'Länge eingeben';
+        soll = text;
       }
+      // Gleiche Schrift nicht neu schreiben: Beim Tipp direkt aus dem Massfeld meldet
+      // Safari sonst keinen Klick.
+      if (label.textContent !== soll) label.textContent = soll;
     }
 
     // Der Variantenpreis passt auf Rechner-Seiten nicht zur Bestellung: im

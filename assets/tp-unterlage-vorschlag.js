@@ -145,7 +145,9 @@
         knopf.dataset.menge = String(k.menge);
         grundFeld(knopf);
         // Laeuft die Anfrage noch, bleibt "Wird hinzugefuegt" stehen.
-        if (!knopf.disabled && !knopf.classList.contains('is-done')) knopf.textContent = 'Mit in den Warenkorb';
+        // Gleiche Schrift nicht neu schreiben: Beim Tipp direkt aus dem Massfeld meldet
+        // Safari sonst keinen Klick (qa/tests/tp-laengen-erster-klick.test.mjs).
+        if (!knopf.disabled && !knopf.classList.contains('is-done') && knopf.textContent !== 'Mit in den Warenkorb') knopf.textContent = 'Mit in den Warenkorb';
       });
     }
 
