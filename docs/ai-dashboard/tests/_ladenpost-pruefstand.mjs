@@ -47,7 +47,7 @@ export function pruefstand({ haupt = null, ablageFehlt = false, akte = [], sende
   const kopf = m => ({ id: m.id, adresse: m.adresse, am: m.am, name: 'Testkunde', betreff: m.betreff, vonUns: m.vonUns, posteingang: m.ordner === 'INBOX', ...(m.ordner === 'Gesendet' ? { gesendet: true } : {}), intern: false });
   const lib = {
     ...echt,
-    juengsteMails: async () => [...s.mails.values()].map(kopf),
+    juengsteMails: async () => { if (s.uebersichtKaputt) throw new Error('Zeitlimit'); return [...s.mails.values()].map(kopf); },
     mailListe: async (_, { q }) => { s.gesucht = q; return { mails: [], gesamt: 0, weiter: null }; },
     // Wie IMAP: gelesen wird der Stand beim Abruf, die Antwort kann danach noch unterwegs sein (Z9).
     mailLesen: async (_, { id }) => {
@@ -81,12 +81,15 @@ export function pruefstand({ haupt = null, ablageFehlt = false, akte = [], sende
       }
       return { hinweis: ablageFehlt ? 'Die Mail ist raus. Nur die Ablage hat nicht geklappt.' : null };
     },
+    // `s.korbOrdner`: weitere Ordner, die erst das Postfach als Papierkorb erkennt; `s.verschiebeAufrufe` zaehlt Zugriffe.
     verschiebe: async (_, { id, ziel, vorher }) => {
+      s.verschiebeAufrufe = (s.verschiebeAufrufe || 0) + 1;
       const m = s.mails.get(id);
-      await vorher?.(ziel === 'Papierkorb' ? 'papierkorb' : 'ordner');
+      const korb = ziel === 'Papierkorb' || (s.korbOrdner || []).includes(ziel);
+      await vorher?.(korb ? 'papierkorb' : 'ordner');
       s.mails.delete(id);
       s.mails.set(`${id}-${ziel}`, { ...m, id: `${id}-${ziel}`, ordner: ziel });
-      return { nach: ziel, art: ziel === 'Papierkorb' ? 'papierkorb' : 'ordner' };
+      return { nach: ziel, art: korb ? 'papierkorb' : 'ordner' };
     },
     markiereGelesen: async () => {},
   };

@@ -8,6 +8,7 @@ import path from 'node:path';
 import { ladenSchriebAn, leseVersand, platzVon, setzeVorgang, versandPfad, vorgaengePfad } from '../../../operations/lib/ladenpost-vorgaenge.mjs';
 import { KUNDE, fehlerVon, pruefstand, ruhe, status, um } from './_ladenpost-pruefstand.mjs';
 import { suchdauerText } from '../../../scripts/ladenpost-api.mjs';
+import { stammdatenPfad } from '../../../operations/lib/lieferanten.mjs';
 import { statusTeile, ungeoeffneteMails } from '../lib/ladenpost.mjs';
 
 const P1 = 'platz-kasse-0001';
@@ -701,6 +702,80 @@ test('LP6 Runde 2: jemand klickt genau zwischen Prüfung und Verschieben: Mail w
   assert.equal(r.erledigt, undefined, 'nicht als erledigt eingetragen');
   const v = s.gespeichert();
   assert.deepEqual([v.wer, v.stand?.art === 'erledigt'], ['Person A', false]);
+});
+
+// ---------- LP-LUECKEN-7 (Pruefung PR 3558, Runde 2) ----------
+/** Zwei Plaetze, eine Mail von `adresse`; A uebernimmt, B hat noch den Bildschirm von vorher. */
+function mitLieferant(s) {
+  const f = stammdatenPfad(s.dir);
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, JSON.stringify({ version: 1, lieferanten: { A: { anzeigename: 'Testlieferant', postfachDomains: ['lieferant.example'] } } }));
+  return s;
+}
+async function kollegeUebernimmt(adresse, { lieferant = false } = {}) {
+  const s = pruefstand();
+  if (lieferant) mitLieferant(s);
+  s.a = s.platz('Person A', { platz: P1 });
+  s.b = s.platz('Person B', { platz: P2 });
+  s.kundenmail('m1', '08:00:00', { adresse });
+  s.stelle('09:00:00'); await s.a.uebersicht(); await s.a.oeffne('m1'); await s.b.oeffne('m1');
+  s.stelle('09:05:00'); await s.a.klick('uebernehmen');
+  s.stelle('09:06:00');
+  return s;
+}
+for (const [art, adresse, mehr] of [['Lieferant', 'ab@lieferant.example', { lieferant: true }], ['Automat', 'news@hausverwaltung.example', {}], ['Shop-Absender', 'mailer@shopify.com', {}]]) {
+  test(`LP7 ${art}: Kollege hat übernommen, Papierkorb fragt wie „Erledigt“; ohne Vorgang ein Klick`, async () => {
+    const s = await kollegeUebernimmt(adresse, mehr);
+    const vorher = s.gespeichert(adresse);
+    assert.equal(vorher?.wer, 'Person A', 'der Kollege hat einen Vorgang');
+    const klick = s.b.kunde?.vorgang?.klick ?? null;
+    const erledigt = await fehlerVon(s.post.vorgang({ id: 'm1', aktion: 'erledigt', wer: 'Person B', platz: P2, gesehen: s.b.gesehen(), klick }));
+    const korb = await fehlerVon(s.post.verschieben({ id: 'm1', ziel: 'Papierkorb', wer: 'Person B', platz: P2, klick }));
+    assert.deepEqual([erledigt?.status, korb?.status], [409, 409]);
+    assert.equal(korb.message, erledigt.message);
+    assert.ok(s.mails.has('m1'));
+    assert.deepEqual(s.gespeichert(adresse), vorher);
+    // Ohne Vorgang: wie bisher ein Klick, auch ohne "Ich bin".
+    const t = pruefstand();
+    if (mehr.lieferant) mitLieferant(t);
+    const c = t.platz('Person B', { platz: P2 });
+    t.kundenmail('n1', '08:00:00', { adresse }); t.stelle('09:00:00'); await c.oeffne('n1');
+    assert.equal((await t.post.verschieben({ id: 'n1', ziel: 'Papierkorb', wer: null, platz: P2, klick: null })).art, 'papierkorb');
+  });
+}
+
+test('LP7 Vorabprüfung allein: bei Rückfrage wird das Postfach gar nicht erst angefasst', async () => {
+  const s = await kollegeUebernimmt(KUNDE);
+  s.verschiebeAufrufe = 0;
+  const korb = await fehlerVon(s.post.verschieben({ id: 'm1', ziel: 'Papierkorb', wer: 'Person B', platz: P2, klick: s.b.kunde?.vorgang?.klick ?? null }));
+  assert.equal(korb?.status, 409);
+  assert.equal(s.verschiebeAufrufe, 0, 'keine Anmeldung am Postfach, kein Verschiebeversuch');
+});
+
+test('LP7 Prüfung im Verschieben allein: Ziel, das erst das Postfach als Papierkorb erkennt, fragt ebenso', async () => {
+  const s = await kollegeUebernimmt(KUNDE);
+  s.korbOrdner = ['Ablage alt'];
+  const korb = await fehlerVon(s.post.verschieben({ id: 'm1', ziel: 'Ablage alt', wer: 'Person B', platz: P2, klick: s.b.kunde?.vorgang?.klick ?? null }));
+  assert.equal(korb?.status, 409);
+  assert.equal(s.verschiebeAufrufe, 1, 'die Vorabprüfung kannte das Ziel nicht');
+  assert.ok(s.mails.has('m1'), 'nichts verschoben');
+  assert.equal(s.gespeichert().wer, 'Person A');
+});
+
+test('LP7 Mailübersicht nicht lesbar und Mail nicht geöffnet: Papierkorb verschiebt nicht ungeprüft', async () => {
+  const s = await kollegeUebernimmt(KUNDE);
+  s.neustart();
+  s.uebersichtKaputt = true;
+  const korb = await fehlerVon(s.post.verschieben({ id: 'm1', ziel: 'Papierkorb', wer: 'Person B', platz: P2, klick: null }));
+  assert.equal(korb?.status, 503);
+  assert.match(korb.message, /noch nicht verschoben/);
+  assert.ok(s.mails.has('m1'));
+  // Wieder lesbar: die gewohnte Rückfrage.
+  s.uebersichtKaputt = false;
+  assert.equal((await fehlerVon(s.post.verschieben({ id: 'm1', ziel: 'Papierkorb', wer: 'Person B', platz: P2, klick: null })))?.status, 409);
+  // In einen Ordner legen geht auch ohne Übersicht (schließt nichts ab).
+  s.neustart(); s.uebersichtKaputt = true;
+  assert.equal((await s.post.verschieben({ id: 'm1', ziel: 'Kunden', wer: 'Person B', platz: P2, klick: null })).art, 'ordner');
 });
 
 // ---------- LP-LUECKEN-5 (Pruefung PR 3549) ----------
