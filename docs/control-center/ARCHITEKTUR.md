@@ -2378,7 +2378,10 @@ und steht mit Grund da – auch die Postleitzahl, wenn die AB trotz Direktliefer
 fehlt, die Bestellung kein Lieferziel hat oder die AB eine fremde nennt und der Lieferweg nicht vermerkt ist.
 Meterware: Länge **und** Fläche müssen passen. Farbcodes gleicher Bauart zählen streng; verschiedene Artikelnummern sind nicht
 prüfbar (zwei Nummernkreise möglich), der gleiche Name belegt den Artikel dann nicht. Druckt der Lieferant eine EAN, steht nur
-„Artikelnummer nicht verglichen“ dabei. Zählt allein der Name, heißt es „Artikelname“; andere Größen im Namen sind nicht prüfbar. Soll die Ware zu uns oder zum Kettler
+„Artikelnummer nicht verglichen“ dabei, außer daneben steht eine andere Nummer unserer Bauart. Zählt allein der Name, heißt es
+„Artikelname“; andere Größen im Namen oder im Zusatz der AB sind nicht prüfbar. Eine Zahl ohne Einheit und ohne
+Gegenstück zählt genauso („Leiste 80“ gegen „60 mm“), auch „Serie 2000“ oder „550 g/m²“. Als gleich gelten nur andere Schreibweisen
+(„4 mtr“ = „400 cm“, „1.000 mm“ = „1 m“). Soll die Ware zu uns oder zum Kettler
 und die AB nennt die Adresse des Kunden, ist das eine Abweichung; bei „Abholung“ zählt die Adresse auf der AB nicht.
 Ausgabe: `npm run -s belege -- ab-abgleich [--tage 45] [--alle]` (Exit 1 = Abweichung, 2 = keine AB geprüft). Mit
 `npm run -s belege -- schalter ab-abgleich scharf` steht das Ergebnis neben „AB prüfen“ im Reiter Belege; Standard aus. **Dieser Reiter ist
