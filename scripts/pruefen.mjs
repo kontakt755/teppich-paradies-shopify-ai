@@ -46,8 +46,9 @@ export const SCHRITTE = [
   { name: 'bewertung', npm: 'bewertung:guard' },
   { name: 'themecheck', npm: 'themecheck:guard' },
   { name: 'secrets', npm: 'secret:scan' },
-  // Lieferantennamen und Einkaufspreise im eigenen Zweig; ohne private Namensliste (CI) nur ein Hinweis im Bericht.
-  { name: 'vertraulich', npm: 'vertraulich:guard', zeigeHinweise: true },
+  // Lieferantennamen und Einkaufspreise im eigenen Zweig. Blockiert nicht: ein Fehlalarm in einem gepushten Commit
+  // liesse sich nicht mehr aufloesen. Der Einzelaufruf endet bei Treffern mit Exit 1.
+  { name: 'vertraulich', npm: 'vertraulich:guard', nurHinweis: true },
 ];
 
 const NAMEN = SCHRITTE.map((s) => s.name);
@@ -96,25 +97,35 @@ export function fehlerzeilen(ausgabe, max = 20) {
   return [...gesehen];
 }
 
+const blockiert = (e) => !e.ausgelassen && !e.ok && !e.nurHinweis;
+
 export function bericht(ergebnisse, { zeilen = 30 } = {}) {
   const z = [];
   for (const e of ergebnisse) {
-    const status = e.ausgelassen ? 'AUSGELASSEN' : e.ok ? 'OK' : 'FEHLER';
+    const status = e.ausgelassen ? 'AUSGELASSEN' : e.ok ? 'OK' : blockiert(e) ? 'FEHLER' : 'HINWEIS';
     const dauer = e.ausgelassen ? '' : ` (${Math.round(e.ms / 1000)} s)`;
     z.push(`${status.padEnd(11)} ${e.name}${dauer}${e.grund ? ` - ${e.grund}` : ''}`);
-    if (e.zeigeHinweise && e.ok && !e.ausgelassen) z.push(...String(e.ausgabe || '').split('\n').filter((h) => h.startsWith('HINWEIS')).slice(0, 10).map((h) => `            ${h}`));
+    if (e.nurHinweis && !e.ausgelassen) {
+      if (!e.ok) z.push('            Hinweis, nicht blockierend');
+      const ausgabe = String(e.ausgabe || '').trimEnd().split('\n');
+      const treffer = ausgabe.filter((h) => /^(?:FEHLER|HINWEIS)\b/.test(h));
+      // Ohne erkennbare Treffer (Absturz) die letzten Zeilen, damit der Grund nicht verschwindet.
+      z.push(...(e.ok || treffer.length ? treffer : ausgabe.slice(-10)).map((h) => `            ${h}`));
+    }
   }
-  for (const e of ergebnisse.filter((x) => !x.ausgelassen && !x.ok)) {
+  for (const e of ergebnisse.filter(blockiert)) {
     const marken = fehlerzeilen(e.ausgabe);
     if (marken.length) z.push('', `--- ${e.name}: Fehlerzeilen ---`, ...marken);
     z.push('', `--- ${e.name}: letzte Zeilen ---`);
     z.push(...String(e.ausgabe || '').trimEnd().split('\n').slice(-zeilen));
   }
-  const fehler = ergebnisse.filter((e) => !e.ausgelassen && !e.ok).length;
+  const fehler = ergebnisse.filter(blockiert).length;
   const aus = ergebnisse.filter((e) => e.ausgelassen).map((e) => e.name);
+  const hinweis = ergebnisse.filter((e) => !e.ausgelassen && !e.ok && e.nurHinweis).map((e) => e.name);
   z.push('', fehler
     ? `PRUEFEN: ${fehler} von ${ergebnisse.length - aus.length} Schritten fehlgeschlagen.`
     : `PRUEFEN: alle ${ergebnisse.length - aus.length} Schritte bestanden.${aus.length ? ` Ausgelassen: ${aus.join(', ')}.` : ''}`);
+  if (hinweis.length) z.push(`Hinweis, nicht blockierend: ${hinweis.join(', ')} (Treffer oben ansehen).`);
   return { text: z.join('\n'), exitCode: fehler ? 1 : 0 };
 }
 
@@ -191,7 +202,7 @@ export function starte(schritt, { cwd = WURZEL } = {}) {
     const ende = (ok, grund) => {
       if (fertig) return;
       fertig = true;
-      console.error(`${ok ? 'OK    ' : 'FEHLER'} ${schritt.name}`);
+      console.error(`${ok ? 'OK    ' : schritt.nurHinweis ? 'HINWEIS' : 'FEHLER'} ${schritt.name}`);
       resolve({ ...schritt, ok, ms: Date.now() - start, grund, ausgabe });
     };
     const kind = spawn(bin, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });

@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ERFUNDEN, main, neueZeilen } from '../../scripts/vertraulich-guard.mjs';
-import { bericht as pruefenBericht } from '../../scripts/pruefen.mjs';
+import { SCHRITTE, bericht as pruefenBericht } from '../../scripts/pruefen.mjs';
 
 const SKRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../scripts/vertraulich-guard.mjs');
 const NAMEN = ['Quastenwerk', 'Zwirnhölter & Söhne GmbH', 'Q-Lana', 'QXV'];
@@ -230,9 +230,48 @@ test('neueZeilen: eine geloeschte Zeile "-- x" oder neue Zeile "++ x" verwirrt d
   assert.deepEqual([...neueZeilen(diff)], [['a.md', [{ nr: 3, text: '++ neu' }, { nr: 4, text: 'zwei' }]]]);
 });
 
-test('pruefen zeigt die Hinweise dieses Schritts auch bei OK', () => {
-  const { text, exitCode } = pruefenBericht([{ name: 'vertraulich', ok: true, ms: 100, zeigeHinweise: true, ausgabe: 'HINWEIS Namenspruefung uebersprungen\nfertig' }, { name: 'andere', ok: true, ms: 1, ausgabe: 'HINWEIS nein' }]);
-  assert.equal(exitCode, 0);
-  assert.match(text, /HINWEIS Namenspruefung uebersprungen/);
-  assert.doesNotMatch(text, /HINWEIS nein|fertig/);
+test('Schreibweisen des Einkaufspreises: je Form ein Treffer', (t) => {
+  const { text } = aufbau(t);
+  for (const s of ['EK-Preis 12,50 €', 'Netto-EK 12,50 €', 'EKs 12,50 €', 'Einkaufspreis 1.250,00 €', 'EK 1.250,00', 'ek_preis: 12.50', 'EK_PREIS = 12.50',
+    'Ketteln kostet 7,77 EUR', 'Der Kettler nimmt 7,77 €/m', 'Lieferant A berechnet uns 7,77 € je m²']) assert.equal(text(s).code, 1, `nicht gefunden: ${s}`);
+  for (const s of ['Das Muster kostet 7,77 EUR', 'Versand kostet 1.250,00 €', 'class="tp-ek">20,90 €', '„49 €“, Ein-Satz-Hinweis']) assert.equal(text(s).code, 0, `falscher Treffer: ${s}\n${text(s).aus}`);
+});
+
+test('"ek" als Variable in gekuerztem Theme-JavaScript ist kein Einkaufspreis, in anderem Code schon', (t) => {
+  const a = aufbau(t);
+  const zeile = "var h=z(8,17),ek=z(.36,.5),n=z(-.1,.1);g.lineTo(x+q*12.62,t+l*.88);\n";
+  a.commit({ 'assets/tp-beispiel.js': zeile });
+  const frei = a.lauf();
+  assert.equal(frei.code, 0, frei.aus);
+  a.commit({ 'operations/lib/beispiel.mjs': zeile });
+  assert.match(a.lauf().aus, /, 1 Fehler,/);
+  a.commit({ 'assets/tp-beispiel2.js': '// EK 12,50 €\n' });
+  assert.match(a.lauf().aus, /, 2 Fehler,/, 'gross geschrieben zaehlt auch im Theme');
+});
+
+test('Treffer im Klartext: Warnung, die Ausgabe nicht zu kopieren; ohne Treffer und in der CI nicht', (t) => {
+  const a = aufbau(t);
+  assert.doesNotMatch(a.lauf().aus, /nicht in PRs/);
+  a.commit({ 'neu.md': 'Quastenwerk\n' });
+  assert.match(a.lauf().aus, /Ausgabe nicht in PRs, Issues oder Kommentare kopieren/);
+  assert.doesNotMatch(a.lauf([], { CI: 'true' }).aus, /nicht in PRs/);
+});
+
+test('pruefen: der Schritt ist nur ein Hinweis - Treffer sichtbar, Ergebnis gruen; andere Schritte blockieren weiter', () => {
+  assert.equal(SCHRITTE.find((s) => s.name === 'vertraulich').nurHinweis, true);
+  assert.deepEqual(SCHRITTE.filter((s) => s.nurHinweis).map((s) => s.name), ['vertraulich'], 'kein anderer Schritt wird nebenbei weich');
+  const v = { name: 'vertraulich', ok: false, ms: 100, nurHinweis: true, grund: 'Exit 1', ausgabe: 'FEHLER  neu.md:1: Lieferantenname\nHINWEIS Zusatz\nfertig' };
+  const gruen = pruefenBericht([v, { name: 'tests', ok: true, ms: 1 }]);
+  assert.equal(gruen.exitCode, 0);
+  assert.match(gruen.text, /^HINWEIS +vertraulich/m);
+  assert.match(gruen.text, /FEHLER {2}neu\.md:1: Lieferantenname/);
+  assert.match(gruen.text, /HINWEIS Zusatz/);
+  assert.match(gruen.text, /Hinweis, nicht blockierend: vertraulich/);
+  const rot = pruefenBericht([v, { name: 'tests', ok: false, ms: 1, ausgabe: 'x' }]);
+  assert.equal(rot.exitCode, 1);
+  assert.match(rot.text, /1 von 2 Schritten fehlgeschlagen/);
+  assert.match(pruefenBericht([{ ...v, ausgabe: 'Absturz im Schritt' }]).text, /Absturz im Schritt/);
+  const ok = pruefenBericht([{ ...v, ok: true, ausgabe: 'HINWEIS Namenspruefung uebersprungen' }]);
+  assert.match(ok.text, /^OK +vertraulich/m);
+  assert.match(ok.text, /HINWEIS Namenspruefung uebersprungen/);
 });

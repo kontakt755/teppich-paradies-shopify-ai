@@ -63,11 +63,12 @@ hängen sich sonst an den Vorwert (`R10 | Florhöhe in millimeter | 2.8`).
 
 Was einmal gepusht ist, laesst sich nicht zuruecknehmen: Eine spaeter entfernte
 Zeile steht weiter im alten Commit, und fruehere Fassungen eines PR-Textes
-bleiben im Verlauf. Deshalb **vor** dem Push `npm run -s vertraulich:guard` und
-vor jedem PR-Text `-- --text <datei>`. Beispiele in Kommentaren und Tests sind
-immer erfunden, auch Betraege und Nummern. Ist doch etwas gepusht: neuer Zweig
-ohne die betroffenen Commits und den Inhaber informieren, nicht im PR darauf
-hinweisen.
+bleiben im Verlauf. Empfohlen ist deshalb **vor** dem Push
+`npm run -s vertraulich:guard` und vor einem PR-Text `-- --text <datei>`; in
+`pruefen` laeuft der Schritt als Hinweis und blockiert nicht. Beispiele in
+Kommentaren und Tests sind immer erfunden, auch Betraege und Nummern. Ist doch
+etwas gepusht: neuer Zweig ohne die betroffenen Commits und den Inhaber
+informieren, nicht im PR darauf hinweisen.
 
 ## Dieselben Dekore unter anderer Nummer (2026-10-10)
 

@@ -20,6 +20,8 @@
  * Fehlt alles (CI, fremder Rechner), laufen nur die festen Muster. Ist eine Liste kaputt, zaehlen die uebrigen; ist die
  * Datei mit den Ausnahmen kaputt, werden Namenstreffer zu Hinweisen.
  *
+ * In `pruefen` laeuft der Schritt nur als Hinweis und blockiert nicht; Exit 1 gilt fuer den Einzelaufruf.
+ *
  * Erfundene Betraege in Tests: die Datei traegt den Kommentar aus ERFUNDEN. Er gilt nur fuer Betraege, nie fuer Namen.
  *
  * Der Fund steht nur lokal im Klartext: ohne ihn sucht man in langen Zeilen vergeblich, und das Terminal ist privat.
@@ -119,18 +121,31 @@ const WAEHRUNG = String.raw`(?:€|EUR\b|Euro\b)`;
 const EINHEIT = String.raw`(?:${WAEHRUNG}|(?:/|je|pro)\s*(?:lfd?m|lfm|laufende\w*|m²|m2|qm|m\b|Meter|Quadratmeter))`;
 /** 0 Euro ist kein Preis. */
 const NICHT_NULL = String.raw`(?<![\d.,])(?!0+(?:[.,]0+)?(?![\d.,]))`;
-const ZAHL = String.raw`${NICHT_NULL}\d{1,4}(?:[.,]\d{1,2})?(?![\d]|[.,]\d)`;
+const TAUSENDER = String.raw`\d{1,3}(?:\.\d{3})+`;
+const ZAHL = String.raw`${NICHT_NULL}(?:${TAUSENDER}(?:,\d{1,2})?|\d{1,4}(?:[.,]\d{1,2})?)(?![\d]|[.,]\d)`;
 /** Betrag mit Waehrung oder Einheit. */
 const BETRAG = String.raw`(?:${ZAHL}\s*${EINHEIT}|€\s*${ZAHL})`;
 /** Nach einem eindeutigen Wort reicht die Kommazahl; "15.01." ist ein Datum. */
-const KOMMAZAHL = String.raw`${NICHT_NULL}\d{1,4}(?:,\d{1,2}(?!\d)|\.\d{2}(?![\d.]))`;
-const EINDEUTIG = String.raw`(?<![\p{L}\p{N}])(?:(?<![-_])EK(?![-_])|Einkaufs?preis\p{L}*|(?:Einkaufs|Soll|Kettel|Ketteln)sa(?:e)?tz\p{L}*)(?![\p{L}\p{N}])`;
-const MOEGLICH = String.raw`(?<![\p{L}\p{N}])(?:Einkauf\p{L}*|Satz|Saetze|Satzes|vereinbart\p{L}*)(?![\p{L}\p{N}])`;
+const KOMMAZAHL = String.raw`${NICHT_NULL}(?:(?:${TAUSENDER}|\d{1,4}),\d{1,2}(?!\d)|\d{1,4}\.\d{2}(?![\d.]))`;
+const wort = (w) => String.raw`(?<![\p{L}\p{N}])(?:${w})(?![\p{L}\p{N}])`;
+/** Gross geschrieben auch in "EK-Preis", "Netto-EK" und "EK_PREIS". */
+const EK_GROSS = wort('EKs?');
+/** Klein geschrieben (ek: 12.50, ek_preis) nur ohne Strich daneben und ohne "ek__": das sind CSS-Klassen. */
+const EK_KLEIN = String.raw`(?<![\p{L}\p{N}_-])[eE]k(?![\p{L}\p{N}-]|__)`;
+const EINDEUTIG = wort(String.raw`Einkaufs?preis\p{L}*|(?:Einkaufs|Soll|Kettel|Ketteln)-?sa(?:e)?tz\p{L}*`);
+const MOEGLICH = wort(String.raw`Einkauf\p{L}*|(?<!-)Satz|Saetze|Satzes|vereinbart\p{L}*`);
+/** "kostet" allein steht in jedem Shoptext; vertraulich ist, was uns jemand berechnet. */
+const BERECHNET = wort(String.raw`Kettel(?:n|ung)|Kettler\p{L}*|Lieferant\p{L}*|Hersteller\p{L}*|Grosshaend\p{L}*`) + '.{0,40}?' + wort('kostet|kosten|nimmt|berechnet|verlangt');
 const NAH = '.{0,60}?';
+const beidseitig = (w, betrag, flags) => [`${w}${NAH}${betrag}`, `${BETRAG}${NAH}${w}`].map((m) => new RegExp(m, flags));
+const KLAR = `(?:${BETRAG}|${KOMMAZAHL})`;
+const PREIS_EK_KLEIN = beidseitig(EK_KLEIN, KLAR, 'gu');
 const PREIS = [
-  `${EINDEUTIG}${NAH}(?:${BETRAG}|${KOMMAZAHL})`, `${BETRAG}${NAH}${EINDEUTIG}`,
-  `${MOEGLICH}${NAH}${BETRAG}`, `${BETRAG}${NAH}${MOEGLICH}`,
-].map((m) => new RegExp(m, 'giu'));
+  ...beidseitig(EK_GROSS, KLAR, 'gu'), ...beidseitig(EINDEUTIG, KLAR, 'giu'), ...beidseitig(MOEGLICH, BETRAG, 'giu'),
+  new RegExp(`${BERECHNET}${NAH}${BETRAG}`, 'giu'),
+];
+/** In gekuerztem Theme-JavaScript ist "ek" ein Variablenname. */
+const THEME_JS = /^assets\/.*\.js$/;
 
 // Erfundene Nummern beginnen mit 9 (AG912, wie in den anderen Tests) oder 000, dann gibt es keinen Hinweis.
 const NUMMER = [/(?<![\p{L}\p{N}])AG[ -]?(?!9|000)\d{3,4}(?!\d)/gu, /(?<![\p{L}\p{N}])(?:RE|RG)[ -]?(?!9|000)\d{4,}(?!\d)/gu];
@@ -172,7 +187,7 @@ export function pruefeZeilen(zeilen, { ort, art, datei = '', listen }) {
       melde(namenStufe, 'Lieferantenname (umbrochen)', nr, suche(listen.namen, `${text.trimEnd()} ${rest}`, listen.ausnahmen).filter((t) => !einzeln.some((e) => t.toLowerCase().includes(e))));
     }
     if (art === 'pfad') return;
-    const preis = suche(PREIS, text, listen.ausnahmen);
+    const preis = suche(THEME_JS.test(datei) ? PREIS : [...PREIS, ...PREIS_EK_KLEIN], text, listen.ausnahmen);
     if (preis.length) melde('PREIS', 'Einkaufspreis oder Satz mit Betrag', nr, [preis.sort((a, b) => a.length - b.length)[0]]);
     if (art === 'datei' && TESTDATEI.test(datei)) melde('HINWEIS', 'Angebots- oder Rechnungsnummer im Test (erfunden? dann mit 9 beginnen)', nr, suche(NUMMER, text, []));
     if (art === 'text' && !/^\s*Co-Authored-By:/i.test(text)) melde('HINWEIS', 'Modellkennung im Text', nr, suche(MODELL, text, []));
@@ -267,6 +282,7 @@ export function bericht({ funde, listen, was, ci }) {
   };
   gekuerzt(fehler, 'FEHLER');
   gekuerzt(hinweise, 'HINWEIS');
+  if (!ci && fehler.length + hinweise.length) z.push('HINWEIS Ausgabe nicht in PRs, Issues oder Kommentare kopieren: sie nennt die Fundstellen im Klartext.');
   if (erfunden) z.push(`HINWEIS ${erfunden} Betraege in Dateien, die als erfunden gekennzeichnet sind`);
   if (fehler.length) z.push('Vor dem Push: Stelle aendern und den Commit neu bauen. Schon gepusht: neuer Zweig ohne diese Commits, Inhaber informieren (docs/lessons/produktimport.md).');
   z.push(`Vertraulich-Guard: ${was}, ${listen.namen.length ? `${listen.anzahl} Namen` : 'ohne Namensliste'}, ${fehler.length} Fehler, ${hinweise.length} Hinweise.`);
