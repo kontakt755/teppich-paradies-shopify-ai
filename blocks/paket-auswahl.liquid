@@ -1095,6 +1095,13 @@
       renderResults();
     }
 
+    // Das Feld zeigt nach dem Verlassen nur zwei Stellen (10,0033 -> 10,00).
+    // Steht dort noch dieselbe Flaeche, gilt die genaue - sonst wuerden Kauf
+    // und erneutes Verlassen weniger Pakete rechnen als angezeigt (Issue 3571).
+    function genaueFlaeche(feldWert) {
+      return desiredSqm.toFixed(2) === feldWert.toFixed(2) ? desiredSqm : feldWert;
+    }
+
     // Fehlerfeld zeigen, dann fokussieren. focus() allein scrollt nicht, wenn
     // das Feld knapp unter der Oberkante liegt - dann bliebe es unter dem
     // klebenden Kopf verdeckt (Live-Gegenprobe w-061). Mittig steht es auch
@@ -1128,7 +1135,7 @@
           return;
         }
         if (result.state === 'ok') {
-          desiredSqm = result.value;
+          desiredSqm = genaueFlaeche(result.value);
         }
       }
 
@@ -1325,7 +1332,7 @@
           renderResults();
           return;
         }
-        setDesiredSqm(result.value);
+        setDesiredSqm(genaueFlaeche(result.value));
       });
     }
 

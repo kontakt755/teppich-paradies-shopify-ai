@@ -1,0 +1,128 @@
+// Issue 3571: Die Mengenhilfe fuer Zubehoer liest getippte Zahlen wie der
+// Paketrechner, und der Paketrechner kauft so viele Pakete, wie er anzeigt.
+// Fuehrt die echten Skripte beider Bloecke in einer Node-VM aus, ohne Netz.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+
+const lies = p => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').match(/<script>\s*([\s\S]*?)<\/script>/)[1];
+const paketSkript = lies('blocks/paket-auswahl.liquid');
+const mengenSkript = lies('blocks/tp-zubehoer-menge.liquid');
+
+function knoten(value = '') {
+  return {
+    value, textContent: '', dataset: {}, checked: false, on: {}, attribute: {},
+    addEventListener(name, fn) { this.on[name] = fn; },
+    setAttribute(name, wert) { this.attribute[name] = wert; },
+    getAttribute(name) { return this.attribute[name] ?? null; },
+    removeAttribute(name) { delete this.attribute[name]; },
+    dispatchEvent() {}, contains: () => false, focus() {}, scrollIntoView() {},
+  };
+}
+
+function zubehoer(eintrag) {
+  let Klasse;
+  vm.runInNewContext(mengenSkript, {
+    HTMLElement: class {}, Event: class {}, URLSearchParams, setTimeout: () => 0,
+    window: { location: { search: '' } },
+    document: { addEventListener() {}, removeEventListener() {} },
+    customElements: { get: () => null, define: (_name, klasse) => { Klasse = klasse; } },
+  });
+  const teile = Object.fromEntries(['box', 'label', 'input', 'unit', 'result', 'hint'].map(n => [`[data-${n}]`, knoten()]));
+  const kauf = knoten('1');
+  const el = new Klasse();
+  el.dataset = { map: JSON.stringify({ 7: eintrag }), selected: '7' };
+  el.querySelector = s => teile[s];
+  el.closest = () => ({ querySelector: s => (s.includes('quantity') ? kauf : null) });
+  el.connectedCallback();
+  return eingabe => {
+    teile['[data-input]'].value = eingabe;
+    teile['[data-input]'].on.input();
+    return { menge: kauf.value, text: teile['[data-result]'].textContent };
+  };
+}
+
+const GEBINDE = { m: 'gebinde', w: 0, a: 10, n: 'reichweite' };
+
+test('Mengenhilfe liest 1.234,56 als Tausender: 124 Gebinde zu 10 m²', () => {
+  assert.equal(zubehoer(GEBINDE)('1.234,56').menge, '124');
+  assert.equal(zubehoer({ m: 'qm', w: 0, a: 0, n: '' })('1.234,56').menge, '1235');
+  assert.equal(zubehoer({ m: 'lfm', w: 200, a: 0, n: '' })('1.234,56').menge, '618');
+  assert.equal(zubehoer({ m: 'stange', w: 0, a: 2.5, n: 'stange' })('1.234,56').menge, '494');
+});
+
+test('Mengenhilfe: uebliche Eingaben rechnen wie bisher, auch waehrend des Tippens', () => {
+  for (const [eingabe, soll] of [['18', '2'], ['12,5', '2'], ['12.5', '2'], [' 12,5 ', '2'], ['10', '1'], ['10,01', '2'], ['20,', '2'], ['20.', '2'], ['1234,56', '124']]) {
+    assert.equal(zubehoer(GEBINDE)(eingabe).menge, soll, `"${eingabe}"`);
+  }
+});
+
+test('Mengenhilfe: Unlesbares wird gemeldet statt halb gelesen, die alte Menge verschwindet', () => {
+  for (const eingabe of ['18abc', '1,234.56', '1e3', '12 34', '0', '-3']) {
+    const tippen = zubehoer(GEBINDE);
+    assert.equal(tippen('45').menge, '5');
+    const { menge, text } = tippen(eingabe);
+    assert.equal(menge, '1', `"${eingabe}"`);
+    assert.equal(text, 'Bitte eine Zahl größer als 0 eingeben.', `"${eingabe}"`);
+  }
+});
+
+test('Beide Bloecke lesen Zahlen mit wortgleichem Code', () => {
+  const leser = quelle => quelle.match(/const SQM_NUMBER_PATTERN = [\s\S]*?return Number\.isFinite\(parsed\) \? parsed : null;/)[0].replace(/^\s+/gm, '');
+  assert.equal(leser(mengenSkript), leser(paketSkript));
+});
+
+// Klickt wie ein Kunde: tippen, Feld (mehrfach) verlassen, in den Warenkorb.
+function paket(eingaben, { jePaket = '2.5', verlassen = 1, verschnitt = false } = {}) {
+  const teile = Object.fromEntries(['sqm-input', 'package-display', 'total-display', 'waste-checkbox', 'add-to-cart', 'cart-message'].map(n => [`[data-${n}]`, knoten()]));
+  teile['[data-waste-checkbox]'].checked = verschnitt;
+  const el = Object.assign(knoten(), {
+    dataset: { sqmPerPackage: jePaket, packagePriceCents: '1000', variantId: '7', initialPackages: '1' },
+    closest: () => null, querySelector: s => teile[s] ?? null,
+  });
+  const gekauft = [];
+  vm.runInNewContext(paketSkript, {
+    window: { location: {} }, setTimeout() {}, CustomEvent: class {},
+    document: { addEventListener() {}, dispatchEvent() {}, querySelector: s => (s.startsWith('carpet-package-selector-') ? el : null) },
+    fetch: async (_url, { body }) => { gekauft.push(JSON.parse(body).quantity); return { ok: true, json: async () => ({}) }; },
+  });
+  const feld = teile['[data-sqm-input]'];
+  for (const eingabe of [eingaben].flat()) {
+    feld.value = eingabe;
+    feld.on.input();
+    for (let i = 0; i < verlassen; i += 1) feld.on.blur();
+  }
+  const angezeigt = Number(teile['[data-package-display]'].textContent);
+  const preis = teile['[data-total-display]'].textContent;
+  el.on.click({ target: { closest: s => (s === '[data-add-to-cart]' ? {} : null) }, preventDefault() {}, stopPropagation() {} });
+  return { angezeigt, preis, gekauft: gekauft[0], preisDanach: teile['[data-total-display]'].textContent, feld: feld.value };
+}
+
+test('Paketrechner: 10,0033 m² bei 2,5 m² je Paket zeigt und kauft fuenf Pakete', () => {
+  for (const verlassen of [0, 1, 2]) {
+    const r = paket('10,0033', { verlassen });
+    assert.deepEqual([r.angezeigt, r.gekauft], [5, 5], `Feld ${verlassen}-mal verlassen`);
+    assert.equal(r.preisDanach, r.preis);
+  }
+});
+
+test('Paketrechner: gekauft wird, was angezeigt ist, und die Ware reicht', () => {
+  for (const jePaket of ['2.5', '2.08', '1.988', '0.794']) {
+    for (const verschnitt of [false, true]) {
+      for (let n = 1; n <= 40000; n += 173) {
+        const flaeche = n / 1000;
+        const r = paket(String(flaeche).replace('.', ','), { jePaket, verschnitt });
+        const fall = `${flaeche} m², ${jePaket} je Paket, Verschnitt ${verschnitt}`;
+        assert.equal(r.gekauft, r.angezeigt, fall);
+        assert.ok(r.gekauft * Number(jePaket) >= flaeche * (verschnitt ? 1.05 : 1) - 1e-6, fall);
+      }
+    }
+  }
+});
+
+test('Paketrechner: eine neu getippte Flaeche ersetzt die genaue alte', () => {
+  const r = paket(['10,0033', '10,00']);
+  assert.deepEqual([r.angezeigt, r.gekauft], [4, 4]);
+  assert.equal(paket(['10,0033', '20']).gekauft, 8);
+});
