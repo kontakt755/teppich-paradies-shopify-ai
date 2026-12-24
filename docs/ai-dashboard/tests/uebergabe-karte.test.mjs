@@ -134,6 +134,12 @@ test('Storno vom Lieferanten fuehrt in die Bestellliste, die ihn zeigt - nie auf
   // gezaehlt werden Bestellungen wie in der Liste, nicht Mails
   const n = (...ids) => kundenanliegen({ belege: { verfuegbar: true, abweichungen: ids.map(orderId => ({ art: 'storno', orderId })) } }).find(a => a.id === 'storno').n;
   assert.deepEqual([n('o1', 'o1'), n('o1', 'o2'), n()], [1, 2, 0]);
+  // Storno-Mails ohne Bestellung zaehlen mit und fuehren in die Liste, wo ihr Abschnitt steht
+  const mit = (stufen, ...ids) => kundenanliegen({ belege: { verfuegbar: true, belege: stufen.map(stufe => ({ art: 'storno', zuordnung: { stufe } })),
+    abweichungen: ids.map(orderId => ({ art: 'storno', orderId, orderName: '#9001' })) } }).find(a => a.id === 'storno');
+  assert.deepEqual([mit(['keine', 'vorschlag', 'kein_shop', 'sicher']).n, mit(['keine'], 'o1').n], [2, 2]);
+  assert.equal(mit(['keine'], 'o1').href, '#/kunden?tab=bestellungen', 'nicht nur die eine Bestellung');
+  assert.equal(mit(['sicher'], 'o1').href, eine);
   // mehrere Bestellungen oder keine Nummer: die Liste, Dringendes steht dort oben
   for (const l of [link('#9001', '#9002'), link(undefined), link('#9001', undefined), link()]) assert.equal(l, '#/kunden?tab=bestellungen');
 });

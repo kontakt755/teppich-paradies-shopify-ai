@@ -3798,7 +3798,9 @@ Plakette und der nächste Handgriff („Lieferanten anrufen · heute“). Ruhig 
 
 **Storno vom Lieferanten** bleibt rot, bis jemand „Storno erledigt“ drückt, auch an abgehakten und versendeten Bestellungen; so lange
 stehen sie in der offenen Liste (`istErledigt()`). „Heute“ zählt dieselben Bestellungen (`lib/kundenanliegen.mjs`). Der Knopf nutzt den
-vorhandenen Weg `/api/einkauf/belege`, Aktion `erledigt` je Bestellung; die Rolle „lesen“ sieht nur die Mail.
+vorhandenen Weg `/api/einkauf/belege`, Aktion `erledigt` je Bestellung; die Rolle „lesen“ sieht nur die Mail. Danach darf der Belegdienst
+an der Bestellung wieder vermerken. Storno-Mails ohne bestätigte Bestellung (`stornosOhneBestellung()`, ohne Altersgrenze, nicht „Kein
+Shop-Auftrag“) stehen über der Liste im Abschnitt „Storno ohne Bestellung“ und zählen auf „Heute“ mit; abgehakt wird der ganze Beleg.
 
 Kein falsches Rot: Fehlt nur die Bestellmenge und die Maßprüfung ist offen, ist es gelb („Maß prüfen“). Ein
 Kundentermin heute oder später (`zeile.kundentermin`, ISO-Datum; liefert das Modul Terminkarte) hält

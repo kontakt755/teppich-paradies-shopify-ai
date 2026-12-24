@@ -755,6 +755,17 @@ export function belegArbeit(d, { jetzt = new Date() } = {}) {
 }
 
 /**
+ * Offene Storno-Mails ohne bestaetigte Bestellung, neueste zuerst. Sie stehen an keiner Bestellung - ohne eigene Stelle saehe sie
+ * niemand. Ohne Altersgrenze: offen, bis jemand sie abhakt. "Kein Shop-Auftrag" ist schon entschieden und zaehlt nicht.
+ * @param {object} d  Antwort von /api/einkauf/belege
+ */
+export function stornosOhneBestellung(d) {
+  if (!d?.verfuegbar) return [];
+  return (d.belege || []).filter(b => b.art === 'storno' && !b.erledigt && ['keine', 'vorschlag'].includes(b.zuordnung?.stufe))
+    .sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
+}
+
+/**
  * To-dos fuer "Heute": je Storno und je Lieferschein ohne Haken eines, dazu eine Sammelzeile
  * fuer die Vorschlaege. Alle fuehren in Einkauf > Belege - dort stehen Mail, Auftrag und Knoepfe.
  */

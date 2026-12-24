@@ -1228,3 +1228,63 @@ test('AB-Abgleich im Server: falsche Liefer-Postleitzahl faellt auf, die Terminm
   fs.writeFileSync(lieferbelegePfad(dir), JSON.stringify(ablage));
   assert.match(meldungen()[0]?.text ?? '', /Postleitzahl 01234 des Kunden/);
 });
+
+// --- Storno ohne Bestellung (24.12.2026) ------------------------------------------------------
+
+test('Storno ohne Bestellung: sichtbar mit Datum, Lieferant, Betreff, abhakbar ueber den vorhandenen Weg; "kein Shop" und Erledigtes nicht', async () => {
+  globalThis.document ||= { addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; } };
+  const { stornoOhneBestellungHtml, belege } = await import('../ansichten/einkauf/belege.mjs');
+  const { state } = await import('../kern/zustand.mjs');
+  const { stornosOhneBestellung } = await import('../lib/lieferbelege.mjs');
+  const ich = { name: 'Test', rolle: 'mitarbeiter' };
+  const dir = privat();
+  const s = (id, betreff, datum, teil = {}) => mail(id, betreff, { datum, text: 'Der Artikel ist leider nicht mehr lieferbar.', ...teil });
+  uebernehmen([s('s1', 'Stornierung <Probe> 4811', '2026-08-01T08:00:00Z'), s('s2', 'Stornierung 4812', '2026-10-14T08:00:00Z'), s('s3', 'Stornierung 4813 #9001', '2026-10-15T08:00:00Z')],
+    { privatDir: dir, jetzt: JETZT, lieferantenDomains: ['lieferant-a.example'] });
+  const lies = () => apiFuer(dir).einkaufBelege(ich);
+  const ids = () => stornosOhneBestellung(lies()).map(b => b.id);
+  assert.deepEqual(ids(), ['s2', 's1'], 'neueste zuerst, ohne Altersgrenze; s3 steht an ihrer Bestellung');
+  const vorher = state.session;
+  try {
+    belege.daten = lies();
+    const html = stornoOhneBestellungHtml();
+    assert.match(html, /Storno ohne Bestellung <span[^>]*>· 2</);
+    assert.match(html, /14\.10\.2026 · [^<]+</);
+    assert.match(html, /„Stornierung &lt;Probe&gt; 4811“/);
+    assert.match(html, /data-bl-erledigt="s1" data-bl-frage="Storno von [^"]*keine Nachricht raus\.">Storno erledigt</);
+    assert.doesNotMatch(html, /data-bl-order|data-bl-erledigt="s3"/);
+    state.session = { benutzer: { rolle: 'lesen' } };
+    assert.doesNotMatch(stornoOhneBestellungHtml(), /data-bl-erledigt/, 'Rolle lesen');
+  } finally { state.session = vorher; belege.daten = null; }
+  apiFuer(dir).einkaufBelegSetzen({ aktion: 'erledigt', mailId: 's1' }, ich);
+  assert.deepEqual(ids(), ['s2']);
+  assert.ok(lies().abweichungen.some(a => a.art === 'storno' && a.belegId === 's3'), 'das Storno der Bestellung bleibt offen');
+  apiFuer(dir).einkaufBelegSetzen({ aktion: 'kein_shop', mailId: 's2' }, ich);
+  assert.deepEqual(ids(), []);
+  assert.equal(stornoOhneBestellungHtml(lies()), '');
+  assert.deepEqual(stornosOhneBestellung({ verfuegbar: false }), []);
+  const b = (id, datum) => ({ id, datum, art: 'storno', zuordnung: { stufe: 'keine' } });
+  assert.deepEqual(stornosOhneBestellung({ verfuegbar: true, belege: [b('a', '2026-10-01'), b('b', '2026-10-03'), b('c', '2026-10-02')] }).map(x => x.id), ['b', 'c', 'a']);
+});
+
+test('Klick "Storno erledigt": erst die Rueckfrage, bei Nein geht nichts raus, bei Ja genau die Aktion "erledigt"', async () => {
+  globalThis.document ||= { addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; } };
+  const { einkaufKlickBelege, belege } = await import('../ansichten/einkauf/belege.mjs');
+  const alt = { window: globalThis.window, fetch: globalThis.fetch };
+  const fragen = [];
+  const raus = [];
+  let antwort = false;
+  try {
+    globalThis.window = { confirm: (t) => { fragen.push(t); return antwort; } };
+    // die Antwort bleibt aus: geprueft wird nur, was der Klick abschickt
+    globalThis.fetch = (url, opt) => { raus.push([url, opt.method, JSON.parse(opt.body)]); return new Promise(() => {}); };
+    belege.daten = { verfuegbar: true, belege: [{ id: 's1', art: 'storno', zuordnung: { stufe: 'keine', orderIds: [] } }] };
+    const klick = (dataset) => { const k = { dataset, disabled: false }; assert.equal(einkaufKlickBelege({ target: { closest: () => k } }), true); return k; };
+    assert.equal(klick({ blErledigt: 's1', blFrage: 'Wirklich?' }).disabled, false);
+    assert.deepEqual([fragen, raus], [['Wirklich?'], []]);
+    antwort = true;
+    assert.equal(klick({ blErledigt: 's1', blFrage: 'Wirklich?' }).disabled, true, 'waehrend des Speicherns gesperrt');
+    klick({ blErledigt: 's1', blOrder: 'o1', blFrage: 'Wirklich?' });
+    assert.deepEqual(raus, [['/api/einkauf/belege', 'POST', { aktion: 'erledigt', mailId: 's1' }], ['/api/einkauf/belege', 'POST', { aktion: 'erledigt', mailId: 's1', orderId: 'o1' }]]);
+  } finally { belege.daten = null; for (const [k, v] of Object.entries(alt)) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; } }
+});
