@@ -369,11 +369,11 @@ for (const [name, typ, executablePath] of BROWSER) {
       assert.deepEqual(s.gesendet, ['80 x 22 N80 I80']);
     });
 
-    for (const [weg, hilfe, feldName, wert] of [['Mengenfeld', false, '[name=quantity]', '12'], ['Mengenhilfe', true, '[data-input]', '17,2']]) {
+    for (const [weg, hilfe, feldName, wert, zwischen] of [['Mengenfeld', false, '[name=quantity]', '12', '1'], ['Mengenhilfe', true, '[data-input]', '17,2', '2']]) {
       for (const eingabe of EINGABEN) {
         if (eingabe.plus && hilfe) continue; // Plus gehoert zum Mengenfeld
         await fall(`${weg}: ${eingabe.name} - ${eingabe.kauft ? 'der Klick gilt weiter' : 'der Klick verfaellt'}`, { hilfe }, async (s) => {
-          const wo = { page: s.page, feld: s.page.locator(feldName), plus: s.page.locator('[name=plus]') };
+          const wo = { page: s.page, feld: s.page.locator(feldName), plus: s.page.locator('[name=plus]'), zwischen };
           const menge = s.page.locator('[name=quantity]');
           await wo.feld.fill(wert);
           await wo.feld.blur();
