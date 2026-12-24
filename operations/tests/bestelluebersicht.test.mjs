@@ -661,16 +661,6 @@ test('Lieferant fehlt: Restposten, Route ohne Einkauf und Bestandsabgang sind ni
   assert.equal('ohneLieferantPositionen' in a, false);
 });
 
-test('Lieferant fehlt: Restposten-Ware erkennt auch die Form der SKU, der Export liefert an Ware keine Tags', () => {
-  for (const sku of ['TPR0001-VOR-ROLLE', 'TPR0001-VOR-KETTEL', 'tpr0001-vor-zs-120', ' SP-0001 ']) {
-    const a = ersterAuftrag([nurLieferantFehlt({ sku })]);
-    assert.notEqual(a.positionen[0].grosshaendlerId, UNGEKLAERT, sku);
-    assert.equal(a.positionen[0].lieferantFehlt, undefined, sku);
-    assert.equal(a.ampel, 'gruen', sku);
-  }
-  assert.equal(ersterAuftrag([nurLieferantFehlt({ sku: 'TESTVOR-ROLLE' })]).ampel, 'rot', 'nur die genaue Form');
-});
-
 test('Lieferant fehlt: eine laufende Anfrage bleibt neben "Zuerst klären" stehen', () => {
   const ANGEFRAGT = { beschaffung: { anfrage: { am: '2026-01-20', lieferant: 'Lieferant A' } } };
   const r = mitStand([nurLieferantFehlt()], { 0: ANGEFRAGT });

@@ -547,8 +547,7 @@ vor dem Bestellen: `lieferantNochOffen()` in `lib/einkauf-uebersicht.mjs` nimmt 
 Positionen, gesperrte Muster, eigenen Bestand und Lagerware heraus. Restposten, Bestandsabgang und Route `NO_PROCUREMENT`
 markiert die Bestellübersicht gar nicht erst. Ist er der einzige rote Grund, laufen die übrigen Positionen der Bestellung
 in den To-dos weiter (`laeuftWeiter` am To-do): eine laufende Anfrage steht zusätzlich da, und der Block „Musterautomatik“
-lässt nur die Muster weg, denen selbst der Lieferant fehlt. Restposten-Ware erkennt die Bestellübersicht an der Form der
-Artikelnummer (`RESTPOSTEN_SKU`), weil der Export an Ware keine Tags liefert. Fehlt im Export die Lieferantenliste (Abfrage gescheitert), gilt ein gesetzter Verweis nicht als
+lässt nur die Muster weg, denen selbst der Lieferant fehlt. Fehlt im Export die Lieferantenliste (Abfrage gescheitert), gilt ein gesetzter Verweis nicht als
 fehlend.
 
 ### Lieferweg und Lagerware (seit 2026-11-06, #1995)

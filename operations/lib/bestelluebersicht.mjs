@@ -21,7 +21,6 @@ import { istTestbestellung } from './testbestellung.mjs';
 import { kettelZuschnitt, wirdGekettelt, florVerlaufErhalten } from './kettelpuffer.mjs';
 import { ROUTE } from './route.mjs';
 import { musterOhneLieferant } from './musterherkunft.mjs';
-import { RESTPOSTEN_SKU } from '../../docs/ai-dashboard/lib/musterweg.mjs';
 
 export const ADMIN_ORDER_URL = 'https://admin.shopify.com/store/sjjyq1-6w/orders/';
 
@@ -594,9 +593,8 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
       // Offene Ware mit Artikelnummer, aber ohne Lieferant: niemand weiss, wo sie bestellt wird - nie gruen. Nicht, wenn
       // beim Lieferanten nichts zu bestellen ist: Bestandsabgang, Restposten (Ware und Muster liegen bei uns, Inhaber
       // 2026-12-01), Route ohne Einkauf, Muster aus eigenem Bestand. Ohne Artikelnummer gilt nur "ohne Großhändler-ID".
-      // Restposten-Ware: der Export liefert an Warenpositionen keine Tags, dort zaehlt die Form der SKU.
       const nichtsZuBestellen = !!item.bundle?.bestandsabgang || pos.route === ROUTE.NO_PROCUREMENT
-        || (istM ? !!mq?.restposten || musterOhneLieferant(pos) : istSonderposten(li.variant?.product) || RESTPOSTEN_SKU.test(String(item.sku ?? '').trim()));
+        || (istM ? !!mq?.restposten || musterOhneLieferant(pos) : istSonderposten(li.variant?.product));
       if (offen && menge > 0 && ghId !== UNGEKLAERT && (!lieferant || lieferant === UNGEKLAERT) && !nichtsZuBestellen
         && !(istM ? mq?.lieferantUnlesbar : verweisUnlesbar(item.einkauf?.lieferant) || verweisUnlesbar(vm?.einkauf?.lieferant))) pos.lieferantFehlt = true;
       // Rollenware als Komponente unter "Zuschnitt von der Rolle" ist ein
