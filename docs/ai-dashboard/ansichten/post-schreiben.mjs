@@ -238,8 +238,11 @@ async function senden(b, { wer, platz = null, zeichne, gesendet, rueckfrage = nu
   if (vorDemSenden) {
     b.fragt = true; let weiter;
     try { weiter = await vorDemSenden(b); } finally { b.fragt = false; }
-    // Abgebrochen: nichts senden, der Fokus geht zurueck auf "Senden" (Pruefung PR 3553).
-    if (!weiter || !briefe.has(b.key)) { if (!weiter) document.querySelector('[data-brief-senden]')?.focus?.(); return; }
+    // Nicht gesendet, weil sich waehrend der Frage etwas aenderte: sichtbar melden, der Entwurf bleibt (oben "Senden nicht
+    // abgeschlossen … Weiterschreiben"). Verworfen (anderer Reiter): ebenfalls melden. Abgebrochen: Fokus zurueck auf "Senden".
+    if (weiter?.nichtGesendet) { b.fehler = weiter.nichtGesendet; merke(b); toast(`Mail an ${b.an}: ${b.fehler}`, 'err'); zeichne(); return; }
+    if (weiter && !briefe.has(b.key)) { toast(`Nicht gesendet: Die Mail an ${b.an} wurde inzwischen verworfen.`, 'err'); return; }
+    if (!weiter) { document.querySelector('[data-brief-senden]')?.focus?.(); return; }
   }
   b.laeuft = true;
   zeichne();

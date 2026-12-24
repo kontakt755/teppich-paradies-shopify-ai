@@ -851,6 +851,43 @@ test('LP5 Während der Frage vor dem Senden Ansicht oder Mail gewechselt: „Tro
     await ruhe();
     if (wechsel === 'ansicht') a.u.state.route.view = 'heute'; else a.post.wahl = 'm1';
     weiter();
-    assert.equal(await antwort, false, wechsel);
+    // Nicht senden, aber nie still: das Schreibfenster bekommt den Grund (Pruefung PR 3553, zweite Runde).
+    assert.match((await antwort)?.nichtGesendet || '', /^Nicht gesendet: Die Mail ist nicht mehr offen\. Dein Entwurf ist gespeichert/, wechsel);
   }
+  // Ohne Wechsel bleibt "Abbrechen" ein schlichtes Nein (keine Meldung).
+  let o = null;
+  const a = ansicht({ briefKlick: (e, opt) => { o = opt; return false; } });
+  offenerKunde(a, { wahl: 'm2', mail: { ...M2 } });
+  a.post.kunde.verlauf = ZWEI();
+  a.u.klick('data-nichts');
+  a.u.confirmJa = false;
+  assert.equal(await o.vorDemSenden({ art: 'antwort', id: 'm2' }), false);
+});
+
+test('LP5 Schreibfenster: Mail während der Frage nicht mehr offen: nichts gesendet, sichtbare Meldung, Entwurf bleibt mit Hinweis oben', async () => {
+  const s = schreibfenster();
+  const key = s.briefBeginnen('antwort', { id: 'm2', betreff: 'Noch eine Frage', antwortAn: ['kunde@example.com'], an: 'laden@example.invalid', kopie: '', postfach: 'laden@example.invalid', dateien: [] }, { gesehen: '2026-12-23T09:55:00.000Z' });
+  s.briefFuer(key).text = 'Guten Tag, anbei das Angebot.';
+  const grund = 'Nicht gesendet: Die Mail ist nicht mehr offen. Dein Entwurf ist gespeichert, bitte noch einmal auf „Senden“ klicken.';
+  s.briefKlick({ target: { closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : sel === '[data-brief-senden]' ? {} : null) } }, { wer: 'Person A', zeichne() {}, gesendet() {}, vorDemSenden: async () => ({ nichtGesendet: grund }) });
+  await ruhe();
+  assert.equal(s.u.gesendet.length, 0, 'nichts gesendet');
+  assert.deepEqual(s.u.toasts, [`Mail an kunde@example.com: ${grund}`], 'sichtbare Meldung');
+  assert.equal(s.briefFuer(key)?.text, 'Guten Tag, anbei das Angebot.', 'Entwurf bleibt');
+  assert.match(s.briefHinweis(null, null), /Senden nicht abgeschlossen:<\/strong> Mail an kunde@example\.com/, 'oben auffindbar');
+});
+
+test('LP5 Schreibfenster: Entwurf während der Frage verworfen: „Trotzdem senden“ sendet nichts und sagt es', async () => {
+  const s = schreibfenster();
+  const key = s.briefBeginnen('antwort', { id: 'm2', betreff: 'Noch eine Frage', antwortAn: ['kunde@example.com'], an: 'laden@example.invalid', kopie: '', postfach: 'laden@example.invalid', dateien: [] }, { gesehen: '2026-12-23T09:55:00.000Z' });
+  s.briefFuer(key).text = 'Guten Tag.';
+  let ja;
+  const ziel = attr => ({ target: { closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : sel === attr ? { dataset: { briefWeg: key } } : null) } });
+  s.briefKlick(ziel('[data-brief-senden]'), { wer: 'Person A', zeichne() {}, gesendet() {}, vorDemSenden: () => new Promise(r => { ja = r; }) });
+  await ruhe();
+  s.briefKlick(ziel('[data-brief-weg]'), { wer: 'Person A', zeichne() {} });
+  assert.equal(s.briefFuer(key), null, 'verworfen');
+  ja(true); await ruhe();
+  assert.equal(s.u.gesendet.length, 0);
+  assert.deepEqual(s.u.toasts, ['Nicht gesendet: Die Mail an kunde@example.com wurde inzwischen verworfen.']);
 });

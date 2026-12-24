@@ -28,6 +28,8 @@ export function rueckfrage(text, { ja = 'Trotzdem', titel = 'Bitte erst prüfen'
     // Seitenwechsel (Zurueck-Taste, anderer Bereich): die Frage schliesst, es gilt "Abbrechen".
     const weg = () => beende(false);
     const taste = e => {
+      // Gehaltenes Enter (Tastenwiederholung) entscheidet nichts: sonst ging die Frage auf und gleich wieder zu.
+      if (e.repeat && e.key === 'Enter') { e.preventDefault(); return; }
       if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); beende(false); return; }
       // Fokus bleibt in der Frage: Tab springt nur zwischen den beiden Knoepfen.
       if (e.key === 'Tab') { e.preventDefault(); const knoepfe = [...root.querySelectorAll('[data-rueckfrage]')]; const i = knoepfe.indexOf(document.activeElement); knoepfe[(i + (e.shiftKey ? knoepfe.length - 1 : 1)) % knoepfe.length]?.focus(); }

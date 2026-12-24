@@ -220,8 +220,10 @@ async function alleGesehen(aktion) {
 async function vorDemSenden(b) {
   if (!(['antwort', 'allen'].includes(b.art) && b.id && post.wahl === b.id && post.kunde)) return true;
   const ja = await alleGesehen('senden');
-  // Waehrend der Frage Ansicht oder Mail gewechselt: im Zweifel nicht senden (Pruefung PR 3553).
-  return Boolean(ja) && hier() && post.wahl === b.id;
+  // Waehrend der Frage Ansicht oder Mail gewechselt (etwa "In Ordner legen" lief noch): im Zweifel nicht senden, aber nie
+  // still - das Schreibfenster sagt es und behaelt den Entwurf (Pruefung PR 3553, zweite Runde).
+  if (!hier() || post.wahl !== b.id) return { nichtGesendet: 'Nicht gesendet: Die Mail ist nicht mehr offen. Dein Entwurf ist gespeichert, bitte noch einmal auf „Senden“ klicken.' };
+  return Boolean(ja);
 }
 
 async function vorgang(aktion, { text = '', nachfassenAm = null, an = null } = {}) {

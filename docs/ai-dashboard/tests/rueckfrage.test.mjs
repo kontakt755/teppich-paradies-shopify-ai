@@ -79,6 +79,11 @@ test('Rückfrage: nur der Knopf „Trotzdem …“ stimmt zu; Tab wechselt zwisc
     assert.equal(s.doc.activeElement, s.knopfVon('ja'));
     s.taste('Tab', { shiftKey: true });
     assert.equal(s.doc.activeElement, s.knopfVon('nein'));
+    // Gehaltenes Enter (Wiederholung) entscheidet nichts.
+    let verhindert = 0;
+    s.taste('Enter', { repeat: true, preventDefault() { verhindert += 1; } });
+    assert.equal(verhindert, 1, 'Tastenwiederholung loest keinen Knopf aus');
+    assert.match(s.root.innerHTML, /alertdialog/, 'die Frage steht noch');
     s.klick(s.knopfVon('ja'));
     assert.equal(await p, true);
     // Ein zweiter Klick nach der Antwort entscheidet nichts mehr (keine Hoerer, keine zweite Frage).

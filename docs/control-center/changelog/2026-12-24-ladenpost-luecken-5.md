@@ -8,7 +8,9 @@
   - Die Rückfrage ist ein eigener Dialog statt des Browserfensters: „Abbrechen“ hat den Fokus, Enter, Escape und ein Klick
     daneben brechen ab. Ein zweites Enter nach dem auslösenden Klick bestätigt nicht mehr. Wechselt die Seite (Zurück,
     anderer Bereich), schließt die Frage ohne zu senden; wechselt während der Frage die Mail, wird auch nicht gesendet.
-    Nach „Abbrechen“ steht der Fokus wieder auf „Senden“.
+    Nach „Abbrechen“ steht der Fokus wieder auf „Senden“. Wird deshalb nicht gesendet (etwa weil „In Ordner legen“ die
+    Mail während der Frage schloss), sagt die Ladenpost es („Nicht gesendet: Die Mail ist nicht mehr offen …“), der
+    Entwurf bleibt oben unter „Senden nicht abgeschlossen“. Gehaltenes Enter öffnet und schließt die Frage nicht mehr.
   - Weniger falsche Rückfragen: Ist eine ältere Kundenmail offen, fragt die Ansicht nicht (die neuere hält den Kunden
     ohnehin in „zu tun“). Ist unsere eigene Mail oder eine Kundenmail derselben Sekunde offen, fragt sie weiter. Mails, die mehr als 14 Tage vor der neuesten Kundenmail kamen, zählen nicht. Eine Mail ohne Kennzeichen
     „gelesen“ (Kontaktformular, Adresse mit Sonderzeichen, gestörte Suche) gilt als geöffnet, sobald sie seit dem Start
@@ -24,7 +26,7 @@
 - **Getestet:** neue Tests für Senden mit Frage (Ansicht und Schreibfenster), echtes Öffnen einer älteren Mail, „Warten
   auf Kunde/Lieferant“, ältere Mail offen, 14-Tage-Grenze, Zahl in der Zeile, Mail ohne Kennzeichen, Rückruf mit
   Nachtrag, unsere Mail offen mit ungeöffnetem Nachtrag, gleiche Sekunde, Dialog (`rueckfrage.test.mjs`), Seiten- und
-  Mailwechsel während der Frage, feste Restfrist 30 ms (keine Verbindung). 23 Rückbauten, alle rot. Dialog im echten Browser (390 und
+  Mailwechsel während der Frage, feste Restfrist 30 ms (keine Verbindung). 31 Rückbauten, alle rot. Dialog im echten Browser (390 und
   1440 px): Fokus auf „Abbrechen“, zweites Enter, Escape, Klick daneben, Hash-Wechsel und Zurück brechen ab, Fokus
   kehrt zurück.
 - **Risiken/Annahmen:** Das Merken geöffneter Mails ohne Kennzeichen hält nur bis zum Neustart des Dienstes; danach fragt
