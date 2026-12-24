@@ -150,8 +150,9 @@ const wertVon = s => { const k = klein(s).replace(/^([1-9]\d{0,2})\.(\d{3})$/, '
 const REIHE = /^\s?(?:x|×|,|-|–|bis|oder|und)\s?$/i;
 
 /**
- * Masse einer Reihe ("280 x 400 cm"): Platz `i` von `n`, dazu ob es das kleinste oder groesste Mass ist und ob es
- * eine Hoehe sein kann (`flach`: "Leiste 240 x 6 cm", siehe leisteBei). `werte`: die ganze Reihe. Eine Stueckzahl davor ("2x 280x400 cm") zaehlt nicht mit. Mehr als vier Zahlen sind kein Mass; ohne Platz bleibt der Vergleich dort schnell.
+ * Masse einer Reihe ("280 x 400 cm"): Platz `i` von `n`, dazu ob es das kleinste oder groesste Mass ist; `werte`: die ganze Reihe.
+ * Eine Stueckzahl davor ("2x 280x400 cm") zaehlt nicht mit. Mehr als vier Zahlen sind kein Mass; ohne Platz bleibt der Vergleich
+ * dort schnell.
  */
 const REIHE_X = /^\s?(?:mm|cm|m)?\s?[x×]\s?$/i;
 const IN_CM = { mm: 0.1, m: 100 };
@@ -165,20 +166,9 @@ function reihenSetzen(satz, zahlen) {
     const ab = a + Number(stueck); const masse = cm.slice(ab - a); const [min, max] = [Math.min(...masse), Math.max(...masse)];
     const werte = b - ab > 4 ? null : zahlen.slice(ab, b).map(schluesselVon);
     if (stueck) zahlen[a].reihe = { i: -1, n: b - ab, stueck };
-    for (let k = ab; k < b; k++) zahlen[k].reihe = { i: b - ab > 4 ? 0 : k - ab, n: b - ab, stueck, werte, flach: cm[k - a] <= 30 && cm[k - a] <= max / 10, kleinstes: cm[k - a] === min, groesstes: cm[k - a] === max };
+    for (let k = ab; k < b; k++) zahlen[k].reihe = { i: b - ab > 4 ? 0 : k - ab, n: b - ab, stueck, werte, kleinstes: cm[k - a] === min, groesstes: cm[k - a] === max };
   }
 }
-/**
- * Geht es bei dieser Zahl um eine Leiste, einen Sockel oder ein Profil und um kein anderes Produkt? `vor`: der Text bis zur Zahl seit
- * dem letzten Komma (Entwurf); `position`: die ganze Position bis zum Strichpunkt (Fakten).
- */
-const LEISTE = /(?:(?<![\wäöüß])Leisten?|(?<![\wäöüß])[\wäöüß]*(?:[Ss]ockel|[Bb]oden|[Aa]bschluss|[Ww]and|[Kk]ettel|[Hh]olz)leisten?|(?<![\wäöüß])Sockel|(?<![\wäöüß])(?:[\wäöüß]*p|P)rofile?n?)(?![\wäöüß])/;
-const ANDERE_WARE = /(?:teppich|flor|belag|beläge|diele|läufer|vinyl|laminat|parkett|rolle|bahn|fliese|matte|stufe|treppe|raum|zimmer)/i;
-const istLeiste = s => LEISTE.test(s) && !ANDERE_WARE.test(s);
-const leisteBei = (satz, z) => {
-  const links = satz.slice(Math.max(0, z.von - 120), z.von); const rechts = satz.slice(z.bis, z.bis + 120);
-  return { vor: istLeiste(links.split(/[,;:]/).pop()), position: istLeiste(`${links.split(';').pop()}#${rechts.split(';')[0]}`) };
-};
 /**
  * Alle Zahlen eines Satzes mit Wert, Einheit und Eigenschaft: das naechste Masswort im Teilsatz, sonst im Satz. mass null: reine
  * Menge ("8 Pakete"). Masswoerter, Kommas und Reihen werden je Satz einmal bestimmt - auch 6.000 Zeichen Zahlen duerfen den Dienst
@@ -198,8 +188,6 @@ function zahlenIn(satz) {
     z.ende = z.weiter ? n.ende : z.bis;
   }
   reihenSetzen(satz, zahlen);
-  const mitLeiste = LEISTE.test(satz);
-  const raum = raumPaar(satz);
   let vorige = null;
   return zahlen.map(z => {
     const inReihe = vorige?.z.weiter;
@@ -218,7 +206,6 @@ function zahlenIn(satz) {
     }
     vorige = { z, anfang, mass };
     return { von: z.von, wert: wertVon(z.text), einheit: z.einheit, mass: !z.einheit && /^\s[A-ZÄÖÜ]/.test(satz.slice(z.bis, z.bis + 2)) ? null : mass,
-      leiste: mitLeiste ? leisteBei(satz, z) : null, paar: raum && z.von >= raum.von && z.bis <= raum.bis ? raum.werte : null,
       reihe: z.reihe, lose: /^\s?[x×]\s?\d|^\S*\s?[x×]/.test(satz.slice(z.bis, z.bis + 14)) || /\d\s?[x×]\s?$/.test(satz.slice(Math.max(0, z.von - 5), z.von)),
       // Zusammengeschrieben ("280x400", "280cmx400cm", "4,00m"): solche Zahlen findet die Wortsuche in den Fakten nicht.
       geklebt: /^(?:(?:mm|cm|m)?[x×]\s?\d|(?:mm|cm|m)(?![\wäöüß²]))/i.test(satz.slice(z.bis, z.bis + 5)) || /[x×]$/i.test(satz.slice(Math.max(0, z.von - 1), z.von)) };
@@ -226,25 +213,18 @@ function zahlenIn(satz) {
 }
 /** Der Satz spricht vom Raum oder Wunsch des Kunden: dann darf er dessen Breite, Laenge oder Hoehe wiederholen. */
 const VOM_KUNDEN = /(?<![\wäöüß])(?:Raum(?:e?s)?|Räume?n?|Zimmer\w*|Wohnzimmer|Flur|Treppe\w*|Stufen?|Anfrage|Ihr(?:e|en|em|er)?\s(?:Maße?n?|Wunsch\w*|Angaben?)|angegeben\w*|genannt\w*|gewünscht\w*|benötigen|brauchen|schreiben)(?![\wäöüß])/i;
-/** "Ihr Flur ist 5 m lang und 4 m breit": der Satz gibt genau den Raum des Kunden wieder. */
-const RAUM_PAAR = /(?<![\wäöüß])Ihr\s(?:Raum|Zimmer|Wohnzimmer|Schlafzimmer|Kinderzimmer|Flur|Büro)\s(?:ist|misst)\s(\d+(?:,\d+)?)\s?(mm|cm|m)\s(lang|breit)\s(?:und|mal)\s(\d+(?:,\d+)?)\s?(mm|cm|m)\s(?!\3)(?:lang|breit)(?![\wäöüß])/;
-function raumPaar(satz) {
-  const m = RAUM_PAAR.exec(satz);
-  return m && { von: m.index, bis: m.index + m[0].length, werte: [schluesselVon({ text: m[1], einheit: m[2] }), schluesselVon({ text: m[4], einheit: m[5] })] };
-}
 /**
  * Belegt die Reihe "280 x 400 cm" die Angabe "280 cm breit"? Zuerst steht die Breite, dann die Laenge. Einzeln geschrieben (`steht`)
- * darf auch das kleinere Mass die Breite sein: "Flur 5 x 1,20 m"; zusammengeschrieben ("5x4 m") nur, wenn der Satz beide Masse als
- * Raum des Kunden nennt. Zwei Masse sind nie eine Hoehe, ausser bei Leisten ("Leiste 240 x 6 cm").
+ * darf auch das kleinere Mass die Breite sein: Kunden schreiben "Flur 5 x 1,20 m". Zwei Masse sind nie eine Hoehe, auch nicht bei
+ * einer Leiste: lieber ein unnoetiger Hinweis als eine erfundene Angabe.
  */
-function reihePasst(z, g, steht, kunde) {
+function reihePasst(z, g, steht) {
   if (!g.reihe) return false;
-  const { i, n, flach, werte, kleinstes, groesstes } = g.reihe; const lose = steht && g.lose; const name = z.mass.name;
-  if (name === 'hoehe') return Boolean(flach && z.leiste?.vor && g.leiste?.position) || (lose && n > 2 && i === n - 1);
+  const { i, n, kleinstes, groesstes } = g.reihe; const lose = steht && g.lose; const name = z.mass.name;
+  if (name === 'hoehe') return lose && n > 2 && i === n - 1;
   if (n !== 2 || i < 0) return lose;
   if (z.reihe?.n === 2) return lose || z.reihe.i === i;
-  const groesse = lose || (kunde && z.paar && gleich([...z.paar].sort(), [...werte].sort()));
-  return name === 'breite' ? i === 0 || (groesse && kleinstes) : i === 1 || (groesse && groesstes);
+  return name === 'breite' ? i === 0 || (lose && kleinstes) : i === 1 || (lose && groesstes);
 }
 /**
  * Zwei Reihen passen nicht zusammen: "2 x 280 cm" laesst bei "2x 280x400 cm" ein Mass weg, und "120x400 cm" mischt "280x400 cm" mit
@@ -265,7 +245,7 @@ function zahlBelegt(z, g, steht, { bekannt, kunde = false, stichwort = false, vo
     if (kunde && !(z.mass.frei && vomKunden)) return false;
     if (g.mass?.name === z.mass.name) return true;
     // Stichwort ohne Masswort ("0,55 mm") meint die gefragte Angabe.
-    return Boolean(z.mass.frei && reihePasst(z, g, steht, kunde)) || (stichwort && !g.mass && g.einheit === z.einheit && (steht || !g.reihe));
+    return Boolean(z.mass.frei && reihePasst(z, g, steht)) || (stichwort && !g.mass && g.einheit === z.einheit && (steht || !g.reihe));
   }
   if (z.einheit && !g.einheit) return false;
   // Millimeter ohne Masswort ("Sie beträgt 6 mm"): nur, wenn vom selben Produkt die Rede ist.

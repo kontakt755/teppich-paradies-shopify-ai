@@ -32,11 +32,11 @@ test('Stueckzahl: "2x 280x400 cm" belegt nicht "misst 2 x 280 cm"', () => {
   gleich('Sie bekommen 2 x 400 cm.', B('Leiste 400 × 6 cm · 2 Stück'), ['2']);
 });
 
-test('Hoehe aus zwei Massen: nur bei Leiste, Sockel oder Profil in Fakt und Satz, nie aus einer Stueckzahl', () => {
+test('Zwei Masse und eine Stueckzahl sind nie eine Hoehe, auch nicht bei einer Leiste', () => {
   const L = text => [{ art: ART.bestellung, text: `Bestellung #9100: ${text}` }];
-  for (const f of ['Leiste 240 × 6 cm', 'Leiste 240x6 cm', '240 × 6 cm · Sockelleiste · Weiß', 'Teppich 280 × 400 cm; Leiste 240 × 6 cm']) gleich('Die Leiste ist 6 cm hoch.', L(f), []);
-  gleich('Das Profil ist 240 cm lang und 6 cm hoch.', L('Profil 240 × 6 cm'), []);
   for (const [satz, fakt, soll] of [
+    ['Die Leiste ist 6 cm hoch.', 'Leiste 240 × 6 cm', '6'], ['Neben der Leiste ist die Unterlage 6 cm hoch.', 'Leiste 240 × 6 cm', '6'],
+    ['Laut Ihrem Kundenprofil ist die Unterlage 6 cm hoch.', 'Leiste 240 × 6 cm', '6'],
     ['Der Teppich ist 2 cm hoch.', '2 x 280 × 400 cm', '2'], ['Der Flor ist 12 cm hoch.', '12 x 200 x 300 cm', '12'],
     ['Die Diele ist 90 mm hoch.', '90 × 1200 mm', '90'], ['Der Läufer ist 20 cm hoch.', '20 × 250 cm', '20'],
     ['Der Teppich ist 25 cm hoch.', 'Rollen 25 × 400 cm', '25'], ['Die Sockelleiste ist 5 cm hoch.', '5 x 250 cm', '5'],
@@ -47,14 +47,14 @@ test('Hoehe aus zwei Massen: nur bei Leiste, Sockel oder Profil in Fakt und Satz
     ['Die Leiste ist 240 cm hoch.', 'Leiste 240 × 6 cm', '240'], ['Der Raum ist 280 cm hoch.', '280 × 400 cm', '280'], ['Der Raum ist 280 cm hoch.', '280x400 cm', '280'],
     ['Der Raum ist 2 cm hoch.', '2x 280x400 cm', '2'], ['Die Leiste ist 40 cm hoch.', 'Leiste 400 × 40 cm', '40'], ['Die Leiste ist 20 cm hoch.', 'Leiste 30 × 20 cm', '20'],
   ]) gleich(satz, L(fakt), [soll]);
+  gleich('Die gewünschte Sockelleiste ist bei uns 6 cm hoch.', [{ art: ART.kunde, text: 'Der Kunde schreibt: Ich suche eine Sockelleiste 240 × 6 cm.' }], ['6']);
   gleich('Ihre Stufen sind 14 cm hoch.', [{ art: ART.kunde, text: 'Der Kunde schreibt: Ich brauche 14 x 200 cm Stufen.' }], ['14']);
 });
 
-test('Kundenmass "5x4 m": nur "Ihr Flur ist 5 m lang und 4 m breit" ist belegt', () => {
-  for (const f of ['5x4 m', '5m x 4m', '5 m x 4 m', '5 x 4 m', '4x5 m']) {
-    gleich('Ihr Flur ist 5 m lang und 4 m breit.', K(f), []);
-    gleich('Ihr Flur ist 4 m breit und 5 m lang.', K(f), []);
-  }
+test('Kundenmass "5x4 m" belegt keine vertauschte Breite; mit Leerzeichen darf das kleinere Mass die Breite sein', () => {
+  gleich('Ihr Flur ist 5 m lang und 4 m breit.', K('5 x 4 m'), []);
+  gleich('Ihr Flur ist 5 m lang und 4 m breit.', K('4x5 m'), []);
+  gleich('Ihr Zimmer ist 5 m lang und 4 m breit.', [{ art: ART.kunde, text: 'Der Kunde schreibt: Der Teppich soll 5x4 m sein.' }], ['5', '4']);
   gleich('Ihr Flur ist 5 m breit und 4 m lang.', K('4x5 m'), ['5', '4']);
   gleich('Ihr Flur ist 4 m breit und 4 m lang.', K('5x4 m'), ['4']);
   gleich('Der Belag ist 4 m breit und reicht für Ihr Zimmer.', K('5x4 m'), ['4']);
