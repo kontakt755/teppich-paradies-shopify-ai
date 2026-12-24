@@ -219,7 +219,7 @@ const sendeAufbau = (mail = {}, sende = async () => ({ hinweis: null }), libExtr
   fs.writeFileSync(path.join(dir, 'ladenpost-signatur.txt'), 'Testladen');
   const gesendet = [];
   const m = { gegenueber: { name: 'T', adresse: 'kunde@example.com' }, antwortAn: ['kunde@example.com'], von: { name: 'T', adresse: 'kunde@example.com' }, betreff: 'Frage', am: '2026-12-20T10:00:00Z', text: 'x', an: 'laden@example.invalid', messageId: '<a@example.com>', referenzen: [], dateien: [], beantwortet: false, ...mail };
-  const post = createLadenpost({ api: { kundenDetail: ({ key }) => (key === 'email:kunde@example.com' ? AKTE : { verfuegbar: false }), kundenSuche: () => ({ treffer: [{ key: 'email:kunde@example.com', bestellungen: [{ name: '#1000' }] }] }) }, dir: () => dir, lib: { ...echt, mailLesen: async () => m, juengsteMails: async () => [], ...libExtra }, schreiben: { ...schreib, sendeLadenmail: async (_, x) => { gesendet.push(x); return sende(); } } });
+  const post = createLadenpost({ api: { kundenDetail: ({ key }) => (key === 'email:kunde@example.com' ? AKTE : { verfuegbar: false }), kundenSuche: () => ({ treffer: [{ key: 'email:kunde@example.com', bestellungen: [{ name: '#1000' }] }] }) }, dir: () => dir, lib: { ...echt, mailLesen: async () => m, juengsteMails: async () => [], mailsMit: async () => [], ...libExtra }, schreiben: { ...schreib, sendeLadenmail: async (_, x) => { gesendet.push(x); return sende(); } } });
   return { post, m, gesendet, gut: { sendeId: 'abcdefgh-12345678', art: 'antwort', id: 'a', an: 'kunde@example.com', kopie: '', betreff: 'AW: Frage', text: 'Ja.', wer: 'Person A' } };
 };
 
