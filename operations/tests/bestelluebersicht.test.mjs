@@ -8,6 +8,8 @@ import { UNGEKLAERT } from '../lib/umrechnung.mjs';
 import { bestellliste } from '../lib/bestellliste.mjs';
 import { leiteTodosAb } from '../../docs/ai-dashboard/lib/todos.mjs';
 import { ohneGesperrteKlaerung } from '../../docs/ai-dashboard/lib/einkauf-uebersicht.mjs';
+import { rotMuster } from '../../docs/ai-dashboard/ansichten/heute/probleme.mjs';
+import { musterAutomatikBlock } from '../../docs/ai-dashboard/bausteine/muster-bestellanzeige.mjs';
 import { nachlaufEintraege } from '../lib/bestell-nachlauf.mjs';
 import { kandidatenAus } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
 import { planeDirektBuchungen, planeVermerke } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
@@ -657,6 +659,49 @@ test('Lieferant fehlt: Restposten, Route ohne Einkauf und Bestandsabgang sind ni
   assert.notEqual(a.positionen[0].grosshaendlerId, UNGEKLAERT);
   assert.ok(!a.hinweise.some(h => /Lieferant/.test(h)));
   assert.equal('ohneLieferantPositionen' in a, false);
+});
+
+test('Lieferant fehlt: Restposten-Ware erkennt auch die Form der SKU, der Export liefert an Ware keine Tags', () => {
+  for (const sku of ['TPR0001-VOR-ROLLE', 'TPR0001-VOR-KETTEL', 'tpr0001-vor-zs-120', ' SP-0001 ']) {
+    const a = ersterAuftrag([nurLieferantFehlt({ sku })]);
+    assert.notEqual(a.positionen[0].grosshaendlerId, UNGEKLAERT, sku);
+    assert.equal(a.positionen[0].lieferantFehlt, undefined, sku);
+    assert.equal(a.ampel, 'gruen', sku);
+  }
+  assert.equal(ersterAuftrag([nurLieferantFehlt({ sku: 'TESTVOR-ROLLE' })]).ampel, 'rot', 'nur die genaue Form');
+});
+
+test('Lieferant fehlt: eine laufende Anfrage bleibt neben "Zuerst klären" stehen', () => {
+  const ANGEFRAGT = { beschaffung: { anfrage: { am: '2026-01-20', lieferant: 'Lieferant A' } } };
+  const r = mitStand([nurLieferantFehlt()], { 0: ANGEFRAGT });
+  assert.deepEqual(r.arten, ['anfrage', 'blockiert']);
+  const t = leiteTodosAb({ bestellzeilen: r.bestellzeilen, statusAlle: r.statusAlle }, { sicht: 'alles', alle: true, jetzt: HEUTE }).find(x => x.art === 'anfrage');
+  assert.match(t.titel, /^Anfrage nachfassen: /);
+  // Anfragen gibt es nur an Ware: ein Muster ohne Lieferant bleibt allein unter "Zuerst klären".
+  assert.deepEqual(mitStand([musterM], { 0: ANGEFRAGT }, { quellvarianten: [quelleOhneLieferant()] }).arten, ['blockiert']);
+});
+
+test('Lieferant fehlt nur an der Ware: Musterfaelle derselben Bestellung bleiben im Block "Musterautomatik"', () => {
+  const block = (zeilen, musterIndex, quellvarianten) => {
+    const r = mitStand(zeilen, {}, { quellvarianten });
+    const id = r.a.positionen[musterIndex].lineItemId;
+    // Frischer Klaerfall: noch kein eigenes rotes To-do.
+    const bestellzeilen = r.bestellzeilen.map(z => ({ ...z, musterAutomatik: { klaeren: [{ lineItemIds: [id], grund: 'Farbnummer fehlt', seit: HEUTE.toISOString() }] } }));
+    const todos = leiteTodosAb({ bestellzeilen, statusAlle: {} }, { sicht: 'alles', alle: true, jetzt: HEUTE });
+    assert.ok(todos.some(t => t.art === 'blockiert'));
+    return musterAutomatikBlock({ musterAutomatik: { aktiv: true }, zeilen: bestellzeilen }, HEUTE.getTime(), { rot: rotMuster(todos) });
+  };
+  assert.match(block([nurLieferantFehlt(), musterM], 1, [quellvariante]), /Farbnummer fehlt/);
+  assert.equal(block([nurLieferantFehlt(), musterM], 1, [quelleOhneLieferant()]), '', 'dem Muster selbst fehlt der Lieferant: steht schon oben');
+  assert.equal(block([nurLieferantFehlt(), musterM, nichts], 1, [quellvariante]), '', 'zweiter roter Grund: ganze Bestellung angehalten, wie bisher');
+});
+
+test('Lieferant fehlt: Lagerware haelt die Bestellung nicht auf, bestellt wird sie ohnehin nicht', () => {
+  const { a } = mitStand([nurLieferantFehlt()], {});
+  assert.equal(ohneGesperrteKlaerung(a, new Set()).ampel, 'rot');
+  const lager = { ...a, positionen: a.positionen.map(p => ({ ...p, lagerware: true })) };
+  const rein = ohneGesperrteKlaerung(lager, new Set());
+  assert.deepEqual([rein.ampel, rein.hinweise], ['gruen', []]);
 });
 
 test('Lieferantenabfrage im Export ausgefallen: ein gesetzter, nicht lesbarer Verweis heisst nicht "Lieferant fehlt"', () => {

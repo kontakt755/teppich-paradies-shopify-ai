@@ -12,6 +12,7 @@ import path from 'node:path';
 import { aufbereiten, mengeZuKlaeren } from './bestelluebersicht.mjs';
 import { UNGEKLAERT } from './umrechnung.mjs';
 import { leseAlle, auftragsstatusPfad } from './auftragsstatus.mjs';
+import { lagerwarePfad, leseLagerware, markiereLagerware } from './lagerware.mjs';
 import { lieferantNochOffen } from '../../docs/ai-dashboard/lib/einkauf-uebersicht.mjs';
 
 /** Vorgangsnummer wie "#1066": alles andere (etwa ein Name im Bestellfeld) wird nie gemeldet. */
@@ -24,14 +25,20 @@ export function leseBestellExport(privat) {
   try { return JSON.parse(fs.readFileSync(bestellExportPfad(privat), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
 }
 
-/** Export samt Auftragsstand (Haken im Control Center): "Lieferant nicht zugeordnet" gilt nur vor dem Bestellen. */
+/**
+ * Export samt Auftragsstand (Haken im Control Center) und Lagerware-Regeln: "Lieferant nicht zugeordnet" gilt nur
+ * vor dem Bestellen und nicht fuer Ware, die wir von der eigenen Rolle schneiden.
+ */
 export function leseBestellExportMitStand(privat) {
   const daten = leseBestellExport(privat);
   if (!daten || Array.isArray(daten)) return daten;
   let auftragsstand = {};
   // Unlesbarer Stand: lieber einmal zu viel "klaeren" melden als gar nicht.
   try { auftragsstand = leseAlle(auftragsstatusPfad(privat)); } catch { /* meldet das Control Center selbst */ }
-  return { ...daten, auftragsstand };
+  let lagerware = null;
+  // Ebenso die Lagerware-Regeln: unlesbar heisst hier nur, dass die Bestellung in der Liste stehen bleibt.
+  try { lagerware = leseLagerware(lagerwarePfad(privat)); } catch { /* meldet das Control Center selbst */ }
+  return { ...daten, auftragsstand, lagerware };
 }
 
 /**
@@ -47,7 +54,9 @@ export function bestellExportZeit(privat, export_) {
 /** Echte Bestellungen: ohne Test und Stornos, nur mit gueltiger Vorgangsnummer. */
 export function echteBestellungen(export_, { jetzt = new Date() } = {}) {
   const stand = export_?.auftragsstand || {};
-  return aufbereiten(export_, { jetzt }).auftraege
+  const modell = aufbereiten(export_, { jetzt });
+  markiereLagerware(modell, export_?.lagerware?.regeln, export_?.lagerware?.ohneRolle);
+  return modell.auftraege
     .filter(x => !x.testbestellung && !x.storniert && NUMMER.test(String(x.name ?? '')))
     // Schon bestellte Ware braucht hier niemanden mehr, der den Lieferanten klaert - dieselbe Regel wie in den To-dos.
     .map(x => (x.ohneLieferantPositionen ? { ...x, positionen: x.positionen.map(p => (p.lieferantFehlt && !lieferantNochOffen(p, stand[`${x.id}::${p.lineItemId}`]) ? { ...p, lieferantFehlt: false } : p)) } : x));
