@@ -9,7 +9,7 @@
  * Fehlendes heisst UNGEKLAERT und wird nie geraten.
  */
 
-import { aufbereiten, adminLink, mengeZuKlaeren } from './bestelluebersicht.mjs';
+import { aufbereiten, adminLink, idZuKlaeren, mengeZuKlaeren } from './bestelluebersicht.mjs';
 import { UNGEKLAERT } from './umrechnung.mjs';
 import { AUFTRAG_STATUS } from './status.mjs';
 import { routeFor } from './route.mjs';
@@ -178,7 +178,7 @@ export function auftragskarte(order, { staende = new Map(), quellvarianten = [],
     kundenmenge: p.kundenmenge,
     einkaufsmenge: p.bestellmenge,
     route: routeAnzeige(p),
-    ampel: p.grosshaendlerId === UNGEKLAERT || p.lieferantFehlt ? 'rot' : mengeZuKlaeren(p) ? 'gelb' : 'gruen',
+    ampel: idZuKlaeren(p) || p.lieferantFehlt ? 'rot' : mengeZuKlaeren(p) ? 'gelb' : 'gruen',
     masspruefung: p.masspruefung,
     istMuster: p.istMuster,
     musterId: p.musterQuelle?.quellvariante ?? null,

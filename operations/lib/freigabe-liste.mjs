@@ -75,6 +75,8 @@ export const ART_NACHLAUF = Object.freeze({
   termin: 'Liefertermin überschritten – nachhaken',
   verzug: 'Lieferung überfällig – nachfragen',
   geliefert: 'Lieferant hat geliefert – Bestellung abschließen',
+  'abholung-offen': 'Abholung nicht bestätigt – nachsehen',
+  'versand-fehlt': 'Ware noch nicht verschickt – GLS oder GEL fehlt',
 });
 const BELEG_WORT = Object.freeze({ lieferschein: 'Lieferschein', rechnung: 'Rechnung' });
 /** Nachtraege bei Ausschreibungen (Inhaber 2026-12-04), operations/lib/ausschreibung-nachtraege.mjs. */
@@ -170,6 +172,8 @@ export function klartextFuer(quelle, art, { seit = null, belegArt = null } = {})
     case 'ab-abweichung': return 'Die Auftragsbestätigung des Lieferanten weicht von unserer Bestellung ab (zum Beispiel Menge, Maß oder Lieferweg). Im Auftrag prüfen und mit dem Lieferanten klären.';
     case 'termin': return 'Der zugesagte Liefertermin ist vorbei und es gibt noch keinen Beleg. Beim Lieferanten nachhaken.';
     case 'verzug': return `Ware${am ? ` am ${am}` : ''} beim Lieferanten bestellt, seitdem kein Lieferschein und keine Rechnung. Beim Lieferanten nachfragen.`;
+    case 'abholung-offen': return `Die Ware war${am ? ` ab ${am}` : ''} abzuholen, aber niemand hat sie als angekommen bestätigt. Abholer und Kettler fragen, dann „Ware da“ abhaken.`;
+    case 'versand-fehlt': return `Die Ware geht über uns${am ? ` (Stand ${am})` : ''} und ist noch nicht an den Kunden raus: kein GLS- oder GEL-Versand ausgeführt. Nachsehen, wo sie liegt, Versand anlegen und dem Kunden Bescheid geben.`;
     case 'geliefert': return `Der Lieferant hat laut ${BELEG_WORT[belegArt] || 'Beleg'}${am ? ` vom ${am}` : ''} geliefert. Im Auftrag die Ware als eingetroffen oder rausgegeben abhaken.`;
     default: return '';
   }

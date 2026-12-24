@@ -90,3 +90,8 @@ test('Bestellzeile reicht explizite Archivierung unveraendert an die Warenprojek
   assert.equal(bestellzeile({ ...auftrag, archiviert: true }).archiviert, true);
   assert.equal(bestellzeile(auftrag).archiviert, false);
 });
+
+test('Fehlende Artikelnummer: verschickt zaehlt nicht mehr, offen oder ohne Mengenangabe schon', () => {
+  const fehlt = extra => bestellzeile({ ...auftrag, positionen: [{ lineItemId: 'ware', istMuster: false, grosshaendlerId: 'UNGEKLAERT', ...extra }] }).wasFehlt.some(t => /Großhändler-ID/.test(t));
+  assert.deepEqual([{ menge: 0 }, { menge: 0, idGrund: 'Testgrund' }, { menge: 2 }, {}].map(fehlt), [false, false, true, true]);
+});

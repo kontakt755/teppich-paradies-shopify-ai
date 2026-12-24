@@ -9,7 +9,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { aufbereiten, mengeZuKlaeren } from './bestelluebersicht.mjs';
+import { aufbereiten, idZuKlaeren, mengeZuKlaeren } from './bestelluebersicht.mjs';
 import { UNGEKLAERT } from './umrechnung.mjs';
 import { leseAlle, auftragsstatusPfad } from './auftragsstatus.mjs';
 import { lagerwarePfad, leseLagerware, markiereLagerware } from './lagerware.mjs';
@@ -86,7 +86,7 @@ export function einkaufOffenErgebnis(echt) {
   const zahlstatusFehlt = echt.length > 0 && echt.every(x => !x.bezahlt || x.bezahlt === '–');
   const bestellungen = echt
     .filter(x => zahlstatusFehlt || istBezahlt(x))
-    .filter(x => x.offen && x.positionen.some(p => !p.eigenleistung && !p.istMuster && (p.grosshaendlerId === UNGEKLAERT || p.lieferantFehlt || mengeZuKlaeren(p))));
+    .filter(x => x.offen && x.positionen.some(p => !p.eigenleistung && !p.istMuster && (idZuKlaeren(p) || p.lieferantFehlt || mengeZuKlaeren(p))));
   return { bestellungen, hinweis: zahlstatusFehlt ? ZAHLSTATUS_FEHLT : null };
 }
 

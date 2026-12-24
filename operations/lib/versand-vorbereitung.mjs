@@ -506,6 +506,8 @@ export async function legeSpeditionsEntwurfAn({ privat, kandidat, auftrag, zugan
 }
 
 const SPEDITIONSWEGE = ['GEL', 'Spedition'];
+/** Auftragstext fuer die Spedition kopiert (nicht Portalfelder, nicht GLS/DHL). */
+export const istTextKopie = v => v?.art === 'kopiert' && SPEDITIONSWEGE.includes(v.weg);
 /**
  * Ist die Sendung vielleicht schon per Mail beauftragt? { art: 'entwurf'|'kopiert', am } oder null. Kopiert zaehlt wie ein
  * Entwurf: den Auftragstext kopiert man, um ihn zu verschicken. Dann legt der Dienst nichts im GEL-Portal an.
@@ -515,7 +517,7 @@ export function mailauftragVon(zustand, orderId) {
   if (e) return { art: 'entwurf', am: e.am ?? null };
   // Vermerke von vor dem 24.12.2026 stehen nur unter `vorbereitet`.
   const v = zustand.vorbereitet?.[orderId];
-  const k = zustand.textKopiert?.[orderId] || (v?.art === 'kopiert' && SPEDITIONSWEGE.includes(v.weg) ? v : null);
+  const k = zustand.textKopiert?.[orderId] || (istTextKopie(v) ? v : null);
   return k ? { art: 'kopiert', am: k.am ?? null } : null;
 }
 /** Ein Mensch bestaetigt, dass per Mail nichts beauftragt ist: Spuren weg, Vermerk mit Name und Zeit. false = nichts (mehr) da. */
@@ -537,7 +539,13 @@ export const VORBEREITET_ARTEN = ['kopiert', 'felder', 'entwurf'];
 export function markiereVorbereitet(privat, orderId, art, weg, { jetzt = new Date(), kandidat = null } = {}) {
   if (!VORBEREITET_ARTEN.includes(art)) throw new Error('Unbekannte Art');
   // Ohne Stand der Karte (basis) gilt die Markierung nie: sie wuerde sonst auch fuer spaetere Teillieferungen stehen.
-  aendereZustand(privat, (z) => { z.vorbereitet[orderId] = { am: jetzt.toISOString(), art, weg: weg || null, basis: kandidat?.basis || null, stand: kandidat?.stand || null }; if (art === 'kopiert' && SPEDITIONSWEGE.includes(weg)) z.textKopiert[orderId] = { am: jetzt.toISOString(), weg }; }, { jetzt });
+  aendereZustand(privat, (z) => {
+    // Eine Mail-Spur, die nur unter `vorbereitet` steht, erst sichern: sonst loescht das Kopieren der Portalfelder die Sperre.
+    const alt = z.vorbereitet[orderId];
+    if (istTextKopie(alt)) z.textKopiert[orderId] ??= { am: alt.am ?? null, weg: alt.weg };
+    z.vorbereitet[orderId] = { am: jetzt.toISOString(), art, weg: weg || null, basis: kandidat?.basis || null, stand: kandidat?.stand || null };
+    if (istTextKopie({ art, weg })) z.textKopiert[orderId] = { am: jetzt.toISOString(), weg };
+  }, { jetzt });
 }
 
 /**

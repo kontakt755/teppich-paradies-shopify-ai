@@ -151,10 +151,15 @@ async function kopiere(text) {
 }
 
 async function markiere(orderId, art, weg) {
-  try { await orgSchreiben('/api/einkauf/auftragsstatus', { aktion: 'versandVorbereitet', orderId, art, weg }); } catch (e) {
+  let r = null;
+  try {
+    r = await orgSchreiben('/api/einkauf/auftragsstatus', { aktion: 'versandVorbereitet', orderId, art, weg });
+  } catch (e) {
     // Kopierter Auftragstext sperrt den Upload ins GEL-Portal: ohne Vermerk droht ein zweiter Auftrag. Sonst nur Anzeige.
     if (art === 'kopiert') toast(`Kopiert, aber nicht vermerkt (${e.message}). Bitte noch einmal kopieren, bevor die Mail rausgeht.`, 'crit', { dauer: 9000 });
   }
+  // Die Seite war veraltet: warnen und die aktuelle Karte zeigen.
+  if (r?.warnung) { toast(r.warnung, 'warn', { dauer: 15000 }); await neuLaden(); }
 }
 
 async function buchen(form) {
