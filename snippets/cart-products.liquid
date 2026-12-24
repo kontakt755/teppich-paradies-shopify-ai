@@ -749,6 +749,11 @@
     pointer-events: none;
   }
 
+  /* Wegkommen geht immer, auch wenn der frische Stand nach "Zurueck" nicht zu holen ist (Issue 3616) */
+  .cart-items-disabled :is(.close-button, .cart-items__empty-button) {
+    pointer-events: auto;
+  }
+
   .cart-page--empty .cart-items__wrapper {
     display: flex;
     flex-direction: column;
