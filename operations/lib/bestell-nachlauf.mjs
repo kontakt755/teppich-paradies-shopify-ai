@@ -23,6 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { leiteTodosAb } from '../../docs/ai-dashboard/lib/todos.mjs';
 import { verzugAmpel } from '../../docs/ai-dashboard/lib/auftrags-ablauf.mjs';
+import { liegendeWare, istAbholware } from './liegende-ware.mjs';
 
 export const nachlaufPfad = privat => path.join(privat, 'sekretaer', 'nachlauf.json');
 
@@ -34,8 +35,10 @@ export const NACHLAUF_ARTEN = Object.freeze({
   liefertermin: 'termin',
   nachhaken: 'verzug',
 });
+/** Arten aus lib/liegende-ware.mjs: der Sendungswaechter meldet sie zusaetzlich per Telegram. */
+export const LIEGEND_ARTEN = Object.freeze(['abholung-offen', 'versand-fehlt']);
 /** "geliefert" entsteht nur aus Beleg und Bestellung, nie aus einer To-do-Art. */
-export const NACHLAUF_KENNUNGEN = Object.freeze([...Object.values(NACHLAUF_ARTEN), 'geliefert']);
+export const NACHLAUF_KENNUNGEN = Object.freeze([...Object.values(NACHLAUF_ARTEN), 'geliefert', ...LIEGEND_ARTEN]);
 /** Belege, die beweisen, dass der Lieferant geliefert hat (ein Avis kuendigt nur an, eine AB bestaetigt nur). */
 export const LIEFERBELEG_ARTEN = Object.freeze(['lieferschein', 'rechnung']);
 
@@ -88,7 +91,7 @@ function lieferbelegFuer(orderId, alle, belegZeilen) {
  *   Verzug/Termin wird zu "geliefert", wenn ein Lieferschein oder eine Rechnung des Lieferanten nach der Bestellung vorliegt.
  * @returns {{ art: string, nr: string, seit: string|null, stufe: 'rot'|'gelb', link: string, belegArt?: string, belegDatum?: string }[]}
  */
-export function nachlaufEintraege({ bestellzeilen = [], statusAlle = {}, belegZeilen = null, jetzt = new Date() } = {}) {
+export function nachlaufEintraege({ bestellzeilen = [], statusAlle = {}, belegZeilen = null, kettelversand = null, jetzt = new Date() } = {}) {
   const todos = leiteTodosAb({ bestellzeilen, statusAlle, belegZeilen }, { sicht: 'alles', alle: true, jetzt });
   // Lieferant je Position (lineItemId) aus den Bestellzeilen - die Status-Eintraege kennen ihn nicht.
   const lieferantJe = new Map();
@@ -123,7 +126,8 @@ export function nachlaufEintraege({ bestellzeilen = [], statusAlle = {}, belegZe
       if (art === 'verzug' && !rot) continue;
       // Ware laut Beleg schon geliefert: statt "ueberfaellig" die Aufforderung, die Bestellung abzuschliessen.
       // Nur mit geladenen Belegen; ohne sie bleibt alles wie bisher.
-      const geliefert = (art === 'verzug' || art === 'termin') && Array.isArray(belegZeilen)
+      // Bei Abholware beweist die Rechnung nicht, dass die Ware bei uns ist: keine Entwarnung.
+      const geliefert = (art === 'verzug' || art === 'termin') && Array.isArray(belegZeilen) && !pos.some(p => p.status === 'bestellt' && istAbholware(p))
         ? lieferbelegFuer(orderId, pos, belegZeilen)
         : null;
       if (geliefert) {
@@ -134,6 +138,12 @@ export function nachlaufEintraege({ bestellzeilen = [], statusAlle = {}, belegZe
       const schluessel = `${art}:${nr}`;
       if (!zeilen.has(schluessel)) zeilen.set(schluessel, { art, nr, seit, stufe: rot ? 'rot' : 'gelb', link: nachlaufLink(art, nr) });
     }
+  }
+  for (const f of liegendeWare({ bestellzeilen, statusAlle, kettelversand, jetzt })) {
+    const name = nrZu.get(f.orderId) || '';
+    if (!NUMMER.test(name)) continue;
+    const nr = name.replace(/^#/, '');
+    zeilen.set(`${f.art}:${nr}`, { art: f.art, nr, seit: f.seit, stufe: 'rot', link: nachlaufLink(f.art, nr) });
   }
   return [...zeilen.values()].sort((a, b) => a.nr.localeCompare(b.nr) || a.art.localeCompare(b.art));
 }
