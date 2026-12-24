@@ -80,8 +80,6 @@ jobs:
         continue-on-error: true
         timeout-minutes: 8
         run: npm run -s webkit:tests
-        env:
-          TP_WEBKIT_FRIST_MS: '45000'
       - name: Safari-Tests sind rot
         if: steps.lauf.outputs.urteil == 'rot'
         run: |
