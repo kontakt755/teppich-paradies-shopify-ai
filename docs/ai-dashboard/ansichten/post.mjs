@@ -9,7 +9,7 @@ import { esc, fmtDate, fmtDateTime, toast } from '../kern/helfer.mjs';
 import { fetchEinkauf, orgSchreiben } from '../kern/api.mjs';
 import { render } from '../kern/render.mjs';
 import { kundenLinkWert } from '../lib/kunden-linkwert.mjs';
-import { AELTER_TAGE, GRUPPEN, STAENDE, bereichVon, gruppeVon, kurzZeit, sortiereVorgaenge, startAbschnitte, statusTeile, tagPlus, tagVon, teileZitat, verlaufMit, verlinkt } from '../lib/ladenpost.mjs';
+import { AELTER_TAGE, GRUPPEN, SCHLIESST, STAENDE, bereichVon, gruppeVon, kurzZeit, sortiereVorgaenge, startAbschnitte, statusTeile, tagPlus, tagVon, teileZitat, ungeoeffneteMails, verlaufMit, verlinkt } from '../lib/ladenpost.mjs';
 import { andereReiter, beiBriefWeg, briefBeginnen, briefEingabe, briefFuer, briefHinweis, briefKlick, briefMaske, briefOhneMail, letzteNeue, mailsGesehen, netzText, offeneBriefe } from './post-schreiben.mjs';
 
 const NEU_LADEN_MS = 60 * 1000;
@@ -195,9 +195,26 @@ function tu(pfad, rumpf, gut) {
  */
 const gesehen = () => (post.mail && post.kunde && neuereMail(post.mail) ? post.mail.gesehen : post.kunde?.gesehen || post.mail?.gesehen) || null;
 
+/** Mails, die an diesem Platz seit dem Laden der Seite geoeffnet wurden (nur Arbeitsspeicher). */
+const geoeffnet = new Set();
+/**
+ * Vor einem Klick, der den Kunden aus "zu tun" nimmt: Hat er seit unserem letzten Schritt mehrere Mails geschickt und
+ * ist eine davon noch ungeoeffnet, fragt die Ansicht (Weg 16). "Abbrechen" laesst alles, wie es ist.
+ */
+function alleGesehen(aktion) {
+  if (!SCHLIESST.includes(aktion) || !post.kunde) return true;
+  const { neu, ungeoeffnet } = ungeoeffneteMails({ verlauf: post.kunde.verlauf || [], eintraege: post.kunde.vorgang?.eintraege || [], offen: post.mail?.id || null, geoeffnet });
+  if (!ungeoeffnet) return true;
+  const von = post.kunde.name ? `Von ${post.kunde.name}` : 'Von diesem Kunden';
+  const da = neu === ungeoeffnet ? `${von} ${neu === 1 ? 'ist eine neue Mail da, die' : `sind ${neu} neue Mails da, die`} noch nicht geöffnet ${neu === 1 ? 'ist' : 'sind'}.`
+    : `${von} sind ${neu} neue Mails da, ${ungeoeffnet === 1 ? 'eine davon ist' : `${ungeoeffnet} davon sind`} noch nicht geöffnet.`;
+  return window.confirm(`${da} Bitte erst alle ansehen.\n\nTrotzdem eintragen?`);
+}
+
 async function vorgang(aktion, { text = '', nachfassenAm = null, an = null } = {}) {
   const id = post.wahl; const key = notizKey();
   if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return; }
+  if (!alleGesehen(aktion)) return;
   const name = post.kunde?.name || '';
   const v = await tu('post-vorgang', { id, aktion, text, wer: werBinIch(), ...(an ? { an } : {}), nachfassenAm, gesehen: gesehen(), klick: post.kunde?.vorgang?.klick ?? null }, r => klickMeldung(aktion, { name, an, r }));
   if (!v) return;
@@ -322,6 +339,7 @@ async function oeffne(id, neu = null) {
   post.mail = mail;
   zeichne();
   if (mail.fehler) return;
+  geoeffnet.add(id);
   if (!mail.gelesen) markiere(id, true);
   holeKunde(id);
 }

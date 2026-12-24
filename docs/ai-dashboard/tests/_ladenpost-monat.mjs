@@ -403,7 +403,12 @@ export async function monat({ seed, faelle = 520, personen = ['Anna', 'Ben', 'Ce
       // und keine Rueckfrage vor dem Senden.
       const seitKunde = fall?.letzteKunde.get(a) || '';
       const frueher = zustellungen.filter(x => x !== z && x.an.includes(a) && x.am > seitKunde && x.versuch?.sendeId !== v?.sendeId && (!v?.seit || x.am > v.seit) && !(v?.platz && x.versuch?.platz === v.platz));
-      if (v && !v.rueckfrage && frueher.length && v.art !== 'weiter' && !['outlook', 'kontakt@'].includes(v.wer)) P.doppelt.push({ adresse: a, fall: fall?.nr, wer: v.wer, am: z.am, seit: v.seit, seitKunde, vorher: frueher.map(x => x.versuch?.wer || '?'), vorherAm: frueher.map(x => x.am), ladenSchriebVorher: Boolean(fall?.vorgeschichte) || zustellungen.some(x => x !== z && x.an.includes(a) && x.versuch?.wer !== 'kontakt@' && x.am < frueher[0].am), autoDazwischen: [...s.mails.values()].some(x => x.art === 'auto' && x.adresse === a && x.am > frueher[0].am), sendeId: v.sendeId });
+      if (v && !v.rueckfrage && frueher.length && v.art !== 'weiter' && !['outlook', 'kontakt@'].includes(v.wer)) P.doppelt.push({ adresse: a, fall: fall?.nr, wer: v.wer, am: z.am, seit: v.seit, seitKunde, vorher: frueher.map(x => x.versuch?.wer || '?'), vorherAm: frueher.map(x => x.am), ladenSchriebVorher: Boolean(fall?.vorgeschichte) || zustellungen.some(x => x !== z && x.an.includes(a) && x.versuch?.wer !== 'kontakt@' && x.am < frueher[0].am), autoDazwischen: [...s.mails.values()].some(x => x.art === 'auto' && x.adresse === a && x.am > frueher[0].am), sendeId: v.sendeId,
+        // Bekannte Grenzen der Ladenpost, getrennt gezaehlt: Adresse nicht durchsuchbar (Hinweis beim Senden statt
+        // Rueckfrage) und Outlook-Mail bis drei Minuten neben einem Ladenpost-Versand an dieselbe Adresse (gilt bewusst als
+        // dessen Ablage, `aussen` in scripts/ladenpost-api.mjs).
+        nichtPruefbar: !echt.durchsuchbar(a),
+        ablageNah: frueher.every(x => x.versuch?.wer === 'outlook' && zustellungen.some(y => y !== x && y.an.includes(a) && y.versuch && !['outlook', 'kontakt@'].includes(y.versuch.wer) && Math.abs(Date.parse(y.am) - Date.parse(x.am)) <= 180_000)) });
       taten.push({ adresse: a, am: z.am, platz: v?.platz || v?.wer, wer: v?.wer, art: 'mail' });
       if (fall && v?.wer !== 'kontakt@' && a !== (fall.dritter && fall.adressen[1])) reagiere(fall, a, z);
     }
@@ -907,7 +912,7 @@ export async function monat({ seed, faelle = 520, personen = ['Anna', 'Ben', 'Ce
   const falsch = (nr, was) => { if (nr) urteil.set(nr, (urteil.get(nr) || new Set()).add(was)); };
   for (const b of P.befunde) falsch(b.fall, `verloren:${b.weg}`);
   // Nur kontakt@ schrieb dazwischen: beim ersten Kontakt mit Absicht nicht gezeigt (Vertraulichkeit), getrennt zaehlen.
-  for (const d of P.doppelt) falsch(d.fall, d.vorher.every(w => w === 'kontakt@') ? 'ohne-rueckfrage:kontakt' : 'ohne-rueckfrage:laden');
+  for (const d of P.doppelt) falsch(d.fall, d.vorher.every(w => w === 'kontakt@') ? 'ohne-rueckfrage:kontakt' : d.nichtPruefbar ? 'ohne-rueckfrage:nicht-pruefbar' : d.ablageNah ? 'ohne-rueckfrage:ablage-nah' : 'ohne-rueckfrage:laden');
   for (const f of P.falscheFragen) falsch(f.fall, `falsche-rueckfrage:${f.art}`);
   for (const o of P.offenTrotzAntwort) falsch(o.fall, 'offen-trotz-antwort');
   for (const h of haengt) falsch(h.fall, 'haengt');
