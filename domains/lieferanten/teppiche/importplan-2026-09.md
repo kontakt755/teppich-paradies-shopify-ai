@@ -35,7 +35,7 @@ Stand: 2026-09-29. Dieser Plan erzeugt keine Shopify-Schreibaktion.
 ## Datenregeln
 
 1. SKU: neue Artikelnummer aus der Excel-Datei als Text, einschließlich führender Nullen. EAN: gelieferten 13-stelligen Code übernehmen; Prüfziffer und Eindeutigkeit vor dem Schreiben validieren.
-2. Verkaufspreis: UVP unverändert in Euro übernehmen. Der Nutzer hat diese Regel am 2026-09-28 bestätigt. Einkaufspreis ausschließlich intern halten; keinen Vergleichspreis aus UVP ableiten.
+2. Verkaufspreis: **nicht** den UVP unverändert übernehmen. Die Regel vom 2026-09-28 ist seit 2026-09-30 überholt; es gilt die Preisregel für Lieferant B, privat in `lieferantendaten/PREISREGELN.md` (siehe `produktimport-standard-fellara.md`, Abschnitt „Preisregel“). Einkaufspreis ausschließlich intern halten; keinen Vergleichspreis aus UVP ableiten.
 3. Den gelieferten Design- und Farbcode ausschließlich als internen Zuordnungsschlüssel und in dafür vorgesehenen Metafeldern nutzen. Shopseitige Namen und Optionswerte aus den bestehenden Produktregeln ableiten; keine Lieferanten- oder Einkaufsinformationen in sichtbare Texte schreiben.
 4. Farben, Größen und Formen nur dort zu Varianten zusammenfassen, wo die Kombination eindeutig ist. Bei Stückartikeln ist ein Artikel genau eine Shopify-Variante. Wunschmaßartikel werden separat geplant, weil Preis pro m² und Maßkonfigurator eine andere Warenkorb-Logik brauchen.
 5. Produktmerkmale nur aus Excel oder offiziellen Herstellerangaben übernehmen. Widersprüche zwischen Zeilen und Katalog je Design auflösen, bevor ein Metafeld gesetzt wird.

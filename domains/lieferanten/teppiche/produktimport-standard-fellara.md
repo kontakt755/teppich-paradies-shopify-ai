@@ -63,8 +63,9 @@ Merges nach `main` blockt der Auto-Modus ohne ausdrueckliche Freigabe im Chat.
 
 ## Preisregel (Inhaber 2026-09-30 fuer Fellara)
 
-Preise und Kalkulation stehen privat. Bestaetigt 2026-09-30 fuer alle Artikel von Lieferant B;
-massgeblich ist der **Endpreis**.
+Der Verkaufspreis ist **nicht** der unveraenderte UVP. Die Regel steht nur privat in
+`lieferantendaten/PREISREGELN.md` (Abschnitt Lieferant B). Bestaetigt 2026-09-30 fuer alle Artikel
+von Lieferant B; massgeblich ist der **Endpreis**.
 
 ## Groessen (Inhaber 2026-09-30)
 

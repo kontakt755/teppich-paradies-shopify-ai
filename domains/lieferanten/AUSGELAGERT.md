@@ -19,5 +19,9 @@ sie die Kennungen im Shop sind und dort ohnehin oeffentlich stehen.
 | `domains/shopify/` (Einzeldateien) | Export der Linoleum-Produkte, Farbnummern JK 34 der Hausmarke, Sicherung des Import-Skills samt Patch-Skript | `CLAUDE.md` (Punkt 7 und 8), `domains/shopify/farbverwaltung.md` |
 | `data/`, `scripts/` (Einzeldateien) | Farbcode- und Bildliste Linie A-1, Bild-Scraper fuer Lieferant A, Einmal-Korrektur Elastium vom 2026-09-04 (ausgefuehrt) | `docs/elastium-test2-batch-upload.md` |
 
+Preisregeln je Lieferant, Rabattstufen und Grenzwerte fuer Werbetests stehen seit 2026-12-24 nur noch
+privat in `lieferantendaten/PREISREGELN.md` (gleicher Ordner wie `INHALT.md`). Wer Preise rechnet,
+liest dort nach; fehlt die Datei auf dem Rechner, nicht schaetzen, sondern den Inhaber fragen.
+
 Die Git-Historie enthaelt diese Dateien weiterhin; sie wird bewusst nicht umgeschrieben.
 Neue Lieferantendaten gehoeren direkt in den lokalen Ordner, nicht ins Repository.

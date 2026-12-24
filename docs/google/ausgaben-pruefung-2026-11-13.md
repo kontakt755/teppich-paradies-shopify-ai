@@ -1,7 +1,8 @@
 # Google Ads: Ausgaben ohne messbaren Kauf, 12.10.–10.11.2026 (Werkbank w-362)
 
-Google-Ads-Konto (Kontonummer privat), 30 Tage; Beträge stehen nur in der privaten Ablage. Quelle: Google-Ads-Oberfläche im
-angemeldeten Chrome (HYPD sah das Konto nicht). Analyse vom 11.11., Entscheidungen vom 13.11.
+Google-Ads-Konto (Kontonummer privat), 30 Tage; Beträge stehen nur in der privaten Ablage. Quelle:
+Google-Ads-Oberfläche im angemeldeten Chrome (HYPD sah das Konto nicht). Analyse vom 11.11.,
+Entscheidungen vom 13.11.
 
 ## Lesehinweis
 
@@ -38,14 +39,13 @@ bewusst nicht. Ohne neue Zahlen nicht erneut vorschlagen.
 ### Zu 5
 
 „vorwerk teppichboden werksverkauf“ (Search Teppichboden): wenige Kosten in 30 Tagen, kein Kauf,
-kein Gratismuster. Bleibt erlaubt, ebenso „vorwerk“
-(Inhaberentscheidung 07.10.). Erst wieder vorlegen, wenn der Begriff deutlich mehr kostet.
+kein Gratismuster. Bleibt erlaubt, ebenso „vorwerk“ (Inhaberentscheidung 07.10.). Erst wieder
+vorlegen, wenn der Begriff deutlich mehr kostet.
 
 ## Offen für den Inhaber
 
-- **Tagesbudget Teppich nach Maß höher als notiert.** Wer es wann erhöht hat, ist
-  nirgends vermerkt. Bleibt so, bis der Inhaber anders entscheidet. Budgetänderungen trifft
-  Claude nicht.
+- **Tagesbudget Teppich nach Maß höher als notiert.** Wer es wann erhöht hat, ist nirgends vermerkt.
+  Bleibt so, bis der Inhaber anders entscheidet. Budgetänderungen trifft Claude nicht.
 
 ## Budgetlage am 11.11.
 

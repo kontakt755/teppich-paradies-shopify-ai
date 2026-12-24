@@ -29,7 +29,7 @@ Dienst-Checkout) und im Shop-Admin (Vendor, Metaobjekt `tp_lieferant` Handle
 
 ## Preis (Inhaber 2026-10-22)
 
-Preise und Kalkulation stehen privat.
+Die Preisregel steht nur privat in `lieferantendaten/PREISREGELN.md` (Abschnitt Lieferant I).
 
 - Der Listen-EK liegt teils ueber den zuletzt bezahlten Portalpreisen; bei einer neuen
   Preisliste Preise neu rechnen (Freigabe Inhaber, AGENTS.md).

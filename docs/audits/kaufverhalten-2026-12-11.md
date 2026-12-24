@@ -111,10 +111,9 @@ Einen Trichter je Warengruppe ab Produktansicht gibt Shopify nicht her (kein Pro
 ### 6. Hartboden wird angesehen und bis zur Kasse gebracht, aber nicht gekauft
 
 - **Beleg:** Klickvinyl, Laminat, Parkett: keine Bestellung in 90 Tagen; Vinyl von der Rolle nur
-  einzelne. Dagegen mehrere abgebrochene Checkouts mit Hartboden, darunter der größte des
-  Zeitraums. Einstiege ohne
-  einen Warenkorb: ein Klickvinyl-Produkt mit 31 Sitzungen und 94 % Absprung, Mosaikparkett 24
-  Sitzungen und 88 %, Kategorie Klebevinyl 54 Sitzungen.
+  einzelne. Dagegen mehrere abgebrochene Checkouts mit Hartboden, darunter der größte des Zeitraums.
+  Einstiege ohne einen Warenkorb: ein Klickvinyl-Produkt mit 31 Sitzungen und 94 % Absprung,
+  Mosaikparkett 24 Sitzungen und 88 %, Kategorie Klebevinyl 54 Sitzungen.
 - **Vermutung:** Offen, nicht am Live-Shop geprüft. Bei hohen Summen liegt der Abbruch nahe an Versandkosten (Palette), Lieferzeit oder Zahlart; das Produkt mit 94 % Absprung antwortet mit 200 und zeigt einen Preis.
 - **Empfehlung:** Paketware-Checkout mit einer großen Menge bis zur Versandauswahl durchspielen (ohne zu bestellen) und Versandkosten, Lieferzeit und Zahlarten notieren; der größte abgebrochene Checkout steht im Admin.
 

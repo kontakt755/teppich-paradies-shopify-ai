@@ -15,7 +15,7 @@ Gemeint sind Gewerbekunden, die **Teppichboden als Ware kaufen** (und selbst ver
 - **Bestand:** Der Shop liefert keinen Beleg für Gewerbeaufträge. Unter den bezahlten Warenbestellungen seit 15.09.2026 trägt keine einen Firmennamen. Gewerbe ist im Shop nicht erkennbar, deshalb zählt die Kampagne zusätzlich Anfragen (Abschnitt 8).
 - **Nachfrage:** klein. Für Teppichboden und Teppichfliesen im Gewerbe rund 600 Suchen im Monat bundesweit, mit allgemeinen Boden-Begriffen rund 900 (Abschnitt 3). Wettbewerb hoch, Gebote für den oberen Seitenbereich 0,7 bis 5,3 €.
 - **Gegner:** Hersteller, Objektspezialisten und große Onlinehändler. Mit Ware allein ist das ein harter Markt. Deshalb nur ein kleiner Test mit klarem Abbruch.
-- **Vorschlag:** kleines Tagesbudget für 6 Wochen mit Gebotsdeckel, zusätzlich zum bisherigen Budget. Abbruch bei einer festen Kostengrenze ohne Anfrage oder Kauf. Beträge stehen nur in der privaten Ablage.
+- **Vorschlag:** kleines Tagesbudget für 6 Wochen mit Gebotsdeckel, zusätzlich zum bisherigen Budget. Abbruch bei einer festen Kostengrenze ohne Anfrage oder Kauf. Beträge stehen nur privat in `lieferantendaten/PREISREGELN.md`.
 
 ## 3. Suchbegriffe (nur lesend geprüft)
 
@@ -47,7 +47,7 @@ Heutige Gewerbe-Treffer im Konto (13.08.–10.11.): viele Suchbegriffe mit Gewer
 
 ## 5. Kampagnentyp
 
-Neue Such-Kampagne „TP | Search | Gewerbe Ware“, nur Suchnetzwerk (kein Displaynetzwerk), keine Smart-Funktionen, kein Keyword-Vorschlag-Automatismus (am 24.10. abgeschaltet, nicht wieder einschalten). Gebotsstrategie zunächst Klicks maximieren mit Maximalgebot; auf Conversions umstellen erst, wenn genug Käufe oder Anfragen vorliegen. Schlüsselwörter als Wortgruppe oder genau, kein weitgehend passend.
+Neue Such-Kampagne „TP | Search | Gewerbe Ware“, nur Suchnetzwerk (kein Displaynetzwerk), keine Smart-Funktionen, kein Keyword-Vorschlag-Automatismus (am 24.10. abgeschaltet, nicht wieder einschalten). Gebotsstrategie zunächst Klicks maximieren mit Maximalgebot; auf Conversions umstellen erst, wenn genug Käufe oder Anfragen vorliegen (Höhe und Schwelle privat in `lieferantendaten/PREISREGELN.md`). Schlüsselwörter als Wortgruppe oder genau, kein weitgehend passend.
 
 Kein Shopping-Ableger: „Shopping Teppichboden“ deckt Warenanfragen schon ab. Die neue Such-Kampagne ergänzt nur die Gewerbe-Begriffe, die dort nicht gezielt bedient werden.
 
@@ -115,20 +115,20 @@ Erst bauen, wenn der Test freigegeben ist und die Kollektionsseiten allein zu we
 
 ## 10. Budget und Abbruch
 
-**Vorschlag: kleines Tagesbudget, 6 Wochen, mit Gebotsdeckel, on top** (Beträge nur privat; nicht aus „Shopping Teppichboden“ nehmen).
+**Vorschlag: kleines Tagesbudget, 6 Wochen, mit Gebotsdeckel, on top** (Beträge privat in `lieferantendaten/PREISREGELN.md`; nicht aus „Shopping Teppichboden“ nehmen).
 
 Begründung: Das Volumen ist klein (rund 600 bis 900 Suchen im Monat bundesweit). Bei hohem Wettbewerb ist mit Anzeigen auf den vorderen Plätzen realistisch nur ein Teil davon erreichbar. Ein kleines Tagesbudget deckt das ab; ein doppelt so hohes würde das Volumen nicht ausschöpfen. Das ist eine Annahme, keine Zusage: Der Planer liefert nur bundesweite Werte, Gebotsplätze schwanken.
 
 **Abbruchkriterien:**
-- Kostengrenze erreicht ohne Kauf und ohne Anfrage: pausieren;
-- nach 6 Wochen zu wenige Käufe und Anfragen (Grenze nur privat): beenden;
-- Suchbegriffe, die Dienstleistung, Vinyl oder Privatkunden zeigen: sofort als Negative eintragen, nicht erst nach zwei Wochen, wenn sie einen spürbaren Teil der Klicks ausmachen.
+- Kostengrenze (`lieferantendaten/PREISREGELN.md`) erreicht ohne Kauf und ohne Anfrage: pausieren;
+- nach 6 Wochen zu wenige Käufe und Anfragen (Grenze ebenfalls dort): beenden;
+- Suchbegriffe, die Dienstleistung, Vinyl oder Privatkunden zeigen: sofort als Negative eintragen, nicht erst nach zwei Wochen, wenn sie einen spürbaren Teil der Klicks ausmachen (Anteil ebenfalls dort).
 
 **Weiterführen**, wenn Kosten je Kauf oder Anfrage unter dem Wert eines Gewerbe-Warenauftrags liegen. Der Auftragswert ist nicht belegt und kommt von Ahmet.
 
 ## 11. Offene Entscheidungen (an Ahmet)
 
-1. **Budget und Start:** Empfehlung: Test mit kleinem Tagesbudget für 6 Wochen freigeben, zusätzlich zum bisherigen Budget, Start nach Klärung der unbekannten Anzeige. Alternativen: doppeltes Tagesbudget oder erst nach der Black Week (ab 01.12.).
+1. **Budget und Start:** Empfehlung: Test mit kleinem Tagesbudget für 6 Wochen freigeben, zusätzlich zum bisherigen Budget, Start nach Klärung der unbekannten Anzeige. Alternativen: doppeltes Tagesbudget oder erst nach der Black Week (ab 01.12.). Beträge privat in `lieferantendaten/PREISREGELN.md`.
 2. **Wert eines Gewerbe-Warenauftrags:** typische Menge und Preis, Spedition ja/nein. Damit lässt sich ausrechnen, was ein Kauf oder eine Anfrage kosten darf.
 
 ## 12. Nicht geprüft

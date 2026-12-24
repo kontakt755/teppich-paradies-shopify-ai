@@ -12,7 +12,7 @@ nicht bewertet. Der interne Abgleich (2026-11-04, privat abgelegt, nicht Teil di
 Berichts) spricht ebenfalls gegen einen breiten Start.
 
 **Entscheidung des Inhabers (2026-11-04):** eBay wird trotzdem angegangen, mit einer begrenzten Auswahl.
-Umfang und Preisregel stehen in der privaten Ablage. Eingestellt ist noch nichts.
+Umfang und Preisregel stehen privat in `lieferantendaten/PREISREGELN.md`. Eingestellt ist noch nichts.
 
 ## Datengrundlage
 
@@ -123,7 +123,7 @@ Verkäufer nicht sicher ausgewertet. Keiner der Verkäufer steht in unserem priv
 ## Empfehlung für den Start
 
 1. **Kein breiter Start zu Shop-Preisen.** Der Inhaber startet deshalb gezielt mit einer begrenzten Auswahl, siehe oben.
-2. **Interner Abgleich:** Er spricht gegen einen breiten Start. Offene Punkte dazu stehen in der privaten Ablage.
+2. **Interner Abgleich:** Er spricht gegen einen breiten Start. Offene Punkte dazu stehen privat in `lieferantendaten/PREISREGELN.md`.
 3. **Nur falls diese Preise tragen, kleiner Test.** Nach Nachfrage und wenigen Anbietern kämen zuerst **Kunstrasen und Klickvinyl** infrage.
 4. **Vorerst nicht:** Sockelleisten und Wohnteppiche wegen Preiskampf und vieler Anbieter.
 5. **Nadelfilz nur nach Prüfung:** Die Nachfrage dort ist stark durch Bastelfilz verzerrt.
@@ -134,7 +134,7 @@ Unsere Stärke im Shop (Beratung, Maß, Muster, Montage) lässt sich aus diesen 
 ## Offene Entscheidungen für den Inhaber
 
 1. **Interner Abgleich:** Offene Punkte klären oder eBay vorerst zurückstellen.
-2. **Preisstrategie:** wird intern entschieden.
+2. **Preisstrategie:** wird intern entschieden (Optionen privat in `lieferantendaten/PREISREGELN.md`).
 3. **Konto:** Ein Firmenkonto mit Verkäufer-Cockpit besteht. Ob es für den Neustart taugt (Status, Rechtstexte, Zahlungsdaten), ist nicht geprüft.
 4. **Anbindungs-App:** Nicht recherchiert; erst nötig, wenn der Test beschlossen ist.
 5. **Rechtstexte:** Impressum, Widerruf, AGB, Datenschutz; Widerruf bei Zuschnitt gesondert prüfen lassen.

@@ -13,9 +13,8 @@ Kosten, Budgets und Bestellungen stehen nur in der privaten Ablage; hier steht d
 - **0 Conversions im Zeitraum.** Google Ads hat trotz laufender Ausgaben keinen Kauf und
   keinen Lead gezählt.
 - **Die Suchbegriffe sind nicht das Problem.** Nur 31 von mehreren tausend Begriffen kosten ≥ 1 €,
-  und fast alle passen zum Sortiment. Die vorhandenen Ausschlusslisten
-  decken die unpassenden Themen schon ab. Neu gesetzt: **1 Negativ-Keyword** („parchet“,
-  rumänisch für Parkett).
+  und fast alle passen zum Sortiment. Die vorhandenen Ausschlusslisten decken die unpassenden Themen
+  schon ab. Neu gesetzt: **1 Negativ-Keyword** („parchet“, rumänisch für Parkett).
 - **Hebel liegen woanders:** (a) Shopping Vinyl verbraucht den größten Anteil ohne Kauf,
   (b) der weit überwiegende Teil der Kosten läuft auf dem Smartphone, (c) die Messung zeigt nur
   einen Teil der Käufe, sodass die Entscheidung am 31.10. auf unvollständigen Zahlen beruhen würde.
@@ -80,8 +79,8 @@ Das Shopping-Publikum springt also nahezu sofort ab.
 
 - **Smartphone verursacht den weit überwiegenden Teil der Kosten**, Computer und Tablet wenig.
   Der Klickpreis ist auf allen Geräten ähnlich, also kein Preisunterschied, nur Menge.
-- Wochentag: gleichmäßig (Donnerstag höher, weil drei Donnerstage im
-  Zeitraum liegen). Keine Wochentagsanpassung begründbar.
+- Wochentag: gleichmäßig (Donnerstag höher, weil drei Donnerstage im Zeitraum liegen). Keine
+  Wochentagsanpassung begründbar.
 - Ort: alle Kampagnen **Deutschland**, keine Standortausschlüsse. Eine Auswertung nach
   Bundesland oder Stadt wäre ohne Conversions nicht aussagekräftig und wurde nicht erhoben.
 - Tageszeit: nicht ausgewertet (die Oberfläche lieferte nur Kampagne × Stunde; ohne
@@ -112,24 +111,21 @@ Es wurden bewusst **keine** Marken oder lokalen Begriffe ausgeschlossen („vorw
 ## 8. Empfehlungen für den 31.10. (nichts davon heute umgesetzt)
 
 1. **Zuerst die Messung klären, dann entscheiden.** Bis dahin sind 0 Conversions kein Beweis.
-   Prüfen: Kauf-Conversion „Kauf Ware (GA4, ohne Muster)“ gegen die Shopify-Bestellungen, GA4
-   „Paid Search“ gegen die Such-Klicks, welche der Schlüsselereignisse
-   in Google Ads als Conversion ankommen. Ohne belegte Käufe ist „Klicks maximieren“ ohnehin
-   die einzig mögliche Strategie.
-2. **Shopping Vinyl am 31.10. abschalten, wenn bis dahin kein Vinyl-Kauf aus
-   Anzeigen belegt ist.** Begründung: größter Kostenanteil, 0 Conv.,
-   Paid Shopping springt fast sofort ab, und die Käufe kommen laut Shopify aus
-   Teppich nach Maß und Teppichboden. Das frei werdende Budget danach auf **Teppich nach Maß** geben:
-   Die Kampagne hat nur wenige Klicks und Impressionen. Dort ist das
+   Prüfen: Kauf-Conversion „Kauf Ware (GA4, ohne Muster)“ gegen die Shopify-Bestellungen, GA4 „Paid
+   Search“ gegen die Such-Klicks, welche der Schlüsselereignisse in Google Ads als Conversion
+   ankommen. Ohne belegte Käufe ist „Klicks maximieren“ ohnehin die einzig mögliche Strategie.
+2. **Shopping Vinyl am 31.10. abschalten, wenn bis dahin kein Vinyl-Kauf aus Anzeigen belegt ist.**
+   Begründung: größter Kostenanteil, 0 Conv., Paid Shopping springt fast sofort ab, und die Käufe
+   kommen laut Shopify aus Teppich nach Maß und Teppichboden. Das frei werdende Budget danach auf
+   **Teppich nach Maß** geben: Die Kampagne hat nur wenige Klicks und Impressionen. Dort ist das
    Gebot der Engpass, nicht das Budget.
-3. **Search Teppichboden behalten, nicht erhöhen.** Beste Kennzahlen im Konto,
-   aber hoher Rangverlust und fast nur Klicks vom Smartphone. Vor einer Budgeterhöhung die mobile Zielseite
+3. **Search Teppichboden behalten, nicht erhöhen.** Beste Kennzahlen im Konto, aber hoher
+   Rangverlust und fast nur Klicks vom Smartphone. Vor einer Budgeterhöhung die mobile Zielseite
    (Angebotsanfrage, Telefon, WhatsApp) mit dem Telefon durchspielen; die Anzeigengruppe
-   „Teppichboden allgemein“ ist die erste Kandidatin für engere
-   Keywords.
-4. **Shopping Teppichboden und Laminat & Parkett unverändert lassen.** Beide laufen im
-   Budget-Limit bei sehr geringer Klickrate; Erhöhung ohne Beleg wäre
-   Geldverbrennung. Auswertung gemeinsam am 31.10.
+   „Teppichboden allgemein“ ist die erste Kandidatin für engere Keywords.
+4. **Shopping Teppichboden und Laminat & Parkett unverändert lassen.** Beide laufen im Budget-Limit
+   bei sehr geringer Klickrate; Erhöhung ohne Beleg wäre Geldverbrennung. Auswertung gemeinsam am
+   31.10.
 5. **Search Vinyl bleibt pausiert** (0 Conv. im Zeitraum).
 
 Schätzung zum Stand: Strukturell schon gestoppt sind seit dem 15.10. die Rollenware im

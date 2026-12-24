@@ -96,7 +96,7 @@ Stand 2026-10-16: Liste abgeschlossen bis auf S-10 (EK-Rest) und S-16 (eigener V
 ## S-15 Welle 1 (2026-09-20)
 - Entscheidung Ahmet: Rabattstufen und Auswahl freigegeben (Laufzeit 4 Wochen), Preise laut ihm 30 Tage unveraendert -> heutiger Preis ist der Streichpreis.
 - Umfang: ein kleiner Teil der Teppichboeden, nur Rollenware der Hauptkollektion, Premium ohne Rabatt.
-- Endungen bleiben (,90 Rollenpreis / ,00 Wunschmass-Variante); gleicher Prozentsatz fuer alle Varianten eines Produkts. Stufen, Produktliste und Auswahlregel stehen nur in der privaten Ablage.
+- Endungen bleiben (,90 Rollenpreis / ,00 Wunschmass-Variante); gleicher Prozentsatz fuer alle Varianten eines Produkts. Stufen, Produktliste und Auswahlregel stehen nur privat in `lieferantendaten/PREISREGELN.md`.
 - Technik: `compareAtPrice` = alter Preis, `aktion.start` 2026-09-20, `aktion.ende` 2026-10-18, `aktion.klasse`. Folge laut Regel: auf diesen Produkten steht der Aktionshinweis statt des Kostenlos-Versprechens.
 - Nicht enthalten: Teppiche nach Mass (der ab-Preis zeigt keinen Streichpreis - braucht Theme-Arbeit, S-30), Fliesen, Vinyl.
 - Detailtabelle, Auftragsdateien, Soll-Stand und RUECKSTELLEN-Datei liegen lokal unter `~/teppich-paradies-analyse/rabattplan/` (Preisstrategie gehoert nicht ins oeffentliche Repo).

@@ -53,7 +53,7 @@ Leistung "Malerarbeiten" und passende Zusatzkategorie ergänzen, Leistungsbeschr
 
 ### 3. Kampagne (pausiert, nur als Entwurf)
 
-- Name `TP | Search | Maler + Boden lokal`, Tagesbudget legt der Inhaber fest, Gebote zunächst "Klicks maximieren" mit CPC-Obergrenze; Umstellung auf Conversions erst nach genügend Anfragen.
+- Name `TP | Search | Maler + Boden lokal`, Tagesbudget legt der Inhaber fest (Vorschlag privat in `lieferantendaten/PREISREGELN.md`), Gebote zunächst "Klicks maximieren" mit CPC-Obergrenze; Umstellung auf Conversions erst nach genügend Anfragen.
 - Standort: Radius um Oranienburg (ca. 50 km) und ganz Berlin. Gebotsanpassung: plus für Oranienburg/Oberhavel/Berlin-Nord, minus für weit entfernte Berliner Bezirke (Annahme, wird nach den ersten Suchbegriffen angepasst).
 - Anzeigengruppen: (1) Maler: `wohnung streichen lassen`, `wände streichen lassen`, `maler oranienburg`, Ortsvarianten; (2) Kombi: `maler und bodenleger`, `renovierung wohnung`; (3) Boden verlegen lassen als Einstieg zur Kombi.
 - Keyword-Typ Phrase und Exakt, keine breiten Keywords. Negative: selber, selbst, Anleitung, DIY, Wandfarbe kaufen, Ausbildung, Stellenangebot, Gehalt, Fassade, Auto.
@@ -80,7 +80,7 @@ Branch, PR, `npm run -s pruefen`, main, Preview, Live nach Skill `deploy`. Remot
 | Leistungsumfang (tapezieren, Spachteln, Decken) | Inhaber | nur Bestätigtes erscheint auf der Seite |
 | Qualifikation/Meisterbetrieb, Versicherung | Inhaber | nur Belegtes wird behauptet |
 | Vorher-Nachher-Fotos von Malerarbeiten | Inhaber | keine KI-Bilder für echte Referenzen |
-| Tagesbudget, Zielpreis je Anfrage | Inhaber | Vorschlag in der privaten Ablage |
+| Tagesbudget, Zielpreis je Anfrage | Inhaber | Vorschlag privat in `lieferantendaten/PREISREGELN.md` |
 
 ### Acceptance criteria
 
@@ -99,5 +99,5 @@ Fassade, Shop-Produkte für Wandfarbe, Preisänderungen, Hauptmenü, bestehende 
 
 - Kein Rabatt und kein Preis auf Seite und in Anzeigen; leere Zeile `kombi_vorteil` in der Section.
 - Leistungen: Wände, Decken, tapezieren innen. Keine Fassade.
-- Berlin ganz im Zielgebiet, Gebote nach Nähe angepasst; Budget und Zielpreis je Anfrage legt der Inhaber fest.
+- Berlin ganz im Zielgebiet, Gebote nach Nähe angepasst; Budget und Zielpreis je Anfrage legt der Inhaber fest (Annahmen privat in `lieferantendaten/PREISREGELN.md`).
 - Umsetzung: `templates/page.maler-oranienburg.json`, `sections/tp-maler-service.liquid`, Formular-Thema `maler`, Control-Center-Leistung `maler`, Entwürfe unter `docs/google/maler-boden-search-entwurf-2026-11-27.md`, `docs/seo/gbp-malerarbeiten-2026-11-27.md`, Livegang in `domains/shopify/raumausstattung-oranienburg-livegang.md`.

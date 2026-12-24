@@ -117,8 +117,8 @@ den Preisvergleich zu öffnen.
 - Vorliegende Preislisten sind veraltet (J 03/2024, K 09/2022); Anfrage nach aktuellen
   Listen, Coupon- und Frachtkonditionen, Datenblättern und Bildern liegt als Entwurf im
   Postfach. Kandidaten (je Lieferant rund 7) nur lokal, Einkaufspreise nie im Repository.
-- Preisregeln (Inhaber 2026-11-04): K = UVP laut aktueller Liste; J = feste Kalkulationsregel, nur privat (siehe `docs/shop-decisions.md`). Offen:
-  Auswahl der Qualitäten nach den aktuellen Listen.
+- Preisregeln für J und K (Inhaber 2026-11-04) stehen nur privat in
+  `lieferantendaten/PREISREGELN.md`. Offen: Auswahl der Qualitäten nach den aktuellen Listen.
 
 ### Preislisten im Postfach (geprüft 2026-11-05)
 
@@ -136,8 +136,9 @@ den Preisvergleich zu öffnen.
 
 - Grundlage: J-Liste gültig ab 01.01.2026 (vom Inhaber hochgeladen). K-„Preisliste 2026“ ist
   nur die Fliesenliste (19 Qualitäten); keine unserer 69 Teppichfliesen stammt von K.
-- Gerechnet nach der Kalkulationsregel des Inhabers; Regel, Zuschläge und Einzelpreise stehen nur
-  in der privaten Ablage. Polmaterial unbekannt, deshalb mit dem höchsten Zuschlag als Obergrenze.
+- Gerechnet nach der Kalkulationsregel des Inhabers; Regel und Rechenweg stehen nur privat in
+  `lieferantendaten/PREISREGELN.md`. Polmaterial unbekannt, deshalb mit dem höchsten Zuschlag als
+  Obergrenze.
 - Nur Qualitäten mit Couponpreis kommen in Frage (Zuschnitt je Kunde). Die günstigsten liegen in
   der Preisklasse Preiswert und passen damit in die Lücke im günstigen Segment. Die
   Filzrücken-Qualitäten ohne Couponpreis gibt es nur als ganze Rolle; das wäre Lagerware im
