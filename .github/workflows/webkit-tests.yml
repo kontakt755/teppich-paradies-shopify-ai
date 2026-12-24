@@ -2,9 +2,10 @@ name: WebKit-Tests
 
 # Safari-Tests (WebKit) fuer PRs. Die PR-Validierung hat kein WebKit und ueberspringt sie.
 #
-# Rein informativ, blockiert keinen PR: Der Job bleibt auch bei einem Befund gruen, denn
-# `gh pr checks` und tp-ship werten jeden roten Check als "CI rot". Der Befund steht als
-# Warnung am Lauf und als eigener neutraler (grauer) Check "WebKit-Befund: ..." am PR.
+# Rot:  WebKit lief, und mindestens ein Test ist rot - ein echter Befund, vor dem Merge beheben.
+# Grau: Lauf nicht beendet oder Test uebersprungen, kein Urteil (z. B. haengender Paketserver).
+#       Der Job bleibt dann gruen, daneben steht ein neutraler Check "WebKit ohne Urteil: ...".
+#       Blockiert nicht; von Hand auf dem Mac nachpruefen: npm run -s webkit:tests
 #
 # Ohne WebKit-Test im Stand endet der Job nach dem Checkout in Sekunden.
 #
@@ -21,7 +22,9 @@ on:
       - 'sections/**'
       - 'snippets/**'
       - 'templates/**'
+      - 'locales/**'
       - 'qa/tests/**'
+      - 'qa/browser-resolver.mjs'
       - 'package-lock.json'
       - 'scripts/webkit-tests.mjs'
       - 'scripts/browser-zaehlung.mjs'
@@ -37,18 +40,22 @@ concurrency:
 
 jobs:
   webkit:
-    name: WebKit (informativ)
+    name: WebKit (Safari)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
-      # Bricht der Lauf ab (Zeitgrenze, Installation), gibt es kein "fertig": auch das ist ein Befund.
-      befund: ${{ steps.lauf.outputs.befund || (steps.auswahl.outputs.anzahl != '0' && steps.lauf.outputs.fertig != 'ja' && 'Lauf nicht beendet') || '' }}
+      # Ohne Urteil des Skripts (Installation, Zeitgrenze, Runner) gilt der Lauf als nicht beendet.
+      offen: ${{ steps.lauf.outputs.urteil == 'offen' && steps.lauf.outputs.befund || (steps.auswahl.outputs.anzahl != '0' && !steps.lauf.outputs.urteil && 'Lauf nicht beendet') || '' }}
       text: ${{ steps.lauf.outputs.text }}
+    # Alle Schritte bis auf den letzten duerfen scheitern: rot wird der Job nur durch ein Urteil "rot".
     steps:
-      - uses: actions/checkout@v7
+      - continue-on-error: true
+        uses: actions/checkout@v7
       - id: auswahl
+        continue-on-error: true
         run: node scripts/webkit-tests.mjs --liste
-      - if: steps.auswahl.outputs.anzahl != '0'
+      - if: steps.auswahl.outputs.anzahl > 0
+        continue-on-error: true
         uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -57,7 +64,7 @@ jobs:
       # Minuten an einem Ubuntu-Paketserver: apt soll dort schnell neu ansetzen, und der Schritt hat
       # eine enge Grenze, damit der PR nicht lange auf "pending" steht.
       - id: vorbereiten
-        if: steps.auswahl.outputs.anzahl != '0'
+        if: steps.auswahl.outputs.anzahl > 0
         continue-on-error: true
         timeout-minutes: 4
         run: |
@@ -69,17 +76,23 @@ jobs:
         env:
           PUPPETEER_SKIP_DOWNLOAD: 'true'
       - id: lauf
-        if: steps.auswahl.outputs.anzahl != '0' && steps.vorbereiten.outcome == 'success'
+        if: steps.auswahl.outputs.anzahl > 0 && steps.vorbereiten.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 8
         run: npm run -s webkit:tests
+      - name: Safari-Tests sind rot
+        if: steps.lauf.outputs.urteil == 'rot'
+        run: |
+          echo "Echter Testbefund, rote Tests stehen im Schritt davor."
+          exit 1
 
-  # Eigener Job, weil nur er schreiben darf: Er fuehrt keinen Code aus dem PR aus.
-  befund:
-    name: WebKit-Befund melden
+  # Grau kann ein Job nicht selbst werden, nur ein eigens angelegter Check. Eigener Job, weil
+  # nur er schreiben darf: Er fuehrt keinen Code aus dem PR aus.
+  offen:
+    name: WebKit ohne Urteil melden
     needs: webkit
     # PRs aus Forks haben kein Schreibrecht; dort bleibt es bei der Warnung am Lauf.
-    if: needs.webkit.outputs.befund != '' && github.event.pull_request.head.repo.full_name == github.repository
+    if: needs.webkit.outputs.offen != '' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -88,13 +101,13 @@ jobs:
       - continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          BEFUND: ${{ needs.webkit.outputs.befund }}
+          BEFUND: ${{ needs.webkit.outputs.offen }}
           TEXT: ${{ needs.webkit.outputs.text }}
           SHA: ${{ github.event.pull_request.head.sha }}
           LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/check-runs" \
-            -f name="WebKit-Befund: $BEFUND" -f head_sha="$SHA" -f status=completed -f conclusion=neutral \
-            -f details_url="$LAUF" -f "output[title]=$BEFUND" \
-            -f "output[summary]=Informativ, blockiert nicht. Lauf: $LAUF" \
+            -f name="WebKit ohne Urteil: $BEFUND" -f head_sha="$SHA" -f status=completed -f conclusion=neutral \
+            -f details_url="$LAUF" -f "output[title]=$BEFUND - kein Urteil" \
+            -f "output[summary]=Kein Testbefund, aber Safari ist fuer diesen Stand nicht geprueft. Von Hand auf dem Mac nachpruefen (webkit:tests, Skill werkzeuge). Lauf: $LAUF" \
             -f "output[text]=$TEXT" --jq .html_url
