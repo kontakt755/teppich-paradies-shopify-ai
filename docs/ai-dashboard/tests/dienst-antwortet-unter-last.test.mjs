@@ -72,7 +72,7 @@ test('Takt-Reihe: abgelehnte Zusage eines Laufs wird gemeldet, nicht verschluckt
   assert.deepEqual(gemeldet, ['Zusage abgelehnt']);
 });
 
-test('/login antwortet in unter 1 Sekunde, waehrend 25 Takte je 60 ms rechnen', async () => mitServer(async (base) => {
+test('/login antwortet nach wenigen Takten und in unter 1 Sekunde, waehrend 25 Takte je 60 ms rechnen', async () => mitServer(async (base) => {
   await loginDauer(base); // Verbindung und Module einmal anwaermen
   const LAEUFE = 25;
   const JE_MS = 60;
@@ -86,13 +86,19 @@ test('/login antwortet in unter 1 Sekunde, waehrend 25 Takte je 60 ms rechnen', 
   assert.ok(ohneReihe > LAEUFE * JE_MS * 0.8, `Gegenprobe: am Stueck muss /login warten (${Math.round(ohneReihe)} ms)`);
 
   // Mit der Reihe: dieselbe Rechenarbeit, aber zwischen zwei Laeufen kommt die Anfrage dran.
-  const reihe = createTaktReihe();
-  fertig = 0;
-  for (let i = 0; i < LAEUFE; i += 1) reihe.einreihen(() => { rechne(JE_MS); fertig += 1; })();
-  const mitReihe = await loginDauer(base);
-  assert.ok(fertig < LAEUFE, 'die Antwort kam, waehrend noch gerechnet wurde');
-  assert.ok(mitReihe < 1000, `/login brauchte ${Math.round(mitReihe)} ms waehrend der Takte (am Stueck: ${Math.round(ohneReihe)} ms)`);
-  while (fertig < LAEUFE) await leerlauf();
+  // Gezaehlt werden die Takte bis zur Antwort (normal 2, unabhaengig von der Last), in jedem Versuch. Die Uhr bleibt fuer
+  // alles, was ausserhalb der Takte blockiert: Das ist jedes Mal langsam, eine Lastspitze trifft nicht drei Versuche.
+  const dauern = [];
+  while (dauern.length < 3 && !(dauern.at(-1) < 1000)) {
+    const reihe = createTaktReihe();
+    fertig = 0;
+    for (let i = 0; i < LAEUFE; i += 1) reihe.einreihen(() => { rechne(JE_MS); fertig += 1; })();
+    dauern.push(Math.round(await loginDauer(base)));
+    const bisAntwort = fertig;
+    while (fertig < LAEUFE) await leerlauf();
+    assert.ok(bisAntwort <= 8, `/login kam erst nach ${bisAntwort} von ${LAEUFE} Takten dran`);
+  }
+  assert.ok(dauern.at(-1) < 1000, `/login brauchte ${dauern.join(', ')} ms waehrend der Takte (am Stueck: ${Math.round(ohneReihe)} ms)`);
 }));
 
 // Nur synthetische Daten: Pseudonyme und erfundene Kunden.
