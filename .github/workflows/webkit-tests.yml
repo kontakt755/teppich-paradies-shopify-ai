@@ -69,7 +69,6 @@ jobs:
         timeout-minutes: 4
         run: |
           npm ci
-          sleep 900 # Wegwerf-Probe: haengender Paketserver
           echo 'Acquire::http::Timeout "20"; Acquire::Retries "2";' | sudo tee /etc/apt/apt.conf.d/99-tp-webkit
           npx playwright-core install --with-deps webkit
           # Fuer die Chromium-Tests derselben Dateien, Grund: pr-validation.yml
@@ -81,6 +80,8 @@ jobs:
         continue-on-error: true
         timeout-minutes: 8
         run: npm run -s webkit:tests
+        env:
+          TP_WEBKIT_FRIST_MS: '45000'
       - name: Safari-Tests sind rot
         if: steps.lauf.outputs.urteil == 'rot'
         run: |
