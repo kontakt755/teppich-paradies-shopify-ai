@@ -284,6 +284,15 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
   const sichern = () => schreibeJson(journalPfad(privat), journal);
   // Die Abholung fuehrt ihre eigene Sperre: eine dort abgelehnte Anmeldung gilt auch hier (Kontosperre).
   const gesperrt = () => Boolean(journal.anmeldungAbgelehnt || leseJson(path.join(privat, 'sekretaer', 'gel-abholung.json'), {})?.anmeldungAbgelehnt);
+  // Fehlt eine Anmeldeangabe, ruhen Upload und Abholung - auch ohne wartende Sendung. Einmal je Stoerung melden, nur mit Feldnamen.
+  if (konfig.aktiv && !gesperrt()) {
+    let fehlt = null;
+    try { leseGelZugang(privat); } catch (e) { fehlt = e.message; }
+    if (fehlt && journal.zugangGemeldet !== fehlt) {
+      journal.zugangGemeldet = fehlt; ergebnis.neu += 1;
+      melde(`${fehlt} – bis das eingetragen ist, wird nichts hochgeladen und kein Abholauftrag erkannt.`);
+    } else if (!fehlt && journal.zugangGemeldet) { delete journal.zugangGemeldet; ergebnis.neu += 1; }
+  }
   let passwort; let zugang; let gelZugang;
   let uploads = 0;
   // Fehlt das Passwort oder eine Anmeldeangabe, entfaellt nur der Upload; Vorbereitung, Meldungen und Telefon-Anfragen laufen fuer alle weiter.
