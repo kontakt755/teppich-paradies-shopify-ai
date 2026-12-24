@@ -864,7 +864,16 @@ test('LP5 Während der Frage vor dem Senden Ansicht oder Mail gewechselt: „Tro
     if (wechsel === 'ansicht') a.u.state.route.view = 'heute'; else a.post.wahl = 'm1';
     weiter();
     // Nicht senden, aber nie still: das Schreibfenster bekommt den Grund (Pruefung PR 3553, zweite Runde).
-    assert.match((await antwort)?.nichtGesendet || '', /^Nicht gesendet: Die Mail ist nicht mehr offen\. Dein Entwurf ist gespeichert/, wechsel);
+    const r = await antwort;
+    if (wechsel === 'ansicht') {
+      // Seite gewechselt: Grund beim Entwurf, aber keine Meldung auf der fremden Seite (Pruefung PR 3553, dritte Runde, P3).
+      assert.match(r?.nichtGesendet || '', /^Nicht gesendet: Du hattest die Seite gewechselt\. Dein Entwurf ist gespeichert/, wechsel);
+      assert.equal(r.still, true, wechsel);
+    } else {
+      // Andere Mail offen oder verschoben: der Text nennt den Weg ueber "Als neue Mail weiterschreiben".
+      assert.match(r?.nichtGesendet || '', /^Nicht gesendet: Die Mail ist nicht mehr offen\. Dein Entwurf ist gespeichert\..*„Als neue Mail weiterschreiben“/, wechsel);
+      assert.equal(r.still, undefined, wechsel);
+    }
   }
   // Ohne Wechsel bleibt "Abbrechen" ein schlichtes Nein (keine Meldung).
   let o = null;
@@ -887,6 +896,34 @@ test('LP5 Schreibfenster: Mail während der Frage nicht mehr offen: nichts gesen
   assert.deepEqual(s.u.toasts, [`Mail an kunde@example.com: ${grund}`], 'sichtbare Meldung');
   assert.equal(s.briefFuer(key)?.text, 'Guten Tag, anbei das Angebot.', 'Entwurf bleibt');
   assert.match(s.briefHinweis(null, null), /Senden nicht abgeschlossen:<\/strong> Mail an kunde@example\.com/, 'oben auffindbar');
+});
+
+test('LP5-P3 Schreibfenster: Seite während der Frage gewechselt: kein Toast, Grund und Entwurf bleiben', async () => {
+  const s = schreibfenster();
+  const key = s.briefBeginnen('antwort', { id: 'm2', betreff: 'Noch eine Frage', antwortAn: ['kunde@example.com'], an: 'laden@example.invalid', kopie: '', postfach: 'laden@example.invalid', dateien: [] }, { gesehen: '2026-12-23T09:55:00.000Z' });
+  s.briefFuer(key).text = 'Guten Tag.';
+  const grund = 'Nicht gesendet: Du hattest die Seite gewechselt. Dein Entwurf ist gespeichert, bitte noch einmal auf „Senden“ klicken.';
+  s.briefKlick({ target: { closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : sel === '[data-brief-senden]' ? {} : null) } }, { wer: 'Person A', zeichne() {}, gesendet() {}, vorDemSenden: async () => ({ nichtGesendet: grund, still: true }) });
+  await ruhe();
+  assert.equal(s.u.gesendet.length, 0);
+  assert.deepEqual(s.u.toasts, [], 'keine Meldung auf der fremden Seite');
+  assert.equal(s.briefFuer(key)?.fehler, grund, 'Grund steht beim Entwurf');
+  assert.match(s.briefHinweis(null, null), /Senden nicht abgeschlossen:<\/strong> Mail an kunde@example\.com/, 'oben auffindbar');
+});
+
+test('LP5-P3 Schreibfenster: Mail nicht mehr offen UND Entwurf im zweiten Reiter verworfen: kein „Entwurf ist gespeichert“', async () => {
+  const s = schreibfenster();
+  const key = s.briefBeginnen('antwort', { id: 'm2', betreff: 'Noch eine Frage', antwortAn: ['kunde@example.com'], an: 'laden@example.invalid', kopie: '', postfach: 'laden@example.invalid', dateien: [] }, { gesehen: '2026-12-23T09:55:00.000Z' });
+  s.briefFuer(key).text = 'Guten Tag.';
+  let ja;
+  const ziel = attr => ({ target: { closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : sel === attr ? { dataset: { briefWeg: key } } : null) } });
+  s.briefKlick(ziel('[data-brief-senden]'), { wer: 'Person A', zeichne() {}, gesendet() {}, vorDemSenden: () => new Promise(r => { ja = r; }) });
+  await ruhe();
+  s.briefKlick(ziel('[data-brief-weg]'), { wer: 'Person A', zeichne() {} });
+  ja({ nichtGesendet: 'Nicht gesendet: Die Mail ist nicht mehr offen. Dein Entwurf ist gespeichert.' }); await ruhe();
+  assert.equal(s.u.gesendet.length, 0);
+  assert.deepEqual(s.u.toasts, ['Nicht gesendet: Die Mail an kunde@example.com wurde inzwischen verworfen.']);
+  assert.equal(s.briefFuer(key), null, 'nicht wieder angelegt');
 });
 
 test('LP5 Schreibfenster: Entwurf während der Frage verworfen: „Trotzdem senden“ sendet nichts und sagt es', async () => {

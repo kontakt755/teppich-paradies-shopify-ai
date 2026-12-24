@@ -222,7 +222,10 @@ async function vorDemSenden(b) {
   const ja = await alleGesehen('senden');
   // Waehrend der Frage Ansicht oder Mail gewechselt (etwa "In Ordner legen" lief noch): im Zweifel nicht senden, aber nie
   // still - das Schreibfenster sagt es und behaelt den Entwurf (Pruefung PR 3553, zweite Runde).
-  if (!hier() || post.wahl !== b.id) return { nichtGesendet: 'Nicht gesendet: Die Mail ist nicht mehr offen. Dein Entwurf ist gespeichert, bitte noch einmal auf „Senden“ klicken.' };
+  // Seite gewechselt: keine Meldung auf der fremden Seite (still), der Grund steht beim Entwurf. Andere Mail offen oder die Mail
+  // verschoben: dann fuehrt der Weg ueber "Als neue Mail weiterschreiben" (Pruefung PR 3553, dritte Runde, P3).
+  if (!hier()) return { nichtGesendet: 'Nicht gesendet: Du hattest die Seite gewechselt. Dein Entwurf ist gespeichert, bitte noch einmal auf „Senden“ klicken.', still: true };
+  if (post.wahl !== b.id) return { nichtGesendet: 'Nicht gesendet: Die Mail ist nicht mehr offen. Dein Entwurf ist gespeichert. Öffne die Mail wieder und klicke noch einmal auf „Senden“; liegt sie nicht mehr hier, nimm „Als neue Mail weiterschreiben“.' };
   return Boolean(ja);
 }
 

@@ -225,6 +225,7 @@ async function entwurf(b, zeichne) {
 /**
  * `rueckfrage(b)`: nach einer Rueckfrage (409) - die Ansicht holt den Stand rechts neu, sonst lehnt der naechste Klick ab.
  * `vorDemSenden(b)`: Frage der Ansicht vor dem Senden (ungeoeffnete Kundenmail); false = nichts senden, Entwurf bleibt.
+ *   `{ nichtGesendet, still }`: nicht gesendet mit Grund beim Entwurf; `still` = ohne Toast (Seite gewechselt).
  */
 async function senden(b, { wer, platz = null, zeichne, gesendet, rueckfrage = null, vorDemSenden = null }) {
   // Sicherung: weicht der Bildschirm vom Speicher ab, geht nichts raus.
@@ -240,8 +241,9 @@ async function senden(b, { wer, platz = null, zeichne, gesendet, rueckfrage = nu
     try { weiter = await vorDemSenden(b); } finally { b.fragt = false; }
     // Nicht gesendet, weil sich waehrend der Frage etwas aenderte: sichtbar melden, der Entwurf bleibt (oben "Senden nicht
     // abgeschlossen … Weiterschreiben"). Verworfen (anderer Reiter): ebenfalls melden. Abgebrochen: Fokus zurueck auf "Senden".
-    if (weiter?.nichtGesendet) { b.fehler = weiter.nichtGesendet; merke(b); toast(`Mail an ${b.an}: ${b.fehler}`, 'err'); zeichne(); return; }
-    if (weiter && !briefe.has(b.key)) { toast(`Nicht gesendet: Die Mail an ${b.an} wurde inzwischen verworfen.`, 'err'); return; }
+    // Verworfen zuerst: dann gibt es keinen gespeicherten Entwurf mehr, den eine Meldung versprechen duerfte (P3).
+    if (weiter && !briefe.has(b.key)) { if (!weiter.still) toast(`Nicht gesendet: Die Mail an ${b.an} wurde inzwischen verworfen.`, 'err'); return; }
+    if (weiter?.nichtGesendet) { b.fehler = weiter.nichtGesendet; merke(b); if (!weiter.still) toast(`Mail an ${b.an}: ${b.fehler}`, 'err'); zeichne(); return; }
     if (!weiter) { document.querySelector('[data-brief-senden]')?.focus?.(); return; }
   }
   b.laeuft = true;
