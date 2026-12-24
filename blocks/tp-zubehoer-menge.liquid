@@ -344,26 +344,38 @@
 
           // Am window, damit weder Kaufformular noch Knopf-Animation den Klick vorher sehen.
           document.defaultView?.addEventListener('click', this.onKauf, true);
+          document.defaultView?.addEventListener('input', this.onMengeGetippt, true);
 
           this.render();
         }
 
         // Solange die Meldung steht, legt der Kaufknopf nichts ein (Issue 3617: "0" oder
         // "abc" kaufte 1 Stueck), sondern fuehrt zum Feld. Gilt auch fuer die Kaufleiste,
-        // sie klickt denselben Knopf.
+        // sie klickt denselben Knopf. Hat der Kunde die Menge selbst gewaehlt, gilt sie.
         onKauf = (event) => {
+          const feld = this.quantityInput();
+          const knopf = event.target.closest?.('button');
+          if (!feld || !knopf) return;
+          if (event.isTrusted && knopf.closest('quantity-selector-component')?.contains(feld)) this.mengeGewaehlt = true;
           if (this.box.hidden || this.result.textContent !== UNGUELTIG) return;
-          const knopf = event.target.closest?.('[type="submit"]');
-          const form = this.quantityInput()?.form;
-          if (!knopf || !form || knopf.form !== form) return;
+          if (knopf.type !== 'submit' || !feld.form || knopf.form !== feld.form) return;
+          if (this.mengeGewaehlt || Number(feld.value) > (Number(feld.min) || 1)) return;
           event.preventDefault();
           event.stopImmediatePropagation();
           this.input.scrollIntoView({ block: 'center' });
           this.input.focus({ preventScroll: true });
         };
 
+        // Nur echtes Tippen: setQuantity und das blosse Verlassen des Felds zaehlen nicht.
+        // Eine neue Eingabe in der Hilfe hebt die eigene Wahl wieder auf.
+        onMengeGetippt = (event) => {
+          if (event.target === this.input) this.mengeGewaehlt = false;
+          if (event.isTrusted && event.target === this.quantityInput()) this.mengeGewaehlt = true;
+        };
+
         disconnectedCallback() {
           document.defaultView?.removeEventListener('click', this.onKauf, true);
+          document.defaultView?.removeEventListener('input', this.onMengeGetippt, true);
           if (this.onChange) document.removeEventListener('change', this.onChange);
           if (this.onVariant) document.removeEventListener('variant:update', this.onVariant);
         }

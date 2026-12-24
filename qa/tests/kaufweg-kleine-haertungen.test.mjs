@@ -148,10 +148,13 @@ for (const [name, typ, executablePath] of BROWSER) {
     }
     await fall('Rolle: neue Farbe gibt es nicht in der Breite, erst zeigen, dann kaufen', 'rolle', async (s) => {
       await s.page.locator('[data-length-input]').fill('420');
+      // Kauf ueber die Kaufleiste: Der Knopf ist nicht im Bild.
+      await s.page.evaluate(() => { document.querySelector('main').style.paddingTop = '3000px'; window.scrollTo(0, 0); });
       await farbeDannKauf(s, 'Grün', 40);
+      await s.ruhe(); // laenger als das geplante Nachrechnen (120 ms)
       const hinweis = await s.page.evaluate(() => [...document.querySelectorAll('[data-cta-hint], .tp-rwc-cta-hint')].filter((e) => !e.hidden).map((e) => e.textContent).join());
       assert.match(hinweis, /^Ihre Angaben haben sich geändert/);
-      await s.ruhe();
+      assert.equal(await s.page.evaluate(() => { const r = document.querySelector('.tp-rwc-cta').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), true, 'Knopf im Bild');
       assert.deepEqual(s.adds, []);
       await s.page.locator('.tp-rwc-cta').click();
       await s.ruhe();
@@ -176,6 +179,37 @@ for (const [name, typ, executablePath] of BROWSER) {
         assert.deepEqual(s.adds, [[7, 3]]);
       });
     }
+    // Die selbst gewaehlte Menge gilt, auch wenn in der Hilfe noch "0" steht.
+    const gewaehlt = {
+      'Plus auf 5': [5, async (page) => { for (let i = 0; i < 4; i++) await page.locator('[name=plus]').click(); }],
+      '5 getippt': [5, (page) => page.locator('[name=quantity]').pressSequentially('5')],
+      'bewusst 1 (Plus, Minus)': [1, async (page) => { await page.locator('[name=plus]').click(); await page.locator('[name=minus]').click(); }],
+    };
+    for (const [wie, [menge, waehlen]] of Object.entries(gewaehlt)) {
+      await fall(`Mengenhilfe "0", Menge selbst gewaehlt: ${wie}`, 'zubehoer', async (s) => {
+        await s.page.locator('[data-input]').fill('0');
+        if (wie === '5 getippt') await s.page.locator('[name=quantity]').selectText();
+        await waehlen(s.page);
+        await s.page.locator('#kauf').click();
+        await s.ruhe();
+        assert.deepEqual(s.adds, [[7, menge]]);
+      });
+    }
+    await fall('Erst 5 gewaehlt, dann "0" in die Mengenhilfe: 5 gehen hinaus', 'zubehoer', async (s) => {
+      await gewaehlt['Plus auf 5'][1](s.page);
+      await s.page.locator('[data-input]').fill('0');
+      await s.page.locator('#kauf').click();
+      await s.ruhe();
+      assert.deepEqual(s.adds, [[7, 5]]);
+    });
+    await fall('Mengenhilfe "0" nach gueltiger Zahl, Mengenfeld nur besucht: weiter nichts eingelegt', 'zubehoer', async (s) => {
+      await s.page.locator('[data-input]').fill('25');
+      await s.page.locator('[data-input]').fill('0');
+      await s.page.locator('[name=quantity]').focus();
+      for (let i = 0; i < 2; i++) await s.page.locator('#kauf').click();
+      await s.ruhe();
+      assert.deepEqual(s.adds, []);
+    });
     await fall('Mengenhilfe leer: Kauf wie bisher', 'zubehoer', async (s) => {
       await s.page.locator('#kauf').click();
       await s.ruhe();
