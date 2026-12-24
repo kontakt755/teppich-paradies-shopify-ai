@@ -73,11 +73,22 @@ function fristTeil(tasks, jetzt) {
 /**
  * Faellige Lexware-Angebote (w-515): standen bis 03.12. nur unter Kunden › Angebote. Ein Teil der
  * Zeile, keine eigene Karte und kein To-do - die Liste mit den Anruf-Knoepfen bleibt dort.
+ * Wer uns geschrieben hat und auf Antwort wartet, steht eigens und rot davor; beide Zahlen zusammen sind die Zahl am Reiter.
  * null = nicht geladen oder Rolle sieht Lexware nicht; 0 = nichts zu sagen.
  */
-function angeboteTeil(lexwareFaellig) {
-  if (!lexwareFaellig) return null;
-  return { text: `${plural(lexwareFaellig, 'Angebot', 'Angebote')} nachfassen`, ton: 'warn', href: '#/kunden?tab=angebote' };
+function angeboteTeile(lexwareFaellig, lexwareWarten = 0) {
+  const href = '#/kunden?tab=angebote';
+  const nachfassen = (lexwareFaellig || 0) - lexwareWarten;
+  return [
+    lexwareWarten > 0 ? { text: `${plural(lexwareWarten, 'Kunde wartet', 'Kunden warten')} auf Antwort zum Angebot`, ton: 'crit', href } : null,
+    nachfassen > 0 ? { text: `${plural(nachfassen, 'Angebot', 'Angebote')} nachfassen`, ton: 'warn', href } : null,
+  ];
+}
+
+/** Nur die Angebote, fuer Mitarbeiter (sie haben keine Inhaberzeile). Leer, wenn nichts dran ist. */
+export function angeboteZeile({ lexwareFaellig = null, lexwareWarten = 0 } = {}) {
+  const teile = angeboteTeile(lexwareFaellig, lexwareWarten).filter(Boolean);
+  return teile.length ? zeileHtml(teile, 'Angebote nachfassen') : '';
 }
 
 /**
@@ -87,17 +98,22 @@ function angeboteTeil(lexwareFaellig) {
  * @param {boolean} p.aufgabenGeladen      issues.json da? Sonst keine "0 Entscheidungen" behaupten
  * @param {boolean} [p.kzOffen]            Kennzahlen-Kacheln aufgeklappt (Parameter kz)
  * @param {number|null} [p.lexwareFaellig] heute faellige Lexware-Angebote; null = nicht geladen
+ * @param {number} [p.lexwareWarten]       davon Kunden, die auf unsere Antwort warten
  * @param {number|null} [p.vorbereitet]    offene "Vorbereitet - nur noch pruefen" (Laden-Arten); null = nicht geladen
  */
-export function inhaberZeile({ shop, tasks = [], aufgabenGeladen = false, kzOffen = false, lexwareFaellig = null, vorbereitet = null, jetzt = new Date() }) {
-  const teile = [shopTeil(shop, jetzt), kennzahlenTeil(kzOffen), angeboteTeil(lexwareFaellig), entscheidungTeil(tasks, aufgabenGeladen, vorbereitet), fristTeil(tasks, jetzt)].filter(Boolean);
+export function inhaberZeile({ shop, tasks = [], aufgabenGeladen = false, kzOffen = false, lexwareFaellig = null, lexwareWarten = 0, vorbereitet = null, jetzt = new Date() }) {
+  const teile = [shopTeil(shop, jetzt), kennzahlenTeil(kzOffen), ...angeboteTeile(lexwareFaellig, lexwareWarten), entscheidungTeil(tasks, aufgabenGeladen, vorbereitet), fristTeil(tasks, jetzt)].filter(Boolean);
+  return zeileHtml(teile, 'Überblick für den Inhaber', kzOffen);
+}
+
+function zeileHtml(teile, label, kzOffen = false) {
   const html = teile.map(t => {
     const klasse = `inhaber-teil${t.ton ? ` ${t.ton}` : ''}`;
     return t.param !== undefined
       ? `<button type="button" class="${klasse}" data-param="kz" data-value="${t.param}" aria-expanded="${kzOffen}">${esc(t.text)}</button>`
       : `<a class="${klasse}" href="${esc(t.href)}"${t.titel ? ` title="${esc(t.titel)}"` : ''}>${esc(t.text)}</a>`;
   });
-  return `<nav class="inhaber-zeile" aria-label="Überblick für den Inhaber">${html.join('<span class="inhaber-trenner" aria-hidden="true">·</span>')}</nav>`;
+  return `<nav class="inhaber-zeile" aria-label="${esc(label)}">${html.join('<span class="inhaber-trenner" aria-hidden="true">·</span>')}</nav>`;
 }
 
 /**

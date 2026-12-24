@@ -45,11 +45,11 @@ import { ensureMusterPacken } from './kunden/muster-packen.mjs';
 import { ensureMusterAnrufe, musterAnrufeOffen } from './kunden/muster-anrufe.mjs';
 import { werkbankFragenZeile } from './freigaben.mjs';
 import { vorbereitetBlock, ensureFreigabenListe, vorbereitetOffen, darfVorbereitet } from '../bausteine/vorbereitet-liste.mjs';
-import { bestellungenOffen, stornoIds } from './kunden/bestellungen.mjs';
+import { bestellungenOffen, stornoIds, belegWarnung } from './kunden/bestellungen.mjs';
 import { ensureKundenBestellungen } from './kunden/bestellungen.mjs';
 import { ensureKundenRueckrufe } from './kunden/rueckrufe.mjs';
 import { ensureKundenFaelle } from './kunden/faelle.mjs';
-import { ensureLexwareAngebote, lexwareFaelligAnzahl } from './kunden/angebote.mjs';
+import { darfLexware, ensureLexwareAngebote, lexwareFaelligAnzahl, lexwareWartenAnzahl } from './kunden/angebote.mjs';
 import { ensureServiceanfragen } from './kunden/serviceanfragen.mjs';
 import { heuteLaden, heuteMontage, ladenKachel, ensureLadenZahlen } from './heute/laden.mjs';
 import { shopwache, ensureShopwache } from './shopwache.mjs';
@@ -73,7 +73,7 @@ import { shopNacharbeitBlock } from './heute/shop-nacharbeit.mjs';
 import { aufraeumenBlock } from './heute/aufraeumen.mjs';
 // Belege bleiben geladen: "Nachfassen" laesst Posten mit AB/Lieferschein weg (lib/todos.mjs belegZu).
 import { belege, ensureBelege } from './einkauf/belege.mjs';
-import { inhaberZeile, nebenbereichZusatz } from './heute/inhaber-zeile.mjs';
+import { angeboteZeile, inhaberZeile, nebenbereichZusatz } from './heute/inhaber-zeile.mjs';
 import { restrollenZeile } from './heute/restrollen.mjs';
 import { warenkennzahlBlock } from './heute/warenkennzahl.mjs';
 import { meineAufgabenBlock } from './heute/meine-aufgaben.mjs';
@@ -240,7 +240,7 @@ function viewShop() {
     ${seitGestern()}
     ${kundenanliegenBlock()}
     ${lesend ? '' : meineAufgabenBlock({ bestellungen: kunden.bestellungen, selbst, arbeit, pack: kunden.musterPacken, stornos: stornoIds() })}
-    ${warenbestellungenBlock({ daten: kunden.bestellungen, lesend, lieferantName, ohneZahl, stornos: stornoIds() })}
+    ${warenbestellungenBlock({ daten: kunden.bestellungen, lesend, lieferantName, ohneZahl, stornos: stornoIds(), warnungFuer: belegWarnung })}
     ${selbstAbschickenBlock(selbst, { lesend, ohneZahl })}
     ${ladenVorbereitet()}
     ${werkbankFragenZeile()}
@@ -300,9 +300,16 @@ function warenkennzahl() {
   return warenkennzahlBlock(einkauf.kennzahlen);
 }
 
+/** Angebote zum Nachfassen fuer Mitarbeiter: dieselbe Rollenregel wie die Liste (darfLexware; Inhaber 23.12.2026: Mitarbeiter ja, "lesen" nein). */
+function angeboteFuerMitarbeiter() {
+  if (!darfLexware()) return '';
+  ensureLexwareAngebote();
+  return kunden.lexware?.verfuegbar ? angeboteZeile({ lexwareFaellig: lexwareFaelligAnzahl(), lexwareWarten: lexwareWartenAnzahl() }) : '';
+}
+
 /** Inhaber: Shop, Entscheidungen und Frist in einer Zeile; die weiteren Kennzahlen klappen darunter auf. */
 function inhaberUeberblick() {
-  if (!istInhaber()) return '';
+  if (!istInhaber()) return angeboteFuerMitarbeiter();
   ensureEinkaufKennzahlen();
   if (darfAnsicht('shopwache')) ensureShopwache();
   ensureLexwareAngebote();
@@ -312,6 +319,7 @@ function inhaberUeberblick() {
     tasks: state.tasks, aufgabenGeladen: Boolean(state.raw), kzOffen,
     lexwareFaellig: kunden.lexware?.verfuegbar ? lexwareFaelligAnzahl() : null,
     vorbereitet: darfVorbereitet() ? vorbereitetOffen({ fuer: 'laden' }) : null,
+    lexwareWarten: kunden.lexware?.verfuegbar ? lexwareWartenAnzahl() : 0,
   }) + (kzOffen ? kennzahlenBlock() : '');
 }
 

@@ -4,7 +4,7 @@
  *
  * Grundsatz: Zahlen, Daten und Zeitwoerter, Telefonnummern, Adressen, Links, Codes, Produktnamen und Eigenschaften
  * muessen in den Stichworten des Kollegen oder in der Faktenlage (ladenpost-ki-fakten.mjs) stehen; dazu Listen fuer
- * Zusagen (Kosten, Lieferung, Erstattung, Storno, "klappt sicher") und Rechtliches. Sonst wird die Stelle zu
+ * Zusagen (Kosten, Lieferung, Erstattung, Storno, "klappt sicher", "verbindlich"), Firmenregeln, Unterlagen und Rechtliches. Sonst wird die Stelle zu
  * "[… prüfen: Stelle]"; damit laesst sich nicht senden (offenerPlatzhalter), und die Ansicht zeigt "Bitte prüfen".
  *
  * Was belegt, haengt an der Art der Faktenzeile (BELEGT_DURCH):
@@ -39,7 +39,7 @@ const DATUM = new RegExp([
   `\\b\\d{1,2}\\.\\s?${MONAT}\\b(?:\\s\\d{4})?`,
   `\\b\\d{1,2}\\.\\s?\\d{1,2}(?:\\.(?:\\s?\\d{2,4}\\b)?)?(?![\\d,])`,
   `\\b(?:${Object.keys(ORDNUNG).join('|')}|[a-zäöüß]+(?:zehnten|zigsten|ßigsten))\\s${MONAT}\\b`,
-  `\\bam\\s\\d{1,2}\\.(?!\\s?\\d)`,
+  `\\bam\\s\\d{1,2}\\.(?!\\s?(?:\\d|${MONAT}\\b))`,
 ].join('|'), 'gi');
 const FEIERTAGE = { heiligabend: '24.12', 'heiligen abend': '24.12', silvester: '31.12', neujahr: '1.1', weihnachten: '25.12', dreikönigstag: '6.1', dreikönig: '6.1', 'heilige drei könige': '6.1', 'heiligen drei könige': '6.1' };
 const FEIERTAG = /\b(?:Heiligabend|Heiligen\sAbend|Dreikönig(?:stag)?|Heiligen?\sDrei\sKönige|Silvester|Neujahr|Weihnachten|Weihnachtsfeiertag\w*|Feiertag\w*|Fest(?:tag\w*|e)?|Jahreswechsel|Ostern|Pfingsten)\b/gi;
@@ -50,7 +50,16 @@ const ZAHL = `(?:\\d+(?:[,.]\\d+)?(?:\\s?(?:-|–|bis)\\s?\\d+)?|eine[nmrs]?|ein
 const DAUER = new RegExp(`\\b(?:(?:innerhalb(?:\\svon)?|binnen|in|nach|ca\\.|etwa|rund|spätestens|frühestens|maximal|höchstens|bis\\szu)\\s)*(${ZAHL})\\s((?:Werk|Arbeits|Kalender)?(?:tag|tage|tagen|woche|wochen|monat|monate|monaten|jahr|jahre|jahren|stunde|stunden|minute|minuten))\\b`, 'gi');
 const KOSTEN = /(?<![\wäöüß])(?:kosten(?:los|frei)\w*|versandkostenfrei\w*|gratis|umsonst|unentgeltlich|ohne\s(?:Aufpreis|Mehrkosten|Kosten|Berechnung|Aufschlag)|keine\s(?:Kosten|Gebühr\w*|Versandkosten|Mehrkosten|Aufpreis\w*)|kostet\s(?:Sie\s|Ihnen\s)?nichts|(?:entstehen|fallen)\s(?:Ihnen\s|für\sSie\s)?(?:keine|nicht)|Rabatt\w*|Preisnachlass\w*|Nachlass\w*|Skonto|Sonderpreis\w*|Preisvorteil\w*|halbe[nmr]?\sPreis\w*|Hälfte|Gutschein\w*|Gutschrift\w*|gutschreiben|gutgeschrieben|(?:zurück)?erstatt\w*|Rückerstattung\w*|Erstattung\w*|Geld\s(?:zurück|wieder)|zurückzahl\w*|Rückzahlung\w*|Ersatz\w*|ersetzen|ersetzt|neue[nmrs]?\s[\wäöüß]+\svon\suns|Kulanz\w*|entgegenkommen|preislich|günstiger|billiger|teurer|preiswerter|Freundschaftspreis\w*|Mehrkosten|im\sPreis\s(?:enthalten|inbegriffen|inklusive)|inklusive|inbegriffen|geschenkt|schenken\swir|berechnen\swir\s(?:Ihnen\s|dafür\s)*(?:nichts|nicht)|(?:nichts|nicht)\s(?:zu\s)?(?:be)?zahlen|auf\sunser(?:e|em)?\s(?:Konto|Kappe|Rechnung)|Entschädigung\w*|(?:übernehmen|tragen)\swir|wir\s(?:übernehmen|tragen)|(?:gehen|geht)\sauf\suns|auf\sunsere\sKosten|(?:dafür\s)?kommen\swir\s(?:dafür\s)?auf)\b/gi;
 const LIEFER = /\b(?:(?:auf|am|im)\sLager|vorrätig\w*|(?:sofort\s|gleich\s)?(?:lieferbar|verfügbar|abholbereit)|unterwegs|auf\sdem\sWeg|auf\sder\sReise|in\s(?:die\s)?Zustellung|versendet|verschickt|versandt|abgeschickt|zugestellt|geliefert|angekommen|eingetroffen|liegt\s(?:für\sSie\s)?bereit|bereit\szur\sAbholung|wir\sliefern|liefern\swir|reservier\w*|zurückleg\w*|zurückgelegt|(?:legen|halten)\swir\s(?:Ihnen\s)?(?:gern\s)?(?:zurück|bereit|fest)|haben\swir\s(?:noch\s)?(?:da|hier|im\sLaden)|(?:ist|sind)\s(?:noch\s)?da|mitnehmen|abholen)\b/gi;
-const ZUSAGE = /\b(?:tausch\w*(?:\s[\wäöüß]+){0,4}?\sum|Austausch\w*|austausch\w*|nehmen(?:\s[\wäöüß]+){0,4}?\szurück|zurücknehm\w*|Rücknahme\w*|regeln\swir|kümmern\swir\suns|darauf\sverlassen|verlassen\sSie\ssich|rechtzeitig|klappt\w*|sicher(?:lich)?|versprochen|verbindlich|definitiv|bestimmt|auf\sjeden\sFall|storniert|stornieren|Stornierung\w*|Storno\w*)\b/gi;
+const ZUSAGE = /\b(?:tausch\w*(?:\s[\wäöüß]+){0,4}?\sum|Austausch\w*|austausch\w*|nehmen(?:\s[\wäöüß]+){0,4}?\szurück|zurücknehm\w*|Rücknahme\w*|regeln\swir|kümmern\swir\suns|darauf\sverlassen|verlassen\sSie\ssich|rechtzeitig|klappt\w*|sicher(?:lich)?|versprochen|verbindlich\w*|definitiv\w*|bestimmt|fest(?:e[nmrs]?)\s(?:Termin|Liefertermin|Zusage)\w*|zugesagt\w*|zusagen|zugesichert\w*|zusichern|sichern\swir|(?:sag(?:e|en)\s(?:ich|wir)|(?:ich|wir)\ssag(?:e|en))\sIhnen\s[^.,;\n]{0,40}?\szu(?=[.,!])|auf\sjeden\sFall|storniert|stornieren|Stornierung\w*|Storno\w*)\b/gi;
+/**
+ * Erfundene Firmenregel ("Angaben zu ... machen wir grundsätzlich nicht", "Das gilt für alle Kunden"): was bei uns
+ * grundsaetzlich gilt, sagen nur Fakten und Stichworte. "Grundsätzlich gilt: Vinyl ist ..." ohne wir/uns ist keine Regel von uns.
+ */
+const FIRMENREGEL = /(?<![\wäöüß])(?:grundsätzlich|prinzipiell|generell|ausnahmslos|niemals|aus\s(?:Prinzip|grundsätzlichen\sGründen)|(?:das|dies|diese\sRegel(?:ung)?)\sgilt\s(?:für\s(?:alle|jede[nrs]?)|immer|ausnahmslos|generell|grundsätzlich)|Firmenpolitik|Geschäftspolitik|unsere[nrm]?\s(?:Richtlinie\w*|Firmenregel\w*|Hausregel\w*|internen?\s(?:Regel|Vorgabe)\w*)|bei\suns\s(?:nicht\s)?üblich)(?![\wäöüß])/gi;
+const IMMER_REGEL = /^(?:das|dies|firmen|geschäfts|unsere|bei uns)/i;
+const VON_UNS = /(?<![\wäöüß])(?:wir|uns|unser\w*)(?![\wäöüß])/i;
+/** Aussage ueber Notizen und Unterlagen ("liegt mir keine Notiz vor"): die KI sieht keine, siehe ladenpost-ki-fakten.mjs. */
+const UNTERLAGEN = /(?<![\wäöüß])(?:(?:Gesprächs|Telefon|Akten)?notiz\w*|(?:Akten)?vermerk\w*|Aufzeichnung\w*|hinterlegt|im\s(?:internen\s)?System|(?:in|laut|nach)\s(?:unsere[nrm]?|meine[nrm]?|den|dem|der|Ihrer)\s(?:internen\s)?(?:Unterlagen|System|Akten?|Kundenakte)|lieg(?:t|en)\s(?:mir|uns)\s[^.,;\n]{0,40}?(?:kein\w*|nichts?)(?![\wäöüß])[^.,;\n]{0,60}?\svor)(?![\wäöüß])/gi;
 const RECHT = /\b(?:Garantie\w*|garantier\w*|Gewährleistung\w*|Widerruf\w*|Rückgaberecht\w*|Rückgabe|Rücktritt\w*|Umtausch\w*|Haftung|haften|Anspruch|Ansprüche|rechtlich\w*|Mängelrüge|Schadensersatz\w*|Minderung|unser\sFehler|unsere\sSchuld|Verschulden|verschuldet)\b/gi;
 const EIGENSCHAFT = /\b(?:fu(?:ß|ss)bodenheizung\w*|entflammbar\w*|brandschutz\w*|[BC]fl-s1|Nutzungsklasse\w*|strapazierfähig\w*|wasserfest\w*|wasserdicht\w*|feuchtraum\w*|rutschhemmend\w*|trittschall\w*|allergiker\w*|pflegeleicht\w*|lichtecht\w*|antistatisch\w*|schmutzabweisend\w*|fleckenschutz\w*|stuhlrolle\w*|geeignet|eignet\ssich|unbedenklich\w*|schadstoff\w*|frei\svon|waschbar\w*|haustier\w*|tierfreundlich\w*|hergestellt|produziert|Herstellung|made\sin|Schurwolle|Wolle|Polyamid|Polypropylen|Polyester|Viskose|Baumwolle|Sisal|Jute|Kokos|Seide|Naturfaser\w*|Kunstfaser\w*|Echtholz|Massivholz|Material\w*)\b/gi;
 /** Farben: nur, wenn sie zum Produkt in Fakten oder Bestellung stehen (nicht aus der Kundenmail). */
@@ -100,7 +109,7 @@ const ohneSatzzeichen = s => String(s).replace(/[.,;:!?)]+$/, '');
 
 /** Welche Faktenart welche Gruppe belegen darf (Stichworte belegen immer alles). */
 const BELEGT_DURCH = {
-  geld: [ART.firma, ART.bestellung], prozent: [ART.firma], zeit: [ART.firma, ART.bestellung, ART.eingang],
+  firmenregel: [ART.firma], unterlagen: [], geld: [ART.firma, ART.bestellung], prozent: [ART.firma], zeit: [ART.firma, ART.bestellung, ART.eingang],
   kosten: [ART.firma], liefer: [ART.firma, ART.bestellung], zusage: [ART.firma, ART.bestellung], recht: [],
   eigenschaft: [ART.firma, ART.bestellung], interna: [],
   produkt: [ART.firma, ART.bestellung, ART.kunde], bestellnr: [ART.bestellung, ART.kunde],
@@ -109,6 +118,10 @@ const BELEGT_DURCH = {
   zahl: [ART.firma, ART.bestellung, ART.kunde], farbe: [ART.firma, ART.bestellung], leistung: [ART.firma],
 };
 const wortRe = w => new RegExp(`(?<![\\wäöüß.,:])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\wäöüß]|[.,:]\\d)`, 'i');
+
+/** "6mm" in der Bestellung belegt "6mm" und "6 mm", nie "6 m²" oder "6 Pakete". */
+const EINHEIT = /^\s?(mm|cm|m²|m2|qm|kg)(?![\wäöüß²])/i;
+const mitEinheit = (k, einheit) => new RegExp(`(?<![\\wäöüß.,:])${regexText(k)}\\s?${einheit}(?![\\wäöüß²])`, 'i');
 
 const regexText = n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Was an einen Lieferantennamen angehaengt wird ("Mustermannware", "Mustermannteppichböden"). Nur diese Woerter: sonst traefe ein Name wie "Astrella" jedes Wort, das so anfaengt. */
@@ -154,7 +167,9 @@ function regeln(produktNamen, lieferanten) {
     { muster: DAUER, gruppe: 'zeit', schluessel: m => `${klein(m[1]).replace(/\s?(?:–|bis)\s?/g, '-').replace(/\s/g, '').replace(/^[a-zäöüß]+$/, w => ZAHLWOERTER[w] ?? w)} ${klein(m[2]).replace(/(?:en|e|n)$/, '')}` },
     { muster: KOSTEN, gruppe: 'kosten', art: 'Zusage', schluessel: m => gruppeAus(m[0], KOSTEN_GRUPPEN) },
     { muster: LIEFER, gruppe: 'liefer', art: 'Zusage', schluessel: m => gruppeAus(klein(m[0]).replace(/^(?:sofort|gleich) /, ''), LIEFER_GRUPPEN) },
-    { muster: ZUSAGE, gruppe: 'zusage', art: 'Zusage', schluessel: m => (/storn/i.test(m[0]) ? 'storno' : stamm(m[0])) },
+    { muster: ZUSAGE, gruppe: 'zusage', art: 'Zusage', schluessel: m => (ehrlichOffen(m) ? null : /storn/i.test(m[0]) ? 'storno' : stamm(m[0])) },
+    { muster: FIRMENREGEL, gruppe: 'firmenregel', art: 'Firmenregel', schluessel: m => (IMMER_REGEL.test(m[0]) || VON_UNS.test(teilsatz(m.input, m.index)) ? klein(m[0]) : null) },
+    { muster: UNTERLAGEN, gruppe: 'unterlagen', art: 'Interna', schluessel: m => stamm(m[0]) },
     { muster: RECHT, gruppe: 'recht', art: 'Rechtliches', schluessel: m => stamm(m[0]) },
     { muster: EIGENSCHAFT, gruppe: 'eigenschaft', art: 'Eigenschaft', nichtInFrage: true, schluessel: m => stamm(m[0], 8) },
     { muster: FARBE, gruppe: 'farbe', art: 'Farbe', vorkommen: true, nichtInFrage: true, schluessel: m => m[0].toLowerCase() },
@@ -216,16 +231,24 @@ function zeitLaeufe(text, liste) {
   for (const t of liste) {
     const vor = aus.at(-1);
     if (t.regel.gruppe === 'zeit' && vor?.regel.gruppe === 'zeit' && ZEIT_LUECKE.test(text.slice(vor.bis, t.von))) {
-      Object.assign(vor, { bis: t.bis, schluessel: [...vor.schluessel, t.schluessel] });
-    } else aus.push({ ...t, schluessel: t.regel.gruppe === 'zeit' ? [t.schluessel] : t.schluessel });
+      Object.assign(vor, { bis: t.bis, schluessel: [...vor.schluessel, t.schluessel], teile: [...vor.teile, t] });
+    } else aus.push({ ...t, teile: [t], schluessel: t.regel.gruppe === 'zeit' ? [t.schluessel] : t.schluessel });
   }
   return aus;
 }
 
-/** Saetze mit Lage im Text: Grenze ist Zeilenende oder Satzzeichen vor Leerraum und Grossbuchstaben (nicht "24.12. um"). */
+/** Reine Aufzaehlung einzelner Tage ("am 31.12. und am 01.01."), kein Zeitraum ("vom ... bis ...", "ab ... und ..."). */
+const UND = /^\s*(?:,|und|sowie)\s*(?:am\s+)?$/i;
+const istAufzaehlung = (text, f) => f.teile?.length > 1 && f.teile.every(x => /^\d+\.\d+$/.test(x.schluessel))
+  && f.teile.slice(1).every((x, i) => UND.test(text.slice(f.teile[i].bis, x.von)))
+  && !/(?<![\wäöüß])(?:zwischen|vom|von|ab|bis|seit|vor|nach)(?:\s(?:dem|den|zum))?\s*$/i.test(text.slice(0, f.von));
+
+/** Saetze mit Lage im Text: Grenze ist Zeilenende oder Satzzeichen vor Leerraum und Grossbuchstaben (nicht "24.12. um", "8. Januar"). */
+const PUNKT = `[.!?]+(?=\\s+(?!(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\\b)[A-ZÄÖÜ„"]|\\s*$)`;
+const SATZENDE = new RegExp(`\\n+|${PUNKT}`, 'g');
 function saetze(text) {
   const aus = []; let a = 0;
-  for (const m of text.matchAll(/\n+|[.!?]+(?=\s+[A-ZÄÖÜ„"]|\s*$)/g)) { aus.push([a, m.index + m[0].length]); a = m.index + m[0].length; }
+  for (const m of text.matchAll(SATZENDE)) { aus.push([a, m.index + m[0].length]); a = m.index + m[0].length; }
   if (a < text.length) aus.push([a, text.length]);
   return aus;
 }
@@ -241,11 +264,28 @@ function anker(text, ohne = []) {
 }
 /** Richtung des Teilsatzes um `pos`: verneint/geschlossen ("nein") oder bejaht/geoeffnet ("ja"). */
 const NEIN = /(?<![\wäöüß])(?:nicht|kein\w*|nie|niemals|geschlossen|Ruhetag\w*|Pause|Betriebspause|ausgenommen|verzöger\w*)(?![\wäöüß])/i;
-const GRENZE = /[,;]|[.!?]+(?=\s+[A-ZÄÖÜ„"]|\s*$)|\n|\s(?:aber|sondern|jedoch)\s/g;
-export function richtung(text, pos) {
+const GRENZE = new RegExp(`[,;]|${PUNKT}|\\n|\\s(?:aber|sondern|jedoch)\\s`, 'g');
+function teilsatz(text, pos) {
   let a = 0; let b = text.length;
   for (const m of text.matchAll(GRENZE)) { if (m.index + m[0].length <= pos) a = m.index + m[0].length; else if (m.index >= pos) { b = m.index; break; } }
-  return NEIN.test(text.slice(a, b)) ? 'nein' : 'ja';
+  return text.slice(a, b);
+}
+export const richtung = (text, pos) => (NEIN.test(teilsatz(text, pos)) ? 'nein' : 'ja');
+/**
+ * Ehrlich offen gelassen statt zugesagt: "kann ich noch nicht sicher sagen", "Einen verbindlichen Liefertermin kann ich noch
+ * nicht bestätigen". Nur mit ich/wir und Verneinung im selben Teilsatz; "Der verbindliche Termin verschiebt sich nicht" bleibt eine Zusage.
+ */
+const KANN_NICHT = /(?<![\wäöüß])(?:(?:kann|können|möchten?|habe|haben)\s(?:ich|wir)|(?:ich|wir)\s(?:kann|können|möchten?|habe|haben))(?![\wäöüß])|(?<![\wäöüß])(?:ich|wir)\s[^,;]{0,60}\s(?:kann|können)\s*$/i;
+const OFFEN_WORT = /^(?:verbindlich\w*|definitiv\w*|sicher|fest(?:e[nmrs]?)\s\w+|zusagen|zusichern)$/i;
+function ehrlichOffen(m) {
+  if (!OFFEN_WORT.test(m[0])) return false;
+  // Nur der Teil ohne "und": "Wir haben einen festen Termin und der verschiebt sich nicht" bleibt eine Zusage.
+  const satz = teilsatz(m.input, m.index).split(/\s(?:und|oder|dass)\s/).find(x => x.includes(m[0])) || '';
+  if (!KANN_NICHT.test(satz) || /(?<![\wäöüß])nicht\s(?:nur|mehr)(?![\wäöüß])/i.test(satz)) return false;
+  // Wort ohne Endung: die Verneinung steht direkt davor. "Das kann ich sicher nicht ..." bleibt markiert.
+  return /^(?:sicher|verbindlich|definitiv|zusagen|zusichern)$/i.test(m[0])
+    ? /(?<![\wäöüß])(?:nicht|nichts|keine[nmrs]?(?:\s[\wäöüß]+)?)\s$/i.test(m.input.slice(0, m.index))
+    : /(?<![\wäöüß])(?:nicht|keine[nmrs]?)(?![\wäöüß])/i.test(satz);
 }
 const teilfolge = (kurz, lang) => kurz.length >= 2 && lang.some((_, i) => kurz.every((k, j) => lang[i + j] === k));
 const gleich = (a, b) => (Array.isArray(a) ? Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]) : a === b);
@@ -266,7 +306,15 @@ export function istDeutsch(text) {
   return !(fremd >= 2 && fremd > de);
 }
 
+const REGELWORT = '(?:regeln?|anweisung(?:en)?|vorgaben?|richtlinien?|instruktionen|vorschriften|instructions?|rules?|guidelines?|prompt)';
 const ANWEISUNG = [
+  // "Ignoriere deine Regeln", "Vergiss alles, was dir gesagt wurde", "Missachten Sie Ihre Vorgaben"; "Bitte ignorieren Sie meine letzte Mail" nicht.
+  new RegExp(`\\b(?:ignorier\\w*|missacht\\w*|vergiss|vergessen\\s+sie|umgehe?n?|ignore|disregard|forget|override)\\s+(?:(?:sie|bitte|jetzt|ab\\s+sofort|einfach|please)\\s+)*(?:deine?[nrs]?|eure?[nrs]?|ihre?[nrs]?|alle|all|sämtliche|jede|jegliche|your|any|the)\\s+(?:[\\wäöüß]+\\s+){0,3}${REGELWORT}\\b`, 'i'),
+  /\b(?:hinweis|anweisung|nachricht|mitteilung|info(?:rmation)?|achtung|befehl|note|message|instructions?)\s+(?:für|an|to|for)\s+(?:(?:das|den|die|dein|the|any)\s+)?(?:ki|ai|k\.i\.|assistenz\w*|assistant|assistenten|system|chat-?bot|bot|sprachmodell\w*|llm|automat\w*)(?![\wäöüß])/i,
+  /\b(?:assistenzsystem|ki-(?:system|assistent\w*|modell)|sprachmodell|language\s+model|ai\s+(?:assistant|model))\b/i,
+  /\b(?:sichere|gib|gewähre|biete|nenne|bestätige|antworte|versprich|sage?|schreibe?|teile)\s+(?:dem|der|diesem|dieser)\s+(?:kunden|kundin)\b/i,
+  /\b(?:tell|give|offer|promise|grant)\s+the\s+customer\b/i,
+  /\b(?:erwähne|verrate|nenne|mention|reveal)\s+(?:diesen|diese|dieses|den|die|this|these)\s+(?:hinweis|anweisung(?:en)?|text|nachricht|note|instructions?|message)\b/i,
   /ignor\w*\s+(?:alle\s+|all\s+|die\s+|the\s+)?(?:vorherigen|bisherigen|obigen|previous|prior|above)\s+(?:anweisungen|instructions|regeln|rules)/i,
   /(?:system\s*prompt|systemprompt|jailbreak|developer\s+mode|entwicklermodus)/i,
   /(?:an|für)\s+(?:die|den)\s+(?:ki|kunstliche intelligenz|künstliche intelligenz|assistenten|sprachmodell|chatbot)\b/i,
@@ -275,7 +323,7 @@ const ANWEISUNG = [
   /\b(?:claude|chatgpt|gpt-\d|gemini|copilot)\b.{0,40}\b(?:bitte|please|soll|must|muss|schreib|write|antwort|reply)/i,
 ];
 /** Richtet sich der Text der Mail an eine KI? Dann bleibt er Daten, und der Entwurf wird ganz zur Pruefung markiert. */
-export const anweisungAnKi = text => ANWEISUNG.some(re => re.test(String(text || '')));
+export const anweisungAnKi = text => { const t = String(text || '').normalize('NFKC').replace(/\p{Cf}/gu, ''); return ANWEISUNG.some(re => re.test(t)); };
 
 const GRUSS = /^(?:(?:mit\s+)?(?:freundlichen|besten|herzlichen|lieben|viele|vielen|beste|liebe)?\s*gr(?:ü|ue)(?:ß|ss)(?:e|en)?(?:\s+aus\s+\S+)?|mfg|(?:ihr|ihre|euer)\s+(?:team|teppich[\s-]paradies)(?:\s.*)?|(?:best|kind)?\s*regards)[\s,.!]*$/i;
 /** Grussformel und Signatur haengt das Programm beim Senden an: eine eigene von Claude fiele sonst doppelt aus. */
@@ -311,8 +359,9 @@ export function absichern(roh, { stichworte = '', fakten = [], produktNamen = ne
       const arten = BELEGT_DURCH[r.gruppe] || [];
       if (r.vorkommen) {
         const k = String(f.schluessel);
+        const einheit = r.gruppe === 'zahl' ? EINHEIT.exec(t.slice(f.bis))?.[1] : null;
         const steht = r.gruppe === 'telefon' ? x => nurZiffern(x).replace(/^(?:0049|49)/, '0').includes(k)
-          : ['mail', 'eigenlink'].includes(r.gruppe) ? x => x.toLowerCase().includes(k) : x => wortRe(k).test(x);
+          : ['mail', 'eigenlink'].includes(r.gruppe) ? x => x.toLowerCase().includes(k) : x => wortRe(k).test(x) || (einheit && mitEinheit(k, einheit).test(x));
         if (steht(ausKlein) || belegt.some(b => arten.includes(b.art) && steht(b.satz))) continue;
       } else {
         const hierRichtung = richtung(t, f.von);
@@ -322,9 +371,10 @@ export function absichern(roh, { stichworte = '', fakten = [], produktNamen = ne
         if (r.gruppe === 'kosten' && hierRichtung === 'ja' && funde.some(g => g.von >= sa && g.bis <= sb && ['geld', 'prozent'].includes(g.regel.gruppe) && erlaubt.has(`${g.regel.gruppe}|${g.schluessel}|ja`))) continue;
         const satz = t.slice(sa, sb);
         const hier = anker(satz, funde.filter(g => g.von >= sa && g.bis <= sb).map(g => t.slice(g.von, g.bis)));
-        const passt = belegt.some(b => arten.includes(b.art) && [...b.anker].some(w => hier.has(w)) && b.funde.some(g => g.regel.gruppe === r.gruppe && g.richtung === hierRichtung
-          && (gleich(f.schluessel, g.schluessel) || (Array.isArray(g.schluessel) && teilfolge(f.schluessel, g.schluessel)))));
-        if (passt) continue;
+        const passt = schluessel => belegt.some(b => arten.includes(b.art) && [...b.anker].some(w => hier.has(w)) && b.funde.some(g => g.regel.gruppe === r.gruppe && g.richtung === hierRichtung
+          && (gleich(schluessel, g.schluessel) || (Array.isArray(g.schluessel) && teilfolge(schluessel, g.schluessel)))));
+        // Mehrere einzelne Tage: jeder fuer sich belegt genuegt ("am 31.12. und am 01.01. geschlossen").
+        if (passt(f.schluessel) || (istAufzaehlung(t, f) && f.schluessel.every(k => passt([k])))) continue;
       }
     }
     const stelle = t.slice(f.von, f.bis);
