@@ -31,6 +31,7 @@
 import diagnostics from 'node:diagnostics_channel';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 // Als Namensraum: getTestContext gibt es erst ab Node 24.19 und 26.1. Ein fester Import
 // liesse darunter keinen einzigen Test mehr starten.
 import * as nodeTest from 'node:test';
@@ -72,6 +73,32 @@ export function motorAusSkip({ name = '', grund = '', quelltext = '' }) {
   return motoren.size === 1 ? [...motoren][0] : null;
 }
 
+const WURZEL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const BROWSERBEGRIFF = /webkit|safari|chrom|firefox|browser|playwright|puppeteer/i;
+
+/**
+ * Geprueft (24.12.2026, Quelltext samt Helfern): Diese Dateien ueberspringen Tests, die keinen
+ * Browser starten. Ohne die Liste stuende in jedem CI-Lauf dieselbe Zahl und wuerde ueberlesen.
+ * Still ist eine Datei nur, solange sie selbst keinen BROWSERBEGRIFF enthaelt; fehlt sie, wird
+ * die Liste als veraltet gemeldet. Neue Eintraege nur nach Durchsicht der Datei und ihrer Helfer.
+ */
+export const KEIN_BROWSER_TEST = {
+  'docs/ai-dashboard/tests/ladenpost-monat.test.mjs': 'Monatslauf der Ladenpost gegen Attrappen, nur mit LP_MONAT=voll',
+  'operations/tests/belege-eingang.test.mjs': 'Bild zu PDF mit dem macOS-Programm sips',
+  'operations/tests/belege.test.mjs': 'PDF-Helfer in Python, braucht das Analyse-Python',
+  'operations/tests/kettel-wegvergleich.test.mjs': 'liest eine private Eingabedatei',
+  'operations/tests/sicherung-ausser-haus.test.mjs': 'braucht gpg bzw. die Upload-Merkmale von macOS',
+};
+
+/** Darf ein nicht zuordenbarer uebersprungener Test dieser Datei still bleiben? */
+export function stiller(datei, quelltext, wurzel = WURZEL) {
+  if (!datei || !quelltext || BROWSERBEGRIFF.test(quelltext)) return false;
+  return Object.hasOwn(KEIN_BROWSER_TEST, path.relative(wurzel, datei).split(path.sep).join('/'));
+}
+
+/** Eintraege der Liste, deren Datei es nicht mehr gibt. */
+export const veralteteEintraege = (wurzel = WURZEL) => Object.keys(KEIN_BROWSER_TEST).filter((d) => !fs.existsSync(path.join(wurzel, d)));
+
 const jeDatei = (liste) => {
   const zahl = new Map();
   for (const { datei } of liste) zahl.set(datei || 'Datei unbekannt', (zahl.get(datei || 'Datei unbekannt') || 0) + 1);
@@ -79,24 +106,32 @@ const jeDatei = (liste) => {
 };
 
 /**
- * starts: [{motor, datei, test}] (test leer = ausserhalb), skips: [{motor, datei, grund}]
+ * starts: [{motor, datei, test, abgebrochen}] (test leer = ausserhalb; abgebrochen = Browser
+ * endete mit Fehlercode, ob vor oder nach der Pruefung ist unbekannt), skips: [{motor, datei, grund}]
  * (motor null = nicht zuordenbar), stoerungen: Gruende, warum die Zaehlung lueckenhaft ist,
- * nichtMoeglich: Grund, warum gar keine Starts gezaehlt wurden.
+ * nichtMoeglich: Grund, warum gar keine Starts gezaehlt wurden,
+ * veraltet: Eintraege in KEIN_BROWSER_TEST ohne Datei.
  */
-export function zusammenfassung({ starts = [], skips = [], stoerungen = [], nichtMoeglich = '' }) {
+export function zusammenfassung({ starts = [], skips = [], stoerungen = [], nichtMoeglich = '', veraltet = [] }) {
   const unklar = skips.filter((s) => !s.motor);
   const klar = skips.filter((s) => s.motor);
   const motoren = [...new Set(['Chromium', 'WebKit', ...starts.map((s) => s.motor), ...klar.map((s) => s.motor)])];
   const luecke = stoerungen.length > 0;
   const teile = motoren.map((motor) => {
-    const gelaufen = new Set(starts.filter((s) => s.motor === motor && s.test).map((s) => JSON.stringify([s.datei, s.test]))).size;
-    const ausserhalb = new Set(starts.filter((s) => s.motor === motor && !s.test).map((s) => s.datei));
+    const schluessel = (s) => JSON.stringify([s.datei, s.test]);
+    const eigene = starts.filter((s) => s.motor === motor);
+    const heil = eigene.filter((s) => !s.abgebrochen);
+    const gelaufen = new Set(heil.filter((s) => s.test).map(schluessel)).size;
+    const ausserhalb = new Set(heil.filter((s) => !s.test).map((s) => s.datei));
+    // Hatte der Test daneben einen Browser, der sauber endete, gilt er als gelaufen.
+    const heile = new Set(heil.map(schluessel));
+    const abgebrochen = new Set(eigene.filter((s) => s.abgebrochen).map(schluessel).filter((k) => !heile.has(k))).size;
     const weg = klar.filter((s) => s.motor === motor);
     const zusatz = [...new Set(weg.map((s) => s.grund || 'ohne Grundangabe'))];
     if (ausserhalb.size) zusatz.push(`Start ausserhalb eines Tests: ${[...ausserhalb].join(', ')}`);
-    if (!gelaufen && !weg.length && !ausserhalb.size && !luecke) zusatz.push('keiner erkannt');
+    if (!gelaufen && !weg.length && !ausserhalb.size && !abgebrochen && !luecke) zusatz.push('keiner erkannt');
     const lief = !gelaufen && luecke ? 'unbekannt viele gelaufen' : `${luecke || ausserhalb.size ? 'mindestens ' : ''}${gelaufen} gelaufen`;
-    return `${motor} ${lief}, ${weg.length} uebersprungen${zusatz.length ? ` (${zusatz.join('; ')})` : ''}`;
+    return `${motor} ${lief}, ${abgebrochen ? `${abgebrochen} abgebrochen, ` : ''}${weg.length} uebersprungen${zusatz.length ? ` (${zusatz.join('; ')})` : ''}`;
   });
   if (unklar.length) teile.push(`nicht zuordenbar uebersprungen: ${unklar.length}`);
   const zeilen = [nichtMoeglich
@@ -107,6 +142,7 @@ export function zusammenfassung({ starts = [], skips = [], stoerungen = [], nich
     if (weg.length) zeilen.push(`${KENNUNG} NICHT GEPRUEFT in ${motor}: ${jeDatei(weg)}`);
   }
   if (unklar.length) zeilen.push(`${KENNUNG} nicht zuordenbar uebersprungen: ${jeDatei(unklar)}`);
+  if (veraltet.length) zeilen.push(`${KENNUNG} KEIN_BROWSER_TEST in scripts/browser-zaehlung.mjs veraltet, Datei fehlt: ${veraltet.join(', ')}`);
   return zeilen;
 }
 
@@ -128,7 +164,7 @@ if (MOEGLICH && protokoll && process.env.NODE_TEST_CONTEXT) {
       if (!motor) return;
       const id = `${process.pid}-${++nummer}`;
       schreibe({ id, motor, datei: relativ(process.argv[1]), test: inTest ? kontext.fullName : '', name: inTest ? kontext.name : '' });
-      // Ein Browser, der mit Fehler endet (fehlende Bibliothek, Exit 127), hat nichts geprueft.
+      // Mit Fehler beendet: fehlende Bibliothek (Exit 127) oder erst beim Schliessen. Beides steht als "abgebrochen" da.
       kind.once('exit', (code) => { if (code) ohneStoerung(() => schreibe({ id, abgebrochen: code })); });
     }));
   }));
@@ -144,7 +180,7 @@ function leseProtokoll(datei, stoerungen) {
   for (const zeile of text.split('\n').filter(Boolean)) {
     try {
       const e = JSON.parse(zeile);
-      if (e.abgebrochen) starts.delete(e.id);
+      if (e.abgebrochen) { if (starts.has(e.id)) starts.get(e.id).abgebrochen = e.abgebrochen; else kaputt++; }
       else if (e.id && e.motor) starts.set(e.id, e);
       else kaputt++;
     } catch { kaputt++; }
@@ -172,13 +208,16 @@ export default async function* reporter(quelle) {
         quelltexte.set(data.file, text);
       }
       const grund = typeof data.skip === 'string' ? data.skip : '';
-      skips.push({ motor: motorAusSkip({ name: data.name, grund, quelltext: quelltexte.get(data.file) }), datei: relativ(data.file), grund });
+      const quelltext = quelltexte.get(data.file);
+      const motor = motorAusSkip({ name: data.name, grund, quelltext });
+      if (!motor && stiller(data.file, quelltext)) continue;
+      skips.push({ motor, datei: relativ(data.file), grund });
     } catch (e) { stoerungen.push(`Testergebnis nicht lesbar: ${e.name}`); }
   }
   try {
     // Der Start im before() einer describe-Gruppe traegt den Namen der Gruppe, nicht den eines Tests.
     const starts = MOEGLICH ? leseProtokoll(process.env[PROTOKOLL_VARIABLE], stoerungen)
       .map((s) => (gruppen.has(JSON.stringify([s.datei, s.name])) ? { ...s, test: '' } : s)) : [];
-    yield `${zusammenfassung({ starts, skips, stoerungen, nichtMoeglich: MOEGLICH ? '' : `Node ${process.versions.node}` }).join('\n')}\n`;
+    yield `${zusammenfassung({ starts, skips, stoerungen, nichtMoeglich: MOEGLICH ? '' : `Node ${process.versions.node}`, veraltet: veralteteEintraege() }).join('\n')}\n`;
   } catch (e) { yield `${KENNUNG} Zaehlung unvollstaendig (${e.name}) - unbekannt, welche liefen.\n`; }
 }
