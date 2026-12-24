@@ -12,7 +12,7 @@ Erfolg (Testfenster 6 Wochen ab Start): messbare Anfragen über das Kontaktformu
 
 - **Suchvolumen** (Keyword Planner, Deutschland, 12 Monate, abgerufen 27.11.2026): `maler oranienburg` 70/Monat (CPC ca. 1,20 €), `wohnung streichen lassen` 110 (2,75 €), `wand streichen lassen` 50, zuletzt 170 (2,77 €), `maler und bodenleger` 110 (4,69 €), `boden verlegen lassen` 210 (2,62 €), `renovierung wohnung` 1.000 (5,88 €), `maler berlin` 1.900 (5,33 €), `malerarbeiten` 2.900 (3,68 €, bundesweit). Das lokale Volumen ist klein; Berlin ist groß, aber teuer und umkämpft.
 - **Search Console** (27.08. bis 24.11.): keine Sichtbarkeit für Malerthemen. "Verlegen lassen"-Suchen haben Impressionen, aber kaum Klicks (`boden verlegeservice` Position 31, `auslegware verlegen lassen kosten` Position 6,5).
-- **Google Ads** (Konto 334-557-2870, 90 Tage): nur Shopping- und Produkt-Search-Kampagnen, keine Lead-Kampagne. Die Kampagne `TP | Search | Marke Teppich Paradies` hat 0 Impressionen.
+- **Google Ads** (Kontonummer privat, 90 Tage): nur Shopping- und Produkt-Search-Kampagnen, keine Lead-Kampagne. Die Kampagne `TP | Search | Marke Teppich Paradies` hat 0 Impressionen.
 - **Vorhanden im Repository:**
   - Seite `templates/page.boden-malerarbeiten.json` mit der Section `tp-service-einstieg` (Boden aussuchen, wir verlegen ihn, 50 km Umkreis).
   - `sections/tp-verlege-ablauf.liquid` hat einen Schalter "Malerarbeiten". Der Text sagt dort, Maler- und Tapezierarbeiten würden "teils zusammen mit einem Partnerbetrieb" ausgeführt. Das widerspricht der Aussage des Inhabers (selbst) und muss nach Bestätigung angepasst werden.
