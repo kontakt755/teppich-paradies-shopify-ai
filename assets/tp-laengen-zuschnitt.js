@@ -572,7 +572,23 @@
       return einfassungen.filter(function (x) { return String(x.id) === auswahl.value; })[0] || null;
     }
 
+    // Laeufer: "150.5" gilt schon beim Tippen als 151 cm, im Feld steht es nach dem
+    // Verlassen - wie der Massteppich-Konfigurator (massFeldAbschliessen). Sonst waere der
+    // Knopf beim direkten Tipp aus dem Feld noch gesperrt. Profile bleiben bei der
+    // Meldung: ein Profil wird nicht laenger geschnitten als bestellt.
+    function laengeWert() {
+      var roh = String(inLaenge.value || '').trim().replace(',', '.');
+      if (!laeufer || !/^\d+\.\d+$/.test(roh)) return inLaenge.value;
+      var ganz = Math.ceil(parseFloat(roh));
+      return ganz > 0 && ganz <= 99999 ? String(ganz) : inLaenge.value;
+    }
+
+    // Laenge und Anzahl, mit denen zuletzt gerechnet wurde.
+    var gerechnet = '';
+    function felderStand() { return laengeWert() + '|' + inAnzahl.value; }
+
     function zeigen() {
+      gerechnet = felderStand();
       var v = aktuelleVariante();
       stand = null;
       var ef = null;
@@ -605,7 +621,7 @@
       if (artFeld) artFeld.hidden = !(d.stangen && v && Number(v.stange_cm) > 0);
       if (stangeText) stangeText.textContent = v && Number(v.stange_cm) > 0 ? v.stange_cm + ' cm' : '';
       laengeFelder.forEach(function (f) { f.hidden = a === 'stange'; });
-      var lg = laengeFuer(a, inLaenge.value, !laeufer && d.stangen && v ? v.stange_cm : 0, d.max_cm);
+      var lg = laengeFuer(a, laengeWert(), !laeufer && d.stangen && v ? v.stange_cm : 0, d.max_cm);
       inLaenge.max = String(lg.maxCm);
       grenzenText(a, v, lg.maxCm);
       var erg = rechnen({
@@ -687,6 +703,11 @@
     // (nach "Zurueck" konnte der Stand sonst aelter sein als die Felder).
     function hinzufuegen() {
       if (inFlight) return;
+      // Eine andere Breite oder Farbe laedt noch: erst danach kaufen (assets/tp-kauf-warten.js).
+      if (window.TPKaufWarten && window.TPKaufWarten.merken(d.produkt_id, {
+        knopf: cta, rechnen: zeigen, kaufen: hinzufuegen, gescheitert: ladefehler,
+        preis: function () { return summe.textContent; }
+      })) return;
       zeigen();
       if (!stand) return;
       if (sperrgut && stand.erg.sperrgut && typeof fetch === 'function') {
@@ -710,6 +731,14 @@
         return;
       }
       senden();
+    }
+
+    function ladefehler() {
+      cta.textContent = 'Nicht hinzugefügt – erneut versuchen';
+      cta.classList.add('is-error');
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(function () { cta.classList.remove('is-error'); zeigen(); }, 3000);
+      return cta.textContent;
     }
 
     function senden() {
@@ -786,18 +815,20 @@
         });
     }
 
-    // Laeufer: "150.5" beim Verlassen auf ganze Zentimeter aufrunden und im Feld
-    // zeigen - wie der Massteppich-Konfigurator (massFeldAbschliessen). Profile
-    // bleiben bei der Meldung: ein Profil wird nicht laenger geschnitten als bestellt.
+    // Laeufer: die aufgerundete Laenge beim Verlassen im Feld zeigen.
     inLaenge.addEventListener('change', function () {
-      if (!laeufer) return;
-      var roh = String(inLaenge.value || '').trim().replace(',', '.');
-      if (!/^\d+\.\d+$/.test(roh)) return;
-      var ganz = Math.ceil(parseFloat(roh));
-      if (ganz > 0 && ganz <= 99999) inLaenge.value = String(ganz);
+      if (inLaenge.value !== laengeWert()) inLaenge.value = laengeWert();
     });
     [inLaenge, inAnzahl].forEach(function (i) { i.addEventListener('input', zeigen); });
-    el.addEventListener('change', zeigen);
+    // Tippt der Kunde aus dem Feld direkt auf "In den Warenkorb", kommt change zwischen
+    // Druecken und Loslassen. Schriebe zeigen() dann Knopf und Preis neu, ersetzte es die
+    // Schrift unter dem Finger, und Safari (WebKit) meldet keinen Klick mehr: Der erste
+    // Tipp auf Kaufknopf oder Kaufleiste ging verloren. input hat schon gerechnet; neu
+    // gerechnet wird hier nur, wenn im Feld etwas anderes steht.
+    el.addEventListener('change', function (e) {
+      if ((e.target === inLaenge || e.target === inAnzahl) && gerechnet === felderStand()) return;
+      zeigen();
+    });
     cta.addEventListener('click', hinzufuegen);
     // Erst nach dem Neurechnen merken: dann steht die Bandfarbe zur neuen Einfassung fest.
     [auswahl, farbAuswahl].forEach(function (f) {
