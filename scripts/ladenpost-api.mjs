@@ -691,7 +691,13 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (SCHLIESST.has(aktion) && !Number.isFinite(Date.parse(gesehen))) throw ohneStand();
       if (aktion === 'uebergeben' && abwesendHeute().heute.has(an)) throw new ApiError(400, `${an} ist bis ${abwesendHeute().heute.get(an).split('-').reverse().slice(0, 2).join('.')}. nicht da. Bitte jemand anderen wählen.`);
       const { adresse, lieferant } = await werIst(id);
-      if (aktion === 'nachfassen') await indexStand(z);
+      if (aktion === 'nachfassen') {
+        await indexStand(z);
+        // Ein Tag fuer "Wieder melden" verdeckte bis dahin eine Kundenmail, die der Klickende nicht gesehen hat (Weg 15b).
+        // Verglichen wird mit der neuesten Kundenmail der Uebersicht, nicht mit dem Stand (der kann eine eigene Mail sein).
+        const neueste = (index?.mails || []).filter(m => m.adresse === adresse && !m.vonUns).map(m => Date.parse(m.am)).sort((x, y) => y - x)[0];
+        if (['wir', 'neu'].includes(vorgangFuer(adresse, { lieferant })?.stand?.art) && neueste > Date.parse(gesehen)) throw new ApiError(409, 'Vom Kunden ist inzwischen eine neuere Mail da. Bitte erst ansehen, dann den Tag setzen.');
+      }
       eigene(() => setzeVorgang(vorgaengePfad(dir()), { adresse, aktion, text, wer, platz, an, personen: personen(), nachfassenAm: nachfassenAm || null, gesehen, klick, bisher: aktion === 'nachfassen' ? vorgangFuer(adresse, { lieferant })?.stand : null, jetzt: now() }));
       return vorgangFuer(adresse, { lieferant });
     },
@@ -716,8 +722,11 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       // Dann gilt Wegwerfen als "Erledigt" mit Name und Zeit: dafuer muss feststehen, wer es ist.
       const wartet = warNeu || (standVorher?.art === 'wir' && Boolean(standVorher.grund));
       const papierkorb = /^papierkorb$|^trash$|gel(?:ö|oe)scht|deleted/i.test(String(ziel || '')) || (ordnerCache?.liste || []).find(o => o.schluessel === ziel)?.art === 'papierkorb';
-      if (wartet && papierkorb && !personen().includes(wer)) throw new ApiError(400, 'Bitte oben auswählen, wer du bist. Die Mail ist noch nicht verschoben.');
-      const r = await hole(() => schreiben.verschiebe(z, { id, ziel }));
+      const ohneName = () => new ApiError(400, 'Bitte oben auswählen, wer du bist. Die Mail ist noch nicht verschoben.');
+      if (wartet && papierkorb && !personen().includes(wer)) throw ohneName();
+      // Ist die Ordnerliste gerade leer (kurz nach dem Oeffnen), kennt erst verschiebe() die Art des Ziels: dort, unmittelbar
+      // vor dem Verschieben, gilt die Namenspflicht noch einmal (Monatslauf, Weg 10).
+      const r = await hole(() => schreiben.verschiebe(z, { id, ziel, vorher: art => { if (wartet && art === 'papierkorb' && !personen().includes(wer)) throw ohneName(); } }));
       // Eine neue Kundenmail, die nur einsortiert wird, ist noch nicht beantwortet.
       let offen = false;
       if (warNeu && r.art === 'ordner') try { merkeAntworten(vorgaengePfad(dir()), new Map([[eintrag.adresse, eintrag.am]]), { anlegen: true }); offen = true; } catch { /* die Mail ist trotzdem verschoben */ }
@@ -727,7 +736,12 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (wartet && r.art === 'papierkorb') {
         const andere = (index?.mails || []).filter(m => m.adresse === eintrag.adresse && m.id !== id);
         const zuletzt = andere.filter(m => m.vonUns).map(m => m.am).sort().at(-1) || '';
-        if (!andere.some(m => !m.vonUns && m.am > zuletzt)) try { setzeVorgang(vorgaengePfad(dir()), { adresse: eintrag.adresse, aktion: 'erledigt', text: 'In den Papierkorb gelegt', wer, platz: platzVon(platz), personen: personen(), gesehen: new Date(eintrag.am).toISOString(), jetzt: now() }); erledigt = true; } catch { /* die Mail ist trotzdem verschoben */ }
+        // Offen ist auch eine Kundenmail, die waehrend des letzten Klicks oder Sendens kam (nach dessen `gesehen`, vor dessen
+        // Zeit) und nach der wir nicht mehr geschrieben haben: dieselbe Regel wie in vorgangStand (Monatslauf, Weg 11).
+        const alle = leseVorgaenge(vorgaengePfad(dir()));
+        const hand = Object.hasOwn(alle, eintrag.adresse) ? alle[eintrag.adresse].stand : null;
+        const ungesehen = m => Boolean(hand?.gesehen) && Date.parse(m.am) > Date.parse(hand.gesehen) && Date.parse(m.am) <= Date.parse(hand.am) && (!zuletzt || Date.parse(zuletzt) <= Date.parse(hand.am) + 120_000);
+        if (!andere.some(m => !m.vonUns && (m.am > zuletzt || ungesehen(m)))) try { setzeVorgang(vorgaengePfad(dir()), { adresse: eintrag.adresse, aktion: 'erledigt', text: 'In den Papierkorb gelegt', wer, platz: platzVon(platz), personen: personen(), gesehen: new Date(eintrag.am).toISOString(), jetzt: now() }); erledigt = true; } catch { /* die Mail ist trotzdem verschoben */ }
       }
       // Der naechste Abruf der Uebersicht soll den neuen Ordner sehen.
       ordnerCache = null;
@@ -787,6 +801,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       const bezug = seitAm !== null ? new Date(seitAm).toISOString() : klickGueltig && klick.am ? new Date(klick.am).toISOString() : null;
       // Bestaetigt sind alle Spuren, die die letzte Rueckfrage nannte (Liste; einzelner Schluessel von aelteren Ansichten).
       const bestaetigtSet = new Set([bestaetigt].flat().filter(x => typeof x === 'string').slice(0, 100));
+      // Weiterleiten: der Kunde, dessen Mail weitergeht (fuer die Rueckfrage, ob ein Kollege das schon getan hat).
+      const weiterVon = art === 'weiter' ? (await werIst(id)).adresse : null;
       let pruefHinweis = null;
       const reserviert = [];
       // Erst nach der Pruefung der Sendekennung: ein zweiter Versuch derselben Mail ist keine zweite Antwort.
@@ -806,6 +822,13 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         // aus einem zweiten Reiter): "beantwortet" war beim Lesen noch nicht gesetzt.
         const fertig = antwort ? antwortFertig.get(id) : null;
         if (fertig && fertig.nr > vorLesen && fertig.sendeId !== sendeId && !fragen.some(f => f.mitMail)) fragen.push({ schluessel: `fertig:${id}:${fertig.sendeId}`, text: `Auf diese Mail ist ${zeitText(fertig.am, now())} gerade eine Antwort rausgegangen (${fertig.wer === wer ? 'unter deinem Namen, vielleicht aus einem anderen Fenster' : fertig.wer}).`, mitMail: true });
+        // Weiterleiten wie Antworten: hat ein anderer (auch derselbe Name an einem anderen Platz) seit dem gezeigten Stand
+        // eine Mail dieses Kunden weitergeleitet, fragt es mit Name und Uhrzeit (sonst gingen zwei Mails an den Dritten).
+        if (weiterVon) {
+          const alleV = leseVorgaenge(vorgaengePfad(dir()));
+          const w = (Object.hasOwn(alleV, weiterVon) ? alleV[weiterVon].eintraege || [] : []).filter(e => e.art === 'weitergeleitet' && !selbst(e, wer, platz) && (!bezug || e.am > bezug) && imFenster(e)).at(-1);
+          if (w) fragen.push({ schluessel: `weiter:${weiterVon}:${w.am}`, text: `${werText(w, wer)} hat ${zeitText(w.am, now())} schon eine Mail dieses Kunden weitergeleitet${w.text ? ` (${w.text.replace(/^Weitergeleitet:\s*/, '')})` : ''}.` });
+        }
         // Die Bestaetigung gilt nur fuer genau diese Empfaenger: kommt einer dazu oder faellt einer weg, fragt sie wieder.
         const anSchluessel = `an:${[...ziele].sort().join(',')}`;
         const neu = bestaetigtSet.has(anSchluessel) ? fragen.filter(f => !bestaetigtSet.has(f.schluessel)) : fragen;
@@ -856,7 +879,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
           // Die Mail ist raus: ab hier darf nichts mehr wie ein Sendefehler aussehen.
           // Jeder Empfaenger behaelt seinen Vermerk, auch nach dem Ende der Reservierung (Kopien haben keinen Vorgang).
           // Weitergeleitet: auch die Empfaenger bekommen einen Vermerk (`weiter`), sonst hielte die naechste Mail an sie die
-          // Ablage im Ordner "Gesendet" fuer eine Mail aus Outlook (P3-3). Er dient nur diesem Abgleich (P3-a).
+          // Ablage im Ordner "Gesendet" fuer eine Mail aus Outlook (P3-3). Fuer Kollegen ist er eine Spur ("hat schon eine
+          // Mail geschickt"); bei eigenen Versaenden keine Antwort und kein Beleg fuer kontakt@ (P3-a, dritte Pruefrunde).
           const vermerkAn = art === 'weiter' ? [...new Set([...empfaenger, ...kopien].map(a => a.toLowerCase()).filter(a => !istEigen(z)(a)))] : ziele;
           try { if (vermerkAn.length) merkeVersand(versandPfad(dir()), vermerkAn, { wer, platz, sendeId, weiter: art === 'weiter', jetzt: now() }); } catch { hinweis = [hinweis, 'Die Mail ist raus, nur der Vermerk je Empfänger konnte nicht gespeichert werden.'].filter(Boolean).join(' '); }
           try {

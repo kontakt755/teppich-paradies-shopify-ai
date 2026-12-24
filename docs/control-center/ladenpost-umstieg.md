@@ -22,7 +22,8 @@ entscheidet.** Einweisung für die Mitarbeiter: `ladenpost-einweisung.md`.
       „Ist angekommen“ oder „Nicht angekommen“ klickt; vorher verfiel er nach 24 Stunden.
 - [x] Erste Rückfrage nach einer Antwort eines Kollegen nennt Namen und Uhrzeit (Arbeitstag B1, Commit `4b8a40086`).
       Seit PR 3507 verdeckt ein Anruf oder eine Übernahme „schon beantwortet“ nicht mehr (Gegenprüfung P2-3).
-- [ ] Nach einer Rückfrage beim Senden zeigt die rechte Spalte bis zu einer Minute den alten Stand („noch nicht geantwortet“).
+- [x] Nach einer Rückfrage beim Senden zeigte die rechte Spalte bis zu einer Minute den alten Stand („noch nicht geantwortet“),
+      und der nächste Klick auf „Erledigt“ wurde abgelehnt: die Ansicht holt die rechte Spalte jetzt sofort neu (LP-LUECKEN-3).
 - [x] „Ich bin“ blieb nach dem Abmelden am gemeinsamen Rechner stehen (die Nächste handelte unter falschem Namen):
       behoben im Branch `claude/ladenpost-arbeitstag`, Abmelden löscht „Ich bin“.
 

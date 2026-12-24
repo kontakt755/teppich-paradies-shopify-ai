@@ -81,8 +81,9 @@ export function pruefstand({ haupt = null, ablageFehlt = false, akte = [], sende
       }
       return { hinweis: ablageFehlt ? 'Die Mail ist raus. Nur die Ablage hat nicht geklappt.' : null };
     },
-    verschiebe: async (_, { id, ziel }) => {
+    verschiebe: async (_, { id, ziel, vorher }) => {
       const m = s.mails.get(id);
+      await vorher?.(ziel === 'Papierkorb' ? 'papierkorb' : 'ordner');
       s.mails.delete(id);
       s.mails.set(`${id}-${ziel}`, { ...m, id: `${id}-${ziel}`, ordner: ziel });
       return { nach: ziel, art: ziel === 'Papierkorb' ? 'papierkorb' : 'ordner' };

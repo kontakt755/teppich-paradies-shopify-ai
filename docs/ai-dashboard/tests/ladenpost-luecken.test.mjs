@@ -486,3 +486,79 @@ for (const [fall, ki] of [['ohne Feld ki', undefined], ['mit Feld ki bei ausgesc
     assert.deepEqual(v.map(x => [x.wer, Boolean(x.weiter)]), [['Person A', true], ['Person B', false]]);
   });
 }
+
+// ---------- LP-LUECKEN-3 (E): zwei Plaetze leiten dieselbe Mail weiter ----------
+test('E Zwei Plätze leiten dieselbe Mail weiter: der zweite wird mit Name und Uhrzeit gefragt; mit neuem Stand nicht', async () => {
+  const s = pruefstand();
+  const LIEF = 'lieferant@example.org';
+  s.kundenmail('m1', '08:00:00', { betreff: 'Reklamation' });
+  const a = s.platz('Person A', { platz: P1 });
+  const b = s.platz('Person B', { platz: P2 });
+  s.stelle('08:55:00'); await a.oeffne('m1'); await b.oeffne('m1');
+  const weiter = (p, sendeId, mehr = {}) => s.post.senden({ sendeId, art: 'weiter', id: 'm1', an: LIEF, kopie: '', betreff: 'WG: Reklamation', text: 'Bitte ansehen.', wer: p.wer, platz: p === a ? P1 : P2, gesehen: p.gesehen(), seit: p.kunde.stand, ...mehr });
+  s.stelle('09:00:00'); assert.equal((await weiter(a, 'weiterl-a-000010')).gesendet, true);
+  s.stelle('09:05:00');
+  const e = await fehlerVon(weiter(b, 'weiterl-b-000010'));
+  assert.equal(e?.status, 409, e?.message);
+  assert.match(e.message, /Person A hat um 10:00 Uhr schon eine Mail dieses Kunden weitergeleitet \(an lieferant@example\.org\)/);
+  assert.equal((await weiter(b, 'weiterl-b-000011', { bestaetigt: e.extra.konflikt })).gesendet, true);
+  // Gegenprobe: wer nach der Weiterleitung neu geoeffnet hat, kennt sie und wird nicht gefragt.
+  s.stelle('09:10:00'); await b.oeffne('m1');
+  assert.equal((await weiter(b, 'weiterl-b-000012')).gesendet, true);
+});
+
+// ---------- LP-LUECKEN-3, zweite Pruefrunde: "Wieder melden" / "Nachfassen am" ----------
+const TAG = '2026-12-28';
+const reihe = x => x && [x.art, x.grund, x.nachfassenAm, Boolean(x.wiedermelden)];
+
+test('A-P2-1 Unbeantworteter Nachtrag geoeffnet, "Wieder melden am": der Kunde bleibt bei uns, der Tag gilt', async () => {
+  const s = pruefstand();
+  const a = s.platz('Person A', { platz: P1 });
+  const b = s.platz('Person B', { platz: P2 });
+  s.kundenmail('m1', '08:00:00');
+  s.stelle('09:00:00'); await a.oeffne('m1');
+  s.kundenmail('n1', '09:01:00', { betreff: 'Nachtrag' });
+  s.stelle('09:03:00'); await a.antworte('antwort-a-000020');
+  assert.deepEqual(reihe(await s.stand()), ['wir', 'Antwort da', null, false], 'der Nachtrag ist offen');
+  s.stelle('10:00:00'); await b.oeffne('n1');
+  await b.klick('nachfassen', { nachfassenAm: TAG });
+  assert.deepEqual(reihe(await s.stand()), ['wir', null, TAG, true], 'nicht "Warten auf Kunde", und der gewaehlte Tag gilt');
+  // Schreibt der Kunde danach, ist er sofort wieder oben.
+  s.kundenmail('n2', '10:30:00'); s.stelle('10:31:00');
+  assert.deepEqual(reihe(await s.stand()).slice(0, 2), ['wir', 'Antwort da']);
+});
+
+test('A-P2-2 Alles beantwortet, aeltere Mail offen, "Nachfassen am": der Tag gilt, der Kunde springt nicht auf "Antwort da"', async () => {
+  for (const offen of ['m1', 'o1']) {
+    const s = pruefstand();
+    const a = s.platz('Person A', { platz: P1 });
+    s.kundenmail('m1', '08:00:00'); s.unsere('o1', '08:10:00'); s.kundenmail('m2', '08:30:00');
+    s.stelle('09:00:00'); await a.oeffne('m2'); await a.antworte('antwort-a-000021');
+    assert.equal((await s.stand()).art, 'kunde');
+    s.stelle('09:10:00'); await a.oeffne(offen);
+    await a.klick('nachfassen', { nachfassenAm: TAG });
+    assert.deepEqual(reihe(await s.stand()), ['kunde', null, TAG, false], `offen war ${offen}`);
+  }
+  // Dasselbe bei "Warten auf Lieferant".
+  const s = pruefstand();
+  const a = s.platz('Person A', { platz: P1 });
+  s.kundenmail('m1', '08:00:00'); s.kundenmail('m2', '08:30:00');
+  s.stelle('09:00:00'); await a.oeffne('m2'); await a.klick('warten-lieferant');
+  await a.oeffne('m1'); await a.klick('nachfassen', { nachfassenAm: TAG });
+  assert.deepEqual(reihe(await s.stand()), ['lieferant', null, TAG, false]);
+});
+
+test('Suchdauer zaehlt nur die gesuchten Empfaenger, nicht die mit Sonderzeichen; ohne gesuchte keine Zeile', async () => {
+  const zeilen = [];
+  const s = pruefstand({ suchdauer: m => { zeilen.push(suchdauerText(m)); } });
+  s.kundenmail('m1', '08:00:00');
+  const b = s.platz('Person B', { platz: P2 });
+  s.stelle('09:00:00'); await b.oeffne('m1');
+  await b.antworte('antwort-b-000031', { kopie: "zweite@example.net, o'neil@example.net" });
+  assert.deepEqual(zeilen.map(z => z.replace(/\d+ ms/, 'N ms')), ['fertig N ms, 2 Empfänger']);
+  // Nur eine Adresse mit Sonderzeichen: es wird nicht gesucht, also auch nichts gemessen.
+  s.kundenmail('m2', '09:10:00', { adresse: "o'neil@example.net" });
+  s.stelle('09:11:00'); await b.oeffne('m2');
+  await b.antworte('antwort-b-000032');
+  assert.equal(zeilen.length, 1, JSON.stringify(zeilen));
+});
