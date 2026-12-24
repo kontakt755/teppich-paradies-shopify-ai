@@ -84,6 +84,43 @@ test('Lieferant: einkauf.lieferant, sonst Quelle der ID, sonst UNGEKLAERT', () =
   assert.equal(lieferantFuer({ einkauf: {}, grosshaendlerIdQuelle: null }, { lieferant: { bevorzugt: 'Klarname' } }), UNGEKLAERT);
 });
 
+test('Altfelder ohne einkauf.lieferant: b meint den heutigen C, d ist nicht mehr zuordenbar', () => {
+  const quelle = b => b && `lieferant.lieferant_${b}_artikelnummer`;
+  // [Quelle der Grosshaendler-ID, bevorzugt, erwartet] - die Quelle geht vor.
+  const faelle = [
+    [null, null, UNGEKLAERT], [null, 'a', 'A'], [null, 'b', 'C'], [null, 'c', 'C'], [null, 'd', UNGEKLAERT], [null, ' B ', 'C'],
+    ['a', null, 'A'], ['a', 'a', 'A'], ['a', 'b', 'A'],
+    ['b', null, 'C'], ['b', 'a', 'C'], ['b', 'b', 'C'],
+  ];
+  for (const [q, bevorzugt, soll] of faelle) {
+    assert.equal(lieferantFuer({ einkauf: {}, grosshaendlerIdQuelle: quelle(q) }, { lieferant: { bevorzugt } }), soll, `Quelle ${q}, bevorzugt ${bevorzugt}`);
+  }
+  // Fremde Quellen sagen nichts ueber den Lieferanten; dann zaehlt bevorzugt.
+  assert.equal(lieferantFuer({ einkauf: {}, grosshaendlerIdQuelle: 'grosshandel.sku' }, { lieferant: { bevorzugt: 'b' } }), 'C');
+  assert.equal(lieferantFuer({ einkauf: {}, grosshaendlerIdQuelle: 'grosshandel.sku' }, {}), UNGEKLAERT);
+});
+
+test('einkauf.lieferant geht den Altfeldern vor und bleibt unveraendert', () => {
+  const alt = { lieferant: { bevorzugt: 'b' } };
+  const grosshaendlerIdQuelle = 'lieferant.lieferant_b_artikelnummer';
+  for (const k of ['A', 'B', 'C', 'D', 'E']) {
+    assert.equal(lieferantFuer({ einkauf: { lieferant: k }, grosshaendlerIdQuelle }, alt), k);
+    assert.equal(lieferantFuer({ einkauf: {}, grosshaendlerIdQuelle }, { ...alt, einkauf: { lieferant: k } }), k);
+  }
+  assert.equal(lieferantFuer({ einkauf: { lieferant: 'gid://shopify/Metaobject/1828679745870' }, grosshaendlerIdQuelle }, alt), 'B');
+});
+
+test('Altfeld b in der ganzen Kette: Ware und Muster (Quellvariante) stehen bei C', () => {
+  const lieferant = [['lieferant_b_artikelnummer', 'ALT-4711'], ['bevorzugt', 'b']];
+  const ware = zeile({ id: 901, sku: 'TEST-ALT-1', title: 'Testboden Altfeld', variantTitle: 'Natur', lieferant });
+  const muster = zeile({ id: 902, sku: 'TP-MUSTER-000', title: 'Kostenloses Muster', handle: 'kostenloses-muster',
+    attrs: [{ key: '_Quellvariante_ID', value: '903' }] });
+  const quelle = { ...zeile({ id: 903, sku: 'TEST-ALT-2', title: 'Testboden Quelle', variantTitle: 'Natur', lieferant }).variant, id: 'gid://shopify/ProductVariant/903' };
+  const modell = aufbereiten({ ...daten, orders: [bestellung(9901, [ware, muster])], quellvarianten: [quelle] }, { jetzt: new Date('2026-01-07T00:00:00Z') });
+  const positionen = modell.auftraege.flatMap(x => x.positionen);
+  assert.deepEqual(positionen.map(p => [p.grosshaendlerId, p.lieferant]), [['ALT-4711', 'C'], ['ALT-4711', 'C']]);
+});
+
 test('Einkaufsmenge ueber umrechnung.mjs, sonst UNGEKLAERT - nie geraten', () => {
   const p = pos('TEST-PAKET-1').bestellmenge;
   assert.equal(p.menge, 3);

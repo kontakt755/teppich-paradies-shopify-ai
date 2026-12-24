@@ -108,11 +108,6 @@ function offeneMenge(li) {
   return 0;
 }
 
-/**
- * Lieferant als Pseudonym A-D. Reihenfolge: einkauf.lieferant, dann die
- * Quelle der Grosshaendler-ID (lieferant_a_/lieferant_b_), dann
- * lieferant.bevorzugt. Sonst UNGEKLAERT.
- */
 // einkauf.lieferant ist eine Metaobjekt-Referenz (tp_lieferant), im Export also
 // eine GID. Das Kuerzel steht im Metaobjekt selbst. Der Export
 // (operations/scripts/aktualisieren.mjs) liest alle tp_lieferant mit und legt
@@ -146,6 +141,17 @@ export function kuerzelAus(wert, zuordnung = LIEFERANT_METAOBJEKT) {
   return /^[a-d]$/i.test(s) ? s.toUpperCase() : s.toUpperCase();
 }
 
+/**
+ * Die Altfelder im Namensraum "lieferant" (lieferant_a_/lieferant_b_, bevorzugt) stammen vom September 2026
+ * und tragen die damaligen Buchstaben: b steht dort fuer den heutigen C. Ein altes d ist nicht zuordenbar.
+ */
+const ALTFELD_LIEFERANT = Object.freeze({ a: 'A', b: 'C', c: 'C' });
+
+/**
+ * Lieferant als Pseudonym. Reihenfolge: einkauf.lieferant, dann die Quelle der
+ * Grosshaendler-ID (lieferant_a_/lieferant_b_), dann lieferant.bevorzugt (beide
+ * ueber ALTFELD_LIEFERANT). Sonst UNGEKLAERT.
+ */
 export function lieferantFuer(item, variantMetafelder, zuordnung = LIEFERANT_METAOBJEKT) {
   const ausEinkauf = kuerzelAus(item?.einkauf?.lieferant, zuordnung)
     ?? kuerzelAus(variantMetafelder?.einkauf?.lieferant, zuordnung);
@@ -153,11 +159,10 @@ export function lieferantFuer(item, variantMetafelder, zuordnung = LIEFERANT_MET
   const e = null;
   if (!leer(e) && e !== UNGEKLAERT) return String(e).toUpperCase();
   const q = item?.grosshaendlerIdQuelle ?? '';
-  const m = q.match(/lieferant_([a-d])_artikelnummer/);
-  if (m) return m[1].toUpperCase();
-  const b = variantMetafelder?.lieferant?.bevorzugt;
-  if (!leer(b) && /^[a-d]$/i.test(String(b).trim())) return String(b).trim().toUpperCase();
-  return UNGEKLAERT;
+  const m = q.match(/lieferant_([ab])_artikelnummer/);
+  if (m) return ALTFELD_LIEFERANT[m[1]];
+  const b = String(variantMetafelder?.lieferant?.bevorzugt ?? '').trim().toLowerCase();
+  return Object.hasOwn(ALTFELD_LIEFERANT, b) ? ALTFELD_LIEFERANT[b] : UNGEKLAERT;
 }
 
 /**
