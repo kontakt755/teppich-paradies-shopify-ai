@@ -20,7 +20,7 @@ const datumText = iso => (/^\d{4}-\d{2}-\d{2}$/.test(iso ?? '') ? `${iso.slice(8
 const name = p => p.titel ?? p.produktname ?? p.artikel ?? 'Position';
 const nr = p => p?.pos ?? '?';
 /** Was ein Kandidat belegt, in Worten fuer die Anzeige: genannt wird nur, was wirklich verglichen wurde. */
-const VERGLICHEN = { artikel: 'Artikel', bezeichnung: 'Artikel', kollektion: 'Artikel', farbe: 'Farbe', mass: 'Maß', zuschnitt: 'Maß', menge: 'Menge' };
+const VERGLICHEN = { artikel: 'Artikel', bezeichnung: 'Artikelname', kollektion: 'Kollektion', farbe: 'Farbe', mass: 'Maß', zuschnitt: 'Maß', menge: 'Menge' };
 
 /** Kandidaten einer AB-Position unter den Positionen der zugeordneten Bestellung. Das Zeitfenster ist hier ohne Belang. */
 const kandidatenFuer = (abPos, b, positionen) => ordneAbZu(
@@ -46,6 +46,7 @@ function pruefeBeleg(b, positionen, vergeben) {
   const getroffen = new Set();
   const hier = new Set(); // Positionen, die schon eine andere Zeile dieser AB bestaetigt
   let verglichen = null;
+  const nichtVerglichen = new Set();
   const ware = b.pdf.ab.positionen.filter(p => !p.nebenkosten);
   const gruppen = new Map();
   for (const p of ware) {
@@ -72,6 +73,7 @@ function pruefeBeleg(b, positionen, vergeben) {
       const mit = bm?.gemeinsam ? positionen.filter(x => bm.gruppeIds.includes(String(x.lineItemId))).map(x => x.lineItemId) : [];
       for (const id of [wahl.lineItemId, ...mit]) { getroffen.add(id); vergeben.add(id); hier.add(id); }
       for (const grund of [...(wahl.stufe === 'moeglich' ? [wahl.dagegen[0] ?? 'nicht vergleichbar'] : []), ...wahl.offen]) offen.push({ abPos: nr(p), text: `AB-Position ${nr(p)}: ${grund}` });
+      wahl.nichtVerglichen.forEach(w => nichtVerglichen.add(w));
       const worte = new Set(wahl.gruende.map(g => VERGLICHEN[g]).filter(Boolean));
       verglichen = verglichen ? verglichen.filter(w => worte.has(w)) : [...worte];
       continue;
@@ -87,7 +89,9 @@ function pruefeBeleg(b, positionen, vergeben) {
         text: `${name(pos)}: ${art === 'mass' && !pos.bestellmass ? 'Maß weicht ab' : texte[i] ?? `${art} weicht ab`}${mass}${k.length > 1 ? ` (passt zu keiner der ${k.length} möglichen Positionen)` : ''}` });
     });
   }
-  return { abweichungen, hinweise, offen, flaechen, getroffen, verglichen: verglichen ?? [] };
+  return { abweichungen, hinweise, offen, flaechen, getroffen, nichtVerglichen: [...nichtVerglichen],
+    // Belegt die Nummer den Artikel, sagt der Name nichts Zusaetzliches.
+    verglichen: (verglichen ?? []).filter(w => w !== 'Artikelname' || !verglichen.includes('Artikel')) };
 }
 
 const cm = n => String(Math.round(n * 10) / 10).replace('.', ',');
@@ -180,7 +184,7 @@ function fassungsAenderungen(alt, neu) {
  *   der Bestellung) und `unterwegs` (schon raus oder am Versandtag berechnet)
  * @param {{jetzt?:Date, tage?:number, eigenePlz?:string[]}} [opt]  nur AB der letzten `tage`; `eigenePlz` = wir und unser Kettler
  * @returns {{befunde:{belegId:string, datum:string, lieferant:string, belegnummer:string|null, orderIds:string[], orderNames:string[],
- *   stand:'abweichung'|'hinweis'|'offen'|'passt', verglichen:string[], abweichungen:object[], hinweise:object[], offen:object[], flaechen:{lineItemId:string, m2:number}[]}[],
+ *   stand:'abweichung'|'hinweis'|'offen'|'passt', verglichen:string[], nichtVerglichen:string[], abweichungen:object[], hinweise:object[], offen:object[], flaechen:{lineItemId:string, m2:number}[]}[],
  *   zahlen:{ab:number, geprueft:number, ohneBestellung:number, nichtGelesen:number, passt:number, abweichung:number, hinweis:number, offen:number}}}
  */
 export function abAbgleich(belege = [], positionen = [], { jetzt = new Date(), tage = 45, eigenePlz = [] } = {}) {
@@ -215,7 +219,7 @@ export function abAbgleich(belege = [], positionen = [], { jetzt = new Date(), t
     const befund = { belegId: b.id, datum: b.datum, lieferant: b.lieferant, belegnummer: b.pdf.ab.belegnummer ?? null,
       orderIds: [...new Set(eigene.map(p => p.orderId))], orderNames: [...new Set(eigene.map(p => p.orderName))],
       abweichungen: [...a.abweichungen, ...r.abweichungen, ...t.abweichungen], hinweise: [...fassung, ...r.hinweise, ...t.hinweise], offen: [...a.offen, ...r.offen], flaechen: r.flaechen,
-      verglichen: [...r.verglichen, ...(t.verglichen ? ['Liefertermin'] : []), ...(a.verglichen ? ['Postleitzahl'] : [])] };
+      verglichen: [...r.verglichen, ...(t.verglichen ? ['Liefertermin'] : []), ...(a.verglichen ? ['Postleitzahl'] : [])], nichtVerglichen: r.nichtVerglichen };
     befunde.push(befund);
     for (const id of r.getroffen) bestaetigt.set(id, [...(bestaetigt.get(id) ?? []), befund]);
     for (const id of befund.orderIds) jeBestellung.set(`${id}|${b.lieferant}`, [...(jeBestellung.get(`${id}|${b.lieferant}`) ?? []), befund]);
@@ -242,7 +246,8 @@ export function abAbgleich(belege = [], positionen = [], { jetzt = new Date(), t
 }
 
 /** Eine Zeile je Befund fuer Terminal und Beleg-Zeile: erst Abweichungen, dann Hinweise, dann was nicht pruefbar war. */
-export const befundTexte = f => [...f.abweichungen, ...f.hinweise, ...f.offen].map(x => x.text);
+export const befundZeilen = f => Object.entries({ abweichung: f.abweichungen, hinweis: f.hinweise, offen: f.offen }).flatMap(([art, l]) => l.map(x => ({ art, text: x.text })));
+export const befundTexte = f => befundZeilen(f).map(z => z.text);
 
 /** Ausgabe fuer `npm run -s belege -- ab-abgleich`: Bestellnummern und Artikel, keine Kundennamen. */
 export function abAbgleichText({ befunde, zahlen }, { alle = false } = {}) {
@@ -250,7 +255,7 @@ export function abAbgleichText({ befunde, zahlen }, { alle = false } = {}) {
   const kopf = `AB-Abgleich: ${zahlen.ab} Auftragsbestätigungen, ${zahlen.geprueft} gegen die Bestellung geprüft – ${zahlen.abweichung} mit Abweichung, ${zahlen.hinweis} mit Hinweis, ${zahlen.offen} nicht vergleichbar, ${zahlen.passt} passen. `
     + `Nicht geprüft: ${zahlen.ohneBestellung} ohne Shop-Bestellung, ${zahlen.nichtGelesen} ohne gelesene Positionen.`;
   const zeilen = befunde.filter(f => alle || f.stand !== 'passt').flatMap(f => [
-    `${WORT[f.stand]}${f.stand === 'passt' ? ` (${f.verglichen.join(', ')})` : ''}  ${f.orderNames.join(', ')} · Lieferant ${f.lieferant} · AB ${f.belegnummer ?? '?'} vom ${datumText(tag(f.datum))}`,
+    `${WORT[f.stand]}${f.stand === 'passt' ? ` (${f.verglichen.join(', ')}${f.nichtVerglichen.length ? `; nicht verglichen: ${f.nichtVerglichen.join(', ')}` : ''})` : ''}  ${f.orderNames.join(', ')} · Lieferant ${f.lieferant} · AB ${f.belegnummer ?? '?'} vom ${datumText(tag(f.datum))}`,
     ...befundTexte(f).map(t => `    ${t}`)]);
   return [kopf, ...zeilen].join('\n');
 }

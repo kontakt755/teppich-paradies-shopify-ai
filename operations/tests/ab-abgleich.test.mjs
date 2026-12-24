@@ -1,7 +1,7 @@
 // AB-Abgleich: gelesene Auftragsbestaetigung gegen die Bestellposition. Alle Artikel, Nummern, Masse und Daten sind erfunden.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { abAbgleich, abAbgleichText, befundTexte } from '../lib/ab-abgleich.mjs';
+import { abAbgleich, abAbgleichText, befundTexte, befundZeilen } from '../lib/ab-abgleich.mjs';
 
 const JETZT = new Date('2099-03-20T10:00:00Z');
 const O1 = 'gid://shopify/Order/9001';
@@ -211,6 +211,53 @@ test('Andere Artikelnummer bei gleichem Namen: nicht pruefbar, und "Artikel" gil
   for (const nummern of [['TESTA4', 'TESTA8'], ['TESTA8', 'TESTA4']]) assert.equal(einer(beleg(nummern.map((artikel, i) => abPos({ pos: `0${i}`, artikel }))), zwei).stand, 'passt', nummern.join());
   // zu viel bestaetigt faellt auch dann auf
   assert.ok(arten(einer(beleg([1, 2, 3].map(i => abPos({ pos: `0${i}`, artikel: 'EAN77' }))), [position(), position({ lineItemId: 'L2' })]).hinweise).includes('zu_viel'));
+});
+
+test('Nur der Name verglichen: "Artikelname" statt "Artikel"; verschiedene Groessen im Namen sind nicht pruefbar', () => {
+  const ohneNummer = (ab, bestellt, teil = {}) => einer(beleg([abPos({ artikel: null, bezeichnung: ab, ...teil })]), position({ produktname: bestellt }));
+  assert.deepEqual(ohneNummer('Teppichboden TESTA 400cm', 'Teppichboden Testa 400 cm Testlinie 27').verglichen, ['Artikelname', 'Farbe', 'Maß', 'Menge']);
+  assert.deepEqual(einer(beleg([abPos()]), position()).verglichen, ['Artikel', 'Farbe', 'Maß', 'Menge'], 'mit Nummer bleibt es beim Artikel');
+  for (const [ab, bestellt] of [['Prüfleiste 80 mm', 'Prüfleiste 60 mm'], ['Prüfleiste 80x16 mm', 'Prüfleiste 60 x 16 mm'], ['Prüfleiste 80', 'Prüfleiste 60 mm'], ['Teppichboden TESTA 500cm', 'Teppichboden Testa 400 cm Testlinie 27'], ['Testa 927', 'Testa 926'], ['Testa 25KGS', 'Testa 20KGS']]) {
+    const f = ohneNummer(ab, bestellt);
+    assert.deepEqual([f.stand, f.verglichen], ['offen', ['Farbe', 'Maß', 'Menge']], `${ab} / ${bestellt}`);
+    assert.match(f.offen[0].text, /Artikel nicht prüfbar: andere Größe oder Nummer im Namen \(AB „.*“, bestellt „.*“\)/);
+  }
+  // gleiche Groesse in anderer Einheit, eine Seite nennt mehr oder nichts, oder die Zahl ist die Farbe
+  for (const [ab, bestellt] of [['Prüfleiste 6 cm', 'Prüfleiste 60 mm'], ['Prüfleiste 6 x 1,6 cm', 'Prüfleiste 60x16 mm'], ['Prüfleiste 2,5 m', 'Prüfleiste 250 cm'], ['Testa', 'Testa 400 cm'], ['Testa 082', 'Testa 400 cm']]) assert.equal(ohneNummer(ab, bestellt).stand, 'passt', `${ab} / ${bestellt}`);
+  // gleiche Artikelnummer: die belegt den Artikel, der Name entscheidet dann nicht
+  assert.equal(einer(beleg([abPos({ bezeichnung: 'Teppichboden TESTA 500cm' })]), position()).stand, 'passt');
+  // stehen beide Groessen in der Bestellung, gehoert jede Zeile zu ihrer
+  const zwei = [position({ produktname: 'Prüfleiste 60 mm' }), position({ lineItemId: 'L2', produktname: 'Prüfleiste 80 mm' })];
+  assert.equal(einer(beleg([80, 60].map(n => abPos({ pos: `0${n}`, artikel: null, bezeichnung: `Prüfleiste ${n} mm` }))), zwei).stand, 'passt');
+  // eine Zeile mit Nummer, eine nur mit Namen: gemeinsam verglichen ist nur der Name
+  assert.deepEqual(einer(beleg([abPos(), abPos({ pos: '00600', artikel: null })]), [position(), position({ lineItemId: 'L2' })]).verglichen, ['Artikelname', 'Farbe', 'Maß', 'Menge']);
+});
+
+test('EAN auf der AB gegen unsere Einkaufsnummer: kein offener Punkt, aber "nicht verglichen" steht dabei', () => {
+  const EAN = '2099000000019';
+  const r = lauf([beleg([abPos({ artikel: EAN })])], [position()]);
+  const [f] = r.befunde;
+  assert.deepEqual([f.stand, f.verglichen, f.nichtVerglichen], ['passt', ['Artikelname', 'Farbe', 'Maß', 'Menge'], ['Artikelnummer']]);
+  assert.match(abAbgleichText(r, { alle: true }), /passt \(Artikelname, Farbe, Maß, Menge; nicht verglichen: Artikelnummer\)/);
+  assert.deepEqual(einer(beleg([abPos()]), position()).nichtVerglichen, []);
+  // 13 Ziffern ohne gueltige Pruefziffer oder zwei verschiedene EAN: weiter nicht pruefbar
+  assert.equal(einer(beleg([abPos({ artikel: '2099000000013' })]), position()).stand, 'offen');
+  assert.equal(einer(beleg([abPos({ artikel: EAN })]), position({ artikel: '2099000000026' })).stand, 'offen');
+  // andere Groesse im Namen bleibt auch mit EAN nicht pruefbar
+  assert.equal(einer(beleg([abPos({ artikel: EAN, bezeichnung: 'Testa 500 cm' })]), position()).stand, 'offen');
+});
+
+test('Zeilen fuer die Anzeige tragen ihre Art: Abweichung zuerst, nicht Pruefbares bleibt als solches kenntlich', () => {
+  const f = einer(beleg([abPos({ menge: 40.2 }), abPos({ pos: '00600', artikel: 'ANDERS9' })]), [position(), position({ lineItemId: 'L2', menge: { m2: 13.4, lfm: null, stueck: null } })]);
+  assert.deepEqual([...new Set(befundZeilen(f).map(z => z.art))], ['abweichung', 'offen'], JSON.stringify(befundZeilen(f)));
+  assert.deepEqual(befundZeilen(f).map(z => z.text), befundTexte(f));
+});
+
+test('Kleine Flaechen: das Aufrunden auf ganze m2 erklaert nur eine kleine Luecke', () => {
+  const m2 = (ab, bestellt) => einer(beleg([abPos({ menge: ab, masse: [] })]), position({ masse: [], menge: { m2: bestellt, lfm: null, stueck: null } })).stand;
+  assert.deepEqual([m2(0.2, 1), m2(1.01, 2), m2(1.8, 2), m2(6.4, 7), m2(1, 1), m2(5.9, 7)], ['offen', 'offen', 'passt', 'passt', 'passt', 'abweichung']);
+  const lfm = einer(beleg([abPos({ menge: 1.5, masse: [{ laengeCm: 300, breiteCm: 50 }] })]), position({ masse: [], menge: { m2: 2, lfm: 0.5, stueck: null } }));
+  assert.equal(lfm.stand, 'offen');
 });
 
 test('Ein Stueck mit passendem Mass, aber unpassender Flaeche: nicht pruefbar', () => {

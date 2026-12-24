@@ -112,7 +112,7 @@ import { musterAnrufePfad, leseMusterAnrufe, trageAnrufEin, MusterAnrufFehler } 
 import { rotstandPfad, merkeRot, RotstandFehler } from '../operations/lib/rotstand.mjs';
 import { lieferbelegePfad, leseBelege, entscheide as belegEntscheiden, LieferbelegFehler } from '../operations/lib/lieferbelege.mjs';
 import { abVorschlaege, offenePositionenAus } from '../operations/lib/ab-zuordnung.mjs';
-import { abAbgleich, abAbgleichText, befundTexte } from '../operations/lib/ab-abgleich.mjs';
+import { abAbgleich, abAbgleichText, befundZeilen } from '../operations/lib/ab-abgleich.mjs';
 import { lieferterminAusText } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { vermerkeLauf, messung as belegMessung, leseBelegEinstellungen, einstellungenPfad as belegEinstellungenPfad, merkeStillLauf, abBestelltLauf } from '../operations/lib/belegvermerke.mjs';
 import { planeStillBuchungen, planeVermerke, planeDirektBuchungen, nachLieferort, stillUebersicht, versandVorschlag, UNSERE_PLZ } from '../docs/ai-dashboard/lib/belegvermerke.mjs';
@@ -3396,7 +3396,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // AB-Abgleich neben "AB pruefen" - nur mit Schalter (`npm run -s belege -- schalter ab-abgleich`), Standard aus.
       if (leseBelegEinstellungen(dir).abAbgleich) {
         const je = new Map(this._abAbgleich(kontext).befunde.map(f => [f.belegId, f]));
-        for (const a of abweichungen) { const f = a.art === 'ab_pruefen' ? je.get(a.belegId) : null; if (f) a.befund = { stand: f.stand, texte: befundTexte(f), verglichen: f.verglichen }; }
+        for (const a of abweichungen) { const f = a.art === 'ab_pruefen' ? je.get(a.belegId) : null; if (f) a.befund = { stand: f.stand, zeilen: befundZeilen(f), verglichen: f.verglichen, nichtVerglichen: f.nichtVerglichen }; }
       }
       // Name und Nummer nur der Bestellungen, die eine Zeile, ein Beleg oder ein Vorschlag nennt.
       const genannt = new Set([...abgleichZeilen.map(z => z.orderId), ...abweichungen.map(a => a.orderId), ...belege.flatMap(b => b.zuordnung.orderIds)]);

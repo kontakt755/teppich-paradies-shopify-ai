@@ -114,10 +114,11 @@ export function preiswarnungHtml(orderId) {
 }
 
 /** Ergebnis des AB-Abgleichs (operations/lib/ab-abgleich.mjs) neben "AB pruefen": der Server schickt es nur mit Schalter `ab-abgleich`. */
-function abBefundHtml(f) {
+export function abBefundHtml(f) {
   if (!f) return '';
-  if (f.stand === 'passt') return `<div>Automatisch verglichen und passend: ${esc((f.verglichen || []).join(', '))}. Alles andere bitte selbst ansehen, auch Lieferweg und Zuschläge.</div>`;
-  return (f.texte || []).map(t => `<div${f.stand === 'abweichung' ? ' class="bl-warn"' : ''}>${esc(t)}</div>`).join('');
+  if (f.stand === 'passt') return `<div>Automatisch verglichen und passend: ${esc((f.verglichen || []).join(', '))}.${f.nichtVerglichen?.length ? ` ${esc(f.nichtVerglichen.join(', '))} nicht verglichen.` : ''} Alles andere bitte selbst ansehen, auch Lieferweg und Zuschläge.</div>`;
+  // Nur eine Abweichung warnt; Hinweise und nicht Pruefbares daneben bleiben normaler Text.
+  return (f.zeilen || []).map(z => `<div${z.art === 'abweichung' ? ' class="bl-warn"' : ''}>${esc(z.text)}</div>`).join('');
 }
 
 function abweichungHtml(a) {
