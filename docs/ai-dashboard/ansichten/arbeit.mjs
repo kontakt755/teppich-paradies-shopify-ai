@@ -8,6 +8,7 @@ import { personName } from '../kern/konfig.mjs';
 import { esc, fmtDate, ago, plural, newIssueUrl } from '../kern/helfer.mjs';
 import { render } from '../kern/render.mjs';
 import { emptyState } from '../bausteine/karten.mjs';
+import { darfTechnikFreigeben } from '../kern/sitzung.mjs';
 import {
   prioBadge, statusBadge, ownerText, execBadge, dueText, taskRow, echterSchritt,
 } from '../bausteine/aufgaben.mjs';
@@ -135,7 +136,7 @@ function tableView(list) {
 }
 
 function kanban(list) {
-  const canDrag = state.capabilities.actions === true;
+  const canDrag = state.capabilities.actions === true && darfTechnikFreigeben();
   return `<div class="kanban">${COLUMNS.map(col => {
     const items = list.filter(t => t.column === col.key);
     return `<section class="kcol" data-col="${col.key}" aria-label="${esc(col.label)}">

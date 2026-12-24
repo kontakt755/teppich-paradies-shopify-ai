@@ -11,7 +11,7 @@ import { darfUebernehmen } from './lib/eingabe.mjs';
 import { STATUS_BY_KEY, TRANSITIONS } from './lib/model.mjs';
 import { state } from './kern/zustand.mjs';
 import { $, schliesseHinweis, stehendeHinweise, toast } from './kern/helfer.mjs';
-import { logout } from './kern/sitzung.mjs';
+import { logout, darfTechnikFreigeben } from './kern/sitzung.mjs';
 import { darfAnsicht, parseRoute, navigate, openTask, closeTask, setParam } from './kern/router.mjs';
 import { verbergeSuchbegriffe } from './lib/suchverweis.mjs';
 import { toggleTheme, folgeGeraet } from './kern/thema.mjs';
@@ -228,7 +228,7 @@ export function bindEvents() {
   });
   // Kanban Drag & Drop (nur lokal)
   document.addEventListener('dragstart', e => { const c = e.target.closest('[data-drag]'); if (c) { e.dataTransfer.setData('text/plain', c.dataset.drag); e.dataTransfer.effectAllowed = 'move'; } });
-  document.addEventListener('dragover', e => { const col = e.target.closest('.kcol'); if (col && state.capabilities.actions) { e.preventDefault(); col.classList.add('drop'); } });
+  document.addEventListener('dragover', e => { const col = e.target.closest('.kcol'); if (col && state.capabilities.actions && darfTechnikFreigeben()) { e.preventDefault(); col.classList.add('drop'); } });
   document.addEventListener('dragleave', e => { e.target.closest?.('.kcol')?.classList.remove('drop'); });
   document.addEventListener('drop', e => {
     const col = e.target.closest('.kcol'); if (!col) return; e.preventDefault(); col.classList.remove('drop');

@@ -5,6 +5,7 @@ import { attentionScore, dependentsOf } from '../lib/model.mjs';
 import { state } from '../kern/zustand.mjs';
 import { $, esc, fmtDate, fmtDateTime, ago, since, issueUrl } from '../kern/helfer.mjs';
 import { emptyState } from './karten.mjs';
+import { darfTechnikFreigeben, NUR_LESEN_TECHNIK } from '../kern/sitzung.mjs';
 import {
   prioBadge, statusBadge, ownerText, execBadge, dueText, areaLabel, primaryAction,
 } from './aufgaben.mjs';
@@ -29,14 +30,16 @@ export async function renderSheet() {
       <div class="m" style="display:flex;gap:6px;flex-wrap:wrap">${statusBadge(t)}${prioBadge(t)}${t.type ? `<span class="badge plain">${esc(t.type)}</span>` : ''}${t.area ? `<span class="badge plain">${esc(t.area)} · ${esc(areaLabel(t.areaGroup))}</span>` : ''}${t.reviewer ? `<span class="badge plain">reviewer:${esc(t.reviewer)}</span>` : ''}</div>
       ${t.triage.length ? `<div class="notice warn"><b>Noch zu sichten:</b> ${esc(t.triage.join(' · '))}</div>` : ''}
       ${t.statusConflicts.length ? `<div class="notice crit"><b>Status-Konflikt:</b> ${esc(t.statusConflicts.join(', '))} – auf GitHub bereinigen.</div>` : ''}
-      <div class="primary-action"><span class="lbl">Wichtigste Aktion${score.reasons.length ? ` · ${esc(score.reasons.join(', '))}` : ''}</span>
+      ${/* Am Notzugang (Laden-PC) nur lesen: Freigeben, Status und Kommentar wirken unter dem Konto des Inhabers im
+           oeffentlichen Repository. Der Server lehnt es ohnehin ab (darfPfad, Paket CC-ROLLEN-BAU 23.12.2026). */ ''}
+      ${darfTechnikFreigeben() ? `<div class="primary-action"><span class="lbl">Wichtigste Aktion${score.reasons.length ? ` · ${esc(score.reasons.join(', '))}` : ''}</span>
         <button class="btn btn-primary" data-act="${primary.key}" data-task="${n}">${esc(primary.label)}</button>
         ${t.open && primary.key !== 'blockiert' ? `<button class="btn" data-act="blockiert" data-task="${n}">Blocker melden</button>` : ''}
         ${t.open && !['freigabe'].includes(t.status) ? `<button class="btn" data-act="freigabe" data-task="${n}">Freigabe anfordern</button>` : ''}
         <button class="btn" data-act="comment" data-task="${n}">Kommentar</button>
         ${t.open ? `<button class="btn btn-ghost" data-act="move" data-task="${n}">Status ändern …</button>` : ''}
         ${!local ? `<span class="small muted" style="flex-basis:100%">Read-only: Aktionen öffnen das Issue auf GitHub. Für Aktionen hier: lokal <span class="mono">npm run dashboard</span>.</span>` : ''}
-      </div>
+      </div>` : `<p class="notice">${NUR_LESEN_TECHNIK}</p>`}
       <dl class="facts">
         ${fact('Zuständig', ownerText(t) + (t.ownerHint && !t.owner ? ` <span class="small muted">Hinweis im Body: ${esc(t.ownerHint)}</span>` : ''))}
         ${fact('Ausführung', execBadge(t) || '<span class="muted">nicht gesetzt</span>')}

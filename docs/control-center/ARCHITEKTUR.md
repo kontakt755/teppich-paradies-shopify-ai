@@ -413,10 +413,11 @@ Höchstens fünf Einträge; jeder Eintrag zeigt die Gründe.
 Zugänge und Anmeldung: Abschnitt 1e. Ohne Zugang und ohne Passwort (nur am Mac, `127.0.0.1`) gilt der
 Standardbetrieb wie ein Inhaber.
 
-**Gemeinsamer Zugang am Laden-PC (seit 2026-12-23, Paket CC-ROLLEN-BAU).** „Vorbereitet – nur noch prüfen“ erscheint
-auf „Heute“ und „Laden“ für alle außer „lesen“ mit den Arten des Ladens (`/api/freigaben/liste?fuer=laden`,
-`quellenFuerAnsicht` in `operations/lib/freigabe-liste.mjs`). Technik-Freigaben (GitHub) stehen in der Sicht „Technik“.
-Startseite je Rechner: Haken auf „Laden“ (`localStorage` `tp-startseite`, `kern/router.mjs`).
+**Gemeinsamer Zugang am Laden-PC (seit 2026-12-23, Paket CC-ROLLEN-BAU).** Technik-Aufgaben (GitHub) sind dort nur
+lesbar; durchgesetzt im Server (`darfPfad`), die Oberfläche fragt `darfTechnikFreigeben()` (`kern/sitzung.mjs`).
+„Vorbereitet – nur noch prüfen“ erscheint auf „Heute“ und „Laden“ für alle außer „lesen“ mit den Arten des Ladens
+(`/api/freigaben/liste?fuer=laden`, `quellenFuerAnsicht` in `operations/lib/freigabe-liste.mjs`). Technik-Freigaben (GitHub)
+stehen in der Sicht „Technik“. Startseite je Rechner: Haken auf „Laden“ (`localStorage` `tp-startseite`, `kern/router.mjs`).
 Kennwort eines eigenen Zugangs vergessen: `npm run benutzer -- passwort <kürzel>`.
 
 Externe Schreibaktionen zu Shopify/Google finden **nicht** im Control Center statt (weiterhin nur über

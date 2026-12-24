@@ -6,7 +6,7 @@
 import { STATUS_BY_KEY, TRANSITIONS, requirementsFor } from '../lib/model.mjs';
 import { state } from '../kern/zustand.mjs';
 import { $, esc, issueUrl, toast } from '../kern/helfer.mjs';
-import { istNurLesend } from '../kern/sitzung.mjs';
+import { istNurLesend, darfTechnikFreigeben, NUR_LESEN_TECHNIK } from '../kern/sitzung.mjs';
 import { refresh } from '../kern/daten.mjs';
 
 const DECISION_TEXT = {
@@ -18,6 +18,9 @@ const DECISION_TEXT = {
 };
 
 export function openActionDialog(t, act, extra = {}) {
+  // Zentral fuer alle Wege (Detail, Entscheidungen, Board-Ziehen, Tastatur): am Notzugang kein Dialog, bevor jemand
+  // eine Begruendung tippt - der Server lehnt es ohnehin ab (darfPfad, PRUEF-CC-ROLLEN P2-2).
+  if (!darfTechnikFreigeben()) { toast(NUR_LESEN_TECHNIK, 'warn'); return; }
   const local = state.capabilities.actions === true;
   const url = t.url || issueUrl(t.number);
   if (!local) {

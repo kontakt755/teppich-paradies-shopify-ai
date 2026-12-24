@@ -62,6 +62,26 @@ export function istNurLesend() {
   return state.session?.benutzer?.rolle === 'lesen';
 }
 
+/**
+ * Notzugang (Einzelpasswort, z. B. am Laden-PC): meldet sich als Rolle "inhaber", aber ohne Kuerzel
+ * (scripts/dashboard-auth.mjs). Ohne Passwortschutz (nur lokal) gibt es keinen Benutzer - das ist kein Notzugang.
+ */
+export function istNotzugang() {
+  const b = state.session?.benutzer;
+  return Boolean(b) && !b.kuerzel;
+}
+
+/**
+ * Technik-Freigaben (GitHub: Status, Freigabe, Kommentar) gibt nur der Inhaber mit eigenem Zugang - nicht der
+ * Notzugang am Laden-PC (Paket CC-ROLLEN-BAU, 23.12.2026). Durchgesetzt im Server (darfPfad); hier nur die Knoepfe.
+ */
+export const NUR_LESEN_TECHNIK = 'Nur zum Lesen: Freigeben, Status und Kommentare gehen nur mit dem eigenen Zugang des Inhabers, nicht am gemeinsamen Zugang.';
+
+export function darfTechnikFreigeben() {
+  const b = state.session?.benutzer;
+  return !b || (b.rolle === 'inhaber' && Boolean(b.kuerzel));
+}
+
 export async function logout() {
   try { await fetch('/api/logout', { method: 'POST' }); } catch { /* egal, wir leiten trotzdem um */ }
   window.location.href = '/login';
