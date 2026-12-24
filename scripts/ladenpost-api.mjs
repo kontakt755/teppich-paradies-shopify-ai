@@ -55,6 +55,8 @@ const SENDEN_HAUPT_MS = 5_000;
  */
 const AUSSEN_VORLAUF_MS = 60_000;
 const BESTELLDATEN_FEHLEN = 'Die Bestelldaten sind gerade nicht lesbar. Deshalb ist unklar, zu welchem Kunden diese Bestellmail gehört.';
+// Der Ausweg, solange die Bestelldaten fehlen: Einsortieren prueft keinen Vorgang und geht weiter (Pruefung PR 3582).
+const BESTELLDATEN_AUSWEG = 'Über „In Ordner legen“ kannst du die Mail trotzdem einsortieren.';
 const NOCH_NICHT = 'Deine Mail ist noch nicht raus. Soll sie zusätzlich rausgehen, klicke noch einmal auf „Senden“.';
 const berlin = (d, o) => d.toLocaleString('de-DE', { timeZone: 'Europe/Berlin', ...o });
 /** "um 10:01 Uhr", an einem anderen Tag "am 22.12. um 10:01 Uhr". */
@@ -714,7 +716,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       const { adresse, lieferant, bestelldatenFehlen } = await werIst(id);
       // Wie beim Papierkorb: ohne Bestelldaten ist unklar, zu welchem Kunden die Bestellmail gehoert. Sonst landete der
       // Eintrag beim Shop-Absender und eine Uebernahme durch einen Kollegen bliebe ungeprueft (Pruefung PR 3575).
-      if (bestelldatenFehlen) throw new ApiError(503, `${BESTELLDATEN_FEHLEN} Es ist nichts eingetragen. Bitte dem Inhaber Bescheid geben.`);
+      if (bestelldatenFehlen) throw new ApiError(503, `${BESTELLDATEN_FEHLEN} Es ist nichts eingetragen. ${BESTELLDATEN_AUSWEG} Bitte dem Inhaber Bescheid geben.`);
       if (aktion === 'nachfassen') {
         await indexStand(z);
         // Ein Tag fuer "Wieder melden" verdeckte bis dahin eine Kundenmail, die der Klickende nicht gesehen hat (Weg 15b).
@@ -772,7 +774,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
           const nichtLesbar = new ApiError(503, 'Zu welchem Kunden die Mail gehört, ist gerade nicht lesbar. Die Mail ist noch nicht verschoben. Bitte gleich noch einmal versuchen.');
           // Fehlen die Bestelldaten, gilt das wie ein Lesefehler, aber nur fuer Bestellmails (mit Bestellnummer): andere
           // Mails des Shop-Absenders bleiben mit einem Klick wegzuwerfen (keine Dauersperre wie vor PR 3565).
-          try { const w = await werIst(id); if (w.bestelldatenFehlen) schluesselFehlt = new ApiError(503, `${BESTELLDATEN_FEHLEN} Die Mail ist noch nicht verschoben. Bitte dem Inhaber Bescheid geben.`); else schluessel = w.adresse; } catch { schluesselFehlt = nichtLesbar; }
+          try { const w = await werIst(id); if (w.bestelldatenFehlen) schluesselFehlt = new ApiError(503, `${BESTELLDATEN_FEHLEN} Die Mail ist noch nicht verschoben. ${BESTELLDATEN_AUSWEG} Bitte dem Inhaber Bescheid geben.`); else schluessel = w.adresse; } catch { schluesselFehlt = nichtLesbar; }
         } else schluessel = eintrag.adresse;
       }
       const wieErledigt = () => {

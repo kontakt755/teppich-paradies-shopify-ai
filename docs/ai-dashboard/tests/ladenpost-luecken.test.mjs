@@ -1117,6 +1117,10 @@ for (const [art, schalter] of [['fehlen', 'bestelldatenFehlen'], ['sind ein leer
     const erledigt = await fehlerVon(b.klick('erledigt'));
     assert.equal(erledigt?.status, 503);
     assert.match(erledigt.message, /Bestelldaten sind gerade nicht lesbar/);
+    // Beide Meldungen nennen den Ausweg, und er geht wirklich (Pruefung PR 3582).
+    for (const e of [korb, erledigt]) assert.match(e.message, /Über „In Ordner legen“ kannst du die Mail trotzdem einsortieren\. Bitte dem Inhaber Bescheid geben\.$/);
+    assert.equal((await s.post.verschieben({ id: 'b1', ziel: '02 Anfragen', wer: 'Person B', platz: P2 })).art, 'ordner');
+    assert.ok(!s.mails.has('b1'));
     assert.deepEqual([s.gespeichert(KUNDE), s.gespeichert(SHOP)], [vorher, null], 'nichts eingetragen');
     // Keine Dauersperre: die Shop-Mail ohne Bestellnummer geht mit einem Klick.
     await b.oeffne('x1');
