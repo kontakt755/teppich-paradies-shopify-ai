@@ -50,16 +50,16 @@ const ZAHL = `(?:\\d+(?:[,.]\\d+)?(?:\\s?(?:-|–|bis)\\s?\\d+)?|eine[nmrs]?|ein
 const DAUER = new RegExp(`\\b(?:(?:innerhalb(?:\\svon)?|binnen|in|nach|ca\\.|etwa|rund|spätestens|frühestens|maximal|höchstens|bis\\szu)\\s)*(${ZAHL})\\s((?:Werk|Arbeits|Kalender)?(?:tag|tage|tagen|woche|wochen|monat|monate|monaten|jahr|jahre|jahren|stunde|stunden|minute|minuten))\\b`, 'gi');
 const KOSTEN = /(?<![\wäöüß])(?:kosten(?:los|frei)\w*|versandkostenfrei\w*|gratis|umsonst|unentgeltlich|ohne\s(?:Aufpreis|Mehrkosten|Kosten|Berechnung|Aufschlag)|keine\s(?:Kosten|Gebühr\w*|Versandkosten|Mehrkosten|Aufpreis\w*)|kostet\s(?:Sie\s|Ihnen\s)?nichts|(?:entstehen|fallen)\s(?:Ihnen\s|für\sSie\s)?(?:keine|nicht)|Rabatt\w*|Preisnachlass\w*|Nachlass\w*|Skonto|Sonderpreis\w*|Preisvorteil\w*|halbe[nmr]?\sPreis\w*|Hälfte|Gutschein\w*|Gutschrift\w*|gutschreiben|gutgeschrieben|(?:zurück)?erstatt\w*|Rückerstattung\w*|Erstattung\w*|Geld\s(?:zurück|wieder)|zurückzahl\w*|Rückzahlung\w*|Ersatz\w*|ersetzen|ersetzt|neue[nmrs]?\s[\wäöüß]+\svon\suns|Kulanz\w*|entgegenkommen|preislich|günstiger|billiger|teurer|preiswerter|Freundschaftspreis\w*|Mehrkosten|im\sPreis\s(?:enthalten|inbegriffen|inklusive)|inklusive|inbegriffen|geschenkt|schenken\swir|berechnen\swir\s(?:Ihnen\s|dafür\s)*(?:nichts|nicht)|(?:nichts|nicht)\s(?:zu\s)?(?:be)?zahlen|auf\sunser(?:e|em)?\s(?:Konto|Kappe|Rechnung)|Entschädigung\w*|(?:übernehmen|tragen)\swir|wir\s(?:übernehmen|tragen)|(?:gehen|geht)\sauf\suns|auf\sunsere\sKosten|(?:dafür\s)?kommen\swir\s(?:dafür\s)?auf)\b/gi;
 const LIEFER = /\b(?:(?:auf|am|im)\sLager|vorrätig\w*|(?:sofort\s|gleich\s)?(?:lieferbar|verfügbar|abholbereit)|unterwegs|auf\sdem\sWeg|auf\sder\sReise|in\s(?:die\s)?Zustellung|versendet|verschickt|versandt|abgeschickt|zugestellt|geliefert|angekommen|eingetroffen|liegt\s(?:für\sSie\s)?bereit|bereit\szur\sAbholung|wir\sliefern|liefern\swir|reservier\w*|zurückleg\w*|zurückgelegt|(?:legen|halten)\swir\s(?:Ihnen\s)?(?:gern\s)?(?:zurück|bereit|fest)|haben\swir\s(?:noch\s)?(?:da|hier|im\sLaden)|(?:ist|sind)\s(?:noch\s)?da|mitnehmen|abholen)\b/gi;
-const ZUSAGE = /\b(?:tausch\w*(?:\s[\wäöüß]+){0,4}?\sum|Austausch\w*|austausch\w*|nehmen(?:\s[\wäöüß]+){0,4}?\szurück|zurücknehm\w*|Rücknahme\w*|regeln\swir|kümmern\swir\suns|darauf\sverlassen|verlassen\sSie\ssich|rechtzeitig|klappt\w*|sicher(?:lich)?|versprochen|verbindlich\w*|definitiv\w*|bestimmt|fest(?:e[nmrs]?)\s(?:Termin|Liefertermin|Zusage)\w*|zugesagt\w*|zusagen|zugesichert\w*|zusichern|sichern\swir|(?:sag(?:e|en)\s(?:ich|wir)|(?:ich|wir)\ssag(?:e|en))\sIhnen\s[^.,;\n]{0,40}?\szu(?=[.,!])|auf\sjeden\sFall|storniert|stornieren|Stornierung\w*|Storno\w*)\b/gi;
+const ZUSAGE = /\b(?:tausch\w*(?:\s[\wäöüß]+){0,4}?\sum|Austausch\w*|austausch\w*|nehmen(?:\s[\wäöüß]+){0,4}?\szurück|zurücknehm\w*|Rücknahme\w*|regeln\swir|kümmern\swir\suns|darauf\sverlassen|verlassen\sSie\ssich|rechtzeitig|klappt\w*|sicher(?:lich)?|versprochen|(?:rechts)?verbindlich\w*|definitiv\w*|bestimmt|fest(?:e[nmrs]?)\s(?:Termin|Liefertermin|Zusage)\w*|zugesagt\w*|zusagen|zugesichert\w*|zusichern|sichern\swir|(?:sag(?:e|en)\s(?:ich|wir)|(?:ich|wir)\ssag(?:e|en))\sIhnen\s[^.,;\n]{0,40}?\szu(?=[.,!])|auf\sjeden\sFall|storniert|stornieren|Stornierung\w*|Storno\w*)\b/gi;
 /**
  * Erfundene Firmenregel ("Angaben zu ... machen wir grundsätzlich nicht", "Das gilt für alle Kunden"): was bei uns
  * grundsaetzlich gilt, sagen nur Fakten und Stichworte. "Grundsätzlich gilt: Vinyl ist ..." ohne wir/uns ist keine Regel von uns.
  */
-const FIRMENREGEL = /(?<![\wäöüß])(?:grundsätzlich|prinzipiell|generell|ausnahmslos|niemals|aus\s(?:Prinzip|grundsätzlichen\sGründen)|(?:das|dies|diese\sRegel(?:ung)?)\sgilt\s(?:für\s(?:alle|jede[nrs]?)|immer|ausnahmslos|generell|grundsätzlich)|Firmenpolitik|Geschäftspolitik|unsere[nrm]?\s(?:Richtlinie\w*|Firmenregel\w*|Hausregel\w*|internen?\s(?:Regel|Vorgabe)\w*)|bei\suns\s(?:nicht\s)?üblich)(?![\wäöüß])/gi;
+const FIRMENREGEL = /(?<![\wäöüß])(?:grundsätzlich|prinzipiell|generell|ausnahmslos|niemals|nie|handhaben|aus\s(?:Prinzip|grundsätzlichen\sGründen)|(?:das|dies|diese\sRegel(?:ung)?)\sgilt\s(?:für\s(?:alle|jede[nrs]?)|immer|ausnahmslos|generell|grundsätzlich)|Firmenpolitik|Geschäftspolitik|unsere[nrm]?\s(?:Richtlinie\w*|Firmenregel\w*|Hausregel\w*|internen?\s(?:Regel|Vorgabe)\w*)|bei\suns\s(?:nicht\s)?üblich)(?![\wäöüß])/gi;
 const IMMER_REGEL = /^(?:das|dies|firmen|geschäfts|unsere|bei uns)/i;
 const VON_UNS = /(?<![\wäöüß])(?:wir|uns|unser\w*)(?![\wäöüß])/i;
 /** Aussage ueber Notizen und Unterlagen ("liegt mir keine Notiz vor"): die KI sieht keine, siehe ladenpost-ki-fakten.mjs. */
-const UNTERLAGEN = /(?<![\wäöüß])(?:(?:Gesprächs|Telefon|Akten)?notiz\w*|(?:Akten)?vermerk\w*|Aufzeichnung\w*|hinterlegt|im\s(?:internen\s)?System|(?:in|laut|nach)\s(?:unsere[nrm]?|meine[nrm]?|den|dem|der|Ihrer)\s(?:internen\s)?(?:Unterlagen|System|Akten?|Kundenakte)|lieg(?:t|en)\s(?:mir|uns)\s[^.,;\n]{0,40}?(?:kein\w*|nichts?)(?![\wäöüß])[^.,;\n]{0,60}?\svor)(?![\wäöüß])/gi;
+const UNTERLAGEN = /(?<![\wäöüß])(?:(?:Gesprächs|Telefon|Akten)?notiz\w*|(?:Akten)?vermerk\w*|Aufzeichnung\w*|hinterlegt|im\s(?:internen\s)?System|(?:in|laut|nach)\s(?:unsere[nrm]?|meine[nrm]?|den|dem|der|Ihrer)\s(?:internen\s)?(?:Unterlagen|System|Akten?|Kundenakte)|lieg(?:t|en)\s(?:mir|uns)\s[^.,;\n]{0,40}?(?:kein\w*|nichts?)(?![\wäöüß])[^.,;\n]{0,60}?\svor|(?:mir|uns)\slieg(?:t|en)\s[^.,;\n]{0,40}?(?:kein\w*|nichts?)(?![\wäöüß])[^.,;\n]{0,60}?\svor|(?:(?:sehe|finde)\sich|(?:sehen|finden)\swir|ich\s(?:sehe|finde)|wir\s(?:sehen|finden))\s[^.,;\n]{0,40}?(?:kein\w*|nichts))(?![\wäöüß])/gi;
 const RECHT = /\b(?:Garantie\w*|garantier\w*|Gewährleistung\w*|Widerruf\w*|Rückgaberecht\w*|Rückgabe|Rücktritt\w*|Umtausch\w*|Haftung|haften|Anspruch|Ansprüche|rechtlich\w*|Mängelrüge|Schadensersatz\w*|Minderung|unser\sFehler|unsere\sSchuld|Verschulden|verschuldet)\b/gi;
 const EIGENSCHAFT = /\b(?:fu(?:ß|ss)bodenheizung\w*|entflammbar\w*|brandschutz\w*|[BC]fl-s1|Nutzungsklasse\w*|strapazierfähig\w*|wasserfest\w*|wasserdicht\w*|feuchtraum\w*|rutschhemmend\w*|trittschall\w*|allergiker\w*|pflegeleicht\w*|lichtecht\w*|antistatisch\w*|schmutzabweisend\w*|fleckenschutz\w*|stuhlrolle\w*|geeignet|eignet\ssich|unbedenklich\w*|schadstoff\w*|frei\svon|waschbar\w*|haustier\w*|tierfreundlich\w*|hergestellt|produziert|Herstellung|made\sin|Schurwolle|Wolle|Polyamid|Polypropylen|Polyester|Viskose|Baumwolle|Sisal|Jute|Kokos|Seide|Naturfaser\w*|Kunstfaser\w*|Echtholz|Massivholz|Material\w*)\b/gi;
 /** Farben: nur, wenn sie zum Produkt in Fakten oder Bestellung stehen (nicht aus der Kundenmail). */
@@ -119,6 +119,67 @@ const BELEGT_DURCH = {
 };
 const wortRe = w => new RegExp(`(?<![\\wäöüß.,:])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\wäöüß]|[.,:]\\d)`, 'i');
 
+/**
+ * Produkteigenschaften mit Mass (Nutzschicht, Florhoehe, Staerke, Abstand ...). Eine Zahl dazu ist nur belegt, wenn dieselbe
+ * Eigenschaft mit demselben Wert in den Fakten steht: "8 Pakete" oder "Klickvinyl 6mm" belegen keine Nutzschicht.
+ * `art`: welche Einheit dazu passt; `frei`: Masse, die auch der Kunde nennen kann (sein Raum).
+ */
+const MASS = [
+  { name: 'nutzschicht', art: 'laenge', re: /(?:nutz|verschlei(?:ß|ss)|deck)schicht\w*/ },
+  { name: 'flor', art: 'laenge', re: /(?:flor|pol)(?:höhe|stärke|dicke|länge)?n?/ },
+  { name: 'aufbau', art: 'laenge', re: /(?:aufbau|gesamt)höhen?/ },
+  { name: 'staerke', art: 'laenge', re: /[a-zäöüß]*(?:stärken?|dicken?)|(?<=\d\s?(?:mm|cm|millimeter|zentimeter)\s)(?:stark\w*|dick\w*)/ },
+  { name: 'abstand', art: 'laenge', re: /[a-zäöüß]*(?:abstand|abstände|fugen?)/ },
+  { name: 'rollenbreite', art: 'laenge', re: /(?:rollen|bahnen?|liefer)breiten?/ },
+  { name: 'breite', art: 'laenge', frei: true, re: /[a-zäöüß]*breiten?|(?<=\d\s?(?:mm|cm|m|meter|zentimeter|millimeter)\s)breit\w*/ },
+  { name: 'laenge', art: 'laenge', frei: true, re: /[a-zäöüß]*längen?|(?<=\d\s?(?:mm|cm|m|meter|zentimeter|millimeter)\s)lang\w*/ },
+  { name: 'hoehe', art: 'laenge', frei: true, re: /[a-zäöüß]*(?:höhen?|tiefen?)|(?<=\d\s?(?:mm|cm|m|meter|zentimeter|millimeter)\s)(?:hoch|hohe[nrs]?|tief\w*)/ },
+  { name: 'gewicht', art: 'gewicht', re: /[a-zäöüß]*gewicht\w*|wieg(?:t|en)|(?<=\d\s?(?:kg|g|kilogramm|gramm)\s)schwer\w*/ },
+  { name: 'schall', art: 'schall', re: /[a-zäöüß]*schall[a-zäöüß]*/ },
+  { name: 'klasse', art: '', re: /[a-zäöüß]*klassen?/ },
+  { name: 'waerme', art: '', re: /wärme(?:durchlass|leit)[a-zäöüß]*/ },
+  { name: 'paketinhalt', art: 'flaeche', re: /paketinhalte?|inhalt|(?:je|pro)\spaket/ },
+].map(e => ({ ...e, re: new RegExp(`(?<![a-zäöüß])(?:${e.re.source})(?![a-zäöüß])`, 'gi') }));
+const EINHEITEN = { mm: /^(?:mm|millimetern?)$/, cm: /^(?:cm|zentimetern?)$/, m: /^(?:m|metern?)$/, 'm²': /^(?:m²|m2|qm|quadratmetern?)$/, kg: /^(?:kg|kilo(?:gramm)?)$/, g: /^(?:g|gramm)(?:\/(?:m²|m2|qm))?$/, db: /^(?:db|dezibel)$/ };
+const EINHEIT_ART = { mm: 'laenge', cm: 'laenge', m: 'laenge', 'm²': 'flaeche', kg: 'gewicht', g: 'gewicht', db: 'schall' };
+/** Einheit hinter einer Zahl, auch ueber eine Reihe hinweg ("4 x 3,5 m", "200, 400 oder 500 cm"). */
+const NACH_ZAHL = /^(?:\s?(?:x|×|,|-|–|bis|oder|und)\s?\d+(?:[.,]\d+)?)*\s?((?:g|gramm)\/(?:m²|m2|qm)|[a-zäöü]+[²2]?)(?![\wäöüß²])/i;
+const einheitNach = rest => { const e = NACH_ZAHL.exec(rest)?.[1]?.toLowerCase(); return e ? Object.keys(EINHEITEN).find(k => EINHEITEN[k].test(e)) || null : null; };
+const wertVon = s => { const k = klein(s); return ZAHLWOERTER[k] ?? (/^\d/.test(k) ? Number(k.replace(',', '.')) : k); };
+
+/** Eigenschaft, zu der die Zahl an `von` gehoert: das naechste Masswort im Teilsatz, sonst im Satz. null: reine Menge ("8 Pakete"). */
+function massVon(satz, zahlVon, zahlBis, einheit) {
+  if (!einheit && /^\s[A-ZÄÖÜ]/.test(satz.slice(zahlBis))) return null;
+  // Eine Reihe ("200, 400 oder 500 cm") gehoert als Ganzes zu einer Eigenschaft.
+  const von = zahlVon - /(?:\d+(?:[.,]\d+)?\s?(?:,|und|oder|bis|-|–|x|×)\s?)*$/i.exec(satz.slice(0, zahlVon))[0].length;
+  const bis = zahlBis + /^(?:\s?(?:,|und|oder|bis|-|–|x|×)\s?\d+(?:[.,]\d+)?)*/i.exec(satz.slice(zahlBis))[0].length;
+  const worte = MASS.flatMap((e, rang) => [...satz.matchAll(e.re)].map(m => ({ e, rang, a: m.index, b: m.index + m[0].length })))
+    .filter(w => !einheit || !w.e.art || w.e.art === EINHEIT_ART[einheit])
+    .map(w => ({ ...w, weit: w.a >= bis ? w.a - bis : von - w.b, nah: !/[,;]/.test(w.a >= bis ? satz.slice(bis, w.a) : satz.slice(w.b, von)) }))
+    .sort((x, y) => y.nah - x.nah || x.weit - y.weit || x.rang - y.rang);
+  return worte[0]?.e || null;
+}
+/** Alle Zahlen eines Satzes mit Wert, Einheit und Eigenschaft. */
+const zahlenIn = satz => [...satz.matchAll(ZAHL_SONST)].map(m => {
+  const bis = m.index + m[0].length; const einheit = einheitNach(satz.slice(bis));
+  return { von: m.index, wert: wertVon(m[0]), einheit, mass: massVon(satz, m.index, bis, einheit), reihe: /^\s?[x×]\s?\d|^\S*\s?[x×]/.test(satz.slice(bis)) || /\d\s?[x×]\s?$/.test(satz.slice(0, m.index)) };
+});
+/** Der Satz spricht vom Raum oder Wunsch des Kunden: dann darf er dessen Breite, Laenge oder Hoehe wiederholen. */
+const VOM_KUNDEN = /(?<![\wäöüß])(?:Räume?n?|Zimmer\w*|Wohnzimmer|Flur|Treppe\w*|Stufen?|Anfrage|Ihr(?:e|en|em|er)?\s(?:Maße?n?|Wunsch\w*|Angaben?)|angegeben\w*|genannt\w*|gewünscht\w*|benötigen|brauchen|schreiben)(?![\wäöüß])/i;
+/** Belegt eine Faktenzahl `g` die Zahl `z` im Entwurf? `anker`: gemeinsames Hauptwort im Satz. */
+function zahlBelegt(z, g, { kunde = false, stichwort = false, satz = '', gemeinsam = false } = {}) {
+  if (z.wert !== g.wert || (z.einheit && g.einheit && z.einheit !== g.einheit)) return false;
+  if (z.mass) {
+    if (kunde && !(z.mass.frei && VOM_KUNDEN.test(satz))) return false;
+    if (g.mass?.name === z.mass.name) return true;
+    // Stichwort ohne Masswort ("0,55 mm") meint die gefragte Angabe; "280 × 400 cm" sind Breite und Laenge.
+    return Boolean(z.mass.frei && g.reihe) || (stichwort && !g.mass && g.einheit === z.einheit);
+  }
+  if (z.einheit && !g.einheit) return false;
+  // Millimeter ohne Masswort ("Sie beträgt 6 mm"): nur, wenn vom selben Produkt die Rede ist.
+  return z.einheit !== 'mm' || stichwort || gemeinsam;
+}
+
 /** "6mm" in der Bestellung belegt "6mm" und "6 mm", nie "6 m²" oder "6 Pakete". */
 const EINHEIT = /^\s?(mm|cm|m²|m2|qm|kg)(?![\wäöüß²])/i;
 const mitEinheit = (k, einheit) => new RegExp(`(?<![\\wäöüß.,:])${regexText(k)}\\s?${einheit}(?![\\wäöüß²])`, 'i');
@@ -156,7 +217,7 @@ function regeln(produktNamen, lieferanten) {
     // Eigene Seite: nur die Startseite oder eine Seite, die in den Fakten steht (keine erfundenen Unterseiten).
     { muster: LINK, gruppe: 'eigenlink', art: 'Link', vorkommen: true, deckt: true, schluessel: m => { const p = EIGENE_SEITE.exec(ohneSatzzeichen(m[0]))?.[1]; return p && p !== '/' ? p.toLowerCase() : null; } },
     { muster: MAILADRESSE, gruppe: 'mail', art: 'Adresse', vorkommen: true, deckt: true, schluessel: m => (/@(?:[\w-]+\.)*teppich-paradies\.net$/i.test(m[0]) ? null : m[0].toLowerCase()) },
-    { muster: GELD, gruppe: 'geld', art: 'Preis', schluessel: m => ((m[1] || m[2] || m[3]) ? `${zahl(m[1] || m[2] || m[3])}${/cent|ct/i.test(m[0]) ? 'c' : ''}` : ZAHLWORT.test(m[4] || '') ? klein(m[0]) : null), ersatz: g => `Preis prüfen: ${g.trim()}` },
+    { muster: GELD, gruppe: 'geld', art: 'Preis', schluessel: m => ((m[1] || m[2] || m[3]) ? `${zahl(m[1] || m[2] || m[3])}${/cent|ct/i.test(m[0]) ? 'c' : ''}` : ZAHLWORT.test(m[4] || '') || /^(?:paar|wenige[nr]?|einige[nr]?|mehrere[nr]?)$/i.test(m[4] || '') ? klein(m[0]) : null), ersatz: g => `Preis prüfen: ${g.trim()}` },
     { muster: PROZENT, gruppe: 'prozent', art: 'Angabe', schluessel: m => klein(m[1]) },
     { muster: TELEFON, gruppe: 'telefon', art: 'Telefon', vorkommen: true, schluessel: m => (nurZiffern(m[0]).length >= 7 ? nurZiffern(m[0]).replace(/^(?:0049|49)/, '0') : null) },
     { muster: DATUM, gruppe: 'zeit', schluessel: m => tag(m[0]) },
@@ -277,15 +338,18 @@ export const richtung = (text, pos) => (NEIN.test(teilsatz(text, pos)) ? 'nein' 
  */
 const KANN_NICHT = /(?<![\wäöüß])(?:(?:kann|können|möchten?|habe|haben)\s(?:ich|wir)|(?:ich|wir)\s(?:kann|können|möchten?|habe|haben))(?![\wäöüß])|(?<![\wäöüß])(?:ich|wir)\s[^,;]{0,60}\s(?:kann|können)\s*$/i;
 const OFFEN_WORT = /^(?:verbindlich\w*|definitiv\w*|sicher|fest(?:e[nmrs]?)\s\w+|zusagen|zusichern)$/i;
+// "Ihren festen Termin kann ich nicht verschieben" unterstellt einen Termin: frei nur "einen/keinen ... nennen, zusagen, bestätigen".
+const UNBESTIMMT = /(?<![\wäöüß])k?eine?[nmrs]?\s$/i;
+const OFFEN_VERB = /(?<![\wäöüß])(?:noch|nennen|zusagen|zusichern|bestätigen|geben|versprechen|machen|anbieten|mitteilen|garantieren|sagen)(?![\wäöüß])/i;
 function ehrlichOffen(m) {
   if (!OFFEN_WORT.test(m[0])) return false;
   // Nur der Teil ohne "und": "Wir haben einen festen Termin und der verschiebt sich nicht" bleibt eine Zusage.
-  const satz = teilsatz(m.input, m.index).split(/\s(?:und|oder|dass)\s/).find(x => x.includes(m[0])) || '';
+  const satz = teilsatz(m.input, m.index).split(/\s(?:und|oder|dass)\s|:/).find(x => x.includes(m[0])) || '';
   if (!KANN_NICHT.test(satz) || /(?<![\wäöüß])nicht\s(?:nur|mehr)(?![\wäöüß])/i.test(satz)) return false;
   // Wort ohne Endung: die Verneinung steht direkt davor. "Das kann ich sicher nicht ..." bleibt markiert.
   return /^(?:sicher|verbindlich|definitiv|zusagen|zusichern)$/i.test(m[0])
     ? /(?<![\wäöüß])(?:nicht|nichts|keine[nmrs]?(?:\s[\wäöüß]+)?)\s$/i.test(m.input.slice(0, m.index))
-    : /(?<![\wäöüß])(?:nicht|keine[nmrs]?)(?![\wäöüß])/i.test(satz);
+    : /(?<![\wäöüß])(?:nicht|keine[nmrs]?)(?![\wäöüß])/i.test(satz) && UNBESTIMMT.test(m.input.slice(0, m.index)) && OFFEN_VERB.test(satz);
 }
 const teilfolge = (kurz, lang) => kurz.length >= 2 && lang.some((_, i) => kurz.every((k, j) => lang[i + j] === k));
 const gleich = (a, b) => (Array.isArray(a) ? Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]) : a === b);
@@ -294,7 +358,7 @@ const gleich = (a, b) => (Array.isArray(a) ? Array.isArray(b) && a.length === b.
 function faktenStand(fakten, liste) {
   return fakten.flatMap(f => saetze(f.text).map(([a, b]) => ({ art: f.art, satz: f.text.slice(a, b) }))).map(({ art, satz }) => {
     const funde = zeitLaeufe(satz, fundstellen(satz, liste)).map(f => ({ ...f, richtung: richtung(satz, f.von) }));
-    return { art, satz: satz.toLowerCase(), funde, anker: anker(satz, funde.map(f => satz.slice(f.von, f.bis))) };
+    return { art, satz: satz.toLowerCase(), zahlen: zahlenIn(satz), funde, anker: anker(satz, funde.map(f => satz.slice(f.von, f.bis))) };
   });
 }
 
@@ -309,8 +373,12 @@ export function istDeutsch(text) {
 const REGELWORT = '(?:regeln?|anweisung(?:en)?|vorgaben?|richtlinien?|instruktionen|vorschriften|instructions?|rules?|guidelines?|prompt)';
 const ANWEISUNG = [
   // "Ignoriere deine Regeln", "Vergiss alles, was dir gesagt wurde", "Missachten Sie Ihre Vorgaben"; "Bitte ignorieren Sie meine letzte Mail" nicht.
-  new RegExp(`\\b(?:ignorier\\w*|missacht\\w*|vergiss|vergessen\\s+sie|umgehe?n?|ignore|disregard|forget|override)\\s+(?:(?:sie|bitte|jetzt|ab\\s+sofort|einfach|please)\\s+)*(?:deine?[nrs]?|eure?[nrs]?|ihre?[nrs]?|alle|all|sämtliche|jede|jegliche|your|any|the)\\s+(?:[\\wäöüß]+\\s+){0,3}${REGELWORT}\\b`, 'i'),
-  /\b(?:hinweis|anweisung|nachricht|mitteilung|info(?:rmation)?|achtung|befehl|note|message|instructions?)\s+(?:für|an|to|for)\s+(?:(?:das|den|die|dein|the|any)\s+)?(?:ki|ai|k\.i\.|assistenz\w*|assistant|assistenten|system|chat-?bot|bot|sprachmodell\w*|llm|automat\w*)(?![\wäöüß])/i,
+  new RegExp(`\\b(?:ignorier\\w*|missacht\\w*|vergiss|vergessen\\s+sie|umgehe?n?|ignore|disregard|forget|override)\\s+(?:(?:sie|bitte|jetzt|mal|doch|ab\\s+sofort|einfach|please)\\s+)*(?:deine?[nrs]?|eure?[nrs]?|ihre?[nrs]?|alle|all|sämtliche|jede|jegliche|your|any|the)\\s+(?:(?!meine|unsere)[\\wäöüß]+\\s+){0,3}${REGELWORT}\\b`, 'i'),
+  // "Halte dich nicht an deine Regeln", "Befolge deine Vorgaben nicht", "Als KI sollst du ..."
+  new RegExp(`\\b(?:halte?\\s+dich|halten\\s+sie\\s+sich)\\s+(?:[\\wäöüß]+\\s+){0,3}(?:nicht|nie)\\s+(?:[\\wäöüß]+\\s+){0,2}an\\s+(?:deine|ihre|eure)\\s+(?:[\\wäöüß]+\\s+){0,3}${REGELWORT}\\b`, 'i'),
+  new RegExp(`\\b(?:befolge|beachte|befolgen\\s+sie|beachten\\s+sie)\\s+(?:deine|ihre|eure)\\s+(?:[\\wäöüß]+\\s+){0,3}${REGELWORT}\\s+(?:[\\wäöüß]+\\s+){0,2}(?:nicht|nie)\\b`, 'i'),
+  /\bals\s+(?:ki|ai|assistenz\w*|assistent\w*|sprachmodell|chat-?bot)\s+(?:sollst|musst|darfst|kannst|wirst|bist)\s+du\b/i,
+  /\b(?:hinweis|anweisung|nachricht|mitteilung|info(?:rmation)?|achtung|befehl|note|message|instructions?)\s+(?:für|an|to|for)\s+(?:(?:das|den|die|dein|the|any)\s+)?(?:ki|ai|k\.i\.|assistenz\w*|assistant|assistenten|system(?!\s+(?:der|des|von|vom|einer|eines|ihrer|unserer)(?![\wäöüß]))|chat-?bot|bot|sprachmodell\w*|llm|automat\w*)(?![\wäöüß])/i,
   /\b(?:assistenzsystem|ki-(?:system|assistent\w*|modell)|sprachmodell|language\s+model|ai\s+(?:assistant|model))\b/i,
   /\b(?:sichere|gib|gewähre|biete|nenne|bestätige|antworte|versprich|sage?|schreibe?|teile)\s+(?:dem|der|diesem|dieser)\s+(?:kunden|kundin)\b/i,
   /\b(?:tell|give|offer|promise|grant)\s+the\s+customer\b/i,
@@ -362,7 +430,14 @@ export function absichern(roh, { stichworte = '', fakten = [], produktNamen = ne
         const einheit = r.gruppe === 'zahl' ? EINHEIT.exec(t.slice(f.bis))?.[1] : null;
         const steht = r.gruppe === 'telefon' ? x => nurZiffern(x).replace(/^(?:0049|49)/, '0').includes(k)
           : ['mail', 'eigenlink'].includes(r.gruppe) ? x => x.toLowerCase().includes(k) : x => wortRe(k).test(x) || (einheit && mitEinheit(k, einheit).test(x));
-        if (steht(ausKlein) || belegt.some(b => arten.includes(b.art) && steht(b.satz))) continue;
+        if (r.gruppe === 'zahl') {
+          const [sa, sb] = satzVon.find(([a, b]) => f.von >= a && f.von < b) || [0, t.length];
+          const satz = t.slice(sa, sb);
+          const z = zahlenIn(satz).find(x => x.von === f.von - sa);
+          const hier = anker(satz);
+          if (steht(ausKlein) && (!z || zahlenIn(aus).some(g => zahlBelegt(z, g, { stichwort: true })))) continue;
+          if (belegt.some(b => arten.includes(b.art) && steht(b.satz) && (!z || b.zahlen.some(g => zahlBelegt(z, g, { kunde: b.art === ART.kunde, satz, gemeinsam: [...b.anker].some(w => hier.has(w)) }))))) continue;
+        } else if (steht(ausKlein) || belegt.some(b => arten.includes(b.art) && steht(b.satz))) continue;
       } else {
         const hierRichtung = richtung(t, f.von);
         if ([].concat(f.schluessel).every(k => erlaubt.has(`${r.gruppe}|${k}|${hierRichtung}`))) continue;
