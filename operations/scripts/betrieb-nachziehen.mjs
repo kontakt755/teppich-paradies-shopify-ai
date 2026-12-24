@@ -223,7 +223,8 @@ export async function nachziehen({
     // stehender Sperre waere ein stiller Dauerzustand, ohne Sperre begaenne eine Schleife.
     if (wiederholung && !gruen && !ergebnis.sperren) {
       log(`Nachprüfung ohne Ergebnis, Stand hängt weiter: ${ergebnis.grund}`);
-      ergebnis = { ...ergebnis, stand: 'haengt', art: 'probe', grund: alt.gesperrt.grund, sperren: true };
+      // `main` ausdruecklich: der Fehlerweg kennt es nicht, und ohne `main` fiele die Sperre weg.
+      ergebnis = { ...ergebnis, stand: 'haengt', art: 'probe', main: alt.gesperrt.main, grund: alt.gesperrt.grund, sperren: true };
     } else if (wiederholung && gruen) ergebnis = { ...ergebnis, entsperren: true };
     if (!probe) zustandSchreiben(privatDir, zustandNach(alt, ergebnis, jetzt()));
     // Derselbe Stand wie beim letzten Lauf: das Protokoll muss ihn nicht alle 5 Minuten wiederholen.
@@ -407,7 +408,7 @@ function statusText(z) {
   ].join('\n');
 }
 
-async function cli(argv) {
+export async function cli(argv, { starte = nachziehen } = {}) {
   const unbekannt = argv.filter(a => !['--probe', '--status'].includes(a));
   if (unbekannt.length) { console.error(`Unbekanntes Argument: ${unbekannt.join(' ')}`); return 2; }
   const privatDir = process.env.TP_PRIVAT_DIR || STANDARD_PRIVAT_DIR;
@@ -416,7 +417,7 @@ async function cli(argv) {
   const log = text => console.log(`${stempel()}  ${text}`);
   // TP_NACHZIEHEN_ZWEIG nur fuer Tests: ein Zweig, den es nicht gibt, macht jeden Lauf harmlos.
   const buendeln = process.env.TP_NACHZIEHEN_DIENST === '1' ? BUENDELN : null;
-  const r = await nachziehen({ probe: argv.includes('--probe'), log, buendeln, neuPruefen: neuPruefenAus(process.env), zweig: process.env.TP_NACHZIEHEN_ZWEIG || 'dashboard-betrieb' });
+  const r = await starte({ probe: argv.includes('--probe'), log, buendeln, neuPruefen: neuPruefenAus(process.env), zweig: process.env.TP_NACHZIEHEN_ZWEIG || 'dashboard-betrieb' });
   if (r.stand === 'laeuft-schon') { log('Ein anderer Lauf ist noch aktiv.'); return 0; }
   // Im Dienst (die Vorlage setzt TP_NACHZIEHEN_DIENST) bleiben Leerlaeufe und Wiederholungen
   // still, sonst waechst das Protokoll alle fuenf Minuten. Von Hand gibt es immer eine Antwort.

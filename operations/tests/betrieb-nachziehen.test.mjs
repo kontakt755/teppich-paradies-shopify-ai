@@ -9,7 +9,7 @@ import {
   nachziehenBuendeln, nachziehStand, NEU_PRUEFEN, neuPruefenAus, neustartNoetig, privatRuhe, probeTests, prZeilen, zustandNach,
 } from '../lib/betrieb-nachziehen.mjs';
 import { betriebszustand } from '../lib/betriebszustand.mjs';
-import { nachziehen, sperreNehmen, sperreVerwaist, SPERRE_ALT_MS, tauschMarke } from '../scripts/betrieb-nachziehen.mjs';
+import { cli, nachziehen, sperreNehmen, sperreVerwaist, SPERRE_ALT_MS, tauschMarke } from '../scripts/betrieb-nachziehen.mjs';
 import { nachziehenAktiv } from '../scripts/claude-lauf.mjs';
 import { nimmSperre, sperrPfad } from '../lib/routinen.mjs';
 import { spawnSync } from 'node:child_process';
@@ -355,11 +355,8 @@ test('Nachpruefung: laeuft sie ins Zeitlimit, bleibt es bei „haengt“ - weder
   const { u, bei, zustand, protokoll } = nachpruefAufbau({ rotBis: 1 });
   u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
   const eins = await bei(0);
-  // Dazwischen war GitHub kurz nicht erreichbar: das ueberschreibt Stand und Art, die Sperre bleibt.
-  const adresse = g(u.betrieb, 'remote', 'get-url', 'origin');
-  g(u.betrieb, 'remote', 'set-url', 'origin', path.join(u.privat, 'gibt-es-nicht'));
-  assert.equal((await bei(10)).stand, 'wartet');
-  g(u.betrieb, 'remote', 'set-url', 'origin', adresse);
+  // Zustand, wie ihn ein kurzer GitHub-Ausfall hinterlassen kann: Stand und Art ueberschrieben, Sperre noch da.
+  fs.writeFileSync(path.join(u.privat, 'betrieb-nachziehen.json'), JSON.stringify({ ...zustand(), stand: 'wartet', art: null, grund: 'main nicht erreichbar' }));
   const r = await bei(20, { probeZeitlimitMs: 1 });
   assert.deepEqual([r.stand, r.art, r.grund], ['haengt', 'probe', eins.grund]);
   const z = zustand();
@@ -372,6 +369,59 @@ test('Nachpruefung: laeuft sie ins Zeitlimit, bleibt es bei „haengt“ - weder
   // Der naechste Commit loest den Stand wie bisher.
   u.aufMain('docs/ai-dashboard/app.js', 'drei\n');
   assert.equal((await bei(310)).nachgezogen, true);
+});
+
+test('Nachpruefung: bricht sie mit einer Ausnahme ab, bleibt die Sperre - kein dritter Lauf', async () => {
+  const { u, bei, zustand, protokoll } = nachpruefAufbau({ rotBis: 1 });
+  const vorher = u.kopf();
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  const eins = await bei(0);
+  // Die Probekopie laesst sich nicht anlegen: der Temp-Ordner fehlt.
+  const temp = process.env.TMPDIR;
+  process.env.TMPDIR = path.join(u.privat, 'gibt-es-nicht');
+  let r;
+  try { r = await bei(20); }
+  finally { if (temp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = temp; }
+  assert.match(protokoll.join('\n'), /Nachprüfung ohne Ergebnis.*Unerwarteter Fehler: ENOENT/);
+  assert.deepEqual([r.stand, r.art, r.grund], ['haengt', 'probe', eins.grund]);
+  assert.deepEqual(zustand().gesperrt, { main: eins.main, grund: eins.grund });
+  for (const min of [25, 45, 300]) assert.equal((await bei(min)).still, true);
+  assert.equal(u.probeLaeufe(), 1);
+  assert.equal(u.kopf(), vorher);
+});
+
+test('Nachpruefung: ohne eigene Vorgabe gilt die Lastschwelle von last:warten', async () => {
+  const umgebung = { CI: process.env.CI, TP_LAST_AUS: process.env.TP_LAST_AUS, TP_LAST_SCHWELLE: process.env.TP_LAST_SCHWELLE };
+  const { u, bei, zustand } = nachpruefAufbau({ rotBis: 1 });
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  await bei(0);
+  try {
+    delete process.env.CI; delete process.env.TP_LAST_AUS;
+    process.env.TP_LAST_SCHWELLE = '0.000001'; // jede echte Last liegt darueber
+    assert.equal((await bei(20, { lastRuhig: undefined })).still, true);
+    assert.equal(zustand().gesperrt.verschoben, true);
+    process.env.TP_LAST_SCHWELLE = '1000000';
+    assert.equal((await bei(40, { lastRuhig: undefined })).nachgezogen, true);
+  } finally {
+    for (const [k, v] of Object.entries(umgebung)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+});
+
+test('Nachpruefung: der Startbefehl reicht den Schalter weiter, sonst nichts', async () => {
+  const vorher = { dienst: process.env.TP_NACHZIEHEN_DIENST, neu: process.env.TP_NACHZIEHEN_NEU_PRUEFEN };
+  const uebergeben = async (neu) => {
+    process.env.TP_NACHZIEHEN_DIENST = '1';
+    if (neu) process.env.TP_NACHZIEHEN_NEU_PRUEFEN = neu; else delete process.env.TP_NACHZIEHEN_NEU_PRUEFEN;
+    let bekommen;
+    assert.equal(await cli([], { starte: async (o) => { bekommen = o; return { stand: 'aktuell' }; } }), 0);
+    return bekommen.neuPruefen;
+  };
+  try {
+    assert.equal(await uebergeben(null), null);
+    assert.equal(await uebergeben('1'), NEU_PRUEFEN);
+  } finally {
+    for (const [k, v] of [['TP_NACHZIEHEN_DIENST', vorher.dienst], ['TP_NACHZIEHEN_NEU_PRUEFEN', vorher.neu]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
 });
 
 test('Nachpruefung: gruen, aber keine ruhige Minute - Sperre weg, der naechste Lauf uebernimmt ohne neuen Test', async () => {
