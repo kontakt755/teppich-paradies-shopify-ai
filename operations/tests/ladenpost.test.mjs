@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { anhangLesen, durchsuchbar, gegenueber, idBauen, person, kundenVerlauf, ladenpostFehlerText, mailLesen, mailListe, mailsMit, nurLesend, ordnerArt, ordnerListe, ordnerName, ImapFehler } from '../lib/ladenpost.mjs';
+import { angemeldet, anhangLesen, durchsuchbar, gegenueber, idBauen, person, kundenVerlauf, ladenpostFehlerText, mailLesen, mailListe, mailsMit, nurLesend, ordnerArt, ordnerListe, ordnerName, ImapFehler } from '../lib/ladenpost.mjs';
 
 const ZUGANG = { host: 'imap.example.invalid', port: 993, benutzer: 'laden@example.invalid', passwort: 'test-passwort' };
 const istEigen = a => a.endsWith('@example.invalid');
@@ -176,6 +176,18 @@ test('Suche mit Frist: nach Ablauf sind alle Verbindungen getrennt, keine warten
   const o = await Promise.all(Array.from({ length: 5 }, () => ordnerListe(ZUGANG, server())));
   assert.equal(o.length, 5);
   assert.ok(Date.now() - t < 1_000);
+});
+
+test('Restfrist 30 ms: keine Verbindung mehr, mit genug Restfrist eine (fest, ohne Last; Pruefung PR 3549)', async () => {
+  const h = server();
+  let verbindungen = 0;
+  const verbinden = (...a) => { verbindungen += 1; return h.verbinden(...a); };
+  await assert.rejects(angemeldet(ZUGANG, 5_000, nurLesend, async () => 'fertig', { verbinden, bis: Date.now() + 30 }), /Frist abgelaufen/);
+  assert.equal(verbindungen, 0, 'unter der Mindest-Restfrist wird nicht mehr verbunden');
+  assert.equal(h.befehle.filter(b => b.startsWith('LOGIN')).length, 0);
+  // Gegenprobe: mit zwei Sekunden Restfrist meldet sie sich an und arbeitet.
+  assert.equal(await angemeldet(ZUGANG, 5_000, nurLesend, async () => 'fertig', { verbinden, bis: Date.now() + 2_000 }), 'fertig');
+  assert.equal(verbindungen, 1);
 });
 
 test('Adressen mit Sonderzeichen gehen nicht in die Suche; durchsuchbar sagt es vorher', () => {

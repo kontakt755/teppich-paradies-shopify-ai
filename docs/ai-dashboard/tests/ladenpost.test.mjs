@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { betreffMit, gruppeVon, kurzZeit, offenerPlatzhalter, teileZitat, ungeoeffneteMails, verlaufMit, verlinkt, vorgangStand } from '../lib/ladenpost.mjs';
+import { SCHLIESST, betreffMit, gruppeVon, kurzZeit, offenerPlatzhalter, teileZitat, ungeoeffneteMails, verlaufMit, verlinkt, vorgangStand } from '../lib/ladenpost.mjs';
 import { createLadenpost } from '../../../scripts/ladenpost-api.mjs';
 import * as echt from '../../../operations/lib/ladenpost.mjs';
 import * as schreib from '../../../operations/lib/ladenpost-schreiben.mjs';
@@ -415,4 +415,23 @@ test('ungeoeffneteMails: zaehlt Kundenmails seit unserem letzten Schritt, die ni
   assert.deepEqual(ungeoeffneteMails({ verlauf, eintraege: [...eintraege, { art: 'uebernehmen', am: '2027-03-10T09:00:00Z' }], offen: 'auto' }), { neu: 2, ungeoeffnet: 1 });
   // Eine einzelne neue Mail, die offen ist: nichts zu fragen.
   assert.deepEqual(ungeoeffneteMails({ verlauf: [ein('x', '2027-03-11T08:00:00Z'), ...verlauf], eintraege: [...eintraege, { art: 'erledigt', am: '2027-03-10T09:00:00Z' }], offen: 'x' }), { neu: 1, ungeoeffnet: 0 });
+});
+
+test('ungeoeffneteMails (LP-LUECKEN-5): aeltere Mail offen fragt nicht; Mails mehr als 14 Tage vor der neuesten zaehlen nicht', () => {
+  const ein = (id, am, mehr = {}) => ({ art: 'ein', id, am, text: 'Frage', ...mehr });
+  const zwei = [ein('m2', '2027-03-10T09:50:00Z'), ein('m1', '2027-03-10T09:00:00Z', { gelesen: false })];
+  assert.deepEqual(ungeoeffneteMails({ verlauf: zwei, offen: 'm2' }), { neu: 2, ungeoeffnet: 1 });
+  // Aeltere offen, neuere ungelesen: die neuere haelt den Kunden in "zu tun", keine Frage (Merksatz ladenpost-umstieg.md).
+  assert.deepEqual(ungeoeffneteMails({ verlauf: zwei, offen: 'm1' }), { neu: 2, ungeoeffnet: 0 });
+  // Ohne offene Mail (Zeile der Uebersicht) zaehlt nur `neu`.
+  assert.equal(ungeoeffneteMails({ verlauf: zwei }).neu, 2);
+  // Nie ein Schritt von uns, eine Mail vor drei Monaten, eine heute: die alte zaehlt nicht mehr (S7).
+  const alt = [ein('neu1', '2027-03-10T09:50:00Z'), ein('alt1', '2026-12-10T09:00:00Z', { gelesen: false })];
+  assert.deepEqual(ungeoeffneteMails({ verlauf: alt, offen: 'neu1' }), { neu: 1, ungeoeffnet: 0 });
+  // Grenze genau 14 Tage: 13 Tage vorher zaehlt noch, 15 Tage nicht.
+  assert.equal(ungeoeffneteMails({ verlauf: [ein('n', '2027-03-20T09:00:00Z'), ein('a', '2027-03-07T09:00:00Z')], offen: 'n' }).ungeoeffnet, 1);
+  assert.equal(ungeoeffneteMails({ verlauf: [ein('n', '2027-03-20T09:00:00Z'), ein('a', '2027-03-05T09:00:00Z')], offen: 'n' }).ungeoeffnet, 0);
+  // "Warten auf Lieferant" ist ein Schritt von uns wie "Erledigt".
+  assert.equal(ungeoeffneteMails({ verlauf: zwei, eintraege: [{ art: 'warten-lieferant', am: '2027-03-10T09:55:00Z' }], offen: 'm2' }).neu, 0);
+  assert.equal(SCHLIESST.includes('warten-lieferant'), true);
 });

@@ -8,6 +8,7 @@ import path from 'node:path';
 import { ladenSchriebAn, leseVersand, platzVon, versandPfad, vorgaengePfad } from '../../../operations/lib/ladenpost-vorgaenge.mjs';
 import { KUNDE, fehlerVon, pruefstand, ruhe, status, um } from './_ladenpost-pruefstand.mjs';
 import { suchdauerText } from '../../../scripts/ladenpost-api.mjs';
+import { statusTeile, ungeoeffneteMails } from '../lib/ladenpost.mjs';
 
 const P1 = 'platz-kasse-0001';
 const P2 = 'platz-lager-0002';
@@ -561,4 +562,71 @@ test('Suchdauer zaehlt nur die gesuchten Empfaenger, nicht die mit Sonderzeichen
   s.stelle('09:11:00'); await b.oeffne('m2');
   await b.antworte('antwort-b-000032');
   assert.equal(zeilen.length, 1, JSON.stringify(zeilen));
+});
+
+// ---------- LP-LUECKEN-5 (Pruefung PR 3549) ----------
+test('LP5 Nachtrag kommt beim „Rückruf“-Klick: öffnet ihn danach jemand und übergibt oder löst ab, gilt der Rückruf-Tag nicht, der Kunde bleibt in „zu tun“', async () => {
+  for (const folge of ['uebergeben', 'abloesen']) {
+    const s = pruefstand();
+    const a = s.platz('Person A', { platz: P1 });
+    const b = s.platz('Person B', { platz: P2 });
+    s.kundenmail('m1', '08:00:00');
+    s.stelle('09:00:00'); await a.uebersicht(); await a.oeffne('m1');
+    s.kundenmail('n1', '09:02:00', { betreff: 'Nachtrag' });
+    s.stelle('09:03:00'); await a.klick('rueckruf', { nachfassenAm: TAG });
+    assert.deepEqual(reihe(await s.stand()), ['wir', 'Antwort da', null, false], 'der Nachtrag ist offen');
+    s.stelle('10:00:00');
+    const p = folge === 'abloesen' ? b : a;
+    await p.oeffne('n1');
+    await p.klick(folge, folge === 'uebergeben' ? { an: 'Person B', text: 'bitte' } : {});
+    assert.deepEqual(reihe(await s.stand()), ['wir', null, null, false], `${folge}: nicht "wieder melden am ${TAG}"`);
+  }
+});
+
+test('LP5 Gegenprobe: Rückruf nach dem Öffnen des Nachtrags, danach übergeben: der Tag gilt weiter', async () => {
+  const s = pruefstand();
+  const a = s.platz('Person A', { platz: P1 });
+  s.kundenmail('m1', '08:00:00'); s.kundenmail('n1', '09:02:00', { betreff: 'Nachtrag' });
+  s.stelle('09:03:00'); await a.oeffne('n1');
+  await a.klick('rueckruf', { nachfassenAm: TAG });
+  assert.deepEqual(reihe(await s.stand()), ['wir', null, TAG, true]);
+  s.stelle('10:00:00'); await a.klick('uebergeben', { an: 'Person B', text: 'bitte' });
+  assert.deepEqual(reihe(await s.stand()), ['wir', null, TAG, true], 'Übergeben ändert den Tag nicht');
+});
+
+test('LP5 Zeile in der Übersicht nennt mehrere neue Kundenmails seit unserem letzten Schritt; nach der Antwort nicht mehr', async () => {
+  const s = pruefstand();
+  const a = s.platz('Person A', { platz: P1 });
+  s.kundenmail('m1', '08:00:00'); s.kundenmail('m2', '08:30:00');
+  s.stelle('09:00:00');
+  const [z] = await a.uebersicht();
+  assert.equal(z.neueMails, 2);
+  assert.ok(statusTeile(z, { ich: 'Person A', jetzt: new Date(z.stand.am) }).some(t => t.text === '2 neue Mails'));
+  await a.oeffne('m2'); await a.antworte('antwort-a-lp5-0001');
+  s.stelle('09:05:00');
+  const [nachher] = await a.uebersicht();
+  assert.equal(nachher.neueMails, undefined);
+  assert.equal(statusTeile(nachher, { ich: 'Person A' }).some(t => /neue Mails/.test(t.text)), false);
+  // Eine einzelne neue Mail ist der Normalfall und steht nicht extra da.
+  s.kundenmail('m3', '09:10:00'); s.stelle('09:11:00');
+  assert.equal((await a.uebersicht())[0].neueMails, undefined);
+});
+
+test('LP5 Mail ohne Kennzeichen „gelesen“ (hier: Suche ohne Kennzeichen) an einem anderen Platz geöffnet: zählt nicht mehr als ungeöffnet; nach einem Neustart wieder', async () => {
+  const s = pruefstand();
+  const a = s.platz('Person A', { platz: P1 });
+  const b = s.platz('Person B', { platz: P2 });
+  s.kundenmail('m1', '08:00:00'); s.kundenmail('m2', '08:30:00');
+  s.stelle('09:00:00');
+  await b.oeffne('m2');
+  const frage = p => ungeoeffneteMails({ verlauf: p.kunde.verlauf, eintraege: p.kunde.vorgang?.eintraege || [], offen: p.mail.id }).ungeoeffnet;
+  assert.equal(b.kunde.verlauf.find(x => x.id === 'm1').gelesen, undefined, 'ohne Kennzeichen');
+  assert.equal(frage(b), 1, 'niemand hat m1 geöffnet: die Ansicht fragt');
+  await a.oeffne('m1');
+  await b.oeffne('m2');
+  assert.equal(b.kunde.verlauf.find(x => x.id === 'm1').gelesen, true, 'Person A hat m1 in der Ladenpost geöffnet');
+  assert.equal(frage(b), 0);
+  s.neustart();
+  await b.oeffne('m2');
+  assert.equal(frage(b), 1, 'nach einem Neustart weiss der Dienst es nicht mehr: lieber einmal zu oft gefragt');
 });

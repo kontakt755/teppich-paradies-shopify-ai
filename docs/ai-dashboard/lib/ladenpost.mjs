@@ -88,7 +88,9 @@ export function vorgangStand({ vorgang = null, mails = [], lieferant = false, je
   // Kunde nach dem Setzen des Tages, gilt der Tag nicht mehr, auch wenn danach nur die Zustaendigkeit wechselte
   // (Monats-Haertetest: "Von … übernehmen" versteckte sonst eine neue Kundenmail bis zum Rueckruf-Tag).
   const tagGesetzt = (vorgang?.eintraege || []).filter(e => e.art === 'nachfassen' || e.art === 'rueckruf').at(-1);
-  const wiedermelden = art === 'wir' && hand?.art === 'wir' && zeit(hand) === max && vorgang?.nachfassenAm && !(tagGesetzt && zeit(ein) > zeit(tagGesetzt)) ? vorgang.nachfassenAm : null;
+  // Massgeblich ist, was der Setzende kannte (`tagGesehen` am Eintrag): ein Nachtrag, der waehrend des Klicks kam, hebt den
+  // Tag auch dann auf, wenn spaeter jemand ihn oeffnet und nur uebernimmt oder uebergibt (Pruefung PR 3549, Vorgang 57).
+  const wiedermelden = art === 'wir' && hand?.art === 'wir' && zeit(hand) === max && vorgang?.nachfassenAm && !(tagGesetzt && zeit(ein) > zeit({ am: tagGesetzt.tagGesehen || tagGesetzt.gesehen || tagGesetzt.am })) ? vorgang.nachfassenAm : null;
   const nachfassenAm = wiedermelden || (!wartet ? null : termin && (zeit(hand) === max || termin > ueblich) ? termin : ueblich);
   return { art, grund, am: new Date(max).toISOString(), wer: art === 'neu' ? null : vorgang?.wer || null, ...frist(nachfassenAm, jetzt), ...(wiedermelden ? { wiedermelden: true } : {}) };
 }
@@ -96,18 +98,26 @@ export function vorgangStand({ vorgang = null, mails = [], lieferant = false, je
 /** Klicks rechts, nach denen der Kunde nicht mehr unter "Kunde wartet auf uns" steht. */
 export const SCHLIESST = Object.freeze(['nachfassen', 'rueckruf', 'warten-kunde', 'warten-lieferant', 'erledigt', 'meldet-sich']);
 /**
- * Kundenmails seit unserem letzten Schritt (Mail von uns, Antwort aus dem Hauptpostfach, ein Klick aus SCHLIESST):
- * `neu` alle, `ungeoeffnet` die ausser der offenen Mail, die niemand geoeffnet hat (im Postfach ungelesen und an diesem
- * Platz nicht geoeffnet). Ist die neueste Mail offen, gilt die ganze rechte Spalte als gesehen; ohne diese Zahl
- * verschwand eine aeltere, nie geoeffnete Mail mit dem Klick aus "zu tun" (Weg 16).
+ * Kundenmails seit unserem letzten Schritt (Mail von uns, Antwort aus dem Hauptpostfach, ein Klick aus SCHLIESST): `neu`
+ * alle, `ungeoeffnet` die ausser der offenen Mail, die niemand geoeffnet hat (im Postfach ungelesen und an diesem Platz
+ * nicht geoeffnet). Ist die neueste Mail offen, gilt die ganze rechte Spalte als gesehen; ohne diese Zahl verschwand eine
+ * aeltere, nie geoeffnete Mail mit dem Klick aus "zu tun" (Weg 16). Ist eine aeltere Mail offen, gilt nur sie als gesehen,
+ * und die neuere haelt den Kunden ohnehin in "zu tun": dann 0.
  * Eine Mail aus der Ladenpost zaehlt ab dem Stand, den der Absender kannte: was beim Schreiben kam, ist noch neu.
+ * Mails, die mehr als AELTER_TAGE vor der neuesten Kundenmail kamen, zaehlen nicht (sonst fragte eine monatealte,
+ * nie geoeffnete Mail bei jedem Kunden ohne frueheren Schritt). Gemessen an der neuesten Mail, nicht an der Uhr.
+ * Ohne Kennzeichen "gelesen" (Kontaktformular, Adresse mit Sonderzeichen, Suche gestoert) gilt eine Mail als ungeoeffnet,
+ * solange sie nicht an diesem Platz geoeffnet wurde: lieber einmal zu oft gefragt.
  */
 export function ungeoeffneteMails({ verlauf = [], eintraege = [], offen = null, geoeffnet = new Set() } = {}) {
   const zeit = x => Date.parse(x || '') || 0;
   const gesendet = eintraege.filter(e => e.art === 'gesendet' && e.gesehen);
   const ab = x => gesendet.find(e => Math.abs(zeit(e.am) - zeit(x.am)) <= 120_000)?.gesehen || x.am;
-  const grenze = Math.max(0, ...verlauf.filter(x => x.art === 'aus' || x.art === 'haupt').map(x => zeit(ab(x))), ...eintraege.filter(e => SCHLIESST.includes(e.art) || e.art === 'gesendet').map(e => zeit(e.gesehen || e.am)));
+  const juengste = verlauf.filter(x => x.art === 'ein' && x.id).reduce((a, x) => (!a || zeit(x.am) > zeit(a.am) ? x : a), null);
+  if (!juengste) return { neu: 0, ungeoeffnet: 0 };
+  const grenze = Math.max(zeit(juengste.am) - AELTER_TAGE * TAG_MS, ...verlauf.filter(x => x.art === 'aus' || x.art === 'haupt').map(x => zeit(ab(x))), ...eintraege.filter(e => SCHLIESST.includes(e.art) || e.art === 'gesendet').map(e => zeit(e.gesehen || e.am)));
   const neu = verlauf.filter(x => x.art === 'ein' && x.id && zeit(x.am) > grenze);
+  if (offen && juengste.id !== offen) return { neu: neu.length, ungeoeffnet: 0 };
   return { neu: neu.length, ungeoeffnet: neu.filter(x => x.id !== offen && x.gelesen !== true && !geoeffnet.has(x.id)).length };
 }
 
@@ -152,6 +162,8 @@ export function statusTeile(v, { ich = '', platz = '', jetzt = new Date() } = {}
   else if (v.uebergabe) dazu(v.uebergabe.an === ich ? `von ${v.uebergabe.von} an dich übergeben` : `von ${v.uebergabe.von} an ${v.uebergabe.an} übergeben`, v.uebergabe.an === ich);
   else if (s.wer) dazu(s.wer === ich && !anderswo(v.werPlatz) ? 'du kümmerst dich' : `${s.wer}${s.wer === ich ? ' an einem anderen Platz' : ''} kümmert sich`);
   else if (offen) dazu('niemand kümmert sich');
+  // Mehrere Kundenmails seit unserem letzten Schritt (`neueMails` aus der Uebersicht): vor "Erledigt" in der Zeile alle ansehen.
+  if (offen && v.neueMails > 1) dazu(`${v.neueMails} neue Mails`, true);
   if (l.antwort) dazu(`geantwortet ${zeitWort(l.antwort.am, jetzt)}${l.antwort.haupt ? ' aus kontakt@' : l.antwort.wer ? ` (${l.antwort.wer})` : ''}`);
   else if (['neu', 'wir'].includes(s.art)) dazu('noch nicht geantwortet');
   if (l.anruf) dazu(`${ANRUF[l.anruf.art] || 'angerufen'} ${zeitWort(l.anruf.am, jetzt)}${l.anruf.wer ? ` (${l.anruf.wer})` : ''}`);

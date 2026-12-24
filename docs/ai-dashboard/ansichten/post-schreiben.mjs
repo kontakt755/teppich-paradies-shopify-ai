@@ -51,7 +51,7 @@ export function andereReiter(zeichne) {
 function merke(b) {
   if (briefe.get(schluessel(b)) !== b) return;
   b.am = Date.now();
-  try { localStorage.setItem(PRAEFIX + schluessel(b), JSON.stringify({ ...b, fehler: '', bestaetigt: null, dateien: b.dateien.map(d => ({ name: d.name })) })); } catch { /* Speicher voll oder gesperrt */ }
+  try { localStorage.setItem(PRAEFIX + schluessel(b), JSON.stringify({ ...b, fehler: '', bestaetigt: null, fragt: false, dateien: b.dateien.map(d => ({ name: d.name })) })); } catch { /* Speicher voll oder gesperrt */ }
 }
 let wegMelden = null;
 /** post.mjs: Bescheid, wenn eine Mail gesendet oder verworfen ist ("schreibt gerade" endet sofort). */
@@ -107,7 +107,7 @@ export function briefBeginnen(art, mail, { gesehen = null, klick = null, seit = 
     an: ziel, kopie: kopie.join(', '),
     betreff: art === 'neu' ? '' : betreffMit(art === 'weiter' ? 'WG' : 'AW', mail.betreff), text: '', dateien: [], dateienWeg: false, laedt: 0,
     original: art === 'weiter' ? mail.dateien.map(d => ({ teil: d.teil, name: d.name, bytes: d.kb * 1024, mit: true })) : [],
-    ki: { stichworte: '', kurz: '', heikel: false, laeuft: false }, laeuft: false, fehler: '', mailWeg: false,
+    ki: { stichworte: '', kurz: '', heikel: false, laeuft: false }, laeuft: false, fragt: false, fehler: '', mailWeg: false,
   };
   briefe.set(b.key, b);
   merke(b);
@@ -222,8 +222,11 @@ async function entwurf(b, zeichne) {
   zeichne();
 }
 
-/** `rueckfrage(b)`: nach einer Rueckfrage (409) - die Ansicht holt den Stand rechts neu, sonst lehnt der naechste Klick ab. */
-async function senden(b, { wer, platz = null, zeichne, gesendet, rueckfrage = null }) {
+/**
+ * `rueckfrage(b)`: nach einer Rueckfrage (409) - die Ansicht holt den Stand rechts neu, sonst lehnt der naechste Klick ab.
+ * `vorDemSenden(b)`: Frage der Ansicht vor dem Senden (ungeoeffnete Kundenmail); false = nichts senden, Entwurf bleibt.
+ */
+async function senden(b, { wer, platz = null, zeichne, gesendet, rueckfrage = null, vorDemSenden = null }) {
   // Sicherung: weicht der Bildschirm vom Speicher ab, geht nichts raus.
   const [feldAn, feldText] = ['#briefAn', '#briefText'].map(q => document.querySelector(q)?.value);
   if ((feldAn !== undefined && feldAn !== b.an) || (feldText !== undefined && feldText.replace(/\r\n/g, '\n') !== b.text.replace(/\r\n/g, '\n'))) { b.fehler = 'Die Anzeige war nicht aktuell. Bitte Empfänger und Text prüfen und noch einmal auf „Senden“ klicken.'; zeichne(); return; }
@@ -231,6 +234,8 @@ async function senden(b, { wer, platz = null, zeichne, gesendet, rueckfrage = nu
   b.fehler = !wer ? 'Bitte oben auswählen, wer du bist.' : !b.an.trim() ? 'Bitte einen Empfänger eintragen.' : !b.text.trim() && b.art !== 'weiter' ? 'Die Mail hat noch keinen Text.' : offen ? `Bitte erst ausfüllen: ${offen}` : ausKi(b) ? vorschlagSendeFehler(b) : '';
   if (b.fehler) { zeichne(); return; }
   if (b.dateienWeg && !window.confirm('Die Dateien von vorhin hängen nicht mehr an. Trotzdem senden?')) return;
+  // Waehrend der Frage gilt der Entwurf als belegt: ein zweiter Klick auf "Senden" fragt nicht noch einmal.
+  if (vorDemSenden) { b.fragt = true; let weiter; try { weiter = await vorDemSenden(b); } finally { b.fragt = false; } if (!weiter || !briefe.has(b.key)) return; }
   b.laeuft = true;
   zeichne();
   try {
@@ -259,7 +264,7 @@ async function bausteinSetzen(rumpf, text, neueBausteine) {
   try { neueBausteine((await orgSchreiben('/api/laden/post-baustein', rumpf)).bausteine); toast(text); } catch (err) { toast(netzText(err), 'err'); }
 }
 
-export function briefKlick(e, { wer, platz = null, zeichne, gesendet, rueckfrage = null, oeffne, bausteine = [], neueBausteine }) {
+export function briefKlick(e, { wer, platz = null, zeichne, gesendet, rueckfrage = null, vorDemSenden = null, oeffne, bausteine = [], neueBausteine }) {
   const von = a => e.target.closest(`[${a}]`);
   let el;
   if ((el = von('data-brief-zeigen'))) { const b = briefe.get(el.dataset.briefZeigen); if (b) oeffne(b.id, b.id ? null : b.key); return true; }
@@ -274,7 +279,7 @@ export function briefKlick(e, { wer, platz = null, zeichne, gesendet, rueckfrage
   }
   const b = briefVon(e.target);
   if (!b) return false;
-  if (von('data-brief-senden')) { if (!b.laeuft && !b.laedt) senden(b, { wer, platz, zeichne, gesendet, rueckfrage }); return true; }
+  if (von('data-brief-senden')) { if (!b.laeuft && !b.laedt && !b.fragt) senden(b, { wer, platz, zeichne, gesendet, rueckfrage, vorDemSenden }); return true; }
   if (von('data-brief-ki')) { if (!b.ki.laeuft) entwurf(b, zeichne); return true; }
   if (von('data-brief-vorschlag') || von('data-brief-vorschlag-weg')) { vorschlagKlick(e, b, { zeichne, merke }); return true; }
   if ((el = von('data-brief-datei-weg'))) { b.dateien.splice(Number(el.dataset.briefDateiWeg), 1); merke(b); zeichne(); return true; }
