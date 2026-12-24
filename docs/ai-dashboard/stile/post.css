@@ -17,6 +17,9 @@ button.post-ordner:hover, .post-zeile:hover { background: var(--surface-2); }
 button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--accent-soft); }
 /* Unterordner ("06 Warten/Lieferung"): eingerueckt nur mit dem eigenen Namen. */
 .post-unter { padding-left: 14px; }
+/* Nicht im Laden: "Entfernen" als Knopf mit Klickflaeche statt 21 px hohem Textlink (CC-RUNDGANG A10). */
+.post-abwesend li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 2px 0; }
+.post-abwesend .btn { min-height: 40px; }
 .post-zahl { flex: none; white-space: nowrap; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .post-zahl.post-neu { color: var(--text); font-weight: 700; }
 .post-kopf { display: flex; justify-content: space-between; gap: 8px; }
@@ -33,7 +36,11 @@ button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--
 .post-dateien { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .post-text { max-width: 72ch; white-space: pre-wrap; line-height: 1.55; }
 .post-alt { margin-top: 18px; }
-.post-alt > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--text-2); font-weight: 600; }
+.post-alt > summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text-2); font-weight: 600; }
+/* display: flex nimmt den Pfeil des Browsers weg: eigener Pfeil wie in muster.css (CC-RUNDGANG A6). */
+.post-alt > summary::before { content: '▸'; color: var(--text-2); }
+.post-alt[open] > summary::before { content: '▾'; }
+.post-alt > summary::-webkit-details-marker { display: none; }
 .post-alt .post-text { color: var(--text-2); }
 .post-fuss { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--line); }
 .post-kunde h3 { margin: 18px 0 6px; font-size: 1rem; }
@@ -47,13 +54,28 @@ button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--
 .post-verlauf .post-v-aus::before, .post-verlauf .post-v-haupt::before { background: var(--accent); }
 .post-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
 .post-zurueck { display: none; min-height: 44px; margin-bottom: 12px; }
-@media (max-width: 1250px) {
-  .post-raster { grid-template-columns: 180px minmax(220px, 280px) minmax(0, 1fr); height: auto; overflow: visible; }
-  .post-spalte { overflow: visible; }
-  .post-spalte.post-kunde { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
+/* 861 bis 1250 px (Laden-PC: Aufloesung und Windows-Skalierung unbekannt, CC-RUNDGANG A1): die Spalten rollen einzeln
+   wie breit. Ordner stehen ueber der Liste, damit Mail und Kunde nebeneinander Platz haben; die Knoepfe beim Kunden sind
+   nach dem Klick ohne Rollen im Bild. Vorher lief die Kundenspalte unter der ganzen Liste (bei 1024 px ~5.000 px tief). */
+@media (min-width: 861px) and (max-width: 1250px) {
+  .post-raster { grid-template-columns: clamp(200px, 22vw, 260px) minmax(0, 1fr) clamp(250px, 26vw, 290px); grid-template-rows: auto minmax(0, 1fr); }
+  .post-spalte.post-ordner { grid-area: 1 / 1 / 2 / 2; max-height: 38vh; border-bottom: 1px solid var(--line); }
+  .post-spalte.post-mails { grid-area: 2 / 1 / 3 / 2; border-left: 0; }
+  .post-spalte.post-lesen { grid-area: 1 / 2 / 3 / 3; }
+  .post-spalte.post-kunde { grid-area: 1 / 3 / 3 / 4; }
+  /* Schmalere Kundenspalte: die Knoepfe bleiben zu zweit je Zeile. */
+  .post-kunde .post-stand .post-knoepfe:not(.post-datum) { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+  /* Uebersicht ohne offene Mail (Spalten siehe unten, min-width 861px): Ordner und Liste nebeneinander. */
+  .post-raster.post-start:not(.post-offen-mail) .post-spalte.post-ordner { grid-area: 1 / 1 / 3 / 2; max-height: none; border-bottom: 0; }
+  .post-raster.post-start:not(.post-offen-mail) .post-spalte.post-mails { grid-area: 1 / 2 / 3 / 3; border-left: 1px solid var(--line); }
 }
+/* Handy und schmale Fenster: untereinander, die Seite rollt; nach dem Klick springt die Ansicht an den Anfang der Mail. */
 @media (max-width: 860px) {
-  .post-raster { display: block; }
+  /* Ohne das sprang Chrome nach dem Nachladen von Mail und Kunde mitten hinein: das Neuzeichnen ersetzt den Inhalt, der
+     Browser haelt dann ein Element unter der Liste fest (Scroll Anchoring). Nur auf der Ladenpost. */
+  body:has(.post-raster) { overflow-anchor: none; }
+  .post-raster { display: block; height: auto; overflow: visible; }
+  .post-spalte { overflow: visible; }
   .post-spalte + .post-spalte { border-left: 0; border-top: 1px solid var(--line); }
   .post-raster:not(.post-offen-mail) .post-lesen, .post-raster:not(.post-offen-mail) .post-kunde, .post-offen-mail .post-spalte.post-ordner, .post-offen-mail .post-mails { display: none; }
   .post-zurueck { display: inline-flex; align-items: center; }
@@ -62,7 +84,7 @@ button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--
 /* Stufe 2 und 3: Arbeitsliste, Stand beim Kunden, Schreibfenster. */
 .post-gruppe { margin: 10px 10px 4px; font-size: var(--tp-fs-sm); color: var(--text-2); }
 .post-wer { display: inline-flex; align-items: center; gap: 8px; }
-.post-wer select, .post-leiste select, .post-brief select, .post-feld input, .post-feld textarea, .post-notiz textarea, .post-knoepfe input[type=date] { min-height: 40px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.post-wer select, .post-leiste select, .post-brief select, .post-klappe select, .post-klappe input[type=date], .post-feld input, .post-feld textarea, .post-notiz textarea, .post-knoepfe input[type=date] { min-height: 40px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
 .post-leiste, .post-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .post-leiste { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .post-leiste select { max-width: 100%; }

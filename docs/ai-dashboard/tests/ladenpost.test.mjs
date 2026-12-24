@@ -402,32 +402,32 @@ test('ungeoeffneteMails: zaehlt Kundenmails seit unserem letzten Schritt, die ni
   // Wie Startwert 7, Vorgang 19: Nachtrag kam beim Schreiben, danach eine automatische Antwort; offen ist die neueste.
   const verlauf = [ein('auto', '2027-03-10T08:10:57Z'), { art: 'aus', id: 'o1', am: '2027-03-10T07:35:15Z' }, ein('nachtrag', '2027-03-10T07:31:55Z', { gelesen: false }), ein('m1', '2027-03-09T19:02:00Z', { gelesen: true })];
   const eintraege = [{ art: 'uebernehmen', am: '2027-03-10T07:32:15Z' }, { art: 'gesendet', am: '2027-03-10T07:35:15Z', gesehen: '2027-03-10T07:29:55Z' }];
-  assert.deepEqual(ungeoeffneteMails({ verlauf, eintraege, offen: 'auto' }), { neu: 2, ungeoeffnet: 1 });
+  assert.deepEqual(ungeoeffneteMails({ verlauf, eintraege, offen: 'auto' }), { neu: 2, ungeoeffnet: 1, ids: ['nachtrag'] });
   // Im Postfach gelesen (auch aus Outlook) oder an diesem Platz geoeffnet: kein Hinweis.
   assert.equal(ungeoeffneteMails({ verlauf: verlauf.map(x => (x.id === 'nachtrag' ? { ...x, gelesen: true } : x)), eintraege, offen: 'auto' }).ungeoeffnet, 0);
   assert.equal(ungeoeffneteMails({ verlauf, eintraege, offen: 'auto', geoeffnet: new Set(['nachtrag']) }).ungeoeffnet, 0);
   // Ohne den gesehen-Stand der eigenen Mail zaehlte der Nachtrag als beantwortet.
-  assert.deepEqual(ungeoeffneteMails({ verlauf, eintraege: [], offen: 'auto' }), { neu: 1, ungeoeffnet: 0 });
+  assert.deepEqual(ungeoeffneteMails({ verlauf, eintraege: [], offen: 'auto' }), { neu: 1, ungeoeffnet: 0, ids: [] });
   // Nach "Erledigt" oder einer Antwort aus dem Hauptpostfach (nur Zeitpunkt) zaehlt nur, was danach kam.
   assert.equal(ungeoeffneteMails({ verlauf, eintraege: [...eintraege, { art: 'erledigt', am: '2027-03-10T09:00:00Z', gesehen: '2027-03-10T08:59:00Z' }], offen: 'auto' }).neu, 0);
   assert.equal(ungeoeffneteMails({ verlauf: [{ art: 'haupt', am: '2027-03-10T08:00:00Z' }, ...verlauf], eintraege, offen: 'auto' }).neu, 1);
   // "Ich übernehme" schliesst nichts ab: die beiden Mails bleiben neu.
-  assert.deepEqual(ungeoeffneteMails({ verlauf, eintraege: [...eintraege, { art: 'uebernehmen', am: '2027-03-10T09:00:00Z' }], offen: 'auto' }), { neu: 2, ungeoeffnet: 1 });
+  assert.deepEqual(ungeoeffneteMails({ verlauf, eintraege: [...eintraege, { art: 'uebernehmen', am: '2027-03-10T09:00:00Z' }], offen: 'auto' }), { neu: 2, ungeoeffnet: 1, ids: ['nachtrag'] });
   // Eine einzelne neue Mail, die offen ist: nichts zu fragen.
-  assert.deepEqual(ungeoeffneteMails({ verlauf: [ein('x', '2027-03-11T08:00:00Z'), ...verlauf], eintraege: [...eintraege, { art: 'erledigt', am: '2027-03-10T09:00:00Z' }], offen: 'x' }), { neu: 1, ungeoeffnet: 0 });
+  assert.deepEqual(ungeoeffneteMails({ verlauf: [ein('x', '2027-03-11T08:00:00Z'), ...verlauf], eintraege: [...eintraege, { art: 'erledigt', am: '2027-03-10T09:00:00Z' }], offen: 'x' }), { neu: 1, ungeoeffnet: 0, ids: [] });
 });
 
 test('ungeoeffneteMails (LP-LUECKEN-5): aeltere Mail offen fragt nicht; Mails mehr als 14 Tage vor der neuesten zaehlen nicht', () => {
   const ein = (id, am, mehr = {}) => ({ art: 'ein', id, am, text: 'Frage', ...mehr });
   const zwei = [ein('m2', '2027-03-10T09:50:00Z'), ein('m1', '2027-03-10T09:00:00Z', { gelesen: false })];
-  assert.deepEqual(ungeoeffneteMails({ verlauf: zwei, offen: 'm2' }), { neu: 2, ungeoeffnet: 1 });
+  assert.deepEqual(ungeoeffneteMails({ verlauf: zwei, offen: 'm2' }), { neu: 2, ungeoeffnet: 1, ids: ['m1'] });
   // Aeltere offen, neuere ungelesen: die neuere haelt den Kunden in "zu tun", keine Frage (Merksatz ladenpost-umstieg.md).
-  assert.deepEqual(ungeoeffneteMails({ verlauf: zwei, offen: 'm1' }), { neu: 2, ungeoeffnet: 0 });
+  assert.deepEqual(ungeoeffneteMails({ verlauf: zwei, offen: 'm1' }), { neu: 2, ungeoeffnet: 0, ids: [] });
   // Ohne offene Mail (Zeile der Uebersicht) zaehlt nur `neu`.
   assert.equal(ungeoeffneteMails({ verlauf: zwei }).neu, 2);
   // Nie ein Schritt von uns, eine Mail vor drei Monaten, eine heute: die alte zaehlt nicht mehr (S7).
   const alt = [ein('neu1', '2027-03-10T09:50:00Z'), ein('alt1', '2026-12-10T09:00:00Z', { gelesen: false })];
-  assert.deepEqual(ungeoeffneteMails({ verlauf: alt, offen: 'neu1' }), { neu: 1, ungeoeffnet: 0 });
+  assert.deepEqual(ungeoeffneteMails({ verlauf: alt, offen: 'neu1' }), { neu: 1, ungeoeffnet: 0, ids: [] });
   // Grenze genau 14 Tage: 13 Tage vorher zaehlt noch, 15 Tage nicht.
   assert.equal(ungeoeffneteMails({ verlauf: [ein('n', '2027-03-20T09:00:00Z'), ein('a', '2027-03-07T09:00:00Z')], offen: 'n' }).ungeoeffnet, 1);
   assert.equal(ungeoeffneteMails({ verlauf: [ein('n', '2027-03-20T09:00:00Z'), ein('a', '2027-03-05T09:00:00Z')], offen: 'n' }).ungeoeffnet, 0);
@@ -436,7 +436,7 @@ test('ungeoeffneteMails (LP-LUECKEN-5): aeltere Mail offen fragt nicht; Mails me
   assert.equal(SCHLIESST.includes('warten-lieferant'), true);
   // Pruefung PR 3553: offen ist unsere eigene Mail oder eine Kundenmail derselben Sekunde -> trotzdem fragen.
   const mitAus = [{ art: 'aus', id: 'o1', am: '2027-03-10T10:05:00Z' }, ein('n1', '2027-03-10T10:02:00Z', { gelesen: false }), ein('m1', '2027-03-10T09:00:00Z', { gelesen: true })];
-  assert.deepEqual(ungeoeffneteMails({ verlauf: mitAus, eintraege: [{ art: 'gesendet', am: '2027-03-10T10:05:00Z', gesehen: '2027-03-10T10:00:00Z' }], offen: 'o1' }), { neu: 1, ungeoeffnet: 1 });
+  assert.deepEqual(ungeoeffneteMails({ verlauf: mitAus, eintraege: [{ art: 'gesendet', am: '2027-03-10T10:05:00Z', gesehen: '2027-03-10T10:00:00Z' }], offen: 'o1' }), { neu: 1, ungeoeffnet: 1, ids: ['n1'] });
   const gleich = [ein('a', '2027-03-10T09:00:00Z', { gelesen: false }), ein('b', '2027-03-10T09:00:00Z', { gelesen: false })];
   for (const offen of ['a', 'b']) assert.equal(ungeoeffneteMails({ verlauf: gleich, offen }).ungeoeffnet, 1, `offen ${offen}`);
 });
