@@ -108,8 +108,9 @@ function uploadStoerung(privat, journal) {
 }
 
 export const MAIL_AUFHEBEN = 'Nicht per Mail beauftragt – im GEL-Portal anlegen';
+const zeitpunkt = am => new Date(am).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' });
 /** Warum der Dienst eine Sendung mit Mail-Spur (mailauftragVon) nicht anlegt; fuer Karte und Telegram. */
-export const mailauftragText = art => `${art === 'kopiert' ? 'Der Auftragstext für die Spedition wurde kopiert' : 'Für diese Sendung gibt es schon einen Mail-Entwurf an die Spedition'} – erst klären, dann anlegen. Ist die Mail schon raus? Bitte unter „Gesendet“ nachsehen. Ja: nichts weiter anlegen. Nein: auf der Versandkarte „${MAIL_AUFHEBEN}“ drücken. Bis dahin wird nichts im GEL-Portal angelegt.`;
+export const mailauftragText = ({ art, am }) => `${art === 'kopiert' ? `Der Auftragstext für die Spedition wurde${am ? ` am ${zeitpunkt(am)}` : ''} kopiert` : 'Für diese Sendung gibt es schon einen Mail-Entwurf an die Spedition'} – erst klären, dann anlegen. Ist die Mail schon raus? Bitte unter „Gesendet“ nachsehen. Ja: nichts weiter anlegen. Nein: auf der Versandkarte „${MAIL_AUFHEBEN}“ drücken. Bis dahin wird nichts im GEL-Portal angelegt.`;
 
 /**
  * Je Sendung hoechstens ein Auftragsweg: Liegt sie im Portal oder laeuft sie bei eingeschaltetem Portal darueber,
@@ -133,7 +134,8 @@ export function gelAuftragsweg({ privat, kandidat: c, dienst: k = null, unberech
   const e = journal.sendungen[c.orderId];
   let mail = null; let auf = null;
   try { const z = leseZustand(privat); mail = mailauftragVon(z, c.orderId); auf = z.mailAufgehoben?.[c.orderId] || null; } catch { /* ohne Zustand gibt es auch keine Karte */ }
-  const vermerk = auf ? `Von ${auf.wer} am ${new Date(auf.am).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' })} bestätigt: nicht per Mail beauftragt.` : null;
+  // Nach dem Aufheben neu kopiert: die alte Bestaetigung gilt nicht mehr und widerspraeche der Sperre.
+  const vermerk = auf && !mail ? `Von ${auf.wer} am ${zeitpunkt(auf.am)} bestätigt: nicht per Mail beauftragt.` : null;
   const sperre = (text, kurz) => ({ sperre: true, text, kurz, entwurf: mail?.art === 'entwurf', vermerk });
   const zusatz = !mail ? '' : mail.art === 'entwurf' ? ' Es liegt auch ein Mail-Entwurf an die Spedition bereit – nicht absenden.' : ' Der Auftragstext wurde auch kopiert – nicht zusätzlich per Mail beauftragen.';
   if (e?.status === 'hochgeladen') {
@@ -142,7 +144,7 @@ export function gelAuftragsweg({ privat, kandidat: c, dienst: k = null, unberech
   }
   if (e?.status === 'hochladen') return sperre(`Upload wurde unterbrochen – im GEL-Portal nachsehen, ob die Sendung angelegt ist.${zusatz}`, 'Upload unterbrochen – im GEL-Portal nachsehen');
   if (unklar || !ueberPortal || !leseGelKonfig(privat).aktiv) return null;
-  if (mail) return { ...sperre(mailauftragText(mail.art), mail.art === 'entwurf' ? 'Mail-Entwurf da – erst klären, dann anlegen' : 'Auftragstext kopiert – erst klären, dann anlegen'), mail };
+  if (mail) return { ...sperre(mailauftragText(mail), mail.art === 'entwurf' ? 'Mail-Entwurf da – erst klären, dann anlegen' : 'Auftragstext kopiert – erst klären, dann anlegen'), mail };
   if (!k) return sperre('Der Dienst konnte diese Sendung nicht für das GEL-Portal berechnen, sie ist dort noch nicht angelegt. Claude oder Codex mit der Prüfung beauftragen.', 'für das GEL-Portal nicht berechenbar');
   if (e?.status === 'import-fehler' && e.stand === k.stand) return sperre('GEL-Import fehlgeschlagen – bitte im Portal von Hand anlegen.', 'GEL-Import fehlgeschlagen');
   const stoerung = uploadStoerung(privat, journal);
@@ -498,7 +500,7 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
     const eintragJetzt = journal.sendungen[k.orderId];
     if (!mail) delete eintragJetzt.entwurfGemeldet;
     else {
-      if (!eintragJetzt.entwurfGemeldet) { eintragJetzt.entwurfGemeldet = jetzt.toISOString(); ergebnis.neu += 1; melde(`${k.bestellung}: ${mailauftragText(mail.art)}`); }
+      if (!eintragJetzt.entwurfGemeldet) { eintragJetzt.entwurfGemeldet = jetzt.toISOString(); ergebnis.neu += 1; melde(`${k.bestellung}: ${mailauftragText(mail)}`); }
       continue;
     }
     try { gelZugang ??= leseGelZugang(privat); } catch (e) { ohneAnmeldung = true; ergebnis.fehler.push(e.message); continue; }

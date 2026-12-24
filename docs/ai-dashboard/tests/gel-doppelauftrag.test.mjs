@@ -265,9 +265,9 @@ for (const [name, start, zwischen] of [
     u.schreibe('sekretaer/gel-portal-konfig.json', KONFIG);
     const a = await u.portalLauf(); const b = await u.portalLauf();
     assert.deepEqual([a.uploads, b.uploads, u.speditionsmails()], [0, 0, 1]);
-    assert.deepEqual([a.meldungen, b.meldungen], [[`#T5001: ${mailauftragText('entwurf')}`], []]);
+    assert.deepEqual([a.meldungen, b.meldungen], [[`#T5001: ${mailauftragText({ art: 'entwurf' })}`], []]);
     const k = u.karte();
-    assert.equal(k.gel.text, mailauftragText('entwurf'));
+    assert.equal(k.gel.text, mailauftragText({ art: 'entwurf' }));
     assert.equal(k.gel.entwurf, true);
   });
 }
@@ -284,6 +284,7 @@ test('Import fehlgeschlagen: kein Entwurf, Karte schickt ins Portal, kein zweite
 
 // Auftragstext kopiert = vielleicht selbst verschickt: sperrt wie ein Entwurf, bis ein Mensch es aufhebt.
 const setze = (u, was, wer = CHEF) => u.api.einkaufAuftragsstatusSetzen({ orderId: BESTELLUNG, ...was }, wer);
+const KOPIERT = mailauftragText({ art: 'kopiert', am: JETZT.toISOString() });
 const kopiere = u => setze(u, { aktion: 'versandVorbereitet', art: 'kopiert', weg: 'GEL' });
 const hebeAuf = (u, wer) => setze(u, { aktion: 'versandMailAufheben', am: u.karte().gel?.mail?.am ?? null }, wer);
 /** Neuer Dienst auf demselben Ordner: was nur im Speicher stand, ist weg. */
@@ -305,9 +306,9 @@ for (const [name, start, danach] of [
     danach(u);
     neustart(u);
     const a = await u.portalLauf(); const b = await u.portalLauf();
-    assert.deepEqual([a.uploads, b.uploads, a.meldungen, b.meldungen], [0, 0, [`#T5001: ${mailauftragText('kopiert')}`], []]);
+    assert.deepEqual([a.uploads, b.uploads, a.meldungen, b.meldungen], [0, 0, [`#T5001: ${KOPIERT}`], []]);
     const k = u.karte();
-    assert.equal(k.gel.text, mailauftragText('kopiert'));
+    assert.equal(k.gel.text, KOPIERT);
     assert.equal(k.unterlagen.spedition, null);
 
     await hebeAuf(u);
@@ -323,6 +324,20 @@ for (const [name, start, danach] of [
     assert.equal(u.speditionsmails(), 0);
   });
 }
+
+test('nach dem Aufheben neu kopiert: Sperre nennt den Zeitpunkt, alte Bestaetigung steht nicht mehr daneben', async (t) => {
+  const u = await umgebung(t, { konfig: KONFIG, entwurf: true });
+  await hebeAuf(u);
+  assert.match(u.karte().gel.vermerk, /nicht per Mail beauftragt/);
+  await kopiere(u);
+  const { gel } = u.karte();
+  assert.match(gel.text, /^Der Auftragstext für die Spedition wurde am 04\.12\.2026, 11:00 kopiert – erst klären/);
+  assert.equal(gel.vermerk, null);
+  assert.equal(gel.mail.art, 'kopiert');
+  await hebeAuf(u);
+  assert.match(u.karte().gel.vermerk, /nicht per Mail beauftragt/);
+  assert.match(mailauftragText({ art: 'kopiert', am: null }), /wurde kopiert – erst/, 'alter Vermerk ohne Zeit');
+});
 
 test('Entwurf aufgehoben: genau ein Upload, kein neuer Entwurf', async (t) => {
   const u = await umgebung(t, { konfig: KONFIG, entwurf: true });
