@@ -253,3 +253,16 @@ test('Muster-Beobachter: eigene Aenderungen der Leiste loesen nichts aus, keine 
   f.sticky.disconnectedCallback();
   assert.equal(muster.getrennt, true);
 });
+
+test('Rechner schreibt gleich bleibende Werte neu: die Schrift der Leiste bleibt unberuehrt', () => {
+  // Safari meldet sonst keinen Klick, wenn der Kunde direkt aus dem Massfeld tippt.
+  for (const [art, soll] of [[{}, 'Maße eingeben'], [{ klassen: [], laenge: '300' }, 'In den Warenkorb']]) {
+    const { beschriftung, beobachter } = fixture(art);
+    let schrift = beschriftung.textContent;
+    let geschrieben = 0;
+    Object.defineProperty(beschriftung, 'textContent', { get: () => schrift, set: (wert) => { geschrieben += 1; schrift = wert; } });
+    beobachter.filter((b) => !b.getrennt).at(-1).callback();
+    assert.equal(schrift, soll);
+    assert.equal(geschrieben, 0);
+  }
+});
