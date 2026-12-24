@@ -71,6 +71,13 @@ const WEGE = [
     await s.page.locator('[data-kacheln="bandfarbe"] label').first().click();
     await s.tippen('[data-laenge]', '300');
   }, (k) => k.items.find((z) => z.id === 21).quantity, 300],
+  // Kommawert: gilt schon beim Tippen aufgerundet, sonst waere der Knopf noch gesperrt.
+  ['Laeufer, Laenge 300.5 zuletzt', LAEUFER, async (s) => {
+    await s.page.locator('[data-kacheln="einfassung"] label').first().click();
+    await s.page.locator('[data-kacheln="bandfarbe"] label').first().click();
+    await s.tippen('[data-laenge]', '300.5');
+    assert.equal(await s.knopf.isEnabled(), true, 'Knopf ist schon beim Tippen frei');
+  }, (k) => k.items.find((z) => z.id === 21).quantity, 301],
   ['Treppenkante, Anzahl zuletzt', KANTE, async (s) => {
     await s.page.locator('[data-art-feld] label').nth(1).click();
     await s.tippen('[data-laenge]', '100');
@@ -122,5 +129,16 @@ test('Steht im Feld ein anderer Wert als zuletzt gerechnet, rechnet change weite
       feld.dispatchEvent(new Event('change', { bubbles: true }));
     });
     assert.equal(await summe(), '81,00 €');
+  });
+});
+
+test('Treppenkante: ein Kommawert bleibt gesperrt und wird nicht aufgerundet', { skip: chromiumPfad ? false : 'kein Chromium vorhanden' }, async () => {
+  await mitSeite(chromium, chromiumPfad, KANTE, async (s) => {
+    await s.page.locator('[data-art-feld] label').nth(1).click();
+    await s.tippen('[data-anzahl]', '4');
+    await s.tippen('[data-laenge]', '100.5');
+    await s.page.evaluate(() => document.activeElement.blur());
+    assert.equal(await s.knopf.isEnabled(), false);
+    assert.equal(await s.page.locator('[data-laenge]').inputValue(), '100.5');
   });
 });
