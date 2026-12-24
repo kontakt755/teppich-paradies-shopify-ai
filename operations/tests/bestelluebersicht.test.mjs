@@ -5,6 +5,7 @@ import path from 'node:path';
 import { ausfuehrungFuer, aufbereiten, renderHtml, kopierText, adminLink, istOffen, lieferantFuer, einkaufsmenge } from '../lib/bestelluebersicht.mjs';
 import { argumente, pruefeAusgabe, ladeExport, STANDARD_AUSGABE } from '../scripts/bestelluebersicht.mjs';
 import { UNGEKLAERT } from '../lib/umrechnung.mjs';
+import { bestellmail, pruefeStammdaten } from '../lib/lieferanten.mjs';
 
 // Nur synthetische Testdaten: erfundene Artikel, keine Kunden, Lieferanten als A/B.
 const mf = (namespace, key, value) => ({ namespace, key, value });
@@ -80,8 +81,69 @@ test('Lieferant: einkauf.lieferant, sonst Quelle der ID, sonst UNGEKLAERT', () =
   assert.equal(pos('TEST-PAKET-1').lieferant, 'B');
   assert.equal(pos('TEST-ROLLE-1').lieferant, 'A');
   assert.equal(pos('TEST-FREI').lieferant, UNGEKLAERT);
-  assert.equal(lieferantFuer({ einkauf: {}, grosshaendlerIdQuelle: null }, { lieferant: { bevorzugt: 'c' } }), 'C');
   assert.equal(lieferantFuer({ einkauf: {}, grosshaendlerIdQuelle: null }, { lieferant: { bevorzugt: 'Klarname' } }), UNGEKLAERT);
+});
+
+// Aus den Altfeldern zaehlt nur a; jedes andere Altfeld ist ungeklaert statt geraten.
+const ANDERE = [...'bcdefghijklmnopqrstuvwxyz'];
+const lieferantAus = (quelle, bevorzugt) => lieferantFuer({ einkauf: {}, grosshaendlerIdQuelle: quelle }, { lieferant: { bevorzugt } });
+
+test('Altfelder ohne einkauf.lieferant: nur a ergibt einen Lieferanten, jedes andere Altfeld bleibt ungeklaert', () => {
+  for (const wert of ['a', 'A', ' a ']) assert.equal(lieferantAus(null, wert), 'A');
+  assert.equal(lieferantAus('lieferant.lieferant_a_artikelnummer', null), 'A');
+  assert.equal(lieferantAus(null, null), UNGEKLAERT);
+  for (const x of ANDERE) {
+    const quelle = `lieferant.lieferant_${x}_artikelnummer`;
+    assert.equal(lieferantAus(null, x), UNGEKLAERT, `bevorzugt ${x}`);
+    assert.equal(lieferantAus('grosshandel.sku', x), UNGEKLAERT, `bevorzugt ${x}, fremde Quelle`);
+    // Die Artikelnummer entscheidet vor bevorzugt.
+    assert.equal(lieferantAus(quelle, 'a'), UNGEKLAERT, `Quelle ${x}`);
+    assert.equal(lieferantAus('lieferant.lieferant_a_artikelnummer', x), 'A', `Quelle a, bevorzugt ${x}`);
+  }
+});
+
+test('einkauf.lieferant geht jedem Altfeld vor', () => {
+  for (const k of ['A', 'B', 'C', 'D', 'E']) for (const x of ['a', ...ANDERE]) {
+    const quelle = `lieferant.lieferant_${x}_artikelnummer`;
+    assert.equal(lieferantFuer({ einkauf: { lieferant: k }, grosshaendlerIdQuelle: quelle }, { lieferant: { bevorzugt: x } }), k);
+    assert.equal(lieferantFuer({ einkauf: {}, grosshaendlerIdQuelle: quelle }, { einkauf: { lieferant: k }, lieferant: { bevorzugt: x } }), k);
+  }
+});
+
+test('Altfelder in der ganzen Kette, mit und ohne Rollenwahl: Bestelluebersicht und Bestellmail', () => {
+  const rollen = [{ rolleCm: 400, einkauf: { artikelnummer: 'R-400' } }, { rolleCm: 500, einkauf: { artikelnummer: 'R-500' } }];
+  const stammdaten = pruefeStammdaten({ version: 1, absender: { firma: 'Testfirma' }, lieferanten: Object.fromEntries(['a', ...ANDERE].map(x => [x.toUpperCase(), { ware: { weg: 'mail', mail: `ware@lieferant-${x}.example` } }])) });
+  const jetzt = new Date('2026-01-07T00:00:00Z');
+  const kette = (felder, mitRollen) => {
+    const li = zeile({ id: 950, sku: 'TEST-ALTFELD', title: 'Testteppich nach Maß', variantTitle: 'Grau',
+      attrs: [{ key: 'Einfassung', value: 'Gekettelt' }, { key: 'Maße', value: '440 × 440 cm' }],
+      einkauf: [['bestelleinheit', 'lfm'], ['route', 'SUPPLIER_TO_TP']], lieferant: felder, gh: 'GH-TEXT-9' });
+    if (mitRollen) li.variant.product.basisRollen = rollen;
+    const modell = aufbereiten({ orders: [bestellung(950, [li])] }, { jetzt });
+    const [p] = modell.auftraege.flatMap(a => a.positionen);
+    assert.equal(p.grosshaendlerId === 'R-500', mitRollen, 'die 500er Rolle ist nur mit Basisrollen gewaehlt');
+    const mails = bestellmail({ modell, lieferant: p.lieferant, art: 'ware', stammdaten, jetzt }).mails;
+    assert.ok(mails.length, 'die Position bleibt sichtbar');
+    return { lieferant: p.lieferant, mails };
+  };
+  const nurA = [[['lieferant_a_artikelnummer', 'ALT-1']], [['bevorzugt', 'a']]];
+  const andere = [
+    ...ANDERE.map(x => [['bevorzugt', x]]),
+    [['lieferant_b_artikelnummer', 'ALT-1']], [['lieferant_b_artikelnummer', 'ALT-1'], ['bevorzugt', 'a']],
+  ];
+  for (const mitRollen of [false, true]) {
+    for (const felder of nurA) {
+      const r = kette(felder, mitRollen);
+      assert.equal(r.lieferant, 'A', `${JSON.stringify(felder)}, Rollenwahl ${mitRollen}`);
+      assert.ok(r.mails.every(m => m.an === 'ware@lieferant-a.example'));
+    }
+    for (const felder of andere) {
+      const r = kette(felder, mitRollen);
+      assert.equal(r.lieferant, UNGEKLAERT, `${JSON.stringify(felder)}, Rollenwahl ${mitRollen}`);
+      assert.ok(r.mails.every(m => !m.an), 'kein Empfaenger');
+      assert.match(JSON.stringify(r.mails), /Lieferant nicht zugeordnet/);
+    }
+  }
 });
 
 test('Einkaufsmenge ueber umrechnung.mjs, sonst UNGEKLAERT - nie geraten', () => {

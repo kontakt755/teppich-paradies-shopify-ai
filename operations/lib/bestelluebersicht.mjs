@@ -10,7 +10,7 @@
  * geschrieben (README "Bestelluebersicht").
  */
 
-import { resolveLineItem, metafeldMap, grosshaendlerId, propertiesMap, ausVariantentitel } from './resolve.mjs';
+import { resolveLineItem, metafeldMap, grosshaendlerId, lieferantAusAltfeldern, propertiesMap, ausVariantentitel } from './resolve.mjs';
 import { UNGEKLAERT, EINHEIT, paketware, rollenware, stueck, formatDe } from './umrechnung.mjs';
 import { gruppieren } from './einkauf.mjs';
 import { ableiten } from './status.mjs';
@@ -108,11 +108,6 @@ function offeneMenge(li) {
   return 0;
 }
 
-/**
- * Lieferant als Pseudonym A-D. Reihenfolge: einkauf.lieferant, dann die
- * Quelle der Grosshaendler-ID (lieferant_a_/lieferant_b_), dann
- * lieferant.bevorzugt. Sonst UNGEKLAERT.
- */
 // einkauf.lieferant ist eine Metaobjekt-Referenz (tp_lieferant), im Export also
 // eine GID. Das Kuerzel steht im Metaobjekt selbst. Der Export
 // (operations/scripts/aktualisieren.mjs) liest alle tp_lieferant mit und legt
@@ -146,18 +141,14 @@ export function kuerzelAus(wert, zuordnung = LIEFERANT_METAOBJEKT) {
   return /^[a-d]$/i.test(s) ? s.toUpperCase() : s.toUpperCase();
 }
 
+/** Lieferant als Pseudonym: einkauf.lieferant, sonst die Altfelder (lieferantAusAltfeldern), sonst UNGEKLAERT. */
 export function lieferantFuer(item, variantMetafelder, zuordnung = LIEFERANT_METAOBJEKT) {
   const ausEinkauf = kuerzelAus(item?.einkauf?.lieferant, zuordnung)
     ?? kuerzelAus(variantMetafelder?.einkauf?.lieferant, zuordnung);
   if (ausEinkauf) return ausEinkauf;
   const e = null;
   if (!leer(e) && e !== UNGEKLAERT) return String(e).toUpperCase();
-  const q = item?.grosshaendlerIdQuelle ?? '';
-  const m = q.match(/lieferant_([a-d])_artikelnummer/);
-  if (m) return m[1].toUpperCase();
-  const b = variantMetafelder?.lieferant?.bevorzugt;
-  if (!leer(b) && /^[a-d]$/i.test(String(b).trim())) return String(b).trim().toUpperCase();
-  return UNGEKLAERT;
+  return lieferantAusAltfeldern({ quelle: item?.altfeldQuelle ?? item?.grosshaendlerIdQuelle, bevorzugt: variantMetafelder?.lieferant?.bevorzugt });
 }
 
 /**

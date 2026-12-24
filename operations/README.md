@@ -72,8 +72,8 @@ aus `lib/resolve.mjs` (Grosshaendler-ID-Kaskade), `lib/umrechnung.mjs`
 Inhalt:
 
 - **Zu bestellen je Lieferant** – offene, nicht stornierte Positionen, gruppiert
-  nach Lieferant (Pseudonym A–D aus `einkauf.lieferant`, sonst Quelle der
-  Grosshaendler-ID, sonst `lieferant.bevorzugt`, sonst `UNGEKLAERT`). Je Gruppe
+  nach Lieferant (Pseudonym aus `einkauf.lieferant`; aus den Altfeldern zaehlt
+  nur noch a, alles andere ist `UNGEKLAERT`, „nicht zugeordnet“). Je Gruppe
   ein Knopf „Liste kopieren“ (Klartext: ID | Artikel | Farbe | Menge | Bestellnr.).
 - **Muster** getrennt; die ID kommt aus der Quellvariante (`_Quellvariante_ID`).
 - **Auftraege** – Ampel, Beratung/Telefon/Massprüfung/Verlegung aus den
