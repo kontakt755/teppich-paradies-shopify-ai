@@ -137,3 +137,11 @@ test('suche meldet Bestellungen, deren Karte sich nicht aufbereiten laesst, stat
   assert.deepEqual(r.nichtLesbar, ['#KAPUTT']);
   assert.deepEqual(suche(d, '#T1').nichtLesbar, []);
 });
+
+test('Positionsampel: versendete Position ist gruen, eine offene mit unklarer Menge bleibt gelb', () => {
+  const ohneInhalt = structuredClone(paketzeile);
+  ohneInhalt.variant.product.metafields = { nodes: [] };
+  const ampel = z => auftragskarte(bestellung(1, [z])).positionen[0].ampel;
+  assert.equal(ampel({ ...paketzeile, unfulfilledQuantity: 0 }), 'gruen');
+  assert.equal(ampel(ohneInhalt), 'gelb');
+});
