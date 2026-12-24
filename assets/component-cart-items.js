@@ -54,6 +54,8 @@ class CartItemsComponent extends Component {
     this.addEventListener('submit', this.#kasseWirdGeoeffnet);
     window.addEventListener('pageshow', this.#kasseZuruecksetzen);
     window.addEventListener('pagehide', this.#kasseAbbrechen);
+    // dialog:close blubbert nicht, in der Capture-Phase kommt es trotzdem an
+    document.addEventListener('dialog:close', this.#fensterGeschlossen, true);
     this.#checkoutSperreAnwenden();
   }
 
@@ -63,6 +65,7 @@ class CartItemsComponent extends Component {
     this.removeEventListener('submit', this.#kasseWirdGeoeffnet);
     window.removeEventListener('pageshow', this.#kasseZuruecksetzen);
     window.removeEventListener('pagehide', this.#kasseAbbrechen);
+    document.removeEventListener('dialog:close', this.#fensterGeschlossen, true);
     clearTimeout(this.#kasseTimer);
     this.#kasseWartet = false;
 
@@ -436,6 +439,10 @@ class CartItemsComponent extends Component {
   #kasseWirdGeoeffnet = (event) => {
     const knopf = event.submitter;
     if (event.defaultPrevented || !(knopf instanceof HTMLButtonElement) || knopf.name !== 'checkout') return;
+    // Am iPhone behaelt das Mengenfeld beim Tipp den Fokus. Ohne blur bliebe die
+    // getippte Menge ungemeldet, und die Antwort auf eine andere Zeile ueberschriebe sie.
+    const feld = document.activeElement;
+    if (feld instanceof HTMLInputElement && this.contains(feld) && feld.closest('cart-quantity-selector-component')) feld.blur();
     this.#mengenSofortSenden();
     knopf.setAttribute('aria-busy', 'true');
     if (this.#laufend) {
@@ -460,6 +467,11 @@ class CartItemsComponent extends Component {
     this.#kasseZuruecksetzen();
   };
 
+  /** @param {Event} event */
+  #fensterGeschlossen = (event) => {
+    if (event.target instanceof Node && event.target.contains(this)) this.#kasseAbbrechen();
+  };
+
   /** Vorgemerkten Tipp ausfuehren, sobald keine Aenderung mehr offen ist. */
   #kasseFortsetzen() {
     if (!this.#kasseWartet) return;
@@ -470,10 +482,11 @@ class CartItemsComponent extends Component {
       return;
     }
     this.#kasseAbbrechen();
-    // Gesperrt (fehlende Zuschnittangabe) oder Fenster inzwischen geschlossen: nicht weitergehen.
-    if (!(knopf instanceof HTMLButtonElement) || knopf.disabled || !knopf.getClientRects().length) return;
-    if (knopf.form?.requestSubmit) knopf.form.requestSubmit(knopf);
-    else knopf.click();
+    // Gesperrt (fehlende Zuschnittangabe) oder das Fenster schliesst gerade: nicht weitergehen.
+    if (!(knopf instanceof HTMLButtonElement) || knopf.disabled || this.closest('.dialog-closing')) return;
+    if (knopf.form?.requestSubmit) return knopf.form.requestSubmit(knopf);
+    knopf.setAttribute('aria-busy', 'true'); // derselbe Tipp: zaehlt in tp-funnel-events nicht noch einmal
+    knopf.click();
   }
 
   /**
