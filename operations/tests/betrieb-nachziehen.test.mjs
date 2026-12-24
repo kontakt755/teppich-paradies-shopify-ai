@@ -390,17 +390,39 @@ test('Nachpruefung: bricht sie mit einer Ausnahme ab, bleibt die Sperre - kein d
   assert.equal(u.kopf(), vorher);
 });
 
-test('Nachpruefung: ohne eigene Vorgabe gilt die Lastschwelle von last:warten', async () => {
+test('Nachpruefung: liegen eigene Aenderungen im Dienst-Ordner, bleibt die Wiederholung aufgehoben und laeuft nach dem Aufraeumen genau einmal', async () => {
+  const { u, bei, text } = nachpruefAufbau({ rotBis: 2 });
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  await bei(0);
+  const gesperrt = text();
+  const datei = path.join(u.betrieb, 'docs/ai-dashboard/app.js');
+  fs.writeFileSync(datei, 'eigene Aenderung\n');
+  // Auch die eine Verschiebung wegen Last darf dabei nicht verbraucht werden.
+  for (const min of [20, 25, 60]) assert.equal((await bei(min, { lastRuhig: () => false })).still, true);
+  assert.equal(text(), gesperrt, 'Sperre und Wiederholung unveraendert');
+  assert.equal(u.probeLaeufe(), 1);
+  assert.equal(fs.readFileSync(datei, 'utf8'), 'eigene Aenderung\n');
+  g(u.betrieb, 'checkout', '-q', '--', 'docs/ai-dashboard/app.js');
+  assert.equal((await bei(65)).stand, 'haengt');
+  assert.equal(u.probeLaeufe(), 2, 'nach dem Aufraeumen wirklich nachgeprueft');
+  for (const min of [70, 90, 300]) assert.equal((await bei(min)).still, true);
+  assert.equal(u.probeLaeufe(), 2, 'und nur einmal');
+});
+
+test('Nachpruefung: ohne eigene Vorgabe gilt die Lastschwelle von last:warten', async (t) => {
   const umgebung = { CI: process.env.CI, TP_LAST_AUS: process.env.TP_LAST_AUS, TP_LAST_SCHWELLE: process.env.TP_LAST_SCHWELLE };
   const { u, bei, zustand } = nachpruefAufbau({ rotBis: 1 });
   u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
   await bei(0);
   try {
-    delete process.env.CI; delete process.env.TP_LAST_AUS;
-    process.env.TP_LAST_SCHWELLE = '0.000001'; // jede echte Last liegt darueber
+    for (const k of Object.keys(umgebung)) delete process.env[k];
+    // Feste Messwerte statt der echten Last (die 0 sein kann): 10 Kerne, Grenze 6 je Kern = 60.
+    let last = 60;
+    t.mock.method(os, 'cpus', () => Array(10).fill({}));
+    t.mock.method(os, 'loadavg', () => [last, 0, 0]);
     assert.equal((await bei(20, { lastRuhig: undefined })).still, true);
     assert.equal(zustand().gesperrt.verschoben, true);
-    process.env.TP_LAST_SCHWELLE = '1000000';
+    last = 59;
     assert.equal((await bei(40, { lastRuhig: undefined })).nachgezogen, true);
   } finally {
     for (const [k, v] of Object.entries(umgebung)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }

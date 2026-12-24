@@ -3503,7 +3503,8 @@ Neue Staende von main kamen bis zum 26.10. nur per Hand oder KI-Lauf hinein (Ski
    `TP_NACHZIEHEN_DIENST=1` in den Umgebungswerten des eingerichteten Dienstes (nicht in der Vorlage; ein
    erneutes Einrichten setzt sie zurueck). Derselbe main-Stand wird fruehestens nach 20 Minuten
    (`NEU_PRUEFEN`) genau einmal ganz neu geprueft, nur unter der Lastschwelle von `last:warten`; sonst einmal
-   um 20 Minuten verschoben, danach entfaellt sie. Laeuft sie ins Zeitlimit oder bricht sie mit einem Fehler
+   um 20 Minuten verschoben, danach entfaellt sie. Liegen eigene Aenderungen im Dienst-Ordner, bleibt sie
+   aufgehoben, bis der Ordner sauber ist. Laeuft sie ins Zeitlimit oder bricht sie mit einem Fehler
    ab, bleibt es bei „haengt“ und der Sperre. Ist GitHub nicht erreichbar, kann die Anzeige wie ohne Schalter
    auf „wartet“ wechseln; die Sperre bleibt. Konflikt und gescheiterter Neustart werden nie wiederholt.
    Keine Nachpruefung gibt es, wenn ein Lauf von Hand den Stand gesperrt hat oder er beim Einschalten schon

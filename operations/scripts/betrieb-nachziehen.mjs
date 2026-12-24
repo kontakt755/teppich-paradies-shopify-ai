@@ -272,7 +272,10 @@ export async function nachziehen({
     const basis = { betrieb: kurz(head), main: kurz(main), rueckstand };
     if (rueckstand === 0) return ende({ stand: 'aktuell', ...basis });
     if (alt.gesperrt?.main === kurz(main) && !probe) {
-      const was = neuPruefen ? await nachpruefung(alt.gesperrt, { jetztMs: jetzt().getTime(), lastRuhig }) : 'nein';
+      // Eigene Aenderungen im Dienst-Ordner verhindern die Probe (unten): dann bleibt die Wiederholung
+      // aufgehoben, bis der Ordner sauber ist, statt ungenutzt zu verfallen.
+      const sauber = () => !git(repo, ['status', '--porcelain', '--untracked-files=no']).out;
+      const was = neuPruefen && sauber() ? await nachpruefung(alt.gesperrt, { jetztMs: jetzt().getTime(), lastRuhig }) : 'nein';
       if (was !== 'nein') {
         const { nachpruefenAb, ...rest } = alt.gesperrt;
         if (was === 'verschieben') alt.gesperrt = { ...rest, nachpruefenAb: spaeter(), verschoben: true };
