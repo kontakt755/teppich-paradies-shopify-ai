@@ -22,22 +22,30 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { angeboteAusLexware, fehlendeKontakte, kontakteAusLexware, kontakteErgaenzen, leseKontakte, lexwareAngebotePfad, lexwareKontaktePfad, schreibeAngebote } from '../lib/lexware-angebote.mjs';
+import { angeboteAusLexware, fehlendeKontakte, kontakteAusLexware, kontakteErgaenzen, leseKontakteHeilend, lexwareAngebotePfad, lexwareKontaktePfad, schreibeAngebote } from '../lib/lexware-angebote.mjs';
 
 const dir = process.env.TP_PRIVAT_DIR || path.join(os.homedir(), 'teppich-paradies-analyse');
 const arg = process.argv[2] || '';
+const melde = text => console.error(text);
+/** JSON von stdin. Die Meldung zeigt nie den Inhalt: dort koennen Adressen stehen, und die Ausgabe landet im Protokoll. */
+function eingabe() {
+  try { return JSON.parse(fs.readFileSync(0, 'utf8')); } catch {
+    console.error('Die Eingabe ist kein gültiges JSON – nichts abgelegt.');
+    process.exit(1);
+  }
+}
 
 if (arg === '--kontakte-fehlen') {
   let daten = null;
   try { daten = JSON.parse(fs.readFileSync(lexwareAngebotePfad(dir), 'utf8')); } catch { daten = null; }
-  console.log(JSON.stringify(fehlendeKontakte(daten, leseKontakte(lexwareKontaktePfad(dir)))));
+  console.log(JSON.stringify(fehlendeKontakte(daten, leseKontakteHeilend(lexwareKontaktePfad(dir), { melde }))));
 } else if (arg === '--kontakte') {
-  const neu = kontakteAusLexware(JSON.parse(fs.readFileSync(0, 'utf8')));
-  const gesamt = kontakteErgaenzen(lexwareKontaktePfad(dir), neu);
+  const neu = kontakteAusLexware(eingabe());
+  const gesamt = kontakteErgaenzen(lexwareKontaktePfad(dir), neu, new Date(), melde);
   const gescheitert = Object.values(neu).filter(k => k.fehler).length;
   console.log(`${Object.keys(neu).length - gescheitert} Kontakte (nur E-Mail/Telefon) abgelegt, ${gescheitert} gescheitert, ${gesamt} insgesamt.`);
 } else if (!arg) {
-  const daten = angeboteAusLexware(JSON.parse(fs.readFileSync(0, 'utf8')));
+  const daten = angeboteAusLexware(eingabe());
   schreibeAngebote(lexwareAngebotePfad(dir), daten);
   const quote = daten.abschluss ? `, Quote aus ${daten.abschluss.angenommen} angenommenen und ${daten.abschluss.abgelehnt} abgelehnten` : ', ohne Abschlussquote (keine angenommenen/abgelehnten im Abruf)';
   console.log(`${daten.angebote.length} offene Angebote abgelegt${quote} (Stand ${daten.stand}).`);

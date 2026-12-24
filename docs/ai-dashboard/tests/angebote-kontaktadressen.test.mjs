@@ -26,6 +26,9 @@ function ablage(kontakte, ids = ['k1']) {
   if (kontakte) {
     const r = spawnSync(process.execPath, [SKRIPT, '--kontakte'], { input: JSON.stringify(kontakte), env: { ...process.env, TP_PRIVAT_DIR: dir }, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
+    // Das Skript nimmt die echte Uhr; im Test gelten die Adressen als gestern geholt.
+    const datei = path.join(dir, 'lexware-angebote', 'kontakte.json');
+    fs.writeFileSync(datei, fs.readFileSync(datei, 'utf8').replace(/("(?:geholtAm|fehlerAm|adresseSeit)": ")[^"]*/g, `$1${iso(1)}`));
   }
   return dir;
 }
@@ -38,7 +41,7 @@ async function ansicht(dir, d, wer = chef) {
   await api.lexwareAngeboteAbgleich({ deps: d });
   return api.lexwareAngebote(wer);
 }
-const satz = (v, d) => nachfassen.rueckmeldungText(v, { geprueft: Boolean(d.abgleich.mailAm), kontakt: d.abgleich.kontakt });
+const satz = (v, d) => nachfassen.rueckmeldungText(v, { geprueft: Boolean(d.abgleich.stand), kontakt: d.abgleich.kontakt });
 
 test('Antwort von der Kontaktadresse ohne Angebotsnummer zaehlt; beide Adressen eines Kontakts gelten', async () => {
   for (const von of ['anna@paar.example', 'bernd@anders.example']) {
@@ -116,4 +119,106 @@ test('kontakt@ nur mit eigenem Schalter; ohne ihn bleiben die Saetze vorsichtig 
   assert.equal(nachfassen.rueckmeldungText({ datum: '2026-11-01', alterTage: 30 }, { geprueft: true, kontakt: true }), 'Seit 30 Tagen keine Rückmeldung.');
   assert.equal(nachfassen.rueckmeldungText({ datum: '2026-11-01', alterTage: 30 }), 'Seit 30 Tagen offen.');
   assert.match(nachfassen.wartetText({ kundeAm: iso(1) }, { inhaber: true, kontakt: false }), /aus verkauf@ keine Antwort/);
+});
+
+// --- Pruefung PR 3528: im Zweifel "nicht pruefbar", nie "keine Rueckmeldung" ----------------------------
+
+const nummerMail = (von, n) => ({ ...mail(von, n), betreff: 'AW: Angebot AG9801' });
+
+test('P2-1: Antwort mit Angebotsnummer von fremder Adresse zaehlt; nach unserer Antwort dorthin "nicht pruefbar"', async () => {
+  const k = [kontakt('k1', 'alt@kunde.example')];
+  for (const wer of [chef, ben]) {
+    const d = await ansicht(ablage(k), deps([nummerMail('partner@anders.example', 3)]), wer);
+    assert.equal(d.vorgaenge[0].stufe, 'wartet_auf_uns');
+    assert.equal(d.vorgaenge[0].kundeAm, iso(3));
+  }
+  const gesendet = [{ an: ['partner@anders.example'], betreff: 'AW: Angebot AG9801', am: Date.parse(iso(1)) }];
+  const danach = await ansicht(ablage(k), deps([nummerMail('partner@anders.example', 3)], { gesendetLadenFn: async () => gesendet }));
+  assert.equal(danach.vorgaenge[0].stufe, 'faellig');
+  assert.match(satz(danach.vorgaenge[0], danach), /^Nicht prüfbar.*nicht in Lexware steht/);
+  // Unsere Mail an den Fremden verdeckt die offene Frage des Kunden selbst nicht.
+  const beide = await ansicht(ablage(k), deps([nummerMail('partner@anders.example', 3), mail('alt@kunde.example', 2)], { gesendetLadenFn: async () => gesendet }));
+  assert.equal(beide.vorgaenge[0].stufe, 'wartet_auf_uns');
+  const lieferant = await ansicht(ablage(k), deps([nummerMail('info@liefert.example', 3)], { lieferantenDomains: ['liefert.example'] }));
+  assert.equal(lieferant.vorgaenge[0].kundeAm, null);
+});
+
+test('P2-2: Adresse nach dem letzten Abgleich geholt -> "nicht pruefbar" bis zum naechsten Lauf; Auffrischen aendert nichts', async () => {
+  const dir = ablage(null);
+  const datei = path.join(dir, 'lexware-angebote', 'kontakte.json');
+  const lege = (n, ...m) => lexware.kontakteErgaenzen(datei, lexware.kontakteAusLexware([kontakt('k1', ...m)]), new Date(iso(n)));
+  lege(3, 'eins@kunde.example');
+  const zeige = () => createApi({ privatDirPath: dir, now: () => JETZT }).lexwareAngebote(chef);
+  await ansicht(dir, deps());
+  assert.equal(zeige().vorgaenge[0].nichtPruefbar, null);
+  lege(-0.01, 'eins@kunde.example');
+  assert.equal(zeige().vorgaenge[0].nichtPruefbar, null, 'gleiche Adresse aufgefrischt');
+  lege(-0.02, 'eins@kunde.example', 'zwei@kunde.example');
+  const d = zeige();
+  assert.equal(d.vorgaenge[0].nichtPruefbar, 'adresse_neu');
+  assert.equal(d.abgleich.ohneAdresse, 0);
+  assert.match(satz(d.vorgaenge[0], d), /^Nicht prüfbar/);
+});
+
+test('P2-3: gestoertes Postfach oder alter Stand -> nie "keine Rueckmeldung"; kontakt@-Stoerung bleibt fuer den Laden unsichtbar', async () => {
+  const stoerung = async () => { throw new Error('Zeitlimit'); };
+  const dir = ablage([kontakt('k1', 'eins@kunde.example')]);
+  // kontakt@ war an, ist jetzt aus, und verkauf@ ist gestoert.
+  await ansicht(dir, deps([], { hauptZugang: {} }));
+  const spaeter = new Date(JETZT.getTime() + 3_600_000);
+  const api = createApi({ privatDirPath: dir, now: () => spaeter });
+  await api.lexwareAngeboteAbgleich({ deps: deps([], { eingangLadenFn: stoerung }) });
+  for (const wer of [chef, ben]) {
+    const d = api.lexwareAngebote(wer);
+    assert.equal(d.vorgaenge[0].nichtPruefbar, 'postfach_gestoert', wer.name);
+    assert.match(nachfassen.dranText(d.vorgaenge[0], { geprueft: Boolean(d.abgleich.stand) }), /^Nicht prüfbar/);
+  }
+  assert.equal(api.lexwareAngebote(chef).abgleich.mailAm, null);
+  // Nur kontakt@ gestoert: Inhaber "nicht pruefbar", Laden wie ohne Stoerung.
+  const zwei = ablage([kontakt('k1', 'eins@kunde.example')]);
+  assert.equal((await ansicht(zwei, deps([], { hauptZugang: {}, kontaktMailsFn: stoerung }))).vorgaenge[0].nichtPruefbar, 'postfach_gestoert');
+  assert.equal(createApi({ privatDirPath: zwei, now: () => JETZT }).lexwareAngebote(ben).vorgaenge[0].nichtPruefbar, null);
+  // Dienst steht oder Schalter wieder aus: nach einem Tag taugt der Stand nicht mehr.
+  const morgen = createApi({ privatDirPath: zwei, now: () => new Date(JETZT.getTime() + 25 * 3_600_000) });
+  assert.equal(morgen.lexwareAngebote(ben).vorgaenge[0].nichtPruefbar, 'stand_alt');
+});
+
+test('P2-4: kaputte kontakte.json wird beiseitegelegt, einmal gemeldet und neu gefuellt; kein Inhalt in Meldungen, Rechte 600', () => {
+  const dir = ablage(null);
+  const datei = path.join(dir, 'lexware-angebote', 'kontakte.json');
+  const lauf = (arg, input = '') => spawnSync(process.execPath, [SKRIPT, ...arg], { input, env: { ...process.env, TP_PRIVAT_DIR: dir }, encoding: 'utf8' });
+  fs.writeFileSync(datei, '{"kontakte":{"k1":{"emails":["geheim@kunde.example"');
+  const erst = lauf(['--kontakte-fehlen']);
+  assert.equal(erst.status, 0, erst.stderr);
+  assert.deepEqual(JSON.parse(erst.stdout), ['k1']);
+  assert.match(erst.stderr, /ACHTUNG: kontakte\.json war beschädigt/);
+  assert.doesNotMatch(erst.stderr, /geheim/);
+  const defekt = fs.readdirSync(path.dirname(datei)).filter(f => f.startsWith('kontakte.json.defekt-'));
+  assert.equal(defekt.length, 1);
+  assert.equal(lauf(['--kontakte-fehlen']).stderr, '', 'nur einmal gemeldet');
+  assert.equal(lauf(['--kontakte'], JSON.stringify([kontakt('k1', 'eins@kunde.example')])).status, 0);
+  assert.deepEqual(lexware.leseKontakte(datei).k1.emails, ['eins@kunde.example']);
+  if (process.platform !== 'win32') for (const f of ['kontakte.json', defekt[0]]) assert.equal(fs.statSync(path.join(path.dirname(datei), f)).mode & 0o777, 0o600, f);
+  for (const arg of [['--kontakte'], []]) {
+    const r = lauf(arg, 'geheim@kunde.example kein JSON');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /kein gültiges JSON/);
+    assert.doesNotMatch(r.stdout + r.stderr, /geheim/);
+  }
+});
+
+test('P3: die Ansicht nennt "nicht pruefbar" auch beim zweiten Nachfassen, bei Wiedervorlage und ueber 60 Tagen', async () => {
+  const { warumText } = await import('../ansichten/kunden/angebote.mjs');
+  const { kunden } = await import('../ansichten/kunden/gemeinsam.mjs');
+  assert.equal(typeof warumText, 'function');
+  const vorher = kunden.lexware;
+  try {
+    kunden.lexware = { abgleich: { stand: iso(0), mailAm: iso(0) } };
+    const v = { datum: iso(30).slice(0, 10), alterTage: 30, stufe: 'faellig', status: 'angerufen', nichtPruefbar: 'keine_adresse' };
+    assert.match(warumText(v), /Zweites Nachfassen ist dran\. Nicht prüfbar, ob/);
+    assert.match(warumText({ ...v, wiedervorlage: '2026-12-22' }), /Wiedervorlage seit 22\.12\.2026\. Nicht prüfbar, ob/);
+    assert.match(warumText({ ...v, stufe: 'entscheiden' }), /Über 60 Tage offen.*Nicht prüfbar, ob/);
+    assert.match(warumText({ ...v, status: 'offen' }), />Nicht prüfbar, ob/);
+    assert.doesNotMatch(warumText({ ...v, nichtPruefbar: null }), /prüfbar/);
+  } finally { kunden.lexware = vorher; }
 });

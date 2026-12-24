@@ -1803,7 +1803,7 @@ Kunden, die auf unsere Antwort warteten – nach Alter sortiert standen sie unau
 | Gruppe | Regel |
 |---|---|
 | Heute anrufen – die N wichtigsten | höchstens fünf (`heuteAnrufen`, `HEUTE_ANRUFEN_MAX`): zuerst **Kunde wartet auf uns**, dann „fällig“ nach Nutzen |
-| Kunde wartet auf uns (Stufe `wartet_auf_uns`) | jüngste Kundenmail (Angebotsnummer im Betreff oder Adresse aus `kontakte.json`; per Adresse erst ab dem Tag nach dem Angebot; Abwesenheitsnotizen und eigene Adressen zählen nicht; mit Nummer muss der Absender eine Adresse des Kunden oder seiner Firmendomain sein, ohne hinterlegte Adresse jeder Fremde außer Lieferantendomains) ist jünger als unsere letzte Mail an ihn, das neueste Angebotsdatum (0 Uhr) und unser letzter Vermerk mit Kontakt („Nicht erreicht“ zählt nicht). Vor jedem Abschluss, jeder Ruhezeit und Wiedervorlage; schlägt auch das automatische Ausblenden (Grund steht dann als Hinweis) |
+| Kunde wartet auf uns (Stufe `wartet_auf_uns`) | jüngste Kundenmail (Angebotsnummer im Betreff oder Adresse aus `kontakte.json`; per Adresse erst ab dem Tag nach dem Angebot; Abwesenheitsnotizen und eigene Adressen zählen nicht; mit Nummer zählt jeder Fremde außer Lieferanten) ist jünger als unsere letzte Mail an ihn, das neueste Angebotsdatum (0 Uhr) und unser letzter Vermerk mit Kontakt („Nicht erreicht“ zählt nicht). Vor jedem Abschluss, jeder Ruhezeit und Wiedervorlage; schlägt auch das automatische Ausblenden (Grund steht dann als Hinweis) |
 | Weitere, die heute dran sind | fällig, aber nicht unter den fünf: 7–60 Tage alt (erstes Nachfassen ab Tag 7, zweites ab Tag 14, „nicht erreicht“ am Folgetag wieder, „Kunde meldet sich“ nach 14 Tagen wieder) oder Wiedervorlage erreicht (ein Ergebnis am oder nach dem Tag erledigt sie) |
 | Älter als 60 Tage – entscheiden | über 60 Tage, ohne Vermerk der letzten 14 Tage: anrufen oder mit Grund abschließen |
 | Wartet oder noch nicht dran | jünger als 7 Tage, gerade vermerkt oder Wiedervorlage in der Zukunft |
@@ -1844,8 +1844,13 @@ Ansicht (`ohneAdresseText`); eine Antwort ohne jede Nummer im Verkehr ist nur mi
 
 **Nicht prüfbar** (`nichtPruefbar`, `rueckmeldungText`, 24.12.2026): „Keine Rückmeldung“ steht nur da, wenn der Abgleich lief
 und Lexware eine Kundenadresse kennt. Sonst steht in der Zeile „Nicht prüfbar, ob der Kunde geantwortet hat“ mit Grund (noch
-nicht geholt, Abruf gescheitert, keine Adresse in Lexware); die Zeile bleibt sichtbar, eine erkannte Kundenmail zählt weiter
+nicht geholt, Abruf gescheitert, keine Adresse in Lexware, Adresse jünger als der Postfachstand, Postfach beim letzten Lauf
+gestört, letzter guter Lauf über 24 Stunden her, Mail mit der Nummer von fremder Adresse schon beantwortet); die Zeile bleibt sichtbar, eine erkannte Kundenmail zählt weiter
 als „wartet auf uns“. Ohne Abgleich steht nur das Alter da.
+
+Eine Mail mit der Angebotsnummer zählt auch von einer Adresse, die Lexware nicht kennt, als Kundenmail (nicht: eigene Adressen,
+Lieferanten); schreibt dort der Verleger, ist das ein Fehlalarm. Eine beschädigte `kontakte.json` legt die Routine als
+`kontakte.json.defekt-<Zeit>` beiseite, meldet es einmal und füllt neu.
 
 **kontakt@ nur mit eigenem Schalter:** `"angeboteKontaktPostfach": true` neben `angeboteAbgleich`, Standard aus, weil der
 Inhaber noch nicht entschieden hat. Ohne ihn wird der Zugang zu kontakt@ nicht einmal gelesen; die Sätze heißen dann

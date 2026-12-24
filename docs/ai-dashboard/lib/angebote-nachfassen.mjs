@@ -250,6 +250,10 @@ export const NICHT_PRUEFBAR_GRUND = Object.freeze({
   nicht_geholt: 'seine E-Mail-Adresse wurde aus Lexware noch nicht geholt',
   abruf_fehler: 'seine E-Mail-Adresse ließ sich nicht aus Lexware holen',
   keine_adresse: 'in Lexware steht keine E-Mail-Adresse',
+  adresse_neu: 'seine E-Mail-Adresse ist neu und wird erst beim nächsten Postfachabgleich gesucht',
+  postfach_gestoert: 'das Postfach war beim letzten Abgleich nicht erreichbar',
+  stand_alt: 'der letzte Postfachabgleich ist länger als einen Tag her',
+  andere_adresse: 'eine Mail mit dieser Angebotsnummer kam von einer Adresse, die nicht in Lexware steht',
 });
 
 /**
@@ -268,6 +272,15 @@ export function rueckmeldungText(v, { geprueft = false, kontakt = false } = {}) 
   }
   const satz = zuletzt || `${seit} keine Rückmeldung.`;
   return kontakt ? satz : satz.replace('keine Rückmeldung.', 'keine Rückmeldung in verkauf@.');
+}
+
+/** Warum ist der Kunde heute dran (Stufen "faellig" und "entscheiden")? "Nicht pruefbar" steht auch bei Wiedervorlage und zweitem Nachfassen. */
+export function dranText(v, stand = {}) {
+  const lage = stand.geprueft && v.nichtPruefbar ? ` ${rueckmeldungText(v, stand)}` : '';
+  if (v.stufe === 'entscheiden') return `Über 60 Tage offen: ein letzter Anruf oder mit Grund abschließen.${stand.geprueft ? ` ${rueckmeldungText(v, stand)}` : ''}`;
+  if (v.wiedervorlage) return `Wiedervorlage seit ${datumDe(v.wiedervorlage)}.${lage}`;
+  if (v.alterTage >= ZWEITES_TAGE && v.status === 'angerufen') return `Zweites Nachfassen ist dran.${lage}`;
+  return rueckmeldungText(v, stand);
 }
 
 /** Hinweis ueber der Liste: ohne E-Mail aus Lexware erkennt der Abgleich Antworten oft nicht. */
@@ -324,7 +337,7 @@ export function nachfassVorgaenge(zeilen = [], jetzt = new Date()) {
       // Genauer Betrag brutto wie im Angebot - auch fuer Mitarbeiter (Inhaber 23.12.2026: "der Laden sieht auch die Summen").
       betrag, waehrung: top.waehrung || 'EUR',
       weitere: sortiert.slice(1).map(z => z.nummer),
-      telefon: top.telefon || null, email: top.email || null, nichtPruefbar: top.nichtPruefbar || null, url: top.url || null,
+      telefon: top.telefon || null, email: top.email || null, nichtPruefbar: sortiert.map(z => z.nichtPruefbar).find(Boolean) || null, url: top.url || null,
       status, vermerkVon: vermerk?.aktualisiertVon || null, vermerkAm: vermerk?.aktualisiertAm || null,
       notiz: vermerk?.notiz || null, wiedervorlage: vermerk?.wiedervorlage || null, zustaendig: vermerk?.zustaendig || null,
       absagegrund: status === 'abgesagt' ? (vermerk?.absagegrund || null) : null,
