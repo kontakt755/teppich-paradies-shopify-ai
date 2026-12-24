@@ -22,8 +22,8 @@ const packstation = bereich => `#/kunden?tab=muster&amp;mpbereich=${bereich}`;
 const stand = (zahl, laedt) => (Number.isFinite(zahl) ? zahl : laedt ? 'laedt' : 'fehlt');
 
 /** Die drei Zahlen aus den Zwischenspeichern, die auch Menue und Bloecke darunter benutzen. */
-export function meineAufgabenStand({ bestellungen, selbst, pack } = {}) {
-  const ware = shopBestellarbeit(bestellungen);
+export function meineAufgabenStand({ bestellungen, selbst, pack, stornos = null } = {}) {
+  const ware = shopBestellarbeit(bestellungen, { stornos });
   return {
     bestellungen: stand(ware.offen, ware.laedt),
     // Beschaedigte Lagerregeln: die Liste ist dann unvollstaendig - keine Zahl behaupten.

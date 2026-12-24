@@ -19,11 +19,15 @@ const alt = (datei, sekunden) => { const t = (Date.now() - sekunden * 1000) / 10
 
 test('privatRuhe: nur Eingaben im Privatordner zaehlen, nicht Protokolle und Sync-Unterordner', () => {
   const dir = tmp('ruhe');
-  fs.writeFileSync(path.join(dir, 'muster-packen.json'), '{}'); alt(path.join(dir, 'muster-packen.json'), 300);
+  // Fester Zeitpunkt: mit der laufenden Uhr wurden aus 300 unter Last 301 Sekunden (22.12.2026).
+  const jetzt = new Date();
+  const vor300 = new Date(jetzt.getTime() - 300_000);
+  fs.writeFileSync(path.join(dir, 'muster-packen.json'), '{}'); fs.utimesSync(path.join(dir, 'muster-packen.json'), vor300, vor300);
   fs.writeFileSync(path.join(dir, 'dashboard-dienst.log'), 'x');
   fs.writeFileSync(path.join(dir, 'aktualisierung.json'), '{}');
   fs.mkdirSync(path.join(dir, 'lexikon')); fs.writeFileSync(path.join(dir, 'lexikon', 'produkte.json'), '[]');
-  assert.deepEqual(privatRuhe(dir), { ruhig: true, datei: 'muster-packen.json', alterSekunden: 300 });
+  assert.deepEqual(privatRuhe(dir, { jetzt }), { ruhig: true, datei: 'muster-packen.json', alterSekunden: 300 });
+  assert.equal(privatRuhe(dir).ruhig, true, 'ohne `jetzt` gilt die laufende Uhr'); // aelter wird die Datei unter Last nur weiter
   fs.writeFileSync(path.join(dir, 'auftragsstatus.json'), '{}');
   const r = privatRuhe(dir);
   assert.equal(r.ruhig, false);

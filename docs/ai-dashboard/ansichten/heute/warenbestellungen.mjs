@@ -25,8 +25,8 @@ const wege = a => {
   return html ? ` ${html}` : '';
 };
 
-export function warenbestellungenBlock({ daten, lesend = false, lieferantName, ohneZahl = false } = {}) {
-  const arbeit = shopBestellarbeit(daten, { lieferantName });
+export function warenbestellungenBlock({ daten, lesend = false, lieferantName, ohneZahl = false, stornos = null } = {}) {
+  const arbeit = shopBestellarbeit(daten, { lieferantName, stornos });
   // Hauptknopf auf der ersten Zeile, bei der wir dran sind (Rundgang 29.10., T4) - nicht auf
   // einer Bestellung, die nur auf den Lieferanten wartet.
   const erste = arbeit.zeilen.slice(0, SICHTBAR).findIndex(a => !a.wartet);

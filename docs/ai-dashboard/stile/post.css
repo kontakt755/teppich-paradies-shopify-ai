@@ -80,6 +80,8 @@ button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--
 .post-ki { display: grid; gap: 8px; padding: 12px; border-radius: 8px; background: var(--surface-2); }
 .post-ki .btn { justify-self: start; }
 .post-anlagen { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; }
+.post-ki-haken { display: flex; align-items: center; gap: 8px; min-height: 40px; font-weight: 600; }
+.post-ki-haken input { width: 20px; height: 20px; }
 .post-brief .post-dateien { align-items: center; margin: 0; }
 .post-datei { padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .post-dateiwahl { position: relative; }

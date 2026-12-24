@@ -47,6 +47,20 @@ test('Rot: Liefertermin vorbei, Einkauf ungeklaert, Storno, 14 Tage beim Liefera
   assert.equal(handgriffText(liegt), 'Eingetroffen – noch packen · heute');
 });
 
+test('Offenes Storno bleibt rot, auch wenn die Bestellung abgehakt oder abgeschlossen ist - sonst zaehlt "Heute" etwas, das niemand findet', () => {
+  const stornos = new Set(['S']);
+  const status = { a: { status: 'bestellt', bestelltAm: tag(2) } };
+  const faelle = { versendet: { fulfillmentstatus: 'FULFILLED' }, 'frisch abgehakt': { abgehakt: { zeit: tag(1), von: 'Test' } }, 'lange abgehakt': { abgehakt: { zeit: tag(9), von: 'Test' } } };
+  for (const [name, extra] of Object.entries(faelle)) {
+    const z = zeile('S', [wp('a')], status, extra);
+    assert.notEqual(ampel(z).stufe, 'rot', name);
+    assert.deepEqual([...kurz(ampel(z, { stornos })), handgriffText(ampel(z, { stornos }))], ['rot', 'storno', 'Storno-Mail lesen, Kunde informieren · heute'], name);
+  }
+  // reine Musterbestellung: der Haken wird dort eigens geprueft
+  for (const n of [1, 9]) assert.deepEqual(kurz(ampel(zeile('S', [wp('m', { istMuster: true })], {}, { abgehakt: { zeit: tag(n), von: 'Test' } }), { stornos })), ['rot', 'storno'], `Muster, vor ${n} Tagen abgehakt`);
+  for (const extra of [{ storniert: true }, { testbestellung: true }]) assert.equal(ampel(zeile('S', [wp('a')], status, extra), { stornos }).stufe, null, JSON.stringify(extra));
+});
+
 test('Gelb: bezahlt und nicht bestellt, Ware eingetroffen, 7 bis 13 Tage beim Lieferanten', () => {
   const neu = ampel(zeile('N', [wp('a')]));
   assert.deepEqual([...kurz(neu), neu.wort, handgriffText(neu)], ['gelb', 'bestellen', 'Noch nicht bestellt', 'Beim Lieferanten bestellen · heute']);
