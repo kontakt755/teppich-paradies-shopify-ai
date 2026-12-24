@@ -303,7 +303,7 @@ test('AB-Abgleich an der Bestellung: Abweichung gelb und unter "Wir sind dran", 
   assert.match(dran, /class="bq-ab-leise">Farbe nicht prüfbar</);
   assert.equal(dran.split('data-ls-ab-beleg="b-ABW" data-af-order="ABW" data-af-item="L1"').length - 1, 2, 'Tabelle und Karte');
   assert.doesNotMatch(wartet, /bq-ab-warn|AB weicht ab/, 'Warnfarbe nur fuer Abweichungen');
-  assert.match(wartet, /AB nicht ganz prüfbar: Artikel nicht prüfbar \(\+1\)/);
+  assert.match(wartet, /AB nicht ganz prüfbar: Artikel nicht prüfbar · und 1 weiterer Hinweis</);
   assert.match(wartet, /class="bq-ab-leise">AB mit Hinweis: mehr bestätigt als bestellt</);
   assert.doesNotMatch(wartet, /data-ls-ab-beleg|AB verglichen/, 'Einzeiler bleiben Einzeiler');
 
