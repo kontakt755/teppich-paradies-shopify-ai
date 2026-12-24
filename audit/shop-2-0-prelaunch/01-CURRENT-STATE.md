@@ -1,5 +1,8 @@
 # Bestandsaufnahme (Phase 0)
 
+> **Buchstaben:** In diesem Dokument (Stand September 2026) gilt die damalige Belegung der Buchstaben B und D;
+> die gültige Belegung steht nur im privaten Schlüssel.
+
 Stand 2026-09-22. Quellen: Repo `origin/main` e29037f, Shopify-Admin-API (MCP), Live-Storefront per curl, vier parallele read-only Analysen. Lieferanten nur als Pseudonyme (Lieferant A, Lieferant B; Zuordnung der Klarnamen nur lokal).
 
 ## 0. Shop-Stammdaten (Admin-API)

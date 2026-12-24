@@ -1,5 +1,8 @@
 # Kleinmengen und Dropshipping bei Lieferant A und Lieferant B
 
+> **Buchstaben:** In diesem Dokument (Stand September 2026) gilt die damalige Belegung der Buchstaben B und D;
+> die gültige Belegung steht nur im privaten Schlüssel.
+
 Stand 2026-09-10. Reine Analyse, keine Shopify-Aenderung. Anlass: Die Frage, ob der Shop
 Paketware (Teppichfliesen, Klickvinyl, Klebevinyl) auch unterhalb eines Pakets verkaufen kann,
 insbesondere mit Blick auf Direktversand ab Lieferant.

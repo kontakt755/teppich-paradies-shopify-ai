@@ -1,5 +1,8 @@
 # 09 – Einkauf / Beschaffung
 
+> **Buchstaben:** In diesem Dokument (Stand September 2026) gilt die damalige Belegung der Buchstaben B und D;
+> die gültige Belegung steht nur im privaten Schlüssel.
+
 ## Ist
 
 - Es gibt **keine Einkaufsfunktion**. Ablauf heute: Bestellmail lesen → manuell im Lieferantenportal/-mail bestellen.

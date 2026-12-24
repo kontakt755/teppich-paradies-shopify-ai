@@ -1,5 +1,8 @@
 # Umsetzungsplan Mass-Teppich (Raummass + Einfassprodukte)
 
+> **Buchstaben:** In diesem Dokument (Stand September 2026) gilt die damalige Belegung der Buchstaben B und D;
+> die gültige Belegung steht nur im privaten Schlüssel.
+
 Stand 2026-09-11 · Aufgabe #188 · **Plan zur Freigabe** (Regel 12) · Namen pseudonymisiert (Lieferant A/B)
 
 > Umsetzung seither: Theme-Code, `npm run masstepich:plan` und `npm run masstepich:guard` in PR #195, Doku

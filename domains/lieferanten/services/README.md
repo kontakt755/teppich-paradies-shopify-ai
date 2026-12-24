@@ -1,5 +1,8 @@
 # Kettelservice nach Lieferant und Produkt
 
+> **Buchstaben:** In diesem Dokument (Stand September 2026) gilt die damalige Belegung der Buchstaben B und D;
+> die gültige Belegung steht nur im privaten Schlüssel.
+
 Stand 2026-09-11 (Fassung 2) · Aufgabe #188 · Branch `feature/kettelservice-neutral`
 
 > Namen sind pseudonymisiert (Lieferant A bis D, Hausmarke von A), weil das Repository oeffentlich ist.

@@ -1,5 +1,9 @@
 # Handoff: Kettelservice nach Lieferant und Produkt
 
+> **Buchstaben:** In diesem Dokument (Stand September 2026) gilt die damalige Belegung der Buchstaben B und D;
+> die gültige Belegung steht nur im privaten Schlüssel.
+> Nachträge mit späterem Datum nutzen die gültige Belegung.
+
 Stand 2026-09-11, Fassung 2 · Aufgabe #188 (**blockiert**, wartet auf Entscheidungen 1–8) ·
 Branch `feature/kettelservice-neutral` · Namen pseudonymisiert (Lieferant A bis D, Hausmarke von A), Rohdaten
 und Originalfassung nur lokal unter `~/teppich-paradies-analyse/lieferantendaten/` (Schluessel in `INHALT.md`)

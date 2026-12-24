@@ -217,6 +217,9 @@ dessen, was der Befund versprach.
 Ohne Nummer kein Registereintrag - das holt der Farb-Nachzug nach, sobald die Produkte
 SKUs bekommen.
 
+> **Buchstaben:** In diesem Abschnitt (Stand September 2026) gilt die damalige Belegung der Buchstaben B und D;
+> die gueltige Belegung steht nur im privaten Schluessel.
+
 **AW Ganges: Farbnummern nicht auffindbar (geprueft 2026-09-09).** Die sieben Farbnamen sind
 bereits sauber deutsch (`Rot Bordeaux`, `Weiß Creme`); nur `Grau dunkel` wurde auf
 `Grau Dunkel` angeglichen. Eine Farbnummer liess sich nirgends abschreiben:

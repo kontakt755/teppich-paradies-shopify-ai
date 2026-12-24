@@ -1,5 +1,8 @@
 # Lieferantenabgleich Lieferant A (mit Hausmarke) vs. Lieferant B
 
+> **Buchstaben:** In diesem Dokument (Stand September 2026) gilt die damalige Belegung der Buchstaben B und D;
+> die gültige Belegung steht nur im privaten Schlüssel.
+
 > Namen sind pseudonymisiert (Lieferant A/B, Hausmarke von A), weil das Repository oeffentlich ist.
 > Ergebnisdateien, Rohdaten und Skripte liegen seit 2026-09-11 nur lokal, siehe `AUSGELAGERT.md`.
 > Feldnamen in den lokalen Dateien tragen noch die echten Namen; der Schluessel steht dort in `INHALT.md`.

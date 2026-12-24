@@ -1,5 +1,8 @@
 # AI DISCOVERABILITY STATUS — teppich-paradies.net
 
+> **Buchstaben:** In diesem Dokument (Stand September 2026) gilt die damalige Belegung der Buchstaben B und D;
+> die gültige Belegung steht nur im privaten Schlüssel.
+
 Stand: 2026-09-23 · gemessen live gegen `www.teppich-paradies.net`
 (Theme 204436144462, `server-timing: theme;desc=`) · Shopify-Tarif **Basic**
 

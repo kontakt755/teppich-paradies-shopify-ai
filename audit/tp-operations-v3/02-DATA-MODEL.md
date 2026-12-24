@@ -1,5 +1,8 @@
 # 02 – Datenmodell
 
+> **Buchstaben:** In diesem Dokument (Stand September 2026) gilt die damalige Belegung der Buchstaben B und D;
+> die gültige Belegung steht nur im privaten Schlüssel.
+
 ## 1. Ist: Metafelder mit Beschaffungsbezug (live, 2026-09-22)
 
 | Feld | Ebene | Typ | Inhalt / Zustand |

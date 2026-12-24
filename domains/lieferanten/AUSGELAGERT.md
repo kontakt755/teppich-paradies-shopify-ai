@@ -6,7 +6,10 @@ Lieferantendaten enthalten, **nicht mehr im Repository**, sondern nur lokal unte
 `INHALT.md` mit dem Schluessel der Pseudonyme. Grund: Das Repository ist oeffentlich, und
 Bezugsquellen sind Geschaeftsgeheimnis (Regel des Inhabers, 2026-09-11).
 
-In der Doku stehen deshalb nur Pseudonyme: Lieferant A bis D, Hausmarke von A,
+**Buchstaben:** In den Dokumenten mit Stand September 2026 gilt die damalige Belegung der Buchstaben B und D;
+die gueltige Belegung steht nur im privaten Schluessel (`INHALT.md`).
+
+In der Doku stehen deshalb nur Pseudonyme: Lieferant A, B, C …, Hausmarke von A,
 Linoleum-Linien A-1 bis A-3, URLs als `lieferant-a.example`. SKUs bleiben unveraendert, weil
 sie die Kennungen im Shop sind und dort ohnehin oeffentlich stehen.
 
