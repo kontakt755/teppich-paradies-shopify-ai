@@ -11,6 +11,32 @@ import { yieldToMainThread, getViewParameterValue, ResizeNotifier } from '@theme
  */
 
 /**
+ * TP: Meldet, dass der Kunde selbst etwas aendert, das in den Kauf eingeht (Menge,
+ * Mass, Flaeche, Auswahl). Ein Kaufklick, der noch auf die neue Variante wartet,
+ * verfaellt dann - sonst ginge ein halb getippter Wert hinaus. Einzige Stelle dieser
+ * Regel; es hoeren product-form.js und die Rechner mit eigenem Kaufweg darauf.
+ *
+ * Nur echte Eingaben (isTrusted): die Mengenhilfe und die Rechner schreiben selbst in
+ * Felder, das darf den Klick nicht verwerfen. "change" zaehlt nicht mit, weil es beim
+ * Verlassen des Feldes auch fuer einen Wert kommt, der schon vor dem Klick dastand.
+ * @param {Event} event
+ */
+const kundeneingabeMelden = (event) => {
+  const ziel = event.target;
+  if (!event.isTrusted || !(ziel instanceof Element)) return;
+  if (event.type === 'click') {
+    // Plus/Minus, Groessenvorschlag usw.: das Skript dahinter schreibt den Wert.
+    const knopf = ziel.closest('button');
+    if (!knopf?.closest('product-form-component, tp-zubehoer-menge, .tp-kaufweg, .tp-paket-auswahl, [data-tp-ek], [data-tp-lz]')) return;
+    // Kaufknoepfe selbst, Aufklapper und reine Ansicht aendern nichts am Kauf.
+    if (knopf.matches('[type="submit"], [data-cta], [data-cta-hinweis], [data-add-to-cart], [data-formen-mehr], [aria-expanded], [data-raeume] *, [data-ansicht]')) return;
+  }
+  ziel.dispatchEvent(new CustomEvent('tp:kauf-eingabe', { bubbles: true }));
+};
+document.addEventListener('input', kundeneingabeMelden, true);
+document.addEventListener('click', kundeneingabeMelden, true);
+
+/**
  * A custom element that manages a variant picker.
  *
  * @template {import('@theme/component').Refs} [TRefs=VariantPickerRefs]

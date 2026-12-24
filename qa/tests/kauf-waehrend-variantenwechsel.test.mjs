@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import { chromium, webkit } from 'playwright-core';
 import { resolveBrowserExecutable } from '../browser-resolver.mjs';
+import { EINGABEN } from './fixtures/kauf-eingabe.mjs';
 
 const lesen = (pfad) => fs.readFileSync(new URL(`../../${pfad}`, import.meta.url), 'utf8');
 const BASIS = 'http://tp.test';
@@ -370,6 +371,42 @@ for (const [name, typ, executablePath] of BROWSER) {
       await s.bis(() => s.gesendet.length);
       assert.deepEqual(s.gesendet, ['80 x 22 N80 I80']);
     });
+
+    for (const [weg, hilfe, feldName, wert] of [['Mengenfeld', false, '[name=quantity]', '12'], ['Mengenhilfe', true, '[data-input]', '17,2']]) {
+      for (const eingabe of EINGABEN) {
+        if (eingabe.plus && hilfe) continue; // Plus gehoert zum Mengenfeld
+        await fall(`${weg}: ${eingabe.name} - ${eingabe.kauft ? 'der Klick gilt weiter' : 'der Klick verfaellt'}`, { hilfe }, async (s) => {
+          const wo = { page: s.page, feld: s.page.locator(feldName), plus: s.page.locator('[name=plus]') };
+          const menge = s.page.locator('[name=quantity]');
+          await wo.feld.fill(wert);
+          await wo.feld.blur();
+          await s.waehle(80);
+          await eingabe.vor?.(wo); // nach der Wahl: sie nimmt dem Feld den Fokus
+          await s.kauf.evaluate((e) => e.click()); // wie am iPhone: das Feld behaelt den Fokus
+          assert.equal(await s.text('kauf'), WARTET);
+          await eingabe.tun(wo);
+          if (!eingabe.kauft) {
+            assert.equal(await s.text('kauf'), KAUFEN, 'der Knopf wartet nicht mehr');
+            assert.equal(await s.kauf.getAttribute('aria-busy'), null);
+            assert.notEqual(await s.ansage(), WARTET);
+          }
+          s.antworten();
+          await s.fertig(80);
+          await s.ruhe();
+          if (!eingabe.kauft) {
+            assert.deepEqual(s.gesendet, [], 'der Zwischenstand geht nicht hinaus');
+            assert.equal(await s.hinzugefuegt(), null);
+            await wo.feld.fill(wert);
+            await wo.feld.blur();
+            await s.kauf.tap();
+            await s.bis(() => s.gesendet.length);
+          }
+          await s.ruhe();
+          assert.deepEqual(s.gesendet, [`80 x ${hilfe ? 22 : 12} N80 I80`]);
+          assert.equal(await menge.inputValue(), hilfe ? '22' : '12');
+        });
+      }
+    }
 
     await fall('ohne laufenden Wechsel bleibt alles wie bisher', {}, async (s) => {
       await s.kauf.tap();

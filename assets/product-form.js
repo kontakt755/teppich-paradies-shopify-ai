@@ -229,6 +229,11 @@ class ProductFormComponent extends Component {
     target?.addEventListener(ThemeEvents.variantUpdate, this.#onVariantUpdate, { signal });
     target?.addEventListener(ThemeEvents.variantSelected, this.#onVariantSelected, { signal });
     target?.addEventListener('tp:variante-ladefehler', this.#onVarianteLadefehler, { signal }); // TP: variant-picker.js
+    // TP: Der Kunde aendert nach dem Klick noch Menge oder Flaeche (variant-picker.js):
+    // nichts kaufen, was er gerade erst tippt. Eingaben in Produktkarten zaehlen nicht.
+    target?.addEventListener('tp:kauf-eingabe', (event) => {
+      if (/** @type {Element} */ (event.target).closest('.shopify-section, dialog, product-card') === target) this.#kaufwunschVerwerfen();
+    }, { signal });
     // TP: Seite verlassen. Aus dem Zurueck-Speicher heraus darf kein alter Klick mehr kaufen.
     window.addEventListener('pagehide', () => this.#kaufwunschVerwerfen(), { signal });
 
