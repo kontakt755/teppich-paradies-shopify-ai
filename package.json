@@ -14,6 +14,7 @@
     "qa:filter": "node qa/log-filter.mjs",
     "automation:test": "node scripts/test-temp.mjs --test automation/tests/*.test.mjs",
     "secret:scan": "node automation/scripts/secret-scan.mjs",
+    "vertraulich:guard": "node scripts/vertraulich-guard.mjs",
     "syncpath:guard": "node qa/run-sync-path-guard.mjs",
     "liquid:guard": "node qa/run-liquid-guard.mjs",
     "schema:guard": "node qa/run-schema-guard.mjs",
