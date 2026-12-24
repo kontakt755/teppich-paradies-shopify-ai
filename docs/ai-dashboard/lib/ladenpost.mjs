@@ -153,7 +153,19 @@ export const UNZUSTELLBAR = /^(?:mailer-daemon|postmaster)@/i;
  * Grundsatz: eine endgueltig unzustellbare Mail erscheint nie als verzoegert, im Zweifel "Mail kam nicht an".
  */
 const VERZOEGERT_ANFANG = /^\s*(?:delivery status notification \(delay\)|delayed mail\b|(?:mail )?delivery delayed\b|zustellung verz(?:ö|oe)gert\b|warning: could not send message\b|warning: message \S+ delayed\b)/i;
-const FEHLSCHLAG = /unzustellbar|undeliver|fail|fehlgeschlagen|returned|could not be delivered|giving up|nicht zugestellt|abgewiesen|zur(?:ü|ue)ckgewiesen/i;
+// Woerter fuer einen endgueltigen Fehlschlag, je Eintrag ein Teil des Musters (Pruefung PR 3564, Runde 2: 23 fehlten).
+// "still being retried" bleibt eine Verzoegerung, "no longer being retried" nicht.
+const FEHLSCHLAG_WOERTER = [
+  'unzustellbar', 'undeliver', 'fail', 'fehlgeschlagen', 'returned', 'giving up', 'nicht zugestellt', 'abgewiesen',
+  'zur(?:ü|ue)ckgewiesen',
+  '\\brejected\\b', '\\brefused\\b', '\\bbounced?\\b', '\\bblocked\\b', '\\bexpired\\b', '\\btimed? ?out\\b',
+  '\\bgave up\\b', '\\bdropped\\b', '\\bnot (?:been )?delivered\\b',
+  '\\b(?:could not|couldn\'t|cannot|can\'t|can not|unable to) (?:be )?deliver', 'no longer being retried',
+  '\\bpermanent (?:error|failure)\\b', '\\b(?:user|recipient|mailbox) unknown\\b', '\\bunknown (?:user|recipient)\\b',
+  'abgelehnt', 'abgebrochen', 'aufgegeben', 'gescheitert', 'nicht zustellbar', 'nicht m(?:ö|oe)glich',
+  'zur(?:ü|ue)ckgesandt', 'empf(?:ä|ae)nger unbekannt',
+];
+const FEHLSCHLAG = new RegExp(FEHLSCHLAG_WOERTER.join('|'), 'i');
 export const nurVerzoegert = betreff => VERZOEGERT_ANFANG.test(String(betreff || '')) && !FEHLSCHLAG.test(String(betreff || ''));
 const ANRUF = Object.freeze({ angerufen: 'angerufen', 'nicht-erreicht': 'nicht erreicht', rueckruf: 'Rückruf vereinbart', 'im-laden': 'war im Laden' });
 
