@@ -1209,4 +1209,10 @@ test('AB-Abgleich im Server: falsche Liefer-Postleitzahl faellt auf, die Terminm
   assert.deepEqual(meldungen(), []);
   const api = apiFuer(dir);
   assert.match(api._abAbgleich().befunde.find(b => b.belegId === 'm4').offen[0].text, /Lieferanschrift nicht prüfbar: AB nennt Postleitzahl 01243, der Lieferweg ist nicht vermerkt/);
+  // Vermerk "ueber uns", aber die AB nennt die Adresse des Kunden
+  ohneWeg[`${pos.orderId}::${pos.lineItemId}`].ueber = 'laden';
+  schreibeAlle(f, ohneWeg);
+  ablage.belege.m4.pdf.lieferPlz = ['01234'];
+  fs.writeFileSync(lieferbelegePfad(dir), JSON.stringify(ablage));
+  assert.match(meldungen()[0]?.text ?? '', /Postleitzahl 01234 des Kunden/);
 });

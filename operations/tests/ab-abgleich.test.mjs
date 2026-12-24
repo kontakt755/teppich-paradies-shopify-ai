@@ -180,6 +180,43 @@ test('Meterware ohne Fertigmass: passt die Schnittlaenge zu den Laufmetern, zaeh
   assert.equal(einer(beleg([abPos({ menge: null, einheit: null })]), meterware).stand, 'offen');
 });
 
+test('Meterware: neben den Laufmetern zaehlt die Flaeche - falsche Rollenbreite ist eine Abweichung', () => {
+  const ware = (lfm, m2) => position({ masse: [], menge: { m2, lfm, stueck: null } });
+  const ab = (l, b, menge = l * b / 1e4) => beleg([abPos({ menge, masse: [{ laengeCm: l, breiteCm: b }] })]);
+  assert.match(einer(ab(400, 250), ware(4, 20)).abweichungen[0]?.text ?? '', /AB 10 m², bestellt 20/);
+  assert.deepEqual(arten(einer(ab(300, 500), ware(3, 12)).abweichungen), ['menge']);
+  assert.equal(einer(ab(170, 400), ware(1.7, 7)).stand, 'passt', 'der Shop rundet auf ganze m2 auf');
+  // Flaeche gleich, aber andere Laenge oder in Stuecken: nicht pruefbar
+  assert.equal(einer(ab(1000, 200), ware(5, 20)).stand, 'offen');
+  assert.equal(einer(beleg([abPos({ menge: 20, masse: [{ laengeCm: 250, breiteCm: 400 }, { laengeCm: 250, breiteCm: 400 }] })]), ware(5, 20)).stand, 'offen');
+  assert.match(einer(ab(400, 250), ware(4, null)).offen[0]?.text ?? '', /Breite nicht prüfbar/);
+});
+
+test('Farbcode mit Buchstaben: ein Zeichen anders ist eine Abweichung, andere Schreibweise nicht pruefbar', () => {
+  const farbe = (ab, bestellt) => einer(beleg([abPos({ farbe: ab })]), position({ farbnummer: bestellt }));
+  assert.match(farbe('7Q16', '7Q15').abweichungen[0]?.text ?? '', /Farbe weicht ab \(AB 7Q16, bestellt 7Q15\)/);
+  assert.equal(farbe('7Q15', '7q15').stand, 'passt');
+  const anders = farbe('Q15', '7Q15');
+  assert.deepEqual([anders.stand, anders.verglichen.includes('Farbe')], ['offen', false]);
+  assert.match(anders.offen[0].text, /Farbe nicht prüfbar \(AB Q15, bestellt 7Q15\)/);
+});
+
+test('Andere Artikelnummer bei gleichem Namen: nicht pruefbar, und "Artikel" gilt nicht als verglichen', () => {
+  const f = einer(beleg([abPos({ artikel: 'TESTA8' })]), position());
+  assert.deepEqual([f.stand, f.verglichen], ['offen', ['Farbe', 'Maß', 'Menge']]);
+  assert.match(f.offen[0].text, /Artikel nicht prüfbar \(AB TESTA8, bestellt TESTA4\)/);
+  assert.equal(einer(beleg([abPos({ artikel: null })]), position()).stand, 'passt', 'ohne Nummer auf der AB zaehlt der Name');
+  // Stehen beide Artikel in der Bestellung, gehoert jede Zeile zu ihrer Nummer - in jeder Reihenfolge
+  const zwei = [position(), position({ lineItemId: 'L2', artikel: 'TESTA8' })];
+  for (const nummern of [['TESTA4', 'TESTA8'], ['TESTA8', 'TESTA4']]) assert.equal(einer(beleg(nummern.map((artikel, i) => abPos({ pos: `0${i}`, artikel }))), zwei).stand, 'passt', nummern.join());
+  // zu viel bestaetigt faellt auch dann auf
+  assert.ok(arten(einer(beleg([1, 2, 3].map(i => abPos({ pos: `0${i}`, artikel: 'EAN77' }))), [position(), position({ lineItemId: 'L2' })]).hinweise).includes('zu_viel'));
+});
+
+test('Ein Stueck mit passendem Mass, aber unpassender Flaeche: nicht pruefbar', () => {
+  assert.equal(einer(beleg([abPos({ stueck: 1, menge: 17 })]), position()).stand, 'offen');
+});
+
 test('Gemeinsamer Zuschnitt: das eine Stueck bestaetigt alle Teppiche daraus', () => {
   const bm = { gemeinsam: true, bestellt: { b: 400, l: 313 }, gruppeIds: ['L1', 'L2'], gruppenRefs: [], mitglieder: [{ b: 230, l: 310 }, { b: 150, l: 310 }] };
   const f = einer(beleg([stueck(400, 313)]), [mitBm(bm), mitBm({ ...bm, kettel: { b: 150, l: 310 } }, { lineItemId: 'L2', masse: [{ laengeCm: 310, breiteCm: 150 }], menge: { m2: 4.65, lfm: null, stueck: null } })]);
@@ -199,7 +236,7 @@ test('Lieferanschrift: falsche Postleitzahl bei Direktlieferung; unsere und die 
   assert.deepEqual(arten(falsch.abweichungen), ['anschrift']);
   assert.match(falsch.abweichungen[0].text, /AB nennt Postleitzahl 01243, in der Bestellung steht 01234/);
   assert.ok(plz(['09991', '01234']).verglichen.includes('Postleitzahl'));
-  for (const f of [plz([]), plz(['01243'], { direkt: false }), plz(['09991'], { direkt: null }), plz(['01234', '00500'], { direkt: null })]) {
+  for (const f of [plz([]), plz(['09992'], { direkt: false }), plz(['09991'], { direkt: null }), plz(['01234', '00500'], { direkt: null })]) {
     assert.equal(f.stand, 'passt');
     assert.ok(!f.verglichen.includes('Postleitzahl'), 'nicht verglichen, also auch nicht behauptet');
   }
@@ -229,6 +266,41 @@ test('Sammel-AB fuer mehrere Kunden: jede Postleitzahl zaehlt - alle da passt, e
   assert.equal(mit(['01234', '00500']).stand, 'offen');
   // Die andere Position geht ueber uns und steht nicht auf der AB: ihr Lieferziel zaehlt hier nicht.
   assert.equal(abAbgleich([{ ...beleg([abPos()]), pdf: { ...beleg([abPos()]).pdf, lieferPlz: ['09991'] } }], [position({ direkt: false, lieferPlz: '01234' }), position({ lineItemId: 'L3', artikel: '7000001', produktname: 'Testkleber', farbnummer: null, bestelltAm: null, direkt: true, lieferPlz: '01234' })], { jetzt: JETZT, eigenePlz: ['09991'] }).befunde[0].stand, 'passt');
+});
+
+const anschrift = (liste, positionen, lieferangaben = null) => { const b = beleg(positionen.map((_, i) => abPos({ pos: `0${i}` })), { lieferangaben }); return abAbgleich([{ ...b, pdf: { ...b.pdf, lieferPlz: liste } }], positionen, { jetzt: JETZT, eigenePlz: ['09991', '09992'] }).befunde[0]; };
+
+test('Ware fuer Kettler oder Laden, die AB nennt die Kundenadresse: Abweichung', () => {
+  const ueberUns = position({ direkt: false, lieferPlz: '01234' });
+  const falsch = anschrift(['01234'], [ueberUns]);
+  assert.deepEqual(arten(falsch.abweichungen), ['anschrift']);
+  assert.match(falsch.abweichungen[0].text, /AB nennt Postleitzahl 01234 des Kunden, die Ware soll zuerst zu uns oder zum Kettler/);
+  assert.equal(anschrift(['09992'], [ueberUns]).stand, 'passt');
+  assert.equal(anschrift(['09992', '01234'], [ueberUns]).stand, 'offen', 'beide stehen da: nicht pruefbar');
+  assert.equal(anschrift(['05555'], [ueberUns]).stand, 'offen', 'eine Adresse, die niemand kennt');
+  assert.equal(anschrift(['01234'], [position({ direkt: null, lieferPlz: '01234' })]).stand, 'passt', 'Lieferweg nicht vermerkt');
+  assert.equal(anschrift(['09991'], [position({ direkt: false, lieferPlz: '09991' })]).stand, 'passt', 'Kunde im selben Ort wie wir');
+  // eine Position direkt, eine ueber uns: beide Adressen muessen dastehen
+  const gemischt = [position({ direkt: true, lieferPlz: '01234' }), position({ lineItemId: 'L2', direkt: false, lieferPlz: '01234' })];
+  assert.equal(anschrift(['01234', '09991'], gemischt).stand, 'passt');
+  assert.equal(anschrift(['01234'], gemischt).stand, 'offen');
+});
+
+test('Abholung: die Adresse auf der AB zaehlt nicht - soll die Ware direkt zum Kunden, ist Abholung eine Abweichung', () => {
+  const abholung = { art: 'abholung', versandart: { text: 'Abholung', weg: 'abholung' } };
+  for (const direkt of [null, false]) for (const plz of ['05555', '01234']) {
+    const f = anschrift([plz], [position({ direkt, lieferPlz: '01234' })], abholung);
+    assert.deepEqual([f.stand, f.verglichen.includes('Postleitzahl')], ['passt', false], `${direkt} ${plz}`);
+  }
+  const direkt = anschrift(['05555'], [position({ direkt: true, lieferPlz: '01234' })], abholung);
+  assert.match(direkt.abweichungen[0].text, /AB sagt Abholung, die Ware soll direkt zum Kunden/);
+  // "abholbereit" als Terminwort allein aendert an der Direktlieferung nichts; ein ausdruecklicher Versandweg geht vor
+  assert.equal(anschrift(['01234'], [position({ direkt: true, lieferPlz: '01234' })], { art: 'abholung' }).stand, 'passt');
+  assert.equal(anschrift(['01234'], [position({ direkt: false, lieferPlz: '01234' })], { art: 'abholung', versandart: { text: 'per Paket', weg: 'paket' } }).stand, 'abweichung');
+});
+
+test('Vier Postleitzahlen am Beleg sind vielleicht nicht alle: eine fehlende ist dann nicht pruefbar', () => {
+  assert.equal(anschrift(['05551', '05552', '05553', '05554'], [position({ direkt: true, lieferPlz: '01234' })]).stand, 'offen');
 });
 
 test('Neue Fassung derselben AB nennt, was sich geaendert hat; unveraendert nachgeschickt bleibt still', () => {
