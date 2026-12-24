@@ -18,9 +18,9 @@ globalThis.document = { createElement: t => new El(t), querySelector: s => (s ==
 const { toast, stehendeHinweise, schliesseHinweis } = await import('../kern/helfer.mjs');
 const echt = globalThis.setTimeout;
 beforeEach(t => { ablage = new El('div'); uhren = []; globalThis.setTimeout = (fn, ms) => { uhren.push([fn, ms]); return 0; }; t.after?.(() => { globalThis.setTimeout = echt; }); });
-const texte = () => ablage.children.map(e => e.textContent);
+const texte = () => ablage.children.map(e => e.dataset.text || e.textContent);
 const zeitVergeht = () => { for (const [fn] of uhren) fn(); };
-const knopf = el => el.children.find(x => x.textContent === 'Schließen');
+const knopf = el => el.children.find(x => x.className === 'toast-knopf');
 
 test('Fehlerhinweis bleibt stehen, Erfolgsmeldung verschwindet nach 4,2 s', () => {
   toast('Bestelldaten sind gerade nicht lesbar.', 'err');
@@ -58,13 +58,36 @@ test('Gelungene Aktion nimmt nur weg, was beim Klick schon stand', () => {
   assert.equal(ablage.children.length, 1);
 });
 
-test('Derselbe Fehler stapelt sich nicht; hoechstens drei Hinweise, Kurzlebiges weicht zuerst', () => {
+test('Derselbe Fehler stapelt sich nicht; kein Fehler faellt ungelesen weg, nur Kurzlebiges weicht', () => {
   toast('A', 'err'); toast('A', 'err');
   assert.deepEqual(texte(), ['A']);
-  toast('kurz'); toast('B', 'err'); toast('C', 'err');
-  assert.deepEqual(texte(), ['A', 'B', 'C']);
-  toast('Erfolg');
-  assert.deepEqual(texte(), ['B', 'C', 'Erfolg'], 'die neue Rueckmeldung ist immer zu sehen');
+  for (const t of ['B', 'C', 'D', 'E']) toast(t, 'err');
+  assert.deepEqual(texte(), ['A', 'B', 'C', 'D', 'E']);
+  for (const t of ['kurz 1', 'kurz 2', 'kurz 3']) toast(t);
+  assert.deepEqual(texte(), ['A', 'B', 'C', 'D', 'E', 'kurz 2', 'kurz 3'], 'zu sehen: ein Fehler und zwei Rueckmeldungen');
+});
+
+test('Mehrere Fehler: der Knopf des neuesten zaehlt die uebrigen, „Schließen“ fuehrt zum naechsten und am Ende zurueck ins Feld', () => {
+  for (const t of ['A', 'B', 'C']) toast(t, 'err');
+  const [a, b, c] = ablage.children.map(knopf);
+  assert.deepEqual([a, b, c].map(k => k.textContent), ['Schließen', 'Schließen (1 weiterer)', 'Schließen (2 weitere)']);
+  assert.equal(c.attribute['aria-label'], 'Hinweis schließen (2 weitere)');
+  const fokus = [];
+  const feld = { isConnected: true, focus: () => fokus.push('feld') };
+  b.focus = () => fokus.push('b'); a.focus = () => fokus.push('a');
+  c.hoert.focus({ relatedTarget: feld });
+  c.hoert.click(); b.hoert.focus({ relatedTarget: null }); b.hoert.click(); a.hoert.click();
+  assert.deepEqual(fokus, ['b', 'a', 'feld']);
+  assert.equal(ablage.children.length, 0);
+  toast('D', 'err'); toast('E', 'err');
+  const neueste = knopf(ablage.children[1]);
+  stehendeHinweise('D')();
+  assert.equal(neueste.textContent, 'Schließen', 'Zahl stimmt auch, wenn einer von selbst weggeht');
+});
+
+test('Der Hinweis gehoert erkennbar zur Ladenpost, auch in anderen Bereichen; andere Rueckmeldungen unveraendert', () => {
+  toast('Nicht verschoben.', 'err'); toast('Nicht gespeichert', 'crit');
+  assert.deepEqual(ablage.children.map(e => e.textContent), ['Ladenpost: Nicht verschoben.', 'Nicht gespeichert']);
 });
 
 test('Aufraeumen haengt nie: auch wenn ein Hinweis sich nicht entfernen laesst, kommt toast() zurueck', () => {
@@ -90,6 +113,7 @@ test('Vorlesen, Platz unter dem Hinweis, Sitzungsende: Anschluss in Seite und St
   assert.match(lies('../index.html'), /id="toastRoot"[^>]*aria-live="assertive"/);
   assert.match(lies('../app.css'), /body:has\(\.toast\.err\) #main::after \{[^}]*height: var\(--hinweis-h, 0px\)/);
   assert.match(lies('../app.css'), /body\.nav-offen \.toast\.err, body:has\(#dialogRoot [^{]*\.toast\.err \{ display: none; \}/, 'nie ueber Dialog oder Menue');
+  assert.match(lies('../app.css'), /\.toast\.err:has\(~ \.toast\.err\) \{ display: none; \}/, 'nur der neueste ist zu sehen');
   assert.match(lies('../stile/post.css'), /\.post-raster \{[^}]*height: calc\(100vh - 130px - var\(--hinweis-h, 0px\)\)/);
   assert.match(lies('../ereignisse.mjs'), /'tp-sitzung-beendet', \(\) => stehendeHinweise\(\)\(\)/);
 });

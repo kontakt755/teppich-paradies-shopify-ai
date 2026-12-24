@@ -38,6 +38,8 @@ export function merkeStoerung() { letzteStoerung = Date.now(); }
 /**
  * Fehlerhinweise der Ladenpost (Art 'err') bleiben stehen, bis jemand sie schliesst (Knopf, Esc) oder die naechste
  * Aktion gelingt: lange Saetze waren nach 4,2 s weg, bevor man sie gelesen hatte. Alle anderen verschwinden von selbst.
+ * Sie gehen beim Wechsel in andere Bereiche mit und beginnen deshalb mit "Ladenpost:". Zu sehen ist nur der neueste
+ * (app.css); die uebrigen zaehlt sein Knopf, "Schließen" zeigt den naechsten. So faellt keiner ungelesen weg.
  */
 const bleibt = el => / err( |$)/.test(el.className);
 const stehende = () => [...($('#toastRoot')?.children || [])].filter(bleibt);
@@ -47,22 +49,38 @@ const stehende = () => [...($('#toastRoot')?.children || [])].filter(bleibt);
  */
 export function stehendeHinweise(text = null) {
   const da = stehende().filter(el => text === null || el.dataset.text === text);
-  return () => { for (const el of da) el.remove(); };
+  return () => { for (const el of da) el.remove(); zaehleHinweise(); };
 }
 /** Esc: den neuesten stehenden Hinweis schliessen; false = es stand keiner. */
 export function schliesseHinweis() {
   const el = stehende().at(-1);
   el?.remove();
+  zaehleHinweise();
   return Boolean(el);
 }
+/** Knopf jedes stehenden Hinweises: wie viele nach ihm noch kommen. */
+function zaehleHinweise() {
+  stehende().forEach((el, n) => {
+    const knopf = [...el.children].find(k => k.className === 'toast-knopf');
+    const mehr = n ? ` (${n} ${n === 1 ? 'weiterer' : 'weitere'})` : '';
+    knopf.textContent = `Schließen${mehr}`;
+    knopf.setAttribute('aria-label', `Hinweis schließen${mehr}`);
+  });
+}
+// Wo der Fokus vor dem ersten "Schließen" war (etwa im Textfeld): dorthin geht er nach dem letzten zurueck.
+let vorher = null;
 function schliessKnopf(el) {
   const knopf = document.createElement('button');
-  knopf.type = 'button'; knopf.className = 'toast-knopf'; knopf.textContent = 'Schließen';
-  knopf.setAttribute('aria-label', 'Hinweis schließen');
-  // Nach dem Schliessen dort weiterarbeiten, wo der Fokus vorher war (etwa im Textfeld).
-  let vorher = null;
-  knopf.addEventListener('focus', e => { vorher = e.relatedTarget; });
-  knopf.addEventListener('click', () => { el.remove(); if (vorher?.isConnected) vorher.focus({ preventScroll: true }); });
+  knopf.type = 'button'; knopf.className = 'toast-knopf';
+  knopf.addEventListener('focus', e => { if (e.relatedTarget) vorher = e.relatedTarget; });
+  knopf.addEventListener('click', () => {
+    el.remove();
+    zaehleHinweise();
+    const naechster = stehende().at(-1);
+    if (naechster) { [...naechster.children].find(k => k.className === 'toast-knopf')?.focus({ preventScroll: true }); return; }
+    if (vorher?.isConnected) vorher.focus({ preventScroll: true });
+    vorher = null;
+  });
   return knopf;
 }
 /** Hoehe der stehenden Hinweise als --hinweis-h: die Seite laesst unten so viel Platz, kein Knopf bleibt darunter (app.css). */
@@ -90,15 +108,17 @@ export function toast(text, kind = '', { dauer = null } = {}) {
     // Derselbe Fehler noch einmal: nicht stapeln, aber neu einsetzen, damit er wieder vorgelesen wird.
     stehendeHinweise(text)();
     el.dataset.text = text;
+    el.textContent = `Ladenpost: ${text}`;
     el.append(schliessKnopf(el));
     haltePlatzFrei(ablage);
   }
   ablage.appendChild(el);
-  // Hoechstens drei auf einmal, sonst stapeln sie sich bis ueber die Dialogfelder.
-  // Ein stehender Fehlerhinweis weicht erst, wenn nichts Kurzlebiges mehr da ist.
+  if (steht) zaehleHinweise();
+  // Hoechstens drei sind auf einmal zu sehen, sonst stapeln sie sich bis ueber die Dialogfelder. Stehende Fehlerhinweise
+  // belegen zusammen einen Platz und weichen nie; nur Kurzlebiges geht.
   // Einmal auswaehlen, dann entfernen (keine while-Schleife): ein Durchgang, der nie haengen kann.
-  const andere = [...ablage.children].filter(x => x !== el);
-  for (const x of [...andere.filter(y => !bleibt(y)), ...andere.filter(bleibt)].slice(0, Math.max(0, andere.length - 2))) x.remove();
+  const kurz = [...ablage.children].filter(x => x !== el && !bleibt(x));
+  for (const x of kurz.slice(0, Math.max(0, kurz.length - (!steht && stehende().length ? 1 : 2)))) x.remove();
   if (!steht) setTimeout(() => el.remove(), dauer || (melden ? 9000 : 4200));
 }
 

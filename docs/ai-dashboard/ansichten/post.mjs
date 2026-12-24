@@ -173,7 +173,17 @@ let nachgezogen = '';
 /** Aktionen laufen nacheinander, keine geht verloren; nur derselbe Klick noch einmal wird uebergangen. */
 let kette = Promise.resolve();
 const offen = new Set();
-function tu(pfad, rumpf, gut) {
+/**
+ * Worum es bei einem Fehlerhinweis geht: er steht noch da, wenn schon eine andere Mail offen ist. Der Betreff kommt aus dem
+ * Laden-Postfach (aus kontakt@ kennt die Ansicht nur Zeitpunkte).
+ */
+const gemeint = () => {
+  const betreff = String(post.mail?.betreff || '').trim();
+  return betreff ? `Mail „${betreff.length > 40 ? `${betreff.slice(0, 39).trimEnd()}…` : betreff}“` : post.kunde?.name || '';
+};
+const mitBezug = (worum, text) => (worum ? `${worum}: ${text}` : text);
+/** `worum`: Mail, Kunde oder Person des Klicks, steht vor einem Fehlertext. */
+function tu(pfad, rumpf, gut, worum = '') {
   const schluessel = JSON.stringify([pfad, rumpf]);
   if (offen.has(schluessel)) return Promise.resolve(null);
   offen.add(schluessel);
@@ -185,7 +195,7 @@ function tu(pfad, rumpf, gut) {
       toast(gut(r));
       return r;
     } catch (e) {
-      toast(netzText(e), 'err');
+      toast(mitBezug(worum, netzText(e)), 'err');
       // Jemand war schneller: zeigen, was jetzt gilt, damit der naechste Klick auf dem neuen Stand beruht.
       if (e.status === 409) { holeArbeit(); if (post.wahl && post.kunde) holeKunde(post.wahl); }
       return null;
@@ -239,7 +249,7 @@ async function vorgang(aktion, { text = '', nachfassenAm = null, an = null } = {
   if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return; }
   if (!(await alleGesehen(aktion)) || post.wahl !== id) return;
   const name = post.kunde?.name || '';
-  const v = await tu('post-vorgang', { id, aktion, text, wer: werBinIch(), ...(an ? { an } : {}), nachfassenAm, gesehen: gesehen(), klick: post.kunde?.vorgang?.klick ?? null }, r => klickMeldung(aktion, { name, an, r }));
+  const v = await tu('post-vorgang', { id, aktion, text, wer: werBinIch(), ...(an ? { an } : {}), nachfassenAm, gesehen: gesehen(), klick: post.kunde?.vorgang?.klick ?? null }, r => klickMeldung(aktion, { name, an, r }), gemeint());
   if (!v) return;
   if (text && (notizen.get(key) || '').trim() === text) notizWeg(key);
   if (aktion === 'uebergeben') post.uebergabe = null;
@@ -278,7 +288,7 @@ function klickMeldung(aktion, { name = '', an = null, r = null } = {}) {
 async function verschiebe(ziel) {
   const id = post.wahl;
   const name = post.kunde?.name || '';
-  if (!await tu('post-verschieben', { id, ziel, wer: werBinIch() || null, klick: post.kunde?.vorgang?.klick ?? null }, r => `Verschoben nach ${r.nach}${r.offen ? '. Der Kunde steht jetzt unter „Wir sind dran“.' : r.erledigt ? `. ${name || 'Der Kunde'} steht jetzt unter „Erledigt“.` : ''}`)) return;
+  if (!await tu('post-verschieben', { id, ziel, wer: werBinIch() || null, klick: post.kunde?.vorgang?.klick ?? null }, r => `Verschoben nach ${r.nach}${r.offen ? '. Der Kunde steht jetzt unter „Wir sind dran“.' : r.erledigt ? `. ${name || 'Der Kunde'} steht jetzt unter „Erledigt“.` : ''}`, gemeint())) return;
   if (post.liste?.mails) post.liste = { ...post.liste, mails: post.liste.mails.filter(m => m.id !== id) };
   if (post.wahl === id) Object.assign(post, { wahl: null, mail: null, kunde: null });
   zeichne();
@@ -289,7 +299,7 @@ async function abwesendSetzen() {
   if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return; }
   const wert = s => document.querySelector(s)?.value || '';
   const person = wert('#postAbwesendWer'); const von = wert('#postAbwesendVon'); const bis = wert('#postAbwesendBis');
-  const r = await tu('post-abwesend', { aktion: 'setzen', person, von, bis, wer: werBinIch() }, () => `Eingetragen: ${person} ist ${von === bis ? `am ${tagText(von)}` : `vom ${tagText(von)} bis ${tagText(bis)}`} nicht da.`);
+  const r = await tu('post-abwesend', { aktion: 'setzen', person, von, bis, wer: werBinIch() }, () => `Eingetragen: ${person} ist ${von === bis ? `am ${tagText(von)}` : `vom ${tagText(von)} bis ${tagText(bis)}`} nicht da.`, `Abwesenheit ${person}`.trim());
   if (!r) return;
   post.abwesendOffen = false;
   if (post.arbeit) post.arbeit.abwesend = r.abwesend;
@@ -299,7 +309,7 @@ async function abwesendSetzen() {
 async function abwesendWeg(id) {
   if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return; }
   const weg = (post.arbeit?.abwesend || []).find(a => a.id === id);
-  const r = await tu('post-abwesend', { aktion: 'entfernen', id, wer: werBinIch() }, () => 'Eintrag entfernt');
+  const r = await tu('post-abwesend', { aktion: 'entfernen', id, wer: werBinIch() }, () => 'Eintrag entfernt', weg ? `Abwesenheit ${weg.wer}` : '');
   if (!r) return;
   if (post.arbeit) post.arbeit.abwesend = r.abwesend;
   // Ein offenes "Rückgängig" nach "Erledigt" wiegt schwerer und bleibt stehen (Pruefung PR 3561); entfernt ist trotzdem.
@@ -309,8 +319,9 @@ async function abwesendWeg(id) {
 }
 
 async function markiere(id, gelesen) {
+  const worum = gemeint();
   const alteWeg = stehendeHinweise();
-  try { await orgSchreiben('/api/laden/post-gelesen', { id, gelesen }); } catch (e) { if (!gelesen) toast(netzText(e), 'err'); return; }
+  try { await orgSchreiben('/api/laden/post-gelesen', { id, gelesen }); } catch (e) { if (!gelesen) toast(mitBezug(worum, netzText(e)), 'err'); return; }
   for (const m of [post.mail, ...(post.liste?.mails || [])]) if (m?.id === id) m.gelesen = gelesen;
   if (!gelesen) { alteWeg(); toast('Als ungelesen markiert'); }
   zeichne();
@@ -508,7 +519,7 @@ function gruppenKopf(n) {
  */
 async function hakeAb(liste, { gezeigte = false } = {}) {
   if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return; }
-  const r = await tu('post-vorgang', { aktion: 'erledigt', wer: werBinIch(), liste: liste.map(v => ({ adresse: v.adresse, gesehen: (gezeigte && v.gesehenBis) || v.stand.am, klick: v.klick ?? null })) }, () => (liste.length === 1 ? `Erledigt: ${liste[0].name}` : `${liste.length} erledigt`));
+  const r = await tu('post-vorgang', { aktion: 'erledigt', wer: werBinIch(), liste: liste.map(v => ({ adresse: v.adresse, gesehen: (gezeigte && v.gesehenBis) || v.stand.am, klick: v.klick ?? null })) }, () => (liste.length === 1 ? `Erledigt: ${liste[0].name}` : `${liste.length} erledigt`), liste.length === 1 ? liste[0].name : `${liste.length} Einträge`);
   if (!r) return;
   if (r.eintraege?.length) rueckgaengigAnbieten(liste.length === 1 ? `Erledigt: ${liste[0].name}.` : `${liste.length} erledigt.`, r.eintraege);
   if (post.wahl && liste.some(v => v.adresse === post.kunde?.vorgang?.adresse)) holeKunde(post.wahl);
@@ -530,14 +541,14 @@ async function rueckgaengig() {
   post.rueck = null;
   zeichne();
   if (r.abwesend) {
-    const x = await tu('post-abwesend', { aktion: 'setzen', ...r.abwesend, wer: werBinIch() }, () => `Wieder eingetragen: ${r.abwesend.person}.`);
+    const x = await tu('post-abwesend', { aktion: 'setzen', ...r.abwesend, wer: werBinIch() }, () => `Wieder eingetragen: ${r.abwesend.person}.`, `Abwesenheit ${r.abwesend.person}`);
     if (!x) return;
     if (post.arbeit) post.arbeit.abwesend = x.abwesend;
     zeichne();
     holeArbeit();
     return;
   }
-  if (!await tu('post-vorgang', { aktion: 'rueckgaengig', wer: werBinIch(), liste: r.liste }, () => 'Rückgängig gemacht')) return;
+  if (!await tu('post-vorgang', { aktion: 'rueckgaengig', wer: werBinIch(), liste: r.liste }, () => 'Rückgängig gemacht', 'Rückgängig')) return;
   if (post.wahl && post.kunde) holeKunde(post.wahl);
   holeArbeit();
 }
@@ -824,7 +835,7 @@ export function postKlick(e) {
   if ((el = von('data-post-abschliessen'))) {
     if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return true; }
     const v = (gezeigt || post.arbeit)?.vorgaenge?.find(x => x.adresse === el.dataset.postAbschliessen);
-    tu('post-vorgang', { adresse: el.dataset.postAbschliessen, aktion: 'erledigt', wer: werBinIch(), gesehen: v?.stand.am || null, klick: v?.klick ?? null }, () => 'Erledigt').then(r => { if (!r) return; if (r.zuletzt) rueckgaengigAnbieten(`Erledigt: ${v?.name || r.adresse}.`, [{ adresse: r.adresse, eintrag: r.zuletzt }]); holeArbeit(); });
+    tu('post-vorgang', { adresse: el.dataset.postAbschliessen, aktion: 'erledigt', wer: werBinIch(), gesehen: v?.stand.am || null, klick: v?.klick ?? null }, () => 'Erledigt', v?.name || el.dataset.postAbschliessen).then(r => { if (!r) return; if (r.zuletzt) rueckgaengigAnbieten(`Erledigt: ${v?.name || r.adresse}.`, [{ adresse: r.adresse, eintrag: r.zuletzt }]); holeArbeit(); });
     return true;
   }
   if ((el = von('data-post-adresse'))) { document.querySelector('#postSuche').value = el.dataset.postAdresse; Object.assign(post, { q: el.dataset.postAdresse, wahl: null, mail: null, kunde: null }); holeListe(); return true; }

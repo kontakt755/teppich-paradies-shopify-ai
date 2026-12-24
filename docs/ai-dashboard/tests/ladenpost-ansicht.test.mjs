@@ -166,7 +166,7 @@ test('L3 Klick schickt den gezeigten Klick-Stand mit; war jemand schneller (409)
   a.u.klick('data-post-aktion', { postAktion: 'angerufen' });
   await ruhe();
   assert.deepEqual(a.u.gesendet[0].body.klick, { am: '2026-12-23T09:55:00.000Z', wer: null });
-  assert.match(a.u.toasts.at(-1)[0], /^Person A kümmert sich/);
+  assert.match(a.u.toasts.at(-1)[0], /^Mail „Frage“: Person A kümmert sich/);
   assert.deepEqual([a.u.geholt.some(p => p.includes('post-vorgaenge')), a.u.geholt.some(p => p.includes('post-kunde'))], [true, true]);
 });
 
@@ -1128,7 +1128,7 @@ test('Hinweis bleibt: erst eine gelungene Aktion nimmt alte Fehlerhinweise weg, 
   a.post.arbeit = arbeit([]); a.u.antwort.vorgaenge = arbeit([]);
   a.u.wirf = Object.assign(new Error('Bestelldaten sind gerade nicht lesbar.'), { status: 503 });
   a.u.klick('data-post-korb', { postKorb: 'Papierkorb' }); await ruhe();
-  assert.deepEqual(a.u.toasts.at(-1), ['Bestelldaten sind gerade nicht lesbar.', 'err']);
+  assert.deepEqual(a.u.toasts.at(-1), ['Mail „Frage“: Bestelldaten sind gerade nicht lesbar.', 'err']);
   assert.equal(a.u.weg, undefined, 'gescheitert: nichts wegnehmen');
   a.u.wirf = null;
   a.u.antwort.schreiben = { nach: 'Archiv', art: 'ordner' };
@@ -1154,4 +1154,19 @@ test('Hinweis bleibt: Senden nimmt alte Fehlerhinweise erst weg, wenn die Mail r
   await senden();
   assert.equal(s.u.weg, 1);
   assert.equal(s.u.toasts.at(-1), 'Mail gesendet');
+});
+
+test('Hinweis nennt die Mail des Klicks, auch wenn inzwischen eine andere offen ist; ohne Betreff den Kunden', async () => {
+  const a = ansicht();
+  offenerKunde(a);
+  a.post.arbeit = arbeit([]); a.u.antwort.vorgaenge = arbeit([]);
+  a.post.mail.betreff = 'Muster für das Wohnzimmer und noch eine lange Frage dazu';
+  a.u.wirf = Object.assign(new Error('Die Mail ist noch nicht verschoben.'), { status: 503 });
+  a.u.klick('data-post-korb', { postKorb: 'Papierkorb' });
+  a.post.mail = { ...a.post.mail, betreff: 'Ganz andere Mail' };
+  await ruhe();
+  assert.equal(a.u.toasts.at(-1)[0], 'Mail „Muster für das Wohnzimmer und noch eine…“: Die Mail ist noch nicht verschoben.');
+  a.post.mail.betreff = '';
+  a.u.klick('data-post-korb', { postKorb: 'Papierkorb' }); await ruhe();
+  assert.equal(a.u.toasts.at(-1)[0], `${a.post.kunde.name}: Die Mail ist noch nicht verschoben.`);
 });
