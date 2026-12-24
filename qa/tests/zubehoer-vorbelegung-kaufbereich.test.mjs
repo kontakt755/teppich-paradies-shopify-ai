@@ -11,7 +11,8 @@ import { resolveBrowserExecutable } from '../browser-resolver.mjs';
 const lesen = (pfad) => fs.readFileSync(new URL(`../../${pfad}`, import.meta.url), 'utf8');
 const BASIS = 'http://tp.test';
 const mengenhilfe = lesen('blocks/tp-zubehoer-menge.liquid').match(/<script>([\s\S]*?)<\/script>/)[0];
-const KARTE = { 7: { m: 'gebinde', w: 0, a: 10, n: 'reichweite' }, 8: { m: 'gebinde', w: 0, a: 5, n: 'reichweite' } };
+const KARTE = { 7: { m: 'gebinde', w: 0, a: 10, n: 'reichweite' }, 8: { m: 'gebinde', w: 0, a: 5, n: 'reichweite' },
+  180: { m: 'lfm', w: 180, a: 0, n: '' }, 80: { m: 'lfm', w: 80, a: 0, n: '' } };
 
 const SEITE = `<!doctype html><html><head><meta charset="utf-8">
 <script type="importmap">{"imports":{${['component', 'events', 'morph', 'utilities'].map((n) => `"@theme/${n}":"/assets/${n}.js"`).join(',')}}}</script>
@@ -92,7 +93,7 @@ for (const [name, typ, pfad] of [['Chromium', chromium, chromiumPfad], ['WebKit'
     });
   });
 
-  test(`${name}: von Hand gewaehlte Menge bleibt bei fremdem change und Variantenwechsel stehen`, { skip }, async () => {
+  test(`${name}: von Hand gewaehlte Menge bleibt bei fremdem change stehen, eine andere Variante rechnet neu`, { skip }, async () => {
     for (const weg of ['plus', 'tippen']) {
       await mitSeite(typ, pfad, '?flaeche=18,5', async (s) => {
         await s.leisteLaden();
@@ -101,12 +102,38 @@ for (const [name, typ, pfad] of [['Chromium', chromium, chromiumPfad], ['WebKit'
         await s.fremd();
         assert.deepEqual(await s.stand(), { menge: '3', minusFrei: true, leiste: '3', eingetragen: false }, weg);
         await s.fremd('8');
-        assert.equal((await s.stand()).menge, '3', `${weg}, andere Variante`);
+        assert.deepEqual(await s.stand(), { menge: '4', minusFrei: true, leiste: '4', eingetragen: true }, `${weg}, andere Variante`);
         // Eine neu getippte Flaeche rechnet wieder.
         await s.page.locator('[data-input]').fill('30');
         assert.deepEqual(await s.stand(), { menge: '6', minusFrei: true, leiste: '6', eingetragen: true }, weg);
       });
     }
+  });
+
+  test(`${name}: Bahnenware, Plus auf 11 lfm bei 180 cm, dann 80 cm Bahn: 22 statt zu wenig Ware`, { skip }, async () => {
+    await mitSeite(typ, pfad, '?flaeche=17,2', async (s) => {
+      await s.leisteLaden();
+      await s.fremd('180');
+      assert.equal((await s.stand()).menge, '10');
+      await s.page.locator('[name=plus]').click();
+      await s.fremd();
+      assert.equal((await s.stand()).menge, '11');
+      await s.fremd('80');
+      assert.deepEqual(await s.stand(), { menge: '22', minusFrei: true, leiste: '22', eingetragen: true });
+    });
+  });
+
+  test(`${name}: Variante ohne belegte Reichweite nimmt die eingetragene Menge zurueck, eine Handmenge nicht`, { skip }, async () => {
+    await mitSeite(typ, pfad, '?flaeche=18,5', async (s) => {
+      await s.leisteLaden();
+      await s.fremd('9');
+      assert.deepEqual(await s.stand(), { menge: '1', minusFrei: false, leiste: '', eingetragen: false });
+      await s.fremd('7');
+      assert.equal((await s.stand()).menge, '2');
+      await s.page.locator('[name=plus]').click();
+      await s.fremd('9');
+      assert.equal((await s.stand()).menge, '3');
+    });
   });
 
   test(`${name}: ohne Handwahl rechnet der Variantenwechsel weiter, auch nach blossem Antippen des Mengenfelds`, { skip }, async () => {

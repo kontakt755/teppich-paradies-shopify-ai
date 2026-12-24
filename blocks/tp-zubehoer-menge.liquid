@@ -272,7 +272,8 @@
       const eingaben = new Map();
 
       // Vom Kunden selbst gewaehlte Menge (Plus/Minus oder getippt), je Block.
-      // Sie bleibt stehen, bis er hier eine neue Flaeche eintippt.
+      // Sie bleibt stehen, bis er hier eine neue Flaeche eintippt oder die
+      // Variante wechselt.
       const vonHand = new Map();
 
       // Flaeche vom Boden (?flaeche=18,5, blocks/tp-zubehoer-empfehlung). Nur
@@ -418,19 +419,20 @@
           this.meldet = false;
         }
 
-        // Selbst gewaehlte Menge nicht ueberschreiben. Nur bei selbst getippter
-        // Flaeche rechnet eine andere Variante neu (100 statt 270 cm je Leiste).
+        // Selbst gewaehlte Menge nicht ueberschreiben. Eine andere Variante rechnet
+        // neu: 11 lfm bei 180 cm Bahn sind bei 80 cm Bahn zu wenig Ware.
         mengeVonHand() {
           const hand = vonHand.get(this.id);
           const feld = this.quantityInput();
-          return !!hand && !!feld && feld.value === hand.menge
-            && (!eingaben.size || hand.variante === this.variantId());
+          return !!hand && !!feld && feld.value === hand.menge && hand.variante === this.variantId();
         }
 
         render() {
           const info = this.map[this.variantId()];
           if (!info) {
             this.box.hidden = true;
+            // Nimmt die hier eingetragene Menge zurueck, eine von Hand gewaehlte bleibt.
+            this.compute();
             return;
           }
           this.box.hidden = false;
