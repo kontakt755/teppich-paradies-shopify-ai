@@ -54,8 +54,9 @@ class CartItemsComponent extends Component {
     this.addEventListener('submit', this.#kasseWirdGeoeffnet);
     window.addEventListener('pageshow', this.#kasseZuruecksetzen);
     window.addEventListener('pagehide', this.#kasseAbbrechen);
-    // dialog:close blubbert nicht, in der Capture-Phase kommt es trotzdem an
-    document.addEventListener('dialog:close', this.#fensterGeschlossen, true);
+    // Natives close statt dialog:close: kommt auch, wenn der Browser das Fenster selbst
+    // schliesst (Esc, Zurueck-Geste). Es blubbert nicht, die Capture-Phase erreicht es.
+    document.addEventListener('close', this.#fensterGeschlossen, true);
     this.#checkoutSperreAnwenden();
   }
 
@@ -65,7 +66,7 @@ class CartItemsComponent extends Component {
     this.removeEventListener('submit', this.#kasseWirdGeoeffnet);
     window.removeEventListener('pageshow', this.#kasseZuruecksetzen);
     window.removeEventListener('pagehide', this.#kasseAbbrechen);
-    document.removeEventListener('dialog:close', this.#fensterGeschlossen, true);
+    document.removeEventListener('close', this.#fensterGeschlossen, true);
     clearTimeout(this.#kasseTimer);
     this.#kasseWartet = false;
 
@@ -482,8 +483,9 @@ class CartItemsComponent extends Component {
       return;
     }
     this.#kasseAbbrechen();
-    // Gesperrt (fehlende Zuschnittangabe) oder das Fenster schliesst gerade: nicht weitergehen.
-    if (!(knopf instanceof HTMLButtonElement) || knopf.disabled || this.closest('.dialog-closing')) return;
+    // Gesperrt (fehlende Zuschnittangabe), Fenster zu oder gerade beim Schliessen: nicht weitergehen.
+    if (!(knopf instanceof HTMLButtonElement) || knopf.disabled) return;
+    if (!knopf.getClientRects().length || this.closest('.dialog-closing')) return;
     if (knopf.form?.requestSubmit) return knopf.form.requestSubmit(knopf);
     knopf.setAttribute('aria-busy', 'true'); // derselbe Tipp: zaehlt in tp-funnel-events nicht noch einmal
     knopf.click();

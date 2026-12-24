@@ -272,3 +272,41 @@ for (const ohneRequestSubmit of [false, true]) {
       assert.equal(klicks.length, 1);
     }, { ohneRequestSubmit }));
 }
+
+// Der Browser schliesst das Fenster selbst, closeDialog() und dialog:close laufen dabei nicht.
+const nativ = {
+  'dialog.close()': (page) => page.evaluate(() => document.querySelector('dialog').close()),
+  'dialog.requestClose()': (page) => page.evaluate(() => {
+    const dialog = document.querySelector('dialog');
+    if (dialog.requestClose) dialog.requestClose();
+    else dialog.close();
+  }),
+  'Esc mit Fokus auf body': async (page) => {
+    await page.evaluate(() => document.activeElement.blur());
+    assert.equal(await page.evaluate(() => document.activeElement === document.body), true);
+    await page.keyboard.press('Escape');
+  },
+};
+for (const [weg, schliessen] of Object.entries(nativ)) {
+  for (const wieder of [false, true]) {
+    test(`Fenster zu per ${weg}${wieder ? ', vor der Antwort wieder auf' : ''}: der Tipp verfaellt`, { skip }, () =>
+      warenkorb(async ({ page, kasse, tippKasse, inZeile, beschaeftigt }) => {
+        await page.waitForSelector('dialog[open]');
+        await inZeile('a:1', '[name=plus]').click();
+        await page.waitForTimeout(400);
+        await tippKasse();
+        assert.equal(await beschaeftigt(), 'true');
+        await schliessen(page);
+        await page.waitForFunction(() => !document.querySelector('dialog').open);
+        if (wieder) {
+          await page.evaluate(() => { document.getElementById('fenster').showDialog(); });
+          await page.waitForSelector('dialog[open]');
+        }
+        assert.equal(await page.locator('.cart-items-disabled').count(), 1, 'Antwort kam zu frueh fuer diesen Test');
+        await page.waitForFunction(() => !document.querySelector('.cart-items-disabled'));
+        await page.waitForTimeout(200);
+        assert.equal(kasse.length, 0);
+        assert.equal(await beschaeftigt(), null);
+      }, { imFenster: true, verzug: 1200 }));
+  }
+}
