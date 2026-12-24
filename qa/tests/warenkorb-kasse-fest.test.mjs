@@ -135,6 +135,7 @@ test('"Zur Kasse" meldet sich nach dem Tipp, ohne den Knopf zu sperren (Issue 29
   // disabled nähme name="checkout" aus dem Formular: der Kunde landete wieder im Warenkorb
   assert.doesNotMatch(teil, /\.disabled\s*=/);
   // Zurueck aus der Kasse (Safari zeigt die Seite aus dem Speicher) und nach 8 s wieder frei
+  assert.match(js, /this\.addEventListener\('submit', this\.#kasseWirdGeoeffnet\)/);
   assert.match(js, /addEventListener\('pageshow', this\.#kasseZuruecksetzen\)/);
   assert.match(teil, /setTimeout\(this\.#kasseZuruecksetzen, 8000\)/);
   assert.match(lies('snippets/cart-summary.liquid'), /\.cart__checkout-button\[aria-busy='true'\]/);
