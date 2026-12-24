@@ -514,7 +514,7 @@ class ProductFormComponent extends Component {
         }
 
         console.error(error);
-        this.#netzfehlerMelden(form.getAttribute('id') || '', offline); // TP
+        this.#netzfehlerMelden(error, form.getAttribute('id') || '', offline); // TP
       })
       .finally(() => {
         this.#legtEin = false;
@@ -623,7 +623,7 @@ class ProductFormComponent extends Component {
       })
       .catch((error) => {
         console.error(error);
-        this.#netzfehlerMelden(this.id, offline); // TP
+        this.#netzfehlerMelden(error, this.id, offline); // TP
       });
   }
 
@@ -634,14 +634,19 @@ class ProductFormComponent extends Component {
    * die Leiste unten (sticky-add-to-cart.js) bekommt CartErrorEvent statt
    * Erfolg. Es wird nie erneut gesendet. Ging die Anfrage hinaus, kann der Artikel
    * trotz Fehler im Warenkorb liegen: erst dort nachsehen lassen, sonst kauft der
-   * Kunde doppelt. "Noch einmal versuchen" nur, wenn das Geraet schon offline war.
+   * Kunde doppelt. "Noch einmal versuchen" nur, wenn das Geraet schon offline war
+   * und die Anfrage am Netz scheiterte (TypeError): kam eine Antwort oder lief die
+   * Zeit ab, war sie trotz Offline-Anzeige wohl draussen.
+   * @param {unknown} error
    * @param {string} sourceId
    * @param {boolean} offline
    */
-  #netzfehlerMelden(sourceId, offline) {
+  #netzfehlerMelden(error, sourceId, offline) {
     const t = /** @type {Record<string, string | undefined>} */ (Theme.translations ?? {});
     const meldung =
-      (offline ? t.tp_warenkorb_netzfehler_hinzufuegen : t.tp_warenkorb_zeitueberschreitung_hinzufuegen) ||
+      (offline && error instanceof TypeError
+        ? t.tp_warenkorb_netzfehler_hinzufuegen
+        : t.tp_warenkorb_zeitueberschreitung_hinzufuegen) ||
       'Der Shop antwortet gerade nicht. Bitte sehen Sie im Warenkorb nach, ob der Artikel dort liegt, bevor Sie noch einmal klicken.';
 
     for (const container of /** @type {NodeListOf<AddToCartComponent>} */ (

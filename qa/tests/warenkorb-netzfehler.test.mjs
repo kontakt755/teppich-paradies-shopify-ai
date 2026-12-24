@@ -418,6 +418,8 @@ const NACHSEHEN = de.zeitueberschreitung_hinzufuegen;
 for (const [name, antwort, text, lage] of [
   ['Netzabbruch nach dem Senden', netzaus, NACHSEHEN],
   ['Geraet offline', netzaus, de.netzfehler_hinzufuegen, { onLine: false }],
+  ['Geraet als offline gemeldet, trotzdem 502', async () => ({ status: 502, json: async () => JSON.parse('<html>') }), NACHSEHEN, { onLine: false }],
+  ['Geraet als offline gemeldet, Zeitueberschreitung', zeitUeber, NACHSEHEN, { onLine: false }],
   ['502 mit HTML', async () => ({ status: 502, json: async () => JSON.parse('<html>') }), NACHSEHEN],
   ['Zeitueberschreitung', zeitUeber, NACHSEHEN],
   ['Zeitueberschreitung in Safari (AbortError)', async () => { throw new DOMException('Fetch is aborted', 'AbortError'); }, NACHSEHEN],
@@ -465,7 +467,7 @@ test('Gegenprobe Kaufknopf Erfolg: "hinzugefuegt" bleibt, keine Fehlermeldung', 
 
 test('Sammelweg (Variante wechselt noch): Netzfehler wird ebenso gemeldet, mit Zeitgrenze', () => {
   const q = lies('assets/product-form.js');
-  const teil = q.slice(q.indexOf('#processBatchAddToCart(items) {'), q.indexOf('#netzfehlerMelden(sourceId, offline) {'));
+  const teil = q.slice(q.indexOf('#processBatchAddToCart(items) {'), q.indexOf('#netzfehlerMelden(error, sourceId, offline) {'));
   assert.match(teil, /signal: AbortSignal\.timeout\?\.\(20000\)/);
-  assert.match(teil, /\.catch\(\(error\) => \{\s*console\.error\(error\);\s*this\.#netzfehlerMelden\(this\.id, offline\);/);
+  assert.match(teil, /\.catch\(\(error\) => \{\s*console\.error\(error\);\s*this\.#netzfehlerMelden\(error, this\.id, offline\);/);
 });
