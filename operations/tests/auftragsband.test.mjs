@@ -148,3 +148,13 @@ test('Positionsampel: Artikelnummer da, aber Lieferant nicht zugeordnet - rot', 
   assert.equal(p.lieferant, UNGEKLAERT);
   assert.equal(p.ampel, 'rot');
 });
+
+test('Auftragskarte kennt die Lieferanten aus dem Export, nicht nur die feste Liste', () => {
+  const neu = structuredClone(paketzeile);
+  const id = 'gid://shopify/Metaobject/999';
+  neu.variant.metafields.nodes = neu.variant.metafields.nodes.map(m => (m.key === 'lieferant' ? { ...m, value: id } : m));
+  neu.variant.lieferant = { nodes: [] };
+  neu.variant.product.grosshandel = { nodes: [{ namespace: 'grosshandel', key: 'sku', value: 'GH-TEXT-9' }] };
+  const p = auftragskarte(bestellung(1, [neu]), { lieferanten: [{ id, kuerzel: 'X' }] }).positionen[0];
+  assert.deepEqual([p.lieferant, p.ampel], ['X', 'gruen']);
+});

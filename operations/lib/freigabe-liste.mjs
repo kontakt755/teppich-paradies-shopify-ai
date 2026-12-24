@@ -38,7 +38,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { berlinZeit, liesStatus, fensterMinuten, STATUS_DATEIEN } from './routinen.mjs';
 import { liesMessung } from './postfach-entwuerfe.mjs';
-import { leseBestellExport, bestellExportZeit, echteBestellungen, einkaufOffenErgebnis } from './einkauf-offen.mjs';
+import { leseBestellExportMitStand, bestellExportZeit, echteBestellungen, einkaufOffenErgebnis } from './einkauf-offen.mjs';
 import { liesNachlauf } from './bestell-nachlauf.mjs';
 import { nachtragKarten } from './ausschreibung-nachtraege.mjs';
 import { liesEntwurf } from './zahlung-freigabe.mjs';
@@ -238,7 +238,7 @@ function ausschreibungQuelle(privat, jetzt) {
  */
 function einkaufQuelle(privat, jetzt) {
   let daten;
-  try { daten = leseBestellExport(privat); } catch (e) {
+  try { daten = leseBestellExportMitStand(privat); } catch (e) {
     throw new FreigabeFehler(`Bestelldaten nicht lesbar: ${e instanceof SyntaxError ? 'beschädigt' : (e?.code || e?.message)}`);
   }
   if (!daten) return { vorschlaege: [], zeit: null, hinweis: 'noch kein Export' };

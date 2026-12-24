@@ -20,6 +20,7 @@ import { istMusterPosition as musterRegel, nurMusterversandErstattet } from './m
 import { istTestbestellung } from './testbestellung.mjs';
 import { kettelZuschnitt, wirdGekettelt, florVerlaufErhalten } from './kettelpuffer.mjs';
 import { ROUTE } from './route.mjs';
+import { musterOhneLieferant } from './musterherkunft.mjs';
 
 export const ADMIN_ORDER_URL = 'https://admin.shopify.com/store/sjjyq1-6w/orders/';
 
@@ -439,7 +440,7 @@ function istSonderposten(produkt) {
 }
 
 /** Muster: Grosshaendler-ID der Quellvariante (Property _Quellvariante_ID). */
-function musterQuelle(item, quellMap, zuordnung) {
+function musterQuelle(item, quellMap, zuordnung, verweisUnlesbar) {
   const id = numerischeId(item.einkauf?.quellvariante !== UNGEKLAERT ? item.einkauf?.quellvariante : item.eingaben?.quellvarianteId);
   const qv = id ? quellMap.get(id) : null;
   if (!qv) return { id: UNGEKLAERT, quelle: null, lieferant: UNGEKLAERT, quellvariante: id, titel: null, produktHandle: null, farbnummer: UNGEKLAERT, bezeichnung: null };
@@ -451,7 +452,7 @@ function musterQuelle(item, quellMap, zuordnung) {
   // Muster unter "Lieferant nicht zugeordnet", obwohl die Daten da sind.
   const lf = lieferantFuer({ einkauf: { lieferant: vm?.einkauf?.lieferant }, grosshaendlerIdQuelle: gh.quelle }, vm, zuordnung);
   const url = vm?.einkauf?.lieferant_url;
-  return { id: gh.id, quelle: gh.quelle, lieferant: lf, quellvariante: id, titel: `${n.product?.title ?? ''} – ${n.title ?? ''}`.trim(), lieferantUrl: leer(url) ? UNGEKLAERT : String(url).trim(),
+  return { id: gh.id, quelle: gh.quelle, lieferant: lf, ...(verweisUnlesbar(vm?.einkauf?.lieferant) ? { lieferantUnlesbar: true } : {}), quellvariante: id, titel: `${n.product?.title ?? ''} – ${n.title ?? ''}`.trim(), lieferantUrl: leer(url) ? UNGEKLAERT : String(url).trim(),
     // SKU der Quellvariante: Schluessel fuers Musterlager bei Mustern ueber das Sammelprodukt.
     sku: leer(n.sku) ? null : String(n.sku).trim(),
     produktHandle: leer(n.product?.handle) ? null : String(n.product.handle).trim(),
@@ -471,6 +472,10 @@ function musterQuelle(item, quellMap, zuordnung) {
 export function aufbereiten(daten, { jetzt = new Date() } = {}) {
   const orders = Array.isArray(daten) ? daten : (daten?.orders ?? []);
   const zuordnung = lieferantenZuordnung(Array.isArray(daten) ? [] : daten?.lieferanten);
+  // Fiel im Export nur die Lieferantenabfrage aus (Liste leer), laesst sich ein gesetzter Verweis nicht lesen. Das heisst
+  // nicht "Lieferant fehlt" - sonst wuerden alle Bestellungen neuerer Lieferanten bis zum naechsten Export rot.
+  const listeFehlt = Array.isArray(daten) || !daten?.lieferanten?.length;
+  const verweisUnlesbar = wert => listeFehlt && String(wert ?? '').trim().startsWith('gid://') && !kuerzelAus(wert, zuordnung);
   const quellMap = new Map();
   for (const qv of (Array.isArray(daten) ? [] : daten?.quellvarianten ?? [])) {
     const n = numerischeId(qv?.id);
@@ -505,7 +510,7 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
       let mq = null;
       let handle = li.variant?.product?.handle ?? null;
       if (istM) {
-        mq = musterQuelle(item, quellMap, zuordnung);
+        mq = musterQuelle(item, quellMap, zuordnung, verweisUnlesbar);
         ghId = mq.id; ghQuelle = mq.quelle ? `Quellvariante: ${mq.quelle}` : null; lieferant = mq.lieferant;
         // Muster ohne eigenes Musterprodukt (z. B. fast alle Vinylboeden von
         // der Rolle) laufen ueber das Sammelprodukt "Kostenloses Muster". Sein
@@ -579,10 +584,13 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
       };
       // Fuer die Kopierliste im Browser: dasselbe Zuschnittmass wie in der Bestellmail.
       pos.kettelZusatz = kettelZusatz(pos);
-      // Offene Ware mit Artikelnummer, aber ohne Lieferant: niemand weiss, wo sie bestellt wird - nie gruen. Nicht bei
-      // Bestandsabgang und beim Muster eines Restpostens (beides liegt bei uns). Ohne Artikelnummer gilt der Grund oben.
-      if (offen && menge > 0 && ghId !== UNGEKLAERT && (!lieferant || lieferant === UNGEKLAERT)
-        && !item.bundle?.bestandsabgang && !mq?.restposten) pos.lieferantFehlt = true;
+      // Offene Ware mit Artikelnummer, aber ohne Lieferant: niemand weiss, wo sie bestellt wird - nie gruen. Nicht, wenn
+      // beim Lieferanten nichts zu bestellen ist: Bestandsabgang, Restposten (Ware und Muster liegen bei uns, Inhaber
+      // 2026-12-01), Route ohne Einkauf, Muster aus eigenem Bestand. Ohne Artikelnummer gilt nur "ohne Großhändler-ID".
+      const nichtsZuBestellen = !!item.bundle?.bestandsabgang || pos.route === ROUTE.NO_PROCUREMENT
+        || (istM ? !!mq?.restposten || musterOhneLieferant(pos) : istSonderposten(li.variant?.product));
+      if (offen && menge > 0 && ghId !== UNGEKLAERT && (!lieferant || lieferant === UNGEKLAERT) && !nichtsZuBestellen
+        && !(istM ? mq?.lieferantUnlesbar : verweisUnlesbar(item.einkauf?.lieferant) || verweisUnlesbar(vm?.einkauf?.lieferant))) pos.lieferantFehlt = true;
       // Rollenware als Komponente unter "Zuschnitt von der Rolle" ist ein
       // Bestandsabgang; das Material steht schon an der Teppichzeile.
       if (!istTest && offen && menge > 0 && !item.bundle?.bestandsabgang) (istM ? muster : einkaufPositionen).push(pos);
@@ -601,16 +609,17 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
 
     const hinweise = [];
     let ampel = 'gruen';
-    // Ampel ohne den Grund "ohne Grosshaendler-ID": das Control Center nimmt gesperrte Muster aus diesem
-    // Grund heraus (sie werden nie bestellt) und braucht dann die Ampel der uebrigen Gruende (#1996).
+    // Ampel ohne die zwei Klaer-Gruende "ohne Grosshaendler-ID" und "Lieferant nicht zugeordnet": das Control Center
+    // nimmt Positionen heraus, an denen nichts zu klaeren ist (gesperrt #1996, schon bestellt, eigener Bestand), und
+    // braucht dann die Ampel der uebrigen Gruende (ohneGesperrteKlaerung in docs/ai-dashboard/lib/einkauf-uebersicht.mjs).
     let ampelOhneIdGrund = 'gruen';
-    const rot = (t, { ohneIdGrund = false } = {}) => { hinweise.push(t); ampel = 'rot'; if (!ohneIdGrund) ampelOhneIdGrund = 'rot'; };
+    const rot = (t, { klaerGrund = false } = {}) => { hinweise.push(t); ampel = 'rot'; if (!klaerGrund) ampelOhneIdGrund = 'rot'; };
     const gelb = t => { hinweise.push(t); if (ampel !== 'rot') ampel = 'gelb'; if (ampelOhneIdGrund !== 'rot') ampelOhneIdGrund = 'gelb'; };
     if (massProbleme.length) rot(`Maßprüfung: ${massProbleme.map(p => p.masspruefung.status).join(', ')}`);
     if (beratung.toLowerCase() === 'ja' && !telefon) rot('Beratung gewünscht, aber keine Telefonnummer');
     else if (beratung.toLowerCase() === 'ja') gelb('Beratung gewünscht – vor Einkauf anrufen');
-    if (ohneId.length) rot(`${ohneId.length} Position(en) ohne Großhändler-ID`, { ohneIdGrund: true });
-    if (ohneLieferant.length) rot(`${ohneLieferant.length} Position(en): Lieferant nicht zugeordnet`);
+    if (ohneId.length) rot(`${ohneId.length} Position(en) ohne Großhändler-ID`, { klaerGrund: true });
+    if (ohneLieferant.length) rot(`${ohneLieferant.length} Position(en): Lieferant nicht zugeordnet`, { klaerGrund: true });
     if (mengeOffen.length) gelb(`${mengeOffen.length} Einkaufsmenge(n) UNGEKLAERT`);
     if (jaNein(verlegung) === 'Ja') gelb('Verlegung gebucht');
     // Nur der Musterversand erstattet (ein Muster fehlte): die uebrigen Muster gehen trotzdem raus -
@@ -646,6 +655,9 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
       // Welche Positionen den Grund "ohne Großhändler-ID" tragen, und die Ampel ohne ihn (siehe oben).
       ohneIdPositionen: ohneId.map(p => p.lineItemId).filter(Boolean),
       ampelOhneIdGrund: istTest ? 'test' : offen ? ampelOhneIdGrund : 'grau',
+      // Dasselbe fuer "Lieferant nicht zugeordnet"; nur gesetzt, wenn der Grund vorliegt.
+      ...(ohneLieferant.length ? { ohneLieferantPositionen: ohneLieferant.map(p => p.lineItemId).filter(Boolean),
+        ampelOhneLieferantGrund: istTest ? 'test' : ohneId.length ? 'rot' : ampelOhneIdGrund } : {}),
       checks: {
         beratung: jaNein(beratung),
         telefon: telefon ? 'vorhanden' : 'fehlt',

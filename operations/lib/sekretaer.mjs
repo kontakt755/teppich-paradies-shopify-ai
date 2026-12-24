@@ -18,7 +18,7 @@ import { berlinZeit, routinenStand } from './routinen.mjs';
 import { leseStatus as leseZugaenge, statusPfad as zugaengePfad } from './zugaenge.mjs';
 import { musterAutomatikDaten } from './muster-bestellautomatik.mjs';
 import { bewerteMuster, bewerteCodex, letzteCodexLimits } from './ki-stand.mjs';
-import { leseBestellExport, echteBestellungen, einkaufOffenErgebnis, istBezahlt } from './einkauf-offen.mjs';
+import { leseBestellExport, leseBestellExportMitStand, echteBestellungen, einkaufOffenErgebnis, istBezahlt } from './einkauf-offen.mjs';
 import { offeneFreigaben, ausschreibungFristen } from './freigabe-liste.mjs';
 import { leseVermerkStand } from './belegvermerke.mjs';
 
@@ -74,7 +74,7 @@ export function sammle({ privat, jetzt = new Date(), codexDir = null }, deps = {
     dienste: probiere(() => (deps.dienste || (() => routinenStand(privat, { jetzt })))()),
     muster: probiere(() => (deps.muster || (() => musterAutomatikDaten(privat)))()),
     codex: probiere(() => (deps.codex || (() => letzteCodexLimits(codexDir, jetzt)))()),
-    bestellungen: probiere(() => (deps.bestellungen || (() => leseBestellExport(privat)))()),
+    bestellungen: probiere(() => (deps.bestellungen || (() => leseBestellExportMitStand(privat)))()),
     freigaben: probiere(() => (deps.freigaben || (() => offeneFreigaben(privat, jetzt)))()),
     ausschreibungen: probiere(() => (deps.ausschreibungen || (() => ausschreibungFristen(privat, jetzt, FRIST_MELDEN_TAGE)))()),
     // Belegvermerke des Postfach-Dienstes (operations/lib/belegvermerke.mjs): nur Zahlen.

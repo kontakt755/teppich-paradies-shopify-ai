@@ -249,6 +249,12 @@ test('Einkauf: fehlt nur der Lieferant, steht die Bestellung mit diesem Grund in
   assert.match(liste.find(v => v.zusatz === '#1081').klartext, /Lieferant nicht zugeordnet/);
   assert.doesNotMatch(liste.find(v => v.zusatz === '#1084').klartext, /Lieferant nicht zugeordnet/);
   assert.deepEqual(bewerteBestellungen({ orders }, { jetzt: JETZT, seit: vorTagen(30) }).einkaufOffen.sort(), ['#1081', '#1084']);
+  // Im Control Center schon als bestellt abgehakt: niemand muss den Lieferanten vor dem Bestellen klaeren.
+  const { leseBestellExportMitStand } = await import('../lib/einkauf-offen.mjs');
+  const { setzeStatus, auftragsstatusPfad } = await import('../lib/auftragsstatus.mjs');
+  setzeStatus(auftragsstatusPfad(privat), { orderId: orders[0].id, lineItemId: orders[0].lineItems.nodes[0].id, status: 'bestellt', actor: 'Person Eins', jetzt: JETZT });
+  assert.deepEqual(einkaufVorschlaege(privat, JETZT).map(v => v.zusatz), ['#1084']);
+  assert.deepEqual(bewerteBestellungen(leseBestellExportMitStand(privat), { jetzt: JETZT, seit: vorTagen(30) }).einkaufOffen, ['#1084']);
 });
 
 test('Einkauf: nur BEZAHLTE Bestellungen (PAID, teilweise erstattet); ausstehend, teilbezahlt, erstattet, storniert nicht', async () => {

@@ -11,6 +11,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { aufbereiten } from './bestelluebersicht.mjs';
 import { UNGEKLAERT } from './umrechnung.mjs';
+import { leseAlle, auftragsstatusPfad } from './auftragsstatus.mjs';
+import { lieferantNochOffen } from '../../docs/ai-dashboard/lib/einkauf-uebersicht.mjs';
 
 /** Vorgangsnummer wie "#1066": alles andere (etwa ein Name im Bestellfeld) wird nie gemeldet. */
 const NUMMER = /^#?\d{3,8}$/;
@@ -20,6 +22,16 @@ export const bestellExportPfad = privat => path.join(privat, 'bestelluebersicht'
 /** Fehlt die Datei: null; ist sie kaputt oder nicht lesbar: Fehler (nie still leer lesen). */
 export function leseBestellExport(privat) {
   try { return JSON.parse(fs.readFileSync(bestellExportPfad(privat), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+}
+
+/** Export samt Auftragsstand (Haken im Control Center): "Lieferant nicht zugeordnet" gilt nur vor dem Bestellen. */
+export function leseBestellExportMitStand(privat) {
+  const daten = leseBestellExport(privat);
+  if (!daten || Array.isArray(daten)) return daten;
+  let auftragsstand = {};
+  // Unlesbarer Stand: lieber einmal zu viel "klaeren" melden als gar nicht.
+  try { auftragsstand = leseAlle(auftragsstatusPfad(privat)); } catch { /* meldet das Control Center selbst */ }
+  return { ...daten, auftragsstand };
 }
 
 /**
@@ -34,8 +46,11 @@ export function bestellExportZeit(privat, export_) {
 
 /** Echte Bestellungen: ohne Test und Stornos, nur mit gueltiger Vorgangsnummer. */
 export function echteBestellungen(export_, { jetzt = new Date() } = {}) {
+  const stand = export_?.auftragsstand || {};
   return aufbereiten(export_, { jetzt }).auftraege
-    .filter(x => !x.testbestellung && !x.storniert && NUMMER.test(String(x.name ?? '')));
+    .filter(x => !x.testbestellung && !x.storniert && NUMMER.test(String(x.name ?? '')))
+    // Schon bestellte Ware braucht hier niemanden mehr, der den Lieferanten klaert - dieselbe Regel wie in den To-dos.
+    .map(x => (x.ohneLieferantPositionen ? { ...x, positionen: x.positionen.map(p => (p.lieferantFehlt && !lieferantNochOffen(p, stand[`${x.id}::${p.lineItemId}`]) ? { ...p, lieferantFehlt: false } : p)) } : x));
 }
 
 /**

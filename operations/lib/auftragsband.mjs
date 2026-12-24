@@ -153,10 +153,11 @@ function routeAnzeige(pos) {
  * @param {object} [opt]
  * @param {Map|object} [opt.staende]
  * @param {Array} [opt.quellvarianten]
+ * @param {Array} [opt.lieferanten]  tp_lieferant aus dem Export, sonst kennt die Karte nur die feste Liste
  */
-export function auftragskarte(order, { staende = new Map(), quellvarianten = [] } = {}) {
+export function auftragskarte(order, { staende = new Map(), quellvarianten = [], lieferanten = [] } = {}) {
   if (!order) throw new Error('auftragskarte: order fehlt');
-  const modell = aufbereiten({ orders: [order], quellvarianten });
+  const modell = aufbereiten({ orders: [order], quellvarianten, lieferanten });
   const a = modell.auftraege[0];
   if (!a) throw new Error('auftragskarte: Bestellung liess sich nicht aufbereiten');
   const status = effektiverStatus(a, staende);
