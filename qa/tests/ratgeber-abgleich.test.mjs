@@ -261,3 +261,21 @@ test('Export-Weg: Kennzeichnung landet als eigene Mutation in der Datei', () => 
   assert.deepEqual(r.geplant, [{ handle: 'a', felder: ['body', 'ueberarbeitetAm'] }]);
   assert.equal(z.mutationen.at(-1).variables.metafields[0].value, HEUTE);
 });
+
+test('Abbruch zwischen Text und Datum: Meldung nennt den Ausweg, auch beim zweiten Aufruf; der Rueckweg macht ihn wieder moeglich', () => {
+  const s = shop([shopArtikel({ body: '<p>Alt</p>', ueberarbeitetAm: null })]);
+  let kaputt = true;
+  let rollback;
+  const admin = (q, v, o) => { if (kaputt && /metafieldsSet/.test(q)) throw new Error('503'); return s.admin(q, v, o); };
+  const los = () => lauf({ quelle: quelle(meta()), admin, optionen: argumente(['--schreiben', '--handle', 'a', '--gross-ueberarbeitet', 'a']), sichere: x => { rollback = x; return '/privat/rollback-1.json'; }, heute: HEUTE });
+
+  assert.throws(los, e => /a: Schreiben abgebrochen - 503/.test(e.message) && /--zurueck \/privat\/rollback-1\.json/.test(e.message) && /ueberarbeitet_am/.test(e.message));
+  kaputt = false;
+  const vorher = s.mutationen().length;
+  assert.throws(los, e => /keinen Artikeltext/.test(e.message) && /--zurueck <rollback-Datei/.test(e.message) && /Shopify-Admin/.test(e.message));
+  assert.equal(s.mutationen().length, vorher, 'der zweite Aufruf schreibt nichts');
+
+  s.admin('articleUpdate', { id: rollback.artikel[0].id, article: planeRueckweg(rollback.artikel[0]).artikel }, { mutation: true });
+  const r = los();
+  assert.deepEqual(r.geschrieben, [{ handle: 'a', felder: ['body', 'ueberarbeitetAm'], ok: true, offen: [] }]);
+});

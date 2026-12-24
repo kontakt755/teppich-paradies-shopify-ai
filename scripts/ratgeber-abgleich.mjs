@@ -258,6 +258,9 @@ export function datumsZeile(felder, datum) {
   return `Überarbeitungsdatum unverändert${felder.includes('body') ? ' - bei neuem Abschnitt oder neu geschriebenem Text mit --gross-ueberarbeitet kennzeichnen' : ''}`;
 }
 
+/** Text steht schon im Shop, das Datum nicht: derselbe Befehl greift dann nicht mehr. */
+export const datumAusweg = (rollback, heute) => `Steht der neue Text schon im Shop, das Datum aber nicht: mit \`npm run -s ratgeber:abgleich -- --zurueck ${rollback || '<rollback-Datei des abgebrochenen Laufs>'}\` zurueck und denselben Befehl noch einmal, oder im Shopify-Admin am Artikel das Feld ratgeber.ueberarbeitet_am auf den Tag der Ueberarbeitung setzen (heute: ${heute}).`;
+
 /**
  * Ein Abgleich. admin(query, variablen, {mutation}) spricht mit dem Shop,
  * sichere(rollback) legt die Rollback-Datei ab und gibt ihren Pfad zurueck.
@@ -294,7 +297,7 @@ export function lauf({ quelle, admin, optionen, sichere, gegenlesen = true, heut
     // Alles pruefen, bevor irgendetwas geschrieben wird.
     for (const h of grossUeberarbeitet) {
       const treffer = ziele.filter(z => z.handle === h && z.felder.body !== undefined);
-      if (!treffer.length) throw new Error(`${h}: unter --gross-ueberarbeitet genannt, aber der Lauf schreibt dort keinen Artikeltext - nichts geschrieben`);
+      if (!treffer.length) throw new Error(`${h}: unter --gross-ueberarbeitet genannt, aber der Lauf schreibt dort keinen Artikeltext - nichts geschrieben. ${datumAusweg(null, heute)}`);
       for (const z of treffer) {
         if (vorher.get(z.id).ueberarbeitetAm === undefined) throw new Error(`${h}: ueberarbeitetAm fehlt im Shop-Stand - mit der Abfrage aus --abfrage neu exportieren`);
         z.felder.ueberarbeitetAm = heute;
@@ -305,7 +308,14 @@ export function lauf({ quelle, admin, optionen, sichere, gegenlesen = true, heut
         zeit: new Date().toISOString(),
         artikel: ziele.map(z => ({ id: z.id, handle: z.handle, blog: z.blog, vorher: Object.fromEntries(Object.keys(z.felder).map(feld => [feld, vorher.get(z.id)[feld]])) })),
       });
-      for (const z of ziele) schreibe(admin, z.id, z.felder);
+      for (const z of ziele) {
+        try {
+          schreibe(admin, z.id, z.felder);
+        } catch (e) {
+          if (!z.felder.ueberarbeitetAm) throw e;
+          throw new Error(`${z.handle}: Schreiben abgebrochen - ${e.message}\n${datumAusweg(ergebnis.rollback, heute)}`, { cause: e });
+        }
+      }
       ergebnis.geplant = ziele.map(z => ({ handle: z.handle, felder: Object.keys(z.felder) }));
       if (!gegenlesen) return { ...ergebnis, ...stand, exitCode: 1 };
       shopListe = liesShop(admin);
@@ -408,6 +418,7 @@ function main() {
   for (const g of r.geschrieben) {
     console.log(`${g.ok ? 'OK  ' : 'FEHL'} ${g.handle}: ${g.ok ? `geschrieben und gegengelesen (${g.felder.join(', ')})` : `nach dem Schreiben weiter abweichend: ${g.offen.join(', ')} - Rollback-Datei pruefen`}`);
     if (g.ok) console.log(`       ${datumsZeile(g.felder, r.datum)}`);
+    else if (g.offen.includes('ueberarbeitetAm')) console.log(`       ${datumAusweg(r.rollback, r.datum)}`);
   }
   if (datei?.mutationen.length) {
     const ziel = r.rollback.replace(/rollback-/, 'mutationen-');
