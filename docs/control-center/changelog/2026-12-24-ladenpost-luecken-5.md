@@ -26,7 +26,7 @@
 - **Getestet:** neue Tests für Senden mit Frage (Ansicht und Schreibfenster), echtes Öffnen einer älteren Mail, „Warten
   auf Kunde/Lieferant“, ältere Mail offen, 14-Tage-Grenze, Zahl in der Zeile, Mail ohne Kennzeichen, Rückruf mit
   Nachtrag, unsere Mail offen mit ungeöffnetem Nachtrag, gleiche Sekunde, Dialog (`rueckfrage.test.mjs`), Seiten- und
-  Mailwechsel während der Frage, feste Restfrist 30 ms (keine Verbindung). 31 Rückbauten, alle rot. Dialog im echten Browser (390 und
+  Mailwechsel während der Frage, feste Restfrist 30 ms (keine Verbindung). 30 Rückbauten, alle rot. Dialog im echten Browser (390 und
   1440 px): Fokus auf „Abbrechen“, zweites Enter, Escape, Klick daneben, Hash-Wechsel und Zurück brechen ab, Fokus
   kehrt zurück.
 - **Risiken/Annahmen:** Das Merken geöffneter Mails ohne Kennzeichen hält nur bis zum Neustart des Dienstes; danach fragt
