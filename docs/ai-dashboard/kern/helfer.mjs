@@ -39,7 +39,8 @@ export function merkeStoerung() { letzteStoerung = Date.now(); }
  * Fehlerhinweise der Ladenpost (Art 'err') bleiben stehen, bis jemand sie schliesst (Knopf, Esc) oder die naechste
  * Aktion gelingt: lange Saetze waren nach 4,2 s weg, bevor man sie gelesen hatte. Alle anderen verschwinden von selbst.
  * Sie gehen beim Wechsel in andere Bereiche mit und beginnen deshalb mit "Ladenpost:". Zu sehen ist nur der neueste
- * (app.css); die uebrigen zaehlt sein Knopf, "Schließen" zeigt den naechsten. So faellt keiner ungelesen weg.
+ * (app.css); die uebrigen zaehlt sein Knopf, "Schließen" zeigt den naechsten. Eine gelungene Aktion
+ * raeumt alle weg, die beim Klick schon standen, auch die verborgenen.
  */
 const bleibt = el => / err( |$)/.test(el.className);
 const stehende = () => [...($('#toastRoot')?.children || [])].filter(bleibt);
@@ -49,38 +50,49 @@ const stehende = () => [...($('#toastRoot')?.children || [])].filter(bleibt);
  */
 export function stehendeHinweise(text = null) {
   const da = stehende().filter(el => text === null || el.dataset.text === text);
-  return () => { for (const el of da) el.remove(); zaehleHinweise(); };
+  return () => aendereHinweise(() => { for (const el of da) el.remove(); });
 }
 /** Esc: den neuesten stehenden Hinweis schliessen; false = es stand keiner. */
 export function schliesseHinweis() {
   const el = stehende().at(-1);
-  el?.remove();
-  zaehleHinweise();
+  if (el) aendereHinweise(() => el.remove());
   return Boolean(el);
 }
+const knopfVon = el => [...(el?.children || [])].find(k => k.className === 'toast-knopf');
 /** Knopf jedes stehenden Hinweises: wie viele nach ihm noch kommen. */
 function zaehleHinweise() {
   stehende().forEach((el, n) => {
-    const knopf = [...el.children].find(k => k.className === 'toast-knopf');
+    const knopf = knopfVon(el);
     const mehr = n ? ` (${n} ${n === 1 ? 'weiterer' : 'weitere'})` : '';
     knopf.textContent = `Schließen${mehr}`;
     knopf.setAttribute('aria-label', `Hinweis schließen${mehr}`);
   });
 }
-// Wo der Fokus vor dem ersten "Schließen" war (etwa im Textfeld): dorthin geht er nach dem letzten zurueck.
+// Wo der Fokus vor "Schließen" war (etwa im Textfeld): dorthin geht er zurueck.
 let vorher = null;
+/**
+ * Hinweise einsetzen oder wegnehmen, ohne dass der Fokus im Nichts landet. Steht er auf "Schließen", geht er zum Knopf des
+ * neuesten Hinweises (`weiter`), sonst zurueck: Feld von vorher, nach einem Neuzeichnen dessen Nachfolger, zuletzt die Seite.
+ * Steht er woanders, bleibt er dort: ein neuer Fehler nimmt niemandem das Textfeld weg.
+ */
+function aendereHinweise(tue, { weiter = true } = {}) {
+  const amKnopf = stehende().some(el => knopfVon(el) === document.activeElement);
+  tue();
+  zaehleHinweise();
+  if (!amKnopf) return;
+  const zurueck = vorher;
+  const ziel = (weiter && knopfVon(stehende().at(-1))) || (zurueck?.isConnected ? zurueck : (zurueck?.id && document.getElementById(zurueck.id)) || $('#main'));
+  ziel?.focus({ preventScroll: true });
+  vorher = zurueck;
+}
 function schliessKnopf(el) {
   const knopf = document.createElement('button');
   knopf.type = 'button'; knopf.className = 'toast-knopf';
-  knopf.addEventListener('focus', e => { if (e.relatedTarget) vorher = e.relatedTarget; });
-  knopf.addEventListener('click', () => {
-    el.remove();
-    zaehleHinweise();
-    const naechster = stehende().at(-1);
-    if (naechster) { [...naechster.children].find(k => k.className === 'toast-knopf')?.focus({ preventScroll: true }); return; }
-    if (vorher?.isConnected) vorher.focus({ preventScroll: true });
-    vorher = null;
-  });
+  // Maus und Finger: der Fokus bleibt im Textfeld, Weitertippen geht nicht verloren (Safari gaebe ihn sonst ganz ab).
+  knopf.addEventListener('mousedown', e => e.preventDefault());
+  knopf.addEventListener('focus', e => { if (!stehende().some(x => knopfVon(x) === e.relatedTarget)) vorher = e.relatedTarget; });
+  // `detail` 0 = Tastatur: nur dann zum naechsten "Schließen" weiter.
+  knopf.addEventListener('click', e => aendereHinweise(() => el.remove(), { weiter: e.detail === 0 }));
   return knopf;
 }
 /** Hoehe der stehenden Hinweise als --hinweis-h: die Seite laesst unten so viel Platz, kein Knopf bleibt darunter (app.css). */
@@ -105,15 +117,14 @@ export function toast(text, kind = '', { dauer = null } = {}) {
   const ablage = $('#toastRoot');
   const steht = bleibt(el);
   if (steht) {
-    // Derselbe Fehler noch einmal: nicht stapeln, aber neu einsetzen, damit er wieder vorgelesen wird.
-    stehendeHinweise(text)();
     el.dataset.text = text;
     el.textContent = `Ladenpost: ${text}`;
     el.append(schliessKnopf(el));
     haltePlatzFrei(ablage);
   }
-  ablage.appendChild(el);
-  if (steht) zaehleHinweise();
+  // Derselbe Fehler noch einmal: nicht stapeln, aber neu einsetzen, damit er wieder vorgelesen wird.
+  if (steht) aendereHinweise(() => { for (const x of stehende()) if (x.dataset.text === text) x.remove(); ablage.appendChild(el); });
+  else ablage.appendChild(el);
   // Hoechstens drei sind auf einmal zu sehen, sonst stapeln sie sich bis ueber die Dialogfelder. Stehende Fehlerhinweise
   // belegen zusammen einen Platz und weichen nie; nur Kurzlebiges geht.
   // Einmal auswaehlen, dann entfernen (keine while-Schleife): ein Durchgang, der nie haengen kann.

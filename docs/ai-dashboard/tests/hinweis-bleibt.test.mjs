@@ -8,16 +8,24 @@ class El {
   constructor(tag) { Object.assign(this, { tag, children: [], dataset: {}, attribute: {}, hoert: {}, className: '', textContent: '', eltern: null }); }
   append(...e) { for (const x of e) { x.eltern = this; this.children.push(x); } }
   appendChild(e) { this.append(e); return e; }
-  remove() { if (this.eltern) this.eltern.children = this.eltern.children.filter(x => x !== this); this.eltern = null; }
+  get isConnected() { return Boolean(this.eltern); }
+  /** Wie im Browser: der Fokus wandert, der neue Traeger erfaehrt, wo er vorher war. */
+  focus() { const alt = document.activeElement; if (alt === this) return; document.activeElement = this; this.hoert.focus?.({ relatedTarget: alt }); }
+  /** `maus`: erst mousedown (nimmt den Fokus, wenn ihn niemand haelt), dann click mit detail 1; sonst Tastatur (detail 0). */
+  klick({ maus = false, safari = false } = {}) { if (maus) { let gehalten = false; this.hoert.mousedown?.({ preventDefault: () => { gehalten = true; } }); if (!gehalten) { if (safari) document.activeElement = null; else this.focus(); } } this.hoert.click({ detail: maus ? 1 : 0 }); }
+  remove() { if (this.children.includes(document.activeElement) || document.activeElement === this) document.activeElement = null; if (this.eltern) this.eltern.children = this.eltern.children.filter(x => x !== this); this.eltern = null; }
   get firstElementChild() { return this.children[0]; }
   setAttribute(n, w) { this.attribute[n] = w; }
   addEventListener(art, fn) { this.hoert[art] = fn; }
 }
 let ablage; let uhren;
-globalThis.document = { createElement: t => new El(t), querySelector: s => (s === '#toastRoot' ? ablage : null) };
+let seite;
+globalThis.document = { activeElement: null, createElement: t => new El(t), querySelector: s => ({ '#toastRoot': ablage, '#main': seite })[s] ?? null, getElementById: id => seite.children.find(x => x.id === id) ?? null };
+/** Textfeld in der Seite, in dem gerade geschrieben wird. */
+const schreibfeld = () => { const f = new El('textarea'); f.id = 'briefText'; seite.append(f); f.focus(); return f; };
 const { toast, stehendeHinweise, schliesseHinweis } = await import('../kern/helfer.mjs');
 const echt = globalThis.setTimeout;
-beforeEach(t => { ablage = new El('div'); uhren = []; globalThis.setTimeout = (fn, ms) => { uhren.push([fn, ms]); return 0; }; t.after?.(() => { globalThis.setTimeout = echt; }); });
+beforeEach(t => { ablage = new El('div'); seite = new El('main'); document.activeElement = null; uhren = []; globalThis.setTimeout = (fn, ms) => { uhren.push([fn, ms]); return 0; }; t.after?.(() => { globalThis.setTimeout = echt; }); });
 const texte = () => ablage.children.map(e => e.dataset.text || e.textContent);
 const zeitVergeht = () => { for (const [fn] of uhren) fn(); };
 const knopf = el => el.children.find(x => x.className === 'toast-knopf');
@@ -39,12 +47,11 @@ test('Schliessen-Knopf: beschriftet, nimmt den Hinweis weg und gibt den Fokus zu
   const k = knopf(fehler);
   assert.equal(k.type, 'button');
   assert.equal(k.attribute['aria-label'], 'Hinweis schließen');
-  let fokus = null;
-  const feld = { isConnected: true, focus: o => { fokus = o; } };
-  k.hoert.focus({ relatedTarget: feld });
-  k.hoert.click();
+  const feld = schreibfeld();
+  k.focus();
+  k.klick();
   assert.deepEqual(texte(), ['Fertig']);
-  assert.deepEqual(fokus, { preventScroll: true });
+  assert.equal(document.activeElement, feld);
 });
 
 test('Gelungene Aktion nimmt nur weg, was beim Klick schon stand', () => {
@@ -58,7 +65,7 @@ test('Gelungene Aktion nimmt nur weg, was beim Klick schon stand', () => {
   assert.equal(ablage.children.length, 1);
 });
 
-test('Derselbe Fehler stapelt sich nicht; kein Fehler faellt ungelesen weg, nur Kurzlebiges weicht', () => {
+test('Derselbe Fehler stapelt sich nicht; neue Hinweise verdraengen keinen Fehler, nur Kurzlebiges weicht', () => {
   toast('A', 'err'); toast('A', 'err');
   assert.deepEqual(texte(), ['A']);
   for (const t of ['B', 'C', 'D', 'E']) toast(t, 'err');
@@ -72,17 +79,59 @@ test('Mehrere Fehler: der Knopf des neuesten zaehlt die uebrigen, „Schließen�
   const [a, b, c] = ablage.children.map(knopf);
   assert.deepEqual([a, b, c].map(k => k.textContent), ['Schließen', 'Schließen (1 weiterer)', 'Schließen (2 weitere)']);
   assert.equal(c.attribute['aria-label'], 'Hinweis schließen (2 weitere)');
-  const fokus = [];
-  const feld = { isConnected: true, focus: () => fokus.push('feld') };
-  b.focus = () => fokus.push('b'); a.focus = () => fokus.push('a');
-  c.hoert.focus({ relatedTarget: feld });
-  c.hoert.click(); b.hoert.focus({ relatedTarget: null }); b.hoert.click(); a.hoert.click();
-  assert.deepEqual(fokus, ['b', 'a', 'feld']);
+  const feld = schreibfeld();
+  c.focus();
+  c.klick(); assert.equal(document.activeElement, b);
+  b.klick(); assert.equal(document.activeElement, a);
+  a.klick(); assert.equal(document.activeElement, feld);
   assert.equal(ablage.children.length, 0);
   toast('D', 'err'); toast('E', 'err');
   const neueste = knopf(ablage.children[1]);
   stehendeHinweise('D')();
   assert.equal(neueste.textContent, 'Schließen', 'Zahl stimmt auch, wenn einer von selbst weggeht');
+});
+
+test('Maus auf „Schließen“ bei mehreren Hinweisen: der Fokus bleibt im Textfeld, die Leertaste trifft keinen Hinweis', () => {
+  for (const t of ['A', 'B', 'C']) toast(t, 'err');
+  const feld = schreibfeld();
+  knopf(ablage.children.at(-1)).klick({ maus: true });
+  assert.deepEqual([texte(), document.activeElement === feld], [['A', 'B'], true]);
+  // Safari gibt einem angeklickten Knopf keinen Fokus, das Textfeld verliert ihn trotzdem - ausser der Knopf haelt ihn fest.
+  toast('D', 'err');
+  knopf(ablage.children.at(-1)).klick({ maus: true, safari: true });
+  assert.equal(document.activeElement, feld);
+  // Fokus stand schon per Tabulator auf dem Knopf, geklickt wird mit der Maus: zurueck ins Feld.
+  knopf(ablage.children.at(-1)).focus();
+  knopf(ablage.children.at(-1)).klick({ maus: true });
+  assert.deepEqual([texte(), document.activeElement === feld], [['A'], true]);
+});
+
+test('Neuer Fehler: wer schreibt, behaelt den Fokus; steht er auf „Schließen“, geht er zum neuen Knopf und danach zurueck ins Feld', () => {
+  const feld = schreibfeld();
+  toast('A', 'err'); toast('B', 'err');
+  assert.equal(document.activeElement, feld);
+  knopf(ablage.children.at(-1)).focus();
+  toast('C', 'err');
+  assert.equal(document.activeElement, knopf(ablage.children.at(-1)), 'der alte Knopf ist verborgen, der neue hat den Fokus');
+  toast('C', 'err');
+  assert.equal(document.activeElement, knopf(ablage.children.at(-1)), 'auch wenn derselbe Fehler neu eingesetzt wird');
+  stehendeHinweise()();
+  assert.equal(document.activeElement, feld, 'gelungene Aktion raeumt alles weg');
+});
+
+test('Fokus nie im Nichts: neu gezeichnetes Feld findet sich ueber die Kennung wieder, sonst die Seite', () => {
+  const feld = schreibfeld();
+  toast('A', 'err');
+  knopf(ablage.children[0]).focus();
+  feld.remove();
+  const neu = new El('textarea'); neu.id = 'briefText'; seite.append(neu);
+  schliesseHinweis();
+  assert.equal(document.activeElement, neu);
+  toast('B', 'err');
+  knopf(ablage.children[0]).focus();
+  neu.remove();
+  knopf(ablage.children[0]).klick();
+  assert.equal(document.activeElement, seite);
 });
 
 test('Der Hinweis gehoert erkennbar zur Ladenpost, auch in anderen Bereichen; andere Rueckmeldungen unveraendert', () => {
