@@ -84,20 +84,30 @@ const KONFIG_WEG = 'gel-portal-konfig.json fehlt, obwohl schon Sendungen hochgel
 const konfigVerschwunden = (privat, journal) => !fs.existsSync(konfigPfad(privat)) && Object.values(journal.sendungen).some(e => IM_PORTAL.includes(e?.status));
 
 /**
- * null oder der Text fuer Karte und Knopf: nicht feststellbar, was im Portal liegt oder nach der Stoerung noch
- * hochgeladen wird. Dann entsteht auch kein Auftrag per Mail (sonst zwei Auftraege fuer eine Sendung). Gilt bei
- * unlesbarer Konfiguration oder unlesbarem Journal und bei verschwundener Konfiguration, obwohl schon hochgeladen
- * wurde. Schalter aus oder nie eingerichtet ist klar.
+ * null oder { text, journal }: nicht feststellbar, was im Portal liegt (journal: true) oder ob der Dienst nach der
+ * Stoerung noch hochlaedt (Konfiguration kaputt oder verschwunden, obwohl schon hochgeladen wurde). Schalter aus oder
+ * nie eingerichtet ist klar.
  */
-export function gelUnklar(privat) {
+function gelUnklar(privat) {
   const satz = was => `Unklar, ob die Sendung schon im GEL-Portal angelegt ist – bitte im Portal nachsehen. Solange wird kein Auftrag vorbereitet. Damit es weitergeht, muss die Datei ${was}: am Mac des Control Centers, Ordner „sekretaer“ der Betriebsdaten; Claude oder Codex damit beauftragen.`;
   let journal;
-  try { journal = leseGelJournal(privat); } catch { return satz('gel-portal.json aus der Sicherung zurückgeholt werden (nicht leer anlegen)'); }
-  try { leseGelKonfig(privat); } catch { return satz('gel-portal-konfig.json repariert werden'); }
-  return konfigVerschwunden(privat, journal) ? satz('gel-portal-konfig.json wiederhergestellt werden') : null;
+  try { journal = leseGelJournal(privat); } catch { return { journal: true, text: satz('gel-portal.json aus der Sicherung zurückgeholt werden (nicht leer anlegen)') }; }
+  try { leseGelKonfig(privat); } catch { return { journal: false, text: satz('gel-portal-konfig.json repariert werden') }; }
+  return konfigVerschwunden(privat, journal) ? { journal: false, text: satz('gel-portal-konfig.json wiederhergestellt werden') } : null;
 }
 
-export const ENTWURF_DA = 'Für diese Sendung gibt es schon einen Mail-Entwurf an die Spedition – erst klären, dann anlegen. Von selbst wird sie nicht im GEL-Portal angelegt: entweder den Entwurf absenden oder ihn löschen und die Sendung im Portal von Hand anlegen.';
+/** Die Abholung fuehrt ihre eigene Sperre: eine dort abgelehnte Anmeldung gilt auch fuer den Upload (Kontosperre). */
+const anmeldungGesperrt = (privat, journal) => Boolean(journal.anmeldungAbgelehnt || leseAbholung(privat).anmeldungAbgelehnt);
+/** Was den Upload gerade fuer alle Sendungen aufhaelt (nur Feld- und Dateinamen), sonst null. */
+function uploadStoerung(privat, journal) {
+  try {
+    if (anmeldungGesperrt(privat, journal)) return 'GEL-Anmeldung abgelehnt, Zugang prüfen und Sperre von Hand lösen';
+    leseGelZugang(privat);
+  } catch (e) { return e.message; }
+  return journal.zugangGemeldet === PASSWORT_FEHLT ? PASSWORT_FEHLT : null;
+}
+
+export const ENTWURF_DA = 'Für diese Sendung gibt es schon einen Mail-Entwurf an die Spedition – erst klären, dann anlegen. Bitte im Postfach unter „Entwürfe“ und „Gesendet“ nachsehen. Schon gesendet: nichts weiter anlegen. Sonst den Entwurf absenden, oder ihn löschen und die Sendung im GEL-Portal von Hand anlegen. Von selbst wird sie dort nicht angelegt.';
 /** Speditionsentwuerfe je Bestellung (versand-vorbereitung.json). Wirft, wenn die Datei nicht lesbar ist. */
 const speditionsEntwuerfe = privat => leseZustand(privat).entwuerfe || {};
 
@@ -106,31 +116,38 @@ const speditionsEntwuerfe = privat => leseZustand(privat).entwuerfe || {};
  * gibt es keinen Auftrag per Mail. Liefert fuer einen Versandkandidaten null (kein Einwand) oder
  *   { sperre: true, text, kurz, entwurf }   text fuer Karte und Knopf, kurz fuer den Versandbericht (oder null),
  *                                           entwurf: es liegt schon ein Mail-Entwurf
- * @param {object[]} [p.gelKandidaten]  Ergebnis von gelKandidat; null = nicht berechenbar
+ * Ob der Dienst die Sendung ueberhaupt anlegt, sagt allein seine eigene Kandidatenliste, nie eine zweite Regel hier:
+ * Was er auslaesst (zu alt, zu gross ...), behaelt Auftragstext und Entwurf, sonst bliebe es still liegen.
+ * @param {object|null} p.dienst        Eintrag des Dienstes zu dieser Bestellung (gelKandidat), null = legt er nicht an
+ * @param {boolean} [p.unberechnet]     der Dienst konnte diese Bestellung nicht rechnen
  */
-export function gelAuftragsweg({ privat, kandidat: c, gelKandidaten = null }) {
-  const weg = c?.weg?.weg;
-  const k = (gelKandidaten || []).find(x => x?.orderId === c?.orderId) || null;
-  // Die Karte und der Dienst rechnen verschieden: was der Dienst per GEL anlegt, zaehlt auch bei Vorschlag "Spedition".
-  const gel = weg === 'GEL' || (weg === 'Spedition' && Boolean(k));
+export function gelAuftragsweg({ privat, kandidat: c, dienst: k = null, unberechnet = false }) {
+  const speditionsWeg = ['GEL', 'Spedition'].includes(c?.weg?.weg);
+  const ueberPortal = speditionsWeg && Boolean(k || unberechnet);
   const unklar = gelUnklar(privat);
-  if (unklar) return gel ? { sperre: true, text: unklar, kurz: 'GEL-Portal unklar – nachsehen', entwurf: false } : null;
-  const e = leseGelJournal(privat).sendungen[c.orderId];
+  if (unklar && (ueberPortal || (unklar.journal && c?.weg?.weg === 'GEL'))) return { sperre: true, text: unklar.text, kurz: 'GEL-Portal unklar – nachsehen', entwurf: false };
+  if (unklar?.journal) return null;
+  const journal = leseGelJournal(privat);
+  const e = journal.sendungen[c.orderId];
   let entwurf; try { entwurf = Boolean(speditionsEntwuerfe(privat)[c.orderId]); } catch { entwurf = false; }
+  const sperre = (text, kurz) => ({ sperre: true, text, kurz, entwurf });
   const zusatz = entwurf ? ' Es liegt auch ein Mail-Entwurf an die Spedition bereit – nicht absenden.' : '';
   if (e?.status === 'hochgeladen') {
     const nr = (e.sendungsnummern || []).filter(Boolean).join(', ');
-    return { sperre: true, text: `Für diese Bestellung ist schon eine Sendung im GEL-Portal angelegt${nr ? ` (${nr})` : ''} – dort prüfen und freigeben. Eine Restlieferung dort von Hand anlegen.${zusatz}`, kurz: 'schon im GEL-Portal angelegt', entwurf };
+    return sperre(`Für diese Bestellung ist schon eine Sendung im GEL-Portal angelegt${nr ? ` (${nr})` : ''} – dort prüfen und freigeben. Eine Restlieferung dort von Hand anlegen.${zusatz}`, 'schon im GEL-Portal angelegt');
   }
-  if (e?.status === 'hochladen') return { sperre: true, text: `Upload wurde unterbrochen – im GEL-Portal nachsehen, ob die Sendung angelegt ist.${zusatz}`, kurz: 'Upload unterbrochen – im GEL-Portal nachsehen', entwurf };
-  if (!gel || !leseGelKonfig(privat).aktiv) return null;
-  if (entwurf) return { sperre: true, text: ENTWURF_DA, kurz: 'Mail-Entwurf da – erst klären, dann anlegen', entwurf };
-  if (e?.status === 'import-fehler') return { sperre: true, text: 'GEL-Import fehlgeschlagen – bitte im Portal von Hand anlegen.', kurz: 'GEL-Import fehlgeschlagen', entwurf };
-  if (k && !k.csv) {
-    const fehlt = (k.fehlt || []).join(', ') || 'Angaben';
-    return { sperre: true, text: `GEL-Sendung noch nicht angelegt, es fehlt: ${fehlt}.`, kurz: `für GEL fehlt: ${fehlt}`, entwurf };
+  if (e?.status === 'hochladen') return sperre(`Upload wurde unterbrochen – im GEL-Portal nachsehen, ob die Sendung angelegt ist.${zusatz}`, 'Upload unterbrochen – im GEL-Portal nachsehen');
+  if (unklar || !ueberPortal || !leseGelKonfig(privat).aktiv) return null;
+  if (entwurf) return sperre(ENTWURF_DA, 'Mail-Entwurf da – erst klären, dann anlegen');
+  if (!k) return sperre('Der Dienst konnte diese Sendung nicht für das GEL-Portal berechnen, sie ist dort noch nicht angelegt. Claude oder Codex mit der Prüfung beauftragen.', 'für das GEL-Portal nicht berechenbar');
+  if (e?.status === 'import-fehler' && e.stand === k.stand) return sperre('GEL-Import fehlgeschlagen – bitte im Portal von Hand anlegen.', 'GEL-Import fehlgeschlagen');
+  const stoerung = uploadStoerung(privat, journal);
+  if (!k.csv || stoerung) {
+    const fehlt = k.csv ? '' : `es fehlt: ${(k.fehlt || []).join(', ') || 'Angaben'}`;
+    const gruende = [fehlt, stoerung && `Störung: ${stoerung}`].filter(Boolean).join('; ');
+    return sperre(`GEL-Sendung noch nicht angelegt, ${gruende}.${stoerung ? ' Solange wird nichts hochgeladen; Claude oder Codex mit der Behebung beauftragen.' : ''}`, `GEL noch nicht angelegt – ${gruende}`);
   }
-  return { sperre: true, text: 'Der Auftrag läuft über das GEL-Portal, nicht per Mail.', kurz: null, entwurf };
+  return sperre('Der Auftrag läuft über das GEL-Portal, nicht per Mail.', null);
 }
 /** Die aeltesten offenen Meldungen, die zusammen in eine Telegram-Nachricht passen (mindestens eine). */
 export function gelMeldungenPortion(meldungen = [], maxZeichen = 3500) {
@@ -409,8 +426,7 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
   if (!stoerung && konfigVerschwunden(privat, journal)) stoerung = KONFIG_WEG;
   if (stoerung) ergebnis.fehler.push(stoerung);
   const sichern = () => schreibeJson(journalPfad(privat), journal);
-  // Die Abholung fuehrt ihre eigene Sperre: eine dort abgelehnte Anmeldung gilt auch hier (Kontosperre).
-  const gesperrt = () => Boolean(journal.anmeldungAbgelehnt || leseAbholung(privat).anmeldungAbgelehnt);
+  const gesperrt = () => anmeldungGesperrt(privat, journal);
   // Fehlt eine Anmeldeangabe, ruhen Upload und Abholung - auch ohne wartende Sendung. Einmal je Stoerung melden, nur mit Feldnamen.
   // Ob das Passwort da ist, zeigt erst die naechste echte Abfrage (Upload oder Abholung), nicht jeder Takt.
   if ((konfig.aktiv || stoerung) && !gesperrt()) {

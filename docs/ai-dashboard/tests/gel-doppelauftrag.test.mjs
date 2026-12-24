@@ -24,7 +24,7 @@ test.after(() => fs.rmSync(bin, { recursive: true, force: true }));
 process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
 
 /** Ein versandbereiter Teppich 300 x 400 cm (Weg GEL), Auftragsmail und Postfach hinterlegt. */
-async function umgebung(t, { konfig, portal, entwurf = false, telefon = '030 1234567' } = {}) {
+async function umgebung(t, { konfig, portal, entwurf = false, telefon = '030 1234567', bestellung = () => {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-gel-doppel-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const schreibe = (datei, inhalt) => {
@@ -33,14 +33,16 @@ async function umgebung(t, { konfig, portal, entwurf = false, telefon = '030 123
     fs.writeFileSync(f, typeof inhalt === 'string' ? inhalt : JSON.stringify(inhalt), { mode: 0o600 });
   };
   const geld = amount => ({ shopMoney: { amount, currencyCode: 'EUR' } });
-  schreibe('bestelluebersicht/orders.json', { orders: [{
+  const auftrag = {
     id: BESTELLUNG, name: '#T5001', createdAt: '2026-12-01T10:00:00Z', tags: [], displayFinancialStatus: 'PAID', displayFulfillmentStatus: 'UNFULFILLED', customAttributes: [], shippingLine: { title: 'Standard' },
     customer: { id: 'gid://shopify/Customer/1', displayName: 'Testkunde', email: 'testkunde@example.invalid', phone: null },
     shippingAddress: { name: 'Testkunde', address1: 'Testweg 1', zip: '10115', city: 'Berlin', country: 'Germany', countryCodeV2: 'DE', phone: telefon }, totalPriceSet: geld('60.00'), fulfillments: [],
     lineItems: { nodes: [{ id: li(1), sku: 'T-TEST-1', title: 'Testboden', quantity: 1200, currentQuantity: 1200, unfulfilledQuantity: 1200, customAttributes: [{ key: 'Maße', value: '300 × 400 cm' }, { key: 'Form', value: 'Rechteck' }], originalUnitPriceSet: geld('0.50'),
       variant: { id: 'gid://shopify/ProductVariant/1', sku: 'T-TEST-1', title: 'Grau', metafields: { nodes: [] }, lieferant: { nodes: [] },
         product: { id: 'gid://shopify/Product/1', handle: 'testboden-1', title: 'Testboden', productType: 'Teppichboden', grosshandel: { nodes: [] }, metafields: { nodes: [{ namespace: 'custom', key: 'preis_pro_001_qm', value: 'true' }] } } } }] },
-  }] });
+  };
+  bestellung(auftrag);
+  schreibe('bestelluebersicht/orders.json', { orders: [auftrag] });
   schreibe('lexikon/produkte.json', { produkte: [{ handle: 'testboden-1', eigenschaften: { gesamtgewicht: '2 kg/m²', gesamtstaerke: '9 mm' } }] });
   schreibe('versandkosten/portale.json', { auftragsmail: { GEL: 'spedition@example.invalid' } });
   schreibe(path.relative(dir, postfachPfad(dir)), { host: 'mail.example.invalid', port: 465, benutzer: 'laden@example.invalid', passwort: 'erfunden', absender: 'laden@example.invalid' });
@@ -69,6 +71,7 @@ const UNKLAR = datei => new RegExp(`^Unklar, ob die Sendung schon im GEL-Portal 
 const KONF = UNKLAR('gel-portal-konfig.json'); const JOUR = UNKLAR('gel-portal.json');
 const IM_PORTAL = /^Für diese Bestellung ist schon eine Sendung im GEL-Portal angelegt/;
 const UEBER_PORTAL = /^Der Auftrag läuft über das GEL-Portal, nicht per Mail\.$/;
+const PASSWORT = /noch nicht angelegt, Störung: GEL-Passwort fehlt im Schlüsselbund\. Solange wird nichts hochgeladen/;
 const aus = { aktiv: false };
 
 // Gesperrt: kein Speditionsentwurf (Takt und Knopf), Karte nennt den Grund statt des Auftragstextes.
@@ -81,13 +84,13 @@ for (const [name, lage, grund] of [
   ['Journal ohne Sendungen lesbar', { konfig: KONFIG, portal: 'null' }, JOUR],
   ['Journal kaputt, Schalter aus', { konfig: aus, portal: KAPUTT }, JOUR],
   ['Konfiguration verschwunden, Portal war in Betrieb', { portal: journal('hochgeladen', {}, 'gid://shopify/Order/77') }, KONF],
-  ['Schalter an, Upload folgt', { konfig: KONFIG }, UEBER_PORTAL],
+  ['Passwort fehlt', { konfig: KONFIG }, PASSWORT],
   ['Schalter an, schon im Portal', { konfig: KONFIG, portal: journal('hochgeladen') }, IM_PORTAL],
   ['Schalter an, Upload unterbrochen', { konfig: KONFIG, portal: journal('hochladen') }, /^Upload wurde unterbrochen/],
   ['Schalter an, Telefon fehlt', { konfig: KONFIG, telefon: null }, /^GEL-Sendung noch nicht angelegt, es fehlt: .*Telefon/],
-  ['Import fehlgeschlagen, Bestellung danach geändert (neuer Versuch)', { konfig: KONFIG, portal: journal('import-fehler') }, UEBER_PORTAL],
-  ['Anmeldung abgelehnt', { konfig: KONFIG, portal: journal('csv-bereit', { anmeldungAbgelehnt: '2026-12-04T09:00:00Z' }) }, UEBER_PORTAL],
-  ['Anmeldeangabe fehlt', { konfig: { ...KONFIG, kunde: '' } }, UEBER_PORTAL],
+  ['Import fehlgeschlagen, Bestellung danach geändert (neuer Versuch)', { konfig: KONFIG, portal: journal('import-fehler') }, PASSWORT],
+  ['Anmeldung abgelehnt', { konfig: KONFIG, portal: journal('csv-bereit', { anmeldungAbgelehnt: '2026-12-04T09:00:00Z' }) }, /noch nicht angelegt, Störung: GEL-Anmeldung abgelehnt/],
+  ['Anmeldeangabe fehlt', { konfig: { ...KONFIG, kunde: '' } }, /noch nicht angelegt, Störung: GEL-Zugang unvollständig: in gel-portal-konfig\.json fehlt kunde\./],
   ['Schalter an, Entwurf schon da', { konfig: KONFIG, entwurf: true }, /^Für diese Sendung gibt es schon einen Mail-Entwurf an die Spedition – erst klären, dann anlegen\./],
   ['Schalter aus, schon im Portal', { konfig: aus, portal: journal('hochgeladen') }, IM_PORTAL],
   ['Schalter aus, Upload unterbrochen', { konfig: aus, portal: journal('hochladen') }, /^Upload wurde unterbrochen/],
@@ -106,6 +109,111 @@ for (const [name, lage, grund] of [
     assert.equal(u.speditionsmails(), 0);
   });
 }
+
+test('Schalter an, nichts hält den Upload auf: Karte sagt "läuft über das GEL-Portal"', async (t) => {
+  const u = await umgebung(t, { konfig: KONFIG });
+  assert.match(u.karte().gel.text, UEBER_PORTAL);
+  assert.equal(u.karte().gel.kurz, null);
+  assert.equal((await u.portalLauf()).uploads, 1);
+});
+
+/** Was im Versandbericht (Schnappschuss des letzten Takts) zur Sendung steht. */
+const imBericht = u => JSON.parse(fs.readFileSync(path.join(u.dir, 'sekretaer', 'versand-vorbereitung.json'), 'utf8')).kandidaten[0].gel;
+
+for (const [name, lage, grund, beheben] of [
+  ['Anmeldung abgelehnt', { konfig: KONFIG, portal: journal('csv-bereit', { anmeldungAbgelehnt: 'x' }) }, /Anmeldung abgelehnt/, u => u.schreibe('sekretaer/gel-portal.json', journal('csv-bereit'))],
+  ['Anmeldung bei der Abholung abgelehnt', { konfig: KONFIG, abholung: { version: 1, sendungen: {}, anmeldungAbgelehnt: 'x' } }, /Anmeldung abgelehnt/, u => fs.rmSync(path.join(u.dir, 'sekretaer/gel-abholung.json'))],
+  ['Ablage der Abholung kaputt', { konfig: KONFIG, abholung: KAPUTT }, /gel-abholung\.json nicht lesbar/, u => fs.rmSync(path.join(u.dir, 'sekretaer/gel-abholung.json'))],
+  ['Anmeldeangabe fehlt', { konfig: { ...KONFIG, depot: '' } }, /fehlt depot/, u => u.schreibe('sekretaer/gel-portal-konfig.json', KONFIG)],
+  ['Passwort fehlt', { konfig: KONFIG }, /Passwort fehlt/, () => {}],
+  ['Konfiguration kaputt', { konfig: KAPUTT }, /gel-portal-konfig\.json repariert|GEL-Portal unklar/, u => u.schreibe('sekretaer/gel-portal-konfig.json', KONFIG)],
+]) {
+  test(`Stoerung (${name}): steht auf Karte und im Bericht, solange sie besteht, danach ein Upload`, async (t) => {
+    const u = await umgebung(t, lage);
+    if (lage.abholung) u.schreibe('sekretaer/gel-abholung.json', lage.abholung);
+    for (let i = 0; i < 4; i += 1) await u.takt();
+    assert.match(u.karte().gel.text, grund);
+    assert.match(imBericht(u), grund);
+    beheben(u);
+    assert.equal((await u.portalLauf()).uploads, 1);
+    assert.match(u.karte().gel.text, IM_PORTAL);
+    assert.equal(u.speditionsmails(), 0);
+  });
+}
+
+// Was der Dienst nie anlegt, darf nicht still liegen bleiben: Auftragstext und Entwurf wie ohne Portal.
+const masse = (b, l) => (a) => { const p = a.lineItems.nodes[0]; p.customAttributes[0].value = `${b} × ${l} cm`; p.quantity = p.currentQuantity = p.unfulfilledQuantity = Math.round(b * l / 100); };
+const vorTagen = n => (a) => { a.createdAt = new Date(JETZT - n * 86_400_000).toISOString(); };
+const NICHT_IM_DIENST = {
+  'Bestellung älter als 90 Tage': vorTagen(91),
+  'Stück zu groß, 400 × 1500 cm': masse(400, 1500),
+  'Stück zu groß, 205 × 2500 cm': masse(205, 2500),
+};
+for (const [name, bestellung] of Object.entries(NICHT_IM_DIENST)) {
+  for (const [lage, konfig] of [['Schalter an', KONFIG], ['Konfiguration kaputt', KAPUTT]]) {
+    test(`kein Fall fuer den Dienst (${name}, ${lage}): Auftragstext und ein Entwurf, kein Upload`, async (t) => {
+      const u = await umgebung(t, { konfig, bestellung });
+      assert.deepEqual(u.api._gelKandidaten(u.dir), []);
+      assert.equal(u.karte().gel, null);
+      await u.takt();
+      await u.takt();
+      assert.match(u.karte().unterlagen.spedition.text, /bitte um Abholung und Zustellung/);
+      assert.equal((await u.knopf()).schon, true);
+      assert.deepEqual([(await u.portalLauf()).uploads, u.speditionsmails()], [0, 1]);
+    });
+  }
+}
+
+test('jeder Ausschluss des Dienstes: Karte zeigt Auftragstext oder Grund, "läuft über das Portal" nur mit Upload', async (t) => {
+  const lieferung = (a, o) => { Object.assign(a.shippingAddress, o); };
+  const faelle = {
+    ...NICHT_IM_DIENST,
+    'genau 90 Tage': vorTagen(90),
+    'normal': () => {},
+    'Testbestellung': (a) => { a.test = true; },
+    'storniert': (a) => { a.cancelledAt = '2026-12-02T10:00:00Z'; },
+    'Abholung im Laden': (a) => { a.shippingLine.title = 'Abholung im Laden'; },
+    'Packstation': a => lieferung(a, { address1: 'Packstation 101' }),
+    'klein genug fuer GLS': masse(100, 150),
+    'ohne Mass': (a) => { a.lineItems.nodes[0].customAttributes = []; },
+    'Sonderform': (a) => { a.lineItems.nodes[0].customAttributes[1].value = 'Sonderform'; },
+    'Telefon fehlt': a => lieferung(a, { phone: null }),
+    'Strasse fehlt': a => lieferung(a, { address1: null }),
+    'PLZ fehlt': a => lieferung(a, { zip: null }),
+    'Name fehlt': a => lieferung(a, { name: null }),
+  };
+  const pruefe = async (name, u) => {
+    const k = u.karte();
+    if (!k || !['GEL', 'Spedition'].includes(k.weg?.weg)) return 'keine Speditionskarte';
+    const uploads = (await u.portalLauf()).uploads;
+    if (k.gel === null) {
+      assert.ok(k.unterlagen.spedition?.text, `${name}: weder Auftragstext noch Grund`);
+      assert.equal(uploads, 0, `${name}: Auftragstext und Upload zugleich`);
+      return 'Auftragstext';
+    }
+    assert.equal(UEBER_PORTAL.test(k.gel.text), uploads === 1, `${name}: ${k.gel.text}`);
+    if (!uploads) assert.ok(k.gel.kurz, `${name}: Grund fehlt im Versandbericht`);
+    return uploads ? 'Portal' : 'Grund';
+  };
+  const ergebnis = {};
+  for (const [name, bestellung] of Object.entries(faelle)) ergebnis[name] = await pruefe(name, await umgebung(t, { konfig: KONFIG, bestellung }));
+  assert.equal(ergebnis.normal, 'Portal');
+  assert.equal(ergebnis['Telefon fehlt'], 'Grund');
+  for (const name of Object.keys(NICHT_IM_DIENST)) assert.equal(ergebnis[name], 'Auftragstext', name);
+
+  // Ein kuenftiger Ausschluss, den hier noch niemand kennt: der Dienst laesst die Bestellung aus oder scheitert daran.
+  const neu = await umgebung(t, { konfig: KONFIG });
+  neu.api._gelKandidaten = () => [];
+  assert.equal(await pruefe('neuer Ausschluss', neu), 'Auftragstext');
+  const kaputt = await umgebung(t, { konfig: KONFIG });
+  const echt = kaputt.api._gelKandidaten;
+  kaputt.api._gelKandidaten = (_d, _k, unberechnet) => { unberechnet?.add(BESTELLUNG); return []; };
+  assert.equal(await pruefe('nicht berechenbar', kaputt), 'Grund');
+  kaputt.api._gelKandidaten = () => { throw new Error('x'); };
+  assert.match(kaputt.karte().gel.text, /konnte diese Sendung nicht für das GEL-Portal berechnen/);
+  kaputt.api._gelKandidaten = echt;
+  t.diagnostic(JSON.stringify(ergebnis));
+});
 
 for (const [name, lage] of [
   ['Schalter aus, nicht im Portal', { konfig: aus }],

@@ -4488,7 +4488,9 @@ Alles, was Zeit kostet, steht fertig da; der Mensch macht nur den letzten Klick 
 - **Je Sendung höchstens ein Auftragsweg:** `gelAuftragsweg` (`operations/lib/gel-portal.mjs`) entscheidet für Karte,
   Knopf, Entwurf und Bericht. Ist das GEL-Portal eingeschaltet, die Sendung schon dort oder der Stand unklar (Datei
   kaputt oder verschwunden), gibt es keinen Auftragstext und keinen Entwurf; die Karte nennt den Grund. Liegt schon ein
-  Entwurf, lädt `gelLauf` nichts hoch und meldet es einmal per Telegram, bis ein Mensch entschieden hat.
+  Entwurf, lädt `gelLauf` nichts hoch und meldet es einmal per Telegram, bis ein Mensch entschieden hat. Ob der Dienst
+  eine Sendung anlegt, sagt allein seine Kandidatenliste (`_gelKandidaten`): Was er auslässt (älter als 90 Tage, zu
+  groß), behält Auftragstext und Entwurf. Hält eine Störung den Upload auf, steht sie auf Karte und im Bericht.
 - **Sendungsnummer zurück:** Karte (Feld → `POST /api/einkauf/auftragsstatus`, Schritt „raus“ mit Nummer, Dienst und
   Kundenmail, doppelte Nummer wie im Dialog nur nach Bestätigung) oder Telegram: `erkenneVersandBefehl` versteht „V3 GLS
   12345678901“, „#1271 GEL 1234“, „V3 Spedition 777“, „V3 abgeholt“; `merkeVersandBefehl` legt ihn in

@@ -4269,7 +4269,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     },
 
     /** GEL-Kandidaten aus allen frischen Auftraegen: Rohwerte je Position (Lexikon + Bestellposition), Rohbestellung fuer Anschrift und Telefon. */
-    _gelKandidaten(dir, k = this._lieferantenKontext()) {
+    _gelKandidaten(dir, k = this._lieferantenKontext(), unberechnet = new Set()) {
       if (!k.modell) return [];
       let katalog = [];
       try { katalog = this._lexikonProdukte(); } catch { /* ohne Artikeldaten fehlen Gewicht/Dicke */ }
@@ -4285,7 +4285,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           const produkte = p.handle ? katalog.filter(x => x?.handle === p.handle) : [];
           return packhilfeDaten({ position: p, rohPosition: r.length === 1 ? r[0] : null, produkt: produkte.length === 1 ? produkte[0] : null });
         };
-        try { return gelKandidat({ auftrag, roh, datenFuer, statusAlle: k.statusAlle, tarif, jetzt, glsMax }); } catch (e) { logFehler('versand-vorbereitung', `GEL ${auftrag?.name || ''}: ${String(e?.message || e).split('\n')[0]}`); return null; }
+        try { return gelKandidat({ auftrag, roh, datenFuer, statusAlle: k.statusAlle, tarif, jetzt, glsMax }); } catch (e) { logFehler('versand-vorbereitung', `GEL ${auftrag?.name || ''}: ${String(e?.message || e).split('\n')[0]}`); unberechnet.add(auftrag?.id); return null; }
       }).filter(Boolean);
     },
 
@@ -4298,9 +4298,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const kandidaten = versandKandidaten({ privat: dir, jetzt: now(), auftraege: k.modell.auftraege.filter(a => !ruhen.has(a.id)), statusAlle: k.statusAlle, packFuer: this._versandPackFuer(dir), tarif, abholPlz: VERSAND_LADEN.plz });
       // Je Sendung ein Auftragsweg: `gel` sagt Karte, Knopf, Entwurf und Bericht, ob das GEL-Portal schon dran ist.
       const bereit = kandidaten.filter(c => c.bereit);
-      let gelKandidaten = null;
-      if (bereit.some(c => ['GEL', 'Spedition'].includes(c.weg?.weg))) { try { gelKandidaten = this._gelKandidaten(dir, k); } catch { /* fehlende Angabe bleibt ungenannt, gesperrt wird trotzdem */ } }
-      for (const c of bereit) c.gel = gelAuftragsweg({ privat: dir, kandidat: c, gelKandidaten });
+      const unberechnet = new Set(); let dienst = []; let alleUnberechnet = false;
+      if (bereit.some(c => ['GEL', 'Spedition'].includes(c.weg?.weg))) {
+        try { dienst = this._gelKandidaten(dir, k, unberechnet); } catch { alleUnberechnet = true; }
+      }
+      for (const c of bereit) c.gel = gelAuftragsweg({ privat: dir, kandidat: c, dienst: dienst.find(x => x.orderId === c.orderId) || null, unberechnet: alleUnberechnet || unberechnet.has(c.orderId) });
       return { modell: k.modell, kandidaten, tarif: Boolean(tarif) };
     },
 

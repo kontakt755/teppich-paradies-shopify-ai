@@ -119,7 +119,7 @@ export function versandKarteHtml(k, { lesend = false, entwuerfeLink = '' } = {})
     + `<div class="field"><label for="vvD-${esc(k.nr)}">Versanddienst</label><select id="vvD-${esc(k.nr)}" name="dienst">${dienste}</select></div></div>`
     + `<p class="small muted">Bucht in Shopify als versendet – der Kunde bekommt die Versandmail von Shopify. Per Telegram: „${esc(k.nr)} ${esc(wegName === 'Spedition' ? 'Spedition' : wegName || 'GLS')} Nummer“.</p>`
     + `<p><button type="submit" class="btn btn-primary">Als versendet buchen</button> ${k.easyConnect ? '' : portal}</p></form>`;
-  if (k.easyConnect) return `<article class="card vv-karte" data-vv-karte="${esc(k.orderId)}">${kopf}${weg}${teil}${packs}${easyConnectHtml(k, { lesend, portal, handForm: buchen })}</article>`;
+  if (k.easyConnect) return `<article class="card vv-karte" data-vv-karte="${esc(k.orderId)}">${kopf}${weg}${gel}${teil}${packs}${easyConnectHtml(k, { lesend, portal, handForm: buchen })}</article>`;
   return `<article class="card vv-karte" data-vv-karte="${esc(k.orderId)}">${kopf}${weg}${gel}${teil}${packs}${kopier}${sped}${buchen}</article>`;
 }
 

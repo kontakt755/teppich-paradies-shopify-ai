@@ -111,6 +111,7 @@ test('Karte easyConnect: kein Kopierblock, "Label erstellt" ist nicht verschickt
   const offen = versandKarteHtml(gls({ easyConnect: { stand: 'offen', nummern: [] } }));
   assert.match(offen, /Kommt über easyConnect: Label noch nicht erstellt/);
   assert.match(offen, /easyConnect öffnen/);
+  assert.match(versandKarteHtml(gls({ easyConnect: { stand: 'offen', nummern: [] }, gel: { sperre: true, text: 'Schon im Portal.', entwurf: false } })), /<p class="notice warn small">Schon im Portal\.<\/p>/);
   assert.doesNotMatch(offen, /Felder für das GLS-Portal/);
   assert.doesNotMatch(offen, /type="hidden" name="nummer"/);
   assert.match(offen, /Nummer kommt nicht an\? Von Hand eintragen/);
