@@ -314,7 +314,10 @@ test('starteClaude: beim Zeitlimit endet die ganze Prozessgruppe, auch ein Enkel
   while (!pidAusDatei() && !fertig) await pause(20);
   const pid = pidAusDatei();
   assert.ok(pid > 0 && lebt(pid), 'der Enkel laeuft, bevor das Zeitlimit kommt');
-  t.mock.timers.tick(1500);
+  t.mock.timers.tick(1499);
+  await pause(100);
+  assert.ok(!fertig && lebt(pid), 'vor dem Zeitlimit wird nichts beendet');
+  t.mock.timers.tick(1);
   const r = await lauf;
   assert.equal(r.zeitlimit, true);
   // Der Enkel schliefe 60 s: endet er in dieser Frist, dann durch das Signal an die Gruppe.

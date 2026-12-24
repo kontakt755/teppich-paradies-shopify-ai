@@ -244,7 +244,9 @@ test('haengendes browser.close beendet den eigenen Browserprozess begrenzt vor d
   lauf.browserSetzen({ process: () => browserKind, close: () => new Promise(() => {}) });
   try {
     // Begrenzt beendet und Kopie geloescht: nach vollstaendiger Pruefung nur ein Hinweis (w-216).
-    await assert.rejects(lauf.aufraeumen(), e => /Browser beendet sich nicht/.test(e.message)
+    // Bricht close nie ab, soll der Test rot werden statt endlos zu haengen: eigene Obergrenze 20 s.
+    const obergrenze = new Promise((_, fehler) => { setTimeout(() => fehler(new Error('aufraeumen() endet nicht')), 20_000).unref(); });
+    await assert.rejects(Promise.race([lauf.aufraeumen(), obergrenze]), e => /Browser beendet sich nicht/.test(e.message)
       && e.datenErhalten === false && aufraeumFehlerNurHinweis(e, { fertig: true }) && !aufraeumFehlerNurHinweis(e, { fertig: false }));
     assert.equal(browserKind.exitCode, 0);
     assert.equal(fs.existsSync(daten), false);

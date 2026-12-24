@@ -27,6 +27,7 @@ test('privatRuhe: nur Eingaben im Privatordner zaehlen, nicht Protokolle und Syn
   fs.writeFileSync(path.join(dir, 'aktualisierung.json'), '{}');
   fs.mkdirSync(path.join(dir, 'lexikon')); fs.writeFileSync(path.join(dir, 'lexikon', 'produkte.json'), '[]');
   assert.deepEqual(privatRuhe(dir, { jetzt }), { ruhig: true, datei: 'muster-packen.json', alterSekunden: 300 });
+  assert.equal(privatRuhe(dir).ruhig, true, 'ohne `jetzt` gilt die laufende Uhr'); // aelter wird die Datei unter Last nur weiter
   fs.writeFileSync(path.join(dir, 'auftragsstatus.json'), '{}');
   const r = privatRuhe(dir);
   assert.equal(r.ruhig, false);
