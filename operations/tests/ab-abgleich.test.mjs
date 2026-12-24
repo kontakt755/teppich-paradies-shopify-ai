@@ -1,7 +1,7 @@
 // AB-Abgleich: gelesene Auftragsbestaetigung gegen die Bestellposition. Alle Artikel, Nummern, Masse und Daten sind erfunden.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { abAbgleich, abAbgleichText, befundTexte, befundZeilen } from '../lib/ab-abgleich.mjs';
+import { abAbgleich, abAbgleichText, befundTexte, befundZeilen, ungeklaerteAeltere } from '../lib/ab-abgleich.mjs';
 
 const JETZT = new Date('2099-03-20T10:00:00Z');
 const O1 = 'gid://shopify/Order/9001';
@@ -419,4 +419,30 @@ test('passt nennt nur, was wirklich verglichen wurde', () => {
   for (const farben of [['082', null], [null, '082']]) {
     assert.deepEqual(einer(beleg(farben.map((farbe, i) => abPos({ pos: `0${i}`, farbe }))), zwei).verglichen, ['Artikel', 'Maß', 'Menge'], String(farben));
   }
+});
+
+test('Aeltere Abweichung: geklaert nur, wenn eine neuere AB dieselbe Position nennt, ganz pruefbar ist und genau diesen Punkt verglichen hat', () => {
+  const alt = beleg([abPos({ farbe: '099' })], { id: 'alt', nummer: 'XX1', datum: '2099-03-10T08:00:00Z' });
+  const neu = (teil, mehr = {}) => beleg([abPos(teil)], { id: 'neu', nummer: 'XX2', datum: '2099-03-14T08:00:00Z', ...mehr });
+  const p2 = position({ lineItemId: 'L2', artikel: 'ANDERS9', titel: 'Zweites', produktname: 'Zweites', farbnummer: '11' });
+  const offen = (belege, positionen = [position()], neueste = {}) => ungeklaerteAeltere(lauf(belege, positionen).befunde, { belegId: 'neu', datum: '2099-03-14T08:00:00Z', orderId: O1, lieferant: 'A', ...neueste })
+    .map(f => [f.belegId, f.abweichungen.map(x => x.art).join()]);
+  const bleibt = [['alt', 'farbe']];
+  assert.deepEqual(offen([alt]), bleibt, 'neueste ungelesen: kein Befund');
+  assert.deepEqual(offen([alt, neu({})]), [], 'gleiche Position, Farbe passt');
+  assert.deepEqual(offen([alt, neu({ farbe: '098' })]), [], 'weicht selbst in der Farbe ab: ihr Punkt steht schon da');
+  assert.deepEqual(offen([alt, neu({ farbe: null })]), bleibt, 'neuere nennt keine Farbe');
+  const andereNummer = neu({ artikel: 'TESTB7' });
+  assert.deepEqual([einer(andereNummer, position()).stand, einer(andereNummer, position()).verglichen.includes('Farbe')], ['offen', true]);
+  assert.deepEqual(offen([alt, andereNummer]), bleibt, 'neuere nicht ganz pruefbar, auch wenn die Farbe passt');
+  assert.deepEqual(offen([alt, neu({ artikel: 'ANDERS9', bezeichnung: 'Zweites', farbe: '11' })], [position(), p2]), bleibt, 'neuere nennt eine andere Position');
+  assert.deepEqual(offen([alt], undefined, { orderId: 'gid://shopify/Order/9002' }), [], 'andere Bestellung');
+  assert.deepEqual(offen([alt], undefined, { lieferant: 'B' }), [], 'anderer Lieferant');
+  assert.deepEqual(offen([alt], undefined, { belegId: 'alt', datum: '2099-03-10T08:00:00Z' }), [], 'nie die neueste selbst');
+  // Lieferanschrift gilt der ganzen AB: geklaert erst mit verglichener Postleitzahl
+  const direkt = [position({ direkt: true, lieferPlz: '01234' })];
+  const mitPlz = (b, plz) => ({ ...b, pdf: { ...b.pdf, lieferPlz: plz } });
+  const falsch = mitPlz(beleg([abPos({})], { id: 'alt', nummer: 'XX1', datum: '2099-03-10T08:00:00Z' }), ['09999']);
+  assert.deepEqual(offen([falsch, neu({})], direkt), [['alt', 'anschrift']], 'neuere ohne Postleitzahl');
+  assert.deepEqual(offen([falsch, mitPlz(neu({}), ['01234'])], direkt), []);
 });

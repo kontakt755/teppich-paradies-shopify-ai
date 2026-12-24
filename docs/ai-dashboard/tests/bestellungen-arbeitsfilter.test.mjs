@@ -311,13 +311,51 @@ test('AB-Abgleich an der Bestellung: Abweichung gelb und unter "Wir sind dran", 
   assert.match(auf, /Zweiter Punkt/);
   assert.match(auf, /gilt auch für #9009/);
   assert.match(auf, /data-ls-ab-beleg="b-OFFEN"/);
-  assert.match(auf, /class="bq-ab-leise"[^>]*>AB verglichen: Menge, Maß/);
+  assert.match(auf, /class="bq-ab-leise"[^>]*>AB verglichen: Menge, Maß passt \(Artikelnummer nicht verglichen\)\. Alles andere bitte selbst ansehen, auch Lieferweg und Zuschläge\./);
   const lesen = zeig({ belege: belege(true), lesend: true });
   assert.match(lesen, /AB weicht ab/);
   assert.doesNotMatch(lesen, /data-ls-ab-beleg/);
   // geprueft und vermerkt: der Hinweis verschwindet sofort, nicht erst mit dem naechsten Abruf der Belege
   const geprueft = zeilen.map(z => ({ ...z, positionsstatus: { L1: { ...z.positionsstatus.L1, beschaffung: { ab: { nummer: '1' } } } } }));
   assert.doesNotMatch(ansicht('tab=bestellungen', geprueft, { belege: belege(true) }).html, /bq-abgleich|AB weicht ab/);
+});
+
+test('AB weicht ab ist immer als Plakette da: auch wenn ein anderer Grund die Ampel gewinnt oder die Bestellung abgehakt ist, sonst genau einmal', () => {
+  const mit = teil => ({ daten: { verfuegbar: true, belege: [{ id: 'alt', viewUrl: 'https://mail.example/alt' }, { id: 'neu', viewUrl: 'https://mail.example/neu' }],
+    abweichungen: [{ art: 'ab_pruefen', orderId: 'X', orderName: 'X', belegId: 'neu', datum: '2026-10-21', positionen: [{ lineItemId: 'L1', titel: 'Testteppich' }], ...teil }] } });
+  const abweichung = { stand: 'abweichung', verglichen: [], nichtVerglichen: [], zeilen: [{ art: 'abweichung', text: 'Menge weicht ab' }] };
+  const bestellt = { L1: { status: 'bestellt', bestelltAm: new Date().toISOString() } };
+  const plaketten = html => html.split('</span>AB weicht ab</span>').length - 1;
+  const zeig = (extra, teil = { befund: abweichung }, opt = {}) => ansicht('tab=bestellungen&bfilter=alle', [{ ...warenZeile('X', [wp('L1')], bestellt), orderId: 'X', ...extra }], { belege: mit(teil), lesend: false, ...opt }).html;
+  // Tabelle und Karte: je eine Plakette
+  assert.equal(plaketten(zeig({})), 2, 'gewinnt selbst: nicht doppelt');
+  const rueckruf = zeig({ rueckrufThema: 'Testthema' });
+  assert.match(rueckruf, /Rückruf offen/, 'die Rangfolge der Ampel bleibt');
+  assert.equal(plaketten(rueckruf), 2, 'roter Grund gewinnt');
+  const termin = zeig({ terminOffen: true });
+  assert.match(termin, /Liefertag mit Kunde ausmachen/);
+  assert.equal(plaketten(termin), 2, 'anderer gelber Zusatzgrund gewinnt');
+  assert.equal(plaketten(zeig({ abgehakt: { zeit: new Date().toISOString() } })), 2, 'abgehakt');
+  assert.equal(plaketten(zeig({ rueckrufThema: 'Testthema' }, { befund: { ...abweichung, stand: 'offen', zeilen: [{ art: 'offen', text: 'nicht prüfbar' }] } })), 0, 'nur bei Abweichung');
+
+  // aeltere AB wich ab, die neueste ist ungelesen (ohne Befund) oder nicht pruefbar
+  const aeltere = [{ ...abweichung, belegId: 'alt', datum: '2026-10-12' }];
+  const ungelesen = zeig({}, { aeltere });
+  assert.equal(plaketten(ungelesen), 2);
+  assert.match(ungelesen, /class="bq-handgriff">Auftragsbestätigung mit der Bestellung vergleichen</, 'die Bestellung ist dran, nicht nur beschriftet');
+  assert.match(ungelesen, /class="bq-ab-warn">Menge weicht ab</);
+  assert.match(ungelesen, /class="bq-ab-hinweis">Neuere AB vom  noch nicht geprüft</);
+  assert.match(ungelesen, /mail\.example\/alt"[^>]*>Ältere AB ansehen<[\s\S]*mail\.example\/neu"[^>]*>Neuere AB ansehen</);
+  assert.match(ungelesen, /data-ls-ab-beleg="neu"/, 'geprueft wird die neueste');
+  const offen = zeig({}, { aeltere, befund: { stand: 'offen', zeilen: [{ art: 'offen', text: 'Farbe <x>' }] } });
+  assert.match(offen, /noch nicht geprüft<[\s\S]*AB nicht ganz prüfbar: Farbe &lt;x&gt;</);
+  // weicht auch die neuere ab: beide Punkte, eine Plakette, ein Knopf je Ansicht
+  const beide = zeig({ rueckrufThema: 'Testthema' }, { aeltere, befund: { ...abweichung, zeilen: [{ art: 'abweichung', text: 'Farbe weicht ab' }] } });
+  assert.match(beide, />Menge weicht ab<[\s\S]*>Farbe weicht ab</);
+  assert.equal(plaketten(beide), 2);
+  assert.equal(beide.split('data-ls-ab-beleg="neu"').length - 1, 2);
+  assert.equal(plaketten(zeig({ rueckrufThema: 'Testthema' }, { aeltere, befund: { stand: 'passt', verglichen: ['Menge'], zeilen: [] } })), 2, 'neuere passt zu einer anderen Position');
+  assert.doesNotMatch(zeig({}, { aeltere }, { lesend: true }), /data-ls-ab-beleg/);
 });
 
 test('Storno vom Lieferanten: Knopf "Storno erledigt" an der Bestellung, auch an abgehakten und versendeten; "lesen" sieht nur die Mail', () => {

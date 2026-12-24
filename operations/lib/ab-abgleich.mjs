@@ -184,7 +184,8 @@ function fassungsAenderungen(alt, neu) {
  *   der Bestellung) und `unterwegs` (schon raus oder am Versandtag berechnet)
  * @param {{jetzt?:Date, tage?:number, eigenePlz?:string[]}} [opt]  nur AB der letzten `tage`; `eigenePlz` = wir und unser Kettler
  * @returns {{befunde:{belegId:string, datum:string, lieferant:string, belegnummer:string|null, orderIds:string[], orderNames:string[],
- *   stand:'abweichung'|'hinweis'|'offen'|'passt', verglichen:string[], nichtVerglichen:string[], abweichungen:object[], hinweise:object[], offen:object[], flaechen:{lineItemId:string, m2:number}[]}[],
+ *   stand:'abweichung'|'hinweis'|'offen'|'passt', verglichen:string[], nichtVerglichen:string[], abweichungen:object[], hinweise:object[], offen:object[], flaechen:{lineItemId:string, m2:number}[],
+ *   positionen:string[]}[],  (positionen = Bestellpositionen, die diese AB nennt)
  *   zahlen:{ab:number, geprueft:number, ohneBestellung:number, nichtGelesen:number, passt:number, abweichung:number, hinweis:number, offen:number}}}
  */
 export function abAbgleich(belege = [], positionen = [], { jetzt = new Date(), tage = 45, eigenePlz = [] } = {}) {
@@ -218,7 +219,7 @@ export function abAbgleich(belege = [], positionen = [], { jetzt = new Date(), t
     const fassung = geaendert.length ? [{ art: 'fassung', abPos: null, lineItemId: null, text: `Neue Fassung der AB: ${geaendert.join('; ')}` }] : [];
     const befund = { belegId: b.id, datum: b.datum, lieferant: b.lieferant, belegnummer: b.pdf.ab.belegnummer ?? null,
       orderIds: [...new Set(eigene.map(p => p.orderId))], orderNames: [...new Set(eigene.map(p => p.orderName))],
-      abweichungen: [...a.abweichungen, ...r.abweichungen, ...t.abweichungen], hinweise: [...fassung, ...r.hinweise, ...t.hinweise], offen: [...a.offen, ...r.offen], flaechen: r.flaechen,
+      abweichungen: [...a.abweichungen, ...r.abweichungen, ...t.abweichungen], hinweise: [...fassung, ...r.hinweise, ...t.hinweise], offen: [...a.offen, ...r.offen], flaechen: r.flaechen, positionen: [...r.getroffen],
       verglichen: [...r.verglichen, ...(t.verglichen ? ['Liefertermin'] : []), ...(a.verglichen ? ['Postleitzahl'] : [])], nichtVerglichen: r.nichtVerglichen };
     befunde.push(befund);
     for (const id of r.getroffen) bestaetigt.set(id, [...(bestaetigt.get(id) ?? []), befund]);
@@ -243,6 +244,24 @@ export function abAbgleich(belege = [], positionen = [], { jetzt = new Date(), t
   const rang = { abweichung: 0, hinweis: 1, offen: 2, passt: 3 };
   befunde.sort((a, b) => rang[a.stand] - rang[b.stand] || String(b.datum).localeCompare(String(a.datum)));
   return { befunde, zahlen };
+}
+
+const WORT_JE_ART = { menge: 'Menge', mass: 'Maß', farbe: 'Farbe', termin: 'Liefertermin', anschrift: 'Postleitzahl' };
+/**
+ * Abweichungen aelterer AB, die keine neuere geklaert hat - die Ansicht zeigt je Bestellung sonst nur die neueste AB. Geklaert ist ein
+ * Punkt nur, wenn eine neuere AB dieselbe Position nennt, ganz pruefbar war und genau das verglichen hat (passt oder weicht selbst ab).
+ * @param {object[]} befunde  aus `abAbgleich`
+ * @param {{belegId:string, datum:string, orderId:string, lieferant:string}} neueste  die AB, die an der Bestellung steht
+ * @returns {object[]} Befunde (neueste zuerst), `abweichungen` nur mit den ungeklaerten Punkten
+ */
+export function ungeklaerteAeltere(befunde, neueste) {
+  const hier = befunde.filter(f => f.lieferant === neueste.lieferant && f.orderIds.includes(neueste.orderId));
+  const geklaert = (alt, x) => hier.some(n => String(n.datum) > String(alt.datum) && !n.offen.length
+    && (x.lineItemId ? [x.lineItemId] : alt.positionen).every(id => n.positionen.includes(id))
+    && (n.verglichen.includes(WORT_JE_ART[x.art]) || n.abweichungen.some(y => y.art === x.art && y.lineItemId === x.lineItemId)));
+  return hier.filter(f => f.belegId !== neueste.belegId && String(f.datum) < String(neueste.datum))
+    .map(f => ({ ...f, abweichungen: f.abweichungen.filter(x => !geklaert(f, x)), hinweise: [], offen: [] }))
+    .filter(f => f.abweichungen.length).sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
 }
 
 /** Eine Zeile je Befund fuer Terminal und Beleg-Zeile: erst Abweichungen, dann Hinweise, dann was nicht pruefbar war. */
