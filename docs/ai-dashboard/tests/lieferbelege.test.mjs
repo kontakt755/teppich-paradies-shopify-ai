@@ -1202,4 +1202,11 @@ test('AB-Abgleich im Server: falsche Liefer-Postleitzahl faellt auf, die Terminm
   assert.match(meldungen()[0].text, /AB nennt Postleitzahl 01243, in der Bestellung steht 01234/);
   assert.equal(setzeBelegvermerke(f, [{ ...pos, art: 'rechnung', belegId: 'r1', datum: '2026-10-14T08:00:00Z', amVersandtag: true }], { jetzt: JETZT }).gesetzt.length, 1);
   assert.deepEqual(meldungen().map(a => a.art), ['anschrift']);
+  // Lieferweg weder vermerkt noch am Produkt: die fremde Postleitzahl ist dann nicht pruefbar, aber sie steht da
+  const ohneWeg = leseAlle(f);
+  delete ohneWeg[`${pos.orderId}::${pos.lineItemId}`].ueber;
+  schreibeAlle(f, ohneWeg);
+  assert.deepEqual(meldungen(), []);
+  const api = apiFuer(dir);
+  assert.match(api._abAbgleich().befunde.find(b => b.belegId === 'm4').offen[0].text, /Lieferanschrift nicht prüfbar: AB nennt Postleitzahl 01243, der Lieferweg ist nicht vermerkt/);
 });

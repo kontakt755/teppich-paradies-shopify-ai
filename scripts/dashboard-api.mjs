@@ -3448,7 +3448,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       try { lieferzeit = new Map(this._lexikonProdukte().map(p => [p?.handle, p?.lieferzeit])); } catch { /* ohne Lexikon fehlt nur der Terminvergleich mit dem Shop */ }
       const positionen = offenePositionenAus(k.modell.auftraege, k.statusAlle).map((p) => {
         const e = k.statusAlle?.[`${p.orderId}::${p.lineItemId}`] ?? null;
-        return { ...p, termin: e?.beschaffung?.liefertermin ?? null, shopLieferzeit: lieferzeit.get(roh.get(p.lineItemId)?.handle) ?? null, direkt: gehtDirekt(roh.get(p.lineItemId), e), lieferPlz: plzJe.get(p.orderId) ?? null,
+        // "ueber uns" ohne Vermerk ist nur die Vorgabe, wenn am Produkt kein Direktweg steht: dann ist der Weg nicht bekannt (null).
+        const weg = lieferwegVon(roh.get(p.lineItemId), e);
+        return { ...p, termin: e?.beschaffung?.liefertermin ?? null, shopLieferzeit: lieferzeit.get(roh.get(p.lineItemId)?.handle) ?? null, direkt: weg?.weg === 'uns' && !weg.belegt ? null : gehtDirekt(roh.get(p.lineItemId), e), lieferPlz: plzJe.get(p.orderId) ?? null,
           unterwegs: ['raus', 'geliefert', 'erledigt'].includes(e?.status) || versandVorschlag(roh.get(p.lineItemId) ?? {}, e) !== null };
       });
       const a = k.stammdaten?.absender;

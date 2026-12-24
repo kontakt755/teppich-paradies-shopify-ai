@@ -2369,7 +2369,9 @@ Aktion `ablehnen`: diese Bestellung wird für den Beleg nicht wieder vorgeschlag
 Positionen mit der Bestellung (`ordneAbZu` mit `streng`): Menge, Maß, Farbe und Liefertermin (gegen den eingetragenen
 Termin, sonst gegen die Lieferzeit im Shop; entfällt, wenn die Ware unterwegs ist), bei Direktlieferung die Postleitzahl.
 Ist ein Bestellmaß gespeichert, zählt nur dieses (`befundBeleg`, `kettel-masspruefung.mjs`), danach die Stückzahl. `abweichung` nur, wenn beide Seiten lesbar sind und sich
-widersprechen; fehlende, unbekannte und doppelt bestätigte Positionen sind Hinweise, nicht Vergleichbares bleibt `offen`.
+widersprechen; fehlende, unbekannte, zu viel und doppelt bestätigte Positionen sind Hinweise, nicht Vergleichbares bleibt `offen`
+und steht mit Grund da – auch die Postleitzahl, wenn die AB trotz Direktlieferung nur unsere nennt, bei einer Sammel-AB eine
+fehlt, die Bestellung kein Lieferziel hat oder die AB eine fremde nennt und der Lieferweg nicht vermerkt ist.
 Ausgabe: `npm run -s belege -- ab-abgleich [--tage 45] [--alle]` (Exit 1 = Abweichung, 2 = keine AB geprüft). Mit
 `npm run -s belege -- schalter ab-abgleich scharf` steht das Ergebnis neben „AB prüfen“ im Reiter Belege; Standard aus. Der
 Abgleich bucht nichts und setzt nie „AB geprüft“.

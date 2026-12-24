@@ -354,3 +354,13 @@ test('Vorschlag mit gespeichertem Bestellmass: gleich zaehlt, die Zugabe des Lie
   assert.equal(mit(313), 'sicher');
   assert.equal(mit(322), 'mehrdeutig', '322 waere nur Bestellmass plus Zugabe');
 });
+
+test('Vorschlag: das Bestellmass zaehlt auch, wenn das Fertigmass allein nicht passen wuerde', () => {
+  // 18 cm laenger als das Fertigmass - mehr als die Zugabe, aber genau so bestellt
+  const pos = bestellmass => offen({ menge: { m2: 7.13, lfm: null, stueck: null }, masse: [{ laengeCm: 310, breiteCm: 230 }], bestellmass });
+  const a = ab([{ ...TEPPICH, menge: 7.64, masse: [{ laengeCm: 328, breiteCm: 233 }] }]);
+  const r = ordneAbZu(a, [pos({ v: 1, stueck: 1, bestellt: { b: 233, l: 328 }, kettel: { b: 230, l: 310 } })]);
+  assert.equal(r.status, 'sicher');
+  assert.ok(r.positionen[0].belege.includes('mass'));
+  assert.equal(ordneAbZu(a, [pos(null)]).status, 'mehrdeutig', 'ohne Bestellmass weicht das Mass ab');
+});
