@@ -114,13 +114,15 @@ export function ungeoeffneteMails({ verlauf = [], eintraege = [], offen = null, 
   const gesendet = eintraege.filter(e => e.art === 'gesendet' && e.gesehen);
   const ab = x => gesendet.find(e => Math.abs(zeit(e.am) - zeit(x.am)) <= 120_000)?.gesehen || x.am;
   const juengste = verlauf.filter(x => x.art === 'ein' && x.id).reduce((a, x) => (!a || zeit(x.am) > zeit(a.am) ? x : a), null);
-  if (!juengste) return { neu: 0, ungeoeffnet: 0 };
+  if (!juengste) return { neu: 0, ungeoeffnet: 0, ids: [] };
   const grenze = Math.max(zeit(juengste.am) - AELTER_TAGE * TAG_MS, ...verlauf.filter(x => x.art === 'aus' || x.art === 'haupt').map(x => zeit(ab(x))), ...eintraege.filter(e => SCHLIESST.includes(e.art) || e.art === 'gesendet').map(e => zeit(e.gesehen || e.am)));
   const neu = verlauf.filter(x => x.art === 'ein' && x.id && zeit(x.am) > grenze);
   // Nur eine wirklich aeltere Kundenmail zaehlt als "aeltere offen". Unsere eigene Mail (die Zeile fuehrt nach einem
   // Nachtrag beim Schreiben dorthin) oder eine Kundenmail derselben Sekunde ist kein Grund, nicht zu fragen (Pruefung PR 3553).
-  if (offen && verlauf.some(x => x.art === 'ein' && x.id === offen && zeit(x.am) < zeit(juengste.am))) return { neu: neu.length, ungeoeffnet: 0 };
-  return { neu: neu.length, ungeoeffnet: neu.filter(x => x.id !== offen && x.gelesen !== true && !geoeffnet.has(x.id)).length };
+  if (offen && verlauf.some(x => x.art === 'ein' && x.id === offen && zeit(x.am) < zeit(juengste.am))) return { neu: neu.length, ungeoeffnet: 0, ids: [] };
+  // `ids`: genau die Mails, nach denen die Rueckfrage fragt; der Verlauf beim Kunden markiert sie (CC-RUNDGANG A7).
+  const ids = neu.filter(x => x.id !== offen && x.gelesen !== true && !geoeffnet.has(x.id)).map(x => x.id);
+  return { neu: neu.length, ungeoeffnet: ids.length, ids };
 }
 
 /** Reihenfolge der Arbeitsliste: Faelliges und Wartendes mit dem aeltesten zuerst, Erledigtes mit dem neuesten. */
@@ -141,6 +143,8 @@ export function zeitWort(iso, jetzt = new Date()) {
   const vorn = tag === tagVon(jetzt) ? 'heute' : tag === tagPlus(jetzt, -1) ? 'gestern' : `${tagKurz(tag)}${tag.slice(0, 4) === tagVon(jetzt).slice(0, 4) ? '' : tag.slice(2, 4)}`;
   return `${vorn} ${uhrVon(d)}`;
 }
+/** Unzustellbar-Meldungen des Mailservers (mailer-daemon@, postmaster@): kein Kunde, der wartet (CC-RUNDGANG A8). */
+export const UNZUSTELLBAR = /^(?:mailer-daemon|postmaster)@/i;
 const ANRUF = Object.freeze({ angerufen: 'angerufen', 'nicht-erreicht': 'nicht erreicht', rueckruf: 'Rückruf vereinbart', 'im-laden': 'war im Laden' });
 
 /**
@@ -166,10 +170,12 @@ export function statusTeile(v, { ich = '', platz = '', jetzt = new Date() } = {}
   else if (offen) dazu('niemand kümmert sich');
   // Mehrere Kundenmails seit unserem letzten Schritt (`neueMails` aus der Uebersicht): vor "Erledigt" in der Zeile alle ansehen.
   if (offen && v.neueMails > 1) dazu(`${v.neueMails} neue Mails`, true);
+  const meldung = UNZUSTELLBAR.test(v.adresse || '');
   if (l.antwort) dazu(`geantwortet ${zeitWort(l.antwort.am, jetzt)}${l.antwort.haupt ? ' aus kontakt@' : l.antwort.wer ? ` (${l.antwort.wer})` : ''}`);
-  else if (['neu', 'wir'].includes(s.art)) dazu('noch nicht geantwortet');
+  else if (['neu', 'wir'].includes(s.art) && !meldung) dazu('noch nicht geantwortet');
   if (l.anruf) dazu(`${ANRUF[l.anruf.art] || 'angerufen'} ${zeitWort(l.anruf.am, jetzt)}${l.anruf.wer ? ` (${l.anruf.wer})` : ''}`);
-  if (s.art === 'neu' || (offen && s.grund)) dazu(`Kunde wartet seit ${zeitWort(s.am, jetzt)}`, true);
+  if (meldung && (s.art === 'neu' || (offen && s.grund))) dazu(`Mail kam nicht an (gemeldet ${zeitWort(s.am, jetzt)})`, true);
+  else if (s.art === 'neu' || (offen && s.grund)) dazu(`Kunde wartet seit ${zeitWort(s.am, jetzt)}`, true);
   else if (offen) dazu(`wir sind dran seit ${zeitWort(s.am, jetzt)}`, true);
   else if (s.art === 'kunde') dazu('wartet auf Kunde');
   else if (s.art === 'lieferant') dazu('wartet auf Lieferant');

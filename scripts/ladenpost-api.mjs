@@ -17,7 +17,7 @@ import { EntwurfFehler, entwurfAus, frageClaude, promptFuer } from '../operation
 import { erzeugeVorschlag, kiSchalter, VorschlagGesperrt } from '../operations/lib/ladenpost-ki.mjs';
 import { alleLieferantenNamen, produktNamenAus } from '../operations/lib/ladenpost-ki-fakten.mjs';
 import { ladenPersonenPfad, lesePersonen } from '../operations/lib/laden.mjs';
-import { offenerPlatzhalter, tagVon, teileZitat, ungeoeffneteMails, vorgangStand } from '../docs/ai-dashboard/lib/ladenpost.mjs';
+import { UNZUSTELLBAR, offenerPlatzhalter, tagVon, teileZitat, ungeoeffneteMails, vorgangStand } from '../docs/ai-dashboard/lib/ladenpost.mjs';
 import { ausVorschlag, kiSendeFehler, kiZeilen } from '../docs/ai-dashboard/lib/ladenpost-ki-senden.mjs';
 import { gesendetAn, leseLadenZugang, ladenPostfachPfad } from '../operations/lib/laden-mails.mjs';
 import { lesePostfach, postfachPfad } from '../operations/lib/nachfass-versand.mjs';
@@ -37,7 +37,6 @@ const MERKEN_AB_TAGE = 14;
  */
 const FENSTER_MAX_TAGE = 120;
 const UEBERSICHT_MERKEN_MS = 3_600_000;
-const UNZUSTELLBAR = /^(?:mailer-daemon|postmaster)@/i;
 const STAND_FRISCH_MS = 90_000;
 const HAUPT_FRISCH_MS = 10 * 60_000;
 const HAUPT_WARTEN_MS = 10_000;
@@ -396,7 +395,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     const laeuft = new Set([...versandAn.values()].flatMap(mp => [...mp.keys()]));
     return Object.entries(versand).flatMap(([adresse, l]) => l.filter(x => x.begonnen && !laeuft.has(x.sendeId)).map(x => ({ ...x, adresse })));
   }
-  const unklarText = u => `${u.wer} hat ${zeitText(u.am, now())} eine Mail an ${u.adresse} begonnen; ob sie rausging, ist unklar. Unter „Gesendet“ steht sie in diesem Fall nicht. Bitte ${u.wer} fragen oder den Kunden anrufen und danach rechts „Ist angekommen“ oder „Nicht angekommen“ klicken.`;
+  const unklarText = u => `${u.wer} hat ${zeitText(u.am, now())} eine Mail an ${u.adresse} begonnen; ob sie rausging, ist unklar. Unter „Gesendet“ steht sie in diesem Fall nicht. Bitte ${u.wer} fragen oder den Kunden anrufen und danach beim Kunden „Ist angekommen“ oder „Nicht angekommen“ klicken.`;
 
   /**
    * Rueckfragen vor dem Versand, eine Regel fuer alle Faelle: jede fremde Spur bei einem Empfaenger, die der Bildschirm
@@ -880,7 +879,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
           r = await schreiben.sendeEinmal(path.join(dir(), 'ladenpost-gesendet.json'), sendeId, versand, { jetzt: now(), pruef: crypto.createHash('sha256').update(JSON.stringify([sendeId, empfaenger, kopien, titel, eigen, (dateien || []).map(d => [d.name, d.inhalt]), teile])).digest('hex') });
         } catch (e) {
           if (e instanceof ApiError) throw e;
-          if (e?.unklar) throw new ApiError(503, 'Es ist nicht sicher, ob die Mail rausging. Unter „Gesendet“ steht sie in diesem Fall nicht. Bitte nicht noch einmal senden, sondern beim Empfänger nachfragen und danach rechts „Ist angekommen“ oder „Nicht angekommen“ klicken.');
+          if (e?.unklar) throw new ApiError(503, 'Es ist nicht sicher, ob die Mail rausging. Unter „Gesendet“ steht sie in diesem Fall nicht. Bitte nicht noch einmal senden, sondern beim Empfänger nachfragen und danach beim Kunden „Ist angekommen“ oder „Nicht angekommen“ klicken.');
           const abgelehnt = /^Empfänger (\S+)/.exec(e?.schritt || '')?.[1];
           const text = e instanceof post.ImapFehler && /^Diese /.test(e.message) ? e.message : e?.schritt === 'Anmeldung' ? 'Das Postfach hat die Anmeldung zum Senden abgelehnt. Bitte dem Inhaber Bescheid geben.' : typeof e?.code === 'number' && abgelehnt ? `Der Mailserver nimmt die Adresse ${abgelehnt} nicht an. Bitte die Schreibweise prüfen.` : typeof e?.code === 'number' ? 'Der Mailserver hat die Mail abgelehnt. Bitte die Größe der Anhänge prüfen.' : 'Der Mailserver antwortet gerade nicht. Bitte gleich noch einmal versuchen.';
           throw new ApiError(typeof e?.code === 'number' ? 400 : 503, `Die Mail wurde nicht gesendet. ${text}`);

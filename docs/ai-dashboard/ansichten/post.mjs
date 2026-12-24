@@ -41,7 +41,7 @@ const nameAnderswo = (name, platz, ich = werBinIch()) => (name === ich && platz 
 const TIPPPAUSE_MS = 30_000;
 let getippt = 0;
 // Beim Oeffnen steht "Was ist zu tun" (Uebersicht), nicht der Posteingang: der ist links einen Klick entfernt.
-const leer = () => ({ rueck: null, uebergabe: null, abwesendOffen: false, rueckruf: null, rueckrufTag: null, arbeit: null, bereich: 'start', gruppe: 'aktuell', neu: letzteNeue(),  datum: null, ordner: null, liste: null, wahl: null, mail: null, kunde: null, bilder: null, schluessel: '', ungelesen: false, q: '', laedtListe: false, laedtMehr: false, timer: null, anfrage: 0 });
+const leer = () => ({ listeY: null, rueck: null, uebergabe: null, abwesendOffen: false, rueckruf: null, rueckrufTag: null, arbeit: null, bereich: 'start', gruppe: 'aktuell', neu: letzteNeue(),  datum: null, ordner: null, liste: null, wahl: null, mail: null, kunde: null, bilder: null, schluessel: '', ungelesen: false, q: '', laedtListe: false, laedtMehr: false, timer: null, anfrage: 0 });
 let post = leer();
 /**
  * Die Arbeitsliste, wie sie zuletzt auf dem Bildschirm stand. Im Hintergrund und beim Tippen holt die Ansicht still
@@ -290,10 +290,12 @@ async function abwesendSetzen() {
 }
 async function abwesendWeg(id) {
   if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return; }
+  const weg = (post.arbeit?.abwesend || []).find(a => a.id === id);
   const r = await tu('post-abwesend', { aktion: 'entfernen', id, wer: werBinIch() }, () => 'Eintrag entfernt');
   if (!r) return;
   if (post.arbeit) post.arbeit.abwesend = r.abwesend;
-  zeichne();
+  if (weg) rueckgaengigAnbieten(`Entfernt: ${weg.wer}, ${weg.von === weg.bis ? tagText(weg.von) : `${tagText(weg.von)} bis ${tagText(weg.bis)}`}`, [], { abwesend: { person: weg.wer, von: weg.von, bis: weg.bis } });
+  else zeichne();
   holeArbeit();
 }
 
@@ -343,16 +345,27 @@ async function holeListe({ mehr = false, still = false } = {}) {
   zeichne();
 }
 
-async function oeffne(id, neu = null) {
+/**
+ * Bis 860 px stehen Liste und Mail untereinander und die Seite rollt (stile/post.css). Nach dem Klick auf eine Mail
+ * an den Anfang der Mail springen, bei "Zurück zur Liste" an die alte Stelle der Liste (CC-RUNDGANG A1).
+ */
+const schmal = () => Boolean(globalThis.matchMedia?.('(max-width: 860px)').matches);
+function zurMail() { if (schmal()) document.querySelector('#main [data-post-rolle="lesen"]')?.scrollIntoView?.({ block: 'start' }); }
+function zurListe() { const y = post.listeY; post.listeY = null; if (schmal() && Number.isFinite(y)) globalThis.scrollTo?.(0, y); }
+
+/** `springen`: Klick in der Liste oder im Verlauf - am Handy an den Anfang der Mail, noch einmal, sobald sie geladen ist. */
+async function oeffne(id, neu = null, { springen = false } = {}) {
   const p = post;
   bilderWeg();
   Object.assign(post, { wahl: id, mail: null, kunde: null, datum: null, neu });
   zeichne();
   if (id === null) return;
+  if (springen) zurMail();
   const mail = await hol(adr('post-mail', { id }));
   if (p !== post || post.wahl !== id) return;
   post.mail = mail;
   zeichne();
+  if (springen) zurMail();
   if (mail.fehler) return;
   geoeffnet.add(id);
   if (!mail.gelesen) markiere(id, true);
@@ -442,7 +455,7 @@ const tagText = tag => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.`;
 function abwesendBlock() {
   const liste = post.arbeit?.abwesend || [];
   const heute = tagVon(new Date());
-  const zeile = a => `<li class="small">${esc(a.wer)}: ${a.von === a.bis ? tagText(a.von) : `${tagText(a.von)} bis ${tagText(a.bis)}`} <button type="button" class="post-link" data-post-abwesend-weg="${esc(a.id)}" aria-label="Eintrag für ${esc(a.wer)} entfernen">Entfernen</button></li>`;
+  const zeile = a => `<li class="small">${esc(a.wer)}: ${a.von === a.bis ? tagText(a.von) : `${tagText(a.von)} bis ${tagText(a.bis)}`} <button type="button" class="btn btn-sm" data-post-abwesend-weg="${esc(a.id)}" aria-label="Eintrag für ${esc(a.wer)} entfernen">Entfernen</button></li>`;
   const form = post.abwesendOffen ? `<div class="post-klappe" role="group" aria-label="Abwesenheit eintragen">
       <label class="small">Wer? <select id="postAbwesendWer">${personen().map(n => `<option>${esc(n)}</option>`).join('')}</select></label>
       <label class="small">von <input type="date" id="postAbwesendVon" value="${heute}" min="${heute}" max="${tagPlus(new Date(), 180)}"></label>
@@ -480,8 +493,9 @@ async function hakeAb(liste, { gezeigte = false } = {}) {
 
 /** Nach "Erledigt" zehn Sekunden lang ein grosser Knopf "Rückgängig": ein falscher Klick ist sofort wieder gut. */
 const RUECK_MS = 10_000;
-function rueckgaengigAnbieten(text, liste) {
-  const r = { text, liste };
+/** `abwesend`: entfernte Abwesenheit {person, von, bis}; "Rückgängig" traegt sie wieder ein (CC-RUNDGANG A10). */
+function rueckgaengigAnbieten(text, liste, { abwesend = null } = {}) {
+  const r = { text, liste, abwesend };
   post.rueck = r;
   zeichne();
   setTimeout(() => { if (post.rueck === r) { post.rueck = null; zeichne(); } }, RUECK_MS);
@@ -491,6 +505,14 @@ async function rueckgaengig() {
   if (!r || !werBinIch()) return;
   post.rueck = null;
   zeichne();
+  if (r.abwesend) {
+    const x = await tu('post-abwesend', { aktion: 'setzen', ...r.abwesend, wer: werBinIch() }, () => `Wieder eingetragen: ${r.abwesend.person}.`);
+    if (!x) return;
+    if (post.arbeit) post.arbeit.abwesend = x.abwesend;
+    zeichne();
+    holeArbeit();
+    return;
+  }
   if (!await tu('post-vorgang', { aktion: 'rueckgaengig', wer: werBinIch(), liste: r.liste }, () => 'Rückgängig gemacht')) return;
   if (post.wahl && post.kunde) holeKunde(post.wahl);
   holeArbeit();
@@ -540,7 +562,7 @@ function startListe() {
   const rest = nebenbei.length ? `<p class="post-hinweis small">Dazu ${nebenbei.map(([g, n]) => `<button type="button" class="post-link" data-post-bereich="wir" data-post-gruppe-wahl="${g}">${n} ${g === 'bestaetigung' ? (n === 1 ? 'Auftragsbestätigung' : 'Auftragsbestätigungen') : n === 1 ? 'älterer Vorgang' : 'ältere Vorgänge'}</button>`).join(' und ')} ohne Zuständigen.</p>` : '';
   const html = [
     abschnitt('An dich übergeben', ab.fuerMich),
-    abschnitt('Ohne Vertretung – bitte übernehmen', ab.ohneVertretung, { hinweis: '<p class="post-hinweis small">Wer sich darum kümmert, ist heute nicht da. Mail öffnen und rechts „Von … übernehmen“.</p>' }),
+    abschnitt('Ohne Vertretung – bitte übernehmen', ab.ohneVertretung, { hinweis: '<p class="post-hinweis small">Wer sich darum kümmert, ist heute nicht da. Mail öffnen und beim Kunden „Von … übernehmen“ klicken.</p>' }),
     abschnitt('Kunde wartet auf uns', ab.wartet, { bereich: 'wir', hinweis: rest }) || (rest ? `<section class="post-abschnitt"><h2 class="post-gruppe">Kunde wartet auf uns</h2><p class="post-hinweis small">Gerade wartet niemand auf eine Antwort.</p>${rest}</section>` : ''),
     abschnitt('Heute fällig: nachfassen, wieder melden', ab.faellig, { bereich: 'faellig' }),
     abschnitt('Wir warten', ab.warten, { bereich: 'kunde' }),
@@ -684,6 +706,8 @@ function kundenSpalte() {
   if (!k) return '<p class="post-hinweis">Lade Kunde …</p>';
   if (k.fehler) return `<div class="notice warn" role="status">${esc(k.hinweis)}</div>`;
   const verlauf = verlaufMit(k.verlauf, k.vorgang?.eintraege);
+  // Dieselben Mails, nach denen "Bitte erst alle ansehen" fragt: im Verlauf sichtbar markiert (CC-RUNDGANG A7).
+  const zu = new Set(ungeoeffneteMails({ verlauf: k.verlauf || [], eintraege: k.vorgang?.eintraege || [], offen: post.mail?.id || null, geoeffnet }).ids);
   const tel = k.telefon ? `<a href="tel:${esc(k.telefon.replace(/[^\d+]/g, ''))}">${esc(k.telefon)}</a>` : k.art === 'kunde' ? 'Keine Telefonnummer hinterlegt' : '';
   return `<h2 class="post-titel">${esc(k.name)}</h2>
     <p class="small muted">${[k.art === 'lieferant' ? 'Lieferant' : k.art === 'intern' ? 'Eigene Adresse' : k.art === 'unbekannt' ? 'Keine Bestellung zu dieser Adresse' : '', k.ueberNummer ? `gefunden über Bestellung ${esc(k.ueberNummer)}` : '', esc(k.adresse || '')].filter(Boolean).join(' · ')}</p>
@@ -697,7 +721,7 @@ function kundenSpalte() {
     <h3>Verlauf</h3>
     ${verlauf.length ? `<ol class="post-verlauf">${verlauf.map(v => {
     const text = v.id && v.id !== post.wahl ? `<button type="button" class="post-link" data-post-mail="${esc(v.id)}">${esc(v.text)}</button>` : esc(v.text);
-    return `<li class="post-v-${esc(v.art)}"><span class="small muted">${esc(fmtDate(v.am))}${ART[v.art] ? ` · ${ART[v.art]}` : ''}${v.wer ? ` · ${esc(v.wer)}` : ''}</span><br>${text}</li>`;
+    return `<li class="post-v-${esc(v.art)}"><span class="small muted">${esc(fmtDate(v.am))}${ART[v.art] ? ` · ${ART[v.art]}` : ''}${v.wer ? ` · ${esc(v.wer)}` : ''}</span><br>${text}${zu.has(v.id) ? ' <strong class="post-wichtig">· noch nicht geöffnet</strong>' : ''}</li>`;
   }).join('')}</ol>` : '<p class="small muted">Noch kein Verlauf in den letzten 12 Monaten.</p>'}`;
 }
 
@@ -780,11 +804,11 @@ export function postKlick(e) {
     return true;
   }
   if ((el = von('data-post-adresse'))) { document.querySelector('#postSuche').value = el.dataset.postAdresse; Object.assign(post, { q: el.dataset.postAdresse, wahl: null, mail: null, kunde: null }); holeListe(); return true; }
-  if ((el = von('data-post-mail'))) { oeffne(el.dataset.postMail); return true; }
+  if ((el = von('data-post-mail'))) { if (!post.wahl && !neuOffen()) post.listeY = globalThis.scrollY ?? null; oeffne(el.dataset.postMail, null, { springen: true }); return true; }
   if ((el = von('data-post-ordner'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: null, bereich: null, ungelesen: false, schluessel: el.dataset.postOrdner, q: '', wahl: null, mail: null, kunde: null }); holeListe(); return true; }
   if (von('data-post-mehr')) { if (!post.laedtMehr) holeListe({ mehr: true }); return true; }
   if (von('data-post-suche-weg')) { document.querySelector('#postSuche').value = ''; post.q = ''; if (post.bereich) zeichne(); holeListe(); return true; }
-  if (von('data-post-zurueck')) { Object.assign(post, { neu: null, wahl: null, mail: null, kunde: null }); zeichne(); return true; }
+  if (von('data-post-zurueck')) { Object.assign(post, { neu: null, wahl: null, mail: null, kunde: null }); zeichne(); zurListe(); return true; }
   if (von('data-post-neu')) { if (post.ordner?.fehler) { post.ordner = null; holeOrdner(); } if (post.arbeit?.fehler) { post.arbeit = null; holeArbeit(); } if (post.liste?.fehler) holeListe(); if (post.mail?.fehler) oeffne(post.wahl); return true; }
   return false;
 }
