@@ -546,7 +546,9 @@ export async function monat({ seed, faelle = 520, personen = ['Anna', 'Ben', 'Ce
       const art = k.split(':')[0]; const a = m?.[2] || ''; const am = m?.[3] || '';
       const fremd = taten.filter(x => x.adresse === a && x.platz !== platzVon[wer]);
       const nah = x => Math.abs(Date.parse(x.am) - Date.parse(am)) <= 180_000;
-      const echt = art === 'spur' ? fremd.some(x => (!seit || x.am >= seit))
+      // Auch die eigene Mail zaehlt, wenn sie nach dem Beginn eines liegen gebliebenen Entwurfs rausging: dann waere er doppelt.
+      const eigeneSeither = seit && taten.some(x => x.adresse === a && x.art === 'mail' && x.am > seit);
+      const echt = art === 'spur' ? eigeneSeither || fremd.some(x => (!seit || x.am >= seit))
         : art === 'aussen' ? fremd.some(x => x.wer === 'outlook' && nah(x))
           : art === 'kontakt' ? fremd.some(x => x.wer === 'kontakt@' && nah(x))
             : ['unklar', 'laeuft'].includes(art) ? zustellungen.some(z => z.unklar && z.an.includes(a))
