@@ -63,7 +63,7 @@ function pruefeBeleg(b, positionen, vergeben) {
     // Passt die Zeile zu einer der moeglichen Positionen, ist nichts zu melden.
     if (gut.length) {
       // Eine AB-Zeile bestaetigt genau eine Position: bei gleichen die naechste, die noch keine AB nennt.
-      const rang = x => (hier.has(x.lineItemId) ? 4 : 0) + (x.stufe === 'moeglich' ? 2 : 0) + (vergeben.has(x.lineItemId) ? 1 : 0);
+      const rang = x => (hier.has(x.lineItemId) ? 4 : 0) + (x.stufe === 'moeglich' || x.offen.length ? 2 : 0) + (vergeben.has(x.lineItemId) ? 1 : 0);
       const wahl = [...gut].sort((x, y) => rang(x) - rang(y))[0];
       const pos = positionen.find(x => x.lineItemId === wahl.lineItemId);
       const bm = pos?.bestellmass;
@@ -71,7 +71,7 @@ function pruefeBeleg(b, positionen, vergeben) {
       // Gemeinsamer Zuschnitt: das eine Stueck bestaetigt alle Teppiche, die daraus geschnitten werden.
       const mit = bm?.gemeinsam ? positionen.filter(x => bm.gruppeIds.includes(String(x.lineItemId))).map(x => x.lineItemId) : [];
       for (const id of [wahl.lineItemId, ...mit]) { getroffen.add(id); vergeben.add(id); hier.add(id); }
-      if (wahl.stufe === 'moeglich') offen.push({ abPos: nr(p), text: `AB-Position ${nr(p)}: ${wahl.dagegen[0] ?? 'nicht vergleichbar'}` });
+      for (const grund of [...(wahl.stufe === 'moeglich' ? [wahl.dagegen[0] ?? 'nicht vergleichbar'] : []), ...wahl.offen]) offen.push({ abPos: nr(p), text: `AB-Position ${nr(p)}: ${grund}` });
       const worte = new Set(wahl.gruende.map(g => VERGLICHEN[g]).filter(Boolean));
       verglichen = verglichen ? verglichen.filter(w => worte.has(w)) : [...worte];
       continue;
@@ -117,29 +117,40 @@ function pruefeTermin(b, alle) {
   return { abweichungen, hinweise: [], verglichen };
 }
 
+/** So viele Postleitzahlen merkt sich der Belegdienst hoechstens (pdfLieferPlz): sind es so viele, fehlen vielleicht welche. */
+const PLZ_MAX = 4;
+
 /**
- * Lieferanschrift: Postleitzahlen im Anschriftfeld der AB gegen die Lieferadressen der Positionen, die direkt zum Kunden gehen
- * (bei einer Sammel-AB mehrere). `abweichung` nur, wenn ein Lieferziel fehlt und dafuer eine Postleitzahl dasteht, die niemand
- * kennt. Unsere eigene Anschrift und die des Kettlers (`eigenePlz`) stehen oft daneben: allein belegen sie nichts, also `offen` -
- * ebenso ohne Lieferziel in der Bestellung oder wenn der Lieferweg nicht vermerkt ist (`direkt` null).
+ * Lieferanschrift: Postleitzahlen im Anschriftfeld der AB gegen den Lieferweg der Positionen (`direkt`: true = zum Kunden,
+ * false = zu uns oder zum Kettler, null = nicht vermerkt). `eigenePlz` = wir und der Kettler.
+ * `abweichung`: ein Lieferziel fehlt und dafuer steht eine Postleitzahl da, die niemand kennt; Ware fuer uns oder den Kettler
+ * geht zum Kunden; Abholung statt Direktlieferung. Was nur vielleicht falsch ist, steht als `offen` da.
+ * Bei Abholung druckt der Lieferant irgendeine Adresse (Niederlassung, auch die des Kunden): sie zaehlt dann nicht.
  */
 function pruefeAnschrift(b, positionen, eigenePlz) {
   // Mit 00 beginnt keine Postleitzahl: das ist die Positionsnummer aus der Zeile unter der Anschrift ("00500 Teppichboden").
   const ist = (b.pdf.lieferPlz ?? []).map(String).filter(x => !x.startsWith('00'));
+  const versandweg = b.lieferangaben?.versandart?.weg ?? null;
   const kunden = positionen.filter(p => p.direkt === true);
+  const andere = (versandweg ?? b.lieferangaben?.art) === 'abholung' ? [] : positionen.filter(p => p.direkt === null || p.direkt === false);
   const soll = [...new Set(kunden.map(p => p.lieferPlz).filter(Boolean))];
   const fehlt = soll.filter(x => !ist.includes(x));
   const fremd = ist.filter(x => !eigenePlz.includes(x) && !positionen.some(p => p.lieferPlz === x));
   const befund = { abweichungen: [], offen: [], verglichen: false };
-  if (!ist.length) return befund;
-  if (fehlt.length && fremd.length) {
-    const orderName = [...new Set(kunden.filter(p => fehlt.includes(p.lieferPlz)).map(p => p.orderName))].join(', ');
-    return { ...befund, verglichen: true, abweichungen: [{ art: 'anschrift', abPos: null, lineItemId: null, orderName, text: `Lieferanschrift: AB nennt Postleitzahl ${fremd.join(', ')}, in der Bestellung steht ${fehlt.join(', ')}` }] };
-  }
+  const falsch = (betroffen, text) => ({ ...befund, verglichen: true, abweichungen: [{ art: 'anschrift', abPos: null, lineItemId: null, orderName: [...new Set(betroffen.map(p => p.orderName))].join(', '), text: `Lieferanschrift: ${text}` }] });
   const nicht = text => ({ ...befund, offen: [{ abPos: null, text: `Lieferanschrift nicht prüfbar: AB nennt Postleitzahl ${ist.join(', ')}, ${text}` }] });
+  if (kunden.length && versandweg === 'abholung') return falsch(kunden, 'AB sagt Abholung, die Ware soll direkt zum Kunden');
+  if (!ist.length) return befund;
+  if (fehlt.length && fremd.length && b.pdf.lieferPlz.length < PLZ_MAX) return falsch(kunden.filter(p => fehlt.includes(p.lieferPlz)), `AB nennt Postleitzahl ${fremd.join(', ')}, in der Bestellung steht ${fehlt.join(', ')}`);
+  // Ware fuer uns oder den Kettler, und die AB nennt die Adresse des Kunden.
+  const zumKunden = andere.filter(p => p.direkt === false && ist.includes(p.lieferPlz) && !eigenePlz.includes(p.lieferPlz));
+  const eigeneDabei = ist.some(x => eigenePlz.includes(x));
+  const allein = zumKunden.filter(p => !soll.includes(p.lieferPlz));
+  if (allein.length && !eigeneDabei) return falsch(allein, `AB nennt Postleitzahl ${[...new Set(allein.map(p => p.lieferPlz))].join(', ')} des Kunden, die Ware soll zuerst zu uns oder zum Kettler`);
   if (fehlt.length) return nicht(`in der Bestellung steht ${fehlt.join(', ')}`);
   if (kunden.some(p => !p.lieferPlz)) return nicht('in der Bestellung steht keine');
-  if (fremd.length && positionen.some(p => p.direkt === null)) return nicht('der Lieferweg ist nicht vermerkt');
+  if (allein.length || (zumKunden.length && !eigeneDabei)) return nicht('die Ware soll zuerst zu uns oder zum Kettler');
+  if (fremd.length && andere.length) return nicht(andere.some(p => p.direkt === null) ? 'der Lieferweg ist nicht vermerkt' : 'die Ware soll zu uns oder zum Kettler');
   return { ...befund, verglichen: soll.length > 0 };
 }
 
@@ -165,7 +176,7 @@ function fassungsAenderungen(alt, neu) {
 /**
  * @param {object[]} belege  Belege mit `art`, `datum`, `lieferant`, `zuordnung`, `pdf.ab`, `liefertermin` (_belegKontext im Server)
  * @param {object[]} positionen  `offenePositionenAus` (ab-zuordnung.mjs), wahlweise ergaenzt um `termin` (eingetragener
- *   Liefertermin), `shopLieferzeit` (Text der Produktseite), `direkt` (geht vom Lieferanten zum Kunden; null = nicht vermerkt), `lieferPlz` (Lieferadresse
+ *   Liefertermin), `shopLieferzeit` (Text der Produktseite), `direkt` (geht vom Lieferanten zum Kunden; false = belegt zu uns oder zum Kettler, null = nicht vermerkt), `lieferPlz` (Lieferadresse
  *   der Bestellung) und `unterwegs` (schon raus oder am Versandtag berechnet)
  * @param {{jetzt?:Date, tage?:number, eigenePlz?:string[]}} [opt]  nur AB der letzten `tage`; `eigenePlz` = wir und unser Kettler
  * @returns {{befunde:{belegId:string, datum:string, lieferant:string, belegnummer:string|null, orderIds:string[], orderNames:string[],
