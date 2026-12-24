@@ -50,6 +50,18 @@ class CartItemsComponent extends Component {
   /** @type {Promise<unknown>} */
   #warteschlange = Promise.resolve();
 
+  // TP Netzfehler: zaehlt jedes Zeichnen des Serverstands. Hat sich die Zahl seit einem
+  // Tipp auf "Entfernen" geaendert, gehoeren die gemerkten Zeilen nicht mehr zum Bildschirm.
+  #gezeichnet = 0;
+
+  // TP Netzfehler: Meldungen je Zeile. Die Antwort auf eine andere, schon wartende
+  // Aenderung zeichnet neu und naehme sie sonst sofort wieder weg.
+  /** @type {Map<string, string>} */
+  #meldungen = new Map();
+
+  // TP Netzfehler: Ein Entfernen blieb ohne Antwort, die Zeile kann im Shop schon weg sein.
+  #entfernenUngewiss = false;
+
   connectedCallback() {
     super.connectedCallback();
 
@@ -186,14 +198,17 @@ class CartItemsComponent extends Component {
     });
     const isEmptyCart = rowsToRemove.length > 0 && rowsToRemove.length === this.refs.cartItemRows.length;
     const focusEmptyCart = isEmptyCart && this.contains(document.activeElement);
+    const rueckweg = cartItemRowToRemove ? this.#rueckwegMerken(rowsToRemove, isEmptyCart) : undefined;
 
     if (gruppenRows.length > 1) {
       this.updateQuantity({
         line,
+        key: cartItemRowToRemove?.dataset.key,
         quantity: 0,
         action: 'clear',
         updates: Object.fromEntries(gruppenKeys.map((key) => [key, 0])),
         focusEmptyCart,
+        rueckweg,
       });
     } else {
       this.updateQuantity({
@@ -202,6 +217,7 @@ class CartItemsComponent extends Component {
         quantity: 0,
         action: 'clear',
         focusEmptyCart,
+        rueckweg,
       });
     }
 
@@ -212,6 +228,7 @@ class CartItemsComponent extends Component {
       const clone = document.importNode(template.content, true);
 
       startViewTransition(() => {
+        if (!rueckweg?.gilt()) return;
         this.replaceChildren(clone);
         if (focusEmptyCart) this.#focusEmptyCartLink();
       }, [this.isDrawer ? 'empty-cart-drawer' : 'empty-cart-page']);
@@ -221,7 +238,10 @@ class CartItemsComponent extends Component {
 
     // Add class to the row to trigger the animation
     rowsToRemove.forEach((row) => {
-      const remove = () => row.remove();
+      // Nach einem Fehlschlag oder Neuzeichnen steht in diesem Element ein Artikel, der bleibt.
+      const remove = () => {
+        if (rueckweg?.gilt()) row.remove();
+      };
 
       if (prefersReducedMotion()) return remove();
 
@@ -241,6 +261,8 @@ class CartItemsComponent extends Component {
    * @param {number} config.quantity - The quantity.
    * @param {string} config.action - The action.
    * @param {boolean} [config.focusEmptyCart] - Restore keyboard focus after the last line is removed.
+   * @param {Record<string, number>} [config.updates] - Mehrere Zeilen (Gruppe) auf einmal.
+   * @param {Rueckweg} [config.rueckweg] - Holt schon ausgeblendete Zeilen zurueck.
    */
   updateQuantity(config) {
     const cartPerformaceUpdateMarker = cartPerformance.createStartingMarker(`${config.action}:user-action`);
@@ -269,6 +291,7 @@ class CartItemsComponent extends Component {
     const url = updates ? Theme.routes.cart_update_url : Theme.routes.cart_change_url;
 
     cartTotal?.shimmer();
+    let antwortGelesen = false;
 
     this.#warteschlange = this.#warteschlange
       .then(() => fetch(`${url}`, { ...fetchConfig('json', { body }), signal: AbortSignal.timeout?.(20000) }))
@@ -277,11 +300,13 @@ class CartItemsComponent extends Component {
       })
       .then((responseText) => {
         const parsedResponseText = JSON.parse(responseText);
+        antwortGelesen = true;
 
         resetShimmer(this);
 
         if (parsedResponseText.errors) {
           this.#kasseAbbrechen(); // der Kunde soll die Meldung an der Zeile sehen
+          if (config.rueckweg) return this.#nachFehlschlag(config, String(parsedResponseText.errors));
           this.#handleCartError(line, parsedResponseText);
           return;
         }
@@ -316,6 +341,10 @@ class CartItemsComponent extends Component {
         );
 
         morphSection(this.sectionId, parsedResponseText.sections[this.sectionId], { mode: this.isDrawer ? 'hydration' : 'full' });
+        this.#gezeichnet++;
+        this.#entfernenUngewiss = false;
+        this.#meldungen.delete(key ?? '');
+        this.#meldungenZeigen();
 
         // The server-rendered empty state can replace the optimistic link.
         // Keep keyboard focus on its visible next action after the morph.
@@ -327,9 +356,19 @@ class CartItemsComponent extends Component {
       .catch((error) => {
         console.error(error);
         this.#kasseAbbrechen(); // Ausgang unbekannt: nie von selbst zur Kasse
+        if (antwortGelesen) return;
+        if (config.rueckweg) this.#entfernenUngewiss = true;
+        // Nach 20 s ohne Antwort (Chromium TimeoutError, Safari AbortError) kann die Aenderung
+        // gespeichert sein: Stand zurueck, aber keine Meldung, die das Gegenteil behauptet.
+        const zeitueberschreitung = error instanceof DOMException && ['TimeoutError', 'AbortError'].includes(error.name);
+        const meldung =
+          Theme.translations?.tp_warenkorb_netzfehler_aendern ||
+          'Ihre Änderung wurde nicht gespeichert. Bitte versuchen Sie es noch einmal.';
+        this.#nachFehlschlag(config, zeitueberschreitung ? '' : meldung);
       })
       .finally(() => {
         this.#laufend--;
+        if (!this.#laufend) this.#meldungen.clear();
         // Das Neuzeichnen setzt class auf den Serverstand: bei offener Anfrage wieder sperren.
         if (this.#laufend) this.#disableCartItems();
         else this.#enableCartItems();
@@ -377,7 +416,7 @@ class CartItemsComponent extends Component {
    */
   #handleCartUpdate = (event) => {
     if (event instanceof DiscountUpdateEvent) {
-      sectionRenderer.renderSection(this.sectionId, { cache: false });
+      sectionRenderer.renderSection(this.sectionId, { cache: false }).then(() => this.#gezeichnet++);
       return;
     }
     if (event.target === this) return;
@@ -448,6 +487,8 @@ class CartItemsComponent extends Component {
         const vorher = mengen();
         await morphSection(this.sectionId, html, { mode: this.isDrawer ? 'hydration' : 'full' });
         this.#veraltet = false;
+        this.#gezeichnet++;
+        this.#entfernenUngewiss = false;
         // Getippt wurde auf den alten Inhalt: Der Kunde soll den neuen erst sehen.
         if (mengen() !== vorher) this.#kasseAbbrechen();
         this.#updateCartQuantitySelectorButtonStates();
@@ -471,6 +512,7 @@ class CartItemsComponent extends Component {
    */
   #fremderStand() {
     this.#fremdeStaende++;
+    this.#gezeichnet++;
     if (this.#veraltet) this.#disableCartItems(); // das Zeichnen nimmt die Klasse weg
   }
 
@@ -489,6 +531,71 @@ class CartItemsComponent extends Component {
     const G = /** @type {any} */ (window).TPCartGruppen;
     if (G && eigene) return G.zuEntfernen(eigene, zeilen);
     return eigene?.key ? [eigene.key] : [];
+  }
+
+  /**
+   * TP Netzfehler: merkt, wo die gleich ausgeblendeten Zeilen stehen.
+   * @typedef {{gilt: () => boolean, ausfuehren: () => void}} Rueckweg
+   * @param {HTMLElement[]} rows
+   * @param {boolean} leer - Der Leer-Zustand ersetzt den ganzen Inhalt.
+   * @returns {Rueckweg}
+   */
+  #rueckwegMerken(rows, leer) {
+    const stand = this.#gezeichnet;
+    const kinder = leer ? [...this.childNodes] : [];
+    const plaetze = rows.map((row) => ({ row, eltern: row.parentNode, danach: row.nextSibling }));
+    // Von hinten einsetzen, damit jede Zeile ihren alten Nachbarn wieder vorfindet.
+    plaetze.sort((a, b) => (a.row.compareDocumentPosition(b.row) & Node.DOCUMENT_POSITION_FOLLOWING ? 1 : -1));
+    let erledigt = false;
+    const gilt = () => !erledigt && stand === this.#gezeichnet;
+    return {
+      gilt,
+      ausfuehren: () => {
+        if (!gilt()) return; // inzwischen steht ein Serverstand da, der zaehlt
+        erledigt = true;
+        if (kinder.some((kind) => kind.parentNode !== this)) this.replaceChildren(...kinder);
+        for (const { row, eltern, danach } of plaetze) {
+          row.classList.remove('removing');
+          row.style.removeProperty('--row-height');
+          if (!row.isConnected) eltern?.insertBefore(row, danach?.parentNode === eltern ? danach : null);
+        }
+      },
+    };
+  }
+
+  /**
+   * TP Netzfehler (Pruefung 23.12.2026): Die Zeile verschwand, obwohl sie im Shop weiter
+   * lag und mit zur Kasse ging; eine gescheiterte Menge stand neben der alten Summe.
+   * Zurueck auf den letzten bestaetigten Stand und den Grund an der Zeile zeigen. Bewusst
+   * weder erneut senden noch nachladen: Ein Nachladen kaeme anderen Aenderungen in die Quere.
+   * @param {{key?: string, rueckweg?: Rueckweg}} config
+   * @param {string} [text]
+   */
+  #nachFehlschlag({ key = '', rueckweg }, text) {
+    rueckweg?.ausfuehren(); // zuerst: Beim letzten Artikel haengt auch die Summe erst danach wieder
+    resetShimmer(this);
+    const row = this.#zeile(key);
+    const input = row?.querySelector('[ref="quantitySelectors[]"] input');
+    if (input instanceof HTMLInputElement && !this.#mengenTimer.has(key)) input.value = input.defaultValue;
+    this.#updateCartQuantitySelectorButtonStates();
+    this.#checkoutSperreAnwenden();
+    if (text) this.#meldungen.set(key, text);
+    else row?.querySelector('.cart-items__error')?.classList.add('hidden'); // Meldung vom vorigen Versuch
+    this.#meldungenZeigen();
+  }
+
+  #meldungenZeigen() {
+    for (const [key, text] of this.#meldungen) {
+      const row = this.#zeile(key);
+      const textElement = row?.querySelector('.cart-item__error-text');
+      if (textElement) textElement.textContent = text;
+      row?.querySelector('.cart-items__error')?.classList.remove('hidden');
+    }
+  }
+
+  /** @param {string} key */
+  #zeile(key) {
+    return [...this.querySelectorAll('[data-key]')].find((row) => row.getAttribute('data-key') === key);
   }
 
   #focusEmptyCartLink() {
@@ -549,8 +656,9 @@ class CartItemsComponent extends Component {
     }
     clearTimeout(this.#kasseTimer);
     this.#kasseTimer = setTimeout(this.#kasseZuruecksetzen, 8000);
-    if (this.#veraltet) {
-      // Frischer Stand nicht zu bekommen: keine alten Mengen schicken, den Warenkorb normal laden.
+    if (this.#veraltet || this.#entfernenUngewiss) {
+      // Frischer Stand nicht zu bekommen oder Entfernen ohne Antwort: nichts Altes schicken,
+      // den Warenkorb normal laden.
       event.preventDefault();
       window.location.assign(Theme.routes.cart_url);
     }
