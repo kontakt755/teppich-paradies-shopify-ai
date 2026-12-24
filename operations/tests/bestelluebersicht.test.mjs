@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
-import { ausfuehrungFuer, aufbereiten, renderHtml, kopierText, adminLink, istOffen, lieferantFuer, einkaufsmenge } from '../lib/bestelluebersicht.mjs';
+import { ausfuehrungFuer, aufbereiten, mengeZuKlaeren, renderHtml, kopierText, adminLink, istOffen, lieferantFuer, einkaufsmenge } from '../lib/bestelluebersicht.mjs';
 import { argumente, pruefeAusgabe, ladeExport, STANDARD_AUSGABE } from '../scripts/bestelluebersicht.mjs';
 import { UNGEKLAERT } from '../lib/umrechnung.mjs';
 
@@ -554,4 +554,12 @@ test('Ampel: beim Teilversand bleibt eine wirklich unklare offene Restposition g
     assert.equal(a.ampel, 'gelb');
     assert.deepEqual(a.hinweise, ['1 Einkaufsmenge(n) UNGEKLAERT']);
   }
+});
+
+test('Einkaufsmenge klaeren: fehlt die offene Menge ganz, gilt die Position als offen', () => {
+  const unklar = { istMuster: false, bestellmenge: { menge: UNGEKLAERT } };
+  assert.equal(mengeZuKlaeren(unklar), true);
+  assert.equal(mengeZuKlaeren({ ...unklar, menge: null }), true);
+  assert.equal(mengeZuKlaeren({ ...unklar, menge: 0 }), false);
+  assert.equal(mengeZuKlaeren({ ...unklar, istMuster: true }), false);
 });

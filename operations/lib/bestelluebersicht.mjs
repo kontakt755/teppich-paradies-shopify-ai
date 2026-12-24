@@ -104,8 +104,9 @@ function bestellteMenge(li) {
 /**
  * Muss die Einkaufsmenge dieser aufbereiteten Position noch geklaert werden (Ampel, "Einkauf klaeren")? Nur solange etwas
  * offen ist: bei versendeter Ware heisst `bestellmenge` ebenfalls UNGEKLAERT ("keine offene Menge"), zu klaeren ist nichts.
+ * Fehlt `menge`, gilt die Position wie ueberall als offen - lieber einmal zu viel melden als still weglassen.
  */
-export const mengeZuKlaeren = p => !p.istMuster && p.menge > 0 && p.bestellmenge?.menge === UNGEKLAERT;
+export const mengeZuKlaeren = p => !p.istMuster && (p.menge ?? 1) > 0 && p.bestellmenge?.menge === UNGEKLAERT;
 
 function offeneMenge(li) {
   for (const k of ['unfulfilledQuantity', 'currentQuantity', 'quantity']) {
