@@ -6,7 +6,7 @@
 import './_testumgebung.mjs'; // muss zuerst stehen
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BOUNCE, HAUPT, attrappe, monat } from './_ladenpost-monat.mjs';
+import { BOUNCE, HAUPT, LADEN, attrappe, monat } from './_ladenpost-monat.mjs';
 import { startAbschnitte, statusTeile } from '../lib/ladenpost.mjs';
 import { abwesendPfad, leseAbwesend } from '../../../operations/lib/ladenpost-vorgaenge.mjs';
 
@@ -336,6 +336,203 @@ test('Weg 9 30-Tage-Fenster: auch nach 31 Tagen ohne Blick in die Übersicht ble
   assert.equal(await wo(t), 'nebenbei:aelter');
 });
 
+// ============================================ Outlook, kontakt@ und Papierkorb daneben (gegen den nachgebauten Mailserver)
+// Alles hier ist der Stand von heute, nicht der Wunsch: "(offen)" heisst, der Test wird mit der Korrektur umgeschrieben.
+
+const echt = (personen = ['Anna', 'Ben']) => attrappe({ personen, start: START, postweg: 'imap' });
+
+test('Weg 10 Papierkorb ohne „Ich bin“, auch kurz nach dem Öffnen (Ordnerliste noch leer): abgelehnt, nichts verschoben', async () => {
+  for (const geladen of [true, false]) {
+    const s = echt();
+    const m = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
+    await s.uebersicht();
+    // Oeffnen setzt "gelesen", das verwirft die gemerkte Ordnerliste; die Ansicht holt sie erst danach neu.
+    await s.post.gelesen({ id: m.id, gelesen: true });
+    if (geladen) await s.post.ordner();
+    const r = await status(s.post.verschieben({ id: m.id, ziel: s.ziel('Papierkorb'), wer: null }));
+    assert.match(r, /^400: Bitte oben auswählen, wer du bist/, geladen ? 'mit Ordnerliste' : 'ohne Ordnerliste prüft verschiebe() selbst');
+    assert.equal((await zeile(s))?.stand.art, 'neu', 'der Kunde steht weiter da');
+  }
+});
+
+test('Weg 11 Nachtrag während wir antworten, danach eine neuere Mail in den Papierkorb: der Nachtrag bleibt offen', async () => {
+  const s = neu();
+  const m1 = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
+  await s.uebersicht();
+  const anna = platz(s, 'Anna');
+  await anna.oeffne(m1.id);
+  s.weiter(60_000);
+  s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Nachtrag: bitte 20 cm schmaler' });
+  s.weiter(120_000);
+  await anna.antworte('nachtrag-test-00000001');
+  assert.deepEqual([(await zeile(s)).stand.art, (await zeile(s)).stand.grund], ['wir', 'Antwort da'], 'der Nachtrag ist offen');
+  s.weiter(3_600_000);
+  const m3 = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Urlaubsfoto' });
+  await s.uebersicht();
+  await s.post.verschieben({ id: m3.id, ziel: 'Papierkorb', wer: 'Ben' });
+  assert.notEqual(await wo(s), 'erledigt', 'niemand hat den Nachtrag geöffnet');
+  assert.equal((await zeile(s)).stand.grund, 'Antwort da');
+});
+
+test('Weg 12 (offen) Outlook verschiebt die offene Mail, „Als neue Mail weiterschreiben“: gesendet, der Kunde steht trotzdem als offen da', async () => {
+  const s = echt();
+  const m = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
+  await s.uebersicht();
+  const ben = platz(s, 'Ben');
+  await ben.oeffne(m.id); await ben.klick('uebernehmen'); await ben.oeffne(m.id);
+  s.weiter(120_000);
+  s.outlook.verschiebe(m.id, 'Archiv');
+  assert.match(await status(ben.antworte('weiter-test-0000000001')), /^404/);
+  assert.equal(await status(ben.antworte('weiter-test-0000000002', { art: 'neu', id: null })), 'ok');
+  assert.equal(s.zugestellt.length, 1);
+  assert.equal((await zeile(s)).stand.grund, 'Antwort da');
+});
+
+test('Weg 13 Antwort aus Outlook, während die Mail offen ist: Rückfrage; (offen) nicht, wenn der Kunde nur in Blindkopie stand', async () => {
+  for (const blind of [false, true]) {
+    const s = echt();
+    const m = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
+    await s.uebersicht();
+    const ben = platz(s, 'Ben');
+    await ben.oeffne(m.id);
+    s.weiter(120_000);
+    s.outlook.sende({ an: blind ? 'verteiler@example.org' : KUNDE, betreff: 'AW: Angebot Flur' });
+    if (blind) Object.values(s.server.ordner.Gesendet).at(-1).kopf += `Bcc: ${KUNDE}\r\n`;
+    s.weiter(60_000);
+    assert.match(await status(ben.antworte('blind-test-00000000001')), blind ? /^ok$/ : /^409/);
+  }
+});
+
+test('Weg 13b (offen) kontakt@ antwortet dem Kunden mit verkauf@ in Kopie: liegt im Posteingang, keine Rückfrage beim Senden', async () => {
+  const s = echt();
+  const m = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
+  await s.uebersicht();
+  const ben = platz(s, 'Ben');
+  await ben.oeffne(m.id);
+  s.weiter(120_000);
+  s.lege({ adresse: KUNDE, am: s.uhr.toISOString(), betreff: 'AW: Angebot Flur', vonUns: true, ordner: 'INBOX', art: 'aus', von: HAUPT, an: KUNDE, kopie: LADEN, name: 'Inhaber', text: 'x' });
+  const post = Object.values(s.server.ordner.INBOX).at(-1);
+  post.kopf = post.kopf.replace(/From: .*/, `From: ${HAUPT}`);
+  s.weiter(60_000);
+  assert.equal(await status(ben.antworte('kopie-test-00000000001')), 'ok');
+});
+
+test('Weg 14 (offen) Kundenadresse mit Umlaut: sichtbar, aber nicht beantwortbar', async () => {
+  const s = echt();
+  const adresse = 'jörg.müller@example.com';
+  const m = s.empfange({ adresse, name: 'Jörg Müller', betreff: 'Angebot Flur' });
+  assert.equal((await zeile(s, adresse)).stand.art, 'neu');
+  const ben = platz(s, 'Ben');
+  await ben.oeffne(m.id);
+  assert.match(await status(ben.antworte('umlaut-test-0000000001')), /^400: Diese Adresse stimmt nicht/);
+});
+
+test('Weg 15 „Wieder melden am …“ nach einer Kundenantwort gilt auch ohne „Ich übernehme“', async () => {
+  for (const uebernommen of [true, false]) {
+    const s = neu();
+    const m1 = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
+    await s.uebersicht();
+    const ben = platz(s, 'Ben');
+    await ben.oeffne(m1.id); await ben.antworte('termin-test-0000000001');
+    s.weiter(3_600_000);
+    const m2 = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'AW: Angebot Flur' });
+    s.weiter(3_600_000);
+    await s.uebersicht();
+    await ben.oeffne(m2.id);
+    if (uebernommen) await ben.klick('uebernehmen');
+    await ben.klick('nachfassen', { nachfassenAm: tagIn(s, 2) });
+    const { stand } = await zeile(s);
+    // Der Klick bringt seinen gesehen-Stand mit: der Tag wirkt mit und ohne Uebernehmen.
+    assert.deepEqual([stand.grund, stand.nachfassenAm, stand.wiedermelden], [null, tagIn(s, 2), true]);
+    assert.equal(s.gespeichert(KUNDE).nachfassenAm, tagIn(s, 2));
+  }
+});
+
+test('Weg 15b „Wieder melden am …“ mit einem ungesehenen Nachtrag: abgelehnt, auch danach mit „Ich übernehme“ kein verdeckter Tag', async () => {
+  const s = neu();
+  const m = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
+  await s.uebersicht();
+  const ben = platz(s, 'Ben');
+  await ben.oeffne(m.id);
+  s.weiter(120_000);
+  s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Nachtrag: eilt, bitte heute' });
+  s.weiter(120_000);
+  await s.uebersicht();
+  const r = await status(ben.klick('nachfassen', { nachfassenAm: tagIn(s, 2) }));
+  assert.match(r, /^409: Vom Kunden ist inzwischen eine neuere Mail da/);
+  assert.equal(s.gespeichert(KUNDE)?.nachfassenAm ?? null, null, 'kein Tag liegt unsichtbar gespeichert');
+  assert.equal(await wo(s), 'wartet', 'der Nachtrag steht offen da');
+  // Wer den Nachtrag oeffnet und uebernimmt, sieht ihn als offen, nicht unter "Wieder melden".
+  const nachtrag = (await zeile(s)).id;
+  await ben.oeffne(nachtrag); await ben.klick('uebernehmen');
+  assert.notEqual((await zeile(s)).stand.wiedermelden, true);
+  // Danach (Nachtrag gesehen) gilt der Tag.
+  await ben.klick('nachfassen', { nachfassenAm: tagIn(s, 2) });
+  assert.deepEqual([(await zeile(s)).stand.wiedermelden, (await zeile(s)).stand.nachfassenAm], [true, tagIn(s, 2)]);
+});
+
+test('Weg 15c Nachtrag kam beim Schreiben, ein Kollege öffnet ihn und wählt „Wieder melden am …“: bleibt bei uns, der Tag gilt', async () => {
+  const s = neu();
+  const m = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
+  await s.uebersicht();
+  const ben = platz(s, 'Ben');
+  await ben.oeffne(m.id);
+  s.weiter(60_000);
+  const n = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Nachtrag: auch die Treppe' });
+  s.weiter(120_000);
+  await ben.antworte('nachtrag-test-000000001');
+  assert.equal((await zeile(s)).stand.grund, 'Antwort da', 'der Nachtrag ist offen');
+  s.weiter(3_600_000);
+  const anna = platz(s, 'Anna');
+  await anna.oeffne(n.id);
+  await anna.klick('nachfassen', { nachfassenAm: tagIn(s, 2) });
+  const { stand } = await zeile(s);
+  assert.deepEqual([stand.art, stand.nachfassenAm, stand.wiedermelden], ['wir', tagIn(s, 2), true], 'nicht unter „Warten auf Kunde“');
+});
+
+test('Weg 15d Alles beantwortet, eine ältere Mail ist offen, „Nachfassen am …“: der Tag gilt, keine zweite Antwort droht', async () => {
+  const s = neu();
+  const m1 = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
+  s.weiter(1_800_000);
+  const m2 = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Noch eine Frage' });
+  s.weiter(1_800_000);
+  await s.uebersicht();
+  const ben = platz(s, 'Ben');
+  await ben.oeffne(m2.id); await ben.antworte('nachfassen-test-0000001');
+  s.weiter(600_000);
+  assert.equal((await zeile(s)).stand.art, 'kunde');
+  await ben.oeffne(m1.id);
+  await ben.klick('nachfassen', { nachfassenAm: tagIn(s, 2) });
+  const { stand } = await zeile(s);
+  assert.deepEqual([stand.art, stand.grund, stand.nachfassenAm], ['kunde', null, tagIn(s, 2)]);
+  assert.equal(await wo(s), 'warten', 'steht unter „Warten auf Kunde“, nicht unter „Kunde wartet auf uns“');
+});
+
+// Ist die neueste Mail offen, gilt die ganze rechte Spalte als gesehen (post.mjs, gesehen()). Der Server weiss nicht, welche
+// Mail jemand wirklich geoeffnet hat. Seit LP-LUECKEN-4 fragt deshalb die Ansicht vor dem Klick, wenn eine neue Mail des
+// Kunden noch ungeoeffnet ist (ladenpost-ansicht.test.mjs, "Weg 16"); dieser Test klickt am Server vorbei und haelt fest,
+// was ohne die Rueckfrage geschieht. Monatslauf: Startwert 7, kurze Woche.
+test('Weg 16 (Server, offen) „Warten auf Kunde“ auf einer automatischen Antwort schließt einen nie geöffneten Nachtrag mit; die Ansicht fragt vorher', async () => {
+  const s = neu();
+  const m = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
+  await s.uebersicht();
+  const ben = platz(s, 'Ben');
+  await ben.oeffne(m.id);
+  s.weiter(60_000);
+  s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Nachtrag: auch die Treppe' });
+  s.weiter(120_000);
+  await ben.antworte('auto-test-0000000001');
+  assert.equal(await wo(s), 'wartet', 'der Nachtrag ist erst offen');
+  s.weiter(600_000);
+  const auto = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Automatische Antwort: AW: Angebot Flur' });
+  s.weiter(600_000);
+  const anna = platz(s, 'Anna');
+  await anna.oeffne(auto.id);
+  await anna.klick('warten-kunde');
+  // Richtig waere "wartet" (Kunde wartet auf uns): den Nachtrag hat niemand geoeffnet.
+  assert.equal(await wo(s), 'warten');
+});
+
 // ======================================================================= Monat
 
 /** Was nach dem Monat noch als Weg auftreten darf: bekannt, dokumentiert, nicht durch Code loesbar. */
@@ -379,3 +576,48 @@ for (const personen of [['Anna', 'Ben'], ['Anna', 'Ben', 'Cem']]) {
     await pruefeMonat(t, { seed: 20270111 + personen.length, faelle: 520, tage: 28, personen });
   });
 }
+
+/**
+ * Derselbe Monat, aber gegen den nachgebauten Mailserver (echter Lese- und Schreibweg) und mit allem, was daneben laeuft:
+ * Outlook am selben Postfach, kontakt@ antwortet dazwischen, Weiterleitungen, Kopien, grosse Anhaenge, liegen gebliebene
+ * Entwuerfe, falscher Name, Suche, Neustarts, Monatswechsel, Zeitumstellung und Ostern. Was hier noch auftreten darf,
+ * steht oben als kleinster Test mit "(offen)"; alles andere faellt durch.
+ */
+// Papierkorb ohne Namen, Erledigt trotz neuer Mail, verdeckende Wiedervorlage und "haengt" sind behoben (Weg 10, 11, 15,
+// 15b) und deshalb nicht mehr erlaubt. Eine zweite Mail aus dem Laden ohne Rueckfrage zaehlt nach Ursache:
+// - `ohne-rueckfrage:nicht-pruefbar`: Adresse mit Sonderzeichen (Apostroph, "&"), die Suche darf sie nicht nehmen; beim
+//   Senden steht ein Hinweis statt einer Rueckfrage (P3-6).
+// - `ohne-rueckfrage:ablage-nah`: die fruehere Mail ging aus Outlook bis drei Minuten neben einem Ladenpost-Versand an
+//   dieselbe Adresse; sie gilt bewusst als dessen Ablage im Ordner "Gesendet" (`aussen` in scripts/ladenpost-api.mjs).
+// - `ohne-rueckfrage:laden`: alles andere. Darf in keinem Lauf und bei keinem Startwert vorkommen (gemessen 24.12. mit den
+//   Startwerten 1, 2, 3, 5, 7, 11: alle Faelle gehoerten zu den beiden Ursachen oben).
+// Nicht erlaubt bleibt `verloren:wartet-obwohl-kunde-schrieb`. Rot sind deshalb Startwert 7, kurze Woche (Weg 16: der
+// Monatslauf klickt am Server vorbei, die Rueckfrage der Ansicht ist hier nicht nachgebaut), und die "gleiche Sekunde"
+// (kontakt@ oder unsere Mail in derselben Sekunde wie der Nachtrag; gleiche Zeit zaehlt fuer uns): Startwert 2 kurze
+// Woche, Startwert 7 voller Monat. Die festen Startwerte sind gruen.
+const DANEBEN_BEKANNT = new Set(['verloren:abwesend-nicht-eingetragen', 'verloren:outlook-verschoben', 'verloren:outlook-geloescht', 'ohne-rueckfrage:kontakt', 'offen-trotz-antwort', 'falsche-rueckfrage:aussen-schon-gezeigt', 'ohne-rueckfrage:nicht-pruefbar', 'ohne-rueckfrage:ablage-nah']);
+async function pruefeDaneben(t, opt) {
+  const seed = Number(process.env.LP_MONAT_SEED || opt.seed);
+  const e = await monat({ start: '2027-03-08', zu: ['2027-03-26', '2027-03-29'], ...opt, seed, postweg: 'imap', parallel: true });
+  const je = {};
+  for (const u of e.urteil.values()) for (const was of u) je[was] = (je[was] || 0) + 1;
+  t.diagnostic(`Startwert ${seed}: ${e.stats.faelle} Vorgänge, ${e.stats.faelle - e.urteil.size} ohne Befund, ${e.stats.kundenmails} Kundenmails, ${e.stats.gesendet} gesendet, ${e.stats.rueckfragen} Rückfragen, ${e.stats.pruefungen} Prüfungen, Befunde je Vorgang ${JSON.stringify(je)}`);
+  assert.deepEqual(Object.keys(je).filter(k => !DANEBEN_BEKANNT.has(k)), [], `unbekannter Befund (Startwert ${seed}): ${JSON.stringify([...e.urteil].map(([nr, u]) => [nr, ...u]))}`);
+  assert.deepEqual(e.s.vertraulich, [], 'aus kontakt@ ist nie Inhalt sichtbar');
+  assert.deepEqual(e.verloren, [], 'jede gespeicherte Notiz steht beim Kunden');
+  assert.deepEqual(e.zweimal, [], 'keine Mail ging mit derselben Sendekennung zweimal raus');
+  // Seit Weg 15 behoben ist, wirkt auch ein gespeicherter Tag: nichts darf haengen bleiben.
+  assert.deepEqual(e.haengt, [], 'kein bearbeiteter Kunde steht weiter als wartend da');
+  assert.deepEqual(e.stats.suchFehler, []);
+  return e;
+}
+
+test('Kurze Woche mit Outlook und kontakt@ daneben: 60 Vorgänge gegen den nachgebauten Mailserver', async t => {
+  const e = await pruefeDaneben(t, { seed: 5, faelle: 60, tage: 7, personen: ['Anna', 'Ben', 'Cem'] });
+  assert.ok(e.stats.outlook.antwort > 0 && e.stats.suchen > 0);
+});
+
+test('Voller Monat mit Outlook und kontakt@ daneben: 600 Vorgänge, drei Mitarbeiter', { skip: !VOLL && 'nur mit npm run -s ladenpost:monat' }, async t => {
+  const e = await pruefeDaneben(t, { seed: 1, faelle: 600, tage: 28, personen: ['Anna', 'Ben', 'Cem'] });
+  assert.ok(e.stats.weitergeleitet > 0 && e.stats.entwuerfe > 0 && e.stats.neustarts > 0 && e.stats.unklar > 0 && e.stats.wiederholt > 0);
+});

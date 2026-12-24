@@ -106,7 +106,7 @@ export function teilImPdf(text) {
 
 // ---------------------------------------------------------------- Stufe 1: was darf der Dienst eintragen?
 
-const UNSERE_PLZ = '16515';
+export const UNSERE_PLZ = '16515';
 
 // Vorgang einer Avisierung aus dem Betreff ("Vorgang: AB12 0007"): dieselbe Mail kommt oft mehrfach, zwei
 // verschiedene Vorgaenge zur selben Bestellung sind Teillieferungen. Ohne lesbaren Vorgang zaehlt jede Mail einzeln.

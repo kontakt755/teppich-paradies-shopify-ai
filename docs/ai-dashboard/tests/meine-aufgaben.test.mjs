@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { meineAufgabenBlock, meineAufgabenStand } from '../ansichten/heute/meine-aufgaben.mjs';
+import { bestellzeile } from '../../../operations/lib/bestellliste.mjs';
 import { shopBestellarbeit } from '../lib/shop-bestellarbeit.mjs';
 
 const kachel = (html, name) => html.match(new RegExp(`<(a|button|div)(?: type="button")? class="aufgabe-kachel[^"]*" data-aufgabe="${name}"[\\s\\S]*?</\\1>`))[0];
@@ -38,6 +39,15 @@ test('Zahlen wie am Ziel: Menue-Zahl, Zeilen des Blocks, offene Umschlaege; kein
   assert.match(kachel(meineAufgabenBlock(nurSchnitt), 'packen'), /mpbereich=schneiden"[\s\S]*von der Rolle schneiden/);
   assert.doesNotMatch(html, /data-aufgabe="bestellen"|Muster bestellen/);
   assert.match(kachel(html, 'verschicken'), /data-springe="heuteSelbstAbschicken"/);
+});
+
+test('Kachel "Bestellungen bearbeiten" zaehlt eine versendete Bestellung mit offenem Storno mit - wie Menue und Liste', () => {
+  const bestellungen = { verfuegbar: true, zeilen: [bestellzeile({ id: 'o1', name: '#TEST-1', datum: '2026-10-20T12:00:00Z', offen: true, bezahlt: 'PAID', erfuellt: 'FULFILLED', ampel: 'gruen', checks: {},
+    details: { kunde: {}, tags: [] }, positionen: [{ lineItemId: 'w1', istMuster: false, menge: 1, bestellmenge: { menge: 1, einheit: 'paket' } }] }, { statusAlle: {} })] };
+  assert.equal(meineAufgabenStand({ bestellungen }).bestellungen, 0);
+  assert.equal(meineAufgabenStand({ bestellungen, stornos: new Set(['o1']) }).bestellungen, 1);
+  const heute = fs.readFileSync(new URL('ansichten/heute.mjs', WURZEL), 'utf8');
+  for (const block of ['meineAufgabenBlock', 'warenbestellungenBlock']) assert.match(heute, new RegExp(`\\$\\{[^\\n]*${block}\\(\\{[^\\n]*stornos: stornoIds\\(\\)`), block);
 });
 
 test('0 tritt zurueck; ohne Ware zum Verschicken kein toter Knopf; beschaedigte Lagerregeln ergeben keine Zahl', () => {

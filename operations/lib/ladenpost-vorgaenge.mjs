@@ -130,8 +130,13 @@ function aendereVersand(file, adressen, { jetzt, sendeId = null, neu = null }) {
 }
 /** Mail ist raus: ein Vermerk "begonnen" mit derselben Sendekennung wird zu "gesendet". */
 const mitPlatz = platz => (platzVon(platz) ? { platz: platzVon(platz) } : {});
-export function merkeVersand(file, adressen, { wer, platz = null, sendeId = null, jetzt = new Date() } = {}) {
-  aendereVersand(file, adressen, { jetzt, sendeId, neu: { am: jetzt.toISOString(), wer, ...mitPlatz(platz) } });
+/**
+ * `weiter`: Empfaenger einer Weiterleitung. Der Vermerk dient dem Abgleich mit dem Ordner "Gesendet" (keine Mail aus
+ * Outlook) und als Spur fuer Kollegen ("hat schon eine Mail geschickt"); bei eigenen Versaenden ist er keine Antwort, und
+ * er ist nie ein Beleg fuer kontakt@ (Gegenpruefung P3-a, dritte Pruefrunde).
+ */
+export function merkeVersand(file, adressen, { wer, platz = null, sendeId = null, weiter = false, jetzt = new Date() } = {}) {
+  aendereVersand(file, adressen, { jetzt, sendeId, neu: { am: jetzt.toISOString(), wer, ...mitPlatz(platz), ...(weiter ? { weiter: true } : {}) } });
 }
 /** Vor dem Versand, dauerhaft: wer, wann, an wen. */
 export function merkeBegonnen(file, adressen, { wer, platz = null, sendeId, jetzt = new Date() } = {}) {
@@ -160,14 +165,16 @@ export function klaereBegonnen(file, sendeIds, { angekommen } = {}) {
 /**
  * Adressen, an die der Laden ueber die Ladenpost nachweislich geschrieben hat: ein Eintrag "Mail gesendet" im Vorgang oder
  * ein abgeschlossener Versandvermerk (nicht "begonnen", nicht nur per Klick "Ist angekommen" geklaert). Beides entsteht
- * nur nach einem echten Versand; der Absender einer eingehenden Mail kann es nicht setzen. Genutzt von
- * hauptErlaubt() in scripts/ladenpost-api.mjs (dort zusaetzlich der Ordner "Gesendet"). Inhaber: aus kontakt@ erfaehrt der Laden nur etwas zu solchen Adressen.
+ * nur nach einem echten Versand; der Absender einer eingehenden Mail kann es nicht setzen. Weiterleitungen (`weiter`)
+ * zaehlen hier nicht. Genutzt von hauptErlaubt() in scripts/ladenpost-api.mjs (dort zusaetzlich der Ordner "Gesendet")
+ * und vom Abgleich der Laden-Sicht in scripts/dashboard-api.mjs (nur wenn eingeschaltet). Inhaber: aus kontakt@ erfaehrt
+ * der Laden nur etwas zu solchen Adressen.
  * Nicht lesbare Ablagen zaehlen nicht (dann nur, was sonst belegt ist).
  */
 export function ladenSchriebAn(dir) {
   const ja = new Set();
   try { for (const [a, v] of Object.entries(leseVorgaenge(vorgaengePfad(dir)))) if ((v?.eintraege || []).some(e => e.art === 'gesendet')) ja.add(a.toLowerCase()); } catch { /* siehe oben */ }
-  try { for (const [a, l] of Object.entries(leseVersand(versandPfad(dir)))) if (l.some(x => !x.begonnen && !x.geklaert)) ja.add(a.toLowerCase()); } catch { /* siehe oben */ }
+  try { for (const [a, l] of Object.entries(leseVersand(versandPfad(dir)))) if (l.some(x => !x.begonnen && !x.geklaert && !x.weiter)) ja.add(a.toLowerCase()); } catch { /* siehe oben */ }
   return ja;
 }
 
@@ -295,8 +302,20 @@ export function setzeVorgang(file, { adresse, aktion, text = '', wer, platz: pla
   if (stand) {
     // Ein neuer Termin ist kein neues Ereignis: mit der Klickzeit verdeckte er eine Kundenmail, die gerade erst ankam.
     // `gesehen`: bis wann der Klickende die Mails kannte. Was danach kam, bleibt offen (vorgangStand).
-    const bis = aktion === 'nachfassen' ? v.stand?.gesehen : Number.isFinite(Date.parse(gesehen)) ? new Date(Math.min(Date.parse(gesehen), jetzt.getTime())).toISOString() : null;
-    v.stand = { art: stand, am: aktion === 'nachfassen' ? bisher.am : eintrag.am, ...(bis ? { gesehen: bis } : {}) };
+    // "Wieder melden am …" (wir sind dran) mit bekanntem gesehen-Stand ist ein Klick wie jeder andere: Klickzeit und
+    // gesehen-Stand des Klicks. Sonst wirkte der Tag nach einer Kundenantwort nur mit "Ich übernehme" (Weg 15), und ein
+    // geoeffneter Nachtrag rutschte unter "Warten auf Kunde" (Weg 15c). Was der Klickende nicht gesehen hat, lehnt die
+    // API vorher ab (Weg 15b). "Nachfassen am …" (wir warten) aendert nur den Tag: Zeit und gesehen-Stand bleiben, sonst
+    // holte ein aelterer offener Bildschirm einen beantworteten Kunden zurueck (Weg 15d).
+    const wiederMelden = aktion === 'nachfassen' && ['wir', 'neu'].includes(bisher.art) && Number.isFinite(Date.parse(gesehen));
+    const bis = aktion === 'nachfassen' && !wiederMelden ? v.stand?.gesehen : Number.isFinite(Date.parse(gesehen)) ? new Date(Math.min(Date.parse(gesehen), jetzt.getTime())).toISOString() : null;
+    v.stand = { art: stand, am: aktion === 'nachfassen' && !wiederMelden ? bisher.am : eintrag.am, ...(bis ? { gesehen: bis } : {}) };
+    // Bis wohin abgeschlossen wurde (Erledigt, Mail gesendet, Warten auf …), bleibt am Eintrag: ein spaeteres "Ich übernehme"
+    // ueberschreibt den Stand (P3-c).
+    if (bis && ['erledigt', 'kunde', 'lieferant'].includes(stand)) eintrag.gesehen = bis;
+    // Tag gesetzt, waehrend wir dran sind (Wieder melden, Rueckruf): was der Setzende kannte. Ein Nachtrag danach hebt den
+    // Tag auf (vorgangStand), auch wenn er waehrend des Klicks kam. Eigener Name: `gesehen` heisst "abgeschlossen bis".
+    if (bis && stand === 'wir' && ['nachfassen', 'rueckruf'].includes(aktion)) eintrag.tagGesehen = bis;
     // Solange wir dran sind, gilt ein Tag nur, wenn ihn jemand gesetzt hat (Wieder melden, Rueckruf).
     // Ein von Hand gesetzter Tag (Rueckruf, Wieder melden) geht mit einer Mail an den Kunden nicht verloren: der fruehere gilt.
     const handTag = artVorher === 'wir' && v.nachfassenAm && v.nachfassenAm >= tagVon(jetzt) ? v.nachfassenAm : null;

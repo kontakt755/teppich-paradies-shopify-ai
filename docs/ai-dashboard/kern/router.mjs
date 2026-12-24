@@ -26,6 +26,8 @@ const ANSICHT_ROLLEN = {
   // Onlineshop: Einkauf, Rohertrag und Preiskontrolle. Entschieden wird im Server: darfOnlineshop()
   // in operations/lib/onlineshop-gewinn.mjs; hier nur die Navigation.
   onlineshop: 'inhaber',
+  // Google-Suche (SEO): Suchanfragen und Klicks sind Betriebszahlen (Server: NUR_INHABER).
+  seo: 'inhaber',
   // Akquise (#1447) ist seit 2026-10-20 fuer Mitarbeiter offen; "lesen" schreibt nichts (Server).
 };
 
@@ -55,7 +57,7 @@ export function parseRoute() {
   // Ohne Adresse (App frisch geoeffnet): die an diesem Rechner gewaehlte Startseite.
   const hash = roh || startseiteGewaehlt() || '';
   const [path, query = ''] = hash.split('?');
-  const bekannt = ['heute', 'zuschnitt', 'prozesse','arbeit', 'freigaben', 'bereiche', 'insights', 'dolmetscher', 'aktivitaet', 'einkauf', 'kunden', 'lexikon', 'ratgeber', 'hilfe', 'shopwache', 'organisation', 'fotos', 'sonderposten', 'akquise', 'hausverwaltungen', 'ausschreibungen', 'onlineshop', 'bildrechte', 'social', 'team', 'laden', 'post'].includes(path) ? path : 'heute';
+  const bekannt = ['heute', 'zuschnitt', 'prozesse','arbeit', 'freigaben', 'bereiche', 'insights', 'dolmetscher', 'aktivitaet', 'einkauf', 'kunden', 'lexikon', 'ratgeber', 'hilfe', 'shopwache', 'organisation', 'fotos', 'sonderposten', 'akquise', 'hausverwaltungen', 'ausschreibungen', 'onlineshop', 'seo', 'bildrechte', 'social', 'team', 'laden', 'post'].includes(path) ? path : 'heute';
   const view = darfAnsicht(bekannt) ? bekannt : 'heute';
   const params = new URLSearchParams(query);
   // Nachfrage-Mails stehen seit 07.11.2026 unter Kunden › Kunden nach Produkt fragen (w-284) - alte

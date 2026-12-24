@@ -256,12 +256,14 @@ test('offenePositionenAus: Form der Bestelluebersicht plus Auftragsstatus -> Ein
     { orderId: 'O1', orderName: '#9001', lineItemId: 'L3', titel: 'Muster', lieferant: 'A', istMuster: true, mengeBestellt: 1, einkauf: {} },
     { orderId: 'O1', orderName: '#9001', lineItemId: 'L4', titel: 'Testkleber', lieferant: 'A', mengeBestellt: 3, einkauf: { artikelnummer: '7000001' } },
   ] }, { storniert: true, positionen: [{ orderId: 'O2', orderName: '#9002', lineItemId: 'L9', lieferant: 'A', mengeBestellt: 1, einkauf: {} }] }];
-  const status = { 'O1::L1': { status: 'bestellt', bestelltAm: '2026-12-08T09:00:00Z', bestellmass: { laengeCm: 338, breiteCm: 403 } }, 'O1::L4': { status: 'offen' } };
+  const status = { 'O1::L1': { status: 'bestellt', bestelltAm: '2026-12-08T09:00:00Z', bestellmass: { bestellt: { b: 403, l: 338 }, kettel: { b: 400, l: 335 } } }, 'O1::L4': { status: 'offen' } };
   const r = offenePositionenAus(auftraege, status);
   assert.deepEqual(r.map(p => p.lineItemId), ['L1', 'L4']);
   assert.deepEqual(r[0], { orderId: 'O1', orderName: '#9001', lineItemId: 'L1', lieferant: 'A', bestelltAm: '2026-12-08T09:00:00Z', bestellungVom: '2026-12-07T10:00:00Z', artikel: 'TESTA4_082', farbnummer: '82', farbname: 'Anthrazit',
     produktname: 'Teppichboden Testa 400 cm', kollektion: 'Testlinie 27', titel: 'Testa Kettelteppich nach Maß', menge: { m2: 13.4, lfm: 3.35, stueck: null },
-    gebinde: null, masse: [{ laengeCm: 335, breiteCm: 400 }, { laengeCm: 338, breiteCm: 403 }] });
+    gebinde: null, masse: [{ laengeCm: 335, breiteCm: 400 }],
+    bestellmass: { v: 1, referenz: null, stueck: 1, bestellt: { b: 403, l: 338 }, kettel: { b: 400, l: 335 }, text: '' } });
+  assert.equal(offenePositionenAus(auftraege, { 'O1::L1': { ...status['O1::L1'], status: null } })[0].bestellmass, null, 'nach Rueckgaengig gilt das alte Bestellmass nicht mehr');
   assert.equal(r[1].bestelltAm, null);
   assert.deepEqual(r[1].menge, { m2: null, lfm: null, stueck: 3 });
 });
@@ -344,4 +346,21 @@ test('abVorschlaege: verworfene Bestellung kommt nicht wieder, gelieferte bekomm
   const nurZubehoer = beleg({ id: 'm2', datum: '2026-12-11T08:00:00Z', pdf: { ab: abFuerAblage({ layout: 'vorgang', belegnummer: 'XX2', positionen: [abPos({ bezeichnung: 'Teppichboden TESTA 400cm', menge: 5, einheit: 'stk' })] }) } });
   assert.equal(abVorschlaege([nurZubehoer, beleg()], [mitId()], { jetzt: JETZT }).O1.belegId, 'm1');
   assert.deepEqual(abVorschlaege(null, null), {});
+});
+
+test('Vorschlag mit gespeichertem Bestellmass: gleich zaehlt, die Zugabe des Lieferanten gilt nur fuers Fertigmass', () => {
+  const pos = offen({ menge: { m2: 7.13, lfm: null, stueck: null }, masse: [{ laengeCm: 310, breiteCm: 230 }], bestellmass: { v: 1, stueck: 1, bestellt: { b: 400, l: 313 }, kettel: { b: 230, l: 310 } } });
+  const mit = l => ordneAbZu(ab([{ ...TEPPICH, menge: 4 * l / 100, masse: [{ laengeCm: l, breiteCm: 400 }] }]), [pos]).status;
+  assert.equal(mit(313), 'sicher');
+  assert.equal(mit(322), 'mehrdeutig', '322 waere nur Bestellmass plus Zugabe');
+});
+
+test('Vorschlag: das Bestellmass zaehlt auch, wenn das Fertigmass allein nicht passen wuerde', () => {
+  // 18 cm laenger als das Fertigmass - mehr als die Zugabe, aber genau so bestellt
+  const pos = bestellmass => offen({ menge: { m2: 7.13, lfm: null, stueck: null }, masse: [{ laengeCm: 310, breiteCm: 230 }], bestellmass });
+  const a = ab([{ ...TEPPICH, menge: 7.64, masse: [{ laengeCm: 328, breiteCm: 233 }] }]);
+  const r = ordneAbZu(a, [pos({ v: 1, stueck: 1, bestellt: { b: 233, l: 328 }, kettel: { b: 230, l: 310 } })]);
+  assert.equal(r.status, 'sicher');
+  assert.ok(r.positionen[0].belege.includes('mass'));
+  assert.equal(ordneAbZu(a, [pos(null)]).status, 'mehrdeutig', 'ohne Bestellmass weicht das Mass ab');
 });

@@ -11,6 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { EIGENE_ABSENDER } from './zustellung-abgleich.mjs';
 
 // 7 und 14 Tage wie in ARCHITEKTUR.md (Paket Nachfassen 23.12.2026); vorher 5 und 12 - benutzt wurde es nie.
 export const ERSTES_NACHFASSEN_TAGE = 7;
@@ -27,9 +28,10 @@ export const lexwareKontaktePfad = dir => path.join(dir, 'lexware-angebote', 'ko
  * setzen den Stand von Service-Anfragen selbst weiter. Darum laufen sie erst, wenn der Inhaber sie in
  * $TP_PRIVAT_DIR/lexware-angebote/einstellungen.json einschaltet: { "angeboteAbgleich": true, "serviceAbgleich": true }.
  * Fehlt die Datei oder ist sie nicht lesbar, bleibt alles aus.
+ * Dritter Schalter "bestelltexte": Reiter "Aus Angebot" im Einkauf (angenommene-angebote.mjs), nur Anzeige, kein Hintergrundlauf.
  */
 export const dienstEinstellungenPfad = dir => path.join(dir, 'lexware-angebote', 'einstellungen.json');
-export const DIENST_SCHALTER = Object.freeze(['angeboteAbgleich', 'serviceAbgleich']);
+export const DIENST_SCHALTER = Object.freeze(['angeboteAbgleich', 'angeboteKontaktPostfach', 'serviceAbgleich', 'bestelltexte']);
 export function dienstAbgleichAn(dir, schalter) {
   if (!DIENST_SCHALTER.includes(schalter)) return false;
   try { return JSON.parse(fs.readFileSync(dienstEinstellungenPfad(dir), 'utf8'))?.[schalter] === true; } catch { return false; }
@@ -113,7 +115,8 @@ export function abschlussAusLexware(liste, jetzt = new Date()) {
 export function schreibeAngebote(file, daten) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(daten, null, 2));
+  // Kundendaten: nur der eigene Benutzer darf lesen.
+  fs.writeFileSync(tmp, JSON.stringify(daten, null, 2), { mode: 0o600 });
   fs.renameSync(tmp, file);
 }
 
@@ -155,8 +158,24 @@ export function leseKontakte(file) {
   }
   if (!text.trim()) return {};
   let d;
-  try { d = JSON.parse(text); } catch { throw new Error(`${path.basename(file)} ist beschädigt – der nächste Lexware-Abruf füllt sie neu`); }
+  try { d = JSON.parse(text); } catch { throw Object.assign(new Error(`${path.basename(file)} ist beschädigt – der nächste Lexware-Abruf füllt sie neu`), { beschaedigt: true }); }
   return d?.kontakte && typeof d.kontakte === 'object' ? d.kontakte : {};
+}
+
+/**
+ * Wie leseKontakte, aber fuer die Routine: eine beschaedigte Ablage wird beiseitegelegt (kontakte.json.defekt-<Zeit>) und
+ * leer neu begonnen - es ist nur ein Zwischenspeicher. Gemeldet wird einmal, danach fehlt die kaputte Datei. Ist die Datei
+ * bloss nicht lesbar (Rechte), bleibt der Fehler.
+ */
+export function leseKontakteHeilend(file, { jetzt = new Date(), melde = () => {} } = {}) {
+  try { return leseKontakte(file); } catch (e) {
+    if (!e?.beschaedigt) throw e;
+    const weg = `${file}.defekt-${jetzt.toISOString().replace(/[:.]/g, '-')}`;
+    fs.renameSync(file, weg);
+    fs.chmodSync(weg, 0o600);
+    melde(`ACHTUNG: ${path.basename(file)} war beschädigt und liegt jetzt unter ${path.basename(weg)}. Die Adressen werden neu geholt.`);
+    return {};
+  }
 }
 
 const flach = w => (Array.isArray(w) ? w.flatMap(flach) : w && typeof w === 'object' ? Object.values(w).flatMap(flach) : [w]);
@@ -165,12 +184,14 @@ const flach = w => (Array.isArray(w) ? w.flatMap(flach) : w && typeof w === 'obj
  * Antworten von get_lexware_contact (einzeln oder als Array, mit oder ohne Huelle "contact")
  * -> { kontaktId: { emails, telefone } }. Nur E-Mail und Telefon, kein Name, keine Adresse:
  * mehr braucht weder der Telefon-Link noch der Abgleich mit den Service-Anfragen.
+ * Ein gescheiterter Abruf kommt als { id, fehler: "..." } an und wird als { fehler: true } gemerkt.
  */
 export function kontakteAusLexware(antworten) {
   const aus = {};
   for (const r of (Array.isArray(antworten) ? antworten : [antworten])) {
     const c = r?.contact || r;
     if (!c?.id) continue;
+    if (c.fehler) { aus[String(c.id)] = { fehler: true }; continue; }
     const personen = c.company?.contactPersons || [];
     const emails = [...flach(c.emailAddresses), ...personen.map(p => p?.emailAddress)]
       .map(e => String(e ?? '').trim().toLowerCase()).filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
@@ -181,9 +202,20 @@ export function kontakteAusLexware(antworten) {
   return aus;
 }
 
-/** Neue Kontakte zur Ablage dazu (gleiche ID: neuerer Stand gewinnt). */
-export function kontakteErgaenzen(file, neu, jetzt = new Date()) {
-  const kontakte = { ...leseKontakte(file), ...neu };
+/**
+ * Neue Kontakte zur Ablage dazu (gleiche ID: neuerer Stand gewinnt), mit Zeitpunkt des Abrufs. Ein gescheiterter Abruf
+ * loescht die bisherige Adresse nicht, er vermerkt nur `fehlerAm`.
+ */
+export function kontakteErgaenzen(file, neu, jetzt = new Date(), melde = () => {}) {
+  const kontakte = { ...leseKontakteHeilend(file, { jetzt, melde }) };
+  const zeit = jetzt.toISOString();
+  for (const [id, k] of Object.entries(neu)) {
+    if (k.fehler) { kontakte[id] = { ...kontakte[id], fehlerAm: zeit }; continue; }
+    // `adresseSeit`: seit wann die heutigen Adressen bekannt sind. Ein aelterer Postfachstand kannte sie noch nicht.
+    const alt = kontakte[id];
+    const gleich = alt && JSON.stringify(alt.emails || []) === JSON.stringify(k.emails || []);
+    kontakte[id] = { ...k, geholtAm: zeit, adresseSeit: gleich ? (alt.adresseSeit || alt.geholtAm || zeit) : zeit };
+  }
   schreibeAngebote(file, { version: 1, stand: jetzt.toISOString(), kontakte });
   return Object.keys(kontakte).length;
 }
@@ -192,14 +224,51 @@ export function kontakteErgaenzen(file, neu, jetzt = new Date()) {
  * Kontakt-IDs offener und angenommener Angebote, deren E-Mail/Telefon noch fehlen - die holt
  * die Lexware-Routine mit get_lexware_contact. Offene zuerst (Telefon-Link der Nachfass-Liste),
  * dann die neuesten angenommenen. Hoechstens `max` je Lauf, damit der erste Lauf klein bleibt;
- * die Ablage fuellt sich ueber die Tage.
+ * die Ablage fuellt sich ueber die Tage. Bekannte Kontakte kommen nicht jeden Lauf wieder: nur nach einem gescheiterten
+ * Abruf, ohne E-Mail nach OHNE_ADRESSE_TAGE (jemand kann sie nachgetragen haben), sonst nach AUFFRISCHEN_TAGE.
  */
-export function fehlendeKontakte(daten, kontakte, max = 40) {
+export const OHNE_ADRESSE_TAGE = 7;
+export const AUFFRISCHEN_TAGE = 60;
+export function fehlendeKontakte(daten, kontakte, max = 40, jetzt = new Date()) {
   const ids = [
     ...(daten?.angebote || []).slice().sort((a, b) => String(b.datum).localeCompare(String(a.datum))),
     ...(daten?.angenommen || []).slice().sort((a, b) => String(b.datum).localeCompare(String(a.datum))),
   ].map(a => a.kontaktId).filter(Boolean);
-  return [...new Set(ids)].filter(id => !kontakte[id]).slice(0, max);
+  const alt = (k, tage) => jetzt.getTime() - (Date.parse(k.geholtAm || '') || 0) >= tage * TAG_MS;
+  // 0 = nie geholt, 1 = erneut holen, 2 = aktuell. Nie geholte zuerst, damit dauerhaft gescheiterte sie nicht verdraengen.
+  const rang = (k) => {
+    if (!k) return 0;
+    if (k.fehlerAm && !(Date.parse(k.geholtAm || '') >= Date.parse(k.fehlerAm))) return 1;
+    return alt(k, k.emails?.length ? AUFFRISCHEN_TAGE : OHNE_ADRESSE_TAGE) ? 1 : 2;
+  };
+  const einmal = [...new Set(ids)];
+  return [0, 1].flatMap(r => einmal.filter(id => rang(kontakte[id]) === r)).slice(0, max);
+}
+
+/**
+ * Kann der Abgleich ueberhaupt sehen, ob dieser Kunde geantwortet hat? null = ja, sonst der Grund. Nur aus der
+ * Lexware-Ablage, nie aus gelernten Adressen (die koennten aus kontakt@ stammen, vertraulich).
+ * @param {string|null} [mailAm]  Zeitpunkt des Postfachstands: ist die Adresse juenger, kannte er sie noch nicht
+ * @returns {null | 'nicht_geholt' | 'abruf_fehler' | 'keine_adresse' | 'adresse_neu'}
+ */
+export function nichtPruefbar(kontaktId, kontakte = {}, mailAm = null) {
+  const k = kontaktId ? kontakte[kontaktId] : null;
+  if (!k) return 'nicht_geholt';
+  if ((k.emails || []).some(e => !EIGENE_ABSENDER.test(e))) return mailAm && Date.parse(k.adresseSeit || '') > Date.parse(mailAm) ? 'adresse_neu' : null;
+  return k.geholtAm || !k.fehlerAm ? 'keine_adresse' : 'abruf_fehler';
+}
+
+/** Aelter darf der letzte gute Postfachstand nicht sein (der Dienst laeuft stuendlich; auch: Schalter wieder aus). */
+export const MAILSTAND_MAX_STUNDEN = 24;
+/**
+ * Taugt der Postfachstand fuer "keine Rueckmeldung"? Nicht, wenn das Postfach beim letzten Lauf gestoert war oder der letzte
+ * gute Lauf zu lange her ist. `mailAm` ist der Zeitpunkt der jeweiligen Sicht (Inhaber mailAm, Laden ladenAm).
+ * @returns {null | 'postfach_gestoert' | 'stand_alt'}
+ */
+export function mailstandGrund(stand, mailAm, jetzt = new Date()) {
+  if (!stand) return null; // nie gelaufen: die Ansicht sagt dann nur, wie lange das Angebot offen ist
+  if (!mailAm || Date.parse(mailAm) < Date.parse(stand)) return 'postfach_gestoert';
+  return jetzt.getTime() - Date.parse(mailAm) > MAILSTAND_MAX_STUNDEN * 3_600_000 ? 'stand_alt' : null;
 }
 
 // --- Nachfass-Vermerke ---------------------------------------------------------

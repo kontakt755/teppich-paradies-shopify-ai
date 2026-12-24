@@ -169,7 +169,7 @@ bausteine/
 ansichten/
   heute.mjs          + heute/{daten,laden,muster-nachfassen}.mjs
   arbeit.mjs  freigaben.mjs  bereiche.mjs  insights.mjs  aktivitaet.mjs
-  lexikon.mjs  ratgeber.mjs  hilfe.mjs  shopwache.mjs  team.mjs  fotos.mjs  sonderposten.mjs  bildrechte.mjs
+  lexikon.mjs  ratgeber.mjs  hilfe.mjs  shopwache.mjs  team.mjs  fotos.mjs  sonderposten.mjs  bildrechte.mjs  seo.mjs
   prozesse.mjs       Arbeitsplatz: Aufgabe vorbereiten, kopieren, App oder Projekt separat oeffnen
   einkauf.mjs        + einkauf/{auftragsfluss,belege,bestellungen,lieferanten,musterlager,produktdaten}.mjs
   laden.mjs          Vollbild für den Ladenrechner (#/laden, Kiosk ohne Menü; Architektur Abschnitt 34)

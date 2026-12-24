@@ -31,7 +31,7 @@ export function bekannt(name, { paket, heute }, fn) {
 }
 
 /** Ein Laden-Postfach im Arbeitsspeicher und die Ladenpost, wie sie im Dienst laeuft. */
-export function pruefstand({ haupt = null, ablageFehlt = false, akte = [], sendenWartenMs } = {}) {
+export function pruefstand({ haupt = null, ablageFehlt = false, akte = [], sendenWartenMs, suchdauer } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-zweiplatz-'));
   fs.writeFileSync(ladenPostfachPfad(dir), JSON.stringify({ host: 'imap.example.invalid', benutzer: 'laden@example.invalid', passwort: 'test-passwort' }), { mode: 0o600 });
   fs.writeFileSync(path.join(dir, 'laden-personen.json'), JSON.stringify(['Person A', 'Person B']));
@@ -81,19 +81,20 @@ export function pruefstand({ haupt = null, ablageFehlt = false, akte = [], sende
       }
       return { hinweis: ablageFehlt ? 'Die Mail ist raus. Nur die Ablage hat nicht geklappt.' : null };
     },
-    verschiebe: async (_, { id, ziel }) => {
+    verschiebe: async (_, { id, ziel, vorher }) => {
       const m = s.mails.get(id);
+      await vorher?.(ziel === 'Papierkorb' ? 'papierkorb' : 'ordner');
       s.mails.delete(id);
       s.mails.set(`${id}-${ziel}`, { ...m, id: `${id}-${ziel}`, ordner: ziel });
       return { nach: ziel, art: ziel === 'Papierkorb' ? 'papierkorb' : 'ordner' };
     },
     markiereGelesen: async () => {},
   };
-  const claude = async () => { s.entwuerfe += 1; await s.claudeWarte; return '{"kurz":"k","entwurf":"Guten Tag,","heikel":false}'; };
+  const claude = async () => { s.entwuerfe += 1; await s.claudeWarte; return s.claudeAntwort || '{"kurz":"k","entwurf":"Guten Tag,","heikel":false}'; };
   s.haupt = haupt;
   s.hauptAbrufe = [];
   const hauptGesendet = async adressen => { s.hauptAbrufe.push(...adressen); if (s.haupt === 'kaputt') throw new Error('Zeitlimit'); return s.haupt || []; };
-  const starte = () => createLadenpost({ api: { kundenDetail: () => ({ verfuegbar: false }), kundenSuche: ({ q }) => ({ treffer: akte.filter(k => JSON.stringify(k).includes(q)) }) }, dir: () => dir, lib, schreiben, claude, hauptGesendet, now: () => s.uhr, ...(sendenWartenMs ? { sendenWartenMs } : {}) });
+  const starte = () => createLadenpost({ api: { kundenDetail: () => ({ verfuegbar: false }), kundenSuche: ({ q }) => ({ treffer: akte.filter(k => JSON.stringify(k).includes(q)) }) }, dir: () => dir, lib, schreiben, claude, hauptGesendet, now: () => s.uhr, ...(sendenWartenMs ? { sendenWartenMs } : {}), ...(suchdauer ? { suchdauer } : {}) });
   s.post = starte();
   /** Der Dienst stirbt und startet neu: Arbeitsspeicher weg, Dateien bleiben. */
   s.neustart = () => { s.post = starte(); };

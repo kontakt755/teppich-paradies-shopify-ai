@@ -695,7 +695,7 @@ export function abgleich({ belege = [], kandidaten = [], jetzt = new Date(), tag
 }
 
 /** Offen fuer diese Bestellung: weder ganz erledigt noch fuer diese Bestellung quittiert. */
-function offenFuer(b, orderId) {
+export function offenFuer(b, orderId) {
   return !b.erledigt && !b.quittiert?.[orderId];
 }
 
@@ -752,6 +752,17 @@ export function belegArbeit(d, { jetzt = new Date() } = {}) {
     && jetzt.getTime() - Date.parse(b.datum) <= OFFEN_TAGE * TAG_MS);
   const abweichungen = d.abweichungen || [];
   return { abweichungen, vorschlaege, ohne, summe: abweichungen.length + vorschlaege.length };
+}
+
+/**
+ * Offene Storno-Mails ohne bestaetigte Bestellung, neueste zuerst. Sie stehen an keiner Bestellung - ohne eigene Stelle saehe sie
+ * niemand. Ohne Altersgrenze: offen, bis jemand sie abhakt. "Kein Shop-Auftrag" ist schon entschieden und zaehlt nicht.
+ * @param {object} d  Antwort von /api/einkauf/belege
+ */
+export function stornosOhneBestellung(d) {
+  if (!d?.verfuegbar) return [];
+  return (d.belege || []).filter(b => b.art === 'storno' && !b.erledigt && ['keine', 'vorschlag'].includes(b.zuordnung?.stufe))
+    .sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
 }
 
 /**

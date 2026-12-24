@@ -9,7 +9,8 @@ import { esc, fmtDate, fmtDateTime, toast } from '../kern/helfer.mjs';
 import { fetchEinkauf, orgSchreiben } from '../kern/api.mjs';
 import { render } from '../kern/render.mjs';
 import { kundenLinkWert } from '../lib/kunden-linkwert.mjs';
-import { AELTER_TAGE, GRUPPEN, STAENDE, bereichVon, gruppeVon, kurzZeit, sortiereVorgaenge, startAbschnitte, statusTeile, tagPlus, tagVon, teileZitat, verlaufMit, verlinkt } from '../lib/ladenpost.mjs';
+import { AELTER_TAGE, GRUPPEN, SCHLIESST, STAENDE, bereichVon, gruppeVon, kurzZeit, sortiereVorgaenge, startAbschnitte, statusTeile, tagPlus, tagVon, teileZitat, ungeoeffneteMails, verlaufMit, verlinkt } from '../lib/ladenpost.mjs';
+import { rueckfrage } from '../bausteine/rueckfrage.mjs';
 import { andereReiter, beiBriefWeg, briefBeginnen, briefEingabe, briefFuer, briefHinweis, briefKlick, briefMaske, briefOhneMail, letzteNeue, mailsGesehen, netzText, offeneBriefe } from './post-schreiben.mjs';
 
 const NEU_LADEN_MS = 60 * 1000;
@@ -195,9 +196,40 @@ function tu(pfad, rumpf, gut) {
  */
 const gesehen = () => (post.mail && post.kunde && neuereMail(post.mail) ? post.mail.gesehen : post.kunde?.gesehen || post.mail?.gesehen) || null;
 
+/** Mails, die an diesem Platz seit dem Laden der Seite geoeffnet wurden (nur Arbeitsspeicher). */
+const geoeffnet = new Set();
+/**
+ * Vor einem Klick, der den Kunden aus "zu tun" nimmt, und vor dem Senden einer Antwort: Hat er seit unserem letzten Schritt
+ * mehrere Mails geschickt und ist eine davon noch ungeoeffnet, fragt die Ansicht (Weg 16). "Abbrechen" ist die Vorgabe und
+ * laesst alles, wie es ist; entschieden wird immer von Hand.
+ */
+async function alleGesehen(aktion) {
+  if ((aktion !== 'senden' && !SCHLIESST.includes(aktion)) || !post.kunde) return true;
+  const { neu, ungeoeffnet } = ungeoeffneteMails({ verlauf: post.kunde.verlauf || [], eintraege: post.kunde.vorgang?.eintraege || [], offen: post.mail?.id || null, geoeffnet });
+  if (!ungeoeffnet) return true;
+  const von = post.kunde.name ? `Von ${post.kunde.name}` : 'Von diesem Kunden';
+  const da = neu === ungeoeffnet ? `${von} ${neu === 1 ? 'ist eine neue Mail da, die' : `sind ${neu} neue Mails da, die`} noch nicht geöffnet ${neu === 1 ? 'ist' : 'sind'}.`
+    : `${von} sind ${neu} neue Mails da, ${ungeoeffnet === 1 ? 'eine davon ist' : `${ungeoeffnet} davon sind`} noch nicht geöffnet.`;
+  return rueckfrage(`${da} Bitte erst alle ansehen.`, { ja: aktion === 'senden' ? 'Trotzdem senden' : 'Trotzdem eintragen' });
+}
+
+/**
+ * Vor dem Senden einer Antwort auf die gezeigte Mail (Pruefung PR 3549, P2): dieselbe Frage wie vor "Erledigt". Nach dem
+ * Senden wartet der Kunde auf uns nicht mehr, eine nie geoeffnete aeltere Mail verschwaende sonst aus "zu tun".
+ */
+async function vorDemSenden(b) {
+  if (!(['antwort', 'allen'].includes(b.art) && b.id && post.wahl === b.id && post.kunde)) return true;
+  const ja = await alleGesehen('senden');
+  // Waehrend der Frage Ansicht oder Mail gewechselt (etwa "In Ordner legen" lief noch): im Zweifel nicht senden, aber nie
+  // still - das Schreibfenster sagt es und behaelt den Entwurf (Pruefung PR 3553, zweite Runde).
+  if (!hier() || post.wahl !== b.id) return { nichtGesendet: 'Nicht gesendet: Die Mail ist nicht mehr offen. Dein Entwurf ist gespeichert, bitte noch einmal auf „Senden“ klicken.' };
+  return Boolean(ja);
+}
+
 async function vorgang(aktion, { text = '', nachfassenAm = null, an = null } = {}) {
   const id = post.wahl; const key = notizKey();
   if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return; }
+  if (!(await alleGesehen(aktion)) || post.wahl !== id) return;
   const name = post.kunde?.name || '';
   const v = await tu('post-vorgang', { id, aktion, text, wer: werBinIch(), ...(an ? { an } : {}), nachfassenAm, gesehen: gesehen(), klick: post.kunde?.vorgang?.klick ?? null }, r => klickMeldung(aktion, { name, an, r }));
   if (!v) return;
@@ -273,6 +305,16 @@ async function markiere(id, gelesen) {
   holeOrdner();
 }
 
+/**
+ * Rueckfrage beim Senden (ein Kollege hat inzwischen geschrieben): die rechte Spalte holt den neuen Stand gleich, sonst
+ * lehnte der naechste Klick (etwa "Erledigt") mit dem alten Stand noch einmal ab (Vorfuehrung, Uebung 6).
+ */
+export function nachDerRueckfrage() {
+  if (!hier()) return;
+  if (post.wahl) holeKunde(post.wahl);
+  holeArbeit({ still: true });
+}
+
 /** Nach dem Senden: Mail gilt als beantwortet, Verlauf und Listen neu holen. */
 export function nachDemSenden(brief) {
   if (!hier()) return;
@@ -312,6 +354,7 @@ async function oeffne(id, neu = null) {
   post.mail = mail;
   zeichne();
   if (mail.fehler) return;
+  geoeffnet.add(id);
   if (!mail.gelesen) markiere(id, true);
   holeKunde(id);
 }
@@ -549,7 +592,7 @@ function leiste(m) {
 /** Eine neue Mail ist offen, solange niemand eine andere Mail oder die Liste waehlt. */
 const neuOffen = () => (!post.wahl && briefFuer(post.neu)?.key) || null;
 
-const maske = b => briefMaske(b, { vorschlaege: post.arbeit?.adressen || [], bausteine: post.ordner?.bausteine || [], signatur: post.ordner?.signatur || '', wer: werBinIch() });
+const maske = b => briefMaske(b, { vorschlaege: post.arbeit?.adressen || [], bausteine: post.ordner?.bausteine || [], signatur: post.ordner?.signatur || '', wer: werBinIch(), ki: post.ordner?.ki || null });
 
 /** Schrieb der Kunde nach dieser Mail noch einmal, steht es ueber der Mail. */
 function neuereMail(m) {
@@ -697,7 +740,7 @@ export function postKlick(e) {
   if (!hier()) return false;
   const von = a => e.target.closest(`[${a}]`);
   let el;
-  if (briefKlick(e, { wer: werBinIch(), platz: platzKennung(), zeichne, gesendet: nachDemSenden, oeffne, bausteine: post.ordner?.bausteine, neueBausteine: l => { if (post.ordner) post.ordner.bausteine = l; zeichne(); } })) return true;
+  if (briefKlick(e, { wer: werBinIch(), platz: platzKennung(), zeichne, gesendet: nachDemSenden, rueckfrage: nachDerRueckfrage, vorDemSenden, oeffne, bausteine: post.ordner?.bausteine, neueBausteine: l => { if (post.ordner) post.ordner.bausteine = l; zeichne(); } })) return true;
   if ((el = von('data-post-schreib'))) { const art = el.dataset.postSchreib; const key = briefBeginnen(art, art === 'neu' ? null : post.mail, { gesehen: art === 'neu' ? null : gesehen(), klick: art === 'neu' ? null : post.kunde?.vorgang?.klick ?? null, seit: (art === 'neu' ? null : post.kunde?.stand) || gezeigt?.stand || null }); if (key) { if (art === 'neu') Object.assign(post, { neu: key, wahl: null, mail: null, kunde: null }); zeichne(); document.querySelector(art === 'antwort' || art === 'allen' ? '#briefText' : '#briefAn')?.focus(); } return true; }
   if ((el = von('data-post-aktion'))) {
     const aktion = el.dataset.postAktion;

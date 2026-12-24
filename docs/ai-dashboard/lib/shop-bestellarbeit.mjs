@@ -166,14 +166,19 @@ export function warenArbeitsstand(z = {}, { jetzt = Date.now(), lieferantName = 
     teilstand, ampel: lage ? warenAmpel(lage.ab, lage.e) : null };
 }
 
-/** Eine gemeinsam verwendbare Projektion fuer Waren-Startseite und bewusste Artfilter. */
-export function shopBestellarbeit(daten, { jetzt = Date.now(), lieferantName } = {}) {
+/**
+ * Eine gemeinsam verwendbare Projektion fuer Waren-Startseite und bewusste Artfilter.
+ * @param opt.stornos  Set der orderIds mit offenem Lieferanten-Storno (Belegabgleich) oder null = unbekannt: eine sonst fertige
+ *                     Bestellung zaehlt dann weiter, wie in Kunden > Bestellungen (istErledigt)
+ */
+export function shopBestellarbeit(daten, { jetzt = Date.now(), lieferantName, stornos = null } = {}) {
   if (daten == null) return { verfuegbar: false, laedt: true, hinweis: 'Warenbestellungen werden geladen …', zeilen: [], offen: null };
   if (!daten.verfuegbar || fehlerhaft(daten) || !Array.isArray(daten.zeilen)) return {
     verfuegbar: false, laedt: false, hinweis: daten.hinweis || 'Warenbestellungen können gerade nicht vollständig gelesen werden.', zeilen: [], offen: null,
   };
   const zeilen = daten.zeilen.filter(z => z && !z.testbestellung && !z.storniert && bestellArtPasst(z, 'ware'))
     .map(z => ({ zeile: z, ...warenArbeitsstand(z, { jetzt, lieferantName }) }))
+    .map(a => (a.abgeschlossen && stornos?.has(a.zeile.orderId) ? { ...a, abgeschlossen: false, naechstes: 'Storno vom Lieferanten prüfen', wartet: null } : a))
     .filter(z => !z.abgeschlossen)
     .sort((a, b) => a.zahlungsRang - b.zahlungsRang || Number(Boolean(a.wartet)) - Number(Boolean(b.wartet))
       || Number(b.kontrollieren) - Number(a.kontrollieren)
@@ -214,6 +219,7 @@ export const hakenUeberfaellig = (z, jetzt = Date.now()) => (hakenOhneVersandTag
  *          Muster da · nachhaken beim Lieferanten (ab 7 Tagen bzw. Lieferzeit) · von Hand abgehakt und nach 7 Tagen
  *          ohne Versandbuchung · Zahlung seit 7 Tagen offen · sonstige Kontrolle · Zusatzgruende anderer Module
  *   ruhig  bestellt und im Zeitrahmen, unbezahlt unter Frist, frisch abgehakt, abgeschlossen (stufe null)
+ * Ein offenes Storno des Lieferanten bleibt auch an abgehakten und abgeschlossenen Bestellungen rot, bis es jemand abhakt.
  * Kein falsches Rot: Fehlt nur die Bestellmenge, weil das Mass noch geprueft wird, ist das gelb ("Maß prüfen").
  * Ein vereinbarter Kundentermin (z.kundentermin, heute oder spaeter) haelt eingetroffene Ware ruhig; ist der
  * Kunde informiert, zaehlen die 7 Tage ab der Information. Eine Teillieferung wartet auf den Rest und wird nie rot.
@@ -228,9 +234,12 @@ export function bestellAmpel(z = {}, { jetzt = Date.now(), lieferantName, liefer
   const jetztMs = Number(jetzt);
   const waren = warenVon(z);
   const w = waren.length ? warenArbeitsstand(z, { jetzt: jetztMs, lieferzeitFuer, ...(lieferantName ? { lieferantName } : {}) }) : null;
+  const storno = stornos?.has?.(z.orderId) ? { stufe: 'rot', grund: 'storno', wort: 'Storno vom Lieferanten', handgriff: 'Storno-Mail lesen, Kunde informieren', wann: 'heute', tage: null, titel: '' } : null;
+  const stornoAllein = storno && { ...storno, gruende: [storno] };
   // Abgeschlossen ohne den eigenen Haken: Shopify versendet/archiviert/erstattet bzw. Auftragsfluss erledigt.
-  if (w ? w.abgeschlossen : bestellungAusgeblendet({ ...z, abgehakt: null })) return RUHIG;
+  if (w ? w.abgeschlossen : bestellungAusgeblendet({ ...z, abgehakt: null })) return stornoAllein || RUHIG;
   const hakenTage = hakenOhneVersandTage(z, jetztMs);
+  if (hakenTage !== null && storno) return stornoAllein;
   if (hakenTage !== null && hakenTage < BESTELL_AMPEL_TAGE.haken) return { ...RUHIG, wort: 'Von Hand abgehakt' };
   // Abgehakt heisst: jemand hielt die Bestellung fuer erledigt. Der alte Lieferantenstand dahinter ist dann kein
   // Verzug mehr - sie kommt nur gelb zurueck, bis der Versand gebucht oder der Haken zurueckgenommen ist.
@@ -246,7 +255,7 @@ export function bestellAmpel(z = {}, { jetzt = Date.now(), lieferantName, liefer
   const { ab, e } = z.offen === false ? { ab: null, e: null } : zeilenAblauf(z, new Date(jetztMs), { lieferzeitFuer });
   const zaehlt = art === 'ware' ? x => x.art === 'ware' : () => true;
 
-  if (stornos?.has?.(z.orderId)) dazu('rot', 'storno', 'Storno vom Lieferanten', 'Storno-Mail lesen, Kunde informieren', { wann: 'heute' });
+  if (storno) k.push(storno);
   if (z.rueckrufThema) dazu('rot', 'rueckruf', 'Rückruf offen', 'Kunde anrufen', { wann: 'heute', titel: String(z.rueckrufThema) });
 
   if (ab && bezahlt) {
