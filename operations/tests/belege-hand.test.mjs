@@ -29,7 +29,7 @@ test('Aufruf: Monat, Anbieter und mindestens eine Datei sind Pflicht', () => {
 
 test('Probe schreibt nichts; mit --schreiben liegt die Datei schreibgeschuetzt im Monat und steht ohne Mail im Manifest', () => {
   const u = umgebung();
-  const a = u.datei('5768824258.pdf', pdf('Rechnung\nRechnungsnummer: 5768824258\nGesamtbetrag: 1.961,32 EUR'));
+  const a = u.datei('9000000404.pdf', pdf('Rechnung\nRechnungsnummer: 9000000404\nGesamtbetrag: 1.720,45 EUR'));
   const probe = handAblegen({ monat: '2026-11', anbieter: 'Google', dateien: [a], privat: u.privat, analyse });
   assert.equal(probe.abgelegt.length, 1);
   assert.equal(fs.existsSync(path.join(u.privat, 'belege-archiv', '2026', '11')), false);
@@ -103,9 +103,9 @@ test('--rolle beilage: Bericht ohne Rechnungscharakter liegt im Archiv, aber nic
 test('XML-Rechnung (ZUGFeRD/XRechnung) wird abgelegt; Nummer und Betrag kommen aus der XML', () => {
   const u = umgebung();
   const xml = `<?xml version="1.0"?><rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100" xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100" xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
-<rsm:ExchangedDocument><ram:ID>lx2026110084699</ram:ID><ram:TypeCode>380</ram:TypeCode><ram:IssueDateTime><udt:DateTimeString format="102">20261105</udt:DateTimeString></ram:IssueDateTime></rsm:ExchangedDocument>
-<rsm:SupplyChainTradeTransaction><ram:ApplicableHeaderTradeSettlement><ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode><ram:SpecifiedTradeSettlementHeaderMonetarySummation><ram:TaxBasisTotalAmount>32.90</ram:TaxBasisTotalAmount><ram:TaxTotalAmount currencyID="EUR">6.25</ram:TaxTotalAmount><ram:GrandTotalAmount>39.15</ram:GrandTotalAmount><ram:DuePayableAmount>39.15</ram:DuePayableAmount></ram:SpecifiedTradeSettlementHeaderMonetarySummation></ram:ApplicableHeaderTradeSettlement></rsm:SupplyChainTradeTransaction></rsm:CrossIndustryInvoice>`;
+<rsm:ExchangedDocument><ram:ID>lx2026110099901</ram:ID><ram:TypeCode>380</ram:TypeCode><ram:IssueDateTime><udt:DateTimeString format="102">20261105</udt:DateTimeString></ram:IssueDateTime></rsm:ExchangedDocument>
+<rsm:SupplyChainTradeTransaction><ram:ApplicableHeaderTradeSettlement><ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode><ram:SpecifiedTradeSettlementHeaderMonetarySummation><ram:TaxBasisTotalAmount>30.00</ram:TaxBasisTotalAmount><ram:TaxTotalAmount currencyID="EUR">5.70</ram:TaxTotalAmount><ram:GrandTotalAmount>35.70</ram:GrandTotalAmount><ram:DuePayableAmount>35.70</ram:DuePayableAmount></ram:SpecifiedTradeSettlementHeaderMonetarySummation></ram:ApplicableHeaderTradeSettlement></rsm:SupplyChainTradeTransaction></rsm:CrossIndustryInvoice>`;
   const r = handAblegen({ monat: '2026-11', anbieter: 'Lexware', dateien: [u.datei('lexware.xml', xml)], privat: u.privat, schreiben: true, analyse: () => { throw new Error('keine PDF-Analyse fuer XML'); } });
   const b = r.abgelegt[0];
-  assert.deepEqual([b.format, b.rechnungsnummer, b.brutto, b.tag, b.xrechnung], ['xml', 'lx2026110084699', 39.15, '2026-11-05', true]);
+  assert.deepEqual([b.format, b.rechnungsnummer, b.brutto, b.tag, b.xrechnung], ['xml', 'lx2026110099901', 35.70, '2026-11-05', true]);
 });

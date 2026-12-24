@@ -382,11 +382,11 @@ test('XRechnung-Skonto „#SKONTO#TAGE#PROZENT#“: Frist ab Rechnungsdatum, mit
 });
 
 test('PDF in gesperrter Schrift (Spedition): Nummer und Betrag aus dem PDF, nur eindeutig', () => {
-  const text = `R e c h n u n g  Nr. 17718713  Kunde: 22627\nIBAN: ${LIEFER}\nNetto-Zwischensumme EUR 53 , 47\nGesamtbetrag EUR 63 , 63\n`;
+  const text = `R e c h n u n g  Nr. 90000505  Kunde: 90011\nIBAN: ${LIEFER}\nNetto-Zwischensumme EUR 50 , 30\nGesamtbetrag EUR 59 , 86\n`;
   const r = pdfRechnungPruefen({ text, nummer: null, brutto: null, waehrung: 'EUR', datum: '2026-11-16' }, { iban: LIEFER });
   assert.equal(r.status, 'ok');
-  assert.equal(r.nummer, '17718713');
-  assert.equal(r.brutto, 63.63);
+  assert.equal(r.nummer, '90000505');
+  assert.equal(r.brutto, 59.86);
   assert.equal(pdfRechnungPruefen({ text: `${text}Gesamtbetrag EUR 70 , 00\n`, nummer: null, brutto: null, waehrung: 'EUR' }, { iban: LIEFER }).status, 'unklar');
 });
 
@@ -443,18 +443,18 @@ test('Nicht eingetragener Absender ab 01.11.: mit Namen in der Pruefliste, bezah
   const privat = privatOrdner();
   const monat = path.join(privat, 'belege-archiv', '2026', '10');
   const m = JSON.parse(fs.readFileSync(path.join(monat, 'manifest.json'), 'utf8'));
-  const fremd = (name, nummer, extra = {}) => ({ datei: `${name}.pdf`, format: 'pdf', rolle: 'rechnung', anbieterSchluessel: 'paket.example', anbieter: 'Paketdienst Beispiel', rechnungsnummer: nummer, brutto: 45.43, rechnungsdatum: '2026-11-18', dublette: null, ...extra });
-  m.belege.push(fremd('paket-offen', '3110623576'), fremd('paket-offen-anhang', '3110623576', { brutto: null }), fremd('paket-bezahlt', '3110622954', { rechnungsdatum: '2026-11-12' }), fremd('paket-bezahlt-anhang', '3110622954', { brutto: null, rechnungsdatum: '2026-11-12' }), fremd('paket-alt', '3110000001', { rechnungsdatum: '2026-10-20' }), fremd('paket-gutschrift', '3110000002', { art: 'gutschrift' }));
+  const fremd = (name, nummer, extra = {}) => ({ datei: `${name}.pdf`, format: 'pdf', rolle: 'rechnung', anbieterSchluessel: 'paket.example', anbieter: 'Paketdienst Beispiel', rechnungsnummer: nummer, brutto: 41.20, rechnungsdatum: '2026-11-18', dublette: null, ...extra });
+  m.belege.push(fremd('paket-offen', '9110000576'), fremd('paket-offen-anhang', '9110000576', { brutto: null }), fremd('paket-bezahlt', '9110000954', { rechnungsdatum: '2026-11-12' }), fremd('paket-bezahlt-anhang', '9110000954', { brutto: null, rechnungsdatum: '2026-11-12' }), fremd('paket-alt', '3110000001', { rechnungsdatum: '2026-10-20' }), fremd('paket-gutschrift', '3110000002', { art: 'gutschrift' }));
   fs.writeFileSync(path.join(monat, 'manifest.json'), JSON.stringify(m));
   const bank = path.join(privat, 'laden-entlastung-2026-11', 'bank-export', 'umsaetze.csv');
-  fs.appendFileSync(bank, `12.11.2026;Überweisung;Beleg-Nr.:3110622954;Paketdienst Beispiel GmbH;${FREMD};-54,67\n`);
+  fs.appendFileSync(bank, `12.11.2026;Überweisung;Beleg-Nr.:9110000954;Paketdienst Beispiel GmbH;${FREMD};-50,10\n`);
   const e = sammelLauf({ privat, jetzt: HEUTE });
   const liste = listeLesen(privat, e);
-  assert.equal(statusVon(liste, '3110623576'), 'UNKLAR');
-  assert.match(liste, /Paketdienst Beispiel;3110623576;.*Lieferant nicht eingetragen/);
-  assert.equal(statusVon(liste, '3110622954'), 'bezahlt');
-  assert.equal(liste.split('\r\n').filter(z => z.includes(';3110623576;')).length, 1, 'Anhang mit gleicher Nummer: eine Zeile');
-  assert.match(liste, /;3110623576;2026-11-18;45,43;/);
+  assert.equal(statusVon(liste, '9110000576'), 'UNKLAR');
+  assert.match(liste, /Paketdienst Beispiel;9110000576;.*Lieferant nicht eingetragen/);
+  assert.equal(statusVon(liste, '9110000954'), 'bezahlt');
+  assert.equal(liste.split('\r\n').filter(z => z.includes(';9110000576;')).length, 1, 'Anhang mit gleicher Nummer: eine Zeile');
+  assert.match(liste, /;9110000576;2026-11-18;41,20;/);
   assert.equal(statusVon(liste, '3110000001'), undefined, 'vor dem Start nur gezaehlt');
   assert.equal(statusVon(liste, '3110000002'), undefined, 'Gutschrift wird nicht ueberwiesen');
   assert.match(liste, /Nicht betrachtet: 3 Rechnung/);
@@ -548,8 +548,8 @@ test('Gleiche Rechnungsnummer mit anderem Betrag: eine Buchung macht keine der b
 
 test('Gleiche Nummer an verschiedenen Tagen: zwei Zeilen; eine aeltere Zahlung macht die neuere unklare Rechnung nicht bezahlt', () => {
   const konfig = { lieferanten: {} };
-  const fremde = ['2026-11-01', '2026-11-18'].map((datum, i) => ({ schluessel: 'paket.example', anbieter: 'Paketdienst Beispiel', datei: `p${i}.pdf`, nummer: '3110000010', brutto: 45.43, datum }));
-  const buchungen = [{ datum: '2026-11-03', betrag: -45.43, name: 'Paketdienst Beispiel GmbH', iban: '', zweck: 'Beleg-Nr. 3110000010' }];
+  const fremde = ['2026-11-01', '2026-11-18'].map((datum, i) => ({ schluessel: 'paket.example', anbieter: 'Paketdienst Beispiel', datei: `p${i}.pdf`, nummer: '3110000010', brutto: 41.20, datum }));
+  const buchungen = [{ datum: '2026-11-03', betrag: -41.20, name: 'Paketdienst Beispiel GmbH', iban: '', zweck: 'Beleg-Nr. 3110000010' }];
   const zeilen = auswaehlen({ belege: [], fremde, konfig, buchungen, heute: '2026-11-20' }).zeilen;
   assert.deepEqual(zeilen.map(z => [z.datum, z.status]), [['2026-11-01', 'bezahlt'], ['2026-11-18', 'unklar']]);
 });

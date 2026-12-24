@@ -118,7 +118,7 @@ test('Kontoauszug-Blaetter: Auszugsreihenfolge, Nummern je Abbuchung, Sammel unt
 });
 
 test('Mappe: feste Zuordnung gilt auch bei Teilzahlung', () => {
-  const jeMonat = [{ monat: '2026-11', belege: [R('g', { brutto: 1961.32, rechnungsdatum: '2026-11-30' })] }];
+  const jeMonat = [{ monat: '2026-11', belege: [R('g', { brutto: 1720.45, rechnungsdatum: '2026-11-30' })] }];
   const plan = mappePlanen({ jeMonat, monat: '2026-11', buchungen: [B('2026-11-24', -1000, 'Google', { beleg: { datei: 'g', guete: 'fest' } })] });
   assert.equal(plan.mitAbbuchung.length, 1);
   assert.equal(plan.fehlend.length, 0);
