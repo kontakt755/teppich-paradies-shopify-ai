@@ -232,7 +232,7 @@ test('neueZeilen: eine geloeschte Zeile "-- x" oder neue Zeile "++ x" verwirrt d
 
 test('Schreibweisen des Einkaufspreises: je Form ein Treffer', (t) => {
   const { text } = aufbau(t);
-  for (const s of ['EK-Preis 12,50 €', 'Netto-EK 12,50 €', 'EKs 12,50 €', 'Einkaufspreis 1.250,00 €', 'EK 1.250,00', 'ek_preis: 12.50', 'EK_PREIS = 12.50',
+  for (const s of ['EK-Preis 12,50 €', 'Netto-EK 12,50 €', 'EKs 12,50 €', 'Einkaufspreis 1.250,00 €', 'EK 1.250,00', 'EK 1.250 €', 'vereinbart sind 1.250,00 €', 'ek_preis: 12.50', 'EK_PREIS = 12.50',
     'Ketteln kostet 7,77 EUR', 'Der Kettler nimmt 7,77 €/m', 'Lieferant A berechnet uns 7,77 € je m²']) assert.equal(text(s).code, 1, `nicht gefunden: ${s}`);
   for (const s of ['Das Muster kostet 7,77 EUR', 'Versand kostet 1.250,00 €', 'class="tp-ek">20,90 €', '„49 €“, Ein-Satz-Hinweis']) assert.equal(text(s).code, 0, `falscher Treffer: ${s}\n${text(s).aus}`);
 });
