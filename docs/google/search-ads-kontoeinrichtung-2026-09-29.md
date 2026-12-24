@@ -30,7 +30,7 @@ Eine Testbestellung ist ausdrücklich **nicht** Teil dieses kostenlosen Lead-Sea
 
 ## 3. Pausierte Kampagnen übernehmen
 
-Nach Kontozugriff und Lead-Nachweis: bestehende Kampagnennamen auf Dubletten prüfen, dann die vier CSV-Dateien und die negative Liste aus [`search-ads-editor-import-2026-09-29/`](search-ads-editor-import-2026-09-29/README.md) als vorgeschlagene Änderungen prüfen. Drei Kampagnen, Anzeigengruppen, 18 Keywords und drei Anzeigen müssen `Paused` bleiben. Im Konto kontrollieren: Präsenz im tatsächlichen 50-km-Servicegebiet, Deutsch, Google Suche ohne Suchpartner/Display, keine AI-Max-/Broad-/PMax-Erweiterung, passende Sitelinks und Anrufzeiten. Gebotsstrategie und Tagesbudget erst nach Zielprüfung festlegen; 15/10/10 € pro Tag sind nur der Entwurf.
+Nach Kontozugriff und Lead-Nachweis: bestehende Kampagnennamen auf Dubletten prüfen, dann die vier CSV-Dateien und die negative Liste aus [`search-ads-editor-import-2026-09-29/`](search-ads-editor-import-2026-09-29/README.md) als vorgeschlagene Änderungen prüfen. Drei Kampagnen, Anzeigengruppen, 18 Keywords und drei Anzeigen müssen `Paused` bleiben. Im Konto kontrollieren: Präsenz im tatsächlichen 50-km-Servicegebiet, Deutsch, Google Suche ohne Suchpartner/Display, keine AI-Max-/Broad-/PMax-Erweiterung, passende Sitelinks und Anrufzeiten. Gebotsstrategie und Tagesbudget erst nach Zielprüfung festlegen.
 
 ## 4. Startgrenze
 

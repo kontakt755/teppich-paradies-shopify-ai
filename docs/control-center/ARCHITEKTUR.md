@@ -3648,9 +3648,9 @@ Aufkleber aendern (2026-11-02): `produktEntwurf()` in `lib/freie-etiketten.mjs` 
 
 ## 31. Eingeworfen: Klick, Frist, Buchung (05.11.2026, #1937) – abgelöst am 06.11.2026
 
-Die Prüfung vom 05.11. fand 38 von 83 Musterbestellungen ohne Versandeintrag. Darauf folgte der Klick
+Die Prüfung vom 05.11. fand viele Musterbestellungen ohne Versandeintrag. Darauf folgte der Klick
 „Eingeworfen“ unter „Gepackt“, gebucht vom Zeitgeber des Dienstes erst nach 5 Minuten Frist mit „Rückgängig“.
-Im Alltag drückte ihn niemand: am 06.11. lagen 18 Bestellungen gepackt und nie gebucht, kein
+Im Alltag drückte ihn niemand: am 06.11. lagen etliche Bestellungen gepackt und nie gebucht, kein
 Kunde hatte eine Versandmail. Klick, Frist, Zeitgeber (`einwurfBuchen`, `TP_EINWURF_TEST_SEKUNDEN`) und die
 Gruppen „Wird eingetragen“, „Heute gepackt“, „Altfälle“ sind entfernt; was heute gilt, steht in Abschnitt 32.
 
