@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
   automationLesen, codexArbeitet, letzterLaufmarker, MODULE_HEAD, MODULE_NEU, MODULE_VORHER, moduleReste, moduleTauschen,
-  nachziehenBuendeln, nachziehStand, neustartNoetig, privatRuhe, probeTests, prZeilen, zustandNach,
+  nachziehenBuendeln, nachziehStand, NEU_PRUEFEN, neuPruefenAus, neustartNoetig, privatRuhe, probeTests, prZeilen, zustandNach,
 } from '../lib/betrieb-nachziehen.mjs';
 import { betriebszustand } from '../lib/betriebszustand.mjs';
 import { nachziehen, sperreNehmen, sperreVerwaist, SPERRE_ALT_MS, tauschMarke } from '../scripts/betrieb-nachziehen.mjs';
@@ -117,8 +117,8 @@ function aufbau() {
   execFileSync('git', ['clone', '-q', origin, dev], { stdio: 'ignore' });
   const zaehler = path.join(root, 'probe-laeufe.txt');
   // Die Probe-"Tests" schlagen fehl, sobald die Datei ROT im Stand liegt, brauchen mit der Datei
-  // LANGSAM drei Sekunden und zaehlen ihre Laeufe.
-  const testSkript = "node -e \"require('fs').appendFileSync(process.env.TP_PROBE_ZAEHLER,'x');setTimeout(()=>process.exit(require('fs').existsSync('ROT')?1:0),require('fs').existsSync('LANGSAM')?3000:0)\"";
+  // LANGSAM drei Sekunden und zaehlen ihre Laeufe. TP_PROBE_ROT_BIS=n: die ersten n Laeufe sind rot.
+  const testSkript = "node -e \"require('fs').appendFileSync(process.env.TP_PROBE_ZAEHLER,'x');setTimeout(()=>process.exit(require('fs').existsSync('ROT')||require('fs').readFileSync(process.env.TP_PROBE_ZAEHLER).length<=(process.env.TP_PROBE_ROT_BIS||0)?1:0),require('fs').existsSync('LANGSAM')?3000:0)\"";
   fs.writeFileSync(path.join(dev, 'package.json'), JSON.stringify({ name: 'probe', private: true, scripts: { 'dashboard:test': testSkript, 'operations:test': testSkript } }, null, 2));
   fs.mkdirSync(path.join(dev, 'docs', 'ai-dashboard'), { recursive: true });
   fs.writeFileSync(path.join(dev, 'docs', 'ai-dashboard', 'app.js'), 'eins\n');
@@ -126,6 +126,7 @@ function aufbau() {
   execFileSync('git', ['clone', '-q', '-b', 'main', origin, betrieb], { stdio: 'ignore' });
   g(betrieb, 'checkout', '-q', '-b', 'dashboard-betrieb');
   process.env.TP_PROBE_ZAEHLER = zaehler;
+  delete process.env.TP_PROBE_ROT_BIS;
   const probeLaeufe = () => (fs.existsSync(zaehler) ? fs.readFileSync(zaehler, 'utf8').length : 0);
   const aufMain = (datei, inhalt, titel = 'Neuerung') => {
     fs.mkdirSync(path.dirname(path.join(dev, datei)), { recursive: true });
@@ -265,6 +266,160 @@ test('Ablauf: rote Probe und Konflikt lassen den Dienst unberuehrt und werden fu
   assert.equal(k.stand, 'haengt');
   assert.match(k.grund, /Konflikt in docs\/ai-dashboard\/app\.js/);
   assert.equal(u.kopf(), mitEigenem);
+});
+
+// --- Einmalige Nachpruefung nach roter Probe (Standard aus) - alles mit gestellter Uhr -----
+
+const T0 = Date.parse('2026-12-18T05:34:00Z');
+/** Laeufe mit Uhr auf T0 + min; `rotBis`: so viele Probelaeufe sind rot. */
+function nachpruefAufbau({ rotBis = 0, an = true } = {}) {
+  const u = aufbau();
+  const s = steuerung();
+  const protokoll = [];
+  process.env.TP_PROBE_ROT_BIS = String(rotBis);
+  const bei = (min, extra = {}) => lauf(u, s, {
+    jetzt: () => new Date(T0 + min * 60000), log: z => protokoll.push(z), lastRuhig: () => true, ...(an ? { neuPruefen: NEU_PRUEFEN } : {}), ...extra,
+  });
+  const text = () => fs.readFileSync(path.join(u.privat, 'betrieb-nachziehen.json'), 'utf8');
+  return { u, s, bei, protokoll, text, zustand: () => JSON.parse(text()) };
+}
+
+test('Nachpruefung: ohne Schalter bleibt alles wie bisher - Zustand zeichengleich, nie ein zweiter Lauf, Last nicht gefragt', async () => {
+  const { u, bei, text, protokoll } = nachpruefAufbau({ rotBis: 1, an: false });
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  const rot = await bei(0);
+  const grund = 'Prüfung der neuen Version fehlgeschlagen (dashboard:test)';
+  assert.deepEqual(Object.keys(rot), ['stand', 'art', 'grund', 'betrieb', 'main', 'rueckstand', 'getestet', 'sperren', 'wiederholt']);
+  const wann = new Date(T0).toISOString();
+  const erwartet = `${JSON.stringify({
+    version: 1, verlauf: [{ wann, was: `haengt: ${grund}` }], zuletztGeprueft: wann, betrieb: rot.betrieb, main: rot.main, rueckstand: 1, stand: 'haengt', grund, art: 'probe', wartetSeit: null,
+    gesperrt: { main: rot.main, grund }, getestet: null,
+  }, null, 2)}\n`;
+  assert.equal(text(), erwartet);
+  const zeilen = protokoll.length;
+  for (const min of [5, 20, 60, 24 * 60]) {
+    const r = await bei(min, { lastRuhig: () => { throw new Error('Last darf ohne Schalter nicht gefragt werden'); } });
+    assert.deepEqual(r, { stand: 'haengt', grund, betrieb: rot.betrieb, main: rot.main, rueckstand: 1, still: true });
+  }
+  assert.equal(text(), erwartet);
+  assert.equal(protokoll.length, zeilen);
+  assert.equal(u.probeLaeufe(), 1);
+});
+
+test('Nachpruefung: Schalter nur im Dienst und nur mit genau 1', () => {
+  assert.equal(neuPruefenAus({}), null);
+  assert.equal(neuPruefenAus({ TP_NACHZIEHEN_DIENST: '1' }), null);
+  assert.equal(neuPruefenAus({ TP_NACHZIEHEN_NEU_PRUEFEN: '1' }), null, 'von Hand gestartet: wie bisher');
+  assert.equal(neuPruefenAus({ TP_NACHZIEHEN_DIENST: '1', TP_NACHZIEHEN_NEU_PRUEFEN: 'true' }), null);
+  assert.deepEqual(neuPruefenAus({ TP_NACHZIEHEN_DIENST: '1', TP_NACHZIEHEN_NEU_PRUEFEN: '1' }), { minuten: 20 });
+});
+
+test('Nachpruefung: erst nach 20 Minuten, gruen wird uebernommen; schon vor dem Lauf steht fest, dass es keine weitere gibt', async () => {
+  const { u, bei, zustand, protokoll } = nachpruefAufbau({ rotBis: 1 });
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  assert.equal((await bei(0)).stand, 'haengt');
+  assert.equal((await bei(19)).still, true);
+  assert.equal(u.probeLaeufe(), 1);
+  assert.equal(nachziehStand(u.privat).status, 'fehler', 'die Meldung „hängt“ steht vom ersten Rot an');
+  let beimStart = null;
+  const r = await bei(20, { log: z => { protokoll.push(z); if (/einmalig/.test(z)) beimStart = zustand(); } });
+  assert.equal(r.nachgezogen, true);
+  assert.equal(u.probeLaeufe(), 2);
+  assert.equal(beimStart.stand, 'haengt');
+  assert.equal(beimStart.nachgeprueft, r.main);
+  assert.equal(beimStart.gesperrt.nachpruefenAb, undefined, 'bricht der Lauf ab, folgt keine Schleife');
+  assert.equal(zustand().gesperrt, null);
+  assert.match(protokoll.join('\n'), /grün: der erste rote Lauf war nicht wiederholbar/);
+});
+
+test('Nachpruefung: bleibt sie rot, haengt der Stand wie bisher - keine dritte Pruefung, Meldung nicht doppelt; neuer Commit zaehlt neu', async () => {
+  const { u, bei, zustand } = nachpruefAufbau({ rotBis: 3 });
+  const vorher = u.kopf();
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  await bei(0);
+  const zwei = await bei(25);
+  assert.deepEqual([zwei.stand, zwei.art, zwei.wiederholt], ['haengt', 'probe', true]);
+  assert.equal(zustand().gesperrt.nachpruefenAb, undefined);
+  assert.equal(zustand().verlauf.length, 1);
+  for (const min of [30, 45, 46, 120, 3000]) assert.equal((await bei(min)).still, true);
+  assert.equal(u.probeLaeufe(), 2);
+  assert.equal(u.kopf(), vorher);
+  // Der naechste Commit bekommt seinen eigenen Lauf und seine eigene Nachpruefung.
+  u.aufMain('docs/ai-dashboard/app.js', 'drei\n');
+  assert.equal((await bei(3010)).stand, 'haengt');
+  assert.equal((await bei(3031)).nachgezogen, true);
+  assert.equal(u.probeLaeufe(), 4);
+});
+
+test('Nachpruefung: laeuft sie ins Zeitlimit, bleibt es bei „haengt“ - weder „wartet“ mit Sperre noch Schleife', async () => {
+  const { u, bei, zustand, protokoll } = nachpruefAufbau({ rotBis: 1 });
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  const eins = await bei(0);
+  // Dazwischen war GitHub kurz nicht erreichbar: das ueberschreibt Stand und Art, die Sperre bleibt.
+  const adresse = g(u.betrieb, 'remote', 'get-url', 'origin');
+  g(u.betrieb, 'remote', 'set-url', 'origin', path.join(u.privat, 'gibt-es-nicht'));
+  assert.equal((await bei(10)).stand, 'wartet');
+  g(u.betrieb, 'remote', 'set-url', 'origin', adresse);
+  const r = await bei(20, { probeZeitlimitMs: 1 });
+  assert.deepEqual([r.stand, r.art, r.grund], ['haengt', 'probe', eins.grund]);
+  const z = zustand();
+  assert.deepEqual([z.stand, z.wartetSeit, z.gesperrt], ['haengt', null, { main: eins.main, grund: eins.grund }]);
+  assert.equal(nachziehStand(u.privat).status, 'fehler');
+  assert.match(protokoll.join('\n'), /Nachprüfung ohne Ergebnis.*Zeitlimit/);
+  const laeufe = u.probeLaeufe();
+  for (const min of [25, 45, 300]) assert.equal((await bei(min)).still, true);
+  assert.equal(u.probeLaeufe(), laeufe);
+  // Der naechste Commit loest den Stand wie bisher.
+  u.aufMain('docs/ai-dashboard/app.js', 'drei\n');
+  assert.equal((await bei(310)).nachgezogen, true);
+});
+
+test('Nachpruefung: gruen, aber keine ruhige Minute - Sperre weg, der naechste Lauf uebernimmt ohne neuen Test', async () => {
+  const { u, bei, zustand } = nachpruefAufbau({ rotBis: 1 });
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  await bei(0);
+  assert.equal((await bei(20, { ruhe: () => ({ ruhig: false, grund: 'Eingabe' }) })).stand, 'wartet');
+  assert.equal(zustand().gesperrt, null);
+  assert.equal((await bei(25)).nachgezogen, true);
+  assert.equal(u.probeLaeufe(), 2);
+});
+
+test('Nachpruefung: bei hoher Last einmal verschoben, danach entfaellt sie', async () => {
+  const last = () => false;
+  const a = nachpruefAufbau({ rotBis: 1 });
+  a.u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  await a.bei(0);
+  assert.equal((await a.bei(20, { lastRuhig: last })).still, true);
+  assert.equal(a.zustand().stand, 'haengt');
+  assert.equal((await a.bei(39)).still, true, 'verschoben um volle 20 Minuten');
+  assert.equal(a.u.probeLaeufe(), 1);
+  assert.equal((await a.bei(40)).nachgezogen, true);
+
+  const b = nachpruefAufbau({ rotBis: 1 });
+  b.u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  await b.bei(0);
+  await b.bei(20, { lastRuhig: last });
+  await b.bei(40, { lastRuhig: last });
+  for (const min of [45, 60, 600]) assert.equal((await b.bei(min)).still, true, 'auch bei ruhigem Rechner nicht mehr');
+  assert.equal(b.u.probeLaeufe(), 1);
+  assert.equal(b.protokoll.filter(z => /verschoben/.test(z)).length, 1);
+  assert.equal(b.protokoll.filter(z => /entfällt/.test(z)).length, 1);
+});
+
+test('Nachpruefung: gescheiterter Neustart und Konflikt werden nie wiederholt', async () => {
+  const { u, s, bei, zustand } = nachpruefAufbau();
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  const antworten = [false, true];
+  s.gesund = async () => (antworten.length ? antworten.shift() : true);
+  assert.equal((await bei(0)).art, 'neustart');
+  assert.equal(zustand().gesperrt.nachpruefenAb, undefined);
+  assert.equal((await bei(60)).still, true);
+  fs.writeFileSync(path.join(u.betrieb, 'docs/ai-dashboard/app.js'), 'betrieb\n');
+  g(u.betrieb, 'commit', '-q', '-am', 'eigene Aenderung');
+  u.aufMain('docs/ai-dashboard/app.js', 'main\n');
+  assert.equal((await bei(70)).art, 'konflikt');
+  assert.equal((await bei(200)).still, true);
+  assert.equal(u.probeLaeufe(), 1);
 });
 
 test('Ablauf: antwortet das Dashboard nach dem Update nicht, laeuft wieder der bisherige Stand', async () => {

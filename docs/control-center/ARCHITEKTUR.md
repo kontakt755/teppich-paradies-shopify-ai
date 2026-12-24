@@ -3499,6 +3499,12 @@ Neue Staende von main kamen bis zum 26.10. nur per Hand oder KI-Lauf hinein (Ski
    falscher Zweig wird bei jedem Lauf neu geprueft. Wird eine Probe-Suite am Zeitlimit (15 Minuten) beendet,
    ist das kein roter Test: der Lauf meldet „wartet“ (Rechner ausgelastet), sperrt nichts und prueft
    denselben Stand beim naechsten Lauf noch einmal ganz; uebernommen wird weiter nur nach gruener Probe.
+8. Einmalige Nachpruefung nach roter Probe, **Standard aus**: nur mit `TP_NACHZIEHEN_NEU_PRUEFEN=1` neben
+   `TP_NACHZIEHEN_DIENST=1` in den Umgebungswerten des eingerichteten Dienstes (nicht in der Vorlage; ein
+   erneutes Einrichten setzt sie zurueck). Derselbe main-Stand wird fruehestens nach 20 Minuten
+   (`NEU_PRUEFEN`) genau einmal ganz neu geprueft, nur unter der Lastschwelle von `last:warten`; sonst einmal
+   um 20 Minuten verschoben, danach entfaellt sie. „haengt“ bleibt bis zu einem gruenen Ergebnis stehen,
+   auch wenn die Nachpruefung ins Zeitlimit laeuft. Konflikt und gescheiterter Neustart werden nie wiederholt.
 
 Zustand in `$TP_PRIVAT_DIR/betrieb-nachziehen.json` (Stand, Grund, Verlauf mit hoechstens 30
 Wechseln). `betriebszustand()` liefert daraus `nachziehen`; der Systemzustand zeigt eine Zeile

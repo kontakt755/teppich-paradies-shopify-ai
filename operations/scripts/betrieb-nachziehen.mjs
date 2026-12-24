@@ -38,10 +38,11 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  BUENDELN, codexArbeitet, MODULE_NEU, moduleReste, moduleTauschen, nachziehenBuendeln, neustartNoetig, privatRuhe, probeTests, prZeilen,
+  BUENDELN, codexArbeitet, MODULE_NEU, moduleReste, moduleTauschen, nachpruefung, nachziehenBuendeln, neuPruefenAus, neustartNoetig, privatRuhe, probeTests, prZeilen,
   zustandLesen, zustandNach, zustandSchreiben,
 } from '../lib/betrieb-nachziehen.mjs';
 import { routineLaeuft } from '../lib/routinen.mjs';
+import { wartenBisRuhig } from '../../scripts/last-warten.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const STANDARD_PRIVAT_DIR = path.join(os.homedir(), 'teppich-paradies-analyse');
@@ -206,18 +207,30 @@ export async function nachziehen({
   log = () => {},
   jetzt = () => new Date(),
   buendeln = null,
+  neuPruefen = null,
+  // Dieselbe Schwelle wie `pruefen` und `last:warten`, hier ohne zu warten.
+  lastRuhig = async () => (await wartenBisRuhig({ maxWarteMs: 0, melde: () => {} })).grund !== 'hoechstwartezeit',
 } = {}) {
   fs.mkdirSync(privatDir, { recursive: true });
   const sperre = path.join(privatDir, 'betrieb-nachziehen.lock');
   if (!sperreNehmen(sperre)) return { stand: 'laeuft-schon' };
   const alt = zustandLesen(privatDir);
+  let wiederholung = false;
+  let gruen = false;
   // Eine Probe von Hand aendert nie den Zustand des Dienstes.
   const ende = ergebnis => {
+    // Nachpruefung ohne Ergebnis (Zeitlimit, Fehler): der Stand haengt weiter wie zuvor. „wartet“ mit
+    // stehender Sperre waere ein stiller Dauerzustand, ohne Sperre begaenne eine Schleife.
+    if (wiederholung && !gruen && !ergebnis.sperren) {
+      log(`Nachprüfung ohne Ergebnis, Stand hängt weiter: ${ergebnis.grund}`);
+      ergebnis = { ...ergebnis, stand: 'haengt', art: 'probe', grund: alt.gesperrt.grund, sperren: true };
+    } else if (wiederholung && gruen) ergebnis = { ...ergebnis, entsperren: true };
     if (!probe) zustandSchreiben(privatDir, zustandNach(alt, ergebnis, jetzt()));
     // Derselbe Stand wie beim letzten Lauf: das Protokoll muss ihn nicht alle 5 Minuten wiederholen.
     return { ...ergebnis, wiederholt: alt.stand === ergebnis.stand && alt.grund === (ergebnis.grund ?? null) };
   };
   let aufgehoben = false;
+  const spaeter = () => new Date(jetzt().getTime() + neuPruefen.minuten * 60000).toISOString();
   ruhe ||= () => {
     const codex = codexArbeitet({ automationsDir: path.join(os.homedir(), '.codex', 'automations'), sessionsDir: path.join(os.homedir(), '.codex', 'sessions'), checkout: repo, jetzt: jetzt() });
     if (codex.arbeitet) return { ruhig: false, grund: codex.grund };
@@ -257,7 +270,21 @@ export async function nachziehen({
     const rueckstand = Number(git(repo, ['rev-list', '--count', 'HEAD..origin/main']).out);
     const basis = { betrieb: kurz(head), main: kurz(main), rueckstand };
     if (rueckstand === 0) return ende({ stand: 'aktuell', ...basis });
-    if (alt.gesperrt?.main === kurz(main) && !probe) return { stand: 'haengt', grund: alt.gesperrt.grund, ...basis, still: true };
+    if (alt.gesperrt?.main === kurz(main) && !probe) {
+      const was = neuPruefen ? await nachpruefung(alt.gesperrt, { jetztMs: jetzt().getTime(), lastRuhig }) : 'nein';
+      if (was !== 'nein') {
+        const { nachpruefenAb, ...rest } = alt.gesperrt;
+        if (was === 'verschieben') alt.gesperrt = { ...rest, nachpruefenAb: spaeter(), verschoben: true };
+        else { alt.gesperrt = rest; alt.nachgeprueft = kurz(main); }
+        // Vor dem Lauf festhalten: auch nach einem Abbruch gibt es keine zweite Wiederholung.
+        zustandSchreiben(privatDir, alt);
+        log(was === 'pruefen' ? `Nachprüfung (einmalig) von ${kurz(main)} nach roter Probe`
+          : was === 'verschieben' ? `Nachprüfung von ${kurz(main)} einmal verschoben (Rechner ausgelastet)`
+            : `Nachprüfung von ${kurz(main)} entfällt (Rechner weiter ausgelastet)`);
+      }
+      if (was !== 'pruefen') return { stand: 'haengt', grund: alt.gesperrt.grund, ...basis, still: true };
+      wiederholung = true;
+    }
 
     const schmutzig = git(repo, ['status', '--porcelain', '--untracked-files=no']).out;
     if (schmutzig) {
@@ -304,9 +331,12 @@ export async function nachziehen({
       }
       if (!r.ok) {
         log(`Probe rot (${r.suite}):\n${r.ende}`);
-        return ende({ stand: 'haengt', art: 'probe', grund: `Prüfung der neuen Version fehlgeschlagen (${r.suite})`, ...basis, getestet: null, sperren: true });
+        const nochmal = neuPruefen && alt.nachgeprueft !== kurz(main) ? { nachpruefenAb: spaeter() } : {};
+        return ende({ stand: 'haengt', art: 'probe', grund: `Prüfung der neuen Version fehlgeschlagen (${r.suite})`, ...basis, getestet: null, sperren: true, ...nochmal });
       }
     }
+    gruen = true;
+    if (wiederholung) log(`Nachprüfung von ${kurz(main)} grün: der erste rote Lauf war nicht wiederholbar`);
     const getestet = { baum: tree, head: kurz(head), ok: true, am: jetzt().toISOString() };
     if (probe) return { stand: 'probe-gruen', ...basis, prs, geaendert: geaendert.length };
 
@@ -386,7 +416,7 @@ async function cli(argv) {
   const log = text => console.log(`${stempel()}  ${text}`);
   // TP_NACHZIEHEN_ZWEIG nur fuer Tests: ein Zweig, den es nicht gibt, macht jeden Lauf harmlos.
   const buendeln = process.env.TP_NACHZIEHEN_DIENST === '1' ? BUENDELN : null;
-  const r = await nachziehen({ probe: argv.includes('--probe'), log, buendeln, zweig: process.env.TP_NACHZIEHEN_ZWEIG || 'dashboard-betrieb' });
+  const r = await nachziehen({ probe: argv.includes('--probe'), log, buendeln, neuPruefen: neuPruefenAus(process.env), zweig: process.env.TP_NACHZIEHEN_ZWEIG || 'dashboard-betrieb' });
   if (r.stand === 'laeuft-schon') { log('Ein anderer Lauf ist noch aktiv.'); return 0; }
   // Im Dienst (die Vorlage setzt TP_NACHZIEHEN_DIENST) bleiben Leerlaeufe und Wiederholungen
   // still, sonst waechst das Protokoll alle fuenf Minuten. Von Hand gibt es immer eine Antwort.
