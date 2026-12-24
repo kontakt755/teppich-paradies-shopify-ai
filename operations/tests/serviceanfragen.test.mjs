@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
+import { mitDateisperre } from '../lib/dateisperre.mjs';
 import { anlegen, aendern, leseAlle, serviceanfragenPfad, ServiceanfrageFehler, ServiceanfragenGesperrt } from '../lib/serviceanfragen.mjs';
 import { SICHERUNGSPFADE } from '../scripts/sicherung.mjs';
 
@@ -152,6 +153,22 @@ test('Gesperrt: nichts wird geschrieben, der Fehler ist kein Eingabefehler (sons
   fs.utimesSync(`${f}.lock`, alt, alt);
   assert.equal(aendern(f, 'S-001', { status: 'kontaktiert' }, { actor: 'Ina' }).status, 'kontaktiert');
   assert.equal(fs.existsSync(`${f}.lock`), false);
+});
+
+test('Dateisperre: hat inzwischen ein anderer Prozess die Sperre, bleibt seine stehen', () => {
+  const f = datei();
+  const fremd = JSON.stringify({ pid: process.pid, kennung: 'fremd' });
+  mitDateisperre(f, () => fs.writeFileSync(`${f}.lock`, fremd), () => new Error('gesperrt'));
+  assert.equal(fs.readFileSync(`${f}.lock`, 'utf8'), fremd);
+});
+
+test('Control Center: gesperrte Datei ist 409 mit der Bitte um einen zweiten Versuch, kein Eingabefehler und kein 500', async () => {
+  const { createApi } = await import('../../scripts/dashboard-api.mjs');
+  const privatDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-service-409-'));
+  const api = createApi({ root: privatDir, privatDirPath: privatDir, env: {}, gh: async () => '' });
+  const { eintrag } = api.kundenServiceanfrageSetzen(BASIS, { name: 'Ina', rolle: 'mitarbeiter' });
+  fs.writeFileSync(`${serviceanfragenPfad(privatDir)}.lock`, JSON.stringify({ pid: process.pid, kennung: 'fremd' }));
+  assert.throws(() => api.kundenServiceanfrageSetzen({ id: eintrag.id, status: 'kontaktiert' }, { name: 'Ina', rolle: 'mitarbeiter' }), e => e.status === 409 && /gleich noch einmal/.test(e.message));
 });
 
 test('Postfach-Abgleich waehrend einer Sperre: die Mail gilt nicht als geprueft, der naechste Lauf legt sie an', async () => {

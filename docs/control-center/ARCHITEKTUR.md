@@ -2388,8 +2388,9 @@ und die AB nennt die Adresse des Kunden, ist das eine Abweichung; bei „Abholun
 Ausgabe: `npm run -s belege -- ab-abgleich [--tage 45] [--alle]` (Exit 1 = Abweichung, 2 = keine AB geprüft). Mit
 `npm run -s belege -- schalter ab-abgleich scharf` steht das Ergebnis an der Bestellung unter „Bestellungen“; Standard aus.
 Abweichung: Bestellung gelb (Zusatzgrund `ab_abweichung`), jeder Punkt in Warnfarbe, „AB ansehen“ und „AB prüfen…“ (vorhandener
-Dialog, nicht für „lesen“). Der Dialog nennt die gefundenen Punkte (`abgleichImDialog()`), beantwortet aber nichts vor; ohne geladenen
-Einkaufsstand lädt er ihn erst nach und bleibt zu, wenn das scheitert. Gewinnt ein anderer Grund die Ampel, steht die Plakette „AB weicht ab“ trotzdem da. Nicht prüfbar und
+Dialog, nicht für „lesen“). Der Dialog nennt die gefundenen Punkte (`abgleichImDialog()`), beantwortet aber nichts vor; ohne lesbaren
+Einkaufsstand (auch nach einem Abruffehler) lädt er ihn erst nach und bleibt zu, wenn das scheitert. Auf „Heute“ steht eine
+abweichende AB vorn in „Warenbestellungen“, weil dort nur die ersten fünf Zeilen zu sehen sind. Gewinnt ein anderer Grund die Ampel, steht die Plakette „AB weicht ab“ trotzdem da. Nicht prüfbar und
 Hinweise: eine leise Zeile, „passt“ nur ein leises Zeichen (`abgleichHtml()` in `ansichten/kunden/bestellungen.mjs`). `aeltere` nennt
 Abweichungen früherer AB, die keine neuere geklärt hat (`ungeklaerteAeltere()`: gleiche Position, diese Position ganz
 prüfbar und dort genau das verglichen; Offenes an einer anderen Position zählt nicht).
@@ -3810,7 +3811,7 @@ Plakette und der nächste Handgriff („Lieferanten anrufen · heute“). Ruhig 
 **Storno vom Lieferanten** bleibt rot, bis jemand „Storno erledigt“ drückt, auch an abgehakten und versendeten Bestellungen; so lange
 stehen sie in der offenen Liste (`istErledigt()`). „Heute“ zählt dieselben Bestellungen (`lib/kundenanliegen.mjs`);
 Menüzahl, Kachel „Bestellungen bearbeiten“ und der Block „Warenbestellungen“ zählen Ware mit offenem Storno ebenfalls mit
-(`shopBestellarbeit(…, { stornos })`, sobald die Belege gelesen sind). Der Block zeigt bei offenem Storno und bei „AB weicht ab“
+(`shopBestellarbeit(…, { stornos })`, sobald die Belege gelesen sind; `ensureKundenBestellungen()` lädt sie mit). Der Block zeigt bei offenem Storno und bei „AB weicht ab“
 Plakette und Handgriff derselben Ampel wie die Liste (`belegWarnung()`); die Zeile gilt dann nicht als wartend. Der Knopf nutzt den
 vorhandenen Weg `/api/einkauf/belege`, Aktion `erledigt` je Bestellung; die Rolle „lesen“ sieht nur die Mail. Der Klick steht als `storno-erledigt` im
 Audit-Protokoll und damit in der Feierabend-Übergabe. Danach darf der Belegdienst

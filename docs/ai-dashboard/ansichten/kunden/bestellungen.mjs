@@ -58,6 +58,8 @@ async function setzeAuftragsstatusFuerBestellung(orderId, status) {
 export function ensureKundenBestellungen() {
   if (kunden.bestellungen || kunden.loadingBestellungen) return;
   kunden.loadingBestellungen = true;
+  // Die Menuezahl zaehlt offene Stornos mit: jede Seite, die Bestellungen laedt, braucht auch die Belege (sonst alte Zahl bis "Heute").
+  if (darfAnsicht('einkauf')) ensureBelege();
   fetchEinkauf('/api/kunden/bestellungen').then(d => {
     kunden.bestellungen = d; kunden.loadingBestellungen = false;
     if (['heute', 'kunden', 'zuschnitt'].includes(state.route.view)) render();
