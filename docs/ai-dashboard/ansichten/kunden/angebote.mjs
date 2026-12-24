@@ -24,7 +24,7 @@ export function ensureKundenAngebote() {
 }
 
 // "Angebote nachfassen": Inhaber und Mitarbeiter (Inhaber 23.12.2026, mit Betraegen); "lesen" bekommt vom Server 403.
-function darfLexware() { const r = state.session?.benutzer?.rolle; return !r || r === 'inhaber' || r === 'mitarbeiter'; }
+export function darfLexware() { const r = state.session?.benutzer?.rolle; return !r || r === 'inhaber' || r === 'mitarbeiter'; }
 
 export function ensureLexwareAngebote() {
   if (!darfLexware() || kunden.lexware || kunden.loadingLexware) return;
@@ -42,6 +42,11 @@ export function ensureLexwareAngebote() {
  */
 export function lexwareFaelligAnzahl() {
   return nachfassFaelligZahl(kunden.lexware)?.faellig || 0;
+}
+
+/** Davon Kunden, deren letzte Mail noch auf unsere Antwort wartet - auf "Heute" eigens und rot. */
+export function lexwareWartenAnzahl() {
+  return nachfassFaelligZahl(kunden.lexware)?.wartetAufUns || 0;
 }
 
 const tageKurz = n => `${n} ${n === 1 ? 'Tag' : 'Tagen'}`;
