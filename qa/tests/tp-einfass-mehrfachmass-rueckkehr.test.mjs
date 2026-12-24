@@ -58,6 +58,7 @@ async function mitShop(pruefung, { cartJsFehler = false, korbStart = [] } = {}) 
     const fehler = [];
     page.on('pageerror', (e) => fehler.push(e.stack.split('\n').slice(0, 3).join(' ')));
     const gesendet = [];
+    let korbAbrufe = 0;
     await page.route(`${BASIS}/**`, (route) => {
       const url = new URL(route.request().url());
       if (url.pathname === '/products/test') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: SEITE });
@@ -69,6 +70,7 @@ async function mitShop(pruefung, { cartJsFehler = false, korbStart = [] } = {}) 
         return route.fulfill({ contentType: 'application/json', body: '{"id":1}' });
       }
       if (url.pathname === '/cart.js') {
+        korbAbrufe += 1;
         if (cartJsFehler) return route.fulfill({ status: 500, body: '' });
         return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: korb }) });
       }
@@ -88,7 +90,8 @@ async function mitShop(pruefung, { cartJsFehler = false, korbStart = [] } = {}) 
     const istFertig = () => document.querySelector('[data-cta]').classList.contains('is-done');
     const api = {
       warteBis, istFertig,
-      page, gesendet,
+      page, gesendet, korb,
+      korbAbrufe: () => korbAbrufe,
       laden: async (suche) => { await page.goto(`${BASIS}/products/test${suche}`); await api.bereit(); },
       bereit: async () => {
         await warteBis(() => !!document.querySelector('[data-tp-ek-bereit]'));
@@ -108,6 +111,13 @@ async function mitShop(pruefung, { cartJsFehler = false, korbStart = [] } = {}) 
       zurueck: async () => {
         await page.goto(`${BASIS}/weg`);
         await page.goBack();
+        await api.bereit();
+      },
+      // Zurueck-Speicher (bfcache), der Normalfall in Safari: dieselbe Seite lebt weiter,
+      // kein Skript laeuft neu, es kommt nur pageshow. Playwright schaltet den Speicher ab,
+      // deshalb loest der Test das Ereignis selbst aus.
+      pageshow: async (persisted) => {
+        await page.evaluate((p) => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: p })), persisted);
         await api.bereit();
       },
     };
@@ -188,4 +198,44 @@ test('Festpreis-Zeile zaehlt, ein anderer Teppich mit demselben Mass nicht', { s
     assert.deepEqual(await s.fertig(), ['200x300']);
     assert.equal(await s.felder(), '150x200', 'das naechste offene Mass statt des gekauften');
   }, { korbStart: [festpreis, fremd] });
+});
+
+// Zeile, die waehrend der Abwesenheit in den Warenkorb kam (andere Seite, anderer Tab).
+const zeile = (masse) => ({ id: 1, product_id: 77, quantity: 600, properties: { 'Maße': masse } });
+
+test('Safari, Zurueck-Speicher: inzwischen gekauftes Mass wird abgehakt, das naechste offene kommt ins Feld', { skip }, async () => {
+  await mitShop(async (s) => {
+    await s.laden(MASSE);
+    assert.equal(await s.felder(), '200x300');
+    s.korb.push(zeile('200 × 300 cm'));
+    await s.pageshow(true);
+    assert.deepEqual(await s.fertig(), ['200x300']);
+    assert.equal(await s.felder(), '150x200');
+    assert.equal(await s.kaufen(), '150 × 200 cm', 'der Knopf legt das angezeigte Mass, nicht das gekaufte');
+    assert.equal(s.gesendet.length, 1);
+    assert.deepEqual(await s.fertig(), ['200x300', '150x200']);
+  });
+});
+
+test('Safari, Zurueck-Speicher: eine eigene Eingabe bleibt stehen, nur der Haken kommt dazu', { skip }, async () => {
+  await mitShop(async (s) => {
+    await s.laden(MASSE);
+    await s.page.fill('[data-breite]', '200');
+    await s.page.fill('[data-laenge]', '300');
+    s.korb.push(zeile('200 × 300 cm'));
+    await s.pageshow(true);
+    assert.deepEqual(await s.fertig(), ['200x300']);
+    assert.equal(await s.felder(), '200x300');
+  });
+});
+
+test('pageshow beim normalen Laden (persisted: false) liest den Warenkorb nicht noch einmal', { skip }, async () => {
+  await mitShop(async (s) => {
+    await s.laden(MASSE);
+    const abrufe = s.korbAbrufe();
+    await s.pageshow(false);
+    assert.equal(s.korbAbrufe(), abrufe);
+    await s.pageshow(true);
+    assert.equal(s.korbAbrufe(), abrufe + 1);
+  });
 });
