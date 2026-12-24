@@ -68,6 +68,19 @@ test('Mengenhilfe: Unlesbares wird gemeldet statt halb gelesen, die alte Menge v
   }
 });
 
+test('Mengenhilfe: eine mitgetippte Einheit stoert nicht', () => {
+  for (const [zahl, soll] of [['25', '3'], ['12,5', '2'], ['1.234,56', '124']]) {
+    for (const einheit of [' m²', 'm²', ' m2', 'm2', ' qm', 'qm', ' QM', ' m', 'm']) {
+      assert.equal(zubehoer(GEBINDE)(zahl + einheit).menge, soll, zahl + einheit);
+    }
+  }
+  assert.equal(zubehoer({ m: 'stange', w: 0, a: 2.5, n: 'stange' })('25 m').menge, '10');
+  for (const eingabe of ['m²', '0 m²', '-3 m', '18abc', '2500 cm', '25 mm']) {
+    const { menge, text } = zubehoer(GEBINDE)(eingabe);
+    assert.deepEqual([menge, text], ['1', 'Bitte eine Zahl größer als 0 eingeben.'], eingabe);
+  }
+});
+
 test('Beide Bloecke lesen Zahlen mit wortgleichem Code', () => {
   const leser = quelle => quelle.match(/const SQM_NUMBER_PATTERN = [\s\S]*?return Number\.isFinite\(parsed\) \? parsed : null;/)[0].replace(/^\s+/gm, '');
   assert.equal(leser(mengenSkript), leser(paketSkript));
@@ -85,7 +98,7 @@ function paket(eingaben, { jePaket = '2.5', verlassen = 1, verschnitt = false } 
   vm.runInNewContext(paketSkript, {
     window: { location: {} }, setTimeout() {}, CustomEvent: class {},
     document: { addEventListener() {}, dispatchEvent() {}, querySelector: s => (s.startsWith('carpet-package-selector-') ? el : null) },
-    fetch: async (_url, { body }) => { gekauft.push(JSON.parse(body).quantity); return { ok: true, json: async () => ({}) }; },
+    fetch: async (_url, { body }) => { gekauft.push(JSON.parse(body)); return { ok: true, json: async () => ({}) }; },
   });
   const feld = teile['[data-sqm-input]'];
   for (const eingabe of [eingaben].flat()) {
@@ -96,7 +109,7 @@ function paket(eingaben, { jePaket = '2.5', verlassen = 1, verschnitt = false } 
   const angezeigt = Number(teile['[data-package-display]'].textContent);
   const preis = teile['[data-total-display]'].textContent;
   el.on.click({ target: { closest: s => (s === '[data-add-to-cart]' ? {} : null) }, preventDefault() {}, stopPropagation() {} });
-  return { angezeigt, preis, gekauft: gekauft[0], preisDanach: teile['[data-total-display]'].textContent, feld: feld.value };
+  return { angezeigt, preis, gekauft: gekauft[0].quantity, bedarf: gekauft[0].properties._bedarf_qm, preisDanach: teile['[data-total-display]'].textContent, feld: feld.value };
 }
 
 test('Paketrechner: 10,0033 m² bei 2,5 m² je Paket zeigt und kauft fuenf Pakete', () => {
@@ -119,6 +132,14 @@ test('Paketrechner: gekauft wird, was angezeigt ist, und die Ware reicht', () =>
       }
     }
   }
+});
+
+test('Paketrechner: der Bedarf in der Bestellung passt zur Paketzahl, uebliche Werte bleiben', () => {
+  assert.equal(paket('10,0033').bedarf, '10,0033');
+  for (const [eingabe, soll] of [['10', '10,00'], ['12,5', '12,50'], ['18,55', '18,55'], ['1.234,56', '1234,56']]) {
+    assert.equal(paket(eingabe).bedarf, soll);
+  }
+  assert.equal(paket('18', { jePaket: '1.988' }).bedarf, '18,000');
 });
 
 test('Paketrechner: eine neu getippte Flaeche ersetzt die genaue alte', () => {

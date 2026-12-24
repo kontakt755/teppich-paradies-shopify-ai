@@ -1166,8 +1166,12 @@
       // Support. Die Klartextzeile im Warenkorb rechnet Liquid aus der echten
       // Zeilenmenge - eine hier mitgeschriebene Menge waere falsch, sobald der
       // Kunde im Warenkorb nachjustiert.
+      // Mehr Nachkommastellen als ueblich ("10,0033") stehen ungekuerzt da,
+      // sonst passt der Bedarf beim Nachrechnen nicht zur Paketzahl.
+      const bedarf = formatSqm(desiredSqm);
+      const bedarfGenau = String(Number(desiredSqm.toFixed(6))).replace('.', ',');
       const properties = {
-        _bedarf_qm: formatSqm(desiredSqm),
+        _bedarf_qm: bedarfGenau.length > bedarf.length ? bedarfGenau : bedarf,
         _pakete: String(packages),
         _qm_gesamt: formatSqm(actualSqm),
         _qm_pro_paket: formatSqm(sqmPerPackage),
