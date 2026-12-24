@@ -1,0 +1,126 @@
+// Laeufer und Treppenkante nach Mass: Der erste Klick auf "In den Warenkorb" zaehlt auch,
+// wenn der Kunde direkt aus dem Laengen- oder Anzahlfeld kommt. change am Feld faellt
+// zwischen Druecken und Loslassen; schrieb der Rechner dabei die Knopfschrift neu, meldete
+// Safari (WebKit) keinen Klick und der Kauf blieb aus (gemessen 24.12.2026).
+// Echter Block (Liquid), echtes Asset. Chromium zeigt den Fehler nicht, deshalb prueft
+// der Test dort die Ursache (kein Neuschreiben zwischen mousedown und mouseup) und den
+// Klick selbst in WebKit, wo es installiert ist.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import test from 'node:test';
+import { Liquid } from 'liquidjs';
+import { chromium, webkit } from 'playwright-core';
+import { resolveBrowserExecutable } from '../browser-resolver.mjs';
+
+const lesen = (pfad) => fs.readFileSync(new URL(`../../${pfad}`, import.meta.url), 'utf8');
+const BASIS = 'http://tp.test';
+const chromiumPfad = resolveBrowserExecutable({ playwrightChromium: chromium }).executablePath;
+const webkitPfad = (() => { try { const p = webkit.executablePath(); return fs.existsSync(p) ? p : ''; } catch { return ''; } })();
+
+const engine = new Liquid({ templates: { 'tp-aktion-service': '0', 'tp-rabatt-sichtbar': '', 'tp-step-heading': '{{ label }}', 'tp-widerruf-massanfertigung': '' } });
+engine.registerFilter('json', (v) => JSON.stringify(v ?? null));
+engine.registerFilter('money', (c) => `${(c / 100).toFixed(2).replace('.', ',')} €`);
+engine.registerFilter('asset_url', (v) => `/assets/${v}`);
+engine.registerFilter('stylesheet_tag', () => '');
+const BLOCK = ['doc', 'stylesheet', 'schema'].reduce((t, tag) => t.replace(new RegExp(`{%-?\\s*${tag}\\s*-?%}[\\s\\S]*?{%-?\\s*end${tag}\\s*-?%}`, 'g'), ''),
+  lesen('blocks/tp-laengen-zuschnitt.liquid'));
+
+const werte = (o) => Object.fromEntries(Object.entries(o).map(([k, value]) => [k, { value }]));
+const service = (id, price, rest = {}) => ({ selected_or_first_available_variant: { id, price, available: true }, variants: [], metafields: { service: {} }, ...rest });
+function html(settings, produkt, variante) {
+  const v = { available: true, compare_at_price: null, ...variante, metafields: { service: werte(variante.service || {}) } };
+  const product = { id: 2, tags: [], variants: [v], selected_or_first_available_variant: v, ...produkt,
+    metafields: { service: werte(produkt.service), custom: werte({ preis_pro_001_lfm: true }) } };
+  const block = engine.parseAndRenderSync(BLOCK, { block: { id: 'x', settings }, product, settings: {}, routes: { cart_url: '/cart' }, pages: {} });
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>${block}</body></html>`;
+}
+const LAEUFER = html({
+  modus: 'laeufer', max_stueck: 20, titel_masse: 'Länge und Anzahl', label_laenge: 'Länge', pauschale_produkt: service(600, 1499),
+  einfass_produkt: service(501, 1053, { variants: [{ id: 501, price: 1053, available: true, option1: '80 cm', option2: 'Baumwollband' }], metafields: { service: werte({ bandfarben: { Baumwollband: ['Mohn', 'Natur'] } }) } }),
+}, { title: 'Läufer Test', options_with_values: [{ name: 'Breite' }], service: { max_laenge_cm: 1000, min_seite_cm: 50 } }, { id: 21, price: 25, title: '80 cm', options: ['80 cm'] });
+const KANTE = html({ stangen: true, min_gesamt_cm: 300, max_stueck: 50, titel_masse: 'Stange oder Zuschnitt', label_laenge: 'Länge' },
+  { title: 'Treppenkante Test', options_with_values: [{ name: 'Farbe' }], service: { max_laenge_cm: 270, min_seite_cm: 20, bohrung: ['gebohrt'] } },
+  { id: 11, price: 10, title: 'Silber', options: ['Silber'], service: { stange_cm: 270 } });
+
+async function mitSeite(browserTyp, executablePath, body, pruefung) {
+  const browser = await browserTyp.launch({ executablePath });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const gesendet = [];
+    await page.route(`${BASIS}/**`, (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname === '/p') return route.fulfill({ contentType: 'text/html; charset=utf-8', body });
+      if (pathname.startsWith('/assets/')) return route.fulfill({ contentType: 'application/javascript', body: lesen(pathname.slice(1)) });
+      if (pathname === '/cart/add.js') { gesendet.push(JSON.parse(route.request().postData())); return route.fulfill({ contentType: 'application/json', body: '{"id":1}' }); }
+      return route.fulfill({ contentType: 'application/json', body: '{"items":[]}' });
+    });
+    await page.goto(`${BASIS}/p`);
+    // Wie ein Kunde: ins Feld tippen, Wert schreiben, Feld nicht verlassen.
+    const tippen = async (feld, wert) => {
+      await page.locator(feld).click();
+      await page.evaluate(() => document.activeElement.select());
+      await page.keyboard.type(wert);
+    };
+    return await pruefung({ page, gesendet, tippen, knopf: page.locator('[data-cta]') });
+  } finally { await browser.close(); }
+}
+
+const WEGE = [
+  ['Laeufer, Laenge zuletzt', LAEUFER, async (s) => {
+    await s.page.locator('[data-kacheln="einfassung"] label').first().click();
+    await s.page.locator('[data-kacheln="bandfarbe"] label').first().click();
+    await s.tippen('[data-laenge]', '300');
+  }, (k) => k.items.find((z) => z.id === 21).quantity, 300],
+  ['Treppenkante, Anzahl zuletzt', KANTE, async (s) => {
+    await s.page.locator('[data-art-feld] label').nth(1).click();
+    await s.tippen('[data-laenge]', '100');
+    await s.tippen('[data-anzahl]', '4');
+  }, (k) => k.quantity, 400],
+];
+
+for (const [name, body, vorher, menge, soll] of WEGE) {
+  test(`${name}: Druecken auf den Kaufknopf schreibt Knopf und Preis nicht neu`, { skip: chromiumPfad ? false : 'kein Chromium vorhanden' }, async () => {
+    await mitSeite(chromium, chromiumPfad, body, async (s) => {
+      await vorher(s);
+      await s.knopf.scrollIntoViewIfNeeded();
+      const k = await s.knopf.boundingBox();
+      await s.page.mouse.move(k.x + k.width / 2, k.y + k.height / 2);
+      await s.page.evaluate(() => {
+        window.ablauf = [];
+        const m = new MutationObserver((liste) => liste.forEach((x) => window.ablauf.push(x.target.matches?.('[data-cta]') ? 'Knopf' : 'Preis')));
+        for (const wahl of ['[data-cta]', '[data-rechnung]']) m.observe(document.querySelector(wahl), { childList: true, characterData: true, subtree: true });
+        document.addEventListener('change', () => window.ablauf.push('change'), true);
+      });
+      await s.page.mouse.down();
+      assert.deepEqual(await s.page.evaluate(() => window.ablauf), ['change']);
+      await s.page.mouse.up();
+      await s.page.locator('[data-cta].is-done').waitFor();
+      assert.equal(s.gesendet.length, 1);
+      assert.equal(menge(s.gesendet[0]), soll);
+    });
+  });
+
+  test(`${name}: der erste Klick legt in den Warenkorb (WebKit)`, { skip: webkitPfad ? false : 'kein WebKit vorhanden' }, async () => {
+    await mitSeite(webkit, webkitPfad, body, async (s) => {
+      await vorher(s);
+      await s.knopf.click();
+      await s.page.waitForTimeout(300);
+      assert.equal(s.gesendet.length, 1, 'genau ein Zugang nach dem ersten Klick');
+      assert.equal(menge(s.gesendet[0]), soll);
+    });
+  });
+}
+
+test('Steht im Feld ein anderer Wert als zuletzt gerechnet, rechnet change weiter', { skip: chromiumPfad ? false : 'kein Chromium vorhanden' }, async () => {
+  await mitSeite(chromium, chromiumPfad, KANTE, async (s) => {
+    const summe = () => s.page.locator('[data-summe]').textContent();
+    assert.equal(await summe(), '27,00 €');
+    // Vom Browser oder einem Passworthelfer gesetzt: Wert ohne input, nur change.
+    await s.page.evaluate(() => {
+      const feld = document.querySelector('[data-anzahl]');
+      feld.value = '3';
+      feld.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    assert.equal(await summe(), '81,00 €');
+  });
+});

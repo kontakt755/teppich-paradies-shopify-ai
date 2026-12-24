@@ -572,7 +572,12 @@
       return einfassungen.filter(function (x) { return String(x.id) === auswahl.value; })[0] || null;
     }
 
+    // Laenge und Anzahl, mit denen zuletzt gerechnet wurde.
+    var gerechnet = '';
+    function felderStand() { return inLaenge.value + '|' + inAnzahl.value; }
+
     function zeigen() {
+      gerechnet = felderStand();
       var v = aktuelleVariante();
       stand = null;
       var ef = null;
@@ -797,7 +802,15 @@
       if (ganz > 0 && ganz <= 99999) inLaenge.value = String(ganz);
     });
     [inLaenge, inAnzahl].forEach(function (i) { i.addEventListener('input', zeigen); });
-    el.addEventListener('change', zeigen);
+    // Tippt der Kunde aus dem Feld direkt auf "In den Warenkorb", kommt change zwischen
+    // Druecken und Loslassen. Schriebe zeigen() dann Knopf und Preis neu, ersetzte es die
+    // Schrift unter dem Finger, und Safari (WebKit) meldet keinen Klick mehr: Der erste
+    // Tipp auf Kaufknopf oder Kaufleiste ging verloren. input hat schon gerechnet; neu
+    // gerechnet wird hier nur, wenn im Feld etwas anderes steht.
+    el.addEventListener('change', function (e) {
+      if ((e.target === inLaenge || e.target === inAnzahl) && gerechnet === felderStand()) return;
+      zeigen();
+    });
     cta.addEventListener('click', hinzufuegen);
     // Erst nach dem Neurechnen merken: dann steht die Bandfarbe zur neuen Einfassung fest.
     [auswahl, farbAuswahl].forEach(function (f) {
