@@ -32,8 +32,14 @@ class CartItemsComponent extends Component {
   // Je Zeile ein eigener Timer (Schluessel: Zeilen-Key). Ein gemeinsamer Timer
   // verlor die erste von zwei schnellen Aenderungen und lief nach "Entfernen"
   // weiter: die alte Menge traf dann die nachgerueckte Zeile (Pruefung 22.12.2026).
-  /** @type {Map<string, ReturnType<typeof setTimeout>>} */
+  /** @type {Map<string, {timer: ReturnType<typeof setTimeout>, quantity: number}>} */
   #mengenTimer = new Map();
+
+  // Anfragen, deren Antwort noch aussteht. Erst bei 0 endet die Sperre.
+  #laufend = 0;
+
+  // "Zur Kasse" wurde getippt, waehrend eine Aenderung lief (siehe #kasseWirdGeoeffnet).
+  #kasseWartet = false;
 
   // Anfragen nacheinander, damit keine Antwort eine neuere ueberholt.
   /** @type {Promise<unknown>} */
@@ -47,6 +53,7 @@ class CartItemsComponent extends Component {
     document.addEventListener(ThemeEvents.quantitySelectorUpdate, this.#onQuantityChange);
     this.addEventListener('submit', this.#kasseWirdGeoeffnet);
     window.addEventListener('pageshow', this.#kasseZuruecksetzen);
+    window.addEventListener('pagehide', this.#kasseAbbrechen);
     this.#checkoutSperreAnwenden();
   }
 
@@ -55,7 +62,9 @@ class CartItemsComponent extends Component {
 
     this.removeEventListener('submit', this.#kasseWirdGeoeffnet);
     window.removeEventListener('pageshow', this.#kasseZuruecksetzen);
+    window.removeEventListener('pagehide', this.#kasseAbbrechen);
     clearTimeout(this.#kasseTimer);
+    this.#kasseWartet = false;
 
     document.removeEventListener(ThemeEvents.cartUpdate, this.#handleCartUpdate);
     document.removeEventListener(ThemeEvents.discountUpdate, this.handleDiscountUpdate);
@@ -81,15 +90,24 @@ class CartItemsComponent extends Component {
       (row instanceof HTMLElement && row.dataset.key) || this.refs.cartItemRows?.[cartLine - 1]?.dataset.key;
     if (!key) return;
 
-    clearTimeout(this.#mengenTimer.get(key));
-    this.#mengenTimer.set(
-      key,
-      setTimeout(() => {
-        this.#mengenTimer.delete(key);
-        this.#mengeAendern(key, quantity);
-      }, 300)
-    );
+    clearTimeout(this.#mengenTimer.get(key)?.timer);
+    const timer = setTimeout(() => {
+      this.#mengenTimer.delete(key);
+      this.#mengeAendern(key, quantity);
+      this.#kasseFortsetzen();
+    }, 300);
+    this.#mengenTimer.set(key, { timer, quantity });
   };
+
+  /** Wartende Mengen sofort abschicken, statt die 300 ms abzuwarten. */
+  #mengenSofortSenden() {
+    const wartend = [...this.#mengenTimer];
+    this.#mengenTimer.clear();
+    for (const [key, { timer, quantity }] of wartend) {
+      clearTimeout(timer);
+      this.#mengeAendern(key, quantity);
+    }
+  }
 
   /**
    * @param {string} key - Zeilen-Key; bleibt bei Mengenaenderungen gleich.
@@ -145,7 +163,7 @@ class CartItemsComponent extends Component {
       : [];
     // Noch wartende Mengenaenderungen der entfernten Zeilen verfallen.
     rowsToRemove.forEach((row) => {
-      clearTimeout(this.#mengenTimer.get(row.dataset.key ?? ''));
+      clearTimeout(this.#mengenTimer.get(row.dataset.key ?? '')?.timer);
       this.#mengenTimer.delete(row.dataset.key ?? '');
     });
     const isEmptyCart = rowsToRemove.length > 0 && rowsToRemove.length === this.refs.cartItemRows.length;
@@ -209,6 +227,7 @@ class CartItemsComponent extends Component {
   updateQuantity(config) {
     const cartPerformaceUpdateMarker = cartPerformance.createStartingMarker(`${config.action}:user-action`);
 
+    this.#laufend++;
     this.#disableCartItems();
 
     const { line, key, quantity, updates } = config;
@@ -244,6 +263,7 @@ class CartItemsComponent extends Component {
         resetShimmer(this);
 
         if (parsedResponseText.errors) {
+          this.#kasseAbbrechen(); // der Kunde soll die Meldung an der Zeile sehen
           this.#handleCartError(line, parsedResponseText);
           return;
         }
@@ -252,6 +272,7 @@ class CartItemsComponent extends Component {
         // antwortet 422 ohne sections): Seite neu laden statt Fehlerseite
         // (Issue 3249).
         if (!parsedResponseText.sections) {
+          this.#kasseAbbrechen();
           window.location.reload();
           return;
         }
@@ -287,9 +308,14 @@ class CartItemsComponent extends Component {
       })
       .catch((error) => {
         console.error(error);
+        this.#kasseAbbrechen(); // Ausgang unbekannt: nie von selbst zur Kasse
       })
       .finally(() => {
-        this.#enableCartItems();
+        this.#laufend--;
+        // Das Neuzeichnen setzt class auf den Serverstand: bei offener Anfrage wieder sperren.
+        if (this.#laufend) this.#disableCartItems();
+        else this.#enableCartItems();
+        this.#kasseFortsetzen();
         cartPerformance.measureFromMarker(cartPerformaceUpdateMarker);
       });
   }
@@ -400,20 +426,55 @@ class CartItemsComponent extends Component {
    * (Issue 2996). Nur eine Marke fuer das CSS in snippets/cart-summary.liquid -
    * nie disabled, sonst fehlt name="checkout" im Formular und der Kunde landet
    * wieder im Warenkorb. Kommt keine neue Seite, ist der Knopf nach 8 s frei.
+   *
+   * Laeuft noch eine Mengenaenderung oder ein Entfernen, wartet der Tipp auf die
+   * Antwort und geht dann von selbst weiter. Vorher war der Knopf so lange
+   * stumm gesperrt und der Tipp verloren (gemessen 24.12.2026). Horizon loest
+   * das ab 4.4.0 genauso (holdCheckoutForQuantitySave).
    * @param {SubmitEvent} event
    */
   #kasseWirdGeoeffnet = (event) => {
     const knopf = event.submitter;
     if (event.defaultPrevented || !(knopf instanceof HTMLButtonElement) || knopf.name !== 'checkout') return;
+    this.#mengenSofortSenden();
     knopf.setAttribute('aria-busy', 'true');
+    if (this.#laufend) {
+      event.preventDefault();
+      this.#kasseWartet = true;
+      return;
+    }
     clearTimeout(this.#kasseTimer);
     this.#kasseTimer = setTimeout(this.#kasseZuruecksetzen, 8000);
   };
 
   /** Auch nach "Zurueck" aus der Kasse: Safari zeigt die Seite dann aus dem Speicher. */
   #kasseZuruecksetzen = () => {
+    if (this.#kasseWartet) return;
     for (const knopf of this.querySelectorAll('.cart__checkout-button[aria-busy]')) knopf.removeAttribute('aria-busy');
   };
+
+  /** Vorgemerkten Tipp verwerfen: Fehler, unklarer Ausgang oder Seite verlassen. */
+  #kasseAbbrechen = () => {
+    if (!this.#kasseWartet) return;
+    this.#kasseWartet = false;
+    this.#kasseZuruecksetzen();
+  };
+
+  /** Vorgemerkten Tipp ausfuehren, sobald keine Aenderung mehr offen ist. */
+  #kasseFortsetzen() {
+    if (!this.#kasseWartet) return;
+    // Nach dem Neuzeichnen neu suchen; die Antwort kennt den Ladekreis nicht.
+    const knopf = this.querySelector('.cart__checkout-button');
+    if (this.#laufend || this.#mengenTimer.size) {
+      knopf?.setAttribute('aria-busy', 'true');
+      return;
+    }
+    this.#kasseAbbrechen();
+    // Gesperrt (fehlende Zuschnittangabe) oder Fenster inzwischen geschlossen: nicht weitergehen.
+    if (!(knopf instanceof HTMLButtonElement) || knopf.disabled || !knopf.getClientRects().length) return;
+    if (knopf.form?.requestSubmit) knopf.form.requestSubmit(knopf);
+    else knopf.click();
+  }
 
   /**
    * Disables the cart items.

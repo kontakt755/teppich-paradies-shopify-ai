@@ -9,6 +9,36 @@ import { QuantitySelectorComponent } from '@theme/component-quantity-selector';
  */
 class CartQuantitySelectorComponent extends QuantitySelectorComponent {
   /**
+   * Menge beim Betreten des Feldes; null, sobald eine Aenderung gemeldet wurde.
+   * @type {string | null}
+   */
+  #mengeBeimBetreten = null;
+
+  /** @param {FocusEvent} event */
+  selectInputValue(event) {
+    super.selectInputValue(event);
+    this.#mengeBeimBetreten = this.refs.quantityInput.value;
+  }
+
+  /**
+   * Feld verlassen, ohne die Menge zu aendern: keine Anfrage. Sie sperrte sonst
+   * den ganzen Warenkorb bis zur Antwort. Beide Vergleiche sind noetig: Nach
+   * Browser-Zurueck oder einer noch laufenden Aenderung weicht der angezeigte
+   * Wert vom Stand des Servers (defaultValue) ab.
+   * @param {Event} event
+   */
+  setQuantity(event) {
+    const { quantityInput } = this.refs;
+    if (quantityInput.value === this.#mengeBeimBetreten && quantityInput.value === quantityInput.defaultValue) return;
+    super.setQuantity(event);
+  }
+
+  onQuantityChange() {
+    this.#mengeBeimBetreten = null;
+    super.onQuantityChange();
+  }
+
+  /**
    * Gets the effective maximum value for cart quantity selector
    * Cart page: uses absolute max (how much can be in cart total)
    * @returns {number | null} The effective max, or null if no max
