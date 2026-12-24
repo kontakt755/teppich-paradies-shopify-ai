@@ -517,11 +517,11 @@ export function markiereVorbereitet(privat, orderId, art, weg, { jetzt = new Dat
  * Auftragsmail - die Entwuerfe anlegen (hoechstens ENTWUERFE_JE_LAUF). Ein Fehler beim Entwurf bricht nichts ab.
  * @returns {Promise<{kandidaten: number, entwuerfe: number, fehler: string[]}>}
  */
-/** `gelImPortal`: Bestell-IDs, die schon im GEL-Portal angelegt sind - fuer sie entsteht kein zweiter Auftrag per Mail-Entwurf. */
+/** `gelImPortal`: Bestell-IDs, die schon im GEL-Portal angelegt sind - fuer sie entsteht kein zweiter Auftrag per Mail-Entwurf. null = nicht feststellbar: dann fuer keine GEL-Sendung. */
 export async function bereiteVor({ privat, kandidaten, auftraege = [], zugangLesen = null, ablegen = entwurfAblegen, jetzt = new Date(), gelImPortal = new Set() }) {
   const ergebnis = { kandidaten: kandidaten.length, entwuerfe: 0, fehler: [] };
   const k = lesePortale(privat);
-  const brauchtEntwurf = kandidaten.filter(c => c.bereit && ['GEL', 'Spedition'].includes(c.weg?.weg) && !c.entwurf && !c.nurTagGeaendert && !(c.weg.weg === 'GEL' && gelImPortal.has(c.orderId)) && (k.auftragsmail[c.weg.weg] || k.auftragsmail.Spedition));
+  const brauchtEntwurf = kandidaten.filter(c => c.bereit && ['GEL', 'Spedition'].includes(c.weg?.weg) && !c.entwurf && !c.nurTagGeaendert && !(c.weg.weg === 'GEL' && (!gelImPortal || gelImPortal.has(c.orderId))) && (k.auftragsmail[c.weg.weg] || k.auftragsmail.Spedition));
   let zugang = null;
   if (brauchtEntwurf.length && zugangLesen) { try { zugang = zugangLesen(); } catch (e) { ergebnis.fehler.push(`Postfach: ${String(e.message).split('\n')[0]}`); } }
   for (const c of brauchtEntwurf.slice(0, ENTWUERFE_JE_LAUF)) {
