@@ -42,7 +42,7 @@ ${hilfe ? `<tp-zubehoer-menge id="tp-zm-x" data-map='${JSON.stringify(karte)}' d
 <span class="svg-wrapper"></span>
 </span>
 <quantity-selector-component ref="quantitySelector"><button type="button" name="minus" ref="minusButton" on:click="/decreaseQuantity">-</button><input type="number" name="quantity" value="1" min="1" step="1" ${hoechstens ? `max="${hoechstens}"` : ''} data-cart-quantity="${imKorb[v] ?? 0}" ${da ? '' : 'disabled'} ref="quantityInput" on:blur="/setQuantity" on:focus="/selectInputValue"><button type="button" name="plus" ref="plusButton" on:click="/increaseQuantity">+</button></quantity-selector-component>
-<add-to-cart-component ref="addToCartButtonContainer" data-add-to-cart-animation="false"><button type="submit" name="add" id="kauf" ref="addToCartButton" on:click="/handleClick" ${da ? '' : 'disabled'}><span class="add-to-cart-text"><span class="add-to-cart-text__content"><span><span>${da ? KAUFEN : 'Ausverkauft'}</span></span></span></span></button></add-to-cart-component>
+<add-to-cart-component ref="addToCartButtonContainer" data-add-to-cart-animation="false"><button type="submit" name="add" id="kauf" ref="addToCartButton" on:click="/handleClick" ${da ? '' : 'disabled'}><span class="add-to-cart-text">${da ? '<span aria-hidden="true" class="svg-wrapper add-to-cart-icon"></span>' : ''}<span class="add-to-cart-text__content"><span><span>${da ? KAUFEN : 'Ausverkauft'}</span></span></span></span></button></add-to-cart-component>
 </div></form></product-form-component></div>
 <sticky-add-to-cart data-product-id="1" data-variant-available="${da}" data-initial-quantity="1"><div ref="stickyBar" data-stuck="false"><img ref="productImage" alt="">
 <button type="button" id="leiste" ref="addToCartButton" on:click="/handleAddToCartClick" ${da ? '' : 'disabled'}><span class="add-to-cart-text"><span class="add-to-cart-text__content"><span>${da ? KAUFEN : 'Ausverkauft'}</span><span ref="quantityDisplay">(<span ref="quantityNumber">1</span>)</span></span></span></button></div></sticky-add-to-cart>
@@ -280,10 +280,12 @@ for (const [name, typ, executablePath] of BROWSER) {
       await s.kauf.tap();
       await s.bis(() => s.gesendet.length);
       await s.waehle(80);
+      await s.page.evaluate((x) => { window.ansagen = 0; const r = document.querySelector('[ref=liveRegion]'); new MutationObserver(() => { if (r.textContent === x) window.ansagen++; }).observe(r, { childList: true, characterData: true, subtree: true }); }, WARTET);
       await s.kauf.tap();
       s.antworten();
       await s.fertig(80);
       await s.ruhe();
+      assert.equal(await s.page.evaluate(() => window.ansagen), 1, 'nur eine Ansage beim Warten');
       assert.equal(s.gesendet.length, 1);
       addFrei();
       await s.bis(() => s.gesendet.length === 2);
@@ -299,6 +301,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       await s.ruhe();
       assert.deepEqual(s.gesendet, []);
       assert.equal(await s.kauf.isDisabled(), true);
+      assert.equal(await s.kauf.getAttribute('aria-busy'), null);
       assert.equal(await s.hinzugefuegt(), null);
     });
 
