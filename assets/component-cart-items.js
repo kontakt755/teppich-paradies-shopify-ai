@@ -57,7 +57,7 @@ class CartItemsComponent extends Component {
 
   // TP Netzfehler: Meldungen je Zeile. Die Antwort auf eine andere, schon wartende
   // Aenderung zeichnet neu und naehme sie sonst sofort wieder weg.
-  /** @type {Map<string, string>} */
+  /** @type {Map<string, {text: string, menge?: number}>} */
   #meldungen = new Map();
 
   // TP Netzfehler: Ein Entfernen blieb ohne Antwort, die Zeile kann im Shop schon weg sein.
@@ -301,7 +301,7 @@ class CartItemsComponent extends Component {
       .then((response) => {
         return response.text();
       })
-      .then((responseText) => {
+      .then(async (responseText) => {
         const parsedResponseText = JSON.parse(responseText);
         antwortGelesen = true;
 
@@ -343,7 +343,9 @@ class CartItemsComponent extends Component {
           })
         );
 
-        morphSection(this.sectionId, parsedResponseText.sections[this.sectionId], { mode: this.isDrawer ? 'hydration' : 'full' });
+        // Erst zaehlen, wenn wirklich gezeichnet ist: Fehlt der Abschnitt in der Antwort, muss die
+        // Animation die entfernte Zeile loeschen, sonst ginge sie unsichtbar mit zur Kasse.
+        await morphSection(this.sectionId, parsedResponseText.sections[this.sectionId], { mode: this.isDrawer ? 'hydration' : 'full' });
         this.#gezeichnet++;
         this.#entfernenUngewiss = false;
         this.#meldungen.delete(key ?? '');
@@ -359,8 +361,8 @@ class CartItemsComponent extends Component {
       .catch((error) => {
         console.error(error);
         this.#kasseAbbrechen(); // Ausgang unbekannt: nie von selbst zur Kasse
-        if (antwortGelesen) return;
         if (config.rueckweg) this.#entfernenUngewiss = true;
+        if (antwortGelesen) return;
         // Nach 20 s ohne Antwort (Chromium TimeoutError, Safari AbortError) kann die Aenderung
         // gespeichert sein: Stand zurueck, aber keine Meldung, die das Gegenteil behauptet.
         const zeitueberschreitung = error instanceof DOMException && ['TimeoutError', 'AbortError'].includes(error.name);
@@ -595,10 +597,10 @@ class CartItemsComponent extends Component {
    * lag und mit zur Kasse ging; eine gescheiterte Menge stand neben der alten Summe.
    * Zurueck auf den letzten bestaetigten Stand und den Grund an der Zeile zeigen. Bewusst
    * weder erneut senden noch nachladen: Ein Nachladen kaeme anderen Aenderungen in die Quere.
-   * @param {{key?: string, rueckweg?: Rueckweg}} config
+   * @param {{key?: string, quantity?: number, rueckweg?: Rueckweg}} config
    * @param {string} [text]
    */
-  #nachFehlschlag({ key = '', rueckweg }, text) {
+  #nachFehlschlag({ key = '', quantity, rueckweg }, text) {
     rueckweg?.ausfuehren(); // zuerst: Beim letzten Artikel haengt auch die Summe erst danach wieder
     resetShimmer(this);
     const row = this.#zeile(key);
@@ -607,14 +609,16 @@ class CartItemsComponent extends Component {
     this.#updateCartQuantitySelectorButtonStates();
     this.#checkoutSperreAnwenden();
     // Nach "Zurueck" kommt gleich der frische Stand (#standHolen) und zeigt selbst, was gilt.
-    if (text && !this.#veraltet) this.#meldungen.set(key, text);
+    if (text && !this.#veraltet) this.#meldungen.set(key, { text, menge: quantity });
     else row?.querySelector('.cart-items__error')?.classList.add('hidden'); // Meldung vom vorigen Versuch
     this.#meldungenZeigen();
   }
 
   #meldungenZeigen() {
-    for (const [key, text] of this.#meldungen) {
+    for (const [key, { text, menge }] of this.#meldungen) {
       const row = this.#zeile(key);
+      // Der gezeichnete Stand hat die gewuenschte Menge: Nur die Antwort war verloren gegangen.
+      if (row?.querySelector('[ref="quantitySelectors[]"] input')?.getAttribute('value') === String(menge)) continue;
       const textElement = row?.querySelector('.cart-item__error-text');
       if (textElement) textElement.textContent = text;
       row?.querySelector('.cart-items__error')?.classList.remove('hidden');

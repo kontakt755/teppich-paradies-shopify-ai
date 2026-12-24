@@ -355,7 +355,7 @@ test('Gegenprobe Erfolg: Zeile geht optimistisch sofort weg, keine Meldung', asy
 });
 
 // ---------- Kaufknopf ----------
-function kaufknopf(antwort) {
+function kaufknopf(antwort, { onLine = true, lage = { top: 100, bottom: 140 }, korb = [] } = {}) {
   const ereignisse = [];
   const anfragen = [];
   class Component extends HTMLElement {
@@ -371,6 +371,9 @@ function kaufknopf(antwort) {
   container.tag = 'add-to-cart-component';
   container.refs = { addToCartButton: knopf };
   const fehler = new HTMLElement({}, ['hidden']);
+  let geholt = 0;
+  fehler.getBoundingClientRect = () => lage;
+  fehler.scrollIntoView = () => { geholt++; };
   fehler.appendChild(new HTMLElement({}, ['svg-wrapper']));
   const live = new HTMLElement();
   const form = new HTMLElement({ id: 'BuyButtons-ProductForm-p' });
@@ -388,7 +391,9 @@ function kaufknopf(antwort) {
     Theme: { translations: T, routes: { cart_add_url: '/cart/add.js' } },
     FormData: class { get(k) { return k === 'id' ? '111' : null; } set() {} append() {} },
     document: { querySelectorAll: () => [], createTextNode: (t) => Object.assign(new Node(), { textContent: t }) },
-    fetch: async (u) => { anfragen.push(String(u)); return antwort(); },
+    navigator: { onLine },
+    window: { innerHeight: 800 },
+    fetch: async (u) => { if (u === '/cart.js') return { json: async () => ({ items: korb }) }; anfragen.push(String(u)); return antwort(); },
     AbortSignal, DOMException, setTimeout: kurzTimer, clearTimeout,
     console: { error() {} },
   };
@@ -405,21 +410,45 @@ function kaufknopf(antwort) {
     vorgelesen: live.textContent,
     ereignisse: ereignisse.map((e) => e.art),
   });
-  return { teil, zustand, anfragen };
+  return { teil, zustand, anfragen, geholt: () => geholt };
 }
 
-for (const [name, antwort, text] of [
-  ['Netzausfall', netzaus, de.netzfehler_hinzufuegen],
-  ['502 mit HTML', async () => ({ status: 502, json: async () => JSON.parse('<html>') }), de.netzfehler_hinzufuegen],
-  ['Zeitueberschreitung', zeitUeber, de.zeitueberschreitung_hinzufuegen],
-  ['Zeitueberschreitung in Safari (AbortError)', async () => { throw new DOMException('Fetch is aborted', 'AbortError'); }, de.zeitueberschreitung_hinzufuegen],
+// Ging die Anfrage hinaus, kann der Artikel im Warenkorb liegen: nie zum zweiten Kauf auffordern.
+const NACHSEHEN = de.zeitueberschreitung_hinzufuegen;
+for (const [name, antwort, text, lage] of [
+  ['Netzabbruch nach dem Senden', netzaus, NACHSEHEN],
+  ['Geraet offline', netzaus, de.netzfehler_hinzufuegen, { onLine: false }],
+  ['502 mit HTML', async () => ({ status: 502, json: async () => JSON.parse('<html>') }), NACHSEHEN],
+  ['Zeitueberschreitung', zeitUeber, NACHSEHEN],
+  ['Zeitueberschreitung in Safari (AbortError)', async () => { throw new DOMException('Fetch is aborted', 'AbortError'); }, NACHSEHEN],
 ]) {
   test(`Kaufknopf bei ${name}: kein "hinzugefuegt", sichtbare Meldung, Fehler-Ereignis, nicht erneut gesendet`, async () => {
-    const k = kaufknopf(antwort);
+    const k = kaufknopf(antwort, lage);
     k.teil.handleSubmit({ preventDefault() {} });
     await warten(5);
     assert.deepEqual(k.zustand(), { hinzugefuegt: null, meldung: text, vorgelesen: text, ereignisse: ['fehler'] });
     assert.deepEqual(k.anfragen, ['/cart/add.js']);
+    assert.equal(k.geholt(), 0, 'Meldung steht schon im Bild');
+  });
+}
+
+test('Meldung ausserhalb des Bildes (Tipp in der Leiste unten): sie wird ins Bild geholt', async () => {
+  for (const lage of [{ top: -300, bottom: -260 }, { top: 900, bottom: 940 }]) {
+    const k = kaufknopf(netzaus, { lage });
+    k.teil.handleSubmit({ preventDefault() {} });
+    await warten(5);
+    assert.equal(k.geholt(), 1);
+  }
+});
+
+for (const text of ["Failed to execute 'json' on 'Response': body stream already read", 'Body is disturbed or locked']) {
+  test(`Eine App hat die Antwort schon gelesen ("${text}"), Artikel liegt im Warenkorb: Erfolg statt Fehlermeldung`, async () => {
+    const k = kaufknopf(async () => { throw new TypeError(text); }, { korb: [{ variant_id: 111, quantity: 1 }] });
+    k.teil.querySelector = ((alt) => (s) => (s === 'input[name="id"]' ? { value: '111' } : alt(s)))(k.teil.querySelector);
+    k.teil.handleSubmit({ preventDefault() {} });
+    await warten(5);
+    assert.equal(k.zustand().meldung, null);
+    assert.deepEqual(k.zustand().ereignisse, ['add']);
   });
 }
 
@@ -436,7 +465,7 @@ test('Gegenprobe Kaufknopf Erfolg: "hinzugefuegt" bleibt, keine Fehlermeldung', 
 
 test('Sammelweg (Variante wechselt noch): Netzfehler wird ebenso gemeldet, mit Zeitgrenze', () => {
   const q = lies('assets/product-form.js');
-  const teil = q.slice(q.indexOf('#processBatchAddToCart(items) {'), q.indexOf('#netzfehlerMelden(error, sourceId) {'));
+  const teil = q.slice(q.indexOf('#processBatchAddToCart(items) {'), q.indexOf('#netzfehlerMelden(sourceId, offline) {'));
   assert.match(teil, /signal: AbortSignal\.timeout\?\.\(20000\)/);
-  assert.match(teil, /\.catch\(\(error\) => \{\s*console\.error\(error\);\s*this\.#netzfehlerMelden\(error, this\.id\);/);
+  assert.match(teil, /\.catch\(\(error\) => \{\s*console\.error\(error\);\s*this\.#netzfehlerMelden\(this\.id, offline\);/);
 });

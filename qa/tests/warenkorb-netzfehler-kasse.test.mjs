@@ -55,7 +55,7 @@ for (const [name, typ, executablePath] of BROWSER) {
     t.after(() => browser.close());
 
     // antworten: je Anfrage { art, ms }. art: netz (nicht gespeichert), verloren (gespeichert,
-    // Antwort kommt nie an), haengt (gespeichert, keine Antwort bis zur Frist), 500, sonst Erfolg.
+    // Antwort kommt nie an), ohneAbschnitt (gespeichert, aber nichts zum Zeichnen), haengt (gespeichert, keine Antwort bis zur Frist), 500, sonst Erfolg.
     const fall = (titel, antworten, ablauf, { korb: start = [2, 1, 1], fenster = false } = {}) => t.test(titel, async () => {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
       try {
@@ -66,7 +66,11 @@ for (const [name, typ, executablePath] of BROWSER) {
         await context.route('**/*', async (route) => {
           const request = route.request();
           const url = new URL(request.url());
-          if (url.searchParams.has('section_id')) { s.abrufe++; return route.fulfill({ contentType: 'text/html; charset=utf-8', body: abschnitt(korb, fenster) }).catch(() => {}); }
+          if (url.searchParams.has('section_id')) {
+            s.abrufe++;
+            await new Promise((r) => setTimeout(r, s.abrufMs ?? 0));
+            return route.fulfill({ contentType: 'text/html; charset=utf-8', body: abschnitt(korb, fenster) }).catch(() => {});
+          }
           if (url.pathname === '/korb') { s.seiten++; return route.fulfill({ contentType: 'text/html; charset=utf-8', body: seite(korb, fenster) }); }
           if (url.pathname.startsWith('/assets/')) return route.fulfill({ contentType: 'text/javascript', body: lies(url.pathname.slice(1)) });
           if (url.pathname === '/cart/change') {
@@ -79,6 +83,7 @@ for (const [name, typ, executablePath] of BROWSER) {
             if (quantity) korb[i].menge = quantity; else korb.splice(i, 1);
             if (art === 'verloren') return route.abort().catch(() => {});
             if (art === 'haengt') return undefined;
+            if (art === 'ohneAbschnitt') return route.fulfill({ json: { items: [], sections: { korb: null } } }).catch(() => {});
             return route.fulfill({ json: { items: [], sections: { korb: abschnitt(korb, fenster) } } }).catch(() => {});
           }
           if (url.pathname === '/cart' && request.method() === 'POST') {
@@ -93,6 +98,10 @@ for (const [name, typ, executablePath] of BROWSER) {
         s.plus = (key) => knopf(key, '[name=plus]');
         s.weg = (key) => knopf(key, '.weg');
         s.unterwegs = async () => { for (let i = 0; !s.anfragen.length && i < 200; i++) await page.waitForTimeout(10); };
+        s.zurueck = () => page.evaluate(() => {
+          window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+          window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+        });
         // Alle Antworten da, dazu die Animation (0,4 s) abwarten
         s.ruhe = async (n) => {
           await page.waitForFunction(() => document.querySelector('.cart-items-disabled'));
@@ -182,10 +191,7 @@ for (const [name, typ, executablePath] of BROWSER) {
         });
         await s.weg('a');
         await s.unterwegs();
-        await s.page.evaluate(() => {
-          window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
-          window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
-        });
+        await s.zurueck();
         await s.page.waitForFunction(() => !document.querySelector('.cart-items-disabled'));
         await s.page.waitForTimeout(600);
         assert.equal(s.abrufe, 1);
@@ -194,6 +200,46 @@ for (const [name, typ, executablePath] of BROWSER) {
         await s.inKasse(soll);
       });
     }
+
+    for (const ms of [60, 900]) {
+      await fall(`Entfernen gelingt nach ${ms} ms, aber die Antwort bringt den Abschnitt nicht mit: nichts Unsichtbares zur Kasse`, [{ art: 'ohneAbschnitt', ms }], async (s) => {
+        await s.weg('a');
+        await s.ruhe(1);
+        assert.equal(await s.sieht(), 'b=1 c=1 Summe 40');
+        assert.equal(await s.page.locator('[data-key="a:1"]').count(), 0, 'Zeile steckt noch im Formular');
+        await s.erstZeigen('b=1 c=1 Summe 20');
+        await s.inKasse('b=1 c=1');
+      });
+    }
+
+    await fall('Etwas anderes zeichnet den Warenkorb neu, bevor das Entfernen scheitert: Zeile nicht doppelt', [{ art: 'netz', ms: 1200 }], async (s) => {
+      await s.weg('a');
+      await s.page.waitForFunction(() => !document.querySelector('[data-key="a:1"]'));
+      await s.page.evaluate((korb) => document.dispatchEvent(new CustomEvent('cart:update', { bubbles: true, detail: { resource: {}, sourceId: 'x', data: { itemCount: 3, sections: { korb } } } })), abschnitt(s.korb));
+      await s.page.waitForSelector('.cart-items__error:not(.hidden)');
+      await s.page.waitForTimeout(300);
+      assert.equal(await s.sieht(), 'a=2! b=1 c=1 Summe 40');
+    });
+
+    await fall('Entfernen waehrend des Neu-Holens nach Browser-Zurueck, dann scheitert es: Zeile nicht doppelt', [{ art: 'netz', ms: 300 }], async (s) => {
+      s.abrufMs = 900;
+      await s.zurueck();
+      await s.weg('a');
+      await s.page.waitForFunction(() => !document.querySelector('[data-key="a:1"]'));
+      for (let i = 0; !s.anfragen.length && i < 300; i++) await s.page.waitForTimeout(10);
+      await s.page.waitForFunction(() => !document.querySelector('.cart-items-disabled'));
+      await s.page.waitForTimeout(300);
+      assert.equal(s.abrufe, 1);
+      assert.equal(await s.sieht(), 'a=2! b=1 c=1 Summe 40');
+    });
+
+    await fall('Plus gespeichert, Antwort verloren, die naechste Antwort zeigt die neue Menge: keine falsche Meldung', [{ art: 'verloren' }], async (s) => {
+      await s.plus('a');
+      await s.plus('b');
+      await s.ruhe(2);
+      assert.equal(await s.sieht(), 'a=3 b=2 c=1 Summe 60');
+      await s.inKasse('a=3 b=2 c=1');
+    });
 
     await fall('Zweiter Versuch gelingt: Meldung weg, ein Tipp genuegt bis zur Kasse', [{ art: 'netz' }], async (s) => {
       await s.weg('a');
