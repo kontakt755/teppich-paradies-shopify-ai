@@ -4524,7 +4524,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         if (!vorher?.imPortal) merkeV();
         const jetztV = vorher?.sperre ? (vorher.imPortal ? vorher : gelV(karteV())) : null;
         // Ohne Portal verschickt (schon gebucht) oder sonst nicht mehr versandbereit: auch dann zeigt keine aktuelle Seite den Text.
-        const grundV = jetztV?.text || (standV.modell && !kV?.bereit ? 'Diese Bestellung ist nicht mehr versandbereit. Bitte in der Bestellung nachsehen, ob sie schon verschickt ist.' : null);
+        const grundV = jetztV?.text || (standV.modell && !kV?.bereit ? 'Diese Bestellung ist nicht mehr versandbereit. Bitte in der Bestellung nachsehen, warum (z. B. schon verschickt, storniert oder Angaben fehlen).' : null);
         return { ok: true, ...(grundV ? { warnung: `Bitte nicht verschicken: Die Seite war nicht mehr aktuell. ${grundV}` } : {}) };
       }
       // "Nicht per Mail beauftragt": hebt nur die Mail-Sperre auf; unklarer Stand, laufende oder angelegte Sendung bleiben gesperrt.
