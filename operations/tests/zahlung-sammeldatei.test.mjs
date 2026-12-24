@@ -368,11 +368,11 @@ test('Lexware-Kennung mit 0 % Skonto ist kein Skonto, mit 2 % wird es gerechnet'
 });
 
 test('XRechnung-Skonto „#SKONTO#TAGE#PROZENT#“: Frist ab Rechnungsdatum, mit Fracht ohne Basis voller Betrag', () => {
-  assert.deepEqual(xrechnungSkontoLesen('#SKONTO#TAGE=10#PROZENT=04.00#', { datum: '2026-11-19', brutto: 71.53 }),
-    { nettoFaellig: null, nettoBetrag: 71.53, skonto: { bis: '2026-11-29', betrag: 2.86, zahlbetrag: 68.67 } });
-  assert.equal(xrechnungSkontoLesen('#SKONTO#TAGE=10#PROZENT=04.00#', { datum: '2026-11-19', brutto: 71.53, zuschlaege: 27.85 }).vollerBetrag, true);
-  assert.equal(xrechnungSkontoLesen('#SKONTO#TAGE=10#PROZENT=04.00##SKONTO#TAGE=20#PROZENT=02.00#', { datum: '2026-11-19', brutto: 71.53 }), null);
-  assert.equal(xrechnungSkontoLesen('#SKONTO#TAGE=10#PROZENT=09.00#', { datum: '2026-11-19', brutto: 71.53 }), null);
+  assert.deepEqual(xrechnungSkontoLesen('#SKONTO#TAGE=10#PROZENT=04.00#', { datum: '2026-11-19', brutto: 70.33 }),
+    { nettoFaellig: null, nettoBetrag: 70.33, skonto: { bis: '2026-11-29', betrag: 2.81, zahlbetrag: 67.52 } });
+  assert.equal(xrechnungSkontoLesen('#SKONTO#TAGE=10#PROZENT=04.00#', { datum: '2026-11-19', brutto: 70.33, zuschlaege: 24.60 }).vollerBetrag, true);
+  assert.equal(xrechnungSkontoLesen('#SKONTO#TAGE=10#PROZENT=04.00##SKONTO#TAGE=20#PROZENT=02.00#', { datum: '2026-11-19', brutto: 70.33 }), null);
+  assert.equal(xrechnungSkontoLesen('#SKONTO#TAGE=10#PROZENT=09.00#', { datum: '2026-11-19', brutto: 70.33 }), null);
   // XML ohne Empfaengerkonto: IBAN muss im PDF stehen
   const xml = rechnungXml({ nummer: '700020', brutto: '100.00', bedingungen: '#SKONTO#TAGE=10#PROZENT=02.00#' }).replace(/<ram:PayeePartyCreditorFinancialAccount>.*?<\/ram:PayeePartyCreditorFinancialAccount>/, '');
   const ok = rechnungPruefen(xml, { iban: LIEFER }, () => `Bankverbindung IBAN ${LIEFER}`);

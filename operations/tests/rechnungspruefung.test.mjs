@@ -33,7 +33,7 @@ Umsatzsteuer 19,00 % ${summe}`;
 test('zeileLesen: Menge x Preis = Betrag, Einheit entscheidet bei Verwechslung, verdrehte Spalten', () => {
   assert.deepEqual(zeileLesen('1  4711  Testware  20,00 m²  10,00  200,00'), { menge: 20, preis: 10, betrag: 200 });
   // Preis vor Menge: "1,00 stk" ist die Menge, nicht der Preis.
-  assert.deepEqual(zeileLesen('10  TEST-1  32,26  1,00  stk  47/2026  32,26  EUR'), { menge: 1, preis: 32.26, betrag: 32.26 });
+  assert.deepEqual(zeileLesen('10  TEST-1  34,50  1,00  stk  47/2026  34,50  EUR'), { menge: 1, preis: 34.50, betrag: 34.50 });
   // Betrag zuerst, Menge ohne Einheit (zusammengeklebte Spalten im PDF-Text).
   assert.deepEqual(zeileLesen('1   94,00  EUR2   6600000000001 / 12345Stk47,00 EUR'), { menge: 2, preis: 47, betrag: 94 });
   // Gerundeter Einzelpreis: 127,55 x 6,95 = 886,47, gedruckt 886,45 - zaehlt noch.
@@ -82,7 +82,7 @@ test('positionenAusXml: factur-x-Zeilen ohne KI, Rechenprobe gegen die Belegsumm
 test('Zuordnung: nur ueber die Auftragsnummer des Lieferanten; juengste AB gilt; Nummer nur im Betreff zaehlt nicht', () => {
   assert.equal(nummerImText('7700123', 'Auftrag: 7 700 123/10'), true);
   assert.equal(nummerImText('100-1004712', 'zu 100 - 1004712 Pos.: 2'), true);
-  assert.equal(nummerImText('6353278', 'Orderno: 06353278'), true, 'fuehrende Nullen');
+  assert.equal(nummerImText('9353278', 'Orderno: 09353278'), true, 'fuehrende Nullen');
   assert.equal(nummerImText('7700123', 'Kunde 77001234'), false, 'keine Teilnummer');
   assert.deepEqual(abNummern({ belegnummer: '7700123', anhaenge: ['AB 7700123.pdf'], texte: [AB] }), ['7700123']);
   // "Re: Auftragsbestaetigung 7700123" mit einem anderen PDF: die Nummer aus dem Betreff gehoert nicht dazu.

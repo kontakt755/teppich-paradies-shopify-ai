@@ -339,7 +339,7 @@ export function pdfRechnungPruefen({ text, nummer, brutto, waehrung, datum, rech
     // Steht die Stufe in den vom Inhaber bestaetigten Bedingungen der Vorlage, ist auch der Satz danach bestaetigt.
     const stufeInVorlage = Boolean(vorlage?.bedingungen && stufen.length) && vorlage.bedingungen.includes(stufen[0][0].replace(/\s+/g, ' '));
     // frachtImGesamt (Vorlage): Fracht steht als Rechnungsposition und gehoert zur Skontobasis (niederlaendischer Lieferant, so zahlt der
-    // Inhaber: 616,66 inkl. 100,00 Fracht -> 604,33 am 07.10.2026). Jede andere Einschraenkung sperrt weiter.
+    // Inhaber: erfundenes Beispiel 500,00 inkl. 80,00 Fracht -> 490,00). Jede andere Einschraenkung sperrt weiter.
     const teilbasis = vorlage?.frachtImGesamt
       ? /ausgenommen|ausgeschlossen|exkl|skontof(?:ä|ae)hig|skontierf|nicht\s+skont|nicht\s+abzugsf|material|waren|nur\s+auf|teilbetrag|\(\s*(?:ohne|nicht|exkl)/i
       : /ausgenommen|ausgeschlossen|exkl|skontof(?:ä|ae)hig|skontierf|nicht\s+skont|nicht\s+abzugsf|material|waren|fracht|versand|porto|nur\s+auf|teilbetrag|\(\s*(?:ohne|nicht|exkl)/i;

@@ -54,7 +54,7 @@ export function zahlenIn(zeile) {
   const aus = [];
   for (const m of ohneDatum.matchAll(ZAHL)) {
     const nachkomma = m[3]?.length ?? 0;
-    // Ein Minus zaehlt nur vor Geldbetraegen ("Rabatt -16,27"), nicht vor Nummern ("100 - 10047039").
+    // Ein Minus zaehlt nur vor Geldbetraegen ("Rabatt -16,27"), nicht vor Nummern ("100 - 90047039").
     const minus = (m[1] || m[4]) && nachkomma === 2;
     const wert = Number(`${m[2].replace(/\./g, '')}.${m[3] || 0}`);
     aus.push({ wert: minus ? -wert : wert, nachkomma, i: aus.length, einheit: EINHEIT.test(ohneDatum.slice(m.index + m[0].length, m.index + m[0].length + 7)) });

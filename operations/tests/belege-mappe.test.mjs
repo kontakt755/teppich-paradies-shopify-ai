@@ -62,16 +62,16 @@ test('Mappe: unplausible Zuordnung (zu frueh, anderer Betrag, Gutschrift) zaehlt
 });
 
 test('Sammelueberweisung: eine Abbuchung auf den eigenen Namen deckt alle Rechnungen der Sammeldatei', () => {
-  const belege = [R('j1', { rechnungsnummer: '231165', brutto: 600 }), R('j2', { rechnungsnummer: '233997', brutto: 620.74 }), R('x', { rechnungsnummer: '999' })];
-  const dateien = [{ datei: 'sammeldatei-2026-11-27-1.xml', datum: '2026-11-27', summe: 1220.74, posten: [{ schluessel: 'muster.example', nummer: '231165' }, { schluessel: 'muster.example', nummer: '233997' }] }];
-  const eigen = B('2026-11-27', -1220.74, 'Muster Boeden GmbH', { zweck: 'SEPA-UEBERWEISUNG' });
+  const belege = [R('j1', { rechnungsnummer: '900165', brutto: 600 }), R('j2', { rechnungsnummer: '900997', brutto: 540.30 }), R('x', { rechnungsnummer: '999' })];
+  const dateien = [{ datei: 'sammeldatei-2026-11-27-1.xml', datum: '2026-11-27', summe: 1140.30, posten: [{ schluessel: 'muster.example', nummer: '900165' }, { schluessel: 'muster.example', nummer: '900997' }] }];
+  const eigen = B('2026-11-27', -1140.30, 'Muster Boeden GmbH', { zweck: 'SEPA-UEBERWEISUNG' });
   const [x] = sammeldateiZuordnen([eigen], belege, dateien);
   assert.equal(x.sammeldatei, 'sammeldatei-2026-11-27-1.xml');
   assert.deepEqual(x.sammel.map(s => s.datei), ['j1', 'j2']);
   assert.equal(belegpflichtMarkieren([x], { eigenerName: 'Muster Böden GmbH' })[0].ohnePflicht, undefined); // keine Umbuchung
   // Anderer Betrag oder zu frueh: bleibt, wie es war
-  assert.equal(sammeldateiZuordnen([B('2026-11-27', -1220.73)], belege, dateien)[0].sammel, undefined);
-  assert.equal(sammeldateiZuordnen([B('2026-11-26', -1220.74)], belege, dateien)[0].sammel, undefined);
+  assert.equal(sammeldateiZuordnen([B('2026-11-27', -1140.29)], belege, dateien)[0].sammel, undefined);
+  assert.equal(sammeldateiZuordnen([B('2026-11-26', -1140.30)], belege, dateien)[0].sammel, undefined);
 });
 
 
