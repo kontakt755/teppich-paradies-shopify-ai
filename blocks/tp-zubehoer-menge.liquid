@@ -271,6 +271,19 @@
       // ausserhalb des Elements.
       const eingaben = new Map();
 
+      // Vom Kunden selbst gewaehlte Menge (Plus/Minus oder getippt), je Block.
+      // Sie bleibt stehen, bis er hier eine neue Flaeche eintippt oder die
+      // Variante wechselt.
+      const vonHand = new Map();
+
+      // Flaeche vom Boden (?flaeche=18,5, blocks/tp-zubehoer-empfehlung). Nur
+      // Zahlen bis 10.000; gilt, bis hier jemand selbst etwas eingibt.
+      const flaecheAusUrl = () => {
+        const roh = new URLSearchParams(window.location.search).get('flaeche') || '';
+        const wert = /^\d{1,5}([.,]\d{1,2})?$/.test(roh) ? Number(roh.replace(',', '.')) : 0;
+        return wert > 0 && wert <= 10000 ? roh.replace('.', ',') : '';
+      };
+
       // Sockelleiste, Profil und Klebeband rechnen gleich, heissen aber nicht
       // gleich.
       const words = (info) => {
@@ -320,9 +333,18 @@
           this.schluessel = 'tpzm-' + (this.dataset.selected || '');
           const gemerkt = eingaben.get(this.schluessel);
           if (gemerkt) this.input.value = gemerkt;
+          // Leisten, Profile und Baender rechnen in Metern: dort nie.
+          else if (!eingaben.size && (this.map[this.variantId()] || {}).m !== 'stange') {
+            this.input.value = flaecheAusUrl();
+            // Beim Laden steht das Mengenfeld der Kaufbuttons evtl. noch nicht im DOM.
+            if (this.input.value && document.readyState === 'loading') {
+              document.addEventListener('DOMContentLoaded', () => this.compute(), { once: true });
+            }
+          }
 
           this.input.addEventListener('input', () => {
             eingaben.set(this.schluessel, this.input.value);
+            vonHand.delete(this.id);
             this.compute();
           });
 
@@ -339,13 +361,28 @@
           // mit diesem Ereignis im Kaufformular (sonst bliebe die alte Menge).
           this.onVariant = () => setTimeout(() => this.render(), 0);
           document.addEventListener('variant:update', this.onVariant);
+          this.onMenge = (event) => {
+            const feld = this.quantityInput();
+            if (this.meldet || !feld || !event.target.contains(feld)) return;
+            if (feld.value === this.dataset.tpMenge) vonHand.delete(this.id);
+            else vonHand.set(this.id, { menge: feld.value, variante: this.variantId() });
+          };
+          document.addEventListener('quantity-selector:update', this.onMenge);
 
           this.render();
+          // Mengenwaehler und klebende Kaufleiste (snippets/tp-skript-spaet) laden
+          // evtl. erst nach der Vorbelegung.
+          if (this.input.value) {
+            for (const name of ['quantity-selector-component', 'sticky-add-to-cart']) {
+              customElements.whenDefined?.(name).then(() => this.mengeMelden());
+            }
+          }
         }
 
         disconnectedCallback() {
           if (this.onChange) document.removeEventListener('change', this.onChange);
           if (this.onVariant) document.removeEventListener('variant:update', this.onVariant);
+          if (this.onMenge) document.removeEventListener('quantity-selector:update', this.onMenge);
         }
 
         // Die aktuelle Variante steht im Kaufformular selbst - das Theme bleibt
@@ -367,13 +404,35 @@
           feld.value = String(value);
           feld.dispatchEvent(new Event('input', { bubbles: true }));
           feld.dispatchEvent(new Event('change', { bubbles: true }));
+          this.mengeMelden();
           return true;
+        }
+
+        // Ein geschriebener Wert allein aendert weder Plus/Minus noch die Stueckzahl
+        // in der klebenden Kaufleiste: beides ueber den Mengenwaehler des Themes.
+        mengeMelden() {
+          const waehler = this.quantityInput()?.closest?.('quantity-selector-component');
+          if (!waehler?.onQuantityChange) return;
+          this.meldet = true;
+          waehler.updateButtonStates();
+          waehler.onQuantityChange();
+          this.meldet = false;
+        }
+
+        // Selbst gewaehlte Menge nicht ueberschreiben. Eine andere Variante rechnet
+        // neu: 11 lfm bei 180 cm Bahn sind bei 80 cm Bahn zu wenig Ware.
+        mengeVonHand() {
+          const hand = vonHand.get(this.id);
+          const feld = this.quantityInput();
+          return !!hand && !!feld && feld.value === hand.menge && hand.variante === this.variantId();
         }
 
         render() {
           const info = this.map[this.variantId()];
           if (!info) {
             this.box.hidden = true;
+            // Nimmt die hier eingetragene Menge zurueck, eine von Hand gewaehlte bleibt.
+            this.compute();
             return;
           }
           this.box.hidden = false;
@@ -452,7 +511,7 @@
               : need + ' Gebinde bestellen (deckt ' + nf.format(need * a) + ' m²).';
           }
 
-          const eingetragen = this.setQuantity(need);
+          const eingetragen = !this.mengeVonHand() && this.setQuantity(need);
           if (eingetragen) {
             this.dataset.tpMenge = String(need);
             this.dataset.tpVariante = this.variantId();
