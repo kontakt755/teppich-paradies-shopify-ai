@@ -9,6 +9,10 @@
  *   - GEL direkt: die oeffentliche Sendungsverfolgung zeigt den Status unter .../sendungsverfolgung/?snr=<Nummer>
  *     ohne Anmeldung und ohne Bot-Schutz; robots.txt erlaubt die Seite. Abruf nur mit Schalter `gelAbruf`, hoechstens
  *     zweimal am Tag je offener Sendung (GEL_ABRUFE_JE_TAG), nie fuer zugestellte oder geklaerte.
+ * Speditionssendungen (GEL, Schwelle `abholungWerktage` gesetzt): „raus“ wird schon beim Abholauftrag gebucht, die
+ * Spedition holt 1 bis 4 Tage spaeter ab (Auswertung 23.12.2026: 6 Sendungen, hoechstens 2 Werktage). Die Laufzeit
+ * zaehlt deshalb erst ab dem ersten Scan (Abholung); bis dahin gilt die eigene Frist „noch nicht abgeholt“. Die
+ * GEL-Seite zeigt nur den juengsten Status, darum merkt sich das Journal die erste gesehene Abholung (`abholungAm`).
  * Ohne Status vom Dienst (GLS heute immer) arbeitet der Waechter ZEITBASIERT: Er kennt nur „Laufzeit um, Zustellung
  * nicht bestaetigt“. Die Stufen „kein erster Scan“, „kein Fortschritt“, „Zustellproblem“ und „Avis“ greifen erst,
  * wenn eine Quelle einen Status liefert.
@@ -31,11 +35,13 @@ export const DIENSTE = Object.freeze(['GLS', 'GEL']);
 /** Schwellen in Werktagen (Mo-Fr ohne bundesweite Feiertage), gezaehlt ab dem Tag nach der Uebergabe. */
 export const SCHWELLEN = Object.freeze({
   // GLS: Regellaufzeit 1 Werktag, zugesagt bis 2.
-  GLS: Object.freeze({ ersterScanWerktage: 1, stillstandWerktage: 2, laufzeitWerktage: 2, avisWerktage: null, nachfrageNachWerktagen: 2 }),
+  GLS: Object.freeze({ ersterScanWerktage: 1, abholungWerktage: null, stillstandWerktage: 2, laufzeitWerktage: 2, avisWerktage: null, nachfrageNachWerktagen: 2 }),
   // GEL Express: 48 Stunden (2 Werktage) plus 1 Werktag fuer das Avis (Depot ruft den Kunden an). Steht die Sendung
   // 2 Werktage in der Avisierung, hat das Depot den Kunden offenbar nicht erreicht.
-  // Erster Scan: gezaehlt ab Abholauftrag (gel-abholung bucht dann "raus"), Abholung bis zum naechsten Werktag.
-  GEL: Object.freeze({ ersterScanWerktage: 2, stillstandWerktage: 2, laufzeitWerktage: 3, avisWerktage: 2, nachfrageNachWerktagen: 2 }),
+  // Spedition: gel-abholung bucht "raus" beim Abholauftrag. Die Laufzeit zaehlt ab dem ersten Scan (Abholung).
+  // Ohne Scan: „noch nicht abgeholt“ ab 3 Werktagen nach dem Abholauftrag (Dezember 2026: Abholung nach 1 bis
+  // 2 Werktagen, 6 von 6 Sendungen). Ohne jeden Status zaehlt die Laufzeit ab der spaetesten Abholung (3 + 3).
+  GEL: Object.freeze({ ersterScanWerktage: 2, abholungWerktage: 3, stillstandWerktage: 2, laufzeitWerktage: 3, avisWerktage: 2, nachfrageNachWerktagen: 2 }),
 });
 export const GEL_SEITE = 'https://www.gel-express.de/de/sendungsverfolgung/';
 /** So oft am Tag darf der Status einer offenen GEL-Sendung hoechstens abgerufen werden. */
@@ -43,9 +49,10 @@ export const GEL_ABRUFE_JE_TAG = 2;
 /** Aeltere Sendungen fallen still aus der Ueberwachung (kein Alarm fuer Altbestand). */
 export const MAX_ALTER_TAGE = 30;
 
-export const STUFEN = Object.freeze(['kein-scan', 'stillstand', 'avis', 'laufzeit', 'nachfrage', 'problem']);
+export const STUFEN = Object.freeze(['kein-scan', 'nicht-abgeholt', 'stillstand', 'avis', 'laufzeit', 'nachfrage', 'problem']);
 export const STUFE_TITEL = Object.freeze({
   'kein-scan': 'kein erster Scan',
+  'nicht-abgeholt': 'noch nicht abgeholt',
   stillstand: 'kein Fortschritt',
   avis: 'Avis nicht erreicht',
   laufzeit: 'Laufzeit überschritten',
@@ -273,14 +280,24 @@ export function bewerte(sendung, { jetzt = new Date(), schwellen = SCHWELLEN } =
   const s = schwellen[sendung.dienst] || SCHWELLEN[sendung.dienst];
   const st = sendung.stand || { quelle: 'keine', zustand: null };
   const zeitbasiert = st.quelle === 'keine';
-  const werktage = werktageSeit(sendung.uebergabeAm, jetzt);
+  // Spedition: Laufzeit ab der Abholung (erster Scan). Ohne Scan zaehlt sie ab der spaetesten Abholung; meldet der
+  // Dienst ausdruecklich „wird abgeholt“, gibt es statt der Laufzeit die Frist „noch nicht abgeholt“.
+  const spedition = Number.isInteger(s.abholungWerktage);
+  const abgeholtAm = spedition ? (sendung.abholungAm || (zeitbasiert || st.zustand === 'angenommen' ? null : st.ersterScanAm) || null) : null;
+  const seitUebergabe = werktageSeit(sendung.uebergabeAm, jetzt);
+  const wartetAufAbholung = spedition && !abgeholtAm && !zeitbasiert && st.zustand === 'angenommen';
+  const werktage = abgeholtAm ? werktageSeit(abgeholtAm, jetzt) : seitUebergabe;
+  const frist = spedition && !abgeholtAm ? s.abholungWerktage + s.laufzeitWerktage : s.laufzeitWerktage;
   const basis = { zeitbasiert, werktage, befunde: [] };
   if (st.zustand === 'zugestellt') return { ...basis, zustand: 'zugestellt' };
   if (sendung.abgeschlossen) return { ...basis, zustand: 'abgeschlossen' };
   const befunde = [];
   if (st.zustand === 'problem') befunde.push({ stufe: 'problem', text: 'der Dienst meldet ein Zustellproblem', nachfragen: true });
-  if (!zeitbasiert && st.zustand === 'angenommen' && !st.ersterScanAm && werktage >= s.ersterScanWerktage) {
+  if (!spedition && !zeitbasiert && st.zustand === 'angenommen' && !st.ersterScanAm && werktage >= s.ersterScanWerktage) {
     befunde.push({ stufe: 'kein-scan', text: `seit ${wt(werktage)} übergeben, aber noch kein Scan beim Dienst`, nachfragen: true });
+  }
+  if (wartetAufAbholung && seitUebergabe >= s.abholungWerktage) {
+    befunde.push({ stufe: 'nicht-abgeholt', text: `Abholauftrag seit ${wt(seitUebergabe)}, die Spedition hat noch nicht abgeholt`, nachfragen: true });
   }
   if (!zeitbasiert && st.zustand === 'unterwegs' && st.letztesEreignisAm) {
     const still = werktageSeit(st.letztesEreignisAm, jetzt);
@@ -290,7 +307,7 @@ export function bewerte(sendung, { jetzt = new Date(), schwellen = SCHWELLEN } =
     const wartet = werktageSeit(st.letztesEreignisAm, jetzt);
     if (wartet >= s.avisWerktage) befunde.push({ stufe: 'avis', text: `seit ${wt(wartet)} in der Avisierung, das Depot hat den Kunden offenbar nicht erreicht`, nachfragen: true });
   }
-  if (werktage > s.laufzeitWerktage) {
+  if (!wartetAufAbholung && werktage > frist) {
     befunde.push({
       stufe: 'laufzeit', nachfragen: !zeitbasiert,
       text: zeitbasiert
@@ -299,13 +316,23 @@ export function bewerte(sendung, { jetzt = new Date(), schwellen = SCHWELLEN } =
     });
   }
   // Ohne Status vom Dienst fragt der Waechter erst nach, wenn auch die Nachfrist um ist.
-  if (zeitbasiert && werktage > s.laufzeitWerktage + s.nachfrageNachWerktagen) {
+  if (zeitbasiert && werktage > frist + s.nachfrageNachWerktagen) {
     befunde.push({ stufe: 'nachfrage', text: `seit ${wt(werktage)} unterwegs, Zustellung weiter nicht bestätigt`, nachfragen: true });
   }
   return { ...basis, zustand: befunde.length ? 'befund' : 'ok', befunde };
 }
 
 // ----- Planen: was ist neu, je Sendung und Stufe nur einmal ----------------------------------------------------------
+
+/** Spedition: erste gesehene Abholung (frueheste Zeit eines Status nach „wird abgeholt“) bleibt im Journal stehen. */
+function abholung(s, vorher, schwellen) {
+  if (!Number.isInteger((schwellen[s.dienst] || SCHWELLEN[s.dienst])?.abholungWerktage)) return {};
+  const st = s.stand || {};
+  const jetztGesehen = st.quelle && st.quelle !== 'keine' && st.zustand !== 'angenommen' && Number.isFinite(Date.parse(st.ersterScanAm)) ? st.ersterScanAm : null;
+  const alt = Number.isFinite(Date.parse(vorher.abholungAm)) ? vorher.abholungAm : null;
+  const am = [alt, jetztGesehen].filter(Boolean).sort()[0] || null;
+  return am ? { abholungAm: am } : {};
+}
 
 /**
  * Vergleicht den Stand mit dem Journal. Rein: gibt das neue Journal und die neuen Ereignisse zurueck.
@@ -325,13 +352,14 @@ export function plane({ sendungen = [], journal = null, geklaert = new Set(), je
       dienst: s.dienst, nummer: s.nummer, orderId: s.orderId, bestellNr: s.bestellNr, uebergabeAm: s.uebergabeAm, url: s.url || null,
       gemeldet: { ...(vorher.gemeldet || {}) }, vorschlaege: { ...(vorher.vorschlaege || {}) },
       zugestelltAm: vorher.zugestelltAm || null, geklaertAm: vorher.geklaertAm || null, offen: null,
+      ...abholung(s, vorher, schwellen),
       // Letzter Stand und Abrufzaehler der GEL-Seite (der Dienst setzt beides an der Sendung, sonst bleibt der alte).
       ...(s.dienst === 'GEL' ? { gelStand: s.gelStand ?? vorher.gelStand ?? null, abruf: s.abruf ?? vorher.abruf ?? null } : {}),
     };
     neuesJournal.sendungen[s.schluessel] = e;
     if (e.geklaertAm || e.zugestelltAm) continue;
     if (geklaert.has(s.schluessel)) { e.geklaertAm = zeit; continue; }
-    const b = bewerte(s, { jetzt, schwellen });
+    const b = bewerte(e.abholungAm ? { ...s, abholungAm: e.abholungAm } : s, { jetzt, schwellen });
     if (b.zustand === 'zugestellt') { e.zugestelltAm = s.stand.zugestelltAm || zeit; zugestellt.push({ sendung: s }); continue; }
     if (b.zustand === 'abgeschlossen') { e.geklaertAm = zeit; continue; }
     if (b.zustand !== 'befund') continue;

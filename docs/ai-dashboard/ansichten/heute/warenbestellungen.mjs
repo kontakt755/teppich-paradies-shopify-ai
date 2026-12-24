@@ -1,6 +1,8 @@
 /** Warenkunden zuerst; alle Aktionen fuehren in die vorhandenen Bestellwege. */
 import { esc, plural, geldText } from '../../kern/helfer.mjs';
 import { shopBestellarbeit } from '../../lib/shop-bestellarbeit.mjs';
+import { zusatzGrund } from '../../lib/bestell-zusatzgruende.mjs';
+import { ampelPlakette } from '../../bausteine/ampel.mjs';
 import { vorgangsLink } from '../../lib/vorgangslink.mjs';
 import { lieferwegeAuftrag } from '../../bausteine/lieferweg.mjs';
 
@@ -25,8 +27,17 @@ const wege = a => {
   return html ? ` ${html}` : '';
 };
 
-export function warenbestellungenBlock({ daten, lesend = false, lieferantName, ohneZahl = false } = {}) {
-  const arbeit = shopBestellarbeit(daten, { lieferantName });
+/**
+ * Storno oder abweichende AB: dieselben Plaketten und derselbe Handgriff wie in Kunden › Bestellungen statt "Beim Lieferanten
+ * bestellt". Gewinnt dort ein anderer Grund die Ampel, steht "AB weicht ab" daneben.
+ */
+function warnungHtml(w) {
+  const auch = w.grund !== 'ab_abweichung' && w.gruende?.some(g => g.grund === 'ab_abweichung') ? ampelPlakette('gelb', zusatzGrund('ab_abweichung').wort) : '';
+  return `${ampelPlakette(w.stufe, w.wort, { titel: w.titel })}${auch}`;
+}
+
+export function warenbestellungenBlock({ daten, lesend = false, lieferantName, ohneZahl = false, stornos = null, warnungFuer = null } = {}) {
+  const arbeit = shopBestellarbeit(daten, { lieferantName, stornos, warnungFuer });
   // Hauptknopf auf der ersten Zeile, bei der wir dran sind (Rundgang 29.10., T4) - nicht auf
   // einer Bestellung, die nur auf den Lieferanten wartet.
   const erste = arbeit.zeilen.slice(0, SICHTBAR).findIndex(a => !a.wartet);
@@ -45,7 +56,7 @@ export function warenbestellungenBlock({ daten, lesend = false, lieferantName, o
       : z.zahlungsstatus === 'AUTHORIZED' ? 'Zahlung autorisiert' : 'Zahlung prüfen';
     return `<div class="heute-bestellzeile"><div><strong>${esc(z.kundenname || 'Kunde nicht hinterlegt')} · ${esc(z.orderName || 'Bestellung')}</strong>
       <p>Bestellwert ${wert}${zahlung ? ` · <span class="wait-warn">${esc(zahlung)}</span>` : ''} · ${esc(alter)}${a.gemischt ? ' · mit Mustern' : ''}</p>
-      <p>${esc(a.stand)} · ${esc(weiterText(a))}${wege(a)}</p></div>
+      <p>${a.warnung ? `${warnungHtml(a.warnung)} ` : `${esc(a.stand)} · `}${esc(weiterText(a))}${wege(a)}</p></div>
       <a class="btn btn-sm${!lesend && i === erste ? ' btn-primary' : ''}" href="${esc(ziel)}">${lesend || a.wartet ? 'Bestellung ansehen' : 'Bestellung bearbeiten'}</a></div>`;
   };
   return `<section class="heute-geschaeft" aria-labelledby="heuteWarenbestellungen"><div class="heute-geschaeft-kopf">

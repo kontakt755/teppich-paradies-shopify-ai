@@ -57,10 +57,16 @@ def analyse(daten):
         try:
             stueck = seite.extract_text(extraction_mode="layout") or ""
         except Exception:
+            stueck = ""
+        # Manche Belege (Sammelrechnungen mit Vorgangsbloecken) liefern im Layout-Modus nur den Briefkopf oder
+        # nichts: dann gilt der einfache Text, wenn er deutlich mehr enthaelt.
+        if len(stueck.strip()) < 400:
             try:
-                stueck = seite.extract_text() or ""
+                einfach = seite.extract_text() or ""
             except Exception:
-                stueck = ""
+                einfach = ""
+            if len(einfach.strip()) > 2 * len(stueck.strip()):
+                stueck = einfach
         teile.append(stueck)
         laenge += len(stueck)
         if laenge > TEXT_MAX:

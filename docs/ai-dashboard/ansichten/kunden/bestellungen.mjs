@@ -13,7 +13,7 @@ import { bestellArtPasst, warenArbeitsstand, shopBestellarbeit, kontrollGruende,
 import { zusatzGrund, zusatzGruende } from '../../lib/bestell-zusatzgruende.mjs';
 import { veralteteQuellen } from '../../lib/datenstand.mjs';
 import { darfAnsicht } from '../../kern/router.mjs';
-import { belege, ensureBelege } from '../einkauf/belege.mjs';
+import { belege, ensureBelege, stornoOhneBestellungHtml } from '../einkauf/belege.mjs';
 import { state } from '../../kern/zustand.mjs';
 import { esc, fmtDate, fmtDateTime, plural, toast, geldText } from '../../kern/helfer.mjs';
 import { fetchEinkauf, orgSchreiben } from '../../kern/api.mjs';
@@ -58,6 +58,8 @@ async function setzeAuftragsstatusFuerBestellung(orderId, status) {
 export function ensureKundenBestellungen() {
   if (kunden.bestellungen || kunden.loadingBestellungen) return;
   kunden.loadingBestellungen = true;
+  // Die Menuezahl zaehlt offene Stornos mit: jede Seite, die Bestellungen laedt, braucht auch die Belege (sonst alte Zahl bis "Heute").
+  if (darfAnsicht('einkauf')) ensureBelege();
   fetchEinkauf('/api/kunden/bestellungen').then(d => {
     kunden.bestellungen = d; kunden.loadingBestellungen = false;
     if (['heute', 'kunden', 'zuschnitt'].includes(state.route.view)) render();
@@ -89,26 +91,88 @@ function zeilenNachArt(zeilen, art) {
     .map(z => art === 'ware' ? { ...z, warenarbeit: warenArbeitsstand(z, { lieferantName, lieferzeitFuer }) } : z);
 }
 
-/** Bestellungen mit offenem Storno vom Lieferanten (Belegabgleich); null, solange die Belege nicht gelesen sind. */
-function stornoIds() {
-  const d = belege.daten;
-  return d?.verfuegbar ? new Set((d.abweichungen || []).filter(a => a.art === 'storno').map(a => a.orderId)) : null;
+/** Offene Stornos der Lieferanten (Belegabgleich), alle oder die einer Bestellung. */
+const offeneStornos = orderId => (belege.daten?.verfuegbar ? belege.daten.abweichungen || [] : []).filter(a => a.art === 'storno' && (!orderId || a.orderId === orderId));
+/** Bestellungen mit offenem Storno; null, solange die Belege nicht gelesen sind. Auch fuer die Zahlen auf "Heute". */
+export function stornoIds() {
+  return belege.daten?.verfuegbar ? new Set(offeneStornos().map(a => a.orderId)) : null;
+}
+/**
+ * Zur roten Ampel "Storno vom Lieferanten": je Mail Lieferant, Datum, Link und "Storno erledigt". Der Knopf stand bis 08.12.2026 im
+ * Reiter "Belege"; Klick und Server sind dieselben (einkaufKlickBelege in ansichten/einkauf/belege.mjs, Aktion "erledigt" je Bestellung).
+ */
+function stornoZeilen(z, a) {
+  if (a.grund !== 'storno') return '';
+  return offeneStornos(z.orderId).map((s) => {
+    const b = (belege.daten.belege || []).find(x => x.id === s.belegId);
+    const mail = b?.viewUrl ? ` <a class="btn btn-sm btn-ghost" href="${esc(b.viewUrl)}" target="_blank" rel="noopener noreferrer" title="${esc(b.betreff || '')}">Storno-Mail öffnen</a>` : '';
+    const knopf = istNurLesend() ? '' : ` <button type="button" class="btn btn-sm" data-bl-erledigt="${esc(s.belegId)}" data-bl-order="${esc(s.orderId)}" data-bl-frage="${esc(`Storno zu ${z.orderName} abhaken? Der rote Hinweis verschwindet. Danach darf der Dienst an dieser Bestellung wieder automatisch vermerken (z. B. Versand laut Beleg). Mit dem Klick geht keine Nachricht raus. Zurücknehmen geht im Control Center nicht.`)}">Storno erledigt</button>`;
+    return `<div class="bq-neben"><span class="small">${esc([s.lieferant ? lieferantName(s.lieferant) : 'Lieferant', fmtDate(s.datum)].filter(Boolean).join(' · '))}</span>${mail}${knopf}</div>`;
+  }).join('');
+}
+
+/** Ergebnisse des AB-Abgleichs zu einer Bestellung: nur mit Schalter `ab-abgleich` und nur, solange eine Position der AB noch nicht geprueft ist. */
+const abBefunde = z => (belege.daten?.verfuegbar ? belege.daten.abweichungen || [] : []).filter(a => a.art === 'ab_pruefen' && (a.befund || a.aeltere) && a.orderId === z.orderId
+  && (a.positionen || []).some(p => !z.positionsstatus?.[p.lineItemId]?.beschaffung?.ab));
+const mitAbgleich = z => (abBefunde(z).some(a => a.aeltere?.length || a.befund.stand === 'abweichung') ? { ...z, abWeichtAb: true } : z);
+/**
+ * AB-Abgleich an der Bestellung: Abweichungen in Warnfarbe mit jedem Punkt, nicht Pruefbares leise in einer Zeile (alle Punkte erst
+ * aufgeklappt), "passt" nur als leises Zeichen. "AB prüfen…" oeffnet den vorhandenen Dialog (ansichten/einkauf/lieferantenstand.mjs).
+ * Gewinnt ein anderer Grund die Ampel, steht die Plakette "AB weicht ab" hier - eine Abweichung ist nie nur eine Zeile unter etwas anderem.
+ * `aeltere`: Abweichungen frueherer AB, die die neueste nicht geklaert hat (ungelesen, nicht pruefbar, andere Position).
+ */
+function abgleichHtml(z, { kurz = false } = {}) {
+  if (z.storniert) return '';
+  const auf = kunden.erweitert.has(z.orderId);
+  const plakette = () => (ampelVon(z).grund === 'ab_abweichung' ? '' : `<div>${ampelPlakette('gelb', zusatzGrund('ab_abweichung').wort)}</div>`);
+  const mailLink = (id, text) => {
+    const link = (belege.daten.belege || []).find(b => b.id === id)?.viewUrl;
+    return link ? `<a class="btn btn-sm btn-ghost" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${text}</a>` : '';
+  };
+  const punkteHtml = zeilen => zeilen.map(x => `<div class="${x.art === 'abweichung' ? 'bq-ab-warn' : 'bq-ab-leise'}">${esc(x.text)}</div>`).join('');
+  const auchHtml = f => (f.auch?.length ? ` · gilt auch für ${esc(f.auch.join(', '))}` : '');
+  return abBefunde(z).map((a) => {
+    const pruefen = () => (istNurLesend() ? '' : (a.positionen || [])
+      .map(p => ` <button type="button" class="btn btn-sm" data-ls-ab-beleg="${esc(a.belegId)}" data-af-order="${esc(a.orderId)}" data-af-item="${esc(p.lineItemId)}">${esc(a.positionen.length > 1 ? `AB prüfen: ${p.titel || 'Position'}` : 'AB prüfen…')}</button>`).join(''));
+    // Neue Fassung derselben AB-Nummer: ungelesen oder nicht vergleichbar - die Abweichung der frueheren Fassung gilt weiter.
+    const alt = (a.aeltere || []).map(x => `<div class="bq-ab-leise">${x.neuereFassung ? 'Frühere Fassung der AB' : 'Ältere AB'} vom ${esc(fmtDate(x.datum))}${auchHtml(x)}</div>${punkteHtml(x.zeilen)}${x.neuereFassung
+      ? `<div class="bq-ab-hinweis">Neuere Fassung vom ${esc(fmtDate(x.neuereFassung))} noch nicht prüfbar</div>` : ''}`).join('');
+    const vorn = !alt ? '' : `<div class="bq-ab bq-abgleich">${plakette()}${alt}${a.aeltere.every(x => x.neuereFassung) ? '' : `<div class="bq-ab-hinweis">Neuere AB vom ${esc(fmtDate(a.datum))} noch nicht geprüft</div>`}
+      <div class="bq-neben">${a.aeltere.map(x => mailLink(x.belegId, 'Ältere AB ansehen')).join('')}${mailLink(a.belegId, 'Neuere AB ansehen')}${pruefen()}</div></div>`;
+    const f = a.befund;
+    if (!f) return vorn;
+    if (f.stand === 'passt') return kurz ? vorn : `${vorn}<div class="bq-ab bq-abgleich"><span class="bq-ab-leise">AB verglichen: ${esc((f.verglichen || []).join(', '))} passt${f.nichtVerglichen?.length ? ` (${esc(f.nichtVerglichen.join(', '))} nicht verglichen)` : ''}. Alles andere bitte selbst ansehen, auch Lieferweg und Zuschläge.</span></div>`;
+    const abweichung = f.stand === 'abweichung';
+    // Stand 'hinweis': z. B. eine Position mehr bestaetigt als bestellt - lesbar, aber keine Abweichung.
+    const wort = f.stand === 'hinweis' ? 'mit Hinweis' : 'nicht ganz prüfbar';
+    const zeilen = f.zeilen || [];
+    const punkte = abweichung || auf ? punkteHtml(zeilen)
+      : `<span class="bq-ab-leise">AB ${wort}: ${esc(zeilen[0]?.text || '')}${zeilen.length > 2 ? ` · und ${zeilen.length - 1} weitere Hinweise` : zeilen.length > 1 ? ' · und 1 weiterer Hinweis' : ''}</span>`;
+    const kopf = abweichung || auf ? `<div class="bq-ab-leise">AB vom ${esc(fmtDate(a.datum))}${abweichung ? '' : ` ${wort}`}${auchHtml(f)}</div>` : '';
+    const knoepfe = alt || !(abweichung || auf) ? '' : `<div class="bq-neben">${mailLink(a.belegId, 'AB ansehen')}${pruefen()}</div>`;
+    return `${vorn}<div class="bq-ab bq-abgleich">${abweichung && !alt ? plakette() : ''}${kopf}${punkte}${knoepfe}</div>`;
+  }).join('');
 }
 
 /**
  * Die eine Ampel je Bestellung (Benutzer 04.12.2026, Regel: bestellAmpel in lib/shop-bestellarbeit.mjs):
  * Punkt vorn, daneben immer Grund (Plakette) und Handgriff - Farbe steht nie allein. Ruhig bleibt ohne Farbe.
  */
-const ampelVon = z => z.bestellAmpel || bestellAmpel(z, { lieferantName, lieferzeitFuer, stornos: stornoIds() });
+const ampelVon = z => z.bestellAmpel || bestellAmpel(mitAbgleich(z), { lieferantName, lieferzeitFuer, stornos: stornoIds() });
+/** Fuer "Heute › Warenbestellungen": die Ampel der Liste, wenn ein Storno offen ist oder die AB abweicht - sonst null. */
+export function belegWarnung(z) {
+  const mit = mitAbgleich(z);
+  return offeneStornos(z.orderId).length || mit.abWeichtAb ? bestellAmpel(mit, { lieferantName, lieferzeitFuer, stornos: stornoIds(), art: 'ware' }) : null;
+}
 const ampelPunkt = z => { const s = ampelVon(z).stufe; return `<span class="bq-punkt${s ? ` ${s}` : ''}" aria-hidden="true"></span>`; };
 function ampelGrund(z) {
   const a = ampelVon(z);
-  return `${a.stufe ? `<div>${ampelPlakette(a.stufe, a.wort, { titel: a.titel })}</div>` : ''}${nebenGruende(z, a)}`;
+  return `${a.stufe ? `<div>${ampelPlakette(a.stufe, a.wort, { titel: a.titel })}</div>` : ''}${stornoZeilen(z, a)}${nebenGruende(z, a)}`;
 }
 /** Karte: Hauptgrund und Zusatzgruende nebeneinander in einer umbrechenden Zeile statt untereinander. */
 function ampelPlaketten(z) {
   const a = ampelVon(z);
-  return `${a.stufe ? ampelPlakette(a.stufe, a.wort, { titel: a.titel }) : ''}${nebenGruende(z, a)}`;
+  return `${a.stufe ? ampelPlakette(a.stufe, a.wort, { titel: a.titel }) : ''}${stornoZeilen(z, a)}${nebenGruende(z, a)}`;
 }
 /**
  * Zusatzgruende mit Knopf, die an der Ampel nicht gewonnen haben (z. B. "vermutlich versendet" hinter "Ueberfaellig"):
@@ -171,7 +235,7 @@ function bestellzeileGefiltert(zeilen, params) {
   }[sort] || (z => z.datum || '');
   // Die Ampel je Zeile einmal rechnen - Sortierung, Abschnitt und Anzeige lesen dasselbe Ergebnis.
   const stornos = stornoIds();
-  liste = liste.map(z => ({ ...z, bestellAmpel: bestellAmpel(z, { lieferantName, lieferzeitFuer, stornos, art }) }));
+  liste = liste.map(mitAbgleich).map(z => ({ ...z, bestellAmpel: bestellAmpel(z, { lieferantName, lieferzeitFuer, stornos, art }) }));
   // Voreinstellung: rot, dann gelb, dann ruhig; je Stufe die aelteste zuerst.
   if (sort === 'wichtigkeit') return sortiereNachAmpel(liste);
   const vz = dir === 'asc' ? 1 : -1;
@@ -432,9 +496,10 @@ function betragText(z) {
 // Auch in Shopify archiviert oder voll erstattet (#1698) - ausgeblendet ohne den eigenen Haken.
 function automatischErledigt(z) { return bestellungAusgeblendet({ ...z, abgehakt: null }); }
 // Ein Haken ohne Versandbuchung haelt nur 7 Tage: danach kommt die Bestellung gelb zurueck (Benutzer 04.12.2026).
-function istErledigt(z) { return z.warenarbeit ? z.warenarbeit.abgeschlossen : bestellungAusgeblendet(z) && !hakenUeberfaellig(z); }
+// Ein offenes Storno haelt sie in der Arbeitsliste: sonst zaehlt "Heute" etwas, das hier niemand sieht.
+function istErledigt(z) { return offeneStornos(z.orderId).length ? false : z.warenarbeit ? z.warenarbeit.abgeschlossen : bestellungAusgeblendet(z) && !hakenUeberfaellig(z); }
 export function bestellungenOffen({ art = 'alle' } = {}) {
-  if (art === 'ware') return shopBestellarbeit(kunden.bestellungen).offen;
+  if (art === 'ware') return shopBestellarbeit(kunden.bestellungen, { stornos: stornoIds() }).offen;
   return kunden.bestellungen?.verfuegbar ? zeilenNachArt(kunden.bestellungen.zeilen, art).filter(z => !z.testbestellung && !z.storniert && !istErledigt(z)).length : null;
 }
 
@@ -557,7 +622,7 @@ function bestellzeileHtml(z, { kompakt = false } = {}) {
   return `<tr class="bq-row${kompakt ? ' bq-kompakt' : ''}${offenKlasse}${inhalt ? ' mit-inhalt' : ''}" data-bq-toggle="${esc(z.orderId)}" tabindex="0" role="button" aria-expanded="${kunden.erweitert.has(z.orderId)}" aria-label="Bestellung ${esc(z.orderName)} von ${esc(z.kundenname)} auf- oder zuklappen">
       <td data-l="Bestellnr.">${ampelPunkt(z)}${hakenKnopf(z)}<a href="${esc(z.adminUrl)}" target="_blank" rel="noopener">${esc(z.orderName)}</a>${neuBadge(z)}${z.testbestellung ? ' <span class="badge plain">Test</span>' : ''}</td>
       <td data-l="Kunde">${z.kundenSchluessel ? `<a href="#" data-kunden-open="${esc(z.kundenSchluessel)}">${wertText(z.kundenname)}</a>` : wertText(z.kundenname)}${kompakt && !offen ? ` <span class="small muted">· ${fmtDate(z.datum)}</span>` : `<div class="small muted">${fmtDateTime(z.datum)} · ${betragText(z)}</div>`}${rueckrufMarke(z)}${grund}</td>
-      <td data-l="Stand">${ampelGrund(z)}${lieferzeitChip(z) ? `<div>${lieferzeitChip(z)}</div>` : ''}<span class="bq-fortschritt ${pk}">${esc(ampelVon(z).wort && !ampelVon(z).stufe ? ampelVon(z).wort : arbeitsstand(z).stand)}</span>${z.zahlungsstatus !== 'PAID' ? `<div class="small">${statusText(z.zahlungsstatus, ZAHLUNG_TEXT)}</div>` : ''}${abInfoHtml(z, { kurz: kompakt && !offen })}</td>
+      <td data-l="Stand">${ampelGrund(z)}${lieferzeitChip(z) ? `<div>${lieferzeitChip(z)}</div>` : ''}<span class="bq-fortschritt ${pk}">${esc(ampelVon(z).wort && !ampelVon(z).stufe ? ampelVon(z).wort : arbeitsstand(z).stand)}</span>${z.zahlungsstatus !== 'PAID' ? `<div class="small">${statusText(z.zahlungsstatus, ZAHLUNG_TEXT)}</div>` : ''}${abInfoHtml(z, { kurz: kompakt && !offen })}${abgleichHtml(z, { kurz: kompakt && !offen })}</td>
       <td data-l="Nächster Schritt">${handgriffHtml(z)}</td>
     </tr>
     ${inhalt ? `<tr class="bq-inhalt${offenKlasse}" data-bq-toggle="${esc(z.orderId)}"><td colspan="4">${inhalt}</td></tr>` : ''}
@@ -572,7 +637,7 @@ function bestellzeileKarte(z, gruppiert = false, { kompakt = false } = {}) {
   // Einzeiler: Nummer, Kunde und worauf gewartet wird - Details erst nach dem Antippen.
   if (kompakt && !offen) return `<div class="row bq-karte bq-kompakt" data-bq-toggle="${esc(z.orderId)}" tabindex="0" role="button" aria-expanded="false" aria-label="Bestellung ${esc(z.orderName)} von ${esc(z.kundenname || 'unbekannt')} aufklappen">
     <div><div class="t">${ampelPunkt(z)}${esc(z.orderName)} · ${wertText(z.kundenname)}</div>
-      <div class="m">${esc(a.wort || arbeitsstand(z).stand)} · ${esc(klartext(arbeitsstand(z).naechstes))}</div>${lieferzeitChip(z) ? `<div>${lieferzeitChip(z)}</div>` : ''}${abInfoHtml(z, { kurz: true })}</div>
+      <div class="m">${esc(a.wort || arbeitsstand(z).stand)} · ${esc(klartext(arbeitsstand(z).naechstes))}</div>${lieferzeitChip(z) ? `<div>${lieferzeitChip(z)}</div>` : ''}${abInfoHtml(z, { kurz: true })}${abgleichHtml(z, { kurz: true })}</div>
     <div class="r"><span class="small muted">▼</span></div>
   </div>`;
   // Eine abgegrenzte Karte je Bestellung (Inhaber 04.12.2026): oben eine Zeile - Punkt, Nummer, Kunde,
@@ -587,7 +652,7 @@ function bestellzeileKarte(z, gruppiert = false, { kompakt = false } = {}) {
         <div class="bq-schritt">${handgriffHtml(z, { fett: true })}</div>
       </div>
       <div class="bq-plaketten">${ampelPlaketten(z)}${lieferzeitChip(z)}<span class="bq-fortschritt bq-stand ${pk}">${esc(arbeitsstand(z).stand)}</span></div>
-      ${abInfoHtml(z)}
+      ${abInfoHtml(z)}${abgleichHtml(z)}
       ${rueckrufMarke(z)}${inhalt ? `<div class="bq-inhalt-mobil">${inhalt}</div>` : ''}
     </div>
     <div class="r"><span class="small muted">${offen ? 'zuklappen ▲' : 'Details ▼'}</span></div>
@@ -606,7 +671,8 @@ export function viewKundenBestellungen() {
   // Namen fuer den Teilstand-Satz ("fehlt noch: … (Lieferant)") wie in "Je Auftrag".
   // Auch die uebliche Lieferzeit je Lieferant (Ampel) kommt aus den Stammdaten - deshalb in jeder Art.
   ensureEinkaufLieferanten();
-  // Stornos der Lieferanten und der Stand des Postfach-Laufs (Warnzeile) - nur wer den Einkauf sehen darf.
+  // Stornos der Lieferanten und der Stand des Postfach-Laufs (Warnzeile). Die Abfrage sperrt derzeit niemanden: "einkauf" steht nicht in
+  // ANSICHT_ROLLEN (kern/router.mjs), jede Rolle sieht sie, auch "lesen" - wie im frueheren Reiter "Belege". Sie griffe erst mit einem Eintrag dort.
   if (darfAnsicht('einkauf')) ensureBelege();
   const filter = params.get('bfilter') || 'nicht_fertig';
   const sort = params.get('bsort') || STANDARD_SORT;
@@ -711,6 +777,7 @@ export function viewKundenBestellungen() {
         <button class="chip" data-bq-neueste aria-pressed="${sort === 'datum' && dir === 'desc'}">Neueste zuerst</button>
       </div>
     </div>
+    ${['nicht_fertig', 'alle'].includes(filter) && !params.get('bq') && darfAnsicht('einkauf') ? stornoOhneBestellungHtml() : ''}
     ${dranKopf}
     <div class="table-wrap kunden-table bq-table"><table><thead>${kopf}</thead>
     ${tabelle}

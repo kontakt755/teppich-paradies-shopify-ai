@@ -11,6 +11,7 @@
  *   npm run -s belege -- pdf-angaben [--tage 60] [--max 80]          # Bestellnummer, Liefertermin und Versandart aus AB-/Rechnungs-PDFs nachtragen (laeuft auch nach uebernehmen);
  *                                                                    # --tage/--max: aeltere Belege von Hand nachholen (sonst AB 30 Tage, uebrige 7 Tage, 10 je Lauf)
  *   npm run -s belege -- lieferzeiten                                # Lieferzeit im Shop gegen die Termine der Auftragsbestaetigungen (je Produkt, ohne Kundennamen)
+ *   npm run -s belege -- ab-abgleich [--tage 45] [--alle]            # bestaetigte Menge, Mass, Farbe und Termin gegen die Bestellung (liest nur); Exit 1 = Abweichung, 2 = nichts geprueft
  *   npm run -s belege -- vermerke                                    # Probelauf: was wuerde an Belegvermerken gesetzt (schreibt nichts in den Auftragsfluss)
  *   npm run -s belege -- messung                                     # Trefferquote je Lieferant (Stufe 2) und gezaehlte Versandmeldungen (Stufe 3)
  *   npm run -s belege -- still [--einzeln]                           # Trockenlauf stilles Abhaken: Zahlen, bzw. je Bestellung mit Grund
@@ -43,7 +44,7 @@ import { zerlegeMail } from '../lib/mime.mjs';
 import { lesePostfach } from '../lib/nachfass-versand.mjs';
 import { istPdf } from '../lib/belege.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
-import { domainVon, FREEMAIL, pdfNummern, klassifiziere, ARTEN, dienstleisterRegeln as regelnAus } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { domainVon, FREEMAIL, pdfNummern, angebotsNummern, klassifiziere, ARTEN, dienstleisterRegeln as regelnAus } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
 import { sammle, suchplan } from '../lib/belege-holen.mjs';
 import { teilImPdf, pdfLieferziel, pdfLieferPlz, pdfSendung } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
 import { bloeckeAusText } from '../../docs/ai-dashboard/lib/sammelbeleg.mjs';
@@ -166,7 +167,8 @@ export async function pdfAngabenNachtragen({ privatDir, jetzt = new Date(), sitz
     const text = pdfs.filter(Boolean).join('\n');
     const b = offen.find(x => x.id === id);
     const lieferung = b?.art === 'ab' ? abAngabenAusText(text, b.datum) : null;
-    return [id, { nummern: pdfNummern(text), liefertermin: lieferung?.liefertermin || null, angaben: lieferung?.angaben || null, teil: teilImPdf(text), unlesbar: !pdfs.length || pdfs.some(t => !String(t ?? '').trim()),
+    // agNummern: Angebotsnummer aus Lexware, nur in der Kommissions-/Referenzzeile des PDFs (Laden-Auftrag).
+    return [id, { nummern: pdfNummern(text), agNummern: angebotsNummern(text, { nurMitMarker: true }), liefertermin: lieferung?.liefertermin || null, angaben: lieferung?.angaben || null, teil: teilImPdf(text), unlesbar: !pdfs.length || pdfs.some(t => !String(t ?? '').trim()),
       ...(pdfLieferziel(text) ? { anKunde: pdfLieferziel(text) === 'kunde' } : {}), lieferPlz: pdfLieferPlz(text), sendung: pdfSendung(text),
       // Seitenmasse fuer die Pruefung auf dem Kettler-Weg (Issue #2927): nur Zahlen, nie Text.
       ...(['ab', 'lieferschein', 'avis'].includes(b?.art) ? { masse: masseAusText(text) } : {}),
@@ -178,7 +180,7 @@ export async function pdfAngabenNachtragen({ privatDir, jetzt = new Date(), sitz
   for (const b of offen) if (!Object.hasOwn(angaben, b.id)) angaben[b.id] = { nichtGefunden: true };
   const n = pdfAngabenSetzen(angaben, { privatDir, jetzt });
   // offen: was nach diesem Lauf noch zu lesen bleibt - auch ueber die Menge je Lauf hinaus.
-  return { gelesen: n.gelesen, offen: alle.length - n.gelesen, mitNummer: n.mitNummer, mitTermin: n.mitTermin, ...(n.anKunde ? { anKunde: n.anKunde } : {}), ...(n.nichtGefunden ? { nichtGefunden: n.nichtGefunden } : {}) };
+  return { gelesen: n.gelesen, offen: alle.length - n.gelesen, mitNummer: n.mitNummer, mitTermin: n.mitTermin, ...(n.anKunde ? { anKunde: n.anKunde } : {}), ...(n.mitAg ? { mitAg: n.mitAg } : {}), ...(n.nichtGefunden ? { nichtGefunden: n.nichtGefunden } : {}) };
 }
 
 function argWert(args, name) {
@@ -305,24 +307,35 @@ async function main(argv) {
     console.log((await serverApi(privatDir)).lieferzeitBericht().text);
     return 0;
   }
+  if (befehl === 'ab-abgleich') {
+    // Liest nur die Ablage (kein Postfach): gelesene AB gegen die Bestellpositionen. Bucht nichts.
+    const i = rest.indexOf('--tage');
+    const tage = i >= 0 ? Number(rest[i + 1]) : 45;
+    if (!(tage > 0)) { console.error('--tage braucht eine Zahl größer 0'); return 2; }
+    const r = (await serverApi(privatDir)).abAbgleichBericht({ alle: rest.includes('--alle'), tage });
+    console.log(r.text);
+    if (r.verfuegbar && !r.zahlen.geprueft) console.error('Keine einzige AB geprüft – das ist kein „alles passt“. Lieferanten-Stammdaten und Zuordnung ansehen.');
+    return !r.verfuegbar || !r.zahlen.geprueft ? 2 : r.zahlen.abweichung ? 1 : 0;
+  }
   if (befehl === 'schalter') {
     // `schalter [wert]` = Belegvermerke, `schalter still [wert]` = stilles Abhaken; der jeweils andere Wert bleibt.
     // `schalter ab-bestellt [wert]` = "Bestellt laut AB" (09.12.2026), `schalter avis-mail [wert]` = Terminmail laut Avisierung.
     // `schalter sammel-buchen [aus|scharf]` = Lieferschein-Bloecke aus Sammelrechnungen stillbuchen (Versand ohne Kundenmail), Standard aus.
+    // `schalter ab-abgleich [aus|scharf]` = Ergebnis des AB-Abgleichs neben "AB pruefen" zeigen (nur Anzeige), Standard aus.
     // `schalter gls-mehrere [aus|scharf]` = GLS-Paket auch bei mehreren offenen Positionen buchen, Standard aus.
-    const feld = rest[0] === 'sammel-buchen' ? 'sammelBuchen' : rest[0] === 'gls-mehrere' ? 'glsMehrere' : rest[0] === 'still' ? 'still' : rest[0] === 'ab-bestellt' ? 'abBestellt' : rest[0] === 'avis-mail' ? 'avisMail' : 'vermerke';
+    const feld = rest[0] === 'sammel-buchen' ? 'sammelBuchen' : rest[0] === 'gls-mehrere' ? 'glsMehrere' : rest[0] === 'ab-abgleich' ? 'abAbgleich' : rest[0] === 'still' ? 'still' : rest[0] === 'ab-bestellt' ? 'abBestellt' : rest[0] === 'avis-mail' ? 'avisMail' : 'vermerke';
     const wert = feld === 'vermerke' ? rest[0] : rest[1];
     if (wert === undefined) { console.log(leseBelegEinstellungen(privatDir)[feld]); return 0; }
-    if (!(['sammelBuchen', 'glsMehrere'].includes(feld) ? ['aus', 'scharf'] : MODI).includes(wert)) { console.error(`Erlaubt: ${MODI.join(' | ')}`); return 2; }
+    if (!(['sammelBuchen', 'glsMehrere', 'abAbgleich'].includes(feld) ? ['aus', 'scharf'] : MODI).includes(wert)) { console.error(`Erlaubt: ${MODI.join(' | ')}`); return 2; }
     const datei = einstellungenPfad(privatDir);
     let bisher = {};
     try { const d = JSON.parse(fs.readFileSync(datei, 'utf8')); if (d && typeof d === 'object' && !Array.isArray(d)) bisher = d; } catch { /* fehlt oder unlesbar: neu anlegen */ }
     fs.mkdirSync(path.dirname(datei), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(datei, `${JSON.stringify({ ...(MODI.includes(bisher.vermerke) ? { vermerke: bisher.vermerke } : {}), ...(MODI.includes(bisher.still) ? { still: bisher.still } : {}), ...(MODI.includes(bisher.abBestellt) ? { abBestellt: bisher.abBestellt } : {}), ...(MODI.includes(bisher.avisMail) ? { avisMail: bisher.avisMail } : {}), ...(bisher.stillStreng === true ? { stillStreng: true } : {}), ...(bisher.sammelBuchen === true ? { sammelBuchen: true } : {}), ...(bisher.glsMehrere === true ? { glsMehrere: true } : {}), ...(bisher.glsVersender ? { glsVersender: bisher.glsVersender } : {}), [feld]: ['sammelBuchen', 'glsMehrere'].includes(feld) ? wert === 'scharf' : wert, geaendertAm: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
-    console.log(`${feld === 'sammelBuchen' ? 'Sammelbelege stillbuchen' : feld === 'glsMehrere' ? 'GLS-Paket mit mehreren Positionen buchen' : feld === 'still' ? 'Stilles Abhaken' : feld === 'abBestellt' ? 'Bestellt laut AB' : feld === 'avisMail' ? 'Terminmail laut Avisierung' : 'Belegvermerke'}: ${wert}`);
+    fs.writeFileSync(datei, `${JSON.stringify({ ...(MODI.includes(bisher.vermerke) ? { vermerke: bisher.vermerke } : {}), ...(MODI.includes(bisher.still) ? { still: bisher.still } : {}), ...(MODI.includes(bisher.abBestellt) ? { abBestellt: bisher.abBestellt } : {}), ...(MODI.includes(bisher.avisMail) ? { avisMail: bisher.avisMail } : {}), ...(bisher.stillStreng === true ? { stillStreng: true } : {}), ...(bisher.sammelBuchen === true ? { sammelBuchen: true } : {}), ...(bisher.glsMehrere === true ? { glsMehrere: true } : {}), ...(bisher.abAbgleich === true ? { abAbgleich: true } : {}), ...(bisher.glsVersender ? { glsVersender: bisher.glsVersender } : {}), [feld]: ['sammelBuchen', 'glsMehrere', 'abAbgleich'].includes(feld) ? wert === 'scharf' : wert, geaendertAm: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
+    console.log(`${feld === 'sammelBuchen' ? 'Sammelbelege stillbuchen' : feld === 'glsMehrere' ? 'GLS-Paket mit mehreren Positionen buchen' : feld === 'abAbgleich' ? 'AB-Abgleich neben „AB prüfen“ zeigen' : feld === 'still' ? 'Stilles Abhaken' : feld === 'abBestellt' ? 'Bestellt laut AB' : feld === 'avisMail' ? 'Terminmail laut Avisierung' : 'Belegvermerke'}: ${wert}`);
     return 0;
   }
-  console.error('Befehle: vermerke | ab-bestellt | avis-mail | messung | lieferzeiten | still [--einzeln] | schalter [still|ab-bestellt|avis-mail|sammel-buchen] [aus|trocken|scharf] | pdf-angaben [--tage n] [--max n] | bekannt | uebernehmen --datei <json> [--bereiche a,b] [--unvollstaendig] | lieferorte | preise');
+  console.error('Befehle: vermerke | ab-bestellt | avis-mail | messung | lieferzeiten | ab-abgleich [--tage n] [--alle] | still [--einzeln] | schalter [still|ab-bestellt|avis-mail|sammel-buchen|ab-abgleich] [aus|trocken|scharf] | pdf-angaben [--tage n] [--max n] | bekannt | uebernehmen --datei <json> [--bereiche a,b] [--unvollstaendig] | lieferorte | preise');
   return 2;
 }
 

@@ -39,6 +39,7 @@ import { kundenKlickBestellungen } from './ansichten/kunden/bestellungen.mjs';
 import { musterNachfassenKlick, musterNachfassenEingabe } from './ansichten/heute/muster-nachfassen.mjs';
 import { aufraeumenKlick } from './ansichten/heute/aufraeumen.mjs';
 import { kundenKlickAkte } from './ansichten/kunden.mjs';
+import { lexwareAenderung } from './ansichten/kunden/angebote.mjs';
 import { openOrgSchnell } from './ansichten/organisation/dialoge.mjs';
 import {
   orgKlickZuruecksetzen, orgKlickSchnell, orgKlick, orgAenderungAnhang, orgAenderungFeld, orgTaste,
@@ -55,8 +56,7 @@ import { sonderpostenKlick } from './ansichten/sonderposten.mjs';
 import { ladeAktivitaetsdaten } from './ansichten/aktivitaet.mjs';
 import { ladenKlick, ladenAbsenden, ladenRouteAbgleichen, ladenNeuLaden } from './ansichten/laden.mjs';
 import { uebergabeKlick, uebergabeAbsenden, uebergabeEingabe, uebergabeRouteAbgleichen } from './bausteine/uebergabe.mjs';
-import { postKlick, postAbsenden, postEingabe, postRouteAbgleichen } from './ansichten/post.mjs';
-import { briefVerwerfen } from './ansichten/post-schreiben.mjs';
+import { abmeldenErlaubt, notizenVerwerfen, postKlick, postAbsenden, postEingabe, postRouteAbgleichen } from './ansichten/post.mjs';
 import { prozesseKlick, prozesseEingabe, prozesseAbsenden, verwerfeProzessKontext } from './ansichten/prozesse.mjs';
 
 export function bindEvents() {
@@ -71,7 +71,7 @@ export function bindEvents() {
   window.addEventListener('pagehide', verwerfeProzessKontext);
   window.addEventListener('tp-sitzung-beendet', verwerfeProzessKontext);
   document.addEventListener('click', e => {
-    if (e.target.closest('[data-abmelden]')) { verwerfeProzessKontext(); verwerfeVersandkosten(); briefVerwerfen(); logout(); return; }
+    if (e.target.closest('[data-abmelden]')) { if (!abmeldenErlaubt()) return; verwerfeProzessKontext(); verwerfeVersandkosten(); notizenVerwerfen(); logout(); return; }
     if (versandkostenKlick(e)) return;
     if (versandVorbereitenKlick(e)) return;
     if (prozesseKlick(e)) return;
@@ -169,6 +169,7 @@ export function bindEvents() {
     if (orgAenderungAnhang(e)) return;
     if (teamAenderung(e)) return;
     if (akquiseAenderung(e)) return;
+    if (lexwareAenderung(e)) return;
     if (einkaufAenderungAblauf(e)) return;
     const el = e.target.closest('select[data-param]'); if (el) { setParam(el.dataset.param, el.value); return; }
     orgAenderungFeld(e);
@@ -237,7 +238,7 @@ export function bindEvents() {
   });
   $('#searchBtn').addEventListener('click', openPalette);
   $('#themeBtn')?.addEventListener('click', toggleTheme);
-  $('#sessionBtn').addEventListener('click', () => { verwerfeProzessKontext(); verwerfeVersandkosten(); briefVerwerfen(); logout(); });
+  $('#sessionBtn').addEventListener('click', () => { if (!abmeldenErlaubt()) return; verwerfeProzessKontext(); verwerfeVersandkosten(); notizenVerwerfen(); logout(); });
   $('#meinPasswortBtn')?.addEventListener('click', openMeinPasswort);
   // Der Chip fuehrt in den Systemzustand - fuer Mitarbeiter gibt es dort nichts,
   // also fuehrt er sie auf die Startseite statt in eine leere Umleitung.
