@@ -705,6 +705,7 @@
   {%- render 'tp-angebot-kasten', product: product, verlegung: tp_pa_vs_ja -%}
 </carpet-package-selector-{{ package_selector_id }}>
 
+<script src="{{ 'tp-kauf-warten.js' | asset_url }}" defer></script>
 <script src="{{ 'tp-warenkorb-abschnitte.js' | asset_url }}" defer></script>
 <script>
   (function () {
@@ -1144,6 +1145,24 @@
         return;
       }
       setMessage('', false);
+
+      // Eine andere Farbe laedt noch: erst danach kaufen (assets/tp-kauf-warten.js).
+      if (window.TPKaufWarten && window.TPKaufWarten.merken('{{ product.id }}', {
+        knopf: addToCartButton,
+        rechnen: renderResults,
+        preis: function () { return component.querySelector('[data-total-display]')?.textContent; },
+        kaufen: addToCart,
+        gescheitert: function () {
+          setMessage('Produkt konnte nicht hinzugefügt werden.', true); // sagt sich selbst an
+          // Klick kam aus der klebenden Leiste: Meldung ins Bild holen.
+          // 100 px Rand, damit Kopfzeile und Leiste sie nicht verdecken.
+          const { top, bottom } = cartMessage.getBoundingClientRect();
+          if (top < 100 || bottom > window.innerHeight - 100) {
+            const ruhig = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            cartMessage.scrollIntoView({ block: 'center', behavior: ruhig ? 'instant' : 'smooth' });
+          }
+        },
+      })) return;
 
       if (!variantId) {
         setMessage('Variante konnte nicht gefunden werden.', true);
