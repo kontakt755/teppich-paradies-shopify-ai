@@ -46,6 +46,7 @@ const globals = {
     kunstrasen: kategorie(['rasen-a']),
     sisallaeufer: kategorie(['sisal-lauf-a']),
     kokoslaeufer: kategorie(['kokos-lauf-a']),
+    laeuferstangen: kategorie(['stange-a']),
   },
   all_products: {
     'antirutsch-unterlage-fuer-teppiche-rollenware': produkt('antirutsch-unterlage-fuer-teppiche-rollenware'),
@@ -104,21 +105,17 @@ test('Buero, Objekt, Gewerbe fuehren zu Teppichboden Buero & Gewerbe, andere Boe
 });
 
 test('sisal, kunstrasen, treppenlaeufer fuehren zur passenden Kategorie (Paket C, 23.12.)', async () => {
-  for (const b of ['sisal', 'Sisalteppich', 'sisalteppich nach maß', 'Sisal Sand']) {
+  for (const b of ['sisal', 'Sisalteppich', 'Sisal-Teppich', 'sisalteppich nach maß']) {
     assert.equal(await thema(b), 'sisal-kokos-teppiche-nach-mass,teppichboden-sisal,|sisal-mass-a,', b);
   }
   for (const b of ['sisal teppichboden', 'Sisalteppichboden', 'Teppichboden Sisal', 'sisal auslegware', 'Auslegeware Sisal']) {
     assert.equal(await thema(b), 'teppichboden-sisal,sisal-kokos-teppiche-nach-mass,|sisal-boden-a,', b);
   }
-  for (const b of ['kunstrasen', 'Kunstrasen grün', 'Kunstrasenteppich', 'rasenteppich']) {
+  for (const b of ['kunstrasen', 'Kunstrasenteppich', 'rasenteppich', 'Kunstrasenmatte', 'Kunstrasen Balkon']) {
     assert.equal(await thema(b), 'kunstrasen,|rasen-a,', b);
   }
-  for (const b of ['treppenläufer', 'Treppenlaeufer', 'Treppenteppich', 'treppen läufer']) {
-    assert.ok((await thema(b)).startsWith('laeufer-nach-mass,teppich-nach-mass,|'), b);
-  }
-  // Zubehoer und Dienstleistung bleiben bei Shopifys Suche.
-  for (const b of ['kunstrasen kleber', 'Kunstrasen Klebeband', 'Kunstrasen Quarzsand', 'treppenläufer stange', 'Ösen Treppenläufer', 'Läuferstange Treppe', 'Treppenkante', 'treppe verlegen']) {
-    assert.equal(await thema(b), '', b);
+  for (const b of ['treppenläufer', 'Treppenlaeufer', 'Treppenteppich', 'treppen läufer', 'Treppen-Läufer']) {
+    assert.ok((await thema(b)).startsWith('laeufer-nach-mass,teppich-nach-mass,laeuferstangen,|'), b);
   }
 });
 
@@ -126,17 +123,6 @@ test('kokosteppich zeigt Kokosware, nicht den Sisalteppich am Anfang der Kategor
   for (const b of ['Kokosteppich', 'kokos teppich']) {
     assert.equal(await thema(b), 'sisal-kokos-teppiche-nach-mass,|cocora-kokosteppich-nach-mass,cocora-kokoslaeufer-panama-nach-mass,', b);
   }
-});
-
-test('kokos teppichboden bleibt bei Shopifys Suche, nicht bei Sisal (Nachpruefung 24.12.)', async () => {
-  for (const b of ['kokos teppichboden', 'Kokosteppichboden', 'Teppichboden Kokos']) assert.equal(await thema(b), '', b);
-});
-
-test('Fliesen, Matten, Sauberlauf: Sisal, Kokos und Laeufer verdraengen sie nicht (Nachpruefung 24.12.)', async () => {
-  for (const b of ['sisal fliesen', 'Sisal Teppichfliesen', 'Kokosteppich Fliesen']) assert.equal(await thema(b), '', b);
-  for (const b of ['sisal stufenmatte', 'Treppenläufer Stufenmatten']) assert.equal(await thema(b), '', b);
-  for (const b of ['kokos sauberläufer', 'Kokos Sauberlauf']) assert.equal(await thema(b), '', b);
-  for (const b of ['Kunstrasenmatte', 'Kunstrasen Fliesen']) assert.equal(await thema(b), 'kunstrasen,|rasen-a,', b);
 });
 
 test('Laeufer mit genannter Faser: zuerst nur diese Sorte (Pruefung 24.12.)', async () => {
@@ -149,8 +135,47 @@ test('Laeufer mit genannter Faser: zuerst nur diese Sorte (Pruefung 24.12.)', as
   assert.ok((await thema('Läufer Sisal Kokos')).startsWith('laeufer-nach-mass,'), 'beide Fasern: alle Laeufer');
 });
 
-test('stufenmatte bleibt bei Shopifys Suche, Laeufer verdraengen die Matte nicht (Pruefung 24.12.)', async () => {
-  for (const b of ['stufenmatte', 'Stufenmatten', 'gradina stufenmatte', 'Stufenmatte Treppe']) assert.equal(await thema(b), '', b);
+test('Farbwort bei Sisal, Kokos, Kunstrasen, Treppenlaeufer: nur Kategorien, Shopifys Treffer bleiben', async () => {
+  assert.equal(await thema('Sisal Sand'), 'sisal-kokos-teppiche-nach-mass,teppichboden-sisal,|');
+  assert.equal(await thema('Kunstrasen grün'), 'kunstrasen,|');
+  assert.equal(await thema('Kokosteppich natur'), 'sisal-kokos-teppiche-nach-mass,|');
+  assert.equal(await thema('Treppenläufer grau'), 'laeufer-nach-mass,teppich-nach-mass,laeuferstangen,|');
+  assert.equal(await thema('auslegware grau'), 'teppichboden,|boden-a,boden-b,', 'aeltere Regeln unveraendert');
+});
+
+test('Restposten: Kokosteppich Reste zeigt Restposten, keine Massware (Review 24.12., P2-1)', async () => {
+  for (const b of ['Kokosteppich Reste', 'kokos teppich rest', 'Kokosteppich Restposten', 'Sisalteppich Reste']) {
+    assert.equal(await thema(b), 'restposten,reste-sonderposten,|rest-a,', b);
+  }
+});
+
+test('Leisten: Sisal, Kokos und Kunstrasen verdraengen sie nicht (Review 24.12., P2-2)', async () => {
+  for (const b of ['Sisal Fußleiste', 'Sockelleiste Sisal', 'Sisal Fussleisten']) assert.equal(await thema(b), 'bodenleisten,|leiste-a,', b);
+  assert.equal(await thema('Kokosteppich Fußleiste'), 'teppichleisten,bodenleisten,|tleiste-a,');
+});
+
+test('Zubehoer, Befestigung und andere Ware bleiben bei Shopifys Suche (Review 24.12., P2-3)', async () => {
+  for (const b of [
+    'treppenläufer befestigung', 'Treppenläufer Messing', 'treppenläufer schienen', 'treppenläufer stange', 'Ösen Treppenläufer', 'Läuferstange Treppe',
+    'kunstrasen kleber', 'Kunstrasen Klebeband', 'Kunstrasen Quarzsand', 'kunstrasen verlegen', 'kunstrasen unterlage', 'unterlage sisalteppich', 'sisalteppich reinigen',
+    'sisal fliesen', 'Kokosteppich Fliesen', 'sisal stufenmatte', 'Treppenläufer Stufenmatten', 'kokos sauberläufer', 'Kokos Sauberlauf',
+    'stufenmatte', 'Stufenmatten', 'gradina stufenmatte', 'kokos teppichboden', 'Kokosteppichboden', 'Teppichboden Kokos',
+    'vinylboden sisal', 'Vinyl Sisaloptik', 'Treppenkante', 'treppe verlegen',
+  ]) {
+    assert.equal(await thema(b), '', b);
+  }
+  assert.ok((await thema('vinyl sisal eiche')).startsWith('vinylboden-klickvinyl,'));
+  assert.ok((await thema('Sisal Büro')).startsWith('teppichboden-buero-gewerbe,'), 'Gewerberegel bleibt');
+});
+
+test('jedes fremde Wort laesst die neuen Themen aus: Ergebnis wie ohne Sisal-/Kokos-/Rasenwort-Regel', async () => {
+  const themen = ['sisal', 'sisalteppich', 'kokosteppich', 'kokosläufer', 'sisalläufer', 'kunstrasen', 'rasenteppich', 'treppenläufer', 'treppen-läufer'];
+  const neu = /^(sisal|kokoslaeufer|sisallaeufer|kunstrasen|laeufer-nach-mass|teppichboden-sisal)/;
+  const fremd = ['befestigung', 'messing', 'unterlagen', 'reste', 'restposten', 'fußleiste', 'sockelleisten', 'kleber', 'fliesen', 'matte', 'muster', 'xyz', '80x300'];
+  for (const t of themen) for (const f of fremd) for (const b of [`${t} ${f}`, `${f} ${t}`, `${t}-${f}`]) {
+    // "teppich laeufer"-Regeln aus main greifen bei keinem dieser Begriffe.
+    assert.doesNotMatch(await thema(b), neu, b);
+  }
 });
 
 test('Fussleisten fuehren zu Bodenleisten, Teppichleisten nur mit Teppich im Begriff', async () => {
