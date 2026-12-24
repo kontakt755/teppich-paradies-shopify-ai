@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SCHRITT_LABEL } from './auftragsverlauf.mjs';
+import { leseStammdaten, stammdatenPfad } from './lieferanten.mjs';
 
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SHOP = 'https://www.teppich-paradies.net';
@@ -205,6 +206,23 @@ export function lieferantenNamen(stammdaten) {
     }
   }
   return aus;
+}
+
+export const WEITERE_NAMEN = path.join('lieferanten', 'weitere-namen.json');
+/**
+ * Alle Lieferantennamen fuer den Schutz: Stammdaten plus $TP_PRIVAT_DIR/lieferanten/weitere-namen.json
+ * ({"namen": ["Name", "Zweiter Name"]}) fuer Lieferanten ohne Eintrag dort (z. B. Grosshaendler). Diese Namen gelten genau
+ * wie geschrieben, jede Schreibweise ein Eintrag; bis drei Zeichen nur in dieser Schreibweise, mit Grossbuchstaben.
+ * Fehlt eine der beiden Listen oder ist sie unvollstaendig, gibt es einen Fehler statt einer Luecke im Schutz.
+ */
+export function alleLieferantenNamen(privat) {
+  const stamm = leseStammdaten(stammdatenPfad(privat));
+  const eintraege = Object.values(stamm.lieferanten || {});
+  if (!eintraege.length || eintraege.some(l => !l.anzeigename)) throw new Error('Stammdaten der Lieferanten fehlen oder nennen nicht jeden Namen');
+  const { namen } = JSON.parse(fs.readFileSync(path.join(privat, WEITERE_NAMEN), 'utf8'));
+  const weitere = Array.isArray(namen) ? namen.map(n => (typeof n === 'string' ? n.replace(/\s+/g, ' ').trim() : '')) : [];
+  if (!weitere.length || weitere.some(n => n.length < 2 || (n.length <= 3 && n === n.toLowerCase()))) throw new Error(`${WEITERE_NAMEN} ist leer oder ungueltig`);
+  return new Set([...lieferantenNamen(stamm), ...weitere.map(n => (n.length <= 3 ? n : n.toLowerCase()))]);
 }
 
 /**

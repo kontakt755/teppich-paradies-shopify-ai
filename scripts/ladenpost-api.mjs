@@ -14,8 +14,8 @@ import * as post from '../operations/lib/ladenpost.mjs';
 import * as schreib from '../operations/lib/ladenpost-schreiben.mjs';
 import { AKTIONEN, ladenSchriebAn, andererPlatzText, platzVon, selbst, werText, abwesendAm, abwesendPfad, entferneAbwesend, entferneBegonnen, fremdeAenderungen, klaereBegonnen, klickStand, leseAbwesend, leseVersand, leseVorgaenge, merkeAntworten, merkeBegonnen, merkeVersand, nimmZurueck, pruefeKlick, schreibeJson, setzeAbwesend, setzeVorgang, uebergabeVon, versandPfad, vorgaengePfad, VorgangFehler, VorgangVeraltet } from '../operations/lib/ladenpost-vorgaenge.mjs';
 import { EntwurfFehler, entwurfAus, frageClaude, promptFuer } from '../operations/lib/ladenpost-entwurf.mjs';
-import { erzeugeVorschlag, kiSchalter } from '../operations/lib/ladenpost-ki.mjs';
-import { lieferantenNamen, produktNamenAus } from '../operations/lib/ladenpost-ki-fakten.mjs';
+import { erzeugeVorschlag, kiSchalter, VorschlagGesperrt } from '../operations/lib/ladenpost-ki.mjs';
+import { alleLieferantenNamen, produktNamenAus } from '../operations/lib/ladenpost-ki-fakten.mjs';
 import { ladenPersonenPfad, lesePersonen } from '../operations/lib/laden.mjs';
 import { offenerPlatzhalter, tagVon, teileZitat, vorgangStand } from '../docs/ai-dashboard/lib/ladenpost.mjs';
 import { ausVorschlag, kiSendeFehler, kiZeilen } from '../docs/ai-dashboard/lib/ladenpost-ki-senden.mjs';
@@ -750,7 +750,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (offen) throw new ApiError(400, `Bitte erst ausfüllen: ${offen}`);
       if (kiSchalter(dir()).aktiv && (ki?.vorschlag === true || ausVorschlag(eigen, kiVorschlaege.get(String(id))))) {
         const kiFehler = kiSendeFehler({ text: eigen, geprueft: ki?.geprueft === true });
-        if (kiFehler) throw new ApiError(400, kiFehler);
+        if (kiFehler) throw new ApiError(400, kiFehler, { kiHaken: true });
       }
       const titel = String(betreff || '').replace(/\s+/g, ' ').trim();
       if (!titel || titel.length > 250) throw new ApiError(400, 'Bitte einen Betreff eintragen (höchstens 250 Zeichen).');
@@ -933,7 +933,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         if (kiSchalter(dir()).aktiv) {
           let ton = [];
           try { ton = leseBausteine(); } catch { /* Ton geht auch ohne Beispiele */ }
-          const v = await erzeugeVorschlag({ mail: { betreff: m.betreff, neu, alt, am: m.am }, kunde: k, stichworte, heute: tagVon(now()), privat: dir(), claude, ton, produktNamen: () => produktNamenAus(path.join(dir(), 'lexikon', 'produkte.json')), lieferanten: () => lieferantenNamen(leseStammdaten(stammdatenPfad(dir()))) });
+          const v = await erzeugeVorschlag({ mail: { betreff: m.betreff, neu, alt, am: m.am }, kunde: k, stichworte, heute: tagVon(now()), privat: dir(), claude, ton, produktNamen: () => produktNamenAus(path.join(dir(), 'lexikon', 'produkte.json')), lieferanten: () => alleLieferantenNamen(dir()) });
           if (v.entwurf) {
             kiVorschlaege.delete(String(id)); kiVorschlaege.set(String(id), kiZeilen(v.entwurf));
             if (kiVorschlaege.size > 200) kiVorschlaege.delete(kiVorschlaege.keys().next().value);
@@ -942,6 +942,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         }
         return entwurfAus(await claude(promptFuer({ mail: { betreff: m.betreff, neu, alt }, kunde: k && { ...k, verlauf }, stichworte, heute: tagVon(now()) })), { stichworte });
       } catch (e) {
+        if (e instanceof VorschlagGesperrt) throw new ApiError(503, e.message);
         if (e instanceof EntwurfFehler) throw new ApiError(503, 'Claude konnte gerade keinen Entwurf schreiben. Du kannst selbst schreiben oder es später noch einmal versuchen.');
         throw e;
       } finally { entwurfLaeuft = false; }
