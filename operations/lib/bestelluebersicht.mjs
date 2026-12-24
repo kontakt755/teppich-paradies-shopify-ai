@@ -108,6 +108,12 @@ function bestellteMenge(li) {
  */
 export const mengeZuKlaeren = p => !p.istMuster && (p.menge ?? 1) > 0 && p.bestellmenge?.menge === UNGEKLAERT;
 
+/**
+ * Fehlt dieser aufbereiteten Position die Artikelnummer beim Lieferanten noch ("ohne Großhändler-ID")? Dieselbe Regel wie
+ * mengeZuKlaeren, auch fuer Muster: an einer schon versendeten Position wird nichts mehr bestellt.
+ */
+export const idZuKlaeren = p => !p.eigenleistung && (p.menge ?? 1) > 0 && p.grosshaendlerId === UNGEKLAERT;
+
 function offeneMenge(li) {
   for (const k of ['unfulfilledQuantity', 'currentQuantity', 'quantity']) {
     if (li[k] !== undefined && li[k] !== null) return Number(li[k]) || 0;
@@ -598,7 +604,7 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
     const verlegung = attributWert(order, 'Verlegung');
     const massAttr = attributWert(order, 'Maßprüfung');
     const massProbleme = positionen.filter(p => ['abweichung', 'unlesbar', 'waise'].includes(p.masspruefung?.status));
-    const ohneId = positionen.filter(p => !p.eigenleistung && p.grosshaendlerId === UNGEKLAERT);
+    const ohneId = positionen.filter(idZuKlaeren);
     const mengeOffen = positionen.filter(mengeZuKlaeren);
 
     const hinweise = [];

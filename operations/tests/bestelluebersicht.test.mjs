@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
-import { ausfuehrungFuer, aufbereiten, mengeZuKlaeren, renderHtml, kopierText, adminLink, istOffen, lieferantFuer, einkaufsmenge } from '../lib/bestelluebersicht.mjs';
+import { ausfuehrungFuer, aufbereiten, idZuKlaeren, mengeZuKlaeren, renderHtml, kopierText, adminLink, istOffen, lieferantFuer, einkaufsmenge } from '../lib/bestelluebersicht.mjs';
 import { argumente, pruefeAusgabe, ladeExport, STANDARD_AUSGABE } from '../scripts/bestelluebersicht.mjs';
 import { UNGEKLAERT } from '../lib/umrechnung.mjs';
+import { bestellliste } from '../lib/bestellliste.mjs';
+import { leiteTodosAb } from '../../docs/ai-dashboard/lib/todos.mjs';
 
 // Nur synthetische Testdaten: erfundene Artikel, keine Kunden, Lieferanten als A/B.
 const mf = (namespace, key, value) => ({ namespace, key, value });
@@ -562,4 +564,31 @@ test('Einkaufsmenge klaeren: fehlt die offene Menge ganz, gilt die Position als 
   assert.equal(mengeZuKlaeren({ ...unklar, menge: null }), true);
   assert.equal(mengeZuKlaeren({ ...unklar, menge: 0 }), false);
   assert.equal(mengeZuKlaeren({ ...unklar, istMuster: true }), false);
+});
+
+test('Ampel: eine schon versendete Position ohne Artikelnummer haelt die Bestellung nicht mehr an, die uebrigen laufen weiter', () => {
+  const teil = { displayFulfillmentStatus: 'PARTIALLY_FULFILLED' };
+  // Muster ohne Quellvariante (keine Artikelnummer) und Ware ohne Stammdaten: beide verschickt.
+  for (const weg of [musterFrei, nichts]) {
+    const modell = aufbereiten({ orders: [bestellung(71, [versendetVon(weg), paket], teil)] });
+    const [a] = modell.auftraege;
+    const [p, q] = a.positionen;
+    assert.equal(p.grosshaendlerId, UNGEKLAERT, 'an der Position aendert sich nichts');
+    assert.deepEqual([a.ampel, a.hinweise, a.ohneIdPositionen], ['gruen', [], []]);
+    const statusAlle = { [`${a.id}::${p.lineItemId}`]: { orderId: a.id, lineItemId: p.lineItemId, status: 'raus', rausAm: '2026-01-06T12:00:00Z' },
+      [`${a.id}::${q.lineItemId}`]: { orderId: a.id, lineItemId: q.lineItemId, status: 'bestellt', bestelltAm: '2026-01-05T12:00:00Z' } };
+    const bestellzeilen = bestellliste(modell, { statusAlle });
+    assert.deepEqual(leiteTodosAb({ bestellzeilen, statusAlle }, { sicht: 'alles', alle: true, jetzt: new Date('2026-01-28T10:00:00Z') }).map(t => t.art), ['nachhaken']);
+  }
+});
+
+test('Ampel: eine offene Position ohne Artikelnummer bleibt rot, auch bei Teilmenge oder fehlender Mengenangabe', () => {
+  const teil = { displayFulfillmentStatus: 'PARTIALLY_FULFILLED' };
+  for (const offen of [nichts, musterFrei, { ...nichts, quantity: 3, currentQuantity: 3, unfulfilledQuantity: 1 }]) {
+    const a = teilAuftrag([versendetVon(paket), offen], teil);
+    assert.equal(a.ampel, 'rot');
+    assert.deepEqual(a.ohneIdPositionen, [a.positionen[1].lineItemId]);
+  }
+  const faelle = [{}, { menge: null }, { menge: 1 }, { menge: 0 }, { menge: 1, eigenleistung: true }, { menge: 1, grosshaendlerId: 'X' }];
+  assert.deepEqual(faelle.map(x => idZuKlaeren({ grosshaendlerId: UNGEKLAERT, ...x })), [true, true, true, false, false, false]);
 });
