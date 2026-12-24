@@ -212,7 +212,7 @@ class ProductFormComponent extends Component {
   /** TP: Ende der Wartezeit als Uhrzeit - Timer stehen, solange das Handy schlaeft */
   #kaufwunschBis = 0;
 
-  /** @type {Map<Element, string | null>} TP: Knopfschrift und ihr Text vor dem Warten */
+  /** @type {Map<Element, {schrift: Element, vorher: string | null}>} TP: wartende Knoepfe und ihr Text davor */
   #knopftexte = new Map();
 
   /** @type {number | undefined} TP */
@@ -344,8 +344,8 @@ class ProductFormComponent extends Component {
     clearTimeout(this.#kaufwunsch);
     this.#kaufwunsch = undefined;
 
-    for (const [schrift, vorher] of this.#knopftexte) {
-      schrift.closest('button')?.removeAttribute('aria-busy');
+    for (const [knopf, { schrift, vorher }] of this.#knopftexte) {
+      knopf.removeAttribute('aria-busy');
       // Hat der Variantenwechsel den Knopf schon neu beschriftet, gilt das.
       if (schrift.textContent === Theme.translations.adding_to_cart) schrift.textContent = vorher;
     }
@@ -365,10 +365,11 @@ class ProductFormComponent extends Component {
       if (!knopf || !schrift) continue;
       knopf.setAttribute('aria-busy', 'true');
       if (schrift.textContent === text) continue;
-      this.#knopftexte.set(schrift, schrift.textContent);
+      this.#knopftexte.set(knopf, { schrift, vorher: schrift.textContent });
       schrift.textContent = text;
     }
-    this.#setLiveRegionText(text);
+    // Nur einmal ansagen: beim Warten auf den vorigen Artikel laeuft das hier wiederholt.
+    if (this.refs.liveRegion.textContent !== text) this.#setLiveRegionText(text);
   }
 
   /**

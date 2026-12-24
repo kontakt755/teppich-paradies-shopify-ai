@@ -703,6 +703,11 @@
     // (nach "Zurueck" konnte der Stand sonst aelter sein als die Felder).
     function hinzufuegen() {
       if (inFlight) return;
+      // Eine andere Breite oder Farbe laedt noch: erst danach kaufen (assets/tp-kauf-warten.js).
+      if (window.TPKaufWarten && window.TPKaufWarten.merken(d.produkt_id, {
+        knopf: cta, rechnen: zeigen, kaufen: hinzufuegen, gescheitert: ladefehler,
+        preis: function () { return summe.textContent; }
+      })) return;
       zeigen();
       if (!stand) return;
       if (sperrgut && stand.erg.sperrgut && typeof fetch === 'function') {
@@ -726,6 +731,14 @@
         return;
       }
       senden();
+    }
+
+    function ladefehler() {
+      cta.textContent = 'Nicht hinzugefügt – erneut versuchen';
+      cta.classList.add('is-error');
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(function () { cta.classList.remove('is-error'); zeigen(); }, 3000);
+      return cta.textContent;
     }
 
     function senden() {

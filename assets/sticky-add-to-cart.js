@@ -905,6 +905,8 @@ class StickyAddToCartComponent extends Component {
     // Update the dataset attributes with new variant info
     if (variant && variant.id) {
       this.dataset.currentVariantId = variant.id;
+      // Klick im Ladefenster: der Paketrechner kauft jetzt diese Variante (tp-kauf-warten.js).
+      if (this.#pendingCartAdd?.packageVariantId) this.#pendingCartAdd.packageVariantId = String(variant.id);
     }
 
     // Re-cache the target add to cart button after morphing
