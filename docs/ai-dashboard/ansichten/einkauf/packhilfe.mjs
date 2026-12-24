@@ -40,7 +40,7 @@ export function aktualisierePackwerte(aktuell, vorschlag, automatisch, erzwingen
 }
 
 export function verbindePackhilfe(form, positionen) {
-  if (!form) return;
+  if (!form) return null;
   let automatisch = {};
   const q = s => form.querySelector(s);
   const packfelder = ['laenge', 'breite', 'hoehe', 'gewicht'];
@@ -94,4 +94,6 @@ export function verbindePackhilfe(form, positionen) {
   });
   q('[data-kh-uebernehmen]').addEventListener('click', () => { bestaetigungZurueck(); berechnen(true); });
   berechnen();
+  // Steht noch der berechnete Wert im Feld, ist das Gewicht geschaetzt; selbst Eingetragenes nicht.
+  return { gewichtGeschaetzt: () => Boolean(automatisch.gewicht) && q('[name=gewicht]').value === automatisch.gewicht };
 }

@@ -70,7 +70,9 @@ export function aendereKettelversand(dir, payload, { auftrag, statusAlle, actor,
       if(a.pakete.some(x=>x.id!==id && x.positionen.some(x=>ids.includes(x)))) throw new Error('Ein Teppich ist bereits einem anderen Packstück zugeordnet.');
       const vorher=a.pakete.find(x=>x.id===id);
       if(vorher?.schein) throw new Error('Packstück mit vorhandenem Versandschein ist gesperrt. Vor einer Änderung den Schein im Versandportal klären.');
-      const paket={id,positionen:ids,laenge:p.laenge,breite:p.breite,hoehe:p.hoehe,gewicht:p.gewicht,warenwert:p.warenwert,datum:p.datum,gemessen:true,zusammenGerollt:ids.length>1,am,von:actor};
+      // gemessen gilt nur fuer die Masse. Ob das Gewicht berechnet oder selbst eingetragen ist, steht getrennt daneben;
+      // ohne Angabe (alte Datensaetze, alter Browser-Stand) bleibt das Feld weg, statt etwas zu behaupten.
+      const paket={id,positionen:ids,laenge:p.laenge,breite:p.breite,hoehe:p.hoehe,gewicht:p.gewicht,warenwert:p.warenwert,datum:p.datum,gemessen:true,...(typeof p.gewichtGeschaetzt==='boolean'?{gewichtGeschaetzt:p.gewichtGeschaetzt}:{}),zusammenGerollt:ids.length>1,am,von:actor};
       a.pakete=[...a.pakete.filter(x=>x.id!==id),paket];
     } else if (payload.aktion==='paketEntfernen') {
       const p=a.pakete.find(x=>x.id===payload.paketId);
