@@ -492,7 +492,9 @@ table.tasks .gapc { color: var(--warn); font-size: .8rem; }
 /* Fehlerhinweise der Ladenpost bleiben stehen (kern/helfer.mjs). Solange einer steht, laesst die Seite unten seine Hoehe
    frei: so laesst sich jeder Knopf darunter hervorrollen. */
 .toast.err { display: flex; align-items: center; gap: 12px; line-height: 1.4; }
-.toast.err .toast-knopf { flex: none; min-height: 44px; margin-left: 0; }
+.toast.err .toast-knopf { flex: none; max-width: 112px; min-height: 44px; margin-left: 0; }
+/* Nur der neueste ist zu sehen, sein Knopf zaehlt die uebrigen: drei lange nahmen am Handy zwei Drittel der Hoehe. */
+.toast.err:has(~ .toast.err) { display: none; }
 /* Springt der Fokus per Tabulator weiter, rollt der Browser den Knopf ueber den Hinweis, nicht darunter. */
 html:has(.toast.err) { scroll-padding-bottom: calc(var(--hinweis-h, 0px) + var(--tabbar-h, 0px)); }
 /* Dialog, Blatt, Suche oder Menue offen: der Hinweis wartet und steht danach wieder da. Oben laege er sonst dauerhaft ueber
