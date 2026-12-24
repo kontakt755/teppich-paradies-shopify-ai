@@ -25,7 +25,7 @@ const quelle = fs.readFileSync(new URL('../ansichten/kunden/bestellungen.mjs', i
 const zeile = (orderId, extra = {}) => ({ orderId, orderName: orderId, kundenname: 'Testkunde',
   datum: '2026-10-20', zahlungsstatus: 'PAID', fulfillmentstatus: 'UNFULFILLED',
   tags: { beratung: [], typ: [], sonstige: [] }, auftrag: { positionen: [] }, ...extra });
-function ansicht(query = 'tab=bestellungen', zeilen = [], { belege = { daten: null }, aktualisierung = null, extra = 'null' } = {}) {
+function ansicht(query = 'tab=bestellungen', zeilen = [], { belege = { daten: null }, aktualisierung = null, extra = 'null', lesend = true } = {}) {
   const state = { route: { view: 'kunden', params: new URLSearchParams(query) } };
   const vorher = state.route.params.toString();
   const api = vm.runInNewContext(`${quelle}\n({html:viewKundenBestellungen(), gefiltert:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params), params:state.route.params.toString(), extra:(${extra})})`, { 
@@ -37,7 +37,7 @@ function ansicht(query = 'tab=bestellungen', zeilen = [], { belege = { daten: nu
     belege, ensureBelege: () => {}, darfAnsicht: () => true, laufStand: d => (d?.letzterLauf?.alt ? { text: 'Postfach zuletzt gelesen vor 6 Stunden', ton: 'warn' } : { text: '', ton: '' }),
     bestellArtPasst, shopBestellarbeit, bestellZahlungOffen,
     bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit,
-    esc, plural, istNurLesend: () => true, fmtDateTime: () => '', fmtDate: () => '', geldText: () => '',
+    esc, plural, istNurLesend: () => lesend, fmtDateTime: () => '', fmtDate: () => '', geldText: () => '',
     statusText: () => '', ZAHLUNG_TEXT: {}, emptyState: text => text,
     bestellinhalt: () => ({ muster: { anzahl: 0 }, ware: { anzahl: 0 } }),
   });
@@ -280,4 +280,29 @@ test('Liefertermin an den Kunden: alle Artikel mit demselben Termin in einem Sat
   assert.equal(haken([z({ l1: kw51, l2: kw51 }, { verlaufNotizen: notiz })]), true);
   const neu = ab('2027-01-15', { woche: 2, jahr: 2027 });
   assert.equal(haken([z({ l1: neu, l2: neu }, { verlaufNotizen: notiz })]), false, 'neuer Termin: der alte Vermerk gilt nicht mehr');
+});
+
+test('Storno vom Lieferanten: Knopf "Storno erledigt" an der Bestellung, auch an abgehakten und versendeten; "lesen" sieht nur die Mail', () => {
+  const abw = (orderId, belegId) => ({ art: 'storno', orderId, orderName: orderId, belegId, lieferant: 'A', datum: '2026-10-21' });
+  const belege = { daten: { verfuegbar: true, belege: [{ id: 'm1', betreff: 'Storno <1>', viewUrl: 'https://mail.example/1' }, { id: 'm2' }, { id: 'm3' }, { id: 'm4' }],
+    abweichungen: [abw('OFFEN', 'm1'), abw('OFFEN', 'm2'), abw('VERSENDET', 'm3'), abw('ABGEHAKT', 'm4'), { ...abw('ANDERE', 'm9'), art: 'ab_pruefen' }] } };
+  const zeilen = [zeile('OFFEN'), zeile('VERSENDET', { datum: new Date().toISOString(), fulfillmentstatus: 'FULFILLED', fertig: true }), zeile('ABGEHAKT', { abgehakt: { zeit: new Date().toISOString() } }), zeile('ANDERE')];
+  const { html } = ansicht('tab=bestellungen', zeilen, { belege, lesend: false });
+  const arbeit = html.split('<details class="bq-erledigt"')[0];
+  for (const [order, beleg] of [['OFFEN', 'm1'], ['OFFEN', 'm2'], ['VERSENDET', 'm3'], ['ABGEHAKT', 'm4']]) {
+    // je einmal in der Tabelle (Desktop) und in der Karte (Handy)
+    assert.equal(arbeit.split(`data-bl-erledigt="${beleg}" data-bl-order="${order}"`).length - 1, 2, `${order}/${beleg}`);
+  }
+  assert.doesNotMatch(html, /data-bl-erledigt="m9"/);
+  assert.match(html, /href="https:\/\/mail\.example\/1"[^>]*title="Storno &lt;1&gt;"/);
+  assert.doesNotMatch(ansicht('tab=bestellungen&bfilter=fertig', zeilen, { belege }).html, /data-bq-toggle="VERSENDET"/, 'erledigt ist sie erst ohne offenes Storno');
+  const lesen = ansicht('tab=bestellungen', zeilen, { belege }).html;
+  assert.doesNotMatch(lesen, /data-bl-erledigt/);
+  assert.match(lesen, /https:\/\/mail\.example\/1/);
+  // nach dem Klick: der neue Stand ohne Storno - keine Ampel, kein Knopf, versendete wieder im Bereich "Abgehakt / versandt"
+  const danach = ansicht('tab=bestellungen', zeilen, { belege: { daten: { verfuegbar: true, belege: [], abweichungen: [] } }, lesend: false }).html;
+  assert.doesNotMatch(danach, /Storno vom Lieferanten|data-bl-erledigt/);
+  assert.match(danach.split('<details class="bq-erledigt"')[1], /data-bq-toggle="VERSENDET"/);
+  // vom Kunden stornierte Bestellung: kein Hinweis
+  assert.doesNotMatch(ansicht('tab=bestellungen&bfilter=alle', [zeile('OFFEN', { storniert: true })], { belege, lesend: false }).html, /data-bl-erledigt/);
 });

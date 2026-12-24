@@ -3796,6 +3796,10 @@ Plakette und der nächste Handgriff („Lieferanten anrufen · heute“). Ruhig 
 | gelb | `bestellen` bezahlt, nicht bestellt (reine Musterbestellung erst nach 3 Tagen, vorher bestellt die Automatik) · `mass` · `eingetroffen` · `selbst` · `muster_da` · `nachhaken` 7–13 Tage · `haken` · `zahlung` seit 7 Tagen offen · `kontrolle` · Zusatzgründe |
 | ruhig | bestellt und im Zeitrahmen, unbezahlt unter Frist, frisch abgehakt, abgeschlossen |
 
+**Storno vom Lieferanten** bleibt rot, bis jemand „Storno erledigt“ drückt, auch an abgehakten und versendeten Bestellungen; so lange
+stehen sie in der offenen Liste (`istErledigt()`). „Heute“ zählt dieselben Bestellungen (`lib/kundenanliegen.mjs`). Der Knopf nutzt den
+vorhandenen Weg `/api/einkauf/belege`, Aktion `erledigt` je Bestellung; die Rolle „lesen“ sieht nur die Mail.
+
 Kein falsches Rot: Fehlt nur die Bestellmenge und die Maßprüfung ist offen, ist es gelb („Maß prüfen“). Ein
 Kundentermin heute oder später (`zeile.kundentermin`, ISO-Datum; liefert das Modul Terminkarte) hält
 eingetroffene Ware ruhig; ist der Kunde informiert (`verlauf`), zählen die 7 Tage ab der Information. Eine
