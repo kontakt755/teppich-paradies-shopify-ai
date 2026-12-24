@@ -4477,6 +4477,10 @@ Alles, was Zeit kostet, steht fertig da; der Mensch macht nur den letzten Klick 
   Fehlendes als „FEHLT“). GEL/Spedition: Auftragstext (Abholung Laden, Empfänger, Packstücke, Avis, Wunschtermin = nächster
   Werktag, Referenz); mit `auftragsmail` in `versandkosten/portale.json` legt der Dienst ihn als Gmail-Entwurf ab
   (`entwurfAblegen`, höchstens 3 je Lauf, derselbe Stand nie zweimal, **nie senden**).
+- **Je Sendung höchstens ein Auftragsweg:** `gelAuftragsweg` (`operations/lib/gel-portal.mjs`) entscheidet für Karte,
+  Knopf, Entwurf und Bericht. Ist das GEL-Portal eingeschaltet, die Sendung schon dort oder der Stand unklar (Datei
+  kaputt oder verschwunden), gibt es keinen Auftragstext und keinen Entwurf; die Karte nennt den Grund. Liegt schon ein
+  Entwurf, lädt `gelLauf` nichts hoch und meldet es einmal per Telegram, bis ein Mensch entschieden hat.
 - **Sendungsnummer zurück:** Karte (Feld → `POST /api/einkauf/auftragsstatus`, Schritt „raus“ mit Nummer, Dienst und
   Kundenmail, doppelte Nummer wie im Dialog nur nach Bestätigung) oder Telegram: `erkenneVersandBefehl` versteht „V3 GLS
   12345678901“, „#1271 GEL 1234“, „V3 Spedition 777“, „V3 abgeholt“; `merkeVersandBefehl` legt ihn in

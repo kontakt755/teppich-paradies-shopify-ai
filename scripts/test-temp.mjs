@@ -47,6 +47,10 @@ export function wegwerfOrdner(praefix) {
   return d;
 }
 
+/** Tests bekommen die Netzsperre (test-kein-netz.mjs) in jeden Prozess, auch in Kindprozesse. */
+const ohneNetz = argumente => (argumente.includes('--test')
+  ? { NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${new URL('./test-kein-netz.mjs', import.meta.url).href}`].filter(Boolean).join(' ') } : {});
+
 function starter(argumente) {
   if (!argumente.length) {
     console.error('Aufruf: node scripts/test-temp.mjs --test <dateien>');
@@ -56,7 +60,7 @@ function starter(argumente) {
   const posix = process.platform !== 'win32';
   const kind = spawn(process.execPath, argumente, {
     stdio: 'inherit',
-    env: { ...process.env, TMPDIR: ordner, TMP: ordner, TEMP: ordner, TP_AUDIT_PATH: path.join(ordner, 'control-center-audit.jsonl') },
+    env: { ...process.env, TMPDIR: ordner, TMP: ordner, TEMP: ordner, TP_AUDIT_PATH: path.join(ordner, 'control-center-audit.jsonl'), ...ohneNetz(argumente) },
     // Eigene Gruppe: auch Enkelprozesse bekommen den Abbruch, ohne den Starter
     // oder andere parallel laufende Testsuiten zu treffen.
     detached: posix,

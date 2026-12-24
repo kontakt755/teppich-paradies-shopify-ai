@@ -45,13 +45,15 @@ test('Karte: Entwurf liegt schon bereit -> "Entwurf öffnen" statt "anlegen"; oh
   assert.match(teil, /Zweiter Boden/);
 });
 
-test('Karte: Portalstand unklar -> Hinweis statt Auftragstext und Entwurf, Portal und Buchen bleiben', () => {
-  const h = versandKarteHtml(kandidat({ gelUnklar: 'Unklar, bitte <im Portal> nachsehen.', unterlagen: { ...kandidat().unterlagen, spedition: null } }));
+test('Karte: Auftrag gesperrt -> Hinweis statt Auftragstext und Entwurf, Portal und Buchen bleiben', () => {
+  const h = versandKarteHtml(kandidat({ gel: { sperre: true, text: 'Unklar, bitte <im Portal> nachsehen.', entwurf: false }, unterlagen: { ...kandidat().unterlagen, spedition: null } }), { entwuerfeLink: 'https://mail.example.invalid/' });
   assert.match(h, /<p class="notice warn small">Unklar, bitte &lt;im Portal&gt; nachsehen\.<\/p>/);
   assert.doesNotMatch(h, /Auftragstext|data-vv-entwurf/);
   assert.match(h, /GEL-Portal öffnen/);
   assert.match(h, /Als versendet buchen/);
   assert.doesNotMatch(versandKarteHtml(kandidat()), /Unklar/);
+  const mitEntwurf = versandKarteHtml(kandidat({ gel: { sperre: true, text: 'Erst klären.', entwurf: true }, unterlagen: { ...kandidat().unterlagen, spedition: null } }), { entwuerfeLink: 'https://mail.example.invalid/' });
+  assert.match(mitEntwurf, /Erst klären\. <a href="https:\/\/mail\.example\.invalid\/"[^>]*>Entwürfe öffnen<\/a>/);
 });
 
 test('Karte GLS: Kopierblock mit Feldern, offen; Packstation-Hinweis; ohne Vorschlag "Noch kein Vorschlag"', () => {

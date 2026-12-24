@@ -20,7 +20,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { inspect } from 'node:util';
 import { planeColli, gelCsvZeile, telefonFuerGel } from './gel-sendung.mjs';
-import { empfehleWeg, LADEN, GLS_MAX, ROLLEN_ZUGABE_CM } from './versand-vorbereitung.mjs';
+import { empfehleWeg, leseZustand, LADEN, GLS_MAX, ROLLEN_ZUGABE_CM } from './versand-vorbereitung.mjs';
 import { lieferwegVon } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
 import { positionKey } from './auftragsstatus.mjs';
 import { baueNachricht } from './smtp.mjs';
@@ -73,21 +73,64 @@ export function pruefeGelZugang(zugang) {
   return { depot: text(zugang.depot), kunde: text(zugang.kunde), benutzer: text(zugang.benutzer) };
 }
 export const leseGelZugang = privat => pruefeGelZugang(leseJson(konfigPfad(privat), {}));
-export const leseGelJournal = privat => leseJson(journalPfad(privat), { version: 1, sendungen: {} });
-/** Fuer Karte und Knopf, solange der Portalstand nicht feststellbar ist. */
-export const GEL_UNKLAR = 'Unklar, ob die Sendung schon im GEL-Portal angelegt ist – bitte im Portal nachsehen. Solange wird kein Auftrag vorbereitet.';
+export function leseGelJournal(privat) {
+  const j = leseJson(journalPfad(privat), { version: 1, sendungen: {} });
+  if (!j?.sendungen || typeof j.sendungen !== 'object' || Array.isArray(j.sendungen)) throw new Error('gel-portal.json nicht lesbar: Aufbau ungültig');
+  return j;
+}
+const IM_PORTAL = ['hochgeladen', 'hochladen'];
+const KONFIG_WEG = 'gel-portal-konfig.json fehlt, obwohl schon Sendungen hochgeladen wurden';
+/** Verschwunden ist die Konfiguration nur, wenn das Portal schon in Betrieb war; sonst ist es nie eingerichtet worden. */
+const konfigVerschwunden = (privat, journal) => !fs.existsSync(konfigPfad(privat)) && Object.values(journal.sendungen).some(e => IM_PORTAL.includes(e?.status));
+
 /**
- * true: nicht feststellbar, was im Portal liegt oder nach der Stoerung noch hochgeladen wird - dann entsteht auch kein
- * Auftrag per Mail (sonst zwei Auftraege fuer eine Sendung). Gilt bei unlesbarer Konfiguration oder unlesbarem Journal
- * und bei verschwundener Konfiguration, obwohl schon hochgeladen wurde. Schalter aus oder nie eingerichtet ist klar.
+ * null oder der Text fuer Karte und Knopf: nicht feststellbar, was im Portal liegt oder nach der Stoerung noch
+ * hochgeladen wird. Dann entsteht auch kein Auftrag per Mail (sonst zwei Auftraege fuer eine Sendung). Gilt bei
+ * unlesbarer Konfiguration oder unlesbarem Journal und bei verschwundener Konfiguration, obwohl schon hochgeladen
+ * wurde. Schalter aus oder nie eingerichtet ist klar.
  */
-export function gelStandUnklar(privat) {
-  try {
-    leseGelKonfig(privat);
-    const sendungen = leseGelJournal(privat)?.sendungen;
-    if (!sendungen || typeof sendungen !== 'object' || Array.isArray(sendungen)) return true;
-    return !fs.existsSync(konfigPfad(privat)) && Object.values(sendungen).some(e => ['hochgeladen', 'hochladen'].includes(e?.status));
-  } catch { return true; }
+export function gelUnklar(privat) {
+  const satz = was => `Unklar, ob die Sendung schon im GEL-Portal angelegt ist – bitte im Portal nachsehen. Solange wird kein Auftrag vorbereitet. Damit es weitergeht, muss die Datei ${was}: am Mac des Control Centers, Ordner „sekretaer“ der Betriebsdaten; Claude oder Codex damit beauftragen.`;
+  let journal;
+  try { journal = leseGelJournal(privat); } catch { return satz('gel-portal.json aus der Sicherung zurückgeholt werden (nicht leer anlegen)'); }
+  try { leseGelKonfig(privat); } catch { return satz('gel-portal-konfig.json repariert werden'); }
+  return konfigVerschwunden(privat, journal) ? satz('gel-portal-konfig.json wiederhergestellt werden') : null;
+}
+
+export const ENTWURF_DA = 'Für diese Sendung gibt es schon einen Mail-Entwurf an die Spedition – erst klären, dann anlegen. Von selbst wird sie nicht im GEL-Portal angelegt: entweder den Entwurf absenden oder ihn löschen und die Sendung im Portal von Hand anlegen.';
+/** Speditionsentwuerfe je Bestellung (versand-vorbereitung.json). Wirft, wenn die Datei nicht lesbar ist. */
+const speditionsEntwuerfe = privat => leseZustand(privat).entwuerfe || {};
+
+/**
+ * Je Sendung hoechstens ein Auftragsweg: Liegt sie im Portal oder laeuft sie bei eingeschaltetem Portal darueber,
+ * gibt es keinen Auftrag per Mail. Liefert fuer einen Versandkandidaten null (kein Einwand) oder
+ *   { sperre: true, text, kurz, entwurf }   text fuer Karte und Knopf, kurz fuer den Versandbericht (oder null),
+ *                                           entwurf: es liegt schon ein Mail-Entwurf
+ * @param {object[]} [p.gelKandidaten]  Ergebnis von gelKandidat; null = nicht berechenbar
+ */
+export function gelAuftragsweg({ privat, kandidat: c, gelKandidaten = null }) {
+  const weg = c?.weg?.weg;
+  const k = (gelKandidaten || []).find(x => x?.orderId === c?.orderId) || null;
+  // Die Karte und der Dienst rechnen verschieden: was der Dienst per GEL anlegt, zaehlt auch bei Vorschlag "Spedition".
+  const gel = weg === 'GEL' || (weg === 'Spedition' && Boolean(k));
+  const unklar = gelUnklar(privat);
+  if (unklar) return gel ? { sperre: true, text: unklar, kurz: 'GEL-Portal unklar – nachsehen', entwurf: false } : null;
+  const e = leseGelJournal(privat).sendungen[c.orderId];
+  let entwurf; try { entwurf = Boolean(speditionsEntwuerfe(privat)[c.orderId]); } catch { entwurf = false; }
+  const zusatz = entwurf ? ' Es liegt auch ein Mail-Entwurf an die Spedition bereit – nicht absenden.' : '';
+  if (e?.status === 'hochgeladen') {
+    const nr = (e.sendungsnummern || []).filter(Boolean).join(', ');
+    return { sperre: true, text: `Für diese Bestellung ist schon eine Sendung im GEL-Portal angelegt${nr ? ` (${nr})` : ''} – dort prüfen und freigeben. Eine Restlieferung dort von Hand anlegen.${zusatz}`, kurz: 'schon im GEL-Portal angelegt', entwurf };
+  }
+  if (e?.status === 'hochladen') return { sperre: true, text: `Upload wurde unterbrochen – im GEL-Portal nachsehen, ob die Sendung angelegt ist.${zusatz}`, kurz: 'Upload unterbrochen – im GEL-Portal nachsehen', entwurf };
+  if (!gel || !leseGelKonfig(privat).aktiv) return null;
+  if (entwurf) return { sperre: true, text: ENTWURF_DA, kurz: 'Mail-Entwurf da – erst klären, dann anlegen', entwurf };
+  if (e?.status === 'import-fehler') return { sperre: true, text: 'GEL-Import fehlgeschlagen – bitte im Portal von Hand anlegen.', kurz: 'GEL-Import fehlgeschlagen', entwurf };
+  if (k && !k.csv) {
+    const fehlt = (k.fehlt || []).join(', ') || 'Angaben';
+    return { sperre: true, text: `GEL-Sendung noch nicht angelegt, es fehlt: ${fehlt}.`, kurz: `für GEL fehlt: ${fehlt}`, entwurf };
+  }
+  return { sperre: true, text: 'Der Auftrag läuft über das GEL-Portal, nicht per Mail.', kurz: null, entwurf };
 }
 /** Die aeltesten offenen Meldungen, die zusammen in eine Telegram-Nachricht passen (mindestens eine). */
 export function gelMeldungenPortion(meldungen = [], maxZeichen = 3500) {
@@ -102,13 +145,26 @@ export function gelMeldungenPortion(meldungen = [], maxZeichen = 3500) {
 }
 /** Nach erfolgreicher Zustellung: genau die zugestellten Meldungen aus dem Journal nehmen (neue bleiben). */
 export function gelMeldungenQuittieren(privat, zugestellt = []) {
-  const journal = leseGelJournal(privat);
+  let journal;
+  try { journal = leseGelJournal(privat); } catch (e) {
+    // Das kaputte Journal bleibt unangetastet (Sicherung): der Merker steht im Zustand der Abholung.
+    if (zugestellt.includes(stoerungsText(e.message))) aendereAbholung(privat, z => { z.journalGemeldet = e.message; });
+    return;
+  }
   const offen = Array.isArray(journal.meldungenOffen) ? [...journal.meldungenOffen] : [];
   for (const t of zugestellt) { const i = offen.indexOf(t); if (i >= 0) offen.splice(i, 1); }
   journal.meldungenOffen = offen;
   schreibeJson(journalPfad(privat), journal);
 }
 
+const abholPfad = privat => path.join(privat, 'sekretaer', 'gel-abholung.json');
+function leseAbholung(privat) {
+  const z = leseJson(abholPfad(privat), { version: 1, letzterAbruf: null, sendungen: {} });
+  if (!z || typeof z !== 'object') throw new Error('gel-abholung.json nicht lesbar: Aufbau ungültig');
+  return z;
+}
+function aendereAbholung(privat, fn) { const z = leseAbholung(privat); fn(z); schreibeJson(abholPfad(privat), z); }
+const stoerungsText = stoerung => `${stoerung} – bis das behoben ist, wird nichts hochgeladen und kein Abholauftrag erkannt.`;
 const PASSWORT_FEHLT = 'GEL-Passwort fehlt im Schlüsselbund';
 /**
  * Stoerung am Zugang (Angabe fehlt, Datei nicht lesbar, Passwort fehlt): einmal je Stoerung als offene Meldung ins
@@ -118,7 +174,7 @@ function merkeStoerung(journal, stoerung) {
   if ((journal.zugangGemeldet ?? null) === stoerung) return false;
   if (!stoerung) { delete journal.zugangGemeldet; return true; }
   journal.zugangGemeldet = stoerung;
-  journal.meldungenOffen = [...(Array.isArray(journal.meldungenOffen) ? journal.meldungenOffen : []), `${stoerung} – bis das behoben ist, wird nichts hochgeladen und kein Abholauftrag erkannt.`];
+  journal.meldungenOffen = [...(Array.isArray(journal.meldungenOffen) ? journal.meldungenOffen : []), stoerungsText(stoerung)];
   return true;
 }
 const merkePasswort = (journal, passwort) => (passwort ? journal.zugangGemeldet === PASSWORT_FEHLT && merkeStoerung(journal, null) : merkeStoerung(journal, PASSWORT_FEHLT));
@@ -334,23 +390,33 @@ function telefonMail({ kandidat }) {
  */
 export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort, hochladen = gelHochladen, zugangLesen = null, ablegen = entwurfAblegen, jetzt = new Date() }) {
   const ergebnis = { neu: 0, hochgeladen: 0, entwuerfe: 0, fehler: [], meldungen: [] };
-  const journal = leseGelJournal(privat);
+  let journal;
+  try { journal = leseGelJournal(privat); } catch (e) {
+    // Ohne Journal ist unbekannt, was schon im Portal liegt: nichts tun, nichts ueberschreiben, einmal melden.
+    ergebnis.fehler.push(e.message);
+    // Ist auch die Ablage des Merkers kaputt, bleibt es beim Fehler im Protokoll: sonst kaeme die Meldung jede Minute.
+    try { if (leseAbholung(privat).journalGemeldet !== e.message) ergebnis.meldungen.push(stoerungsText(e.message)); } catch (z) { ergebnis.fehler.push(z.message); }
+    return ergebnis;
+  }
+  try { if (leseAbholung(privat).journalGemeldet) aendereAbholung(privat, (z) => { delete z.journalGemeldet; }); } catch { /* meldet die Abholung selbst */ }
   // Meldungen stehen im Journal, bis der Aufrufer sie quittiert (gelMeldungenQuittieren): faellt Telegram aus, kommen sie wieder.
   journal.meldungenOffen = Array.isArray(journal.meldungenOffen) ? journal.meldungenOffen : [];
   // Jede Meldung passt sicher in eine Telegram-Nachricht: gespeichert wird genau das, was zugestellt wird.
   const melde = (t) => { journal.meldungenOffen.push(String(t).slice(0, MELDUNG_MAX_ZEICHEN)); };
   // Kaputte Konfiguration: wie eine fehlende Angabe behandeln, sonst erreicht die Meldung niemanden.
   let konfig = { aktiv: false }; let stoerung = null;
-  try { konfig = leseGelKonfig(privat); } catch (e) { stoerung = e.message; ergebnis.fehler.push(stoerung); }
+  try { konfig = leseGelKonfig(privat); } catch (e) { stoerung = e.message; }
+  if (!stoerung && konfigVerschwunden(privat, journal)) stoerung = KONFIG_WEG;
+  if (stoerung) ergebnis.fehler.push(stoerung);
   const sichern = () => schreibeJson(journalPfad(privat), journal);
   // Die Abholung fuehrt ihre eigene Sperre: eine dort abgelehnte Anmeldung gilt auch hier (Kontosperre).
-  const gesperrt = () => Boolean(journal.anmeldungAbgelehnt || leseJson(path.join(privat, 'sekretaer', 'gel-abholung.json'), {})?.anmeldungAbgelehnt);
+  const gesperrt = () => Boolean(journal.anmeldungAbgelehnt || leseAbholung(privat).anmeldungAbgelehnt);
   // Fehlt eine Anmeldeangabe, ruhen Upload und Abholung - auch ohne wartende Sendung. Einmal je Stoerung melden, nur mit Feldnamen.
   // Ob das Passwort da ist, zeigt erst die naechste echte Abfrage (Upload oder Abholung), nicht jeder Takt.
   if ((konfig.aktiv || stoerung) && !gesperrt()) {
     if (!stoerung) try { leseGelZugang(privat); } catch (e) { stoerung = e.message; }
     if ((stoerung || journal.zugangGemeldet !== PASSWORT_FEHLT) && merkeStoerung(journal, stoerung)) ergebnis.neu += 1;
-  }
+  } else if (!konfig.aktiv && !stoerung && merkeStoerung(journal, null)) ergebnis.neu += 1; // Schalter aus: eine spaetere Stoerung ist neu
   let passwort; let zugang; let gelZugang;
   let uploads = 0;
   // Fehlt das Passwort oder eine Anmeldeangabe, entfaellt nur der Upload; Vorbereitung, Meldungen und Telefon-Anfragen laufen fuer alle weiter.
@@ -406,6 +472,14 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
     }
     if (!konfig.aktiv || gesperrt() || uploads >= UPLOADS_JE_LAUF) continue;
     if (ohneAnmeldung) continue;
+    // Je Sendung ein Auftragsweg: Liegt schon ein Mail-Entwurf, entscheidet ein Mensch (Text ENTWURF_DA), nie der Dienst.
+    let entwuerfe;
+    try { entwuerfe = speditionsEntwuerfe(privat); } catch (e) { ergebnis.fehler.push(`${k.bestellung}: ${e.message.split(':')[0]} – nicht hochgeladen`); continue; }
+    if (entwuerfe[k.orderId]) {
+      const eintragJetzt = journal.sendungen[k.orderId];
+      if (!eintragJetzt.entwurfGemeldet) { eintragJetzt.entwurfGemeldet = jetzt.toISOString(); ergebnis.neu += 1; melde(`${k.bestellung}: ${ENTWURF_DA}`); }
+      continue;
+    }
     try { gelZugang ??= leseGelZugang(privat); } catch (e) { ohneAnmeldung = true; ergebnis.fehler.push(e.message); continue; }
     passwort ??= passwortLesen(gelZugang);
     if (merkePasswort(journal, passwort)) ergebnis.neu += 1;
