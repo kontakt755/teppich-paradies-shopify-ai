@@ -90,27 +90,19 @@ function zahlenImNamen(name, farben) {
   }
   return aus;
 }
-/** Zahlen, die sicher keine Groesse sind: "Serie 2000", "Klasse 33", "550 g/m2", "100 %" und der Farbcode der Position ("1P15"). */
-const KENNZAHL = /(?:SERIE|KLASSE)\s*\d+(?!\d|[.,]\d|\s*[X×*/]|\s*(?:MM|CM|QM|MTR|METER|M|KG|L)(?![A-Z]))|(?<![\d.,])\d+(?:[.,]\d+)?\s*(?:%|G\/(?:M2|M²|QM)(?![A-Z0-9]))/g;
-const ohneKennzahlen = (name, farben) => norm(name).replace(KENNZAHL, ' ').replace(/(?<![A-Z0-9])\d+[A-Z]+\d+(?![A-Z0-9])/g, c => (farben.has(schluessel(c)) ? ' ' : c));
 /**
- * Groessen und Nummern im Namen, auf der AB samt Groessen im Zusatz. 'widerspricht': beide nennen welche und keine Seite enthaelt die der
- * anderen ("Leiste 60 mm", "Leiste 80 mm" oder "Leiste 80"); nennt eine nur mehr (Kollektion, Breite), ist das keiner. Kennzahlen fallen nur
- * weg, wenn die andere Seite ausschliesslich Groessen mit Einheit nennt - sonst koennte ihre Zahl dieselbe Kennzahl meinen. Bleibt dann auf
- * einer Seite nichts zum Vergleichen, ist es 'offen' (Groesse nicht verglichen). Sonst null.
+ * Nennen beide Namen Groessen oder Nummern (auf der AB samt Groessen im Zusatz) und keine Seite enthaelt die der anderen, sind es vielleicht
+ * zwei Artikel ("Leiste 60 mm", "Leiste 80 mm" oder "Leiste 80"). Nennt eine Seite nur mehr als die andere (Kollektion, Breite), ist das kein
+ * Widerspruch. Fuer "Serie 80" oder "80 %" gibt es bewusst keine Ausnahme: dahinter kann eine Groesse stehen.
  */
-function groesseVergleich(p, b) {
+function groesseWiderspricht(p, b) {
   const farben = new Set([p.farbe, b.farbnummer].filter(gesetzt).map(schluessel));
-  const [ab, bestellt] = [zahlenImNamen(p.bezeichnung, farben), zahlenImNamen(b.produktname, farben)];
-  const nurGroessen = l => l.length > 0 && l.every(u => u.art);
-  const x = nurGroessen(bestellt) ? zahlenImNamen(ohneKennzahlen(p.bezeichnung, farben), farben) : ab;
-  const y = nurGroessen(ab) ? zahlenImNamen(ohneKennzahlen(b.produktname, farben), farben) : bestellt;
+  const [x, y] = [zahlenImNamen(p.bezeichnung, farben), zahlenImNamen(b.produktname, farben)];
   const mitZusatz = [...x, ...zahlenImNamen(p.zusatz, farben).filter(u => u.art)];
   const gleich = (u, v) => (u.art && v.art ? u.art === v.art && Math.abs(u.wert - v.wert) < 0.01 : u.n === v.n && u.art !== 'M2' && v.art !== 'M2');
   const steckt = (a, c) => a.every(u => c.some(v => gleich(u, v)));
   // Der Name allein muss auch bestehen: eine passende Groesse im Zusatz macht "Leiste 80" nicht zu "Leiste 60 mm".
-  if ([x, mitZusatz].some(a => !steckt(a, y) && !steckt(y, a))) return 'widerspricht';
-  return (ab.length && !mitZusatz.length) || (bestellt.length && !y.length) ? 'offen' : null;
+  return [x, mitZusatz].some(a => !steckt(a, y) && !steckt(y, a));
 }
 
 /**
@@ -120,7 +112,7 @@ function groesseVergleich(p, b) {
 function andereNummerImText(p, text, b) {
   const unsere = artikelSchluessel(b.artikel);
   if (unsere.length < 4 || !/\d/.test(unsere)) return null;
-  const muster = /^\d+$/.test(unsere) ? `(?<!\\b(?:AUFTRAG|VORGANG|TELEFON|TEL|FAX)(?:S?[- ]?(?:NR|NUMMER))?[.:\\s]*)\\d{${unsere.length}}(?!\\s*(?:MM|CM|MTR|M|M2|KG|G|L|STK|STUECK)\\b)`
+  const muster = /^\d+$/.test(unsere) ? `(?<!\\b(?:AUFTRAG|VORGANG|TELEFON|TELEFAX|TEL|FAX)(?:S?[- ]?(?:NR|NUMMER))?[.:\\s]*)\\d{${unsere.length}}(?!\\s*(?:MM|CM|MTR|M|M2|KG|G|L|STK|STUECK)\\b)`
     : unsere.match(/[A-Z]+|\d+/g).map(t => (/^\d/.test(t) ? '\\d+' : '[A-Z]+')).join('[._/-]?');
   const nummern = (norm(text).match(new RegExp(`(?<![A-Z0-9]|\\d[.,])${muster}(?![A-Z0-9]|[.,]\\d)`, 'g')) ?? [])
     .filter(t => artikelSchluessel(t).length >= 4 && schluessel(t) !== schluessel(p.farbe));
@@ -299,11 +291,9 @@ function bewerte(p, b, referenzText = null, streng = false) {
     const andereNummer = gesetzt(p.artikel) && gesetzt(b.artikel) && artikelSchluessel(p.artikel) !== artikelSchluessel(b.artikel);
     const ean = andereNummer && istEan(p.artikel) && !istEan(b.artikel);
     const daneben = ean ? andereNummerImText(p, text, b) : null;
-    const groesse = groesseVergleich(p, b);
     if (andereNummer && (!ean || daneben)) offen.push(`Artikel nicht prüfbar (AB ${daneben ?? p.artikel}, bestellt ${b.artikel})`);
-    else if (groesse === 'widerspricht') offen.push(`Artikel nicht prüfbar: andere Größe oder Nummer im Namen (AB „${text.trim()}“, bestellt „${b.produktname}“)`);
+    else if (groesseWiderspricht(p, b)) offen.push(`Artikel nicht prüfbar: andere Größe oder Nummer im Namen (AB „${text.trim()}“, bestellt „${b.produktname}“)`);
     if (ean && !daneben) nichtVerglichen.push('Artikelnummer');
-    if (groesse === 'offen') nichtVerglichen.push('Größe im Namen');
     if (offen.length) for (const g of ['bezeichnung', 'kollektion']) if (gruende.includes(g)) gruende.splice(gruende.indexOf(g), 1);
   }
   if (streng && farbe === null && gesetzt(p.farbe) && (gesetzt(b.farbnummer) || gesetzt(b.farbname))) offen.push(`Farbe nicht prüfbar (AB ${p.farbe}, bestellt ${gesetzt(b.farbnummer) ? b.farbnummer : b.farbname})`);
