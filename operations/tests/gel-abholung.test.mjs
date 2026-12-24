@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { leseGelListe, istFreigegeben, planeAbholung, gelAbholungLauf, listenUrl, leseAbholZustand } from '../lib/gel-abholung.mjs';
+import { leseGelListe, istFreigegeben, planeAbholung, gelAbholungLauf, listenUrl, leseAbholZustand, gelListeHolen } from '../lib/gel-abholung.mjs';
 import { trageSendungNach } from '../lib/versand.mjs';
 import { versandAttrappe, BESTELLUNG } from './versand-attrappe.mjs';
 
@@ -65,10 +65,12 @@ test('Direktlieferung des Herstellers, Testbestellung und Storno werden nicht ge
   assert.equal(planeAbholung({ zeilen, auftraege: [auftrag({ storniert: true })] })[0].art, 'nichts');
 });
 
-function privatDir({ aktiv = true } = {}) {
+// Erfundene Anmeldeangaben; die echten stehen nur in der privaten Konfiguration.
+const ZUGANG = Object.freeze({ depot: '901', kunde: '90011', benutzer: 'Testkonto Beispiel' });
+function privatDir({ aktiv = true, zugang = ZUGANG } = {}) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'gel-abholung-'));
   fs.mkdirSync(path.join(d, 'sekretaer'));
-  fs.writeFileSync(path.join(d, 'sekretaer', 'gel-portal-konfig.json'), JSON.stringify({ aktiv }));
+  fs.writeFileSync(path.join(d, 'sekretaer', 'gel-portal-konfig.json'), JSON.stringify({ aktiv, ...zugang }));
   return d;
 }
 const TAG = new Date('2026-12-10T09:00:00Z'); // 10 Uhr Berlin
@@ -96,6 +98,30 @@ test('ohne Schalter nichts; abgelehnte Anmeldung wird nie wiederholt', async () 
   await gelAbholungLauf({ ...basis, privat, jetzt: TAG });
   await gelAbholungLauf({ ...basis, privat, jetzt: new Date(TAG.getTime() + 3_600_000) });
   assert.equal(abrufe, 1);
+});
+
+test('Anmeldeangabe fehlt: Fehler mit Feldname, weder Schluesselbund noch Portal, keine Sperre, erst nach dem Abstand wieder', async () => {
+  const privat = privatDir({ zugang: { ...ZUGANG, benutzer: '' } });
+  let aufrufe = 0;
+  const lauf = jetzt => gelAbholungLauf({ privat, jetzt, auftraege: [auftrag()], statusAlle: {}, passwortLesen: () => { aufrufe += 1; return 'x'; }, listeHolen: async () => { aufrufe += 1; return zeilen; }, buchen: async () => { aufrufe += 1; }, nachtragen: async () => { aufrufe += 1; } });
+  const r = await lauf(TAG);
+  assert.deepEqual([r.abgerufen, r.fehler], [false, ['GEL-Zugang unvollständig: in gel-portal-konfig.json fehlt benutzer']]);
+  assert.deepEqual((await lauf(new Date(TAG.getTime() + 60_000))).fehler, [], 'nicht jede Minute');
+  assert.equal(aufrufe, 0);
+  assert.equal(leseAbholZustand(privat).anmeldungAbgelehnt, undefined);
+});
+
+test('Liste holen: Anmeldung mit den Angaben aus der Konfiguration', async () => {
+  const aufrufe = [];
+  const fetchImpl = async (url, opt) => {
+    aufrufe.push({ url, opt });
+    return url.endsWith('/gel/dologinCustomer') ? new Response('', { status: 302, headers: { location: '/gel/customer/start.jsp', 'set-cookie': 'JSESSIONID=abc' } }) : new Response(LISTE, { status: 200 });
+  };
+  assert.equal((await gelListeHolen({ zugang: ZUGANG, passwort: 'x', fetchImpl, jetzt: TAG })).length, 3);
+  const login = new URLSearchParams(aufrufe[0].opt.body);
+  assert.deepEqual([login.get('depot'), login.get('knr'), login.get('username')], [ZUGANG.depot, ZUGANG.kunde, ZUGANG.benutzer]);
+  await assert.rejects(gelListeHolen({ passwort: 'x', fetchImpl, jetzt: TAG }), /GEL-Zugang unvollständig/);
+  assert.equal(aufrufe.length, 2, 'ohne Angaben kein Aufruf');
 });
 
 test('Bestellung (noch) nicht im Export: kommt beim naechsten Abruf wieder', async () => {

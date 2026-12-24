@@ -640,10 +640,11 @@ export async function monat({ seed, faelle = 520, personen = ['Anna', 'Ben', 'Ce
       const e = await klick(wer, o, 'abloesen');
       if (!e.ok) { stats.uebernahme409 += 1; return; }
     }
+    // Papierkorb wie die Ansicht: mit Platz und gezeigtem Klick-Stand (LP-LUECKEN-6, dieselbe Pruefung wie "Erledigt").
     const art = m?.art || (parallel && o.art) || 'kunde';
     if (art === 'spam') {
       if (r.ja(0.6)) {
-        const e = await versuchen(() => s.post.verschieben({ id: o.mail.id, ziel: s.ziel('Papierkorb'), wer: ohneNamen() ? null : nameVon(wer) }));
+        const e = await versuchen(() => s.post.verschieben({ id: o.mail.id, ziel: s.ziel('Papierkorb'), wer: ohneNamen() ? null : nameVon(wer), platz: platzVon[wer], klick: o.kunde.vorgang?.klick ?? null }));
         if (e.ok) { stats.papierkorb += 1; taten.push({ adresse, am: s.uhr.toISOString(), platz: platzVon[wer], wer: nameVon(wer), art: 'papierkorb' }); }
       } else await klick(wer, o, 'erledigt');
       return;
@@ -684,7 +685,7 @@ export async function monat({ seed, faelle = 520, personen = ['Anna', 'Ben', 'Ce
     }
     if (r.ja(0.006 + (parallel ? 0.01 : 0))) {
       // Aus Versehen in den Papierkorb (falscher Knopf).
-      const e = await versuchen(() => s.post.verschieben({ id: o.mail.id, ziel: s.ziel('Papierkorb'), wer: ohneNamen() ? null : nameVon(wer) }));
+      const e = await versuchen(() => s.post.verschieben({ id: o.mail.id, ziel: s.ziel('Papierkorb'), wer: ohneNamen() ? null : nameVon(wer), platz: platzVon[wer], klick: o.kunde.vorgang?.klick ?? null }));
       if (e.ok) { stats.papierkorbKunde = (stats.papierkorbKunde || 0) + 1; P.weggeworfen(s.umgezogen, wer); taten.push({ adresse, am: s.uhr.toISOString(), platz: platzVon[wer], wer: nameVon(wer), art: 'papierkorb' }); }
       return;
     }

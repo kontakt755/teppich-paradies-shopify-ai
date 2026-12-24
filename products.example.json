@@ -18,12 +18,12 @@
       "colorCount": 6,
       "vendor": "Hausmarke von A"
     },
-    "linoflex": {
-      "name": "LINOFLEX Linoleumboden 200cm",
+    "beispiel_linie": {
+      "name": "Beispielmarke Linoleumboden 200cm",
       "shopifyId": "16049246077262",
       "quelleUrl": "https://lieferant-a.example/de-DE/product/466570",
       "colorCount": 5,
-      "vendor": "LINOFLEX"
+      "vendor": "Beispielmarke"
     },
     "linie_a3": {
       "name": "Linie A-3 Linoleumboden 200cm",

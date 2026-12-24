@@ -45,7 +45,7 @@ export function ensureBelege({ neu = false } = {}) {
     belege.geladenAm = Date.now();
   }).finally(() => {
     belege.laedt = false;
-    if (['einkauf', 'heute', 'kunden'].includes(state.route.view)) render();
+    if (['einkauf', 'heute', 'kunden', 'zuschnitt'].includes(state.route.view)) render();
   });
 }
 

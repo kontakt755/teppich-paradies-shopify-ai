@@ -213,8 +213,8 @@ export function lieferantenstandKlick(e) {
   if (istNurLesend()) return true;
   const { afOrder, afItem, lsSchritt, lsAbBeleg } = k.dataset;
   const oeffne = p => {
-    // Ohne Einkaufsstand waeren Lieferweg und schon eingetragene Angaben geraten - dann lieber gar nicht oeffnen.
-    if (!einkauf.auftragsstatus) { toast('Der Einkaufsstand ist gerade nicht lesbar. Bitte gleich noch einmal versuchen.', 'crit'); return; }
+    // Ohne lesbaren Einkaufsstand (nach einem Abruffehler liegt dort die Fehlerantwort) waeren Lieferweg und schon eingetragene Angaben geraten - dann lieber gar nicht oeffnen.
+    if (!einkauf.auftragsstatus?.positionen) { toast('Der Einkaufsstand ist gerade nicht lesbar. Bitte gleich noch einmal versuchen.', 'crit'); return; }
     if (!p) { toast('Die Position ist nicht in den aktuellen Daten. Bitte die Bestellungen aktualisieren.', 'crit'); return; }
     const schritt = lsSchritt || 'ab';
     if (schritt === 'anfrage') openAnfrage(p);
@@ -223,7 +223,7 @@ export function lieferantenstandKlick(e) {
   };
   const p = positionVon(afOrder, afItem);
   // Im Reiter "Belege" fehlen evtl. die Bestellungen, in der Bestellliste der Einkaufsstand: einmal nachladen, dann oeffnen.
-  if (p && einkauf.auftragsstatus) oeffne(p);
+  if (p && einkauf.auftragsstatus?.positionen) oeffne(p);
   else ladeStandNeu({ bestellungen: true }).then(() => oeffne(positionVon(afOrder, afItem))).catch(err => toast(err.message, 'crit'));
   return true;
 }

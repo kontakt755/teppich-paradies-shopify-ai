@@ -58,6 +58,8 @@ async function setzeAuftragsstatusFuerBestellung(orderId, status) {
 export function ensureKundenBestellungen() {
   if (kunden.bestellungen || kunden.loadingBestellungen) return;
   kunden.loadingBestellungen = true;
+  // Die Menuezahl zaehlt offene Stornos mit: jede Seite, die Bestellungen laedt, braucht auch die Belege (sonst alte Zahl bis "Heute").
+  if (darfAnsicht('einkauf')) ensureBelege();
   fetchEinkauf('/api/kunden/bestellungen').then(d => {
     kunden.bestellungen = d; kunden.loadingBestellungen = false;
     if (['heute', 'kunden', 'zuschnitt'].includes(state.route.view)) render();
@@ -74,7 +76,7 @@ const BQ_SORT_LABEL = { wichtigkeit: 'Dringlichkeit', datum: 'Datum', orderName:
 
 const KANAL_TEXT = { web: 'Onlineshop', pos: 'Ladengeschäft', shopify_draft_order: 'Angebot' };
 
-// Jedes Wort irgendwo in der Bestellung, ein Tippfehler im Namen erlaubt ("Jana Hampel" findet "Jaana Hampel", 09.12.2026).
+// Jedes Wort irgendwo in der Bestellung, ein Tippfehler im Namen erlaubt ("Tara Beispiel" findet "Taara Beispiel", 09.12.2026).
 function bqFeldTreffer(felder, q) { return woerterPassen(felder, q); }
 
 /** Anzeigename je Lieferant fuer den Teilstand - dieselbe Quelle wie "Je Auftrag" (einkauf.lieferanten). */

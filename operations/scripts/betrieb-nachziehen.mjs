@@ -252,7 +252,12 @@ export async function nachziehen({
       if (reste === 'wartet') return ende({ stand: 'wartet', grund: 'Bibliotheken eines abgebrochenen Laufs warten auf eine ruhige Minute' });
     }
     try { git(repo, ['fetch', '--quiet', 'origin']); }
-    catch (e) { return ende({ stand: 'wartet', grund: `main nicht erreichbar (${e.message.slice(0, 120)})` }); }
+    catch (e) {
+      // Ein gesperrter Stand haengt weiter, auch wenn GitHub kurz nicht erreichbar ist: „wartet“ loeschte die
+      // Meldung, und kein gesperrter Lauf schrieb sie danach zurueck. Wie dort nichts schreiben.
+      if (!probe && alt.stand === 'haengt' && alt.gesperrt) return { stand: 'haengt', grund: alt.gesperrt.grund, still: true };
+      return ende({ stand: 'wartet', grund: `main nicht erreichbar (${e.message.slice(0, 120)})` });
+    }
     const main = git(repo, ['rev-parse', 'origin/main']).out;
     const rueckstand = Number(git(repo, ['rev-list', '--count', 'HEAD..origin/main']).out);
     const basis = { betrieb: kurz(head), main: kurz(main), rueckstand };

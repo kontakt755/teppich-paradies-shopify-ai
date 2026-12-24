@@ -166,6 +166,9 @@ export function warenArbeitsstand(z = {}, { jetzt = Date.now(), lieferantName = 
     teilstand, ampel: lage ? warenAmpel(lage.ab, lage.e) : null };
 }
 
+/** Abweichende AB (nur mit Schalter `ab-abgleich`) steht vorn: "Heute" zeigt nur die ersten Zeilen. */
+const abWeichtAb = a => Boolean(a.warnung?.gruende?.some(g => g.grund === 'ab_abweichung'));
+
 /**
  * Eine gemeinsam verwendbare Projektion fuer Waren-Startseite und bewusste Artfilter.
  * @param opt.stornos  Set der orderIds mit offenem Lieferanten-Storno (Belegabgleich) oder null = unbekannt: eine sonst fertige
@@ -183,7 +186,7 @@ export function shopBestellarbeit(daten, { jetzt = Date.now(), lieferantName, st
     .map(a => (a.abgeschlossen && stornos?.has(a.zeile.orderId) ? { ...a, abgeschlossen: false, naechstes: STORNO_GRUND.handgriff, wartet: null } : a))
     .map((a) => { const warnung = a.abgeschlossen ? null : warnungFuer?.(a.zeile); return warnung ? { ...a, warnung, naechstes: handgriffText(warnung), wartet: null } : a; })
     .filter(z => !z.abgeschlossen)
-    .sort((a, b) => a.zahlungsRang - b.zahlungsRang || Number(Boolean(a.wartet)) - Number(Boolean(b.wartet))
+    .sort((a, b) => Number(abWeichtAb(b)) - Number(abWeichtAb(a)) || a.zahlungsRang - b.zahlungsRang || Number(Boolean(a.wartet)) - Number(Boolean(b.wartet))
       || Number(b.kontrollieren) - Number(a.kontrollieren)
       || (b.tage ?? -1) - (a.tage ?? -1) || String(a.zeile.orderId).localeCompare(String(b.zeile.orderId)));
   return { verfuegbar: true, laedt: false, zeilen, offen: zeilen.length,

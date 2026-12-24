@@ -26,7 +26,7 @@ Leute im Laden genauso wie fuer alte Hasen).
 | Akquise | **Genossenschaften** (Seite: „Genossenschaften & Hausverwaltungen“) | Menue, Seite, To-do „Genossenschaften: N Firmen nachfassen“; enthaelt auch Ausschreibungen. Nicht verwechseln mit „Neue Aufträge“ der Auftrags-App-Zahlen |
 | – (neu 28.10.) | **Hausverwaltungen** | Menue „Kunden & Einkauf“, Seite und To-do „Hausverwaltungen: N wieder melden“; Verwaltungen mit Ansprechpartner, Objekten und Angeboten. Die Erstansprache bleibt unter „Genossenschaften“ |
 | – (neu 26.11.) | **Ausschreibungen** | Menue „Weitere Bereiche“ (nur Inhaber), Seite „Ausschreibungen“: öffentliche Verfahren offen nach Frist, darunter „Neu im Suchlauf, noch nicht geprüft“ und „Erledigt oder abgesagt“. Pillen: In Arbeit, Wir bieten, Beobachten, Extern, Abgegeben, Nicht geboten, Verpasst, Ungeprüft |
-| – (neu 28.11.) | **Onlineshop** | Menue „Weitere Bereiche“ (nur Inhaber), Reiter **Gewinn je Kauf** und **Preiskontrolle**. Je Kauf: Erlös netto, Einkauf, Ketteln/Zuschläge, Weg zum Kunden, Zahlungsgebühr, **Rohertrag**; Güte **belegt** (Rechnung/AB), **geschätzt** (EK-Liste und Tarife), **unbekannt** (mit „Fehlt: …“). Preiskontrolle: **Nötig mindestens** (Preis brutto je Verkaufseinheit für 30 % Rohertrag), **inzwischen angehoben**, **nicht vergleichbar** (Einheiten passen nicht) |
+| – (neu 28.11.) | **Onlineshop** | Menue „Weitere Bereiche“ (nur Inhaber), Reiter **Gewinn je Kauf** und **Preiskontrolle**. Je Kauf: Erlös netto, Einkauf, Ketteln/Zuschläge, Weg zum Kunden, Zahlungsgebühr, **Rohertrag**; Güte **belegt** (Rechnung/AB), **geschätzt** (EK-Liste und Tarife), **unbekannt** (mit „Fehlt: …“). Preiskontrolle: **Nötig mindestens** (Preis brutto je Verkaufseinheit für den Ziel-Rohertrag), **inzwischen angehoben**, **nicht vergleichbar** (Einheiten passen nicht) |
 | – (neu 24.12.) | **Google-Suche** | Menue „Weitere Bereiche“ (nur Inhaber), Seite „Google-Suche (SEO)“. **Einblendungen** (Impressionen), **Platz** (Position), **Rankingchancen**, **Doppelungen** (zwei eigene Seiten für dieselbe Suche; Lesart „gemeinsam angezeigt“, „Konkurrenz möglich“ oder „nicht bestimmbar“), **Gewinner und Verlierer**, **Ruhezeiten** (Seite bis zum Datum nicht ändern, weil eine Messung läuft) |
 | Kunden & Einkauf, Shop & Inhalte, Verwaltung (Menuegruppen) | **Weitere Bereiche** | Eine aufklappbare Gruppe statt drei (2026-11-11, #2143); aeltere Zeilen hier nennen noch die alten Gruppennamen. Technik, Entscheidungen, Bereiche, Kennzahlen und Verlauf ohne Menuepunkt (Werkbank) |
 | – (neu 03.11.) | **Wer kettelt?** | Frage im Bestelldialog je gekettelten Teppich: „Lieferant kettelt, direkt an Kunden“ oder „Unser Kettler“; in der Kundenakte kurz „Kettelt“ |
@@ -72,7 +72,7 @@ gebraeuchlich), Erfassen.
 
 ## Noch offen
 
-- **Gewicht & Rollenmaße berechnen:** unverbindliche Vorschlaege aus Teppichmassen, Gesamtgewicht je m², Gesamtdicke und Verpackung; fertiges Packstueck weiterhin messen und wiegen.
+- **Gewicht & Rollenmaße berechnen:** unverbindliche Vorschlaege aus Teppichmassen, Gesamtgewicht je m², Gesamtdicke und Verpackung; fertiges Packstueck nachmessen, das Gewicht bleibt geschaetzt (Rollen werden nie gewogen).
 - **Rollenachse:** Laenge der aufgerollten Teppichkante; bei mehreren Teppichen mindestens die laengste kurze Seite.
 
 - In der Tabelle der Lieferantenpost steht in den Zellen weiter die Kurzmarke

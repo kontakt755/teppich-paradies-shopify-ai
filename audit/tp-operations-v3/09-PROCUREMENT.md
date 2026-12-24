@@ -2,7 +2,7 @@
 
 ## Ist
 
-- Es gibt **keine Einkaufsfunktion**. Ablauf heute: Bestellmail lesen → manuell im Lieferantenportal/-mail bestellen. Volumen: 0 echte Bestellungen in 90 Tagen.
+- Es gibt **keine Einkaufsfunktion**. Ablauf heute: Bestellmail lesen → manuell im Lieferantenportal/-mail bestellen.
 - Lieferanten (Pseudonyme, `domains/lieferanten/README.md`):
 
 | | Lieferant A (+ Hausmarke von A) | Lieferant B | C / D |

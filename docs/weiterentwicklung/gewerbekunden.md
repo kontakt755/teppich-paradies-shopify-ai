@@ -1,6 +1,6 @@
 # Gewerbekunden: Google-Ads-Testkampagne „nur Ware“
 
-Werkbank w-345. Stand 2026-11-11 (überarbeitet nach Klarstellung des Inhabers). Nur Entwurf: In Google Ads, Merchant Center und Shopify wurde nichts angelegt oder geändert, keine Seite veröffentlicht. Quellen: Shopify-Bestellungen (nur gelesen) und Google Ads Konto 334-557-2870 (nur gelesen, Keyword-Planer, Berichte, Google-Suche, Stand der ersten Fassung vom 11.11.).
+Werkbank w-345. Stand 2026-11-11 (überarbeitet nach Klarstellung des Inhabers). Nur Entwurf: In Google Ads, Merchant Center und Shopify wurde nichts angelegt oder geändert, keine Seite veröffentlicht. Quellen: Shopify-Bestellungen (nur gelesen) und Google-Ads-Konto (nur gelesen, Keyword-Planer, Berichte, Google-Suche, Stand der ersten Fassung vom 11.11.).
 
 ## 1. Entscheidung des Inhabers (11.11.)
 
@@ -12,10 +12,10 @@ Gemeint sind Gewerbekunden, die **Teppichboden als Ware kaufen** (und selbst ver
 
 ## 2. Kurzfassung
 
-- **Bestand:** Der Shop liefert keinen Beleg für Gewerbeaufträge. 34 bezahlte Warenbestellungen seit 15.09.2026, 10.516 €, Median 237 €, keine mit Firmennamen. Gewerbe ist im Shop nicht erkennbar, deshalb zählt die Kampagne zusätzlich Anfragen (Abschnitt 8).
+- **Bestand:** Der Shop liefert keinen Beleg für Gewerbeaufträge. Unter den bezahlten Warenbestellungen seit 15.09.2026 trägt keine einen Firmennamen. Gewerbe ist im Shop nicht erkennbar, deshalb zählt die Kampagne zusätzlich Anfragen (Abschnitt 8).
 - **Nachfrage:** klein. Für Teppichboden und Teppichfliesen im Gewerbe rund 600 Suchen im Monat bundesweit, mit allgemeinen Boden-Begriffen rund 900 (Abschnitt 3). Wettbewerb hoch, Gebote für den oberen Seitenbereich 0,7 bis 5,3 €.
-- **Gegner:** Hersteller und Objektspezialisten (Object Carpet, Interface, Bricoflor, Teppichscheune). Mit Ware allein ist das ein harter Markt. Deshalb nur ein kleiner Test mit klarem Abbruch.
-- **Vorschlag:** 5 € am Tag für 6 Wochen (rund 210 €), Gebotsdeckel 2,00 €, zusätzlich zum bisherigen Budget. Abbruch nach 150 € ohne Anfrage oder Kauf.
+- **Gegner:** Hersteller, Objektspezialisten und große Onlinehändler. Mit Ware allein ist das ein harter Markt. Deshalb nur ein kleiner Test mit klarem Abbruch.
+- **Vorschlag:** kleines Tagesbudget für 6 Wochen mit Gebotsdeckel, zusätzlich zum bisherigen Budget. Abbruch bei einer festen Kostengrenze ohne Anfrage oder Kauf. Beträge stehen nur privat in `lieferantendaten/PREISREGELN.md`.
 
 ## 3. Suchbegriffe (nur lesend geprüft)
 
@@ -37,7 +37,7 @@ Der Keyword-Planer von HYPD ist im aktuellen Tarif gesperrt (`plan_denied`, 11.1
 
 Summe Teppichboden/Teppichfliesen: rund 600. Mit den allgemeinen Begriffen: rund 920. **Nicht genommen:** vinylboden gewerbe (140), vinylboden büro (70), designbelag büro (Vinyl ist aus Ads genommen) sowie alle Begriffe mit bodenleger/verlegen (Dienstleistung).
 
-Heutige Gewerbe-Treffer im Konto (13.08.–10.11.): 249 Suchbegriffe mit Gewerbe-Wörtern, 31 Klicks, 9,41 € Kosten, 0 Conversions (0,7 % der Klicks). Die Begriffe laufen schon ungezielt mit; die neue Kampagne sollte sie bündeln und in der alten Kampagne nicht doppelt bedient werden (Abschnitt 6).
+Heutige Gewerbe-Treffer im Konto (13.08.–10.11.): viele Suchbegriffe mit Gewerbe-Wörtern, aber kaum Klicks und Kosten und keine Conversion. Die Begriffe laufen schon ungezielt mit; die neue Kampagne sollte sie bündeln und in der alten Kampagne nicht doppelt bedient werden (Abschnitt 6).
 
 ## 4. Zielgruppe und Gebiet
 
@@ -47,9 +47,9 @@ Heutige Gewerbe-Treffer im Konto (13.08.–10.11.): 249 Suchbegriffe mit Gewerbe
 
 ## 5. Kampagnentyp
 
-Neue Such-Kampagne „TP | Search | Gewerbe Ware“, nur Suchnetzwerk (kein Displaynetzwerk), keine Smart-Funktionen, kein Keyword-Vorschlag-Automatismus (am 24.10. abgeschaltet, nicht wieder einschalten). Gebotsstrategie zunächst Klicks maximieren mit Maximalgebot 2,00 € (so fährt das Konto heute); auf Conversions umstellen erst ab 15 Käufen oder Anfragen. Schlüsselwörter als Wortgruppe oder genau, kein weitgehend passend.
+Neue Such-Kampagne „TP | Search | Gewerbe Ware“, nur Suchnetzwerk (kein Displaynetzwerk), keine Smart-Funktionen, kein Keyword-Vorschlag-Automatismus (am 24.10. abgeschaltet, nicht wieder einschalten). Gebotsstrategie zunächst Klicks maximieren mit Maximalgebot; auf Conversions umstellen erst, wenn genug Käufe oder Anfragen vorliegen (Höhe und Schwelle privat in `lieferantendaten/PREISREGELN.md`). Schlüsselwörter als Wortgruppe oder genau, kein weitgehend passend.
 
-Kein Shopping-Ableger: „Shopping Teppichboden“ (25 €/Tag) deckt Warenanfragen schon ab. Die neue Such-Kampagne ergänzt nur die Gewerbe-Begriffe, die dort nicht gezielt bedient werden.
+Kein Shopping-Ableger: „Shopping Teppichboden“ deckt Warenanfragen schon ab. Die neue Such-Kampagne ergänzt nur die Gewerbe-Begriffe, die dort nicht gezielt bedient werden.
 
 ## 6. Anzeigengruppen, Keywords und Ausschlüsse
 
@@ -115,20 +115,20 @@ Erst bauen, wenn der Test freigegeben ist und die Kollektionsseiten allein zu we
 
 ## 10. Budget und Abbruch
 
-**Vorschlag: 5 € am Tag, 6 Wochen, rund 210 €, Gebotsdeckel 2,00 €, on top** (nicht aus „Shopping Teppichboden“ nehmen).
+**Vorschlag: kleines Tagesbudget, 6 Wochen, mit Gebotsdeckel, on top** (Beträge privat in `lieferantendaten/PREISREGELN.md`; nicht aus „Shopping Teppichboden“ nehmen).
 
-Begründung: Das Volumen ist klein (rund 600 bis 900 Suchen im Monat bundesweit). Bei hohem Wettbewerb ist mit Anzeigen auf den vorderen Plätzen realistisch nur ein Teil davon erreichbar; bei 1 bis 2 € Klickpreis sind das grob 40 bis 90 Klicks im Monat, also 60 bis 130 € im Monat. 5 € am Tag deckt das ab; 10 € am Tag würde das Volumen nicht ausschöpfen. Das ist eine Annahme, keine Zusage: Der Planer liefert nur bundesweite Werte, Gebotsplätze schwanken.
+Begründung: Das Volumen ist klein (rund 600 bis 900 Suchen im Monat bundesweit). Bei hohem Wettbewerb ist mit Anzeigen auf den vorderen Plätzen realistisch nur ein Teil davon erreichbar. Ein kleines Tagesbudget deckt das ab; ein doppelt so hohes würde das Volumen nicht ausschöpfen. Das ist eine Annahme, keine Zusage: Der Planer liefert nur bundesweite Werte, Gebotsplätze schwanken.
 
 **Abbruchkriterien:**
-- nach 150 € Kosten ohne Kauf und ohne Anfrage: pausieren;
-- nach 6 Wochen weniger als 3 Käufe oder Anfragen zusammen: beenden;
-- Suchbegriffe, die Dienstleistung, Vinyl oder Privatkunden zeigen: sofort als Negative eintragen, nicht erst nach zwei Wochen, wenn sie mehr als 10 % der Klicks ausmachen.
+- Kostengrenze (`lieferantendaten/PREISREGELN.md`) erreicht ohne Kauf und ohne Anfrage: pausieren;
+- nach 6 Wochen zu wenige Käufe und Anfragen (Grenze ebenfalls dort): beenden;
+- Suchbegriffe, die Dienstleistung, Vinyl oder Privatkunden zeigen: sofort als Negative eintragen, nicht erst nach zwei Wochen, wenn sie einen spürbaren Teil der Klicks ausmachen (Anteil ebenfalls dort).
 
 **Weiterführen**, wenn Kosten je Kauf oder Anfrage unter dem Wert eines Gewerbe-Warenauftrags liegen. Der Auftragswert ist nicht belegt und kommt von Ahmet.
 
 ## 11. Offene Entscheidungen (an Ahmet)
 
-1. **Budget und Start:** Empfehlung: Test freigeben mit 5 €/Tag für 6 Wochen (rund 210 €), zusätzlich zum bisherigen Budget, Start nach Klärung der unbekannten Anzeige. Alternativen: 10 €/Tag (rund 420 €) oder erst nach der Black Week (ab 01.12.).
+1. **Budget und Start:** Empfehlung: Test mit kleinem Tagesbudget für 6 Wochen freigeben, zusätzlich zum bisherigen Budget, Start nach Klärung der unbekannten Anzeige. Alternativen: doppeltes Tagesbudget oder erst nach der Black Week (ab 01.12.). Beträge privat in `lieferantendaten/PREISREGELN.md`.
 2. **Wert eines Gewerbe-Warenauftrags:** typische Menge und Preis, Spedition ja/nein. Damit lässt sich ausrechnen, was ein Kauf oder eine Anfrage kosten darf.
 
 ## 12. Nicht geprüft

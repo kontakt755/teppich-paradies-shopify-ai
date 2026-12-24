@@ -12,7 +12,7 @@ Erfolg (Testfenster 6 Wochen ab Start): messbare Anfragen über das Kontaktformu
 
 - **Suchvolumen** (Keyword Planner, Deutschland, 12 Monate, abgerufen 27.11.2026): `maler oranienburg` 70/Monat (CPC ca. 1,20 €), `wohnung streichen lassen` 110 (2,75 €), `wand streichen lassen` 50, zuletzt 170 (2,77 €), `maler und bodenleger` 110 (4,69 €), `boden verlegen lassen` 210 (2,62 €), `renovierung wohnung` 1.000 (5,88 €), `maler berlin` 1.900 (5,33 €), `malerarbeiten` 2.900 (3,68 €, bundesweit). Das lokale Volumen ist klein; Berlin ist groß, aber teuer und umkämpft.
 - **Search Console** (27.08. bis 24.11.): keine Sichtbarkeit für Malerthemen. "Verlegen lassen"-Suchen haben Impressionen, aber kaum Klicks (`boden verlegeservice` Position 31, `auslegware verlegen lassen kosten` Position 6,5).
-- **Google Ads** (Konto 334-557-2870, 90 Tage): nur Shopping- und Produkt-Search-Kampagnen, keine Lead-Kampagne. Die Kampagne `TP | Search | Marke Teppich Paradies` hat 0 Impressionen.
+- **Google Ads** (Kontonummer privat, 90 Tage): nur Shopping- und Produkt-Search-Kampagnen, keine Lead-Kampagne. Die Kampagne `TP | Search | Marke Teppich Paradies` hat 0 Impressionen.
 - **Vorhanden im Repository:**
   - Seite `templates/page.boden-malerarbeiten.json` mit der Section `tp-service-einstieg` (Boden aussuchen, wir verlegen ihn, 50 km Umkreis).
   - `sections/tp-verlege-ablauf.liquid` hat einen Schalter "Malerarbeiten". Der Text sagt dort, Maler- und Tapezierarbeiten würden "teils zusammen mit einem Partnerbetrieb" ausgeführt. Das widerspricht der Aussage des Inhabers (selbst) und muss nach Bestätigung angepasst werden.
@@ -53,7 +53,7 @@ Leistung "Malerarbeiten" und passende Zusatzkategorie ergänzen, Leistungsbeschr
 
 ### 3. Kampagne (pausiert, nur als Entwurf)
 
-- Name `TP | Search | Maler + Boden lokal`, Tagesbudget Vorschlag 8 €, Gebote zunächst "Klicks maximieren" mit CPC-Obergrenze; Umstellung auf Conversions erst nach genügend Anfragen.
+- Name `TP | Search | Maler + Boden lokal`, Tagesbudget legt der Inhaber fest (Vorschlag privat in `lieferantendaten/PREISREGELN.md`), Gebote zunächst "Klicks maximieren" mit CPC-Obergrenze; Umstellung auf Conversions erst nach genügend Anfragen.
 - Standort: Radius um Oranienburg (ca. 50 km) und ganz Berlin. Gebotsanpassung: plus für Oranienburg/Oberhavel/Berlin-Nord, minus für weit entfernte Berliner Bezirke (Annahme, wird nach den ersten Suchbegriffen angepasst).
 - Anzeigengruppen: (1) Maler: `wohnung streichen lassen`, `wände streichen lassen`, `maler oranienburg`, Ortsvarianten; (2) Kombi: `maler und bodenleger`, `renovierung wohnung`; (3) Boden verlegen lassen als Einstieg zur Kombi.
 - Keyword-Typ Phrase und Exakt, keine breiten Keywords. Negative: selber, selbst, Anleitung, DIY, Wandfarbe kaufen, Ausbildung, Stellenangebot, Gehalt, Fassade, Auto.
@@ -80,7 +80,7 @@ Branch, PR, `npm run -s pruefen`, main, Preview, Live nach Skill `deploy`. Remot
 | Leistungsumfang (tapezieren, Spachteln, Decken) | Inhaber | nur Bestätigtes erscheint auf der Seite |
 | Qualifikation/Meisterbetrieb, Versicherung | Inhaber | nur Belegtes wird behauptet |
 | Vorher-Nachher-Fotos von Malerarbeiten | Inhaber | keine KI-Bilder für echte Referenzen |
-| Tagesbudget, Zielpreis je Anfrage | Inhaber | Vorschlag 8 € und bis 50 €, Annahmen |
+| Tagesbudget, Zielpreis je Anfrage | Inhaber | Vorschlag privat in `lieferantendaten/PREISREGELN.md` |
 
 ### Acceptance criteria
 
@@ -99,5 +99,5 @@ Fassade, Shop-Produkte für Wandfarbe, Preisänderungen, Hauptmenü, bestehende 
 
 - Kein Rabatt und kein Preis auf Seite und in Anzeigen; leere Zeile `kombi_vorteil` in der Section.
 - Leistungen: Wände, Decken, tapezieren innen. Keine Fassade.
-- Berlin ganz im Zielgebiet, Gebote nach Nähe angepasst; Budget 8 €/Tag und Zielpreis bis 50 € je Anfrage sind Annahmen.
+- Berlin ganz im Zielgebiet, Gebote nach Nähe angepasst; Budget und Zielpreis je Anfrage legt der Inhaber fest (Annahmen privat in `lieferantendaten/PREISREGELN.md`).
 - Umsetzung: `templates/page.maler-oranienburg.json`, `sections/tp-maler-service.liquid`, Formular-Thema `maler`, Control-Center-Leistung `maler`, Entwürfe unter `docs/google/maler-boden-search-entwurf-2026-11-27.md`, `docs/seo/gbp-malerarbeiten-2026-11-27.md`, Livegang in `domains/shopify/raumausstattung-oranienburg-livegang.md`.

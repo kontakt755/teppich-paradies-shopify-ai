@@ -80,8 +80,8 @@ test('Abholer-Stueck: Rollenmass und Kettelmass, damit der Abholer vor Ort nachp
   const { volleBreiteZuschnitt, kettelZuschnitt } = await import('../lib/kettelpuffer.mjs');
   const aus = ['Fertigmaß: 220 × 300 cm (Rechteck)', 'Einfassung: Gekettelt'];
   // Volle Rollenbreite (Fall #1292): Rolle 400 breit, 223 lang.
-  assert.equal(abholerStueck({ name: 'Tempra 400cm Sprint 027', zuschnitt: volleBreiteZuschnitt(aus, 400) }),
-    'Tempra 400cm Sprint 027 – Rolle/rulo 400 × 223 cm · Kettelmaß/son ölçü 220 × 300 cm');
+  assert.equal(abholerStueck({ name: 'Testware 400cm Testflor 027', zuschnitt: volleBreiteZuschnitt(aus, 400) }),
+    'Testware 400cm Testflor 027 – Rolle/rulo 400 × 223 cm · Kettelmaß/son ölçü 220 × 300 cm');
   // Mit Raummass: geliefert wird das Fertigmass plus Puffer.
   assert.equal(abholerStueck({ name: null, zuschnitt: kettelZuschnitt(aus) }), 'Teppich/halı – Rolle/rulo 223 × 303 cm · Kettelmaß/son ölçü 220 × 300 cm');
   assert.equal(abholerStueck({ name: 'Velours 090', zuschnitt: null }), 'Velours 090');
@@ -96,8 +96,8 @@ test('Kettler: nach dem Ketteln auf die kurze Seite rollen', () => {
 
 test('Etikett-Nummer wie in der Bestellmail (Benutzer 09.12.2026): Kettler und Abholer sehen #1292-1', () => {
   const zuschnitt = kettelZuschnitt(['Fertigmaß: 200 × 300 cm (Rechteck)', 'Einfassung: Gekettelt']);
-  const { text } = kettlerNachricht({ kommission: '#1292', positionen: [{ titel: 'T', grosshandelsname: 'Sprint 027', ausfuehrung: [], zuschnitt, etikett: '#1292-1' }], lieferant: 'JOKA' });
-  assert.match(text, /Sprint 027 · Etikett #1292-1\n/);
-  assert.match(abholerStueck({ name: 'Sprint 027', zuschnitt, etikett: '#1292-1' }), /^#1292-1 Sprint 027 – Rolle\/rulo 203 × 303 cm · Kettelmaß\/son ölçü 200 × 300 cm$/);
-  assert.doesNotMatch(abholerStueck({ name: 'Sprint 027', zuschnitt }), /#/);
+  const { text } = kettlerNachricht({ kommission: '#1292', positionen: [{ titel: 'T', grosshandelsname: 'Testflor 027', ausfuehrung: [], zuschnitt, etikett: '#1292-1' }], lieferant: 'Testhandel' });
+  assert.match(text, /Testflor 027 · Etikett #1292-1\n/);
+  assert.match(abholerStueck({ name: 'Testflor 027', zuschnitt, etikett: '#1292-1' }), /^#1292-1 Testflor 027 – Rolle\/rulo 203 × 303 cm · Kettelmaß\/son ölçü 200 × 300 cm$/);
+  assert.doesNotMatch(abholerStueck({ name: 'Testflor 027', zuschnitt }), /#/);
 });

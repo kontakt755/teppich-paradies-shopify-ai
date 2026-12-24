@@ -92,8 +92,8 @@ Vier Basisprodukte haben heute keine Breitenoption (Kontura, Rivena, Regalia, Bo
 - Basisvarianten: `service.raummass` und `service.einfassen` (Auswahlliste Verfügbar / Nicht verfügbar /
   Ungeklärt, Storefront lesbar) - Wert „Verfügbar“ nur fuer die 49 freigegebenen Produkte. Alles andere leer
   und damit verborgen (fail closed).
-- Raummass-Variante: Breitenwert „Wunschmaß“, Preis pro 0,01 m² = m²-Preis × 1,35 ÷ 100 (cm-genau), Wert der
-  35 % in der internen Konfiguration; der Sync schreibt die Preise, der Guard prueft sie. Das Theme rechnet
+- Raummass-Variante: Breitenwert „Wunschmaß“, Preis pro 0,01 m² = m²-Preis × Aufschlag ÷ 100 (cm-genau), Wert des
+  Aufschlags in der internen Konfiguration; der Sync schreibt die Preise, der Guard prueft sie. Das Theme rechnet
   keinen Preis selbst.
 - Einfassprodukt: Produkttyp „Teppich nach Maß“, Template `einfassung`; Produkt-Metafelder
   `service.einfassung` (Cover/Ketteln/Einfassband/Paspelband), `service.max_breite_cm`, `service.max_laenge_cm`
@@ -115,8 +115,8 @@ Vier Basisprodukte haben heute keine Breitenoption (Kontura, Rivena, Regalia, Bo
 | `blocks/tp-teppich-wunschmass.liquid`, `templates/product.teppich.json` | nach Portierung entfernen (Regel 10) |
 | `snippets/cart-products.liquid` | Zusaetze unter dem Teppich gruppieren, verwaiste entfernen |
 | `templates/collection.teppiche-nach-mass.json` (neu) | Kollektion, Einleitung, FAQ, Filter Einfassung |
-| `scripts/einfass-sync.mjs`, `scripts/einfass-guard.mjs` (neu), `package.json` | Anlage/Pflege, Trockenlauf, Pruefungen (fail closed, 35 %, Grenzen, keine Lieferantennamen, Lieferant B nie) |
-| `qa/tests/einfass-*.test.mjs` (neu) | Rechenlogik (Flaeche, Umfang, Cover −10 cm, 10 m, 35 %), Guard, Testmatrix |
+| `scripts/einfass-sync.mjs`, `scripts/einfass-guard.mjs` (neu), `package.json` | Anlage/Pflege, Trockenlauf, Pruefungen (fail closed, Aufschlag, Grenzen, keine Lieferantennamen, Lieferant B nie) |
+| `qa/tests/einfass-*.test.mjs` (neu) | Rechenlogik (Flaeche, Umfang, Cover −10 cm, 10 m, Aufschlag), Guard, Testmatrix |
 
 ## Reihenfolge nach Freigabe
 
@@ -138,7 +138,7 @@ Vier Basisprodukte haben heute keine Breitenoption (Kontura, Rivena, Regalia, Bo
    Haftunterlage je m².
 2. Vlies- und Haftunterlage-Produkt: der Kippkante-Artikel von A (`TEPKIPKA`) enthaelt schon Antirutschvlies;
    Haftunterlage-Kandidaten SwitchTec Sigan Elements (bei A `ZUBSIELE`/`ZUBSIELEP`) oder AKO Prima.
-3. Kettelleisten: kein Artikel bei A; Fertiger klaeren (Alternative: Doellken TLE 55 Teppichsockelleiste).
+3. Kettelleisten: kein Artikel bei A; Fertiger klaeren (Alternative: Teppichsockelleiste eines Leistenherstellers).
 4. Bandfarben (Katalog: Einfassband 32, Paspel 8) und Garnfarbe beim Ketteln.
 5. Groesse: der Kettelartikel von A reicht bis 6 × 4 m, Vorgabe bis 10 × 5 m - bei A klaeren.
 6. Rund/Oval: Abrechnung nach tatsaechlicher Flaeche oder umschliessendem Rechteck.

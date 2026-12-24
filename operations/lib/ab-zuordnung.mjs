@@ -30,6 +30,7 @@
  */
 
 import { befundBeleg, sauberesBestellmass } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
+import { wirdGekettelt } from './kettelpuffer.mjs';
 
 const TAG = 864e5;
 
@@ -243,7 +244,9 @@ function mengeVergleich(p, b, streng = false) {
   const ist = zahl(p.menge);
   // Gebindeware: die AB nennt Gewicht oder Inhalt, bestellt sind Gebinde - Stueck mal Gebindegroesse in derselben Einheit.
   const gebinde = b.gebinde?.einheit === p.einheit && zahl(b.gebinde?.menge) && zahl(b.menge?.stueck) ? b.menge.stueck * b.gebinde.menge : null;
-  const soll = p.einheit === 'm2' ? zahl(b.menge?.m2) : p.einheit === 'm' ? lfm : ['stk', 'paket', 'rolle', 'eimer'].includes(p.einheit) ? zahl(b.menge?.stueck) : ['kg', 'l'].includes(p.einheit) ? gebinde : null;
+  // Ueber den Kettler ist das Stueck bestellt, nicht die verkaufte Flaeche: ohne Mass auf der AB zaehlt die Flaeche des Bestellmasses.
+  const stueckM2 = streng && bestellt ? Math.round(bestellt.b * bestellt.l * (b.bestellmass.gemeinsam ? 1 : b.bestellmass.stueck)) / 1e4 : null;
+  const soll = p.einheit === 'm2' ? stueckM2 ?? zahl(b.menge?.m2) : p.einheit === 'm' ? lfm : ['stk', 'paket', 'rolle', 'eimer'].includes(p.einheit) ? zahl(b.menge?.stueck) : ['kg', 'l'].includes(p.einheit) ? gebinde : null;
   if (ist === null || soll === null || !(soll > 0)) return { urteil: null, ueber: null };
   if (p.einheit === 'm2' ? flaechePasst(ist, soll) : nahMenge(ist, soll)) {
     if (streng && lfm && masseAb.length) return { urteil: null, ueber: null, grund: 'Menge passt, aber die Länge auf der AB nicht zu den bestellten Laufmetern' };
@@ -418,6 +421,9 @@ export function offenePositionenAus(auftraege = [], statusAlle = {}) {
       const bm = p.bestellmenge ?? {};
       const stueckEinheit = /^(stueck|stk|st)$/i.test(String(bm.einheit ?? ''));
       const masse = [];
+      const bestellmass = eintrag?.status ? sauberesBestellmass(eintrag.bestellmass) : null;
+      // Bis 24.12.2026 stand im Bestellmass die Flaeche in 0,01 m2 als Stueckzahl: eine Zeile Massware ist ein Stueck.
+      if (bestellmass && e === '× 0,01 m²' && bestellmass.stueck === n) bestellmass.stueck = 1;
       for (const zeile of p.ausfuehrung ?? []) { const m = /Fertigma(?:ß|ss)/i.test(zeile) && MASS.exec(zeile); if (m) masse.push({ laengeCm: Number(m[1]), breiteCm: Number(m[2]) }); }
       return {
         orderId: p.orderId ?? null, orderName: p.orderName ?? null, lineItemId: p.lineItemId, lieferant: p.lieferant, bestelltAm: eintrag?.bestelltAm ?? null, bestellungVom: p.orderDatum ?? null,
@@ -431,7 +437,9 @@ export function offenePositionenAus(auftraege = [], statusAlle = {}) {
         gebinde: gebindeAus(p.farbe),
         // Fertigmass des Kunden; das gespeicherte Bestellmass (beim gemeinsamen Zuschnitt das eine Stueck fuer alle) steht getrennt.
         masse,
-        bestellmass: eintrag?.status ? sauberesBestellmass(eintrag.bestellmass) : null,
+        bestellmass,
+        // Fuer die Rohstueck-Regel (ab-abgleich.mjs): unser Kettler schneidet das Fertigmass aus dem gelieferten Stueck.
+        gekettelt: wirdGekettelt(p.ausfuehrung), florVerlauf: p.florVerlauf === true,
       };
     }));
 }

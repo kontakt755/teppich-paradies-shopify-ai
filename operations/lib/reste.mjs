@@ -133,7 +133,7 @@ export function abgleichIndex(produkte = []) {
  * @param {object} q
  * @param {string} q.qualitaet   z. B. "Doria" oder die Bezeichnung des Herstellers; leer mit
  *   Hersteller: alles von diesem Hersteller bei A/C
- * @param {string} [q.hersteller] z. B. "AW", "Associated Weavers", "ITC"
+ * @param {string} [q.hersteller] z. B. "XY", "Xantos Yarns", "ITC"
  * @param {string} [q.farbnummer]
  * @param {'alle'|'eins'} [q.modus]  'eins': ein Kennwort reicht (automatischer Abgleich, dort
  *   sind Hersteller und Farbnummer Pflicht)
