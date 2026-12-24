@@ -1,8 +1,11 @@
 {%- doc -%}
   Sonderoeffnungszeiten des Fachgeschaefts, gleich wie im Google-
   Unternehmensprofil. Eingetragen sind die gesetzlichen Feiertage 2027 in
-  Brandenburg von Montag bis Samstag (sonntags ist ohnehin zu). 24.12. und
-  31.12., Brueckentage und Betriebsferien erst nach Ansage des Inhabers.
+  Brandenburg von Montag bis Samstag (sonntags ist ohnehin zu), Brueckentage
+  und Betriebsferien erst nach Ansage des Inhabers.
+  MERKPOSTEN: Jahresende 2027 (24., 25., 31.12. und 01.01.2028) bis Anfang
+  Dezember 2027 gemeinsam eintragen. Nur der 25.12. laese sich wie
+  "Heiligabend offen".
   Format je Eintrag: Datum|Name|oeffnet|schliesst (00:00|00:00 = geschlossen).
   Vergangene Tage fallen von selbst heraus; die Liste jaehrlich fortschreiben
   und mit dem Google-Profil abgleichen.
@@ -13,7 +16,7 @@
     (vor Weihnachten also auch Silvester), verkuerzte Tage je ein Satz.
 {%- enddoc -%}
 {%- liquid
-  assign tpst_liste = '2027-03-26|Karfreitag|00:00|00:00,2027-03-29|Ostermontag|00:00|00:00,2027-05-01|Tag der Arbeit|00:00|00:00,2027-05-06|Christi Himmelfahrt|00:00|00:00,2027-05-17|Pfingstmontag|00:00|00:00,2027-12-25|1. Weihnachtsfeiertag|00:00|00:00' | split: ','
+  assign tpst_liste = '2027-03-26|Karfreitag|00:00|00:00,2027-03-29|Ostermontag|00:00|00:00,2027-05-01|Tag der Arbeit|00:00|00:00,2027-05-06|Christi Himmelfahrt|00:00|00:00,2027-05-17|Pfingstmontag|00:00|00:00' | split: ','
   assign tpst_jetzt = 'now' | date: '%s' | plus: 0
   assign tpst_bald = tpst_jetzt | plus: 864000
   assign tpst_zu = ''
