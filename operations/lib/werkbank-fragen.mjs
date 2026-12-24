@@ -23,7 +23,9 @@ const FRAGE_MAX = 600;
 const TITEL_MAX = 160;
 const LABEL_MAX = 80;
 const BESCHREIBUNG_MAX = 300;
-const FREITEXT_MAX = 1000;
+// Antwort des Menschen: gross genug, dass auch ein Klick auf mehrere lange Optionen (Hook antworten-merken) hineinpasst.
+const ENTSCHEIDUNG_MAX = 4000;
+const GRUND_MAX = 1000;
 
 export function fragenPfad(privatDir) {
   return path.join(privatDir || process.env.TP_PRIVAT_DIR || path.join(os.homedir(), 'teppich-paradies-analyse'), 'werkbank-fragen.json');
@@ -104,7 +106,9 @@ function sichtbarKuerzen(t, max) {
 const neueId = (fragen, kopf) => `${kopf}-${Math.max(0, ...fragen.filter(f => f.id.startsWith(`${kopf}-`)).map(f => Number(f.id.slice(kopf.length + 1)) || 0)) + 1}`;
 
 const roh = wert => String(wert ?? '').replace(/\r\n?/g, '\n').trim();
-const zuLangMeldung = liste => new WerkbankFrageFehler(`Zu lang, nichts gespeichert: ${liste.map(z => `${z.feld} hat ${z.laenge} Zeichen, erlaubt sind ${z.max}`).join('; ')}. Bitte kürzer fassen.`);
+const zuLangMeldung = (liste, rat = 'Bitte kürzer fassen.') => new WerkbankFrageFehler(`Zu lang, nichts gespeichert: ${liste.map(z => `${z.feld} hat ${z.laenge} Zeichen, erlaubt sind ${z.max}`).join('; ')}. ${rat}`);
+// Der Lauf liest nur diese Meldung: Ohne den zweiten Satz stuende der Eintrag auf "wartet", und die Frage gaebe es nirgends.
+const RAT_WERKBANK_LAUF = `Label höchstens ${LABEL_MAX} Zeichen. Kürzer formulieren und erneut aufrufen; den Werkbank-Eintrag erst auf ‚wartet‘ setzen, wenn eine q-Nummer ausgegeben wurde.`;
 
 /** Fuer alles, was ein Mensch entschieden hat: nie kuerzen, sonst fehlte einer Freigabe ihre Einschraenkung. */
 function ungekuerzt(wert, max, feld) {
@@ -135,7 +139,7 @@ function geprueft(eingabe, { titelPflicht, kuerzen = false }) {
   const optionen = (Array.isArray(eingabe.optionen) ? eingabe.optionen : [])
     .map((o, i) => ({ label: text(o?.label, LABEL_MAX, `optionen[${i + 1}].label`, { fest: true }), beschreibung: text(o?.beschreibung, BESCHREIBUNG_MAX, `optionen[${i + 1}].beschreibung`) }))
     .filter(o => o.label);
-  if (zuLang.length) throw zuLangMeldung(zuLang);
+  if (zuLang.length) throw zuLangMeldung(zuLang, kuerzen ? RAT_WERKBANK_LAUF : undefined);
   if (optionen.length < 2 || optionen.length > 4) throw new WerkbankFrageFehler('2 bis 4 Optionen mit label nötig');
   if (new Set(optionen.map(o => o.label)).size !== optionen.length) throw new WerkbankFrageFehler('Optionen brauchen verschiedene Labels');
   const empfehlung = roh(eingabe.empfehlung ?? optionen[0].label);
@@ -205,7 +209,7 @@ export function frageBeantworten(datei, { id, label, freitext = '' } = {}, { von
       const ersatz = f.zurueckgezogen.ersetztDurch;
       throw new WerkbankFrageFehler(`Diese Frage wurde zurückgezogen${ersatz ? ` und durch ${ersatz} ersetzt – bitte neu laden` : ''}.`);
     }
-    const frei = ungekuerzt(freitext, FREITEXT_MAX, 'freitext');
+    const frei = ungekuerzt(freitext, ENTSCHEIDUNG_MAX, 'freitext');
     const gewaehlt = String(label || '');
     if (gewaehlt && !f.optionen.some(o => o.label === gewaehlt)) throw new WerkbankFrageFehler('Unbekannte Option');
     if (frei && !f.freitextErlaubt) throw new WerkbankFrageFehler('Freitext ist bei dieser Frage nicht vorgesehen.');
@@ -218,7 +222,7 @@ export function frageBeantworten(datei, { id, label, freitext = '' } = {}, { von
 
 /** Fuer Zurueckziehen und Berichtigen: nur eine offene Frage, nur mit Grund und Name. `aendern` bekommt Frage, Vermerk und alle Eintraege, sein Ergebnis wird zurueckgegeben. */
 function offeneAendern(datei, { id, grund, von }, jetzt, aendern) {
-  const vermerk = { grund: text(grund, FREITEXT_MAX), von: text(String(von ?? '').replace(/\s+/g, ' '), 60), am: jetzt.toISOString() };
+  const vermerk = { grund: text(grund, GRUND_MAX), von: text(String(von ?? '').replace(/\s+/g, ' '), 60), am: jetzt.toISOString() };
   if (!vermerk.grund) throw new WerkbankFrageFehler('grund fehlt');
   if (!vermerk.von) throw new WerkbankFrageFehler('von fehlt (wer ändert die Frage?)');
   return mitSperre(datei, () => {
@@ -279,7 +283,7 @@ export function entscheidungMerken(datei, eingabe = {}, { jetzt = new Date() } =
   // Beim gespeicherten Klick ist das Thema nur die Ueberschrift (oft die ganze Frage), sie darf sichtbar gekuerzt werden.
   const thema = roh(eingabe.thema);
   const titel = klick && thema.length > TITEL_MAX ? sichtbarKuerzen(thema, TITEL_MAX) : ungekuerzt(thema, TITEL_MAX, 'thema');
-  const antwort = ungekuerzt(eingabe.entscheidung, FREITEXT_MAX, 'entscheidung');
+  const antwort = ungekuerzt(eingabe.entscheidung, ENTSCHEIDUNG_MAX, 'entscheidung');
   const von = text(eingabe.von, 60);
   if (titel.length < 3) throw new WerkbankFrageFehler('thema fehlt');
   if (!antwort) throw new WerkbankFrageFehler('entscheidung fehlt');

@@ -4051,10 +4051,11 @@ Benutzer beantwortet sie unter „Entscheidungen“, der nächste Lauf macht wei
 - **Befehl:** `npm run -s werkbank:frage -- neu --datei <json> | offen | beantwortet | uebernommen <id>`. Gleiche offene
   Frage zur selben Aufgabe wird nicht doppelt angelegt.
 - **Länge (24.12.2026):** Titel 160, Frage 600, Label 80, Beschreibung 300 Zeichen. Freitext und gemerkte
-  Entscheidung 1.000. `entscheidungen -- fragen`, `berichtigen`, `merken` und `antwort` brechen bei zu langem Text ab und
+  Entscheidung 4.000 (das Eingabefeld im Control Center 1.000). `entscheidungen -- fragen`, `berichtigen`, `merken` und `antwort` brechen bei zu langem Text ab und
   speichern nichts, auch bei Fragen mit `werkbankId`. Nur `werkbank:frage -- neu` kürzt Titel, Frage und Beschreibung an
   einer Satzgrenze mit „ […]“, vermerkt die Felder in `gekuerzt` und die Prüfsumme des vollen Textes in `frageSumme` (für
-  Dubletten und `merken --frage`); ein zu langes Label ist auch dort ein Fehler. Die Karte zeigt „Text gekürzt, vollständig
+  Dubletten und `merken --frage`); ein zu langes Label ist auch dort ein Fehler, die Meldung sagt dem Lauf,
+  was zu tun ist. Die Karte zeigt „Text gekürzt, vollständig
   in der Werkbank“. `offen` nennt Altfälle, die möglicherweise abgeschnitten sind. Ist ein gespeicherter Klick zu lang,
   meldet der Hook das im Chat; das Control Center zeigt den Fehler (400) und lässt den Text stehen.
 - **Entscheidungsliste aller Chats (23.12.2026):** `npm run -s entscheidungen -- suchen | offen | merken | fragen | antwort | zurueckziehen | berichtigen`

@@ -108,7 +108,7 @@ test('fragen mit werkbankId kuerzt nicht, sondern bricht ab', t => {
   assert.equal(u.lauf('fragen', '--datei', u.json({ ...FRAGE, werkbankId: 'w-901' })), 'q-w-901-1');
 });
 
-const FREIGABE = `Freigegeben. ${SATZ.repeat(40)}Aber nur bis Regal 5.`;
+const FREIGABE = `Freigegeben. ${SATZ.repeat(140)}Aber nur bis Regal 5.`;
 
 test('merken und antwort: zu lange Entscheidung wird abgewiesen, die Einschraenkung am Ende faellt nie still weg', t => {
   const u = umgebung(t);
@@ -116,20 +116,23 @@ test('merken und antwort: zu lange Entscheidung wird abgewiesen, die Einschraenk
   const alt = JSON.parse(fs.readFileSync(u.datei, 'utf8')); alt.fragen[0].freitextErlaubt = true;
   fs.writeFileSync(u.datei, JSON.stringify(alt));
   const vorher = fs.readFileSync(u.datei, 'utf8');
-  assert.throws(() => u.lauf('merken', '--thema', 'Regal', '--entscheidung', FREIGABE, '--von', 'Ina'), new RegExp(`entscheidung hat ${FREIGABE.length} Zeichen, erlaubt sind 1000`));
+  assert.throws(() => u.lauf('merken', '--thema', 'Regal', '--entscheidung', FREIGABE, '--von', 'Ina'), new RegExp(`entscheidung hat ${FREIGABE.length} Zeichen, erlaubt sind 4000`));
   assert.throws(() => u.lauf('merken', '--thema', genau(161), '--entscheidung', 'ja', '--von', 'Ina'), /thema hat 161 Zeichen, erlaubt sind 160/);
   assert.throws(() => u.lauf('merken', '--thema', 'Regal', '--frage', genau(601), '--entscheidung', 'ja', '--von', 'Ina'), /frage hat 601 Zeichen, erlaubt sind 600/);
-  assert.throws(() => u.lauf('antwort', 'q-chat-1', '--label', 'Ja', '--freitext', FREIGABE, '--von', 'Ina'), new RegExp(`freitext hat ${FREIGABE.length} Zeichen, erlaubt sind 1000`));
+  assert.throws(() => u.lauf('antwort', 'q-chat-1', '--label', 'Ja', '--freitext', FREIGABE, '--von', 'Ina'), new RegExp(`freitext hat ${FREIGABE.length} Zeichen, erlaubt sind 4000`));
   assert.equal(fs.readFileSync(u.datei, 'utf8'), vorher, 'nichts gespeichert, Frage bleibt offen');
   // Ein Formular schickt Umbrueche als zwei Zeichen, gezaehlt wird wie im Eingabefeld.
-  frageBeantworten(u.datei, { id: 'q-chat-1', label: 'Ja', freitext: genau(1000).replace('xxx', 'x\r\nx') });
-  u.lauf('merken', '--thema', 'Regal', '--entscheidung', genau(1000), '--von', 'Ina');
-  assert.deepEqual(leseAlleFragen(u.datei).map(f => f.antwort.freitext.length), [1000, 1000], 'genau an der Grenze');
+  frageBeantworten(u.datei, { id: 'q-chat-1', label: 'Ja', freitext: genau(4000).replace('xxx', 'x\r\nx') });
+  u.lauf('merken', '--thema', 'Regal', '--entscheidung', genau(4000), '--von', 'Ina');
+  assert.deepEqual(leseAlleFragen(u.datei).map(f => f.antwort.freitext.length), [4000, 4000], 'genau an der Grenze');
 });
 
 test('Hook fuer Klicks: zu lange Entscheidung wird gemeldet, langes Thema sichtbar gekuerzt', t => {
   const u = umgebung(t);
   const klick = (question, description) => hookLauf(JSON.stringify({ tool_name: 'AskUserQuestion', tool_response: { questions: [{ question, options: [{ label: 'Ja', description }] }], answers: { [question]: 'Ja' } } }), { datei: u.datei });
+  assert.equal(klick('Tisch bauen?', 'Erklärung '.repeat(140)).fehler, null, 'ein Klick mit 1.400 Zeichen wird ganz gespeichert');
+  assert.ok(leseAlleFragen(u.datei)[0].antwort.freitext.length > 1400);
+  fs.rmSync(u.datei);
   assert.match(klick('Regal bauen?', FREIGABE).fehler, /entscheidung hat \d+ Zeichen/);
   assert.equal(fs.existsSync(u.datei), false);
   assert.equal(klick(SATZ.repeat(8), 'kurz').fehler, null);
@@ -157,7 +160,8 @@ test('zu lange Labels: auch der Werkbank-Lauf bricht mit Meldung ab, keine Bedin
   const u = umgebung(t);
   const label = ende => `Ja, alle Punkte aus der Liste wie besprochen umsetzen. Ausnahme ist der Punkt ${ende}`;
   assert.throws(() => u.neu({ frage: SATZ.repeat(30), optionen: [{ label: label('drei') }, { label: label('vier') }], empfehlung: label('drei') }),
-    /optionen\[1\]\.label hat 8\d Zeichen, erlaubt sind 80; optionen\[2\]\.label/);
+    /optionen\[1\]\.label hat 8\d Zeichen, erlaubt sind 80; optionen\[2\]\.label.*Label höchstens 80 Zeichen\. Kürzer formulieren und erneut aufrufen; den Werkbank-Eintrag erst auf ‚wartet‘ setzen, wenn eine q-Nummer ausgegeben wurde\.$/);
+  assert.throws(() => u.lauf('fragen', '--datei', u.json({ ...FRAGE, optionen: [{ label: label('drei') }, { label: 'Nein' }], empfehlung: 'Nein' })), /Bitte kürzer fassen\.$/, 'der Rat gilt nur dem Werkbank-Lauf');
   assert.equal(fs.existsSync(u.datei), false);
 });
 
