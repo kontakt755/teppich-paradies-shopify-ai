@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import { EventEmitter } from 'node:events';
 import { SCHLIESST, betreffMit, gruppeVon, kurzZeit, offenerPlatzhalter, teileZitat, ungeoeffneteMails, verlaufMit, verlinkt, vorgangStand } from '../lib/ladenpost.mjs';
 import { createLadenpost } from '../../../scripts/ladenpost-api.mjs';
 import * as echt from '../../../operations/lib/ladenpost.mjs';
@@ -13,6 +14,16 @@ import * as schreib from '../../../operations/lib/ladenpost-schreiben.mjs';
 import { leseVorgaenge, vorgaengePfad } from '../../../operations/lib/ladenpost-vorgaenge.mjs';
 import { ladenPostfachPfad } from '../../../operations/lib/laden-mails.mjs';
 import { lesePostfach, postfachPfad } from '../../../operations/lib/nachfass-versand.mjs';
+
+// Postfach nicht erreichbar, ohne Netz: die Verbindung meldet sofort denselben Fehler wie ein unbekannter Server
+// (getaddrinfo ENOTFOUND). So laeuft der echte Abruf samt Fehlerweg, aber kein Test haengt an der Namensaufloesung.
+const nichtErreichbar = () => {
+  const sock = new EventEmitter();
+  sock.write = () => true;
+  sock.destroy = () => {};
+  process.nextTick(() => sock.emit('error', Object.assign(new Error('getaddrinfo ENOTFOUND imap.example.invalid'), { code: 'ENOTFOUND' })));
+  return sock;
+};
 
 const ordner = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-ladenpost-'));
@@ -57,7 +68,8 @@ test('Kunde: Akte ueber die Adresse, bei Shop-Mails ueber die Bestellnummer; Aus
 
 test('Fehler: nie 502 (gilt als Neustart), ohne Zugangsdatei ein klarer Satz, kurze Suche abgelehnt', async () => {
   const dir = ordner();
-  const lib = { ...echt, ordnerListe: async () => { throw new Error('ECONNRESET geheim'); } };
+  // mailLesen bleibt der echte Abruf; nur die Verbindung ist ersetzt (Server nicht erreichbar).
+  const lib = { ...echt, ordnerListe: async () => { throw new Error('ECONNRESET geheim'); }, mailLesen: (z, a, o) => echt.mailLesen(z, a, { ...o, verbinden: nichtErreichbar }) };
   const post = createLadenpost({ api: {}, dir: () => dir, lib });
   await assert.rejects(post.ordner(), e => e.status === 503 && !/geheim/.test(e.message));
   await assert.rejects(post.liste({ q: 'ab' }), e => e.status === 400);
@@ -130,7 +142,7 @@ test('Senden: prueft vor dem Versand, traegt danach den Stand ein, zweiter Klick
   const dir = ordner();
   fs.writeFileSync(path.join(dir, 'laden-personen.json'), '["Person A"]');
   const gesendet = [];
-  const lib = { ...echt, mailLesen: async () => ({ gegenueber: { name: 'T', adresse: 'kunde@example.com' }, von: { name: 'T', adresse: 'kunde@example.com' }, betreff: 'Frage', am: '2026-12-20T10:00:00Z', text: 'Passt das?', an: 'laden@example.invalid', messageId: '<a@example.com>', referenzen: [], dateien: [] }) };
+  const lib = { ...echt, mailLesen: async () => ({ gegenueber: { name: 'T', adresse: 'kunde@example.com' }, von: { name: 'T', adresse: 'kunde@example.com' }, betreff: 'Frage', am: '2026-12-20T10:00:00Z', text: 'Passt das?', an: 'laden@example.invalid', messageId: '<a@example.com>', referenzen: [], dateien: [] }), juengsteMails: async () => [], mailsMit: async () => [] };
   const schreiben = { ...schreib, sendeLadenmail: async (_, m) => { gesendet.push(m); return { hinweis: null }; } };
   const post = createLadenpost({ api: { kundenDetail: () => ({}), kundenSuche: () => ({}) }, dir: () => dir, lib, schreiben });
   const gut = { sendeId: 'abcdefgh-12345678', art: 'antwort', id: 'a', an: 'kunde@example.com', kopie: '', betreff: 'AW: Frage', text: 'Ja.', wer: 'Person A' };
@@ -321,7 +333,7 @@ test('Arbeitsliste: Einsortieren, Alter, Weiterleiten, Unzustellbares, Hauptpost
   let jetzt = new Date('2026-12-22T10:00:00Z');
   const ein = (id, adresse, am, mehr = {}) => ({ id, adresse, am, name: '', betreff: id, vonUns: false, posteingang: true, ...mehr });
   let mails = [ein('neu', 'neu@example.com', '2026-12-22T09:00:00Z'), ein('alt', 'alt@example.com', '2026-11-25T09:00:00Z'), ein('rechnung', 'noreply@example.org', '2026-12-22T08:00:00Z'), ein('bounce', 'mailer-daemon@example.net', '2026-12-22T08:30:00Z')];
-  const lib = { ...echt, juengsteMails: async () => mails.map(m => ({ ...m })), mailLesen: async (_, { id }) => { const m = mails.find(x => x.id === id); return { gegenueber: { name: '', adresse: m.adresse }, von: { name: '', adresse: m.adresse }, betreff: id, am: m.am, text: 'x', an: '', referenzen: [], dateien: [] }; } };
+  const lib = { ...echt, mailsMit: async () => [], juengsteMails: async () => mails.map(m => ({ ...m })), mailLesen: async (_, { id }) => { const m = mails.find(x => x.id === id); return { gegenueber: { name: '', adresse: m.adresse }, von: { name: '', adresse: m.adresse }, betreff: id, am: m.am, text: 'x', an: '', referenzen: [], dateien: [] }; } };
   const schreiben = { ...schreib, verschiebe: async (_, { ziel }) => ({ nach: ziel, art: ziel === 'korb' ? 'papierkorb' : 'ordner' }), sendeLadenmail: async () => ({ hinweis: null }) };
   const post = createLadenpost({ api: { kundenDetail: () => ({}), kundenSuche: () => ({}) }, dir: () => dir, lib, schreiben, now: () => jetzt });
   const wo = async () => Object.fromEntries((await post.vorgaenge()).vorgaenge.map(v => [v.adresse, v.stand.art]));
@@ -396,7 +408,7 @@ test('Neue Mail an einen Kunden, dessen Frage laengst beantwortet ist: Warten au
   fs.writeFileSync(path.join(dir, 'laden-personen.json'), '["Person A"]');
   fs.writeFileSync(path.join(dir, 'ladenpost-signatur.txt'), 'Testladen');
   const m = (id, am, vonUns) => ({ id, adresse: 'kunde@example.com', am, name: '', betreff: id, vonUns, posteingang: !vonUns });
-  const lib = { ...echt, juengsteMails: async () => [m('a', '2026-12-20T09:00:00Z', false), m('b', '2026-12-20T12:00:00Z', true)], mailLesen: async () => ({ gegenueber: { name: '', adresse: 'kunde@example.com' }, betreff: 'a', am: '2026-12-20T09:00:00Z', text: '' }) };
+  const lib = { ...echt, mailsMit: async () => [], juengsteMails: async () => [m('a', '2026-12-20T09:00:00Z', false), m('b', '2026-12-20T12:00:00Z', true)], mailLesen: async () => ({ gegenueber: { name: '', adresse: 'kunde@example.com' }, betreff: 'a', am: '2026-12-20T09:00:00Z', text: '' }) };
   const post = createLadenpost({ api: { kundenDetail: () => ({}), kundenSuche: () => ({}) }, dir: () => dir, lib, schreiben: { ...schreib, sendeLadenmail: async () => ({ hinweis: null }) }, now: () => new Date('2026-12-22T10:00:00Z') });
   await post.vorgang({ id: 'a', aktion: 'angerufen', wer: 'Person A' });
   await post.senden({ sendeId: 'neumail0-12345678', art: 'neu', an: 'kunde@example.com', kopie: '', betreff: 'Auskunft', text: 'T', wer: 'Person A' });
