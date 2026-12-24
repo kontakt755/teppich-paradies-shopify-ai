@@ -413,18 +413,12 @@ Höchstens fünf Einträge; jeder Eintrag zeigt die Gründe.
 Zugänge und Anmeldung: Abschnitt 1e. Ohne Zugang und ohne Passwort (nur am Mac, `127.0.0.1`) gilt der
 Standardbetrieb wie ein Inhaber.
 
-**Notzugang am Laden-PC (seit 2026-12-23, Paket CC-ROLLEN-BAU).** Am Laden-PC arbeiten alle mit dem
-Einzelpasswort (Inhaber 23.12.: keine neuen Benutzer). Der Notzugang meldet sich als `inhaber` **ohne Kürzel**
-und hat dieselben Rechte wie der Inhaber, mit einer Ausnahme: Technik-Aufgaben (GitHub) nur lesen. Der Server lehnt
-`tasks/<n>/transition|assign|comment` am Notzugang ab (`istNotzugang`, `darfPfad`); die Oberfläche fragt
-`darfTechnikFreigeben()` (`kern/sitzung.mjs`) und zeigt dort keine Knöpfe, `openActionDialog` öffnet keinen Dialog.
-Das schützt vor Fehlklicks am gemeinsamen Rechner, nicht vor Absicht: `team/aendern` (Inhaber anlegen) sowie die
-Freigabe von Sammelüberweisung und Fluffy-Aktionen bleiben am Notzugang offen (Entscheidung des Inhabers). „Vorbereitet – nur noch prüfen“ erscheint auf „Heute“ und „Laden“ für
-alle außer „lesen“ mit den Arten des Ladens (`/api/freigaben/liste?fuer=laden`, `quellenFuerAnsicht` in
-`operations/lib/freigabe-liste.mjs`); unter „Entscheidungen“ sieht der Notzugang weiter alle Arten. Technik-Freigaben
-(GitHub) stehen in der Sicht „Technik“. Startseite je Rechner: Haken auf „Laden“ (`localStorage` `tp-startseite`,
-`kern/router.mjs`). Kennwort eines eigenen Zugangs vergessen: der Notzugang setzt es unter „Zugänge“ (`#/team`) neu,
-am Mac geht es mit `npm run benutzer -- passwort <kürzel>`.
+**Gemeinsamer Zugang am Laden-PC (seit 2026-12-23, Paket CC-ROLLEN-BAU).** Technik-Aufgaben (GitHub) sind dort nur
+lesbar; durchgesetzt im Server (`darfPfad`), die Oberfläche fragt `darfTechnikFreigeben()` (`kern/sitzung.mjs`).
+„Vorbereitet – nur noch prüfen“ erscheint auf „Heute“ und „Laden“ für alle außer „lesen“ mit den Arten des Ladens
+(`/api/freigaben/liste?fuer=laden`, `quellenFuerAnsicht` in `operations/lib/freigabe-liste.mjs`). Technik-Freigaben (GitHub)
+stehen in der Sicht „Technik“. Startseite je Rechner: Haken auf „Laden“ (`localStorage` `tp-startseite`, `kern/router.mjs`).
+Kennwort eines eigenen Zugangs vergessen: `npm run benutzer -- passwort <kürzel>`.
 
 Externe Schreibaktionen zu Shopify/Google finden **nicht** im Control Center statt (weiterhin nur über
 den Workflow mit Gates). Das Control Center schreibt ausschließlich Labels, Assignees und Kommentare nach GitHub.
