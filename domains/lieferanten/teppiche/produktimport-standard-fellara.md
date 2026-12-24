@@ -7,7 +7,8 @@ erreichen. Lieferantennamen, Marken und Pfade stehen nur lokal:
 
 Vorher lesen: `domains/shopify/produktimport-arbeitsweise.md`, Skill `produktimport`,
 `importplan-2026-09.md`, `draft-product-groups-2026-09.json` (76 Gruppen, 584 SKUs),
-`import-snapshot-2026-09.json`, `domains/shopify/dekofell-template.md`.
+`import-snapshot-2026-09.json`, `domains/shopify/dekofell-template.md`. Die beiden JSON-Dateien
+liegen nur privat (`domains/lieferanten/AUSGELAGERT.md`).
 
 ## Ablauf und Freigabe
 
@@ -63,17 +64,9 @@ Merges nach `main` blockt der Auto-Modus ohne ausdrueckliche Freigabe im Chat.
 
 ## Preisregel (Inhaber 2026-09-30 fuer Fellara)
 
-Lieferant B berechnet je Sendung eine Dropship-Gebuehr (Betrag lokal). Sie wird voll auf den
-Artikel umgelegt, damit eine Einzelbestellung dieselbe Marge wie beim UVP ohne Gebuehr hat:
-
-`VK = UVP + (Gebuehr netto − Versandertrag netto) × 1,19`, auf ,99 aufgerundet.
-
-Fellara: +9,29 € auf UVP (5,99 → 15,99; 11,99 → 21,99; 19,99 → 29,99).
-
-**Bestaetigt 2026-09-30 fuer alle Artikel von Lieferant B:** unter 50 € Endpreis +9,29 €,
-ab 50 € Endpreis (Versand frei, kein Versandertrag) +14,28 €, jeweils auf ,99 aufrunden.
-Die Schwelle richtet sich nach dem **Endpreis**: UVP 49 → 58,29 waere ≥ 50, also 49 + 14,28
-→ 63,99; UVP 39 → 48,99.
+Der Verkaufspreis ist **nicht** der unveraenderte UVP. Die Regel steht nur privat in
+`lieferantendaten/PREISREGELN.md` (Abschnitt Lieferant B). Bestaetigt 2026-09-30 fuer alle Artikel
+von Lieferant B; massgeblich ist der **Endpreis**.
 
 ## Groessen (Inhaber 2026-09-30)
 

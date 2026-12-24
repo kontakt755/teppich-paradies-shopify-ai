@@ -369,7 +369,8 @@ test('Weg 11 Nachtrag während wir antworten, danach eine neuere Mail in den Pap
   s.weiter(3_600_000);
   const m3 = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Urlaubsfoto' });
   await s.uebersicht();
-  await s.post.verschieben({ id: m3.id, ziel: 'Papierkorb', wer: 'Ben' });
+  // Ben wirft mit dem Klick-Stand seiner Zeile weg (wie die Ansicht; ohne ihn fragt der Dienst seit LP-LUECKEN-6, weil Anna sich kuemmert).
+  await s.post.verschieben({ id: m3.id, ziel: 'Papierkorb', wer: 'Ben', klick: (await zeile(s)).klick });
   assert.notEqual(await wo(s), 'erledigt', 'niemand hat den Nachtrag geöffnet');
   assert.equal((await zeile(s)).stand.grund, 'Antwort da');
 });

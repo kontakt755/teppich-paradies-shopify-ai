@@ -1,7 +1,7 @@
 # Werbemessung Ende zu Ende – Befund 06.12.2026
 
 Masterplan P0 „Werbung messen“, Werkbank w-111, w-502, w-503. Nur gelesen:
-Google Ads per GAQL (Konto 334-557-2870), GA4 per Data API (Property
+Google Ads per GAQL (Kontonummer privat), GA4 per Data API (Property
 395238136), Shopify Admin API (Bestellungen, ShopifyQL), Live-Shop mit und
 ohne Einwilligung. In Google Ads, GA4 und Shopify-Admin wurde nichts geändert.
 
@@ -17,9 +17,9 @@ sendet der Shop gar nichts an Google.
 
 | Befund | Ursache (belegt) | Stand |
 |---|---|---|
-| 1. Nur die Markenkampagne hat Conversion-Wert | Die übrigen Käufe mit eigenem Anzeigenklick 26.11.–02.12. waren Musterbestellungen (0 €). Einziger Warenkauf mit eigenem Anzeigenklick: #1245, 654,81 €, Marke – in GA4 `purchase`, „Kauf Ware“ und „Google Shopping App Purchase“ mit demselben Wert. Davor am 22.11.: Teppich nach Maß 102 € (GA4) bzw. 526,93 € (App) mit Wert. | Messung richtig, kein Fehler |
+| 1. Nur die Markenkampagne hat Conversion-Wert | Die übrigen Käufe mit eigenem Anzeigenklick 26.11.–02.12. waren Musterbestellungen (0 €). Einziger Warenkauf mit eigenem Anzeigenklick: eine Bestellung über die Marke – in GA4 `purchase`, „Kauf Ware“ und „Google Shopping App Purchase“ mit demselben Wert. Davor am 22.11.: Teppich nach Maß in GA4 und App mit unterschiedlichem Wert. | Messung richtig, kein Fehler |
 | 2. `tp_lead_form_submit` (7898614231) zählt nie | Bis 02.12. gab es keine Anfrage über eine **eigene** Anzeige. Die Anfragen mit `google / cpc` kamen über die Kampagnen „Treppenverlegung“ (20.11., 2×) und „Teppich-Paradies Oranienburg GmbH“ (29.11., 4×) – beide nicht in unserem Konto (Liste `SELECT campaign.name FROM campaign`), also aus einem fremden Anzeigenkonto (Dienstleister). Solche Klicks kann unser Konto nie zählen. Die erste Anfrage über eine eigene Anzeige (03.12., „TP \| Search \| Teppichboden Produkte“) hat Ads gezählt: Import-Aktion 1 Conversion, „Kontaktformular“ (sekundär) ebenfalls 1. | Funktioniert seit Beginn; Sandbox-Vermutung widerlegt |
-| 3. Herkunft bezahlter Klicks in Shopify kaputt | Konto-Suffix war 26.11.–03.12. auf `utm_term={keyword}` gekürzt (w-502). Seit 03.12. abends steht wieder das volle Suffix mit `utm_campaign={campaignid}`. Sitzungen mit `gad_campaignid`: 02.12. 0 mit `cpc`, 04.12. 45, 05.12. 78, 06.12. 56. Bestellung #1270 (05.12.) trägt `utm_campaign=24305735405`. | Behoben in Google Ads (03.12.) |
+| 3. Herkunft bezahlter Klicks in Shopify kaputt | Konto-Suffix war 26.11.–03.12. auf `utm_term={keyword}` gekürzt (w-502). Seit 03.12. abends steht wieder das volle Suffix mit `utm_campaign={campaignid}`. Sitzungen mit `gad_campaignid`: 02.12. keine mit `cpc`, ab 04.12. täglich viele. Eine Bestellung vom 05.12. trägt `utm_campaign=<Kampagnen-ID>`. | Behoben in Google Ads (03.12.) |
 
 GA4 bestätigt die Klick-ID indirekt: Die Sitzungskampagne der Anfrage vom
 03.12. heißt „TP | Search | Teppichboden Produkte“. Diesen Namen kennt GA4 nur
@@ -42,9 +42,9 @@ landen also in derselben Sitzung wie der Anzeigenklick.
 
 ## Die echte Lücke: Käufe ohne Einwilligung
 
-Web-Warenkäufe 26.11.–06.12.: 16. Davon ohne jedes GA4-`purchase` und ohne
-Besucherreise in Shopify (`customerJourneySummary.firstVisit = null`): 7
-(#1236, #1243 924,15 €, #1257, #1258, #1262, #1268, #1269). Ob diese
+Von den Web-Warenkäufen vom 26.11. bis 06.12. hat ein spürbarer Teil weder ein
+GA4-`purchase` noch eine Besucherreise in Shopify
+(`customerJourneySummary.firstVisit = null`; Bestellnummern privat). Ob diese
 Käufer abgelehnt haben, ist nicht beweisbar (siehe Gedächtnis
 `ga4_luecke_consent_unbekannt`), das Muster passt aber: Ohne Einwilligung lädt
 der Shop keine Google-Tags, auch keine einwilligungslosen Pings. Ob einer

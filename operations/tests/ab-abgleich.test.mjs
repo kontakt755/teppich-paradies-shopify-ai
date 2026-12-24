@@ -496,3 +496,67 @@ test('Neue Fassung mit gleicher AB-Nummer: die Abweichung der alten bleibt, bis 
   // an der Bestellung: steht als fruehere Fassung unter der neuesten AB
   assert.deepEqual(ungeklaerteAeltere(ungelesen.befunde, { belegId: 'v2', datum: '2099-03-14T08:00:00Z', orderId: O1, lieferant: 'A' }).map(f => [f.belegId, f.neuereFassung]), [['v1', '2099-03-14T08:00:00Z']]);
 });
+
+// Rohstueck-Regel (w-505): ein bestaetigtes Stueck, aus dem unser Kettler mehrere Teppiche schneidet.
+const teppich = (id, w, l, teil = {}) => position({ lineItemId: id, titel: 'Testa Kettelteppich', gekettelt: true, masse: [{ laengeCm: w, breiteCm: l }], menge: { m2: Math.ceil(w * l / 100) / 100, lfm: null, stueck: null }, ...teil });
+
+test('Rohstueck: alle Fertigmasse passen zusammen in das bestaetigte Stueck - passt, und jede Position gilt als bestaetigt', () => {
+  const vier = [teppich('L1', 67, 310), teppich('L2', 67, 380), teppich('L3', 67, 190), teppich('L4', 67, 120, { menge: { m2: 0.94, lfm: null, stueck: null } })];
+  const f = einer(beleg([stueck(400, 280)]), vier);
+  assert.equal(f.stand, 'passt', JSON.stringify(f));
+  assert.deepEqual(f.positionen, ['L1', 'L2', 'L3', 'L4']);
+  assert.ok(f.verglichen.includes('Maß') && f.verglichen.includes('Farbe'));
+  // Der groesste passt schon allein (Laenge + Zugabe), die kleinen liegen daneben: sie fehlen dann nicht "auf keiner AB".
+  const daneben = einer(beleg([stueck(400, 323)]), [teppich('L1', 50, 80), teppich('L2', 80, 90), teppich('L3', 240, 320)]);
+  assert.equal(daneben.stand, 'passt', JSON.stringify(daneben));
+});
+
+test('Rohstueck zu klein, ohne Zugabe, falsche Farbe oder nicht gekettelt: bleibt eine Abweichung', () => {
+  const zwei = [teppich('L1', 140, 300), teppich('L2', 150, 300)];
+  assert.equal(einer(beleg([stueck(400, 296)]), zwei).stand, 'passt');
+  assert.deepEqual(arten(einer(beleg([stueck(400, 290)]), zwei).abweichungen), ['mass'], 'ohne die 3 cm Zugabe je Teppich reicht es nicht');
+  assert.deepEqual(arten(einer(beleg([{ ...stueck(400, 296), farbe: '045' }]), zwei).abweichungen).sort(), ['farbe', 'mass']);
+  assert.deepEqual(arten(einer(beleg([stueck(400, 296)]), zwei.map(p => ({ ...p, gekettelt: false }))).abweichungen), ['mass']);
+  assert.equal(einer(beleg([stueck(400, 296, 2)]), zwei).stand, 'abweichung', 'zwei solche Stuecke sind doppelt so viel');
+  const doppelt = [teppich('L1', 140, 300, { menge: { m2: 8.4, lfm: null, stueck: null } }), zwei[1]];
+  assert.equal(einer(beleg([stueck(400, 296)]), doppelt).stand, 'abweichung', 'drei Teppiche passen nicht in das Stueck fuer zwei');
+});
+
+test('Rohstueck groesser als noetig: bis 50 cm ein Hinweis, darueber weiter eine Abweichung', () => {
+  const einTeppich = teppich('L1', 50, 180);
+  assert.equal(einer(beleg([stueck(400, 53)]), einTeppich).stand, 'passt');
+  const f = einer(beleg([stueck(400, 75)]), einTeppich);
+  assert.deepEqual([f.stand, ...arten(f.hinweise)], ['hinweis', 'rohstueck_gross']);
+  assert.match(f.hinweise[0].text, /400 × 75 cm reicht, ist aber 22 cm länger als nötig/);
+  assert.equal(einer(beleg([stueck(400, 153)]), einTeppich).stand, 'abweichung');
+});
+
+test('Rohstueck: Flor-Verlauf wird nicht stillschweigend gedreht', () => {
+  const f = einer(beleg([stueck(400, 146)]), [teppich('L1', 70, 300, { florVerlauf: true }), teppich('L2', 70, 310, { florVerlauf: true })]);
+  assert.equal(f.stand, 'offen');
+  assert.match(f.offen[0].text, /gegen die Florrichtung/);
+});
+
+test('Rohstueck: eigene AB-Zeilen je Teppich und spaeter bestellte Teppiche bleiben getrennt', () => {
+  const zwei = [teppich('L1', 140, 200), teppich('L2', 70, 190)];
+  const je = einer(beleg([{ ...stueck(400, 143), pos: '1' }, { ...stueck(400, 73), pos: '2' }]), zwei);
+  assert.equal(je.stand, 'passt', JSON.stringify(je));
+  const spaeter = einer(beleg([stueck(400, 143)]), [zwei[0], { ...zwei[1], bestelltAm: '2099-03-15T09:00:00Z' }]);
+  assert.deepEqual(spaeter.positionen, ['L1'], 'nach der AB bestellt: nicht aus diesem Stueck');
+});
+
+test('Rohstueck mit gespeichertem Bestellmass: mehrere Raummasse in einem Stueck passen, ein einzelnes bleibt streng', () => {
+  const zwei = [mitBm({ bestellt: { b: 63, l: 250 }, kettel: { b: 60, l: 247 } }, { gekettelt: true, masse: [{ laengeCm: 60, breiteCm: 247 }], menge: { m2: 3, lfm: null, stueck: null } }),
+    mitBm({ bestellt: { b: 63, l: 447 }, kettel: { b: 60, l: 444 } }, { lineItemId: 'L2', gekettelt: true, masse: [{ laengeCm: 60, breiteCm: 444 }], menge: { m2: 3, lfm: null, stueck: null } })];
+  assert.equal(einer(beleg([stueck(500, 130)]), zwei).stand, 'passt');
+  assert.equal(einer(beleg([stueck(400, 130)]), zwei).stand, 'abweichung', '447 cm passen nicht in die Rollenbreite 400');
+  for (const [b, l] of [[230, 310], [243, 323]]) assert.equal(einer(beleg([stueck(b, l)]), mitBm({}, { gekettelt: true })).stand, 'abweichung', `${b} x ${l}`);
+});
+
+test('Ohne Mass auf der AB zaehlt die Flaeche des Bestellmasses, nicht die verkaufte Flaeche', () => {
+  const p = mitBm({ bestellt: { b: 400, l: 253 }, kettel: { b: 250, l: 350 }, volleBreite: true }, { masse: [{ laengeCm: 250, breiteCm: 350 }], menge: { m2: 8.75, lfm: null, stueck: null } });
+  assert.equal(einer(beleg([abPos({ menge: 10.12, masse: [] })]), p).stand, 'passt');
+  const zuWenig = einer(beleg([abPos({ menge: 8.75, masse: [] })]), p);
+  assert.deepEqual(arten(zuWenig.abweichungen), ['menge']);
+  assert.match(zuWenig.abweichungen[0].text, /AB 8,75 m², bestellt 10,12/);
+});

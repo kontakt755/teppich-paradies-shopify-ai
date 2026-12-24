@@ -199,6 +199,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   // Lieferanten-Stammdaten (Bestellweg, Ansprechperson, Kundennummer), die Basisadresse von
   // Lieferant A und die privaten Versandtarife - von Hand gepflegt, nirgends sonst.
   'lieferanten/stammdaten.json',
+  // Von Hand gepflegte Namenslisten und Ausnahmen (scripts/vertraulich-guard.mjs, masstepich:guard): nur hier.
+  'lieferanten/weitere-namen.json', 'vertraulich-guard.json', 'kettelservice/masstepich-konfig.json',
   // Lagerware-Regeln (#1995, operations/lib/lagerware.mjs): von Hand gepflegt, nur hier - fehlt die Datei,
   // geht Ware aus der eigenen Rolle wieder als Bestellung an den Lieferanten.
   'lieferanten/lagerware.json',

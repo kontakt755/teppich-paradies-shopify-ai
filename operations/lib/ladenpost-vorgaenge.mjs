@@ -135,12 +135,16 @@ const mitPlatz = platz => (platzVon(platz) ? { platz: platzVon(platz) } : {});
  * Outlook) und als Spur fuer Kollegen ("hat schon eine Mail geschickt"); bei eigenen Versaenden ist er keine Antwort, und
  * er ist nie ein Beleg fuer kontakt@ (Gegenpruefung P3-a, dritte Pruefrunde).
  */
-export function merkeVersand(file, adressen, { wer, platz = null, sendeId = null, weiter = false, jetzt = new Date() } = {}) {
-  aendereVersand(file, adressen, { jetzt, sendeId, neu: { am: jetzt.toISOString(), wer, ...mitPlatz(platz), ...(weiter ? { weiter: true } : {}) } });
+// `antwortAuf`: Kennung der beantworteten Mail, `mid`: Pruefwert ihrer Message-ID (beides kein Inhalt; die Message-ID
+// bleibt, wenn die Mail verschoben wird). Fallen Ablage und Kennzeichen "Beantwortet" beide aus, kennt nur dieser
+// Vermerk die Antwort, auch nach einem Neustart.
+const antwortFelder = ({ antwortAuf = null, mid = null }) => ({ ...(antwortAuf ? { antwortAuf: String(antwortAuf) } : {}), ...(mid ? { mid: String(mid) } : {}) });
+export function merkeVersand(file, adressen, { wer, platz = null, sendeId = null, weiter = false, antwortAuf = null, mid = null, jetzt = new Date() } = {}) {
+  aendereVersand(file, adressen, { jetzt, sendeId, neu: { am: jetzt.toISOString(), wer, ...mitPlatz(platz), ...(weiter ? { weiter: true } : {}), ...antwortFelder({ antwortAuf, mid }) } });
 }
-/** Vor dem Versand, dauerhaft: wer, wann, an wen. */
-export function merkeBegonnen(file, adressen, { wer, platz = null, sendeId, jetzt = new Date() } = {}) {
-  aendereVersand(file, adressen, { jetzt, neu: { am: jetzt.toISOString(), wer, ...mitPlatz(platz), sendeId, begonnen: true } });
+/** Vor dem Versand, dauerhaft: wer, wann, an wen (und worauf, damit "Ist angekommen" die Antwort weiter kennt). */
+export function merkeBegonnen(file, adressen, { wer, platz = null, sendeId, antwortAuf = null, mid = null, jetzt = new Date() } = {}) {
+  aendereVersand(file, adressen, { jetzt, neu: { am: jetzt.toISOString(), wer, ...mitPlatz(platz), sendeId, begonnen: true, ...antwortFelder({ antwortAuf, mid }) } });
 }
 /** Die Mail ging sicher nicht raus: der Vermerk "begonnen" faellt weg. */
 export function entferneBegonnen(file, sendeId, { jetzt = new Date() } = {}) {
@@ -156,7 +160,7 @@ export function klaereBegonnen(file, sendeIds, { angekommen } = {}) {
   const ids = new Set(sendeIds);
   const alle = leseVersand(file);
   for (const a of Object.keys(alle)) {
-    alle[a] = alle[a].flatMap(x => (!x.begonnen || !ids.has(x.sendeId) ? [x] : angekommen ? [{ am: x.am, wer: x.wer, ...mitPlatz(x.platz), sendeId: x.sendeId, geklaert: true }] : []));
+    alle[a] = alle[a].flatMap(x => (!x.begonnen || !ids.has(x.sendeId) ? [x] : angekommen ? [{ am: x.am, wer: x.wer, ...mitPlatz(x.platz), sendeId: x.sendeId, geklaert: true, ...antwortFelder(x) }] : []));
     if (!alle[a].length) delete alle[a];
   }
   schreibeJson(file, { version: 1, versand: alle });

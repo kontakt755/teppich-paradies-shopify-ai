@@ -262,7 +262,13 @@ test('offenePositionenAus: Form der Bestelluebersicht plus Auftragsstatus -> Ein
   assert.deepEqual(r[0], { orderId: 'O1', orderName: '#9001', lineItemId: 'L1', lieferant: 'A', bestelltAm: '2026-12-08T09:00:00Z', bestellungVom: '2026-12-07T10:00:00Z', artikel: 'TESTA4_082', farbnummer: '82', farbname: 'Anthrazit',
     produktname: 'Teppichboden Testa 400 cm', kollektion: 'Testlinie 27', titel: 'Testa Kettelteppich nach Maß', menge: { m2: 13.4, lfm: 3.35, stueck: null },
     gebinde: null, masse: [{ laengeCm: 335, breiteCm: 400 }],
-    bestellmass: { v: 1, referenz: null, stueck: 1, bestellt: { b: 403, l: 338 }, kettel: { b: 400, l: 335 }, text: '' } });
+    bestellmass: { v: 1, referenz: null, stueck: 1, bestellt: { b: 403, l: 338 }, kettel: { b: 400, l: 335 }, text: '' }, gekettelt: false, florVerlauf: false });
+  // Bis 24.12.2026 gespeichert: die Flaeche in 0,01 m2 als Stueckzahl. Eine echte Stueckzahl bleibt.
+  const mitStueck = stueck => offenePositionenAus(auftraege, { 'O1::L1': { ...status['O1::L1'], bestellmass: { ...status['O1::L1'].bestellmass, stueck } } })[0].bestellmass.stueck;
+  assert.deepEqual([mitStueck(1340), mitStueck(2)], [1, 2]);
+  const kettel = structuredClone(auftraege);
+  Object.assign(kettel[0].positionen[0], { ausfuehrung: ['Fertigmaß: 335 × 400 cm (Rechteck)', 'Einfassung: Gekettelt, umlaufend 14,70 m'], florVerlauf: true });
+  assert.deepEqual((({ gekettelt, florVerlauf }) => [gekettelt, florVerlauf])(offenePositionenAus(kettel)[0]), [true, true]);
   assert.equal(offenePositionenAus(auftraege, { 'O1::L1': { ...status['O1::L1'], status: null } })[0].bestellmass, null, 'nach Rueckgaengig gilt das alte Bestellmass nicht mehr');
   assert.equal(r[1].bestelltAm, null);
   assert.deepEqual(r[1].menge, { m2: null, lfm: null, stueck: 3 });

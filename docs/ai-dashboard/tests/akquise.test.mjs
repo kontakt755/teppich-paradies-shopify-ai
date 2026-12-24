@@ -80,7 +80,7 @@ test('Nachgefasst: Status bleibt, Wiedervorlage +14, Zaehler steigt', () => {
 
 test('Kontakt, mailto und Frist', () => {
   assert.deepEqual(kontaktTeile('info@muster.example / 03301 1234-0'), { email: 'info@muster.example', telefon: '03301 1234-0', telLink: '0330112340' });
-  assert.deepEqual(kontaktTeile('03301 802834').email, '');
+  assert.deepEqual(kontaktTeile('030 23125010').email, '');
   assert.equal(kontaktTeile('').telefon, '');
   const m = mailtoLink('a@b.example', 'An: X\n\nBetreff: Boden & mehr\n\nHallo X');
   assert.equal(m, 'mailto:a@b.example?subject=Boden%20%26%20mehr&body=Hallo%20X');

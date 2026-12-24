@@ -46,7 +46,7 @@ function datenAnlegen() {
   const roh = JSON.parse(fs.readFileSync(new URL('../../../operations/lib/lieferanten.beispiel.json', import.meta.url), 'utf8'));
   roh.absender.kettelservice.ansprechpartner = 'Frau Kettler';
   roh.absender.abholer = { name: 'Herr Abholer' };
-  roh.lieferanten.A.ware = { ...roh.lieferanten.A.ware, kettlerAbholort: 'Charlottenburg', ohneRaummass: ['Sprint'] };
+  roh.lieferanten.A.ware = { ...roh.lieferanten.A.ware, kettlerAbholort: 'Musterstadt', ohneRaummass: ['Sprint'] };
   fs.writeFileSync(path.join(PRIVAT_DIR, 'lieferanten', 'stammdaten.json'), JSON.stringify(roh));
   fs.rmSync(path.join(PRIVAT_DIR, 'auftragsstatus.json'), { force: true });
 }

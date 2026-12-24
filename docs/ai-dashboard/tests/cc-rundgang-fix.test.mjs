@@ -10,7 +10,7 @@ import { AB_PRUEFPUNKTE, lieferantenStand } from '../lib/beschaffung.mjs';
 import { lieferantName } from '../lib/einkauf-lieferanten.mjs';
 import { lieferwegVon, istLagerware } from '../lib/lieferweg.mjs';
 import { abTerminVorschlag } from '../lib/belegvermerke.mjs';
-import { bestellAmpel, shopBestellarbeit } from '../lib/shop-bestellarbeit.mjs';
+import { shopBestellarbeit } from '../lib/shop-bestellarbeit.mjs';
 import { bestellAmpelKontext } from './_bestellansicht-kontext.mjs';
 import { warenbestellungenBlock } from '../ansichten/heute/warenbestellungen.mjs';
 import { angeboteZeile, inhaberZeile } from '../ansichten/heute/inhaber-zeile.mjs';
@@ -24,8 +24,8 @@ const ohneImporte = datei => quelle(datei).replace(/^import\s[\s\S]*?from\s+['"]
 
 const BEFUND = { stand: 'abweichung', zeilen: [{ art: 'abweichung', text: 'Testteppich: Menge weicht ab <1>' }, { art: 'offen', text: 'Farbe nicht prüfbar' }] };
 const beleg = teil => ({ daten: { verfuegbar: true, belege: [{ id: 'b1', betreff: 'AB Test' }], abweichungen: [{ art: 'ab_pruefen', orderId: 'O1', belegId: 'b1', datum: '2026-10-21', positionen: [{ lineItemId: 'L1' }], ...teil }] } });
-const POS = { orderId: 'O1', lineItemId: 'L1', orderName: '#TEST-1', titel: 'Testteppich', kundenmenge: '2 m', ausfuehrung: [], lieferant: 'lieferant-a' };
-const STAND = { verfuegbar: true, positionen: { L1: { status: 'bestellt', bestelltAm: '2026-10-20T08:00:00Z', lieferweg: 'ueber-uns' } } };
+const POS = { orderId: 'O1', lineItemId: 'L1', orderName: '#TEST-1', titel: 'Testteppich', kundenmenge: '2 m', ausfuehrung: [], lieferant: 'lieferant-a', route: 'SUPPLIER_DIRECT' };
+const STAND = { verfuegbar: true, positionen: { L1: { status: 'bestellt', bestelltAm: '2026-10-20T08:00:00Z', ueber: 'laden' } } };
 
 /** Klick auf "AB prüfen…" im echten Modul; `nachladen` ist der Stand, den der Server beim Nachladen liefert (null = Abruf scheitert). */
 async function klick({ stand = null, nachladen = STAND, belege = beleg({ befund: BEFUND }), positionen = [POS] } = {}) {
@@ -46,13 +46,21 @@ test('AB prüfen aus der Bestellliste: ohne Einkaufsstand erst nachladen - derse
   const weg = html => html.match(/Lieferweg: ([^<]+)</)?.[1];
   const geladen = await klick({ stand: STAND });
   assert.equal(geladen.geladen, 0, 'Stand da: sofort offen');
-  assert.ok(weg(geladen.html));
+  assert.match(weg(geladen.html), /über uns/, 'vermerkt, nicht der Standardweg');
   const spaeter = await klick();
   assert.equal(spaeter.geladen, 1);
   assert.equal(weg(spaeter.html), weg(geladen.html));
   const gescheitert = await klick({ nachladen: null });
   assert.equal(gescheitert.html, '', 'kein Dialog mit geratenen Angaben');
   assert.match(gescheitert.meldungen.join(), /Einkaufsstand ist gerade nicht lesbar/);
+  // Nach einem Abruffehler liegt die Fehlerantwort im Speicher (ensureEinkaufAuftragsstatus) - das ist kein Stand.
+  const fehler = { verfuegbar: false, fehler: true, hinweis: 'HTTP 500' };
+  const erholt = await klick({ stand: fehler });
+  assert.equal(erholt.geladen, 1, 'Fehlerantwort: neu laden');
+  assert.equal(weg(erholt.html), weg(geladen.html));
+  const kaputt = await klick({ stand: fehler, nachladen: null });
+  assert.equal(kaputt.html, '');
+  assert.match(kaputt.meldungen.join(), /Einkaufsstand ist gerade nicht lesbar/);
 });
 
 test('AB prüfen nennt die gefundene Abweichung in Warnfarbe und beantwortet nichts vor; ohne Abgleich bleibt der Dialog gleich', async () => {
@@ -116,7 +124,33 @@ test('Heute: gewinnt ein anderer Grund, steht "AB weicht ab" daneben; ohne Storn
     assert.equal(warenbestellungenBlock({ daten, stornos: leer.stornoIds(), warnungFuer: leer.belegWarnung }), warenbestellungenBlock({ daten }));
   }
   const fertig = bestellung('BEIDES', { fulfillmentstatus: 'FULFILLED' });
-  assert.equal(shopBestellarbeit({ verfuegbar: true, zeilen: [fertig] }, { warnungFuer: () => bestellAmpel(z) }).offen, 0, 'eine Warnung holt Fertiges nicht zurueck');
+  assert.equal(shopBestellarbeit({ verfuegbar: true, zeilen: [fertig] }, { warnungFuer: () => assert.fail('Fertiges wird nicht nach Warnungen gefragt') }).offen, 0);
+});
+
+test('Heute: eine abweichende AB steht unter den fuenf sichtbaren Zeilen, auch wenn aeltere Bestellungen dran sind; Stornos allein aendern die Reihenfolge nicht', () => {
+  const alt = n => new Date(Date.now() - n * 864e5).toISOString();
+  const zeilen = [...Array.from({ length: 8 }, (_, i) => bestellung(`ALT${i}`, { datum: alt(30 + i), positionsstatus: {} })), bestellung('ABW')];
+  const daten = { verfuegbar: true, zeilen };
+  const folge = v => [...warenbestellungenBlock({ daten, stornos: v.stornoIds(), warnungFuer: v.belegWarnung }).matchAll(/ · #(\w+)</g)].map(m => m[1]);
+  assert.ok(!folge(warnungMit([])).includes('ABW'), 'ohne Abgleich wie bisher hinten');
+  assert.equal(folge(warnungMit([abweichung('ABW')]))[0], 'ABW');
+  assert.equal(folge(warnungMit([abweichung('ABW'), storno('ABW')]))[0], 'ABW', 'auch wenn das Storno die Ampel bestimmt');
+  const nurStorno = warnungMit([storno('ALT0')]);
+  assert.deepEqual(folge(nurStorno), folge(warnungMit([])));
+});
+
+test('Menuezahl: wer Bestellungen laedt, laedt die Belege mit - nur mit Recht auf den Einkauf und nur beim ersten Mal', () => {
+  const laeufe = (recht, bestellungen = null) => {
+    const geladen = [];
+    const ctx = { ...bestellAmpelKontext, belege: { daten: null }, einkauf: {}, kunden: { bestellungen, erweitert: new Set() }, state, lieferantAnzeige: lieferantName, esc,
+      darfAnsicht: () => recht, ensureBelege: () => geladen.push('belege'), fetchEinkauf: p => { geladen.push(p); return new Promise(() => {}); } };
+    vm.runInNewContext(`${ohneImporte('ansichten/kunden/bestellungen.mjs')}\nensureKundenBestellungen(); ensureKundenBestellungen();`, ctx);
+    return geladen.join();
+  };
+  assert.equal(laeufe(true), 'belege,/api/kunden/bestellungen');
+  assert.equal(laeufe(false), '/api/kunden/bestellungen');
+  assert.equal(laeufe(true, { verfuegbar: true, zeilen: [] }), '');
+  assert.match(quelle('ansichten/einkauf/belege.mjs'), /\['einkauf', 'heute', 'kunden', 'zuschnitt'\]\.includes\(state\.route\.view\)\) render/);
 });
 
 test('Angebote auf Heute: wer auf uns wartet, steht rot davor; zusammen die Zahl am Reiter', () => {

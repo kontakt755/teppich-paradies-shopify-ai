@@ -24,8 +24,8 @@ als Liste offener Baustellen weiterlebt, die längst keine mehr sind.
 
 ### Was wir entdeckt haben
 
-1. **Besucher ja, Käufer nein.** 5.136 Sitzungen in 90 Tagen, 22 mit Warenkorb, 6 im Checkout,
-   **0 abgeschlossen**. Über 365 Tage: 15.481 Sitzungen, 3 Bestellungen (1 Test, 2 Muster).
+1. **Besucher ja, Käufer nein.** In 90 Tagen kamen mehrere tausend Sitzungen, aber nur wenige mit
+   Warenkorb und **kein Kauf**. Auch über 365 Tage gab es nur Test- und Musterbestellungen.
    Der Traffic hat sich in einem Jahr vervierfacht, die Checkout-Starts nicht.
 2. **Der Shop ist ein lokaler Fachbetrieb mit Online-Katalog.** 37 % der Einstiege landen auf
    den Verlegeservice-Seiten. Diese Menschen suchen einen Handwerker in Oranienburg/Berlin und
@@ -141,7 +141,7 @@ Warenkorb-Aktionen; die Serviceseiten mit 1.487 Sitzungen genau 2.
 | Produkte ohne `productType` | **152 (35 %)** — am 09.09. auf 0 aktive gebracht |
 | Aktive Produkte mit nur einem Bild | **308** (gesamter Vinyl-Katalog) |
 | Varianten ohne GTIN | alle (2.893 laut Feed-Audit 30.08.) |
-| Bestellungen seit Februar 2026 | 3 (1 Test 5,99 €, 2 Muster 0 €) |
+| Bestellungen seit Februar 2026 | nur Test und Muster, kein Warenkauf |
 
 ### Versand (Lieferprofile)
 
@@ -303,7 +303,7 @@ erst mit 3–5 Paketprodukten.
 `opc-*`-Varianten (Softiq, Seleno, Tavora) · Nordica/Wovena Faserzusammensetzung ungeklärt ·
 Sisal-&-Natur-Kollektion (Sisara, Sisola, Fibrella) · 33 von 41 Farbnummern ohne Namen ·
 Bulk-Metafelder für ~340 Teppichboden-Varianten · 50 generische Beschreibungen · 26 Supplier-Drafts
-ASTRA/DEKOWE ohne Daten.
+zweier Hersteller ohne Daten.
 
 **SEO** — siehe P2 oben; zusätzlich Alt-Texte an Kategorie-/Contentbildern, Warenkorb ohne noindex,
 Bilder unter dem Fold ohne `loading=lazy`, CLS ≈ 0,28 (Stand 11.08., nicht neu gemessen).

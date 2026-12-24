@@ -43,17 +43,22 @@ function ansicht({ speicher = WER(), briefKlick = () => false } = {}) {
   const u = { gesendet: [], geholt: [], toasts: [], beginnen: [], antwort: {}, html: '' };
   const ctx = {
     ...lp, state: { route: { view: 'post' } }, esc, fmtDate: v => v, fmtDateTime: v => v, kundenLinkWert: v => v,
+    // kern/helfer.mjs: merkt beim Klick, was steht; `u.weg` zaehlt, wann es weggenommen wird.
+    stehendeHinweise: (text = null) => () => { (u.weg ||= []).push([text, u.toasts.length]); },
     toast: (text, art) => u.toasts.push([text, art]),
     fetchEinkauf: async pfad => { u.geholt.push(pfad); const name = /post-(\w+)/.exec(pfad)?.[1]; return structuredClone(u.antwort[name] ?? { fehler: true, hinweis: 'nicht nachgebaut' }); },
     orgSchreiben: async (pfad, body) => { u.gesendet.push({ pfad, body: structuredClone(body) }); if (u.wirf) throw u.wirf; return structuredClone(u.antwort.schreiben ?? { ok: true }); },
     andereReiter() {}, briefBeginnen: (art, mail, o) => { u.beginnen.push({ art, ...o }); return null; }, briefEingabe: () => false, briefFuer: () => null,
     briefHinweis: () => '', briefKlick, beiBriefWeg: fn => { u.wegMelden = fn; }, offeneBriefe: () => u.briefe || [], briefMaske: () => '', briefOhneMail: () => '', letzteNeue: () => null, mailsGesehen() {}, netzText: e => e.message,
-    document: { activeElement: null, hidden: false, title: '', querySelector: sel => u.felder?.[sel] ?? null, querySelectorAll: () => [], getElementById: () => null },
+    document: { get activeElement() { return u.aktiv ?? null; }, hidden: false, title: '', querySelector: sel => u.felder?.[sel] ?? null, querySelectorAll: () => [], getElementById: () => null },
     window: { confirm: frage => { (u.fragen ||= []).push(frage); return u.confirmJa ?? true; }, getSelection: () => null, print() {} },
     // bausteine/rueckfrage.mjs ("Abbrechen" als Vorgabe): wie confirm, nur asynchron; `u.knoepfe` merkt die Beschriftung.
     rueckfrage: async (frage, { ja } = {}) => { (u.fragen ||= []).push(frage); (u.knoepfe ||= []).push(ja); if (u.frageHaelt) await u.frageHaelt; return u.confirmJa ?? true; },
     localStorage: speicherVon(speicher),
     CSS: { escape: s => s }, setInterval: () => 1, clearInterval() {}, setTimeout: fn => { (u.uhren ||= []).push(fn); return 1; }, queueMicrotask() {}, structuredClone, URLSearchParams,
+    // Fensterbreite und Rollen (LP-LAYOUT): `u.schmal` = Handy bis 860 px; `u.rollen` merkt scrollTo.
+    matchMedia: q => ({ matches: Boolean(u.schmal) && q === '(max-width: 860px)' }),
+    get scrollY() { return u.scrollY ?? 0; }, scrollTo: (x, y) => { (u.rollen ||= []).push(y); u.scrollY = y; },
   };
   const api = vm.runInNewContext(`${POST}\n({ viewPost, postKlick, postEingabe, notizenVerwerfen, abmeldenErlaubt, holeArbeit, holeKunde, auffrischen, werBinIch, zustand: () => post })`, ctx);
   ctx.render = () => { u.html = api.viewPost(); };
@@ -161,7 +166,7 @@ test('L3 Klick schickt den gezeigten Klick-Stand mit; war jemand schneller (409)
   a.u.klick('data-post-aktion', { postAktion: 'angerufen' });
   await ruhe();
   assert.deepEqual(a.u.gesendet[0].body.klick, { am: '2026-12-23T09:55:00.000Z', wer: null });
-  assert.match(a.u.toasts.at(-1)[0], /^Person A kümmert sich/);
+  assert.match(a.u.toasts.at(-1)[0], /^Mail „Frage“: Person A kümmert sich/);
   assert.deepEqual([a.u.geholt.some(p => p.includes('post-vorgaenge')), a.u.geholt.some(p => p.includes('post-kunde'))], [true, true]);
 });
 
@@ -189,7 +194,7 @@ function schreibfenster() {
   const speicher = new Map();
   const u = { toasts: [], gesendet: [], antworten: null, speicher };
   const ctx = {
-    esc, toast: t => u.toasts.push(t), betreffMit: lp.betreffMit, offenerPlatzhalter: lp.offenerPlatzhalter,
+    esc, stehendeHinweise: () => () => { u.weg = (u.weg || 0) + 1; }, toast: t => u.toasts.push(t), betreffMit: lp.betreffMit, offenerPlatzhalter: lp.offenerPlatzhalter,
     orgSchreiben: async (pfad, body) => {
       u.gesendet.push({ pfad, body: structuredClone(body) });
       const a = u.antworten?.shift();
@@ -495,7 +500,7 @@ test('Teil 2 "Ohne Vertretung – bitte übernehmen" steht oben; rechts ist "Von
   assert.ok(h.indexOf('aria-label="Ohne Vertretung – bitte übernehmen"') > 0);
   assert.ok(h.indexOf('data-post-mail="urlaub@') < h.indexOf('data-post-mail="neu@'), 'vor „Kunde wartet auf uns“');
   assert.match(h, /Person A ist nicht da \(bis \d\d\.\d\d\.\)/);
-  assert.match(h, /<h2 class="post-gruppe">Nicht im Laden<\/h2><ul class="post-liste post-abwesend"><li class="small">Person A: \d\d\.\d\d\. <button type="button" class="post-link" data-post-abwesend-weg="a1"/);
+  assert.match(h, /<h2 class="post-gruppe">Nicht im Laden<\/h2><ul class="post-liste post-abwesend"><li class="small">Person A: \d\d\.\d\d\. <button type="button" class="btn btn-sm" data-post-abwesend-weg="a1"/);
   // Rechte Spalte: Hinweis und Hauptknopf; Person A ist kein Ziel fuer "Übergeben".
   offenerKunde(a);
   Object.assign(a.post.kunde.vorgang, { wer: 'Person A', ohneVertretung: { wer: 'Person A', bis: heute } });
@@ -529,13 +534,188 @@ test('Teil 2 Abwesenheit eintragen schickt Person, von, bis und "Ich bin"; Entfe
   assert.deepEqual(a.u.gesendet.at(-1).body, { aktion: 'entfernen', id: 'a1', wer: 'Person B', platz: PLATZ });
 });
 
+// ---------- LP-LAYOUT (Bildschirm-Rundgang CC-RUNDGANG, 24.12.) ----------
+/** @media-Bloecke aus post.css: [Bedingung, Inhalt]. Nur fuer die Layout-Pruefung, ohne CSS-Parser. */
+function mediaBloecke(css) {
+  const bloecke = [];
+  for (const m of css.matchAll(/@media\s*([^{]+)\{/g)) {
+    let tiefe = 1; let i = m.index + m[0].length;
+    for (; i < css.length && tiefe; i += 1) tiefe += css[i] === '{' ? 1 : css[i] === '}' ? -1 : 0;
+    bloecke.push([m[1].trim(), css.slice(m.index + m[0].length, i - 1)]);
+  }
+  return bloecke;
+}
+test('LP-LAYOUT A1 861 bis 1250 px: Spalten rollen einzeln, Kundenspalte neben der Mail, nicht unter der Liste', () => {
+  const css = fs.readFileSync(new URL('../stile/post.css', import.meta.url), 'utf8');
+  const mitte = mediaBloecke(css).filter(([b]) => /min-width:\s*861px/.test(b) && /max-width:\s*1250px/.test(b));
+  assert.equal(mitte.length, 1, 'ein Block fuer 861 bis 1250 px');
+  const [, inhalt] = mitte[0];
+  assert.match(inhalt, /\.post-spalte\.post-lesen\s*\{\s*grid-area:\s*1 \/ 2 \/ 3 \/ 3;/);
+  assert.match(inhalt, /\.post-spalte\.post-kunde\s*\{\s*grid-area:\s*1 \/ 3 \/ 3 \/ 4;/);
+  // Die Seite darf hier nicht mitwachsen: sonst stehen die Knoepfe wieder unter der ganzen Liste.
+  for (const [bedingung, block] of mediaBloecke(css)) {
+    if (/max-width:\s*860px/.test(bedingung) || /print/.test(bedingung)) continue;
+    assert.doesNotMatch(block, /height:\s*auto|overflow:\s*visible|post-kunde\s*\{[^}]*grid-column:\s*1 \/ -1/, `@media ${bedingung}`);
+  }
+  // Ohne Media-Query: feste Hoehe, jede Spalte rollt fuer sich.
+  assert.match(css, /\.post-raster \{[^}]*height: calc\(100vh - 130px - var\(--hinweis-h, 0px\)\)[^}]*overflow: hidden/);
+  assert.match(css, /\.post-spalte \{[^}]*overflow-y: auto/);
+});
+
+test('LP-LAYOUT A1 Handy: Klick auf eine Mail springt an ihren Anfang, auch nach dem Laden; „Zurück zur Liste“ an die alte Stelle', async () => {
+  const a = ansicht();
+  a.post.arbeit = arbeit([zeile('kunde@example.com', '2026-12-23T09:00:00.000Z')]);
+  a.u.zeige();
+  const sprung = [];
+  a.u.felder = { '#main [data-post-rolle="lesen"]': { dataset: {}, scrollIntoView: o => sprung.push(o) } };
+  a.u.antwort.mail = { id: 'kunde@example.com-mail', am: '2026-12-23T09:00:00.000Z', gelesen: true, betreff: 'Frage', text: '', dateien: [], von: {} };
+  a.u.schmal = true; a.u.scrollY = 3000;
+  a.u.klick('data-post-mail', { postMail: 'kunde@example.com-mail' });
+  // Objekte aus dem vm-Kontext: nur den Wert vergleichen (anderer Prototyp).
+  assert.deepEqual(sprung.map(o => o.block), ['start'], 'sofort');
+  await ruhe();
+  assert.deepEqual(sprung.map(o => o.block), ['start', 'start'], 'noch einmal, sobald die Mail geladen ist');
+  // Ein Verlauf-Link bei offener Mail aendert die gemerkte Stelle der Liste nicht.
+  a.u.scrollY = 120;
+  a.u.klick('data-post-mail', { postMail: 'kunde@example.com-mail' }); await ruhe();
+  a.u.klick('data-post-zurueck');
+  assert.deepEqual(a.u.rollen, [3000]);
+  assert.equal(a.post.wahl, null);
+  // Breit: kein Springen, kein Zurueckrollen (die Spalten rollen einzeln).
+  const b = ansicht();
+  b.post.arbeit = arbeit([zeile('kunde@example.com', '2026-12-23T09:00:00.000Z')]);
+  const breit = [];
+  b.u.felder = { '#main [data-post-rolle="lesen"]': { dataset: {}, scrollIntoView: o => breit.push(o) } };
+  b.u.antwort.mail = a.u.antwort.mail; b.u.scrollY = 500;
+  b.u.klick('data-post-mail', { postMail: 'kunde@example.com-mail' }); await ruhe();
+  b.u.klick('data-post-zurueck');
+  assert.deepEqual([breit.length, (b.u.rollen ?? []).length], [0, 0]);
+});
+
+test('LP-LAYOUT A7 Verlauf markiert genau die Mails, nach denen „Bitte erst alle ansehen“ fragt', () => {
+  const a = ansicht();
+  offenerKunde(a, { wahl: 'm2', mail: { id: 'm2', am: '2026-12-23T09:50:00.000Z', gesehen: '2026-12-23T09:55:00.000Z', betreff: 'Noch eine Frage', text: '', dateien: [], von: {} } });
+  a.post.kunde.verlauf = [{ art: 'ein', id: 'm2', am: '2026-12-23T09:50:00.000Z', text: 'Noch eine Frage' }, { art: 'ein', id: 'm1', am: '2026-12-23T09:00:00.000Z', text: 'Frage' }, { art: 'aus', id: 'o1', am: '2026-12-22T15:00:00.000Z', text: 'AW: Angebot' }];
+  a.u.zeige();
+  assert.match(a.u.html, /data-post-mail="m1">Frage<\/button> <strong class="post-wichtig">· noch nicht geöffnet<\/strong>/);
+  assert.equal(a.u.html.match(/noch nicht geöffnet<\/strong>/g).length, 1, 'die offene Mail und unsere eigene nicht');
+  a.post.kunde.verlauf[1].gelesen = true;
+  a.u.zeige();
+  assert.doesNotMatch(a.u.html, /noch nicht geöffnet<\/strong>/);
+});
+
+test('LP-LAYOUT A8 Unzustellbar-Meldung: „Mail kam nicht an“ statt „Kunde wartet“', () => {
+  const jetzt = new Date('2026-12-23T12:00:00Z');
+  const text = v => lp.statusTeile(v, { ich: 'Person B', jetzt }).map(t => t.text).join(' · ');
+  const stand = { art: 'neu', am: '2026-12-23T08:05:00Z', wer: null };
+  assert.equal(text({ adresse: 'mailer-daemon@mx.example.net', stand, letzte: {} }), 'niemand kümmert sich · Mail kam nicht an (gemeldet heute 09:05)');
+  assert.equal(text({ adresse: 'Postmaster@example.org', stand: { ...stand, art: 'wir', grund: 'Antwort da' }, letzte: {} }), 'niemand kümmert sich · Mail kam nicht an (gemeldet heute 09:05)');
+  assert.equal(text({ adresse: 'kunde@example.com', stand, letzte: {} }), 'niemand kümmert sich · noch nicht geantwortet · Kunde wartet seit heute 09:05');
+  assert.equal(lp.UNZUSTELLBAR.test('mailer-daemon.fan@example.com'), false);
+});
+
+test('LP-LAYOUT A10 Abwesenheit entfernen: Knopf statt Textlink, „Rückgängig“ trägt sie wieder ein', async () => {
+  const a = ansicht();
+  a.post.arbeit = { ...arbeit([]), abwesend: [{ id: 'a1', wer: 'Person A', von: '2026-12-28', bis: '2026-12-30' }] };
+  a.u.zeige();
+  assert.match(a.u.html, /<button type="button" class="btn btn-sm" data-post-abwesend-weg="a1"/);
+  a.u.antwort.schreiben = { abwesend: [] };
+  a.u.klick('data-post-abwesend-weg', { postAbwesendWeg: 'a1' }); await ruhe();
+  assert.match(a.u.html, />Entfernt: Person A, 28\.12\. bis 30\.12\. <button type="button" class="btn" data-post-rueck>Rückgängig<\/button>/);
+  a.u.antwort.schreiben = { abwesend: [{ id: 'a2', wer: 'Person A', von: '2026-12-28', bis: '2026-12-30' }] };
+  a.u.klick('data-post-rueck'); await ruhe();
+  assert.deepEqual(a.u.gesendet.at(-1), { pfad: '/api/laden/post-abwesend', body: { aktion: 'setzen', person: 'Person A', von: '2026-12-28', bis: '2026-12-30', wer: 'Person B', platz: PLATZ } });
+  assert.equal(a.u.gesendet.filter(x => x.pfad.includes('post-vorgang')).length, 0, 'kein Rueckgaengig an Vorgaengen');
+  assert.match(a.u.html, /Person A: 28\.12\. bis 30\.12\./);
+  // Ohne Klick: nach 10 Sekunden ist der Knopf weg.
+  a.u.antwort.schreiben = { abwesend: [] };
+  a.u.klick('data-post-abwesend-weg', { postAbwesendWeg: 'a2' }); await ruhe();
+  a.u.uhren.at(-1)();
+  assert.doesNotMatch(a.u.html, /data-post-rueck>/);
+});
+
+// ---------- LP-LAYOUT-REST (Pruefung PR 3561, P3) ----------
+const MAIL_K = { id: 'kunde@example.com-mail', am: '2026-12-23T09:00:00.000Z', gelesen: true, betreff: 'Frage', text: '', dateien: [], von: {} };
+function handyListe() {
+  const a = ansicht();
+  a.post.arbeit = arbeit([zeile('kunde@example.com', '2026-12-23T09:00:00.000Z')]);
+  a.u.zeige();
+  const sprung = []; const fokus = [];
+  a.u.felder = { '#main [data-post-rolle="lesen"]': { dataset: {}, scrollIntoView: o => sprung.push(o.block) }, '#main .post-lesen .post-titel[tabindex="-1"]': { focus: o => fokus.push(o.preventScroll) } }; // nur die Mailueberschrift, nie die des Schreibfelds (Pruefung PR 3564, P3)
+  a.u.antwort.mail = structuredClone(MAIL_K);
+  a.u.schmal = true; a.u.scrollY = 3000;
+  return { a, sprung, fokus };
+}
+test('LP-LAYOUT-REST Handy: wer beim Laden schon rollt oder in einem Feld steht, wird nicht zurückgeholt; sonst Fokus auf die Mailüberschrift', async () => {
+  // Ruhig: zweiter Sprung und Fokus auf die Ueberschrift, ohne dabei zu rollen.
+  const r = handyListe();
+  r.a.u.klick('data-post-mail', { postMail: MAIL_K.id }); await ruhe();
+  assert.deepEqual([r.sprung, r.fokus], [['start', 'start'], [true]]);
+  assert.match(r.a.u.html, /<h2 class="post-titel" tabindex="-1">Frage<\/h2>/);
+  // Der Kunde laedt nach und alles wird neu gezeichnet: der Fokus bleibt auf der Ueberschrift.
+  r.a.u.aktiv = { matches: sel => sel.includes('.post-titel'), closest: () => null };
+  r.a.u.antwort.kunde = structuredClone(r.a.post.kunde ?? { name: 'Testkunde', adresse: 'kunde@example.com', hinweise: [], bestellungen: [], personen: PERSONEN, verlauf: [] });
+  await r.a.holeKunde(MAIL_K.id);
+  assert.deepEqual(r.fokus, [true, true]);
+  // Gerollt, waehrend die Mail laedt: nur der erste Sprung, kein Fokuswechsel.
+  const g = handyListe();
+  g.a.u.klick('data-post-mail', { postMail: MAIL_K.id });
+  g.a.u.scrollY = 3400;
+  await ruhe();
+  assert.deepEqual([g.sprung, g.fokus], [['start'], []]);
+  // In ein Feld geklickt (etwa die Suche): ebenso.
+  const f = handyListe();
+  f.a.u.klick('data-post-mail', { postMail: MAIL_K.id });
+  f.a.u.aktiv = { matches: sel => /input/.test(sel), closest: () => null };
+  await ruhe();
+  assert.deepEqual([f.sprung, f.fokus], [['start'], []]);
+});
+
+test('LP-LAYOUT-REST Handy: nach Suche oder Ordnerwechsel springt „Zurück zur Liste“ nicht an eine alte Stelle', async () => {
+  for (const wechsel of ['suche', 'ordner', 'gleich']) {
+    const { a } = handyListe();
+    a.u.klick('data-post-mail', { postMail: MAIL_K.id }); await ruhe();
+    if (wechsel === 'suche') Object.assign(a.post, { q: 'Teppich', wahl: null, mail: null, kunde: null });
+    if (wechsel === 'ordner') Object.assign(a.post, { bereich: null, schluessel: 'INBOX', wahl: null, mail: null, kunde: null });
+    // "Neue Mail" und dann "Zurück": die Liste hinter der neuen Mail ist die der Suche bzw. des Ordners.
+    a.u.klick('data-post-zurueck');
+    assert.deepEqual(a.u.rollen ?? [], wechsel === 'gleich' ? [3000] : [], wechsel);
+  }
+});
+
+test('LP-LAYOUT-REST „Entfernen“ verdrängt ein offenes „Rückgängig“ nach „Erledigt“ nicht', async () => {
+  const a = ansicht();
+  offenerKunde(a);
+  a.post.arbeit = { ...arbeit([]), abwesend: [{ id: 'a1', wer: 'Person A', von: '2026-12-28', bis: '2026-12-30' }] };
+  Object.assign(a.u.antwort, { vorgaenge: { ...arbeit([]), abwesend: [{ id: 'a1', wer: 'Person A', von: '2026-12-28', bis: '2026-12-30' }] }, kunde: structuredClone(a.post.kunde) });
+  a.u.antwort.schreiben = { ...a.post.kunde.vorgang, stand: { art: 'erledigt', am: '2026-12-23T10:00:00.000Z' }, zuletzt: 'e7' };
+  a.u.klick('data-post-aktion', { postAktion: 'erledigt' }); await ruhe();
+  assert.match(a.u.html, /Erledigt: Testkunde\. <button type="button" class="btn" data-post-rueck>/);
+  a.u.antwort.schreiben = { abwesend: [] };
+  a.u.klick('data-post-abwesend-weg', { postAbwesendWeg: 'a1' }); await ruhe();
+  assert.match(a.u.html, /Erledigt: Testkunde\. <button type="button" class="btn" data-post-rueck>/, 'Rückgängig von „Erledigt“ bleibt');
+  assert.doesNotMatch(a.u.html, /Entfernt: Person A/);
+  a.u.klick('data-post-rueck'); await ruhe();
+  assert.deepEqual(a.u.gesendet.at(-1).body.aktion, 'rueckgaengig', 'nimmt „Erledigt“ zurück, nicht die Abwesenheit');
+});
+
+// "Zustellung verzögert": ladenpost-zustellung.test.mjs (Pruefung PR 3564).
+
+test('LP-LAYOUT-REST Handy: Scroll Anchoring ist auf der Ladenpost aus (sonst springt Chrome nach dem Nachladen mitten in die Mail)', () => {
+  const css = fs.readFileSync(new URL('../stile/post.css', import.meta.url), 'utf8');
+  const handy = mediaBloecke(css).filter(([b, inhalt]) => /^\(max-width:\s*860px\)$/.test(b) && /overflow-anchor/.test(inhalt));
+  assert.equal(handy.length, 1, 'im Handy-Block');
+  assert.match(handy[0][1], /body:has\(\.post-raster\)\s*\{\s*overflow-anchor:\s*none;\s*\}/);
+  assert.doesNotMatch(css.replace(handy[0][1], ''), /overflow-anchor/, 'nur dort, breit bleibt das Verhalten des Browsers');
+});
+
 test('Weg 2 Papierkorb schickt "Ich bin" mit; steht der Kunde danach unter "Erledigt", sagt es die Meldung', async () => {
   const a = ansicht();
   offenerKunde(a);
   a.u.antwort.schreiben = { nach: 'Papierkorb', art: 'papierkorb', erledigt: true };
   a.u.klick('data-post-korb', { postKorb: 'Papierkorb' });
   await ruhe();
-  assert.deepEqual(a.u.gesendet[0].body, { id: 'm1', ziel: 'Papierkorb', wer: 'Person B', platz: PLATZ });
+  assert.deepEqual(a.u.gesendet[0].body, { id: 'm1', ziel: 'Papierkorb', wer: 'Person B', klick: { am: null, wer: null }, platz: PLATZ });
   assert.equal(a.u.toasts.at(-1)[0], 'Verschoben nach Papierkorb. Testkunde steht jetzt unter „Erledigt“.');
 });
 
@@ -706,7 +886,7 @@ test('LP-LUECKEN Vertraulichkeit P3-1: Rueckfragetext und bestaetigte Schluessel
   // Aeltere Staende mit Rueckfrage im Speicher werden beim Laden bereinigt.
   const alt = { key: 'm2', id: 'm2', art: 'antwort', an: 'kunde@example.com', kopie: '', betreff: 'AW', text: 'x', am: Date.now(), dateien: [], original: [], ki: {}, fehler: satz, bestaetigt: ['kontakt:kunde@example.com:2026-12-23T09:55:00.000Z'] };
   const map = new Map([['tp-post-brief:m2', JSON.stringify(alt)]]);
-  const ctx = { esc, toast() {}, betreffMit: lp.betreffMit, offenerPlatzhalter: lp.offenerPlatzhalter, orgSchreiben: async () => ({}), localStorage: Object.assign(Object.create({ getItem: k => map.get(k) ?? null, setItem: (k, v) => map.set(k, v), removeItem: k => map.delete(k) }), { 'tp-post-brief:m2': map.get('tp-post-brief:m2') }), document: { querySelector: () => null }, window: { confirm: () => true }, crypto: globalThis.crypto, Object, JSON, structuredClone };
+  const ctx = { esc, stehendeHinweise: () => () => {}, toast() {}, betreffMit: lp.betreffMit, offenerPlatzhalter: lp.offenerPlatzhalter, orgSchreiben: async () => ({}), localStorage: Object.assign(Object.create({ getItem: k => map.get(k) ?? null, setItem: (k, v) => map.set(k, v), removeItem: k => map.delete(k) }), { 'tp-post-brief:m2': map.get('tp-post-brief:m2') }), document: { querySelector: () => null }, window: { confirm: () => true }, crypto: globalThis.crypto, Object, JSON, structuredClone };
   vm.runInNewContext(`${BRIEF}\n0`, ctx);
   assert.doesNotMatch(map.get('tp-post-brief:m2'), /kontakt/);
   assert.match(map.get('tp-post-brief:m2'), /"text":"x"/);
@@ -766,6 +946,18 @@ test('Weg 16 Gegenproben: „Ich übernehme“ fragt nicht; ist die ältere Mail
   a.u.klick('data-post-aktion', { postAktion: 'erledigt' }); await ruhe();
   assert.equal(a.u.fragen?.length ?? 0, 0);
   assert.equal(a.u.gesendet.filter(x => x.pfad.includes('post-vorgang')).length, 2);
+});
+
+// ---------- LP-LUECKEN-6: Papierkorb und Mehrplatz-Schutz (Nachtpruefung P2-A) ----------
+test('LP6 Papierkorb schickt Name, Platz und den gezeigten Klick-Stand mit (wie „Erledigt“)', async () => {
+  const a = ansicht();
+  offenerKunde(a);
+  a.post.kunde.vorgang.klick = { am: '2026-12-23T09:30:00.000Z', wer: 'Person A' };
+  a.post.arbeit = arbeit([]); a.u.antwort.vorgaenge = arbeit([]);
+  a.u.antwort.schreiben = { nach: 'Papierkorb', art: 'papierkorb', erledigt: true };
+  a.u.klick('data-post-korb', { postKorb: 'Papierkorb' }); await ruhe();
+  const b = a.u.gesendet.find(x => x.pfad.endsWith('post-verschieben'))?.body;
+  assert.deepEqual([b?.wer, b?.platz, b?.klick], ['Person B', PLATZ, { am: '2026-12-23T09:30:00.000Z', wer: 'Person A' }]);
 });
 
 // ---------- LP-LUECKEN-5 (Pruefung PR 3549) ----------
@@ -852,7 +1044,16 @@ test('LP5 Während der Frage vor dem Senden Ansicht oder Mail gewechselt: „Tro
     if (wechsel === 'ansicht') a.u.state.route.view = 'heute'; else a.post.wahl = 'm1';
     weiter();
     // Nicht senden, aber nie still: das Schreibfenster bekommt den Grund (Pruefung PR 3553, zweite Runde).
-    assert.match((await antwort)?.nichtGesendet || '', /^Nicht gesendet: Die Mail ist nicht mehr offen\. Dein Entwurf ist gespeichert/, wechsel);
+    const r = await antwort;
+    if (wechsel === 'ansicht') {
+      // Seite gewechselt: Grund beim Entwurf, aber keine Meldung auf der fremden Seite (Pruefung PR 3553, dritte Runde, P3).
+      assert.match(r?.nichtGesendet || '', /^Nicht gesendet: Du hattest die Seite gewechselt\. Dein Entwurf ist gespeichert/, wechsel);
+      assert.equal(r.still, true, wechsel);
+    } else {
+      // Andere Mail offen oder verschoben: der Text nennt den Weg ueber "Als neue Mail weiterschreiben".
+      assert.match(r?.nichtGesendet || '', /^Nicht gesendet: Die Mail ist nicht mehr offen\. Dein Entwurf ist gespeichert\..*„Als neue Mail weiterschreiben“/, wechsel);
+      assert.equal(r.still, undefined, wechsel);
+    }
   }
   // Ohne Wechsel bleibt "Abbrechen" ein schlichtes Nein (keine Meldung).
   let o = null;
@@ -877,6 +1078,34 @@ test('LP5 Schreibfenster: Mail während der Frage nicht mehr offen: nichts gesen
   assert.match(s.briefHinweis(null, null), /Senden nicht abgeschlossen:<\/strong> Mail an kunde@example\.com/, 'oben auffindbar');
 });
 
+test('LP5-P3 Schreibfenster: Seite während der Frage gewechselt: kein Toast, Grund und Entwurf bleiben', async () => {
+  const s = schreibfenster();
+  const key = s.briefBeginnen('antwort', { id: 'm2', betreff: 'Noch eine Frage', antwortAn: ['kunde@example.com'], an: 'laden@example.invalid', kopie: '', postfach: 'laden@example.invalid', dateien: [] }, { gesehen: '2026-12-23T09:55:00.000Z' });
+  s.briefFuer(key).text = 'Guten Tag.';
+  const grund = 'Nicht gesendet: Du hattest die Seite gewechselt. Dein Entwurf ist gespeichert, bitte noch einmal auf „Senden“ klicken.';
+  s.briefKlick({ target: { closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : sel === '[data-brief-senden]' ? {} : null) } }, { wer: 'Person A', zeichne() {}, gesendet() {}, vorDemSenden: async () => ({ nichtGesendet: grund, still: true }) });
+  await ruhe();
+  assert.equal(s.u.gesendet.length, 0);
+  assert.deepEqual(s.u.toasts, [], 'keine Meldung auf der fremden Seite');
+  assert.equal(s.briefFuer(key)?.fehler, grund, 'Grund steht beim Entwurf');
+  assert.match(s.briefHinweis(null, null), /Senden nicht abgeschlossen:<\/strong> Mail an kunde@example\.com/, 'oben auffindbar');
+});
+
+test('LP5-P3 Schreibfenster: Mail nicht mehr offen UND Entwurf im zweiten Reiter verworfen: kein „Entwurf ist gespeichert“', async () => {
+  const s = schreibfenster();
+  const key = s.briefBeginnen('antwort', { id: 'm2', betreff: 'Noch eine Frage', antwortAn: ['kunde@example.com'], an: 'laden@example.invalid', kopie: '', postfach: 'laden@example.invalid', dateien: [] }, { gesehen: '2026-12-23T09:55:00.000Z' });
+  s.briefFuer(key).text = 'Guten Tag.';
+  let ja;
+  const ziel = attr => ({ target: { closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : sel === attr ? { dataset: { briefWeg: key } } : null) } });
+  s.briefKlick(ziel('[data-brief-senden]'), { wer: 'Person A', zeichne() {}, gesendet() {}, vorDemSenden: () => new Promise(r => { ja = r; }) });
+  await ruhe();
+  s.briefKlick(ziel('[data-brief-weg]'), { wer: 'Person A', zeichne() {} });
+  ja({ nichtGesendet: 'Nicht gesendet: Die Mail ist nicht mehr offen. Dein Entwurf ist gespeichert.' }); await ruhe();
+  assert.equal(s.u.gesendet.length, 0);
+  assert.deepEqual(s.u.toasts, ['Nicht gesendet: Die Mail an kunde@example.com wurde inzwischen verworfen.']);
+  assert.equal(s.briefFuer(key), null, 'nicht wieder angelegt');
+});
+
 test('LP5 Schreibfenster: Entwurf während der Frage verworfen: „Trotzdem senden“ sendet nichts und sagt es', async () => {
   const s = schreibfenster();
   const key = s.briefBeginnen('antwort', { id: 'm2', betreff: 'Noch eine Frage', antwortAn: ['kunde@example.com'], an: 'laden@example.invalid', kopie: '', postfach: 'laden@example.invalid', dateien: [] }, { gesehen: '2026-12-23T09:55:00.000Z' });
@@ -890,4 +1119,54 @@ test('LP5 Schreibfenster: Entwurf während der Frage verworfen: „Trotzdem send
   ja(true); await ruhe();
   assert.equal(s.u.gesendet.length, 0);
   assert.deepEqual(s.u.toasts, ['Nicht gesendet: Die Mail an kunde@example.com wurde inzwischen verworfen.']);
+});
+
+// ---------- Fehlerhinweise bleiben stehen (kern/helfer.mjs, tests/hinweis-bleibt.test.mjs) ----------
+test('Hinweis bleibt: erst eine gelungene Aktion nimmt alte Fehlerhinweise weg, eine gescheiterte nicht', async () => {
+  const a = ansicht();
+  offenerKunde(a);
+  a.post.arbeit = arbeit([]); a.u.antwort.vorgaenge = arbeit([]);
+  a.u.wirf = Object.assign(new Error('Bestelldaten sind gerade nicht lesbar.'), { status: 503 });
+  a.u.klick('data-post-korb', { postKorb: 'Papierkorb' }); await ruhe();
+  assert.deepEqual(a.u.toasts.at(-1), ['Mail „Frage“: Bestelldaten sind gerade nicht lesbar.', 'err']);
+  assert.equal(a.u.weg, undefined, 'gescheitert: nichts wegnehmen');
+  a.u.wirf = null;
+  a.u.antwort.schreiben = { nach: 'Archiv', art: 'ordner' };
+  a.u.klick('data-post-korb', { postKorb: 'Archiv' }); await ruhe();
+  assert.equal(a.u.toasts.length, 2);
+  assert.deepEqual(a.u.weg, [[null, 1]], 'gelungen: einmal, vor der Erfolgsmeldung');
+});
+
+test('Hinweis bleibt: „Ich bin“ gewählt nimmt nur die Bitte darum weg', () => {
+  const a = ansicht();
+  a.postEingabe({ type: 'change', target: { id: 'postWer', value: 'Person A', matches: sel => sel === '[data-post-wer]', blur() {} } });
+  assert.deepEqual(a.u.weg, [['Bitte oben auswählen, wer du bist.', 0]]);
+});
+
+test('Hinweis bleibt: Senden nimmt alte Fehlerhinweise erst weg, wenn die Mail raus ist', async () => {
+  const s = schreibfenster();
+  const key = s.briefBeginnen('antwort', MAIL);
+  s.briefFuer(key).text = 'Ja, gern.';
+  const senden = async () => { s.briefKlick({ target: { closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : sel === '[data-brief-senden]' ? {} : null) } }, { wer: 'Person B', zeichne() {}, gesendet() {} }); await ruhe(); };
+  s.u.antworten = [{ status: 503, message: 'Postfach nicht erreichbar.' }, { ok: true }];
+  await senden();
+  assert.equal(s.u.weg, undefined);
+  await senden();
+  assert.equal(s.u.weg, 1);
+  assert.equal(s.u.toasts.at(-1), 'Mail gesendet');
+});
+
+test('Hinweis nennt die Mail des Klicks, auch wenn inzwischen eine andere offen ist; ohne Betreff den Kunden', async () => {
+  const a = ansicht();
+  offenerKunde(a);
+  a.post.arbeit = arbeit([]); a.u.antwort.vorgaenge = arbeit([]);
+  a.post.mail.betreff = 'Muster für das Wohnzimmer und noch eine lange Frage dazu';
+  a.u.wirf = Object.assign(new Error('Die Mail ist noch nicht verschoben.'), { status: 503 });
+  a.u.klick('data-post-korb', { postKorb: 'Papierkorb' });
+  a.post.mail = { ...a.post.mail, betreff: 'Ganz andere Mail' };
+  await ruhe();
+  assert.equal(a.u.toasts.at(-1)[0], 'Mail „Muster für das Wohnzimmer und noch eine…“: Die Mail ist noch nicht verschoben.');
+  a.post.mail.betreff = '';
+  a.u.klick('data-post-korb', { postKorb: 'Papierkorb' }); await ruhe();
+  assert.equal(a.u.toasts.at(-1)[0], `${a.post.kunde.name}: Die Mail ist noch nicht verschoben.`);
 });

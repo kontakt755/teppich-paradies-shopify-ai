@@ -22,9 +22,18 @@ test('Gemeinsame Rolle braucht fertige Teppiche und ausdrückliche Packbestätig
  const dir=umgebung(t);assert.throws(()=>aendereKettelversand(dir,{revision:0,aktion:'paket',paket},config),/fertig/);
  const revision=bereit(dir);
  for(const p of [{...paket,positionen:'a'},{...paket,gemessen:false},{...paket,zusammenGerollt:false},{...paket,gewicht:0},{...paket,positionen:['a','fremd']}])assert.throws(()=>aendereKettelversand(dir,{revision,aktion:'paket',paket:p},config));
+ assert.throws(()=>aendereKettelversand(dir,{revision,aktion:'paket',paket:{...paket,gemessen:false}},config),e=>/messen/.test(e.message)&&!/wiegen/.test(e.message));
  const a=aendereKettelversand(dir,{revision,aktion:'paket',paket},config);assert.equal(a.pakete.length,1);assert.equal(a.pakete[0].gewicht,12);assert(a.pakete[0].zusammenGerollt);
  assert.throws(()=>aendereKettelversand(dir,{revision:a.revision,aktion:'paket',paket:{...paket,positionen:['a']}},config),/anderen Packstück/);
  assert.equal(leseKettelversand(dir).auftraege[auftrag.id].pakete.length,1);
+});
+test('Geschätztes Gewicht steht getrennt von den gemessenen Maßen, ohne Angabe bleibt das Feld weg',t=>{
+ for(const [angabe,erwartet] of [[true,true],[false,false],[undefined,undefined],['ja',undefined]]){
+  const dir=umgebung(t),revision=bereit(dir);
+  aendereKettelversand(dir,{revision,aktion:'paket',paket:{...paket,gewichtGeschaetzt:angabe}},config);
+  const p=leseKettelversand(dir).auftraege[auftrag.id].pakete[0];
+  assert.equal(p.gewichtGeschaetzt,erwartet);assert.equal('gewichtGeschaetzt' in p,erwartet!==undefined);assert.equal(p.gemessen,true);
+ }
 });
 test('Keine erfundene Marke bei fehlenden Tarifen; versendete und stornierte Aufträge gesperrt',t=>{
  const dir=umgebung(t);const revision=bereit(dir);const a=aendereKettelversand(dir,{revision,aktion:'paket',paket},config);
