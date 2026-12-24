@@ -2377,10 +2377,12 @@ widersprechen; fehlende, unbekannte, zu viel und doppelt bestätigte Positionen 
 und steht mit Grund da – auch die Postleitzahl, wenn die AB trotz Direktlieferung nur unsere nennt, bei einer Sammel-AB eine
 fehlt, die Bestellung kein Lieferziel hat oder die AB eine fremde nennt und der Lieferweg nicht vermerkt ist.
 Meterware: Länge **und** Fläche müssen passen. Farbcodes gleicher Bauart zählen streng; verschiedene Artikelnummern sind nicht
-prüfbar (zwei Nummernkreise möglich), der gleiche Name belegt den Artikel dann nicht. Soll die Ware zu uns oder zum Kettler
+prüfbar (zwei Nummernkreise möglich), der gleiche Name belegt den Artikel dann nicht. Druckt der Lieferant eine EAN, steht nur
+„Artikelnummer nicht verglichen“ dabei. Zählt allein der Name, heißt es „Artikelname“; andere Größen im Namen sind nicht prüfbar. Soll die Ware zu uns oder zum Kettler
 und die AB nennt die Adresse des Kunden, ist das eine Abweichung; bei „Abholung“ zählt die Adresse auf der AB nicht.
 Ausgabe: `npm run -s belege -- ab-abgleich [--tage 45] [--alle]` (Exit 1 = Abweichung, 2 = keine AB geprüft). Mit
-`npm run -s belege -- schalter ab-abgleich scharf` steht das Ergebnis neben „AB prüfen“ im Reiter Belege; Standard aus. Der
+`npm run -s belege -- schalter ab-abgleich scharf` steht das Ergebnis neben „AB prüfen“ im Reiter Belege; Standard aus. **Dieser Reiter ist
+seit 08.12.2026 nicht mehr erreichbar** (vom Inhaber entfernt): Der Schalter allein zeigt also noch nichts an. Der
 Abgleich bucht nichts und setzt nie „AB geprüft“.
 
 **Rechnungen und PDFs.** Rechnungen der Lieferanten kommen mit jedem Postfach-Lauf (Suche nach Absender), nicht erst

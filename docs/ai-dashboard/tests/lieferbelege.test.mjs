@@ -1166,12 +1166,24 @@ test('AB-Abgleich: Schalter aus zeigt nichts, scharf haengt das Ergebnis neben "
   assert.deepEqual(rest, { vermerke: 'scharf', glsMehrere: true, abAbgleich: true });
   const befund = abPruefen().befund;
   assert.equal(befund.stand, 'abweichung');
-  assert.match(befund.texte[0], /Menge weicht ab/);
+  assert.equal(befund.zeilen[0].art, 'abweichung');
+  assert.match(befund.zeilen[0].text, /Menge weicht ab/);
   assert.ok(Array.isArray(befund.verglichen));
   assert.equal(belege('schalter', 'still', 'trocken').status, 0);
   assert.equal(JSON.parse(fs.readFileSync(datei, 'utf8')).abAbgleich, true, 'ein anderer Schalter laesst ihn stehen');
   assert.equal(belege('schalter', 'ab-abgleich', 'aus').status, 0);
   assert.equal(abPruefen().befund, undefined);
+});
+
+test('Reiter Belege: nur Abweichungen stehen in Warnfarbe, ohne Ergebnis (Schalter aus) aendert sich nichts', async () => {
+  globalThis.document ||= { addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; } };
+  const { abBefundHtml } = await import('../ansichten/einkauf/belege.mjs');
+  assert.equal(abBefundHtml(undefined), '');
+  const gemischt = abBefundHtml({ stand: 'abweichung', zeilen: [{ art: 'abweichung', text: 'Menge <weicht> ab' }, { art: 'hinweis', text: 'Hinweis' }, { art: 'offen', text: 'Farbe nicht prüfbar' }], verglichen: [], nichtVerglichen: [] });
+  assert.equal(gemischt, '<div class="bl-warn">Menge &lt;weicht&gt; ab</div><div>Hinweis</div><div>Farbe nicht prüfbar</div>');
+  const passt = teil => abBefundHtml({ stand: 'passt', zeilen: [], verglichen: ['Artikelname', 'Menge'], nichtVerglichen: [], ...teil });
+  assert.match(passt(), /passend: Artikelname, Menge\. Alles andere/);
+  assert.match(passt({ nichtVerglichen: ['Artikelnummer'] }), /passend: Artikelname, Menge\. Artikelnummer nicht verglichen\. Alles andere/);
 });
 
 test('AB-Abgleich: ohne eine einzige gepruefte AB endet der Befehl mit 2, nie mit "passt"', () => {
