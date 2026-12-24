@@ -73,11 +73,11 @@ test('Verlauf nennt den Test, der beim Abbruch noch lief', () => {
   assert.deepEqual(offeneTests([z(false, 'a', 0), z(true, 'a', 0), z(false, 'b', 0), z(false, 'b1', 1), '{"halb'].join('\n')), ['b', 'b1']);
 });
 
-/** Kopie der Skripte mit einer Testdatei und Browser-Attrappen, danach der echte Aufruf. */
+/** Kopie von scripts/ mit einer Testdatei und Browser-Attrappen, danach der echte Aufruf. */
 function probe(quelltext, frist = '') {
   const dir = fs.realpathSync(wegwerfOrdner('webkit-lauf-'));
-  fs.mkdirSync(path.join(dir, 'scripts'));
-  for (const d of ['webkit-tests.mjs', 'browser-zaehlung.mjs', 'test-temp.mjs']) fs.copyFileSync(path.join(wurzel, 'scripts', d), path.join(dir, 'scripts', d));
+  // Der ganze Ordner statt einer Liste: der Teststarter laedt weitere Dateien daraus (z. B. test-kein-netz.mjs).
+  fs.cpSync(path.join(wurzel, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'node --test t/*.test.mjs' } }));
   const attrappe = (rel, code) => {
     const datei = path.join(dir, rel);
