@@ -6,7 +6,7 @@ import {
   resetShimmer,
   startViewTransition,
 } from '@theme/utilities';
-import { morphSection, sectionRenderer } from '@theme/section-renderer';
+import { morphSection, normalizeSectionId, sectionRenderer } from '@theme/section-renderer';
 import {
   ThemeEvents,
   CartUpdateEvent,
@@ -15,6 +15,7 @@ import {
   DiscountUpdateEvent,
 } from '@theme/events';
 import { cartPerformance } from '@theme/performance';
+import { DialogOpenEvent } from '@theme/dialog';
 
 /** @typedef {import('./utilities').TextComponent} TextComponent */
 
@@ -41,6 +42,10 @@ class CartItemsComponent extends Component {
   // "Zur Kasse" wurde getippt, waehrend eine Aenderung lief (siehe #kasseWirdGeoeffnet).
   #kasseWartet = false;
 
+  // Die Seite kam aus dem Zurueck-Speicher, der frische Stand fehlt noch (siehe #ausDemSpeicher).
+  #veraltet = false;
+  #fremdeStaende = 0;
+
   // Anfragen nacheinander, damit keine Antwort eine neuere ueberholt.
   /** @type {Promise<unknown>} */
   #warteschlange = Promise.resolve();
@@ -53,7 +58,9 @@ class CartItemsComponent extends Component {
     document.addEventListener(ThemeEvents.quantitySelectorUpdate, this.#onQuantityChange);
     this.addEventListener('submit', this.#kasseWirdGeoeffnet);
     window.addEventListener('pageshow', this.#kasseZuruecksetzen);
-    window.addEventListener('pagehide', this.#kasseAbbrechen);
+    window.addEventListener('pageshow', this.#ausDemSpeicher);
+    window.addEventListener('pagehide', this.#seiteVerlassen);
+    document.addEventListener(DialogOpenEvent.eventName, this.#fensterGeoeffnet, true);
     // Natives close statt dialog:close: kommt auch, wenn der Browser das Fenster selbst
     // schliesst (Esc, Zurueck-Geste). Es blubbert nicht, die Capture-Phase erreicht es.
     document.addEventListener('close', this.#fensterGeschlossen, true);
@@ -67,7 +74,9 @@ class CartItemsComponent extends Component {
 
     this.removeEventListener('submit', this.#kasseWirdGeoeffnet);
     window.removeEventListener('pageshow', this.#kasseZuruecksetzen);
-    window.removeEventListener('pagehide', this.#kasseAbbrechen);
+    window.removeEventListener('pageshow', this.#ausDemSpeicher);
+    window.removeEventListener('pagehide', this.#seiteVerlassen);
+    document.removeEventListener(DialogOpenEvent.eventName, this.#fensterGeoeffnet, true);
     document.removeEventListener('close', this.#fensterGeschlossen, true);
     document.removeEventListener('click', this.#seiteWirdVerlassen, true);
     document.removeEventListener('submit', this.#seiteWirdVerlassen, true);
@@ -85,6 +94,7 @@ class CartItemsComponent extends Component {
    */
   #onQuantityChange = (event) => {
     if (!(event.target instanceof Node) || !this.contains(event.target)) return;
+    if (this.#veraltet) return; // gerechnet auf der alten Menge (Tastatur; Tippen ist gesperrt)
 
     const { quantity, cartLine } = event.detail;
 
@@ -375,14 +385,94 @@ class CartItemsComponent extends Component {
     const cartItemsHtml = event.detail.data.sections?.[this.sectionId];
     if (cartItemsHtml) {
       morphSection(this.sectionId, cartItemsHtml);
+      this.#fremderStand();
 
       // Update button states for all cart quantity selectors after morph
       this.#updateCartQuantitySelectorButtonStates();
       this.#checkoutSperreAnwenden();
     } else {
-      sectionRenderer.renderSection(this.sectionId, { cache: false }).then(() => this.#checkoutSperreAnwenden());
+      sectionRenderer.renderSection(this.sectionId, { cache: false }).then(() => {
+        this.#fremderStand();
+        this.#checkoutSperreAnwenden();
+      });
     }
   };
+
+  /**
+   * Browser-Zurueck kann die Seite aus dem Speicher holen: Sie zeigt dann den alten
+   * Warenkorb, und "Zur Kasse" schickte dessen Mengen (Issue 3616: 2 statt 8). Bis der
+   * frische Stand da ist, bleibt der Warenkorb gesperrt. Das Warenkorb-Fenster holt ihn
+   * erst beim Oeffnen, sonst luede jedes Zurueck im Shop die Kopfzeile neu.
+   * @param {PageTransitionEvent} event
+   */
+  #ausDemSpeicher = (event) => {
+    if (!event.persisted) return;
+    this.#veraltet = true;
+    this.#disableCartItems();
+    if (!this.isDrawer || this.closest('dialog')?.open) this.#standHolen();
+  };
+
+  /** @param {Event} event */
+  #fensterGeoeffnet = (event) => {
+    if (this.#veraltet && !this.#laufend && event.target instanceof Node && event.target.contains(this)) this.#standHolen();
+  };
+
+  /** Eine noch wartende Menge (300 ms) ueberschriebe nach der Rueckkehr den neueren Stand. */
+  #seiteVerlassen = () => {
+    for (const { timer } of this.#mengenTimer.values()) clearTimeout(timer);
+    this.#mengenTimer.clear();
+    this.#kasseAbbrechen();
+  };
+
+  /**
+   * Eigener Abruf statt sectionRenderer.renderSection: Der teilt sich eine schon laufende
+   * Anfrage (Stand von vor dem Verlassen) und behaelt eine gescheiterte fuer immer.
+   * Scheitert der Abruf, bleibt gesperrt; "Zur Kasse" laedt dann den Warenkorb neu.
+   */
+  #standHolen() {
+    this.#laufend++;
+    this.#disableCartItems();
+    const mengen = () => [...this.querySelectorAll('input[name^="updates["]')].map((feld) => `${feld.name}=${feld.value}`).join();
+
+    this.#warteschlange = this.#warteschlange
+      .then(async () => {
+        const staende = this.#fremdeStaende;
+        const url = new URL(window.location.href);
+        url.searchParams.set('section_id', normalizeSectionId(this.sectionId));
+        const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout?.(20000) });
+        if (!response.ok) throw new Error(`Warenkorb nicht lesbar: ${response.status}`);
+        const html = await response.text();
+        // Inzwischen wurde etwas eingelegt: Diese Antwort kann aelter sein, also noch einmal.
+        if (staende !== this.#fremdeStaende) return this.#standHolen();
+
+        const vorher = mengen();
+        await morphSection(this.sectionId, html, { mode: this.isDrawer ? 'hydration' : 'full' });
+        this.#veraltet = false;
+        // Getippt wurde auf den alten Inhalt: Der Kunde soll den neuen erst sehen.
+        if (mengen() !== vorher) this.#kasseAbbrechen();
+        this.#updateCartQuantitySelectorButtonStates();
+        this.#checkoutSperreAnwenden();
+      })
+      .catch((error) => {
+        console.error(error);
+        this.#kasseAbbrechen();
+      })
+      .finally(() => {
+        this.#laufend--;
+        if (this.#laufend) this.#disableCartItems();
+        else this.#enableCartItems();
+        this.#kasseFortsetzen();
+      });
+  }
+
+  /**
+   * Ein anderer Teil der Seite hat den Warenkorb gezeichnet. Seine Antwort kann noch von vor
+   * dem Verlassen stammen, deshalb hebt nur #standHolen die Sperre auf.
+   */
+  #fremderStand() {
+    this.#fremdeStaende++;
+    if (this.#veraltet) this.#disableCartItems(); // das Zeichnen nimmt die Klasse weg
+  }
 
   /**
    * Keys aller Zeilen, die mit dieser Zeile eine _Gruppe bilden (inklusive
@@ -459,6 +549,11 @@ class CartItemsComponent extends Component {
     }
     clearTimeout(this.#kasseTimer);
     this.#kasseTimer = setTimeout(this.#kasseZuruecksetzen, 8000);
+    if (this.#veraltet) {
+      // Frischer Stand nicht zu bekommen: keine alten Mengen schicken, den Warenkorb normal laden.
+      event.preventDefault();
+      window.location.assign(Theme.routes.cart_url);
+    }
   };
 
   /** Auch nach "Zurueck" aus der Kasse: Safari zeigt die Seite dann aus dem Speicher. */
@@ -520,7 +615,7 @@ class CartItemsComponent extends Component {
    * Enables the cart items.
    */
   #enableCartItems() {
-    this.classList.remove('cart-items-disabled');
+    this.classList.toggle('cart-items-disabled', this.#veraltet);
   }
 
   /**
