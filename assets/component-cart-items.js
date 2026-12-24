@@ -57,6 +57,8 @@ class CartItemsComponent extends Component {
     // Natives close statt dialog:close: kommt auch, wenn der Browser das Fenster selbst
     // schliesst (Esc, Zurueck-Geste). Es blubbert nicht, die Capture-Phase erreicht es.
     document.addEventListener('close', this.#fensterGeschlossen, true);
+    document.addEventListener('click', this.#seiteWirdVerlassen, true);
+    document.addEventListener('submit', this.#seiteWirdVerlassen, true);
     this.#checkoutSperreAnwenden();
   }
 
@@ -67,6 +69,8 @@ class CartItemsComponent extends Component {
     window.removeEventListener('pageshow', this.#kasseZuruecksetzen);
     window.removeEventListener('pagehide', this.#kasseAbbrechen);
     document.removeEventListener('close', this.#fensterGeschlossen, true);
+    document.removeEventListener('click', this.#seiteWirdVerlassen, true);
+    document.removeEventListener('submit', this.#seiteWirdVerlassen, true);
     clearTimeout(this.#kasseTimer);
     this.#kasseWartet = false;
 
@@ -449,6 +453,8 @@ class CartItemsComponent extends Component {
     if (this.#laufend) {
       event.preventDefault();
       this.#kasseWartet = true;
+      // Zurueck, Neuladen; das iPhone meldet es nicht verlaesslich, deshalb auch #seiteWirdVerlassen
+      window.addEventListener('beforeunload', this.#kasseAbbrechen, { once: true });
       return;
     }
     clearTimeout(this.#kasseTimer);
@@ -471,6 +477,18 @@ class CartItemsComponent extends Component {
   /** @param {Event} event */
   #fensterGeschlossen = (event) => {
     if (event.target instanceof Node && event.target.contains(this)) this.#kasseAbbrechen();
+  };
+
+  /**
+   * Link oder fremdes Formular (Suche) nach dem Tipp: Der Kunde will woandershin.
+   * pagehide kommt erst mit der neuen Seite; die Antwort auf die Menge kann
+   * vorher da sein und wuerde ihn doch zur Kasse schicken.
+   * @param {Event} event
+   */
+  #seiteWirdVerlassen = (event) => {
+    if (!this.#kasseWartet || !(event.target instanceof Element)) return;
+    const ziel = event.type === 'submit' ? event.target : event.target.closest('a[href]:not([href^="#"])');
+    if (ziel && ziel.id !== 'cart-form') this.#kasseAbbrechen();
   };
 
   /** Vorgemerkten Tipp ausfuehren, sobald keine Aenderung mehr offen ist. */

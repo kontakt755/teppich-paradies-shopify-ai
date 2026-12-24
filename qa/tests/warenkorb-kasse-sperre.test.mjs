@@ -39,10 +39,12 @@ const abschnitt = (korb) => `<div id="shopify-section-korb"><cart-items-componen
 </cart-items-component></div>`;
 const fenster = (inhalt) => `<dialog-component id="fenster"><dialog ref="dialog">${inhalt}</dialog></dialog-component>`;
 const messung = lies('snippets/tp-funnel-events.liquid').match(/<script>([\s\S]*)<\/script>/)[1];
-const seite = (korb, { imFenster, ohneRequestSubmit }) => `<!doctype html><html><head><meta charset="utf-8"><script type="importmap">${importmap}</script>
+const seite = (korb, { imFenster, ohneRequestSubmit, ohneBeforeunload }) => `<!doctype html><html><head><meta charset="utf-8"><script type="importmap">${importmap}</script>
   <script>window.Theme={routes:{cart_change_url:'/cart/change',cart_update_url:'/cart/update'}};window.gezaehlt=[];window.Shopify={analytics:{publish:(n)=>gezaehlt.push(n)}};
+  ${ohneBeforeunload ? "addEventListener('beforeunload', (e) => e.stopImmediatePropagation());" : ''}
   ${ohneRequestSubmit ? 'delete HTMLFormElement.prototype.requestSubmit;' : ''}</script><script>${messung}</script>
   <style>${css} .hidden{display:none} @keyframes zu{to{opacity:0}} .dialog-closing{animation:zu .2s}</style></head><body>${imFenster ? fenster(abschnitt(korb)) : abschnitt(korb)}
+  <a id="link" href="/ziel">Teppiche</a><a id="sprung" href="#oben">Menue</a><form id="suche" action="/ziel"><button>Suchen</button></form>
   <script type="module">import '@theme/component-cart-quantity-selector'; import '@theme/component-cart-items'; import '@theme/dialog';
   ${imFenster ? "document.getElementById('fenster').showDialog();" : ''} window.bereit = true;</script></body></html>`;
 
@@ -51,7 +53,7 @@ before(async () => { if (!skip) browser = await chromium.launch({ executablePath
 after(async () => { await browser?.close(); });
 
 // antwort(n): undefined = speichern, 'abgelehnt' = 422 mit Meldung, 'netz' = Verbindung bricht ab
-async function warenkorb(lauf, { verzug = 700, antwort = () => undefined, ...aufbau } = {}) {
+async function warenkorb(lauf, { verzug = 700, antwort = () => undefined, zielVerzug = 0, ...aufbau } = {}) {
   const korb = [{ key: 'a:1', menge: 2 }, { key: 'b:2', menge: 1 }];
   const anfragen = [];
   const kasse = [];
@@ -64,6 +66,11 @@ async function warenkorb(lauf, { verzug = 700, antwort = () => undefined, ...auf
       const request = route.request();
       const { pathname } = new URL(request.url());
       if (pathname === '/korb') return route.fulfill({ contentType: 'text/html', body: seite(korb, aufbau) });
+      if (pathname === '/ziel') {
+        // Langsame Zielseite: Die Antwort auf die Mengenaenderung ist vorher da
+        await new Promise((r) => setTimeout(r, zielVerzug));
+        return route.fulfill({ contentType: 'text/html', body: '<h2>Ziel</h2>' }).catch(() => {});
+      }
       if (pathname.startsWith('/assets/')) return route.fulfill({ contentType: 'text/javascript', body: lies(pathname.slice(1)) });
       if (pathname === '/cart/change') {
         const { id, quantity } = request.postDataJSON();
@@ -84,6 +91,7 @@ async function warenkorb(lauf, { verzug = 700, antwort = () => undefined, ...auf
       }
       return route.fulfill({ status: 404, body: '' });
     });
+    await page.goto('http://korb.test/ziel');
     await page.goto('http://korb.test/korb');
     await page.waitForFunction(() => window.bereit);
     // Echter Mausklick auf die Knopfmitte: page.click wuerde warten, bis der Knopf frei ist.
@@ -310,3 +318,45 @@ for (const [weg, schliessen] of Object.entries(nativ)) {
       }, { imFenster: true, verzug: 1200 }));
   }
 }
+
+// ohneBeforeunload: iPhone, dort kommt beforeunload nicht verlaesslich
+const weggehen = {
+  'Link im Kopf': [(page) => page.click('#link', { noWaitAfter: true }), true],
+  'Suche abgeschickt': [(page) => page.click('#suche button', { noWaitAfter: true }), true],
+  'Browser-Zurueck': [(page) => page.evaluate(() => { history.back(); }), false],
+};
+for (const [weg, [gehen, ohneBeforeunload]] of Object.entries(weggehen)) {
+  test(`${weg} nach dem Tipp, Antwort kommt vor der neuen Seite: Kunde landet am Ziel, nicht an der Kasse`, { skip }, () =>
+    warenkorb(async ({ page, anfragen, kasse, tippKasse, inZeile }) => {
+      await inZeile('a:1', '[name=plus]').click();
+      await page.waitForTimeout(400);
+      await tippKasse();
+      await gehen(page);
+      await page.waitForSelector('h1, h2');
+      assert.equal(new URL(page.url()).pathname, '/ziel');
+      assert.deepEqual(anfragen, [['a:1', 3]]);
+      assert.equal(kasse.length, 0);
+    }, { ohneBeforeunload, zielVerzug: 1500 }));
+}
+
+test('Sprungmarke oder Menue-Umschalter nach dem Tipp: es geht weiter zur Kasse', { skip }, () =>
+  warenkorb(async ({ page, kasse, tippKasse, inZeile, inKasse }) => {
+    await inZeile('a:1', '[name=plus]').click();
+    await page.waitForTimeout(400);
+    await tippKasse();
+    await page.click('#sprung', { noWaitAfter: true });
+    await inKasse();
+    assert.equal(kasse.length, 1);
+  }));
+
+test('Plus bei Fokus im Feld, gespeichert, dann "Zur Kasse": keine zweite Anfrage', { skip }, () =>
+  warenkorb(async ({ page, anfragen, kasse, tippKasse, inZeile, inKasse }) => {
+    await page.evaluate(() => document.addEventListener('mousedown', (e) => e.preventDefault()));
+    await inZeile('a:1', 'input').focus();
+    await inZeile('a:1', '[name=plus]').click();
+    await page.waitForFunction(() => document.querySelector('[data-key="a:1"] input').defaultValue === '3' && !document.querySelector('.cart-items-disabled'));
+    await tippKasse();
+    await inKasse();
+    assert.deepEqual(anfragen, [['a:1', 3]]);
+    assert.equal(kasse[0].felder['updates[a:1]'], '3');
+  }));

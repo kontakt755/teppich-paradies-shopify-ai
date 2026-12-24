@@ -9,15 +9,15 @@ import { QuantitySelectorComponent } from '@theme/component-quantity-selector';
  */
 class CartQuantitySelectorComponent extends QuantitySelectorComponent {
   /**
-   * Menge beim Betreten des Feldes; null, sobald eine Aenderung gemeldet wurde.
+   * Menge beim Betreten des Feldes oder, falls danach geaendert, die zuletzt gemeldete.
    * @type {string | null}
    */
-  #mengeBeimBetreten = null;
+  #bekannteMenge = null;
 
   /** @param {FocusEvent} event */
   selectInputValue(event) {
     super.selectInputValue(event);
-    this.#mengeBeimBetreten = this.refs.quantityInput.value;
+    this.#bekannteMenge = this.refs.quantityInput.value;
   }
 
   /**
@@ -29,12 +29,12 @@ class CartQuantitySelectorComponent extends QuantitySelectorComponent {
    */
   setQuantity(event) {
     const { quantityInput } = this.refs;
-    if (quantityInput.value === this.#mengeBeimBetreten && quantityInput.value === quantityInput.defaultValue) return;
+    if (quantityInput.value === this.#bekannteMenge && quantityInput.value === quantityInput.defaultValue) return;
     super.setQuantity(event);
   }
 
   onQuantityChange() {
-    this.#mengeBeimBetreten = null;
+    this.#bekannteMenge = this.refs.quantityInput.value;
     super.onQuantityChange();
   }
 
