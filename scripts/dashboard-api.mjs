@@ -4510,8 +4510,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (aktion === 'versandVorbereitet') {
         if (!VORBEREITET_ARTEN.includes(payload.art) || !orderId) throw new ApiError(400, 'orderId und art (kopiert, felder oder entwurf) sind Pflicht');
         const dirV = privatDirPath || privatDir();
-        const karteV = () => this._versandVorbereitungKandidaten(dirV).kandidaten.find(x => x.orderId === String(orderId)) || null;
-        const kV = karteV();
+        const karteV = (s = this._versandVorbereitungKandidaten(dirV)) => s.kandidaten.find(x => x.orderId === String(orderId)) || null;
+        const standV = this._versandVorbereitungKandidaten(dirV);
+        const kV = karteV(standV);
         const wegV = typeof payload.weg === 'string' ? payload.weg.slice(0, 20) : kV?.weg?.weg || null;
         const merkeV = () => versandMarkiereVorbereitet(dirV, String(orderId), payload.art, wegV, { jetzt: now(), kandidat: kV });
         if (!istTextKopie({ art: payload.art, weg: wegV })) { merkeV(); return { ok: true }; }
@@ -4522,7 +4523,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         // Schon im Portal: das Journal sperrt, eine Mail-Spur waere nur irrefuehrend. Sonst zaehlt die Kopie wie immer.
         if (!vorher?.imPortal) merkeV();
         const jetztV = vorher?.sperre ? (vorher.imPortal ? vorher : gelV(karteV())) : null;
-        return { ok: true, ...(jetztV?.text ? { warnung: `Bitte nicht verschicken: Die Seite war nicht mehr aktuell. ${jetztV.text}` } : {}) };
+        // Ohne Portal verschickt (schon gebucht) oder sonst nicht mehr versandbereit: auch dann zeigt keine aktuelle Seite den Text.
+        const grundV = jetztV?.text || (standV.modell && !kV?.bereit ? 'Diese Bestellung ist nicht mehr versandbereit. Bitte in der Bestellung nachsehen, ob sie schon verschickt ist.' : null);
+        return { ok: true, ...(grundV ? { warnung: `Bitte nicht verschicken: Die Seite war nicht mehr aktuell. ${grundV}` } : {}) };
       }
       // "Nicht per Mail beauftragt": hebt nur die Mail-Sperre auf; unklarer Stand, laufende oder angelegte Sendung bleiben gesperrt.
       if (aktion === 'versandMailAufheben') {

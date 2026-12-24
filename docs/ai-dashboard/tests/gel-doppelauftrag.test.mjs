@@ -404,6 +404,17 @@ for (const [name, lage, grund] of [
   });
 }
 
+test('Auftragstext auf alter Seite kopiert, Sendung ohne Portal verschickt oder Ware nicht mehr da: Warnung', async (t) => {
+  for (const status of ['raus', 'bestellt']) {
+    const u = await umgebung(t, { konfig: aus });
+    assert.deepEqual(await kopiere(u), { ok: true }, 'vorher aktuell: keine Warnung');
+    await setze(u, { lineItemId: li(1), status });
+    assert.notEqual(u.karte()?.bereit, true);
+    assert.match((await kopiere(u)).warnung, /^Bitte nicht verschicken: Die Seite war nicht mehr aktuell\. Diese Bestellung ist nicht mehr versandbereit\./);
+    assert.deepEqual(await setze(u, { aktion: 'versandVorbereitet', art: 'felder', weg: 'GEL' }), { ok: true });
+  }
+});
+
 test('aktuelle Seite: Kopieren des Auftragstexts ohne Warnung', async (t) => {
   for (const lage of [{ konfig: aus }, {}, { konfig: KONFIG, bestellung: vorTagen(91) }]) {
     const u = await umgebung(t, lage);
