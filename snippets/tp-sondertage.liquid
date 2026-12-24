@@ -1,8 +1,7 @@
 {%- doc -%}
   Sonderoeffnungszeiten des Fachgeschaefts, gleich wie im Google-
-  Unternehmensprofil: geschlossen am 31.10., 24.12., 25.12., 26.12., 31.12.
-  und 01.01. (Inhaber 2026-12-22: Heiligabend und Silvester ganz zu);
-  am 23.12. nur bis 17 Uhr (Benutzer 2026-12-23).
+  Unternehmensprofil. Eingetragen ist nur noch der letzte vergangene Tag als
+  Muster; neue Tage durch Komma getrennt anhaengen.
   Format je Eintrag: Datum|Name|oeffnet|schliesst (00:00|00:00 = geschlossen).
   Vergangene Tage fallen von selbst heraus; die Liste jaehrlich fortschreiben
   und mit dem Google-Profil abgleichen.
@@ -10,15 +9,10 @@
   @param {string} ausgabe - 'schema': Eintraege fuer openingHoursSpecification,
     jeder mit fuehrendem Komma (an die regulaeren Zeiten anhaengen);
     'hinweis': alle geschlossenen Tage der naechsten 10 Tage in einem Satz
-    (vor Weihnachten also auch Silvester), verkuerzte Tage je ein Satz;
-    'leiste': Listenpunkt der Top-Leiste zu Heiligabend und Silvester, bis
-    einschliesslich 31.12.2026;
-    'pause': Satz zur Lieferpause der Hersteller (Inhaber 17.12.2026: Laden
-    Mo 28. bis Mi 30.12. normal geoeffnet, Hersteller liefern bis 03.01. nicht),
-    nur bis einschliesslich 30.12.2026.
+    (vor Weihnachten also auch Silvester), verkuerzte Tage je ein Satz.
 {%- enddoc -%}
 {%- liquid
-  assign tpst_liste = '2026-10-31|Reformationstag|00:00|00:00,2026-12-23|Tag vor Heiligabend|08:30|17:00,2026-12-24|Heiligabend|00:00|00:00,2026-12-25|1. Weihnachtsfeiertag|00:00|00:00,2026-12-26|2. Weihnachtsfeiertag|00:00|00:00,2026-12-31|Silvester|00:00|00:00,2027-01-01|Neujahr|00:00|00:00' | split: ','
+  assign tpst_liste = '2027-01-01|Neujahr|00:00|00:00' | split: ','
   assign tpst_jetzt = 'now' | date: '%s' | plus: 0
   assign tpst_bald = tpst_jetzt | plus: 864000
   assign tpst_zu = ''
@@ -47,26 +41,6 @@
 {%- if ausgabe == 'hinweis' and tpst_zu != '' -%}
   {%- assign tpst_tage = tpst_zu | split: '|' -%}
   <p class="tp-sondertag" role="note">Unser Fachgeschäft ist geschlossen am {% for tpst_t in tpst_tage %}{% unless forloop.first %}{% if forloop.last %} und {% else %}, {% endif %}{% endunless %}{{ tpst_t }}{% endfor %}.</p>
-{%- endif -%}
-{%- if ausgabe == 'leiste' -%}
-  {%- liquid
-    assign tpst_heute = 'now' | date: '%Y%m%d' | plus: 0
-    assign tpst_text = ''
-    if tpst_heute <= 20261224
-      assign tpst_text = '24.12. und 31.12. geschlossen'
-    elsif tpst_heute <= 20261231
-      assign tpst_text = '31.12. geschlossen'
-    endif
-  -%}
-  {%- if tpst_text != '' -%}
-    <li class="tp-tb__item tp-tb__item--zu"><span>{{ tpst_text }}</span></li>
-  {%- endif -%}
-{%- endif -%}
-{%- if ausgabe == 'pause' -%}
-  {%- assign tpst_pause_ende = '2026-12-31' | date: '%s' | plus: 0 -%}
-  {%- if tpst_pause_ende > tpst_jetzt -%}
-    <p class="tp-sondertag" role="note">Von Montag, 28.12., bis Mittwoch, 30.12., ist unser Fachgeschäft normal geöffnet. Die Hersteller liefern bis zum 03.01. nicht aus.</p>
-  {%- endif -%}
 {%- endif -%}
 
 {% stylesheet %}

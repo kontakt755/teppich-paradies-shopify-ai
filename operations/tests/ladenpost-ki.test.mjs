@@ -126,8 +126,11 @@ test('Fakten: Oeffnungs-, Sondertage und Versandgrenze aus denselben Dateien wie
   const frei = themeEinstellung('tp_versand_frei_ab');
   assert.ok(Number(frei) > 0, 'Versandgrenze in den Theme-Einstellungen');
   assert.ok(versand('2026-12-23').some(z => z.includes(`ab ${frei} € Bestellwert`)));
-  assert.ok(versand('2026-12-23').some(z => /^Betriebspause der Hersteller/.test(z)), 'Pause steht vor ihrem Ende drin');
-  assert.ok(!versand('2030-01-01').some(z => /^Betriebspause/.test(z)), 'vorbei = weg');
+  fs.mkdirSync(path.join(tmp, 'config'));
+  fs.writeFileSync(path.join(tmp, 'config', 'settings_data.json'), '{"current":{"tp_lieferpause_von":"2026-12-24","tp_lieferpause_bis":"2027-01-03"}}');
+  fs.writeFileSync(path.join(tmp, 'config', 'settings_schema.json'), '[]');
+  assert.ok(versand('2027-01-03', tmp).some(z => /^Betriebspause der Hersteller/.test(z)), 'Pause steht bis zu ihrem Ende drin');
+  assert.ok(!versand('2027-01-04', tmp).some(z => /^Betriebspause/.test(z)), 'vorbei = weg');
 });
 
 test('Fakten: Bestellstand in Kundensprache, keine Notizen, kontakt@ nur Datum, interne Schritte draussen', () => {
