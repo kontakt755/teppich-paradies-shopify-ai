@@ -306,14 +306,16 @@
       window.tpZeFlaeche = true;
 
       function flaeche() {
-        var paket = document.querySelector('#tp-paket-flaeche [data-sqm-input]');
-        var wert = paket ? parseFloat(String(paket.value).replace(',', '.')) : 0;
+        var paket = document.getElementById('tp-paket-flaeche');
+        var wert = paket && typeof paket.tpPaketFlaeche === 'function' ? paket.tpPaketFlaeche() : 0;
         var rolle = !paket && document.querySelector('[id^="tp-rwc-"][data-product-id]');
         if (rolle && typeof rolle.tpRwcBestellmass === 'function') {
           var mass = rolle.tpRwcBestellmass();
           wert = (mass.breite * mass.laenge) / 10000;
         }
-        return wert > 0 && wert <= 10000 ? Math.round(wert * 100) / 100 : 0;
+        // Aufrunden, sonst fehlt am Rand ein Gebinde (10,0033 m² bei 10 m² je
+        // Gebinde). Toleranz: 4,86 * 100 ist in Gleitkomma 486,00000000000006.
+        return wert > 0 && wert <= 10000 ? Math.ceil(wert * 100 - 1e-6) / 100 : 0;
       }
 
       function anhaengen(event) {

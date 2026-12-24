@@ -7,16 +7,30 @@ import { readFileSync } from 'node:fs';
 
 const lies = p => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 const empfehlung = lies('blocks/tp-zubehoer-empfehlung.liquid').match(/<script>([\s\S]*?)<\/script>/)?.[1];
+const paket = lies('blocks/paket-auswahl.liquid').match(/<script>\s*([\s\S]*?)<\/script>/)[1];
 const menge = lies('blocks/tp-zubehoer-menge.liquid').match(/<script>([\s\S]*?)<\/script>/)[1];
 
-function klick({ paket, rolle, href = 'https://shop.example/products/haftfixierung' }) {
+// Der echte Paketrechner mit einer Eingabe, getippt und verlassen wie im Shop.
+function paketrechner(eingabe, { verlassen = true } = {}) {
+  const knoten = () => ({ value: '', textContent: '', dataset: {}, on: {}, addEventListener(n, f) { this.on[n] = f; }, setAttribute() {}, removeAttribute() {}, getAttribute: () => null });
+  const feld = knoten();
+  const el = Object.assign(knoten(), { dataset: { sqmPerPackage: '2.08', packagePriceCents: '10598', variantId: '7', initialPackages: '1' }, closest: () => null, querySelector: s => (s === '[data-sqm-input]' ? feld : null) });
+  vm.runInNewContext(paket, { window: {}, setTimeout() {}, document: { addEventListener() {}, querySelector: s => (s.startsWith('carpet-package-selector-') ? el : null) } });
+  feld.value = eingabe;
+  feld.on.input();
+  if (verlassen) feld.on.blur();
+  return el;
+}
+
+function klick({ paket: eingabe, verlassen, rolle, href = 'https://shop.example/products/haftfixierung' }) {
   assert.ok(empfehlung, 'Skript fehlt');
   const handler = {};
   const link = { href };
   const window = { location: { origin: 'https://shop.example' } };
   const document = {
     addEventListener: (n, f) => { handler[n] = f; },
-    querySelector: s => (s.startsWith('#tp-paket-flaeche') ? (paket === undefined ? null : { value: paket }) : (rolle ? { tpRwcBestellmass: () => rolle } : null)),
+    getElementById: id => (id === 'tp-paket-flaeche' && eingabe !== undefined ? paketrechner(eingabe, { verlassen }) : null),
+    querySelector: () => (rolle ? { tpRwcBestellmass: () => rolle } : null),
   };
   vm.runInNewContext(empfehlung, { window, document, URL });
   handler.click({ target: { closest: () => link } });
@@ -27,6 +41,27 @@ test('Paketrechner und Rollenrechner geben die Flaeche mit', () => {
   assert.equal(klick({ paket: '18' }), '?flaeche=18');
   assert.equal(klick({ paket: '18,55' }), '?flaeche=18%2C55');
   assert.equal(klick({ rolle: { breite: 400, laenge: 430 } }), '?flaeche=17%2C2');
+});
+
+test('Es gilt die Eingabepruefung des Paketrechners, vor und nach dem Verlassen des Felds', () => {
+  for (const verlassen of [true, false]) {
+    for (const [eingabe, soll] of [['12,5', '?flaeche=12%2C5'], ['12.5', '?flaeche=12%2C5'], ['1.234,56', '?flaeche=1234%2C56'], ['18abc', ''], ['', ''], ['0', ''], ['-3', '']]) {
+      assert.equal(klick({ paket: eingabe, verlassen }), soll, `"${eingabe}", verlassen: ${verlassen}`);
+    }
+  }
+});
+
+test('Aufgerundet auf Hundertstel: 10,0033 m² brauchen zwei Gebinde zu 10 m², glatte Werte bleiben glatt', () => {
+  for (const fall of [{ rolle: { breite: 167, laenge: 599 } }, { paket: '10,0033' }, { paket: '10,0033', verlassen: false }]) {
+    const search = klick(fall);
+    assert.equal(search, '?flaeche=10%2C01', JSON.stringify(fall));
+    assert.equal(mengenhilfe(search, GEBINDE).menge, '2');
+  }
+  assert.equal(mengenhilfe(klick({ rolle: { breite: 200, laenge: 500 } }), GEBINDE).menge, '1');
+  for (let n = 1; n <= 100000; n += 97) {
+    const text = String(n / 100).replace('.', ',');
+    assert.equal(klick({ rolle: { breite: n, laenge: 100 } }), `?flaeche=${encodeURIComponent(text)}`);
+  }
 });
 
 test('Ohne oder mit unsinniger Eingabe bleibt der Link ohne Zusatz, ein alter Wert verschwindet', () => {
