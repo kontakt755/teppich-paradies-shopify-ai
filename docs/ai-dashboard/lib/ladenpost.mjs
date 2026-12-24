@@ -146,11 +146,15 @@ export function zeitWort(iso, jetzt = new Date()) {
 /** Unzustellbar-Meldungen des Mailservers (mailer-daemon@, postmaster@): kein Kunde, der wartet (CC-RUNDGANG A8). */
 export const UNZUSTELLBAR = /^(?:mailer-daemon|postmaster)@/i;
 /**
- * Bloss verzoegert, nicht gescheitert: der Mailserver versucht es weiter. Erkannt nur am Betreff, den die ueblichen
- * Server dafuer setzen ("Delivery Status Notification (Delay)", "Delayed Mail (still being retried)", "Zustellung
- * verzögert", "Warning: could not send message for past 4 hours"). Steht davon nichts im Betreff, gilt "kam nicht an".
+ * Bloss verzoegert, nicht gescheitert: der Mailserver versucht es weiter. Nur wenn der Betreff am Anfang die Vorlage einer
+ * Verzoegerungsmeldung traegt ("Delivery Status Notification (Delay)", "Delayed Mail", "Delivery delayed:", "Zustellung
+ * verzögert:", "Warning: could not send message …") und nirgends ein Wort fuer Fehlschlag vorkommt. Hinten haengen Server
+ * oft den Originalbetreff an ("Unzustellbar: Ihre Lieferung verzögert sich"); der zaehlt nicht (Pruefung PR 3564).
+ * Grundsatz: eine endgueltig unzustellbare Mail erscheint nie als verzoegert, im Zweifel "Mail kam nicht an".
  */
-export const NUR_VERZOEGERT = /\bdelay(?:ed)?\b|verz(?:ö|oe)ger|still being retried|will (?:be )?retr(?:y|ied)|wird (?:weiter|erneut) versucht|warning: could not send/i;
+const VERZOEGERT_ANFANG = /^\s*(?:delivery status notification \(delay\)|delayed mail\b|(?:mail )?delivery delayed\b|zustellung verz(?:ö|oe)gert\b|warning: could not send message\b|warning: message \S+ delayed\b)/i;
+const FEHLSCHLAG = /unzustellbar|undeliver|fail|fehlgeschlagen|returned|could not be delivered|giving up|nicht zugestellt|abgewiesen|zur(?:ü|ue)ckgewiesen/i;
+export const nurVerzoegert = betreff => VERZOEGERT_ANFANG.test(String(betreff || '')) && !FEHLSCHLAG.test(String(betreff || ''));
 const ANRUF = Object.freeze({ angerufen: 'angerufen', 'nicht-erreicht': 'nicht erreicht', rueckruf: 'Rückruf vereinbart', 'im-laden': 'war im Laden' });
 
 /**
@@ -180,7 +184,7 @@ export function statusTeile(v, { ich = '', platz = '', jetzt = new Date() } = {}
   if (l.antwort) dazu(`geantwortet ${zeitWort(l.antwort.am, jetzt)}${l.antwort.haupt ? ' aus kontakt@' : l.antwort.wer ? ` (${l.antwort.wer})` : ''}`);
   else if (['neu', 'wir'].includes(s.art) && !meldung) dazu('noch nicht geantwortet');
   if (l.anruf) dazu(`${ANRUF[l.anruf.art] || 'angerufen'} ${zeitWort(l.anruf.am, jetzt)}${l.anruf.wer ? ` (${l.anruf.wer})` : ''}`);
-  if (meldung && (s.art === 'neu' || (offen && s.grund))) dazu(`${NUR_VERZOEGERT.test(v.betreff || '') ? 'Zustellung verzögert' : 'Mail kam nicht an'} (gemeldet ${zeitWort(s.am, jetzt)})`, true);
+  if (meldung && (s.art === 'neu' || (offen && s.grund))) dazu(`${v.nurVerzoegert === true ? 'Zustellung verzögert' : 'Mail kam nicht an'} (gemeldet ${zeitWort(s.am, jetzt)})`, true);
   else if (s.art === 'neu' || (offen && s.grund)) dazu(`Kunde wartet seit ${zeitWort(s.am, jetzt)}`, true);
   else if (offen) dazu(`wir sind dran seit ${zeitWort(s.am, jetzt)}`, true);
   else if (s.art === 'kunde') dazu('wartet auf Kunde');

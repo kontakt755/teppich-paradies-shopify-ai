@@ -639,7 +639,7 @@ function handyListe() {
   a.post.arbeit = arbeit([zeile('kunde@example.com', '2026-12-23T09:00:00.000Z')]);
   a.u.zeige();
   const sprung = []; const fokus = [];
-  a.u.felder = { '#main [data-post-rolle="lesen"]': { dataset: {}, scrollIntoView: o => sprung.push(o.block) }, '#main .post-lesen .post-titel': { focus: o => fokus.push(o.preventScroll) } };
+  a.u.felder = { '#main [data-post-rolle="lesen"]': { dataset: {}, scrollIntoView: o => sprung.push(o.block) }, '#main .post-lesen .post-titel[tabindex="-1"]': { focus: o => fokus.push(o.preventScroll) } }; // nur die Mailueberschrift, nie die des Schreibfelds (Pruefung PR 3564, P3)
   a.u.antwort.mail = structuredClone(MAIL_K);
   a.u.schmal = true; a.u.scrollY = 3000;
   return { a, sprung, fokus };
@@ -697,12 +697,7 @@ test('LP-LAYOUT-REST „Entfernen“ verdrängt ein offenes „Rückgängig“ n
   assert.deepEqual(a.u.gesendet.at(-1).body.aktion, 'rueckgaengig', 'nimmt „Erledigt“ zurück, nicht die Abwesenheit');
 });
 
-test('LP-LAYOUT-REST Unzustellbar-Meldung: bloße Verzögerung heißt „Zustellung verzögert“', () => {
-  const jetzt = new Date('2026-12-23T12:00:00Z');
-  const text = betreff => lp.statusTeile({ adresse: 'mailer-daemon@mx.example.net', betreff, stand: { art: 'neu', am: '2026-12-23T08:05:00Z', wer: null }, letzte: {} }, { ich: 'Person B', jetzt }).map(t => t.text).join(' · ');
-  for (const b of ['Delivery Status Notification (Delay)', 'Delayed Mail (still being retried)', 'Zustellung verzögert: Angebot', 'Warning: could not send message for past 4 hours']) assert.equal(text(b), 'niemand kümmert sich · Zustellung verzögert (gemeldet heute 09:05)', b);
-  for (const b of ['Undelivered Mail Returned to Sender', 'Delivery Status Notification (Failure)', 'Unzustellbar: Angebot', '', undefined]) assert.equal(text(b), 'niemand kümmert sich · Mail kam nicht an (gemeldet heute 09:05)', String(b));
-});
+// "Zustellung verzögert": ladenpost-zustellung.test.mjs (Pruefung PR 3564).
 
 test('LP-LAYOUT-REST Handy: Scroll Anchoring ist auf der Ladenpost aus (sonst springt Chrome nach dem Nachladen mitten in die Mail)', () => {
   const css = fs.readFileSync(new URL('../stile/post.css', import.meta.url), 'utf8');

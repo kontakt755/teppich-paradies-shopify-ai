@@ -102,10 +102,10 @@ function zeichne() {
   const merkmal = el && [...el.attributes].find(a => /^data-(post|brief)-/.test(a.name));
   const spalte = el?.closest('[data-post-rolle]')?.dataset.postRolle;
   // Fokus auf der Mailueberschrift (nach dem Sprung am Handy) ueberlebt das Neuzeichnen, etwa wenn der Kunde nachlaedt.
-  const aufTitel = Boolean(document.activeElement?.matches?.('#main .post-lesen .post-titel'));
+  const aufTitel = Boolean(document.activeElement?.matches?.('#main .post-lesen .post-titel[tabindex="-1"]'));
   render();
   titelSetzen();
-  if (aufTitel) { document.querySelector('#main .post-lesen .post-titel')?.focus?.({ preventScroll: true }); return; }
+  if (aufTitel) { document.querySelector('#main .post-lesen .post-titel[tabindex="-1"]')?.focus?.({ preventScroll: true }); return; }
   if (!merkmal || document.activeElement !== document.body) return;
   const neu = document.querySelector(`#main [${merkmal.name}="${CSS.escape(merkmal.value)}"]`) || (spalte && document.querySelector(`#main [data-post-rolle="${spalte}"] button`));
   neu?.focus({ preventScroll: true });
@@ -362,7 +362,7 @@ const feldAktiv = () => Boolean(document.activeElement?.matches?.('input, textar
 function zurMail({ fokus = false } = {}) {
   if (!schmal()) return;
   document.querySelector('#main [data-post-rolle="lesen"]')?.scrollIntoView?.({ block: 'start' });
-  if (fokus) document.querySelector('#main .post-lesen .post-titel')?.focus?.({ preventScroll: true });
+  if (fokus) document.querySelector('#main .post-lesen .post-titel[tabindex="-1"]')?.focus?.({ preventScroll: true });
 }
 /** Die gemerkte Stelle gilt nur fuer dieselbe Liste: nach Suche oder Ordnerwechsel bleibt die Seite, wo sie ist. */
 const listeKennung = () => `${post.bereich}|${post.schluessel}|${post.q}`;
