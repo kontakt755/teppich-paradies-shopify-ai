@@ -70,7 +70,7 @@ test('Kuerzen: Datum ist kein Satzende, ohne Satzgrenze oder bei sehr fruehem Sa
   assert.doesNotMatch(leseAlleFragen(u.datei)[0].frage, /22\.12\. \[…\]$/, 'nicht am Datum');
   u.neu({ frage: genau(700) });
   assert.equal(leseAlleFragen(u.datei)[1].frage.length, 600, 'ein einziges langes Wort');
-  u.neu({ frage: `Kurz vorweg. ${'wort '.repeat(150)}` });
+  u.neu({ frage: `Kurz vorweg. ${'Wort '.repeat(150)}` });
   assert.ok(leseAlleFragen(u.datei)[2].frage.length > 580, 'nicht nur der erste kurze Satz');
 });
 
