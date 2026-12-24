@@ -1,7 +1,7 @@
 {
   "format": "tp-tnm-endpreis-v1",
   "ok": true,
-  "erstellt": "2026-12-23T11:42:13.101Z",
+  "erstellt": "2026-12-24T11:42:16.395Z",
   "theme": "live",
   "produkte": 542,
   "varianten": 5016,
@@ -1861,7 +1861,7 @@
     },
     {
       "id": "gid://shopify/Product/16128996901198",
-      "updatedAt": "2026-12-22T09:54:05Z",
+      "updatedAt": "2026-12-23T18:53:02Z",
       "variantIds": [
         "61120074547534"
       ]
@@ -2743,7 +2743,7 @@
     },
     {
       "id": "gid://shopify/Product/16136024031566",
-      "updatedAt": "2026-12-22T19:45:47Z",
+      "updatedAt": "2026-12-23T19:59:39Z",
       "variantIds": [
         "61154775138638",
         "61154775171406",
@@ -2896,7 +2896,7 @@
     },
     {
       "id": "gid://shopify/Product/16136025145678",
-      "updatedAt": "2026-12-22T19:47:15Z",
+      "updatedAt": "2026-12-23T19:59:52Z",
       "variantIds": [
         "61154782970190",
         "61154783002958",
@@ -3106,7 +3106,7 @@
     },
     {
       "id": "gid://shopify/Product/16136026849614",
-      "updatedAt": "2026-12-22T19:48:37Z",
+      "updatedAt": "2026-12-23T19:59:11Z",
       "variantIds": [
         "61154795848014",
         "61154795880782",
@@ -3198,7 +3198,7 @@
     },
     {
       "id": "gid://shopify/Product/16136027570510",
-      "updatedAt": "2026-12-22T22:46:21Z",
+      "updatedAt": "2026-12-23T19:58:57Z",
       "variantIds": [
         "61154800042318",
         "61154800075086",
@@ -3412,7 +3412,7 @@
     },
     {
       "id": "gid://shopify/Product/16136029765966",
-      "updatedAt": "2026-12-22T22:47:15Z",
+      "updatedAt": "2026-12-23T19:59:25Z",
       "variantIds": [
         "61154808398158",
         "61154808430926",
@@ -8286,7 +8286,7 @@
   ],
   "kanalFreigabe": false,
   "hinweis": "Das Manifest veroeffentlicht keine Produkte. Freigabe erst nach verarbeiteter Endpreisquelle.",
-  "katalogHash": "29027d652c93ee47a14b749e4a51f773c7f09544c7fbddd6626ba15003f62d51",
+  "katalogHash": "35eab89b2807e8d42f07c1412138e4622c125ea26d56514e84c23176bddf78a3",
   "entnahmen": [],
   "vorherGoogle": 5016,
   "vorherMeta": 5016
