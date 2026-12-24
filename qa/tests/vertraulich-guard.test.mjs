@@ -7,19 +7,35 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ERFUNDEN, main, neueZeilen } from '../../scripts/vertraulich-guard.mjs';
+import { AUSNAHMEN, AUSNAHME_REGELN, ERFUNDEN, main, neueZeilen } from '../../scripts/vertraulich-guard.mjs';
 import { SCHRITTE, bericht as pruefenBericht } from '../../scripts/pruefen.mjs';
 
 const SKRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../scripts/vertraulich-guard.mjs');
 const NAMEN = ['Quastenwerk', 'Zwirnhölter & Söhne GmbH', 'Q-Lana', 'QXV'];
 
+/** Aus Teilen gebaut, damit der Guard nicht an dieser Datei anschlaegt. */
+const ADS_KONTO = ['987', '000', '1234'].join('-');
+const HAENDLERKONTO = '90000012345';
+
+/** Private Quellen mit erfundenen Kunden; Rufnummern aus den fuer Beispiele reservierten Bereichen. */
+const KUNDEN = {
+  'kunden/kunden.json': { kunden: [
+    { name: 'Quirina Zwirnfeld', email: 'q.zwirnfeld@webkante.invalid', telefon: '+49 171 3920012', anschrift: { name: 'Quirina Zwirnfeld', strasse: 'Quastenallee 12a', telefon: null }, weitereAnschriften: [{ name: 'Frau Odila Maria Florhuber', strasse: 'Am Noppenweg 7' }] },
+    { name: 'Test Kunde', email: 'laden@teppich-paradies.net', telefon: '03301 573 37 20', anschrift: { strasse: 'Saarlandstraße 73-81' }, weitereAnschriften: [{ name: 'Packstation Leser', strasse: 'Packstation 104' }] },
+  ] },
+  'bestelluebersicht/orders.json': { orders: [{ email: 'odo@garnrolle.invalid', phone: null, customer: { displayName: 'Odo Kettelbein' }, shippingAddress: { name: 'Odo Kettelbein', address1: 'Spulengasse', address2: '4', phone: '03023125014' } }] },
+  'lieferanten/stammdaten.json': { lieferanten: { A: { anzeigename: 'Quastenwerk', kundennummer: 'QZ070' }, B: { anzeigename: 'Quastenwerk', kundennummer: 4711 } } },
+  'belege-archiv/2026/11/manifest.json': { belege: [{ rechnungsnummer: '987650012' }, { rechnungsnummer: 'QR/2026-90071' }, { rechnungsnummer: '70012' }, { rechnungsnummer: '20261103' }] },
+};
+
 /** Frisches Repository mit origin/main und einem Zweig, dazu ein eigener Privatordner. */
-function aufbau(t, { eigen = { namen: NAMEN }, roh = null } = {}) {
+function aufbau(t, { eigen = { namen: NAMEN, kontonummern: [ADS_KONTO, HAENDLERKONTO] }, roh = null, privatDaten = {} } = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tp-vertraulich-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const repo = path.join(dir, 'repo'); const privat = path.join(dir, 'privat');
   fs.mkdirSync(repo); fs.mkdirSync(privat);
   if (roh !== null || eigen) fs.writeFileSync(path.join(privat, 'vertraulich-guard.json'), roh ?? JSON.stringify(eigen));
+  for (const [d, i] of Object.entries(privatDaten)) { fs.mkdirSync(path.dirname(path.join(privat, d)), { recursive: true }); fs.writeFileSync(path.join(privat, d), typeof i === 'string' ? i : JSON.stringify(i)); }
   const basis = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(?:GIT_|TP_|CI$|GITHUB_|INIT_CWD$)/.test(k)));
   const env = { ...basis, TP_PRIVAT_DIR: privat, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
   const git = (...a) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...a], { cwd: repo, env, encoding: 'utf8' });
@@ -40,7 +56,7 @@ function aufbau(t, { eigen = { namen: NAMEN }, roh = null } = {}) {
 }
 
 test('sauberer Zweig: Exit 0, alte Zeilen auf main zaehlen nicht', (t) => {
-  const a = aufbau(t);
+  const a = aufbau(t, { privatDaten: KUNDEN });
   a.commit({ 'neu.md': 'Lieferant A liefert am 15.01.\n' });
   const { code, aus } = a.lauf();
   assert.equal(code, 0, aus);
@@ -274,4 +290,171 @@ test('pruefen: der Schritt ist nur ein Hinweis - Treffer sichtbar, Ergebnis grue
   const ok = pruefenBericht([{ ...v, ok: true, ausgabe: 'HINWEIS Namenspruefung uebersprungen' }]);
   assert.match(ok.text, /^OK +vertraulich/m);
   assert.match(ok.text, /HINWEIS Namenspruefung uebersprungen/);
+});
+
+// ---------------------------------------------------------------- Kundendaten und eigene Nummern (nur mit privaten Daten)
+
+test('Kundenabgleich: Name, Mail, Telefon und Anschrift in ueblichen Schreibweisen; der Wert steht nie in der Ausgabe', (t) => {
+  const { text } = aufbau(t, { privatDaten: KUNDEN });
+  for (const [s, art] of [
+    ['Beispiel: Quirina Zwirnfeld', 'Kundenname'], ['suche "zwirnfeld quirina"', 'Kundenname'], ['Zwirnfeld, Quirina', 'Kundenname'], ['quirina_zwirnfeld.pdf', 'Kundenname'],
+    ['Odila Maria Florhuber', 'Kundenname'], ['Odila Florhuber', 'Kundenname'], ['Anruf bei Quirina\n// Zwirnfeld heute', 'Kundenname'], ['ODO KETTELBEIN', 'Kundenname'],
+    ['von Q.Zwirnfeld@Webkante.invalid', 'Kunden-Mailadresse'], ['odo@garnrolle.invalid', 'Kunden-Mailadresse'],
+    ['0171 / 392 00 12', 'Kunden-Telefonnummer'], ['https://wa.me/491713920012', 'Kunden-Telefonnummer'], ['0049 171 3920012', 'Kunden-Telefonnummer'], ['Nr. 5 030 23125-014', 'Kunden-Telefonnummer'],
+    ['Quastenallee 12 A', 'Kundenanschrift'], ['16515, quastenallee 12a', 'Kundenanschrift'], ['Spulengasse 4', 'Kundenanschrift'], ['Am Noppenweg 7', 'Kundenanschrift'],
+  ]) {
+    const { code, aus } = text(s);
+    assert.equal(code, 1, `nicht gefunden: ${s}\n${aus}`);
+    assert.match(aus, new RegExp(`FEHLER {2}Text:1: ${art} \\(.*Wert nicht angezeigt\\)`), s);
+    assert.doesNotMatch(aus, /zwirnfeld|florhuber|kettelbein|3920012|23125|quastenallee|noppenweg|spulengasse/i, s);
+  }
+});
+
+test('Kundenabgleich: einzelne Namen, andere Hausnummern, Packstation und die eigenen Kontaktdaten sind kein Treffer', (t) => {
+  const { text } = aufbau(t, { privatDaten: KUNDEN });
+  for (const s of ['Quirina', 'Frau Zwirnfeld', 'Quirina und Zwirnfeld', 'Quirina. Dann kommt Zwirnfeld', 'Quastenallee 12', 'Quastenallee 120a', 'Packstation 104', 'Test Kunde', 'laden@teppich-paradies.net', '03301 573 37 20',
+    'Saarlandstraße 73–81', '91713920012345', 'gid://shopify/Order/1713920012999', 'xodo@garnrolle.invalid']) assert.equal(text(s).code, 0, `falscher Treffer: ${s}\n${text(s).aus}`);
+});
+
+test('Kundenabgleich im Zweig: Datei, Dateiname und Commit-Text zaehlen, Mitwirkende im Commit nicht', (t) => {
+  const a = aufbau(t, { privatDaten: KUNDEN });
+  a.commit({ 'tests/x.test.mjs': "name: 'Odo Kettelbein'\n", 'post/odo-kettelbein.md': 'leer\n' }, 'Fall Quirina Zwirnfeld\n\nCo-Authored-By: Odo Kettelbein <odo@garnrolle.invalid>');
+  const { code, aus } = a.lauf();
+  assert.equal(code, 1);
+  assert.match(aus, /FEHLER {2}tests\/x\.test\.mjs:1 \(Commit [0-9a-f]{9}\): Kundenname/);
+  assert.match(aus, /FEHLER {2}Dateiname post\/.*: Kundenname/);
+  assert.match(aus, /FEHLER {2}Commit-Text [0-9a-f]{9}:1: Kundenname/);
+  assert.match(aus, /, 3 Fehler,/);
+});
+
+test('private Daten fehlen: Kundenabgleich uebersprungen, Exit unveraendert, kein stilles Gruen', (t) => {
+  const a = aufbau(t, { eigen: null });
+  a.commit({ 'neu.md': 'Quirina Zwirnfeld, Quastenallee 12a, Kundennummer QZ070\n' });
+  for (const env of [{}, { CI: 'true' }]) {
+    const { code, aus } = a.lauf([], env);
+    assert.equal(code, 0, aus);
+    assert.match(aus, /^HINWEIS Kundenabgleich übersprungen: keine privaten Daten$/m);
+    assert.match(aus, /^HINWEIS Nummernabgleich übersprungen: keine privaten Daten$/m);
+    assert.match(aus, /0 Fehler, 0 Hinweise, ohne Kundenabgleich\.$/m);
+  }
+  a.commit({ 'neu2.md': 'EK 12,50 €\n' });
+  assert.equal(a.lauf().code, 1, 'die festen Muster gelten weiter');
+});
+
+test('private Datei kaputt oder nur eine da: Hinweis, kein Absturz, die uebrigen gelten', (t) => {
+  const a = aufbau(t, { privatDaten: { ...KUNDEN, 'kunden/kunden.json': '{kaputt', 'belege-archiv/2026/11/manifest.json': '[]' } });
+  a.commit({ 'neu.md': 'Odo Kettelbein\n' });
+  const { code, aus } = a.lauf();
+  assert.equal(code, 1);
+  assert.match(aus, /HINWEIS Kundenabgleich ohne kunden\/kunden\.json: Datei kaputt/);
+  assert.match(aus, /HINWEIS Nummernabgleich ohne 2026\/11\/manifest\.json: Datei kaputt/);
+  const b = aufbau(t, { privatDaten: { 'kunden/kunden.json': KUNDEN['kunden/kunden.json'] } });
+  assert.match(b.lauf().aus, /HINWEIS Kundenabgleich unvollstaendig: bestelluebersicht\/orders\.json fehlt/);
+});
+
+test('eigene Kundennummer, Rechnungsnummer und Kontonummer: Treffer ohne Wert; kurze Zahlen und Datum nicht', (t) => {
+  const { text } = aufbau(t, { privatDaten: KUNDEN });
+  for (const [s, art] of [['Kd.-Nr. QZ070', 'eigene Kundennummer'], ['Rechnung 208415QZ070 / 11.11.', 'eigene Kundennummer'], ['Kundennummer: 4711', 'eigene Kundennummer'],
+    ['RE 987650012 abzgl.', 'Rechnungsnummer'], ['qr-2026-90071.pdf', 'Rechnungsnummer'], [`Kampagne ${ADS_KONTO}`, 'Nummer des Werbe- oder Haendlerkontos'], [ADS_KONTO.replaceAll('-', ''), 'Nummer des Werbe- oder Haendlerkontos'], [HAENDLERKONTO, 'Nummer des Werbe- oder Haendlerkontos']]) {
+    const { code, aus } = text(s);
+    assert.equal(code, 1, `nicht gefunden: ${s}\n${aus}`);
+    assert.match(aus, new RegExp(`FEHLER {2}Text:1: ${art}`), s);
+    assert.doesNotMatch(aus, /QZ070|987650012|90071/i, s);
+  }
+  for (const s of ['4711 Stück', '70012', 'Stand 2026-11-03', 'id 9876500123']) assert.equal(text(s).code, 0, `falscher Treffer: ${s}\n${text(s).aus}`);
+});
+
+test('fehlendes Feld kontonummern wird gemeldet', (t) => {
+  assert.match(aufbau(t, { eigen: { namen: NAMEN } }).lauf().aus, /HINWEIS Werbe- und Haendlerkonto nicht geprueft: Feld kontonummern fehlt/);
+});
+
+// ---------------------------------------------------------------- feste Muster (auch in der CI)
+
+test('Einkauf, EK oder Coupon mit Faktor oder Prozentsatz: Fehler', (t) => {
+  const { text } = aufbau(t, { eigen: null });
+  for (const s of ['Verkaufspreis = Einkauf × 1,7', 'VK = EK * 1.7', 'EK x 1,7', 'EK × 3', '1,7 × Coupon', 'Faktor 1,7 auf den Einkauf', 'Einkauf mit 40 % Aufschlag', 'EK + 35 %', 'EK / 0,6', 'Coupon-Preis geteilt durch 0,6',
+    'das 1,7-fache vom EK', 'Couponpreis der Liste × (1 + Zuschlag) × 1,7', 'Rabatte 5–15 % unabhängig vom EK', 'Couponpreis 7,77 €/m²', 'Netto-EK × 1,7']) {
+    const { code, aus } = text(s);
+    assert.equal(code, 1, `nicht gefunden: ${s}\n${aus}`);
+    assert.match(aus, /, 1 Fehler,/, s);
+  }
+  for (const s of ['Einkauf netto × 1,19 = brutto', 'EK zzgl. 19 %', 'Einkauf: Probestück 2 × 1 m', 'Einkauf 200 × 300 cm', 'Einkauf seit 2026-11-05', '--tp-ek-soft: rgb(1 2 3 / 0.08)', 'Rabatt 10 % auf Sisal', 'Einkauf offen, 100 % geprüft', 'ek * 100'])
+    assert.equal(text(s).code, 0, `falscher Treffer: ${s}\n${text(s).aus}`);
+});
+
+test('Nummer eines Werbe- oder Haendlerkontos: Fehler auch ohne private Liste', (t) => {
+  const { text } = aufbau(t, { eigen: null });
+  for (const s of [`Google-Ads-Konto ${ADS_KONTO}`, `Konto \`${ADS_KONTO}\``, `${ADS_KONTO} (Ads)`, `customers/${ADS_KONTO.replaceAll('-', '')}/campaigns`, `Merchant-Center-Konto ${HAENDLERKONTO}`]) assert.equal(text(s).code, 1, `nicht gefunden: ${s}`);
+  for (const s of ['Konto 123-456-7890', 'https://support.google.com/google-ads/answer/10995103', 'https://support.google.com/merchants/answer/14949917']) assert.equal(text(s).code, 0, `falscher Treffer: ${s}`);
+});
+
+test('Umsatz, Bestellzahl und Budget mit Zahl: Hinweis in Doku und Texten, Exit 0, nicht in Programmcode', (t) => {
+  const a = aufbau(t, { eigen: null });
+  const treffer = ['Umsatz 7.700 € netto', '7.700 € Umsatz', 'Tagesbudget 77 €', '77 € am Tag', '777 bezahlte Bestellungen', '777 Musterkunden', '7 Bestellungen im Monat', 'Rohertrag mindestens 77 %', '77,70 € Kosten, 777 Klicks', '| Bestellungen gesamt | 77 |'];
+  for (const s of treffer) {
+    const { code, aus } = a.text(s);
+    assert.equal(code, 0, aus);
+    assert.match(aus, /HINWEIS {2}Text:1: Umsatz, Bestellzahl oder Budget mit Zahl/, `nicht gefunden: ${s}`);
+  }
+  for (const s of ['Umsatz 0 € wird erklärt', 'Mindestumsatz 200.000 €', 'letzte 50 Bestellungen', 'Ordner „04 Bestellungen“', 'nach 30 Sekunden', '12 Testbestellungen', 'Teppich 77 €'])
+    assert.match(a.text(s).aus, /0 Fehler, 0 Hinweise/, `falscher Treffer: ${s}`);
+  a.commit({ 'lib/x.mjs': `// ${treffer[0]}\n` });
+  assert.match(a.lauf().aus, /0 Hinweise/);
+  a.commit({ 'docs/x.md': `${treffer[0]}\n`, 'daten/x.json': `{"a": "${treffer[1]}"}\n` });
+  assert.match(a.lauf().aus, /0 Fehler, 2 Hinweise/);
+});
+
+test('Tabelle mit Umsatz-, Bestell- oder Budgetspalte: ein Hinweis je Tabelle, auch in CSV', (t) => {
+  const a = aufbau(t, { eigen: null });
+  a.commit({
+    'docs/x.md': 'Text\n\n| Produkt | Bestellungen |\n|---|---:|\n| A | – |\n| B | 77 |\n| C | 78 |\n\n| Farbe | Breite |\n|---|---|\n| rot | 400 |\n\n| Bereich | Kosten |\n|---|---|\n| Test | 0 € |\n',
+    'daten/k.csv': 'Kampagne,Budget\nA,77\nB,78\n',
+  });
+  const { code, aus } = a.lauf();
+  assert.equal(code, 0, aus);
+  assert.match(aus, /docs\/x\.md:6 .*Tabelle mit Umsatz, Bestellzahl oder Budget – „Spalte Bestellungen“/);
+  assert.match(aus, /daten\/k\.csv:2 .*„Spalte Budget“/);
+  assert.match(aus, /0 Fehler, 2 Hinweise/);
+});
+
+test('--bestand prueft alle eingecheckten Dateien; in der CI nur Anzahl je Regel, keine Fundstellen', (t) => {
+  const a = aufbau(t, { privatDaten: KUNDEN });
+  a.commit({ 'docs/x.md': 'Odo Kettelbein\nEinkauf × 1,7\n' });
+  const lokal = a.lauf(['--bestand']);
+  assert.equal(lokal.code, 1);
+  assert.match(lokal.aus, /FEHLER {2}alt\.md:1: Lieferantenname/, 'auch was schon auf main steht');
+  assert.match(lokal.aus, /FEHLER {2}docs\/x\.md:2: Einkauf mit Faktor/);
+  assert.match(lokal.aus, /FEHLER {2}Bestand: 1 × Kundendaten und eigene Nummern/);
+  const ci = a.lauf(['--bestand'], { CI: 'true' });
+  assert.equal(ci.code, 1);
+  assert.match(ci.aus, /FEHLER {2}Bestand: 1 × Einkauf mit Faktor/);
+  assert.doesNotMatch(ci.aus, /x\.md|alt\.md|Kettelbein/);
+});
+
+test('flacher Klon (CI): die festen Muster laufen ueber den Bestand', (t) => {
+  const a = aufbau(t, { eigen: null });
+  a.commit({ 'docs/x.md': 'Einkauf × 1,7\nUmsatz 7.700 €\n' });
+  a.git('update-ref', '-d', 'refs/remotes/origin/main');
+  const { code, aus } = a.lauf([], { CI: 'true' });
+  assert.equal(code, 1);
+  assert.match(aus, /HINWEIS Zweig nicht geprueft: origin\/main fehlt/);
+  assert.match(aus, /HINWEIS Kundenabgleich übersprungen: keine privaten Daten/);
+  assert.match(aus, /FEHLER {2}Bestand: 1 × Einkauf mit Faktor/);
+  assert.match(aus, /HINWEIS {2}Bestand: 1 × Umsatz, Bestellzahl, Budget/);
+  assert.doesNotMatch(aus, /x\.md/);
+});
+
+test('Ausnahmen: jede mit Grund und eng gefasst, nur fuer feste Muster; sie gilt nur in ihrer Datei', (t) => {
+  for (const x of AUSNAHMEN) {
+    assert.deepEqual(Object.keys(x), ['datei', 'regel', 'enthaelt', 'grund']);
+    assert.ok(AUSNAHME_REGELN.includes(x.regel), x.datei);
+    assert.ok(x.enthaelt.length >= 8 && x.grund.length >= 15, `zu weit oder ohne Grund: ${x.datei} ${x.enthaelt}`);
+  }
+  assert.deepEqual([...AUSNAHME_REGELN].sort(), ['kalkulation', 'preis', 'zahlen'], 'Namen, Kundendaten und Konten lassen sich nie ausnehmen');
+  const x = AUSNAHMEN.find((y) => y.datei.endsWith('sekretaer-frage.test.mjs'));
+  const a = aufbau(t, { eigen: null });
+  a.commit({ [x.datei]: `${x.enthaelt}\n` });
+  assert.equal(a.lauf().code, 0, a.lauf().aus);
+  a.commit({ 'operations/tests/andere.test.mjs': `${x.enthaelt}\n` });
+  assert.equal(a.lauf().code, 1);
 });
