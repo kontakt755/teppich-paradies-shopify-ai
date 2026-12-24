@@ -274,6 +274,16 @@ async function markiere(id, gelesen) {
 }
 
 /** Nach dem Senden: Mail gilt als beantwortet, Verlauf und Listen neu holen. */
+/**
+ * Rueckfrage beim Senden (ein Kollege hat inzwischen geschrieben): die rechte Spalte holt den neuen Stand gleich, sonst
+ * lehnte der naechste Klick (etwa "Erledigt") mit dem alten Stand noch einmal ab (Vorfuehrung, Uebung 6).
+ */
+export function nachDerRueckfrage() {
+  if (!hier()) return;
+  if (post.wahl) holeKunde(post.wahl);
+  holeArbeit({ still: true });
+}
+
 export function nachDemSenden(brief) {
   if (!hier()) return;
   if (post.mail && post.wahl === brief.id && brief.art !== 'weiter') post.mail.beantwortet = true;
@@ -697,7 +707,7 @@ export function postKlick(e) {
   if (!hier()) return false;
   const von = a => e.target.closest(`[${a}]`);
   let el;
-  if (briefKlick(e, { wer: werBinIch(), platz: platzKennung(), zeichne, gesendet: nachDemSenden, oeffne, bausteine: post.ordner?.bausteine, neueBausteine: l => { if (post.ordner) post.ordner.bausteine = l; zeichne(); } })) return true;
+  if (briefKlick(e, { wer: werBinIch(), platz: platzKennung(), zeichne, gesendet: nachDemSenden, rueckfrage: nachDerRueckfrage, oeffne, bausteine: post.ordner?.bausteine, neueBausteine: l => { if (post.ordner) post.ordner.bausteine = l; zeichne(); } })) return true;
   if ((el = von('data-post-schreib'))) { const art = el.dataset.postSchreib; const key = briefBeginnen(art, art === 'neu' ? null : post.mail, { gesehen: art === 'neu' ? null : gesehen(), klick: art === 'neu' ? null : post.kunde?.vorgang?.klick ?? null, seit: (art === 'neu' ? null : post.kunde?.stand) || gezeigt?.stand || null }); if (key) { if (art === 'neu') Object.assign(post, { neu: key, wahl: null, mail: null, kunde: null }); zeichne(); document.querySelector(art === 'antwort' || art === 'allen' ? '#briefText' : '#briefAn')?.focus(); } return true; }
   if ((el = von('data-post-aktion'))) {
     const aktion = el.dataset.postAktion;

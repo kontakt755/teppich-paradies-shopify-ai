@@ -34,11 +34,13 @@ export const markiereGelesen = (zugang, { id, gelesen }, o) => mitSchreiben(zuga
 }, o);
 
 /** Verschiebt genau eine Mail. `ziel` ist der Schluessel aus der Ordnerliste und muss auf dem Server stehen. */
-export async function verschiebe(zugang, { id, ziel }, o) {
+/** `vorher(art)`: laeuft mit der frisch geholten Art des Zielordners, unmittelbar vor dem Verschieben; wirft er, bleibt die Mail liegen. */
+export async function verschiebe(zugang, { id, ziel, vorher = null }, o) {
   const roh = Buffer.from(String(ziel || ''), 'base64url').toString('utf8');
   const box = (await mitLadenpost(zugang, s => s.ordner(), o)).find(b => b.roh === roh);
   if (!box) throw new ImapFehler('Diesen Ordner gibt es nicht mehr.');
   if (idLesen(id).ordner === roh) return { nach: box.name, art: box.art };
+  await vorher?.(box.art);
   await mitSchreiben(zugang, async befehl => {
     const kann = pruefe(await befehl('CAPABILITY'), 'CAPABILITY').zeilen.join(' ');
     if (!/\b(?:MOVE|UIDPLUS)\b/i.test(kann)) throw new ImapFehler('IMAP: kein gezieltes Verschieben');

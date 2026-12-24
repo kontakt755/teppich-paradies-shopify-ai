@@ -468,3 +468,23 @@ for (const [fall, ki] of [['ohne Feld ki', undefined], ['mit Feld ki bei ausgesc
     assert.deepEqual(v.map(x => [x.wer, Boolean(x.weiter)]), [['Person A', true], ['Person B', false]]);
   });
 }
+
+// ---------- LP-LUECKEN-3 (E): zwei Plaetze leiten dieselbe Mail weiter ----------
+test('E Zwei Plätze leiten dieselbe Mail weiter: der zweite wird mit Name und Uhrzeit gefragt; mit neuem Stand nicht', async () => {
+  const s = pruefstand();
+  const LIEF = 'lieferant@example.org';
+  s.kundenmail('m1', '08:00:00', { betreff: 'Reklamation' });
+  const a = s.platz('Person A', { platz: P1 });
+  const b = s.platz('Person B', { platz: P2 });
+  s.stelle('08:55:00'); await a.oeffne('m1'); await b.oeffne('m1');
+  const weiter = (p, sendeId, mehr = {}) => s.post.senden({ sendeId, art: 'weiter', id: 'm1', an: LIEF, kopie: '', betreff: 'WG: Reklamation', text: 'Bitte ansehen.', wer: p.wer, platz: p === a ? P1 : P2, gesehen: p.gesehen(), seit: p.kunde.stand, ...mehr });
+  s.stelle('09:00:00'); assert.equal((await weiter(a, 'weiterl-a-000010')).gesendet, true);
+  s.stelle('09:05:00');
+  const e = await fehlerVon(weiter(b, 'weiterl-b-000010'));
+  assert.equal(e?.status, 409, e?.message);
+  assert.match(e.message, /Person A hat um 10:00 Uhr schon eine Mail dieses Kunden weitergeleitet \(an lieferant@example\.org\)/);
+  assert.equal((await weiter(b, 'weiterl-b-000011', { bestaetigt: e.extra.konflikt })).gesendet, true);
+  // Gegenprobe: wer nach der Weiterleitung neu geoeffnet hat, kennt sie und wird nicht gefragt.
+  s.stelle('09:10:00'); await b.oeffne('m1');
+  assert.equal((await weiter(b, 'weiterl-b-000012')).gesendet, true);
+});

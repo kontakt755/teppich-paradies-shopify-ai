@@ -115,9 +115,10 @@ export function attrappe({ personen, start, postweg = 'attrappe' }) {
       if (x.antwortAuf && s.mails.has(x.antwortAuf)) s.mails.get(x.antwortAuf).beantwortet = true;
       return { hinweis: null };
     },
-    verschiebe: async (_, { id, ziel }) => {
+    verschiebe: async (_, { id, ziel, vorher }) => {
       const m = s.mails.get(id);
       if (!m) throw new echt.ImapFehler('Diese Mail liegt nicht mehr hier.');
+      await vorher?.(ziel === 'Papierkorb' ? 'papierkorb' : 'ordner');
       s.mails.delete(id);
       const neu = { ...m, id: s.neueId(), ordner: ziel };
       s.mails.set(neu.id, neu);
@@ -544,7 +545,9 @@ export async function monat({ seed, faelle = 520, personen = ['Anna', 'Ben', 'Ce
       const m = /^(\w+):(.*?):(\d{4}-.*|[^:]*)$/.exec(k);
       if (k.startsWith('an:')) continue;
       const art = k.split(':')[0]; const a = m?.[2] || ''; const am = m?.[3] || '';
-      const fremd = taten.filter(x => x.adresse === a && x.platz !== platzVon[wer]);
+      // Fremd ist, was unter anderem Namen oder an einem anderen Platz geschah: mehr weiss die Ladenpost nicht. Wer bei "Ich bin"
+      // einen falschen Namen gewaehlt hat (Tarnung), wird zu Recht nach den eigenen Schritten unter seinem echten Namen gefragt.
+      const fremd = taten.filter(x => x.adresse === a && (x.platz !== platzVon[wer] || (x.wer && x.wer !== nameVon(wer))));
       const nah = x => Math.abs(Date.parse(x.am) - Date.parse(am)) <= 180_000;
       const echt = art === 'spur' ? fremd.some(x => (!seit || x.am >= seit))
         : art === 'aussen' ? fremd.some(x => x.wer === 'outlook' && nah(x))

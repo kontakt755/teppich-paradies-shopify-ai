@@ -39,7 +39,7 @@ const PLATZ = 'platz-test-0001';
 const WER = (wer = 'Person B') => new Map([['tp-post-wer', JSON.stringify([lp.tagVon(new Date()), wer])], ['tp-post-platz', PLATZ]]);
 
 /** post.mjs mit nachgebauter Umgebung; `antwort` liefert je Abruf die Daten des Servers. `speicher`: localStorage des Rechners. */
-function ansicht({ speicher = WER() } = {}) {
+function ansicht({ speicher = WER(), briefKlick = () => false } = {}) {
   const u = { gesendet: [], geholt: [], toasts: [], beginnen: [], antwort: {}, html: '' };
   const ctx = {
     ...lp, state: { route: { view: 'post' } }, esc, fmtDate: v => v, fmtDateTime: v => v, kundenLinkWert: v => v,
@@ -47,7 +47,7 @@ function ansicht({ speicher = WER() } = {}) {
     fetchEinkauf: async pfad => { u.geholt.push(pfad); const name = /post-(\w+)/.exec(pfad)?.[1]; return structuredClone(u.antwort[name] ?? { fehler: true, hinweis: 'nicht nachgebaut' }); },
     orgSchreiben: async (pfad, body) => { u.gesendet.push({ pfad, body: structuredClone(body) }); if (u.wirf) throw u.wirf; return structuredClone(u.antwort.schreiben ?? { ok: true }); },
     andereReiter() {}, briefBeginnen: (art, mail, o) => { u.beginnen.push({ art, ...o }); return null; }, briefEingabe: () => false, briefFuer: () => null,
-    briefHinweis: () => '', briefKlick: () => false, beiBriefWeg: fn => { u.wegMelden = fn; }, offeneBriefe: () => u.briefe || [], briefMaske: () => '', briefOhneMail: () => '', letzteNeue: () => null, mailsGesehen() {}, netzText: e => e.message,
+    briefHinweis: () => '', briefKlick, beiBriefWeg: fn => { u.wegMelden = fn; }, offeneBriefe: () => u.briefe || [], briefMaske: () => '', briefOhneMail: () => '', letzteNeue: () => null, mailsGesehen() {}, netzText: e => e.message,
     document: { activeElement: null, hidden: false, title: '', querySelector: sel => u.felder?.[sel] ?? null, querySelectorAll: () => [], getElementById: () => null },
     window: { confirm: frage => { (u.fragen ||= []).push(frage); return u.confirmJa ?? true; }, getSelection: () => null, print() {} },
     localStorage: speicherVon(speicher),
@@ -227,6 +227,31 @@ test('L2 Rueckfrage beim Senden: der Text bleibt, der naechste Klick bestaetigt 
   const [erst, dann] = s.u.gesendet;
   assert.deepEqual([erst.body.klick, erst.body.seit, erst.body.bestaetigt, dann.body.bestaetigt, dann.body.beantwortet, erst.body.sendeId === dann.body.sendeId], [klick, '2026-12-23T10:00:00.000Z', null, konflikt, false, false]);
   assert.equal(s.briefFuer(key), null, 'gesendet und verworfen');
+});
+
+test('F Rueckfrage beim Senden ruft rueckfrage(b) auf, andere Fehler nicht (Vorfuehrung Uebung 6)', async () => {
+  const s = schreibfenster();
+  const key = s.briefBeginnen('antwort', { id: 'm1', betreff: 'Frage', antwortAn: ['kunde@example.com'], an: 'laden@example.invalid', kopie: '', postfach: 'laden@example.invalid', dateien: [] }, { gesehen: '2026-12-23T09:00:00.000Z', seit: '2026-12-23T10:00:00.000Z' });
+  s.briefFuer(key).text = 'Ja, gern.';
+  const gerufen = [];
+  const klickSenden = () => s.briefKlick({ target: { closest: sel => (sel === '.post-brief' ? { dataset: { brief: key } } : sel === '[data-brief-senden]' ? {} : null) } }, { wer: 'Person B', zeichne() {}, gesendet() {}, rueckfrage: b => gerufen.push(b.id) });
+  s.u.antworten = [{ status: 400, message: 'Bitte einen Betreff eintragen.' }, { status: 409, message: 'Ben hat um 11:01 Uhr schon eine Mail an kunde@example.com geschickt.', daten: { konflikt: ['spur:kunde@example.com:x'] } }];
+  klickSenden(); await ruhe();
+  assert.deepEqual(gerufen, []);
+  klickSenden(); await ruhe();
+  assert.deepEqual(gerufen, ['m1']);
+});
+
+test('F Nach einer Rueckfrage beim Senden holt die Ansicht die rechte Spalte sofort neu: der naechste Klick (Erledigt) zaehlt', async () => {
+  let optionen = null;
+  const a = ansicht({ briefKlick: (e, o) => { optionen = o; return true; } });
+  offenerKunde(a);
+  a.u.zeige();
+  a.u.klick('data-brief-senden');
+  assert.equal(typeof optionen?.rueckfrage, 'function');
+  a.u.geholt.length = 0;
+  optionen.rueckfrage({ id: 'm1' }); await ruhe();
+  assert.equal(a.u.geholt.some(p => p.includes('post-kunde')), true);
 });
 
 // ---------- P3: eine angefangene Notiz uebersteht Neuladen, Speichern und Abmelden raeumen sie weg ----------

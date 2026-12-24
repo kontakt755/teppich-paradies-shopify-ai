@@ -220,7 +220,8 @@ async function entwurf(b, zeichne) {
   zeichne();
 }
 
-async function senden(b, { wer, platz = null, zeichne, gesendet }) {
+/** `rueckfrage(b)`: nach einer Rueckfrage (409) - die Ansicht holt den Stand rechts neu, sonst lehnt der naechste Klick ab. */
+async function senden(b, { wer, platz = null, zeichne, gesendet, rueckfrage = null }) {
   // Sicherung: weicht der Bildschirm vom Speicher ab, geht nichts raus.
   const [feldAn, feldText] = ['#briefAn', '#briefText'].map(q => document.querySelector(q)?.value);
   if ((feldAn !== undefined && feldAn !== b.an) || (feldText !== undefined && feldText.replace(/\r\n/g, '\n') !== b.text.replace(/\r\n/g, '\n'))) { b.fehler = 'Die Anzeige war nicht aktuell. Bitte Empfänger und Text prüfen und noch einmal auf „Senden“ klicken.'; zeichne(); return; }
@@ -247,6 +248,7 @@ async function senden(b, { wer, platz = null, zeichne, gesendet }) {
     // Wer schon weitergeklickt hat, saehe den Fehler im Schreibfenster nicht.
     if (sichtbar() !== b.key) toast(`Mail an ${b.an}: ${b.fehler}`, 'err');
     merke(b); zeichne();
+    if (err.status === 409) rueckfrage?.(b);
   }
 }
 
@@ -254,7 +256,7 @@ async function bausteinSetzen(rumpf, text, neueBausteine) {
   try { neueBausteine((await orgSchreiben('/api/laden/post-baustein', rumpf)).bausteine); toast(text); } catch (err) { toast(netzText(err), 'err'); }
 }
 
-export function briefKlick(e, { wer, platz = null, zeichne, gesendet, oeffne, bausteine = [], neueBausteine }) {
+export function briefKlick(e, { wer, platz = null, zeichne, gesendet, rueckfrage = null, oeffne, bausteine = [], neueBausteine }) {
   const von = a => e.target.closest(`[${a}]`);
   let el;
   if ((el = von('data-brief-zeigen'))) { const b = briefe.get(el.dataset.briefZeigen); if (b) oeffne(b.id, b.id ? null : b.key); return true; }
@@ -269,7 +271,7 @@ export function briefKlick(e, { wer, platz = null, zeichne, gesendet, oeffne, ba
   }
   const b = briefVon(e.target);
   if (!b) return false;
-  if (von('data-brief-senden')) { if (!b.laeuft && !b.laedt) senden(b, { wer, platz, zeichne, gesendet }); return true; }
+  if (von('data-brief-senden')) { if (!b.laeuft && !b.laedt) senden(b, { wer, platz, zeichne, gesendet, rueckfrage }); return true; }
   if (von('data-brief-ki')) { if (!b.ki.laeuft) entwurf(b, zeichne); return true; }
   if (von('data-brief-vorschlag') || von('data-brief-vorschlag-weg')) { vorschlagKlick(e, b, { zeichne, merke }); return true; }
   if ((el = von('data-brief-datei-weg'))) { b.dateien.splice(Number(el.dataset.briefDateiWeg), 1); merke(b); zeichne(); return true; }
