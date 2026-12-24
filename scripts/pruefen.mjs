@@ -126,7 +126,20 @@ export function bericht(ergebnisse, { zeilen = 30 } = {}) {
     ? `PRUEFEN: ${fehler} von ${ergebnisse.length - aus.length} Schritten fehlgeschlagen.`
     : `PRUEFEN: alle ${ergebnisse.length - aus.length} Schritte bestanden.${aus.length ? ` Ausgelassen: ${aus.join(', ')}.` : ''}`);
   if (hinweis.length) z.push(`Hinweis, nicht blockierend: ${hinweis.join(', ')} (Treffer oben ansehen).`);
+  z.push(...browserZeilen(ergebnisse.find((e) => e.name === 'tests')));
   return { text: z.join('\n'), exitCode: fehler ? 1 : 0 };
+}
+
+// Kennung aus scripts/browser-zaehlung.mjs. Nicht von dort importiert: eine Kopie dieser
+// Datei (Test des Programmeinstiegs) hat die Nachbardatei nicht.
+const BROWSER = 'BROWSER-TESTS:';
+
+/** Immer als Letztes: ein gruener Lauf sagt damit selbst, welche Browser er nicht geprueft hat. */
+function browserZeilen(tests) {
+  if (!tests) return [];
+  if (tests.ausgelassen) return [`${BROWSER} nicht gelaufen (Schritt tests ausgelassen).`];
+  const zeilen = String(tests.ausgabe || '').split('\n').map((z) => z.trimEnd()).filter((z) => z.startsWith(BROWSER));
+  return zeilen.length ? zeilen : [`${BROWSER} Zaehlung fehlt in der Testausgabe - unbekannt, welche liefen.`];
 }
 
 const SPERR_PORT = 47631;

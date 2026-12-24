@@ -361,6 +361,8 @@ body.rolle-mitarbeiter [data-nicht-mitarbeiter] { display: none !important; }
 .vorbereitet-stand .stand-warn { color: var(--warn); font-weight: 600; }
 .row .m { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .8rem; color: var(--text-2); align-items: center; }
 .row .r { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+/* Entscheidungen duerfen 4.000 Zeichen haben; eine lange Adresse darin schob die Seite am Handy zur Seite. */
+.werkbank-beantwortet .row { overflow-wrap: anywhere; }
 .row .next { font-size: .85rem; color: var(--text-2); grid-column: 1 / -1; }
 .row .next::before { content: "→ "; color: var(--accent); }
 
