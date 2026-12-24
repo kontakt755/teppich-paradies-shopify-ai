@@ -123,7 +123,7 @@ export async function erzeugeVorschlag({ mail, kunde = null, stichworte = '', he
   const mengen = fn => { try { return fn() || new Set(); } catch { return new Set(); } };
   const namen = mengen(produktNamen);
   let lief;
-  try { lief = lieferanten(); } catch { throw new VorschlagGesperrt('Kein Vorschlag möglich: Die Liste der Lieferantennamen fehlt oder ist unvollständig. Bitte selbst schreiben und dem Inhaber Bescheid geben.'); }
+  try { lief = lieferanten(); } catch (e) { throw new VorschlagGesperrt(`Kein Vorschlag möglich: ${e?.grund || 'Die Lieferantennamen sind nicht lesbar'}. Bitte selbst schreiben und dem Inhaber Bescheid geben.`); }
   const fakten = faktenFuer({ kunde, mail, anliegen: `${mail.betreff || ''}\n${mail.neu || ''}\n${stichworte}`, heute, wurzel, privat });
   const ausgabe = await claude(promptVorschlag({ mail, kunde, stichworte, heute, fakten, ton }));
   return vorschlagAus(ausgabe, { stichworte, fakten, produktNamen: namen, lieferanten: lief, mailText: `${mail.betreff || ''}\n${mail.neu || ''}` });
