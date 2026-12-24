@@ -91,8 +91,8 @@ function zeilenNachArt(zeilen, art) {
 
 /** Offene Stornos der Lieferanten (Belegabgleich), alle oder die einer Bestellung. */
 const offeneStornos = orderId => (belege.daten?.verfuegbar ? belege.daten.abweichungen || [] : []).filter(a => a.art === 'storno' && (!orderId || a.orderId === orderId));
-/** Bestellungen mit offenem Storno; null, solange die Belege nicht gelesen sind. */
-function stornoIds() {
+/** Bestellungen mit offenem Storno; null, solange die Belege nicht gelesen sind. Auch fuer die Zahlen auf "Heute". */
+export function stornoIds() {
   return belege.daten?.verfuegbar ? new Set(offeneStornos().map(a => a.orderId)) : null;
 }
 /**
@@ -492,7 +492,7 @@ function automatischErledigt(z) { return bestellungAusgeblendet({ ...z, abgehakt
 // Ein offenes Storno haelt sie in der Arbeitsliste: sonst zaehlt "Heute" etwas, das hier niemand sieht.
 function istErledigt(z) { return offeneStornos(z.orderId).length ? false : z.warenarbeit ? z.warenarbeit.abgeschlossen : bestellungAusgeblendet(z) && !hakenUeberfaellig(z); }
 export function bestellungenOffen({ art = 'alle' } = {}) {
-  if (art === 'ware') return shopBestellarbeit(kunden.bestellungen).offen;
+  if (art === 'ware') return shopBestellarbeit(kunden.bestellungen, { stornos: stornoIds() }).offen;
   return kunden.bestellungen?.verfuegbar ? zeilenNachArt(kunden.bestellungen.zeilen, art).filter(z => !z.testbestellung && !z.storniert && !istErledigt(z)).length : null;
 }
 

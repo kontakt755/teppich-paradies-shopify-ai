@@ -79,6 +79,9 @@ export const SICHERUNGSPFADE = Object.freeze([
   // Ladenpost: Notizen und Staende je Kunde, Sendekennungen gegen Doppelversand, Versand je Empfaenger
   // (Rueckfrage vor dem Senden), Signatur, wer nicht im Laden ist - nur hier.
   'ladenpost-vorgaenge.json', 'ladenpost-gesendet.json', 'ladenpost-versand.json', 'ladenpost-signatur.txt', 'ladenpost-bausteine.json', 'ladenpost-abwesend.json',
+  // ... wann die Uebersicht zuletzt offene Mails gemerkt hat (ohne sie faellt eine lange Luecke nicht auf) und der Schalter
+  // der KI-Vorschlaege. Fehlten bis 24.12.2026, weil der Ablagen-Test `dir()` und Dateinamen als Konstante nicht erkannte.
+  'ladenpost-uebersicht.json', 'ladenpost-ki.json',
   // Laden-Ansicht (operations/lib/laden.mjs): Personen, wer was uebernommen hat, von Hand angelegte To-dos und
   // "telefonisch erledigt" - nur hier. Fehlten bis 23.12.2026, weil der Ablagen-Test `privat(dir)` nicht erkannte.
   'laden-personen.json', 'laden-zustaendig.json', 'laden-aufgaben.json', 'laden-telefonisch.json',
@@ -265,6 +268,7 @@ export function standardRepos(home = os.homedir(), env = process.env) {
  */
 export const NICHT_GESICHERT = Object.freeze({
   'eingang.json': 'Mails fuer einen Lauf der Antwort-Entwuerfe (Kundendaten) - wird nach dem Lauf geloescht, die Mails bleiben im Postfach',
+  'entscheidungen.json': 'Antwort der KI auf eingang.json im Arbeitsordner desselben Laufs (entwuerfe-lokal.mjs) - danach wertlos',
   gel: 'CSV-Dateien fuer den GEL-Import (gel-portal.mjs) - aus den Bestellungen jederzeit neu erzeugbar',
   'chat-waechter': 'Merkzettel des Chat-Waechters (letzter Lauf, wartende Chats) - der naechste Lauf baut ihn neu auf',
   musterkunden: 'woechentliche Liste aus Shopify (Personendaten), jederzeit neu erzeugbar',
@@ -317,6 +321,7 @@ export const NICHT_GESICHERT = Object.freeze({
   'seo-monitor/suchvolumen.json': 'Kopie der Suchvolumen-Liste aus der Keyword-Recherche',
   'seo-monitor/auswertung.json': 'Ergebnis des SEO-Monitors - jeder Lauf rechnet es neu',
   'ausschreibungen/status.json': 'woechentlich neu; danach gelten alle Treffer einmal als neu',
+  'ausschreibung-paket/status.json': 'Laufstand des Vorbereitungspakets - der naechste Suchlauf schreibt ihn neu',
   'produktpruefung/status.json': 'stuendlich neu (Datenstand-Dienst); danach gelten alle Befunde einmal als neu',
   'routinen': 'Laufstand der Mac-Dienste; Auftragstexte liegen in den App-Aufgaben',
   'betrieb-nachziehen.json': 'Stand des Nachziehens - entsteht neu',

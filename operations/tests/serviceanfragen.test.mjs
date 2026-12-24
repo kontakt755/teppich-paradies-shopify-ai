@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { anlegen, aendern, leseAlle, serviceanfragenPfad } from '../lib/serviceanfragen.mjs';
+import { execFile } from 'node:child_process';
+import { anlegen, aendern, leseAlle, serviceanfragenPfad, ServiceanfrageFehler, ServiceanfragenGesperrt } from '../lib/serviceanfragen.mjs';
 import { SICHERUNGSPFADE } from '../scripts/sicherung.mjs';
 
 function datei() { return serviceanfragenPfad(fs.mkdtempSync(path.join(os.tmpdir(), 'tp-service-'))); }
@@ -118,4 +119,58 @@ test('Postfach: ungueltiges Mail-Datum bricht den Stapel nicht ab (Issue 2776)',
   const r = uebernehmen(mails, { privatDir, jetzt: new Date('2026-10-26T10:00:00Z') });
   assert.equal(r.angelegt.length, 2);
   assert.equal(leseAlle(serviceanfragenPfad(privatDir))[0].datum, '2026-10-26');
+});
+
+test('Zwei Schreiber: jede Aenderung bleibt erhalten, danach ist die Sperre weg und das Format unveraendert', async () => {
+  const f = datei();
+  anlegen(f, BASIS, { actor: 'Ben' });
+  const lib = new URL('../lib/serviceanfragen.mjs', import.meta.url).href;
+  const schreiber = n => new Promise((gut, schlecht) => execFile(process.execPath, ['--input-type=module', '-e',
+    `import { anlegen } from ${JSON.stringify(lib)}; for (let i = 0; i < 40; i++) anlegen(${JSON.stringify(f)}, { ...${JSON.stringify(BASIS)}, mailId: 'p${n}-' + i }, { actor: 'P${n}' });`],
+  (e, _o, fehler) => (e ? schlecht(new Error(fehler)) : gut())));
+  await Promise.all([schreiber(1), schreiber(2), schreiber(3)]);
+  const alle = leseAlle(f);
+  assert.equal(alle.length, 121);
+  assert.equal(new Set(alle.map(e => e.id)).size, 121, 'keine Nummer doppelt');
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(f, 'utf8'))), ['version', 'eintraege']);
+  assert.deepEqual(fs.readdirSync(path.dirname(f)), ['serviceanfragen.json']);
+});
+
+test('Gesperrt: nichts wird geschrieben, der Fehler ist kein Eingabefehler (sonst gaelte die Mail als geprueft)', () => {
+  const f = datei();
+  anlegen(f, BASIS, { actor: 'Ben' });
+  const vorher = fs.readFileSync(f, 'utf8');
+  fs.writeFileSync(`${f}.lock`, JSON.stringify({ pid: process.pid, kennung: 'fremd' }));
+  const gesperrt = e => e instanceof ServiceanfragenGesperrt && !(e instanceof ServiceanfrageFehler) && /gleich noch einmal/.test(e.message);
+  assert.throws(() => aendern(f, 'S-001', { status: 'kontaktiert' }, { actor: 'Ina' }), gesperrt);
+  assert.equal(fs.readFileSync(f, 'utf8'), vorher);
+  assert.equal(JSON.parse(fs.readFileSync(`${f}.lock`, 'utf8')).kennung, 'fremd', 'fremde Sperre bleibt');
+  fs.rmSync(`${f}.lock`);
+  // Verwaiste Sperre eines abgestuerzten Prozesses haelt nicht auf.
+  fs.writeFileSync(`${f}.lock`, '');
+  const alt = new Date(Date.now() - 60_000);
+  fs.utimesSync(`${f}.lock`, alt, alt);
+  assert.equal(aendern(f, 'S-001', { status: 'kontaktiert' }, { actor: 'Ina' }).status, 'kontaktiert');
+  assert.equal(fs.existsSync(`${f}.lock`), false);
+});
+
+test('Postfach-Abgleich waehrend einer Sperre: die Mail gilt nicht als geprueft, der naechste Lauf legt sie an', async () => {
+  const { uebernehmen, bekannt } = await import('../scripts/serviceanfragen.mjs');
+  const privatDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-postfach-sperre-'));
+  const mails = [{ id: 'g1', von: 'mailer@shopify.com', datum: '2026-10-15T09:00:00Z', betreff: 'Neue Kundennachricht', text: 'Betreff:\nAnfrage Treppenverlegung\n\nName:\nMax Muster\n\nE-Mail:\ng1@example.com\n\nText:\nBitte Angebot.' }];
+  const o = { privatDir, jetzt: new Date('2026-10-16T06:00:00Z') };
+  const sperre = `${serviceanfragenPfad(privatDir)}.lock`;
+  fs.writeFileSync(sperre, JSON.stringify({ pid: process.pid, kennung: 'fremd' }));
+  const r = uebernehmen(mails, o);
+  assert.deepEqual([r.angelegt.length, r.uebersprungen.map(u => u.mailId), bekannt({ privatDir }).mailIds], [0, ['g1'], []]);
+  fs.rmSync(sperre);
+  assert.deepEqual(uebernehmen(mails, o).angelegt.map(a => a.mailId), ['g1']);
+});
+
+test('aendern mit nurBei: hat inzwischen jemand den Status geaendert, bleibt sein Stand', () => {
+  const f = datei();
+  anlegen(f, BASIS, { actor: 'Ben' });
+  aendern(f, 'S-001', { status: 'termin' }, { actor: 'Ina' });
+  assert.equal(aendern(f, 'S-001', { status: 'kontaktiert' }, { actor: 'Lauf', nurBei: 'neu' }), null);
+  assert.equal(leseAlle(f)[0].status, 'termin');
 });
