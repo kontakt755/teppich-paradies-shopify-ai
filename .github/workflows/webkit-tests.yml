@@ -39,7 +39,7 @@ jobs:
   webkit:
     name: WebKit (informativ)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     outputs:
       # Bricht der Lauf ab (Zeitgrenze, Installation), gibt es kein "fertig": auch das ist ein Befund.
       befund: ${{ steps.lauf.outputs.befund || (steps.auswahl.outputs.anzahl != '0' && steps.lauf.outputs.fertig != 'ja' && 'Lauf nicht beendet') || '' }}
@@ -53,13 +53,16 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      # Installation dauert meist rund 35 s, in Einzelfaellen aber viele Minuten: eigene Zeitgrenze.
+      # Installation dauert meist rund 30 s. In der Probe vom 24.12.2026 hing ein Lauf ueber fuenf
+      # Minuten an einem Ubuntu-Paketserver: apt soll dort schnell neu ansetzen, und der Schritt hat
+      # eine enge Grenze, damit der PR nicht lange auf "pending" steht.
       - id: vorbereiten
         if: steps.auswahl.outputs.anzahl != '0'
         continue-on-error: true
-        timeout-minutes: 8
+        timeout-minutes: 4
         run: |
           npm ci
+          echo 'Acquire::http::Timeout "20"; Acquire::Retries "2";' | sudo tee /etc/apt/apt.conf.d/99-tp-webkit
           npx playwright-core install --with-deps webkit
           # Fuer die Chromium-Tests derselben Dateien, Grund: pr-validation.yml
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -68,7 +71,7 @@ jobs:
       - id: lauf
         if: steps.auswahl.outputs.anzahl != '0' && steps.vorbereiten.outcome == 'success'
         continue-on-error: true
-        timeout-minutes: 12
+        timeout-minutes: 8
         run: npm run -s webkit:tests
 
   # Eigener Job, weil nur er schreiben darf: Er fuehrt keinen Code aus dem PR aus.
