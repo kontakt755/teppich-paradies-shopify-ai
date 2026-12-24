@@ -298,14 +298,27 @@ test('starteClaude: fehlt ein Pflichtwerkzeug im init-Ereignis, endet der Lauf s
   assert.equal(bewerteLauf(gut).ok, true);
 });
 
-test('starteClaude: beim Zeitlimit endet die ganze Prozessgruppe, auch ein Enkelprozess', async () => {
+// Die Uhr des Zeitlimits stellt der Test selbst, und zwar erst, wenn der Enkel laeuft: mit echten 1,5 s
+// war unter Last das Limit um, bevor die Attrappe ihn gestartet hatte (ENOENT auf enkel.pid, 24.12.2026).
+test('starteClaude: beim Zeitlimit endet die ganze Prozessgruppe, auch ein Enkelprozess', { timeout: 60_000 }, async (t) => {
   const { root } = umgebung();
   const bin = falschesClaude(root);
   const enkel = path.join(root, 'enkel.pid');
-  const r = await starteClaude(bin, [], { cwd: root, env: { ...process.env, FAKE_TOOLS: 'Bash', FAKE_ENKEL: enkel }, zeitlimitMs: 1500, pflicht: ['Bash'] });
+  const pidAusDatei = () => { try { return Number(fs.readFileSync(enkel, 'utf8')); } catch (e) { if (e.code === 'ENOENT') return 0; throw e; } };
+  const echteUhr = globalThis.setTimeout;
+  const pause = ms => new Promise(res => echteUhr(res, ms));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let fertig = false;
+  const lauf = starteClaude(bin, [], { cwd: root, env: { ...process.env, FAKE_TOOLS: 'Bash', FAKE_ENKEL: enkel }, zeitlimitMs: 1500, pflicht: ['Bash'] })
+    .finally(() => { fertig = true; });
+  while (!pidAusDatei() && !fertig) await pause(20);
+  const pid = pidAusDatei();
+  assert.ok(pid > 0 && lebt(pid), 'der Enkel laeuft, bevor das Zeitlimit kommt');
+  t.mock.timers.tick(1500);
+  const r = await lauf;
   assert.equal(r.zeitlimit, true);
-  const pid = Number(fs.readFileSync(enkel, 'utf8'));
-  for (let i = 0; i < 40 && lebt(pid); i += 1) await new Promise(res => setTimeout(res, 50));
+  // Der Enkel schliefe 60 s: endet er in dieser Frist, dann durch das Signal an die Gruppe.
+  for (const ende = Date.now() + 20_000; Date.now() < ende && lebt(pid);) await pause(50);
   assert.equal(lebt(pid), false, 'sleep 60 des Kindes ist mit beendet');
 });
 

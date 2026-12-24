@@ -238,7 +238,9 @@ test('unbestaetigter Browserstart erhaelt die Datenkopie auch beim synchronen No
 test('haengendes browser.close beendet den eigenen Browserprozess begrenzt vor der Datenloeschung', { skip: !POSIX }, () => mitTmp(async tmp => {
   const daten = datenkopieAnlegen(tmp);
   const browserKind = await kindStarten(daten);
-  const lauf = pruefLauf({ daten, tmp, warteMs: 300 });
+  // Die Frist fuer close laeuft hier immer ganz ab, danach ist sie nur Obergrenze fuer das Ende
+  // nach TERM. 300 ms reichten dafuer unter Last nicht: es folgte KILL statt Exit 0 (11.12.2026).
+  const lauf = pruefLauf({ daten, tmp, warteMs: 5000 });
   lauf.browserSetzen({ process: () => browserKind, close: () => new Promise(() => {}) });
   try {
     // Begrenzt beendet und Kopie geloescht: nach vollstaendiger Pruefung nur ein Hinweis (w-216).
