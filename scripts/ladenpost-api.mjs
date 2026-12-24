@@ -269,7 +269,11 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
     const lieferant = adresse ? lieferantVon(adresse) : null;
     const a = lieferant ? null : akte(adresse, betreff, vomShop);
     const roh = a?.ueber === 'nummer' ? String(a.kunde.kunde?.email || '').toLowerCase() : adresse;
-    return { gegenueber, lieferant, akte: a, adresse: roh && roh.includes('@') ? roh : null };
+    // Bestellmail des Shops, deren Bestellung nicht zugeordnet werden konnte, weil die Bestelldaten fehlen oder beschaedigt
+    // sind (nicht: "Kunde nicht gefunden"). Dann ist unbekannt, wessen Vorgang es ist (Pruefung PR 3574, P3-1).
+    const nummer = !a && !lieferant && vomShop ? /#\d{3,6}\b/.exec(betreff || '')?.[0] : null;
+    const bestelldatenFehlen = Boolean(nummer) && api.kundenSuche({ q: nummer })?.verfuegbar === false;
+    return { gegenueber, lieferant, akte: a, adresse: roh && roh.includes('@') ? roh : null, bestelldatenFehlen };
   }
 
   /**
@@ -759,7 +763,10 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       let schluesselFehlt = null;
       if (vielleichtKorb && eintrag && !eintrag.vonUns) {
         if (gemerkt.has(id) || shopMail) {
-          try { schluessel = (await werIst(id)).adresse; } catch { schluesselFehlt = new ApiError(503, 'Zu welchem Kunden die Mail gehört, ist gerade nicht lesbar. Die Mail ist noch nicht verschoben. Bitte gleich noch einmal versuchen.'); }
+          const nichtLesbar = new ApiError(503, 'Zu welchem Kunden die Mail gehört, ist gerade nicht lesbar. Die Mail ist noch nicht verschoben. Bitte gleich noch einmal versuchen.');
+          // Fehlen die Bestelldaten, gilt das wie ein Lesefehler, aber nur fuer Bestellmails (mit Bestellnummer): andere
+          // Mails des Shop-Absenders bleiben mit einem Klick wegzuwerfen (keine Dauersperre wie vor PR 3565).
+          try { const w = await werIst(id); if (w.bestelldatenFehlen) schluesselFehlt = new ApiError(503, 'Die Bestelldaten sind gerade nicht lesbar. Deshalb ist unklar, zu welchem Kunden diese Bestellmail gehört. Die Mail ist noch nicht verschoben. Bitte dem Inhaber Bescheid geben.'); else schluessel = w.adresse; } catch { schluesselFehlt = nichtLesbar; }
         } else schluessel = eintrag.adresse;
       }
       const wieErledigt = () => {
@@ -831,6 +838,8 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       if (anhaenge.reduce((s, a) => s + a.inhalt.length, 0) > ANHANG_MAX) throw new ApiError(400, 'Die Anhänge sind zusammen größer als 15 MB.');
       const rumpf = [eigen, fuss, m && (art === 'weiter' ? original(m) : zitat(m))].filter(Boolean).join('\n\n');
       const antwort = m && art !== 'weiter';
+      // Pruefwert der Message-ID der beantworteten Mail (fuer den Versandvermerk, kein Inhalt).
+      const mid = antwort && m.messageId ? crypto.createHash('sha256').update(String(m.messageId)).digest('hex').slice(0, 16) : null;
       // Eine neue Mail beantwortet nicht, was von diesem Kunden noch offen ist.
       const ziel = art === 'weiter' ? null : empfaenger.find(a => !istEigen(z)(a.toLowerCase()))?.toLowerCase();
       // Je Kunde pruefen: alle Empfaenger ausser den eigenen Adressen. Weiterleiten geht an Dritte und zaehlt nicht.
@@ -874,8 +883,10 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         // einmal zu viel nachfragen als zweimal senden. Erst nach der Zeile davor, die eine Antwort von eben genauer nennt.
         if (antwort && !m.beantwortet && !beantwortet && !fragen.some(f => f.mitMail)) {
           const roh = leseVersand(versandPfad(dir()));
-          const frueher = ziele.flatMap(a => (Object.hasOwn(roh, a) ? roh[a] : [])).filter(x => !x.begonnen && x.antwortAuf === String(id) && x.sendeId !== sendeId).sort((x, y) => String(x.am).localeCompare(String(y.am))).at(-1);
-          if (frueher) fragen.push({ schluessel: `vermerkt:${id}:${frueher.sendeId}`, text: `Auf diese Mail ist ${zeitText(frueher.am, now())} schon eine Antwort rausgegangen (${frueher.wer === wer ? 'unter deinem Namen, vielleicht aus einem anderen Fenster' : frueher.wer}). Im Postfach fehlt nur das Kennzeichen „Beantwortet“.`, mitMail: true });
+          // Alle Empfaenger (die fruehere Antwort kann an eine andere Adresse gegangen sein), auch nach "Ist angekommen" und
+          // fuer die verschobene Mail (gleiche Message-ID, neue Kennung).
+          const frueher = Object.values(roh).flat().filter(x => !x.begonnen && (x.antwortAuf === String(id) || (mid && x.mid === mid)) && x.sendeId !== sendeId).sort((x, y) => String(x.am).localeCompare(String(y.am))).at(-1);
+          if (frueher) fragen.push({ schluessel: `vermerkt:${id}:${frueher.am}`, text: `Auf diese Mail ist ${zeitText(frueher.am, now())} schon eine Antwort rausgegangen (${frueher.wer === wer ? 'unter deinem Namen, vielleicht aus einem anderen Fenster' : frueher.wer}). Im Postfach fehlt nur das Kennzeichen „Beantwortet“.`, mitMail: true });
         }
         // Weiterleiten wie Antworten: hat ein anderer (auch derselbe Name an einem anderen Platz) seit dem gezeigten Stand
         // eine Mail dieses Kunden weitergeleitet, fragt es mit Name und Uhrzeit (sonst gingen zwei Mails an den Dritten).
@@ -894,7 +905,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         try {
           // Dauerhaft vor dem Versand: stirbt der Dienst mitten im Senden, sehen Kollegen nach dem Neustart den Vermerk.
           if (ziele.length) {
-            try { merkeBegonnen(versandPfad(dir()), ziele, { wer, platz, sendeId, jetzt: now() }); } catch { throw new ApiError(503, 'Die Mail wurde nicht gesendet. Der Versandvermerk konnte nicht gespeichert werden. Bitte dem Inhaber Bescheid geben.'); }
+            try { merkeBegonnen(versandPfad(dir()), ziele, { wer, platz, sendeId, antwortAuf: antwort ? id : null, mid, jetzt: now() }); } catch { throw new ApiError(503, 'Die Mail wurde nicht gesendet. Der Versandvermerk konnte nicht gespeichert werden. Bitte dem Inhaber Bescheid geben.'); }
           }
           try {
             const raus = await schreiben.sendeLadenmail(z, {
@@ -937,7 +948,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
           // Ablage im Ordner "Gesendet" fuer eine Mail aus Outlook (P3-3). Fuer Kollegen ist er eine Spur ("hat schon eine
           // Mail geschickt"); bei eigenen Versaenden keine Antwort und kein Beleg fuer kontakt@ (P3-a, dritte Pruefrunde).
           const vermerkAn = art === 'weiter' ? [...new Set([...empfaenger, ...kopien].map(a => a.toLowerCase()).filter(a => !istEigen(z)(a)))] : ziele;
-          try { if (vermerkAn.length) merkeVersand(versandPfad(dir()), vermerkAn, { wer, platz, sendeId, weiter: art === 'weiter', antwortAuf: antwort ? id : null, jetzt: now() }); } catch { hinweis = [hinweis, 'Die Mail ist raus, nur der Vermerk je Empfänger konnte nicht gespeichert werden.'].filter(Boolean).join(' '); }
+          try { if (vermerkAn.length) merkeVersand(versandPfad(dir()), vermerkAn, { wer, platz, sendeId, weiter: art === 'weiter', antwortAuf: antwort ? id : null, mid, jetzt: now() }); } catch { hinweis = [hinweis, 'Die Mail ist raus, nur der Vermerk je Empfänger konnte nicht gespeichert werden.'].filter(Boolean).join(' '); }
           try {
             const kunde = ziel || (art === 'weiter' ? (await werIst(id)).adresse : null);
             const bis = art !== 'neu' ? gesehen : neuBis;
