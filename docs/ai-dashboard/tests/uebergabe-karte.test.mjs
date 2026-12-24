@@ -131,6 +131,9 @@ test('Storno vom Lieferanten fuehrt in die Bestellliste, die ihn zeigt - nie auf
   const eine = '#/kunden?tab=bestellungen&bfilter=alle&bq=%239001';
   assert.equal(link('#9001'), eine);
   assert.equal(link('#9001', '#9001'), eine, 'zwei Mails zu einer Bestellung');
+  // gezaehlt werden Bestellungen wie in der Liste, nicht Mails
+  const n = (...ids) => kundenanliegen({ belege: { verfuegbar: true, abweichungen: ids.map(orderId => ({ art: 'storno', orderId })) } }).find(a => a.id === 'storno').n;
+  assert.deepEqual([n('o1', 'o1'), n('o1', 'o2'), n()], [1, 2, 0]);
   // mehrere Bestellungen oder keine Nummer: die Liste, Dringendes steht dort oben
   for (const l of [link('#9001', '#9002'), link(undefined), link('#9001', undefined), link()]) assert.equal(l, '#/kunden?tab=bestellungen');
 });

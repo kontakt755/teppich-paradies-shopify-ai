@@ -14,6 +14,9 @@ entscheidet.** Einweisung für die Mitarbeiter: `ladenpost-einweisung.md`.
 | **3 Umstieg** | Probetag gut, Entscheidung des Inhabers „umsteigen“ | Technik: Outlook-Datendatei sichern und ihren Inhalt ins Postfach zurückkopieren; **Outlook-Konto entfernen, nicht nur schließen** (sonst sortieren Regeln weiter heimlich aus). Lesezeichen Webmail als Notweg. Nach 4 Wochen Kennzahl: offene Kundenmails älter als 2 Tage, doppelte Antworten, verlorene Mails | wie Stufe 1 |
 | **Rückweg** | jederzeit | Outlook wieder starten (Konto ist bis Stufe 3 noch da; danach Konto neu einrichten). Die Ladenpost ändert nichts am Postfach, was Outlook stören würde: Ordner, gelesen, beantwortet sind dieselben. Vorgänge, Notizen und „Wer kümmert sich“ gibt es nur in der Ladenpost; vor dem Rückweg offene Vorgänge in „Zu tun im Laden“ oder auf Zettel übertragen | – |
 
+**Merksatz für die Einweisung:** Bei mehreren neuen Mails eines Kunden erst alle öffnen, dann klicken. Sonst fragt die
+Ladenpost nach; wer dort „OK“ klickt, nimmt den Kunden mit einer ungelesenen Mail aus „zu tun“.
+
 ## Vor dem Umstieg muss erfüllt sein
 
 **Offene Befunde aus der Ladentag-Simulation** (Bericht `lp-arbeitstag`, Stand dieses Branches)
@@ -24,6 +27,10 @@ entscheidet.** Einweisung für die Mitarbeiter: `ladenpost-einweisung.md`.
       Seit PR 3507 verdeckt ein Anruf oder eine Übernahme „schon beantwortet“ nicht mehr (Gegenprüfung P2-3).
 - [x] Nach einer Rückfrage beim Senden zeigte die rechte Spalte bis zu einer Minute den alten Stand („noch nicht geantwortet“),
       und der nächste Klick auf „Erledigt“ wurde abgelehnt: die Ansicht holt die rechte Spalte jetzt sofort neu (LP-LUECKEN-3).
+- [x] Schrieb ein Kunde zweimal und war nur die neueste Mail offen, nahm „Erledigt“, „Wieder melden“, „Rückruf“, „Warten
+      auf …“ oder „Kunde meldet sich“ ihn aus „zu tun“, obwohl die ältere niemand geöffnet hatte: die Ansicht fragt jetzt
+      vorher („… noch nicht geöffnet. Bitte erst alle ansehen. Trotzdem eintragen?“). Als geöffnet gilt eine Mail, die im
+      Postfach gelesen ist (auch aus Outlook) oder an diesem Platz geöffnet wurde (LP-LUECKEN-4).
 - [x] „Ich bin“ blieb nach dem Abmelden am gemeinsamen Rechner stehen (die Nächste handelte unter falschem Namen):
       behoben im Branch `claude/ladenpost-arbeitstag`, Abmelden löscht „Ich bin“.
 

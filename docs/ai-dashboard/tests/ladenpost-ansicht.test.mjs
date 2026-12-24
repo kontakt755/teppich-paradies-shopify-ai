@@ -726,3 +726,41 @@ test('LP-LUECKEN Gesamtpruefung P3-2: Abmelden mit ungespeicherter Notiz fragt e
   const ereignisse = fs.readFileSync(new URL('../ereignisse.mjs', import.meta.url), 'utf8');
   assert.equal((ereignisse.match(/if \(!abmeldenErlaubt\(\)\) return; verwerfeProzessKontext\(\);/g) || []).length, 2, 'beide Abmeldeknoepfe fragen vorher');
 });
+
+// ---------- LP-LUECKEN-4: mehrere neue Mails, nur die neueste geoeffnet (Weg 16) ----------
+test('Weg 16 Zwei neue Mails, nur die neueste offen: vor „Erledigt“, „Wieder melden“, „Rückruf“, „Kunde meldet sich“ fragt die Ansicht; „Abbrechen“ schickt nichts', async () => {
+  const zwei = a => offenerKunde(a, {
+    wahl: 'm2', mail: { id: 'm2', am: '2026-12-23T09:50:00.000Z', gesehen: '2026-12-23T09:55:00.000Z', betreff: 'Noch eine Frage', text: '', dateien: [], von: {} },
+  });
+  for (const [aktion, felder] of [['erledigt', null], ['meldet-sich', null], ['nachfassen', { '#postNachfassen': { value: '2026-12-28', checkValidity: () => true } }], ['rueckruf', { '#postRueckruf': { value: '2026-12-28', checkValidity: () => true } }]]) {
+    const a = ansicht();
+    zwei(a);
+    a.post.kunde.verlauf = [{ art: 'ein', id: 'm2', am: '2026-12-23T09:50:00.000Z', text: 'Noch eine Frage' }, { art: 'ein', id: 'm1', am: '2026-12-23T09:00:00.000Z', text: 'Frage', gelesen: false }, { art: 'aus', id: 'o1', am: '2026-12-22T15:00:00.000Z', text: 'AW: Angebot' }];
+    a.u.felder = felder || {};
+    a.post.arbeit = arbeit([]); a.u.antwort.vorgaenge = arbeit([]);
+    a.u.antwort.schreiben = { ...a.post.kunde.vorgang, stand: { art: 'erledigt', am: '2026-12-23T10:00:00.000Z' } };
+    a.u.confirmJa = false;
+    a.u.klick('data-post-aktion', { postAktion: aktion }); await ruhe();
+    assert.equal(a.u.fragen?.length, 1, aktion);
+    assert.match(a.u.fragen[0], /Von Testkunde sind 2 neue Mails da, eine davon ist noch nicht geöffnet\. Bitte erst alle ansehen\./);
+    assert.equal(a.u.gesendet.filter(x => x.pfad.includes('post-vorgang')).length, 0, `${aktion}: Abbrechen schickt nichts`);
+    a.u.confirmJa = true;
+    a.u.klick('data-post-aktion', { postAktion: aktion }); await ruhe();
+    assert.equal(a.u.gesendet.filter(x => x.pfad.includes('post-vorgang')).length, 1, `${aktion}: „Trotzdem“ trägt ein`);
+  }
+});
+
+test('Weg 16 Gegenproben: „Ich übernehme“ fragt nicht; ist die ältere Mail gelesen oder hier geöffnet, fragt auch „Erledigt“ nicht', async () => {
+  const verlauf = gelesen => [{ art: 'ein', id: 'm2', am: '2026-12-23T09:50:00.000Z', text: 'Noch eine Frage' }, { art: 'ein', id: 'm1', am: '2026-12-23T09:00:00.000Z', text: 'Frage', gelesen }];
+  const a = ansicht();
+  offenerKunde(a, { wahl: 'm2', mail: { id: 'm2', am: '2026-12-23T09:50:00.000Z', gesehen: '2026-12-23T09:55:00.000Z', betreff: 'Noch eine Frage', text: '', dateien: [], von: {} } });
+  a.post.arbeit = arbeit([]); a.u.antwort.vorgaenge = arbeit([]);
+  a.u.antwort.schreiben = { ...a.post.kunde.vorgang, stand: { art: 'wir', am: '2026-12-23T10:00:00.000Z' } };
+  a.post.kunde.verlauf = verlauf(false);
+  a.u.klick('data-post-aktion', { postAktion: 'uebernehmen' }); await ruhe();
+  assert.equal(a.u.fragen?.length ?? 0, 0);
+  a.post.kunde.verlauf = verlauf(true);
+  a.u.klick('data-post-aktion', { postAktion: 'erledigt' }); await ruhe();
+  assert.equal(a.u.fragen?.length ?? 0, 0);
+  assert.equal(a.u.gesendet.filter(x => x.pfad.includes('post-vorgang')).length, 2);
+});
