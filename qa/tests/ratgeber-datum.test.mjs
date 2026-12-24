@@ -69,10 +69,21 @@ const ohneFeld = async (opt, warum) => {
 test('sichtbares Datum = dateModified', async () => {
   for (const versatz of [-29, -5, 0]) {
     const r = await zeige({ feld: tag(versatz) });
-    assert.equal(r.ld.dateModified, tag(versatz));
+    assert.equal(r.ld.dateModified.slice(0, 10), tag(versatz));
     assert.equal(r.aktualisiert, deutsch(tag(versatz)));
-    assert.equal(r.zeitangabe, r.ld.dateModified);
+    assert.equal(r.zeitangabe, tag(versatz));
   }
+});
+
+test('dateModified traegt wie datePublished Uhrzeit und Offset der Shop-Zeitzone', async () => {
+  const muster = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+0[12]:00$/;
+  const gefuellt = await zeige({ feld: tag(-5) });
+  assert.match(gefuellt.ld.dateModified, muster);
+  assert.match(gefuellt.ld.datePublished, muster);
+  // Winter- und Sommerzeit in Berlin
+  assert.match((await zeige({ veroeffentlicht: '2026-09-21T12:00:00Z', feld: '2026-12-10' })).ld.dateModified, /^2026-12-10T.*\+01:00$/);
+  assert.match((await zeige({ veroeffentlicht: '2026-09-21T12:00:00Z', feld: '2026-10-02' })).ld.dateModified, /^2026-10-02T.*\+02:00$/);
+  assert.match((await zeige()).ld.dateModified, muster);
 });
 
 test('leeres oder nicht angelegtes Feld: Veroeffentlichungsdatum', async () => {

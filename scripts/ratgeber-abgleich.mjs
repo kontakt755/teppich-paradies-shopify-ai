@@ -6,6 +6,7 @@
  *   npm run -s ratgeber:abgleich -- --handle a,b              # nur diese Artikel zeigen
  *   npm run -s ratgeber:abgleich -- --schreiben --handle a,b  # genau diese Artikel schreiben
  *   npm run -s ratgeber:abgleich -- --schreiben --alle        # alle Abweichungen schreiben
+ *   npm run -s ratgeber:abgleich -- --schreiben --handle a --gross-ueberarbeitet a   # dazu "Aktualisiert" auf heute
  *   npm run -s ratgeber:abgleich -- --zurueck <datei>         # Stand aus einer Rollback-Datei wiederherstellen
  *   npm run -s ratgeber:abgleich -- --abfrage                 # GraphQL-Abfrage fuer den Export ueber den Shopify-MCP
  *   npm run -s ratgeber:abgleich -- --shop-datei <export.json> [--schreiben …]   # Shop-Stand aus dem Export
@@ -15,6 +16,12 @@
  * -Beschreibung (global.title_tag / global.description_tag). Angelegt wird
  * hier nichts - neue Artikel entstehen weiter ueber ratgeber:payload - und
  * die Sichtbarkeit (isPublished) fasst das Skript nicht an.
+ *
+ * "Aktualisiert" und dateModified im Shop kommen aus ratgeber.ueberarbeitet_am.
+ * Das setzt der Lauf nur fuer Artikel unter --gross-ueberarbeitet und nur, wenn
+ * er dort auch den Text schreibt: neuer Abschnitt oder Text neu, nicht bei Links,
+ * Tippfehlern oder einzelnen berichtigten Saetzen. Sonst bleibt es unveraendert,
+ * und die Ausgabe sagt das.
  *
  * Grenzen:
  * - Nur Artikel mit Status freigegeben/veroeffentlicht und ohne Sperrgrund
@@ -50,18 +57,19 @@ const METAFELD = {
   cta: { namespace: 'ratgeber', key: 'cta', type: 'list.single_line_text_field' },
   seoTitel: { namespace: 'global', key: 'title_tag', type: 'single_line_text_field' },
   seoBeschreibung: { namespace: 'global', key: 'description_tag', type: 'single_line_text_field' },
+  ueberarbeitetAm: { namespace: 'ratgeber', key: 'ueberarbeitet_am', type: 'date' },
 };
 
 export function argumente(argv) {
-  const a = { schreiben: false, alle: false, handles: [], zurueck: null, abfrage: false, shopDateien: [] };
+  const a = { schreiben: false, alle: false, handles: [], zurueck: null, abfrage: false, shopDateien: [], grossUeberarbeitet: [] };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--schreiben') a.schreiben = true;
     else if (k === '--alle') a.alle = true;
-    else if (k === '--handle') {
-      const werte = String(argv[++i] || '').split(',').map(s => s.trim()).filter(Boolean);
-      if (!werte.length) throw new Error('--handle braucht mindestens einen Handle');
-      a.handles.push(...werte);
+    else if (k === '--handle' || k === '--gross-ueberarbeitet') {
+      const werte = String(argv[++i] || '').split(',').map(s => s.trim()).filter(s => s && !s.startsWith('--'));
+      if (!werte.length) throw new Error(`${k} braucht mindestens einen Handle`);
+      (k === '--handle' ? a.handles : a.grossUeberarbeitet).push(...werte);
     } else if (k === '--abfrage') a.abfrage = true;
     else if (k === '--shop-datei') {
       const datei = argv[++i];
@@ -109,6 +117,8 @@ export function istFelder(artikel) {
     cta: artikel.cta?.value ? liste(artikel.cta.value) : null,
     seoTitel: text(artikel.seoTitel?.value),
     seoBeschreibung: text(artikel.seoBeschreibung?.value),
+    // Steht nicht in der Quelle, wird also nie verglichen - nur fuer Rollback und Gegenprobe.
+    ueberarbeitetAm: artikel.ueberarbeitetAm === undefined ? undefined : text(artikel.ueberarbeitetAm?.value),
   };
 }
 
@@ -119,13 +129,14 @@ const GLEICH = {
   cta: (s, i) => JSON.stringify(s) === JSON.stringify(i),
   seoTitel: (s, i) => s === i,
   seoBeschreibung: (s, i) => s === i,
+  ueberarbeitetAm: (s, i) => s === i,
 };
 const istLeer = wert => wert === null || wert === '' || (Array.isArray(wert) && wert.length === 0) || (typeof wert === 'string' && !normalisiereBody(wert));
 
 /** Abweichende Felder. schreibbar ist false, wenn die Quelle leer ist - dann wuerde Schreiben loeschen. */
 export function unterschiede(soll, ist) {
   return Object.keys(GLEICH)
-    .filter(feld => ist[feld] !== undefined && !GLEICH[feld](soll[feld], ist[feld]))
+    .filter(feld => feld in soll && ist[feld] !== undefined && !GLEICH[feld](soll[feld], ist[feld]))
     .map(feld => ({ feld, soll: soll[feld], ist: ist[feld], schreibbar: !istLeer(soll[feld]) }));
 }
 
@@ -145,6 +156,7 @@ export const ABFRAGE = `query($nach: String) { articles(first: 50, after: $nach)
   cta: metafield(namespace: "ratgeber", key: "cta") { value }
   seoTitel: metafield(namespace: "global", key: "title_tag") { value }
   seoBeschreibung: metafield(namespace: "global", key: "description_tag") { value }
+  ueberarbeitetAm: metafield(namespace: "ratgeber", key: "ueberarbeitet_am") { value }
 } pageInfo { hasNextPage endCursor } } }`;
 
 /** Artikelknoten aus einem MCP-Export: Antwort mit oder ohne data, eine Seite oder mehrere als Liste. */
@@ -238,14 +250,24 @@ function vergleiche(artikel, shopListe) {
   return { abweichend, fehltImShop };
 }
 
+const heuteBerlin = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+
+/** Zeile je geschriebenem Artikel: Datum gesetzt oder ausdruecklich unveraendert. */
+export function datumsZeile(felder, datum) {
+  if (felder.includes('ueberarbeitetAm')) return `Überarbeitungsdatum: ${datum} (als große Überarbeitung gekennzeichnet)`;
+  return `Überarbeitungsdatum unverändert${felder.includes('body') ? ' - bei neuem Abschnitt oder neu geschriebenem Text mit --gross-ueberarbeitet kennzeichnen' : ''}`;
+}
+
 /**
  * Ein Abgleich. admin(query, variablen, {mutation}) spricht mit dem Shop,
  * sichere(rollback) legt die Rollback-Datei ab und gibt ihren Pfad zurueck.
  * gegenlesen: false, wenn admin nur sammelt (Export-Weg) - dann gilt nichts als geschrieben.
  */
-export function lauf({ quelle, admin, optionen, sichere, gegenlesen = true }) {
-  const { schreiben, alle, handles } = optionen;
+export function lauf({ quelle, admin, optionen, sichere, gegenlesen = true, heute = heuteBerlin() }) {
+  const { schreiben, alle, handles, grossUeberarbeitet = [] } = optionen;
   if (schreiben && !alle && !handles.length) throw new Error('--schreiben braucht --handle <handle,…> oder --alle');
+  if (grossUeberarbeitet.length && !schreiben) throw new Error('--gross-ueberarbeitet gilt nur zusammen mit --schreiben');
+  for (const h of grossUeberarbeitet) if (!alle && !handles.includes(h)) throw new Error(`${h}: unter --gross-ueberarbeitet genannt, aber nicht unter --handle`);
   for (const h of handles) {
     if (quelle.offen.some(a => a.meta.handle === h)) continue;
     const sperre = quelle.gesperrt.find(g => g.handle === h);
@@ -261,25 +283,37 @@ export function lauf({ quelle, admin, optionen, sichere, gegenlesen = true }) {
   const bekannt = new Set([...quelle.offen.map(a => schluessel(a.meta.blog, a.meta.handle)), ...quelle.gesperrt.map(g => schluessel(g.blog, g.handle))]);
   const nurImShop = shopListe.filter(a => blogs.has(a.blog?.handle) && !bekannt.has(schluessel(a.blog.handle, a.handle))).map(a => a.handle);
   const ohneBody = shopListe.filter(a => a.body === undefined).length;
-  const ergebnis = { vorher: stand.abweichend, geschrieben: [], geplant: [], rollback: null, nurImShop, ohneBody };
+  const ergebnis = { vorher: stand.abweichend, geschrieben: [], geplant: [], datum: heute, rollback: null, nurImShop, ohneBody };
 
   if (schreiben) {
     const ziele = stand.abweichend
       .filter(a => alle || genannt(a))
       .map(a => ({ ...a, felder: Object.fromEntries(a.unterschiede.filter(u => u.schreibbar).map(u => [u.feld, u.soll])) }))
       .filter(a => Object.keys(a.felder).length);
+    const vorher = new Map(shopListe.map(a => [a.id, istFelder(a)]));
+    // Alles pruefen, bevor irgendetwas geschrieben wird.
+    for (const h of grossUeberarbeitet) {
+      const treffer = ziele.filter(z => z.handle === h && z.felder.body !== undefined);
+      if (!treffer.length) throw new Error(`${h}: unter --gross-ueberarbeitet genannt, aber der Lauf schreibt dort keinen Artikeltext - nichts geschrieben`);
+      for (const z of treffer) {
+        if (vorher.get(z.id).ueberarbeitetAm === undefined) throw new Error(`${h}: ueberarbeitetAm fehlt im Shop-Stand - mit der Abfrage aus --abfrage neu exportieren`);
+        z.felder.ueberarbeitetAm = heute;
+      }
+    }
     if (ziele.length) {
       ergebnis.rollback = sichere({
         zeit: new Date().toISOString(),
-        artikel: ziele.map(z => ({ id: z.id, handle: z.handle, blog: z.blog, vorher: Object.fromEntries(z.unterschiede.filter(u => u.schreibbar).map(u => [u.feld, u.ist])) })),
+        artikel: ziele.map(z => ({ id: z.id, handle: z.handle, blog: z.blog, vorher: Object.fromEntries(Object.keys(z.felder).map(feld => [feld, vorher.get(z.id)[feld]])) })),
       });
       for (const z of ziele) schreibe(admin, z.id, z.felder);
       ergebnis.geplant = ziele.map(z => ({ handle: z.handle, felder: Object.keys(z.felder) }));
       if (!gegenlesen) return { ...ergebnis, ...stand, exitCode: 1 };
       shopListe = liesShop(admin);
       stand = vergleiche(artikel, shopListe);
+      const nachher = new Map(shopListe.map(a => [a.id, istFelder(a)]));
       ergebnis.geschrieben = ziele.map(z => {
         const rest = stand.abweichend.find(a => a.id === z.id)?.unterschiede.filter(u => u.feld in z.felder).map(u => u.feld) || [];
+        if (z.felder.ueberarbeitetAm && nachher.get(z.id)?.ueberarbeitetAm !== heute) rest.push('ueberarbeitetAm');
         return { handle: z.handle, felder: Object.keys(z.felder), ok: rest.length === 0, offen: rest };
       });
     }
@@ -373,12 +407,15 @@ function main() {
   if (r.nurImShop.length) console.log(`Nur im Shop, ohne Quelltext: ${r.nurImShop.join(', ')}`);
   for (const g of r.geschrieben) {
     console.log(`${g.ok ? 'OK  ' : 'FEHL'} ${g.handle}: ${g.ok ? `geschrieben und gegengelesen (${g.felder.join(', ')})` : `nach dem Schreiben weiter abweichend: ${g.offen.join(', ')} - Rollback-Datei pruefen`}`);
+    if (g.ok) console.log(`       ${datumsZeile(g.felder, r.datum)}`);
   }
   if (datei?.mutationen.length) {
     const ziel = r.rollback.replace(/rollback-/, 'mutationen-');
     fs.writeFileSync(ziel, JSON.stringify(datei.mutationen, null, 1));
     console.log(`\nNichts geschrieben (Shop-Stand aus Datei). ${datei.mutationen.length} Mutation(en) fuer ${r.geplant.length} Artikel: ${ziel}`);
+    for (const g of r.geplant) console.log(`GEPLANT ${g.handle} (${g.felder.join(', ')}): ${datumsZeile(g.felder, r.datum)}`);
     console.log('Je Eintrag query + variables per graphql_mutation (Shopify-MCP) senden, dann frisch exportieren und den Lauf wiederholen: Exit 0 = angekommen.');
+    if (r.geplant.some(g => g.felder.includes('ueberarbeitetAm'))) console.log('Das Überarbeitungsdatum steht nicht in der Quelle, Exit 0 deckt es nicht ab: im neuen Export unter ueberarbeitetAm nachsehen.');
     process.exitCode = 1;
     return;
   }

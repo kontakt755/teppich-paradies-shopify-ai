@@ -62,8 +62,13 @@ geschrieben.
 npm run -s ratgeber:abgleich                              # Exit 1 = es weicht etwas ab
 npm run -s ratgeber:abgleich -- --schreiben --handle a,b  # genau diese Artikel
 npm run -s ratgeber:abgleich -- --schreiben --alle        # alle Abweichungen
+npm run -s ratgeber:abgleich -- --schreiben --handle a --gross-ueberarbeitet a   # dazu „Aktualisiert“ auf heute
 npm run -s ratgeber:abgleich -- --zurueck <rollback.json>
 ```
+
+- **Überarbeitungsdatum** (`ratgeber.ueberarbeitet_am`): bleibt beim Schreiben
+  unverändert, die Ausgabe sagt das. Nur bei einer großen Überarbeitung (neuer
+  inhaltlicher Abschnitt, Text neu) den Artikel mit `--gross-ueberarbeitet` kennzeichnen.
 
 - **Erst die Richtung pruefen.** Der Abgleich kennt nur Quelle → Shop. Wurde ein
   Artikel zuletzt von Hand im Shop geaendert, wuerde `--schreiben` das zuruecknehmen

@@ -32,7 +32,7 @@
   assign rg_verwandte_kuratiert = rg_mf.verwandte.value
   assign rg_naechster_handle = rg_mf.naechster_schritt.value | strip
 
-  # Letzte echte Ueberarbeitung (JJJJ-MM-TT) oder leer, nie article.updated_at
+  # Letzte grosse Ueberarbeitung (JJJJ-MM-TT) oder leer, nie article.updated_at
   capture rg_ueberarbeitet
     render 'tp-ratgeber-datum', artikel: article
   endcapture

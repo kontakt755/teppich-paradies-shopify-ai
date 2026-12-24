@@ -41,7 +41,7 @@
   endcapture
   assign rg_s_geaendert = rg_s_geaendert | strip
   if rg_s_geaendert == blank
-    assign rg_s_geaendert = artikel.published_at | date: '%Y-%m-%dT%H:%M:%S%:z'
+    assign rg_s_geaendert = artikel.published_at
   endif
 
   # Ohne eigenes Titelbild: Bereichsbild des Blogs (snippets/tp-ratgeber-ersatzbild)
@@ -81,7 +81,7 @@
     "mainEntityOfPage": { "@type": "WebPage", "@id": {{ canonical_url | json }} },
     "inLanguage": "de-DE",
     "datePublished": {{ artikel.published_at | date: '%Y-%m-%dT%H:%M:%S%:z' | json }},
-    "dateModified": {{ rg_s_geaendert | json }}
+    "dateModified": {{ rg_s_geaendert | date: '%Y-%m-%dT%H:%M:%S%:z' | json }}
     {%- if blog.title != blank -%}
       ,"articleSection": {{ blog.title | json }}
     {%- endif -%}
