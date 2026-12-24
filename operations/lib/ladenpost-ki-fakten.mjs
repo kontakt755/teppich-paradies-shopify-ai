@@ -208,21 +208,27 @@ export function lieferantenNamen(stammdaten) {
   return aus;
 }
 
+const FIRMENFORM = /(?:\s+(?:gmbh|ag|kg|ohg|gbr|ug|nv|bv|b\.v\.|n\.v\.|e\.\s?k\.|&\s*co\.?))+$/i;
 export const WEITERE_NAMEN = path.join('lieferanten', 'weitere-namen.json');
 /**
  * Alle Lieferantennamen fuer den Schutz: Stammdaten plus $TP_PRIVAT_DIR/lieferanten/weitere-namen.json
- * ({"namen": ["Name", "Zweiter Name"]}) fuer Lieferanten ohne Eintrag dort (z. B. Grosshaendler). Diese Namen gelten genau
- * wie geschrieben, jede Schreibweise ein Eintrag; bis drei Zeichen nur in dieser Schreibweise, mit Grossbuchstaben.
- * Fehlt eine der beiden Listen oder ist sie unvollstaendig, gibt es einen Fehler statt einer Luecke im Schutz.
+ * ({"namen": ["Name", "Zweiter Name"]}) fuer Lieferanten ohne Eintrag dort (z. B. Grosshaendler). Umlaute,
+ * Leerzeichen und Striche gleicht der Schutz selbst aus; Namen bis drei Zeichen gelten nur genau so, mit Grossbuchstaben.
+ * Eine Firmenform am Ende ("GmbH & Co. KG") faellt weg, damit auch der blosse Name zaehlt. Fehlt eine der beiden Listen,
+ * meldet das Lesen der Stammdaten einen Fehler oder steht dort ein Name unter drei Zeichen, den die weitere Liste nicht
+ * nennt, gibt es einen Fehler statt einer Luecke im Schutz.
  */
 export function alleLieferantenNamen(privat) {
   const stamm = leseStammdaten(stammdatenPfad(privat));
   const eintraege = Object.values(stamm.lieferanten || {});
-  if (!eintraege.length || eintraege.some(l => !l.anzeigename)) throw new Error('Stammdaten der Lieferanten fehlen oder nennen nicht jeden Namen');
+  if (stamm.fehler.length || !eintraege.length || eintraege.some(l => !l.anzeigename)) throw new Error('Stammdaten der Lieferanten fehlen oder nennen nicht jeden Namen');
   const { namen } = JSON.parse(fs.readFileSync(path.join(privat, WEITERE_NAMEN), 'utf8'));
   const weitere = Array.isArray(namen) ? namen.map(n => (typeof n === 'string' ? n.replace(/\s+/g, ' ').trim() : '')) : [];
   if (!weitere.length || weitere.some(n => n.length < 2 || (n.length <= 3 && n === n.toLowerCase()))) throw new Error(`${WEITERE_NAMEN} ist leer oder ungueltig`);
-  return new Set([...lieferantenNamen(stamm), ...weitere.map(n => (n.length <= 3 ? n : n.toLowerCase()))]);
+  const kurz = eintraege.flatMap(l => [l.anzeigename.replace(/\([^)]*\)/g, ' '), ...[...l.anzeigename.matchAll(/\(([^)]*)\)/g)].map(m => m[1])]).map(n => n.trim()).filter(n => n && n.length < 3);
+  if (kurz.some(n => !weitere.includes(n))) throw new Error(`Stammdaten: Name unter drei Zeichen fehlt in ${WEITERE_NAMEN}`);
+  const ohneForm = weitere.map(n => n.replace(FIRMENFORM, '')).filter(n => n.length >= 2);
+  return new Set([...lieferantenNamen(stamm), ...[...weitere, ...ohneForm].map(n => (n.length <= 3 ? n : n.toLowerCase()))]);
 }
 
 /**

@@ -110,19 +110,30 @@ const BELEGT_DURCH = {
 };
 const wortRe = w => new RegExp(`(?<![\\wäöüß.,:])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\wäöüß]|[.,:]\\d)`, 'i');
 
+const regexText = n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Was an einen Lieferantennamen angehaengt wird ("Mustermannware"). Nur diese Woerter: sonst traefe ein Name wie "Astra" jedes Wort, das so anfaengt. */
+const WARENWORT = 's?(?:ware|belag|beläge|belaege|teppich|boden|böden|muster|kleber|produkt|artikel|farbe|katalog|kollektion|lieferung|qualität|preis|rechnung|bestellung|rolle|lager)(?:e|en|er|es|n|s)?';
+/**
+ * Ein Name in jeder ueblichen Schreibweise: ä/ae, ö/oe, ü/ue, ß/ss; Leerzeichen und Striche im Namen austauschbar oder
+ * weggelassen ("Nord Farben", "Nord-Farben", "Nordfarben"); ein Bindestrich darf dazukommen ("Muster-Mann").
+ */
+const LAUT = { ä: 'ä|ae', ö: 'ö|oe', ü: 'ü|ue', ß: 'ß|ss', ae: 'ä|ae', oe: 'ö|oe', ue: 'ü|ue', ss: 'ß|ss' };
+const STRICH = '[\\u00ad\\u2010-\\u2015\\u2212-]';
+const lieferantMuster = name => name.split(/[\s\u00ad\p{Pd}]+/u).filter(Boolean)
+  .map(teil => (teil.match(/ae|oe|ue|ss|[^]/g) || []).map(z => (LAUT[z] ? `(?:${LAUT[z]})` : regexText(z))).join(`${STRICH}?`)).join(`(?:\\s|${STRICH})*`);
+
 /**
  * Regeln: Gruppe, Bezeichnung im Platzhalter, Schluessel fuer den Vergleich (null = harmlos), `vorkommen`: belegt schon,
  * wenn der Schluessel wörtlich in einer erlaubten Faktenzeile steht (Namen, Nummern) - sonst gilt Zusammenhang und Richtung.
  */
 function regeln(produktNamen, lieferanten) {
-  const liste = n => [...n].sort((a, b) => b.length - a.length).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+'));
-  const namen = liste([...produktNamen].filter(x => x.length >= 3));
-  // Lieferanten: auch "Namens Ware" und "Name-Ware", aber nie der hintere Teil eines anderen Worts ("x-name"). Namen mit
-  // Grossbuchstaben (kurze, siehe alleLieferantenNamen) gelten nur genau so und nicht als Betreffkuerzel ("QX: Frage").
-  const lieferant = (menge, flags, ende) => {
-    const worte = liste(menge);
-    return worte.length ? [{ muster: new RegExp(`(?<![\\wäöüß-])(${worte.join('|')})s?(?:-[\\wäöüß-]+)?(?![\\wäöüß${ende}])`, flags), gruppe: 'lieferant', art: 'Lieferant', vorkommen: true, schluessel: m => klein(m[1]) }] : [];
-  };
+  const laengste = n => [...n].sort((a, b) => b.length - a.length);
+  const namen = laengste([...produktNamen].filter(x => x.length >= 3)).map(regexText);
+  // Lieferanten: in jeder ueblichen Schreibweise (lieferantMuster), auch "Firma-Name", "Namens Ware", "Name-Ware" und "Nameware".
+  // Namen mit Grossbuchstaben (kurze, siehe alleLieferantenNamen) gelten nur genau so und nicht als Betreffkuerzel ("QX: Frage").
+  const lieferant = (worte, flags, nach) => (worte.length ? [{ muster: new RegExp(`(?<![\\wäöüß])(${worte.join('|')})${nach}`, flags), gruppe: 'lieferant', art: 'Lieferant', vorkommen: true,
+    // "4 m plus Versand" ist kein "M-Plus": mit Leerzeichen nach einem einzelnen Buchstaben nur gross geschrieben.
+    schluessel: m => (/^(?:\p{Ll}\s|\p{L}\s+\p{Ll})/u.test(m[1]) ? null : klein(m[1])) }] : []);
   const istKlein = n => n === n.toLowerCase();
   const PRODUKT = namen.length ? new RegExp(`(?<![\\wäöüß])(?:${namen.join('|')})(?![\\wäöüß])`, 'gi') : null;
   return [
@@ -149,7 +160,8 @@ function regeln(produktNamen, lieferanten) {
     { muster: FARBE, gruppe: 'farbe', art: 'Farbe', vorkommen: true, nichtInFrage: true, schluessel: m => m[0].toLowerCase() },
     { muster: LEISTUNG, gruppe: 'leistung', art: 'Angabe', schluessel: m => stamm(m[0]) },
     { muster: INTERNA, gruppe: 'interna', art: 'Interna', schluessel: m => stamm(m[0]) },
-    ...lieferant([...lieferanten].filter(n => n.length >= 3 && istKlein(n)), 'gi', ''), ...lieferant([...lieferanten].filter(n => !istKlein(n)), 'g', ':'),
+    ...lieferant(laengste([...lieferanten].filter(n => n.length >= 3 && istKlein(n))).map(lieferantMuster), 'gi', `(?:s?(?:-[\\wäöüß-]+)?|${WARENWORT})(?![\\wäöüß])`),
+    ...lieferant(laengste([...lieferanten].filter(n => !istKlein(n))).map(regexText), 'g', 's?(?:-[\\wäöüß-]+)?(?![\\wäöüß:])'),
     { muster: BESTELLNR, gruppe: 'bestellnr', art: 'Bestellnummer', vorkommen: true, schluessel: m => m[0] },
     { muster: CODE, gruppe: 'code', art: 'Code', vorkommen: true, schluessel: m => m[0].toLowerCase() },
     { muster: ARTNR, gruppe: 'artnr', art: 'Artikelnummer', vorkommen: true, schluessel: m => klein(m[0]).replace(/^.*?[\s:]+(?=[a-z0-9]*\d)/, '') },
