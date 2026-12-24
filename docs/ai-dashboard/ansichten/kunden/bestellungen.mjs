@@ -13,7 +13,7 @@ import { bestellArtPasst, warenArbeitsstand, shopBestellarbeit, kontrollGruende,
 import { zusatzGrund, zusatzGruende } from '../../lib/bestell-zusatzgruende.mjs';
 import { veralteteQuellen } from '../../lib/datenstand.mjs';
 import { darfAnsicht } from '../../kern/router.mjs';
-import { belege, ensureBelege } from '../einkauf/belege.mjs';
+import { belege, ensureBelege, stornoOhneBestellungHtml } from '../einkauf/belege.mjs';
 import { state } from '../../kern/zustand.mjs';
 import { esc, fmtDate, fmtDateTime, plural, toast, geldText } from '../../kern/helfer.mjs';
 import { fetchEinkauf, orgSchreiben } from '../../kern/api.mjs';
@@ -104,7 +104,7 @@ function stornoZeilen(z, a) {
   return offeneStornos(z.orderId).map((s) => {
     const b = (belege.daten.belege || []).find(x => x.id === s.belegId);
     const mail = b?.viewUrl ? ` <a class="btn btn-sm btn-ghost" href="${esc(b.viewUrl)}" target="_blank" rel="noopener noreferrer" title="${esc(b.betreff || '')}">Storno-Mail öffnen</a>` : '';
-    const knopf = istNurLesend() ? '' : ` <button type="button" class="btn btn-sm" data-bl-erledigt="${esc(s.belegId)}" data-bl-order="${esc(s.orderId)}" data-bl-frage="${esc(`Storno zu ${z.orderName} abhaken? Der rote Hinweis verschwindet. An der Bestellung ändert sich nichts, der Kunde bekommt keine Nachricht.`)}">Storno erledigt</button>`;
+    const knopf = istNurLesend() ? '' : ` <button type="button" class="btn btn-sm" data-bl-erledigt="${esc(s.belegId)}" data-bl-order="${esc(s.orderId)}" data-bl-frage="${esc(`Storno zu ${z.orderName} abhaken? Der rote Hinweis verschwindet. Danach darf der Dienst an dieser Bestellung wieder automatisch vermerken (z. B. Versand laut Beleg). Mit dem Klick geht keine Nachricht raus.`)}">Storno erledigt</button>`;
     return `<div class="bq-neben"><span class="small">${esc([s.lieferant ? lieferantName(s.lieferant) : 'Lieferant', fmtDate(s.datum)].filter(Boolean).join(' · '))}</span>${mail}${knopf}</div>`;
   }).join('');
 }
@@ -726,6 +726,7 @@ export function viewKundenBestellungen() {
         <button class="chip" data-bq-neueste aria-pressed="${sort === 'datum' && dir === 'desc'}">Neueste zuerst</button>
       </div>
     </div>
+    ${['nicht_fertig', 'alle'].includes(filter) && !params.get('bq') && darfAnsicht('einkauf') ? stornoOhneBestellungHtml() : ''}
     ${dranKopf}
     <div class="table-wrap kunden-table bq-table"><table><thead>${kopf}</thead>
     ${tabelle}

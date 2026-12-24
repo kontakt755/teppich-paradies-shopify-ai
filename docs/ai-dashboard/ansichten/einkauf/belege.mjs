@@ -21,7 +21,7 @@ import { istNurLesend } from '../../kern/sitzung.mjs';
 import { lieferantName as lieferantAnzeige } from '../../lib/einkauf-lieferanten.mjs';
 import { render } from '../../kern/render.mjs';
 import { emptyState, stoerungState } from '../../bausteine/karten.mjs';
-import { ART_LABEL, ART_KURZ, STAND_LABEL, SHOPIFY_LABEL, FREEMAIL, adresseVon, belegArbeit as arbeitAus, belegFilter, belegAgNummern } from '../../lib/lieferbelege.mjs';
+import { ART_LABEL, ART_KURZ, STAND_LABEL, SHOPIFY_LABEL, FREEMAIL, adresseVon, belegArbeit as arbeitAus, belegFilter, belegAgNummern, stornosOhneBestellung } from '../../lib/lieferbelege.mjs';
 import { preisZeile } from '../../lib/einkauf-ueber-verkauf.mjs';
 import { textDialog } from '../../bausteine/text-dialog.mjs';
 
@@ -156,6 +156,23 @@ function abweichungHtml(a) {
     kontext: `${fmtDate(a.datum)} · bei uns noch „Bestellt“. Ist die Ware da, im Einkauf auf „Geliefert an uns“ setzen${a.nurMuster ? '' : ' – geht sie direkt an den Kunden, auf „An Kunden raus“'}.`,
     knoepfe: `${gmailKnopf(b)}${zum}${erledigt}`,
   });
+}
+
+/**
+ * Abschnitt "Storno ohne Bestellung" ueber der Bestellliste (dorthin fuehrt der Storno-Link auf "Heute"): Datum, Lieferant, Betreff und
+ * "Storno erledigt" - derselbe Klick und Serverweg wie an der Bestellung, nur ohne orderId (der ganze Beleg ist erledigt).
+ */
+export function stornoOhneBestellungHtml(d = belege.daten) {
+  const liste = stornosOhneBestellung(d);
+  if (!liste.length) return '';
+  const frage = b => `Storno von ${absenderText(b)} vom ${fmtDate(b.datum)} abhaken? Es steht dann nicht mehr hier und auf „Heute“. Mit dem Klick geht keine Nachricht raus.`;
+  return `<section class="bl-abschnitt"><h3 class="bq-abschnitt">Storno ohne Bestellung <span class="small muted">· ${liste.length}</span></h3>
+    <p class="small muted">Der Lieferant hat etwas storniert, wir konnten es keiner Bestellung zuordnen. Mail lesen – betrifft es einen Kunden, ihn informieren – dann abhaken.</p>
+    <ul class="bl-liste">${liste.map(b => zeile({
+    ton: 'crit', titel: `${esc(fmtDate(b.datum))} · ${esc(absenderText(b))}`,
+    kontext: `„${esc(b.betreff || '(ohne Betreff)')}“${b.zuordnung.stufe === 'vorschlag' ? ` · vielleicht ${esc(b.zuordnung.orderIds.map(auftragText).join(' oder '))}` : ''}`,
+    knoepfe: `${gmailKnopf(b)}${istNurLesend() ? '' : `<button type="button" class="btn btn-sm" data-bl-erledigt="${esc(b.id)}" data-bl-frage="${esc(frage(b))}">Storno erledigt</button>`}`,
+  })).join('')}</ul></section>`;
 }
 
 function vorschlagHtml(b) {

@@ -25,7 +25,7 @@ const quelle = fs.readFileSync(new URL('../ansichten/kunden/bestellungen.mjs', i
 const zeile = (orderId, extra = {}) => ({ orderId, orderName: orderId, kundenname: 'Testkunde',
   datum: '2026-10-20', zahlungsstatus: 'PAID', fulfillmentstatus: 'UNFULFILLED',
   tags: { beratung: [], typ: [], sonstige: [] }, auftrag: { positionen: [] }, ...extra });
-function ansicht(query = 'tab=bestellungen', zeilen = [], { belege = { daten: null }, aktualisierung = null, extra = 'null', lesend = true } = {}) {
+function ansicht(query = 'tab=bestellungen', zeilen = [], { belege = { daten: null }, aktualisierung = null, extra = 'null', lesend = true, einkaufRecht = true } = {}) {
   const state = { route: { view: 'kunden', params: new URLSearchParams(query) } };
   const vorher = state.route.params.toString();
   const api = vm.runInNewContext(`${quelle}\n({html:viewKundenBestellungen(), gefiltert:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params), params:state.route.params.toString(), extra:(${extra})})`, { 
@@ -34,7 +34,7 @@ function ansicht(query = 'tab=bestellungen', zeilen = [], { belege = { daten: nu
     warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, einkauf: { aktualisierung }, ensureEinkaufLieferanten: () => {},
     bestellAmpel, handgriffText, hakenUeberfaellig, zusatzGrund, zusatzGruende, veralteteQuellen, sortiereNachAmpel,
     abAuskuenfte, abErwartetBis, kettelmassBefund, KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei, lieferzeitAbgleiche, gehtDirekt, terminNachricht, textDialog: () => {}, setzeSchritt: async () => true, orgSchreiben: async () => ({}), ladeNeu: async () => {},
-    belege, ensureBelege: () => {}, darfAnsicht: () => true, laufStand: d => (d?.letzterLauf?.alt ? { text: 'Postfach zuletzt gelesen vor 6 Stunden', ton: 'warn' } : { text: '', ton: '' }),
+    belege, ensureBelege: () => {}, stornoOhneBestellungHtml: () => '<i>OHNE-BESTELLUNG</i>', darfAnsicht: () => einkaufRecht, laufStand: d => (d?.letzterLauf?.alt ? { text: 'Postfach zuletzt gelesen vor 6 Stunden', ton: 'warn' } : { text: '', ton: '' }),
     bestellArtPasst, shopBestellarbeit, bestellZahlungOffen,
     bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit,
     esc, plural, istNurLesend: () => lesend, fmtDateTime: () => '', fmtDate: () => '', geldText: () => '',
@@ -305,4 +305,23 @@ test('Storno vom Lieferanten: Knopf "Storno erledigt" an der Bestellung, auch an
   assert.match(danach.split('<details class="bq-erledigt"')[1], /data-bq-toggle="VERSENDET"/);
   // vom Kunden stornierte Bestellung: kein Hinweis
   assert.doesNotMatch(ansicht('tab=bestellungen&bfilter=alle', [zeile('OFFEN', { storniert: true })], { belege, lesend: false }).html, /data-bl-erledigt/);
+});
+
+test('Storno ohne Bestellung steht ueber der Liste, dorthin fuehrt der Link von "Heute" - nicht bei Suche, Sonderfiltern oder ohne Einkauf-Recht', () => {
+  const zeig = (query, opt) => ansicht(query, [zeile('OFFEN')], opt).html;
+  const html = zeig('tab=bestellungen');
+  assert.equal(html.split('OHNE-BESTELLUNG').length - 1, 1);
+  assert.ok(html.indexOf('OHNE-BESTELLUNG') < html.indexOf('Wir sind dran'), 'oben');
+  assert.match(zeig('tab=bestellungen&bfilter=alle'), /OHNE-BESTELLUNG/);
+  assert.match(ansicht('tab=bestellungen', []).html, /OHNE-BESTELLUNG/, 'auch ohne offene Bestellung');
+  for (const q of ['tab=bestellungen&bq=Test', 'tab=bestellungen&bfilter=fertig']) assert.doesNotMatch(zeig(q), /OHNE-BESTELLUNG/, q);
+  assert.doesNotMatch(zeig('tab=bestellungen', { einkaufRecht: false }), /OHNE-BESTELLUNG/);
+});
+
+test('Rueckfrage am Storno sagt, dass der Dienst danach wieder automatisch vermerken darf und keine Nachricht rausgeht', () => {
+  const belege = { daten: { verfuegbar: true, belege: [{ id: 'm1' }], abweichungen: [{ art: 'storno', orderId: 'OFFEN', orderName: 'OFFEN', belegId: 'm1', lieferant: 'A', datum: '2026-10-21' }] } };
+  const frage = ansicht('tab=bestellungen', [zeile('OFFEN')], { belege, lesend: false }).html.match(/data-bl-frage="([^"]*)"/)[1];
+  assert.match(frage, /^Storno zu OFFEN abhaken\?/);
+  assert.match(frage, /wieder automatisch vermerken/);
+  assert.match(frage, /keine Nachricht/);
 });
