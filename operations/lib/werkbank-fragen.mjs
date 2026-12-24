@@ -85,40 +85,80 @@ const text = (wert, max) => {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 };
 
+const GEKUERZT_ENDE = ' […]';
+// Satzende: nicht nach einer Ziffer ("22.12. kam") und nur, wenn danach ein neuer Satz beginnt.
+const SATZENDE = /(?<!\d)[.!?][“”"»)]?(?=\s+[\p{Lu}\d„"(])|(?=\n)/gu;
+
+/** Kuerzt an der letzten Satzgrenze (sonst am Wort) und endet sichtbar mit " […]". */
+function sichtbarKuerzen(t, max) {
+  const platz = max - GEKUERZT_ENDE.length;
+  const enden = [...t.matchAll(SATZENDE)].map(m => m.index + m[0].length).filter(i => i <= platz);
+  const wort = t.slice(0, platz + 1).search(/\s\S*$/);
+  // Ein sehr frueher Schnitt (nur der erste kurze Satz) verschwiege mehr, als er an Lesbarkeit bringt.
+  const satz = enden.at(-1) ?? 0;
+  const ende = satz >= max / 2 ? satz : wort > 0 ? wort : platz;
+  return `${t.slice(0, ende).trimEnd()}${GEKUERZT_ENDE}`;
+}
+
 const neueId = (fragen, kopf) => `${kopf}-${Math.max(0, ...fragen.filter(f => f.id.startsWith(`${kopf}-`)).map(f => Number(f.id.slice(kopf.length + 1)) || 0)) + 1}`;
 
-/** Prueft und kuerzt Titel, Frage, Optionen und Empfehlung - gleich beim Anlegen und beim Berichtigen. */
-function geprueft(eingabe, { titelPflicht }) {
-  const titel = text(eingabe.titel, TITEL_MAX);
+/**
+ * Prueft Titel, Frage, Optionen und Empfehlung - gleich beim Anlegen und beim Berichtigen. Zu lange Texte sind ein Fehler:
+ * bis 24.12.2026 wurden sie still abgeschnitten, und Fragen standen ohne ihren letzten Punkt zur Wahl.
+ * `kuerzen: true` (Werkbank-Lauf, darf nicht abbrechen) kuerzt sichtbar und nennt die Felder in `gekuerzt`.
+ */
+function geprueft(eingabe, { titelPflicht, kuerzen = false }) {
+  const zuLang = [];
+  const text = (wert, max, feld) => {
+    const t = String(wert ?? '').replace(/\r\n?/g, '\n').trim();
+    if (t.length <= max) return t;
+    zuLang.push({ feld, laenge: t.length, max });
+    return kuerzen ? sichtbarKuerzen(t, max) : t;
+  };
+  const titel = text(eingabe.titel, TITEL_MAX, 'titel');
   if (titelPflicht && !titel) throw new WerkbankFrageFehler('titel fehlt (worum geht es?)');
-  const frage = text(eingabe.frage, FRAGE_MAX);
+  const frage = text(eingabe.frage, FRAGE_MAX, 'frage');
   if (frage.length < 5) throw new WerkbankFrageFehler('frage fehlt');
   const optionen = (Array.isArray(eingabe.optionen) ? eingabe.optionen : [])
-    .map(o => ({ label: text(o?.label, LABEL_MAX), beschreibung: text(o?.beschreibung, BESCHREIBUNG_MAX) }))
+    .map((o, i) => ({ label: text(o?.label, LABEL_MAX, `optionen[${i + 1}].label`), beschreibung: text(o?.beschreibung, BESCHREIBUNG_MAX, `optionen[${i + 1}].beschreibung`) }))
     .filter(o => o.label);
   if (optionen.length < 2 || optionen.length > 4) throw new WerkbankFrageFehler('2 bis 4 Optionen mit label nötig');
   if (new Set(optionen.map(o => o.label)).size !== optionen.length) throw new WerkbankFrageFehler('Optionen brauchen verschiedene Labels');
-  const empfehlung = text(eingabe.empfehlung ?? optionen[0].label, LABEL_MAX);
+  const empfehlung = text(eingabe.empfehlung ?? optionen[0].label, LABEL_MAX, 'empfehlung');
   if (!optionen.some(o => o.label === empfehlung)) throw new WerkbankFrageFehler('empfehlung muss eines der Options-Labels sein');
+  if (zuLang.length && !kuerzen) {
+    throw new WerkbankFrageFehler(`Zu lang, nichts gespeichert: ${zuLang.map(z => `${z.feld} hat ${z.laenge} Zeichen, erlaubt sind ${z.max}`).join('; ')}. Bitte kürzer fassen.`);
+  }
   // Empfehlung zuerst, damit sie auch im Control Center oben steht.
   optionen.sort((a, b) => (b.label === empfehlung) - (a.label === empfehlung));
-  return { titel, frage, optionen, empfehlung };
+  return { fassung: { titel, frage, optionen, empfehlung }, gekuerzt: zuLang };
 }
+
+// Ohne Nummer: Die Optionen werden nach dem Pruefen umsortiert. Die Empfehlung ist immer eines ihrer Labels.
+const gekuerzteFelder = liste => [...new Set(liste.map(z => (/^(titel|frage)$/.test(z.feld) ? z.feld : 'optionen')))];
+
+const GRENZEN = f => [['titel', f.titel, TITEL_MAX], ['frage', f.frage, FRAGE_MAX],
+  ...(f.optionen || []).flatMap((o, i) => [[`optionen[${i + 1}].label`, o.label, LABEL_MAX], [`optionen[${i + 1}].beschreibung`, o.beschreibung, BESCHREIBUNG_MAX]])];
+
+/** Altfaelle von vor dem 24.12.2026: Text genau an der Grenze ohne Satzschluss ("…" war das Zeichen des stillen Abschneidens). */
+export const moeglicherweiseAbgeschnitten = f => GRENZEN(f)
+  .filter(([, t, max]) => String(t ?? '').length >= max && !/[.!?:)\]“”"»]$/.test(t)).map(([feld]) => feld);
 
 /**
  * Legt eine Frage an und gibt sie zurueck. Dieselbe offene Frage zur selben Aufgabe wird nicht doppelt angelegt.
- * `ausChat: true`: Frage aus einem Chat ohne Werkbank-Eintrag, dann ist `titel` (das Thema) Pflicht.
+ * `ausChat: true`: Frage aus einem Chat ohne Werkbank-Eintrag, dann ist `titel` (das Thema) Pflicht, und zu lange
+ * Texte sind ein Fehler. Zu einer Werkbank-Aufgabe wird sichtbar gekuerzt, `gekuerzt` nennt die Felder.
  */
 export function frageAnlegen(datei, eingabe = {}, { jetzt = new Date() } = {}) {
   const ausChat = eingabe.ausChat === true && !eingabe.werkbankId;
   const werkbankId = ausChat ? null : text(eingabe.werkbankId, 20);
   if (!ausChat && !/^w-\d+$/.test(werkbankId)) throw new WerkbankFrageFehler('werkbankId fehlt oder hat nicht die Form w-123');
-  const { titel, frage, optionen, empfehlung } = geprueft(eingabe, { titelPflicht: ausChat });
+  const { fassung: { titel, frage, optionen, empfehlung }, gekuerzt } = geprueft(eingabe, { titelPflicht: ausChat, kuerzen: !ausChat });
 
   return mitSperre(datei, () => {
     const fragen = leseAlleFragen(datei);
     const doppelt = fragen.find(f => f.werkbankId === werkbankId && f.frage === frage && istOffen(f));
-    if (doppelt) return { frage: doppelt, doppelt: true };
+    if (doppelt) return { frage: doppelt, doppelt: true, gekuerzt };
     const neu = {
       id: neueId(fragen, ausChat ? 'q-chat' : `q-${werkbankId}`),
       werkbankId,
@@ -127,13 +167,14 @@ export function frageAnlegen(datei, eingabe = {}, { jetzt = new Date() } = {}) {
       optionen,
       empfehlung,
       freitextErlaubt: eingabe.freitextErlaubt === true,
+      ...(gekuerzt.length ? { gekuerzt: gekuerzteFelder(gekuerzt) } : {}),
       gestellt: jetzt.toISOString(),
       antwort: null,
       uebernommen: null,
     };
     fragen.push(neu);
     schreib(datei, fragen, jetzt);
-    return { frage: neu, doppelt: false };
+    return { frage: neu, doppelt: false, gekuerzt };
   });
 }
 
@@ -198,11 +239,14 @@ export function frageBerichtigen(datei, { id, neu, grund, von } = {}, { jetzt = 
   if (fremd) throw new WerkbankFrageFehler(`Feld ${fremd} lässt sich nicht berichtigen, nur ${BERICHTIGBAR.join(', ')}`);
   return offeneAendern(datei, { id, grund, von }, jetzt, (f, vermerk, fragen) => {
     const alt = Object.fromEntries(BERICHTIGBAR.map(k => [k, f[k]]));
-    const fassung = geprueft({ ...alt, ...neu }, { titelPflicht: !f.werkbankId });
+    const { fassung } = geprueft({ ...alt, ...neu }, { titelPflicht: !f.werkbankId });
     if (JSON.stringify(fassung) === JSON.stringify(alt)) throw new WerkbankFrageFehler('Die Berichtigung ändert nichts');
     const gleich = fragen.find(x => x !== f && istOffen(x) && x.werkbankId === f.werkbankId && x.frage === fassung.frage);
     if (gleich) throw new WerkbankFrageFehler(`Diese Frage steht schon offen als ${gleich.id}`);
     const ersatz = { ...f, ...fassung, id: neueId(fragen, f.werkbankId ? `q-${f.werkbankId}` : 'q-chat'), berichtigtAus: f.id };
+    // Neu geschriebene Felder sind vollstaendig, unveraenderte bleiben als gekuerzt vermerkt.
+    const nochGekuerzt = (f.gekuerzt || []).filter(feld => !(feld in neu));
+    if (nochGekuerzt.length) ersatz.gekuerzt = nochGekuerzt; else delete ersatz.gekuerzt;
     f.zurueckgezogen = { ...vermerk, ersetztDurch: ersatz.id };
     fragen.push(ersatz);
     return ersatz;

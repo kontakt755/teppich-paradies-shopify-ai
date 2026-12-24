@@ -5,7 +5,7 @@ import { state } from '../kern/zustand.mjs';
 
 globalThis.document ||= { addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; } };
 const FRAGE = { id: 'q-w-901-1', werkbankId: 'w-901', titel: 'Beispielaufgabe', frage: 'Welche Farbe für den Knopf?',
-  optionen: [{ label: 'Grau', beschreibung: 'ruhig' }, { label: 'Braun', beschreibung: '' }], empfehlung: 'Grau',
+  optionen: [{ label: 'Grau', beschreibung: 'ruhig' }, { label: 'Braun', beschreibung: '' }], empfehlung: 'Grau', gekuerzt: ['frage'],
   freitextErlaubt: true, gestellt: '2026-11-18T08:00:00Z', antwort: null, uebernommen: null };
 const abrufe = [];
 globalThis.fetch = async (url) => { if (String(url).startsWith('/api/freigaben/')) return { ok: true, json: async () => ({ offen: [], erledigtHeute: 0, fehler: [] }) }; // Freigabe-Liste: eigener Test
@@ -26,6 +26,7 @@ test('Entscheidungen: Fragen von Claude als Karte, Empfehlung zuerst und vorgewa
   assert.match(html, /value="Grau" checked>.*Empfehlung/, 'Empfehlung vorgewaehlt und markiert');
   assert.doesNotMatch(html, /value="Braun" checked/);
   assert.match(html, /<textarea name="freitext"/);
+  assert.match(html, /Text gekürzt, vollständig in der Werkbank \(w-901\)\./);
   assert.equal((html.match(/btn-primary" type="submit">Antwort senden/g) || []).length, 1, 'eine Hauptaktion je Karte');
   assert.match(html, /Zuletzt entschieden \(1\) – gilt für alle Chats/);
   assert.equal(werkbankFragenOffen(), 3, 'eine Frage plus zwei Fehlermeldungen');

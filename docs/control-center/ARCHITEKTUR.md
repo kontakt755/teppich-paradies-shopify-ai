@@ -4050,6 +4050,10 @@ Benutzer beantwortet sie unter „Entscheidungen“, der nächste Lauf macht wei
   `uebernommen`.
 - **Befehl:** `npm run -s werkbank:frage -- neu --datei <json> | offen | beantwortet | uebernommen <id>`. Gleiche offene
   Frage zur selben Aufgabe wird nicht doppelt angelegt.
+- **Länge (24.12.2026):** Titel 160, Frage 600, Label 80, Beschreibung 300 Zeichen. `entscheidungen -- fragen` und
+  `berichtigen` brechen bei zu langem Text ab und speichern nichts. `werkbank:frage -- neu` kürzt an einer Satzgrenze mit
+  „ […]“ und vermerkt die Felder in `gekuerzt`; die Karte zeigt „Text gekürzt, vollständig in der Werkbank“. `offen` nennt
+  Altfälle, die möglicherweise abgeschnitten sind.
 - **Entscheidungsliste aller Chats (23.12.2026):** `npm run -s entscheidungen -- suchen | offen | merken | fragen | antwort | zurueckziehen | berichtigen`
   (`scripts/entscheidungen.mjs`) nutzt dieselbe Datei. Fragen aus Chats haben `werkbankId: null` (`q-chat-<n>`), im Chat
   gefallene Entscheidungen `art: 'entscheidung'` (`e-<n>`); `werkbank:frage -- beantwortet` liefert beide nicht. Schreiben
