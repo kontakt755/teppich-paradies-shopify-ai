@@ -44,11 +44,15 @@ const globals = {
     'sisal-kokos-teppiche-nach-mass': kategorie(['sisal-mass-a']),
     'teppichboden-sisal': kategorie(['sisal-boden-a']),
     kunstrasen: kategorie(['rasen-a']),
+    sisallaeufer: kategorie(['sisal-lauf-a']),
+    kokoslaeufer: kategorie(['kokos-lauf-a']),
   },
   all_products: {
     'antirutsch-unterlage-fuer-teppiche-rollenware': produkt('antirutsch-unterlage-fuer-teppiche-rollenware'),
     'teppichbremse-fuer-teppiche-rollenware': produkt('teppichbremse-fuer-teppiche-rollenware', { available: false }),
     'teppichunterlage-elastisch-rollenware': produkt('teppichunterlage-elastisch-rollenware'),
+    'cocora-kokosteppich-nach-mass': produkt('cocora-kokosteppich-nach-mass'),
+    'cocora-kokoslaeufer-panama-nach-mass': produkt('cocora-kokoslaeufer-panama-nach-mass'),
   },
 };
 
@@ -103,21 +107,39 @@ test('sisal, kunstrasen, treppenlaeufer fuehren zur passenden Kategorie (Paket C
   for (const b of ['sisal', 'Sisalteppich', 'sisalteppich nach maß', 'Sisal Sand']) {
     assert.equal(await thema(b), 'sisal-kokos-teppiche-nach-mass,teppichboden-sisal,|sisal-mass-a,', b);
   }
-  for (const b of ['Kokosteppich', 'kokos teppich']) assert.equal(await thema(b), 'sisal-kokos-teppiche-nach-mass,|sisal-mass-a,', b);
-  for (const b of ['sisal teppichboden', 'Sisalteppichboden', 'Teppichboden Sisal']) {
+  for (const b of ['sisal teppichboden', 'Sisalteppichboden', 'Teppichboden Sisal', 'sisal auslegware', 'Auslegeware Sisal']) {
     assert.equal(await thema(b), 'teppichboden-sisal,sisal-kokos-teppiche-nach-mass,|sisal-boden-a,', b);
   }
-  for (const b of ['sisalläufer', 'Sisal Läufer', 'kokosläufer']) assert.ok((await thema(b)).startsWith('laeufer-nach-mass,'), b);
   for (const b of ['kunstrasen', 'Kunstrasen grün', 'Kunstrasenteppich', 'rasenteppich']) {
     assert.equal(await thema(b), 'kunstrasen,|rasen-a,', b);
   }
-  for (const b of ['treppenläufer', 'Treppenlaeufer', 'Treppenteppich', 'treppen läufer', 'stufenmatte']) {
+  for (const b of ['treppenläufer', 'Treppenlaeufer', 'Treppenteppich', 'treppen läufer']) {
     assert.ok((await thema(b)).startsWith('laeufer-nach-mass,teppich-nach-mass,|'), b);
   }
   // Zubehoer und Dienstleistung bleiben bei Shopifys Suche.
   for (const b of ['kunstrasen kleber', 'Kunstrasen Klebeband', 'Kunstrasen Quarzsand', 'treppenläufer stange', 'Ösen Treppenläufer', 'Läuferstange Treppe', 'Treppenkante', 'treppe verlegen']) {
     assert.equal(await thema(b), '', b);
   }
+});
+
+test('kokosteppich zeigt Kokosware, nicht den Sisalteppich am Anfang der Kategorie (Pruefung 24.12.)', async () => {
+  for (const b of ['Kokosteppich', 'kokos teppich']) {
+    assert.equal(await thema(b), 'sisal-kokos-teppiche-nach-mass,|cocora-kokosteppich-nach-mass,cocora-kokoslaeufer-panama-nach-mass,', b);
+  }
+});
+
+test('Laeufer mit genannter Faser: zuerst nur diese Sorte (Pruefung 24.12.)', async () => {
+  for (const b of ['sisalläufer', 'Sisal Läufer', 'Sisallaeufer', 'Treppenläufer Sisal']) {
+    assert.equal(await thema(b), 'sisallaeufer,laeufer-nach-mass,|sisal-lauf-a,', b);
+  }
+  for (const b of ['kokosläufer', 'Kokos Läufer', 'Kokoslaeufer', 'Treppenläufer Kokos']) {
+    assert.equal(await thema(b), 'kokoslaeufer,laeufer-nach-mass,|kokos-lauf-a,', b);
+  }
+  assert.ok((await thema('Läufer Sisal Kokos')).startsWith('laeufer-nach-mass,'), 'beide Fasern: alle Laeufer');
+});
+
+test('stufenmatte bleibt bei Shopifys Suche, Laeufer verdraengen die Matte nicht (Pruefung 24.12.)', async () => {
+  for (const b of ['stufenmatte', 'Stufenmatten', 'gradina stufenmatte', 'Stufenmatte Treppe']) assert.equal(await thema(b), '', b);
 });
 
 test('Fussleisten fuehren zu Bodenleisten, Teppichleisten nur mit Teppich im Begriff', async () => {

@@ -86,7 +86,8 @@
 
   # Sisal, Kunstrasen, Treppenlaeufer (Paket C, 2026-12-23): Kategorie-Zeile statt
   # loser Treffer. Zubehoer ("kunstrasen kleber", "treppenlaufer stange") bleibt bei
-  # Shopifys Suche. Eine Stufenmatten-Kategorie gibt es nicht, Ziel sind die Laeufer.
+  # Shopifys Suche. "stufenmatte" steht bewusst nicht hier: eine Kategorie gibt es
+  # nicht, und die Laeufer wuerden die Stufenmatte aus den Treffern verdraengen.
   assign tp_st_zubehoer = false
   assign tp_st_woerter = 'stange,kleb,nagel,quarzsand,vlies,osen' | split: ','
   for tp_st_wort in tp_st_woerter
@@ -96,7 +97,19 @@
     endif
   endfor
   unless tp_st_zubehoer
-    assign tp_st_woerter = 'treppenlaufer,treppen laufer,treppenteppich,stufenmatte' | split: ','
+    # Laeufer mit genannter Faser: zuerst nur diese Sorte. Wer beide Fasern nennt,
+    # bekommt alle Laeufer. Steht vor "treppenlaeufer", damit "treppenlaeufer sisal" passt.
+    if tp_st_kategorien == '' and tp_st_text contains 'laufer'
+      if tp_st_text contains 'sisal' and tp_st_text contains 'kokos'
+        assign tp_st_kategorien = 'laeufer-nach-mass,sisal-kokos-teppiche-nach-mass'
+      elsif tp_st_text contains 'sisal'
+        assign tp_st_kategorien = 'sisallaeufer,laeufer-nach-mass'
+      elsif tp_st_text contains 'kokos'
+        assign tp_st_kategorien = 'kokoslaeufer,laeufer-nach-mass'
+      endif
+    endif
+
+    assign tp_st_woerter = 'treppenlaufer,treppen laufer,treppenteppich' | split: ','
     for tp_st_wort in tp_st_woerter
       if tp_st_kategorien == '' and tp_st_text contains tp_st_wort
         assign tp_st_kategorien = 'laeufer-nach-mass,teppich-nach-mass'
@@ -104,16 +117,21 @@
       endif
     endfor
 
+    # "sisal auslegware": die Auslegware-Regel oben hat schon 'teppichboden' gesetzt.
+    if tp_st_kategorien == 'teppichboden' and tp_st_text contains 'sisal'
+      assign tp_st_kategorien = 'teppichboden-sisal,sisal-kokos-teppiche-nach-mass'
+    endif
+
     if tp_st_kategorien == ''
-      if tp_st_text contains 'sisal' or tp_st_text contains 'kokosteppich' or tp_st_text contains 'kokos teppich' or tp_st_text contains 'kokoslaufer'
-        if tp_st_text contains 'laufer'
-          assign tp_st_kategorien = 'laeufer-nach-mass,sisal-kokos-teppiche-nach-mass'
-        elsif tp_st_text contains 'teppichboden' or tp_st_text contains 'auslegware'
+      if tp_st_text contains 'sisal' or tp_st_text contains 'kokosteppich' or tp_st_text contains 'kokos teppich'
+        if tp_st_text contains 'teppichboden'
           assign tp_st_kategorien = 'teppichboden-sisal,sisal-kokos-teppiche-nach-mass'
         elsif tp_st_text contains 'sisal'
           assign tp_st_kategorien = 'sisal-kokos-teppiche-nach-mass,teppichboden-sisal'
         else
+          # Die Kategorie beginnt mit Sisal, deshalb hier nur Kokosware.
           assign tp_st_kategorien = 'sisal-kokos-teppiche-nach-mass'
+          assign tp_st_produkte = 'cocora-kokosteppich-nach-mass,cocora-kokoslaeufer-fischgrat-nach-mass,cocora-kokoslaeufer-fischgrat-classic-nach-mass,cocora-kokoslaeufer-gemustert-nach-mass,cocora-kokoslaeufer-panama-nach-mass'
         endif
       endif
     endif
