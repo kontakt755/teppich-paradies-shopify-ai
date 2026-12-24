@@ -17,7 +17,8 @@
   Empfänger), Ansichtstests (Rückfrage); jeder neue Test war vorher rot.
 - **Risiken/Annahmen:** Wer nach einer Weiterleitung an den Kunden „Warten auf Kunde“ sieht, sieht das wie nach einer
   Antwort (bewusst so gelassen). Bekannt und nicht gebaut: Ist die neueste Mail offen, gilt die ganze rechte Spalte als
-  gesehen; „Warten auf Kunde“ auf einer automatischen Antwort schließt damit auch einen nie geöffneten Nachtrag. Leiten
+  gesehen; „Warten auf Kunde“ auf einer automatischen Antwort schließt damit auch einen nie geöffneten Nachtrag. Antwortet
+  kontakt@ in derselben Sekunde, in der ein Nachtrag kommt, gilt unsere Mail (gleiche Zeit zählt für uns). Leiten
   zwei Plätze dieselbe Mail gleichzeitig weiter, gehen zwei Mails raus. Ein alter Entwurf derselben Person geht nach
   einer neueren Antwort ohne Rückfrage raus. Die übrigen „(offen)“-Wege 12, 13 (Blindkopie), 13b, 14 bleiben offen.
 - **Naechste Stufe:** keine.

@@ -509,7 +509,7 @@ test('Weg 15d Alles beantwortet, eine ältere Mail ist offen, „Nachfassen am �
 });
 
 // Ist die neueste Mail offen, gilt die ganze rechte Spalte als gesehen (post.mjs, gesehen()). Welche Mail jemand wirklich
-// geoeffnet hat, weiss die Ladenpost nicht; das zu merken waere ein eigener Umbau. Monatslauf: Startwert 2 und 7.
+// geoeffnet hat, weiss die Ladenpost nicht; das zu merken waere ein eigener Umbau. Monatslauf: Startwert 7.
 test('Weg 16 (offen) „Warten auf Kunde“ auf einer automatischen Antwort schließt einen nie geöffneten Nachtrag mit', async () => {
   const s = neu();
   const m = s.empfange({ adresse: KUNDE, name: 'Ilka Tannreis', betreff: 'Angebot Flur' });
@@ -584,8 +584,9 @@ for (const personen of [['Anna', 'Ben'], ['Anna', 'Ben', 'Cem']]) {
 // Papierkorb ohne Namen, Erledigt trotz neuer Mail, verdeckende Wiedervorlage und "haengt" sind behoben (Weg 10, 11, 15,
 // 15b) und deshalb nicht mehr erlaubt. `ohne-rueckfrage:laden` (zweite Mail ohne Rueckfrage, z. B. Blindkopie wie Weg 13
 // und Weiterleitung) nur bis zur gemessenen Hoechstzahl je Lauf, fuer jeden Startwert: faellt die Outlook-Rueckfrage aus,
-// wird es mehr. Nicht erlaubt bleibt `verloren:wartet-obwohl-kunde-schrieb` (Weg 16, offen): Startwert 2 und 7 sind
-// deshalb rot, die festen Startwerte gruen.
+// wird es mehr. Nicht erlaubt bleibt `verloren:wartet-obwohl-kunde-schrieb`: Startwert 7 ist deshalb rot (Weg 16, offen),
+// Startwert 2 auch (kontakt@ antwortet in derselben Sekunde, in der der Nachtrag kommt; gleiche Zeit zaehlt fuer uns).
+// Die festen Startwerte sind gruen.
 const DANEBEN_BEKANNT = new Set(['verloren:abwesend-nicht-eingetragen', 'verloren:outlook-verschoben', 'verloren:outlook-geloescht', 'ohne-rueckfrage:kontakt', 'offen-trotz-antwort', 'falsche-rueckfrage:aussen-schon-gezeigt', 'ohne-rueckfrage:laden']);
 // Gemessen 24.12. mit den Startwerten 1, 2, 3, 5, 7: kurze Woche nie, voller Monat hoechstens einer (Startwert 1 und 5:
 // Adresse mit "&", nicht durchsuchbar, Hinweis beim Senden). Der Lauf ist je Startwert fest, die Grenze wackelt nicht.
