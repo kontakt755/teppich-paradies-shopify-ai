@@ -77,28 +77,49 @@ function bezeichnungTrifft(p, text, b) {
 /** Dreizehn Ziffern mit gueltiger Pruefziffer: eine EAN, also ein anderer Nummernkreis als unsere Einkaufsnummern. */
 const istEan = v => { const z = artikelSchluessel(v); return /^\d{13}$/.test(z) && [...z].reduce((n, d, i) => n + Number(d) * (i % 2 ? 3 : 1), 0) % 10 === 0; };
 
-/** Zahlen im Namen mit Einheit, Laengen in mm ("60 x 16 mm" -> 60 und 16 mm); die Farbnummer zaehlt nicht. */
+/** Zahlen im Namen mit Einheit, Laengen in mm ("60 x 16 mm" -> 60 und 16 mm, "1.000 mm" -> 1000 mm); die Farbnummer zaehlt nicht. */
 function zahlenImNamen(name, farben) {
   const aus = [];
-  for (const m of norm(name).matchAll(/(\d+(?:[.,]\d+)?(?:\s*[X×*]\s*\d+(?:[.,]\d+)?)*)(?:\s*(MM|CM|M|KG|L)(?![A-Z]))?/g)) {
+  const text = norm(name).replace(/\b\d{1,3}(?:\.\d{3})+(?=\s*MM\b)/g, z => z.replaceAll('.', ''));
+  for (const m of text.matchAll(/(\d+(?:[.,]\d+)?(?:\s*[X×*]\s*\d+(?:[.,]\d+)?)*)(?:\s*(MM|CM|MTR|METER|M|KG|L)(?![A-Z0-9²]))?/g)) {
     for (const t of m[1].match(/\d+(?:[.,]\d+)?/g)) {
       const n = Number(t.replace(',', '.'));
       if (!m[2] && farben.has(String(n))) continue;
-      aus.push({ n, wert: n * ({ CM: 10, M: 1000 }[m[2]] ?? 1), art: !m[2] ? null : ['KG', 'L'].includes(m[2]) ? m[2] : 'MM' });
+      aus.push({ n, wert: n * ({ CM: 10, M: 1000, MTR: 1000, METER: 1000 }[m[2]] ?? 1), art: !m[2] ? null : ['KG', 'L'].includes(m[2]) ? m[2] : 'MM' });
     }
   }
   return aus;
 }
 /**
- * Nennen beide Namen Groessen oder Nummern und keine Seite enthaelt die der anderen, sind es vielleicht zwei Artikel ("Leiste 60 mm",
- * "Leiste 80 mm"). Nennt eine Seite nur mehr als die andere (Kollektion, Breite), ist das kein Widerspruch.
+ * Groessen und Nummern im Namen, auf der AB samt Groessen im Zusatz. Verglichen wird nur Gleichartiges: Laengen mit Laengen, Gewichte mit
+ * Gewichten, Zahlen ohne Einheit ("Serie 2000", "Klasse 33") nur untereinander. 'widerspricht': beide nennen welche und keine Seite enthaelt
+ * die der anderen ("Leiste 60 mm", "Leiste 80 mm"); nennt eine nur mehr (Kollektion, Breite), ist das keiner. 'offen': eine Seite nennt eine
+ * Groesse, die andere nur Zahlen ohne Einheit - nicht verglichen. Sonst null.
  */
-function groesseWiderspricht(p, b) {
+function groesseVergleich(p, b) {
   const farben = new Set([p.farbe, b.farbnummer].filter(gesetzt).map(schluessel));
-  const [x, y] = [zahlenImNamen(p.bezeichnung, farben), zahlenImNamen(b.produktname, farben)];
-  const gleich = (u, v) => (u.art && v.art ? u.art === v.art && Math.abs(u.wert - v.wert) < 0.01 : u.n === v.n);
-  const steckt = (a, c) => a.every(u => c.some(v => gleich(u, v)));
-  return !steckt(x, y) && !steckt(y, x);
+  const x = [...zahlenImNamen(p.bezeichnung, farben), ...zahlenImNamen(p.zusatz, farben).filter(u => u.art)];
+  const y = zahlenImNamen(b.produktname, farben);
+  const steckt = (a, c, gleich) => a.every(u => c.some(v => gleich(u, v)));
+  const fremd = (a, c, gleich) => a.length > 0 && c.length > 0 && !steckt(a, c, gleich) && !steckt(c, a, gleich);
+  const von = (l, art) => l.filter(u => u.art === art);
+  if ([null, 'MM', 'KG', 'L'].some(art => fremd(von(x, art), von(y, art), (u, v) => Math.abs(u.wert - v.wert) < 0.01))) return 'widerspricht';
+  const nurNackt = (a, c) => !a.some(u => u.art) && fremd(a, c.filter(u => u.art), (u, v) => u.n === v.n);
+  return nurNackt(x, y) || nurNackt(y, x) ? 'offen' : null;
+}
+
+/**
+ * Neben der EAN gedruckte Nummer, die gebaut ist wie unsere, aber eine andere ist ("TESTA5" statt "TESTA4"); sonst null. Reine Ziffern
+ * zaehlen nur bei gleicher Laenge und ohne Einheit dahinter. Steht unsere Nummer selbst da (auch ohne Farbe am Ende), ist nichts abweichend.
+ */
+function andereNummerImText(p, text, b) {
+  const unsere = artikelSchluessel(b.artikel);
+  if (unsere.length < 4 || !/\d/.test(unsere)) return null;
+  const muster = /^\d+$/.test(unsere) ? `\\d{${unsere.length}}(?!\\s*(?:MM|CM|MTR|M|M2|KG|G|L|STK|STUECK)\\b)`
+    : unsere.match(/[A-Z]+|\d+/g).map(t => (/^\d/.test(t) ? '\\d+' : '[A-Z]+')).join('[._/-]?');
+  const nummern = (norm(text).match(new RegExp(`(?<![A-Z0-9]|\\d[.,])${muster}(?![A-Z0-9]|[.,]\\d)`, 'g')) ?? [])
+    .filter(t => artikelSchluessel(t).length >= 4 && schluessel(t) !== schluessel(p.farbe));
+  return nummern.some(t => artikelTrifft({ ...p, artikel: t }, b)) ? null : nummern[0] ?? null;
 }
 
 /** Die Kollektion allein ist kein Artikel (viele Artikel je Kollektion): sie zaehlt nur zusammen mit der Farbe. */
@@ -265,15 +286,19 @@ function bewerte(p, b, referenzText = null, streng = false) {
   if (farbe === 'passt') gruende.push('farbe');
   // Strenger Vergleich: was beide Seiten nennen, aber nicht zusammenzubringen ist, steht als nicht pruefbar da. Verschiedene
   // Artikelnummern koennen aus zwei Nummernkreisen stammen (keine Abweichung) - der gleiche Name belegt den Artikel dann nicht.
-  // Druckt der Lieferant die EAN, ist das immer so: dann steht nur dabei, dass die Nummer nicht verglichen wurde.
+  // Druckt der Lieferant die EAN, ist das immer so: dann steht nur dabei, dass die Nummer nicht verglichen wurde -
+  // ausser daneben steht eine abweichende Nummer unserer Bauart.
   const offen = [];
   const nichtVerglichen = [];
   if (streng && !gruende.includes('artikel')) {
     const andereNummer = gesetzt(p.artikel) && gesetzt(b.artikel) && artikelSchluessel(p.artikel) !== artikelSchluessel(b.artikel);
     const ean = andereNummer && istEan(p.artikel) && !istEan(b.artikel);
-    if (ean) nichtVerglichen.push('Artikelnummer');
-    if (andereNummer && !ean) offen.push(`Artikel nicht prüfbar (AB ${p.artikel}, bestellt ${b.artikel})`);
-    else if (groesseWiderspricht(p, b)) offen.push(`Artikel nicht prüfbar: andere Größe oder Nummer im Namen (AB „${p.bezeichnung}“, bestellt „${b.produktname}“)`);
+    const daneben = ean ? andereNummerImText(p, text, b) : null;
+    const groesse = groesseVergleich(p, b);
+    if (andereNummer && (!ean || daneben)) offen.push(`Artikel nicht prüfbar (AB ${daneben ?? p.artikel}, bestellt ${b.artikel})`);
+    else if (groesse === 'widerspricht') offen.push(`Artikel nicht prüfbar: andere Größe oder Nummer im Namen (AB „${text.trim()}“, bestellt „${b.produktname}“)`);
+    if (ean && !daneben) nichtVerglichen.push('Artikelnummer');
+    if (groesse === 'offen') nichtVerglichen.push('Größe im Namen');
     if (offen.length) for (const g of ['bezeichnung', 'kollektion']) if (gruende.includes(g)) gruende.splice(gruende.indexOf(g), 1);
   }
   if (streng && farbe === null && gesetzt(p.farbe) && (gesetzt(b.farbnummer) || gesetzt(b.farbname))) offen.push(`Farbe nicht prüfbar (AB ${p.farbe}, bestellt ${gesetzt(b.farbnummer) ? b.farbnummer : b.farbname})`);

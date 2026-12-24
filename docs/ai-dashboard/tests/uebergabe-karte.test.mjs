@@ -109,14 +109,14 @@ test('Kundenanliegen: Zahlen mit Sprung in die Liste, 0 faellt weg, Laden heisst
   const jetzt = new Date('2026-12-23T10:00:00Z');
   const anliegen = kundenanliegen({
     rueckrufe: { verfuegbar: true, zeilen: [{ orderId: 'o1', status: 'offen', datum: '2026-12-20T10:00:00Z' }, { orderId: 'o2', status: 'erledigt' }, { orderId: 'o3', status: 'angerufen', wiedervorlage: '2026-12-30' }] },
-    belege: { verfuegbar: true, abweichungen: [{ art: 'storno' }, { art: 'ab_pruefen' }] },
+    belege: { verfuegbar: true, abweichungen: [{ art: 'storno', orderName: '#9001' }, { art: 'ab_pruefen', orderName: '#9002' }] },
     todos: [{ art: 'muster_gesperrt' }, { art: 'muster_gesperrt' }, { art: 'bestellen' }],
     serviceanfragen: { eintraege: [{ id: 's1', status: 'neu' }, { id: 's2', status: 'neu', name: 'TEST Probe' }, { id: 's3', status: 'kontaktiert' }] },
   }, { jetzt });
   assert.deepEqual(anliegen.map(a => [a.id, a.n]), [['rueckrufe', 1], ['storno', 1], ['muster', 2], ['anfragen', 1]]);
   const html = kundenanliegenZeile(anliegen);
   assert.match(html, /href="#\/kunden\?tab=rueckrufe"[^>]*>1 Rückruf</);
-  assert.match(html, /href="#\/einkauf\?tab=belege"[^>]*>1 Storno vom Lieferanten</);
+  assert.match(html, /href="#\/kunden\?tab=bestellungen&amp;bfilter=alle&amp;bq=%239001"[^>]*>1 Storno vom Lieferanten</);
   assert.match(html, /href="#\/kunden\?tab=muster&amp;mpbereich=klaeren"[^>]*>2 Muster nicht lieferbar</);
   assert.match(html, /href="#\/kunden\?tab=service"[^>]*>1 neue Verlegeanfrage</);
 
@@ -124,4 +124,13 @@ test('Kundenanliegen: Zahlen mit Sprung in die Liste, 0 faellt weg, Laden heisst
   assert.deepEqual(ohneBelege.map(a => a.id), ['rueckrufe', 'muster', 'anfragen'], 'wer Belege nicht sehen darf, bekommt keine Storno-Zahl');
   assert.match(kundenanliegenZeile(ohneBelege), /wird geladen …/);
   assert.match(kundenanliegenZeile(kundenanliegen({ rueckrufe: { verfuegbar: true, zeilen: [] }, todos: [], serviceanfragen: { eintraege: [] } }, { jetzt })), /nichts offen/);
+});
+
+test('Storno vom Lieferanten fuehrt in die Bestellliste, die ihn zeigt - nie auf den entfernten Reiter "Belege"', () => {
+  const link = (...namen) => kundenanliegen({ belege: { verfuegbar: true, abweichungen: namen.map(orderName => ({ art: 'storno', orderName })) } }).find(a => a.id === 'storno').href;
+  const eine = '#/kunden?tab=bestellungen&bfilter=alle&bq=%239001';
+  assert.equal(link('#9001'), eine);
+  assert.equal(link('#9001', '#9001'), eine, 'zwei Mails zu einer Bestellung');
+  // mehrere Bestellungen oder keine Nummer: die Liste, Dringendes steht dort oben
+  for (const l of [link('#9001', '#9002'), link(undefined), link('#9001', undefined), link()]) assert.equal(l, '#/kunden?tab=bestellungen');
 });

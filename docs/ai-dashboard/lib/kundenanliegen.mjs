@@ -11,6 +11,15 @@
 import { rueckrufFaellig, alsTag } from './todos.mjs';
 import { serviceOffen } from './serviceanfragen.mjs';
 
+/**
+ * Stornos zeigt nur die Bestellliste (rote Ampel "Storno vom Lieferanten"); der Reiter "Belege" ist seit 08.12.2026 weg. Bei einer
+ * Bestellung direkt zu ihr (bfilter=alle: auch abgehakt oder versandt), sonst in die Liste - Dringendes steht dort oben.
+ */
+function stornoLink(belege) {
+  const namen = [...new Set((belege?.abweichungen || []).filter(a => a.art === 'storno').map(a => a.orderName))];
+  return `#/kunden?tab=bestellungen${namen.length === 1 && namen[0] ? `&bfilter=alle&bq=${encodeURIComponent(namen[0])}` : ''}`;
+}
+
 const mehrzahl = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
 
 /**
@@ -26,7 +35,7 @@ export function kundenanliegen({ rueckrufe, belege, todos, serviceanfragen } = {
   return [
     { id: 'rueckrufe', ton: 'warn', href: '#/kunden?tab=rueckrufe', wort: n => mehrzahl(n, 'Rückruf', 'Rückrufe'),
       n: zahl(rueckrufe?.verfuegbar && !rueckrufe.fehler, () => (rueckrufe.zeilen || []).filter(r => rueckrufFaellig(r, heute)).length) },
-    ...(belege === undefined ? [] : [{ id: 'storno', ton: 'crit', href: '#/einkauf?tab=belege', wort: n => mehrzahl(n, 'Storno vom Lieferanten', 'Stornos vom Lieferanten'),
+    ...(belege === undefined ? [] : [{ id: 'storno', ton: 'crit', href: stornoLink(belege), wort: n => mehrzahl(n, 'Storno vom Lieferanten', 'Stornos vom Lieferanten'),
       n: zahl(belege?.verfuegbar && !belege.fehler, () => (belege.abweichungen || []).filter(a => a.art === 'storno').length) }]),
     { id: 'muster', ton: 'crit', href: '#/kunden?tab=muster&mpbereich=klaeren', wort: n => `${mehrzahl(n, 'Muster', 'Muster')} nicht lieferbar`,
       n: zahl(Array.isArray(todos), () => todos.filter(t => t.art === 'muster_gesperrt').length) },
