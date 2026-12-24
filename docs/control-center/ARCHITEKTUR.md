@@ -1685,6 +1685,8 @@ Styles `stile/serviceanfragen.css`.
 - **Ablage:** `$TP_PRIVAT_DIR/serviceanfragen.json` (`operations/lib/serviceanfragen.mjs`, Bauart wie
   `rueckrufe.json`: atomar, beschädigt → Fehler statt leer). In `SICHERUNGSPFADE` von
   `npm run daten:sichern`. Nummern `S-001` fortlaufend; Statuswechsel landen im `verlauf` (max. 30).
+  Zwei Schreiber (Dashboard-Dienst, Mac-Dienst): Lesen, Ändern und Schreiben laufen unter der gemeinsamen Sperre
+  `operations/lib/dateisperre.mjs` (`….json.lock`, wie die Lieferbelege).
 - **API:** `GET /api/kunden/serviceanfragen` (alle Rollen), `POST` derselbe Pfad: ohne `id` anlegen,
   mit `id` ändern (in der `write`-Liste, Rolle „lesen“ → 403). Wer angelegt/geändert hat, kommt aus der
   Sitzung. Optionales Feld `mailId`: dieselbe Mail wird nur einmal angelegt (für einen späteren
@@ -1783,7 +1785,8 @@ ob jemand die Laden-Ansicht offen hat:
 - In Lexware wird nie etwas geschrieben. Die Daten legt die Claude-Routine `lexware-angebote-abruf` ab
   (`operations/scripts/lexware-angebote-ablegen.mjs`): offene Angebote mit Kontakt-ID, angenommene der letzten
   180 Tage (nur Kennungen), dazu mit `--kontakte-fehlen` / `--kontakte` je Kontakt nur E-Mail und Telefon
-  (`lexware-angebote/kontakte.json`, höchstens 40 neue je Lauf).
+  (`lexware-angebote/kontakte.json`, höchstens 40 je Lauf, einzeln nacheinander; Schritte im Kopf des Skripts). Die Ablage
+  ist der Zwischenspeicher: bekannte Kontakte erst nach 60 Tagen wieder, ohne E-Mail nach 7, gescheiterte im nächsten Lauf.
 
 ### 20a. Kunden › Angebote: „Angebote nachfassen“ (w-351, neu gebaut 2026-12-23)
 
@@ -1802,7 +1805,7 @@ Kunden, die auf unsere Antwort warteten – nach Alter sortiert standen sie unau
 | Gruppe | Regel |
 |---|---|
 | Heute anrufen – die N wichtigsten | höchstens fünf (`heuteAnrufen`, `HEUTE_ANRUFEN_MAX`): zuerst **Kunde wartet auf uns**, dann „fällig“ nach Nutzen |
-| Kunde wartet auf uns (Stufe `wartet_auf_uns`) | jüngste Kundenmail (Angebotsnummer im Betreff oder Adresse aus `kontakte.json`; per Adresse erst ab dem Tag nach dem Angebot; Abwesenheitsnotizen und eigene Adressen zählen nicht; mit Nummer muss der Absender eine Adresse des Kunden oder seiner Firmendomain sein, ohne hinterlegte Adresse jeder Fremde außer Lieferantendomains) ist jünger als unsere letzte Mail an ihn, das neueste Angebotsdatum (0 Uhr) und unser letzter Vermerk mit Kontakt („Nicht erreicht“ zählt nicht). Vor jedem Abschluss, jeder Ruhezeit und Wiedervorlage; schlägt auch das automatische Ausblenden (Grund steht dann als Hinweis) |
+| Kunde wartet auf uns (Stufe `wartet_auf_uns`) | jüngste Kundenmail (Angebotsnummer im Betreff oder Adresse aus `kontakte.json`; per Adresse erst ab dem Tag nach dem Angebot; Abwesenheitsnotizen und eigene Adressen zählen nicht; mit Nummer zählt jeder Fremde außer Lieferanten) ist jünger als unsere letzte Mail an ihn, das neueste Angebotsdatum (0 Uhr) und unser letzter Vermerk mit Kontakt („Nicht erreicht“ zählt nicht). Vor jedem Abschluss, jeder Ruhezeit und Wiedervorlage; schlägt auch das automatische Ausblenden (Grund steht dann als Hinweis) |
 | Weitere, die heute dran sind | fällig, aber nicht unter den fünf: 7–60 Tage alt (erstes Nachfassen ab Tag 7, zweites ab Tag 14, „nicht erreicht“ am Folgetag wieder, „Kunde meldet sich“ nach 14 Tagen wieder) oder Wiedervorlage erreicht (ein Ergebnis am oder nach dem Tag erledigt sie) |
 | Älter als 60 Tage – entscheiden | über 60 Tage, ohne Vermerk der letzten 14 Tage: anrufen oder mit Grund abschließen |
 | Wartet oder noch nicht dran | jünger als 7 Tage, gerade vermerkt oder Wiedervorlage in der Zukunft |
@@ -1830,6 +1833,34 @@ iCal-Adressen aus `laufzettel/einstellungen.json`. Zeitraum 150 Tage. Gespeicher
 Betreff, keine Adresse, kein Name. Fällt eine Quelle aus, bleibt deren alter Stand, der Fehler steht in `fehler`
 und die Ansicht zeigt „Mails: Stand von …“ (`mailStandAlt`, Zeitpunkt `mailAm`; für den Laden `ladenAm`, der nur von
 verkauf@ abhängt). Mitarbeiter sehen nur „hatte zuletzt eine Störung“ und nur bei Störungen von verkauf@/Kalender.
+
+**Unsere Antwort erkennen** (`gelernteAdressen`, 23.12.2026): Antworten tragen oft keine Angebotsnummer. Kennt Lexware
+keine Adresse, lernt der Lauf sie aus dem Mailverkehr – aus einer Kundenmail mit der Nummer im Betreff, ersatzweise
+aus unserer Mail mit der Nummer an genau einen Fremden, und nur eindeutig (keine Weiterleitung, kein Betreff wie „Termin“ oder „Material“, keine Adresse aus den
+Lieferanten-Stammdaten, kein anderer Kontakt, nicht mehrere Fremde). Unsere Mail mit Nummer zählt nur an eine bekannte oder
+gelernte Kundenadresse: „WG: Angebot AG…“ an den Verleger beantwortet nichts. Im Zweifel bleibt „wartet“ stehen. Nur im Speicher. In kontakt@ folgt
+bei Bedarf eine zweite Suche mit dort gelernten Adressen; ihr Ergebnis geht nur in den Inhaber-Stand `mail`. Eigene Mails
+in Themenordnern von verkauf@ zählen mit (`abgelegteAntworten`; Papierkorb nicht, dort liegen auch verworfene Entwürfe),
+`googlemail.com` gilt als `gmail.com`, Belegversand (Rechnung, Auftragsbestätigung, Mahnung, Lieferschein … ohne „AW:“) zählt nicht als Antwort. Fehlt die Lexware-Adresse, sagt es die
+Ansicht (`ohneAdresseText`); eine Antwort ohne jede Nummer im Verkehr ist nur mit `kontakte.json` erkennbar.
+
+**Nicht prüfbar** (`nichtPruefbar`, `rueckmeldungText`, 24.12.2026): „Keine Rückmeldung“ steht nur da, wenn der Abgleich lief
+und Lexware eine Kundenadresse kennt. Sonst steht in der Zeile „Nicht prüfbar, ob der Kunde geantwortet hat“ mit Grund (noch
+nicht geholt, Abruf gescheitert, keine Adresse in Lexware, Adresse jünger als der Postfachstand, Postfach beim letzten Lauf
+gestört, letzter guter Lauf über 24 Stunden her, Mail mit der Nummer von fremder Adresse schon beantwortet); die Zeile bleibt sichtbar, eine erkannte Kundenmail zählt weiter
+als „wartet auf uns“. Ohne Abgleich steht nur das Alter da.
+
+**Trockenlauf** (`npm run -s angebote:trockenlauf`, `api.lexwareAngeboteTrockenlauf()`, 24.12.2026): derselbe Abgleich ohne
+Schreiben und unabhängig vom Schalter `angeboteAbgleich`; Ausgabe nur Zahlen (beantwortet, nicht prüfbar mit Gründen, keine
+Antwort). `-- --nur AG…` rechnet nur die genannten Angebote, für die Stichprobe vor dem Einschalten.
+
+Eine Mail mit der Angebotsnummer zählt auch von einer Adresse, die Lexware nicht kennt, als Kundenmail (nicht: eigene Adressen,
+Lieferanten); schreibt dort der Verleger, ist das ein Fehlalarm. Eine beschädigte `kontakte.json` legt die Routine als
+`kontakte.json.defekt-<Zeit>` beiseite, meldet es einmal und füllt neu.
+
+**kontakt@ nur mit eigenem Schalter:** `"angeboteKontaktPostfach": true` neben `angeboteAbgleich`, Standard aus, weil der
+Inhaber noch nicht entschieden hat. Ohne ihn wird der Zugang zu kontakt@ nicht einmal gelesen; die Sätze heißen dann
+„keine Rückmeldung in verkauf@“ und „bitte erst prüfen, ob schon jemand geantwortet hat“.
 
 **Vertraulichkeit kontakt@ (Laden-Sicht):** Der Abgleich rechnet zwei Stände: `mail` (Inhaber, alle Quellen) und
 `laden` (Mitarbeiter und Notzugang am Laden-PC, `ladenSicht`): Kundenmails nur aus verkauf@; aus kontakt@ nur unsere
@@ -2339,6 +2370,38 @@ Der Hinweis ist **keine Zuordnung**: `zuordnung.stufe` des Belegs bleibt unverä
 „Bestellt laut AB“ noch das stille Abhaken. Erst „Ja, gehört dazu“ ordnet zu – über `/api/einkauf/belege`, Aktion
 `zuordnen`, wie jede Zuordnung von Hand; danach behandelt der Dienst die AB wie jede bestätigte. „passt nicht“ ist die
 Aktion `ablehnen`: diese Bestellung wird für den Beleg nicht wieder vorgeschlagen.
+
+**AB-Abgleich (23.12.2026).** Ist eine gelesene AB fest zugeordnet, vergleicht `operations/lib/ab-abgleich.mjs` ihre
+Positionen mit der Bestellung (`ordneAbZu` mit `streng`): Menge, Maß, Farbe und Liefertermin (gegen den eingetragenen
+Termin, sonst gegen die Lieferzeit im Shop; entfällt, wenn die Ware unterwegs ist), bei Direktlieferung die Postleitzahl.
+Ist ein Bestellmaß gespeichert, zählt nur dieses (`befundBeleg`, `kettel-masspruefung.mjs`), danach die Stückzahl. `abweichung` nur, wenn beide Seiten lesbar sind und sich
+widersprechen; fehlende, unbekannte, zu viel und doppelt bestätigte Positionen sind Hinweise, nicht Vergleichbares bleibt `offen`
+und steht mit Grund da – auch die Postleitzahl, wenn die AB trotz Direktlieferung nur unsere nennt, bei einer Sammel-AB eine
+fehlt, die Bestellung kein Lieferziel hat oder die AB eine fremde nennt und der Lieferweg nicht vermerkt ist.
+Meterware: Länge **und** Fläche müssen passen. Farbcodes gleicher Bauart zählen streng; verschiedene Artikelnummern sind nicht
+prüfbar (zwei Nummernkreise möglich), der gleiche Name belegt den Artikel dann nicht. Druckt der Lieferant eine EAN, steht nur
+„Artikelnummer nicht verglichen“ dabei, außer daneben steht eine andere Nummer unserer Bauart. Zählt allein der Name, heißt es
+„Artikelname“; andere Größen im Namen oder im Zusatz der AB sind nicht prüfbar. Eine Zahl ohne Einheit und ohne
+Gegenstück zählt genauso („Leiste 80“ gegen „60 mm“), auch „Serie 2000“ oder „550 g/m²“. Als gleich gelten nur andere Schreibweisen
+(„4 mtr“ = „400 cm“, „1.000 mm“ = „1 m“). Soll die Ware zu uns oder zum Kettler
+und die AB nennt die Adresse des Kunden, ist das eine Abweichung; bei „Abholung“ zählt die Adresse auf der AB nicht.
+
+**Rohstück-Regel (24.12.2026, w-505):** Bestätigt der Lieferant ein einziges Stück und kettelt unser Kettler daraus, passt
+das Maß, wenn alle Fertigmaße mit 3 cm Zugabe zusammen hineinpassen (Packrechnung `gemeinsamerZuschnitt`, Velours und
+Hochflor ungedreht). Bis 50 cm länger als nötig ist ein Hinweis, darüber eine Abweichung. Ein einzelner Teppich mit
+gespeichertem Bestellmaß wird weiter nur gegen dieses geprüft.
+
+Ausgabe: `npm run -s belege -- ab-abgleich [--tage 45] [--alle]` (Exit 1 = Abweichung, 2 = keine AB geprüft). Mit
+`npm run -s belege -- schalter ab-abgleich scharf` steht das Ergebnis an der Bestellung unter „Bestellungen“; Standard aus.
+Abweichung: Bestellung gelb (Zusatzgrund `ab_abweichung`), jeder Punkt in Warnfarbe, „AB ansehen“ und „AB prüfen…“ (vorhandener
+Dialog, nicht für „lesen“). Der Dialog nennt die gefundenen Punkte (`abgleichImDialog()`), beantwortet aber nichts vor; ohne lesbaren
+Einkaufsstand (auch nach einem Abruffehler) lädt er ihn erst nach und bleibt zu, wenn das scheitert. Auf „Heute“ steht eine
+abweichende AB vorn in „Warenbestellungen“, weil dort nur die ersten fünf Zeilen zu sehen sind. Gewinnt ein anderer Grund die Ampel, steht die Plakette „AB weicht ab“ trotzdem da. Nicht prüfbar und
+Hinweise: eine leise Zeile, „passt“ nur ein leises Zeichen (`abgleichHtml()` in `ansichten/kunden/bestellungen.mjs`). `aeltere` nennt
+Abweichungen früherer AB, die keine neuere geklärt hat (`ungeklaerteAeltere()`: gleiche Position, diese Position ganz
+prüfbar und dort genau das verglichen; Offenes an einer anderen Position zählt nicht).
+Dasselbe gilt für eine neue Fassung mit gleicher AB-Nummer: Klärt sie den Punkt nicht, bleibt die frühere als eigener Befund (`neuereFassung`). Gelesen wird `befund` an der Abweichung `ab_pruefen` aus `/api/einkauf/belege`; `auch` nennt
+bei einer Sammel-AB die anderen Bestellungen. Der Abgleich bucht nichts und setzt nie „AB geprüft“.
 
 **Rechnungen und PDFs.** Rechnungen der Lieferanten kommen mit jedem Postfach-Lauf (Suche nach Absender), nicht erst
 freitags; der Rechnungsprüfer (§ 36) bleibt unverändert. `belege -- uebernehmen` liest zusätzlich aus den PDFs neuer
@@ -3456,7 +3519,8 @@ Neue Staende von main kamen bis zum 26.10. nur per Hand oder KI-Lauf hinein (Ski
    denselben Stand beim naechsten Lauf noch einmal ganz; uebernommen wird weiter nur nach gruener Probe.
 
 Zustand in `$TP_PRIVAT_DIR/betrieb-nachziehen.json` (Stand, Grund, Verlauf mit hoechstens 30
-Wechseln). `betriebszustand()` liefert daraus `nachziehen`; der Systemzustand zeigt eine Zeile
+Wechseln). Ist GitHub nicht erreichbar, während ein main-Stand gesperrt ist, bleibt
+„haengt“ mit seinem Grund stehen; ohne Sperre meldet der Lauf „wartet“. `betriebszustand()` liefert daraus `nachziehen`; der Systemzustand zeigt eine Zeile
 „Dashboard-Update hängt“ (warn), „Dashboard-Update wartet seit …“ (ueber eine Stunde),
 „Automatische Dashboard-Updates laufen nicht“ (zwei Stunden ohne Pruefung) oder ruhig
 „Dashboard-Updates: aktuell“. Offene Seiten bemerken die neue Version wie bisher ueber
@@ -3527,6 +3591,9 @@ Knopf „Weitere Kennzahlen“ (`kz` klappt `kennzahlenBlock` auf), offene Entsc
 offener Aufgaben. Die Frist einer Entscheidung zaehlt nur, bis entschieden ist (`fristGilt`): ab
 `bereit` meldet sie nichts mehr, das Issue darf fuer Nacharbeit offen bleiben. Nur Inhaber; dafuer laedt die Shop-Übersicht beim Inhaber zusaetzlich
 Kennzahlen und Shop-Kontrolle, fuer alle die Service-Anfragen (Zahl an „Weitere Bereiche“).
+Angebote zum Nachfassen stehen darin zweigeteilt: Kunden, die auf unsere Antwort warten (rot), und die uebrigen faelligen;
+zusammen die Zahl am Reiter „Angebote“. Mitarbeiter bekommen nur diesen Teil (`angeboteZeile()`), nach derselben Rollenregel
+wie die Liste (`darfLexware()`: Inhaber und Mitarbeiter, nicht „lesen“).
 Tests: `inhaber-ueberblick.test.mjs`, `shop-start.test.mjs`.
 
 **Entscheidungen (#43).** Zaehler in der Seitenleiste und Liste nutzen `offeneEntscheidungen`
@@ -3581,9 +3648,9 @@ Aufkleber aendern (2026-11-02): `produktEntwurf()` in `lib/freie-etiketten.mjs` 
 
 ## 31. Eingeworfen: Klick, Frist, Buchung (05.11.2026, #1937) – abgelöst am 06.11.2026
 
-Die Prüfung vom 05.11. fand 38 von 83 Musterbestellungen ohne Versandeintrag. Darauf folgte der Klick
+Die Prüfung vom 05.11. fand viele Musterbestellungen ohne Versandeintrag. Darauf folgte der Klick
 „Eingeworfen“ unter „Gepackt“, gebucht vom Zeitgeber des Dienstes erst nach 5 Minuten Frist mit „Rückgängig“.
-Im Alltag drückte ihn niemand: am 06.11. lagen 18 Bestellungen gepackt und nie gebucht, kein
+Im Alltag drückte ihn niemand: am 06.11. lagen etliche Bestellungen gepackt und nie gebucht, kein
 Kunde hatte eine Versandmail. Klick, Frist, Zeitgeber (`einwurfBuchen`, `TP_EINWURF_TEST_SEKUNDEN`) und die
 Gruppen „Wird eingetragen“, „Heute gepackt“, „Altfälle“ sind entfernt; was heute gilt, steht in Abschnitt 32.
 
@@ -3748,6 +3815,16 @@ Plakette und der nächste Handgriff („Lieferanten anrufen · heute“). Ruhig 
 | gelb | `bestellen` bezahlt, nicht bestellt (reine Musterbestellung erst nach 3 Tagen, vorher bestellt die Automatik) · `mass` · `eingetroffen` · `selbst` · `muster_da` · `nachhaken` 7–13 Tage · `haken` · `zahlung` seit 7 Tagen offen · `kontrolle` · Zusatzgründe |
 | ruhig | bestellt und im Zeitrahmen, unbezahlt unter Frist, frisch abgehakt, abgeschlossen |
 
+**Storno vom Lieferanten** bleibt rot, bis jemand „Storno erledigt“ drückt, auch an abgehakten und versendeten Bestellungen; so lange
+stehen sie in der offenen Liste (`istErledigt()`). „Heute“ zählt dieselben Bestellungen (`lib/kundenanliegen.mjs`);
+Menüzahl, Kachel „Bestellungen bearbeiten“ und der Block „Warenbestellungen“ zählen Ware mit offenem Storno ebenfalls mit
+(`shopBestellarbeit(…, { stornos })`, sobald die Belege gelesen sind; `ensureKundenBestellungen()` lädt sie mit). Der Block zeigt bei offenem Storno und bei „AB weicht ab“
+Plakette und Handgriff derselben Ampel wie die Liste (`belegWarnung()`); die Zeile gilt dann nicht als wartend. Der Knopf nutzt den
+vorhandenen Weg `/api/einkauf/belege`, Aktion `erledigt` je Bestellung; die Rolle „lesen“ sieht nur die Mail. Der Klick steht als `storno-erledigt` im
+Audit-Protokoll und damit in der Feierabend-Übergabe. Danach darf der Belegdienst
+an der Bestellung wieder vermerken. Storno-Mails ohne bestätigte Bestellung (`stornosOhneBestellung()`, ohne Altersgrenze, nicht „Kein
+Shop-Auftrag“) stehen über der Liste im Abschnitt „Storno ohne Bestellung“ und zählen auf „Heute“ mit; abgehakt wird der ganze Beleg.
+
 Kein falsches Rot: Fehlt nur die Bestellmenge und die Maßprüfung ist offen, ist es gelb („Maß prüfen“). Ein
 Kundentermin heute oder später (`zeile.kundentermin`, ISO-Datum; liefert das Modul Terminkarte) hält
 eingetroffene Ware ruhig; ist der Kunde informiert (`verlauf`), zählen die 7 Tage ab der Information. Eine
@@ -3773,7 +3850,8 @@ vorläufig und nicht vom Inhaber bestätigt.
 **Warnzeile.** Über der Liste steht „Stand nicht aktuell“, wenn die Bestelldaten älter als ihre Grenze sind
 (`lib/datenstand.mjs`, 30 Minuten) oder der Postfach-/Beleglauf überfällig oder unvollständig ist (`laufStand()`
 in `ansichten/einkauf/belege.mjs`, werktags 4 Stunden). So sieht „keine Warnung“ nicht wie „alles gut“ aus.
-Stornos und Postfachstand lädt die Ansicht nur für Rollen mit Zugriff auf den Einkauf.
+Stornos und Postfachstand fragt die Ansicht mit `darfAnsicht('einkauf')` ab. Das sperrt derzeit niemanden: `einkauf` steht nicht in
+`ANSICHT_ROLLEN` (`kern/router.mjs`), jede Rolle sieht sie, „lesen“ ohne Knöpfe.
 
 **Einhängepunkt für andere Module: `lib/bestell-zusatzgruende.mjs`.** Wer einen Grund ergänzt, trägt ihn in
 `ZUSATZGRUENDE` ein und fasst weder Regel noch Ansicht an:
@@ -3952,8 +4030,8 @@ Ein zweiter Platz fragt `GET /api/laden/uebergabe` jede Minute ab (`ABFRAGE_MS`)
 Tippen als Entwurf im Browser gemerkt (`tp-uebergabe-entwurf`, nur für denselben Tag), Neuladen verliert nichts.
 Rolle „lesen“ sieht die Karte ohne Knöpfe. Audit: `laden-uebergabe`, `laden-uebergabe-gelesen`.
 
-**Zeile „Kundenanliegen“ (Heute, Shop-Sicht).** Unter „Seit gestern“: Rückrufe, Storno vom Lieferanten (nur mit
-Einkauf-Recht), Muster nicht lieferbar, neue Verlegeanfragen – nur Zahlen, jede führt in ihre Liste, Nullen fallen
+**Zeile „Kundenanliegen“ (Heute, Shop-Sicht).** Unter „Seit gestern“: Rückrufe, Storno vom Lieferanten (derzeit
+für jede Rolle), Muster nicht lieferbar, neue Verlegeanfragen – nur Zahlen, jede führt in ihre Liste, Nullen fallen
 weg (`lib/kundenanliegen.mjs`, `ansichten/heute/kundenanliegen.mjs`). Dafür lädt die Shop-Sicht wieder Rückrufe und
 Belege nach.
 
@@ -3972,10 +4050,17 @@ Benutzer beantwortet sie unter „Entscheidungen“, der nächste Lauf macht wei
   `uebernommen`.
 - **Befehl:** `npm run -s werkbank:frage -- neu --datei <json> | offen | beantwortet | uebernommen <id>`. Gleiche offene
   Frage zur selben Aufgabe wird nicht doppelt angelegt.
-- **Entscheidungsliste aller Chats (23.12.2026):** `npm run -s entscheidungen -- suchen | offen | merken | fragen | antwort`
+- **Entscheidungsliste aller Chats (23.12.2026):** `npm run -s entscheidungen -- suchen | offen | merken | fragen | antwort | zurueckziehen | berichtigen`
   (`scripts/entscheidungen.mjs`) nutzt dieselbe Datei. Fragen aus Chats haben `werkbankId: null` (`q-chat-<n>`), im Chat
   gefallene Entscheidungen `art: 'entscheidung'` (`e-<n>`); `werkbank:frage -- beantwortet` liefert beide nicht. Schreiben
   läuft über eine Sperrdatei. Der Sitzungsstart nennt nur die Zahl der offenen Fragen (`dashboard-brief.mjs`).
+- **Zurückziehen und Berichtigen (24.12.2026), nur bei offenen Fragen:** `zurueckziehen <id> --grund … --von …
+  [--ersetzt-durch <id>]` setzt `zurueckgezogen` {`grund`, `von`, `am`, `ersetztDurch`}; `antwort` bleibt null, es ist keine
+  Entscheidung. `leseFragen` lässt solche Einträge weg, damit bei allen Lesern `!antwort` weiter „offen“ heißt; die Suche und
+  jeder Schreibvorgang nehmen `leseAlleFragen`. `berichtigen <id> --datei <json> --grund … --von …` ändert `titel`, `frage`,
+  `optionen`, `empfehlung` (nur die genannten): neue Fassung unter neuer Nummer (`berichtigtAus`), die alte wird im selben
+  Schreibvorgang zurückgezogen. So gilt eine Antwort aus einer schon geladenen Seite nie für den neuen Text. Beide weisen Texte mit erkennbaren
+  Kunden- oder Zugangsdaten ab (Muster aus `antworten-merken.mjs`); `fragen` prüft das nicht.
 - **API:** `GET /api/werkbank/fragen` (offen + 10 zuletzt beantwortete), `POST /api/werkbank/antworten` (in der
   `write`-Liste). Rolle „lesen“ bekommt für beides 403; `von` kommt aus der Sitzung. Eine Frage wird nur einmal beantwortet.
 - **Ansicht:** Abschnitt oben in `ansichten/freigaben.mjs`; Zahl über `registriereNavZaehler({ freigaben })` im Zähler
@@ -4014,6 +4099,40 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   dazu die Läufe) und `einstellungen.json`: `mailAnVerkauf` (Standard aus), `verkaufAn`, `warenlieferanten`
   { Rechnungsdomain: AB-Domain | null } für Lieferanten, deren Rechnung von woanders kommt oder die keine AB mailen.
   Warenlieferant ist sonst, wer ABs per Mail schickt oder in den Lieferanten-Stammdaten steht.
+- **Sammelrechnungen über Vorgänge** (23.12.2026, nur mit Einstellung): Nennt eine Rechnung je Block nur eine kurze
+  Vorgangsnummer, darf der Eintrag in `warenlieferanten` ein Objekt sein: `{ "ab": "<AB-Domain>", "vorgang":
+  { "rechnung": "<Muster>", "ab": "<Muster>", "ohneAbBis": <Betrag> } }` (Muster mit genau einer Klammergruppe). Dann
+  wird Vorgang gegen Vorgang verglichen, Zuschläge auf den **Betrag**; ein Zuschlag ohne Gegenstück in der AB und ein
+  fehlender fester Abzug heißen nie „passt“. Mengen und Zuschläge derselben Position zählen zusammen, auch über
+  mehrere Rechnungen (Feld `berechnet` in `ergebnisse.json`, 150 Tage): Ist mehr berechnet als bestätigt, meldet genau
+  eine Rechnung „schon auf Rechnung … berechnet“. Das greift erst für Rechnungen, die mit dieser Einstellung geprüft
+  wurden. Eine gemeldete Rechnung zählt dabei mit ihrem berechtigten Teil weiter (`zuViel`). Führt die AB dieselbe
+  Position mit verschiedenen Preisen, ist zu viel, was über den teuersten Teilen oder der bestätigten Menge liegt; eine
+  mögliche Teilmenge ist „nicht prüfbar“. Kleine Vorgänge ohne AB (`ohneAbBis`, ohne Minuszeile,
+  zusammen höchstens das Doppelte) blockieren „passt“ nicht; die Wochenzeile nennt sie je Rechnung mit Betrag. Besteht
+  die Rechnung nur aus solchen, heißt sie `nicht_verglichen`: in der Wochenzeile getrennt gezählt („nicht verglichen,
+  unter Grenze“), keine Aufgabe, erneut versucht wie unter „Nachprüfen“.
+- **Nachprüfen (24.12.2026):** Ist an einer Rechnung noch ein Vorgang ungeprüft (`teilweise`, `ungeprueft`), wird sie
+  erneut geprüft, auch über den Monatswechsel. Die AB darf bis 14 Tage nach der Rechnung kommen (eine frühere lesbare
+  geht vor); geprüft wird, bis ein Lauf mindestens 16 Tage nach der Rechnung stattfand, solange sie aus
+  dem laufenden oder dem vorigen Monat stammt. Stützt sich „passt“ auf eine so späte AB, nennt die Wochenzeile es (`spaeteAb`). Kommt eine Abweichung dazu, geht eine Nachtragsmail raus (`gemeldetVorher`), und die
+  Zeile im Laden ist trotz „Erledigt“ wieder offen (`nachtrag`). Jede Mail nennt den ungeprüften Rest.
+- **Tippfehler in der Vorgangseinstellung** stehen als `vorgangHinweis` im Lauf, in der Wochenzeile und als To-do auf
+  „Heute“; je Vorgang Geprüftes bleibt bis zur Reparatur unverändert.
+- **Alte Rechnungen nach dem Einschalten prüfen:** je Monat `npm run -s rechnungen:pruefen -- --monat JJJJ-MM --schreiben`,
+  der älteste Monat zuerst, vorher `ergebnisse.json` sichern. Jede noch nicht je Vorgang geprüfte Rechnung
+  (`jeVorgang` fehlt) wird dabei einmal geprüft, `gemeldetAm` bleibt. Keine Einträge von Hand löschen.
+- **Einschalten der Vorgänge und Mail:** Der erste schreibende Lauf hält je Rechnungsdomain `vorgangSeit` in
+  `ergebnisse.json` fest. Abweichungen auf Rechnungen, die vorher eingingen, stehen nur im Control Center; eine Mail an
+  `verkaufAn` gibt es erst für spätere Rechnungen. Geht die Uhr nach (eine Rechnung liegt in der Zukunft), wird der
+  Beginn erst später festgehalten und bis dahin nichts gemailt; ein unlesbarer oder künftiger Beginn wird neu gesetzt.
+- **Gutschriften** werden an das Ergebnis ihrer Rechnung gehängt (Rechnungsnummer oder Vorgang) und dort angezeigt; am
+  Prüfergebnis ändern sie nichts.
+- **Kettelsatz** (nur mit Einstellung `kettler: { absender, sollJeLfm, gueltigAb?, zeile? }`): Kettelzeilen gegen den
+  vereinbarten Satz je laufendem Meter. Der Satz ist ein Einkaufspreis und steht nur in der privaten Einstellung;
+  fehlt er, ist die Prüfung aus, Lauf und Wochenzeile sagen es. Zeilen nach Stück, m² oder ohne bekannte Einheit sind
+  „nicht prüfbar“. „Passt“ gilt nur für die Kettelzeilen; die übrigen Zeilen mit Betrag stehen in `zeilenUngeprueft`
+  und zählen in der Wochenzeile als nicht geprüft. Eine Satzabweichung geht nicht per Mail raus.
 - **Anzeige** (`docs/ai-dashboard/lib/rechnungspruefung.mjs`): Abweichungen rot auf „Heute“ (über
   `/api/einkauf/belege` → `rechnungen`, auch ohne Bestelldaten) und als rote Zeile „Rechnung prüfen“ unter „Zu tun“
   in der Ansicht Laden mit „Erledigt“ (Ablage `laden-telefonisch.json`, Schlüssel `rechnung:<16 Hex>`); die Plakette
@@ -4051,7 +4170,7 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   (sonst Rechnungsdatum) jede Buchung an den Lieferanten genau den darin genannten anderen Rechnungen entspricht.
 - **Mail an verkauf@:** seit 24.11. eingeschaltet (Ja des Benutzers). Mit `mailAnVerkauf: true` geht je Rechnung mit
   Abweichung genau eine Mail mit Beträgen an `verkaufAn`, auch für noch nicht gemeldete der letzten 30 Tage
-  (`gemeldetAm`). Nie eine Mail an Lieferanten.
+  (`gemeldetAm`; mit Vorgangszuordnung ab dem Tag der Prüfung gerechnet und erst ab `vorgangSeit`). Nie eine Mail an Lieferanten.
 
 ### 36a. Versand-Istkosten GLS (09.12.2026, Werkbank w-559)
 
@@ -4097,6 +4216,8 @@ Wer es sehen darf, entscheidet allein `darfOnlineshop()` in `operations/lib/onli
   sonst nach dem Tarif in `belege-daten.json`. Ohne Beleg rechnet `bestellWarnung(…, immer: true)`
   wie im Bestelldialog; Zusatz nur hier: volle Rollenbreite als Verschnitt (Annahme in der Zeile).
   Fehlt Einkauf, Lieferkosten oder Gebuehrentarif, ist die Zeile „unbekannt“ ohne Zahl.
+- **Verschnitt je Monat** (`monatsKopf(…).verschnitt`): nur Kaeufe mit Flaeche im Beleg, nie aus der Schaetzung. Je
+  Bestellposition und mit gelesenen AB: `npm run -s verschnitt` (`operations/lib/verschnitt.mjs`, Quellenreihenfolge dort).
 - **Preiskontrolle:** Ziel `ZIEL_ROHERTRAG = 0.3`. Je Position zaehlt fuer die Preisfrage der
   Einkauf ohne Verschnitt (Beleg, sonst EK-Liste je Verkaufseinheit). Sortiment: aktive Varianten
   aus `lexikon/produkte.json` gegen die EK-Liste (Zuordnung ueber Handle und Variantentitel, sonst
@@ -4460,3 +4581,56 @@ nichts in Shopify.
 - **Oberfläche:** Menüpunkt „Dolmetscher“ ohne `data-nur-inhaber`, `ANSICHT_ROLLEN` ohne `dolmetscher`. Formular wird beim Nachladen nie neu gezeichnet (nur Status und Verlauf), Nachladen alle 20 s, bei wartenden Nachrichten alle 5 s, nur solange die Seite offen ist. Die Dienstkarte darunter zeigt nur der Inhaber. Stile `stile/dolmetscher.css` (nur Tokens).
 - **Dateien:** `operations/lib/dolmetscher-postausgang.mjs` (Postausgang, Prüfung, Absender), `docs/ai-dashboard/lib/dolmetscher.mjs` (`verlaufAus`), `ansichten/dolmetscher.mjs`, `scripts/dashboard-api.mjs` (`dolmetscherVerlauf`, `dolmetscherSenden`). Tests: `operations/tests/dolmetscher-postausgang.test.mjs`, `docs/ai-dashboard/tests/dolmetscher-nachricht.test.mjs`.
 - **Nach dem Merge:** Der Dolmetscher-Dienst (`net.teppich-paradies.whatsapp-dolmetscher`) muss neu starten, sonst holt er den Postausgang nicht ab (der Automat `betrieb:nachziehen` startet ihn bei Änderungen in `operations/` mit). Das Dashboard zeigt vorher gespeicherte Nachrichten nach 15 Minuten als „nicht zugestellt“.
+
+**Ladenpost „Antwort vorschlagen“ (23.12.2026, Schalter, Vorgabe aus).**
+- Schalter `$TP_PRIVAT_DIR/ladenpost-ki.json` `{"aktiv": true}` (`kiSchalter` in `operations/lib/ladenpost-ki.mjs`). Aus:
+  `post-ordner` ohne Feld `ki`, `post-entwurf` auf dem alten Weg (`ladenpost-entwurf.mjs`). An: `post-ordner` meldet
+  `ki: { vorschlag: true }`, `post-entwurf` liefert `{ vorschlag, kurz, entwurf, heikel, spam, vorsicht, hinweise, pruefen, luecken }`.
+- Faktenlage `operations/lib/ladenpost-ki-fakten.mjs` (je Zeile eine Art: firma, bestellung, eingang, kunde, verweis),
+  Schutz `operations/lib/ladenpost-ki-schutz.mjs` (je Art, was sie belegen darf; Mailtext belegt nur Namen und Nummern;
+  Öffnung/Schließung/Lieferpause müssen die Richtung des Fakts haben), Ansicht `docs/ai-dashboard/ansichten/post-ki.mjs`.
+  Produktnamen aus `lexikon/produkte.json` (nur Titel, gemerkt je Stand), Lieferantennamen zur Laufzeit aus den Stammdaten und
+  `lieferanten/weitere-namen.json` im Privatordner (nie als Liste im Repository). Fehlt eine der beiden Listen oder ist sie
+  unvollständig: kein Vorschlag, kein Aufruf der KI, Meldung an den Mitarbeiter (`VorschlagGesperrt`).
+- Notizen und Vermerke am Vorgang gehen nie an die KI und belegen nichts.
+- Der Schutz fängt bekannte Muster ab (jede Zahl, jedes Datum, Zeitwörter, Nummern, Links, Produktnamen ohne wörtlichen
+  Beleg), keine Vollständigkeit; der Mitarbeiter prüft. Lücken heißen „[… eintragen]“ und laufen über die vorhandene
+  Sendesperre `offenerPlatzhalter`; ein von Hand getipptes „[…]“ sperrt nichts.
+- Senden bei Text aus einem Vorschlag (`docs/ai-dashboard/lib/ladenpost-ki-senden.mjs`, Ansicht und Server gleich):
+  Pflicht-Haken (`ki: { vorschlag, geprueft }` im Sendeaufruf) und Lücken in jeder Schreibweise. Der Server erkennt den
+  Vorschlag auch ohne Flag an den Zeilen des letzten Vorschlags je Mail (im Speicher, höchstens 200; Anrede und
+  Höflichkeitssätze zählen nicht) und meldet dann `kiHaken`, damit die Ansicht den Haken einblendet. Der Haken ist an jeder
+  Mail mit Text aus einem Vorschlag zu sehen, auch in einer neuen Mail. Schalter aus: der Server prüft nichts davon.
+- KI-Weg wie bisher: `frageClaude` (`claude -p` ohne Werkzeuge über die lokale Anmeldung, kein API-Schlüssel).
+
+## Google-Suche (SEO) (24.12.2026)
+
+- **Zweck:** `#/seo` (Menü „Weitere Bereiche“, nur Inhaber) zeigt, wie der Shop bei Google gefunden wird: Überblick, Rankingchancen (Filter nach Platzbereich), Doppelungen, Gewinner und Verlierer, Ruhezeiten. Keine Aufgaben, Haken oder Status; die Ansicht verweist auf Werkbank und Technik.
+- **Daten:** `npm run seo:monitor` schreibt `$TP_PRIVAT_DIR/seo-monitor/auswertung.json` (Regeln `operations/lib/seo-monitor.mjs`, Ablauf `operations/README.md`, „SEO-Monitor“). `GET /api/seo/monitor` (`NUR_INHABER`) liest nur diese Datei und `ruhezeiten.json`; Alter der Daten und laufende Ruhezeiten rechnet der Server am Tag des Ansehens. Kein Abruf bei Google und keine KI aus dem Dashboard.
+- **Öffentlich ist nur der Code:** GitHub Pages veröffentlicht `docs/ai-dashboard`. Dort liegt keine Datendatei; ohne lokalen Dienst gibt es kein `/api/*` und damit keine Zahlen. `tests/seo-ansicht.test.mjs` prüft beides und die Rollen.
+
+## Bestelltext aus Angebot (23.12.2026, Schalter aus)
+
+Reiter „Aus Angebot“ unter Bestellen: aus angenommenen Lexware-Angeboten je Lieferant ein Bestelltext zum Kopieren.
+Kein Mailentwurf, kein Versand, kein Status, kein Schreibzugriff.
+
+- **Text:** `operations/lib/bestelltext-angebot.mjs` übersetzt Angebotspositionen in Bestellpositionen und lässt den
+  Text von der vorhandenen Bestellmail (`bestellmail` in `operations/lib/lieferanten.mjs`) bauen. Anrede,
+  Kundennummer, Kettelmaß in der Referenz und Bestellmaß folgen damit denselben Regeln wie Shop-Bestellungen.
+- **Artikel:** nur über das Lexikon und nur eindeutig: Artikelnummer, oder Name plus Farb-/Qualitätsnummer, wobei
+  jedes Wort und jede Nummer passen muss. Sonst „Unklar“ mit Grund und eine Zeile zum Weiterschreiben ohne
+  Lieferant. Rollenware braucht volle Rollenbreiten, deren Fläche zur Angebotsmenge passt.
+- **Unklar statt Text** auch bei: Artikelnummer und Farbe oder Warenart widersprechen sich, Maßteppich mit Sonderform
+  oder ohne reine Kettelung, Maß als Bestellmaß bezeichnet, Teppichware in einem Angebot mit Ketteln als eigener
+  Position (das Kettelmaß gehört in die Referenz). Fehlt etwas im Text, steht das als erster Hinweis.
+- **Im Zweifel zeigen:** Nennt eine Arbeitsposition eine Ware, die nicht als eigene Position dasteht („Teppichboden X 012
+  verlegen“), ist sie unklar. Ergibt ein Angebot „nichts zu bestellen“, steht es mit seinen Positionen eingeklappt unter
+  der Liste (`ohneBestellung`), nichts fällt still weg. Ein Maßteppich geht nur zum Kettler, wenn nach Abzug von Maß,
+  Artikel und Farbe jedes Wort, jede Zahl und jedes Zeichen bekannt ist (`KETTELWORT`), sonst unklar.
+- **Reihenfolge** (`fuerAnsicht`): vollständig, teilweise, unklar; Angebote mit Lieferantenpost zur AG-Nummer ans Ende.
+- **Anzeige:** Ein Abruf gilt eine Minute. Danach holt die nächste Ansicht neu; ausgeschaltet leert die geladenen Texte.
+- **Schon bestellt?** Der Hinweis steht immer oben; liegt Lieferantenpost mit der AG-Nummer vor, steht er als Achtung davor.
+- **Daten:** `$TP_PRIVAT_DIR/lexware-angebote/angenommen.json`, gefüllt mit `npm run -s angebot:bestelltext -- --ablegen`
+  (Antworten von get_lexware_quotation auf stdin). Ohne Preise, Anschrift und Kontaktdaten, 60 Tage. Kein Dienst ruft das ab.
+- **Schalter:** `"bestelltexte": true` in `$TP_PRIVAT_DIR/lexware-angebote/einstellungen.json`. Ohne ihn liefert
+  `GET /api/einkauf/angebot-bestelltexte` nur `{ "aktiv": false, "angebote": [] }`, und der Reiter fehlt. Rolle „lesen“ bekommt immer 403.

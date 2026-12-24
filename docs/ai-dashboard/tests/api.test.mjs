@@ -1586,3 +1586,14 @@ test('aktualisierung meldet ungepushte Commits im Gedaechtnis-Vault nur mit gese
   assert.equal(mit.aktualisierungStatus().betrieb.gedaechtnis.status, 'fehler');
   assert.equal(createApi({ gh: async () => '', root, privatDirPath: dir }).aktualisierung().betrieb.gedaechtnis, undefined);
 });
+
+test('kundenSuche meldet einen gültigen, aber leeren Bestellexport (für die Ladenpost), sonst nicht', () => {
+  const root = tmpRoot();
+  const dir = privatFixture(root);
+  assert.equal(createApi({ gh: async () => '', root, privatDirPath: dir }).kundenSuche({ q: '#2001' }).ohneBestellungen, undefined);
+  for (const leer of [[], { exportiertAm: '2026-09-22T10:00:00Z', orders: [] }]) {
+    fs.writeFileSync(path.join(dir, 'bestelluebersicht', 'orders.json'), JSON.stringify(leer));
+    const r = createApi({ gh: async () => '', root, privatDirPath: dir }).kundenSuche({ q: '#2001' });
+    assert.deepEqual([r.verfuegbar, r.ohneBestellungen], [true, true], JSON.stringify(leer));
+  }
+});

@@ -25,11 +25,11 @@ Entscheidungen im Handoff und einem vorgelegten Umsetzungsplan.
   **Grosshandels-ID** (`grosshandel.sku`, bei Lieferant B mit dessen Kuerzel am Anfang).
 - 434 Produkte: 399 Lieferant A (aktiv), 5 Lieferant B (Entwurf), 26 weitere Marken (archiviert), 4 ohne Angabe.
 - Kettelservice wird heute nirgends angeboten. Es gibt keine alte Kettel-Logik; ruhende Mass-Logik siehe Handoff.
-- **Whitelist:** 14 Qualitaeten 030 Wool & Sisal sind per Datenblatt („Abmessung … + Maßteppich“) belegt.
+- **Whitelist:** 14 Qualitaeten der Woll- und Sisalkollektion sind per Datenblatt („Abmessung … + Maßteppich“) belegt.
   Je Variante: **104 Varianten in 10 Produkten** vollstaendig belegt (SKU = Artikel bei A, die Produktseite von A
   nennt Kollektion und Qualitaet). **56 Varianten in 4 Produkten** (Merinda, Lanova, Lanetta, Vellana) erst nach
   SKU-Korrektur (`TEPDENIA4_119` statt `TEPDENIA04_119` bei A).
-- Alles andere (Sprint 027, Trend 026, Format 028, Atelier 30, Fliese) bleibt ungeklaert und damit verborgen.
+- Alles andere (fuenf uebrige Kollektionen, Fliese) bleibt ungeklaert und damit verborgen.
 - **Lieferant C** kommt in Shop, Repository, Postfach und Impressum von Lieferant B nicht vor; gefuehrt als Alias
   von Lieferant B.
 
@@ -39,7 +39,7 @@ Entscheidungen im Handoff und einem vorgelegten Umsetzungsplan.
 |---|---|---|---|---|
 | `service.kettelservice` | **Variante** | `Verfügbar` · `Nicht verfügbar` · `Ungeklärt` | lesbar | einzige Wahrheit fuer Theme, Filter, Kollektion, Warenkorb |
 | `einkauf.lieferant` | Produkt | Metaobjekt `tp_lieferant` (Lieferant A, Lieferant B mit Alias C, andere) | NONE | Herkunft, nur Admin/Skripte |
-| `einkauf.qualitaet` | Produkt | „030 Wool & Sisal · Calais“ | NONE | Schluessel in die Regeltabelle |
+| `einkauf.qualitaet` | Produkt | „<Kollektion> · <Qualitaet>“ | NONE | Schluessel in die Regeltabelle |
 | `einkauf.kettel_quelle` | Variante | Datenblatt A + Artikelnummer · Regel B · Manuell bestätigt · Unbekannt | NONE | warum der Wert gilt |
 | `einkauf.kettel_beleg` | Variante | Datei + Fundstelle + Pruefdatum | NONE | Nachweis |
 

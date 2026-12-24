@@ -29,6 +29,9 @@
  *   Menge. Das bleibt eine blosse Menge - sicher wird es nur zusammen mit Artikelnummer oder Farbe.
  */
 
+import { befundBeleg, sauberesBestellmass } from '../../docs/ai-dashboard/lib/kettel-masspruefung.mjs';
+import { wirdGekettelt } from './kettelpuffer.mjs';
+
 const TAG = 864e5;
 
 /** Vergleichsform: gross, Umlaute ausgeschrieben, ohne Akzente. */
@@ -72,11 +75,61 @@ function bezeichnungTrifft(p, text, b) {
   if (!gesetzt(b.produktname)) return false;
   return enthaelt(kennworte(p.bezeichnung), b.produktname) || enthaelt(kennworte(b.produktname), text);
 }
+/** Dreizehn Ziffern mit gueltiger Pruefziffer: eine EAN, also ein anderer Nummernkreis als unsere Einkaufsnummern. */
+const istEan = v => { const z = artikelSchluessel(v); return /^\d{13}$/.test(z) && [...z].reduce((n, d, i) => n + Number(d) * (i % 2 ? 3 : 1), 0) % 10 === 0; };
+
+/** Zahlen im Namen mit Einheit, Laengen in mm ("60 x 16 mm" -> 60 und 16 mm, "1.000 mm" -> 1000 mm); die Farbnummer zaehlt nicht. */
+function zahlenImNamen(name, farben) {
+  const aus = [];
+  const text = norm(name).replace(/(?<![\d.,])[1-9]\d{0,2}(?:\.\d{3})+(?=\s*MM(?![A-Z]))/g, z => z.replaceAll('.', ''));
+  for (const m of text.matchAll(/(\d+(?:[.,]\d+)?(?:\s*[X×*]\s*\d+(?:[.,]\d+)?)*)(?:\s*(MM|CM|M2(?!\d)|M²|QM|MTR|METER|M|KG|L)(?![A-Z]))?/g)) {
+    for (const t of m[1].match(/\d+(?:[.,]\d+)?/g)) {
+      const n = Number(t.replace(',', '.'));
+      if (!m[2] && farben.has(String(n))) continue;
+      aus.push({ n, wert: n * ({ CM: 10, M: 1000, MTR: 1000, METER: 1000 }[m[2]] ?? 1), art: !m[2] ? null : { KG: 'KG', L: 'L', M2: 'M2', 'M²': 'M2', QM: 'M2' }[m[2]] ?? 'MM' });
+    }
+  }
+  return aus;
+}
+/**
+ * Nennen beide Namen Groessen oder Nummern (auf der AB samt Groessen im Zusatz) und keine Seite enthaelt die der anderen, sind es vielleicht
+ * zwei Artikel ("Leiste 60 mm", "Leiste 80 mm" oder "Leiste 80"). Nennt eine Seite nur mehr als die andere (Kollektion, Breite), ist das kein
+ * Widerspruch. Fuer "Serie 80" oder "80 %" gibt es bewusst keine Ausnahme: dahinter kann eine Groesse stehen.
+ */
+function groesseWiderspricht(p, b) {
+  const farben = new Set([p.farbe, b.farbnummer].filter(gesetzt).map(schluessel));
+  const [x, y] = [zahlenImNamen(p.bezeichnung, farben), zahlenImNamen(b.produktname, farben)];
+  const mitZusatz = [...x, ...zahlenImNamen(p.zusatz, farben).filter(u => u.art)];
+  const gleich = (u, v) => (u.art && v.art ? u.art === v.art && Math.abs(u.wert - v.wert) < 0.01 : u.n === v.n && u.art !== 'M2' && v.art !== 'M2');
+  const steckt = (a, c) => a.every(u => c.some(v => gleich(u, v)));
+  // Der Name allein muss auch bestehen: eine passende Groesse im Zusatz macht "Leiste 80" nicht zu "Leiste 60 mm".
+  return [x, mitZusatz].some(a => !steckt(a, y) && !steckt(y, a));
+}
+
+/**
+ * Neben der EAN gedruckte Nummer, die gebaut ist wie unsere, aber eine andere ist ("TESTA5" statt "TESTA4"); sonst null. Reine Ziffern
+ * zaehlen nur bei gleicher Laenge und ohne Einheit dahinter, nicht als Auftrags- oder Telefonnummer. Steht unsere Nummer selbst da (auch ohne Farbe am Ende), ist nichts abweichend.
+ */
+function andereNummerImText(p, text, b) {
+  const unsere = artikelSchluessel(b.artikel);
+  if (unsere.length < 4 || !/\d/.test(unsere)) return null;
+  const muster = /^\d+$/.test(unsere) ? `(?<!\\b(?:AUFTRAG|VORGANG|TELEFON|TELEFAX|TEL|FAX)(?:S?[- ]?(?:NR|NUMMER))?[.:\\s]*)\\d{${unsere.length}}(?!\\s*(?:MM|CM|MTR|M|M2|KG|G|L|STK|STUECK)\\b)`
+    : unsere.match(/[A-Z]+|\d+/g).map(t => (/^\d/.test(t) ? '\\d+' : '[A-Z]+')).join('[._/-]?');
+  const nummern = (norm(text).match(new RegExp(`(?<![A-Z0-9]|\\d[.,])${muster}(?![A-Z0-9]|[.,]\\d)`, 'g')) ?? [])
+    .filter(t => artikelSchluessel(t).length >= 4 && schluessel(t) !== schluessel(p.farbe));
+  return nummern.some(t => artikelTrifft({ ...p, artikel: t }, b)) ? null : nummern[0] ?? null;
+}
+
 /** Die Kollektion allein ist kein Artikel (viele Artikel je Kollektion): sie zaehlt nur zusammen mit der Farbe. */
 const kollektionTrifft = (text, b) => gesetzt(b.kollektion) && enthaelt(kennworte(b.kollektion), text);
 
-/** Farbe: 'passt' | 'widerspricht' | null (nicht vergleichbar). Nummern zaehlen streng, Namen nur als Beleg. */
-function farbeVergleich(p, text, b) {
+/** Aufbau eines Farbcodes ("7Q15" -> "9A9"): nur Codes gleicher Bauart lassen sich gegeneinander halten. */
+const bauart = code => code.replace(/[A-Z]+/g, 'A').replace(/\d+/g, '9');
+/**
+ * Farbe: 'passt' | 'widerspricht' | null (nicht vergleichbar). Nummern zaehlen streng, Namen nur als Beleg.
+ * Im strengen Vergleich widersprechen sich auch Codes mit Buchstaben, wenn sie gleich gebaut sind.
+ */
+function farbeVergleich(p, text, b, streng = false) {
   const nr = gesetzt(b.farbnummer) ? schluessel(b.farbnummer) : null;
   const name = gesetzt(b.farbname) ? schluessel(b.farbname) : null;
   if (gesetzt(p.farbe)) {
@@ -84,6 +137,7 @@ function farbeVergleich(p, text, b) {
     if (nr && f === nr) return 'passt';
     if (name && (f === name || (gesetzt(p.farbname) && schluessel(p.farbname) === name))) return 'passt';
     if (nr && /^\d+$/.test(f) && /^\d+$/.test(nr)) return 'widerspricht';
+    if (streng && nr && /\d/.test(f) && bauart(f) === bauart(nr)) return 'widerspricht';
     return null;
   }
   if (nr && nr.length >= 2 && teile(text).includes(nr)) return 'passt';
@@ -99,31 +153,106 @@ const ZUGABE_CM = 10;
 const zuschnittDeckt = (schnitt, fertig) => [[fertig.laengeCm, fertig.breiteCm], [fertig.breiteCm, fertig.laengeCm]]
   .some(([f1, f2]) => schnitt.laengeCm - f1 >= -1 && schnitt.laengeCm - f1 <= ZUGABE_CM && schnitt.breiteCm >= f2 - 1);
 
+/** Wie oft steckt `teil` in `ganz`? Nur, wenn es (auf 3 %) aufgeht - sonst null. */
+function vielfaches(ganz, teil) {
+  if (!(ganz > 0) || !(teil > 0)) return null;
+  const n = Math.round(ganz / teil);
+  return n >= 1 && Math.abs(ganz / teil - n) <= 0.03 * n ? n : null;
+}
+
+/**
+ * Stueckzahl auf der AB und in der Bestellung (null = nicht ablesbar). Die AB nennt sie selbst, als Menge in Stueck oder
+ * ueber Flaeche bzw. Laenge geteilt durch das Mass; widersprechen sich ihre Angaben, gilt keine.
+ */
+function stueckzahlen(p, masseAb, b, masseB) {
+  const m = masseAb[0];
+  const gleiche = masseAb.every(x => gleichesMass(x, m));
+  const flaeche = m.laengeCm * m.breiteCm / 1e4;
+  // Die berechnete Flaeche ist kein Vielfaches des Stuecks: die Angaben der AB passen nicht zusammen.
+  if (p.einheit === 'm2' && gleiche && p.menge > 0 && vielfaches(p.menge, flaeche) === null) return { ist: null, soll: null };
+  const angaben = [zahl(p.stueck), ['stk', 'rolle'].includes(p.einheit) ? zahl(p.menge) : null,
+    p.einheit === 'm2' && gleiche ? vielfaches(p.menge, flaeche) : null,
+    p.einheit === 'm' && gleiche ? vielfaches(p.menge, m.laengeCm / 100) : null].filter(n => n !== null);
+  const ist = new Set(angaben).size === 1 ? angaben[0] : null;
+  const f = masseB.length === 1 ? masseB[0] : null;
+  const soll = b.bestellmass ? (b.bestellmass.gemeinsam ? 1 : b.bestellmass.stueck)
+    : f && zahl(b.menge?.m2) ? vielfaches(b.menge.m2, f.laengeCm * f.breiteCm / 1e4) : zahl(b.menge?.stueck);
+  return { ist, soll };
+}
+
+/**
+ * Strenger Vergleich fuer den AB-Abgleich (Bestellung steht schon fest): Ist ein Bestellmass gespeichert, zaehlt nur dieses,
+ * mit derselben Pruefung wie "Mass laut AB" am Auftrag (befundBeleg) - das Fertigmass auf der AB ist dann ein Fehler.
+ * Nach passendem Mass muss auch die Stueckzahl stimmen; ist sie nicht ablesbar, bleibt das Urteil offen.
+ */
+function massUndStueck(p, masseAb, b, masseB) {
+  let ueber = 'mass';
+  if (b.bestellmass) {
+    const r = befundBeleg({ ...b.bestellmass, einzige: true }, masseAb.map(m => ({ b: m.breiteCm, l: m.laengeCm })));
+    if (r.ergebnis !== 'passt') return { urteil: r.ergebnis === 'ungeprueft' ? null : 'widerspricht', ueber, grund: r.grund };
+  } else if (!masseAb.every(m => masseB.some(s => gleichesMass(m, s)))) {
+    if (!masseAb.every(m => masseB.some(s => zuschnittDeckt(m, s)))) return { urteil: 'widerspricht', ueber };
+    ueber = 'zuschnitt';
+  }
+  const { ist, soll } = stueckzahlen(p, masseAb, b, masseB);
+  // Weniger Stuecke in voller Rollenbreite koennen mehrere Teppiche in einem Stueck sein.
+  if (ist === null || soll === null || (ueber === 'zuschnitt' && ist < soll)) return { urteil: null, ueber, grund: 'Maß passt, Stückzahl nicht prüfbar' };
+  return ist === soll ? { urteil: 'passt', ueber, auch: 'menge' } : { urteil: 'widerspricht', ueber: 'menge', grund: `Menge weicht ab (AB ${ist} Stück, bestellt ${soll})` };
+}
+
+/** Der Shop verkauft Meterware in ganzen m2: die AB nennt die echte Flaeche knapp darunter. */
+const flaechePasst = (ist, soll) => nahMenge(ist, soll) || (Number.isInteger(soll) && ist < soll && ist > soll - 1);
+/** Bei wenigen m2 waere sonst fast jede Menge "aufgerundet": fehlt ein Viertel oder mehr, ist es nicht pruefbar. */
+const RUNDUNG_ANTEIL = 0.25;
+const flaecheOffen = (ist, soll) => (flaechePasst(ist, soll) && ist <= soll * (1 - RUNDUNG_ANTEIL)
+  ? { urteil: null, ueber: null, grund: `Fläche viel kleiner als bestellt (AB ${zahlText(ist)} m², bestellt ${zahlText(soll)}), vielleicht nur aufgerundet` } : null);
+
+/**
+ * Strenger Vergleich fuer Meterware, deren Schnittlaenge zu den bestellten Laufmetern passt: die Laufmeter sind die ganze
+ * Bestellung, also darf die AB das Stueck nur einmal nennen, und erst die Flaeche belegt die Rollenbreite.
+ */
+function meterwareStreng(p, masseAb, b) {
+  const { ist } = stueckzahlen(p, masseAb, b, []);
+  if (ist === null) return { urteil: null, ueber: null, grund: 'Länge passt, Stückzahl nicht prüfbar' };
+  if (ist !== 1) return { urteil: 'widerspricht', ueber: 'menge', grund: `Menge weicht ab (AB ${ist} Stück, bestellt 1)` };
+  const soll = zahl(b.menge?.m2);
+  if (!(soll > 0)) return { urteil: null, ueber: null, grund: 'Länge passt, Breite nicht prüfbar' };
+  const flaeche = masseAb[0].laengeCm * masseAb[0].breiteCm / 1e4;
+  return flaecheOffen(flaeche, soll) ?? (flaechePasst(flaeche, soll) ? { urteil: 'passt', ueber: 'menge' }
+    : { urteil: 'widerspricht', ueber: 'menge', grund: `Menge weicht ab (AB ${zahlText(flaeche)} m², bestellt ${zahlText(soll)})` });
+}
+
 /**
  * Menge oder Mass: 'passt' | 'widerspricht' | null (nicht vergleichbar), `ueber` nennt den Beleg.
  * Reihenfolge: Mass gegen Mass (gleich oder Zuschnitt), Laufmeter gegen die Schnittlaenge, dann die Menge in der Einheit der AB.
  */
-function mengeVergleich(p, b) {
+function mengeVergleich(p, b, streng = false) {
   const masseAb = (p.masse ?? []).filter(m => zahl(m.laengeCm) && zahl(m.breiteCm));
   const masseB = (b.masse ?? []).filter(m => zahl(m.laengeCm) && zahl(m.breiteCm));
-  if (masseAb.length && masseB.length) {
-    if (masseAb.every(m => masseB.some(s => gleichesMass(m, s)))) return { urteil: 'passt', ueber: 'mass' };
+  const bestellt = b.bestellmass?.bestellt;
+  if (streng && masseAb.length && (masseB.length || bestellt)) return massUndStueck(p, masseAb, b, masseB);
+  if (masseAb.length && (masseB.length || bestellt)) {
+    // Das Bestellmass enthaelt die Zugabe schon: es zaehlt nur gleich, die Zugabe gilt nur fuers Fertigmass.
+    const gleichMoeglich = bestellt ? [...masseB, { laengeCm: bestellt.l, breiteCm: bestellt.b }] : masseB;
+    if (masseAb.every(m => gleichMoeglich.some(s => gleichesMass(m, s)))) return { urteil: 'passt', ueber: 'mass' };
     if (masseAb.every(m => masseB.some(s => zuschnittDeckt(m, s)))) return { urteil: 'passt', ueber: 'zuschnitt' };
     return { urteil: 'widerspricht', ueber: 'mass' };
   }
   const lfm = zahl(b.menge?.lfm);
-  if (masseAb.length === 1 && lfm) {
-    const m = masseAb[0];
-    if ([m.laengeCm, m.breiteCm].some(seite => Math.abs(seite - lfm * 100) <= 1)) return { urteil: 'passt', ueber: 'menge' };
-  }
+  const laengePasst = Boolean(masseAb.length === 1 && lfm && [masseAb[0].laengeCm, masseAb[0].breiteCm].some(seite => Math.abs(seite - lfm * 100) <= 1));
+  if (laengePasst) return streng ? meterwareStreng(p, masseAb, b) : { urteil: 'passt', ueber: 'menge' };
   const ist = zahl(p.menge);
   // Gebindeware: die AB nennt Gewicht oder Inhalt, bestellt sind Gebinde - Stueck mal Gebindegroesse in derselben Einheit.
   const gebinde = b.gebinde?.einheit === p.einheit && zahl(b.gebinde?.menge) && zahl(b.menge?.stueck) ? b.menge.stueck * b.gebinde.menge : null;
-  const soll = p.einheit === 'm2' ? zahl(b.menge?.m2) : p.einheit === 'm' ? lfm : ['stk', 'paket', 'rolle', 'eimer'].includes(p.einheit) ? zahl(b.menge?.stueck) : ['kg', 'l'].includes(p.einheit) ? gebinde : null;
+  // Ueber den Kettler ist das Stueck bestellt, nicht die verkaufte Flaeche: ohne Mass auf der AB zaehlt die Flaeche des Bestellmasses.
+  const stueckM2 = streng && bestellt ? Math.round(bestellt.b * bestellt.l * (b.bestellmass.gemeinsam ? 1 : b.bestellmass.stueck)) / 1e4 : null;
+  const soll = p.einheit === 'm2' ? stueckM2 ?? zahl(b.menge?.m2) : p.einheit === 'm' ? lfm : ['stk', 'paket', 'rolle', 'eimer'].includes(p.einheit) ? zahl(b.menge?.stueck) : ['kg', 'l'].includes(p.einheit) ? gebinde : null;
   if (ist === null || soll === null || !(soll > 0)) return { urteil: null, ueber: null };
-  if (nahMenge(ist, soll)) return { urteil: 'passt', ueber: 'menge' };
-  // Der Shop verkauft Meterware in ganzen m2: die AB nennt die echte Flaeche knapp darunter.
-  if (p.einheit === 'm2' && Number.isInteger(soll) && ist < soll && ist > soll - 1) return { urteil: 'passt', ueber: 'menge' };
+  if (p.einheit === 'm2' ? flaechePasst(ist, soll) : nahMenge(ist, soll)) {
+    if (streng && lfm && masseAb.length) return { urteil: null, ueber: null, grund: 'Menge passt, aber die Länge auf der AB nicht zu den bestellten Laufmetern' };
+    if (streng && p.einheit === 'm2' && flaecheOffen(ist, soll)) return flaecheOffen(ist, soll);
+    return { urteil: 'passt', ueber: 'menge' };
+  }
   return { urteil: 'widerspricht', ueber: 'menge', soll };
 }
 
@@ -145,30 +274,46 @@ function nummerImReferenztext(referenzText, orderName) {
  * oder Artikel/Bezeichnung plus unsere Nummer im Referenzfeld:
  * dann bleibt eine abweichende Menge als Hinweis in `dagegen` stehen (das ist ein Fall fuer den Vergleich, kein Zweifel am Bezug).
  */
-function bewerte(p, b, referenzText = null) {
+function bewerte(p, b, referenzText = null, streng = false) {
   const text = `${p.bezeichnung ?? ''} ${p.zusatz ?? ''}`;
   const gruende = [];
   const dagegen = [];
-  const farbe = farbeVergleich(p, text, b);
+  const farbe = farbeVergleich(p, text, b, streng);
   if (artikelTrifft(p, b)) gruende.push('artikel');
   if (bezeichnungTrifft(p, text, b)) gruende.push('bezeichnung');
   if (!gruende.length && farbe === 'passt' && kollektionTrifft(text, b)) gruende.push('kollektion');
   if (!gruende.length) return null;
   if (farbe === 'passt') gruende.push('farbe');
+  // Strenger Vergleich: was beide Seiten nennen, aber nicht zusammenzubringen ist, steht als nicht pruefbar da. Verschiedene
+  // Artikelnummern koennen aus zwei Nummernkreisen stammen (keine Abweichung) - der gleiche Name belegt den Artikel dann nicht.
+  // Druckt der Lieferant die EAN, ist das immer so: dann steht nur dabei, dass die Nummer nicht verglichen wurde -
+  // ausser daneben steht eine abweichende Nummer unserer Bauart.
+  const offen = [];
+  const nichtVerglichen = [];
+  if (streng && !gruende.includes('artikel')) {
+    const andereNummer = gesetzt(p.artikel) && gesetzt(b.artikel) && artikelSchluessel(p.artikel) !== artikelSchluessel(b.artikel);
+    const ean = andereNummer && istEan(p.artikel) && !istEan(b.artikel);
+    const daneben = ean ? andereNummerImText(p, text, b) : null;
+    if (andereNummer && (!ean || daneben)) offen.push(`Artikel nicht prüfbar (AB ${daneben ?? p.artikel}, bestellt ${b.artikel})`);
+    else if (groesseWiderspricht(p, b)) offen.push(`Artikel nicht prüfbar: andere Größe oder Nummer im Namen (AB „${text.trim()}“, bestellt „${b.produktname}“)`);
+    if (ean && !daneben) nichtVerglichen.push('Artikelnummer');
+    if (offen.length) for (const g of ['bezeichnung', 'kollektion']) if (gruende.includes(g)) gruende.splice(gruende.indexOf(g), 1);
+  }
+  if (streng && farbe === null && gesetzt(p.farbe) && (gesetzt(b.farbnummer) || gesetzt(b.farbname))) offen.push(`Farbe nicht prüfbar (AB ${p.farbe}, bestellt ${gesetzt(b.farbnummer) ? b.farbnummer : b.farbname})`);
   // `abweichend` nennt dasselbe als Kennwort (farbe, menge, mass) - die Anzeige entscheidet danach, `dagegen` ist der Wortlaut.
   const abweichend = [];
   if (farbe === 'widerspricht') { abweichend.push('farbe'); dagegen.push(`Farbe weicht ab (AB ${p.farbe}, bestellt ${b.farbnummer})`); }
-  const menge = mengeVergleich(p, b);
-  if (menge.urteil === 'passt') gruende.push(menge.ueber);
-  else if (menge.urteil === 'widerspricht') { abweichend.push(menge.ueber === 'mass' ? 'mass' : 'menge'); dagegen.push(menge.ueber === 'mass' ? 'Maß weicht ab (weder gleich noch Zuschnitt für das Fertigmaß)' : `Menge weicht ab (AB ${zahlText(p.menge)} ${EINHEIT_WORT[p.einheit] ?? p.einheit ?? ''}, bestellt ${zahlText(menge.soll)})`); }
-  else dagegen.push('Menge nicht vergleichbar');
+  const menge = mengeVergleich(p, b, streng);
+  if (menge.urteil === 'passt') gruende.push(menge.ueber, ...(menge.auch ? [menge.auch] : []));
+  else if (menge.urteil === 'widerspricht') { abweichend.push(menge.ueber === 'mass' ? 'mass' : 'menge'); dagegen.push(menge.ueber === 'mass' ? (menge.grund ? `Maß weicht ab: ${menge.grund}` : 'Maß weicht ab (weder gleich noch Zuschnitt für das Fertigmaß)') : menge.grund ?? `Menge weicht ab (AB ${zahlText(p.menge)} ${EINHEIT_WORT[p.einheit] ?? p.einheit ?? ''}, bestellt ${zahlText(menge.soll)})`); }
+  else dagegen.push(menge.grund ?? 'Menge nicht vergleichbar');
   const widerspruch = farbe === 'widerspricht' || menge.urteil === 'widerspricht';
-  if (farbe !== 'widerspricht' && nummerImReferenztext(referenzText, b.orderName)) return { stufe: 'stark', gruende: [...gruende, 'referenz'], dagegen, abweichend };
-  if (widerspruch) return { stufe: 'widerspruch', gruende, dagegen, abweichend };
-  if (menge.urteil !== 'passt') return { stufe: 'moeglich', gruende, dagegen, abweichend };
+  if (farbe !== 'widerspricht' && nummerImReferenztext(referenzText, b.orderName)) return { stufe: 'stark', gruende: [...gruende, 'referenz'], dagegen, abweichend, offen, nichtVerglichen };
+  if (widerspruch) return { stufe: 'widerspruch', gruende, dagegen, abweichend, offen, nichtVerglichen };
+  if (menge.urteil !== 'passt') return { stufe: 'moeglich', gruende, dagegen, abweichend, offen, nichtVerglichen };
   // Name und blosse Menge allein reichen nicht (Zubehoer bestellt auch der Laden): es braucht Artikelnummer, Farbe oder ein Mass.
   const eindeutig = gruende.includes('artikel') || farbe === 'passt' || menge.ueber !== 'menge';
-  return eindeutig ? { stufe: 'stark', gruende, dagegen, abweichend } : { stufe: 'moeglich', gruende, dagegen: ['nur Bezeichnung und Menge, weder Artikelnummer noch Farbe noch Maß'], abweichend };
+  return eindeutig ? { stufe: 'stark', gruende, dagegen, abweichend, offen, nichtVerglichen } : { stufe: 'moeglich', gruende, dagegen: ['nur Bezeichnung und Menge, weder Artikelnummer noch Farbe noch Maß'], abweichend, offen, nichtVerglichen };
 }
 
 const tagVon = s => { const t = Date.parse(String(s ?? '').slice(0, 10)); return Number.isFinite(t) ? t : null; };
@@ -183,16 +328,16 @@ const tagVon = s => { const t = Date.parse(String(s ?? '').slice(0, 10)); return
  *   menge?:{m2:number|null, lfm:number|null, stueck:number|null}, gebinde?:{menge:number, einheit:'kg'|'l'}|null,
  *   masse?:{laengeCm:number, breiteCm:number}[]}[]} offeneBestellungen
  *   Bestellpositionen in der Form von `offenePositionenAus`. `bestelltAm` = Haken "bestellt", `bestellungVom` = Bestellung des Kunden.
- * @param {{fensterTage?:number, vorlaufTage?:number}} [opt]  Die AB muss hoechstens `fensterTage` nach dem Haken "bestellt"
+ * @param {{fensterTage?:number, vorlaufTage?:number, streng?:boolean}} [opt]  `streng` = Vergleich fuer den AB-Abgleich (massUndStueck). Die AB muss hoechstens `fensterTage` nach dem Haken "bestellt"
  *   kommen und darf hoechstens `vorlaufTage` davor liegen (der Haken kommt oft spaeter), nie vor der Bestellung des Kunden.
  *   Fehlt der Haken, zaehlt die Bestellung des Kunden plus beide Fristen. Ohne beide Zeitpunkte wird nichts zugeordnet.
  * @returns {{status:'sicher'|'mehrdeutig'|'keine', bestellung:string|null, ueber:'bestellnummer'|'inhalt'|null,
  *   positionen:{abPos:string|null, orderName:string, lineItemId:string, belege:string[]}[], ohneBezug:(string|null)[],
  *   kandidaten:{abPos:string|null, orderName:string, lineItemId:string, stufe:'stark'|'moeglich'|'widerspruch', gruende:string[], dagegen:string[],
- *     abweichend:('farbe'|'menge'|'mass')[]}[],
+ *     abweichend:('farbe'|'menge'|'mass')[], offen?:string[], nichtVerglichen?:string[]}[],  (beide nur mit `streng`: Artikel oder Farbe nicht pruefbar; EAN statt unserer Nummer)
  *   grund:string|null}}  `ohneBezug` = Warenpositionen der AB, zu denen keine Bestellposition passt (Zubehoer, Dienstleistung, Ladenware).
  */
-export function ordneAbZu(ab, offeneBestellungen = [], { fensterTage = 14, vorlaufTage = 7 } = {}) {
+export function ordneAbZu(ab, offeneBestellungen = [], { fensterTage = 14, vorlaufTage = 7, streng = false } = {}) {
   const aus = (status, teil = {}) => ({ status, bestellung: null, ueber: null, positionen: [], ohneBezug: [], kandidaten: [], grund: null, ...teil });
   const ware = (ab?.positionen ?? []).filter(p => !p.nebenkosten);
   const alle = offeneBestellungen ?? [];
@@ -223,8 +368,8 @@ export function ordneAbZu(ab, offeneBestellungen = [], { fensterTage = 14, vorla
   });
   if (!imFenster.length) return aus('keine', { grund: 'keine bestellte Position dieses Lieferanten im Zeitfenster' });
 
-  const jePos = ware.map(p => ({ p, k: imFenster.map(b => ({ b, k: bewerte(p, b, ab.referenzText) })).filter(x => x.k) }));
-  const kandidaten = jePos.flatMap(({ p, k }) => k.map(x => ({ abPos: p.pos ?? null, orderName: x.b.orderName, lineItemId: x.b.lineItemId, stufe: x.k.stufe, gruende: x.k.gruende, dagegen: x.k.dagegen, abweichend: x.k.abweichend })));
+  const jePos = ware.map(p => ({ p, k: imFenster.map(b => ({ b, k: bewerte(p, b, ab.referenzText, streng) })).filter(x => x.k) }));
+  const kandidaten = jePos.flatMap(({ p, k }) => k.map(x => ({ abPos: p.pos ?? null, orderName: x.b.orderName, lineItemId: x.b.lineItemId, stufe: x.k.stufe, gruende: x.k.gruende, dagegen: x.k.dagegen, abweichend: x.k.abweichend, ...(streng ? { offen: x.k.offen, nichtVerglichen: x.k.nichtVerglichen } : {}) })));
   if (!kandidaten.length) return aus('keine', { grund: 'keine Bestellposition passt nach Artikel oder Bezeichnung' });
   const mehrdeutig = grund => aus('mehrdeutig', { kandidaten, grund });
 
@@ -276,8 +421,10 @@ export function offenePositionenAus(auftraege = [], statusAlle = {}) {
       const bm = p.bestellmenge ?? {};
       const stueckEinheit = /^(stueck|stk|st)$/i.test(String(bm.einheit ?? ''));
       const masse = [];
+      const bestellmass = eintrag?.status ? sauberesBestellmass(eintrag.bestellmass) : null;
+      // Bis 24.12.2026 stand im Bestellmass die Flaeche in 0,01 m2 als Stueckzahl: eine Zeile Massware ist ein Stueck.
+      if (bestellmass && e === '× 0,01 m²' && bestellmass.stueck === n) bestellmass.stueck = 1;
       for (const zeile of p.ausfuehrung ?? []) { const m = /Fertigma(?:ß|ss)/i.test(zeile) && MASS.exec(zeile); if (m) masse.push({ laengeCm: Number(m[1]), breiteCm: Number(m[2]) }); }
-      if (zahl(eintrag?.bestellmass?.laengeCm) && zahl(eintrag?.bestellmass?.breiteCm)) masse.push({ laengeCm: eintrag.bestellmass.laengeCm, breiteCm: eintrag.bestellmass.breiteCm });
       return {
         orderId: p.orderId ?? null, orderName: p.orderName ?? null, lineItemId: p.lineItemId, lieferant: p.lieferant, bestelltAm: eintrag?.bestelltAm ?? null, bestellungVom: p.orderDatum ?? null,
         artikel: wert(p.einkauf?.artikelnummer), farbnummer: wert(p.einkauf?.farbnummer) ?? klammerNummer(p.farbe), farbname: wert(p.einkauf?.farbname) ?? wert(p.farbe),
@@ -288,7 +435,11 @@ export function offenePositionenAus(auftraege = [], statusAlle = {}) {
           stueck: stueckEinheit && zahl(bm.menge) !== null ? bm.menge : !e ? n : null,
         },
         gebinde: gebindeAus(p.farbe),
+        // Fertigmass des Kunden; das gespeicherte Bestellmass (beim gemeinsamen Zuschnitt das eine Stueck fuer alle) steht getrennt.
         masse,
+        bestellmass,
+        // Fuer die Rohstueck-Regel (ab-abgleich.mjs): unser Kettler schneidet das Fertigmass aus dem gelieferten Stueck.
+        gekettelt: wirdGekettelt(p.ausfuehrung), florVerlauf: p.florVerlauf === true,
       };
     }));
 }

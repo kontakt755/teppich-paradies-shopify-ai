@@ -25,7 +25,7 @@ const quelle = fs.readFileSync(new URL('../ansichten/kunden/bestellungen.mjs', i
 const zeile = (orderId, extra = {}) => ({ orderId, orderName: orderId, kundenname: 'Testkunde',
   datum: '2026-10-20', zahlungsstatus: 'PAID', fulfillmentstatus: 'UNFULFILLED',
   tags: { beratung: [], typ: [], sonstige: [] }, auftrag: { positionen: [] }, ...extra });
-function ansicht(query = 'tab=bestellungen', zeilen = [], { belege = { daten: null }, aktualisierung = null, extra = 'null' } = {}) {
+function ansicht(query = 'tab=bestellungen', zeilen = [], { belege = { daten: null }, aktualisierung = null, extra = 'null', lesend = true, einkaufRecht = true } = {}) {
   const state = { route: { view: 'kunden', params: new URLSearchParams(query) } };
   const vorher = state.route.params.toString();
   const api = vm.runInNewContext(`${quelle}\n({html:viewKundenBestellungen(), gefiltert:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params), params:state.route.params.toString(), extra:(${extra})})`, { 
@@ -34,10 +34,10 @@ function ansicht(query = 'tab=bestellungen', zeilen = [], { belege = { daten: nu
     warenArbeitsstand, lieferantAnzeige, warteWort, warteTitel, ampelPlakette, einkauf: { aktualisierung }, ensureEinkaufLieferanten: () => {},
     bestellAmpel, handgriffText, hakenUeberfaellig, zusatzGrund, zusatzGruende, veralteteQuellen, sortiereNachAmpel,
     abAuskuenfte, abErwartetBis, kettelmassBefund, KUNDE_INFORMIERT_VERMERK, terminSchonMitgeteilt, terminVorbei, lieferzeitAbgleiche, gehtDirekt, terminNachricht, textDialog: () => {}, setzeSchritt: async () => true, orgSchreiben: async () => ({}), ladeNeu: async () => {},
-    belege, ensureBelege: () => {}, darfAnsicht: () => true, laufStand: d => (d?.letzterLauf?.alt ? { text: 'Postfach zuletzt gelesen vor 6 Stunden', ton: 'warn' } : { text: '', ton: '' }),
+    belege, ensureBelege: () => {}, stornoOhneBestellungHtml: () => '<i>OHNE-BESTELLUNG</i>', darfAnsicht: () => einkaufRecht, laufStand: d => (d?.letzterLauf?.alt ? { text: 'Postfach zuletzt gelesen vor 6 Stunden', ton: 'warn' } : { text: '', ton: '' }),
     bestellArtPasst, shopBestellarbeit, bestellZahlungOffen,
     bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit,
-    esc, plural, istNurLesend: () => true, fmtDateTime: () => '', fmtDate: () => '', geldText: () => '',
+    esc, plural, istNurLesend: () => lesend, fmtDateTime: () => '', fmtDate: () => '', geldText: () => '',
     statusText: () => '', ZAHLUNG_TEXT: {}, emptyState: text => text,
     bestellinhalt: () => ({ muster: { anzahl: 0 }, ware: { anzahl: 0 } }),
   });
@@ -280,4 +280,132 @@ test('Liefertermin an den Kunden: alle Artikel mit demselben Termin in einem Sat
   assert.equal(haken([z({ l1: kw51, l2: kw51 }, { verlaufNotizen: notiz })]), true);
   const neu = ab('2027-01-15', { woche: 2, jahr: 2027 });
   assert.equal(haken([z({ l1: neu, l2: neu }, { verlaufNotizen: notiz })]), false, 'neuer Termin: der alte Vermerk gilt nicht mehr');
+});
+
+test('AB-Abgleich an der Bestellung: Abweichung gelb und unter "Wir sind dran", nicht Pruefbares leise, passt nur als Zeichen; ohne Ergebnis aendert sich nichts', () => {
+  const befunde = {
+    ABW: { stand: 'abweichung', verglichen: [], nichtVerglichen: [], zeilen: [{ art: 'abweichung', text: 'Testteppich: Menge weicht ab <1>' }, { art: 'offen', text: 'Farbe nicht prüfbar' }] },
+    OFFEN: { stand: 'offen', verglichen: [], nichtVerglichen: [], auch: ['#9009'], zeilen: [{ art: 'offen', text: 'Artikel nicht prüfbar' }, { art: 'offen', text: 'Zweiter Punkt' }] },
+    HINW: { stand: 'hinweis', verglichen: [], nichtVerglichen: [], zeilen: [{ art: 'hinweis', text: 'mehr bestätigt als bestellt' }] },
+    PASST: { stand: 'passt', verglichen: ['Menge', 'Maß'], nichtVerglichen: ['Artikelnummer'], zeilen: [] } };
+  const belege = mit => ({ daten: { verfuegbar: true, belege: Object.keys(befunde).map(id => ({ id: `b-${id}`, viewUrl: `https://mail.example/${id}` })),
+    abweichungen: Object.keys(befunde).map(id => ({ art: 'ab_pruefen', orderId: id, orderName: id, belegId: `b-${id}`, datum: '2026-10-21', positionen: [{ lineItemId: 'L1', titel: 'Testteppich' }], ...(mit ? { befund: befunde[id] } : {}) })) } });
+  const zeilen = Object.keys(befunde).map(id => warenZeile(id, [wp('L1')], { L1: { status: 'bestellt', bestelltAm: new Date().toISOString() } }));
+  const zeig = (opt, query = 'tab=bestellungen') => ansicht(query, zeilen, { lesend: false, ...opt }).html;
+  const ohne = zeig({ belege: belege(false) });
+  assert.equal(ohne, zeig({ belege: { daten: { verfuegbar: true, belege: [], abweichungen: [] } } }), 'Schalter aus: kein Zeichen anders');
+  assert.doesNotMatch(ohne, /bq-abgleich|AB weicht ab/);
+
+  const html = zeig({ belege: belege(true) });
+  const [dran, wartet] = html.split('<section class="bq-wartet">');
+  assert.match(dran, /AB weicht ab/);
+  assert.match(dran, /class="bq-ab-warn">Testteppich: Menge weicht ab &lt;1&gt;</);
+  assert.match(dran, /class="bq-ab-leise">Farbe nicht prüfbar</);
+  assert.equal(dran.split('data-ls-ab-beleg="b-ABW" data-af-order="ABW" data-af-item="L1"').length - 1, 2, 'Tabelle und Karte');
+  assert.doesNotMatch(wartet, /bq-ab-warn|AB weicht ab/, 'Warnfarbe nur fuer Abweichungen');
+  assert.match(wartet, /AB nicht ganz prüfbar: Artikel nicht prüfbar · und 1 weiterer Hinweis</);
+  assert.match(wartet, /class="bq-ab-leise">AB mit Hinweis: mehr bestätigt als bestellt</);
+  assert.doesNotMatch(wartet, /data-ls-ab-beleg|AB verglichen/, 'Einzeiler bleiben Einzeiler');
+
+  const auf = ansicht('tab=bestellungen', zeilen, { lesend: false, belege: belege(true), extra: "(kunden.erweitert.add('OFFEN'), kunden.bestellungen.zeilen.map(z => abgleichHtml(z)).join(''))" }).extra;
+  assert.match(auf, /Zweiter Punkt/);
+  assert.match(auf, /gilt auch für #9009/);
+  assert.match(auf, /data-ls-ab-beleg="b-OFFEN"/);
+  assert.match(auf, /class="bq-ab-leise"[^>]*>AB verglichen: Menge, Maß passt \(Artikelnummer nicht verglichen\)\. Alles andere bitte selbst ansehen, auch Lieferweg und Zuschläge\./);
+  const lesen = zeig({ belege: belege(true), lesend: true });
+  assert.match(lesen, /AB weicht ab/);
+  assert.doesNotMatch(lesen, /data-ls-ab-beleg/);
+  // geprueft und vermerkt: der Hinweis verschwindet sofort, nicht erst mit dem naechsten Abruf der Belege
+  const geprueft = zeilen.map(z => ({ ...z, positionsstatus: { L1: { ...z.positionsstatus.L1, beschaffung: { ab: { nummer: '1' } } } } }));
+  assert.doesNotMatch(ansicht('tab=bestellungen', geprueft, { belege: belege(true) }).html, /bq-abgleich|AB weicht ab/);
+});
+
+test('AB weicht ab ist immer als Plakette da: auch wenn ein anderer Grund die Ampel gewinnt oder die Bestellung abgehakt ist, sonst genau einmal', () => {
+  const mit = teil => ({ daten: { verfuegbar: true, belege: [{ id: 'alt', viewUrl: 'https://mail.example/alt' }, { id: 'neu', viewUrl: 'https://mail.example/neu' }],
+    abweichungen: [{ art: 'ab_pruefen', orderId: 'X', orderName: 'X', belegId: 'neu', datum: '2026-10-21', positionen: [{ lineItemId: 'L1', titel: 'Testteppich' }], ...teil }] } });
+  const abweichung = { stand: 'abweichung', verglichen: [], nichtVerglichen: [], zeilen: [{ art: 'abweichung', text: 'Menge weicht ab' }] };
+  const bestellt = { L1: { status: 'bestellt', bestelltAm: new Date().toISOString() } };
+  const plaketten = html => html.split('</span>AB weicht ab</span>').length - 1;
+  const zeig = (extra, teil = { befund: abweichung }, opt = {}) => ansicht('tab=bestellungen&bfilter=alle', [{ ...warenZeile('X', [wp('L1')], bestellt), orderId: 'X', ...extra }], { belege: mit(teil), lesend: false, ...opt }).html;
+  // Tabelle und Karte: je eine Plakette
+  assert.equal(plaketten(zeig({})), 2, 'gewinnt selbst: nicht doppelt');
+  const rueckruf = zeig({ rueckrufThema: 'Testthema' });
+  assert.match(rueckruf, /Rückruf offen/, 'die Rangfolge der Ampel bleibt');
+  assert.equal(plaketten(rueckruf), 2, 'roter Grund gewinnt');
+  const termin = zeig({ terminOffen: true });
+  assert.match(termin, /Liefertag mit Kunde ausmachen/);
+  assert.equal(plaketten(termin), 2, 'anderer gelber Zusatzgrund gewinnt');
+  assert.equal(plaketten(zeig({ abgehakt: { zeit: new Date().toISOString() } })), 2, 'abgehakt');
+  assert.equal(plaketten(zeig({ rueckrufThema: 'Testthema' }, { befund: { ...abweichung, stand: 'offen', zeilen: [{ art: 'offen', text: 'nicht prüfbar' }] } })), 0, 'nur bei Abweichung');
+
+  // aeltere AB wich ab, die neueste ist ungelesen (ohne Befund) oder nicht pruefbar
+  const aeltere = [{ ...abweichung, belegId: 'alt', datum: '2026-10-12' }];
+  const ungelesen = zeig({}, { aeltere });
+  assert.equal(plaketten(ungelesen), 2);
+  assert.match(ungelesen, /class="bq-handgriff">Auftragsbestätigung mit der Bestellung vergleichen</, 'die Bestellung ist dran, nicht nur beschriftet');
+  assert.match(ungelesen, /class="bq-ab-warn">Menge weicht ab</);
+  assert.match(ungelesen, /class="bq-ab-hinweis">Neuere AB vom  noch nicht geprüft</);
+  assert.match(ungelesen, /mail\.example\/alt"[^>]*>Ältere AB ansehen<[\s\S]*mail\.example\/neu"[^>]*>Neuere AB ansehen</);
+  assert.match(ungelesen, /data-ls-ab-beleg="neu"/, 'geprueft wird die neueste');
+  const offen = zeig({}, { aeltere, befund: { stand: 'offen', zeilen: [{ art: 'offen', text: 'Farbe <x>' }] } });
+  assert.match(offen, /noch nicht geprüft<[\s\S]*AB nicht ganz prüfbar: Farbe &lt;x&gt;</);
+  // weicht auch die neuere ab: beide Punkte, eine Plakette, ein Knopf je Ansicht
+  const beide = zeig({ rueckrufThema: 'Testthema' }, { aeltere, befund: { ...abweichung, zeilen: [{ art: 'abweichung', text: 'Farbe weicht ab' }] } });
+  assert.match(beide, />Menge weicht ab<[\s\S]*>Farbe weicht ab</);
+  assert.equal(plaketten(beide), 2);
+  assert.equal(beide.split('data-ls-ab-beleg="neu"').length - 1, 2);
+  assert.equal(plaketten(zeig({ rueckrufThema: 'Testthema' }, { aeltere, befund: { stand: 'passt', verglichen: ['Menge'], zeilen: [] } })), 2, 'neuere passt zu einer anderen Position');
+  assert.doesNotMatch(zeig({}, { aeltere }, { lesend: true }), /data-ls-ab-beleg/);
+  // neue Fassung derselben AB-Nummer, nicht pruefbar: eigener Wortlaut statt "Neuere AB"; beides zusammen nennt beides
+  const fassung = [{ ...aeltere[0], neuereFassung: '2026-10-21' }];
+  const f = zeig({}, { aeltere: fassung });
+  assert.equal(plaketten(f), 2);
+  assert.match(f, />Frühere Fassung der AB vom [^<]*<[\s\S]*>Menge weicht ab<[\s\S]*>Neuere Fassung vom [^<]*noch nicht prüfbar</);
+  assert.doesNotMatch(f, /Neuere AB vom/);
+  assert.match(zeig({}, { aeltere: [...fassung, ...aeltere] }), /Neuere Fassung vom [\s\S]*Neuere AB vom/);
+});
+
+test('Storno vom Lieferanten: Knopf "Storno erledigt" an der Bestellung, auch an abgehakten und versendeten; "lesen" sieht nur die Mail', () => {
+  const abw = (orderId, belegId) => ({ art: 'storno', orderId, orderName: orderId, belegId, lieferant: 'A', datum: '2026-10-21' });
+  const belege = { daten: { verfuegbar: true, belege: [{ id: 'm1', betreff: 'Storno <1>', viewUrl: 'https://mail.example/1' }, { id: 'm2' }, { id: 'm3' }, { id: 'm4' }],
+    abweichungen: [abw('OFFEN', 'm1'), abw('OFFEN', 'm2'), abw('VERSENDET', 'm3'), abw('ABGEHAKT', 'm4'), { ...abw('ANDERE', 'm9'), art: 'ab_pruefen' }] } };
+  const zeilen = [zeile('OFFEN'), zeile('VERSENDET', { datum: new Date().toISOString(), fulfillmentstatus: 'FULFILLED', fertig: true }), zeile('ABGEHAKT', { abgehakt: { zeit: new Date().toISOString() } }), zeile('ANDERE')];
+  const { html } = ansicht('tab=bestellungen', zeilen, { belege, lesend: false });
+  const arbeit = html.split('<details class="bq-erledigt"')[0];
+  for (const [order, beleg] of [['OFFEN', 'm1'], ['OFFEN', 'm2'], ['VERSENDET', 'm3'], ['ABGEHAKT', 'm4']]) {
+    // je einmal in der Tabelle (Desktop) und in der Karte (Handy)
+    assert.equal(arbeit.split(`data-bl-erledigt="${beleg}" data-bl-order="${order}"`).length - 1, 2, `${order}/${beleg}`);
+  }
+  assert.doesNotMatch(html, /data-bl-erledigt="m9"/);
+  assert.match(html, /href="https:\/\/mail\.example\/1"[^>]*title="Storno &lt;1&gt;"/);
+  assert.doesNotMatch(ansicht('tab=bestellungen&bfilter=fertig', zeilen, { belege }).html, /data-bq-toggle="VERSENDET"/, 'erledigt ist sie erst ohne offenes Storno');
+  const lesen = ansicht('tab=bestellungen', zeilen, { belege }).html;
+  assert.doesNotMatch(lesen, /data-bl-erledigt/);
+  assert.match(lesen, /https:\/\/mail\.example\/1/);
+  // nach dem Klick: der neue Stand ohne Storno - keine Ampel, kein Knopf, versendete wieder im Bereich "Abgehakt / versandt"
+  const danach = ansicht('tab=bestellungen', zeilen, { belege: { daten: { verfuegbar: true, belege: [], abweichungen: [] } }, lesend: false }).html;
+  assert.doesNotMatch(danach, /Storno vom Lieferanten|data-bl-erledigt/);
+  assert.match(danach.split('<details class="bq-erledigt"')[1], /data-bq-toggle="VERSENDET"/);
+  // vom Kunden stornierte Bestellung: kein Hinweis
+  assert.doesNotMatch(ansicht('tab=bestellungen&bfilter=alle', [zeile('OFFEN', { storniert: true })], { belege, lesend: false }).html, /data-bl-erledigt/);
+});
+
+test('Storno ohne Bestellung steht ueber der Liste, dorthin fuehrt der Link von "Heute" - nicht bei Suche, Sonderfiltern oder ohne Einkauf-Recht', () => {
+  const zeig = (query, opt) => ansicht(query, [zeile('OFFEN')], opt).html;
+  const html = zeig('tab=bestellungen');
+  assert.equal(html.split('OHNE-BESTELLUNG').length - 1, 1);
+  assert.ok(html.indexOf('OHNE-BESTELLUNG') < html.indexOf('Wir sind dran'), 'oben');
+  assert.match(zeig('tab=bestellungen&bfilter=alle'), /OHNE-BESTELLUNG/);
+  assert.match(ansicht('tab=bestellungen', []).html, /OHNE-BESTELLUNG/, 'auch ohne offene Bestellung');
+  for (const q of ['tab=bestellungen&bq=Test', 'tab=bestellungen&bfilter=fertig']) assert.doesNotMatch(zeig(q), /OHNE-BESTELLUNG/, q);
+  assert.doesNotMatch(zeig('tab=bestellungen', { einkaufRecht: false }), /OHNE-BESTELLUNG/);
+});
+
+test('Rueckfrage am Storno sagt, dass der Dienst danach wieder automatisch vermerken darf und keine Nachricht rausgeht', () => {
+  const belege = { daten: { verfuegbar: true, belege: [{ id: 'm1' }], abweichungen: [{ art: 'storno', orderId: 'OFFEN', orderName: 'OFFEN', belegId: 'm1', lieferant: 'A', datum: '2026-10-21' }] } };
+  const frage = ansicht('tab=bestellungen', [zeile('OFFEN')], { belege, lesend: false }).html.match(/data-bl-frage="([^"]*)"/)[1];
+  assert.match(frage, /^Storno zu OFFEN abhaken\?/);
+  assert.match(frage, /wieder automatisch vermerken/);
+  assert.match(frage, /keine Nachricht/);
+  assert.match(frage, /Zurücknehmen geht im Control Center nicht/);
 });

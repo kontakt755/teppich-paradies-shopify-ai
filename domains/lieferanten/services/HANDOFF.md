@@ -15,14 +15,14 @@ Nur Analyse, Read-only-Audit und Vorbereitung. **Keine Shopify-Aenderung.**
 
 | Ergebnis | Varianten | Produkte |
 |---|---:|---:|
-| freigabefaehig (SKU = Artikel bei A, Produktseite von A: 030 Wool & Sisal + Qualitaet, TTD „Maßteppich“) | 104 | 10 |
+| freigabefaehig (SKU = Artikel bei A, Produktseite von A: Kollektion + Qualitaet, TTD „Maßteppich“) | 104 | 10 |
 | belegt, aber SKU weicht ab — erst nach Korrektur | 56 | 4 |
-| ungeklaert (Sprint 027, Trend 026, Format 028, Atelier 30, Fliese) | – | 37 |
+| ungeklaert (fuenf uebrige Kollektionen, Fliese) | – | 37 |
 | nicht verfuegbar (Entwurf von Lieferant B) | – | 1 |
 | Kettelservice heute im Shop | 0 | 0 |
 
 Freigabefaehig: Wovena, Callista, Nordica, Woolara, Sisara, Sisola, Regalia, Boucella, Fibrella, Rubira.
-Nach SKU-Korrektur: Merinda (Denia), Lanova (Mavie), Lanetta (Lida), Vellana (Cosmo).
+Nach SKU-Korrektur: Merinda, Lanova, Lanetta, Vellana.
 Einzelnachweis: `kettelservice-varianten-beleg-2026-09-11.json` (lokal).
 
 ## Verbindliche Regeln des Inhabers (2026-09-11)

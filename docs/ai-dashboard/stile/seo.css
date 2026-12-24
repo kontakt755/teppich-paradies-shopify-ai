@@ -1,0 +1,21 @@
+/* Google-Suche (ansichten/seo.mjs). Nur Tokens aus app.css - keine festen Farben. */
+.seo-abschnitt { margin-top: 22px; }
+.seo-abschnitt h2, .seo-gruppe { margin: 0 0 4px; font-size: 1.05rem; }
+.seo-abschnitt h3 { margin: 0 0 6px; font-size: .95rem; }
+.seo-gruppe { margin-top: 26px; }
+.seo-gruppe + .seo-abschnitt { margin-top: 10px; }
+.seo-saetze { margin: 0 0 12px; padding-left: 20px; line-height: 1.7; overflow-wrap: anywhere; }
+.seo-hebel { margin: 0 0 4px; font-weight: 600; }
+.seo-text { min-width: 12rem; overflow-wrap: anywhere; }
+.seo-seiten { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.seo-paar { margin-top: 10px; }
+.seo-paar > summary { display: grid; gap: 2px; }
+.seo-paar-titel { font-weight: 600; overflow-wrap: anywhere; }
+.seo-tabelle th.num { text-align: right; }
+.seo-tabelle .small { font-weight: 400; }
+.seo-ruhe { margin-top: 10px; }
+.seo-ruhe h2 { margin: 0; font-size: 1rem; }
+.seo-ruhe p { margin: 2px 0 6px; }
+.seo-ruhe ul { margin: 0; padding-left: 18px; line-height: 1.7; overflow-wrap: anywhere; }
+@media (min-width: 1101px) { .seo-tabelle td.num { white-space: nowrap; } }
+@media (max-width: 1100px) { .seo-text { min-width: 0; } }

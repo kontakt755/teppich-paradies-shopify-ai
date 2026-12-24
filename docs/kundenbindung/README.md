@@ -11,7 +11,7 @@ Verwandte Dokumente: `marketingcodes-und-aktionen.md`, `automationen.md`,
 | Bereich | Befund | Quelle |
 |---|---|---|
 | Plan | Shopify Basic, eine Sprache (de), neue Kundenkonten | Admin API |
-| Kunden | 12 Kunden, **0 E-Mail-Abonnenten**, 1 Anmeldung wartet auf Bestätigung | Admin API |
+| Kunden | noch sehr wenige, **keine E-Mail-Abonnenten** | Admin API |
 | Double-Opt-in | In Shopify **aktiv** (Opt-in-Level `CONFIRMED_OPT_IN`, Status `PENDING` vorhanden) | Admin API |
 | Marketing-Häkchen im Checkout | vorhanden, **nicht vorausgewählt** (richtig so) | Admin, Checkout-Einstellungen |
 | E-Mail-Werkzeug | **keines installiert.** „Shopify Messaging" (früher Shopify Email) fehlt, damit gibt es auch keine Automationen | Admin, Marketing → Automatisierungen |
@@ -22,7 +22,7 @@ Verwandte Dokumente: `marketingcodes-und-aktionen.md`, `automationen.md`,
 | Newsletter im Theme | Horizon-Block `email-signup` existiert, ist **nirgends eingebunden**; kein Einwilligungstext | Repo |
 | Musterbestellung | fertig; jede Musterzeile trägt `_Quellprodukt`, `_Quellprodukt_ID`, `_Quellvariante_ID`, `_Produktlink`, `_Bild`, `Farbe` | Repo + echte Bestellungen |
 | Tracking | Google-&-YouTube-App sendet nur Merchant-Center-Ereignisse; ein Custom Pixel mit Tag-Manager-Container; **kein GA4, kein Ads-Conversion-Label, kein Meta-Pixel**. Theme sendet Lead-Ereignisse (`tp_lead_*`) | Live-HTML, Repo |
-| Funnel 30 Tage | 2.855 Sitzungen → 43 Warenkorb → 10 Checkout → **0 Käufe** | ShopifyQL |
+| Funnel 30 Tage | viele Sitzungen, wenige Warenkörbe, **noch keine Käufe** | ShopifyQL |
 | Ratgeber | Blog „News" leer, keine Ratgeber-Templates; „Service & Verlegung" enthält nur Dienstleistungsseiten | Admin API, Repo |
 | Strukturierte Daten | Organization/Store, Service, ProductGroup mit €/m², BreadcrumbList (nur Produktseite) – fehlerfrei | Live-Crawl |
 | Datenschutzerklärung | erwähnt **weder Newsletter noch Tag Manager/Google-Tag noch das Bewertungs-Widget** | Live-Text |

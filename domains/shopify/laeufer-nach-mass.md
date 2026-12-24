@@ -90,12 +90,12 @@ Die interne Bestellmail zeigt bei Längenware mit `Einfassung` die Zeile
 - **Einfassung:** Preis des Endkundenshops, 16,20 € je Meter Breite × Breite;
   67 cm wird wie 65 cm berechnet.
 - **Pauschale:** 14,99 € je Läufer.
-- **Einstandspreis je cm** = Coupon-Preis €/m² × Breite (m) × 1,04 × 0,85 / 100.
-  Shopify speichert den Einstandspreis nur auf zwei Nachkommastellen
-  (0,1253 → 0,13); die Marge im Admin weicht deshalb um bis zu 0,005 € je cm ab.
-  Maßgeblich ist die Formel bzw. die Preistabelle in den Lieferantenrohdaten.
-- Latex-Varianten, die der Endkundenshop nicht führt, sind nach der Regel
-  1,8 × Coupon-Preis berechnet.
+- **Einstandspreis je cm:** Die Formel steht nur privat in `lieferantendaten/PREISREGELN.md`
+  (Abschnitt Lieferant F); maßgeblich ist sie bzw. die Preistabelle in den Lieferantenrohdaten.
+  Shopify speichert den Einstandspreis nur auf zwei Nachkommastellen, die Anzeige im Admin weicht
+  deshalb leicht ab.
+- Latex-Varianten, die der Endkundenshop nicht führt, sind nach einer eigenen Regel berechnet
+  (ebenfalls dort).
 
 Preise ändern heißt Variantenpreise ändern: nur mit Freigabe des Inhabers.
 

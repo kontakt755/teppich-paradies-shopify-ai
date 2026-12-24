@@ -413,7 +413,9 @@ test('P2-4: interne Weiterleitung ist keine Antwort an den Kunden, Lieferantenma
       { an: ['kollegin@teppich-paradies.net'], betreff: 'WG: Angebot AG971', am: am(1), postfach: 'verkauf@' },
       { an: ['bestellung@lieferant-c.example'], betreff: 'Bestellung zu AG972', am: am(1), postfach: 'verkauf@' },
     ] });
-  assert.equal(s.p1, undefined, 'Weiterleitung an Kollegin und fremder Absender zaehlen nicht');
+  // Fremder Absender mit Nummer zaehlt seit PR 3528 (P2-1) als Antwort; die Weiterleitung an die Kollegin beantwortet nichts.
+  assert.equal(s.p1.kundeAm, new Date(am(2)).toISOString());
+  assert.equal(s.p1.wirAm, undefined, 'Weiterleitung an Kollegin zaehlt nicht');
   assert.equal(s.p2, undefined, 'Lieferant schreibt bzw. bekommt die Nummer: weder Kunde noch Antwort');
   // Gegenprobe: der Kunde selbst und unbekannter Kunde ohne hinterlegte Adresse zaehlen weiter.
   const t = mailStand({ angebote, kontakte, lieferanten: ['lieferant-c.example'],
@@ -512,12 +514,12 @@ test('R2-3: Privat-Mailanbieter gelten nie als gleiche Firmendomain', () => {
   const angebote = [{ id: 'f1', nummer: 'AG991', datum: tageVor(20), kontaktId: 'kf' }];
   for (const dom of ['vodafone.de', 'kabelmail.de', 'proton.me', 'ymail.com', 't-online.de', 'web.de', 'gmx.net', 'gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.de', 'icloud.com', 'me.com', 'yahoo.de', 'freenet.de', 'arcor.de', 'posteo.de', 'mailbox.org', 'aol.com']) {
     const s = mailStand({ angebote, kontakte: { kf: { emails: [`kunde@${dom}`] } },
-      eingang: [{ von: `fremder@${dom}`, betreff: 'AW: AG991', am: am(2), postfach: 'verkauf@' }] });
+      ausgang: [{ an: [`fremder@${dom}`], betreff: 'AW: AG991', am: am(2), postfach: 'verkauf@' }] });
     assert.equal(s.f1, undefined, dom);
   }
   const firma = mailStand({ angebote, kontakte: { kf: { emails: ['chef@baufirma.example'] } },
-    eingang: [{ von: 'buero@baufirma.example', betreff: 'AW: AG991', am: am(2), postfach: 'verkauf@' }] });
-  assert.equal(firma.f1.kundeAm, new Date(am(2)).toISOString(), 'echte Firmendomain zaehlt');
+    ausgang: [{ an: ['buero@baufirma.example'], betreff: 'AW: AG991', am: am(2), postfach: 'verkauf@' }] });
+  assert.equal(firma.f1.wirAm, new Date(am(2)).toISOString(), 'echte Firmendomain zaehlt');
 });
 
 test('R2-4: Angebot mit Termin und neuer Kundenmail ist nach "Gesprochen" wieder ausgeblendet', async () => {

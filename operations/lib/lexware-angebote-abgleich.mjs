@@ -9,7 +9,7 @@
  *   - verkauf@ (Laden-Postfach, laden-postfach.json): alle Ordner ausser Gesendet, Papierkorb, Entwuerfe, Spam
  *     fuer Kundenmails; "Gesendete Objekte" ueber gesendetAusLaden() fuer unsere Mails. EXAMINE und BODY.PEEK,
  *     nur Kopfzeilen (From, To, Subject, Date, Auto-Submitted).
- *   - kontakt@ (Gmail, nachfassen/postfach.json): Gmail-Suche nach Angebotsnummern und Kundenadressen, nur Kopfzeilen.
+ *   - kontakt@ nur mit eigenem Schalter `angeboteKontaktPostfach` (Standard aus, Inhaberfrage offen): Gmail-Suche nach Angebotsnummern und Kundenadressen, nur Kopfzeilen.
  *   - Kalender: die iCal-Adressen aus laufzettel/einstellungen.json (wie der Laufzettel).
  *
  * VERTRAULICH (Inhaber): Aus kontakt@ darf der Laden nur erfahren, DASS und WANN etwas kam oder beantwortet wurde,
@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { verbinde, anmelden, pruefe, imapText, suchErgebnis, mitNurLesen } from './imap-lesen.mjs';
 import { kopfzeilen, dekodiereKopf, internaldate, absenderAusFrom } from './laden-mails.mjs';
-import { gesendetAusLaden } from './freigabe-abgleich-laden.mjs';
+import { gesendetAusLaden, istWeiterleitung } from './freigabe-abgleich-laden.mjs';
 import { EIGENE_ABSENDER } from './zustellung-abgleich.mjs';
 import { leseIcs, agNummern } from './laufzettel.mjs';
 import { schreibeAngebote } from './lexware-angebote.mjs';
@@ -46,44 +46,121 @@ const MONAT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'O
 export const angeboteAbgleichPfad = dir => path.join(dir, 'lexware-angebote', 'abgleich.json');
 
 /** Abwesenheitsnotizen und andere Automatik sind keine Antwort des Kunden. */
-const AUTOMATIK_BETREFF = /abwesen|out of office|automatische antwort|auto(matic)?[- ]?reply|autoreply|nicht im b(ue|ü)ro|zustellung fehlgeschlagen|undeliver|delivery status|mail delivery/i;
+const AUTOMATIK_BETREFF = /^\s*unzustellbar\b|abwesen|out of office|automatische antwort|auto(matic)?[- ]?reply|autoreply|nicht im b(ue|ü)ro|zustellung fehlgeschlagen|undeliver|delivery status|mail delivery/i;
 export const istAutomatik = ({ betreff = '', autoSubmitted = '', precedence = '' } = {}) =>
   (autoSubmitted && !/^no$/i.test(autoSubmitted.trim())) || /auto_reply|bulk|junk|list/i.test(precedence) || AUTOMATIK_BETREFF.test(betreff);
 
 const adressenAus = text => (String(text ?? '').replace(/"(?:[^"\\]|\\.)*"/g, ' ').match(/[^\s<>,;()]+@[^\s<>,;()]+/g) || []).map(a => a.toLowerCase());
+/**
+ * Belegversand (Lexware, Shop) ist keine Antwort auf eine Kundenfrage: Betreff beginnt mit einer Belegart, auch "Ihre Rechnung"
+ * oder "2. Mahnung". "AW: Rechnung ..." ist eine Antwort. Im Zweifel bleibt "wartet" stehen: ein Fehlalarm ist besser als
+ * ein verlorener Kunde. "Angebot AG..." zaehlt weiter: ein erneut geschicktes Angebot ist eine Reaktion.
+ */
+const BELEGVERSAND = /^\s*(\d+\.\s*)?((ihre?|unsere?|neue)\s+)?([a-zäöüß]*rechnung(skorrektur)?|(auftrags|bestell|versand|liefer|zahlungs)best(ä|ae)tigung|(\S+\s+)?mahnung|zahlungserinnerung|lieferschein|gutschrift|stornierung|bestellung\s+#|sendungsverfolgung)(?![a-zäöüß])/i;
+
+/** Vergleichsform einer Adresse: klein; googlemail.com und gmail.com sind dasselbe Postfach. */
+export const adresseNorm = a => String(a ?? '').trim().toLowerCase().replace(/@googlemail\.com$/, '@gmail.com');
 const tag0 = datum => Date.parse(`${datum}T00:00:00`);
 
-/**
- * Reine Rechnung: Mailstand je Angebot.
- * Eine Mail gehoert zu einem Angebot, wenn ihr Betreff die Angebotsnummer nennt oder die Adresse des Kunden
- * (aus kontakte.json der Lexware-Routine) Absender bzw. Empfaenger ist. Kundenmails zaehlen ab dem Angebotstag,
- * per Adresse erst ab dem Folgetag (die Anfrage vom Angebotstag ist keine Antwort aufs Angebot).
- * @param {{ angebote: object[], kontakte: object, eingang: object[], ausgang: object[] }} p
- *   eingang: [{ von, betreff, am (ms), automatisch, postfach }] · ausgang: [{ an: [], betreff, am (ms), automatisch, postfach }]
- * @returns {Record<string, { kundeAm?: string, kundePostfach?: string, wirAm?: string, wirPostfach?: string }>}
- */
-export function mailStand({ angebote = [], kontakte = {}, eingang = [], ausgang = [], lieferanten = [] }) {
-  const lieferant = new Set(lieferanten.map(d => String(d).toLowerCase()));
-  const domain = x => String(x).split('@').at(-1);
-  const kundenAdressen = a => (kontakte[a.kontaktId]?.emails || []).map(e => String(e).toLowerCase()).filter(e => !EIGENE_ABSENDER.test(e));
+const domainVon = x => String(x).split('@').at(-1);
+
+/** Betreffs, mit denen wir eher Verleger und Lieferanten anschreiben als den Kunden. */
+const AN_DRITTE = /\b(termin|material|montage|einsatz|bestellung|lieferung|preisanfrage)/i;
+
+/** Alle Mailadressen aus den Lieferanten-Stammdaten (Felder `mail`, auch Vertreter mit Privatadresse) - keine davon ist ein Kunde. */
+export function lieferantenAdressen(wert) {
+  if (!wert || typeof wert !== 'object') return [];
+  return [...new Set(Object.entries(wert).flatMap(([k, w]) => (k === 'mail' ? (typeof w === 'string' ? adressenAus(w).map(adresseNorm) : lieferantenAdressen(w)) : lieferantenAdressen(w))))];
+}
+
+/** Wem gehoert eine Adresse: bekannte Adressen aus Lexware je Kontakt und die Pruefung "kann das der Kunde sein?". */
+function adressPruefung({ kontakte = {}, lieferanten = [] }) {
+  const lieferant = new Set(lieferanten.map(adresseNorm)); // Domains und einzelne Adressen
+  const kundenAdressen = a => (kontakte[a.kontaktId]?.emails || []).map(adresseNorm).filter(e => e && !EIGENE_ABSENDER.test(e));
   // Nummer im Betreff allein reicht nicht (Pruefung 23.12., P2-4): die Adresse muss zum Kunden passen - eine
   // bekannte Adresse oder dieselbe Firmendomain; ohne bekannte Adresse jeder Fremde ausser Lieferanten.
   // Eigene Adressen (interne Weiterleitung "WG: AG...") zaehlen nie.
   const vomKunden = (a, adr) => {
     if (!adr || EIGENE_ABSENDER.test(adr)) return false;
-    if (lieferant.has(domain(adr))) return false;
     const bekannt = kundenAdressen(a);
+    // Steht genau diese Adresse beim Kunden in Lexware, zaehlt sie auch bei einer Lieferantendomain.
+    if (bekannt.includes(adr)) return true;
+    if (lieferant.has(domainVon(adr)) || lieferant.has(adr)) return false;
     if (!bekannt.length) return true;
-    return bekannt.includes(adr) || (!PRIVATMAIL.has(domain(adr)) && bekannt.some(b => domain(b) === domain(adr)));
+    return !PRIVATMAIL.has(domainVon(adr)) && bekannt.some(b => domainVon(b) === domainVon(adr));
   };
+  // Mail mit der Angebotsnummer von einer Adresse, die Lexware nicht kennt (Adresse gewechselt, Partner antwortet).
+  const fremd = (a, adr) => Boolean(adr) && !EIGENE_ABSENDER.test(adr) && !lieferant.has(domainVon(adr)) && !lieferant.has(adr) && !vomKunden(a, adr);
+  return { kundenAdressen, vomKunden, fremd };
+}
+
+/** Angebote desselben Lexware-Kontakts gehoeren zusammen; ohne Kontakt steht jedes fuer sich. */
+const kontaktSchluessel = a => (a.kontaktId ? `k:${a.kontaktId}` : `a:${a.id}`);
+
+/**
+ * Kundenadressen aus dem Mailverkehr selbst (Fehlalarme 23.12.2026): Lexware kennt oft keine Adresse, oder die
+ * Kontaktablage ist noch nicht gefuellt. Schrieb der Kunde einmal mit der Angebotsnummer im Betreff, ist seine
+ * Adresse bekannt - und unsere spaetere Antwort OHNE Nummer wird erkannt. Gelernt wird nur, was eindeutig ist:
+ *   - Mail ab dem Angebotstag mit der Nummer im Betreff, von einer moeglichen Kundenadresse (vomKunden)
+ *   - nur wenn der Kunde nie mit der Nummer schrieb: unsere Mail mit der Nummer an genau einen Fremden. Keine
+ *     Weiterleitung und kein Betreff wie "Termin AG..." oder "Material fuer AG..." (AN_DRITTE) - die gehen an Verleger und
+ *     Lieferanten. Rutscht doch einer durch, gibt es hoechstens einen Fehlalarm; ein wartender Kunde geht nicht verloren
+ *   - die Adresse gehoert keinem anderen Kontakt, weder in Lexware noch gelernt
+ *   - ohne Adresse in Lexware bleibt genau eine uebrig; bei mehreren wird nicht geraten
+ * Nur im Speicher; gespeichert werden weiter nur Zeitpunkte.
+ * @returns {Map<string, Set<string>>} kontaktSchluessel -> Adressen (ohne die aus Lexware)
+ */
+export function gelernteAdressen({ angebote = [], kontakte = {}, eingang = [], ausgang = [], lieferanten = [] }) {
+  const { kundenAdressen, vomKunden } = adressPruefung({ kontakte, lieferanten });
+  const jeNummer = new Map();
+  const besitzer = new Map(); // Adresse -> Set der Kontakte, zu denen sie passt
+  const gehoert = (adr, k) => { if (!besitzer.has(adr)) besitzer.set(adr, new Set()); besitzer.get(adr).add(k); };
+  for (const [id, k] of Object.entries(kontakte)) for (const e of k?.emails || []) gehoert(adresseNorm(e), `k:${id}`);
+  for (const a of angebote) { const n = agSchluessel(a.nummer); if (n) jeNummer.set(n, [...(jeNummer.get(n) || []), a]); }
+  const vonIhm = new Map(), anIhn = new Map();
+  const lerne = (roh, m, adr) => {
+    for (const a of agNummern(m.betreff).flatMap(n => jeNummer.get(n) || [])) {
+      if (!(m.am >= tag0(a.datum)) || !vomKunden(a, adr)) continue;
+      const k = kontaktSchluessel(a);
+      gehoert(adr, k);
+      if (kundenAdressen(a).includes(adr)) continue;
+      if (!roh.has(k)) roh.set(k, { adressen: new Set(), inLexware: kundenAdressen(a).length > 0 });
+      roh.get(k).adressen.add(adr);
+    }
+  };
+  for (const m of eingang) if (Number.isFinite(m.am) && !m.automatisch) lerne(vonIhm, m, adresseNorm(m.von));
+  for (const m of ausgang) {
+    if (!Number.isFinite(m.am) || m.automatisch || istWeiterleitung(m.betreff) || AN_DRITTE.test(m.betreff)) continue;
+    const fremde = [...new Set((m.an || []).map(adresseNorm))].filter(x => x && !EIGENE_ABSENDER.test(x));
+    if (fremde.length === 1) lerne(anIhn, m, fremde[0]);
+  }
+  const aus = new Map();
+  for (const [k, { adressen, inLexware }] of new Map([...anIhn, ...vonIhm])) {
+    if (!inLexware && adressen.size > 1) continue;
+    const sicher = [...adressen].filter(x => besitzer.get(x).size === 1);
+    if (sicher.length) aus.set(k, new Set(sicher));
+  }
+  return aus;
+}
+
+/**
+ * Reine Rechnung: Mailstand je Angebot.
+ * Eine Mail gehoert zu einem Angebot, wenn ihr Betreff die Angebotsnummer nennt oder die Adresse des Kunden
+ * (aus kontakte.json der Lexware-Routine oder aus dem Mailverkehr gelernt, gelernteAdressen) Absender bzw. Empfaenger ist. Kundenmails zaehlen ab dem Angebotstag,
+ * per Adresse erst ab dem Folgetag (die Anfrage vom Angebotstag ist keine Antwort aufs Angebot).
+ * @param {{ angebote: object[], kontakte: object, eingang: object[], ausgang: object[] }} p
+ *   eingang: [{ von, betreff, am (ms), automatisch, postfach }] · ausgang: [{ an: [], betreff, am (ms), automatisch, postfach }]
+ * @returns {Record<string, { kundeAm?: string, kundePostfach?: string, wirAm?: string, wirPostfach?: string, fremdAm?: string, fremdPostfach?: string }>}
+ */
+export function mailStand({ angebote = [], kontakte = {}, eingang = [], ausgang = [], lieferanten = [] }) {
+  const { kundenAdressen, vomKunden, fremd } = adressPruefung({ kontakte, lieferanten });
+  const gelernt = gelernteAdressen({ angebote, kontakte, eingang, ausgang, lieferanten });
   const jeNummer = new Map();
   const jeAdresse = new Map();
   for (const a of angebote) {
     const n = agSchluessel(a.nummer);
     if (n) { if (!jeNummer.has(n)) jeNummer.set(n, []); jeNummer.get(n).push(a); }
-    for (const e of kontakte[a.kontaktId]?.emails || []) {
-      const k = String(e).toLowerCase();
-      if (EIGENE_ABSENDER.test(k)) continue;
+    for (const k of new Set([...kundenAdressen(a), ...(gelernt.get(kontaktSchluessel(a)) || [])])) {
       if (!jeAdresse.has(k)) jeAdresse.set(k, []);
       jeAdresse.get(k).push(a);
     }
@@ -98,20 +175,32 @@ export function mailStand({ angebote = [], kontakte = {}, eingang = [], ausgang 
     const perAdresse = new Set(adressen.flatMap(x => jeAdresse.get(x) || []));
     return { perNummer, perAdresse };
   };
+  const antwort = m => Number.isFinite(m.am) && !m.automatisch && !BELEGVERSAND.test(m.betreff || '');
+  const wirAn = new Map(); // Adresse -> unsere letzte Mail dorthin (keine Weiterleitung)
+  for (const m of ausgang) if (antwort(m) && !istWeiterleitung(m.betreff)) for (const x of (m.an || []).map(adresseNorm)) wirAn.set(x, Math.max(wirAn.get(x) || 0, m.am));
   for (const m of eingang) {
     if (!Number.isFinite(m.am) || m.automatisch) continue;
-    const von = String(m.von || '').toLowerCase();
+    const von = adresseNorm(m.von);
     if (!von || EIGENE_ABSENDER.test(von)) continue;
     const { perNummer, perAdresse } = treffer(m.betreff, [von]);
     for (const a of perNummer) if (m.am >= tag0(a.datum) && vomKunden(a, von)) merke(a.id, 'kunde', m.am, m.postfach);
+    // Fremde Adresse mit Nummer (Pruefung PR 3528, P2-1): zaehlt als Antwort, bis wir ihr geantwortet haben. Danach nur
+    // "nicht pruefbar" (`fremd`) - unsere Mail an diese Adresse darf eine offene Frage des Kunden selbst nicht verdecken.
+    for (const a of perNummer) {
+      if (!(m.am >= tag0(a.datum)) || !fremd(a, von)) continue;
+      if ((wirAn.get(von) || 0) > m.am) merke(a.id, 'fremd', m.am, m.postfach); else merke(a.id, 'kunde', m.am, m.postfach);
+    }
     for (const a of perAdresse) if (!perNummer.has(a) && m.am >= tag0(a.datum) + TAG_MS) merke(a.id, 'kunde', m.am, m.postfach);
   }
   for (const m of ausgang) {
-    if (!Number.isFinite(m.am) || m.automatisch) continue;
-    const an = (m.an || []).map(x => String(x).toLowerCase()).filter(x => x && !EIGENE_ABSENDER.test(x));
+    if (!antwort(m)) continue;
+    const an = (m.an || []).map(adresseNorm).filter(x => x && !EIGENE_ABSENDER.test(x));
     if (!an.length) continue;
     const { perNummer, perAdresse } = treffer(m.betreff, an);
-    for (const a of perNummer) if (an.some(x => vomKunden(a, x))) merke(a.id, 'wir', m.am, m.postfach);
+    // Die Nummer im Betreff allein macht den Empfaenger nicht zum Kunden (Pruefung PR 3521, P2-2): "WG: Angebot AG..." an den
+    // Verleger ist keine Antwort. Er muss aus Lexware bekannt oder gelernt sein, sonst bleibt "wartet" stehen.
+    const istKunde = (a, x) => (kundenAdressen(a).length > 0 && vomKunden(a, x)) || Boolean(gelernt.get(kontaktSchluessel(a))?.has(x));
+    for (const a of perNummer) if (an.some(x => istKunde(a, x))) merke(a.id, 'wir', m.am, m.postfach);
     for (const a of perAdresse) if (!perNummer.has(a)) merke(a.id, 'wir', m.am, m.postfach);
   }
   return stand;
@@ -161,7 +250,10 @@ export function eingangsOrdner(zeilen) {
   return aus;
 }
 
-/** verkauf@: Kopfzeilen aller Eingangsordner seit `seitMs`. Nur EXAMINE (muss [READ-ONLY] melden) und BODY.PEEK. */
+/**
+ * verkauf@: Kopfzeilen aller Eingangsordner seit `seitMs`. Nur EXAMINE (muss [READ-ONLY] melden) und BODY.PEEK.
+ * Der Laden legt auch eigene Antworten in Themenordner ab; darum kommen die Empfaenger (`an`) mit (abgelegteAntworten).
+ */
 export async function eingangLaden(zugang, seitMs, verbindeFn = verbinde) {
   const v = await verbindeFn({ host: zugang.host, port: zugang.port, zeitLimitMs: 180_000 });
   const aus = [];
@@ -174,7 +266,7 @@ export async function eingangLaden(zugang, seitMs, verbindeFn = verbinde) {
       if (!/\[READ-ONLY\]/i.test(ex.text || '')) throw new Error('Ordner nicht schreibgeschützt geöffnet – Abbruch');
       const uids = suchErgebnis(pruefe(await v.befehl(`UID SEARCH SINCE ${imapDatum(seitMs)}`), 'SEARCH').zeilen);
       for (let i = 0; i < uids.length; i += 200) {
-        const r = pruefe(await v.befehl(`UID FETCH ${uids.slice(i, i + 200).join(',')} (UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM REPLY-TO SUBJECT AUTO-SUBMITTED PRECEDENCE)])`), 'FETCH');
+        const r = pruefe(await v.befehl(`UID FETCH ${uids.slice(i, i + 200).join(',')} (UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM REPLY-TO TO CC SUBJECT AUTO-SUBMITTED PRECEDENCE)])`), 'FETCH');
         for (const e of r.eintraege) {
           if (!e.literale[0]) continue;
           const am = Date.parse(internaldate(/\bINTERNALDATE "([^"]*)"/i.exec(e.aussen)?.[1]) ?? '');
@@ -182,6 +274,7 @@ export async function eingangLaden(zugang, seitMs, verbindeFn = verbinde) {
           const k = kopfzeilen(e.literale[0].toString('utf8'));
           const betreff = dekodiereKopf(k.subject || '');
           aus.push({ von: absenderAusFrom(k['reply-to'] || k.from).adresse, betreff, am, postfach: 'verkauf@',
+            an: [...adressenAus(k.to), ...adressenAus(k.cc)],
             automatisch: istAutomatik({ betreff, autoSubmitted: k['auto-submitted'], precedence: k.precedence }) });
         }
       }
@@ -191,6 +284,9 @@ export async function eingangLaden(zugang, seitMs, verbindeFn = verbinde) {
   }
   return aus;
 }
+
+/** Eigene Mails an Fremde, die nicht mehr in "Gesendete Objekte", sondern in einem Themenordner liegen. */
+export const abgelegteAntworten = eingang => eingang.filter(m => EIGENE_ABSENDER.test(m.von || '') && (m.an || []).some(x => !EIGENE_ABSENDER.test(x)));
 
 /** Gmail-Suchbegriffe in Gruppen, damit keine Anfrage zu lang wird. */
 const gruppen = (liste, n = 40) => Array.from({ length: Math.ceil(liste.length / n) }, (_, i) => liste.slice(i * n, (i + 1) * n));
@@ -204,7 +300,9 @@ export async function kontaktMails(hauptZugang, { nummern = [], adressen = [], t
   const begriffe = [
     // "AG912" und "AG 912": Gmail sucht nach Woertern, beide Schreibweisen kommen in Betreffzeilen vor.
     ...[...new Set(nummern)].flatMap(n => [`subject:"${n}"`, `subject:"${n.replace(/^AG/, 'AG ')}"`]),
-    ...[...new Set(adressen)].filter(a => /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$/.test(a)).map(a => a.toLowerCase()),
+    ...[...new Set(adressen)].filter(a => /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$/.test(a))
+      // Gmail sucht Adressen woertlich: beide Schreibweisen desselben Postfachs.
+      .flatMap(a => { const n = adresseNorm(a); return n.endsWith('@gmail.com') ? [n, n.replace('@gmail.com', '@googlemail.com')] : [n]; }),
   ];
   if (!begriffe.length) return { eingang: [], ausgang: [] };
   return mitNurLesenFn(hauptZugang, async (s) => {
@@ -236,22 +334,27 @@ export async function kontaktMails(hauptZugang, { nummern = [], adressen = [], t
  * @param {object} p
  * @param {object} p.daten     Inhalt von offen.json
  * @param {object} p.kontakte  kontakte.json ({ kontaktId: { emails } })
+ * @param {boolean} [p.trocken]  nur rechnen: nichts schreiben, der Stand kommt als `stand` zurueck
  * @param {object} [p.deps]    { ladenZugang, hauptZugang, kalenderIcs: [url], holeIcs, eingangLadenFn, gesendetLadenFn, kontaktMailsFn }
  */
-export async function angeboteAbgleichen(datei, { daten, kontakte = {}, jetzt = new Date(), deps = {} } = {}) {
+export async function angeboteAbgleichen(datei, { daten, kontakte = {}, jetzt = new Date(), trocken = false, deps = {} } = {}) {
   const angebote = (daten?.angebote || []).filter(a => a.id && /^\d{4}-\d{2}-\d{2}$/.test(a.datum || ''));
   const alt = (() => { try { return JSON.parse(fs.readFileSync(datei, 'utf8')); } catch { return {}; } })();
   const fehler = [];
   const melde = (quelle, e) => fehler.push(`${quelle}: ${String(e?.message || e).split('\n')[0].slice(0, 80)}`);
   const seit = Math.max(Math.min(...angebote.map(a => tag0(a.datum)), jetzt.getTime()), jetzt.getTime() - ABGLEICH_TAGE * TAG_MS);
   const eingang = [], ausgang = [];
+  const nurInhaber = { eingang: [], ausgang: [] };
+  const lieferanten = deps.lieferantenDomains || [];
   let mailOk = false;
   let verkaufOk = false;
   const { ladenZugang = null, hauptZugang = null, kalenderIcs = [], holeIcs = null,
     eingangLadenFn = eingangLaden, gesendetLadenFn = gesendetAusLaden, kontaktMailsFn = kontaktMails } = deps;
   if (angebote.length && ladenZugang) {
     try {
-      eingang.push(...await eingangLadenFn(ladenZugang, seit));
+      const e = await eingangLadenFn(ladenZugang, seit);
+      eingang.push(...e);
+      ausgang.push(...abgelegteAntworten(e));
       ausgang.push(...(await gesendetLadenFn(ladenZugang, seit)).map(g => ({ ...g, postfach: 'verkauf@' })));
       mailOk = true; verkaufOk = true;
     } catch (e) { melde('verkauf@', e); }
@@ -259,10 +362,19 @@ export async function angeboteAbgleichen(datei, { daten, kontakte = {}, jetzt = 
   if (angebote.length && hauptZugang) {
     try {
       const nummern = angebote.map(a => agSchluessel(a.nummer)).filter(Boolean);
-      const adressen = angebote.flatMap(a => kontakte[a.kontaktId]?.emails || []);
-      const k = await kontaktMailsFn(hauptZugang, { nummern, adressen, tage: Math.ceil((jetzt.getTime() - seit) / TAG_MS) + 1 });
+      const tage = Math.ceil((jetzt.getTime() - seit) / TAG_MS) + 1;
+      const lerne = () => [...gelernteAdressen({ angebote, kontakte, eingang, ausgang, lieferanten })].flatMap(([, x]) => [...x]);
+      const adressen = [...new Set([...angebote.flatMap(a => kontakte[a.kontaktId]?.emails || []).map(adresseNorm), ...lerne()])];
+      const k = await kontaktMailsFn(hauptZugang, { nummern, adressen, tage });
       eingang.push(...k.eingang); ausgang.push(...k.ausgang);
       mailOk = true;
+      // Zweite Suche nur mit Adressen, die erst kontakt@ verraten hat (Kunde schrieb dorthin mit der Nummer, unsere
+      // Antwort traegt keine). Nur fuer den Inhaber-Stand: in der Laden-Sicht darf davon nichts ankommen.
+      const neu = lerne().filter(x => !adressen.includes(x));
+      if (neu.length) {
+        const z = await kontaktMailsFn(hauptZugang, { nummern: [], adressen: neu, tage });
+        nurInhaber.eingang.push(...z.eingang); nurInhaber.ausgang.push(...z.ausgang);
+      }
     } catch (e) { melde('kontakt@', e); }
   }
   const termine = [];
@@ -274,20 +386,25 @@ export async function angeboteAbgleichen(datei, { daten, kontakte = {}, jetzt = 
   // Zeitpunkt (`mailAm`, `kalenderAm`) bleibt dann der alte, damit die Ansicht "Stand von ..." zeigen kann.
   const mailFrisch = mailOk && !fehler.some(f => /^(verkauf|kontakt)@/.test(f));
   const kalenderFrisch = kalenderOk && !fehler.some(f => f.startsWith('Kalender'));
-  const mail = mailFrisch ? mailStand({ angebote, kontakte, eingang, ausgang, lieferanten: deps.lieferantenDomains || [] }) : (alt.mail || {});
+  // kontakt@ abgeschaltet und zugleich verkauf@ gestoert: der alte Stand enthaelt kontakt@ und muss weg - samt Zeitpunkt,
+  // sonst hiesse die Leere "keine Rueckmeldung" (Pruefung PR 3528, P2-3).
+  const mailLeeren = !mailFrisch && !hauptZugang && Boolean(alt.quellen?.kontakt);
+  const mail = mailFrisch ? mailStand({ angebote, kontakte, eingang: [...eingang, ...nurInhaber.eingang], ausgang: [...ausgang, ...nurInhaber.ausgang], lieferanten })
+    : (mailLeeren ? {} : (alt.mail || {}));
   // Sicht des Ladens (Mitarbeiter, Notzugang): Kundenmails nur aus verkauf@, aus kontakt@ nur unsere Antworten an
   // Adressen mit Ladenpost-Beleg (siehe ladenSicht). `belegt` kommt vom Aufrufer aus ladenSchriebAn().
   // Frisch fuer den Laden ist er, sobald verkauf@ antwortete: ein kontakt@-Ausfall darf in seiner Sicht keine Spur
   // hinterlassen (kein aelterer "Stand von", kein Fehlertext); dann fehlen dort nur die kontakt@-Antworten.
   const ladenFrisch = verkaufOk;
-  const laden = ladenFrisch ? mailStand({ angebote, kontakte, lieferanten: deps.lieferantenDomains || [], ...ladenSicht({ eingang, ausgang, belegt: deps.belegt }) }) : (alt.laden || {});
+  const laden = ladenFrisch ? mailStand({ angebote, kontakte, lieferanten, ...ladenSicht({ eingang, ausgang, belegt: deps.belegt }) }) : (alt.laden || {});
   const kalender = kalenderFrisch ? kalenderStand(angebote, termine) : (alt.kalender || {});
   const stand = { version: 1, stand: jetzt.toISOString(),
-    mailAm: mailFrisch ? jetzt.toISOString() : (alt.mailAm || null), ladenAm: ladenFrisch ? jetzt.toISOString() : (alt.ladenAm || null), kalenderAm: kalenderFrisch ? jetzt.toISOString() : (alt.kalenderAm || null),
+    // Ohne verkauf@ kein frischer Zeitpunkt: kontakt@ allein belegt kein "keine Rueckmeldung".
+    mailAm: mailFrisch && verkaufOk ? jetzt.toISOString() : (mailLeeren ? null : (alt.mailAm || null)), ladenAm: ladenFrisch ? jetzt.toISOString() : (alt.ladenAm || null), kalenderAm: kalenderFrisch ? jetzt.toISOString() : (alt.kalenderAm || null),
     mail, laden, kalender, fehler,
     quellen: { verkauf: Boolean(ladenZugang), kontakt: Boolean(hauptZugang), kalender: kalenderIcs.length } };
-  schreibeAngebote(datei, stand);
-  return { angebote: angebote.length, wartetMail: Object.keys(mail).length, termine: Object.keys(kalender).length, fehler };
+  if (!trocken) schreibeAngebote(datei, stand);
+  return { ...(trocken ? { stand } : {}), angebote: angebote.length, wartetMail: Object.keys(mail).length, termine: Object.keys(kalender).length, fehler };
 }
 
 /**
@@ -315,11 +432,11 @@ export function ladenSicht({ eingang = [], ausgang = [], belegt = null } = {}) {
 export function leseAbgleich(datei) {
   let text;
   try { text = fs.readFileSync(datei, 'utf8'); } catch (e) {
-    if (e?.code === 'ENOENT') return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, ladenAm: null, kalenderAm: null, fehler: [] };
-    return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, ladenAm: null, kalenderAm: null, fehler: [`abgleich.json nicht lesbar (${e?.code || e?.message})`] };
+    if (e?.code === 'ENOENT') return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, ladenAm: null, kalenderAm: null, fehler: [], quellen: {} };
+    return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, ladenAm: null, kalenderAm: null, fehler: [`abgleich.json nicht lesbar (${e?.code || e?.message})`], quellen: {} };
   }
   try {
     const d = JSON.parse(text);
-    return { mail: d.mail || {}, laden: d.laden || {}, kalender: d.kalender || {}, stand: d.stand || null, mailAm: d.mailAm || null, ladenAm: d.ladenAm || null, kalenderAm: d.kalenderAm || null, fehler: d.fehler || [] };
-  } catch { return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, ladenAm: null, kalenderAm: null, fehler: ['abgleich.json beschädigt – der nächste Abgleich schreibt sie neu'] }; }
+    return { mail: d.mail || {}, laden: d.laden || {}, kalender: d.kalender || {}, stand: d.stand || null, mailAm: d.mailAm || null, ladenAm: d.ladenAm || null, kalenderAm: d.kalenderAm || null, fehler: d.fehler || [], quellen: d.quellen || {} };
+  } catch { return { mail: {}, laden: {}, kalender: {}, stand: null, mailAm: null, ladenAm: null, kalenderAm: null, fehler: ['abgleich.json beschädigt – der nächste Abgleich schreibt sie neu'], quellen: {} }; }
 }

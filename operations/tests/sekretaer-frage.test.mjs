@@ -688,9 +688,9 @@ test('Antwortskript verschieben/zurueck: ruft den IMAP-Weg, schreibt das Journal
 });
 
 test('schwaerzen: Kundennummer beim Lieferanten bleibt stehen, Telefon daneben nicht (Test 07.12.)', () => {
-  const { text } = schwaerzen('Lieferant C: Kundennummer 0014334051. Kd.-Nr. TP050. Rückruf 0171 2345678.');
-  assert.match(text, /Kundennummer 0014334051/);
-  assert.match(text, /Kd\.-Nr\. TP050/);
+  const { text } = schwaerzen('Lieferant C: Kundennummer 0012345678. Kd.-Nr. KD050. Rückruf 0171 2345678.');
+  assert.match(text, /Kundennummer 0012345678/);
+  assert.match(text, /Kd\.-Nr\. KD050/);
   assert.match(text, /Rückruf \[Telefon\]/);
   assert.match(schwaerzen('Telefon 03301 123456').text, /\[Telefon\]/);
 });

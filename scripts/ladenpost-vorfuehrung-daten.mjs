@@ -39,7 +39,7 @@ const ruhe = async () => { for (let i = 0; i < 30; i += 1) await new Promise(r =
  * einen Mailserver anspricht) ist in der Attrappe neu geschrieben; der Test prueft das gegen die Aufrufe in
  * ladenpost-api.mjs.
  */
-export const REIN_LIB = Object.freeze(['ImapFehler', 'ladenpostFehlerText', 'kundenVerlauf', 'KEINE_ANTWORT', 'SHOP_ABSENDER']);
+export const REIN_LIB = Object.freeze(['ImapFehler', 'ladenpostFehlerText', 'kundenVerlauf', 'KEINE_ANTWORT', 'SHOP_ABSENDER', 'durchsuchbar']);
 export const REIN_SCHREIBEN = Object.freeze(['adressListe', 'sendeEinmal', 'dateiName']);
 
 /* ------------------------------------------------------------------ Dateien (erfunden, im Code erzeugt) */
@@ -173,10 +173,11 @@ export function attrappe({ dir, uhr }) {
       if (/@tippfehler\.example$/.test(ziel)) s.empfange({ adresse: 'mailer-daemon@mx.example.net', name: 'Mail Delivery System', betreff: `Unzustellbar: ${x.betreff}`, text: `Die Mail an ${ziel} konnte nicht zugestellt werden: Domain existiert nicht.` });
       return { hinweis: null };
     },
-    verschiebe: async (_, { id, ziel }) => {
+    verschiebe: async (_, { id, ziel, vorher }) => {
       const m = holen(id);
       const nach = ordnerAus(ziel);
       if (!nach) throw new echt.ImapFehler('Diesen Ordner gibt es nicht.');
+      await vorher?.(ordnerArt(nach));
       s.mails.delete(id);
       const neu = { ...m, id: s.neueId(), ordner: nach };
       s.mails.set(neu.id, neu);

@@ -88,9 +88,41 @@ export function vorgangStand({ vorgang = null, mails = [], lieferant = false, je
   // Kunde nach dem Setzen des Tages, gilt der Tag nicht mehr, auch wenn danach nur die Zustaendigkeit wechselte
   // (Monats-Haertetest: "Von … übernehmen" versteckte sonst eine neue Kundenmail bis zum Rueckruf-Tag).
   const tagGesetzt = (vorgang?.eintraege || []).filter(e => e.art === 'nachfassen' || e.art === 'rueckruf').at(-1);
-  const wiedermelden = art === 'wir' && hand?.art === 'wir' && zeit(hand) === max && vorgang?.nachfassenAm && !(tagGesetzt && zeit(ein) > zeit(tagGesetzt)) ? vorgang.nachfassenAm : null;
+  // Massgeblich ist, was der Setzende kannte (`tagGesehen` am Eintrag): ein Nachtrag, der waehrend des Klicks kam, hebt den
+  // Tag auch dann auf, wenn spaeter jemand ihn oeffnet und nur uebernimmt oder uebergibt (Pruefung PR 3549, Vorgang 57).
+  const wiedermelden = art === 'wir' && hand?.art === 'wir' && zeit(hand) === max && vorgang?.nachfassenAm && !(tagGesetzt && zeit(ein) > zeit({ am: tagGesetzt.tagGesehen || tagGesetzt.gesehen || tagGesetzt.am })) ? vorgang.nachfassenAm : null;
   const nachfassenAm = wiedermelden || (!wartet ? null : termin && (zeit(hand) === max || termin > ueblich) ? termin : ueblich);
   return { art, grund, am: new Date(max).toISOString(), wer: art === 'neu' ? null : vorgang?.wer || null, ...frist(nachfassenAm, jetzt), ...(wiedermelden ? { wiedermelden: true } : {}) };
+}
+
+/** Klicks rechts, nach denen der Kunde nicht mehr unter "Kunde wartet auf uns" steht. */
+export const SCHLIESST = Object.freeze(['nachfassen', 'rueckruf', 'warten-kunde', 'warten-lieferant', 'erledigt', 'meldet-sich']);
+/**
+ * Kundenmails seit unserem letzten Schritt (Mail von uns, Antwort aus dem Hauptpostfach, ein Klick aus SCHLIESST): `neu`
+ * alle, `ungeoeffnet` die ausser der offenen Mail, die niemand geoeffnet hat (im Postfach ungelesen und an diesem Platz
+ * nicht geoeffnet). Ist die neueste Mail offen, gilt die ganze rechte Spalte als gesehen; ohne diese Zahl verschwand eine
+ * aeltere, nie geoeffnete Mail mit dem Klick aus "zu tun" (Weg 16). Ist eine aeltere Mail offen, gilt nur sie als gesehen,
+ * und die neuere haelt den Kunden ohnehin in "zu tun": dann 0.
+ * Eine Mail aus der Ladenpost zaehlt ab dem Stand, den der Absender kannte: was beim Schreiben kam, ist noch neu.
+ * Mails, die mehr als AELTER_TAGE vor der neuesten Kundenmail kamen, zaehlen nicht (sonst fragte eine monatealte,
+ * nie geoeffnete Mail bei jedem Kunden ohne frueheren Schritt). Gemessen an der neuesten Mail, nicht an der Uhr.
+ * Ohne Kennzeichen "gelesen" (Kontaktformular, Adresse mit Sonderzeichen, Suche gestoert) gilt eine Mail als ungeoeffnet,
+ * solange sie nicht an diesem Platz geoeffnet wurde: lieber einmal zu oft gefragt.
+ */
+export function ungeoeffneteMails({ verlauf = [], eintraege = [], offen = null, geoeffnet = new Set() } = {}) {
+  const zeit = x => Date.parse(x || '') || 0;
+  const gesendet = eintraege.filter(e => e.art === 'gesendet' && e.gesehen);
+  const ab = x => gesendet.find(e => Math.abs(zeit(e.am) - zeit(x.am)) <= 120_000)?.gesehen || x.am;
+  const juengste = verlauf.filter(x => x.art === 'ein' && x.id).reduce((a, x) => (!a || zeit(x.am) > zeit(a.am) ? x : a), null);
+  if (!juengste) return { neu: 0, ungeoeffnet: 0, ids: [] };
+  const grenze = Math.max(zeit(juengste.am) - AELTER_TAGE * TAG_MS, ...verlauf.filter(x => x.art === 'aus' || x.art === 'haupt').map(x => zeit(ab(x))), ...eintraege.filter(e => SCHLIESST.includes(e.art) || e.art === 'gesendet').map(e => zeit(e.gesehen || e.am)));
+  const neu = verlauf.filter(x => x.art === 'ein' && x.id && zeit(x.am) > grenze);
+  // Nur eine wirklich aeltere Kundenmail zaehlt als "aeltere offen". Unsere eigene Mail (die Zeile fuehrt nach einem
+  // Nachtrag beim Schreiben dorthin) oder eine Kundenmail derselben Sekunde ist kein Grund, nicht zu fragen (Pruefung PR 3553).
+  if (offen && verlauf.some(x => x.art === 'ein' && x.id === offen && zeit(x.am) < zeit(juengste.am))) return { neu: neu.length, ungeoeffnet: 0, ids: [] };
+  // `ids`: genau die Mails, nach denen die Rueckfrage fragt; der Verlauf beim Kunden markiert sie (CC-RUNDGANG A7).
+  const ids = neu.filter(x => x.id !== offen && x.gelesen !== true && !geoeffnet.has(x.id)).map(x => x.id);
+  return { neu: neu.length, ungeoeffnet: ids.length, ids };
 }
 
 /** Reihenfolge der Arbeitsliste: Faelliges und Wartendes mit dem aeltesten zuerst, Erledigtes mit dem neuesten. */
@@ -111,6 +143,30 @@ export function zeitWort(iso, jetzt = new Date()) {
   const vorn = tag === tagVon(jetzt) ? 'heute' : tag === tagPlus(jetzt, -1) ? 'gestern' : `${tagKurz(tag)}${tag.slice(0, 4) === tagVon(jetzt).slice(0, 4) ? '' : tag.slice(2, 4)}`;
   return `${vorn} ${uhrVon(d)}`;
 }
+/** Unzustellbar-Meldungen des Mailservers (mailer-daemon@, postmaster@): kein Kunde, der wartet (CC-RUNDGANG A8). */
+export const UNZUSTELLBAR = /^(?:mailer-daemon|postmaster)@/i;
+/**
+ * Bloss verzoegert, nicht gescheitert: der Mailserver versucht es weiter. Nur wenn der Betreff am Anfang die Vorlage einer
+ * Verzoegerungsmeldung traegt ("Delivery Status Notification (Delay)", "Delayed Mail", "Delivery delayed:", "Zustellung
+ * verzögert:", "Warning: could not send message …") und nirgends ein Wort fuer Fehlschlag vorkommt. Hinten haengen Server
+ * oft den Originalbetreff an ("Unzustellbar: Ihre Lieferung verzögert sich"); der zaehlt nicht (Pruefung PR 3564).
+ * Grundsatz: eine endgueltig unzustellbare Mail erscheint nie als verzoegert, im Zweifel "Mail kam nicht an".
+ */
+const VERZOEGERT_ANFANG = /^\s*(?:delivery status notification \(delay\)|delayed mail\b|(?:mail )?delivery delayed\b|zustellung verz(?:ö|oe)gert\b|warning: could not send message\b|warning: message \S+ delayed\b)/i;
+// Woerter fuer einen endgueltigen Fehlschlag, je Eintrag ein Teil des Musters (Pruefung PR 3564, Runde 2: 23 fehlten).
+// "still being retried" bleibt eine Verzoegerung, "no longer being retried" nicht.
+const FEHLSCHLAG_WOERTER = [
+  'unzustellbar', 'undeliver', 'fail', 'fehlgeschlagen', 'returned', 'giving up', 'nicht zugestellt', 'abgewiesen',
+  'zur(?:ü|ue)ckgewiesen',
+  '\\brejected\\b', '\\brefused\\b', '\\bbounced?\\b', '\\bblocked\\b', '\\bexpired\\b', '\\btimed? ?out\\b',
+  '\\bgave up\\b', '\\bdropped\\b', '\\bnot (?:been )?delivered\\b',
+  '\\b(?:could not|couldn\'t|cannot|can\'t|can not|unable to) (?:be )?deliver', 'no longer being retried',
+  '\\bpermanent (?:error|failure)\\b', '\\b(?:user|recipient|mailbox) unknown\\b', '\\bunknown (?:user|recipient)\\b',
+  'abgelehnt', 'abgebrochen', 'aufgegeben', 'gescheitert', 'nicht zustellbar', 'nicht m(?:ö|oe)glich',
+  'zur(?:ü|ue)ckgesandt', 'empf(?:ä|ae)nger unbekannt',
+];
+const FEHLSCHLAG = new RegExp(FEHLSCHLAG_WOERTER.join('|'), 'i');
+export const nurVerzoegert = betreff => VERZOEGERT_ANFANG.test(String(betreff || '')) && !FEHLSCHLAG.test(String(betreff || ''));
 const ANRUF = Object.freeze({ angerufen: 'angerufen', 'nicht-erreicht': 'nicht erreicht', rueckruf: 'Rückruf vereinbart', 'im-laden': 'war im Laden' });
 
 /**
@@ -119,23 +175,29 @@ const ANRUF = Object.freeze({ angerufen: 'angerufen', 'nicht-erreicht': 'nicht e
  * (hebt die Ansicht hervor). Erwartet die Zeile aus /api/laden/post-vorgaenge (stand, letzte, uebergabe, schreibt).
  * @returns {{text: string, wichtig: boolean}[]}
  */
-export function statusTeile(v, { ich = '', jetzt = new Date() } = {}) {
+export function statusTeile(v, { ich = '', platz = '', jetzt = new Date() } = {}) {
   const s = v.stand; const l = v.letzte || {};
   const teile = [];
   const dazu = (text, wichtig = false) => teile.push({ text, wichtig });
-  for (const w of v.schreibt || []) if (w.wer !== ich) dazu(`${w.wer} schreibt gerade (seit ${uhrVon(w.seit)} Uhr)`, true);
+  // `platz`: Kennung dieses Browsers. Derselbe Name an einem anderen Platz ist nicht "du" (Gegenpruefung P2-2).
+  const anderswo = p => Boolean(platz && p && p !== platz);
+  for (const w of v.schreibt || []) if (w.wer !== ich || anderswo(w.platz)) dazu(`${w.wer}${w.wer === ich ? ' an einem anderen Platz' : ''} schreibt gerade (seit ${uhrVon(w.seit)} Uhr)`, true);
   // Unklarer Versand: bleibt sichtbar, bis jemand rechts klaert, ob die Mail ankam.
   for (const u of v.unklar || []) dazu(`Mail von ${u.wer} ${zeitWort(u.am, jetzt)}: unklar, ob sie rausging`, true);
   if (s.art === 'erledigt') { dazu(`erledigt ${zeitWort(s.am, jetzt)}${l.erledigt?.wer ? ` (${l.erledigt.wer})` : ''}`); return teile; }
   const offen = s.art === 'neu' || (s.art === 'wir' && !s.wiedermelden);
   if (v.ohneVertretung) dazu(`${v.ohneVertretung.wer} ist nicht da${v.ohneVertretung.bis ? ` (bis ${tagKurz(v.ohneVertretung.bis)})` : ''}`, true);
   else if (v.uebergabe) dazu(v.uebergabe.an === ich ? `von ${v.uebergabe.von} an dich übergeben` : `von ${v.uebergabe.von} an ${v.uebergabe.an} übergeben`, v.uebergabe.an === ich);
-  else if (s.wer) dazu(s.wer === ich ? 'du kümmerst dich' : `${s.wer} kümmert sich`);
+  else if (s.wer) dazu(s.wer === ich && !anderswo(v.werPlatz) ? 'du kümmerst dich' : `${s.wer}${s.wer === ich ? ' an einem anderen Platz' : ''} kümmert sich`);
   else if (offen) dazu('niemand kümmert sich');
+  // Mehrere Kundenmails seit unserem letzten Schritt (`neueMails` aus der Uebersicht): vor "Erledigt" in der Zeile alle ansehen.
+  if (offen && v.neueMails > 1) dazu(`${v.neueMails} neue Mails`, true);
+  const meldung = UNZUSTELLBAR.test(v.adresse || '');
   if (l.antwort) dazu(`geantwortet ${zeitWort(l.antwort.am, jetzt)}${l.antwort.haupt ? ' aus kontakt@' : l.antwort.wer ? ` (${l.antwort.wer})` : ''}`);
-  else if (['neu', 'wir'].includes(s.art)) dazu('noch nicht geantwortet');
+  else if (['neu', 'wir'].includes(s.art) && !meldung) dazu('noch nicht geantwortet');
   if (l.anruf) dazu(`${ANRUF[l.anruf.art] || 'angerufen'} ${zeitWort(l.anruf.am, jetzt)}${l.anruf.wer ? ` (${l.anruf.wer})` : ''}`);
-  if (s.art === 'neu' || (offen && s.grund)) dazu(`Kunde wartet seit ${zeitWort(s.am, jetzt)}`, true);
+  if (meldung && (s.art === 'neu' || (offen && s.grund))) dazu(`${v.nurVerzoegert === true ? 'Zustellung verzögert' : 'Mail kam nicht an'} (gemeldet ${zeitWort(s.am, jetzt)})`, true);
+  else if (s.art === 'neu' || (offen && s.grund)) dazu(`Kunde wartet seit ${zeitWort(s.am, jetzt)}`, true);
   else if (offen) dazu(`wir sind dran seit ${zeitWort(s.am, jetzt)}`, true);
   else if (s.art === 'kunde') dazu('wartet auf Kunde');
   else if (s.art === 'lieferant') dazu('wartet auf Lieferant');

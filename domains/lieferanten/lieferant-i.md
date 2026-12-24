@@ -29,15 +29,8 @@ Dienst-Checkout) und im Shop-Admin (Vendor, Metaobjekt `tp_lieferant` Handle
 
 ## Preis (Inhaber 2026-10-22)
 
-```
-VK brutto = (EK netto + 8,50 € Versand) × 2,0 × 1,19, aufgerundet auf ,99
-```
+Die Preisregel steht nur privat in `lieferantendaten/PREISREGELN.md` (Abschnitt Lieferant I).
 
-- 8,50 € netto je Paket: in allen 32 Portal-Bestellungen 2022–2026 (auch 280 × 370 cm
-  und Lieferung an eine Privatadresse); mehrere Pakete = Vielfache. Lieferseite und AGB
-  nennen keinen Betrag („individuell festgelegt“).
-- Faktor 2,0: Median VK netto / EK der 76 Teppiche in Standardgroessen (Spanne 1,7–2,5).
-- Beispiele: EK 19,44 → 66,99 €; EK 55,57 → 152,99 €; EK 80,62 → 212,99 €.
 - Der Listen-EK liegt teils ueber den zuletzt bezahlten Portalpreisen; bei einer neuen
   Preisliste Preise neu rechnen (Freigabe Inhaber, AGENTS.md).
 

@@ -6,13 +6,24 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { betreffMit, gruppeVon, kurzZeit, offenerPlatzhalter, teileZitat, verlaufMit, verlinkt, vorgangStand } from '../lib/ladenpost.mjs';
+import { EventEmitter } from 'node:events';
+import { SCHLIESST, betreffMit, gruppeVon, kurzZeit, offenerPlatzhalter, teileZitat, ungeoeffneteMails, verlaufMit, verlinkt, vorgangStand } from '../lib/ladenpost.mjs';
 import { createLadenpost } from '../../../scripts/ladenpost-api.mjs';
 import * as echt from '../../../operations/lib/ladenpost.mjs';
 import * as schreib from '../../../operations/lib/ladenpost-schreiben.mjs';
 import { leseVorgaenge, vorgaengePfad } from '../../../operations/lib/ladenpost-vorgaenge.mjs';
 import { ladenPostfachPfad } from '../../../operations/lib/laden-mails.mjs';
 import { lesePostfach, postfachPfad } from '../../../operations/lib/nachfass-versand.mjs';
+
+// Postfach nicht erreichbar, ohne Netz: die Verbindung meldet sofort denselben Fehler wie ein unbekannter Server
+// (getaddrinfo ENOTFOUND). So laeuft der echte Abruf samt Fehlerweg, aber kein Test haengt an der Namensaufloesung.
+const nichtErreichbar = () => {
+  const sock = new EventEmitter();
+  sock.write = () => true;
+  sock.destroy = () => {};
+  process.nextTick(() => sock.emit('error', Object.assign(new Error('getaddrinfo ENOTFOUND imap.example.invalid'), { code: 'ENOTFOUND' })));
+  return sock;
+};
 
 const ordner = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-ladenpost-'));
@@ -57,7 +68,8 @@ test('Kunde: Akte ueber die Adresse, bei Shop-Mails ueber die Bestellnummer; Aus
 
 test('Fehler: nie 502 (gilt als Neustart), ohne Zugangsdatei ein klarer Satz, kurze Suche abgelehnt', async () => {
   const dir = ordner();
-  const lib = { ...echt, ordnerListe: async () => { throw new Error('ECONNRESET geheim'); } };
+  // mailLesen bleibt der echte Abruf; nur die Verbindung ist ersetzt (Server nicht erreichbar).
+  const lib = { ...echt, ordnerListe: async () => { throw new Error('ECONNRESET geheim'); }, mailLesen: (z, a, o) => echt.mailLesen(z, a, { ...o, verbinden: nichtErreichbar }) };
   const post = createLadenpost({ api: {}, dir: () => dir, lib });
   await assert.rejects(post.ordner(), e => e.status === 503 && !/geheim/.test(e.message));
   await assert.rejects(post.liste({ q: 'ab' }), e => e.status === 400);
@@ -130,7 +142,7 @@ test('Senden: prueft vor dem Versand, traegt danach den Stand ein, zweiter Klick
   const dir = ordner();
   fs.writeFileSync(path.join(dir, 'laden-personen.json'), '["Person A"]');
   const gesendet = [];
-  const lib = { ...echt, mailLesen: async () => ({ gegenueber: { name: 'T', adresse: 'kunde@example.com' }, von: { name: 'T', adresse: 'kunde@example.com' }, betreff: 'Frage', am: '2026-12-20T10:00:00Z', text: 'Passt das?', an: 'laden@example.invalid', messageId: '<a@example.com>', referenzen: [], dateien: [] }) };
+  const lib = { ...echt, mailLesen: async () => ({ gegenueber: { name: 'T', adresse: 'kunde@example.com' }, von: { name: 'T', adresse: 'kunde@example.com' }, betreff: 'Frage', am: '2026-12-20T10:00:00Z', text: 'Passt das?', an: 'laden@example.invalid', messageId: '<a@example.com>', referenzen: [], dateien: [] }), juengsteMails: async () => [], mailsMit: async () => [] };
   const schreiben = { ...schreib, sendeLadenmail: async (_, m) => { gesendet.push(m); return { hinweis: null }; } };
   const post = createLadenpost({ api: { kundenDetail: () => ({}), kundenSuche: () => ({}) }, dir: () => dir, lib, schreiben });
   const gut = { sendeId: 'abcdefgh-12345678', art: 'antwort', id: 'a', an: 'kunde@example.com', kopie: '', betreff: 'AW: Frage', text: 'Ja.', wer: 'Person A' };
@@ -213,21 +225,24 @@ test('Stand: eine Mail, die beim Klick noch niemand kannte, bleibt offen', () =>
   assert.equal(vorgangStand({ vorgang: { ...v, antwortAm: '2026-12-22T11:00:00Z' }, jetzt, mails: [] }).art, 'wir', 'aelter als das Fenster der Uebersicht');
 });
 
-const sendeAufbau = (mail = {}, sende = async () => ({ hinweis: null })) => {
+const sendeAufbau = (mail = {}, sende = async () => ({ hinweis: null }), libExtra = {}) => {
   const dir = ordner();
   fs.writeFileSync(path.join(dir, 'laden-personen.json'), '["Person A"]');
   fs.writeFileSync(path.join(dir, 'ladenpost-signatur.txt'), 'Testladen');
   const gesendet = [];
   const m = { gegenueber: { name: 'T', adresse: 'kunde@example.com' }, antwortAn: ['kunde@example.com'], von: { name: 'T', adresse: 'kunde@example.com' }, betreff: 'Frage', am: '2026-12-20T10:00:00Z', text: 'x', an: 'laden@example.invalid', messageId: '<a@example.com>', referenzen: [], dateien: [], beantwortet: false, ...mail };
-  const post = createLadenpost({ api: { kundenDetail: ({ key }) => (key === 'email:kunde@example.com' ? AKTE : { verfuegbar: false }), kundenSuche: () => ({ treffer: [{ key: 'email:kunde@example.com', bestellungen: [{ name: '#1000' }] }] }) }, dir: () => dir, lib: { ...echt, mailLesen: async () => m, juengsteMails: async () => [] }, schreiben: { ...schreib, sendeLadenmail: async (_, x) => { gesendet.push(x); return sende(); } } });
+  const post = createLadenpost({ api: { kundenDetail: ({ key }) => (key === 'email:kunde@example.com' ? AKTE : { verfuegbar: false }), kundenSuche: () => ({ treffer: [{ key: 'email:kunde@example.com', bestellungen: [{ name: '#1000' }] }] }) }, dir: () => dir, lib: { ...echt, mailLesen: async () => m, juengsteMails: async () => [], mailsMit: async () => [], ...libExtra }, schreiben: { ...schreib, sendeLadenmail: async (_, x) => { gesendet.push(x); return sende(); } } });
   return { post, m, gesendet, gut: { sendeId: 'abcdefgh-12345678', art: 'antwort', id: 'a', an: 'kunde@example.com', kopie: '', betreff: 'AW: Frage', text: 'Ja.', wer: 'Person A' } };
 };
 
-test('Senden: schon beantwortet fragt nach, auch bei zwei gleichzeitigen Antworten; Wiederholung derselben Mail nicht', async () => {
+// Zeitgrenze: faellt die Sperre weg, wartet ein Test sonst endlos auf den Mailserver-Ersatz und die CI haengt.
+test('Senden: schon beantwortet fragt nach, auch bei zwei gleichzeitigen Antworten; Wiederholung derselben Mail nicht', { timeout: 10_000 }, async () => {
   let frei; const warte = new Promise(r => { frei = r; });
-  const a = sendeAufbau({}, () => warte);
+  // Ohne feste Wartezeit: die zweite Antwort startet erst, wenn die erste wirklich beim Mailserver ist (CI-Lauf 51532379856).
+  let imVersand; const drin = new Promise(r => { imVersand = r; });
+  const a = sendeAufbau({}, () => { imVersand(); return warte; });
   const erste = a.post.senden(a.gut);
-  await new Promise(r => { setTimeout(r, 20); });
+  await drin;
   await assert.rejects(a.post.senden({ ...a.gut, sendeId: 'zweiter0-12345678' }), e => e.status === 409 && /noch nicht raus/.test(e.message));
   frei({ hinweis: null }); await erste;
   a.m.beantwortet = true;
@@ -235,6 +250,38 @@ test('Senden: schon beantwortet fragt nach, auch bei zwei gleichzeitigen Antwort
   await assert.rejects(a.post.senden({ ...a.gut, sendeId: 'dritter0-12345678' }), e => e.status === 409);
   await a.post.senden({ ...a.gut, sendeId: 'vierter0-12345678', beantwortet: true });
   assert.equal(a.gesendet.length, 2);
+});
+
+test('Senden: zwei gleichzeitige Antworten, die zweite ist zuerst an der Sperre: genau eine geht raus, die erste fragt nach', { timeout: 10_000 }, async () => {
+  let frei; const warte = new Promise(r => { frei = r; });
+  let imVersand; const drin = new Promise(r => { imVersand = r; });
+  // Die erste haengt beim Lesen der Mail, bis die zweite schon beim Mailserver ist.
+  let weiter; const halt = new Promise(r => { weiter = r; });
+  let gelesen = 0;
+  const a = sendeAufbau({}, () => { imVersand(); return warte; }, { mailLesen: async () => { gelesen += 1; if (gelesen === 1) await halt; return a.m; } });
+  const erste = a.post.senden(a.gut);
+  const zweite = a.post.senden({ ...a.gut, sendeId: 'zweiter0-12345678' });
+  await drin;
+  weiter();
+  await assert.rejects(erste, e => e.status === 409 && /noch nicht raus/.test(e.message) && e.extra?.konflikt?.includes('antwort:a:zweiter0-12345678'));
+  frei({ hinweis: null });
+  assert.equal((await zweite).gesendet, true);
+  assert.equal(a.gesendet.length, 1, 'genau eine Mail raus');
+});
+
+test('Senden: zwei Antworten im selben Augenblick: Prüfung und Sperre ohne Lücke, genau eine geht raus', { timeout: 10_000 }, async () => {
+  let frei; const warte = new Promise(r => { frei = r; });
+  let zweimal; const doppelt = new Promise(r => { zweimal = r; });
+  let zahl = 0;
+  const a = sendeAufbau({}, () => { zahl += 1; if (zahl === 2) zweimal(); return warte; });
+  const beide = [a.post.senden(a.gut), a.post.senden({ ...a.gut, sendeId: 'zweiter0-12345678' })];
+  // Entweder lehnt eine ab, oder beide sind beim Mailserver (dann gaebe es die Luecke).
+  const ausgang = await Promise.race([...beide.map(p => p.then(() => new Promise(() => {}), e => e)), doppelt.then(() => 'beide beim Mailserver')]);
+  assert.ok(ausgang?.status === 409 && /noch nicht raus/.test(ausgang.message), String(ausgang?.message || ausgang));
+  frei({ hinweis: null });
+  const r = await Promise.allSettled(beide);
+  assert.deepEqual(r.map(x => x.status).sort(), ['fulfilled', 'rejected']);
+  assert.equal(a.gesendet.length, 1, 'genau eine Mail raus');
 });
 
 test('Bestellmail des Shops: Antwort an den Kunden der Bestellung, nie an den Automaten', async () => {
@@ -286,7 +333,7 @@ test('Arbeitsliste: Einsortieren, Alter, Weiterleiten, Unzustellbares, Hauptpost
   let jetzt = new Date('2026-12-22T10:00:00Z');
   const ein = (id, adresse, am, mehr = {}) => ({ id, adresse, am, name: '', betreff: id, vonUns: false, posteingang: true, ...mehr });
   let mails = [ein('neu', 'neu@example.com', '2026-12-22T09:00:00Z'), ein('alt', 'alt@example.com', '2026-11-25T09:00:00Z'), ein('rechnung', 'noreply@example.org', '2026-12-22T08:00:00Z'), ein('bounce', 'mailer-daemon@example.net', '2026-12-22T08:30:00Z')];
-  const lib = { ...echt, juengsteMails: async () => mails.map(m => ({ ...m })), mailLesen: async (_, { id }) => { const m = mails.find(x => x.id === id); return { gegenueber: { name: '', adresse: m.adresse }, von: { name: '', adresse: m.adresse }, betreff: id, am: m.am, text: 'x', an: '', referenzen: [], dateien: [] }; } };
+  const lib = { ...echt, mailsMit: async () => [], juengsteMails: async () => mails.map(m => ({ ...m })), mailLesen: async (_, { id }) => { const m = mails.find(x => x.id === id); return { gegenueber: { name: '', adresse: m.adresse }, von: { name: '', adresse: m.adresse }, betreff: id, am: m.am, text: 'x', an: '', referenzen: [], dateien: [] }; } };
   const schreiben = { ...schreib, verschiebe: async (_, { ziel }) => ({ nach: ziel, art: ziel === 'korb' ? 'papierkorb' : 'ordner' }), sendeLadenmail: async () => ({ hinweis: null }) };
   const post = createLadenpost({ api: { kundenDetail: () => ({}), kundenSuche: () => ({}) }, dir: () => dir, lib, schreiben, now: () => jetzt });
   const wo = async () => Object.fromEntries((await post.vorgaenge()).vorgaenge.map(v => [v.adresse, v.stand.art]));
@@ -361,7 +408,7 @@ test('Neue Mail an einen Kunden, dessen Frage laengst beantwortet ist: Warten au
   fs.writeFileSync(path.join(dir, 'laden-personen.json'), '["Person A"]');
   fs.writeFileSync(path.join(dir, 'ladenpost-signatur.txt'), 'Testladen');
   const m = (id, am, vonUns) => ({ id, adresse: 'kunde@example.com', am, name: '', betreff: id, vonUns, posteingang: !vonUns });
-  const lib = { ...echt, juengsteMails: async () => [m('a', '2026-12-20T09:00:00Z', false), m('b', '2026-12-20T12:00:00Z', true)], mailLesen: async () => ({ gegenueber: { name: '', adresse: 'kunde@example.com' }, betreff: 'a', am: '2026-12-20T09:00:00Z', text: '' }) };
+  const lib = { ...echt, mailsMit: async () => [], juengsteMails: async () => [m('a', '2026-12-20T09:00:00Z', false), m('b', '2026-12-20T12:00:00Z', true)], mailLesen: async () => ({ gegenueber: { name: '', adresse: 'kunde@example.com' }, betreff: 'a', am: '2026-12-20T09:00:00Z', text: '' }) };
   const post = createLadenpost({ api: { kundenDetail: () => ({}), kundenSuche: () => ({}) }, dir: () => dir, lib, schreiben: { ...schreib, sendeLadenmail: async () => ({ hinweis: null }) }, now: () => new Date('2026-12-22T10:00:00Z') });
   await post.vorgang({ id: 'a', aktion: 'angerufen', wer: 'Person A' });
   await post.senden({ sendeId: 'neumail0-12345678', art: 'neu', an: 'kunde@example.com', kopie: '', betreff: 'Auskunft', text: 'T', wer: 'Person A' });
@@ -394,4 +441,49 @@ test('Aus der Liste abhaken: mehrere auf einmal, eine neuere Mail bleibt offen, 
   // Kam vor dem Klick, stand aber noch nicht auf dem Bildschirm.
   mails = [...mails, m('zwei', '2026-12-22T09:30:00Z')];
   assert.deepEqual(await wo(neu()), { eins: 'erledigt', zwei: 'wir' });
+});
+
+// ---------- LP-LUECKEN-4: mehrere neue Mails, nur die neueste geoeffnet (Weg 16) ----------
+test('ungeoeffneteMails: zaehlt Kundenmails seit unserem letzten Schritt, die niemand geoeffnet hat', () => {
+  const ein = (id, am, mehr = {}) => ({ art: 'ein', id, am, text: 'Frage', ...mehr });
+  // Wie Startwert 7, Vorgang 19: Nachtrag kam beim Schreiben, danach eine automatische Antwort; offen ist die neueste.
+  const verlauf = [ein('auto', '2027-03-10T08:10:57Z'), { art: 'aus', id: 'o1', am: '2027-03-10T07:35:15Z' }, ein('nachtrag', '2027-03-10T07:31:55Z', { gelesen: false }), ein('m1', '2027-03-09T19:02:00Z', { gelesen: true })];
+  const eintraege = [{ art: 'uebernehmen', am: '2027-03-10T07:32:15Z' }, { art: 'gesendet', am: '2027-03-10T07:35:15Z', gesehen: '2027-03-10T07:29:55Z' }];
+  assert.deepEqual(ungeoeffneteMails({ verlauf, eintraege, offen: 'auto' }), { neu: 2, ungeoeffnet: 1, ids: ['nachtrag'] });
+  // Im Postfach gelesen (auch aus Outlook) oder an diesem Platz geoeffnet: kein Hinweis.
+  assert.equal(ungeoeffneteMails({ verlauf: verlauf.map(x => (x.id === 'nachtrag' ? { ...x, gelesen: true } : x)), eintraege, offen: 'auto' }).ungeoeffnet, 0);
+  assert.equal(ungeoeffneteMails({ verlauf, eintraege, offen: 'auto', geoeffnet: new Set(['nachtrag']) }).ungeoeffnet, 0);
+  // Ohne den gesehen-Stand der eigenen Mail zaehlte der Nachtrag als beantwortet.
+  assert.deepEqual(ungeoeffneteMails({ verlauf, eintraege: [], offen: 'auto' }), { neu: 1, ungeoeffnet: 0, ids: [] });
+  // Nach "Erledigt" oder einer Antwort aus dem Hauptpostfach (nur Zeitpunkt) zaehlt nur, was danach kam.
+  assert.equal(ungeoeffneteMails({ verlauf, eintraege: [...eintraege, { art: 'erledigt', am: '2027-03-10T09:00:00Z', gesehen: '2027-03-10T08:59:00Z' }], offen: 'auto' }).neu, 0);
+  assert.equal(ungeoeffneteMails({ verlauf: [{ art: 'haupt', am: '2027-03-10T08:00:00Z' }, ...verlauf], eintraege, offen: 'auto' }).neu, 1);
+  // "Ich übernehme" schliesst nichts ab: die beiden Mails bleiben neu.
+  assert.deepEqual(ungeoeffneteMails({ verlauf, eintraege: [...eintraege, { art: 'uebernehmen', am: '2027-03-10T09:00:00Z' }], offen: 'auto' }), { neu: 2, ungeoeffnet: 1, ids: ['nachtrag'] });
+  // Eine einzelne neue Mail, die offen ist: nichts zu fragen.
+  assert.deepEqual(ungeoeffneteMails({ verlauf: [ein('x', '2027-03-11T08:00:00Z'), ...verlauf], eintraege: [...eintraege, { art: 'erledigt', am: '2027-03-10T09:00:00Z' }], offen: 'x' }), { neu: 1, ungeoeffnet: 0, ids: [] });
+});
+
+test('ungeoeffneteMails (LP-LUECKEN-5): aeltere Mail offen fragt nicht; Mails mehr als 14 Tage vor der neuesten zaehlen nicht', () => {
+  const ein = (id, am, mehr = {}) => ({ art: 'ein', id, am, text: 'Frage', ...mehr });
+  const zwei = [ein('m2', '2027-03-10T09:50:00Z'), ein('m1', '2027-03-10T09:00:00Z', { gelesen: false })];
+  assert.deepEqual(ungeoeffneteMails({ verlauf: zwei, offen: 'm2' }), { neu: 2, ungeoeffnet: 1, ids: ['m1'] });
+  // Aeltere offen, neuere ungelesen: die neuere haelt den Kunden in "zu tun", keine Frage (Merksatz ladenpost-umstieg.md).
+  assert.deepEqual(ungeoeffneteMails({ verlauf: zwei, offen: 'm1' }), { neu: 2, ungeoeffnet: 0, ids: [] });
+  // Ohne offene Mail (Zeile der Uebersicht) zaehlt nur `neu`.
+  assert.equal(ungeoeffneteMails({ verlauf: zwei }).neu, 2);
+  // Nie ein Schritt von uns, eine Mail vor drei Monaten, eine heute: die alte zaehlt nicht mehr (S7).
+  const alt = [ein('neu1', '2027-03-10T09:50:00Z'), ein('alt1', '2026-12-10T09:00:00Z', { gelesen: false })];
+  assert.deepEqual(ungeoeffneteMails({ verlauf: alt, offen: 'neu1' }), { neu: 1, ungeoeffnet: 0, ids: [] });
+  // Grenze genau 14 Tage: 13 Tage vorher zaehlt noch, 15 Tage nicht.
+  assert.equal(ungeoeffneteMails({ verlauf: [ein('n', '2027-03-20T09:00:00Z'), ein('a', '2027-03-07T09:00:00Z')], offen: 'n' }).ungeoeffnet, 1);
+  assert.equal(ungeoeffneteMails({ verlauf: [ein('n', '2027-03-20T09:00:00Z'), ein('a', '2027-03-05T09:00:00Z')], offen: 'n' }).ungeoeffnet, 0);
+  // "Warten auf Lieferant" ist ein Schritt von uns wie "Erledigt".
+  assert.equal(ungeoeffneteMails({ verlauf: zwei, eintraege: [{ art: 'warten-lieferant', am: '2027-03-10T09:55:00Z' }], offen: 'm2' }).neu, 0);
+  assert.equal(SCHLIESST.includes('warten-lieferant'), true);
+  // Pruefung PR 3553: offen ist unsere eigene Mail oder eine Kundenmail derselben Sekunde -> trotzdem fragen.
+  const mitAus = [{ art: 'aus', id: 'o1', am: '2027-03-10T10:05:00Z' }, ein('n1', '2027-03-10T10:02:00Z', { gelesen: false }), ein('m1', '2027-03-10T09:00:00Z', { gelesen: true })];
+  assert.deepEqual(ungeoeffneteMails({ verlauf: mitAus, eintraege: [{ art: 'gesendet', am: '2027-03-10T10:05:00Z', gesehen: '2027-03-10T10:00:00Z' }], offen: 'o1' }), { neu: 1, ungeoeffnet: 1, ids: ['n1'] });
+  const gleich = [ein('a', '2027-03-10T09:00:00Z', { gelesen: false }), ein('b', '2027-03-10T09:00:00Z', { gelesen: false })];
+  for (const offen of ['a', 'b']) assert.equal(ungeoeffneteMails({ verlauf: gleich, offen }).ungeoeffnet, 1, `offen ${offen}`);
 });

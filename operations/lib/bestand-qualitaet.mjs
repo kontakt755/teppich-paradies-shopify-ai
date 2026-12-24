@@ -264,13 +264,14 @@ export function regelFarbeOhneBild(ctx) {
 }
 
 /**
- * Ohne Raumbild (Vermutung): nur Bodenware; Teppich nach Mass ausgenommen (Kettelbilder, Skill raumbilder-recherche).
+ * Ohne Raumbild (Vermutung): nur Bodenware; Teppich nach Mass ausgenommen (Kettelbilder, Skill raumbilder-recherche),
+ * Restposten auch: Sie zeigen das echte Foto der Rolle samt Schnittkante (Skill restrollen-bilder, regelRestrolleKante).
  * Gemeldet nur in Produktarten, in denen mindestens die Haelfte ein erkennbares Raumbild hat - sonst taugt die
  * Erkennung ueber Alt-Text und Dateiname dort nicht (Anteil steht in der Zusammenfassung "nicht erkennbar").
  */
 export function regelKeinRaumbild(ctx) {
   const out = [];
-  const ware = ctx.kunden.filter((p) => !istZubehoer(p) && !/nach ma(ss|ß)/i.test(p.productType) && bilder(p).length);
+  const ware = ctx.kunden.filter((p) => !istZubehoer(p) && !istRestposten(p) && !istMassteppich(p) && bilder(p).length);
   for (const [art, liste] of nachArt(ware)) {
     const mit = liste.filter((p) => bilder(p).some(istRaumbild)).length;
     if (liste.length < MIN_VERGLEICH || mit / liste.length < 0.5) {
@@ -278,6 +279,41 @@ export function regelKeinRaumbild(ctx) {
       continue;
     }
     for (const p of liste) if (!bilder(p).some(istRaumbild)) out.push(befund(p, 'kein-raumbild', `kein Bild mit "raum"/"RB_" in Alt-Text oder Dateiname (${bilder(p).length} Bilder; ${mit} von ${liste.length} ${art}-Produkten haben eins) - Vermutung, Bildinhalt nicht angesehen`));
+  }
+  return out;
+}
+
+const istRestposten = (p) => (p.tags ?? []).some((t) => klein(t) === 'sonderposten');
+const istMassteppich = (p) => /nach ma(ss|ß)/i.test(p.productType);
+
+/** Restrolle ohne Bild der Schnittkante oder Ecke (Skill restrollen-bilder); Kettelteppiche aus Rollen prueft regelKanteFehlt. */
+export function regelRestrolleKante(ctx) {
+  return ctx.kunden
+    .filter((p) => istRestposten(p) && !istMassteppich(p) && !istZubehoer(p) && !bilder(p).some((m) => /kante|ecke|kettel|schräg|schraeg/i.test(m.alt ?? '')))
+    .map((p) => befund(p, 'restrolle-kante-fehlt', `kein Bild mit Schnittkante oder Ecke im Alt-Text (${bilder(p).length} Bilder)`));
+}
+
+const KANTENBILD = /kettelecke|teppichecke|einfassung|kante|gekettelt|paspel|cover/i;
+/**
+ * Teppich nach Mass: je Farbe ein Bild der eingefassten Kante - das Startbild der Galerie (snippets/tp-mass-startbild),
+ * ohne Treffer bleibt es leer. Ein Bild gehoert zur laengsten Farbe, die im Alt-Text steht ("Grau Dunkel", nicht "Grau");
+ * die Kante muss dahinter stehen, sonst zaehlt der Produktname ("Kettelteppich") mit. Skizzen gehoeren zu keiner Farbe.
+ */
+export function regelKanteFehlt(ctx) {
+  const out = [];
+  for (const p of ctx.kunden) {
+    if (p.productType !== 'Teppich nach Maß' || !bilder(p).length) continue;
+    const farben = farbOption(p)?.values ?? [];
+    const jeLaenge = [...farben].sort((a, b) => b.length - a.length);
+    const mit = new Set();
+    for (const m of bilder(p)) {
+      const alt = String(m.alt ?? '');
+      if (/skizze/i.test(alt)) continue;
+      const farbe = jeLaenge.find((f) => alt.includes(f));
+      if (farbe && KANTENBILD.test(alt.slice(alt.indexOf(farbe) + farbe.length))) mit.add(farbe);
+    }
+    const ohne = farben.filter((f) => !mit.has(f));
+    if (ohne.length) out.push(befund(p, 'kante-fehlt', `${ohne.length} von ${farben.length} Farben ohne Bild der eingefassten Kante: ${ohne.slice(0, 6).join(', ')}${ohne.length > 6 ? ' ...' : ''}`, { farben: ohne }));
   }
   return out;
 }
@@ -664,7 +700,8 @@ export function regelTextGleich(ctx) {
 }
 
 /** Pflege- und Verlegehinweise: im Text, in einem Metafeld (Schluessel mit pflege/verleg/anleitung/datenblatt). Gemeldet nur, wo die Mehrheit der Art sie hat. */
-const PFLEGE = /pflege|reinig/i;
+// "pflegeleicht" ist eine Eigenschaft, kein Hinweis (Bestand 23.12.: Vinyl galt sonst durchweg als versorgt).
+const PFLEGE = /pflege(?!leicht)|reinig/i;
 const VERLEGE = /verleg|montage|einbau/i;
 const hatHinweis = (p, re) => re.test(p.description) || Object.keys(p.metafelder).some((k) => re.test(k) || /anleitung|datenblatt/i.test(k));
 export function regelPflegeVerlegung(ctx) {
@@ -673,7 +710,7 @@ export function regelPflegeVerlegung(ctx) {
     if (liste.length < MIN_VERGLEICH) continue;
     for (const [name, re] of [['Pflegehinweis', PFLEGE], ['Verlegehinweis', VERLEGE]]) {
       const mit = liste.filter((p) => hatHinweis(p, re)).length;
-      if (mit / liste.length < 0.5) continue;
+      if (mit / liste.length < 0.5) { ctx.hinweise?.push(`${name}: ${art} ohne Mehrheit, nicht je Produkt gemeldet (${mit} von ${liste.length} haben einen)`); continue; }
       for (const p of liste) if (!hatHinweis(p, re)) out.push(befund(p, 'pflege-verlegung-fehlt', `kein ${name} in Text oder Metafeld (${mit} von ${liste.length} ${art}-Produkten haben einen)`));
     }
   }
@@ -776,6 +813,8 @@ export const REGELN = Object.freeze([
   { regel: 'bild-unter-1000px', gruppe: 'Bilder', sicherheit: 'belegt', fn: regelKleineBilder },
   { regel: 'farbe-ohne-bild', gruppe: 'Bilder', sicherheit: 'belegt', fn: regelFarbeOhneBild },
   { regel: 'kein-raumbild', gruppe: 'Bilder', sicherheit: 'vermutung', fn: regelKeinRaumbild },
+  { regel: 'kante-fehlt', gruppe: 'Bilder', sicherheit: 'vermutung', fn: regelKanteFehlt },
+  { regel: 'restrolle-kante-fehlt', gruppe: 'Bilder', sicherheit: 'vermutung', fn: regelRestrolleKante },
   { regel: 'alt-fehlt', gruppe: 'Bilder', sicherheit: 'belegt', fn: regelAltFehlt },
   { regel: 'daten-fehlen', gruppe: 'Daten', sicherheit: 'vermutung', fn: regelDatenFehlen },
   { regel: 'breite-widerspruch', gruppe: 'Daten', sicherheit: 'belegt', fn: regelBreiteWiderspruch },
@@ -863,4 +902,30 @@ export function zusammenfassung({ geprueft, regeln, hinweise = [] }, { top = 10 
   }
   if (hinweise.length) z.push('', '== Hinweise zur Pruefung', ...hinweise);
   return z.join('\n');
+}
+
+/** Eine Zeile je Produkt mit allen Luecken, nach Gewicht (Nachfrage). Ohne Gewicht keine Zeile: Die Liste soll kurz bleiben. */
+export function arbeitsliste({ regeln }) {
+  const m = new Map();
+  for (const r of regeln) {
+    for (const f of r.faelle) {
+      if (!(f.gewicht > 0)) continue;
+      if (!m.has(f.handle)) m.set(f.handle, { handle: f.handle, titel: f.titel, produktart: f.produktart, gewicht: f.gewicht, regeln: [], texte: [] });
+      const z = m.get(f.handle);
+      if (!z.regeln.includes(r.regel)) z.regeln.push(r.regel);
+      z.texte.push(f.text);
+    }
+  }
+  return [...m.values()].sort((a, b) => b.gewicht - a.gewicht || a.handle.localeCompare(b.handle));
+}
+
+/** CSV mit Semikolon; ein fuehrendes = + - @ wird entschaerft, damit die Tabelle es nicht als Formel ausfuehrt. */
+export function arbeitslisteCsv(zeilen) {
+  const feld = (v) => {
+    const s = typeof v === 'number' ? String(v) : String(v ?? '').replace(/^(?=[=+\-@])/, "'");
+    return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return [['rang', 'gewicht', 'handle', 'titel', 'produktart', 'luecken', 'befunde'],
+    ...zeilen.map((z, i) => [i + 1, z.gewicht, z.handle, z.titel, z.produktart, z.regeln.join(', '), z.texte.join(' | ')])]
+    .map((z) => z.map(feld).join(';')).join('\n') + '\n';
 }

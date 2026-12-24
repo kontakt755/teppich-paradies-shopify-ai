@@ -2,15 +2,14 @@
 
 Stand 2026-11-09, Aufgabe #1684 Teil 2. Nur gerechnet: **in Shopify ist nichts geändert**, nichts gebucht,
 keine Mail. Gerechnet mit dem Versandkosten-Rechner des Control Centers
-(`docs/ai-dashboard/lib/versandkosten.mjs`) und dem privaten Tarifstand. Alle Beträge **netto**, auf ganze Euro
-gerundet. Vertragssätze, Zuschläge und die Aufschlüsselung stehen bewusst nicht im Repository.
+(`docs/ai-dashboard/lib/versandkosten.mjs`) und dem privaten Tarifstand. Beträge, Vertragssätze, Zuschläge und
+die Aufschlüsselung stehen bewusst nicht im Repository; der Rechner liefert sie im Control Center.
 
 ## Ergebnis
 
 1. **Wo GLS zulässig ist, ist es immer günstiger.** Über rund 3.000 gerechnete Maße mit beiden Diensten
-   (kurze Seite 100–198 cm, lange Seite bis 600 cm, drei Teppichlinien) kostet GEL mindestens **28 €** mehr als
-   GLS. Auch ohne
-   Metropolenzuschlag **und** ohne Transportversicherung bleiben es mindestens 12 €. Es gibt also keinen
+   (kurze Seite 100–198 cm, lange Seite bis 600 cm, drei Teppichlinien) kostet GEL in jedem Fall deutlich mehr
+   als GLS, auch ohne Metropolenzuschlag **und** ohne Transportversicherung. Es gibt also keinen
    Preis-Umschlagpunkt „ab Maß X oder Gewicht Y ist GEL billiger“. GEL wird nur genommen, wenn GLS nicht darf.
 2. **GEL ist nötig, sobald die Rolle nicht in ein GLS-Paket passt:**
    - **Kurze Seite über 198 cm.** Die Rolle ist kurze Seite + 2 cm Verpackungszugabe lang, GLS nimmt höchstens
@@ -21,8 +20,8 @@ gerundet. Vertragssätze, Zuschläge und die Aufschlüsselung stehen bewusst nic
    zählt das Volumengewicht (GLS Länge × Breite × Höhe ÷ 6000, GEL m³ × 167): ein dicker Teppich 160 × 230 wiegt
    13 kg, abgerechnet werden 21 kg. Das Gewicht legt nur die Preisstufe fest, die Rollenmaße entscheiden über den
    Dienst.
-4. **Frühere Schätzung zu niedrig:** GLS ist für Rollen über 150 cm kein 9–10-€-Paket (Überlänge sowie Energie-
-   und Dieselzuschlag), sondern kostet für 160 × 230 rund **20–24 €**. GEL kostet für die Beispiele **49–87 €**.
+4. **Frühere Schätzung zu niedrig:** GLS ist für Rollen über 150 cm kein Standardpaket (Überlänge sowie Energie-
+   und Dieselzuschlag), sondern spürbar teurer. GEL kostet für die Beispiele ein Mehrfaches davon.
 
 ## Datenlage: welche Gewichte gibt es?
 
@@ -62,18 +61,19 @@ Control Centers, Kern 0 cm, Zugabe 2 cm). Abholung beim Kettler in Berlin-Charlo
 Privatadresse im Festland.
 
 | Linie | Maß (cm) | m² | Ware | Rolle (cm) | GLS | GEL |
-|---|---|---:|---:|---|---:|---:|
-| Ombra | 160 × 230 | 3,7 | 5,3 kg | 162 × 14 × 14 | **20 €** | 49 € |
-| Ombra | 200 × 300 | 6,0 | 8,6 kg | 202 × 16 × 16 | nicht möglich (Länge) | **49 €** |
-| Ombra | 250 × 350 | 8,8 | 12,6 kg | 252 × 17 × 17 | nicht möglich (Länge) | **59 €** |
-| Boucella | 160 × 230 | 3,7 | 9,8 kg | 162 × 18 × 18 | **21 €** | 49 € |
-| Boucella | 200 × 300 | 6,0 | 15,9 kg | 202 × 21 × 21 | nicht möglich (Länge) | **59 €** |
-| Boucella | 250 × 350 | 8,8 | 23,2 kg | 252 × 22 × 22 | nicht möglich (Länge) | **70 €** |
-| Piumera | 160 × 230 | 3,7 | 12,9 kg | 162 × 28 × 28 | **24 €** | 70 € |
-| Piumera | 200 × 300 | 6,0 | 21,0 kg | 202 × 31 × 31 | nicht möglich (Länge, Gurtmaß) | **75 €** |
-| Piumera | 250 × 350 | 8,8 | 30,6 kg | 252 × 33 × 33 | nicht möglich (Länge) | **87 €** |
+|---|---|---:|---:|---|---|---|
+| Ombra | 160 × 230 | 3,7 | 5,3 kg | 162 × 14 × 14 | **möglich, günstiger** | möglich, teurer |
+| Ombra | 200 × 300 | 6,0 | 8,6 kg | 202 × 16 × 16 | nicht möglich (Länge) | **nötig** |
+| Ombra | 250 × 350 | 8,8 | 12,6 kg | 252 × 17 × 17 | nicht möglich (Länge) | **nötig** |
+| Boucella | 160 × 230 | 3,7 | 9,8 kg | 162 × 18 × 18 | **möglich, günstiger** | möglich, teurer |
+| Boucella | 200 × 300 | 6,0 | 15,9 kg | 202 × 21 × 21 | nicht möglich (Länge) | **nötig** |
+| Boucella | 250 × 350 | 8,8 | 23,2 kg | 252 × 22 × 22 | nicht möglich (Länge) | **nötig** |
+| Piumera | 160 × 230 | 3,7 | 12,9 kg | 162 × 28 × 28 | **möglich, günstiger** | möglich, teurer |
+| Piumera | 200 × 300 | 6,0 | 21,0 kg | 202 × 31 × 31 | nicht möglich (Länge, Gurtmaß) | **nötig** |
+| Piumera | 250 × 350 | 8,8 | 30,6 kg | 252 × 33 × 33 | nicht möglich (Länge) | **nötig** |
 
-Fett ist der Dienst, der in Frage kommt. Der Preis steigt bei GEL mit Gewicht und Rollenvolumen in Stufen.
+Fett ist der Dienst, der in Frage kommt. Der Preis steigt bei GEL mit Gewicht und Rollenvolumen in Stufen;
+die Beträge zeigt der Versandkosten-Rechner.
 
 ### Bis zu welcher langen Seite geht GLS?
 
@@ -89,16 +89,16 @@ Größte lange Seite in cm, bei der ein Teppich mit dieser kurzen Seite noch per
 
 ## Wie stabil ist das?
 
-Kleinster Abstand GEL − GLS über alle gerechneten Maße, netto:
+Geprüft wurde der kleinste Abstand GEL − GLS über alle gerechneten Maße. GLS bleibt in jeder Annahme günstiger:
 
 | Annahme | Abstand |
-|---|---:|
-| Basis (Abholung Berlin mit Metropolenzuschlag, Transportversicherung) | 28 € |
-| ohne Metropolenzuschlag (Abholung außerhalb) | 18 € |
-| ohne Transportversicherung (schriftlicher Verzicht) | 21 € |
-| ohne beides | 12 € |
-| Zustellung in PLZ 17–19 (Gebietszuschlag GEL) | 39 € |
-| Rolle ohne Zugabe (200 cm): GLS geht bei dünnen Teppichen mit kurzer Seite 200 cm | 28 € |
+|---|---|
+| Basis (Abholung Berlin mit Metropolenzuschlag, Transportversicherung) | deutlich |
+| ohne Metropolenzuschlag (Abholung außerhalb) | kleiner, GLS bleibt günstiger |
+| ohne Transportversicherung (schriftlicher Verzicht) | kleiner, GLS bleibt günstiger |
+| ohne beides | am kleinsten, GLS bleibt günstiger |
+| Zustellung in PLZ 17–19 (Gebietszuschlag GEL) | am größten |
+| Rolle ohne Zugabe (200 cm): GLS geht bei dünnen Teppichen mit kurzer Seite 200 cm | wie Basis |
 
 Die Aussage „GLS zuerst, GEL nur wenn GLS nicht geht“ hält in jedem dieser Fälle.
 
@@ -120,8 +120,8 @@ Die Aussage „GLS zuerst, GEL nur wenn GLS nicht geht“ hält in jedem dieser 
 
 ## Folgerung für die Kettler-Weiche
 
-- Ist die kurze Seite höchstens 198 cm, kostet der Weg über den Kettler rund 20–24 € Paket. Darüber kommt eine
-  Spedition mit 49–87 € dazu (Beispiele oben). Wer „Kettler“ gegen „fertig gekettelt vom Lieferanten“ abwägt,
+- Ist die kurze Seite höchstens 198 cm, reicht für den Weg über den Kettler ein Paket. Darüber kommt eine
+  deutlich teurere Spedition dazu. Wer „Kettler“ gegen „fertig gekettelt vom Lieferanten“ abwägt,
   muss ab 199 cm kurzer Seite diese GEL-Kosten gegenrechnen, früher reicht die Paketrechnung.
 - Die Entscheidung hängt an den Rollenmaßen, nicht an einem Gewicht. Gewichte je m² sollten trotzdem an den
   Produkten stehen: Die Packhilfe liest „Gesamtgewicht“ und „Gesamtstärke“ aus den Lexikondaten der Produkte,
