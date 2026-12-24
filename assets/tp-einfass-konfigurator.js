@@ -577,6 +577,9 @@
           // Kaufbestaetigung laeuft noch: Ihr Ende schaltet selbst weiter (naechstesMass).
           // Jetzt schon weiterzuschalten, hakte dort ein nie gekauftes Mass ab.
           if (cta.classList.contains('is-done')) return;
+          // Kauf laeuft oder wartet auf die neue Variante (assets/tp-kauf-warten.js): Er gilt dem
+          // angezeigten Mass. Danach rechnet der Kaufweg selbst neu und zeigt die Haken.
+          if (cta.getAttribute('aria-busy') === 'true') return;
           // Steht im Feld noch das schon gekaufte Mass aus der Adresse (Kunde hat nichts
           // getippt), kommt das naechste offene hinein - wie nach einem Kauf.
           var jetzt = eingetragenesMass();
