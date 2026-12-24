@@ -85,6 +85,8 @@ test('Lieferanten ausserhalb der Stammdaten: weitere-namen.json, auch kurze Name
   for (const satz of ['das qx in Ihrer Mail verstehen wir nicht.', 'Ihre Mail „QX: Frage“ haben wir erhalten.'.replace(/[„“]/g, ''), 'zu den Farben beraten wir Sie gern.']) assert.equal(await gesperrt(satz), false, satz);
 });
 
+const einer = anzeigename => JSON.stringify({ lieferanten: { A: { anzeigename } } });
+
 test('Lieferantennamen fehlen, kaputt oder leer: kein Vorschlag, kein Aufruf der KI', async () => {
   const gut = '{"namen":["Beispielwerke"]}';
   for (const [fall, o] of Object.entries({
@@ -99,6 +101,13 @@ test('Lieferantennamen fehlen, kaputt oder leer: kein Vorschlag, kein Aufruf der
     'Name unbrauchbar': { stammdaten: '{"lieferanten":{"A":{"anzeigename":["Mustermann"]}}}', weitere: gut },
     'Lieferanten als Liste': { stammdaten: '{"lieferanten":[{"anzeigename":"Mustermann"}]}', weitere: gut },
     'Klammername zweistellig': { stammdaten: '{"lieferanten":{"A":{"anzeigename":"Mustermann (QX)"}}}', weitere: gut },
+    ...Object.fromEntries(['Q', '-', '?', '\u200b', '\u200b\u200b', '\u3164\u3164', 'Q\u200b', 'Q GmbH', 'GmbH', 'Mustermann (Q)', 'Mustermann (?)'].map(n => [`Name ohne zwei Zeichen ${JSON.stringify(n)}`, { stammdaten: einer(n), weitere: gut }])),
+    ...Object.fromEntries(['qx gmbh', 'QX-Werk', 'QX+Partner', 'QXY-Werk', 'Teppichhaus GmbH', 'Werkhof GmbH', 'AG Belag', 'Q Belag'].map(n => [`Kurzform ungeschuetzt ${n}`, { stammdaten: einer(n), weitere: gut }])),
+    'Kennung genau gleich doppelt': { stammdaten: '{"lieferanten":{"A":{"anzeigename":"Verschluckt"},"A":{"anzeigename":"Mustermann"}}}', weitere: gut },
+    'Kennung doppelt, einmal maskiert': { stammdaten: '{"lieferanten":{"A":{"anzeigename":"Verschluckt"},"\\u0041":{"anzeigename":"Mustermann"}}}', weitere: gut },
+    'Feld anzeigename doppelt': { stammdaten: '{"lieferanten":{"A":{"anzeigename":"Verschluckt","anzeigename":"Mustermann"}}}', weitere: gut },
+    'Lieferanten doppelt': { stammdaten: '{"lieferanten":{"A":{"anzeigename":"Verschluckt"}},"lieferanten":{"B":{"anzeigename":"Mustermann"}}}', weitere: gut },
+    'weitere doppelt': { stammdaten: STAMM, weitere: '{"namen":["Verschluckt"],"namen":["Beispielwerke"]}' },
     'ohne weitere Namen': { stammdaten: STAMM }, 'weitere kaputt': { stammdaten: STAMM, weitere: '{' }, 'weitere leer': { stammdaten: STAMM, weitere: '{"namen":[]}' },
     'kurzer Name kleingeschrieben': { stammdaten: STAMM, weitere: '{"namen":["Beispielwerke","qx"]}' },
     'weitere mit Unsinn': { stammdaten: STAMM, weitere: '{"namen":["Beispielwerke",7]}' },
@@ -106,7 +115,7 @@ test('Lieferantennamen fehlen, kaputt oder leer: kein Vorschlag, kein Aufruf der
     let aufrufe = 0;
     const dir = lieferantenOrdner(o);
     // Die Meldung nennt die richtige Ursache: Stammdaten oder die weitere Liste.
-    const grund = /^(?:ohne )?weitere/.test(fall) || fall === 'kurzer Name kleingeschrieben' ? /möglich: Die Liste der weiteren Lieferantennamen/ : /möglich: (?:Die|In den) Stammdaten der Lieferanten/;
+    const grund = /^(?:ohne )?weitere/.test(fall) || fall === 'kurzer Name kleingeschrieben' ? /möglich: Die Liste der weiteren Lieferantennamen/ : fall.startsWith('Name ohne zwei') ? /möglich: In den Stammdaten der Lieferanten .* ohne brauchbaren Namen/ : /möglich: (?:Die|In den) Stammdaten der Lieferanten/;
     await assert.rejects(erzeugeVorschlag({ mail: MAIL, heute: HEUTE_G, privat, lieferanten: () => alleLieferantenNamen(dir), claude: async () => { aufrufe += 1; return '{}'; } }),
       e => e instanceof VorschlagGesperrt && grund.test(e.message) && !/Beispielwerke|Mustermann|Verschluckt|QX/.test(e.message), fall);
     assert.equal(aufrufe, 0, fall);
@@ -120,18 +129,37 @@ test('Feldfehler ohne Bezug zum Namen (Telefon, Mail, Adresse, Lieferzeit, Absen
   assert.match(absichern('Guten Tag,\n\ndas kommt von QX.', { lieferanten: lief }).text, /\[Lieferant prüfen: QX\]/);
 });
 
+test('Kurzform in der weiteren Liste hebt die Sperre auf und wird markiert', () => {
+  for (const [name, kurz] of [['qx gmbh', 'QX'], ['QX-Werk', 'QX'], ['QX+Partner', 'QX'], ['QXY-Werk', 'QXY'], ['Teppichhaus GmbH', 'Teppichhaus'], ['AG Belag', 'AG Belag']]) {
+    const lief = alleLieferantenNamen(lieferantenOrdner({ stammdaten: einer(name), weitere: JSON.stringify({ namen: [kurz] }) }));
+    assert.match(absichern(`Guten Tag,\n\ndas kommt von ${kurz}.`, { lieferanten: lief }).text, /\[Lieferant prüfen/, name);
+  }
+});
+
+test('Stammdaten, die nicht sperren: Firmenform, Kurzform selbst geschuetzt, doppelte Nebenfelder; Warenwoerter bleiben frei', () => {
+  const lade = stammdaten => alleLieferantenNamen(lieferantenOrdner({ stammdaten, weitere: '{"namen":["Beispielwerke"]}' }));
+  const marke = (lief, satz) => /\[Lieferant prüfen/.test(absichern(`Guten Tag,\n\n${satz}`, { lieferanten: lief }).text);
+  for (const [name, satz] of [['Mustermann NV', 'Mustermann'], ['Mustermann UG', 'Mustermann'], ['Mustermann AG', 'Mustermann'], ['Haus am See', 'Haus am See'], ['NV Mustermann', 'Mustermann'], ['Mustermann UG Beispielort', 'Mustermann'], ['Q&X GmbH', 'Q&X'], ['Q&X GmbH', 'Q & X'], ['Q & X GmbH', 'Q&X'],
+    ['QXY+Partner', 'QXY'], ['X-Bodo', 'X-Bodo'], ['Muster\u200bmann', 'Mustermann'], ['Mustermann & Söhne', 'Mustermann'], ['Mustermann Belag GmbH', 'Mustermann']]) {
+    const lief = lade(einer(name));
+    assert.equal(marke(lief, `das kommt von ${satz}.`), true, name);
+    for (const frei of ['Der Belag ist bestellt.', 'Unser Partner meldet sich.', 'Das Teppichhaus ist offen.', 'Ihre Söhne holen das ab.']) assert.equal(marke(lief, frei), false, `${name}: ${frei}`);
+  }
+  assert.ok(lade('{"_h":1,"_h":2,"lieferanten":{"_a":1,"_a":2,"A":{"anzeigename":"Mustermann \\"A\\": {","ware":{"mail":"a","mail":"b"}},"B":{"anzeigename":"Astrella"}}}').has('astrella'));
+});
+
 test('Zweistelliger Name in den Stammdaten sperrt nicht, wenn er in der weiteren Liste steht', () => {
   const lief = alleLieferantenNamen(lieferantenOrdner({ stammdaten: '{"lieferanten":{"A":{"anzeigename":"QX"}}}', weitere: '{"namen":["QX"]}' }));
   assert.ok(lief.has('QX'));
 });
 
 test('Lieferantennamen in anderer Schreibweise: zusammengeschrieben, Trennzeichen, Umlaute, Firma davor, Zeilenumbruch', () => {
-  const lief = alleLieferantenNamen(lieferantenOrdner({ stammdaten: '{"lieferanten":{"A":{"anzeigename":"Mustermann"},"B":{"anzeigename":"X-Bodo"},"C":{"anzeigename":"Müller-Lübbe"},"D":{"anzeigename":"Bärwerk"},"E":{"anzeigename":"Haelring"}}}',
+  const lief = alleLieferantenNamen(lieferantenOrdner({ stammdaten: '{"lieferanten":{"A":{"anzeigename":"Mustermann"},"B":{"anzeigename":"X-Bodo"},"C":{"anzeigename":"Müller-Lübbe"},"D":{"anzeigename":"Bärwerk"},"E":{"anzeigename":"Haelring"},"F":{"anzeigename":"Döhrwerk"},"G":{"anzeigename":"Boelring"}}}',
     weitere: '{"namen":["Nord Farben","Strauß","Testweberei GmbH & Co. KG","Astrella","QX"]}' }));
   const marke = satz => /\[Lieferant prüfen/.test(absichern(`Guten Tag,\n\n${satz}`, { lieferanten: lief }).text);
   for (const satz of ['Das ist Mustermannware.', 'Das ist Muster-Mann.', 'Das ist Muster\u2011Mann.', 'Das ist Firma-Mustermann.', 'Die Mustermann-Ware ist da.',
     'Das ist Nord-Farben.', 'Das ist Nordfarben.', 'Das ist Nord\u00a0Farben.', 'Das ist Nord\nFarben.', 'Das ist X Bodo.', 'Das ist XBodo.', 'Das ist X\u2013Bodo.',
-    'Der Mueller-Luebbe Belag.', 'Der Müller Lübbe Belag.', 'Das ist Muellerluebbebelag.', 'Das ist Baerwerk.', 'Das ist Bärwerk.', 'Das ist Hälring.', 'Das sind Mustermannteppichböden.', 'Das ist Mustermannvinyl.', 'Das ist Mustermanndesignbelag.', 'Das ist Mustermannteppichboden.', 'Das ist Strauss.', 'Das ist Strauß.', 'Das ist Testweberei.', 'Das ist Firma-QX.']) assert.equal(marke(satz), true, satz);
+    'Der Mueller-Luebbe Belag.', 'Der Müller Lübbe Belag.', 'Das ist Muellerluebbebelag.', 'Das ist Baerwerk.', 'Das ist Bärwerk.', 'Das ist Hälring.', 'Das ist Doehrwerk.', 'Das ist Bölring.', 'Das sind Mustermannteppichböden.', 'Das ist Mustermannvinyl.', 'Das ist Mustermanndesignbelag.', 'Das ist Mustermannteppichboden.', 'Das ist Strauss.', 'Das ist Strauß.', 'Das ist Testweberei.', 'Das ist Firma-QX.']) assert.equal(marke(satz), true, satz);
   for (const satz of ['Der Mustermantel passt.', 'Ein Muster, Mann und Frau.', 'Muster kann man bestellen.', 'Wir nehmen 4 x bodo.', 'Farben im Norden.', 'Die nordfarbenen Töne.',
     'Astrellarium besuchen.', 'Straussenfedern sind selten.', 'Das qx kennen wir nicht.', 'AQX und QXA sind keine Namen.', 'Der Teppich ist bestellt.']) assert.equal(marke(satz), false, satz);
 });
