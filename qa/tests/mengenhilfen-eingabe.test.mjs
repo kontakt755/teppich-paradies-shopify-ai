@@ -68,14 +68,21 @@ test('Mengenhilfe: Unlesbares wird gemeldet statt halb gelesen, die alte Menge v
   }
 });
 
-test('Mengenhilfe: eine mitgetippte Einheit stoert nicht', () => {
-  for (const [zahl, soll] of [['25', '3'], ['12,5', '2'], ['1.234,56', '124']]) {
-    for (const einheit of [' m²', 'm²', ' m2', 'm2', ' qm', 'qm', ' QM', ' m', 'm']) {
-      assert.equal(zubehoer(GEBINDE)(zahl + einheit).menge, soll, zahl + einheit);
+for (const einheit of ['m²', 'm2', 'qm', 'm', 'lfm', 'lfdm', 'Meter', 'Quadratmeter']) {
+  test(`Mengenhilfe: mitgetippte Einheit "${einheit}" stoert nicht`, () => {
+    for (const [zahl, soll] of [['25', '3'], ['12,5', '2'], ['1.234,56', '124']]) {
+      for (const form of [einheit, einheit.toLowerCase(), einheit.toUpperCase()]) {
+        for (const text of [zahl + form, `${zahl} ${form}`, `${zahl} ${form}.`]) {
+          assert.equal(zubehoer(GEBINDE)(text).menge, soll, text);
+        }
+      }
     }
-  }
+  });
+}
+
+test('Mengenhilfe: Leisten mit Einheit rechnen, Unbekanntes bleibt abgelehnt', () => {
   assert.equal(zubehoer({ m: 'stange', w: 0, a: 2.5, n: 'stange' })('25 m').menge, '10');
-  for (const eingabe of ['m²', '0 m²', '-3 m', '18abc', '2500 cm', '25 mm']) {
+  for (const eingabe of ['m²', '0 m²', '-3 m', '18abc', '25 stk', '2500 cm', '25 mm', '25 m x']) {
     const { menge, text } = zubehoer(GEBINDE)(eingabe);
     assert.deepEqual([menge, text], ['1', 'Bitte eine Zahl größer als 0 eingeben.'], eingabe);
   }

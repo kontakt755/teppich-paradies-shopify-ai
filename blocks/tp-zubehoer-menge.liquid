@@ -435,8 +435,10 @@
         compute() {
           const info = this.map[this.variantId()];
           // Gerechnet wird bei jedem Tastendruck: "12," auf dem Weg zu "12,5" ist 12.
-          // Eine mitgetippte Einheit ("25 m²", "25 qm", "25 m") stoert nicht.
-          const zahl = this.input.value.trim().replace(/\s*(m²|m2|qm|m)$/i, '').replace(/[.,]$/, '');
+          // Eine mitgetippte Einheit ("25 m²", "25 lfm.", "25 Meter") stoert nicht.
+          const zahl = this.input.value.trim()
+            .replace(/\s*(m²|m2|qm|m|lfm|lfdm|meter|quadratmeter)\.?$/i, '')
+            .replace(/[.,]$/, '');
           const menge = parseSqm(zahl);
           // Messung (snippets/tp-funnel-events.liquid): gilt nur fuer die hier eingetragene Menge.
           const vorher = this.dataset.tpMenge;
