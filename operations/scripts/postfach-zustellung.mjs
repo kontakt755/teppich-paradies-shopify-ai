@@ -43,12 +43,13 @@ export function argumente(argv) {
 
 export const merkPfad = privat => path.join(routinenDir(privat), 'dienste', 'postfach-zustellung-offen.json');
 
-/** `deps` nur fuer Tests: privat, jetzt, gmail, laden, holeErwartet, holeAngekommen. */
+/** `deps` nur fuer Tests: privat, jetzt, gmail, laden, holeErwartet, holeLieferanten, holeAngekommen, warteMs. */
 export async function main(argv = process.argv.slice(2), deps = {}) {
   const a = argumente(argv);
   const privat = deps.privat || privatDir();
   const jetzt = deps.jetzt || new Date();
   const holeErwartet = deps.holeErwartet || erwartetAusGmail;
+  const holeLieferanten = deps.holeLieferanten || erwartetAusGmailLieferanten;
   const holeAngekommen = deps.holeAngekommen || angekommenAusLaden;
   const gmail = deps.gmail || lesePostfach(path.join(privat, 'nachfassen', 'postfach.json'));
   const laden = deps.laden || leseLadenZugang(ladenPostfachPfad(privat));
@@ -61,6 +62,9 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const gelesen = mitGedaechtnis ? leseGemerkt(merkPfad(privat), jetzt) : { offen: [], fehler: null };
   if (gelesen.fehler) console.error(`Gemerkte fehlende Mails: ${gelesen.fehler}`);
   const { aktiv, abgelaufen } = teileGemerkt(gelesen.offen, jetzt);
+  // Gemerktes braucht ein weiteres Suchfenster. Scheitert der Abruf damit, nimmt der zweite Versuch das uebliche.
+  let fenster = suchTage(aktiv, a.tage, jetzt);
+  let verkuerzt = false;
   let erg;
   try {
     let domainsExtra = a.domains;
@@ -76,17 +80,26 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     // Beide Abrufe lesen nur; bei Zeitlimit oder Verbindungsabbruch einmal neu statt den Lauf rot zu beenden.
     const [gm, postfach] = await mitEinemNeuversuch(() => Promise.all([
       a.lieferanten
-        ? erwartetAusGmailLieferanten(gmail.zugang, { tage: a.tage, domainsExtra, domainsOhne })
+        ? holeLieferanten(gmail.zugang, { tage: a.tage, domainsExtra, domainsOhne })
         : holeErwartet(gmail.zugang, { tage: a.tage }).then(erwartet => ({ erwartet })),
-      holeAngekommen(laden.zugang, { tage: suchTage(aktiv, a.tage, jetzt), jetzt }),
-    ]), { melde: e => console.error(`Abruf gestoert, zweiter Versuch: ${String(e?.message || e).slice(0, 120)}`) });
+      holeAngekommen(laden.zugang, { tage: fenster, jetzt }),
+    ]), {
+      warteMs: deps.warteMs,
+      melde: (e) => {
+        console.error(`Abruf gestoert, zweiter Versuch: ${String(e?.message || e).slice(0, 120)}`);
+        verkuerzt = fenster > a.tage;
+        fenster = a.tage;
+        if (verkuerzt) console.error(`Zweiter Versuch nur mit ${a.tage} Tagen; gemerkte fehlende Mails bleiben unveraendert gemerkt`);
+      },
+    });
     erg = vergleiche({ erwartet: mitGemerkten(gm.erwartet, aktiv), angekommen: postfach.ids, kopien: postfach.kopien, jetzt });
     if (gm.domains) erg.domains = gm.domains;
   } catch (e) {
     console.error(`Abruf nicht moeglich: ${String(e?.message || e).slice(0, 160)}`);
     return 2;
   }
-  if (mitGedaechtnis) {
+  // Nach verkuerztem Abruf ist ueber Gemerktes nichts bewiesen: weiter melden, Datei nicht anfassen.
+  if (mitGedaechtnis && !verkuerzt) {
     // Obergrenze: die Meldung endet, obwohl der Beleg nie ankam - das muss im Protokoll stehen.
     for (const e of abgelaufen) console.error(`Nach ${MERK_TAGE} Tagen nicht mehr gemeldet, nie in verkauf@ gefunden: ${e.betreff.slice(0, 80)}`);
     const { offen, gefunden } = naechsterMerkstand(aktiv, erg.fehlend, jetzt);

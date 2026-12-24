@@ -90,7 +90,8 @@ export function vergleiche({ erwartet = [], angekommen = [], kopien = [], jetzt 
     const zeit = new Date(e.zeit).getTime();
     const betreff = normBetreff(e.betreff);
     if (kopien.some(k => k.betreff === betreff && k.zeit >= zeit)) { ok++; alsKopie++; continue; }
-    if (zeit > grenze) { zuJung++; continue; }
+    // Gemerktes (`seit`) war schon faellig: auch bei zurueckgestellter Uhr nicht zu jung.
+    if (!e.seit && zeit > grenze) { zuJung++; continue; }
     fehlend.push(e);
   }
   fehlend.sort((a, b) => new Date(a.zeit) - new Date(b.zeit));
@@ -145,10 +146,10 @@ export function suchTage(aktiv, tage, jetzt = new Date()) {
   return Math.max(tage, Math.min(aelteste, MERK_TAGE + tage));
 }
 
-/** Erwartete Mails um die gemerkten ergaenzen, jede Message-ID einmal. */
+/** Erwartete Mails um die gemerkten ergaenzen, jede Message-ID einmal (der gemerkte Eintrag gilt). */
 export function mitGemerkten(erwartet, aktiv) {
-  const da = new Set(erwartet.map(e => normMid(e.mid)));
-  return [...erwartet, ...aktiv.filter(e => !da.has(normMid(e.mid)))];
+  const da = new Set(aktiv.map(e => normMid(e.mid)));
+  return [...aktiv, ...erwartet.filter(e => !da.has(normMid(e.mid)))];
 }
 
 /** Neuer Merkstand nach dem Vergleich: { offen, gefunden }. `seit` bleibt vom ersten Mal. */

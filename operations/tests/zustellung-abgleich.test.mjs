@@ -129,6 +129,7 @@ function dienst(t) {
     try {
       const code = await main(argv, {
         privat, jetzt, gmail: { zugang: {} }, laden: { zugang: {} },
+        warteMs: 0,
         holeErwartet: async (_z, { tage }) => d.gmail.filter(imFenster(tage)),
         holeAngekommen: async (_z, { tage }) => ({ ids: new Set(d.laden.filter(imFenster(tage + 1)).map(e => normMid(e.mid))), kopien: d.kopien }),
         ...extra,
@@ -209,6 +210,69 @@ test('Gedaechtnis: gescheiterter Abruf und eigener Zeitraum lassen den Merkstand
   assert.equal(fs.readFileSync(d.datei, 'utf8'), vorher);
   d.laden = [beleg(4711001, 1)];
   assert.equal((await d.lauf(tag(2), ['--tage', '7'])).code, 0);
+  assert.equal(fs.readFileSync(d.datei, 'utf8'), vorher);
+});
+
+test('Gedaechtnis: scheitert das weite Fenster, laeuft der zweite Versuch mit 3 Tagen und laesst den Merkstand stehen', async (t) => {
+  const d = dienst(t);
+  d.gmail = [beleg(4711001, 1)];
+  await d.lauf(tag(1));
+  const vorher = fs.readFileSync(d.datei, 'utf8');
+  const fenster = [];
+  const nurEng = { holeAngekommen: async (_z, { tage }) => {
+    fenster.push(tage);
+    if (tage > STANDARD_TAGE) throw new Error('IMAP: Zeitlimit (120 s)');
+    return { ids: new Set(), kopien: [] };
+  } };
+  d.gmail.push(beleg(4711002, 9));
+  const r = await d.lauf(tag(9), [], nurEng);
+  assert.deepEqual(fenster, [9, STANDARD_TAGE]);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /4711001[^]*4711002/, 'neu Fehlendes wird genannt, Gemerktes weiter gemeldet');
+  assert.match(r.err, /Zweiter Versuch nur mit 3 Tagen; gemerkte fehlende Mails bleiben unveraendert gemerkt/);
+  assert.equal(fs.readFileSync(d.datei, 'utf8'), vorher);
+  await d.lauf(tag(1 + MERK_TAGE), [], nurEng);
+  assert.equal(d.merk().length, 0, 'nach der Obergrenze wieder enges Fenster und normaler Stand');
+});
+
+test('Gedaechtnis: gestoerter Abruf ohne erweitertes Fenster wird normal wiederholt und gemerkt', async (t) => {
+  const d = dienst(t);
+  d.gmail = [beleg(4711001, 1)];
+  let n = 0;
+  const r = await d.lauf(tag(1), [], { holeAngekommen: async () => { if (++n === 1) throw new Error('IMAP: Zeitlimit (120 s)'); return { ids: new Set(), kopien: [] }; } });
+  assert.equal(r.code, 1);
+  assert.doesNotMatch(r.err, /nur mit 3 Tagen/);
+  assert.equal(d.merk().length, 1);
+});
+
+test('Gedaechtnis: Beginn in der Zukunft zaehlt ab jetzt, die Obergrenze greift trotzdem', async (t) => {
+  const d = dienst(t);
+  fs.mkdirSync(path.dirname(d.datei), { recursive: true });
+  fs.writeFileSync(d.datei, JSON.stringify({ schema: 1, offen: [{ ...beleg(4711001, 1), seit: '2099-01-01T00:00:00.000Z' }] }));
+  assert.equal((await d.lauf(tag(5))).code, 1);
+  assert.equal(d.merk()[0].seit, tag(5).toISOString());
+  assert.equal((await d.lauf(tag(5 + MERK_TAGE))).code, 0);
+});
+
+test('Gedaechtnis: zurueckgestellte Uhr laesst Gemerktes nicht als gefunden verschwinden', async (t) => {
+  const d = dienst(t);
+  d.gmail = [beleg(4711001, 5)];
+  await d.lauf(tag(5));
+  const r = await d.lauf(tag(4));
+  assert.equal(r.code, 1);
+  assert.doesNotMatch(r.err, /Inzwischen/);
+  assert.equal(d.merk().length, 1);
+});
+
+test('Gedaechtnis: --lieferanten aendert die Zustandsdatei nicht', async (t) => {
+  const d = dienst(t);
+  d.gmail = [beleg(4711001, 1)];
+  await d.lauf(tag(1));
+  const vorher = fs.readFileSync(d.datei, 'utf8');
+  const r = await d.lauf(tag(2), ['--lieferanten'], { holeLieferanten: async () => ({ erwartet: [beleg(4711003, 1)], domains: ['lieferant.example'] }) });
+  assert.equal(r.code, 1);
+  assert.match(r.out, /4711003/);
+  assert.doesNotMatch(r.out, /4711001/);
   assert.equal(fs.readFileSync(d.datei, 'utf8'), vorher);
 });
 
