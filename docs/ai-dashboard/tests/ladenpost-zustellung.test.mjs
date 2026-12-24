@@ -23,6 +23,47 @@ test('Betreff: Fehlschlag oder Verzögerung nur im angehängten Originalbetreff 
   }
 });
 
+// Pruefung PR 3564, Runde 2: diese Fehlschlag-Woerter fehlten; je Wort oder Wortgruppe ein Test, jeweils hinter
+// einer deutschen und einer englischen Verzoegerungsmeldung. Nur erfundene Betreffe.
+const FEHLSCHLAG_FAELLE = {
+  'rejected': ['rejected by remote server', 'REJECTED'],
+  'refused': ['connection refused'],
+  'bounced': ['message bounced', 'bounce'],
+  'blocked': ['blocked by recipient policy'],
+  'expired': ['message expired'],
+  'timed out / timeout': ['connection timed out', 'timeout after 5 days', 'time out'],
+  'gave up': ['server gave up'],
+  'dropped': ['message dropped'],
+  'not delivered': ['not delivered', 'has not been delivered'],
+  'cannot be delivered / could not deliver / unable to deliver': ['cannot be delivered', 'could not deliver to recipient', 'unable to deliver', "can't be delivered", "couldn't deliver"],
+  'no longer being retried': ['no longer being retried'],
+  'permanent error': ['permanent error 550', 'permanent failure'],
+  'user unknown': ['user unknown', 'recipient unknown', 'mailbox unknown', 'unknown user'],
+  'abgelehnt': ['vom Empfänger abgelehnt'],
+  'abgebrochen': ['Zustellung abgebrochen'],
+  'aufgegeben': ['Server hat aufgegeben'],
+  'gescheitert': ['Zustellung gescheitert'],
+  'nicht zustellbar': ['nicht zustellbar'],
+  'nicht möglich / moeglich': ['Zustellung nicht möglich', 'Zustellung nicht moeglich'],
+  'zurückgesandt / zurueckgesandt': ['an Absender zurückgesandt', 'an Absender zurueckgesandt'],
+  'Empfänger / Empfaenger unbekannt': ['Empfänger unbekannt', 'EMPFAENGER UNBEKANNT'],
+};
+for (const [wort, teile] of Object.entries(FEHLSCHLAG_FAELLE)) {
+  test(`Betreff: Verzögerungsmeldung mit „${wort}“ heißt „Mail kam nicht an“`, () => {
+    for (const teil of teile) {
+      for (const b of [`Zustellung verzögert: ${teil}`, `Delivery delayed: ${teil}`, `Delayed Mail (${teil})`]) {
+        assert.equal(nurVerzoegert(b), false, b);
+      }
+    }
+  });
+}
+
+test('Betreff: reine Verzögerungen bleiben „verzögert“ trotz ähnlicher Wörter', () => {
+  for (const b of ['Delayed Mail (still being retried)', 'Delivery delayed: will be retried', 'Warning: could not send message for past 4 hours', 'Zustellung verzögert: Angebot Treppe', 'Delivery delayed: Outdoor-Teppich', 'Zustellung verzögert: Rechnung Dezember']) {
+    assert.equal(nurVerzoegert(b), true, b);
+  }
+});
+
 test('Statuszeile: „Zustellung verzögert“ nur mit dem Kennzeichen der Übersicht, sonst „Mail kam nicht an“', () => {
   const zeile = mehr => ({ adresse: DAEMON, betreff: 'Delivery Status Notification (Delay)', stand: { art: 'neu', am: '2026-12-23T08:05:00Z', wer: null }, letzte: {}, ...mehr });
   assert.equal(status(zeile({ nurVerzoegert: true })), 'niemand kümmert sich · Zustellung verzögert (gemeldet heute 09:05)');
