@@ -76,7 +76,7 @@ function verwerfen(b, { zeichne, merke }) {
   if (!v) return;
   if (b.text !== v.eingefuegt && !window.confirm('Du hast den Vorschlag schon geändert. Trotzdem verwerfen? Es bleibt der Text von vor dem Vorschlag.')) return;
   b.text = v.vorher;
-  Object.assign(b.ki, { vorschlag: v.frueher || null, erkannt: null });
+  b.ki.vorschlag = v.frueher || null;
   merke(b);
   zeichne();
 }

@@ -90,16 +90,58 @@ test('Lieferantennamen fehlen, kaputt oder leer: kein Vorschlag, kein Aufruf der
   for (const [fall, o] of Object.entries({
     'ohne Stammdaten': { weitere: gut }, 'Stammdaten kaputt': { stammdaten: '{', weitere: gut }, 'Stammdaten leer': { stammdaten: '{}', weitere: gut },
     'Lieferant ohne Namen': { stammdaten: '{"lieferanten":{"A":{"anzeigename":"Mustermann"},"B":{}}}', weitere: gut },
+    'Kennung ungueltig': { stammdaten: '{"lieferanten":{"A":{"anzeigename":"Mustermann"},"b c!":{"anzeigename":"Verschluckt"}}}', weitere: gut },
+    'Eintrag kein Objekt': { stammdaten: '{"lieferanten":{"A":{"anzeigename":"Mustermann"},"B":"Verschluckt"}}', weitere: gut },
+    'Name zweistellig': { stammdaten: '{"lieferanten":{"A":{"anzeigename":"Mustermann"},"B":{"anzeigename":"QX"}}}', weitere: gut },
+    'zweistelliges Wort mit Firmenform': { stammdaten: '{"lieferanten":{"A":{"anzeigename":"QX GmbH"}}}', weitere: gut },
+    'zweistelliges Wort im Namen': { stammdaten: '{"lieferanten":{"A":{"anzeigename":"ZZ Belag"}}}', weitere: gut },
+    'Kennung doppelt': { stammdaten: '{"lieferanten":{"A":{"anzeigename":"Mustermann"},"a":{"anzeigename":"Verschluckt"}}}', weitere: gut },
+    'Name unbrauchbar': { stammdaten: '{"lieferanten":{"A":{"anzeigename":["Mustermann"]}}}', weitere: gut },
+    'Lieferanten als Liste': { stammdaten: '{"lieferanten":[{"anzeigename":"Mustermann"}]}', weitere: gut },
+    'Klammername zweistellig': { stammdaten: '{"lieferanten":{"A":{"anzeigename":"Mustermann (QX)"}}}', weitere: gut },
     'ohne weitere Namen': { stammdaten: STAMM }, 'weitere kaputt': { stammdaten: STAMM, weitere: '{' }, 'weitere leer': { stammdaten: STAMM, weitere: '{"namen":[]}' },
     'kurzer Name kleingeschrieben': { stammdaten: STAMM, weitere: '{"namen":["Beispielwerke","qx"]}' },
     'weitere mit Unsinn': { stammdaten: STAMM, weitere: '{"namen":["Beispielwerke",7]}' },
   })) {
     let aufrufe = 0;
     const dir = lieferantenOrdner(o);
+    // Die Meldung nennt die richtige Ursache: Stammdaten oder die weitere Liste.
+    const grund = /^(?:ohne )?weitere/.test(fall) || fall === 'kurzer Name kleingeschrieben' ? /möglich: Die Liste der weiteren Lieferantennamen/ : /möglich: (?:Die|In den) Stammdaten der Lieferanten/;
     await assert.rejects(erzeugeVorschlag({ mail: MAIL, heute: HEUTE_G, privat, lieferanten: () => alleLieferantenNamen(dir), claude: async () => { aufrufe += 1; return '{}'; } }),
-      e => e instanceof VorschlagGesperrt && /Lieferantennamen/.test(e.message) && !/Beispielwerke|Mustermann/.test(e.message), fall);
+      e => e instanceof VorschlagGesperrt && grund.test(e.message) && !/Beispielwerke|Mustermann|Verschluckt|QX/.test(e.message), fall);
     assert.equal(aufrufe, 0, fall);
   }
+});
+
+test('Feldfehler ohne Bezug zum Namen (Telefon, Mail, Adresse, Lieferzeit, Absender) sperren nicht', () => {
+  const lief = alleLieferantenNamen(lieferantenOrdner({ weitere: '{"namen":["QX"]}', stammdaten: JSON.stringify({ absender: { mail: 'kaputt', telefon: 'x' },
+    lieferanten: { _hinweis: 'Kommentar', A: { anzeigename: 'QX Werke AG & Co. KG', lieferzeitWerktage: -1, ware: { mail: 'kaputt', telefon: 'x', portalUrl: 'keine Adresse', weg: 'unbekannt' } } } }) }));
+  assert.ok(lief.has('qx werke ag & co. kg'), [...lief].join(','));
+  assert.match(absichern('Guten Tag,\n\ndas kommt von QX.', { lieferanten: lief }).text, /\[Lieferant prüfen: QX\]/);
+});
+
+test('Zweistelliger Name in den Stammdaten sperrt nicht, wenn er in der weiteren Liste steht', () => {
+  const lief = alleLieferantenNamen(lieferantenOrdner({ stammdaten: '{"lieferanten":{"A":{"anzeigename":"QX"}}}', weitere: '{"namen":["QX"]}' }));
+  assert.ok(lief.has('QX'));
+});
+
+test('Lieferantennamen in anderer Schreibweise: zusammengeschrieben, Trennzeichen, Umlaute, Firma davor, Zeilenumbruch', () => {
+  const lief = alleLieferantenNamen(lieferantenOrdner({ stammdaten: '{"lieferanten":{"A":{"anzeigename":"Mustermann"},"B":{"anzeigename":"X-Bodo"},"C":{"anzeigename":"Müller-Lübbe"},"D":{"anzeigename":"Bärwerk"},"E":{"anzeigename":"Haelring"}}}',
+    weitere: '{"namen":["Nord Farben","Strauß","Testweberei GmbH & Co. KG","Astrella","QX"]}' }));
+  const marke = satz => /\[Lieferant prüfen/.test(absichern(`Guten Tag,\n\n${satz}`, { lieferanten: lief }).text);
+  for (const satz of ['Das ist Mustermannware.', 'Das ist Muster-Mann.', 'Das ist Muster\u2011Mann.', 'Das ist Firma-Mustermann.', 'Die Mustermann-Ware ist da.',
+    'Das ist Nord-Farben.', 'Das ist Nordfarben.', 'Das ist Nord\u00a0Farben.', 'Das ist Nord\nFarben.', 'Das ist X Bodo.', 'Das ist XBodo.', 'Das ist X\u2013Bodo.',
+    'Der Mueller-Luebbe Belag.', 'Der Müller Lübbe Belag.', 'Das ist Muellerluebbebelag.', 'Das ist Baerwerk.', 'Das ist Bärwerk.', 'Das ist Hälring.', 'Das sind Mustermannteppichböden.', 'Das ist Mustermannvinyl.', 'Das ist Mustermanndesignbelag.', 'Das ist Mustermannteppichboden.', 'Das ist Strauss.', 'Das ist Strauß.', 'Das ist Testweberei.', 'Das ist Firma-QX.']) assert.equal(marke(satz), true, satz);
+  for (const satz of ['Der Mustermantel passt.', 'Ein Muster, Mann und Frau.', 'Muster kann man bestellen.', 'Wir nehmen 4 x bodo.', 'Farben im Norden.', 'Die nordfarbenen Töne.',
+    'Astrellarium besuchen.', 'Straussenfedern sind selten.', 'Das qx kennen wir nicht.', 'AQX und QXA sind keine Namen.', 'Der Teppich ist bestellt.']) assert.equal(marke(satz), false, satz);
+});
+
+test('Einzelner Buchstabe vorn: klein und mit Leerzeichen ist es kein Lieferantenname', () => {
+  const lief = new Set(['z-plus', 'm-extra']);
+  const marke = satz => /\[Lieferant prüfen/.test(absichern(`Guten Tag,\n\n${satz}`, { lieferanten: lief }).text);
+  assert.equal(marke('Sie brauchen den Belag in m extra lang.'), false);
+  assert.equal(marke('Das ist M Extra.'), true);
+  assert.equal(marke('Das ist m-extra.'), true);
 });
 
 test('Stichworte mit Verneinung erlauben nicht das Gegenteil', () => {

@@ -105,10 +105,10 @@ test('Senden: Server lehnt die Luecke aus einem Vorschlag ab, ein von Hand getip
 });
 
 test('Schalter an, Lieferantennamen fehlen: kein Entwurf, klare Meldung, die Mail geht nicht an die KI', async () => {
-  for (const weg of ['stammdaten.json', 'weitere-namen.json']) {
+  for (const [weg, grund] of [['stammdaten.json', /Stammdaten der Lieferanten/], ['weitere-namen.json', /Liste der weiteren Lieferantennamen/]]) {
     const { post, prompts, dir } = aufbau({ an: true });
     fs.rmSync(path.join(dir, 'lieferanten', weg));
-    await assert.rejects(post.entwurf({ id: 'a', stichworte: '' }), e => e.status === 503 && /Lieferantennamen/.test(e.message) && /Inhaber/.test(e.message), weg);
+    await assert.rejects(post.entwurf({ id: 'a', stichworte: '' }), e => e.status === 503 && grund.test(e.message) && /Inhaber/.test(e.message), weg);
     assert.equal(prompts.length, 0, weg);
   }
   // Schalter aus: der bisherige Entwurf braucht die Listen nicht.

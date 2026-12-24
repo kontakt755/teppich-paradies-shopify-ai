@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SCHRITT_LABEL } from './auftragsverlauf.mjs';
-import { leseStammdaten, stammdatenPfad } from './lieferanten.mjs';
+import { pruefeStammdaten, stammdatenPfad } from './lieferanten.mjs';
 
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SHOP = 'https://www.teppich-paradies.net';
@@ -208,21 +208,34 @@ export function lieferantenNamen(stammdaten) {
   return aus;
 }
 
+const FIRMENFORM = /(?:\s+(?:gmbh|ag|kg|ohg|gbr|ug|nv|bv|b\.v\.|n\.v\.|e\.\s?k\.|&\s*co\.?))+$/i;
 export const WEITERE_NAMEN = path.join('lieferanten', 'weitere-namen.json');
+/** Grund fuer den Mitarbeiter: ohne Namen, Kennungen und Pfade. */
+const ohneNamen = grund => Object.assign(new Error(grund), { grund });
 /**
  * Alle Lieferantennamen fuer den Schutz: Stammdaten plus $TP_PRIVAT_DIR/lieferanten/weitere-namen.json
- * ({"namen": ["Name", "Zweiter Name"]}) fuer Lieferanten ohne Eintrag dort (z. B. Grosshaendler). Diese Namen gelten genau
- * wie geschrieben, jede Schreibweise ein Eintrag; bis drei Zeichen nur in dieser Schreibweise, mit Grossbuchstaben.
- * Fehlt eine der beiden Listen oder ist sie unvollstaendig, gibt es einen Fehler statt einer Luecke im Schutz.
+ * ({"namen": ["Name", "Zweiter Name"]}) fuer Lieferanten ohne Eintrag dort (z. B. Grosshaendler). Umlaute,
+ * Leerzeichen und Striche gleicht der Schutz selbst aus; Namen bis drei Zeichen gelten nur genau so, mit Grossbuchstaben.
+ * Eine Firmenform am Ende ("GmbH & Co. KG") faellt weg, damit auch der blosse Name zaehlt.
+ * Kein Schutz mit Luecke, sondern ein Fehler: Liste fehlt oder ist kaputt; ein Lieferant der Stammdaten faellt beim Lesen weg
+ * (Form, Kennung) oder hat keinen Namen; ein zweistelliges Namenswort ("QX GmbH") steht nicht in der weiteren Liste.
+ * Andere Feldfehler der Stammdaten (Telefon, Mail, Lieferzeit ...) sind hier egal.
  */
 export function alleLieferantenNamen(privat) {
-  const stamm = leseStammdaten(stammdatenPfad(privat));
-  const eintraege = Object.values(stamm.lieferanten || {});
-  if (!eintraege.length || eintraege.some(l => !l.anzeigename)) throw new Error('Stammdaten der Lieferanten fehlen oder nennen nicht jeden Namen');
-  const { namen } = JSON.parse(fs.readFileSync(path.join(privat, WEITERE_NAMEN), 'utf8'));
+  let roh;
+  try { roh = JSON.parse(fs.readFileSync(stammdatenPfad(privat), 'utf8')); } catch { throw ohneNamen('Die Stammdaten der Lieferanten sind nicht lesbar'); }
+  const stamm = pruefeStammdaten(roh);
+  const eintraege = Object.values(stamm.lieferanten);
+  const erwartet = Object.keys(roh?.lieferanten || {}).filter(k => !k.startsWith('_')).length;
+  if (!eintraege.length || eintraege.length !== erwartet || eintraege.some(l => !l.anzeigename)) throw ohneNamen('In den Stammdaten der Lieferanten ist ein Eintrag fehlerhaft oder ohne Namen');
+  let namen;
+  try { ({ namen } = JSON.parse(fs.readFileSync(path.join(privat, WEITERE_NAMEN), 'utf8'))); } catch { /* unten */ }
   const weitere = Array.isArray(namen) ? namen.map(n => (typeof n === 'string' ? n.replace(/\s+/g, ' ').trim() : '')) : [];
-  if (!weitere.length || weitere.some(n => n.length < 2 || (n.length <= 3 && n === n.toLowerCase()))) throw new Error(`${WEITERE_NAMEN} ist leer oder ungueltig`);
-  return new Set([...lieferantenNamen(stamm), ...weitere.map(n => (n.length <= 3 ? n : n.toLowerCase()))]);
+  if (!weitere.length || weitere.some(n => n.length < 2 || (n.length <= 3 && n === n.toLowerCase()))) throw ohneNamen('Die Liste der weiteren Lieferantennamen fehlt oder ist ungültig');
+  const zwei = eintraege.flatMap(l => { const w = l.anzeigename.split(/[\s,&/().]+/).filter(Boolean); return w.filter(x => x.length === 2 && (w.length === 1 || x !== x.toLowerCase()) && !FIRMENFORM.test(` ${x}`) && !FIRMA_WORT.test(x)); });
+  if (zwei.some(n => !weitere.includes(n))) throw ohneNamen('In den Stammdaten der Lieferanten steht ein Kurzname, der in der Liste der weiteren Namen fehlt');
+  const ohneForm = weitere.map(n => n.replace(FIRMENFORM, '')).filter(n => n.length >= 2);
+  return new Set([...lieferantenNamen(stamm), ...[...weitere, ...ohneForm].map(n => (n.length <= 3 ? n : n.toLowerCase()))]);
 }
 
 /**
