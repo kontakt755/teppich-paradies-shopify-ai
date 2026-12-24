@@ -721,7 +721,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       return { ok: true };
     },
 
-    async verschieben({ id, ziel, wer = null, platz = null } = {}) {
+    async verschieben({ id, ziel, wer = null, platz = null, klick = null } = {}) {
       const z = zugang();
       // Ohne Uebersicht (gerade verschoben) oder bei einer eben erst angekommenen Mail zaehlt, was beim Oeffnen gelesen wurde.
       if (!index) await indexHolen(z).catch(() => {});
@@ -735,10 +735,21 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       const wartet = warNeu || (standVorher?.art === 'wir' && Boolean(standVorher.grund));
       const papierkorb = /^papierkorb$|^trash$|gel(?:ö|oe)scht|deleted/i.test(String(ziel || '')) || (ordnerCache?.liste || []).find(o => o.schluessel === ziel)?.art === 'papierkorb';
       const ohneName = () => new ApiError(400, 'Bitte oben auswählen, wer du bist. Die Mail ist noch nicht verschoben.');
-      if (wartet && papierkorb && !personen().includes(wer)) throw ohneName();
+      // Papierkorb: immer dieselbe Pruefung wie der Knopf "Erledigt" (kuemmert sich ein Kollege, war jemand seit dem gezeigten
+      // Klick-Stand schneller?), vor dem Verschieben. Sonst warf ein Kollege die Kundenmail weg (Nachtpruefung P2-A), auch
+      // wenn der Kunde gerade nicht wartet, weil der andere eben "Ich übernehme", "Angerufen" oder einen Rückruf eingetragen
+      // hatte (Pruefung PR 3558). Den Namen braucht es nur, wenn das Wegwerfen als "Erledigt" zaehlt (`wartet`). Nur fuer
+      // Kundenmails: unsere eigene gesendete Mail, Lieferanten und Automaten beruehren den Vorgang nicht (Monatslauf, Weg 2).
+      const wieErledigt = () => {
+        if (wartet && !personen().includes(wer)) throw ohneName();
+        if (!kunde) return;
+        const alle = leseVorgaenge(vorgaengePfad(dir()));
+        if (Object.hasOwn(alle, eintrag.adresse)) eigene(() => pruefeKlick(alle[eintrag.adresse], { klick, wer, platz: platzVon(platz) }));
+      };
+      if (papierkorb) wieErledigt();
       // Ist die Ordnerliste gerade leer (kurz nach dem Oeffnen), kennt erst verschiebe() die Art des Ziels: dort, unmittelbar
-      // vor dem Verschieben, gilt die Namenspflicht noch einmal (Monatslauf, Weg 10).
-      const r = await hole(() => schreiben.verschiebe(z, { id, ziel, vorher: art => { if (wartet && art === 'papierkorb' && !personen().includes(wer)) throw ohneName(); } }));
+      // vor dem Verschieben, gelten Namenspflicht und Pruefung noch einmal (Monatslauf, Weg 10).
+      const r = await hole(() => schreiben.verschiebe(z, { id, ziel, vorher: art => { if (art === 'papierkorb') wieErledigt(); } }));
       // Eine neue Kundenmail, die nur einsortiert wird, ist noch nicht beantwortet.
       let offen = false;
       if (warNeu && r.art === 'ordner') try { merkeAntworten(vorgaengePfad(dir()), new Map([[eintrag.adresse, eintrag.am]]), { anlegen: true }); offen = true; } catch { /* die Mail ist trotzdem verschoben */ }
@@ -753,7 +764,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         const alle = leseVorgaenge(vorgaengePfad(dir()));
         const hand = Object.hasOwn(alle, eintrag.adresse) ? alle[eintrag.adresse].stand : null;
         const ungesehen = m => Boolean(hand?.gesehen) && Date.parse(m.am) > Date.parse(hand.gesehen) && Date.parse(m.am) <= Date.parse(hand.am) && (!zuletzt || Date.parse(zuletzt) <= Date.parse(hand.am) + 120_000);
-        if (!andere.some(m => !m.vonUns && (m.am > zuletzt || ungesehen(m)))) try { setzeVorgang(vorgaengePfad(dir()), { adresse: eintrag.adresse, aktion: 'erledigt', text: 'In den Papierkorb gelegt', wer, platz: platzVon(platz), personen: personen(), gesehen: new Date(eintrag.am).toISOString(), jetzt: now() }); erledigt = true; } catch { /* die Mail ist trotzdem verschoben */ }
+        if (!andere.some(m => !m.vonUns && (m.am > zuletzt || ungesehen(m)))) try { setzeVorgang(vorgaengePfad(dir()), { adresse: eintrag.adresse, aktion: 'erledigt', text: 'In den Papierkorb gelegt', wer, platz: platzVon(platz), personen: personen(), gesehen: new Date(eintrag.am).toISOString(), klick, jetzt: now() }); erledigt = true; } catch { /* die Mail ist trotzdem verschoben */ }
       }
       // Der naechste Abruf der Uebersicht soll den neuen Ordner sehen.
       ordnerCache = null;
