@@ -929,3 +929,73 @@ test('LP5 Zwei Kundenmails in derselben Sekunde, eine offen: die andere zählt a
   await a.oeffne('m1'); await a.oeffne('m2');
   assert.equal(ungeoeffneteMails({ verlauf: a.kunde.verlauf, eintraege: a.kunde.vorgang?.eintraege || [], offen: 'm2' }).ungeoeffnet, 0);
 });
+
+// ---------- P3-Reste vor dem 28.12. (Pruefung PR 3565 Runde 2; Ablage und "Beantwortet" fallen beide aus) ----------
+test('P3 Neustart: eine übernommene Bestellmail prüft weiter beim Bestellkunden, auch ohne neues Öffnen', async () => {
+  const s = shopStand();
+  const a = s.platz('Person A', { platz: P1 });
+  const b = s.platz('Person B', { platz: P2 });
+  s.kundenmail('b1', '08:00:00', { adresse: SHOP, betreff: 'Bestellung #1234' });
+  s.stelle('09:00:00'); await a.uebersicht(); await a.oeffne('b1'); await b.oeffne('b1');
+  s.stelle('09:05:00'); await a.klick('uebernehmen');
+  assert.equal(s.gespeichert(KUNDE)?.wer, 'Person A');
+  s.neustart();
+  s.stelle('09:06:00');
+  const korb = await fehlerVon(s.post.verschieben({ id: 'b1', ziel: 'Papierkorb', wer: 'Person B', platz: P2, klick: b.kunde?.vorgang?.klick ?? null }));
+  assert.equal(korb?.status, 409, 'nach dem Neustart zählt nicht der Absender');
+  assert.ok(s.mails.has('b1'));
+});
+
+test('P3 Neustart: ein abgehakter Shop-Hinweis sperrt keine Bestellmail desselben Absenders', async () => {
+  const s = shopStand();
+  const a = s.platz('Person A', { platz: P1 });
+  const b = s.platz('Person B', { platz: P2 });
+  s.kundenmail('x1', '07:00:00', { adresse: SHOP, betreff: 'Hinweis zum Shop' });
+  s.kundenmail('b1', '08:00:00', { adresse: SHOP, betreff: 'Bestellung #1234' });
+  s.stelle('09:00:00'); await a.uebersicht(); await a.oeffne('x1'); await a.klick('erledigt');
+  s.stelle('09:10:00'); await b.oeffne('b1');
+  s.neustart();
+  const r = await s.post.verschieben({ id: 'b1', ziel: 'Papierkorb', wer: 'Person B', platz: P2, klick: b.kunde?.vorgang?.klick ?? null });
+  assert.equal(r.art, 'papierkorb', 'ein Klick, auch nach dem Neustart');
+});
+
+test('P3 Kundenakte nicht lesbar: „In Ordner legen“ geht, der Papierkorb sagt es klar und verschiebt nicht', async () => {
+  let kaputt = false;
+  const s = pruefstand({
+    akte: [{ key: 'k1', bestellungen: [{ name: '#1234' }] }],
+    kundenDetail: ({ key }) => { if (kaputt) throw new Error('Zeitlimit'); return key === 'k1' ? { verfuegbar: true, kunde: { kunde: { email: KUNDE, name: 'Testkunde' }, auftraege: [], bestellungen: [] }, bestellungen: [], auftraege: [], verlauf: [] } : { verfuegbar: false }; },
+  });
+  const b = s.platz('Person B', { platz: P2 });
+  s.kundenmail('b1', '08:00:00', { adresse: SHOP, betreff: 'Bestellung #1234' });
+  s.kundenmail('b2', '08:10:00', { adresse: SHOP, betreff: 'Bestellung #1234' });
+  s.stelle('09:00:00'); await b.oeffne('b1'); await b.oeffne('b2');
+  kaputt = true;
+  assert.equal((await s.post.verschieben({ id: 'b1', ziel: '02 Anfragen', wer: 'Person B', platz: P2 })).art, 'ordner');
+  const korb = await fehlerVon(s.post.verschieben({ id: 'b2', ziel: 'Papierkorb', wer: 'Person B', platz: P2, klick: b.kunde?.vorgang?.klick ?? null }));
+  assert.equal(korb?.status, 503);
+  assert.match(korb.message, /noch nicht verschoben/);
+  assert.ok(s.mails.has('b2'));
+});
+
+for (const neustart of [false, true]) {
+  test(`P3 Ablage und „Beantwortet“ fallen aus: derselbe Name im zweiten Reiter wird gefragt${neustart ? ', auch nach einem Neustart' : ''}`, async () => {
+    const s = pruefstand({ ablageFehlt: true });
+    s.kundenmail('m1', '09:00:00');
+    const r1 = s.platz('Person A', { platz: P1 }); const r2 = s.platz('Person A', { platz: P1 });
+    await r1.oeffne('m1'); await r2.oeffne('m1');
+    s.stelle('10:01:00'); assert.equal((await r1.antworte('antwort-r1-000001')).gesendet, true);
+    if (neustart) s.neustart();
+    s.stelle('10:05:00');
+    const e = await fehlerVon(r2.antworte('antwort-r2-000001'));
+    assert.equal(e?.status, 409);
+    assert.match(e.message, /um 11:01 Uhr schon eine Antwort rausgegangen \(unter deinem Namen, vielleicht aus einem anderen Fenster\)/);
+    assert.equal(s.versand.length, 1, 'nur eine Antwort raus');
+    // Bewusst bestaetigt: genau die zweite geht raus.
+    assert.equal((await r2.antworte('antwort-r2-000001', { bestaetigt: e.extra.konflikt })).gesendet, true);
+    assert.equal(s.versand.length, 2);
+    // Eine andere Mail desselben Kunden fragt deswegen nicht.
+    s.kundenmail('m2', '10:10:00');
+    s.stelle('10:12:00'); await r1.oeffne('m2');
+    assert.equal((await r1.antworte('antwort-r1-000002')).gesendet, true);
+  });
+}

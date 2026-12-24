@@ -749,13 +749,26 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
       // Geprueft wird der Vorgang, den auch die Kundenspalte zeigt: bei Bestellmails des Shops der Bestellkunde, sonst der
       // Absender. Mit dem Absender sperrte ein abgehakter Shop-Vorgang jede Bestellmail dieses Absenders, und eine
       // uebernommene Bestellmail ging ungeprueft weg (Pruefung PR 3565, Runde 2).
-      const schluessel = !eintrag || eintrag.vonUns ? null : gemerkt.has(id) ? (await werIst(id)).adresse : eintrag.adresse;
+      // Bestimmt wird er nur, wenn das Ziel der Papierkorb sein kann: "In Ordner legen" scheiterte sonst mit, wenn die
+      // Kundenakte gerade nicht lesbar war. Shop-Mails liest werIst auch nach einem Neustart des Dienstes (ohne neues
+      // Oeffnen), sonst zaehlte wieder der Absender. Ausgenommen ist nur unsere eigene gesendete Mail (Monatslauf, Weg 2):
+      // ohne Schluessel keine Pruefung (Pruefung PR 3565, Runde 2, P3).
+      const vielleichtKorb = papierkorb || !(ordnerCache?.liste || []).some(o => o.schluessel === ziel);
+      const shopMail = gemerkt.has(id) ? gemerkt.get(id).vomShop : !eintrag?.adresse || post.SHOP_ABSENDER.test(eintrag.adresse);
+      let schluessel = null;
+      let schluesselFehlt = null;
+      if (vielleichtKorb && eintrag && !eintrag.vonUns) {
+        if (gemerkt.has(id) || shopMail) {
+          try { schluessel = (await werIst(id)).adresse; } catch { schluesselFehlt = new ApiError(503, 'Zu welchem Kunden die Mail gehört, ist gerade nicht lesbar. Die Mail ist noch nicht verschoben. Bitte gleich noch einmal versuchen.'); }
+        } else schluessel = eintrag.adresse;
+      }
       const wieErledigt = () => {
         if (wartet && !personen().includes(wer)) throw ohneName();
         if (!eintrag && ohneUebersicht) throw new ApiError(503, 'Die Mailübersicht ist gerade nicht lesbar. Die Mail ist noch nicht verschoben. Bitte die Mail neu anklicken und dann noch einmal versuchen.');
-        if (!eintrag || eintrag.vonUns) return;
+        if (schluesselFehlt) throw schluesselFehlt;
+        if (!schluessel) return;
         const alle = leseVorgaenge(vorgaengePfad(dir()));
-        if (schluessel && Object.hasOwn(alle, schluessel)) eigene(() => pruefeKlick(alle[schluessel], { klick, wer, platz: platzVon(platz) }));
+        if (Object.hasOwn(alle, schluessel)) eigene(() => pruefeKlick(alle[schluessel], { klick, wer, platz: platzVon(platz) }));
       };
       if (papierkorb) wieErledigt();
       // Ist die Ordnerliste gerade leer (kurz nach dem Oeffnen), kennt erst verschiebe() die Art des Ziels: dort, unmittelbar
@@ -856,6 +869,14 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
         // aus einem zweiten Reiter): "beantwortet" war beim Lesen noch nicht gesetzt.
         const fertig = antwort ? antwortFertig.get(id) : null;
         if (fertig && fertig.nr > vorLesen && fertig.sendeId !== sendeId && !fragen.some(f => f.mitMail)) fragen.push({ schluessel: `fertig:${id}:${fertig.sendeId}`, text: `Auf diese Mail ist ${zeitText(fertig.am, now())} gerade eine Antwort rausgegangen (${fertig.wer === wer ? 'unter deinem Namen, vielleicht aus einem anderen Fenster' : fertig.wer}).`, mitMail: true });
+        // Fielen beim frueheren Versand Ablage und Kennzeichen "Beantwortet" beide aus, kennt nur der Versandvermerk die
+        // Antwort. Dann fragt es auch unter demselben Namen und Platz (zweiter Reiter) und nach einem Neustart: lieber
+        // einmal zu viel nachfragen als zweimal senden. Erst nach der Zeile davor, die eine Antwort von eben genauer nennt.
+        if (antwort && !m.beantwortet && !beantwortet && !fragen.some(f => f.mitMail)) {
+          const roh = leseVersand(versandPfad(dir()));
+          const frueher = ziele.flatMap(a => (Object.hasOwn(roh, a) ? roh[a] : [])).filter(x => !x.begonnen && x.antwortAuf === String(id) && x.sendeId !== sendeId).sort((x, y) => String(x.am).localeCompare(String(y.am))).at(-1);
+          if (frueher) fragen.push({ schluessel: `vermerkt:${id}:${frueher.sendeId}`, text: `Auf diese Mail ist ${zeitText(frueher.am, now())} schon eine Antwort rausgegangen (${frueher.wer === wer ? 'unter deinem Namen, vielleicht aus einem anderen Fenster' : frueher.wer}). Im Postfach fehlt nur das Kennzeichen „Beantwortet“.`, mitMail: true });
+        }
         // Weiterleiten wie Antworten: hat ein anderer (auch derselbe Name an einem anderen Platz) seit dem gezeigten Stand
         // eine Mail dieses Kunden weitergeleitet, fragt es mit Name und Uhrzeit (sonst gingen zwei Mails an den Dritten).
         if (weiterVon) {
@@ -916,7 +937,7 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
           // Ablage im Ordner "Gesendet" fuer eine Mail aus Outlook (P3-3). Fuer Kollegen ist er eine Spur ("hat schon eine
           // Mail geschickt"); bei eigenen Versaenden keine Antwort und kein Beleg fuer kontakt@ (P3-a, dritte Pruefrunde).
           const vermerkAn = art === 'weiter' ? [...new Set([...empfaenger, ...kopien].map(a => a.toLowerCase()).filter(a => !istEigen(z)(a)))] : ziele;
-          try { if (vermerkAn.length) merkeVersand(versandPfad(dir()), vermerkAn, { wer, platz, sendeId, weiter: art === 'weiter', jetzt: now() }); } catch { hinweis = [hinweis, 'Die Mail ist raus, nur der Vermerk je Empfänger konnte nicht gespeichert werden.'].filter(Boolean).join(' '); }
+          try { if (vermerkAn.length) merkeVersand(versandPfad(dir()), vermerkAn, { wer, platz, sendeId, weiter: art === 'weiter', antwortAuf: antwort ? id : null, jetzt: now() }); } catch { hinweis = [hinweis, 'Die Mail ist raus, nur der Vermerk je Empfänger konnte nicht gespeichert werden.'].filter(Boolean).join(' '); }
           try {
             const kunde = ziel || (art === 'weiter' ? (await werIst(id)).adresse : null);
             const bis = art !== 'neu' ? gesehen : neuBis;
