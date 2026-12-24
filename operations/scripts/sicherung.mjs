@@ -221,6 +221,10 @@ export const SICHERUNGSPFADE = Object.freeze([
   // Stoerungsverlauf der Shop-Wache (Beginn, Ende, Seiten).
   'shopwache/verlauf.jsonl',
   'shopwache/warenkorb-verlauf.jsonl',
+  // SEO-Monitor: Ruhezeiten und Ausschlussliste von Hand gepflegt; Monatsdateien loescht Google nach 16 Monaten.
+  'seo-monitor/ruhezeiten.json',
+  'seo-monitor/rankingchancen-ausschluss.csv',
+  'seo-monitor/monate',
   // Abzug der Mac-Dienste (~/Library/LaunchAgents/net.teppich-paradies.*.plist), den jeder Lauf
   // vor dem Archivieren auffrischt (dienstPlistsAbziehen). Vier davon gibt es ohne Vorlage im
   // Repository (Dashboard, Shop-Wache, Aufgabenwaechter, Lieferantenseiten).
@@ -307,6 +311,11 @@ export const NICHT_GESICHERT = Object.freeze({
   'verbrauch': 'Claude-Verbrauch - wird neu gerechnet',
   'shopwache/status.json': 'stuendlich neu (Shop-Wache)',
   'shopwache/warenkorb.json': 'taeglich neu (Warenkorb-Wache); der Verlauf liegt in warenkorb-verlauf.jsonl',
+  'seo-monitor/zugang.json': 'Zugang zur Search Console - neu anmelden (npm run -s seo:monitor -- --anmelden)',
+  'seo-monitor/export': 'Exporte der Search Console - dort jederzeit neu zu holen',
+  'seo-monitor/abruf': 'Abruf der Search Console - der naechste Lauf holt ihn neu (npm run -s seo:monitor -- --abrufen)',
+  'seo-monitor/suchvolumen.json': 'Kopie der Suchvolumen-Liste aus der Keyword-Recherche',
+  'seo-monitor/auswertung.json': 'Ergebnis des SEO-Monitors - jeder Lauf rechnet es neu',
   'ausschreibungen/status.json': 'woechentlich neu; danach gelten alle Treffer einmal als neu',
   'produktpruefung/status.json': 'stuendlich neu (Datenstand-Dienst); danach gelten alle Befunde einmal als neu',
   'routinen': 'Laufstand der Mac-Dienste; Auftragstexte liegen in den App-Aufgaben',

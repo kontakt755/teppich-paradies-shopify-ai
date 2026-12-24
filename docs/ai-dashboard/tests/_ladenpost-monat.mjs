@@ -549,7 +549,9 @@ export async function monat({ seed, faelle = 520, personen = ['Anna', 'Ben', 'Ce
       // einen falschen Namen gewaehlt hat (Tarnung), wird zu Recht nach den eigenen Schritten unter seinem echten Namen gefragt.
       const fremd = taten.filter(x => x.adresse === a && (x.platz !== platzVon[wer] || (x.wer && x.wer !== nameVon(wer))));
       const nah = x => Math.abs(Date.parse(x.am) - Date.parse(am)) <= 180_000;
-      const echt = art === 'spur' ? fremd.some(x => (!seit || x.am >= seit))
+      // Auch die eigene Mail zaehlt, wenn sie nach dem Beginn eines liegen gebliebenen Entwurfs rausging: dann waere er doppelt.
+      const eigeneSeither = seit && taten.some(x => x.adresse === a && x.art === 'mail' && x.am > seit);
+      const echt = art === 'spur' ? eigeneSeither || fremd.some(x => (!seit || x.am >= seit))
         : art === 'aussen' ? fremd.some(x => x.wer === 'outlook' && nah(x))
           : art === 'kontakt' ? fremd.some(x => x.wer === 'kontakt@' && nah(x))
             : ['unklar', 'laeuft'].includes(art) ? zustellungen.some(z => z.unklar && z.an.includes(a))

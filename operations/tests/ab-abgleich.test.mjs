@@ -146,6 +146,40 @@ test('Zwei gleiche Positionen, eine AB-Zeile: die zweite fehlt; zwei Zeilen oder
   assert.deepEqual(lauf([beleg([abPos()]), beleg([abPos()], { id: 'm2', nummer: 'XX2', datum: '2099-03-11T08:00:00Z' })], zwei).befunde.map(f => f.stand), ['passt', 'passt']);
 });
 
+test('Mehr bestaetigt als bestellt faellt auch bei mehreren Positionen auf, nie passt', () => {
+  const zwei = [position(), position({ lineItemId: 'L2' })];
+  const drei = einer(beleg([abPos(), abPos({ pos: '00600' }), abPos({ pos: '00700' })]), zwei);
+  assert.deepEqual([drei.stand, ...arten(drei.hinweise)], ['hinweis', 'zu_viel']);
+  assert.match(befundTexte(drei)[0], /AB-Position 00700 .*mehr bestätigt als bestellt/);
+  // verschiedene Masse: nur das eine Stueck ist doppelt
+  const gross = position({ lineItemId: 'L2', menge: { m2: 20, lfm: 5, stueck: null }, masse: [{ laengeCm: 500, breiteCm: 400 }] });
+  const f = einer(beleg([abPos(), abPos({ pos: '00600' }), abPos({ pos: '00700', menge: 20, masse: [{ laengeCm: 500, breiteCm: 400 }] })]), [position(), gross]);
+  assert.deepEqual(arten(f.hinweise), ['zu_viel']);
+  // eine Position, zwei Zeilen mit verschiedenem Zusatztext: werden nicht zusammengezaehlt, sind aber trotzdem eine zu viel
+  assert.deepEqual(arten(einer(beleg([abPos({ zusatz: 'Lager 1' }), abPos({ pos: '00600', zusatz: 'Lager 2' })]), position()).hinweise), ['zu_viel']);
+  // ist die zweite Position nur nicht vergleichbar, gehoert ihr die zweite Zeile: offen, kein "zu viel"
+  const unklar = einer(beleg([abPos(), abPos({ pos: '00600' })]), [position(), position({ lineItemId: 'L2', menge: { m2: null, lfm: null, stueck: null } })]);
+  assert.deepEqual([unklar.stand, unklar.hinweise.length], ['offen', 0], JSON.stringify(unklar));
+});
+
+test('Zwei Zeilen "je 1 Stueck" ohne Menge zaehlen zusammen: passt zu 2 bestellten, zu viel fuer 1', () => {
+  const zeile = pos => abPos({ pos, menge: null, einheit: null, stueck: 1 });
+  const bestellt = n => position({ menge: { m2: 13.4 * n, lfm: null, stueck: null } });
+  const zwei = einer(beleg([zeile('00500'), zeile('00600')]), bestellt(2));
+  assert.equal(zwei.stand, 'passt', JSON.stringify(zwei));
+  assert.match(einer(beleg([zeile('00500'), zeile('00600')]), bestellt(1)).abweichungen[0].text, /AB 2 Stück, bestellt 1/);
+  assert.equal(einer(beleg([zeile('00500'), { ...zeile('00600'), stueck: null }]), bestellt(2)).stand, 'offen', 'eine Zeile ohne Stueckzahl: nicht pruefbar');
+});
+
+test('Meterware ohne Fertigmass: passt die Schnittlaenge zu den Laufmetern, zaehlt trotzdem die Stueckzahl', () => {
+  const meterware = position({ masse: [] });
+  assert.equal(einer(beleg([abPos()]), meterware).stand, 'passt');
+  for (const teil of [{ menge: 40.2 }, { menge: null, einheit: null, stueck: 3 }]) {
+    assert.match(einer(beleg([abPos(teil)]), meterware).abweichungen[0]?.text ?? '', /AB 3 Stück, bestellt 1/, JSON.stringify(teil));
+  }
+  assert.equal(einer(beleg([abPos({ menge: null, einheit: null })]), meterware).stand, 'offen');
+});
+
 test('Gemeinsamer Zuschnitt: das eine Stueck bestaetigt alle Teppiche daraus', () => {
   const bm = { gemeinsam: true, bestellt: { b: 400, l: 313 }, gruppeIds: ['L1', 'L2'], gruppenRefs: [], mitglieder: [{ b: 230, l: 310 }, { b: 150, l: 310 }] };
   const f = einer(beleg([stueck(400, 313)]), [mitBm(bm), mitBm({ ...bm, kettel: { b: 150, l: 310 } }, { lineItemId: 'L2', masse: [{ laengeCm: 310, breiteCm: 150 }], menge: { m2: 4.65, lfm: null, stueck: null } })]);
@@ -160,15 +194,41 @@ test('Termin: ist die Ware schon unterwegs, gibt es keine Terminmeldung mehr', (
 });
 
 test('Lieferanschrift: falsche Postleitzahl bei Direktlieferung; unsere und die des Kettlers sagen nichts', () => {
-  const plz = (liste, teil = {}) => abAbgleich([{ ...beleg([abPos()]), pdf: { ...beleg([abPos()]).pdf, lieferPlz: liste } }], [position({ direkt: true, lieferPlz: '01234', ...teil })], { jetzt: JETZT, eigenePlz: ['00001', '00002'] }).befunde[0];
+  const plz = (liste, teil = {}) => abAbgleich([{ ...beleg([abPos()]), pdf: { ...beleg([abPos()]).pdf, lieferPlz: liste } }], [position({ direkt: true, lieferPlz: '01234', ...teil })], { jetzt: JETZT, eigenePlz: ['09991', '09992'] }).befunde[0];
   const falsch = plz(['01243']);
   assert.deepEqual(arten(falsch.abweichungen), ['anschrift']);
   assert.match(falsch.abweichungen[0].text, /AB nennt Postleitzahl 01243, in der Bestellung steht 01234/);
-  assert.ok(plz(['00001', '01234']).verglichen.includes('Postleitzahl'));
-  for (const f of [plz(['00001']), plz(['00002']), plz([]), plz(['01243'], { direkt: false }), plz(['01243'], { lieferPlz: null })]) {
+  assert.ok(plz(['09991', '01234']).verglichen.includes('Postleitzahl'));
+  for (const f of [plz([]), plz(['01243'], { direkt: false }), plz(['09991'], { direkt: null }), plz(['01234', '00500'], { direkt: null })]) {
     assert.equal(f.stand, 'passt');
     assert.ok(!f.verglichen.includes('Postleitzahl'), 'nicht verglichen, also auch nicht behauptet');
   }
+});
+
+test('Lieferanschrift nicht pruefbar steht als offen da: nur unsere Postleitzahl trotz Direktlieferung, kein Lieferziel, Lieferweg nicht vermerkt', () => {
+  for (const [liste, teil] of [[['09991'], {}], [['09992'], {}], [['01243'], { lieferPlz: null }], [['01243'], { direkt: null }]]) {
+    const f = abAbgleich([{ ...beleg([abPos()]), pdf: { ...beleg([abPos()]).pdf, lieferPlz: liste } }], [position({ direkt: true, lieferPlz: '01234', ...teil })], { jetzt: JETZT, eigenePlz: ['09991', '09992'] }).befunde[0];
+    assert.deepEqual([f.stand, f.abweichungen.length, f.offen.length], ['offen', 0, 1], JSON.stringify([liste, teil]));
+    assert.match(befundTexte(f)[0], /^Lieferanschrift nicht prüfbar: AB nennt Postleitzahl 0/);
+    assert.ok(!f.verglichen.includes('Postleitzahl'));
+  }
+});
+
+test('Sammel-AB fuer mehrere Kunden: jede Postleitzahl zaehlt - alle da passt, eine fehlt ist offen, eine fremde weicht ab', () => {
+  const zwei = [position({ direkt: true, lieferPlz: '01234' }), position({ orderId: 'O2', orderName: '#9002', lineItemId: 'L2', direkt: true, lieferPlz: '05678' })];
+  const mit = (liste, positionen = zwei) => { const b = beleg([abPos(), abPos({ pos: '00600' })], { orderIds: [O1, 'O2'] }); return abAbgleich([{ ...b, pdf: { ...b.pdf, lieferPlz: liste } }], positionen, { jetzt: JETZT, eigenePlz: ['09991'] }).befunde[0]; };
+  assert.equal(mit(['01234', '05678']).stand, 'passt');
+  assert.ok(mit(['01234', '05678']).verglichen.includes('Postleitzahl'));
+  const fehlt = mit(['09991', '01234']);
+  assert.deepEqual([fehlt.stand, fehlt.verglichen.includes('Postleitzahl')], ['offen', false]);
+  assert.match(fehlt.offen[0].text, /in der Bestellung steht 05678/);
+  const fremd = mit(['01234', '05687']);
+  assert.deepEqual(arten(fremd.abweichungen), ['anschrift']);
+  assert.match(fremd.abweichungen[0].text, /AB nennt Postleitzahl 05687, in der Bestellung steht 05678/);
+  // "00500" ist die Positionsnummer aus der Zeile darunter, keine Postleitzahl.
+  assert.equal(mit(['01234', '00500']).stand, 'offen');
+  // Die andere Position geht ueber uns und steht nicht auf der AB: ihr Lieferziel zaehlt hier nicht.
+  assert.equal(abAbgleich([{ ...beleg([abPos()]), pdf: { ...beleg([abPos()]).pdf, lieferPlz: ['09991'] } }], [position({ direkt: false, lieferPlz: '01234' }), position({ lineItemId: 'L3', artikel: '7000001', produktname: 'Testkleber', farbnummer: null, bestelltAm: null, direkt: true, lieferPlz: '01234' })], { jetzt: JETZT, eigenePlz: ['09991'] }).befunde[0].stand, 'passt');
 });
 
 test('Neue Fassung derselben AB nennt, was sich geaendert hat; unveraendert nachgeschickt bleibt still', () => {
@@ -185,4 +245,9 @@ test('Neue Fassung derselben AB nennt, was sich geaendert hat; unveraendert nach
 test('passt nennt nur, was wirklich verglichen wurde', () => {
   assert.deepEqual(einer(beleg([abPos({ farbe: null })]), position()).verglichen, ['Artikel', 'Maß', 'Menge']);
   assert.deepEqual(einer(beleg([abPos()]), position({ termin: '2099-03-18' })).verglichen, ['Artikel', 'Farbe', 'Maß', 'Menge', 'Liefertermin']);
+  // Mehrere Zeilen: genannt wird nur, was bei jeder verglichen wurde - egal, welche zuerst kommt.
+  const zwei = [position(), position({ lineItemId: 'L2' })];
+  for (const farben of [['082', null], [null, '082']]) {
+    assert.deepEqual(einer(beleg(farben.map((farbe, i) => abPos({ pos: `0${i}`, farbe }))), zwei).verglichen, ['Artikel', 'Maß', 'Menge'], String(farben));
+  }
 });

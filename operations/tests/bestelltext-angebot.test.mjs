@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { nurTemp, tempOrdner } from './_tempordner.mjs';
 import path from 'node:path';
-import { artikelIndex, artikelFinden, bestelltexte, bestellmasse, positionsArt, alsText, VORHER_PRUEFEN } from '../lib/bestelltext-angebot.mjs';
+import { fuerAnsicht, artikelIndex, artikelFinden, bestelltexte, bestellmasse, positionsArt, alsText, VORHER_PRUEFEN } from '../lib/bestelltext-angebot.mjs';
 import { legeAngenommeneAb, leseAngenommene, bestelltextAktiv, angenommenPfad } from '../lib/angenommene-angebote.mjs';
 import { dienstEinstellungenPfad } from '../lib/lexware-angebote.mjs';
 import { pruefeStammdaten } from '../lib/lieferanten.mjs';
@@ -39,18 +39,18 @@ const angebot = (lineItems, o = {}) => ({ id: 'q-1', voucherNumber: 'AG900', vou
 const rechne = (positionen, o = {}) => bestelltexte({ angebot: angebot(positionen), index, stammdaten: STAMM, jetzt: new Date('2026-12-03T10:00:00Z'), ...o });
 
 test('Rollenware: Artikel, Farbe, Zuschnitte mit Einheit und Kommission AG + Kunde, kein Preis im Text', () => {
-  const r = rechne([P('TB Testflor #12', 31.6, 'm²', 'WZ: 4,00x6,20 (3,45x6,02)\nFlur: 4,00x1,70 (3,45x1,25)\ninkl. Verschnitt'), P('An- und Abfahrt', 1, 'Anfahrt', '', { type: 'service' })]);
+  const r = rechne([P('TB Testflor #12', 31.6, 'm²', 'Raum A: 4,00x6,30 (3,61x6,11)\nRaum B: 4,00x1,60 (3,61x1,07)'), P('Probefahrt Anfahrt', 1, 'Anfahrt', '', { type: 'service' })]);
   assert.equal(r.ergebnis, 'vollstaendig');
   assert.equal(r.bestellungen.length, 1);
   const b = r.bestellungen[0];
   assert.equal(b.lieferant, 'A');
   assert.match(b.text, /XTEP4_012, Farbe 012/);
-  assert.match(b.text, /2 Stücke: 400 × 620 cm, 400 × 170 cm \(7,90 lfm, 31,60 m²\)/);
+  assert.match(b.text, /2 Stücke: 400 × 630 cm, 400 × 160 cm \(7,90 lfm, 31,60 m²\)/);
   assert.match(b.text, /Kommission AG900 · Erika Beispiel/);
   assert.doesNotMatch(JSON.stringify(r), /12[.,]34|0170/);
   assert.equal(r.hinweise[0], VORHER_PRUEFEN);
   assert.doesNotMatch(b.text, /schon bestellt/, 'der interne Hinweis geht nicht an den Lieferanten');
-  assert.deepEqual(r.arbeit.map(p => p.name), ['An- und Abfahrt']);
+  assert.deepEqual(r.arbeit.map(p => p.name), ['Probefahrt Anfahrt']);
   assert.ok(!('mailto' in b), 'kein Link, der ein Mailfenster öffnet');
 });
 
@@ -112,15 +112,15 @@ test('Unklare Ware bekommt eine Zeile zum Weiterschreiben, ohne erfundenen Liefe
 });
 
 test('Nichts fällt still weg: Bestand, Leistung mit Material und Arbeit stehen einzeln da', () => {
-  const r = rechne([P('PVC Testflor #12 (Lagerware)', 20, 'm²', '4,00x5,00'), P('TB Rest 4,00 x 5,00', 1, 'Stück'), P('Übergangsprofil liefern und montieren', 3, 'lfm', '', { type: 'service' }), P('Teppichboden vollflächig fixieren', 20, 'm²'), { type: 'text', name: 'Hinweis' }]);
+  const r = rechne([P('PVC Testflor #12 (Lagerware)', 20, 'm²', '4,00x5,00'), P('TB Rest 4,00 x 5,00', 1, 'Stück'), P('Probeprofil liefern und montieren', 3, 'lfm', '', { type: 'service' }), P('Teppichboden im Keller fixieren', 20, 'm²'), { type: 'text', name: 'Hinweis' }]);
   assert.equal(r.ergebnis, 'nichtsZuBestellen');
   assert.deepEqual([r.bestand.length, r.leistungMitMaterial.length, r.arbeit.length, r.unklar.length], [2, 1, 1, 0]);
   assert.equal(positionsArt(P('Teppichboden Testflor #12 liefern und verlegen', 20, 'm²')), 'ware');
 });
 
 test('Bestellmaß geht vor Kundenmaß', () => {
-  assert.deepEqual(bestellmasse(P('x', 1, 'm²', 'Zimmer: Raummaß 4,55 × 6,55 m | Bestellmaß 5,00 × 6,65 m')), [[500, 665]]);
-  assert.deepEqual(bestellmasse(P('x', 1, 'm²', 'Kundenmaß: 5,00 m x 5,10 m\nZuschnitt: 5,00 m x 5,20 m')), [[500, 520]]);
+  assert.deepEqual(bestellmasse(P('x', 1, 'm²', 'Raum A: Raummaß 4,41 × 7,13 m | Bestellmaß 5,00 × 7,27 m')), [[500, 727]]);
+  assert.deepEqual(bestellmasse(P('x', 1, 'm²', 'Kundenmaß: 5,00 m x 5,37 m\nZuschnitt: 5,00 m x 5,46 m')), [[500, 546]]);
   assert.deepEqual(bestellmasse(P('TB 4,00 x 5,00', 1, 'm²', '')), [[400, 500]]);
 });
 
@@ -196,7 +196,7 @@ test('Belag mit Arbeit als Beiwerk gilt nie still als reine Arbeit', () => {
     assert.notEqual(r.ergebnis, 'nichtsZuBestellen', name);
   }
   assert.equal(rechne([P('Zorana 012 – Maßteppich 200 × 300 cm inkl. Kettelung', 1, 'Stück')]).ergebnis, 'vollstaendig');
-  for (const name of ['Teppichboden verlegen', 'Teppichboden verlegen inkl. Kleber', 'Teppichboden vollflächig fixieren', 'Teppichboden lose mit Klettband verlegen', 'Kokosläufer mit Flammschutz ausrüsten', 'TB Ketteln (4,00x5,00)', 'Teppichboden #12 entfernen und entsorgen', 'Altbelag Teppichboden 4,00x5,00 entfernen']) assert.equal(positionsArt(P(name, 20, 'm²')), 'arbeit', name);
+  for (const name of ['Teppichboden verlegen', 'Teppichboden verlegen inkl. Kleber', 'Teppichboden im Keller fixieren', 'Teppichboden im Probezimmer lose mit Band verlegen', 'Probeläufer aus Kokos ausrüsten', 'TB Ketteln (3,00x3,50)', 'Teppichboden #12 entfernen und entsorgen', 'Altbelag Teppichboden 4,00x5,00 entfernen']) assert.equal(positionsArt(P(name, 20, 'm²')), 'arbeit', name);
 });
 
 test('Artikelnummer gegen Farbe oder Warenart: Widerspruch ist unklar', () => {
@@ -238,4 +238,71 @@ test('Schutz: Link auf eine noch fehlende Datei im Betriebsordner wird erkannt',
   const ziel = tempOrdner(t, 'kopie');
   fs.symlinkSync(path.join(betrieb, 'fehlt.json'), path.join(ziel, 'x.json'));
   assert.throws(() => nurTemp(path.join(ziel, 'x.json'), betrieb), /echten Betriebsordner/);
+});
+
+// ---- Zweite Pruefrunde vom 24.12.2026
+
+test('Arbeitsposition nennt eine Ware: unklar statt ausgeblendet; reine Arbeit bleibt Arbeit', () => {
+  for (const [name, o] of [['Teppichboden Testflor 012 verlegen'], ['TB Testflor verlegen', { description: 'Farbe 012' }], ['Verlegung TB Testflor #12', { type: 'service' }], ['TB Testflor #12 und Verlegen', { type: 'service' }], ['Quellmoos Birke – Designbelag für Probefläche', { type: 'service' }], ['Design Belag Mustereiche zur Probe', { type: 'service' }]]) {
+    const r = rechne([P(name, 20, 'm²', '', o)]);
+    assert.equal(r.ergebnis, 'unklar', name);
+    assert.equal(r.unklar.length, 1, name);
+  }
+  assert.match(rechne([P('Teppichboden Testflor 012 verlegen', 20, 'm²')]).unklar[0].grund, /nennt aber einen Belag/);
+  const arbeit = ['Teppichboden verlegen und fest verkleben', 'Teppichboden mit Doppelband verlegen', 'Teppichboden ketteln – unter 3,00 m²', 'PVC im Keller verlegen; lose', 'Teppichboden verlegen + 2. Anfahrt', 'Vinyl 7mm schwimmend verlegen', 'Alten Teppichboden Testflor 012 rausreißen und entsorgen', 'TB Testflor #12 entfernen'];
+  for (const name of arbeit) assert.equal(rechne([P(name, 20, 'm²')]).ergebnis, 'nichtsZuBestellen', name);
+  // Steht die Ware schon als eigene Position da, ist die Verlegung derselben Ware nur Arbeit.
+  assert.equal(rechne([P('TB Testflor #12', 20, 'm²', '4,00x5,00'), P('Teppichboden Testflor 012 verlegen', 20, 'm²')]).ergebnis, 'vollstaendig');
+  assert.equal(rechne([P('TB Testflor #12', 20, 'm²', '4,00x5,00'), P('Teppichboden Testflor 015 verlegen', 20, 'm²')]).ergebnis, 'teilweise');
+});
+
+test('Maßteppich: jede nicht sicher lesbare Form oder Kettelung ist unklar, auch mit unbekannten Wörtern', () => {
+  for (const d of ['Kreis, gekettelt', 'Ellipse, gekettelt', 'Tropfen, gekettelt', 'Kettelung entfällt', 'Kettelung: nicht gewünscht', 'nur an 2 Seiten gekettelt', 'einseitig gekettelt', 'Kettelung nur kurze Seite', 'Wolkenumriss, gekettelt', 'gekettelt, Einschnitt für Säule']) {
+    const r = rechne([P('Zorana 012 – Maßteppich 200 × 300 cm', 1, 'Stück', d)]);
+    assert.equal(r.bestellungen.length, 0, d);
+    assert.equal(r.unklar.length, 1, d);
+  }
+  for (const d of ['Fertigmaß 200 × 300 cm, einschließlich Zuschnitt und Kettelung rundum.', 'gekettelt an allen 4 Seiten', 'Rechteck, umlaufend gekettelt, Garn passend']) {
+    const r = rechne([P('Zorana Grau 012 – Maßteppich 200 × 300 cm', 1, 'Stück', d)]);
+    assert.equal(r.ergebnis, 'vollstaendig', d);
+    assert.match(r.bestellungen[0].hinweise.join(' '), /Kettelung rundum mit dem Angebot vergleichen/);
+  }
+});
+
+test('Ketteln neben Sockelleisten oder „Teppich einfassen“ macht Teppichware unklar', () => {
+  const ware = P('TB Testflor #12', 12, 'm²', '4,00x3,00');
+  for (const name of ['Teppich ketteln, Sockelleisten montieren', 'Teppich einfassen']) assert.equal(rechne([ware, P(name, 1, 'Pauschal', '', { type: 'service' })]).bestellungen.length, 0, name);
+  assert.equal(rechne([ware, P('Gekettelte Sockelleisten montieren', 14, 'lfm', '', { type: 'service' })]).ergebnis, 'vollstaendig');
+});
+
+test('Artikelnummer mit anderem Teppichnamen oder anderer Farbe in der Beschreibung ist unklar', () => {
+  const r = (name, d) => rechne([P(name, 20, 'm²', `Art.-Nr.: XTEP4_012\n4,00x5,00${d}`)]);
+  assert.match(r('TB Fremdling', '').unklar[0].grund, /„fremdling“.*nicht sicher/);
+  assert.match(r('TB Testflor', '\nFarbe: rot').unklar[0].grund, /Farbangabe/);
+  assert.equal(r('TB Testflor', '\nFarbe: grau').ergebnis, 'vollstaendig');
+});
+
+// ---- Dritte Pruefrunde vom 24.12.2026
+
+test('Maßteppich: auch Ziffern, Zeichen und Längen außer Maß, Artikel und Farbe machen unklar', () => {
+  for (const d of ['3seitig gekettelt', '2seitig gekettelt', 'gekettelt, 6eckig', '⌀ 200 cm, gekettelt', '∅200, gekettelt', 'D=200, gekettelt', 'gekettelt, R=20', 'Kettelung 6 lfm', 'Kettelung 12 lfm', 'gekettelt in 3,00 m Breite', 'Kettelung 2x lang', 'gekettelt 1/2', 'gekettelt?', 'gekettelt, 2 cm Überstand']) {
+    const r = rechne([P('Zorana 012 – Maßteppich 200 × 300 cm', 1, 'Stück', d)]);
+    assert.equal(r.bestellungen.length, 0, d);
+    assert.match(r.unklar[0].grund, /nicht sicher lesbar|Sonderform/, d);
+  }
+  assert.equal(rechne([P('Zorana Grau (012) – Maßteppich 200 × 300 cm', 1, 'Stück', 'Maßteppich Zorana Grau (012), Art.-Nr. XTEP4_012, 200 x 300 cm, rechteckig, rundum gekettelt.')]).ergebnis, 'vollstaendig');
+});
+
+test('Rückbau oder Leisten im selben Satz verdecken die Ware nicht', () => {
+  for (const name of ['Alten Belag entfernen und Teppichboden Testflor 012 verlegen', 'Teppichboden Testflor 012 verlegen inkl. Entsorgung Altbelag', 'Teppichboden Testflor 012 verlegen inkl. Sockelleisten']) assert.equal(rechne([P(name, 20, 'm²')]).ergebnis, 'unklar', name);
+  for (const name of ['Teppichboden Testflor 012 entfernen und entsorgen', 'Alten Belag entfernen und Teppichboden verlegen']) assert.equal(rechne([P(name, 20, 'm²')]).ergebnis, 'nichtsZuBestellen', name);
+});
+
+test('Ansicht: Fertiges zuerst, mit Lieferantenpost ans Ende, „nichts zu bestellen“ bleibt mit Positionen sichtbar', () => {
+  const mit = (nr, pos, belege = []) => bestelltexte({ angebot: angebot(pos, { id: nr, voucherNumber: nr }), index, stammdaten: STAMM, belege });
+  const gut = P('TB Testflor #12', 20, 'm²', '4,00x5,00');
+  const offen = P('Teppichboden Unbekannta #12', 20, 'm²');
+  const v = fuerAnsicht([mit('AG901', [offen]), mit('AG902', [gut], [{ art: 'ab', betreff: 'AG902' }]), mit('AG903', [P('Teppichboden verlegen', 20, 'm²', 'Testflor 012')]), mit('AG904', [gut, offen]), mit('AG905', [gut])]);
+  assert.deepEqual(v.angebote.map(a => a.nummer), ['AG905', 'AG904', 'AG901', 'AG902']);
+  assert.deepEqual(v.ohneBestellung.map(a => [a.nummer, a.positionen]), [['AG903', ['Teppichboden verlegen']]]);
 });
