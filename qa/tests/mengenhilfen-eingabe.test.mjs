@@ -68,7 +68,7 @@ test('Mengenhilfe: Unlesbares wird gemeldet statt halb gelesen, die alte Menge v
   }
 });
 
-for (const einheit of ['m²', 'm2', 'qm', 'm', 'lfm', 'lfdm', 'Meter', 'Quadratmeter']) {
+for (const einheit of ['m²', 'm2', 'qm', 'm', 'lfm', 'lfdm', 'lm', 'lfd. m', 'lfd m', 'lfd. Meter', 'laufende Meter', 'Meter', 'Quadratmeter', 'm^2']) {
   test(`Mengenhilfe: mitgetippte Einheit "${einheit}" stoert nicht`, () => {
     for (const [zahl, soll] of [['25', '3'], ['12,5', '2'], ['1.234,56', '124']]) {
       for (const form of [einheit, einheit.toLowerCase(), einheit.toUpperCase()]) {
@@ -82,10 +82,33 @@ for (const einheit of ['m²', 'm2', 'qm', 'm', 'lfm', 'lfdm', 'Meter', 'Quadratm
 
 test('Mengenhilfe: Leisten mit Einheit rechnen, Unbekanntes bleibt abgelehnt', () => {
   assert.equal(zubehoer({ m: 'stange', w: 0, a: 2.5, n: 'stange' })('25 m').menge, '10');
-  for (const eingabe of ['m²', '0 m²', '-3 m', '18abc', '25 stk', '2500 cm', '25 mm', '25 m x']) {
+  for (const eingabe of ['m²', '0 m²', '-3 m', '18abc', '25 stk', '2500 cm', '25 mm', '25 m x', '25 m³']) {
     const { menge, text } = zubehoer(GEBINDE)(eingabe);
     assert.deepEqual([menge, text], ['1', 'Bitte eine Zahl größer als 0 eingeben.'], eingabe);
   }
+});
+
+test('Mengenhilfe: Bahnenware rechnet eine Laengenangabe nicht als m²', () => {
+  const bahn = zubehoer({ m: 'lfm', w: 200, a: 0, n: '' });
+  for (const text of ['25 lfm', '25 lfd. Meter', '25 lfd. m', '25 Meter', '25 m', '24,3 lfm']) {
+    const r = bahn(text);
+    assert.equal(r.menge, '25', text);
+    assert.match(r.text, /^25 lfd\. Meter bestellen \(deckt 50 m²\)/);
+  }
+  for (const text of ['25', '25 m²', '25m2', '25 qm', '25 Quadratmeter', '25 m^2']) assert.equal(bahn(text).menge, '13', text);
+});
+
+test('Mengenhilfe: beim Tippen einer Einheit springt die Menge nicht auf 1', () => {
+  for (const ganz of ['25 lfm', '25 lfd. Meter', '25 laufende Meter', '25 qm', '25 Quadratmeter', '25 m²']) {
+    const tippen = zubehoer({ m: 'stange', w: 0, a: 2.5, n: 'stange' });
+    for (let i = 2; i <= ganz.length; i += 1) assert.equal(tippen(ganz.slice(0, i)).menge, '10', ganz.slice(0, i));
+  }
+});
+
+test('Mengenhilfe: ",5" ist ein halber, "1.234," ein Tausender', () => {
+  assert.match(zubehoer(GEBINDE)(',5').text, /^1 Gebinde bestellen/);
+  assert.equal(zubehoer(GEBINDE)('1.234,').menge, '124');
+  assert.equal(zubehoer(GEBINDE)('1.234').menge, '1');
 });
 
 test('Beide Bloecke lesen Zahlen mit wortgleichem Code', () => {
