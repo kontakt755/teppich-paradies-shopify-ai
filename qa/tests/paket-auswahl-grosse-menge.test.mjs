@@ -1,7 +1,8 @@
 // Excellence 2027, Paket C: "1.234.567" wurde vom Eingabemuster akzeptiert und
 // scheiterte dann an der Umwandlung; 9999 m² liefen ohne Rueckfrage durch.
 // Jetzt liest der Rechner mehrere Tausenderpunkte und zeigt ab 300 m² einen
-// Hinweis. Menge, Preis und Warenkorb bleiben, wie sie waren - kein Limit.
+// Hinweis. Menge, Preis und Warenkorb bleiben, wie sie waren. Die Grenze
+// liegt seit Issue 3617 bei 10.000 m² (nur gegen Tippfehler).
 // Fuehrt das echte <script> aus blocks/paket-auswahl.liquid aus
 // (Aufbau wie paket-auswahl-manuelle-pakete.test.mjs).
 import assert from 'node:assert/strict';
@@ -99,7 +100,7 @@ test('9999 m²: Hinweis mit Tausenderpunkt, Kauf bleibt moeglich, Menge unveraen
   assert.match(r.hinweis, /^Große Menge: 5\.282 Originalpakete = 10\.500,62 m²\. Bitte prüfen Sie die Fläche\./);
   assert.match(r.hinweis, /Telefon 03301 000000\.$/);
   const body = await r.kaufen();
-  assert.equal(body.quantity, 5282, 'kein Limit: der Warenkorb bekommt die Menge');
+  assert.equal(body.quantity, 5282, 'unter der Grenze: der Warenkorb bekommt die Menge');
 });
 
 test('Hinweis verschwindet wieder, sobald die Flaeche klein ist', () => {
@@ -113,8 +114,8 @@ test('Hinweis verschwindet wieder, sobald die Flaeche klein ist', () => {
 test('"1.234.567" wird als 1234567 gelesen statt als unlesbar gemeldet', () => {
   const r = rechner();
   r.tippe('1.234.567');
-  assert.equal(r.meldung, '');
-  assert.equal(r.hinweisSichtbar, true);
+  // Seit Issue 3617 ueber der Grenze von 10.000 m²: gelesen, aber zu gross.
+  assert.match(r.meldung, /^Diese Fläche ist zu groß/);
 });
 
 test('Ein Punkt bleibt Dezimaltrennzeichen, Punkt plus Komma bleibt deutsches Format', () => {
