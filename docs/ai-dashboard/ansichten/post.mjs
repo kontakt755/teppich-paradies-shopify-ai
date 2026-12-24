@@ -101,8 +101,11 @@ function zeichne() {
   const el = document.activeElement?.closest?.('#main button, #main select');
   const merkmal = el && [...el.attributes].find(a => /^data-(post|brief)-/.test(a.name));
   const spalte = el?.closest('[data-post-rolle]')?.dataset.postRolle;
+  // Fokus auf der Mailueberschrift (nach dem Sprung am Handy) ueberlebt das Neuzeichnen, etwa wenn der Kunde nachlaedt.
+  const aufTitel = Boolean(document.activeElement?.matches?.('#main .post-lesen .post-titel'));
   render();
   titelSetzen();
+  if (aufTitel) { document.querySelector('#main .post-lesen .post-titel')?.focus?.({ preventScroll: true }); return; }
   if (!merkmal || document.activeElement !== document.body) return;
   const neu = document.querySelector(`#main [${merkmal.name}="${CSS.escape(merkmal.value)}"]`) || (spalte && document.querySelector(`#main [data-post-rolle="${spalte}"] button`));
   neu?.focus({ preventScroll: true });
@@ -294,7 +297,8 @@ async function abwesendWeg(id) {
   const r = await tu('post-abwesend', { aktion: 'entfernen', id, wer: werBinIch() }, () => 'Eintrag entfernt');
   if (!r) return;
   if (post.arbeit) post.arbeit.abwesend = r.abwesend;
-  if (weg) rueckgaengigAnbieten(`Entfernt: ${weg.wer}, ${weg.von === weg.bis ? tagText(weg.von) : `${tagText(weg.von)} bis ${tagText(weg.bis)}`}`, [], { abwesend: { person: weg.wer, von: weg.von, bis: weg.bis } });
+  // Ein offenes "Rückgängig" nach "Erledigt" wiegt schwerer und bleibt stehen (Pruefung PR 3561); entfernt ist trotzdem.
+  if (weg && !(post.rueck && !post.rueck.abwesend)) rueckgaengigAnbieten(`Entfernt: ${weg.wer}, ${weg.von === weg.bis ? tagText(weg.von) : `${tagText(weg.von)} bis ${tagText(weg.bis)}`}`, [], { abwesend: { person: weg.wer, von: weg.von, bis: weg.bis } });
   else zeichne();
   holeArbeit();
 }
@@ -350,8 +354,19 @@ async function holeListe({ mehr = false, still = false } = {}) {
  * an den Anfang der Mail springen, bei "Zurück zur Liste" an die alte Stelle der Liste (CC-RUNDGANG A1).
  */
 const schmal = () => Boolean(globalThis.matchMedia?.('(max-width: 860px)').matches);
-function zurMail() { if (schmal()) document.querySelector('#main [data-post-rolle="lesen"]')?.scrollIntoView?.({ block: 'start' }); }
-function zurListe() { const y = post.listeY; post.listeY = null; if (schmal() && Number.isFinite(y)) globalThis.scrollTo?.(0, y); }
+const feldAktiv = () => Boolean(document.activeElement?.matches?.('input, textarea, select, [contenteditable="true"]'));
+/** `fokus`: Tastatur und Bildschirmleser landen auf der Mailueberschrift statt auf der Seite (Pruefung PR 3561). */
+function zurMail({ fokus = false } = {}) {
+  if (!schmal()) return;
+  document.querySelector('#main [data-post-rolle="lesen"]')?.scrollIntoView?.({ block: 'start' });
+  if (fokus) document.querySelector('#main .post-lesen .post-titel')?.focus?.({ preventScroll: true });
+}
+/** Die gemerkte Stelle gilt nur fuer dieselbe Liste: nach Suche oder Ordnerwechsel bleibt die Seite, wo sie ist. */
+const listeKennung = () => `${post.bereich}|${post.schluessel}|${post.q}`;
+function zurListe() {
+  const l = post.listeY; post.listeY = null;
+  if (schmal() && l && l.liste === listeKennung() && Number.isFinite(l.y)) globalThis.scrollTo?.(0, l.y);
+}
 
 /** `springen`: Klick in der Liste oder im Verlauf - am Handy an den Anfang der Mail, noch einmal, sobald sie geladen ist. */
 async function oeffne(id, neu = null, { springen = false } = {}) {
@@ -361,11 +376,14 @@ async function oeffne(id, neu = null, { springen = false } = {}) {
   zeichne();
   if (id === null) return;
   if (springen) zurMail();
+  const y0 = globalThis.scrollY ?? 0;
   const mail = await hol(adr('post-mail', { id }));
   if (p !== post || post.wahl !== id) return;
+  // Wer beim Laden schon rollt oder in ein Feld tippt, wird nicht zurueckgeholt (Pruefung PR 3561).
+  const ruhig = Math.abs((globalThis.scrollY ?? 0) - y0) < 2 && !feldAktiv();
   post.mail = mail;
   zeichne();
-  if (springen) zurMail();
+  if (springen && ruhig) zurMail({ fokus: !mail.fehler });
   if (mail.fehler) return;
   geoeffnet.add(id);
   if (!mail.gelesen) markiere(id, true);
@@ -641,7 +659,7 @@ function lesen() {
   const { neu: text, alt } = teileZitat(m.text);
   const brief = briefFuer(m.id);
   return `${neuereMail(m)}${brief ? maske(brief) : leiste(m)}
-    <h2 class="post-titel">${esc(m.betreff)}</h2>
+    <h2 class="post-titel" tabindex="-1">${esc(m.betreff)}</h2>
     <p class="post-von"><strong>${esc(m.von.name || m.von.adresse || 'Unbekannt')}</strong>${m.von.name && m.von.adresse ? ` <span class="muted">${esc(m.von.adresse)}</span>` : ''}<br>
       <span class="small muted">${m.am ? esc(fmtDateTime(m.am)) : ''} · an ${esc(m.an || '–')}${m.kopie ? ` · Kopie ${esc(m.kopie)}` : ''}${m.beantwortet ? ' · Beantwortet' : ''}</span></p>
     ${m.termin ? `<p class="notice small"><strong>Termin: ${esc(m.termin.titel)}</strong><br>${esc(m.termin.beginn)}${m.termin.ende ? ` bis ${esc(m.termin.ende)}` : ''}${m.termin.ort ? ` · ${esc(m.termin.ort)}` : ''}</p>` : ''}
@@ -804,7 +822,7 @@ export function postKlick(e) {
     return true;
   }
   if ((el = von('data-post-adresse'))) { document.querySelector('#postSuche').value = el.dataset.postAdresse; Object.assign(post, { q: el.dataset.postAdresse, wahl: null, mail: null, kunde: null }); holeListe(); return true; }
-  if ((el = von('data-post-mail'))) { if (!post.wahl && !neuOffen()) post.listeY = globalThis.scrollY ?? null; oeffne(el.dataset.postMail, null, { springen: true }); return true; }
+  if ((el = von('data-post-mail'))) { if (!post.wahl && !neuOffen()) post.listeY = { y: globalThis.scrollY ?? 0, liste: listeKennung() }; oeffne(el.dataset.postMail, null, { springen: true }); return true; }
   if ((el = von('data-post-ordner'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: null, bereich: null, ungelesen: false, schluessel: el.dataset.postOrdner, q: '', wahl: null, mail: null, kunde: null }); holeListe(); return true; }
   if (von('data-post-mehr')) { if (!post.laedtMehr) holeListe({ mehr: true }); return true; }
   if (von('data-post-suche-weg')) { document.querySelector('#postSuche').value = ''; post.q = ''; if (post.bereich) zeichne(); holeListe(); return true; }

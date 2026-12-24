@@ -48,7 +48,7 @@ function ansicht({ speicher = WER(), briefKlick = () => false } = {}) {
     orgSchreiben: async (pfad, body) => { u.gesendet.push({ pfad, body: structuredClone(body) }); if (u.wirf) throw u.wirf; return structuredClone(u.antwort.schreiben ?? { ok: true }); },
     andereReiter() {}, briefBeginnen: (art, mail, o) => { u.beginnen.push({ art, ...o }); return null; }, briefEingabe: () => false, briefFuer: () => null,
     briefHinweis: () => '', briefKlick, beiBriefWeg: fn => { u.wegMelden = fn; }, offeneBriefe: () => u.briefe || [], briefMaske: () => '', briefOhneMail: () => '', letzteNeue: () => null, mailsGesehen() {}, netzText: e => e.message,
-    document: { activeElement: null, hidden: false, title: '', querySelector: sel => u.felder?.[sel] ?? null, querySelectorAll: () => [], getElementById: () => null },
+    document: { get activeElement() { return u.aktiv ?? null; }, hidden: false, title: '', querySelector: sel => u.felder?.[sel] ?? null, querySelectorAll: () => [], getElementById: () => null },
     window: { confirm: frage => { (u.fragen ||= []).push(frage); return u.confirmJa ?? true; }, getSelection: () => null, print() {} },
     // bausteine/rueckfrage.mjs ("Abbrechen" als Vorgabe): wie confirm, nur asynchron; `u.knoepfe` merkt die Beschriftung.
     rueckfrage: async (frage, { ja } = {}) => { (u.fragen ||= []).push(frage); (u.knoepfe ||= []).push(ja); if (u.frageHaelt) await u.frageHaelt; return u.confirmJa ?? true; },
@@ -630,6 +630,86 @@ test('LP-LAYOUT A10 Abwesenheit entfernen: Knopf statt Textlink, „Rückgängig
   a.u.klick('data-post-abwesend-weg', { postAbwesendWeg: 'a2' }); await ruhe();
   a.u.uhren.at(-1)();
   assert.doesNotMatch(a.u.html, /data-post-rueck>/);
+});
+
+// ---------- LP-LAYOUT-REST (Pruefung PR 3561, P3) ----------
+const MAIL_K = { id: 'kunde@example.com-mail', am: '2026-12-23T09:00:00.000Z', gelesen: true, betreff: 'Frage', text: '', dateien: [], von: {} };
+function handyListe() {
+  const a = ansicht();
+  a.post.arbeit = arbeit([zeile('kunde@example.com', '2026-12-23T09:00:00.000Z')]);
+  a.u.zeige();
+  const sprung = []; const fokus = [];
+  a.u.felder = { '#main [data-post-rolle="lesen"]': { dataset: {}, scrollIntoView: o => sprung.push(o.block) }, '#main .post-lesen .post-titel': { focus: o => fokus.push(o.preventScroll) } };
+  a.u.antwort.mail = structuredClone(MAIL_K);
+  a.u.schmal = true; a.u.scrollY = 3000;
+  return { a, sprung, fokus };
+}
+test('LP-LAYOUT-REST Handy: wer beim Laden schon rollt oder in einem Feld steht, wird nicht zurückgeholt; sonst Fokus auf die Mailüberschrift', async () => {
+  // Ruhig: zweiter Sprung und Fokus auf die Ueberschrift, ohne dabei zu rollen.
+  const r = handyListe();
+  r.a.u.klick('data-post-mail', { postMail: MAIL_K.id }); await ruhe();
+  assert.deepEqual([r.sprung, r.fokus], [['start', 'start'], [true]]);
+  assert.match(r.a.u.html, /<h2 class="post-titel" tabindex="-1">Frage<\/h2>/);
+  // Der Kunde laedt nach und alles wird neu gezeichnet: der Fokus bleibt auf der Ueberschrift.
+  r.a.u.aktiv = { matches: sel => sel.includes('.post-titel'), closest: () => null };
+  r.a.u.antwort.kunde = structuredClone(r.a.post.kunde ?? { name: 'Testkunde', adresse: 'kunde@example.com', hinweise: [], bestellungen: [], personen: PERSONEN, verlauf: [] });
+  await r.a.holeKunde(MAIL_K.id);
+  assert.deepEqual(r.fokus, [true, true]);
+  // Gerollt, waehrend die Mail laedt: nur der erste Sprung, kein Fokuswechsel.
+  const g = handyListe();
+  g.a.u.klick('data-post-mail', { postMail: MAIL_K.id });
+  g.a.u.scrollY = 3400;
+  await ruhe();
+  assert.deepEqual([g.sprung, g.fokus], [['start'], []]);
+  // In ein Feld geklickt (etwa die Suche): ebenso.
+  const f = handyListe();
+  f.a.u.klick('data-post-mail', { postMail: MAIL_K.id });
+  f.a.u.aktiv = { matches: sel => /input/.test(sel), closest: () => null };
+  await ruhe();
+  assert.deepEqual([f.sprung, f.fokus], [['start'], []]);
+});
+
+test('LP-LAYOUT-REST Handy: nach Suche oder Ordnerwechsel springt „Zurück zur Liste“ nicht an eine alte Stelle', async () => {
+  for (const wechsel of ['suche', 'ordner', 'gleich']) {
+    const { a } = handyListe();
+    a.u.klick('data-post-mail', { postMail: MAIL_K.id }); await ruhe();
+    if (wechsel === 'suche') Object.assign(a.post, { q: 'Teppich', wahl: null, mail: null, kunde: null });
+    if (wechsel === 'ordner') Object.assign(a.post, { bereich: null, schluessel: 'INBOX', wahl: null, mail: null, kunde: null });
+    // "Neue Mail" und dann "Zurück": die Liste hinter der neuen Mail ist die der Suche bzw. des Ordners.
+    a.u.klick('data-post-zurueck');
+    assert.deepEqual(a.u.rollen ?? [], wechsel === 'gleich' ? [3000] : [], wechsel);
+  }
+});
+
+test('LP-LAYOUT-REST „Entfernen“ verdrängt ein offenes „Rückgängig“ nach „Erledigt“ nicht', async () => {
+  const a = ansicht();
+  offenerKunde(a);
+  a.post.arbeit = { ...arbeit([]), abwesend: [{ id: 'a1', wer: 'Person A', von: '2026-12-28', bis: '2026-12-30' }] };
+  Object.assign(a.u.antwort, { vorgaenge: { ...arbeit([]), abwesend: [{ id: 'a1', wer: 'Person A', von: '2026-12-28', bis: '2026-12-30' }] }, kunde: structuredClone(a.post.kunde) });
+  a.u.antwort.schreiben = { ...a.post.kunde.vorgang, stand: { art: 'erledigt', am: '2026-12-23T10:00:00.000Z' }, zuletzt: 'e7' };
+  a.u.klick('data-post-aktion', { postAktion: 'erledigt' }); await ruhe();
+  assert.match(a.u.html, /Erledigt: Testkunde\. <button type="button" class="btn" data-post-rueck>/);
+  a.u.antwort.schreiben = { abwesend: [] };
+  a.u.klick('data-post-abwesend-weg', { postAbwesendWeg: 'a1' }); await ruhe();
+  assert.match(a.u.html, /Erledigt: Testkunde\. <button type="button" class="btn" data-post-rueck>/, 'Rückgängig von „Erledigt“ bleibt');
+  assert.doesNotMatch(a.u.html, /Entfernt: Person A/);
+  a.u.klick('data-post-rueck'); await ruhe();
+  assert.deepEqual(a.u.gesendet.at(-1).body.aktion, 'rueckgaengig', 'nimmt „Erledigt“ zurück, nicht die Abwesenheit');
+});
+
+test('LP-LAYOUT-REST Unzustellbar-Meldung: bloße Verzögerung heißt „Zustellung verzögert“', () => {
+  const jetzt = new Date('2026-12-23T12:00:00Z');
+  const text = betreff => lp.statusTeile({ adresse: 'mailer-daemon@mx.example.net', betreff, stand: { art: 'neu', am: '2026-12-23T08:05:00Z', wer: null }, letzte: {} }, { ich: 'Person B', jetzt }).map(t => t.text).join(' · ');
+  for (const b of ['Delivery Status Notification (Delay)', 'Delayed Mail (still being retried)', 'Zustellung verzögert: Angebot', 'Warning: could not send message for past 4 hours']) assert.equal(text(b), 'niemand kümmert sich · Zustellung verzögert (gemeldet heute 09:05)', b);
+  for (const b of ['Undelivered Mail Returned to Sender', 'Delivery Status Notification (Failure)', 'Unzustellbar: Angebot', '', undefined]) assert.equal(text(b), 'niemand kümmert sich · Mail kam nicht an (gemeldet heute 09:05)', String(b));
+});
+
+test('LP-LAYOUT-REST Handy: Scroll Anchoring ist auf der Ladenpost aus (sonst springt Chrome nach dem Nachladen mitten in die Mail)', () => {
+  const css = fs.readFileSync(new URL('../stile/post.css', import.meta.url), 'utf8');
+  const handy = mediaBloecke(css).filter(([b, inhalt]) => /^\(max-width:\s*860px\)$/.test(b) && /overflow-anchor/.test(inhalt));
+  assert.equal(handy.length, 1, 'im Handy-Block');
+  assert.match(handy[0][1], /body:has\(\.post-raster\)\s*\{\s*overflow-anchor:\s*none;\s*\}/);
+  assert.doesNotMatch(css.replace(handy[0][1], ''), /overflow-anchor/, 'nur dort, breit bleibt das Verhalten des Browsers');
 });
 
 test('Weg 2 Papierkorb schickt "Ich bin" mit; steht der Kunde danach unter "Erledigt", sagt es die Meldung', async () => {
