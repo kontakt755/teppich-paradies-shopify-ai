@@ -93,7 +93,8 @@ export function versandKarteHtml(k, { lesend = false, entwuerfeLink = '' } = {})
   const weg = wegName
     ? `<p class="vv-weg"><strong>Vorschlag: ${esc(WEG_WORT[wegName] || wegName)}</strong>${k.weg.geschaetzt ? ' <span class="vv-geschaetzt">aus abgeleiteten Maßen – vor dem Buchen messen</span>' : ''}</p><p class="small">${esc(k.weg.grund)}</p>`
     : `<p class="vv-weg"><strong>Noch kein Vorschlag</strong></p><p class="small">${esc(k.weg?.grund || 'Maße fehlen.')}</p>`;
-  const unklar = k.gelUnklar ? `<p class="notice warn small">${esc(k.gelUnklar)}</p>` : '';
+  // Je Sendung ein Auftragsweg: laeuft sie ueber das GEL-Portal, steht das hier statt Auftragstext und Entwurf.
+  const gel = k.gel?.text ? `<p class="notice warn small">${esc(k.gel.text)}${k.gel.entwurf && entwuerfeLink ? ` <a href="${esc(entwuerfeLink)}" target="_blank" rel="noopener noreferrer">Entwürfe öffnen</a>` : ''}</p>` : '';
   const teil = k.vollstaendig ? '' : `<p class="notice warn small">Nur ein Teil ist da – gebucht wird nur dieser Teil${k.wartetAufWare?.length ? ` (es fehlt: ${esc(k.wartetAufWare.join(', '))})` : ''}.</p>`;
   const packs = `<ul class="vv-packs small">${(k.packstuecke || []).map(p => `<li>${esc(packText(p))}</li>`).join('')}</ul>`;
   const kopier = u?.kopierBlock
@@ -118,8 +119,8 @@ export function versandKarteHtml(k, { lesend = false, entwuerfeLink = '' } = {})
     + `<div class="field"><label for="vvD-${esc(k.nr)}">Versanddienst</label><select id="vvD-${esc(k.nr)}" name="dienst">${dienste}</select></div></div>`
     + `<p class="small muted">Bucht in Shopify als versendet – der Kunde bekommt die Versandmail von Shopify. Per Telegram: „${esc(k.nr)} ${esc(wegName === 'Spedition' ? 'Spedition' : wegName || 'GLS')} Nummer“.</p>`
     + `<p><button type="submit" class="btn btn-primary">Als versendet buchen</button> ${k.easyConnect ? '' : portal}</p></form>`;
-  if (k.easyConnect) return `<article class="card vv-karte" data-vv-karte="${esc(k.orderId)}">${kopf}${weg}${teil}${packs}${easyConnectHtml(k, { lesend, portal, handForm: buchen })}</article>`;
-  return `<article class="card vv-karte" data-vv-karte="${esc(k.orderId)}">${kopf}${weg}${unklar}${teil}${packs}${kopier}${sped}${buchen}</article>`;
+  if (k.easyConnect) return `<article class="card vv-karte" data-vv-karte="${esc(k.orderId)}">${kopf}${weg}${gel}${teil}${packs}${easyConnectHtml(k, { lesend, portal, handForm: buchen })}</article>`;
+  return `<article class="card vv-karte" data-vv-karte="${esc(k.orderId)}">${kopf}${weg}${gel}${teil}${packs}${kopier}${sped}${buchen}</article>`;
 }
 
 /** Der ganze Reiter. Reine Funktion; `daten` ist die Antwort von GET /api/einkauf/versand-vorbereitung (oder null). */

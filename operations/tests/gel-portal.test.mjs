@@ -1,4 +1,5 @@
 // Erfundene Kunden, kein Netz: fetch und Schluesselbund sind ersetzt.
+import '../../scripts/test-kein-netz.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

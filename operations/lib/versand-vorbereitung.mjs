@@ -517,11 +517,11 @@ export function markiereVorbereitet(privat, orderId, art, weg, { jetzt = new Dat
  * Auftragsmail - die Entwuerfe anlegen (hoechstens ENTWUERFE_JE_LAUF). Ein Fehler beim Entwurf bricht nichts ab.
  * @returns {Promise<{kandidaten: number, entwuerfe: number, fehler: string[]}>}
  */
-/** `gelImPortal`: Bestell-IDs, die schon im GEL-Portal angelegt sind - fuer sie entsteht kein zweiter Auftrag per Mail-Entwurf. null = nicht feststellbar: dann fuer keine GEL-Sendung. */
-export async function bereiteVor({ privat, kandidaten, auftraege = [], zugangLesen = null, ablegen = entwurfAblegen, jetzt = new Date(), gelImPortal = new Set() }) {
+/** Kandidaten mit `gel.sperre` (gelAuftragsweg in gel-portal.mjs) laufen ueber das GEL-Portal oder sind unklar: kein Auftrag per Mail-Entwurf. */
+export async function bereiteVor({ privat, kandidaten, auftraege = [], zugangLesen = null, ablegen = entwurfAblegen, jetzt = new Date() }) {
   const ergebnis = { kandidaten: kandidaten.length, entwuerfe: 0, fehler: [] };
   const k = lesePortale(privat);
-  const brauchtEntwurf = kandidaten.filter(c => c.bereit && ['GEL', 'Spedition'].includes(c.weg?.weg) && !c.entwurf && !c.nurTagGeaendert && !(c.weg.weg === 'GEL' && (!gelImPortal || gelImPortal.has(c.orderId))) && (k.auftragsmail[c.weg.weg] || k.auftragsmail.Spedition));
+  const brauchtEntwurf = kandidaten.filter(c => c.bereit && ['GEL', 'Spedition'].includes(c.weg?.weg) && !c.entwurf && !c.nurTagGeaendert && !c.gel?.sperre && (k.auftragsmail[c.weg.weg] || k.auftragsmail.Spedition));
   let zugang = null;
   if (brauchtEntwurf.length && zugangLesen) { try { zugang = zugangLesen(); } catch (e) { ergebnis.fehler.push(`Postfach: ${String(e.message).split('\n')[0]}`); } }
   for (const c of brauchtEntwurf.slice(0, ENTWUERFE_JE_LAUF)) {
@@ -536,7 +536,7 @@ export async function bereiteVor({ privat, kandidaten, auftraege = [], zugangLes
   // Schnappschuss ohne Namen und Adressen: nur, was der Bericht braucht.
   aendereZustand(privat, (z) => {
     z.schnappschussAm = jetzt.toISOString();
-    z.kandidaten = kandidaten.map(c => ({ nr: c.nr, orderId: c.orderId, bestellung: c.bestellung, bereit: c.bereit, kurz: c.kurz, weg: c.weg?.weg || null, wegKurz: c.weg?.kurz || '', entwurf: Boolean(c.entwurf), vorbereitet: Boolean(c.vorbereitet), seit: c.seit, easyConnect: c.easyConnect?.stand || null }));
+    z.kandidaten = kandidaten.map(c => ({ nr: c.nr, orderId: c.orderId, bestellung: c.bestellung, bereit: c.bereit, kurz: c.kurz, weg: c.weg?.weg || null, wegKurz: c.weg?.kurz || '', entwurf: Boolean(c.entwurf), vorbereitet: Boolean(c.vorbereitet), seit: c.seit, easyConnect: c.easyConnect?.stand || null, gel: c.gel?.kurz || null }));
   }, { jetzt });
   return ergebnis;
 }
@@ -696,7 +696,7 @@ export const befehlRueckmeldung = ergebnisse => (ergebnisse.length ? `Versand:\n
 export function versandZeile(k) {
   const vorschlag = k.weg ? `Vorschlag ${k.weg}${k.wegKurz ? ` (${k.wegKurz})` : ''}` : 'Maße fehlen';
   const ec = { offen: 'Label in easyConnect erstellen', label: 'Label erstellt, noch nicht übergeben', unterwegs: 'GLS hat das Paket – als verschickt eintragen', zugestellt: 'laut GLS zugestellt – als verschickt eintragen' }[k.easyConnect] || null;
-  return [k.nr, k.bestellung, k.kurz, vorschlag, k.entwurf ? 'Entwurf liegt bereit' : null, ec].filter(Boolean).join(' · ');
+  return [k.nr, k.bestellung, k.kurz, vorschlag, k.entwurf ? 'Entwurf liegt bereit' : null, k.gel || null, ec].filter(Boolean).join(' · ');
 }
 
 /**
