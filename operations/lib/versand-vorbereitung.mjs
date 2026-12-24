@@ -67,7 +67,7 @@ export const DIENST_ALIAS = Object.freeze({ gls: 'GLS', gel: 'GEL', dhl: 'DHL', 
 export const sekretaerDir = privat => path.join(privat, 'sekretaer');
 export const vorbereitungPfad = privat => path.join(sekretaerDir(privat), 'versand-vorbereitung.json');
 export const befehlePfad = privat => path.join(sekretaerDir(privat), 'versand-befehle.json');
-const leerZustand = () => ({ version: 1, aktualisiertAm: null, naechste: 1, nummern: {}, kandidaten: [], schnappschussAm: null, vorbereitet: {}, entwuerfe: {}, befehle: {}, gebucht: [] });
+const leerZustand = () => ({ version: 1, aktualisiertAm: null, naechste: 1, nummern: {}, kandidaten: [], schnappschussAm: null, vorbereitet: {}, entwuerfe: {}, textKopiert: {}, mailAufgehoben: {}, befehle: {}, gebucht: [] });
 
 function leseJson(datei, leer) {
   try { return JSON.parse(fs.readFileSync(datei, 'utf8')); } catch (e) {
@@ -505,11 +505,39 @@ export async function legeSpeditionsEntwurfAn({ privat, kandidat, auftrag, zugan
   return { ok: true };
 }
 
-/** Der Mensch hat die Unterlagen geholt (Kopieren) oder den Entwurf geoeffnet: ab jetzt "wartet auf Nummer". */
+const SPEDITIONSWEGE = ['GEL', 'Spedition'];
+/**
+ * Ist die Sendung vielleicht schon per Mail beauftragt? { art: 'entwurf'|'kopiert', am } oder null. Kopiert zaehlt wie ein
+ * Entwurf: den Auftragstext kopiert man, um ihn zu verschicken. Dann legt der Dienst nichts im GEL-Portal an.
+ */
+export function mailauftragVon(zustand, orderId) {
+  const e = zustand.entwuerfe?.[orderId];
+  if (e) return { art: 'entwurf', am: e.am ?? null };
+  // Vermerke von vor dem 24.12.2026 stehen nur unter `vorbereitet`.
+  const v = zustand.vorbereitet?.[orderId];
+  const k = zustand.textKopiert?.[orderId] || (v?.art === 'kopiert' && SPEDITIONSWEGE.includes(v.weg) ? v : null);
+  return k ? { art: 'kopiert', am: k.am ?? null } : null;
+}
+/** Ein Mensch bestaetigt, dass per Mail nichts beauftragt ist: Spuren weg, Vermerk mit Name und Zeit. false = nichts (mehr) da. */
+export function hebeMailauftragAuf(privat, orderId, { wer, am, jetzt = new Date() }) {
+  return aendereZustand(privat, (z) => {
+    const m = mailauftragVon(z, orderId);
+    if (!m || m.am !== (am ?? null)) return false;
+    for (const feld of ['entwuerfe', 'textKopiert', 'vorbereitet']) delete z[feld][orderId];
+    z.mailAufgehoben[orderId] = { am: jetzt.toISOString(), wer: String(wer), art: m.art };
+    return true;
+  }, { jetzt });
+}
+
+/**
+ * Der Mensch hat die Unterlagen geholt oder den Entwurf geoeffnet: ab jetzt "wartet auf Nummer". `kopiert` mit Weg
+ * GEL/Spedition ist der Auftragstext, `felder` sind die Portalfelder (kein Auftrag per Mail).
+ */
+export const VORBEREITET_ARTEN = ['kopiert', 'felder', 'entwurf'];
 export function markiereVorbereitet(privat, orderId, art, weg, { jetzt = new Date(), kandidat = null } = {}) {
-  if (!['kopiert', 'entwurf'].includes(art)) throw new Error('Unbekannte Art');
+  if (!VORBEREITET_ARTEN.includes(art)) throw new Error('Unbekannte Art');
   // Ohne Stand der Karte (basis) gilt die Markierung nie: sie wuerde sonst auch fuer spaetere Teillieferungen stehen.
-  aendereZustand(privat, (z) => { z.vorbereitet[orderId] = { am: jetzt.toISOString(), art, weg: weg || null, basis: kandidat?.basis || null, stand: kandidat?.stand || null }; }, { jetzt });
+  aendereZustand(privat, (z) => { z.vorbereitet[orderId] = { am: jetzt.toISOString(), art, weg: weg || null, basis: kandidat?.basis || null, stand: kandidat?.stand || null }; if (art === 'kopiert' && SPEDITIONSWEGE.includes(weg)) z.textKopiert[orderId] = { am: jetzt.toISOString(), weg }; }, { jetzt });
 }
 
 /**
