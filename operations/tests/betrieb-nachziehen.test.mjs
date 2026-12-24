@@ -268,6 +268,58 @@ test('Ablauf: rote Probe und Konflikt lassen den Dienst unberuehrt und werden fu
   assert.equal(u.kopf(), mitEigenem);
 });
 
+test('GitHub nicht erreichbar: ein gesperrter Stand haengt mit seinem Grund weiter, ohne Sperre wird gewartet', async () => {
+  const u = aufbau();
+  const s = steuerung();
+  const t0 = Date.parse('2026-12-18T05:34:00Z');
+  const uhr = min => new Date(t0 + min * 60000);
+  const bei = (min, extra = {}) => lauf(u, s, { jetzt: () => uhr(min), ...extra });
+  const adresse = g(u.betrieb, 'remote', 'get-url', 'origin');
+  const netz = an => g(u.betrieb, 'remote', 'set-url', 'origin', an ? adresse : path.join(u.privat, 'gibt-es-nicht'));
+  const text = () => fs.readFileSync(path.join(u.privat, 'betrieb-nachziehen.json'), 'utf8');
+
+  // Ohne Sperre wie bisher: warten.
+  netz(false);
+  const frei = await bei(0);
+  assert.equal(frei.stand, 'wartet');
+  assert.match(frei.grund, /main nicht erreichbar/);
+  netz(true);
+
+  u.aufMain('ROT', 'x');
+  const rot = await bei(5);
+  assert.equal(rot.stand, 'haengt');
+  const gesperrt = text();
+  netz(false);
+  for (const min of [10, 15, 180]) assert.deepEqual(await bei(min), { stand: 'haengt', grund: rot.grund, still: true });
+  assert.match((await bei(15, { probe: true })).grund, /main nicht erreichbar/, 'eine Probe von Hand nennt den echten Grund');
+  assert.equal(text(), gesperrt, 'der Ausfall aendert den gemerkten Stand nicht');
+  const meldung = nachziehStand(u.privat, { jetzt: uhr(200) });
+  assert.deepEqual([meldung.status, meldung.art, meldung.grund], ['fehler', 'probe', rot.grund], 'auch nach Stunden derselbe Text');
+
+  // Netz wieder da: Sperre wie bisher, erst der naechste Commit wird geprueft und uebernommen.
+  netz(true);
+  assert.equal((await bei(205)).still, true);
+  assert.equal(u.probeLaeufe(), 1);
+  fs.rmSync(path.join(u.dev, 'ROT'));
+  u.aufMain('docs/ai-dashboard/app.js', 'repariert\n');
+  assert.equal((await bei(210)).nachgezogen, true);
+  assert.equal(JSON.parse(text()).gesperrt, null);
+});
+
+test('GitHub nicht erreichbar: eine alte Sperre zaehlt nicht, wenn der Stand inzwischen nur wartet', async () => {
+  const u = aufbau();
+  const s = steuerung();
+  u.aufMain('ROT', 'x');
+  await lauf(u, s);
+  fs.rmSync(path.join(u.dev, 'ROT'));
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  assert.equal((await lauf(u, s, { probeZeitlimitMs: 1 })).stand, 'wartet', 'neuer Commit, Probe am Zeitlimit');
+  g(u.betrieb, 'remote', 'set-url', 'origin', path.join(u.privat, 'gibt-es-nicht'));
+  const r = await lauf(u, s);
+  assert.equal(r.stand, 'wartet');
+  assert.match(r.grund, /main nicht erreichbar/);
+});
+
 test('Ablauf: antwortet das Dashboard nach dem Update nicht, laeuft wieder der bisherige Stand', async () => {
   const u = aufbau();
   const s = steuerung({ gesund: [false, true] });
