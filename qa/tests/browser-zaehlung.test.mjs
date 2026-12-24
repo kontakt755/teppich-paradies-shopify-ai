@@ -125,6 +125,7 @@ test('Node ohne getTestContext: die Tests laufen, die Zaehlung sagt, dass sie au
   // Kopie mit einem Namen, den node:test nicht kennt - wie getTestContext vor Node 24.19 und 26.1.
   const scripts = fs.realpathSync(wegwerfOrdner('browser-zaehlung-alt-'));
   fs.copyFileSync(STARTER, path.join(scripts, 'test-temp.mjs'));
+  fs.copyFileSync(new URL('../../scripts/test-kein-netz.mjs', import.meta.url), path.join(scripts, 'test-kein-netz.mjs'));
   const quelle = fs.readFileSync(new URL('../../scripts/browser-zaehlung.mjs', import.meta.url), 'utf8');
   fs.writeFileSync(path.join(scripts, 'browser-zaehlung.mjs'), quelle.replaceAll('getTestContext', 'gibtEsHierNicht'));
   const starter = path.join(scripts, 'test-temp.mjs');
