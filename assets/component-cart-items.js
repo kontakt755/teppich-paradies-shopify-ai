@@ -44,7 +44,8 @@ class CartItemsComponent extends Component {
 
   // Die Seite kam aus dem Zurueck-Speicher, der frische Stand fehlt noch (siehe #ausDemSpeicher).
   #veraltet = false;
-  #fremdeStaende = 0;
+  /** @type {{neu: boolean, abbruch: AbortController} | null} Laufender Abruf in #standHolen */
+  #abruf = null;
 
   // Anfragen nacheinander, damit keine Antwort eine neuere ueberholt.
   /** @type {Promise<unknown>} */
@@ -61,6 +62,7 @@ class CartItemsComponent extends Component {
     window.addEventListener('pageshow', this.#ausDemSpeicher);
     window.addEventListener('pagehide', this.#seiteVerlassen);
     document.addEventListener(DialogOpenEvent.eventName, this.#fensterGeoeffnet, true);
+    document.addEventListener('visibilitychange', this.#wiederSichtbar);
     // Natives close statt dialog:close: kommt auch, wenn der Browser das Fenster selbst
     // schliesst (Esc, Zurueck-Geste). Es blubbert nicht, die Capture-Phase erreicht es.
     document.addEventListener('close', this.#fensterGeschlossen, true);
@@ -77,6 +79,7 @@ class CartItemsComponent extends Component {
     window.removeEventListener('pageshow', this.#ausDemSpeicher);
     window.removeEventListener('pagehide', this.#seiteVerlassen);
     document.removeEventListener(DialogOpenEvent.eventName, this.#fensterGeoeffnet, true);
+    document.removeEventListener('visibilitychange', this.#wiederSichtbar);
     document.removeEventListener('close', this.#fensterGeschlossen, true);
     document.removeEventListener('click', this.#seiteWirdVerlassen, true);
     document.removeEventListener('submit', this.#seiteWirdVerlassen, true);
@@ -377,7 +380,7 @@ class CartItemsComponent extends Component {
    */
   #handleCartUpdate = (event) => {
     if (event instanceof DiscountUpdateEvent) {
-      sectionRenderer.renderSection(this.sectionId, { cache: false });
+      sectionRenderer.renderSection(this.sectionId, { cache: false }).then(() => this.#fremderStand());
       return;
     }
     if (event.target === this) return;
@@ -408,13 +411,20 @@ class CartItemsComponent extends Component {
   #ausDemSpeicher = (event) => {
     if (!event.persisted) return;
     this.#veraltet = true;
+    this.#neuHolen(); // ein laufender Abruf gehoert noch zur vorigen Rueckkehr
     this.#disableCartItems();
     if (!this.isDrawer || this.closest('dialog')?.open) this.#standHolen();
   };
 
   /** @param {Event} event */
   #fensterGeoeffnet = (event) => {
-    if (this.#veraltet && !this.#laufend && event.target instanceof Node && event.target.contains(this)) this.#standHolen();
+    if (this.#veraltet && event.target instanceof Node && event.target.contains(this)) this.#standHolen();
+  };
+
+  /** War der Abruf gescheitert: noch ein stiller Versuch, sobald der Kunde wiederkommt. */
+  #wiederSichtbar = () => {
+    if (!this.#veraltet || document.visibilityState !== 'visible') return;
+    if (!this.isDrawer || this.closest('dialog')?.open) this.#standHolen();
   };
 
   /** Eine noch wartende Menge (300 ms) ueberschriebe nach der Rueckkehr den neueren Stand. */
@@ -427,26 +437,32 @@ class CartItemsComponent extends Component {
   /**
    * Eigener Abruf statt sectionRenderer.renderSection: Der teilt sich eine schon laufende
    * Anfrage (Stand von vor dem Verlassen) und behaelt eine gescheiterte fuer immer.
+   * Nur eine Antwort, nach deren Anfrage nichts mehr dazwischenkam, hebt die Sperre auf:
+   * Neue Rueckkehr oder fremdes Zeichnen brechen ab (#neuHolen), dann wird neu geholt.
    * Scheitert der Abruf, bleibt gesperrt; "Zur Kasse" laedt dann den Warenkorb neu.
    */
   #standHolen() {
+    if (this.#abruf) return; // laeuft schon; nach #neuHolen holt er selbst noch einmal
+    const abruf = (this.#abruf = { neu: false, abbruch: new AbortController() });
     this.#laufend++;
     this.#disableCartItems();
     const mengen = () => [...this.querySelectorAll('input[name^="updates["]')].map((feld) => `${feld.name}=${feld.value}`).join();
 
     this.#warteschlange = this.#warteschlange
       .then(async () => {
-        const staende = this.#fremdeStaende;
+        const uhr = setTimeout(() => abruf.abbruch.abort(), 20000);
         const url = new URL(window.location.href);
         url.searchParams.set('section_id', normalizeSectionId(this.sectionId));
-        const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout?.(20000) });
+        const response = await fetch(url, { cache: 'no-store', signal: abruf.abbruch.signal });
         if (!response.ok) throw new Error(`Warenkorb nicht lesbar: ${response.status}`);
         const html = await response.text();
-        // Inzwischen wurde etwas eingelegt: Diese Antwort kann aelter sein, also noch einmal.
-        if (staende !== this.#fremdeStaende) return this.#standHolen();
+        clearTimeout(uhr);
+        if (abruf.neu) return;
 
         const vorher = mengen();
-        await morphSection(this.sectionId, html, { mode: this.isDrawer ? 'hydration' : 'full' });
+        // Ganz zeichnen: Am dialog selbst haengen Aussehen und Beschriftung fuer "leer".
+        await morphSection(this.sectionId, html);
+        if (abruf.neu) return;
         this.#veraltet = false;
         // Getippt wurde auf den alten Inhalt: Der Kunde soll den neuen erst sehen.
         if (mengen() !== vorher) this.#kasseAbbrechen();
@@ -454,15 +470,24 @@ class CartItemsComponent extends Component {
         this.#checkoutSperreAnwenden();
       })
       .catch((error) => {
+        if (abruf.neu) return;
         console.error(error);
         this.#kasseAbbrechen();
       })
       .finally(() => {
+        this.#abruf = null;
         this.#laufend--;
+        if (abruf.neu && (!this.isDrawer || this.closest('dialog')?.open)) this.#standHolen();
         if (this.#laufend) this.#disableCartItems();
         else this.#enableCartItems();
         this.#kasseFortsetzen();
       });
+  }
+
+  #neuHolen() {
+    if (!this.#abruf) return;
+    this.#abruf.neu = true;
+    this.#abruf.abbruch.abort();
   }
 
   /**
@@ -470,8 +495,10 @@ class CartItemsComponent extends Component {
    * dem Verlassen stammen, deshalb hebt nur #standHolen die Sperre auf.
    */
   #fremderStand() {
-    this.#fremdeStaende++;
-    if (this.#veraltet) this.#disableCartItems(); // das Zeichnen nimmt die Klasse weg
+    if (!this.#veraltet) return;
+    this.#neuHolen(); // die Antwort eines laufenden Abrufs kann aelter sein
+    this.#kasseAbbrechen(); // getippt wurde auf den Inhalt davor
+    this.#disableCartItems(); // das Zeichnen nimmt die Klasse weg
   }
 
   /**

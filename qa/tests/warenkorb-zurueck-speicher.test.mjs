@@ -23,13 +23,15 @@ const zeile = ({ key, menge }, i) => `<tr class="cart-items__table-row" ref="car
   </cart-quantity-selector-component>
   <button type="button" class="weg" on:click="/onLineItemRemove/${i + 1}">x</button></td></tr>`;
 const inhalt = (korb, fenster) => `<cart-items-component class="cart-items-component" data-section-id="korb" ${fenster ? 'data-drawer' : ''}>
+  ${fenster ? '<button type="button" id="x" class="button close-button" on:click="dialog-component/closeDialog">X</button>' : ''}
   <span ref="cartItemCount">${korb.length}</span>
   <form action="/cart" id="cart-form" method="post"><table><tbody>${korb.map(zeile).join('')}</tbody></table></form>
   <div class="cart__ctas"><button type="submit" id="checkout" class="cart__checkout-button button" name="checkout" form="cart-form"><span class="button-text">Zur Kasse</span></button></div>
 </cart-items-component>`;
-// Fenster wie in snippets/header-actions.liquid: Der Schluessel sitzt innerhalb des dialog.
+// Fenster wie in snippets/header-actions.liquid: Der Schluessel sitzt innerhalb des dialog,
+// Klasse und Beschriftung fuer "leer" am dialog selbst, das X im gesperrten Bereich.
 const abschnitt = (korb, fenster) => `<div id="shopify-section-korb">${fenster
-  ? `<dialog-component id="fenster"><dialog ref="dialog"><div data-hydration-key="cart-drawer-inner">${inhalt(korb, true)}</div></dialog></dialog-component>`
+  ? `<dialog-component id="fenster"><dialog ref="dialog" class="${korb.length ? '' : 'cart-drawer--empty'}" aria-labelledby="titel${korb.length ? '' : '-leer'}"><div data-hydration-key="cart-drawer-inner">${inhalt(korb, true)}</div></dialog></dialog-component>`
   : inhalt(korb)}</div>`;
 const seite = (korb, fenster) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <script type="importmap">${importmap}</script><script>window.Theme={routes:{cart_url:'/korb',cart_change_url:'/cart/change',cart_update_url:'/cart/update'}};window.Shopify={};
@@ -46,12 +48,12 @@ for (const [name, typ, echt, start] of BROWSER) {
     const browser = await typ.launch(start);
     t.after(() => browser.close());
 
-    const fall = (titel, ablauf, { fenster = false } = {}) => t.test(titel, async () => {
+    const fall = (titel, ablauf, { fenster = false, leer = false } = {}) => t.test(titel, async () => {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
       try {
         const page = await context.newPage();
         page.setDefaultTimeout(6000);
-        const s = { page, korb: [{ key: 'a:1', menge: 2 }, { key: 'b:2', menge: 1 }], anfragen: [], kasse: [], abrufe: 0, seiten: 0, antwort: null };
+        const s = { page, korb: leer ? [] : [{ key: 'a:1', menge: 2 }, { key: 'b:2', menge: 1 }], anfragen: [], kasse: [], abrufe: 0, seiten: 0, antwort: null };
         await context.route('**/*', async (route) => {
           const request = route.request();
           const url = new URL(request.url());
@@ -279,5 +281,105 @@ for (const [name, typ, echt, start] of BROWSER) {
       assert.equal(s.abrufe, 1);
       assert.equal(await s.anzeige(), 'a=8 b=1');
     }, { fenster: true });
+
+    // Pruefung PR 3619: P2-1 bis P2-3 und die kleinen Punkte dazu.
+    const schliessen = (s) => s.page.evaluate(() => document.getElementById('fenster').closeDialog());
+    await fall('Warenkorb-Fenster, zweimal Zurueck waehrend der erste Abruf laeuft: seine alte Antwort zaehlt nicht', async (s) => {
+      const frei = halten(s);
+      s.alteAntwort = abschnitt(s.korb, true);
+      await s.zurueck();
+      await oeffnen(s);
+      await s.page.waitForTimeout(200);
+      assert.equal(s.abrufe, 1);
+      await schliessen(s);
+      await s.zurueck(() => { s.korb[0].menge = 8; });
+      frei();
+      await s.page.waitForTimeout(300);
+      await oeffnen(s);
+      await s.zeigt('a=8 b=1');
+      await s.frei();
+      await s.zurKasse();
+      await s.inKasse();
+      assert.deepEqual(s.kasse, ['a=8 b=1']);
+    }, { fenster: true });
+
+    // Nachgestellt: der erste Abruf haengt, der zweite scheitert.
+    await fall('Warenkorbseite, zweimal Zurueck, zweiter Abruf scheitert: bleibt gesperrt, nichts Altes zur Kasse', async (s) => {
+      let frei;
+      const haelt = new Promise((r) => { frei = r; });
+      s.antwort = () => (s.abrufe === 1 ? haelt : 'netz');
+      s.alteAntwort = abschnitt(s.korb);
+      await s.zurueck(undefined, true);
+      await s.page.waitForTimeout(200);
+      await s.zurueck(() => { s.korb[0].menge = 8; }, true);
+      frei();
+      await s.page.waitForTimeout(500);
+      assert.equal(await s.gesperrt(), true);
+      s.antwort = null;
+      await s.zurKasse();
+      await s.zeigt('a=8 b=1');
+      assert.deepEqual(s.kasse, []);
+    });
+
+    await fall('Warenkorb-Fenster, Stand nicht zu bekommen: das X schliesst, erneutes Oeffnen holt noch einmal', async (s) => {
+      s.antwort = () => 'netz';
+      await s.zurueck(() => { s.korb[0].menge = 8; });
+      await oeffnen(s);
+      await s.page.waitForTimeout(300);
+      assert.equal(await s.gesperrt(), true);
+      const x = await s.page.locator('#x').boundingBox();
+      await s.page.touchscreen.tap(x.x + x.width / 2, x.y + x.height / 2);
+      await s.page.waitForFunction(() => !document.querySelector('dialog').open);
+      s.antwort = null;
+      await oeffnen(s);
+      await s.zeigt('a=8 b=1');
+      await s.frei();
+    }, { fenster: true });
+
+    await fall('Warenkorb-Fenster war leer, dann etwas gelegt: Aussehen und Beschriftung wie frisch geladen', async (s) => {
+      await s.zurueck(() => { s.korb.push({ key: 'n:9', menge: 7 }); });
+      await oeffnen(s);
+      await s.zeigt('n=7');
+      assert.deepEqual(await s.page.evaluate(() => { const d = document.querySelector('dialog'); return [d.open, d.className, d.getAttribute('aria-labelledby')]; }), [true, '', 'titel']);
+    }, { fenster: true, leer: true });
+
+    await fall('Abruf gescheitert, Kunde kommt zur Seite zurueck: ein stiller neuer Versuch', async (s) => {
+      s.antwort = () => 'netz';
+      await s.zurueck(() => { s.korb[0].menge = 8; });
+      await s.page.waitForTimeout(300);
+      s.antwort = null;
+      const sichtbar = () => s.page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      await sichtbar();
+      await s.zeigt('a=8 b=1');
+      await s.frei();
+      const abrufe = s.abrufe;
+      await sichtbar();
+      await s.page.waitForTimeout(200);
+      assert.equal(s.abrufe, abrufe, 'mit frischem Stand kein weiterer Abruf');
+    });
+
+    await fall('"Zur Kasse" getippt, dann zeichnet ein anderes Skript neuen Inhalt: erst zeigen', async (s) => {
+      const frei = halten(s);
+      await s.zurueck();
+      await s.zurKasse();
+      s.korb[0].menge = 8;
+      await eingelegt(s);
+      frei();
+      await s.frei();
+      await s.page.waitForTimeout(300);
+      assert.deepEqual(s.kasse, []);
+      assert.equal(await s.anzeige(), 'a=8 b=1');
+    });
+
+    await fall('Rabatt zeichnet nach gescheitertem Abruf neu: die Sperre bleibt sichtbar', async (s) => {
+      s.antwort = () => 'netz';
+      await s.zurueck(() => { s.korb[0].menge = 8; });
+      await s.page.waitForTimeout(300);
+      s.antwort = null;
+      await s.page.evaluate(async () => { const { DiscountUpdateEvent } = await import('@theme/events'); document.dispatchEvent(new DiscountUpdateEvent({}, 'x')); });
+      await s.zeigt('a=8 b=1');
+      await s.page.waitForTimeout(100);
+      assert.equal(await s.gesperrt(), true);
+    });
   });
 }
