@@ -1,5 +1,5 @@
 {
- "_comment": "Skarven Sockelleiste 60mm (Doellken S 60 TOP): Zuordnung Lieferanten-Dekorname zu deutschem Shop-Namen, Stand 2026-09-09. Der Lieferantenname steht zusaetzlich im Hinweis des jeweiligen tp_farbe-Registereintrags. Zum Zurueckdrehen: productOptionUpdate mit shop_vorher.",
+ "_comment": "Skarven Sockelleiste 60mm: Zuordnung Lieferanten-Dekorname zu deutschem Shop-Namen, Stand 2026-09-09. Der Lieferantenname steht zusaetzlich im Hinweis des jeweiligen tp_farbe-Registereintrags. Zum Zurueckdrehen: productOptionUpdate mit shop_vorher.",
  "produkt": "gid://shopify/Product/16044427182414",
  "uebersetzt": [
   {

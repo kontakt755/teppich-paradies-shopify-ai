@@ -8,8 +8,8 @@ Preisklasse finden, Sonderposten aktiver anbieten. Entscheidungen stehen in
 ## Befund (Shopify Admin API und Shopify-Statistik, gelesen 2026-11-04)
 
 **Engpass ist die Orientierung, nicht die Auswahl.**
-- 12 Monate online: rund 6.200 € netto, 128 Bestellungen, davon 82 Musterbestellungen.
-- 90 Tage: 10.781 Sitzungen, Kaufquote 0,63 %, 66 % Handy.
+- 12 Monate online: noch kleiner Umsatz; die meisten Bestellungen sind Musterbestellungen.
+- 90 Tage: 10.781 Sitzungen, Kaufquote unter 1 %, 66 % Handy.
 - Aktiv: rund 3.000 Produkte, darunter 287 Teppichboden-Rollenwaren, 67 Teppichfliesen
   (Produkttyp ebenfalls Teppichboden), 421 Teppiche nach Maß (176 sichtbar in der
   Kollektion, Kantenarten als eigene Produkte), 373 Wohnteppiche.
@@ -42,7 +42,7 @@ F 5, B 2, Restposten 10. 83 Produkte ohne `einkauf.hersteller`.
   Hochflor, rund stehen nur im Titel (kein Filter). Bei Lieferant I steht der echte
   Lieferantenname im Feld `vendor` (widerspricht `docs/MARKENSTRATEGIE.md`).
 - Kollektion „Angebote“ leer, Restrollen seit 26.10. nur auf Anfrage.
-- Häufigster Warenkauf nach dem Kettelservice: Antirutsch-Unterlage (7 Bestellungen) –
+- Häufigster Warenkauf nach dem Kettelservice: Antirutsch-Unterlage –
   Zubehör gehört an jede Teppich-Produktseite.
 
 **Sortimentslücken:** Stufenmatten (1 Produkt), Badteppiche (0), Läufer als Meterware
@@ -117,8 +117,8 @@ den Preisvergleich zu öffnen.
 - Vorliegende Preislisten sind veraltet (J 03/2024, K 09/2022); Anfrage nach aktuellen
   Listen, Coupon- und Frachtkonditionen, Datenblättern und Bildern liegt als Entwurf im
   Postfach. Kandidaten (je Lieferant rund 7) nur lokal, Einkaufspreise nie im Repository.
-- Preisregeln (Inhaber 2026-11-04): K = UVP laut aktueller Liste; J = Einkauf × 2,0 (Annahmen in `docs/shop-decisions.md`). Offen:
-  Auswahl der Qualitäten nach den aktuellen Listen.
+- Preisregeln für J und K (Inhaber 2026-11-04) stehen nur privat in
+  `lieferantendaten/PREISREGELN.md`. Offen: Auswahl der Qualitäten nach den aktuellen Listen.
 
 ### Preislisten im Postfach (geprüft 2026-11-05)
 
@@ -136,15 +136,14 @@ den Preisvergleich zu öffnen.
 
 - Grundlage: J-Liste gültig ab 01.01.2026 (vom Inhaber hochgeladen). K-„Preisliste 2026“ ist
   nur die Fliesenliste (19 Qualitäten); keine unserer 69 Teppichfliesen stammt von K.
-- Rechnung nach `docs/shop-decisions.md`: Couponpreis der Liste × (1 + Rohstoffzuschlag) × 2,0
-  × 1,19, auf ,90 aufgerundet. Polmaterial unbekannt, deshalb PP-Zuschlag (der höchste) als
-  Obergrenze; mit PA oder PES wird der Preis 1–3 € niedriger.
-- Nur Qualitäten mit Couponpreis kommen in Frage (Zuschnitt je Kunde). Die zehn günstigsten
-  landen bei **29,90–35,90 €/m²** (Preisklasse Preiswert), weitere zehn bei 36,90–39,90 €/m².
-  Die Filzrücken-Qualitäten ohne Couponpreis (rechnerisch 9,90–18,90 €/m²) gibt es nur als
-  ganze Rolle; das wäre Lagerware im Laden, ein anderes Modell als der Pilot.
-- Gelschaum-Läufer der Liste (vier Breiten 67–120 cm): rechnerisch 22,90–24,90 €/m². Das
-  deckt die Lücke „Läufer als Meterware“.
+- Gerechnet nach der Kalkulationsregel des Inhabers; Regel und Rechenweg stehen nur privat in
+  `lieferantendaten/PREISREGELN.md`. Polmaterial unbekannt, deshalb mit dem höchsten Zuschlag als
+  Obergrenze.
+- Nur Qualitäten mit Couponpreis kommen in Frage (Zuschnitt je Kunde). Die günstigsten liegen in
+  der Preisklasse Preiswert und passen damit in die Lücke im günstigen Segment. Die
+  Filzrücken-Qualitäten ohne Couponpreis gibt es nur als ganze Rolle; das wäre Lagerware im
+  Laden, ein anderes Modell als der Pilot.
+- Gelschaum-Läufer der Liste (vier Breiten 67–120 cm) decken die Lücke „Läufer als Meterware“.
 - Offen vor dem Anlegen: Machart, Polmaterial, Breiten und Farben je Qualität. Die
   Datenanfrage beim Hersteller (Bildnutzungsvereinbarung unterschrieben am 10.10.,
   Erinnerungen 19.10. und 04.11.) ist unbeantwortet. Kandidatenliste mit Preisen nur lokal.

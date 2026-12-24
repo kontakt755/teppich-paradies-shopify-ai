@@ -10,7 +10,7 @@ Stand 29.09.2026. **Entwurf, keine Kampagne erstellt oder aktiviert.** Finaler W
 - Gebote: Vor dem Startziel und belastbaren Conversion-Test wählen; keine automatisierte Conversion-Gebotsstrategie auf ungetestete oder doppelte Signale setzen.
 - Gemeinsame negative Suchbegriffe, Phrase: `jobs`, `stellenangebote`, `ausbildung`, `gehalt`, `selber verlegen`, `anleitung`, `tutorial`, `video`, `youtube`, `pdf`, `gebraucht`, `kostenlos`. Nicht pauschal `preis` oder `kosten` ausschließen: Das kann echte Anfragen enthalten.
 - Sitelinks: Verlegeservice, Teppichboden verlegen, Vinylboden verlegen, Kontakt; Zieladressen im Konto prüfen. Anruf-Asset mit der auf der Website veröffentlichten Nummer, nur nach Erreichbarkeitsprüfung.
-- Budgetentwurf: 15 €/Tag Bodenleger, 10 €/Tag Teppichboden, 10 €/Tag Vinyl = 35 €/Tag. 30-Tage-Rechenwert 1.050 €, **keine Freigabe und keine Ausgabe**. Im Ads-Konto die tatsächlichen Abrechnungsregeln prüfen.
+- Budget: legt der Inhaber fest, **keine Freigabe und keine Ausgabe**. Im Ads-Konto die tatsächlichen Abrechnungsregeln prüfen.
 
 ## Kampagne 1: Bodenleger lokal
 
