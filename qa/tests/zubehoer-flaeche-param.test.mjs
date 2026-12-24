@@ -22,6 +22,12 @@ function paketrechner(eingabe, { verlassen = true } = {}) {
   return el;
 }
 
+// Meldet das Stueck wie calculate() in assets/tp-rollware-rechner.js: Laenge nur, wenn sie gilt.
+const rollenrechner = ({ breite, laenge, gueltig = true }) => ({
+  tpRwcBestellmass: () => ({ breite, laenge }),
+  getAttribute: n => ({ 'data-tp-breite': String(breite), 'data-tp-laenge': gueltig ? String(laenge) : '' })[n],
+});
+
 function klick({ paket: eingabe, verlassen, rolle, href = 'https://shop.example/products/haftfixierung' }) {
   assert.ok(empfehlung, 'Skript fehlt');
   const handler = {};
@@ -30,7 +36,7 @@ function klick({ paket: eingabe, verlassen, rolle, href = 'https://shop.example/
   const document = {
     addEventListener: (n, f) => { handler[n] = f; },
     getElementById: id => (id === 'tp-paket-flaeche' && eingabe !== undefined ? paketrechner(eingabe, { verlassen }) : null),
-    querySelector: () => (rolle ? { tpRwcBestellmass: () => rolle } : null),
+    querySelector: () => (rolle ? rollenrechner(rolle) : null),
   };
   vm.runInNewContext(empfehlung, { window, document, URL });
   handler.click({ target: { closest: () => link } });
@@ -62,6 +68,14 @@ test('Aufgerundet auf Hundertstel: 10,0033 m² brauchen zwei Gebinde zu 10 m², 
     const text = String(n / 100).replace('.', ',');
     assert.equal(klick({ rolle: { breite: n, laenge: 100 } }), `?flaeche=${encodeURIComponent(text)}`);
   }
+});
+
+test('Vom Rollenrechner abgelehnte Masse gehen nicht als Flaeche mit', () => {
+  // "3,5" als cm gelesen, "99999" ueber der Hoechstlaenge.
+  for (const laenge of [4, 99999]) assert.equal(klick({ rolle: { breite: 400, laenge, gueltig: false } }), '');
+  const rechner = lies('assets/tp-rollware-rechner.js');
+  assert.match(rechner, /var valid = !blocked && !tooLong && len >= 100 && !wErr;/);
+  assert.match(rechner, /root\.setAttribute\('data-tp-laenge', valid && w > 0 \? String\(len\) : ''\);/);
 });
 
 test('Ohne oder mit unsinniger Eingabe bleibt der Link ohne Zusatz, ein alter Wert verschwindet', () => {

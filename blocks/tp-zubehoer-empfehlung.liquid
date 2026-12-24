@@ -308,11 +308,9 @@
       function flaeche() {
         var paket = document.getElementById('tp-paket-flaeche');
         var wert = paket && typeof paket.tpPaketFlaeche === 'function' ? paket.tpPaketFlaeche() : 0;
-        var rolle = !paket && document.querySelector('[id^="tp-rwc-"][data-product-id]');
-        if (rolle && typeof rolle.tpRwcBestellmass === 'function') {
-          var mass = rolle.tpRwcBestellmass();
-          wert = (mass.breite * mass.laenge) / 10000;
-        }
+        // Rollenrechner: das Stueck wie fuer die Kaufleiste, leer bei abgelehntem Mass.
+        var rolle = !paket && document.querySelector('[id^="tp-rwc-"][data-tp-laenge]');
+        if (rolle) wert = (rolle.getAttribute('data-tp-breite') * rolle.getAttribute('data-tp-laenge')) / 10000;
         // Aufrunden, sonst fehlt am Rand ein Gebinde (10,0033 m² bei 10 m² je
         // Gebinde). Toleranz: 4,86 * 100 ist in Gleitkomma 486,00000000000006.
         return wert > 0 && wert <= 10000 ? Math.ceil(wert * 100 - 1e-6) / 100 : 0;
