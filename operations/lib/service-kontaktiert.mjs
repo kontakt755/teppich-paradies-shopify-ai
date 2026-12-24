@@ -50,6 +50,6 @@ export async function serviceKontaktiertAbgleichen(datei, {
     try { gesendet['verkauf@'] = await gesendetLadenFn(ladenZugang, seit); } catch (e) { melde('verkauf@', e); }
   }
   const treffer = kontaktiertAus(offen, gesendet);
-  for (const t of treffer) aendern(datei, t.id, { status: 'kontaktiert' }, { actor: `Postfach-Abgleich (${t.postfach})`, jetzt });
-  return treffer.map(t => t.id);
+  // Der Abruf dauert: hat inzwischen jemand die Anfrage weitergesetzt, bleibt sein Stand (nurBei).
+  return treffer.filter(t => aendern(datei, t.id, { status: 'kontaktiert' }, { actor: `Postfach-Abgleich (${t.postfach})`, jetzt, nurBei: 'neu' })).map(t => t.id);
 }

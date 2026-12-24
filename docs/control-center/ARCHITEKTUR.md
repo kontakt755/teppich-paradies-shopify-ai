@@ -1685,6 +1685,8 @@ Styles `stile/serviceanfragen.css`.
 - **Ablage:** `$TP_PRIVAT_DIR/serviceanfragen.json` (`operations/lib/serviceanfragen.mjs`, Bauart wie
   `rueckrufe.json`: atomar, beschädigt → Fehler statt leer). In `SICHERUNGSPFADE` von
   `npm run daten:sichern`. Nummern `S-001` fortlaufend; Statuswechsel landen im `verlauf` (max. 30).
+  Zwei Schreiber (Dashboard-Dienst, Mac-Dienst): Lesen, Ändern und Schreiben laufen unter der gemeinsamen Sperre
+  `operations/lib/dateisperre.mjs` (`….json.lock`, wie die Lieferbelege).
 - **API:** `GET /api/kunden/serviceanfragen` (alle Rollen), `POST` derselbe Pfad: ohne `id` anlegen,
   mit `id` ändern (in der `write`-Liste, Rolle „lesen“ → 403). Wer angelegt/geändert hat, kommt aus der
   Sitzung. Optionales Feld `mailId`: dieselbe Mail wird nur einmal angelegt (für einen späteren
@@ -2388,7 +2390,8 @@ Ausgabe: `npm run -s belege -- ab-abgleich [--tage 45] [--alle]` (Exit 1 = Abwei
 Abweichung: Bestellung gelb (Zusatzgrund `ab_abweichung`), jeder Punkt in Warnfarbe, „AB ansehen“ und „AB prüfen…“ (vorhandener
 Dialog, nicht für „lesen“). Gewinnt ein anderer Grund die Ampel, steht die Plakette „AB weicht ab“ trotzdem da. Nicht prüfbar und
 Hinweise: eine leise Zeile, „passt“ nur ein leises Zeichen (`abgleichHtml()` in `ansichten/kunden/bestellungen.mjs`). `aeltere` nennt
-Abweichungen früherer AB, die keine neuere geklärt hat (`ungeklaerteAeltere()`: gleiche Position, ganz prüfbar, genau das verglichen).
+Abweichungen früherer AB, die keine neuere geklärt hat (`ungeklaerteAeltere()`: gleiche Position, diese Position ganz
+prüfbar und dort genau das verglichen; Offenes an einer anderen Position zählt nicht).
 Dasselbe gilt für eine neue Fassung mit gleicher AB-Nummer: Klärt sie den Punkt nicht, bleibt die frühere als eigener Befund (`neuereFassung`). Gelesen wird `befund` an der Abweichung `ab_pruefen` aus `/api/einkauf/belege`; `auch` nennt
 bei einer Sammel-AB die anderen Bestellungen. Der Abgleich bucht nichts und setzt nie „AB geprüft“.
 
@@ -3801,8 +3804,11 @@ Plakette und der nächste Handgriff („Lieferanten anrufen · heute“). Ruhig 
 | ruhig | bestellt und im Zeitrahmen, unbezahlt unter Frist, frisch abgehakt, abgeschlossen |
 
 **Storno vom Lieferanten** bleibt rot, bis jemand „Storno erledigt“ drückt, auch an abgehakten und versendeten Bestellungen; so lange
-stehen sie in der offenen Liste (`istErledigt()`). „Heute“ zählt dieselben Bestellungen (`lib/kundenanliegen.mjs`). Der Knopf nutzt den
-vorhandenen Weg `/api/einkauf/belege`, Aktion `erledigt` je Bestellung; die Rolle „lesen“ sieht nur die Mail. Danach darf der Belegdienst
+stehen sie in der offenen Liste (`istErledigt()`). „Heute“ zählt dieselben Bestellungen (`lib/kundenanliegen.mjs`);
+Menüzahl, Kachel „Bestellungen bearbeiten“ und der Block „Warenbestellungen“ zählen Ware mit offenem Storno ebenfalls mit
+(`shopBestellarbeit(…, { stornos })`, sobald die Belege gelesen sind). Der Knopf nutzt den
+vorhandenen Weg `/api/einkauf/belege`, Aktion `erledigt` je Bestellung; die Rolle „lesen“ sieht nur die Mail. Der Klick steht als `storno-erledigt` im
+Audit-Protokoll und damit in der Feierabend-Übergabe. Danach darf der Belegdienst
 an der Bestellung wieder vermerken. Storno-Mails ohne bestätigte Bestellung (`stornosOhneBestellung()`, ohne Altersgrenze, nicht „Kein
 Shop-Auftrag“) stehen über der Liste im Abschnitt „Storno ohne Bestellung“ und zählen auf „Heute“ mit; abgehakt wird der ganze Beleg.
 

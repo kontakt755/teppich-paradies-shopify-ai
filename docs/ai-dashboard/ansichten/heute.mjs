@@ -45,7 +45,7 @@ import { ensureMusterPacken } from './kunden/muster-packen.mjs';
 import { ensureMusterAnrufe, musterAnrufeOffen } from './kunden/muster-anrufe.mjs';
 import { werkbankFragenZeile } from './freigaben.mjs';
 import { vorbereitetBlock, ensureFreigabenListe } from '../bausteine/vorbereitet-liste.mjs';
-import { bestellungenOffen } from './kunden/bestellungen.mjs';
+import { bestellungenOffen, stornoIds } from './kunden/bestellungen.mjs';
 import { ensureKundenBestellungen } from './kunden/bestellungen.mjs';
 import { ensureKundenRueckrufe } from './kunden/rueckrufe.mjs';
 import { ensureKundenFaelle } from './kunden/faelle.mjs';
@@ -238,8 +238,8 @@ function viewShop() {
     ${/* Morgens zuerst: Uebergabe vom Vorabend und was seitdem neu ist; abends der Knopf "Feierabend-Übergabe" (23.12.2026). */ ''}
     ${seitGestern()}
     ${kundenanliegenBlock()}
-    ${lesend ? '' : meineAufgabenBlock({ bestellungen: kunden.bestellungen, selbst, arbeit, pack: kunden.musterPacken })}
-    ${warenbestellungenBlock({ daten: kunden.bestellungen, lesend, lieferantName, ohneZahl })}
+    ${lesend ? '' : meineAufgabenBlock({ bestellungen: kunden.bestellungen, selbst, arbeit, pack: kunden.musterPacken, stornos: stornoIds() })}
+    ${warenbestellungenBlock({ daten: kunden.bestellungen, lesend, lieferantName, ohneZahl, stornos: stornoIds() })}
     ${selbstAbschickenBlock(selbst, { lesend, ohneZahl })}
     ${mitarbeiterVorbereitet()}
     ${werkbankFragenZeile()}

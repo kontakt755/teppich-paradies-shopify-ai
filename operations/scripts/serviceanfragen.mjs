@@ -28,7 +28,7 @@ import { lesePostfach } from '../lib/nachfass-versand.mjs';
 import { sammle } from '../lib/belege-holen.mjs';
 import { SUCHEN_SERVICE } from '../lib/postfach-vorpruefung.mjs';
 import {
-  serviceanfragenPfad, postfachPfad, leseAlle, anlegen, aehnlicheAnfrage, leseGeprueft, schreibeGeprueft, ServiceanfrageFehler,
+  serviceanfragenPfad, postfachPfad, leseAlle, anlegen, aehnlicheAnfrage, leseGeprueft, schreibeGeprueft, ServiceanfrageFehler, ServiceanfragenGesperrt,
 } from '../lib/serviceanfragen.mjs';
 import { rueckrufePfad, rueckrufAusMailAnlegen, RueckrufFehler } from '../lib/rueckrufe.mjs';
 import { ausFormularMail, automatischUebernehmbar, rueckrufAusMail } from '../../docs/ai-dashboard/lib/serviceanfragen.mjs';
@@ -93,6 +93,8 @@ export function uebernehmen(mails, { privatDir, jetzt = new Date() } = {}) {
     } catch (e) {
       // Pruefungsfehler (z. B. keine Kontaktangabe): einmal merken, nicht jeden Lauf neu.
       if (e instanceof ServiceanfrageFehler) { merke(e.message); continue; }
+      // Gerade gesperrt: nicht als geprueft merken - der naechste Lauf holt die Mail wieder.
+      if (e instanceof ServiceanfragenGesperrt) { ergebnis.uebersprungen.push({ mailId, grund: e.message }); continue; }
       throw e;
     }
   }

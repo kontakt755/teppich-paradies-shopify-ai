@@ -166,14 +166,19 @@ export function warenArbeitsstand(z = {}, { jetzt = Date.now(), lieferantName = 
     teilstand, ampel: lage ? warenAmpel(lage.ab, lage.e) : null };
 }
 
-/** Eine gemeinsam verwendbare Projektion fuer Waren-Startseite und bewusste Artfilter. */
-export function shopBestellarbeit(daten, { jetzt = Date.now(), lieferantName } = {}) {
+/**
+ * Eine gemeinsam verwendbare Projektion fuer Waren-Startseite und bewusste Artfilter.
+ * @param opt.stornos  Set der orderIds mit offenem Lieferanten-Storno (Belegabgleich) oder null = unbekannt: eine sonst fertige
+ *                     Bestellung zaehlt dann weiter, wie in Kunden > Bestellungen (istErledigt)
+ */
+export function shopBestellarbeit(daten, { jetzt = Date.now(), lieferantName, stornos = null } = {}) {
   if (daten == null) return { verfuegbar: false, laedt: true, hinweis: 'Warenbestellungen werden geladen …', zeilen: [], offen: null };
   if (!daten.verfuegbar || fehlerhaft(daten) || !Array.isArray(daten.zeilen)) return {
     verfuegbar: false, laedt: false, hinweis: daten.hinweis || 'Warenbestellungen können gerade nicht vollständig gelesen werden.', zeilen: [], offen: null,
   };
   const zeilen = daten.zeilen.filter(z => z && !z.testbestellung && !z.storniert && bestellArtPasst(z, 'ware'))
     .map(z => ({ zeile: z, ...warenArbeitsstand(z, { jetzt, lieferantName }) }))
+    .map(a => (a.abgeschlossen && stornos?.has(a.zeile.orderId) ? { ...a, abgeschlossen: false, naechstes: 'Storno vom Lieferanten prüfen', wartet: null } : a))
     .filter(z => !z.abgeschlossen)
     .sort((a, b) => a.zahlungsRang - b.zahlungsRang || Number(Boolean(a.wartet)) - Number(Boolean(b.wartet))
       || Number(b.kontrollieren) - Number(a.kontrollieren)

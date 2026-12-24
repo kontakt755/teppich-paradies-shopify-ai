@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { anlegen, leseAlle } from '../lib/serviceanfragen.mjs';
+import { anlegen, aendern, leseAlle } from '../lib/serviceanfragen.mjs';
 import { serviceKontaktiertAbgleichen } from '../lib/service-kontaktiert.mjs';
 
 const JETZT = new Date('2026-11-11T10:00:00Z');
@@ -72,4 +72,15 @@ test('Faellt kontakt@ aus, zaehlt verkauf@ trotzdem; der Fehler wird gemeldet', 
     melde: (p, e) => gemeldet.push(`${p}: ${e.message}`), jetzt: JETZT });
   assert.deepEqual(gesetzt, [a.id]);
   assert.deepEqual(gemeldet, ['kontakt@: Gmail nicht erreichbar']);
+});
+
+test('Hat jemand die Anfrage waehrend des Postfach-Abrufs weitergesetzt, setzt der Abgleich sie nicht zurueck', async () => {
+  const datei = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cc-service-kontakt-')), 'serviceanfragen.json');
+  const a = neu(datei, 'a@example.com', '2026-11-05');
+  const gesendetLadenFn = async () => {
+    aendern(datei, a.id, { status: 'termin' }, { actor: 'Ina', jetzt: JETZT });
+    return [{ an: ['a@example.com'], am: Date.parse('2026-11-06T09:00:00Z'), automatisch: false }];
+  };
+  assert.deepEqual(await serviceKontaktiertAbgleichen(datei, { ladenZugang: { benutzer: 'x' }, gesendetLadenFn, jetzt: JETZT }), []);
+  assert.equal(leseAlle(datei)[0].status, 'termin');
 });
