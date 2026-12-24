@@ -18,6 +18,7 @@ sie die Kennungen im Shop sind und dort ohnehin oeffentlich stehen.
 | `domains/shopify/linoleum-farbdaten/` | Linoleum-Farbmessung: Messwerte, Bildzuordnung, Namensplan, Mutationen, Skripte | `domains/shopify/linoleum-rollenware-template.md` |
 | `domains/shopify/` (Einzeldateien) | Export der Linoleum-Produkte, Farbnummern JK 34 der Hausmarke, Sicherung des Import-Skills samt Patch-Skript | `CLAUDE.md` (Punkt 7 und 8), `domains/shopify/farbverwaltung.md` |
 | `data/`, `scripts/` (Einzeldateien) | Farbcode- und Bildliste Linie A-1, Bild-Scraper fuer Lieferant A, Einmal-Korrektur Elastium vom 2026-09-04 (ausgefuehrt) | `docs/elastium-test2-batch-upload.md` |
+| `domains/lieferanten/teppiche/` (zwei JSON-Dateien, seit 2026-12-24) | Import-Schnappschuss und Entwurfsgruppen Teppiche September 2026; Pruefung: `node scripts/teppiche/verify-import-snapshot.mjs` | `teppiche/importplan-2026-09.md` |
 
 Preisregeln je Lieferant, Rabattstufen und Grenzwerte fuer Werbetests stehen seit 2026-12-24 nur noch
 privat in `lieferantendaten/PREISREGELN.md` (gleicher Ordner wie `INHALT.md`). Wer Preise rechnet,

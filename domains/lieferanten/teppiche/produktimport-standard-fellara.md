@@ -7,7 +7,8 @@ erreichen. Lieferantennamen, Marken und Pfade stehen nur lokal:
 
 Vorher lesen: `domains/shopify/produktimport-arbeitsweise.md`, Skill `produktimport`,
 `importplan-2026-09.md`, `draft-product-groups-2026-09.json` (76 Gruppen, 584 SKUs),
-`import-snapshot-2026-09.json`, `domains/shopify/dekofell-template.md`.
+`import-snapshot-2026-09.json`, `domains/shopify/dekofell-template.md`. Die beiden JSON-Dateien
+liegen nur privat (`domains/lieferanten/AUSGELAGERT.md`).
 
 ## Ablauf und Freigabe
 
