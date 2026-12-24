@@ -13,6 +13,9 @@ const ERROR_BUTTON_REENABLE_DELAY = 1000;
 // Success message display duration for screen readers
 const SUCCESS_MESSAGE_DISPLAY_DURATION = 5000;
 
+// TP: so lange wartet ein Kaufwunsch auf die neue Variante, dann kommt die Fehlermeldung
+const KAUFWUNSCH_WARTEZEIT = 20000;
+
 /**
  * @typedef {HTMLElement & {
  *   source: Element,
@@ -73,6 +76,8 @@ export class AddToCartComponent extends Component {
 
     // Check if adding would exceed max before animating
     const productForm = /** @type {ProductFormComponent | null} */ (this.closest('product-form-component'));
+    // TP: Die neue Variante laedt noch - "hinzugefuegt" erst zeigen, wenn wirklich eingelegt wird.
+    if (productForm?.wartetAufVariante) return;
     const quantitySelector = productForm?.refs.quantitySelector;
     if (quantitySelector?.canAddToCart) {
       const validation = quantitySelector.canAddToCart();
@@ -201,8 +206,20 @@ class ProductFormComponent extends Component {
   /** @type {boolean} */
   #variantChangeInProgress = false;
 
-  /** @type {Array<{variantId: string, quantity: number}>} */
-  #addToCartQueue = [];
+  /** @type {number | undefined} TP: gemerkter Kaufklick, zugleich der Timer seiner Wartezeit */
+  #kaufwunsch;
+
+  /** TP: Ende der Wartezeit als Uhrzeit - Timer stehen, solange das Handy schlaeft */
+  #kaufwunschBis = 0;
+
+  /** @type {Map<Element, string | null>} TP: Knopfschrift und ihr Text vor dem Warten */
+  #knopftexte = new Map();
+
+  /** @type {number | undefined} TP */
+  #wechselTimer;
+
+  /** @type {(() => void) | undefined} TP: holt die Variante nach Ladefehler oder haengendem Abruf noch einmal */
+  #neuLaden;
 
   connectedCallback() {
     super.connectedCallback();
@@ -211,6 +228,14 @@ class ProductFormComponent extends Component {
     const target = this.closest('.shopify-section, dialog, product-card');
     target?.addEventListener(ThemeEvents.variantUpdate, this.#onVariantUpdate, { signal });
     target?.addEventListener(ThemeEvents.variantSelected, this.#onVariantSelected, { signal });
+    target?.addEventListener('tp:variante-ladefehler', this.#onVarianteLadefehler, { signal }); // TP: variant-picker.js
+    // TP: Der Kunde aendert nach dem Klick noch Menge oder Flaeche (variant-picker.js):
+    // nichts kaufen, was er gerade erst tippt. Eingaben in Produktkarten zaehlen nicht.
+    target?.addEventListener('tp:kauf-eingabe', (event) => {
+      if (/** @type {Element} */ (event.target).closest('.shopify-section, dialog, product-card') === target) this.#kaufwunschVerwerfen();
+    }, { signal });
+    // TP: Seite verlassen. Aus dem Zurueck-Speicher heraus darf kein alter Klick mehr kaufen.
+    window.addEventListener('pagehide', () => this.#kaufwunschVerwerfen(), { signal });
 
     // Listen for cart updates to sync data-cart-quantity
     document.addEventListener(ThemeEvents.cartUpdate, this.#onCartUpdate, { signal });
@@ -220,6 +245,8 @@ class ProductFormComponent extends Component {
     super.disconnectedCallback();
 
     this.#abortController.abort();
+    clearTimeout(this.#wechselTimer);
+    this.#kaufwunschVerwerfen();
   }
 
   /**
@@ -286,29 +313,119 @@ class ProductFormComponent extends Component {
   handleSubmit(event) {
     event.preventDefault();
 
+    // TP: Variante, Menge und Zeilenangaben gehoeren erst nach dem Laden zusammen.
     if (this.#variantChangeInProgress) {
-      const intendedVariantId = this.#getIntendedVariantId();
-      const quantity = this.#getQuantity();
-
-      if (intendedVariantId) {
-        this.#addToCartQueue.push({ variantId: intendedVariantId, quantity });
-      }
-
-      this.refs.addToCartButtonContainer?.animateAddToCart?.();
+      this.#kaufMerken();
       return;
     }
 
     this.#processAddToCart(undefined, undefined, event);
   }
 
-  /** @returns {string | undefined} */
-  #getIntendedVariantId() {
-    return new URL(window.location.href).searchParams.get('variant') || this.refs.variantId?.value || undefined;
+  /** TP: Laedt gerade eine andere Variante? */
+  get wartetAufVariante() {
+    return this.#variantChangeInProgress;
   }
 
-  /** @returns {number} */
-  #getQuantity() {
-    return Number(this.refs.quantitySelector?.getValue?.()) || Number(this.dataset.quantityDefault) || 1;
+  /**
+   * TP: Merkt den Kaufklick, statt mit altem Stand zu senden. Mehrere Klicks
+   * bleiben ein Kauf. Ist das Laden gescheitert oder haengt es, wird es neu versucht.
+   */
+  #kaufMerken() {
+    if (this.#kaufwunsch) return;
+    this.#kaufwunsch = setTimeout(() => this.#kaufGescheitert(), KAUFWUNSCH_WARTEZEIT);
+    this.#kaufwunschBis = Date.now() + KAUFWUNSCH_WARTEZEIT;
+    if (this.#timeout) clearTimeout(this.#timeout);
+    this.refs.addToCartTextError?.classList.add('hidden');
+    this.#warteAnzeigen();
+
+    const neuLaden = this.#neuLaden;
+    this.#neuLaden = undefined;
+    neuLaden?.();
+  }
+
+  #kaufwunschVerwerfen() {
+    if (!this.#kaufwunsch) return;
+    clearTimeout(this.#kaufwunsch);
+    this.#kaufwunsch = undefined;
+
+    for (const [schrift, vorher] of this.#knopftexte) {
+      schrift.closest('button')?.removeAttribute('aria-busy');
+      // Hat der Variantenwechsel den Knopf schon neu beschriftet, gilt das.
+      if (schrift.textContent === Theme.translations.adding_to_cart) schrift.textContent = vorher;
+    }
+    this.#knopftexte.clear();
+    this.#clearLiveRegionText();
+  }
+
+  /** TP: "Wird hinzugefügt..." am Knopf, an der klebenden Leiste und fuer Screenreader. */
+  #warteAnzeigen() {
+    const text = Theme.translations.adding_to_cart ?? '';
+    const leiste = this.closest('.shopify-section')?.querySelector(
+      `sticky-add-to-cart[data-product-id="${this.dataset.productId}"] [ref="addToCartButton"]`
+    );
+    for (const knopf of [this.refs.addToCartButtonContainer?.refs.addToCartButton, leiste]) {
+      const feld = knopf?.querySelector('.add-to-cart-text__content > span:first-child');
+      const schrift = feld?.firstElementChild ?? feld; // Leiste: Text direkt, Knopf: noch ein span
+      if (!knopf || !schrift) continue;
+      knopf.setAttribute('aria-busy', 'true');
+      if (schrift.textContent === text) continue;
+      this.#knopftexte.set(schrift, schrift.textContent);
+      schrift.textContent = text;
+    }
+    this.#setLiveRegionText(text);
+  }
+
+  /**
+   * TP: Die Seite zeigt die neue Variante vollstaendig. Ein gemerkter Klick geht
+   * jetzt den normalen Weg durch den Knopf - gesendet wird, was dort steht. Ist
+   * die Variante ausverkauft, ist der Knopf gesperrt und sagt das selbst.
+   */
+  #wechselFertig() {
+    this.#neuLaden = undefined;
+
+    // Voriger Artikel noch unterwegs: kurz warten, sonst ginge der Klick verloren.
+    if (this.#kaufwunsch && this.#legtEin) {
+      this.#warteAnzeigen(); // der Wechsel hat den Knopf neu beschriftet
+      this.#wechselTimer = setTimeout(() => this.#wechselFertig(), 100);
+      return;
+    }
+
+    this.#variantChangeInProgress = false;
+    if (!this.#kaufwunsch) return;
+    if (Date.now() > this.#kaufwunschBis) return this.#kaufGescheitert();
+    this.#kaufwunschVerwerfen();
+    this.refs.addToCartButtonContainer?.refs.addToCartButton.click();
+  }
+
+  /** TP: Die neue Variante kam nicht. Nichts senden und das auch sagen. */
+  #kaufGescheitert() {
+    this.#kaufwunschVerwerfen();
+
+    const meldung = Theme.translations.add_to_cart_error;
+    const { addToCartTextError } = this.refs;
+    if (addToCartTextError) {
+      addToCartTextError.classList.remove('hidden');
+      const textNode = addToCartTextError.childNodes[2];
+      if (textNode) {
+        textNode.textContent = meldung;
+      } else {
+        addToCartTextError.appendChild(document.createTextNode(meldung));
+      }
+
+      // Klick kam aus der klebenden Leiste: Meldung ins Bild holen.
+      const { top, bottom } = addToCartTextError.getBoundingClientRect();
+      if (top < 0 || bottom > window.innerHeight) addToCartTextError.scrollIntoView({ block: 'center' });
+    }
+    this.#setLiveRegionText(meldung);
+
+    if (this.#timeout) clearTimeout(this.#timeout);
+    this.#timeout = setTimeout(() => {
+      addToCartTextError?.classList.add('hidden');
+      this.#clearLiveRegionText();
+    }, ERROR_MESSAGE_DISPLAY_DURATION);
+
+    this.dispatchEvent(new CartErrorEvent(this.querySelector('form')?.getAttribute('id') || '', meldung));
   }
 
   /**
@@ -522,7 +639,11 @@ class ProductFormComponent extends Component {
       });
   }
 
-  /** @param {Array<{variantId: string, quantity: number}>} items */
+  /**
+   * TP: wird nicht mehr aufgerufen (kannte nur Variante und Menge, keine
+   * Zeilenangaben). Unveraendert gelassen, damit der Abgleich mit Horizon klein bleibt.
+   * @param {Array<{variantId: string, quantity: number}>} items
+   */
   #processBatchAddToCart(items) {
     if (items.length === 0) return;
 
@@ -680,13 +801,13 @@ class ProductFormComponent extends Component {
     const { variantId } = this.refs;
     variantId.value = event.detail.resource?.id ?? '';
 
-    this.#variantChangeInProgress = false;
-
-    if (this.#addToCartQueue.length > 0) {
-      const queuedItems = [...this.#addToCartQueue];
-      this.#addToCartQueue = [];
-      this.#processBatchAddToCart(queuedItems);
-    }
+    // TP: Erst wenn alle Empfaenger dieses Ereignisses fertig sind, gilt der Wechsel
+    // als abgeschlossen. Die Mengenhilfe (blocks/tp-zubehoer-menge.liquid) rechnet
+    // per setTimeout(0) nach; der Timer aus dem Microtask kommt sicher danach.
+    queueMicrotask(() => {
+      clearTimeout(this.#wechselTimer);
+      this.#wechselTimer = setTimeout(() => this.#wechselFertig());
+    });
 
     const { addToCartButtonContainer: currentAddToCartButtonContainer, acceleratedCheckoutButtonContainer } = this.refs;
     const currentAddToCartButton = currentAddToCartButtonContainer?.refs.addToCartButton;
@@ -741,6 +862,11 @@ class ProductFormComponent extends Component {
     );
 
     if (quantitySelector?.updateConstraints && newQuantityInput) {
+      // TP: Bei ausverkaufter Startvariante ist das Feld gesperrt und fehlte sonst in
+      // den Formulardaten (Shopify legt dann 1 ein). Die Warenkorbmenge zaehlt fuer das Maximum.
+      const { quantityInput } = quantitySelector.refs;
+      quantityInput.disabled = newQuantityInput.disabled;
+      quantityInput.dataset.cartQuantity = newQuantityInput.dataset.cartQuantity ?? '0';
       quantitySelector.updateConstraints(newQuantityInput.min, newQuantityInput.max || null, newQuantityInput.step);
     }
 
@@ -806,6 +932,22 @@ class ProductFormComponent extends Component {
   /** @param {import('./events').VariantSelectedEvent} _event */
   #onVariantSelected = (_event) => {
     this.#variantChangeInProgress = true;
+    // TP: Ein gemerkter Klick galt der vorigen Auswahl, nicht dieser.
+    clearTimeout(this.#wechselTimer);
+    this.#kaufwunschVerwerfen();
+    this.#neuLaden = undefined;
+  };
+
+  /**
+   * TP: Auswahl und Formular passen nicht zusammen, deshalb bleibt der Kauf
+   * gesperrt; der naechste Klick laedt die Variante neu. Haengt der Abruf nur,
+   * laeuft er weiter, und ein gemerkter Klick wartet seine Zeit ab.
+   * @param {CustomEvent<{productId?: string, haengt: boolean, neuLaden: () => void}>} event
+   */
+  #onVarianteLadefehler = (event) => {
+    if (!this.#variantChangeInProgress || event.detail.productId !== this.dataset.productId) return;
+    this.#neuLaden = event.detail.neuLaden;
+    if (this.#kaufwunsch && !event.detail.haengt) this.#kaufGescheitert();
   };
 }
 
