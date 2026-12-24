@@ -113,6 +113,13 @@ export function preiswarnungHtml(orderId) {
     <div class="ab-knoepfe">${vertreterKnopf(a, '')}</div></div>`).join('');
 }
 
+/** Ergebnis des AB-Abgleichs (operations/lib/ab-abgleich.mjs) neben "AB pruefen": der Server schickt es nur mit Schalter `ab-abgleich`. */
+function abBefundHtml(f) {
+  if (!f) return '';
+  if (f.stand === 'passt') return `<div>Automatisch verglichen und passend: ${esc((f.verglichen || []).join(', '))}. Alles andere bitte selbst ansehen, auch Lieferweg und Zuschläge.</div>`;
+  return (f.texte || []).map(t => `<div${f.stand === 'abweichung' ? ' class="bl-warn"' : ''}>${esc(t)}</div>`).join('');
+}
+
 function abweichungHtml(a) {
   const b = belegVon(a.belegId);
   const lesend = istNurLesend();
@@ -132,7 +139,7 @@ function abweichungHtml(a) {
     const knoepfe = lesend ? '' : (a.positionen || []).map(p => `<button type="button" class="btn btn-sm" data-ls-ab-beleg="${esc(a.belegId)}" data-af-order="${esc(a.orderId)}" data-af-item="${esc(p.lineItemId)}">${esc((a.positionen.length > 1 ? `AB prüfen: ${p.titel || 'Position'}` : 'AB prüfen…'))}</button>`).join('');
     return zeile({
       ton: 'warn', titel: `Auftragsbestätigung von ${wer} zu ${esc(auftragText(a.orderId))}`,
-      kontext: `${fmtDate(a.datum)}${b ? ` · „${esc(b.betreff)}“` : ''} · noch nicht geprüft. Menge, Maße, Lieferweg und Zuschläge mit unserer Bestellung vergleichen.`,
+      kontext: `${fmtDate(a.datum)}${b ? ` · „${esc(b.betreff)}“` : ''} · noch nicht geprüft. Menge, Maße, Lieferweg und Zuschläge mit unserer Bestellung vergleichen.${abBefundHtml(a.befund)}`,
       knoepfe: `${gmailKnopf(b)}${knoepfe}${zum}${erledigt}`,
     });
   }

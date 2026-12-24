@@ -8,6 +8,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import {
   klassifiziere, referenzen, pdfNummern, aktuellerTeil, domainVon, lieferantZurDomain, kandidatenAus, ordneZu,
   zuordnungMitEntscheidung, abgleich, belegMarke, belegFilter, dienstleisterRegeln, dienstleisterRegel, lieferantZumBeleg,
@@ -1145,4 +1146,60 @@ test('uebernehmen + pdfAngabenSetzen: agNummern am Beleg; aus dem PDF kommen sie
   assert.deepEqual(d.ag2.refs.agNummern, ['AG413'], 'nur gueltige Nummern');
   assert.deepEqual(d.ag3.refs.agNummern, [], 'keine Zuordnung erzwingen');
   assert.deepEqual(d.ag1.refs.agNummern, ['AG246', 'AG250'], 'Betreff und PDF zusammen, ohne Doppel');
+});
+
+test('AB-Abgleich: Schalter aus zeigt nichts, scharf haengt das Ergebnis neben "AB pruefen"; der Befehl schaltet nur sein Feld', async () => {
+  const { setzeStatus, auftragsstatusPfad } = await import('../../../operations/lib/auftragsstatus.mjs');
+  const dir = privatMitAb({ menge: 3 });
+  apiFuer(dir).einkaufBelegSetzen({ aktion: 'zuordnen', mailId: 'm4', orderIds: [O9003] }, { name: 'Test', rolle: 'inhaber' });
+  setzeStatus(auftragsstatusPfad(dir), { orderId: O9003, lineItemId: 'gid://shopify/LineItem/3', status: 'bestellt', actor: 'Test', jetzt: new Date('2026-10-11T08:00:00Z') });
+  const abPruefen = () => apiFuer(dir).einkaufBelege().abweichungen.find(a => a.art === 'ab_pruefen' && a.belegId === 'm4');
+  assert.ok(abPruefen(), 'die Aufgabe "AB pruefen" gibt es ohnehin');
+  assert.equal(abPruefen().befund, undefined);
+  const datei = path.join(dir, 'lieferbelege', 'einstellungen.json');
+  fs.writeFileSync(datei, JSON.stringify({ vermerke: 'scharf', glsMehrere: true }));
+  const belege = (...arg) => spawnSync(process.execPath, [new URL('../../../operations/scripts/lieferbelege.mjs', import.meta.url).pathname, ...arg], { encoding: 'utf8', env: { ...process.env, TP_PRIVAT_DIR: dir } });
+  assert.equal(belege('schalter', 'ab-abgleich', 'trocken').status, 2, 'nur aus oder scharf');
+  assert.equal(belege('ab-abgleich', '--tage', '3650').status, 1, 'Abweichung');
+  assert.equal(belege('schalter', 'ab-abgleich', 'scharf').status, 0);
+  const { geaendertAm, ...rest } = JSON.parse(fs.readFileSync(datei, 'utf8'));
+  assert.deepEqual(rest, { vermerke: 'scharf', glsMehrere: true, abAbgleich: true });
+  const befund = abPruefen().befund;
+  assert.equal(befund.stand, 'abweichung');
+  assert.match(befund.texte[0], /Menge weicht ab/);
+  assert.ok(Array.isArray(befund.verglichen));
+  assert.equal(belege('schalter', 'still', 'trocken').status, 0);
+  assert.equal(JSON.parse(fs.readFileSync(datei, 'utf8')).abAbgleich, true, 'ein anderer Schalter laesst ihn stehen');
+  assert.equal(belege('schalter', 'ab-abgleich', 'aus').status, 0);
+  assert.equal(abPruefen().befund, undefined);
+});
+
+test('AB-Abgleich: ohne eine einzige gepruefte AB endet der Befehl mit 2, nie mit "passt"', () => {
+  const r = spawnSync(process.execPath, [new URL('../../../operations/scripts/lieferbelege.mjs', import.meta.url).pathname, 'ab-abgleich', '--tage', '3650'], { encoding: 'utf8', env: { ...process.env, TP_PRIVAT_DIR: privat() } });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /Keine einzige AB geprüft/);
+});
+
+test('AB-Abgleich im Server: falsche Liefer-Postleitzahl faellt auf, die Terminmeldung endet mit der Rechnung vom Versandtag', async () => {
+  const { setzeStatus, leseAlle, schreibeAlle, setzeBelegvermerke, auftragsstatusPfad } = await import('../../../operations/lib/auftragsstatus.mjs');
+  const dir = privatMitAb();
+  const orders = path.join(dir, 'bestelluebersicht', 'orders.json');
+  const daten = JSON.parse(fs.readFileSync(orders, 'utf8'));
+  daten.orders.find(o => o.name === '#9003').shippingAddress = { name: 'Petra Probe', address1: 'Probeweg 1', zip: '01234', city: 'Musterstadt', countryCodeV2: 'DE' };
+  fs.writeFileSync(orders, JSON.stringify(daten));
+  apiFuer(dir).einkaufBelegSetzen({ aktion: 'zuordnen', mailId: 'm4', orderIds: [O9003] }, { name: 'Test', rolle: 'inhaber' });
+  const ablage = JSON.parse(fs.readFileSync(lieferbelegePfad(dir), 'utf8'));
+  Object.assign(ablage.belege.m4, { liefertermin: '2026-12-01', pdf: { ...ablage.belege.m4.pdf, lieferPlz: ['01243'] } });
+  fs.writeFileSync(lieferbelegePfad(dir), JSON.stringify(ablage));
+  const f = auftragsstatusPfad(dir);
+  const pos = { orderId: O9003, lineItemId: 'gid://shopify/LineItem/3' };
+  setzeStatus(f, { ...pos, status: 'bestellt', ueber: 'kunde', actor: 'Test', jetzt: new Date('2026-10-11T08:00:00Z') });
+  const alle = leseAlle(f);
+  alle[`${pos.orderId}::${pos.lineItemId}`].beschaffung = { liefertermin: '2026-11-01' };
+  schreibeAlle(f, alle);
+  const meldungen = () => apiFuer(dir)._abAbgleich().befunde.find(b => b.belegId === 'm4').abweichungen;
+  assert.deepEqual(meldungen().map(a => a.art), ['anschrift', 'termin']);
+  assert.match(meldungen()[0].text, /AB nennt Postleitzahl 01243, in der Bestellung steht 01234/);
+  assert.equal(setzeBelegvermerke(f, [{ ...pos, art: 'rechnung', belegId: 'r1', datum: '2026-10-14T08:00:00Z', amVersandtag: true }], { jetzt: JETZT }).gesetzt.length, 1);
+  assert.deepEqual(meldungen().map(a => a.art), ['anschrift']);
 });

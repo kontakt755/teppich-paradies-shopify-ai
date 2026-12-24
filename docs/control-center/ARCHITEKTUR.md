@@ -2350,6 +2350,15 @@ Der Hinweis ist **keine Zuordnung**: `zuordnung.stufe` des Belegs bleibt unverä
 `zuordnen`, wie jede Zuordnung von Hand; danach behandelt der Dienst die AB wie jede bestätigte. „passt nicht“ ist die
 Aktion `ablehnen`: diese Bestellung wird für den Beleg nicht wieder vorgeschlagen.
 
+**AB-Abgleich (23.12.2026).** Ist eine gelesene AB fest zugeordnet, vergleicht `operations/lib/ab-abgleich.mjs` ihre
+Positionen mit der Bestellung (`ordneAbZu` mit `streng`): Menge, Maß, Farbe und Liefertermin (gegen den eingetragenen
+Termin, sonst gegen die Lieferzeit im Shop; entfällt, wenn die Ware unterwegs ist), bei Direktlieferung die Postleitzahl.
+Ist ein Bestellmaß gespeichert, zählt nur dieses (`befundBeleg`, `kettel-masspruefung.mjs`), danach die Stückzahl. `abweichung` nur, wenn beide Seiten lesbar sind und sich
+widersprechen; fehlende, unbekannte und doppelt bestätigte Positionen sind Hinweise, nicht Vergleichbares bleibt `offen`.
+Ausgabe: `npm run -s belege -- ab-abgleich [--tage 45] [--alle]` (Exit 1 = Abweichung, 2 = keine AB geprüft). Mit
+`npm run -s belege -- schalter ab-abgleich scharf` steht das Ergebnis neben „AB prüfen“ im Reiter Belege; Standard aus. Der
+Abgleich bucht nichts und setzt nie „AB geprüft“.
+
 **Rechnungen und PDFs.** Rechnungen der Lieferanten kommen mit jedem Postfach-Lauf (Suche nach Absender), nicht erst
 freitags; der Rechnungsprüfer (§ 36) bleibt unverändert. `belege -- uebernehmen` liest zusätzlich aus den PDFs neuer
 ABs und Rechnungen (letzte 7 Tage, nur lesend per IMAP, `pdfAngabenNachtragen`) unsere Bestellnummer
@@ -4024,6 +4033,28 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   dazu die Läufe) und `einstellungen.json`: `mailAnVerkauf` (Standard aus), `verkaufAn`, `warenlieferanten`
   { Rechnungsdomain: AB-Domain | null } für Lieferanten, deren Rechnung von woanders kommt oder die keine AB mailen.
   Warenlieferant ist sonst, wer ABs per Mail schickt oder in den Lieferanten-Stammdaten steht.
+- **Sammelrechnungen über Vorgänge** (23.12.2026, nur mit Einstellung): Nennt eine Rechnung je Block nur eine kurze
+  Vorgangsnummer, darf der Eintrag in `warenlieferanten` ein Objekt sein: `{ "ab": "<AB-Domain>", "vorgang":
+  { "rechnung": "<Muster>", "ab": "<Muster>", "ohneAbBis": <Betrag> } }` (Muster mit genau einer Klammergruppe). Dann
+  wird Vorgang gegen Vorgang verglichen, Zuschläge auf den **Betrag**; ein Zuschlag ohne Gegenstück in der AB und ein
+  fehlender fester Abzug heißen nie „passt“. Mengen und Zuschläge derselben Position zählen zusammen, auch über
+  mehrere Rechnungen (Feld `berechnet` in `ergebnisse.json`, 150 Tage): Ist mehr berechnet als bestätigt, meldet genau
+  eine Rechnung „schon auf Rechnung … berechnet“. Das greift erst für Rechnungen, die mit dieser Einstellung geprüft
+  wurden. Eine gemeldete Rechnung zählt dabei mit ihrem berechtigten Teil weiter (`zuViel`). Führt die AB dieselbe
+  Position mit verschiedenen Preisen, ist sie „nicht prüfbar“. Kleine Vorgänge ohne AB (`ohneAbBis`, ohne Minuszeile,
+  zusammen höchstens das Doppelte) blockieren „passt“ nicht; die Wochenzeile nennt sie je Rechnung mit Betrag. Besteht
+  die Rechnung nur aus solchen, heißt sie `nicht_verglichen`: in der Wochenzeile getrennt gezählt („nicht verglichen,
+  unter Grenze“), keine Aufgabe, 14 Tage lang erneut versucht.
+- **Einschalten der Vorgänge und Mail:** Der erste schreibende Lauf hält je Rechnungsdomain `vorgangSeit` in
+  `ergebnisse.json` fest. Abweichungen auf Rechnungen, die vorher eingingen, stehen nur im Control Center; eine Mail an
+  `verkaufAn` gibt es erst für spätere Rechnungen.
+- **Gutschriften** werden an das Ergebnis ihrer Rechnung gehängt (Rechnungsnummer oder Vorgang) und dort angezeigt; am
+  Prüfergebnis ändern sie nichts.
+- **Kettelsatz** (nur mit Einstellung `kettler: { absender, sollJeLfm, gueltigAb?, zeile? }`): Kettelzeilen gegen den
+  vereinbarten Satz je laufendem Meter. Der Satz ist ein Einkaufspreis und steht nur in der privaten Einstellung;
+  fehlt er, ist die Prüfung aus, Lauf und Wochenzeile sagen es. Zeilen nach Stück, m² oder ohne bekannte Einheit sind
+  „nicht prüfbar“. „Passt“ gilt nur für die Kettelzeilen; die übrigen Zeilen mit Betrag stehen in `zeilenUngeprueft`
+  und zählen in der Wochenzeile als nicht geprüft. Eine Satzabweichung geht nicht per Mail raus.
 - **Anzeige** (`docs/ai-dashboard/lib/rechnungspruefung.mjs`): Abweichungen rot auf „Heute“ (über
   `/api/einkauf/belege` → `rechnungen`, auch ohne Bestelldaten) und als rote Zeile „Rechnung prüfen“ unter „Zu tun“
   in der Ansicht Laden mit „Erledigt“ (Ablage `laden-telefonisch.json`, Schlüssel `rechnung:<16 Hex>`); die Plakette
@@ -4061,7 +4092,7 @@ Vertreter prüft weiter ein Mensch an der AB; der Prüfer übernimmt nur den mec
   (sonst Rechnungsdatum) jede Buchung an den Lieferanten genau den darin genannten anderen Rechnungen entspricht.
 - **Mail an verkauf@:** seit 24.11. eingeschaltet (Ja des Benutzers). Mit `mailAnVerkauf: true` geht je Rechnung mit
   Abweichung genau eine Mail mit Beträgen an `verkaufAn`, auch für noch nicht gemeldete der letzten 30 Tage
-  (`gemeldetAm`). Nie eine Mail an Lieferanten.
+  (`gemeldetAm`; Ausnahme Vorgangszuordnung, siehe `vorgangSeit`). Nie eine Mail an Lieferanten.
 
 ### 36a. Versand-Istkosten GLS (09.12.2026, Werkbank w-559)
 
@@ -4107,6 +4138,8 @@ Wer es sehen darf, entscheidet allein `darfOnlineshop()` in `operations/lib/onli
   sonst nach dem Tarif in `belege-daten.json`. Ohne Beleg rechnet `bestellWarnung(…, immer: true)`
   wie im Bestelldialog; Zusatz nur hier: volle Rollenbreite als Verschnitt (Annahme in der Zeile).
   Fehlt Einkauf, Lieferkosten oder Gebuehrentarif, ist die Zeile „unbekannt“ ohne Zahl.
+- **Verschnitt je Monat** (`monatsKopf(…).verschnitt`): nur Kaeufe mit Flaeche im Beleg, nie aus der Schaetzung. Je
+  Bestellposition und mit gelesenen AB: `npm run -s verschnitt` (`operations/lib/verschnitt.mjs`, Quellenreihenfolge dort).
 - **Preiskontrolle:** Ziel `ZIEL_ROHERTRAG = 0.3`. Je Position zaehlt fuer die Preisfrage der
   Einkauf ohne Verschnitt (Beleg, sonst EK-Liste je Verkaufseinheit). Sortiment: aktive Varianten
   aus `lexikon/produkte.json` gegen die EK-Liste (Zuordnung ueber Handle und Variantentitel, sonst
@@ -4494,3 +4527,23 @@ nichts in Shopify.
 - **Zweck:** `#/seo` (Menü „Weitere Bereiche“, nur Inhaber) zeigt, wie der Shop bei Google gefunden wird: Überblick, Rankingchancen (Filter nach Platzbereich), Doppelungen, Gewinner und Verlierer, Ruhezeiten. Keine Aufgaben, Haken oder Status; die Ansicht verweist auf Werkbank und Technik.
 - **Daten:** `npm run seo:monitor` schreibt `$TP_PRIVAT_DIR/seo-monitor/auswertung.json` (Regeln `operations/lib/seo-monitor.mjs`, Ablauf `operations/README.md`, „SEO-Monitor“). `GET /api/seo/monitor` (`NUR_INHABER`) liest nur diese Datei und `ruhezeiten.json`; Alter der Daten und laufende Ruhezeiten rechnet der Server am Tag des Ansehens. Kein Abruf bei Google und keine KI aus dem Dashboard.
 - **Öffentlich ist nur der Code:** GitHub Pages veröffentlicht `docs/ai-dashboard`. Dort liegt keine Datendatei; ohne lokalen Dienst gibt es kein `/api/*` und damit keine Zahlen. `tests/seo-ansicht.test.mjs` prüft beides und die Rollen.
+
+## Bestelltext aus Angebot (23.12.2026, Schalter aus)
+
+Reiter „Aus Angebot“ unter Bestellen: aus angenommenen Lexware-Angeboten je Lieferant ein Bestelltext zum Kopieren.
+Kein Mailentwurf, kein Versand, kein Status, kein Schreibzugriff.
+
+- **Text:** `operations/lib/bestelltext-angebot.mjs` übersetzt Angebotspositionen in Bestellpositionen und lässt den
+  Text von der vorhandenen Bestellmail (`bestellmail` in `operations/lib/lieferanten.mjs`) bauen. Anrede,
+  Kundennummer, Kettelmaß in der Referenz und Bestellmaß folgen damit denselben Regeln wie Shop-Bestellungen.
+- **Artikel:** nur über das Lexikon und nur eindeutig: Artikelnummer, oder Name plus Farb-/Qualitätsnummer, wobei
+  jedes Wort und jede Nummer passen muss. Sonst „Unklar“ mit Grund und eine Zeile zum Weiterschreiben ohne
+  Lieferant. Rollenware braucht volle Rollenbreiten, deren Fläche zur Angebotsmenge passt.
+- **Unklar statt Text** auch bei: Artikelnummer und Farbe oder Warenart widersprechen sich, Maßteppich mit Sonderform
+  oder ohne reine Kettelung, Maß als Bestellmaß bezeichnet, Teppichware in einem Angebot mit Ketteln als eigener
+  Position (das Kettelmaß gehört in die Referenz). Fehlt etwas im Text, steht das als erster Hinweis.
+- **Schon bestellt?** Der Hinweis steht immer oben; liegt Lieferantenpost mit der AG-Nummer vor, steht er als Achtung davor.
+- **Daten:** `$TP_PRIVAT_DIR/lexware-angebote/angenommen.json`, gefüllt mit `npm run -s angebot:bestelltext -- --ablegen`
+  (Antworten von get_lexware_quotation auf stdin). Ohne Preise, Anschrift und Kontaktdaten, 60 Tage. Kein Dienst ruft das ab.
+- **Schalter:** `"bestelltexte": true` in `$TP_PRIVAT_DIR/lexware-angebote/einstellungen.json`. Ohne ihn liefert
+  `GET /api/einkauf/angebot-bestelltexte` nur `{ "aktiv": false, "angebote": [] }`, und der Reiter fehlt. Rolle „lesen“ bekommt immer 403.

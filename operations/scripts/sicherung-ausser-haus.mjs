@@ -14,7 +14,12 @@
  * (operations/README.md, "Wiederherstellen aus der Dropbox").
  *
  * Jeder Lauf entschluesselt die fertige Kopie noch einmal aus dem Zielordner und vergleicht
- * die Pruefsumme mit dem Tagesarchiv; erst danach gilt er als Erfolg. Der Stand steht in
+ * die Pruefsumme mit dem Tagesarchiv. Danach wartet er, bis die Dropbox-App die Kopie
+ * hochgeladen hat (Upload-Zustand der Datei im Dropbox-Ordner, kein eigener Dropbox-Zugang);
+ * erst dann gilt er als Erfolg. Vorbereitet, Standard aus (Entscheidung des Inhabers): mit
+ * TP_SICHERUNG_MONATSKOPIE=1 bleibt die erste Kopie jedes Monats zusaetzlich 12 Monate im
+ * Unterordner `monatlich/` liegen (NOTFALL R7: 14 Tage reichen nicht, wenn ein still
+ * beschaedigter Stand erst spaeter auffaellt). Der Stand steht in
  * $TP_PRIVAT_DIR/sicherung-ausser-haus.json. Das Skript nutzt nur Node-Bordmittel, damit es
  * auch ausserhalb des Repositorys laeuft.
  */
@@ -31,6 +36,12 @@ export const SCHLUESSEL_KONTO = 'sicherung';
 export const STAND_DATEI = 'sicherung-ausser-haus.json';
 export const STANDARD_ZIEL = path.join(os.homedir(), 'Dropbox', 'Teppich Paradies Sicherung');
 export const STANDARD_AUFBEWAHRUNG_TAGE = 14;
+export const MONATS_ORDNER = 'monatlich';
+export const MONATE_AUFBEWAHREN = 12;
+/** So lange wartet ein Lauf auf den Upload: die Kopie (gut 200 MB) ist sonst nach rund einer Minute oben. */
+export const UPLOAD_WARTEN_MS = 45 * 60_000;
+const UPLOAD_ABSTAND_MS = 30_000;
+const MONATS_MUSTER = /^(\d{4})-(\d{2})\.tar\.gz\.gpg$/;
 const ARCHIV_MUSTER = /^(\d{4}-\d{2}-\d{2})\.tar\.gz$/;
 const KOPIE_MUSTER = /^(\d{4}-\d{2}-\d{2})\.tar\.gz\.gpg$/;
 const GPG_KANDIDATEN = ['/opt/homebrew/bin/gpg', '/usr/local/bin/gpg', '/usr/bin/gpg'];
@@ -104,16 +115,149 @@ function standSchreiben(privatDir, inhalt) {
 
 /**
  * Loescht nur eigene Kopien <datum>.tar.gz.gpg jenseits der Frist; fremde Dateien bleiben.
- * `behalten` bleibt immer liegen: Steht die Hauptsicherung laenger als die Frist, ist die eben
- * abgelegte Kopie selbst aelter als die Frist.
+ * `behalten` (ein Name oder eine Liste) bleibt immer liegen: Steht die Hauptsicherung laenger als
+ * die Frist, ist die eben abgelegte Kopie selbst aelter als die Frist.
  */
 export function alteKopienAufraeumen(zielDir, aufbewahrenTage, jetzt, behalten = null) {
   const grenze = jetzt.getTime() - aufbewahrenTage * 86400000;
+  const bleibt = new Set([behalten].flat().filter(Boolean));
   const geloescht = [];
-  for (const name of fs.readdirSync(zielDir)) {
+  for (const name of fs.readdirSync(zielDir).sort()) {
     const m = KOPIE_MUSTER.exec(name);
-    if (m && name !== behalten && Date.parse(`${m[1]}T00:00:00.000Z`) < grenze) {
+    if (m && !bleibt.has(name) && Date.parse(`${m[1]}T00:00:00.000Z`) < grenze) {
       fs.unlinkSync(path.join(zielDir, name));
+      geloescht.push(name);
+    }
+  }
+  return geloescht;
+}
+
+/** Zwischenordner `.ausser-haus-*`, die ein abgebrochener Lauf liegen liess (aelter als `maxAlterMs`). */
+export function alteArbeitsordnerAufraeumen(privatDir, jetzt = new Date(), maxAlterMs = 2 * 3_600_000) {
+  const geloescht = [];
+  for (const name of fs.readdirSync(privatDir)) {
+    if (!name.startsWith('.ausser-haus-')) continue;
+    const pfad = path.join(privatDir, name);
+    const st = fs.statSync(pfad, { throwIfNoEntry: false });
+    if (st?.isDirectory() && jetzt.getTime() - st.mtimeMs > maxAlterMs) {
+      fs.rmSync(pfad, { recursive: true, force: true });
+      geloescht.push(name);
+    }
+  }
+  return geloescht;
+}
+
+/** Dateimerkmale, die die Dropbox-App (File Provider) dem System meldet; Namen wie bei Apple (NSURL-Ressourcenschluessel). */
+export const UPLOAD_MERKMALE = Object.freeze({
+  cloud: 'NSURLIsUbiquitousItemKey',
+  hochgeladen: 'NSURLUbiquitousItemIsUploadedKey',
+  fehler: 'NSURLUbiquitousItemUploadingErrorKey',
+});
+
+export const UPLOAD_SKRIPT = [
+  "ObjC.import('Foundation');",
+  'function run(argv) {',
+  '  const url = $.NSURL.fileURLWithPath(argv[0]);',
+  '  const wert = (k) => { const ref = Ref(); if (!url.getResourceValueForKeyError(ref, $(k), null)) return null; const v = ref[0]; return v === undefined || v === null ? null : ObjC.deepUnwrap(v); };',
+  `  const fehler = wert('${UPLOAD_MERKMALE.fehler}');`,
+  `  return JSON.stringify({ cloud: wert('${UPLOAD_MERKMALE.cloud}') === true, hochgeladen: wert('${UPLOAD_MERKMALE.hochgeladen}') === true, fehler: fehler ? String(fehler.localizedDescription || fehler) : null });`,
+  '}',
+].join('\n');
+
+/**
+ * Upload-Zustand einer Datei im Dropbox-Ordner, wie die Dropbox-App ihn dem System meldet
+ * (File Provider unter ~/Library/CloudStorage). Liest nur Dateimerkmale ueber die
+ * Bordmittel von macOS, nie den Inhalt und keinen Dropbox-Zugang.
+ * Ergebnis: { cloud, hochgeladen, fehler }.
+ */
+export function uploadZustand(datei) {
+  const r = spawnSync('/usr/bin/osascript', ['-l', 'JavaScript', '-e', UPLOAD_SKRIPT, datei], { encoding: 'utf8', timeout: 30_000 });
+  if (r.status !== 0) throw new Error(String(r.stderr || r.error?.message || `Exit ${r.status}`).trim().slice(0, 200));
+  return JSON.parse(r.stdout);
+}
+
+function schlafenSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/**
+ * Wartet, bis alle `dateien` in der Dropbox angekommen sind, und wirft sonst einen Fehler mit
+ * verstaendlichem Grund. Der Fehler geht den bestehenden Meldeweg (Stand-Datei, Status der
+ * Huelle, To-do im Control Center). Ein Lesefehler oder eine Fehlermeldung der Dropbox in einer
+ * Abfrage ist oft nur kurz: weiter abfragen, erst am Zeitlimit mit dem letzten Grund melden.
+ * Das gilt auch fuer `cloud: false`: scheitert in osascript das Lesen eines Merkmals (oder startet
+ * die Dropbox-App nach einem Neustart erst), kommt es kurz so an. Das Zeitlimit gilt fuer die
+ * gesamte Zeit samt haengender Abfragen (`uhr`), nicht nur fuer die Pausen.
+ */
+export function warteAufUpload(dateien, { lesen = uploadZustand, schlafen = schlafenSync, wartenMs = UPLOAD_WARTEN_MS, abstandMs = UPLOAD_ABSTAND_MS, uhr = Date.now } = {}) {
+  let offen = [...dateien];
+  const letzterGrund = new Map();
+  const start = uhr();
+  for (let pausen = 0; ; pausen += abstandMs) {
+    const nochOffen = [];
+    for (const datei of offen) {
+      const name = path.basename(datei);
+      let z;
+      try { z = lesen(datei); } catch (err) {
+        letzterGrund.set(datei, `Upload-Zustand von ${name} nicht lesbar: ${err.message}`);
+        nochOffen.push(datei);
+        continue;
+      }
+      if (!z.cloud) {
+        letzterGrund.set(datei, `${name} liegt nicht in einem Dropbox-Ordner, der Upload ist nicht pruefbar`);
+        nochOffen.push(datei);
+        continue;
+      }
+      if (z.hochgeladen) continue;
+      if (z.fehler) letzterGrund.set(datei, `Dropbox meldet beim Hochladen: ${z.fehler}`);
+      nochOffen.push(datei);
+    }
+    offen = nochOffen;
+    if (!offen.length) return;
+    const gewartet = Math.max(pausen, uhr() - start);
+    if (gewartet + abstandMs > wartenMs) {
+      const gruende = [...new Set(offen.map((d) => letzterGrund.get(d)).filter(Boolean))];
+      throw new Error(`${offen.map((d) => path.basename(d)).join(', ')} nach ${Math.round(gewartet / 60_000)} Min. noch nicht in der Dropbox angekommen (Dropbox-App laeuft? Speicher voll?)${gruende.length ? `; zuletzt: ${gruende.join('; ')}` : ''}`);
+    }
+    schlafen(abstandMs);
+  }
+}
+
+/**
+ * Erste Kopie eines Monats (nach dem Datum im Namen der Tageskopie) bleibt als
+ * monatlich/<jjjj-mm>.tar.gz.gpg liegen. Eine vorhandene Monatskopie wird nie ersetzt,
+ * ausser sie ist leer (dann gilt sie als nicht vorhanden).
+ */
+export function monatsKopie(zielDir, tagesName) {
+  const m = KOPIE_MUSTER.exec(tagesName);
+  if (!m) throw new Error(`Kein Name einer Tageskopie: ${tagesName}`);
+  const ordner = path.join(zielDir, MONATS_ORDNER);
+  const name = `${m[1].slice(0, 7)}.tar.gz.gpg`;
+  const pfad = path.join(ordner, name);
+  if ((fs.statSync(pfad, { throwIfNoEntry: false })?.size || 0) > 0) return { pfad, name, angelegt: false };
+  fs.mkdirSync(ordner, { recursive: true, mode: 0o700 });
+  const tmp = `${pfad}.${process.pid}.tmp`;
+  try {
+    fs.copyFileSync(path.join(zielDir, tagesName), tmp);
+    fs.chmodSync(tmp, 0o600);
+    if (pruefsumme(tmp) !== pruefsumme(path.join(zielDir, tagesName))) throw new Error(`Monatskopie ${name} weicht von ${tagesName} ab`);
+    fs.renameSync(tmp, pfad);
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+  return { pfad, name, angelegt: true };
+}
+
+/** Loescht nur eigene Monatskopien, die mehr als `monate` Monate vor dem Monat von `jetzt` liegen. */
+export function alteMonatsKopienAufraeumen(zielDir, monate, jetzt) {
+  const ordner = path.join(zielDir, MONATS_ORDNER);
+  if (!fs.existsSync(ordner)) return [];
+  const heute = jetzt.getUTCFullYear() * 12 + jetzt.getUTCMonth();
+  const geloescht = [];
+  for (const name of fs.readdirSync(ordner).sort()) {
+    const m = MONATS_MUSTER.exec(name);
+    if (m && heute - (Number(m[1]) * 12 + Number(m[2]) - 1) >= monate) {
+      fs.unlinkSync(path.join(ordner, name));
       geloescht.push(name);
     }
   }
@@ -123,22 +267,43 @@ export function alteKopienAufraeumen(zielDir, aufbewahrenTage, jetzt, behalten =
 /**
  * Verschluesselt das neueste Tagesarchiv, legt es im Zielordner ab und prueft die abgelegte
  * Datei durch Entschluesseln. Zwischendateien entstehen unter `privatDir`, damit die Dropbox nur
- * fertige, verschluesselte Dateien sieht. Unveraendertes Archiv: nichts zu tun, nur ein alter
- * Fehlervermerk faellt weg, denn die Kopie liegt ja vor.
+ * fertige, verschluesselte Dateien sieht; sie sind geloescht, bevor auf den Upload gewartet wird.
+ * Unveraendertes Archiv: nichts zu tun ausser der Upload-Pruefung, dann faellt ein alter
+ * Fehlervermerk weg.
+ *
+ * Aufgeraeumt wird nach bestaetigtem Upload auf `aufbewahrenTage`. Klemmt der Upload, bleibt
+ * alles Juengere liegen; nur jenseits der doppelten Frist wird trotzdem geloescht (Obergrenze,
+ * sonst fuellt eine klemmende Dropbox sich selbst). Die letzte bestaetigte Kopie (`datei` im Stand)
+ * und die eben abgelegte bleiben dabei immer liegen; ist der Stand unlesbar oder leer, wird dann nichts geloescht.
+ *
+ * Bekannte Grenzen (bewusst nicht umgebaut): Ist das Archiv unveraendert, zaehlt fuer die Tageskopie nur,
+ * dass sie da ist - eine danach beschaedigte Kopie desselben Tages faellt erst mit dem naechsten Archiv
+ * auf. Das Alter der Kopien kommt aus dem Namen und der Uhr des Macs: geht die Uhr weit vor (z. B. ein
+ * Jahr), loescht der erste bestaetigte Lauf alle anderen Tageskopien.
+ *
+ * `monatsKopieAn` (Standard aus): Monatskopien halten Kundendaten bis zu 12 Monate ausser Haus.
+ * Das entscheidet der Inhaber; eingeschaltet wird mit TP_SICHERUNG_MONATSKOPIE=1.
  */
-export function kopieren({ privatDir, zielDir, schluessel, aufbewahrenTage = STANDARD_AUFBEWAHRUNG_TAGE, jetzt = new Date(), gpg = gpgPfad() }) {
+export function kopieren({ privatDir, zielDir, schluessel, aufbewahrenTage = STANDARD_AUFBEWAHRUNG_TAGE, jetzt = new Date(), gpg = gpgPfad(), uploadOptionen = {}, uploadPruefen = (dateien) => warteAufUpload(dateien, uploadOptionen), monatsKopieAn = false, melden = (t) => console.error(t) }) {
   if (!fs.statSync(zielDir, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`Zielordner ${zielDir} nicht erreichbar`);
+  // Aufraeumen darf die Sicherung nie verhindern: ein Altordner, der sich nicht loeschen laesst, ist nur ein Hinweis.
+  try { alteArbeitsordnerAufraeumen(privatDir, jetzt); } catch (err) { melden(`Hinweis: alter Zwischenordner nicht entfernt (${err.code || err.message}), Sicherung laeuft weiter`); }
   const archiv = neuestesArchiv(path.join(privatDir, 'sicherungen'));
   const name = `${path.basename(archiv)}.gpg`;
   const ziel = path.join(zielDir, name);
   const summe = pruefsumme(archiv);
   const alt = standLesen(privatDir);
+  const standUnlesbar = fs.existsSync(path.join(privatDir, STAND_DATEI)) && !Object.keys(alt).length;
   if (alt.datei === name && alt.sha256 === summe && fs.existsSync(ziel)) {
-    if (alt.letzterFehler) {
-      const { letzterFehler: _erledigt, ...ohneFehler } = alt;
+    // Auch ein unveraendertes Archiv gilt erst als gesichert, wenn es (samt Monatskopie) oben liegt.
+    const monat = monatsKopieAn ? monatsKopie(zielDir, name) : null;
+    uploadPruefen([ziel, monat?.pfad].filter(Boolean));
+    if (monat?.angelegt) standSchreiben(privatDir, { ...standLesen(privatDir), monat: { datei: monat.name, angelegt: jetzt.toISOString() } });
+    if (standLesen(privatDir).letzterFehler) {
+      const { letzterFehler: _erledigt, ...ohneFehler } = standLesen(privatDir);
       standSchreiben(privatDir, ohneFehler);
     }
-    return { datei: name, uebersprungen: true, geloescht: [] };
+    return { datei: name, uebersprungen: true, geloescht: [], monatAngelegt: Boolean(monat?.angelegt) };
   }
 
   const arbeit = fs.mkdtempSync(path.join(privatDir, '.ausser-haus-'));
@@ -157,13 +322,25 @@ export function kopieren({ privatDir, zielDir, schluessel, aufbewahrenTage = STA
     const probe = path.join(arbeit, 'probe.tar.gz');
     entschluesseln(ziel, probe, schluessel, gpg);
     if (pruefsumme(probe) !== summe) throw new Error(`Pruefsumme von ${name} weicht nach dem Entschluesseln ab`);
-    const bytes = fs.statSync(ziel).size;
-    const geloescht = alteKopienAufraeumen(zielDir, aufbewahrenTage, jetzt, name);
-    standSchreiben(privatDir, { letzterErfolg: jetzt.toISOString(), datei: name, bytes, sha256: summe, ziel: zielDir });
-    return { datei: name, bytes, uebersprungen: false, geloescht };
   } finally {
+    // Vor dem Warten auf den Upload weg: ein Abbruch waehrend des Wartens laesst keine entschluesselte Probe liegen.
     fs.rmSync(arbeit, { recursive: true, force: true });
   }
+  const bytes = fs.statSync(ziel).size;
+  const monat = monatsKopieAn ? monatsKopie(zielDir, name) : null;
+  try {
+    uploadPruefen([ziel, monat?.pfad].filter(Boolean));
+  } catch (err) {
+    // Im Zweifel nichts loeschen: ohne lesbaren Stand ist die letzte bestaetigte Kopie unbekannt.
+    const notfall = alt.datei && !standUnlesbar ? alteKopienAufraeumen(zielDir, aufbewahrenTage * 2, jetzt, [name, alt.datei]) : [];
+    const anzahl = fs.readdirSync(zielDir).filter((n) => KOPIE_MUSTER.test(n)).length;
+    err.message += ` (${anzahl} Tageskopien im Ordner, Obergrenze ${aufbewahrenTage * 2} Tage${alt.datei && !standUnlesbar ? '' : ', Stand unbekannt: nichts geloescht'}${notfall.length ? `, trotzdem geloescht: ${notfall.join(', ')}` : ''})`;
+    throw err;
+  }
+  const geloescht = [...alteKopienAufraeumen(zielDir, aufbewahrenTage, jetzt, name), ...(monatsKopieAn ? alteMonatsKopienAufraeumen(zielDir, MONATE_AUFBEWAHREN, jetzt) : [])];
+  const monatStand = monat ? (monat.angelegt ? { datei: monat.name, angelegt: jetzt.toISOString() } : (alt.monat || { datei: monat.name })) : alt.monat;
+  standSchreiben(privatDir, { letzterErfolg: jetzt.toISOString(), datei: name, bytes, sha256: summe, ziel: zielDir, ...(monatStand ? { monat: monatStand } : {}) });
+  return { datei: name, bytes, uebersprungen: false, geloescht, monatAngelegt: Boolean(monat?.angelegt) };
 }
 
 /** Haelt einen Fehlschlag fest, ohne den letzten Erfolg zu aendern. */
@@ -191,9 +368,10 @@ function main() {
       return;
     }
     if (argv.length) throw new Error(`Unbekanntes Argument: ${argv[0]}`);
-    const e = kopieren({ privatDir, zielDir, schluessel: schluesselLesen(), jetzt });
+    const e = kopieren({ privatDir, zielDir, schluessel: schluesselLesen(), jetzt, monatsKopieAn: process.env.TP_SICHERUNG_MONATSKOPIE === '1' });
     if (e.uebersprungen) console.log(`${zeit()} ${e.datei} ist schon abgelegt und unveraendert.`);
-    else console.log(`${zeit()} ${e.datei} abgelegt und geprueft (${(e.bytes / 1048576).toFixed(2)} MB).`);
+    else console.log(`${zeit()} ${e.datei} abgelegt, geprueft und in der Dropbox angekommen (${(e.bytes / 1048576).toFixed(2)} MB).`);
+    if (e.monatAngelegt) console.log(`${zeit()} Monatskopie fuer ${e.datei.slice(0, 7)} angelegt (${MONATS_ORDNER}/, ${MONATE_AUFBEWAHREN} Monate).`);
     if (e.geloescht.length) console.log(`Alte Kopien geloescht: ${e.geloescht.join(', ')}`);
   } catch (err) {
     // gpg kann seine Meldung in err.message tragen, nie den Schluessel (der geht nur ueber stdin).

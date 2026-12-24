@@ -1580,8 +1580,24 @@ unlesbarem Stand; gelb „Sicherungsstand fehlt“, wenn `sicherungsstand.json` 
 `net.teppich-paradies.sicherung-ausser-haus` legt taeglich um 23:00 Uhr das neueste Tagesarchiv mit
 gpg (AES-256) verschluesselt in den Dropbox-Ordner `Teppich Paradies Sicherung`
 (`scripts/sicherung-ausser-haus.mjs`, 14 Tage Frist). Jeder Lauf entschluesselt die abgelegte Datei
-noch einmal und vergleicht die Pruefsumme. Der Stand steht in `sicherung-ausser-haus.json`;
-ein Fehlschlag oder mehr als 48 Stunden ohne Kopie werden auf „Heute“ zum roten To-do.
+noch einmal und vergleicht die Pruefsumme. Danach wartet er bis zu 45 Minuten, bis die Dropbox-App die
+Datei hochgeladen hat (Upload-Zustand der Datei im Dropbox-Ordner, ueber `osascript`; kein eigener
+Dropbox-Zugang); sonst endet er mit „… noch nicht in der Dropbox angekommen“ und dem letzten Grund (einzelne Lese-
+fehler oder kurze Dropbox-Meldungen brechen das Warten nicht ab). Die entschluesselte Probe ist vor dem
+Warten geloescht; Zwischenordner eines abgebrochenen Laufs (`.ausser-haus-*`, aelter als 2 Std.) raeumt
+der naechste Lauf weg. Alte Kopien werden erst nach bestaetigtem Upload geloescht; klemmt der Upload,
+raeumt der Lauf nur jenseits der doppelten Frist (28 Tage) und behaelt die letzte bestaetigte Kopie; ist
+der Stand unlesbar, loescht er dann nichts. Laesst sich ein alter Zwischenordner nicht entfernen, steht ein
+Hinweis im Protokoll und die Sicherung laeuft weiter. **Bekannte Grenzen:** Bei unveraendertem Archiv
+zaehlt nur, dass die Tageskopie da ist (eine danach beschaedigte Kopie desselben Tages faellt erst mit dem
+naechsten Archiv auf); das Alter der Kopien kommt aus Name und Mac-Uhr, eine weit vorgehende Uhr (z. B. ein
+Jahr) laesst den ersten bestaetigten Lauf alle anderen Tageskopien loeschen.
+**Monatskopie (vorbereitet, aus):** mit `TP_SICHERUNG_MONATSKOPIE=1` in der Plist bleibt die erste
+Kopie jedes Monats als `monatlich/<jjjj-mm>.tar.gz.gpg` 12 Monate liegen (heute 0,22 GB je Monat,
+wachsend). Das haelt Kundendaten verschluesselt bis zu 12 statt 0,5 Monate ausser Haus und wird erst
+nach dem Ja des Inhabers eingeschaltet. Der Stand steht in `sicherung-ausser-haus.json`; ein Fehlschlag oder mehr als 48 Stunden ohne
+Kopie werden auf „Heute“ zum roten To-do. Die Huellen beider Sicherungsdienste melden „stumm“ nach
+26 Stunden ohne Erfolg (`DIENST_HUELLEN` in `lib/routinen.mjs`).
 
 Einrichten und Umstellen: `bash operations/scripts/dienste-einrichten.sh --nur-sicherung` **nur aus
 `~/tp-dashboard`** starten, und erst nachdem dort `main` nachgezogen ist. Das Skript schreibt den Pfad
@@ -1961,7 +1977,13 @@ laufen von Hand, einmal im Monat.
 npm run -s belege:monat -- --monat 2026-10              # Probelauf: liest, schreibt nichts
 npm run -s belege:monat -- --monat 2026-10 --schreiben  # legt ab und baut das Druck-PDF
 npm run -s belege:bank -- <kontoauszug.csv|camt053.xml|kontoauszug.pdf> # Liste je Empfaenger, grobe Zuordnung
+npm run -s belege:fehlen -- --monat 2026-11             # Abbuchungen ohne Beleg, nur lesend
 ```
+
+`belege:fehlen` nimmt dieselbe Zuordnung wie die Belegmappe (`mappeDaten` in `operations/scripts/belege-mappe.mjs`),
+schreibt aber nichts: je Abbuchung ohne Beleg Datum, Betrag, Empfaenger, was fehlt und wo sie im Auszug steht.
+Abbuchungen juenger als sieben Tage stehen getrennt (der Beleg kommt oft noch). Reichen die Bankdaten nicht bis zum
+Monatsende, steht das dabei; ganz ohne Bankdaten oder mit leerem Archiv heisst es „nicht geprueft“ (Exit 1).
 
 - **Handbelege** (Portal-Download wie Google Ads, SumUp, eBay, Amazon; Scan eines Papierbelegs):
   `npm run -s belege:hand -- --monat 2026-11 --anbieter Google --schluessel google.com <datei.pdf …> [--schreiben]`

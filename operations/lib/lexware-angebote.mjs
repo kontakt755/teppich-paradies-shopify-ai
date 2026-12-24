@@ -27,9 +27,10 @@ export const lexwareKontaktePfad = dir => path.join(dir, 'lexware-angebote', 'ko
  * setzen den Stand von Service-Anfragen selbst weiter. Darum laufen sie erst, wenn der Inhaber sie in
  * $TP_PRIVAT_DIR/lexware-angebote/einstellungen.json einschaltet: { "angeboteAbgleich": true, "serviceAbgleich": true }.
  * Fehlt die Datei oder ist sie nicht lesbar, bleibt alles aus.
+ * Dritter Schalter "bestelltexte": Reiter "Aus Angebot" im Einkauf (angenommene-angebote.mjs), nur Anzeige, kein Hintergrundlauf.
  */
 export const dienstEinstellungenPfad = dir => path.join(dir, 'lexware-angebote', 'einstellungen.json');
-export const DIENST_SCHALTER = Object.freeze(['angeboteAbgleich', 'serviceAbgleich']);
+export const DIENST_SCHALTER = Object.freeze(['angeboteAbgleich', 'serviceAbgleich', 'bestelltexte']);
 export function dienstAbgleichAn(dir, schalter) {
   if (!DIENST_SCHALTER.includes(schalter)) return false;
   try { return JSON.parse(fs.readFileSync(dienstEinstellungenPfad(dir), 'utf8'))?.[schalter] === true; } catch { return false; }

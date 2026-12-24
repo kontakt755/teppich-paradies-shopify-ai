@@ -6,6 +6,7 @@
   bei Google (`--abrufen`, nur lesend) ist vorbereitet, aber noch nicht freigeschaltet.
 - **Getestet:** `operations/tests/seo-monitor.test.mjs` (Zahlenformate, Datumsfalle, Regeln, leere Daten, Abruf mit
   ausgedachten Antworten), `docs/ai-dashboard/tests/seo-ansicht.test.mjs` (Ansicht, Rollen, keine Datendatei unter `docs/`).
+  Sichtprüfung mit einer Datenkopie bei 1440, 390 und 360 px, hell und dunkel: nichts läuft seitlich über.
 - **Risiken/Annahmen:** Die Search Console zeigt nicht alle Suchanfragen, und Doppelungen gibt es nur für Seiten mit
   eigenem Export. „Kartenpaket vermutet“ ist eine Annahme aus Platz und Seite. Der echte Abruf ist ungetestet, bis der
   Inhaber den Zugang freischaltet.
