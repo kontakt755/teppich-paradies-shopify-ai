@@ -273,8 +273,9 @@ export async function nachziehen({
     if (rueckstand === 0) return ende({ stand: 'aktuell', ...basis });
     if (alt.gesperrt?.main === kurz(main) && !probe) {
       // Eigene Aenderungen im Dienst-Ordner verhindern die Probe (unten): dann bleibt die Wiederholung
-      // aufgehoben, bis der Ordner sauber ist, statt ungenutzt zu verfallen.
-      const sauber = () => !git(repo, ['status', '--porcelain', '--untracked-files=no']).out;
+      // aufgehoben, bis der Ordner sauber ist, statt ungenutzt zu verfallen. Scheitert die Abfrage, gilt
+      // er als nicht sauber: ueber den Fehlerweg fiele sonst die Sperre weg, auch die nach gescheitertem Neustart.
+      const sauber = () => { try { return !git(repo, ['status', '--porcelain', '--untracked-files=no']).out; } catch { return false; } };
       const was = neuPruefen && sauber() ? await nachpruefung(alt.gesperrt, { jetztMs: jetzt().getTime(), lastRuhig }) : 'nein';
       if (was !== 'nein') {
         const { nachpruefenAb, ...rest } = alt.gesperrt;

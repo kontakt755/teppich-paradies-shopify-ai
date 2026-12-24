@@ -409,6 +409,60 @@ test('Nachpruefung: liegen eigene Aenderungen im Dienst-Ordner, bleibt die Wiede
   assert.equal(u.probeLaeufe(), 2, 'und nur einmal');
 });
 
+/** Stellt eine Huelle vor git, die nach `scharf()` genau einen `git -C <repo> status` scheitern laesst. */
+function statusScheitertEinmal(t) {
+  const dir = tmp('git-huelle'), marke = path.join(dir, 'scheitern'), pfad = process.env.PATH;
+  const echt = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+  fs.writeFileSync(path.join(dir, 'git'), `#!/bin/sh\nif [ "$3" = status ] && [ -e "${marke}" ]; then rm "${marke}"; echo "fatal: gestellt" >&2; exit 128; fi\nexec "${echt}" "$@"\n`, { mode: 0o755 });
+  process.env.PATH = `${dir}${path.delimiter}${pfad}`;
+  t.after(() => { process.env.PATH = pfad; fs.rmSync(dir, { recursive: true, force: true }); });
+  return { scharf: () => fs.writeFileSync(marke, ''), ausgeloest: () => !fs.existsSync(marke) };
+}
+
+test('Nachpruefung: scheitert git status einmal, bleibt die Sperre nach roter Probe - vor, bei und nach der Wiederholung', async (t) => {
+  const { u, bei, text } = nachpruefAufbau({ rotBis: 2 });
+  const vorher = u.kopf();
+  const status = statusScheitertEinmal(t);
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  await bei(0);
+  const mitFehler = async (min) => {
+    const stand = text();
+    status.scharf();
+    assert.equal((await bei(min)).still, true);
+    assert.equal(status.ausgeloest(), true, 'der gestellte Fehler ist wirklich aufgetreten');
+    assert.equal(text(), stand, 'Sperre und Wiederholung unveraendert');
+  };
+  await mitFehler(5);
+  await mitFehler(20);
+  assert.equal(u.probeLaeufe(), 1);
+  assert.equal((await bei(25)).stand, 'haengt');
+  assert.equal(u.probeLaeufe(), 2, 'die Wiederholung wird nachgeholt');
+  await mitFehler(30);
+  // Der dritte Lauf waere gruen: er darf nicht stattfinden.
+  for (const min of [35, 60, 300]) assert.equal((await bei(min)).still, true);
+  assert.equal(u.probeLaeufe(), 2);
+  assert.equal(u.kopf(), vorher);
+});
+
+test('Nachpruefung: scheitert git status einmal nach gescheitertem Neustart, wird die defekte Version nicht erneut ausgerollt', async (t) => {
+  const { u, s, bei, text } = nachpruefAufbau();
+  const vorher = u.kopf();
+  const status = statusScheitertEinmal(t);
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  const antworten = [false, true];
+  s.gesund = async () => (antworten.length ? antworten.shift() : true);
+  assert.equal((await bei(0)).art, 'neustart');
+  const gesperrt = text();
+  const neustarts = s.neustarts.length;
+  status.scharf();
+  for (const min of [5, 10, 60]) assert.equal((await bei(min)).still, true);
+  assert.equal(status.ausgeloest(), true, 'der gestellte Fehler ist wirklich aufgetreten');
+  assert.equal(text(), gesperrt);
+  assert.equal(s.neustarts.length, neustarts);
+  assert.equal(u.probeLaeufe(), 1);
+  assert.equal(u.kopf(), vorher);
+});
+
 test('Nachpruefung: ohne eigene Vorgabe gilt die Lastschwelle von last:warten', async (t) => {
   const umgebung = { CI: process.env.CI, TP_LAST_AUS: process.env.TP_LAST_AUS, TP_LAST_SCHWELLE: process.env.TP_LAST_SCHWELLE };
   const { u, bei, zustand } = nachpruefAufbau({ rotBis: 1 });
