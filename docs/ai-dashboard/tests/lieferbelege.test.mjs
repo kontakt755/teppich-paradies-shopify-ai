@@ -1169,10 +1169,54 @@ test('AB-Abgleich: Schalter aus zeigt nichts, scharf haengt das Ergebnis neben "
   assert.equal(befund.zeilen[0].art, 'abweichung');
   assert.match(befund.zeilen[0].text, /Menge weicht ab/);
   assert.ok(Array.isArray(befund.verglichen));
+  assert.equal('auch' in befund, false, 'nur eine Bestellung auf der AB');
+  // an der Bestellung sehen alle Rollen dasselbe Ergebnis, ohne Betraege
+  for (const rolle of ['mitarbeiter', 'lesen']) {
+    const seine = apiFuer(dir).einkaufBelege({ rolle, name: 'Test' }).abweichungen.find(a => a.art === 'ab_pruefen' && a.belegId === 'm4');
+    assert.deepEqual(seine.befund, befund, rolle);
+    assert.doesNotMatch(JSON.stringify(seine), /€|preis/i, rolle);
+  }
+  // Sammel-AB m4 fuer zwei Bestellungen: #9003 nennt die andere, denn der Befund gilt der ganzen AB.
+  // #9001 zeigt ihre eigene, neuere AB m1 (je Bestellung nur die neueste) - ohne gelesenen Inhalt kein Befund.
+  const O9001 = 'gid://shopify/Order/9001';
+  apiFuer(dir).einkaufBelegSetzen({ aktion: 'zuordnen', mailId: 'm4', orderIds: [O9003, O9001] }, { name: 'Test', rolle: 'inhaber' });
+  setzeStatus(auftragsstatusPfad(dir), { orderId: O9001, lineItemId: 'gid://shopify/LineItem/1', status: 'bestellt', actor: 'Test', jetzt: new Date('2026-10-11T08:00:00Z') });
+  const sammel = apiFuer(dir).einkaufBelege().abweichungen.filter(x => x.art === 'ab_pruefen');
+  assert.deepEqual(sammel.map(x => [x.orderName, x.belegId, x.befund?.auch ?? null]).sort(), [['#9001', 'm1', null], ['#9003', 'm4', ['#9001']]]);
   assert.equal(belege('schalter', 'still', 'trocken').status, 0);
   assert.equal(JSON.parse(fs.readFileSync(datei, 'utf8')).abAbgleich, true, 'ein anderer Schalter laesst ihn stehen');
   assert.equal(belege('schalter', 'ab-abgleich', 'aus').status, 0);
   assert.equal(abPruefen().befund, undefined);
+});
+
+test('AB-Abgleich: neueste AB ungelesen oder nicht pruefbar -> die aeltere Abweichung bleibt sichtbar; passt die neuere oder ist die aeltere erledigt, nicht', async () => {
+  const { setzeStatus, auftragsstatusPfad } = await import('../../../operations/lib/auftragsstatus.mjs');
+  const ich = { name: 'Test', rolle: 'inhaber' };
+  const dir = privatMitAb({ menge: 3 });
+  uebernehmen([mail('m5', 'Auftragsbestätigung 4799 #9003', { datum: '2026-10-14T08:00:00Z' })], { privatDir: dir, jetzt: JETZT, lieferantenDomains: ['lieferant-a.example'] });
+  apiFuer(dir).einkaufBelegSetzen({ aktion: 'zuordnen', mailId: 'm4', orderIds: [O9003] }, ich);
+  setzeStatus(auftragsstatusPfad(dir), { orderId: O9003, lineItemId: 'gid://shopify/LineItem/3', status: 'bestellt', actor: 'Test', jetzt: new Date('2026-10-11T08:00:00Z') });
+  const lies = () => apiFuer(dir).einkaufBelege().abweichungen.find(a => a.art === 'ab_pruefen' && a.orderId === O9003);
+  assert.deepEqual([lies().belegId, lies().befund, lies().aeltere], ['m5', undefined, undefined], 'Schalter aus');
+  fs.writeFileSync(path.join(dir, 'lieferbelege', 'einstellungen.json'), JSON.stringify({ abAbgleich: true }));
+  const ungelesen = lies();
+  assert.deepEqual([ungelesen.belegId, ungelesen.befund, ungelesen.aeltere.length, ungelesen.aeltere[0].belegId, ungelesen.aeltere[0].stand], ['m5', undefined, 1, 'm4', 'abweichung']);
+  assert.equal(Date.parse(ungelesen.aeltere[0].datum), Date.parse('2026-10-12T08:00:00Z'));
+  assert.match(ungelesen.aeltere[0].zeilen[0].text, /Menge weicht ab/);
+  assert.doesNotMatch(JSON.stringify(ungelesen), /€|preis/i);
+  const lesen = teil => pdfAngabenSetzen({ m5: { nummern: [], liefertermin: null, angaben: null, ab: { layout: 'vorgang', belegnummer: 'XX050/0002',
+    positionen: [{ pos: '00500', artikel: 'TESTART0003', bezeichnung: 'Testware A', menge: 1, einheit: 'stk', masse: [], ...teil }] } } }, { privatDir: dir, jetzt: JETZT });
+  // neuere gelesen, nennt aber nur etwas anderes: die alte Abweichung ist nicht geklaert
+  lesen({ artikel: 'FREMD-77', bezeichnung: 'Unbekannt' });
+  assert.deepEqual([lies().befund.stand, lies().aeltere?.[0].belegId], ['hinweis', 'm4']);
+  apiFuer(dir).einkaufBelegSetzen({ aktion: 'erledigt', mailId: 'm4', orderId: O9003 }, ich);
+  assert.deepEqual([lies().befund.stand, lies().aeltere], ['hinweis', undefined], 'aeltere AB erledigt');
+  apiFuer(dir).einkaufBelegSetzen({ aktion: 'wieder_offen', mailId: 'm4' }, ich);
+  assert.equal(lies().aeltere[0].belegId, 'm4');
+  // neuere nennt dieselbe Position mit richtiger Menge: die aeltere ist ueberholt
+  lesen({});
+  assert.ok(lies().befund.verglichen.includes('Menge'));
+  assert.equal(lies().aeltere, undefined);
 });
 
 test('Reiter Belege: nur Abweichungen stehen in Warnfarbe, ohne Ergebnis (Schalter aus) aendert sich nichts', async () => {

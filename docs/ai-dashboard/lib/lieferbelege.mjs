@@ -695,7 +695,7 @@ export function abgleich({ belege = [], kandidaten = [], jetzt = new Date(), tag
 }
 
 /** Offen fuer diese Bestellung: weder ganz erledigt noch fuer diese Bestellung quittiert. */
-function offenFuer(b, orderId) {
+export function offenFuer(b, orderId) {
   return !b.erledigt && !b.quittiert?.[orderId];
 }
 
