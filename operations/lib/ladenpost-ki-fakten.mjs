@@ -193,7 +193,9 @@ export function bestellStand(kunde) {
  * Namen der Lieferanten aus den Stammdaten (zur Laufzeit, nie eine Liste im Repository), kleingeschrieben: der ganze
  * Name, was in Klammern steht, und jedes kennzeichnende Wort. Bindestriche bleiben ("x-bodo" wird nie zu "bodo").
  */
-const FIRMA_WORT = /^(?:gmbh|ag|kg|ohg|co|und|der|die|das|teppich\w*|boden\w*|handel\w*|großhandel\w*|grosshandel\w*|vertrieb\w*|deutschland|international|gruppe|werk\w*)$/i;
+/** Woerter, die keinen Lieferanten kennzeichnen: Firmenform, Bindewort, Ware. Allein nie ein Name, sonst traefe er gewoehnliche Saetze. */
+const FIRMA_WORT = /^(?:gmbh|ag|kg|ohg|gbr|ug|nv|bv|co|partner|sohn|söhne|belag|beläge|belaege|vinyl|laminat|parkett|design|muster|waren?|farben?|kleber|fliesen|leisten|profile|und|der|die|das|teppich\w*|boden\w*|handel\w*|großhandel\w*|grosshandel\w*|vertrieb\w*|deutschland|international|gruppe|werk\w*)$/i;
+const NAMENSTEILE = /[\s,&/().+]+/;
 export function lieferantenNamen(stammdaten) {
   const aus = new Set();
   const dazu = n => { const t = String(n || '').replace(/\s+/g, ' ').trim().toLowerCase(); if (t.length >= 3) aus.add(t); };
@@ -202,7 +204,7 @@ export function lieferantenNamen(stammdaten) {
       const name = String(n || '');
       dazu(name.replace(/\s*\([^)]*\)\s*/g, ' '));
       for (const k of name.matchAll(/\(([^)]+)\)/g)) dazu(k[1]);
-      for (const w of name.split(/[\s,&/().]+/)) if (w.length >= 3 && !FIRMA_WORT.test(w)) dazu(w.replace(/^-+|-+$/g, ''));
+      for (const w of name.split(NAMENSTEILE)) if (w.length >= 3 && !FIRMA_WORT.test(w)) dazu(w.replace(/^-+|-+$/g, ''));
     }
   }
   return aus;
@@ -212,30 +214,84 @@ const FIRMENFORM = /(?:\s+(?:gmbh|ag|kg|ohg|gbr|ug|nv|bv|b\.v\.|n\.v\.|e\.\s?k\.
 export const WEITERE_NAMEN = path.join('lieferanten', 'weitere-namen.json');
 /** Grund fuer den Mitarbeiter: ohne Namen, Kennungen und Pfade. */
 const ohneNamen = grund => Object.assign(new Error(grund), { grund });
+/** Unsichtbare Zeichen (Nullbreite, weiches Trennzeichen, Fuellzeichen) weg, Leerraum einfach. */
+const sichtbar = n => String(n).replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '').replace(/\s+/g, ' ').trim();
+const zeichen = n => (n.match(/[\p{L}\p{N}]/gu) || []).length;
+
+/**
+ * Steht im JSON-Text ein Schluessel zweimal im selben Objekt? JSON.parse behaelt still nur den letzten. `zaehlt` bekommt den
+ * Pfad samt Schluessel. Nur fuer Text, den JSON.parse schon angenommen hat.
+ */
+function doppelterSchluessel(text, zaehlt) {
+  const stapel = []; let letzter = null;
+  for (const [t] of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]:]/g)) {
+    const oben = stapel.at(-1);
+    if (t === '{' || t === '[') stapel.push({ schluessel: new Set(), jetzt: null });
+    else if (t === '}' || t === ']') stapel.pop();
+    else if (t === ':') {
+      const k = JSON.parse(letzter);
+      oben.jetzt = k;
+      if (oben.schluessel.has(k) && zaehlt(stapel.map(o => o.jetzt))) return true;
+      oben.schluessel.add(k);
+    } else letzter = t;
+  }
+  return false;
+}
+
+/**
+ * Kurzformen eines Namens aus den Stammdaten, die der Schutz nicht selbst bilden kann: sie muessen in der weiteren Liste
+ * stehen. null: kein brauchbarer Name (ohne Firmenform weniger als zwei Buchstaben oder Ziffern, auch in der Klammer).
+ */
+function offeneKurzformen(name) {
+  const stuecke = [name.replace(/\([^)]*\)/g, ' '), ...[...name.matchAll(/\(([^)]*)\)/g)].map(m => m[1])].map(sichtbar).filter(Boolean);
+  if (!stuecke.length) return null;
+  const aus = [];
+  for (const stueck of stuecke) {
+    const kern = ` ${stueck}`.replace(FIRMENFORM, '').trim();
+    if (zeichen(kern) < 2) return null;
+    const worte = kern.split(NAMENSTEILE).filter(w => zeichen(w));
+    const eigen = worte.filter(w => !FIRMA_WORT.test(w));
+    const lang = eigen.some(w => w.length >= 3);
+    // Zwei Zeichen: kleine Fuellwoerter ("am") zaehlen nur, wenn sonst nichts da ist ("qx gmbh").
+    const zwei = eigen.flatMap(w => w.split(STRICHE)).filter(w => w.length === 2 && !FIRMA_WORT.test(w) && (!lang || w !== w.toLowerCase()));
+    aus.push(...zwei.map(w => (w === w.toLowerCase() ? w.toUpperCase() : w)));
+    // "Name-Werk": der Name allein ist nicht geschuetzt.
+    for (const w of eigen) { const t = w.split(STRICHE).filter(Boolean); if (t.some(x => FIRMA_WORT.test(x))) aus.push(...t.filter(x => x.length >= 3 && !FIRMA_WORT.test(x))); }
+    // Nur allgemeine Woerter ("Teppichhaus GmbH", "Q Belag"): ein Mensch muss entscheiden, was als Name gilt.
+    if (!lang && !zwei.length && (eigen.length < 2 || eigen.length < worte.length)) aus.push(kern);
+  }
+  return aus;
+}
+const STRICHE = /\p{Pd}+/u;
+
 /**
  * Alle Lieferantennamen fuer den Schutz: Stammdaten plus $TP_PRIVAT_DIR/lieferanten/weitere-namen.json
  * ({"namen": ["Name", "Zweiter Name"]}) fuer Lieferanten ohne Eintrag dort (z. B. Grosshaendler). Umlaute,
  * Leerzeichen und Striche gleicht der Schutz selbst aus; Namen bis drei Zeichen gelten nur genau so, mit Grossbuchstaben.
  * Eine Firmenform am Ende ("GmbH & Co. KG") faellt weg, damit auch der blosse Name zaehlt.
  * Kein Schutz mit Luecke, sondern ein Fehler: Liste fehlt oder ist kaputt; ein Lieferant der Stammdaten faellt beim Lesen weg
- * (Form, Kennung) oder hat keinen Namen; ein zweistelliges Namenswort ("QX GmbH") steht nicht in der weiteren Liste.
- * Andere Feldfehler der Stammdaten (Telefon, Mail, Lieferzeit ...) sind hier egal.
+ * (Form, Kennung, doppelter Schluessel) oder hat keinen brauchbaren Namen; eine Kurzform (offeneKurzformen) steht nicht in der
+ * weiteren Liste. Andere Feldfehler der Stammdaten (Telefon, Mail, Lieferzeit ...) sind hier egal.
  */
 export function alleLieferantenNamen(privat) {
-  let roh;
-  try { roh = JSON.parse(fs.readFileSync(stammdatenPfad(privat), 'utf8')); } catch { throw ohneNamen('Die Stammdaten der Lieferanten sind nicht lesbar'); }
-  const stamm = pruefeStammdaten(roh);
-  const eintraege = Object.values(stamm.lieferanten);
-  const erwartet = Object.keys(roh?.lieferanten || {}).filter(k => !k.startsWith('_')).length;
-  if (!eintraege.length || eintraege.length !== erwartet || eintraege.some(l => !l.anzeigename)) throw ohneNamen('In den Stammdaten der Lieferanten ist ein Eintrag fehlerhaft oder ohne Namen');
+  let roh; let text;
+  try { text = fs.readFileSync(stammdatenPfad(privat), 'utf8'); roh = JSON.parse(text); } catch { throw ohneNamen('Die Stammdaten der Lieferanten sind nicht lesbar'); }
+  const kommentar = k => String(k).startsWith('_');
+  if (doppelterSchluessel(text, p => p[0] === 'lieferanten' && !kommentar(p[1] ?? '') && (p.length < 3 || (p.length === 3 && p[2] === 'anzeigename')))) throw ohneNamen('In den Stammdaten der Lieferanten steht ein Eintrag oder Name doppelt');
+  const eintraege = Object.values(pruefeStammdaten(roh).lieferanten).map(l => ({ anzeigename: sichtbar(l.anzeigename ?? '') }));
+  const erwartet = Object.keys(roh?.lieferanten || {}).filter(k => !kommentar(k)).length;
+  const kurz = eintraege.map(l => offeneKurzformen(l.anzeigename));
+  if (!eintraege.length || eintraege.length !== erwartet || kurz.includes(null)) throw ohneNamen('In den Stammdaten der Lieferanten ist ein Eintrag fehlerhaft oder ohne brauchbaren Namen');
   let namen;
-  try { ({ namen } = JSON.parse(fs.readFileSync(path.join(privat, WEITERE_NAMEN), 'utf8'))); } catch { /* unten */ }
-  const weitere = Array.isArray(namen) ? namen.map(n => (typeof n === 'string' ? n.replace(/\s+/g, ' ').trim() : '')) : [];
-  if (!weitere.length || weitere.some(n => n.length < 2 || (n.length <= 3 && n === n.toLowerCase()))) throw ohneNamen('Die Liste der weiteren Lieferantennamen fehlt oder ist ungültig');
-  const zwei = eintraege.flatMap(l => { const w = l.anzeigename.split(/[\s,&/().]+/).filter(Boolean); return w.filter(x => x.length === 2 && (w.length === 1 || x !== x.toLowerCase()) && !FIRMENFORM.test(` ${x}`) && !FIRMA_WORT.test(x)); });
-  if (zwei.some(n => !weitere.includes(n))) throw ohneNamen('In den Stammdaten der Lieferanten steht ein Kurzname, der in der Liste der weiteren Namen fehlt');
-  const ohneForm = weitere.map(n => n.replace(FIRMENFORM, '')).filter(n => n.length >= 2);
-  return new Set([...lieferantenNamen(stamm), ...[...weitere, ...ohneForm].map(n => (n.length <= 3 ? n : n.toLowerCase()))]);
+  try { const t = fs.readFileSync(path.join(privat, WEITERE_NAMEN), 'utf8'); ({ namen } = JSON.parse(t)); if (doppelterSchluessel(t, p => p.length === 1 && p[0] === 'namen')) namen = null; } catch { /* unten */ }
+  const weitere = Array.isArray(namen) ? namen.map(n => (typeof n === 'string' ? sichtbar(n) : '')) : [];
+  if (!weitere.length || weitere.some(n => zeichen(n) < 2 || (n.length <= 3 && n === n.toLowerCase()))) throw ohneNamen('Die Liste der weiteren Lieferantennamen fehlt oder ist ungültig');
+  const ohneForm = n => [n, n.replace(FIRMENFORM, '')].filter(x => zeichen(x) >= 2).map(x => (x.length <= 3 ? x : x.toLowerCase()));
+  const liste = new Set(weitere.flatMap(ohneForm));
+  if (kurz.flat().some(n => !liste.has(n.length <= 3 ? n : n.toLowerCase()))) throw ohneNamen('In den Stammdaten der Lieferanten steht ein Name, dessen Kurzform in der Liste der weiteren Namen fehlt');
+  // Kern ohne Firmenform; "Q&X" auch mit Leerzeichen. Bloss allgemeine Woerter ("Teppichhaus") kommen nie von selbst dazu.
+  const kerne = eintraege.map(l => l.anzeigename.replace(/\([^)]*\)/g, ' ').trim().replace(FIRMENFORM, '').replace(/\s*&\s*/g, ' & ').toLowerCase()).filter(n => n.length >= 3 && n.split(NAMENSTEILE).some(w => w && !FIRMA_WORT.test(w)));
+  return new Set([...lieferantenNamen({ lieferanten: eintraege }), ...kerne, ...liste]);
 }
 
 /**
