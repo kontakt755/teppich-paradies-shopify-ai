@@ -1712,7 +1712,10 @@
       hinweisKnopf('');
       cta.disabled = inFlight || bandFehlt;
       // Der Preis steht direkt darueber unter "Ihr Preis" - im Knopf waere er doppelt (Inhaber 2026-09-20).
-      if (!inFlight) cta.textContent = bandFehlt ? 'Bitte Bandfarbe wählen' : 'In den Warenkorb';
+      // Gleiche Schrift nicht neu schreiben: Rundet das Feld beim Tipp auf den Knopf auf (300.5),
+      // meldet Safari sonst keinen Klick (qa/tests/tp-einfass-erster-klick.test.mjs).
+      var knopfText = bandFehlt ? 'Bitte Bandfarbe wählen' : 'In den Warenkorb';
+      if (!inFlight && cta.textContent !== knopfText) cta.textContent = knopfText;
       festpreisVorab();
     }
 
