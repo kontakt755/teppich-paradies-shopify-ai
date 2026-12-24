@@ -376,18 +376,57 @@ test('Nachpruefung: bricht sie mit einer Ausnahme ab, bleibt die Sperre - kein d
   const vorher = u.kopf();
   u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
   const eins = await bei(0);
-  // Die Probekopie laesst sich nicht anlegen: der Temp-Ordner fehlt.
-  const temp = process.env.TMPDIR;
-  process.env.TMPDIR = path.join(u.privat, 'gibt-es-nicht');
-  let r;
-  try { r = await bei(20); }
-  finally { if (temp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = temp; }
-  assert.match(protokoll.join('\n'), /Nachprüfung ohne Ergebnis.*Unerwarteter Fehler: ENOENT/);
+  // Ausnahme, nachdem die Probekopie steht: die Wiederholung hat begonnen und ist verbraucht.
+  const r = await bei(20, { log: z => { protokoll.push(z); if (/^Probe: /.test(z)) throw new Error('gestellt'); } });
+  assert.match(protokoll.join('\n'), /Nachprüfung ohne Ergebnis.*Unerwarteter Fehler: gestellt/);
   assert.deepEqual([r.stand, r.art, r.grund], ['haengt', 'probe', eins.grund]);
   assert.deepEqual(zustand().gesperrt, { main: eins.main, grund: eins.grund });
   for (const min of [25, 45, 300]) assert.equal((await bei(min)).still, true);
   assert.equal(u.probeLaeufe(), 1);
   assert.equal(u.kopf(), vorher);
+});
+
+test('Nachpruefung: laesst sich die Probekopie nicht anlegen, bleibt die Wiederholung aufgehoben und laeuft danach genau einmal', async (t) => {
+  const { u, bei, text } = nachpruefAufbau({ rotBis: 2 });
+  const git = gitScheitertEinmal(t);
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  await bei(0);
+  const gesperrt = text();
+  const temp = process.env.TMPDIR;
+  process.env.TMPDIR = path.join(u.privat, 'gibt-es-nicht');
+  try { for (const min of [20, 25]) assert.equal((await bei(min)).still, true); }
+  finally { if (temp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = temp; }
+  git.scharf('worktree');
+  assert.equal((await bei(30)).still, true);
+  assert.equal(git.ausgeloest(), true);
+  assert.equal(text(), gesperrt);
+  assert.equal(u.probeLaeufe(), 1);
+  assert.equal(g(u.betrieb, 'worktree', 'list').split('\n').length, 1, 'keine Reste');
+  assert.equal((await bei(35)).stand, 'haengt');
+  for (const min of [40, 90, 300]) assert.equal((await bei(min)).still, true);
+  assert.equal(u.probeLaeufe(), 2);
+});
+
+test('Nachpruefung: scheitert npm ci, ist sie verbraucht - keine Schleife', async () => {
+  const { u, bei, zustand, protokoll } = nachpruefAufbau();
+  fs.writeFileSync(path.join(u.dev, 'package-lock.json'), '{kaputt');
+  u.aufMain('docs/ai-dashboard/app.js', 'zwei\n');
+  for (const min of [0, 20, 25, 45, 300]) await bei(min);
+  assert.equal(protokoll.filter(z => /^Probe rot \(npm ci\)/.test(z)).length, 2);
+  assert.equal(zustand().gesperrt.nachpruefenAb, undefined);
+});
+
+test('Nachpruefung: gruen, aber das Uebernehmen scheitert dauerhaft - kein weiterer Testlauf', async () => {
+  const { u, bei } = nachpruefAufbau({ rotBis: 1 });
+  // Eine unversionierte Datei im Dienst-Ordner steht der neuen Version im Weg.
+  fs.writeFileSync(path.join(u.betrieb, 'neu.txt'), 'liegt herum\n');
+  u.aufMain('neu.txt', 'von main\n');
+  await bei(0);
+  for (const min of [20, 25, 30, 60]) assert.match((await bei(min)).grund, /git merge fehlgeschlagen/);
+  assert.equal(u.probeLaeufe(), 2);
+  fs.rmSync(path.join(u.betrieb, 'neu.txt'));
+  assert.equal((await bei(65)).nachgezogen, true);
+  assert.equal(u.probeLaeufe(), 2);
 });
 
 test('Nachpruefung: liegen eigene Aenderungen im Dienst-Ordner, bleibt die Wiederholung aufgehoben und laeuft nach dem Aufraeumen genau einmal', async () => {

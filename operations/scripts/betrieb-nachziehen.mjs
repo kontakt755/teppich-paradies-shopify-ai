@@ -115,15 +115,18 @@ export function launchdSteuerung({ uid = process.getuid?.() } = {}) {
 
 // Probekopie als losgeloeste Arbeitskopie: einige Tests lesen den Dienststand aus git,
 // ein reines Archiv ohne .git reicht deshalb nicht.
-function probeKopie(repo, commit, { lockGeaendert, aufheben, suiten, log, zeitlimitMs }) {
+function probeKopie(repo, commit, { lockGeaendert, aufheben, suiten, log, zeitlimitMs, beginnt = () => {} }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-nachziehen-'));
   // Die Probe sieht nie die echten Betriebsdaten.
   const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-nachziehen-privat-'));
   try {
     git(repo, ['worktree', 'add', '--detach', '--quiet', dir, commit]);
     const module = path.join(repo, 'node_modules');
-    if (!lockGeaendert && fs.existsSync(module)) fs.symlinkSync(module, path.join(dir, 'node_modules'));
-    else if (fs.existsSync(path.join(dir, 'package-lock.json'))) {
+    const verknuepft = !lockGeaendert && fs.existsSync(module);
+    if (verknuepft) fs.symlinkSync(module, path.join(dir, 'node_modules'));
+    // Die Kopie steht, ab hier wird geprueft. Vor npm ci: scheitert das, ist es ein Ergebnis der Pruefung.
+    beginnt();
+    if (!verknuepft && fs.existsSync(path.join(dir, 'package-lock.json'))) {
       const ci = npm(dir, ['ci', '--no-audit', '--no-fund']);
       if (!ci.ok) return { ok: false, suite: 'npm ci', ende: ci.ende };
     }
@@ -217,6 +220,7 @@ export async function nachziehen({
   const alt = zustandLesen(privatDir);
   let wiederholung = false;
   let gruen = false;
+  let getestet;
   // Gesperrter Stand erkannt, Wiederholung noch nicht verbraucht (das geschieht erst direkt vor der Probe).
   let offen = false;
   // Eine Probe von Hand aendert nie den Zustand des Dienstes.
@@ -233,7 +237,7 @@ export async function nachziehen({
       log(`Nachprüfung ohne Ergebnis, Stand hängt weiter: ${ergebnis.grund}`);
       // `main` ausdruecklich: der Fehlerweg kennt es nicht, und ohne `main` fiele die Sperre weg.
       ergebnis = { ...ergebnis, stand: 'haengt', art: 'probe', main: alt.gesperrt.main, grund: alt.gesperrt.grund, sperren: true };
-    } else if (wiederholung && gruen) ergebnis = { ...ergebnis, entsperren: true };
+    } else if (wiederholung && gruen) ergebnis = { getestet, ...ergebnis, entsperren: true }; // Fehler nach Gruen: nicht noch einmal testen
     if (!probe) zustandSchreiben(privatDir, zustandNach(alt, ergebnis, jetzt()));
     // Derselbe Stand wie beim letzten Lauf: das Protokoll muss ihn nicht alle 5 Minuten wiederholen.
     return { ...ergebnis, wiederholt: alt.stand === ergebnis.stand && alt.grund === (ergebnis.grund ?? null) };
@@ -337,13 +341,14 @@ export async function nachziehen({
       const suiten = probeTests(geaendert);
       log(`${rueckstand} neue Commit(s) auf main, teste ${suiten.join(', ')} in einer Probekopie`);
       aufgehoben = lockGeaendert && !probe;
-      // Letzter Schritt vor der Probe (das Anlegen der Probekopie zaehlt dazu): auch nach einem Abbruch
-      // gibt es keine zweite Wiederholung. Dazwischen darf kein weiterer Ausstieg liegen.
-      if (wiederholung) {
+      // Verbraucht, sobald die Probekopie steht und bevor darin etwas laeuft: auch nach einem Abbruch
+      // gibt es keine zweite Wiederholung.
+      const beginnt = () => {
+        if (!wiederholung) return;
         verbrauchen(kurz(main));
         log(`Nachprüfung (einmalig) von ${kurz(main)} nach roter Probe`);
-      }
-      const r = probeKopie(repo, commit, { lockGeaendert, aufheben: aufgehoben, suiten, log, zeitlimitMs: probeZeitlimitMs });
+      };
+      const r = probeKopie(repo, commit, { lockGeaendert, aufheben: aufgehoben, suiten, log, zeitlimitMs: probeZeitlimitMs, beginnt });
       // Zeitlimit (ausgelasteter Rechner) ist kein Befund am Stand: nichts uebernehmen, nicht sperren,
       // der naechste Lauf prueft denselben Stand noch einmal ganz. Dauert es ueber eine Stunde,
       // meldet der Systemzustand das Warten (nachziehStand).
@@ -360,7 +365,7 @@ export async function nachziehen({
     }
     gruen = true;
     if (wiederholung) log(`Nachprüfung von ${kurz(main)} grün: der erste rote Lauf war nicht wiederholbar`);
-    const getestet = { baum: tree, head: kurz(head), ok: true, am: jetzt().toISOString() };
+    getestet = { baum: tree, head: kurz(head), ok: true, am: jetzt().toISOString() };
     if (probe) return { stand: 'probe-gruen', ...basis, prs, geaendert: geaendert.length };
 
     const bis = Date.now() + warteMs;

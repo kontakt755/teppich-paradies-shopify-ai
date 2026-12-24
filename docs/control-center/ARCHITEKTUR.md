@@ -3503,14 +3503,20 @@ Neue Staende von main kamen bis zum 26.10. nur per Hand oder KI-Lauf hinein (Ski
    `TP_NACHZIEHEN_DIENST=1` in den Umgebungswerten des eingerichteten Dienstes (nicht in der Vorlage; ein
    erneutes Einrichten setzt sie zurueck). Derselbe main-Stand wird fruehestens nach 20 Minuten
    (`NEU_PRUEFEN`) genau einmal ganz neu geprueft, nur unter der Lastschwelle von `last:warten`; sonst einmal
-   um 20 Minuten verschoben, danach entfaellt sie. Verbraucht (und gespeichert)
-   wird sie erst unmittelbar vor der Probe: Steigt der Lauf vorher aus (eigene Aenderungen im Dienst-Ordner,
-   git-Fehler, Buendeln), bleiben Sperre, Wiederholung und Verschiebung stehen, und der naechste Lauf versucht
-   es wieder. Ab dem Anlegen der Probekopie gibt es keine zweite: Laeuft sie ins Zeitlimit oder bricht sie ab, bleibt es bei „haengt“ und der Sperre. Ist GitHub nicht erreichbar, kann die Anzeige wie ohne Schalter
-   auf „wartet“ wechseln; die Sperre bleibt. Konflikt und gescheiterter Neustart werden nie wiederholt.
+   um 20 Minuten verschoben, danach entfaellt sie. Verbraucht (und gespeichert) wird sie, sobald die
+   Probekopie steht, vor `npm ci` und Tests. Steigt der Lauf nach dem Erkennen der Sperre vorher aus (eigene
+   Aenderungen im Dienst-Ordner, git-Fehler, Buendeln, Probekopie nicht anlegbar), bleiben Sperre,
+   Wiederholung und Verschiebung stehen, und der naechste Lauf versucht es wieder. Danach gibt es keine
+   zweite: Laeuft sie ins Zeitlimit oder bricht sie ab, bleibt es bei „haengt“ und der Sperre. Ist sie gruen
+   und scheitert nur das Uebernehmen, bleibt das gruene Ergebnis gespeichert, und die naechsten Laeufe
+   versuchen nur noch das Uebernehmen (ausser bei geaendertem package-lock.json: der Tausch braucht frische
+   Bibliotheken aus der Probe). Ist GitHub nicht erreichbar, kann die Anzeige wie ohne Schalter auf „wartet“
+   wechseln; die Sperre bleibt. Konflikt und gescheiterter Neustart werden nie wiederholt.
    Keine Nachpruefung gibt es, wenn ein Lauf von Hand den Stand gesperrt hat oder er beim Einschalten schon
-   gesperrt war; dann hilft der naechste Commit. Steht der Dienst-Ordner zwischendurch auf dem falschen Zweig,
-   faellt die Sperre wie bisher weg, und der Stand wird danach noch einmal ganz geprueft.
+   gesperrt war; dann hilft der naechste Commit. Zwei Ausnahmen, wie ohne Schalter: Steht der Dienst-Ordner
+   zwischendurch auf dem falschen Zweig oder scheitert ein git-Aufruf vor dem Erkennen der Sperre
+   (`symbolic-ref`, `rev-parse`, `rev-list`), faellt die Sperre weg, und der Stand wird danach wieder ganz
+   geprueft.
 
 Zustand in `$TP_PRIVAT_DIR/betrieb-nachziehen.json` (Stand, Grund, Verlauf mit hoechstens 30
 Wechseln). `betriebszustand()` liefert daraus `nachziehen`; der Systemzustand zeigt eine Zeile
