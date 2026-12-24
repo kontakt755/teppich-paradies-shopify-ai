@@ -185,7 +185,8 @@ function fassungsAenderungen(alt, neu) {
  * @param {{jetzt?:Date, tage?:number, eigenePlz?:string[]}} [opt]  nur AB der letzten `tage`; `eigenePlz` = wir und unser Kettler
  * @returns {{befunde:{belegId:string, datum:string, lieferant:string, belegnummer:string|null, orderIds:string[], orderNames:string[],
  *   stand:'abweichung'|'hinweis'|'offen'|'passt', verglichen:string[], nichtVerglichen:string[], abweichungen:object[], hinweise:object[], offen:object[], flaechen:{lineItemId:string, m2:number}[],
- *   positionen:string[]}[],  (positionen = Bestellpositionen, die diese AB nennt)
+ *   positionen:string[], neuereFassung?:string}[],  (positionen = Bestellpositionen, die diese AB nennt; neuereFassung = Datum der neuen
+ *   Fassung derselben AB, die diese Abweichungen nicht geklaert hat)
  *   zahlen:{ab:number, geprueft:number, ohneBestellung:number, nichtGelesen:number, passt:number, abweichung:number, hinweis:number, offen:number}}}
  */
 export function abAbgleich(belege = [], positionen = [], { jetzt = new Date(), tage = 45, eigenePlz = [] } = {}) {
@@ -194,35 +195,40 @@ export function abAbgleich(belege = [], positionen = [], { jetzt = new Date(), t
   // Dieselbe AB kommt oft zweimal (Nachsendung, korrigierte Fassung): je Lieferant und Belegnummer zaehlt die neueste.
   const neueste = new Map();
   const vorige = new Map(); // Belegkennung der neuesten Fassung -> die Fassung davor
+  const ersetzt = []; // [verdraengte Fassung, Schluessel], aelteste zuerst
   for (const b of [...(belege ?? [])].sort((x, y) => String(x?.datum).localeCompare(String(y?.datum)))) {
     if (b?.art !== 'ab' || !(Date.parse(b.datum) >= grenze)) continue;
     const schluessel = b.pdf?.ab?.belegnummer ? `${b.lieferant}|${b.pdf.ab.belegnummer}` : b.id;
-    if (neueste.has(schluessel)) vorige.set(b.id, neueste.get(schluessel));
+    if (neueste.has(schluessel)) { vorige.set(b.id, neueste.get(schluessel)); ersetzt.push([neueste.get(schluessel), schluessel]); }
     neueste.set(schluessel, b);
   }
   const befunde = [];
   const vergeben = new Set(); // Positionen, die schon eine AB-Zeile haben
   const bestaetigt = new Map(); // lineItemId -> Befunde, deren AB sie nennt
   const jeBestellung = new Map(); // orderId|lieferant -> Befunde
-  for (const b of [...neueste.values()].sort((x, y) => String(x.datum).localeCompare(String(y.datum)))) {
-    zahlen.ab += 1;
-    if (!FEST.has(b.zuordnung?.stufe)) { zahlen.ohneBestellung += 1; continue; }
-    const eigene = positionen.filter(p => b.zuordnung.orderIds.includes(p.orderId) && p.lieferant === b.lieferant);
-    if (!eigene.length) { zahlen.ohneBestellung += 1; continue; }
-    if (!b.pdf?.ab?.positionen?.some(p => !p.nebenkosten)) { zahlen.nichtGelesen += 1; continue; }
-    zahlen.geprueft += 1;
-    const r = pruefeBeleg(b, eigene, vergeben);
+  const eigeneVon = b => (FEST.has(b.zuordnung?.stufe) ? positionen.filter(p => b.zuordnung.orderIds.includes(p.orderId) && p.lieferant === b.lieferant) : []);
+  const gelesen = b => Boolean(b.pdf?.ab?.positionen?.some(p => !p.nebenkosten));
+  const befundVon = (b, eigene, schonVergeben) => {
+    const r = pruefeBeleg(b, eigene, schonVergeben);
     const genannt = eigene.filter(p => r.getroffen.has(p.lineItemId));
     const t = pruefeTermin(b, genannt);
     const a = pruefeAnschrift(b, genannt.length ? genannt : eigene, eigenePlz);
     const geaendert = vorige.has(b.id) ? fassungsAenderungen(vorige.get(b.id), b) : [];
     const fassung = geaendert.length ? [{ art: 'fassung', abPos: null, lineItemId: null, text: `Neue Fassung der AB: ${geaendert.join('; ')}` }] : [];
-    const befund = { belegId: b.id, datum: b.datum, lieferant: b.lieferant, belegnummer: b.pdf.ab.belegnummer ?? null,
+    return { belegId: b.id, datum: b.datum, lieferant: b.lieferant, belegnummer: b.pdf.ab.belegnummer ?? null,
       orderIds: [...new Set(eigene.map(p => p.orderId))], orderNames: [...new Set(eigene.map(p => p.orderName))],
       abweichungen: [...a.abweichungen, ...r.abweichungen, ...t.abweichungen], hinweise: [...fassung, ...r.hinweise, ...t.hinweise], offen: [...a.offen, ...r.offen], flaechen: r.flaechen, positionen: [...r.getroffen],
       verglichen: [...r.verglichen, ...(t.verglichen ? ['Liefertermin'] : []), ...(a.verglichen ? ['Postleitzahl'] : [])], nichtVerglichen: r.nichtVerglichen };
+  };
+  for (const b of [...neueste.values()].sort((x, y) => String(x.datum).localeCompare(String(y.datum)))) {
+    zahlen.ab += 1;
+    const eigene = eigeneVon(b);
+    if (!eigene.length) { zahlen.ohneBestellung += 1; continue; }
+    if (!gelesen(b)) { zahlen.nichtGelesen += 1; continue; }
+    zahlen.geprueft += 1;
+    const befund = befundVon(b, eigene, vergeben);
     befunde.push(befund);
-    for (const id of r.getroffen) bestaetigt.set(id, [...(bestaetigt.get(id) ?? []), befund]);
+    for (const id of befund.positionen) bestaetigt.set(id, [...(bestaetigt.get(id) ?? []), befund]);
     for (const id of befund.orderIds) jeBestellung.set(`${id}|${b.lieferant}`, [...(jeBestellung.get(`${id}|${b.lieferant}`) ?? []), befund]);
   }
   for (const p of positionen) {
@@ -237,6 +243,18 @@ export function abAbgleich(belege = [], positionen = [], { jetzt = new Date(), t
     const andere = (jeBestellung.get(`${p.orderId}|${p.lieferant}`) ?? []).filter(a => tag(p.bestelltAm) <= tag(a.datum));
     if (andere.length) andere.at(-1).hinweise.push({ art: 'fehlt_in_ab', abPos: null, lineItemId: p.lineItemId, text: `${name(p)} ist bestellt, steht aber auf keiner gelesenen AB dieser Bestellung` });
   }
+  // Eine neue Fassung verdraengt die alte erst, wenn sie deren Abweichungen geklaert hat: ungelesen oder nicht vergleichbar bleibt die
+  // alte Fassung als eigener Befund stehen (`neuereFassung` = Datum der neuen) - eine Warnung verschwindet nie ohne geprueften Punkt.
+  const fruehere = ersetzt.map(([b, schluessel]) => ({ b, eigene: eigeneVon(b), neu: neueste.get(schluessel) })).filter(x => x.eigene.length && gelesen(x.b))
+    .map(x => ({ ...befundVon(x.b, x.eigene, new Set()), neuereFassung: x.neu.datum }));
+  const neuere = [...befunde];
+  fruehere.forEach((f, i) => {
+    const spaeter = [...neuere.filter(n => n.lieferant === f.lieferant && String(n.datum) >= String(f.datum)), ...fruehere.slice(i + 1).filter(n => n.lieferant === f.lieferant)];
+    const bleibt = f.abweichungen.filter(x => !geklaertDurch(spaeter, f, x));
+    if (!bleibt.length) return;
+    zahlen.ab += 1; zahlen.geprueft += 1;
+    befunde.push({ ...f, abweichungen: bleibt, flaechen: [], hinweise: [{ art: 'fassung_offen', abPos: null, lineItemId: null, text: `Neuere Fassung vom ${datumText(tag(f.neuereFassung))} noch nicht prüfbar` }] });
+  });
   for (const f of befunde) {
     f.stand = f.abweichungen.length ? 'abweichung' : f.hinweise.length ? 'hinweis' : f.offen.length ? 'offen' : 'passt';
     zahlen[f.stand] += 1;
@@ -247,18 +265,20 @@ export function abAbgleich(belege = [], positionen = [], { jetzt = new Date(), t
 }
 
 const WORT_JE_ART = { menge: 'Menge', mass: 'Maß', farbe: 'Farbe', termin: 'Liefertermin', anschrift: 'Postleitzahl' };
+/** Geklaert ist ein Punkt nur, wenn eine neuere AB dieselbe Position nennt, ganz pruefbar war und genau das verglichen hat (passt oder weicht selbst ab). */
+const geklaertDurch = (neuere, alt, x) => neuere.some(n => !n.offen.length
+  && (x.lineItemId ? [x.lineItemId] : alt.positionen).every(id => n.positionen.includes(id))
+  && (n.verglichen.includes(WORT_JE_ART[x.art]) || n.abweichungen.some(y => y.art === x.art && y.lineItemId === x.lineItemId)));
+
 /**
- * Abweichungen aelterer AB, die keine neuere geklaert hat - die Ansicht zeigt je Bestellung sonst nur die neueste AB. Geklaert ist ein
- * Punkt nur, wenn eine neuere AB dieselbe Position nennt, ganz pruefbar war und genau das verglichen hat (passt oder weicht selbst ab).
+ * Abweichungen aelterer AB, die keine neuere geklaert hat (`geklaertDurch`) - die Ansicht zeigt je Bestellung sonst nur die neueste AB.
  * @param {object[]} befunde  aus `abAbgleich`
  * @param {{belegId:string, datum:string, orderId:string, lieferant:string}} neueste  die AB, die an der Bestellung steht
  * @returns {object[]} Befunde (neueste zuerst), `abweichungen` nur mit den ungeklaerten Punkten
  */
 export function ungeklaerteAeltere(befunde, neueste) {
   const hier = befunde.filter(f => f.lieferant === neueste.lieferant && f.orderIds.includes(neueste.orderId));
-  const geklaert = (alt, x) => hier.some(n => String(n.datum) > String(alt.datum) && !n.offen.length
-    && (x.lineItemId ? [x.lineItemId] : alt.positionen).every(id => n.positionen.includes(id))
-    && (n.verglichen.includes(WORT_JE_ART[x.art]) || n.abweichungen.some(y => y.art === x.art && y.lineItemId === x.lineItemId)));
+  const geklaert = (alt, x) => geklaertDurch(hier.filter(n => String(n.datum) > String(alt.datum)), alt, x);
   return hier.filter(f => f.belegId !== neueste.belegId && String(f.datum) < String(neueste.datum))
     .map(f => ({ ...f, abweichungen: f.abweichungen.filter(x => !geklaert(f, x)), hinweise: [], offen: [] }))
     .filter(f => f.abweichungen.length).sort((a, b) => String(b.datum).localeCompare(String(a.datum)));

@@ -1217,6 +1217,9 @@ test('AB-Abgleich: neueste AB ungelesen oder nicht pruefbar -> die aeltere Abwei
   lesen({});
   assert.ok(lies().befund.verglichen.includes('Menge'));
   assert.equal(lies().aeltere, undefined);
+  // neue Fassung mit derselben AB-Nummer ohne lesbare Positionen: die Warnung bleibt und nennt die neue Fassung
+  pdfAngabenSetzen({ m5: { nummern: [], liefertermin: null, angaben: null, ab: { layout: 'vorgang', belegnummer: 'XX050/0001', positionen: [] } } }, { privatDir: dir, jetzt: JETZT });
+  assert.deepEqual([lies().belegId, lies().befund, lies().aeltere?.map(x => [x.belegId, x.stand, Date.parse(x.neuereFassung)])], ['m5', undefined, [['m4', 'abweichung', Date.parse('2026-10-14T08:00:00Z')]]]);
 });
 
 test('Reiter Belege: nur Abweichungen stehen in Warnfarbe, ohne Ergebnis (Schalter aus) aendert sich nichts', async () => {
@@ -1295,7 +1298,8 @@ test('Storno ohne Bestellung: sichtbar mit Datum, Lieferant, Betreff, abhakbar u
     assert.match(html, /Storno ohne Bestellung <span[^>]*>· 2</);
     assert.match(html, /14\.10\.2026 · [^<]+</);
     assert.match(html, /„Stornierung &lt;Probe&gt; 4811“/);
-    assert.match(html, /data-bl-erledigt="s1" data-bl-frage="Storno von [^"]*keine Nachricht raus\.">Storno erledigt</);
+    assert.match(html, /data-bl-erledigt="s1" data-bl-frage="Storno von [^"]*keine Nachricht raus\. Zurücknehmen geht im Control Center nicht\.">Storno erledigt</);
+    assert.match(html, /storniert oder kann nicht liefern – Ware oder Muster/, 'stimmt auch fuer Muster-Absagen');
     assert.doesNotMatch(html, /data-bl-order|data-bl-erledigt="s3"/);
     state.session = { benutzer: { rolle: 'lesen' } };
     assert.doesNotMatch(stornoOhneBestellungHtml(), /data-bl-erledigt/, 'Rolle lesen');

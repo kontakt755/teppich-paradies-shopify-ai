@@ -356,6 +356,13 @@ test('AB weicht ab ist immer als Plakette da: auch wenn ein anderer Grund die Am
   assert.equal(beide.split('data-ls-ab-beleg="neu"').length - 1, 2);
   assert.equal(plaketten(zeig({ rueckrufThema: 'Testthema' }, { aeltere, befund: { stand: 'passt', verglichen: ['Menge'], zeilen: [] } })), 2, 'neuere passt zu einer anderen Position');
   assert.doesNotMatch(zeig({}, { aeltere }, { lesend: true }), /data-ls-ab-beleg/);
+  // neue Fassung derselben AB-Nummer, nicht pruefbar: eigener Wortlaut statt "Neuere AB"; beides zusammen nennt beides
+  const fassung = [{ ...aeltere[0], neuereFassung: '2026-10-21' }];
+  const f = zeig({}, { aeltere: fassung });
+  assert.equal(plaketten(f), 2);
+  assert.match(f, />Frühere Fassung der AB vom [^<]*<[\s\S]*>Menge weicht ab<[\s\S]*>Neuere Fassung vom [^<]*noch nicht prüfbar</);
+  assert.doesNotMatch(f, /Neuere AB vom/);
+  assert.match(zeig({}, { aeltere: [...fassung, ...aeltere] }), /Neuere Fassung vom [\s\S]*Neuere AB vom/);
 });
 
 test('Storno vom Lieferanten: Knopf "Storno erledigt" an der Bestellung, auch an abgehakten und versendeten; "lesen" sieht nur die Mail', () => {
@@ -400,4 +407,5 @@ test('Rueckfrage am Storno sagt, dass der Dienst danach wieder automatisch verme
   assert.match(frage, /^Storno zu OFFEN abhaken\?/);
   assert.match(frage, /wieder automatisch vermerken/);
   assert.match(frage, /keine Nachricht/);
+  assert.match(frage, /Zurücknehmen geht im Control Center nicht/);
 });

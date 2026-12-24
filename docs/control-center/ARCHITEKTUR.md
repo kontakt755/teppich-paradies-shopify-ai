@@ -2388,7 +2388,8 @@ Ausgabe: `npm run -s belege -- ab-abgleich [--tage 45] [--alle]` (Exit 1 = Abwei
 Abweichung: Bestellung gelb (Zusatzgrund `ab_abweichung`), jeder Punkt in Warnfarbe, „AB ansehen“ und „AB prüfen…“ (vorhandener
 Dialog, nicht für „lesen“). Gewinnt ein anderer Grund die Ampel, steht die Plakette „AB weicht ab“ trotzdem da. Nicht prüfbar und
 Hinweise: eine leise Zeile, „passt“ nur ein leises Zeichen (`abgleichHtml()` in `ansichten/kunden/bestellungen.mjs`). `aeltere` nennt
-Abweichungen früherer AB, die keine neuere geklärt hat (`ungeklaerteAeltere()`: gleiche Position, ganz prüfbar, genau das verglichen). Gelesen wird `befund` an der Abweichung `ab_pruefen` aus `/api/einkauf/belege`; `auch` nennt
+Abweichungen früherer AB, die keine neuere geklärt hat (`ungeklaerteAeltere()`: gleiche Position, ganz prüfbar, genau das verglichen).
+Dasselbe gilt für eine neue Fassung mit gleicher AB-Nummer: Klärt sie den Punkt nicht, bleibt die frühere als eigener Befund (`neuereFassung`). Gelesen wird `befund` an der Abweichung `ab_pruefen` aus `/api/einkauf/belege`; `auch` nennt
 bei einer Sammel-AB die anderen Bestellungen. Der Abgleich bucht nichts und setzt nie „AB geprüft“.
 
 **Rechnungen und PDFs.** Rechnungen der Lieferanten kommen mit jedem Postfach-Lauf (Suche nach Absender), nicht erst
@@ -3830,7 +3831,8 @@ vorläufig und nicht vom Inhaber bestätigt.
 **Warnzeile.** Über der Liste steht „Stand nicht aktuell“, wenn die Bestelldaten älter als ihre Grenze sind
 (`lib/datenstand.mjs`, 30 Minuten) oder der Postfach-/Beleglauf überfällig oder unvollständig ist (`laufStand()`
 in `ansichten/einkauf/belege.mjs`, werktags 4 Stunden). So sieht „keine Warnung“ nicht wie „alles gut“ aus.
-Stornos und Postfachstand lädt die Ansicht nur für Rollen mit Zugriff auf den Einkauf.
+Stornos und Postfachstand fragt die Ansicht mit `darfAnsicht('einkauf')` ab. Das sperrt derzeit niemanden: `einkauf` steht nicht in
+`ANSICHT_ROLLEN` (`kern/router.mjs`), jede Rolle sieht sie, „lesen“ ohne Knöpfe.
 
 **Einhängepunkt für andere Module: `lib/bestell-zusatzgruende.mjs`.** Wer einen Grund ergänzt, trägt ihn in
 `ZUSATZGRUENDE` ein und fasst weder Regel noch Ansicht an:
@@ -4009,8 +4011,8 @@ Ein zweiter Platz fragt `GET /api/laden/uebergabe` jede Minute ab (`ABFRAGE_MS`)
 Tippen als Entwurf im Browser gemerkt (`tp-uebergabe-entwurf`, nur für denselben Tag), Neuladen verliert nichts.
 Rolle „lesen“ sieht die Karte ohne Knöpfe. Audit: `laden-uebergabe`, `laden-uebergabe-gelesen`.
 
-**Zeile „Kundenanliegen“ (Heute, Shop-Sicht).** Unter „Seit gestern“: Rückrufe, Storno vom Lieferanten (nur mit
-Einkauf-Recht), Muster nicht lieferbar, neue Verlegeanfragen – nur Zahlen, jede führt in ihre Liste, Nullen fallen
+**Zeile „Kundenanliegen“ (Heute, Shop-Sicht).** Unter „Seit gestern“: Rückrufe, Storno vom Lieferanten (derzeit
+für jede Rolle), Muster nicht lieferbar, neue Verlegeanfragen – nur Zahlen, jede führt in ihre Liste, Nullen fallen
 weg (`lib/kundenanliegen.mjs`, `ansichten/heute/kundenanliegen.mjs`). Dafür lädt die Shop-Sicht wieder Rückrufe und
 Belege nach.
 

@@ -104,7 +104,7 @@ function stornoZeilen(z, a) {
   return offeneStornos(z.orderId).map((s) => {
     const b = (belege.daten.belege || []).find(x => x.id === s.belegId);
     const mail = b?.viewUrl ? ` <a class="btn btn-sm btn-ghost" href="${esc(b.viewUrl)}" target="_blank" rel="noopener noreferrer" title="${esc(b.betreff || '')}">Storno-Mail öffnen</a>` : '';
-    const knopf = istNurLesend() ? '' : ` <button type="button" class="btn btn-sm" data-bl-erledigt="${esc(s.belegId)}" data-bl-order="${esc(s.orderId)}" data-bl-frage="${esc(`Storno zu ${z.orderName} abhaken? Der rote Hinweis verschwindet. Danach darf der Dienst an dieser Bestellung wieder automatisch vermerken (z. B. Versand laut Beleg). Mit dem Klick geht keine Nachricht raus.`)}">Storno erledigt</button>`;
+    const knopf = istNurLesend() ? '' : ` <button type="button" class="btn btn-sm" data-bl-erledigt="${esc(s.belegId)}" data-bl-order="${esc(s.orderId)}" data-bl-frage="${esc(`Storno zu ${z.orderName} abhaken? Der rote Hinweis verschwindet. Danach darf der Dienst an dieser Bestellung wieder automatisch vermerken (z. B. Versand laut Beleg). Mit dem Klick geht keine Nachricht raus. Zurücknehmen geht im Control Center nicht.`)}">Storno erledigt</button>`;
     return `<div class="bq-neben"><span class="small">${esc([s.lieferant ? lieferantName(s.lieferant) : 'Lieferant', fmtDate(s.datum)].filter(Boolean).join(' · '))}</span>${mail}${knopf}</div>`;
   }).join('');
 }
@@ -132,8 +132,10 @@ function abgleichHtml(z, { kurz = false } = {}) {
   return abBefunde(z).map((a) => {
     const pruefen = () => (istNurLesend() ? '' : (a.positionen || [])
       .map(p => ` <button type="button" class="btn btn-sm" data-ls-ab-beleg="${esc(a.belegId)}" data-af-order="${esc(a.orderId)}" data-af-item="${esc(p.lineItemId)}">${esc(a.positionen.length > 1 ? `AB prüfen: ${p.titel || 'Position'}` : 'AB prüfen…')}</button>`).join(''));
-    const alt = (a.aeltere || []).map(x => `<div class="bq-ab-leise">Ältere AB vom ${esc(fmtDate(x.datum))}${auchHtml(x)}</div>${punkteHtml(x.zeilen)}`).join('');
-    const vorn = !alt ? '' : `<div class="bq-ab bq-abgleich">${plakette()}${alt}<div class="bq-ab-hinweis">Neuere AB vom ${esc(fmtDate(a.datum))} noch nicht geprüft</div>
+    // Neue Fassung derselben AB-Nummer: ungelesen oder nicht vergleichbar - die Abweichung der frueheren Fassung gilt weiter.
+    const alt = (a.aeltere || []).map(x => `<div class="bq-ab-leise">${x.neuereFassung ? 'Frühere Fassung der AB' : 'Ältere AB'} vom ${esc(fmtDate(x.datum))}${auchHtml(x)}</div>${punkteHtml(x.zeilen)}${x.neuereFassung
+      ? `<div class="bq-ab-hinweis">Neuere Fassung vom ${esc(fmtDate(x.neuereFassung))} noch nicht prüfbar</div>` : ''}`).join('');
+    const vorn = !alt ? '' : `<div class="bq-ab bq-abgleich">${plakette()}${alt}${a.aeltere.every(x => x.neuereFassung) ? '' : `<div class="bq-ab-hinweis">Neuere AB vom ${esc(fmtDate(a.datum))} noch nicht geprüft</div>`}
       <div class="bq-neben">${a.aeltere.map(x => mailLink(x.belegId, 'Ältere AB ansehen')).join('')}${mailLink(a.belegId, 'Neuere AB ansehen')}${pruefen()}</div></div>`;
     const f = a.befund;
     if (!f) return vorn;
@@ -662,7 +664,8 @@ export function viewKundenBestellungen() {
   // Namen fuer den Teilstand-Satz ("fehlt noch: … (Lieferant)") wie in "Je Auftrag".
   // Auch die uebliche Lieferzeit je Lieferant (Ampel) kommt aus den Stammdaten - deshalb in jeder Art.
   ensureEinkaufLieferanten();
-  // Stornos der Lieferanten und der Stand des Postfach-Laufs (Warnzeile) - nur wer den Einkauf sehen darf.
+  // Stornos der Lieferanten und der Stand des Postfach-Laufs (Warnzeile). Die Abfrage sperrt derzeit niemanden: "einkauf" steht nicht in
+  // ANSICHT_ROLLEN (kern/router.mjs), jede Rolle sieht sie, auch "lesen" - wie im frueheren Reiter "Belege". Sie griffe erst mit einem Eintrag dort.
   if (darfAnsicht('einkauf')) ensureBelege();
   const filter = params.get('bfilter') || 'nicht_fertig';
   const sort = params.get('bsort') || STANDARD_SORT;

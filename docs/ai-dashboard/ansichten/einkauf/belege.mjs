@@ -165,9 +165,9 @@ function abweichungHtml(a) {
 export function stornoOhneBestellungHtml(d = belege.daten) {
   const liste = stornosOhneBestellung(d);
   if (!liste.length) return '';
-  const frage = b => `Storno von ${absenderText(b)} vom ${fmtDate(b.datum)} abhaken? Es steht dann nicht mehr hier und auf „Heute“. Mit dem Klick geht keine Nachricht raus.`;
+  const frage = b => `Storno von ${absenderText(b)} vom ${fmtDate(b.datum)} abhaken? Es steht dann nicht mehr hier und auf „Heute“. Mit dem Klick geht keine Nachricht raus. Zurücknehmen geht im Control Center nicht.`;
   return `<section class="bl-abschnitt"><h3 class="bq-abschnitt">Storno ohne Bestellung <span class="small muted">· ${liste.length}</span></h3>
-    <p class="small muted">Der Lieferant hat etwas storniert, wir konnten es keiner Bestellung zuordnen. Mail lesen – betrifft es einen Kunden, ihn informieren – dann abhaken.</p>
+    <p class="small muted">Der Lieferant hat storniert oder kann nicht liefern – Ware oder Muster. Die Mail ist keiner Bestellung zugeordnet. Mail lesen – betrifft es einen Kunden, ihn informieren – dann abhaken.</p>
     <ul class="bl-liste">${liste.map(b => zeile({
     ton: 'crit', titel: `${esc(fmtDate(b.datum))} · ${esc(absenderText(b))}`,
     kontext: `„${esc(b.betreff || '(ohne Betreff)')}“${b.zuordnung.stufe === 'vorschlag' ? ` · vielleicht ${esc(b.zuordnung.orderIds.map(auftragText).join(' oder '))}` : ''}`,
