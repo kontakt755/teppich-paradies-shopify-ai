@@ -74,6 +74,21 @@ export function pruefeGelZugang(zugang) {
 }
 export const leseGelZugang = privat => pruefeGelZugang(leseJson(konfigPfad(privat), {}));
 export const leseGelJournal = privat => leseJson(journalPfad(privat), { version: 1, sendungen: {} });
+/** Fuer Karte und Knopf, solange der Portalstand nicht feststellbar ist. */
+export const GEL_UNKLAR = 'Unklar, ob die Sendung schon im GEL-Portal angelegt ist – bitte im Portal nachsehen. Solange wird kein Auftrag vorbereitet.';
+/**
+ * true: nicht feststellbar, was im Portal liegt oder nach der Stoerung noch hochgeladen wird - dann entsteht auch kein
+ * Auftrag per Mail (sonst zwei Auftraege fuer eine Sendung). Gilt bei unlesbarer Konfiguration oder unlesbarem Journal
+ * und bei verschwundener Konfiguration, obwohl schon hochgeladen wurde. Schalter aus oder nie eingerichtet ist klar.
+ */
+export function gelStandUnklar(privat) {
+  try {
+    leseGelKonfig(privat);
+    const sendungen = leseGelJournal(privat)?.sendungen;
+    if (!sendungen || typeof sendungen !== 'object' || Array.isArray(sendungen)) return true;
+    return !fs.existsSync(konfigPfad(privat)) && Object.values(sendungen).some(e => ['hochgeladen', 'hochladen'].includes(e?.status));
+  } catch { return true; }
+}
 /** Die aeltesten offenen Meldungen, die zusammen in eine Telegram-Nachricht passen (mindestens eine). */
 export function gelMeldungenPortion(meldungen = [], maxZeichen = 3500) {
   const teil = [];

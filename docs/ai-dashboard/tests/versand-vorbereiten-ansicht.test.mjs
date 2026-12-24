@@ -45,6 +45,15 @@ test('Karte: Entwurf liegt schon bereit -> "Entwurf öffnen" statt "anlegen"; oh
   assert.match(teil, /Zweiter Boden/);
 });
 
+test('Karte: Portalstand unklar -> Hinweis statt Auftragstext und Entwurf, Portal und Buchen bleiben', () => {
+  const h = versandKarteHtml(kandidat({ gelUnklar: 'Unklar, bitte <im Portal> nachsehen.', unterlagen: { ...kandidat().unterlagen, spedition: null } }));
+  assert.match(h, /<p class="notice warn small">Unklar, bitte &lt;im Portal&gt; nachsehen\.<\/p>/);
+  assert.doesNotMatch(h, /Auftragstext|data-vv-entwurf/);
+  assert.match(h, /GEL-Portal öffnen/);
+  assert.match(h, /Als versendet buchen/);
+  assert.doesNotMatch(versandKarteHtml(kandidat()), /Unklar/);
+});
+
 test('Karte GLS: Kopierblock mit Feldern, offen; Packstation-Hinweis; ohne Vorschlag "Noch kein Vorschlag"', () => {
   const gls = versandKarteHtml(kandidat({ weg: { weg: 'GLS', grund: 'Länge 190 cm passt.', geschaetzt: false, kosten: null }, unterlagen: { kopierBlock: block(), spedition: null, auftragsmailDa: false } }));
   assert.match(gls, /<details class="vv-block" open><summary>Felder für das GLS-Portal/);
