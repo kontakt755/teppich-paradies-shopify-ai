@@ -64,7 +64,7 @@ export function aendereKettelversand(dir, payload, { auftrag, statusAlle, actor,
       if(ids.length>1 && p.zusammenGerollt!==true) throw new Error('Gemeinsames Rollen und sichere Verpackung vor Ort bestätigen.');
       for(const k of ['laenge','breite','hoehe','gewicht','warenwert']) if(typeof p[k]!=='number'||!Number.isFinite(p[k])||p[k]<(k==='warenwert'?0:Number.MIN_VALUE)) throw new Error('Gemessene Packmaße, Bruttogewicht und Warenwert vollständig angeben.');
       if(p.laenge<p.breite||p.breite<p.hoehe) throw new Error('Packmaße absteigend angeben: Länge ≥ Breite ≥ Höhe.');
-      if(p.gemessen!==true) throw new Error('Fertige Rolle einschließlich Verpackung messen und wiegen.');
+      if(p.gemessen!==true) throw new Error('Fertige Rolle einschließlich Verpackung messen und die Maße bestätigen.');
       if(!/^\d{4}-\d{2}-\d{2}$/.test(p.datum||'')||new Date(p.datum).toISOString().slice(0,10)!==p.datum) throw new Error('Gültiges Versanddatum erforderlich.');
       const id=text(p.id,80)||'pack-'+a.revision;
       if(a.pakete.some(x=>x.id!==id && x.positionen.some(x=>ids.includes(x)))) throw new Error('Ein Teppich ist bereits einem anderen Packstück zugeordnet.');

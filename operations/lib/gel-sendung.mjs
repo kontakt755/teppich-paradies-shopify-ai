@@ -3,13 +3,14 @@
 // Regeln des Benutzers vom 09.12.2026: immer Depot-Avis, Teppiche einer Bestellung ineinander
 // gerollt (Rollenlaenge = laengstes Stueck), ab 35 kg getrennt empfehlen, Pappkern 7 cm,
 // Versicherungswert = Rechnungsbetrag der Ware. Die Sendung wird nur angelegt, nie freigegeben.
-import { berechnePackhilfe } from '../../docs/ai-dashboard/lib/packhilfe.mjs';
+import { berechnePackhilfe, ROLLEN_VERPACKUNG, verpackungKg } from '../../docs/ai-dashboard/lib/packhilfe.mjs';
+
+export { verpackungKg };
 
 export const GEL_REGELN = Object.freeze({
   kernCm: 7,
   zugabeCm: 2,
-  kernKgJeM: 0.5,   // 7-cm-Pappkern, Vergleichswert Versandhuelse 2,5 mm Wand; Rollen werden nie gewogen (Benutzer 09.12.2026)
-  folieKgJeM: 0.1,
+  ...ROLLEN_VERPACKUNG,   // kernKgJeM, folieKgJeM
   rolleMaxKg: 35,
   service: '2',     // Express 48, wie bisher von Hand gebucht
   avisTyp: '0',     // Depot-Avis
@@ -18,12 +19,6 @@ export const GEL_REGELN = Object.freeze({
 
 const DICKE_HINWEIS = 'Durchmesser nicht berechnet (Dicke der Ware nicht hinterlegt) – im Portal vor der Freigabe nachtragen.';
 const istZahl = n => typeof n === 'number' && Number.isFinite(n);
-
-/** Verpackung je Rolle: Kern und Folie haengen an der Rollenlaenge. */
-export function verpackungKg(rollenachseCm, regeln = GEL_REGELN) {
-  if (!istZahl(rollenachseCm) || rollenachseCm <= 0) return null;
-  return Math.round((rollenachseCm / 100) * (regeln.kernKgJeM + regeln.folieKgJeM) * 10) / 10;
-}
 
 function rolle(positionen, regeln) {
   const ohneVerpackung = berechnePackhilfe(positionen, { kernCm: regeln.kernCm, zugabeCm: regeln.zugabeCm, verpackungKg: 0 });
