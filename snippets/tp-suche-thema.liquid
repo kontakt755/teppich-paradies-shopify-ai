@@ -96,6 +96,18 @@
       break
     endif
   endfor
+  # Fliesen, Matten und Sauberlauf sind eigene Ware ("sisal fliesen", "kokos
+  # sauberlaeufer"): die Themenprodukte wuerden sie verdraengen. Kunstrasen bleibt
+  # Kunstrasen, auch als "kunstrasenmatte".
+  unless tp_st_text contains 'rasen'
+    assign tp_st_woerter = 'fliese,matte,sauberlauf' | split: ','
+    for tp_st_wort in tp_st_woerter
+      if tp_st_text contains tp_st_wort
+        assign tp_st_zubehoer = true
+        break
+      endif
+    endfor
+  endunless
   unless tp_st_zubehoer
     # Laeufer mit genannter Faser: zuerst nur diese Sorte. Wer beide Fasern nennt,
     # bekommt alle Laeufer. Steht vor "treppenlaeufer", damit "treppenlaeufer sisal" passt.
@@ -122,18 +134,22 @@
       assign tp_st_kategorien = 'teppichboden-sisal,sisal-kokos-teppiche-nach-mass'
     endif
 
-    if tp_st_kategorien == ''
-      if tp_st_text contains 'sisal' or tp_st_text contains 'kokosteppich' or tp_st_text contains 'kokos teppich'
-        if tp_st_text contains 'teppichboden'
-          assign tp_st_kategorien = 'teppichboden-sisal,sisal-kokos-teppiche-nach-mass'
-        elsif tp_st_text contains 'sisal'
-          assign tp_st_kategorien = 'sisal-kokos-teppiche-nach-mass,teppichboden-sisal'
-        else
-          # Die Kategorie beginnt mit Sisal, deshalb hier nur Kokosware.
-          assign tp_st_kategorien = 'sisal-kokos-teppiche-nach-mass'
-          assign tp_st_produkte = 'cocora-kokosteppich-nach-mass,cocora-kokoslaeufer-fischgrat-nach-mass,cocora-kokoslaeufer-fischgrat-classic-nach-mass,cocora-kokoslaeufer-gemustert-nach-mass,cocora-kokoslaeufer-panama-nach-mass'
-        endif
+    if tp_st_kategorien == '' and tp_st_text contains 'sisal'
+      if tp_st_text contains 'teppichboden'
+        assign tp_st_kategorien = 'teppichboden-sisal,sisal-kokos-teppiche-nach-mass'
+      else
+        assign tp_st_kategorien = 'sisal-kokos-teppiche-nach-mass,teppichboden-sisal'
       endif
+    endif
+
+    # "kokos teppichboden" bleibt bei Shopifys Suche: eine Kategorie dafuer gibt es
+    # nicht, und in teppichboden-sisal fehlen die meisten Kokosboeden.
+    if tp_st_kategorien == '' and tp_st_text contains 'kokosteppich' or tp_st_kategorien == '' and tp_st_text contains 'kokos teppich'
+      unless tp_st_text contains 'teppichboden'
+        # Die Kategorie beginnt mit Sisal, deshalb hier nur Kokosware.
+        assign tp_st_kategorien = 'sisal-kokos-teppiche-nach-mass'
+        assign tp_st_produkte = 'cocora-kokosteppich-nach-mass,cocora-kokoslaeufer-fischgrat-nach-mass,cocora-kokoslaeufer-fischgrat-classic-nach-mass,cocora-kokoslaeufer-gemustert-nach-mass,cocora-kokoslaeufer-panama-nach-mass'
+      endunless
     endif
 
     assign tp_st_woerter = 'kunstrasen,rasenteppich' | split: ','

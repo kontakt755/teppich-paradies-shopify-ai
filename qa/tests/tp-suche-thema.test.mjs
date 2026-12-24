@@ -128,6 +128,17 @@ test('kokosteppich zeigt Kokosware, nicht den Sisalteppich am Anfang der Kategor
   }
 });
 
+test('kokos teppichboden bleibt bei Shopifys Suche, nicht bei Sisal (Nachpruefung 24.12.)', async () => {
+  for (const b of ['kokos teppichboden', 'Kokosteppichboden', 'Teppichboden Kokos']) assert.equal(await thema(b), '', b);
+});
+
+test('Fliesen, Matten, Sauberlauf: Sisal, Kokos und Laeufer verdraengen sie nicht (Nachpruefung 24.12.)', async () => {
+  for (const b of ['sisal fliesen', 'Sisal Teppichfliesen', 'Kokosteppich Fliesen']) assert.equal(await thema(b), '', b);
+  for (const b of ['sisal stufenmatte', 'Treppenläufer Stufenmatten']) assert.equal(await thema(b), '', b);
+  for (const b of ['kokos sauberläufer', 'Kokos Sauberlauf']) assert.equal(await thema(b), '', b);
+  for (const b of ['Kunstrasenmatte', 'Kunstrasen Fliesen']) assert.equal(await thema(b), 'kunstrasen,|rasen-a,', b);
+});
+
 test('Laeufer mit genannter Faser: zuerst nur diese Sorte (Pruefung 24.12.)', async () => {
   for (const b of ['sisalläufer', 'Sisal Läufer', 'Sisallaeufer', 'Treppenläufer Sisal']) {
     assert.equal(await thema(b), 'sisallaeufer,laeufer-nach-mass,|sisal-lauf-a,', b);
