@@ -3396,7 +3396,13 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // AB-Abgleich neben "AB pruefen" - nur mit Schalter (`npm run -s belege -- schalter ab-abgleich`), Standard aus.
       if (leseBelegEinstellungen(dir).abAbgleich) {
         const je = new Map(this._abAbgleich(kontext).befunde.map(f => [f.belegId, f]));
-        for (const a of abweichungen) { const f = a.art === 'ab_pruefen' ? je.get(a.belegId) : null; if (f) a.befund = { stand: f.stand, zeilen: befundZeilen(f), verglichen: f.verglichen, nichtVerglichen: f.nichtVerglichen }; }
+        for (const a of abweichungen) {
+          const f = a.art === 'ab_pruefen' ? je.get(a.belegId) : null;
+          if (!f) continue;
+          // Sammel-AB: der Befund gilt der ganzen AB - `auch` nennt die anderen Bestellungen, damit niemand einen Punkt der falschen zuschreibt.
+          const auch = f.orderNames.filter(n => n !== a.orderName);
+          a.befund = { stand: f.stand, zeilen: befundZeilen(f), verglichen: f.verglichen, nichtVerglichen: f.nichtVerglichen, ...(auch.length ? { auch } : {}) };
+        }
       }
       // Name und Nummer nur der Bestellungen, die eine Zeile, ein Beleg oder ein Vorschlag nennt.
       const genannt = new Set([...abgleichZeilen.map(z => z.orderId), ...abweichungen.map(a => a.orderId), ...belege.flatMap(b => b.zuordnung.orderIds)]);

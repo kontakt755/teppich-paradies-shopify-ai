@@ -2384,9 +2384,11 @@ Gegenstück zählt genauso („Leiste 80“ gegen „60 mm“), auch „Serie 20
 („4 mtr“ = „400 cm“, „1.000 mm“ = „1 m“). Soll die Ware zu uns oder zum Kettler
 und die AB nennt die Adresse des Kunden, ist das eine Abweichung; bei „Abholung“ zählt die Adresse auf der AB nicht.
 Ausgabe: `npm run -s belege -- ab-abgleich [--tage 45] [--alle]` (Exit 1 = Abweichung, 2 = keine AB geprüft). Mit
-`npm run -s belege -- schalter ab-abgleich scharf` steht das Ergebnis neben „AB prüfen“ im Reiter Belege; Standard aus. **Dieser Reiter ist
-seit 08.12.2026 nicht mehr erreichbar** (vom Inhaber entfernt): Der Schalter allein zeigt also noch nichts an. Der
-Abgleich bucht nichts und setzt nie „AB geprüft“.
+`npm run -s belege -- schalter ab-abgleich scharf` steht das Ergebnis an der Bestellung unter „Bestellungen“; Standard aus.
+Abweichung: Bestellung gelb (Zusatzgrund `ab_abweichung`), jeder Punkt in Warnfarbe, „AB ansehen“ und „AB prüfen…“ (vorhandener
+Dialog, nicht für „lesen“). Nicht prüfbar und Hinweise: eine leise Zeile, „passt“ nur ein leises Zeichen (`abgleichHtml()` in
+`ansichten/kunden/bestellungen.mjs`). Gelesen wird `befund` an der Abweichung `ab_pruefen` aus `/api/einkauf/belege`; `auch` nennt
+bei einer Sammel-AB die anderen Bestellungen. Der Abgleich bucht nichts und setzt nie „AB geprüft“.
 
 **Rechnungen und PDFs.** Rechnungen der Lieferanten kommen mit jedem Postfach-Lauf (Suche nach Absender), nicht erst
 freitags; der Rechnungsprüfer (§ 36) bleibt unverändert. `belege -- uebernehmen` liest zusätzlich aus den PDFs neuer

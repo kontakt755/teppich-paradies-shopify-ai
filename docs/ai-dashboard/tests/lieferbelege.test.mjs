@@ -1169,6 +1169,20 @@ test('AB-Abgleich: Schalter aus zeigt nichts, scharf haengt das Ergebnis neben "
   assert.equal(befund.zeilen[0].art, 'abweichung');
   assert.match(befund.zeilen[0].text, /Menge weicht ab/);
   assert.ok(Array.isArray(befund.verglichen));
+  assert.equal('auch' in befund, false, 'nur eine Bestellung auf der AB');
+  // an der Bestellung sehen alle Rollen dasselbe Ergebnis, ohne Betraege
+  for (const rolle of ['mitarbeiter', 'lesen']) {
+    const seine = apiFuer(dir).einkaufBelege({ rolle, name: 'Test' }).abweichungen.find(a => a.art === 'ab_pruefen' && a.belegId === 'm4');
+    assert.deepEqual(seine.befund, befund, rolle);
+    assert.doesNotMatch(JSON.stringify(seine), /€|preis/i, rolle);
+  }
+  // Sammel-AB m4 fuer zwei Bestellungen: #9003 nennt die andere, denn der Befund gilt der ganzen AB.
+  // #9001 zeigt ihre eigene, neuere AB m1 (je Bestellung nur die neueste) - ohne gelesenen Inhalt kein Befund.
+  const O9001 = 'gid://shopify/Order/9001';
+  apiFuer(dir).einkaufBelegSetzen({ aktion: 'zuordnen', mailId: 'm4', orderIds: [O9003, O9001] }, { name: 'Test', rolle: 'inhaber' });
+  setzeStatus(auftragsstatusPfad(dir), { orderId: O9001, lineItemId: 'gid://shopify/LineItem/1', status: 'bestellt', actor: 'Test', jetzt: new Date('2026-10-11T08:00:00Z') });
+  const sammel = apiFuer(dir).einkaufBelege().abweichungen.filter(x => x.art === 'ab_pruefen');
+  assert.deepEqual(sammel.map(x => [x.orderName, x.belegId, x.befund?.auch ?? null]).sort(), [['#9001', 'm1', null], ['#9003', 'm4', ['#9001']]]);
   assert.equal(belege('schalter', 'still', 'trocken').status, 0);
   assert.equal(JSON.parse(fs.readFileSync(datei, 'utf8')).abAbgleich, true, 'ein anderer Schalter laesst ihn stehen');
   assert.equal(belege('schalter', 'ab-abgleich', 'aus').status, 0);

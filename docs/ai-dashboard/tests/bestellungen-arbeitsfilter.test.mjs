@@ -25,7 +25,7 @@ const quelle = fs.readFileSync(new URL('../ansichten/kunden/bestellungen.mjs', i
 const zeile = (orderId, extra = {}) => ({ orderId, orderName: orderId, kundenname: 'Testkunde',
   datum: '2026-10-20', zahlungsstatus: 'PAID', fulfillmentstatus: 'UNFULFILLED',
   tags: { beratung: [], typ: [], sonstige: [] }, auftrag: { positionen: [] }, ...extra });
-function ansicht(query = 'tab=bestellungen', zeilen = [], { belege = { daten: null }, aktualisierung = null, extra = 'null' } = {}) {
+function ansicht(query = 'tab=bestellungen', zeilen = [], { belege = { daten: null }, aktualisierung = null, extra = 'null', lesend = true } = {}) {
   const state = { route: { view: 'kunden', params: new URLSearchParams(query) } };
   const vorher = state.route.params.toString();
   const api = vm.runInNewContext(`${quelle}\n({html:viewKundenBestellungen(), gefiltert:bestellzeileGefiltert(kunden.bestellungen.zeilen,state.route.params), params:state.route.params.toString(), extra:(${extra})})`, { 
@@ -37,7 +37,7 @@ function ansicht(query = 'tab=bestellungen', zeilen = [], { belege = { daten: nu
     belege, ensureBelege: () => {}, darfAnsicht: () => true, laufStand: d => (d?.letzterLauf?.alt ? { text: 'Postfach zuletzt gelesen vor 6 Stunden', ton: 'warn' } : { text: '', ton: '' }),
     bestellArtPasst, shopBestellarbeit, bestellZahlungOffen,
     bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit,
-    esc, plural, istNurLesend: () => true, fmtDateTime: () => '', fmtDate: () => '', geldText: () => '',
+    esc, plural, istNurLesend: () => lesend, fmtDateTime: () => '', fmtDate: () => '', geldText: () => '',
     statusText: () => '', ZAHLUNG_TEXT: {}, emptyState: text => text,
     bestellinhalt: () => ({ muster: { anzahl: 0 }, ware: { anzahl: 0 } }),
   });
@@ -280,4 +280,42 @@ test('Liefertermin an den Kunden: alle Artikel mit demselben Termin in einem Sat
   assert.equal(haken([z({ l1: kw51, l2: kw51 }, { verlaufNotizen: notiz })]), true);
   const neu = ab('2027-01-15', { woche: 2, jahr: 2027 });
   assert.equal(haken([z({ l1: neu, l2: neu }, { verlaufNotizen: notiz })]), false, 'neuer Termin: der alte Vermerk gilt nicht mehr');
+});
+
+test('AB-Abgleich an der Bestellung: Abweichung gelb und unter "Wir sind dran", nicht Pruefbares leise, passt nur als Zeichen; ohne Ergebnis aendert sich nichts', () => {
+  const befunde = {
+    ABW: { stand: 'abweichung', verglichen: [], nichtVerglichen: [], zeilen: [{ art: 'abweichung', text: 'Testteppich: Menge weicht ab <1>' }, { art: 'offen', text: 'Farbe nicht prüfbar' }] },
+    OFFEN: { stand: 'offen', verglichen: [], nichtVerglichen: [], auch: ['#9009'], zeilen: [{ art: 'offen', text: 'Artikel nicht prüfbar' }, { art: 'offen', text: 'Zweiter Punkt' }] },
+    HINW: { stand: 'hinweis', verglichen: [], nichtVerglichen: [], zeilen: [{ art: 'hinweis', text: 'mehr bestätigt als bestellt' }] },
+    PASST: { stand: 'passt', verglichen: ['Menge', 'Maß'], nichtVerglichen: ['Artikelnummer'], zeilen: [] } };
+  const belege = mit => ({ daten: { verfuegbar: true, belege: Object.keys(befunde).map(id => ({ id: `b-${id}`, viewUrl: `https://mail.example/${id}` })),
+    abweichungen: Object.keys(befunde).map(id => ({ art: 'ab_pruefen', orderId: id, orderName: id, belegId: `b-${id}`, datum: '2026-10-21', positionen: [{ lineItemId: 'L1', titel: 'Testteppich' }], ...(mit ? { befund: befunde[id] } : {}) })) } });
+  const zeilen = Object.keys(befunde).map(id => warenZeile(id, [wp('L1')], { L1: { status: 'bestellt', bestelltAm: new Date().toISOString() } }));
+  const zeig = (opt, query = 'tab=bestellungen') => ansicht(query, zeilen, { lesend: false, ...opt }).html;
+  const ohne = zeig({ belege: belege(false) });
+  assert.equal(ohne, zeig({ belege: { daten: { verfuegbar: true, belege: [], abweichungen: [] } } }), 'Schalter aus: kein Zeichen anders');
+  assert.doesNotMatch(ohne, /bq-abgleich|AB weicht ab/);
+
+  const html = zeig({ belege: belege(true) });
+  const [dran, wartet] = html.split('<section class="bq-wartet">');
+  assert.match(dran, /AB weicht ab/);
+  assert.match(dran, /class="bq-ab-warn">Testteppich: Menge weicht ab &lt;1&gt;</);
+  assert.match(dran, /class="bq-ab-leise">Farbe nicht prüfbar</);
+  assert.equal(dran.split('data-ls-ab-beleg="b-ABW" data-af-order="ABW" data-af-item="L1"').length - 1, 2, 'Tabelle und Karte');
+  assert.doesNotMatch(wartet, /bq-ab-warn|AB weicht ab/, 'Warnfarbe nur fuer Abweichungen');
+  assert.match(wartet, /AB nicht ganz prüfbar: Artikel nicht prüfbar \(\+1\)/);
+  assert.match(wartet, /class="bq-ab-leise">AB mit Hinweis: mehr bestätigt als bestellt</);
+  assert.doesNotMatch(wartet, /data-ls-ab-beleg|AB verglichen/, 'Einzeiler bleiben Einzeiler');
+
+  const auf = ansicht('tab=bestellungen', zeilen, { lesend: false, belege: belege(true), extra: "(kunden.erweitert.add('OFFEN'), kunden.bestellungen.zeilen.map(z => abgleichHtml(z)).join(''))" }).extra;
+  assert.match(auf, /Zweiter Punkt/);
+  assert.match(auf, /gilt auch für #9009/);
+  assert.match(auf, /data-ls-ab-beleg="b-OFFEN"/);
+  assert.match(auf, /class="bq-ab-leise"[^>]*>AB verglichen: Menge, Maß/);
+  const lesen = zeig({ belege: belege(true), lesend: true });
+  assert.match(lesen, /AB weicht ab/);
+  assert.doesNotMatch(lesen, /data-ls-ab-beleg/);
+  // geprueft und vermerkt: der Hinweis verschwindet sofort, nicht erst mit dem naechsten Abruf der Belege
+  const geprueft = zeilen.map(z => ({ ...z, positionsstatus: { L1: { ...z.positionsstatus.L1, beschaffung: { ab: { nummer: '1' } } } } }));
+  assert.doesNotMatch(ansicht('tab=bestellungen', geprueft, { belege: belege(true) }).html, /bq-abgleich|AB weicht ab/);
 });

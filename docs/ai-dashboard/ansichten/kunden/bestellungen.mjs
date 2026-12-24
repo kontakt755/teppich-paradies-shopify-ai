@@ -95,11 +95,39 @@ function stornoIds() {
   return d?.verfuegbar ? new Set((d.abweichungen || []).filter(a => a.art === 'storno').map(a => a.orderId)) : null;
 }
 
+/** Ergebnisse des AB-Abgleichs zu einer Bestellung: nur mit Schalter `ab-abgleich` und nur, solange eine Position der AB noch nicht geprueft ist. */
+const abBefunde = z => (belege.daten?.verfuegbar ? belege.daten.abweichungen || [] : []).filter(a => a.art === 'ab_pruefen' && a.befund && a.orderId === z.orderId
+  && (a.positionen || []).some(p => !z.positionsstatus?.[p.lineItemId]?.beschaffung?.ab));
+const mitAbgleich = z => (abBefunde(z).some(a => a.befund.stand === 'abweichung') ? { ...z, abWeichtAb: true } : z);
+/**
+ * AB-Abgleich an der Bestellung: Abweichungen in Warnfarbe mit jedem Punkt, nicht Pruefbares leise in einer Zeile (alle Punkte erst
+ * aufgeklappt), "passt" nur als leises Zeichen. "AB prüfen…" oeffnet den vorhandenen Dialog (ansichten/einkauf/lieferantenstand.mjs).
+ */
+function abgleichHtml(z, { kurz = false } = {}) {
+  if (z.storniert) return '';
+  const auf = kunden.erweitert.has(z.orderId);
+  return abBefunde(z).map((a) => {
+    const f = a.befund;
+    if (f.stand === 'passt') return kurz ? '' : `<div class="bq-ab bq-abgleich"><span class="bq-ab-leise">AB verglichen: ${esc((f.verglichen || []).join(', '))} passt${f.nichtVerglichen?.length ? ` (${esc(f.nichtVerglichen.join(', '))} nicht verglichen)` : ''}</span></div>`;
+    const abweichung = f.stand === 'abweichung';
+    // Stand 'hinweis': z. B. eine Position mehr bestaetigt als bestellt - lesbar, aber keine Abweichung.
+    const wort = f.stand === 'hinweis' ? 'mit Hinweis' : 'nicht ganz prüfbar';
+    const zeilen = f.zeilen || [];
+    const punkte = abweichung || auf ? zeilen.map(x => `<div class="${x.art === 'abweichung' ? 'bq-ab-warn' : 'bq-ab-leise'}">${esc(x.text)}</div>`).join('')
+      : `<span class="bq-ab-leise">AB ${wort}: ${esc(zeilen[0]?.text || '')}${zeilen.length > 1 ? ` (+${zeilen.length - 1})` : ''}</span>`;
+    const kopf = abweichung || auf ? `<div class="bq-ab-leise">AB vom ${esc(fmtDate(a.datum))}${abweichung ? '' : ` ${wort}`}${f.auch?.length ? ` · gilt auch für ${esc(f.auch.join(', '))}` : ''}</div>` : '';
+    const link = (belege.daten.belege || []).find(b => b.id === a.belegId)?.viewUrl;
+    const knoepfe = !(abweichung || auf) ? '' : `<div class="bq-neben">${link ? `<a class="btn btn-sm btn-ghost" href="${esc(link)}" target="_blank" rel="noopener noreferrer">AB ansehen</a>` : ''}${istNurLesend() ? '' : (a.positionen || [])
+      .map(p => ` <button type="button" class="btn btn-sm" data-ls-ab-beleg="${esc(a.belegId)}" data-af-order="${esc(a.orderId)}" data-af-item="${esc(p.lineItemId)}">${esc(a.positionen.length > 1 ? `AB prüfen: ${p.titel || 'Position'}` : 'AB prüfen…')}</button>`).join('')}</div>`;
+    return `<div class="bq-ab bq-abgleich">${kopf}${punkte}${knoepfe}</div>`;
+  }).join('');
+}
+
 /**
  * Die eine Ampel je Bestellung (Benutzer 04.12.2026, Regel: bestellAmpel in lib/shop-bestellarbeit.mjs):
  * Punkt vorn, daneben immer Grund (Plakette) und Handgriff - Farbe steht nie allein. Ruhig bleibt ohne Farbe.
  */
-const ampelVon = z => z.bestellAmpel || bestellAmpel(z, { lieferantName, lieferzeitFuer, stornos: stornoIds() });
+const ampelVon = z => z.bestellAmpel || bestellAmpel(mitAbgleich(z), { lieferantName, lieferzeitFuer, stornos: stornoIds() });
 const ampelPunkt = z => { const s = ampelVon(z).stufe; return `<span class="bq-punkt${s ? ` ${s}` : ''}" aria-hidden="true"></span>`; };
 function ampelGrund(z) {
   const a = ampelVon(z);
@@ -171,7 +199,7 @@ function bestellzeileGefiltert(zeilen, params) {
   }[sort] || (z => z.datum || '');
   // Die Ampel je Zeile einmal rechnen - Sortierung, Abschnitt und Anzeige lesen dasselbe Ergebnis.
   const stornos = stornoIds();
-  liste = liste.map(z => ({ ...z, bestellAmpel: bestellAmpel(z, { lieferantName, lieferzeitFuer, stornos, art }) }));
+  liste = liste.map(mitAbgleich).map(z => ({ ...z, bestellAmpel: bestellAmpel(z, { lieferantName, lieferzeitFuer, stornos, art }) }));
   // Voreinstellung: rot, dann gelb, dann ruhig; je Stufe die aelteste zuerst.
   if (sort === 'wichtigkeit') return sortiereNachAmpel(liste);
   const vz = dir === 'asc' ? 1 : -1;
@@ -557,7 +585,7 @@ function bestellzeileHtml(z, { kompakt = false } = {}) {
   return `<tr class="bq-row${kompakt ? ' bq-kompakt' : ''}${offenKlasse}${inhalt ? ' mit-inhalt' : ''}" data-bq-toggle="${esc(z.orderId)}" tabindex="0" role="button" aria-expanded="${kunden.erweitert.has(z.orderId)}" aria-label="Bestellung ${esc(z.orderName)} von ${esc(z.kundenname)} auf- oder zuklappen">
       <td data-l="Bestellnr.">${ampelPunkt(z)}${hakenKnopf(z)}<a href="${esc(z.adminUrl)}" target="_blank" rel="noopener">${esc(z.orderName)}</a>${neuBadge(z)}${z.testbestellung ? ' <span class="badge plain">Test</span>' : ''}</td>
       <td data-l="Kunde">${z.kundenSchluessel ? `<a href="#" data-kunden-open="${esc(z.kundenSchluessel)}">${wertText(z.kundenname)}</a>` : wertText(z.kundenname)}${kompakt && !offen ? ` <span class="small muted">· ${fmtDate(z.datum)}</span>` : `<div class="small muted">${fmtDateTime(z.datum)} · ${betragText(z)}</div>`}${rueckrufMarke(z)}${grund}</td>
-      <td data-l="Stand">${ampelGrund(z)}${lieferzeitChip(z) ? `<div>${lieferzeitChip(z)}</div>` : ''}<span class="bq-fortschritt ${pk}">${esc(ampelVon(z).wort && !ampelVon(z).stufe ? ampelVon(z).wort : arbeitsstand(z).stand)}</span>${z.zahlungsstatus !== 'PAID' ? `<div class="small">${statusText(z.zahlungsstatus, ZAHLUNG_TEXT)}</div>` : ''}${abInfoHtml(z, { kurz: kompakt && !offen })}</td>
+      <td data-l="Stand">${ampelGrund(z)}${lieferzeitChip(z) ? `<div>${lieferzeitChip(z)}</div>` : ''}<span class="bq-fortschritt ${pk}">${esc(ampelVon(z).wort && !ampelVon(z).stufe ? ampelVon(z).wort : arbeitsstand(z).stand)}</span>${z.zahlungsstatus !== 'PAID' ? `<div class="small">${statusText(z.zahlungsstatus, ZAHLUNG_TEXT)}</div>` : ''}${abInfoHtml(z, { kurz: kompakt && !offen })}${abgleichHtml(z, { kurz: kompakt && !offen })}</td>
       <td data-l="Nächster Schritt">${handgriffHtml(z)}</td>
     </tr>
     ${inhalt ? `<tr class="bq-inhalt${offenKlasse}" data-bq-toggle="${esc(z.orderId)}"><td colspan="4">${inhalt}</td></tr>` : ''}
@@ -572,7 +600,7 @@ function bestellzeileKarte(z, gruppiert = false, { kompakt = false } = {}) {
   // Einzeiler: Nummer, Kunde und worauf gewartet wird - Details erst nach dem Antippen.
   if (kompakt && !offen) return `<div class="row bq-karte bq-kompakt" data-bq-toggle="${esc(z.orderId)}" tabindex="0" role="button" aria-expanded="false" aria-label="Bestellung ${esc(z.orderName)} von ${esc(z.kundenname || 'unbekannt')} aufklappen">
     <div><div class="t">${ampelPunkt(z)}${esc(z.orderName)} · ${wertText(z.kundenname)}</div>
-      <div class="m">${esc(a.wort || arbeitsstand(z).stand)} · ${esc(klartext(arbeitsstand(z).naechstes))}</div>${lieferzeitChip(z) ? `<div>${lieferzeitChip(z)}</div>` : ''}${abInfoHtml(z, { kurz: true })}</div>
+      <div class="m">${esc(a.wort || arbeitsstand(z).stand)} · ${esc(klartext(arbeitsstand(z).naechstes))}</div>${lieferzeitChip(z) ? `<div>${lieferzeitChip(z)}</div>` : ''}${abInfoHtml(z, { kurz: true })}${abgleichHtml(z, { kurz: true })}</div>
     <div class="r"><span class="small muted">▼</span></div>
   </div>`;
   // Eine abgegrenzte Karte je Bestellung (Inhaber 04.12.2026): oben eine Zeile - Punkt, Nummer, Kunde,
@@ -587,7 +615,7 @@ function bestellzeileKarte(z, gruppiert = false, { kompakt = false } = {}) {
         <div class="bq-schritt">${handgriffHtml(z, { fett: true })}</div>
       </div>
       <div class="bq-plaketten">${ampelPlaketten(z)}${lieferzeitChip(z)}<span class="bq-fortschritt bq-stand ${pk}">${esc(arbeitsstand(z).stand)}</span></div>
-      ${abInfoHtml(z)}
+      ${abInfoHtml(z)}${abgleichHtml(z)}
       ${rueckrufMarke(z)}${inhalt ? `<div class="bq-inhalt-mobil">${inhalt}</div>` : ''}
     </div>
     <div class="r"><span class="small muted">${offen ? 'zuklappen ▲' : 'Details ▼'}</span></div>
