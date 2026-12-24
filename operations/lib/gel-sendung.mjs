@@ -8,7 +8,7 @@ import { berechnePackhilfe } from '../../docs/ai-dashboard/lib/packhilfe.mjs';
 export const GEL_REGELN = Object.freeze({
   kernCm: 7,
   zugabeCm: 2,
-  kernKgJeM: 0.5,   // 7-cm-Pappkern, Vergleichswert Versandhuelse 2,5 mm Wand; erste echte Rolle nachwiegen
+  kernKgJeM: 0.5,   // 7-cm-Pappkern, Vergleichswert Versandhuelse 2,5 mm Wand; Rollen werden nie gewogen (Benutzer 09.12.2026)
   folieKgJeM: 0.1,
   rolleMaxKg: 35,
   service: '2',     // Express 48, wie bisher von Hand gebucht

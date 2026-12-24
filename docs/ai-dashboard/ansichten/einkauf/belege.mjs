@@ -21,7 +21,7 @@ import { istNurLesend } from '../../kern/sitzung.mjs';
 import { lieferantName as lieferantAnzeige } from '../../lib/einkauf-lieferanten.mjs';
 import { render } from '../../kern/render.mjs';
 import { emptyState, stoerungState } from '../../bausteine/karten.mjs';
-import { ART_LABEL, ART_KURZ, STAND_LABEL, SHOPIFY_LABEL, FREEMAIL, adresseVon, belegArbeit as arbeitAus, belegFilter } from '../../lib/lieferbelege.mjs';
+import { ART_LABEL, ART_KURZ, STAND_LABEL, SHOPIFY_LABEL, FREEMAIL, adresseVon, belegArbeit as arbeitAus, belegFilter, belegAgNummern, stornosOhneBestellung } from '../../lib/lieferbelege.mjs';
 import { preisZeile } from '../../lib/einkauf-ueber-verkauf.mjs';
 import { textDialog } from '../../bausteine/text-dialog.mjs';
 
@@ -45,7 +45,7 @@ export function ensureBelege({ neu = false } = {}) {
     belege.geladenAm = Date.now();
   }).finally(() => {
     belege.laedt = false;
-    if (['einkauf', 'heute', 'kunden'].includes(state.route.view)) render();
+    if (['einkauf', 'heute', 'kunden', 'zuschnitt'].includes(state.route.view)) render();
   });
 }
 
@@ -113,6 +113,14 @@ export function preiswarnungHtml(orderId) {
     <div class="ab-knoepfe">${vertreterKnopf(a, '')}</div></div>`).join('');
 }
 
+/** Ergebnis des AB-Abgleichs (operations/lib/ab-abgleich.mjs) neben "AB pruefen": der Server schickt es nur mit Schalter `ab-abgleich`. */
+export function abBefundHtml(f) {
+  if (!f) return '';
+  if (f.stand === 'passt') return `<div>Automatisch verglichen und passend: ${esc((f.verglichen || []).join(', '))}.${f.nichtVerglichen?.length ? ` ${esc(f.nichtVerglichen.join(', '))} nicht verglichen.` : ''} Alles andere bitte selbst ansehen, auch Lieferweg und Zuschläge.</div>`;
+  // Nur eine Abweichung warnt; Hinweise und nicht Pruefbares daneben bleiben normaler Text.
+  return (f.zeilen || []).map(z => `<div${z.art === 'abweichung' ? ' class="bl-warn"' : ''}>${esc(z.text)}</div>`).join('');
+}
+
 function abweichungHtml(a) {
   const b = belegVon(a.belegId);
   const lesend = istNurLesend();
@@ -132,7 +140,7 @@ function abweichungHtml(a) {
     const knoepfe = lesend ? '' : (a.positionen || []).map(p => `<button type="button" class="btn btn-sm" data-ls-ab-beleg="${esc(a.belegId)}" data-af-order="${esc(a.orderId)}" data-af-item="${esc(p.lineItemId)}">${esc((a.positionen.length > 1 ? `AB prüfen: ${p.titel || 'Position'}` : 'AB prüfen…'))}</button>`).join('');
     return zeile({
       ton: 'warn', titel: `Auftragsbestätigung von ${wer} zu ${esc(auftragText(a.orderId))}`,
-      kontext: `${fmtDate(a.datum)}${b ? ` · „${esc(b.betreff)}“` : ''} · noch nicht geprüft. Menge, Maße, Lieferweg und Zuschläge mit unserer Bestellung vergleichen.`,
+      kontext: `${fmtDate(a.datum)}${b ? ` · „${esc(b.betreff)}“` : ''} · noch nicht geprüft. Menge, Maße, Lieferweg und Zuschläge mit unserer Bestellung vergleichen.${abBefundHtml(a.befund)}`,
       knoepfe: `${gmailKnopf(b)}${knoepfe}${zum}${erledigt}`,
     });
   }
@@ -148,6 +156,23 @@ function abweichungHtml(a) {
     kontext: `${fmtDate(a.datum)} · bei uns noch „Bestellt“. Ist die Ware da, im Einkauf auf „Geliefert an uns“ setzen${a.nurMuster ? '' : ' – geht sie direkt an den Kunden, auf „An Kunden raus“'}.`,
     knoepfe: `${gmailKnopf(b)}${zum}${erledigt}`,
   });
+}
+
+/**
+ * Abschnitt "Storno ohne Bestellung" ueber der Bestellliste (dorthin fuehrt der Storno-Link auf "Heute"): Datum, Lieferant, Betreff und
+ * "Storno erledigt" - derselbe Klick und Serverweg wie an der Bestellung, nur ohne orderId (der ganze Beleg ist erledigt).
+ */
+export function stornoOhneBestellungHtml(d = belege.daten) {
+  const liste = stornosOhneBestellung(d);
+  if (!liste.length) return '';
+  const frage = b => `Storno von ${absenderText(b)} vom ${fmtDate(b.datum)} abhaken? Es steht dann nicht mehr hier und auf „Heute“. Mit dem Klick geht keine Nachricht raus. Zurücknehmen geht im Control Center nicht.`;
+  return `<section class="bl-abschnitt"><h3 class="bq-abschnitt">Storno ohne Bestellung <span class="small muted">· ${liste.length}</span></h3>
+    <p class="small muted">Der Lieferant hat storniert oder kann nicht liefern – Ware oder Muster. Die Mail ist keiner Bestellung zugeordnet. Mail lesen – betrifft es einen Kunden, ihn informieren – dann abhaken.</p>
+    <ul class="bl-liste">${liste.map(b => zeile({
+    ton: 'crit', titel: `${esc(fmtDate(b.datum))} · ${esc(absenderText(b))}`,
+    kontext: `„${esc(b.betreff || '(ohne Betreff)')}“${b.zuordnung.stufe === 'vorschlag' ? ` · vielleicht ${esc(b.zuordnung.orderIds.map(auftragText).join(' oder '))}` : ''}`,
+    knoepfe: `${gmailKnopf(b)}${istNurLesend() ? '' : `<button type="button" class="btn btn-sm" data-bl-erledigt="${esc(b.id)}" data-bl-frage="${esc(frage(b))}">Storno erledigt</button>`}`,
+  })).join('')}</ul></section>`;
 }
 
 function vorschlagHtml(b) {
@@ -187,7 +212,8 @@ function ohneHtml(ohne) {
     const kannAbsender = !lesend && domain && !FREEMAIL.includes(domain);
     const zeilen = liste.map(b => zeile({
       titel: `${esc(ART_LABEL[b.art] || 'Schreiben')} · ${esc(fmtDate(b.datum))}`,
-      kontext: `„${esc(b.betreff)}“${b.refs?.kommission ? ` · Kommission ${esc(b.refs.kommission)}` : ''}`,
+      // Angebotsnummer aus Lexware: der Beleg gehoert dann zu einem Laden-Auftrag (nur Anzeige, keine Zuordnung).
+      kontext: `${belegAgNummern(b).length ? `<b>Laden-Auftrag ${esc(belegAgNummern(b).join(', '))}</b> · ` : ''}„${esc(b.betreff)}“${b.refs?.kommission ? ` · Kommission ${esc(b.refs.kommission)}` : ''}`,
       knoepfe: lesend ? gmailKnopf(b) : `<button type="button" class="btn btn-sm" data-bl-zuordnen="${esc(b.id)}">Zuordnen…</button>
         <button type="button" class="btn btn-sm btn-ghost" data-bl-keinshop="${esc(b.id)}">Kein Shop-Auftrag</button>${gmailKnopf(b)}`,
     })).join('');
@@ -265,7 +291,7 @@ function zuordnungText(b) {
 
 function alleHtml(d) {
   const q = (state.route.params.get('blq') || '').trim().toLowerCase();
-  const passt = b => !q || [b.betreff, absenderText(b), b.refs?.kommission, ART_LABEL[b.art], ...b.zuordnung.orderIds.map(auftragText)]
+  const passt = b => !q || [b.betreff, absenderText(b), b.refs?.kommission, ...belegAgNummern(b), ART_LABEL[b.art], ...b.zuordnung.orderIds.map(auftragText)]
     .some(v => String(v || '').toLowerCase().includes(q));
   const liste = d.belege.filter(passt);
   const seite = Math.max(1, Number(state.route.params.get('blp')) || 1);
@@ -471,6 +497,7 @@ export function einkaufKlickBelege(ev) {
   if (ds.blZuordnen) { oeffneZuordnen(b); return true; }
   if (ds.blWaehlen) { oeffneZuordnen(b, { nur: b.zuordnung.orderIds }); return true; }
   // Erledigt an einer Abweichung gilt fuer diese Bestellung (ein Sammelbeleg kann mehrere betreffen).
+  if (ds.blErledigt && ds.blFrage && !window.confirm(ds.blFrage)) return true;
   if (ds.blErledigt) aktion(k, { aktion: 'erledigt', mailId: id, ...(ds.blOrder ? { orderId: ds.blOrder } : {}) }, 'Erledigt');
   else if (ds.blAnnehmen) {
     // Ein Vorschlag mit einer Bestellung: ein Klick. Unbekannter Absender und mehrere Lieferanten: Dialog.

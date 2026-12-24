@@ -424,3 +424,61 @@ test('rechnungenPruefen: Abweichung aus aelteren Leseregeln wird einmal neu gepr
   const e2 = leseErgebnisse(ergebnissePfad(dir)).rechnungen[sha];
   assert.deepEqual([e2.ergebnis, e2.abweichungen[0].differenz, e2.gemeldetAm], ['abweichung', 27.55, '2026-12-11T09:00:00Z']);
 });
+
+// Ganzer Lauf ueber mehrere Lieferanten und Belegarten ohne Vorgangsmuster und ohne Kettler-Eintrag. Die erwarteten
+// Eintraege stammen aus dem Stand vor der Vorgangszuordnung; dieser Test lief dort unveraendert gruen. Er faellt auch,
+// wenn ein Leser fuer einen Lieferanten die Belege eines anderen abfaengt ("Vorgang:" und "Warenwert:" stehen auf vielen).
+test('rechnungenPruefen: Einstellung ohne Vorgangsmuster und Kettler - jeder Eintrag Feld fuer Feld wie bisher', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rp-heute-'));
+  const ordner = path.join(dir, 'belege-archiv', '2026', '11');
+  fs.mkdirSync(ordner, { recursive: true });
+  const mitVorgang = t => t.replace('Auftrag: 7 700 123', 'Vorgang: 7700123').replace('Summe Positionen ', 'Warenwert: ');
+  const abMitVorgang = AB.replace('Auftragsbestätigung Nr. 7700123', 'Auftragsbestätigung  Vorgang: 7700123').replace('Summe Positionen netto', 'Warenwert:');
+  const sammel = '  VORGANG:  0101\n  Pos. 00500    8,00  m2   12,00    96,00 EUR\n  Testvelours\n  Warenwert :  96,00 EUR';
+  const faelle = {
+    passt: { text: rechnung() },
+    teurer: { text: rechnung({ preis1: '11,00', betrag1: '220,00', summe: '263,90' }) },
+    xml: { text: '', xml: CII([['4000000000017', 'Testvelours Sand 400 cm', '20.00', '10.50', '210.00']], '210.00') },
+    vorgangPasst: { text: mitVorgang(rechnung()), von: 'lieferant-y.example' },
+    vorgangTeurer: { text: mitVorgang(rechnung({ preis1: '11,00', betrag1: '220,00', summe: '263,90' })), von: 'lieferant-y.example' },
+    andereDomain: { text: rechnung(), von: 'rechnung-z.example' },
+    sammel: { text: sammel, von: 'rechnung-a.example' },
+    kettler: { text: 'Ketteln Teppich 10,00 lfdm 1,70 17,00 EUR', von: 'kettler.example' },
+  };
+  const belege = Object.entries(faelle).map(([name, x], i) => {
+    fs.writeFileSync(path.join(ordner, `${name}.pdf`), name);
+    if (x.xml) fs.writeFileSync(path.join(ordner, `${name}.xml`), x.xml);
+    return { datei: `${name}.pdf`, ...(x.xml ? { xmlDatei: `${name}.xml` } : {}), sha256: String(i).repeat(64), rolle: 'rechnung', art: 'rechnung', format: 'pdf', anbieter: 'Lieferant', anbieterSchluessel: x.von || 'lieferant-x.example', datum: '2026-11-19T08:00:00Z', rechnungsnummer: `R-${i}`, brutto: null, mailId: `m${i}` };
+  });
+  fs.writeFileSync(path.join(ordner, 'manifest.json'), JSON.stringify({ belege }));
+  fs.mkdirSync(path.join(dir, 'lieferbelege'));
+  const abMail = (id, domain, nummer) => ({ id, art: 'ab', domain, von: `ab@${domain}`, datum: '2026-11-01T08:00:00Z', refs: { belegnummer: nummer }, anhaenge: [`${nummer.replace('/', '_')}.pdf`] });
+  fs.writeFileSync(path.join(dir, 'lieferbelege', 'belege.json'), JSON.stringify({ version: 1, belege: {
+    x1: abMail('x1', 'lieferant-x.example', '7700123'), y1: abMail('y1', 'lieferant-y.example', '7700123'), a1: abMail('a1', 'lieferant-a.example', 'KD777/0101'),
+  }, absender: {}, geprueft: {}, laeufe: [] }));
+  fs.mkdirSync(path.dirname(einstellungenPfad(dir)), { recursive: true });
+  fs.writeFileSync(einstellungenPfad(dir), JSON.stringify({ warenlieferanten: { 'rechnung-z.example': 'lieferant-x.example', 'rechnung-a.example': null } }));
+  await rechnungenPruefen({
+    privatDir: dir, monat: '2026-11', schreiben: true, jetzt, senden: async () => assert.fail('keine Mail'),
+    analyse: inhalt => ({ text: faelle[String(inhalt)].text }), texte: async offen => Object.fromEntries(offen.map(o => [o.id, [o.id === 'y1' ? abMitVorgang : AB]])),
+  });
+  const rechnungen = leseErgebnisse(ergebnissePfad(dir)).rechnungen;
+  const preis = { position: 'Testvelours Sand 400 cm', art: 'preis', ab: 10.5, rechnung: 11, differenz: 10, menge: 20 };
+  const soll = {
+    passt: { ergebnis: 'passt', abweichungen: [], abIds: ['x1'], quelle: 'pdf-text' },
+    teurer: { ergebnis: 'abweichung', abweichungen: [preis], abIds: ['x1'], quelle: 'pdf-text' },
+    xml: { ergebnis: 'passt', abweichungen: [], abIds: ['x1'], quelle: 'xml' },
+    vorgangPasst: { ergebnis: 'passt', abweichungen: [], abIds: ['y1'], quelle: 'pdf-text' },
+    vorgangTeurer: { ergebnis: 'abweichung', abweichungen: [preis], abIds: ['y1'], quelle: 'pdf-text' },
+    andereDomain: { ergebnis: 'passt', abweichungen: [], abIds: ['x1'], quelle: 'pdf-text' },
+    sammel: { ergebnis: 'nicht_pruefbar', grund: 'keine AB gefunden', abweichungen: [], abIds: [], quelle: null },
+  };
+  assert.deepEqual(Object.values(rechnungen).map(e => e.datei).sort(), Object.keys(soll).map(n => `${n}.pdf`).sort(), 'der Kettler wird nicht geprueft');
+  for (const b of belege.filter(x => soll[x.datei.slice(0, -4)])) {
+    const { pruefStand, ...e } = rechnungen[b.sha256];
+    assert.deepEqual(e, {
+      schluessel: b.sha256.slice(0, 16), monat: '2026-11', datei: b.datei, anbieter: b.anbieter, anbieterSchluessel: b.anbieterSchluessel,
+      eingang: b.datum, nummer: b.rechnungsnummer, brutto: null, mailId: b.mailId, ...soll[b.datei.slice(0, -4)], geprueftAm: jetzt.toISOString(), gemeldetAm: null,
+    }, b.datei);
+  }
+});

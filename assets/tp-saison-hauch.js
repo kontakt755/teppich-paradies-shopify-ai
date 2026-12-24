@@ -60,10 +60,14 @@
       x.save(); x.globalAlpha = o; x.fillStyle = p.f; x.translate(p.x, p.y); FORM[p.art](p.r, a); x.restore();
     });
   }
-  function lauf(n) { raf = requestAnimationFrame(lauf); if (n - letzt < 14) return; var dt = letzt ? Math.min(.05, (n - letzt) / 1000) : 0; letzt = n; male(dt); }
-  function takt() { var an = sicht && !document.hidden && !ruhig.matches; if (an && !raf) { letzt = 0; raf = requestAnimationFrame(lauf); } else if (!an && raf) { cancelAnimationFrame(raf); raf = 0; } }
+  function lauf(n) { raf = requestAnimationFrame(lauf); if (n - letzt < 30) return; /* hoechstens 30 Bilder je Sekunde */ var dt = letzt ? Math.min(.05, (n - letzt) / 1000) : 0; letzt = n; male(dt); }
+  function takt() { var an = los && sicht && !document.hidden && !ruhig.matches; if (an && !raf) { letzt = 0; raf = requestAnimationFrame(lauf); } else if (!an && raf) { cancelAnimationFrame(raf); raf = 0; } }
   var ro = new ResizeObserver(lage); ro.observe(leiste); ro.observe(kopf);
   new IntersectionObserver(function (e) { sicht = e[e.length - 1].isIntersecting; takt(); }).observe(c);
   document.addEventListener('visibilitychange', takt); if (ruhig.addEventListener) ruhig.addEventListener('change', takt);
+  /* Bewegung erst nach dem Laden der Seite, im Leerlauf (Hauptthread am Handy, Lighthouse 23.12.) */
+  var los = false;
+  function freigeben() { (window.requestIdleCallback || function (f) { return setTimeout(f, 200); })(function () { los = true; takt(); }, { timeout: 3000 }); }
+  if (document.readyState === 'complete') freigeben(); else window.addEventListener('load', freigeben, { once: true });
   lage(); takt();
 })();

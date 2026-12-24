@@ -38,7 +38,7 @@ function malen(name, breite, hoehe, bilder = 60, dt = 0.2, nur = null, lage = {}
   class Beobachter { observe() {} }
   const fenster = {
     matchMedia: () => ({ matches: false, addEventListener() {} }), devicePixelRatio: 2, performance,
-    requestAnimationFrame: () => 1, cancelAnimationFrame() {}, ResizeObserver: Beobachter, IntersectionObserver: Beobachter,
+    requestAnimationFrame: () => 1, cancelAnimationFrame() {}, addEventListener() {}, ResizeObserver: Beobachter, IntersectionObserver: Beobachter,
     document: {
       createTreeWalker: (n) => { let i = 0; return { nextNode: () => i++ === 0, currentNode: n }; },
       createRange: () => { let r; return { selectNodeContents: (n) => { r = lage.ohneTextknoten ? kasten(0, 0, 0, 0) : n.r; }, getBoundingClientRect: () => r }; },
@@ -102,4 +102,80 @@ test('Leiste: jede waehlbare Saison hat Szene und Farben, Grundlage laedt vor de
   }
   assert.ok(leiste.indexOf("'tp-saison.js'") > 0 && leiste.indexOf("'tp-saison.js'") < leiste.indexOf("'tp-saison-' | append"));
   assert.match(leiste, /s\.async = false/);
+});
+
+// Befund 23.12. (Lighthouse, Handy): die Leiste malte ab Seitenstart bis zu 60 Bilder je Sekunde und kostete
+// 2,3 bis 3,0 s Hauptthread auf jeder Seite. Jetzt: erst nach "load" im Leerlauf, hoechstens 30 Bilder je Sekunde,
+// gleiche Geschwindigkeit (dt bleibt die echte Zeit), still im Hintergrund-Tab und bei "Bewegung reduzieren".
+function takten({ hz = 60, sekunden = 2, verdeckt = false, ruhig = false, datei = 'assets/tp-saison.js', szene = 'winter' } = {}) {
+  const kontext = () => new Proxy({}, {
+    get: (o, k) => (k in o ? o[k] : () => ({ addColorStop() {} })),
+    set: (o, k, v) => { o[k] = v; return true; },
+  });
+  const canvas = () => { const g = kontext(); return { getContext: () => g, style: {}, width: 0, height: 0 }; };
+  const kasten = { left: 0, top: 0, width: 390, height: 50, right: 390, bottom: 50 };
+  const knoten = { clientWidth: 390, clientHeight: 50, offsetHeight: 50, getBoundingClientRect: () => kasten, querySelector: () => ({ appendChild() {} }), querySelectorAll: () => [], appendChild() {}, insertBefore() {}, classList: { add() {}, contains: () => false } };
+  let rafs = [], zeit = 0, idle = [], ladenHoerer = [];
+  const sichtHoerer = [];
+  class Beobachter { constructor(f) { this.f = f; } observe() { sichtHoerer.push(this.f); } }
+  const fenster = {
+    matchMedia: (q) => ({ matches: ruhig && /reduced-motion/.test(q), addEventListener() {} }), devicePixelRatio: 2, performance,
+    requestAnimationFrame: (f) => { rafs.push(f); return rafs.length; }, cancelAnimationFrame() {},
+    requestIdleCallback: (f) => { idle.push(f); return 1; },
+    addEventListener: (t, f) => { if (t === 'load') ladenHoerer.push(f); },
+    ResizeObserver: Beobachter, IntersectionObserver: Beobachter, setTimeout,
+    getComputedStyle: () => ({ getPropertyValue: () => '' }),
+    document: {
+      readyState: 'interactive', hidden: verdeckt,
+      createTreeWalker: () => ({ nextNode: () => false }), createRange: () => ({ selectNodeContents() {}, getBoundingClientRect: () => kasten }),
+      createElement: canvas, addEventListener() {}, querySelector: () => knoten, getElementById: () => knoten,
+      querySelectorAll: (q) => (q === `.tp-tb--${szene}` ? [knoten] : []),
+    },
+  };
+  fenster.window = fenster;
+  vm.createContext(fenster);
+  vm.runInContext(lies(datei), fenster);
+  if (datei === 'assets/tp-saison.js') vm.runInContext(lies(`assets/tp-saison-${szene}.js`), fenster);
+  for (const f of sichtHoerer) f([{ isIntersecting: true }]);
+  const vorLaden = rafs.length;
+  ladenHoerer.forEach((f) => f());
+  const nachLadenVorLeerlauf = rafs.length;
+  idle.splice(0).forEach((f) => f());
+  const e = knoten.tpSaison?.e;
+  const t0 = e ? e.T : 0;
+  let bilder = 0;
+  const schritt = 1000 / hz;
+  for (zeit = schritt; zeit <= sekunden * 1000; zeit += schritt) {
+    const jetzt = rafs.splice(0);
+    const vorher = e ? e.T : 0;
+    jetzt.forEach((f) => f(zeit));
+    if (e && e.T !== vorher) bilder += 1;
+  }
+  return { vorLaden, nachLadenVorLeerlauf, bilder: bilder / sekunden, vergangen: e ? e.T - t0 : 0, offen: rafs.length };
+}
+
+test('Saison-Leiste: Bewegung erst nach dem Laden im Leerlauf, hoechstens 30 Bilder je Sekunde, gleiche Geschwindigkeit', () => {
+  const r = takten({ hz: 60, sekunden: 2 });
+  assert.equal(r.vorLaden, 0, 'vor "load" darf kein Bild angefordert werden');
+  assert.equal(r.nachLadenVorLeerlauf, 0, 'erst im Leerlauf nach "load" starten');
+  assert.ok(r.bilder >= 28 && r.bilder <= 31, `60 Hz: ${r.bilder} Bilder je Sekunde`);
+  assert.ok(Math.abs(r.vergangen - 2) < 0.1, `Szenenzeit ${r.vergangen.toFixed(2)} s statt 2 s: Bewegung waere langsamer`);
+  const s = takten({ hz: 120, sekunden: 2 });
+  assert.ok(s.bilder >= 28 && s.bilder <= 31, `120 Hz: ${s.bilder} Bilder je Sekunde`);
+});
+
+test('Saison-Leiste: kein Zeichnen im verdeckten Tab und bei "Bewegung reduzieren"', () => {
+  for (const lage of [{ verdeckt: true }, { ruhig: true }]) {
+    const r = takten(lage);
+    assert.equal(r.bilder, 0, `${JSON.stringify(lage)}: ${r.bilder} Bilder je Sekunde`);
+    assert.equal(r.offen, 0, `${JSON.stringify(lage)}: Bildanforderung offen`);
+  }
+});
+
+test('Saison-Hauch (Startseite): gleiche Bremse wie die Leiste', () => {
+  const quelle = lies('assets/tp-saison-hauch.js');
+  assert.match(quelle, /n - letzt < 30\)/, 'hoechstens 30 Bilder je Sekunde');
+  assert.match(quelle, /var an = los && sicht/, 'erst nach dem Laden');
+  assert.match(quelle, /addEventListener\('load', freigeben/);
+  assert.match(quelle, /requestIdleCallback/);
 });

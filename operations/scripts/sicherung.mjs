@@ -76,14 +76,27 @@ export const SICHERUNGSPFADE = Object.freeze([
   'ausschreibungen/bietermappe/eckdaten.json',
   // Privates Notizbuch und Laden-Notizen des Sekretaer-Bots (notizbuch.mjs): nur hier, nicht wiederherstellbar.
   'sekretaer/notizen/notizbuch.json', 'sekretaer/laden.json',
-  // Ladenpost: Notizen und Staende je Kunde, Sendekennungen gegen Doppelversand, Signatur - nur hier.
-  'ladenpost-vorgaenge.json', 'ladenpost-gesendet.json', 'ladenpost-signatur.txt', 'ladenpost-bausteine.json',
+  // Ladenpost: Notizen und Staende je Kunde, Sendekennungen gegen Doppelversand, Versand je Empfaenger
+  // (Rueckfrage vor dem Senden), Signatur, wer nicht im Laden ist - nur hier.
+  'ladenpost-vorgaenge.json', 'ladenpost-gesendet.json', 'ladenpost-versand.json', 'ladenpost-signatur.txt', 'ladenpost-bausteine.json', 'ladenpost-abwesend.json',
+  // ... wann die Uebersicht zuletzt offene Mails gemerkt hat (ohne sie faellt eine lange Luecke nicht auf) und der Schalter
+  // der KI-Vorschlaege. Fehlten bis 24.12.2026, weil der Ablagen-Test `dir()` und Dateinamen als Konstante nicht erkannte.
+  'ladenpost-uebersicht.json', 'ladenpost-ki.json',
+  // Laden-Ansicht (operations/lib/laden.mjs): Personen, wer was uebernommen hat, von Hand angelegte To-dos und
+  // "telefonisch erledigt" - nur hier. Fehlten bis 23.12.2026, weil der Ablagen-Test `privat(dir)` nicht erkannte.
+  'laden-personen.json', 'laden-zustaendig.json', 'laden-aufgaben.json', 'laden-telefonisch.json',
+  // Laufzettel je Auftrag (operations/lib/laufzettel.mjs): welche Kalender-Auftraege schon einen Zettel haben.
+  'laufzettel/register.json', 'laufzettel/einstellungen.json',
   // Welche Bestellung schon ins GEL-Portal ging (gel-portal.mjs): ohne sie wuerde jede Sendung ein zweites Mal importiert.
   'sekretaer/gel-portal.json', 'sekretaer/gel-portal-konfig.json',
   // Sendungswaechter: was schon gemeldet ist (sonst ginge nach einer Wiederherstellung alles noch einmal raus).
   'sekretaer/sendungswaechter.json',
   // Angehaltene Fluffy-Auftraege mit Aussenwirkung (w-605): ohne sie gingen wartende Bestaetigungen verloren.
   'fluffy/bestaetigen.json',
+  // Journal der ausgefuehrten Fluffy-Auftraege (Repository tp-fluffy, scripts/ausfuehren.mjs): "jede ID hoechstens
+  // einmal" haengt nur an dieser Datei. Dazu das Protokoll der Postfach-Werkzeuge (tp-postfach-mcp): wer welche Mail
+  // entworfen, archiviert oder verschoben hat. Beide liegen ausserhalb dieses Repositorys, der Ablagen-Test sieht sie nicht.
+  'fluffy/auftraege.jsonl', 'postfach-journal.jsonl',
   // Gemeinsame Packhaken und manuell abgehakte Bestellungen gibt es nur lokal.
   'muster-packen.json', 'muster-grossbrief.json',
   // Freigabe und letzter Stand des Shop-Hinweises "Muster sofort lieferbar" (operations/lib/muster-sofort.mjs).
@@ -136,6 +149,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   // "Fehler melden": Meldungen der Mitarbeiter und ihr Stand in der Werkbank.
   'fehlermeldungen.json',
   'fehlermeldungen-abgleich.json',
+  // ... und die Warteschlange noch nicht in die Werkbank uebertragener Meldungen (operations/lib/fehler-warteschlange.mjs).
+  'fehlermeldungen-warteschlange.json',
   'fehlermeldungen',
   // Social-Media-Modul: taeglicher, in sich stimmiger Abzug der Datenbank
   // (social/lib/ablauf.mjs, sichereDatenbank) und die Upload-Zugaenge. Die
@@ -184,6 +199,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   // Lieferanten-Stammdaten (Bestellweg, Ansprechperson, Kundennummer), die Basisadresse von
   // Lieferant A und die privaten Versandtarife - von Hand gepflegt, nirgends sonst.
   'lieferanten/stammdaten.json',
+  // Von Hand gepflegte Namenslisten und Ausnahmen (scripts/vertraulich-guard.mjs, masstepich:guard): nur hier.
+  'lieferanten/weitere-namen.json', 'vertraulich-guard.json', 'kettelservice/masstepich-konfig.json',
   // Lagerware-Regeln (#1995, operations/lib/lagerware.mjs): von Hand gepflegt, nur hier - fehlt die Datei,
   // geht Ware aus der eigenen Rolle wieder als Bestellung an den Lieferanten.
   'lieferanten/lagerware.json',
@@ -209,6 +226,10 @@ export const SICHERUNGSPFADE = Object.freeze([
   // Stoerungsverlauf der Shop-Wache (Beginn, Ende, Seiten).
   'shopwache/verlauf.jsonl',
   'shopwache/warenkorb-verlauf.jsonl',
+  // SEO-Monitor: Ruhezeiten und Ausschlussliste von Hand gepflegt; Monatsdateien loescht Google nach 16 Monaten.
+  'seo-monitor/ruhezeiten.json',
+  'seo-monitor/rankingchancen-ausschluss.csv',
+  'seo-monitor/monate',
   // Abzug der Mac-Dienste (~/Library/LaunchAgents/net.teppich-paradies.*.plist), den jeder Lauf
   // vor dem Archivieren auffrischt (dienstPlistsAbziehen). Vier davon gibt es ohne Vorlage im
   // Repository (Dashboard, Shop-Wache, Aufgabenwaechter, Lieferantenseiten).
@@ -249,6 +270,7 @@ export function standardRepos(home = os.homedir(), env = process.env) {
  */
 export const NICHT_GESICHERT = Object.freeze({
   'eingang.json': 'Mails fuer einen Lauf der Antwort-Entwuerfe (Kundendaten) - wird nach dem Lauf geloescht, die Mails bleiben im Postfach',
+  'entscheidungen.json': 'Antwort der KI auf eingang.json im Arbeitsordner desselben Laufs (entwuerfe-lokal.mjs) - danach wertlos',
   gel: 'CSV-Dateien fuer den GEL-Import (gel-portal.mjs) - aus den Bestellungen jederzeit neu erzeugbar',
   'chat-waechter': 'Merkzettel des Chat-Waechters (letzter Lauf, wartende Chats) - der naechste Lauf baut ihn neu auf',
   musterkunden: 'woechentliche Liste aus Shopify (Personendaten), jederzeit neu erzeugbar',
@@ -266,6 +288,9 @@ export const NICHT_GESICHERT = Object.freeze({
   'mail-entwuerfe': 'Durchgangsordner fuer Entwurfsauftraege - die Entwuerfe liegen in Gmail, vorlagen/ sind Kopien leerer Formulare',
   'laden-postfach.json': 'Zugang zum Laden-Postfach - neu anlegen',
   'laden-mails.json': 'Zwischenspeicher der Laden-Mails - wird beim naechsten Abruf neu aufgebaut',
+  'laufzettel/dropbox.json': 'Dropbox-Zugang des Laufzettels - neu anlegen (npm run laufzettel -- dropbox-start)',
+  'laufzettel/lexware.json': 'Lexware-Schluessel des Laufzettels - neu anlegen',
+  'laufzettel/pdf': 'erzeugte Zettel - liegen zusaetzlich in der Dropbox und entstehen aus dem Register neu',
   'ek-liste': 'Abgeleitete EK-Tabelle (58 MB, von Hand angestossen), nur gelesen fuer die Warnung im Bestelldialog - fehlt sie, steht dort "Rohertrag unbekannt"',
   'benutzer.json': 'Zugaenge zum Control Center - neu anlegen (npm run benutzer)',
   'dashboard-passwort.txt': 'Notpasswort des Control Centers - neu anlegen',
@@ -292,7 +317,13 @@ export const NICHT_GESICHERT = Object.freeze({
   'verbrauch': 'Claude-Verbrauch - wird neu gerechnet',
   'shopwache/status.json': 'stuendlich neu (Shop-Wache)',
   'shopwache/warenkorb.json': 'taeglich neu (Warenkorb-Wache); der Verlauf liegt in warenkorb-verlauf.jsonl',
+  'seo-monitor/zugang.json': 'Zugang zur Search Console - neu anmelden (npm run -s seo:monitor -- --anmelden)',
+  'seo-monitor/export': 'Exporte der Search Console - dort jederzeit neu zu holen',
+  'seo-monitor/abruf': 'Abruf der Search Console - der naechste Lauf holt ihn neu (npm run -s seo:monitor -- --abrufen)',
+  'seo-monitor/suchvolumen.json': 'Kopie der Suchvolumen-Liste aus der Keyword-Recherche',
+  'seo-monitor/auswertung.json': 'Ergebnis des SEO-Monitors - jeder Lauf rechnet es neu',
   'ausschreibungen/status.json': 'woechentlich neu; danach gelten alle Treffer einmal als neu',
+  'ausschreibung-paket/status.json': 'Laufstand des Vorbereitungspakets - der naechste Suchlauf schreibt ihn neu',
   'produktpruefung/status.json': 'stuendlich neu (Datenstand-Dienst); danach gelten alle Befunde einmal als neu',
   'routinen': 'Laufstand der Mac-Dienste; Auftragstexte liegen in den App-Aufgaben',
   'betrieb-nachziehen.json': 'Stand des Nachziehens - entsteht neu',

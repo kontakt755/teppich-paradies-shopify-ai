@@ -1,0 +1,37 @@
+/* Kunden > Angebote: Nachfass-Liste je Kunde (docs/ai-dashboard/ansichten/kunden/angebote.mjs).
+   Kontakt-Knoepfe rechts, die drei Vermerk-Knoepfe ueber die ganze Breite; am Handy alles links buendig. */
+.nachfass-titel { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; font-size: 1rem; }
+.nachfass-gruppe { margin-top: 12px; }
+.nachfass-gruppe > summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.nachfass-gruppe > .rows { margin-top: 6px; }
+.row.nachfass-zeile { cursor: default; }
+.row.nachfass-zeile .t { overflow-wrap: anywhere; }
+.row .nachfass-knoepfe { grid-column: 1 / -1; }
+.nachfass-kontakt a { white-space: nowrap; }
+@media (max-width: 640px) {
+  .row.nachfass-zeile { grid-template-columns: 1fr; }
+  .row.nachfass-zeile .r { justify-content: flex-start; }
+  .nachfass-kontakt a { white-space: normal; }
+  /* Vier Ergebnis-Knoepfe als 2 x 2, darunter die Absage-Auswahl ueber die ganze Breite. */
+  .row .nachfass-knoepfe { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .row .nachfass-knoepfe select { grid-column: 1 / -1; }
+  .row .nachfass-knoepfe .btn { white-space: normal; text-align: center; justify-content: center; padding-left: 6px; padding-right: 6px; }
+}
+/* Ausbau ANGEBOTE-BAU: "Kunde wartet auf uns" mit roter Kante (Problem, das jemand loesen muss), Grund-Satz,
+   Notiz, aufklappbare Felder fuer Notiz/Wiedervorlage/zustaendig. */
+.row.nachfass-zeile.wartet-auf-uns { border-left: 3px solid var(--crit); }
+.nachfass-warum { font-size: .85rem; margin-top: 2px; }
+.nachfass-warum.crit { color: var(--crit); font-weight: 600; }
+.nachfass-notiz { overflow-wrap: anywhere; }
+.row .nachfass-mehr-zeile { grid-column: 1 / -1; }
+.nachfass-mehr > summary { cursor: pointer; font-size: .85rem; color: var(--text-2); padding: 2px 0; }
+.nachfass-felder { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 6px; }
+.nachfass-felder label { display: flex; flex-direction: column; gap: 2px; font-size: .8rem; color: var(--text-2); }
+.nachfass-felder input { min-height: 42px; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 1rem; }
+.nachfass-felder .btn { min-height: 42px; }
+.nachfass-felder input[type=text] { min-width: 12rem; }
+.row .nachfass-knoepfe select { width: auto; flex: 0 0 auto; max-width: 100%; }
+@media (max-width: 640px) {
+  .nachfass-felder { flex-direction: column; align-items: stretch; }
+  .nachfass-felder input[type=text] { min-width: 0; width: 100%; }
+}

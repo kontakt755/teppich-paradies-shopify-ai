@@ -36,7 +36,7 @@ import { promisify } from 'node:util';
 import { createApi, ApiError } from './dashboard-api.mjs';
 import { leseVersandtarife } from '../operations/lib/versandtarife.mjs';
 import { createLadenZahlen } from './laden-zahlen.mjs';
-import { createLadenpost } from './ladenpost-api.mjs';
+import { createLadenpost, protokollText, suchdauerText } from './ladenpost-api.mjs';
 import { gedaechtnisOrdner } from '../operations/lib/betriebszustand.mjs';
 import {
   createAuth, loadConfiguredPassword, parseCookies, sessionCookieHeader,
@@ -156,7 +156,7 @@ export const api = createApi({
 // (URL und Schluessel aus .env.local des Dienstes, nie im Browser) - scripts/laden-zahlen.mjs.
 const ladenZahlen = createLadenZahlen({ root: REPO_ROOT });
 // Ladenpost (#/post): Laden-Postfach lesen und beantworten, verbunden mit der Kundenakte.
-const ladenpost = createLadenpost({ api, dir: privatDir });
+const ladenpost = createLadenpost({ api, dir: privatDir, suchdauer: m => logFehler('ladenpost-suche', suchdauerText(m)) });
 
 /**
  * Kopfzeilen fuer jede Antwort. Das Control Center zeigt Kundendaten und hat
@@ -238,7 +238,7 @@ function dateiAusliefern(res, { inhalt, typ, name }) {
 /** Fehlerantwort der API samt einer Protokollzeile (Zeit, Status, Methode, Pfad, Meldung - nie Cookies oder Abfrageteil). */
 function apiFehler(req, res, pathname, status, body) {
   // Beim 500 steht die eigentliche Ursache in `technisch`, der Text fuer den Laden ist immer derselbe.
-  logFehler('api', `${status} ${req.method} ${pfadOhneAbfrage(pathname)}: ${body?.technisch || body?.error || ''}`);
+  logFehler('api', `${status} ${req.method} ${pfadOhneAbfrage(pathname)}: ${protokollText(pathname, status, body)}`);
   send(res, status, body);
 }
 
@@ -343,11 +343,13 @@ const NUR_INHABER = new Set([
   'verbrauch/claude',
   // WhatsApp-Dolmetscher: Auftraege und Antworten der Verkaeufer im Klartext - Inhabersache wie die Ansicht Insights.
   'dolmetscher/stand',
-  // Lexware-Angebote: Kunde, Betrag und Link ins Angebot. Mitarbeiter sollen keine Einsicht in
-  // Lexware haben (Inhaber 2026-11-23); bisher sperrte nur die Oberflaeche nichts davon.
-  'angebote/lexware',
+  // angebote/lexware (Liste "Angebote nachfassen") steht NICHT mehr hier: seit 2026-12-23 sehen und vermerken
+  // auch Mitarbeiter sie mit Betrag (Inhaber 23.12.: "Mitarbeiter, mit Betraegen"). Die Abschlussquote laesst
+  // api.lexwareAngebote() fuer sie weg; "lesen" bekommt unten 403.
   // Ausschreibungen (Fristen, Preise, Entscheidungen): Inhabersache wie die Ansicht selbst.
   'ausschreibungen/liste',
+  // Google-Suche (SEO): Suchanfragen, Klicks und Einblendungen des Shops - Inhabersache wie die Ansicht selbst.
+  'seo/monitor',
   // Freigabe-Liste (freigaben/liste, /abhaken, /uebernehmen) steht NICHT hier: seit 2026-12-03 sehen und bearbeiten
   // auch Mitarbeiter ihre Arten ("Einkauf klaeren", "Antwort-Entwurf pruefen"). Die Filterung nach Rolle macht
   // api.freigaben*() (operations/lib/freigabe-liste.mjs, quellenFuerBenutzer); "lesen" bekommt unten 403.
@@ -369,7 +371,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
   // Bestelltabelle, Lexikon samt Mengenhilfe und die neuen Datenarten
   // (Kunden, Angebote, Warenkoerbe, Bestand, Erfuellung) - fehlt einer,
   // antwortet der Server 404.
-  const m = pathname.match(/^\/api\/(?:(capabilities|version|sync|activity|agent-runs|benutzer|protokoll|prozesse\/links|einkauf\/kettelversand|einkauf\/versand-vorbereitung|einkauf\/versandtarife|einkauf\/bestellungen|einkauf\/produktstatus|einkauf\/klaerung|einkauf\/auftragsstatus|einkauf\/bestell-warten|einkauf\/shopify-abgleich|einkauf\/kennzahlen|onlineshop\/gewinn|einkauf\/lieferanten|einkauf\/lieferant|einkauf\/bestellmail|einkauf\/musterlager|einkauf\/musterlager-farben|einkauf\/reste-abgleich|einkauf\/mustersperre|einkauf\/belege|lexikon\/liste|lexikon\/druckliste|lexikon\/etiketten-status|lexikon\/produkt|lexikon\/mengenhilfe|kunden\/suche|kunden\/detail|kunden\/rueckrufe|kunden\/muster-anrufe|kunden\/serviceanfragen|kunden\/liste|angebote\/liste|angebote\/lexware|warenkoerbe\/liste|bestand\/liste|erfuellung\/liste|shopwache\/status|verbrauch\/claude|dolmetscher\/stand|dolmetscher\/verlauf|dolmetscher\/senden|aktualisierung|aktualisierung\/status|aktualisierung\/start|kunden\/bestellungen|kunden\/musteretiketten|kunden\/ratgeber-druck|kunden\/ratgeber-vorlage|kunden\/muster-begleitblatt-druck|kunden\/muster-begleitblatt|kunden\/muster-packen|kunden\/musterwirkung|kunden\/muster-texte|kunden\/nachfassen-abmelden|kunden\/nachfassen-senden|kunden\/liefertermin-senden|kunden\/bestellung-fertig|kunden\/bestellung-abhaken|kunden\/lieferzeit-anfrage|kunden\/faelle|kunden\/fall-marke|org\/liste|org\/zu-kunde|org\/eintrag|org\/kennzahlen|org\/export|fotos\/neu|fotos\/liste|fotos\/produkt|team\/liste|team\/aendern|sitzungen\/abmelden|social\/zugaenge|social\/link-neu|social\/sperren|mein-passwort|org\/analyse|org\/neu|org\/aendern|org\/kommentar|org\/pruefen|org\/liste-einfuegen|org\/anhang|org\/anhang-lesen|akquise\/liste|akquise\/aendern|akquise\/referenz|hausverwaltungen\/liste|hausverwaltungen\/speichern|ausschreibungen\/liste|einkauf\/kundentermin|einkauf\/liefertermin-absprache|sonderposten\/liste|sonderposten\/verkauft|sonderposten\/bestand|bildrechte\/liste|laden\/zahlen|laden\/post-ordner|laden\/post-liste|laden\/post-mail|laden\/post-anhang|laden\/post-kunde|laden\/post-vorgaenge|laden\/post-vorgang|laden\/post-senden|laden\/post-verschieben|laden\/post-gelesen|laden\/post-entwurf|laden\/post-baustein|laden\/uebersicht|laden\/zustaendig|laden\/aufgabe-erledigt|laden\/aufgabe|laden\/telefonisch|heute\/rotstand|fehler\/melden|fehler\/liste|werkbank\/fragen|werkbank\/antworten|freigaben\/liste|freigaben\/abhaken|freigaben\/uebernehmen|fehler\/bild|etiketten\/mac-druck)|tasks\/(\d+)\/(activity|transition|assign|comment))$/);
+  const m = pathname.match(/^\/api\/(?:(capabilities|version|sync|activity|agent-runs|benutzer|protokoll|prozesse\/links|einkauf\/kettelversand|einkauf\/versand-vorbereitung|einkauf\/versandtarife|einkauf\/bestellungen|einkauf\/produktstatus|einkauf\/klaerung|einkauf\/auftragsstatus|einkauf\/bestell-warten|einkauf\/shopify-abgleich|einkauf\/kennzahlen|onlineshop\/gewinn|seo\/monitor|einkauf\/lieferanten|einkauf\/lieferant|einkauf\/bestellmail|einkauf\/angebot-bestelltexte|einkauf\/musterlager|einkauf\/musterlager-farben|einkauf\/reste-abgleich|einkauf\/mustersperre|einkauf\/belege|lexikon\/liste|lexikon\/druckliste|lexikon\/etiketten-status|lexikon\/produkt|lexikon\/mengenhilfe|kunden\/suche|kunden\/detail|kunden\/rueckrufe|kunden\/muster-anrufe|kunden\/serviceanfragen|kunden\/liste|angebote\/liste|angebote\/lexware|warenkoerbe\/liste|bestand\/liste|erfuellung\/liste|shopwache\/status|verbrauch\/claude|dolmetscher\/stand|dolmetscher\/verlauf|dolmetscher\/senden|aktualisierung|aktualisierung\/status|aktualisierung\/start|kunden\/bestellungen|kunden\/musteretiketten|kunden\/ratgeber-druck|kunden\/ratgeber-vorlage|kunden\/muster-begleitblatt-druck|kunden\/muster-begleitblatt|kunden\/muster-packen|kunden\/musterwirkung|kunden\/muster-texte|kunden\/nachfassen-abmelden|kunden\/nachfassen-senden|kunden\/liefertermin-senden|kunden\/bestellung-fertig|kunden\/bestellung-abhaken|kunden\/lieferzeit-anfrage|kunden\/faelle|kunden\/fall-marke|org\/liste|org\/zu-kunde|org\/eintrag|org\/kennzahlen|org\/export|fotos\/neu|fotos\/liste|fotos\/produkt|team\/liste|team\/aendern|sitzungen\/abmelden|social\/zugaenge|social\/link-neu|social\/sperren|mein-passwort|org\/analyse|org\/neu|org\/aendern|org\/kommentar|org\/pruefen|org\/liste-einfuegen|org\/anhang|org\/anhang-lesen|akquise\/liste|akquise\/aendern|akquise\/referenz|hausverwaltungen\/liste|hausverwaltungen\/speichern|ausschreibungen\/liste|einkauf\/kundentermin|einkauf\/liefertermin-absprache|sonderposten\/liste|sonderposten\/verkauft|sonderposten\/bestand|bildrechte\/liste|laden\/zahlen|laden\/post-ordner|laden\/post-liste|laden\/post-mail|laden\/post-anhang|laden\/post-kunde|laden\/post-vorgaenge|laden\/post-vorgang|laden\/post-schreibt|laden\/post-senden|laden\/post-verschieben|laden\/post-gelesen|laden\/post-entwurf|laden\/post-baustein|laden\/post-abwesend|laden\/uebersicht|laden\/zustaendig|laden\/aufgabe-erledigt|laden\/aufgabe|laden\/uebergabe|laden\/telefonisch|heute\/rotstand|fehler\/melden|fehler\/liste|werkbank\/fragen|werkbank\/antworten|freigaben\/liste|freigaben\/abhaken|freigaben\/uebernehmen|fehler\/bild|etiketten\/mac-druck)|tasks\/(\d+)\/(activity|transition|assign|comment))$/);
   if (!m) { apiFehler(req, res, pathname, 404, { error: 'Unbekannter API-Pfad' }); return; }
   const [, simple, number, taskOp] = m;
   // Host-Pruefung fuer JEDEN Aufruf, nicht nur fuer schreibende: sonst kann
@@ -379,7 +381,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     apiFehler(req, res, pathname, 403, { error: 'Dafür fehlt dir die Berechtigung – das macht der Inhaber.' });
     return;
   }
-  const write = (simple === 'kunden/musteretiketten' && req.method === 'POST') || (simple === 'kunden/muster-packen' && req.method === 'POST') || (simple === 'lexikon/druckliste' && req.method === 'POST') || (simple === 'prozesse/links' && req.method === 'POST') || simple === 'sync' || simple === 'aktualisierung/start' || (simple === 'einkauf/auftragsstatus' && req.method === 'POST') || (simple === 'einkauf/bestell-warten' && req.method === 'POST') || (simple === 'einkauf/musterlager' && req.method === 'POST') || (simple === 'einkauf/mustersperre' && req.method === 'POST') || (simple === 'einkauf/belege' && req.method === 'POST') || (simple === 'kunden/rueckrufe' && req.method === 'POST') || (simple === 'angebote/lexware' && req.method === 'POST') || (simple === 'kunden/muster-anrufe' && req.method === 'POST') || (simple === 'kunden/serviceanfragen' && req.method === 'POST') || simple === 'kunden/bestellung-fertig' || simple === 'kunden/bestellung-abhaken' || simple === 'kunden/lieferzeit-anfrage' || simple === 'kunden/nachfassen-abmelden' || simple === 'kunden/nachfassen-senden' || simple === 'kunden/liefertermin-senden' || simple === 'kunden/fall-marke' || ['org/neu', 'org/aendern', 'org/kommentar', 'org/pruefen', 'org/analyse', 'org/liste-einfuegen', 'org/anhang', 'fotos/neu', 'social/link-neu', 'social/sperren', 'sonderposten/verkauft', 'sonderposten/bestand', 'akquise/aendern', 'akquise/referenz', 'hausverwaltungen/speichern', 'einkauf/kundentermin', 'einkauf/liefertermin-absprache', 'fehler/melden', 'werkbank/antworten', 'freigaben/abhaken', 'freigaben/uebernehmen', 'sitzungen/abmelden', 'etiketten/mac-druck', 'kunden/muster-begleitblatt-druck', 'laden/zustaendig', 'laden/aufgabe', 'laden/aufgabe-erledigt', 'laden/telefonisch', 'laden/post-vorgang', 'laden/post-senden', 'laden/post-verschieben', 'laden/post-gelesen', 'laden/post-entwurf', 'laden/post-baustein', 'heute/rotstand', 'dolmetscher/senden'].includes(simple) || ['transition', 'assign', 'comment'].includes(taskOp);
+  const write = (simple === 'kunden/musteretiketten' && req.method === 'POST') || (simple === 'kunden/muster-packen' && req.method === 'POST') || (simple === 'lexikon/druckliste' && req.method === 'POST') || (simple === 'prozesse/links' && req.method === 'POST') || simple === 'sync' || simple === 'aktualisierung/start' || (simple === 'einkauf/auftragsstatus' && req.method === 'POST') || (simple === 'einkauf/bestell-warten' && req.method === 'POST') || (simple === 'einkauf/musterlager' && req.method === 'POST') || (simple === 'einkauf/mustersperre' && req.method === 'POST') || (simple === 'einkauf/belege' && req.method === 'POST') || (simple === 'kunden/rueckrufe' && req.method === 'POST') || (simple === 'angebote/lexware' && req.method === 'POST') || (simple === 'kunden/muster-anrufe' && req.method === 'POST') || (simple === 'kunden/serviceanfragen' && req.method === 'POST') || (simple === 'laden/uebergabe' && req.method === 'POST') || simple === 'kunden/bestellung-fertig' || simple === 'kunden/bestellung-abhaken' || simple === 'kunden/lieferzeit-anfrage' || simple === 'kunden/nachfassen-abmelden' || simple === 'kunden/nachfassen-senden' || simple === 'kunden/liefertermin-senden' || simple === 'kunden/fall-marke' || ['org/neu', 'org/aendern', 'org/kommentar', 'org/pruefen', 'org/analyse', 'org/liste-einfuegen', 'org/anhang', 'fotos/neu', 'social/link-neu', 'social/sperren', 'sonderposten/verkauft', 'sonderposten/bestand', 'akquise/aendern', 'akquise/referenz', 'hausverwaltungen/speichern', 'einkauf/kundentermin', 'einkauf/liefertermin-absprache', 'fehler/melden', 'werkbank/antworten', 'freigaben/abhaken', 'freigaben/uebernehmen', 'sitzungen/abmelden', 'etiketten/mac-druck', 'kunden/muster-begleitblatt-druck', 'laden/zustaendig', 'laden/aufgabe', 'laden/aufgabe-erledigt', 'laden/telefonisch', 'laden/post-vorgang', 'laden/post-schreibt', 'laden/post-senden', 'laden/post-verschieben', 'laden/post-gelesen', 'laden/post-entwurf', 'laden/post-baustein', 'laden/post-abwesend', 'heute/rotstand', 'dolmetscher/senden'].includes(simple) || ['transition', 'assign', 'comment'].includes(taskOp);
   try {
     // Lesen darf jeder. Einrichtungsziele aendern ausschliesslich der Inhaber
     // oder der bestehende Einzelpasswort-Zugang; kein neues Benutzerkonto noetig.
@@ -401,8 +403,8 @@ export async function handleApi(req, res, pathname, benutzer = null) {
       // Einzige Ausnahme: einen Fehler melden darf jeder. Die Meldung aendert keine
       // Betriebsdaten, und gerade wer nur zuschaut, stolpert oft als Erster darueber.
       if (benutzer && benutzer.rolle === 'lesen' && simple !== 'fehler/melden') { apiFehler(req, res, pathname, 403, { error: 'Rolle "lesen" darf keine Aenderungen vornehmen' }); return; }
-    } else if (simple === 'social/zugaenge' || simple === 'werkbank/fragen' || simple === 'freigaben/liste' || simple.startsWith('laden/post-')) {
-      // Ganze Kundenmails (laden/post-*) sind nichts fuer "lesen".
+    } else if (simple === 'social/zugaenge' || simple === 'werkbank/fragen' || simple === 'freigaben/liste' || simple === 'angebote/lexware' || simple === 'einkauf/angebot-bestelltexte' || simple.startsWith('laden/post-')) {
+      // Ganze Kundenmails (laden/post-*) und offene Angebote mit Kunde und Betrag (angebote/lexware) sind nichts fuer "lesen", ebenso Bestelltexte mit Kundennamen (einkauf/angebot-bestelltexte).
       // Der Upload-Link ist ein Geheimnis, Werkbank-Fragen und die Freigabe-Liste sind wie die Werkbank selbst nichts fuer "lesen".
       if (benutzer && benutzer.rolle === 'lesen') { apiFehler(req, res, pathname, 403, { error: 'Dafür fehlt dir die Berechtigung.' }); return; }
       if (req.method !== 'GET') { apiFehler(req, res, pathname, 405, { error: 'GET erwartet' }); return; }
@@ -430,9 +432,11 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     else if (simple === 'einkauf/klaerung') result = api.einkaufKlaerung();
     else if (simple === 'einkauf/kennzahlen') result = api.einkaufKennzahlen();
     else if (simple === 'onlineshop/gewinn') result = api.onlineshopGewinn(benutzer);
+    else if (simple === 'seo/monitor') result = api.seoMonitor();
     else if (simple === 'einkauf/lieferanten') result = api.einkaufLieferanten();
     else if (simple === 'einkauf/lieferant') result = api.einkaufLieferant({ id: url.searchParams.get('id') || '' });
     else if (simple === 'einkauf/bestellmail') result = api.einkaufBestellmail({ lieferant: url.searchParams.get('lieferant') || '', art: url.searchParams.get('art') || 'ware', gruppe: url.searchParams.get('gruppe') || '', ziel: url.searchParams.get('ziel') || '', auftrag: url.searchParams.get('auftrag') || '', kettelwege: url.searchParams.get('kettelwege') || '' });
+    else if (simple === 'einkauf/angebot-bestelltexte') result = api.einkaufAngebotBestelltexte();
     else if (simple === 'einkauf/auftragsstatus' && req.method === 'GET') result = api.einkaufAuftragsstatus();
     // Abgleich mit Shopify: nur lesend (nicht in der write-Liste). Nachgebucht wird ueber
     // POST einkauf/auftragsstatus (aktion "shopifyNachbuchen") - der steht in der write-Liste.
@@ -508,11 +512,13 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     else if (simple === 'laden/post-vorgaenge') result = await ladenpost.vorgaenge();
     // Schreibend, alle in der write-Liste (nur POST, Rolle "lesen": 403). Senden loest immer ein Mensch aus.
     else if (simple === 'laden/post-vorgang') result = await ladenpost.vorgang(await readJson(req));
+    else if (simple === 'laden/post-schreibt') result = await ladenpost.schreibt(await readJson(req));
     else if (simple === 'laden/post-senden') result = await ladenpost.senden(await readJson(req, MAX_BODY_UPLOAD));
     else if (simple === 'laden/post-verschieben') result = await ladenpost.verschieben(await readJson(req));
     else if (simple === 'laden/post-gelesen') result = await ladenpost.gelesen(await readJson(req));
     else if (simple === 'laden/post-entwurf') result = await ladenpost.entwurf(await readJson(req));
     else if (simple === 'laden/post-baustein') result = await ladenpost.baustein(await readJson(req));
+    else if (simple === 'laden/post-abwesend') result = await ladenpost.abwesenheit(await readJson(req));
     else if (simple === 'laden/post-anhang') {
       dateiAusliefern(res, await ladenpost.anhang({ id: url.searchParams.get('id') || '', teil: url.searchParams.get('teil') || '' }));
       return;
@@ -523,6 +529,8 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     else if (simple === 'laden/telefonisch') result = api.ladenTelefonischSetzen(await readJson(req), benutzer);
     else if (simple === 'heute/rotstand' && req.method === 'POST') result = api.heuteRotstandMerken(await readJson(req), benutzer);
     else if (simple === 'laden/aufgabe-erledigt') result = api.ladenAufgabeErledigen(await readJson(req), benutzer);
+    else if (simple === 'laden/uebergabe' && req.method === 'GET') result = api.ladenUebergabeLesen();
+    else if (simple === 'laden/uebergabe' && req.method === 'POST') result = api.ladenUebergeben(await readJson(req), benutzer);
     // Aufgaben & Organisation. `benutzer` kommt aus der Sitzung, nie aus der
     // Anfrage - sonst koennte jemand fremde Notizen anfordern.
     else if (simple === 'org/liste') result = api.orgListe({
@@ -575,7 +583,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     else if (simple === 'kunden/serviceanfragen' && req.method === 'POST') result = api.kundenServiceanfrageSetzen(await readJson(req), benutzer);
     else if (simple === 'kunden/liste') result = api.kundenListe({ q: url.searchParams.get('q') || '' });
     else if (simple === 'angebote/liste') result = api.angeboteListe();
-    else if (simple === 'angebote/lexware' && req.method === 'GET') result = api.lexwareAngebote();
+    else if (simple === 'angebote/lexware' && req.method === 'GET') result = api.lexwareAngebote(benutzer);
     else if (simple === 'angebote/lexware' && req.method === 'POST') result = await api.lexwareAngebotSetzen(await readJson(req), benutzer);
     else if (simple === 'warenkoerbe/liste') result = api.warenkoerbeListe();
     else if (simple === 'bestand/liste') result = api.bestandListe();
@@ -907,6 +915,18 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const bestellPostfachLauf = einreihen(() => api.bestellPostfachPruefen().catch(e => logFehler('bestell-postfach', String(e?.message || e).split('\n')[0])));
       setInterval(bestellPostfachLauf, 10 * 60_000).unref();
       setTimeout(bestellPostfachLauf, 30_000).unref();
+      // Service-Anfragen (Paket Nachfassen 23.12.2026): "Angebot"/"Gewonnen" aus der Lexware-Ablage, "Kontaktiert" aus
+      // kontakt@ und verkauf@ (nur Kopfzeilen) - alle 30 Minuten, auch wenn niemand die Laden-Ansicht offen hat.
+      // Nur mit Schalter (lexware-angebote/einstellungen.json "serviceAbgleich", Standard aus).
+      const serviceStatusLauf = einreihen(() => api.serviceStatusAbgleichImDienst().catch(e => logFehler('service-status', String(e?.message || e).split('\n')[0])));
+      setInterval(serviceStatusLauf, 30 * 60_000).unref();
+      setTimeout(serviceStatusLauf, 55_000).unref();
+      // Angebote nachfassen (ANGEBOTE-BAU 23.12.2026): "Kunde wartet auf uns" aus verkauf@ und kontakt@ (nur Kopfzeilen,
+      // gespeichert nur Zeitpunkte) und "Termin im Kalender" - stuendlich, die Liste lebt im Tagesrhythmus.
+      // Nur mit Schalter (lexware-angebote/einstellungen.json "angeboteAbgleich", Standard aus).
+      const lexwareAbgleichLauf = einreihen(() => api.lexwareAngeboteAbgleichImDienst().catch(e => logFehler('lexware-angebote-abgleich', String(e?.message || e).split('\n')[0])));
+      setInterval(lexwareAbgleichLauf, 60 * 60_000).unref();
+      setTimeout(lexwareAbgleichLauf, 95_000).unref();
       const bestellSendeLauf = einreihen(() => api.bestellAssistentLauf().catch(e => logFehler('bestell-assistent', String(e?.message || e).split('\n')[0])));
       setInterval(bestellSendeLauf, 60_000).unref();
       // Shop-Hinweis "Muster sofort lieferbar": neue Bestellungen reservieren Lagermuster auch ohne Klick im Lager.

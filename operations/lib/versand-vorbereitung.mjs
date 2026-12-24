@@ -265,7 +265,7 @@ export function empfehleWeg({ adresse = {}, packs = [], tarif = null, abholPlz =
     return { weg: 'DHL', grund: 'Lieferadresse ist eine Packstation oder Postfiliale – dorthin liefert nur DHL (Postnummer steht im Adressfeld).', kurz: 'Packstation', geschaetzt: false, kosten: null };
   }
   if (!packs.length || !laengeMax) {
-    return { weg: null, grund: 'Maße fehlen – Rolle bitte messen und wiegen, dann kommt der Vorschlag.', kurz: 'Maße fehlen', geschaetzt: true, kosten: null };
+    return { weg: null, grund: 'Maße fehlen – Rolle bitte messen, dann kommt der Vorschlag.', kurz: 'Maße fehlen', geschaetzt: true, kosten: null };
   }
   const kurz = zahl(kurzeSeiteCm) ?? Math.max(0, laengeMax - ROLLEN_ZUGABE_CM);
   const schwerstes = packs.reduce((m, p) => Math.max(m, p.gewichtKg || 0), 0);
@@ -437,8 +437,8 @@ export function kopierBlock({ auftrag, kandidat }) {
   const zeilen = felder.map(([k, w]) => `${k}: ${w || 'FEHLT'}`);
   const hinweise = [];
   if (PACKSTATION.test(text(l.strasse))) hinweise.push('Packstation: Postnummer muss im Adressfeld stehen, sonst kommt das Paket zurück.');
-  if (packs.some(p => p.fehlt?.length)) hinweise.push('Maße oder Gewicht fehlen: Rolle messen und wiegen, bevor das Etikett gekauft wird.');
-  if (packs.some(p => !p.gemessen)) hinweise.push('Maße und Gewicht sind aus Artikel- und Auftragsdaten abgeleitet (Gewicht ohne Verpackung): vor dem Etikett nachmessen und nachwiegen.');
+  if (packs.some(p => p.fehlt?.length)) hinweise.push('Maße oder Gewicht fehlen: Rolle messen und das Gewicht aus den Herstellerangaben schätzen, bevor das Etikett gekauft wird.');
+  if (packs.some(p => !p.gemessen)) hinweise.push('Maße und Gewicht sind aus Artikel- und Auftragsdaten abgeleitet, das Gewicht ist geschätzt (Hersteller + Pappkern + Folie, die Spedition wiegt nach): vor dem Etikett die Maße nachmessen.');
   if (packs.some(p => p.anzahlOffen)) hinweise.push('Die Zahl der Pakete stammt aus der Bestellmenge: beim Packen zählen und die Anzahl bestätigen.');
   return { titel: `${kandidat?.bestellung || ''} · ${kandidat?.weg?.weg || 'Paket'}`.trim(), felder: felder.map(([label, wert]) => ({ label, wert })), text: zeilen.join('\n'), fehlt, hinweise };
 }

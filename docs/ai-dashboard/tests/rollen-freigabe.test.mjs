@@ -29,8 +29,8 @@ const NUR_INHABER_ERWARTET = [
   'org/pruefen',
   'verbrauch/claude',
   'dolmetscher/stand',
-  'angebote/lexware',
   'ausschreibungen/liste',
+  'seo/monitor',
 ];
 
 // Eigene Regel in darfPfad() (nicht die Rolle allein).
@@ -55,6 +55,7 @@ const MITARBEITER_ERLAUBT = [
   'einkauf/lieferanten',
   'einkauf/lieferant',
   'einkauf/bestellmail',
+  'einkauf/angebot-bestelltexte', // Kundenname und Ware ohne Preise, erst mit Schalter; "lesen" 403
   'einkauf/musterlager',
   'einkauf/musterlager-farben',
   'einkauf/reste-abgleich',
@@ -72,6 +73,7 @@ const MITARBEITER_ERLAUBT = [
   'kunden/serviceanfragen',
   'kunden/liste',
   'angebote/liste',
+  'angebote/lexware', // Nachfass-Liste mit Betrag seit 23.12.2026 (Inhaber); "lesen" 403, Abschlussquote nur Inhaber
   'warenkoerbe/liste',
   'bestand/liste',
   'erfuellung/liste',
@@ -131,14 +133,17 @@ const MITARBEITER_ERLAUBT = [
   'laden/post-kunde',
   'laden/post-vorgaenge',
   'laden/post-vorgang',
+  'laden/post-schreibt',
   'laden/post-senden',
   'laden/post-verschieben',
   'laden/post-gelesen',
   'laden/post-entwurf',
   'laden/post-baustein',
+  'laden/post-abwesend',
   'laden/uebersicht',
   'laden/zustaendig',
   'laden/aufgabe-erledigt',
+  'laden/uebergabe',
   'laden/aufgabe',
   'laden/telefonisch',
   'heute/rotstand',
