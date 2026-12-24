@@ -6,7 +6,8 @@
  * Bis 24.12.2026 sendeten diese Rechner im Ladefenster die vorige Variante, z. B.
  * den Laeufer 90 cm statt 120 cm oder die Teppichfliese in der falschen Farbe.
  * Jetzt wird der Klick gemerkt und nach dem Laden genau einmal ausgefuehrt. Er
- * verfaellt beim Umwaehlen, beim Verlassen der Seite und nach 20 Sekunden.
+ * verfaellt, wenn der Kunde umwaehlt oder noch ein Mass aendert, beim Verlassen der
+ * Seite und nach 20 Sekunden.
  *
  * Aufruf als letzte Pruefung vor dem Senden:
  *   if (window.TPKaufWarten && window.TPKaufWarten.merken(produktId, {
@@ -14,7 +15,7 @@
  *     rechnen(),      neu rechnen und anzeigen
  *     preis(),        angezeigter Gesamtpreis
  *     kaufen(),       derselbe Kauf wie beim Klick
- *     gescheitert()   Fehlertext des Rechners zeigen und zurueckgeben
+ *     gescheitert()   Fehlertext zeigen; zurueckgeben, wenn er noch angesagt werden soll
  *   })) return;
  */
 (function (global) {
@@ -141,6 +142,15 @@
     if (!z.laedt) return;
     z.neuLaden = e.detail.neuLaden;
     if (z.wunsch && !e.detail.haengt) gescheitert(z);
+  });
+
+  // Der Kunde aendert nach dem Klick noch etwas (Regel in assets/variant-picker.js).
+  document.addEventListener('tp:kauf-eingabe', function (e) {
+    var bereich = e.target.closest('.shopify-section, dialog, product-card');
+    Object.keys(staende).forEach(function (id) {
+      var w = staende[id].wunsch;
+      if (w && w.o.knopf.closest('.shopify-section, dialog, product-card') === bereich) verwerfen(staende[id]);
+    });
   });
 
   // Aus dem Zurueck-Speicher heraus darf kein alter Klick mehr kaufen.

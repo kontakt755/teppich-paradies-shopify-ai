@@ -1153,8 +1153,14 @@
         preis: function () { return component.querySelector('[data-total-display]')?.textContent; },
         kaufen: addToCart,
         gescheitert: function () {
-          setMessage('Produkt konnte nicht hinzugefügt werden.', true);
-          return 'Produkt konnte nicht hinzugefügt werden.';
+          setMessage('Produkt konnte nicht hinzugefügt werden.', true); // sagt sich selbst an
+          // Klick kam aus der klebenden Leiste: Meldung ins Bild holen.
+          // 100 px Rand, damit Kopfzeile und Leiste sie nicht verdecken.
+          const { top, bottom } = cartMessage.getBoundingClientRect();
+          if (top < 100 || bottom > window.innerHeight - 100) {
+            const ruhig = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            cartMessage.scrollIntoView({ block: 'center', behavior: ruhig ? 'instant' : 'smooth' });
+          }
         },
       })) return;
 

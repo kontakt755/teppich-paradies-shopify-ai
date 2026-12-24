@@ -903,8 +903,10 @@ class StickyAddToCartComponent extends Component {
     // Update the dataset attributes with new variant info
     if (variant && variant.id) {
       this.dataset.currentVariantId = variant.id;
-      // Klick im Ladefenster: der Paketrechner kauft jetzt diese Variante (tp-kauf-warten.js).
-      if (this.#pendingCartAdd?.packageVariantId) this.#pendingCartAdd.packageVariantId = String(variant.id);
+      // Klick wartet noch (aria-busy, tp-kauf-warten.js): der Paketrechner kauft gleich diese
+      // Variante. Ist der Kauf schon unterwegs, bleibt es bei der gesendeten.
+      const wartend = this.#pendingCartAdd;
+      if (wartend?.packageVariantId && wartend.target.hasAttribute('aria-busy')) wartend.packageVariantId = String(variant.id);
     }
 
     // Re-cache the target add to cart button after morphing
