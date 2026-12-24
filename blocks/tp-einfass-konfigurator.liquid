@@ -523,10 +523,13 @@
           assets/tp-mass-auswahl.js diesen Teil unter das Anfrageformular.
         {%- endcomment -%}
         <button type="button" class="tp-ek__plus-mass" data-plus-mass hidden><span aria-hidden="true">+</span> Weiteres Maß</button>
+        {% render 'tp-mass-teilen', product: product %}
         <div class="tp-lieferpunkte">
           {%- render 'tp-lieferzeit', text: tp_ek_lieferzeit, product: product, kontext: 'mass-kurz', art: tp_ek_art -%}
         </div>
         <div class="tp-kaufweg-fuss" data-kaufweg-fuss>{{ tp_ek_fuss }}</div>
+      {%- else -%}
+        {% render 'tp-mass-teilen', product: product %}
       {%- endif -%}
       {%- comment -%}
         Befestigungs-Tipp bei allen selbst zugeschnittenen Kanten (Inhaber 2026-10-12:
@@ -765,6 +768,7 @@
     <script src="{{ 'tp-zuschnitt-abgleich.js' | asset_url }}" defer></script>
     <script src="{{ 'tp-unterlage-vorschlag.js' | asset_url }}" defer></script>
     <script src="{{ 'tp-warenkorb-abschnitte.js' | asset_url }}" defer></script>
+    <script src="{{ 'tp-mass-teilen.js' | asset_url }}" defer></script>
     <script src="{{ 'tp-einfass-konfigurator.js' | asset_url }}" defer></script>
     {% render 'tp-mass-auswahl', teil: 'js' %}
   </div>
