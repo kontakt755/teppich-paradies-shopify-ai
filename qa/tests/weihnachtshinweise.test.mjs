@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test, { mock } from 'node:test';
 import { Liquid } from 'liquidjs';
+import { feiertageBrandenburg } from '../../operations/lib/ladentage.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const engine = new Liquid({ root: path.join(root, 'snippets'), extname: '.liquid', timezoneOffset: 'Europe/Berlin' });
@@ -33,17 +34,35 @@ test('Feiertagshinweis nennt alle geschlossenen Tage der naechsten 10 Tage in ei
   assert.ok(!(await am('2026-12-10T09:00:00+01:00', mitListe, { ausgabe: 'hinweis' })).includes('geschlossen'));
 });
 
-test('Nach dem Jahreswechsel: keine Texte vom Dezember 2026 mehr, auch nicht im naechsten Dezember', async () => {
+test('Nach dem Jahreswechsel: keine Texte vom Dezember 2026 mehr', async () => {
   const schema = JSON.parse(fs.readFileSync(path.join(root, 'config/settings_schema.json'), 'utf8'));
   const fenster = schema.flatMap(g => g.settings || []).filter(s => s.id?.startsWith('tp_lieferpause_'));
   assert.equal(fenster.length, 2);
   assert.ok(fenster.every(s => !('default' in s)), 'Vorgabewert der Lieferpause ist noch gesetzt');
-  for (const tag of ['2027-01-04T09:00:00+01:00', '2027-12-22T09:00:00+01:00']) {
-    assert.equal((await am(tag, hinweis)).trim(), '');
-    assert.equal((await am(tag, "{% render 'tp-sondertage', ausgabe: 'schema' %}")).trim(), '');
-  }
+  assert.equal((await am('2027-01-04T09:00:00+01:00', hinweis)).trim(), '');
   const pause = fs.readFileSync(path.join(root, 'snippets/tp-lieferpause.liquid'), 'utf8');
   for (const text of [quelle, pause]) assert.ok(!/28\.12\.|30\.12\.|bis zum 03\.01/.test(text), 'fester Tag im Kundentext');
+});
+
+test('Feiertage 2027: genau die gesetzlichen in Brandenburg, an denen der Laden sonst offen waere', async () => {
+  const kopf = fs.readFileSync(path.join(root, 'sections/header.liquid'), 'utf8');
+  const zeiten = kopf.slice(kopf.indexOf('"openingHoursSpecification"'), kopf.indexOf("render 'tp-sondertage', ausgabe: 'schema'"));
+  const offen = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(tag => zeiten.includes(`"${tag}"`));
+  assert.deepEqual(offen, [false, true, true, true, true, true, true]);
+  const soll = [...feiertageBrandenburg(2027)].filter(d => d > '2027-01-04' && offen[new Date(`${d}T12:00:00Z`).getUTCDay()]).sort();
+  assert.deepEqual(soll, ['2027-03-26', '2027-03-29', '2027-05-01', '2027-05-06', '2027-05-17', '2027-12-25']);
+  // Daten fuer Google: jeder Eintrag beginnt mit einem Komma, wie in sections/header.liquid angehaengt.
+  const daten = JSON.parse(`[{}${await am('2027-01-04T09:00:00+01:00', "{% render 'tp-sondertage', ausgabe: 'schema' %}")}]`).slice(1);
+  assert.deepEqual(daten, soll.map(d => ({ '@type': 'OpeningHoursSpecification', validFrom: d, validThrough: d, opens: '00:00', closes: '00:00' })));
+});
+
+// Tageszeiten statt Mitternacht: liquidjs liest ein Datum ohne Uhrzeit als UTC, also ein bis zwei Stunden spaeter als Berlin.
+test('Feiertage 2027: Hinweis erst zehn Tage vorher, nach dem Tag wieder weg', async () => {
+  assert.equal((await am('2027-03-15T21:00:00+01:00', hinweis)).trim(), '');
+  assert.match(await am('2027-03-16T09:00:00+01:00', hinweis), /Unser Fachgeschäft ist geschlossen am 26\.03\. \(Karfreitag\)\./);
+  assert.match(await am('2027-03-22T09:00:00+01:00', hinweis), /geschlossen am 26\.03\. \(Karfreitag\) und 29\.03\. \(Ostermontag\)\./);
+  assert.match(await am('2027-03-27T09:00:00+01:00', hinweis), /geschlossen am 29\.03\. \(Ostermontag\)\./);
+  assert.equal((await am('2027-03-30T09:00:00+02:00', hinweis)).trim(), '');
 });
 
 const mass = "{% render 'tp-lieferzeit', text: text, product: product, kontext: 'mass' %}";
