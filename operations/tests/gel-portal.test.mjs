@@ -379,6 +379,36 @@ test('Lauf ohne vollstaendige Anmeldeangaben: ein Fehler, kein Upload, kein Vers
   assert.deepEqual(hoch.map(o => o.zugang), [{ ...ZUGANG }, { ...ZUGANG }]);
 });
 
+test('Anmeldeangabe fehlt: eine Meldung je Stoerung mit Feldname, auch ohne wartende Sendung; nie ein Wert', async () => {
+  const dir = privat();
+  fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
+  const schreibe = konfig => fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), JSON.stringify(konfig));
+  const lauf = () => gelLauf({ privat: dir, kandidaten: [], jetzt, passwortLesen: () => assert.fail('Schluesselbund'), hochladen: async () => assert.fail('Portal') });
+  const { kunde, ...ohneKunde } = ZUGANG;
+  // Schalter aus: niemand wartet auf das Portal, also auch keine Meldung.
+  schreibe({ aktiv: false, ...ohneKunde });
+  assert.deepEqual((await lauf()).meldungen, []);
+  schreibe({ aktiv: true, ...ohneKunde });
+  const { meldungen } = await lauf();
+  assert.equal(meldungen.length, 1);
+  assert.match(meldungen[0], /^GEL-Zugang unvollständig: in gel-portal-konfig\.json fehlt kunde – /);
+  for (const wert of Object.values(ZUGANG)) assert.ok(!meldungen[0].includes(wert));
+  assert.deepEqual((await lauf()).meldungen, meldungen, 'nicht zugestellt: dieselbe Meldung bleibt, keine zweite');
+  gelMeldungenQuittieren(dir, meldungen);
+  assert.deepEqual((await lauf()).meldungen, [], 'zugestellt: im naechsten Takt still');
+  // Behoben und spaeter wieder kaputt: das ist eine neue Stoerung.
+  schreibe({ aktiv: true, ...ohneKunde, kunde });
+  assert.deepEqual((await lauf()).meldungen, []);
+  schreibe({ aktiv: true, ...ohneKunde });
+  assert.equal((await lauf()).meldungen.length, 1);
+  // Gesperrte Anmeldung ist schon gemeldet und der ernstere Fall.
+  const dir2 = privat();
+  fs.mkdirSync(path.join(dir2, 'sekretaer'), { recursive: true });
+  fs.writeFileSync(path.join(dir2, 'sekretaer', 'gel-portal-konfig.json'), JSON.stringify({ aktiv: true, ...ohneKunde }));
+  fs.writeFileSync(path.join(dir2, 'sekretaer', 'gel-portal.json'), JSON.stringify({ version: 1, sendungen: {}, anmeldungAbgelehnt: '2026-12-09T09:00:00Z' }));
+  assert.deepEqual((await gelLauf({ privat: dir2, kandidaten: [], jetzt })).meldungen, []);
+});
+
 test('Konfiguration kaputt: Meldung ohne Dateiinhalt, kein Upload', async () => {
   const dir = privat();
   fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });

@@ -388,6 +388,22 @@ test('Kundenabgleich: getrennte Felder, Genitiv, Fettung und Werte ueber den Zei
   for (const s of ['vorname: Quirina, nachname: Anders', 'Quirina | Preis | Zwirnfeld', '90 72 64', 'Stand 4711\nweiter']) assert.equal(text(s).code, 0, `falscher Treffer: ${s}`);
 });
 
+test('Kundenabgleich: geschuetztes Leerzeichen als Zeichen, HTML-Schreibweise oder Escape', (t) => {
+  const { text } = aufbau(t, { privatDaten: KUNDEN });
+  for (const l of ['\u00a0', '&nbsp;', '&NBSP;', '&nbsp;&nbsp;', ' &nbsp;', '&#160;', '&#0160;', '&#xA0;', '\\u00a0', '\\xa0']) {
+    for (const [s, art] of [
+      [`<b>Quirina${l}Zwirnfeld</b>`, 'Kundenname'], [`Zwirnfeld${l}Quirina`, 'Kundenname'], [`Odila${l}Maria${l}Florhuber`, 'Kundenname'],
+      [`Quastenallee${l}12a`, 'Kundenanschrift'], [`Tel. 0171${l}392 00 12`, 'Kunden-Telefonnummer'], [`RE 98765${l}0012`, 'Rechnungsnummer'],
+    ]) {
+      const { code, aus } = text(s);
+      assert.equal(code, 1, `nicht gefunden: ${s}\n${aus}`);
+      assert.match(aus, new RegExp(`FEHLER {2}Text:1: ${art}`), s);
+      assert.doesNotMatch(aus, WERTE, s);
+    }
+  }
+  for (const s of ['Quirina&nbsp;Anders', 'Quirina&nbsp;Preis&nbsp;Zwirnfeld', 'Quirina nbsp Zwirnfeld', 'Quirina&nbsp;12,50&nbsp;€']) assert.equal(text(s).code, 0, `falscher Treffer: ${s}`);
+});
+
 test('Aufschlag auf den UVP in Euro: Fehler; Versandkosten und Verkaufspreis nicht', (t) => {
   const { text } = aufbau(t, { eigen: null });
   for (const s of ['Linie: +7,77 € auf UVP', 'VK = UVP + 7,77 €', 'VK = UVP + (Gebühr netto − Ertrag netto) × 1,19', 'unter 50 € Endpreis +7,77 €']) assert.equal(text(s).code, 1, `nicht gefunden: ${s}`);
