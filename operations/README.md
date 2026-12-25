@@ -1383,6 +1383,21 @@ dieser Lauf betrifft nur Note und Anzahl.
   Monatslauf neu an, mangels Vergleichswert auch ohne Sprungprüfung.
 - Grenze: Der Lauf schreibt genau dieses eine Metafeld.
 
+## Werbe-Warnung auf „Heute“ (täglich, w-515)
+
+Die geplante Claude-Aufgabe `shopping-teppichboden-beobachten` prüft jeden Morgen Google Ads, GA4 und
+Shopify. Am Ende legt sie die Rohzahlen mit `npm run -s ads:status -- --datei <json>` ab
+(`scripts/ads-status.mjs`, Regeln `lib/ads-beobachtung.mjs`, Ablage privat
+`ads-beobachtung/status.json`). Das Control Center macht daraus To-dos (`ausWerbung` in
+`docs/ai-dashboard/lib/todos.mjs`):
+
+- rot: Messung gestört; Kampagne über 150 € in 14 Tagen ohne einen Kauf ihrer Warenart (die Grenze
+  steht im Code, `GRENZE_KOSTEN_14T`)
+- gelb: seit 3 Tagen kein neuer Stand (auch, wenn die Aufgabe wegen des Wochenlimits aussetzt)
+
+Unvollständige Angaben lehnt der Befehl mit Exit 1 ab, der alte Stand bleibt. Budgets und Gebote ändert
+hier nichts, das entscheidet der Inhaber.
+
 ## Google-Bewertungen beantworten (Mo–Sa 9:10 und 15:10, w-461)
 
 Jede neue Google-Bewertung des Ladens bekommt binnen eines Werktags eine kurze, persönliche

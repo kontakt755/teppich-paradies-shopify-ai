@@ -414,6 +414,23 @@ test('Google-Antworten: Entwurf und fehlender Zugang rot, gescheiterter Lauf ers
   assert.match(mit({ geprueftAm: vorTagen(3), zustand: 'ok', letzterErfolg: vorTagen(3), entwuerfe: [] })[0].titel, /meldet sich nicht/);
 });
 
+test('Werbung: gestoerte Messung und Kampagne ohne Kauf rot, Ausfall gelb, Normalfall still', () => {
+  const mit = (werbung, sicht = 'inhaber') => leiteTodosAb({ shopwache: { verfuegbar: true, ampel: 'gruen', geprueftAm: vorTagen(0), befunde: [], werbung } }, { sicht, jetzt: JETZT });
+  const ok = { geprueftAm: vorTagen(0), messung: { zustand: 'ok', text: '' }, ohneKauf: [] };
+  assert.equal(mit(null).length, 0);
+  assert.equal(mit(ok).length, 0);
+  const messung = mit({ ...ok, messung: { zustand: 'gestoert', text: 'Handy 5 % statt 25 %' } });
+  assert.deepEqual(messung.map(t => [t.id, t.ton]), [['werbung-messung', 'crit']]);
+  assert.match(messung[0].kontext, /^Handy 5 % statt 25 %/);
+  const eine = mit({ ...ok, ohneKauf: [{ name: 'Search X', kosten14: 1234.4, kaeufe14: 0 }] });
+  assert.equal(eine[0].titel, 'Werbung ohne Kauf: Search X');
+  assert.match(eine[0].kontext, /1\.234 € in 14 Tagen, kein Kauf/);
+  assert.match(mit({ ...ok, ohneKauf: [{ name: 'A', kosten14: 200 }, { name: 'B', kosten14: 300 }] })[0].titel, /2 Kampagnen/);
+  assert.equal(mit({ ...ok, geprueftAm: vorTagen(2) }, 'website').length, 0);
+  assert.deepEqual(mit({ ...ok, geprueftAm: vorTagen(3), ohneKauf: [{ name: 'A', kosten14: 200 }] }, 'website').map(t => [t.id, t.ton]),
+    [['werbung-ohne-kauf', 'crit'], ['werbung-stumm', 'warn']], 'alter Befund bleibt neben dem Ausfall stehen');
+});
+
 test('Auslauf-Pruefung: Befunde, gestoerter Lieferant und stumme Pruefung werden ein Website-To-do', () => {
   const mit = auslauf => leiteTodosAb({ shopwache: { verfuegbar: true, ampel: 'gruen', geprueftAm: vorTagen(0), befunde: [], auslauf } }, { sicht: 'website', jetzt: JETZT });
   const weg = mit({ geprueftAm: vorTagen(1), befunde: [

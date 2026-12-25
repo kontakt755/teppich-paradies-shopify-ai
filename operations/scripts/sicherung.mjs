@@ -282,6 +282,7 @@ export const NICHT_GESICHERT = Object.freeze({
   'zugaenge/status.json': 'Stand des Zugangs-Waechters - der naechste Lauf schreibt ihn neu',
   'google-antworten/zugang.json': 'Zugang zur Business Profile API - neu anmelden (npm run -s google-antworten -- --anmelden)',
   'sperren/storefront.lock': 'Sperre gegen gleichzeitige Storefront-Abrufe (bot-sperre.mjs) - fluechtig, entsteht je Lauf neu',
+  'ads-beobachtung/status.json': 'Tagesergebnis der Google-Ads-Beobachtung (ads-status.mjs) - der naechste Lauf schreibt es neu',
   'google-antworten/lauf.lock': 'Sperre gegen Doppelstart - entsteht je Lauf neu',
   sekretaer: 'Telegram-Zugang des Sekretaer-Berichts (neu anlegen, Bot bei BotFather) sowie Zustand und Ersatzberichte - entstehen mit dem naechsten Lauf neu',
   fahrten: 'GPS-Fahrten, auf Mitarbeiter beziehbar: nach 90 Tagen geloescht, im Archiv lebten sie laenger - im Portal 365 Tage abrufbar',
