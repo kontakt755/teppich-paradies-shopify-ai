@@ -4317,7 +4317,19 @@ dasselbe, und Restposten (bei uns im Laden) liefen wie Herstellermuster durch Be
   menschliche Bestätigung „Hersteller hat verschickt…“ (`aktion: 'herstellerVersand'`, nur bei `bestellt` + `kunde`).
   Sie ändert weder Schritt noch Bestelldatum und löst nie „raus“, eine Shopify-Buchung oder eine Kundenmail aus.
   Zurücknehmbar; ein Wechsel auf „kommt zu uns“ oder „Zurück auf offen“ räumt sie weg (der Verlauf behält sie).
-- **Erinnerung ohne Versandmeldung (07.12.2026):** Steht ein Direktmuster seit mehr als 7 Kalendertagen auf
+- **Frist „vermutlich beim Kunden“ (Inhaber 25.12.2026):** Ein Direktmuster mit Vermerk `ueber: 'kunde'` und belegter
+  Bestellmail (Musterautomatik, Bestell-Assistent oder Bestellnachricht) gilt 5 Werktage nach der Mail als vermutlich
+  beim Kunden (`lib/muster-frist.mjs`; ohne Sa, So, bundesweite Feiertage, 24.12. und 31.12.; nennt der Hersteller einen
+  späteren Termin, zählt der Tag danach). „Bestellt“ aus Dialog, Sammelaktion oder Korrektur belegt keine Mail: keine
+  Frist. Bis dahin „Lieferant schickt die Muster direkt“, danach „Muster vermutlich beim Kunden“, nie gelb oder rot
+  (Zeitleiste, Bestellungen, To-dos, Packstation). Der Verlauf bleibt unverändert, nichts wird gebucht.
+  **Rot** wird es nur über „Etwas anderes ist passiert …“ → „Kunde vermisst sein Muster“ (Rückruf mit Thema
+  „Muster vermisst“, bis er erledigt ist).
+- **Nachfrage-Mail aus dieser Frist: Schalter, Standard AUS.** `npm run -s muster:nachfassen -- --direktmuster an|aus|stand`
+  (Ablage `$TP_PRIVAT_DIR/nachfassen/direktmuster.json`, kaputt = aus). Eingeschaltet zählt nur ein Auftrag, dessen
+  sämtliche Fristen nach dem Einschalttag ablaufen und bei dem kein Muster mehr bei uns offen ist; Altfälle nie. Die Mail
+  kommt wie sonst 4 Tage später, nie an jemanden, der sein Muster vermisst hat (`direktmuster.nachfassAb` der Zeitleiste).
+- **Erinnerung ohne Versandmeldung (07.12.2026, nur noch ohne belegte Bestellmail):** Steht ein Direktmuster seit mehr als 7 Kalendertagen auf
   „bestellt“ und fehlt der Haken „Hersteller hat verschickt“, wird es in der Packstation gelb: Plakette „Seit N Tagen
   ohne Versandmeldung“ (`packMusterAmpel`, Grund `versandmeldung`; im Umschlagkopf vor „Direktversand prüfen“), im
   Kopf die Zeile „Beim Hersteller nachfragen: <Muster> – <Lieferant>“. Nie rot, nur Anzeige: keine Buchung, keine Mail. Anlass: neun Direktmuster standen bis zu

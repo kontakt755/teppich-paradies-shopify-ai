@@ -137,7 +137,7 @@ export function lieferantenKarten({ gruppen = [], musterGruppen = [], lieferante
           blockiert: stufe === 'zuBestellen' && !musterEigen(pos) && Boolean(blockiert(pos)),
           gesperrt: offen && Boolean(gesperrt(pos)),
           // Uebliche Lieferzeit nur fuer Ware (lib/ampel.mjs); Muster bleiben bei 7/14.
-          lieferzeitWerktage: lieferzeit(g.lieferant), art,
+          lieferzeitWerktage: lieferzeit(g.lieferant), art, position: pos,
         });
         // Ueberschrittener Liefertermin ist rot, egal wie lange schon bestellt (vorher erst ab 14 Tagen
         // nach dem Termin). Ein gesperrtes Muster kommt nicht mehr: kein Nachfassen beim Lieferanten.

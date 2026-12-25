@@ -27,6 +27,7 @@ import os from 'node:os';
 import { UNGEKLAERT, formatDe } from './umrechnung.mjs';
 import { ROUTE } from './route.mjs';
 import { istLagerware } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
+import { direktFrist } from '../../docs/ai-dashboard/lib/musterweg.mjs';
 import { positionKey, filterGruppe } from './auftragsstatus.mjs';
 import { musterOhneLieferant, HERKUNFT } from './musterherkunft.mjs';
 import { KETTEL_PUFFER_CM, kettelZuschnitt, wirdGekettelt, volleBreiteZuschnitt, gemeinsamerZuschnitt, ohneRaummass, rolleAusPosition, OHNE_RAUMMASS_PUFFER_CM } from './kettelpuffer.mjs';
@@ -441,7 +442,8 @@ function schlankePosition(pos, statusAlle, jetzt) {
     lieferantBestellnummer: eintrag?.lieferantBestellnummer ?? null,
     bestelltAm: eintrag?.bestelltAm ?? null,
     wartetage: tage,
-    warnstufe: warnstufe(tage),
+    // Direktmuster mit belegter Bestellmail (docs/ai-dashboard/lib/muster-frist.mjs): nie nachhaken.
+    warnstufe: direktFrist(pos, eintrag, jetzt) ? null : warnstufe(tage),
     kundenbestellungTage: tageZwischen(pos.orderDatum, jetzt),
   };
 }

@@ -67,6 +67,7 @@ import { abgleichen as musterSofortAbgleichen, leseStand as musterSofortStand, s
 import { musterherkunftPfad, leseEreignisse as leseMusterherkunft, haengeWahlAn, wendeAufModellAn, markiereRestpostenMuster, HERKUNFT_WERTE, HERKUNFT_LABEL, MusterherkunftFehler } from '../operations/lib/musterherkunft.mjs';
 import { musterSchluessel, lagerGedeckt, musterlagerPfad, leseLager, einlagern as lagerEinlagern, aendern as lagerAendern, entfernen as lagerEntfernen, wendeLagerAn, festzuschreiben as lagerFestzuschreiben, farbenFuer as lagerFarbenFuer, vorschlaege as lagerVorschlaege, kurzTitel as lagerKurzTitel, LAGER_ARTEN, ZAEHLBAR as LAGER_ZAEHLBAR, MUSTER_GROESSE, KNAPP_AB as LAGER_KNAPP_AB, PROBESTUECK_PREIS, wartetAufLieferant as lagerWartetAufLieferant, sofortLieferbar as lagerSofortLieferbar, freiJeSchluessel as lagerFreiJeSchluessel, ersatzAusLager as lagerErsatzAusLager, lieferantJeSchluessel as lagerLieferantJeSchluessel, lieferantVonEintrag as lagerLieferantVon, MusterlagerFehler } from '../operations/lib/musterlager.mjs';
 import { abgleichIndex as resteIndex, sucheBeiAC as resteSucheBeiAC, acTrefferFuer as resteAcTreffer, RESTE_GRUPPEN, RESTE_LIEFERANTEN } from '../operations/lib/reste.mjs';
+import { leseDirektmusterSchalter } from '../operations/lib/direktmuster-schalter.mjs';
 import { auftragsverlaufPfad, leseVerlauf, bereiteEreignisVor, schreibeVerlauf, zeitleistenFuerModell, dringendsterSchritt, setzbareSchritte, kettelwegText, SCHRITT_WERTE, SCHRITT_LABEL, ERGEBNIS_SCHRITTE, AuftragsverlaufFehler } from '../operations/lib/auftragsverlauf.mjs';
 import { absagenPfad as musterAbsagenPfad, leseAbsagen as leseMusterAbsagen } from '../operations/lib/muster-absagen.mjs';
 import { packstationNachziehen as musterEntwurfPackstation } from '../operations/lib/muster-entwurf.mjs';
@@ -1090,7 +1091,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     // Zustellung laut Sendungswaechter (GEL meldet sie Shopify nicht). Kaputtes Journal: der Dienst meldet es selbst.
     let zugestelltLaut = {};
     try { zugestelltLaut = zugestelltJeBestellung(leseSendungsJournal(dir)); } catch { /* siehe oben */ }
-    return zeitleistenFuerModell(modell, { statusAlle, verlaufAlle: leseVerlauf(auftragsverlaufPfad(dir)), gepackt, gesperrtFuer, zugestelltLaut, jetzt: now() });
+    return zeitleistenFuerModell(modell, { statusAlle, verlaufAlle: leseVerlauf(auftragsverlaufPfad(dir)), gepackt, gesperrtFuer, zugestelltLaut,
+      // Rueckruf "Muster vermisst" macht den Auftrag rot; kaputte Ablage: die Rueckrufliste meldet es selbst.
+      rueckrufe: (() => { try { return leseRueckrufe(rueckrufePfad(dir)); } catch { return {}; } })(),
+      // Nachfrage-Mail fuer Direktmuster nur mit Schalter (Standard aus).
+      direktNachfassenSeit: leseDirektmusterSchalter(dir, { jetzt: now() }).eingeschaltetAm, jetzt: now() });
   }
 
   /**
@@ -1130,7 +1135,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   /** Die additiven Zeitleisten-Felder eines Auftrags fuer die Antwort. */
   function zeitleistenFelder(z) {
     if (!z) return { auftragsart: null, verlauf: [], verlaufNotizen: [], naechsterSchritt: null, zeitleisteAbgeschlossen: false };
-    return { auftragsart: z.auftragsart, verlauf: z.verlauf, verlaufNotizen: z.verlaufNotizen, naechsterSchritt: z.naechsterSchritt, zeitleisteAbgeschlossen: z.abgeschlossen };
+    return { auftragsart: z.auftragsart, verlauf: z.verlauf, verlaufNotizen: z.verlaufNotizen, naechsterSchritt: z.naechsterSchritt, zeitleisteAbgeschlossen: z.abgeschlossen,
+      ...(z.direktmuster ? { direktmuster: z.direktmuster } : {}), ...(z.musterVermisst ? { musterVermisst: true } : {}) };
   }
 
   /** Dringendster naechster Schritt ueber die echten Bestellungen eines Kunden, mit Bezug zur Bestellung. */

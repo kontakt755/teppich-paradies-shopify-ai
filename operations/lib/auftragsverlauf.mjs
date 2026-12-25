@@ -46,6 +46,9 @@ import { ROUTE } from './route.mjs';
 import { wirdGekettelt } from './kettelpuffer.mjs';
 import { musterOhneLieferant, HERKUNFT } from './musterherkunft.mjs';
 import { lieferwegVon, kettlerAbholort } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
+import { direktFrist } from '../../docs/ai-dashboard/lib/musterweg.mjs';
+import { istMusterVermisst } from '../../docs/ai-dashboard/lib/muster-frist.mjs';
+import { kalendertag } from '../../docs/ai-dashboard/lib/kalendertage.mjs';
 import { warteAmpel, dringendereAmpel } from '../../docs/ai-dashboard/lib/ampel.mjs';
 import { NACHFRAGE_MAILS_HREF } from '../../docs/ai-dashboard/lib/nachfrage-mails.mjs';
 
@@ -288,10 +291,13 @@ function eigenerBestand(positionen) {
  * @param {object} [opts.statusAlle]    Positionsstatus (auftragsstatus.mjs leseAlle)
  * @param {object[]} [opts.ereignisse]  Ereignisse dieses Auftrags (leseVerlauf()[orderId].ereignisse)
  * @param {object|null} [opts.folge]    folgebestellung() - spaetere Warenbestellung desselben Kunden
+ * @param {{thema?: string, status?: string}|null} [opts.rueckruf]  Rueckruf zum Auftrag: mit Thema "Muster vermisst" rot
+ * @param {string|null} [opts.direktNachfassenSeit]  Einschaltzeitpunkt der Nachfrage-Mail fuer Direktmuster
+ *                                      (operations/lib/direktmuster-schalter.mjs); null = aus
  * @param {Date} [opts.jetzt]
- * @returns {{ auftragsart, verlauf, verlaufNotizen, abgeschlossen, naechsterSchritt }}
+ * @returns {{ auftragsart, verlauf, verlaufNotizen, abgeschlossen, naechsterSchritt, direktmuster? }}
  */
-export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = null, gepacktAm = null, gesperrt = null, zugestelltLaut = null, jetzt = new Date() } = {}) {
+export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = null, gepacktAm = null, gesperrt = null, zugestelltLaut = null, rueckruf = null, direktNachfassenSeit = null, jetzt = new Date() } = {}) {
   const art = auftragsart(auftrag);
   const label = SCHRITT_LABEL[art];
   // Gesperrte Muster, die noch nicht bei uns sind (dieselbe Regel wie die Ampel "Gesperrt" und das To-do
@@ -452,8 +458,74 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
   const kommtNicht = muster.filter(kommtNichtP).length;
   // "Alle": jedes noch nicht eingetroffene Muster ist gesperrt - nur dann ersetzt "Muster kommt nicht" den Schritt.
   const nichtDa = muster.filter(p => [null, 'bestellt'].includes(standVon(p)) && !musterOhneLieferant(p));
+  // Muster, die der Hersteller direkt schickt (Inhaber 25.12.2026, lib/muster-frist.mjs): die Annahme aendert nur den
+  // naechsten Schritt, nie den Verlauf - sonst liefe die Nachfrage-Mail auch ohne ihren Schalter los.
+  const vermisst = art === AUFTRAGSART.MUSTER && istMusterVermisst(rueckruf?.thema);
+  const direktmuster = art === AUFTRAGSART.MUSTER && !abgeschlossen
+    ? direktmusterStand(auftrag, { statusAlle, kommtNichtP, vermisst, nachfassenSeit: direktNachfassenSeit, jetzt }) : null;
+  if (direktmuster) ergebnis.direktmuster = direktmuster.stand;
+  if (vermisst) ergebnis.musterVermisst = true;
   const kommtNichtStand = kommtNicht ? { anzahl: kommtNicht, von: muster.length, alle: nichtDa.every(kommtNichtP) } : null;
+  if (vermisst && !abgeschlossen && rueckruf.status !== 'erledigt') {
+    return { ...ergebnis, naechsterSchritt: { ...rot(schritt('wir', 'Kunde vermisst sein Muster – beim Hersteller nachfragen und Kunden anrufen',
+      `${rueckruf.thema}. Rot, bis der Rückruf erledigt ist.`, null, 'Zur Rückrufliste', 'problem', 0, 0)), href: '#/kunden?tab=rueckrufe' } };
+  }
+  // Muster, die ueber uns laufen, haben ihren eigenen naechsten Schritt - die Direktmuster halten ihn nicht auf.
+  if (direktmuster && ['bestellt', 'geliefert', 'raus'].includes(verlauf.find(s => s.zustand === 'aktuell')?.schritt)) {
+    if (direktmuster.offen.length) {
+      const rest = zeitleiste({ ...auftrag, positionen: direktmuster.offen }, { statusAlle, gepacktAm, gesperrt, jetzt }).naechsterSchritt;
+      return { ...ergebnis, naechsterSchritt: rest };
+    }
+    return { ...ergebnis, naechsterSchritt: direktmusterSchritt(ergebnis, auftrag, jetzt) };
+  }
   return { ...ergebnis, naechsterSchritt: naechsterSchritt(ergebnis, { auftrag, versand, beschaffung, lieferantAmpel, nachverfolgbar: pos.gesamt > 0, kommtNicht: kommtNichtStand, jetzt }) };
+}
+
+/**
+ * Direktmuster eines Musterauftrags mit belegter Bestellmail (lib/muster-frist.mjs), sonst null.
+ *   stand.ab          ab diesem Tag gelten ALLE vermutlich als beim Kunden (die spaeteste Frist)
+ *   stand.erreicht    ist der Tag da?
+ *   stand.nachfassAb  ab wann die normale Nachfrage zaehlt - nur mit eingeschaltetem Schalter, nur wenn JEDE Frist nach
+ *                     dem Einschalttag ablaeuft (Altfaelle nie), nichts mehr bei uns offen ist und der Kunde nichts vermisst
+ *   offen             Muster, die ueber uns laufen und noch nicht raus sind
+ */
+function direktmusterStand(auftrag, { statusAlle, kommtNichtP, vermisst, nachfassenSeit, jetzt }) {
+  const eintragVon = p => statusAlle[positionKey(auftrag.id, p.lineItemId)] || null;
+  const positionen = (auftrag?.positionen ?? []).filter(p => p.lineItemId && (p.menge ?? 1) > 0);
+  const direkt = positionen.filter(p => !kommtNichtP(p)).map(p => ({ p, frist: direktFrist(p, eintragVon(p), jetzt) })).filter(x => x.frist);
+  if (!direkt.length) return null;
+  const rest = positionen.filter(p => !direkt.some(x => x.p === p));
+  const offen = rest.filter(p => !['raus', 'erledigt'].includes(eintragVon(p)?.status));
+  const fristen = direkt.map(x => x.frist.ab).sort();
+  const ab = fristen.at(-1);
+  const seit = kalendertag(nachfassenSeit);
+  const darf = Boolean(seit) && fristen[0] > seit && !vermisst && !offen.length;
+  // Ging ein Teil spaeter von uns raus, zaehlt dieser Tag.
+  const nachfassAb = darf ? [ab, ...rest.map(p => kalendertag(eintragVon(p)?.rausAm))].sort().at(-1) : null;
+  return { offen, stand: { ab, erreicht: direkt.every(x => x.frist.erreicht), nachfassAb } };
+}
+
+/** Naechster Schritt, wenn nur noch Direktmuster offen sind: nie rot, nie "nachhaken" - der Laden kann hier nichts tun. */
+function direktmusterSchritt(stand, auftrag, jetzt) {
+  const { ab, erreicht } = stand.direktmuster;
+  if (!erreicht) {
+    return schritt('lieferant', 'Lieferant schickt die Muster direkt an den Kunden', `Vermutlich ab ${tagDatum(ab)} beim Kunden (5 Werktage nach unserer Bestellmail).`,
+      'raus', 'Ist an den Kunden raus…', 'warten', null, null);
+  }
+  return nachfassSchritt(stand, auftrag, jetzt)
+    || schritt('kunde', 'Muster vermutlich beim Kunden', `Seit ${tagDatum(ab)}: 5 Werktage nach unserer Bestellmail. Kein Versandnachweis – vermisst der Kunde sein Muster, unten „Etwas anderes ist passiert …“ wählen.`,
+      'kunde_hat_muster', 'Empfang bestätigt…', 'warten', null, tageSeit(ab, jetzt));
+}
+
+/** Steht laut Nachfassmodell (lib/muster-nachfassen.mjs) eine Nachfrage an? Sonst null. */
+function nachfassSchritt(stand, auftrag, jetzt) {
+  const nach = musterNachfassen([{ orderId: auftrag?.id, orderName: auftrag?.name,
+    auftragsart: 'muster', verlauf: stand.verlauf, auftrag, email: auftrag?.details?.kunde?.email, direktmuster: stand.direktmuster, musterVermisst: stand.musterVermisst,
+    telefon: auftrag?.details?.kunde?.telefon, beratungOffen: auftrag?.checks?.beratung === 'Ja' }], { jetzt }).offen[0];
+  if (!nach) return null;
+  return { ...schritt('wir', nach.stufe === 'erinnerung' ? 'Muster-Erinnerung im bestehenden Ablauf prüfen' : 'Muster nach Versand nachfassen',
+    'Die Nachfassansicht prüft Kontaktweg, Stoppliste und den Versandlauf. Versand ist kein Empfangsnachweis.',
+    null, 'Nachfragen prüfen', 'faellig', Math.max(0, nach.tage - (nach.stufe === 'erinnerung' ? ERINNERUNG_NACH_TAGEN : ERSTE_NACH_TAGEN)), nach.tage), href: NACHFRAGE_MAILS_HREF };
 }
 
 /**
@@ -577,12 +649,8 @@ function naechsterSchrittOhneSperre(stand, { auftrag = null, versand = null, bes
       case 'kunde_hat_muster':
       case 'nachgefasst':
       case 'ergebnis': {
-        const nach = musterNachfassen([{ orderId: auftrag?.id, orderName: auftrag?.name,
-          auftragsart: 'muster', verlauf, auftrag, email: auftrag?.details?.kunde?.email,
-          telefon: auftrag?.details?.kunde?.telefon, beratungOffen: auftrag?.checks?.beratung === 'Ja' }], { jetzt }).offen[0];
-        if (nach) return { ...schritt('wir', nach.stufe === 'erinnerung' ? 'Muster-Erinnerung im bestehenden Ablauf prüfen' : 'Muster nach Versand nachfassen',
-          'Die Nachfassansicht prüft Kontaktweg, Stoppliste und den Versandlauf. Versand ist kein Empfangsnachweis.',
-          null, 'Nachfragen prüfen', 'faellig', Math.max(0, nach.tage - (nach.stufe === 'erinnerung' ? ERINNERUNG_NACH_TAGEN : ERSTE_NACH_TAGEN)), nach.tage), href: NACHFRAGE_MAILS_HREF };
+        const nach = nachfassSchritt(stand, auftrag, jetzt);
+        if (nach) return nach;
         if (aktuell.schritt === 'kunde_hat_muster') return schritt('kunde', 'Muster sind unterwegs – Empfang noch nicht belegt',
           'Nur tatsächlichen Empfang bestätigen. Die bestehende Nachfassansicht führt ihre Fristen unabhängig vom Empfangsnachweis.',
           'kunde_hat_muster', 'Empfang bestätigt…', 'warten', null, tage);
@@ -710,7 +778,7 @@ export function folgeMerkmale(auftrag) {
  * @param {(auftrag:object)=>string[]|Set<string>|null} [opt.gesperrtFuer] lineItemIds gesperrter Muster je Auftrag
  *        (Mustersperre, im Server aus mustersperre.json - dieselbe Liste wie `gesperrteMuster` der Bestellungen)
  */
-export function zeitleistenFuerModell(modell, { statusAlle = {}, verlaufAlle = {}, gepackt = {}, gesperrtFuer = () => null, zugestelltLaut = {}, jetzt = new Date() } = {}) {
+export function zeitleistenFuerModell(modell, { statusAlle = {}, verlaufAlle = {}, gepackt = {}, gesperrtFuer = () => null, zugestelltLaut = {}, rueckrufe = {}, direktNachfassenSeit = null, jetzt = new Date() } = {}) {
   const alle = [...(modell?.auftraege ?? []), ...(modell?.testauftraege ?? [])];
   // Folgebestellung ueber alle Erkennungsmerkmale: E-Mail/Telefon (kundenSchluessel) und
   // Name + PLZ der Lieferadresse. Grund (2026-11-22): Kundin bestellte Muster mit privater und
@@ -726,7 +794,7 @@ export function zeitleistenFuerModell(modell, { statusAlle = {}, verlaufAlle = {
   const ergebnis = new Map();
   for (const a of alle) {
     const folge = auftragsart(a) === AUFTRAGSART.MUSTER && !a.testbestellung ? folgebestellung(a, kandidaten(a)) : null;
-    ergebnis.set(a.id, zeitleiste(a, { statusAlle, ereignisse: verlaufAlle[a.id]?.ereignisse ?? [], folge, gepacktAm: gepacktAmFuer(a.id, gepackt), gesperrt: gesperrtFuer(a), zugestelltLaut: zugestelltLaut?.[a.id] || null, jetzt }));
+    ergebnis.set(a.id, zeitleiste(a, { statusAlle, ereignisse: verlaufAlle[a.id]?.ereignisse ?? [], folge, gepacktAm: gepacktAmFuer(a.id, gepackt), gesperrt: gesperrtFuer(a), zugestelltLaut: zugestelltLaut?.[a.id] || null, rueckruf: rueckrufe?.[a.id] || null, direktNachfassenSeit, jetzt }));
   }
   return ergebnis;
 }

@@ -4,6 +4,10 @@
  *
  *   npm run -s muster:nachfassen            # faellige Nachfragen verschicken (taeglich, LaunchAgent)
  *   npm run -s muster:nachfassen -- --probe # Trockenlauf: nur zeigen, was verschickt wuerde
+ *   npm run -s muster:nachfassen -- --direktmuster stand|an|aus   # Schalter, verschickt selbst nichts
+ *
+ * --direktmuster: Nachfrage auch fuer Muster, die der Hersteller direkt schickt (operations/lib/direktmuster-schalter.mjs).
+ * Standard aus; nach dem Einschalten zaehlen nur Muster, deren 5-Werktage-Frist danach ablaeuft.
  *
  * Wer dran ist, rechnet docs/ai-dashboard/lib/muster-nachfassen.mjs aus den Bestelldaten
  * (erste Nachfrage 4 Tage nach Versand, eine Erinnerung 10 Tage spaeter, Stopp nach 30 Tagen
@@ -26,15 +30,30 @@
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import { createApi } from './dashboard-api.mjs';
+import { leseDirektmusterSchalter, setzeDirektmusterSchalter } from '../operations/lib/direktmuster-schalter.mjs';
 
-function argumente(argv) {
-  const a = { probe: false, hilfe: false };
-  for (const k of argv) {
+export function argumente(argv) {
+  const a = { probe: false, hilfe: false, direktmuster: null };
+  for (let i = 0; i < argv.length; i += 1) {
+    const k = argv[i];
     if (k === '--probe') a.probe = true;
+    else if (k === '--direktmuster') {
+      a.direktmuster = argv[i += 1];
+      if (!['an', 'aus', 'stand'].includes(a.direktmuster)) throw new Error('--direktmuster braucht an, aus oder stand');
+    }
     else if (k === '--help' || k === '-h') a.hilfe = true;
     else throw new Error(`Unbekanntes Argument: ${k}`);
   }
+  if (a.probe && a.direktmuster) throw new Error('--direktmuster und --probe nicht zusammen');
   return a;
+}
+
+/** Schalter lesen oder setzen; verschickt nie etwas. */
+export function direktmusterBefehl(wahl, privatDir, jetzt = new Date()) {
+  const s = wahl === 'stand' ? leseDirektmusterSchalter(privatDir, { jetzt }) : setzeDirektmusterSchalter(privatDir, wahl === 'an', { jetzt });
+  return s.eingeschaltetAm
+    ? `Nachfrage-Mail für Direktmuster: AN seit ${zeit(s.eingeschaltetAm)} – nur für Muster, deren Frist nach diesem Tag abläuft.`
+    : `Nachfrage-Mail für Direktmuster: AUS.${s.hinweis ? ` ${s.hinweis}` : ''}`;
 }
 
 const zeit = iso => new Date(iso).toLocaleString('de-DE', { timeZone: 'Europe/Berlin' });
@@ -70,9 +89,10 @@ async function main() {
     process.exit(2);
   }
   if (a.hilfe) {
-    console.log('npm run -s muster:nachfassen [-- --probe]\n  --probe  nur zeigen, was verschickt würde');
+    console.log('npm run -s muster:nachfassen [-- --probe | --direktmuster stand|an|aus]\n  --probe  nur zeigen, was verschickt würde');
     return;
   }
+  if (a.direktmuster) { console.log(direktmusterBefehl(a.direktmuster)); return; }
   const api = createApi({ gh: async () => '' });
   const r = await api.kundenNachfassenSenden({ probe: a.probe });
   for (const z of bericht(r)) console.log(z);

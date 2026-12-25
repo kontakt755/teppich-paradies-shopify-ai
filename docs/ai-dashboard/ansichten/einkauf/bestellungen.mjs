@@ -74,7 +74,7 @@ function afStatusZelle(p) {
   const eintrag = afEintragFuer(p);
   const status = eintrag?.status || null;
   // Wartestand wie in den Karten (lib/ampel.mjs): rot/gelb mit Zeichen und Wort, sonst grau.
-  const a = warteAmpel(eintrag);
+  const a = warteAmpel(eintrag, { position: p });
   const seitText = `${afStatusText(eintrag)} am ${fmtDate(eintrag?.[`${status}Am`])}`;
   const warte = a.tage === null ? '' : a.stufe
     ? `<div class="small">${ampelPlakette(a.stufe, warteWort(a), { titel: `${seitText} · ${warteTitel(a)}` })}</div>`
