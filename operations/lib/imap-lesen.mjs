@@ -383,7 +383,10 @@ export async function mitNurLesen(zugang, arbeit, { host = 'imap.gmail.com', por
       return aus;
     };
     return await arbeit({
-      suche: async q => suchErgebnis(pruefe(await v.befehl(`UID SEARCH X-GM-RAW ${imapText(q)}`), 'SEARCH').zeilen),
+      // Umlaute ("Müller") gehen nur als Literal mit CHARSET, nicht in Anfuehrungszeichen.
+      suche: async q => suchErgebnis(pruefe(await (/^[\x20-\x7e]*$/.test(q)
+        ? v.befehl(`UID SEARCH X-GM-RAW ${imapText(q)}`)
+        : v.befehl('UID SEARCH CHARSET UTF-8 X-GM-RAW', Buffer.from(q, 'utf8'))), 'SEARCH').zeilen),
       // Eine Mail ueber ihre Gmail-Kennung (hexadezimal, wie sie die Gmail-Werkzeuge liefern).
       sucheId: async (hex) => {
         if (!/^[0-9a-f]{6,20}$/i.test(String(hex))) throw new ImapFehler('Gmail-Kennung ungültig');

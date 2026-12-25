@@ -1893,6 +1893,12 @@ Posteingang-Diktat); Texte, die mit `B<n>`/`V<n>` beginnen, gehen nie in die War
   `weitergeleitet` in `sekretaer/mails/journal.json` (Schlüssel Gmail-Kennung, bleibt dauerhaft); nach einem unklaren
   Versand sendet nur „M3 nochmal“. Nach dem Merge die Vorlage in den privaten Auftragstext übernehmen und den
   Dashboard-Dienst neu starten.
+- *Ohne Gmail-Konnektor (w-684):* Fehlen die Gmail-Werkzeuge beim Start, hat Claude noch nichts getan; derselbe Durchgang
+  startet dann neu als `sekretaer-frage-lokal` (keine MCP-Server, gleiche Leseliste, gleiche Wache). Das Postfach liest Claude
+  dort über `sekretaer-antwort.mjs suchen --suche '<Gmail-Suche>'` und `lesen --verlauf <id>` (IMAP, nur lesend). Mail-Vorschlag,
+  Weiterleiten und Verschieben gehen wie sonst; nur Gmail-Entwurf und KI-Label fehlen. Der Status trägt den Hinweis „ohne
+  Gmail-Konnektor beantwortet“. `TP_FRAGE_LOKAL=an` nimmt immer diesen Weg, `=aus` nie. Ist die Claude-Anmeldung selbst
+  abgelaufen oder das Kontingent leer, hilft er nicht.
 - *Proben:* `node operations/scripts/claude-lauf.mjs sekretaer-frage --trocken` (Befehl, Werkzeuge, Freigaben, Sperren,
   Warteschlange; startet nichts) und `… --werkzeugprobe`. Abschalten: Datei `sekretaer/fragen/aus` anlegen (gilt für Abholer und Lauf, auch `--erzwingen`): der Abholer reiht dann nichts mehr ein und antwortet wie früher „Nicht zugeordnet“, der Lauf startet nicht. Löschen schaltet wieder ein. Den Ersatzdienst allein zu entladen schaltet nichts ab.
 
