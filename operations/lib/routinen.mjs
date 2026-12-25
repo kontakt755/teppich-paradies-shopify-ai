@@ -189,6 +189,17 @@ const absolut = p => `/${p.replace(/\/+$/, '')}`;
 /** Puffer ueber dem Zeitlimit, bis eine Sperre als verwaist gilt (Vorpruefung, Gegenprobe, Aufraeumen). */
 export const SPERRE_PUFFER_MIN = 10;
 
+/**
+ * Dieselben freien Fragen ohne Gmail-Konnektor (w-684); kein eigener Dienst. claude-lauf.mjs nimmt ihn, wenn die
+ * Gmail-Werkzeuge beim Start fehlen. TP_FRAGE_LOKAL=an nimmt ihn immer, =aus nie.
+ */
+export const FRAGE_LOKAL = 'sekretaer-frage-lokal';
+
+export function frageLokalModus(env = {}) {
+  const wert = String(env.TP_FRAGE_LOKAL || '').toLowerCase();
+  return ['an', 'aus'].includes(wert) ? wert : 'ersatz';
+}
+
 /** Hoechstens so viele Entwuerfe je Lauf der Sekretaer-Fragen (Wache). */
 export const FRAGE_ENTWUERFE_MAX = 3;
 
@@ -201,6 +212,31 @@ export const FRAGE_LESEN_FREIGABEN = Object.freeze([
   'auftragsstatus.json', 'auftragsverlauf.json', 'sekretaer/*.json', 'sekretaer/fragen/*.json', 'sekretaer/notizen/notizbuch.json', 'sekretaer/lernen/postfach.json',
   'sekretaer/dateien/*', 'belege-archiv/sekretaer/index.json',
 ]);
+
+// Was beide Wege der freien Fragen (mit und ohne Gmail-Konnektor) gemeinsam haben.
+const frageBash = dienst => [
+  `Bash(cd ${dienst})`,
+  'Bash(node operations/scripts/sekretaer-antwort.mjs offen)',
+  'Bash(node operations/scripts/sekretaer-antwort.mjs antworten *)',
+  'Bash(node operations/scripts/sekretaer-antwort.mjs aufgabe *)',
+  'Bash(node operations/scripts/sekretaer-antwort.mjs verschieben *)',
+  'Bash(node operations/scripts/sekretaer-antwort.mjs zurueck *)',
+  'Bash(node operations/scripts/sekretaer-antwort.mjs lernen *)',
+  'Bash(node operations/scripts/sekretaer-antwort.mjs ablegen *)',
+  'Bash(node operations/scripts/sekretaer-antwort.mjs abhaken *)',
+  'Bash(node operations/scripts/sekretaer-antwort.mjs mail *)',
+  'Bash(node operations/scripts/sekretaer-antwort.mjs weiterleiten *)',
+  'Bash(node operations/scripts/sekretaer-antwort.mjs vorschlag *)',
+  'Bash(node operations/scripts/sekretaer-antwort.mjs nachliefern *)',
+  'Bash(date -u *)',
+  'Bash(jq *)',
+];
+const frageSperren = privat => [
+  `Read(${absolut(path.join(privat, 'sekretaer', 'telegram.json'))})`, `Read(${absolut(privat)}/**/*zugang*)`, `Read(${absolut(privat)}/**/*passwort*)`,
+];
+const frageOrdner = ({ arbeit, privat }) => [arbeit, ...['lexikon', 'lieferanten', 'bestelluebersicht', 'sekretaer'].map(d => path.join(privat, d))];
+const frageLeseZeile = privat => `Du darfst nur diese Dateien lesen (Read oder jq), relativ zum privaten Ordner${privat ? ` ${privat}` : ''}: ${FRAGE_LESEN_FREIGABEN.join(', ')}; die Wache lehnt jede andere ab.`;
+const frageAntwortZeile = (arbeit, zusatz = '') => `Antworten und Aufgaben gehen nur über \`node operations/scripts/sekretaer-antwort.mjs …\` (offen | antworten --id <Kennung> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <IDs> [--ablage <Ablage>] | zurueck --verlauf <IDs> [--ablage <Ablage>] | lernen --datei <Datei> | ablegen --id <Kennung> --art <Art> [--bezug <Nr./Name>] [--notiz <Text>] | abhaken --id <Kennung> --bestellung <Nr.> --aktion <Aktion> | mail --id <Kennung> --datei <Datei> (--antwort-auf <Gmail-ID> | --bestellung <Nr.> | --ersetzt <M-Nr.>) | weiterleiten --id <Kennung> --mail <Gmail-ID> | vorschlag --nr <M-Nr.> | nachliefern --id <Kennung> --bestellung <Nr.>); die Textdatei liegt im Arbeitsordner${arbeit ? ` ${arbeit}` : ''} (Write).${zusatz}`;
 
 /**
  * Die Laeufe. `teile` sind getrennte `claude -p`-Aufrufe in einem launchd-Lauf: ein Fehler
@@ -389,21 +425,7 @@ export const LAEUFE = Object.freeze({
     pflicht: ['Bash', 'Read', 'Write', 'ToolSearch', ...GMAIL_ENTWUERFE_LESEN, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN],
     erlaubt: ['Bash', 'Read', 'Write', 'ToolSearch', ...GMAIL_ENTWUERFE_LESEN, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN],
     freigaben: ({ dienst, arbeit, privat }) => [
-      `Bash(cd ${dienst})`,
-      'Bash(node operations/scripts/sekretaer-antwort.mjs offen)',
-      'Bash(node operations/scripts/sekretaer-antwort.mjs antworten *)',
-      'Bash(node operations/scripts/sekretaer-antwort.mjs aufgabe *)',
-      'Bash(node operations/scripts/sekretaer-antwort.mjs verschieben *)',
-      'Bash(node operations/scripts/sekretaer-antwort.mjs zurueck *)',
-      'Bash(node operations/scripts/sekretaer-antwort.mjs lernen *)',
-      'Bash(node operations/scripts/sekretaer-antwort.mjs ablegen *)',
-      'Bash(node operations/scripts/sekretaer-antwort.mjs abhaken *)',
-      'Bash(node operations/scripts/sekretaer-antwort.mjs mail *)',
-      'Bash(node operations/scripts/sekretaer-antwort.mjs weiterleiten *)',
-      'Bash(node operations/scripts/sekretaer-antwort.mjs vorschlag *)',
-      'Bash(node operations/scripts/sekretaer-antwort.mjs nachliefern *)',
-      'Bash(date -u *)',
-      'Bash(jq *)',
+      ...frageBash(dienst),
       ...GMAIL_ENTWUERFE_LESEN, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN,
       `Edit(${absolut(arbeit)}/**)`,
       ...FRAGE_LESEN_FREIGABEN.map(r => `Read(${absolut(path.join(privat, r))})`),
@@ -413,25 +435,63 @@ export const LAEUFE = Object.freeze({
       ...GMAIL_SCHREIBEN.filter(n => n !== GMAIL_ENTWURF && n !== GMAIL_LABEL_SETZEN),
       'Bash(npm run -s fehler *)', 'Artifact', 'ArtifactData', 'ArtifactComments',
       // Zugangsdaten des Bots und alles, was nach Zugang aussieht - auch wenn die Wache es nicht schon abfaengt.
-      `Read(${absolut(path.join(privat, 'sekretaer', 'telegram.json'))})`, `Read(${absolut(privat)}/**/*zugang*)`, `Read(${absolut(privat)}/**/*passwort*)`,
+      ...frageSperren(privat),
     ],
-    zusatzOrdner: ({ arbeit, privat }) => [arbeit, ...['lexikon', 'lieferanten', 'bestelluebersicht', 'sekretaer'].map(d => path.join(privat, d))],
+    zusatzOrdner: frageOrdner,
     kopfZeilen: ({ privat, arbeit } = {}) => {
       const labels = privat ? entwuerfeLabels(privat) : {};
       const namen = [...GMAIL_ENTWUERFE_LESEN, GMAIL_ENTWURF, GMAIL_LABEL_SETZEN];
       return [
         `Gmail-Werkzeuge heißen hier ${namen.join(', ')} (per ToolSearch „select:${namen.join(',')}“ laden). Alle anderen Gmail-Werkzeuge sind gesperrt. Selbst senden kannst du nicht: eine Mail geht nur als Vorschlag über „sekretaer-antwort.mjs mail“ raus (Weiterleiten an den Laden: „sekretaer-antwort.mjs weiterleiten“), und erst wenn der Inhaber „ja“ sagt.`,
         `Label-Kennungen für label_thread: ${ENTWUERFE_LABELS.map(n => `„${n}“ = ${labels[n] || 'FEHLT'}`).join(' · ')}. Andere Labels lehnt die Wache ab.`,
-        `Du darfst nur diese Dateien lesen (Read oder jq), relativ zum privaten Ordner${privat ? ` ${privat}` : ''}: ${FRAGE_LESEN_FREIGABEN.join(', ')}; die Wache lehnt jede andere ab.`,
-        `Antworten und Aufgaben gehen nur über \`node operations/scripts/sekretaer-antwort.mjs …\` (offen | antworten --id <Kennung> --datei <Datei> | aufgabe --datei <Datei> | verschieben --verlauf <IDs> [--ablage <Ablage>] | zurueck --verlauf <IDs> [--ablage <Ablage>] | lernen --datei <Datei> | ablegen --id <Kennung> --art <Art> [--bezug <Nr./Name>] [--notiz <Text>] | abhaken --id <Kennung> --bestellung <Nr.> --aktion <Aktion> | mail --id <Kennung> --datei <Datei> (--antwort-auf <Gmail-ID> | --bestellung <Nr.> | --ersetzt <M-Nr.>) | weiterleiten --id <Kennung> --mail <Gmail-ID> | vorschlag --nr <M-Nr.> | nachliefern --id <Kennung> --bestellung <Nr.>); die Textdatei liegt im Arbeitsordner${arbeit ? ` ${arbeit}` : ''} (Write). Höchstens ${FRAGE_ENTWUERFE_MAX} Entwürfe je Lauf.`,
+        frageLeseZeile(privat),
+        frageAntwortZeile(arbeit, ` Höchstens ${FRAGE_ENTWUERFE_MAX} Entwürfe je Lauf.`),
         'Die Zwischendateien NICHT selbst löschen: der Dienst leert den Arbeitsordner nach dem Lauf.',
       ];
     },
   },
+  /**
+   * Freie Fragen, wenn der Gmail-Konnektor fehlt: gleicher Auftragstext, gleicher Arbeitsordner, gleiche Leseliste.
+   * Das Postfach liest Claude ueber `sekretaer-antwort.mjs suchen|lesen` (IMAP, nur lesend). Keine MCP-Server,
+   * deshalb auch kein Gmail-Entwurf und kein Label. `intern`: nicht als eigener Lauf startbar.
+   */
+  [FRAGE_LOKAL]: {
+    titel: 'Sekretär: freie Fragen beantworten',
+    label: 'net.teppich-paradies.sekretaer-frage',
+    intern: true,
+    ordner: 'sekretaer-frage',
+    fenster: null,
+    zeitlimitMin: 10,
+    modus: ['--restricted', '--strict-mcp-config'],
+    teile: [{ id: 'sekretaer-frage', aufgabe: 'sekretaer-frage', titel: 'Sekretär: Fragen beantworten' }],
+    werkzeuge: ['Bash', 'Read', 'Write'],
+    pflicht: ['Bash', 'Read', 'Write'],
+    erlaubt: ['Bash', 'Read', 'Write'],
+    freigaben: ({ dienst, arbeit, privat }) => [
+      ...frageBash(dienst),
+      'Bash(node operations/scripts/sekretaer-antwort.mjs suchen *)',
+      'Bash(node operations/scripts/sekretaer-antwort.mjs lesen *)',
+      `Edit(${absolut(arbeit)}/**)`,
+      ...FRAGE_LESEN_FREIGABEN.map(r => `Read(${absolut(path.join(privat, r))})`),
+    ],
+    sperren: ({ dienst, privat }) => [
+      ...IMMER_GESPERRT, `Read(${absolut(dienst)}/.env*)`, ...GMAIL_SCHREIBEN,
+      'Bash(npm run -s fehler *)', 'Artifact', 'ArtifactData', 'ArtifactComments',
+      ...frageSperren(privat),
+    ],
+    zusatzOrdner: frageOrdner,
+    kopfZeilen: ({ privat, arbeit } = {}) => [
+      'Die Gmail-Werkzeuge fehlen in diesem Lauf (Konnektor nicht verbunden), ToolSearch auch. Nennt der Auftrag `search_threads`, nimm `node operations/scripts/sekretaer-antwort.mjs suchen --suche \'<Gmail-Suche>\'` (Suche in einfachen Anführungszeichen); statt `get_thread`/`get_message` nimm `node operations/scripts/sekretaer-antwort.mjs lesen --verlauf <verlauf>`. `verlauf` im Ergebnis ist die Verlaufs-ID, `mail` die Gmail-ID der Nachricht.',
+      '`create_draft` und `label_thread` gibt es hier nicht: Will der Inhaber einen Entwurf, lege stattdessen einen Mail-Vorschlag an (`mail`) und sag das dazu. Selbst senden kannst du nicht.',
+      frageLeseZeile(privat),
+      frageAntwortZeile(arbeit),
+      'Die Zwischendateien NICHT selbst löschen: der Dienst leert den Arbeitsordner nach dem Lauf.',
+    ],
+  },
 });
 
 export function arbeitsOrdner(privat, lauf) {
-  return path.join(routinenDir(privat), lauf, 'arbeit');
+  return path.join(routinenDir(privat), LAEUFE[lauf]?.ordner || lauf, 'arbeit');
 }
 
 /** Der Auftragstext ohne YAML-Kopf (`---` … `---`). */
