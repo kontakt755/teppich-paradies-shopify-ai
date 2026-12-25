@@ -383,6 +383,9 @@ const orderIdsVon = positionen => [...new Set(positionen.map(x => x.z?.orderId).
  */
 const musterSchluesselVon = positionen => positionen.map(x => `${x.z?.orderId}::${x.p?.lineItemId}`);
 
+/** Fehlt an dieser offenen Position noch der Lieferant? Mit der Sperrliste der Bestellung. */
+const nochOhneLieferant = (z, x) => lieferantNochOffen(x.p, x.eintrag, (z.gesperrteMuster || []).includes(x.p.lineItemId));
+
 function ausBestellungen(quellen, k) {
   const todos = [];
   const bestellen = new Map();   // lieferant|art -> Muster, noch nicht beim Lieferanten bestellt
@@ -419,15 +422,19 @@ function ausBestellungen(quellen, k) {
     if (a.ampel === 'rot') {
       // Blockiert ("Zuerst klären"): solange etwas fehlt, kann niemand bestellen - darum
       // erscheinen die Positionen dieser Bestellung nicht zusaetzlich unter "bestellen".
+      // Fehlt nur an einzelnen Positionen der Lieferant, laufen die uebrigen weiter (Nachhaken, Rausgeben, Bestellen):
+      // sonst wuerde bestellte Ware derselben Bestellung ueberfaellig, ohne dass es jemand sieht.
+      const laeuftWeiter = Boolean(a.ampelOhneLieferantGrund) && a.ampelOhneLieferantGrund !== 'rot';
       todos.push({
         id: `blockiert:${z.orderId}`, orderIds: [z.orderId], art: 'blockiert', bereich: 'laden', ton: 'crit', alterTage: seitBestellung, alterBezug: 'kunde',
         titel: `Zuerst klären: ${z.orderName}`,
         kontext: [kundeVon(z), ...(a.hinweise || []).slice(0, 2).map(k.klartext)].join(' · '),
         knopf: { text: 'Klären', href: vorgangsLink('einkauf', { auftrag: z.orderId }) },
+        // Dann steht dieses To-do auch nur fuer die Muster ohne Lieferant - die uebrigen Musterfaelle der Bestellung
+        // bleiben im Block "Musterautomatik" (ansichten/heute/probleme.mjs rotMuster).
+        ...(laeuftWeiter ? { laeuftWeiter, musterSchluessel: musterSchluesselVon(offen.filter(x => x.p.istMuster && nochOhneLieferant(z, x)).map(x => ({ ...x, z }))) } : {}),
       });
-      // Fehlt nur an einzelnen Positionen der Lieferant, laufen die uebrigen weiter (Nachhaken, Rausgeben, Bestellen):
-      // sonst wuerde bestellte Ware derselben Bestellung ueberfaellig, ohne dass es jemand sieht.
-      if (!a.ampelOhneLieferantGrund || a.ampelOhneLieferantGrund === 'rot') continue;
+      if (!laeuftWeiter) continue;
     }
     const rueckruf = k.rueckrufJeOrder.get(z.orderId);
     if (rueckrufFaellig(rueckruf, k.heute)) {
@@ -449,7 +456,11 @@ function ausBestellungen(quellen, k) {
     for (const x of offen) {
       const status = x.eintrag?.status || null;
       const pos = { ...x, z, seitBestellung };
-      if (lieferantNochOffen(x.p, x.eintrag, (z.gesperrteMuster || []).includes(x.p.lineItemId))) continue; // steht unter "Zuerst klären"
+      // Steht unter "Zuerst klären". Laeuft fuer die Ware schon eine Anfrage, bleibt die Erinnerung daran zusaetzlich stehen.
+      if (nochOhneLieferant(z, x)) {
+        if (!x.p.istMuster && x.eintrag?.beschaffung?.anfrage) sammle(angefragt, z.orderId, pos);
+        continue;
+      }
       // Kommt nicht mehr: vor allen anderen Schritten, sonst wartet "bestellt" hier ewig.
       if ((z.gesperrteMuster || []).includes(x.p.lineItemId) && (!status || status === 'bestellt')) {
         sammle(gesperrt, z.orderId, pos);

@@ -257,6 +257,22 @@ test('Einkauf: fehlt nur der Lieferant, steht die Bestellung mit diesem Grund in
   assert.deepEqual(bewerteBestellungen(leseBestellExportMitStand(privat), { jetzt: JETZT, seit: vorTagen(30) }).einkaufOffen, ['#1084']);
 });
 
+test('Einkauf: Lagerware ohne Lieferant steht nicht in der Liste, bei unlesbarer Regeldatei schon', () => {
+  const z = artikel({ id: 1, einkauf: [['bestelleinheit', 'paket'], ['route', 'SUPPLIER_TO_TP']], custom: [['qm_pro_paket', '2,2']] });
+  z.variant.product.grosshandel = { nodes: [mf('grosshandel', 'sku', 'GH-TEXT-1')] };
+  const privat = tmp();
+  schreibeExport(privat, [bestellung(1085, [z])]);
+  const nummern = () => einkaufVorschlaege(privat, JETZT).map(v => v.zusatz);
+  const regeln = inhalt => { fs.mkdirSync(path.join(privat, 'lieferanten'), { recursive: true }); fs.writeFileSync(path.join(privat, 'lieferanten', 'lagerware.json'), inhalt); };
+  assert.deepEqual(nummern(), ['#1085'], 'keine Regeldatei');
+  regeln(JSON.stringify({ regeln: [{ skuPraefix: 'T-1' }] }));
+  assert.deepEqual(nummern(), []);
+  regeln(JSON.stringify({ regeln: [{ skuPraefix: 'T-1' }], ohneRolle: [{ skuPraefix: 'T-1' }] }));
+  assert.deepEqual(nummern(), ['#1085'], 'keine Rolle im Laden: wird normal bestellt');
+  regeln('{kaputt');
+  assert.deepEqual(nummern(), ['#1085'], 'unlesbar: lieber einmal zu viel melden');
+});
+
 test('Einkauf: Teilversand steht nur in der Liste, wenn eine noch offene Position unklar ist - auch beim Sekretär', async () => {
   const { bewerteBestellungen } = await import('../lib/sekretaer.mjs');
   const versendet = { ...klar(1), unfulfilledQuantity: 0 };
