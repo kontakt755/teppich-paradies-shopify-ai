@@ -328,6 +328,12 @@ test('Laden-Seite fuehrt zurueck ins Menue; Startseite je Rechner nur Laden oder
   assert.equal(b.state.route.view, 'laden', 'frisch geoeffnet: Laden');
   const c = lauf('#/heute'); c.__.parseRoute();
   assert.equal(c.state.route.view, 'heute', 'ein Link auf Heute bleibt Heute');
+  // Installierte App: oeffnet genau start_url. Mit "#/heute" darin wirkte die Wahl dort nie (Pruefung 25.12.2026, P2-1).
+  const startUrl = JSON.parse(fs.readFileSync(path.join(WURZEL, 'manifest.webmanifest'), 'utf8')).start_url;
+  const app2 = lauf(new URL(startUrl, 'http://localhost/').hash); app2.__.parseRoute();
+  assert.equal(app2.state.route.view, 'laden', 'App-Start: gewaehlte Startseite');
+  // Die Kennung der App ist start_url ohne "#...": bliebe der Pfad nicht gleich, waere es eine zweite App.
+  assert.equal(new URL(startUrl, 'http://localhost/').pathname, '/index.html');
   a.__.startseiteSetzen('team');
   assert.equal(a.__.startseiteGewaehlt(), null, 'nur Laden oder Ladenpost, sonst zurueck auf Heute');
 });

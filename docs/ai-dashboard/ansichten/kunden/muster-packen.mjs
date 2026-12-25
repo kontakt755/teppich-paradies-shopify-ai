@@ -173,7 +173,7 @@ export function ensureMusterPacken() {
 }
 
 /**
- * Zahl am Menuepunkt "Packstation" und am Reiter: packbereite plus selbst zu schneidende Umschlaege (lib/pack-arbeit.mjs).
+ * Zahl am Menuepunkt "Packstation" und am Reiter: packbereite, selbst zu schneidende und solche mit Mustern im eigenen Lager (lib/pack-arbeit.mjs).
  * Bis 23.12.2026 alle offenen - im Test stand 3 am Menue bei 0 packbereit (Welle 1 Befund 8, Paket ROLLEN R6).
  */
 export function musterPackenOffen() {

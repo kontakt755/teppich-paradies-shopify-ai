@@ -87,3 +87,40 @@ test('Laden: "Ware unterwegs" eingeklappt mit Zahl; Startwahl je Rechner, nicht 
   assert.match(zeichne([], { start: 'laden' }), /data-laden-startseite checked/);
   assert.doesNotMatch(zeichne([], { lesen: true }), /data-laden-startseite/);
 });
+
+/** Ansicht mit Klickweg: `offen` sind die im Dokument aufgeklappten Teile, `render` zeichnet wie im Betrieb neu. */
+function bediene({ ware } = {}) {
+  const u = { html: '', offen: [], gesetzt: [], hinweise: [] };
+  const daten = { verfuegbar: true, personen: ['Person A'], jetzt: JETZT.toISOString(), mails: { eingerichtet: true, stand: JETZT.toISOString(), eintraege: [] }, todos: [], ware };
+  const api = vm.runInNewContext(`${quelle}\nladen.daten = __daten; ({ viewLaden, ladenKlick })`, {
+    __daten: daten, state: { route: { view: 'laden', params: new URLSearchParams() } }, esc: s => String(s ?? ''),
+    toast: t => u.hinweise.push(t), since: () => '', fetchEinkauf: async () => ({}), orgSchreiben: async () => ({}), render: () => { u.html = api.viewLaden(); },
+    istNurLesend: () => false, stoerungState: () => '', liegtZuLange, teileSpalte, wochenZeile: () => ({ text: '' }),
+    document: { querySelector: () => null, querySelectorAll: s => (s === '#main details[data-laden]' ? u.offen : []) }, URLSearchParams,
+    seitGesternKarte: () => '', ueb: { formOffen: false }, vorbereitetBlock: () => '', ensureFreigabenListe: () => {},
+    startseiteGewaehlt: () => null, startseiteSetzen: v => u.gesetzt.push(v),
+  });
+  u.html = api.viewLaden();
+  u.klick = (attribut, el = {}) => api.ladenKlick({ target: { closest: s => (s === `[${attribut}]` ? el : null) } });
+  return u;
+}
+
+test('Laden: "Ware unterwegs" bleibt nach "Aufgabe dazu" so, wie es war - auf oder zu (Pruefung 25.12.2026)', () => {
+  const u = bediene({ ware: { eingerichtet: true, fehler: null, eintraege: [{ schluessel: 'w1', von: 'Lieferant A', text: 'Rechnung 1' }] } });
+  assert.match(u.html, /data-laden="ware"><summary>/, 'zuerst zu');
+  u.offen = [{ dataset: { laden: 'ware' }, open: true }];
+  assert.equal(u.klick('data-laden-neu'), true);
+  assert.match(u.html, /data-laden="ware" open>/, 'aufgeklappt bleibt offen');
+  u.offen = [{ dataset: { laden: 'ware' }, open: false }];
+  u.klick('data-laden-abbrechen');
+  assert.match(u.html, /data-laden="ware"><summary>/, 'zugeklappt bleibt zu');
+});
+
+test('Laden: der Haken "hier starten" speichert die Wahl und nimmt sie zurueck', () => {
+  const u = bediene();
+  assert.equal(u.klick('data-laden-startseite', { checked: true }), true);
+  assert.equal(u.klick('data-laden-startseite', { checked: false }), true);
+  assert.deepEqual(u.gesetzt, ['laden', null]);
+  assert.match(u.hinweise[0], /startet ab jetzt mit „Laden“/);
+  assert.match(u.html, /Öffnet sich trotzdem „Heute“, ist es ein Lesezeichen/, 'sagt, wann die Wahl nicht greift');
+});

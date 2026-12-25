@@ -54,7 +54,6 @@ async function holen() {
   laden.laedt = false;
   // Wer inzwischen weitergeklickt hat, bekommt keine fremde Ansicht ueberzeichnet.
   if (state.route.view !== 'laden') return;
-  merkeAufgeklappt();
   laden.daten = d;
   // Der Abruf laeuft im Server im Hintergrund: sein Ergebnis kommt erst beim naechsten Holen.
   if (d.mails?.laeuft && !laden.nachladen) laden.nachladen = setTimeout(() => { laden.nachladen = null; ladenAuffrischen(); }, NACHLADEN_MS);
@@ -69,7 +68,7 @@ function ladenAuffrischen() {
 /** Fuer die Karte "Seit gestern" (bausteine/uebergabe.mjs): nach Uebergabe oder "Gelesen" die Uebersicht neu holen. */
 export function ladenNeuLaden() { return state.route.view === 'laden' ? holen() : null; }
 
-/** Aufgeklappte Teile ueberleben das Neuzeichnen - sonst klappt alle 3 Minuten alles wieder zu. */
+/** Aufgeklappte Teile ueberleben das Neuzeichnen - sonst klappt bei jedem Klick und alle 3 Minuten alles wieder zu. */
 function merkeAufgeklappt() {
   document.querySelectorAll('#main details[data-laden]').forEach(d => { laden.offen[d.dataset.laden] = d.open; });
 }
@@ -182,10 +181,12 @@ function aufgabenFormular() {
 function startseitenWahl(lesen) {
   if (lesen) return '';
   const an = startseiteGewaehlt() === 'laden';
-  return `<p class="small muted laden-startwahl"><label><input type="checkbox" data-laden-startseite${an ? ' checked' : ''}> Beim Öffnen des Control Centers an diesem Rechner hier starten</label></p>`;
+  return `<p class="small muted laden-startwahl"><label><input type="checkbox" data-laden-startseite${an ? ' checked' : ''}> Beim Öffnen des Control Centers an diesem Rechner hier starten</label><br>Öffnet sich trotzdem „Heute“, ist es ein Lesezeichen auf „Heute“ oder eine ältere Installation der App: einmal neu anlegen.</p>`;
 }
 
 export function viewLaden() {
+  // Jedes Neuzeichnen, auch nach einem Klick: erst merken, was gerade offen ist (steht noch im alten Markup).
+  merkeAufgeklappt();
   const d = laden.daten;
   if (!d && !laden.laedt) holen();
   const kopf = `<div class="page-head"><div><h1>Laden</h1></div><div class="laden-kopf-knoepfe"><a class="btn laden-knopf" href="#/post">Ladenpost öffnen</a><a class="btn btn-ghost laden-knopf" href="#/heute">Alle Bereiche</a></div></div>`;

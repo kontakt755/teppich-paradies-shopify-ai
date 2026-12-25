@@ -890,6 +890,8 @@ test('Menue-Zahl Packstation zaehlt packbereite und selbst zu schneidende Umschl
   assert.equal(musterPackenOffen(), 4, 'nur zu schneiden: nicht 0');
   kunden.musterPacken = { verfuegbar: true, kunden: [], offen: 9, zahlen: { packen: 3, schneiden: 4, klaeren: 2 } };
   assert.equal(musterPackenOffen(), 7);
+  kunden.musterPacken = { verfuegbar: true, kunden: [], offen: 5, zahlen: { packen: 1, schneiden: 1, lager: 2, warten: 3 } };
+  assert.equal(musterPackenOffen(), 4, 'Muster im eigenen Lager zaehlen mit (Inhaber 15.12.2026)');
   kunden.musterPacken = { verfuegbar: false };
   assert.equal(musterPackenOffen(), 0, 'nicht geladen: keine Zahl');
 });

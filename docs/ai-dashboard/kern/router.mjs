@@ -42,6 +42,8 @@ export function darfAnsicht(view) {
  * Startseite je Rechner (Paket CC-ROLLEN-BAU, 23.12.2026): Am Laden-PC arbeiten alle mit dem Notzugang, eine Rolle
  * "Laden" gibt es deshalb nicht (Inhaber 23.12.: keine neuen Benutzer). Wer die Seite "Laden" als Start waehlt (Haken
  * auf der Seite selbst), landet beim Oeffnen ohne Adresse dort; jeder Link auf #/heute bleibt Heute. Ohne Wahl: Heute.
+ * Darum startet auch die installierte App ohne Adresse (manifest.webmanifest, start_url ohne "#/heute"). Der Teil hinter
+ * "#" gehoert nicht zur Kennung der App - schon installierte Apps bleiben dieselbe App.
  */
 const STARTSEITE_KEY = 'tp-startseite';
 const STARTSEITEN = ['laden', 'post'];

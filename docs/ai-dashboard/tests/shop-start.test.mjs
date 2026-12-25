@@ -205,3 +205,19 @@ test('Warenbestellungen bekommen die Lieferantennamen der Seite - der Teilstand-
   assert.equal(r.waren.lieferantName('A'), 'Testlieferant');
   assert.equal(r.waren.lieferantName('B'), 'Lieferant B', 'ohne Stammdaten der neutrale Ersatz');
 });
+
+test('Sicht "Technik" ohne den Block "Muster & Bestellungen", Buero und Laden mit (Paket CC-ROLLEN-BAU)', () => {
+  const alltag = quelle.match(/function viewAlltag\(\) \{[\s\S]*?\n\}\n/)[0];
+  const ohneLaden = quelle.match(/const OHNE_LADEN = .*;/)[0];
+  const zeige = sicht => {
+    const leer = () => '';
+    const kontext = Object.fromEntries([...alltag.matchAll(/\b([a-zA-Z]+)\(/g)].map(m => [m[1], leer]));
+    return vm.runInNewContext(`${ohneLaden}\n${alltag}\nviewAlltag()`, { ...kontext, Set, Boolean,
+      state: { route: { params: new URLSearchParams() } }, istInhaber: () => true, istNurLesend: () => true, quellen: () => ({}),
+      gewaehlteSicht: () => sicht, todoOptionen: () => ({}), nachfassStand: () => ({ alleOffen: [] }), todosDerSicht: () => ({ liste: [] }),
+      markiereRotdauer: l => l, bestellEinstieg: () => 'MUSTERBLOCK', todoListe: () => 'LISTE' });
+  };
+  assert.match(zeige('technik'), /LISTE/);
+  assert.doesNotMatch(zeige('technik'), /MUSTERBLOCK/);
+  for (const s of ['buero', 'laden']) assert.match(zeige(s), /MUSTERBLOCK/, s);
+});

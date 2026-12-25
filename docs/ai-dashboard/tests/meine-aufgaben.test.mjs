@@ -37,6 +37,10 @@ test('Zahlen wie am Ziel: Menue-Zahl, Zeilen des Blocks, offene Umschlaege; kein
   const nurSchnitt = { pack: { verfuegbar: true, offen: 4, zahlen: { packen: 0, schneiden: 4 } } };
   assert.equal(meineAufgabenStand(nurSchnitt).packen, 4);
   assert.match(kachel(meineAufgabenBlock(nurSchnitt), 'packen'), /mpbereich=schneiden"[\s\S]*von der Rolle schneiden/);
+  const imLager = { pack: { verfuegbar: true, offen: 1, zahlen: { packen: 0, schneiden: 0, lager: 1, warten: 1 } } };
+  assert.equal(meineAufgabenStand(imLager).packen, 1);
+  assert.match(kachel(meineAufgabenBlock(imLager), 'packen'), /mpbereich=offen"[\s\S]*Muster schon im Lager/);
+  assert.match(kachel(meineAufgabenBlock({ pack: { verfuegbar: true, zahlen: { packen: 2, lager: 1 } } }), 'packen'), /2 zu packen, 1 mit Mustern im Lager/);
   assert.doesNotMatch(html, /data-aufgabe="bestellen"|Muster bestellen/);
   assert.match(kachel(html, 'verschicken'), /data-springe="heuteSelbstAbschicken"/);
 });
