@@ -50,6 +50,8 @@ import * as nodeTest from 'node:test';
 
 export const KENNUNG = 'BROWSER-TESTS:';
 export const PROTOKOLL_VARIABLE = 'TP_BROWSER_PROTOKOLL';
+/** Datei, in die der Reporter Beginn und Ende jedes Tests schreibt; nur scripts/webkit-tests.mjs setzt sie. */
+export const VERLAUF_VARIABLE = 'TP_TEST_VERLAUF';
 const STOERUNG = 'BROWSER-ZAEHLUNG-STOERUNG';
 const MOEGLICH = typeof nodeTest.getTestContext === 'function';
 
@@ -63,8 +65,28 @@ export function motorAusProgramm(programm) {
   return /^firefox/i.test(name) ? 'Firefox' : null;
 }
 
-// `import … from`, auch ueber mehrere Zeilen, und `const … = await import(…)` bzw. require(…).
-const EINBINDUNG = /(?:\bimport\s+([^;'"]*?)\s*from\s*|\b(?:const|let|var)\s+([^;='"]*?)\s*=\s*(?:await\s+)?(?:import|require)\(\s*)['"](playwright|puppeteer)(?:-core)?['"]/g;
+// `import … from`, auch ueber mehrere Zeilen, und `const … = await import(…)` bzw. require(…),
+// auch eingerueckt. Nur am Zeilenanfang: Beispielcode in Zeichenketten ist keine Einbindung.
+const EINBINDUNG = /^[ \t]*(?:import\s+([^;'"]*?)\s*from\s*|(?:const|let|var)\s+([^;='"]*?)\s*=\s*\(?\s*(?:await\s+)?(?:import|require)\(\s*)['"]([^'"]+)['"]/gm;
+
+/** Einbindungen von Playwright und Puppeteer: [{ paket, namen, motoren }], motoren leer = jeder moeglich. */
+function browserEinbindungen(quelltext) {
+  return [...quelltext.matchAll(EINBINDUNG)].flatMap(([, statisch, dynamisch, quelle]) => {
+    const paket = /^(playwright|puppeteer)(?:-core)?$/.exec(quelle)?.[1];
+    const namen = statisch ?? dynamisch;
+    const motoren = paket === 'puppeteer' ? ['Chromium'] // Puppeteer startet hier immer Chrome.
+      : [['chromium', 'Chromium'], ['webkit', 'WebKit'], ['firefox', 'Firefox']].filter(([n]) => new RegExp(`\\b${n}\\b`).test(namen)).map(([, m]) => m);
+    // Ein Helfer zaehlt, wenn er `webkit` unter diesem Namen herausgibt.
+    return paket || motoren.includes('WebKit') ? [{ paket, namen, motoren }] : [];
+  });
+}
+
+/** Startet diese Testdatei (auch) WebKit? Fuer scripts/webkit-tests.mjs, dieselbe Regel wie hier. */
+export function bindetWebkitEin(quelltext) {
+  return browserEinbindungen(quelltext).some(({ motoren }) => motoren.includes('WebKit')
+    // `import * as pw`, `import pw`: dann muss `pw.webkit` o. ae. vorkommen (nicht `-webkit-` aus CSS).
+    || (!motoren.length && /(?<![-\w])webkit\b/.test(quelltext)));
+}
 
 /** Welcher Browser fehlte einem uebersprungenen Test? null = nicht sicher zuzuordnen. */
 export function motorAusSkip({ name = '', grund = '', quelltext = '' }) {
@@ -73,14 +95,11 @@ export function motorAusSkip({ name = '', grund = '', quelltext = '' }) {
     if (/chrom/i.test(text)) return 'Chromium';
     if (/firefox/i.test(text)) return 'Firefox';
   }
-  // Bindet die Datei nur einen Browser ein, war es dieser (Puppeteer startet hier immer Chrome).
+  // Bindet die Datei nur einen Browser ein, war es dieser.
   const motoren = new Set();
-  for (const [, statisch, dynamisch, paket] of quelltext.matchAll(EINBINDUNG)) {
-    if (paket === 'puppeteer') { motoren.add('Chromium'); continue; }
-    const namen = statisch ?? dynamisch;
-    const treffer = [['chromium', 'Chromium'], ['webkit', 'WebKit'], ['firefox', 'Firefox']].filter(([n]) => new RegExp(`\\b${n}\\b`).test(namen));
-    if (!treffer.length) return null; // z. B. `import * as pw`: jeder Browser moeglich
-    for (const [, motor] of treffer) motoren.add(motor);
+  for (const e of browserEinbindungen(quelltext)) {
+    if (!e.motoren.length) return null; // z. B. `import * as pw`: jeder Browser moeglich
+    for (const motor of e.motoren) motoren.add(motor);
   }
   return motoren.size === 1 ? [...motoren][0] : null;
 }
@@ -264,6 +283,9 @@ export default async function* reporter(quelle) {
   for await (const ereignis of quelle) {
     try {
       const { type, data } = ereignis;
+      if (process.env[VERLAUF_VARIABLE] && (type === 'test:dequeue' || type === 'test:complete')) {
+        fs.appendFileSync(process.env[VERLAUF_VARIABLE], `${JSON.stringify({ ende: type === 'test:complete', rot: data.details?.passed === false, name: data.name, tiefe: data.nesting })}\n`);
+      }
       if (type === 'test:stderr' && String(data.message).includes(STOERUNG)) stoerungen.push('Browserstart nicht aufgezeichnet');
       if (type !== 'test:pass' && type !== 'test:fail') continue;
       if (data.details?.type === 'suite') gruppen.add(JSON.stringify([relativ(data.file), data.name]));
