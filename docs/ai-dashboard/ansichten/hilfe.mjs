@@ -133,7 +133,8 @@ export function viewHilfe() {
         <li>Muster selbst da (Katalog, Musterlager)? <b>Haben wir da…</b> am Muster oder in der Kundenakte: dann wird es nicht bestellt, sondern erscheint als „Muster vorbeibringen“ bzw. „Muster verschicken“ – mit Ort des Kunden.</li>
       </ol>
       <p style="margin-top:8px"><b>Musterlager:</b> Kommt ein Probestück 2 × 1 m (PVC, Linoleum) oder eine Bahn 4 m × 20 cm vom Lieferanten, dort mit Lagerplatz einlagern – eingetroffene Probestücke schlägt die Seite unter <b>Einlagern?</b> vor. Bestellt ein Kunde ein Muster, das im Lager liegt, steht es auf „aus dem Musterlager“ und geht nicht in die Bestellung an den Lieferanten. Ist nichts mehr da: <b>Ist leer</b>.</p>
-      <p class="small muted" style="margin-top:8px"><b>! Gelb</b> heißt: seit 7 Tagen bestellt, bitte nachhaken. <b>× Rot</b>: seit 14 Tagen, Liefertermin vorbei, Bestellung blockiert oder Muster nicht lieferbar. Ein Klick auf den Namen zeigt Kontakt, Lieferzeit und Verlauf des Lieferanten.</p>`)}
+      <p class="small muted" style="margin-top:8px"><b>! Gelb</b> heißt: seit 7 Tagen bestellt, bitte nachhaken. <b>× Rot</b>: seit 14 Tagen, Liefertermin vorbei, Bestellung blockiert oder Muster nicht lieferbar. Ein Klick auf den Namen zeigt Kontakt, Lieferzeit und Verlauf des Lieferanten.</p>
+      <p style="margin-top:8px"><b>Bestellung für einen Kunden aus dem Laden</b> (per Mail, Telefon oder Portal): immer die <b>Kommission</b> angeben – Angebotsnummer und Kundenname, zum Beispiel <b>AG123 Mustermann</b>. Am Telefon ansagen und wiederholen lassen, im Portal ins Feld „Kommission“ oder „Referenz“. Nur so finden wir Auftragsbestätigung, Lieferschein und Rechnung wieder. Shop-Bestellungen behalten ihre Bestellnummer.</p>`)}
 
     ${hilfeKarte('Was die Kennzeichen bedeuten', `
       <ul style="margin:0;padding-left:20px;line-height:1.9">

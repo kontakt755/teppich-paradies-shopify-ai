@@ -406,6 +406,8 @@ function schlankePosition(pos, statusAlle, jetzt) {
     titel: pos.titel ?? null,
     farbe: geklaert(pos.farbe),
     kunde: geklaert(pos.kunde),
+    // Nur Laden-Auftraege (bestelltext-angebot.mjs, ladenKommission): "AG<Nummer> <Kundenname>". Shop-Bestellungen haben das Feld nie.
+    ...(geklaert(pos.kommission) ? { kommission: pos.kommission } : {}),
     ausfuehrung: Array.isArray(pos.ausfuehrung) ? pos.ausfuehrung : [],
     ausRolleCm: pos.ausRolleCm ?? null,
     florVerlauf: pos.florVerlauf === true,
@@ -651,7 +653,8 @@ function warenPositionsZeilen(p, nr, { mitKunde = true, nachBezeichnung = false,
   }
   const zeilen = [`${nr}. ${warenKopf(p, { nachBezeichnung })}`, `   ${menge}`, ...ausfuehrung.filter(z => z !== massZeile).map(z => `   ${z}`)];
   if (referenz) zeilen.push(`   Referenz aufs Etikett: ${referenz}`);
-  else if (p.orderName) zeilen.push(`   Kommission ${[p.orderName, mitKunde ? p.kunde : null].filter(Boolean).join(' · ')}`);
+  if (p.kommission) zeilen.push(`   Kommission ${p.kommission}`);
+  else if (!referenz && p.orderName) zeilen.push(`   Kommission ${[p.orderName, mitKunde ? p.kunde : null].filter(Boolean).join(' · ')}`);
   return zeilen;
 }
 
@@ -902,6 +905,7 @@ function gemeinsamerBlock(b, nr, { nachBezeichnung, refs }) {
     `   Bestellmaß: 1 Stück ${formatDe(plan.rolleCm, 0)} × ${formatDe(plan.laengeCm, 0)} cm (volle Rollenbreite, ${formatDe(plan.lfm)} lfm) – bitte als EIN zusammenhängendes Stück zuschneiden und berechnen, nicht ketteln`,
     `   Daraus macht unser Kettler ${b.stuecke.length} Teppiche (Fertigmaße in cm): ${massen}`,
     ...refs.filter(Boolean).map(r => `   Referenz aufs Etikett: ${r}`),
+    ...(p.kommission ? [`   Kommission ${p.kommission}`] : []),
   ];
 }
 
@@ -1175,7 +1179,7 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
   if (aufgenommen.some(p => p.rollenware)) zeilen.push(KURZE_SEITE_TEXT);
   if (glsZahl) zeilen.push(GLS_SCHLUSS_TEXT);
   zeilen.push(bestaetigen, '', gruss);
-  const betreff = ['Bestellung', st.kundennummer ? `Kd.-Nr. ${st.kundennummer}` : null, abholort ? `Abholung ${abholort}` : anKettler ? 'Lieferung an Kettelservice' : null, kurzListe(aufgenommen.map(p => p.orderName))].filter(Boolean).join(' – ');
+  const betreff = ['Bestellung', st.kundennummer ? `Kd.-Nr. ${st.kundennummer}` : null, abholort ? `Abholung ${abholort}` : anKettler ? 'Lieferung an Kettelservice' : null, kurzListe(aufgenommen.map(p => p.kommission ?? p.orderName))].filter(Boolean).join(' – ');
   // Vorschlag fuer den Dialog: welche offenen Positionen sich fuer den Kettler anbieten.
   const kettlerVorschlag = !ZIEL_JE_AUFTRAG.has(gruppe.route) && adresseOk(kettler)
     ? offen.map(p => ({ p, grund: kettlerGrund(p, adressen.get(p.orderId)) })).filter(x => x.grund)

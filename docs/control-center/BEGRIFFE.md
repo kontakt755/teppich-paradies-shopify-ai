@@ -546,5 +546,6 @@ gebraeuchlich), Erfassen.
 
 - **Aus Angebot** (Bestellen, Reiter) = Bestelltexte aus angenommenen Lexware-Angeboten, je Lieferant ein Feld mit **Bestelltext kopieren**. Hier wird nichts gesendet und nichts als bestellt eingetragen.
 - **Unklar – von Hand klären** (Aus Angebot) = Artikel, Farbe, Maß oder Menge sind nicht eindeutig; der Grund steht dabei. **Positionen kopieren** nimmt die Zeilen aus dem Angebot mit, Lieferant und Artikelnummer ergänzt du selbst.
+- **Kommission** bei Laden-Bestellungen = Angebotsnummer und Kundenname, zum Beispiel „AG123 Mustermann“ (Pflicht seit 25.12.). Fehlt eins davon, steht unter Aus Angebot der Grund statt eines Bestelltexts.
 - **Nichts zu bestellen: N Angebote, ansehen** (Aus Angebot) = eingeklappte Liste der Angebote, die nur Arbeit oder eigenen Bestand enthalten, mit ihren Positionen zum Gegenlesen.
 - **Aus eigenem Bestand** / **Leistung mit Material** / **Arbeit** (Aus Angebot) = Positionen, die nicht im Bestelltext stehen, damit nichts still fehlt.
