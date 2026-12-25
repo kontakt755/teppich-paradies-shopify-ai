@@ -5,7 +5,7 @@ import path from 'node:path';
 import { Liquid } from 'liquidjs';
 
 // Rendert das echte snippets/tp-galerie-fremde-farbe.liquid. Zwei Zweige gelten nur fuer
-// die Lieferantenkollektion mit der Kennung ' 027' in grosshandel.sku (Namen erfunden).
+// die Lieferantenkollektion mit der Kennung ' 027 ' in grosshandel.sku (Namen erfunden).
 const root = path.resolve(import.meta.dirname, '../..');
 const quelle = fs.readFileSync(path.join(root, 'snippets/tp-galerie-fremde-farbe.liquid'), 'utf8');
 const engine = new Liquid();
@@ -33,8 +33,8 @@ test('Kollektion 027: altes Musterbild weicht, sobald ein Originalbild der Farbe
   assert.equal(await fremd('Testlinie 027 Testflor', ALTES_MUSTER), 'ja');
 });
 
-test('andere Kollektionen bleiben unberuehrt, auch mit angehaengter 027', async () => {
-  for (const kollektion of ['Testlinie 026 Testflor', 'Anderelinie027 Testflor', '']) {
+test('andere Kollektionen bleiben unberuehrt, auch mit angehaengter 027 oder Farbe 027', async () => {
+  for (const kollektion of ['Testlinie 026 Testflor', 'Anderelinie027 Testflor', 'Testvinyl 141 (Farbe 027)', '']) {
     assert.equal(await fremd(kollektion, NUMMER_FREMD), '', kollektion);
     assert.equal(await fremd(kollektion, ALTES_MUSTER), '', kollektion);
   }
