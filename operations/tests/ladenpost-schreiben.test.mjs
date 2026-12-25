@@ -50,6 +50,19 @@ test('verschieben: mit und ohne MOVE, nur in vorhandene Ordner, sonst bleibt die
   assert.equal(Object.keys(s.ordner.INBOX).length, 2);
 });
 
+test('verschieben nennt die neue Kennung (COPYUID): damit geht genau diese Mail zurück; nennt der Server keine, wird nicht geraten', async () => {
+  for (const faehig of [{}, { move: false }]) {
+    const s = mailserver(postfach(), faehig);
+    const r = await verschiebe(ZUGANG, { id: ID, ziel: schluessel('Papierkorb') }, s);
+    assert.deepEqual([r.art, r.id, r.von], ['papierkorb', idBauen('Papierkorb', 77, 1000), schluessel('INBOX')]);
+    assert.equal((await verschiebe(ZUGANG, { id: r.id, ziel: r.von }, s)).art, 'eingang');
+    assert.deepEqual([Object.keys(s.ordner.Papierkorb), Object.values(s.ordner.INBOX).filter(m => /frage-1@/.test(m.kopf)).length], [['9'], 1], 'nur die eigene Mail, die fremde bleibt im Papierkorb');
+  }
+  const s = mailserver(postfach(), { uidplus: false });
+  const r = await verschiebe(ZUGANG, { id: ID, ziel: schluessel('Papierkorb') }, s);
+  assert.deepEqual([r.art, 'id' in r, 'von' in r], ['papierkorb', false, false]);
+});
+
 test('senden: Kopie wird zugestellt, Ablage unter Gesendet, Ursprungsmail beantwortet', async () => {
   const s = mailserver(postfach());
   const raus = [];

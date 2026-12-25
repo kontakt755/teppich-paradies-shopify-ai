@@ -58,7 +58,14 @@ export function mailserver(ordner, { move = true, uidplus = true, voll = 0, stum
       }
       if (!schreibbar) return senden(`${marke} NO nur lesend\r\n`);
       if (cmd.startsWith('UID STORE')) { const [, , , wie, flagge] = cmd.split(' '); if (wie[0] === '+') mails[uid].flaggen.add(flagge.slice(1, -1)); else mails[uid].flaggen.delete(flagge.slice(1, -1)); return ok(); }
-      if (/^UID (MOVE|COPY)/.test(cmd)) { ordner[ziel(cmd)][s.naechste++] = { ...mails[uid], flaggen: new Set(mails[uid].flaggen) }; if (cmd.startsWith('UID MOVE')) delete mails[uid]; return ok(); }
+      if (/^UID (MOVE|COPY)/.test(cmd)) {
+        const neu = s.naechste++;
+        ordner[ziel(cmd)][neu] = { ...mails[uid], flaggen: new Set(mails[uid].flaggen) };
+        // Wie RFC 4315/6851: die neue Nummer steht bei MOVE in einer eigenen Zeile, bei COPY in der Schlusszeile.
+        const kennung = uidplus ? `[COPYUID 77 ${uid} ${neu}] ` : '';
+        if (cmd.startsWith('UID MOVE')) { delete mails[uid]; return ok(kennung ? `* OK ${kennung}\r\n` : ''); }
+        return senden(`${marke} OK ${kennung}fertig\r\n`);
+      }
       if (cmd.startsWith('UID EXPUNGE')) { if (mails[uid].flaggen.has('\\Deleted')) delete mails[uid]; return ok(); }
       if (cmd.startsWith('LOGOUT')) return stummBeimAbmelden ? undefined : ok('* BYE\r\n');
       return senden(`${marke} BAD\r\n`);

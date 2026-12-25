@@ -85,11 +85,14 @@ export function pruefstand({ haupt = null, ablageFehlt = false, akte = [], kunde
     verschiebe: async (_, { id, ziel, vorher }) => {
       s.verschiebeAufrufe = (s.verschiebeAufrufe || 0) + 1;
       const m = s.mails.get(id);
+      if (!m) throw new echt.ImapFehler('Diese Mail liegt nicht mehr hier.');
       const korb = ziel === 'Papierkorb' || (s.korbOrdner || []).includes(ziel);
       await vorher?.(korb ? 'papierkorb' : 'ordner');
       s.mails.delete(id);
       s.mails.set(`${id}-${ziel}`, { ...m, id: `${id}-${ziel}`, ordner: ziel });
-      return { nach: ziel, art: korb ? 'papierkorb' : 'ordner' };
+      // Der Mailserver hat verschoben, nur seine Antwort kam nicht mehr an.
+      if (s.bestaetigungWeg) { s.bestaetigungWeg = false; throw new Error('Verbindung weg'); }
+      return { nach: ziel, art: korb ? 'papierkorb' : 'ordner', ...(s.ohneKennung ? {} : { id: `${id}-${ziel}`, von: m.ordner }) };
     },
     markiereGelesen: async () => {},
   };
