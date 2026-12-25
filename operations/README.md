@@ -1696,6 +1696,9 @@ ohne Netz zurueck. Nie `npm ci` im laufenden Betrieb: es loescht `node_modules` 
 bis 0,3 s ohne `puppeteer`, ohne Paketquelle dauerhaft leer). Konflikt, rote Probe und gescheiterter Neustart gelten fuer diesen main-Stand als
 haengend und werden erst wieder versucht, wenn main weiterzieht. Nie pushen.
 
+Standard aus: Mit `TP_NACHZIEHEN_NEU_PRUEFEN=1` in den Umgebungswerten des eingerichteten Dienstes prueft er
+einen roten main-Stand nach 20 Minuten genau einmal neu (Ablauf: ARCHITEKTUR.md, „Dienst zieht main automatisch nach“, Punkt 8).
+
 PR-Serien werden gebuendelt: Der Dienst (`TP_NACHZIEHEN_DIENST=1`) wartet bei Aenderungen mit Neustart, bis
 main 15 Minuten ruhig ist, hoechstens 30 Minuten seit dem aeltesten neuen Commit (`BUENDELN`). Von Hand
 zieht `npm run -s betrieb:nachziehen` sofort nach. Reine Theme-Aenderungen warten nicht.
