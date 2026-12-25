@@ -166,9 +166,9 @@ export function viewHilfe() {
         <li><b>Meine Notizen</b>: dein privater Block. Niemand sonst sieht ihn – auch der Chef nicht. Mit einem Klick wird daraus eine Aufgabe.</li>
         <li><b>Team-Aufgaben / Team-Notizen</b>: alles, was andere angeht.</li>
         <li><b>✓ Abhaken</b> erledigt eine Aufgabe. Erledigtes bleibt im <b>Archiv</b> auffindbar.</li>
-        <li><b>Wiederholung</b> in der Aufgabe (z. B. „monatlich"): nach dem Abhaken taucht sie am nächsten Termin von selbst wieder auf.</li>
+        <li><b>Wiederholung</b> in der Aufgabe (z. B. „monatlich"): nach dem Abhaken kommt sie nicht von selbst wieder. Ist der nächste Termin da, legt sie der Inhaber mit <b>Jetzt prüfen</b> neu an.</li>
         <li><b>Anhänge</b>: Bilder, PDF oder Text bis 10 MB direkt an der Aufgabe.</li>
-        <li><b>Jetzt prüfen</b> misst Aufgaben mit hinterlegtem Erfolgskriterium am echten Shop – automatisch auch jeden Morgen um 9:30.</li>
+        <li><b>Jetzt prüfen</b> misst Aufgaben mit hinterlegtem Erfolgskriterium am echten Shop und legt fällige Wiederholungen neu an. Das geht nur von Hand und nur beim Inhaber.</li>
       </ul>
       <p class="small muted" style="margin-top:8px">Die Arbeit an Shop und Technik ist etwas anderes: sie steht in der Werkbank (unter „Weitere Dashboards“, nur für den Inhaber). Die alten Seiten dazu gibt es noch, nur nicht mehr im Menü: <a href="#/arbeit">Technik</a>, <a href="#/freigaben">Entscheidungen</a>, <a href="#/bereiche">Bereiche</a>, <a href="#/insights">Kennzahlen</a>, <a href="#/aktivitaet">Verlauf</a>. Für den Ladenalltag brauchst du ihn nicht.</p>`)}
 

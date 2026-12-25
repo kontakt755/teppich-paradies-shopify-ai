@@ -2123,8 +2123,10 @@ Seit 2026-10-26:
 `npm run aufgaben:pruefen` (Dienst `net.teppich-paradies.aufgaben`, taeglich 9:30) prueft
 Betriebsaufgaben mit maschinell pruefbarer Vorgabe und legt faellige Wiederholungen an. Auch hier
 beginnt jede Logzeile (`aufgaben-waechter.log`) mit der Uhrzeit. **Seit 25.12.2026 abgeschaltet**
-(Entscheidung des Inhabers): Keine Aufgabe hatte je eine pruefbare Vorgabe. Entladen mit
-`launchctl bootout` und gesperrt mit `launchctl disable`; Plist und Eintraege bleiben. Die
+(Entscheidung des Inhabers): Alle 91 Laeufe meldeten „0 geprueft“, keiner legte eine Wiederholung
+an. **Folge:** Eine abgehakte Aufgabe mit „Wiederholung“ kommt nicht mehr von selbst wieder. Erst der
+Knopf „Jetzt prüfen“ unter Aufgaben (nur Inhaber) oder `npm run aufgaben:pruefen` legt faellige neu
+an. Entladen mit `launchctl bootout` und gesperrt mit `launchctl disable`; Plist und Eintraege bleiben. Die
 Automationen-Uebersicht nennt ihn deshalb „nicht geladen“, das ist gewollt. Wieder einschalten:
 `launchctl enable gui/$(id -u)/net.teppich-paradies.aufgaben`, dann
 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.teppich-paradies.aufgaben.plist`.

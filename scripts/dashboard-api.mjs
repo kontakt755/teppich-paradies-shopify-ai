@@ -6043,8 +6043,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     },
 
     /**
-     * Prüflauf anstoßen (Knopf im Dashboard und die tägliche Ausführung um
-     * 9:30 nutzen denselben Weg). Erledigt wird nur, was gemessen wurde.
+     * Prüflauf anstoßen (Knopf im Dashboard; der tägliche Dienst ist seit
+     * 25.12.2026 abgeschaltet). Erledigt wird nur, was gemessen wurde.
      */
     /**
      * Der Aufgabenwaechter laeuft ueber alle Eintraege - auch ueber private des
