@@ -20,6 +20,8 @@ import { WARTESCHWELLEN, tageMitBezug, warteAmpel } from './ampel.mjs';
 import { sichereUrl } from './akquise.mjs';
 import { anstehendeFrist, fristLage, FRIST_NAH_TAGE, STATUS_LABEL as AUSSCHREIBUNG_STATUS } from './ausschreibungen.mjs';
 import { entscheidungsGruppen } from './model.mjs';
+import { direktFrist } from './musterweg.mjs';
+import { fristErreicht } from './muster-frist.mjs';
 import { lieferantName as lieferantAnzeige, werktageZwischen } from './einkauf-lieferanten.mjs';
 import { belegMarke } from './lieferbelege.mjs';
 import { istLagerware, selbstStand } from './lieferweg.mjs';
@@ -279,7 +281,17 @@ function lageVon({ z, a, offen }, { statusAlle, rueckrufJeOrder, heute, jetzt, s
   if (unbestellt.length) return { spalte: 'wir', art: 'bestellen', schritt: `${artWort(unbestellt)} bestellen`, alterTage: seitBestellung, positionen: unbestellt };
   if (ausLager.length) return { spalte: 'wir', art: 'zuschneiden', schritt: 'Aus eigenem Lager zuschneiden', alterTage: seitBestellung, positionen: ausLager };
   const maxTage = (liste, feld) => liste.reduce((m, x) => Math.max(m, tageSeit(x.eintrag?.[feld], jetzt) ?? 0), 0);
-  const bestellt = mit('bestellt').filter(x => !istLagerware(x.p, x.eintrag));
+  const alleBestellt = mit('bestellt').filter(x => !istLagerware(x.p, x.eintrag));
+  // Direktmuster mit belegter Bestellmail (Inhaber 25.12.2026, lib/muster-frist.mjs): kein Nachhaken. Ist sonst nichts
+  // offen, sagt die Lage, wo sie vermutlich sind - ohne Tageszahl, sonst faerbte das Alter sie wieder rot.
+  const fristVon = x => direktFrist(x.p, x.eintrag, jetzt);
+  const bestellt = alleBestellt.filter(x => !fristVon(x));
+  if (alleBestellt.length && !bestellt.length && !mit('geliefert').length) {
+    const ab = alleBestellt.map(x => fristVon(x).ab).sort().at(-1);
+    return fristErreicht(ab, jetzt)
+      ? { spalte: 'kunde', art: 'raus', schritt: 'Muster vermutlich beim Kunden', alterTage: null, positionen: alleBestellt }
+      : { spalte: 'lieferant', art: 'bestellt', schritt: `Hersteller schickt Muster direkt – vermutlich ab ${ab.split('-').reverse().join('.')} beim Kunden`, alterTage: null, positionen: alleBestellt };
+  }
   if (bestellt.length) {
     // Bestaetigter Liefertermin: vorher ist der Lieferant dran, danach wir - dieselbe Regel wie
     // das To-do "Liefertermin ueberschritten" und wartetage() im Einkauf. Bis 2026-10-19 stand
@@ -466,6 +478,8 @@ function ausBestellungen(quellen, k) {
         sammle(gesperrt, z.orderId, pos);
         continue;
       }
+      // Direktmuster mit belegter Bestellmail: nie nachhaken, erst wenn der Kunde es vermisst (Rueckruf).
+      if (direktFrist(x.p, x.eintrag, k.jetzt)) continue;
       if (lieferterminFaellig(x.eintrag, k.heute)) {
         todos.push({ id: `liefertermin:${z.orderId}:${x.p.lineItemId}`, orderIds: [z.orderId], art: 'liefertermin', bereich: 'laden', ton: 'crit', alterTage: tageSeit(x.eintrag.beschaffung.liefertermin, k.jetzt), titel: `Bestätigter Liefertermin überschritten: ${z.orderName}`, kontext: [x.p.titel, beschaffungText(x.eintrag), uebernahmeText(x.eintrag)].filter(Boolean).join(' · '), knopf: { text: 'Nachhaken', href: vorgangsLink('einkauf', { auftrag: z.orderId, af: 'bestellt' }) } });
         continue;

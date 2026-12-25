@@ -27,7 +27,11 @@
  * beim Hersteller bestellt, sondern bei uns zugeschnitten und von uns verschickt. Ein vorhandener
  * Restposten heisst NICHT, dass das zugeschnittene Muster schon gepackt oder verschickt ist - dafuer
  * zaehlt wie bei jedem Lagermuster erst der Haken in der Packstation (musterlager / abgehakt).
+ *
+ * FRIST (Inhaber 25.12.2026): Direktversand mit belegter Bestellmail traegt `vermutlichAb` - ab diesem Tag gilt das
+ * Muster als "vermutlich beim Kunden" (lib/muster-frist.mjs). Eine Annahme, kein Versandnachweis.
  */
+import { vermutlichBeimKundenAb, fristErreicht } from './muster-frist.mjs';
 
 export const MUSTERWEGE = Object.freeze(['hersteller_kunde', 'hersteller_uns', 'eigen', 'ungeklaert']);
 
@@ -99,7 +103,7 @@ export function istRestpostenMuster(p) {
  * @param {{lieferziel?: 'kunde'|'laden'|null}} [stamm]  Stamm-Lieferziel des Lieferanten: wird nur als
  *                          `vorschlag` gemeldet (noch nicht bestellt bzw. ungeklaert), nie als Weg
  * @returns {{weg:string, wort:string, belegt:boolean, quelle:string, vorschlag?:string,
- *            versand?:'bestellt'|'verschickt', verschicktAm?:string|null}|null}  null fuer Ware
+ *            versand?:'bestellt'|'verschickt', verschicktAm?:string|null, vermutlichAb?:string}|null}  null fuer Ware
  */
 export function musterwegVon(p, eintrag = null, { lieferziel = null } = {}) {
   if (!p?.istMuster) return null;
@@ -115,6 +119,8 @@ export function musterwegVon(p, eintrag = null, { lieferziel = null } = {}) {
     const hv = eintrag.herstellerVersand;
     // Nur beim Direktversand gibt es einen Hersteller-Versand; kommt es zu uns, zaehlt der Wareneingang (geliefert).
     const extra = vermerk === 'hersteller_kunde' ? { versand: hv?.am ? 'verschickt' : 'bestellt', verschicktAm: hv?.am || null } : {};
+    const vermutlichAb = vermerk === 'hersteller_kunde' && !istRestpostenMuster(p) ? vermutlichBeimKundenAb(eintrag) : null;
+    if (vermutlichAb) extra.vermutlichAb = vermutlichAb;
     return erg(vermerk, true, 'vermerk', extra);
   }
   // Schon bei uns eingetroffen (Wareneingang oder Haken in der Packstation): es kam zu uns - das ist der Beleg.
@@ -130,17 +136,27 @@ export function musterwegVon(p, eintrag = null, { lieferziel = null } = {}) {
 /** Geht das Muster direkt vom Hersteller zum Kunden - belegt? Nur dann wird bei uns nichts gepackt. */
 export const direktZumKunden = (p, eintrag = null) => musterwegVon(p, eintrag)?.weg === 'hersteller_kunde';
 
+/**
+ * Direktmuster mit laufender oder abgelaufener Frist: { ab, erreicht } oder null (Ware, Restposten, kommt zu uns,
+ * Weg oder Bestellmail nicht belegt). Solche Muster werden nie gelb oder rot: der Laden kann nichts tun, bis der
+ * Kunde sich meldet.
+ */
+export function direktFrist(p, eintrag = null, jetzt = new Date()) {
+  const ab = musterwegVon(p, eintrag)?.vermutlichAb;
+  return ab ? { ab, erreicht: fristErreicht(ab, jetzt) } : null;
+}
+
 /** Ist der Weg einer bestellten Position offen? Dann zeigt jede Ansicht "Versandweg ungeklärt" samt Korrektur. */
 export const wegUngeklaert = (p, eintrag = null) => musterwegVon(p, eintrag)?.weg === 'ungeklaert';
 
 /**
  * Eine Zeile je Muster: "Hersteller → Kunde · bestellt, Versand nicht bestätigt" bzw. "… · vom Hersteller
- * verschickt am 02.12." `datum` formatiert das Datum (Browser: fmtDate), sonst ISO-Tag.
+ * verschickt am 02.12."; nach der Frist "… · vermutlich beim Kunden". `datum` formatiert das Datum (Browser: fmtDate), sonst ISO-Tag.
  */
-export function musterwegText(w, datum = d => String(d || '').slice(0, 10)) {
+export function musterwegText(w, datum = d => String(d || '').slice(0, 10), jetzt = new Date()) {
   if (!w) return '';
   if (w.weg === 'hersteller_kunde') {
-    return `${w.wort} · ${w.versand === 'verschickt' ? `vom Hersteller verschickt${w.verschicktAm ? ` am ${datum(w.verschicktAm)}` : ''}` : 'bestellt, Versand nicht bestätigt'}`;
+    return `${w.wort} · ${w.versand === 'verschickt' ? `vom Hersteller verschickt${w.verschicktAm ? ` am ${datum(w.verschicktAm)}` : ''}` : fristErreicht(w.vermutlichAb, jetzt) ? 'vermutlich beim Kunden, Versand nicht bestätigt' : 'bestellt, Versand nicht bestätigt'}`;
   }
   return w.wort;
 }

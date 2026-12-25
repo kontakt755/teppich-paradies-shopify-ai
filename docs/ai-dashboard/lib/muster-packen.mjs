@@ -308,6 +308,7 @@ export function musterPackliste({ auftraege = [], produkte = new Map(), statusVo
           weg: w?.weg || null, wegWort: w?.wort || null, wegBelegt: w?.belegt === true, wegQuelle: w?.quelle || null,
           ...(w?.vorschlag ? { wegVorschlag: w.vorschlag } : {}),
           ...(w?.versand ? { herstellerVersand: w.versand, ...(w.verschicktAm ? { herstellerVerschicktAm: w.verschicktAm } : {}) } : {}),
+          ...(w?.vermutlichAb ? { vermutlichAb: w.vermutlichAb } : {}),
           anzahl: Number.isInteger(z.anzahl) ? z.anzahl : null, etikett: z.etikett, fehlt,
           // Restposten: von welcher Rolle im Laden geschnitten wird.
           ...(p.restposten === true ? { restposten: true, ...(rollenNummer(p) ? { rolle: rollenNummer(p) } : {}) } : {}),

@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { nurTemp, tempOrdner } from './_tempordner.mjs';
 import path from 'node:path';
-import { fuerAnsicht, artikelIndex, artikelFinden, bestelltexte, bestellmasse, positionsArt, alsText, VORHER_PRUEFEN } from '../lib/bestelltext-angebot.mjs';
+import { fuerAnsicht, artikelIndex, artikelFinden, bestelltexte, bestellmasse, positionsArt, alsText, ladenKommission, OHNE_KOMMISSION, VORHER_PRUEFEN } from '../lib/bestelltext-angebot.mjs';
 import { legeAngenommeneAb, leseAngenommene, bestelltextAktiv, angenommenPfad } from '../lib/angenommene-angebote.mjs';
 import { dienstEinstellungenPfad } from '../lib/lexware-angebote.mjs';
-import { pruefeStammdaten } from '../lib/lieferanten.mjs';
+import { pruefeStammdaten, bestellmail } from '../lib/lieferanten.mjs';
+import { angebotsNummern } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
 import { main } from '../scripts/angebot-bestelltext.mjs';
 
 // Alles erfunden: Kunden, Artikel, Nummern, Lieferanten.
@@ -46,7 +47,7 @@ test('Rollenware: Artikel, Farbe, Zuschnitte mit Einheit und Kommission AG + Kun
   assert.equal(b.lieferant, 'A');
   assert.match(b.text, /XTEP4_012, Farbe 012/);
   assert.match(b.text, /2 Stücke: 400 × 630 cm, 400 × 160 cm \(7,90 lfm, 31,60 m²\)/);
-  assert.match(b.text, /Kommission AG900 · Erika Beispiel/);
+  assert.match(b.text, /Kommission AG900 Erika Beispiel/);
   assert.doesNotMatch(JSON.stringify(r), /12[.,]34|0170/);
   assert.equal(r.hinweise[0], VORHER_PRUEFEN);
   assert.doesNotMatch(b.text, /schon bestellt/, 'der interne Hinweis geht nicht an den Lieferanten');
@@ -107,7 +108,7 @@ test('Pakete: ganze Pakete aus Fläche und Paketinhalt; Artikelnummer allein gen
 test('Unklare Ware bekommt eine Zeile zum Weiterschreiben, ohne erfundenen Lieferanten', () => {
   const r = rechne([P('Teppichboden Unbekannta #12', 20, 'm²', '4,00x5,00'), P('TB Testflor #12', 20, 'm²', '4,00x5,00')]);
   assert.equal(r.ergebnis, 'teilweise');
-  assert.equal(r.unklar[0].vorlage, 'Teppichboden Unbekannta #12\n   1 Stück 400 × 500 cm (20,00 m²)\n   Kommission AG900 · Erika Beispiel');
+  assert.equal(r.unklar[0].vorlage, 'Teppichboden Unbekannta #12\n   1 Stück 400 × 500 cm (20,00 m²)\n   Kommission AG900 Erika Beispiel');
   assert.match(alsText(r), /Zum Weiterschreiben[\s\S]*Unbekannta/);
 });
 
@@ -145,7 +146,7 @@ test('Ablage: ohne Preise und Kontaktdaten, nicht mehr Angenommenes fällt herau
   const aus = []; const err = [];
   const lauf = argv => main(argv, { dir, log: x => aus.push(x), fehler: x => err.push(x), jetzt });
   assert.equal(lauf(['AG900']), 0);
-  assert.match(aus[0], /Kommission AG900 · Erika Beispiel/);
+  assert.match(aus[0], /Kommission AG900 Erika Beispiel/);
   assert.equal(lauf(['--alle']), 0);
   assert.match(aus[1], /1 angenommene Angebote: 1 mit vollständigem/);
   assert.equal(lauf(['AG999']), 1);
@@ -305,4 +306,53 @@ test('Ansicht: Fertiges zuerst, mit Lieferantenpost ans Ende, „nichts zu beste
   const v = fuerAnsicht([mit('AG901', [offen]), mit('AG902', [gut], [{ art: 'ab', betreff: 'AG902' }]), mit('AG903', [P('Teppichboden verlegen', 20, 'm²', 'Testflor 012')]), mit('AG904', [gut, offen]), mit('AG905', [gut])]);
   assert.deepEqual(v.angebote.map(a => a.nummer), ['AG905', 'AG904', 'AG901', 'AG902']);
   assert.deepEqual(v.ohneBestellung.map(a => [a.nummer, a.positionen]), [['AG903', ['Teppichboden verlegen']]]);
+});
+
+test('Kommission ist Pflicht: AG-Nummer und Kundenname, sonst sagt die Funktion, was fehlt', () => {
+  assert.deepEqual(ladenKommission({ nummer: 'AG900', kunde: '  Erika   Beispiel ' }), { kommission: 'AG900 Erika Beispiel', fehlt: null });
+  for (const kunde of ['', null, ' ', '-', '123']) assert.match(ladenKommission({ nummer: 'AG900', kunde }).fehlt, /kein Kundenname/, String(kunde));
+  for (const nummer of ['900', 'RE900', 'AG9', 'AG900 alt', '']) {
+    const k = ladenKommission({ nummer, kunde: 'Erika Beispiel' });
+    assert.equal(k.kommission, null, nummer);
+    assert.match(k.fehlt, /keine Angebotsnummer/);
+  }
+  assert.deepEqual(angebotsNummern(`Kommission ${ladenKommission({ nummer: 'AG900', kunde: 'Erika Beispiel' }).kommission}`, { nurMitMarker: true }), ['AG900'], 'so erkennt es die Lieferantenpost wieder');
+});
+
+test('Ohne Kundenname oder Angebotsnummer gibt es keinen Bestelltext, auch keine Zeile zum Weiterschreiben', () => {
+  const ware = [P('TB Testflor #12', 31.6, 'm²', '4,00x6,30\n4,00x1,60'), P('Teppichboden Unbekannta #12', 20, 'm²', '4,00 x 5,00'), P('Anfahrt', 1, 'Stück', '', { type: 'service' })];
+  for (const o of [{ address: { name: ' ' } }, { address: undefined }, { voucherNumber: '900' }]) {
+    const r = bestelltexte({ angebot: angebot(ware, o), index, stammdaten: STAMM });
+    assert.deepEqual(r.bestellungen, []);
+    assert.equal(r.ergebnis, 'unklar');
+    assert.equal(r.hinweise[0], OHNE_KOMMISSION);
+    assert.equal(r.unklar.length, 2);
+    assert.ok(r.unklar.every(u => /^Kommission fehlt: /.test(u.grund) && !u.vorlage));
+    assert.doesNotMatch(alsText(r), /Betreff:|Weiterschreiben/);
+  }
+  // Reine Arbeit braucht keine Kommission.
+  const arbeit = bestelltexte({ angebot: angebot([ware[2]], { address: undefined }), index, stammdaten: STAMM });
+  assert.deepEqual([arbeit.ergebnis, arbeit.hinweise.includes(OHNE_KOMMISSION)], ['nichtsZuBestellen', false]);
+});
+
+test('Jeder Bestelltext nennt die Kommission im Text und im Betreff, auch auf dem Kettler-Weg', () => {
+  const r = rechne([P('TB Testflor #12', 31.6, 'm²', '4,00x6,30\n4,00x1,60'), P('PVC Holzwelle Plus 150-014', 20, 'm²', '4,00x5,00')]);
+  const k = rechne([P('Zorana Grau 012 – Maßteppich 200 × 300 cm', 1, 'Stück', 'Maßteppich Zorana, Fertigmaß 200 × 300 cm, einschließlich Zuschnitt und Kettelung rundum.')]);
+  const alle = [...r.bestellungen, ...k.bestellungen];
+  assert.equal(alle.length, 3);
+  for (const b of alle) {
+    assert.match(b.text, /Kommission AG900 Erika Beispiel/, b.name);
+    assert.match(b.betreff, /AG900 Erika Beispiel/, b.name);
+  }
+  assert.match(k.bestellungen[0].text, /Referenz aufs Etikett: AG900-1 Info Kettler 200x300\n {3}Kommission AG900 Erika Beispiel/, 'das Kettelmaß bleibt in der Referenz');
+});
+
+test('Shop-Bestellung bleibt wie sie war: Bestellnummer · Kunde, kein neues Feld', () => {
+  const pos = { orderId: 'o1', orderName: '#9001', lineItemId: 'l1', positionNr: 1, titel: 'Testflor', kunde: 'Erika Beispiel', farbe: 'Grau', ausfuehrung: [], rollenware: true, grosshaendlerId: 'XTEP4_012',
+    einkauf: { farbnummer: '012' }, bestellmenge: { menge: 4, einheit: 'lfm', text: '4 lfm' }, route: 'SUPPLIER_TO_TP' };
+  const modell = { auftraege: [], gruppen: [{ lieferant: 'A', schluessel: 'A|SUPPLIER_TO_TP|', route: 'SUPPLIER_TO_TP', positionen: [pos] }] };
+  const m = bestellmail({ modell, lieferant: 'A', art: 'ware', ziel: 'laden', stammdaten: STAMM }).mails[0];
+  assert.match(m.text, /Kommission #9001 · Erika Beispiel/);
+  assert.match(m.betreff, /#9001$/);
+  assert.ok(!('kommission' in m.positionen[0]));
 });

@@ -11,6 +11,8 @@ import { postfachPfad, stopplistePfad, versandPfad, hinweisePfad, leseVersand, s
 import { starteSmtpAttrappe, kopfzeile, rumpfText, betreffText } from '../../../operations/tests/smtp-attrappe.mjs';
 import { bericht } from '../../../scripts/muster-nachfassen-senden.mjs';
 import { sendeMail } from '../../../operations/lib/smtp.mjs';
+import { setzeDirektmusterSchalter, schalterPfad } from '../../../operations/lib/direktmuster-schalter.mjs';
+import { auftragsstatusPfad, setzeStatus } from '../../../operations/lib/auftragsstatus.mjs';
 
 // Nur erfundene Daten: Testkunden unter example.invalid, Produktnamen erfunden, Platzhalter statt Passwort.
 const muster = (id, farbe) => ({
@@ -690,4 +692,72 @@ test('Datensicherung nimmt die Hinweise mit, die Zugangsdaten nicht', async () =
   const { SICHERUNGSPFADE } = await import('../../../operations/scripts/sicherung.mjs');
   assert.ok(SICHERUNGSPFADE.includes('nachfassen/hinweise.json'));
   assert.ok(!SICHERUNGSPFADE.includes('nachfassen/postfach.json'));
+});
+
+// --- Direktmuster: 5 Werktage nach der Bestellmail "vermutlich beim Kunden" (Inhaber 25.12.2026) ---
+const MO = '2026-01-05T10:00:00Z'; // Montag; Frist Montag 12.01., Nachfrage ab 16.01.
+const LINE = id => `gid://shopify/LineItem/${id}`;
+const perMail = (u, nr, id, am, extra = {}) => setzeStatus(auftragsstatusPfad(u.dir), { orderId: ORDER(nr), lineItemId: LINE(id), status: 'bestellt', actor: 'Musterautomatik', ueber: 'kunde', ueberQuelle: 'musterautomatik', jetzt: new Date(am), ...extra });
+const niemals = async () => { throw new Error('hier darf keine Mail entstehen'); };
+const geplant = async (u, tag) => {
+  u.uhr.jetzt = new Date(`${tag}T10:00:00Z`);
+  const r = await u.api.kundenNachfassenSenden({ probe: true, senden: niemals });
+  assert.equal(r.status, 'ok');
+  return r.geplant.map(e => [e.orderName, e.stufe]);
+};
+
+test('Direktmuster, Schalter aus (Standard): Anzeige wechselt, aber nie eine Mail', async () => {
+  const u = umgebung();
+  perMail(u, 2, 3, MO);
+  u.uhr.jetzt = new Date('2026-01-11T10:00:00Z');
+  assert.match(u.zeile(ORDER(2)).naechsterSchritt.text, /direkt an den Kunden/);
+  for (const tag of ['2026-01-12', '2026-01-16', '2026-01-25', '2026-02-08']) {
+    assert.deepEqual(await geplant(u, tag), [], tag);
+    const s = u.zeile(ORDER(2)).naechsterSchritt;
+    assert.deepEqual([s.text, s.wer], ['Muster vermutlich beim Kunden', 'kunde'], tag);
+    assert.equal(s.rot, false);
+  }
+  assert.equal(fs.existsSync(schalterPfad(u.dir)), false);
+  // Eine Annahme, kein Beleg: der Verlauf traegt weder "raus" noch "Kunde hat Muster".
+  assert.deepEqual(u.zeile(ORDER(2)).verlauf.filter(s => ['geliefert', 'raus', 'kunde_hat_muster'].includes(s.schritt) && s.zustand === 'erledigt'), []);
+});
+
+test('Direktmuster, Schalter an: Nachfrage 4 Tage nach der Frist, Altfaelle nie', async () => {
+  const u = umgebung();
+  perMail(u, 2, 3, MO);                          // Frist 12.01. = Einschalttag: Altfall
+  perMail(u, 4, 4, '2026-01-06T10:00:00Z');      // Frist 13.01.: danach, zaehlt
+  setzeDirektmusterSchalter(u.dir, true, { jetzt: new Date('2026-01-12T08:00:00Z') });
+  assert.deepEqual(await geplant(u, '2026-01-16'), []);
+  assert.deepEqual(await geplant(u, '2026-01-17'), [['#T4', 'erste']]);
+  assert.deepEqual(await geplant(u, '2026-02-05'), [['#T4', 'erste']], 'der Altfall bleibt fuer immer draussen');
+  // Kaputte Schalterdatei = aus.
+  fs.writeFileSync(schalterPfad(u.dir), '{ kaputt');
+  assert.deepEqual(await geplant(u, '2026-01-17'), []);
+});
+
+test('Direktmuster und Muster ueber uns in einem Auftrag: offen bleibt der eigene Weg, keine Nachfrage zu frueh', async () => {
+  const u = umgebung();
+  setzeDirektmusterSchalter(u.dir, true, { jetzt: new Date('2026-01-02T08:00:00Z') });
+  perMail(u, 1, 1, MO);
+  perMail(u, 1, 2, MO, { ueber: 'laden', ueberQuelle: 'musterautomatik' });
+  assert.deepEqual(await geplant(u, '2026-01-20'), []);
+  const s = u.zeile(ORDER(1)).naechsterSchritt;
+  assert.doesNotMatch(s.text, /vermutlich beim Kunden/, 'das Muster ueber uns fehlt noch');
+  assert.equal(s.wer, 'lieferant');
+});
+
+test('Kunde vermisst sein Muster: rot bis der Rueckruf erledigt ist, und nie eine Nachfrage', async () => {
+  const u = umgebung();
+  setzeDirektmusterSchalter(u.dir, true, { jetzt: new Date('2026-01-02T08:00:00Z') });
+  perMail(u, 2, 3, MO);
+  assert.deepEqual(await geplant(u, '2026-01-17'), [['#T2', 'erste']]);
+  const wer = { name: 'Mitarbeiter 1', rolle: 'mitarbeiter' };
+  await u.api.kundenRueckrufSetzen({ orderId: ORDER(2), status: 'offen', thema: 'Muster vermisst: nichts angekommen' }, wer);
+  assert.deepEqual(await geplant(u, '2026-01-17'), []);
+  const s = u.zeile(ORDER(2)).naechsterSchritt;
+  assert.match(s.text, /^Kunde vermisst sein Muster/);
+  assert.deepEqual([s.rot, s.stufe], [true, 'problem']);
+  await u.api.kundenRueckrufSetzen({ orderId: ORDER(2), status: 'erledigt' }, wer);
+  assert.equal(u.zeile(ORDER(2)).naechsterSchritt.text, 'Muster vermutlich beim Kunden');
+  assert.deepEqual(await geplant(u, '2026-01-17'), [], 'nach der Klaerung fragt niemand automatisch "Passt die Farbe?"');
 });

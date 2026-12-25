@@ -453,6 +453,11 @@ gebraeuchlich), Erfassen.
   kommt mit dem eingetragenen Grund in die Rückrufliste; die Bestellung trägt eine rote Marke „Falsch geliefert: … ·
   Kunde anrufen“, bis der Rückruf dort auf **Erledigt** steht.
 
+- **Muster vermutlich beim Kunden (25.12.)** = der Hersteller schickt das Muster direkt an den Kunden, und unsere
+  Bestellmail ist 5 Werktage her. Eine Annahme, kein Versandnachweis; im Laden ist nichts zu tun.
+- **Kunde vermisst sein Muster – nachfragen (25.12.)** = Wahl unter „Etwas anderes ist passiert …“ an einer
+  Musterbestellung. Der Kunde kommt in die Rückrufliste, die Bestellung ist rot, bis der Rückruf **Erledigt** ist.
+
 ## Einfacher für alle im Laden (26.11.2026)
 
 - **Meine Aufgaben** = große Kacheln oben auf „Heute“ (nicht beim Zugang „Nur Ansicht“): **Bestellungen
@@ -541,5 +546,6 @@ gebraeuchlich), Erfassen.
 
 - **Aus Angebot** (Bestellen, Reiter) = Bestelltexte aus angenommenen Lexware-Angeboten, je Lieferant ein Feld mit **Bestelltext kopieren**. Hier wird nichts gesendet und nichts als bestellt eingetragen.
 - **Unklar – von Hand klären** (Aus Angebot) = Artikel, Farbe, Maß oder Menge sind nicht eindeutig; der Grund steht dabei. **Positionen kopieren** nimmt die Zeilen aus dem Angebot mit, Lieferant und Artikelnummer ergänzt du selbst.
+- **Kommission** bei Laden-Bestellungen = Angebotsnummer und Kundenname, zum Beispiel „AG123 Mustermann“ (Pflicht seit 25.12.). Fehlt eins davon, steht unter Aus Angebot der Grund statt eines Bestelltexts.
 - **Nichts zu bestellen: N Angebote, ansehen** (Aus Angebot) = eingeklappte Liste der Angebote, die nur Arbeit oder eigenen Bestand enthalten, mit ihren Positionen zum Gegenlesen.
 - **Aus eigenem Bestand** / **Leistung mit Material** / **Arbeit** (Aus Angebot) = Positionen, die nicht im Bestelltext stehen, damit nichts still fehlt.
