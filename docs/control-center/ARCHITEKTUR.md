@@ -541,6 +541,14 @@ Grund „ohne Großhändler-ID“ (`ohneGesperrteKlaerung()` in `lib/einkauf-ueb
 Bestellübersicht je Auftrag `ohneIdPositionen` und `ampelOhneIdGrund` (Ampel der übrigen Gründe). Eine leere
 oder unlesbare Sperrliste filtert nichts.
 
+**Lieferant nicht zugeordnet (seit 2026-12-24).** Offene Ware mit Artikelnummer, aber ohne Lieferant macht die Ampel rot
+(`lieferantFehlt` an der Position, `ohneLieferantPositionen` und `ampelOhneLieferantGrund` am Auftrag). Der Grund gilt nur
+vor dem Bestellen: `lieferantNochOffen()` in `lib/einkauf-uebersicht.mjs` nimmt schon bestellte oder eingetroffene
+Positionen, gesperrte Muster, eigenen Bestand und Lagerware heraus. Restposten, Bestandsabgang und Route `NO_PROCUREMENT`
+markiert die Bestellübersicht gar nicht erst. Ist er der einzige rote Grund, laufen die übrigen Positionen der Bestellung
+in den To-dos weiter. Fehlt im Export die Lieferantenliste (Abfrage gescheitert), gilt ein gesetzter Verweis nicht als
+fehlend.
+
 ### Lieferweg und Lagerware (seit 2026-11-06, #1995)
 
 Wer die Ware zum Kunden bringt, ist eine reine Regel in `lib/lieferweg.mjs` (Browser und Server):

@@ -23,7 +23,7 @@ import { entscheidungsGruppen } from './model.mjs';
 import { lieferantName as lieferantAnzeige, werktageZwischen } from './einkauf-lieferanten.mjs';
 import { belegMarke } from './lieferbelege.mjs';
 import { istLagerware, selbstStand } from './lieferweg.mjs';
-import { ohneGesperrteKlaerung } from './einkauf-uebersicht.mjs';
+import { lieferantNochOffen, ohneGesperrteKlaerung } from './einkauf-uebersicht.mjs';
 import { lieferzeitBefunde } from './lieferzeit-abgleich.mjs';
 import { kettelmassBefund } from './kettel-masspruefung.mjs';
 
@@ -425,7 +425,9 @@ function ausBestellungen(quellen, k) {
         kontext: [kundeVon(z), ...(a.hinweise || []).slice(0, 2).map(k.klartext)].join(' · '),
         knopf: { text: 'Klären', href: vorgangsLink('einkauf', { auftrag: z.orderId }) },
       });
-      continue;
+      // Fehlt nur an einzelnen Positionen der Lieferant, laufen die uebrigen weiter (Nachhaken, Rausgeben, Bestellen):
+      // sonst wuerde bestellte Ware derselben Bestellung ueberfaellig, ohne dass es jemand sieht.
+      if (!a.ampelOhneLieferantGrund || a.ampelOhneLieferantGrund === 'rot') continue;
     }
     const rueckruf = k.rueckrufJeOrder.get(z.orderId);
     if (rueckrufFaellig(rueckruf, k.heute)) {
@@ -447,6 +449,7 @@ function ausBestellungen(quellen, k) {
     for (const x of offen) {
       const status = x.eintrag?.status || null;
       const pos = { ...x, z, seitBestellung };
+      if (lieferantNochOffen(x.p, x.eintrag, (z.gesperrteMuster || []).includes(x.p.lineItemId))) continue; // steht unter "Zuerst klären"
       // Kommt nicht mehr: vor allen anderen Schritten, sonst wartet "bestellt" hier ewig.
       if ((z.gesperrteMuster || []).includes(x.p.lineItemId) && (!status || status === 'bestellt')) {
         sammle(gesperrt, z.orderId, pos);

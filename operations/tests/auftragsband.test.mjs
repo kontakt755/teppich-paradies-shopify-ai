@@ -138,6 +138,27 @@ test('suche meldet Bestellungen, deren Karte sich nicht aufbereiten laesst, stat
   assert.deepEqual(suche(d, '#T1').nichtLesbar, []);
 });
 
+test('Positionsampel: Artikelnummer da, aber Lieferant nicht zugeordnet - rot', () => {
+  const ohne = structuredClone(paketzeile);
+  ohne.variant.metafields = { nodes: [] };
+  ohne.variant.lieferant = { nodes: [] };
+  ohne.variant.product.grosshandel = { nodes: [{ namespace: 'grosshandel', key: 'sku', value: 'GH-TEXT-9' }] };
+  const p = auftragskarte(bestellung(1, [ohne])).positionen[0];
+  assert.equal(p.grosshaendlerId, 'GH-TEXT-9');
+  assert.equal(p.lieferant, UNGEKLAERT);
+  assert.equal(p.ampel, 'rot');
+});
+
+test('Auftragskarte kennt die Lieferanten aus dem Export, nicht nur die feste Liste', () => {
+  const neu = structuredClone(paketzeile);
+  const id = 'gid://shopify/Metaobject/999';
+  neu.variant.metafields.nodes = neu.variant.metafields.nodes.map(m => (m.key === 'lieferant' ? { ...m, value: id } : m));
+  neu.variant.lieferant = { nodes: [] };
+  neu.variant.product.grosshandel = { nodes: [{ namespace: 'grosshandel', key: 'sku', value: 'GH-TEXT-9' }] };
+  const p = auftragskarte(bestellung(1, [neu]), { lieferanten: [{ id, kuerzel: 'X' }] }).positionen[0];
+  assert.deepEqual([p.lieferant, p.ampel], ['X', 'gruen']);
+});
+
 test('Positionsampel: versendete Position ist gruen, eine offene mit unklarer Menge bleibt gelb', () => {
   const ohneInhalt = structuredClone(paketzeile);
   ohneInhalt.variant.product.metafields = { nodes: [] };
