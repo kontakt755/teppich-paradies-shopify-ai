@@ -874,7 +874,7 @@ test('belegStillBuchen direkt: Hersteller-Rechnung mit Kunde als Lieferziel im P
 });
 
 test('Etikett-Referenz mit Kettelmass (Benutzer 09.12.2026): nur die Bestellnummer zaehlt, nie die Masse', () => {
-  const ab = 'Auftragsbestaetigung\nIhre Referenz: 1292 Info Kettler 200x300\nPos 1 Sprint 027 203 x 303 cm\nReferenz #1292-1 Info Kettler 1000x400\nIhre Kommission: 1292-2';
+  const ab = 'Auftragsbestaetigung\nIhre Referenz: 1292 Info Kettler 200x300\nPos 1 Testlinie 901 203 x 303 cm\nReferenz #1292-1 Info Kettler 1000x400\nIhre Kommission: 1292-2';
   assert.deepEqual(pdfNummern(ab), ['#1292']);
   const r = referenzen({ betreff: 'Auftr.-Best. KD050/0217 #1292-1 Info Kettler 200x300', text: 'Kommission: #1292-1 Info Kettler 200x300', anhaenge: [] });
   assert.deepEqual(r.betreffNummern, ['#1292']);
