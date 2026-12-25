@@ -802,9 +802,64 @@ test('Direktmuster: erste Nachfrage verschickt, dann Schalter aus - keine Erinne
     u.uhr.jetzt = new Date('2026-01-17T10:00:00Z');
     assert.deepEqual((await u.api.kundenNachfassenSenden()).verschickt.map(e => [e.orderName, e.stufe]), [['#T2', 'erste']]);
   } finally { await s.schliessen(); }
+  assert.equal(leseVersand(versandPfad(u.dir)).sendungen.at(-1).vermutlich, true);
+  assert.equal(u.nachgefasst(ORDER(2)).vermutlich, true);
   assert.deepEqual(await geplant(u, '2026-01-28'), [['#T2', 'erinnerung']], 'Schalter an: Erinnerung wie sonst');
   setzeDirektmusterSchalter(u.dir, false, { jetzt: new Date('2026-01-18T08:00:00Z') });
   assert.deepEqual(await geplant(u, '2026-01-28'), []);
   setzeDirektmusterSchalter(u.dir, true, { jetzt: new Date('2026-01-19T08:00:00Z') });
   assert.deepEqual(await geplant(u, '2026-01-28'), []);
+});
+
+test('"Jetzt senden" haelt die Annahme ebenso fest; aus einer Anfrage kommt das Feld nie', async () => {
+  const u = umgebung();
+  perMail(u, 2, 3, MO);
+  setzeDirektmusterSchalter(u.dir, true, { jetzt: new Date('2026-01-02T08:00:00Z') });
+  const s = await starteSmtpAttrappe();
+  try {
+    u.postfach(s.port);
+    u.uhr.jetzt = new Date('2026-01-17T10:00:00Z');
+    await u.api.kundenNachfassenEinzeln({ orderId: ORDER(2), stufe: 'erste' }, { name: 'Mitarbeiter 1', rolle: 'mitarbeiter' });
+  } finally { await s.schliessen(); }
+  assert.equal(u.nachgefasst(ORDER(2)).vermutlich, true);
+  setzeDirektmusterSchalter(u.dir, false, { jetzt: new Date('2026-01-18T08:00:00Z') });
+  assert.deepEqual(await geplant(u, '2026-01-28'), []);
+  await u.api.einkaufAuftragsstatusSetzen({ aktion: 'schritt', orderId: ORDER(4), schritt: 'nachgefasst', vermutlich: true }, { name: 'Mitarbeiter 1', rolle: 'mitarbeiter' });
+  assert.equal(u.nachgefasst(ORDER(4)).vermutlich, undefined);
+});
+
+test('Normaler Auftrag, Schalter aus: ein spaeter nach hinten gerutschtes Versanddatum nimmt keine Erinnerung weg', async () => {
+  const raus = (u, nr, id, am) => setzeStatus(auftragsstatusPfad(u.dir), { orderId: ORDER(nr), lineItemId: LINE(id), status: 'raus', actor: 'Mitarbeiter 1', jetzt: new Date(am) });
+  const shop = (u, sendungen) => {
+    const datei = path.join(u.dir, 'bestelluebersicht', 'orders.json');
+    const d = JSON.parse(fs.readFileSync(datei, 'utf8'));
+    const o = d.orders.find(x => x.id === ORDER(2));
+    o.displayFulfillmentStatus = 'FULFILLED';
+    o.lineItems.nodes[0].unfulfilledQuantity = 0;
+    o.fulfillments = sendungen.map(am => ({ createdAt: am, status: 'SUCCESS', displayStatus: 'FULFILLED', trackingInfo: [] }));
+    fs.writeFileSync(datei, JSON.stringify(d));
+  };
+  const T1 = '2026-01-05T09:00:00Z', T2 = '2026-01-12T10:00:00Z';
+  const faelle = {
+    'Shopify meldet den Versand, spaeter klickt jemand "raus"': { nr: 2, vorher: u => shop(u, [T1]), spaeter: u => raus(u, 2, 3, T2) },
+    // Ohne schon uebernommenen Positionsstatus (wie bei aelteren Auftraegen) gilt die spaeteste Sendung aus Shopify.
+    'zweite Sendung oder Ersatz in Shopify': { nr: 2, vorher: u => shop(u, [T1]), spaeter: u => { shop(u, [T1, T2]); fs.rmSync(auftragsstatusPfad(u.dir), { force: true }); } },
+    'ein Muster wird nachgeschickt': { nr: 1, vorher: u => { raus(u, 1, 1, T1); raus(u, 1, 2, T1); }, spaeter: u => raus(u, 1, 2, T2) },
+  };
+  for (const [name, f] of Object.entries(faelle)) {
+    const u = umgebung();
+    f.vorher(u);
+    const s = await starteSmtpAttrappe();
+    try {
+      u.postfach(s.port);
+      u.uhr.jetzt = new Date('2026-01-09T10:00:00Z');
+      assert.deepEqual((await u.api.kundenNachfassenSenden()).verschickt.map(e => [e.orderId, e.stufe]), [[ORDER(f.nr), 'erste']], name);
+    } finally { await s.schliessen(); }
+    assert.equal(u.nachgefasst(ORDER(f.nr)).vermutlich, undefined, name);
+    f.spaeter(u);
+    u.uhr.jetzt = new Date('2026-01-20T10:00:00Z');
+    const versand = u.zeile(ORDER(f.nr)).verlauf.find(x => x.schritt === 'raus');
+    assert.ok(Date.parse(versand.am) > Date.parse('2026-01-09T10:00:00Z'), `${name}: das Versanddatum liegt jetzt nach der Nachfrage (${versand.am})`);
+    assert.deepEqual(await geplant(u, '2026-01-20'), [[`#T${f.nr}`, 'erinnerung']], name);
+  }
 });

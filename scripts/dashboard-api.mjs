@@ -1153,7 +1153,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
    * - kunde_hat_muster/nachgefasst/kunde_hat_bestellt/kein_interesse/notiz/zurueck: Ereignis je Auftrag
    *   (auftragsverlauf.json, nur anhaengen). Ein Ergebnis schliesst zusaetzlich die Positionen ab.
    */
-  async function auftragsSchrittSetzen(payload, benutzer, actor) {
+  // `vermutlich` kommt nur vom Mailversand hier im Server, nie aus dem Koerper einer Anfrage.
+  async function auftragsSchrittSetzen(payload, benutzer, actor, { vermutlich = false } = {}) {
     const { orderId, schritt, notiz, bezug, lieferantBestellnummer, lineItemIds, kettelwege } = payload || {};
     if (!orderId || !schritt) throw new ApiError(400, 'orderId und schritt sind Pflicht', { missing: ['orderId', 'schritt'] });
     if (!SCHRITT_WERTE.includes(schritt)) throw new ApiError(400, `Unbekannter Schritt „${schritt}"`);
@@ -1259,7 +1260,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         if (offenVorher) erledigtIds = ids.filter(id => offenVorher.has(id));
       } else {
         // Verlauf und alle Positionsregeln pruefen, bevor irgendeine der beiden Dateien geschrieben wird.
-        const ereignis = bereiteEreignisVor(auftragsverlaufPfad(dir), { orderId, schritt, actor, notiz: notizText, bezug, jetzt: now() });
+        const ereignis = bereiteEreignisVor(auftragsverlaufPfad(dir), { orderId, schritt, actor, notiz: notizText, bezug, vermutlich, jetzt: now() });
         // Muster aus eigenem Bestand: "Erledigt – Kunde hat Muster" ist zugleich die Uebergabe
         // (vorbeigebracht bzw. verschickt) - sonst bliebe "raus" als Luecke im Verlauf stehen.
         if (schritt === 'kunde_hat_muster' && vorher.eigenerBestand && positionen.length) {
@@ -2770,9 +2771,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       ergebnis.kopie = kopieAn;
       // Probe ohne Postfach: dieselbe Unterschrift wie der echte Lauf ohne eigene Angabe.
       const unterschrift = pf.zugang?.unterschrift || UNTERSCHRIFT_STANDARD;
-      const schrittSetzen = (e, betreff, zusatz = '') => auftragsSchrittSetzen(
+      const schrittSetzen = (e, betreff, zusatz = '', vermutlich = e.vermutlich === true) => auftragsSchrittSetzen(
         { orderId: e.orderId, schritt: 'nachgefasst', notiz: `${STUFE_LABEL[e.stufe]} automatisch per E-Mail: „${betreff}“${zusatz}` },
-        { name: AUTOMATISCH, rolle: 'system' }, AUTOMATISCH,
+        { name: AUTOMATISCH, rolle: 'system' }, AUTOMATISCH, { vermutlich },
       );
       // Jedes Schreiben liest das Protokoll frisch und setzt nur die eigenen Eintraege (id, alte ohne id ueber
       // Bestellung+Stufe+Zeit): "Jetzt senden" im Dienst schreibt waehrend des Laufs in dieselbe Datei - dessen
@@ -2827,7 +2828,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           if (probe) { ergebnis.nachgetragen.push({ ...kurz, am: vorher.am }); continue; }
           try {
             // Blieb beim Versand die Antwort des Mailservers aus, steht das auch in der Zeitleiste (#2651).
-            await schrittSetzen(e, vorher.betreff || STUFE_LABEL[e.stufe], vorher.unklar ? ' – Zustellung unklar, bitte im Postfach nachsehen' : '');
+            await schrittSetzen(e, vorher.betreff || STUFE_LABEL[e.stufe], vorher.unklar ? ' – Zustellung unklar, bitte im Postfach nachsehen' : '', vorher.vermutlich === true);
             if (eigene.includes(vorher)) vorher.status = 'vermerkt';
             else {
               // Fremder Eintrag: nur eine Kopie uebernehmen und den gelesenen Status merken (sichern()).
@@ -2886,7 +2887,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
 
         // Je Bestellung ein Eintrag VOR dem Senden: bricht der Lauf danach ab, geht fuer keine eine zweite Mail raus.
         const posten = b.eintraege.map((e) => {
-          const eintrag = { id: randomBytes(6).toString('hex'), am: jetzt.toISOString(), orderId: e.orderId, orderName: e.orderName, stufe: e.stufe, an, betreff: mail.betreff, kopie: kopieAn, status: 'sendet', messageId: null, fehler: null };
+          const eintrag = { id: randomBytes(6).toString('hex'), am: jetzt.toISOString(), orderId: e.orderId, orderName: e.orderName, stufe: e.stufe, an, betreff: mail.betreff, kopie: kopieAn, status: 'sendet', messageId: null, fehler: null, ...(e.vermutlich ? { vermutlich: true } : {}) };
           eigene.push(eintrag);
           return { e, eintrag };
         });
@@ -2994,7 +2995,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const an = e.kontakt.email;
       const kopieAn = kopieNoetig({ ersterVersandAm: versand.ersterVersandAm, jetzt, immer: pf.zugang.kopieImmer }) ? pf.zugang.kopie : null;
       // Reihenfolge wie im Lauf: erst "sendet" vermerken, dann senden - ein Abbruch fuehrt nie zu einer zweiten Mail.
-      const eintrag = { id: randomBytes(6).toString('hex'), am: jetzt.toISOString(), orderId, orderName: e.orderName, stufe: e.stufe, an, betreff: mail.betreff, kopie: kopieAn, von: actor, status: 'sendet', messageId: null, fehler: null };
+      const eintrag = { id: randomBytes(6).toString('hex'), am: jetzt.toISOString(), orderId, orderName: e.orderName, stufe: e.stufe, an, betreff: mail.betreff, kopie: kopieAn, von: actor, status: 'sendet', messageId: null, fehler: null, ...(e.vermutlich ? { vermutlich: true } : {}) };
       // Jedes Schreiben liest das Protokoll frisch und setzt nur den eigenen Eintrag: waehrend des Sendens koennen
       // der Lauf oder ein zweiter Klick ihre Eintraege gespeichert haben - die sperren gegen eine zweite Mail.
       const sichern = () => {
@@ -3025,7 +3026,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       sichern();
       let zeitleisteFehler = null;
       try {
-        await auftragsSchrittSetzen({ orderId, schritt: 'nachgefasst', notiz: `${STUFE_LABEL[e.stufe]} per E-Mail aus dem Control Center: „${mail.betreff}“` }, benutzer, actor);
+        await auftragsSchrittSetzen({ orderId, schritt: 'nachgefasst', notiz: `${STUFE_LABEL[e.stufe]} per E-Mail aus dem Control Center: „${mail.betreff}“` }, benutzer, actor, { vermutlich: e.vermutlich === true });
         eintrag.status = 'vermerkt';
       } catch (err) {
         // Die Mail ist raus; der naechste Lauf traegt die Zeitleiste nach (schonVerschickt), statt neu zu senden.

@@ -113,16 +113,15 @@ test('Restposten ohne gesetztes Kennzeichen: Quellprodukt und Artikelnummer genu
   assert.ok(direktFrist({ ...MUSTER, sku: 'M-TEST-1' }, eintrag('2026-11-02'), j));
 });
 
-test('Erinnerung: kam die erste Nachfrage aus dem Direktmuster-Zustand, haengt sie am Schalter', () => {
-  const schritte = (raus, nach) => [{ schritt: 'angefragt', zustand: 'erledigt', am: '2026-11-02T10:00:00Z' }, { schritt: 'raus', zustand: raus ? 'erledigt' : 'offen', am: raus },
-    { schritt: 'kunde_hat_muster', zustand: 'offen' }, { schritt: 'nachgefasst', zustand: 'erledigt', am: '2026-11-13T10:00:00Z', anzahl: 1, ...nach }, { schritt: 'ergebnis', zustand: 'offen' }];
-  const offen = (raus, nach, extra = {}) => musterNachfassen([{ orderId: 'o1', orderName: '#T1', auftragsart: 'muster', email: 'testkunde@example.invalid', verlauf: schritte(raus, nach), ...extra }], { jetzt: um('2026-11-24') }).offen.map(e => e.stufe);
+test('Erinnerung haengt nur am Schalter, wenn der Versand "vermutlich" festgehalten hat', () => {
+  const schritte = nach => [{ schritt: 'angefragt', zustand: 'erledigt', am: '2026-11-02T10:00:00Z' }, { schritt: 'raus', zustand: 'offen' },
+    { schritt: 'kunde_hat_muster', zustand: 'offen' }, { schritt: 'nachgefasst', zustand: 'erledigt', am: '2026-11-13T10:00:00Z', anzahl: 1, von: 'automatisch', ...nach }, { schritt: 'ergebnis', zustand: 'offen' }];
+  const offen = (nach, extra = {}) => musterNachfassen([{ orderId: 'o1', orderName: '#T1', auftragsart: 'muster', email: 'testkunde@example.invalid', verlauf: schritte(nach), ...extra }], { jetzt: um('2026-11-24') }).offen.map(e => e.stufe);
   const direkt = nachfassAb => ({ direktmuster: { ab: '2026-11-09', erreicht: true, nachfassAb } });
-  const auto = { von: 'automatisch' }, hand = { von: 'Mitarbeiter 1' };
-  assert.deepEqual(offen(null, auto, direkt('2026-11-09')), ['erinnerung'], 'Schalter an');
-  assert.deepEqual(offen(null, auto, direkt(null)), [], 'Schalter aus');
-  assert.deepEqual(offen(null, hand, direkt(null)), [], 'auch wenn ein Mensch die erste Mail schickte');
-  assert.deepEqual(offen('2026-11-15T10:00:00Z', auto), [], 'Versand erst nach der Nachfrage eingetragen: sie kam trotzdem aus der Annahme');
-  assert.deepEqual(offen('2026-11-05T10:00:00Z', auto), ['erinnerung'], 'normaler Weg unveraendert');
-  assert.deepEqual(offen(null, hand), ['erinnerung'], 'von Hand ohne Direktmuster: wie bisher');
+  const ja = { vermutlich: true };
+  assert.deepEqual(offen(ja, direkt('2026-11-09')), ['erinnerung'], 'Schalter an');
+  assert.deepEqual(offen(ja, direkt(null)), [], 'Schalter aus');
+  assert.deepEqual(offen(ja), [], 'Versand erst spaeter eingetragen: kein Direktmuster mehr, die Mail kam trotzdem aus der Annahme');
+  assert.deepEqual(offen({}, direkt(null)), ['erinnerung'], 'bestehende Daten ohne das Feld: nie sperren');
+  assert.deepEqual(offen({}), ['erinnerung']);
 });

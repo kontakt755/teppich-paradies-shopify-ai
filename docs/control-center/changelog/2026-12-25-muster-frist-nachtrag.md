@@ -6,5 +6,6 @@
   ist nur der Klick „als bestellt markieren“, kein Versandbeleg.
 - **Getestet:** mehrere Fristen in einem Auftrag, Altfall mit späterem Termin, Ausschalten nach der ersten Nachfrage,
   Restposten nur an Quellprodukt oder Artikelnummer erkannt; `npm run -s pruefen` grün.
-- **Risiken/Annahmen:** Trägt jemand nach einer solchen ersten Nachfrage den Versand nach, entfällt die Erinnerung.
+- **Risiken/Annahmen:** Trägt jemand nach einer solchen ersten Nachfrage den Versand nach, entfällt die Erinnerung. Wer eine
+  Mail selbst verschickt und nur „nachgefasst“ einträgt, bekommt die Erinnerung wie bisher.
 - **Nächste Stufe:** Der Inhaber entscheidet über den Schalter.

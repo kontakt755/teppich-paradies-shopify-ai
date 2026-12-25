@@ -692,7 +692,7 @@ export function viewKundenBestellungen() {
   const dran = geteilt ? zeilen.filter(z => ampelVon(z).stufe) : zeilen;
   const ruhig = geteilt ? zeilen.filter(z => !ampelVon(z).stufe) : [];
   // Direktmuster nach der Frist (lib/muster-frist.mjs) warten nicht mehr auf den Lieferanten.
-  const vermutlichDa = z => z.direktmuster?.erreicht === true && z.naechsterSchritt?.wer === 'kunde';
+  const vermutlichDa = z => z.direktmuster?.erreicht === true && !z.direktmuster.restOffen && !z.naechsterSchritt?.rot;
   const wartet = ruhig.filter(z => !vermutlichDa(z));
   const beimKunden = ruhig.filter(vermutlichDa);
   const alleGruppen = sort === 'kundenname' ? gruppiereBestellzeilenNachKunde(dran) : null;

@@ -4339,7 +4339,8 @@ dasselbe, und Restposten (bei uns im Laden) liefen wie Herstellermuster durch Be
   (Ablage `$TP_PRIVAT_DIR/nachfassen/direktmuster.json`, kaputt = aus). Eingeschaltet zählt nur ein Auftrag, dessen
   sämtliche reinen 5-Werktage-Fristen nach dem Einschalttag ablaufen und bei dem kein Muster mehr bei uns offen ist.
   Altfälle nie, auch nicht durch einen später gelesenen Herstellertermin (`fristNachBestellmail`). Ausschalten stoppt auch
-  die Erinnerung, wenn die erste Nachfrage aus diesem Zustand kam. Die Mail
+  die Erinnerung, wenn die erste Nachfrage aus diesem Zustand kam: Der Versand hält das als `vermutlich: true` im
+  Versandprotokoll und am Ereignis „nachgefasst“ fest; ohne das Feld bleibt die Erinnerung wie immer. Die Mail
   kommt wie sonst 4 Tage später, nie an jemanden, der sein Muster vermisst hat (`direktmuster.nachfassAb` der Zeitleiste).
 - **Erinnerung ohne Versandmeldung (07.12.2026, nur noch ohne belegte Bestellmail):** Steht ein Direktmuster seit mehr als 7 Kalendertagen auf
   „bestellt“ und fehlt der Haken „Hersteller hat verschickt“, wird es in der Packstation gelb: Plakette „Seit N Tagen
