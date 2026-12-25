@@ -22,7 +22,8 @@ const links = text => [...text.matchAll(/<a href="#\/([a-z]+)" data-nav="([a-z]+
 
 // Ansichten ohne eigenen Menuepunkt - mit dem Ort, von dem aus sie verlinkt sind. "Fotos" hatte
 // nie einen Eintrag (Stand 2026-10-12: 0) und wird ueber Social Media und die Suche erreicht.
-const OHNE_MENUEPUNKT = { fotos: 'ansichten/social.mjs', laden: 'ansichten/hilfe.mjs', post: 'ansichten/hilfe.mjs' }; // Laden und Ladenpost: Vollbild fuer den Ladenrechner, bewusst ohne Menue
+// Laden und Ladenpost stehen seit 23.12.2026 ganz oben im Menue (Paket CC-ROLLEN-BAU) - vorher nur per Lesezeichen und Hilfe.
+const OHNE_MENUEPUNKT = { fotos: 'ansichten/social.mjs' };
 // Abgespeckt 2026-11-11 (#2143): Aufgabenverwaltung der Technik steht in der Werkbank; die Seiten bleiben ueber die Hilfe und die Suche erreichbar.
 for (const r of ['arbeit', 'freigaben', 'bereiche', 'insights', 'aktivitaet']) OHNE_MENUEPUNKT[r] = 'ansichten/hilfe.mjs';
 
@@ -286,4 +287,53 @@ test('Faelle und Service-Anfragen ziehen nach dem Laden die Menuezahl auch auf a
   assert.equal(zahl.textContent, '14');
   assert.equal(zahl.hidden, false);
   assert.equal(geschlossen, 0, 'Mehr-Blatt bleibt offen');
+});
+
+test('Laden und Ladenpost stehen ganz oben im Menue und erscheinen nur, wenn es ihre Ansicht gibt (23.12.2026)', () => {
+  const erste = links(seitenleiste).slice(0, 2);
+  assert.deepEqual(erste.map(l => l.nav), ['laden', 'post']);
+  for (const l of erste) {
+    assert.match(l.rest, new RegExp(`data-nav-ansicht="${l.nav}"`));
+    assert.doesNotMatch(l.rest, /nav-haupt|data-nur-inhaber|data-mitarbeiter-weitere/, `${l.nav}: fuer alle sichtbar, am Handy im Blatt Mehr`);
+  }
+  // Ganze Kundenmails sind nichts fuer "lesen" (Server: laden/post-* 403) - der Punkt fehlt dort.
+  assert.match(erste[1].rest, /data-nicht-lesen/);
+  assert.match(app, /blendeNavOhneAnsichtAus\(VIEWS\)/, 'app.js blendet nach der Anmeldung der Ansichten aus');
+  const punkte = ['laden', 'post'].map(n => ({ dataset: { navAnsicht: n }, hidden: false }));
+  const text = fs.readFileSync(path.join(WURZEL, 'kern/navigation.mjs'), 'utf8').replace(/^import.*;\n/gm, '').replace(/^export /gm, '');
+  const blende = vm.runInNewContext(`${text}\nblendeNavOhneAnsichtAus`, { document: { querySelectorAll: () => punkte } });
+  blende({ laden: () => '' });
+  assert.deepEqual(punkte.map(p => p.hidden), [false, true], 'ohne Ladenpost-Ansicht kein toter Menuepunkt');
+  blende({ laden: () => '', post: () => '' });
+  assert.deepEqual(punkte.map(p => p.hidden), [false, false]);
+});
+
+test('Laden-Seite fuehrt zurueck ins Menue; Startseite je Rechner nur Laden oder Ladenpost', () => {
+  const laden = fs.readFileSync(path.join(WURZEL, 'ansichten/laden.mjs'), 'utf8');
+  assert.match(laden, /href="#\/heute">Alle Bereiche</);
+  const speicher = new Map();
+  const text = router.replace(/^import.*;\n/gm, '').replace(/^export /gm, '');
+  const lauf = (hash) => {
+    const ort = { hash };
+    const ctx = { state: { route: null }, location: ort, history: { replaceState() {} }, URLSearchParams,
+      localStorage: { getItem: k => speicher.get(k) ?? null, setItem: (k, v) => speicher.set(k, v), removeItem: k => speicher.delete(k) },
+      verbergeSuchbegriffe: () => false, NACHFRAGE_MAILS_HREF: '#/kunden?tab=anrufe' };
+    vm.runInNewContext(`${text}\n__ = { parseRoute, startseiteSetzen, startseiteGewaehlt }`, ctx);
+    return ctx;
+  };
+  const a = lauf(''); a.__.parseRoute();
+  assert.equal(a.state.route.view, 'heute', 'ohne Wahl: Heute');
+  a.__.startseiteSetzen('laden');
+  const b = lauf(''); b.__.parseRoute();
+  assert.equal(b.state.route.view, 'laden', 'frisch geoeffnet: Laden');
+  const c = lauf('#/heute'); c.__.parseRoute();
+  assert.equal(c.state.route.view, 'heute', 'ein Link auf Heute bleibt Heute');
+  // Installierte App: oeffnet genau start_url. Mit "#/heute" darin wirkte die Wahl dort nie (Pruefung 25.12.2026, P2-1).
+  const startUrl = JSON.parse(fs.readFileSync(path.join(WURZEL, 'manifest.webmanifest'), 'utf8')).start_url;
+  const app2 = lauf(new URL(startUrl, 'http://localhost/').hash); app2.__.parseRoute();
+  assert.equal(app2.state.route.view, 'laden', 'App-Start: gewaehlte Startseite');
+  // Die Kennung der App ist start_url ohne "#...": bliebe der Pfad nicht gleich, waere es eine zweite App.
+  assert.equal(new URL(startUrl, 'http://localhost/').pathname, '/index.html');
+  a.__.startseiteSetzen('team');
+  assert.equal(a.__.startseiteGewaehlt(), null, 'nur Laden oder Ladenpost, sonst zurueck auf Heute');
 });

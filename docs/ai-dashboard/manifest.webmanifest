@@ -2,7 +2,7 @@
   "name": "Teppich Paradies Control Center",
   "short_name": "Teppich Dashboard",
   "description": "Control Center: Aufgaben, Freigaben, Blocker und naechste Schritte fuer Teppich Paradies",
-  "start_url": "./index.html#/heute",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",

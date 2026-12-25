@@ -98,7 +98,16 @@ test('Heute (kompakt): nichts beim Laden und bei leerer Liste; nur die ersten Ka
   assert.match(html, /Vorbereitet – nur noch prüfen \(8\)/);
   assert.match(html, /<summary>3 weitere<\/summary>/);
   assert.equal((html.match(/data-freigabe="F-/g) || []).length, 8, 'alle da, drei davon eingeklappt');
-  assert.ok(html.indexOf('<details class="vorbereitet-rest">') > html.indexOf('data-freigabe="F-000004"'));
+  assert.ok(html.indexOf('<details class="vorbereitet-rest"') > html.indexOf('data-freigabe="F-000004"'));
+  // Aufgeklappt bleibt aufgeklappt, wenn neu gezeichnet wird (Pruefung PRUEF-CC-ROLLEN P3).
+  assert.doesNotMatch(html, /vorbereitet-rest"[^>]* open/);
+  const auf = { dataset: { vorbereitetRest: 'alle' }, open: true };
+  assert.equal(b.vorbereitetToggle({ target: { closest: s => (s === 'details[data-vorbereitet-rest]' ? auf : null) } }), true);
+  assert.match(b.vorbereitetBlock({ kompakt: true }), /<details class="vorbereitet-rest" data-vorbereitet-rest="alle" open>/);
+  auf.open = false;
+  b.vorbereitetToggle({ target: { closest: () => auf } });
+  assert.doesNotMatch(b.vorbereitetBlock({ kompakt: true }), /vorbereitet-rest"[^>]* open/);
+  assert.equal(b.vorbereitetToggle({ target: { closest: () => null } }), false, 'fremder Aufklapper: nicht meiner');
   // Veraltete Quelle: auch bei leerer Liste ein Abschnitt (nie still leer).
   await ladeListe(b, { offen: [], erledigtHeute: 0, fehler: [], quellen: [{ name: 'Einkauf', zuletzt: '2026-12-01T00:00:00.000Z', ok: false, hinweis: 'Zahlstatus fehlt im Export – es werden alle offenen Bestellungen gezeigt, auch unbezahlte' }] });
   assert.match(b.vorbereitetBlock({ kompakt: true }), /Einkauf: Zahlstatus fehlt im Export/);
@@ -145,3 +154,40 @@ test('Vertretung: liegen gebliebene Karte eines anderen steht bei den freien und
   assert.match(html, /vorbereitet-dran liegt"[^>]*>Liegt seit 3 Werktagen bei [^<]+ – bitte übernehmen</);
   assert.match(html, /data-freigabe-uebernehmen="nehmen"[^>]*>Ich kümmere mich</);
 });
+
+test('Laden-PC (Notzugang, Paket CC-ROLLEN-BAU): eigene Liste mit fuer=laden, Karten auch ohne Rolle "mitarbeiter"', async () => {
+  const b = await import('../bausteine/vorbereitet-liste.mjs');
+  // Der Notzugang meldet sich als Inhaber ohne Kuerzel (scripts/dashboard-auth.mjs).
+  state.session = { benutzer: { name: 'Inhaber', kuerzel: null, rolle: 'inhaber' } };
+  state.route = { view: 'test', params: new URLSearchParams() };
+  abrufe.length = 0;
+  antwort = { offen: [EINKAUF, FREI], erledigtHeute: 0, fehler: [], quellen: [] };
+  assert.equal(b.vorbereitetOffen({ fuer: 'laden' }), null, 'vor dem Laden keine Zahl');
+  b.ensureFreigabenListe({ fuer: 'laden' });
+  await warten(); await warten();
+  assert.ok(abrufe.includes('GET /api/freigaben/liste?fuer=laden'), 'der Server filtert die Arten des Ladens');
+  const html = b.vorbereitetBlock({ kompakt: true, fuer: 'laden' });
+  assert.match(html, /Vorbereitet – nur noch prüfen \(2\)/);
+  assert.match(html, /Einkauf klären/);
+  assert.equal(b.vorbereitetOffen({ fuer: 'laden' }), 2);
+  // Ein Klick laedt jede schon geladene Liste neu - auch die des Ladens.
+  abrufe.length = 0;
+  const knopf = { dataset: { nummer: 'F-aaaaaa', freigabeUebernehmen: 'nehmen' }, disabled: false };
+  b.freigabenKlick(klick('[data-freigabe-uebernehmen]', knopf));
+  await warten(); await warten();
+  assert.ok(abrufe.includes('GET /api/freigaben/liste?fuer=laden'));
+});
+
+test('Aufklapper "n weitere": ereignisse.mjs leitet das toggle-Ereignis an vorbereitetToggle weiter (Pruefung P3)', async () => {
+  const fs = await import('node:fs');
+  const quelle = fs.readFileSync(new URL('../ereignisse.mjs', import.meta.url), 'utf8');
+  assert.match(quelle, /^import \{[^}]*\bvorbereitetToggle\b[^}]*\} from '\.\/bausteine\/vorbereitet-liste\.mjs';$/m, 'importiert');
+  const hoerer = quelle.match(/document\.addEventListener\('toggle', e => \{([\s\S]*?)\}, true\);/);
+  assert.ok(hoerer, 'toggle-Hoerer in der Einfangphase (toggle steigt nicht auf)');
+  assert.match(hoerer[1], /if \(vorbereitetToggle\(e\)\) return;/);
+  // Der Waehler im Baustein passt zum gezeichneten Attribut.
+  const baustein = fs.readFileSync(new URL('../bausteine/vorbereitet-liste.mjs', import.meta.url), 'utf8');
+  assert.match(baustein, /closest\?\.\('details\[data-vorbereitet-rest\]'\)/);
+  assert.match(baustein, /<details class="vorbereitet-rest" data-vorbereitet-rest=/);
+});
+

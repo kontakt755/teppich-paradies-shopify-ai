@@ -44,7 +44,7 @@ import { kunden } from './kunden/gemeinsam.mjs';
 import { ensureMusterPacken } from './kunden/muster-packen.mjs';
 import { ensureMusterAnrufe, musterAnrufeOffen } from './kunden/muster-anrufe.mjs';
 import { werkbankFragenZeile } from './freigaben.mjs';
-import { vorbereitetBlock, ensureFreigabenListe } from '../bausteine/vorbereitet-liste.mjs';
+import { vorbereitetBlock, ensureFreigabenListe, vorbereitetOffen, darfVorbereitet } from '../bausteine/vorbereitet-liste.mjs';
 import { bestellungenOffen, stornoIds, belegWarnung } from './kunden/bestellungen.mjs';
 import { ensureKundenBestellungen } from './kunden/bestellungen.mjs';
 import { ensureKundenRueckrufe } from './kunden/rueckrufe.mjs';
@@ -85,9 +85,9 @@ const TODOS_SICHTBAR = 3;      // Bestellarbeit zuerst, weitere Aufgaben bleiben
 const SPALTE_SICHTBAR = 8;
 
 /** Sichten mit Chip beim Inhaber; "inhaber" (fruehere Fokus-Sicht) aus alten Links wird "alles". */
-const INHABER_SICHTEN = ['laden', 'website', 'buero', 'alles'];
+const INHABER_SICHTEN = ['laden', 'website', 'buero', 'technik', 'alles'];
 /** Sichten ohne Laden-Arbeit: keine Nachfragen, Belege, Restrollen und kein Block Laden & Montage. */
-const OHNE_LADEN = ['website', 'buero'];
+const OHNE_LADEN = ['website', 'buero', 'technik'];
 
 const WARTE_SPALTEN = [
   ['lieferant', 'Beim Lieferanten', 'Muster oder Ware bestellt'],
@@ -203,14 +203,15 @@ export function viewHeute() {
 }
 
 /**
- * "Vorbereitet - nur noch pruefen" fuer Mitarbeiter (Inhaber 2026-12-03): derselbe Baustein wie bei den Entscheidungen
- * des Inhabers, aber nur ihre Arten (Einkauf klaeren, Antwort-Entwurf pruefen - der Server filtert) und nur, wenn
- * etwas ansteht. Der Inhaber hat die Liste unter "Entscheidungen".
+ * "Vorbereitet - nur noch pruefen" (Inhaber 2026-12-03, "damit der Inhaber nicht der Engpass ist"): derselbe Baustein wie
+ * unter "Entscheidungen", aber nur die Laden-Arten (Einkauf klaeren, Antwort-Entwurf pruefen ... - der Server filtert,
+ * `fuer=laden`) und nur, wenn etwas ansteht. Bis 23.12.2026 nur fuer die Rolle "mitarbeiter" - am Laden-PC (Notzugang)
+ * stand dann nichts, und die Zeile darunter meldete "keine Entscheidung offen" (Paket CC-ROLLEN-BAU).
  */
-function mitarbeiterVorbereitet() {
-  if (!istMitarbeiter()) return '';
-  ensureFreigabenListe();
-  return vorbereitetBlock({ kompakt: true });
+function ladenVorbereitet() {
+  if (!darfVorbereitet()) return '';
+  ensureFreigabenListe({ fuer: 'laden' });
+  return vorbereitetBlock({ kompakt: true, fuer: 'laden' });
 }
 
 function viewShop() {
@@ -241,7 +242,7 @@ function viewShop() {
     ${lesend ? '' : meineAufgabenBlock({ bestellungen: kunden.bestellungen, selbst, arbeit, pack: kunden.musterPacken, stornos: stornoIds() })}
     ${warenbestellungenBlock({ daten: kunden.bestellungen, lesend, lieferantName, ohneZahl, stornos: stornoIds(), warnungFuer: belegWarnung })}
     ${selbstAbschickenBlock(selbst, { lesend, ohneZahl })}
-    ${mitarbeiterVorbereitet()}
+    ${ladenVorbereitet()}
     ${werkbankFragenZeile()}
     ${inhaberUeberblick()}
     ${bestellarbeitBlock({ arbeit, pack: kunden.musterPacken, anrufe: musterAnrufeOffen(), lesend, nurMuster: true, ohneZahl })}
@@ -317,6 +318,7 @@ function inhaberUeberblick() {
     shop: darfAnsicht('shopwache') ? shopwache.daten : undefined,
     tasks: state.tasks, aufgabenGeladen: Boolean(state.raw), kzOffen,
     lexwareFaellig: kunden.lexware?.verfuegbar ? lexwareFaelligAnzahl() : null,
+    vorbereitet: darfVorbereitet() ? vorbereitetOffen({ fuer: 'laden' }) : null,
     lexwareWarten: kunden.lexware?.verfuegbar ? lexwareWartenAnzahl() : 0,
   }) + (kzOffen ? kennzahlenBlock() : '');
 }
@@ -361,7 +363,7 @@ function viewAlltag() {
   return `<div class="heute">
     ${kopf(liste.length, sicht, chips)}
     ${karte}
-    ${bestellEinstieg()}
+    ${/* Technik (GitHub-Freigaben) hat mit Muster und Bestellungen nichts zu tun - dort nur die Liste. */ sicht === 'technik' ? '' : bestellEinstieg()}
     ${todoListe(liste)}
     ${hintergrund(wartet, sicht)}
     ${state.route.params.get('ww') ? werWartetBlock(wartet) : ''}
@@ -373,6 +375,8 @@ function viewAlltag() {
 /** Optionen der Ableitung: der Inhaber sieht in jeder Sicht alles darin - nicht nur, was ihm zugewiesen ist. */
 function todoOptionen(sicht) {
   const b = benutzer();
+  // Technik-Freigaben: Knopf "Ansehen & freigeben" fuer jeden mit Rolle inhaber, auch am Notzugang - wie bisher
+  // (Server: darfPfad nach Rolle). Die Sperre am Notzugang ist ein eigener Entwurf (PR 3520).
   return { sicht, ich: heuteDaten.aufgaben?.ich || b?.kuerzel || b?.name || null, alle: istInhaber(), lieferantName, klartext: hinweisText };
 }
 

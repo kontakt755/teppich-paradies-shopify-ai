@@ -217,7 +217,7 @@ test('Inhaber: Freigaben, alles Rote aus Laden und Website, eigene faellige Aufg
 
 test('Sprungfelder: Inhaber sieht in Laden und Website alles, nicht nur Eigenes', () => {
   const quellen = { bestellzeilen: [zeile({})], aufgaben: AUFGABEN };
-  assert.deepEqual(zaehleTodos(quellen, { ich: 'chef', jetzt: JETZT }), { laden: 5, website: 2, buero: 0, alles: 7 });
+  assert.deepEqual(zaehleTodos(quellen, { ich: 'chef', jetzt: JETZT }), { laden: 5, website: 2, buero: 0, technik: 0, alles: 7 });
   const laden = leiteTodosAb(quellen, { sicht: 'laden', ich: 'chef', alle: true, jetzt: JETZT });
   assert.equal(laden.length, 5);
   assert.ok(laden.some(t => t.id === 'aufgabe:a9'), 'auch Aufgaben anderer');
@@ -951,14 +951,19 @@ test('Lieferzeit im Shop pruefen: frische AB braucht laenger als die Produktseit
   assert.deepEqual(mit([]), []);
 });
 
-test('Chip Büro (w-234): Laden + Website + Büro = Alles, die Sicht zeigt nur Büro-Themen', () => {
+test('Chip Büro (w-234) und Technik (23.12.2026): Laden + Website + Büro + Technik = Alles; Technik-Freigaben nicht im Büro', () => {
   const quellen = { bestellzeilen: [zeile({})], aufgaben: AUFGABEN, freigaben: FREIGABEN };
   const z = zaehleTodos(quellen, { ich: 'chef', jetzt: JETZT });
-  assert.ok(z.buero > 0, 'Freigaben zaehlen als Büro');
-  assert.equal(z.laden + z.website + z.buero, z.alles);
+  assert.ok(z.technik > 0, 'Freigaben zaehlen als Technik');
+  assert.equal(z.laden + z.website + z.buero + z.technik, z.alles);
   const buero = leiteTodosAb(quellen, { sicht: 'buero', ich: 'chef', alle: true, jetzt: JETZT });
   assert.equal(buero.length, z.buero, 'Chip-Zahl = Listenlaenge');
   assert.ok(buero.every(t => t.bereich === 'buero'));
+  assert.ok(!buero.some(t => t.art === 'freigabe'), 'keine GitHub-Freigabe in der Sicht Büro (Laden-PC)');
+  const technik = leiteTodosAb(quellen, { sicht: 'technik', ich: 'chef', alle: true, jetzt: JETZT });
+  assert.equal(technik.length, z.technik);
+  assert.ok(technik.length && technik.every(t => t.art === 'freigabe'));
+  assert.ok(leiteTodosAb(quellen, { sicht: 'inhaber', ich: 'chef', jetzt: JETZT }).some(t => t.art === 'freigabe'), 'Inhaber-Sicht behaelt die Freigaben');
 });
 
 test('Shop-Wache: rot -> gesperrt -> gruen - Stoerung bleibt Problem, blockierte Nachpruefung getrennt', () => {
