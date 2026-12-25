@@ -186,7 +186,7 @@ const gesperrtText = m => GESPERRT_KURZ[m.gesperrt.imShop ? 'imShop' : 'gemeldet
 const datumKurz = iso => fmtDate(iso).slice(0, 6);
 /** Versandweg hinter "beim Lieferanten bestellt": belegt, ungeklaert - und "bestellt" getrennt von "vom Hersteller verschickt". */
 function wegSuffix(m) {
-  if (m.weg === 'hersteller_kunde') return ` · ${musterwegText({ weg: m.weg, wort: m.wegWort, versand: m.herstellerVersand, verschicktAm: m.herstellerVerschicktAm }, datumKurz)}`;
+  if (m.weg === 'hersteller_kunde') return ` · ${musterwegText({ weg: m.weg, wort: m.wegWort, versand: m.herstellerVersand, verschicktAm: m.herstellerVerschicktAm, vermutlichAb: m.vermutlichAb }, datumKurz)}`;
   if (m.weg === 'hersteller_uns') return ' · kommt zu uns – wir verschicken';
   if (m.weg === 'ungeklaert') return ' · Versandweg ungeklärt';
   return '';

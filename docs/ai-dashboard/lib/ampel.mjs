@@ -13,6 +13,8 @@
  */
 import { kalendertage, kalendertag } from './kalendertage.mjs';
 import { abErwartetBis } from './ab-termin.mjs';
+import { direktFrist } from './musterweg.mjs';
+import { fristErreicht } from './muster-frist.mjs';
 
 export const ZEICHEN = Object.freeze({ rot: '×', gelb: '!', ruhig: '✓' });
 
@@ -67,13 +69,18 @@ export function warteStufe(tage, schwellen = WARTESCHWELLEN) {
  *              sein sollte (`abBis`, lib/ab-termin.mjs abErwartetBis), gibt es nichts nachzuhaken. Ist der Tag
  *              vorbei, zaehlt wieder die uebliche Wartezeit ab "bestellt" (`abVorbei`) - rot wird ein gelesener
  *              Termin nie von allein, das bleibt dem bestaetigten vorbehalten.
+ *   direktmuster  Muster, das der Hersteller direkt an den Kunden schickt, mit belegter Bestellmail (Inhaber
+ *              25.12.2026, lib/muster-frist.mjs) - ruhig, `ab` = vermutlich beim Kunden ab, `erreicht`. Nur mit
+ *              `position`; ohne sie weiss die Ampel nicht, ob es ein Muster ist.
  * `tage`: seit dem Termin (termin), sonst seit "bestellt" bzw. "geliefert"; null = wartet nicht.
  * `bezug` (#1996, 06.11.2026): wo gezaehlt wird - 'lieferant' (Status bestellt, auch beim Termin) oder
  * 'hier' (Status geliefert, gezaehlt ab geliefertAm), sonst null. Die Plakette nennt ihn (warteWort),
  * damit niemand "17 Tage" seit der Kundenbestellung mit 17 Tagen beim Lieferanten verwechselt.
  */
-export function warteAmpel(eintrag, { jetzt = Date.now(), schwellen = WARTESCHWELLEN, blockiert = false, gesperrt = false, lieferzeitWerktage = null, art = null } = {}) {
+export function warteAmpel(eintrag, { jetzt = Date.now(), schwellen = WARTESCHWELLEN, blockiert = false, gesperrt = false, lieferzeitWerktage = null, art = null, position = null } = {}) {
   const status = eintrag?.status || null;
+  const frist = position && !blockiert && !gesperrt ? direktFrist(position, eintrag, jetzt) : null;
+  if (frist) return { stufe: null, grund: 'direktmuster', tage: null, termin: null, bezug: null, ...frist };
   // Uebliche Lieferzeit des Lieferanten (Stammdaten) nur fuer das Warten beim Lieferanten - was bei uns liegt, zaehlt wie bisher.
   // Die Lieferzeit gilt nur fuer Ware (Inhaber 22.12.2026): Muster bleiben bei 7/14 Tagen (WARTESCHWELLEN).
   const eigene = status === 'bestellt' && art !== 'muster' ? schwellenFuerLieferzeit(lieferzeitWerktage) : null;
@@ -357,9 +364,11 @@ export function packMusterAmpel(m, { jetzt = Date.now(), schwellen = WARTESCHWEL
   // Restposten im Laden: nichts zu bestellen, nur noch zuschneiden - kein "Nicht bestellt".
   if (m.stand === 'zuschneiden') return RUHIG;
   // Direktversand (ueber 'kunde', #1049): bei uns kommt nie etwas an - kein Ueberfaellig, der Umschlag sagt "Direktversand pruefen".
-  // Fehlt der Haken "Hersteller hat verschickt" nach mehr als 7 Tagen, nur gelb nachfragen (Befund 07.12.2026: neun
+  // Mit belegter Bestellmail bleibt es ruhig (Inhaber 25.12.2026): nach 5 Werktagen "vermutlich beim Kunden".
+  // Sonst: fehlt der Haken "Hersteller hat verschickt" nach mehr als 7 Tagen, nur gelb nachfragen (Befund 07.12.2026: neun
   // Direktmuster standen bis zu 16 Tage unbemerkt auf "bestellt"). Nur Anzeige - gebucht wird nie von selbst.
   if (m.stand === 'bestellt' && m.direkt) {
+    if (m.vermutlichAb) return fristErreicht(m.vermutlichAb, jetzt) ? { ...RUHIG, grund: 'vermutlichKunde' } : RUHIG;
     const tage = m.herstellerVersand === 'verschickt' || !m.bestelltAm ? null : kalendertage(m.bestelltAm, jetzt);
     if (!(tage > DIREKT_NACHFRAGEN_NACH)) return RUHIG;
     return { stufe: 'gelb', grund: 'versandmeldung', wort: `Seit ${tage} Tagen ohne Versandmeldung`, tage,
@@ -411,10 +420,12 @@ export function packUmschlagAmpel(k, { versandProblem = null } = {}) {
   if (liegt >= PACKBEREIT_TAGE.gelb) kandidaten.push({ stufe: liegt >= PACKBEREIT_TAGE.rot ? 'rot' : 'gelb', grund: 'liegt', wort: `Liegt bereit · ${liegt} Tage`, titel: 'Alle Muster sind da – packen und zur Post', tage: liegt });
   const schneiden = k?.schneiden ? k.wartetTage : null;
   if (schneiden >= PACKBEREIT_TAGE.gelb) kandidaten.push({ stufe: schneiden >= PACKBEREIT_TAGE.rot ? 'rot' : 'gelb', grund: 'liegt', wort: `Noch schneiden · ${schneiden} Tage`, titel: 'Die Rolle liegt im Laden – Muster schneiden, einlegen und zur Post', tage: schneiden });
-  if (k?.direktversand) kandidaten.push({ stufe: 'gelb', grund: 'pruefen', wort: 'Direktversand prüfen', titel: 'Vom Lieferanten direkt an den Kunden – nicht hier packen' });
+  // Alle Direktmuster vermutlich beim Kunden: nichts mehr zu pruefen.
+  const beimKunden = k?.direktversand && k.muster?.length && k.muster.every(m => m.ampel?.grund === 'vermutlichKunde');
+  if (k?.direktversand) { if (!beimKunden) kandidaten.push({ stufe: 'gelb', grund: 'pruefen', wort: 'Direktversand prüfen', titel: 'Vom Lieferanten direkt an den Kunden – nicht hier packen' }); }
   else if (k?.wegUngeklaert) kandidaten.push({ stufe: 'gelb', grund: 'pruefen', wort: 'Versandweg ungeklärt', titel: 'Bestellt, aber nicht vermerkt, ob das Muster direkt zum Kunden oder zu uns kommt – erst festlegen' });
   else if (k?.hinweise?.length) kandidaten.push({ stufe: 'gelb', grund: 'pruefen', wort: 'Restumfang prüfen', titel: 'Teilweise erstattet – offene Muster mit der Bestellung abgleichen' });
-  if (k?.bereich === 'klaeren') kandidaten.push({ stufe: 'gelb', grund: 'klaeren', wort: 'Zu klären', titel: '' });
+  if (k?.bereich === 'klaeren' && !(beimKunden && k.nurDirekt)) kandidaten.push({ stufe: 'gelb', grund: 'klaeren', wort: 'Zu klären', titel: '' });
   const rang = a => (RANG[a.stufe] || 0) * 100 - PACK_GRUENDE.indexOf(a.grund);
   const beste = kandidaten.reduce((x, y) => (!x || rang(y) > rang(x) || (rang(y) === rang(x) && (y.tage ?? -1) > (x.tage ?? -1)) ? y : x), null);
   if (!beste) return RUHIG;
