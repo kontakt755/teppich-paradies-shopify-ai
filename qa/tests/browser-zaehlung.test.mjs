@@ -74,18 +74,19 @@ import fs from 'node:fs';
 const CHROME = ${attrappe('chromium-1/chrome', 0)};
 const WEBKIT = ${attrappe('webkit-1/pw_run.sh', 0)};
 const KAPUTT = ${attrappe('webkit-2/pw_run.sh', 127)};
-// Verhalten echter Browser am Ende: SIGKILL, Exit 2 mit der Meldung von Chromium, Befehle ueber Leitung 3 (Playwright).
+// Verhalten echter Browser am Ende: SIGKILL, Exit 2 mit der Meldung von Chromium, Befehle ueber Leitung 3, Antworten ueber 4 (Playwright).
 const SIGNAL = ${attrappe('chromium-2/chrome', 0, 'kill -KILL $$')};
 const TEARDOWN = ${attrappe('chromium-3/chrome', 2, 'echo "Teardown watchdog expired; recording dump and terminating." >&2')};
-const LEITUNG_SIGNAL = ${attrappe('chromium-4/chrome', 0, 'read x <&3; kill -KILL $$')};
-const LEITUNG_FEHLER = ${attrappe('chromium-5/chrome', 1, 'read x <&3')};
+const LEITUNG_SIGNAL = ${attrappe('chromium-4/chrome', 0, 'echo {} >&4; read x <&3; kill -KILL $$')};
+const STUMM = ${attrappe('chromium-7/chrome', 0, 'read x <&3; kill -KILL $$')};
+const LEITUNG_FEHLER = ${attrappe('chromium-5/chrome', 1, 'echo {} >&4; read x <&3')};
 // Ein Hilfsprozess haelt die Leitung nach dem Ende noch offen, wie bei echtem Chromium.
-const LEITUNG_OFFEN = ${attrappe('chromium-6/chrome', 1, 'read x <&3; sleep 2 &')};
+const LEITUNG_OFFEN = ${attrappe('chromium-6/chrome', 1, 'echo {} >&4; read x <&3; sleep 2 &')};
 const ueberLeitung = async (p, befehl) => {
-  const kind = spawn(p, { stdio: ['ignore', 'pipe', 'pipe', 'pipe'] });
+  const kind = spawn(p, { stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe'] });
   kind.stdio[3].on('error', () => {});
   await once(kind, 'spawn');
-  await new Promise(setImmediate);
+  await (p === STUMM ? new Promise(setImmediate) : once(kind.stdio[4], 'data'));
   kind.stdio[3].write(JSON.stringify({ method: befehl, id: 1 }) + '\\n');
   await once(kind, 'exit');
   return kind;
@@ -170,13 +171,14 @@ test('Aufraeumfrist von Chromium', () => starte(TEARDOWN));`);
   const mitten = probe(`
 test('Signal ohne Schliessen', () => starte(SIGNAL));
 test('Signal nach anderem Befehl', () => ueberLeitung(LEITUNG_SIGNAL, 'Page.navigate'));
+test('Schliessbefehl an einen Browser, der nie antwortete', () => ueberLeitung(STUMM, 'Browser.close'));
 test('Schliessbefehl erst nach dem Ende', async () => {
   const kind = await ueberLeitung(LEITUNG_OFFEN, 'Page.navigate');
   kind.stdio[3].write('{"method":"Browser.close"}');
 });`);
   assert.equal(mitten.status, 0, mitten.alles);
-  assert.match(mitten.zeilen[0], /Chromium 0 gelaufen, 1 abgebrochen, 0 uebersprungen, 2 per Signal beendet \(davon 2 vor dem Schliessen oder unklar\)/);
-  assert.equal(mitten.zeilen[1], 'BROWSER-TESTS: Browser endete vor dem Schliessen oder unklar: x.test.mjs (3)');
+  assert.match(mitten.zeilen[0], /Chromium 0 gelaufen, 1 abgebrochen, 0 uebersprungen, 3 per Signal beendet \(davon 3 vor dem Schliessen oder unklar\)/);
+  assert.equal(mitten.zeilen[1], 'BROWSER-TESTS: Browser endete vor dem Schliessen oder unklar: x.test.mjs (4)');
 });
 
 test('das Mithoeren nimmt dem Test nichts weg: Befehle und Fehlerausgabe kommen vollstaendig an', OHNE_WINDOWS, () => {

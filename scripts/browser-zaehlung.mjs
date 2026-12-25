@@ -27,8 +27,9 @@
  *  - "N nach dem Schliessen abgebrochen": Fehlercode, aber das Schliessen hatte schon begonnen
  *    (Ueberlast, die Pruefungen des Tests waren fertig).
  *  - "N abgebrochen": Fehlercode ohne diesen Beleg, z. B. startet nicht (Exit 127).
- * Als Beleg fuers Schliessen gilt nur der Schliessbefehl von Playwright oder die Meldung von
- * Chromium, dass sein Aufraeumen zu lange dauert. Puppeteer spricht ueber eine Leitung, die hier
+ * Als Beleg fuers Schliessen gilt nur der Schliessbefehl von Playwright an einen Browser, der schon
+ * geantwortet hat (einen stummen raeumt Playwright nach dem gescheiterten Start auch so weg), oder die
+ * Meldung von Chromium, dass sein Aufraeumen zu lange dauert. Puppeteer spricht ueber eine Leitung, die hier
  * nicht mitgelesen wird; ohne die Meldung bleibt es dort bei "unklar".
  *
  * Grenzen: Teilen sich mehrere Tests einen ausserhalb gestarteten Browser (before(),
@@ -188,13 +189,13 @@ export function zusammenfassung({ starts = [], skips = [], stoerungen = [], nich
 function beobachteSchliessen(kind, melde) {
   let gemeldet = false;
   const einmal = () => { if (!gemeldet) { gemeldet = true; melde(); } };
-  const rohr = kind.stdio?.[3]; // Playwright schickt seine Befehle hierueber
+  const rohr = kind.stdio?.[3]; // Playwright schickt seine Befehle hierueber, die Antworten kommen ueber [4]
   if (typeof rohr?.write === 'function') {
     const { write } = rohr;
     rohr.write = function (daten, ...rest) {
-      // Nach dem Ende des Browsers beweist der Befehl nichts mehr.
+      // Nach dem Ende des Browsers oder ohne eine einzige Antwort von ihm beweist der Befehl nichts.
       if (typeof daten === 'string' && daten.length < 300 && /"(?:Browser|Playwright)\.close"/.test(daten)
-        && kind.exitCode === null && kind.signalCode === null) einmal();
+        && kind.exitCode === null && kind.signalCode === null && kind.stdio[4]?.bytesRead > 0) einmal();
       return write.call(this, daten, ...rest);
     };
   }
