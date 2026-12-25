@@ -60,8 +60,9 @@ export function beurteile({ exitCode, ausgabe, abgelaufen = false, rotBisher = [
   const ergebnis = (urteil, befunde) => ({ urteil, befund: befunde.join(', '), rot, zeilen });
 
   // "mindestens 0 gelaufen": Browser in before() gestartet, er lief also.
-  const zahl = /WebKit (mindestens )?(\d+) gelaufen(?:, (\d+) abgebrochen)?, (\d+) uebersprungen/.exec(erste);
-  const lief = Boolean(zahl) && (Boolean(zahl[1]) || zahl[2] !== '0');
+  const zahl = /WebKit (mindestens )?(\d+) gelaufen(?:, (\d+) abgebrochen)?, (\d+) uebersprungen(, \d+ (?:per Signal beendet|nach dem Schliessen abgebrochen))?/.exec(erste);
+  // Haengt WebKit unter Last nur beim Schliessen, steht es nicht unter "gelaufen"; die Tests liefen trotzdem.
+  const lief = Boolean(zahl) && (Boolean(zahl[1]) || zahl[2] !== '0' || Boolean(zahl[5]));
   const luecken = [];
   if (!zahl || /Zaehlung unvollstaendig/.test(erste)) luecken.push('unbekannt, wie viele in WebKit liefen');
   else if (!lief) luecken.push('kein Test lief in WebKit');

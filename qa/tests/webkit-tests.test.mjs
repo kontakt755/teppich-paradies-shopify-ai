@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bindetWebkitEin } from '../../scripts/browser-zaehlung.mjs';
+import { bindetWebkitEin, zusammenfassung } from '../../scripts/browser-zaehlung.mjs';
 import { beurteile, leseVerlauf, testOrdner, webkitDateien } from '../../scripts/webkit-tests.mjs';
 import { wegwerfOrdner } from '../../scripts/test-temp.mjs';
 
@@ -67,6 +67,21 @@ test('Urteil: rot nur bei rotem Test in laufendem WebKit, jede Luecke ist offen,
   const abbruch = (rotBisher) => { const e = beurteile({ exitCode: 143, ausgabe: ROT, abgelaufen: true, rotBisher }); return [e.urteil, e.befund, e.rot]; };
   assert.deepEqual(abbruch(['a', 'a']), ['rot', '1 rot, Lauf nicht beendet', ['a']], 'ein roter Test bleibt rot, auch wenn danach die Zeit ablaeuft');
   assert.deepEqual(abbruch([]), ['offen', 'Lauf nicht beendet', []], 'was erst beim Abbrechen scheitert, zaehlt nicht');
+});
+
+test('Enden alle WebKit-Browser erst beim Schliessen per Signal oder mit Fehlercode, gilt WebKit als gelaufen', () => {
+  // Die Zeile kommt aus der echten Zaehlung: Aendert sich dort das Format, faellt es hier auf.
+  const urteil = (exitCode, enden) => beurteile({ exitCode, ausgabe: (exitCode ? '✖ WebKit: Menge (12.5ms)\n' : '')
+    + zusammenfassung({ starts: enden.map((e, i) => ({ motor: 'WebKit', datei: 'a.test.mjs', test: `t${i}`, ...e })) }).join('\n') }).urteil;
+  const signal = { signal: 'SIGKILL', schliesst: true };
+  const code = { code: 1, schliesst: true };
+  for (const enden of [[signal, signal], [code], [signal, code], [{ signal: 'SIGKILL' }]]) {
+    assert.equal(urteil(1, enden), 'rot', 'ein roter Safari-Test wird nicht grau');
+    assert.equal(urteil(0, enden), 'gruen');
+  }
+  assert.equal(urteil(1, [{ code: 127 }]), 'offen', 'WebKit startet nicht: weiter kein Urteil');
+  // Nur Chromium endete so: das sagt nichts ueber WebKit.
+  assert.equal(beurteile({ exitCode: 1, ausgabe: `✖ x (1ms)\n${zusammenfassung({ starts: [{ motor: 'Chromium', datei: 'a', test: 't', ...signal }] })[0]}` }).urteil, 'offen');
 });
 
 test('Verlauf nennt den Test, der beim Abbruch noch lief, und die schon roten', () => {
