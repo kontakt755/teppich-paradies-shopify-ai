@@ -31,7 +31,7 @@ Nicht `themes(first: 20)` — das sind 20 volle Knoten im Verlauf, fuer vier Zei
 
 ## NIEMALS ohne ausdrückliche Freigabe
 
-Produkte oder Varianten löschen · SKUs oder Varianten verändern · Preise verändern · Checkout-, Zahlungs-, Steuer- oder Versandeinstellungen verändern · DNS oder Domains verändern · Rechtstexte verändern · kostenpflichtige Apps installieren · Käufe oder Abonnements auslösen · das Fallback-Theme (`Horizon`, ID in `live-theme.json` unter `fallback`) löschen oder überschreiben · Horizon-Version migrieren · große irreversible Shopify-Datenänderungen durchführen.
+Produkte oder Varianten löschen · SKUs oder Varianten verändern · Preise verändern · Checkout-, Zahlungs-, Steuer- oder Versandeinstellungen verändern · DNS oder Domains verändern · Rechtstexte verändern · kostenpflichtige Apps installieren · Käufe oder Abonnements auslösen · das Fallback-Theme (Name und ID nur in `domains/shopify/live-theme.json` unter `fallback`) löschen oder überschreiben · Horizon-Version migrieren · große irreversible Shopify-Datenänderungen durchführen.
 
 Harte technische Grenzen (force-push, `reset --hard`, Branch löschen, Theme löschen …) setzen die Hooks in `.claude/hooks/` per `deny`; geschützte Ressourcen stehen in `domains/shopify/risk-map.json`.
 

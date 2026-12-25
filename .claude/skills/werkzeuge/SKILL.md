@@ -11,7 +11,7 @@ jedem Import) nennt `AGENTS.md` weiter selbst.
 
 | Befehl | Zweck |
 |---|---|
-| `npm run -s pruefen` | **vor jedem Commit** und in der PR-Validierung derselbe Lauf: alle Testsuiten, die Guards darunter (ohne menu/unmerged/essential), Theme Check gegen die Baseline, Secret-Scan, Python-Bildtest; meldet alle Fehler auf einmal. `-- --nur a,b` / `-- --ohne themecheck` (ohne Shopify CLI) |
+| `npm run -s pruefen` | **vor jedem Commit** und in der PR-Validierung derselbe Lauf: alle Testsuiten, die Guards darunter (ohne menu/unmerged/essential), Theme Check gegen die Baseline, Secret-Scan, Python-Bildtest; meldet alle Fehler auf einmal. Letzte Zeile `BROWSER-TESTS:` = wie viele Tests in Chromium und WebKit wirklich liefen und welche uebersprungen wurden (die CI hat kein WebKit); Wie der Browser endete: `N per Signal beendet` = von aussen beendet (haengt der Browser unter Last beim Schliessen, tut das Playwright nach 30 s selbst; `davon N vor dem Schliessen oder unklar` ansehen), `N nach dem Schliessen abgebrochen` = Ueberlast, die Pruefungen waren fertig, `N abgebrochen` = Fehlercode ohne diesen Beleg, z. B. Browser startet nicht; keine davon macht den Lauf rot; `nicht zuordenbar uebersprungen` = neue Datei, Browser nicht erkennbar: ansehen (nur geprueft Browserfreies in die Liste `KEIN_BROWSER_TEST` in `scripts/browser-zaehlung.mjs`); `Zaehlung unvollstaendig/nicht moeglich` = Zahl nicht verlaesslich (Zaehlen braucht Node ab 24.19 bzw. 26.1). Neue WebKit-Tests: Testname oder Skip-Grund muss den Browser nennen (`skip: 'kein WebKit vorhanden'`), sonst zaehlt ein uebersprungener Test bei Chromium, wenn die Datei nur `chromium` einbindet; nie per `return` ueberspringen; steht auch am Ende jedes `node scripts/test-temp.mjs --test <datei>`. `-- --nur a,b` / `-- --ohne themecheck` (ohne Shopify CLI) |
 | `npm run workflow:doctor` | **vor jedem Deploy**: alle Voraussetzungen in einem Lauf |
 | `npm run -s deploy:frei` | **vor jedem Merge nach main**: läuft gerade ein Deploy (Preview bis Live)? Exit 1 = nicht mergen |
 | `npm run theme:block list\|add\|remove` | Bloecke in Templates setzen, statt im Editor zu klicken |
@@ -58,6 +58,8 @@ jedem Import) nennt `AGENTS.md` weiter selbst.
 | `npm run farbcode:guard` | Farbvarianten, deren Codes durchgezaehlt statt abgeschrieben wurden |
 | `npm run bewertung:guard` | Google-Bewertung, die wieder einzeln im Template steht, im Liquid am Monatsstand vorbeiliest oder ohne den Hinweis nach § 5b Abs. 3 UWG steht |
 | `npm run -s google-bewertung [-- --schreiben]` | Note und Anzahl von Google ins Shop-Metafeld `custom.google_bewertung`; **monatlich per Dienst**, von Hand nur, wenn das Control Center einen Fehler meldet (`--trotzdem` übernimmt gemeldete Sprünge nach eigener Prüfung) |
+| `npm run -s ads:status [-- --datei <json>]` | Tagesergebnis der Google-Ads-Beobachtung für „Heute“ ablegen (Messung, je Kampagne Kosten und Käufe in 14 Tagen); ruft die geplante Aufgabe `shopping-teppichboden-beobachten` auf, ohne Angabe zeigt es den letzten Stand → `operations/README.md` |
+| `npm run -s webkit:tests [-- --liste]` | Safari-Tests: startet alle Testdateien, die `webkit` einbinden (Exit 0 gruen, 1 rot, 3 kein Urteil). In PRs mit Theme- oder Test-Aenderungen laeuft dasselbe als Check `WebKit (Safari)`: **rot = echter Testbefund**, vor dem Merge beheben; **grauer Check `WebKit ohne Urteil: …` = Lauf nicht beendet oder Test uebersprungen**, blockiert nicht, dann von Hand auf dem Mac nachpruefen (`gh pr checks` zeigt ihn als `skipping`). Abschalten: `gh workflow disable webkit-tests.yml` |
 | `npm run -s last:warten [-- --zeigen]` | **vor jedem eigenen Browser-Lauf** (Playwright, Aufnahmen, Messungen): wartet, bis die Rechnerlast unter 6 je Kern liegt (10 Kerne: 60), hoechstens 15 Minuten, dann laeuft es trotzdem und sagt das; `--zeigen` nur anzeigen (Exit 1 = ueberlastet). `pruefen` und `lighthouse:messen` rufen es selbst auf; in CI aus. Meldung `WARTET` heisst: nicht abbrechen, nichts parallel neu starten |
 | `npm run -s seo:monitor [-- --abrufen]` | **nach jedem neuen Search-Console-Export** (oder mit `--abrufen`, sobald der Zugang steht): Rankingchancen, Doppelungen, Gewinner/Verlierer für die Ansicht `#/seo`; ohne KI, Daten nur privat (`operations/README.md`, „SEO-Monitor“) |
 | `npm run lighthouse:messen` | **bevor jemand "schneller/langsamer" sagt**: Lighthouse gegen Live, 3 Seiten mit und ohne Cookie-Banner, 5 Runden reihum (rund 25 min); `-- --pruefen` nur Vorpruefung |
@@ -81,6 +83,23 @@ jedem Import) nennt `AGENTS.md` weiter selbst.
 
 Weitere Pruefungen (`qa`, `seo:check`, `compare:check`, `sales:check`,
 `secret:scan`) stehen im Skill `theme-regeln` unter „Tests“.
+
+## Warten auf CI, Laeufe und Dateien
+
+Immer als Hintergrundbefehl (`run_in_background`) oder Monitor; das Ende wird
+von selbst gemeldet, der Ausgabe eines Hintergrundbefehls nicht hinterherlesen.
+
+- CI: `gh pr checks <PR> --watch --fail-fast`
+- Rechnerlast: `npm run -s last:warten`; Deploy-Fenster: Skill `tp-ship`, Schritt 4
+- Datei oder Zustand: `for i in {1..120}; do <Pruefung> && break; sleep 5; done`,
+  immer mit Obergrenze. `sleep` ist nur im Vordergrund tabu.
+
+**Nie `read -t 5 < <(tail -f /dev/null)` als Ersatz fuer `sleep`.** In zsh (Shell
+auf dem Mac) endet das nie: Die Zeile wartet auf das Ende des `tail`, das Zeitlimit
+greift nicht (in bash schon). Am 24.12.2026 hingen so 18 Shells, und Agenten
+warteten auf eine Meldung, die nie kam. Haengt so eine Shell, den
+Hintergrundbefehl ueber seine ID stoppen, nicht das `tail` beenden: Sonst laufen
+die Befehle dahinter Stunden spaeter noch los.
 
 ## Abhaengigkeiten aktualisieren
 

@@ -547,6 +547,15 @@ Grund „ohne Großhändler-ID“ (`ohneGesperrteKlaerung()` in `lib/einkauf-ueb
 Bestellübersicht je Auftrag `ohneIdPositionen` und `ampelOhneIdGrund` (Ampel der übrigen Gründe). Eine leere
 oder unlesbare Sperrliste filtert nichts.
 
+**Lieferant nicht zugeordnet (seit 2026-12-24).** Offene Ware mit Artikelnummer, aber ohne Lieferant macht die Ampel rot
+(`lieferantFehlt` an der Position, `ohneLieferantPositionen` und `ampelOhneLieferantGrund` am Auftrag). Der Grund gilt nur
+vor dem Bestellen: `lieferantNochOffen()` in `lib/einkauf-uebersicht.mjs` nimmt schon bestellte oder eingetroffene
+Positionen, gesperrte Muster, eigenen Bestand und Lagerware heraus. Restposten, Bestandsabgang und Route `NO_PROCUREMENT`
+markiert die Bestellübersicht gar nicht erst. Ist er der einzige rote Grund, laufen die übrigen Positionen der Bestellung
+in den To-dos weiter (`laeuftWeiter` am To-do): eine laufende Anfrage steht zusätzlich da, und der Block „Musterautomatik“
+lässt nur die Muster weg, denen selbst der Lieferant fehlt. Fehlt im Export die Lieferantenliste (Abfrage gescheitert), gilt ein gesetzter Verweis nicht als
+fehlend.
+
 ### Lieferweg und Lagerware (seit 2026-11-06, #1995)
 
 Wer die Ware zum Kunden bringt, ist eine reine Regel in `lib/lieferweg.mjs` (Browser und Server):
@@ -3523,6 +3532,24 @@ Neue Staende von main kamen bis zum 26.10. nur per Hand oder KI-Lauf hinein (Ski
    falscher Zweig wird bei jedem Lauf neu geprueft. Wird eine Probe-Suite am Zeitlimit (15 Minuten) beendet,
    ist das kein roter Test: der Lauf meldet „wartet“ (Rechner ausgelastet), sperrt nichts und prueft
    denselben Stand beim naechsten Lauf noch einmal ganz; uebernommen wird weiter nur nach gruener Probe.
+8. Einmalige Nachpruefung nach roter Probe, **Standard aus**: nur mit `TP_NACHZIEHEN_NEU_PRUEFEN=1` neben
+   `TP_NACHZIEHEN_DIENST=1` in den Umgebungswerten des eingerichteten Dienstes (nicht in der Vorlage; ein
+   erneutes Einrichten setzt sie zurueck). Derselbe main-Stand wird fruehestens nach 20 Minuten
+   (`NEU_PRUEFEN`) genau einmal ganz neu geprueft, nur unter der Lastschwelle von `last:warten`; sonst einmal
+   um 20 Minuten verschoben, danach entfaellt sie. Verbraucht (und gespeichert) wird sie, sobald die
+   Probekopie steht, vor `npm ci` und Tests. Steigt der Lauf nach dem Erkennen der Sperre vorher aus (eigene
+   Aenderungen im Dienst-Ordner, git-Fehler, Buendeln, Probekopie nicht anlegbar), bleiben Sperre,
+   Wiederholung und Verschiebung stehen, und der naechste Lauf versucht es wieder. Danach gibt es keine
+   zweite: Laeuft sie ins Zeitlimit oder bricht sie ab, bleibt es bei „haengt“ und der Sperre. Ist sie gruen
+   und scheitert nur das Uebernehmen, bleibt das gruene Ergebnis gespeichert, und die naechsten Laeufe
+   versuchen nur noch das Uebernehmen (ausser bei geaendertem package-lock.json: der Tausch braucht frische
+   Bibliotheken aus der Probe). Ist GitHub nicht erreichbar, kann die Anzeige wie ohne Schalter auf „wartet“
+   wechseln; die Sperre bleibt. Konflikt und gescheiterter Neustart werden nie wiederholt.
+   Keine Nachpruefung gibt es, wenn ein Lauf von Hand den Stand gesperrt hat oder er beim Einschalten schon
+   gesperrt war; dann hilft der naechste Commit. Zwei Ausnahmen, wie ohne Schalter: Steht der Dienst-Ordner
+   zwischendurch auf dem falschen Zweig oder scheitert ein git-Aufruf vor dem Erkennen der Sperre
+   (`symbolic-ref`, `rev-parse`, `rev-list`), faellt die Sperre weg, und der Stand wird danach wieder ganz
+   geprueft.
 
 Zustand in `$TP_PRIVAT_DIR/betrieb-nachziehen.json` (Stand, Grund, Verlauf mit hoechstens 30
 Wechseln). Ist GitHub nicht erreichbar, während ein main-Stand gesperrt ist, bleibt
@@ -4056,6 +4083,14 @@ Benutzer beantwortet sie unter „Entscheidungen“, der nächste Lauf macht wei
   `uebernommen`.
 - **Befehl:** `npm run -s werkbank:frage -- neu --datei <json> | offen | beantwortet | uebernommen <id>`. Gleiche offene
   Frage zur selben Aufgabe wird nicht doppelt angelegt.
+- **Länge (24.12.2026):** Titel 160, Frage 600, Label 80, Beschreibung 300 Zeichen. Freitext und gemerkte
+  Entscheidung 4.000 (das Eingabefeld im Control Center 1.000). `entscheidungen -- fragen`, `berichtigen`, `merken` und `antwort` brechen bei zu langem Text ab und
+  speichern nichts, auch bei Fragen mit `werkbankId`. Nur `werkbank:frage -- neu` kürzt Titel, Frage und Beschreibung an
+  einer Satzgrenze mit „ […]“, vermerkt die Felder in `gekuerzt` und die Prüfsumme des vollen Textes in `frageSumme` (für
+  Dubletten und `merken --frage`); ein zu langes Label ist auch dort ein Fehler, die Meldung sagt dem Lauf,
+  was zu tun ist. Die Karte zeigt „Text gekürzt, vollständig
+  in der Werkbank“. `offen` nennt Altfälle, die möglicherweise abgeschnitten sind. Ist ein gespeicherter Klick zu lang,
+  meldet der Hook das im Chat; das Control Center zeigt den Fehler (400) und lässt den Text stehen.
 - **Entscheidungsliste aller Chats (23.12.2026):** `npm run -s entscheidungen -- suchen | offen | merken | fragen | antwort | zurueckziehen | berichtigen`
   (`scripts/entscheidungen.mjs`) nutzt dieselbe Datei. Fragen aus Chats haben `werkbankId: null` (`q-chat-<n>`), im Chat
   gefallene Entscheidungen `art: 'entscheidung'` (`e-<n>`); `werkbank:frage -- beantwortet` liefert beide nicht. Schreiben
@@ -4483,6 +4518,16 @@ Alles, was Zeit kostet, steht fertig da; der Mensch macht nur den letzten Klick 
   Fehlendes als „FEHLT“). GEL/Spedition: Auftragstext (Abholung Laden, Empfänger, Packstücke, Avis, Wunschtermin = nächster
   Werktag, Referenz); mit `auftragsmail` in `versandkosten/portale.json` legt der Dienst ihn als Gmail-Entwurf ab
   (`entwurfAblegen`, höchstens 3 je Lauf, derselbe Stand nie zweimal, **nie senden**).
+- **Je Sendung höchstens ein Auftragsweg:** `gelAuftragsweg` (`operations/lib/gel-portal.mjs`) entscheidet für Karte,
+  Knopf, Entwurf und Bericht. Ist das GEL-Portal eingeschaltet, die Sendung schon dort oder der Stand unklar (Datei
+  kaputt oder verschwunden), gibt es keinen Auftragstext und keinen Entwurf; die Karte nennt den Grund. Liegt schon ein
+  Entwurf, lädt `gelLauf` nichts hoch und meldet es einmal per Telegram, bis ein Mensch entschieden hat. Ob der Dienst
+  eine Sendung anlegt, sagt allein seine Kandidatenliste (`_gelKandidaten`): Was er auslässt (älter als 90 Tage, zu
+  groß), behält Auftragstext und Entwurf. Hält eine Störung den Upload auf, steht sie auf Karte und im Bericht.
+  Ein kopierter Auftragstext (`textKopiert`) sperrt wie ein Entwurf. Aufheben kann nur ein Mensch: Knopf auf der Karte
+  mit Rückfrage (`versandMailAufheben`), Vermerk mit Name und Zeit in `mailAufgehoben`. Er wirkt nur auf die Mail-Sperre,
+  nicht bei unklarem Stand oder angelegter Sendung. Kopieren auf einer veralteten Seite: Der Server antwortet mit
+  `warnung`; liegt die Sendung schon im Portal, entsteht keine neue Mail-Spur.
 - **Sendungsnummer zurück:** Karte (Feld → `POST /api/einkauf/auftragsstatus`, Schritt „raus“ mit Nummer, Dienst und
   Kundenmail, doppelte Nummer wie im Dialog nur nach Bestätigung) oder Telegram: `erkenneVersandBefehl` versteht „V3 GLS
   12345678901“, „#1271 GEL 1234“, „V3 Spedition 777“, „V3 abgeholt“; `merkeVersandBefehl` legt ihn in

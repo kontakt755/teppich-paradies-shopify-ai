@@ -11,6 +11,7 @@
 
 import { musterEigen } from './einkauf-lieferanten.mjs';
 import { dringendereAmpel } from './ampel.mjs';
+import { istLagerware } from './lieferweg.mjs';
 
 const UNGEKLAERT = 'UNGEKLAERT';
 const leer = v => v === null || v === undefined || String(v).trim() === '' || v === '–' || v === UNGEKLAERT;
@@ -104,10 +105,19 @@ export function musterSchritt(positionen = [], statusVon = () => null, { direktV
 }
 
 /**
+ * Muss an dieser Position noch jemand den Lieferanten klaeren, bevor bestellt werden kann? `lieferantFehlt` setzt die
+ * Bestelluebersicht; hier faellt weg, was sie nicht weiss: schon bestellt oder da, gesperrtes Muster, eigener Bestand.
+ */
+export const lieferantNochOffen = (p, eintrag = null, gesperrt = false) => p?.lieferantFehlt === true
+  && !eintrag?.status && !gesperrt && !musterEigen(p) && !istLagerware(p, eintrag);
+
+/**
  * Gesperrte Muster (Lieferant kann nicht liefern, `gesperrteMuster` aus /api/einkauf/bestellungen) werden nie
  * bestellt - ihnen fehlt die Artikelnummer also nicht. Nimmt sie aus dem Grund "ohne Großhändler-ID" eines
  * Auftrags heraus: Hinweis mit der Restzahl, und ohne Rest die Ampel der übrigen Gründe (`ampelOhneIdGrund`
  * der Bestellübersicht). Nur solange das Muster noch nicht bei uns ist (wie die Ampel "Gesperrt").
+ * Ebenso faellt aus dem Grund "Lieferant nicht zugeordnet" heraus, was lieferantNochOffen() verneint (24.12.2026): sonst
+ * verdeckte "Zuerst klären" das Nachhaken und Rausgeben schon bestellter Ware.
  * Ohne Sperrliste oder ohne die Felder der Bestellübersicht bleibt der Auftrag unverändert.
  * @param {object} a  Auftrag aus bestellungen.auftraege
  * @param {Set<string>} sperre  lineItemIds gesperrter Muster
@@ -115,12 +125,17 @@ export function musterSchritt(positionen = [], statusVon = () => null, { direktV
  * @returns {object} derselbe Auftrag oder eine Kopie mit angepassten `hinweise`/`ampel` und `gesperrtOhneId`
  */
 export function ohneGesperrteKlaerung(a, sperre, statusVon = () => null) {
-  const ids = Array.isArray(a?.ohneIdPositionen) ? a.ohneIdPositionen : null;
-  if (!ids?.length || !sperre?.size || !a.ampelOhneIdGrund) return a;
-  const gesperrt = ids.filter(id => sperre.has(id) && !['geliefert', 'raus', 'erledigt'].includes(statusVon({ orderId: a.id, lineItemId: id })?.status));
-  if (!gesperrt.length) return a;
+  const ids = Array.isArray(a?.ohneIdPositionen) ? a.ohneIdPositionen : [];
+  const lfIds = Array.isArray(a?.ohneLieferantPositionen) ? a.ohneLieferantPositionen : [];
+  if (!a?.ampelOhneIdGrund || !((ids.length && sperre?.size) || lfIds.length)) return a;
+  const gesperrt = ids.filter(id => sperre?.has(id) && !['geliefert', 'raus', 'erledigt'].includes(statusVon({ orderId: a.id, lineItemId: id })?.status));
+  const jePosition = new Map((a.positionen || []).map(p => [p.lineItemId, p]));
+  const lfRest = lfIds.filter(id => lieferantNochOffen(jePosition.get(id), statusVon({ orderId: a.id, lineItemId: id }), sperre?.has(id))).length;
+  if (!gesperrt.length && lfRest === lfIds.length) return a;
   const rest = ids.length - gesperrt.length;
-  const alt = `${ids.length} Position(en) ohne Großhändler-ID`;
-  const hinweise = (a.hinweise || []).flatMap(h => (h === alt ? (rest ? [`${rest} Position(en) ohne Großhändler-ID`] : []) : [h]));
-  return { ...a, hinweise, ampel: rest ? a.ampel : a.ampelOhneIdGrund, gesperrtOhneId: gesperrt.length };
+  const texte = new Map([[`${ids.length} Position(en) ohne Großhändler-ID`, rest ? `${rest} Position(en) ohne Großhändler-ID` : null],
+    [`${lfIds.length} Position(en): Lieferant nicht zugeordnet`, lfRest ? `${lfRest} Position(en): Lieferant nicht zugeordnet` : null]]);
+  const hinweise = (a.hinweise || []).map(h => (texte.has(h) ? texte.get(h) : h)).filter(h => h !== null);
+  return { ...a, hinweise, ampel: rest || lfRest ? a.ampel : a.ampelOhneIdGrund, gesperrtOhneId: gesperrt.length,
+    ...(lfIds.length ? { ampelOhneLieferantGrund: rest ? a.ampelOhneLieferantGrund : a.ampelOhneIdGrund } : {}) };
 }

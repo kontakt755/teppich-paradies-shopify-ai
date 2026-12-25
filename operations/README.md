@@ -72,8 +72,8 @@ aus `lib/resolve.mjs` (Grosshaendler-ID-Kaskade), `lib/umrechnung.mjs`
 Inhalt:
 
 - **Zu bestellen je Lieferant** – offene, nicht stornierte Positionen, gruppiert
-  nach Lieferant (Pseudonym A–D aus `einkauf.lieferant`, sonst Quelle der
-  Grosshaendler-ID, sonst `lieferant.bevorzugt`, sonst `UNGEKLAERT`). Je Gruppe
+  nach Lieferant (Pseudonym aus `einkauf.lieferant`; aus den Altfeldern zaehlt
+  nur noch a, alles andere ist `UNGEKLAERT`, „nicht zugeordnet“). Je Gruppe
   ein Knopf „Liste kopieren“ (Klartext: ID | Artikel | Farbe | Menge | Bestellnr.).
 - **Muster** getrennt; die ID kommt aus der Quellvariante (`_Quellvariante_ID`).
 - **Auftraege** – Ampel, Beratung/Telefon/Massprüfung/Verlegung aus den
@@ -823,8 +823,16 @@ meldet sich nirgends neu an.
 Weiterleitungsfilter („Laden-Test“) an verkauf@ geschickt hat, mit allen IONOS-Ordnern von verkauf@
 (letzte 3 Tage, nur lesend). Exit 0 = alles da, 1 = es fehlt etwas, 2 = Abruf nicht möglich.
 Bei Zeitlimit oder Verbindungsabbruch versucht er den Abruf einmal neu (nie bei abgelehnter Anmeldung); Exit 1 ist kein
-Defekt des Dienstes, sondern die Meldung selbst und bleibt, bis die Mail (oder ihre „Fwd:“-Kopie) in verkauf@ liegt.
+Defekt des Dienstes, sondern die Meldung selbst und bleibt, bis die Mail (oder ihre „Fwd:“-Kopie) in verkauf@ liegt,
+höchstens aber 14 Tage ab der ersten Meldung (`MERK_TAGE`); dann endet sie mit einer Zeile im Protokoll.
 
+- Gedächtnis: Was fehlte, steht in `<privat>/routinen/dienste/postfach-zustellung-offen.json` und wird weiter geprüft, auch
+  wenn es aus dem 3-Tage-Fenster fällt. Fehlt die Datei oder ist sie kaputt, gilt nur das Fenster. Läufe mit `--tage` oder
+  `--lieferanten` lassen sie unberührt. Scheitert der Abruf mit dem dafür erweiterten Suchfenster, nimmt der zweite Versuch
+  nur die 3 Tage und lässt die Datei, wie sie ist.
+- Der Dienst kann deshalb bis zu 14 Tage rot bleiben. Wurde eine angekommene Mail in verkauf@ endgültig gelöscht, gilt sie
+  als fehlend; dann ihren Eintrag von Hand aus der Liste `offen` in dieser Datei nehmen (wirkt erst, wenn die Mail älter
+  als 3 Tage ist, vorher wird sie neu eingetragen).
 - Dienst: Vorlage `launchagents/net.teppich-paradies.postfach-zustellung.plist.vorlage` (8:10 und 17:10),
   Einrichten mit `bash operations/scripts/dienste-einrichten.sh --postfach-zustellung`, läuft aus
   `~/tp-dashboard` über die Hülle `dienst-status.mjs`. Protokoll: `~/Library/Logs/teppich-paradies-postfach-zustellung.log`.
@@ -1375,6 +1383,21 @@ dieser Lauf betrifft nur Note und Anzahl.
   Monatslauf neu an, mangels Vergleichswert auch ohne Sprungprüfung.
 - Grenze: Der Lauf schreibt genau dieses eine Metafeld.
 
+## Werbe-Warnung auf „Heute“ (täglich, w-515)
+
+Die geplante Claude-Aufgabe `shopping-teppichboden-beobachten` prüft jeden Morgen Google Ads, GA4 und
+Shopify. Am Ende legt sie die Rohzahlen mit `npm run -s ads:status -- --datei <json>` ab
+(`scripts/ads-status.mjs`, Regeln `lib/ads-beobachtung.mjs`, Ablage privat
+`ads-beobachtung/status.json`). Das Control Center macht daraus To-dos (`ausWerbung` in
+`docs/ai-dashboard/lib/todos.mjs`):
+
+- rot: Messung gestört; Kampagne über 150 € in 14 Tagen ohne einen Kauf ihrer Warenart (die Grenze
+  steht im Code, `GRENZE_KOSTEN_14T`)
+- gelb: seit 3 Tagen kein neuer Stand (auch, wenn die Aufgabe wegen des Wochenlimits aussetzt)
+
+Unvollständige Angaben lehnt der Befehl mit Exit 1 ab, der alte Stand bleibt. Budgets und Gebote ändert
+hier nichts, das entscheidet der Inhaber.
+
 ## Google-Bewertungen beantworten (Mo–Sa 9:10 und 15:10, w-461)
 
 Jede neue Google-Bewertung des Ladens bekommt binnen eines Werktags eine kurze, persönliche
@@ -1672,6 +1695,9 @@ gegen genau diese getauscht (`.nachziehen-module-neu`/`-vorher`/`-head`, #1716),
 ohne Netz zurueck. Nie `npm ci` im laufenden Betrieb: es loescht `node_modules` zuerst (gemessen
 bis 0,3 s ohne `puppeteer`, ohne Paketquelle dauerhaft leer). Konflikt, rote Probe und gescheiterter Neustart gelten fuer diesen main-Stand als
 haengend und werden erst wieder versucht, wenn main weiterzieht. Nie pushen.
+
+Standard aus: Mit `TP_NACHZIEHEN_NEU_PRUEFEN=1` in den Umgebungswerten des eingerichteten Dienstes prueft er
+einen roten main-Stand nach 20 Minuten genau einmal neu (Ablauf: ARCHITEKTUR.md, „Dienst zieht main automatisch nach“, Punkt 8).
 
 PR-Serien werden gebuendelt: Der Dienst (`TP_NACHZIEHEN_DIENST=1`) wartet bei Aenderungen mit Neustart, bis
 main 15 Minuten ruhig ist, hoechstens 30 Minuten seit dem aeltesten neuen Commit (`BUENDELN`). Von Hand
@@ -2114,10 +2140,14 @@ Seit 2026-10-26:
 
 `npm run aufgaben:pruefen` (Dienst `net.teppich-paradies.aufgaben`, taeglich 9:30) prueft
 Betriebsaufgaben mit maschinell pruefbarer Vorgabe und legt faellige Wiederholungen an. Auch hier
-beginnt jede Logzeile (`aufgaben-waechter.log`) mit der Uhrzeit. Stand 26.10.2026 gibt es keine
-solche Aufgabe; alle 31 Laeufe meldeten „0 geprueft“. Den Dienst pausiert man ohne Loeschen mit
-`launchctl bootout gui/$(id -u)/net.teppich-paradies.aufgaben` (die Plist bleibt liegen). Wieder
-einschalten: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.teppich-paradies.aufgaben.plist`.
+beginnt jede Logzeile (`aufgaben-waechter.log`) mit der Uhrzeit. **Seit 25.12.2026 abgeschaltet**
+(Entscheidung des Inhabers): Alle 91 Laeufe meldeten „0 geprueft“, keiner legte eine Wiederholung
+an. **Folge:** Eine abgehakte Aufgabe mit „Wiederholung“ kommt nicht mehr von selbst wieder. Erst der
+Knopf „Jetzt prüfen“ unter Aufgaben (nur Inhaber) oder `npm run aufgaben:pruefen` legt faellige neu
+an. Entladen mit `launchctl bootout` und gesperrt mit `launchctl disable`; Plist und Eintraege bleiben. Die
+Automationen-Uebersicht nennt ihn deshalb „nicht geladen“, das ist gewollt. Wieder einschalten:
+`launchctl enable gui/$(id -u)/net.teppich-paradies.aufgaben`, dann
+`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.teppich-paradies.aufgaben.plist`.
 
 ## Warenkorb-Wache (Werkbank w-746)
 
@@ -2378,7 +2408,8 @@ die wir selbst verschicken; Hintergrund und Regeln in `docs/control-center/ARCHI
   Kurznummern, Schnappschuss, Journal, Entwürfe) und `versand-befehle.json` (Schreiber nur der Telegram-Abholer).
 - Private Konfiguration optional in `$TP_PRIVAT_DIR/versandkosten/portale.json`: Portal-Adressen `GLS`, `GEL`, `DHL`,
   `Spedition` (https) und `auftragsmail: { "GEL": "…", "Spedition": "…" }` für den Entwurf; `ladenTelefon` für den
-  Auftragstext. Ohne `auftragsmail` gibt es nur den Text zum Kopieren.
+  Auftragstext. Ohne `auftragsmail` gibt es nur den Text zum Kopieren. Bei eingeschaltetem GEL-Portal entsteht für
+  GEL-Sendungen weder Text noch Entwurf (je Sendung ein Auftragsweg).
 - GLS über easyConnect: `glsEasyConnect: true` in derselben Datei schaltet GLS-Kandidaten auf „kommt über easyConnect“
   (Paketnummer aus Shopify gelesen, „Label erstellt“ getrennt von „verschickt“, kein Kopierblock). Standard aus; erst
   setzen, wenn der Labeltest belegt ist (`docs/weiterentwicklung/versand-schnittstellen.md`, Abschnitt 7).
@@ -2427,6 +2458,8 @@ eine Sendung, höchstens 30 Tage. Der Lauf liest den Auftragsstatus und den Best
   `~/Library/Logs/teppich-paradies-sendungswaechter.log`. Status `routinen/sendungswaechter/status.json`
   (`STATUS_DATEIEN`): ein Fehler oder drei Tage ohne Erfolg erscheinen als „Mac-Dienst gestört“.
 - **Nicht dabei:** Ware, die der Hersteller direkt schickt (keine Sendungsnummer bei uns), DHL, UPS und Post.
+
+**Liegende Ware (24.12.2026):** Derselbe Lauf meldet aus dem Bestell-Nachlauf je Bestellung einmal „Abholung nicht bestätigt“ und „Ware noch nicht verschickt – GLS oder GEL fehlt“ (Regeln und Fristen: `lib/liegende-ware.mjs`).
 
 ## Externer Herzschlag (Cloudflare Worker, ohne KI)
 

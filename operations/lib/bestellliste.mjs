@@ -70,7 +70,7 @@ export function wasFehlt(auftrag, rueckrufStatus, fortschritt = null) {
   const c = auftrag?.checks || {};
   const ohneKennung = (auftrag?.positionen ?? []).filter(p => !p.lineItemId).length;
   if (ohneKennung) gruende.push(`${ohneKennung} Position${ohneKennung === 1 ? '' : 'en'} ohne Bestellpositionskennung – Bestelldaten prüfen`);
-  const ohneId = (auftrag?.positionen ?? []).filter(p => !p.eigenleistung && (p.grosshaendlerId === 'UNGEKLAERT' || p.idGrund)).length;
+  const ohneId = (auftrag?.positionen ?? []).filter(p => !p.eigenleistung && (p.menge ?? 1) > 0 && (p.grosshaendlerId === 'UNGEKLAERT' || p.idGrund)).length;
   const massProbleme = (auftrag?.positionen ?? []).filter(p => ['abweichung', 'unlesbar', 'waise'].includes(p.masspruefung?.status)).length;
   if (c.beratung === 'Ja' && c.telefon === 'fehlt') gruende.push('Telefon fehlt trotz Beratung');
   else if (c.beratung === 'Ja' && rueckrufStatus && rueckrufStatus !== 'erledigt') gruende.push('Rückruf offen');

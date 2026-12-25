@@ -23,7 +23,7 @@ import { entscheidungsGruppen } from './model.mjs';
 import { lieferantName as lieferantAnzeige, werktageZwischen } from './einkauf-lieferanten.mjs';
 import { belegMarke } from './lieferbelege.mjs';
 import { istLagerware, selbstStand } from './lieferweg.mjs';
-import { ohneGesperrteKlaerung } from './einkauf-uebersicht.mjs';
+import { lieferantNochOffen, ohneGesperrteKlaerung } from './einkauf-uebersicht.mjs';
 import { lieferzeitBefunde } from './lieferzeit-abgleich.mjs';
 import { kettelmassBefund } from './kettel-masspruefung.mjs';
 
@@ -387,6 +387,9 @@ const orderIdsVon = positionen => [...new Set(positionen.map(x => x.z?.orderId).
  */
 const musterSchluesselVon = positionen => positionen.map(x => `${x.z?.orderId}::${x.p?.lineItemId}`);
 
+/** Fehlt an dieser offenen Position noch der Lieferant? Mit der Sperrliste der Bestellung. */
+const nochOhneLieferant = (z, x) => lieferantNochOffen(x.p, x.eintrag, (z.gesperrteMuster || []).includes(x.p.lineItemId));
+
 function ausBestellungen(quellen, k) {
   const todos = [];
   const bestellen = new Map();   // lieferant|art -> Muster, noch nicht beim Lieferanten bestellt
@@ -423,13 +426,19 @@ function ausBestellungen(quellen, k) {
     if (a.ampel === 'rot') {
       // Blockiert ("Zuerst klären"): solange etwas fehlt, kann niemand bestellen - darum
       // erscheinen die Positionen dieser Bestellung nicht zusaetzlich unter "bestellen".
+      // Fehlt nur an einzelnen Positionen der Lieferant, laufen die uebrigen weiter (Nachhaken, Rausgeben, Bestellen):
+      // sonst wuerde bestellte Ware derselben Bestellung ueberfaellig, ohne dass es jemand sieht.
+      const laeuftWeiter = Boolean(a.ampelOhneLieferantGrund) && a.ampelOhneLieferantGrund !== 'rot';
       todos.push({
         id: `blockiert:${z.orderId}`, orderIds: [z.orderId], art: 'blockiert', bereich: 'laden', ton: 'crit', alterTage: seitBestellung, alterBezug: 'kunde',
         titel: `Zuerst klären: ${z.orderName}`,
         kontext: [kundeVon(z), ...(a.hinweise || []).slice(0, 2).map(k.klartext)].join(' · '),
         knopf: { text: 'Klären', href: vorgangsLink('einkauf', { auftrag: z.orderId }) },
+        // Dann steht dieses To-do auch nur fuer die Muster ohne Lieferant - die uebrigen Musterfaelle der Bestellung
+        // bleiben im Block "Musterautomatik" (ansichten/heute/probleme.mjs rotMuster).
+        ...(laeuftWeiter ? { laeuftWeiter, musterSchluessel: musterSchluesselVon(offen.filter(x => x.p.istMuster && nochOhneLieferant(z, x)).map(x => ({ ...x, z }))) } : {}),
       });
-      continue;
+      if (!laeuftWeiter) continue;
     }
     const rueckruf = k.rueckrufJeOrder.get(z.orderId);
     if (rueckrufFaellig(rueckruf, k.heute)) {
@@ -451,6 +460,11 @@ function ausBestellungen(quellen, k) {
     for (const x of offen) {
       const status = x.eintrag?.status || null;
       const pos = { ...x, z, seitBestellung };
+      // Steht unter "Zuerst klären". Laeuft fuer die Ware schon eine Anfrage, bleibt die Erinnerung daran zusaetzlich stehen.
+      if (nochOhneLieferant(z, x)) {
+        if (!x.p.istMuster && x.eintrag?.beschaffung?.anfrage) sammle(angefragt, z.orderId, pos);
+        continue;
+      }
       // Kommt nicht mehr: vor allen anderen Schritten, sonst wartet "bestellt" hier ewig.
       if ((z.gesperrteMuster || []).includes(x.p.lineItemId) && (!status || status === 'bestellt')) {
         sammle(gesperrt, z.orderId, pos);
@@ -989,6 +1003,39 @@ function ausGoogleAntworten(quellen, jetzt) {
   return out;
 }
 
+/** Die Beobachtung laeuft taeglich, setzt aber bei knappem Wochenlimit aus; ab 3 Tagen ist sie ausgefallen. */
+export const WERBUNG_STUMM_TAGE = 3;
+const euroGanz = n => `${Math.round(n).toLocaleString('de-DE')} €`;
+
+/**
+ * Google-Ads-Beobachtung (operations/lib/ads-beobachtung.mjs, w-515). Kommt mit der Shop-Wache
+ * (quellen.shopwache.werbung). Rot: Messung gestoert (dann sind auch alle anderen Zahlen fraglich) oder
+ * eine Kampagne kostet ueber der Grenze ohne einen Kauf. Ein alter Befund bleibt stehen, wenn die
+ * Beobachtung ausfaellt; der Ausfall ist ein eigenes, gelbes To-do. Budgets aendert nur der Inhaber.
+ */
+function ausWerbung(quellen, jetzt) {
+  const d = quellen.shopwache?.werbung;
+  if (!d?.geprueftAm) return [];
+  const tage = tageSeit(d.geprueftAm, jetzt);
+  const basis = { art: 'werbung', bereich: 'website', alterTage: tage, knopf: { text: 'Google Ads öffnen', href: 'https://ads.google.com/' } };
+  const out = [];
+  if (d.messung?.zustand === 'gestoert') {
+    out.push({ ...basis, id: 'werbung-messung', ton: 'crit', titel: 'Werbung: Messung gestört', kontext: `${d.messung.text} · Bis das geklärt ist, keine Budgets nach diesen Zahlen ändern. Claude Bescheid geben.` });
+  }
+  const teuer = d.ohneKauf || [];
+  if (teuer.length) {
+    out.push({
+      ...basis, id: 'werbung-ohne-kauf', ton: 'crit',
+      titel: teuer.length === 1 ? `Werbung ohne Kauf: ${teuer[0].name}` : `Werbung ohne Kauf: ${teuer.length} Kampagnen`,
+      kontext: `${teuer.map(k => `${k.name}: ${euroGanz(k.kosten14)} in 14 Tagen, kein Kauf`).join('; ')} · Budget senken entscheidet der Inhaber.`,
+    });
+  }
+  if (tage !== null && tage >= WERBUNG_STUMM_TAGE) {
+    out.push({ ...basis, id: 'werbung-stumm', ton: 'warn', titel: 'Werbung: tägliche Prüfung meldet sich nicht', kontext: `letzter Lauf vor ${tage} Tagen – sie läuft sonst jeden Morgen. Claude Bescheid geben.`, knopf: undefined });
+  }
+  return out;
+}
+
 /** Die Auslauf-Pruefung laeuft montags; ab 9 Tagen ohne neuen Stand ist sie ausgefallen. */
 export const AUSLAUF_STUMM_TAGE = 9;
 
@@ -1393,6 +1440,7 @@ function alleTodos(quellen, opt) {
     ...ausLieferzeitShop(quellen, k),
     ...ausGoogleBewertung(quellen, k.jetzt),
     ...ausGoogleAntworten(quellen, k.jetzt),
+    ...ausWerbung(quellen, k.jetzt),
     ...ausNeuheiten(quellen, k.jetzt),
     ...ausAusschreibungen(quellen, k),
     ...ausAkquise(quellen),

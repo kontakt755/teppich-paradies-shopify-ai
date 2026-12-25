@@ -12,6 +12,7 @@ import { leseVorgaenge, merkeAntworten, setzeVorgang, vorgaengePfad } from '../l
 import { CLAUDE_ARGS, entwurfAus, promptFuer } from '../lib/ladenpost-entwurf.mjs';
 import { gesendetAn } from '../lib/laden-mails.mjs';
 import { mailserver } from './_ladenpost-server.mjs';
+import { rechenzeitMs } from './_rechenzeit.mjs';
 
 const ZUGANG = { host: 'imap.example.invalid', port: 993, benutzer: 'laden@example.invalid', passwort: 'test-passwort' };
 const istEigen = a => a.endsWith('@example.invalid');
@@ -170,11 +171,12 @@ test('Text: alle Stuecke einer Handy-Mail, je Fassung nur eine, nie der Text ein
 });
 
 test('praeparierte HTML-Mail haelt den Dienst nicht an', () => {
-  const start = Date.now();
-  for (const s of ['<', '<br', '<script ', '<style>', '</head']) ohneHtml(s.repeat(400_000 / s.length));
-  koepfe(Buffer.from(`From: "${'\\"'.repeat(100_000)}\r\n`));
-  entwurfAus(JSON.stringify({ kurz: 'k', entwurf: 'zig'.repeat(2000), heikel: false }));
-  assert.ok(Date.now() - start < 3000, `${Date.now() - start} ms`);
+  const ms = rechenzeitMs(() => {
+    for (const s of ['<', '<br', '<script ', '<style>', '</head']) ohneHtml(s.repeat(400_000 / s.length));
+    koepfe(Buffer.from(`From: "${'\\"'.repeat(100_000)}\r\n`));
+    entwurfAus(JSON.stringify({ kurz: 'k', entwurf: 'zig'.repeat(2000), heikel: false }));
+  });
+  assert.ok(ms < 3000, `${Math.round(ms)} ms Rechenzeit`);
   assert.equal(ohneHtml('<HEAD><title>x</title></HEAD><style>a</style><p>Hallo</p><script>b</script>Welt'), 'Hallo\n\nWelt');
 });
 
@@ -221,9 +223,8 @@ test('HTML: Linkziel sichtbar, Zeichen uebersetzt, Umbrueche im Quelltext trenne
   assert.equal(ohneHtml('<div>Hallo,</div><div><br></div><div>bitte\nliefern.</div><ul><li>eins</li><li>zwei</li></ul>'), 'Hallo,\n\nbitte liefern.\n- eins\n- zwei');
   assert.equal(ohneHtml('<p class=MsoNormal>eins</p>\n<p class=MsoNormal>zwei</p><!-- weg <b>x</b> --><p>drei</p>'), 'eins\nzwei\n\ndrei');
   assert.equal(ohneHtml('Text<style>.a{color:red}'), 'Text', 'abgeschnittenes style gehoert nicht zum Text');
-  const start = Date.now();
-  for (const x of ['<!--', '<a href="https://x.example/">', '<a href=', '<div>', '</p>', '<li>', '&#x', '<pre>']) ohneHtml(x.repeat(400_000 / x.length));
-  assert.ok(Date.now() - start < 3000, `${Date.now() - start} ms`);
+  const ms = rechenzeitMs(() => { for (const x of ['<!--', '<a href="https://x.example/">', '<a href=', '<div>', '</p>', '<li>', '&#x', '<pre>']) ohneHtml(x.repeat(400_000 / x.length)); });
+  assert.ok(ms < 3000, `${Math.round(ms)} ms Rechenzeit`);
 });
 
 test('Kopfzeilen: Umlaut ueber zwei Stuecke geteilt, roher Latin-1-Kopf', () => {

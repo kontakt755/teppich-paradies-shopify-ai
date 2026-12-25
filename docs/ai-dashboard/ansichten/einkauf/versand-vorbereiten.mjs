@@ -93,6 +93,10 @@ export function versandKarteHtml(k, { lesend = false, entwuerfeLink = '' } = {})
   const weg = wegName
     ? `<p class="vv-weg"><strong>Vorschlag: ${esc(WEG_WORT[wegName] || wegName)}</strong>${k.weg.geschaetzt ? ' <span class="vv-geschaetzt">aus abgeleiteten Maßen – vor dem Buchen messen</span>' : ''}</p><p class="small">${esc(k.weg.grund)}</p>`
     : `<p class="vv-weg"><strong>Noch kein Vorschlag</strong></p><p class="small">${esc(k.weg?.grund || 'Maße fehlen.')}</p>`;
+  // Je Sendung ein Auftragsweg: laeuft sie ueber das GEL-Portal, steht das hier statt Auftragstext und Entwurf.
+  const gel = k.gel?.text ? `<p class="notice warn small">${esc(k.gel.text)}${k.gel.entwurf && entwuerfeLink ? ` <a href="${esc(entwuerfeLink)}" target="_blank" rel="noopener noreferrer">Entwürfe öffnen</a>` : ''}</p>`
+    + `${k.gel.mail && !lesend ? `<p class="vv-aktionen"><button type="button" class="btn btn-sm" data-vv-mail-aufheben="${esc(k.orderId)}" data-vv-am="${esc(k.gel.mail.am || '')}" data-vv-art="${esc(k.gel.mail.art)}">Nicht per Mail beauftragt – im GEL-Portal anlegen</button></p>` : ''}`
+    + `${k.gel.vermerk ? `<p class="small muted">${esc(k.gel.vermerk)}</p>` : ''}` : '';
   const teil = k.vollstaendig ? '' : `<p class="notice warn small">Nur ein Teil ist da – gebucht wird nur dieser Teil${k.wartetAufWare?.length ? ` (es fehlt: ${esc(k.wartetAufWare.join(', '))})` : ''}.</p>`;
   const packs = `<ul class="vv-packs small">${(k.packstuecke || []).map(p => `<li>${esc(packText(p))}</li>`).join('')}</ul>`;
   const kopier = u?.kopierBlock
@@ -100,7 +104,7 @@ export function versandKarteHtml(k, { lesend = false, entwuerfeLink = '' } = {})
       + `<div class="table-scroll"><table class="vv-felder"><tbody>${u.kopierBlock.felder.map(feldZeile).join('')}</tbody></table></div>`
       + `${u.kopierBlock.hinweise.map(h => `<p class="notice warn small">${esc(h)}</p>`).join('')}`
       + `<textarea class="vv-text" readonly rows="${u.kopierBlock.felder.length + 1}" aria-label="Alle Felder als Text">${esc(u.kopierBlock.text)}</textarea>`
-      + `${lesend ? '' : `<p><button type="button" class="btn btn-sm" data-vv-kopieren="${esc(k.orderId)}" data-vv-weg="${esc(wegName || 'GLS')}">Alles kopieren</button></p>`}</details>`
+      + `${lesend ? '' : `<p><button type="button" class="btn btn-sm" data-vv-kopieren="${esc(k.orderId)}" data-vv-weg="${esc(wegName || 'GLS')}" data-vv-art="felder">Alles kopieren</button></p>`}</details>`
     : '';
   const sped = u?.spedition
     ? `<details class="vv-block"${['GEL', 'Spedition'].includes(wegName) ? ' open' : ''}><summary>Auftragstext für ${esc(wegName === 'GEL' ? 'GEL' : 'die Spedition')}</summary>`
@@ -117,8 +121,8 @@ export function versandKarteHtml(k, { lesend = false, entwuerfeLink = '' } = {})
     + `<div class="field"><label for="vvD-${esc(k.nr)}">Versanddienst</label><select id="vvD-${esc(k.nr)}" name="dienst">${dienste}</select></div></div>`
     + `<p class="small muted">Bucht in Shopify als versendet – der Kunde bekommt die Versandmail von Shopify. Per Telegram: „${esc(k.nr)} ${esc(wegName === 'Spedition' ? 'Spedition' : wegName || 'GLS')} Nummer“.</p>`
     + `<p><button type="submit" class="btn btn-primary">Als versendet buchen</button> ${k.easyConnect ? '' : portal}</p></form>`;
-  if (k.easyConnect) return `<article class="card vv-karte" data-vv-karte="${esc(k.orderId)}">${kopf}${weg}${teil}${packs}${easyConnectHtml(k, { lesend, portal, handForm: buchen })}</article>`;
-  return `<article class="card vv-karte" data-vv-karte="${esc(k.orderId)}">${kopf}${weg}${teil}${packs}${kopier}${sped}${buchen}</article>`;
+  if (k.easyConnect) return `<article class="card vv-karte" data-vv-karte="${esc(k.orderId)}">${kopf}${weg}${gel}${teil}${packs}${easyConnectHtml(k, { lesend, portal, handForm: buchen })}</article>`;
+  return `<article class="card vv-karte" data-vv-karte="${esc(k.orderId)}">${kopf}${weg}${gel}${teil}${packs}${kopier}${sped}${buchen}</article>`;
 }
 
 /** Der ganze Reiter. Reine Funktion; `daten` ist die Antwort von GET /api/einkauf/versand-vorbereitung (oder null). */
@@ -147,7 +151,15 @@ async function kopiere(text) {
 }
 
 async function markiere(orderId, art, weg) {
-  try { await orgSchreiben('/api/einkauf/auftragsstatus', { aktion: 'versandVorbereitet', orderId, art, weg }); } catch { /* nur Anzeige "wartet auf Nummer" */ }
+  let r = null;
+  try {
+    r = await orgSchreiben('/api/einkauf/auftragsstatus', { aktion: 'versandVorbereitet', orderId, art, weg });
+  } catch (e) {
+    // Kopierter Auftragstext sperrt den Upload ins GEL-Portal: ohne Vermerk droht ein zweiter Auftrag. Sonst nur Anzeige.
+    if (art === 'kopiert') toast(`Kopiert, aber nicht vermerkt (${e.message}). Bitte noch einmal kopieren, bevor die Mail rausgeht.`, 'crit', { dauer: 9000 });
+  }
+  // Die Seite war veraltet: warnen und die aktuelle Karte zeigen.
+  if (r?.warnung) { toast(r.warnung, 'warn', { dauer: 15000 }); await neuLaden(); }
 }
 
 async function buchen(form) {
@@ -187,7 +199,17 @@ export function versandVorbereitenKlick(e) {
   const alles = e.target.closest?.('[data-vv-kopieren]');
   if (alles) {
     const text = alles.closest('details')?.querySelector('textarea')?.value || '';
-    kopiere(text).then((ok) => { toast(ok ? 'Kopiert' : 'Kopieren nicht möglich – bitte von Hand markieren', ok ? '' : 'warn'); if (ok) markiere(alles.dataset.vvKopieren, 'kopiert', alles.dataset.vvWeg); });
+    kopiere(text).then((ok) => { toast(ok ? 'Kopiert' : 'Kopieren nicht möglich – bitte von Hand markieren', ok ? '' : 'warn'); if (ok) markiere(alles.dataset.vvKopieren, alles.dataset.vvArt || 'kopiert', alles.dataset.vvWeg); });
+    return true;
+  }
+  const auf = e.target.closest?.('[data-vv-mail-aufheben]');
+  if (auf) {
+    const entwurfDa = auf.dataset.vvArt === 'entwurf';
+    if (!window.confirm(`Ist sicher keine Mail an die Spedition gegangen? Bitte vorher unter „Gesendet“ nachsehen.${entwurfDa ? ' Den Entwurf im Postfach bitte löschen.' : ''}\n\nDanach wird die Sendung von selbst im GEL-Portal angelegt. Ist doch schon eine Mail raus, kommt die Spedition zweimal.`)) return true;
+    auf.disabled = true;
+    orgSchreiben('/api/einkauf/auftragsstatus', { aktion: 'versandMailAufheben', orderId: auf.dataset.vvMailAufheben, am: auf.dataset.vvAm || null })
+      .then(() => { toast('Vermerkt. Die Sendung wird jetzt im GEL-Portal angelegt, sobald alles da ist.'); return neuLaden(); })
+      .catch((err) => { toast(err.message, 'crit'); auf.disabled = false; });
     return true;
   }
   const entwurf = e.target.closest?.('[data-vv-entwurf]');

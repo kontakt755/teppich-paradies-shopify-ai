@@ -14,10 +14,10 @@ const ORDER = 'gid://shopify/Order/90004';
 const LI = n => `gid://shopify/LineItem/${30 + n}`;
 const mf = (key, value) => ({ namespace: 'einkauf', key, value });
 
-// Drei Kettelteppiche derselben Ware/Farbe ohne Raummass (Sprint): gemeinsam 400 x 323 cm, einzeln 400 x 53 / 400 x 75 / 400 x 243.
+// Drei Kettelteppiche derselben Ware/Farbe ohne Raummass (Testlinie): gemeinsam 400 x 323 cm, einzeln 400 x 53 / 400 x 75 / 400 x 243.
 function teppich(n, masse) {
   const einkauf = [['lieferant', 'A'], ['artikelnummer', 'A-TNM'], ['farbnummer', '262'], ['bestelleinheit', 'lfm'], ['route', 'SUPPLIER_TO_TP'],
-    ['lieferant_produktname', 'Teppichboden Testflor 400 cm Sprint 027'], ['lieferant_kollektion', 'Sprint 027'], ['artikelnummer', 'TEPASTR4_262']];
+    ['lieferant_produktname', 'Teppichboden Testflor 400 cm Testlinie 901'], ['lieferant_kollektion', 'Testlinie 901'], ['artikelnummer', 'TEPASTR4_262']];
   return {
     id: LI(n), sku: null, title: 'Testteppich nach Maß', variantTitle: 'Taupe (262)', quantity: 1, currentQuantity: 1, unfulfilledQuantity: 1,
     customAttributes: [{ key: 'Einfassung', value: 'Gekettelt' }, { key: 'Form', value: 'Rechteck' }, { key: 'Maße', value: masse }, { key: '_Zuschnitt aus Rolle', value: '400 cm' }, { key: '_Gruppe', value: 'Kabc' }],
@@ -46,7 +46,7 @@ function datenAnlegen() {
   const roh = JSON.parse(fs.readFileSync(new URL('../../../operations/lib/lieferanten.beispiel.json', import.meta.url), 'utf8'));
   roh.absender.kettelservice.ansprechpartner = 'Frau Kettler';
   roh.absender.abholer = { name: 'Herr Abholer' };
-  roh.lieferanten.A.ware = { ...roh.lieferanten.A.ware, kettlerAbholort: 'Musterstadt', ohneRaummass: ['Sprint'] };
+  roh.lieferanten.A.ware = { ...roh.lieferanten.A.ware, kettlerAbholort: 'Musterstadt', ohneRaummass: ['Testlinie'] };
   fs.writeFileSync(path.join(PRIVAT_DIR, 'lieferanten', 'stammdaten.json'), JSON.stringify(roh));
   fs.rmSync(path.join(PRIVAT_DIR, 'auftragsstatus.json'), { force: true });
 }

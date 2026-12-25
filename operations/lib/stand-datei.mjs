@@ -17,7 +17,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { berlinZeit, routinenStand } from './routinen.mjs';
-import { leseBestellExport, bewerteBestellungen, schreibeDatei } from './sekretaer.mjs';
+import { bewerteBestellungen, schreibeDatei } from './sekretaer.mjs';
+import { leseBestellExportMitStand } from './einkauf-offen.mjs';
 import { fuehreZusammen as fuehreAusschreibungenZusammen } from '../../docs/ai-dashboard/lib/ausschreibungen.mjs';
 
 export const TITEL = 'Betriebsstand Teppich Paradies';
@@ -151,7 +152,7 @@ export async function sammle({ privat, jetzt = new Date(), home, agentsDir }, de
   const probiere = async fn => { try { return { daten: await fn() }; } catch (e) { return { fehler: String(e?.code || e?.name || 'Fehler').slice(0, 40) }; } };
   return {
     dienste: await probiere(() => (deps.dienste || (() => routinenStand(privat, { jetzt, ...(agentsDir ? { agentsDir } : {}) })))()),
-    bestellungen: await probiere(() => (deps.bestellungen || (() => leseBestellExport(privat)))()),
+    bestellungen: await probiere(() => (deps.bestellungen || (() => leseBestellExportMitStand(privat)))()),
     ausschreibungen: await probiere(() => (deps.ausschreibungen || (() => leseAusschreibungen(privat)))()),
     freigaben: await probiere(() => (deps.freigaben || (() => ladeFreigaben(privat, jetzt)))()),
     skills: await probiere(() => (deps.skills || (() => vergleicheSkills(home)))()),
