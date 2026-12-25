@@ -823,8 +823,16 @@ meldet sich nirgends neu an.
 Weiterleitungsfilter („Laden-Test“) an verkauf@ geschickt hat, mit allen IONOS-Ordnern von verkauf@
 (letzte 3 Tage, nur lesend). Exit 0 = alles da, 1 = es fehlt etwas, 2 = Abruf nicht möglich.
 Bei Zeitlimit oder Verbindungsabbruch versucht er den Abruf einmal neu (nie bei abgelehnter Anmeldung); Exit 1 ist kein
-Defekt des Dienstes, sondern die Meldung selbst und bleibt, bis die Mail (oder ihre „Fwd:“-Kopie) in verkauf@ liegt.
+Defekt des Dienstes, sondern die Meldung selbst und bleibt, bis die Mail (oder ihre „Fwd:“-Kopie) in verkauf@ liegt,
+höchstens aber 14 Tage ab der ersten Meldung (`MERK_TAGE`); dann endet sie mit einer Zeile im Protokoll.
 
+- Gedächtnis: Was fehlte, steht in `<privat>/routinen/dienste/postfach-zustellung-offen.json` und wird weiter geprüft, auch
+  wenn es aus dem 3-Tage-Fenster fällt. Fehlt die Datei oder ist sie kaputt, gilt nur das Fenster. Läufe mit `--tage` oder
+  `--lieferanten` lassen sie unberührt. Scheitert der Abruf mit dem dafür erweiterten Suchfenster, nimmt der zweite Versuch
+  nur die 3 Tage und lässt die Datei, wie sie ist.
+- Der Dienst kann deshalb bis zu 14 Tage rot bleiben. Wurde eine angekommene Mail in verkauf@ endgültig gelöscht, gilt sie
+  als fehlend; dann ihren Eintrag von Hand aus der Liste `offen` in dieser Datei nehmen (wirkt erst, wenn die Mail älter
+  als 3 Tage ist, vorher wird sie neu eingetragen).
 - Dienst: Vorlage `launchagents/net.teppich-paradies.postfach-zustellung.plist.vorlage` (8:10 und 17:10),
   Einrichten mit `bash operations/scripts/dienste-einrichten.sh --postfach-zustellung`, läuft aus
   `~/tp-dashboard` über die Hülle `dienst-status.mjs`. Protokoll: `~/Library/Logs/teppich-paradies-postfach-zustellung.log`.
@@ -2428,6 +2436,8 @@ eine Sendung, höchstens 30 Tage. Der Lauf liest den Auftragsstatus und den Best
   `~/Library/Logs/teppich-paradies-sendungswaechter.log`. Status `routinen/sendungswaechter/status.json`
   (`STATUS_DATEIEN`): ein Fehler oder drei Tage ohne Erfolg erscheinen als „Mac-Dienst gestört“.
 - **Nicht dabei:** Ware, die der Hersteller direkt schickt (keine Sendungsnummer bei uns), DHL, UPS und Post.
+
+**Liegende Ware (24.12.2026):** Derselbe Lauf meldet aus dem Bestell-Nachlauf je Bestellung einmal „Abholung nicht bestätigt“ und „Ware noch nicht verschickt – GLS oder GEL fehlt“ (Regeln und Fristen: `lib/liegende-ware.mjs`).
 
 ## Externer Herzschlag (Cloudflare Worker, ohne KI)
 

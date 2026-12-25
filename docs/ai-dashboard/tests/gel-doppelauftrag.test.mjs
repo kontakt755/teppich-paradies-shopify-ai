@@ -374,6 +374,94 @@ for (const [name, lage, grund] of [
   });
 }
 
+test('Auftragstext auf alter Seite kopiert, Sendung schon im Portal: Warnung, keine neue Mail-Spur', async (t) => {
+  const u = await umgebung(t, { konfig: KONFIG, portal: journal('hochgeladen') });
+  const vorher = u.karte().gel.text;
+  assert.match((await kopiere(u)).warnung, /^Bitte nicht verschicken: Die Seite war nicht mehr aktuell\. Für diese Bestellung ist schon eine Sendung im GEL-Portal angelegt/);
+  const z = zustandVon(u);
+  assert.deepEqual([z.textKopiert?.[BESTELLUNG], z.vorbereitet?.[BESTELLUNG]], [undefined, undefined]);
+  assert.equal(u.karte().gel.text, vorher);
+  // Schon als verschickt gebucht: keine Karte mehr, das Journal weiss es trotzdem.
+  await setze(u, { lineItemId: li(1), status: 'raus' });
+  assert.equal(u.karte(), undefined);
+  assert.match((await kopiere(u)).warnung, /schon eine Sendung im GEL-Portal angelegt/);
+  assert.equal(zustandVon(u).textKopiert?.[BESTELLUNG], undefined);
+  await assert.rejects(setze(u, { aktion: 'versandVorbereitet', art: 'kopiert', weg: 'GEL' }, { name: 'Leser', rolle: 'lesen' }), /lesen/);
+});
+
+for (const [name, lage, grund] of [
+  ['Portal inzwischen an', { konfig: KONFIG }, /Auftragstext für die Spedition wurde am .* kopiert/],
+  ['Upload unterbrochen', { konfig: KONFIG, portal: journal('hochladen') }, /Upload wurde unterbrochen/],
+  ['Journal kaputt', { konfig: KONFIG, portal: KAPUTT }, /Unklar, ob die Sendung/],
+]) {
+  test(`Auftragstext auf alter Seite kopiert (${name}): Warnung, Spur bleibt, kein Upload`, async (t) => {
+    const u = await umgebung(t, lage);
+    const { warnung } = await kopiere(u);
+    assert.match(warnung, /^Bitte nicht verschicken/);
+    assert.match(warnung, grund);
+    assert.ok(zustandVon(u).textKopiert[BESTELLUNG]);
+    assert.equal((await u.portalLauf()).uploads, 0);
+  });
+}
+
+test('Auftragstext auf alter Seite kopiert, Sendung ohne Portal verschickt oder Ware nicht mehr da: Warnung', async (t) => {
+  for (const status of ['raus', 'bestellt']) {
+    const u = await umgebung(t, { konfig: aus });
+    assert.deepEqual(await kopiere(u), { ok: true }, 'vorher aktuell: keine Warnung');
+    await setze(u, { lineItemId: li(1), status });
+    assert.notEqual(u.karte()?.bereit, true);
+    assert.match((await kopiere(u)).warnung, /^Bitte nicht verschicken: Die Seite war nicht mehr aktuell\. Diese Bestellung ist nicht mehr versandbereit\. Bitte in der Bestellung nachsehen, warum \(z\. B\. schon verschickt, storniert oder Angaben fehlen\)\.$/);
+    assert.deepEqual(await setze(u, { aktion: 'versandVorbereitet', art: 'felder', weg: 'GEL' }), { ok: true });
+  }
+});
+
+test('Auftragstext kopiert, Bestellung nicht versandbereit: Vermerk entsteht trotzdem und sperrt den Upload', async (t) => {
+  const u = await umgebung(t, { konfig: KONFIG });
+  assert.equal(u.karte().bereit, true);
+  await setze(u, { lineItemId: li(1), status: 'bestellt' });
+  assert.equal(u.karte(), undefined);
+  assert.equal(u.api._gelKandidaten(u.dir).length, 1, 'der Dienst wuerde sie anlegen');
+  assert.ok((await kopiere(u)).warnung);
+  assert.ok(zustandVon(u).textKopiert?.[BESTELLUNG], 'Vermerk');
+  neustart(u);
+  assert.equal((await u.portalLauf()).uploads, 0);
+});
+
+test('Auftragstext auf alter Seite kopiert, Karte steht inzwischen auf "wird bald fertig": Warnung', async (t) => {
+  const u = await umgebung(t, { konfig: aus });
+  // Ware aus dem eigenen Lager, der Zuschnitt wird zurueckgenommen.
+  u.schreibe('lieferanten/lagerware.json', { regeln: [{ skuPraefix: 'T-TEST' }] });
+  assert.equal(u.karte().bereit, true);
+  await setze(u, { aktion: 'zurueckAufOffen', lineItemId: li(1) });
+  const k = u.karte();
+  assert.deepEqual([k?.bereit, k?.bald], [false, true]);
+  assert.match((await kopiere(u)).warnung, /Diese Bestellung ist nicht mehr versandbereit\./);
+});
+
+test('aktuelle Seite: Kopieren des Auftragstexts ohne Warnung', async (t) => {
+  for (const lage of [{ konfig: aus }, {}, { konfig: KONFIG, bestellung: vorTagen(91) }]) {
+    const u = await umgebung(t, lage);
+    assert.deepEqual(await kopiere(u), { ok: true });
+    assert.ok(zustandVon(u).textKopiert[BESTELLUNG]);
+  }
+});
+
+for (const art of ['felder', 'entwurf']) {
+  test(`alter Vermerk "kopiert" ueberlebt den naechsten Klick (${art}): weiter gesperrt, aufgehoben genau ein Upload`, async (t) => {
+    const u = await umgebung(t, { konfig: KONFIG });
+    u.karte();
+    const z = zustandVon(u);
+    z.vorbereitet[BESTELLUNG] = { am: '2026-12-03T10:00:00Z', art: 'kopiert', weg: 'GEL', basis: 'x', stand: null };
+    u.schreibe('sekretaer/versand-vorbereitung.json', z);
+    for (let i = 0; i < 2; i += 1) assert.deepEqual(await setze(u, { aktion: 'versandVorbereitet', art, weg: 'GEL' }), { ok: true });
+    assert.deepEqual(u.karte().gel.mail, { art: 'kopiert', am: '2026-12-03T10:00:00Z' }, 'mit dem urspruenglichen Zeitpunkt');
+    neustart(u);
+    assert.equal((await u.portalLauf()).uploads, 0);
+    await hebeAuf(u);
+    assert.deepEqual([(await u.portalLauf()).uploads, (await u.portalLauf()).uploads], [1, 0]);
+  });
+}
+
 test('Portalfelder kopieren ist kein Auftrag; alter Vermerk "kopiert" (vor textKopiert) sperrt', async (t) => {
   const u = await umgebung(t, { konfig: KONFIG });
   await setze(u, { aktion: 'versandVorbereitet', art: 'felder', weg: 'GEL' });

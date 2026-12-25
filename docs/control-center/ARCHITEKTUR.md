@@ -4493,7 +4493,8 @@ Alles, was Zeit kostet, steht fertig da; der Mensch macht nur den letzten Klick 
   groß), behält Auftragstext und Entwurf. Hält eine Störung den Upload auf, steht sie auf Karte und im Bericht.
   Ein kopierter Auftragstext (`textKopiert`) sperrt wie ein Entwurf. Aufheben kann nur ein Mensch: Knopf auf der Karte
   mit Rückfrage (`versandMailAufheben`), Vermerk mit Name und Zeit in `mailAufgehoben`. Er wirkt nur auf die Mail-Sperre,
-  nicht bei unklarem Stand oder angelegter Sendung.
+  nicht bei unklarem Stand oder angelegter Sendung. Kopieren auf einer veralteten Seite: Der Server antwortet mit
+  `warnung`; liegt die Sendung schon im Portal, entsteht keine neue Mail-Spur.
 - **Sendungsnummer zurück:** Karte (Feld → `POST /api/einkauf/auftragsstatus`, Schritt „raus“ mit Nummer, Dienst und
   Kundenmail, doppelte Nummer wie im Dialog nur nach Bestätigung) oder Telegram: `erkenneVersandBefehl` versteht „V3 GLS
   12345678901“, „#1271 GEL 1234“, „V3 Spedition 777“, „V3 abgeholt“; `merkeVersandBefehl` legt ihn in
