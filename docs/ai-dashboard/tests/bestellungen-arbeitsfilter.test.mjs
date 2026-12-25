@@ -409,3 +409,15 @@ test('Rueckfrage am Storno sagt, dass der Dienst danach wieder automatisch verme
   assert.match(frage, /keine Nachricht/);
   assert.match(frage, /Zurücknehmen geht im Control Center nicht/);
 });
+
+test('Direktmuster nach der Frist stehen im eigenen Abschnitt, nicht unter "Wartet auf Lieferant"', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: JETZT });
+  const wartend = id => warenZeile(id, [wp('a')], { a: { status: 'bestellt', bestelltAm: tag(3) } });
+  const da = { ...wartend('DA'), direktmuster: { ab: '2026-10-20', erreicht: true, nachfassAb: null }, naechsterSchritt: { wer: 'kunde', text: 'Muster vermutlich beim Kunden', stufe: 'warten' } };
+  const { html } = ansicht('tab=bestellungen&bsort=wichtigkeit', [wartend('WARTET'), da]);
+  const [vorher, danach] = html.split('Muster vermutlich beim Kunden <span class="small muted">· 1 Bestellung</span>');
+  assert.match(vorher, /Wartet auf Lieferant <span class="small muted">· 1 Bestellung<\/span>/);
+  assert.match(vorher, /data-bq-toggle="WARTET"/);
+  assert.doesNotMatch(vorher, /data-bq-toggle="DA"/);
+  assert.match(danach, /data-bq-toggle="DA"/);
+});

@@ -56,12 +56,23 @@ export function werktagNach(von, n) {
 const MAIL_BESTELLER = Object.freeze(['Musterautomatik', 'Bestell-Assistent']);
 
 /**
- * Belegter Zeitpunkt unserer Bestellmail oder null. Ein "bestellt" aus dem Dialog, einer Sammelaktion oder einer
+ * Zeitpunkt unserer Bestellmail oder null. Wirklich gesendet haben nur Musterautomatik und Bestell-Assistent. Bei
+ * "bestellnachricht" ist es NUR der Klick "als bestellt markieren" im Bestelldialog: der Dialog sendet nichts, und der
+ * Klick geht auch bei Portal, Telefon oder nie abgeschickter Mail. Das nehmen wir hin (Annahme, kein Versandbeleg). Ein "bestellt" aus dem Dialog, einer Sammelaktion oder einer
  * Korrektur sagt nicht, dass (und wann) eine Mail rausging - dann laeuft keine Frist.
  */
 export function bestellmailAm(eintrag) {
   if (!kalendertag(eintrag?.bestelltAm)) return null;
   return MAIL_BESTELLER.includes(eintrag.bestelltVon) || eintrag.ueberQuelle === 'bestellnachricht' ? eintrag.bestelltAm : null;
+}
+
+/**
+ * Die reine Frist: 5 Werktage nach der Bestellmail, ohne spaetere Herstellertermine; null ohne belegte Mail. Daran haengt
+ * der Altfall-Schutz der Nachfrage-Mail: ein nachtraeglich gelesener Termin macht aus einem Altfall nie einen neuen Fall.
+ */
+export function fristNachBestellmail(eintrag) {
+  const mail = bestellmailAm(eintrag);
+  return mail ? werktagNach(mail, DIREKTMUSTER_WERKTAGE) : null;
 }
 
 /**
@@ -73,12 +84,12 @@ export function bestellmailAm(eintrag) {
  */
 export function vermutlichBeimKundenAb(eintrag) {
   if (eintrag?.status !== 'bestellt' || eintrag.ueber !== 'kunde') return null;
-  const mail = bestellmailAm(eintrag);
-  if (!mail) return null;
+  const frist = fristNachBestellmail(eintrag);
+  if (!frist) return null;
   const ab = eintrag.belegvermerke?.ab;
   const termin = eintrag.beschaffung?.liefertermin || (ab && !ab.gesperrt ? abErwartetBis(ab.liefertermin, ab.angaben) : null);
   const nachTermin = typeof termin === 'string' && kalendertag(`${termin}T12:00:00Z`) ? plusTage(termin, 1) : '';
-  return [werktagNach(mail, DIREKTMUSTER_WERKTAGE), nachTermin].sort().at(-1);
+  return [frist, nachTermin].sort().at(-1);
 }
 
 /** Ist die Frist am Berliner Tag von `jetzt` erreicht? */

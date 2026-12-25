@@ -47,7 +47,7 @@ import { wirdGekettelt } from './kettelpuffer.mjs';
 import { musterOhneLieferant, HERKUNFT } from './musterherkunft.mjs';
 import { lieferwegVon, kettlerAbholort } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
 import { direktFrist } from '../../docs/ai-dashboard/lib/musterweg.mjs';
-import { istMusterVermisst } from '../../docs/ai-dashboard/lib/muster-frist.mjs';
+import { istMusterVermisst, fristNachBestellmail } from '../../docs/ai-dashboard/lib/muster-frist.mjs';
 import { kalendertag } from '../../docs/ai-dashboard/lib/kalendertage.mjs';
 import { warteAmpel, dringendereAmpel } from '../../docs/ai-dashboard/lib/ampel.mjs';
 import { NACHFRAGE_MAILS_HREF } from '../../docs/ai-dashboard/lib/nachfrage-mails.mjs';
@@ -485,8 +485,8 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
  * Direktmuster eines Musterauftrags mit belegter Bestellmail (lib/muster-frist.mjs), sonst null.
  *   stand.ab          ab diesem Tag gelten ALLE vermutlich als beim Kunden (die spaeteste Frist)
  *   stand.erreicht    ist der Tag da?
- *   stand.nachfassAb  ab wann die normale Nachfrage zaehlt - nur mit eingeschaltetem Schalter, nur wenn JEDE Frist nach
- *                     dem Einschalttag ablaeuft (Altfaelle nie), nichts mehr bei uns offen ist und der Kunde nichts vermisst
+ *   stand.nachfassAb  ab wann die normale Nachfrage zaehlt - nur mit eingeschaltetem Schalter, nur wenn JEDE reine
+ *                     5-Werktage-Frist nach dem Einschalttag ablaeuft (Altfaelle nie), nichts mehr bei uns offen ist und der Kunde nichts vermisst
  *   offen             Muster, die ueber uns laufen und noch nicht raus sind
  */
 function direktmusterStand(auftrag, { statusAlle, kommtNichtP, vermisst, nachfassenSeit, jetzt }) {
@@ -496,10 +496,11 @@ function direktmusterStand(auftrag, { statusAlle, kommtNichtP, vermisst, nachfas
   if (!direkt.length) return null;
   const rest = positionen.filter(p => !direkt.some(x => x.p === p));
   const offen = rest.filter(p => !['raus', 'erledigt'].includes(eintragVon(p)?.status));
-  const fristen = direkt.map(x => x.frist.ab).sort();
-  const ab = fristen.at(-1);
+  const ab = direkt.map(x => x.frist.ab).sort().at(-1);
   const seit = kalendertag(nachfassenSeit);
-  const darf = Boolean(seit) && fristen[0] > seit && !vermisst && !offen.length;
+  // Altfall-Schutz: JEDE reine 5-Werktage-Frist liegt nach dem Einschalttag. `ab` taugt dafuer nicht - ein spaeter
+  // gelesener Herstellertermin schoebe einen Altfall sonst hinter den Einschalttag.
+  const darf = Boolean(seit) && direkt.every(x => fristNachBestellmail(eintragVon(x.p)) > seit) && !vermisst && !offen.length;
   // Ging ein Teil spaeter von uns raus, zaehlt dieser Tag.
   const nachfassAb = darf ? [ab, ...rest.map(p => kalendertag(eintragVon(p)?.rausAm))].sort().at(-1) : null;
   return { offen, stand: { ab, erreicht: direkt.every(x => x.frist.erreicht), nachfassAb } };

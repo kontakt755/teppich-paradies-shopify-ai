@@ -4325,9 +4325,15 @@ dasselbe, und Restposten (bei uns im Laden) liefen wie Herstellermuster durch Be
   (Zeitleiste, Bestellungen, To-dos, Packstation). Der Verlauf bleibt unverändert, nichts wird gebucht.
   **Rot** wird es nur über „Etwas anderes ist passiert …“ → „Kunde vermisst sein Muster“ (Rückruf mit Thema
   „Muster vermisst“, bis er erledigt ist).
+  **Grenze des Belegs:** Wirklich gesendet haben nur Musterautomatik und Bestell-Assistent. „Bestellnachricht“ heißt nur,
+  dass jemand im Bestelldialog „als bestellt markieren“ geklickt hat; das geht auch bei Portal, Telefon oder nie
+  abgeschickter Mail. Dann bleibt das Muster ruhig, obwohl vielleicht nie bestellt wurde.
+  In der Liste Bestellungen stehen Aufträge nach der Frist im eigenen Abschnitt „Muster vermutlich beim Kunden“.
 - **Nachfrage-Mail aus dieser Frist: Schalter, Standard AUS.** `npm run -s muster:nachfassen -- --direktmuster an|aus|stand`
   (Ablage `$TP_PRIVAT_DIR/nachfassen/direktmuster.json`, kaputt = aus). Eingeschaltet zählt nur ein Auftrag, dessen
-  sämtliche Fristen nach dem Einschalttag ablaufen und bei dem kein Muster mehr bei uns offen ist; Altfälle nie. Die Mail
+  sämtliche reinen 5-Werktage-Fristen nach dem Einschalttag ablaufen und bei dem kein Muster mehr bei uns offen ist.
+  Altfälle nie, auch nicht durch einen später gelesenen Herstellertermin (`fristNachBestellmail`). Ausschalten stoppt auch
+  die Erinnerung, wenn die erste Nachfrage aus diesem Zustand kam. Die Mail
   kommt wie sonst 4 Tage später, nie an jemanden, der sein Muster vermisst hat (`direktmuster.nachfassAb` der Zeitleiste).
 - **Erinnerung ohne Versandmeldung (07.12.2026, nur noch ohne belegte Bestellmail):** Steht ein Direktmuster seit mehr als 7 Kalendertagen auf
   „bestellt“ und fehlt der Haken „Hersteller hat verschickt“, wird es in der Packstation gelb: Plakette „Seit N Tagen

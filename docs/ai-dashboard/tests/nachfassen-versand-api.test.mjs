@@ -761,3 +761,50 @@ test('Kunde vermisst sein Muster: rot bis der Rueckruf erledigt ist, und nie ein
   assert.equal(u.zeile(ORDER(2)).naechsterSchritt.text, 'Muster vermutlich beim Kunden');
   assert.deepEqual(await geplant(u, '2026-01-17'), [], 'nach der Klaerung fragt niemand automatisch "Passt die Farbe?"');
 });
+
+test('Direktmuster: mehrere Fristen - eine einzige aus der Zeit vor dem Einschalten sperrt den Auftrag', async () => {
+  const u = umgebung();
+  perMail(u, 1, 1, MO);                      // Frist 12.01.: Altfall
+  perMail(u, 1, 2, '2026-01-07T10:00:00Z');  // Frist 14.01.
+  setzeDirektmusterSchalter(u.dir, true, { jetzt: new Date('2026-01-12T08:00:00Z') });
+  for (const tag of ['2026-01-18', '2026-01-25', '2026-02-05']) assert.deepEqual(await geplant(u, tag), [], tag);
+  // Gegenprobe: vor allen Fristen eingeschaltet zaehlt die spaeteste.
+  const v = umgebung();
+  perMail(v, 1, 1, MO); perMail(v, 1, 2, '2026-01-07T10:00:00Z');
+  setzeDirektmusterSchalter(v.dir, true, { jetzt: new Date('2026-01-08T08:00:00Z') });
+  assert.deepEqual(await geplant(v, '2026-01-17'), []);
+  assert.deepEqual(await geplant(v, '2026-01-18'), [['#T1', 'erste']]);
+});
+
+test('Direktmuster: ein nach dem Einschalten gelesener Herstellertermin macht keinen Altfall mailfaehig', async () => {
+  const u = umgebung();
+  perMail(u, 2, 3, MO);
+  setzeDirektmusterSchalter(u.dir, true, { jetzt: new Date('2026-01-12T08:00:00Z') });
+  const datei = auftragsstatusPfad(u.dir);
+  const inhalt = JSON.parse(fs.readFileSync(datei, 'utf8'));
+  const eintraege = inhalt.positionen || inhalt;
+  const key = Object.keys(eintraege).find(k => k.includes(LINE(3)));
+  eintraege[key].beschaffung = { ...eintraege[key].beschaffung, liefertermin: '2026-01-20' };
+  fs.writeFileSync(datei, JSON.stringify(inhalt));
+  u.uhr.jetzt = new Date('2026-01-26T10:00:00Z');
+  assert.equal(u.zeile(ORDER(2)).direktmuster.ab, '2026-01-21', 'die Anzeige folgt dem Termin');
+  assert.equal(u.zeile(ORDER(2)).direktmuster.nachfassAb, null);
+  assert.deepEqual(await geplant(u, '2026-01-26'), []);
+});
+
+test('Direktmuster: erste Nachfrage verschickt, dann Schalter aus - keine Erinnerung; aus und wieder an auch nicht', async () => {
+  const u = umgebung();
+  perMail(u, 2, 3, MO);
+  setzeDirektmusterSchalter(u.dir, true, { jetzt: new Date('2026-01-02T08:00:00Z') });
+  const s = await starteSmtpAttrappe();
+  try {
+    u.postfach(s.port);
+    u.uhr.jetzt = new Date('2026-01-17T10:00:00Z');
+    assert.deepEqual((await u.api.kundenNachfassenSenden()).verschickt.map(e => [e.orderName, e.stufe]), [['#T2', 'erste']]);
+  } finally { await s.schliessen(); }
+  assert.deepEqual(await geplant(u, '2026-01-28'), [['#T2', 'erinnerung']], 'Schalter an: Erinnerung wie sonst');
+  setzeDirektmusterSchalter(u.dir, false, { jetzt: new Date('2026-01-18T08:00:00Z') });
+  assert.deepEqual(await geplant(u, '2026-01-28'), []);
+  setzeDirektmusterSchalter(u.dir, true, { jetzt: new Date('2026-01-19T08:00:00Z') });
+  assert.deepEqual(await geplant(u, '2026-01-28'), []);
+});

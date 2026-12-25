@@ -1136,8 +1136,9 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
       for (const p of liste) { nr += 1; zeilen.push(...warenPositionsZeilen(fuerGlsPaket(fuerLieferantKettelt(p, kettelwege)), nr, { mitKunde: false, nachBezeichnung }), ''); }
     }
   } else if (anKettler) {
-    // Ketteln macht der Kettelservice - der Lieferant schneidet nur zu. Kundennamen gehen
-    // nicht mit: der Kettler ordnet ueber die Kommission zu.
+    // Ketteln macht der Kettelservice - der Lieferant schneidet nur zu. Bei Shop-Bestellungen geht
+    // kein Kundenname mit: der Kettler ordnet ueber die Bestellnummer zu. Laden-Auftraege tragen dagegen immer
+    // "AG<Nummer> <Kundenname>" als Kommission, auch hier und im Betreff (p.kommission, Inhaber 25.12.2026).
     // Referenz je Position mit Kettelmass fuer den Kettler (Benutzer 09.12.2026); vorher aus der Originalposition rechnen,
     // fuerKettler() ersetzt das Fertigmass durch das Zuschnittmass.
     const refs = aufgenommen.map(p => etikettReferenz(p, zuschnittFuer(p, st)));

@@ -76,6 +76,8 @@ function tageSeit(iso, jetzt) {
 const gesetzt = v => v !== null && v !== undefined && v !== '' && v !== '–';
 const schrittVon = (z, schritt) => (z.verlauf || []).find(s => s.schritt === schritt) || null;
 const erledigt = s => s?.zustand === 'erledigt';
+/** War einer der Schritte schon eingetragen, als `am` geschah? Ohne lesbares Datum gilt er als frueher. */
+const vorherBelegt = (schritte, am) => schritte.some(s => erledigt(s) && !(Date.parse(s.am) > Date.parse(am)));
 
 /**
  * Je Produkt eine Angabe mit seinen Farben: "Testvelours Teppich nach Maß: Sand, Greige".
@@ -175,6 +177,9 @@ export function musterNachfassen(bestellzeilen = [], { jetzt = new Date(), abgem
     if (nichtNoetig) continue;
     // Der Kunde vermisst sein Muster (Rueckruf): "Passt die Farbe?" waere jetzt falsch.
     if (z.musterVermisst) continue;
+    // Die erste Nachfrage kam aus dem Direktmuster-Zustand (vor ihr kein Versand und kein Empfang eingetragen): Die
+    // Erinnerung haengt am selben Schalter. Aus = auch keine Erinnerung; im Zweifel keine Mail.
+    if (erledigt(nach) && !z.direktmuster?.nachfassAb && (z.direktmuster || nach.von === 'automatisch') && !vorherBelegt([raus, hat], nach.am)) continue;
     if (!erledigt(nach)) {
       // Versand bzw. Uebergabe - ohne diesen Schritt hat der Kunde die Muster noch nicht.
       const belegt = erledigt(raus) && raus.am ? raus.am : (erledigt(hat) && hat.am ? hat.am : null);
