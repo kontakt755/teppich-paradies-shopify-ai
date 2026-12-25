@@ -60,10 +60,10 @@ const OHNE_WINDOWS = { skip: process.platform === 'win32' && 'Attrappen sind She
 /** Legt Testdatei und Browser-Attrappen in einen Wegwerf-Ordner und startet den echten Starter. */
 function probe(quelltext, { starter = STARTER, env: extra = {} } = {}) {
   const dir = fs.realpathSync(wegwerfOrdner('browser-zaehlung-'));
-  const attrappe = (rel, code) => {
+  const attrappe = (rel, code, davor = '') => {
     const datei = path.join(dir, rel);
     fs.mkdirSync(path.dirname(datei), { recursive: true });
-    fs.writeFileSync(datei, `#!/bin/sh\nexit ${code}\n`, { mode: 0o755 });
+    fs.writeFileSync(datei, `#!/bin/sh\n${davor}\nexit ${code}\n`, { mode: 0o755 });
     return JSON.stringify(datei);
   };
   fs.writeFileSync(path.join(dir, 'x.test.mjs'), `
@@ -74,11 +74,29 @@ import fs from 'node:fs';
 const CHROME = ${attrappe('chromium-1/chrome', 0)};
 const WEBKIT = ${attrappe('webkit-1/pw_run.sh', 0)};
 const KAPUTT = ${attrappe('webkit-2/pw_run.sh', 127)};
+// Verhalten echter Browser am Ende: SIGKILL, Exit 2 mit der Meldung von Chromium, Befehle ueber Leitung 3, Antworten ueber 4 (Playwright).
+const SIGNAL = ${attrappe('chromium-2/chrome', 0, 'kill -KILL $$')};
+const TEARDOWN = ${attrappe('chromium-3/chrome', 2, 'echo "Teardown watchdog expired; recording dump and terminating." >&2')};
+const LEITUNG_SIGNAL = ${attrappe('chromium-4/chrome', 0, 'echo {} >&4; read x <&3; kill -KILL $$')};
+const STUMM = ${attrappe('chromium-7/chrome', 0, 'read x <&3; kill -KILL $$')};
+const LEITUNG_FEHLER = ${attrappe('chromium-5/chrome', 1, 'echo {} >&4; read x <&3')};
+// Ein Hilfsprozess haelt die Leitung nach dem Ende noch offen, wie bei echtem Chromium.
+const LEITUNG_OFFEN = ${attrappe('chromium-6/chrome', 1, 'echo {} >&4; read x <&3; sleep 2 &')};
+const ueberLeitung = async (p, befehl) => {
+  const kind = spawn(p, { stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe'] });
+  kind.stdio[3].on('error', () => {});
+  await once(kind, 'spawn');
+  await (p === STUMM ? new Promise(setImmediate) : once(kind.stdio[4], 'data'));
+  kind.stdio[3].write(JSON.stringify({ method: befehl, id: 1 }) + '\\n');
+  await once(kind, 'exit');
+  return kind;
+};
 const starte = async (p) => { await new Promise(setImmediate); await once(spawn(p), 'close'); };
 ${quelltext}`);
   const env = { ...process.env, ...extra };
   delete env.NODE_TEST_CONTEXT; // eigenstaendiger Lauf, kein Worker des aeusseren
-  const r = spawnSync(process.execPath, [starter, '--test', 'x.test.mjs'], { cwd: dir, env, encoding: 'utf8' });
+  // Verschluckt die Zaehlung ein Ereignis, wartet der Lauf ewig; dann lieber rot. Normal unter 1 s.
+  const r = spawnSync(process.execPath, [starter, '--test', 'x.test.mjs'], { cwd: dir, env, encoding: 'utf8', timeout: 60_000 });
   return { ...r, alles: r.stdout + r.stderr, zeilen: r.stdout.split('\n').filter((z) => z.startsWith('BROWSER-TESTS:')) };
 }
 
@@ -121,6 +139,59 @@ test('ein mit Fehlercode beendeter Browser steht als abgebrochen da, nicht als g
   assert.match(r.zeilen[0], /WebKit 0 gelaufen, 1 abgebrochen, 1 uebersprungen \(WebKit startet nicht\)$/);
   const beide = probe("test('a', () => starte(KAPUTT)); test('b', async () => { await starte(KAPUTT); await starte(WEBKIT); });");
   assert.match(beide.zeilen[0], /WebKit 1 gelaufen, 1 abgebrochen, 0 uebersprungen$/, 'nicht verschwunden, und ein sauberer zweiter Start zaehlt');
+});
+
+test('Zusammenfassung: gelaufen, per Signal beendet und nach dem Schliessen abgebrochen stehen getrennt da', () => {
+  const start = (test, ende = {}) => ({ motor: 'Chromium', datei: 'a.test.mjs', test, ...ende });
+  const zeile = (...starts) => zusammenfassung({ starts })[0].split(' | ')[0].replace('BROWSER-TESTS: ', '');
+  const signalZu = { signal: 'SIGKILL', schliesst: true };
+  const codeZu = { code: 2, schliesst: true };
+  assert.equal(zeile(start('a'), start('b', signalZu), start('c', signalZu), start('d', codeZu)),
+    'Chromium 1 gelaufen, 0 uebersprungen, 2 per Signal beendet, 1 nach dem Schliessen abgebrochen');
+  assert.equal(zeile(start('a', { signal: 'SIGKILL' }), start('b', signalZu), start('c', { code: 127 })),
+    'Chromium 0 gelaufen, 1 abgebrochen, 0 uebersprungen, 2 per Signal beendet (davon 1 vor dem Schliessen oder unklar)');
+  assert.equal(zeile(start('a', signalZu), start('a', { code: 1 })), 'Chromium 0 gelaufen, 1 abgebrochen, 0 uebersprungen', 'ein Test zaehlt einmal, mit dem ernstesten Ende');
+  assert.equal(zeile(start('a', signalZu), start('a')), 'Chromium 1 gelaufen, 0 uebersprungen', 'ein sauber beendeter Browser im selben Test genuegt');
+  assert.equal(zeile(start('', signalZu)), 'Chromium mindestens 0 gelaufen, 0 uebersprungen, 1 per Signal beendet (Start ausserhalb eines Tests: a.test.mjs)');
+  assert.deepEqual(zusammenfassung({ starts: [start('a', signalZu), start('b', codeZu)] }).length, 1, 'nach dem Schliessen: keine eigene Zeile');
+  assert.equal(zusammenfassung({ starts: [start('a', { signal: 'SIGKILL' }), start('b', { code: 2 }), start('c', codeZu)] })[1],
+    'BROWSER-TESTS: Browser endete vor dem Schliessen oder unklar: a.test.mjs (2)');
+});
+
+test('ganzer Lauf: Ende per Signal und nach dem Schliessen wird am Prozess erkannt, der Exit-Code haengt nicht daran', OHNE_WINDOWS, () => {
+  const mitSchliessen = probe(`
+test('sauber', () => starte(CHROME));
+test('signal nach Schliessbefehl', () => ueberLeitung(LEITUNG_SIGNAL, 'Browser.close'));
+test('Fehlercode nach Schliessbefehl', () => ueberLeitung(LEITUNG_FEHLER, 'Browser.close'));
+test('Aufraeumfrist von Chromium', () => starte(TEARDOWN));`);
+  assert.equal(mitSchliessen.status, 0, mitSchliessen.alles);
+  assert.match(mitSchliessen.zeilen[0], /Chromium 1 gelaufen, 0 uebersprungen, 1 per Signal beendet, 2 nach dem Schliessen abgebrochen \|/);
+  assert.equal(mitSchliessen.zeilen.length, 1);
+
+  const mitten = probe(`
+test('Signal ohne Schliessen', () => starte(SIGNAL));
+test('Signal nach anderem Befehl', () => ueberLeitung(LEITUNG_SIGNAL, 'Page.navigate'));
+test('Schliessbefehl an einen Browser, der nie antwortete', () => ueberLeitung(STUMM, 'Browser.close'));
+test('Schliessbefehl erst nach dem Ende', async () => {
+  const kind = await ueberLeitung(LEITUNG_OFFEN, 'Page.navigate');
+  kind.stdio[3].write('{"method":"Browser.close"}');
+});`);
+  assert.equal(mitten.status, 0, mitten.alles);
+  assert.match(mitten.zeilen[0], /Chromium 0 gelaufen, 1 abgebrochen, 0 uebersprungen, 3 per Signal beendet \(davon 3 vor dem Schliessen oder unklar\)/);
+  assert.equal(mitten.zeilen[1], 'BROWSER-TESTS: Browser endete vor dem Schliessen oder unklar: x.test.mjs (4)');
+});
+
+test('das Mithoeren nimmt dem Test nichts weg: Befehle und Fehlerausgabe kommen vollstaendig an', OHNE_WINDOWS, () => {
+  const r = probe(`
+test('durchgereicht', async () => {
+  const kind = spawn(TEARDOWN);
+  let text = '';
+  kind.stderr.on('data', (d) => { text += d; });
+  await once(kind, 'close');
+  if (!text.startsWith('Teardown watchdog expired')) throw new Error('verloren: ' + text);
+});`);
+  assert.equal(r.status, 0, r.alles);
+  assert.match(r.zeilen[0], /1 nach dem Schliessen abgebrochen/);
 });
 
 test('Node ohne getTestContext: die Tests laufen, die Zaehlung sagt, dass sie ausfaellt', OHNE_WINDOWS, () => {

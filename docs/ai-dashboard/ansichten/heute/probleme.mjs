@@ -43,14 +43,15 @@ export function problemOrderIds(todos) {
 /**
  * Was auf der Shop-Uebersicht schon rot steht und im Block "Musterautomatik" fehlen darf: Muster der roten
  * To-dos "n Muster hängen" und "Muster nicht lieferbar" (`musterSchluessel`) sowie blockierte Bestellungen
- * ("Zuerst klären"). Nur was wirklich oben steht - ein unbezahlter Klaerfall hat kein rotes To-do und bleibt.
+ * ("Zuerst klären"). Fehlt dort nur einzelnen Positionen der Lieferant (`laeuftWeiter`), zaehlen nur deren Muster,
+ * nicht die ganze Bestellung. Nur was wirklich oben steht - ein unbezahlter Klaerfall hat kein rotes To-do und bleibt.
  * @returns {{ positionen: Set<string>, auftraege: Set<string> }}
  */
 export function rotMuster(todos) {
   const rot = nurProbleme(todos);
   return {
     positionen: new Set(rot.flatMap(t => t.musterSchluessel || [])),
-    auftraege: new Set(rot.filter(t => t.art === 'blockiert').flatMap(t => t.orderIds || [])),
+    auftraege: new Set(rot.filter(t => t.art === 'blockiert' && !t.laeuftWeiter).flatMap(t => t.orderIds || [])),
   };
 }
 
