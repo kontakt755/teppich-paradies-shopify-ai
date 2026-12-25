@@ -41,3 +41,4 @@ body.nur-laden .page-head.kopf-oben h1 { position: static; width: auto; height: 
 .laden-ware-titel { display: inline; }
 .laden-startwahl { margin-top: 18px; }
 .laden-startwahl input { margin-right: 6px; vertical-align: middle; }
+.vorbereitet + .laden-spalten { margin-top: 18px; }
