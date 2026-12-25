@@ -54,6 +54,7 @@ import { packRotZaehlung } from '../../lib/ampel.mjs';
 import { ampelPlakette, ampelRand, ausgelaufenPlakette, lagerPlakette } from '../../bausteine/ampel.mjs';
 import { oeffneVersandDialog } from '../einkauf/versand.mjs';
 import { kunden } from './gemeinsam.mjs';
+import { packArbeit } from '../../lib/pack-arbeit.mjs';
 
 let packOffen = null;
 let packFehler = null;
@@ -171,10 +172,12 @@ export function ensureMusterPacken() {
   return packAbruf;
 }
 
-/** Zahl am Reiter: alle offenen Umschlaege (packbereit, zu klaeren, wartend), ohne Gepacktes. */
+/**
+ * Zahl am Menuepunkt "Packstation" und am Reiter: packbereite, selbst zu schneidende und solche mit Mustern im eigenen Lager (lib/pack-arbeit.mjs).
+ * Bis 23.12.2026 alle offenen - im Test stand 3 am Menue bei 0 packbereit (Welle 1 Befund 8, Paket ROLLEN R6).
+ */
 export function musterPackenOffen() {
-  const d = kunden.musterPacken;
-  return d?.verfuegbar ? (d.offen ?? 0) : 0;
+  return packArbeit(kunden.musterPacken)?.gesamt ?? 0;
 }
 
 const gesperrtText = m => GESPERRT_KURZ[m.gesperrt.imShop ? 'imShop' : 'gemeldet'];

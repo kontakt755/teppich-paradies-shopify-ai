@@ -160,7 +160,7 @@ import { verarbeiteAbhaken, abhakenRueckmeldung, offeneRueckmeldungen, markiereG
 import { verarbeiteMailEntscheidungen, offeneMailRueckmeldungen, markiereMailGemeldet, mailRueckmeldung } from '../operations/lib/sekretaer-mail.mjs';
 import { rohPerImap } from '../operations/lib/sekretaer-weiterleiten.mjs';
 import { versandTextFehler } from '../operations/lib/routine-wache.mjs';
-import { offeneFreigaben, hakeAb as hakeFreigabeAb, uebernimm as uebernimmFreigabe, quellenFuerBenutzer, FreigabeFehler, FreigabeVerboten } from '../operations/lib/freigabe-liste.mjs';
+import { offeneFreigaben, hakeAb as hakeFreigabeAb, uebernimm as uebernimmFreigabe, quellenFuerBenutzer, quellenFuerAnsicht, FreigabeFehler, FreigabeVerboten } from '../operations/lib/freigabe-liste.mjs';
 import { wartendeFuerAnzeige, warteschlangePfad } from '../operations/lib/fehler-warteschlange.mjs';
 import { meldungenPfad, abgleichPfad, meldungAnlegen, alleMeldungen, sichtbareMeldungen, darfMeldungSehen, bildAusUpload, bildDatei, BILDER_MAX, FehlermeldungFehler } from '../operations/lib/fehlermeldungen.mjs';
 import { dashboardLinks } from './weitere-dashboards.mjs';
@@ -6585,9 +6585,10 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      * Oberflaeche. Rolle "lesen" sperrt serverseitig schon serve-dashboard.mjs; ohne Quellen lieferte diese Funktion
      * ohnehin eine leere Liste.
      */
-    freigabenListe({ benutzer = null } = {}) {
+    freigabenListe({ benutzer = null, fuer = null } = {}) {
       try {
-        return offeneFreigaben(privatDirPath || privatDir(), now(), { quellen: quellenFuerBenutzer(benutzer), ich: anzeigename(benutzer, 'Inhaber') });
+        // fuer=laden: nur die Arten des Ladens, auch am Notzugang (quellenFuerAnsicht) - engt nur ein.
+        return offeneFreigaben(privatDirPath || privatDir(), now(), { quellen: quellenFuerAnsicht(benutzer, fuer), ich: anzeigename(benutzer, 'Inhaber') });
       } catch (e) {
         if (e instanceof FreigabeFehler) throw new ApiError(500, e.message);
         throw e;
