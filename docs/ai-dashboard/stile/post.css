@@ -15,6 +15,11 @@ button.post-ordner { display: flex; justify-content: space-between; gap: 8px; mi
 button.post-ordner:hover, .post-zeile:hover { background: var(--surface-2); }
 .post-spalte.post-ordner button.post-ordner:hover { background: var(--surface); }
 button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--accent-soft); }
+/* Nur schmal zu sehen (Block bis 860 px): klappt Aufgaben, Ordner und "Nicht im Laden" auf. */
+.post-klappknopf { display: none; width: 100%; min-height: 44px; justify-content: flex-start; text-align: left; white-space: normal; }
+.post-klappknopf .small { font-weight: 400; }
+.post-klappknopf::before { content: '▸'; color: var(--text-2); }
+.post-klappknopf[aria-expanded="true"]::before { content: '▾'; }
 /* Unterordner ("06 Warten/Lieferung"): eingerueckt nur mit dem eigenen Namen. */
 .post-unter { padding-left: 14px; }
 /* Nicht im Laden: "Entfernen" als Knopf mit Klickflaeche statt 21 px hohem Textlink (CC-RUNDGANG A10). */
@@ -81,7 +86,8 @@ button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--
   .post-spalte + .post-spalte { border-left: 0; border-top: 1px solid var(--line); }
   .post-raster:not(.post-offen-mail) .post-lesen, .post-raster:not(.post-offen-mail) .post-kunde, .post-offen-mail .post-spalte.post-ordner, .post-offen-mail .post-mails { display: none; }
   .post-zurueck { display: inline-flex; align-items: center; }
-  .post-spalte.post-ordner { max-height: 220px; overflow-y: auto; }
+  .post-klappknopf { display: flex; }
+  .post-ordner-inhalt.post-zu { display: none; }
 }
 /* Stufe 2 und 3: Arbeitsliste, Stand beim Kunden, Schreibfenster. */
 .post-gruppe { margin: 10px 10px 4px; font-size: var(--tp-fs-sm); color: var(--text-2); }

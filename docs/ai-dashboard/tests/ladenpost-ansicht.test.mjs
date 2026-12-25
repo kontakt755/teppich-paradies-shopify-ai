@@ -54,13 +54,13 @@ function ansicht({ speicher = WER(), briefKlick = () => false } = {}) {
     window: { confirm: frage => { (u.fragen ||= []).push(frage); return u.confirmJa ?? true; }, getSelection: () => null, print() {} },
     // bausteine/rueckfrage.mjs ("Abbrechen" als Vorgabe): wie confirm, nur asynchron; `u.knoepfe` merkt die Beschriftung.
     rueckfrage: async (frage, { ja } = {}) => { (u.fragen ||= []).push(frage); (u.knoepfe ||= []).push(ja); if (u.frageHaelt) await u.frageHaelt; return u.confirmJa ?? true; },
-    localStorage: speicherVon(speicher),
+    localStorage: speicherVon(speicher), location: (u.location = {}),
     CSS: { escape: s => s }, setInterval: () => 1, clearInterval() {}, setTimeout: fn => { (u.uhren ||= []).push(fn); return 1; }, queueMicrotask() {}, structuredClone, URLSearchParams,
     // Fensterbreite und Rollen (LP-LAYOUT): `u.schmal` = Handy bis 860 px; `u.rollen` merkt scrollTo.
     matchMedia: q => ({ matches: Boolean(u.schmal) && q === '(max-width: 860px)' }),
     get scrollY() { return u.scrollY ?? 0; }, scrollTo: (x, y) => { (u.rollen ||= []).push(y); u.scrollY = y; },
   };
-  const api = vm.runInNewContext(`${POST}\n({ viewPost, postKlick, postEingabe, notizenVerwerfen, abmeldenErlaubt, holeArbeit, holeKunde, auffrischen, werBinIch, zustand: () => post })`, ctx);
+  const api = vm.runInNewContext(`${POST}\n({ viewPost, postKlick, postEingabe, notizenVerwerfen, abmeldenErlaubt, postSuchen, holeArbeit, holeKunde, auffrischen, werBinIch, zustand: () => post })`, ctx);
   ctx.render = () => { u.html = api.viewPost(); };
   u.state = ctx.state;
   u.post = api.zustand();
@@ -1169,4 +1169,83 @@ test('Hinweis nennt die Mail des Klicks, auch wenn inzwischen eine andere offen 
   a.post.mail.betreff = '';
   a.u.klick('data-post-korb', { postKorb: 'Papierkorb' }); await ruhe();
   assert.equal(a.u.toasts.at(-1)[0], `${a.post.kunde.name}: Die Mail ist noch nicht verschoben.`);
+});
+
+// ---------- Neun Korrekturen vom 25.12. (Inhaber): Punkte 2, 7, 8 und 9, Teil Ansicht ----------
+test('Neun-8 Papierkorb: „Rückgängig“ schickt nur die Kennung des Servers zurück; ohne Kennung kein Knopf', async () => {
+  const a = ansicht();
+  offenerKunde(a);
+  a.post.arbeit = arbeit([]); a.u.antwort.vorgaenge = arbeit([]);
+  a.u.antwort.schreiben = { nach: 'Papierkorb', art: 'papierkorb', erledigt: true, rueck: 'kennung-1' };
+  a.u.klick('data-post-korb', { postKorb: 'Papierkorb' }); await ruhe();
+  assert.match(a.u.html, /In den Papierkorb gelegt: [^<]+ <button type="button" class="btn" data-post-rueck>Rückgängig<\/button>/);
+  a.u.antwort.schreiben = { nach: 'Posteingang', art: 'eingang', zurueck: true, standBleibt: true };
+  a.u.klick('data-post-rueck'); await ruhe();
+  assert.deepEqual(a.u.gesendet.at(-1), { pfad: '/api/laden/post-verschieben', body: { aktion: 'rueckgaengig', korb: 'kennung-1', wer: 'Person B', platz: PLATZ } });
+  assert.equal(a.u.toasts.at(-1)[0], 'Rückgängig gemacht: Die Mail liegt wieder in „Posteingang“. Beim Kunden hat inzwischen jemand etwas eingetragen, sein Stand bleibt. Bitte ansehen.');
+  assert.doesNotMatch(a.u.html, /data-post-rueck>/);
+  const o = ansicht();
+  offenerKunde(o);
+  o.u.antwort.schreiben = { nach: 'Papierkorb', art: 'papierkorb' };
+  o.u.klick('data-post-korb', { postKorb: 'Papierkorb' }); await ruhe();
+  assert.doesNotMatch(o.u.html, /data-post-rueck>/);
+});
+
+test('Neun-8 Ohne „Ich bin“ weggeworfen (Werbung): „Rückgängig“ geht ebenfalls ohne Namen', async () => {
+  const a = ansicht({ speicher: new Map([['tp-post-platz', PLATZ]]) });
+  offenerKunde(a);
+  a.u.antwort.schreiben = { nach: 'Papierkorb', art: 'papierkorb', rueck: 'kennung-2' };
+  a.u.klick('data-post-korb', { postKorb: 'Papierkorb' }); await ruhe();
+  a.u.klick('data-post-rueck'); await ruhe();
+  assert.deepEqual([a.u.gesendet.at(-1).body.aktion, a.u.gesendet.at(-1).body.wer], ['rueckgaengig', null]);
+});
+
+test('Neun-9 „Ist angekommen“ bei fremdem Rückruf: Frage mit dem Text des Servers; „Abbrechen“ schickt nichts weiter, „Trotzdem eintragen“ bestätigt genau diesen Rückruf', async () => {
+  for (const ja of [false, true]) {
+    const a = ansicht();
+    offenerKunde(a);
+    a.u.antwort.vorgaenge = arbeit([]); a.u.antwort.kunde = structuredClone(a.post.kunde);
+    a.u.confirmJa = ja;
+    a.u.wirf = Object.assign(new Error('Für den 28.12. ist ein Rückruf vorgemerkt (Person A).'), { status: 409, daten: { rueckruf: 'e1|2026-12-28|Person A' } });
+    // Nur der erste Versuch wird abgelehnt.
+    const push = a.u.gesendet.push.bind(a.u.gesendet);
+    a.u.gesendet.push = x => { if (x.body.bestaetigt) a.u.wirf = null; return push(x); };
+    a.u.antwort.schreiben = { ...a.post.kunde.vorgang };
+    a.u.klick('data-post-aktion', { postAktion: 'versand-angekommen' }); await ruhe();
+    assert.deepEqual([a.u.fragen, a.u.knoepfe], [['Für den 28.12. ist ein Rückruf vorgemerkt (Person A).'], ['Trotzdem eintragen']]);
+    assert.deepEqual(a.u.gesendet.map(x => x.body.bestaetigt), ja ? [undefined, 'e1|2026-12-28|Person A'] : [undefined]);
+    assert.equal(a.u.toasts.filter(t => t[1] === 'err').length, 0, 'eine Frage ist keine Fehlermeldung');
+    assert.equal(a.u.toasts.length, ja ? 1 : 0);
+  }
+});
+
+test('Neun-7 Linke Spalte am Handy: zugeklappt mit Namen der offenen Liste, Auswahl klappt wieder zu', async () => {
+  const a = ansicht();
+  a.post.arbeit = arbeit([]); a.post.ordner = { ordner: [{ schluessel: 'x1', name: 'Aufträge', art: 'ordner', mails: 2, ungelesen: 0 }] };
+  a.u.zeige();
+  assert.match(a.u.html, /data-post-klappe aria-expanded="false"><span><strong>Übersicht<\/strong> <span class="small muted">Aufgaben, Ordner, Nicht im Laden</);
+  assert.match(a.u.html, /class="post-ordner-inhalt post-zu"/);
+  a.u.klick('data-post-klappe');
+  assert.match(a.u.html, /data-post-klappe aria-expanded="true"/);
+  assert.match(a.u.html, /class="post-ordner-inhalt"/);
+  a.u.klick('data-post-ordner', { postOrdner: 'x1' }); await ruhe();
+  assert.match(a.u.html, /aria-expanded="false"><span><strong>Aufträge<\/strong>/);
+  a.post.ordner = { fehler: true, hinweis: 'Postfach nicht erreichbar.' };
+  a.u.zeige();
+  assert.match(a.u.html, /class="post-ordner-inhalt"/, 'eine Störung bleibt sichtbar');
+  const css = fs.readFileSync(new URL('../stile/post.css', import.meta.url), 'utf8');
+  const handy = mediaBloecke(css).filter(([b]) => /^\(max-width:\s*860px\)$/.test(b)).map(([, x]) => x).join('');
+  assert.match(handy, /\.post-ordner-inhalt\.post-zu \{ display: none; \}/);
+  assert.doesNotMatch(css, /max-height: 220px/, 'kein Kasten zum Rollen mehr');
+  assert.equal((css.match(/\.post-zu(?![a-z])/g) || []).length, 1, 'breit steht immer alles da');
+});
+
+test('Neun-2 Suche von „Angebote nachfassen“ aus: Suchbegriff gesetzt, Ansicht offen, nichts davon in der Adresse', async () => {
+  const a = ansicht();
+  a.post.ordner = { ordner: [] };
+  a.u.antwort.liste = { mails: [], gesamt: 0, weiter: null };
+  a.postSuchen(' kunde@example.com '); await ruhe();
+  assert.equal(a.post.q, 'kunde@example.com');
+  assert.match(a.u.geholt.at(-1), /post-liste\?.*q=kunde%40example\.com/);
+  assert.equal(a.u.location.hash, '#/post');
 });

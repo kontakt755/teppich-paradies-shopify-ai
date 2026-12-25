@@ -98,6 +98,19 @@ export function pruefeKlick(v, { klick = null, wer, platz = null } = {}) {
   throw new VorgangVeraltet(`${was}${gleich(e)} Bitte kurz ansehen und dann noch einmal klicken.`);
 }
 
+/**
+ * Tag, den ein Kollege gesetzt hat (Rueckruf, Wieder melden) und den "Ist angekommen" von "wir sind dran" zu "Warten auf
+ * Kunde" machte; null, wenn es keinen gibt oder ich selbst zustaendig bin. `id` gilt fuer genau diesen Stand: aendert er
+ * sich, fragt der Server neu.
+ */
+export function fremderTermin(v, { wer, platz = null } = {}) {
+  if (v?.stand?.art !== 'wir' || !v.nachfassenAm) return null;
+  const e = (v.eintraege || []).filter(x => ['rueckruf', 'nachfassen'].includes(x.art)).at(-1);
+  const bei = v.wer ? { wer: v.wer, platz: v.platz } : e;
+  if (!bei || selbst(bei, wer, platz)) return null;
+  return { id: [e?.id, v.nachfassenAm, v.wer].map(x => x || '-').join('|'), wer: werText(bei, wer), am: v.nachfassenAm, rueckruf: e?.art === 'rueckruf' };
+}
+
 /** Fremde Eintraege (anderer Name oder derselbe Name an einem anderen Platz), die Stand oder Zustaendigkeit aenderten, nach `nach` (null = alle). */
 export const fremdeAenderungen = (v, { wer, platz = null, nach = null } = {}) => (v?.eintraege || []).filter(x => aendert(x) && !selbst(x, wer, platz) && (!nach || x.am > nach));
 

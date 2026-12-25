@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ImapFehler, imapText, pruefe } from './imap-lesen.mjs';
 import { adresse, baueNachricht, sendeMail } from './smtp.mjs';
-import { angemeldet, idLesen, mitLadenpost } from './ladenpost.mjs';
+import { angemeldet, idBauen, idLesen, mitLadenpost } from './ladenpost.mjs';
 import { schreibeJson } from './ladenpost-vorgaenge.mjs';
 
 const ERLAUBT = [
@@ -36,7 +36,8 @@ export const markiereGelesen = (zugang, { id, gelesen }, o) => mitSchreiben(zuga
 /**
  * Verschiebt genau eine Mail. `ziel` ist der Schluessel aus der Ordnerliste und muss auf dem Server stehen.
  * `vorher(art)`: laeuft mit der frisch geholten Art des Zielordners, unmittelbar vor dem Verschieben; wirft er, bleibt
- * die Mail liegen.
+ * die Mail liegen. `id` und `von` (neue Kennung, alter Ordner) stehen nur da, wenn der Server die neue Nummer selbst nennt
+ * (COPYUID): nur dann laesst sich genau diese Mail zuruecklegen, geraten wird nie.
  */
 export async function verschiebe(zugang, { id, ziel, vorher = null }, o) {
   const roh = Buffer.from(String(ziel || ''), 'base64url').toString('utf8');
@@ -44,17 +45,19 @@ export async function verschiebe(zugang, { id, ziel, vorher = null }, o) {
   if (!box) throw new ImapFehler('Diesen Ordner gibt es nicht mehr.');
   if (idLesen(id).ordner === roh) return { nach: box.name, art: box.art };
   await vorher?.(box.art);
-  await mitSchreiben(zugang, async befehl => {
+  const neu = a => /\[COPYUID (\d+) \d+ (\d+)\]/i.exec([a.text, ...a.zeilen].join('\n'));
+  const m = await mitSchreiben(zugang, async befehl => {
     const kann = pruefe(await befehl('CAPABILITY'), 'CAPABILITY').zeilen.join(' ');
     if (!/\b(?:MOVE|UIDPLUS)\b/i.test(kann)) throw new ImapFehler('IMAP: kein gezieltes Verschieben');
     const uid = await waehle(befehl, id);
-    if (/\bMOVE\b/i.test(kann)) { pruefe(await befehl(`UID MOVE ${uid} ${imapText(roh)}`), 'MOVE'); return; }
-    pruefe(await befehl(`UID COPY ${uid} ${imapText(roh)}`), 'COPY');
+    if (/\bMOVE\b/i.test(kann)) return neu(pruefe(await befehl(`UID MOVE ${uid} ${imapText(roh)}`), 'MOVE'));
+    const kopie = pruefe(await befehl(`UID COPY ${uid} ${imapText(roh)}`), 'COPY');
     pruefe(await befehl(`UID STORE ${uid} +FLAGS (\\Deleted)`), 'STORE');
     // Nur genau diese Mail entfernen, nie ein allgemeines EXPUNGE.
     pruefe(await befehl(`UID EXPUNGE ${uid}`), 'EXPUNGE');
+    return neu(kopie);
   }, o);
-  return { nach: box.name, art: box.art };
+  return { nach: box.name, art: box.art, ...(m ? { id: idBauen(roh, m[1], m[2]), von: Buffer.from(idLesen(id).ordner).toString('base64url') } : {}) };
 }
 
 /**

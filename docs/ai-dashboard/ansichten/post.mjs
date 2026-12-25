@@ -41,7 +41,7 @@ const nameAnderswo = (name, platz, ich = werBinIch()) => (name === ich && platz 
 const TIPPPAUSE_MS = 30_000;
 let getippt = 0;
 // Beim Oeffnen steht "Was ist zu tun" (Uebersicht), nicht der Posteingang: der ist links einen Klick entfernt.
-const leer = () => ({ listeY: null, rueck: null, uebergabe: null, abwesendOffen: false, rueckruf: null, rueckrufTag: null, arbeit: null, bereich: 'start', gruppe: 'aktuell', neu: letzteNeue(),  datum: null, ordner: null, liste: null, wahl: null, mail: null, kunde: null, bilder: null, schluessel: '', ungelesen: false, q: '', laedtListe: false, laedtMehr: false, timer: null, anfrage: 0 });
+const leer = () => ({ listeY: null, rueck: null, uebergabe: null, abwesendOffen: false, ordnerAuf: false, rueckruf: null, rueckrufTag: null, arbeit: null, bereich: 'start', gruppe: 'aktuell', neu: letzteNeue(),  datum: null, ordner: null, liste: null, wahl: null, mail: null, kunde: null, bilder: null, schluessel: '', ungelesen: false, q: '', laedtListe: false, laedtMehr: false, timer: null, anfrage: 0 });
 let post = leer();
 /**
  * Die Arbeitsliste, wie sie zuletzt auf dem Bildschirm stand. Im Hintergrund und beim Tippen holt die Ansicht still
@@ -108,7 +108,8 @@ function zeichne() {
   if (aufTitel) { document.querySelector('#main .post-lesen .post-titel[tabindex="-1"]')?.focus?.({ preventScroll: true }); return; }
   if (!merkmal || document.activeElement !== document.body) return;
   const neu = document.querySelector(`#main [${merkmal.name}="${CSS.escape(merkmal.value)}"]`) || (spalte && document.querySelector(`#main [data-post-rolle="${spalte}"] button`));
-  neu?.focus({ preventScroll: true });
+  // Am Handy klappt die Ordnerliste nach der Auswahl zu: dann steht der Fokus auf ihrem Knopf.
+  (neu?.closest?.('.post-ordner-inhalt.post-zu') && schmal() ? document.querySelector('#main [data-post-klappe]') : neu)?.focus({ preventScroll: true });
 }
 /** Zahl im Reitertitel: neue Arbeit faellt auch auf, wenn gerade eine andere Seite offen ist. */
 function titelSetzen() {
@@ -182,8 +183,11 @@ const gemeint = () => {
   return betreff ? `Mail „${betreff.length > 40 ? `${betreff.slice(0, 39).trimEnd()}…` : betreff}“` : post.kunde?.name || '';
 };
 const mitBezug = (worum, text) => (worum ? `${worum}: ${text}` : text);
-/** `worum`: Mail, Kunde oder Person des Klicks, steht vor einem Fehlertext. */
-function tu(pfad, rumpf, gut, worum = '') {
+/**
+ * `worum`: Mail, Kunde oder Person des Klicks, steht vor einem Fehlertext. `darfFragen`: lehnt der Server mit der Frage nach
+ * dem Rueckruf eines Kollegen ab, kommt { frage, rueckruf } zurueck statt einer Fehlermeldung.
+ */
+function tu(pfad, rumpf, gut, worum = '', { darfFragen = false } = {}) {
   const schluessel = JSON.stringify([pfad, rumpf]);
   if (offen.has(schluessel)) return Promise.resolve(null);
   offen.add(schluessel);
@@ -195,6 +199,7 @@ function tu(pfad, rumpf, gut, worum = '') {
       toast(gut(r));
       return r;
     } catch (e) {
+      if (darfFragen && e.status === 409 && e.daten?.rueckruf) return { frage: e.message, rueckruf: e.daten.rueckruf };
       toast(mitBezug(worum, netzText(e)), 'err');
       // Jemand war schneller: zeigen, was jetzt gilt, damit der naechste Klick auf dem neuen Stand beruht.
       if (e.status === 409) { holeArbeit(); if (post.wahl && post.kunde) holeKunde(post.wahl); }
@@ -249,7 +254,17 @@ async function vorgang(aktion, { text = '', nachfassenAm = null, an = null } = {
   if (!werBinIch()) { toast('Bitte oben auswählen, wer du bist.', 'err'); document.querySelector('#postWer')?.focus(); return; }
   if (!(await alleGesehen(aktion)) || post.wahl !== id) return;
   const name = post.kunde?.name || '';
-  const v = await tu('post-vorgang', { id, aktion, text, wer: werBinIch(), ...(an ? { an } : {}), nachfassenAm, gesehen: gesehen(), klick: post.kunde?.vorgang?.klick ?? null }, r => klickMeldung(aktion, { name, an, r }), gemeint());
+  const rumpf = { id, aktion, text, wer: werBinIch(), ...(an ? { an } : {}), nachfassenAm, gesehen: gesehen(), klick: post.kunde?.vorgang?.klick ?? null };
+  const worum = gemeint();
+  const gut = r => klickMeldung(aktion, { name, an, r });
+  let v = await tu('post-vorgang', rumpf, gut, worum, { darfFragen: true });
+  // "Ist angekommen" naehme den Rueckruf eines Kollegen weg: erst fragen, "Abbrechen" laesst alles, wie es ist.
+  if (v?.frage) {
+    const ja = post.wahl === id && await rueckfrage(v.frage, { ja: 'Trotzdem eintragen' });
+    if (post.wahl !== id) return;
+    if (!ja) { holeKunde(id); return; }
+    v = await tu('post-vorgang', { ...rumpf, bestaetigt: v.rueckruf }, gut, worum);
+  }
   if (!v) return;
   if (text && (notizen.get(key) || '').trim() === text) notizWeg(key);
   if (aktion === 'uebergeben') post.uebergabe = null;
@@ -288,10 +303,13 @@ function klickMeldung(aktion, { name = '', an = null, r = null } = {}) {
 async function verschiebe(ziel) {
   const id = post.wahl;
   const name = post.kunde?.name || '';
-  if (!await tu('post-verschieben', { id, ziel, wer: werBinIch() || null, klick: post.kunde?.vorgang?.klick ?? null }, r => `Verschoben nach ${r.nach}${r.offen ? '. Der Kunde steht jetzt unter „Wir sind dran“.' : r.erledigt ? `. ${name || 'Der Kunde'} steht jetzt unter „Erledigt“.` : ''}`, gemeint())) return;
+  const betreff = gemeint();
+  const v = await tu('post-verschieben', { id, ziel, wer: werBinIch() || null, klick: post.kunde?.vorgang?.klick ?? null }, r => `Verschoben nach ${r.nach}${r.offen ? '. Der Kunde steht jetzt unter „Wir sind dran“.' : r.erledigt ? `. ${name || 'Der Kunde'} steht jetzt unter „Erledigt“.` : ''}`, betreff);
+  if (!v) return;
   if (post.liste?.mails) post.liste = { ...post.liste, mails: post.liste.mails.filter(m => m.id !== id) };
   if (post.wahl === id) Object.assign(post, { wahl: null, mail: null, kunde: null });
-  zeichne();
+  if (v.rueck) rueckgaengigAnbieten(`In den Papierkorb gelegt: ${betreff || 'die Mail'}.`, [], { korb: v.rueck });
+  else zeichne();
   holeOrdner(); holeListe({ still: true }); holeArbeit();
 }
 
@@ -528,18 +546,29 @@ async function hakeAb(liste, { gezeigte = false } = {}) {
 
 /** Nach "Erledigt" zehn Sekunden lang ein grosser Knopf "Rückgängig": ein falscher Klick ist sofort wieder gut. */
 const RUECK_MS = 10_000;
-/** `abwesend`: entfernte Abwesenheit {person, von, bis}; "Rückgängig" traegt sie wieder ein (CC-RUNDGANG A10). */
-function rueckgaengigAnbieten(text, liste, { abwesend = null } = {}) {
-  const r = { text, liste, abwesend };
+/**
+ * `abwesend`: entfernte Abwesenheit {person, von, bis}; "Rückgängig" traegt sie wieder ein (CC-RUNDGANG A10).
+ * `korb`: Kennung des Servers fuer genau diese eben weggeworfene Mail; "Rückgängig" legt sie zurueck (CC-RUNDGANG B7).
+ */
+function rueckgaengigAnbieten(text, liste, { abwesend = null, korb = null } = {}) {
+  const r = { text, liste, abwesend, korb };
   post.rueck = r;
   zeichne();
   setTimeout(() => { if (post.rueck === r) { post.rueck = null; zeichne(); } }, RUECK_MS);
 }
 async function rueckgaengig() {
   const r = post.rueck;
-  if (!r || !werBinIch()) return;
+  // Wegwerfen geht auch ohne "Ich bin" (Werbung), dann auch das Zuruecknehmen.
+  if (!r || (!werBinIch() && !r.korb)) return;
   post.rueck = null;
   zeichne();
+  if (r.korb) {
+    const x = await tu('post-verschieben', { aktion: 'rueckgaengig', korb: r.korb, wer: werBinIch() || null }, y => `Rückgängig gemacht: Die Mail liegt wieder in „${y.nach}“.${y.standBleibt ? ' Beim Kunden hat inzwischen jemand etwas eingetragen, sein Stand bleibt. Bitte ansehen.' : ''}`, 'Rückgängig');
+    if (!x) return;
+    if (post.wahl && post.kunde) holeKunde(post.wahl);
+    holeOrdner(); holeListe({ still: true }); holeArbeit();
+    return;
+  }
   if (r.abwesend) {
     const x = await tu('post-abwesend', { aktion: 'setzen', ...r.abwesend, wer: werBinIch() }, () => `Wieder eingetragen: ${r.abwesend.person}.`, `Abwesenheit ${r.abwesend.person}`);
     if (!x) return;
@@ -612,6 +641,25 @@ function akteBlock(kunden = []) {
   if (!kunden?.length) return '';
   return `<div class="post-akte"><h2 class="post-gruppe">In der Kundenakte</h2><ul class="post-liste">${kunden.map(k => `<li class="post-akte-zeile"><span><strong>${esc(k.name)}</strong>${k.nummer ? ` · Bestellung ${esc(k.nummer)}` : ''}${k.adresse ? `<br><span class="small muted">${esc(k.adresse)}</span>` : ''}</span>
     <span class="post-knoepfe"><a class="btn btn-sm" href="#/kunden?kunde=${encodeURIComponent(kundenLinkWert(k.key))}">Kundenakte öffnen</a>${k.adresse && k.adresse !== post.q.toLowerCase() ? `<button type="button" class="btn btn-sm" data-post-adresse="${esc(k.adresse)}">Mails dieses Kunden</button>` : ''}</span></li>`).join('')}</ul></div>`;
+}
+
+/**
+ * Bis 860 px ist die linke Spalte zugeklappt, der Knopf nennt, was gerade offen ist (CC-RUNDGANG B6: vorher ein 220 px
+ * hoher Kasten zum Rollen). Breiter ist der Knopf unsichtbar und alles steht da (stile/post.css).
+ */
+function linkeSpalte() {
+  const o = post.ordner?.ordner?.find(x => (post.schluessel ? x.schluessel === post.schluessel : x.art === 'eingang'));
+  const jetzt = post.q ? 'Suche' : post.bereich ? BEREICHE.find(([art]) => art === post.bereich)?.[1] : o?.name;
+  // Eine Stoerung mit "Noch einmal versuchen" darf nie zugeklappt verschwinden.
+  const auf = post.ordnerAuf || Boolean(post.ordner?.fehler || post.arbeit?.fehler);
+  return `<button type="button" class="btn post-klappknopf" data-post-klappe aria-expanded="${auf}"><span><strong>${esc(jetzt || 'Ordner')}</strong> <span class="small muted">Aufgaben, Ordner, Nicht im Laden</span></span></button>
+    <div class="post-ordner-inhalt${auf ? '' : ' post-zu'}">${arbeitSpalte()}${ordnerSpalte()}</div>`;
+}
+/** Nach der Auswahl zuklappen und die Liste darunter zeigen: die Seite war in den Ordnern womoeglich weit gerollt. */
+function ordnerZu() {
+  if (!post.ordnerAuf) return;
+  post.ordnerAuf = false;
+  if (schmal()) queueMicrotask(() => document.querySelector('#main [data-post-rolle="ordner"]')?.scrollIntoView?.({ block: 'start' }));
 }
 
 function mailSpalte() {
@@ -788,7 +836,7 @@ export function viewPost() {
     ${briefHinweis(post.wahl, neuOffen())}
     ${post.rueck ? `<div class="notice post-rueck" role="status">${esc(post.rueck.text)} <button type="button" class="btn" data-post-rueck>Rückgängig</button></div>` : ''}
     <div class="post-raster${post.wahl || neuOffen() ? ' post-offen-mail' : ''}${post.bereich === 'start' && !post.q ? ' post-start' : ''}">
-      ${spalte('ordner', 'Aufgaben und Ordner', 'o', arbeitSpalte() + ordnerSpalte())}
+      ${spalte('ordner', 'Aufgaben und Ordner', 'o', linkeSpalte())}
       ${spalte('mails', 'Mails', `${post.bereich}|${post.schluessel}|${post.q}`, mailSpalte())}
       ${spalte('lesen', 'Mail', post.wahl || post.neu || '', `${post.wahl || neuOffen() ? '<button type="button" class="btn post-zurueck" data-post-zurueck>Zurück zur Liste</button>' : ''}${lesen()}`)}
       ${spalte('kunde', 'Kunde', post.wahl || '', kundenSpalte())}
@@ -816,6 +864,7 @@ export function postKlick(e) {
   if (von('data-post-rueckruf-auf')) { post.rueckruf = post.rueckruf === post.kunde?.vorgang?.adresse ? null : post.kunde?.vorgang?.adresse || null; zeichne(); document.querySelector('#postRueckruf')?.focus(); return true; }
   if (von('data-post-rueckruf-zu')) { Object.assign(post, { rueckruf: null, rueckrufTag: null }); zeichne(); return true; }
   if (von('data-post-rueck')) { rueckgaengig(); return true; }
+  if (von('data-post-klappe')) { post.ordnerAuf = !post.ordnerAuf; zeichne(); return true; }
   if (von('data-post-abwesend-auf')) { post.abwesendOffen = !post.abwesendOffen; zeichne(); return true; }
   if (von('data-post-abwesend-setzen')) { abwesendSetzen(); return true; }
   if ((el = von('data-post-abwesend-weg'))) { abwesendWeg(el.dataset.postAbwesendWeg); return true; }
@@ -824,7 +873,7 @@ export function postKlick(e) {
   if (von('data-post-ungelesene')) { Object.assign(post, { bereich: null, schluessel: '', ungelesen: true, wahl: null, mail: null, kunde: null }); holeListe(); return true; }
   if (von('data-post-ungelesen')) { markiere(post.wahl, false); return true; }
   if ((el = von('data-post-korb'))) { verschiebe(el.dataset.postKorb); return true; }
-  if ((el = von('data-post-bereich'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: null, bereich: el.dataset.postBereich, gruppe: el.dataset.postGruppeWahl || 'aktuell', q: '', wahl: null, mail: null, kunde: null }); zeichne(); return true; }
+  if ((el = von('data-post-bereich'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: null, bereich: el.dataset.postBereich, gruppe: el.dataset.postGruppeWahl || 'aktuell', q: '', wahl: null, mail: null, kunde: null }); ordnerZu(); zeichne(); return true; }
   if ((el = von('data-post-gruppe'))) { Object.assign(post, { gruppe: el.dataset.postGruppe, wahl: null, mail: null, kunde: null }); zeichne(); return true; }
   if ((el = von('data-post-haken'))) { const v = (gezeigt || post.arbeit)?.vorgaenge?.find(x => x.adresse === el.dataset.postHaken); if (v) hakeAb([v], { gezeigte: true }); return true; }
   if ((el = von('data-post-alle'))) {
@@ -840,12 +889,23 @@ export function postKlick(e) {
   }
   if ((el = von('data-post-adresse'))) { document.querySelector('#postSuche').value = el.dataset.postAdresse; Object.assign(post, { q: el.dataset.postAdresse, wahl: null, mail: null, kunde: null }); holeListe(); return true; }
   if ((el = von('data-post-mail'))) { if (!post.wahl && !neuOffen()) post.listeY = { y: globalThis.scrollY ?? 0, liste: listeKennung() }; oeffne(el.dataset.postMail, null, { springen: true }); return true; }
-  if ((el = von('data-post-ordner'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: null, bereich: null, ungelesen: false, schluessel: el.dataset.postOrdner, q: '', wahl: null, mail: null, kunde: null }); holeListe(); return true; }
+  if ((el = von('data-post-ordner'))) { const s = document.querySelector('#postSuche'); if (s) s.value = ''; Object.assign(post, { neu: null, bereich: null, ungelesen: false, schluessel: el.dataset.postOrdner, q: '', wahl: null, mail: null, kunde: null }); ordnerZu(); holeListe(); return true; }
   if (von('data-post-mehr')) { if (!post.laedtMehr) holeListe({ mehr: true }); return true; }
   if (von('data-post-suche-weg')) { document.querySelector('#postSuche').value = ''; post.q = ''; if (post.bereich) zeichne(); holeListe(); return true; }
   if (von('data-post-zurueck')) { Object.assign(post, { neu: null, wahl: null, mail: null, kunde: null }); zeichne(); zurListe(); return true; }
   if (von('data-post-neu')) { if (post.ordner?.fehler) { post.ordner = null; holeOrdner(); } if (post.arbeit?.fehler) { post.arbeit = null; holeArbeit(); } if (post.liste?.fehler) holeListe(); if (post.mail?.fehler) oeffne(post.wahl); return true; }
   return false;
+}
+
+/**
+ * Von einer anderen Ansicht aus (Angebote nachfassen): Ladenpost oeffnen und nach dem Kunden suchen. Gesucht wird wie im
+ * Suchfeld, nur im Laden-Postfach; der Begriff steht nicht in der Adresszeile.
+ */
+export function postSuchen(q) {
+  Object.assign(post, { neu: null, q: String(q || '').trim(), liste: null, wahl: null, mail: null, kunde: null });
+  // Noch nie offen: viewPost holt Ordner, Arbeit und Liste selbst.
+  if (post.ordner || post.laedtListe) holeListe();
+  location.hash = '#/post';
 }
 
 export function postAbsenden(e) {

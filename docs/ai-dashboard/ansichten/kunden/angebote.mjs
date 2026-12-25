@@ -11,6 +11,7 @@ import { emptyState, stoerungState } from '../../bausteine/karten.mjs';
 import { istNurLesend } from '../../kern/sitzung.mjs';
 import { angebotAdminLink, angebotNachricht, angebotVollstaendig, whatsappLink } from '../../lib/angebot-nachricht.mjs';
 import { kunden } from './gemeinsam.mjs';
+import { postSuchen } from '../post.mjs';
 import { lexwareKennzahlen, LEXWARE_SORTIERUNG } from '../../lib/lexware-kennzahlen.mjs';
 import { ABSAGE_GRUENDE, CHANCE_LABEL, NACHFASS_KNOEPFE, NACHFASS_LABEL, geaenderteFelder, heuteAnrufen, mailStandAlt, erkennungText, ohneAdresseText, dranText, wartetText, nachfassFaelligZahl, nachfassMailLink, telefonLink, vorgangReihe } from '../../lib/angebote-nachfassen.mjs';
 
@@ -81,8 +82,8 @@ export function warumText(v) {
 
 function ergebnisKnoepfe(v) {
   if (istNurLesend()) return '';
-  const knopf = st => `<button type="button" class="btn btn-sm${v.status === st ? ' btn-primary' : ' btn-ghost'}" data-lexware-nachfass="${esc(v.id)}" data-status="${st}" aria-pressed="${v.status === st}">${esc(NACHFASS_LABEL[st])}</button>`;
-  const absage = `<select class="btn btn-sm btn-ghost" data-lexware-absage="${esc(v.id)}" aria-label="Abgesagt mit Grund vermerken">
+  const knopf = st => `<button type="button" class="btn btn-sm${v.status === st ? ' btn-primary' : ''}" data-lexware-nachfass="${esc(v.id)}" data-status="${st}" aria-pressed="${v.status === st}">${esc(NACHFASS_LABEL[st])}</button>`;
+  const absage = `<select class="btn btn-sm" data-lexware-absage="${esc(v.id)}" aria-label="Abgesagt mit Grund vermerken">
       <option value="">Abgesagt, weil …</option>
       ${Object.entries(ABSAGE_GRUENDE).map(([k, t]) => `<option value="${esc(k)}">${esc(t)}</option>`).join('')}
     </select>`;
@@ -101,10 +102,13 @@ function nachfassZeile(v) {
   const tel = telefonLink(v.telefon);
   // Schreibt der Kunde, braucht er eine Antwort auf seine Mail, keinen Nachfass-Standardtext.
   const mail = v.stufe === 'wartet_auf_uns' ? null : nachfassMailLink(v);
+  // Seine Mail liegt im Laden-Postfach: gesucht wird nur dort, mit der Adresse aus Lexware, sonst mit dem Namen.
+  const suche = v.stufe === 'wartet_auf_uns' ? String(v.email || v.kunde || '').trim() : '';
   const weitere = v.weitere.length ? ` <span class="small muted">+${v.weitere.length} weitere (${esc(v.weitere.join(', '))})</span>` : '';
   const kontakt = [
     tel ? `<a class="btn btn-sm" href="${esc(tel)}">Anrufen ${esc(v.telefon)}</a>` : '',
-    mail ? `<a class="btn btn-sm" href="${esc(mail)}" title="Öffnet Ihr Mailprogramm mit fertigem Text. Abschicken tun Sie selbst.">E-Mail vorbereiten</a>` : '',
+    mail ? `<a class="btn btn-sm" href="${esc(mail)}" title="Öffnet dein Mailprogramm mit fertigem Text. Abschicken tust du selbst.">E-Mail vorbereiten</a>` : '',
+    suche.length >= 3 ? `<button type="button" class="btn btn-sm" data-lexware-post="${esc(suche)}">In der Ladenpost suchen</button>` : '',
     v.url ? `<a class="btn btn-sm btn-ghost" href="${esc(v.url)}" target="_blank" rel="noopener">In Lexware öffnen ↗</a>` : '',
   ].filter(Boolean).join('');
   const ohneKontakt = !tel && !mail ? '<div class="small muted">Telefon und E-Mail stehen im Angebot in Lexware.</div>' : '';
@@ -168,12 +172,14 @@ function lexwareBlock() {
   const alt = mailStandAlt(d.abgleich);
   const ohneAdresse = [erkennungText(d.abgleich), ohneAdresseText(d.abgleich)].filter(Boolean).join(' ');
   const abgleichHinweis = (d.abgleich?.fehler?.length ? `<p class="notice warn small">${esc(d.abgleich.fehler.join(' · '))}</p>` : '')
-    + (alt ? `<p class="notice warn small">Mails: Stand von ${esc(fmtDateTime(alt))} – neuere Kundenmails fehlen noch.</p>` : '')
-    + (ohneAdresse ? `<p class="small muted">${esc(ohneAdresse)}</p>` : '');
+    + (alt ? `<p class="notice warn small">Mails: Stand von ${esc(fmtDateTime(alt))} – neuere Kundenmails fehlen noch.</p>` : '');
   return `
     <h2 style="margin:0 0 6px">Angebote nachfassen</h2>
-    <p class="small muted" style="margin:0 0 10px">Hier steht, welcher Kunde heute dran ist, warum, und wer sich kümmert – je Kunde das höchste offene Angebot aus Lexware (Stand ${esc(fmtDateTime(d.stand))}). Ganz oben stehen Kunden, die uns geschrieben haben und noch auf Antwort warten. Was Sie hier vermerken, ändert in Lexware nichts und verschickt nichts.</p>
+    <p class="small muted" style="margin:0 0 10px">Hier steht, welcher Kunde heute dran ist und warum (Lexware, Stand ${esc(fmtDateTime(d.stand))}).</p>
     ${abgleichHinweis}
+    <details class="nachfass-erklaerung small muted"><summary>So liest du die Liste, und was sie nicht sieht</summary>
+      <p>Je Kunde steht hier das höchste offene Angebot. Ganz oben stehen Kunden, die uns geschrieben haben und noch auf Antwort warten. Was du hier vermerkst, ändert in Lexware nichts und verschickt nichts.</p>
+      ${ohneAdresse ? `<p>${esc(ohneAdresse)}</p>` : ''}</details>
     ${lexwareKennzahlZeile(d, sortierung)}
     ${gruppe(`Heute anrufen – die ${karten.length === 1 ? 'wichtigste' : `${karten.length} wichtigsten`}`, karten, { offen: true, leer: 'Heute ist bei keinem Kunden Nachfassen dran.' })}
     ${gruppe('Weitere, die heute dran sind', sortiereVorgaenge(rest, sortierung))}
@@ -224,6 +230,8 @@ export function lexwareKlick(e) {
     lexwareVermerken({ id: b.dataset.lexwareNachfass, status: b.dataset.status }, b.dataset.status === 'offen' ? 'Wieder geöffnet' : `Vermerkt: ${NACHFASS_LABEL[b.dataset.status]}`);
     return true;
   }
+  const p = e.target.closest('[data-lexware-post]');
+  if (p) { e.preventDefault(); postSuchen(p.dataset.lexwarePost); return true; }
   const f = e.target.closest('[data-lexware-felder-speichern]');
   if (f) {
     e.preventDefault();

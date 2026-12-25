@@ -89,7 +89,7 @@ export function pruefstand({ haupt = null, ablageFehlt = false, akte = [], kunde
       await vorher?.(korb ? 'papierkorb' : 'ordner');
       s.mails.delete(id);
       s.mails.set(`${id}-${ziel}`, { ...m, id: `${id}-${ziel}`, ordner: ziel });
-      return { nach: ziel, art: korb ? 'papierkorb' : 'ordner' };
+      return { nach: ziel, art: korb ? 'papierkorb' : 'ordner', ...(s.ohneKennung ? {} : { id: `${id}-${ziel}`, von: m.ordner }) };
     },
     markiereGelesen: async () => {},
   };

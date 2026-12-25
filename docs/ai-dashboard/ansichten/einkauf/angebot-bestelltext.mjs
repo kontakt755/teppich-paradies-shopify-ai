@@ -47,7 +47,7 @@ export function angebotKarte(a, nr = 0) {
   const zumSchreiben = a.unklar.filter(u => u.vorlage);
   return `<section class="card" style="margin-bottom:14px">
     <h2 style="margin:0">${esc(a.nummer)} · ${esc(a.kunde || 'ohne Kundennamen')}</h2>
-    <p class="small muted">Angebot vom ${esc(fmtDate(a.datum))} · ${esc(ERGEBNIS[a.ergebnis] || a.ergebnis)}</p>
+    <p class="small muted">Angebot vom ${esc(fmtDate(a.datum))} · ${a.ergebnis === 'teilweise' ? `<span class="badge gap">${esc(ERGEBNIS.teilweise)}</span>` : esc(ERGEBNIS[a.ergebnis] || a.ergebnis)}</p>
     <div class="notice warn"><ul>${a.hinweise.map(h => `<li>${esc(h)}</li>`).join('')}</ul></div>
     ${a.unklar.length ? `<h3 style="margin:18px 0 4px">Unklar – von Hand klären</h3><ul>${a.unklar.map(u => `<li>${esc(u.name)}${esc(menge(u))}: ${esc(u.grund)}${u.kandidaten?.length ? `<br><span class="small muted">Möglich: ${esc(u.kandidaten.join(' | '))}</span>` : ''}</li>`).join('')}</ul>` : ''}
     ${a.bestellungen.map((b, i) => `<h3 style="margin:18px 0 4px">${esc(b.name)}${b.ziel === 'kettler' ? ' · für unseren Kettler' : ''}</h3>
@@ -74,6 +74,6 @@ export function viewAngebotBestelltexte() {
   if (!daten.angebote?.length) return emptyState('Gerade kein angenommenes Angebot mit Ware zum Bestellen.', daten.hinweis || '') + ohneBestellungListe(daten.ohneBestellung);
   const zahl = e => daten.angebote.filter(a => a.ergebnis === e).length;
   return `<p class="small muted">Angenommene Angebote aus Lexware, Stand ${esc(fmtDateTime(daten.stand))}. Die Texte sind Vorschläge zum Kopieren: Hier wird nichts gesendet und nichts als bestellt eingetragen.${daten.hinweis ? ` ${esc(daten.hinweis)}` : ''}</p>
-    <p><strong>${zahl('vollstaendig')} vollständig, ${zahl('teilweise')} teilweise, ${zahl('unklar')} von Hand zu klären.</strong> Fertiges steht oben, Angebote mit Lieferantenpost am Ende.</p>
+    <p><strong>${zahl('vollstaendig')} vollständig, ${zahl('teilweise')} teilweise, ${zahl('unklar')} von Hand zu klären.</strong></p>
     ${daten.angebote.map(angebotKarte).join('')}${ohneBestellungListe(daten.ohneBestellung)}`;
 }
