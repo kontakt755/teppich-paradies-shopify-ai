@@ -21,7 +21,7 @@ import {
   sammle, sammleAbschnitte, meldeGezeigt, bewerte, entscheide, baueBericht, teile, leseZuletzt, schreibeZuletzt, leseDienstZustand,
   schreibeDienstZustand, leseTelegram, sendeTelegram, ohneToken, berichtPfad, sekretaerDir, schreibeDatei,
 } from '../lib/sekretaer.mjs';
-import { technikAlarm, alarmText, alarmStatusText, leseAlarmKonfig, leseAlarmZustand, alarmZustandPfad } from '../lib/technik-alarm.mjs';
+import { technikAlarm, alarmText, macText, alarmStatusText, leseAlarmKonfig, leseAlarmZustand, alarmZustandPfad } from '../lib/technik-alarm.mjs';
 
 /** Ersatzweg: Mac-Mitteilung (nur die Kopfzeile) und private Datei mit dem ganzen Bericht. */
 function ablegen({ privat, jetzt, text, melde }) {
@@ -53,7 +53,7 @@ export async function technikAlarmLauf({ privat, jetzt, dienste, trocken, melde,
   const text = alarmText(ergebnis.zeilen, jetzt);
   try {
     if (konfig.empfaenger === 'mac') {
-      if (!melde('Technik-Alarm', ergebnis.zeilen.map(z => z.replace(/^- /, '')).join('; '))) throw new Error('Mac-Mitteilung nicht zugestellt');
+      if (!melde('Technik-Alarm', macText(ergebnis.zeilen))) throw new Error('Mac-Mitteilung nicht zugestellt');
     } else {
       const tg = leseTelegram(privat, telegramDateien);
       if (!tg.ok) throw new Error(tg.grund);

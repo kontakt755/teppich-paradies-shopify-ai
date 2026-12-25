@@ -16,14 +16,14 @@
  * Der Standardlauf (ohne --tage und --lieferanten, so laeuft der Dienst) merkt sich Fehlendes in
  * <privat>/routinen/dienste/postfach-zustellung-offen.json und meldet es weiter, bis es ankommt,
  * hoechstens MERK_TAGE Tage. Laeufe mit eigenem Zeitraum lassen dieses Gedaechtnis unberuehrt.
- * Exit 0 = alles da, 1 = es fehlt etwas,
+ * Exit 0 = alles da, 10 = es fehlt etwas (EXIT_BEFUND), 1 = Absturz,
  * 2 = Abruf nicht moeglich (Zugang fehlt, Server nicht erreichbar). Zugaenge liegen im Privatordner:
  * nachfassen/postfach.json (Gmail) und laden-postfach.json (IONOS), siehe laden-mails.mjs.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { privatDir, routinenDir } from '../lib/routinen.mjs';
+import { privatDir, routinenDir, EXIT_BEFUND } from '../lib/routinen.mjs';
 import { lesePostfach } from '../lib/nachfass-versand.mjs';
 import { leseLadenZugang, ladenPostfachPfad } from '../lib/laden-mails.mjs';
 import { vergleiche, erwartetAusGmail, erwartetAusGmailLieferanten, angekommenAusLaden, berichtText, mitEinemNeuversuch, STANDARD_TAGE, MERK_TAGE,
@@ -108,11 +108,11 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   }
   console.log(a.json ? JSON.stringify(erg, null, 2) : berichtText(erg));
   if (erg.fehlend.length) {
-    // Letzte Zeile auf stderr = Hinweis des Befunds im Control Center (dienst-status.mjs --befund 1: gelb, nicht rot).
+    // Letzte Zeile auf stderr = Hinweis des Befunds im Control Center (dienst-status.mjs --befund 10: gelb, nicht rot).
     const f = erg.fehlend[0];
     console.error(`${erg.fehlend.length} Weiterleitung(en) fehlen bei verkauf@, z. B. ${String(f.betreff || '').slice(0, 80)}`);
   }
-  return erg.fehlend.length ? 1 : 0;
+  return erg.fehlend.length ? EXIT_BEFUND : 0;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main().then(c => process.exit(c));

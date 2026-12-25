@@ -883,6 +883,12 @@ export function schreibStatus(privat, id, neu, jetzt = new Date()) {
 }
 
 /**
+ * Exit-Code eines Dienstes fuer "Lauf sauber, aber etwas gefunden" (dienst-status.mjs --befund). Bewusst nicht 1:
+ * mit 1 endet Node auch bei jedem unbehandelten Fehler, und ein Absturz galt dann als erfolgreicher Lauf.
+ */
+export const EXIT_BEFUND = 10;
+
+/**
  * Fuer /api/shopwache/status: jede eingerichtete Routine mit ihrem letzten Stand. `stumm`:
  * seit `stummNachMin` Minuten im Zeitfenster kein erfolgreicher Lauf (gezaehlt ab dem letzten
  * Erfolg, frueher nicht als ab der Einrichtung) - deckt nie gestartete, haengende und dauernd

@@ -4,11 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  technikAlarm, alarmText, leseAlarmKonfig, imFenster, istTechnikStoerung, alarmKonfigPfad, alarmZustandPfad, WICHTIGE_DIENSTE,
+  technikAlarm, alarmText, macText, leseAlarmKonfig, imFenster, istTechnikStoerung, alarmKonfigPfad, alarmZustandPfad, WICHTIGE_DIENSTE,
 } from '../lib/technik-alarm.mjs';
 import { technikAlarmLauf, main } from '../scripts/sekretaer.mjs';
 import { STATUS_DATEIEN, liesStatus } from '../lib/routinen.mjs';
-import { mitteilung } from '../lib/mac-mitteilung.mjs';
+import { mitteilung, MITTEILUNG_MAX } from '../lib/mac-mitteilung.mjs';
 
 // Nur synthetische Daten; es wird nie gesendet (melde/holen sind Attrappen).
 // Mittwoch, 02.12.2026: 09:00 Berlin = 08:00 UTC.
@@ -93,6 +93,10 @@ test('Empfänger: Voreinstellung ist die Mac-Mitteilung (q-chat-17, 25.12.2026);
   for (const ein of [{ empfaenger: 'mac' }, { empfaenger: 'inhaber' }, { empfaenger: 'telegram', chatId: '-100123' }, { empfaenger: 'aus' }]) {
     fs.writeFileSync(alarmKonfigPfad(privat), JSON.stringify(ein));
     assert.deepEqual(leseAlarmKonfig(privat), ein);
+  }
+  for (const aus of ['Aus', ' AUS ']) {
+    fs.writeFileSync(alarmKonfigPfad(privat), JSON.stringify({ empfaenger: aus }));
+    assert.deepEqual(leseAlarmKonfig(privat), { empfaenger: 'aus' }, 'Schreibweise schaltet nicht ein');
   }
   for (const kaputt of ['{"empfaenger":"telegram"}', '{"empfaenger":"alle"}', 'kaputt', '{}']) {
     fs.writeFileSync(alarmKonfigPfad(privat), kaputt);
@@ -224,4 +228,20 @@ test('Lauf: Telegram-Empfänger; misslingt das Senden, versucht es der nächste 
   assert.equal(gesendet[0].chat_id, '4242', 'an den eingestellten Chat, nicht den des Inhabers');
   fs.writeFileSync(alarmKonfigPfad(privat), '{"empfaenger":"aus"}');
   assert.equal(await technikAlarmLauf({ ...deps, jetzt: MI(13, 20) }), 'aus');
+});
+
+test('Mac-Mitteilung bei vielen Ausfällen: Anzahl zuerst, ganze Namen, Rest gezählt - nichts wird abgeschnitten', async () => {
+  const privat = tmp();
+  const ids = Object.keys(WICHTIGE_DIENSTE).filter(id => id !== 'muster-versand').slice(0, 6);
+  const dienste = ids.map((id, i) => ({ ...sync(false, MI(8).toISOString(), 'exit'), id, titel: `Dienst ${i + 1} mit einem recht langen Titel im Control Center` }));
+  const texte = [];
+  const melde = (t, x) => mitteilung(t, x, { ausfuehren: (_b, args) => texte.push(args.at(-1)) });
+  assert.equal(await technikAlarmLauf({ privat, dienste, trocken: false, melde, holen: null, aus: () => {}, fehler: () => {}, jetzt: MI(12, 20) }), 'gesendet');
+  assert.equal(texte.length, 1);
+  assert.match(texte[0], /^6 Dienste gestört \(Details: Control Center\): Dienst 1 /);
+  assert.ok(texte[0].length <= MITTEILUNG_MAX);
+  const genannt = (texte[0].match(/Center \(exit\)/g) || []).length;
+  assert.equal(genannt + Number(texte[0].match(/; \+(\d+) weitere$/)[1]), 6, texte[0]);
+  assert.equal(macText(['- gestört seit 3 Std.: A (alt)', '- wieder in Ordnung: B (war 4 Std. gestört)']), '1 Dienst gestört, 1 wieder in Ordnung (Details: Control Center): A (alt)');
+  assert.equal(macText(['- wieder in Ordnung: A', '- wieder in Ordnung: B']), '2 wieder in Ordnung (Details: Control Center): A; B');
 });

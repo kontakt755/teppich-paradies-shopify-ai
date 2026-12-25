@@ -6,11 +6,14 @@
  */
 import { execFileSync } from 'node:child_process';
 
+/** Laenger zeigt macOS den Text nicht; Aufrufer mit Listen kuerzen selbst (macText in technik-alarm.mjs). */
+export const MITTEILUNG_MAX = 220;
+
 export function mitteilung(titel, text, { ausfuehren = execFileSync } = {}) {
   try {
     ausfuehren('osascript', [
       '-e', 'on run argv', '-e', 'display notification (item 2 of argv) with title "Teppich Paradies – Mac-Dienst" subtitle (item 1 of argv)', '-e', 'end run',
-      String(titel).slice(0, 80), String(text).slice(0, 220),
+      String(titel).slice(0, 80), String(text).slice(0, MITTEILUNG_MAX),
     ], { stdio: 'ignore', timeout: 10_000 });
     return true;
   } catch { return false; /* ohne Mitteilung bleibt das To-do im Control Center */ }

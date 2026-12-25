@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { main, leseArgumente, statusAusLauf, letzteZeile } from '../scripts/dienst-status.mjs';
-import { DIENST_HUELLEN, STATUS_DATEIEN, liesStatus, routinenStand } from '../lib/routinen.mjs';
+import { EXIT_BEFUND, DIENST_HUELLEN, STATUS_DATEIEN, liesStatus, routinenStand } from '../lib/routinen.mjs';
 
 const wurzel = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'dienst-status-'));
@@ -33,18 +33,36 @@ test('Status aus dem Lauf: Exit 0 ist Erfolg, sonst Grund aus der letzten Fehler
 });
 
 test('Befund: Exit-Code aus --befund bleibt ok, traegt Hinweis; ein sauberer Lauf loescht ihn', async () => {
-  assert.match(leseArgumente(['dienst-sicherung', '--ok', '0,1', '--befund', '1', '--', 'true']).fehler, /überschneiden/);
-  assert.deepEqual(leseArgumente(['dienst-sicherung', '--befund', '1', '--', 'true']).befund, [1]);
-  assert.deepEqual(statusAusLauf({ code: 1, fehlerRest: '2 Weiterleitung(en) fehlen bei verkauf@\n' }, [0], [1]),
-    { ok: true, exit: 1, art: null, meldung: '', befund: true, hinweis: 'Befund (Exit 1): 2 Weiterleitung(en) fehlen bei verkauf@' });
-  assert.equal(statusAusLauf({ code: 2 }, [0], [1]).ok, false, 'Abruf nicht moeglich bleibt eine Stoerung');
+  assert.match(leseArgumente(['dienst-sicherung', '--ok', '0,10', '--befund', '10', '--', 'true']).fehler, /überschneiden/);
+  assert.deepEqual(leseArgumente(['dienst-sicherung', '--befund', '10', '--', 'true']).befund, [10]);
+  assert.deepEqual(statusAusLauf({ code: 10, fehlerRest: '2 Weiterleitung(en) fehlen bei verkauf@\n' }, [0], [10]),
+    { ok: true, exit: 10, art: null, meldung: '', befund: true, hinweis: 'Befund (Exit 10): 2 Weiterleitung(en) fehlen bei verkauf@' });
+  assert.equal(statusAusLauf({ code: 2 }, [0], [10]).ok, false, 'Abruf nicht moeglich bleibt eine Stoerung');
   const privat = tmp();
-  assert.equal(await still(() => mainStill(['dienst-postfach-zustellung', '--befund', '1', '--', process.execPath, '-e', 'console.error("1 fehlt"); process.exit(1)'], { privat })), 1);
+  assert.equal(await still(() => mainStill(['dienst-postfach-zustellung', '--befund', '10', '--', process.execPath, '-e', 'console.error("1 fehlt"); process.exit(10)'], { privat })), 10);
   const s1 = liesStatus(privat, 'dienst-postfach-zustellung');
-  assert.deepEqual([s1.ok, s1.befund, s1.hinweis], [true, true, 'Befund (Exit 1): 1 fehlt']);
-  await still(() => mainStill(['dienst-postfach-zustellung', '--befund', '1', '--', process.execPath, '-e', ''], { privat }));
+  assert.deepEqual([s1.ok, s1.befund, s1.hinweis], [true, true, 'Befund (Exit 10): 1 fehlt']);
+  await still(() => mainStill(['dienst-postfach-zustellung', '--befund', '10', '--', process.execPath, '-e', ''], { privat }));
   const s2 = liesStatus(privat, 'dienst-postfach-zustellung');
   assert.deepEqual([s2.ok, s2.befund, s2.hinweis], [true, false, null]);
+});
+
+test('Absturz (Exit 1) ist nie ein Befund: Vorlagen und Skripte nutzen EXIT_BEFUND, --befund 1 wird abgelehnt', async () => {
+  assert.match(leseArgumente(['dienst-preisverlauf', '--befund', '1', '--', 'true']).fehler, /Absturz/);
+  for (const name of ['postfach-zustellung', 'preisverlauf']) {
+    const vorlage = fs.readFileSync(path.join(wurzel, 'operations', 'launchagents', `net.teppich-paradies.${name}.plist.vorlage`), 'utf8');
+    const argumente = [...vorlage.split('<array>')[1].split('</array>')[0].matchAll(/<string>(.*?)<\/string>/g)].map(m => m[1]);
+    const a = leseArgumente(argumente.slice(2));
+    assert.deepEqual([a.id, a.befund], [`dienst-${name}`, [EXIT_BEFUND]], name);
+    const skript = fs.readFileSync(path.join(wurzel, 'operations', 'scripts', `${name}.mjs`), 'utf8');
+    assert.match(skript, /(ausgabe =|\?) EXIT_BEFUND\b/, name);
+    // Unbehandelter Fehler in genau dieser Huelle: rot, kein Erfolg.
+    const privat = tmp();
+    const vorne = argumente.slice(2, argumente.indexOf('--') + 1);
+    assert.equal(await mainStill([...vorne, process.execPath, '-e', 'Promise.reject(new Error("Token abgelehnt"))'], { privat }), 1);
+    const s = liesStatus(privat, `dienst-${name}`);
+    assert.deepEqual([s.ok, s.art, s.letzterErfolg], [false, 'exit', undefined], name);
+  }
 });
 
 test('echter Lauf: Exit-Code bleibt, Status wird geschrieben, Erfolg rueckt letzterErfolg nach', async () => {
@@ -115,8 +133,6 @@ test('nachtraeglich ueberwacht (23.12.2026): alte Plist ohne Huelle meldet nicht
     const vorlage = fs.readFileSync(path.join(wurzel, 'social', 'launchagents', `net.teppich-paradies.${n}.plist.vorlage`), 'utf8');
     assert.match(vorlage, new RegExp(`dienst-status\\.mjs</string>\\s*<string>dienst-${n}</string>\\s*<string>--</string>`), n);
   }
-  const zustellung = fs.readFileSync(path.join(wurzel, 'operations', 'launchagents', 'net.teppich-paradies.postfach-zustellung.plist.vorlage'), 'utf8');
-  assert.match(zustellung, /dienst-postfach-zustellung<\/string>\s*<string>--befund<\/string>\s*<string>1<\/string>/, 'Befund statt Stoerung');
 });
 
 test('Sicherung: stumm nach 26 Stunden ohne Erfolg, nicht schon beim normalen Tagesabstand (NOTFALL R5)', () => {

@@ -21,6 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { berlinZeit } from './routinen.mjs';
 import { istLadenZu } from './ladentage.mjs';
+import { MITTEILUNG_MAX } from './mac-mitteilung.mjs';
 
 export const ALARM_NACH_STUNDEN = 3;
 /** Sendefenster (Stunde von einschliesslich, bis ausschliesslich) an Ladentagen; sonst wird gesammelt. */
@@ -58,7 +59,7 @@ export function leseAlarmKonfig(privat, { lies = fs.readFileSync } = {}) {
   }
   let j;
   try { j = JSON.parse(roh); } catch { return { empfaenger: EMPFAENGER_STANDARD, hinweis: 'technik-alarm.json ist kein gültiges JSON' }; }
-  const empfaenger = String(j?.empfaenger || '').trim();
+  const empfaenger = String(j?.empfaenger || '').trim().toLowerCase(); // "Aus" darf den Alarm nicht einschalten
   if (!EMPFAENGER.includes(empfaenger)) return { empfaenger: EMPFAENGER_STANDARD, hinweis: `unbekannter Empfänger "${empfaenger.slice(0, 20)}"` };
   if (empfaenger === 'telegram') {
     const chatId = typeof j.chatId === 'number' || typeof j.chatId === 'string' ? String(j.chatId).trim() : '';
@@ -169,4 +170,20 @@ export function alarmText(zeilen, jetzt = new Date()) {
   const [, mm, tt] = z.datum.split('-');
   const hat = zeilen.some(x => x.startsWith('- gestört'));
   return [`Technik-Alarm ${tt}.${mm}.: ${hat ? 'Dienst gestört' : 'Entwarnung'}`, '', ...zeilen, '', 'Details: Control Center (Heute) oder STAND.md'].join('\n');
+}
+
+/**
+ * Text der Mac-Mitteilung: eine Zeile wie sie ist; bei mehreren zuerst die Anzahl, dann so viele Dienste, wie ganz
+ * hineinpassen, und "+n weitere". So bleibt kein gemeldeter Dienst unerwaehnt, auch wenn macOS nur wenig Text zeigt.
+ */
+export function macText(zeilen, max = MITTEILUNG_MAX) {
+  if (zeilen.length === 1) return zeilen[0].replace(/^- /, '');
+  const gestoert = zeilen.filter(z => z.startsWith('- gestört'));
+  const gut = zeilen.length - gestoert.length;
+  const kopf = [gestoert.length ? `${gestoert.length} ${gestoert.length === 1 ? 'Dienst' : 'Dienste'} gestört` : null, gut ? `${gut} wieder in Ordnung` : null].filter(Boolean).join(', ');
+  const namen = (gestoert.length ? gestoert : zeilen).map(z => z.replace(/^- [^:]*: /, ''));
+  const mit = n => `${kopf} (Details: Control Center): ${[...namen.slice(0, n), ...(n < namen.length ? [`+${namen.length - n} weitere`] : [])].join('; ')}`;
+  let n = namen.length;
+  while (n > 0 && mit(n).length > max) n -= 1;
+  return mit(n);
 }

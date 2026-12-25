@@ -6,11 +6,12 @@
  * Stand-Datei, Sekretaer und `automationen:uebersicht` je Dienst den letzten Erfolg und melden
  * ihn als stumm, wenn er ausbleibt (nie gestartet, haengt, scheitert dauernd).
  *
- *   node operations/scripts/dienst-status.mjs <id> [--ok 0,2] [--befund 1] -- <befehl> [argumente …]
+ *   node operations/scripts/dienst-status.mjs <id> [--ok 0,2] [--befund 10] -- <befehl> [argumente …]
  *
  * `--befund`: Exit-Codes, die heissen "Lauf sauber, aber etwas gefunden" (Weiterleitung fehlt, Bezugspreis zu
  * hoch). Der Status bleibt ok (kein "Mac-Dienst gestört", kein Technik-Alarm), traegt aber `befund: true` und die
  * letzte Ausgabezeile als `hinweis`; das Control Center zeigt daraus ein gelbes To-do. Ein sauberer Lauf loescht beides.
+ * Ueblich ist EXIT_BEFUND (10, routinen.mjs). 1 ist verboten: so endet Node auch bei einem Absturz.
  *
  * `--ok`: Exit-Codes, die als sauberer Lauf gelten (Standard 0), z. B. wenn ein Befund schon
  * ueber die eigene Statusdatei des Dienstes gemeldet wird. Der Status sagt nur „Lauf sauber zu
@@ -40,6 +41,7 @@ export function leseArgumente(argv) {
     if (!codes.length || codes.some(n => !Number.isInteger(n) || n < 0)) return { fehler: `${a} braucht Exit-Codes, z. B. 0,2` };
     if (a === '--ok') ok = codes; else befund = codes;
   }
+  if (befund.includes(1)) return { fehler: '--befund 1 geht nicht: mit 1 endet Node auch bei einem Absturz (EXIT_BEFUND = 10 nehmen)' };
   if (befund.some(n => ok.includes(n))) return { fehler: '--ok und --befund überschneiden sich' };
   if (!STATUS_DATEIEN.some(s => s.id === id)) return { fehler: `Unbekannte Routine: ${id} (fehlt in STATUS_DATEIEN)` };
   return { id, ok, befund, befehl: argv[trenner + 1], argumente: argv.slice(trenner + 2) };
