@@ -42,27 +42,37 @@ const KANTE = html({ stangen: true, min_gesamt_cm: 300, max_stueck: 50, titel_ma
   { title: 'Treppenkante Test', options_with_values: [{ name: 'Farbe' }], service: { max_laenge_cm: 270, min_seite_cm: 20, bohrung: ['gebohrt'] } },
   { id: 11, price: 10, title: 'Silber', options: ['Silber'], service: { stange_cm: 270 } });
 
-async function mitSeite(browserTyp, executablePath, body, pruefung) {
+// Endet der Browser waehrend newPage(), antwortet Playwright nie (gemessen 25.12.2026). Ohne Obergrenze
+// haengt dann der ganze Lauf statt rot zu werden. Normal unter 2 s, unter Volllast wenige Sekunden.
+const LAUF_MS = 90_000;
+const mitFrist = (vorgang, ms) => {
+  let uhr;
+  return Promise.race([vorgang, new Promise((_, fehler) => { uhr = setTimeout(() => fehler(new Error(`Test nach ${ms / 1000} s nicht fertig`)), ms); })]).finally(() => clearTimeout(uhr));
+};
+
+async function mitSeite(browserTyp, executablePath, body, pruefung, { laufMs = LAUF_MS } = {}) {
   const browser = await browserTyp.launch({ executablePath });
-  try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-    const gesendet = [];
-    await page.route(`${BASIS}/**`, (route) => {
-      const { pathname } = new URL(route.request().url());
-      if (pathname === '/p') return route.fulfill({ contentType: 'text/html; charset=utf-8', body });
-      if (pathname.startsWith('/assets/')) return route.fulfill({ contentType: 'application/javascript', body: lesen(pathname.slice(1)) });
-      if (pathname === '/cart/add.js') { gesendet.push(JSON.parse(route.request().postData())); return route.fulfill({ contentType: 'application/json', body: '{"id":1}' }); }
-      return route.fulfill({ contentType: 'application/json', body: '{"items":[]}' });
-    });
-    await page.goto(`${BASIS}/p`);
-    // Wie ein Kunde: ins Feld tippen, Wert schreiben, Feld nicht verlassen.
-    const tippen = async (feld, wert) => {
-      await page.locator(feld).click();
-      await page.evaluate(() => document.activeElement.select());
-      await page.keyboard.type(wert);
-    };
-    return await pruefung({ page, gesendet, tippen, knopf: page.locator('[data-cta]') });
-  } finally { await browser.close(); }
+  try { return await mitFrist(aufSeite(browser, body, pruefung), laufMs); } finally { await browser.close(); }
+}
+
+async function aufSeite(browser, body, pruefung) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const gesendet = [];
+  await page.route(`${BASIS}/**`, (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === '/p') return route.fulfill({ contentType: 'text/html; charset=utf-8', body });
+    if (pathname.startsWith('/assets/')) return route.fulfill({ contentType: 'application/javascript', body: lesen(pathname.slice(1)) });
+    if (pathname === '/cart/add.js') { gesendet.push(JSON.parse(route.request().postData())); return route.fulfill({ contentType: 'application/json', body: '{"id":1}' }); }
+    return route.fulfill({ contentType: 'application/json', body: '{"items":[]}' });
+  });
+  await page.goto(`${BASIS}/p`);
+  // Wie ein Kunde: ins Feld tippen, Wert schreiben, Feld nicht verlassen.
+  const tippen = async (feld, wert) => {
+    await page.locator(feld).click();
+    await page.evaluate(() => document.activeElement.select());
+    await page.keyboard.type(wert);
+  };
+  return await pruefung({ page, gesendet, tippen, knopf: page.locator('[data-cta]') });
 }
 
 const WEGE = [
@@ -141,4 +151,8 @@ test('Treppenkante: ein Kommawert bleibt gesperrt und wird nicht aufgerundet', {
     assert.equal(await s.knopf.isEnabled(), false);
     assert.equal(await s.page.locator('[data-laenge]').inputValue(), '100.5');
   });
+});
+
+test('Gegenprobe: antwortet der Browser nie, endet der Test nach der Obergrenze rot', { skip: chromiumPfad ? false : 'kein Chromium vorhanden', timeout: 180_000 }, async () => {
+  await assert.rejects(mitSeite(chromium, chromiumPfad, KANTE, () => new Promise(() => {}), { laufMs: 50 }), /nicht fertig/);
 });
