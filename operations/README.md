@@ -2122,10 +2122,12 @@ Seit 2026-10-26:
 
 `npm run aufgaben:pruefen` (Dienst `net.teppich-paradies.aufgaben`, taeglich 9:30) prueft
 Betriebsaufgaben mit maschinell pruefbarer Vorgabe und legt faellige Wiederholungen an. Auch hier
-beginnt jede Logzeile (`aufgaben-waechter.log`) mit der Uhrzeit. Stand 26.10.2026 gibt es keine
-solche Aufgabe; alle 31 Laeufe meldeten „0 geprueft“. Den Dienst pausiert man ohne Loeschen mit
-`launchctl bootout gui/$(id -u)/net.teppich-paradies.aufgaben` (die Plist bleibt liegen). Wieder
-einschalten: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.teppich-paradies.aufgaben.plist`.
+beginnt jede Logzeile (`aufgaben-waechter.log`) mit der Uhrzeit. **Seit 25.12.2026 abgeschaltet**
+(Entscheidung des Inhabers): Keine Aufgabe hatte je eine pruefbare Vorgabe. Entladen mit
+`launchctl bootout` und gesperrt mit `launchctl disable`; Plist und Eintraege bleiben. Die
+Automationen-Uebersicht nennt ihn deshalb „nicht geladen“, das ist gewollt. Wieder einschalten:
+`launchctl enable gui/$(id -u)/net.teppich-paradies.aufgaben`, dann
+`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.teppich-paradies.aufgaben.plist`.
 
 ## Warenkorb-Wache (Werkbank w-746)
 
