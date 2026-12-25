@@ -164,7 +164,7 @@ export function bewerte(sammlung, { jetzt = new Date(), zuletzt = null, dienstZu
       else if (laeufe >= DIENST_ENTPRELLUNG_LAEUFE) add(`dienst:${r.id}`, `Dienst gestört: ${r.titel}${art}`);
     } else if (r.stumm) {
       const std = r.stummSeit ? Math.max(1, Math.round((jetzt.getTime() - Date.parse(r.stummSeit)) / 3_600_000)) : null;
-      add(`stumm:${r.id}`, `Dienst stumm: ${r.titel}${std ? ` (seit ${std} Std.)` : ''}`);
+      add(`stumm:${r.id}`, `${r.leer ? 'Dienst läuft, verarbeitet aber nichts' : 'Dienst stumm'}: ${r.titel}${std ? ` (seit ${std} Std.)` : ''}`);
     }
   }
 

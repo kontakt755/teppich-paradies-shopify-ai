@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { leerlauf } from './leerlauf.mjs';
 
 export const STANDARD_PRIVAT_DIR = path.join(os.homedir(), 'teppich-paradies-analyse');
 
@@ -896,6 +897,10 @@ export function routinenStand(privat = privatDir(), { jetzt = new Date(), agents
       stumm, stummSeit: stumm ? bezug.toISOString() : null,
       stummText: stumm ? `${erfolg ? `seit ${stunden} Stunden kein erfolgreicher Lauf` : 'seit der Einrichtung noch kein erfolgreicher Lauf'}${hinweis ? ` (zuletzt: ${hinweis})` : ''}` : null,
     });
+    // Laeuft und meldet ok, verarbeitet aber seit Tagen nichts: fuer alle Leser dasselbe wie stumm, mit eigenem Text.
+    const zeile = liste.at(-1);
+    const leer = zeile.ok && !zeile.stumm ? leerlauf(privat, def.id, { eingerichtet, jetzt }) : null;
+    if (leer) Object.assign(zeile, { stumm: true, leer: true, stummSeit: leer.seit, stummText: leer.text });
   }
   return liste;
 }

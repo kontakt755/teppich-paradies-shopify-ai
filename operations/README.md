@@ -2365,6 +2365,16 @@ Die letzte Zeile „Auffällig: …“ nennt Dienste mit Exit ≠ 0 (ein laufend
 Dienste, Dienste ohne Erfolg seit mehr als zwei Takten (längste Lücke der Plist; bei Diensten mit Zeitfenster entscheidet nur
 „stumm“) und abgelaufene Einmal-Aufgaben. Dienste ohne Statusdatei zeigen „keine Statusdatei“ statt eines Erfolgszeitpunkts.
 
+### Dienst läuft, verarbeitet aber nichts (seit 25.12.2026)
+
+„Nichts Neues“ ist für einen Dienst ein Erfolg, auch wenn in Wahrheit ein Suchfilter oder ein Label nicht mehr greift.
+`lib/leerlauf.mjs` (Test `tests/leerlauf.test.mjs`) misst deshalb bei vier Diensten, wann sie zuletzt wirklich etwas verarbeitet
+haben: Lieferbelege und Entwürfe (Meldung nach mehr als 4 vollen Ladentagen), Nachfass-Mails (5), Service-Anfragen (15).
+Schließtage zählen nicht mit. `routinenStand` meldet den Dienst dann als `stumm` mit `leer: true` und eigenem Text; Control
+Center, Stand-Datei, Sekretär und `automationen:uebersicht` zeigen ihn damit wie einen ausgefallenen. Kommt eine Meldung zu
+Unrecht (wirklich nichts zu tun), die Frist `maxLadentage` am Dienst anheben. Bewusst ohne Prüfung: Dienste, bei denen
+Leerlauf normal ist (Belege-Ordner in der Dropbox, Google-Bewertungen, Abwesenheit).
+
 ## Vorpruefungen geplanter Aufgaben (Audit Nr. 18, 04.12.2026)
 
 Geplante Aufgaben der Claude-App kosten bei jedem Start Kontext und Wochenkontingent, auch wenn nichts zu tun ist. Nach dem
