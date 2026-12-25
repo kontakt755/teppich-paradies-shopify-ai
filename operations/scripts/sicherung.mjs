@@ -79,6 +79,9 @@ export const SICHERUNGSPFADE = Object.freeze([
   // Ladenpost: Notizen und Staende je Kunde, Sendekennungen gegen Doppelversand, Versand je Empfaenger
   // (Rueckfrage vor dem Senden), Signatur, wer nicht im Laden ist - nur hier.
   'ladenpost-vorgaenge.json', 'ladenpost-gesendet.json', 'ladenpost-versand.json', 'ladenpost-signatur.txt', 'ladenpost-bausteine.json', 'ladenpost-abwesend.json',
+  // ... wann die Uebersicht zuletzt offene Mails gemerkt hat (ohne sie faellt eine lange Luecke nicht auf) und der Schalter
+  // der KI-Vorschlaege. Fehlten bis 24.12.2026, weil der Ablagen-Test `dir()` und Dateinamen als Konstante nicht erkannte.
+  'ladenpost-uebersicht.json', 'ladenpost-ki.json',
   // Laden-Ansicht (operations/lib/laden.mjs): Personen, wer was uebernommen hat, von Hand angelegte To-dos und
   // "telefonisch erledigt" - nur hier. Fehlten bis 23.12.2026, weil der Ablagen-Test `privat(dir)` nicht erkannte.
   'laden-personen.json', 'laden-zustaendig.json', 'laden-aufgaben.json', 'laden-telefonisch.json',
@@ -198,6 +201,8 @@ export const SICHERUNGSPFADE = Object.freeze([
   // Lieferanten-Stammdaten (Bestellweg, Ansprechperson, Kundennummer), die Basisadresse von
   // Lieferant A und die privaten Versandtarife - von Hand gepflegt, nirgends sonst.
   'lieferanten/stammdaten.json',
+  // Von Hand gepflegte Namenslisten und Ausnahmen (scripts/vertraulich-guard.mjs, masstepich:guard): nur hier.
+  'lieferanten/weitere-namen.json', 'vertraulich-guard.json', 'kettelservice/masstepich-konfig.json',
   // Lagerware-Regeln (#1995, operations/lib/lagerware.mjs): von Hand gepflegt, nur hier - fehlt die Datei,
   // geht Ware aus der eigenen Rolle wieder als Bestellung an den Lieferanten.
   'lieferanten/lagerware.json',
@@ -223,6 +228,10 @@ export const SICHERUNGSPFADE = Object.freeze([
   // Stoerungsverlauf der Shop-Wache (Beginn, Ende, Seiten).
   'shopwache/verlauf.jsonl',
   'shopwache/warenkorb-verlauf.jsonl',
+  // SEO-Monitor: Ruhezeiten und Ausschlussliste von Hand gepflegt; Monatsdateien loescht Google nach 16 Monaten.
+  'seo-monitor/ruhezeiten.json',
+  'seo-monitor/rankingchancen-ausschluss.csv',
+  'seo-monitor/monate',
   // Abzug der Mac-Dienste (~/Library/LaunchAgents/net.teppich-paradies.*.plist), den jeder Lauf
   // vor dem Archivieren auffrischt (dienstPlistsAbziehen). Vier davon gibt es ohne Vorlage im
   // Repository (Dashboard, Shop-Wache, Aufgabenwaechter, Lieferantenseiten).
@@ -265,6 +274,7 @@ export const NICHT_GESICHERT = Object.freeze({
   'stand-datei/dienst-zustand.json': 'Entprellung der Stand-Datei (Fehllaeufe je Dienst) - der naechste Lauf baut sie neu auf',
   'sekretaer/technik-alarm-zustand.json': 'Merker des Technik-Alarms (laufende Stoerungen, gemeldet) - schlimmstenfalls kommt ein Alarm doppelt',
   'eingang.json': 'Mails fuer einen Lauf der Antwort-Entwuerfe (Kundendaten) - wird nach dem Lauf geloescht, die Mails bleiben im Postfach',
+  'entscheidungen.json': 'Antwort der KI auf eingang.json im Arbeitsordner desselben Laufs (entwuerfe-lokal.mjs) - danach wertlos',
   gel: 'CSV-Dateien fuer den GEL-Import (gel-portal.mjs) - aus den Bestellungen jederzeit neu erzeugbar',
   'chat-waechter': 'Merkzettel des Chat-Waechters (letzter Lauf, wartende Chats) - der naechste Lauf baut ihn neu auf',
   musterkunden: 'woechentliche Liste aus Shopify (Personendaten), jederzeit neu erzeugbar',
@@ -311,7 +321,13 @@ export const NICHT_GESICHERT = Object.freeze({
   'verbrauch': 'Claude-Verbrauch - wird neu gerechnet',
   'shopwache/status.json': 'stuendlich neu (Shop-Wache)',
   'shopwache/warenkorb.json': 'taeglich neu (Warenkorb-Wache); der Verlauf liegt in warenkorb-verlauf.jsonl',
+  'seo-monitor/zugang.json': 'Zugang zur Search Console - neu anmelden (npm run -s seo:monitor -- --anmelden)',
+  'seo-monitor/export': 'Exporte der Search Console - dort jederzeit neu zu holen',
+  'seo-monitor/abruf': 'Abruf der Search Console - der naechste Lauf holt ihn neu (npm run -s seo:monitor -- --abrufen)',
+  'seo-monitor/suchvolumen.json': 'Kopie der Suchvolumen-Liste aus der Keyword-Recherche',
+  'seo-monitor/auswertung.json': 'Ergebnis des SEO-Monitors - jeder Lauf rechnet es neu',
   'ausschreibungen/status.json': 'woechentlich neu; danach gelten alle Treffer einmal als neu',
+  'ausschreibung-paket/status.json': 'Laufstand des Vorbereitungspakets - der naechste Suchlauf schreibt ihn neu',
   'produktpruefung/status.json': 'stuendlich neu (Datenstand-Dienst); danach gelten alle Befunde einmal als neu',
   'routinen': 'Laufstand der Mac-Dienste; Auftragstexte liegen in den App-Aufgaben',
   'betrieb-nachziehen.json': 'Stand des Nachziehens - entsteht neu',

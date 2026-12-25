@@ -3,7 +3,9 @@
  * Reiter "Service-Anfragen" im Control Center.
  *
  * Rein lokal unter $TP_PRIVAT_DIR/serviceanfragen.json (Namen, Telefonnummern),
- * nie im Repository. Gleiche Bauart wie rueckrufe.mjs: atomares Schreiben,
+ * nie im Repository. Zwei Schreiber (Dashboard-Dienst und Postfach-Abgleich):
+ * anlegen() und aendern() laufen unter der Dateisperre (dateisperre.mjs).
+ * Gleiche Bauart wie rueckrufe.mjs: atomares Schreiben,
  * nur eine FEHLENDE Datei gilt als leer - eine beschaedigte wirft, sonst
  * schriebe der naechste Klick eine Datei mit genau einem Eintrag.
  * Gesichert von `npm run daten:sichern` (SICHERUNGSPFADE).
@@ -13,8 +15,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { pruefeFelder, STATUS_LABEL, ServiceanfrageFehler } from '../../docs/ai-dashboard/lib/serviceanfragen.mjs';
+import { mitDateisperre } from './dateisperre.mjs';
 
 export { ServiceanfrageFehler };
+
+/** Ein anderer Vorgang schreibt gerade. Bewusst kein ServiceanfrageFehler: der Postfach-Abgleich merkt sich
+ * Eingabefehler als "geprueft" - eine Anfrage ginge verloren, statt beim naechsten Lauf angelegt zu werden. */
+export class ServiceanfragenGesperrt extends Error {}
+const allein = (datei, arbeit) => mitDateisperre(datei, arbeit, () => new ServiceanfragenGesperrt('Die Service-Anfragen werden gerade geschrieben – bitte gleich noch einmal versuchen.'));
 
 const VERLAUF_MAX = 30;
 
@@ -58,42 +66,50 @@ function naechsteId(eintraege) {
 export function anlegen(datei, roh, { actor, jetzt = new Date() } = {}) {
   if (!actor) throw new ServiceanfrageFehler('actor ist Pflicht');
   const felder = pruefeFelder(roh);
-  const alle = leseAlle(datei);
-  if (felder.mailId) {
-    const schon = alle.find(e => e.mailId === felder.mailId);
-    if (schon) return { eintrag: schon, doppelt: true };
-  }
-  const zeit = jetzt.toISOString();
-  const eintrag = {
-    id: naechsteId(alle), ...felder,
-    erstelltAm: zeit, erstelltVon: actor, aktualisiertAm: zeit, aktualisiertVon: actor,
-    verlauf: [{ wann: zeit, wer: actor, was: `angelegt (${STATUS_LABEL[felder.status]})` }],
-  };
-  alle.push(eintrag);
-  schreibeAlle(datei, alle);
-  return { eintrag, doppelt: false };
+  return allein(datei, () => {
+    const alle = leseAlle(datei);
+    if (felder.mailId) {
+      const schon = alle.find(e => e.mailId === felder.mailId);
+      if (schon) return { eintrag: schon, doppelt: true };
+    }
+    const zeit = jetzt.toISOString();
+    const eintrag = {
+      id: naechsteId(alle), ...felder,
+      erstelltAm: zeit, erstelltVon: actor, aktualisiertAm: zeit, aktualisiertVon: actor,
+      verlauf: [{ wann: zeit, wer: actor, was: `angelegt (${STATUS_LABEL[felder.status]})` }],
+    };
+    alle.push(eintrag);
+    schreibeAlle(datei, alle);
+    return { eintrag, doppelt: false };
+  });
 }
 
-/** Aendert die mitgeschickten Felder; ein Statuswechsel landet im Verlauf. */
-export function aendern(datei, id, roh, { actor, jetzt = new Date() } = {}) {
+/**
+ * Aendert die mitgeschickten Felder; ein Statuswechsel landet im Verlauf. `nurBei`: nur, wenn der Status noch dieser ist -
+ * sonst null und keine Aenderung (Abgleiche, die zwischen Lesen und Schreiben auf ein Postfach warten).
+ */
+export function aendern(datei, id, roh, { actor, jetzt = new Date(), nurBei = null } = {}) {
   if (!actor) throw new ServiceanfrageFehler('actor ist Pflicht');
   const felder = pruefeFelder(roh, { teil: true });
   delete felder.mailId;
-  const alle = leseAlle(datei);
-  const i = alle.findIndex(e => e.id === id);
-  if (i < 0) throw new ServiceanfrageFehler(`Anfrage ${id || '(ohne Nummer)'} gibt es nicht`);
-  const bisher = alle[i];
-  const neu = { ...bisher, ...felder };
-  if (!neu.name && !neu.telefon && !neu.email) throw new ServiceanfrageFehler('Name, Telefon oder E-Mail – mindestens eins braucht es');
-  const zeit = jetzt.toISOString();
-  neu.aktualisiertAm = zeit;
-  neu.aktualisiertVon = actor;
-  if (felder.status && felder.status !== bisher.status) {
-    neu.verlauf = [...(bisher.verlauf || []), { wann: zeit, wer: actor, was: `${STATUS_LABEL[bisher.status]} → ${STATUS_LABEL[felder.status]}` }].slice(-VERLAUF_MAX);
-  }
-  alle[i] = neu;
-  schreibeAlle(datei, alle);
-  return neu;
+  return allein(datei, () => {
+    const alle = leseAlle(datei);
+    const i = alle.findIndex(e => e.id === id);
+    if (i < 0) throw new ServiceanfrageFehler(`Anfrage ${id || '(ohne Nummer)'} gibt es nicht`);
+    const bisher = alle[i];
+    if (nurBei && bisher.status !== nurBei) return null;
+    const neu = { ...bisher, ...felder };
+    if (!neu.name && !neu.telefon && !neu.email) throw new ServiceanfrageFehler('Name, Telefon oder E-Mail – mindestens eins braucht es');
+    const zeit = jetzt.toISOString();
+    neu.aktualisiertAm = zeit;
+    neu.aktualisiertVon = actor;
+    if (felder.status && felder.status !== bisher.status) {
+      neu.verlauf = [...(bisher.verlauf || []), { wann: zeit, wer: actor, was: `${STATUS_LABEL[bisher.status]} → ${STATUS_LABEL[felder.status]}` }].slice(-VERLAUF_MAX);
+    }
+    alle[i] = neu;
+    schreibeAlle(datei, alle);
+    return neu;
+  });
 }
 
 // --- Postfach-Abgleich ----------------------------------------------------------

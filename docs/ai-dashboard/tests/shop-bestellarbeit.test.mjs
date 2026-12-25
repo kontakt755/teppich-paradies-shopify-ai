@@ -292,3 +292,43 @@ test('Heute-Warenblock: eine Teillieferung nennt denselben Satz wie Kunden › B
   const ohneDatum = zeile('ohne-datum', [ware('a')], { a: { status: 'bestellt' } });
   assert.equal(shopBestellarbeit(daten([ohneDatum]), { jetzt }).zeilen[0].naechstes, 'wartet auf Lieferant');
 });
+
+test('Offenes Storno vom Lieferanten haelt eine fertige Warenbestellung im Zaehler und auf "Heute"; Muster, Test und storniert bleiben draussen', () => {
+  const fertig = { fulfillmentstatus: 'FULFILLED' };
+  const d = daten([zeile('versendet', [p('w')], {}, fertig), zeile('versendet-ruhig', [p('w')], {}, fertig), zeile('offen'),
+    zeile('muster', [p('m', true)], {}, fertig), zeile('test', [p('w')], {}, { ...fertig, testbestellung: true }), zeile('kunde-storniert', [p('w')], {}, { ...fertig, storniert: true })]);
+  assert.deepEqual(ids(shopBestellarbeit(d, { jetzt })), ['offen'], 'ohne Belege wie bisher');
+  assert.deepEqual(ids(shopBestellarbeit(d, { jetzt, stornos: null })), ['offen'], 'Belege noch nicht gelesen: nichts erfinden');
+  const stornos = new Set(['versendet', 'muster', 'test', 'kunde-storniert']);
+  const a = shopBestellarbeit(d, { jetzt, stornos });
+  assert.deepEqual(ids(a).sort(), ['offen', 'versendet']);
+  assert.equal(a.offen, 2);
+  const s = a.zeilen.find(z => z.zeile.orderId === 'versendet');
+  assert.deepEqual([s.naechstes, s.wartet], ['Storno-Mail lesen, Kunde informieren', null]);
+  const html = warenbestellungenBlock({ daten: d, stornos });
+  assert.match(html, /Warenbestellungen · 2/);
+  assert.match(html, /#TEST-versendet<[\s\S]*?Storno-Mail lesen, Kunde informieren/);
+});
+
+// Teilversand: an der versendeten Position ist nichts mehr zu bestellen, ihre Einkaufsmenge heisst trotzdem UNGEKLAERT.
+const versendeteWare = p('raus', false, { menge: 0, mengeBestellt: 1, bestellmenge: { menge: 'UNGEKLAERT', grund: 'keine offene Menge' } });
+const versendetStand = { status: 'raus', shopifyVersand: { status: 'gebucht' } };
+const teilversand = { fulfillmentstatus: 'PARTIALLY_FULFILLED' };
+
+test('Teilversand: der naechste Schritt gilt der uebrigen Ware, nicht "Einkaufsmenge klären"', () => {
+  const schritt = stand => { const a = warenArbeitsstand(zeile('teil', [versendeteWare, p('rest')], { raus: versendetStand, ...(stand ? { rest: stand } : {}) }, teilversand), { jetzt }); return [a.naechstes, a.kontrollieren, a.wartet]; };
+  assert.deepEqual(schritt(null), ['Ware bestellen', false, null]);
+  assert.deepEqual(schritt({ status: 'bestellt', bestelltAm: '2026-10-20T12:00:00Z' }), ['wartet auf Lieferant · seit 2 Tagen', false, 'lieferant']);
+  assert.deepEqual(schritt({ status: 'bestellt', bestelltAm: '2026-09-28T12:00:00Z' }), ['Nachhaken', false, null]);
+});
+
+test('Teilversand: eine noch offene Ware mit unklarer Menge bleibt "Einkaufsmenge klären"', () => {
+  const unklar = p('rest', false, { menge: 1, mengeBestellt: 3, bestellmenge: { menge: 'UNGEKLAERT', grund: 'Paketinhalt fehlt' } });
+  const a = warenArbeitsstand(zeile('teil', [versendeteWare, unklar], { raus: versendetStand }, teilversand), { jetzt });
+  assert.deepEqual([a.naechstes, a.kontrollieren], ['Einkaufsmenge klären', true]);
+});
+
+test('Einkaufsmenge klären: fehlt die offene Menge ganz, gilt die Ware als offen', () => {
+  const ohneMenge = p('w', false, { menge: undefined, bestellmenge: { menge: 'UNGEKLAERT' } });
+  assert.equal(warenArbeitsstand(zeile('ohne-menge', [ohneMenge]), { jetzt }).naechstes, 'Einkaufsmenge klären');
+});

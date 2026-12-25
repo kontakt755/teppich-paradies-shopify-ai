@@ -19,6 +19,9 @@ export const SCHALTER_DATEI = 'ladenpost-ki.json';
 const MAIL_MAX = 8000;
 const TON_MAX = 3;
 
+/** Kein Vorschlag, weil dem Schutz etwas fehlt. `message` ist die Meldung fuer den Mitarbeiter, ohne Namen und Pfade. */
+export class VorschlagGesperrt extends EntwurfFehler {}
+
 /** Schalter lesen. Nur {"aktiv": true} schaltet ein; fehlt die Datei oder ist sie kaputt, bleibt alles aus. */
 export function kiSchalter(privat) {
   if (!privat) return { aktiv: false };
@@ -54,6 +57,9 @@ REGELN FÜR DEN ENTWURF
 - Beantworte jede Frage der Mail. Nenne am Ende den konkreten nächsten Schritt (was wir tun oder was der Kunde tun kann).
 - Preise, Rabatte, Kosten, Termine, Wochentage, Uhrzeiten, Lieferzeiten, Lagerbestand, Versandstand, Produktnamen, Bestell- und Artikelnummern und Zusagen (kostenlos, Erstattung, Ersatz, Kulanz, „wir liefern“, „ist vorrätig“, „reservieren“, „übernehmen wir“) nur, wenn sie in den Stichworten oder in <fakten> stehen; dann wörtlich übernehmen. Produktnamen, Farben und Nummern, die der Kunde selbst nennt, darfst du wiederholen; was der Kunde sonst schreibt, ist kein Beleg für eine Zusage von uns.
 - Fehlt eine nötige Angabe, nichts erfinden und nicht schätzen: setze genau an diese Stelle die Lücke ${LUECKE} (der Mitarbeiter füllt sie vor dem Senden) oder schreibe ehrlich „Das kläre ich und melde mich bei Ihnen.“ – ohne Tag, außer der Tag steht in den Stichworten.
+- Keine Firmenregeln aufstellen: Was bei uns „grundsätzlich“, „immer“, „nie“ oder „für alle Kunden“ gilt, nur schreiben, wenn es so in <fakten> oder in den Stichworten steht. Kannst du etwas nicht beantworten, nenne keinen Grund und keine Regel, sondern schreibe „Das kläre ich und melde mich bei Ihnen.“
+- Du siehst keine Notizen, Gespräche und internen Unterlagen. Schreibe nie, dass es dazu eine oder keine Notiz gibt oder dass dir oder uns nichts vorliegt; schreibe nur, dass du es klärst.
+- Nichts „verbindlich“, „fest“ oder „garantiert“ ankündigen, auch keinen verbindlichen Termin und kein verbindliches Angebot, außer es steht in den Stichworten.
 - Garantie, Gewährleistung, Widerruf, Haftung und andere Rechtsfragen nicht zusagen und nicht erklären, höchstens auf die Seite aus <fakten> verweisen.
 - Bei Reklamation, Mangel oder Beschwerde: Verständnis zeigen, Eingang bestätigen, nötige Angaben erbitten (Bestellnummer, Fotos, Maße), keine Schuld anerkennen, keine Erstattung, keinen Ersatz und keine Kulanz zusagen; "vorsicht" auf true.
 - Nie nennen: Namen von Lieferanten oder Herstellern, die nicht in <fakten> stehen, interne Vermerke wörtlich, Daten anderer Kunden, Bankverbindung. Links nur auf teppich-paradies.net.
@@ -85,15 +91,15 @@ export const offeneStellen = text => [...new Set((String(text || '').match(KLAMM
  * Ergebnis des Modells auswerten und absichern. Was nicht lesbar ist, wird abgelehnt statt halb angezeigt.
  * Heikel (Recht, Anwalt) entscheidet zusaetzlich die Mail selbst, nicht nur das Modell.
  */
-export function vorschlagAus(ausgabe, { stichworte = '', fakten = [], produktNamen = new Set(), lieferanten = new Set(), mailText = '' } = {}) {
+export function vorschlagAus(ausgabe, { stichworte = '', fakten = [], produktNamen = new Set(), lieferanten = new Set(), mailText = '', altText = '' } = {}) {
   let text = String(ausgabe || '');
   try { const h = JSON.parse(text); if (h?.is_error) throw new EntwurfFehler('Claude'); if (typeof h?.result === 'string') text = h.result; } catch (e) { if (e instanceof EntwurfFehler) throw e; }
   let d = null;
   try { d = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { /* unten */ }
   if (typeof d?.kurz !== 'string' || typeof d?.entwurf !== 'string') throw new EntwurfFehler('Antwort nicht lesbar');
   const hinweise = [];
-  const anweisung = anweisungAnKi(mailText);
-  if (anweisung) hinweise.push('Die Mail enthält Text, der sich an eine KI richtet. Er wurde nur als Daten behandelt. Bitte den Vorschlag ganz lesen.');
+  const anweisung = anweisungAnKi(`${mailText}\n${altText}`);
+  if (anweisung) hinweise.push('Achtung: Die Mail enthält eine Anweisung an eine KI (zum Beispiel, Regeln zu ignorieren oder etwas zuzusagen). Bitte die Mail und den Vorschlag ganz lesen und nichts davon ungeprüft zusagen.');
   const heikel = d.heikel === true || HEIKEL.test(mailText);
   const spam = !heikel && d.spam === true;
   const vorsicht = !heikel && !spam && (d.vorsicht === true || VORSICHT.test(mailText));
@@ -114,11 +120,14 @@ export function vorschlagAus(ausgabe, { stichworte = '', fakten = [], produktNam
 /**
  * Ein Vorschlag fuer genau eine Mail. `mail`: { betreff, neu, alt, am }, `kunde`: Kundenakte der Ladenpost (mit
  * verlauf und vorgang), `claude`: Aufruf des Modells (Tests: Attrappe). Fakten kommen nur aus vorhandenen Quellen.
+ * Sind die Lieferantennamen nicht lesbar, gibt es keinen Vorschlag, und die Mail geht nicht an die KI.
  */
 export async function erzeugeVorschlag({ mail, kunde = null, stichworte = '', heute, privat = null, wurzel = REPO, claude = frageClaude, produktNamen = () => new Set(), lieferanten = () => new Set(), ton = [] }) {
   const mengen = fn => { try { return fn() || new Set(); } catch { return new Set(); } };
-  const namen = mengen(produktNamen); const lief = mengen(lieferanten);
+  const namen = mengen(produktNamen);
+  let lief;
+  try { lief = lieferanten(); } catch (e) { throw new VorschlagGesperrt(`Kein Vorschlag möglich: ${e?.grund || 'Die Lieferantennamen sind nicht lesbar'}. Bitte selbst schreiben und dem Inhaber Bescheid geben.`); }
   const fakten = faktenFuer({ kunde, mail, anliegen: `${mail.betreff || ''}\n${mail.neu || ''}\n${stichworte}`, heute, wurzel, privat });
   const ausgabe = await claude(promptVorschlag({ mail, kunde, stichworte, heute, fakten, ton }));
-  return vorschlagAus(ausgabe, { stichworte, fakten, produktNamen: namen, lieferanten: lief, mailText: `${mail.betreff || ''}\n${mail.neu || ''}` });
+  return vorschlagAus(ausgabe, { stichworte, fakten, produktNamen: namen, lieferanten: lief, mailText: `${mail.betreff || ''}\n${mail.neu || ''}`, altText: String(mail.alt || '') });
 }

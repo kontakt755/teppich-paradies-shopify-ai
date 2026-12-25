@@ -55,7 +55,7 @@ async function holen(b, { zeichne, merke }) {
   const ersetzt = Boolean(alt && vorher === alt.eingefuegt);
   const basis = ersetzt ? alt.vorher : vorher;
   if (!ersetzt && basis.trim() && !window.confirm('Im Textfeld steht schon dein eigener Text. Er bleibt stehen, der Vorschlag kommt darunter. Einverstanden?')) return;
-  Object.assign(b.ki, { laeuft: true, kurz: '', heikel: false, spam: false, fehler: '' });
+  Object.assign(b.ki, { laeuft: true, kurz: '', heikel: false, spam: false, fehler: '', erkannt: null });
   zeichne();
   try {
     const r = await orgSchreiben('/api/laden/post-entwurf', { id: b.id, stichworte: b.ki.stichworte });
@@ -81,13 +81,21 @@ function verwerfen(b, { zeichne, merke }) {
   zeichne();
 }
 
-/** Pflicht-Haken ueber "Senden", solange der Text aus einem Vorschlag stammt. */
+/** Woran der Haken haengt: der Vorschlag im Text oder (`erkannt`) Text, in dem erst der Server einen Vorschlag erkannt hat. */
+const herkunft = b => b.ki?.vorschlag || b.ki?.erkannt || null;
+/** Der Server verlangt den Haken, die Ansicht kannte den Vorschlag nicht mehr (z. B. verworfen): Haken einblenden. */
+export function vorschlagErkannt(b) { if (!herkunft(b)) b.ki = { ...b.ki, erkannt: { geprueft: false } }; }
+export function vorschlagBestaetigt(b, an) { const h = herkunft(b); if (h) h.geprueft = an; }
+/** Feld `ki` im Sendeaufruf. */
+export const vorschlagFeld = b => ({ ki: { vorschlag: true, geprueft: Boolean(herkunft(b)?.geprueft) } });
+
+/** Pflicht-Haken ueber "Senden", solange der Text aus einem Vorschlag stammt - auch in neuer Mail und mit Schalter aus. */
 export function vorschlagHaken(b) {
-  if (!b.ki?.vorschlag) return '';
-  return `<label class="post-ki-haken small"><input type="checkbox" id="briefKiGeprueft" data-brief-ki-geprueft${b.ki.vorschlag.geprueft ? ' checked' : ''}${b.laeuft ? ' disabled' : ''}> ${esc(KI_HAKEN)}</label>`;
+  if (!herkunft(b)) return '';
+  return `<label class="post-ki-haken small"><input type="checkbox" id="briefKiGeprueft" data-brief-ki-geprueft${herkunft(b).geprueft ? ' checked' : ''}${b.laeuft ? ' disabled' : ''}> ${esc(KI_HAKEN)}</label>`;
 }
 /** Sendesperre fuer Text aus einem Vorschlag (Luecken in jeder Schreibweise, Haken fehlt); sonst ''. */
-export const vorschlagSendeFehler = b => (b.ki?.vorschlag ? kiSendeFehler({ text: b.text, geprueft: Boolean(b.ki.vorschlag.geprueft) }) : '');
+export const vorschlagSendeFehler = b => (herkunft(b) ? kiSendeFehler({ text: b.text, geprueft: Boolean(herkunft(b).geprueft) }) : '');
 
 /** Klicks auf die beiden Knoepfe dieses Bausteins. */
 export function vorschlagKlick(e, b, mit) {

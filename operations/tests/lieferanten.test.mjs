@@ -1320,14 +1320,14 @@ test('volle Rollenbreite: quer braucht den Kettelpuffer, Laenge wird auf ganze c
 // ------------------------------------------- Kurzfassung der Warenmail (Inhaber 07.12.2026)
 
 const ALTE_SAETZE = /Menge:|Bezeichnung:|Unsere Kundennummer|Ohne Einfassung|Bitte die Kommission gut lesbar|wir bestellen folgende Ware|Art\.-Nr\.|Farb-Nr\.|Wir holen selbst ab|Bitte bestätigen Sie|Bitte bestätige/;
-const STAMM_ABHOLUNG_DU = mitA({ ware: { ...ROH.lieferanten.A.ware, kettlerAbholort: 'Charlottenburg', ohneRaummass: ['Sprint'] }, mail: { anrede: 'Hallo Nele,', duzen: true }, kundennummer: 'TP050' });
+const STAMM_ABHOLUNG_DU = mitA({ ware: { ...ROH.lieferanten.A.ware, kettlerAbholort: 'Musterstadt', ohneRaummass: ['Sprint'] }, mail: { anrede: 'Hallo Mira,', duzen: true }, kundennummer: 'KD050' });
 
 test('Kurzmail Abholung: genau der Aufbau aus der Vorgabe des Inhabers, Du-Form, Kettler-Weg mit voller Rollenbreite', () => {
   const m = massteppichModell({ masse: '306 × 419 cm', einkaufExtra: [...SPRINT, ['artikelnummer', 'TEPSOLI04_011'], ['farbnummer', '11']] });
   const mail = bestellmail({ modell: m, lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_ABHOLUNG_DU, jetzt: JETZT }).mails[0];
   assert.equal(mail.text, [
-    'Hallo Nele,', '',
-    'bitte zur Abholung bereitlegen (Charlottenburg), nicht liefern. Kd.-Nr. TP050.', '',
+    'Hallo Mira,', '',
+    'bitte zur Abholung bereitlegen (Musterstadt), nicht liefern. Kd.-Nr. KD050.', '',
     // Benutzer 09.12.2026: Bestellmass eindeutig, Referenz mit Kettelmass ausdruecklich als Info fuer unseren Kettler.
     'Hinweis: „Info Kettler“ in der Referenz ist das Fertigmaß für unseren Kettler, nur zur Kennzeichnung – bitte nicht ketteln. Geschnitten und berechnet wird nur das Bestellmaß. Alle Maße in cm.', '',
     '1. TEPSOLI04_011, Farbe 11 – Teppichboden Testflor 400 cm Sprint 027',
@@ -1560,6 +1560,8 @@ test('Bestellmass fuer den Vermerk: nur aus der tatsaechlichen Auswahl, manuelle
   const einzel = bestellmassFuerAuswahl(p1, stA, pos, { statusAlle: {} });
   assert.deepEqual(einzel.bestellt, { b: 400, l: 53 });
   assert.equal(einzel.gemeinsam, undefined);
+  // Im Bestellmodell ist `menge` die Shopify-Menge (Flaeche in 0,01 m2): sie ist keine Stueckzahl.
+  assert.equal(bestellmassFuerAuswahl({ ...p1, menge: 300, bestellmenge: { menge: 1, einheit: 'stueck' } }, stA, pos, {}).stueck, 1);
   // Teilauswahl aus zwei Teppichen: gemeinsam nur dieser beiden.
   const zwei = bestellmassFuerAuswahl(p1, stA, pos, { nur: new Set([p1.lineItemId, p2.lineItemId]) });
   assert.deepEqual(zwei.gruppeIds.sort(), [p1.lineItemId, p2.lineItemId].map(String).sort());

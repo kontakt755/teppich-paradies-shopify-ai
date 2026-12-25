@@ -241,7 +241,7 @@ export function referenzen(mail) {
   const ausText = text.match(/(?:kommission|bauvorhaben|ihre referenz)[^:\n]{0,30}:\s*([^\n]{2,80})/i)?.[1] || null;
   kommission = bereinige(kommission?.replace(/#\s?\d{4,6}\)?/g, '')) || bereinige(ausText) || null;
   const woerter = woerterVon([kommission, ausText].filter(Boolean).join(' '));
-  // Anhangsnamen zaehlen fuer die Angebotsnummer nicht: dort ist sie oft abgeschnitten ("... AG32.pdf" fuer AG327).
+  // Anhangsnamen zaehlen fuer die Angebotsnummer nicht: dort ist sie oft abgeschnitten ("... AG91.pdf" fuer AG915).
   const agNummern = [...new Set([...angebotsNummern(betreff), ...angebotsNummern(text, { nurMitMarker: true })])];
   return { betreffNummern, textNummern, anhangNummern: anhangNummern(mail?.anhaenge), belegnummer, kommission, woerter, agNummern };
 }
@@ -249,10 +249,10 @@ export function referenzen(mail) {
 /**
  * Angebotsnummer aus Lexware ("AG" + 3-4 Ziffern), unter der ein Laden-Auftrag laeuft. Belegt sind in den
  * Lieferbelegen nur "AG123" und "AG 123" (Betreff, "Ihre Kommission / Bauvorhaben:", "Ihre AuftragsNr:", "Betreff:");
- * die Ziffern bleiben wie geschrieben (Lexware fuehrt fuehrende Nullen: AG042). Gross geschrieben, am Wortanfang,
+ * die Ziffern bleiben wie geschrieben (Lexware fuehrt fuehrende Nullen: AG000). Gross geschrieben, am Wortanfang,
  * keine weitere Ziffer, kein Betrag - so zaehlen Firmen-AG, Postleitzahlen und Lieferantennummern nicht.
  * nurMitMarker: fuer freien Text und PDFs - nur in einer Zeile mit Kommission/Referenz oder direkt darunter.
- * @returns {string[]} z. B. ['AG246']
+ * @returns {string[]} z. B. ['AG912']
  */
 const AG_NUMMER = /(?<![A-Za-z0-9])AG ?(\d{3,4})(?!\d|[.,]\d)/g;
 const AG_MARKER = /kommission|komm\.|referenz|reference|bauvorhaben|\bbv\b|betreff|bestellzeichen|ihr(?:e)? zeichen|auftrags-?nr|ihre bestellung/i;
@@ -695,7 +695,7 @@ export function abgleich({ belege = [], kandidaten = [], jetzt = new Date(), tag
 }
 
 /** Offen fuer diese Bestellung: weder ganz erledigt noch fuer diese Bestellung quittiert. */
-function offenFuer(b, orderId) {
+export function offenFuer(b, orderId) {
   return !b.erledigt && !b.quittiert?.[orderId];
 }
 
@@ -752,6 +752,17 @@ export function belegArbeit(d, { jetzt = new Date() } = {}) {
     && jetzt.getTime() - Date.parse(b.datum) <= OFFEN_TAGE * TAG_MS);
   const abweichungen = d.abweichungen || [];
   return { abweichungen, vorschlaege, ohne, summe: abweichungen.length + vorschlaege.length };
+}
+
+/**
+ * Offene Storno-Mails ohne bestaetigte Bestellung, neueste zuerst. Sie stehen an keiner Bestellung - ohne eigene Stelle saehe sie
+ * niemand. Ohne Altersgrenze: offen, bis jemand sie abhakt. "Kein Shop-Auftrag" ist schon entschieden und zaehlt nicht.
+ * @param {object} d  Antwort von /api/einkauf/belege
+ */
+export function stornosOhneBestellung(d) {
+  if (!d?.verfuegbar) return [];
+  return (d.belege || []).filter(b => b.art === 'storno' && !b.erledigt && ['keine', 'vorschlag'].includes(b.zuordnung?.stufe))
+    .sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
 }
 
 /**

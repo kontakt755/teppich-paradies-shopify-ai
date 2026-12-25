@@ -1,4 +1,4 @@
-## 2026-12-08 · Herstellervergleich: Browser-Linkprüfung, emco- und ITC-Datenblätter
+## 2026-12-08 · Herstellervergleich: Browser-Linkprüfung, Datenblätter zweier Hersteller
 
 - **Geaendert:** `npm run hersteller:vergleiche` prüft Links jetzt wie ein Browser (Browser-Kennung,
 Herkunftsseite = Startseite des Herstellers), weil manche Hersteller einfache Abrufe mit 403

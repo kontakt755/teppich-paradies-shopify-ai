@@ -1,52 +1,74 @@
 {
   "id": "RAT-TB-025",
   "handle": "teppich-kuerzen-und-zuschneiden",
-  "title": "Teppich kürzen oder zuschneiden: Was ist möglich?",
+  "title": "Teppich zuschneiden und kürzen: Werkzeug, Anleitung und Kanten",
   "blog": "ratgeber-teppichboden",
   "tags": [
     "Abschluss & Leisten"
   ],
   "cluster": "teppichboden/planen-messen",
   "parent": "ratgeber-teppichboden",
-  "intent": "problem",
-  "frage": "Kann man einen Teppich kürzen oder zuschneiden?",
-  "begriff": "teppich kürzen",
+  "intent": "anleitung",
+  "frage": "Wie schneidet man einen Teppich richtig zu?",
+  "begriff": "teppich zuschneiden",
   "nebenfragen": [
+    "Womit schneidet man Teppich?",
+    "Teppich zuschneiden lassen",
     "Teppich kürzen lassen",
-    "Teppich auf Maß zuschneiden",
     "Wie verhindere ich, dass die Kante ausfranst?",
-    "Kann ich einen gekettelten Teppich kürzen?"
+    "Kann ich einen gekettelten Teppich kürzen?",
+    "Was tun, wenn der Teppich zu kurz geschnitten ist?"
   ],
   "status": "freigegeben",
   "verwandte": [
     "teppich-ketteln-ablauf",
     "teppich-ketteln-kosten",
-    "teppich-nach-mass-bestellen-richtig-messen"
+    "verschnitt-bei-teppichboden"
   ],
-  "naechster_schritt": "",
+  "naechster_schritt": "teppich-ketteln-kosten",
   "lexikon": [],
   "quellen": [
     {
       "art": "hausangabe",
       "titel": "Teppich ketteln lassen: Kettelservice auch für mitgebrachte Ware (Stand Dezember 2026)",
       "url": "/pages/kettelteppich-nach-mass"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Ratgeber eines Baumarkts: Teppich verlegen (Hakenklinge, scharfe Klinge, 10 cm Überstand, Ecken, Türschwelle)",
+      "url": "https://toom.de/selbermachen/bauen-renovieren/bodenbelaege/teppich-verlegen/"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Ratgeber eines Baumarkts: Teppich verlegen (10 cm Überstand, Innenecken diagonal, Schneidekante)",
+      "url": "https://www.obi.de/magazin/bauen/boden/teppich-verlegen"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Hausjournal: Teppich zuschneiden (Trapezklinge für gerade Schnitte, Metallleiste, Unterlage, Anzeichnen auf der Rückseite)",
+      "url": "https://www.hausjournal.net/teppich-zuschneiden"
+    },
+    {
+      "art": "fachquelle",
+      "titel": "Heimwerker.de: Teppichboden und Teppich verlegen (Schnitt auf der Unterseite anzeichnen)",
+      "url": "https://www.heimwerker.de/teppichboden-und-teppich-verlegen/"
     }
   ],
   "bilder": [],
   "pruefung": {
     "zyklus_monate": 6,
     "naechste": "2027-06-02",
-    "grund": "Messung der Suchanfragen am 16.12. und 24.12.2026; Sortiment und Rollenbreiten können sich ändern"
+    "grund": "Artikel am 25.12.2026 für „teppich zuschneiden“ erweitert; Wirkung messen, Sortiment und Service können sich ändern"
   },
   "expert_input": [],
-  "excerpt": "Ob und wie sich ein Teppich kürzen lässt, hängt von Material und Kante ab. Was Sie vorab prüfen, warum die neue Schnittkante eingefasst werden sollte und wie Sie uns den Teppich schicken.",
+  "excerpt": "Teppich zuschneiden: welches Messer Sie brauchen, wie der Schnitt gerade wird, wie Sie die Kante vor dem Ausfransen schützen und wann Sie das Kürzen besser uns überlassen.",
   "seo": {
-    "title": "Teppich zuschneiden oder kürzen: So geht es – und wann nicht",
-    "description": "Teppich selbst zuschneiden oder kürzen lassen? Was vom Material abhängt, warum die Schnittkante gekettelt werden sollte und wie wir Ihren Teppich kürzen."
+    "title": "Teppich zuschneiden: Werkzeug, Anleitung und Kanten",
+    "description": "Teppich zuschneiden oder kürzen: das richtige Messer, gerade Schnitte Schritt für Schritt, saubere Kanten ohne Ausfransen und wann sich der Service lohnt."
   },
   "metafields": {
-    "kurzantwort": "Ob sich ein Teppich kürzen lässt, hängt vom Material und von der Kante ab. Die neue Schnittkante sollte danach eingefasst werden, sonst kann sie ausfransen. Für mitgebrachte Ware bieten wir den Kettelservice an: Schicken Sie uns über die Kontaktseite Material, Wunschmaß und ein Foto, wir melden uns mit einem Angebot.",
-    "art": "Problem",
+    "kurzantwort": "Teppich schneiden Sie mit einem scharfen Teppichmesser an einer Metallschiene, bei losen Teppichen auf der Rückseite angezeichnet. Teppichboden im Raum wird erst mit rund 10 cm Überstand und dann genau an der Wand geschnitten. Die offene Kante eines losen Teppichs sollte danach eingefasst werden, sonst kann sie ausfransen. Für mitgebrachte Ware bieten wir den Kettelservice an.",
+    "art": "Anleitung",
     "dauer": "",
     "schwierigkeit": "",
     "personen": "",

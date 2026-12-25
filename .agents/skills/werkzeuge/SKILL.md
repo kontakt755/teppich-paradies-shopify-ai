@@ -11,7 +11,7 @@ jedem Import) nennt `AGENTS.md` weiter selbst.
 
 | Befehl | Zweck |
 |---|---|
-| `npm run -s pruefen` | **vor jedem Commit** und in der PR-Validierung derselbe Lauf: alle Testsuiten, die Guards darunter (ohne menu/unmerged/essential), Theme Check gegen die Baseline, Secret-Scan, Python-Bildtest; meldet alle Fehler auf einmal. `-- --nur a,b` / `-- --ohne themecheck` (ohne Shopify CLI) |
+| `npm run -s pruefen` | **vor jedem Commit** und in der PR-Validierung derselbe Lauf: alle Testsuiten, die Guards darunter (ohne menu/unmerged/essential), Theme Check gegen die Baseline, Secret-Scan, Python-Bildtest; meldet alle Fehler auf einmal. Letzte Zeile `BROWSER-TESTS:` = wie viele Tests in Chromium und WebKit wirklich liefen und welche uebersprungen wurden (die CI hat kein WebKit); Wie der Browser endete: `N per Signal beendet` = von aussen beendet (haengt der Browser unter Last beim Schliessen, tut das Playwright nach 30 s selbst; `davon N vor dem Schliessen oder unklar` ansehen), `N nach dem Schliessen abgebrochen` = Ueberlast, die Pruefungen waren fertig, `N abgebrochen` = Fehlercode ohne diesen Beleg, z. B. Browser startet nicht; keine davon macht den Lauf rot; `nicht zuordenbar uebersprungen` = neue Datei, Browser nicht erkennbar: ansehen (nur geprueft Browserfreies in die Liste `KEIN_BROWSER_TEST` in `scripts/browser-zaehlung.mjs`); `Zaehlung unvollstaendig/nicht moeglich` = Zahl nicht verlaesslich (Zaehlen braucht Node ab 24.19 bzw. 26.1). Neue WebKit-Tests: Testname oder Skip-Grund muss den Browser nennen (`skip: 'kein WebKit vorhanden'`), sonst zaehlt ein uebersprungener Test bei Chromium, wenn die Datei nur `chromium` einbindet; nie per `return` ueberspringen; steht auch am Ende jedes `node scripts/test-temp.mjs --test <datei>`. `-- --nur a,b` / `-- --ohne themecheck` (ohne Shopify CLI) |
 | `npm run workflow:doctor` | **vor jedem Deploy**: alle Voraussetzungen in einem Lauf |
 | `npm run -s deploy:frei` | **vor jedem Merge nach main**: läuft gerade ein Deploy (Preview bis Live)? Exit 1 = nicht mergen |
 | `npm run theme:block list\|add\|remove` | Bloecke in Templates setzen, statt im Editor zu klicken |
@@ -21,6 +21,7 @@ jedem Import) nennt `AGENTS.md` weiter selbst.
 | `npm run theme:guard` | veraltete Theme-IDs in Anweisungsdateien, ungeschuetztes Live-Theme |
 | `npm run schrift:guard` | feste Schriftgroessen (px/rem/clamp) statt der Skala `var(--tp-fs-*)` |
 | `npm run gestaltung:guard` | neue feste Hex-Farben und Radien statt der Tokens `var(--tp-...)` aus `snippets/tp-gestaltung.liquid`; zaehlt je Datei gegen `qa/gestaltung-baseline.json` (mehr = Fehler, weniger: Baseline mit `-- --schreiben` senken) |
+| `npm run -s vertraulich:guard [-- --text <datei> \| --bestand]` | **empfohlen vor dem Push und vor PR-Text, Kommentar oder Issue** (laeuft in `pruefen` als Hinweis, blockiert nicht): Lieferantennamen, Kundendaten (Name, Mail, Telefon, Anschrift), eigene Kunden-/Rechnungsnummern, Werbe- und Haendlerkonto, Einkaufspreise/Saetze mit Betrag und Einkauf mit Faktor im eigenen Zweig – jeder Commit einzeln, Commit-Texte, Datei- und Zweigname, nicht Eingechecktes; `--text` prueft einen Text vor dem Absenden, `--bestand` alle eingecheckten Dateien (rund 35 s). Exit 1 = Fund (nur beim Einzelaufruf). Ausgabe nicht in PRs kopieren, sie nennt den Fund im Klartext. Nur Hinweis: Umsatz, Bestellzahl und Budget mit Zahl (`.md`, `.csv`, `.json`, Texte), Angebots-/Rechnungsnummern in Tests (erfundene beginnen mit 9) und Modellkennungen im Text. Namen und Ausnahmen (oeffentliche Marken) liegen nur privat unter `$TP_PRIVAT_DIR` (Quellen im Skriptkopf); ohne Liste und in der CI meldet er „uebersprungen“ und prueft nur die festen Muster. Kundendaten nie ins Repository, auch nicht als Hash; bekannte Fehlalarme mit Grund in `scripts/vertraulich-ausnahmen.json`. Erfundene Betraege in Tests: Kommentar `vertraulich-guard: Betraege erfunden` in die Datei. Kein Ersatz fuers Lesen: Ladenkunden ausserhalb der privaten Exporte, einzelne Vor-/Nachnamen, Bestellnummern und frei Formuliertes findet er nicht |
 | `npm run menu:guard` | Menuelinks auf leeres Raster oder ins Nichts (braucht Netz; drosselt selbst, Exit 3 = Shop drosselte, spaeter wiederholen) |
 | `npm run unmerged:guard` | Bloecke/Templates auf ungemergten Branches |
 | `npm run essential:guard` | Pflichtdateien und Template-Verweise vor dem Push |
@@ -48,14 +49,21 @@ jedem Import) nennt `AGENTS.md` weiter selbst.
 | `npm run -s zahlung:sammeldatei [-- --schreiben]` | SEPA-Sammeldatei (pain.001.001.09) und Pruefliste aus dem Belegarchiv: jede offene Rechnung im naechsten Freitagslauf (mit Skonto, solange die Frist laeuft, sonst voller Betrag; ein veralteter Kontoauszug sperrt nicht, die Vormerkliste verhindert Doppelzahlungen, Lieferantenrechnungen werden nicht mehr von Hand ueberwiesen); Bezahlt-Abgleich gegen den Kontoauszug-Export; reine PDF-Rechnungen (ab 01.11.2026) nur mit Nummer, Betrag und IBAN im PDF und aktuellem Auszug, voller Betrag; ohne Flag nur Pruefliste. Rechnungen nicht eingetragener Absender stehen mit Namen als UNKLAR in der Pruefliste; Kontoauszug-CSV (freiwillig) wird aus Downloads geholt, Exporte zusammengefuehrt, Luecke oder unlesbare Buchung sperrt; Anhang ohne Betrag zur lesbaren Rechnung gleicher Nummer gilt als erledigt; `zahlungen/erledigt.json` fuer Belege ohne Zahlung. Freitags 10 Uhr als Mac-Dienst (`dienste-einrichten.sh --sammeldatei`), Mail an `mailAn`. Loest nie eine Zahlung aus, Ablage nur privat (`zahlungen/`) |
 | `npm run -s bank:lexware -- <textdatei> [--schreiben]` | Bankumsaetze aus der Lexware-Oberflaeche mit dem Bank-Export vergleichen und als Ergaenzung fuer Sammeldatei und Belegmappe ablegen |
 | `npm run -s belege:bank -- <datei>` | Kontoauszug (CSV, CAMT.053) je Empfaenger: Lastschrift oder Ueberweisung, grobe Zuordnung zu Belegen, Ablage nur privat |
+| `npm run -s belege:fehlen -- --monat JJJJ-MM [--json]` | **monatlich vor der Belegmappe, sonst nach Bedarf**: welche Abbuchung hat noch keinen Beleg? Nur lesend (Bankauszug als Geruest, gleiche Rechnung wie die Belegmappe), schreibt nichts; Exit 1 = nicht pruefbar (keine Bankdaten oder leeres Archiv) |
+| `npm run -s angebot:bestelltext -- <AG-Nr>` / `-- --alle` / `-- --datei <json>` | Bestelltext-Vorschlag je Lieferant aus einem angenommenen Lexware-Angebot, nur zum Kopieren; Uneindeutiges steht unter „Unklar“. `--ablegen` nimmt Antworten von get_lexware_quotation auf stdin → `docs/control-center/ARCHITEKTUR.md`, „Bestelltext aus Angebot“ |
+| `npm run -s angebote:trockenlauf [-- --nur AG…,AG…]` | Abgleich „Angebote nachfassen“ nur rechnen: wie viele Angebote beantwortet, nicht prüfbar, ohne Antwort; liest Postfach und Kalender, schreibt nichts, gibt nur Zahlen aus; Exit 1 = Quelle gestört |
 | `npm run -s teppich:basis-daten` | **nach jedem Teppich-Import**: prueft `custom.teppich_basis_daten` (Gruppe, Qualitaetszeile, Breiten) gegen die Live-Regeln; `-- --pakete <ordner>` legt Schreibpakete + Rollback an → `docs/lessons/renderzeit-kollektionsseite.md` |
+| `npm run -s verschnitt [-- --alle] [-- --json <datei>]` | bestellte gegen verkaufte Flaeche je Bestellposition, Summen je Monat und Lieferant, rechnerische Reststuecke; liest nur |
+| `npm run -s belege -- ab-abgleich [--tage 45] [--alle]` | gelesene Auftragsbestaetigungen gegen Menge, Mass, Farbe und Termin der Bestellung; liest nur, Exit 1 = Abweichung, 2 = nichts geprueft |
 | `npm run farbcode:guard` | Farbvarianten, deren Codes durchgezaehlt statt abgeschrieben wurden |
 | `npm run bewertung:guard` | Google-Bewertung, die wieder einzeln im Template steht, im Liquid am Monatsstand vorbeiliest oder ohne den Hinweis nach § 5b Abs. 3 UWG steht |
 | `npm run -s google-bewertung [-- --schreiben]` | Note und Anzahl von Google ins Shop-Metafeld `custom.google_bewertung`; **monatlich per Dienst**, von Hand nur, wenn das Control Center einen Fehler meldet (`--trotzdem` übernimmt gemeldete Sprünge nach eigener Prüfung) |
+| `npm run -s webkit:tests [-- --liste]` | Safari-Tests: startet alle Testdateien, die `webkit` einbinden (Exit 0 gruen, 1 rot, 3 kein Urteil). In PRs mit Theme- oder Test-Aenderungen laeuft dasselbe als Check `WebKit (Safari)`: **rot = echter Testbefund**, vor dem Merge beheben; **grauer Check `WebKit ohne Urteil: …` = Lauf nicht beendet oder Test uebersprungen**, blockiert nicht, dann von Hand auf dem Mac nachpruefen (`gh pr checks` zeigt ihn als `skipping`). Abschalten: `gh workflow disable webkit-tests.yml` |
 | `npm run -s last:warten [-- --zeigen]` | **vor jedem eigenen Browser-Lauf** (Playwright, Aufnahmen, Messungen): wartet, bis die Rechnerlast unter 6 je Kern liegt (10 Kerne: 60), hoechstens 15 Minuten, dann laeuft es trotzdem und sagt das; `--zeigen` nur anzeigen (Exit 1 = ueberlastet). `pruefen` und `lighthouse:messen` rufen es selbst auf; in CI aus. Meldung `WARTET` heisst: nicht abbrechen, nichts parallel neu starten |
+| `npm run -s seo:monitor [-- --abrufen]` | **nach jedem neuen Search-Console-Export** (oder mit `--abrufen`, sobald der Zugang steht): Rankingchancen, Doppelungen, Gewinner/Verlierer für die Ansicht `#/seo`; ohne KI, Daten nur privat (`operations/README.md`, „SEO-Monitor“) |
 | `npm run lighthouse:messen` | **bevor jemand "schneller/langsamer" sagt**: Lighthouse gegen Live, 3 Seiten mit und ohne Cookie-Banner, 5 Runden reihum (rund 25 min); `-- --pruefen` nur Vorpruefung |
 | `npm run -s speicher:pruefen [-- --min <GiB>]` | **vor jedem Bildlauf** (Raumbilder, Schaerfe, Bild-Downloads): Exit ungleich 0 heisst nicht starten (1 = unter 20 GiB frei). Bei Rot meldet die Shop-Wache zusaetzlich einmal am Tag in der Arbeitszeit per Mac-Mitteilung |
-| `npm run -s ladenpost:monat` | **nach Aenderungen an der Ladenpost** (Vorgaenge, Listen, Senden, Abwesenheit): Monats-Haertetest gegen eine Postfach-Attrappe, 520 Vorgaenge mit 2, 3 und 4 Mitarbeitern, Pruefung nach jedem Schritt, ob ein Kundenanliegen aus allen Listen faellt (rund 3-4 min). `LP_MONAT_SEED=<zahl>` stellt einen gemeldeten Lauf nach; der kurze Monat laeuft in `npm test` mit |
+| `npm run -s ladenpost:monat` | **nach Aenderungen an der Ladenpost** (Vorgaenge, Listen, Senden, Abwesenheit): Monats-Haertetest gegen eine Postfach-Attrappe, 520 Vorgaenge mit 2, 3 und 4 Mitarbeitern, Pruefung nach jedem Schritt, ob ein Kundenanliegen aus allen Listen faellt; dazu 600 Vorgaenge gegen den nachgebauten Mailserver mit Outlook und kontakt@ daneben (rund 6-10 min). `LP_MONAT_SEED=<zahl>` stellt einen gemeldeten Lauf nach; der kurze Monat laeuft in `npm test` mit |
 | `npm run -s ladenpost:vorfuehrung` | **Ladenpost vorfuehren oder schulen:** startet auf Port 8095 (`-- --port N`) ein eigenes kleines Control Center nur mit der Ladenpost auf rund 30 erfundenen Beispielkunden (jede Lage: neu, uebergeben, Vertretung, Telefon, faellig, wartet, erledigt und wieder offen, PDF, Rueckfrage vor Doppelantwort, unklarer Versand, kontakt@). Kein echtes Postfach, Netzsperre im Prozess (keine ausgehende Verbindung, kein Prozessstart), Knopf "Auf Anfang zuruecksetzen"; Daten verschwinden beim Beenden (`kill <pid>`) |
 | `npm run -s kurz -- <art>` | Theme-Rollen, Push-Ergebnis, Worktrees gefiltert statt als Rohdump |
 | `npm run -s abhaken -- "#1335 bestellt"` | **sobald eine Sitzung beim Lieferanten bestellt hat oder etwas angekommen ist**: Status im Control Center setzen, ohne Browser (bestellt, ist da, Kunde informiert, nachgefasst, abhaken, Haken weg); der Dashboard-Dienst bucht und antwortet, Exit 3 = nicht erneut senden |
@@ -74,6 +82,23 @@ jedem Import) nennt `AGENTS.md` weiter selbst.
 
 Weitere Pruefungen (`qa`, `seo:check`, `compare:check`, `sales:check`,
 `secret:scan`) stehen im Skill `theme-regeln` unter „Tests“.
+
+## Warten auf CI, Laeufe und Dateien
+
+Immer als Hintergrundbefehl (`run_in_background`) oder Monitor; das Ende wird
+von selbst gemeldet, der Ausgabe eines Hintergrundbefehls nicht hinterherlesen.
+
+- CI: `gh pr checks <PR> --watch --fail-fast`
+- Rechnerlast: `npm run -s last:warten`; Deploy-Fenster: Skill `tp-ship`, Schritt 4
+- Datei oder Zustand: `for i in {1..120}; do <Pruefung> && break; sleep 5; done`,
+  immer mit Obergrenze. `sleep` ist nur im Vordergrund tabu.
+
+**Nie `read -t 5 < <(tail -f /dev/null)` als Ersatz fuer `sleep`.** In zsh (Shell
+auf dem Mac) endet das nie: Die Zeile wartet auf das Ende des `tail`, das Zeitlimit
+greift nicht (in bash schon). Am 24.12.2026 hingen so 18 Shells, und Agenten
+warteten auf eine Meldung, die nie kam. Haengt so eine Shell, den
+Hintergrundbefehl ueber seine ID stoppen, nicht das `tail` beenden: Sonst laufen
+die Befehle dahinter Stunden spaeter noch los.
 
 ## Abhaengigkeiten aktualisieren
 

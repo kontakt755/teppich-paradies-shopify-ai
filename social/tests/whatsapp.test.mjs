@@ -169,15 +169,15 @@ test('Fehlender Zugriff wird einmal gemeldet, ohne Gruppe passiert nichts', (t) 
 
 test('Export lesen: iPhone deutsch mit Steuerzeichen, nur vorhandene Foto-/Videodateien', () => {
   const text = [
-    '[25.09.26, 12:25:31] Ricardo: ‎<Anhang: 00000012-PHOTO-2026-09-25-12-25-31.jpg>',
-    '[25.09.26, 12:25:40] Ricardo: Lindenring 25 endschliff fertig',
+    '[25.09.26, 12:25:31] Testmann: ‎<Anhang: 00000012-PHOTO-2026-09-25-12-25-31.jpg>',
+    '[25.09.26, 12:25:40] Testmann: Beispielring 25 endschliff fertig',
     '[25.09.26, 12:26:02] Thomas Verleger: ‎<Anhang: 00000013-VIDEO-2026-09-25-12-26-02.mp4>',
     'zweite Zeile einer Nachricht',
-    '[25.09.26, 12:27:00] Ricardo: ‎<Anhang: 00000014-PHOTO-fehlt.jpg>',
-    '[25.09.26, 12:28:00] Ricardo: ‎<Anhang: 00000015-Angebot.pdf>',
+    '[25.09.26, 12:27:00] Testmann: ‎<Anhang: 00000014-PHOTO-fehlt.jpg>',
+    '[25.09.26, 12:28:00] Testmann: ‎<Anhang: 00000015-Angebot.pdf>',
   ].join('\n');
   const n = leseExportText(text, ['00000012-PHOTO-2026-09-25-12-25-31.jpg', '00000013-VIDEO-2026-09-25-12-26-02.mp4', '00000015-Angebot.pdf']);
-  assert.deepEqual(n.map(x => [x.absender, x.art, x.datei]), [['Ricardo', 'bild', '00000012-PHOTO-2026-09-25-12-25-31.jpg'], ['Thomas Verleger', 'video', '00000013-VIDEO-2026-09-25-12-26-02.mp4']]);
+  assert.deepEqual(n.map(x => [x.absender, x.art, x.datei]), [['Testmann', 'bild', '00000012-PHOTO-2026-09-25-12-25-31.jpg'], ['Thomas Verleger', 'video', '00000013-VIDEO-2026-09-25-12-26-02.mp4']]);
   assert.equal(n[0].datum.getFullYear(), 2026); assert.equal(n[0].datum.getMonth(), 8); assert.equal(n[0].datum.getHours(), 12); assert.equal(n[0].datum.getSeconds(), 31);
 });
 
@@ -193,20 +193,20 @@ test('Export uebernehmen: je Absender eine Baustelle, ZIP oder Ordner, kein zwei
   const db = testDb(t); const dir = tmpDir(t); const quelle = tmpDir(t);
   const ordner = path.join(quelle, 'WhatsApp Chat - Baustellen-Team'); fs.mkdirSync(ordner);
   fs.writeFileSync(path.join(ordner, '_chat.txt'), [
-    '[25.09.26, 08:00:00] Ricardo: <Anhang: a.jpg>', '[25.09.26, 08:01:00] Ricardo: <Anhang: b.jpg>',
-    '[25.09.26, 08:02:00] Jonas: <Anhang: c.jpg>', '[26.09.26, 15:00:00] Ricardo: <Anhang: d.jpg>',
-    '[26.09.26, 15:01:00] Ricardo: <Anhang: kein-foto.jpg>',
+    '[25.09.26, 08:00:00] Testmann: <Anhang: a.jpg>', '[25.09.26, 08:01:00] Testmann: <Anhang: b.jpg>',
+    '[25.09.26, 08:02:00] Jonas: <Anhang: c.jpg>', '[26.09.26, 15:00:00] Testmann: <Anhang: d.jpg>',
+    '[26.09.26, 15:01:00] Testmann: <Anhang: kein-foto.jpg>',
   ].join('\n'));
   for (const f of ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg']) fs.writeFileSync(path.join(ordner, f), JPEG);
   fs.writeFileSync(path.join(ordner, 'kein-foto.jpg'), 'nur Text');
   const geprueft = [];
   const r = uebernimmExport(db, ordner, { dir, pruefe: (_db, o) => { geprueft.push(o.nur); return []; } });
   assert.equal(r.nachrichten, 5);
-  assert.deepEqual(r.neu.map(b => [b.absender, b.dateien]), [['Ricardo', 2], ['Jonas', 1], ['Ricardo', 2 - 1]]);
+  assert.deepEqual(r.neu.map(b => [b.absender, b.dateien]), [['Testmann', 2], ['Jonas', 1], ['Testmann', 2 - 1]]);
   assert.equal(r.fehlend, 1, 'die Textdatei mit .jpg-Endung bleibt draussen');
   assert.deepEqual(geprueft, r.neu.map(b => b.id));
   const inhalt = db.inhalt(r.neu[0].id);
-  assert.equal(inhalt.einwilligung, 1); assert.match(inhalt.titel, /^WhatsApp · Ricardo · 25\.09\.2026$/);
+  assert.equal(inhalt.einwilligung, 1); assert.match(inhalt.titel, /^WhatsApp · Testmann · 25\.09\.2026$/);
   assert.equal(inhalt.schluessel, 'whatsapp-export:a.jpg');
 
   // Derselbe Export noch einmal, diesmal als ZIP: nichts Neues

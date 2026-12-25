@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { SCHRITTE, auswahl, aufruf, bericht, fehlerzeilen, brauchtWarteschlange, anstellen } from '../../scripts/pruefen.mjs';
+import { zusammenfassung } from '../../scripts/browser-zaehlung.mjs';
 
 const wurzel = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const scripts = JSON.parse(fs.readFileSync(path.join(wurzel, 'package.json'), 'utf8')).scripts;
@@ -19,7 +20,7 @@ test('jeder npm-Schritt existiert in package.json', () => {
 
 test('jeder Guard aus package.json, den AGENTS.md vor dem Commit verlangt, ist ein Schritt', () => {
   const npm = new Set(SCHRITTE.map((s) => s.npm).filter(Boolean));
-  for (const g of ['test', 'liquid:guard', 'schema:guard', 'template:guard', 'theme:guard', 'schrift:guard', 'gestaltung:guard', 'changelog:guard', 'bewertung:guard', 'themecheck:guard', 'secret:scan']) {
+  for (const g of ['test', 'liquid:guard', 'schema:guard', 'template:guard', 'theme:guard', 'schrift:guard', 'gestaltung:guard', 'changelog:guard', 'bewertung:guard', 'themecheck:guard', 'secret:scan', 'vertraulich:guard']) {
     assert.ok(npm.has(g), `${g} fehlt in pruefen`);
   }
 });
@@ -68,6 +69,16 @@ test('Bericht: Ausgelassenes steht auch beim Erfolg da', () => {
   const { text, exitCode } = bericht([{ name: 'tests', ok: true, ms: 0 }, { name: 'themecheck', ausgelassen: true }]);
   assert.equal(exitCode, 0);
   assert.match(text, /alle 1 Schritte bestanden\. Ausgelassen: themecheck\./);
+});
+
+// 24.12.2026: Die CI hat kein WebKit, die Safari-Tests fielen dort weg und der Lauf blieb wortlos gruen.
+test('Bericht: die letzten Zeilen nennen gelaufene und uebersprungene Browser-Tests', () => {
+  const zeilen = zusammenfassung({ starts: [{ motor: 'Chromium', datei: 'a', test: 'x' }], skips: [{ motor: 'WebKit', datei: 'a', grund: 'kein WebKit vorhanden' }] });
+  const mit = bericht([{ name: 'tests', ok: true, ms: 0, ausgabe: `✔ x (1ms)\n${zeilen.join('\n')}\n` }]);
+  assert.equal(mit.exitCode, 0);
+  assert.deepEqual(mit.text.split('\n').slice(-2), zeilen);
+  assert.match(bericht([{ name: 'tests', ok: true, ms: 0, ausgabe: '✔ x' }]).text, /BROWSER-TESTS: Zaehlung fehlt/);
+  assert.match(bericht([{ name: 'tests', ausgelassen: true }]).text, /BROWSER-TESTS: nicht gelaufen \(Schritt tests ausgelassen\)\.$/);
 });
 
 // Codex-Review #1667: `import.meta.url === file://argv[1]` war bei Leerzeichen im

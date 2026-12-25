@@ -27,6 +27,8 @@
 .nachfass-mehr > summary { cursor: pointer; font-size: .85rem; color: var(--text-2); padding: 2px 0; }
 .nachfass-felder { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 6px; }
 .nachfass-felder label { display: flex; flex-direction: column; gap: 2px; font-size: .8rem; color: var(--text-2); }
+.nachfass-felder input { min-height: 42px; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 1rem; }
+.nachfass-felder .btn { min-height: 42px; }
 .nachfass-felder input[type=text] { min-width: 12rem; }
 .row .nachfass-knoepfe select { width: auto; flex: 0 0 auto; max-width: 100%; }
 @media (max-width: 640px) {

@@ -21,7 +21,7 @@ import {
   sammle, sammleAbschnitte, meldeGezeigt, bewerte, entscheide, baueBericht, teile, leseZuletzt, schreibeZuletzt, leseDienstZustand,
   schreibeDienstZustand, leseTelegram, sendeTelegram, ohneToken, berichtPfad, sekretaerDir, schreibeDatei,
 } from '../lib/sekretaer.mjs';
-import { technikAlarm, alarmText, alarmAusText, leseAlarmKonfig, leseAlarmZustand, alarmZustandPfad } from '../lib/technik-alarm.mjs';
+import { technikAlarm, alarmText, alarmStatusText, leseAlarmKonfig, leseAlarmZustand, alarmZustandPfad } from '../lib/technik-alarm.mjs';
 
 /** Ersatzweg: Mac-Mitteilung (nur die Kopfzeile) und private Datei mit dem ganzen Bericht. */
 function ablegen({ privat, jetzt, text, melde }) {
@@ -41,7 +41,7 @@ function ablegen({ privat, jetzt, text, melde }) {
  */
 export async function technikAlarmLauf({ privat, jetzt, dienste, trocken, melde, holen, aus, fehler, telegramDateien = {} }) {
   const konfig = leseAlarmKonfig(privat);
-  if (konfig.hinweis) fehler(`Technik-Alarm: ${konfig.hinweis} – ${konfig.empfaenger === 'aus' ? 'bleibt aus' : `geht an ${konfig.empfaenger}`}.`);
+  if (konfig.hinweis) fehler(`Technik-Alarm: ${konfig.hinweis} – geht an ${konfig.empfaenger}.`);
   if (konfig.empfaenger === 'aus' || !Array.isArray(dienste)) return 'aus';
   const ergebnis = technikAlarm({ dienste, zustand: leseAlarmZustand(privat), jetzt });
   const speichere = z => schreibeDatei(alarmZustandPfad(privat), `${JSON.stringify(z, null, 2)}\n`);
@@ -100,9 +100,9 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   try {
     await technikAlarmLauf({ privat, jetzt, dienste: sammlung.dienste?.daten, trocken, melde, holen: deps.holen || globalThis.fetch, aus, fehler, telegramDateien: deps.telegramDateien || {} });
   } catch (e) { fehler(`Technik-Alarm übersprungen – ${String(e?.message || e).slice(0, 120)}`); }
-  // Der Status sagt dazu, wenn der Technik-Alarm aus ist (z. B. noch nicht eingestellt).
-  const alarmAus = alarmAusText(leseAlarmKonfig(privat));
-  const status = neu => schreibStatus(privat, 'sekretaer', { ...neu, meldung: [neu.meldung, alarmAus].filter(Boolean).join(' ').slice(0, 300) }, jetzt);
+  // Der Status sagt dazu, wenn der Technik-Alarm aus oder seine Einstellung kaputt ist.
+  const alarmZusatz = alarmStatusText(leseAlarmKonfig(privat));
+  const status = neu => schreibStatus(privat, 'sekretaer', { ...neu, meldung: [neu.meldung, alarmZusatz].filter(Boolean).join(' ').slice(0, 300) }, jetzt);
   const entscheidung = entscheide({ jetzt, zuletzt, befunde, abschnitte, erzwingen });
   const telegram = leseTelegram(privat, deps.telegramDateien || {});
   const link = telegram.ok ? telegram.link : null;

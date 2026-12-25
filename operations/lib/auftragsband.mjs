@@ -9,7 +9,7 @@
  * Fehlendes heisst UNGEKLAERT und wird nie geraten.
  */
 
-import { aufbereiten, adminLink } from './bestelluebersicht.mjs';
+import { aufbereiten, adminLink, idZuKlaeren, mengeZuKlaeren } from './bestelluebersicht.mjs';
 import { UNGEKLAERT } from './umrechnung.mjs';
 import { AUFTRAG_STATUS } from './status.mjs';
 import { routeFor } from './route.mjs';
@@ -153,10 +153,11 @@ function routeAnzeige(pos) {
  * @param {object} [opt]
  * @param {Map|object} [opt.staende]
  * @param {Array} [opt.quellvarianten]
+ * @param {Array} [opt.lieferanten]  tp_lieferant aus dem Export, sonst kennt die Karte nur die feste Liste
  */
-export function auftragskarte(order, { staende = new Map(), quellvarianten = [] } = {}) {
+export function auftragskarte(order, { staende = new Map(), quellvarianten = [], lieferanten = [] } = {}) {
   if (!order) throw new Error('auftragskarte: order fehlt');
-  const modell = aufbereiten({ orders: [order], quellvarianten });
+  const modell = aufbereiten({ orders: [order], quellvarianten, lieferanten });
   const a = modell.auftraege[0];
   if (!a) throw new Error('auftragskarte: Bestellung liess sich nicht aufbereiten');
   const status = effektiverStatus(a, staende);
@@ -177,7 +178,7 @@ export function auftragskarte(order, { staende = new Map(), quellvarianten = [] 
     kundenmenge: p.kundenmenge,
     einkaufsmenge: p.bestellmenge,
     route: routeAnzeige(p),
-    ampel: p.grosshaendlerId === UNGEKLAERT ? 'rot' : p.bestellmenge?.menge === UNGEKLAERT && !p.istMuster ? 'gelb' : 'gruen',
+    ampel: idZuKlaeren(p) || p.lieferantFehlt ? 'rot' : mengeZuKlaeren(p) ? 'gelb' : 'gruen',
     masspruefung: p.masspruefung,
     istMuster: p.istMuster,
     musterId: p.musterQuelle?.quellvariante ?? null,

@@ -38,7 +38,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { berlinZeit, liesStatus, fensterMinuten, STATUS_DATEIEN } from './routinen.mjs';
 import { liesMessung } from './postfach-entwuerfe.mjs';
-import { leseBestellExport, bestellExportZeit, echteBestellungen, einkaufOffenErgebnis } from './einkauf-offen.mjs';
+import { leseBestellExportMitStand, bestellExportZeit, echteBestellungen, einkaufOffenErgebnis } from './einkauf-offen.mjs';
 import { liesNachlauf } from './bestell-nachlauf.mjs';
 import { nachtragKarten } from './ausschreibung-nachtraege.mjs';
 import { liesEntwurf } from './zahlung-freigabe.mjs';
@@ -75,6 +75,8 @@ export const ART_NACHLAUF = Object.freeze({
   termin: 'Liefertermin überschritten – nachhaken',
   verzug: 'Lieferung überfällig – nachfragen',
   geliefert: 'Lieferant hat geliefert – Bestellung abschließen',
+  'abholung-offen': 'Abholung nicht bestätigt – nachsehen',
+  'versand-fehlt': 'Ware noch nicht verschickt – GLS oder GEL fehlt',
 });
 const BELEG_WORT = Object.freeze({ lieferschein: 'Lieferschein', rechnung: 'Rechnung' });
 /** Nachtraege bei Ausschreibungen (Inhaber 2026-12-04), operations/lib/ausschreibung-nachtraege.mjs. */
@@ -151,6 +153,7 @@ export function klartextFuer(quelle, art, { seit = null, belegArt = null } = {})
   const am = tagMonat(seit);
   if (quelle === 'entwurf') return `Zu einer Kundenmail${am ? ` vom ${am}` : ''} liegt ein Antwort-Entwurf im Postfach. Lies ihn durch, ändere ihn bei Bedarf und sende ihn selbst ab.`;
   if (quelle === 'ausschreibung') return 'Neue öffentliche Ausschreibung in der Nähe gefunden. Ansehen und entscheiden, ob wir ein Angebot abgeben.';
+  if (quelle === 'einkauf' && art === 'lieferant') return 'Lieferant nicht zugeordnet: Die Bestellung ist bezahlt, aber bei mindestens einer Position fehlt der Lieferant. Im Auftrag klären und festhalten.';
   if (quelle === 'einkauf') return 'Die Bestellung ist bezahlt, aber bei mindestens einer Position ist noch offen, woher die Ware kommt. Im Auftrag klären und festhalten.';
   if (quelle === 'bestellung') return art === 'selbst'
     ? 'Diese bezahlte Bestellung kann der Sekretär nicht automatisch beim Lieferanten bestellen (zum Beispiel Portal, Telefon oder fehlende Angaben). Im Einkauf selbst bestellen.'
@@ -169,6 +172,8 @@ export function klartextFuer(quelle, art, { seit = null, belegArt = null } = {})
     case 'ab-abweichung': return 'Die Auftragsbestätigung des Lieferanten weicht von unserer Bestellung ab (zum Beispiel Menge, Maß oder Lieferweg). Im Auftrag prüfen und mit dem Lieferanten klären.';
     case 'termin': return 'Der zugesagte Liefertermin ist vorbei und es gibt noch keinen Beleg. Beim Lieferanten nachhaken.';
     case 'verzug': return `Ware${am ? ` am ${am}` : ''} beim Lieferanten bestellt, seitdem kein Lieferschein und keine Rechnung. Beim Lieferanten nachfragen.`;
+    case 'abholung-offen': return `Die Ware war${am ? ` ab ${am}` : ''} abzuholen, aber niemand hat sie als angekommen bestätigt. Abholer und Kettler fragen, dann „Ware da“ abhaken.`;
+    case 'versand-fehlt': return `Die Ware geht über uns${am ? ` (Stand ${am})` : ''} und ist noch nicht an den Kunden raus: kein GLS- oder GEL-Versand ausgeführt. Nachsehen, wo sie liegt, Versand anlegen und dem Kunden Bescheid geben.`;
     case 'geliefert': return `Der Lieferant hat laut ${BELEG_WORT[belegArt] || 'Beleg'}${am ? ` vom ${am}` : ''} geliefert. Im Auftrag die Ware als eingetroffen oder rausgegeben abhaken.`;
     default: return '';
   }
@@ -237,7 +242,7 @@ function ausschreibungQuelle(privat, jetzt) {
  */
 function einkaufQuelle(privat, jetzt) {
   let daten;
-  try { daten = leseBestellExport(privat); } catch (e) {
+  try { daten = leseBestellExportMitStand(privat); } catch (e) {
     throw new FreigabeFehler(`Bestelldaten nicht lesbar: ${e instanceof SyntaxError ? 'beschädigt' : (e?.code || e?.message)}`);
   }
   if (!daten) return { vorschlaege: [], zeit: null, hinweis: 'noch kein Export' };
@@ -252,7 +257,7 @@ function einkaufQuelle(privat, jetzt) {
       quelle: 'einkauf',
       art: ART.einkauf,
       zusatz: `#${nr}`,
-      klartext: klartextFuer('einkauf'),
+      klartext: klartextFuer('einkauf', x.positionen.some(p => p.lieferantFehlt && !p.istMuster) ? 'lieferant' : null),
       seit: iso(x.datum),
       link: `#/einkauf?abq=${encodeURIComponent(`#${nr}`)}`,
       intern: true,

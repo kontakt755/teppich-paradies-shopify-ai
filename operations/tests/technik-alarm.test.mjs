@@ -86,9 +86,9 @@ test('Text: nur Titel, Art und Dauer', () => {
   assert.ok(!kaputt.zeilen.join('').includes('example.com'), 'freie Texte nie im Alarm');
 });
 
-test('Empfänger: ohne Einstellung aus (q-chat-17 offen, w-506), Kaputtes ist aus mit Hinweis, nie still Mac', () => {
+test('Empfänger: Voreinstellung ist die Mac-Mitteilung (q-chat-17, 25.12.2026); Kaputtes ebenso, aber mit Hinweis', () => {
   const privat = tmp();
-  assert.deepEqual(leseAlarmKonfig(privat), { empfaenger: 'aus', hinweis: null, grund: 'nicht eingestellt' });
+  assert.deepEqual(leseAlarmKonfig(privat), { empfaenger: 'mac', hinweis: null });
   fs.mkdirSync(path.dirname(alarmKonfigPfad(privat)), { recursive: true });
   for (const ein of [{ empfaenger: 'mac' }, { empfaenger: 'inhaber' }, { empfaenger: 'telegram', chatId: '-100123' }, { empfaenger: 'aus' }]) {
     fs.writeFileSync(alarmKonfigPfad(privat), JSON.stringify(ein));
@@ -97,32 +97,35 @@ test('Empfänger: ohne Einstellung aus (q-chat-17 offen, w-506), Kaputtes ist au
   for (const kaputt of ['{"empfaenger":"telegram"}', '{"empfaenger":"alle"}', 'kaputt', '{}']) {
     fs.writeFileSync(alarmKonfigPfad(privat), kaputt);
     const k = leseAlarmKonfig(privat);
-    assert.equal(k.empfaenger, 'aus', kaputt);
+    assert.equal(k.empfaenger, 'mac', kaputt);
     assert.ok(k.hinweis, kaputt);
   }
 });
 
-test('Lauf ohne technik-alarm.json: keine Mac-Mitteilung, kein Netz, kein Zustand; der Status des Sekretärs sagt es', async () => {
+test('Lauf ohne technik-alarm.json: genau eine Mac-Mitteilung, kein Netz; der Status nennt nur "aus" und Kaputtes', async () => {
   const privat = tmp();
   const meldungen = [];
   const netz = async () => { throw new Error('darf nicht senden'); };
-  const deps = { privat, dienste: [sync(false, MI(8).toISOString())], trocken: false, melde: (...m) => { meldungen.push(m); return true; }, holen: netz, aus: () => {}, fehler: () => {} };
-  assert.equal(await technikAlarmLauf({ ...deps, jetzt: MI(12, 20) }), 'aus');
-  assert.deepEqual(meldungen, []);
-  assert.equal(fs.existsSync(alarmZustandPfad(privat)), false);
-
-  const lauf = () => main([], {
-    env: { TP_PRIVAT_DIR: privat, HOME: privat }, jetzt: MI(15, 20), aus: () => {}, fehler: () => {}, holen: netz,
+  const lauf = stunde => main([], {
+    env: { TP_PRIVAT_DIR: privat, HOME: privat }, jetzt: MI(stunde, 20), aus: () => {}, fehler: () => {}, holen: netz,
     melde: (titel) => { if (titel === 'Technik-Alarm') meldungen.push(titel); return true; },
     quellen: { dienste: () => [sync(false, MI(8).toISOString())] }, abschnitte: {},
   });
-  await lauf();
-  assert.deepEqual(meldungen, []);
-  assert.match(liesStatus(privat, 'sekretaer').meldung, /Technik-Alarm aus \(nicht eingestellt\)/);
-  alarmEin(privat, { empfaenger: 'mac' });
-  await lauf();
-  assert.deepEqual(meldungen, ['Technik-Alarm'], 'eingeschaltet geht er hinaus');
-  assert.doesNotMatch(liesStatus(privat, 'sekretaer').meldung, /Technik-Alarm aus/);
+  const status = () => liesStatus(privat, 'sekretaer').meldung;
+  await lauf(12);
+  await lauf(13);
+  assert.deepEqual(meldungen, ['Technik-Alarm'], 'einmal je Störung');
+  assert.doesNotMatch(status(), /Technik-Alarm/);
+  alarmEin(privat, { empfaenger: 'alle' });
+  await lauf(14);
+  assert.match(status(), /Technik-Alarm: unbekannter Empfänger "alle", geht an mac/);
+  // Ausdruecklich aus: nichts geht hinaus, auch nicht bei einer noch nicht gemeldeten Stoerung.
+  fs.rmSync(alarmZustandPfad(privat));
+  alarmEin(privat, { empfaenger: 'aus' });
+  await lauf(15);
+  assert.deepEqual(meldungen, ['Technik-Alarm']);
+  assert.equal(fs.existsSync(alarmZustandPfad(privat)), false);
+  assert.match(status(), /Technik-Alarm aus \(so eingestellt\)/);
 });
 
 test('mitteilung() sagt, ob macOS sie angenommen hat', () => {

@@ -586,3 +586,26 @@ test('Entprellung wie beim Sekretär: ein einzelner Fehllauf ist keine Störung,
   const alt = { ...fehl, seit: vorMin(4 * 60) };
   assert.equal(entprelleDienste([alt], {}, JETZT).kurz.size, 0, 'seit 4 Std. gestört: sofort eine Störung');
 });
+
+test('Echter Export mit Auftragsstand und Entprellung zusammen: Bestelltes ist nicht mehr offen, ein Fehllauf keine Störung', async () => {
+  const { setzeStatus, auftragsstatusPfad } = await import('../lib/auftragsstatus.mjs');
+  const { bestellExportPfad } = await import('../lib/einkauf-offen.mjs');
+  const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-stand-merge-'));
+  // Nur der Lieferant fehlt (sonst alles geklaert).
+  const ohneLieferant = zeile(2, [['bestelleinheit', 'paket'], ['route', 'SUPPLIER_TO_TP']], [], [['qm_pro_paket', '2,2']]);
+  ohneLieferant.variant.product.grosshandel = { nodes: [mf('grosshandel', 'sku', 'GH-TEXT-1')] };
+  const order = bestellung(1081, [ohneLieferant]);
+  fs.mkdirSync(path.dirname(bestellExportPfad(privat)), { recursive: true });
+  fs.writeFileSync(bestellExportPfad(privat), JSON.stringify({ orders: [order] }));
+  const dienst = { id: 'dienst-preisfilter', titel: 'Preisfilter Teppichboden', ok: false, art: 'exit', zeit: vorMin(31), seit: vorMin(31), letzterErfolg: vorMin(91) };
+  const inhalt = async () => {
+    const { bestellungen, ...rest } = quellen({ dienste: () => [dienst] }); // ohne Attrappe: der echte Leseweg
+    const sammlung = await sammle({ privat, jetzt: JETZT, home: privat }, rest);
+    return text(baueAbschnitte(sammlung, { jetzt: JETZT, ...entprelleDienste(sammlung.dienste.daten, {}, JETZT) }));
+  };
+  const vorher = await inhalt();
+  assert.match(vorher, /#1081/);
+  assert.match(vorher, /Preisfilter Teppichboden: ok, ein Fehllauf/);
+  setzeStatus(auftragsstatusPfad(privat), { orderId: order.id, lineItemId: ohneLieferant.id, status: 'bestellt', actor: 'Person Eins', jetzt: JETZT });
+  assert.doesNotMatch(await inhalt(), /#1081/, 'als bestellt abgehakt');
+});

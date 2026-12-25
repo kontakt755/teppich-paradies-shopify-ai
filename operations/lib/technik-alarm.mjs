@@ -5,10 +5,10 @@
  *
  * Der Tagesbericht des Sekretaers zeigt Technik weiter nur um 8 Uhr (Inhaber 16.12.2026: Technik nie SOFORT an ihn).
  * Dieser Alarm ist der getrennte, schnellere Weg fuer den, der die Technik betreut. Empfaenger steht in
- * $TP_PRIVAT_DIR/sekretaer/technik-alarm.json, ein Wert genuegt. Fehlt die Datei oder ist sie kaputt, ist der Alarm
- * AUS, und der Status des Sekretaers sagt es: Mac-Mitteilungen bei gestoerten Diensten hat der Inhaber am 03.12.2026
- * abgeschaltet (w-506), wer den Alarm bekommt, entscheidet er.
- *   {"empfaenger": "mac"}                     Mac-Mitteilung fuer den Benutzer am Mac
+ * $TP_PRIVAT_DIR/sekretaer/technik-alarm.json, ein Wert genuegt. Ohne Datei gilt die Voreinstellung: Mac-Mitteilung am
+ * Buero-Mac (Inhaber 25.12.2026, q-chat-17; Mitteilungen bei jedem einzelnen Fehllauf bleiben seit w-506 aus). Ist die
+ * Datei kaputt, gilt dasselbe, und der Status des Sekretaers nennt den Fehler.
+ *   {"empfaenger": "mac"}                     Mac-Mitteilung am Buero-Mac (Voreinstellung)
  *   {"empfaenger": "inhaber"}                 Telegram in den Chat des Inhabers (telegram.json)
  *   {"empfaenger": "telegram", "chatId": "…"} Telegram ueber denselben Bot in einen anderen Chat
  *   {"empfaenger": "aus"}                     kein Alarm (Tagesbericht und Control Center bleiben)
@@ -26,7 +26,7 @@ export const ALARM_NACH_STUNDEN = 3;
 /** Sendefenster (Stunde von einschliesslich, bis ausschliesslich) an Ladentagen; sonst wird gesammelt. */
 export const ALARM_FENSTER = Object.freeze({ von: 8, bis: 19 });
 export const EMPFAENGER = Object.freeze(['mac', 'inhaber', 'telegram', 'aus']);
-export const EMPFAENGER_STANDARD = 'aus';
+export const EMPFAENGER_STANDARD = 'mac';
 
 /**
  * Die wichtigen Dienste (Status-ids aus STATUS_DATEIEN). `arten`: nur diese Stoerungsarten sind technisch (null = alle);
@@ -50,11 +50,11 @@ export const WICHTIGE_DIENSTE = Object.freeze({
 export const alarmKonfigPfad = privat => path.join(privat, 'sekretaer', 'technik-alarm.json');
 export const alarmZustandPfad = privat => path.join(privat, 'sekretaer', 'technik-alarm-zustand.json');
 
-/** Fehlt die Datei: aus, `grund` sagt warum. Kaputt oder unbekannter Wert: aus mit `hinweis` (steht im Status, nie still). */
+/** Fehlt die Datei: Voreinstellung. Kaputt oder unbekannter Wert: Voreinstellung mit `hinweis` (steht im Status, nie still). */
 export function leseAlarmKonfig(privat, { lies = fs.readFileSync } = {}) {
   let roh;
   try { roh = lies(alarmKonfigPfad(privat), 'utf8'); } catch (e) {
-    return { empfaenger: EMPFAENGER_STANDARD, ...(e?.code === 'ENOENT' ? { hinweis: null, grund: 'nicht eingestellt' } : { hinweis: 'technik-alarm.json nicht lesbar' }) };
+    return { empfaenger: EMPFAENGER_STANDARD, hinweis: e?.code === 'ENOENT' ? null : 'technik-alarm.json nicht lesbar' };
   }
   let j;
   try { j = JSON.parse(roh); } catch { return { empfaenger: EMPFAENGER_STANDARD, hinweis: 'technik-alarm.json ist kein gültiges JSON' }; }
@@ -83,9 +83,10 @@ export function istTechnikStoerung(r) {
   return r.stumm === true;
 }
 
-/** Zusatz fuer den Status des Sekretaers: leer, solange der Alarm eingeschaltet ist. */
-export function alarmAusText(konfig) {
-  return konfig.empfaenger === 'aus' ? `Technik-Alarm aus (${konfig.hinweis || konfig.grund || 'so eingestellt'}).` : '';
+/** Zusatz fuer den Status des Sekretaers: leer, solange der Alarm eingeschaltet und die Einstellung in Ordnung ist. */
+export function alarmStatusText(konfig) {
+  if (konfig.empfaenger === 'aus') return 'Technik-Alarm aus (so eingestellt).';
+  return konfig.hinweis ? `Technik-Alarm: ${konfig.hinweis}, geht an ${konfig.empfaenger}.` : '';
 }
 
 /**

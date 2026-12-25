@@ -70,7 +70,7 @@ Im Portal und in der Shopify-App nachgesehen, nichts geändert, kein Label erste
 **Belegt (Seitentext und Bildschirmfotos der Sitzung):**
 - easyConnect-Konto: Absender ist die Ladenanschrift, ShipIT läuft über das technische Konto von GLS (eigene API-Schlüssel nicht nötig, Contact-ID hinterlegt).
 - Die Shopify-App ist installiert und meldet „Verbindung erfolgreich hergestellt“; im Portal steht der Shop unter Einstellungen → Integrationen → Details. Eine neue Zustimmung in Shopify war nicht nötig.
-- Bestellungen werden automatisch importiert: 132 Bestellungen stehen unter „Labels erstellen & mehr“ mit „Label kann erstellt werden“, die neueste vom selben Tag. Unter „Erstellte Labels“ steht nichts – über easyConnect ist noch nie ein Label entstanden.
+- Bestellungen werden automatisch importiert: Die offenen Bestellungen stehen unter „Labels erstellen & mehr“ mit „Label kann erstellt werden“, die neueste vom selben Tag. Unter „Erstellte Labels“ steht nichts – über easyConnect ist noch nie ein Label entstanden.
 - Einstellungen der Integration (im Portal und in der App dieselben):
 
 | Einstellung | Stand | Auswahl |

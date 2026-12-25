@@ -20,7 +20,7 @@ Stand 2026-09-22. Quellen: Repo `origin/main` e29037f, Shopify-Admin-API (MCP), 
 ## 1. Produktidentität, Lieferantentrennung, Datenkonsistenz
 
 ### 1.1 Lieferantennamen kundenseitig
-Keine kundensichtbare Nennung von Lieferant A/B, Hersteller-Grosshandel, Astra oder Schöner Wohnen im Theme. Treffer sind Kommentare/Doku (`blocks/tp-rollware-rechner.liquid:19,95,222,549`, `assets/tp-rollware-art.js:15,122`, `snippets/tp-farbe-daten.liquid:9`, `snippets/tp-suche-ergebnisse.liquid:30`, `snippets/tp-product-structured-data.liquid:31`).
+Keine kundensichtbare Nennung von Lieferant A/B, Hersteller-Grosshandel oder Teppichmarken der Lieferanten im Theme. Treffer sind Kommentare/Doku (`blocks/tp-rollware-rechner.liquid:19,95,222,549`, `assets/tp-rollware-art.js:15,122`, `snippets/tp-farbe-daten.liquid:9`, `snippets/tp-suche-ergebnisse.liquid:30`, `snippets/tp-product-structured-data.liquid:31`).
 **Restlücke:** `variant.sku` wird gerendert (`blocks/sku.liquid:7`, `snippets/sku.liquid:9`, `sections/quick-order-list.liquid:178,187`) und steht im JSON-LD (`tp-product-structured-data.liquid:109-110`). SKUs tragen Lieferanten-Artikelmuster (z. B. `PVC…NEC_4381`) – darüber kann ein Lieferantenbezug lecken.
 
 ### 1.2 Metafelder, die das Theme liest
