@@ -43,8 +43,8 @@ test('sichtbare Kaufleiste mit gleichem Namen: der Hauptknopf wird eindeutig get
 
 // Nur die abgelaufene Wartezeit belegt, dass der Knopf fehlt. Endet der Browser vorher, scheitert der
 // Klick auch, aber mit "Target ... closed" - das muss den Test rot machen (Issue #3637).
-async function klickFindetNichts(page) {
-  const fehler = await hauptKaufknopf(page).click({ timeout: 500 }).then(() => null, e => e);
+async function klickFindetNichts(page, wartezeit = 500) {
+  const fehler = await hauptKaufknopf(page).click({ timeout: wartezeit }).then(() => null, e => e);
   assert.equal(fehler?.name, 'TimeoutError', `Klick endete anders als erwartet: ${fehler ? fehler.message : 'er gelang'}`);
 }
 
@@ -57,7 +57,8 @@ test('fehlt der Hauptknopf, ersetzt ihn die Leiste nicht', { skip }, async () =>
 
 test('Gegenprobe: endet der Browser waehrend des Wartens, gilt das nicht als fehlender Hauptknopf', { skip }, async () => {
   await mitSeite(leiste + kaufbereich('<button>Anfragen</button>'), async page => {
-    const pruefung = klickFindetNichts(page);
+    // Lange Wartezeit: Ein ueberlasteter Browser braucht nach dem Schliessbefehl auch einmal ueber 500 ms.
+    const pruefung = klickFindetNichts(page, 30_000);
     const ende = page.context().browser().close();
     await assert.rejects(pruefung, /closed/);
     await ende;
