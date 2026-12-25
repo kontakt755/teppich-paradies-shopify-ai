@@ -20,6 +20,18 @@
  *  - Ein Fehler der Zaehlung macht keinen Lauf rot und behauptet kein "0 gelaufen",
  *    sondern steht als "Zaehlung unvollstaendig" oder "nicht moeglich" da.
  *
+ * Wie ein Browser endete (nur Anzeige, der Exit-Code des Laufs haengt nicht daran, Issue #3637):
+ *  - "N gelaufen": sauber beendet.
+ *  - "N per Signal beendet": von aussen beendet. Haengt der Browser beim Schliessen, tut das
+ *    Playwright selbst nach 30 s; endete einer vorher, steht "davon N vor dem Schliessen oder unklar".
+ *  - "N nach dem Schliessen abgebrochen": Fehlercode, aber das Schliessen hatte schon begonnen
+ *    (Ueberlast, die Pruefungen des Tests waren fertig).
+ *  - "N abgebrochen": Fehlercode ohne diesen Beleg, z. B. startet nicht (Exit 127).
+ * Als Beleg fuers Schliessen gilt nur der Schliessbefehl von Playwright an einen Browser, der schon
+ * geantwortet hat (einen stummen raeumt Playwright nach dem gescheiterten Start auch so weg), oder die
+ * Meldung von Chromium, dass sein Aufraeumen zu lange dauert. Puppeteer spricht ueber eine Leitung, die hier
+ * nicht mitgelesen wird; ohne die Meldung bleibt es dort bei "unklar".
+ *
  * Grenzen: Teilen sich mehrere Tests einen ausserhalb gestarteten Browser (before(),
  * beforeEach()), ist nur der Start bekannt ("mindestens", "Start ausserhalb eines Tests").
  * Startet erst ein Unterprozess des Tests den Browser (Skript-Probelauf der
@@ -105,9 +117,16 @@ const jeDatei = (liste) => {
   return [...zahl].map(([d, n]) => `${d} (${n})`).join(', ');
 };
 
+/** Wie endete der Browser? '' = sauber (oder Ende nicht aufgezeichnet). */
+const endeArt = ({ code, signal, schliesst }) => {
+  if (signal) return 'signal';
+  if (code) return schliesst ? 'nachSchluss' : 'abgebrochen';
+  return '';
+};
+
 /**
- * starts: [{motor, datei, test, abgebrochen}] (test leer = ausserhalb; abgebrochen = Browser
- * endete mit Fehlercode, ob vor oder nach der Pruefung ist unbekannt), skips: [{motor, datei, grund}]
+ * starts: [{motor, datei, test, code, signal, schliesst}] (test leer = ausserhalb; code/signal = Ende des
+ * Browsers, schliesst = das Schliessen hatte vorher nachweislich begonnen), skips: [{motor, datei, grund}]
  * (motor null = nicht zuordenbar), stoerungen: Gruende, warum die Zaehlung lueckenhaft ist,
  * nichtMoeglich: Grund, warum gar keine Starts gezaehlt wurden,
  * veraltet: Eintraege in KEIN_BROWSER_TEST ohne Datei.
@@ -120,18 +139,33 @@ export function zusammenfassung({ starts = [], skips = [], stoerungen = [], nich
   const teile = motoren.map((motor) => {
     const schluessel = (s) => JSON.stringify([s.datei, s.test]);
     const eigene = starts.filter((s) => s.motor === motor);
-    const heil = eigene.filter((s) => !s.abgebrochen);
+    const heil = eigene.filter((s) => !endeArt(s));
     const gelaufen = new Set(heil.filter((s) => s.test).map(schluessel)).size;
-    const ausserhalb = new Set(heil.filter((s) => !s.test).map((s) => s.datei));
+    // Auch wenn er per Signal oder erst nach dem Schliessen endete: Tests koennen darin gelaufen sein.
+    const ausserhalb = new Set(eigene.filter((s) => !s.test && endeArt(s) !== 'abgebrochen').map((s) => s.datei));
     // Hatte der Test daneben einen Browser, der sauber endete, gilt er als gelaufen.
     const heile = new Set(heil.map(schluessel));
-    const abgebrochen = new Set(eigene.filter((s) => s.abgebrochen).map(schluessel).filter((k) => !heile.has(k))).size;
+    // Jeder Test zaehlt einmal, mit seinem ernstesten Ende.
+    const gezaehlt = new Set(heile);
+    const zaehle = (passt) => {
+      const neu = new Set(eigene.filter(passt).map(schluessel).filter((k) => !gezaehlt.has(k)));
+      for (const k of neu) gezaehlt.add(k);
+      return neu.size;
+    };
+    const abgebrochen = zaehle((s) => endeArt(s) === 'abgebrochen');
+    const signalUnklar = zaehle((s) => endeArt(s) === 'signal' && !s.schliesst);
+    const signal = signalUnklar + zaehle((s) => endeArt(s) === 'signal');
+    const nachSchluss = zaehle((s) => endeArt(s) === 'nachSchluss');
+    const enden = [
+      signal && `${signal} per Signal beendet${signalUnklar ? ` (davon ${signalUnklar} vor dem Schliessen oder unklar)` : ''}`,
+      nachSchluss && `${nachSchluss} nach dem Schliessen abgebrochen`,
+    ].filter(Boolean).map((t) => `, ${t}`).join('');
     const weg = klar.filter((s) => s.motor === motor);
     const zusatz = [...new Set(weg.map((s) => s.grund || 'ohne Grundangabe'))];
     if (ausserhalb.size) zusatz.push(`Start ausserhalb eines Tests: ${[...ausserhalb].join(', ')}`);
-    if (!gelaufen && !weg.length && !ausserhalb.size && !abgebrochen && !luecke) zusatz.push('keiner erkannt');
+    if (!gelaufen && !weg.length && !ausserhalb.size && !abgebrochen && !enden && !luecke) zusatz.push('keiner erkannt');
     const lief = !gelaufen && luecke ? 'unbekannt viele gelaufen' : `${luecke || ausserhalb.size ? 'mindestens ' : ''}${gelaufen} gelaufen`;
-    return `${motor} ${lief}, ${abgebrochen ? `${abgebrochen} abgebrochen, ` : ''}${weg.length} uebersprungen${zusatz.length ? ` (${zusatz.join('; ')})` : ''}`;
+    return `${motor} ${lief}, ${abgebrochen ? `${abgebrochen} abgebrochen, ` : ''}${weg.length} uebersprungen${enden}${zusatz.length ? ` (${zusatz.join('; ')})` : ''}`;
   });
   if (unklar.length) teile.push(`nicht zuordenbar uebersprungen: ${unklar.length}`);
   const zeilen = [nichtMoeglich
@@ -141,9 +175,41 @@ export function zusammenfassung({ starts = [], skips = [], stoerungen = [], nich
     const weg = klar.filter((s) => s.motor === motor);
     if (weg.length) zeilen.push(`${KENNUNG} NICHT GEPRUEFT in ${motor}: ${jeDatei(weg)}`);
   }
+  const vorher = starts.filter((s) => endeArt(s) && !s.schliesst);
+  if (vorher.length) zeilen.push(`${KENNUNG} Browser endete vor dem Schliessen oder unklar: ${jeDatei(vorher)}`);
   if (unklar.length) zeilen.push(`${KENNUNG} nicht zuordenbar uebersprungen: ${jeDatei(unklar)}`);
   if (veraltet.length) zeilen.push(`${KENNUNG} KEIN_BROWSER_TEST in scripts/browser-zaehlung.mjs veraltet, Datei fehlt: ${veraltet.join(', ')}`);
   return zeilen;
+}
+
+/**
+ * Ruft einmal `melde`, sobald feststeht, dass der Browser schliesst. Hoert nur mit: Ein eigener
+ * 'data'-Empfaenger wuerde Playwright oder Puppeteer Ausgaben wegnehmen, deshalb wird durchgereicht.
+ */
+function beobachteSchliessen(kind, melde) {
+  let gemeldet = false;
+  const einmal = () => { if (!gemeldet) { gemeldet = true; melde(); } };
+  const rohr = kind.stdio?.[3]; // Playwright schickt seine Befehle hierueber, die Antworten kommen ueber [4]
+  if (typeof rohr?.write === 'function') {
+    const { write } = rohr;
+    rohr.write = function (daten, ...rest) {
+      // Nach dem Ende des Browsers oder ohne eine einzige Antwort von ihm beweist der Befehl nichts.
+      if (typeof daten === 'string' && daten.length < 300 && /"(?:Browser|Playwright)\.close"/.test(daten)
+        && kind.exitCode === null && kind.signalCode === null && kind.stdio[4]?.bytesRead > 0) einmal();
+      return write.call(this, daten, ...rest);
+    };
+  }
+  if (kind.stderr) {
+    const { emit } = kind.stderr;
+    let rest = '';
+    kind.stderr.emit = function (name, daten, ...mehr) {
+      if (name === 'data' && !gemeldet) {
+        rest = (rest + daten).slice(-4000);
+        if (rest.includes('Teardown watchdog expired')) einmal();
+      }
+      return emit.call(this, name, daten, ...mehr);
+    };
+  }
 }
 
 const relativ = (datei) => (datei ? path.relative(process.cwd(), datei).split(path.sep).join('/') : '');
@@ -164,8 +230,8 @@ if (MOEGLICH && protokoll && process.env.NODE_TEST_CONTEXT) {
       if (!motor) return;
       const id = `${process.pid}-${++nummer}`;
       schreibe({ id, motor, datei: relativ(process.argv[1]), test: inTest ? kontext.fullName : '', name: inTest ? kontext.name : '' });
-      // Mit Fehler beendet: fehlende Bibliothek (Exit 127) oder erst beim Schliessen. Beides steht als "abgebrochen" da.
-      kind.once('exit', (code) => { if (code) ohneStoerung(() => schreibe({ id, abgebrochen: code })); });
+      beobachteSchliessen(kind, () => ohneStoerung(() => schreibe({ id, schliesst: true })));
+      kind.once('exit', (code, signal) => { if (code || signal) ohneStoerung(() => schreibe({ id, code, signal })); });
     }));
   }));
 }
@@ -180,8 +246,8 @@ function leseProtokoll(datei, stoerungen) {
   for (const zeile of text.split('\n').filter(Boolean)) {
     try {
       const e = JSON.parse(zeile);
-      if (e.abgebrochen) { if (starts.has(e.id)) starts.get(e.id).abgebrochen = e.abgebrochen; else kaputt++; }
-      else if (e.id && e.motor) starts.set(e.id, e);
+      if (e.id && e.motor) starts.set(e.id, e);
+      else if (starts.has(e.id)) Object.assign(starts.get(e.id), e);
       else kaputt++;
     } catch { kaputt++; }
   }
