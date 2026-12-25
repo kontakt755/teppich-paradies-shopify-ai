@@ -508,7 +508,7 @@ function farbNrHtml(v) {
   return v.unklar ? '<span class="mp-achtung">Farbnummer unklar – prüfen</span>' : '<span class="small muted">keine Farbnummer hinterlegt</span>';
 }
 
-/** Kurzname fuer Listen: "Teppichboden Tempra 400cm Sprint 027" -> "Tempra Sprint 027" (Breite und Warengruppe sagen am Packtisch nichts). */
+/** Kurzname fuer Listen: "Teppichboden Testflor 400cm Testlinie 901" -> "Testflor Testlinie 901" (Breite und Warengruppe sagen am Packtisch nichts). */
 const kurzName = n => String(n ?? '').replace(/^Teppichboden\s+/i, '').replace(/\s*\b\d{3}\s?cm\b/gi, '').replace(/\s+/g, ' ').trim();
 
 function bildHtml(m, { gross = false } = {}) {

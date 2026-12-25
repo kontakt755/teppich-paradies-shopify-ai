@@ -306,7 +306,7 @@ async function createProductDraft(article) {
 
   const input = {
     title: article.titel,
-    vendor: article.hersteller || 'Döllken',
+    vendor: article.hersteller || 'TeppichParadies',
     productType: article.produkttyp || 'Kernsockelleisten',
     status: 'DRAFT',
     metafields: [
