@@ -4028,9 +4028,11 @@ der Abruf gültig (ohne Markierung). Die Absenderadresse verlässt den Server ni
 **Ladenpost: Papierkorb rückgängig, Rückfrage vor „Ist angekommen“ (25.12.2026).**
 - `post-verschieben` in den Papierkorb liefert `rueck`, eine zufällige Kennung für genau diese Mail (nur Arbeitsspeicher).
   `{ aktion: 'rueckgaengig', korb }` legt sie in den alten Ordner zurück: einmal, höchstens eine Minute, nur mit demselben Namen
-  und Platz. Die neue Mailnummer nennt der Mailserver (`COPYUID`); ohne sie gibt es keinen Knopf, geraten wird nie.
-  Galt das Wegwerfen als „Erledigt“, nimmt `nimmZurueck` auch das zurück; hat inzwischen jemand etwas eingetragen, bleibt sein
-  Stand (`standBleibt`). Endgültig gelöscht wird weiter nichts.
+  und Platz. Antwortet das Postfach nicht (503), bleibt die Kennung noch eine Minute gültig und der Knopf steht wieder da.
+  Ist die Mail beim zweiten Versuch nicht mehr im Papierkorb, ging nur die Bestätigung verloren: Der Server zieht den Stand
+  beim Kunden nach und meldet `nach: null` (die Ansicht nennt dann keinen Ordner). Die neue Mailnummer nennt der Mailserver (`COPYUID`); ohne sie gibt es keinen Knopf, geraten wird nie.
+  Galt das Wegwerfen als „Erledigt“, nimmt `nimmZurueck` auch das zurück; hat inzwischen jemand etwas eingetragen, wird
+  nichts zurückgesetzt (`standBleibt`). Endgültig gelöscht wird weiter nichts.
 - `versand-angekommen` antwortet mit 409 und `rueckruf`, wenn ein Kollege für den Kunden einen Tag vorgemerkt hat
   (`fremderTermin`). Erst mit `bestaetigt` = dieser Kennung wird eingetragen; ändert sich der Tag, fragt der Server neu.
 

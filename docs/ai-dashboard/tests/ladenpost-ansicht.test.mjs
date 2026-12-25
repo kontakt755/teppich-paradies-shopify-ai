@@ -1182,13 +1182,33 @@ test('Neun-8 Papierkorb: „Rückgängig“ schickt nur die Kennung des Servers 
   a.u.antwort.schreiben = { nach: 'Posteingang', art: 'eingang', zurueck: true, standBleibt: true };
   a.u.klick('data-post-rueck'); await ruhe();
   assert.deepEqual(a.u.gesendet.at(-1), { pfad: '/api/laden/post-verschieben', body: { aktion: 'rueckgaengig', korb: 'kennung-1', wer: 'Person B', platz: PLATZ } });
-  assert.equal(a.u.toasts.at(-1)[0], 'Rückgängig gemacht: Die Mail liegt wieder in „Posteingang“. Beim Kunden hat inzwischen jemand etwas eingetragen, sein Stand bleibt. Bitte ansehen.');
+  assert.equal(a.u.toasts.at(-1)[0], 'Rückgängig gemacht: Die Mail liegt wieder in „Posteingang“. Beim Kunden wurde inzwischen etwas eingetragen, darum wurde sein Stand nicht zurückgesetzt. Bitte ansehen.');
   assert.doesNotMatch(a.u.html, /data-post-rueck>/);
   const o = ansicht();
   offenerKunde(o);
   o.u.antwort.schreiben = { nach: 'Papierkorb', art: 'papierkorb' };
   o.u.klick('data-post-korb', { postKorb: 'Papierkorb' }); await ruhe();
   assert.doesNotMatch(o.u.html, /data-post-rueck>/);
+});
+
+test('Neun-8 Störung beim „Rückgängig“: Knopf mit derselben Kennung steht wieder da und sagt, wo die Mail liegt; nach einer Ablehnung nicht', async () => {
+  for (const [status, wieder] of [[503, true], [undefined, true], [400, false], [404, false]]) {
+    const a = ansicht();
+    offenerKunde(a);
+    a.post.arbeit = arbeit([]); a.u.antwort.vorgaenge = arbeit([]);
+    a.u.antwort.schreiben = { nach: 'Papierkorb', art: 'papierkorb', rueck: 'kennung-1' };
+    a.u.klick('data-post-korb', { postKorb: 'Papierkorb' }); await ruhe();
+    a.u.wirf = Object.assign(new Error('Das Postfach antwortet gerade nicht.'), { status });
+    a.u.klick('data-post-rueck'); await ruhe();
+    assert.equal(a.u.toasts.at(-1)[1], 'err');
+    assert.equal(/Noch nicht rückgängig gemacht\. Die Mail liegt vermutlich noch im Papierkorb\. <button type="button" class="btn" data-post-rueck>/.test(a.u.html), wieder, String(status));
+    if (!wieder) continue;
+    a.u.wirf = null; a.u.antwort.schreiben = { nach: null, art: null, zurueck: true };
+    a.u.klick('data-post-rueck'); await ruhe();
+    assert.equal(a.u.gesendet.at(-1).body.korb, 'kennung-1');
+    assert.match(a.u.toasts.at(-1)[0], /^Die Mail liegt nicht mehr im Papierkorb, vermutlich hat schon der erste Versuch geklappt\. Bitte im alten Ordner nachsehen\.$/);
+    assert.doesNotMatch(a.u.html, /data-post-rueck>/);
+  }
 });
 
 test('Neun-8 Ohne „Ich bin“ weggeworfen (Werbung): „Rückgängig“ geht ebenfalls ohne Namen', async () => {
@@ -1230,6 +1250,11 @@ test('Neun-7 Linke Spalte am Handy: zugeklappt mit Namen der offenen Liste, Ausw
   assert.match(a.u.html, /class="post-ordner-inhalt"/);
   a.u.klick('data-post-ordner', { postOrdner: 'x1' }); await ruhe();
   assert.match(a.u.html, /aria-expanded="false"><span><strong>Aufträge<\/strong>/);
+  // Eine Warnung steht vor der zugeklappten Liste, nicht darin (Pruefung PR 3648, P3-2).
+  a.post.arbeit = { ...arbeit([]), hinweise: ['Testwarnung: ob sie rausging, ist unklar.'] };
+  a.u.zeige();
+  assert.match(a.u.html, /<\/button>\s*<p class="post-hinweis small">Testwarnung[^<]*<\/p><div class="post-ordner-inhalt post-zu">/);
+  assert.equal(a.u.html.split('Testwarnung').length, 2, 'nur einmal');
   a.post.ordner = { fehler: true, hinweis: 'Postfach nicht erreichbar.' };
   a.u.zeige();
   assert.match(a.u.html, /class="post-ordner-inhalt"/, 'eine Störung bleibt sichtbar');
@@ -1238,6 +1263,8 @@ test('Neun-7 Linke Spalte am Handy: zugeklappt mit Namen der offenen Liste, Ausw
   assert.match(handy, /\.post-ordner-inhalt\.post-zu \{ display: none; \}/);
   assert.doesNotMatch(css, /max-height: 220px/, 'kein Kasten zum Rollen mehr');
   assert.equal((css.match(/\.post-zu(?![a-z])/g) || []).length, 1, 'breit steht immer alles da');
+  // Der breit unsichtbare Klappknopf ist nie der Rueckfall fuer den Fokus (Pruefung PR 3648, P3-6).
+  assert.match(fs.readFileSync(new URL('../ansichten/post.mjs', import.meta.url), 'utf8'), /\[data-post-rolle="\$\{spalte\}"\] button:not\(\.post-klappknopf\)/);
 });
 
 test('Neun-2 Suche von „Angebote nachfassen“ aus: Suchbegriff gesetzt, Ansicht offen, nichts davon in der Adresse', async () => {
@@ -1247,5 +1274,6 @@ test('Neun-2 Suche von „Angebote nachfassen“ aus: Suchbegriff gesetzt, Ansic
   a.postSuchen(' kunde@example.com '); await ruhe();
   assert.equal(a.post.q, 'kunde@example.com');
   assert.match(a.u.geholt.at(-1), /post-liste\?.*q=kunde%40example\.com/);
+  assert.match(a.u.html, /Keine Mail gefunden\. Gesucht wird nur im Laden-Postfach\. Vielleicht wurde mit einer anderen Adresse geschrieben/);
   assert.equal(a.u.location.hash, '#/post');
 });

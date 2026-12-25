@@ -547,15 +547,23 @@ export function createLadenpost({ api, dir, now = () => new Date(), lib = post, 
 
   /**
    * "Rückgängig" nach dem Papierkorb: legt genau die eine Mail zurueck, die dieser Platz eben selbst weggeworfen hat. Die
-   * Kennung kommt vom Server und gilt einmal, hoechstens RUECKGAENGIG_MS. Galt das Wegwerfen als "Erledigt", geht auch das
+   * Kennung kommt vom Server und gilt einmal, hoechstens RUECKGAENGIG_MS; nach einer Stoerung laeuft die Frist neu. Galt das Wegwerfen als "Erledigt", geht auch das
    * zurueck - aber nur, wenn seitdem niemand etwas eingetragen hat (nimmZurueck); sonst bleibt der Stand des Kollegen.
    */
   async function ausDemKorb(z, { korb, wer, platz }) {
     const k = korbRueck.get(String(korb || ''));
-    if (!k || now() - k.am > RUECKGAENGIG_MS || (k.wer ? !selbst(k, wer, platz) : k.platz !== platz)) throw new ApiError(400, 'Das lässt sich nicht mehr rückgängig machen. Die Mail liegt im Papierkorb; dort kannst du sie mit „In Ordner legen …“ zurückholen.');
+    if (!k || now() - (k.versuchtAm || k.am) > RUECKGAENGIG_MS || (k.wer ? !selbst(k, wer, platz) : k.platz !== platz)) throw new ApiError(400, 'Das lässt sich nicht mehr rückgängig machen. Liegt die Mail noch im Papierkorb, kannst du sie dort mit „In Ordner legen …“ zurückholen.');
     korbRueck.delete(korb);
     let r;
-    try { r = await hole(() => schreiben.verschiebe(z, { id: k.id, ziel: k.von })); } catch (e) { korbRueck.set(korb, k); throw e; }
+    try { r = await hole(() => schreiben.verschiebe(z, { id: k.id, ziel: k.von })); } catch (e) {
+      // Ging beim ersten Versuch nur die Bestaetigung verloren, ist die Mail laengst zurueck. Dann wird nur noch der Stand
+      // nachgezogen; wo sie liegt, wird nicht behauptet (`nach` leer).
+      if (!k.versuchtAm || !/^Diese Mail /.test(e.message)) {
+        korbRueck.set(korb, e.status === 503 ? { ...k, versuchtAm: now() } : k);
+        throw e;
+      }
+      r = { nach: null, art: null };
+    }
     let standBleibt = false;
     if (k.erledigt) try {
       nimmZurueck(vorgaengePfad(dir()), { liste: [k.erledigt], wer, platz, jetzt: k.am });

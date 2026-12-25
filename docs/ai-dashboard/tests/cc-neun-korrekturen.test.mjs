@@ -42,6 +42,8 @@ test('Angebote: „In der Ladenpost suchen“ nur, wenn der Kunde geschrieben ha
   assert.match(angebote([wartet]), /<button type="button" class="btn btn-sm" data-lexware-post="kunde@example\.com">In der Ladenpost suchen<\/button>/);
   assert.match(angebote([{ ...wartet, email: null }]), /data-lexware-post="Testkunde Eins"/);
   assert.doesNotMatch(angebote([{ ...wartet, email: null, kunde: '' }]), /data-lexware-post/);
+  assert.match(angebote([{ ...wartet, kundeQuelle: 'verkauf@' }]), /data-lexware-post/);
+  assert.doesNotMatch(angebote([{ ...wartet, kundeQuelle: 'kontakt@' }]), /data-lexware-post/, 'dort sucht die Ladenpost nicht');
 });
 
 test('Angebote: Ergebnis-Knöpfe mit Rahmen; unter 1100 px stehen Knöpfe unter dem Text', () => {
@@ -82,10 +84,11 @@ test('Papierkorb rückgängig: Mail wieder im alten Ordner, „Erledigt“ zurü
   assert.deepEqual([z.nach, z.zurueck, z.standBleibt], ['INBOX', true, undefined]);
   assert.deepEqual([...s.mails.values()].map(m => m.ordner), ['INBOX']);
   assert.equal(s.gespeichert().eintraege.length, 0);
-  assert.equal((await s.stand()).art, 'neu');
+  // Noch innerhalb der Minute (s.stand() stellt die Uhr vor): abgelehnt wird wegen des Einloesens, nicht wegen der Frist.
   const n = s.verschiebeAufrufe;
   assert.equal((await fehlerVon(zurueck(s, r.rueck)))?.status, 400);
   assert.equal(s.verschiebeAufrufe, n, 'kein zweites Verschieben');
+  assert.equal((await s.stand()).art, 'neu');
 });
 
 test('Papierkorb rückgängig: nur die eigene Mail (Name, Platz, Kennung, eine Minute); sonst bleibt alles liegen', async () => {
@@ -95,7 +98,7 @@ test('Papierkorb rückgängig: nur die eigene Mail (Name, Platz, Kennung, eine M
   for (const versuch of [() => zurueck(s, r.rueck, 'Person B', P1), () => zurueck(s, r.rueck, 'Person A', P2), () => zurueck(s, 'erfunden'), () => zurueck(s, null)]) {
     const e = await fehlerVon(versuch());
     assert.equal(e?.status, 400);
-    assert.match(e.message, /Die Mail liegt im Papierkorb/);
+    assert.match(e.message, /Liegt die Mail noch im Papierkorb/);
   }
   s.stelle('10:02:30');
   assert.equal((await fehlerVon(zurueck(s, r.rueck)))?.status, 400, 'nach einer Minute');
@@ -128,6 +131,30 @@ test('Papierkorb rückgängig: scheitert das Postfach, sagt es die Meldung und e
   Object.defineProperty(m, 'ordner', { value: 'Papierkorb', writable: true, configurable: true, enumerable: true });
   s.mails.set(id, m);
   assert.equal((await zurueck(s, r.rueck)).zurueck, true);
+});
+
+test('Papierkorb rückgängig: ging nur die Bestätigung verloren, zieht der zweite Versuch den Stand nach und behauptet keinen Ordner', async () => {
+  const s = pruefstand();
+  const { r } = await weggeworfen(s);
+  s.bestaetigungWeg = true;
+  s.stelle('10:01:50');
+  assert.equal((await fehlerVon(zurueck(s, r.rueck)))?.status, 503);
+  assert.deepEqual([...s.mails.values()].map(m => m.ordner), ['INBOX']);
+  assert.equal(s.gespeichert().stand.art, 'erledigt', 'unklar, ob sie zurück ist: noch nichts geändert');
+  s.stelle('10:02:40'); // mehr als eine Minute nach dem Wegwerfen, weniger als eine nach der Störung
+  const z = await zurueck(s, r.rueck);
+  assert.deepEqual([z.nach, z.zurueck, z.standBleibt], [null, true, undefined]);
+  assert.equal(s.gespeichert().eintraege.length, 0);
+  assert.equal((await s.stand()).art, 'neu');
+});
+
+test('Papierkorb rückgängig: fehlt die Mail schon beim ersten Versuch, hat sie ein anderer bewegt: ablehnen, Stand bleibt', async () => {
+  const s = pruefstand();
+  const { r } = await weggeworfen(s);
+  s.mails.clear();
+  assert.equal((await fehlerVon(zurueck(s, r.rueck)))?.status, 404);
+  assert.equal((await fehlerVon(zurueck(s, r.rueck)))?.status, 404);
+  assert.equal(s.gespeichert().stand.art, 'erledigt');
 });
 
 test('Papierkorb: nennt der Mailserver keine neue Kennung, gibt es kein „Rückgängig“; „In Ordner legen“ bietet es nie an', async () => {

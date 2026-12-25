@@ -102,8 +102,9 @@ function nachfassZeile(v) {
   const tel = telefonLink(v.telefon);
   // Schreibt der Kunde, braucht er eine Antwort auf seine Mail, keinen Nachfass-Standardtext.
   const mail = v.stufe === 'wartet_auf_uns' ? null : nachfassMailLink(v);
-  // Seine Mail liegt im Laden-Postfach: gesucht wird nur dort, mit der Adresse aus Lexware, sonst mit dem Namen.
-  const suche = v.stufe === 'wartet_auf_uns' ? String(v.email || v.kunde || '').trim() : '';
+  // Gesucht wird nur im Laden-Postfach, mit der ersten Adresse aus Lexware, sonst mit dem Namen. Kam die Mail an kontakt@
+  // (diese Quelle sieht nur der Inhaber), liefe die Suche leer: dann kein Knopf.
+  const suche = v.stufe === 'wartet_auf_uns' && v.kundeQuelle !== 'kontakt@' ? String(v.email || v.kunde || '').trim() : '';
   const weitere = v.weitere.length ? ` <span class="small muted">+${v.weitere.length} weitere (${esc(v.weitere.join(', '))})</span>` : '';
   const kontakt = [
     tel ? `<a class="btn btn-sm" href="${esc(tel)}">Anrufen ${esc(v.telefon)}</a>` : '',

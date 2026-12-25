@@ -107,7 +107,8 @@ function zeichne() {
   titelSetzen();
   if (aufTitel) { document.querySelector('#main .post-lesen .post-titel[tabindex="-1"]')?.focus?.({ preventScroll: true }); return; }
   if (!merkmal || document.activeElement !== document.body) return;
-  const neu = document.querySelector(`#main [${merkmal.name}="${CSS.escape(merkmal.value)}"]`) || (spalte && document.querySelector(`#main [data-post-rolle="${spalte}"] button`));
+  // Der Klappknopf ist breit unsichtbar und nimmt dort keinen Fokus an: nie als Rueckfall.
+  const neu = document.querySelector(`#main [${merkmal.name}="${CSS.escape(merkmal.value)}"]`) || (spalte && document.querySelector(`#main [data-post-rolle="${spalte}"] button:not(.post-klappknopf)`));
   // Am Handy klappt die Ordnerliste nach der Auswahl zu: dann steht der Fokus auf ihrem Knopf.
   (neu?.closest?.('.post-ordner-inhalt.post-zu') && schmal() ? document.querySelector('#main [data-post-klappe]') : neu)?.focus({ preventScroll: true });
 }
@@ -187,7 +188,7 @@ const mitBezug = (worum, text) => (worum ? `${worum}: ${text}` : text);
  * `worum`: Mail, Kunde oder Person des Klicks, steht vor einem Fehlertext. `darfFragen`: lehnt der Server mit der Frage nach
  * dem Rueckruf eines Kollegen ab, kommt { frage, rueckruf } zurueck statt einer Fehlermeldung.
  */
-function tu(pfad, rumpf, gut, worum = '', { darfFragen = false } = {}) {
+function tu(pfad, rumpf, gut, worum = '', { darfFragen = false, nochmal = false } = {}) {
   const schluessel = JSON.stringify([pfad, rumpf]);
   if (offen.has(schluessel)) return Promise.resolve(null);
   offen.add(schluessel);
@@ -203,7 +204,8 @@ function tu(pfad, rumpf, gut, worum = '', { darfFragen = false } = {}) {
       toast(mitBezug(worum, netzText(e)), 'err');
       // Jemand war schneller: zeigen, was jetzt gilt, damit der naechste Klick auf dem neuen Stand beruht.
       if (e.status === 409) { holeArbeit(); if (post.wahl && post.kunde) holeKunde(post.wahl); }
-      return null;
+      // Keine Antwort (Netz, 5xx) ist keine Ablehnung: derselbe Klick darf wiederholt werden.
+      return nochmal && !(e.status < 500) ? { gestoert: true } : null;
     } finally { offen.delete(schluessel); }
   });
   kette = lauf;
@@ -497,7 +499,7 @@ function arbeitSpalte() {
     // Die Uebersicht zeigt dieselben Vorgaenge wie die Listen darunter: keine eigene Zahl.
     const n = art === 'start' ? 0 : zuTun(art).length;
     return `<li><button type="button" class="post-ordner" data-post-bereich="${art}"${!post.q && post.bereich === art ? ' aria-current="true"' : ''}><span>${text}</span><span class="post-zahl${n && ['neu', 'wir', 'faellig'].includes(art) ? ' post-neu' : ''}">${n || ''}</span></button></li>`;
-  }).join('')}</ul>${post.arbeit.hinweise.map(h => `<p class="post-hinweis small">${esc(h)}</p>`).join('')}${abwesendBlock()}`;
+  }).join('')}</ul>${abwesendBlock()}`;
 }
 
 const tagText = tag => `${tag.slice(8, 10)}.${tag.slice(5, 7)}.`;
@@ -550,11 +552,11 @@ const RUECK_MS = 10_000;
  * `abwesend`: entfernte Abwesenheit {person, von, bis}; "Rückgängig" traegt sie wieder ein (CC-RUNDGANG A10).
  * `korb`: Kennung des Servers fuer genau diese eben weggeworfene Mail; "Rückgängig" legt sie zurueck (CC-RUNDGANG B7).
  */
-function rueckgaengigAnbieten(text, liste, { abwesend = null, korb = null } = {}) {
+function rueckgaengigAnbieten(text, liste, { abwesend = null, korb = null, ms = RUECK_MS } = {}) {
   const r = { text, liste, abwesend, korb };
   post.rueck = r;
   zeichne();
-  setTimeout(() => { if (post.rueck === r) { post.rueck = null; zeichne(); } }, RUECK_MS);
+  setTimeout(() => { if (post.rueck === r) { post.rueck = null; zeichne(); } }, ms);
 }
 async function rueckgaengig() {
   const r = post.rueck;
@@ -563,8 +565,10 @@ async function rueckgaengig() {
   post.rueck = null;
   zeichne();
   if (r.korb) {
-    const x = await tu('post-verschieben', { aktion: 'rueckgaengig', korb: r.korb, wer: werBinIch() || null }, y => `Rückgängig gemacht: Die Mail liegt wieder in „${y.nach}“.${y.standBleibt ? ' Beim Kunden hat inzwischen jemand etwas eingetragen, sein Stand bleibt. Bitte ansehen.' : ''}`, 'Rückgängig');
+    const x = await tu('post-verschieben', { aktion: 'rueckgaengig', korb: r.korb, wer: werBinIch() || null }, y => `${y.nach ? `Rückgängig gemacht: Die Mail liegt wieder in „${y.nach}“.` : 'Die Mail liegt nicht mehr im Papierkorb, vermutlich hat schon der erste Versuch geklappt. Bitte im alten Ordner nachsehen.'}${y.standBleibt ? ' Beim Kunden wurde inzwischen etwas eingetragen, darum wurde sein Stand nicht zurückgesetzt. Bitte ansehen.' : ''}`, 'Rückgängig', { nochmal: true });
     if (!x) return;
+    // Der Server haelt die Kennung nach einer Stoerung noch eine Minute; ein neueres "Rückgängig" geht vor.
+    if (x.gestoert) { if (!post.rueck) rueckgaengigAnbieten('Noch nicht rückgängig gemacht. Die Mail liegt vermutlich noch im Papierkorb.', [], { korb: r.korb, ms: 50_000 }); return; }
     if (post.wahl && post.kunde) holeKunde(post.wahl);
     holeOrdner(); holeListe({ still: true }); holeArbeit();
     return;
@@ -652,8 +656,10 @@ function linkeSpalte() {
   const jetzt = post.q ? 'Suche' : post.bereich ? BEREICHE.find(([art]) => art === post.bereich)?.[1] : o?.name;
   // Eine Stoerung mit "Noch einmal versuchen" darf nie zugeklappt verschwinden.
   const auf = post.ordnerAuf || Boolean(post.ordner?.fehler || post.arbeit?.fehler);
+  // Warnungen ("ob sie rausging, ist unklar") stehen ausserhalb der Klappe: am Handy immer zu sehen.
+  const warnungen = (!post.ordner?.fehler && post.arbeit?.hinweise || []).map(h => `<p class="post-hinweis small">${esc(h)}</p>`).join('');
   return `<button type="button" class="btn post-klappknopf" data-post-klappe aria-expanded="${auf}"><span><strong>${esc(jetzt || 'Ordner')}</strong> <span class="small muted">Aufgaben, Ordner, Nicht im Laden</span></span></button>
-    <div class="post-ordner-inhalt${auf ? '' : ' post-zu'}">${arbeitSpalte()}${ordnerSpalte()}</div>`;
+    ${warnungen}<div class="post-ordner-inhalt${auf ? '' : ' post-zu'}">${arbeitSpalte()}${ordnerSpalte()}</div>`;
 }
 /** Nach der Auswahl zuklappen und die Liste darunter zeigen: die Seite war in den Ordnern womoeglich weit gerollt. */
 function ordnerZu() {
@@ -669,7 +675,7 @@ function mailSpalte() {
   if (post.liste.fehler) return stoerung(post.liste);
   const { mails, gesamt, weiter } = post.liste;
   const filter = post.q ? akteBlock(post.liste.kunden) : `<label class="post-filter small"><input type="checkbox" data-post-nur-ungelesen${post.ungelesen ? ' checked' : ''}> Nur ungelesene</label>`;
-  if (!mails.length) return `${filter}<p class="post-hinweis">${post.q ? 'Keine Mail gefunden. Andere Schreibweise oder einen Teil des Namens versuchen.' : post.ungelesen ? 'In diesem Ordner ist alles gelesen.' : 'In diesem Ordner liegt keine Mail.'}</p>`;
+  if (!mails.length) return `${filter}<p class="post-hinweis">${post.q ? 'Keine Mail gefunden. Gesucht wird nur im Laden-Postfach. Vielleicht wurde mit einer anderen Adresse geschrieben: einen Teil des Namens versuchen.' : post.ungelesen ? 'In diesem Ordner ist alles gelesen.' : 'In diesem Ordner liegt keine Mail.'}</p>`;
   return `${filter}${post.q ? `<p class="post-hinweis">${gesamt === 1 ? '1 Mail' : `${gesamt} Mails`} zu „${esc(post.q)}“</p>` : ''}
     <ul class="post-liste">${mails.map(m => `<li><button type="button" class="post-zeile${m.gelesen ? '' : ' post-ungelesen'}" data-post-mail="${esc(m.id)}"${m.id === post.wahl ? ' aria-current="true"' : ''}>
       <span class="post-kopf"><span class="post-name">${esc(m.name)}</span><time>${esc(kurzZeit(m.am))}</time></span>
