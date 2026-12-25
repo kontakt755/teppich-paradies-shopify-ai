@@ -4662,6 +4662,11 @@ Kein Mailentwurf, kein Versand, kein Status, kein Schreibzugriff.
 - **Text:** `operations/lib/bestelltext-angebot.mjs` übersetzt Angebotspositionen in Bestellpositionen und lässt den
   Text von der vorhandenen Bestellmail (`bestellmail` in `operations/lib/lieferanten.mjs`) bauen. Anrede,
   Kundennummer, Kettelmaß in der Referenz und Bestellmaß folgen damit denselben Regeln wie Shop-Bestellungen.
+- **Kommission ist Pflicht (Inhaber 25.12.2026):** jede Laden-Bestellung trägt „AG<Nummer> <Kundenname>“
+  (`ladenKommission`), in jeder Position und im Betreff, auf dem Kettler-Weg zusätzlich zur Referenz mit dem Kettelmaß.
+  Fehlt eins davon am Angebot, gibt es keinen Bestelltext und keine Zeile zum Weiterschreiben, sondern den Grund.
+  Shop-Bestellungen bleiben bei der Bestellnummer. Bestellt der Laden frei per Mail, Telefon oder Portal, kann das
+  Programm nichts erzwingen; die Regel steht dafür in der Hilfe („Beim Lieferanten bestellen“).
 - **Artikel:** nur über das Lexikon und nur eindeutig: Artikelnummer, oder Name plus Farb-/Qualitätsnummer, wobei
   jedes Wort und jede Nummer passen muss. Sonst „Unklar“ mit Grund und eine Zeile zum Weiterschreiben ohne
   Lieferant. Rollenware braucht volle Rollenbreiten, deren Fläche zur Angebotsmenge passt.
