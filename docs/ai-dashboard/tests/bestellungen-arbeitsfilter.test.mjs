@@ -409,3 +409,20 @@ test('Rueckfrage am Storno sagt, dass der Dienst danach wieder automatisch verme
   assert.match(frage, /keine Nachricht/);
   assert.match(frage, /Zurücknehmen geht im Control Center nicht/);
 });
+
+test('Direktmuster nach der Frist stehen im eigenen Abschnitt, nicht unter "Wartet auf Lieferant"', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: JETZT });
+  const wartend = id => warenZeile(id, [wp('a')], { a: { status: 'bestellt', bestelltAm: tag(3) } });
+  const da = { ...wartend('DA'), direktmuster: { ab: '2026-10-20', erreicht: true, nachfassAb: null }, naechsterSchritt: { wer: 'kunde', text: 'Muster vermutlich beim Kunden', stufe: 'warten' } };
+  // Nachfrage faellig (Schalter an): "wir" sind dran, das Muster ist trotzdem beim Kunden. Fehlt noch eins ueber uns: nicht.
+  const nachfrage = { ...wartend('NACHFRAGE'), direktmuster: { ab: '2026-10-20', erreicht: true, nachfassAb: '2026-10-20' }, naechsterSchritt: { wer: 'wir', text: 'Muster nach Versand nachfassen', stufe: 'faellig' } };
+  const teils = { ...wartend('TEILS'), direktmuster: { ab: '2026-10-20', erreicht: true, nachfassAb: null, restOffen: true } };
+  const { html } = ansicht('tab=bestellungen&bsort=wichtigkeit', [wartend('WARTET'), da, nachfrage, teils]);
+  const [vorher, danach] = html.split('Muster vermutlich beim Kunden <span class="small muted">· 2 Bestellungen</span>');
+  assert.match(vorher, /Wartet auf Lieferant <span class="small muted">· 2 Bestellungen<\/span>/);
+  assert.match(vorher, /data-bq-toggle="WARTET"/);
+  assert.match(vorher, /data-bq-toggle="TEILS"/);
+  assert.match(danach, /data-bq-toggle="NACHFRAGE"/);
+  assert.doesNotMatch(vorher, /data-bq-toggle="DA"/);
+  assert.match(danach, /data-bq-toggle="DA"/);
+});

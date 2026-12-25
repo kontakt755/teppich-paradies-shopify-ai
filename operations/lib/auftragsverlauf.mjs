@@ -47,7 +47,7 @@ import { wirdGekettelt } from './kettelpuffer.mjs';
 import { musterOhneLieferant, HERKUNFT } from './musterherkunft.mjs';
 import { lieferwegVon, kettlerAbholort } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
 import { direktFrist } from '../../docs/ai-dashboard/lib/musterweg.mjs';
-import { istMusterVermisst } from '../../docs/ai-dashboard/lib/muster-frist.mjs';
+import { istMusterVermisst, fristNachBestellmail } from '../../docs/ai-dashboard/lib/muster-frist.mjs';
 import { kalendertag } from '../../docs/ai-dashboard/lib/kalendertage.mjs';
 import { warteAmpel, dringendereAmpel } from '../../docs/ai-dashboard/lib/ampel.mjs';
 import { NACHFRAGE_MAILS_HREF } from '../../docs/ai-dashboard/lib/nachfrage-mails.mjs';
@@ -145,9 +145,11 @@ function clip(text, max) {
  * @param {string} p.actor     wer geklickt hat
  * @param {string} [p.notiz]   Pflicht bei "notiz"
  * @param {string} [p.bezug]   bei "zurueck": welcher Schritt zurueckgenommen wird
+ * @param {boolean} [p.vermutlich]  nur "nachgefasst": die Mail ging auf die Annahme "vermutlich beim Kunden" raus, nicht
+ *                             auf einen eingetragenen Versand (lib/muster-frist.mjs). Setzt nur der Server beim Senden.
  * @param {Date}   [p.jetzt]
  */
-export function bereiteEreignisVor(file, { orderId, schritt, actor, notiz = null, bezug = null, jetzt = new Date() } = {}) {
+export function bereiteEreignisVor(file, { orderId, schritt, actor, notiz = null, bezug = null, vermutlich = false, jetzt = new Date() } = {}) {
   const id = String(orderId ?? '').trim();
   if (!id) throw new AuftragsverlaufFehler('orderId ist Pflicht');
   if (!actor) throw new AuftragsverlaufFehler('actor ist Pflicht');
@@ -160,6 +162,7 @@ export function bereiteEreignisVor(file, { orderId, schritt, actor, notiz = null
   const ereignis = { schritt, am: jetzt.toISOString(), von: String(actor) };
   if (notiz && clip(notiz, 2000)) ereignis.notiz = clip(notiz, 2000);
   if (schritt === 'zurueck') ereignis.bezug = bezug;
+  if (schritt === 'nachgefasst' && vermutlich === true) ereignis.vermutlich = true;
   const bisher = Array.isArray(alle[id]?.ereignisse) ? alle[id].ereignisse : [];
   alle[id] = { ...(alle[id] || {}), ereignisse: [...bisher, ereignis] };
   return { auftraege: alle, ereignis };
@@ -358,7 +361,7 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
     const nach = jeSchritt.nachgefasst ?? [];
     const letzt = nach.at(-1);
     schritte.push({ schritt: 'nachgefasst', label: label.nachgefasst, getan: Boolean(letzt), am: letzt?.am ?? null, von: letzt?.von ?? null, notiz: letzt?.notiz ?? null,
-      automatisch: false, quelle: letzt ? 'manuell' : null, teil: null, anzahl: nach.length || undefined });
+      automatisch: false, quelle: letzt ? 'manuell' : null, teil: null, anzahl: nach.length || undefined, ...(letzt?.vermutlich === true ? { vermutlich: true } : {}) });
 
     // Ergebnis: ausdruecklich eingetragen > spaetere Bestellung erkannt > Positionen im alten Modell abgeschlossen.
     const ergebnis = ERGEBNIS_SCHRITTE.map(s => jeSchritt[s]?.at(-1)).filter(Boolean).sort((a, b) => String(a.am).localeCompare(String(b.am))).pop();
@@ -485,8 +488,9 @@ export function zeitleiste(auftrag, { statusAlle = {}, ereignisse = [], folge = 
  * Direktmuster eines Musterauftrags mit belegter Bestellmail (lib/muster-frist.mjs), sonst null.
  *   stand.ab          ab diesem Tag gelten ALLE vermutlich als beim Kunden (die spaeteste Frist)
  *   stand.erreicht    ist der Tag da?
- *   stand.nachfassAb  ab wann die normale Nachfrage zaehlt - nur mit eingeschaltetem Schalter, nur wenn JEDE Frist nach
- *                     dem Einschalttag ablaeuft (Altfaelle nie), nichts mehr bei uns offen ist und der Kunde nichts vermisst
+ *   stand.nachfassAb  ab wann die normale Nachfrage zaehlt - nur mit eingeschaltetem Schalter, nur wenn JEDE reine
+ *                     5-Werktage-Frist nach dem Einschalttag ablaeuft (Altfaelle nie), nichts mehr bei uns offen ist und der Kunde nichts vermisst
+ *   stand.restOffen   nur gesetzt, wenn solche Muster (offen) noch fehlen
  *   offen             Muster, die ueber uns laufen und noch nicht raus sind
  */
 function direktmusterStand(auftrag, { statusAlle, kommtNichtP, vermisst, nachfassenSeit, jetzt }) {
@@ -496,13 +500,14 @@ function direktmusterStand(auftrag, { statusAlle, kommtNichtP, vermisst, nachfas
   if (!direkt.length) return null;
   const rest = positionen.filter(p => !direkt.some(x => x.p === p));
   const offen = rest.filter(p => !['raus', 'erledigt'].includes(eintragVon(p)?.status));
-  const fristen = direkt.map(x => x.frist.ab).sort();
-  const ab = fristen.at(-1);
+  const ab = direkt.map(x => x.frist.ab).sort().at(-1);
   const seit = kalendertag(nachfassenSeit);
-  const darf = Boolean(seit) && fristen[0] > seit && !vermisst && !offen.length;
+  // Altfall-Schutz: JEDE reine 5-Werktage-Frist liegt nach dem Einschalttag. `ab` taugt dafuer nicht - ein spaeter
+  // gelesener Herstellertermin schoebe einen Altfall sonst hinter den Einschalttag.
+  const darf = Boolean(seit) && direkt.every(x => fristNachBestellmail(eintragVon(x.p)) > seit) && !vermisst && !offen.length;
   // Ging ein Teil spaeter von uns raus, zaehlt dieser Tag.
   const nachfassAb = darf ? [ab, ...rest.map(p => kalendertag(eintragVon(p)?.rausAm))].sort().at(-1) : null;
-  return { offen, stand: { ab, erreicht: direkt.every(x => x.frist.erreicht), nachfassAb } };
+  return { offen, stand: { ab, erreicht: direkt.every(x => x.frist.erreicht), nachfassAb, ...(offen.length ? { restOffen: true } : {}) } };
 }
 
 /** Naechster Schritt, wenn nur noch Direktmuster offen sind: nie rot, nie "nachhaken" - der Laden kann hier nichts tun. */

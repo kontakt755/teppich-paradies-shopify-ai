@@ -175,6 +175,10 @@ export function musterNachfassen(bestellzeilen = [], { jetzt = new Date(), abgem
     if (nichtNoetig) continue;
     // Der Kunde vermisst sein Muster (Rueckruf): "Passt die Farbe?" waere jetzt falsch.
     if (z.musterVermisst) continue;
+    // Die erste Nachfrage ging auf die Annahme "vermutlich beim Kunden" raus - das haelt der Versand ausdruecklich fest
+    // (`vermutlich`), abgeleitet wird es nie: Versanddaten koennen nachtraeglich nach hinten ruecken. Die Erinnerung
+    // haengt dann am selben Schalter. Ohne das Feld bleibt alles beim normalen Ablauf.
+    if (erledigt(nach) && nach.vermutlich === true && !z.direktmuster?.nachfassAb) continue;
     if (!erledigt(nach)) {
       // Versand bzw. Uebergabe - ohne diesen Schritt hat der Kunde die Muster noch nicht.
       const belegt = erledigt(raus) && raus.am ? raus.am : (erledigt(hat) && hat.am ? hat.am : null);
