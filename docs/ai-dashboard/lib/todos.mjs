@@ -999,6 +999,39 @@ function ausGoogleAntworten(quellen, jetzt) {
   return out;
 }
 
+/** Die Beobachtung laeuft taeglich, setzt aber bei knappem Wochenlimit aus; ab 3 Tagen ist sie ausgefallen. */
+export const WERBUNG_STUMM_TAGE = 3;
+const euroGanz = n => `${Math.round(n).toLocaleString('de-DE')} €`;
+
+/**
+ * Google-Ads-Beobachtung (operations/lib/ads-beobachtung.mjs, w-515). Kommt mit der Shop-Wache
+ * (quellen.shopwache.werbung). Rot: Messung gestoert (dann sind auch alle anderen Zahlen fraglich) oder
+ * eine Kampagne kostet ueber der Grenze ohne einen Kauf. Ein alter Befund bleibt stehen, wenn die
+ * Beobachtung ausfaellt; der Ausfall ist ein eigenes, gelbes To-do. Budgets aendert nur der Inhaber.
+ */
+function ausWerbung(quellen, jetzt) {
+  const d = quellen.shopwache?.werbung;
+  if (!d?.geprueftAm) return [];
+  const tage = tageSeit(d.geprueftAm, jetzt);
+  const basis = { art: 'werbung', bereich: 'website', alterTage: tage, knopf: { text: 'Google Ads öffnen', href: 'https://ads.google.com/' } };
+  const out = [];
+  if (d.messung?.zustand === 'gestoert') {
+    out.push({ ...basis, id: 'werbung-messung', ton: 'crit', titel: 'Werbung: Messung gestört', kontext: `${d.messung.text} · Bis das geklärt ist, keine Budgets nach diesen Zahlen ändern. Claude Bescheid geben.` });
+  }
+  const teuer = d.ohneKauf || [];
+  if (teuer.length) {
+    out.push({
+      ...basis, id: 'werbung-ohne-kauf', ton: 'crit',
+      titel: teuer.length === 1 ? `Werbung ohne Kauf: ${teuer[0].name}` : `Werbung ohne Kauf: ${teuer.length} Kampagnen`,
+      kontext: `${teuer.map(k => `${k.name}: ${euroGanz(k.kosten14)} in 14 Tagen, kein Kauf`).join('; ')} · Budget senken entscheidet der Inhaber.`,
+    });
+  }
+  if (tage !== null && tage >= WERBUNG_STUMM_TAGE) {
+    out.push({ ...basis, id: 'werbung-stumm', ton: 'warn', titel: 'Werbung: tägliche Prüfung meldet sich nicht', kontext: `letzter Lauf vor ${tage} Tagen – sie läuft sonst jeden Morgen. Claude Bescheid geben.`, knopf: undefined });
+  }
+  return out;
+}
+
 /** Die Auslauf-Pruefung laeuft montags; ab 9 Tagen ohne neuen Stand ist sie ausgefallen. */
 export const AUSLAUF_STUMM_TAGE = 9;
 
@@ -1403,6 +1436,7 @@ function alleTodos(quellen, opt) {
     ...ausLieferzeitShop(quellen, k),
     ...ausGoogleBewertung(quellen, k.jetzt),
     ...ausGoogleAntworten(quellen, k.jetzt),
+    ...ausWerbung(quellen, k.jetzt),
     ...ausNeuheiten(quellen, k.jetzt),
     ...ausAusschreibungen(quellen, k),
     ...ausAkquise(quellen),

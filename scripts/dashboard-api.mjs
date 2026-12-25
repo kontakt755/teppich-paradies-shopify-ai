@@ -6322,6 +6322,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           entwuerfe: (ga.entwuerfe || []).map(e => ({ id: e.id, sterne: e.sterne, auszug: e.auszug, entwurf: e.entwurf, grund: e.grund })),
         }
         : null;
+      // Taegliche Google-Ads-Beobachtung (npm run ads:status, w-515): Messung gestoert, Kampagnen ohne Kauf.
+      const ads = readJsonIfExists(path.join(dir, 'ads-beobachtung', 'status.json'));
+      const werbung = ads?.geprueftAm
+        ? { geprueftAm: ads.geprueftAm, datenBis: ads.datenBis || null, messung: ads.messung || null, ohneKauf: ads.ohneKauf || [] }
+        : null;
       // Routinen als Mac-Dienst (operations/lib/routinen.mjs): Stand je Routine, gestoerte werden ein rotes To-do.
       // Eingerichtet = Plist unter ~/Library/LaunchAgents; Tests geben einen eigenen Ordner mit.
       const routinen = routinenStand(dir, { jetzt: now(), ...(launchAgentsDir ? { agentsDir: launchAgentsDir } : {}) });
@@ -6335,9 +6340,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           wege: (wk.wege || []).map(w => ({ id: w.id, name: w.name, ergebnis: w.ergebnis, produkt: w.produkt || null, befunde: w.befunde || [], hinweise: w.hinweise || [], grund: w.grund || null, unbestaetigt: Boolean(w.unbestaetigt), nichtPruefbarTage: w.nichtPruefbarTage || 0, kaputtSeit: w.kaputtSeit || null })) }
         : null;
       if (!daten || !daten.geprueftAm) {
-        return { verfuegbar: false, quelle: file, hinweis: 'Shop-Wache noch nie gelaufen.', befehl: 'npm run shop:wache', warenkorb, tailscale: ts, auslauf, produktpruefung, adresspruefung, googleBewertung, googleAntworten, routinen, sicherung, sicherungAusserHaus };
+        return { verfuegbar: false, quelle: file, hinweis: 'Shop-Wache noch nie gelaufen.', befehl: 'npm run shop:wache', warenkorb, tailscale: ts, auslauf, produktpruefung, adresspruefung, googleBewertung, googleAntworten, werbung, routinen, sicherung, sicherungAusserHaus };
       }
-      return { verfuegbar: true, quelle: file, ...daten, warenkorb, tailscale: ts, auslauf, produktpruefung, adresspruefung, googleBewertung, googleAntworten, routinen, sicherung, sicherungAusserHaus };
+      return { verfuegbar: true, quelle: file, ...daten, warenkorb, tailscale: ts, auslauf, produktpruefung, adresspruefung, googleBewertung, googleAntworten, werbung, routinen, sicherung, sicherungAusserHaus };
     },
 
     /**

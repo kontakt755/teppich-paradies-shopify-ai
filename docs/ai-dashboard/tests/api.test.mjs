@@ -1054,6 +1054,17 @@ test('shopwacheStatus: Stand des Antwort-Dienstes Google-Bewertungen faehrt mit,
   });
 });
 
+test('shopwacheStatus: Stand der Google-Ads-Beobachtung faehrt mit, ohne Datei null', async () => {
+  const root = tmpRoot();
+  const dir = privatFixture(root);
+  const api = createApi({ gh: async () => '', root, privatDirPath: dir });
+  assert.equal((await api.shopwacheStatus()).werbung, null);
+  const stand = { geprueftAm: '2026-12-25T08:00:00Z', datenBis: '2026-12-24', messung: { zustand: 'ok', text: '' }, ohneKauf: [{ name: 'A', kosten14: 160, kaeufe14: 0 }] };
+  fs.mkdirSync(path.join(dir, 'ads-beobachtung'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'ads-beobachtung', 'status.json'), JSON.stringify({ ...stand, kampagnen: [] }));
+  assert.deepEqual((await api.shopwacheStatus()).werbung, stand);
+});
+
 test('shopwacheStatus: Auslauf-Befunde archivierter Produkte (nicht mehr im Lexikon) fallen weg', async () => {
   const root = tmpRoot();
   const dir = privatFixture(root);
