@@ -150,6 +150,7 @@ import { ohneUeberholtenFehler } from '../operations/scripts/aktualisieren.mjs';
 import { datenalter, ruhezeitenAktiv } from '../operations/lib/seo-monitor.mjs';
 import { fragenPfad, leseFragen, frageBeantworten, fragenUebersicht, WerkbankFrageFehler } from '../operations/lib/werkbank-fragen.mjs';
 import { nachlaufEintraege, schreibeNachlauf } from '../operations/lib/bestell-nachlauf.mjs';
+import { pruefeEbayVerkaeufe } from '../operations/lib/ebay-verkauf.mjs';
 import { pruefeOhneMail, ohneMailJeBestellung, gesendetAusKontakt } from '../operations/lib/bestellt-ohne-mail.mjs';
 import { leseTreffer as lesePostfachTreffer } from '../operations/lib/bestell-postfachabgleich.mjs';
 import { gesendetAusLaden } from '../operations/lib/freigabe-abgleich-laden.mjs';
@@ -4008,6 +4009,12 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      */
     async bestellPostfachPruefen() {
       const dir = privatDirPath || privatDir();
+      // eBay-Verkaeufe zuerst: haengt nicht am Bestell-Export. Ein Fehler hier haelt den Abgleich nicht auf.
+      const ebayZugang = lesePostfach(postfachPfad(dir)).zugang;
+      if (ebayZugang) {
+        try { await pruefeEbayVerkaeufe({ zugang: ebayZugang, datei: this._orgDatei(), jetzt: now() }); }
+        catch (e) { console.error(`ebay-verkauf: ${String(e?.message || e).split('\n')[0]}`); }
+      }
       const k = this._lieferantenKontext();
       if (!k.modell || !k.exportGueltig) return { geprueft: 0, hinweis: k.hinweis || 'Bestelldaten nicht auswertbar' };
       const r = await bestellPostfachAbgleich({ privat: dir, kontext: k, jetzt: now() });
