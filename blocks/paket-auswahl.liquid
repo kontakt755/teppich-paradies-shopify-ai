@@ -973,10 +973,13 @@
 
     // TP-002: eine rechnerisch gültige, aber nicht endliche oder unsicher
     // große Fläche darf weder angezeigt noch in den Warenkorb übernommen
-    // werden. Prüft Zwischen- und Endergebnis auf sichere Ganzzahlen, statt
-    // eine frei erfundene maximale Quadratmeterzahl festzulegen.
+    // werden. Prüft Zwischen- und Endergebnis auf sichere Ganzzahlen.
+    // Dazu eine Grenze gegen Tippfehler (Issue 3617: 9.999.999.999 m² gingen
+    // in den Warenkorb). Vergleich: Der Raumrechner nimmt höchstens 50 m je
+    // Seite (tp-raummass.js, MAX_CM), also 2.500 m² - das Vierfache ist frei.
+    const MAX_SQM = 10000;
     function isSafeSqm(value) {
-      if (!Number.isFinite(value) || value <= 0) return false;
+      if (!Number.isFinite(value) || value <= 0 || value > MAX_SQM) return false;
       const packages = computePackagesFor(value);
       if (!Number.isSafeInteger(packages)) return false;
       return Number.isSafeInteger(packages * packagePriceCents);

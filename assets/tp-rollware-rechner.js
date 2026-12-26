@@ -1678,6 +1678,7 @@ window.tpRwcInit = function (tpRcCfg) {
     draw(w, len >= 100 ? len : 0);
   });
 
+  var farbTimer;
   document.addEventListener('change', function (e) {
     var form = e.target.closest && e.target.closest('form[action*="/cart/add"]');
     if (form) setTimeout(calculate, 100);
@@ -1687,7 +1688,8 @@ window.tpRwcInit = function (tpRcCfg) {
     // vorherigen Variante stehen - inklusive deren Preis.
     var swatch = e.target;
     if (swatch && swatch.name && swatch.name.indexOf('color-swatch') === 0) {
-      setTimeout(calculate, 120);
+      clearTimeout(farbTimer);
+      farbTimer = setTimeout(calculate, 120);
     }
   });
 
@@ -1736,6 +1738,25 @@ window.tpRwcInit = function (tpRcCfg) {
     // Gesperrt ist der Knopf nur waehrend eines laufenden Warenkorb-Aufrufs
     // und 3 s danach ("... m² hinzugefuegt").
     if (inFlight || cta.tpGesperrt) return;
+
+    // Farbwechsel rechnet erst nach 120 ms nach (oben): Wer vorher tippt, bekaeme die
+    // alte Farbe (Issue 3617). Nur bei anderer Variante, calculate() loescht doppeltFreigabe.
+    if (findVariant(selectedWidth()) !== target) {
+      var artUndBreite = artMode() + selectedWidth();
+      calculate();
+      // Die neue Farbe gibt es so nicht, der Rechner hat umgestellt: erst zeigen, nicht kaufen.
+      if (artMode() + selectedWidth() !== artUndBreite) {
+        clearTimeout(farbTimer); // das geplante Nachrechnen leerte den Hinweis sofort wieder
+        if (ctaHint) {
+          ctaHint.textContent = 'Ihre Angaben haben sich geändert. Bitte prüfen und noch einmal auf „In den Warenkorb“ tippen.';
+          ctaHint.hidden = false;
+        }
+        // Kam der Klick ueber die Kaufleiste, steht der Hinweis sonst ausserhalb des Bildschirms.
+        var knopfLage = cta.getBoundingClientRect();
+        if (knopfLage.top < 0 || knopfLage.bottom > window.innerHeight) cta.scrollIntoView({ block: 'center' });
+        return;
+      }
+    }
 
     // Vor der Feldpruefung: bei einer Farbe nur als ganze Rolle sind die
     // Felder ausgeblendet, der Klick kommt dann aus der Kaufleiste.
