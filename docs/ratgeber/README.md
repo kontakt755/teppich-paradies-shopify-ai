@@ -89,6 +89,7 @@ passende Produkte, Rechner, Service.
 | `kollektion`, `zubehoer_kollektion` | Kollektion | Ziel der Verweise „Rechner" und „Zubehör" |
 | `cta` | Textliste (Auswahl) | `rechner`, `muster`, `verlegeservice`, `zubehoer` |
 | `geprueft_von`, `stand` | Text, Datum | fachliche Prüfung |
+| `ueberarbeitet_am` | Datum | letzte große Überarbeitung; steuert „Aktualisiert“ und `dateModified`. Leer = Veröffentlichungsdatum |
 
 Metafeld-Schlüssel sind nach dem Anlegen nicht mehr umbenennbar – diese Liste ist
 die Namenskonvention.
@@ -160,8 +161,12 @@ Aufgabe:
 - „Fachlich geprüft von … · Stand …" je Artikel, nur wenn wirklich geprüft.
 - Eigene Fotos und später eigene Praxisvideos schlagen Stockmaterial. Vorhandene
   Referenzen („Unsere Arbeit") aus passenden Artikeln verlinken.
-- `dateModified` ehrlich halten: Artikel bei fachlicher Änderung aktualisieren,
-  nicht kosmetisch.
+- `dateModified` ehrlich halten: `ratgeber.ueberarbeitet_am` nur bei einer großen
+  Überarbeitung setzen (neuer inhaltlicher Abschnitt, Text neu geschrieben). Links,
+  Tippfehler, Bilder, SEO-Felder und einzelne berichtigte Sätze zählen nicht. Gesetzt
+  wird es beim Schreiben mit `npm run -s ratgeber:abgleich -- --schreiben --handle <h>
+  --gross-ueberarbeitet <h>`; ohne das bleibt es unverändert. `article.updated_at` wird nirgends angezeigt, weil es bei
+  jedem Speichern springt.
 
 ## 7. Video – vorbereitet, nicht produziert
 

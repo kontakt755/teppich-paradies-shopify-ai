@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  argumente, normalisiereBody, sollFelder, istFelder, unterschiede, waehleQuelle, lauf, planeRueckweg, artikelAusExport, dateiZugang,
+  argumente, normalisiereBody, sollFelder, istFelder, unterschiede, waehleQuelle, lauf, planeRueckweg, artikelAusExport, dateiZugang, datumsZeile, ABFRAGE,
 } from '../../scripts/ratgeber-abgleich.mjs';
 
 const meta = (extra = {}) => ({
@@ -27,7 +27,7 @@ function shop(artikel, { schluckeBody = false } = {}) {
     if (/metafieldsSet/.test(query)) {
       for (const m of variablen.metafields) {
         const a = artikel.find(x => x.id === m.ownerId);
-        const alias = { 'ratgeber.cta': 'cta', 'global.title_tag': 'seoTitel', 'global.description_tag': 'seoBeschreibung' }[`${m.namespace}.${m.key}`];
+        const alias = { 'ratgeber.cta': 'cta', 'global.title_tag': 'seoTitel', 'global.description_tag': 'seoBeschreibung', 'ratgeber.ueberarbeitet_am': 'ueberarbeitetAm' }[`${m.namespace}.${m.key}`];
         a[alias] = { value: m.value };
       }
       return { metafieldsSet: { userErrors: [] } };
@@ -191,4 +191,91 @@ test('Export ohne body: Artikeltext wird nicht verglichen und nie geschrieben, d
   const r = lauf({ quelle: quelle(meta()), admin: z.admin, optionen: argumente([]), gegenlesen: false });
   assert.deepEqual(r.abweichend[0].unterschiede.map(u => u.feld), ['tags']);
   assert.equal(r.ohneBody, 1);
+});
+
+// ─── Überarbeitungsdatum (Issue 3530): nur auf ausdrueckliche Kennzeichnung ───
+
+const HEUTE = '2027-01-20';
+const altesDatum = { ueberarbeitetAm: { value: '2026-10-02' } };
+const schreibe = (artikel, args, extra = {}) => {
+  const s = shop(artikel, extra);
+  let rollback;
+  const r = lauf({ quelle: quelle(...artikel.map(a => meta({ handle: a.handle }))), admin: s.admin, optionen: argumente(['--schreiben', ...args]), sichere: x => { rollback = x; return 'x'; }, heute: HEUTE });
+  const datum = s.mutationen().flatMap(m => m.variablen.metafields || []).filter(m => m.key === 'ueberarbeitet_am');
+  return { r, s, rollback, datum };
+};
+
+test('ohne Kennzeichnung: Text wird geschrieben, Datum bleibt, die Ausgabe sagt es', () => {
+  const { r, s, datum } = schreibe([shopArtikel({ body: '<p>Alt</p>', ...altesDatum })], ['--handle', 'a']);
+  assert.deepEqual(r.geschrieben, [{ handle: 'a', felder: ['body'], ok: true, offen: [] }]);
+  assert.deepEqual(datum, []);
+  assert.equal(s.admin('articles(').articles.nodes[0].ueberarbeitetAm.value, '2026-10-02');
+  assert.match(datumsZeile(r.geschrieben[0].felder, r.datum), /^Überarbeitungsdatum unverändert/);
+});
+
+test('--gross-ueberarbeitet: Datum heute nur beim genannten Artikel, alter Wert im Rollback', () => {
+  const { r, rollback, datum } = schreibe([
+    shopArtikel({ body: '<p>Alt</p>', ...altesDatum }),
+    shopArtikel({ id: 'gid://shopify/Article/2', handle: 'b', body: '<p>Alt</p>', ueberarbeitetAm: null }),
+  ], ['--alle', '--gross-ueberarbeitet', 'a']);
+  assert.deepEqual(datum, [{ ownerId: 'gid://shopify/Article/1', namespace: 'ratgeber', key: 'ueberarbeitet_am', type: 'date', value: HEUTE }]);
+  assert.deepEqual(rollback.artikel.map(a => a.vorher), [{ body: '<p>Alt</p>', ueberarbeitetAm: '2026-10-02' }, { body: '<p>Alt</p>' }]);
+  assert.ok(r.geschrieben.every(g => g.ok));
+  assert.equal(datumsZeile(r.geschrieben[0].felder, r.datum), `Überarbeitungsdatum: ${HEUTE} (als große Überarbeitung gekennzeichnet)`);
+  assert.match(datumsZeile(r.geschrieben[1].felder, r.datum), /unverändert/);
+});
+
+test('Rueckweg stellt das alte Datum wieder her oder loescht ein vorher leeres', () => {
+  const plan = wert => planeRueckweg({ id: 'x', vorher: { ueberarbeitetAm: wert } });
+  assert.deepEqual(plan('2026-10-02').setzen.map(m => m.value), ['2026-10-02']);
+  assert.deepEqual(plan(null).loeschen.map(m => m.key), ['ueberarbeitet_am']);
+});
+
+test('--gross-ueberarbeitet ohne Textaenderung, ohne --schreiben oder ausserhalb von --handle bricht ab, ohne zu schreiben', () => {
+  const s = shop([shopArtikel({ tags: ['Alt'], ueberarbeitetAm: null })]);
+  const los = args => lauf({ quelle: quelle(meta(), meta({ handle: 'b' })), admin: s.admin, optionen: argumente(args), sichere: () => assert.fail('kein Rollback erwartet') });
+  assert.throws(() => los(['--schreiben', '--handle', 'a', '--gross-ueberarbeitet', 'a']), /keinen Artikeltext/);
+  assert.throws(() => los(['--handle', 'a', '--gross-ueberarbeitet', 'a']), /nur zusammen mit --schreiben/);
+  assert.throws(() => los(['--schreiben', '--handle', 'a', '--gross-ueberarbeitet', 'b']), /nicht unter --handle/);
+  assert.throws(() => argumente(['--gross-ueberarbeitet', '--schreiben']), /mindestens einen Handle/);
+  assert.equal(s.mutationen().length, 0);
+});
+
+test('Gegenprobe prueft auch das Datum', () => {
+  const s = shop([shopArtikel({ body: '<p>Alt</p>', ueberarbeitetAm: null })]);
+  const admin = (q, v, o) => (/metafieldsSet/.test(q) ? { metafieldsSet: { userErrors: [] } } : s.admin(q, v, o));
+  const r = lauf({ quelle: quelle(meta()), admin, optionen: argumente(['--schreiben', '--handle', 'a', '--gross-ueberarbeitet', 'a']), sichere: () => 'x', heute: HEUTE });
+  assert.deepEqual(r.geschrieben.map(g => [g.ok, g.offen]), [[false, ['ueberarbeitetAm']]]);
+  assert.equal(r.exitCode, 1);
+});
+
+test('Datum im Shop ist keine Abweichung; alter Export ohne das Feld bricht nur bei Kennzeichnung ab', () => {
+  assert.deepEqual(unterschiede(sollFelder(meta(), HTML), istFelder(shopArtikel(altesDatum))), []);
+  assert.match(ABFRAGE, /ueberarbeitetAm: metafield\(namespace: "ratgeber", key: "ueberarbeitet_am"\)/);
+  assert.throws(() => schreibe([shopArtikel({ body: '<p>Alt</p>' })], ['--handle', 'a', '--gross-ueberarbeitet', 'a']), /neu exportieren/);
+});
+
+test('Export-Weg: Kennzeichnung landet als eigene Mutation in der Datei', () => {
+  const z = dateiZugang([shopArtikel({ body: '<p>Alt</p>', ueberarbeitetAm: null })]);
+  const r = lauf({ quelle: quelle(meta()), admin: z.admin, optionen: argumente(['--schreiben', '--handle', 'a', '--gross-ueberarbeitet', 'a']), sichere: () => 'x', gegenlesen: false, heute: HEUTE });
+  assert.deepEqual(r.geplant, [{ handle: 'a', felder: ['body', 'ueberarbeitetAm'] }]);
+  assert.equal(z.mutationen.at(-1).variables.metafields[0].value, HEUTE);
+});
+
+test('Abbruch zwischen Text und Datum: Meldung nennt den Ausweg, auch beim zweiten Aufruf; der Rueckweg macht ihn wieder moeglich', () => {
+  const s = shop([shopArtikel({ body: '<p>Alt</p>', ueberarbeitetAm: null })]);
+  let kaputt = true;
+  let rollback;
+  const admin = (q, v, o) => { if (kaputt && /metafieldsSet/.test(q)) throw new Error('503'); return s.admin(q, v, o); };
+  const los = () => lauf({ quelle: quelle(meta()), admin, optionen: argumente(['--schreiben', '--handle', 'a', '--gross-ueberarbeitet', 'a']), sichere: x => { rollback = x; return '/privat/rollback-1.json'; }, heute: HEUTE });
+
+  assert.throws(los, e => /a: Schreiben abgebrochen - 503/.test(e.message) && /--zurueck \/privat\/rollback-1\.json/.test(e.message) && /ueberarbeitet_am/.test(e.message));
+  kaputt = false;
+  const vorher = s.mutationen().length;
+  assert.throws(los, e => /keinen Artikeltext/.test(e.message) && /--zurueck <rollback-Datei/.test(e.message) && /Shopify-Admin/.test(e.message));
+  assert.equal(s.mutationen().length, vorher, 'der zweite Aufruf schreibt nichts');
+
+  s.admin('articleUpdate', { id: rollback.artikel[0].id, article: planeRueckweg(rollback.artikel[0]).artikel }, { mutation: true });
+  const r = los();
+  assert.deepEqual(r.geschrieben, [{ handle: 'a', felder: ['body', 'ueberarbeitetAm'], ok: true, offen: [] }]);
 });

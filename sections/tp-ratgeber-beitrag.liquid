@@ -32,13 +32,11 @@
   assign rg_verwandte_kuratiert = rg_mf.verwandte.value
   assign rg_naechster_handle = rg_mf.naechster_schritt.value | strip
 
-  # Aktualisiert nur zeigen, wenn es ein spaeterer TAG ist als die Veroeffentlichung
-  assign rg_tag_pub = article.published_at | date: '%Y%m%d' | plus: 0
-  assign rg_tag_upd = article.updated_at | date: '%Y%m%d' | plus: 0
-  assign rg_aktualisiert = false
-  if rg_tag_upd > rg_tag_pub
-    assign rg_aktualisiert = true
-  endif
+  # Letzte grosse Ueberarbeitung (JJJJ-MM-TT) oder leer, nie article.updated_at
+  capture rg_ueberarbeitet
+    render 'tp-ratgeber-datum', artikel: article
+  endcapture
+  assign rg_ueberarbeitet = rg_ueberarbeitet | strip
 
   # Video: Art der Quelle bestimmen. Vor dem Klick geht KEINE Anfrage an den Anbieter.
   assign rg_video_url = rg_mf.video_url.value | strip
@@ -192,8 +190,8 @@
         <h1 class="tp-rg-kopf__h1">{{ article.title | escape }}</h1>
         <p class="tp-rg-kopf__meta">
           <span>Veröffentlicht {{ article.published_at | time_tag: '%d.%m.%Y' }}</span>
-          {%- if rg_aktualisiert -%}
-            <span>Aktualisiert {{ article.updated_at | time_tag: '%d.%m.%Y' }}</span>
+          {%- if rg_ueberarbeitet != blank -%}
+            <span>Aktualisiert <time datetime="{{ rg_ueberarbeitet }}">{{ rg_ueberarbeitet | date: '%d.%m.%Y' }}</time></span>
           {%- endif -%}
         </p>
         {%- if rg_geprueft != blank or rg_stand != blank -%}

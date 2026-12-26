@@ -1,0 +1,34 @@
+{%- doc -%}
+  Datum der letzten grossen Ueberarbeitung eines Ratgeber-Artikels als
+  JJJJ-MM-TT, sonst nichts. Quelle ist das Artikel-Metafeld
+  ratgeber.ueberarbeitet_am (Datum), gesetzt nur ausdruecklich
+  (ratgeber:abgleich --gross-ueberarbeitet).
+
+  Bewusst nicht article.updated_at: das springt bei jedem Speichern, auch wenn
+  nur ein Link dazukommt oder ein Massenlauf speichert (Issue 3530). Auch nicht
+  ratgeber.stand: das ist der Stand der fachlichen Pruefung.
+
+  Leere Ausgabe heisst: es gilt das Veroeffentlichungsdatum. Das ist so bei
+  leerem oder nicht angelegtem Feld, bei einem Tag bis einschliesslich der
+  Veroeffentlichung, bei einem Tag in der Zukunft und bei Entwuerfen.
+
+  Das sichtbare "Aktualisiert" (sections/tp-ratgeber-beitrag) und dateModified
+  (snippets/tp-ratgeber-structured-data) lesen beide dieses Snippet und zeigen
+  deshalb immer denselben Tag.
+
+  @param {object} artikel - Artikel-Objekt
+
+  @example
+  {% capture rg_ueberarbeitet %}{% render 'tp-ratgeber-datum', artikel: article %}{% endcapture %}
+{%- enddoc -%}
+{%- liquid
+  assign rg_d_feld = artikel.metafields.ratgeber.ueberarbeitet_am.value
+  if rg_d_feld != blank and artikel.published_at != blank
+    assign rg_d_tag = rg_d_feld | date: '%Y%m%d' | plus: 0
+    assign rg_d_pub = artikel.published_at | date: '%Y%m%d' | plus: 0
+    assign rg_d_heute = 'now' | date: '%Y%m%d' | plus: 0
+    if rg_d_tag > rg_d_pub and rg_d_tag <= rg_d_heute
+      echo rg_d_feld | date: '%Y-%m-%d'
+    endif
+  endif
+-%}
