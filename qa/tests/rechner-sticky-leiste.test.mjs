@@ -240,6 +240,59 @@ test('Konfigurator: Leiste kennt das fehlende Massfeld', () => {
   assert.match(sticky, /const ekFeld = this\.#ekMassFeld\(target\);\s*\n\s*if \(ekFeld\) \{[\s\S]*?return;/);
 });
 
+// w-690: Nur vorbelegtes Einstiegsmass - "Maße prüfen" rueckt den Hauptknopf gut
+// sichtbar unter den klebenden Kopf, fokussiert ihn (keine Tastatur) und kauft nichts.
+test('Konfigurator: vorbelegtes Mass fuehrt zum Hauptknopf unter den Kopf', () => {
+  const rumpf1 = sticky.match(/#ekVorbelegtKnopf\(target\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
+  const rumpf2 = sticky.match(/#zumKnopfFuehren\(knopf\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
+  assert.ok(rumpf1 && rumpf2);
+  const ek = (vorbelegt, konfigHidden = false) => ({
+    hasAttribute: (n) => n === 'data-tp-ek-vorbelegt' && vorbelegt,
+    querySelector: () => ({ hidden: konfigHidden }),
+  });
+  const knopf = (o = {}) => {
+    const umschlag = { fokus: 0, attrs: {}, hasAttribute(n) { return n in this.attrs; }, setAttribute(n, v) { this.attrs[n] = v; }, focus(opt) { this.fokus++; this.opt = opt; } };
+    const k = { hidden: false, disabled: false, fokus: 0, top: 700, height: 50, parentElement: umschlag,
+      getBoundingClientRect() { return { top: this.top, height: this.height }; },
+      focus(opt) { this.fokus++; this.opt = opt; },
+      closest: () => o.ek };
+    return Object.assign(k, o.knopf);
+  };
+  const findeMit = (handy) => vm.runInNewContext(`(target) => {${rumpf1}}`, { globalThis: { matchMedia: (q) => ({ matches: handy && q === '(max-width: 749px)' }) } });
+  const finde = findeMit(true);
+  assert.equal(finde(null), null);
+  assert.equal(findeMit(false)(knopf({ ek: ek(true) })), null, 'Desktop: alter Weg ins Massfeld');
+  assert.equal(finde(knopf({ ek: ek(false) })), null, 'nicht vorbelegt: alter Weg');
+  assert.equal(finde(knopf({ ek: ek(true, true) })), null, 'Konfigurator verborgen');
+  assert.equal(finde(knopf({ ek: ek(true), knopf: { hidden: true } })), null);
+  assert.equal(finde(knopf({ ek: ek(true), knopf: { height: 0 } })), null);
+  const k = knopf({ ek: ek(true) });
+  assert.equal(finde(k), k);
+
+  const lauf = (ruhig, k2) => {
+    const scrolls = [];
+    const ctx = {
+      document: { querySelectorAll: () => [{}, {}] },
+      getComputedStyle: (el) => ({ position: el.fix ? 'sticky' : 'static' }),
+      window: { innerHeight: 800, scrollBy: (o) => scrolls.push(o) },
+      globalThis: { matchMedia: () => ({ matches: ruhig }) },
+    };
+    ctx.document.querySelectorAll = () => [{ fix: true, getBoundingClientRect: () => ({ bottom: 100 }) }, { getBoundingClientRect: () => ({ bottom: 900 }) }];
+    vm.runInNewContext(`(function (knopf) {${rumpf2}})`, ctx)(k2);
+    return scrolls;
+  };
+  // Knopfmitte 725, freier Bereich 100..800 (Mitte 450) -> 275 nach unten, weich
+  const a = knopf({ ek: ek(true) });
+  assert.deepEqual(JSON.parse(JSON.stringify(lauf(false, a))), [{ top: 275, behavior: 'smooth' }]);
+  assert.equal(a.fokus, 0, 'Fokus nie auf dem Kaufknopf (gehaltenes Enter wuerde kaufen)');
+  assert.equal(a.parentElement.fokus, 1, 'Fokus auf den Umschlag');
+  assert.deepEqual(JSON.parse(JSON.stringify(a.parentElement.opt)), { preventScroll: true }, 'Fokus ohne Sprung');
+  assert.equal(lauf(true, knopf({ ek: ek(true) }))[0].behavior, 'auto', 'reduzierte Bewegung');
+  // Der Klick ruft das vor dem Massfeld auf und kauft nichts
+  assert.match(sticky, /const ekKnopf = this\.#ekVorbelegtKnopf\(target\);\s*\n\s*if \(ekKnopf\) \{\s*\n\s*this\.#zumKnopfFuehren\(ekKnopf\);\s*\n\s*return;/);
+  assert.ok(sticky.indexOf('this.#ekVorbelegtKnopf(target)') < sticky.indexOf('const ekFeld = this.#ekMassFeld(target);'));
+});
+
 // Codex-Review #2182: Wechsel zu einer Anfrage-Form aendert nur [data-konfig],
 // nicht den Knopf - die Leiste muss das trotzdem mitbekommen.
 test('Konfigurator: Leiste beobachtet hidden am Konfigurator', () => {

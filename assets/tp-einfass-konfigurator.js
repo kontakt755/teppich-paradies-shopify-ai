@@ -1503,7 +1503,9 @@
         cta.hidden = true;
         grundZeigen(cta, '');
         cta.disabled = true;
-        hinweisKnopf(serviceZeilen.length ? '' : massZeilen.length ? 'Bitte Maße prüfen' : !eingegeben ? (klappweg ? 'Bitte ' + (b.wert > 0 ? 'Länge' : massWort) + ' eingeben' : 'Bitte Maße eingeben') : '');
+        // Fehlt bei zwei Seiten nur eine, nennt der Knopf sie; er fuehrt zum leeren Feld.
+        var fehlt = eingabeArt === 'seiten' && !b.wert !== !l.wert ? (b.wert ? 'Länge' : 'Breite') : '';
+        hinweisKnopf(serviceZeilen.length ? '' : massZeilen.length ? 'Bitte Maße prüfen' : fehlt ? 'Bitte ' + fehlt + ' eingeben' : !eingegeben ? (klappweg ? 'Bitte ' + (b.wert > 0 ? 'Länge' : massWort) + ' eingeben' : 'Bitte Maße eingeben') : '');
         return;
       }
 

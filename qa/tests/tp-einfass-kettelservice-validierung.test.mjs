@@ -313,6 +313,15 @@ test('Anzeige: ohne Mass bittet der Platzhalter um die Eingabe, ohne Fehlermeldu
   assert.equal(r.hinweisKnopf, 'Bitte Maße eingeben');
 });
 
+// w-690: Loescht der Kunde eine Seite, bleibt der Platzhalter stehen und nennt sie.
+test('Anzeige: fehlt nur Breite oder Laenge, nennt der Platzhalter genau diese Seite', async () => {
+  const ohneBreite = await runCase({ width: '', length: 300 });
+  assert.equal(ohneBreite.ctaHidden, true);
+  assert.equal(ohneBreite.hinweisKnopf, 'Bitte Breite eingeben');
+  const ohneLaenge = await runCase({ width: 200, length: '' });
+  assert.equal(ohneLaenge.hinweisKnopf, 'Bitte Länge eingeben');
+});
+
 test('Anzeige: gueltiges Mass zeigt den Kaufknopf und keinen Platzhalter', async () => {
   const r = await runCase();
   assert.equal(r.ctaHidden, false);
