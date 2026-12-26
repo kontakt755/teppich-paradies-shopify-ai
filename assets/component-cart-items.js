@@ -45,11 +45,17 @@ class CartItemsComponent extends Component {
     document.addEventListener(ThemeEvents.cartUpdate, this.#handleCartUpdate);
     document.addEventListener(ThemeEvents.discountUpdate, this.handleDiscountUpdate);
     document.addEventListener(ThemeEvents.quantitySelectorUpdate, this.#onQuantityChange);
+    this.addEventListener('submit', this.#kasseWirdGeoeffnet);
+    window.addEventListener('pageshow', this.#kasseZuruecksetzen);
     this.#checkoutSperreAnwenden();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+
+    this.removeEventListener('submit', this.#kasseWirdGeoeffnet);
+    window.removeEventListener('pageshow', this.#kasseZuruecksetzen);
+    clearTimeout(this.#kasseTimer);
 
     document.removeEventListener(ThemeEvents.cartUpdate, this.#handleCartUpdate);
     document.removeEventListener(ThemeEvents.discountUpdate, this.handleDiscountUpdate);
@@ -385,6 +391,29 @@ class CartItemsComponent extends Component {
       }
     }
   }
+
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  #kasseTimer;
+
+  /**
+   * "Zur Kasse" getippt: Rueckmeldung am Knopf, bis die Kasse erscheint
+   * (Issue 2996). Nur eine Marke fuer das CSS in snippets/cart-summary.liquid -
+   * nie disabled, sonst fehlt name="checkout" im Formular und der Kunde landet
+   * wieder im Warenkorb. Kommt keine neue Seite, ist der Knopf nach 8 s frei.
+   * @param {SubmitEvent} event
+   */
+  #kasseWirdGeoeffnet = (event) => {
+    const knopf = event.submitter;
+    if (event.defaultPrevented || !(knopf instanceof HTMLButtonElement) || knopf.name !== 'checkout') return;
+    knopf.setAttribute('aria-busy', 'true');
+    clearTimeout(this.#kasseTimer);
+    this.#kasseTimer = setTimeout(this.#kasseZuruecksetzen, 8000);
+  };
+
+  /** Auch nach "Zurueck" aus der Kasse: Safari zeigt die Seite dann aus dem Speicher. */
+  #kasseZuruecksetzen = () => {
+    for (const knopf of this.querySelectorAll('.cart__checkout-button[aria-busy]')) knopf.removeAttribute('aria-busy');
+  };
 
   /**
    * Disables the cart items.

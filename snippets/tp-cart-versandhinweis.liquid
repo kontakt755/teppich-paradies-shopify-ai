@@ -12,6 +12,9 @@
   - 'zeile':   nur die Versandzeile
   - 'muster':  nur Geduld-Hinweis und Ablauf; mit ohne_ablauf: true ohne Ablauf
   - 'ablauf':  nur "So geht es weiter"
+  - 'kurz':    nur die Kosten in Kurzform fuer die feste Leiste an "Zur Kasse"
+               (Issue 2996), gleiche Bedingungen wie 'zeile'; leer, wenn kein
+               Betrag hinterlegt ist
 {%- endcomment -%}
 {%- if cart.items.size > 0 -%}
   {%- assign tp_cart_only_samples = true -%}
@@ -40,6 +43,13 @@
     {%- endif -%}
   {%- endfor -%}
   {%- assign tp_cart_versandfrei_cent = settings.tp_versand_frei_ab | times: 100 -%}
+  {%- if teil == 'kurz' -%}
+    {%- if tp_cart_only_samples or cart.total_price >= tp_cart_versandfrei_cent -%}
+      Versandkostenfrei
+    {%- elsif settings.tp_versand_preis != blank -%}
+      zzgl. {{ settings.tp_versand_preis }} Versand
+    {%- endif -%}
+  {%- endif -%}
   {%- if teil == blank or teil == 'zeile' -%}
   <p class="tp-cart-shipping-note" role="status">
     {%- if tp_cart_only_samples -%}
@@ -70,9 +80,9 @@
       {%- render 'tp-muster-hinweis', kontext: 'warenkorb' -%}
     {%- endif -%}
     {%- if teil == blank or teil == 'ablauf' -%}
-      {%- render 'tp-muster-ablauf' -%}
+      {%- render 'tp-muster-ablauf', kontext: 'warenkorb', nur_muster: tp_cart_only_samples -%}
     {%- elsif teil == 'muster' and ohne_ablauf != true -%}
-      {%- render 'tp-muster-ablauf' -%}
+      {%- render 'tp-muster-ablauf', kontext: 'warenkorb', nur_muster: tp_cart_only_samples -%}
     {%- endif -%}
   {%- endif -%}
 {%- endif -%}

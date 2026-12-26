@@ -21,6 +21,8 @@ function aufbau(keys) {
     dataset = { sectionId: 'cart' };
     connectedCallback() {}
     disconnectedCallback() {}
+    addEventListener() {}
+    removeEventListener() {}
     classList = { add() {}, remove() {} };
     contains() { return true; }
     dispatchEvent() {}
@@ -43,7 +45,7 @@ function aufbau(keys) {
   };
   const env = {
     Component, Node, Element: HTMLElement, HTMLElement, HTMLTemplateElement, document,
-    window: { location: { pathname: '/cart', reload() {} } },
+    window: { location: { pathname: '/cart', reload() {} }, addEventListener() {}, removeEventListener() {} },
     ThemeEvents: { cartUpdate: 'c', discountUpdate: 'd', quantitySelectorUpdate: 'q' },
     CartUpdateEvent: class {}, DiscountUpdateEvent: class {}, CartAddEvent: class {}, QuantitySelectorUpdateEvent: class {},
     Theme: { routes: { cart_change_url: '/cart/change.js', cart_update_url: '/cart/update.js' } },

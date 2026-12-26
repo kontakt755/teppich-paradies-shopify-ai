@@ -309,7 +309,7 @@
     {%- comment -%}Die berechnete Menge steht bereits in dieser Zeile; der Zugehörigkeitshinweis folgt darunter.{%- endcomment -%}
   {%- else -%}
     <p class="tp-cart-mengenhinweis">
-      Menge ergibt sich aus dem Maß.
+      <span class="tp-cart-mengenhinweis__satz">Menge ergibt sich aus dem Maß.</span>
       {% capture tp_gz_mass_url -%}{%- render 'tp-cart-mass-url', line_item: line_item -%}{%- endcapture -%}
       <a href="{{ tp_gz_mass_url | escape }}">Zum Produkt</a>
     </p>
@@ -380,6 +380,32 @@
     font-size: var(--tp-fs-sm);
     line-height: 1.4;
     color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.7);
+  }
+
+  /*
+    Handy (Issue 2996): "Zum Produkt" steht neben Flaeche und Papierkorb, der
+    Satz zur Menge klein darunter. Vorher belegten beide eigene Zeilen mit
+    Tippflaechen-Hoehe und schoben die Versandkosten aus dem ersten Bildschirm.
+  */
+  @media screen and (max-width: 749px) {
+    .cart-items .tp-cart-mengenhinweis:has(> .tp-cart-mengenhinweis__satz) {
+      display: contents;
+    }
+
+    .tp-cart-mengenhinweis:not(.tp-cart-mengenhinweis--muster, :has(> .tp-cart-mengenhinweis__satz)) {
+      flex: 0 0 auto;
+      width: auto;
+      margin-block-start: 0;
+    }
+
+    .tp-cart-mengenhinweis__satz {
+      order: 1;
+      flex: 0 0 100%;
+      margin-block-start: calc(-1 * var(--gap-xs));
+      color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.7);
+      font-size: var(--tp-fs-sm);
+      line-height: 1.4;
+    }
   }
 
   .tp-cart-mengenhinweis a {

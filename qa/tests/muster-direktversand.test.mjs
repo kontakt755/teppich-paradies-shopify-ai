@@ -84,3 +84,12 @@ test('Kasten "So geht es weiter" nennt beide Absender', () => {
   assert.match(ablauf, /<li>Für Muster, die wir selbst verschicken, bekommen Sie eine Versandmail\.<\/li>/);
   assert.doesNotMatch(ablauf, /Sobald die Muster unterwegs sind/);
 });
+
+test('Kasten "So geht es weiter": im Warenkorb steht zuerst der offene Schritt (Issue 2996)', () => {
+  const ablauf = read('snippets/tp-muster-ablauf.liquid');
+  assert.match(ablauf, /if kontext == 'warenkorb'[\s\S]*Noch nicht bestellt:[\s\S]*endif[\s\S]*Ihre Muster kommen von uns/);
+  const korb = read('snippets/tp-cart-versandhinweis.liquid');
+  assert.equal(korb.match(/render 'tp-muster-ablauf', kontext: 'warenkorb', nur_muster: tp_cart_only_samples/g).length, 2);
+  // Auf der Musterseite liegt noch nichts im Warenkorb: dort ohne diesen Schritt
+  assert.match(read('sections/tp-sample-checkout.liquid'), /render 'tp-muster-ablauf' -%}/);
+});

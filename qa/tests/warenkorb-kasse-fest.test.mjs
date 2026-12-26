@@ -44,7 +44,8 @@ test('kasse: nur Summe, Preishinweis und Kaufknopf', async () => {
   assert.ok(!html.includes('[tp-cart-checkout-menge]'), 'Mengensatz gehoert nicht mehr in die feste Leiste');
   assert.match(html, /cart-totals__total-value/);
   assert.match(html, /\[tax-info\]/);
-  for (const fremd of ['versandhinweis', 'zahlung-abholung', 'schnellkauf-knoepfe', 'cart-actions']) {
+  // Der Versand steht in der Leiste nur als Kurzform im Preishinweis (Issue 2996), nie als Karte
+  for (const fremd of ['tp-cart-versand"', '[versandhinweis]', 'zahlung-abholung', 'schnellkauf-knoepfe', 'cart-actions']) {
     assert.ok(!html.includes(fremd), `${fremd} gehoert nicht in die feste Leiste`);
   }
 });
@@ -123,4 +124,19 @@ test('Leerer Warenkorb schaltet das Festhalten nicht ab', () => {
   const zweig = js.slice(js.indexOf('if (!content || !summary)'), js.indexOf('const drawerHeight'));
   assert.match(zweig, /'cart-summary-sticky', 'true'/);
   assert.ok(!zweig.includes("'false'"));
+});
+
+test('"Zur Kasse" meldet sich nach dem Tipp, ohne den Knopf zu sperren (Issue 2996)', () => {
+  const js = lies('assets/component-cart-items.js');
+  const anfang = js.indexOf('#kasseWirdGeoeffnet = (event)');
+  const teil = js.slice(anfang, js.indexOf('#disableCartItems()', anfang));
+  assert.match(teil, /event\.defaultPrevented/);
+  assert.match(teil, /setAttribute\('aria-busy', 'true'\)/);
+  // disabled nähme name="checkout" aus dem Formular: der Kunde landete wieder im Warenkorb
+  assert.doesNotMatch(teil, /\.disabled\s*=/);
+  // Zurueck aus der Kasse (Safari zeigt die Seite aus dem Speicher) und nach 8 s wieder frei
+  assert.match(js, /this\.addEventListener\('submit', this\.#kasseWirdGeoeffnet\)/);
+  assert.match(js, /addEventListener\('pageshow', this\.#kasseZuruecksetzen\)/);
+  assert.match(teil, /setTimeout\(this\.#kasseZuruecksetzen, 8000\)/);
+  assert.match(lies('snippets/cart-summary.liquid'), /\.cart__checkout-button\[aria-busy='true'\]/);
 });
