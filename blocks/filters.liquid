@@ -424,7 +424,15 @@
             {{ 'icon-filter.svg' | inline_asset_content }}
           </span>
 
-          {{ 'actions.show_filters' | t }}
+          {%- comment -%}
+            Handy (Issue 2999): Die Sortierung steckt nur in diesem Fenster, der Knopf
+            hiess aber "Filtern". Am Desktop stehen Sortierung und Anzahl offen da.
+          {%- endcomment -%}
+          {% if request.page_type == 'collection' and block_settings.enable_sorting %}
+            Filtern und sortieren
+          {% else %}
+            {{ 'actions.show_filters' | t }}
+          {% endif %}
 
           {% if total_active_values > 0 %}
             <div
@@ -445,6 +453,10 @@
           {% endif %}
         </button>
       </div>
+    {% endif %}
+
+    {% if request.page_type == 'collection' and block_settings.enable_filtering %}
+      <span class="tp-filterzeile-anzahl" role="status">{{ 'content.item_count' | t: count: products_count }}</span>
     {% endif %}
 
     {% liquid
@@ -778,6 +790,14 @@
 
   .facets-toggle__wrapper {
     margin-left: var(--icon-offset);
+  }
+
+  /* Anzahl rechts in der Filterzeile am Handy; .facets-toggle ist ab 750 px ausgeblendet. */
+  .tp-filterzeile-anzahl {
+    margin-inline-start: auto;
+    font-size: var(--tp-fs-sm);
+    color: var(--tp-muted, #595959);
+    white-space: nowrap;
   }
 
   .facets-toggle__button {
