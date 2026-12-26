@@ -11,6 +11,32 @@ import { yieldToMainThread, getViewParameterValue, ResizeNotifier } from '@theme
  */
 
 /**
+ * TP: Meldet, dass der Kunde selbst etwas aendert, das in den Kauf eingeht (Menge,
+ * Mass, Flaeche, Auswahl). Ein Kaufklick, der noch auf die neue Variante wartet,
+ * verfaellt dann - sonst ginge ein halb getippter Wert hinaus. Einzige Stelle dieser
+ * Regel; es hoeren product-form.js und die Rechner mit eigenem Kaufweg darauf.
+ *
+ * Nur echte Eingaben (isTrusted): die Mengenhilfe und die Rechner schreiben selbst in
+ * Felder, das darf den Klick nicht verwerfen. "change" zaehlt nicht mit, weil es beim
+ * Verlassen des Feldes auch fuer einen Wert kommt, der schon vor dem Klick dastand.
+ * @param {Event} event
+ */
+const kundeneingabeMelden = (event) => {
+  const ziel = event.target;
+  if (!event.isTrusted || !(ziel instanceof Element)) return;
+  if (event.type === 'click') {
+    // Plus/Minus, Groessenvorschlag usw.: das Skript dahinter schreibt den Wert.
+    const knopf = ziel.closest('button');
+    if (!knopf?.closest('product-form-component, tp-zubehoer-menge, .tp-kaufweg, .tp-paket-auswahl, [data-tp-ek], [data-tp-lz]')) return;
+    // Kaufknoepfe selbst, Aufklapper und reine Ansicht aendern nichts am Kauf.
+    if (knopf.matches('[type="submit"], [data-cta], [data-cta-hinweis], [data-add-to-cart], [data-formen-mehr], [aria-expanded], [data-raeume] *, [data-ansicht]')) return;
+  }
+  ziel.dispatchEvent(new CustomEvent('tp:kauf-eingabe', { bubbles: true }));
+};
+document.addEventListener('input', kundeneingabeMelden, true);
+document.addEventListener('click', kundeneingabeMelden, true);
+
+/**
  * A custom element that manages a variant picker.
  *
  * @template {import('@theme/component').Refs} [TRefs=VariantPickerRefs]
@@ -310,6 +336,9 @@ export default class VariantPicker extends Component {
     this.#abortController?.abort();
     this.#abortController = new AbortController();
 
+    // TP: Haengt der Abruf, darf der naechste Kaufklick neu laden; abgebrochen wird hier nichts.
+    const haengt = setTimeout(() => this.#ladefehlerMelden(requestUrl, morphElementSelector, true), 20000);
+
     fetch(requestUrl, { signal: this.#abortController.signal })
       .then((response) => response.text())
       .then((responseText) => {
@@ -319,7 +348,10 @@ export default class VariantPicker extends Component {
         html.querySelector('overflow-list[defer]')?.removeAttribute('defer');
 
         const textContent = html.querySelector(`variant-picker script[type="application/json"]`)?.textContent;
-        if (!textContent) return;
+        if (!textContent) {
+          this.#ladefehlerMelden(requestUrl, morphElementSelector); // TP: z. B. Fehlerseite statt Produkt
+          return;
+        }
 
         let newProduct;
 
@@ -358,8 +390,29 @@ export default class VariantPicker extends Component {
           console.warn('Fetch aborted by user');
         } else {
           console.error(error);
+          this.#ladefehlerMelden(requestUrl, morphElementSelector); // TP
         }
-      });
+      })
+      .finally(() => clearTimeout(haengt)); // TP
+  }
+
+  /**
+   * TP: Ohne variant:update wartet product-form.js sonst fuer immer.
+   * @param {string} requestUrl
+   * @param {string} [morphElementSelector]
+   * @param {boolean} [haengt] - Abruf laeuft noch, dauert aber zu lange
+   */
+  #ladefehlerMelden(requestUrl, morphElementSelector, haengt = false) {
+    this.dispatchEvent(
+      new CustomEvent('tp:variante-ladefehler', {
+        bubbles: true,
+        detail: {
+          productId: this.dataset.productId,
+          haengt,
+          neuLaden: () => this.fetchUpdatedSection(requestUrl, morphElementSelector),
+        },
+      })
+    );
   }
 
   /**
