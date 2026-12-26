@@ -4,11 +4,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DURCHRUTSCHER, HARMLOS, HEUTE_R2, KUNDE_R2, MAIL_R2, PRODUKTE_R2, WISSEN_R2 } from './fixtures/ladenpost-ki-runde2.mjs';
 import { testPrivat } from '../lib/ladenpost-ki-bewertung.mjs';
+import { shopstand2026 } from './_shopstand-2026.mjs';
 import { erzeugeVorschlag } from '../lib/ladenpost-ki.mjs';
 import { offenerPlatzhalter } from '../../docs/ai-dashboard/lib/ladenpost.mjs';
 
 const privat = testPrivat(WISSEN_R2);
-const entwurf = async satz => (await erzeugeVorschlag({ mail: MAIL_R2, kunde: KUNDE_R2, heute: HEUTE_R2, privat, produktNamen: () => new Set(PRODUKTE_R2),
+const wurzel = shopstand2026();
+const entwurf = async satz => (await erzeugeVorschlag({ mail: MAIL_R2, kunde: KUNDE_R2, heute: HEUTE_R2, privat, wurzel, produktNamen: () => new Set(PRODUKTE_R2),
   claude: async () => JSON.stringify({ result: JSON.stringify({ kurz: 'k', entwurf: `Guten Tag,\n\n${satz}` }) }) })).entwurf;
 
 test('Runde 2: alle 28 Durchrutscher werden markiert', async () => {
