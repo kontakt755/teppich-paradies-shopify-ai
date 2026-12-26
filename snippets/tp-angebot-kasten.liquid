@@ -4,11 +4,12 @@
   erst ab 25 m² eingeblendet (Paketrechner blocks/paket-auswahl; der
   Rollware-Rechner hat einen gleich aussehenden eigenen Kasten). Kein neues
   Formular (Inhaber 2026-09-16), sondern die Kontaktseite mit thema=angebot.
+  Die gewaehlte Farbe haengt assets/tp-produktberatung.js beim Klick an.
 
   @param {object} product - Produkt fuer den Betreff der Anfrage
   @param {boolean} [verlegung] - Zusatz "auf Wunsch mit Verlegung"
 {%- enddoc -%}
-<a class="tp-angebot" href="/pages/kontakt?thema=angebot&amp;produkt={{ product.title | url_encode }}&amp;handle={{ product.handle | url_encode }}" data-tp-angebot hidden>
+<a class="tp-angebot" href="/pages/kontakt?thema=angebot&amp;produkt={{ product.title | url_encode }}&amp;handle={{ product.handle | url_encode }}" data-tp-angebot data-tp-produktberatung="auswahl" data-tp-produkt-id="{{ product.id }}" hidden>
   <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V3l18 18H3Z"/><path d="M7 17v-4l4 4H7Z"/></svg>
   <span>
     <b class="tp-angebot__titel">Größeres Projekt?</b>
