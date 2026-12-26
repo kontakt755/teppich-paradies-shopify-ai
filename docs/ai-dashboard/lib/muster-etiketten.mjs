@@ -83,6 +83,8 @@ export function qrModule(url) {
 }
 /** Kleinster QR-Code, den ein Handy sicher liest: jedes Modul mindestens 2 Druckpunkte (0,25 mm). */
 export const qrMindest = url => 2 * qrModule(url);
+/** Druckpunkte je Kaestchen (0,375 mm), ab denen ein laengerer Code mit Farbe unbedenklich ist. */
+const QR_PUNKTE_MIT_FARBE = 3;
 
 /**
  * Groesste QR-Flaeche bis `g`, die genau auf das Kaestchenraster passt. Gezeichnet wird in ganzen Druckpunkten
@@ -116,9 +118,38 @@ const text = v => (leer(v) ? '' : String(v).trim());
 const istMusterSku = s => /^(TP-MUSTER|M-)/i.test(text(s));
 
 /** Produktseite zum Handle. Ein eigenes Musterprodukt heisst "muster-<handle>" - der QR-Code soll zum Original. */
-export function produktUrl(handle) {
+export function produktUrl(handle, variante = '') {
   const h = originalHandle(handle);
-  return h ? `${SHOP_URL}/products/${h}` : '';
+  return h ? `${SHOP_URL}/products/${h}${/^\d+$/.test(variante) ? `?variant=${variante}` : ''}` : '';
+}
+
+/** Adresse ohne Farbwahl: fuer jeden Vergleich mit der Produktseite (aeltere Aufkleber tragen keine Variante). */
+export const ohneVariante = url => String(url || '').split('?')[0];
+
+/**
+ * Setzt das Etikett mit `setze(e)` und laesst die Farbe (`?variant=`) im QR-Code nur stehen, wenn er dadurch
+ * nicht zu fein wird: mindestens 3 Druckpunkte je Kaestchen, und Schrift und Zusatzzeilen bleiben, wie sie
+ * ohne Farbe waeren. Sonst gilt die Adresse ohne Farbe. `url` im Ergebnis ist die Adresse, fuer die gesetzt
+ * wurde - genau die wird gezeichnet.
+ */
+export function mitLesbaremQr(e, setze) {
+  const kurz = ohneVariante(e.url), url = e.url || '';
+  const ohne = { ...setze({ ...e, url: kurz }), url: kurz };
+  if (kurz === url) return ohne;
+  const mit = { ...setze(e), url };
+  if (!mit.passt || !mit.qr) return ohne;
+  const gleicherText = mit.masse?.skala === ohne.masse?.skala && (mit.zeilen?.length ?? 0) === (ohne.zeilen?.length ?? 0);
+  return gleicherText && mit.qr.groesse >= QR_PUNKTE_MIT_FARBE * qrModule(url) ? mit : ohne;
+}
+
+/**
+ * Variantennummer fuer den QR-Code, damit die Produktseite die Farbe des Musters zeigt statt der ersten.
+ * Nur bei mehreren Farben - sonst bliebe nur ein laengerer, feinerer Code ohne Nutzen.
+ */
+export function farbVariante(produkt, variante, farbeVon = v => text(v?.farbe)) {
+  const nummer = text(variante?.id).match(/^(?:gid:\/\/shopify\/ProductVariant\/)?(\d+)$/)?.[1] || '';
+  const farben = new Set((produkt?.varianten || []).filter(v => !v.wunschmass).map(farbeVon).filter(Boolean));
+  return farben.size > 1 && farbeVon(variante) ? nummer : '';
 }
 
 export function originalHandle(handle) {
@@ -229,8 +260,8 @@ export function technikZeilen(eig = {}, auchAls = [], breiten = '') {
 }
 
 /** Ein Etikett aus Werten (Bestellposition oder Eingabe von Hand). `fehlt` nennt leere Pflichtfelder; ohne SKU entfaellt die Art.-Nr.-Zeile ohne Hinweis. */
-export function etikett({ serie, farbe, sku, handle, technik = [] } = {}) {
-  const e = { serie: text(serie), farbe: text(farbe), sku: istMusterSku(sku) ? '' : text(sku), url: produktUrl(handle), technik: technik || [] };
+export function etikett({ serie, farbe, sku, handle, variante = '', technik = [] } = {}) {
+  const e = { serie: text(serie), farbe: text(farbe), sku: istMusterSku(sku) ? '' : text(sku), url: produktUrl(handle, variante), technik: technik || [] };
   e.fehlt = [['serie', 'Serie'], ['farbe', 'Farbe'], ['url', 'Produktseite']].filter(([k]) => !e[k]).map(([, l]) => l);
   return e;
 }
@@ -259,11 +290,14 @@ export function etikettFuerPosition(p, produkt = null) {
   const farbe = text(variante?.farbe) || text(p?.farbe);
   const titel = text(produkt?.titel) || text(p?.musterQuelle?.titel).split(/\s+[–—]\s+/)[0] || p?.titel;
   const sf = serieUndFarbe(titel, farbe, produkt?.eigenschaften?.marke);
+  // Dieselbe Farbe in mehreren Breiten ohne eindeutige SKU: fuer die Farbwahl genuegt die erste davon.
+  const ziel = variante || (farbe && (produkt?.varianten || []).find(v => !v.wunschmass && text(v.farbe).toLowerCase() === farbe.toLowerCase())) || null;
   return etikett({
     serie: sf.serie,
     farbe: sf.farbe,
     sku: text(variante?.sku) || text(p?.musterQuelle?.sku),
     handle: handleFuerPosition(p),
+    variante: farbVariante(produkt, ziel),
     technik: technikZeilen(produkt?.eigenschaften, andereArten(produkt), breitenAus(produkt, farbe)),
   });
 }
@@ -376,9 +410,14 @@ export function layoutProbleme({ texte = [], linien = [], qr = null }, mass, for
  * Zuerst in der Groesse des Formats; meldet layoutProbleme etwas, wird das ganze Etikett in Schritten von
  * 2 % kleiner gesetzt, bis zur Mindestschrift. `passt: false` heisst: auch dann nicht - so nicht drucken.
  * `zeilen`: die Technikzeilen, die wirklich auf dem Etikett stehen (Zusatzzeilen nur, wo Platz war).
- * @returns {{texte: {text: string, x: number, y: number, groesse: number, fett: boolean}[], linien: {x1: number, x2: number, y: number}[], qr: {x: number, y: number, groesse: number}|null, passt: boolean, probleme: string[], zeilen: {label: string, wert: string, zusatz?: boolean}[]}}
+ * `url`: die Adresse im QR-Code, ohne Farbe, wo der Code sonst zu fein wuerde (mitLesbaremQr).
+ * @returns {{url: string, texte: {text: string, x: number, y: number, groesse: number, fett: boolean}[], linien: {x1: number, x2: number, y: number}[], qr: {x: number, y: number, groesse: number}|null, passt: boolean, probleme: string[], zeilen: {label: string, wert: string, zusatz?: boolean}[]}}
  */
 export function layout(e, mass, format = ETIKETT) {
+  return mitLesbaremQr(e, x => layoutFuerUrl(x, mass, format));
+}
+
+function layoutFuerUrl(e, mass, format) {
   const technik = e.technik || [];
   const fest = technik.filter(z => !z.zusatz);
   const basis = layoutMit({ ...e, technik: fest }, mass, format);

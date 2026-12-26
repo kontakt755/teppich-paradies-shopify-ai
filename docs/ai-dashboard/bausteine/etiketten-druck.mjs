@@ -12,7 +12,7 @@
 import { $, esc, toast } from '../kern/helfer.mjs';
 import { fetchEinkauf, orgSchreiben } from '../kern/api.mjs';
 import { DRUCK_LIMIT, auswahlSignatur, druckBloecke, druckVorschau, fertigeSeiten, motivSchluessel, setzeMotivAnzahl, weiterAbFuer, weiterAbSchaetzen, weiterNachAbbruch } from '../lib/druckliste.mjs';
-import { ETIKETT, ETIKETT_FORMATE, FREIE_FORMATE, etikettFormat, etikett, etikettFuerPosition, etikettenAusPositionen, handleFuerPosition, layout, originalHandle, schwarzWeiss } from '../lib/muster-etiketten.mjs';
+import { ETIKETT, ETIKETT_FORMATE, FREIE_FORMATE, etikettFormat, etikett, etikettFuerPosition, etikettenAusPositionen, handleFuerPosition, layout, ohneVariante, originalHandle, schwarzWeiss } from '../lib/muster-etiketten.mjs';
 import { adressLayout } from '../lib/adress-etiketten.mjs';
 import { etikettenAusLexikon } from '../lib/lexikon-etiketten.mjs';
 import { EIGEN_BREITE, EIGEN_LAENGE, FORMAT_EIGEN, FREI_MAX_ANZAHL, FREI_MAX_ZEICHEN, FREI_SCHRIFT_MM, eigeneGroesseFehler, eigenesFormat, freiLayout, freiStil, freieEtiketten, freieZeilen, produktEntwurf, zeilenSchluessel, versatzGrenze } from '../lib/freie-etiketten.mjs';
@@ -126,13 +126,13 @@ function zeichne(canvas, e, versatz = null) {
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
   if (versatz) ctx.translate(Math.round(versatz.x * 8), Math.round(versatz.y * 8));
   ctx.fillStyle = '#000'; ctx.textBaseline = 'top';
-  const { texte, linien, qr, quer } = etikettLayout(e);
+  const { texte, linien, qr, quer, url } = etikettLayout(e);
   // Quer gesetzte Adresse (50 x 80, 50 x 100) oder gedrehter eigener Aufkleber: 90 Grad im Uhrzeigersinn auf die Rolle drehen.
   if (quer) { ctx.translate(canvas.width, 0); ctx.rotate(Math.PI / 2); }
   for (const t of texte) { ctx.font = font(t.groesse, t.fett); ctx.fillText(t.text, t.x, t.y); }
   for (const l of linien) ctx.fillRect(l.x1, l.y, l.x2 - l.x1, 2);
   if (qr && window.qrcode) {
-    const q = window.qrcode(0, 'M'); q.addData(e.url); q.make();
+    const q = window.qrcode(0, 'M'); q.addData(url ?? e.url); q.make();
     const n = q.getModuleCount();
     const modul = Math.floor(qr.groesse / n);
     // layout() legt die Flaeche aufs Raster; bliebe doch ein Rest, dann gleichmaessig rundum.
@@ -771,7 +771,9 @@ export async function oeffneEtikettenDruck({ etiketten = [], titel = 'Druckvorsc
       const neu = etikett({
         serie: wert('serie') || ausLexikon.serie, farbe: wert('farbe') || ausLexikon.farbe,
         sku: wert('sku') || ausLexikon.sku, handle,
-        technik: produkt ? ausLexikon.technik : (vorher?.url === ausLexikon.url ? vorher.technik : []),
+        // Farbe von Hand anders als im Lexikon: dann ohne Farbwahl statt mit der falschen.
+        variante: !wert('farbe') || wert('farbe').toLowerCase() === ausLexikon.farbe.toLowerCase() ? ausLexikon.url.split('?variant=')[1] : '',
+        technik: produkt ? ausLexikon.technik : (ohneVariante(vorher?.url) === ohneVariante(ausLexikon.url) ? vorher.technik : []),
       });
       // Die Karte steht fuer alle Kopien des Motivs: Aendern gilt fuer alle, sonst spaltet sich die Stueckzahl auf.
       if (vorher) { const alt = motivSchluessel(vorher); druck.etiketten = druck.etiketten.map(e => motivSchluessel(e) === alt ? neu : e); }

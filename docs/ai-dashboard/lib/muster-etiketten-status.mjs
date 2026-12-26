@@ -1,5 +1,6 @@
 /** Vollstaendige, rein lesende Aufkleberpruefung des aktuellen Lexikonstands. */
 import { etikettenAusLexikon } from './lexikon-etiketten.mjs';
+import { ohneVariante } from './muster-etiketten.mjs';
 
 const text = v => typeof v === 'string' ? v.trim() : '';
 const muster = p => text(p?.handle).startsWith('muster-') || p?.handle === 'kostenloses-muster';
@@ -9,7 +10,7 @@ function fehlendeAngaben(e, je) {
   const fehlt = [...e.fehlt];
   // Eine konstruierte QR-Adresse belegt noch keine Veroeffentlichung.
   const ziel = je.get(new URL(e.url || 'https://ungueltig.invalid').pathname.split('/products/')[1]);
-  if (!ziel?.onlineStoreUrl || ziel.onlineStoreUrl !== e.url) fehlt.push('Veröffentlichte Produktseite');
+  if (!ziel?.onlineStoreUrl || ziel.onlineStoreUrl !== ohneVariante(e.url)) fehlt.push('Veröffentlichte Produktseite');
   return [...new Set(fehlt)];
 }
 

@@ -194,3 +194,10 @@ test('Massartikel: gleiche Lieferanten-Artikelnummer genuegt, auch wenn die Shop
   // Gleiche Nummer bei anderer Farbe oder passende Farbe mit fremder Nummer: nie raten.
   for (const id of ['712', '713']) assert.ok(zeilen([pos(id)], produkte)[0].fehlt.includes('Originalzuordnung'), id);
 });
+
+test('QR-Adresse fuehrt aus der Bestellung zur Farbe des Musters, wie im Lexikon', () => {
+  const adresse = quellvariante => zeilen([position({ musterQuelle: { quellvariante, produktHandle: boden.handle } })])[0].etikett.url;
+  assert.equal(adresse('101'), 'https://www.teppich-paradies.net/products/testvelours-teppichboden?variant=101');
+  assert.equal(adresse('103'), 'https://www.teppich-paradies.net/products/testvelours-teppichboden?variant=103');
+  assert.deepEqual(etikettenAusLexikon(boden).map(z => z.etikett.url.split('?')[1]), ['variant=101', 'variant=103']);
+});
