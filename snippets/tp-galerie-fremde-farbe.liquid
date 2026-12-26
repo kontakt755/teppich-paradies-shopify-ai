@@ -3,6 +3,8 @@
   Produkts nennt als die gewaehlte Variante. So gehoeren Raumbild und
   Musterbild einer Farbe zusammen, ohne dass beide einer Variante zugeordnet
   sein muessen. Alt-Texte ohne Farbnamen gelten fuer alle Farben.
+  ' 027 ' (mit Leerzeichen davor und dahinter) ist die Kennung einer Kollektion
+  in grosshandel.sku; "...027" und "(Farbe 027)" meinen etwas anderes.
   Parameter: product, alt
 {%- endcomment -%}
 {%- liquid
@@ -20,7 +22,7 @@
   if tp_gewaehlt != blank
     assign tp_supplier_collection = product.metafields.grosshandel.sku.value | default: ''
     assign tp_hat_originalbild = false
-    if tp_supplier_collection contains 'Sprint 027'
+    if tp_supplier_collection contains ' 027 '
       assign tp_original_marker = ' | Farbe: ' | append: tp_gewaehlt | append: ' |'
       for tp_media in product.media
         if tp_media.alt contains tp_original_marker
@@ -58,7 +60,7 @@
       unless alt contains tp_marker
         echo 'ja'
       endunless
-    elsif alt contains 'Farbnr. ' and tp_supplier_collection contains 'Sprint 027'
+    elsif alt contains 'Farbnr. ' and tp_supplier_collection contains ' 027 '
       assign tp_bild_code = alt | split: 'Farbnr. ' | last | split: ')' | first | plus: 0
       assign tp_gew_code = 0
       for tp_variant in product.variants
