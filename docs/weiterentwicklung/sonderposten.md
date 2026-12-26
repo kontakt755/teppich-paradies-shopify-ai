@@ -285,6 +285,9 @@ und blendet leere Ziele wie „Aktuelle Angebote“ aus.
 
 ## 12. Konzept: Ausbau zum eigenen Shopbereich (Entwurf 2026-11-10)
 
+Fortsetzung mit neuen Zahlen und Entwurf der Einstiegsseite (2026-12-22):
+`docs/weiterentwicklung/reste-sonderposten-bereich.md`.
+
 Nur Konzept. Nichts davon ist gebaut, kein Preis und kein Produkt wurde angefasst. Die
 Entscheidungen des Inhabers aus den Abschnitten 8, 10 und 11 und aus dem Skill `preislogik`
 (Sofortkauf, ein Artikel je Rolle, UVP mit Abstand in Rot, Endung ,95, Muster von der Rolle,

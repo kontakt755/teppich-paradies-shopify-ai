@@ -1,0 +1,15 @@
+{
+  "_zweck": "Reste & Sonderposten (Benutzer 22.12.2026): Hauptpunkt \"Angebote & Reste\" zeigt auf reste-sonderposten statt auf die Sammelkollektion restposten. Weicht von der Inhaber-Entscheidung vom 10.11.2026 (Nr. 3, Einstieg restposten) ab - vor dem Anwenden bestaetigen lassen. Unterpunkte und alle anderen Punkte unveraendert, die Fusszeile liest main-menu und folgt. Anwenden mit scripts/menue-umbau.mjs --plan, erst nach dem Theme-Deploy. Ablauf: docs/weiterentwicklung/angebote.md, Abschnitt 6. Zurueck: menue-reste-bis-black-week-2026-11.json.",
+  "menu": "gid://shopify/Menu/268032508238",
+  "oben": [
+    {"id":"gid://shopify/MenuItem/730052297038","_titel":"Teppichboden"},
+    {"id":"gid://shopify/MenuItem/871684145486","_titel":"Teppiche"},
+    {"id":"gid://shopify/MenuItem/734281072974","_titel":"Verlegung & Service"},
+    {"id":"gid://shopify/MenuItem/871137182030","_titel":"Teppichfliesen"},
+    {"id":"gid://shopify/MenuItem/859123319118","_titel":"Vinylboden"},
+    {"id":"gid://shopify/MenuItem/890032816462","_titel":"Laminat & Parkett"},
+    {"id":"gid://shopify/MenuItem/890032849230","_titel":"Linoleum & Kautschuk"},
+    {"id":"gid://shopify/MenuItem/868583539022","_titel":"Zubehör & Leisten"},
+    {"id":"gid://shopify/MenuItem/887189668174","_titel":"Angebote & Reste","ziel":{"type":"COLLECTION","resourceId":"gid://shopify/Collection/705477607758"}}
+  ]
+}

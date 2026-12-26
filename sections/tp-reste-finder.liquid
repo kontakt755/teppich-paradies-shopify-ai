@@ -1,0 +1,250 @@
+{{ 'tp-reste-finder.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'tp-rollware-art.js' | asset_url }}" defer="defer"></script>
+<script src="{{ 'tp-raummass.js' | asset_url }}" defer="defer"></script>
+<script src="{{ 'tp-masstepich-rechnung.js' | asset_url }}" defer="defer"></script>
+<script src="{{ 'tp-reste-finder.js' | asset_url }}" defer="defer"></script>
+{%- comment -%}
+  Reste-Finder (Konzept docs/weiterentwicklung/reste-sonderposten-bereich.md):
+  "Passt ein Rest in Ihren Raum?" Der Kunde gibt zwei Masse ein und sieht nur
+  die Restrollen, die reichen - mit dem Preis fuer das ganze Stueck. Dazu eine
+  Leiste mit den Gruppen des Bereichs.
+
+  Steht zwischen Kopf und Produktraster und fasst das Raster nicht an: eigene
+  Trefferliste, dadurch unabhaengig von Filtern, Endlos-Laden und Kollektion.
+
+  Daten: nur die kleine Kollektion reste-sonderposten. Gezeigt wird eine Rolle
+  nur, wenn snippets/tp-rollenrest einen gesicherten Bestand meldet - dieselbe
+  Bedingung wie im Rollenrechner. Den Kettelteppich zur Rolle findet der
+  Verweis service.einfass_basis.
+
+  Preise rechnet assets/tp-reste-finder.js mit den vorhandenen Funktionen von
+  Rollenrechner (TPRaummass) und Kettel-Konfigurator (TPMass); hier steht keine
+  eigene Preisregel. UVP nur, wenn snippets/tp-rabatt-sichtbar "uvp" meldet,
+  Aktion nur ueber snippets/tp-aktion-laufend.
+
+  shortcut: Liquid liest hoechstens 50 Produkte ohne Paginierung = 25 Rollen
+  mit Kettelteppich; darueber paginate ergaenzen (wie sections/main-collection).
+{%- endcomment -%}
+{%- liquid
+  assign trf_col = collections['reste-sonderposten']
+  assign trf_kettel_v = all_products['kettelservice'].selected_or_first_available_variant
+  assign trf_kettel_cent = 0
+  if trf_kettel_v.available and trf_kettel_v.price > 0
+    assign trf_kettel_cent = trf_kettel_v.price
+  endif
+  assign trf_rollen_zahl = 0
+  assign trf_ab_cent = 0
+  assign trf_uid = 'tp-rf-' | append: section.id
+-%}
+{%- capture trf_rollen_json -%}
+  {%- for p in trf_col.products -%}
+    {%- liquid
+      if p.tags contains 'gekettelt' or p.available != true
+        continue
+      endif
+      capture trf_rest
+        render 'tp-rollenrest', product: p
+      endcapture
+      assign trf_rest = trf_rest | strip | split: '|'
+      assign trf_rest_cm = trf_rest[0] | times: 1
+      if trf_rest_cm < 100
+        continue
+      endif
+      assign trf_v = p.variants.first
+      assign trf_max = p.metafields.custom.max_roll_laenge_cm.value | times: 1 | at_most: trf_rest_cm
+      assign trf_min = p.metafields.custom.mindestlaenge_lfm.value | times: 100 | round | at_least: 100
+      assign trf_uvp = 0
+      capture trf_uvp_aktion
+        render 'tp-rabatt-sichtbar', product: p
+      endcapture
+      assign trf_uvp_aktion = trf_uvp_aktion | strip
+      if trf_uvp_aktion == 'uvp' and trf_v.compare_at_price > trf_v.price
+        assign trf_uvp = trf_v.compare_at_price
+      endif
+      capture trf_aktion
+        render 'tp-aktion-laufend', product: p
+      endcapture
+      assign trf_aktion = trf_aktion | strip | split: '|' | first | times: 1
+      assign trf_material = ''
+      assign trf_faser_mf = p.metafields.custom.fasermaterial
+      if trf_faser_mf.type contains 'list.'
+        for trf_item in trf_faser_mf.value limit: 1
+          assign trf_fm = trf_item.fasermaterial
+          capture trf_material
+            echo trf_fm.value | default: trf_fm | default: trf_item.name
+          endcapture
+        endfor
+      endif
+      assign trf_material = trf_material | strip
+      assign trf_titel = p.title | split: ' – ' | first
+      assign trf_rollen_zahl = trf_rollen_zahl | plus: 1
+      if trf_ab_cent == 0 or trf_v.price < trf_ab_cent
+        assign trf_ab_cent = trf_v.price
+      endif
+    -%}
+    {"id":{{ p.id }},"titel":{{ trf_titel | json }},"url":{{ p.url | json }},"breite":{{ trf_rest[1] }},"rest":{{ trf_rest_cm }},"max":{{ trf_max }},"min":{{ trf_min }},"preis":{{ trf_v.price }},"uvp":{{ trf_uvp }},"aktion":{{ trf_aktion }},"material":{{ trf_material | json }},"bild":{% if p.featured_image %}{{ p.featured_image | image_url: width: 240, height: 240, crop: 'center' | json }}{% else %}""{% endif %}},
+  {%- endfor -%}
+  null
+{%- endcapture -%}
+{%- capture trf_kettel_json -%}
+  {%- if trf_kettel_cent > 0 -%}
+  {%- for p in trf_col.products -%}
+    {%- liquid
+      assign trf_basis = p.metafields.service.einfass_basis.value
+      unless p.tags contains 'gekettelt' and p.available and trf_basis != blank and p.metafields.custom.preis_pro_001_qm.value == true
+        continue
+      endunless
+      capture trf_frei
+        render 'tp-restrolle-freigegeben', product: p, erlaube_alt: true
+      endcapture
+      assign trf_frei = trf_frei | strip
+      if trf_frei != 'ja'
+        continue
+      endif
+      assign trf_mp = p.metafields.service.mindestpreis.value
+      if trf_mp.amount
+        assign trf_mp_cent = trf_mp.amount | times: 100 | round
+      else
+        assign trf_mp_cent = trf_mp | times: 100 | round
+      endif
+      assign trf_kante_inkl = false
+      if p.metafields.service.kante_inklusive.value == true
+        assign trf_kante_inkl = true
+      endif
+      # "prozent|ende|promille|service" oder leer
+      capture trf_aktion
+        render 'tp-aktion-laufend', product: p
+      endcapture
+      assign trf_aktion = trf_aktion | strip | split: '|'
+      assign trf_aktion_service = false
+      if trf_aktion[3] == 'ja'
+        assign trf_aktion_service = true
+      endif
+    -%}
+    {"basis":{{ trf_basis.id }},"url":{{ p.url | json }},"max_b":{{ p.metafields.service.max_breite_cm.value | times: 1 }},"max_l":{{ p.metafields.service.max_laenge_cm.value | times: 1 }},"min":{{ p.metafields.service.min_seite_cm.value | default: 50 | times: 1 }},"preis":{{ p.variants.first.price }},"mindest":{{ trf_mp_cent }},"kante_inkl":{{ trf_kante_inkl }},"promille":{{ trf_aktion[2] | times: 1 }},"service":{{ trf_aktion_service }}},
+  {%- endfor -%}
+  {%- endif -%}
+  null
+{%- endcapture -%}
+
+<div class="tp-rf" id="{{ trf_uid }}" data-tp-reste-finder>
+  <div class="tp-rf__innen">
+    {%- if section.blocks.size > 0 -%}
+      <nav class="tp-rf__gruppen" aria-label="{{ section.settings.gruppen_label | escape }}">
+        <ul>
+          {%- for block in section.blocks -%}
+            {%- liquid
+              assign trf_ziel = block.settings.ziel
+              assign trf_url = trf_ziel.url | default: block.settings.link
+              assign trf_zahl = trf_ziel.products_count
+              if trf_ziel.handle == 'reste-sonderposten'
+                assign trf_zahl = trf_rollen_zahl
+              endif
+              if trf_url == blank or trf_zahl == 0
+                continue
+              endif
+            -%}
+            <li {{ block.shopify_attributes }}>
+              <a href="{{ trf_url }}"{% if trf_ziel != blank and trf_ziel.handle == collection.handle %} aria-current="page"{% endif %}>
+                {{- block.settings.titel | escape -}}
+                {%- if trf_ziel != blank %} <span class="tp-rf__zahl">{{ trf_zahl }}</span>{% endif -%}
+              </a>
+            </li>
+          {%- endfor -%}
+        </ul>
+      </nav>
+    {%- endif -%}
+
+    {%- if trf_rollen_zahl > 0 -%}
+      <div class="tp-rf__karte">
+        <div class="tp-rf__kopf">
+          <h2 class="tp-rf__titel" id="{{ trf_uid }}-h">{{ section.settings.titel | escape }}</h2>
+          <p class="tp-rf__text">{{ section.settings.text | escape }}</p>
+          <ul class="tp-rf__fakten">
+            <li>{{ trf_rollen_zahl }} Restrollen ab {{ trf_ab_cent | money }}/m²</li>
+            {%- for i in (1..3) -%}
+              {%- assign trf_key = 'fakt_' | append: i -%}
+              {%- if section.settings[trf_key] != blank -%}<li>{{ section.settings[trf_key] | escape }}</li>{%- endif -%}
+            {%- endfor -%}
+          </ul>
+        </div>
+
+        <form class="tp-rf__form" data-rf-form novalidate aria-labelledby="{{ trf_uid }}-h">
+          <fieldset class="tp-rf__art">
+            <legend class="visually-hidden">Was brauchen Sie?</legend>
+            <label><input type="radio" name="{{ trf_uid }}-art" value="boden" checked data-rf-art><span>Boden für den Raum</span></label>
+            <label><input type="radio" name="{{ trf_uid }}-art" value="teppich" data-rf-art><span>Gekettelter Teppich</span></label>
+          </fieldset>
+          <div class="tp-rf__masse">
+            <label for="{{ trf_uid }}-b"><span data-rf-label-b>Raumbreite</span>
+              <span class="tp-rf__feld"><input type="text" id="{{ trf_uid }}-b" inputmode="decimal" autocomplete="off" placeholder="z. B. 350" data-rf-b aria-describedby="{{ trf_uid }}-f"><span aria-hidden="true">cm</span></span>
+            </label>
+            <label for="{{ trf_uid }}-l"><span data-rf-label-l>Raumlänge</span>
+              <span class="tp-rf__feld"><input type="text" id="{{ trf_uid }}-l" inputmode="decimal" autocomplete="off" placeholder="z. B. 420" data-rf-l aria-describedby="{{ trf_uid }}-f"><span aria-hidden="true">cm</span></span>
+            </label>
+            <button type="submit" class="tp-rf__knopf">{{ section.settings.knopf | escape }}</button>
+          </div>
+          <p class="tp-rf__fehler" id="{{ trf_uid }}-f" role="alert" data-rf-fehler hidden></p>
+        </form>
+
+        <div class="tp-rf__ergebnis" data-rf-ergebnis hidden>
+          <div class="tp-rf__ergebnis-kopf">
+            <p class="tp-rf__anzahl" role="status" tabindex="-1" data-rf-anzahl></p>
+            <div class="tp-rf__wahl" data-rf-wahl>
+              <label for="{{ trf_uid }}-m">Material
+                <select id="{{ trf_uid }}-m" data-rf-material><option value="">Alle</option></select>
+              </label>
+              <label for="{{ trf_uid }}-s">Sortieren
+                <select id="{{ trf_uid }}-s" data-rf-sortierung>
+                  <option value="preis">Günstigstes Stück</option>
+                  <option value="vorteil">Größter Abstand zur UVP</option>
+                  <option value="rest">Größte Restlänge</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <ol class="tp-rf__liste" data-rf-liste></ol>
+          <button type="button" class="tp-rf__mehr" data-rf-mehr hidden></button>
+          <p class="tp-rf__hinweis" data-rf-hinweis></p>
+          <p class="tp-rf__leer" data-rf-leer hidden>
+            {{ section.settings.leer_text | escape }}
+            <a href="{{ routes.collections_url }}/teppichboden">Teppichboden als Meterware</a>
+            · <a href="#laden">Im Laden nachfragen</a>
+          </p>
+        </div>
+        <noscript><style>.tp-rf__form { display: none; }</style></noscript>
+        <script type="application/json" data-rf-daten>{"kettel_cent":{{ trf_kettel_cent }},"rollen":[{{ trf_rollen_json }}],"kettel":[{{ trf_kettel_json }}]}</script>
+      </div>
+    {%- endif -%}
+  </div>
+</div>
+
+{% schema %}
+{
+  "name": "TP Reste-Finder",
+  "tag": "section",
+  "enabled_on": { "templates": ["collection", "index"] },
+  "settings": [
+    { "type": "text", "id": "titel", "label": "Überschrift", "default": "Passt ein Rest in Ihren Raum?" },
+    { "type": "text", "id": "text", "label": "Text", "default": "Maße eingeben – wir zeigen nur Rollen, die reichen, mit dem Preis für das ganze Stück." },
+    { "type": "text", "id": "fakt_1", "label": "Fakt 1", "default": "Liegt bei uns in Oranienburg" },
+    { "type": "text", "id": "fakt_2", "label": "Fakt 2", "default": "Kostenloses Muster von der Rolle" },
+    { "type": "text", "id": "fakt_3", "label": "Fakt 3", "default": "Solange der Vorrat reicht" },
+    { "type": "text", "id": "knopf", "label": "Knopf", "default": "Passende Reste zeigen" },
+    { "type": "text", "id": "leer_text", "label": "Text ohne Treffer", "default": "Für dieses Maß reicht gerade keine Restrolle aus einem Stück." },
+    { "type": "text", "id": "gruppen_label", "label": "Bezeichnung der Gruppenleiste (Vorlesehilfe)", "default": "Reste und Auslauf nach Gruppe" }
+  ],
+  "blocks": [
+    {
+      "type": "gruppe",
+      "name": "Gruppe",
+      "settings": [
+        { "type": "text", "id": "titel", "label": "Titel", "default": "Gruppe" },
+        { "type": "collection", "id": "ziel", "label": "Kollektion", "info": "Leere Kollektionen erscheinen nicht." },
+        { "type": "url", "id": "link", "label": "Link (ohne Kollektion)" }
+      ]
+    }
+  ],
+  "presets": [{ "name": "TP Reste-Finder" }]
+}
+{% endschema %}
