@@ -383,5 +383,10 @@
     "measure_title": "Measure at home:",
     "measure_text": "Lay out the area you want with paper. Check walkways and doors. Then measure the area and enter the dimensions for your selected shape above.",
     "limits": "The shapes and size limits available for this product still apply. These examples do not change your selection."
+  },
+  "tp_warenkorb": {
+    "netzfehler_hinzufuegen": "The item could not be added to your cart because the connection to the shop failed. Please check your internet connection and try again.",
+    "zeitueberschreitung_hinzufuegen": "The shop is not responding right now. Please check your cart to see whether the item is there before you click again.",
+    "netzfehler_aendern": "Your change was not saved because the connection to the shop failed. Please check your internet connection and try again."
   }
 }
