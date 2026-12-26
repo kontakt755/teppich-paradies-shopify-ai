@@ -1,5 +1,5 @@
 {%- doc -%}
-  Drei Kauffragen eines Teppichs nach Mass: Preis, Lieferzeit, Bestellweg. Einzige Quelle
+  Kauffragen eines Teppichs nach Mass: Preis, Lieferzeit, Bestellweg, Pflege. Einzige Quelle
   fuer den sichtbaren Text (blocks/tp-mass-faq) und das FAQPage-JSON-LD
   (snippets/tp-product-structured-data), damit beides Wort fuer Wort gleich ist.
 
@@ -10,6 +10,8 @@
     keine Frage (keine Vorlagenwerte, nichts wird erfunden).
   - Abweichende Preise je Variante (Produkt mit price_min != price_max): der Satz nennt die
     gezeigte Ausfuehrung.
+  - Pflege: nur bestellbar und nur, wenn die Beschreibung keinen eigenen Eintrag "Pflege"
+    hat (Werkbank w-516). Wortlaut wie in diesen Abschnitten, gilt fuer jedes Material.
   - Muster: nur als Zusatzsatz und nur, wenn snippets/tp-musteroption einen Weg nennt.
 
   Nur Art Ketteln, Paspelband, Einfassband, Cover und Fertig mit Preis je 0,01 m2. Raummass
@@ -25,6 +27,7 @@
   assign tmf_f1 = ''
   assign tmf_f2 = ''
   assign tmf_f3 = ''
+  assign tmf_f4 = ''
   if product.metafields.custom.preis_pro_001_qm.value == true and tmf_arten contains tmf_art
     capture tmf_liste
       render 'tp-mass-preisliste', product: product, variant: variant
@@ -108,6 +111,11 @@
       if tmf_muster != blank
         assign tmf_a3 = tmf_a3 | append: ' Wer die Farbe vorher sehen möchte, kann zusätzlich ein Muster bestellen.'
       endif
+
+      unless product.description contains '>Pflege'
+        assign tmf_f4 = 'Wie pflege ich diesen Teppich?'
+        assign tmf_a4 = 'Saugen Sie den Teppich regelmäßig. Verschüttete Flüssigkeit nehmen Sie sofort mit einem saugfähigen Tuch auf, indem Sie tupfen und nicht reiben.'
+      endunless
     endif
   endif
 -%}
@@ -115,9 +123,11 @@
   {%- assign tmf_erste = true -%}
   {%- if tmf_f1 != blank -%}{"@type":"Question","name":{{ tmf_f1 | json }},"acceptedAnswer":{"@type":"Answer","text":{{ tmf_a1 | json }}}}{%- assign tmf_erste = false -%}{%- endif -%}
   {%- if tmf_f2 != blank -%}{%- unless tmf_erste -%},{%- endunless -%}{"@type":"Question","name":{{ tmf_f2 | json }},"acceptedAnswer":{"@type":"Answer","text":{{ tmf_a2 | json }}}}{%- assign tmf_erste = false -%}{%- endif -%}
-  {%- if tmf_f3 != blank -%}{%- unless tmf_erste -%},{%- endunless -%}{"@type":"Question","name":{{ tmf_f3 | json }},"acceptedAnswer":{"@type":"Answer","text":{{ tmf_a3 | json }}}}{%- endif -%}
+  {%- if tmf_f3 != blank -%}{%- unless tmf_erste -%},{%- endunless -%}{"@type":"Question","name":{{ tmf_f3 | json }},"acceptedAnswer":{"@type":"Answer","text":{{ tmf_a3 | json }}}}{%- assign tmf_erste = false -%}{%- endif -%}
+  {%- if tmf_f4 != blank -%}{%- unless tmf_erste -%},{%- endunless -%}{"@type":"Question","name":{{ tmf_f4 | json }},"acceptedAnswer":{"@type":"Answer","text":{{ tmf_a4 | json }}}}{%- endif -%}
 {%- else -%}
   {%- if tmf_f1 != blank -%}<details class="tp-mf__item"><summary class="tp-mf__frage">{{ tmf_f1 | escape }}</summary><p class="tp-mf__antwort">{{ tmf_a1 | escape }}</p></details>{%- endif -%}
   {%- if tmf_f2 != blank -%}<details class="tp-mf__item"><summary class="tp-mf__frage">{{ tmf_f2 | escape }}</summary><p class="tp-mf__antwort">{{ tmf_a2 | escape }}</p></details>{%- endif -%}
   {%- if tmf_f3 != blank -%}<details class="tp-mf__item"><summary class="tp-mf__frage">{{ tmf_f3 | escape }}</summary><p class="tp-mf__antwort">{{ tmf_a3 | escape }}</p></details>{%- endif -%}
+  {%- if tmf_f4 != blank -%}<details class="tp-mf__item"><summary class="tp-mf__frage">{{ tmf_f4 | escape }}</summary><p class="tp-mf__antwort">{{ tmf_a4 | escape }}</p></details>{%- endif -%}
 {%- endif -%}
