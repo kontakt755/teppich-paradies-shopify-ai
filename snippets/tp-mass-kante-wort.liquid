@@ -21,6 +21,10 @@
       assign tmkw = 'mit Cover-Kante|Cover-Kante rundum'
     when 'fertig'
       assign tmkw = 'vom Hersteller eingefasst|Einfassung sowie Fertigungspauschale'
+      # Unter eigener Dachmarke sind wir der Hersteller: ohne "vom Hersteller"
+      if product.metafields.custom.dachmarke.value != blank
+        assign tmkw = 'nach Maß eingefasst|Einfassung sowie Fertigungspauschale'
+      endif
   endcase
   if tmkw_label != blank and tmkw != blank
     assign tmkw_teile = tmkw | split: '|'
