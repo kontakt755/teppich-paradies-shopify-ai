@@ -136,6 +136,7 @@
   display: inline-grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--tp-ek-line); border-radius: 50%;
 }
 .tp-ek__plus-mass:focus-visible { outline: 2px solid var(--tp-ek-ink); outline-offset: 2px; }
+.tp-ek__teilen-status { margin-top: 2px; overflow-wrap: anywhere; }
 .tp-ek__grenzen { margin: 8px 0 0; font-size: var(--tp-fs-xs); color: var(--tp-ek-muted); }
 /* Massfehler direkt unter den Feldern, je Meldung eine Zeile (das Skript trennt mit Zeilenumbruch). */
 .tp-ek__fehler { margin: 6px 0 0; font-size: var(--tp-fs-sm); font-weight: 500; line-height: 1.4; color: var(--tp-ek-fehler); white-space: pre-line; }
