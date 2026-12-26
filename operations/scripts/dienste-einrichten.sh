@@ -38,6 +38,9 @@
 # (Liste DIENST_HUELLEN in operations/lib/routinen.mjs): nach jedem Lauf steht dann unter
 # ~/teppich-paradies-analyse/routinen/dienste/<name>.json, ob er sauber endete. Erst main nach ~/tp-dashboard
 # nachziehen, sonst fehlt die Huelle. Sicherung und Sicherung ausser Haus laufen beim Laden einmal (RunAtLoad).
+# Seit 23.12.2026 gehoeren auch Preisverlauf, Betriebskennzahlen und die Shop-Wache dazu (die Shop-Wache hatte
+# vorher keine Vorlage im Repository; sie laeuft beim Laden einmal). Social-Takt und -Tageslauf huellt
+# social/scripts/dienste-einrichten.sh, die KI-Bruecke schreibt ihr Lebenszeichen nach einem Neustart selbst.
 #
 # --sekretaer richtet net.teppich-paradies.sekretaer ein: meldet stuendlich (Mo-Sa 7-19 Uhr) den
 # Betriebsstand ohne KI per Telegram, ersatzweise Mac-Mitteilung und Datei (operations/scripts/sekretaer.mjs).
@@ -510,7 +513,7 @@ abwesenheit_einrichten() {
 postfach_zustellung_einrichten() {
   schritt "Zustellungs-Waechter kontakt@ -> verkauf@, 8:10 und 17:10 (${POSTFACH_ZUSTELLUNG_LABEL})"
   vorlage_einrichten "${POSTFACH_ZUSTELLUNG_LABEL}" || return 1
-  ok "Eingerichtet: taeglich 8:10 und 17:10 Uhr; ohne KI, nur lesend. Fehlende Mails machen den Lauf rot."
+  ok "Eingerichtet: taeglich 8:10 und 17:10 Uhr; ohne KI, nur lesend. Fehlende Mails stehen gelb als Befund im Control Center."
   if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/postfach-zustellung.mjs" ]]; then
     fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status)."
   fi

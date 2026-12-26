@@ -7,7 +7,7 @@
  *   npm run -s preisverlauf                         # Trockenlauf: zeigt, was eingetragen wuerde
  *   npm run -s preisverlauf -- --schreiben          # traegt die heutigen Preise ein
  *   npm run -s preisverlauf -- --pruefen            # liegt der Bezugspreis laufender/geplanter Aktionen ueber dem Tiefstpreis?
- *   Exit 0 = ok, 1 = Bezugspreis zu hoch, 2 = nicht lesbar.
+ *   Exit 0 = ok, 10 = Bezugspreis zu hoch (EXIT_BEFUND), 2 = nicht lesbar, 1 = Absturz.
  *
  * Datei: $TP_PRIVAT_DIR/preisverlauf/verlauf.json (Rechte 600). Zugang: operations/sync/zugang.mjs.
  * Regeln und Grenzen (Verlauf erst 30 Tage nach dem ersten Lauf "belegt"): operations/lib/preisverlauf.mjs.
@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { aktionAusMetaobjekt, heuteBerlin } from '../lib/angebote-abgleich.mjs';
+import { EXIT_BEFUND } from '../lib/routinen.mjs';
 import { kuerzen, neuerStand, pruefeBezugspreise } from '../lib/preisverlauf.mjs';
 
 const VARIANTEN = `query Preisverlauf($after: String) { productVariants(first: 250, after: $after) {
@@ -92,7 +93,7 @@ try {
     console.log(`Bezugspreise: ${relevant.length} Aktion(en) mit Kollektion, ${r.geprueft} Varianten geprueft: ${r.ok} belegt in Ordnung, ${r.unbelegt.length} noch nicht belegbar, ${r.zuHoch.length} zu hoch.`);
     for (const z of r.zuHoch.slice(0, 30)) console.log(`  ZU HOCH ${z.handle}: Bezugspreis ${z.bezugspreis} > Tiefstpreis ${z.tiefstpreis} der letzten 30 Tage${z.belegt ? '' : ' (Verlauf noch jung)'}`);
     if (r.zuHoch.length > 30) console.log(`  ... und ${r.zuHoch.length - 30} weitere`);
-    if (r.zuHoch.length) ausgabe = 1;
+    if (r.zuHoch.length) ausgabe = EXIT_BEFUND;
   }
 } catch (err) {
   console.error(`preisverlauf: ${String(err?.message ?? err).slice(0, 200)}`);

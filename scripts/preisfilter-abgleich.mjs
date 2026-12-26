@@ -60,6 +60,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { istRaummass } from '../operations/scripts/angebotswelle.mjs';
 import { aktionAusMetaobjekt, heuteBerlin, laufendeAktionen } from '../operations/lib/angebote-abgleich.mjs';
+import { mitZeitstempel } from '../operations/lib/zeitstempel.mjs';
 
 export const STORE = 'sjjyq1-6w.myshopify.com';
 export const NAMESPACE = 'custom';
@@ -515,7 +516,8 @@ async function fuehrePaketeAus(z, dateien, aus) {
 
 export async function main(argv = process.argv.slice(2), deps = {}) {
   const a = argumente(argv);
-  const aus = deps.aus || console.log;
+  // Mit Uhrzeit: launchd schreibt das Protokoll ohne Datum (23.12.2026: Ausfall 16:09 nur ueber die Dateizeit datierbar).
+  const aus = deps.aus || mitZeitstempel(console).log;
   const jetzt = deps.jetzt || new Date();
   const basis = path.join(privatDir(deps.env || process.env), 'preisfilter');
   // Ordner erst anlegen, wenn etwas abgelegt wird (Leerlaeufe des Dienstes hinterlassen nichts).
@@ -606,7 +608,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().then((code) => { process.exitCode = code; }).catch((e) => {
-    console.error(`Fehler: ${e.message}`);
+    mitZeitstempel(console).error(`Fehler: ${e.message}`);
     process.exitCode = 2;
   });
 }
