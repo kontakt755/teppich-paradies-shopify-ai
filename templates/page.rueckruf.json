@@ -1,0 +1,25 @@
+/*
+ * ------------------------------------------------------------
+ * IMPORTANT: The contents of this file are auto-generated.
+ *
+ * This file may be updated by the Shopify admin theme editor
+ * or related systems. Please exercise caution as any changes
+ * made to this file may be overwritten.
+ * ------------------------------------------------------------
+ */
+{
+  "sections": {
+    "main": {
+      "type": "tp-rueckruf",
+      "settings": {
+        "heading": "Rückruf anfordern",
+        "text": "Name, Telefonnummer und E-Mail-Adresse genügen. Unser Laden ruft Sie spätestens am nächsten Werktag zurück.",
+        "zusage": "Unser Laden ruft Sie spätestens am nächsten Werktag zurück.",
+        "telefon": "03301 573 37 20"
+      }
+    }
+  },
+  "order": [
+    "main"
+  ]
+}

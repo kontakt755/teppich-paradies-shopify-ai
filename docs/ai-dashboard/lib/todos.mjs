@@ -752,6 +752,7 @@ function ausMailRueckrufen(quellen, k) {
         ton: tonNachAlter(tage, ...FRISTEN.rueckruf), alterTage: tage,
         titel: `Zurückrufen: ${r.kundenname && r.kundenname !== '–' ? r.kundenname : 'Kunde'}`,
         kontext: [r.thema || 'Musterberatung', anzahl ? `${anzahl} Muster angefragt` : null,
+          r.wunschzeit ? `Wunschzeit ${r.wunschzeit}` : null,
           tage === null ? null : `eingegangen ${vorText(tage)}`,
           r.anfragen > 1 ? `${r.anfragen}× angefragt` : null,
           r.status === 'nicht_erreicht' ? 'zuletzt nicht erreicht' : null,
