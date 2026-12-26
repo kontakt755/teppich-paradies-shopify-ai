@@ -92,8 +92,9 @@ function bisherigeBestellungen(ziel, jetzt = new Date()) {
     throw e;
   }
   try {
-    const orders = JSON.parse(roh)?.orders;
-    if (Array.isArray(orders)) return { orders };
+    const j = JSON.parse(roh);
+    const orders = j?.orders;
+    if (Array.isArray(orders)) return { orders, unvollstaendig: Array.isArray(j?.unvollstaendig?.ids) ? j.unvollstaendig.ids : [] };
   } catch { /* unten beiseitelegen */ }
   const kopie = `orders.unlesbar-${jetzt.toISOString().replace(/[:.]/g, '-')}.json`;
   fs.copyFileSync(ziel, path.join(path.dirname(ziel), kopie));
@@ -263,10 +264,28 @@ function inGruppen(liste, groesse) {
   return gruppen;
 }
 
-async function teilBestellungen(dir) {
+/**
+ * Zugang fuer die blaetternden Teile (Bestellungen, Kunden, Angebote, Warenkoerbe, Bestand): derselbe wie ueberall,
+ * laesst aber zwischen den Seiten die Haelfte des Abfrage-Guthabens fuer andere Dienste frei (sync/orders.mjs
+ * wartenBeiThrottle). Alle uebrigen Aufrufer laufen ohne Reserve.
+ */
+async function syncZugang({ proxy: fertig } = {}) {
+  const { RESERVE_ANTEIL } = await import('../sync/orders.mjs');
   const { erzeugeProxy } = await import('../sync/zugang.mjs');
-  const { fetchOrdersRelevant, wartenBeiThrottle, mitArchiv, STANDARD_TAGE_FENSTER } = await import('../sync/orders.mjs');
-  const { proxy, art } = await erzeugeProxy();
+  const zugang = fertig ? { proxy: fertig, art: fertig.live === false ? 'sammeln' : 'test' } : await erzeugeProxy();
+  zugang.proxy.reserveAnteil = RESERVE_ANTEIL;
+  return zugang;
+}
+
+/**
+ * optionen.bestellungen: 'voll' (Standard, Knopf "Jetzt aktualisieren" und Handlauf) laedt alle relevanten
+ * Bestellungen neu; 'geaendert' (Sync-Dienst zwischen zwei vollen Laeufen) nur, was sich seit orders.json
+ * geaendert hat (sync/orders.mjs fetchOrdersGeaendert). Ist das nicht sicher moeglich, laeuft der volle Abruf.
+ * optionen.proxy: fertiger Proxy (Tests), siehe syncZugang.
+ */
+async function teilBestellungen(dir, _eingabe = null, optionen = {}) {
+  const { fetchOrdersRelevant, fetchOrdersGeaendert, unvollstaendigeBestellungen, wartenBeiThrottle, mitArchiv, STANDARD_TAGE_FENSTER } = await import('../sync/orders.mjs');
+  const { proxy, art } = await syncZugang(optionen);
   if (art === 'sammeln') throw new Error(KEIN_ZUGANG);
 
   // Abgrenzung (D fuer Vollstaendigkeit): alle Bestellungen der letzten 90
@@ -275,13 +294,22 @@ async function teilBestellungen(dir) {
   // festes Limit mehr (vorher: letzte 50 Bestellungen, seit 2026-09 zu wenig
   // fuer den taeglichen Betrieb).
   const fensterAb = new Date(Date.now() - STANDARD_TAGE_FENSTER * 24 * 60 * 60 * 1000).toISOString();
-  // basisRollen/festpreis sind nur bei einem Fehler gesetzt; dann muss der Hinweis es sagen, sonst wird
-  // ein Teppich nach Mass still mit der verknuepften (zu schmalen) Rolle bestellt.
-  const { orders: frisch, seiten, gesammelt, agreements, basisRollen, festpreis } = await fetchOrdersRelevant(proxy);
-  if (gesammelt) throw new Error('Kein Zugang (Sammelmodus) - Bestellungen konnten nicht geladen werden');
   // Archiv: aeltere, abgeschlossene Bestellungen aus dem bisherigen Stand behalten (mitArchiv).
   const ziel = path.join(dir, 'bestelluebersicht', 'orders.json');
-  const { orders: bisher, unlesbar } = bisherigeBestellungen(ziel);
+  const { orders: bisher, unlesbar, unvollstaendig: bisherUnvollstaendig = [] } = bisherigeBestellungen(ziel);
+  let abruf = null;
+  let abrufArt = 'voll';
+  if (optionen.bestellungen === 'geaendert' && unlesbar) abrufArt = 'voll (orders.json unlesbar)';
+  else if (optionen.bestellungen === 'geaendert') {
+    // Was im letzten Lauf unvollstaendig ankam (Rollenbreiten, Nachbestellungen), wird in jedem Fall neu geladen.
+    abruf = await fetchOrdersGeaendert(proxy, bisher, { erzwingen: bisherUnvollstaendig });
+    if (abruf.vollNoetig) { abrufArt = `voll (${abruf.vollNoetig})`; abruf = null; } else abrufArt = `nur Geändertes: ${abruf.neuGeladen} neu geladen, ${abruf.unveraendert} unverändert`;
+  }
+  abruf ??= await fetchOrdersRelevant(proxy);
+  // basisRollen/festpreis sind nur bei einem Fehler gesetzt; dann muss der Hinweis es sagen, sonst wird
+  // ein Teppich nach Mass still mit der verknuepften (zu schmalen) Rolle bestellt.
+  const { orders: frisch, seiten, gesammelt, agreements, basisRollen, festpreis } = abruf;
+  if (gesammelt) throw new Error('Kein Zugang (Sammelmodus) - Bestellungen konnten nicht geladen werden');
   const { orders, archiviert } = mitArchiv(frisch, bisher, fensterAb);
 
   // Quellvarianten der Muster ohne festes Limit: die Admin API nimmt bis zu
@@ -308,7 +336,10 @@ async function teilBestellungen(dir) {
 
   fs.mkdirSync(path.dirname(ziel), { recursive: true });
   const exportiertAm = new Date().toISOString();
-  schreibeJson(ziel, { exportiertAm, orders, quellvarianten, lieferanten });
+  // Merkt sich, welche Bestellungen dieser Lauf nur unvollstaendig ergaenzen konnte (sync/orders.mjs
+  // unvollstaendigeBestellungen): der naechste Lauf mit "nur Geaendertes" laedt sie neu, statt sie zu uebernehmen.
+  const offenIds = unvollstaendigeBestellungen(frisch, { basisRollen, festpreis });
+  schreibeJson(ziel, { exportiertAm, orders, quellvarianten, lieferanten, ...(offenIds.length ? { unvollstaendig: { ids: offenIds } } : {}) });
 
   // Erfuellungen/Rueckerstattungen stecken schon in denselben Bestelldaten
   // (fulfillments/refunds in ORDERS_QUERY) - kein zweiter Abruf noetig.
@@ -320,18 +351,17 @@ async function teilBestellungen(dir) {
 
   return {
     anzahl: orders.length,
-    hinweis: `${seiten} Seite(n) · ${archiviert} ältere aus dem Archiv · ${quellvarianten.length}/${ids.length} Quellvarianten der Muster geladen · ${erfuellung.versendet} versendet · ${erfuellung.erstattet} erstattet${agreements?.fehler ? ` · Nachbestellungen nicht geladen: ${agreements.fehler}` : ''}${basisRollen?.fehler ? ` · Rollenbreiten nicht geladen, Teppiche nach Maß nicht mit der verknüpften Rolle bestellen: ${basisRollen.fehler}` : ''}${festpreis?.fehler ? ` · Festpreis-Quellen nicht geladen: ${festpreis.fehler}` : ''}${unlesbar ? ` · orders.json war unlesbar, alter Stand samt Archiv liegt in ${unlesbar}` : ''}`,
+    hinweis: `${seiten} Seite(n) · ${abrufArt} · ${archiviert} ältere aus dem Archiv · ${quellvarianten.length}/${ids.length} Quellvarianten der Muster geladen · ${erfuellung.versendet} versendet · ${erfuellung.erstattet} erstattet${agreements?.fehler ? ` · Nachbestellungen nicht geladen: ${agreements.fehler}` : ''}${basisRollen?.fehler ? ` · Rollenbreiten nicht geladen, Teppiche nach Maß nicht mit der verknüpften Rolle bestellen: ${basisRollen.fehler}` : ''}${festpreis?.fehler ? ` · Festpreis-Quellen nicht geladen: ${festpreis.fehler}` : ''}${unlesbar ? ` · orders.json war unlesbar, alter Stand samt Archiv liegt in ${unlesbar}` : ''}`,
   };
 }
 
-async function teilKunden(dir, eingabe = null) {
+async function teilKunden(dir, eingabe = null, optionen = {}) {
   const { aufbereiten } = await import('../lib/kunden.mjs');
   let daten = eingabe?.daten ?? null;
   let hinweis = eingabe ? ausDatei(eingabe) : null;
   if (!daten) {
-    const { erzeugeProxy } = await import('../sync/zugang.mjs');
     const { fetchCustomers } = await import('../sync/customers.mjs');
-    const { proxy, art } = await erzeugeProxy();
+    const { proxy, art } = await syncZugang(optionen);
     if (art === 'sammeln') throw new Error(ohneZugang('kunden'));
     const { customers, seiten, gesammelt } = await fetchCustomers(proxy);
     if (gesammelt) throw new Error('Kein Zugang (Sammelmodus) - Kunden konnten nicht geladen werden');
@@ -345,14 +375,13 @@ async function teilKunden(dir, eingabe = null) {
   return { anzahl: modell.anzahl, hinweis };
 }
 
-async function teilAngebote(dir, eingabe = null) {
+async function teilAngebote(dir, eingabe = null, optionen = {}) {
   const { aufbereiten } = await import('../lib/angebote.mjs');
   let daten = eingabe?.daten ?? null;
   let quelle = eingabe ? ausDatei(eingabe) : null;
   if (!daten) {
-    const { erzeugeProxy } = await import('../sync/zugang.mjs');
     const { fetchDraftOrders } = await import('../sync/draftOrders.mjs');
-    const { proxy, art } = await erzeugeProxy();
+    const { proxy, art } = await syncZugang(optionen);
     if (art === 'sammeln') throw new Error(ohneZugang('angebote'));
     const { draftOrders, seiten, gesammelt } = await fetchDraftOrders(proxy);
     if (gesammelt) throw new Error('Kein Zugang (Sammelmodus) - Angebote konnten nicht geladen werden');
@@ -366,14 +395,13 @@ async function teilAngebote(dir, eingabe = null) {
   return { anzahl: modell.anzahl, hinweis: `${quelle} · ${modell.offen} offen` };
 }
 
-async function teilWarenkoerbe(dir, eingabe = null) {
+async function teilWarenkoerbe(dir, eingabe = null, optionen = {}) {
   const { aufbereiten } = await import('../lib/warenkoerbe.mjs');
   let daten = eingabe?.daten ?? null;
   let quelle = eingabe ? ausDatei(eingabe) : null;
   if (!daten) {
-    const { erzeugeProxy } = await import('../sync/zugang.mjs');
     const { fetchAbandonedCheckouts } = await import('../sync/abandonedCheckouts.mjs');
-    const { proxy, art } = await erzeugeProxy();
+    const { proxy, art } = await syncZugang(optionen);
     if (art === 'sammeln') throw new Error(ohneZugang('warenkoerbe'));
     const { checkouts, seiten, gesammelt } = await fetchAbandonedCheckouts(proxy);
     if (gesammelt) throw new Error('Kein Zugang (Sammelmodus) - Warenkoerbe konnten nicht geladen werden');
@@ -387,13 +415,12 @@ async function teilWarenkoerbe(dir, eingabe = null) {
   return { anzahl: modell.anzahl, hinweis: `${quelle} · ${modell.offenWert} € offener Wert` };
 }
 
-async function teilBestand(dir, eingabe = null) {
+async function teilBestand(dir, eingabe = null, optionen = {}) {
   const { aufbereiten } = await import('../lib/bestand.mjs');
   let daten = eingabe?.daten ?? null;
   if (!daten) {
-    const { erzeugeProxy } = await import('../sync/zugang.mjs');
     const { fetchInventoryLevels } = await import('../sync/inventory.mjs');
-    const { proxy, art } = await erzeugeProxy();
+    const { proxy, art } = await syncZugang(optionen);
     if (art === 'sammeln') throw new Error(ohneZugang('bestand'));
     const { standorte, bestand, gesammelt } = await fetchInventoryLevels(proxy);
     if (gesammelt) throw new Error('Kein Zugang (Sammelmodus) - Lagerbestand konnte nicht geladen werden');
@@ -455,19 +482,20 @@ export function ohneUeberholtenFehler(stand) {
  *   gelesene Admin-API-Antworten je Teil (MCP-Weg). Ohne `nur` bestimmt diese
  *   Menge, welche Teile laufen: die uebrigen haetten ohne Token nur Fehler.
  * @param {number} opt.drosselPauseMs  Pause vor der einen Wiederholung, wenn Shopify drosselt.
+ * @param {'voll'|'geaendert'} opt.bestellungen  Abrufart fuer den Teil bestellungen (teilBestellungen).
  */
-export async function aktualisiere({ nur = null, dir = privatDir(), teilFn = TEIL_FN, eingaben = {}, drosselPauseMs = 5000 } = {}) {
+export async function aktualisiere({ nur = null, dir = privatDir(), teilFn = TEIL_FN, eingaben = {}, drosselPauseMs = 5000, bestellungen = 'voll' } = {}) {
   const ausEingabe = Object.keys(eingaben);
   const auszufuehren = nur && nur.length ? nur : (ausEingabe.length ? ausEingabe : TEILE);
   const ergebnisse = [];
   for (const teil of auszufuehren) {
     // eslint-disable-next-line no-await-in-loop -- Teile laufen absichtlich nacheinander (ein Fehler darf die anderen nicht verhindern, aber parallele Bulk-Operationen gegen dieselbe Admin API sind nicht noetig).
-    let r = await fuehreAus(teil, () => teilFn[teil](dir, eingaben[teil] ?? null));
+    let r = await fuehreAus(teil, () => teilFn[teil](dir, eingaben[teil] ?? null, { bestellungen }));
     // Shopify bremst kurz nach mehreren Abfragen (Knopf-Lauf 11.11.: Kennzahlen fielen aus, w-334).
     // Genau eine Wiederholung nach kurzer Pause, dann gilt der Fehler.
     if (!r.erfolg && /throttled/i.test(r.meldung || '')) {
       await new Promise(f => setTimeout(f, drosselPauseMs));
-      r = await fuehreAus(teil, () => teilFn[teil](dir, eingaben[teil] ?? null));
+      r = await fuehreAus(teil, () => teilFn[teil](dir, eingaben[teil] ?? null, { bestellungen }));
     }
     ergebnisse.push(r);
   }

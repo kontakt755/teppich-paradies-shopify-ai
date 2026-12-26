@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { spawn as echtesSpawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import { main, leseArgumente, statusAusLauf, letzteZeile } from '../scripts/dienst-status.mjs';
+import { main, leseArgumente, statusAusLauf, letzteZeile, WARTEN_AUF_SYNC } from '../scripts/dienst-status.mjs';
+import { setzeSyncMerker, warteAufSyncPause } from '../lib/sync-lauf.mjs';
 import { DIENST_HUELLEN, STATUS_DATEIEN, liesStatus, routinenStand } from '../lib/routinen.mjs';
 
 const wurzel = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
@@ -44,6 +46,32 @@ test('echter Lauf: Exit-Code bleibt, Status wird geschrieben, Erfolg rueckt letz
   const s2 = liesStatus(privat, 'dienst-sicherung');
   assert.deepEqual([s2.ok, s2.exit, s2.meldung, s2.letzterErfolg], [false, 3, 'Exit 3: Platte voll', s1.letzterErfolg]);
   assert.ok(fs.existsSync(path.join(privat, 'routinen', 'dienste', 'sicherung.json')));
+});
+
+test('Shopify-Schreibdienste starten erst nach dem Sync-Lauf; andere warten nie (Preisfilter 23.12.2026 15:09Z)', async () => {
+  const privat = tmp();
+  const reihenfolge = [];
+  const warteAufSync = async (dir) => { reihenfolge.push(`warten:${dir === privat}`); return { gewartetMs: 0, zeitlimit: false }; };
+  const spawn = (befehl, argumente, opt) => { reihenfolge.push('start'); return echtesSpawn(befehl, argumente, opt); };
+  assert.equal(await main(['dienst-preisfilter', '--', process.execPath, '-e', ''], { privat, warteAufSync, spawn }), 0);
+  assert.deepEqual(reihenfolge, ['warten:true', 'start']);
+  reihenfolge.length = 0;
+  assert.equal(await main(['dienst-sicherung', '--', process.execPath, '-e', ''], { privat, warteAufSync, spawn }), 0);
+  assert.deepEqual(reihenfolge, ['start']);
+  // Scheitert das Warten, startet der Dienst trotzdem.
+  reihenfolge.length = 0;
+  assert.equal(await still(() => main(['dienst-festpreis', '--', process.execPath, '-e', ''], { privat, warteAufSync: async () => { throw new Error('kaputt'); }, spawn })), 0);
+  assert.deepEqual(reihenfolge, ['start']);
+  for (const id of WARTEN_AUF_SYNC) assert.ok(STATUS_DATEIEN.some((x) => x.id === id), id);
+});
+
+test('Shopify-Schreibdienst wartet echt auf einen laufenden Sync und startet nach Zeitlimit trotzdem', async () => {
+  const privat = tmp();
+  setzeSyncMerker(privat); // dieser Testprozess lebt: der Merker gilt als laufender Sync
+  const start = Date.now();
+  const code = await main(['dienst-angebote', '--', process.execPath, '-e', ''], { privat, warteAufSync: (dir) => warteAufSyncPause(dir, { maxMs: 50, pruefMs: 10 }) });
+  assert.equal(code, 0);
+  assert.ok(Date.now() - start >= 50);
 });
 
 test('nicht startbarer Befehl: Exit 127 und Status gestoert; Schreibfehler aendert den Exit-Code nicht', async () => {
