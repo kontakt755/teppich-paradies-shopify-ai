@@ -1095,6 +1095,13 @@
       renderResults();
     }
 
+    // Das Feld zeigt nach dem Verlassen nur zwei Stellen (10,0033 -> 10,00).
+    // Steht dort noch dieselbe Flaeche, gilt die genaue - sonst wuerden Kauf
+    // und erneutes Verlassen weniger Pakete rechnen als angezeigt (Issue 3571).
+    function genaueFlaeche(feldWert) {
+      return desiredSqm.toFixed(2) === feldWert.toFixed(2) ? desiredSqm : feldWert;
+    }
+
     // Fehlerfeld zeigen, dann fokussieren. focus() allein scrollt nicht, wenn
     // das Feld knapp unter der Oberkante liegt - dann bliebe es unter dem
     // klebenden Kopf verdeckt (Live-Gegenprobe w-061). Mittig steht es auch
@@ -1128,7 +1135,7 @@
           return;
         }
         if (result.state === 'ok') {
-          desiredSqm = result.value;
+          desiredSqm = genaueFlaeche(result.value);
         }
       }
 
@@ -1159,8 +1166,12 @@
       // Support. Die Klartextzeile im Warenkorb rechnet Liquid aus der echten
       // Zeilenmenge - eine hier mitgeschriebene Menge waere falsch, sobald der
       // Kunde im Warenkorb nachjustiert.
+      // Mehr Nachkommastellen als ueblich ("10,0033") stehen ungekuerzt da,
+      // sonst passt der Bedarf beim Nachrechnen nicht zur Paketzahl.
+      const bedarf = formatSqm(desiredSqm);
+      const bedarfGenau = String(Number(desiredSqm.toFixed(6))).replace('.', ',');
       const properties = {
-        _bedarf_qm: formatSqm(desiredSqm),
+        _bedarf_qm: bedarfGenau.length > bedarf.length ? bedarfGenau : bedarf,
         _pakete: String(packages),
         _qm_gesamt: formatSqm(actualSqm),
         _qm_pro_paket: formatSqm(sqmPerPackage),
@@ -1325,7 +1336,7 @@
           renderResults();
           return;
         }
-        setDesiredSqm(result.value);
+        setDesiredSqm(genaueFlaeche(result.value));
       });
     }
 

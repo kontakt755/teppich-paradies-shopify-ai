@@ -261,6 +261,53 @@
       // document ueberleben beide Faelle.
       if (customElements.get('tp-zubehoer-menge')) return;
 
+      // Zahlen lesen wie der Paketrechner: wortgleich aus blocks/paket-auswahl
+      // (der steht hier nicht auf der Seite). qa/tests/mengenhilfen-eingabe
+      // prueft, dass beide Fassungen gleich bleiben.
+      const SQM_NUMBER_PATTERN = /^-?\d{1,3}(\.\d{3})+(,\d+)?$|^-?\d+([.,]\d+)?$/;
+
+      function parseSqm(raw) {
+        const text = String(raw == null ? '' : raw).trim();
+        if (text === '' || !SQM_NUMBER_PATTERN.test(text)) return null;
+
+        // Stehen Punkt UND Komma zusammen in der Eingabe, ist der Punkt
+        // Tausendertrennzeichen (deutsches Format) - sonst ist das einzige
+        // vorhandene Trennzeichen (Punkt ODER Komma) das Dezimaltrennzeichen.
+        // Paket C: Auch mehrere Punkte ("1.234.567") sind Tausendertrennzeichen -
+        // das Muster laesst sie zu, die Umwandlung scheiterte bisher daran.
+        const punkte = (text.match(/\./g) || []).length;
+        const normalized =
+          punkte > 1 || (punkte === 1 && text.indexOf(',') !== -1)
+            ? text.replace(/\./g, '').replace(',', '.')
+            : text.replace(',', '.');
+
+        const parsed = Number(normalized);
+        return Number.isFinite(parsed) ? parsed : null;
+      }
+
+      // Einheit hinter der Zahl ("25 m²", "25 lfd. Meter"). Auch der Anfang einer
+      // Einheit zaehlt ("25 l" auf dem Weg zu "25 lfm"), sonst spraenge die
+      // Menge beim Tippen auf 1. Unbekanntes ("25 stk") lehnt parseSqm ab.
+      const FLAECHE = ['m²', 'm2', 'qm', 'quadratmeter'];
+      const LAENGE = ['m', 'meter', 'lm', 'lfm', 'lfdm', 'lfdmeter', 'laufendemeter'];
+
+      function leseMenge(raw) {
+        let zahl = String(raw).trim();
+        let laenge = false;
+        const teile = zahl.match(/^(.*?\d[.,]?)\s*([a-z][a-z²2.^\s]*)$/i);
+        if (teile) {
+          const einheit = teile[2].toLowerCase().replace(/[.^\s]/g, '');
+          const passt = (liste) => liste.some((name) => name.startsWith(einheit));
+          // Das Feld fragt nach m²: ein blosses "m" bleibt die Flaeche, sonst
+          // fehlte bei schmalen Bahnen Ware. Laenge nur, wenn es eindeutig ist.
+          laenge = passt(LAENGE) && !passt(FLAECHE);
+          if (laenge || passt(FLAECHE)) zahl = teile[1];
+        }
+        // Gerechnet wird bei jedem Tastendruck: "12," ist 12, "1.234," ist 1234.
+        zahl = zahl.replace(/^(\d{1,3}(?:\.\d{3})+),$/, '$1,0').replace(/[.,]$/, '').replace(/^[.,](?=\d)/, '0$&');
+        return { menge: parseSqm(zahl), laenge };
+      }
+
       const nf = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
 
       // Aufrunden mit kleiner Toleranz: 7,2 / 2,4 ist in Gleitkomma
@@ -410,7 +457,7 @@
 
         compute() {
           const info = this.map[this.variantId()];
-          const menge = parseFloat(String(this.input.value).replace(',', '.'));
+          const { menge, laenge } = leseMenge(this.input.value);
           // Messung (snippets/tp-funnel-events.liquid): gilt nur fuer die hier eingetragene Menge.
           const vorher = this.dataset.tpMenge;
           delete this.dataset.tpMenge;
@@ -437,7 +484,8 @@
           } else if (info.m === 'lfm') {
             const b = Number(info.w) || 0;
             if (!(b > 0)) return void (this.result.textContent = '');
-            need = aufrunden(menge, b / 100);
+            // "25 lfm" sind schon laufende Meter, keine m².
+            need = aufrunden(menge, laenge ? 1 : b / 100);
             text = need + ' lfd. Meter bestellen (deckt ' + nf.format(need * (b / 100)) + ' m²).';
           } else if (info.m === 'qm') {
             need = aufrunden(menge, 1);
