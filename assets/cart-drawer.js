@@ -27,7 +27,10 @@ class CartDrawerComponent extends DialogComponent {
     this.addEventListener(DialogCloseEvent.eventName, this.#handleHistoryClose);
 
     if (history.state?.cartDrawerOpen) {
-      history.replaceState(null, '');
+      // TP: nur die Fenster-Marke entfernen, den Rest des Eintrags behalten
+      // (z. B. Bandfarbe in assets/tp-laengen-zuschnitt.js nach Zurueck).
+      const { cartDrawerOpen, ...rest } = history.state;
+      history.replaceState(Object.keys(rest).length ? rest : null, '');
     }
   }
 
@@ -61,7 +64,8 @@ class CartDrawerComponent extends DialogComponent {
         },
         { once: true }
       );
-      history.pushState({ cartDrawerOpen: true }, '');
+      // TP: Stand des bisherigen Eintrags mitnehmen (Wahl auf der Seite bleibt bei Zurueck).
+      history.pushState({ ...history.state, cartDrawerOpen: true }, '');
     }
 
     this.#historyAbortController = new AbortController();
