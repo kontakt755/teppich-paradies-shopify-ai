@@ -1,0 +1,446 @@
+/* tp-lux-paket.css - Luxus-Entwurf 2026-12-18 (nur Entwicklungs-Theme)
+   Thema: Paketware (Vinyl, Laminat, Parkett, Teppichfliesen, Linoleum) und
+   Sockelleisten auf der Produktseite. NUR Darstellung: Rechner, Ergebnis,
+   Zubehoer-Empfehlung, Mengenhilfe, Leisten-Kurzinfo. Keine Logik.
+
+   Leitlinie: Rechner flach mit Linien statt Kaesten, Ergebnis gross, EIN
+   dunkler Knopf (var(--tp-kauf)), Radius 0-2 px, keine Schatten.
+
+   Die Klassen von blocks/paket-auswahl.liquid tragen die Block-ID als Suffix
+   (carpet-package__x-<id>). Anker ist die stabile Klasse .tp-paket-auswahl,
+   die Teile werden per [class^="carpet-package__x-"] getroffen. Der doppelte
+   Klassenanker hebt die Spezifitaet ueber den Inline-{% style %} des Blocks,
+   der im Body und damit nach dieser Datei steht. */
+
+/* ---------- 1  Rahmen des Rechners ---------- */
+.tp-paket-auswahl.tp-paket-auswahl {
+  --cp-background: transparent;
+  --cp-surface: var(--tp-weiss);
+  --cp-border: var(--tp-linie);
+  --cp-border-strong: var(--tp-linie-eingabe);
+  --cp-muted: var(--tp-muted);
+  --cp-text: var(--tp-ink);
+  max-width: none;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+
+/* Frage zur Flaeche: ruhig in der Serif */
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__label-"] {
+  display: block;
+  margin-bottom: var(--tp-abstand-3);
+  font-family: var(--tp-serif);
+  font-size: var(--tp-fs-lg);
+  font-weight: 400;
+  letter-spacing: var(--tp-lauf-serif);
+  line-height: var(--tp-zh-eng);
+}
+
+/* Eingabezeile: eine feine Linie, eckig, gross */
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__input-row-"] {
+  grid-template-columns: 52px minmax(0, 1fr) auto 52px;
+  height: 56px;
+  background: var(--tp-weiss);
+  border: 1px solid var(--tp-linie-eingabe);
+  border-radius: var(--tp-r-knopf, 2px);
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__input-row-"] > button {
+  background: transparent;
+  border-color: var(--tp-linie);
+  color: var(--tp-ink);
+  font-weight: 300;
+  transition: background-color var(--tp-dauer-1) var(--tp-kurve);
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__input-row-"] > button:hover {
+  background: var(--tp-flaeche-2);
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__input-"]:not([class^="carpet-package__input-row-"]):not([class^="carpet-package__input-unit-"]) {
+  font-family: var(--tp-serif);
+  font-size: var(--tp-fs-xl);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  outline-offset: -2px;
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__input-unit-"] {
+  padding-right: var(--tp-abstand-4);
+  font-weight: 400;
+}
+
+/* Verschnitt: schlichter Haken, Erklaerung als Textlink */
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__waste-"]:not([class^="carpet-package__waste-more-"]):not([class^="carpet-package__waste-note-"]) {
+  color: var(--tp-ink);
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__waste-"] input[type="checkbox"] {
+  accent-color: var(--tp-ink);
+  border-radius: 0;
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__waste-more-"] > summary {
+  font-weight: 400;
+  color: var(--tp-muted);
+  text-decoration-color: var(--tp-linie-eingabe);
+}
+
+/* ---------- 2  Raumliste (nur Paketvariante) ---------- */
+.tp-paket-auswahl .tp-rm.tp-rm--paket {
+  margin: 0 0 var(--tp-abstand-5);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--tp-linie);
+  border-radius: 0;
+}
+
+.tp-paket-auswahl .tp-rm--paket > .tp-rm__summary {
+  min-height: 56px;
+  padding: var(--tp-abstand-3) 0;
+}
+
+.tp-paket-auswahl .tp-rm--paket .tp-rm__summary-titel {
+  font-weight: 500;
+}
+
+.tp-paket-auswahl .tp-rm--paket .tp-rm__summary-sub {
+  color: var(--tp-muted);
+}
+
+.tp-paket-auswahl .tp-rm--paket .tp-rm__summary-aktion {
+  font-weight: 400;
+}
+
+.tp-paket-auswahl .tp-rm--paket .tp-rm__inhalt {
+  padding: 0 0 var(--tp-abstand-4);
+}
+
+.tp-paket-auswahl .tp-rm--paket .tp-rm__zeile input {
+  border-color: var(--tp-linie-eingabe);
+  border-radius: var(--tp-r-knopf, 2px);
+  background: var(--tp-weiss);
+}
+
+.tp-paket-auswahl .tp-rm--paket .tp-rm__summe {
+  border-top-color: var(--tp-linie);
+}
+
+.tp-paket-auswahl .tp-rm--paket .tp-rm__summe strong {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+}
+
+.tp-paket-auswahl .tp-rm--paket .tp-rm__knopf {
+  border-radius: var(--tp-r-knopf, 2px);
+  font-weight: 500;
+}
+
+/* "Flaeche uebernehmen" ist kein zweiter dunkler Knopf: Linie statt Fuellung */
+.tp-paket-auswahl .tp-rm--paket .tp-rm__knopf--primaer {
+  background: transparent;
+  border-color: var(--tp-ink);
+  color: var(--tp-ink);
+}
+
+/* ---------- 3  Zubehoer (optional) im Rechner ---------- */
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__extra-"]:not([class^="carpet-package__extra-fields-"]) {
+  margin-top: var(--tp-abstand-5);
+  padding: var(--tp-abstand-4) 0 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--tp-linie);
+  border-radius: 0;
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__extra-"] h3 {
+  margin: 0 0 var(--tp-abstand-3);
+  font-family: var(--tp-sans);
+  font-size: var(--tp-fs-sm);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__extra-"] input[type="checkbox"] {
+  accent-color: var(--tp-ink);
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__extra-fields-"] input,
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__extra-fields-"] select {
+  border-color: var(--tp-linie-eingabe);
+  border-radius: var(--tp-r-knopf, 2px);
+  background: var(--tp-weiss);
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__extra-fields-"] [data-rail-error] {
+  color: var(--tp-fehler);
+}
+
+/* ---------- 4  Hinweise (Originalpakete, Abweichung, Menge) ---------- */
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__unit-hint-"]:not([class^="carpet-package__unit-hint-detail-"]),
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__deviation-"] {
+  padding: var(--tp-abstand-3) var(--tp-abstand-4);
+  background: var(--tp-flaeche-2);
+  border: 0;
+  border-left: 2px solid var(--tp-akzent);
+  border-radius: 0;
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__unit-hint-"] strong {
+  font-weight: 500;
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__deviation-"] button {
+  font-weight: 500;
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__reserve-"] {
+  font-size: var(--tp-fs-sm);
+  color: var(--tp-muted);
+}
+
+/* ---------- 5  Ergebnis: Linien statt Kasten ---------- */
+.tp-paket-auswahl.tp-paket-auswahl > div[class^="carpet-package__results-"] {
+  margin: var(--tp-abstand-5) 0 0;
+  padding: var(--tp-abstand-4) 0 var(--tp-abstand-2);
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--tp-linie);
+  border-radius: 0;
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__results-title-"] {
+  margin: 0 0 var(--tp-abstand-2);
+  font-size: var(--tp-fs-xs);
+  text-transform: uppercase;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--tp-muted);
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__results-row-"] {
+  padding: var(--tp-abstand-2) 0;
+  color: var(--tp-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__results-row-"][data-emphasis] {
+  margin-top: var(--tp-abstand-1);
+  padding: var(--tp-abstand-3) 0;
+  border-top: 1px solid var(--tp-linie);
+  font-weight: 500;
+  color: var(--tp-ink);
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__packages-control-"] button {
+  border: 1px solid var(--tp-linie-eingabe);
+  border-radius: var(--tp-r-knopf, 2px);
+  background: transparent;
+  color: var(--tp-ink);
+  transition: background-color var(--tp-dauer-1) var(--tp-kurve);
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__packages-control-"] button:hover {
+  background: var(--tp-flaeche-2);
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__packages-control-"] [data-package-display] {
+  font-family: var(--tp-serif);
+  font-size: var(--tp-fs-lg);
+  font-weight: 400;
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__pieces-"] {
+  color: var(--tp-muted);
+}
+
+/* Gesamtpreis: das Ergebnis gross, Beschriftung klein darueber */
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__total-"] {
+  display: block;
+  margin: var(--tp-abstand-2) 0 var(--tp-abstand-4);
+  padding-top: var(--tp-abstand-4);
+  border-top: 1px solid var(--tp-ink);
+  font-size: var(--tp-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__total-"] [data-total-display] {
+  display: block;
+  margin-top: var(--tp-abstand-1);
+  font-family: var(--tp-serif);
+  font-size: var(--tp-fs-2xl);
+  font-weight: 400;
+  letter-spacing: var(--tp-lauf-serif);
+  line-height: var(--tp-zh-eng);
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--tp-ink);
+}
+
+/* Der eine dunkle Knopf */
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__submit-"] {
+  min-height: var(--tp-knopf-h, 52px);
+  border-radius: var(--tp-r-knopf, 2px);
+  background: var(--tp-kauf);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  transition: background-color var(--tp-dauer-1) var(--tp-kurve);
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__submit-"]:hover {
+  opacity: 1;
+  background: var(--tp-kauf-hover);
+}
+
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__message-"][data-error="true"] {
+  color: var(--tp-fehler);
+}
+
+@media screen and (max-width: 749px) {
+  .tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__total-"] {
+    font-size: var(--tp-fs-xs);
+  }
+}
+
+@media screen and (min-width: 750px) {
+  .tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__results-row-"][data-emphasis] {
+    align-items: center;
+  }
+}
+
+/* ---------- 6  Passendes Zubehoer (tp-zubehoer-empfehlung) ---------- */
+.tp-ze.tp-ze {
+  margin: var(--tp-abstand-6) 0 var(--tp-abstand-5);
+  padding: var(--tp-abstand-5) 0 0;
+  border: 0;
+  border-top: 1px solid var(--tp-linie);
+  border-radius: 0;
+}
+
+.tp-ze.tp-ze .tp-ze__titel {
+  font-family: var(--tp-serif);
+  font-size: var(--tp-fs-lg);
+  font-weight: 400;
+  letter-spacing: var(--tp-lauf-serif);
+}
+
+.tp-ze.tp-ze .tp-ze__intro,
+.tp-ze.tp-ze .tp-ze__hinweis {
+  color: var(--tp-muted);
+}
+
+.tp-ze.tp-ze .tp-ze__gruppe {
+  padding: var(--tp-abstand-3) 0;
+  border-top-color: var(--tp-linie);
+}
+
+.tp-ze.tp-ze .tp-ze__gruppe-titel {
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--tp-muted);
+}
+
+.tp-ze.tp-ze .tp-ze__bild {
+  border-radius: 0;
+  background: var(--tp-weiss);
+  box-shadow: none;
+}
+
+.tp-ze.tp-ze .tp-ze__name {
+  font-weight: 500;
+}
+
+.tp-ze.tp-ze .tp-ze__pfeil {
+  color: var(--tp-muted);
+  transition: transform var(--tp-dauer-1) var(--tp-kurve);
+}
+
+.tp-ze.tp-ze .tp-ze__link:hover .tp-ze__pfeil {
+  transform: translateX(3px);
+}
+
+.tp-ze.tp-ze .tp-ze__neutral a {
+  text-decoration-color: var(--tp-linie-eingabe);
+}
+
+/* ---------- 7  Mengenhilfe bei Zubehoer und Leisten (tp-zubehoer-menge) ---------- */
+.tp-zm .tp-zm__box {
+  margin: var(--tp-abstand-4) 0 0;
+  padding: var(--tp-abstand-4) 0;
+  border: 0;
+  border-top: 1px solid var(--tp-linie);
+  border-bottom: 1px solid var(--tp-linie);
+  border-radius: 0;
+}
+
+.tp-zm .tp-zm__label {
+  font-weight: 500;
+}
+
+.tp-zm .tp-zm__input {
+  height: 52px;
+  border-color: var(--tp-linie-eingabe);
+  border-radius: var(--tp-r-knopf, 2px);
+  background: var(--tp-weiss);
+  font-family: var(--tp-serif);
+  font-size: var(--tp-fs-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-zm .tp-zm__result:not(:empty) {
+  font-weight: 500;
+}
+
+.tp-zm .tp-zm__hint:not(:empty),
+.tp-zm .tp-zm__unit {
+  color: var(--tp-muted);
+}
+
+/* ---------- 8  Sockelleisten: Kurzinfo als Textzeile statt Pillen ---------- */
+.tp-leisten-kurzinfo.tp-leisten-kurzinfo {
+  gap: var(--tp-abstand-1) var(--tp-abstand-5);
+  margin-top: var(--tp-abstand-2);
+}
+
+.tp-leisten-kurzinfo.tp-leisten-kurzinfo li {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-weight: 400;
+  color: var(--tp-muted);
+}
+
+
+/* Farbwahl (Aufklapper) und schematische Vorschau: eckig, ohne Schatten */
+.tp-lfw .tp-lfw__dd {
+  border-radius: var(--tp-r-knopf, 2px);
+  box-shadow: none;
+}
+
+.tp-lfw .tp-lfw__dd-bild {
+  border-radius: 0;
+}
+
+.tp-lfw.tp-lfw--dd.tp-lfw--offen .tp-lfw__grid {
+  border-color: var(--tp-linie);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Abnahme 2026-12-18: Paket - und + mit voller 44-px-Tippflaeche */
+.tp-paket-auswahl.tp-paket-auswahl [class^="carpet-package__packages-control-"] button {
+  width: var(--tp-knopf-h-klein);
+  height: var(--tp-knopf-h-klein);
+}

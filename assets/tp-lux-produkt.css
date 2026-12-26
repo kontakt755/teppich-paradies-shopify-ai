@@ -1,0 +1,811 @@
+/* tp-lux-produkt.css - Luxus-Entwurf 2026-12-18 (nur Entwicklungs-Theme)
+   Seitentyp: Produktseite (product)
+   Geladen in layout/theme.liquid nach tp-luxus.css (global).
+   Regeln: nur Tokens var(--tp-...) aus snippets/tp-gestaltung.liquid,
+   Schrift nur var(--tp-fs-*), keine festen Farben/Radien, keine Schatten.
+   Konventionen: scratchpad/entwurf/FUNDAMENT.md
+
+   NUR Darstellung. Preis-, Varianten-, Rechner-, Muster- und Warenkorblogik
+   bleiben unberuehrt; Ueberschriftenebenen, Linktexte, Alt-Texte und JSON-LD
+   ebenso. Massteppich-Konfigurator: tp-lux-massteppich.css, Paketware:
+   tp-lux-paket.css, Judge.me: tp-lux-sonstiges.css.
+
+   Gliederung
+   1  Raster und Galerie (ruhig, gross, ohne Rahmen)
+   2  Kaufbox: Titel, Preis, Schritte
+   3  Rollware-Rechner (Teppichboden): Karten, Felder, Summe, Knopf
+   4  Muster als Textlink, Lieferdatum, Haken-Liste, Beratung
+   5  Hinweise unter der Kaufbox (nach Mass, Zubehoer, Restposten, Bewertung)
+   6  Abschnitte darunter: Akkordeons als Linien, Datenblatt, Beschreibung
+   7  Kaufleiste (Desktop und Handy)
+   8  Handy-Feinschliff (390 px) */
+
+/* ---------- 1  Raster und Galerie ---------- */
+
+@media screen and (min-width: 990px) {
+  html body .product-information__grid.product-information--media-left {
+    column-gap: var(--tp-abstand-8);
+  }
+  html body .product-information__media {
+    padding-inline-end: 0;
+  }
+}
+
+/* Galerie: keine Fuellflaeche, kein Innenabstand, Ecken 0. Das Bild steht
+   frei auf Papier (keine Sandstreifen neben hoehenbegrenzten Bildern). */
+html body media-gallery:not(.dialog-zoomed-gallery) .product-media-container .product-media {
+  border-radius: 0;
+  background: transparent;
+}
+html body media-gallery:not(.dialog-zoomed-gallery) .product-media-container .product-media__image {
+  padding: 0;
+}
+/* Nur die Bildflaeche selbst traegt Flaeche: keine Sandstreifen links und
+   rechts, wenn die Hoehe das Bild begrenzt; die Pfeile stehen auf Papier. */
+html body .product-information slideshow-container,
+html body .product-information .product-media-container {
+  border-radius: 0;
+  background: transparent;
+}
+
+/* Groesser: die mitlaufende Galerie nutzt fast die ganze Fensterhoehe
+   (vorher Kopf + 200 px Abzug). Die Kaufleiste unten bleibt frei. */
+@media screen and (min-width: 750px) {
+  html body .product-information .product-media-container.constrain-height {
+    --viewport-offset: calc(var(--header-height, 100px) + 120px) !important;
+    --constrained-min-height: 520px;
+  }
+}
+
+/* Pfeile: Papierquadrat mit Linie, ohne Schatten */
+html body .media-gallery--carousel .product-media-gallery__arrows .slideshow-control {
+  border: 1px solid var(--tp-linie);
+  border-radius: var(--tp-r-knopf);
+  background: var(--tp-papier);
+  box-shadow: none;
+  opacity: 1;
+  color: var(--tp-ink);
+}
+html body .media-gallery--carousel .product-media-gallery__arrows .slideshow-control:hover {
+  border-color: var(--tp-ink);
+}
+
+/* Vorschaubilder: eckig, ruhig; aktives Bild mit 1-px-Tintenlinie */
+html body .product-information .slideshow-controls__thumbnail,
+html body .product-information .media-gallery--carousel slideshow-controls[thumbnails] .slideshow-controls__thumbnail {
+  --thumbnail-radius: 0;
+  border-radius: 0;
+  box-shadow: none;
+  opacity: 0.6;
+  transition: opacity var(--tp-dauer-2) var(--tp-kurve);
+}
+html body .product-information .slideshow-controls__thumbnail img {
+  border-radius: 0;
+}
+html body .product-information .slideshow-controls__thumbnail:hover,
+html body .product-information .slideshow-controls__thumbnail[aria-current='true'] {
+  opacity: 1;
+  outline: 1px solid var(--tp-ink);
+  outline-offset: 2px;
+}
+@media screen and (max-width: 749px) {
+  html body media-gallery.tp-galerie-leiste slideshow-controls[thumbnails] .slideshow-controls__thumbnail {
+    border-radius: 0;
+    background: var(--tp-flaeche-2);
+    box-shadow: none;
+    transform: none;
+  }
+  html body media-gallery.tp-galerie-leiste slideshow-controls[thumbnails] .slideshow-controls__thumbnail[aria-current='true'] {
+    box-shadow: none;
+    outline: 1px solid var(--tp-ink);
+    outline-offset: 2px;
+  }
+}
+
+/* ---------- 2  Kaufbox: Titel, Preis, Schritte ---------- */
+
+/* Titel: Serif 300, gross und ruhig (h1 bleibt h1) */
+html body main .product-details .text-block h1,
+html body .product-details h1 {
+  font-family: var(--tp-serif);
+  font-weight: 300;
+  font-size: calc(var(--tp-fs-xl) * 1.25);
+  line-height: 1.1;
+  letter-spacing: var(--tp-lauf-serif);
+  color: var(--tp-ink);
+}
+
+/* Preis: gross, rot (Benutzer 2026-12-22), tabellarische Ziffern */
+html body .product-details .price-with-unit__current {
+  color: var(--tp-preis);
+  font-family: var(--tp-sans);
+  font-size: var(--tp-fs-lg);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+html body .product-details .price-with-unit__compare {
+  font-size: var(--tp-fs-sm);
+  font-weight: 400;
+  color: var(--tp-muted);
+}
+
+/* Trenner als 1-px-Linie */
+html body .product-details .divider__line {
+  border-color: var(--tp-linie);
+  opacity: 1;
+}
+
+/* Schrittkopf "1. Farbe waehlen": Versalien-Rubrik, Nummer in Serif */
+html body .product-details .tp-step-heading {
+  gap: var(--tp-abstand-2);
+  margin-block-end: var(--tp-abstand-3);
+  align-items: baseline;
+}
+html body .product-details .tp-step-heading__number {
+  font-family: var(--tp-serif);
+  font-size: var(--tp-fs-md);
+  font-weight: 400;
+  color: var(--tp-muted);
+}
+html body .product-details .tp-step-heading__label {
+  font-size: var(--tp-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-ink);
+}
+
+/* Farbwahl-Ausloeser: flache Zeile mit Linie, Bild eckig */
+html body .product-details .tp-fa__ausloeser {
+  border: 1px solid var(--tp-linie);
+  border-radius: 0;
+  background: transparent;
+  transition: border-color var(--tp-dauer-1) var(--tp-kurve);
+}
+html body .product-details .tp-fa__ausloeser:hover {
+  border-color: var(--tp-ink);
+}
+html body .tp-fa__bild {
+  border-radius: 0;
+  border-color: var(--tp-linie);
+}
+html body .product-details .tp-fa__ausloeser-name {
+  font-weight: 500;
+}
+html body .product-details .tp-fa__ausloeser-anzahl {
+  color: var(--tp-muted);
+}
+
+/* ---------- 3  Rollware-Rechner (Teppichboden) ---------- */
+
+/* Eigene Variablen des Rechners auf die Luxus-Tokens */
+html body .tp-kaufweg {
+  --tp-rwc-ink: var(--tp-ink);
+  --tp-rwc-muted: var(--tp-muted);
+  --tp-rwc-line: var(--tp-linie);
+  --tp-rwc-feld: var(--tp-linie-eingabe);
+  --tp-rwc-surface: var(--tp-weiss);
+  --tp-rwc-material: var(--tp-flaeche-2);
+}
+
+/* Zuschnitt-Karten: flach, eckig; gewaehlt = Tintenrahmen auf Weiss */
+html body .tp-kaufweg .tp-rwc-art-card {
+  border: 1px solid var(--tp-linie);
+  border-radius: 0;
+  background: transparent;
+  padding: var(--tp-abstand-3) var(--tp-abstand-7) var(--tp-abstand-3) var(--tp-abstand-4);
+  transition: border-color var(--tp-dauer-1) var(--tp-kurve);
+}
+html body .tp-kaufweg .tp-rwc-art-card:hover {
+  border-color: var(--tp-ink);
+}
+html body .tp-kaufweg .tp-rwc-art input:checked + .tp-rwc-art-card {
+  border: 1px solid var(--tp-ink);
+  padding: var(--tp-abstand-3) var(--tp-abstand-7) var(--tp-abstand-3) var(--tp-abstand-4);
+  background: var(--tp-weiss);
+  box-shadow: inset 0 0 0 1px var(--tp-ink);
+}
+html body .tp-kaufweg .tp-rwc-art input:checked + .tp-rwc-art-card::after {
+  top: var(--tp-abstand-3);
+  right: var(--tp-abstand-4);
+  width: 6px;
+  height: 11px;
+  border-right-width: 1.5px;
+  border-bottom-width: 1.5px;
+}
+html body .tp-kaufweg .tp-rwc-art-title,
+html body .tp-kaufweg .tp-rwc-art-title .tp-rwc-art-preis {
+  font-size: var(--tp-fs-md);
+  font-weight: 500;
+}
+
+/* Auswahl-Knoepfe (Rollenbreite) und Felder: eckig, Linie */
+html body .tp-kaufweg .tp-rwc-opt {
+  min-height: var(--tp-knopf-h-klein);
+  border-radius: var(--tp-r-knopf);
+  border-color: var(--tp-linie-eingabe);
+  background: transparent;
+  font-weight: 500;
+}
+html body .tp-kaufweg .tp-rwc-seg input:checked + .tp-rwc-opt {
+  background: var(--tp-ink);
+  border-color: var(--tp-ink);
+  box-shadow: none;
+  color: var(--tp-papier);
+  font-weight: 500;
+}
+html body .tp-kaufweg .tp-rwc-input,
+html body .tp-kaufweg .tp-rwc-select {
+  min-height: var(--tp-knopf-h-klein);
+  border-radius: var(--tp-r-knopf);
+  border-color: var(--tp-linie-eingabe);
+  background: var(--tp-weiss);
+}
+html body .tp-kaufweg .tp-rwc-label {
+  font-weight: 500;
+}
+
+/* "Raummasse eingeben": schlanke Linienzeile statt Kasten */
+html body .tp-kaufweg .tp-rm {
+  border: 0;
+  border-block: 1px solid var(--tp-linie);
+  border-radius: 0;
+  background: transparent;
+}
+html body .tp-kaufweg .tp-rm > .tp-rm__summary,
+html body .tp-kaufweg .tp-rm__inhalt {
+  padding-inline: 0;
+}
+html body .tp-kaufweg .tp-rm__summary-titel {
+  font-weight: 500;
+}
+
+/* Tipp-Felder flach mit Akzentlinie */
+html body .tp-kaufweg .tp-rwc-note-tipp {
+  border-radius: 0;
+  background: transparent;
+  border-inline-start: 1px solid var(--tp-akzent);
+  padding: var(--tp-abstand-1) var(--tp-abstand-3);
+}
+
+/* Zubehoer-Karten im Rechner flach */
+html body .tp-kaufweg .tp-rwc-karte {
+  border-radius: 0;
+  border-color: var(--tp-linie);
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Summe: ruhige Rechenzeile, Gesamtpreis gross in Tinte */
+html body .tp-kaufweg .tp-rwc-calc-total {
+  border-radius: 0;
+  background: transparent;
+}
+html body .tp-kaufweg .tp-rwc-calc-total-label {
+  font-size: var(--tp-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+}
+html body .tp-kaufweg .tp-rwc-calc-total-value {
+  font-size: var(--tp-fs-xl);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  color: var(--tp-ink);
+}
+
+/* Der Kaufknopf: 52 px, rot (Benutzer 2026-12-22), 2 px */
+html body .tp-kaufweg .tp-rwc-cta {
+  min-height: var(--tp-knopf-h);
+  border: 1px solid var(--tp-kauf);
+  border-radius: var(--tp-r-knopf);
+  background: var(--tp-kauf);
+  color: var(--tp-papier);
+  font-size: var(--tp-fs-md);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  box-shadow: none;
+}
+html body .tp-kaufweg .tp-rwc-cta:hover:not(:disabled, .is-busy, .is-incomplete) {
+  background: var(--tp-kauf-hover);
+  border-color: var(--tp-kauf-hover);
+}
+
+/* Issue 2996 (Handy-Huerde): Der unvollstaendige Knopf ist NICHT gesperrt
+   (aria-disabled, sein Klick meldet, was fehlt), sah aber grau und tot aus.
+   Jetzt: Linie in Tinte auf Papier - erkennbar noch nicht bereit, aber
+   antippbar. Der Hinweis darunter bleibt ruhig und lesbar. */
+html body .tp-kaufweg .tp-rwc-cta.is-incomplete,
+html body .tp-kaufweg .tp-rwc-cta.is-incomplete:hover {
+  background: transparent;
+  color: var(--tp-ink);
+  border: 1px solid var(--tp-ink);
+  cursor: pointer;
+}
+html body .tp-kaufweg .tp-rwc-cta-hint {
+  margin-block-start: var(--tp-abstand-2);
+  font-size: var(--tp-fs-sm);
+  font-weight: 500;
+  text-align: center;
+}
+html body .tp-kaufweg .tp-rwc-cta:not([data-geklickt]) ~ .tp-rwc-cta-hint.is-hinweis {
+  color: var(--tp-muted);
+  font-weight: 400;
+}
+/* Doppelte Meldung (Issue 2996): steht die Fehlermeldung schon am Feld,
+   ist die Zeile unter dem Knopf nur noch ein leiser Verweis statt eines
+   zweiten roten Satzes. Text und Logik bleiben unveraendert. */
+html body .tp-kaufweg:has(.tp-rwc-note-error:not([hidden]), .tp-rwc-input[aria-invalid='true']) .tp-rwc-cta-hint {
+  color: var(--tp-muted);
+  font-weight: 400;
+}
+html body .tp-kaufweg .tp-rwc-cta.is-done {
+  background: var(--tp-ink-2);
+}
+
+/* ---------- 4  Muster, Lieferdatum, Haken, Beratung ---------- */
+
+/* Muster kostenlos: Textlink statt zweitem Knopf (Tippflaeche 44 px) */
+html body .tp-kaufweg .tp-rwc-muster {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--tp-knopf-h-klein);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--tp-ink);
+  font-size: var(--tp-fs-md);
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+html body .tp-kaufweg .tp-rwc-muster:hover {
+  background: transparent;
+  text-decoration-thickness: 2px;
+}
+html body .tp-kaufweg .tp-rwc-muster-hinweis,
+html body .tp-kaufweg .tp-rwc-muster-grenze,
+html body .tp-kaufweg .tp-muster-satz {
+  text-align: center;
+  color: var(--tp-muted);
+  font-size: var(--tp-fs-xs);
+}
+
+/* Haken-Liste: Lieferdatum deutlich, Rest leise */
+html body .tp-kaufweg .tp-rwc-haken {
+  gap: var(--tp-abstand-2);
+  margin-block-start: var(--tp-abstand-5);
+  padding-block-start: var(--tp-abstand-4);
+  border-block-start: 1px solid var(--tp-linie);
+  color: var(--tp-muted);
+}
+html body .tp-kaufweg .tp-rwc-haken b,
+html body .tp-kaufweg .tp-rwc-haken .tp-lieferzeit {
+  font-weight: 500;
+  color: var(--tp-ink);
+}
+html body .tp-kaufweg .tp-rwc-haken a {
+  font-weight: 400;
+}
+html body .tp-kaufweg .tp-rwc-haken__zusatz {
+  color: var(--tp-muted);
+  font-size: var(--tp-fs-xs);
+}
+
+/* Beratung (Anrufen, WhatsApp): Textlinks statt zwei Kaesten */
+html body .tp-kaufweg .tp-rwc-beratung__wege {
+  gap: var(--tp-abstand-6);
+  justify-content: start;
+  grid-auto-columns: max-content;
+}
+html body .tp-kaufweg .tp-rwc-beratung__weg {
+  min-height: var(--tp-knopf-h-klein);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--tp-ink);
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+}
+html body .tp-kaufweg .tp-rwc-beratung__weg svg {
+  width: 16px;
+  height: 16px;
+}
+html body .tp-kaufweg .tp-rwc-beratung__weg--wa svg {
+  color: var(--tp-ink);
+}
+
+/* Angebots-Hinweis flach, Status-Gruen nur als Linie */
+html body .tp-kaufweg .tp-rwc-angebot {
+  border: 0;
+  border-inline-start: 1px solid var(--tp-status);
+  border-radius: 0;
+  background: transparent;
+  padding: var(--tp-abstand-1) var(--tp-abstand-4);
+}
+
+/* Lieferzeit in den Service-Links (Zubehoer, Vinyl) deutlich */
+html body .product-details .tp-lieferzeit {
+  color: var(--tp-ink);
+  font-weight: 500;
+}
+
+/* ---------- 5  Hinweise unter der Kaufbox ---------- */
+
+/* "Auch als Teppich nach Mass": flache Zeile mit Linien */
+html body .tp-nmh {
+  border: 0;
+  border-block: 1px solid var(--tp-linie);
+  border-radius: 0;
+  padding: var(--tp-abstand-4) 0;
+  margin-block: var(--tp-abstand-4);
+}
+html body .tp-nmh:hover {
+  border-color: var(--tp-linie);
+}
+html body .tp-nmh:hover .tp-nmh__titel {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+html body .tp-nmh__bild {
+  border-radius: 0;
+  background: var(--tp-flaeche-3);
+}
+html body .tp-nmh__titel {
+  font-family: var(--tp-serif);
+  font-size: var(--tp-fs-lg);
+  font-weight: 400;
+}
+html body .tp-nmh__preis,
+html body .tp-nmh__preis .tp-ab-preis__betrag {
+  font-weight: 500;
+}
+
+/* Verlegen lassen / Verlegeservice: Linie statt Kasten */
+html body .tp-vl,
+html body .tp-vsh {
+  border: 0;
+  border-block: 1px solid var(--tp-linie);
+  border-radius: 0;
+  background: transparent;
+  padding-inline: 0;
+}
+html body .tp-vsh__kopf,
+html body .tp-vsh__inhalt {
+  padding-inline: 0;
+}
+html body .tp-vl__titel {
+  font-weight: 500;
+}
+
+/* Passendes Zubehoer: ruhige Liste */
+html body .tp-ze__img,
+html body .tp-ze__bild {
+  border-radius: 0;
+}
+html body .tp-ze__name {
+  font-weight: 500;
+}
+
+/* Restposten-Hinweis: Linie statt grauem Kasten */
+html body .tp-restposten-hinweis {
+  border: 0;
+  border-inline-start: 1px solid var(--tp-akzent);
+  border-radius: 0;
+  background: transparent;
+  padding: var(--tp-abstand-1) var(--tp-abstand-4);
+}
+html body .tp-restposten-hinweis__titel {
+  font-weight: 500;
+}
+
+/* Shopbewertung: Sterne in Tinte statt Gelb */
+html body .product-details [class*='tp-bewertungsbeleg__stars'] {
+  color: var(--tp-ink);
+}
+html body .product-details .tp-bewertungsbeleg__label,
+html body .product-details [class*='tp-bewertungsbeleg__score'] {
+  font-weight: 500;
+}
+
+/* ---------- 6  Abschnitte unter der Kaufbox ---------- */
+
+/* Akkordeons als Linien: Kopf Serif, ruhig */
+html body main .accordion .details {
+  border-color: var(--tp-linie);
+}
+html body main .accordion .details__header {
+  min-height: var(--tp-knopf-h);
+  font-family: var(--tp-serif);
+  font-size: var(--tp-fs-lg);
+  font-weight: 400;
+  letter-spacing: var(--tp-lauf-serif);
+}
+
+/* Innere Aufklapper im Beschreibungstext: Grundschrift 500 statt fett */
+html body main .rte details > summary,
+html body main .details-content details > summary {
+  font-weight: 500;
+}
+
+/* Beschreibungskarte: kein weisser Kasten, Merkmale als Versalien-Reihe */
+html body .pd-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  margin: var(--tp-abstand-5) 0;
+  color: var(--tp-ink);
+}
+html body .pd-card h3 {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+  font-size: var(--tp-fs-xl);
+}
+html body .pd-badges {
+  gap: var(--tp-abstand-2) var(--tp-abstand-5);
+}
+html body .pd-badge {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  font-size: var(--tp-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+}
+
+/* Datenblatt: Zeilen mit 1-px-Linie, ohne weisse Karte */
+html body [class*='ai-product-info-table__wrapper'] {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html body [class*='ai-product-info-table__row'] {
+  background: transparent;
+  border-color: var(--tp-linie);
+}
+html body [class*='ai-product-info-table__key'],
+html body [class*='ai-product-info-table__value'] {
+  padding-inline-start: 0;
+}
+html body [class*='ai-product-info-table__key'] {
+  font-weight: 500;
+  color: var(--tp-muted);
+}
+
+/* ---------- 7  Kaufleiste ---------- */
+
+html body .sticky-add-to-cart__bar {
+  background-color: var(--tp-papier);
+  border-top: 1px solid var(--tp-linie);
+  box-shadow: none;
+}
+html body .sticky-add-to-cart__image {
+  border-radius: 0;
+}
+html body .sticky-add-to-cart__title,
+html body .sticky-add-to-cart__price {
+  font-weight: 500;
+}
+html body .sticky-add-to-cart__bar .sticky-add-to-cart__button {
+  min-height: var(--tp-knopf-h-klein);
+  border-radius: var(--tp-r-knopf);
+  font-weight: 500;
+}
+/* Muster in der Leiste: Textlink (44 px hoch), kein zweiter Knopf */
+html body .sticky-add-to-cart__muster {
+  height: var(--tp-knopf-h-klein);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--tp-ink);
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+html body .sticky-add-to-cart__bar .sticky-add-to-cart__button:disabled {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--tp-linie-eingabe);
+}
+
+/* ---------- 8  Handy ---------- */
+
+@media screen and (max-width: 749px) {
+  html body main .product-details .text-block h1,
+  html body .product-details h1 {
+    font-size: var(--tp-fs-xl);
+  }
+
+  html body .sticky-add-to-cart__bar {
+    gap: var(--tp-abstand-3);
+    padding-inline: var(--tp-pad, 20px);
+  }
+  html body .sticky-add-to-cart__bar .sticky-add-to-cart__button {
+    flex: 1 1 auto;
+  }
+  html body .sticky-add-to-cart__muster {
+    padding-inline: 0;
+  }
+}
+
+/* Abnahme 2026-12-18: "Muster kostenlos" ohne Luecke. tp-mobil setzt per
+   [class*='tp-card-actions'] auch auf dem Knopf selbst gap: 8px. */
+html body [class~='tp-card-actions__sample'] {
+  gap: 0;
+}
+
+/* ---------- Abnahme 2026-12-18: Kaufbox-Reste ---------- */
+/* Lieferliste: gruene Haken bleiben (Inhaber 2026-12-06), auf allen Produktseiten gleich */
+html body .tp-haken :is(b, strong) {
+  font-weight: 500;
+}
+/* Merkmal-Haken (Vorteile, Vertrauen, Produktmerkmale) in Tinte, nicht fett */
+html body :is([class^='tp-vorteile-'], [class^='tp-vertrauen-'], [class^='tp-teppich-vorteile-']) li::before {
+  color: var(--tp-ink-2);
+  font-weight: 400;
+}
+html body .tp-pm__haken {
+  color: var(--tp-ink-2);
+}
+
+/* Anrufen / WhatsApp unter der Kaufbox: Textlinks statt Kaesten */
+html body .tp-kontakt-knoepfe__weg {
+  background: transparent;
+  border: 0;
+  justify-content: flex-start;
+  padding-inline: 0;
+  min-height: var(--tp-knopf-h-klein);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+html body .tp-kontakt-knoepfe__weg svg {
+  color: var(--tp-ink-2);
+}
+
+/* Aufmass & Verlegung: Anfrage als Textlink, kein runder Umrissknopf */
+html body .tp-vl__cta {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  min-height: var(--tp-knopf-h-klein);
+  display: inline-flex;
+  align-items: center;
+  font-weight: 500;
+  color: var(--tp-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* Farbwaehler: eckige Farbfelder mit 44-px-Tippflaeche, Auswahl als Linie */
+html body main [class*='color-swatch-picker__item'] {
+  min-width: var(--tp-knopf-h-klein);
+  min-height: var(--tp-knopf-h-klein);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+html body main [class*='color-swatch-picker__item'] :is([class*='color-swatch-picker__button'], [class*='color-swatch-picker__image']) {
+  border-radius: 0 !important;
+}
+html body main [class*='color-swatch-picker__button'] {
+  box-shadow: none !important;
+  outline: 1px solid var(--tp-linie);
+  outline-offset: 2px;
+}
+html body main [class*='color-swatch-picker__input']:checked + [class*='color-swatch-picker__button'],
+html body main [class*='color-swatch-picker__item']:has(input:checked) [class*='color-swatch-picker__button'] {
+  outline-color: var(--tp-ink);
+}
+
+/* Galerie-Vorschaubilder: eckig, Auswahl als 1-px-Linie in Tinte */
+html body main .slideshow-controls__thumbnail,
+html body main .slideshow-controls__thumbnail img,
+html body main [class*='slideshow-controls__dot'] {
+  border-radius: 0;
+}
+html body main .slideshow-controls__thumbnail {
+  box-shadow: none;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+}
+html body main .slideshow-controls__thumbnail[aria-selected='true'],
+html body main .slideshow-controls__thumbnail[aria-current='true'] {
+  outline-color: var(--tp-ink);
+}
+
+/* Mengensteller (Wohnteppich, Zubehoer, Leisten): Linie, ohne getoente Felder */
+html body main .quantity-selector {
+  background: transparent;
+  border: 1px solid var(--tp-linie-eingabe);
+  border-radius: var(--tp-r-knopf);
+}
+html body main .quantity-selector :is(.quantity-minus, .quantity-plus) {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 0;
+  min-width: var(--tp-knopf-h-klein);
+  min-height: var(--tp-knopf-h-klein);
+}
+html body main .quantity-selector input {
+  min-height: var(--tp-knopf-h-klein);
+}
+/* "In den Warenkorb legen": Hauptknopf ohne Symbol, gleiche Form wie alle */
+html body main .product-form-buttons .add-to-cart-button,
+html body main .product-form-buttons button[name='add'] {
+  border-radius: var(--tp-r-knopf);
+  box-shadow: none;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+}
+html body main .product-form-buttons :is(.add-to-cart-button, button[name='add']) svg {
+  display: none;
+}
+
+/* Brotkrume: Tippflaeche 44 px per Pseudo-Element, Optik unveraendert */
+@media screen and (max-width: 749px) {
+  html body :is(.tp-product-breadcrumb, .tp-bc) a {
+    position: relative;
+    z-index: 1;
+  }
+  html body :is(.tp-product-breadcrumb, .tp-bc) a::after {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--tp-abstand-3)) calc(-1 * var(--tp-abstand-2));
+    min-width: var(--tp-knopf-h-klein);
+  }
+}
+html body main .quantity-selector input {
+  min-width: var(--tp-knopf-h-klein);
+}
+/* Farbwaehler "Farbe waehlen" (Leisten u. a.): Linienzeile statt Kasten */
+html body main .tp-fa__ausloeser {
+  border: 0 !important;
+  border-block: 1px solid var(--tp-linie) !important;
+  border-radius: 0;
+  padding-inline: 0 !important;
+  background: transparent;
+}
+html body main .tp-fa__titel {
+  font-weight: 500;
+}
+/* Brotkrume: die Leiste schneidet ueber (overflow hidden) ab - Polster nach
+   oben/unten, damit die Tippflaeche der Links nicht abgeschnitten wird */
+@media screen and (max-width: 749px) {
+  html body .tp-product-breadcrumb {
+    padding-block: var(--tp-abstand-3);
+    margin-block: calc(-1 * var(--tp-abstand-3));
+  }
+  html body [class*='tp-bewertungsbeleg__link'] {
+    position: relative;
+  }
+  html body [class*='tp-bewertungsbeleg__link']::after {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--tp-abstand-2)) 0;
+  }
+}
+/* Varianten als Kacheln (Leisten-Farben u. a.): eckig wie alle Felder */
+html body main :is(.variant-option__button-label, .variant-option__button-label__pill) {
+  border-radius: var(--tp-r-knopf);
+}
+/* Zubehoer-Link "Alles ..." mit 44-px-Tippflaeche */
+html body main .tp-zubehoer-produkte__more {
+  min-height: var(--tp-knopf-h-klein);
+}

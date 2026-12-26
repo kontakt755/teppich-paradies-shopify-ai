@@ -1,0 +1,415 @@
+/* tp-lux-service.css - Luxus-Entwurf 2026-12-18 (nur Entwicklungs-Theme)
+   Seitentyp: Service- und Inhaltsseiten (page)
+   Geladen in layout/theme.liquid nach tp-luxus.css (global).
+   Regeln: nur Tokens var(--tp-...) aus snippets/tp-gestaltung.liquid,
+   Schrift nur var(--tp-fs-*), keine festen Farben/Radien, keine Schatten.
+   Konventionen: scratchpad/entwurf/FUNDAMENT.md
+
+   Nur Gestaltung: Ueberschriftenebenen, Linktexte, Formularfelder, Rechner,
+   Preise und Verlegestufen bleiben unveraendert. Die alten Section-Stile
+   (inline <style>, eigene Radien/Schatten) werden hier ueberschrieben;
+   !important nur dort, wo Inline-Stile der Sections sonst gewinnen.
+
+   Gliederung
+   1  Flach: Radien, Schatten, Flaechen
+   2  Typografie: grosse Serif-H1, Lesespalte, Rubriken
+   3  Brotkrumen als eine Textzeile
+   4  Karten und Kaesten (Verlegestufen, Ablauf, Gebiet, Versand)
+   5  Formulare (Kontakt, Anfrage, Gebietspruefung)
+   6  Bilder
+   7  Linklisten als Textlinks
+   8  Telefon
+*/
+
+/* ---------- 1  Flach ---------- */
+/* Alle Ecken eckig; ausgenommen Felder/Knoepfe (2 px aus dem Fundament)
+   und die zwei echten Punkte (Kartenmarker, Google-"G"). */
+html body main *:not(input):not(select):not(textarea):not(button):not(.button):not(.tp-s-btn):not(.tp-vg__punkt):not(.tp-trust__g) {
+  border-radius: var(--tp-r-karte) !important;
+}
+html body main :is(button, .button, .tp-s-btn) {
+  border-radius: var(--tp-r-knopf) !important;
+}
+html body main *:not(:focus-visible) {
+  box-shadow: none !important;
+}
+
+/* Getoente Kaesten (gruen, blau, weiss, halbtransparent) auf die zweite Flaeche */
+html body main :is(
+  .tp-vs__angebot, .tp-vs-stufe__gratis, .tp-vs__info, .tp-vs-tabelle__beispiel,
+  .tp-vs__teil, .tp-vsk__kasten, .treppen-why-highlight, .tp-treppen-ausf__bild,
+  .tp-vs__hero-bild, .tp-karte__flaeche
+) {
+  background: var(--tp-flaeche-2) !important;
+}
+html body main :is(.tp-vs__angebot-zusatz, .tp-vg__karte-adresse, .tp-vg__check, td.tp-vs-tabelle__plus) {
+  background: transparent !important;
+}
+html body main .tp-vg__buehne {
+  background: var(--tp-flaeche-2) !important;
+  border: 0 !important;
+}
+
+/* ---------- 2  Typografie ---------- */
+/* Grosse Serif-H1 (300) auf allen Inhaltsseiten */
+html body main h1 {
+  font-family: var(--tp-serif);
+  font-weight: 300;
+  font-size: var(--tp-fs-3xl);
+  line-height: 1.04;
+  letter-spacing: var(--tp-lauf-serif);
+  text-wrap: balance;
+  color: var(--tp-ink);
+}
+html body main h2 {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+  letter-spacing: var(--tp-lauf-serif);
+  text-wrap: balance;
+}
+html body main h3 {
+  font-family: var(--tp-serif);
+  font-weight: 400;
+}
+
+/* Lesespalte fuer reine Textseiten (Ueber uns, Impressum, AGB, Datenschutz,
+   Karriere): rund 65 Zeichen, ruhige Zeilenhoehe */
+html body main .page-width-content .rte {
+  max-width: 65ch;
+  margin-inline: auto;
+  font-size: calc(var(--tp-fs-md) * 1.0625);
+  line-height: 1.75;
+  color: var(--tp-ink-2);
+}
+html body main .page-width-content .rte h1 {
+  margin: var(--tp-abstand-7) 0 var(--tp-abstand-6);
+  color: var(--tp-ink);
+}
+html body main .page-width-content .rte h2 {
+  margin: 1.8em 0 0.5em;
+  font-size: var(--tp-fs-xl);
+  line-height: 1.15;
+  color: var(--tp-ink);
+}
+html body main .page-width-content .rte h3 {
+  margin: 1.6em 0 0.4em;
+  font-size: var(--tp-fs-lg);
+  line-height: 1.25;
+  color: var(--tp-ink);
+}
+html body main .page-width-content .rte :is(h4, h5, h6) {
+  margin: 1.4em 0 0.3em;
+  font-family: var(--tp-sans);
+  font-size: var(--tp-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+}
+html body main .page-width-content .rte p {
+  margin: 0 0 1.1em;
+}
+html body main .page-width-content .rte a {
+  color: var(--tp-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+html body main .page-width-content .rte strong {
+  font-weight: 500;
+  color: var(--tp-ink);
+}
+html body main .page-width-content .rte :is(ul, ol) {
+  padding-left: 1.2em;
+}
+html body main .page-width-content .rte li::marker {
+  color: var(--tp-muted);
+}
+html body main .page-width-content .rte hr {
+  border: 0;
+  border-top: 1px solid var(--tp-linie);
+  margin: var(--tp-abstand-7) 0;
+}
+html body main .page-width-content .rte table {
+  border-collapse: collapse;
+  font-size: var(--tp-fs-sm);
+}
+html body main .page-width-content .rte :is(th, td) {
+  border: 0;
+  border-bottom: 1px solid var(--tp-linie);
+  padding: var(--tp-abstand-3) var(--tp-abstand-4) var(--tp-abstand-3) 0;
+  text-align: left;
+}
+
+/* Rubriken ueber Ueberschriften (Eyebrows) einheitlich */
+html body main :is(.tp-vg__eyebrow, .tp-shipping-delivery__eyebrow, [class*='__eyebrow']) {
+  font-family: var(--tp-sans);
+  font-size: var(--tp-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+  background: none;
+  padding: 0;
+}
+
+/* Deko-Balken unter Abschnittstiteln entfallen */
+html body main .verlegepreise-bereich h2::after {
+  content: none;
+}
+
+/* ---------- 3  Brotkrumen ---------- */
+html body .tp-bc {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html body .tp-bc :is(ol, ul) {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+html body .tp-bc li {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+html body .tp-bc li:last-child {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- 4  Karten und Kaesten ---------- */
+/* Weisse Karten werden zu Linienkarten auf Papier */
+html body main :is(.tp-kon__card, .tp-vs-stufe, .tp-treppen-ausf__karte, .belagsart, .tp-shipping-delivery__grid > article) {
+  background: transparent !important;
+  border: 1px solid var(--tp-linie) !important;
+}
+/* Hervorgehobene Stufe: Tinte-Linie statt Schatten */
+html body main .tp-vs-stufe--plus {
+  border-color: var(--tp-ink) !important;
+}
+/* Abzeichen (frueher Pillen) als kleine Versalienzeile */
+html body main :is(.tp-vs-stufe__abzeichen, .tp-vs-zusatz, .tp-vs__zusatz-marke) {
+  background: transparent !important;
+  border: 0 !important;
+  padding-inline: 0 !important;
+  font-size: var(--tp-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tp-muted);
+}
+html body main .tp-vs-stufe--plus .tp-vs-stufe__abzeichen {
+  color: var(--tp-ink);
+}
+/* Symbole frei stehend, ohne Kaestchen oder Kreis */
+html body main :is(.tp-kon__ico, .tp-vs__angebot-zeichen, .tp-vs-stufe__gratis-zeichen, .tp-vs__schritt-zeichen, .tp-vs__info-zeichen, .tp-vsk__zeichen, .tp-vs-tabelle__symbol) {
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--tp-ink) !important;
+  justify-content: start;
+  justify-items: start;
+}
+
+/* Ablauf: nummerierte Schritte als ruhige Linienreihe (Tinte-Linie oben) */
+html body main .tp-va__punkt {
+  background: transparent !important;
+  border: 0 !important;
+  border-top: 1px solid var(--tp-ink) !important;
+  padding-inline: 0 !important;
+}
+
+/* Aufklappbereiche: Linien oben/unten statt Kasten */
+html body main :is(details.tp-vs__teil, details.tp-vs-tabelle__beispiel) {
+  background: transparent !important;
+  border: 0 !important;
+  border-top: 1px solid var(--tp-linie) !important;
+  border-bottom: 1px solid var(--tp-linie) !important;
+}
+html body main :is(details.tp-vs__teil, details.tp-vs-tabelle__beispiel) > summary {
+  min-height: var(--tp-knopf-h-klein);
+}
+
+/* Versand & Lieferung */
+html body main .tp-shipping-delivery__grid > article {
+  padding: var(--tp-abstand-6);
+}
+
+/* ---------- 5  Formulare ---------- */
+/* Formularkarte ohne Kasten: Tinte-Linie oben, Luft */
+html body main .tp-kon__card--form {
+  border: 0 !important;
+  border-top: 1px solid var(--tp-ink) !important;
+  padding-inline: 0 !important;
+}
+html body main :is(.tp-kon__form, .kontakt-formular, .tp-vg__check) :is(input:not([type='checkbox']):not([type='radio']):not([type='hidden']):not([type='submit']), select, textarea) {
+  background: var(--tp-weiss);
+  border: 1px solid var(--tp-linie-eingabe);
+  border-radius: var(--tp-r-knopf) !important;
+  min-height: var(--tp-knopf-h-klein);
+}
+html body main :is(.tp-kon__form, .kontakt-formular, .tp-vg__check) :is(input, select, textarea):focus-visible {
+  outline: 1px solid var(--tp-ink);
+  outline-offset: 0;
+  border-color: var(--tp-ink);
+}
+html body main .tp-vg__check,
+html body main .tp-vg__karte-adresse {
+  border: 0 !important;
+  border-top: 1px solid var(--tp-linie) !important;
+  padding-inline: 0 !important;
+}
+
+/* ---------- 6  Bilder ---------- */
+html body main :is(.verlege-hero-img, .treppen-hero__bild, .tp-vs__hero-bild) {
+  background: var(--tp-flaeche-3) !important;
+}
+
+/* ---------- 7  Linklisten als Textlinks ---------- */
+html body main :is(.tp-contact-service-links, .tp-bw-gesucht) a {
+  background: transparent !important;
+  border: 0 !important;
+  padding-inline: 0 !important;
+  color: var(--tp-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  min-height: var(--tp-knopf-h-klein);
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Ratgeber-Startseite (page.ratgeber-start): Bereichskarten flach */
+html body main .tp-rg-bereich {
+  background: transparent !important;
+  border: 0 !important;
+  border-top: 1px solid var(--tp-linie) !important;
+}
+
+/* ---------- 8  Telefon ---------- */
+@media screen and (max-width: 749px) {
+  html body main .page-width-content .rte {
+    font-size: var(--tp-fs-md);
+    line-height: 1.7;
+  }
+  html body main .page-width-content .rte h1 {
+    margin: var(--tp-abstand-5) 0;
+  }
+  html body main .tp-shipping-delivery__grid > article {
+    padding: var(--tp-abstand-5);
+  }
+}
+
+/* ---------- 9  Ruhige Linienbloecke (Abnahme 2026-12-18) ----------
+   Keine Kaesten in Kaesten: Flaechen und Rahmen werden zu einer
+   1-px-Linie oben auf Papier. Je Bildschirm ein dunkler Hauptknopf,
+   zweite Aktionen als Textlink. Nur Gestaltung, Inhalte unveraendert. */
+html body main :is(
+  .tp-vs__angebot, .tp-vs__info, .tp-vsk__kasten, .tp-sample__empty,
+  div.tp-vs__teil, .tp-vs-stufe, .tp-kon__card, .tp-shipping-delivery__grid > article
+) {
+  background: transparent !important;
+  border: 0 !important;
+  border-top: 1px solid var(--tp-linie) !important;
+  padding-inline: 0 !important;
+}
+html body main .tp-vs-stufe--plus {
+  border-top-color: var(--tp-ink) !important;
+}
+html body main .tp-vs-stufe__gratis {
+  background: transparent !important;
+  border: 0 !important;
+  padding-inline: 0 !important;
+}
+/* Ablauf-Schritte: Linie in Tinte oben statt getoenter Flaeche */
+html body main .tp-vs__schritte > li {
+  background: transparent !important;
+  border: 0 !important;
+  border-top: 1px solid var(--tp-ink) !important;
+  padding-inline: 0 !important;
+}
+/* Preistabelle: Zeilen durch Linien, keine getoenten Zellen */
+html body main .tp-vs-tabelle :is(tr, td) {
+  background: transparent !important;
+  border: 0 !important;
+}
+html body main .tp-vs-tabelle tr {
+  border-top: 1px solid var(--tp-linie) !important;
+}
+@media screen and (max-width: 749px) {
+  html body main .tp-vs-tabelle td {
+    padding-inline: 0 !important;
+  }
+}
+html body main .tp-vs-tabelle td + td {
+  padding-inline-start: var(--tp-abstand-5) !important;
+}
+/* Kontaktwege: Linienliste, auch "Jetzt anrufen" ohne Tintenflaeche */
+html body main .tp-vsk__weg {
+  background: transparent !important;
+  color: var(--tp-ink) !important;
+  border: 0 !important;
+  border-top: 1px solid var(--tp-linie) !important;
+  padding-inline: 0 !important;
+  min-height: var(--tp-knopf-h-klein);
+}
+html body main .tp-vsk__weg--primaer {
+  border-top-color: var(--tp-ink) !important;
+}
+html body main .tp-vsk__weg :is(svg, span, strong, small) {
+  color: inherit !important;
+}
+/* Zweite Aktionen als Textlink */
+html body main :is(.tp-s-btn--ghost, .tp-vs-knopf--zweit, .tp-vg__btn--sekundaer, .tp-karte__laden) {
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--tp-ink) !important;
+  padding-inline: 0 !important;
+  width: auto !important;
+  justify-content: flex-start;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  min-height: var(--tp-knopf-h-klein);
+}
+html body main :is(.tp-s-btn--ghost, .tp-vs-knopf--zweit, .tp-vg__btn--sekundaer) svg {
+  display: none;
+}
+/* Angebot "ab 649 €": Auswahl-Knopf als Textlink, Hauptknopf bleibt oben */
+html body main .tp-vs__angebot .tp-vs-knopf--primaer,
+html body main .tp-vs-stufe .tp-vs-knopf--primaer {
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--tp-ink) !important;
+  padding-inline: 0 !important;
+  width: auto !important;
+  justify-content: flex-start;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  min-height: var(--tp-knopf-h-klein);
+}
+/* Abzeichen der Verlegestufe in den Fluss statt auf die Linie gesetzt */
+html body main .tp-vs-stufe__abzeichen {
+  position: static !important;
+  transform: none !important;
+  display: block;
+  margin: var(--tp-abstand-4) 0 var(--tp-abstand-2) !important;
+  padding: 0 !important;
+}
+/* Preise in Tinte statt Braun (Rot bleibt Aktionen vorbehalten) */
+html body main :is(.tp-vs-preis, th.tp-vs-tabelle__plus) {
+  color: var(--tp-ink) !important;
+}
+/* Einzeln stehende Textlinks: 44-px-Tippflaeche ohne groessere Optik */
+@media screen and (max-width: 749px) {
+  html body main :is(.tp-vs__mehr a, .tp-vg__route, .tp-sha__gebiet a) {
+    display: inline-block;
+    padding-block: calc(var(--tp-abstand-3) + var(--tp-abstand-1));
+    margin-block: calc(-1 * (var(--tp-abstand-3) + var(--tp-abstand-1)));
+  }
+}
+
+/* Sichtpruefung 2026-12-22: Luft zwischen Trennlinie und Dachzeile. */
+html body main div.tp-vs__teil { padding-block-start: var(--tp-abstand-6) !important; }
