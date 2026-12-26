@@ -11,11 +11,13 @@ nur den Problem-Finder; das Redaktionsmodell des Ratgebers selbst steht in
 |---|---|
 | `content/probleme/<handle>.json` | Quelltexte, 21 Eintraege |
 | `sections/tp-bodenprobleme.liquid` | Rendert Metaobjekt `tp_bodenproblem`, gruppiert nach Belag |
-| `templates/page.bodenwissen-probleme.json` | Bindet die Section auf `/pages/bodenwissen-probleme` ein |
+| `templates/page.bodenwissen-probleme.json` | Bindet die Section auf `/pages/bodenprobleme` ein |
 | `scripts/probleme-payload.mjs` | Baut `metaobjectCreate`-Eingaben, sperrt ungueltige Eintraege |
 | `qa/tests/probleme-payload.test.mjs` | Testet die Sperre, insbesondere ohne Ziel-Artikel |
 
-Es wurde **kein** Metaobjekt in Shopify angelegt und **kein** Schreibzugriff
+Stand 2026-12-22: Definition `tp_bodenproblem` und die 6 freigegebenen Eintraege
+stehen seit 2026-10-13 im Shop, die Seite fehlt noch - siehe `LIVEGANG.md`.
+Stand 2026-09-23: Es wurde **kein** Metaobjekt in Shopify angelegt und **kein** Schreibzugriff
 verwendet. Alles hier ist Repository-Grundlage; das Anlegen der Metaobjekte
 ist ein eigener, spaeterer Schritt mit MCP-Zugriff.
 

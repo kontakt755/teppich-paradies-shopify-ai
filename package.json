@@ -126,6 +126,7 @@
     "farbseiten:anlegen": "node scripts/farbseiten-anlegen.mjs",
     "feed:nachmass": "node operations/scripts/feed-nachmass-abruf.mjs",
     "bodenwissen:guard": "node scripts/bodenwissen-guard.mjs",
+    "bodenwissen:anlegen": "node scripts/bodenwissen-anlegen.mjs",
     "ki:stand": "node operations/scripts/ki-stand.mjs",
     "abhaken": "node operations/scripts/abhaken.mjs",
     "sekretaer": "node operations/scripts/sekretaer.mjs",

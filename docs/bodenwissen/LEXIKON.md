@@ -2,8 +2,13 @@
 
 Stand 2026-09-23 · Aufgabe #505, Paket B. Zielarchitektur: `ARCHITECTURE.md`,
 Abschnitt 4.2. Datenmodell: `CONTENT_MODEL.md`, Abschnitt 6. Diese Datei baut
-nur das Fundament - im Shop existiert weder das Metaobjekt `tp_lexikon` noch
-ein Eintrag; dafuer braucht es eine eigene Sitzung mit Shopify-Schreibzugriff.
+das Fundament.
+
+**Stand 2026-12-22:** Das Metaobjekt `tp_lexikon` und 16 Eintraege stehen seit
+2026-10-13 im Shop; es fehlen die Seite `/pages/bodenlexikon` und die Ziele auf
+der Ratgeber-Uebersicht. Was genau fehlt und wie es live geht: `LIVEGANG.md`
+(`npm run -s bodenwissen:anlegen`). Saetze weiter unten, nach denen das
+Metaobjekt fehlt, beschreiben den Stand vom 2026-09-23.
 
 ## Wo die Daten liegen
 
