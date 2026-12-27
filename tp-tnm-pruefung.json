@@ -1,7 +1,7 @@
 {
   "format": "tp-tnm-endpreis-v1",
   "ok": true,
-  "erstellt": "2026-12-26T11:12:09.220Z",
+  "erstellt": "2026-12-27T11:23:26.813Z",
   "theme": "live",
   "produkte": 542,
   "varianten": 5016,
@@ -132,7 +132,7 @@
     },
     {
       "id": "gid://shopify/Product/16074916462926",
-      "updatedAt": "2026-12-22T22:01:19Z",
+      "updatedAt": "2026-12-26T15:32:47Z",
       "variantIds": [
         "60835614425422",
         "60835614458190",
@@ -844,7 +844,7 @@
     },
     {
       "id": "gid://shopify/Product/16120645779790",
-      "updatedAt": "2026-12-22T22:01:26Z",
+      "updatedAt": "2026-12-27T01:02:45Z",
       "variantIds": [
         "61069465518414",
         "61069465551182",
@@ -1472,7 +1472,7 @@
     },
     {
       "id": "gid://shopify/Product/16123454882126",
-      "updatedAt": "2026-12-22T22:01:22Z",
+      "updatedAt": "2026-12-27T01:02:45Z",
       "variantIds": [
         "61086928437582",
         "61086928470350",
@@ -8286,7 +8286,7 @@
   ],
   "kanalFreigabe": false,
   "hinweis": "Das Manifest veroeffentlicht keine Produkte. Freigabe erst nach verarbeiteter Endpreisquelle.",
-  "katalogHash": "35eab89b2807e8d42f07c1412138e4622c125ea26d56514e84c23176bddf78a3",
+  "katalogHash": "97101aefb3e5a8cb739fd5a071346a8d15904f8b54b75d4e30aa0be35e7fed38",
   "entnahmen": [],
   "vorherGoogle": 5016,
   "vorherMeta": 5016
