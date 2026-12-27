@@ -1,7 +1,8 @@
-// Kundenreise 23.12. (B9): Am Handy oeffnet das Antippen des Kopf-Suchfelds das
-// Suchfenster. dialog.js oeffnet es erst im naechsten Bild; wer sofort tippte,
-// verlor den ersten Buchstaben ("pvc" kam als "vc" an). Jetzt nimmt das Kopffeld
-// die Tasten bis dahin an und gibt sie beim Oeffnen an das Fenster weiter.
+// Am Handy oeffnet das Antippen des Kopf-Suchfelds das Suchfenster. iOS zeigt die
+// Bildschirmtastatur nur, wenn das Feld im Fenster noch waehrend des Tippens den
+// Fokus bekommt (27.12.: man musste ein zweites Mal tippen). Deshalb oeffnet das
+// Fenster im click sofort und nicht erst im naechsten Bild - damit geht auch kein
+// erster Buchstabe verloren ("pvc" kam als "vc" an, Kundenreise 23.12., B9).
 // Geladen wird das echte Skript mit einem kleinen DOM-Ersatz.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -47,11 +48,11 @@ function buehne() {
   const eingaben = [];
   ziel.addEventListener('input', (e) => eingaben.push(e));
   modal.append(ziel);
-  // Wie assets/dialog.js: showModal und dialog:open erst im naechsten Bild.
-  modal.showDialog = () => bilder.push(() => {
-    ziel.fokussierbar = true;
-    modal.dispatchEvent({ type: 'dialog:open' });
-  });
+  // Wie assets/dialog.js: sofort nur mit { sofort: true }, sonst im naechsten Bild.
+  modal.showDialog = (optionen) => {
+    const oeffnen = () => { ziel.fokussierbar = true; };
+    if (optionen?.sofort === true) oeffnen(); else bilder.push(oeffnen);
+  };
   Object.assign(doc, {
     activeElement: null,
     createElement: () => new El(),
@@ -80,9 +81,21 @@ function buehne() {
   komp.connectedCallback();
   const tippen = (text) => { for (const z of text) if (doc.activeElement) doc.activeElement.value += z; };
   const bild = () => { const jetzt = bilder.splice(0); jetzt.forEach((fn) => fn()); };
-  const antippen = () => kopf.horcher.pointerdown[0].fn({ preventDefault() {} });
+  const antippen = () => kopf.horcher.click[0].fn({});
   return { kopf, ziel, eingaben, tippen, bild, antippen };
 }
+
+test('Fokus steht noch im selben Tipp im Suchfenster (iOS-Tastatur)', () => {
+  const b = buehne();
+  b.antippen();
+  assert.equal(doc.activeElement, b.ziel);
+  assert.equal(b.kopf.horcher.pointerdown, undefined, 'pointerdown ist fuer iOS zu frueh');
+});
+
+test('dialog.js: { sofort: true } oeffnet ohne requestAnimationFrame', () => {
+  const dialog = readFileSync(new URL('../../assets/dialog.js', import.meta.url), 'utf8');
+  assert.match(dialog, /if \(optionen\?\.sofort === true\) \{\s*oeffnen\(\);\s*\} else \{\s*requestAnimationFrame\(oeffnen\);/);
+});
 
 test('sofort nach dem Antippen getippt: kein Buchstabe geht verloren', () => {
   const b = buehne();
@@ -95,8 +108,6 @@ test('sofort nach dem Antippen getippt: kein Buchstabe geht verloren', () => {
   assert.equal(b.ziel.value, 'pvc');
   assert.equal(doc.activeElement, b.ziel, 'Fokus im Suchfenster');
   assert.equal(b.kopf.value, '', 'Kopffeld bleibt leer');
-  assert.equal(b.eingaben.length, 1, 'eine Suche ausgeloest');
-  assert.equal(b.eingaben[0].inputType, 'insertText', 'predictive-search sucht nur mit inputType');
 });
 
 test('ohne frueh getippte Zeichen: Fenster leer, spaeter Getipptes bleibt stehen', () => {
@@ -119,4 +130,6 @@ test('Suchbegriff im Kopffeld (Ergebnisseite) geht weiter ins Fenster', () => {
   b.bild();
   assert.equal(b.ziel.value, 'teppich');
   assert.equal(b.kopf.value, 'teppich');
+  assert.equal(b.eingaben.length, 1, 'eine Suche ausgeloest');
+  assert.equal(b.eingaben[0].inputType, 'insertText', 'predictive-search sucht nur mit inputType');
 });
