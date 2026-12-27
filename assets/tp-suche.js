@@ -135,7 +135,7 @@ class TpSucheLeiste extends HTMLElement {
     const { signal } = this.abbruch;
     this.input.addEventListener('input', this.#onInput, { signal });
     this.input.addEventListener('focus', this.#onFocus, { signal });
-    this.input.addEventListener('pointerdown', this.#onPointerDown, { signal });
+    this.input.addEventListener('click', this.#onTippen, { signal });
     this.input.addEventListener('keydown', this.#onKeyDown, { signal });
     this.addEventListener('focusout', this.#onFocusOut, { signal });
     this.panel.addEventListener('click', this.#onPanelClick, { signal });
@@ -154,74 +154,29 @@ class TpSucheLeiste extends HTMLElement {
 
   /* ---------- Ereignisse ---------- */
 
-  #onPointerDown = (event) => {
-    // Telefon: Suchfenster oeffnen. Nur pointerdown, nicht focus - beim
-    // Schliessen gibt der Dialog den Fokus zurueck und wuerde sonst sofort
-    // wieder oeffnen.
+  #onTippen = () => {
+    // Telefon: Suchfenster oeffnen. Nicht bei focus - beim Schliessen gibt der
+    // Dialog den Fokus zurueck und wuerde sonst sofort wieder oeffnen.
+    // iOS zeigt die Bildschirmtastatur nur, wenn das Feld im Fenster noch
+    // waehrend des Tippens den Fokus bekommt. Deshalb click statt pointerdown
+    // und das Fenster sofort statt im naechsten Bild; sonst musste man ein
+    // zweites Mal tippen (2026-12-27). So geht auch kein erster Buchstabe
+    // verloren (Kundenreise 2026-12-23 B9).
     if (!this.telefon.matches) return;
     const modal = document.getElementById('search-modal');
     if (!modal || typeof modal.showDialog !== 'function') return;
-    event.preventDefault();
+    modal.showDialog({ sofort: true });
+    const ziel = modal.querySelector('input[type="search"]');
+    if (!ziel) return;
+    ziel.focus();
+    // Suchbegriff der Ergebnisseite ins Fenster mitnehmen.
     const text = this.input.value;
-    // dialog.js oeffnet das Fenster erst im naechsten Bild. Bis dahin nimmt das
-    // sichtbare Kopffeld die Tasten an, sonst ging der erste Buchstabe verloren
-    // ("pvc" kam als "vc" an, Kundenreise 2026-12-23 B9). Der Fokus innerhalb
-    // der Beruehrung zeigt auf iOS auch die Bildschirmtastatur.
-    this.input.focus({ preventScroll: true });
-    modal.showDialog();
-    this.#geisterklickSchlucken();
-    let uebertragen = false;
-    const uebernehmen = () => {
-      const ziel = modal.querySelector('input[type="search"]');
-      if (!ziel) return false;
-      if (document.activeElement !== ziel) ziel.focus();
-      // Fenster noch zu: das Feld darin ist nicht fokussierbar, das Kopffeld
-      // behaelt Fokus und Tasten.
-      if (document.activeElement !== ziel) return false;
-      // Nur einmal uebertragen: spaeter Getipptes im Fenster bleibt stehen.
-      if (!uebertragen) {
-        uebertragen = true;
-        const neu = this.input.value;
-        if (neu && ziel.value !== neu) {
-          ziel.value = neu;
-          // predictive-search.js sucht nur bei Eingaben mit inputType.
-          ziel.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: neu }));
-        }
-        // Das Kopffeld zeigt wieder, was vor dem Antippen darin stand.
-        if (this.input.value !== text) this.input.value = text;
-      }
-      return true;
-    };
-    // Gleich beim Oeffnen uebertragen (dialog:open kommt direkt nach showModal,
-    // ohne Luecke fuer einen Tastendruck); die Pruefung nach zwei Bildern bleibt
-    // als Rueckfall.
-    modal.addEventListener('dialog:open', uebernehmen, { once: true });
-    uebernehmen();
-    requestAnimationFrame(() => requestAnimationFrame(uebernehmen));
+    if (text && ziel.value !== text) {
+      ziel.value = text;
+      // predictive-search.js sucht nur bei Eingaben mit inputType.
+      ziel.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
+    }
   };
-
-  /**
-   * Das Fenster oeffnet schon bei pointerdown. Der Klick desselben Tippens
-   * kommt erst danach und landet sonst auf dem, was jetzt an dieser Stelle im
-   * Fenster liegt - meist eine Karte "Zuletzt angesehen", die sofort das
-   * Produkt oeffnete statt der Suche. Diesen einen Klick verwerfen.
-   */
-  #geisterklickSchlucken() {
-    const schlucken = (event) => {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      aufraeumen();
-    };
-    const aufraeumen = () => {
-      clearTimeout(frist);
-      document.removeEventListener('click', schlucken, true);
-      document.removeEventListener('pointercancel', aufraeumen, true);
-    };
-    // Wischt der Finger statt zu tippen, kommt kein Klick: nichts verwerfen.
-    document.addEventListener('pointercancel', aufraeumen, true);
-    document.addEventListener('click', schlucken, true);
-    const frist = setTimeout(aufraeumen, 800);
-  }
 
   #onFocus = () => {
     if (this.telefon.matches) return;
