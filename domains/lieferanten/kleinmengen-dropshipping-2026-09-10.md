@@ -20,8 +20,8 @@ ergibt exakt `Inhalt m² pro Palette`, in zwei unabhaengigen Produktfamilien.
 
 | Artikel | Art.-Nr. | Rechnung | `Inhalt m² pro Palette` |
 |---|---|---|---|
-| Design 555 Evolut Fischgraet Click (Shop: Lyon) | `LVTDESIGNJ_106` | 108 × 0,794 m² = 85,75 m² | 85,75 m² ✓ |
-| Teppichboden Central Fliese 50×50 | `TEPCENTFL_072` | 40 × 5,00 m² = 200,00 m² | 200 m² ✓ |
+| Klickvinyl Fischgraet (Shop: Lyon) | `LVTDESIGNJ_106` | 108 × 0,794 m² = 85,75 m² | 85,75 m² ✓ |
+| Teppichfliese 50×50 | `TEPCENTFL_072` | 40 × 5,00 m² = 200,00 m² | 200 m² ✓ |
 
 **„Stueck" ist demnach das Paket**, nicht die Fliese und nicht die Planke. Dazu passt, dass jede
 Farbe genau eine EAN traegt — EAN werden auf Handelseinheiten vergeben, nicht auf Einzelteile.
@@ -30,8 +30,8 @@ Farbe genau eine EAN traegt — EAN werden auf Handelseinheiten vergeben, nicht 
 Attributfeld `Qualitaet`:
 
 ```
-Teppichboden Maidan Fliese 50 x 50 cm 028 Format Object
-  Qualitaet: "Maidan Fliese (mind.Abgabe 5 VE)"     -> mindestens 5 Pakete = 25 m²
+Teppichfliese 50 x 50 cm
+  Qualitaet: "… (mind.Abgabe 5 VE)"     -> mindestens 5 Pakete = 25 m²
 ```
 
 Von 276 ausgewerteten Lieferant-A-Teppichboden-Produktseiten (Datenbestand
@@ -73,7 +73,7 @@ Gebindegroesse, aber keine Mindestabnahme.
 | Klickvinyl / Klebevinyl | Lieferant A | 1 Paket = 0,794–4,86 m² | **nein** | ja, sofern Konditionen stehen | nur eingeloggt | ? |
 | Teppichboden Bahnenware | Lieferant A | Rollenbreite × lfm | **ja, bereits genutzt** | ja, sofern Konditionen stehen | nur eingeloggt | ? |
 | Teppichboden Bahnenware | Lieferant B | 1 LMT bzw. Rollenbreite 200/400/500 cm | **ja** | ? | nur mit Haendlerlogin | ? |
-| Massteppich / Kettelung | Lieferant A | Serviceartikel `TEPKETT_001/002`, Massteppiche nur Kollektion Arriva 027 | entfaellt | ? | ? | ? |
+| Massteppich / Kettelung | Lieferant A | Serviceartikel `TEPKETT_001/002`, Massteppiche nur in einer Kollektion | entfaellt | ? | ? | ? |
 | Sockelleisten, Profile, Zubehoer | Lieferant A | Stueck / Stange / Gebinde | **ja, bereits genutzt** | ja | nur eingeloggt | ? |
 
 **Bestand und Preis sind bei beiden Haendlern nur eingeloggt sichtbar.** Lieferant A liefert

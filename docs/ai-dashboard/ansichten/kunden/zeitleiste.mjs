@@ -24,6 +24,7 @@ import { oeffneVersandDialog } from '../einkauf/versand.mjs';
 import { versandRueckmeldung, kundenmailKandidaten } from '../../lib/versand.mjs';
 import { kundenmailFeld, kundenmailFrage, kundenmailGewaehlt } from '../../bausteine/kundenmail.mjs';
 import { musterKurz, fuelleText, mailtoLink, NICHT_VERFUEGBAR_VORLAGE } from '../../lib/muster-nachfassen.mjs';
+import { MUSTER_VERMISST_THEMA } from '../../lib/muster-frist.mjs';
 import { kunden } from './gemeinsam.mjs';
 import { NACHFRAGE_MAILS_HREF, NACHFRAGE_MAILS_HREF_ALT } from '../../lib/nachfrage-mails.mjs';
 
@@ -39,6 +40,7 @@ const WAHL = {
 };
 // Hinweiszeile unter einer Wahl (Inhaber 2026-10-16).
 const WAHL_HINWEIS = { muster_nicht_verfuegbar: 'Der Kunde meldet sich und bestellt neue Muster; der Auftrag ist damit abgeschlossen.',
+  muster_vermisst: 'Unten eintragen, was der Kunde sagt. Er kommt in die Rückrufliste, die Bestellung ist rot, bis der Rückruf erledigt ist.',
   falsch_geliefert: 'Unten eintragen, was falsch war. Der Kunde kommt in die Rückrufliste, die Bestellung trägt eine rote Marke, bis der Rückruf erledigt ist.' };
 // Ergebnisse, die nur am Auftrag haengen - der letzte davon laesst sich zuruecknehmen.
 const ERGEBNISSE = ['kunde_hat_bestellt', 'kein_interesse', 'muster_nicht_verfuegbar'];
@@ -287,9 +289,11 @@ export async function setzeSchritt(orderId, schritt, { notiz = null, bezug = nul
 /**
  * "Falsch geliefert – Kunde anrufen": legt einen Rueckruf mit Grund an (Rueckrufliste, Heute, rote Marke
  * an der Bestellung) und haelt denselben Satz im Verlauf fest. Abgehakt wird in der Rueckrufliste.
+ * Ebenso "Kunde vermisst sein Muster" (25.12.2026): der einzige Weg, auf dem ein Direktmuster rot wird.
  */
-async function meldeFalschlieferung(orderId, was) {
-  const thema = `Falsch geliefert: ${was}`;
+const rueckrufMeldung = wert => (wert === 'falsch_geliefert' ? 'Falsch geliefert' : wert === 'muster_vermisst' ? MUSTER_VERMISST_THEMA : null);
+async function meldeMitRueckruf(orderId, art, was) {
+  const thema = `${rueckrufMeldung(art)}: ${was}`;
   try {
     await orgSchreiben('/api/kunden/rueckrufe', { orderId, status: 'offen', thema });
   } catch (e) {
@@ -297,7 +301,7 @@ async function meldeFalschlieferung(orderId, was) {
     return false;
   }
   kunden.rueckrufe = null;   // Rueckrufliste und Heute holen den neuen Eintrag
-  return setzeSchritt(orderId, 'notiz', { notiz: `${thema} – Kunde anrufen`, meldung: 'Falsch geliefert eingetragen – der Kunde steht in der Rückrufliste' });
+  return setzeSchritt(orderId, 'notiz', { notiz: `${thema} – Kunde anrufen`, meldung: `${rueckrufMeldung(art)} eingetragen – der Kunde steht in der Rückrufliste` });
 }
 
 // Textvorschlag "Muster nicht verfuegbar": einmal je Sitzung vom Server (Vorlage des Inhabers oder eingebauter Vorschlag).
@@ -387,6 +391,7 @@ function oeffneDialog(orderId, { nurErgebnis = false } = {}) {
     <fieldset class="zl-wahl"><legend>Was ist passiert?</legend>
       ${wahl.map(([w, t]) => radio(w, t)).join('')}
       ${nurErgebnis ? '' : radio('notiz', 'Nur eine Notiz festhalten', ' class="zl-wahl-trenner"')}
+      ${nurErgebnis || istNurLesend() || art !== 'muster' ? '' : radio('muster_vermisst', 'Kunde vermisst sein Muster – nachfragen')}
       ${nurErgebnis || istNurLesend() ? '' : radio('falsch_geliefert', 'Falsch geliefert – Kunde anrufen')}
       ${!nurErgebnis && letzterWert ? radio(`zurueck:${letzterWert}`, `„${letzter.label}“ zurücknehmen (war ein Versehen)`) : ''}
       ${!nurErgebnis && hatSchritte ? radio('zurueckAufOffen', 'Alles zurück auf „noch zu bestellen“ (z. B. versehentlich „bestellt“ geklickt)') : ''}
@@ -408,14 +413,14 @@ function oeffneDialog(orderId, { nurErgebnis = false } = {}) {
     const daten = new FormData(form);
     const wert = String(daten.get('schritt') || '');
     const notiz = String(daten.get('notiz') || '').trim() || null;
-    if (['notiz', 'falsch_geliefert'].includes(wert) && !notiz) { toast(wert === 'notiz' ? 'Bitte die Notiz eintragen' : 'Bitte eintragen, was falsch geliefert wurde', 'warn'); form.querySelector('#zlNotiz').focus(); return; }
+    if ((wert === 'notiz' || rueckrufMeldung(wert)) && !notiz) { toast(wert === 'notiz' ? 'Bitte die Notiz eintragen' : wert === 'muster_vermisst' ? 'Bitte eintragen, was der Kunde sagt' : 'Bitte eintragen, was falsch geliefert wurde', 'warn'); form.querySelector('#zlNotiz').focus(); return; }
     // Die angekreuzten Farben stehen in der Notiz; ohne Farbe muss der Freitext sie nennen.
     const nvMuster = wert === 'muster_nicht_verfuegbar' ? daten.getAll('nvMuster').map(String) : null;
     if (nvMuster && !nvMuster.length && !notiz) { toast('Bitte die betroffenen Farben ankreuzen oder in der Notiz nennen', 'warn'); form.querySelector('textarea').focus(); return; }
     const knopf = form.querySelector('[type=submit]');
     knopf.disabled = true;
-    if (wert === 'falsch_geliefert') {
-      if (await meldeFalschlieferung(orderId, notiz)) $('#dialogRoot').innerHTML = ''; else knopf.disabled = false;
+    if (rueckrufMeldung(wert)) {
+      if (await meldeMitRueckruf(orderId, wert, notiz)) $('#dialogRoot').innerHTML = ''; else knopf.disabled = false;
       return;
     }
     if (wert === 'zurueckAufOffen' || wert.startsWith('herkunft:')) {

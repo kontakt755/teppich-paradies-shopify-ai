@@ -221,9 +221,64 @@ function abJeStueck(zeilen, { zuschlagArt }) {
   return gelesen(positionen, total);
 }
 
+// ------------------------------------------------------------------ Belege mit Vorgangsbloecken ("Pos. 00500", "Warenwert")
+
+const POS_KOPF = /^\s*Pos\.\s*(\d{3,})\*?(?=\s|$)(.*)$/;
+// Menge (fehlt bei Pauschalen), Einheit, Preis, Betrag EUR - am Zeilenende.
+const POS_BETRAG = /(?:^|\s)(?:(\d[\d.]*(?:,\d+)?)\s+)?(m2|m²|qm|lfm|lfdm|m|St|Stk|Stck|kg|Pak|Rol|Rll|Eimer|Ktn|Sack)\.?\s+(-?[\d.]+,\d{2,4})\s+(-?[\d.]+,\d{2})\s*EUR\s*$/i;
+/** Vorgangsnummer im Kopf eines Blocks ("VORGANG: 0101", "Vorgang : KD777/0101"): nur die Ziffern, ohne fuehrende Nullen. */
+const VORGANG_ZEILE = /\bvorgang\s*:?\s*(?:[A-Z]{0,4}\d*\/)?(\d{2,})(?!\d)/i;
+
+/**
+ * Sammelrechnung oder AB mit einem Block je Vorgang: jede Position beginnt mit "Pos. <Nummer>", die Betragszeile steht
+ * auf dieser Zeile (Rechnung) oder darunter (AB); eine wiederholte Betragszeile am Ende der Position zaehlt nicht.
+ * Jede Position merkt sich ihren Vorgang; die Kennung ist "<Vorgang>/<Positionsnummer>", damit Rechnung und AB
+ * desselben Vorgangs Position fuer Position zusammenfinden. Positionen ohne Betrag (Lademittel, Hinweise) zaehlen nicht.
+ * Ein Seitenumbruch zwischen Kopf und Bezeichnung schiebt den Seitenkopf dazwischen ("… Seite 2" bis zur Spaltenzeile):
+ * der ist keine Bezeichnung, sonst wuerde aus einem Zuschlag eine Ware.
+ */
+function vorgangsBloecke(zeilen, { zuschlagArt }) {
+  const roh = [];
+  let vorgang = null;
+  let total = null;
+  let seitenkopf = false;
+  for (const z of zeilen) {
+    let m;
+    if ((m = /^\s*Warenwert\s*:?\s*(-?[\d.]+,\d{2})/i.exec(z))) { total = num(m[1]); break; }
+    if ((m = VORGANG_ZEILE.exec(z))) vorgang = m[1].replace(/^0+(?=\d)/, '');
+    if ((m = POS_KOPF.exec(z))) {
+      seitenkopf = false;
+      roh.push({ nr: m[1], vorgang, betragZeile: POS_BETRAG.test(m[2]) ? m[2] : null, text: null });
+      continue;
+    }
+    const p = roh.at(-1);
+    if (!p) continue;
+    if (POS_BETRAG.test(z)) { p.betragZeile ??= z; continue; }
+    if (/\bSeite\s+\d+\s*$/.test(z)) seitenkopf = true;
+    if (seitenkopf) { if (/^\s*Bezeichnung\b.*\bBetrag\s*$/.test(z)) seitenkopf = false; continue; }
+    if (!p.text && /[A-Za-zÄÖÜäöüß]{4,}/.test(z) && !/:\s*$/.test(z)) p.text = glatt(z);
+  }
+  const positionen = [];
+  for (const p of roh) {
+    if (!p.betragZeile) continue;
+    const m = POS_BETRAG.exec(p.betragZeile);
+    const menge = m[1] ? num(m[1]) : 1;
+    const preis = num(m[3]);
+    const betrag = num(m[4]);
+    if (!nah(menge * preis, betrag, 0.01 + menge * 0.002)) return unlesbar('Menge × Preis geht in einer Position nicht auf');
+    const art = zuschlagArt(p.text);
+    const kennung = `${p.vorgang ?? ''}/${p.nr.replace(/^0+(?=\d)/, '')}`;
+    positionen.push(art
+      ? { ...position({ art, betrag, text: p.text || `Pos. ${p.nr}` }, [kennung]), vorgang: p.vorgang }
+      : { ...position({ menge, preis, betrag, text: p.text || `Pos. ${p.nr}` }, [kennung]), vorgang: p.vorgang });
+  }
+  return gelesen(positionen, total);
+}
+
 // ------------------------------------------------------------------ Erkennen
 
 const LAYOUTS = [
+  [[/^\s*Pos\.\s*\d{3,}\*?(?:\s|$)/m, /\bvorgang\s*:/i, /^\s*Warenwert\s*:/im], vorgangsBloecke],
   [[/^\s*Pos\.\s+Positionsdetail\s*$/m, /\bMaterial:\s/], abJeFlaeche],
   [[/Auftrags\s*-\s+Pos\.\s+Kundenreferenz\s+Qualität/, /Positionen gesamt:/], rechnungJeFlaeche],
   [[/^\s*Pos\.\s+Artikel\s*Menge\s+Einzelpreis\s+Betrag\s*$/m], verklebteSpalten],

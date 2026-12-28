@@ -1,14 +1,28 @@
 #!/usr/bin/env node
 
+/**
+ * Prueft den Teppich-Schnappschuss und die Entwurfsgruppen vom September 2026.
+ * Beide Dateien enthalten Lieferantendaten und liegen deshalb nur in der privaten Ablage
+ * (domains/lieferanten/AUSGELAGERT.md). Exit 0 = in Ordnung, 1 = Fehler in den Daten,
+ * 2 = Datei fehlt, nichts geprueft.
+ */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const file = path.join(root, 'domains/lieferanten/teppiche/import-snapshot-2026-09.json');
+const privat = process.env.TP_PRIVAT_DIR || path.join(os.homedir(), 'teppich-paradies-analyse');
+const ordner = path.join(privat, 'lieferantendaten/domains/lieferanten/teppiche');
+const file = path.join(ordner, 'import-snapshot-2026-09.json');
+const groupsFile = path.join(ordner, 'draft-product-groups-2026-09.json');
+
+const fehlt = [file, groupsFile].filter((f) => !fs.existsSync(f));
+if (fehlt.length) {
+  console.error(`NICHT GEPRUEFT: ${fehlt.map((f) => path.basename(f)).join(', ')} fehlt unter ${ordner}. Siehe domains/lieferanten/AUSGELAGERT.md.`);
+  process.exit(2);
+}
+
 const snapshot = JSON.parse(fs.readFileSync(file, 'utf8'));
-const groupsFile = path.join(root, 'domains/lieferanten/teppiche/draft-product-groups-2026-09.json');
-const fail = (message) => { throw new Error(`Import snapshot: ${message}`); };
+const fail = (message) => { console.error(`Import snapshot: ${message}`); process.exit(1); };
 
 if (snapshot.write_status !== 'dry-run snapshot; no Shopify mutation') fail('unexpected write status');
 if (snapshot.items.length !== 660) fail(`expected 660 items, found ${snapshot.items.length}`);
@@ -57,7 +71,7 @@ for (const image of imageFiles) {
   if (path.isAbsolute(image) || image.split(/[\\/]/).includes('..')) fail(`unsafe image path ${image}`);
 }
 
-if (fs.existsSync(groupsFile)) {
+{
   const groups = JSON.parse(fs.readFileSync(groupsFile, 'utf8')).products;
   if (groups.length !== 76) fail(`product groups ${groups.length}`);
   const fixedSkus = new Set(snapshot.items.filter(item => item.unit === 'stk' && !/Wunschmaß/i.test(item.source_name)).map(item => item.sku));

@@ -105,6 +105,7 @@ export const ERLEDIGT_LABEL = Object.freeze({
   'nachfassen-einzeln': 'Muster nachgefasst', 'laden-aufgabe-erledigt': 'Laden-Aufgaben erledigt', 'laden-telefonisch': 'Mails und Hinweise erledigt',
   'laden-aufgabe': 'Laden-Aufgaben angelegt', 'liefertermin-mail': 'Liefertermine mitgeteilt', 'liefertermin-absprache': 'Liefertermine abgesprochen',
   'musterlager-abgang': 'Muster aus dem Lager genommen', 'lexware-nachfassen': 'Angebote nachgefasst', 'avis-mail': 'Lieferavis verschickt',
+  'storno-erledigt': 'Stornos vom Lieferanten erledigt',
 });
 /** Nicht als Arbeit zaehlen: Lesen, Uebernehmen, Uebergeben selbst. */
 const OHNE = new Set(['laden-zustaendig', 'laden-uebergabe', 'laden-uebergabe-gelesen', 'aktualisierung-start']);

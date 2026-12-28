@@ -25,7 +25,7 @@ import { parseRoute } from './kern/router.mjs';
 import { renderThemeButton } from './kern/thema.mjs';
 import { loadData, loadAgentRuns, refresh, renderSyncChip } from './kern/daten.mjs';
 import { registriereAnsichten, registriereNachZeichnen, render } from './kern/render.mjs';
-import { registriereNavZaehler, zeichneDashboards } from './kern/navigation.mjs';
+import { registriereNavZaehler, zeichneDashboards, blendeNavOhneAnsichtAus } from './kern/navigation.mjs';
 import { kunden } from './ansichten/kunden/gemeinsam.mjs';
 import { viewEinkauf } from './ansichten/einkauf.mjs';
 import { viewLexikon } from './ansichten/lexikon.mjs';
@@ -40,6 +40,7 @@ import { viewAkquise } from './ansichten/akquise.mjs';
 import { viewHausverwaltungen } from './ansichten/hausverwaltungen.mjs';
 import { viewAusschreibungen } from './ansichten/ausschreibungen.mjs';
 import { viewOnlineshop } from './ansichten/onlineshop.mjs';
+import { viewSeo } from './ansichten/seo.mjs';
 import { viewSonderposten } from './ansichten/sonderposten.mjs';
 import { viewBildrechte } from './ansichten/bildrechte.mjs';
 import { viewSocial } from './ansichten/social.mjs';
@@ -67,10 +68,11 @@ import { starteNachOben } from './bausteine/nach-oben.mjs';
 import { kundenMenueZahl } from './lib/serviceanfragen.mjs';
 import { faelleFuerMenue } from './ansichten/kunden/faelle.mjs';
 
-const VIEWS = { heute: viewHeute, zuschnitt: viewZuschnitt, laden: viewLaden, post: viewPost, prozesse: viewProzesse, fotos: viewFotos, sonderposten: viewSonderposten, akquise: viewAkquise, hausverwaltungen: viewHausverwaltungen, ausschreibungen: viewAusschreibungen, onlineshop: viewOnlineshop, bildrechte: viewBildrechte, social: viewSocial, team: viewTeam, hilfe: viewHilfe, organisation: viewOrganisation, shopwache: viewShopwache, arbeit: viewArbeit, freigaben: viewFreigaben, bereiche: viewBereiche, insights: viewInsights, dolmetscher: viewDolmetscher, aktivitaet: viewAktivitaet, einkauf: viewEinkauf, kunden: viewKunden, lexikon: viewLexikon, ratgeber: viewRatgeber };
+const VIEWS = { heute: viewHeute, zuschnitt: viewZuschnitt, laden: viewLaden, post: viewPost, prozesse: viewProzesse, fotos: viewFotos, sonderposten: viewSonderposten, akquise: viewAkquise, hausverwaltungen: viewHausverwaltungen, ausschreibungen: viewAusschreibungen, onlineshop: viewOnlineshop, seo: viewSeo, bildrechte: viewBildrechte, social: viewSocial, team: viewTeam, hilfe: viewHilfe, organisation: viewOrganisation, shopwache: viewShopwache, arbeit: viewArbeit, freigaben: viewFreigaben, bereiche: viewBereiche, insights: viewInsights, dolmetscher: viewDolmetscher, aktivitaet: viewAktivitaet, einkauf: viewEinkauf, kunden: viewKunden, lexikon: viewLexikon, ratgeber: viewRatgeber };
 
 async function init() {
   registriereAnsichten(VIEWS);
+  blendeNavOhneAnsichtAus(VIEWS);
   registriereNachZeichnen(() => { zeichneDatenstand(); zeichneBestellWarten(); });
   document.addEventListener('click', bestellWartenKlick);
   // Zaehler in der Navigation: nur, was ohnehin geladen ist - kein eigener Abruf dafuer.

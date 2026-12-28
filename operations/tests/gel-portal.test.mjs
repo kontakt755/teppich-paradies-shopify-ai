@@ -1,12 +1,18 @@
 // Erfundene Kunden, kein Netz: fetch und Schluesselbund sind ersetzt.
+import '../../scripts/test-kein-netz.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { gelKandidat, gelLauf, gelHochladen, leseGelJournal, gelMeldungenQuittieren, gelMeldungenPortion, alsWin1252 } from '../lib/gel-portal.mjs';
+import { inspect } from 'node:util';
+import { gelKandidat, gelLauf, gelHochladen, leseGelJournal, gelMeldungenQuittieren, gelMeldungenPortion, alsWin1252, gelPasswort, leseGelZugang, GEL_PORTAL } from '../lib/gel-portal.mjs';
+import { gelAbholungLauf, gelListeHolen } from '../lib/gel-abholung.mjs';
 
 const jetzt = new Date('2026-12-09T10:00:00Z');
+// Erfundene Anmeldeangaben; die echten stehen nur in der privaten Konfiguration.
+const ZUGANG = Object.freeze({ depot: '901', kunde: '90011', benutzer: 'Testkonto Beispiel' });
+const KONFIG = JSON.stringify({ aktiv: true, ...ZUGANG });
 const privat = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gel-portal-'));
 const auftrag = (extra = {}) => ({
   id: 'gid://shopify/Order/1', name: '#9001', datum: '2026-12-09T08:00:00Z',
@@ -58,7 +64,7 @@ test('Lauf ohne Schalter: nur CSV ablegen, nichts hochladen, einmal je Bestellun
 test('Lauf mit Schalter: hochgeladen genau einmal; abgelehnte Anmeldung sperrt weitere Versuche', async () => {
   const dir = privat();
   fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), '{"aktiv": true}');
+  fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), KONFIG);
   const k = gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt });
   let hoch = 0;
   await gelLauf({ privat: dir, kandidaten: [k], hochladen: async () => { hoch += 1; }, passwortLesen: () => 'x', jetzt });
@@ -68,7 +74,7 @@ test('Lauf mit Schalter: hochgeladen genau einmal; abgelehnte Anmeldung sperrt w
 
   const dir2 = privat();
   fs.mkdirSync(path.join(dir2, 'sekretaer'), { recursive: true });
-  fs.writeFileSync(path.join(dir2, 'sekretaer', 'gel-portal-konfig.json'), '{"aktiv": true}');
+  fs.writeFileSync(path.join(dir2, 'sekretaer', 'gel-portal-konfig.json'), KONFIG);
   let versuche = 0;
   const ablehnen = async () => { versuche += 1; throw new Error('GEL-Anmeldung abgelehnt (HTTP 200)'); };
   await gelLauf({ privat: dir2, kandidaten: [k], hochladen: ablehnen, passwortLesen: () => 'x', jetzt });
@@ -101,24 +107,25 @@ test('Hochladen: Anmeldung mit Depot und Kundennummer, Upload mit Sitzungscookie
     if (url.includes('shipmentimport_ajax.jsp?a=store&id=1')) return new Response('<r><status>OK</status><snr>1775550999</snr><sid>9</sid></r>', { status: 200 });
     return new Response('unerwartet', { status: 404 });
   };
-  const r = await gelHochladen({ csv: 'a;b', dateiname: 'x.csv', passwort: 'geheim', fetchImpl });
+  const r = await gelHochladen({ csv: 'a;b', dateiname: 'x.csv', zugang: ZUGANG, passwort: 'geheim', fetchImpl });
   assert.deepEqual(r.sendungsnummern, ['1775550999']);
   assert.ok(aufrufe.some(a => a.url.includes('a=store&id=1')), 'SPEICHERN muss aufgerufen werden');
   assert.ok(!aufrufe.some(a => /freig|release/i.test(a.url)), 'nie freigeben');
   const login = new URLSearchParams(aufrufe[0].opt.body);
-  assert.equal(login.get('depot'), '177');
-  assert.equal(login.get('knr'), '22627');
+  assert.equal(login.get('depot'), ZUGANG.depot);
+  assert.equal(login.get('knr'), ZUGANG.kunde);
+  assert.equal(login.get('username'), ZUGANG.benutzer);
   assert.equal(aufrufe[1].opt.headers.cookie, 'JSESSIONID=abc');
   assert.ok(aufrufe[1].opt.body.get('shipment_data_file_name'));
 
   const abgelehnt = async () => new Response('Login-Informationen inkorrekt', { status: 200, headers: { 'set-cookie': 'JSESSIONID=x' } });
-  await assert.rejects(gelHochladen({ csv: 'a', dateiname: 'x.csv', passwort: 'p', fetchImpl: abgelehnt }), /Anmeldung abgelehnt/);
+  await assert.rejects(gelHochladen({ csv: 'a', dateiname: 'x.csv', zugang: ZUGANG, passwort: 'p', fetchImpl: abgelehnt }), /Anmeldung abgelehnt/);
 
   // Vorschau ohne gueltige Zeile: nicht als hochgeladen werten.
   const ohneZeile = async (url) => (url.endsWith('/gel/dologinCustomer') ? new Response('', { status: 302, headers: { location: '/gel/customer/start.jsp', 'set-cookie': 'JSESSIONID=abc' } })
     : url.endsWith('/SShipmentUpload') ? new Response('', { status: 302, headers: { location: 'shipmentimport_display.jsp' } })
       : new Response('<td id="sts_1" class="backgroundRed invalid">Fehler</td>Anzahl Sendungsdaten: 1', { status: 200 }));
-  await assert.rejects(gelHochladen({ csv: 'a', dateiname: 'x.csv', passwort: 'p', fetchImpl: ohneZeile }), /keine importierbare Zeile/);
+  await assert.rejects(gelHochladen({ csv: 'a', dateiname: 'x.csv', zugang: ZUGANG, passwort: 'p', fetchImpl: ohneZeile }), /keine importierbare Zeile/);
 });
 
 // ----- Luecken vom 10.12.2026: Weg ueber Kettler, Alter, Sonderform, Regel 205 cm ---------------------------------
@@ -172,7 +179,7 @@ test('Kandidat: Sonderform als Rechteck (Obergrenze) mit Hinweis; ohne Dicke kei
 test('Lauf: fehlende Daten und Anlegen werden genau einmal gemeldet', async () => {
   const dir = privat();
   fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), '{"aktiv":true}');
+  fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), KONFIG);
   const ohne = gelKandidat({ auftrag: auftrag(), roh, datenFuer: () => ({ ...daten(), gewichtGm2: null }), jetzt });
   const r1 = await gelLauf({ privat: dir, kandidaten: [ohne], passwortLesen: () => 'x', hochladen: async () => { throw new Error('darf nicht'); }, jetzt });
   assert.match(r1.meldungen.join(), /#9001: GEL-Sendung noch nicht angelegt, es fehlt: Gesamtgewicht/);
@@ -190,7 +197,7 @@ test('Lauf: fehlende Daten und Anlegen werden genau einmal gemeldet', async () =
 test('Lauf: Netzfehler vor dem Speichern wird wiederholt (hoechstens drei Mal), unterbrochener Upload nie', async () => {
   const dir = privat();
   fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), '{"aktiv":true}');
+  fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), KONFIG);
   const k = gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt });
   let n = 0;
   const netz = async () => { n += 1; throw Object.assign(new Error('fetch failed'), { wiederholbar: true }); };
@@ -206,7 +213,7 @@ test('Lauf: Netzfehler vor dem Speichern wird wiederholt (hoechstens drei Mal), 
   // Dienst stirbt mitten im Upload: "hochladen" bleibt stehen, kein zweiter Versuch, eine Meldung.
   const dir2 = privat();
   fs.mkdirSync(path.join(dir2, 'sekretaer'), { recursive: true });
-  fs.writeFileSync(path.join(dir2, 'sekretaer', 'gel-portal-konfig.json'), '{"aktiv":true}');
+  fs.writeFileSync(path.join(dir2, 'sekretaer', 'gel-portal-konfig.json'), KONFIG);
   fs.writeFileSync(path.join(dir2, 'sekretaer', 'gel-portal.json'), JSON.stringify({ version: 1, sendungen: { [k.orderId]: { bestellung: '#9001', stand: k.stand, status: 'hochladen', datei: 'x.csv' } } }));
   let hoch = 0;
   const r = await gelLauf({ privat: dir2, kandidaten: [k], passwortLesen: () => 'x', hochladen: async () => { hoch += 1; }, jetzt });
@@ -219,7 +226,7 @@ test('Lauf: Netzfehler vor dem Speichern wird wiederholt (hoechstens drei Mal), 
 test('Lauf: abgelehnte Anmeldung der Abholung sperrt auch den Upload', async () => {
   const dir = privat();
   fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), '{"aktiv":true}');
+  fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), KONFIG);
   fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-abholung.json'), JSON.stringify({ version: 1, sendungen: {}, anmeldungAbgelehnt: '2026-12-09T09:00:00Z' }));
   let hoch = 0;
   const k = gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt });
@@ -230,7 +237,7 @@ test('Lauf: abgelehnte Anmeldung der Abholung sperrt auch den Upload', async () 
 test('Lauf: beim Speichern abgebrochen bleibt fuer immer gesperrt, auch nach geaenderter Bestellung', async () => {
   const dir = privat();
   fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), '{"aktiv":true}');
+  fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), KONFIG);
   const k = gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt });
   let n = 0;
   const r = await gelLauf({ privat: dir, kandidaten: [k], passwortLesen: () => 'x', jetzt, hochladen: async () => { n += 1; throw Object.assign(new Error('Zeitlimit'), { unklar: true }); } });
@@ -255,7 +262,7 @@ test('Hochladen: 5xx vor dem Speichern ist wiederholbar, Abbruch beim Speichern 
       if (/display/.test(url)) return bei === 'vorschau' ? antwort(502) : antwort(200, vorschau);
       throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
     };
-    try { await gelHochladen({ csv: 'x', dateiname: 'x.csv', passwort: 'p', fetchImpl }); return null; } catch (e) { return e; }
+    try { await gelHochladen({ csv: 'x', dateiname: 'x.csv', zugang: ZUGANG, passwort: 'p', fetchImpl }); return null; } catch (e) { return e; }
   };
   assert.equal((await lauf('upload')).wiederholbar, true);
   assert.equal((await lauf('vorschau')).wiederholbar, true);
@@ -296,14 +303,14 @@ test('CSV-Datei und Upload: dieselben Windows-1252-Bytes', async () => {
     if (url.includes('a=store&id=1')) return new Response('<r><status>OK</status><snr>1</snr></r>', { status: 200 });
     return new Response('unerwartet', { status: 404 });
   };
-  await gelHochladen({ csv: k.csv, dateiname: datei, passwort: 'p', fetchImpl });
+  await gelHochladen({ csv: k.csv, dateiname: datei, zugang: ZUGANG, passwort: 'p', fetchImpl });
   assert.deepEqual(hochgeladen, bytes, 'von Hand hochgeladene Datei = automatischer Upload');
 });
 
 test('Lauf: fehlendes Passwort verhindert nur den Upload, die Bestellungen dahinter laufen weiter', async () => {
   const dir = privat();
   fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), '{"aktiv": true}');
+  fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), KONFIG);
   const mitCsv = gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt });
   const ohneTelefon = gelKandidat({ auftrag: auftrag({ id: 'gid://shopify/Order/2', name: '#9002' }), roh: { ...roh, shippingAddress: { ...roh.shippingAddress, phone: null } }, datenFuer: daten, jetzt });
   const ohneGewicht = gelKandidat({ auftrag: auftrag({ id: 'gid://shopify/Order/3', name: '#9003' }), roh, datenFuer: () => ({ ...daten(), gewichtGm2: null }), jetzt });
@@ -333,4 +340,224 @@ test('Meldungen: Portion passt in eine Nachricht, nichts geht verloren', () => {
   assert.ok(teil.join('\n').length <= 3500);
   assert.deepEqual(teil, viele.slice(0, teil.length));
   assert.equal(gelMeldungenPortion(['y'.repeat(9000)]).length, 1);
+});
+
+// ----- Anmeldeangaben nur aus der privaten Konfiguration -----------------------------------------------------------
+
+test('Anmeldeangabe fehlt: Fehler mit Feldname, kein Portalaufruf und kein Ersatzwert', async () => {
+  assert.deepEqual(['depot', 'kunde', 'benutzer'].filter(f => f in GEL_PORTAL), [], 'keine Angabe fest im Code');
+  let aufrufe = 0;
+  const fetchImpl = async () => { aufrufe += 1; return new Response('', { status: 200 }); };
+  for (const feld of ['depot', 'kunde', 'benutzer']) {
+    for (const wert of [undefined, '', '  ', null, {}]) {
+      // eslint-disable-next-line no-await-in-loop
+      await assert.rejects(gelHochladen({ csv: 'a', dateiname: 'x.csv', zugang: { ...ZUGANG, [feld]: wert }, passwort: 'p', fetchImpl }), (e) => {
+        assert.equal(e.message, `GEL-Zugang unvollständig: in gel-portal-konfig.json fehlt ${feld}`);
+        assert.equal(e.wiederholbar, false);
+        return true;
+      });
+    }
+  }
+  await assert.rejects(gelHochladen({ csv: 'a', dateiname: 'x.csv', passwort: 'p', fetchImpl }), /fehlt depot, kunde, benutzer$/);
+  assert.equal(aufrufe, 0);
+});
+
+test('Lauf ohne vollstaendige Anmeldeangaben: ein Fehler, kein Upload, kein Versuch verbraucht; danach laeuft es weiter', async () => {
+  const dir = privat();
+  fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
+  const datei = path.join(dir, 'sekretaer', 'gel-portal-konfig.json');
+  fs.writeFileSync(datei, JSON.stringify({ aktiv: true, depot: ZUGANG.depot, benutzer: ZUGANG.benutzer }));
+  const kandidaten = [1, 2].map(n => gelKandidat({ auftrag: auftrag({ id: `gid://shopify/Order/${n}`, name: `#900${n}` }), roh, datenFuer: daten, jetzt }));
+  const gefragt = []; const hoch = [];
+  const lauf = () => gelLauf({ privat: dir, kandidaten, jetzt, passwortLesen: z => { gefragt.push(z); return 'x'; }, hochladen: async (o) => { hoch.push(o); return { sendungsnummern: ['1'] }; } });
+  const r = await lauf();
+  assert.deepEqual(r.fehler, ['GEL-Zugang unvollständig: in gel-portal-konfig.json fehlt kunde']);
+  assert.deepEqual([gefragt.length, hoch.length], [0, 0], 'weder Schluesselbund noch Portal');
+  const j = leseGelJournal(dir);
+  assert.deepEqual(Object.values(j.sendungen).map(e => [e.status, e.versuche]), [['csv-bereit', undefined], ['csv-bereit', undefined]]);
+  assert.equal(j.anmeldungAbgelehnt, undefined);
+  fs.writeFileSync(datei, KONFIG);
+  assert.equal((await lauf()).hochgeladen, 2);
+  assert.deepEqual(gefragt, [{ ...ZUGANG }]);
+  assert.deepEqual(hoch.map(o => o.zugang), [{ ...ZUGANG }, { ...ZUGANG }]);
+});
+
+test('Anmeldeangabe fehlt: eine Meldung je Stoerung mit Feldname, auch ohne wartende Sendung; nie ein Wert', async () => {
+  const dir = privat();
+  fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
+  const schreibe = konfig => fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), JSON.stringify(konfig));
+  const lauf = () => gelLauf({ privat: dir, kandidaten: [], jetzt, passwortLesen: () => assert.fail('Schluesselbund'), hochladen: async () => assert.fail('Portal') });
+  const { kunde, ...ohneKunde } = ZUGANG;
+  // Schalter aus: niemand wartet auf das Portal, also auch keine Meldung.
+  schreibe({ aktiv: false, ...ohneKunde });
+  assert.deepEqual((await lauf()).meldungen, []);
+  schreibe({ aktiv: true, ...ohneKunde });
+  const { meldungen } = await lauf();
+  assert.equal(meldungen.length, 1);
+  assert.match(meldungen[0], /^GEL-Zugang unvollständig: in gel-portal-konfig\.json fehlt kunde – /);
+  for (const wert of Object.values(ZUGANG)) assert.ok(!meldungen[0].includes(wert));
+  assert.deepEqual((await lauf()).meldungen, meldungen, 'nicht zugestellt: dieselbe Meldung bleibt, keine zweite');
+  gelMeldungenQuittieren(dir, meldungen);
+  assert.deepEqual((await lauf()).meldungen, [], 'zugestellt: im naechsten Takt still');
+  // Behoben und spaeter wieder kaputt: das ist eine neue Stoerung.
+  schreibe({ aktiv: true, ...ohneKunde, kunde });
+  assert.deepEqual((await lauf()).meldungen, []);
+  schreibe({ aktiv: true, ...ohneKunde });
+  assert.equal((await lauf()).meldungen.length, 1);
+  // Gesperrte Anmeldung ist schon gemeldet und der ernstere Fall.
+  const dir2 = privat();
+  fs.mkdirSync(path.join(dir2, 'sekretaer'), { recursive: true });
+  fs.writeFileSync(path.join(dir2, 'sekretaer', 'gel-portal-konfig.json'), JSON.stringify({ aktiv: true, ...ohneKunde }));
+  fs.writeFileSync(path.join(dir2, 'sekretaer', 'gel-portal.json'), JSON.stringify({ version: 1, sendungen: {}, anmeldungAbgelehnt: '2026-12-09T09:00:00Z' }));
+  assert.deepEqual((await gelLauf({ privat: dir2, kandidaten: [], jetzt })).meldungen, []);
+});
+
+test('Konfiguration kaputt: Meldung ohne Dateiinhalt, kein Upload', async () => {
+  const dir = privat();
+  fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
+  const datei = path.join(dir, 'sekretaer', 'gel-portal-konfig.json');
+  let aufrufe = 0;
+  const k = gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt });
+  for (const kaputt of [`{"kunde": ${ZUGANG.benutzer}}`, ZUGANG.kunde + ZUGANG.benutzer, KONFIG.slice(0, -1), `${KONFIG}${ZUGANG.kunde}`]) {
+    fs.writeFileSync(datei, kaputt);
+    // eslint-disable-next-line no-await-in-loop
+    const r = await gelLauf({ privat: dir, kandidaten: [k], jetzt, passwortLesen: () => { aufrufe += 1; return 'x'; }, hochladen: async () => { aufrufe += 1; } });
+    assert.deepEqual(r.fehler, ['gel-portal-konfig.json nicht lesbar: kein gültiges JSON']);
+    assert.deepEqual(r.meldungen, ['gel-portal-konfig.json nicht lesbar: kein gültiges JSON – bis das behoben ist, wird nichts hochgeladen und kein Abholauftrag erkannt.'], 'eine Meldung, auch nach mehreren Takten');
+    assert.throws(() => leseGelZugang(dir), { message: 'gel-portal-konfig.json nicht lesbar: kein gültiges JSON' });
+  }
+  assert.equal(aufrufe, 0);
+});
+
+test('Passwort fehlt: eine Meldung je Stoerung aus Upload und Abholung zusammen, zurueckgesetzt, sobald es wieder da ist', async () => {
+  const dir = privat();
+  fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), KONFIG);
+  const k = gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt });
+  let pw = null; let gefragt = 0;
+  const passwortLesen = () => { gefragt += 1; return pw; };
+  const upload = (kandidaten = []) => gelLauf({ privat: dir, kandidaten, jetzt, passwortLesen, hochladen: async () => ({ sendungsnummern: ['1'] }) });
+  const abholung = () => gelAbholungLauf({ privat: dir, jetzt, erzwingen: true, auftraege: [], statusAlle: {}, passwortLesen, listeHolen: async () => [] });
+  await upload();
+  assert.equal(gefragt, 0, 'ohne Anlass keine Abfrage im Schluesselbund');
+  assert.deepEqual((await abholung()).fehler, ['GEL-Passwort fehlt im Schlüsselbund']);
+  const { meldungen } = await upload([k]);
+  assert.deepEqual(meldungen, ['GEL-Passwort fehlt im Schlüsselbund – bis das behoben ist, wird nichts hochgeladen und kein Abholauftrag erkannt.']);
+  gelMeldungenQuittieren(dir, meldungen);
+  await abholung();
+  assert.deepEqual((await upload([k])).meldungen, [], 'zugestellt: still');
+  pw = 'x';
+  await abholung();
+  assert.equal(leseGelJournal(dir).zugangGemeldet, undefined);
+  pw = null;
+  await abholung();
+  assert.equal((await upload()).meldungen.length, 1, 'neue Stoerung');
+  pw = 'x';
+  assert.equal((await upload([k])).hochgeladen, 1);
+  assert.equal(leseGelJournal(dir).zugangGemeldet, undefined, 'auch der Upload setzt zurueck');
+});
+
+test('kein Wert aus Zugangsdatei oder Schluesselbund in Fehler, Meldung, Journal oder Konsole', async (t) => {
+  const GEHEIM = { depot: 'PLATZHALTER-D1', kunde: 'PLATZHALTER-K2', benutzer: 'PLATZHALTER B3+ä' };
+  const PW = 'PLATZHALTER/P4 (x)';
+  const formen = [...Object.values(GEHEIM), PW].flatMap(w => [w, encodeURIComponent(w), new URLSearchParams({ w }).toString().slice(2)]);
+  const alleWerte = formen.join(' | ');
+  const konsole = [];
+  for (const art of ['log', 'info', 'warn', 'error', 'debug']) t.mock.method(console, art, (...a) => { konsole.push(a); });
+  const ok = () => new Response('', { status: 302, headers: { location: '/gel/customer/x.jsp', 'set-cookie': 'JSESSIONID=x' } });
+  const vorschau = '<td id="sts_1" class="valid"></td><td id="sts_1_idx">1</td>';
+  // Das Portal wirft die Angaben an jeder Stelle zurueck, an der ein Fehler entstehen kann.
+  const portale = {
+    netz: async () => { throw new TypeError(`fetch failed ${alleWerte}`, { cause: new Error(alleWerte) }); },
+    nurUrsache: async () => { throw new TypeError('fetch failed', { cause: new Error(alleWerte) }); },
+    abgelehnt: async () => new Response(`inkorrekt ${alleWerte}`, { status: 200, headers: { 'set-cookie': 'x=1' } }),
+    speichern: async (url) => (String(url).includes('a=store') ? new Response(Buffer.from(`<status>FEHLER</status><error>${formen.join(' ')}</error>`, 'latin1')) : String(url).endsWith('x.jsp') ? new Response(vorschau) : ok()),
+    liste: async (url) => { if (String(url).includes('dologin')) return ok(); throw new Error(`Seite ${alleWerte}`); },
+  };
+  const k = gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt });
+  const ausgaben = [];
+  for (const [name, fetchImpl] of Object.entries(portale)) {
+    const dir = privat();
+    fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), JSON.stringify({ aktiv: true, ...GEHEIM }));
+    /* eslint-disable no-await-in-loop -- nacheinander, je Portal ein eigener Ordner */
+    const ab = await gelAbholungLauf({ privat: dir, jetzt, erzwingen: true, auftraege: [], statusAlle: {}, passwortLesen: () => PW, listeHolen: o => gelListeHolen({ ...o, fetchImpl }) });
+    assert.equal(ab.fehler.length, 1, name);
+    fs.rmSync(path.join(dir, 'sekretaer', 'gel-abholung.json'));
+    const r = await gelLauf({ privat: dir, kandidaten: [k], jetzt, passwortLesen: () => PW, hochladen: o => gelHochladen({ ...o, fetchImpl }) });
+    const direkt = await gelHochladen({ csv: 'a', dateiname: 'x.csv', zugang: GEHEIM, passwort: PW, fetchImpl }).catch(e => e);
+    assert.ok(direkt instanceof Error, name);
+    if (name === 'netz') assert.equal(direkt.wiederholbar, true, 'Netzfehler bleibt wiederholbar');
+    /* eslint-enable no-await-in-loop */
+    ausgaben.push(name, inspect([ab, r, direkt], { depth: 9 }), fs.readFileSync(path.join(dir, 'sekretaer', 'gel-portal.json'), 'utf8'));
+  }
+  // Je ein Feld fehlt oder hat den falschen Typ, die uebrigen tragen Werte; dazu kaputte Dateien.
+  const kaputt = [...Object.keys(GEHEIM).flatMap(f => [{ ...GEHEIM, [f]: '' }, { ...GEHEIM, [f]: { x: GEHEIM[f] } }]).map(z => JSON.stringify({ aktiv: true, ...z })), GEHEIM.benutzer, `{"aktiv": true, "benutzer": ${GEHEIM.benutzer}}`];
+  for (const inhalt of kaputt) {
+    const dir = privat();
+    fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), inhalt);
+    // eslint-disable-next-line no-await-in-loop
+    const r = await gelLauf({ privat: dir, kandidaten: [k], jetzt, passwortLesen: () => PW, hochladen: async () => assert.fail('Portal') });
+    assert.equal(r.meldungen.length, 1);
+    // eslint-disable-next-line no-await-in-loop
+    const ab = await gelAbholungLauf({ privat: dir, jetzt, erzwingen: true, auftraege: [], statusAlle: {}, passwortLesen: () => PW, listeHolen: async () => assert.fail('Portal') }).catch(e => e);
+    ausgaben.push(inspect([r, ab], { depth: 9 }), fs.readFileSync(path.join(dir, 'sekretaer', 'gel-portal.json'), 'utf8'));
+  }
+  // execFileSync nennt im Fehler den ganzen Aufruf samt Konto.
+  assert.equal(gelPasswort({ benutzer: GEHEIM.benutzer, ausfuehren: () => { throw new Error(`Command failed: security -a ${GEHEIM.benutzer}`); } }), null);
+  assert.deepEqual(konsole, []);
+  assert.doesNotMatch(ausgaben.join('\n'), /PLATZHALTER/i);
+  assert.match(ausgaben.join('\n'), /\[benutzer\]/);
+});
+
+test('Zugangswert steckt im Fehlertext: eingestuft wird am Original, ausgegeben ohne Wert', async () => {
+  const k = gelKandidat({ auftrag: auftrag(), roh, datenFuer: daten, jetzt });
+  const ordner = (zugang) => {
+    const dir = privat();
+    fs.mkdirSync(path.join(dir, 'sekretaer'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'sekretaer', 'gel-portal-konfig.json'), JSON.stringify({ aktiv: true, ...zugang }));
+    return dir;
+  };
+  const journalText = dir => fs.readFileSync(path.join(dir, 'sekretaer', 'gel-portal.json'), 'utf8');
+  const lauf = (dir, passwort, fetchImpl) => gelLauf({ privat: dir, kandidaten: [k], jetzt, passwortLesen: () => passwort, hochladen: o => gelHochladen({ ...o, fetchImpl }) });
+  /* eslint-disable no-await-in-loop -- nacheinander */
+  // Serverfehler beim Import: dreimal versuchen, auch wenn die Depotnummer wie der Statuscode aussieht.
+  for (const status of [500, 503]) {
+    const zugang = { ...ZUGANG, depot: String(status) };
+    const fetchImpl = async url => (String(url).includes('dologin') ? new Response('', { status: 302, headers: { location: '/x', 'set-cookie': 'x=1' } }) : new Response('', { status }));
+    const direkt = await gelHochladen({ csv: 'a', dateiname: 'x.csv', zugang, passwort: 'p', fetchImpl }).catch(e => e);
+    assert.deepEqual([direkt.wiederholbar, direkt.unklar, direkt.message], [true, false, 'GEL-Import nicht angenommen (HTTP [depot])']);
+    const dir = ordner(zugang);
+    const laeufe = [];
+    for (const [versuche, stand] of [[1, 'csv-bereit'], [2, 'csv-bereit'], [3, 'import-fehler']]) {
+      laeufe.push(await lauf(dir, 'p', fetchImpl));
+      const e = leseGelJournal(dir).sendungen[k.orderId];
+      assert.deepEqual([e.versuche, e.status], [versuche, stand]);
+    }
+    assert.match(laeufe[2].meldungen.join(), /GEL-Import fehlgeschlagen/);
+    assert.doesNotMatch(inspect([direkt, laeufe], { depth: 9 }) + journalText(dir), new RegExp(`(?<!\\d)${status}(?!\\d)`));
+  }
+  // Abgelehnte Anmeldung sperrt immer (Kontosperre), auch wenn das Passwort ein Wort aus der Meldung ist.
+  const ablehnen = async () => { aufrufe += 1; return new Response('inkorrekt', { status: 200, headers: { 'set-cookie': 'x=1' } }); };
+  let aufrufe = 0;
+  const dir = ordner(ZUGANG);
+  for (let i = 0; i < 2; i += 1) await lauf(dir, 'abgelehnt', ablehnen);
+  assert.ok(leseGelJournal(dir).anmeldungAbgelehnt);
+  const dir2 = ordner(ZUGANG);
+  for (let i = 0; i < 2; i += 1) {
+    const r = await gelAbholungLauf({ privat: dir2, jetzt, erzwingen: true, auftraege: [], statusAlle: {}, passwortLesen: () => 'abgelehnt', listeHolen: o => gelListeHolen({ ...o, fetchImpl: ablehnen }) });
+    assert.doesNotMatch(r.fehler.join(), /abgelehnt/);
+  }
+  assert.equal(aufrufe, 2, 'je Weg genau ein Anmeldeversuch');
+  /* eslint-enable no-await-in-loop */
+});
+
+test('Schluesselbund: Konto kommt aus der Konfiguration, ohne Konto keine Abfrage', () => {
+  const aufrufe = [];
+  const ausfuehren = (...a) => { aufrufe.push(a); return 'geheim\n'; };
+  assert.equal(gelPasswort({ ...ZUGANG, ausfuehren }), 'geheim');
+  assert.equal(aufrufe[0][1][aufrufe[0][1].indexOf('-a') + 1], ZUGANG.benutzer);
+  assert.equal(gelPasswort({ ausfuehren }), null);
+  assert.equal(aufrufe.length, 1);
 });

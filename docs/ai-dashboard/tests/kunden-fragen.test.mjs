@@ -50,9 +50,9 @@ test('Tagesliste: heute Gefragte bleiben abgehakt stehen und zaehlen mit, auch w
 });
 
 test('Suche: Bestellnummer mit oder ohne #, Name in beliebiger Reihenfolge, ohne Akzente', () => {
-  const m = liste([zeile(1, { name: 'Vanessa Schulze' }), zeile(2, { name: 'Jürgen Groß' }), zeile(3)]);
-  assert.deepEqual(sucheFragen(m, 'Vanessa Schulze').map(z => z.orderNames[0]), ['#1001']);
-  assert.deepEqual(sucheFragen(m, 'schulze vanessa').map(z => z.orderNames[0]), ['#1001']);
+  const m = liste([zeile(1, { name: 'Erika Beispiel' }), zeile(2, { name: 'Jürgen Groß' }), zeile(3)]);
+  assert.deepEqual(sucheFragen(m, 'Erika Beispiel').map(z => z.orderNames[0]), ['#1001']);
+  assert.deepEqual(sucheFragen(m, 'beispiel erika').map(z => z.orderNames[0]), ['#1001']);
   assert.deepEqual(sucheFragen(m, '1002').map(z => z.orderNames[0]), ['#1002']);
   assert.deepEqual(sucheFragen(m, '#1003').map(z => z.orderNames[0]), ['#1003']);
   assert.deepEqual(sucheFragen(m, 'jurgen gross').map(z => z.orderNames[0]), ['#1002']);
@@ -93,10 +93,10 @@ test('Ansicht: Suche oben, dann "Heute fragen" mit Ein-Klick-Knoepfen; die volle
 });
 
 test('Ansicht: Suche zeigt Treffer mit denselben Knoepfen, sonst den Weg zur Kundensuche', () => {
-  const m = liste([zeile(1, { name: 'Vanessa Schulze' }), zeile(2)]);
-  const treffer = ansicht(m, 'aq=vanessa');
+  const m = liste([zeile(1, { name: 'Erika Beispiel' }), zeile(2)]);
+  const treffer = ansicht(m, 'aq=erika');
   const suchteil = treffer.slice(0, treffer.indexOf('fragen-tag'));
-  assert.match(suchteil, /Vanessa Schulze/);
+  assert.match(suchteil, /Erika Beispiel/);
   assert.match(suchteil, /data-fragen-ergebnis="nicht_erreicht"/);
   const keiner = ansicht(m, 'aq=Niemand');
   assert.match(keiner, /„Niemand“ steht nicht auf der Liste/);
@@ -105,10 +105,10 @@ test('Ansicht: Suche zeigt Treffer mit denselben Knoepfen, sonst den Weg zur Kun
 
 test('Mail: nur offene Kunden, Telefon nur wenn freigegeben, Link je Kunde zum Eintragen', () => {
   const ohne = zeile(2, { telefon: null });
-  const m = liste([zeile(1, { name: 'Vanessa Schulze', beratungOffen: true }), ohne]);
+  const m = liste([zeile(1, { name: 'Erika Beispiel', beratungOffen: true }), ohne]);
   const mail = kundenFragenMail(heuteFragen(m, { jetzt: JETZT }), { jetzt: JETZT, link: 'https://cc.example.invalid/' });
   assert.equal(mail.betreff, 'Heute 2 Kunden nach ihren Mustern fragen (Di, 20.01.)');
-  assert.match(mail.text, /1\. Vanessa Schulze {2}· {2}Bestellung #1001\n {3}Anrufen: \+49301/);
+  assert.match(mail.text, /1\. Erika Beispiel {2}· {2}Bestellung #1001\n {3}Anrufen: \+49301/);
   assert.match(mail.text, /hat um Rückruf gebeten/);
   assert.match(mail.text, /2\. Testkunde 2[^\n]*\n {3}Kein Anruf: Rückfrage-Mail im Dashboard öffnen/);
   assert.match(mail.text, /Ergebnis eintragen: https:\/\/cc\.example\.invalid\/#\/kunden\?tab=anrufe&aq=1001/);

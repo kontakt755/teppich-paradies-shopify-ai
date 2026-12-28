@@ -202,8 +202,12 @@ export function pruefeAuftrag(roh, verzeichnis, { alterMs = 0 } = {}) {
   return { auftrag: { an, cc, betreff: roh.betreff.trim(), text: roh.text, anhaenge }, formular, git };
 }
 
+/** Fuer Beispiele reservierte Adressen (RFC 2606): ein erfundenes Konto fragt nie bei einem echten Mailserver an. */
+const ERFUNDENES_KONTO = /(?:\.(?:invalid|test|example)|[@.]example\.(?:com|net|org))$/i;
+
 /** Legt eine fertige Nachricht (RFC 822) als Entwurf ab: APPEND in den Ordner mit \Drafts. */
 export async function entwurfAblegen(zugang, daten, { host = 'imap.gmail.com', port = 993, verbinden, zeitLimitMs = 120_000 } = {}) {
+  if (!verbinden && ERFUNDENES_KONTO.test(String(zugang?.benutzer ?? ''))) throw new Error('Erfundenes Konto: keine Verbindung zum Mailserver');
   const v = await verbinde({ host, port, verbinden, zeitLimitMs });
   try {
     await anmelden(v, zugang);

@@ -25,6 +25,7 @@ import { schreibeDatei } from '../lib/sekretaer.mjs';
 import {
   sammle, baueAbschnitte, rendereInhalt, rendereDatei, inhaltAusDatei, inhaltsHash, pruefeSperre, sperreMeldung,
   leseVersion, naechsteVersion, schreibeVersion, ziele, zweitZiel, waehleVaultDatei, istEigeneDatei,
+  entprelleDienste, leseDienstZustand, dienstZustandPfad,
 } from '../lib/stand-datei.mjs';
 
 const GIT_ZEITLIMIT_MS = 60_000;
@@ -54,8 +55,11 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
 
   const sammlung = await sammle({ privat, jetzt, home, agentsDir: deps.agentsDir }, deps.quellen || {});
   // Zwei Fassungen: der Vault zeigt alle Zeiten, die Werkbank nur Zeiten bei Stoerung oder veraltet (weniger Commits).
-  const abschnitte = baueAbschnitte(sammlung, { jetzt, zeiten: true });
-  const abschnitteWerkbank = baueAbschnitte(sammlung, { jetzt, zeiten: false });
+  // Entprellt wie der Sekretaer: ein einzelner Fehllauf steht als "ok, ein Fehllauf", nicht als "gestört".
+  const { zustand, kurz } = entprelleDienste(sammlung.dienste?.daten, leseDienstZustand(privat), jetzt);
+  if (!trocken && !sammlung.dienste?.fehler) schreibeDatei(dienstZustandPfad(privat), `${JSON.stringify(zustand, null, 2)}\n`);
+  const abschnitte = baueAbschnitte(sammlung, { jetzt, zeiten: true, kurz });
+  const abschnitteWerkbank = baueAbschnitte(sammlung, { jetzt, zeiten: false, kurz });
   // Einzelne Ausschreibungstitel mit Treffer sind schon ersetzt; was jetzt noch anschlaegt, stoppt den Lauf.
   const ausgelassen = abschnitte.reduce((n, a) => n + (a.ausgelassen || 0), 0);
 

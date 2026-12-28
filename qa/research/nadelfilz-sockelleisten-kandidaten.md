@@ -49,12 +49,11 @@ Beide Kandidaten sind bei Lieferant A selbst unter der Kategorie „Teppichböde
 gelistet und tragen Nutzungsklasse 33 (höchste Klasse, objekttauglich) — passt inhaltlich genau
 zur Zielkategorie.
 
-### Kandidat 1: Nadelvlies STRONG 733 (Bahnenware)
+### Kandidat 1: Nadelvlies Bahnenware
 
 - Quellseite: https://lieferant-a.example/de-DE/product/963719
-- Ursprünglicher Lieferant-A-Name: „Nadelvlies STRONG 733 200 cm Atelier 2030"
+- Ursprünglicher Lieferant-A-Name: nur in der privaten Ablage
 - Artikelnummer-Schema: `TEPM733L_{Farbcode}` (z. B. `TEPM733L_016` für Farbe 16)
-- Qualität (Großhandel-Bezeichnung): „Strong 733"
 - Preis: 27,90 €/m² (empf. brutto VK, live geprüft)
 - Breite: 200 cm (Bahnenware, kein 400/500cm wie bestehendes Teppichboden-Sortiment)
 - Technische Daten: Stärke 5 mm, Polmaterial 70% Polypropylen / 30% Polyamid,
@@ -65,12 +64,11 @@ zur Zielkategorie.
   88→528164, 89→528148, 120→528132, 142→528121, 180→528103, 181→528091
 - Beispielbild (Farbe 16): https://media.lieferant-a.example/original/1276795-8FXC-prod.JPG
 
-### Kandidat 2: Nadelvlies STRONG 966 Fliese 50x50cm (Teppichfliese)
+### Kandidat 2: Nadelvlies Teppichfliese 50x50cm
 
 - Quellseite: https://lieferant-a.example/de-DE/product/657388
-- Ursprünglicher Lieferant-A-Name: „Nadelvlies STRONG 966 Fliese 50x50cm Atelier 2030"
+- Ursprünglicher Lieferant-A-Name: nur in der privaten Ablage
 - Artikelnummer-Schema: `TEPSTR966_{Farbcode}` (z. B. `TEPSTR966_024` für Fb. 24)
-- Qualität: „Strong 966 Fliese"
 - Preis: 58,90 €/m² (live geprüft)
 - Format: Teppichfliese 50×50 cm — anderes Produktformat als bestehende Bahnenware,
   typisch für Objekteinsatz (einzeln austauschbare Fliesen)

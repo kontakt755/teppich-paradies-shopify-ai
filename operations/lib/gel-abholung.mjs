@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { GEL_PORTAL, gelAnmelden, gelPasswort, leseGelKonfig, leseGelJournal } from './gel-portal.mjs';
+import { GEL_PORTAL, gelAnmelden, gelPasswort, leseGelKonfig, leseGelZugang, leseGelJournal, gelPasswortMerken, gelFehlerOhneWerte, istAbgelehnt } from './gel-portal.mjs';
 import { positionKey } from './auftragsstatus.mjs';
 import { lieferwegVon } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
 
@@ -25,7 +25,8 @@ const zustandPfad = privat => path.join(privat, 'sekretaer', 'gel-abholung.json'
 export function leseAbholZustand(privat) {
   try { return JSON.parse(fs.readFileSync(zustandPfad(privat), 'utf8')); } catch (e) {
     if (e.code === 'ENOENT') return { version: 1, letzterAbruf: null, sendungen: {} };
-    throw new Error(`gel-abholung.json nicht lesbar: ${e.message}`);
+    // Nie e.message: bei kaputtem JSON zitiert Node darin den Dateiinhalt.
+    throw new Error(`gel-abholung.json nicht lesbar: ${e.code || 'kein gültiges JSON'}`);
   }
 }
 function schreibeZustand(privat, z) {
@@ -61,8 +62,11 @@ export function listenUrl(jetzt = new Date()) {
 }
 
 /** Anmelden und die Sendungen der letzten RUECKBLICK_TAGE lesen. Wirft bei jedem Zweifel. */
-export async function gelListeHolen({ passwort, fetchImpl = fetch, jetzt = new Date() }) {
-  const sitzung = await gelAnmelden({ passwort, fetchImpl });
+export async function gelListeHolen({ zugang, passwort, fetchImpl = fetch, jetzt = new Date() }) {
+  try { return await listeHolenRoh({ zugang, passwort, fetchImpl, jetzt }); } catch (e) { throw gelFehlerOhneWerte(e, { zugang, passwort }); }
+}
+async function listeHolenRoh({ zugang, passwort, fetchImpl, jetzt }) {
+  const sitzung = await gelAnmelden({ zugang, passwort, fetchImpl });
   const r = await fetchImpl(listenUrl(jetzt), { headers: { cookie: sitzung }, redirect: 'manual', signal: AbortSignal.timeout(30_000) });
   if (r.status !== 200) throw new Error(`GEL-Sendungsliste nicht lesbar (HTTP ${r.status})`);
   const html = Buffer.from(await r.arrayBuffer()).toString('latin1');
@@ -122,13 +126,16 @@ export async function gelAbholungLauf({ privat, auftraege, statusAlle, buchen, n
   const faellig = !z.letzterAbruf || jetzt.getTime() - Date.parse(z.letzterAbruf) >= ABSTAND_MIN * 60_000;
   if (!erzwingen && (!faellig || h < STUNDEN.von || h >= STUNDEN.bis)) return ergebnis;
   z.letzterAbruf = jetzt.toISOString();
-  const passwort = passwortLesen();
+  let zugang;
+  try { zugang = leseGelZugang(privat); } catch (e) { schreibeZustand(privat, z); ergebnis.fehler.push(e.message); return ergebnis; }
+  const passwort = passwortLesen(zugang);
+  gelPasswortMerken(privat, passwort);
   if (!passwort) { schreibeZustand(privat, z); ergebnis.fehler.push('GEL-Passwort fehlt im Schlüsselbund'); return ergebnis; }
   let zeilen;
-  try { zeilen = await listeHolen({ passwort, jetzt }); } catch (e) {
+  try { zeilen = await listeHolen({ zugang, passwort, jetzt }); } catch (e) {
     const m = String(e?.message || e).split('\n')[0];
     // Eine abgelehnte Anmeldung wird nie wiederholt (Kontosperre); zuruecksetzen nur von Hand.
-    if (/Anmeldung abgelehnt/.test(m)) z.anmeldungAbgelehnt = jetzt.toISOString();
+    if (istAbgelehnt(e)) z.anmeldungAbgelehnt = jetzt.toISOString();
     schreibeZustand(privat, z);
     ergebnis.fehler.push(m);
     return ergebnis;

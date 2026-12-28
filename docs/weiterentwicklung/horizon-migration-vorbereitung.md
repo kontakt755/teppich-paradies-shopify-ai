@@ -1,5 +1,8 @@
 # Horizon-4.x-Vorbereitung (Stand 17.12.2026, `main` 9123f9317)
 
+> **Überholt, nur noch Beleg.** Gearbeitet wird nach [horizon-umstellungsplan-2027-01.md](horizon-umstellungsplan-2027-01.md);
+> aktueller Stand in [horizon-migration.md](horizon-migration.md#stand-24122026-bis-zum-start). Zahlen hier sind vom 17.12.2026.
+
 Nur lesende Bestandsaufnahme zu Issue #2088 (Start 04.01.2027). Nichts migriert, nichts deployt.
 Den Plan (Dreiwege-Vergleich, Schritte V1–K4, Aufwand, Entscheidungen E1–E7) liefert
 `docs/weiterentwicklung/horizon-migration.md`; diese Datei prüft ihn gegen den heutigen Stand
@@ -33,7 +36,7 @@ Die größten sind die teuersten beim Zusammenführen:
 | 1317 | `templates/collection.teppichboden-sisal.json` | eigene (ohne Präfix) |
 | 1317 | `templates/collection.teppichboden-mittelflor.json` | eigene (ohne Präfix) |
 | 1186 | `templates/collection.teppichboden-buero-gewerbe.json` | eigene (ohne Präfix) |
-| 1106 | `templates/collection.teppichboden-nadelvlies.json` | Kern |
+| 1106 | `templates/collection.teppichboden-nadelvlies.json` | eigene (ohne Präfix) |
 | 1045 | `blocks/paket-auswahl.liquid` | eigene (ohne Präfix) |
 | 919 | `templates/collection.teppiche-reihen.json` | eigene (ohne Präfix) |
 | 838 | `assets/sticky-add-to-cart.js` | Kern |
@@ -44,19 +47,19 @@ Die größten sind die teuersten beim Zusammenführen:
 | 672 | `templates/product.einfassung.json` | eigene (ohne Präfix) |
 | 661 | `sections/treppenverlegun.liquid` | eigene (ohne Präfix) |
 | 660 | `blocks/color-swatch-picker.liquid` | eigene (ohne Präfix) |
-| 640 | `templates/collection.teppichboden.json` | Kern |
+| 640 | `templates/collection.teppichboden.json` | eigene (ohne Präfix) |
 | 621 | `sections/header-group.json` | Kern |
-| 605 | `templates/product.rolle.json` | Kern |
+| 605 | `templates/product.rolle.json` | eigene (ohne Präfix) |
 | 598 | `templates/product.fliese.json` | eigene (ohne Präfix) |
-| 580 | `sections/contact-form.liquid` | Kern |
+| 580 | `sections/contact-form.liquid` | eigene (ohne Präfix) |
 | 574 | `templates/product.teppich.json` | eigene (ohne Präfix) |
 | 553 | `templates/product.rolle-anfrage.json` | eigene (ohne Präfix) |
 | 545 | `snippets/header-drawer.liquid` | Kern |
 | 535 | `snippets/cart-products.liquid` | Kern |
 | 523 | `templates/product.wohnteppich.json` | eigene (ohne Präfix) |
 | 499 | `snippets/meta-tags.liquid` | Kern |
-| 496 | `sections/carrousell_custom.liquid` | Kern |
-| 476 | `templates/collection.teppichboden-wolle.json` | Kern |
+| 496 | `sections/carrousell_custom.liquid` | eigene (ohne Präfix), inzwischen gelöscht |
+| 476 | `templates/collection.teppichboden-wolle.json` | eigene (ohne Präfix) |
 
 Eigene Dateien ohne Präfix (z. B. `blocks/paket-auswahl.liquid`, `blocks/color-swatch-picker.liquid`,
 `sections/treppenverlegun.liquid`, `blocks/ai_gen_block_*`) kennt der Hersteller nicht; sie bleiben,
@@ -70,7 +73,7 @@ hängen aber an Kern-Mechanik (Ereignisse, Farbschemata, Kern-Snippets).
 | `cart:update` / `variant:update` / `discount:update` entfallen | Migration | **hoch** | Rechner, Zuschnitt, Mustergrenze, Kopf-Zähler, Kaufmessung stehen still **ohne Fehlermeldung**; kein Guard erkennt es |
 | Warenkorb-Drawer und Sticky-Kaufleiste neu (4.0.0) | Migration | **hoch** | `sticky-add-to-cart.js` (838 geänderte Zeilen), `cart-products`, `cart-summary` tragen Paketzeile, Leisten-Paket, Zuschnitt |
 | Preisanzeige `snippets/price.liquid` | Migration | **hoch** | €/m², Streichpreise, UVP-Prozent; kritische Änderung (Review) |
-| Galerie-Vorschau `aria-selected` → `aria-current` (w-312) | Migration, Schritt N1 | niedrig | löst sich nicht von selbst, 4.1.3 trägt `aria-selected` weiter; Liquid, JS, CSS zusammen |
+| Galerie-Vorschau `aria-selected` → `aria-current` (w-312) | im Code erledigt 05.12.2026 | niedrig | beim Kernwechsel erhalten: 4.5.1 setzt weiter `aria-selected`; Liquid, JS, CSS zusammen |
 | Kopf, Menü, Mega-Menü | Migration | mittel | `header-drawer` 545, `header-group.json` 621 eigene Zeilen |
 | Kollektion, Filter, Karte | Migration | mittel | `product-list`, `search-results`, `product-card`, `list-filter`; `product-title-truncation.js` entfällt im Kern, Abhängigkeit ungeprüft |
 | Produktseite | Migration | mittel | `product-information`, `buy-buttons`, `variant-main-picker`, `product-form.js` |

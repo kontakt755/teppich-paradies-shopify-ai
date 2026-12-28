@@ -5,9 +5,11 @@
  *
  * EIN Baustein fuer zwei Orte (Inhaber 2026-12-03, damit der Inhaber nicht der Engpass ist):
  *   - Inhaber: Abschnitt ganz oben unter "Entscheidungen" (ansichten/freigaben.mjs), alle Arten.
- *   - Mitarbeiter: Abschnitt auf "Heute" (ansichten/heute.mjs), nur "Einkauf klaeren" und "Antwort-Entwurf
- *     pruefen". Welche Arten ein Mitarbeiter bekommt, entscheidet der SERVER (operations/lib/freigabe-liste.mjs);
- *     hier wird nur gezeigt, was ankommt.
+ *   - Laden: Abschnitt auf "Heute" (ansichten/heute.mjs) und auf der Seite "Laden" (ansichten/laden.mjs), nur die
+ *     Arten der Mitarbeiter (Einkauf klaeren, Antwort-Entwurf pruefen, Nachlauf, Notiz an den Laden ...). Seit
+ *     23.12.2026 (Paket CC-ROLLEN-BAU) auch am Notzugang des Laden-PCs, nicht nur fuer die Rolle "mitarbeiter":
+ *     dort arbeiten alle mit dem Notzugang (Inhaber 23.12.: keine neuen Benutzer). Welche Arten ankommen, entscheidet
+ *     der SERVER (`/api/freigaben/liste?fuer=laden`, operations/lib/freigabe-liste.mjs quellenFuerAnsicht).
  * Die Zahl fliesst bewusst NICHT in die Menuezahl "Entscheidungen" (aktualisiereNavZahlen) ein: das waeren
  * zwei verschiedene Dinge.
  */
@@ -16,15 +18,17 @@ import { esc, since, ago, toast } from '../kern/helfer.mjs';
 import { fetchEinkauf, orgSchreiben } from '../kern/api.mjs';
 import { render } from '../kern/render.mjs';
 
-let liste = null;
-let listeLaden = false;
-let geladenAm = 0;
+/** Je Ansicht eine Liste: 'alle' (Entscheidungen) und 'laden' (Heute, Laden). */
+const listen = { alle: { liste: null, laedt: false, geladenAm: 0 }, laden: { liste: null, laedt: false, geladenAm: 0 } };
+const fach = fuer => listen[fuer === 'laden' ? 'laden' : 'alle'];
+/** "n weitere" bleibt beim Neuzeichnen auf, wenn es aufgeklappt war (Laden zeichnet mindestens alle 3 Minuten neu). */
+const restOffen = { alle: false, laden: false };
 /** Wie alt die Liste hoechstens ist, bevor sie im Hintergrund neu geholt wird: Kollegen uebernehmen Karten. */
 const NEU_LADEN_MS = 60 * 1000;
 /** Auf "Heute" (kompakt) erst die ersten Karten, der Rest einen Klick weiter. */
 const KOMPAKT_SICHTBAR = 5;
 /** Ansichten, die diese Liste zeigen und nach dem Laden neu gezeichnet werden. */
-const ANSICHTEN = ['freigaben', 'heute'];
+const ANSICHTEN = ['freigaben', 'heute', 'laden'];
 
 /** "lesen" bekommt die Liste nie (Server: 403); Inhaber, Mitarbeiter und der Notzugang (ohne Benutzer) schon. */
 export function darfVorbereitet() {
@@ -32,25 +36,39 @@ export function darfVorbereitet() {
   return !rolle || rolle === 'inhaber' || rolle === 'mitarbeiter';
 }
 
-/** Ist die angemeldete Rolle "mitarbeiter"? Nur sie sieht die Liste auf "Heute". */
+/** Ist die angemeldete Rolle "mitarbeiter"? */
 export const istMitarbeiter = () => state.session?.benutzer?.rolle === 'mitarbeiter';
 
-function ladeFreigabenListe() {
-  listeLaden = true;
-  return fetchEinkauf('/api/freigaben/liste').then(d => {
-    liste = d; geladenAm = Date.now();
+function ladeEine(fuer) {
+  const f = fach(fuer);
+  f.laedt = true;
+  return fetchEinkauf(fuer === 'laden' ? '/api/freigaben/liste?fuer=laden' : '/api/freigaben/liste').then(d => {
+    f.liste = d; f.geladenAm = Date.now();
   }).catch(() => { /* Die alte Liste bleibt stehen; beim naechsten Zeichnen wird neu versucht. */ })
     .finally(() => {
-      listeLaden = false;
+      f.laedt = false;
       if (ANSICHTEN.includes(state.route?.view)) render();
     });
 }
 
+/** Nach einem Klick: jede schon einmal geladene Liste neu holen (dieselbe Karte kann in beiden stehen). */
+function ladeFreigabenListe() {
+  const geladen = Object.keys(listen).filter(k => listen[k].liste);
+  return Promise.all((geladen.length ? geladen : ['alle']).map(ladeEine));
+}
+
 /** Laedt die Liste einmal und danach hoechstens alle 60 Sekunden neu (nur beim Zeichnen angestossen). */
-export function ensureFreigabenListe() {
-  if (listeLaden || !darfVorbereitet()) return;
-  if (liste && Date.now() - geladenAm < NEU_LADEN_MS) return;
-  ladeFreigabenListe();
+export function ensureFreigabenListe({ fuer = null } = {}) {
+  const f = fach(fuer);
+  if (f.laedt || !darfVorbereitet()) return;
+  if (f.liste && Date.now() - f.geladenAm < NEU_LADEN_MS) return;
+  ladeEine(fuer);
+}
+
+/** Offene Karten der Laden-Liste (fuer die Zeile auf Heute); null, solange nicht geladen. */
+export function vorbereitetOffen({ fuer = null } = {}) {
+  const l = fach(fuer).liste;
+  return l && l.verfuegbar !== false ? (l.offen || []).length : null;
 }
 
 /** Wortlaut der Karte "Lieferant hat geliefert" (gleich in operations/lib/freigabe-liste.mjs, ART_NACHLAUF.geliefert). */
@@ -146,11 +164,13 @@ function quellenWarnung(q) {
 }
 
 /**
- * Der Abschnitt. `kompakt` (Heute, Mitarbeiter): nichts, solange geladen wird oder nichts vorbereitet ist,
+ * Der Abschnitt. `kompakt` (Heute, Laden): nichts, solange geladen wird oder nichts vorbereitet ist,
  * und nur die ersten Karten sichtbar - auf "Heute" steht nur, was vom Normalfall abweicht.
+ * `fuer: 'laden'`: die Liste mit den Laden-Arten (siehe Kopf).
  */
-export function vorbereitetBlock({ kompakt = false } = {}) {
+export function vorbereitetBlock({ kompakt = false, fuer = null } = {}) {
   if (!darfVorbereitet()) return '';
+  const liste = fach(fuer).liste;
   if (!liste) return kompakt ? '' : '<p class="small muted">Vorbereitetes wird geladen …</p>';
   if (liste.verfuegbar === false) return `<section class="card"><p class="notice warn">Vorbereitetes konnte nicht geladen werden: ${esc(liste.hinweis || 'unbekannter Fehler')}</p></section>`;
   const offen = nachZustaendigkeit(liste.offen || []);
@@ -167,9 +187,17 @@ export function vorbereitetBlock({ kompakt = false } = {}) {
   return `<section class="card vorbereitet"><div class="card-head"><h2>Vorbereitet – nur noch prüfen (${offen.length})</h2>${meine ? `<span class="more">bei mir: ${meine}</span>` : (liste.erledigtHeute ? `<span class="more muted">heute abgehakt: ${liste.erledigtHeute}</span>` : '')}</div>
     ${fehler}${veraltet}
     ${sichtbar.length ? `<div class="rows">${sichtbar.map(freigabeZeile).join('')}</div>` : ''}
-    ${rest.length ? `<details class="vorbereitet-rest"><summary>${rest.length} weitere</summary><div class="rows">${rest.map(freigabeZeile).join('')}</div></details>` : ''}
+    ${rest.length ? `<details class="vorbereitet-rest" data-vorbereitet-rest="${fuer === 'laden' ? 'laden' : 'alle'}"${restOffen[fuer === 'laden' ? 'laden' : 'alle'] ? ' open' : ''}><summary>${rest.length} weitere</summary><div class="rows">${rest.map(freigabeZeile).join('')}</div></details>` : ''}
     ${stand}
   </section>`;
+}
+
+/** Toggle-Ereignis (ereignisse.mjs): Auf/Zu von "n weitere" merken. Gibt true zurueck, wenn es dieser Aufklapper war. */
+export function vorbereitetToggle(e) {
+  const d = e.target?.closest?.('details[data-vorbereitet-rest]');
+  if (!d) return false;
+  restOffen[d.dataset.vorbereitetRest === 'laden' ? 'laden' : 'alle'] = d.open;
+  return true;
 }
 
 const HAKEN_TEXT = { erledigt: 'erledigt', 'nicht-noetig': 'nicht nötig' };

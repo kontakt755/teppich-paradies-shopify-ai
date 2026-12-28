@@ -10,7 +10,7 @@
 import { darfUebernehmen } from './lib/eingabe.mjs';
 import { STATUS_BY_KEY, TRANSITIONS } from './lib/model.mjs';
 import { state } from './kern/zustand.mjs';
-import { $, toast } from './kern/helfer.mjs';
+import { $, schliesseHinweis, stehendeHinweise, toast } from './kern/helfer.mjs';
 import { logout } from './kern/sitzung.mjs';
 import { darfAnsicht, parseRoute, navigate, openTask, closeTask, setParam } from './kern/router.mjs';
 import { verbergeSuchbegriffe } from './lib/suchverweis.mjs';
@@ -39,6 +39,7 @@ import { kundenKlickBestellungen } from './ansichten/kunden/bestellungen.mjs';
 import { musterNachfassenKlick, musterNachfassenEingabe } from './ansichten/heute/muster-nachfassen.mjs';
 import { aufraeumenKlick } from './ansichten/heute/aufraeumen.mjs';
 import { kundenKlickAkte } from './ansichten/kunden.mjs';
+import { lexwareAenderung } from './ansichten/kunden/angebote.mjs';
 import { openOrgSchnell } from './ansichten/organisation/dialoge.mjs';
 import {
   orgKlickZuruecksetzen, orgKlickSchnell, orgKlick, orgAenderungAnhang, orgAenderungFeld, orgTaste,
@@ -48,6 +49,7 @@ import { fotosEreignisseBinden, fotosAenderung } from './ansichten/fotos.mjs';
 import { socialEingabe, socialAbsenden, socialKlick } from './ansichten/social.mjs';
 import { arbeitKlick } from './ansichten/arbeit.mjs';
 import { freigabenAbsenden, freigabenKlick } from './ansichten/freigaben.mjs';
+import { vorbereitetToggle } from './bausteine/vorbereitet-liste.mjs';
 import { akquiseKlick, akquiseAenderung } from './ansichten/akquise.mjs';
 import { hausverwaltungenKlick } from './ansichten/hausverwaltungen.mjs';
 import { dolmetscherKlick, dolmetscherEingabe, dolmetscherAenderung } from './ansichten/dolmetscher.mjs';
@@ -55,12 +57,13 @@ import { sonderpostenKlick } from './ansichten/sonderposten.mjs';
 import { ladeAktivitaetsdaten } from './ansichten/aktivitaet.mjs';
 import { ladenKlick, ladenAbsenden, ladenRouteAbgleichen, ladenNeuLaden } from './ansichten/laden.mjs';
 import { uebergabeKlick, uebergabeAbsenden, uebergabeEingabe, uebergabeRouteAbgleichen } from './bausteine/uebergabe.mjs';
-import { notizenVerwerfen, postKlick, postAbsenden, postEingabe, postRouteAbgleichen } from './ansichten/post.mjs';
+import { abmeldenErlaubt, notizenVerwerfen, postKlick, postAbsenden, postEingabe, postRouteAbgleichen } from './ansichten/post.mjs';
 import { prozesseKlick, prozesseEingabe, prozesseAbsenden, verwerfeProzessKontext } from './ansichten/prozesse.mjs';
 
 export function bindEvents() {
   // Aufklappbare Startseiten-Abschnitte merken sich Auf/Zu je Abschnitt (nicht je Aufgabe).
   document.addEventListener('toggle', e => {
+    if (vorbereitetToggle(e)) return;
     const d = e.target.closest?.('details[data-collapsible]');
     if (!d) return;
     try { localStorage.setItem(`tp-heute-${d.dataset.collapsible}`, d.open ? '1' : '0'); } catch {}
@@ -69,8 +72,10 @@ export function bindEvents() {
   document.addEventListener('submit', e => { if (versandVorbereitenAbsenden(e)) return; if (freigabenAbsenden(e)) return; if (musterlagerAbsenden(e)) return; if (prozesseAbsenden(e)) return; if (uebergabeAbsenden(e, state.route.view === 'laden' ? ladenNeuLaden : null)) return; if (ladenAbsenden(e)) return; if (postAbsenden(e)) return; socialAbsenden(e); });
   window.addEventListener('pagehide', verwerfeProzessKontext);
   window.addEventListener('tp-sitzung-beendet', verwerfeProzessKontext);
+  // Stehende Fehlerhinweise nennen Kunden ("Mail an …"): nach Sitzungsende nicht auf dem Bildschirm lassen.
+  window.addEventListener('tp-sitzung-beendet', () => stehendeHinweise()());
   document.addEventListener('click', e => {
-    if (e.target.closest('[data-abmelden]')) { verwerfeProzessKontext(); verwerfeVersandkosten(); notizenVerwerfen(); logout(); return; }
+    if (e.target.closest('[data-abmelden]')) { if (!abmeldenErlaubt()) return; verwerfeProzessKontext(); verwerfeVersandkosten(); notizenVerwerfen(); logout(); return; }
     if (versandkostenKlick(e)) return;
     if (versandVorbereitenKlick(e)) return;
     if (prozesseKlick(e)) return;
@@ -168,6 +173,7 @@ export function bindEvents() {
     if (orgAenderungAnhang(e)) return;
     if (teamAenderung(e)) return;
     if (akquiseAenderung(e)) return;
+    if (lexwareAenderung(e)) return;
     if (einkaufAenderungAblauf(e)) return;
     const el = e.target.closest('select[data-param]'); if (el) { setParam(el.dataset.param, el.value); return; }
     orgAenderungFeld(e);
@@ -204,7 +210,7 @@ export function bindEvents() {
   document.addEventListener('keydown', e => {
     const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#paletteRoot').children.length ? closePalette() : openPalette(); return; }
-    if (e.key === 'Escape') { if (mehrOffen()) schliesseMehr(); else if ($('#paletteRoot').children.length) closePalette(); else if ($('#dialogRoot').children.length) $('#dialogRoot').innerHTML = ''; else if (state.route.params.get('task')) closeTask(); return; }
+    if (e.key === 'Escape') { if (mehrOffen()) schliesseMehr(); else if ($('#paletteRoot').children.length) closePalette(); else if ($('#dialogRoot').children.length) $('#dialogRoot').innerHTML = ''; else if (state.route.params.get('task')) closeTask(); else schliesseHinweis(); return; }
     if (inField || $('#dialogRoot').children.length || $('#paletteRoot').children.length) return;
     if (e.key === '/') { e.preventDefault(); openPalette(); return; }
     // "n" wie neu: Schnellerfassung von jeder Seite aus.
@@ -236,7 +242,7 @@ export function bindEvents() {
   });
   $('#searchBtn').addEventListener('click', openPalette);
   $('#themeBtn')?.addEventListener('click', toggleTheme);
-  $('#sessionBtn').addEventListener('click', () => { verwerfeProzessKontext(); verwerfeVersandkosten(); notizenVerwerfen(); logout(); });
+  $('#sessionBtn').addEventListener('click', () => { if (!abmeldenErlaubt()) return; verwerfeProzessKontext(); verwerfeVersandkosten(); notizenVerwerfen(); logout(); });
   $('#meinPasswortBtn')?.addEventListener('click', openMeinPasswort);
   // Der Chip fuehrt in den Systemzustand - fuer Mitarbeiter gibt es dort nichts,
   // also fuehrt er sie auf die Startseite statt in eine leere Umleitung.

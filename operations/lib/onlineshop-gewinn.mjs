@@ -118,6 +118,8 @@ export function kostenAusBeleg(eintrag, tarife = {}) {
   const fl = x => x.toLocaleString('de-DE', { maximumFractionDigits: 2 });
   return {
     ware: r2(teile.ware), kettel: r2(teile.kettel), zuschlag: r2(teile.zuschlag), weg: r2(teile.versand), verschnitt,
+    // Flaeche laut Beleg fuer die Verschnitt-Zeile je Monat; null, wenn der Beleg keine nennt.
+    flaeche: qmV > 0 && qmB > 0 ? { verkauft: r2(qmV), berechnet: r2(qmB) } : null,
     kostenGeschaetzt: ungenau.size > 0,
     guete: BELEGT.has(eintrag.klasse) ? 'belegt' : 'geschaetzt',
     hinweise: [
@@ -243,6 +245,7 @@ export function gewinnJeKauf({ auftrag: offen, roh, warnungFuer, beleg = null, b
     orderId: auftrag.id, name: auftrag.name, datum: auftrag.datum, monat: (berlinTag(roh?.createdAt ?? auftrag.datum) ?? '').slice(0, 7),
     brutto: e.brutto, netto: e.netto, erstattetBrutto: e.erstattetBrutto, nettoNebenleistung,
     guete: rechenbar ? guete : 'unbekannt', gruende: [...new Set(gruende)], hinweise: [...new Set(hinweise)],
+    flaeche: ausBeleg?.flaeche ?? null,
     ware: null, verschnitt: null, kettel: null, zuschlag: null, weg: null, gebuehr: null, gebuehrGuete: null, rohertrag: null, quote: null,
     positionen,
   };
@@ -253,6 +256,23 @@ export function gewinnJeKauf({ auftrag: offen, roh, warnungFuer, beleg = null, b
     kostenGeschaetzt: guete !== 'belegt' || Boolean(ausBeleg?.kostenGeschaetzt),
     gebuehr: gebuehrBetrag, gebuehrGuete, rohertrag, quote: e.netto > 0 ? rohertrag / e.netto : null,
   };
+}
+
+/**
+ * Verschnitt eines Monats: nur Kaeufe, deren Beleg verkaufte und berechnete Flaeche nennt (die Schaetzung nimmt
+ * vorsichtig immer die volle Rollenbreite an und wuerde ihn zu gross zeigen). null, wenn kein Kauf eine Flaeche nennt.
+ * Je Position: `npm run -s verschnitt` (operations/lib/verschnitt.mjs).
+ */
+function verschnittImMonat(zeilen) {
+  const l = zeilen.filter(z => z.flaeche);
+  if (!l.length) return null;
+  const verkauft = summe(l.map(z => z.flaeche.verkauft));
+  // Kaeufe mit Mehrflaeche, deren Einkauf nicht rechenbar ist: nie als 0 Euro mitzaehlen, sondern nennen.
+  const mehrere = l.filter(z => z.flaeche.berechnet > z.flaeche.verkauft + 0.05);
+  const mitEuro = mehrere.filter(z => istZahl(z.verschnitt));
+  const ohneEuro = mehrere.length - mitEuro.length;
+  const mehr = summe(l.map(z => Math.max(0, z.flaeche.berechnet - z.flaeche.verkauft)));
+  return { kaeufe: l.length, verkauftM2: r2(verkauft), mehrM2: r2(mehr), anteil: mehr / verkauft, euro: mitEuro.length || !ohneEuro ? r2(summe(mitEuro.map(z => z.verschnitt))) : null, ohneEuro };
 }
 
 /** Kopf je Monat: Umsatz aller Kaeufe, Rohertrag nur ueber die rechenbaren - und wie viel das abdeckt. */
@@ -271,7 +291,7 @@ export function monatsKopf(zeilen) {
       monat, kaeufe: l.length, rechenbar: rechenbar.length, umsatzNetto: r2(umsatz), umsatzRechenbar: r2(umsatzRechenbar),
       anteilRechenbar: umsatz > 0 ? umsatzRechenbar / umsatz : null,
       rohertrag: rechenbar.length ? r2(rohertrag) : null, quote: umsatzRechenbar > 0 ? rohertrag / umsatzRechenbar : null,
-      verlust: rechenbar.filter(z => z.rohertrag < 0).length,
+      verlust: rechenbar.filter(z => z.rohertrag < 0).length, verschnitt: verschnittImMonat(l),
       belegt: l.filter(z => z.guete === 'belegt').length, geschaetzt: l.filter(z => z.guete === 'geschaetzt').length, unbekannt: l.filter(z => z.guete === 'unbekannt').length,
     };
   });

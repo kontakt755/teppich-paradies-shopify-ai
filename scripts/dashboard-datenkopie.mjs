@@ -26,6 +26,26 @@ const PRAEFIX = 'tp-dashboard-daten-';
 const NAME = /^tp-dashboard-daten-[A-Za-z0-9]{6}$/;
 const EIN_TAG_MS = 24 * 60 * 60 * 1000;
 
+/** Alle Links unterhalb eines Pfads (relativ), ohne ihnen zu folgen. */
+export function linksIn(pfad, rel = '') {
+  const st = fs.lstatSync(pfad);
+  if (st.isSymbolicLink()) return [rel || '.'];
+  return st.isDirectory() ? fs.readdirSync(pfad).flatMap(n => linksIn(path.join(pfad, n), path.join(rel, n))) : [];
+}
+
+/**
+ * Einen beschreibbaren Eintrag echt kopieren. Ist der Eintrag selbst ein Link, wird er aufgeloest. Links weiter innen
+ * laesst cpSync trotz dereference als Link stehen - Schreiben in die "Kopie" traefe dann das Original. Darum danach den
+ * Zielbaum durchgehen und bei jedem Link abbrechen (der Aufrufer loescht die Kopie, rmSync entfernt nur Links).
+ */
+export function eintragKopieren(quelle, ziel, name) {
+  const nach = path.join(ziel, name);
+  fs.mkdirSync(path.dirname(nach), { recursive: true });
+  fs.cpSync(path.join(quelle, name), nach, { recursive: true, dereference: true });
+  const links = linksIn(nach);
+  if (links.length) throw new Error(`${name} enthaelt ${links.length === 1 ? 'einen Link' : `${links.length} Links`} (${links.slice(0, 3).join(', ')}): Die Pruefkopie wuerde in den echten Ordner schreiben. Link in der Quelle durch eine echte Datei ersetzen.`);
+}
+
 export function datenkopieAnlegen(tmp = os.tmpdir()) {
   const ordner = fs.mkdtempSync(path.join(tmp, PRAEFIX));
   besitzSetzen(ordner, 'daten');

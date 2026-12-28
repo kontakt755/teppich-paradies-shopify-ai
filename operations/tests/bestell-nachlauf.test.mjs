@@ -40,7 +40,7 @@ test('Lesen ist streng: fremde Art, falsche Nummer und fremder Link kommen nicht
 
 test('Ableitung ohne Bestellungen ist leer und kennt nur die fuenf Arten', () => {
   assert.deepEqual(nachlaufEintraege({ bestellzeilen: [], statusAlle: {}, belegZeilen: [], jetzt: JETZT }), []);
-  assert.deepEqual([...NACHLAUF_KENNUNGEN].sort(), ['ab-abweichung', 'ab-fehlt', 'geliefert', 'ohne-mail', 'termin', 'verzug']);
+  assert.deepEqual([...NACHLAUF_KENNUNGEN].sort(), ['ab-abweichung', 'ab-fehlt', 'abholung-offen', 'geliefert', 'ohne-mail', 'termin', 'versand-fehlt', 'verzug']);
 });
 
 test('Freigabe-Liste: Karten je Bestellung, nicht abhakbar, übernehmbar, auch für Mitarbeiter', () => {

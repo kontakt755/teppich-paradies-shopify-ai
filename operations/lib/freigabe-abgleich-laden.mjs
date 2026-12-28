@@ -17,7 +17,7 @@ import { EIGENE_ABSENDER, ordnerAusList } from './zustellung-abgleich.mjs';
 const KERN_MIN = 12;
 
 const betreffKern = s => String(s ?? '').replace(/^(\s*(re|aw|antw)\s*:)+/i, '').replace(/\s+/g, ' ').trim().toLowerCase();
-const istWeiterleitung = s => /^(\s*(re|aw|antw)\s*:)*\s*(fwd?|wg|wtr)\s*:/i.test(String(s ?? ''));
+export const istWeiterleitung = s => /^(\s*(re|aw|antw)\s*:)*\s*(fwd?|wg|wtr)\s*:/i.test(String(s ?? ''));
 
 /**
  * @param {{ mailId: string, adresse: string|null, messageId: string|null, betreff: string, am: number }[]} mails  offene Kundenmails

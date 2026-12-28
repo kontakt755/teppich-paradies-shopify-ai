@@ -15,6 +15,7 @@ import { viewLieferantenVerzeichnis } from './einkauf/verzeichnis.mjs';
 import { viewVersandkosten } from './einkauf/versandkosten.mjs';
 import { viewVersandVorbereiten } from './einkauf/versand-vorbereiten.mjs';
 import { viewEinkaufMusterlager } from './einkauf/musterlager.mjs';
+import { viewAngebotBestelltexte, ensureBestelltexte, bestelltexteAktiv } from './einkauf/angebot-bestelltext.mjs';
 import { ensureBelege } from './einkauf/belege.mjs';
 
 export function viewEinkauf() {
@@ -29,17 +30,20 @@ export function viewEinkauf() {
   // mit ?af= oder ?auftrag= zeigen weiter die Lieferanten-Ansicht, die dort gemeint war.
   const p = state.route.params;
   const roh = p.get('tab') === 'bestellungen' ? 'lieferant' : p.get('tab');
-  const tab = ['lieferanten', 'ablauf', 'lieferant', 'musterlager', 'produktdaten', 'versand', 'versandkosten'].includes(roh) ? roh
+  const tab = ['lieferanten', 'ablauf', 'lieferant', 'musterlager', 'produktdaten', 'versand', 'versandkosten', 'angebot'].includes(roh) ? roh
     : (p.get('af') || p.get('auftrag') || p.get('lf')) ? 'lieferant' : 'ablauf';
   const tabs = [['lieferanten', 'Lieferanten'], ['ablauf', 'Je Auftrag'], ['lieferant', 'Je Lieferant'], ['musterlager', 'Musterlager'], ['produktdaten', 'Produktdaten'], ['versand', 'Versand'], ['versandkosten', 'Versandkosten']];
+  // "Aus Angebot" gibt es erst, wenn der Schalter auf dem Server an ist (Vorgabe: aus).
+  ensureBestelltexte();
+  if (bestelltexteAktiv()) tabs.splice(3, 0, ['angebot', 'Aus Angebot']);
   if(tab !== 'versandkosten') ensureAktualisierung();
   // Reiter "Lieferantenpost" entfernt (Inhaber 08.12.2026, wurde nicht genutzt). Die Belege laden weiter:
   // der AB-Dialog und die Storno-Ampel lesen sie, und der Postfach-Dienst hakt still ab.
   if(tab !== 'versandkosten') ensureBelege();
   const titel = tab === 'lieferanten' ? 'Lieferanten' : 'Bestellen';
-  const head = `<div class="page-head"><div><h1>${titel}</h1><p class="sub">${tab === 'versandkosten' ? 'Interne Versandkosten mit euren privaten Vertragskonditionen vergleichen.' : tab === 'versand' ? 'Hier machst du Pakete und Speditionsaufträge fertig, die wir selbst verschicken: Weg, Unterlagen, Sendungsnummer.' : tab === 'lieferanten' ? 'Hier öffnest du das Portal eines Lieferanten, rufst an oder siehst, was dort offen ist.' : 'Hier bestellst du beim Lieferanten – je Auftrag der nächste Schritt: bestellen, Ware annehmen, Kunde informieren.'}</p></div>
+  const head = `<div class="page-head"><div><h1>${titel}</h1><p class="sub">${tab === 'versandkosten' ? 'Interne Versandkosten mit euren privaten Vertragskonditionen vergleichen.' : tab === 'angebot' ? 'Hier kopierst du den Bestelltext für den Lieferanten aus einem angenommenen Lexware-Angebot.' : tab === 'versand' ? 'Hier machst du Pakete und Speditionsaufträge fertig, die wir selbst verschicken: Weg, Unterlagen, Sendungsnummer.' : tab === 'lieferanten' ? 'Hier öffnest du das Portal eines Lieferanten, rufst an oder siehst, was dort offen ist.' : 'Hier bestellst du beim Lieferanten – je Auftrag der nächste Schritt: bestellen, Ware annehmen, Kunde informieren.'}</p></div>
       <div class="head-actions">${['versandkosten', 'lieferanten'].includes(tab) ? '' : aktualisierenButton()}</div></div>
     <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" class="tab" role="tab" aria-selected="${tab === k}" data-param="tab" data-value="${k}">${esc(l)}</button>`).join('')}</div>`;
-  const body = tab === 'lieferanten' ? viewLieferantenVerzeichnis() : tab === 'versandkosten' ? viewVersandkosten() : tab === 'versand' ? viewVersandVorbereiten() : tab === 'ablauf' ? viewEinkaufAblauf() : tab === 'lieferant' ? viewEinkaufBestellungen() : tab === 'musterlager' ? viewEinkaufMusterlager() : viewEinkaufProduktdaten();
+  const body = tab === 'lieferanten' ? viewLieferantenVerzeichnis() : tab === 'angebot' ? viewAngebotBestelltexte() : tab === 'versandkosten' ? viewVersandkosten() : tab === 'versand' ? viewVersandVorbereiten() : tab === 'ablauf' ? viewEinkaufAblauf() : tab === 'lieferant' ? viewEinkaufBestellungen() : tab === 'musterlager' ? viewEinkaufMusterlager() : viewEinkaufProduktdaten();
   return head + body;
 }

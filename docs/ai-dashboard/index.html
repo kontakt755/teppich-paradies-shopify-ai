@@ -42,6 +42,7 @@
   <link rel="stylesheet" href="./stile/dolmetscher.css">
   <link rel="stylesheet" href="./stile/ausschreibungen.css">
   <link rel="stylesheet" href="./stile/onlineshop.css">
+  <link rel="stylesheet" href="./stile/seo.css">
   <link rel="stylesheet" href="./stile/muster.css">
   <link rel="stylesheet" href="./stile/bestellungen.css">
   <link rel="stylesheet" href="./stile/muster-packen.css">
@@ -49,6 +50,7 @@
   <link rel="stylesheet" href="./stile/fehler-melden.css">
   <link rel="stylesheet" href="./stile/bildrechte.css">
   <link rel="stylesheet" href="./stile/serviceanfragen.css">
+  <link rel="stylesheet" href="./stile/angebote-nachfassen.css">
   <link rel="stylesheet" href="./stile/verbrauch.css">
   <link rel="stylesheet" href="./stile/prozesse.css">
   <link rel="stylesheet" href="./stile/belege.css">
@@ -71,7 +73,12 @@
       <nav class="mainnav" id="mainnav" aria-label="Hauptnavigation">
         <!-- Shop-Kerngeschaeft in Arbeitsreihenfolge; weitere Bereiche bleiben geschlossen.
              data-mitarbeiter-weitere: beim Mitarbeiter unter "Weitere Bereiche" (kern/navigation.mjs). -->
-        <!-- Ganz oben, damit der Laden es zuerst sieht (Benutzer 13.11.2026). Ohne nav-haupt: am Handy im Blatt "Mehr". -->
+        <!-- Laden und Ladenpost ganz oben (Paket CC-ROLLEN-BAU, 23.12.2026): am Laden-PC arbeiten alle mit dem Notzugang
+             und fanden beide Seiten bisher nur per Lesezeichen. data-nav-ansicht: der Punkt erscheint nur, wenn es die
+             Ansicht gibt (kern/navigation.mjs blendeNavOhneAnsichtAus). Ohne nav-haupt: am Handy im Blatt "Mehr". -->
+        <a href="#/laden" data-nav="laden" data-nav-ansicht="laden"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500 5.500 5h13L20 9.500M4 9.500h16M4 9.500a2.700 2.700 0 0 0 5.300 0 2.700 2.700 0 0 0 5.400 0 2.700 2.700 0 0 0 5.300 0M5.500 12v7.500h13V12M10 19.500v-4.500h4v4.500"/></svg><span>Laden</span></a>
+        <a href="#/post" data-nav="post" data-nav-ansicht="post" data-nicht-lesen><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="5.500" width="17" height="13" rx="1.500"/><path d="m4 7 8 6 8-6"/></svg><span>Ladenpost</span></a>
+        <!-- Darunter, damit der Laden es frueh sieht (Benutzer 13.11.2026). Ohne nav-haupt: am Handy im Blatt "Mehr". -->
         <a href="#/zuschnitt" data-nav="zuschnitt"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.500" cy="6.500" r="2.500"/><circle cx="6.500" cy="17.500" r="2.500"/><path d="M8.500 8 20 18M8.500 16 20 6"/></svg><span>Noch zu schneiden</span><span class="nav-count" data-nav-zahl="zuschnitt" hidden></span></a>
         <a href="#/heute" data-nav="heute" class="nav-haupt"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4v-5h-6v5H5a1 1 0 0 1-1-1z"/></svg><span>Heute</span><span class="nav-count" data-nav-zahl="heute" hidden></span></a>
         <a href="#/kunden?tab=bestellungen&amp;bart=ware&amp;bsort=wichtigkeit" data-nav="kunden" data-nav-tab="bestellungen" class="nav-haupt"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg><span>Bestellungen</span><span class="nav-count" data-nav-zahl="bestellungen" hidden></span></a>
@@ -93,6 +100,7 @@
             <a href="#/hausverwaltungen" data-nav="hausverwaltungen"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 20V6l7-3v17M12 9h7v11M8 8v.2M8 12v.2M8 16v.2M15.5 13v.2M15.5 16.5v.2"/></svg><span>Hausverwaltungen</span></a>
             <a href="#/ausschreibungen" data-nav="ausschreibungen" data-nur-inhaber><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7"/></svg><span>Ausschreibungen</span></a>
             <a href="#/onlineshop" data-nav="onlineshop" data-nur-inhaber><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 16V11M10 16V7M14 16v-6M18 16V5"/></svg><span>Onlineshop</span></a>
+            <a href="#/seo" data-nav="seo" data-nur-inhaber><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6"/><path d="m15 15 5 5M8 12l2-2.500 1.500 1.500L13.500 8.500"/></svg><span>Google-Suche</span></a>
             <a href="#/sonderposten" data-nav="sonderposten"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.500h7.200l8.300 8.300a1.400 1.400 0 0 1 0 2l-4.700 4.700a1.400 1.400 0 0 1-2 0L4.500 11.200V4.500z"/><circle cx="8.300" cy="8.300" r="1.300"/></svg><span>Sonderposten</span></a>
             <a href="#/bildrechte" data-nav="bildrechte" data-nicht-mitarbeiter><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="5" width="17" height="14" rx="1.500"/><circle cx="9" cy="10" r="1.600"/><path d="m4 17.500 5-4.500 3.500 3 3-2.500 4.500 4"/></svg><span>Bildrechte</span></a>
             <a href="#/social" data-nav="social" data-nicht-mitarbeiter data-nicht-lesen><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="17.500" cy="6" r="2.500"/><circle cx="6.500" cy="12" r="2.500"/><circle cx="17.500" cy="18" r="2.500"/><path d="m8.700 10.800 6.600-3.600M8.700 13.200l6.600 3.600"/></svg><span>Social Media</span></a>

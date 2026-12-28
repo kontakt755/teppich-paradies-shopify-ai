@@ -64,13 +64,15 @@ export function aendereKettelversand(dir, payload, { auftrag, statusAlle, actor,
       if(ids.length>1 && p.zusammenGerollt!==true) throw new Error('Gemeinsames Rollen und sichere Verpackung vor Ort bestätigen.');
       for(const k of ['laenge','breite','hoehe','gewicht','warenwert']) if(typeof p[k]!=='number'||!Number.isFinite(p[k])||p[k]<(k==='warenwert'?0:Number.MIN_VALUE)) throw new Error('Gemessene Packmaße, Bruttogewicht und Warenwert vollständig angeben.');
       if(p.laenge<p.breite||p.breite<p.hoehe) throw new Error('Packmaße absteigend angeben: Länge ≥ Breite ≥ Höhe.');
-      if(p.gemessen!==true) throw new Error('Fertige Rolle einschließlich Verpackung messen und wiegen.');
+      if(p.gemessen!==true) throw new Error('Fertige Rolle einschließlich Verpackung messen und die Maße bestätigen.');
       if(!/^\d{4}-\d{2}-\d{2}$/.test(p.datum||'')||new Date(p.datum).toISOString().slice(0,10)!==p.datum) throw new Error('Gültiges Versanddatum erforderlich.');
       const id=text(p.id,80)||'pack-'+a.revision;
       if(a.pakete.some(x=>x.id!==id && x.positionen.some(x=>ids.includes(x)))) throw new Error('Ein Teppich ist bereits einem anderen Packstück zugeordnet.');
       const vorher=a.pakete.find(x=>x.id===id);
       if(vorher?.schein) throw new Error('Packstück mit vorhandenem Versandschein ist gesperrt. Vor einer Änderung den Schein im Versandportal klären.');
-      const paket={id,positionen:ids,laenge:p.laenge,breite:p.breite,hoehe:p.hoehe,gewicht:p.gewicht,warenwert:p.warenwert,datum:p.datum,gemessen:true,zusammenGerollt:ids.length>1,am,von:actor};
+      // gemessen gilt nur fuer die Masse. Ob das Gewicht berechnet oder selbst eingetragen ist, steht getrennt daneben;
+      // ohne Angabe (alte Datensaetze, alter Browser-Stand) bleibt das Feld weg, statt etwas zu behaupten.
+      const paket={id,positionen:ids,laenge:p.laenge,breite:p.breite,hoehe:p.hoehe,gewicht:p.gewicht,warenwert:p.warenwert,datum:p.datum,gemessen:true,...(typeof p.gewichtGeschaetzt==='boolean'?{gewichtGeschaetzt:p.gewichtGeschaetzt}:{}),zusammenGerollt:ids.length>1,am,von:actor};
       a.pakete=[...a.pakete.filter(x=>x.id!==id),paket];
     } else if (payload.aktion==='paketEntfernen') {
       const p=a.pakete.find(x=>x.id===payload.paketId);

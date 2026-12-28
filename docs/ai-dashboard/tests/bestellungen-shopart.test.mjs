@@ -22,7 +22,7 @@ function zeile(id, arten = [false], staende = [], extra = {}) {
   const statusAlle = Object.fromEntries(staende.map((status, i) => [`${id}::p${i}`, status ? (typeof status === 'object' ? status : { status }) : null]));
   return { ...bestellzeile(a, { statusAlle }), ...extra };
 }
-function ansicht(query, zeilen, extras = {}) {
+function ansicht(query, zeilen, extras = {}, kontext = {}) {
   const state = { route: { view: 'kunden', params: new URLSearchParams(query) } };
   const vorher = state.route.params.toString();
   const bestellungen = { verfuegbar: true, zeilen, ...extras };
@@ -38,7 +38,7 @@ function ansicht(query, zeilen, extras = {}) {
     bestellKundenKey, gruppiereBestellzeilenNachKunde, sortKundenname, sortiereNachWichtigkeit,
     esc, plural, istNurLesend: () => true, fmtDateTime: () => '', fmtDate: () => '', geldText: () => '',
     statusText: () => '', ZAHLUNG_TEXT: {}, emptyState: t => t, stoerungState: () => 'Lesefehler',
-    bestellinhalt: () => ({ muster: { anzahl: 0 }, ware: { anzahl: 0 } }),
+    bestellinhalt: () => ({ muster: { anzahl: 0 }, ware: { anzahl: 0 } }), ...kontext,
   });
   assert.equal(r.params, vorher, 'Darstellung darf Art-, Such- oder Statuskontext nicht umschreiben');
   return { ...r, ids: Array.from(r.liste, z => z.orderId), sichtbar: Array.from(r.sichtbar) };
@@ -91,6 +91,18 @@ test('offene Warenliste, Navigationszahl und Startseitenprojektion zaehlen exakt
   assert.deepEqual(r.sichtbar.sort(), arbeit.zeilen.map(a => a.zeile.orderId).sort());
   assert.ok(r.sichtbar.includes('LEGACY-OHNE-VERSAND'), 'lokaler Abschluss ohne Versandbeleg bleibt in allen drei Warenwegen sichtbar');
   assert.match(r.html, /5 Bestellungen ·/);
+});
+
+test('Offenes Storno vom Lieferanten: Navigationszahl und Warenliste zaehlen dieselben Auftraege', () => {
+  const fertig = { fulfillmentstatus: 'FULFILLED' };
+  const z = [zeile('W'), zeile('VERSENDET', [false], [], fertig), zeile('RUHIG', [false], [], fertig), zeile('M-VERSENDET', [true], [], fertig),
+    zeile('KUNDE-STORNIERT', [false], [], { ...fertig, storniert: true })];
+  const storno = orderId => ({ art: 'storno', orderId, orderName: orderId, belegId: `m-${orderId}`, datum: '2026-10-21' });
+  const belege = { daten: { verfuegbar: true, belege: [], abweichungen: [...['VERSENDET', 'M-VERSENDET', 'KUNDE-STORNIERT'].map(storno), { ...storno('RUHIG'), art: 'ab_pruefen' }] } };
+  const r = ansicht('tab=bestellungen&bart=ware', z, {}, { belege });
+  assert.deepEqual(r.sichtbar.sort(), ['VERSENDET', 'W']);
+  assert.equal(r.offen, 2);
+  assert.equal(ansicht('tab=bestellungen&bart=ware', z).offen, 1, 'ohne Belege wie bisher');
 });
 
 test('Kontroll- und Abschlussfilter beziehen sich bewusst auf den gewaehlten Warenanteil', () => {

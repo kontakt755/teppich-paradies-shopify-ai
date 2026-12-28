@@ -27,6 +27,7 @@ import os from 'node:os';
 import { UNGEKLAERT, formatDe } from './umrechnung.mjs';
 import { ROUTE } from './route.mjs';
 import { istLagerware } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
+import { direktFrist } from '../../docs/ai-dashboard/lib/musterweg.mjs';
 import { positionKey, filterGruppe } from './auftragsstatus.mjs';
 import { musterOhneLieferant, HERKUNFT } from './musterherkunft.mjs';
 import { KETTEL_PUFFER_CM, kettelZuschnitt, wirdGekettelt, volleBreiteZuschnitt, gemeinsamerZuschnitt, ohneRaummass, rolleAusPosition, OHNE_RAUMMASS_PUFFER_CM } from './kettelpuffer.mjs';
@@ -405,6 +406,8 @@ function schlankePosition(pos, statusAlle, jetzt) {
     titel: pos.titel ?? null,
     farbe: geklaert(pos.farbe),
     kunde: geklaert(pos.kunde),
+    // Nur Laden-Auftraege (bestelltext-angebot.mjs, ladenKommission): "AG<Nummer> <Kundenname>". Shop-Bestellungen haben das Feld nie.
+    ...(geklaert(pos.kommission) ? { kommission: pos.kommission } : {}),
     ausfuehrung: Array.isArray(pos.ausfuehrung) ? pos.ausfuehrung : [],
     ausRolleCm: pos.ausRolleCm ?? null,
     florVerlauf: pos.florVerlauf === true,
@@ -441,7 +444,8 @@ function schlankePosition(pos, statusAlle, jetzt) {
     lieferantBestellnummer: eintrag?.lieferantBestellnummer ?? null,
     bestelltAm: eintrag?.bestelltAm ?? null,
     wartetage: tage,
-    warnstufe: warnstufe(tage),
+    // Direktmuster mit belegter Bestellmail (docs/ai-dashboard/lib/muster-frist.mjs): nie nachhaken.
+    warnstufe: direktFrist(pos, eintrag, jetzt) ? null : warnstufe(tage),
     kundenbestellungTage: tageZwischen(pos.orderDatum, jetzt),
   };
 }
@@ -649,7 +653,8 @@ function warenPositionsZeilen(p, nr, { mitKunde = true, nachBezeichnung = false,
   }
   const zeilen = [`${nr}. ${warenKopf(p, { nachBezeichnung })}`, `   ${menge}`, ...ausfuehrung.filter(z => z !== massZeile).map(z => `   ${z}`)];
   if (referenz) zeilen.push(`   Referenz aufs Etikett: ${referenz}`);
-  else if (p.orderName) zeilen.push(`   Kommission ${[p.orderName, mitKunde ? p.kunde : null].filter(Boolean).join(' · ')}`);
+  if (p.kommission) zeilen.push(`   Kommission ${p.kommission}`);
+  else if (!referenz && p.orderName) zeilen.push(`   Kommission ${[p.orderName, mitKunde ? p.kunde : null].filter(Boolean).join(' · ')}`);
   return zeilen;
 }
 
@@ -900,6 +905,7 @@ function gemeinsamerBlock(b, nr, { nachBezeichnung, refs }) {
     `   Bestellmaß: 1 Stück ${formatDe(plan.rolleCm, 0)} × ${formatDe(plan.laengeCm, 0)} cm (volle Rollenbreite, ${formatDe(plan.lfm)} lfm) – bitte als EIN zusammenhängendes Stück zuschneiden und berechnen, nicht ketteln`,
     `   Daraus macht unser Kettler ${b.stuecke.length} Teppiche (Fertigmaße in cm): ${massen}`,
     ...refs.filter(Boolean).map(r => `   Referenz aufs Etikett: ${r}`),
+    ...(p.kommission ? [`   Kommission ${p.kommission}`] : []),
   ];
 }
 
@@ -1037,7 +1043,8 @@ export function kettlerBestellmass(p, st, { einzige = false, gemeinsam = null } 
     grosshandelsname: p?.grosshandelsname ?? wert(p?.einkauf?.lieferant_produktname),
   };
   const z = zuschnittFuer(q, st);
-  const stueck = Number(q.menge ?? q.bestellmenge?.menge) || 1;
+  // Im Bestellmodell ist `menge` die Shopify-Menge (Massware: Flaeche in 0,01 m2), die Stueckzahl steht in `bestellmenge`.
+  const stueck = Number(p?.bestellmenge ? p.bestellmenge.menge : q.menge) || 1;
   const bm = bestellmassAusZuschnitt(z, { referenz: etikettReferenz(q, z), stueck });
   if (bm && gemeinsam) {
     // Gemeinsamer Zuschnitt: bestellt wird EIN Stueck fuer alle Mitglieder; die Fertigmasse der Mitglieder sind kein Fehler.
@@ -1129,8 +1136,9 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
       for (const p of liste) { nr += 1; zeilen.push(...warenPositionsZeilen(fuerGlsPaket(fuerLieferantKettelt(p, kettelwege)), nr, { mitKunde: false, nachBezeichnung }), ''); }
     }
   } else if (anKettler) {
-    // Ketteln macht der Kettelservice - der Lieferant schneidet nur zu. Kundennamen gehen
-    // nicht mit: der Kettler ordnet ueber die Kommission zu.
+    // Ketteln macht der Kettelservice - der Lieferant schneidet nur zu. Bei Shop-Bestellungen geht
+    // kein Kundenname mit: der Kettler ordnet ueber die Bestellnummer zu. Laden-Auftraege tragen dagegen immer
+    // "AG<Nummer> <Kundenname>" als Kommission, auch hier und im Betreff (p.kommission, Inhaber 25.12.2026).
     // Referenz je Position mit Kettelmass fuer den Kettler (Benutzer 09.12.2026); vorher aus der Originalposition rechnen,
     // fuerKettler() ersetzt das Fertigmass durch das Zuschnittmass.
     const refs = aufgenommen.map(p => etikettReferenz(p, zuschnittFuer(p, st)));
@@ -1172,7 +1180,7 @@ function wareMail(gruppe, { st, absender, statusAlle, adressen, jetzt, ziel, aus
   if (aufgenommen.some(p => p.rollenware)) zeilen.push(KURZE_SEITE_TEXT);
   if (glsZahl) zeilen.push(GLS_SCHLUSS_TEXT);
   zeilen.push(bestaetigen, '', gruss);
-  const betreff = ['Bestellung', st.kundennummer ? `Kd.-Nr. ${st.kundennummer}` : null, abholort ? `Abholung ${abholort}` : anKettler ? 'Lieferung an Kettelservice' : null, kurzListe(aufgenommen.map(p => p.orderName))].filter(Boolean).join(' – ');
+  const betreff = ['Bestellung', st.kundennummer ? `Kd.-Nr. ${st.kundennummer}` : null, abholort ? `Abholung ${abholort}` : anKettler ? 'Lieferung an Kettelservice' : null, kurzListe(aufgenommen.map(p => p.kommission ?? p.orderName))].filter(Boolean).join(' – ');
   // Vorschlag fuer den Dialog: welche offenen Positionen sich fuer den Kettler anbieten.
   const kettlerVorschlag = !ZIEL_JE_AUFTRAG.has(gruppe.route) && adresseOk(kettler)
     ? offen.map(p => ({ p, grund: kettlerGrund(p, adressen.get(p.orderId)) })).filter(x => x.grund)

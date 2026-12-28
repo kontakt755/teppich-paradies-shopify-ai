@@ -320,7 +320,7 @@ Format je Inkrement: Änderung · Test · offene Risiken/Annahmen · nächste St
   der Index die SKU dadurch als mehrdeutig verwarf. Jetzt geht die Meterware-Variante mit genau der
   Aufkleber-SKU vor; Varianten ohne jede Einkaufsangabe zaehlen nicht mit. Widersprechen sich die
   Angaben trotzdem, steht "Farbnummer unklar – prüfen" (nie geraten). "Was ist da?" nennt den
-  Kurznamen ohne Warengruppe und Breite, z. B. "Tempra Sprint 027 (Farbnr. 18)".
+  Kurznamen ohne Warengruppe und Breite, z. B. "Testflor Muster 001 (Farbnr. 18)".
 - **Getestet:** neuer Fall in `tests/muster-packen.test.mjs` (30/30), `dashboard:test` 1055/0,
   `npm test` ohne Fehler, `dashboard:pruefen` nur OK; gegen das echte Lexikon (nur lesend) liefert
   das TnM-Muster der Farbe 18 Lieferant A, Farbnr. 18 und Farbbild.
@@ -557,7 +557,7 @@ Format je Inkrement: Änderung · Test · offene Risiken/Annahmen · nächste St
   Chromium startet erst beim Klick (`domains/shopify/ratgeber-pdf/pdf.mjs`).
 - **Getestet:** `ratgeber-druck-api.test.mjs` 4/4 (Zuordnung, PDF-Inhalt mit Ersatz-Drucker, 400/404/405
   über HTTP), `dashboard:test` 1026/1026, `dashboard:pruefen` 38 Ansichten ohne Überlauf. Klickstrecke
-  gegen die Kopie: 12 von 77 Bestellungen mit Ratgeber, PDF in 1,6 s (2 Seiten A4, Schriften eingebettet).
+  gegen die Kopie: ein Teil der Bestellungen mit Ratgeber, PDF in 1,6 s (2 Seiten A4, Schriften eingebettet).
   Der Knopf öffnet einen neuen Tab, am Handy bleibt die Seite 390 px breit. Der Dialog zeigt den Hinweis
   erst, nachdem #1070 in der Kopie auf „Geliefert an uns“ stand. Geschlossen wurde ohne Buchung, JS-Fehler
   gab es keine.
@@ -3781,7 +3781,7 @@ Format je Inkrement: Änderung · Test · offene Risiken/Annahmen · nächste St
   Bluetooth (USB als Ausweg), nur Chrome/Edge auf https bzw. localhost. Neu `lib/muster-etiketten.mjs`,
   `bausteine/etiketten-druck.mjs`; Lexikon-Export führt zusätzlich `nutzschicht`, `format`, `arten`.
 - **Getestet:** `tests/muster-etiketten.test.mjs` (11); `dashboard:test` 476 grün, `npm test` alle
-  Suiten grün; `dashboard:pruefen` 145 × OK, 0 px Überlauf. Datenkopie: 39 Musterbestellungen →
+  Suiten grün; `dashboard:pruefen` 145 × OK, 0 px Überlauf. Datenkopie: alle Musterbestellungen →
   105 Etiketten, 58 vollständig, 47 ohne Artikelnummer (Produkte ohne SKU im Shop, z. B. Teppich nach
   Maß), 4 ohne Farbe, 0 mit Muster-SKU, 6 mit Technikzeilen. Klickstrecke (Kopie, 800 px):
   Bestellung aufklappen → „Etiketten drucken“ → 2 Etiketten; Musterlager → Produktlink eintragen →

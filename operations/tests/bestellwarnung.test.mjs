@@ -837,9 +837,9 @@ test('versandTagBerlin: Montag 00:30 Berlin ist Montag, nicht der UTC-Sonntag (#
 });
 
 test('Kollektion ohne Raummass: volle Rollenbreite ist die Bestellung, kein Verschnitt-Hinweis (Inhaber 08.12.2026)', () => {
-  const ohne = { ...KOSTEN, lieferanten: { ...KOSTEN.lieferanten, A: { ...KOSTEN.lieferanten.A, ohneRaummass: ['Sprint'] } } };
+  const ohne = { ...KOSTEN, lieferanten: { ...KOSTEN.lieferanten, A: { ...KOSTEN.lieferanten.A, ohneRaummass: ['Testlinie'] } } };
   const p = pos('l1', { masspruefung: { einheit: '× 0,01 m²' }, mengeBestellt: 200, nettoGesamt: 300, ausfuehrung: ['Fertigmaß: 100 × 200 cm (Rechteck)'], bestellmenge: { menge: 1, einheit: 'stueck' },
-    einkauf: { lieferant_kollektion: 'Sprint 027', lieferant_produktname: 'Testboden 400 cm Sprint 027' } });
+    einkauf: { lieferant_kollektion: 'Testlinie 901', lieferant_produktname: 'Testboden 400 cm Testlinie 901' } });
   const w = warne(auftrag([p]), inMail([p]), { ek: EK([eZeile('ART-1', 10)]), kosten: ohne, immer: true });
   assert.ok(!w.hinweise.some(h => /Raummaß oder volle Rollenbreite|Menge weicht ab/.test(h.text)), JSON.stringify(w.hinweise));
   assert.ok(!w.rechnung.some(z => /voller Rollenbreite/.test(z.text)));

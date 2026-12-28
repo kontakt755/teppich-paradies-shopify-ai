@@ -38,7 +38,7 @@ test('Zuordnung: Nummer im Anhangsnamen ist sicher bei passendem Lieferanten, so
 });
 
 test('XML: Bezug nur aus Bestellbezug, Kaeuferreferenz und Anmerkung; nur "#"-Nummern', () => {
-  const xml = '<x><ram:BuyerOrderReferencedDocument><ram:IssuerAssignedID>Kommission # 1142</ram:IssuerAssignedID></ram:BuyerOrderReferencedDocument><ram:BuyerReference>4037816</ram:BuyerReference><ram:Content>Lieferung #2001 folgt</ram:Content><ram:Name>#9999 steht im Namen</ram:Name></x>';
+  const xml = '<x><ram:BuyerOrderReferencedDocument><ram:IssuerAssignedID>Kommission # 1142</ram:IssuerAssignedID></ram:BuyerOrderReferencedDocument><ram:BuyerReference>9000816</ram:BuyerReference><ram:Content>Lieferung #2001 folgt</ram:Content><ram:Name>#9999 steht im Namen</ram:Name></x>';
   assert.deepEqual(nummernAusXml(xml).sort(), ['#1142', '#2001']);
   assert.deepEqual(nummernAusXml('<ram:BuyerOrderReferencedDocument><ram:IssuerAssignedID>nicht angegeben</ram:IssuerAssignedID></ram:BuyerOrderReferencedDocument>'), []);
 });

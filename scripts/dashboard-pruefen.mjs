@@ -62,13 +62,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { altePruefOrdnerLoeschen, pruefOrdnerAnlegen, pruefOrdnerBehalten } from './dashboard-pruefung-ordner.mjs';
 import { benutzerAnlegen, schreibeBenutzer } from '../operations/lib/benutzer.mjs';
-import { datenkopieAnlegen, datenkopieLoeschen, verwaisteDatenkopien } from './dashboard-datenkopie.mjs';
+import { datenkopieAnlegen, datenkopieLoeschen, eintragKopieren, verwaisteDatenkopien } from './dashboard-datenkopie.mjs';
 import { pruefLauf, warteMsAusUmgebung, aufraeumFehlerNurHinweis } from './dashboard-pruefung-lauf.mjs';
 import { ladePuppeteer } from './puppeteer-laden.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..');
-const ALLE_ANSICHTEN = ['heute', 'zuschnitt', 'prozesse','prozesse?prozess=angebot', 'prozesse?prozess=recherche', 'einkauf', 'einkauf?tab=lieferanten', 'einkauf?lieferant=A', 'einkauf?tab=lieferant', 'einkauf?tab=musterlager', 'einkauf?tab=produktdaten', 'einkauf?tab=versand', 'einkauf?tab=versandkosten', 'kunden', 'kunden?tab=bestellungen', 'kunden?tab=bestellungen&bart=ware&bsort=wichtigkeit', 'kunden?tab=musterwirkung', 'kunden?tab=muster', 'kunden?tab=anrufe', 'kunden?tab=service', 'kunden?tab=warenkoerbe', 'organisation', 'fotos', 'social', 'sonderposten', 'bildrechte', 'bildrechte?bl=zu-klein', 'lexikon', 'lexikon?tab=etiketten', 'lexikon?tab=druckliste', 'lexikon?handle=kontura-teppichboden', 'arbeit', 'freigaben', 'ratgeber', 'bereiche', 'insights', 'dolmetscher', 'aktivitaet', 'shopwache', 'akquise', 'akquise?as=alle', 'hausverwaltungen', 'ausschreibungen', 'onlineshop', 'onlineshop?teil=preise', 'team', 'hilfe', 'laden', 'post'];
+const ALLE_ANSICHTEN = ['heute', 'zuschnitt', 'prozesse','prozesse?prozess=angebot', 'prozesse?prozess=recherche', 'einkauf', 'einkauf?tab=lieferanten', 'einkauf?lieferant=A', 'einkauf?tab=lieferant', 'einkauf?tab=musterlager', 'einkauf?tab=produktdaten', 'einkauf?tab=versand', 'einkauf?tab=versandkosten', 'kunden', 'kunden?tab=bestellungen', 'kunden?tab=bestellungen&bart=ware&bsort=wichtigkeit', 'kunden?tab=musterwirkung', 'kunden?tab=muster', 'kunden?tab=anrufe', 'kunden?tab=service', 'kunden?tab=warenkoerbe', 'organisation', 'fotos', 'social', 'sonderposten', 'bildrechte', 'bildrechte?bl=zu-klein', 'lexikon', 'lexikon?tab=etiketten', 'lexikon?tab=druckliste', 'lexikon?handle=kontura-teppichboden', 'arbeit', 'freigaben', 'ratgeber', 'bereiche', 'insights', 'dolmetscher', 'aktivitaet', 'shopwache', 'akquise', 'akquise?as=alle', 'hausverwaltungen', 'ausschreibungen', 'onlineshop', 'onlineshop?teil=preise', 'seo', 'seo?teil=chancen', 'seo?teil=doppelt', 'seo?teil=verlauf', 'seo?teil=ruhe', 'team', 'hilfe', 'laden', 'post'];
 // Fensterbreiten [Breite, Hoehe, Name]. Die Namen "desktop" und "handy" bleiben fuer die
 // beiden Breiten, die es schon immer gab - Screenshots heissen dort wie bisher.
 // Seit das Control Center ueber Tailscale vom Handy aus benutzt wird (auch vom Monteur auf
@@ -83,6 +83,8 @@ const NUR_LESEN = ['einkauf-dryrun', 'einkauf-klaerung', 'lexikon', 'bildrechte'
 const KOPIEREN = ['verbrauch', 'bestelluebersicht', 'kennzahlen', 'organisation', 'aktualisierung.json', 'sicherungsstand.json', 'auftragsstatus.json', 'kettelversand.json', 'auftragsverlauf.json', 'musterherkunft.json', 'musterlager.json', 'muster-druckliste.json', 'mustersperre.json', 'prozesslinks.json',
   // Kunden & Auftraege, Warenkoerbe, Shop-Wache, Bestand und Erfuellung: ohne diese Ordner
   // zeigte die Pruefung leere Ansichten und Klickstrecken liefen gegen nichts.
+  // Google-Suche: nur Ergebnis und Ruhezeiten - der Google-Zugang (zugang.json) gehoert nie in eine Kopie.
+  'seo-monitor/auswertung.json', 'seo-monitor/ruhezeiten.json',
   'kunden', 'angebote', 'lexware-angebote', 'warenkoerbe', 'shopwache', 'bestand', 'erfuellung',
   // Beschreibbare Einzeldateien (Rueckrufe, Fallmarken, Fehlermeldungen): kopieren, damit ein
   // Klick in der Pruefung die echten nie trifft und die Ansicht trotzdem den echten Stand zeigt.
@@ -102,7 +104,7 @@ const KOPIEREN = ['verbrauch', 'bestelluebersicht', 'kennzahlen', 'organisation'
 // Spiegel von ANSICHT_ROLLEN in docs/ai-dashboard/kern/router.mjs: diese Ansichten sieht nur der
 // Inhaber; Mitarbeiter und "lesen" landen dort ohnehin auf "Heute". "social" ist fuer "lesen"
 // ausgeblendet (data-nicht-lesen).
-const NUR_INHABER = ['arbeit', 'freigaben', 'bereiche', 'insights', 'aktivitaet', 'team', 'shopwache', 'ratgeber', 'onlineshop'];
+const NUR_INHABER = ['arbeit', 'freigaben', 'bereiche', 'insights', 'aktivitaet', 'team', 'shopwache', 'ratgeber', 'onlineshop', 'seo'];
 const NICHT_LESEN = ['social'];
 const ROLLEN = ['inhaber', 'mitarbeiter', 'lesen'];
 
@@ -152,8 +154,7 @@ function kopieFuellen(quelle, ziel) {
   for (const n of NUR_LESEN) if (fs.existsSync(path.join(quelle, n))) fs.symlinkSync(path.join(quelle, n), path.join(ziel, n));
   for (const n of KOPIEREN) {
     if (!fs.existsSync(path.join(quelle, n))) continue;
-    fs.mkdirSync(path.dirname(path.join(ziel, n)), { recursive: true });
-    fs.cpSync(path.join(quelle, n), path.join(ziel, n), { recursive: true });
+    eintragKopieren(quelle, ziel, n); // bricht ab, wenn die Kopie einen Link enthielte
   }
   // Ansicht "Onlineshop": aus der neuesten Rentabilitaetsrechnung nur die zwei Dateien, die sie liest
   // (der Ordner selbst enthaelt Belege als PDF und Text).

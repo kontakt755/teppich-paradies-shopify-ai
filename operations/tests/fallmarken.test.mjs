@@ -64,7 +64,7 @@ test('Testadressen: nur reservierte Domaenen, nie der Name', () => {
   for (const e of ['test-checkout@example.com', 'qa-test@example.com', 'x@sub.example.org', 'a@foo.test', 'b@localhost']) {
     assert.ok(istTestkontakt({ email: e }), `${e} sollte als Testadresse gelten`);
   }
-  for (const e of ['chrismis@gmx.net', 'frau.testorf@web.de', 'info@example-teppiche.de', 'test@echte-firma.de', null, '']) {
+  for (const e of ['erika.beispiel@freemail.example', 'frau.testorf@web.de', 'info@example-teppiche.de', 'test@echte-firma.de', null, '']) {
     assert.ok(!istTestkontakt({ email: e }), `${e} darf nicht als Testadresse gelten`);
   }
 });

@@ -12,7 +12,7 @@ Einmal am Tag zuerst: oben bei „Ich bin“ den eigenen Namen wählen.
 | Was | 1. | 2. | 3. |
 |---|---|---|---|
 | **Mail lesen und beantworten** | Zeile in „Was ist zu tun“ anklicken, rechts „Ich übernehme“. | „Antworten“, Text schreiben. | „Senden“. Oben steht „Mail gesendet“. |
-| **An Kollegen übergeben** | Mail öffnen, rechts „Übergeben an …“. | Kollegen wählen, kurze Notiz schreiben. | „An Kevin übergeben“. Oben steht „Übergeben an Kevin“. |
+| **An Kollegen übergeben** | Mail öffnen, rechts „Übergeben an …“. | Kollegen wählen, kurze Notiz schreiben. | „An Mira übergeben“. Oben steht „Übergeben an Mira“. |
 | **Anruf eintragen** | Mail des Kunden öffnen. | Ins Notizfeld schreiben, was besprochen wurde. | Unter „Telefonat“ „Angerufen – erreicht“ oder „Nicht erreicht“. Oben steht „Anruf eingetragen bei …“. |
 | **Später wieder melden** | Mail öffnen. | Rechts bei „Wieder melden am“ den Tag wählen. | „Datum speichern“. Oben steht, an welchem Tag der Kunde unter „Heute fällig“ steht. |
 | **Erledigt** | Zeile suchen. | In der Zeile oder rechts „Erledigt“. | Falsch geklickt? Oben 10 Sekunden lang „Rückgängig“. |
@@ -30,6 +30,7 @@ des Inhabers (kontakt@) bleibt beim Inhaber. Von dort sieht man nur: „geantwor
 **Morgens**
 1. Im Control Center die Ansicht Laden öffnen, dort „Ladenpost öffnen“ (Seite `#/post`).
 2. Oben bei „Ich bin“ den eigenen Namen wählen. **Wer sich an einen fremden Platz setzt, stellt den Namen um.**
+   Steht in einer Rückfrage „… an einem anderen Platz“, arbeitet dort auch jemand unter deinem Namen: Namen oben prüfen.
 3. In der Mitte steht „Was ist zu tun“: zuerst „An dich übergeben“, dann „Ohne Vertretung – bitte übernehmen“
    (Kunden von Kollegen, die heute nicht da sind), dann „Kunde wartet auf uns“ (der älteste zuerst),
    dann „Heute fällig“, dann „Wir warten“. Von oben nach unten abarbeiten.
@@ -40,11 +41,11 @@ des Inhabers (kontakt@) bleibt beim Inhaber. Von dort sieht man nur: „geantwor
 3. Steht etwas in eckigen Klammern, z. B. „[Termin eintragen]“, erst ausfüllen – sonst geht nichts raus.
 
 **Wenn ein Kollege schon dran ist**
-- Rechts steht „Kevin kümmert sich“ oder gelb „Kevin schreibt gerade eine Mail an diesen Kunden“: **nicht auch antworten**, kurz fragen.
-- Kommt beim Senden „Kevin hat um 10:01 Uhr schon eine Mail … geschickt. Deine Mail ist noch nicht raus“:
+- Rechts steht „Mira kümmert sich“ oder gelb „Mira schreibt gerade eine Mail an diesen Kunden“: **nicht auch antworten**, kurz fragen.
+- Kommt beim Senden „Mira hat um 10:01 Uhr schon eine Mail … geschickt. Deine Mail ist noch nicht raus“:
   Nichts ist passiert. Nur wenn deine Mail **zusätzlich** raus soll, noch einmal „Senden“. Sonst „Verwerfen“.
 
-**Übergeben** – rechts „Übergeben an …“, kurze Notiz schreiben, „An Kevin übergeben“. Der Vorgang steht bei Kevin ganz oben.
+**Übergeben** – rechts „Übergeben an …“, kurze Notiz schreiben, „An Mira übergeben“. Der Vorgang steht bei Mira ganz oben.
 
 **Telefon** – Notiz tippen (freiwillig), dann einer der Knöpfe unter „Telefonat“: „Angerufen – erreicht“,
 „Nicht erreicht“ oder „Rückruf vereinbart …“ (Tag wählen, „Rückruf speichern“).
@@ -121,23 +122,23 @@ Das Postfach des Inhabers (kontakt@) ist getrennt. Hat der Inhaber dem Kunden sc
 
 ### Wenn ein Kollege schon dran ist
 
-- Rechts steht **„Kevin kümmert sich“** – Kevin hat übernommen. Willst du es trotzdem machen: „Von Kevin übernehmen“
+- Rechts steht **„Mira kümmert sich“** – Mira hat übernommen. Willst du es trotzdem machen: „Von Mira übernehmen“
   (am besten nach kurzem Zuruf).
-- Gelb: **„Kevin schreibt gerade eine Mail an diesen Kunden (seit 10:05 Uhr)“** – nicht gleichzeitig antworten.
+- Gelb: **„Mira schreibt gerade eine Mail an diesen Kunden (seit 10:05 Uhr)“** – nicht gleichzeitig antworten.
 - Beim Senden kann eine **Rückfrage** kommen, zum Beispiel
-  „Kevin hat um 10:01 Uhr schon eine Mail an kunde@… geschickt. Deine Mail ist noch nicht raus. Soll sie zusätzlich
+  „Mira hat um 10:01 Uhr schon eine Mail an kunde@… geschickt. Deine Mail ist noch nicht raus. Soll sie zusätzlich
   rausgehen, klicke noch einmal auf „Senden““.
   Oder ohne Namen: „Auf diese Mail hat inzwischen schon jemand geantwortet.“
   **Es ist noch nichts rausgegangen.** Erst rechts im Verlauf nachsehen, was der Kollege geschrieben hat.
   Nur wenn deine Mail wirklich zusätzlich raus soll, noch einmal „Senden“. Sonst „Verwerfen“.
   Trägst du danach noch einen Empfänger ein, fragt die Ladenpost noch einmal.
-- Klickst du rechts etwas an und kommt „Kevin kümmert sich seit 10:01 Uhr darum. Bitte kurz ansehen und dann noch
+- Klickst du rechts etwas an und kommt „Mira kümmert sich seit 10:01 Uhr darum. Bitte kurz ansehen und dann noch
   einmal klicken.“: Die Seite zeigt jetzt den neuen Stand. Ansehen, dann entscheiden.
 
 ### Übergeben
 
 - Rechts **„Übergeben an …“**, dann „An wen geht der Vorgang?“. In „Kurze Notiz für den Kollegen (freiwillig)“ schreiben,
-  was zu tun ist, dann **„An Kevin übergeben“**. Bei Kevin steht der Kunde danach ganz oben unter „An dich übergeben“,
+  was zu tun ist, dann **„An Mira übergeben“**. Bei Mira steht der Kunde danach ganz oben unter „An dich übergeben“,
   mit deiner Notiz.
 - **„Zurückgeben“**: Du bist nicht mehr zuständig, aber niemand bestimmtes übernimmt. Der Kunde steht wieder bei allen
   als „niemand kümmert sich“.
@@ -181,7 +182,7 @@ Anrufer **ohne Mail** haben keinen Vorgang in der Ladenpost. Für sie gilt weite
 2. Bei „Wer?“ den Namen wählen, „von“ und „bis“ (letzter Tag, an dem er fehlt), dann **„Eintragen“**.
    Steht „Alle sind da.“, ist niemand eingetragen.
 3. Ab „von“ stehen alle offenen Kunden dieser Person bei jedem oben unter **„Ohne Vertretung – bitte übernehmen“**.
-   Rechts steht dann „Kevin ist bis 05.01. nicht da. Bitte übernehmen“ und der Knopf „Von Kevin übernehmen“.
+   Rechts steht dann „Mira ist bis 05.01. nicht da. Bitte übernehmen“ und der Knopf „Von Mira übernehmen“.
 4. An jemanden, der nicht da ist, kann man nichts übergeben.
 5. Ist die Person früher zurück: in der Liste „Entfernen“.
 
@@ -204,7 +205,7 @@ Nichts wird automatisch umverteilt, es geht keine Mail raus. Die Abwesenheitsnot
 | Kalender, Termine zusagen | Einladungen werden nur angezeigt. Kalender weiter wie bisher. |
 | Abwesenheitsnotiz | Nur im Webmail des Postfachs; dem Inhaber Bescheid geben. |
 | Spam aussortieren | Kein Spam-Knopf. „In den Papierkorb“. |
-| Kundenmail im Spam-Ordner | Mails im Ordner „Spam“ zeigt „Was ist zu tun“ nicht. Den Ordner einmal am Tag ansehen und Kundenmails mit „In Ordner legen …“ → Posteingang holen. |
+| Kundenmail im Spam-Ordner | Mails im Ordner „Spam“ zeigt „Was ist zu tun“ nicht. Liegen dort ungelesene Mails, steht oben in der Übersicht ein Hinweis mit „Ansehen“. Kundenmails mit „In Ordner legen …“ → Posteingang holen. |
 | Blindkopie (BCC) | Gibt es nicht. |
 | Bilder in den Text, Schriftarten, Fett | Nur Text. Bilder als Anhang. |
 | Ordner anlegen oder umbenennen | Nur in Outlook oder Webmail. |

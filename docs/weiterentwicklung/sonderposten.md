@@ -296,7 +296,7 @@ einfache Fotos, Ladenverkauf von Hand) gelten weiter und werden hier nicht neu a
 
 | Art | Anzahl | Status | Bemerkung |
 |---|---|---|---|
-| Restrollen (Typ Teppichboden, Vorlage `rolle`) | 10 | aktiv | 718 m² Bestand, Warenwert zum Onlinepreis rund 24.700 €; 7 Rollen 4 m breit, 3 Rollen 5 m; Restlänge 4 bis 22,5 m; 27,95 bis 41,95 €/m², 34 bis 50 % unter UVP |
+| Restrollen (Typ Teppichboden, Vorlage `rolle`) | 10 | aktiv | 718 m² Bestand; 7 Rollen 4 m breit, 3 Rollen 5 m; Restlänge 4 bis 22,5 m; 27,95 bis 41,95 €/m², 34 bis 50 % unter UVP |
 | Kettelteppich nach Maß aus der Restrolle | 10 | aktiv | eigenes Produkt je Rolle, in der Kollektionsliste ausgeblendet (`sections/main-collection.liquid`), erreichbar über den Link auf der Karte der Rolle |
 | Raummaß-Produkte | 10 | UNLISTED | nur Abrechnungszeile, nie löschen |
 | Neue Restrollen samt Zuschnitt, Raummaß, Kettel | 6 Rollen (24 Produkte) | Entwurf | 517 m², 23,95 bis 38,99 €/m²; je 1 Bild, ohne Tags `breite_boden:` und `farbe:`, eine Rolle ohne UVP |
@@ -338,8 +338,8 @@ Filter „Preis je m²“ sind dort nicht eingebunden, der Standard-Preisfilter 
 
 | Was | Wert | Quelle |
 |---|---|---|
-| Online-Bestellungen mit Restrollen seit 09.10. | 0 | ShopifyQL `sales` nach Titel und Tag; Gegenprobe: Teppichboden gesamt 3 Bestellungen im selben Zeitraum |
-| Sitzungen im Shop 29.10. bis 10.11. | 2.421, davon 96 mit Warenkorb, 34 mit Kauf | ShopifyQL `sessions` |
+| Online-Bestellungen mit Restrollen seit 09.10. | keine | ShopifyQL `sales` nach Titel und Tag; Gegenprobe: Teppichboden gesamt nur einzelne Bestellungen im selben Zeitraum |
+| Sitzungen im Shop 29.10. bis 10.11. | 2.421, davon ein kleiner Teil mit Warenkorb und Kauf | ShopifyQL `sessions` |
 | Sitzungen, die auf einer Reste-Seite **einsteigen** | 19 (0,8 %), 0 mit Warenkorb | davon 5 `reste-sonderposten`, 1 `restposten`, 11 Rollen-Produktseiten |
 | Ladenverkäufe von den Rollen | bis 06.11. keine Buchung im Protokoll | Stand laut Betriebsnotiz, hier nicht neu gelesen |
 
@@ -466,7 +466,7 @@ Je Punkt eine Entscheidung, Empfehlung zuerst.
    in voller Rollenbreite verkaufen, alles darunter bleibt Mustermaterial (Regel vom 21.10.).
 3. **Auslaufware auf derselben Seite?** Empfehlung: ja, eine Einstiegsseite mit getrennten
    Gruppen; Alternative: Auslauf nur noch in den Warengruppen.
-4. **Abholpreis zeigen?** Der Laden verkauft 5 €/m² günstiger als der Shop. Empfehlung: online
+4. **Abholpreis zeigen?** Der Laden verkauft günstiger als der Shop. Empfehlung: online
    ein Preis, dazu der Satz „Abholung in Oranienburg möglich“; ein zweiter Preis wäre eine
    Preis- und Checkout-Änderung.
 5. **Werbebudget für Restrollen** (Shopping-Kampagne, w-250)? Empfehlung: kleines Tagesbudget
@@ -482,7 +482,7 @@ Je Punkt eine Entscheidung, Empfehlung zuerst.
 | 2 | Reste ab 2 m Länge in voller Rollenbreite werden als Einzelstück verkauft, kleinere bleiben Mustermaterial. |
 | 3 | Auslaufware bleibt auf der Einstiegsseite, in getrennten Gruppen (Restrollen, Einzelstücke, Auslauf). |
 | 4 | Online ein Preis, kein Abholpreis. Nur der Satz „Abholung in Oranienburg möglich“. |
-| 5 | Shopping-Kampagne nur für Restrollen: 10 € am Tag, 4 Wochen, danach an den Verkäufen entscheiden. Start nach Stufe 1. |
+| 5 | Shopping-Kampagne nur für Restrollen: kleines Tagesbudget, 4 Wochen, danach an den Verkäufen entscheiden. Start nach Stufe 1. |
 | 6 | Fertigmaße aus Restrollen (Stufe 5) werden eingeplant, sobald die Stufen 1 bis 4 laufen. |
 
 Stufe 1 lief am 10.11.: Preise und Breiten-Tags sind gesetzt. Die 6 Rollen stehen aber wieder auf

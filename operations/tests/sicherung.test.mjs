@@ -196,6 +196,9 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
  * Grob, aber genug fuer den haeufigsten Fall: wer eine neue Ablage anlegt, schreibt sie so.
  * Basis "dir": massgeblich ist die letzte Zuweisung `const dir = ...` davor im selben File -
  * mit socialDir ist es der Ordner social/, mit privatDir die Wurzel, sonst unbekannt (uebersprungen).
+ * Basis "dir()": eine Funktion, die den privaten Ordner liefert (createLadenpost bekommt sie uebergeben) - ausser im
+ * selben File steht eine andere Zuweisung `const dir = () => ...`.
+ * Ein Teil darf auch eine Konstante desselben Files sein: path.join(privat, SCHALTER_DATEI).
  */
 function ablagenImCode() {
   const mjs = (ordner, prefix) => fs.readdirSync(path.join(REPO, ordner)).filter(n => n.endsWith('.mjs')).map(n => [`${ordner}/${n}`, prefix]);
@@ -208,13 +211,14 @@ function ablagenImCode() {
     ...mjs('social/scripts', null),
     ...mjs('scripts', null),
   ];
-  const aufruf = /path\.join\(\s*([^,()]+(?:\(\))?)\s*,\s*((?:'[^'\n]+'\s*,\s*)*'[^'\n]+')\s*\)/g;
+  const aufruf = /path\.join\(\s*([^,()]+(?:\(\))?)\s*,\s*((?:(?:'[^'\n]+'|[A-Z][A-Z0-9_]*)\s*,\s*)*(?:'[^'\n]+'|[A-Z][A-Z0-9_]*))\s*\)/g;
   const gefunden = new Map();
   for (const [datei, standardPrefix] of quellen) {
     const text = fs.readFileSync(path.join(REPO, datei), 'utf8');
     for (const m of text.matchAll(aufruf)) {
       const basis = m[1].trim();
-      const teile = [...m[2].matchAll(/'([^']+)'/g)].map(x => x[1]);
+      const teile = [...m[2].matchAll(/'([^']+)'|([A-Z][A-Z0-9_]*)/g)].map(x => x[1] ?? text.match(new RegExp(`const ${x[2]} = '([^'\\n]+)'`))?.[1]);
+      if (teile.includes(undefined)) continue; // Konstante aus einem anderen File oder kein fester Text
       let prefix;
       if (/homedir/.test(basis)) {
         // path.join(os.homedir(), 'teppich-paradies-analyse', '<ablage>', ...)
@@ -223,7 +227,11 @@ function ablagenImCode() {
         prefix = '';
       } else if (/privat/i.test(basis)) prefix = '';
       else if (/socialDir/.test(basis)) prefix = 'social/';
-      else if (basis === 'dir') {
+      else if (basis === 'dir()') {
+        const zuletzt = [...text.slice(0, m.index).matchAll(/(?:const|let)\s+dir\s*=\s*\(\)\s*=>\s*([^;\n]+)/g)].at(-1)?.[1];
+        if (zuletzt !== undefined && !/privat/i.test(zuletzt)) continue;
+        prefix = '';
+      } else if (basis === 'dir') {
         const zuweisungen = [...text.slice(0, m.index).matchAll(/(?:const|let)\s+dir\s*=\s*([^;\n]+)/g)];
         const zuletzt = zuweisungen.at(-1)?.[1] ?? null;
         if (zuletzt === null) prefix = standardPrefix;
@@ -265,6 +273,19 @@ test('Ablagen mit Standardordner als Rueckfall werden erkannt und sind gesichert
     assert.ok(ablagen.has(rel), `${rel} wird im Code nicht gefunden - Muster im Test pruefen`);
     assert.ok(SICHERUNGSPFADE.includes(rel), `${rel} fehlt in der Sicherung`);
   }
+});
+
+test('Ladenpost: Ablagen unter `dir()` und mit Dateiname als Konstante werden erkannt und sind gesichert', () => {
+  const ablagen = ablagenImCode();
+  for (const rel of ['ladenpost-signatur.txt', 'ladenpost-bausteine.json', 'ladenpost-uebersicht.json', 'ladenpost-ki.json']) {
+    assert.ok(ablagen.has(rel), `${rel} wird im Code nicht gefunden - Muster im Test pruefen`);
+    assert.ok(SICHERUNGSPFADE.includes(rel), `${rel} fehlt in der Sicherung`);
+  }
+  const dir = beispielPrivatDir();
+  for (const rel of ['ladenpost-uebersicht.json', 'ladenpost-ki.json']) fs.writeFileSync(path.join(dir, rel), '{}');
+  const { archiv } = sichern({ privatDir: dir, jetzt: new Date('2026-12-24T21:30:00Z') });
+  const liste = execFileSync('tar', ['-tzf', archiv], { encoding: 'utf8' }).split('\n');
+  for (const rel of ['ladenpost-uebersicht.json', 'ladenpost-ki.json']) assert.ok(liste.includes(rel), `${rel} fehlt im Archiv`);
 });
 
 test('Lagerware-Regeln, Werkbank-Fragen, Rot-Verlauf und Rechnungspruefer kommen ins Archiv', () => {

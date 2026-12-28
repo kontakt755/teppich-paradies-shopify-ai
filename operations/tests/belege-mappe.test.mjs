@@ -49,29 +49,29 @@ test('Mappe: Rechnungsdatum im Monat, mit Abbuchung nach Kontoauszug, ohne Abbuc
 });
 
 test('Mappe: unplausible Zuordnung (zu frueh, anderer Betrag, Gutschrift) zaehlt nicht als Abbuchung', () => {
-  const jeMonat = [{ monat: '2026-11', belege: [R('frueh', { rechnungsdatum: '2026-11-20', brutto: 3579.52 }), R('gut', { rechnungsdatum: '2026-11-11', brutto: -72.89 }), R('skonto', { rechnungsdatum: '2026-11-05', brutto: 100 })] }];
+  const jeMonat = [{ monat: '2026-11', belege: [R('frueh', { rechnungsdatum: '2026-11-20', brutto: 3200.50 }), R('gut', { rechnungsdatum: '2026-11-11', brutto: -60.40 }), R('skonto', { rechnungsdatum: '2026-11-05', brutto: 100 })] }];
   const buchungen = [
-    B('2026-10-06', -3579.52, 'X', { beleg: { datei: 'frueh' } }),
-    B('2026-11-12', -320.22, 'X', { beleg: { datei: 'gut' } }),
+    B('2026-10-06', -3200.50, 'X', { beleg: { datei: 'frueh' } }),
+    B('2026-11-12', -315.40, 'X', { beleg: { datei: 'gut' } }),
     B('2026-11-08', -98, 'X', { beleg: { datei: 'skonto' } }),
   ];
   const m = mappePlanen({ jeMonat, buchungen, monat: '2026-11' });
   assert.deepEqual(m.mitAbbuchung.map(b => b.datei), ['skonto']);
   assert.deepEqual(m.ohneAbbuchung.map(b => b.datei).sort(), ['frueh', 'gut']);
-  assert.deepEqual(m.fehlend.map(x => x.betrag), [-320.22]); // Oktober-Abbuchung gehoert nicht in den November
+  assert.deepEqual(m.fehlend.map(x => x.betrag), [-315.40]); // Oktober-Abbuchung gehoert nicht in den November
 });
 
 test('Sammelueberweisung: eine Abbuchung auf den eigenen Namen deckt alle Rechnungen der Sammeldatei', () => {
-  const belege = [R('j1', { rechnungsnummer: '231165', brutto: 600 }), R('j2', { rechnungsnummer: '233997', brutto: 620.74 }), R('x', { rechnungsnummer: '999' })];
-  const dateien = [{ datei: 'sammeldatei-2026-11-27-1.xml', datum: '2026-11-27', summe: 1220.74, posten: [{ schluessel: 'muster.example', nummer: '231165' }, { schluessel: 'muster.example', nummer: '233997' }] }];
-  const eigen = B('2026-11-27', -1220.74, 'Muster Boeden GmbH', { zweck: 'SEPA-UEBERWEISUNG' });
+  const belege = [R('j1', { rechnungsnummer: '900165', brutto: 600 }), R('j2', { rechnungsnummer: '900997', brutto: 540.30 }), R('x', { rechnungsnummer: '999' })];
+  const dateien = [{ datei: 'sammeldatei-2026-11-27-1.xml', datum: '2026-11-27', summe: 1140.30, posten: [{ schluessel: 'muster.example', nummer: '900165' }, { schluessel: 'muster.example', nummer: '900997' }] }];
+  const eigen = B('2026-11-27', -1140.30, 'Muster Boeden GmbH', { zweck: 'SEPA-UEBERWEISUNG' });
   const [x] = sammeldateiZuordnen([eigen], belege, dateien);
   assert.equal(x.sammeldatei, 'sammeldatei-2026-11-27-1.xml');
   assert.deepEqual(x.sammel.map(s => s.datei), ['j1', 'j2']);
   assert.equal(belegpflichtMarkieren([x], { eigenerName: 'Muster Böden GmbH' })[0].ohnePflicht, undefined); // keine Umbuchung
   // Anderer Betrag oder zu frueh: bleibt, wie es war
-  assert.equal(sammeldateiZuordnen([B('2026-11-27', -1220.73)], belege, dateien)[0].sammel, undefined);
-  assert.equal(sammeldateiZuordnen([B('2026-11-26', -1220.74)], belege, dateien)[0].sammel, undefined);
+  assert.equal(sammeldateiZuordnen([B('2026-11-27', -1140.29)], belege, dateien)[0].sammel, undefined);
+  assert.equal(sammeldateiZuordnen([B('2026-11-26', -1140.30)], belege, dateien)[0].sammel, undefined);
 });
 
 
@@ -118,7 +118,7 @@ test('Kontoauszug-Blaetter: Auszugsreihenfolge, Nummern je Abbuchung, Sammel unt
 });
 
 test('Mappe: feste Zuordnung gilt auch bei Teilzahlung', () => {
-  const jeMonat = [{ monat: '2026-11', belege: [R('g', { brutto: 1961.32, rechnungsdatum: '2026-11-30' })] }];
+  const jeMonat = [{ monat: '2026-11', belege: [R('g', { brutto: 1720.45, rechnungsdatum: '2026-11-30' })] }];
   const plan = mappePlanen({ jeMonat, monat: '2026-11', buchungen: [B('2026-11-24', -1000, 'Google', { beleg: { datei: 'g', guete: 'fest' } })] });
   assert.equal(plan.mitAbbuchung.length, 1);
   assert.equal(plan.fehlend.length, 0);

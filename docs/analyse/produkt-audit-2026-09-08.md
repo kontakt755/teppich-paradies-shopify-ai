@@ -31,18 +31,18 @@ Rohdaten lagen nur in der Session (Admin-API-Export, nicht committet). Beschreib
 
 Die 152 typlosen Produkte sind eindeutig zuordenbar: **104 Klebevinyl** (in `vinylboden-klebevinyl`, Tag `art: klebevinyl`, qm-Metafeld gesetzt — z. B. `alvora-eiche-bernstein-klebevinyl-2-5mm`), **36 Teppichboden** (z. B. `altessa-teppichboden-400cm-500cm`, `boucella-teppichboden-400cm`), **7 Sockelleisten** (`feldwin-sockelleiste-*`, `skarven-sockelleiste-60mm`), 5 Drafts (`sylvara-655-*`, `shipping-weight`). Folge: nur 37 von 141 Klebevinyl-Produkten und 15 von 51 Teppichböden tragen einen Typ — Filter, Reports und Typ-basierte Theme-Logik greifen nur auf ein Viertel.
 
-**Vendor:** TeppichParadies 175, Dornova 43, Solenta 39, Alvora 22, Odense 22, ASTRA / Otto Golze & Söhne 18, Bergen 15, Porto 10, Verona 10, Amara/DEKOWE/Marlow/Turku je 8, Fenora/Kiruna/Nantes/Palermo/Selvana je 6, Verdon 5, Lyon 4, je 1: Cavero, Coloria, Elastium, Fiora, Kaneo, Loftis, Marenta, Nordan, Selene. Inkonsistent: 83 Klickvinyl tragen die Fantasiemarke als Vendor, alle 63 Rollenvinyle und 16 Teppichböden aber „TeppichParadies"; Linoleum mal Marke, mal nicht.
+**Vendor:** TeppichParadies 175, Dornova 43, Solenta 39, Alvora 22, Odense 22, ein Hersteller (Rohentwürfe) 18, Bergen 15, Porto 10, Verona 10, Amara/Lieferant L/Marlow/Turku je 8, Fenora/Kiruna/Nantes/Palermo/Selvana je 6, Verdon 5, Lyon 4, je 1: Cavero, Coloria, Elastium, Fiora, Kaneo, Loftis, Marenta, Nordan, Selene. Inkonsistent: 83 Klickvinyl tragen die Fantasiemarke als Vendor, alle 63 Rollenvinyle und 16 Teppichböden aber „TeppichParadies"; Linoleum mal Marke, mal nicht.
 
 **Primäre Kollektion** (erste Zuordnung): `vinylboden-1` 293, `teppichboden` 51, `zubehoer` 43, keine 29, `bodenleisten` 9, `linoleumboden-1` 9. Alle Kollektionen: `vinylboden-klebevinyl` 141, `-klickvinyl` 85, `-vinyl-von-der-rolle` 63, `teppichboden-schlinge` 27, `-velours` 21, `-wolle` 11, `-hochflor` 9, `-nadelvlies` 2, `-kurzflor` 1, `teppichfliesen` 1, Zubehör-Unterkollektionen 3–10.
 
-- **Ohne Kollektion: 29** — alle DRAFT/UNLISTED (26 Supplier-Drafts `astra-*`/`dekowe-urbana-*`, `shipping-weight`, `sylvara-655-design-klebevinyl-als-einzelplanken-kopie`, `kostenloses-muster`). Kein aktives Produkt ohne Kollektion.
+- **Ohne Kollektion: 29** — alle DRAFT/UNLISTED (26 Supplier-Drafts zweier Hersteller, `shipping-weight`, `sylvara-655-design-klebevinyl-als-einzelplanken-kopie`, `kostenloses-muster`). Kein aktives Produkt ohne Kollektion.
 - **ACTIVE, aber nicht im Online Store: 1** — `marlow-eiche-blond-klickvinyl-7mm` (publishedAt null, kein onlineStoreUrl, seit 2026-08-08). Für Kunden unsichtbar, obwohl in `vinylboden-klickvinyl`.
 
 ## 2. Datenqualität
 
 | Befund | n | Status | Beispiele |
 |---|---|---|---|
-| Kein Featured Image / mediaCount 0 | 27 | 26 DRAFT, 1 UNLISTED | `astra-antea`, `astra-barletta`, `dekowe-urbana-creme`, `shipping-weight`, `kostenloses-muster` |
+| Kein Featured Image / mediaCount 0 | 27 | 26 DRAFT, 1 UNLISTED | drei Supplier-Drafts, `shipping-weight`, `kostenloses-muster` |
 | **mediaCount = 1** | **309** | **308 ACTIVE** | `alvora-eiche-bernstein-klebevinyl-2-5mm`, `bergen-eiche-fruhlingshell-klickvinyl-6mm`, `verdano-eiche-beige-vinylboden-von-der-rolle`, `antirutsch-unterlage-fuer-teppiche-rollenware` |
 | Beschreibung leer | 1 | UNLISTED | `kostenloses-muster` |
 | Beschreibung < 200 Zeichen | 6 | ACTIVE | `livano-eiche-grau-vinylboden-von-der-rolle` (142), `livano-vinyl-von-der-rolle-300cm-eiche-beige` (165), `livano-eiche-hellgrau-beige-vinylboden-300cm`, `feldwin-sockelleiste-xl-60mm` (179), `skarven-sockelleiste-60mm` |
@@ -55,7 +55,7 @@ Die 152 typlosen Produkte sind eindeutig zuordenbar: **104 Klebevinyl** (in `vin
 
 Das Bild-Thema ist das größte: **der gesamte aktive Vinyl-Katalog (141 Klebe, 85 Klick, 63 Rolle) hat genau ein Bild**; nur Teppichboden, Linoleum und Teile des Zubehörs haben 5–10+.
 
-**Lieferanten-/Herstellernamen im Titel (41):** `Hausmarke von A` 19× (Zubehör: „[Hausmarke] PUR Reiniger", „[Hausmarke] JK 124 XPS-Trittschalldämmung"), `ASTRA` 17× (Drafts „ASTRA Antea" …), `Forbo` 3× („Forbo Coral Brush Sauberlaufmatte …"), `Coloria`/`Elastium` je 1× (Eigenmarken, in Ordnung). Zusätzlich als Vendor: „ASTRA / Otto Golze & Söhne" (18) und Tag `ASTRA`/`DEKOWE`. Lieferant A, Linie A-3, JAB, Vorwerk kommen nirgends vor. Bei Hausmarke von A/Forbo ist die Nennung bei Markenzubehör vermutlich gewollt — klären, ob die Regel „kein Lieferant im Titel" auch für Zubehör gilt.
+**Lieferanten-/Herstellernamen im Titel (41):** `Hausmarke von A` 19× (Zubehör: „[Hausmarke] PUR Reiniger", „[Hausmarke] JK 124 XPS-Trittschalldämmung"), ein Teppichhersteller 17× (Drafts), eine Zubehörmarke 3×, `Coloria`/`Elastium` je 1× (Eigenmarken, in Ordnung). Zusätzlich als Vendor: derselbe Hersteller (18) und zwei Hersteller-Tags. Lieferant A, Linie A-3, JAB, Vorwerk kommen nirgends vor. Bei der Hausmarke von A und dieser Zubehörmarke ist die Nennung bei Markenzubehör vermutlich gewollt — klären, ob die Regel „kein Lieferant im Titel" auch für Zubehör gilt.
 
 **Englische Farbnamen im Titel:** streng nur 4 — `amara-eiche-nordic-klebevinyl-2-5mm`, `selvana-eiche-nordic-klebevinyl-fischgrat-2-5mm` („Nordic"), `dornova-beton-industrial-hell-klebevinyl-2-5mm`, `odense-beton-classic-klickvinyl-5mm`. Taupe/Beige/Gold/Greige (25 Treffer) sind im Deutschen üblich und wurden nicht gezählt.
 
@@ -115,7 +115,7 @@ Alle 85 Klickvinyl und alle 141 Klebevinyl (typisiert + typlos) haben das Metafe
 
 ## 6. Tags
 
-209 verschiedene Tags. **Top 30:** `raum: wohnzimmer` 361 · `material: pvc` 224 · `raum: schlafzimmer` 219 · `raum: flur` 215 · `nutzungsklasse: 23` 212 · `raum: kinderzimmer` 209 · `nutzungsklasse: 33` 158 · `nutzungsklasse: 42` 148 · `raum: arbeitszimmer` 147 · `art: klebevinyl` 141 · `nutzungsklasse: 32` 121 · `raum: küche` 115 · `breite_boden: 400cm` 110 · `art: klickvinyl` 85 · `breite_boden: 200cm` 71 · `raum: kueche` 65 · `art: vinylboden` 63 · `material: vinyl` 63 · `art: teppichboden` 52 · `breite_boden: 500cm` 45 · `zubehoer` 43 · `farbe: beige` 38 · `farbe: braun` 32 · `farbe: grau` 28 · `B2B-Daten-fehlen` 26 · `Supplier-Draft` 26 · `nutzungsklasse: 22` 19 · `marke: <hausmarke-a>` 19 · `ASTRA` 18 · `material: polyamid` 16.
+209 verschiedene Tags. **Top 30:** `raum: wohnzimmer` 361 · `material: pvc` 224 · `raum: schlafzimmer` 219 · `raum: flur` 215 · `nutzungsklasse: 23` 212 · `raum: kinderzimmer` 209 · `nutzungsklasse: 33` 158 · `nutzungsklasse: 42` 148 · `raum: arbeitszimmer` 147 · `art: klebevinyl` 141 · `nutzungsklasse: 32` 121 · `raum: küche` 115 · `breite_boden: 400cm` 110 · `art: klickvinyl` 85 · `breite_boden: 200cm` 71 · `raum: kueche` 65 · `art: vinylboden` 63 · `material: vinyl` 63 · `art: teppichboden` 52 · `breite_boden: 500cm` 45 · `zubehoer` 43 · `farbe: beige` 38 · `farbe: braun` 32 · `farbe: grau` 28 · `B2B-Daten-fehlen` 26 · `Supplier-Draft` 26 · `nutzungsklasse: 22` 19 · `marke: <hausmarke-a>` 19 · ein Hersteller-Tag 18 · `material: polyamid` 16.
 
 **Inkonsistenzen:**
 
@@ -123,10 +123,10 @@ Alle 85 Klickvinyl und alle 141 Klebevinyl (typisiert + typlos) haben das Metafe
 |---|---|
 | Umlaut-Doppel | `raum: küche` (115) vs `raum: kueche` (65); `muster: fischgrät` (16) vs `muster: fischgrat` (6) |
 | Synonyme für dasselbe | `material: pvc` (224) vs `material: vinyl` (63, nur Rollenware); `art: vinyl zum Kleben`/`art: vinyl zum klicken` (Sylvara) vs `art: klebevinyl`/`art: klickvinyl`; `raum: buero` vs `objekt: büro`; `raum: gewerbe` vs `objekt: gewerbe`; `breite_teppich: 500cm` vs `breite_boden: 500cm` |
-| Groß-/Kleinschreibung | `Optik: holz` vs `optik: eiche`; `Gesamthöhe: …`, `Nutzschicht: 0`, `Trittschalldämmung integriert: …`, `ASTRA`, `DEKOWE`, `B2B-Daten-fehlen`, `Supplier-Draft` gegen sonst durchgehend kleingeschriebenes `key: value` |
+| Groß-/Kleinschreibung | `Optik: holz` vs `optik: eiche`; `Gesamthöhe: …`, `Nutzschicht: 0`, `Trittschalldämmung integriert: …`, zwei Hersteller-Tags, `B2B-Daten-fehlen`, `Supplier-Draft` gegen sonst durchgehend kleingeschriebenes `key: value` |
 | Einheiten fehlen/uneinheitlich | `Gesamthöhe: 2`, `Gesamthöhe: 4` vs `Gesamthöhe: 6mm`; `Nutzschicht: 0` |
-| Schlüssellose Tags | `55mm`, `5mm`, `zubehoer`, `ASTRA`, `DEKOWE` |
-| Marken als Tag statt Vendor | `marke: <hausmarke-a>`, `marke: forbo coral`, `ASTRA`, `DEKOWE` — Vendorfeld sagt dort oft „TeppichParadies" |
+| Schlüssellose Tags | `55mm`, `5mm`, `zubehoer`, zwei Hersteller-Tags |
+| Marken als Tag statt Vendor | `marke: <hausmarke-a>`, eine Zubehörmarke, zwei Hersteller-Tags — Vendorfeld sagt dort oft „TeppichParadies" |
 | `farbe:`-Tag zu feingliedrig | 120 verschiedene `farbe:`-Werte, 90 davon nur 1–2× (z. B. `farbe: eiche wurmstich hell`) — als Filterfacette unbrauchbar; `farbe: weiss` vs `farbe: eiche weiß`, `farbe: gruen` |
 
 Ohne Tags: `kostenloses-muster`, `shipping-weight`.
@@ -149,4 +149,4 @@ Ohne Tags: `kostenloses-muster`, `shipping-weight`.
 8. **SEO:** 33 Meta-Descriptions auf ≤ 160 kürzen, 119 SEO-Titel > 60 Zeichen prüfen.
 9. **Farbwerte** mit Codes/Englisch bereinigen: `skarven-sockelleiste-60mm`, `silikon-dichtstoff-…`, `corvano-teppichboden`, `alvano-teppichboden-400cm-500cm`; Option `Dekor` bei `cortessa-sockelleiste` in `Farbe` umbenennen; Ein-Wert-Farboptionen (Livano, Rubira) entfernen.
 10. **`aw-ganges-teppichboden`**: `qm_pro_paket` entfernen (kein Paketprodukt) oder klären.
-11. **26 Supplier-Drafts** (ASTRA/DEKOWE, Tag `B2B-Daten-fehlen`): entweder Daten beschaffen oder archivieren — sie verzerren jede Statistik (Preis 0, kein Bild, kein SEO).
+11. **26 Supplier-Drafts** (zwei Hersteller, Tag `B2B-Daten-fehlen`): entweder Daten beschaffen oder archivieren — sie verzerren jede Statistik (Preis 0, kein Bild, kein SEO).

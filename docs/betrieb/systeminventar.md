@@ -26,7 +26,7 @@ Zuständig für alle: Technik (Claude-Sitzung „Betrieb“, Mitarbeiter Shop & 
 | `angebote` | Abgleich Angebote ↔ Shop | täglich 00:00 | Lexware-Zugang | Angebotsquote veraltet |
 | `auslauf` | prüft auslaufende Produkte | montags 04:00 | Shopify | Auslauf wird später gemeldet |
 | `ausschreibungen` | Suche und Vorbereitungspaket für Ausschreibungen | montags 04:30 | Portale, Netz | Fristen werden nicht mehr als To-do geführt |
-| `aufgaben` | Aufgabenwächter | täglich 09:30 | Privatordner | Überfällige Aufgaben werden nicht gemeldet |
+| `aufgaben` | Aufgabenwächter; **seit 25.12.2026 abgeschaltet** (Inhaber), Plist bleibt | – (vorher täglich 09:30) | Privatordner | Prüfbare Aufgaben und fällige Wiederholungen laufen nicht mehr von selbst, nur noch über den Knopf „Jetzt prüfen“ (Inhaber). Am 25.12.2026 betraf das keine Aufgabe |
 | `nachfassen` | Muster-Nachfassmails | Mo–Sa 09:30 | Firmenpostfach (SMTP), Stoppliste | Keine Nachfass-Mails (sicherer Ausfall) |
 | `gel-diesel` | trägt den Dieselzuschlag eines Spediteurs nach | montags/dienstags 09:30 | Netz | Versandtarife veralten |
 | `fahrten` | holt die GPS-Fahrten des Vortags (nur lesend; erst nach Information der Monteure einschalten) | täglich 09:20 | GPS-Portal, Schlüsselbund | Fahrten fehlen für die Kalkulation |
@@ -65,7 +65,7 @@ auf „Heute“ im Control Center.
 | `~/teppich-paradies-shopify-ai` | Shop-Repository (Theme, Skills, Hooks, AGENTS.md), öffentlich | GitHub | Hauptcheckout nie bearbeiten, nur lesen; Arbeit in Worktrees |
 | `~/tp-dashboard` | Dienst-Checkout, Zweig `dashboard-betrieb` | GitHub (gleiches Repository) | Von hier laufen alle Dienste; nie von Hand ändern |
 | `~/tp-bestellungen` | weiterer Checkout desselben Repositorys | GitHub | ersetzbar |
-| `~/Developer/tp-auftrags-app` | Auftrags-App der Monteure (Apps Script, Cloudflare) | **nur** als Bundle im Tagesarchiv und in der verschlüsselten Kopie; **kein** Remote | Einziger Ort ohne GitHub-Kopie |
+| `~/Developer/tp-auftrags-app` | Auftrags-App der Monteure (Apps Script, Cloudflare) | privates GitHub-Repository (seit 09.12.2026, w-598) und Bundle im Tagesarchiv samt verschlüsselter Kopie | Push nicht automatisch: der neueste Stand ist oft nur im Bundle (≤ 24 h) |
 | `~/Developer/tp-werkbank` | Spiegel der Werkbank | privates GitHub-Repository | Quelle ist die Werkbank selbst (claude.ai) |
 | Gedächtnis-Vault (`~/.claude/projects/…/memory`) | Entscheidungen, Fallen, Vorlieben | privates GitHub-Repository und Bundle im Tagesarchiv | Sync beim Sitzungsstart und -ende |
 | Privatordner `~/teppich-paradies-analyse` | alle lokalen Betriebsdaten | Tagesarchiv, verschlüsselte Kopie | nur auf dem Mac, nie in Git |

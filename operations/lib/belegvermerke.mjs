@@ -33,7 +33,7 @@ export function leseBelegEinstellungen(privatDir) {
   let roh;
   try { roh = fs.readFileSync(einstellungenPfad(privatDir), 'utf8'); } catch (e) {
     const m = e?.code === 'ENOENT' ? 'trocken' : 'aus';
-    return { vermerke: m, still: m, abBestellt: m, avisMail: m, stillStreng: false, sammelBuchen: false, glsMehrere: false, glsVersender: {} };
+    return { vermerke: m, still: m, abBestellt: m, avisMail: m, stillStreng: false, sammelBuchen: false, glsMehrere: false, abAbgleich: false, glsVersender: {} };
   }
   try {
     const d = JSON.parse(roh);
@@ -51,8 +51,10 @@ export function leseBelegEinstellungen(privatDir) {
       sammelBuchen: d?.sammelBuchen === true && hoechstens(still) === 'scharf',
       // GLS-Meldungen (lib/gls-meldung.mjs): mehrere offene Positionen als ein Paket buchen? Und welcher Versendername zu welcher Kennung gehoert.
       glsMehrere: d?.glsMehrere === true,
+      // Ergebnis des AB-Abgleichs (lib/ab-abgleich.mjs) neben "AB pruefen" zeigen? Nur Anzeige, Standard AUS.
+      abAbgleich: d?.abAbgleich === true,
       glsVersender: Object.fromEntries(Object.entries(d?.glsVersender && typeof d.glsVersender === 'object' ? d.glsVersender : {}).map(([id, n]) => [id, (Array.isArray(n) ? n : [n]).filter(x => typeof x === 'string')])) };
-  } catch { return { vermerke: 'aus', still: 'aus', abBestellt: 'aus', avisMail: 'aus', stillStreng: false, sammelBuchen: false, glsMehrere: false, glsVersender: {} }; }
+  } catch { return { vermerke: 'aus', still: 'aus', abBestellt: 'aus', avisMail: 'aus', stillStreng: false, sammelBuchen: false, glsMehrere: false, abAbgleich: false, glsVersender: {} }; }
 }
 
 /** Letzter Stand des Laufs oder null (fehlt/kaputt: der Bericht laesst die Zeile dann weg). */

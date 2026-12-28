@@ -6,16 +6,23 @@ Punkte im unveränderten Horizon-Kern, die bewusst bis dahin warten – und seit
 der Migrationsplan (unten). **Der Plan ist nur Analyse: nichts davon ist umgesetzt.**
 
 **Zum Arbeiten ab 04.01.2027:** [horizon-umstellungsplan-2027-01.md](horizon-umstellungsplan-2027-01.md)
-(Stand 22.12.2026, Ziel 4.5.1): Schritte, Testpakete, stille Brüche und was an jeder geänderten Kern-Datei zu tun ist.
-Hier bleiben Begründung und Entscheidungen E1 bis E7.
+(Stand 24.12.2026, Ziel 4.5.1): Schritte, Testpakete, stille Brüche und was an jeder geänderten Kern-Datei zu tun ist.
+Hier bleiben Begründung und Entscheidungen E1 bis E7, dazu der [Stand vom 24.12.2026](#stand-24122026-bis-zum-start):
+Kalender, seit dem Plan geänderte Kern-Dateien, offene PRs, offener Rückweg.
 
 | Punkt | Dateien | Befund | Entscheidung |
 |---|---|---|---|
-| Vorschaubilder der Produktgalerie tragen `aria-selected` an Knöpfen | `snippets/slideshow-controls.liquid` (Z. ~117, ~170), `assets/slideshow.js` (Z. ~428), CSS-Selektoren auf `[aria-selected]` | axe meldet `aria-allowed-attr` und `scrollable-region-focusable`; die Knöpfe sind per Tab bedienbar | Inhaber 07.11.2026 (Werkbank w-312): mit der Migration erledigen, dann auf `aria-current` umstellen (Liquid, JS und CSS zusammen) und mit axe auf drei Produktseiten prüfen. **Hinweis 10.11.:** Horizon 4.1.3 trägt `aria-selected` an denselben Stellen weiter (Z. 117, 170, 389) – die Migration löst den Punkt nicht von selbst, er bleibt eigene Arbeit (Schritt N1). |
+| Vorschaubilder der Produktgalerie tragen `aria-selected` an Knöpfen | `snippets/slideshow-controls.liquid` (Z. ~117, ~170), `assets/slideshow.js` (Z. ~428), CSS-Selektoren auf `[aria-selected]` | axe meldet `aria-allowed-attr` und `scrollable-region-focusable`; die Knöpfe sind per Tab bedienbar | **Im Code seit 05.12.2026 erledigt** (Commit `10064bdf1`, w-312): Liquid, JS und CSS stehen auf `aria-current`. Beim Kernwechsel nicht verlieren: Horizon 4.5.1 setzt weiter `aria-selected` (Anhang A des Umstellungsplans). Offen bleibt die axe-Prüfung auf drei Produktseiten (Testpaket T8). |
 
 ---
 
 # Migrationsplan auf Horizon 4.x (Stand 10.11.2026)
+
+> **Nur noch Begründung, nicht danach arbeiten.** Überholt sind in diesem Kapitel: Ziel 4.1.3 und „neueste
+> Version 4.4.0“ (jetzt 4.5.1), die Zahlen 128 Doppeländerungen und 71, 74 oder 91 Konfliktdateien,
+> „sechs Schemata“ (es sind sieben), „rund 480“ `color_scheme`-Werte, V1 und V4 im Dezember, K2 als
+> eigener Schritt (geht in K1b auf), N1 (erledigt) und der Rückweg ohne Befehl. Es gelten der Umstellungsplan
+> und die Abschnitte „Entschieden am 22.12.2026“ und „Stand 24.12.2026“ unten.
 
 ## Kurzfassung
 
@@ -271,7 +278,7 @@ Diese Fassung gilt, wo sie von der Tabelle oben oder den Schritten K1–K4 abwei
 | **E2** | Neueste 4.x zum Start von K1 (am 22.12. ist das 4.5.1 vom 14.12.2026), danach einfrieren: Neuere Versionen warten bis nach dem Livegang. |
 | **E3** (Termin) | Livegang K4 Dienstag bis Donnerstag, **02. bis 04.02.2027**, nach dem Ende der Winterschluss-Aktion (07. bis 31.01.). Ausweichtermin 09. bis 11.02. Start der Vorarbeiten bleibt der 04.01.2027. |
 | **E4** | `settings_data.json` darf in K4 **einmal** gezielt hochgeladen werden: vorher beide Fassungen (Live und Preview) sichern und vergleichen, danach den Live-Shop ohne Preview-Parameter prüfen, Schritt protokollieren. Keine Ausnahme darüber hinaus. |
-| **E5** | Kern-Ruhe statt voller Theme-Ruhe: Von K1 bis sieben Tage nach dem Livegang (etwa vier Wochen) ruhen die Hersteller-Kern-Dateien (rund 70, Liste kommt aus V1). Eigene `tp-`Dateien laufen weiter und werden täglich in den Migrationszweig gezogen. In den **sieben Tagen nach dem Livegang gar kein Theme-Deploy**, außer im Notfall, sonst ist der Rückweg weg. |
+| **E5** | Kern-Ruhe statt voller Theme-Ruhe: Von K1 bis sieben Tage nach dem Livegang (etwa vier Wochen) ruhen **alle** Hersteller-Kern-Dateien, nicht nur die von uns geänderten (Liste kommt aus V1). Eigene `tp-`Dateien laufen weiter und werden täglich in den Migrationszweig gezogen. In den **sieben Tagen nach dem Livegang gar kein Theme-Deploy**, außer im Notfall, sonst ist der Rückweg weg. |
 | **E6** | Farben 1:1 nachbilden, Aufräumen später als eigener Auftrag. |
 | **E7** | Alle neuen Funktionen bleiben aus und werden nach dem Livegang einzeln entschieden. In K1 in den Produktvorlagen ausdrücklich `show_physical_stores: false` setzen: 4.5.0 zeigt sonst von selbst Läden mit Bestand. |
 
@@ -283,6 +290,82 @@ Diese Fassung gilt, wo sie von der Tabelle oben oder den Schritten K1–K4 abwei
 - `config/settings_data.json` enthält **sieben** Farbschemata (eines unbenutzt), nicht sechs. K2 muss alle sieben abbilden; in `templates` und `sections` stehen 570 `color_scheme`-Werte in 93 Dateien.
 - `snippets/fonts.liquid` hat der Hersteller nach 4.1.3 ebenfalls entfernt; bei uns ist sie geändert und in `layout/theme.liquid` und `layout/password.liquid` eingebunden.
 - Schritt N1 (`aria-current` in der Galerie, w-312) ist seit dem 05.12.2026 erledigt.
+
+## Stand 24.12.2026 bis zum Start
+
+Erhoben am 24.12.2026 auf `origin/main` `053d483dc`, verglichen mit dem Planstand `503c16d71` (22.12., 12:23 Uhr).
+Basis ist unverändert Horizon **3.5.1** (`theme_version` in `config/settings_schema.json`), Ziel **4.5.1**
+(Hersteller-Commit `82b0e07`, am 24.12. weiter die neueste Version).
+
+### Kalender
+
+Am 04.01. wird nichts umgestellt, es beginnen nur die Vorarbeiten.
+
+| Datum | Was |
+|---|---|
+| ab 29.12. | frühester Termin laut PR-Titel: #3343, #3386, #3518 |
+| ab 30.12. | frühester Termin laut PR-Titel: #3382, #3474 |
+| Mo 04.01. | Start V1 und V4, Hinweis auf die Kern-Ruhe in `AGENTS.md` und Skill `theme-regeln` (V6); Tabelle unten neu erheben |
+| Mi 06.01. | letzter Tag, um V2 vorab live zu stellen, sonst erst mit dem Kernwechsel |
+| 07. bis 31.01. | Winterschluss-Aktion, nichts am Kaufweg |
+| Fr 15.01. | V3 und V5 fertig; jeder offene PR mit Kern-Dateien ist gemergt oder zurückgestellt |
+| Mo 18.01. | Kern-Ruhe beginnt, V1 erneut laufen lassen, Start K1 |
+| Mi 27.01. | Deploy-Probe KP bestanden, Weg für den Rückweg festgelegt |
+| Fr 29.01. | Entscheid Termin oder Ausweichtermin; E11 bis E13 beantwortet |
+| 02. bis 04.02. | Livegang K4 (Ausweichtermin 09. bis 11.02.) |
+
+### Kern-Dateien, die seit dem Planstand geändert wurden
+
+20 Dateien, davon eine neu in der Liste der geänderten Kern-Dateien (`assets/product-card.js`): jetzt **116** statt 115,
+weiter 71 mit Textkonflikt; dazu unverändert 50 Sprachdateien, 10 mit Konflikt. Konflikte = Textkonflikte mit 4.5.1, Planstand → 24.12.
+
+| Datei | Konflikte | Commits |
+|---|---|---|
+| `assets/component-cart-items.js` | **7 → 9** | `6a33c31a8`, `6b96cce82` |
+| `assets/facets.js` | 2 → 2 | `f8bc257a2` |
+| `assets/header-menu.js` | **3 → 5** | `f00c1a635`, `5a27955eb` |
+| `assets/paginated-list.js` | **3 → 4** | `3a6375bb4`, `e82879323` |
+| `assets/predictive-search.js` | 1 → 1 | `714ce4261` |
+| `assets/product-card.js` (neu) | 0 | `e82879323` |
+| `assets/product-form.js` | 0 → 0, danach Syntaxfehler (S1) | `6a33c31a8`, `6b96cce82` |
+| `assets/sticky-add-to-cart.js` | 8 → 8 | `0f6080708`, `9dbd74541` |
+| `blocks/filters.liquid` | 1 → 1 | `f8bc257a2` |
+| `config/settings_schema.json` | 0 → 0 | `2574424e5` |
+| `sections/header-group.json` | 4 → 4 | `2fbe5f8ae`, `ffdf98ff0` |
+| `snippets/card-gallery.liquid` | 3 → 3 | `963c286fe` |
+| `snippets/cart-products.liquid` | 11 → 11 | `2574424e5` |
+| `snippets/cart-summary.liquid` | 2 → 2 | `4fc935b3c` |
+| `snippets/filter-remove-buttons.liquid` | 0 → 0 | `f8bc257a2` |
+| `snippets/mega-menu-list.liquid` | 2 → 2 | `93128ea2d`, `55b6217ba` |
+| `snippets/meta-tags.liquid` | 0 → 0 | `e9186ba46`, `c725c8857`, `18bf30aa4`, `b84ae8c79` |
+| `snippets/price-filter.liquid` | 0 → 0 | `55b6217ba` |
+| `snippets/sorting.liquid` | 3 → 3 | `8ea078be7` |
+| `templates/index.json` | 3 → 3 | `f8bc257a2`, `4fc935b3c`, `2574424e5`, `2ad26eb59` |
+
+Gleiche Konfliktzahl heißt nicht gleicher Inhalt. Für die fünf Skripte, deren neue Korrekturen die alte Anweisung
+gelöscht hätte, ist Anhang A des Umstellungsplans ergänzt.
+
+### Offene PRs mit Kern-Dateien
+
+Stand 24.12.2026, alle Entwürfe, alle einzeln konfliktfrei gegen `main`.
+
+| PR | Kern-Dateien | Abhängigkeit zur Migration |
+|---|---|---|
+| #3301 | `layout/theme.liquid` | Gestaltungsentwurf wie #3363, es gilt E9 |
+| #3343 | `assets/sticky-add-to-cart.js` | frühestens 29.12. |
+| #3363 | `layout/theme.liquid`, `config/settings_schema.json`, `templates/index.json`, `templates/collection.json` | E9: bis 15.01. live oder erst ab Mitte Februar |
+| #3382 | `blocks/filters.liquid`, `sections/main-collection.liquid` | frühestens 30.12. |
+| #3386 | `assets/component-cart-items.js`, `snippets/cart-products.liquid`, `snippets/cart-summary.liquid`, `snippets/tax-info.liquid` | frühestens 29.12. |
+| #3483 | `assets/component-cart-items.js`, `assets/product-form.js`, `snippets/scripts.liquid`, 31 Sprachdateien | Empfehlung, nicht entschieden: zurückstellen und nach der Migration auf 4.x neu bauen. Mit ihm steigt `product-form.js` von 0 auf 2 Konflikte; laut PR sind zwei P2 offen und das Rundenlimit ist erreicht |
+| #3492 | `assets/cart-drawer.js` | Konflikte 3 → 4. Der Eingriff arbeitet mit dem Verlaufseintrag der Schublade, den 4.5.1 nicht mehr schreibt: beim Kernwechsel nicht übernehmen, sondern Bandfarbe nach „Zurück“ testen |
+| #3515 | `snippets/product-information-content.liquid` | vor dem 15.01., Konfliktzahl bleibt 2 |
+
+#3489 ändert keine Kern-Datei im Code, aber 31 Sprachdateien.
+
+### Rückweg-Probe: offen
+
+Der Rückweg ist im Umstellungsplan beschrieben, aber noch nie geprobt. Der dort genannte Befehl lässt sich nicht gefahrlos
+durchspielen, Einzelheiten und die zwei möglichen Wege stehen dort unter „Probe KP“, Schritt 4. Muss bis zum 27.01. geklärt sein.
 
 ## Ungeprüft
 
@@ -305,6 +388,8 @@ Diese Fassung gilt, wo sie von der Tabelle oben oder den Schritten K1–K4 abwei
   gegeben an und stützt sich nicht auf Umsatzzahlen.
 
 ## Nachtrag 17.12.2026: Kern-Dateien seit dem Plan weiter verändert
+
+> Überholt: Welche Kern-Dateien wir geändert haben, steht vollständig in Anhang A des Umstellungsplans, die Änderungen seither oben unter „Stand 24.12.2026“.
 
 Stand `origin/main` gegen `63ff8fd3` (Basis des Plans): **71 Dateien** in `assets blocks sections snippets layout config`
 ohne `tp-` im Namen sind seither geändert worden (Befehl: `git diff --name-only 63ff8fd3 origin/main -- assets blocks sections snippets layout config | grep -v tp-`).

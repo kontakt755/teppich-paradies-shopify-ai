@@ -5,7 +5,7 @@
  * Eine AB aus dem Postfach (Reiter "Belege") wird hier nur vorgeschlagen - bestaetigt wird sie erst,
  * wenn ein Mensch Menge, Masse, Lieferweg und Zuschlaege einzeln beantwortet hat.
  */
-import { $, esc, toast } from '../../kern/helfer.mjs';
+import { $, esc, fmtDate, toast } from '../../kern/helfer.mjs';
 import { istNurLesend } from '../../kern/sitzung.mjs';
 import { AB_PRUEFPUNKTE, lieferantenStand } from '../../lib/beschaffung.mjs';
 import { lieferantName } from '../../lib/einkauf-lieferanten.mjs';
@@ -152,6 +152,18 @@ export function belegHinweise(p, beleg) {
   return hinweise;
 }
 
+/**
+ * Was der AB-Abgleich zu diesem Beleg und dieser Bestellung gefunden hat (nur mit Schalter `ab-abgleich`), wie in der Bestellliste:
+ * Abweichungen in Warnfarbe, Hinweise und nicht Pruefbares leise, dazu ungeklaerte Punkte aelterer AB. Beantwortet wird im Dialog von Hand.
+ */
+export function abgleichImDialog(abweichungen, belegId, orderId) {
+  const a = belegId ? (abweichungen || []).find(x => x.art === 'ab_pruefen' && x.belegId === belegId && x.orderId === orderId) : null;
+  const zeilen = l => (l || []).map(z => `<div class="small ${z.art === 'abweichung' ? 'wait-warn' : 'muted'}">${esc(z.text)}</div>`).join('');
+  const teile = [...(a?.befund && a.befund.stand !== 'passt' ? [zeilen(a.befund.zeilen)] : []),
+    ...(a?.aeltere || []).map(x => `<div class="small muted">${x.neuereFassung ? 'Frühere Fassung der AB' : 'Ältere AB'} vom ${esc(fmtDate(x.datum))}:</div>${zeilen(x.zeilen)}`)].filter(Boolean);
+  return teile.length ? `<div class="notice warn"><b>Beim automatischen Vergleich gefunden</b>${teile.join('')}</div>` : '';
+}
+
 function openAb(p, belegId = null) {
   const e = afEintragFuer(p);
   const ab = e?.beschaffung?.ab || null;
@@ -171,6 +183,7 @@ function openAb(p, belegId = null) {
   const terminVorschlag = abTerminVorschlag(e, beleg);
   const form = dialog('Auftragsbestätigung prüfen', p, `
     <div class="notice"><b>Unsere Bestellung</b>${unsere.map(([k, v]) => `<div class="small">${esc(k)}: ${esc(v)}</div>`).join('')}</div>
+    ${abgleichImDialog(belege.daten?.abweichungen, belegId || ab?.belegId, p.orderId)}
     ${beleg ? `<div class="notice"><b>Beleg</b> <a href="${esc(beleg.viewUrl || '#')}" target="_blank" rel="noopener noreferrer">${esc(beleg.betreff || 'In Gmail öffnen')}</a><div class="small muted">${esc(String(beleg.auszug || '').slice(0, 600))}</div>${hinweise.map(h => `<div class="small wait-warn">${esc(h)}</div>`).join('')}</div>` : ''}
     <div class="field"><label for="lsNr">AB-Nummer</label><input id="lsNr" name="nummer" required maxlength="80" value="${esc(ab?.nummer || beleg?.refs?.belegnummer || '')}"></div>
     <div class="field"><label for="lsTermin">Bestätigter Liefertermin</label><input id="lsTermin" name="liefertermin" type="date" required value="${esc(e?.beschaffung?.liefertermin || terminVorschlag || '')}">${!e?.beschaffung?.liefertermin && terminVorschlag ? '<div class="small muted">Vorschlag aus der AB-Mail – bitte mit der AB vergleichen.</div>' : ''}</div>
@@ -200,6 +213,8 @@ export function lieferantenstandKlick(e) {
   if (istNurLesend()) return true;
   const { afOrder, afItem, lsSchritt, lsAbBeleg } = k.dataset;
   const oeffne = p => {
+    // Ohne lesbaren Einkaufsstand (nach einem Abruffehler liegt dort die Fehlerantwort) waeren Lieferweg und schon eingetragene Angaben geraten - dann lieber gar nicht oeffnen.
+    if (!einkauf.auftragsstatus?.positionen) { toast('Der Einkaufsstand ist gerade nicht lesbar. Bitte gleich noch einmal versuchen.', 'crit'); return; }
     if (!p) { toast('Die Position ist nicht in den aktuellen Daten. Bitte die Bestellungen aktualisieren.', 'crit'); return; }
     const schritt = lsSchritt || 'ab';
     if (schritt === 'anfrage') openAnfrage(p);
@@ -207,8 +222,8 @@ export function lieferantenstandKlick(e) {
     else openAb(p, lsAbBeleg || null);
   };
   const p = positionVon(afOrder, afItem);
-  // Im Reiter "Belege" sind die Bestellungen evtl. noch nicht geladen: einmal nachladen, dann oeffnen.
-  if (p) oeffne(p);
+  // Im Reiter "Belege" fehlen evtl. die Bestellungen, in der Bestellliste der Einkaufsstand: einmal nachladen, dann oeffnen.
+  if (p && einkauf.auftragsstatus?.positionen) oeffne(p);
   else ladeStandNeu({ bestellungen: true }).then(() => oeffne(positionVon(afOrder, afItem))).catch(err => toast(err.message, 'crit'));
   return true;
 }

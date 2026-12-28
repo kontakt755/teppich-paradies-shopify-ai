@@ -72,8 +72,8 @@ aus `lib/resolve.mjs` (Grosshaendler-ID-Kaskade), `lib/umrechnung.mjs`
 Inhalt:
 
 - **Zu bestellen je Lieferant** – offene, nicht stornierte Positionen, gruppiert
-  nach Lieferant (Pseudonym A–D aus `einkauf.lieferant`, sonst Quelle der
-  Grosshaendler-ID, sonst `lieferant.bevorzugt`, sonst `UNGEKLAERT`). Je Gruppe
+  nach Lieferant (Pseudonym aus `einkauf.lieferant`; aus den Altfeldern zaehlt
+  nur noch a, alles andere ist `UNGEKLAERT`, „nicht zugeordnet“). Je Gruppe
   ein Knopf „Liste kopieren“ (Klartext: ID | Artikel | Farbe | Menge | Bestellnr.).
 - **Muster** getrennt; die ID kommt aus der Quellvariante (`_Quellvariante_ID`).
 - **Auftraege** – Ampel, Beratung/Telefon/Massprüfung/Verlegung aus den
@@ -821,14 +821,23 @@ meldet sich nirgends neu an.
 
 `scripts/postfach-zustellung.mjs` vergleicht per Message-ID, was Gmail (kontakt@) laut Label der
 Weiterleitungsfilter („Laden-Test“) an verkauf@ geschickt hat, mit allen IONOS-Ordnern von verkauf@
-(letzte 3 Tage, nur lesend). Exit 0 = alles da, 1 = es fehlt etwas, 2 = Abruf nicht möglich.
-Bei Zeitlimit oder Verbindungsabbruch versucht er den Abruf einmal neu (nie bei abgelehnter Anmeldung); Exit 1 ist kein
-Defekt des Dienstes, sondern die Meldung selbst und bleibt, bis die Mail (oder ihre „Fwd:“-Kopie) in verkauf@ liegt.
+(letzte 3 Tage, nur lesend). Exit 0 = alles da, 10 = es fehlt etwas, 2 = Abruf nicht möglich,
+1 = Absturz.
+Bei Zeitlimit oder Verbindungsabbruch versucht er den Abruf einmal neu (nie bei abgelehnter Anmeldung); Exit 10 ist kein
+Defekt des Dienstes, sondern die Meldung selbst und bleibt, bis die Mail (oder ihre „Fwd:“-Kopie) in verkauf@ liegt,
+höchstens aber 14 Tage ab der ersten Meldung (`MERK_TAGE`); dann endet sie mit einer Zeile im Protokoll.
 
+- Gedächtnis: Was fehlte, steht in `<privat>/routinen/dienste/postfach-zustellung-offen.json` und wird weiter geprüft, auch
+  wenn es aus dem 3-Tage-Fenster fällt. Fehlt die Datei oder ist sie kaputt, gilt nur das Fenster. Läufe mit `--tage` oder
+  `--lieferanten` lassen sie unberührt. Scheitert der Abruf mit dem dafür erweiterten Suchfenster, nimmt der zweite Versuch
+  nur die 3 Tage und lässt die Datei, wie sie ist.
+- Der Befund kann deshalb bis zu 14 Tage stehen bleiben. Wurde eine angekommene Mail in verkauf@ endgültig gelöscht, gilt sie
+  als fehlend; dann ihren Eintrag von Hand aus der Liste `offen` in dieser Datei nehmen (wirkt erst, wenn die Mail älter
+  als 3 Tage ist, vorher wird sie neu eingetragen).
 - Dienst: Vorlage `launchagents/net.teppich-paradies.postfach-zustellung.plist.vorlage` (8:10 und 17:10),
   Einrichten mit `bash operations/scripts/dienste-einrichten.sh --postfach-zustellung`, läuft aus
   `~/tp-dashboard` über die Hülle `dienst-status.mjs`. Protokoll: `~/Library/Logs/teppich-paradies-postfach-zustellung.log`.
-- Meldung: Fehlt eine Mail, endet der Lauf rot; das Control Center zeigt „Mac-Dienst gestört“ mit der
+- Meldung: Fehlt eine Mail, zeigt das Control Center gelb „Zustellung …: Befund“ mit der
   Zeile „N Weiterleitung(en) fehlen bei verkauf@, z. B. …“. Den vollen Bericht gibt der Befehl selbst aus:
   `npm run -s postfach:zustellung`.
 - Nachgeleitete Kopien („Fwd:“ von kontakt@ mit gleichem Betreff und Belegnummer) zählen als angekommen und stehen im
@@ -1031,6 +1040,17 @@ bestellt nichts, ändert nichts in Shopify, Lexware oder Gmail.
   ein Anlass, sondern eine Zeile im Tagesbericht; gestört gilt ein Dienst erst nach zwei Fehlläufen
   (`sekretaer/dienst-zustand.json`). Steht der ganze Mac, meldet das der externe Herzschlag. Schlüssel sind stabil
   (`zuletzt.json`: `gesehen`, `zeilen`, `slots`, `bestellungenSeit`).
+- **Technik-Alarm (seit 23.12.2026, `lib/technik-alarm.mjs`):** eigener Weg neben dem Bericht, im selben stündlichen
+  Lauf. Bleibt ein wichtiger Dienst (`WICHTIGE_DIENSTE`: Sync, Sicherung, Sicherung außer Haus, Postfach-Dienste,
+  Nachsenden bei Abwesenheit, Preisverlauf, Musterautomatik „steht“, Sendungswächter) länger als 3 Stunden gestört
+  oder stumm, geht **eine** Meldung hinaus, beim Ende eine Entwarnung – nur, wenn der Dienst seitdem wirklich wieder
+  erfolgreich lief; fällt er aus der Liste (Plist gelöscht oder neu eingespielt), bleibt es still. Nur an Ladentagen
+  (`ladentage.mjs`) 8–19 Uhr, sonst gesammelt zum nächsten Morgen. **Voreinstellung
+  Mac-Mitteilung am Büro-Mac** (Inhaber 25.12.2026), ohne dass etwas eingestellt werden muss; scheitert sie, versucht es
+  der nächste Lauf. Ändern in `$TP_PRIVAT_DIR/sekretaer/technik-alarm.json` mit einem Wert: `{"empfaenger":"mac"}`,
+  `"inhaber"` (Telegram in den Chat des Inhabers), `"telegram"` mit `"chatId"` (anderer Chat über denselben Bot),
+  `"aus"`. Ist die Datei kaputt, gilt die Voreinstellung, und der Status des Sekretärs nennt den Fehler. Zustand:
+  `sekretaer/technik-alarm-zustand.json`. `--trocken` zeigt, was ginge.
 - **Ton oder leise (seit 16.12.2026):** `sendeTelegram({ …, leise: true })` stellt ohne Ton zu. Leise: Posteingang-Liste
   und -Quittung, Notizbuch-Liste, GEL-Meldungen, Sendungswächter, Neuerungen, Wochenende. Mit Ton: Bericht, SOFORT,
   WhatsApp-Hinweise, Zahlungsfreigabe, Erinnerungen, Antworten auf Fragen. Neue Absender: im Zweifel leise.
@@ -1180,7 +1200,7 @@ fest (Rechte 600, nur Änderungen, Einträge älter als 90 Tage fallen weg).
 
 - `-- --schreiben` trägt die Preise ein, ohne Schalter ist es ein Trockenlauf. `-- --pruefen` vergleicht bei jeder
   laufenden oder geplanten Aktion (Metaobjekt `tp_aktion` mit Kollektion) den Variantenpreis mit dem Tiefstpreis der
-  letzten 30 Tage. Exit 1 = Bezugspreis zu hoch, 2 = nicht lesbar.
+  letzten 30 Tage. Exit 10 = Bezugspreis zu hoch, 2 = nicht lesbar, 1 = Absturz.
 - **Belegt erst 30 Tage nach dem ersten Lauf** (erster Lauf 15.12.2026, belegt ab 14.01.2027): davor meldet die Prüfung
   „noch nicht belegbar“, nie „in Ordnung“. Ein Preis, der höher ist als der bisher bekannte Tiefstpreis, wird schon
   vorher als „zu hoch“ gemeldet. Neue Varianten sind sofort belegt.
@@ -1374,6 +1394,21 @@ dieser Lauf betrifft nur Note und Anzahl.
   löschen. Dann gilt wieder die Theme-Einstellung. Bleibt der Dienst geladen, legt ihn der nächste
   Monatslauf neu an, mangels Vergleichswert auch ohne Sprungprüfung.
 - Grenze: Der Lauf schreibt genau dieses eine Metafeld.
+
+## Werbe-Warnung auf „Heute“ (täglich, w-515)
+
+Die geplante Claude-Aufgabe `shopping-teppichboden-beobachten` prüft jeden Morgen Google Ads, GA4 und
+Shopify. Am Ende legt sie die Rohzahlen mit `npm run -s ads:status -- --datei <json>` ab
+(`scripts/ads-status.mjs`, Regeln `lib/ads-beobachtung.mjs`, Ablage privat
+`ads-beobachtung/status.json`). Das Control Center macht daraus To-dos (`ausWerbung` in
+`docs/ai-dashboard/lib/todos.mjs`):
+
+- rot: Messung gestört; Kampagne über 150 € in 14 Tagen ohne einen Kauf ihrer Warenart (die Grenze
+  steht im Code, `GRENZE_KOSTEN_14T`)
+- gelb: seit 3 Tagen kein neuer Stand (auch, wenn die Aufgabe wegen des Wochenlimits aussetzt)
+
+Unvollständige Angaben lehnt der Befehl mit Exit 1 ab, der alte Stand bleibt. Budgets und Gebote ändert
+hier nichts, das entscheidet der Inhaber.
 
 ## Google-Bewertungen beantworten (Mo–Sa 9:10 und 15:10, w-461)
 
@@ -1593,8 +1628,24 @@ unlesbarem Stand; gelb „Sicherungsstand fehlt“, wenn `sicherungsstand.json` 
 `net.teppich-paradies.sicherung-ausser-haus` legt taeglich um 23:00 Uhr das neueste Tagesarchiv mit
 gpg (AES-256) verschluesselt in den Dropbox-Ordner `Teppich Paradies Sicherung`
 (`scripts/sicherung-ausser-haus.mjs`, 14 Tage Frist). Jeder Lauf entschluesselt die abgelegte Datei
-noch einmal und vergleicht die Pruefsumme. Der Stand steht in `sicherung-ausser-haus.json`;
-ein Fehlschlag oder mehr als 48 Stunden ohne Kopie werden auf „Heute“ zum roten To-do.
+noch einmal und vergleicht die Pruefsumme. Danach wartet er bis zu 45 Minuten, bis die Dropbox-App die
+Datei hochgeladen hat (Upload-Zustand der Datei im Dropbox-Ordner, ueber `osascript`; kein eigener
+Dropbox-Zugang); sonst endet er mit „… noch nicht in der Dropbox angekommen“ und dem letzten Grund (einzelne Lese-
+fehler oder kurze Dropbox-Meldungen brechen das Warten nicht ab). Die entschluesselte Probe ist vor dem
+Warten geloescht; Zwischenordner eines abgebrochenen Laufs (`.ausser-haus-*`, aelter als 2 Std.) raeumt
+der naechste Lauf weg. Alte Kopien werden erst nach bestaetigtem Upload geloescht; klemmt der Upload,
+raeumt der Lauf nur jenseits der doppelten Frist (28 Tage) und behaelt die letzte bestaetigte Kopie; ist
+der Stand unlesbar, loescht er dann nichts. Laesst sich ein alter Zwischenordner nicht entfernen, steht ein
+Hinweis im Protokoll und die Sicherung laeuft weiter. **Bekannte Grenzen:** Bei unveraendertem Archiv
+zaehlt nur, dass die Tageskopie da ist (eine danach beschaedigte Kopie desselben Tages faellt erst mit dem
+naechsten Archiv auf); das Alter der Kopien kommt aus Name und Mac-Uhr, eine weit vorgehende Uhr (z. B. ein
+Jahr) laesst den ersten bestaetigten Lauf alle anderen Tageskopien loeschen.
+**Monatskopie (vorbereitet, aus):** mit `TP_SICHERUNG_MONATSKOPIE=1` in der Plist bleibt die erste
+Kopie jedes Monats als `monatlich/<jjjj-mm>.tar.gz.gpg` 12 Monate liegen (heute 0,22 GB je Monat,
+wachsend). Das haelt Kundendaten verschluesselt bis zu 12 statt 0,5 Monate ausser Haus und wird erst
+nach dem Ja des Inhabers eingeschaltet. Der Stand steht in `sicherung-ausser-haus.json`; ein Fehlschlag oder mehr als 48 Stunden ohne
+Kopie werden auf „Heute“ zum roten To-do. Die Huellen beider Sicherungsdienste melden „stumm“ nach
+26 Stunden ohne Erfolg (`DIENST_HUELLEN` in `lib/routinen.mjs`).
 
 Einrichten und Umstellen: `bash operations/scripts/dienste-einrichten.sh --nur-sicherung` **nur aus
 `~/tp-dashboard`** starten, und erst nachdem dort `main` nachgezogen ist. Das Skript schreibt den Pfad
@@ -1669,6 +1720,9 @@ gegen genau diese getauscht (`.nachziehen-module-neu`/`-vorher`/`-head`, #1716),
 ohne Netz zurueck. Nie `npm ci` im laufenden Betrieb: es loescht `node_modules` zuerst (gemessen
 bis 0,3 s ohne `puppeteer`, ohne Paketquelle dauerhaft leer). Konflikt, rote Probe und gescheiterter Neustart gelten fuer diesen main-Stand als
 haengend und werden erst wieder versucht, wenn main weiterzieht. Nie pushen.
+
+Standard aus: Mit `TP_NACHZIEHEN_NEU_PRUEFEN=1` in den Umgebungswerten des eingerichteten Dienstes prueft er
+einen roten main-Stand nach 20 Minuten genau einmal neu (Ablauf: ARCHITEKTUR.md, „Dienst zieht main automatisch nach“, Punkt 8).
 
 PR-Serien werden gebuendelt: Der Dienst (`TP_NACHZIEHEN_DIENST=1`) wartet bei Aenderungen mit Neustart, bis
 main 15 Minuten ruhig ist, hoechstens 30 Minuten seit dem aeltesten neuen Commit (`BUENDELN`). Von Hand
@@ -1864,6 +1918,12 @@ Posteingang-Diktat); Texte, die mit `B<n>`/`V<n>` beginnen, gehen nie in die War
   `weitergeleitet` in `sekretaer/mails/journal.json` (Schlüssel Gmail-Kennung, bleibt dauerhaft); nach einem unklaren
   Versand sendet nur „M3 nochmal“. Nach dem Merge die Vorlage in den privaten Auftragstext übernehmen und den
   Dashboard-Dienst neu starten.
+- *Ohne Gmail-Konnektor (w-684):* Fehlen die Gmail-Werkzeuge beim Start, hat Claude noch nichts getan; derselbe Durchgang
+  startet dann neu als `sekretaer-frage-lokal` (keine MCP-Server, gleiche Leseliste, gleiche Wache). Das Postfach liest Claude
+  dort über `sekretaer-antwort.mjs suchen --suche '<Gmail-Suche>'` und `lesen --verlauf <id>` (IMAP, nur lesend). Mail-Vorschlag,
+  Weiterleiten und Verschieben gehen wie sonst; nur Gmail-Entwurf und KI-Label fehlen. Der Status trägt den Hinweis „ohne
+  Gmail-Konnektor beantwortet“. `TP_FRAGE_LOKAL=an` nimmt immer diesen Weg, `=aus` nie. Ist die Claude-Anmeldung selbst
+  abgelaufen oder das Kontingent leer, hilft er nicht.
 - *Proben:* `node operations/scripts/claude-lauf.mjs sekretaer-frage --trocken` (Befehl, Werkzeuge, Freigaben, Sperren,
   Warteschlange; startet nichts) und `… --werkzeugprobe`. Abschalten: Datei `sekretaer/fragen/aus` anlegen (gilt für Abholer und Lauf, auch `--erzwingen`): der Abholer reiht dann nichts mehr ein und antwortet wie früher „Nicht zugeordnet“, der Lauf startet nicht. Löschen schaltet wieder ein. Den Ersatzdienst allein zu entladen schaltet nichts ab.
 
@@ -1974,7 +2034,13 @@ laufen von Hand, einmal im Monat.
 npm run -s belege:monat -- --monat 2026-10              # Probelauf: liest, schreibt nichts
 npm run -s belege:monat -- --monat 2026-10 --schreiben  # legt ab und baut das Druck-PDF
 npm run -s belege:bank -- <kontoauszug.csv|camt053.xml|kontoauszug.pdf> # Liste je Empfaenger, grobe Zuordnung
+npm run -s belege:fehlen -- --monat 2026-11             # Abbuchungen ohne Beleg, nur lesend
 ```
+
+`belege:fehlen` nimmt dieselbe Zuordnung wie die Belegmappe (`mappeDaten` in `operations/scripts/belege-mappe.mjs`),
+schreibt aber nichts: je Abbuchung ohne Beleg Datum, Betrag, Empfaenger, was fehlt und wo sie im Auszug steht.
+Abbuchungen juenger als sieben Tage stehen getrennt (der Beleg kommt oft noch). Reichen die Bankdaten nicht bis zum
+Monatsende, steht das dabei; ganz ohne Bankdaten oder mit leerem Archiv heisst es „nicht geprueft“ (Exit 1).
 
 - **Handbelege** (Portal-Download wie Google Ads, SumUp, eBay, Amazon; Scan eines Papierbelegs):
   `npm run -s belege:hand -- --monat 2026-11 --anbieter Google --schluessel google.com <datei.pdf …> [--schreiben]`
@@ -2105,10 +2171,14 @@ Seit 2026-10-26:
 
 `npm run aufgaben:pruefen` (Dienst `net.teppich-paradies.aufgaben`, taeglich 9:30) prueft
 Betriebsaufgaben mit maschinell pruefbarer Vorgabe und legt faellige Wiederholungen an. Auch hier
-beginnt jede Logzeile (`aufgaben-waechter.log`) mit der Uhrzeit. Stand 26.10.2026 gibt es keine
-solche Aufgabe; alle 31 Laeufe meldeten „0 geprueft“. Den Dienst pausiert man ohne Loeschen mit
-`launchctl bootout gui/$(id -u)/net.teppich-paradies.aufgaben` (die Plist bleibt liegen). Wieder
-einschalten: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.teppich-paradies.aufgaben.plist`.
+beginnt jede Logzeile (`aufgaben-waechter.log`) mit der Uhrzeit. **Seit 25.12.2026 abgeschaltet**
+(Entscheidung des Inhabers): Alle 91 Laeufe meldeten „0 geprueft“, keiner legte eine Wiederholung
+an. **Folge:** Eine abgehakte Aufgabe mit „Wiederholung“ kommt nicht mehr von selbst wieder. Erst der
+Knopf „Jetzt prüfen“ unter Aufgaben (nur Inhaber) oder `npm run aufgaben:pruefen` legt faellige neu
+an. Entladen mit `launchctl bootout` und gesperrt mit `launchctl disable`; Plist und Eintraege bleiben. Die
+Automationen-Uebersicht nennt ihn deshalb „nicht geladen“, das ist gewollt. Wieder einschalten:
+`launchctl enable gui/$(id -u)/net.teppich-paradies.aufgaben`, dann
+`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.teppich-paradies.aufgaben.plist`.
 
 ## Warenkorb-Wache (Werkbank w-746)
 
@@ -2326,6 +2396,16 @@ Die letzte Zeile „Auffällig: …“ nennt Dienste mit Exit ≠ 0 (ein laufend
 Dienste, Dienste ohne Erfolg seit mehr als zwei Takten (längste Lücke der Plist; bei Diensten mit Zeitfenster entscheidet nur
 „stumm“) und abgelaufene Einmal-Aufgaben. Dienste ohne Statusdatei zeigen „keine Statusdatei“ statt eines Erfolgszeitpunkts.
 
+### Dienst läuft, verarbeitet aber nichts (seit 25.12.2026)
+
+„Nichts Neues“ ist für einen Dienst ein Erfolg, auch wenn in Wahrheit ein Suchfilter oder ein Label nicht mehr greift.
+`lib/leerlauf.mjs` (Test `tests/leerlauf.test.mjs`) misst deshalb bei vier Diensten, wann sie zuletzt wirklich etwas verarbeitet
+haben: Lieferbelege und Entwürfe (Meldung nach mehr als 4 vollen Ladentagen), Nachfass-Mails (5), Service-Anfragen (15).
+Schließtage zählen nicht mit. `routinenStand` meldet den Dienst dann als `stumm` mit `leer: true` und eigenem Text; Control
+Center, Stand-Datei, Sekretär und `automationen:uebersicht` zeigen ihn damit wie einen ausgefallenen. Kommt eine Meldung zu
+Unrecht (wirklich nichts zu tun), die Frist `maxLadentage` am Dienst anheben. Bewusst ohne Prüfung: Dienste, bei denen
+Leerlauf normal ist (Belege-Ordner in der Dropbox, Google-Bewertungen, Abwesenheit).
+
 ## Vorpruefungen geplanter Aufgaben (Audit Nr. 18, 04.12.2026)
 
 Geplante Aufgaben der Claude-App kosten bei jedem Start Kontext und Wochenkontingent, auch wenn nichts zu tun ist. Nach dem
@@ -2369,7 +2449,8 @@ die wir selbst verschicken; Hintergrund und Regeln in `docs/control-center/ARCHI
   Kurznummern, Schnappschuss, Journal, Entwürfe) und `versand-befehle.json` (Schreiber nur der Telegram-Abholer).
 - Private Konfiguration optional in `$TP_PRIVAT_DIR/versandkosten/portale.json`: Portal-Adressen `GLS`, `GEL`, `DHL`,
   `Spedition` (https) und `auftragsmail: { "GEL": "…", "Spedition": "…" }` für den Entwurf; `ladenTelefon` für den
-  Auftragstext. Ohne `auftragsmail` gibt es nur den Text zum Kopieren.
+  Auftragstext. Ohne `auftragsmail` gibt es nur den Text zum Kopieren. Bei eingeschaltetem GEL-Portal entsteht für
+  GEL-Sendungen weder Text noch Entwurf (je Sendung ein Auftragsweg).
 - GLS über easyConnect: `glsEasyConnect: true` in derselben Datei schaltet GLS-Kandidaten auf „kommt über easyConnect“
   (Paketnummer aus Shopify gelesen, „Label erstellt“ getrennt von „verschickt“, kein Kopierblock). Standard aus; erst
   setzen, wenn der Labeltest belegt ist (`docs/weiterentwicklung/versand-schnittstellen.md`, Abschnitt 7).
@@ -2419,6 +2500,8 @@ eine Sendung, höchstens 30 Tage. Der Lauf liest den Auftragsstatus und den Best
   (`STATUS_DATEIEN`): ein Fehler oder drei Tage ohne Erfolg erscheinen als „Mac-Dienst gestört“.
 - **Nicht dabei:** Ware, die der Hersteller direkt schickt (keine Sendungsnummer bei uns), DHL, UPS und Post.
 
+**Liegende Ware (24.12.2026):** Derselbe Lauf meldet aus dem Bestell-Nachlauf je Bestellung einmal „Abholung nicht bestätigt“ und „Ware noch nicht verschickt – GLS oder GEL fehlt“ (Regeln und Fristen: `lib/liegende-ware.mjs`).
+
 ## Externer Herzschlag (Cloudflare Worker, ohne KI)
 
 Fallen Strom, Internet oder der Mac mini aus, merkt das unterwegs sonst niemand. Der Mac meldet sich deshalb alle
@@ -2438,3 +2521,49 @@ Ein Ping wird nur gespeichert, wenn sich die Teile ändern oder der gespeicherte
   Mac, aber seit 15 Minuten stehendem Teil „Telegram-Abholer steht“ bzw. „Control Center antwortet nicht“; bei Rückkehr „Mac ist wieder da
   (Ausfall HH:MM bis HH:MM)“. Zeiten in Europe/Berlin. Der Cron schreibt nur bei Zustandswechsel in KV (Gratis-Tarif: 1000 Schreibvorgänge/Tag,
   die Pings allein sind 288). Secrets stehen nie im Repository und nie in Ausgaben.
+
+## SEO-Monitor (von Hand, ohne KI, seit 24.12.2026)
+
+`npm run -s seo:monitor` rechnet aus Tabellen der Google Search Console die Ansicht „Google-Suche“
+im Control Center (`#/seo`, nur Inhaber): Kennzahlen 28 gegen 28 Tage, Rankingchancen je Platzbereich,
+Doppelungen, Gewinner und Verlierer, Verlust über Monate (erst ab sieben vollen Monaten). Regeln in
+`lib/seo-monitor.mjs` und `lib/schreibweisen.mjs`, Tests `tests/seo-monitor.test.mjs`. Keine KI, keine Aufgabenliste: Was daraus
+gemacht wird, steht in der Werkbank oder in den Issues.
+
+**Rankingchancen** sind eine Reihenfolgehilfe, keine Prognose: Schreibweisen derselben Suche werden zu einem Thema
+zusammengelegt (ab 20 Einblendungen), Punkte = Einblendungen × Nähe (Platz 4–10: 1 · 11–20: 0,7 · 21–30: 0,35 ·
+1–3: 0,3) × Gewicht der Absicht × Nachfrage (Suchvolumen, höchstens 1,5). Ortsfremde, fremdsprachige und
+ausgeschlossene Suchen bekommen 0 Punkte; Platz 1–3 fast ohne Klick zählt nur zu 30 %.
+
+**Doppelungen** tragen eine Lesart: „gemeinsam angezeigt“ (beide Seiten haben zusammen über 10 % mehr Einblendungen
+als die Suchanfrage insgesamt, stehen also im selben Ergebnis), „Konkurrenz möglich“ oder „nicht bestimmbar“ (Suche
+fehlt im Gesamtexport). Ihre Zahl steigt mit der Sichtbarkeit und ist keine Kennzahl.
+
+Datenordner `$TP_PRIVAT_DIR/seo-monitor/` (anderer Ordner: `-- --ordner <pfad>`), nie im Repository:
+
+- `export/` – Exporte der Search Console („Leistung“ → „Exportieren“ → CSV), entpackt, je ZIP ein
+  Unterordner. Die Art erkennt der Monitor an der Kopfzeile, nicht am Dateinamen. Für Gewinner und
+  Verlierer den Export mit Datumsvergleich „Letzte 28 Tage mit vorherigem Zeitraum“ dazulegen, für
+  Doppelungen Exporte einzelner Seiten (Filter „Seite“; die `Filter.csv` muss im selben Ordner liegen).
+  CSV nicht über Excel speichern: aus Position 8,5 wird sonst ein Datum; solche Werte zählt der
+  Monitor als „nicht lesbar“, statt sie zu raten.
+- `monate/JJJJ-MM-seiten.csv` – Seiten-Tabelle je vollem Monat für den Langzeitvergleich.
+- `suchvolumen.json` – optional, `{"begriffe": [{"begriff", "volumen_monat", "intention"}]}`.
+- `rankingchancen-ausschluss.csv` – optional, von Hand gepflegt, `suchanfrage;grund` je Zeile: Suchen, die nicht
+  zu uns passen. Der Grund steht als Hinweis in der Liste.
+- `ruhezeiten.json` – von Hand gepflegt, `{"ruhezeiten": [{"adresse", "bis", "grund"}]}`: Seiten, die
+  wegen einer laufenden Messung bis zum Datum nicht geändert werden. Abgelaufenes blendet die Ansicht
+  aus; ein `*` in der Adresse steht für eine Gruppe von Seiten.
+- `auswertung.json` – Ergebnis; `abruf/`, `zugang.json` – siehe unten.
+
+**Abruf ohne Handarbeit** (`-- --abrufen`, nur lesend, Scope `webmasters.readonly`,
+`lib/search-console.mjs`): holt alle Tabellen samt fehlender Monate und rechnet danach. Einmalig nötig,
+nur durch den Inhaber:
+
+1. im vorhandenen Google-Cloud-Projekt die „Google Search Console API“ einschalten,
+2. am Mac `npm run -s seo:monitor -- --anmelden` ausführen und im Browser mit dem Konto bestätigen,
+   das die Search Console sieht.
+
+Die Anmeldung nimmt den OAuth-Client aus `google-antworten/zugang.json` und legt einen eigenen Zugang in
+`seo-monitor/zugang.json` (0600) ab. Liegen Export und Abruf vor, zählt der Satz mit dem neueren letzten
+Tag. Scheitert ein Abruf, bleibt der vorige Stand unverändert. Ein Mac-Dienst ist noch nicht eingerichtet.

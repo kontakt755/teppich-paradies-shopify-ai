@@ -439,12 +439,12 @@ test('Codex #2626 Runde 2: Ankuendigung, Teil-Avis, fremdes PDF und ungepruefte 
 test('PDF: Bestellnummer auch aus "Ihre Referenz", "Ihre Kommission" und "Referenznummer" der Hersteller', async () => {
   const { pdfNummern } = await import('../lib/lieferbelege.mjs');
   assert.deepEqual(pdfNummern('Komm.: #1206 – MUSTER'), ['#1206']);
-  assert.deepEqual(pdfNummern('Vertriebsauftrag: 50210294 vom 23.11.2026 / Ihre Referenz: 1213 vom 23.11.2026'), ['#1213']);
+  assert.deepEqual(pdfNummern('Vertriebsauftrag: 50110014 vom 23.11.2026 / Ihre Referenz: 1213 vom 23.11.2026'), ['#1213']);
   assert.deepEqual(pdfNummern('Ihre Referenz                       : 09112026TE 09.11.2026\nIhre Kommission                     : 1129      Innendienst'), ['#1129']);
   assert.deepEqual(pdfNummern("Referenznummer / Datum\n'1198-Muster / 23.11.2026"), ['#1198']);
   assert.deepEqual(pdfNummern('Referenznummer / Datum\n# 1140-Muster / 12.11.2026'), ['#1140']);
   // Keine Bestellnummer: Vertriebsauftrag, Kundennummer, Jahreszahl, Postleitzahl.
-  assert.deepEqual(pdfNummern('Vertriebsauftrag: 50210294\nKundennummer: 107263\nIhre Kommission: Mustermann\n16515 Oranienburg 2026'), []);
+  assert.deepEqual(pdfNummern('Vertriebsauftrag: 50110014\nKundennummer: 101234\nIhre Kommission: Mustermann\n16515 Oranienburg 2026'), []);
 });
 
 test('PDF: Lieferziel aus Versandanschrift/Lieferanschrift - Kunde nur mit fremder Postleitzahl; Sendungsnummer aus Track.No', async () => {
@@ -696,7 +696,7 @@ test('w-568: ohne Kundenmail nur, wenn der ausloesende Lieferschein selbst den K
 test('w-568: jeder Schein mit Abholung/Laden/Kettler sperrt, auch neben einem Schein mit Ziel Kunde', async () => {
   const k = [auftrag('1001', [lsPos('kunde')])];
   // Gleiche Nummer: beim einzigen Format mit Lieferort ist das der Vorgang, nicht der Lieferschein.
-  const gleicheNummer = { refs: { belegnummer: '352961' } };
+  const gleicheNummer = { refs: { belegnummer: '300001' } };
   const alt = ort => schein(ort, { ...gleicheNummer, id: 'alt', datum: '2026-12-02T10:00:00.000Z' });
   assert.equal((await stillMit([alt('kunde'), schein('kunde', gleicheNummer)], k)).length, 1, 'Grundfall');
   assert.deepEqual(await stillMit([alt('abholung'), schein('kunde', gleicheNummer)], k), []);

@@ -6,7 +6,7 @@ import path from 'node:path';
 import {
   sammle, baueAbschnitte, rendereInhalt, rendereDatei, inhaltAusDatei, inhaltsHash, pruefeSperre, sperreMeldung,
   leseVersion, naechsteVersion, schreibeVersion, versionPfad, ziele, zweitZiel, waehleVaultDatei, istEigeneDatei,
-  vergleicheSkills, zeitText, kurzTitel, MARKE, MAX_TITEL,
+  vergleicheSkills, zeitText, kurzTitel, MARKE, MAX_TITEL, entprelleDienste,
 } from '../lib/stand-datei.mjs';
 import { fuehreZusammen as fuehreAusschreibungenZusammen } from '../../docs/ai-dashboard/lib/ausschreibungen.mjs';
 import { main } from '../scripts/stand-datei.mjs';
@@ -38,7 +38,7 @@ const klar = id => zeile(id, [['lieferant', 'B'], ['bestelleinheit', 'paket'], [
 
 const quellen = (extra = {}) => ({
   dienste: () => [
-    { id: 'gel-diesel', titel: 'GEL-Dieselzuschlag', ok: false, art: 'netz', meldung: 'Erika Mustermann erika@example.net', letzterErfolg: vorMin(300), stumm: false },
+    { id: 'gel-diesel', titel: 'GEL-Dieselzuschlag', ok: false, art: 'netz', meldung: 'Erika Mustermann erika@example.net', letzterErfolg: vorMin(300), zeit: vorMin(20), stumm: false },
     { id: 'lieferbelege', titel: 'Lieferbelege aus dem Postfach', ok: true, art: null, meldung: 'Geheimweg 7', letzterErfolg: vorMin(600), stumm: true },
     { id: 'sekretaer', titel: 'Sekretär-Bericht', ok: true, art: null, letzterErfolg: vorMin(20), stumm: false },
     { id: 'stand-datei', titel: 'Stand-Datei für alle KIs', ok: true, art: null, letzterErfolg: vorMin(20), stumm: false },
@@ -570,4 +570,42 @@ test('Zweitziel: Trockenlauf ruft kein Git', async () => {
   const r = await lauf(u, ['--trocken'], { git: g.git });
   assert.equal(r.code, 0);
   assert.deepEqual(g.aufrufe, []);
+});
+
+test('Entprellung wie beim Sekretär: ein einzelner Fehllauf ist keine Störung, der zweite oder 3 Std. schon', () => {
+  const sammlung = d => ({ dienste: { daten: [d] }, bestellungen: { fehler: 'x' }, ausschreibungen: { fehler: 'x' }, freigaben: { daten: null }, skills: { daten: [] } });
+  const zeile = (d, kurz) => baueAbschnitte(sammlung(d), { jetzt: JETZT, zeiten: false, kurz })[0].zeilen[0];
+  const fehl = { id: 'dienst-preisfilter', titel: 'Preisfilter Teppichboden', ok: false, art: 'exit', zeit: vorMin(31), seit: vorMin(31), letzterErfolg: vorMin(91) };
+  const r1 = entprelleDienste([fehl], {}, JETZT);
+  assert.equal(zeile(fehl, r1.kurz), '- Preisfilter Teppichboden: ok, ein Fehllauf (noch keine Störung)');
+  const zweiter = { ...fehl, zeit: vorMin(-29) };
+  const r2 = entprelleDienste([zweiter], r1.zustand, new Date(JETZT.getTime() + 60 * 60_000));
+  assert.match(zeile(zweiter, r2.kurz), /: gestört, Art: exit/);
+  const gut = { ...fehl, ok: true, art: null };
+  assert.deepEqual(entprelleDienste([gut], r1.zustand, JETZT).zustand, {}, 'nach Erfolg beginnt der Zähler von vorn');
+  const alt = { ...fehl, seit: vorMin(4 * 60) };
+  assert.equal(entprelleDienste([alt], {}, JETZT).kurz.size, 0, 'seit 4 Std. gestört: sofort eine Störung');
+});
+
+test('Echter Export mit Auftragsstand und Entprellung zusammen: Bestelltes ist nicht mehr offen, ein Fehllauf keine Störung', async () => {
+  const { setzeStatus, auftragsstatusPfad } = await import('../lib/auftragsstatus.mjs');
+  const { bestellExportPfad } = await import('../lib/einkauf-offen.mjs');
+  const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-stand-merge-'));
+  // Nur der Lieferant fehlt (sonst alles geklaert).
+  const ohneLieferant = zeile(2, [['bestelleinheit', 'paket'], ['route', 'SUPPLIER_TO_TP']], [], [['qm_pro_paket', '2,2']]);
+  ohneLieferant.variant.product.grosshandel = { nodes: [mf('grosshandel', 'sku', 'GH-TEXT-1')] };
+  const order = bestellung(1081, [ohneLieferant]);
+  fs.mkdirSync(path.dirname(bestellExportPfad(privat)), { recursive: true });
+  fs.writeFileSync(bestellExportPfad(privat), JSON.stringify({ orders: [order] }));
+  const dienst = { id: 'dienst-preisfilter', titel: 'Preisfilter Teppichboden', ok: false, art: 'exit', zeit: vorMin(31), seit: vorMin(31), letzterErfolg: vorMin(91) };
+  const inhalt = async () => {
+    const { bestellungen, ...rest } = quellen({ dienste: () => [dienst] }); // ohne Attrappe: der echte Leseweg
+    const sammlung = await sammle({ privat, jetzt: JETZT, home: privat }, rest);
+    return text(baueAbschnitte(sammlung, { jetzt: JETZT, ...entprelleDienste(sammlung.dienste.daten, {}, JETZT) }));
+  };
+  const vorher = await inhalt();
+  assert.match(vorher, /#1081/);
+  assert.match(vorher, /Preisfilter Teppichboden: ok, ein Fehllauf/);
+  setzeStatus(auftragsstatusPfad(privat), { orderId: order.id, lineItemId: ohneLieferant.id, status: 'bestellt', actor: 'Person Eins', jetzt: JETZT });
+  assert.doesNotMatch(await inhalt(), /#1081/, 'als bestellt abgehakt');
 });

@@ -38,7 +38,7 @@ import {
   auftragOhneKopf, promptKopf, claudeArgumente, bewerteLauf, vorpruefung, standListe, liesStatus, schreibStatus,
   nimmSperre, sperrPfad, sperrAlterMs, neuerSammler, sammle, abschliessen, pruefeWerkzeuge,
   mcpSperren, harmloseAblehnung, artifactAbfrageImScratchpad, entwuerfeBremsePfad, entwuerfeLabels, ENTWUERFE_LABELS,
-  ENTWUERFE_LOKAL, entwuerfeLokalAn, entwuerfeLokalPfad,
+  ENTWUERFE_LOKAL, entwuerfeLokalAn, entwuerfeLokalPfad, FRAGE_LOKAL, frageLokalModus,
 } from '../lib/routinen.mjs';
 import { ENTSCHEIDUNGEN_DATEI, liesEntscheidungen, sammleEntwuerfe, schreibeEingang, wendeAn } from '../lib/entwuerfe-lokal.mjs';
 import { mitNurLesen } from '../lib/imap-lesen.mjs';
@@ -818,10 +818,22 @@ async function sekretaerFrageLauf(a, o, deps) {
       break;
     }
     for (const f of fragen) { try { frageAendern(privat, f.id, { versuche: (Number(f.versuche) || 0) + 1 }); } catch { /* naechster Durchgang */ } }
-    try { o.mcpGesperrt = await (deps.mcpSperren || ermittleMcpSperren)('sekretaer-frage', { privat, dienst: o.dienst, env: o.env, aus: o.aus }); } catch { o.mcpGesperrt = []; }
+    const modus = frageLokalModus(o.env);
+    if (modus !== 'an') {
+      try { o.mcpGesperrt = await (deps.mcpSperren || ermittleMcpSperren)('sekretaer-frage', { privat, dienst: o.dienst, env: o.env, aus: o.aus }); } catch { o.mcpGesperrt = []; }
+    }
     aus(`${new Date().toISOString()} ${teil.id}: Durchgang ${durchgang} – ${fragen.length} offene Frage(n), Claude startet${o.mcpGesperrt?.length ? ` · ${o.mcpGesperrt.length} MCP-Server gesperrt` : ''}`);
     let r;
-    try { r = await teilAusfuehren('sekretaer-frage', teil, o); } catch (e) { r = { ok: false, art: e.art || 'start', meldung: e.message, start: new Date().toISOString() }; aus(`${teil.id}: FEHLER ${e.message}`); }
+    const versuche = async (lauf) => {
+      try { return await teilAusfuehren(lauf, teil, o); } catch (e) { aus(`${teil.id}: FEHLER ${e.message}`); return { ok: false, art: e.art || 'start', meldung: e.message, start: new Date().toISOString() }; }
+    };
+    r = await versuche(modus === 'an' ? FRAGE_LOKAL : 'sekretaer-frage');
+    // Gmail-Konnektor fehlt: Claude hat noch nichts getan (Abbruch beim Start) - gleich ohne ihn beantworten (w-684).
+    if (r.art === 'werkzeug-fehlt' && modus === 'ersatz') {
+      aus(`${teil.id}: Gmail-Konnektor fehlt – neuer Start ohne Konnektor (Postfach per IMAP).`);
+      r = await versuche(FRAGE_LOKAL);
+      r = { ...r, hinweis: r.hinweis || 'ohne Gmail-Konnektor beantwortet' };
+    }
     // Ein abgelehnter Entwurfstext oder Scratchpad-Zugriff ist keine Stoerung, wenn die Fragen trotzdem beantwortet sind.
     const rest = offen().filter(f => fragen.some(x => x.id === f.id));
     if (r.art === 'kontingent') {

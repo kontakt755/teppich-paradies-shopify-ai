@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { belegeOrdner, monatDavor } from '../lib/belege.mjs';
 import { auszugLesen, kontoauszugPdfLesen, zuordnen, belegpflichtMarkieren, sammelZuordnen, sammeldateiZuordnen, nummernZuordnen, csvFeld } from '../lib/belege-bank.mjs';
-import { mappePlanen, auszugBlaetter } from '../lib/belege-mappe.mjs';
+import { mappePlanen, auszugBlaetter, fehlendeZeilen } from '../lib/belege-mappe.mjs';
 import { exporteZusammenfuehren } from './zahlung-sammeldatei.mjs';
 import { festeZuordnungen, eigenerName } from './belege-bank.mjs';
 import { htmlZuPdf, pdfFuegen, pythonHelfer, xmlAnsichtHtml } from './belege-monat.mjs';
@@ -138,7 +138,11 @@ export function sammeldateienLesen(privat) {
   }).filter(d => d.summe > 0 && d.posten.length);
 }
 
-export function mappeBauen({ monat, privat, jetzt = new Date() }) {
+/**
+ * Daten der Mappe ohne ein einziges geschriebenes Blatt: Archiv, Auszug und Exporte lesen, zuordnen, planen.
+ * Grundlage der Mappe und der lesenden Pruefung "was fehlt noch" (belege-fehlen.mjs) - eine Rechnung, ein Ergebnis.
+ */
+export function mappeDaten({ monat, privat, jetzt = new Date(), auszugLeser = auszuegeLesen }) {
   const archiv = belegeOrdner(privat);
   // Handkorrekturen (belege-archiv/bank/korrekturen.json, [{ sha256, felder, grund }]): der Monatslauf
   // baut Mail-Belege neu auf, die Korrektur gilt deshalb beim Lesen, nicht im Manifest.
@@ -155,13 +159,14 @@ export function mappeBauen({ monat, privat, jetzt = new Date() }) {
   const alle = jeMonat.flatMap(m => m.belege);
   // Echte Kontoauszuege (PDF) unter belege-archiv/bank/auszuege/: ihre Buchungen (voller Zweck, Seite)
   // ersetzen die gleichen Buchungen des Exports; der Export ergaenzt, was auf keinem Auszug steht.
-  const auszuege = auszuegeLesen(archiv, monat);
+  const auszuege = auszugLeser(archiv, monat);
   const vomAuszug = auszuege.flatMap(a => a.buchungen.map(x => ({ ...x, auszug: `${a.datei}#${x.seite}` })));
   const cent = n => Math.round(n * 100);
   // Gleiche Buchung im Export: dessen Name und Zweck nehmen (der Auszug bricht Woerter am Zeilenende um,
   // „GEWERBE STEUER“), Seite und Reihenfolge vom Auszug.
   const frei = vomAuszug.map((x, i) => i);
-  const ausExport = exporteZusammenfuehren(exporte).buchungen.filter((x) => {
+  const export_ = exporteZusammenfuehren(exporte);
+  const ausExport = export_.buchungen.filter((x) => {
     if (!cent(x.betrag)) return false;
     const k = frei.findIndex(i => vomAuszug[i].datum === x.datum && cent(vomAuszug[i].betrag) === cent(x.betrag));
     if (k < 0) return true;
@@ -175,14 +180,19 @@ export function mappeBauen({ monat, privat, jetzt = new Date() }) {
   buchungen = sammelZuordnen(buchungen, alle);
   buchungen = belegpflichtMarkieren(buchungen, { eigenerName: eigenerName(privat) });
   const plan = { ...mappePlanen({ jeMonat, buchungen, monat }), erzeugt: jetzt.toISOString().slice(0, 10) };
+  const vorrat = new Map(alle.filter(b => (b.rolle === 'rechnung' || b.rolle === 'unklar') && !b.dublette && !KEINE_RECHNUNG_DATEI.test(String(b.datei))).map(b => [b.datei, b]));
+  const { blaetter, nachgang } = auszugBlaetter({ buchungen, mitAbbuchung: plan.mitAbbuchung, monat, blattVon: x => x.auszug || null, vorrat });
+  return { archiv, auszuege, luecke: export_.luecke || null, archivMonate: jeMonat.filter(m => m.belege.length).map(m => m.monat), buchungen, plan, blaetter, nachgang, fehlen: fehlendeZeilen(blaetter) };
+}
+
+export function mappeBauen({ monat, privat, jetzt = new Date() }) {
+  const { archiv, auszuege, plan, blaetter, nachgang, fehlen: fehlend } = mappeDaten({ monat, privat, jetzt });
   const [j, mm] = monat.split('-');
   const ziel = path.join(archiv, j, mm, `buchhaltung-${monat}.pdf`);
   const temp = fs.mkdtempSync(path.join(archiv, j, mm, '.mappe-'));
   try {
     // Teil 1 wie im Laden einsortiert: Kontoauszug-Blatt, darunter die Rechnungen seiner Abbuchungen,
     // jede mit der Nummer ihrer Abbuchung gestempelt (Benutzer 14.12.2026).
-    const vorrat = new Map(alle.filter(b => (b.rolle === 'rechnung' || b.rolle === 'unklar') && !b.dublette && !KEINE_RECHNUNG_DATEI.test(String(b.datei))).map(b => [b.datei, b]));
-    const { blaetter, nachgang } = auszugBlaetter({ buchungen, mitAbbuchung: plan.mitAbbuchung, monat, blattVon: x => x.auszug || null, vorrat });
     const seiteVon = new Map();
     const seitenInfo = new Map(auszuege.map(a => [a.datei, a]));
     const folge = [];
@@ -221,13 +231,7 @@ export function mappeBauen({ monat, privat, jetzt = new Date() }) {
     const ohneAbbuchung = plan.ohneAbbuchung.filter(b => !verwendet.has(b.datei));
     for (const b of [...ohneAbbuchung, ...plan.berichte]) folge.push({ beleg: b });
     // Ein Blatt fuer den Buchhalter vorn: was fehlt, mit Nummer und Auszugsseite (Benutzer 14.12.2026).
-    // Nur ein Zahlungsavis hinter der Buchung: die Rechnungen darin fehlen noch.
-    const nurAvis = z => z.status === 'beleg' && z.belege.every(b => /avis/i.test(String(b.datei)));
-    // Rechnungen hinter der Buchung decken deutlich weniger als abgebucht (mehr als 5 % unter dem Betrag): eine fehlt.
-    const gedecktSumme = z => [...(z.belege || []), ...(z.anderswo || [])].reduce((n, b) => n + (Number(b.brutto) || 0), 0);
-    const teil = z => z.status === 'beleg' && z.x.beleg?.guete !== 'fest' && (z.belege || []).every(b => b.brutto != null) && gedecktSumme(z) < -z.x.betrag * 0.95;
-    const fehlen = blaetter.flatMap(bl => bl.zeilen).filter(z => z.status === 'fehlt' || (z.status === 'andererMonat' && !z.erledigt) || nurAvis(z) || teil(z))
-      .map(z => ({ ...z, wo: seiteVon.get(z) || '', avis: nurAvis(z), teil: teil(z) ? gedecktSumme(z) : null }));
+    const fehlen = fehlend.map(f => ({ ...f, wo: seiteVon.get(f.zeile) || '' }));
     const fehlPdf = path.join(temp, 'fehlblatt.pdf');
     htmlZuPdf(fehlblattHtml({ monat, fehlen, zahlen: { auszugSeiten: auszuege.reduce((n, a) => n + a.seiten.length, 0), rechnungen: verwendet.size, ohneAbbuchung: ohneAbbuchung.length, berichte: plan.berichte.length } }), fehlPdf);
     const stempelPdf = path.join(temp, 'stempel.pdf');

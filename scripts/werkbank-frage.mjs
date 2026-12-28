@@ -24,8 +24,9 @@ export function main(argv = process.argv.slice(2), { datei = fragenPfad(), aus =
     try { eingabe = JSON.parse(fs.readFileSync(rest[i + 1], 'utf8')); } catch (e) {
       throw new WerkbankFrageFehler(`${rest[i + 1]} nicht lesbar: ${e.message}`);
     }
-    const { frage, doppelt } = frageAnlegen(datei, eingabe);
+    const { frage, doppelt, gekuerzt } = frageAnlegen(datei, eingabe, { kuerzen: true });
     aus(doppelt ? `${frage.id} (gab es schon, unbeantwortet)` : frage.id);
+    if (gekuerzt.length) aus(`Gekürzt: ${gekuerzt.map(z => `${z.feld} (${z.laenge} statt ${z.max} Zeichen)`).join(', ')}. Den vollständigen Text in den Werkbank-Eintrag schreiben, dorthin verweist das Control Center.`);
   } else if (befehl === 'offen') {
     aus(JSON.stringify(offeneFragen(leseFragen(datei)), null, 2));
   } else if (befehl === 'beantwortet') {

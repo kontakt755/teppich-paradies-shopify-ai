@@ -238,11 +238,15 @@ test('unbestaetigter Browserstart erhaelt die Datenkopie auch beim synchronen No
 test('haengendes browser.close beendet den eigenen Browserprozess begrenzt vor der Datenloeschung', { skip: !POSIX }, () => mitTmp(async tmp => {
   const daten = datenkopieAnlegen(tmp);
   const browserKind = await kindStarten(daten);
-  const lauf = pruefLauf({ daten, tmp, warteMs: 300 });
+  // Die Frist fuer close laeuft hier immer ganz ab, danach ist sie nur Obergrenze fuer das Ende
+  // nach TERM. 300 ms reichten dafuer unter Last nicht: es folgte KILL statt Exit 0 (11.12.2026).
+  const lauf = pruefLauf({ daten, tmp, warteMs: 5000 });
   lauf.browserSetzen({ process: () => browserKind, close: () => new Promise(() => {}) });
   try {
     // Begrenzt beendet und Kopie geloescht: nach vollstaendiger Pruefung nur ein Hinweis (w-216).
-    await assert.rejects(lauf.aufraeumen(), e => /Browser beendet sich nicht/.test(e.message)
+    // Bricht close nie ab, soll der Test rot werden statt endlos zu haengen: eigene Obergrenze 20 s.
+    const obergrenze = new Promise((_, fehler) => { setTimeout(() => fehler(new Error('aufraeumen() endet nicht')), 20_000).unref(); });
+    await assert.rejects(Promise.race([lauf.aufraeumen(), obergrenze]), e => /Browser beendet sich nicht/.test(e.message)
       && e.datenErhalten === false && aufraeumFehlerNurHinweis(e, { fertig: true }) && !aufraeumFehlerNurHinweis(e, { fertig: false }));
     assert.equal(browserKind.exitCode, 0);
     assert.equal(fs.existsSync(daten), false);

@@ -14,6 +14,12 @@ entscheidet.** Einweisung für die Mitarbeiter: `ladenpost-einweisung.md`.
 | **3 Umstieg** | Probetag gut, Entscheidung des Inhabers „umsteigen“ | Technik: Outlook-Datendatei sichern und ihren Inhalt ins Postfach zurückkopieren; **Outlook-Konto entfernen, nicht nur schließen** (sonst sortieren Regeln weiter heimlich aus). Lesezeichen Webmail als Notweg. Nach 4 Wochen Kennzahl: offene Kundenmails älter als 2 Tage, doppelte Antworten, verlorene Mails | wie Stufe 1 |
 | **Rückweg** | jederzeit | Outlook wieder starten (Konto ist bis Stufe 3 noch da; danach Konto neu einrichten). Die Ladenpost ändert nichts am Postfach, was Outlook stören würde: Ordner, gelesen, beantwortet sind dieselben. Vorgänge, Notizen und „Wer kümmert sich“ gibt es nur in der Ladenpost; vor dem Rückweg offene Vorgänge in „Zu tun im Laden“ oder auf Zettel übertragen | – |
 
+**Merksatz für die Einweisung:** Bei mehreren neuen Mails eines Kunden erst alle öffnen, dann antworten oder klicken.
+Fragt die Ladenpost „… noch nicht geöffnet“, ist „Abbrechen“ vorgewählt: die ältere Mail öffnen. Wer „Trotzdem senden“
+oder „Trotzdem eintragen“ wählt, nimmt den Kunden mit der ungeöffneten Mail aus „zu tun“. Ist eine ältere Mail offen,
+fragt sie nicht: die neuere hält den Kunden dann in „zu tun“. In der Liste steht bei mehreren neuen Mails
+„N neue Mails“; „Erledigt“ in der Zeile fragt nicht.
+
 ## Vor dem Umstieg muss erfüllt sein
 
 **Offene Befunde aus der Ladentag-Simulation** (Bericht `lp-arbeitstag`, Stand dieses Branches)
@@ -22,7 +28,15 @@ entscheidet.** Einweisung für die Mitarbeiter: `ladenpost-einweisung.md`.
       „Ist angekommen“ oder „Nicht angekommen“ klickt; vorher verfiel er nach 24 Stunden.
 - [x] Erste Rückfrage nach einer Antwort eines Kollegen nennt Namen und Uhrzeit (Arbeitstag B1, Commit `4b8a40086`).
       Seit PR 3507 verdeckt ein Anruf oder eine Übernahme „schon beantwortet“ nicht mehr (Gegenprüfung P2-3).
-- [ ] Nach einer Rückfrage beim Senden zeigt die rechte Spalte bis zu einer Minute den alten Stand („noch nicht geantwortet“).
+- [x] Nach einer Rückfrage beim Senden zeigte die rechte Spalte bis zu einer Minute den alten Stand („noch nicht geantwortet“),
+      und der nächste Klick auf „Erledigt“ wurde abgelehnt: die Ansicht holt die rechte Spalte jetzt sofort neu (LP-LUECKEN-3).
+- [x] Schrieb ein Kunde zweimal und war nur die neueste Mail offen, nahm „Erledigt“, „Wieder melden“, „Rückruf“, „Warten
+      auf …“ oder „Kunde meldet sich“ ihn aus „zu tun“, obwohl die ältere niemand geöffnet hatte: die Ansicht fragt jetzt
+      vorher („… noch nicht geöffnet. Bitte erst alle ansehen. Trotzdem eintragen?“). Als geöffnet gilt eine Mail, die im
+      Postfach gelesen ist (auch aus Outlook) oder an diesem Platz geöffnet wurde (LP-LUECKEN-4).
+- [x] Dasselbe beim Senden einer Antwort (häufigster Weg, im Probemonat rund 2,5-mal so oft wie die Klicks): die Ansicht
+      fragt vorher („… Trotzdem senden“), „Abbrechen“ lässt den Entwurf, wie er ist. Die Frage ist ein eigener Dialog mit
+      „Abbrechen“ als Vorgabe; ein zweites Enter bestätigt nicht mehr versehentlich (LP-LUECKEN-5).
 - [x] „Ich bin“ blieb nach dem Abmelden am gemeinsamen Rechner stehen (die Nächste handelte unter falschem Namen):
       behoben im Branch `claude/ladenpost-arbeitstag`, Abmelden löscht „Ich bin“.
 
@@ -38,10 +52,15 @@ entscheidet.** Einweisung für die Mitarbeiter: `ladenpost-einweisung.md`.
       einmal an diesen Kunden geschrieben hat. Mehr erlaubt nur eine Entscheidung des Inhabers (q-chat-11).
 - [x] Rat nach unklarem Versand korrigiert (P2-1), Protokoll ohne Kundenadressen (P2-6), Rückruf-Tag bleibt nach einer
       Mail stehen (P2-5).
-- [ ] P2-2: Der Schutz vor Doppelantworten hängt am Namen „Ich bin“, nicht am Platz. Bis eine Platz-Kennung je Browser
-      kommt: Zettel am Bildschirm „Namen oben prüfen“.
-- [ ] P2-4: Antwortet jemand in Outlook oder Webmail auf eine andere Mail desselben Kunden, fragt die Ladenpost nicht nach.
-      Im Parallelbetrieb deshalb nur in der Ladenpost antworten.
+- [x] P2-2: Jeder Browser hat eine Platz-Kennung. Derselbe Name an einem anderen Platz fragt wie ein Kollege
+      („… an einem anderen Platz“, mit dem Rat, „Ich bin“ zu prüfen). Zwei Fenster am selben Platz fragen, wenn auf dieselbe
+      Mail gerade eine Antwort rausging.
+- [x] P2-4: Liegt im Ordner „Gesendet“ seit der letzten Kundenmail eine Mail an den Kunden, die nicht über die Ladenpost
+      ging (Outlook, Webmail, Handy), fragt die Ladenpost vor dem Senden und nennt Uhrzeit und Betreff. Bleibt trotzdem:
+      im Parallelbetrieb nur in der Ladenpost antworten.
+- [x] Spam-Ordner: die Startansicht nennt die Zahl ungelesener Mails im Spam und führt hin (nichts wird verschoben).
+- [ ] Ältere Laden-Ansicht (`#/laden`) fragt kontakt@ für jeden Absender einer Mail an verkauf@ (Vertraulichkeitsprüfung
+      23.12., Befund A). Bewusst nicht geändert: entscheidet der Inhaber mit q-chat-11.
 
 **Technik am Laden-PC**
 - [x] Kein eigener Benutzer je Platz: Der Laden-PC bleibt beim Notzugang (Entscheidung des Inhabers 23.12.). Deshalb
@@ -53,11 +72,11 @@ entscheidet.** Einweisung für die Mitarbeiter: `ladenpost-einweisung.md`.
 - [ ] Spamschutz des Postfachs prüfen (Ladenpost hat keinen Spam-Knopf).
 
 **Entscheidungen des Inhabers** (aus der Lückenprüfung, Empfehlung zuerst)
-- [ ] **KI-Entwurf mit Kundenmails:** freigeben erst mit PR 3484 (belegte Fakten, „Bitte prüfen“) und geklärter Abo-Frage; bis dahin nicht benutzen.
+- [ ] **KI-Entwurf mit Kundenmails:** „Antwort vorschlagen“ (belegte Fakten, „Bitte prüfen“, Lücken sperren das Senden) ist gebaut und per `ladenpost-ki.json` ausgeschaltet; einschalten erst nach geklärter Abo-Frage (q-chat-12) und wenn `lieferanten/weitere-namen.json` im Privatordner alle Lieferanten nennt, die nicht in den Stammdaten stehen (ohne die Datei gibt es keinen Vorschlag). Bis dahin den alten Knopf „Entwurf von Claude“ nicht benutzen.
 - [ ] **Angefangene Mails nach dem Abmelden:** Empfehlung behalten (heute so): sie bleiben am Rechner, die Nächste sieht sie oben und kann sie weiterschreiben oder verwerfen; sonst löschen.
 - [ ] **Was aus kontakt@ an den Laden weitergeleitet wird:** Empfehlung nur Lieferanten-Belege, nie Kundenmails.
 - [ ] **Reihenfolge:** Empfehlung zunächst nach Wartezeit (heute so); Bestellkunden vorziehen später.
-- [ ] **Name des Schreibenden in der Mail** („Viele Grüße, Kevin“): Empfehlung ja, Wortlaut festlegen.
+- [ ] **Name des Schreibenden in der Mail** („Viele Grüße, Mira“): Empfehlung ja, Wortlaut festlegen.
 - [ ] **Umstiegstermin** nach dem Probetag.
 
 ## Im Laden zu testen (geht nur am echten Platz)

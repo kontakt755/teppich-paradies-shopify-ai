@@ -251,7 +251,7 @@ Prozent, Termine und Zielkollektion - den echten Rabatt legt weiterhin erst jema
 dem Ablauf unten an.
 
 **Tag `ohne-rabatt` (Freigabe 05.11.2026):** Produkte mit diesem Tag bekommen keinen
-Rabatt, weil die Marge bei festem Online-Preis keine 15 % traegt (`ausnahmen_alle`). Stand
+Rabatt (`ausnahmen_alle`; Begruendung privat in `lieferantendaten/PREISREGELN.md`). Stand
 05.11.2026 zwei Teppichboeden, beide in der Kategorie `teppichboden` und damit im
 Vorschlag von Winterschluss und Black Week. Dort muessen sie als Kategorie sichtbar bleiben.
 Rabatt und `tp_aktion`

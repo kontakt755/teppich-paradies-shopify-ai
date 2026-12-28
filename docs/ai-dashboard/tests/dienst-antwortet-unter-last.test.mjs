@@ -61,15 +61,18 @@ test('Takt-Reihe: ein Lauf je Durchgang, in Reihenfolge, Wartendes nicht doppelt
   assert.equal(reihe.wartend(), 0);
 });
 
-test('Takt-Reihe: abgelehnte Zusage eines Laufs wird gemeldet, nicht verschluckt', async () => {
+test('Takt-Reihe: abgelehnte Zusage eines Laufs wird gemeldet, nicht verschluckt', { timeout: 30_000 }, async () => {
   const gemeldet = [];
-  const reihe = createTaktReihe({ melde: e => gemeldet.push(e.message) });
-  reihe.einreihen(() => Promise.reject(new Error('Zusage abgelehnt')))();
-  await leerlauf();
+  // Auf die Meldung selbst warten: feste 20 ms liefen unter Last ab, bevor setImmediate dran war (22. bis 24.12.2026).
+  await new Promise((gekommen) => {
+    const reihe = createTaktReihe({ melde: (e) => { gemeldet.push(e.message); gekommen(); } });
+    reihe.einreihen(() => Promise.reject(new Error('Zusage abgelehnt')))();
+  });
+  await leerlauf(); // eine zweite Meldung fiele hier auf
   assert.deepEqual(gemeldet, ['Zusage abgelehnt']);
 });
 
-test('/login antwortet in unter 1 Sekunde, waehrend 25 Takte je 60 ms rechnen', async () => mitServer(async (base) => {
+test('/login antwortet nach wenigen Takten und in unter 1 Sekunde, waehrend 25 Takte je 60 ms rechnen', async () => mitServer(async (base) => {
   await loginDauer(base); // Verbindung und Module einmal anwaermen
   const LAEUFE = 25;
   const JE_MS = 60;
@@ -83,13 +86,23 @@ test('/login antwortet in unter 1 Sekunde, waehrend 25 Takte je 60 ms rechnen', 
   assert.ok(ohneReihe > LAEUFE * JE_MS * 0.8, `Gegenprobe: am Stueck muss /login warten (${Math.round(ohneReihe)} ms)`);
 
   // Mit der Reihe: dieselbe Rechenarbeit, aber zwischen zwei Laeufen kommt die Anfrage dran.
-  const reihe = createTaktReihe();
-  fertig = 0;
-  for (let i = 0; i < LAEUFE; i += 1) reihe.einreihen(() => { rechne(JE_MS); fertig += 1; })();
-  const mitReihe = await loginDauer(base);
-  assert.ok(fertig < LAEUFE, 'die Antwort kam, waehrend noch gerechnet wurde');
-  assert.ok(mitReihe < 1000, `/login brauchte ${Math.round(mitReihe)} ms waehrend der Takte (am Stueck: ${Math.round(ohneReihe)} ms)`);
-  while (fertig < LAEUFE) await leerlauf();
+  // Takte bis zur Antwort (normal 2) und Rechenzeit haengen nicht von der Last ab und gelten in jedem Versuch: Auch eine
+  // Anfrage, die nur manchmal lange rechnet, macht den Test rot. Die Uhr bleibt fuer reines Warten ohne Rechenzeit; nur
+  // sie bekommt einen zweiten Versuch, falls eine Lastspitze den ersten trifft.
+  const dauern = [];
+  while (dauern.length < 2 && !(dauern.at(-1) < 1000)) {
+    const reihe = createTaktReihe();
+    fertig = 0;
+    for (let i = 0; i < LAEUFE; i += 1) reihe.einreihen(() => { rechne(JE_MS); fertig += 1; })();
+    const vorher = process.cpuUsage();
+    dauern.push(Math.round(await loginDauer(base)));
+    const { user, system } = process.cpuUsage(vorher);
+    const bisAntwort = fertig;
+    while (fertig < LAEUFE) await leerlauf();
+    assert.ok(bisAntwort <= 8, `/login kam erst nach ${bisAntwort} von ${LAEUFE} Takten dran`);
+    assert.ok((user + system) / 1000 < 1000, `/login verbrauchte ${Math.round((user + system) / 1000)} ms Rechenzeit`);
+  }
+  assert.ok(dauern.at(-1) < 1000, `/login brauchte ${dauern.join(', ')} ms waehrend der Takte (am Stueck: ${Math.round(ohneReihe)} ms)`);
 }));
 
 // Nur synthetische Daten: Pseudonyme und erfundene Kunden.

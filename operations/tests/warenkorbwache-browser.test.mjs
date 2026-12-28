@@ -16,14 +16,82 @@ const browserPfad = resolveBrowserExecutable({ playwrightChromium: chromium }).e
 setzeElementZeit(4000);
 const optionen = { skip: browserPfad ? false : 'kein Browser gefunden' };
 
-async function mitShop(testFn) {
-  const shop = await startShop();
-  const browser = await chromium.launch({ headless: true, executablePath: browserPfad });
-  try { await testFn({ shop, fahre: erzeugeFahrer({ browser, basis: shop.basis }) }); }
-  finally { await browser.close(); await new Promise(r => shop.server.close(r)); }
+// Obergrenzen, damit ein haengendes Chromium den Test rot macht, statt die Datei endlos offen zu halten
+// (24.12.2026: Chromium antwortete 180 s nicht, der Testserver blieb offen, der Lauf stand rund 20 Minuten).
+// Normal sind unter 1 s fuer den Start und hoechstens 18 s je Test.
+const START_MS = 90_000;
+const LAUF_MS = 180_000;
+const ENDE_MS = 45_000;
+const mitFrist = (vorgang, ms, text) => {
+  let uhr;
+  return Promise.race([vorgang, new Promise((_, fehler) => { uhr = setTimeout(() => fehler(new Error(text)), ms); })]).finally(() => clearTimeout(uhr));
+};
+
+// Startet Chromium einmal nicht, scheitern die uebrigen Tests sofort statt jeder nach eigener Wartezeit.
+let startFehler = null;
+async function chromiumStarten() {
+  if (startFehler) throw startFehler;
+  try { return await chromium.launch({ headless: true, executablePath: browserPfad, timeout: START_MS }); }
+  catch (e) { startFehler = e; throw e; }
+}
+
+async function browserAntwortet(browser) {
+  try { await (await browser.newContext()).close(); }
+  catch (e) { throw new Error('Browser endete mitten im Test', { cause: e }); }
+}
+
+async function mitShop(testFn, { starte = chromiumStarten, shopStarten = startShop, startMs = START_MS + 10_000, laufMs = LAUF_MS } = {}) {
+  const shop = await shopStarten();
+  let browser = null;
+  let fehler = null;
+  try {
+    const start = starte();
+    // Kommt der Browser erst nach der Frist, wird er trotzdem geschlossen.
+    browser = await mitFrist(start, startMs, 'Chromium antwortet nach dem Start nicht').catch((e) => { start.then(b => b.close()).catch(() => {}); throw e; });
+    await mitFrist(testFn({ shop, fahre: erzeugeFahrer({ browser, basis: shop.basis }) }), laufMs, `Test nach ${laufMs / 1000} s nicht fertig`);
+    // Die Wache meldet "Rechner fehlt" auch, wenn der Browser beim Warten endet. Ein Test, der genau das
+    // erwartet, bliebe dann gruen (Issue #3637): Der Browser muss am Ende noch antworten.
+    await mitFrist(browserAntwortet(browser), ENDE_MS, 'Browser antwortet am Ende des Tests nicht');
+  } catch (e) { fehler = e; }
+  try { if (browser) await mitFrist(browser.close(), ENDE_MS, 'Chromium schliesst nicht'); } catch (e) { fehler ??= e; }
+  const zu = new Promise(r => shop.server.close(r));
+  shop.server.closeAllConnections();
+  await zu;
+  if (fehler) throw fehler;
 }
 const weg = id => WEGE.find(w => w.id === id);
 const MASS = { handle: 'beispiel-teppich-nach-mass' };
+
+test('Haengt Chromium beim Start oder mitten im Test, wird der Test rot; Server und Browser sind danach zu', { timeout: 20_000 }, async (t) => {
+  let shop;
+  const shopStarten = async () => {
+    shop = await startShop();
+    const { server } = shop;
+    t.after(() => { server.close(); server.closeAllConnections(); }); // auch wenn mitShop selbst haengt
+    return shop;
+  };
+  const nie = () => new Promise(() => {});
+  await assert.rejects(mitShop(async () => {}, { starte: nie, shopStarten, startMs: 50 }), /Chromium antwortet nach dem Start nicht/);
+  assert.equal(shop.server.listening, false, 'Server zu, obwohl der Start nie endet');
+
+  let geschlossen = 0;
+  const browser = { close: async () => { geschlossen += 1; } };
+  let spaet;
+  await assert.rejects(mitShop(async () => {}, { starte: () => new Promise((r) => { spaet = r; }), shopStarten, startMs: 50 }), /antwortet nach dem Start nicht/);
+  spaet(browser);
+  await new Promise(r => setImmediate(r));
+  assert.equal(geschlossen, 1, 'ein verspaeteter Browser bleibt nicht liegen');
+
+  await assert.rejects(mitShop(nie, { starte: async () => browser, shopStarten, laufMs: 50 }), /nicht fertig/);
+  assert.equal(geschlossen, 2);
+  assert.equal(shop.server.listening, false);
+});
+
+test('Endet der Browser mitten im Test, wird der Test rot, auch wenn alle seine Pruefungen gruen sind', optionen, async () => {
+  let browser;
+  const starte = async () => { browser = await chromiumStarten(); return browser; };
+  await assert.rejects(mitShop(() => browser.close(), { starte }), /Browser endete mitten im Test/);
+});
 
 test('vier Wege gegen den gefaelschten Shop sind in Ordnung, Korb wird geleert, Besuche sind intern', optionen, async () => {
   await mitShop(async ({ shop, fahre }) => {

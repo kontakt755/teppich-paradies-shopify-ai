@@ -19,6 +19,7 @@ function malen(name, breite, hoehe, bilder = 60, dt = 0.2, nur = null, lage = {}
   const kontext = () => new Proxy({}, {
     get: (o, k) => (k in o ? o[k] : (...a) => {
       if (!nur || k === nur) rufe += 1;
+      if (k === 'fillText') lage.texte?.push(String(a[0]));
       for (const w of a) if (typeof w === 'number') assert.ok(Number.isFinite(w), `${name} ${breite}px: ${String(k)}(${a.join(', ')})`);
       if (/arc|ellipse|createRadialGradient/.test(String(k))) for (const r of k === 'arc' ? [a[2]] : k === 'ellipse' ? [a[2], a[3]] : [a[2], a[5]]) assert.ok(r >= 0, `${name}: negativer Radius in ${String(k)}`);
       return { addColorStop: (p) => assert.ok(p >= 0 && p <= 1, `${name}: Farbstufe ${p}`) };
@@ -45,6 +46,7 @@ function malen(name, breite, hoehe, bilder = 60, dt = 0.2, nur = null, lage = {}
       createElement: canvas, addEventListener() {}, querySelectorAll: (q) => (q === `.tp-tb--${name}` ? [leiste] : []),
     },
   };
+  if (lage.heute) fenster.Date = class extends Date { constructor() { super(lage.heute); } };
   fenster.window = fenster;
   vm.createContext(fenster);
   vm.runInContext(lies('assets/tp-saison.js'), fenster);
@@ -87,6 +89,17 @@ test('Silvester: Funken werden gebuendelt gemalt, nicht jeder mit eigenem Strich
     const striche = malen('silvester', b, h, 900, 1 / 60, 'stroke');
     assert.ok(striche > 5 && striche < 90, `silvester ${b}px: ${Math.round(striche)} Striche je Bild`);
   }
+});
+
+// Befund 28.12.: Die Leiste zeigte schon drei Tage vor Silvester die neue Jahreszahl.
+test('Silvester: Jahreszahl erst ab 1. Januar, vorher nur Feuerwerk', () => {
+  const zahl = (heute, b = 1440) => { const texte = []; assert.ok(malen('silvester', b, 60, 5, 0.2, null, { heute, texte }) > 5); return [...new Set(texte)]; };
+  for (const b of [1024, 1440, 1920]) {
+    assert.deepEqual(zahl('2026-12-28T12:00:00', b), []);
+    assert.deepEqual(zahl('2026-12-31T23:59:00', b), []);
+  }
+  assert.deepEqual(zahl('2027-01-01T00:01:00'), ['2027']);
+  assert.deepEqual(zahl('2027-01-02T12:00:00'), ['2027']);
 });
 
 test('Leiste: jede waehlbare Saison hat Szene und Farben, Grundlage laedt vor der Szene', () => {

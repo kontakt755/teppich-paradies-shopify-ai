@@ -17,7 +17,7 @@ Lieferanten werden in diesem Ordner ausschliesslich als **Lieferant A–D** gefu
 2. Das Control Center (`docs/ai-dashboard/`) ist ein GitHub-Issue-Board ohne Datenbank, ohne Rollen, ohne Shopify-Bezug – bewusst, weil das Repository **oeffentlich** ist (`01-CURRENT-ARCHITECTURE.md`).
 3. Das Lieferanten-Datenmodell existiert in **drei Generationen nebeneinander**: `grosshandel.sku` (Freitext, alt, im Einsatz), `lieferant.*` (2026-09-12, 943 Varianten) und `service.*`/`einkauf.*` (geplant, nicht angelegt). Bei Rollenware sind die `lieferant.*`-Felder leer, bei Fliesen tragen sie nur die eigene SKU (`02-DATA-MODEL.md`).
 4. Die interne Bestellmail mit Grosshaendler-ID und Masspruefung ist fertig getestet, aber **noch nicht im Admin eingesetzt** (`10-FULFILLMENT.md`).
-5. Google Ads ist blockiert durch 225/225 Feedprodukte `awaiting_review`, fehlende Versandrichtlinie (404) und fehlende Conversion-Aktionen; der Shop hatte in 90 Tagen 0 echte Kaeufe, alle 9 Bestellungen sind Tests (`11-ADS-READINESS.md`).
+5. Google Ads ist blockiert durch 225/225 Feedprodukte `awaiting_review`, fehlende Versandrichtlinie (404) und fehlende Conversion-Aktionen; der Shop hatte bisher nur Testbestellungen (`11-ADS-READINESS.md`).
 
 ## Zielarchitektur (Kurzfassung, Details in 05-DECISIONS.md)
 

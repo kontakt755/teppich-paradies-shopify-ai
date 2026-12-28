@@ -98,6 +98,9 @@ export const ZUSATZGRUENDE = [
         toast?.(`Nicht gespeichert: ${e.message}`, 'crit');
       }
     } },
+  // AB-Abgleich (operations/lib/ab-abgleich.mjs): die zugeordnete AB weicht von der Bestellung ab. Das Ergebnis kommt nur mit Schalter
+  // `ab-abgleich`; die Ansicht setzt `abWeichtAb` und zeigt die Punkte samt Knopf darunter (abgleichHtml in ansichten/kunden/bestellungen.mjs).
+  { id: 'ab_abweichung', stufe: 'gelb', wort: 'AB weicht ab', handgriff: 'Auftragsbestätigung mit der Bestellung vergleichen', trifft: z => z?.abWeichtAb === true },
   // Eine Auftragsbestaetigung ohne unsere Bestellnummer passt nach ihrem Inhalt zu dieser Bestellung (w-505,
   // operations/lib/ab-zuordnung.mjs). Eindeutig: genau diese Bestellung, mit den Belegen. Mehrdeutig: "passt vielleicht"
   // samt Gegengrund und den anderen moeglichen Bestellungen. Nur ein Vorschlag - der Dienst bucht daraus nichts.

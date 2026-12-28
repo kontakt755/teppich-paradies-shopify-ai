@@ -39,12 +39,15 @@ test('D: Spawn-Fehler wird klar klassifiziert', async () => {
   assert.equal(result.kind, 'spawn-error');
 });
 
-test('E: Timeout ist begrenzt', async () => {
-  const started = Date.now();
-  const raw = await runProcess(process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], { timeoutMs: 100 });
+test('E: Timeout ist begrenzt', async t => {
+  // Gestellte Uhr statt gemessener Dauer: Start und Ende des Kindprozesses dauern unter Last beliebig lange.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const lauf = runProcess(process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], { timeoutMs: 100 });
+  t.mock.timers.tick(100);
+  const raw = await lauf;
   const result = classifyProcessResult(raw);
   assert.equal(result.kind, 'timeout');
-  assert.ok(Date.now() - started < 2000);
+  assert.equal(raw.signal, 'SIGTERM', 'bei Ablauf beendet, nicht von selbst nach 5 s fertig');
 });
 
 test('F: ungültige Ausgabe erzeugt keinen Parser-Crash', () => {

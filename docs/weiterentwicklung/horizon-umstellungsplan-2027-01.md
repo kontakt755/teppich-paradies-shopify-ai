@@ -1,12 +1,12 @@
 # Horizon-Umstellung: Arbeitsplan ab 04.01.2027
 
-Stand 22.12.2026, Repository `503c16d71`, Ziel Horizon 4.5.1. Reine Vorbereitung zu Issue #2088: Am Theme wurde nichts geändert, nichts gepusht, nichts im Browser getestet.
+Stand 22.12.2026, Repository `503c16d71`, Ziel Horizon 4.5.1. Zahlen, Anhang A und offene PRs am 24.12.2026 auf `053d483dc` nachgezogen; was sich dazwischen geändert hat, steht in [horizon-migration.md](horizon-migration.md#stand-24122026-bis-zum-start). Reine Vorbereitung zu Issue #2088: Am Theme wurde nichts geändert, nichts gepusht, nichts im Browser getestet.
 
 Dieses Dokument sagt, **was an welcher Datei zu tun ist und in welcher Reihenfolge**. Die Grundsatzentscheidungen E1 bis E7 und die Begründung stehen in [horizon-migration.md](horizon-migration.md) und gelten weiter. Wo Zahlen abweichen, gilt dieses Dokument.
 
 ## Das Wichtigste
 
-1. **115 Kern-Dateien** sind bei uns verändert (dazu 50 Sprachdateien). 71 davon ergeben beim Zusammenführen Textkonflikte, dazu 10 Sprachdateien.
+1. **116 Kern-Dateien** sind bei uns verändert (dazu 50 Sprachdateien). 71 davon ergeben beim Zusammenführen Textkonflikte, dazu 10 Sprachdateien.
 2. **Die gefährlichen Stellen haben keinen Konflikt.** Beispiel: `assets/product-form.js` läuft ohne Konflikt zusammen und ist danach ein Syntaxfehler, das Kaufformular lädt nicht mehr (mit `node --check` nachgestellt). Die Liste der stillen Brüche steht in Abschnitt 3.
 3. **Fünf eigene Kaufwege** (Paket, Rollware, Längen, Einfassung, Unterlage) verlieren die Verbindung zum Warenkorb. Der Paketrechner würde nach einem Farbwechsel die **vorige Variante** in den Korb legen. Eine kleine Ereignis-Brücke fängt das ab, sie wird vorab gebaut (Schritt V2).
 4. **Die Farbwerte wandern nicht mit dem Deploy.** `settings_data.json` ist von jedem Push ausgenommen, auch vom Wegwerf-Theme. Weil Live und Preview bei jedem Livegang die Plätze tauschen, braucht auch das **zweite** Theme die neue Datei. Der zweite Upload ist mit E8 freigegeben.
@@ -24,15 +24,15 @@ Dieses Dokument sagt, **was an welcher Datei zu tun ist und in welcher Reihenfol
 
 | Unser Stand gegenüber 3.5.1 | Hersteller bis 4.5.1 | Code | Vorlagen | Sprachen | Was tun |
 |---|---|---:|---:|---:|---|
-| geändert | geändert | 97 | 12 | 50 | zusammenführen, Anhang A |
+| geändert | geändert | 98 | 12 | 50 | zusammenführen, Anhang A |
 | geändert | gleich | 5 | – | – | unsere Datei behalten |
 | geändert | entfernt | 1 | – | – | `snippets/fonts.liquid`: löschen |
-| gleich | geändert | 170 | 1 | 1 | Hersteller-Datei nehmen |
+| gleich | geändert | 169 | 1 | 1 | Hersteller-Datei nehmen |
 | gleich | gleich | 78 | – | – | nichts |
 | gleich | entfernt | 2 | – | – | `snippets/color-schemes.liquid`, `assets/product-title-truncation.js`: löschen |
 | gelöscht | geändert | 1 | – | – | `sections/header-announcements.liquid`: bleibt gelöscht |
 | – | neu | 62 | – | 32 | übernehmen (die 32 Sprachdateien sind neue Sprachen) |
-| eigene Datei | – | 544 | 87 | – | bleibt; Kopplung siehe Abschnitt 4 |
+| eigene Datei | – | 572 | 88 | – | bleibt; Kopplung siehe Abschnitt 4 |
 
 71 Dateien haben Konflikte (60 Code, 11 Vorlagen), dazu 10 Sprachdateien. Ohne die Leerraum-Bereinigung sind es 75 plus 10. Die am 22.12. in `horizon-migration.md` genannte Zahl 91 ließ sich damit nicht nachstellen.
 
@@ -58,7 +58,7 @@ Jede Zeile ist ein eigener, einzeln prüfbarer Schritt. Die Testpakete T1 bis T1
 | Schritt | Inhalt | Test | Rückweg |
 |---|---|---|---|
 | **V1** Werkzeug | Dreiwege-Vergleich als `npm run`-Befehl, Hersteller-Commit der Basis im Repository festhalten, Liste der Hersteller-Dateien nach `qa/kern-dateien.json`. Dazu das Skript für die Farbdatei (Kasten unter K4). Rechenweg in Abschnitt 8. Am 18.01. erneut laufen lassen: Was sich seit `503c16d71` geändert hat, in Anhang A neu beschreiben. Nach dem Zusammenführen `node --check` über jede JS-Datei, auch ohne Konflikt | `npm run -s pruefen` | PR zurücknehmen, kein Deploy |
-| **V2** Ereignis-Brücke | Ein eigenes Skript mit zwei Aufgaben. **Empfangen:** wartet bei den neuen Ereignissen `event.promise` ab und sendet dann `variant:update`, `cart:update` und `discount:update` in alter Form; `filter:update` sofort. **Senden:** eine Funktion „Warenkorb geändert“ und „Schublade öffnen“, die alle fünf Kaufwege und der Zuschnitt-Abgleich nutzen. Auf 3.5.1 arbeitet sie mit den alten Ereignissen, die Empfangsseite bleibt dort aus | T2, T3, T4 | Revert-PR und Deploy |
+| **V2** Ereignis-Brücke (live bis 06.01. oder erst mit dem Kernwechsel, siehe unten) | Ein eigenes Skript mit zwei Aufgaben. **Empfangen:** wartet bei den neuen Ereignissen `event.promise` ab und sendet dann `variant:update`, `cart:update` und `discount:update` in alter Form; `filter:update` sofort. **Senden:** eine Funktion „Warenkorb geändert“ und „Schublade öffnen“, die alle fünf Kaufwege und der Zuschnitt-Abgleich nutzen. Auf 3.5.1 arbeitet sie mit den alten Ereignissen, die Empfangsseite bleibt dort aus | T2, T3, T4 | Revert-PR und Deploy |
 | **V3** Farben entkoppeln | In 16 eigenen Abschnitten das Farbschema-Feld durch ein Farbfeld ersetzen (Werte `scheme-2` → `#f5f5f5`, sonst leer); `--color-primary` und `--color-foreground-heading` selbst definieren; sechs Bausteine von `--color-border` auf eine eigene Linienfarbe umstellen | T1, Bildvergleich | Revert-PR und Deploy |
 | **V4** Testlücken schließen | (a) Prüfung, dass eigene Dateien nur auf Ereignisse hören, die jemand sendet. Heutige Tests lösen die alten Ereignisse selbst aus und bleiben deshalb nach der Umstellung grün. (b) Ausgangsbilder für den Bildvergleich, 390/768/1024/1440 px. (c) Preisliste je Warenart, JSON-LD samt Bewertungssternen je Seitentyp und Lighthouse-Werte als Vergleichsstand. (d) Feste Kaufbeispiele als Datei: Adresse, Eingaben und Soll (Variante, Menge, Zeilenpreis, Zeileneigenschaften) für alle Kaufwege aus T2 bis T4. `shop:warenkorb` kennt heute nur vier Wege und kein Vorschau-Theme, beides ergänzen. (e) Prüfung, dass jede in Vorlagen gesetzte Einstellung im Schema existiert. (f) Liste „Vorlage → Beispieladresse“ für T1. Bilder und Preise am 18.01. und nach dem Aktionsende am 01.02. neu ziehen | `npm run -s pruefen` | PR zurücknehmen |
 | **V5** Bildlauf | Ab 990 px rollt künftig `.page-wrapper` statt des Fensters. Kleine Hilfsfunktion für `tp-nach-oben`, `tp-sticky-kontakt`, `tp-sample-request`, `tp-zubehoer-produkte` | T1 | Revert-PR und Deploy |
@@ -76,8 +76,8 @@ Das Wegwerf-Theme ist eine Kopie des Live-Themes, damit Einstellungen und App-Ei
 
 | Schritt | Inhalt | Danach prüfen |
 |---|---|---|
-| **K1a** Hersteller-Stand | 172 unveränderte Dateien ersetzen, 62 neue Code-Dateien übernehmen, 3 löschen, ungenutzte CSS-Dateien `product-hotspots.css` und `layered-slideshow.css` löschen. 32 neue Sprachen weglassen, solange der Shop sie nicht anbietet | `node --check` über alle JS-Dateien; die Seite muss hier noch nicht laufen |
-| **K1b** Grundgerüst und Farben | `theme.liquid`, `scripts.liquid`, `base.css`, `theme-styles-variables`, `settings_schema.json`; Palette nach der Tabelle in Anhang C. Der frühere Schritt K2 geht hier auf: Ohne Palette ist kein Bildvergleich möglich. Farbfelder in allen Vorlagen per Skript umstellen (527 Werte in 82 Dateien, davon 355 leer, 161 `scheme-1`, 7 `scheme-2`, 1 `scheme-6`, 3 sonstige). Ebenso `inherit_color_scheme` (293 Werte) und die `color`-Felder, die es im Ziel-Schema nicht mehr gibt (laut Gegenprüfung 386 von 488). Das Skript protokolliert jeden entfernten Wert; alles andere, was das Schema nicht kennt, ist ein Fehler beim Zusammenführen | T1 |
+| **K1a** Hersteller-Stand | 171 unveränderte Dateien ersetzen, 62 neue Code-Dateien übernehmen, 3 löschen, ungenutzte CSS-Dateien `product-hotspots.css` und `layered-slideshow.css` löschen. 32 neue Sprachen weglassen, solange der Shop sie nicht anbietet | `node --check` über alle JS-Dateien; die Seite muss hier noch nicht laufen |
+| **K1b** Grundgerüst und Farben | `theme.liquid`, `scripts.liquid`, `base.css`, `theme-styles-variables`, `settings_schema.json`; Palette nach der Tabelle in Anhang C. Der frühere Schritt K2 geht hier auf: Ohne Palette ist kein Bildvergleich möglich. Farbfelder in allen Vorlagen per Skript umstellen (532 Werte in 83 Dateien, davon 357 leer, 164 `scheme-1`, 7 `scheme-2`, 1 `scheme-6`, 3 sonstige). Ebenso `inherit_color_scheme` (295 Werte) und die `color`-Felder, die es im Ziel-Schema nicht mehr gibt (laut Gegenprüfung 386 von 488). Das Skript protokolliert jeden entfernten Wert; alles andere, was das Schema nicht kennt, ist ein Fehler beim Zusammenführen | T1 |
 | **K1c** Kopf, Menü, Fuß | vor dem Warenkorb, weil dessen Schublade aus `header-actions` ausgezogen ist | T5 |
 | **K1d** Preis und Karten | `price.liquid` behält unsere Logik; `product-card`, `card-gallery` | T2, T6 |
 | **K1e** Kategorie, Filter, Suche | `facets.js`, `paginated-list.js`, `main-collection`, `list-filter`, `search-results` | T6, T7 |
@@ -102,7 +102,9 @@ Der normale Deploy reicht hier nicht. Aus `workflow/cli.mjs` und `workflow/core.
 1. Vom Zweig per `workflow:scratch` auf die Kopie pushen, Prüfsumme von `settings_data.json` vorher und nachher vergleichen.
 2. Neue Farbdatei gezielt hochladen, **noch einmal** pushen, wieder vergleichen. Schreibt Shopify die Datei erneut um, ist Schritt 6 unten nicht erfüllbar. Dann muss vorher die Deploy-Kette angepasst werden (kritischer PR, Ja des Benutzers).
 3. Das ganze Theme holen und mit dem Zweig vergleichen (`theme:diff`). Bei Abweichungen den Zweig angleichen.
-4. Den Rückweg bis kurz vor dem Veröffentlichen durchspielen und die Zeit messen.
+4. **Offen: Rückweg-Probe.** Mit dem Befehl unten geht sie nicht: Er kennt keinen Halt vor dem Veröffentlichen. Ohne `--execute` bricht er sofort ab (`LIVE_APPROVAL`), mit `--dry-run` ebenso (`LIVE_DRY_RUN_BLOCK`). Bis zum 27.01. einen der beiden Wege festlegen:
+   - Prüfmodus für den Rückweg in die Deploy-Kette bauen, mit Test (kritischer PR, Ja des Benutzers), dann proben und die Zeit messen.
+   - Oder den Klick im Shopify-Admin als ersten Weg festlegen und vorher notieren, wer ihn macht und wie das Theme genau heißt.
 
 **Farbdatei nie von Hand und nie auf Vorrat bauen.** In ihr stehen auch Lieferpause, Versandwerte und App-Einbettungen, die im Admin gepflegt werden. Ein Skript nimmt die **am selben Tag** vom Live-Theme geholte Datei und stellt nur die Farben um. Gegenprobe im selben Lauf: Außer den entfallenen und neuen Farbfeldern ist kein Wert anders. Es läuft für das Wegwerf-Theme und am Morgen von K4. Für den zweiten Upload (E8) wird die Datei des dann laufenden 4.x-Themes unverändert übernommen.
 
@@ -123,7 +125,7 @@ Der normale Deploy reicht hier nicht. Aus `workflow/cli.mjs` und `workflow/core.
 **Rückweg nach dem Livegang:** Das alte Live-Theme liegt mit altem Code **und** alten Farben als Preview bereit. Das geht nur, solange kein weiterer Deploy lief, daher sieben Tage kein Theme-Deploy (E5).
 
 - **Auslöser, einer genügt:** Ein Kaufweg legt nichts oder das Falsche in den Korb, die Kasse ist nicht erreichbar, ein Preis ist falsch, oder 24 Stunden keine Kaufmessung bei normalem Besuch.
-- **Befehl:** Der normale Aufruf scheitert, weil es für das alte Theme keinen gültigen Prüfstand gibt. Aus dem Deploy-Worktree: `node workflow/cli.mjs live --theme-id <altes Live-Theme> --skip-preview-evidence --approve-live --approval-text "PUBLISH LIVE" --execute --p0 0 --p1 0`. Der Schalter steht im Code, wurde für diesen Zweck aber noch nicht benutzt.
+- **Befehl:** Der normale Aufruf scheitert, weil es für das alte Theme keinen gültigen Prüfstand gibt. Aus dem Deploy-Worktree: `node workflow/cli.mjs live --theme-id <altes Live-Theme> --skip-preview-evidence --approve-live --approval-text "PUBLISH LIVE" --execute --p0 0 --p1 0`. Der Schalter steht im Code, wurde für diesen Zweck aber noch nicht benutzt und hat keinen Test. Er schaltet auch die Prüfung ab, ob das Ziel das geprüfte Preview-Theme ist: Die ID vorher gegen `domains/shopify/live-theme.json` lesen, ein Tippfehler kann ein anderes Theme veröffentlichen.
 - **Wenn der Befehl hängt:** Er lässt zuerst Tests und Theme Check laufen. Am 22.12. dauerte das auf dem ausgelasteten Mac über fünf Minuten und endete mit zwei Fehlern, die nur von der Last kamen. Deshalb am Livegangstag keine anderen schweren Läufe, und als schnellster Weg veröffentlicht der Benutzer das alte Theme im Shopify-Admin (Onlineshop → Themes → Veröffentlichen).
 - **Danach sofort:** Shop prüfen, `live-theme.json` buchen, den Merge per Revert-PR zurücknehmen. Bis dahin kein Deploy, sonst kommt 4.x wieder.
 - **Wer entscheidet:** offen, E13.
@@ -144,10 +146,10 @@ Das ist die Prüfliste für K1. „U“ = unser Stand, „Z“ = Hersteller 4.5.
 
 | Nr. | Was passiert | Beleg | Schritt |
 |---|---|---|---|
-| **S1** | Kaufformular lädt nicht: Aufruf einer Methode, die es nicht mehr gibt | M `assets/product-form.js:608`, mit `node --check` bestätigt | K1g |
-| **S2** | Paketrechner und Farbnummer bleiben nach einem Farbwechsel auf der alten Variante, falsche Ware im Korb | U `blocks/paket-auswahl.liquid:1400`, `assets/tp-farbe.js:14` | V2 |
+| **S1** | Kaufformular lädt nicht: Aufruf einer Methode, die es nicht mehr gibt | M `assets/product-form.js:617`, mit `node --check` bestätigt | K1g |
+| **S2** | Paketrechner und Farbnummer bleiben nach einem Farbwechsel auf der alten Variante, falsche Ware im Korb | U `blocks/paket-auswahl.liquid:1411`, `assets/tp-farbe.js:14` | V2 |
 | **S3** | Ereignisse nur umzubenennen reicht nicht: Sie kommen jetzt **vor** der Serverantwort, die Daten erst mit `event.promise` | Z `assets/variant-picker.js`, `fetchUpdatedSection` | V2 |
-| **S4** | Nach dem Kauf öffnet die Schublade nicht, Paketkäufe springen auf `/cart`: `cart-drawer-component` hat kein `open()` mehr | Z `assets/cart-drawer.js`; U `blocks/paket-auswahl.liquid:1207` | V2 |
+| **S4** | Nach dem Kauf öffnet die Schublade nicht, Paketkäufe springen auf `/cart`: `cart-drawer-component` hat kein `open()` mehr | Z `assets/cart-drawer.js`; U `blocks/paket-auswahl.liquid:1216` | V2 |
 | **S5** | Kasse bleibt nach dem Entfernen eines Maßteppichs gesperrt | U `assets/tp-zuschnitt-abgleich.js:114`, `snippets/tp-cart-gruppe.liquid:137` | V2, K1g |
 | **S6** | Kopf zeigt statt der Artikelzahl die Menge in 0,01 m² (10 m² = 1000), auch in der **neuen** Schublade und nach „Zurück“ | Z `assets/cart-icon.js:72, 171`, `snippets/cart-drawer.liquid:83` | K1g |
 | **S7** | Preisklassen, Leistenfilter, Teppich-Rechner, Boden-Auswahl und Standardteppiche reagieren nicht mehr auf Filter: auch `filter:update` entfällt. Das fehlte im bisherigen Plan | Z `assets/events.js`; U `assets/tp-preisklassen.js:19` | V2 |
@@ -161,6 +163,7 @@ Das ist die Prüfliste für K1. „U“ = unser Stand, „Z“ = Hersteller 4.5.
 | **S15** | Menükacheln ohne Kollektionsbild stapeln sich in einer Spalte; bei Linoleum und Kontakt droht ein falsch geschlossenes `span` | M `snippets/mega-menu-list.liquid:177`, `blocks/_header-menu.liquid:131` | K1c |
 | **S16** | Sortierung hat zwei `connectedCallback`, das erste ist wirkungslos; „Zurück“ bricht mit einem Fehler ab | M `assets/facets.js:815, 821` und `:321` | K1e |
 | **S17** | Farben fehlen in jedem Wegwerf-Theme, weil auch `workflow:scratch` die Einstellungsdatei auslässt. Sie muss dort gezielt hochgeladen werden | `workflow/core.mjs:358` | K1b |
+| **S18** | „Zurück“ aus einem Produkt landet an der falschen Stelle, wenn nur eine der beiden Dateien unseren Eingriff behält: `product-card.js` schaltet die Bildlauf-Wiederherstellung des Browsers ab und merkt sich den Rücksprung, `paginated-list.js` springt zur Karte und schaltet sie wieder ein | U `assets/product-card.js:507`, `assets/paginated-list.js:83` | K1e |
 
 ## 4. Eigene Dateien, die am Kern hängen
 
@@ -168,7 +171,7 @@ Das ist die Prüfliste für K1. „U“ = unser Stand, „Z“ = Hersteller 4.5.
 |---|---|---|
 | Warenkorb **senden** und Schublade öffnen | `tp-einfass-konfigurator.js`, `tp-laengen-zuschnitt.js`, `tp-rollware-rechner.js`, `tp-unterlage-vorschlag.js`, `tp-zuschnitt-abgleich.js`, `paket-auswahl.liquid` | bricht; V2 |
 | Warenkorb **empfangen** (`cart:update`, `discount:update`, `dialog:open/close`) | `tp-zuschnitt-abgleich.js`, `tp-laengen-zuschnitt.js`, `tp-muster-grenze.js`, `tp-cart-artikelzahl.js`, `tp-funnel-events.liquid`; dazu unser Eingriff in die Kern-Datei `product-list.liquid` („Passend dazu“) | bricht still; V2, K1g |
-| Variantenwechsel (`variant:update`) | `paket-auswahl`, `tp-farbe.js`, `tp-farbauswahl.js`, `tp-einfass-konfigurator.js`, `tp-laengen-zuschnitt.js`, `tp-leisten-vorschau.js`, `tp-leisten-farbwahl.js`, `tp-nachmass-hinweis.js`, `tp-mass-kaufangaben.js`, `tp-muster-lager.js`, `tp-groessen.js`, `tp-groessen-form`, `tp-zubehoer-menge`, `tp-teppich-struktur`, `tp-kanten-leiste`, `tp-einfass-wechsel`, `tp-funnel-events` | bricht still, mit der Brücke unverändert nutzbar; V2 |
+| Variantenwechsel (`variant:update`) | `paket-auswahl`, `tp-farbe.js`, `tp-farbauswahl.js`, `tp-einfass-konfigurator.js`, `tp-laengen-zuschnitt.js`, `tp-leisten-vorschau.js`, `tp-leisten-farbwahl.js`, `tp-nachmass-hinweis.js`, `tp-mass-kaufangaben.js`, `tp-groessen.js`, `tp-groessen-form`, `tp-zubehoer-menge`, `tp-teppich-struktur`, `tp-kanten-leiste`, `tp-einfass-wechsel`, `tp-funnel-events` | bricht still, mit der Brücke unverändert nutzbar; V2 |
 | Filter (`filter:update`) | `tp-preisklassen.js`, `tp-leisten-filter.js`, `tp-teppich-rechner.js` (2 Stellen), `tp-boden-auswahl`, `tp-standardteppiche-einstiege` | bricht still; V2 |
 | Farbschema-Feld | `tp-leisten-beratung`, `-einstiege`, `-hero`, `tp-merkliste`, `tp-nadelfilz-stufen`, `tp-preisklassen`, `tp-service-einstieg`, `tp-verlegegebiet`, `tp-verlegeservice`, `tp-verlegeservice-kontakt`, `tp-widerruf`, `tp-zubehoer-hero`, `-kacheln`, `-produkte`, `tp-zuletzt-angesehen`, `tp-zwei-wege`; dazu `tp-flor-navigation`, `tp-zuletzt-group.json` | Feldtyp entfällt; V3 |
 | Entfallene Farbvariablen | `tp-boden-rechner.css`, `tp-rollware-rechner.liquid`, `tp-cart-beratung`, `price_custom`, `tp-card-title`, `tp-product-h1` | fällt auf Ersatzfarbe zurück; V3 |
@@ -184,7 +187,7 @@ Das ist die Prüfliste für K1. „U“ = unser Stand, „Z“ = Hersteller 4.5.
 
 ## 5. Testpakete
 
-Immer Desktop 1440 und Handy 390 px, T2 bis T4 und T8 am Handy zusätzlich in WebKit (Safari), bei Kopf, Raster und Kaufleiste auch 768, 989/990, 1024 und 1099/1100 px, weil dort Umschaltgrenzen liegen. Vorhandene Werkzeuge: `npm run qa` (15 Seiten), `qa:visual`, `sales:check`, `shop:warenkorb` (Meterware, Teppich nach Maß, Paket, Muster), `seo:check`, `menu:guard`, `lighthouse:messen`. Das letzte misst nur den Live-Shop, keine Vorschau: also am Tag vor und am Tag nach K4 messen.
+Immer Desktop 1440 und Handy 390 px, T2 bis T4 und T8 am Handy zusätzlich in WebKit (Safari), bei Kopf, Raster und Kaufleiste auch 768, 989/990, 1024 und 1099/1100 px, weil dort Umschaltgrenzen liegen. Vorhandene Werkzeuge: `npm run qa` (15 Seiten), `qa:visual`, `sales:check`, `shop:warenkorb` (Meterware, Teppich nach Maß, Paket, Muster), `qa:mass-auswahl` (Teppich nach Maß auf nachgebauter Seite, Chromium und WebKit; prüft unser Skript, nicht den neuen Kern), `seo:check`, `menu:guard`, `lighthouse:messen`. Das letzte misst nur den Live-Shop, keine Vorschau: also am Tag vor und am Tag nach K4 messen.
 
 | Paket | Inhalt | Bestanden, wenn |
 |---|---|---|
@@ -219,7 +222,7 @@ Immer Desktop 1440 und Handy 390 px, T2 bis T4 und T8 am Handy zusätzlich in We
 
 **Aus E6 und E7 abgeleitet, keine neue Frage** (alles bleibt wie heute): Schublade bleibt nicht über Seitenwechsel offen (`no-persist`), kein Ladenbestand auf Produktseiten, kein Block für Pflichthinweise, nicht vorhandene Varianten werden nicht zusätzlich durchgestrichen, Mauszeiger-Farben der Knöpfe über eigene CSS-Variablen wie bisher.
 
-**Vor dem 18.01. gemergt oder zurückgestellt:** alle offenen PRs, die Kern-Dateien ändern. Am 22.12. sind das acht: #3301, #3343, #3349, #3363, #3382, #3386, #3387, #3393. Am 15.01. neu auflisten.
+**Vor dem 18.01. gemergt oder zurückgestellt:** alle offenen PRs, die Kern-Dateien ändern. Am 24.12. sind das acht: #3301, #3343, #3363, #3382, #3386, #3483, #3492, #3515 (Dateien und Abhängigkeiten: [horizon-migration.md](horizon-migration.md#offene-prs-mit-kern-dateien)). Am 15.01. neu auflisten.
 
 ## 7. Ungeprüft
 
@@ -239,7 +242,7 @@ Immer Desktop 1440 und Handy 390 px, T2 bis T4 und T8 am Handy zusätzlich in We
 
 Hersteller-Repository klonen, `45c7db5` und `82b0e07` mit `git archive` entpacken, unseren Stand danebenlegen, je Datei `git merge-file -p unser basis ziel` und Zeilen mit `<<<<<<< ` zählen. Vorher Leerraum am Zeilenende und Leerzeilen am Anfang und Ende entfernen. Danach `node --check` über alle zusammengeführten JS-Dateien. Für die Kopplungen: Namen (CSS-Variablen, Klassen, Einstellungen, Snippets, Exporte), die es in der Basis gibt und im Ziel nicht, in allen Dateien suchen, die nicht zum Kern gehören.
 
-Zeilenangaben beziehen sich auf `503c16d71` und können sich bis Januar verschieben.
+Zeilenangaben beziehen sich auf `503c16d71` (in Abschnitt 3 für `paket-auswahl.liquid`, `product-form.js` und S18 auf `053d483dc`) und können sich bis Januar verschieben.
 
 ---
 
@@ -252,10 +255,10 @@ Zeilenangaben beziehen sich auf `503c16d71` und können sich bis Januar verschie
 | Datei | Unsere Änderung (Art, Zweck) | Hersteller bis 4.5.1 an diesen Stellen | Zusammenführen | Risiko |
 |---|---|---|---|---|
 | assets/cart-drawer.js | Artikelzahl ansagen; kein Öffnen beim Zuschnitt-Abgleich; Scrollsprung-Schutz (`history.scrollRestoration`); Haften misst `.tp-drawer-kasse`, Schwelle 0,7 | Neu geschrieben: nur noch Auto-Öffnen und Haften, Fenster gehört `theme-drawer`; Ansage in `header-actions.js`; kein `pushState` mehr | Hersteller nehmen. Neu einsetzen: Schwelle und Messung der `.tp-drawer-kasse` in `#updateStickyState`; `ADD_TO_CART_SELECTOR` (Z:10) um unsere Kaufknöpfe erweitern. Rest entfällt | hoch |
-| assets/component-cart-items.js | Gruppen gemeinsam entfernen (`updates` an `/cart/update.js`), Kassensperre bei Waisen, Neuladen bei 422 ohne sections, Fokus im leeren Korb | `updateQuantity` ist async mit Promise-Ereignis; Neurendern statt Fehler ohne sections (Z:375); Kasse wartet auf Mengen (Z:449); bfcache-Neurendern | Hersteller nehmen. Von Hand neu: Gruppen (Body, URL, alle `lines` im Ereignis), Sperre, Fokus. Sperre am besten in `#updateCartQuantitySelectorButtonStates` (Z:637). Neuladen entfällt | hoch |
+| assets/component-cart-items.js | Gruppen gemeinsam entfernen (`updates` an `/cart/update.js`), Kassensperre bei Waisen, Neuladen bei 422 ohne sections, Fokus im leeren Korb | `updateQuantity` ist async mit Promise-Ereignis; Neurendern statt Fehler ohne sections (Z:375); Kasse wartet auf Mengen (Z:449); bfcache-Neurendern | Hersteller nehmen. Von Hand neu: Gruppen (Body, URL, alle `lines` im Ereignis), Sperre, Fokus. Sperre am besten in `#updateCartQuantitySelectorButtonStates` (Z:637). Neuladen entfällt. **Seit 22.12. zusätzlich neu einsetzen:** eigener Timer je Zeile, Anfragen nacheinander mit 20-Sekunden-Grenze, Zeilen-Key (`id`) statt Zeilennummer (Z:336 sendet `line`, Z:50 hat einen gemeinsamen Timer). Sonst trifft eine schnelle Mengenänderung die falsche Zeile | hoch |
 | assets/cart-icon.js | Blase zeigt Artikel statt Menge in 0,01 m² | Liest `cart.totalQuantity` nach `event.promise`; neu `#reconcileHistoryCart` mit `item_count` (Z:171) | Hersteller nehmen, an **beiden** Stellen Artikelzahl einsetzen; Laufzähler durch `#cartRenderRevision` ersetzen | hoch |
 | assets/header-actions.js | Ansage nennt Artikelzahl | Liest `cart.totalQuantity` (Z:57); dazu `aria-expanded` für den Korbknopf | Hersteller nehmen, in `.then` die Artikelzahl einsetzen | mittel |
-| assets/product-form.js | Rettung, wenn eine Preis-App den Antwortkörper schon verbraucht hat (seit Ausgangsstand 12.08.) | Kaufweg neu mit `deferredEventPromise`; `#fetchAndUpdateCartQuantity` heißt `#refreshCart` (Z:267), `CartAddEvent` weg | **Merge läuft konfliktfrei und ist kaputt** (Falle 1). Hersteller nehmen; Rettung nur bei Bedarf neu: `#refreshCart()` und `deferredEventPromise.resolve` | hoch |
+| assets/product-form.js | Rettung, wenn eine Preis-App den Antwortkörper schon verbraucht hat (seit Ausgangsstand 12.08.) | Kaufweg neu mit `deferredEventPromise`; `#fetchAndUpdateCartQuantity` heißt `#refreshCart` (Z:267), `CartAddEvent` weg | **Merge läuft konfliktfrei und ist kaputt** (Falle 1). Hersteller nehmen; Rettung nur bei Bedarf neu: `#refreshCart()` und `deferredEventPromise.resolve`. **Seit 22.12. zusätzlich neu einsetzen:** Sperre gegen Doppelklick (`#legtEin`, sonst zwei Stück im Korb) und 20-Sekunden-Grenze | hoch |
 | assets/sticky-add-to-cart.js | +810 Zeilen: eigene Kaufleiste (Rechner als Ziel, Gesamtpreis, Musterknopf, Maßfeld-Sprung, eigene Sichtregel, Bestätigung nur des eigenen Kaufs) | `productSelect` statt variant-Ereignisse; `#updateStickyBar` mit `#footerInView`; Chat-Prüfung; Rücksetzen erst nach Promise | Unsere Fassung behalten, von Hand auf neue Ereignisse und Scroll-Container heben (Fallen 5, 6); 8 Konflikte | hoch |
 | assets/section-renderer.js | Ein Wort: `await morphSection` | Macht es selbst (Z:113), dazu Abbruch laufender Abrufe | Hersteller nehmen, Eingriff entfällt | niedrig |
 | blocks/_cart-summary.liquid | Vier Teile (Hinweise, Kasse, Schnellkauf, Zahlung); feste Kassenleiste am Handy, haftend am Desktop; Höhenskript | Schema auf Einzelfarben; Kopf-Selektor `#header-group:has(…) ~ *`; Höhe/Polster bei `extend` geändert | Merge konfliktfrei, aber unser Kopf-Selektor (U:179) greift nicht mehr: auf Hersteller-Muster umstellen (Falle 7) | mittel |
@@ -312,7 +315,8 @@ Zeilenangaben beziehen sich auf `503c16d71` und können sich bis Januar verschie
 | Datei | Unsere Änderung (Art, Zweck) | Hersteller bis 4.5.1 an diesen Stellen | Zusammenführen | Risiko |
 |---|---|---|---|---|
 | assets/facets.js (K2) | Fehler beim Nachladen → normale Seite; Fokus nach Morph; Zurück/Vorwärts gleicht Filter ab; Mitwerte (`data-tp-mitwerte`); Preissortierung bei Paketware sperren; doppeltes `sort_by` | Ereignisse `shopify:collection:update`/`search:update` statt `filter:update`; Sortierung rendert nur noch Select ODER Radio; Prefetch bei pointerdown; Preisfeld behält Eingabe | Von Hand: Hersteller-Stand, unsere Helfer neu einsetzen. `updateFiltersByURL` und popstate senden das neue Ereignis (öffentliche Methode in der Klasse, weil `#dispatch…` privat ist) | hoch |
-| assets/paginated-list.js (K3) | Vorseite erst nach echtem Hochscrollen; veraltete Antworten verwerfen; fehlende Seite normal öffnen; Scrollausgleich an der ersten Karte | Neue Ereignisse nur aus der eigenen Section; `getScrollTop`/`scrollTo`; `yieldToMainThread` vor pushState; Marken neu beobachten; Karten aus dem Raster statt aus refs | Von Hand: Hersteller-Stand plus unsere vier Eingriffe; nach `yieldToMainThread()` erneut `#isCurrentPageRequest` prüfen | hoch |
+| assets/paginated-list.js (K3) | Vorseite erst nach echtem Hochscrollen; veraltete Antworten verwerfen; fehlende Seite normal öffnen; Scrollausgleich an der ersten Karte | Neue Ereignisse nur aus der eigenen Section; `getScrollTop`/`scrollTo`; `yieldToMainThread` vor pushState; Marken neu beobachten; Karten aus dem Raster statt aus refs | Von Hand: Hersteller-Stand plus unsere vier Eingriffe; nach `yieldToMainThread()` erneut `#isCurrentPageRequest` prüfen. **Seit 22.12. zusätzlich:** Rücksprung zur Karte (`#springeZurKarte`) und `replaceState(history.state, …)` statt `pushState` (Z:209, 262); nur zusammen mit `product-card.js` (S18) | hoch |
+| assets/product-card.js (K0, seit 22.12.) | Beim Klick auf eine Karte: Marke `tpRuecksprung` im Verlaufseintrag, Bildlauf-Wiederherstellung aus | Schreibt weiter `replaceState({}, …)` (Z:625) | Läuft zusammen; beide Zeilen prüfen, nur zusammen mit `paginated-list.js` (S18) | mittel (still) |
 | assets/predictive-search.js (K1) | Tastaturauswahl barrierefrei (`data-selected`, `aria-activedescendant`), `aria-expanded`, schon offenes Fenster, Typ `article`, Ereignis `tp:suchfenster:treffer` | Eigener `fetch` statt sectionRenderer; 417-Behandlung; Strg+K; sendet `shopify:search:update` je Eingabe | Konflikt nur in den Importen (Hersteller nehmen, er importiert `requestIdleCallback` selbst). Rest läuft zusammen, danach Lupe am Handy prüfen | mittel |
 | blocks/filters.liquid (K1) | Preisfilter-Regel, Florhöhen-Navigation, ausgegraute Werte erklärt, Trefferzahl der Suche, Mitwerte-Zählung, `form_url` bei Tags, Umbruch bis 1099 px, 44-px-Ziele | Filterfenster ist `theme-drawer`; Pflichtattribute `data-page-type`, `data-collection-*`, `data-results-count`; Farbschema → Farben; Style-Snippets | Konflikt: beide Blöcke behalten. `--drawer-padding` in `.facets__disabled-hint` auf `--theme-drawer-padding` | mittel |
 | blocks/_product-card-gallery.liquid (K3) | Rabattpille nur bei Aktion, UVP-Pille, „Auf Anfrage“/„Verkauft“, Plaketten Auslauf/Restrolle/Empfehlung, Kartenposition fürs Eager-Laden | Badge-Hülle nur noch bei Bedarf; Klassen `color-custom-badge-*`; Zoom-Titel als ein `<h3>`; `shared_form` bei quick-add | Von Hand: unser Badge-Block, `color-custom-badge-sold-out` statt `badge_sold_out_color_scheme`; Zoom-Titel vom Hersteller | mittel |
@@ -353,7 +357,7 @@ Zeilenangaben beziehen sich auf `503c16d71` und können sich bis Januar verschie
 | Datei | Unsere Änderung (Art, Zweck) | Hersteller bis 4.5.1 an diesen Stellen | Zusammenführen | Risiko |
 |---|---|---|---|---|
 | assets/base.css | `scroll-behavior: smooth` entfernt; Handy-Abstände Produktraster; Rechtstexte ohne Querscrollen; Mengenfeld mind. 24 px; `.pd-card`-Beschreibungskarten | Rund 2650 Zeilen in `*-styles`-Snippets verlegt; Raster jetzt `ziel:snippets/product-grid.liquid:189`, Mengenfeld `quantity-selector-styles` mit `min-width: 3ch` | Hersteller-Stand; `.pd-card` und Rechtstext-Regeln in eigene CSS-Datei; `smooth` steht zweimal (`ziel:…base.css:25,58`), beide prüfen; Raster-Abstände in `tp-kartenraster` | hoch |
-| assets/header-menu.js | Bilder erst bei erster Absicht; Esc schließt und setzt Fokus, Sperre gegen Wiederöffnen | Eigenes Esc mit Fokusrückgabe, `toggle`, Aufklapp-Knopf, `inert`, ResizeObserver; 3 Konflikte | Hersteller-Stand; nur Bildaufschub (`#revealImages`, `data-images-revealed`) neu einsetzen; Esc-Code ganz weglassen | hoch |
+| assets/header-menu.js | Bilder erst bei erster Absicht; Esc schließt und setzt Fokus, Sperre gegen Wiederöffnen | Eigenes Esc mit Fokusrückgabe, `toggle`, Aufklapp-Knopf, `inert`, ResizeObserver; 3 Konflikte | Hersteller-Stand; Bildaufschub (`#revealImages`, `data-images-revealed`) neu einsetzen; Esc-Code ganz weglassen. **Seit 22.12. zusätzlich neu einsetzen:** Sperre gegen das aufklappende Menü nach einem Klick im Cookie-Hinweis (`#bannerSperre`, Issue 3367) | hoch |
 | assets/header-drawer.js | Esc auf geschlossener Kategoriezeile schließt das ganze Menü, Fokus auf Menüknopf | unverändert | Unseren Stand behalten | niedrig |
 | assets/icon-menu.svg | Drei Striche, 24 px statt zwei, 14 px | unverändert; neu daneben `icon-close-menu.svg` | Unseren Stand behalten; Größe gegen neues Schließen-Symbol ansehen | niedrig |
 | blocks/_header-menu.liquid | Bildkacheln, saisonale Punkte, eigene Untermenüs (Linoleum, Kontakt), Schublade bis 1099 px, `tp-nav.css`, spätes Skript, Unterzeilen | Link plus Aufklapp-Knopf in `.menu-list__trigger`, `inert`, `aria-haspopup` nur noch am „Mehr“-Knopf, Farben statt Schema; 6 Konflikte | Von Hand auf Hersteller-Stand; `tp_has_submenu` an ALLEN drei `link.links != blank`-Stellen; 1100 px; `tp_kurztexte` zusätzlich zu `drawer_divider_color` | hoch |
@@ -519,7 +523,7 @@ Feldzuordnung: alt `event.detail.resource` → neu `(await event.promise).detail
 | tp-leisten-vorschau.js:95, tp-nachmass-hinweis.js:22, tp-mass-kaufangaben.js:37, tp-groessen-form:266 | html | Bild, Kasten, Preisbeispiele, FAQ-JSON-LD und Größenliste bleiben stehen. Nur `tp-nachmass-hinweis` und `tp-mass-kaufangaben` hören zusätzlich auf `tp:farbe-wechsel` |
 | tp-funnel-events:173, 500 (zusätzlich gefunden) | resource.id, 2-Sekunden-Fenster | Farbwechsel-Messung über den nativen Wähler fehlt |
 | tp-zubehoer-menge:335 | nur Zeitpunkt, liest `input[name=id]` | Rückfall 80/500 ms nach `change`; bei langsamer Leitung alte Menge |
-| tp-farbauswahl.js:85, tp-leisten-farbwahl.js:222, tp-muster-lager.js:51, tp-groessen.js:72 | angehakte Felder | Rückfall über `change`; Abgleich nach dem Neuaufbau des Wählers entfällt |
+| tp-farbauswahl.js:85, tp-leisten-farbwahl.js:222, tp-groessen.js:72 | angehakte Felder | Rückfall über `change`; Abgleich nach dem Neuaufbau des Wählers entfällt |
 | tp-teppich-struktur:106 (80 ms), tp-einfass-wechsel:235 (60 ms), tp-kanten-leiste:39 (150 ms) | `?variant=` bzw. Kacheln im Konfigurator | Rückfall über `change`; die Adresse setzt 4.5.1 wie bisher sofort. Kanten-Leiste hängt am Konfigurator |
 | color-swatch-picker | sendet nur `tp:farbe-wechsel`, kein Leser (Z. 899, 916 sind Kommentare) | nicht betroffen |
 
@@ -680,7 +684,7 @@ Alle übrigen Treffer sind nur Selektoren auf Hersteller-Markup (z. B. `tp-karte
 
 **Verfahren.** Alt: Klasse `.color-<schema>` setzt den kompletten Satz `--color-*` (`unser:snippets/color-schemes.liquid:36`). Neu: ein globaler Satz an `:root` (`ziel:snippets/color-palette.liquid:150 ff.`). Abweichende Bereiche bekommen `color-custom-<id>` und `{% render 'contrast-override', background_color:, text_color:, section_id: %}`. Dieser Baustein setzt nur Hintergrund, Vordergrund, gedämpfte Töne, Rahmen und Deckkraftwerte, KEINE Knopf-, Eingabe- oder Variantenfarben. Ohne Hintergrundfarbe wird nichts ausgegeben. Popover, Schublade und Badges: `color-custom-popover`, `-drawer`, `-badge-sale`, `-badge-sold-out`.
 
-**Welche Schemata wirken wirklich?** Gezählt über alle `templates/**/*.json` und `sections/*.json`: 161 × `scheme-1`, 7 × `scheme-2`, 1 × `scheme-6`. `scheme-3` nur als Badge „ausverkauft“ in den Einstellungen; `scheme-4`, `scheme-5` und `scheme-58084d4c…` sind nirgends zugewiesen.
+**Welche Schemata wirken wirklich?** Gezählt über alle `templates/**/*.json` und `sections/*.json`: 164 × `scheme-1`, 7 × `scheme-2`, 1 × `scheme-6`. `scheme-3` nur als Badge „ausverkauft“ in den Einstellungen; `scheme-4`, `scheme-5` und `scheme-58084d4c…` sind nirgends zugewiesen.
 
 | Fundstelle ungleich `scheme-1` | Wert | Ersatz |
 |---|---|---|

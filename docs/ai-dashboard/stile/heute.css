@@ -246,6 +246,7 @@ a.heute-hg-knopf { display: inline-flex; align-items: center; text-decoration: n
 .shop-nacharbeit { margin: 20px 0; }
 /* Inhaber-Zeile unter den Warenbestellungen: ruhig, nur Abweichungen tragen Farbe. */
 .inhaber-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: -8px 0 24px; padding: 2px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: .9rem; }
+.vorbereitet + .inhaber-zeile { margin-top: 16px; }
 .inhaber-teil { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; text-decoration: none; }
 .inhaber-teil:hover { text-decoration: underline; text-underline-offset: 3px; }
 .inhaber-teil.warn { color: var(--warn); font-weight: 600; }
@@ -326,6 +327,8 @@ a.heute-hg-knopf { display: inline-flex; align-items: center; text-decoration: n
 .sg-teil p { margin: 0; }
 .sg-fuer-morgen { white-space: pre-wrap; }
 .sg-stand-auf > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--text-2); font-weight: 600; }
+.sg-stand-auf > summary::before { content: '▸'; margin-right: 8px; }
+.sg-stand-auf[open] > summary::before { content: '▾'; }
 .sg-stand { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 16px; margin: 6px 0 4px; }
 @media (max-width: 760px) { .sg-stand { grid-template-columns: minmax(0, 1fr); } }
 .sg-stand-teil { min-width: 0; overflow-wrap: anywhere; }
