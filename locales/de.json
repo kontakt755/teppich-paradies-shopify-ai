@@ -1396,10 +1396,10 @@
         "all_stores_far_away": {
           "description": "Wählen Sie einen Standort aus oder %{ship_to_address_link}",
           "change_location_link": "Ihren Standort ändern",
-          "title_with_specific_location": "Der nächstgelegene Standort mit Ihrem Artikel ist mehr als %{distance} von %{location} entfernt",
+          "title_with_specific_location": "Unser Geschäft in Oranienburg ist mehr als %{distance} von %{location} entfernt",
           "title_with_item": {
-            "one": "Der nächstgelegene Standort mit Ihrem Artikel ist mehr als %{distance} von %{location} entfernt",
-            "other": "Der nächstgelegene Standort mit Ihren Artikeln ist mehr als %{distance} von %{location} entfernt"
+            "one": "Unser Geschäft in Oranienburg ist mehr als %{distance} von %{location} entfernt",
+            "other": "Unser Geschäft in Oranienburg ist mehr als %{distance} von %{location} entfernt"
           }
         },
         "selected_pickup_option_no_longer_available": {
