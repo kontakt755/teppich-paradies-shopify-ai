@@ -1395,6 +1395,21 @@ dieser Lauf betrifft nur Note und Anzahl.
   Monatslauf neu an, mangels Vergleichswert auch ohne Sprungprüfung.
 - Grenze: Der Lauf schreibt genau dieses eine Metafeld.
 
+## Werbe-Warnung auf „Heute“ (täglich, w-515)
+
+Die geplante Claude-Aufgabe `shopping-teppichboden-beobachten` prüft jeden Morgen Google Ads, GA4 und
+Shopify. Am Ende legt sie die Rohzahlen mit `npm run -s ads:status -- --datei <json>` ab
+(`scripts/ads-status.mjs`, Regeln `lib/ads-beobachtung.mjs`, Ablage privat
+`ads-beobachtung/status.json`). Das Control Center macht daraus To-dos (`ausWerbung` in
+`docs/ai-dashboard/lib/todos.mjs`):
+
+- rot: Messung gestört; Kampagne über 150 € in 14 Tagen ohne einen Kauf ihrer Warenart (die Grenze
+  steht im Code, `GRENZE_KOSTEN_14T`)
+- gelb: seit 3 Tagen kein neuer Stand (auch, wenn die Aufgabe wegen des Wochenlimits aussetzt)
+
+Unvollständige Angaben lehnt der Befehl mit Exit 1 ab, der alte Stand bleibt. Budgets und Gebote ändert
+hier nichts, das entscheidet der Inhaber.
+
 ## Google-Bewertungen beantworten (Mo–Sa 9:10 und 15:10, w-461)
 
 Jede neue Google-Bewertung des Ladens bekommt binnen eines Werktags eine kurze, persönliche
@@ -1693,6 +1708,9 @@ ohne Netz zurueck. Nie `npm ci` im laufenden Betrieb: es loescht `node_modules` 
 bis 0,3 s ohne `puppeteer`, ohne Paketquelle dauerhaft leer). Konflikt, rote Probe und gescheiterter Neustart gelten fuer diesen main-Stand als
 haengend und werden erst wieder versucht, wenn main weiterzieht. Nie pushen.
 
+Standard aus: Mit `TP_NACHZIEHEN_NEU_PRUEFEN=1` in den Umgebungswerten des eingerichteten Dienstes prueft er
+einen roten main-Stand nach 20 Minuten genau einmal neu (Ablauf: ARCHITEKTUR.md, „Dienst zieht main automatisch nach“, Punkt 8).
+
 PR-Serien werden gebuendelt: Der Dienst (`TP_NACHZIEHEN_DIENST=1`) wartet bei Aenderungen mit Neustart, bis
 main 15 Minuten ruhig ist, hoechstens 30 Minuten seit dem aeltesten neuen Commit (`BUENDELN`). Von Hand
 zieht `npm run -s betrieb:nachziehen` sofort nach. Reine Theme-Aenderungen warten nicht.
@@ -1887,6 +1905,12 @@ Posteingang-Diktat); Texte, die mit `B<n>`/`V<n>` beginnen, gehen nie in die War
   `weitergeleitet` in `sekretaer/mails/journal.json` (Schlüssel Gmail-Kennung, bleibt dauerhaft); nach einem unklaren
   Versand sendet nur „M3 nochmal“. Nach dem Merge die Vorlage in den privaten Auftragstext übernehmen und den
   Dashboard-Dienst neu starten.
+- *Ohne Gmail-Konnektor (w-684):* Fehlen die Gmail-Werkzeuge beim Start, hat Claude noch nichts getan; derselbe Durchgang
+  startet dann neu als `sekretaer-frage-lokal` (keine MCP-Server, gleiche Leseliste, gleiche Wache). Das Postfach liest Claude
+  dort über `sekretaer-antwort.mjs suchen --suche '<Gmail-Suche>'` und `lesen --verlauf <id>` (IMAP, nur lesend). Mail-Vorschlag,
+  Weiterleiten und Verschieben gehen wie sonst; nur Gmail-Entwurf und KI-Label fehlen. Der Status trägt den Hinweis „ohne
+  Gmail-Konnektor beantwortet“. `TP_FRAGE_LOKAL=an` nimmt immer diesen Weg, `=aus` nie. Ist die Claude-Anmeldung selbst
+  abgelaufen oder das Kontingent leer, hilft er nicht.
 - *Proben:* `node operations/scripts/claude-lauf.mjs sekretaer-frage --trocken` (Befehl, Werkzeuge, Freigaben, Sperren,
   Warteschlange; startet nichts) und `… --werkzeugprobe`. Abschalten: Datei `sekretaer/fragen/aus` anlegen (gilt für Abholer und Lauf, auch `--erzwingen`): der Abholer reiht dann nichts mehr ein und antwortet wie früher „Nicht zugeordnet“, der Lauf startet nicht. Löschen schaltet wieder ein. Den Ersatzdienst allein zu entladen schaltet nichts ab.
 
@@ -2134,10 +2158,14 @@ Seit 2026-10-26:
 
 `npm run aufgaben:pruefen` (Dienst `net.teppich-paradies.aufgaben`, taeglich 9:30) prueft
 Betriebsaufgaben mit maschinell pruefbarer Vorgabe und legt faellige Wiederholungen an. Auch hier
-beginnt jede Logzeile (`aufgaben-waechter.log`) mit der Uhrzeit. Stand 26.10.2026 gibt es keine
-solche Aufgabe; alle 31 Laeufe meldeten „0 geprueft“. Den Dienst pausiert man ohne Loeschen mit
-`launchctl bootout gui/$(id -u)/net.teppich-paradies.aufgaben` (die Plist bleibt liegen). Wieder
-einschalten: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.teppich-paradies.aufgaben.plist`.
+beginnt jede Logzeile (`aufgaben-waechter.log`) mit der Uhrzeit. **Seit 25.12.2026 abgeschaltet**
+(Entscheidung des Inhabers): Alle 91 Laeufe meldeten „0 geprueft“, keiner legte eine Wiederholung
+an. **Folge:** Eine abgehakte Aufgabe mit „Wiederholung“ kommt nicht mehr von selbst wieder. Erst der
+Knopf „Jetzt prüfen“ unter Aufgaben (nur Inhaber) oder `npm run aufgaben:pruefen` legt faellige neu
+an. Entladen mit `launchctl bootout` und gesperrt mit `launchctl disable`; Plist und Eintraege bleiben. Die
+Automationen-Uebersicht nennt ihn deshalb „nicht geladen“, das ist gewollt. Wieder einschalten:
+`launchctl enable gui/$(id -u)/net.teppich-paradies.aufgaben`, dann
+`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/net.teppich-paradies.aufgaben.plist`.
 
 ## Warenkorb-Wache (Werkbank w-746)
 
@@ -2354,6 +2382,16 @@ heute ist (Archivkandidat). Der Zeitplan der App-Aufgaben steht nicht in `SKILL.
 Die letzte Zeile „Auffällig: …“ nennt Dienste mit Exit ≠ 0 (ein laufender Dienst mit altem Exit zählt nicht), nicht geladene
 Dienste, Dienste ohne Erfolg seit mehr als zwei Takten (längste Lücke der Plist; bei Diensten mit Zeitfenster entscheidet nur
 „stumm“) und abgelaufene Einmal-Aufgaben. Dienste ohne Statusdatei zeigen „keine Statusdatei“ statt eines Erfolgszeitpunkts.
+
+### Dienst läuft, verarbeitet aber nichts (seit 25.12.2026)
+
+„Nichts Neues“ ist für einen Dienst ein Erfolg, auch wenn in Wahrheit ein Suchfilter oder ein Label nicht mehr greift.
+`lib/leerlauf.mjs` (Test `tests/leerlauf.test.mjs`) misst deshalb bei vier Diensten, wann sie zuletzt wirklich etwas verarbeitet
+haben: Lieferbelege und Entwürfe (Meldung nach mehr als 4 vollen Ladentagen), Nachfass-Mails (5), Service-Anfragen (15).
+Schließtage zählen nicht mit. `routinenStand` meldet den Dienst dann als `stumm` mit `leer: true` und eigenem Text; Control
+Center, Stand-Datei, Sekretär und `automationen:uebersicht` zeigen ihn damit wie einen ausgefallenen. Kommt eine Meldung zu
+Unrecht (wirklich nichts zu tun), die Frist `maxLadentage` am Dienst anheben. Bewusst ohne Prüfung: Dienste, bei denen
+Leerlauf normal ist (Belege-Ordner in der Dropbox, Google-Bewertungen, Abwesenheit).
 
 ## Vorpruefungen geplanter Aufgaben (Audit Nr. 18, 04.12.2026)
 

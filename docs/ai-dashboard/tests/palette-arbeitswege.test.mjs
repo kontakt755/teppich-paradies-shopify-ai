@@ -201,3 +201,14 @@ test('Antwort zu alter Eingabe: Muster gehoeren nicht in die neue Suche', async 
   u.paletteFernSuche('Vega', () => {});
   assert.equal(u.paletteItems('Vega').some(i => i.kind === 'Muster'), false);
 });
+
+test('Weiteres Dashboard der Auftrags-App heisst nicht "Laden" wie der erste Menuepunkt (23.12.2026)', () => {
+  const state = { capabilities: { dashboards: { laden: 'https://laden.example.invalid/' } }, session: {} };
+  const { dashboardZiel } = vm.runInNewContext(navQuelle + '\n({ dashboardZiel })', { state, URL });
+  const menue = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/data-nav="laden"[^>]*>[\s\S]*?<\/a>/)[0];
+  assert.match(menue, />\s*Laden\s*</, 'erster Menuepunkt heisst Laden');
+  const ziel = dashboardZiel('laden');
+  assert.ok(ziel);
+  assert.notEqual(ziel.text, 'Laden');
+  assert.match(ziel.text, /Auftrags-App/);
+});

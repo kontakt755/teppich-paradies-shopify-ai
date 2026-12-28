@@ -690,7 +690,11 @@ export function viewKundenBestellungen() {
   // vollen Karten; darunter als Einzeiler, was nur wartet. Andere Filter bleiben eine Liste.
   const geteilt = filter === 'nicht_fertig';
   const dran = geteilt ? zeilen.filter(z => ampelVon(z).stufe) : zeilen;
-  const wartet = geteilt ? zeilen.filter(z => !ampelVon(z).stufe) : [];
+  const ruhig = geteilt ? zeilen.filter(z => !ampelVon(z).stufe) : [];
+  // Direktmuster nach der Frist (lib/muster-frist.mjs) warten nicht mehr auf den Lieferanten.
+  const vermutlichDa = z => z.direktmuster?.erreicht === true && !z.direktmuster.restOffen && !z.naechsterSchritt?.rot;
+  const wartet = ruhig.filter(z => !vermutlichDa(z));
+  const beimKunden = ruhig.filter(vermutlichDa);
   const alleGruppen = sort === 'kundenname' ? gruppiereBestellzeilenNachKunde(dran) : null;
   // Seitenweise (25 Kunden bzw. 25 Bestellungen): die volle Liste samt Produktinhalt wurde
   // am Handy mehrere Meter lang (Codex-Audit 2026-10-19).
@@ -729,7 +733,7 @@ export function viewKundenBestellungen() {
   // Mit Suchtext stehen erledigte Treffer (z. B. versandte #1120) gleich darunter aufgeklappt - vorher hiess es
   // oben "Keine Treffer", der Treffer lag zugeklappt im Erledigt-Bereich (Inhaber 07.12.2026).
   const leer = params.get('bq') && erledigt.length ? emptyState('Keine offene Bestellung dazu.', `${plural(erledigt.length, 'erledigter Treffer', 'erledigte Treffer')} direkt darunter.`)
-    : geteilt && wartet.length ? emptyState('Gerade ist bei uns nichts zu tun.', 'Alle offenen Bestellungen warten – siehe unten.') : emptyState('Keine Treffer.', '');
+    : geteilt && ruhig.length ? emptyState('Gerade ist bei uns nichts zu tun.', 'Alle offenen Bestellungen warten – siehe unten.') : emptyState('Keine Treffer.', '');
   const tabelle = dran.length ? gruppen
     ? gruppen.map(g => `<tbody class="bq-tbody-desktop bq-kundengruppe">${allein(g) ? bestellzeileHtml(g.zeilen[0]) : gruppenkopf(g) + g.zeilen.map(z => bestellzeileHtml(z)).join('')}</tbody>`).join('')
     : `<tbody class="bq-tbody-desktop">${sichtbar.map(z => bestellzeileHtml(z)).join('')}</tbody>`
@@ -742,16 +746,16 @@ export function viewKundenBestellungen() {
   const rot = dran.filter(z => ampelVon(z).stufe === 'rot').length;
   const dranKopf = geteilt ? `<h3 class="bq-abschnitt">Wir sind dran <span class="small muted">· ${dran.length ? [rot ? `${rot} dringend` : '', dran.length - rot ? `${dran.length - rot} zu tun` : ''].filter(Boolean).join(', ') : 'nichts offen'}</span></h3>` : '';
   // Einzeiler: aufgeklappt zeigt die Zeile dieselben Details wie oben.
-  const wartetErste = wartet.slice(0, WARTET_ZEILEN);
-  const wartetRest = wartet.slice(WARTET_ZEILEN);
   const wartetListe = liste => `<div class="table-wrap kunden-table bq-table"><table><tbody class="bq-tbody-desktop">${liste.map(z => bestellzeileHtml(z, { kompakt: true })).join('')}</tbody></table></div>
       <div class="rows bq-karten">${liste.map(z => bestellzeileKarte(z, false, { kompakt: true })).join('')}</div>`;
-  const wartetBlock = wartet.length ? `<section class="bq-wartet">
-      <h3 class="bq-abschnitt">Wartet auf Lieferant <span class="small muted">· ${plural(wartet.length, 'Bestellung', 'Bestellungen')}</span></h3>
-      <p class="small muted">Hier ist gerade nichts zu tun – rückt bei Bedarf von selbst nach oben.</p>
-      ${wartetListe(wartetErste)}
-      ${wartetRest.length ? `<details class="bq-wartet-rest"><summary>Weitere ${plural(wartetRest.length, 'wartende Bestellung', 'wartende Bestellungen')}</summary>${wartetListe(wartetRest)}</details>` : ''}
-    </section>` : '';
+  const ruhigBlock = (titel, hinweis, liste, weitere) => (liste.length ? `<section class="bq-wartet">
+      <h3 class="bq-abschnitt">${titel} <span class="small muted">· ${plural(liste.length, 'Bestellung', 'Bestellungen')}</span></h3>
+      <p class="small muted">${hinweis}</p>
+      ${wartetListe(liste.slice(0, WARTET_ZEILEN))}
+      ${liste.length > WARTET_ZEILEN ? `<details class="bq-wartet-rest"><summary>Weitere ${plural(liste.length - WARTET_ZEILEN, ...weitere)}</summary>${wartetListe(liste.slice(WARTET_ZEILEN))}</details>` : ''}
+    </section>` : '');
+  const wartetBlock = ruhigBlock('Wartet auf Lieferant', 'Hier ist gerade nichts zu tun – rückt bei Bedarf von selbst nach oben.', wartet, ['wartende Bestellung', 'wartende Bestellungen'])
+    + ruhigBlock('Muster vermutlich beim Kunden', 'Der Hersteller schickt direkt. Hier ist nichts zu tun, außer der Kunde vermisst sein Muster.', beimKunden, ['Bestellung', 'Bestellungen']);
   const alleLink = new URLSearchParams(params);
   alleLink.set('bfilter', 'alle'); alleLink.delete('bseite');
   // Die beiden Sortierknoepfe sagen ihre Reihenfolge selbst; nur eine Spaltensortierung wird benannt.

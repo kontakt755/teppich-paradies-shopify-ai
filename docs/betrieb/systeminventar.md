@@ -26,7 +26,7 @@ Zuständig für alle: Technik (Claude-Sitzung „Betrieb“, Mitarbeiter Shop & 
 | `angebote` | Abgleich Angebote ↔ Shop | täglich 00:00 | Lexware-Zugang | Angebotsquote veraltet |
 | `auslauf` | prüft auslaufende Produkte | montags 04:00 | Shopify | Auslauf wird später gemeldet |
 | `ausschreibungen` | Suche und Vorbereitungspaket für Ausschreibungen | montags 04:30 | Portale, Netz | Fristen werden nicht mehr als To-do geführt |
-| `aufgaben` | Aufgabenwächter | täglich 09:30 | Privatordner | Überfällige Aufgaben werden nicht gemeldet |
+| `aufgaben` | Aufgabenwächter; **seit 25.12.2026 abgeschaltet** (Inhaber), Plist bleibt | – (vorher täglich 09:30) | Privatordner | Prüfbare Aufgaben und fällige Wiederholungen laufen nicht mehr von selbst, nur noch über den Knopf „Jetzt prüfen“ (Inhaber). Am 25.12.2026 betraf das keine Aufgabe |
 | `nachfassen` | Muster-Nachfassmails | Mo–Sa 09:30 | Firmenpostfach (SMTP), Stoppliste | Keine Nachfass-Mails (sicherer Ausfall) |
 | `gel-diesel` | trägt den Dieselzuschlag eines Spediteurs nach | montags/dienstags 09:30 | Netz | Versandtarife veralten |
 | `fahrten` | holt die GPS-Fahrten des Vortags (nur lesend; erst nach Information der Monteure einschalten) | täglich 09:20 | GPS-Portal, Schlüsselbund | Fahrten fehlen für die Kalkulation |

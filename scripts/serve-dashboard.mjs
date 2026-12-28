@@ -356,7 +356,7 @@ const NUR_INHABER = new Set([
 ]);
 
 function darfPfad(benutzer, simple, taskOp) {
-  if (!benutzer) return true;                       // Notzugang = Inhaber
+  if (!benutzer) return true;                       // ohne Passwort (nur lokal) = Inhaber
   const rang = RANG[benutzer.rolle] ?? 0;
   // GitHub-Schreibaktionen gehoeren dem Inhaber - sie wirken oeffentlich.
   if (taskOp && ['transition', 'assign', 'comment'].includes(taskOp)) return rang >= RANG.inhaber;
@@ -622,7 +622,7 @@ export async function handleApi(req, res, pathname, benutzer = null) {
     }
     else if (simple === 'fehler/liste') result = api.fehlerListe({ benutzer });
     else if (simple === 'werkbank/fragen') result = api.werkbankFragen({ benutzer });
-    else if (simple === 'freigaben/liste') result = api.freigabenListe({ benutzer });
+    else if (simple === 'freigaben/liste') result = api.freigabenListe({ benutzer, fuer: url.searchParams.get('fuer') === 'laden' ? 'laden' : null });
     else if (simple === 'freigaben/abhaken') result = api.freigabenAbhaken(await readJson(req), { benutzer });
     else if (simple === 'freigaben/uebernehmen') result = api.freigabenUebernehmen(await readJson(req), { benutzer });
     else if (simple === 'werkbank/antworten') result = api.werkbankFrageAntworten(await readJson(req), { benutzer });

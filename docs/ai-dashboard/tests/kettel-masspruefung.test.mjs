@@ -15,7 +15,7 @@ const BM = bestellmassAusZuschnitt(zu('200 × 300 cm (Rechteck)'), { referenz: '
 test('Masse aus dem PDF: Etikett-Referenz zaehlt nie, Meter nur mit Einheit, Preise und Mengen sind kein Mass', () => {
   const text = [
     'Ihre Referenz: #1292-1 Info Kettler 200x300',
-    'Pos 1  Sprint 027  203 x 303 cm  1 Stk  6,15 m²',
+    'Pos 1  Testlinie 901  203 x 303 cm  1 Stk  6,15 m²',
     '2 x 15,90 EUR', 'Zuschnitt 2,03 x 3,03 m',
     'Pos 2 #1292-2 Info Kettler 150x230  Zuschnitt 153 × 233 cm',
     'Ø 203 cm rund', 'Lieferung 10.12.2026 x 4',
@@ -109,7 +109,7 @@ test('Bestellmail: Bestellmass je Kettel-Position fuer den Vermerk, einzige Posi
 test('To-do: Kettelmass statt Bestellmass steht rot im Laden', () => {
   const id = 'gid://shopify/Order/77';
   const z = { orderId: id, orderName: '#1292', datum: '2026-12-08T10:00:00Z', kundenname: 'Testkunde', kundenSchluessel: 'email:t@example.invalid', zahlungsstatus: 'PAID', offen: true,
-    auftrag: { id, name: '#1292', ampel: 'gruen', hinweise: [], positionen: [{ lineItemId: 'li-1', menge: 1, titel: 'Sprint 027', lieferant: 'A', istMuster: false }] } };
+    auftrag: { id, name: '#1292', ampel: 'gruen', hinweise: [], positionen: [{ lineItemId: 'li-1', menge: 1, titel: 'Testlinie 901', lieferant: 'A', istMuster: false }] } };
   const statusAlle = { [`${id}::li-1`]: { status: 'bestellt', ueber: 'kettler', bestellmass: BM, belegvermerke: { ab: { belegId: 'ab1', masse: [{ b: 200, l: 300 }] } } } };
   const todos = leiteTodosAb({ bestellzeilen: [z], statusAlle }, { sicht: 'alles', jetzt: new Date('2026-12-10T10:00:00Z') });
   const t = todos.find(x => x.art === 'kettelmass');

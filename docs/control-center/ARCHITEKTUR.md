@@ -413,6 +413,12 @@ Höchstens fünf Einträge; jeder Eintrag zeigt die Gründe.
 Zugänge und Anmeldung: Abschnitt 1e. Ohne Zugang und ohne Passwort (nur am Mac, `127.0.0.1`) gilt der
 Standardbetrieb wie ein Inhaber.
 
+**Gemeinsamer Zugang am Laden-PC (seit 2026-12-23, Paket CC-ROLLEN-BAU).** „Vorbereitet – nur noch prüfen“ erscheint
+auf „Heute“ und „Laden“ für alle außer „lesen“ mit den Arten des Ladens (`/api/freigaben/liste?fuer=laden`,
+`quellenFuerAnsicht` in `operations/lib/freigabe-liste.mjs`). Technik-Freigaben (GitHub) stehen in der Sicht „Technik“.
+Startseite je Rechner: Haken auf „Laden“ (`localStorage` `tp-startseite`, `kern/router.mjs`).
+Kennwort eines eigenen Zugangs vergessen: `npm run benutzer -- passwort <kürzel>`.
+
 Externe Schreibaktionen zu Shopify/Google finden **nicht** im Control Center statt (weiterhin nur über
 den Workflow mit Gates). Das Control Center schreibt ausschließlich Labels, Assignees und Kommentare nach GitHub.
 **Einzige Ausnahme seit 2026-10-08:** „Im Laden verkauft“ in der Ansicht Sonderposten setzt den Bestand
@@ -3526,6 +3532,24 @@ Neue Staende von main kamen bis zum 26.10. nur per Hand oder KI-Lauf hinein (Ski
    falscher Zweig wird bei jedem Lauf neu geprueft. Wird eine Probe-Suite am Zeitlimit (15 Minuten) beendet,
    ist das kein roter Test: der Lauf meldet „wartet“ (Rechner ausgelastet), sperrt nichts und prueft
    denselben Stand beim naechsten Lauf noch einmal ganz; uebernommen wird weiter nur nach gruener Probe.
+8. Einmalige Nachpruefung nach roter Probe, **Standard aus**: nur mit `TP_NACHZIEHEN_NEU_PRUEFEN=1` neben
+   `TP_NACHZIEHEN_DIENST=1` in den Umgebungswerten des eingerichteten Dienstes (nicht in der Vorlage; ein
+   erneutes Einrichten setzt sie zurueck). Derselbe main-Stand wird fruehestens nach 20 Minuten
+   (`NEU_PRUEFEN`) genau einmal ganz neu geprueft, nur unter der Lastschwelle von `last:warten`; sonst einmal
+   um 20 Minuten verschoben, danach entfaellt sie. Verbraucht (und gespeichert) wird sie, sobald die
+   Probekopie steht, vor `npm ci` und Tests. Steigt der Lauf nach dem Erkennen der Sperre vorher aus (eigene
+   Aenderungen im Dienst-Ordner, git-Fehler, Buendeln, Probekopie nicht anlegbar), bleiben Sperre,
+   Wiederholung und Verschiebung stehen, und der naechste Lauf versucht es wieder. Danach gibt es keine
+   zweite: Laeuft sie ins Zeitlimit oder bricht sie ab, bleibt es bei „haengt“ und der Sperre. Ist sie gruen
+   und scheitert nur das Uebernehmen, bleibt das gruene Ergebnis gespeichert, und die naechsten Laeufe
+   versuchen nur noch das Uebernehmen (ausser bei geaendertem package-lock.json: der Tausch braucht frische
+   Bibliotheken aus der Probe). Ist GitHub nicht erreichbar, kann die Anzeige wie ohne Schalter auf „wartet“
+   wechseln; die Sperre bleibt. Konflikt und gescheiterter Neustart werden nie wiederholt.
+   Keine Nachpruefung gibt es, wenn ein Lauf von Hand den Stand gesperrt hat oder er beim Einschalten schon
+   gesperrt war; dann hilft der naechste Commit. Zwei Ausnahmen, wie ohne Schalter: Steht der Dienst-Ordner
+   zwischendurch auf dem falschen Zweig oder scheitert ein git-Aufruf vor dem Erkennen der Sperre
+   (`symbolic-ref`, `rev-parse`, `rev-list`), faellt die Sperre weg, und der Stand wird danach wieder ganz
+   geprueft.
 
 Zustand in `$TP_PRIVAT_DIR/betrieb-nachziehen.json` (Stand, Grund, Verlauf mit hoechstens 30
 Wechseln). Ist GitHub nicht erreichbar, während ein main-Stand gesperrt ist, bleibt
@@ -4007,6 +4031,17 @@ der Abruf gültig (ohne Markierung). Die Absenderadresse verlässt den Server ni
   nie Inhalte aus kontakt@.
 - Abmelden löscht „Ich bin“ (`tp-post-wer`, `notizenVerwerfen`), damit niemand unter dem Namen des Vorgängers handelt (Ladentag 23.12.).
 
+**Ladenpost: Papierkorb rückgängig, Rückfrage vor „Ist angekommen“ (25.12.2026).**
+- `post-verschieben` in den Papierkorb liefert `rueck`, eine zufällige Kennung für genau diese Mail (nur Arbeitsspeicher).
+  `{ aktion: 'rueckgaengig', korb }` legt sie in den alten Ordner zurück: einmal, höchstens eine Minute, nur mit demselben Namen
+  und Platz. Antwortet das Postfach nicht (503), bleibt die Kennung noch eine Minute gültig und der Knopf steht wieder da.
+  Ist die Mail beim zweiten Versuch nicht mehr im Papierkorb, ging nur die Bestätigung verloren: Der Server zieht den Stand
+  beim Kunden nach und meldet `nach: null` (die Ansicht nennt dann keinen Ordner). Die neue Mailnummer nennt der Mailserver (`COPYUID`); ohne sie gibt es keinen Knopf, geraten wird nie.
+  Galt das Wegwerfen als „Erledigt“, nimmt `nimmZurueck` auch das zurück; hat inzwischen jemand etwas eingetragen, wird
+  nichts zurückgesetzt (`standBleibt`). Endgültig gelöscht wird weiter nichts.
+- `versand-angekommen` antwortet mit 409 und `rueckruf`, wenn ein Kollege für den Kunden einen Tag vorgemerkt hat
+  (`fremderTermin`). Erst mit `bestaetigt` = dieser Kennung wird eingetragen; ändert sich der Tag, fragt der Server neu.
+
 **Vorführsystem der Ladenpost (`npm run -s ladenpost:vorfuehrung`, seit 23.12.2026).** Eigener kleiner Server
 (`scripts/ladenpost-vorfuehrung.mjs`, nur 127.0.0.1, Port 8095) für Schulung und Ausprobieren: liefert das Control Center
 aus `docs/ai-dashboard/` mit Banner „Vorführung – keine echten Mails“ und Knopf „Auf Anfang zurücksetzen“, springt immer
@@ -4299,7 +4334,26 @@ dasselbe, und Restposten (bei uns im Laden) liefen wie Herstellermuster durch Be
   menschliche Bestätigung „Hersteller hat verschickt…“ (`aktion: 'herstellerVersand'`, nur bei `bestellt` + `kunde`).
   Sie ändert weder Schritt noch Bestelldatum und löst nie „raus“, eine Shopify-Buchung oder eine Kundenmail aus.
   Zurücknehmbar; ein Wechsel auf „kommt zu uns“ oder „Zurück auf offen“ räumt sie weg (der Verlauf behält sie).
-- **Erinnerung ohne Versandmeldung (07.12.2026):** Steht ein Direktmuster seit mehr als 7 Kalendertagen auf
+- **Frist „vermutlich beim Kunden“ (Inhaber 25.12.2026):** Ein Direktmuster mit Vermerk `ueber: 'kunde'` und belegter
+  Bestellmail (Musterautomatik, Bestell-Assistent oder Bestellnachricht) gilt 5 Werktage nach der Mail als vermutlich
+  beim Kunden (`lib/muster-frist.mjs`; ohne Sa, So, bundesweite Feiertage, 24.12. und 31.12.; nennt der Hersteller einen
+  späteren Termin, zählt der Tag danach). „Bestellt“ aus Dialog, Sammelaktion oder Korrektur belegt keine Mail: keine
+  Frist. Bis dahin „Lieferant schickt die Muster direkt“, danach „Muster vermutlich beim Kunden“, nie gelb oder rot
+  (Zeitleiste, Bestellungen, To-dos, Packstation). Der Verlauf bleibt unverändert, nichts wird gebucht.
+  **Rot** wird es nur über „Etwas anderes ist passiert …“ → „Kunde vermisst sein Muster“ (Rückruf mit Thema
+  „Muster vermisst“, bis er erledigt ist).
+  **Grenze des Belegs:** Wirklich gesendet haben nur Musterautomatik und Bestell-Assistent. „Bestellnachricht“ heißt nur,
+  dass jemand im Bestelldialog „als bestellt markieren“ geklickt hat; das geht auch bei Portal, Telefon oder nie
+  abgeschickter Mail. Dann bleibt das Muster ruhig, obwohl vielleicht nie bestellt wurde.
+  In der Liste Bestellungen stehen Aufträge nach der Frist im eigenen Abschnitt „Muster vermutlich beim Kunden“.
+- **Nachfrage-Mail aus dieser Frist: Schalter, Standard AUS.** `npm run -s muster:nachfassen -- --direktmuster an|aus|stand`
+  (Ablage `$TP_PRIVAT_DIR/nachfassen/direktmuster.json`, kaputt = aus). Eingeschaltet zählt nur ein Auftrag, dessen
+  sämtliche reinen 5-Werktage-Fristen nach dem Einschalttag ablaufen und bei dem kein Muster mehr bei uns offen ist.
+  Altfälle nie, auch nicht durch einen später gelesenen Herstellertermin (`fristNachBestellmail`). Ausschalten stoppt auch
+  die Erinnerung, wenn die erste Nachfrage aus diesem Zustand kam: Der Versand hält das als `vermutlich: true` im
+  Versandprotokoll und am Ereignis „nachgefasst“ fest; ohne das Feld bleibt die Erinnerung wie immer. Die Mail
+  kommt wie sonst 4 Tage später, nie an jemanden, der sein Muster vermisst hat (`direktmuster.nachfassAb` der Zeitleiste).
+- **Erinnerung ohne Versandmeldung (07.12.2026, nur noch ohne belegte Bestellmail):** Steht ein Direktmuster seit mehr als 7 Kalendertagen auf
   „bestellt“ und fehlt der Haken „Hersteller hat verschickt“, wird es in der Packstation gelb: Plakette „Seit N Tagen
   ohne Versandmeldung“ (`packMusterAmpel`, Grund `versandmeldung`; im Umschlagkopf vor „Direktversand prüfen“), im
   Kopf die Zeile „Beim Hersteller nachfragen: <Muster> – <Lieferant>“. Nie rot, nur Anzeige: keine Buchung, keine Mail. Anlass: neun Direktmuster standen bis zu
@@ -4644,6 +4698,11 @@ Kein Mailentwurf, kein Versand, kein Status, kein Schreibzugriff.
 - **Text:** `operations/lib/bestelltext-angebot.mjs` übersetzt Angebotspositionen in Bestellpositionen und lässt den
   Text von der vorhandenen Bestellmail (`bestellmail` in `operations/lib/lieferanten.mjs`) bauen. Anrede,
   Kundennummer, Kettelmaß in der Referenz und Bestellmaß folgen damit denselben Regeln wie Shop-Bestellungen.
+- **Kommission ist Pflicht (Inhaber 25.12.2026):** jede Laden-Bestellung trägt „AG<Nummer> <Kundenname>“
+  (`ladenKommission`), in jeder Position und im Betreff, auf dem Kettler-Weg zusätzlich zur Referenz mit dem Kettelmaß.
+  Fehlt eins davon am Angebot, gibt es keinen Bestelltext und keine Zeile zum Weiterschreiben, sondern den Grund.
+  Shop-Bestellungen bleiben bei der Bestellnummer. Bestellt der Laden frei per Mail, Telefon oder Portal, kann das
+  Programm nichts erzwingen; die Regel steht dafür in der Hilfe („Beim Lieferanten bestellen“).
 - **Artikel:** nur über das Lexikon und nur eindeutig: Artikelnummer, oder Name plus Farb-/Qualitätsnummer, wobei
   jedes Wort und jede Nummer passen muss. Sonst „Unklar“ mit Grund und eine Zeile zum Weiterschreiben ohne
   Lieferant. Rollenware braucht volle Rollenbreiten, deren Fläche zur Angebotsmenge passt.

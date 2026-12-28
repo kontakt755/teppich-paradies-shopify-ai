@@ -173,12 +173,22 @@ export function musterNachfassen(bestellzeilen = [], { jetzt = new Date(), abgem
 
     let faellig = null;
     if (nichtNoetig) continue;
+    // Der Kunde vermisst sein Muster (Rueckruf): "Passt die Farbe?" waere jetzt falsch.
+    if (z.musterVermisst) continue;
+    // Die erste Nachfrage ging auf die Annahme "vermutlich beim Kunden" raus - das haelt der Versand ausdruecklich fest
+    // (`vermutlich`), abgeleitet wird es nie: Versanddaten koennen nachtraeglich nach hinten ruecken. Die Erinnerung
+    // haengt dann am selben Schalter. Ohne das Feld bleibt alles beim normalen Ablauf.
+    if (erledigt(nach) && nach.vermutlich === true && !z.direktmuster?.nachfassAb) continue;
     if (!erledigt(nach)) {
       // Versand bzw. Uebergabe - ohne diesen Schritt hat der Kunde die Muster noch nicht.
-      const seit = erledigt(raus) && raus.am ? raus.am : (erledigt(hat) && hat.am ? hat.am : null);
+      const belegt = erledigt(raus) && raus.am ? raus.am : (erledigt(hat) && hat.am ? hat.am : null);
+      // Direktmuster (lib/muster-frist.mjs): "vermutlich beim Kunden" zaehlt nur, wenn der Server nachfassAb setzt -
+      // das haengt am Schalter (operations/lib/direktmuster-schalter.mjs, Standard aus) und nie an Altfaellen.
+      const vermutlich = belegt ? null : z.direktmuster?.nachfassAb || null;
+      const seit = belegt || vermutlich;
       const tage = tageSeit(seit, jetzt);
       if (tage === null || tage < ERSTE_NACH_TAGEN || tage > HOECHSTENS_TAGE) continue;
-      faellig = { ...basis, stufe: 'erste', seit, tage };
+      faellig = { ...basis, stufe: 'erste', seit, tage, ...(vermutlich ? { vermutlich: true } : {}) };
     } else if ((nach.anzahl || 1) === 1) {
       const tage = tageSeit(nach.am, jetzt);
       if (tage === null || tage < ERINNERUNG_NACH_TAGEN || tage > HOECHSTENS_TAGE) continue;
@@ -237,7 +247,7 @@ export function teileNachfassen(offen = [], { automatisch = false } = {}) {
 export function nachfassTodo(e, { ansehenHref }) {
   const k = e.kontakt || {};
   const erinnerung = e.stufe === 'erinnerung';
-  const wann = erinnerung ? `erste Nachfrage vor ${e.tage} Tagen` : `Muster verschickt vor ${e.tage} Tagen`;
+  const wann = erinnerung ? `erste Nachfrage vor ${e.tage} Tagen` : e.vermutlich ? `Muster vermutlich seit ${e.tage} Tagen beim Kunden` : `Muster verschickt vor ${e.tage} Tagen`;
   const tel = k.weg === 'rueckruf' && k.telefon ? String(k.telefon).replace(/[^0-9+]/g, '') : '';
   return {
     id: `nachfassen:${e.orderId}`, art: 'nachfassen', bereich: 'laden',

@@ -133,7 +133,8 @@ export function viewHilfe() {
         <li>Muster selbst da (Katalog, Musterlager)? <b>Haben wir da…</b> am Muster oder in der Kundenakte: dann wird es nicht bestellt, sondern erscheint als „Muster vorbeibringen“ bzw. „Muster verschicken“ – mit Ort des Kunden.</li>
       </ol>
       <p style="margin-top:8px"><b>Musterlager:</b> Kommt ein Probestück 2 × 1 m (PVC, Linoleum) oder eine Bahn 4 m × 20 cm vom Lieferanten, dort mit Lagerplatz einlagern – eingetroffene Probestücke schlägt die Seite unter <b>Einlagern?</b> vor. Bestellt ein Kunde ein Muster, das im Lager liegt, steht es auf „aus dem Musterlager“ und geht nicht in die Bestellung an den Lieferanten. Ist nichts mehr da: <b>Ist leer</b>.</p>
-      <p class="small muted" style="margin-top:8px"><b>! Gelb</b> heißt: seit 7 Tagen bestellt, bitte nachhaken. <b>× Rot</b>: seit 14 Tagen, Liefertermin vorbei, Bestellung blockiert oder Muster nicht lieferbar. Ein Klick auf den Namen zeigt Kontakt, Lieferzeit und Verlauf des Lieferanten.</p>`)}
+      <p class="small muted" style="margin-top:8px"><b>! Gelb</b> heißt: seit 7 Tagen bestellt, bitte nachhaken. <b>× Rot</b>: seit 14 Tagen, Liefertermin vorbei, Bestellung blockiert oder Muster nicht lieferbar. Ein Klick auf den Namen zeigt Kontakt, Lieferzeit und Verlauf des Lieferanten.</p>
+      <p style="margin-top:8px"><b>Bestellung für einen Kunden aus dem Laden</b> (per Mail, Telefon oder Portal): immer die <b>Kommission</b> angeben – Angebotsnummer und Kundenname, zum Beispiel <b>AG123 Mustermann</b>. Am Telefon ansagen und wiederholen lassen, im Portal ins Feld „Kommission“ oder „Referenz“. Nur so finden wir Auftragsbestätigung, Lieferschein und Rechnung wieder. Shop-Bestellungen behalten ihre Bestellnummer.</p>`)}
 
     ${hilfeKarte('Was die Kennzeichen bedeuten', `
       <ul style="margin:0;padding-left:20px;line-height:1.9">
@@ -166,9 +167,9 @@ export function viewHilfe() {
         <li><b>Meine Notizen</b>: dein privater Block. Niemand sonst sieht ihn – auch der Chef nicht. Mit einem Klick wird daraus eine Aufgabe.</li>
         <li><b>Team-Aufgaben / Team-Notizen</b>: alles, was andere angeht.</li>
         <li><b>✓ Abhaken</b> erledigt eine Aufgabe. Erledigtes bleibt im <b>Archiv</b> auffindbar.</li>
-        <li><b>Wiederholung</b> in der Aufgabe (z. B. „monatlich"): nach dem Abhaken taucht sie am nächsten Termin von selbst wieder auf.</li>
+        <li><b>Wiederholung</b> in der Aufgabe (z. B. „monatlich"): nach dem Abhaken kommt sie nicht von selbst wieder. Ist der nächste Termin da, legt sie der Inhaber mit <b>Jetzt prüfen</b> neu an.</li>
         <li><b>Anhänge</b>: Bilder, PDF oder Text bis 10 MB direkt an der Aufgabe.</li>
-        <li><b>Jetzt prüfen</b> misst Aufgaben mit hinterlegtem Erfolgskriterium am echten Shop – automatisch auch jeden Morgen um 9:30.</li>
+        <li><b>Jetzt prüfen</b> misst Aufgaben mit hinterlegtem Erfolgskriterium am echten Shop und legt fällige Wiederholungen neu an. Das geht nur von Hand und nur beim Inhaber.</li>
       </ul>
       <p class="small muted" style="margin-top:8px">Die Arbeit an Shop und Technik ist etwas anderes: sie steht in der Werkbank (unter „Weitere Dashboards“, nur für den Inhaber). Die alten Seiten dazu gibt es noch, nur nicht mehr im Menü: <a href="#/arbeit">Technik</a>, <a href="#/freigaben">Entscheidungen</a>, <a href="#/bereiche">Bereiche</a>, <a href="#/insights">Kennzahlen</a>, <a href="#/aktivitaet">Verlauf</a>. Für den Ladenalltag brauchst du ihn nicht.</p>`)}
 

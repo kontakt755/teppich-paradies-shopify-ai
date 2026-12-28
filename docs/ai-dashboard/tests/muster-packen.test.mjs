@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { musterPackliste, ohneMusterMoeglich, umschlagAbschliessbar, aufkleberFuer, aufkleberFuerMuster, handTreffer, offeneSuche, packSchluessel, packSuche, sammelliste, schneideliste, musterNachLaden, STAND_TEXT, musterversandErstattung, nachhakbar, nachhakEntwurf, reiterVon, imLagerOffen, kundeFragenMoeglich, kundeFragenFaellig } from '../lib/muster-packen.mjs';
+import { packArbeit } from '../lib/pack-arbeit.mjs';
 import { adressEtikett, adressLayout, ABSENDER } from '../lib/adress-etiketten.mjs';
 import { ETIKETT_FORMATE } from '../lib/muster-etiketten.mjs';
 
@@ -239,11 +240,11 @@ test('Abhaken und zu klaeren: Bereich je Kunde, Haken bleiben, gepackt gewinnt',
   assert.equal(anna.muster[0].abgehakt.von, 'Laden');
   assert.equal(anna.muster[1].abgehakt, null);
   assert.equal(berta.bereich, 'warten');
-  assert.deepEqual(r.zahlen, { fragen: 0, warten: 1, schneiden: 0, packen: 0, klaeren: 1, gepackt: 0 });
+  assert.deepEqual(r.zahlen, { fragen: 0, warten: 1, schneiden: 0, packen: 0, lager: 0, klaeren: 1, gepackt: 0 });
   const gepackt = { [packSchluessel([a1.id])]: { zeit: '2026-10-22T09:00:00Z', von: 'Laden' } };
   const spaeter = musterPackliste({ produkte, schluesselVon, jetzt, haken, klaeren, gepackt, auftraege: [a1, a2] });
   assert.equal(spaeter.kunden.find(k => k.name === 'Anna Test').bereich, 'gepackt');
-  assert.deepEqual(spaeter.zahlen, { fragen: 0, warten: 1, schneiden: 0, packen: 0, klaeren: 0, gepackt: 1 });
+  assert.deepEqual(spaeter.zahlen, { fragen: 0, warten: 1, schneiden: 0, packen: 0, lager: 0, klaeren: 0, gepackt: 1 });
 });
 
 test('gleiche SKU in mehreren Breiten mit je eigenem Bild bleibt eindeutig', () => {
@@ -973,4 +974,20 @@ test('Kunde fragen faellig (15.12.2026): zaehlt nur offene, noch nicht gefragte 
   assert.equal(kundeFragenFaellig(mitLager), true);
   assert.equal(kundeFragenFaellig({ ...mitLager, gefragt: { zeit: 'x' } }), false);
   assert.equal(kundeFragenFaellig({ ...mitLager, bereich: 'gepackt' }), false);
+});
+
+test('Packstation-Zahl: ein bestelltes Muster, das im eigenen Lager liegt, zaehlt mit - jeder Umschlag einmal (Pruefung 25.12.2026, P2-2)', () => {
+  const bestellt = { eintragVon: () => ({ status: 'bestellt', ueber: 'laden' }) };
+  const frei = { musterLagerMoeglich: { id: 'ml-1', ort: 'Fach 1' } };
+  const zahl = auftraege => { const r = musterPackliste({ produkte, schluesselVon, jetzt, auftraege, ...bestellt }); return { r, a: packArbeit({ verfuegbar: true, ...r }) }; };
+  const { r, a } = zahl([auftrag(1, '2026-10-17T09:00:00Z', 'Anna Test', [pos(11, '101', frei)])]);
+  assert.equal(r.kunden[0].muster[0].stand, 'bestellt');
+  assert.deepEqual([r.offen, r.zahlen.warten, r.zahlen.packen, r.zahlen.lager], [1, 1, 0, 1]);
+  assert.deepEqual([a.gesamt, a.bereich], [1, 'offen']);
+  // Ohne Lagermuster ist es Warten; zwei Lagermuster im selben Umschlag sind ein Umschlag.
+  assert.equal(zahl([auftrag(1, '2026-10-17T09:00:00Z', 'Anna Test', [pos(11, '101')])]).a.gesamt, 0);
+  assert.equal(zahl([auftrag(1, '2026-10-17T09:00:00Z', 'Anna Test', [pos(11, '101', frei), pos(12, '102', frei)])]).a.gesamt, 1);
+  // Aus dem Lager zugeteilt und vollstaendig: packbereit, nicht doppelt gezaehlt.
+  const fertig = zahl([auftrag(1, '2026-10-17T09:00:00Z', 'Anna Test', [pos(11, '101', { musterLager: { ort: 'Fach 1' } })])]);
+  assert.deepEqual([fertig.a.packen, fertig.a.lager, fertig.a.gesamt], [1, 0, 1]);
 });

@@ -13,7 +13,7 @@
 import { bestellmail, etikettReferenz, zuschnittFuer, stammdatenFuer } from './lieferanten.mjs';
 import { formatDe } from './umrechnung.mjs';
 import { ROUTE } from './route.mjs';
-import { belegAgNummern } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { belegAgNummern, angebotsNummern } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
 
 export const VORHER_PRUEFEN = 'Erst prüfen, ob schon bestellt: Gesendet in beiden Postfächern, Auftragsbestätigungen des Lieferanten und beim Kollegen nachfragen.';
 
@@ -383,13 +383,29 @@ export function fuerAnsicht(ergebnisse) {
   };
 }
 
+export const OHNE_KOMMISSION = 'Kein Bestelltext: Die Kommission fehlt. Bei jeder Laden-Bestellung stehen Angebotsnummer und Kundenname darin (z. B. „AG123 Mustermann“).';
+
+/**
+ * Kommission eines Laden-Auftrags (Inhaber 25.12.2026, q-chat-26): Pflicht bei jeder Laden-Bestellung,
+ * "AG<Nummer> <Kundenname>". Diese Schreibweise liest lib/lieferbelege.mjs (angebotsNummern) aus der Lieferantenpost.
+ * @returns {{kommission: string|null, fehlt: string|null}}  ohne beides gibt es keinen Bestelltext
+ */
+export function ladenKommission({ nummer, kunde } = {}) {
+  const name = String(kunde ?? '').replace(/\s+/g, ' ').trim();
+  const ag = String(nummer ?? '').trim();
+  const fehlt = [];
+  if (angebotsNummern(ag)[0] !== ag) fehlt.push(`„${ag}“ ist keine Angebotsnummer der Form AG123`);
+  if (!/\p{L}/u.test(name)) fehlt.push('Am Angebot steht kein Kundenname – in Lexware beim Angebot nachtragen');
+  return fehlt.length ? { kommission: null, fehlt: fehlt.join('; ') } : { kommission: `${ag} ${name}`, fehlt: null };
+}
+
 /**
  * Unklare Ware zum Weitertippen: Bezeichnung und Masse genau wie im Angebot, dazu die Kommission. Bewusst ohne
  * Lieferant und Artikelnummer - die ergaenzt der Mitarbeiter. Zuschnitte nur, wenn sie zur Menge passen.
  */
 function vorlage(l, kommission) {
   const menge = Number(l.quantity);
-  if (!(menge > 0) || !['m2', 'lfm', 'paket'].includes(einheitVon(l))) return null;
+  if (!kommission || !(menge > 0) || !['m2', 'lfm', 'paket'].includes(einheitVon(l))) return null;
   const masse = einheitVon(l) === 'm2' ? bestellmasse(l) : [];
   const passt = masse.length > 0 && nah(menge, masse.reduce((n, [b, h]) => n + b * h / 10000, 0));
   return [String(l.name).trim(), `   ${passt ? `${stueckText(masse)} (${formatDe(menge)} m²)` : `${formatDe(menge)} ${l.unitName}`}`, `   Kommission ${kommission}`].join('\n');
@@ -409,11 +425,10 @@ export function bestelltexte({ angebot, index, stammdaten = null, belege = [], a
   if (!nummer) throw new Error('Angebot ohne Nummer: keine Kommission möglich');
   const kunde = String(angebot.address?.name || '').trim();
   const namen = lieferantenNamen(stammdaten);
-  const kommission = [nummer, kunde].filter(Boolean).join(' · ');
+  const { kommission, fehlt: ohneKommission } = ladenKommission({ nummer, kunde });
   const liste = { unklar: [], bestand: [], leistungMitMaterial: [], arbeit: [] };
   const jeZiel = new Map();
   const hinweise = [VORHER_PRUEFEN];
-  if (!kunde) hinweise.push('Kundenname fehlt am Angebot: Kommission nur mit Angebotsnummer.');
   // Ketteln ausserhalb eines Massteppichs (eigene Position oder im Text der Meterware): Das Kettelmass gehoert in die
   // Referenz und die Ware zum Kettler, steht hier aber keiner Position sicher zu - Teppichware dann von Hand.
   const kettelnExtra = (angebot.lineItems || []).some((l) => {
@@ -434,6 +449,7 @@ export function bestelltexte({ angebot, index, stammdaten = null, belege = [], a
       continue;
     }
     if (art !== 'ware') { liste[art].push(kurz); continue; }
+    if (!kommission) { liste.unklar.push({ ...kurz, grund: `Kommission fehlt: ${ohneKommission}` }); continue; }
     const fund = artikelFinden(l, index, { namen });
     if (!fund.treffer) { liste.unklar.push({ ...kurz, grund: fund.grund, ...(fund.kandidaten ? { kandidaten: fund.kandidaten } : {}), vorlage: vorlage(l, kommission) }); continue; }
     const m = mengeFuer(l, fund.treffer, namen);
@@ -448,7 +464,7 @@ export function bestelltexte({ angebot, index, stammdaten = null, belege = [], a
       jeZiel.get(schluessel).positionen.push({
         kurz,
         pos: {
-          orderId: String(angebot.id || nummer), orderName: nummer, lineItemId: `${nummer}-${nr}-${i}`, positionNr: nr, titel: kurz.name, kunde: kunde || null, farbe: k.farbe,
+          orderId: String(angebot.id || nummer), orderName: nummer, lineItemId: `${nummer}-${nr}-${i}`, positionNr: nr, titel: kurz.name, kunde: kunde || null, kommission, farbe: k.farbe,
           ausfuehrung: t.ausfuehrung || [], ausRolleCm: t.ausRolleCm ?? null, rollenware: t.rollenware === true, grosshaendlerId: k.artikelnummer,
           einkauf: { farbnummer: k.farbnummer, farbname: k.bezeichnung, lieferant_produktname: k.produktname, lieferant_kollektion: k.kollektion },
           bestellmenge: { menge: t.menge, einheit: t.einheit, text: t.text }, route: ROUTE.SUPPLIER_TO_TP,
@@ -465,6 +481,8 @@ export function bestelltexte({ angebot, index, stammdaten = null, belege = [], a
     for (const mail of r.mails) {
       for (const f of mail.fehlt) liste.unklar.push({ ...positionen.find(p => p.pos.lineItemId === f.lineItemId).kurz, grund: f.gruende.join('; ') });
       if (!mail.text) continue;
+      // Letzte Sperre: ein Text ohne Kommission geht nie an die Ansicht, egal wie die Bestellmail gebaut wird.
+      if (!mail.text.includes(`Kommission ${kommission}`)) { for (const p of mail.positionen) liste.unklar.push({ ...positionen.find(x => x.pos.lineItemId === p.lineItemId).kurz, grund: 'Kommission fehlt im Bestelltext' }); continue; }
       bestellungen.push({
         lieferant, name: r.name, ziel, positionen: mail.positionen.length, betreff: mail.betreff, text: mail.text,
         weg: mail.weg, kontakt: mail.weg === 'portal' ? mail.portalUrl : mail.weg === 'telefon' ? mail.telefon : mail.an,
@@ -481,6 +499,7 @@ export function bestelltexte({ angebot, index, stammdaten = null, belege = [], a
   // Belege mit dieser Angebotsnummer: starkes Zeichen, dass schon bestellt wurde.
   const vorhanden = belege.filter(b => belegAgNummern(b).includes(nummer)).map(b => ({ art: b.art || 'beleg', datum: String(b.datum || b.eingang || '').slice(0, 10), lieferant: b.lieferant || null }));
   if (vorhanden.length) hinweise.unshift(`Achtung: Zu ${nummer} liegt schon Lieferantenpost vor (${vorhanden.length}) – wahrscheinlich ist bestellt.`);
+  if (!kommission && liste.unklar.length) hinweise.unshift(OHNE_KOMMISSION);
   // Ganz oben: ein unvollstaendiger Text darf nicht wie ein vollstaendiger aussehen.
   if (bestellungen.length && liste.unklar.length) hinweise.unshift(`Achtung: ${liste.unklar.length === 1 ? '1 Position fehlt' : `${liste.unklar.length} Positionen fehlen`} in diesem Text – siehe „Unklar“.`);
   if (bestellungen.some(b => b.ziel === 'laden')) hinweise.push('Lieferung in den Laden angenommen. Bezugsweg (Hersteller oder Großhandel) und Lieferziel vor dem Bestellen abwägen.');

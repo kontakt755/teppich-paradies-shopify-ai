@@ -89,6 +89,15 @@ function ordneMenueFuerRolle() {
   if (neu.length) menue.prepend(...neu);
 }
 
+/**
+ * Menuepunkte mit data-nav-ansicht="<route>" erscheinen nur, wenn es die Ansicht gibt (einmal beim Start, app.js mit
+ * der Tabelle VIEWS). So kann ein Punkt im Markup stehen, bevor seine Ansicht gemergt ist - ohne toten Link.
+ */
+export function blendeNavOhneAnsichtAus(ansichten) {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('[data-nav-ansicht]').forEach(a => { a.hidden = typeof ansichten?.[a.dataset.navAnsicht] !== 'function'; });
+}
+
 /** Nach jedem Zeichnen: aktiven Punkt markieren, Zaehler setzen, "Mehr"-Blatt schliessen. */
 export function aktualisiereNavigation() {
   const view = state.route.view;
@@ -138,8 +147,10 @@ const DASHBOARDS = [
   // Werkbank: Ideen und Fragen zwischen Inhaber und Shop-Mitarbeiter - nicht fuer "lesen".
   { key: 'werkbank', text: 'Ideen & Fragen', titel: 'Ideen und Fragen an Shop & Technik – öffnet in Claude', nichtLesen: true,
     icon: '<path d="M3.500 10h17M6 10v9M18 10v9M6 15h12M9 10V6.500h6V10"/>' },
-  { key: 'laden', text: 'Laden', titel: 'Laden-Ansicht der Auftrags-App',
-    icon: '<path d="M4 9.500 5.500 5h13L20 9.500M4 9.500h16M4 9.500a2.700 2.700 0 0 0 5.300 0 2.700 2.700 0 0 0 5.400 0 2.700 2.700 0 0 0 5.300 0M5.500 12v7.500h13V12M10 19.500v-4.500h4v4.500"/>' },
+  // Nicht "Laden": so heisst seit 23.12.2026 der erste Menuepunkt (Seite Laden im Control Center) - zwei gleiche
+  // Punkte mit gleichem Symbol waren nicht zu unterscheiden (Pruefung PRUEF-CC-ROLLEN P3).
+  { key: 'laden', text: 'Auftrags-App Laden', titel: 'Laden-Ansicht der Auftrags-App',
+    icon: '<path d="M7 3.500h10a1.500 1.500 0 0 1 1.500 1.500v14a1.500 1.500 0 0 1-1.500 1.500H7A1.500 1.500 0 0 1 5.500 19V5A1.500 1.500 0 0 1 7 3.500zM9.500 8h5M9.500 12h5M9.500 16h3"/>' },
   { key: 'montage', text: 'Montage', titel: 'Montage-App (Aufträge der Monteure)',
     icon: '<path d="M14.500 5.500a3.500 3.500 0 0 0-4.300 4.300L4.500 15.500 7 18l5.700-5.700a3.500 3.500 0 0 0 4.300-4.300l-2 2-2-.500-.500-2z"/>' },
 ];

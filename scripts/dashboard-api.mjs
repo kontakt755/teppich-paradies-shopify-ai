@@ -67,6 +67,7 @@ import { abgleichen as musterSofortAbgleichen, leseStand as musterSofortStand, s
 import { musterherkunftPfad, leseEreignisse as leseMusterherkunft, haengeWahlAn, wendeAufModellAn, markiereRestpostenMuster, HERKUNFT_WERTE, HERKUNFT_LABEL, MusterherkunftFehler } from '../operations/lib/musterherkunft.mjs';
 import { musterSchluessel, lagerGedeckt, musterlagerPfad, leseLager, einlagern as lagerEinlagern, aendern as lagerAendern, entfernen as lagerEntfernen, wendeLagerAn, festzuschreiben as lagerFestzuschreiben, farbenFuer as lagerFarbenFuer, vorschlaege as lagerVorschlaege, kurzTitel as lagerKurzTitel, LAGER_ARTEN, ZAEHLBAR as LAGER_ZAEHLBAR, MUSTER_GROESSE, KNAPP_AB as LAGER_KNAPP_AB, PROBESTUECK_PREIS, wartetAufLieferant as lagerWartetAufLieferant, sofortLieferbar as lagerSofortLieferbar, freiJeSchluessel as lagerFreiJeSchluessel, ersatzAusLager as lagerErsatzAusLager, lieferantJeSchluessel as lagerLieferantJeSchluessel, lieferantVonEintrag as lagerLieferantVon, MusterlagerFehler } from '../operations/lib/musterlager.mjs';
 import { abgleichIndex as resteIndex, sucheBeiAC as resteSucheBeiAC, acTrefferFuer as resteAcTreffer, RESTE_GRUPPEN, RESTE_LIEFERANTEN } from '../operations/lib/reste.mjs';
+import { leseDirektmusterSchalter } from '../operations/lib/direktmuster-schalter.mjs';
 import { auftragsverlaufPfad, leseVerlauf, bereiteEreignisVor, schreibeVerlauf, zeitleistenFuerModell, dringendsterSchritt, setzbareSchritte, kettelwegText, SCHRITT_WERTE, SCHRITT_LABEL, ERGEBNIS_SCHRITTE, AuftragsverlaufFehler } from '../operations/lib/auftragsverlauf.mjs';
 import { absagenPfad as musterAbsagenPfad, leseAbsagen as leseMusterAbsagen } from '../operations/lib/muster-absagen.mjs';
 import { packstationNachziehen as musterEntwurfPackstation } from '../operations/lib/muster-entwurf.mjs';
@@ -149,6 +150,7 @@ import { ohneUeberholtenFehler } from '../operations/scripts/aktualisieren.mjs';
 import { datenalter, ruhezeitenAktiv } from '../operations/lib/seo-monitor.mjs';
 import { fragenPfad, leseFragen, frageBeantworten, fragenUebersicht, WerkbankFrageFehler } from '../operations/lib/werkbank-fragen.mjs';
 import { nachlaufEintraege, schreibeNachlauf } from '../operations/lib/bestell-nachlauf.mjs';
+import { pruefeEbayVerkaeufe } from '../operations/lib/ebay-verkauf.mjs';
 import { pruefeOhneMail, ohneMailJeBestellung, gesendetAusKontakt } from '../operations/lib/bestellt-ohne-mail.mjs';
 import { leseTreffer as lesePostfachTreffer } from '../operations/lib/bestell-postfachabgleich.mjs';
 import { gesendetAusLaden } from '../operations/lib/freigabe-abgleich-laden.mjs';
@@ -159,7 +161,7 @@ import { verarbeiteAbhaken, abhakenRueckmeldung, offeneRueckmeldungen, markiereG
 import { verarbeiteMailEntscheidungen, offeneMailRueckmeldungen, markiereMailGemeldet, mailRueckmeldung } from '../operations/lib/sekretaer-mail.mjs';
 import { rohPerImap } from '../operations/lib/sekretaer-weiterleiten.mjs';
 import { versandTextFehler } from '../operations/lib/routine-wache.mjs';
-import { offeneFreigaben, hakeAb as hakeFreigabeAb, uebernimm as uebernimmFreigabe, quellenFuerBenutzer, FreigabeFehler, FreigabeVerboten } from '../operations/lib/freigabe-liste.mjs';
+import { offeneFreigaben, hakeAb as hakeFreigabeAb, uebernimm as uebernimmFreigabe, quellenFuerBenutzer, quellenFuerAnsicht, FreigabeFehler, FreigabeVerboten } from '../operations/lib/freigabe-liste.mjs';
 import { wartendeFuerAnzeige, warteschlangePfad } from '../operations/lib/fehler-warteschlange.mjs';
 import { meldungenPfad, abgleichPfad, meldungAnlegen, alleMeldungen, sichtbareMeldungen, darfMeldungSehen, bildAusUpload, bildDatei, BILDER_MAX, FehlermeldungFehler } from '../operations/lib/fehlermeldungen.mjs';
 import { dashboardLinks } from './weitere-dashboards.mjs';
@@ -1090,7 +1092,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     // Zustellung laut Sendungswaechter (GEL meldet sie Shopify nicht). Kaputtes Journal: der Dienst meldet es selbst.
     let zugestelltLaut = {};
     try { zugestelltLaut = zugestelltJeBestellung(leseSendungsJournal(dir)); } catch { /* siehe oben */ }
-    return zeitleistenFuerModell(modell, { statusAlle, verlaufAlle: leseVerlauf(auftragsverlaufPfad(dir)), gepackt, gesperrtFuer, zugestelltLaut, jetzt: now() });
+    return zeitleistenFuerModell(modell, { statusAlle, verlaufAlle: leseVerlauf(auftragsverlaufPfad(dir)), gepackt, gesperrtFuer, zugestelltLaut,
+      // Rueckruf "Muster vermisst" macht den Auftrag rot; kaputte Ablage: die Rueckrufliste meldet es selbst.
+      rueckrufe: (() => { try { return leseRueckrufe(rueckrufePfad(dir)); } catch { return {}; } })(),
+      // Nachfrage-Mail fuer Direktmuster nur mit Schalter (Standard aus).
+      direktNachfassenSeit: leseDirektmusterSchalter(dir, { jetzt: now() }).eingeschaltetAm, jetzt: now() });
   }
 
   /**
@@ -1130,7 +1136,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   /** Die additiven Zeitleisten-Felder eines Auftrags fuer die Antwort. */
   function zeitleistenFelder(z) {
     if (!z) return { auftragsart: null, verlauf: [], verlaufNotizen: [], naechsterSchritt: null, zeitleisteAbgeschlossen: false };
-    return { auftragsart: z.auftragsart, verlauf: z.verlauf, verlaufNotizen: z.verlaufNotizen, naechsterSchritt: z.naechsterSchritt, zeitleisteAbgeschlossen: z.abgeschlossen };
+    return { auftragsart: z.auftragsart, verlauf: z.verlauf, verlaufNotizen: z.verlaufNotizen, naechsterSchritt: z.naechsterSchritt, zeitleisteAbgeschlossen: z.abgeschlossen,
+      ...(z.direktmuster ? { direktmuster: z.direktmuster } : {}), ...(z.musterVermisst ? { musterVermisst: true } : {}) };
   }
 
   /** Dringendster naechster Schritt ueber die echten Bestellungen eines Kunden, mit Bezug zur Bestellung. */
@@ -1147,7 +1154,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
    * - kunde_hat_muster/nachgefasst/kunde_hat_bestellt/kein_interesse/notiz/zurueck: Ereignis je Auftrag
    *   (auftragsverlauf.json, nur anhaengen). Ein Ergebnis schliesst zusaetzlich die Positionen ab.
    */
-  async function auftragsSchrittSetzen(payload, benutzer, actor) {
+  // `vermutlich` kommt nur vom Mailversand hier im Server, nie aus dem Koerper einer Anfrage.
+  async function auftragsSchrittSetzen(payload, benutzer, actor, { vermutlich = false } = {}) {
     const { orderId, schritt, notiz, bezug, lieferantBestellnummer, lineItemIds, kettelwege } = payload || {};
     if (!orderId || !schritt) throw new ApiError(400, 'orderId und schritt sind Pflicht', { missing: ['orderId', 'schritt'] });
     if (!SCHRITT_WERTE.includes(schritt)) throw new ApiError(400, `Unbekannter Schritt „${schritt}"`);
@@ -1253,7 +1261,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         if (offenVorher) erledigtIds = ids.filter(id => offenVorher.has(id));
       } else {
         // Verlauf und alle Positionsregeln pruefen, bevor irgendeine der beiden Dateien geschrieben wird.
-        const ereignis = bereiteEreignisVor(auftragsverlaufPfad(dir), { orderId, schritt, actor, notiz: notizText, bezug, jetzt: now() });
+        const ereignis = bereiteEreignisVor(auftragsverlaufPfad(dir), { orderId, schritt, actor, notiz: notizText, bezug, vermutlich, jetzt: now() });
         // Muster aus eigenem Bestand: "Erledigt – Kunde hat Muster" ist zugleich die Uebergabe
         // (vorbeigebracht bzw. verschickt) - sonst bliebe "raus" als Luecke im Verlauf stehen.
         if (schritt === 'kunde_hat_muster' && vorher.eigenerBestand && positionen.length) {
@@ -2764,9 +2772,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       ergebnis.kopie = kopieAn;
       // Probe ohne Postfach: dieselbe Unterschrift wie der echte Lauf ohne eigene Angabe.
       const unterschrift = pf.zugang?.unterschrift || UNTERSCHRIFT_STANDARD;
-      const schrittSetzen = (e, betreff, zusatz = '') => auftragsSchrittSetzen(
+      const schrittSetzen = (e, betreff, zusatz = '', vermutlich = e.vermutlich === true) => auftragsSchrittSetzen(
         { orderId: e.orderId, schritt: 'nachgefasst', notiz: `${STUFE_LABEL[e.stufe]} automatisch per E-Mail: „${betreff}“${zusatz}` },
-        { name: AUTOMATISCH, rolle: 'system' }, AUTOMATISCH,
+        { name: AUTOMATISCH, rolle: 'system' }, AUTOMATISCH, { vermutlich },
       );
       // Jedes Schreiben liest das Protokoll frisch und setzt nur die eigenen Eintraege (id, alte ohne id ueber
       // Bestellung+Stufe+Zeit): "Jetzt senden" im Dienst schreibt waehrend des Laufs in dieselbe Datei - dessen
@@ -2821,7 +2829,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           if (probe) { ergebnis.nachgetragen.push({ ...kurz, am: vorher.am }); continue; }
           try {
             // Blieb beim Versand die Antwort des Mailservers aus, steht das auch in der Zeitleiste (#2651).
-            await schrittSetzen(e, vorher.betreff || STUFE_LABEL[e.stufe], vorher.unklar ? ' – Zustellung unklar, bitte im Postfach nachsehen' : '');
+            await schrittSetzen(e, vorher.betreff || STUFE_LABEL[e.stufe], vorher.unklar ? ' – Zustellung unklar, bitte im Postfach nachsehen' : '', vorher.vermutlich === true);
             if (eigene.includes(vorher)) vorher.status = 'vermerkt';
             else {
               // Fremder Eintrag: nur eine Kopie uebernehmen und den gelesenen Status merken (sichern()).
@@ -2880,7 +2888,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
 
         // Je Bestellung ein Eintrag VOR dem Senden: bricht der Lauf danach ab, geht fuer keine eine zweite Mail raus.
         const posten = b.eintraege.map((e) => {
-          const eintrag = { id: randomBytes(6).toString('hex'), am: jetzt.toISOString(), orderId: e.orderId, orderName: e.orderName, stufe: e.stufe, an, betreff: mail.betreff, kopie: kopieAn, status: 'sendet', messageId: null, fehler: null };
+          const eintrag = { id: randomBytes(6).toString('hex'), am: jetzt.toISOString(), orderId: e.orderId, orderName: e.orderName, stufe: e.stufe, an, betreff: mail.betreff, kopie: kopieAn, status: 'sendet', messageId: null, fehler: null, ...(e.vermutlich ? { vermutlich: true } : {}) };
           eigene.push(eintrag);
           return { e, eintrag };
         });
@@ -2988,7 +2996,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const an = e.kontakt.email;
       const kopieAn = kopieNoetig({ ersterVersandAm: versand.ersterVersandAm, jetzt, immer: pf.zugang.kopieImmer }) ? pf.zugang.kopie : null;
       // Reihenfolge wie im Lauf: erst "sendet" vermerken, dann senden - ein Abbruch fuehrt nie zu einer zweiten Mail.
-      const eintrag = { id: randomBytes(6).toString('hex'), am: jetzt.toISOString(), orderId, orderName: e.orderName, stufe: e.stufe, an, betreff: mail.betreff, kopie: kopieAn, von: actor, status: 'sendet', messageId: null, fehler: null };
+      const eintrag = { id: randomBytes(6).toString('hex'), am: jetzt.toISOString(), orderId, orderName: e.orderName, stufe: e.stufe, an, betreff: mail.betreff, kopie: kopieAn, von: actor, status: 'sendet', messageId: null, fehler: null, ...(e.vermutlich ? { vermutlich: true } : {}) };
       // Jedes Schreiben liest das Protokoll frisch und setzt nur den eigenen Eintrag: waehrend des Sendens koennen
       // der Lauf oder ein zweiter Klick ihre Eintraege gespeichert haben - die sperren gegen eine zweite Mail.
       const sichern = () => {
@@ -3019,7 +3027,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       sichern();
       let zeitleisteFehler = null;
       try {
-        await auftragsSchrittSetzen({ orderId, schritt: 'nachgefasst', notiz: `${STUFE_LABEL[e.stufe]} per E-Mail aus dem Control Center: „${mail.betreff}“` }, benutzer, actor);
+        await auftragsSchrittSetzen({ orderId, schritt: 'nachgefasst', notiz: `${STUFE_LABEL[e.stufe]} per E-Mail aus dem Control Center: „${mail.betreff}“` }, benutzer, actor, { vermutlich: e.vermutlich === true });
         eintrag.status = 'vermerkt';
       } catch (err) {
         // Die Mail ist raus; der naechste Lauf traegt die Zeitleiste nach (schonVerschickt), statt neu zu senden.
@@ -4001,6 +4009,12 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      */
     async bestellPostfachPruefen() {
       const dir = privatDirPath || privatDir();
+      // eBay-Verkaeufe zuerst: haengt nicht am Bestell-Export. Ein Fehler hier haelt den Abgleich nicht auf.
+      const ebayZugang = lesePostfach(postfachPfad(dir)).zugang;
+      if (ebayZugang) {
+        try { await pruefeEbayVerkaeufe({ zugang: ebayZugang, datei: this._orgDatei(), jetzt: now() }); }
+        catch (e) { console.error(`ebay-verkauf: ${String(e?.message || e).split('\n')[0]}`); }
+      }
       const k = this._lieferantenKontext();
       if (!k.modell || !k.exportGueltig) return { geprueft: 0, hinweis: k.hinweis || 'Bestelldaten nicht auswertbar' };
       const r = await bestellPostfachAbgleich({ privat: dir, kontext: k, jetzt: now() });
@@ -6043,8 +6057,8 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
     },
 
     /**
-     * Prüflauf anstoßen (Knopf im Dashboard und die tägliche Ausführung um
-     * 9:30 nutzen denselben Weg). Erledigt wird nur, was gemessen wurde.
+     * Prüflauf anstoßen (Knopf im Dashboard; der tägliche Dienst ist seit
+     * 25.12.2026 abgeschaltet). Erledigt wird nur, was gemessen wurde.
      */
     /**
      * Der Aufgabenwaechter laeuft ueber alle Eintraege - auch ueber private des
@@ -6322,6 +6336,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           entwuerfe: (ga.entwuerfe || []).map(e => ({ id: e.id, sterne: e.sterne, auszug: e.auszug, entwurf: e.entwurf, grund: e.grund })),
         }
         : null;
+      // Taegliche Google-Ads-Beobachtung (npm run ads:status, w-515): Messung gestoert, Kampagnen ohne Kauf.
+      const ads = readJsonIfExists(path.join(dir, 'ads-beobachtung', 'status.json'));
+      const werbung = ads?.geprueftAm
+        ? { geprueftAm: ads.geprueftAm, datenBis: ads.datenBis || null, messung: ads.messung || null, ohneKauf: ads.ohneKauf || [] }
+        : null;
       // Routinen als Mac-Dienst (operations/lib/routinen.mjs): Stand je Routine, gestoerte werden ein rotes To-do.
       // Eingerichtet = Plist unter ~/Library/LaunchAgents; Tests geben einen eigenen Ordner mit.
       const routinen = routinenStand(dir, { jetzt: now(), ...(launchAgentsDir ? { agentsDir: launchAgentsDir } : {}) });
@@ -6335,9 +6354,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           wege: (wk.wege || []).map(w => ({ id: w.id, name: w.name, ergebnis: w.ergebnis, produkt: w.produkt || null, befunde: w.befunde || [], hinweise: w.hinweise || [], grund: w.grund || null, unbestaetigt: Boolean(w.unbestaetigt), nichtPruefbarTage: w.nichtPruefbarTage || 0, kaputtSeit: w.kaputtSeit || null })) }
         : null;
       if (!daten || !daten.geprueftAm) {
-        return { verfuegbar: false, quelle: file, hinweis: 'Shop-Wache noch nie gelaufen.', befehl: 'npm run shop:wache', warenkorb, tailscale: ts, auslauf, produktpruefung, adresspruefung, googleBewertung, googleAntworten, routinen, sicherung, sicherungAusserHaus };
+        return { verfuegbar: false, quelle: file, hinweis: 'Shop-Wache noch nie gelaufen.', befehl: 'npm run shop:wache', warenkorb, tailscale: ts, auslauf, produktpruefung, adresspruefung, googleBewertung, googleAntworten, werbung, routinen, sicherung, sicherungAusserHaus };
       }
-      return { verfuegbar: true, quelle: file, ...daten, warenkorb, tailscale: ts, auslauf, produktpruefung, adresspruefung, googleBewertung, googleAntworten, routinen, sicherung, sicherungAusserHaus };
+      return { verfuegbar: true, quelle: file, ...daten, warenkorb, tailscale: ts, auslauf, produktpruefung, adresspruefung, googleBewertung, googleAntworten, werbung, routinen, sicherung, sicherungAusserHaus };
     },
 
     /**
@@ -6574,9 +6593,10 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      * Oberflaeche. Rolle "lesen" sperrt serverseitig schon serve-dashboard.mjs; ohne Quellen lieferte diese Funktion
      * ohnehin eine leere Liste.
      */
-    freigabenListe({ benutzer = null } = {}) {
+    freigabenListe({ benutzer = null, fuer = null } = {}) {
       try {
-        return offeneFreigaben(privatDirPath || privatDir(), now(), { quellen: quellenFuerBenutzer(benutzer), ich: anzeigename(benutzer, 'Inhaber') });
+        // fuer=laden: nur die Arten des Ladens, auch am Notzugang (quellenFuerAnsicht) - engt nur ein.
+        return offeneFreigaben(privatDirPath || privatDir(), now(), { quellen: quellenFuerAnsicht(benutzer, fuer), ich: anzeigename(benutzer, 'Inhaber') });
       } catch (e) {
         if (e instanceof FreigabeFehler) throw new ApiError(500, e.message);
         throw e;

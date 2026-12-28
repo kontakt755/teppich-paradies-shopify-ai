@@ -97,7 +97,7 @@ function zeile(e, texte, lesend, erste, automatisch, laeuft) {
     </div>`;
   const wann = e.stufe === 'erinnerung'
     ? `erste Nachfrage ${tageText(e.tage)}${e.zuletzt?.von ? ` (${esc(vonText(e.zuletzt.von))})` : ''}`
-    : `verschickt ${tageText(e.tage)}`;
+    : e.vermutlich ? `vermutlich beim Kunden seit ${e.tage} Tagen` : `verschickt ${tageText(e.tage)}`;
   const naechsterLauf = laeuft && k.weg === 'email' ? '<div class="s">Geht beim nächsten Lauf automatisch per E-Mail raus.</div>' : '';
   return `<div class="heute-mn-zeile" data-mn="${esc(e.orderId)}">
     <div class="heute-mn-kopf">

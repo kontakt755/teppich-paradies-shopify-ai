@@ -1268,37 +1268,37 @@ test('Kettelpuffer: weitere Formen bekommen die Zugabe auf das umschliessende Re
 
 // ------------------------------------------- Grosshandelsname und Kollektionen ohne Raummass (Inhaber 06.12.2026)
 
-const SPRINT = [['lieferant_produktname', 'Teppichboden Testflor 400 cm Sprint 027'], ['lieferant_kollektion', 'Sprint 027']];
-const STAMM_SPRINT = mitA({ ware: { ...ROH.lieferanten.A.ware, ohneRaummass: ['Sprint'] } });
+const TESTLINIE = [['lieferant_produktname', 'Teppichboden Testflor 400 cm Testlinie 901'], ['lieferant_kollektion', 'Testlinie 901']];
+const STAMM_TESTLINIE = mitA({ ware: { ...ROH.lieferanten.A.ware, ohneRaummass: ['Testlinie'] } });
 
 test('Grosshandelsname steht in jeder Warenposition, ohne ihn bleibt die Mail wie bisher', () => {
-  const mit = bestellmail({ modell: massteppichModell({ einkaufExtra: SPRINT }), lieferant: 'A', ziel: 'laden', stammdaten: STAMM_KETTLER, jetzt: JETZT }).mails[0];
-  assert.match(mit.text, /\n1\. A-TNM, Farbe 036 – Teppichboden Testflor 400 cm Sprint 027\n {3}/);
+  const mit = bestellmail({ modell: massteppichModell({ einkaufExtra: TESTLINIE }), lieferant: 'A', ziel: 'laden', stammdaten: STAMM_KETTLER, jetzt: JETZT }).mails[0];
+  assert.match(mit.text, /\n1\. A-TNM, Farbe 036 – Teppichboden Testflor 400 cm Testlinie 901\n {3}/);
   const ohne = bestellmail({ modell: massteppichModell(), lieferant: 'A', ziel: 'laden', stammdaten: STAMM_KETTLER, jetzt: JETZT }).mails[0];
   assert.equal(ohne.text.includes('Bezeichnung:'), false);
 });
 
 test('Kollektion ohne Raummass: volle Rollenbreite + 3 cm Puffer auf der Laenge, in Laufmetern', () => {
-  const m = massteppichModell({ masse: '306 × 419 cm', einkaufExtra: SPRINT });
-  const mail = bestellmail({ modell: m, lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_SPRINT, jetzt: JETZT }).mails[0];
+  const m = massteppichModell({ masse: '306 × 419 cm', einkaufExtra: TESTLINIE });
+  const mail = bestellmail({ modell: m, lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_TESTLINIE, jetzt: JETZT }).mails[0];
   assert.match(mail.text, /Bestellmaß: 1 Stück, 4,22 lfm volle Rollenbreite \(400 × 422 cm\) – bitte so zuschneiden und berechnen, nicht ketteln\n {3}Referenz aufs Etikett: #T4-1 Info Kettler 306x419\n/);
   assert.equal(/309 × 422 cm \(Rechteck\)|Fertigmaß: 306/.test(mail.text), false, 'kein Raummass-Zuschnitt, kein Fertigmass beim Lieferanten');
   assert.deepEqual(mail.kettelPuffer.map(v => v.zuschnittmass), ['volle Rollenbreite 400 cm × 422 cm Länge']);
   assert.deepEqual(mail.fehlt, []);
   // Andere Kollektion beim selben Lieferanten: Raummass wie bisher (Fertigmass + 3 cm).
-  const normal = bestellmail({ modell: massteppichModell({ masse: '306 × 419 cm' }), lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_SPRINT, jetzt: JETZT }).mails[0];
+  const normal = bestellmail({ modell: massteppichModell({ masse: '306 × 419 cm' }), lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_TESTLINIE, jetzt: JETZT }).mails[0];
   assert.match(normal.text, /Bestellmaß: 1 Stück 309 × 422 cm \(Rechteck\)/);
 });
 
 test('Kollektion ohne Raummass: passt das Fertigmass nicht in die Rolle, wird nicht bestellt', () => {
-  const mail = bestellmail({ modell: massteppichModell({ masse: '450 × 500 cm', einkaufExtra: SPRINT }), lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_SPRINT, jetzt: JETZT }).mails[0];
+  const mail = bestellmail({ modell: massteppichModell({ masse: '450 × 500 cm', einkaufExtra: TESTLINIE }), lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_TESTLINIE, jetzt: JETZT }).mails[0];
   assert.match(mail.fehlt.flatMap(f => f.gruende).join(' '), /Kollektion ohne Raummaß: Fertigmaß .* passt nicht in die Rollenbreite 400 cm/);
 });
 
 test('Stammdaten: ohneRaummass nur als Textliste, Puffer 0-30 cm, sonst 3 cm', () => {
-  assert.deepEqual(STAMM_SPRINT.lieferanten.A.ware.ohneRaummass, ['Sprint']);
-  assert.equal(STAMM_SPRINT.lieferanten.A.ware.ohneRaummassPufferCm, 3);
-  assert.deepEqual(mitA({ ware: { ...ROH.lieferanten.A.ware, ohneRaummass: 'Sprint' } }).lieferanten.A.ware.ohneRaummass, []);
+  assert.deepEqual(STAMM_TESTLINIE.lieferanten.A.ware.ohneRaummass, ['Testlinie']);
+  assert.equal(STAMM_TESTLINIE.lieferanten.A.ware.ohneRaummassPufferCm, 3);
+  assert.deepEqual(mitA({ ware: { ...ROH.lieferanten.A.ware, ohneRaummass: 'Testlinie' } }).lieferanten.A.ware.ohneRaummass, []);
   assert.equal(mitA({ ware: { ...ROH.lieferanten.A.ware, ohneRaummassPufferCm: 8 } }).lieferanten.A.ware.ohneRaummassPufferCm, 8);
   assert.equal(mitA({ ware: { ...ROH.lieferanten.A.ware, ohneRaummassPufferCm: 99 } }).lieferanten.A.ware.ohneRaummassPufferCm, 3);
   for (const leer of [null, '', '  ', false, []]) {
@@ -1320,17 +1320,17 @@ test('volle Rollenbreite: quer braucht den Kettelpuffer, Laenge wird auf ganze c
 // ------------------------------------------- Kurzfassung der Warenmail (Inhaber 07.12.2026)
 
 const ALTE_SAETZE = /Menge:|Bezeichnung:|Unsere Kundennummer|Ohne Einfassung|Bitte die Kommission gut lesbar|wir bestellen folgende Ware|Art\.-Nr\.|Farb-Nr\.|Wir holen selbst ab|Bitte bestätigen Sie|Bitte bestätige/;
-const STAMM_ABHOLUNG_DU = mitA({ ware: { ...ROH.lieferanten.A.ware, kettlerAbholort: 'Musterstadt', ohneRaummass: ['Sprint'] }, mail: { anrede: 'Hallo Mira,', duzen: true }, kundennummer: 'KD050' });
+const STAMM_ABHOLUNG_DU = mitA({ ware: { ...ROH.lieferanten.A.ware, kettlerAbholort: 'Musterstadt', ohneRaummass: ['Testlinie'] }, mail: { anrede: 'Hallo Mira,', duzen: true }, kundennummer: 'KD050' });
 
 test('Kurzmail Abholung: genau der Aufbau aus der Vorgabe des Inhabers, Du-Form, Kettler-Weg mit voller Rollenbreite', () => {
-  const m = massteppichModell({ masse: '306 × 419 cm', einkaufExtra: [...SPRINT, ['artikelnummer', 'TEPSOLI04_011'], ['farbnummer', '11']] });
+  const m = massteppichModell({ masse: '306 × 419 cm', einkaufExtra: [...TESTLINIE, ['artikelnummer', 'TEPSOLI04_011'], ['farbnummer', '11']] });
   const mail = bestellmail({ modell: m, lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_ABHOLUNG_DU, jetzt: JETZT }).mails[0];
   assert.equal(mail.text, [
     'Hallo Mira,', '',
     'bitte zur Abholung bereitlegen (Musterstadt), nicht liefern. Kd.-Nr. KD050.', '',
     // Benutzer 09.12.2026: Bestellmass eindeutig, Referenz mit Kettelmass ausdruecklich als Info fuer unseren Kettler.
     'Hinweis: „Info Kettler“ in der Referenz ist das Fertigmaß für unseren Kettler, nur zur Kennzeichnung – bitte nicht ketteln. Geschnitten und berechnet wird nur das Bestellmaß. Alle Maße in cm.', '',
-    '1. TEPSOLI04_011, Farbe 11 – Teppichboden Testflor 400 cm Sprint 027',
+    '1. TEPSOLI04_011, Farbe 11 – Teppichboden Testflor 400 cm Testlinie 901',
     '   Bestellmaß: 1 Stück, 4,22 lfm volle Rollenbreite (400 × 422 cm) – bitte so zuschneiden und berechnen, nicht ketteln',
     '   Referenz aufs Etikett: #T4-1 Info Kettler 306x419', '',
     'Bitte jedes Stück auf die kurze Seite rollen (z. B. 220 × 400 cm: Rolle 220 cm lang).',
@@ -1442,7 +1442,7 @@ test('Etikett-Referenz (Benutzer 09.12.2026): Nummer und Position getrennt vom K
 
 // ------------------------------------------- Gemeinsamer Zuschnitt (Inhaber 14.12.2026, Fall #1303)
 
-function dreiTeppicheModell(stuecke = [['50 × 80 cm', 40], ['80 × 90 cm', 72], ['240 × 320 cm', 768]], extra = [...SPRINT, ['artikelnummer', 'TEPASTR4_262'], ['farbnummer', '262']], produktFelder = []) {
+function dreiTeppicheModell(stuecke = [['50 × 80 cm', 40], ['80 × 90 cm', 72], ['240 × 320 cm', 768]], extra = [...TESTLINIE, ['artikelnummer', 'TEPASTR4_262'], ['farbnummer', '262']], produktFelder = []) {
   const teile = stuecke.map(([masse, quantity], i) => zeile({ id: 30 + i, sku: null, title: 'Testteppich nach Maß', variantTitle: 'Taupe (262)', quantity, preis: '0.39',
     einkauf: [['lieferant', 'A'], ['artikelnummer', 'A-TNM'], ['farbnummer', '262'], ['bestelleinheit', 'lfm'], ['route', 'SUPPLIER_TO_TP'], ...extra],
     custom: [['preis_pro_001_qm', 'true'], ...produktFelder],
@@ -1450,7 +1450,7 @@ function dreiTeppicheModell(stuecke = [['50 × 80 cm', 40], ['80 × 90 cm', 72],
   return aufbereiten({ orders: [bestellung(4, teile, { shippingAddress: { name: 'Testkunde 4', address1: 'Testweg 4', zip: '00000', city: 'Musterstadt', country: 'Deutschland', phone: '+49 000 0000' } })] }, { jetzt: JETZT });
 }
 
-test('Gemeinsamer Zuschnitt (#1303): drei Kettelteppiche Sprint = EIN Stück 400 × 323 cm statt 3,79 lfm einzeln', () => {
+test('Gemeinsamer Zuschnitt (#1303): drei Kettelteppiche Testlinie = EIN Stück 400 × 323 cm statt 3,79 lfm einzeln', () => {
   const mail = bestellmail({ modell: dreiTeppicheModell(), lieferant: 'A', ziel: 'kettler', stammdaten: STAMM_ABHOLUNG_DU, jetzt: JETZT }).mails[0];
   assert.match(mail.text, /\n1\. [^\n]+\n {3}Bestellmaß: 1 Stück 400 × 323 cm \(volle Rollenbreite, 3,23 lfm\) – bitte als EIN zusammenhängendes Stück zuschneiden und berechnen, nicht ketteln\n/);
   assert.match(mail.text, /Daraus macht unser Kettler 3 Teppiche \(Fertigmaße in cm\): 50 × 80, 80 × 90, 240 × 320\n/);
@@ -1499,7 +1499,7 @@ test('Gemeinsamer Zuschnitt: Modell-Variante (Vermerk "bestellt") rechnet wie di
 
 test('schnittLage (#3050 Punkt 2): bei Menge > 1 nennt die Lage jeden Platz der Position, nicht nur den ersten', () => {
   const stA = stammdatenFuer(STAMM_ABHOLUNG_DU, 'A');
-  const pos = (id, menge, masse) => ({ lineItemId: id, orderId: 'O1', artikelnummer: 'A-TNM', farbnummer: '262', menge, kollektion: 'Sprint 027', ausRolleCm: 400,
+  const pos = (id, menge, masse) => ({ lineItemId: id, orderId: 'O1', artikelnummer: 'A-TNM', farbnummer: '262', menge, kollektion: 'Testlinie 901', ausRolleCm: 400,
     ausfuehrung: ['Einfassung: Gekettelt', `Fertigmaß: ${masse} (Rechteck)`] });
   const gruppen = gemeinsameZuschnitte([pos('L1', 2, '100 × 200 cm'), pos('L2', 1, '150 × 100 cm')], stA);
   assert.equal(gruppen.size, 1);
@@ -1532,7 +1532,7 @@ test('Flor-Verlauf (#3050 Punkt 1): Velours und Hochflor werden im gemeinsamen Z
   assert.match(gemeinsamerZuschnitt([{ w: 450, l: 100, fest: true }], 400).fehler, /passt nicht/);
   // Bis in die Positionen: dieselben Teppiche, einmal mit Velours am Produkt.
   const stA = stammdatenFuer(STAMM_ABHOLUNG_DU, 'A');
-  const pos = flor => Array.from({ length: 3 }, (_, i) => ({ lineItemId: `L${i}`, orderId: 'O1', artikelnummer: 'A-TNM', farbnummer: '262', menge: 3, kollektion: 'Sprint 027', ausRolleCm: 400, florVerlauf: flor,
+  const pos = flor => Array.from({ length: 3 }, (_, i) => ({ lineItemId: `L${i}`, orderId: 'O1', artikelnummer: 'A-TNM', farbnummer: '262', menge: 3, kollektion: 'Testlinie 901', ausRolleCm: 400, florVerlauf: flor,
     ausfuehrung: ['Einfassung: Gekettelt', 'Fertigmaß: 200 × 100 cm (Rechteck)'] }));
   assert.equal([...gemeinsameZuschnitte(pos(false), stA).values()][0].plan.laengeCm, 609);
   // Mit Flor-Verlauf spart das ungedrehte Stueck nichts gegenueber den Einzelzuschnitten (9,27 lfm): keine Gruppe.
@@ -1545,7 +1545,7 @@ test('Flor-Verlauf (#3050 Punkt 1): Velours und Hochflor werden im gemeinsamen Z
 });
 
 test('Flor-Verlauf: das Produktfeld kommt aus der Bestelluebersicht in die Position und in die Mail-Rechnung', () => {
-  const modell = c => dreiTeppicheModell(undefined, [...SPRINT, ['artikelnummer', 'TEPASTR4_262'], ['farbnummer', '262']], c);
+  const modell = c => dreiTeppicheModell(undefined, [...TESTLINIE, ['artikelnummer', 'TEPASTR4_262'], ['farbnummer', '262']], c);
   assert.equal(modell([['konstruktion', 'Velours']]).auftraege[0].positionen[0].florVerlauf, true);
   assert.equal(modell([['florklasse', 'Hochflor']]).auftraege[0].positionen[0].florVerlauf, true);
   assert.equal(modell([['florklasse', 'Kurzflor']]).auftraege[0].positionen[0].florVerlauf, false);

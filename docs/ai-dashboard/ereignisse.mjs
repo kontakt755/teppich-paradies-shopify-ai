@@ -49,6 +49,7 @@ import { fotosEreignisseBinden, fotosAenderung } from './ansichten/fotos.mjs';
 import { socialEingabe, socialAbsenden, socialKlick } from './ansichten/social.mjs';
 import { arbeitKlick } from './ansichten/arbeit.mjs';
 import { freigabenAbsenden, freigabenKlick } from './ansichten/freigaben.mjs';
+import { vorbereitetToggle } from './bausteine/vorbereitet-liste.mjs';
 import { akquiseKlick, akquiseAenderung } from './ansichten/akquise.mjs';
 import { hausverwaltungenKlick } from './ansichten/hausverwaltungen.mjs';
 import { dolmetscherKlick, dolmetscherEingabe, dolmetscherAenderung } from './ansichten/dolmetscher.mjs';
@@ -62,6 +63,7 @@ import { prozesseKlick, prozesseEingabe, prozesseAbsenden, verwerfeProzessKontex
 export function bindEvents() {
   // Aufklappbare Startseiten-Abschnitte merken sich Auf/Zu je Abschnitt (nicht je Aufgabe).
   document.addEventListener('toggle', e => {
+    if (vorbereitetToggle(e)) return;
     const d = e.target.closest?.('details[data-collapsible]');
     if (!d) return;
     try { localStorage.setItem(`tp-heute-${d.dataset.collapsible}`, d.open ? '1' : '0'); } catch {}

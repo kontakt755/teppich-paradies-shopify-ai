@@ -20,6 +20,8 @@ import { WARTESCHWELLEN, tageMitBezug, warteAmpel } from './ampel.mjs';
 import { sichereUrl } from './akquise.mjs';
 import { anstehendeFrist, fristLage, FRIST_NAH_TAGE, STATUS_LABEL as AUSSCHREIBUNG_STATUS } from './ausschreibungen.mjs';
 import { entscheidungsGruppen } from './model.mjs';
+import { direktFrist } from './musterweg.mjs';
+import { fristErreicht } from './muster-frist.mjs';
 import { lieferantName as lieferantAnzeige, werktageZwischen } from './einkauf-lieferanten.mjs';
 import { belegMarke } from './lieferbelege.mjs';
 import { istLagerware, selbstStand } from './lieferweg.mjs';
@@ -53,9 +55,13 @@ export const FRISTEN = Object.freeze({
 // 'alles' ist die Vereinigung aller Bereiche (Inhaber-Chip "Alles"). 'inhaber' bleibt die
 // fruehere Fokus-Sicht (Freigaben, Rotes, Eigenes) fuer alte Links - der Chip "Alles" zeigte
 // sie bis 2026-10-19 und verschwieg damit normale Laden-Arbeit (Codex-Audit).
-// 'buero' (seit 2026-11-11, w-234): Freigaben, neue Auftraege, Hausverwaltungen - damit Laden + Website + Buero = Alles.
-export const SICHTEN = Object.freeze(['inhaber', 'laden', 'website', 'buero', 'alles']);
-export const SICHT_LABEL = Object.freeze({ inhaber: 'Inhaber', laden: 'Laden', website: 'Website', buero: 'Büro', alles: 'Alles' });
+// 'buero' (seit 2026-11-11, w-234): neue Auftraege, Hausverwaltungen - damit Laden + Website + Buero + Technik = Alles.
+// 'technik' (seit 2026-12-23, Paket CC-ROLLEN-BAU): Freigaben aus den Entwicklungsaufgaben (GitHub). Sie standen unter
+// "Buero" zwischen Laden-Arbeit; jetzt eigener Chip, damit Buero am Laden-PC nur Laden-nahe Arbeit zeigt.
+export const SICHTEN = Object.freeze(['inhaber', 'laden', 'website', 'buero', 'technik', 'alles']);
+export const SICHT_LABEL = Object.freeze({ inhaber: 'Inhaber', laden: 'Laden', website: 'Website', buero: 'Büro', technik: 'Technik', alles: 'Alles' });
+/** Sichten mit eigenem Bereich (ohne die Sammelsichten "inhaber" und "alles"). */
+const BEREICHE = ['laden', 'website', 'buero', 'technik'];
 
 /**
  * Haengt ein Muster laenger als so viele Werktage aus demselben Grund bei der Musterautomatik, ist es
@@ -279,7 +285,17 @@ function lageVon({ z, a, offen }, { statusAlle, rueckrufJeOrder, heute, jetzt, s
   if (unbestellt.length) return { spalte: 'wir', art: 'bestellen', schritt: `${artWort(unbestellt)} bestellen`, alterTage: seitBestellung, positionen: unbestellt };
   if (ausLager.length) return { spalte: 'wir', art: 'zuschneiden', schritt: 'Aus eigenem Lager zuschneiden', alterTage: seitBestellung, positionen: ausLager };
   const maxTage = (liste, feld) => liste.reduce((m, x) => Math.max(m, tageSeit(x.eintrag?.[feld], jetzt) ?? 0), 0);
-  const bestellt = mit('bestellt').filter(x => !istLagerware(x.p, x.eintrag));
+  const alleBestellt = mit('bestellt').filter(x => !istLagerware(x.p, x.eintrag));
+  // Direktmuster mit belegter Bestellmail (Inhaber 25.12.2026, lib/muster-frist.mjs): kein Nachhaken. Ist sonst nichts
+  // offen, sagt die Lage, wo sie vermutlich sind - ohne Tageszahl, sonst faerbte das Alter sie wieder rot.
+  const fristVon = x => direktFrist(x.p, x.eintrag, jetzt);
+  const bestellt = alleBestellt.filter(x => !fristVon(x));
+  if (alleBestellt.length && !bestellt.length && !mit('geliefert').length) {
+    const ab = alleBestellt.map(x => fristVon(x).ab).sort().at(-1);
+    return fristErreicht(ab, jetzt)
+      ? { spalte: 'kunde', art: 'raus', schritt: 'Muster vermutlich beim Kunden', alterTage: null, positionen: alleBestellt }
+      : { spalte: 'lieferant', art: 'bestellt', schritt: `Hersteller schickt Muster direkt – vermutlich ab ${ab.split('-').reverse().join('.')} beim Kunden`, alterTage: null, positionen: alleBestellt };
+  }
   if (bestellt.length) {
     // Bestaetigter Liefertermin: vorher ist der Lieferant dran, danach wir - dieselbe Regel wie
     // das To-do "Liefertermin ueberschritten" und wartetage() im Einkauf. Bis 2026-10-19 stand
@@ -466,6 +482,8 @@ function ausBestellungen(quellen, k) {
         sammle(gesperrt, z.orderId, pos);
         continue;
       }
+      // Direktmuster mit belegter Bestellmail: nie nachhaken, erst wenn der Kunde es vermisst (Rueckruf).
+      if (direktFrist(x.p, x.eintrag, k.jetzt)) continue;
       if (lieferterminFaellig(x.eintrag, k.heute)) {
         todos.push({ id: `liefertermin:${z.orderId}:${x.p.lineItemId}`, orderIds: [z.orderId], art: 'liefertermin', bereich: 'laden', ton: 'crit', alterTage: tageSeit(x.eintrag.beschaffung.liefertermin, k.jetzt), titel: `Bestätigter Liefertermin überschritten: ${z.orderName}`, kontext: [x.p.titel, beschaffungText(x.eintrag), uebernahmeText(x.eintrag)].filter(Boolean).join(' · '), knopf: { text: 'Nachhaken', href: vorgangsLink('einkauf', { auftrag: z.orderId, af: 'bestellt' }) } });
         continue;
@@ -791,7 +809,7 @@ function ausAufgaben(quellen, { ich, jetzt }) {
   return todos;
 }
 
-/** Freigaben aus den Entwicklungsaufgaben (GitHub): wartet auf die Entscheidung des Inhabers. */
+/** Freigaben aus den Entwicklungsaufgaben (GitHub): wartet auf die Entscheidung des Inhabers. Bereich "technik". */
 function ausFreigaben(quellen, jetzt) {
   // Dieselbe Zuteilung wie der Zaehler "Entscheidungen" (#1804): liegt die Entscheidung bei
   // jemand anderem, ist sie kein "wartet auf deine Entscheidung" - sonst widersprechen sich beide.
@@ -801,7 +819,7 @@ function ausFreigaben(quellen, jetzt) {
     .map(t => {
       const tage = tageSeit(t.updatedAt, jetzt);
       return {
-        id: `freigabe:${t.number}`, art: 'freigabe', bereich: 'buero', ton: t.overdue ? 'crit' : '', alterTage: tage,
+        id: `freigabe:${t.number}`, art: 'freigabe', bereich: 'technik', ton: t.overdue ? 'crit' : '', alterTage: tage,
         titel: `Freigabe: ${t.title}`,
         kontext: [t.status === 'review' ? 'Ergebnis prüfen' : 'wartet auf deine Entscheidung', tage !== null ? `wartet ${seitText(tage)}` : null].filter(Boolean).join(' · '),
         knopf: { text: 'Ansehen & freigeben', aufgabe: t.number },
@@ -995,6 +1013,39 @@ function ausGoogleAntworten(quellen, jetzt) {
     out.push({ ...basis, id: 'google-antworten', ton: seitErfolg !== null && seitErfolg >= GOOGLE_ANTWORTEN_STUMM_TAGE ? 'crit' : 'warn', alterTage: tage, titel: 'Google-Bewertungen: Antwort-Lauf gescheitert', kontext: `${d.meldung} · Der Lauf versucht es selbst wieder; bleibt es, Claude Bescheid geben.` });
   } else if (tage !== null && tage >= GOOGLE_ANTWORTEN_STUMM_TAGE) {
     out.push({ ...basis, id: 'google-antworten', ton: 'warn', alterTage: tage, titel: 'Google-Bewertungen: Antwort-Lauf meldet sich nicht', kontext: `letzter Lauf vor ${tage} Tagen – er läuft sonst Mo–Sa zweimal täglich. Claude Bescheid geben.` });
+  }
+  return out;
+}
+
+/** Die Beobachtung laeuft taeglich, setzt aber bei knappem Wochenlimit aus; ab 3 Tagen ist sie ausgefallen. */
+export const WERBUNG_STUMM_TAGE = 3;
+const euroGanz = n => `${Math.round(n).toLocaleString('de-DE')} €`;
+
+/**
+ * Google-Ads-Beobachtung (operations/lib/ads-beobachtung.mjs, w-515). Kommt mit der Shop-Wache
+ * (quellen.shopwache.werbung). Rot: Messung gestoert (dann sind auch alle anderen Zahlen fraglich) oder
+ * eine Kampagne kostet ueber der Grenze ohne einen Kauf. Ein alter Befund bleibt stehen, wenn die
+ * Beobachtung ausfaellt; der Ausfall ist ein eigenes, gelbes To-do. Budgets aendert nur der Inhaber.
+ */
+function ausWerbung(quellen, jetzt) {
+  const d = quellen.shopwache?.werbung;
+  if (!d?.geprueftAm) return [];
+  const tage = tageSeit(d.geprueftAm, jetzt);
+  const basis = { art: 'werbung', bereich: 'website', alterTage: tage, knopf: { text: 'Google Ads öffnen', href: 'https://ads.google.com/' } };
+  const out = [];
+  if (d.messung?.zustand === 'gestoert') {
+    out.push({ ...basis, id: 'werbung-messung', ton: 'crit', titel: 'Werbung: Messung gestört', kontext: `${d.messung.text} · Bis das geklärt ist, keine Budgets nach diesen Zahlen ändern. Claude Bescheid geben.` });
+  }
+  const teuer = d.ohneKauf || [];
+  if (teuer.length) {
+    out.push({
+      ...basis, id: 'werbung-ohne-kauf', ton: 'crit',
+      titel: teuer.length === 1 ? `Werbung ohne Kauf: ${teuer[0].name}` : `Werbung ohne Kauf: ${teuer.length} Kampagnen`,
+      kontext: `${teuer.map(k => `${k.name}: ${euroGanz(k.kosten14)} in 14 Tagen, kein Kauf`).join('; ')} · Budget senken entscheidet der Inhaber.`,
+    });
+  }
+  if (tage !== null && tage >= WERBUNG_STUMM_TAGE) {
+    out.push({ ...basis, id: 'werbung-stumm', ton: 'warn', titel: 'Werbung: tägliche Prüfung meldet sich nicht', kontext: `letzter Lauf vor ${tage} Tagen – sie läuft sonst jeden Morgen. Claude Bescheid geben.`, knopf: undefined });
   }
   return out;
 }
@@ -1410,6 +1461,7 @@ function alleTodos(quellen, opt) {
     ...ausLieferzeitShop(quellen, k),
     ...ausGoogleBewertung(quellen, k.jetzt),
     ...ausGoogleAntworten(quellen, k.jetzt),
+    ...ausWerbung(quellen, k.jetzt),
     ...ausNeuheiten(quellen, k.jetzt),
     ...ausAusschreibungen(quellen, k),
     ...ausAkquise(quellen),
@@ -1426,10 +1478,10 @@ function alleTodos(quellen, opt) {
 
 function fuerSicht(todos, sicht, alle) {
   const meins = t => alle || t.fuerMich !== false;
-  if (['laden', 'website', 'buero'].includes(sicht)) return todos.filter(t => t.bereich === sicht && meins(t));
+  if (BEREICHE.includes(sicht)) return todos.filter(t => t.bereich === sicht && meins(t));
   if (sicht === 'alles') return todos.filter(meins);
-  // Inhaber: Freigaben, alles Rote - egal bei wem es liegt - und die eigenen faelligen Aufgaben.
-  return todos.filter(t => t.bereich === 'buero' || t.ton === 'crit' || t.meine);
+  // Inhaber: Freigaben, Buero, alles Rote - egal bei wem es liegt - und die eigenen faelligen Aufgaben.
+  return todos.filter(t => t.bereich === 'buero' || t.bereich === 'technik' || t.ton === 'crit' || t.meine);
 }
 
 /**
@@ -1449,7 +1501,7 @@ function fuerSicht(todos, sicht, alle) {
  *   shopwache      /api/shopwache/status, nur beim Inhaber gefuellt (mit `auslauf`, `routinen`)
  *   ausschreibungen /api/ausschreibungen/liste, nur beim Inhaber gefuellt
  * @param {object} opt
- *   sicht          'inhaber' | 'laden' | 'website' | 'buero' | 'alles'
+ *   sicht          'inhaber' | 'laden' | 'website' | 'buero' | 'technik' | 'alles'
  *   ich            Kuerzel des angemeldeten Benutzers
  *   alle           true: nicht auf die eigene Zustaendigkeit einschraenken (Inhaber schaut in Laden/Website)
  *   lieferantName  id -> Anzeigename (aus den Stammdaten), klartext: Hinweis -> lesbarer Satz
@@ -1462,7 +1514,7 @@ export function leiteTodosAb(quellen = {}, opt = {}) {
 /** Zahlen fuer die Sicht-Chips des Inhabers: was liegt im Laden, was bei der Website, alles - bei wem auch immer. */
 export function zaehleTodos(quellen = {}, opt = {}) {
   const todos = alleTodos(quellen, opt);
-  return Object.fromEntries(['laden', 'website', 'buero', 'alles'].map(s => [s, fuerSicht(todos, s, true).length]));
+  return Object.fromEntries([...BEREICHE, 'alles'].map(s => [s, fuerSicht(todos, s, true).length]));
 }
 
 /**
