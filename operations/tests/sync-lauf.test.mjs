@@ -47,5 +47,5 @@ test('warteAufSyncPause: wartet bis der Lauf endet, hoechstens maxMs, und blocki
   assert.equal(t - start, 5000);
 
   const ohne = tmp();
-  assert.deepEqual(await warteAufSyncPause(ohne, { warten: async () => { throw new Error('nicht warten'); } }), { gewartetMs: 0, zeitlimit: false });
+  assert.deepEqual(await warteAufSyncPause(ohne, { jetzt, warten: async () => { throw new Error('nicht warten'); } }), { gewartetMs: 0, zeitlimit: false });
 });
