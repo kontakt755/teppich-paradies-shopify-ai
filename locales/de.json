@@ -1388,7 +1388,7 @@
       },
       "local_pickup": {
         "location_information": {
-          "one": "Es gibt %{count} Standort mit verfügbarem Bestand in Ihrer Nähe.",
+          "one": "Abholung in Oranienburg – bitte erst kommen, wenn wir uns melden",
           "other": "Es gibt %{count} Standorte mit verfügbarem Bestand in Ihrer Nähe."
         },
         "your_location": "Ihr Standort",
@@ -1410,21 +1410,21 @@
           "ship_to_address": "entscheiden Sie sich für Versand",
           "there_are_no_stores": "In der Nähe Ihrer Adresse gibt es keine Geschäfte, oder Ihre Artikel sind nicht zur Abholung verfügbar."
         },
-        "location_closest": "Nächstgelegener Standort mit Ihrem Artikel",
+        "location_closest": "Abholung in Oranienburg – bitte erst kommen, wenn wir uns melden",
         "location_information_far_away": {
-          "one": "Es gibt %{count} Standort mit Ihrem Artikel",
+          "one": "Abholung in Oranienburg – bitte erst kommen, wenn wir uns melden",
           "other": "Es gibt %{count} Standorte mit Ihrem Artikel"
         },
         "location_nearby": {
-          "one": "Es gibt %{count} Standort in der Nähe mit Ihrem Artikel",
+          "one": "Abholung in Oranienburg – bitte erst kommen, wenn wir uns melden",
           "other": "Es gibt %{count} Standorte in der Nähe mit Ihrem Artikel"
         },
         "location_nearby_short": {
-          "one": "%{count} Standort in der Nähe mit Ihrem Artikel",
+          "one": "Abholung in Oranienburg – bitte erst kommen, wenn wir uns melden",
           "other": "%{count} Standorte in der Nähe mit Ihrem Artikel"
         },
         "location_far_away": {
-          "one": "%{count} Standort mit Ihrem Artikel",
+          "one": "Abholung in Oranienburg – bitte erst kommen, wenn wir uns melden",
           "other": "%{count} Standorte mit Ihrem Artikel"
         },
         "pickup_unavailable_banner_title": {
@@ -1435,38 +1435,38 @@
           "one": "Keine Standorte in %{country} haben Ihren Artikel",
           "other": "Keine Standorte in %{country} haben Ihre Artikel"
         },
-        "location_closest_one_item": "Nächstgelegener Standort mit Ihrem Artikel",
-        "location_closest_other_items": "Nächstgelegener Standort mit Ihren Artikeln",
+        "location_closest_one_item": "Abholung in Oranienburg – bitte erst kommen, wenn wir uns melden",
+        "location_closest_other_items": "Abholung in Oranienburg – bitte erst kommen, wenn wir uns melden",
         "location_information_far_away_one_item": {
-          "one": "Es gibt %{count} Standort mit Ihrem Artikel",
+          "one": "Abholung in Oranienburg – bitte erst kommen, wenn wir uns melden",
           "other": "Es gibt %{count} Standorte mit Ihrem Artikel"
         },
         "location_information_far_away_other_items": {
-          "one": "Es gibt %{count} Standort mit Ihren Artikeln",
+          "one": "Abholung in Oranienburg – bitte erst kommen, wenn wir uns melden",
           "other": "Es gibt %{count} Standorte mit Ihren Artikeln"
         },
         "location_nearby_one_item": {
-          "one": "Es gibt %{count} Standort in der Nähe mit Ihrem Artikel",
+          "one": "Abholung in Oranienburg – bitte erst kommen, wenn wir uns melden",
           "other": "Es gibt %{count} Standorte in der Nähe mit Ihrem Artikel"
         },
         "location_nearby_other_items": {
-          "one": "Es gibt %{count} Standort in der Nähe mit Ihren Artikeln",
+          "one": "Abholung in Oranienburg – bitte erst kommen, wenn wir uns melden",
           "other": "Es gibt %{count} Standorte in der Nähe mit Ihren Artikeln"
         },
         "location_nearby_short_one_item": {
-          "one": "%{count} Standort in der Nähe mit Ihrem Artikel",
+          "one": "Abholung in Oranienburg – bitte erst kommen, wenn wir uns melden",
           "other": "%{count} Standorte in der Nähe mit Ihrem Artikel"
         },
         "location_nearby_short_other_items": {
-          "one": "%{count} Standort in der Nähe mit Ihren Artikeln",
+          "one": "Abholung in Oranienburg – bitte erst kommen, wenn wir uns melden",
           "other": "%{count} Standorte in der Nähe mit Ihren Artikeln"
         },
         "location_far_away_one_item": {
-          "one": "%{count} Standort mit Ihrem Artikel",
+          "one": "Abholung in Oranienburg – bitte erst kommen, wenn wir uns melden",
           "other": "%{count} Standorte mit Ihrem Artikel"
         },
         "location_far_away_other_items": {
-          "one": "%{count} Standort mit Ihren Artikeln",
+          "one": "Abholung in Oranienburg – bitte erst kommen, wenn wir uns melden",
           "other": "%{count} Standorte mit Ihren Artikeln"
         },
         "location_selected": "Ihr ausgewählter Standort",
