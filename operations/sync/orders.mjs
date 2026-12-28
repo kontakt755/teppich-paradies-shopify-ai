@@ -621,26 +621,6 @@ function bezugUnveraendert(order, frisch) {
 }
 
 /**
- * Wie fetchOrdersRelevant, laedt aber nur, was sich seit `bisher` (Bestellungen aus orders.json) geaendert hat:
- *   1. Kennung + updatedAt aller relevanten Bestellungen (dieselbe Abfrage-Abgrenzung, wenige billige Seiten).
- *   2. Kunde und Varianten der unveraenderten Bestellungen per nodes(ids:) gegenpruefen.
- *   3. Neue, geaenderte und Bestellungen mit geaendertem Bezug ueber dieselbe Blaetterlogik wie der volle
- *      Abruf nachladen (Positionen, Festpreis-Quellen, Rollenbreiten, Nachbestellungen).
- * Keine Zeitgrenze: verglichen wird updatedAt je Kennung, eine Aenderung in derselben Sekunde wie der letzte
- * Abruf faellt also nicht durch. Ergebnis in derselben Reihenfolge (nach ID) wie fetchOrdersRelevant; geloeschte
- * Bestellungen fehlen in der Liste und damit auch hier.
- *
- * Nicht erkannt bis zum naechsten vollen Abruf: Rollenbreiten/Einkaufsdaten des Teppichbodens hinter einem
- * Teppich nach Mass (basisRollen), Aenderungen an Sendungen oder Metafeldern, die updatedAt nicht setzen.
- * Deshalb laeuft der volle Abruf weiter regelmaessig (sync-dienst.mjs, TP_SYNC_VOLL_MINUTEN).
- *
- * `erzwingen`: Kennungen, die in jedem Fall neu geladen werden (unvollstaendigeBestellungen des letzten Laufs).
- *
- * @returns {Promise<{orders?:Array, seiten:number, gesammelt:boolean, query:string, agreements?:object,
- *   neuGeladen:number, unveraendert:number, vollNoetig?:string}>} vollNoetig: Grund, warum nur der volle Abruf
- *   ein sicheres Ergebnis liefert (dann ohne orders).
- */
-/**
  * Bestellungen, deren Zusatzdaten im letzten Abruf nicht vollstaendig ankamen: scheiterten die Rollenbreiten
  * (ergaenzeBasisRollen), alle mit Teppich nach Mass (service.einfass_basis); alle, die Nachbestellungen brauchen
  * und keine haben (Abruf gescheitert oder nodes(ids:) lieferte fuer sie nichts); scheiterten die Festpreis-Quellen, alle mit Festpreis-Zeile. Bewusst
@@ -660,6 +640,27 @@ export function unvollstaendigeBestellungen(orders = [], { basisRollen, festprei
   )).map(o => o.id);
 }
 
+/**
+ * Wie fetchOrdersRelevant, laedt aber nur, was sich seit `bisher` (Bestellungen aus orders.json) geaendert hat:
+ *   1. Kennung + updatedAt aller relevanten Bestellungen (dieselbe Abfrage-Abgrenzung, wenige billige Seiten).
+ *   2. Kunde und Varianten der unveraenderten Bestellungen per nodes(ids:) gegenpruefen.
+ *   3. Neue, geaenderte und Bestellungen mit geaendertem Bezug ueber dieselbe Blaetterlogik wie der volle
+ *      Abruf nachladen (Positionen, Festpreis-Quellen, Rollenbreiten, Nachbestellungen).
+ * Keine Zeitgrenze: verglichen wird updatedAt je Kennung. updatedAt ist nur sekundengenau: aendert sich eine
+ * Bestellung zweimal in derselben Sekunde und liegt der Abruf dazwischen, holt die zweite erst der volle Abruf.
+ * Ergebnis in derselben Reihenfolge (nach ID) wie fetchOrdersRelevant; geloeschte
+ * Bestellungen fehlen in der Liste und damit auch hier.
+ *
+ * Nicht erkannt bis zum naechsten vollen Abruf: Rollenbreiten/Einkaufsdaten des Teppichbodens hinter einem
+ * Teppich nach Mass (basisRollen), Aenderungen an Sendungen oder Metafeldern, die updatedAt nicht setzen.
+ * Deshalb laeuft der volle Abruf weiter regelmaessig (sync-dienst.mjs, TP_SYNC_VOLL_MINUTEN).
+ *
+ * `erzwingen`: Kennungen, die in jedem Fall neu geladen werden (unvollstaendigeBestellungen des letzten Laufs).
+ *
+ * @returns {Promise<{orders?:Array, seiten:number, gesammelt:boolean, query:string, agreements?:object,
+ *   neuGeladen:number, unveraendert:number, vollNoetig?:string}>} vollNoetig: Grund, warum nur der volle Abruf
+ *   ein sicheres Ergebnis liefert (dann ohne orders).
+ */
 export async function fetchOrdersGeaendert(proxy, bisher, { tageFenster = STANDARD_TAGE_FENSTER, warten, jetzt, erzwingen = [] } = {}) {
   if (!proxy || typeof proxy.execute !== 'function') throw new Error('fetchOrdersGeaendert: proxy fehlt');
   if (!(tageFenster > 0)) throw new Error('fetchOrdersGeaendert: tageFenster muss > 0 sein');

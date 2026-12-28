@@ -134,6 +134,9 @@ export function erzeugeLauf({ lexikonMinuten = leseLexikonMinuten(), bestandMinu
     for (const teil of faellig) {
       if ((r?.ergebnisse ?? []).some((e) => e.teil === teilVon(teil) && e.erfolg)) erfolgAm[teil] = jetzt();
     }
+    // Scheitert der kurze Abruf, laedt der naechste Lauf voll: sonst wiederholte sich ein Fehler, den nur der kurze
+    // Weg hat, bis zum naechsten faelligen vollen Abruf. Nicht im selben Lauf - bei "Throttled" verschaerfte das die Lage.
+    if ((r?.ergebnisse ?? []).some((e) => e.teil === 'bestellungen' && !e.erfolg)) erfolgAm.vollabgleich = null;
     return r;
   };
 }

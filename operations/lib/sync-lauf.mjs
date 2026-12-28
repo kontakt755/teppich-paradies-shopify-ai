@@ -3,7 +3,7 @@
  *
  * Der Sync-Dienst (operations/scripts/sync-dienst.mjs) setzt den Merker zu Beginn jedes Laufs und loescht
  * ihn am Ende. Getaktete Dienste, die Shopify schreiben (Preisfilter, Bestand, Festpreis, Angebote), warten
- * vor dem Start, solange er steht (operations/scripts/dienst-status.mjs, STATUS_DATEIEN `wartetAufSync`).
+ * vor dem Start, solange er steht (operations/scripts/dienst-status.mjs, WARTEN_AUF_SYNC).
  * Hintergrund: 23.12.2026 15:09Z fiel der Preisfilter mitten in einen Sync-Lauf und brach mit
  * "Throttled" ab - der eine erlaubte Neuversuch (AGENTS.md) lag wieder im Lauf.
  *

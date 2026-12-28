@@ -174,6 +174,25 @@ test('erzeugeLauf: Bestellungen voll im ersten Lauf und alle vollMinuten, dazwis
   assert.throws(() => leseVollMinuten({ TP_SYNC_VOLL_MINUTEN: '0' }), /TP_SYNC_VOLL_MINUTEN ungueltig/);
 });
 
+test('erzeugeLauf: scheitert der kurze Abruf der Bestellungen, laedt der naechste Lauf voll statt den Fehler zu wiederholen', async () => {
+  let uhr = 0;
+  let klappt = true;
+  const arten = [];
+  const lauf = erzeugeLauf({
+    lexikonMinuten: 1000, bestandMinuten: 1000, vollMinuten: 30, jetzt: () => uhr,
+    aktualisiereFn: async ({ nur, bestellungen }) => {
+      arten.push(bestellungen);
+      return { ergebnisse: nur.map((teil) => ({ teil, erfolg: teil !== 'bestellungen' || klappt })) };
+    },
+  });
+  await lauf();
+  uhr += 5 * 60000; klappt = false; await lauf();
+  uhr += 5 * 60000; await lauf();
+  uhr += 5 * 60000; klappt = true; await lauf();
+  uhr += 5 * 60000; await lauf();
+  assert.deepEqual(arten, ['voll', 'geaendert', 'voll', 'voll', 'geaendert']);
+});
+
 test('starteDienst setzt den Merker "Sync-Lauf laeuft" je Lauf und loescht ihn danach, auch nach einem Absturz', async () => {
   const ereignisse = [];
   const { protokoll } = stummesProtokoll();

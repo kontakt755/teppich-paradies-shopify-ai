@@ -280,7 +280,8 @@ async function syncZugang({ proxy: fertig } = {}) {
 /**
  * optionen.bestellungen: 'voll' (Standard, Knopf "Jetzt aktualisieren" und Handlauf) laedt alle relevanten
  * Bestellungen neu; 'geaendert' (Sync-Dienst zwischen zwei vollen Laeufen) nur, was sich seit orders.json
- * geaendert hat (sync/orders.mjs fetchOrdersGeaendert). Ist das nicht sicher moeglich, laeuft der volle Abruf.
+ * geaendert hat (sync/orders.mjs fetchOrdersGeaendert). Ist das nicht sicher moeglich, laeuft der volle Abruf;
+ * wirft der kurze Abruf, scheitert der Teil, und der Sync-Dienst laedt im naechsten Lauf voll (sync-dienst.mjs, erzeugeLauf).
  * optionen.proxy: fertiger Proxy (Tests), siehe syncZugang.
  */
 async function teilBestellungen(dir, _eingabe = null, optionen = {}) {
