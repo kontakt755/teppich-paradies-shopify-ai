@@ -50,7 +50,7 @@ function ansicht({ speicher = WER(), briefKlick = () => false } = {}) {
     orgSchreiben: async (pfad, body) => { u.gesendet.push({ pfad, body: structuredClone(body) }); if (u.wirf) throw u.wirf; return structuredClone(u.antwort.schreiben ?? { ok: true }); },
     andereReiter() {}, briefBeginnen: (art, mail, o) => { u.beginnen.push({ art, ...o }); return null; }, briefEingabe: () => false, briefFuer: () => null,
     briefHinweis: () => '', briefKlick, beiBriefWeg: fn => { u.wegMelden = fn; }, offeneBriefe: () => u.briefe || [], briefMaske: () => '', briefOhneMail: () => '', letzteNeue: () => null, mailsGesehen() {}, netzText: e => e.message,
-    document: { get activeElement() { return u.aktiv ?? null; }, hidden: false, title: '', querySelector: sel => u.felder?.[sel] ?? null, querySelectorAll: () => [], getElementById: () => null },
+    document: { get activeElement() { return u.aktiv ?? null; }, hidden: false, title: '', querySelector: sel => u.felder?.[sel] ?? null, querySelectorAll: sel => (sel === '#main .post-mails [data-post-mail]' ? u.zeilen || [] : []), getElementById: () => null },
     window: { confirm: frage => { (u.fragen ||= []).push(frage); return u.confirmJa ?? true; }, getSelection: () => null, print() {} },
     // bausteine/rueckfrage.mjs ("Abbrechen" als Vorgabe): wie confirm, nur asynchron; `u.knoepfe` merkt die Beschriftung.
     rueckfrage: async (frage, { ja } = {}) => { (u.fragen ||= []).push(frage); (u.knoepfe ||= []).push(ja); if (u.frageHaelt) await u.frageHaelt; return u.confirmJa ?? true; },
@@ -60,7 +60,7 @@ function ansicht({ speicher = WER(), briefKlick = () => false } = {}) {
     matchMedia: q => ({ matches: Boolean(u.schmal) && q === '(max-width: 860px)' }),
     get scrollY() { return u.scrollY ?? 0; }, scrollTo: (x, y) => { (u.rollen ||= []).push(y); u.scrollY = y; },
   };
-  const api = vm.runInNewContext(`${POST}\n({ viewPost, postKlick, postEingabe, notizenVerwerfen, abmeldenErlaubt, postSuchen, holeArbeit, holeKunde, auffrischen, werBinIch, zustand: () => post })`, ctx);
+  const api = vm.runInNewContext(`${POST}\n({ viewPost, postKlick, postEingabe, notizenVerwerfen, abmeldenErlaubt, postSuchen, postTaste, holeArbeit, holeKunde, auffrischen, werBinIch, zustand: () => post })`, ctx);
   ctx.render = () => { u.html = api.viewPost(); };
   u.state = ctx.state;
   u.post = api.zustand();
@@ -401,9 +401,9 @@ test('P5 Beim Oeffnen steht "Was ist zu tun": an mich Uebergebenes, wer wartet (
   assert.match(h, /„bitte Muster schicken“/);
   assert.match(h, /data-post-ordner="SU5CT1g">Zum Posteingang \(3 ungelesen\)</);
   // Links: "Übersicht" ist gewaehlt, Wieder melden hat eine eigene Liste, "Wir sind dran" zaehlt den vorgemerkten nicht.
-  assert.match(h, /data-post-bereich="start" aria-current="true"><span>Übersicht<\/span>/);
-  assert.match(h, /data-post-bereich="spaeter"><span>Wieder melden<\/span><span class="post-zahl">1<\/span>/);
-  assert.match(h, /data-post-bereich="wir"><span>Wir sind dran<\/span><span class="post-zahl post-neu">2<\/span>/);
+  assert.match(h, /data-post-bereich="start" aria-current="true"><svg[^>]*>.*?<\/svg><span>Übersicht<\/span>/);
+  assert.match(h, /data-post-bereich="spaeter"><svg[^>]*>.*?<\/svg><span>Wieder melden<\/span><span class="post-zahl">1<\/span>/);
+  assert.match(h, /data-post-bereich="wir"><svg[^>]*>.*?<\/svg><span>Wir sind dran<\/span><span class="post-zahl post-neu">2<\/span>/);
 });
 
 // ---------- P6: angefangene Mails melden "schreibt gerade", der zweite Platz sieht es ----------
@@ -500,7 +500,7 @@ test('Teil 2 "Ohne Vertretung – bitte übernehmen" steht oben; rechts ist "Von
   assert.ok(h.indexOf('aria-label="Ohne Vertretung – bitte übernehmen"') > 0);
   assert.ok(h.indexOf('data-post-mail="urlaub@') < h.indexOf('data-post-mail="neu@'), 'vor „Kunde wartet auf uns“');
   assert.match(h, /Person A ist nicht da \(bis \d\d\.\d\d\.\)/);
-  assert.match(h, /<h2 class="post-gruppe">Nicht im Laden<\/h2><ul class="post-liste post-abwesend"><li class="small">Person A: \d\d\.\d\d\. <button type="button" class="btn btn-sm" data-post-abwesend-weg="a1"/);
+  assert.match(h, /<h2 class="post-gruppe">Nicht im Laden<\/h2><ul class="post-liste post-abwesend"><li class="small"><span>Person A: \d\d\.\d\d\.<\/span> <button type="button" class="btn btn-sm" data-post-abwesend-weg="a1"/);
   // Rechte Spalte: Hinweis und Hauptknopf; Person A ist kein Ziel fuer "Übergeben".
   offenerKunde(a);
   Object.assign(a.post.kunde.vorgang, { wer: 'Person A', ohneVertretung: { wer: 'Person A', bis: heute } });
@@ -558,7 +558,8 @@ test('LP-LAYOUT A1 861 bis 1250 px: Spalten rollen einzeln, Kundenspalte neben d
     assert.doesNotMatch(block, /height:\s*auto|overflow:\s*visible|post-kunde\s*\{[^}]*grid-column:\s*1 \/ -1/, `@media ${bedingung}`);
   }
   // Ohne Media-Query: feste Hoehe, jede Spalte rollt fuer sich.
-  assert.match(css, /\.post-raster \{[^}]*height: calc\(100vh - 130px - var\(--hinweis-h, 0px\)\)[^}]*overflow: hidden/);
+  assert.match(css, /\.page:has\(> \.post-raster\) \{[^}]*display: flex;[^}]*height: calc\(100vh - var\(--post-oben, 0px\) - var\(--hinweis-h, 0px\)\)/);
+  assert.match(css, /\.post-raster \{[^}]*flex: 1 1 0;[^}]*overflow: hidden/);
   assert.match(css, /\.post-spalte \{[^}]*overflow-y: auto/);
 });
 
@@ -1250,10 +1251,10 @@ test('Neun-7 Linke Spalte am Handy: zugeklappt mit Namen der offenen Liste, Ausw
   assert.match(a.u.html, /class="post-ordner-inhalt"/);
   a.u.klick('data-post-ordner', { postOrdner: 'x1' }); await ruhe();
   assert.match(a.u.html, /aria-expanded="false"><span><strong>Aufträge<\/strong>/);
-  // Eine Warnung steht vor der zugeklappten Liste, nicht darin (Pruefung PR 3648, P3-2).
+  // Eine Warnung steht ueber allen Spalten, nicht in der zugeklappten Liste (Pruefung PR 3648, P3-2): auch bei offener Mail sichtbar.
   a.post.arbeit = { ...arbeit([]), hinweise: ['Testwarnung: ob sie rausging, ist unklar.'] };
   a.u.zeige();
-  assert.match(a.u.html, /<\/button>\s*<p class="post-hinweis small">Testwarnung[^<]*<\/p><div class="post-ordner-inhalt post-zu">/);
+  assert.match(a.u.html, /<p class="notice warn small post-warnung" role="status">Testwarnung[^<]*<\/p>\s*<div class="post-raster/);
   assert.equal(a.u.html.split('Testwarnung').length, 2, 'nur einmal');
   a.post.ordner = { fehler: true, hinweis: 'Postfach nicht erreichbar.' };
   a.u.zeige();
@@ -1276,4 +1277,26 @@ test('Neun-2 Suche von „Angebote nachfassen“ aus: Suchbegriff gesetzt, Ansic
   assert.match(a.u.geholt.at(-1), /post-liste\?.*q=kunde%40example\.com/);
   assert.match(a.u.html, /Keine Mail gefunden\. Gesucht wird nur im Laden-Postfach\. Vielleicht wurde mit einer anderen Adresse geschrieben/);
   assert.equal(a.u.location.hash, '#/post');
+});
+
+// ---------- LP-OPTIK (29.12.2026): klare Spalten, Kopfzeilen, Pfeiltasten ----------
+test('LP-OPTIK initialen und tagGruppe', () => {
+  assert.deepEqual(['Karl Kettelkante', 'info@example.com', 'Öztürk', '', 'A. van der Berg'].map(lp.initialen), ['KK', 'I', 'Ö', '?', 'AB']);
+  const jetzt = new Date('2026-12-29T12:00:00.000Z');
+  assert.deepEqual(['2026-12-29T07:00:00Z', '2026-12-28T07:00:00Z', '2026-12-24T07:00:00Z', '2026-12-22T07:00:00Z', ''].map(x => lp.tagGruppe(x, jetzt)), ['Heute', 'Gestern', 'Letzte 7 Tage', 'Älter', '']);
+});
+test('LP-OPTIK Pfeiltaste oeffnet die naechste Mail nur aus der Liste heraus, gehalten nur einmal', async () => {
+  const a = ansicht();
+  a.post.arbeit = arbeit([]);
+  const z = ['m1', 'm2'].map(id => ({ dataset: { postMail: id }, offsetParent: {}, focus() {}, closest: sel => (sel.startsWith('.post-mails') ? z.find(x => x.dataset.postMail === id) : null) }));
+  a.u.zeilen = z; a.u.antwort.mail = { fehler: true };
+  const taste = (key, mehr = {}) => { let halt = 0; const da = a.postTaste({ key, preventDefault: () => { halt += 1; }, ...mehr }); return [da, halt]; };
+  assert.deepEqual(taste('ArrowDown'), [false, 0], 'ohne Fokus in der Liste rollt die Seite');
+  a.u.aktiv = z[0];
+  assert.deepEqual(taste('ArrowDown', { repeat: true }), [true, 1]);
+  assert.equal(a.post.wahl, null, 'gehaltene Taste laedt nichts');
+  assert.deepEqual(taste('ArrowDown'), [true, 1]); await ruhe();
+  assert.equal(a.post.wahl, 'm2');
+  a.u.aktiv = z[1];
+  taste('ArrowDown'); assert.equal(a.post.wahl, 'm2', 'am Ende bleibt es stehen');
 });
