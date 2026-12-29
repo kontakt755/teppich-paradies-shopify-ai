@@ -1301,7 +1301,7 @@
     {%- render 'tp-zahlung-abholung', kontext: 'liste' -%}
     {%- if tp_rc_vs contains 'ja' -%}
       <li class="tp-rwc-verlegung">
-        <span><b>Verlegung</b>{%- unless tp_rc_vs_aktion contains 'ja' %}: ab {{ settings.tp_vs_schwelle }}&nbsp;€ Warenwert Lieferung &amp; lose Verlegung bis {{ settings.tp_vs_radius_basis }}&nbsp;km kostenlos{% endunless %}</span>
+        <span><b>Verlegung</b>{%- unless tp_rc_vs_aktion contains 'ja' %}: ab {{ settings.tp_vs_schwelle }}&nbsp;€ Einkaufswert Lieferung &amp; lose Verlegung bis {{ settings.tp_vs_radius_basis }}&nbsp;km kostenlos{% endunless %}</span>
         {%- render 'tp-verlege-schritte' -%}
         <a class="tp-rwc-haken__link" href="/pages/kontakt?thema=verlegung&amp;produkt={{ product.title | url_encode }}&amp;handle={{ product.handle | url_encode }}" data-rwc-verlegung data-tp-produktberatung="auswahl" data-tp-produkt-id="{{ product.id }}">Verlegung anfragen</a>
       </li>
@@ -1547,6 +1547,7 @@
   ist - deferred Skripte laufen garantiert davor.
 {%- endcomment -%}
 <script src="{{ 'tp-warenkorb-abschnitte.js' | asset_url }}" defer></script>
+<script src="{{ 'tp-einlegen.js' | asset_url }}" defer></script>
 <script src="{{ 'tp-rollware-art.js' | asset_url }}" defer></script>
 <script src="{{ 'tp-rollware-rechner.js' | asset_url }}" defer></script>
 <script>

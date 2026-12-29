@@ -2866,6 +2866,10 @@ form.payment-terms {
 
 .checkbox__label-text {
   padding-inline-start: var(--checkbox-label-padding);
+  /* Zeile ist 16 px hoch, die Schrift braucht 18: ohne Luft schnitt overflow die
+     Unterlaengen ab. Der negative Rand haelt die Listenhoehe. */
+  padding-block: 2px;
+  margin-block: -2px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

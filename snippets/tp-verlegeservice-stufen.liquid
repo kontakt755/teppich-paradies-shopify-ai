@@ -40,7 +40,7 @@
 <div class="tp-vs-stufen">
   <article class="tp-vs-stufe tp-vs-stufe--plus">
     <p class="tp-vs-stufe__abzeichen">Bester Service ab {{ vss_schwelle }}&nbsp;€</p>
-    <{{ vss_ebene }} class="tp-vs-stufe__titel">Ab {{ vss_schwelle }}&nbsp;€ Warenwert</{{ vss_ebene }}>
+    <{{ vss_ebene }} class="tp-vs-stufe__titel">Ab {{ vss_schwelle }}&nbsp;€ Einkaufswert</{{ vss_ebene }}>
 
     <div class="tp-vs-stufe__gratis">
       <span class="tp-vs-stufe__gratis-zeichen">{% render 'tp-vs-icon', name: 'check' %}</span>
@@ -53,7 +53,7 @@
       Diskussion ausloest. {%- endcomment -%}
     <p class="tp-vs-stufe__bedingung">Beides muss zusammentreffen:</p>
     <ol class="tp-vs-stufe__bedingungen" role="list">
-      <li>{% render 'tp-vs-icon', name: 'check' %}<span>Warenwert <strong>mindestens {{ vss_schwelle }}&nbsp;€</strong></span></li>
+      <li>{% render 'tp-vs-icon', name: 'check' %}<span><strong>Mindestens {{ vss_schwelle }}&nbsp;€</strong> {% render 'tp-vs-ware' %}, ohne Aktionsware</span></li>
       <li>{% render 'tp-vs-icon', name: 'check' %}<span>Lieferadresse <strong>höchstens {{ vss_nah }}&nbsp;km</strong> von unserem Geschäft in Oranienburg entfernt (Luftlinie)</span></li>
     </ol>
     <p class="tp-vs-stufe__bedingung">Wohnen Sie weiter weg, zahlen Sie Lieferung <strong>und</strong> lose Verlegung – auch wenn Ihr Einkauf über {{ vss_schwelle }}&nbsp;€ liegt.</p>
@@ -82,7 +82,7 @@
   </article>
 
   <article class="tp-vs-stufe">
-    <{{ vss_ebene }} class="tp-vs-stufe__titel">Unter {{ vss_schwelle }}&nbsp;€ Warenwert</{{ vss_ebene }}>
+    <{{ vss_ebene }} class="tp-vs-stufe__titel">Unter {{ vss_schwelle }}&nbsp;€ Einkaufswert</{{ vss_ebene }}>
     {%- comment -%} Unter der Schwelle kosten beide Leistungen, auch in der
       ersten Zone - ausdruecklich, sonst liest der Nachbar "15 km" als frei. {%- endcomment -%}
     <p class="tp-vs-stufe__kern">Lieferung <strong>und</strong> lose Verlegung kosten – egal, wie nah Sie wohnen. Zu festen Preisen, vorab genannt.</p>

@@ -151,8 +151,10 @@
       endif
 
       assign tp_card_variant = product.selected_or_first_available_variant
-      if tp_suchvariante != nil and tp_suchvariante.featured_media != blank
+      if tp_suchvariante != nil
         assign tp_card_variant = tp_suchvariante
+      endif
+      if tp_suchvariante != nil and tp_suchvariante.featured_media != blank
         # Raumbild dieser Farbe vor dem Variantenfoto (snippets/tp-farbe-raumbild).
         assign tp_such_bild = tp_suchvariante.featured_media
         assign tp_such_index = tp_suchteile | last | plus: 0

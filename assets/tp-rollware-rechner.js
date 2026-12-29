@@ -224,6 +224,7 @@ window.tpRwcInit = function (tpRcCfg) {
   // zweites Mal bestellt werden darf (siehe liegtSchonImKorb).
   var doppeltFreigabe = '';
   var messRaum = root.querySelector('[data-mess-raum]');
+  var messLaenge = root.querySelector('[data-mess-laenge]');
   var cartLink = root.querySelector('[data-cart-link]');
   var musterLink = root.querySelector('[data-muster-link]');
   // K7: Farbname (alle Optionen ausser der Breite) in die Musterbeschriftung.
@@ -301,11 +302,12 @@ window.tpRwcInit = function (tpRcCfg) {
     return fetch('/cart.js', { headers: { Accept: 'application/json' } })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (korb) {
-        return !!(korb && korb.items && korb.items.some(function (it) {
+        if (!korb) return null;
+        return !!(korb.items && korb.items.some(function (it) {
           return massSignatur(it.variant_id, it.properties) === sig;
         }));
       })
-      .catch(function () { return false; });
+      .catch(function () { return null; }); // nicht lesbar
   }
 
   // Welches Pflichtfeld fehlt? Reihenfolge wie im Formular, damit der Fokus
@@ -1333,6 +1335,7 @@ window.tpRwcInit = function (tpRcCfg) {
     // Die Zugabe greift nur im Raummass - bei Meterware bekommt der Kunde die
     // volle Rollenbreite, ein Zugabe-Satz waere dort schlicht falsch.
     if (messRaum) messRaum.hidden = !raum;
+    if (messLaenge) messLaenge.hidden = raum;
     var wErr = raum ? ART.pruefeBreite(w, WUNSCH_MIN_CM, maxRaumBreite()) : '';
     // Nicht lesbare Breite ("abc", "2,5,0", "-250"): ohne diese Pruefung
     // bliebe sie still "leer", ohne Meldung. Dieselbe Meldung wie bei der
@@ -1988,8 +1991,9 @@ window.tpRwcInit = function (tpRcCfg) {
     // Erster Klick auf ein Mass, das schon im Warenkorb liegt: nicht
     // hinzufuegen, sondern fragen. Erst der zweite Klick bestellt ein
     // weiteres Stueck (doppeltFreigabe, zurueckgesetzt in calculate).
+    // Ist ein Versuch noch ungeklaert, sieht senden() selbst nach (assets/tp-einlegen.js).
     var massSig = massSignatur(target.id, properties);
-    if (doppeltFreigabe !== massSig) {
+    if (doppeltFreigabe !== massSig && !(typeof TPEinlegen === 'function' && TPEinlegen.ungeklaert(payload))) {
       inFlight = true;
       sperren(true);
       cta.textContent = 'Wird hinzugefügt …';
@@ -2007,7 +2011,7 @@ window.tpRwcInit = function (tpRcCfg) {
           }
           return;
         }
-        if (!schon) { senden(); return; }
+        if (!schon) { senden(schon === false ? 0 : undefined); return; }
         calculate();
         doppeltFreigabe = massSig;
         if (ctaHint) {
@@ -2040,17 +2044,23 @@ window.tpRwcInit = function (tpRcCfg) {
       return [artMode(), selectedWidth(), getEffectiveLengthCm(), aktuell && aktuell.id].concat(felder).join('|');
     }
 
-    function senden() {
+    // vorher: Menge dieses Masses im Warenkorb, falls bekannt
+    function senden(vorher) {
     inFlight = true;
     sperren(true);
     cta.textContent = 'Wird hinzugefügt …';
     cartLink.hidden = true;
 
-    fetch('/cart/add.js', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    })
+    var legen = function (signal) {
+      return fetch('/cart/add.js', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: signal
+      });
+    };
+    // Ungewisse Antwort: erst im Warenkorb nachsehen (assets/tp-einlegen.js).
+    (typeof TPEinlegen === 'function' ? TPEinlegen(payload, legen, vorher) : legen())
       .then(function (r) {
         // Shopify nennt bei 422 den Grund (z. B. Mengengrenze je Bestellung);
         // ohne ihn sah der Kunde nur "erneut versuchen" und kam nie weiter.
@@ -2147,7 +2157,8 @@ window.tpRwcInit = function (tpRcCfg) {
           ctaHint.textContent = grund + (tel ? ' Wir helfen gern telefonisch: ' + tel + '.' : ' Schreiben Sie uns gern über das Kontaktformular.');
           ctaHint.hidden = false;
         }
-        cta.textContent = grund ? 'Nicht hinzugefügt' : 'Nicht hinzugefügt – erneut versuchen';
+        cta.textContent = grund ? err.knopf || 'Nicht hinzugefügt' : 'Nicht hinzugefügt – erneut versuchen';
+        if (err && err.knopf) cartLink.hidden = false;
         cta.classList.add('is-error');
         zeigeGrund();
         setTimeout(function () {

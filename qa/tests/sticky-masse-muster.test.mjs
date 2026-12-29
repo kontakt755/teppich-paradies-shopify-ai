@@ -134,6 +134,28 @@ test('Meterware mit gewaehlter Breite ohne Laenge: Leiste heisst "Länge eingebe
   assert.equal(beschriftung.textContent, 'Länge eingeben');
 });
 
+// Rundgang 29.12.2026: Beim Laeufer war die Leiste bei "Bitte Einfassung wählen" gesperrt.
+for (const [offen, text, leiste] of [['laenge', 'Bitte Länge eingeben', 'Länge eingeben'], ['einfassung', 'Bitte Einfassung wählen', 'Bitte Einfassung wählen'], ['bandfarbe', 'Bitte Bandfarbe wählen', 'Bitte Bandfarbe wählen']]) {
+  test(`Laeufer, es fehlt ${offen}: Leiste ist aktiv und reicht den Tipp weiter, ohne Kauf`, () => {
+    const { sticky, target, knopf, beschriftung } = fixture({ klassen: [] });
+    target.ancestors.set('[data-tp-lz]', target.closest('.tp-kaufweg'));
+    target.attributes.set('data-lz-offen', offen);
+    target.textContent = text;
+    sticky.testTarget(null);
+    sticky.testTarget(target);
+    assert.equal(knopf.disabled, false);
+    assert.equal(beschriftung.textContent, leiste);
+    sticky.handleAddToCartClick();
+    assert.equal(target.clicks, 1);
+    assert.equal(target.dataset.puppet, undefined, 'kein Kauf vorgemerkt');
+    // Waehrend des Warenkorb-Aufrufs ist der Knopf gesperrt - die Leiste auch.
+    target.disabled = true;
+    sticky.testTarget(null);
+    sticky.testTarget(target);
+    assert.equal(knopf.disabled, true);
+  });
+}
+
 test('Tipp auf "Maße eingeben" geht an den Rechner, nicht in den Warenkorb', () => {
   const { sticky, target } = fixture();
   sticky.handleAddToCartClick();

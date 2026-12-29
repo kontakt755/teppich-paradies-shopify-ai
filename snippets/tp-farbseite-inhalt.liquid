@@ -147,7 +147,7 @@
   </p>
 
   {%- if tfi_muster != blank -%}
-    <p class="tp-farbseite__muster">Ob ein Muster dieser Farbe lieferbar ist und was es kostet, steht auf der <a href="{{ tfi_p.url }}?variant={{ tfi_v.id }}">Produktseite</a>.</p>
+    <p class="tp-farbseite__muster">Ob ein kostenloses Muster dieser Farbe lieferbar ist, steht auf der <a href="{{ tfi_p.url }}?variant={{ tfi_v.id }}">Produktseite</a>.</p>
   {%- endif -%}
 
   {%- capture tfi_farbenliste -%}
@@ -205,7 +205,7 @@
   .tp-farbseite__preiszeile { margin: 0; font-size: var(--tp-fs-lg); }
   .tp-farbseite__preiszeile strong { font-weight: 600; }
   .tp-farbseite__aktion { margin: 24px 0 8px; }
-  .tp-farbseite__aktion--oben { margin: 0 0 20px; }
+  .tp-farbseite .tp-farbseite__aktion--oben { margin: 0 0 20px; }
   .tp-farbseite__muster { margin: 8px 0 0; font-size: var(--tp-fs-sm); }
   .tp-farbseite__farbliste { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 0; list-style: none; font-size: var(--tp-fs-sm); }
   .tp-farbseite__farbliste { gap: 8px; }

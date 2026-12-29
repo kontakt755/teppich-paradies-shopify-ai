@@ -303,6 +303,14 @@
     --page-width: var(--tp-container, 1240px);
   }
 
+  /* Tablet: Brotkrumen, Menue und Fuss stehen unter 1100 px auf dem Horizon-Rand (40 px),
+     Kopf und Raster der Kategorie standen auf 24 px. Eine Kante fuer alle. */
+  @media screen and (min-width: 768px) and (max-width: 1099.98px) {
+    main[data-template^='collection'] {
+      --tp-pad: 40px;
+    }
+  }
+
   /* Musterkasten im Raster: neben der Filterspalte (bis 1100 px) ist die Zeile zu schmal
      fuer Text und Knopf nebeneinander - die Ueberschrift brach bei 768 px in sechs Zeilen. */
   @media screen and (max-width: 1100px) {

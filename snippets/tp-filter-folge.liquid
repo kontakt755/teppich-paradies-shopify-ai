@@ -6,6 +6,7 @@
   stellte "2 mm" vor "0,20 mm" (Rundgang 01.12.2026) und "80 x 300" vor "80 x 200"
   (Issue 3004). Groesse: erst eckige Masse nach Breite, dann Laenge; danach runde nach
   Durchmesser, danach Fellformen nach Breite und Laenge; Unbekanntes zuletzt.
+  In der Kategorie "Runde Teppiche" stehen die runden Groessen vorn.
   Das Laeufer-Mass (Varianten-Metafeld custom.laeufermass) folgt derselben Regel.
   Form (custom.form): Rechteckig, Laeufer, Rund, Fellform in dieser festen Folge.
 
@@ -39,6 +40,10 @@
         assign tp_ff_l = tp_ff_t[2] | plus: 0
       elsif tp_ff_v.label contains 'Ø'
         assign tp_ff_art = 2
+        # Kategorie "Runde Teppiche": die runden Groessen zuerst (Kundentest 2026-12-29)
+        if collection.handle == 'runde-teppiche'
+          assign tp_ff_art = 0
+        endif
         assign tp_ff_b = tp_ff_t[1] | plus: 0
       elsif tp_ff_t[1] == '×'
         assign tp_ff_art = 1
@@ -46,7 +51,8 @@
         assign tp_ff_l = tp_ff_t[2] | plus: 0
       endif
       assign tp_ff_mass = tp_ff_b | times: 10000 | plus: tp_ff_l
-      assign tp_ff_zahl = tp_ff_art | times: 100000000 | plus: tp_ff_mass
+      # plus 1000000000: gleich viele Stellen fuer alle Arten, sort vergleicht Text
+      assign tp_ff_zahl = tp_ff_art | times: 100000000 | plus: tp_ff_mass | plus: 1000000000
       assign tp_ff_schluessel = tp_ff_schluessel | append: tp_ff_zahl | append: ':' | append: forloop.index0 | append: ';'
     endfor
     assign tp_ff_sortiert = tp_ff_schluessel | split: ';' | sort

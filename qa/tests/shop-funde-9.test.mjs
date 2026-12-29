@@ -11,6 +11,7 @@ import { Liquid } from 'liquidjs';
 const lies = (datei) => readFileSync(new URL('../../' + datei, import.meta.url), 'utf8');
 const require = createRequire(import.meta.url);
 require('../../assets/tp-rollware-art.js');
+require('../../assets/tp-raummass.js');
 require('../../assets/tp-boden-finder.js');
 require('../../assets/tp-boden-rechner.js');
 require('../../assets/tp-raummass.js');

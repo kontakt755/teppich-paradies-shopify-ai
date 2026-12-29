@@ -70,9 +70,11 @@ class CartItemsComponent extends Component {
     document.addEventListener(ThemeEvents.discountUpdate, this.handleDiscountUpdate);
     document.addEventListener(ThemeEvents.quantitySelectorUpdate, this.#onQuantityChange);
     this.addEventListener('submit', this.#kasseWirdGeoeffnet);
+    this.addEventListener('keydown', this.#gehaltenesEnter);
     window.addEventListener('pageshow', this.#kasseZuruecksetzen);
     window.addEventListener('pageshow', this.#ausDemSpeicher);
     window.addEventListener('pagehide', this.#seiteVerlassen);
+    document.addEventListener(ThemeEvents.cartError, this.#einlegenUngewiss);
     document.addEventListener(DialogOpenEvent.eventName, this.#fensterGeoeffnet, true);
     document.addEventListener('visibilitychange', this.#wiederSichtbar);
     // Natives close statt dialog:close: kommt auch, wenn der Browser das Fenster selbst
@@ -87,9 +89,11 @@ class CartItemsComponent extends Component {
     super.disconnectedCallback();
 
     this.removeEventListener('submit', this.#kasseWirdGeoeffnet);
+    this.removeEventListener('keydown', this.#gehaltenesEnter);
     window.removeEventListener('pageshow', this.#kasseZuruecksetzen);
     window.removeEventListener('pageshow', this.#ausDemSpeicher);
     window.removeEventListener('pagehide', this.#seiteVerlassen);
+    document.removeEventListener(ThemeEvents.cartError, this.#einlegenUngewiss);
     document.removeEventListener(DialogOpenEvent.eventName, this.#fensterGeoeffnet, true);
     document.removeEventListener('visibilitychange', this.#wiederSichtbar);
     document.removeEventListener('close', this.#fensterGeschlossen, true);
@@ -172,9 +176,14 @@ class CartItemsComponent extends Component {
   /**
    * Handles the line item removal.
    * @param {number} line - The line item index.
+   * @param {Event} [event]
    */
-  onLineItemRemove(line) {
-    const cartItemRowToRemove = this.refs.cartItemRows[line - 1];
+  onLineItemRemove(line, event) {
+    // Die Zeile am Knopf selbst bestimmen: component.js beobachtet Aenderungen erst, wenn der
+    // Browser Leerlauf hat. Davor kennt refs noch die schon entfernte Zeile, und die Nummer im
+    // Knopf traefe den Artikel davor.
+    const angetippt = event?.target instanceof Element ? event.target.closest('[data-key]') : null;
+    const cartItemRowToRemove = angetippt instanceof HTMLElement ? angetippt : this.refs.cartItemRows[line - 1];
 
     // Gruppen-Bindung: Zeilen mit derselben _Gruppe (Teppich + Kettelservice,
     // Teppichboden + Fussleiste/Haftunterlage) gehen gemeinsam - sonst bleibt
@@ -202,6 +211,7 @@ class CartItemsComponent extends Component {
     const isEmptyCart = rowsToRemove.length > 0 && rowsToRemove.length === this.refs.cartItemRows.length;
     const focusEmptyCart = isEmptyCart && this.contains(document.activeElement);
     const rueckweg = cartItemRowToRemove ? this.#rueckwegMerken(rowsToRemove, isEmptyCart) : undefined;
+    const fokus = isEmptyCart ? undefined : this.#fokusZiel(rowsToRemove);
 
     if (gruppenRows.length > 1) {
       this.updateQuantity({
@@ -211,6 +221,7 @@ class CartItemsComponent extends Component {
         action: 'clear',
         updates: Object.fromEntries(gruppenKeys.map((key) => [key, 0])),
         focusEmptyCart,
+        fokus,
         rueckweg,
       });
     } else {
@@ -220,6 +231,7 @@ class CartItemsComponent extends Component {
         quantity: 0,
         action: 'clear',
         focusEmptyCart,
+        fokus,
         rueckweg,
       });
     }
@@ -243,7 +255,9 @@ class CartItemsComponent extends Component {
     rowsToRemove.forEach((row) => {
       // Nach einem Fehlschlag oder Neuzeichnen steht in diesem Element ein Artikel, der bleibt.
       const remove = () => {
-        if (rueckweg?.gilt()) row.remove();
+        if (!rueckweg?.gilt()) return;
+        row.remove();
+        fokus?.();
       };
 
       if (prefersReducedMotion()) return remove();
@@ -264,6 +278,7 @@ class CartItemsComponent extends Component {
    * @param {number} config.quantity - The quantity.
    * @param {string} config.action - The action.
    * @param {boolean} [config.focusEmptyCart] - Restore keyboard focus after the last line is removed.
+   * @param {() => void} [config.fokus] - Setzt den Fokus nach dem Entfernen (#fokusZiel).
    * @param {Record<string, number>} [config.updates] - Mehrere Zeilen (Gruppe) auf einmal.
    * @param {Rueckweg} [config.rueckweg] - Holt schon ausgeblendete Zeilen zurueck.
    */
@@ -310,6 +325,15 @@ class CartItemsComponent extends Component {
         if (parsedResponseText.errors) {
           this.#kasseAbbrechen(); // der Kunde soll die Meldung an der Zeile sehen
           if (config.rueckweg) return this.#nachFehlschlag(config, String(parsedResponseText.errors));
+          // Mehr als der Bestand: Shopify meldet einen Fehler (422) und uebernimmt trotzdem die
+          // Hoechstmenge. Die alte Menge zurueckzuschreiben, schickte sie mit zur Kasse und
+          // machte das rueckgaengig: Stand holen, danach den Grund an der Zeile zeigen.
+          if (key) {
+            this.#meldungen.set(key, { text: String(parsedResponseText.errors) });
+            this.#veraltet = true;
+            this.#standHolen();
+            return;
+          }
           this.#handleCartError(line, parsedResponseText);
           return;
         }
@@ -354,6 +378,7 @@ class CartItemsComponent extends Component {
         // The server-rendered empty state can replace the optimistic link.
         // Keep keyboard focus on its visible next action after the morph.
         if (config.focusEmptyCart && newCartItemCount === 0) this.#focusEmptyCartLink();
+        config.fokus?.();
 
         this.#updateCartQuantitySelectorButtonStates();
         this.#checkoutSperreAnwenden();
@@ -450,11 +475,27 @@ class CartItemsComponent extends Component {
    * @param {PageTransitionEvent} event
    */
   #ausDemSpeicher = (event) => {
-    if (!event.persisted) return;
+    if (event.persisted) this.#standVerwerfen();
+  };
+
+  /** Gezeigter Stand gilt nicht mehr: sperren und frisch holen, im Fenster erst beim Oeffnen. */
+  #standVerwerfen() {
     this.#veraltet = true;
-    this.#neuHolen(); // ein laufender Abruf gehoert noch zur vorigen Rueckkehr
+    this.#neuHolen(); // ein laufender Abruf kann noch den vorigen Stand bringen
     this.#disableCartItems();
     if (!this.isDrawer || this.closest('dialog')?.open) this.#standHolen();
+  }
+
+  /**
+   * Einlegen ohne Antwort des Shops (product-form.js, #netzfehlerMelden): Der Artikel kann
+   * trotzdem im Warenkorb liegen. Die Meldung schickt den Kunden zum Nachsehen hierher; mit
+   * dem alten Stand saehe er ihn nicht und kaufte doppelt. Nennt der Shop einen Grund
+   * (errors oder description), folgt cart:update und zeichnet ohnehin neu.
+   * @param {CartErrorEvent} event
+   */
+  #einlegenUngewiss = (event) => {
+    const { errors, description } = event.detail?.data ?? {};
+    if (!errors && !description) this.#standVerwerfen();
   };
 
   /** @param {Event} event */
@@ -507,6 +548,7 @@ class CartItemsComponent extends Component {
         if (abruf.neu) return;
         this.#veraltet = false;
         this.#entfernenUngewiss = false;
+        this.#meldungenZeigen();
         // Getippt wurde auf den alten Inhalt: Der Kunde soll den neuen erst sehen.
         if (mengen() !== vorher) this.#kasseAbbrechen();
         this.#updateCartQuantitySelectorButtonStates();
@@ -516,11 +558,13 @@ class CartItemsComponent extends Component {
         if (abruf.neu) return;
         console.error(error);
         this.#kasseAbbrechen();
+        this.#meldungenZeigen();
       })
       .finally(() => {
         this.#abruf = null;
         this.#laufend--;
         if (abruf.neu && (!this.isDrawer || this.closest('dialog')?.open)) this.#standHolen();
+        if (!this.#laufend) this.#meldungen.clear();
         if (this.#laufend) this.#disableCartItems();
         else this.#enableCartItems();
         this.#kasseFortsetzen();
@@ -629,6 +673,47 @@ class CartItemsComponent extends Component {
   #zeile(key) {
     return [...this.querySelectorAll('[data-key]')].find((row) => row.getAttribute('data-key') === key);
   }
+
+  /**
+   * Warenkorb-Fenster: Mit der entfernten Zeile verschwindet auch der Knopf, auf dem der
+   * Fokus stand, und die Tastatur finge wieder oben auf der Seite an. Weiter geht es am
+   * Entfernen-Knopf der naechsten Zeile, nach der letzten an der Ueberschrift.
+   * Zweimal noetig: wenn die Zeile verschwindet und nach dem Neuzeichnen, das die Elemente
+   * nach Position zuordnet. Wer inzwischen woanders ist, bleibt dort.
+   * @param {HTMLElement[]} rows - Zeilen, die gleich verschwinden.
+   * @returns {(() => void) | undefined}
+   */
+  #fokusZiel(rows) {
+    let zuletzt = document.activeElement;
+    let woanders = false;
+    if (!this.isDrawer || !rows.some((row) => row.contains(zuletzt))) return;
+    const alle = this.refs.cartItemRows ?? [];
+    const danach = alle.slice(alle.indexOf(rows[0]) + 1).filter((row) => !rows.includes(row)).map((row) => row.dataset.key ?? '');
+
+    return () => {
+      const jetzt = document.activeElement;
+      if (jetzt !== zuletzt && jetzt !== document.body && !(jetzt instanceof HTMLDialogElement)) woanders = true;
+      if (woanders) return;
+      const knopf = danach
+        .map((key) => this.#zeile(key)?.querySelector('.cart-items__remove'))
+        .find((element) => element?.getClientRects().length);
+      const ziel = knopf ?? this.querySelector('.cart-drawer__heading');
+      if (!(ziel instanceof HTMLElement)) return;
+      ziel.focus();
+      zuletzt = ziel;
+    };
+  }
+
+  /**
+   * Der Fokus steht nach dem Entfernen auf dem naechsten Entfernen-Knopf (#fokusZiel): Ein
+   * gehaltenes Enter klickte dort weiter und leerte den Warenkorb. Die Leertaste loest erst
+   * beim Loslassen aus.
+   * @param {KeyboardEvent} event
+   */
+  #gehaltenesEnter = (event) => {
+    if (!event.repeat || event.key !== 'Enter' || !(event.target instanceof Element)) return;
+    if (event.target.closest('.cart-items__remove')) event.preventDefault();
+  };
 
   #focusEmptyCartLink() {
     const section = document.getElementById(`shopify-section-${this.sectionId}`);

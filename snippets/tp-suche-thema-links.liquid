@@ -51,7 +51,7 @@
     endif
   elsif tp_stl_rein contains 'fussmatte' or tp_stl_rein contains 'schmutzfang' or tp_stl_rein contains 'turmatte'
     # Die Matten heissen im Titel Sauberlauf- oder Kokosmatte, daher kam "Keine genauen Treffer".
-    assign tp_stl_erlaubt = 'fussmatte,fussmatten,schmutzfangmatte,schmutzfangmatten,schmutzfang,matte,matten,turmatte,turmatten,nach,mass'
+    assign tp_stl_erlaubt = 'fussmatte,fussmatten,schmutzfangmatte,schmutzfangmatten,schmutzfang,matte,matten,turmatte,turmatten,hausturmatte,hausturmatten,aussen,innen,draussen,aussenbereich,innenbereich,eingang,eingangsbereich,haustur,tur,fur,vor,den,die,der,und,nach,mass'
     assign tp_stl_neu = 'zubehoer-sauberlauf'
     # Matten gibt es in festen Groessen und nach Mass: ein Mass darf dabeistehen ("fussmatte 60x90").
     assign tp_stl_massreste = 'x,×,*,mal,cm,cmx,cm×,xcm,×cm,cmxcm,cm×cm,m,mx,m×,xm,×m,mxm,m×m,meter,metern' | split: ','

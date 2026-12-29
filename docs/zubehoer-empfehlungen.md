@@ -126,7 +126,7 @@ Teppiche und Sauberlauf bekommen keinen Leistenverweis.
 
 | Boden | Warum |
 |---|---|
-| Klick-Vinyl (77 aktiv) | Alle Linien haben laut Datenblatt von Lieferant A eine integrierte Trittschalldämmung: IXPE 1,0 mm, ca. 21 dB (Bergen, Porto, Turku, Nantes, Odense, Verona, Lyon) bzw. Presskork-Gegenzug, ca. 16 dB (Rovelia). Gesetzt als `custom.daemmung_integriert` = true (2026-10-08). Eine zweite Unterlage wäre fachlich falsch. |
+| Klick-Vinyl (77 aktiv) | Alle Linien haben laut Datenblatt von Lieferant A eine integrierte Trittschalldämmung: IXPE 1,0 mm, ca. 21 dB (Bergen, Porto, Turku, Nantes, Odense, Verona, Lyon) bzw. Presskork-Gegenzug, ca. 16 dB (Rovelia). Gesetzt als `custom.daemmung_integriert` = true (2026-10-08). Eine zweite Unterlage wäre fachlich falsch. Der Block sagt es seit 2026-12-29: „Dämmung integriert, keine zusätzliche Unterlage nötig“. |
 | Holz-Designboden (Klicksystem, 46) | Trägerplatte aus organischem Rigid Core, kein PVC – die Designboden-Unterlagen nennen nur Klick-Vinyl. `custom.daemmung_integriert` = false (Finvara, Ostara, Velorra, Solvera, Pellara): laut Datenblatt kein Dämmrücken; die Verlegeanleitung verlangt bei schwimmender Verlegung die Systemunterlage des Lieferanten, die der Shop nicht führt. |
 | Korkboden Klick (6) | Die mineralische Unterlage nennt Kork nur in der Shop-Zeile „Eignung“, nicht in den Herstellerangaben. |
 | Klebekork (6) | Der passende Kork-Kontaktkleber ist ein Entwurf. |

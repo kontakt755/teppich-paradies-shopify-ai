@@ -379,7 +379,8 @@ class StickyAddToCartComponent extends Component {
         // zeigt schon "In den Warenkorb"): "Maße prüfen" statt "Maße eingeben",
         // damit Leiste und Knopf im Text sich nicht widersprechen.
         const vorbelegt = Boolean(target.closest('[data-tp-ek]')?.hasAttribute('data-tp-ek-vorbelegt'));
-        soll = target.closest('[data-tp-lz]') ? 'Länge eingeben' : nurLaenge ? 'Länge eingeben' : vorbelegt ? 'Maße prüfen' : 'Maße eingeben';
+        const lzOffen = this.#lzOffen(target);
+        soll = lzOffen ? (lzOffen === 'laenge' ? 'Länge eingeben' : text) : nurLaenge ? 'Länge eingeben' : vorbelegt ? 'Maße prüfen' : 'Maße eingeben';
       } else if (usable && text) {
         soll = text;
       }
@@ -524,7 +525,7 @@ class StickyAddToCartComponent extends Component {
     if (kaufweg.hasAttribute('data-tp-lz')) {
       // Laeufer-Zuschnitt: Preisblock steht nur bei gueltiger Eingabe (nicht verborgen).
       const rechnung = kaufweg.querySelector('[data-rechnung]');
-      if (target.disabled || !rechnung || rechnung.closest('[hidden]')) return '';
+      if (this.#targetBlocked(target) || !rechnung || rechnung.closest('[hidden]')) return '';
       feld = rechnung.querySelector('[data-summe]');
     } else if (kaufweg.hasAttribute('data-tp-ek')) {
       // Einfass-Konfigurator: Preisblock und Knopf sind nur bei gueltigem Mass da.
@@ -681,12 +682,6 @@ class StickyAddToCartComponent extends Component {
       ekFeld.focus({ preventScroll: true });
       return;
     }
-    const lzFeld = this.#lzLaengenFeld(target);
-    if (lzFeld) {
-      lzFeld.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      lzFeld.focus({ preventScroll: true });
-      return;
-    }
     // Paketware ohne Flaecheneingabe: zum Feld fuehren, nichts in den Warenkorb legen.
     const paketFeld = this.#paketFlaechenFeld(target);
     if (paketFeld) {
@@ -742,7 +737,7 @@ class StickyAddToCartComponent extends Component {
    * @param {HTMLButtonElement | null} target
    */
   #targetIncomplete(target) {
-    if (this.#ekMassFeld(target) || this.#lzLaengenFeld(target)) return true;
+    if (this.#ekMassFeld(target) || this.#lzOffen(target)) return true;
     const kaufweg = target?.closest('.tp-kaufweg');
     return Boolean(
       target &&
@@ -756,17 +751,15 @@ class StickyAddToCartComponent extends Component {
   }
 
   /**
-   * Laeufer-Zuschnitt, dem die Laenge fehlt: sein Knopf ist gesperrt und
-   * nennt "Bitte Laenge eingeben/pruefen". Liefert dann das Laengenfeld, sonst
-   * null (auch waehrend des Warenkorb-Aufrufs und bei anderen Sperrgruenden
-   * wie fehlender Einfassung - dort zeigt die Leiste nur den Knopftext).
+   * Laeufer-Zuschnitt, dem noch eine Angabe fehlt (laenge, anzahl, einfassung,
+   * bandfarbe): sein Knopf ist antippbar und fuehrt selbst dorthin. '' = nichts
+   * offen, auch waehrend des Warenkorb-Aufrufs (dann ist er gesperrt).
    * @param {HTMLButtonElement | null} target
-   * @returns {HTMLInputElement | null}
+   * @returns {string}
    */
-  #lzLaengenFeld(target) {
-    const lz = target?.closest('[data-tp-lz]');
-    if (!lz || !target.disabled || !/^Bitte Länge/.test((target.textContent || '').trim())) return null;
-    return /** @type {HTMLInputElement | null} */ (lz.querySelector('[data-laenge]'));
+  #lzOffen(target) {
+    if (!target || target.disabled || !target.closest('[data-tp-lz]')) return '';
+    return target.getAttribute('data-lz-offen') || '';
   }
 
   /**
