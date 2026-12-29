@@ -1769,5 +1769,10 @@
     "measure_title": "Zu Hause abmessen:",
     "measure_text": "Legen Sie die gewünschte Fläche mit Papier aus. Prüfen Sie Laufwege und Türen. Messen Sie die Fläche aus und tragen Sie die Maße für Ihre gewählte Form oben ein.",
     "limits": "Die für dieses Produkt möglichen Formen und Maßgrenzen gelten weiterhin. Die Beispiele ändern Ihre Auswahl nicht."
+  },
+  "tp_warenkorb": {
+    "netzfehler_hinzufuegen": "Der Artikel konnte nicht in den Warenkorb gelegt werden, weil die Verbindung zum Shop gestört ist. Bitte prüfen Sie Ihre Internetverbindung und versuchen Sie es noch einmal.",
+    "zeitueberschreitung_hinzufuegen": "Der Shop antwortet gerade nicht. Bitte sehen Sie im Warenkorb nach, ob der Artikel dort liegt, bevor Sie noch einmal klicken.",
+    "netzfehler_aendern": "Ihre Änderung wurde nicht gespeichert, weil die Verbindung zum Shop gestört ist. Bitte prüfen Sie Ihre Internetverbindung und versuchen Sie es noch einmal."
   }
 }
