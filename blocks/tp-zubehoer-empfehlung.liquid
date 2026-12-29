@@ -197,6 +197,13 @@
 -%}
 
 {%- capture tp_ze_gruppen -%}
+  {%- comment -%} Belegt integrierte Daemmung (custom.daemmung_integriert): sagen, dass keine Unterlage fehlt, statt die Gruppe still wegzulassen. {%- endcomment -%}
+  {%- if product.metafields.custom.daemmung_integriert.value == true -%}
+    <div class="tp-ze__gruppe" data-tp-ze-gruppe="daemmung">
+      <p class="tp-ze__gruppe-titel">Unterlage</p>
+      <p class="tp-ze__hinweis tp-ze__hinweis--leisten">Dämmung integriert, keine zusätzliche Unterlage nötig</p>
+    </div>
+  {%- endif -%}
   {%- for tp_ze_gruppe in (1..3) -%}
     {%- liquid
       if tp_ze_gruppe == 1

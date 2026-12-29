@@ -18,6 +18,9 @@ const ohneStylesheet = (code) => code.replace(/{%-?\s*stylesheet\s*-?%}[\s\S]*?{
 
 const engine = new Liquid({
   templates: {
+    'tp-groessenfilter-variante': ohneDoc('snippets/tp-groessenfilter-variante.liquid'),
+    'tp-groessenfilter-karte': ohneDoc('snippets/tp-groessenfilter-karte.liquid'),
+    'tp-groessenfilter-werte': ohneDoc('snippets/tp-groessenfilter-werte.liquid'),
     'tp-suchfarbe-variante': ohneDoc('snippets/tp-suchfarbe-variante.liquid'),
     'tp-suchfarbe-gruppen': ohneDoc('snippets/tp-suchfarbe-gruppen.liquid'),
     'tp-verkaufseinheit': ohneDoc('snippets/tp-verkaufseinheit.liquid'),
@@ -463,7 +466,7 @@ function standardteppich() {
     variante('Grau', '160 × 230 cm', { price: 19999 }),
   ], { zweiteOption: 'Größe' });
   p.type = 'Teppich';
-  p.options_by_name = { 'Größe': { name: 'Größe' } };
+  p.options_by_name = { 'Größe': { name: 'Größe', position: 2 } };
   return p;
 }
 
@@ -511,7 +514,7 @@ test('Aktiver Groessenfilter behaelt die bisherige graue Variante trotz anderer 
   const p = standardteppich();
   p.selected_variant = p.variants[0];
   const g = suche('grauer Teppich 160x230');
-  g.search.filters = [{ param_name: 'filter.v.option.größe', active_values: [{ value: '60 × 110 cm' }] }];
+  g.search.filters = [{ param_name: 'filter.v.option.größe', active_values: [{ value: '60 × 110 cm', label: '60 × 110 cm' }] }];
   assert.equal((await wahl(p, g)).id, p.variants[3].id);
 });
 
@@ -627,7 +630,7 @@ test('Teppiche in festen Groessen: ab-Preis nur ueber die Groessen der gewaehlte
     variante('Grau', '80x150', { price: 12900 }),
     variante('Grau', '160x230', { price: 29900 }),
   ], { zweiteOption: 'Größe' });
-  p.options_by_name = { 'Größe': { name: 'Größe' } };
+  p.options_by_name = { 'Größe': { name: 'Größe', position: 2 } };
   assert.match(await preis(p, suche('teppich')), /ab 99,00 €/);
   assert.match(await preis(p, suche('grauer teppich')), /ab 129,00 €/);
 });
@@ -738,6 +741,9 @@ test('Suchkarte: die Variante hat Vorrang vor der Raumfarbe', () => {
 const feldEngine = new Liquid({
   templates: {
     'tp-suchfarbe-variante': ohneDoc('snippets/tp-suchfarbe-variante.liquid'),
+    'tp-groessenfilter-variante': ohneDoc('snippets/tp-groessenfilter-variante.liquid'),
+    'tp-groessenfilter-karte': ohneDoc('snippets/tp-groessenfilter-karte.liquid'),
+    'tp-groessenfilter-werte': ohneDoc('snippets/tp-groessenfilter-werte.liquid'),
     'tp-suchfarbe-gruppen': ohneDoc('snippets/tp-suchfarbe-gruppen.liquid'),
     'tp-farbe-daten': '',
     'tp-farbfeld-flach': ohneDoc('snippets/tp-farbfeld-flach.liquid'),

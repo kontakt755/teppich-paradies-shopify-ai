@@ -1,0 +1,40 @@
+{%- doc -%}
+  Aktive Werte des Groessenfilters fuer ein Produkt in festen Groessen, als
+  "|160 × 230 cm|200 × 290 cm|". Nichts ohne Groessenfilter, ohne Option "Größe" und bei
+  Ware nach Mass oder im Paket (dort ist der Variantenpreis kein Preis der Groesse).
+
+  Ein Teil der Werte traegt geschuetzte Leerzeichen (U+00A0, U+202F); beide
+  Schreibweisen sind eine Groesse. Aufrufer: snippets/tp-suchfarbe-variante und
+  snippets/tp-groessenfilter-variante.
+
+  @param {object} product - Produkt der Karte
+{%- enddoc -%}
+{%- liquid
+  if request.page_type == 'collection'
+    assign tp_gw_filterliste = collection.filters
+  elsif request.page_type == 'search'
+    assign tp_gw_filterliste = search.filters
+  endif
+  assign tp_gw_groessen = '|'
+  for tp_gw_filter in tp_gw_filterliste
+    if tp_gw_filter.param_name == 'filter.v.option.größe'
+      for tp_gw_wert in tp_gw_filter.active_values
+        assign tp_gw_mass = tp_gw_wert.label | replace: ' ', ' ' | replace: ' ', ' ' | strip | append: '|'
+        assign tp_gw_mass_n = tp_gw_mass | prepend: '|'
+        unless tp_gw_groessen contains tp_gw_mass_n
+          assign tp_gw_groessen = tp_gw_groessen | append: tp_gw_mass
+        endunless
+      endfor
+      break
+    endif
+  endfor
+  if tp_gw_groessen != '|'
+    assign tp_gw_festgroesse = true
+    if product.metafields.custom.preis_pro_001_qm.value == true or product.metafields.custom.qm_pro_paket.value > 0
+      assign tp_gw_festgroesse = false
+    endif
+    if tp_gw_festgroesse and product.options_by_name['Größe'] != blank
+      echo tp_gw_groessen
+    endif
+  endif
+-%}

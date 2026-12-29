@@ -70,6 +70,9 @@ const voll = new Liquid({ templates: {
   'tp-sonderposten-vergleich': ohneStil(ohneDoc('snippets/tp-sonderposten-vergleich.liquid')),
   // Farb-Vorauswahl der Suche (snippets/price.liquid fragt sie immer; ausserhalb der Suche leer).
   'tp-suchfarbe-variante': ohneDoc('snippets/tp-suchfarbe-variante.liquid'),
+  'tp-groessenfilter-karte': ohneDoc('snippets/tp-groessenfilter-karte.liquid'),
+  'tp-groessenfilter-werte': ohneDoc('snippets/tp-groessenfilter-werte.liquid'),
+  'tp-groessenfilter-variante': ohneDoc('snippets/tp-groessenfilter-variante.liquid'),
   'tp-suchfarbe-gruppen': ohneDoc('snippets/tp-suchfarbe-gruppen.liquid'),
   // Fuer snippets/price.liquid: Zweige, die ein Sonderposten nie erreicht.
   'tp-teppich-ab-preis': '',
