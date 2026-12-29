@@ -400,6 +400,7 @@ class ProductFormComponent extends Component {
 
     // Doppelklick legte zwei Stueck ein: bis zur Antwort kein zweites Einlegen.
     this.#legtEin = true;
+    const offline = navigator.onLine === false; // TP: vor dem Senden, danach waere der Ausgang offen
 
     fetch(Theme.routes.cart_add_url, {
       ...fetchCfg,
@@ -492,7 +493,7 @@ class ProductFormComponent extends Component {
         // Custom-pricing apps can successfully add the item and consume the
         // response body before Horizon reads it. Recover only this narrow case
         // and only when the requested variant is verifiably present in cart.
-        const responseBodyWasConsumed = /body.*(?:already read|used|unusable)|stream.*already read/i.test(
+        const responseBodyWasConsumed = /body.*(?:already read|used|unusable|disturbed|locked)|stream.*already read/i.test(
           error?.message || ''
         );
         if (responseBodyWasConsumed) {
@@ -513,6 +514,7 @@ class ProductFormComponent extends Component {
         }
 
         console.error(error);
+        this.#netzfehlerMelden(error, form.getAttribute('id') || '', offline); // TP
       })
       .finally(() => {
         this.#legtEin = false;
@@ -546,8 +548,11 @@ class ProductFormComponent extends Component {
       sections: cartItemComponentsSectionIds.join(','),
     };
 
+    const offline = navigator.onLine === false; // TP
+
     fetch(Theme.routes.cart_add_url, {
       method: 'POST',
+      signal: AbortSignal.timeout?.(20000), // TP: wie der Hauptweg, sonst haengt der Knopf ohne Meldung
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
@@ -618,7 +623,58 @@ class ProductFormComponent extends Component {
       })
       .catch((error) => {
         console.error(error);
+        this.#netzfehlerMelden(error, this.id, offline); // TP
       });
+  }
+
+  /**
+   * TP (Pruefung 23.12.2026): Einlegen gescheitert, ohne dass der Shop einen
+   * Grund nennt (Netzausfall, 5xx/HTML-Antwort, Zeitueberschreitung). Der Knopf
+   * verliert "hinzugefuegt", die vorhandene Fehlerzeile zeigt die Meldung, und
+   * die Leiste unten (sticky-add-to-cart.js) bekommt CartErrorEvent statt
+   * Erfolg. Es wird nie erneut gesendet. Ging die Anfrage hinaus, kann der Artikel
+   * trotz Fehler im Warenkorb liegen: erst dort nachsehen lassen, sonst kauft der
+   * Kunde doppelt. "Noch einmal versuchen" nur, wenn das Geraet schon offline war
+   * und die Anfrage am Netz scheiterte (TypeError): kam eine Antwort oder lief die
+   * Zeit ab, war sie trotz Offline-Anzeige wohl draussen.
+   * @param {unknown} error
+   * @param {string} sourceId
+   * @param {boolean} offline
+   */
+  #netzfehlerMelden(error, sourceId, offline) {
+    const t = /** @type {Record<string, string | undefined>} */ (Theme.translations ?? {});
+    const meldung =
+      (offline && error instanceof TypeError
+        ? t.tp_warenkorb_netzfehler_hinzufuegen
+        : t.tp_warenkorb_zeitueberschreitung_hinzufuegen) ||
+      'Der Shop antwortet gerade nicht. Bitte sehen Sie im Warenkorb nach, ob der Artikel dort liegt, bevor Sie noch einmal klicken.';
+
+    for (const container of /** @type {NodeListOf<AddToCartComponent>} */ (
+      this.querySelectorAll('add-to-cart-component')
+    )) {
+      container.refs?.addToCartButton?.removeAttribute('data-added');
+    }
+
+    const { addToCartTextError } = this.refs;
+    if (addToCartTextError) {
+      addToCartTextError.classList.remove('hidden');
+      const textNode = addToCartTextError.childNodes[2];
+      if (textNode) {
+        textNode.textContent = meldung;
+      } else {
+        addToCartTextError.appendChild(document.createTextNode(meldung));
+      }
+      // Tipp kam aus der Leiste unten: Meldung ins Bild holen.
+      const { top, bottom } = addToCartTextError.getBoundingClientRect();
+      if (top < 0 || bottom > window.innerHeight) addToCartTextError.scrollIntoView({ block: 'center' });
+      if (this.#timeout) clearTimeout(this.#timeout);
+      this.#timeout = setTimeout(() => {
+        addToCartTextError.classList.add('hidden');
+        this.#clearLiveRegionText();
+      }, ERROR_MESSAGE_DISPLAY_DURATION);
+    }
+    this.#setLiveRegionText(meldung);
+    this.dispatchEvent(new CartErrorEvent(sourceId, meldung, undefined, undefined));
   }
 
   /**
