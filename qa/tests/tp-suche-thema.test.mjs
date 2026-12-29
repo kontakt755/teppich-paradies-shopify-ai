@@ -127,7 +127,7 @@ test('sisal, kunstrasen, treppenlaeufer fuehren zur passenden Kategorie (Paket C
 
 test('wollteppich fuehrt zu Wollteppich nach Mass, Wolle als Teppichboden zu Teppichboden Wolle (29.12.)', async () => {
   for (const b of ['wollteppich', 'Wollteppiche', 'schurwollteppich', 'Woll-Teppich', 'Teppich aus Wolle', 'teppich schurwolle', 'wollteppich nach maß',
-    'wollteppich 200x300', 'Wollteppich 200 x 300 cm', 'wollteppich 200×300cm']) {
+    'wollteppich 200x300', 'Wollteppich 200 x 300 cm', 'wollteppich 200×300cm', 'wollteppich 2m x 3m', 'wollteppich 2 x 3 m', 'Wollteppich 1,60 x 2,30 m', 'wollteppich 2,00m×3,00m', 'wollteppich 2 mal 3 Meter', '200cm x 300cm wollteppich']) {
     assert.equal(await thema(b), 'wollteppich-nach-mass,teppichboden-wolle,|woll-mass-a,', b);
   }
   for (const b of ['teppichboden wolle', 'Teppichböden aus Schurwolle', 'wollteppichboden', 'Auslegware Wolle']) {
@@ -152,12 +152,13 @@ test('Marke, Klickvinyl, Laminat, Parkett, Kinder, waschbar, rund: nur Kategorie
     [['laminat und parkett'], 'laminat-parkett,|'],
     [['kinderteppich', 'Kinderteppiche'], 'kinderteppiche,|'],
     [['waschbar', 'waschbarer Teppich', 'teppich waschbar'], 'waschbare-teppiche,|'],
-    [['fußmatte', 'fussmatte', 'Fußmatten', 'Schmutzfangmatte', 'schmutzfang-matten', 'Türmatte', 'Fußmatte nach Maß'], 'zubehoer-sauberlauf,|'],
+    [['fußmatte', 'fussmatte', 'Fußmatten', 'Schmutzfangmatte', 'schmutzfang-matten', 'Türmatte', 'Fußmatte nach Maß',
+      'fußmatte 60x90', 'Schmutzfangmatte 60 x 90 cm', 'fußmatte 0,6 x 0,9 m', 'türmatte 40×60cm'], 'zubehoer-sauberlauf,|'],
     [['waschbarer Kinderteppich'], 'kinderteppiche,waschbare-teppiche,|'],
     [['rund', 'runder teppich', 'Teppich rund 240 cm', 'teppich rund 150'], 'runde-teppiche,|'],
     [['teppich rund 200cm', 'Runder Teppich 200', 'runder teppich ø200 cm', 'teppich rund Ø 200cm'], 'runde-teppiche,||200'],
   ]) for (const b of begriffe) assert.equal(await thema(b), ziel, b);
-  for (const b of ['vorwerk staubsauger', 'jab 123', 'jacke', 'parkett kleber', 'Parkettkleber', 'laminat gewerbe', 'klick', 'klickvinyl eiche', 'waschbarer teppichboden', 'fußmatte auto', 'fußmatte 60x90', 'stufenmatte', 'automatte',
+  for (const b of ['vorwerk staubsauger', 'jab 123', 'jacke', 'parkett kleber', 'Parkettkleber', 'laminat gewerbe', 'klick', 'klickvinyl eiche', 'waschbarer teppichboden', 'fußmatte auto', 'fußmatte 60x90 auto', 'fußmatte xl', 'stufenmatte', 'automatte',
     'grundierung', 'rundung', 'teppich rund 200 300', 'kinderteppich 120', 'parkett 200', 'rund um den garten']) {
     assert.equal(await thema(b), '', b);
   }
@@ -170,10 +171,11 @@ test('runder Teppich mit Durchmesser: Ergebnisseite und Schnellsuche verlinken d
     const teil = lies(datei).match(new RegExp(`{%-? for tp_${p}_th in tp_${p}_thema_k -?%}[\\s\\S]*?{%-? endfor -?%}`))[0];
     const link = async (thema) => {
       const html = await engine.parseAndRender(teil, { [`tp_${p}_thema`]: thema.split('|'), [`tp_${p}_thema_k`]: ['runde-teppiche'] }, { globals });
-      return html.match(/href="([^"]*)">([^<]*)</).slice(1);
+      return html.match(/href="([^"]*)">([^<]*)</).slice(1).map((x) => x.replaceAll('&amp;', '&'));
     };
     const [adresse, text] = await link('runde-teppiche,||200');
     assert.equal(new URL(adresse, 'https://shop.example').searchParams.get('filter.v.option.größe'), 'Ø 200 cm rund', datei);
+    assert.equal(new URL(adresse, 'https://shop.example').searchParams.get('filter.v.availability'), '1', `${datei}: nur lieferbare`);
     assert.equal(text, 'Runde Teppiche, Ø 200 cm');
     assert.deepEqual(await link('runde-teppiche,|'), ['/collections/runde-teppiche', 'Runde Teppiche']);
   }

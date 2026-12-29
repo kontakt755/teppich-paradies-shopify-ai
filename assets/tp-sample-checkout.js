@@ -390,20 +390,24 @@
     });
   }
 
+  // Belagauswahl (data-sample-empty) statt Farbkarten; false, wenn sie fehlt.
+  function belagauswahlZeigen() {
+    var emptyEl = root.querySelector('[data-sample-empty]');
+    var introEl = root.querySelector('[data-sample-intro]');
+    if (!emptyEl) return false;
+    emptyEl.hidden = false;
+    submitEl.hidden = true;
+    if (introEl) introEl.hidden = true;
+    return true;
+  }
+
   function init() {
     var handle = getParam('produkt');
     if (!handle || !HANDLE_PATTERN.test(handle)) {
       // Ohne Produkt kommt der Kunde aus Top-Leiste, Chips oder SEO-Links:
       // Weg erklaeren statt Fehlermeldung und ausgegrautem Button.
       loadingEl.hidden = true;
-      var emptyEl = root.querySelector('[data-sample-empty]');
-      var introEl = root.querySelector('[data-sample-intro]');
-      if (emptyEl) {
-        emptyEl.hidden = false;
-        submitEl.hidden = true;
-        if (introEl) introEl.hidden = true;
-        return;
-      }
+      if (belagauswahlZeigen()) return;
       showError('Für dieses Produkt sind aktuell keine Muster hinterlegt.');
       return;
     }
@@ -549,6 +553,10 @@
     }).catch(function () {
       loadingEl.hidden = true;
       showError('Für dieses Produkt sind aktuell keine Muster hinterlegt.');
+      // Alter oder falscher Link: Belagauswahl darunter statt Sackgasse. Die
+      // Meldung steht im Markup hinter der Auswahl, also davor holen.
+      var emptyEl = root.querySelector('[data-sample-empty]');
+      if (belagauswahlZeigen()) root.insertBefore(errorEl, emptyEl);
     });
   }
 

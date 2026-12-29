@@ -1754,6 +1754,17 @@ window.tpRwcInit = function (tpRcCfg) {
       // Masse eines frueheren Klicks zuerst weg, sonst gingen sie mit einer neuen Farbe mit.
       ziel.searchParams.delete('breite');
       ziel.searchParams.delete('laenge_cm');
+      ziel.searchParams.delete('raum');
+      // Gemessener Raum aus der Raumhilfe (vom Boden-Finder vorbelegt): der
+      // Verleger braucht ihn auch, wenn noch kein Bestellmass uebernommen ist.
+      if (link !== angebotBox) {
+        var raumSeiten = ['breite', 'laenge'].map(function (seite) {
+          var feld = root.querySelector('[data-rm-' + seite + ']');
+          var mass = feld && window.TPRaummass ? window.TPRaummass.leseCm(feld.value) : { fehler: true };
+          return !mass.fehler && mass.cm > 0 ? mass.cm : 0;
+        });
+        if (raumSeiten[0] && raumSeiten[1]) ziel.searchParams.set('raum', raumSeiten.join(' × ') + ' cm');
+      }
       // Nur gueltige Masse - fehlendesFeld() prueft Breite und Laenge wie der Kaufknopf.
       // Ausnahme: laenger als erlaubt - genau dann zeigt der Angebotskasten sich (B3).
       var fehlt = fehlendesFeld();

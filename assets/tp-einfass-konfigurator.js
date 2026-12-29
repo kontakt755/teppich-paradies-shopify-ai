@@ -2188,7 +2188,8 @@
 
     // Nach dem Absenden des Anfrageformulars laedt die Seite neu - die
     // Erfolgs- oder Fehlermeldung steht im Anfragebereich, also dorthin.
-    if (root.querySelector('[data-anfrage-status]')) {
+    var anfrageMeldung = anfrageStatus(root);
+    if (anfrageMeldung) {
       var r = ['skizze', 'schablone'].concat(anfrageFormen).map(function (f) {
         return root.querySelector('input[name^="tp-ek-form-"][value="' + f + '"]');
       }).filter(Boolean)[0];
@@ -2198,6 +2199,10 @@
     // Erst nach dem ersten Lauf: Variante, Grenzen und Anfrage-Formen stehen dann fest.
     vorbelegen();
     if (vorbelegt) rechnen();
+    if (anfrageMeldung) setTimeout(function () {
+      anfrageMeldung.focus({ preventScroll: true });
+      anfrageMeldung.scrollIntoView({ block: 'center' });
+    }, 80);
     // Mehrere Masse: erledigte aus dem Warenkorb abhaken (Neuladen und Zurueck-Speicher).
     eigeneMasseAbgleichen();
     window.addEventListener('pageshow', function (e) { if (e.persisted) eigeneMasseAbgleichen(); });
@@ -2208,6 +2213,28 @@
       var kantenZiel = document.getElementById('tp-ek-kanten');
       if (kantenZiel) setTimeout(function () { kantenZiel.scrollIntoView({ block: 'start' }); }, 80);
     }
+  }
+
+  // Shopify haengt contact_posted=true nach JEDEM Kontaktformular an. Die Meldung
+  // gilt nur, wenn dieses Formular in den letzten 15 Minuten abgeschickt wurde.
+  // Rueckgabe: die sichtbar gemachte Meldung oder null.
+  function anfrageStatus(root) {
+    var MARKE = 'tp_ek_gesendet';
+    var formular = root.querySelector('.tp-ek__formular');
+    if (!formular) return null;
+    formular.addEventListener('submit', function () {
+      try { sessionStorage.setItem(MARKE, String(Date.now())); } catch (e) { /* gesperrter Speicher */ }
+    });
+    var meldung = root.querySelector('[data-anfrage-status]');
+    if (!meldung) return null;
+    var alter = NaN;
+    try {
+      alter = Date.now() - Number(sessionStorage.getItem(MARKE) || NaN);
+      sessionStorage.removeItem(MARKE);
+    } catch (e) { /* gesperrter Speicher */ }
+    if (!(alter >= 0 && alter < 15 * 60 * 1000)) return null;
+    meldung.hidden = false;
+    return meldung;
   }
 
   function alle() { document.querySelectorAll('[data-tp-ek]').forEach(init); }

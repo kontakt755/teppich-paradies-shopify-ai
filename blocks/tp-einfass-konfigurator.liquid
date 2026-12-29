@@ -644,10 +644,16 @@
         {%- endif -%}
         {%- form 'contact', id: tp_ek_form_id, class: 'tp-ek__formular' -%}
           <input type="hidden" name="contact[id]" value="{{ tp_ek_form_id }}">
-          {%- if form.posted_successfully? and form.id == tp_ek_form_id -%}
-            <p class="tp-ek__erfolg" role="status" data-anfrage-status="ok">Danke! Wir melden uns mit einem Angebot.</p>
-          {%- elsif form.errors and form.id == tp_ek_form_id -%}
-            <p class="tp-ek__fehler" role="alert" data-anfrage-status="fehler">{{ form.errors.translated_fields.email | capitalize }} {{ form.errors.messages.email }}</p>
+          {%- comment -%}
+            Shopify meldet Erfolg und Fehler an jedes Kontaktformular der Seite und
+            gibt form.id dabei nicht zurueck. Deshalb hier versteckt; gezeigt wird die
+            Meldung nur mit der Marke aus dem Absenden dieses Formulars
+            (assets/tp-einfass-konfigurator.js, wie snippets/tp-muster-beratungsanfrage).
+          {%- endcomment -%}
+          {%- if form.posted_successfully? -%}
+            <p class="tp-ek__erfolg" role="status" tabindex="-1" hidden data-anfrage-status="ok">Danke! Wir melden uns mit einem Angebot.</p>
+          {%- elsif form.errors -%}
+            <p class="tp-ek__fehler" role="alert" tabindex="-1" hidden data-anfrage-status="fehler">{{ form.errors.translated_fields.email | capitalize }} {{ form.errors.messages.email }}</p>
           {%- endif -%}
           <input type="hidden" name="contact[Produkt]" value="{{ product.title | escape }}">
           <input type="hidden" name="contact[Farbe]" value="" data-anfrage-farbe>
