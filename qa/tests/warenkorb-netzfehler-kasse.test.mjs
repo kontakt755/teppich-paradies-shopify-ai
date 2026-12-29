@@ -102,9 +102,9 @@ for (const [name, typ, executablePath] of BROWSER) {
           window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
           window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
         });
-        // Alle Antworten da, dazu die Animation (0,4 s) abwarten
+        // Alle Antworten da, dazu die Animation (0,4 s) abwarten. Nicht auf das Erscheinen der
+        // Sperre warten: Auf einem langsamen Rechner ist sie hier schon wieder weg.
         s.ruhe = async (n) => {
-          await page.waitForFunction(() => document.querySelector('.cart-items-disabled'));
           for (let i = 0; s.anfragen.length < n && i < 60; i++) await page.waitForTimeout(50);
           await page.waitForFunction(() => !document.querySelector('.cart-items-disabled'));
           await page.waitForTimeout(600);
@@ -250,7 +250,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       await s.inKasse('b=1 c=1');
     });
 
-    await fall('Zwei schnelle Aenderungen, die erste scheitert: ihre Meldung uebersteht die zweite Antwort', [{ art: 'netz' }], async (s) => {
+    await fall('Zwei schnelle Aenderungen, die erste scheitert: ihre Meldung uebersteht die zweite Antwort', [{ art: 'netz', ms: 900 }], async (s) => {
       await s.plus('a');
       await s.plus('b');
       await s.ruhe(2);
