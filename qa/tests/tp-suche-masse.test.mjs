@@ -24,6 +24,8 @@ const masse = async (begriff, g = globals) =>
 const links = (html) => [...html.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((m) => [m[1].replaceAll('&amp;', '&'), m[2]]);
 
 const F = 'filter.v.option.gr%C3%B6%C3%9Fe';
+// Größenlinks zeigen nur, was in der Größe lieferbar ist (Fund 2026-12-29).
+const LAGER = '&filter.v.availability=1';
 // Liquid-url_encode schreibt das Leerzeichen als "+".
 const kodiert = (text) => encodeURIComponent(text).replaceAll('%20', '+');
 const wert = (a, b) => ({
@@ -33,7 +35,7 @@ const wert = (a, b) => ({
 
 test('Schreibweisen eines Maßes führen alle zum selben Ergebnis', async () => {
   const w = wert(160, 230);
-  const erwartet = `/collections/teppiche-standardgroessen?${F}=${w.normal}&${F}=${w.geschuetzt}`;
+  const erwartet = `/collections/teppiche-standardgroessen?${F}=${w.normal}&${F}=${w.geschuetzt}${LAGER}`;
   for (const b of ['teppich 160x230', 'teppich 160 x 230', 'teppich 160*230', 'teppich 160×230', 'Teppich 160 × 230 cm', '160X230CM', '160 mal 230', 'teppich 230x160']) {
     const l = links(await masse(b));
     assert.equal(l[0][0], erwartet, b);
@@ -46,7 +48,7 @@ test('Maß ohne Standardgröße: nächste Größe bis 20 cm daneben, sonst nur K
   const nah = links(await masse('teppich 160x225'));
   assert.match(nah[0][1], /^Fertige Teppiche in 160 × (220|230) cm \(nächste Standardgröße\)$/);
   const w = wert(160, 220);
-  assert.equal(links(await masse('teppich 160x222'))[0][0], `/collections/teppiche-standardgroessen?${F}=${w.normal}&${F}=${w.geschuetzt}`);
+  assert.equal(links(await masse('teppich 160x222'))[0][0], `/collections/teppiche-standardgroessen?${F}=${w.normal}&${F}=${w.geschuetzt}${LAGER}`);
   const fern = links(await masse('teppich 500x500'));
   assert.deepEqual(fern[0], ['/collections/teppiche-standardgroessen', 'Teppiche in Standardgrößen']);
   assert.equal(fern[1][0], '/collections/teppich-nach-mass');
@@ -114,6 +116,7 @@ test('Läufer: Link auf die Standardgrößen mit den Läufermaßen, beide Leerze
     assert.ok(l[0][0].includes(`80+%C3%97+${m}+cm`), m);
     assert.ok(l[0][0].includes(`80%C2%A0%C3%97%C2%A0${m}+cm`), m);
   }
+  assert.ok(l[0][0].endsWith(LAGER), 'nur lieferbare Läufer');
   assert.equal(links(await weg('laeufer flur')).length, 1);
   for (const b of ['treppenläufer', 'sauberlaufer', 'kokosläufer', 'sisalläufer nach maß', 'teppich']) {
     assert.equal(await weg(b), '', b);

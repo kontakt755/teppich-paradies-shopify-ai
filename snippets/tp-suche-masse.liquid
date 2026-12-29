@@ -10,6 +10,8 @@
        "Teppiche in Standardgrößen" sie führt (Größenfilter, Wert und Name aus
        collection.filters, nie von Hand getippt: die Werte tragen teils
        geschützte Leerzeichen, ein getippter Wert träfe dann nichts).
+       Größenlinks setzen "Auf Lager" mit, sonst stehen dort auch Teppiche, die
+       in dieser Größe ausverkauft sind (2026-12-29: 309 Treffer, 221 lieferbar).
     2. Sonst die nächste Standardgröße (je Seite höchstens 20 cm daneben).
     3. Immer: Teppich nach Maß, dort ist jedes Maß möglich.
   Läuft die Filterliste nicht (Kategorie leer, Filter entfernt), bleibt der
@@ -91,7 +93,7 @@
         assign tp_sm_wert2 = tp_sm_la | append: tp_sm_nbsp | append: '×' | append: tp_sm_nbsp | append: tp_sm_lb | append: ' cm'
         assign tp_sm_wert1_kodiert = tp_sm_wert1 | url_encode
         assign tp_sm_wert2_kodiert = tp_sm_wert2 | url_encode
-        assign tp_sm_url = tp_sm_kat.url | append: '?' | append: tp_sm_param | append: '=' | append: tp_sm_wert1_kodiert | append: '&' | append: tp_sm_param | append: '=' | append: tp_sm_wert2_kodiert
+        assign tp_sm_url = tp_sm_kat.url | append: '?' | append: tp_sm_param | append: '=' | append: tp_sm_wert1_kodiert | append: '&' | append: tp_sm_param | append: '=' | append: tp_sm_wert2_kodiert | append: '&filter.v.availability=1'
         if tp_sm_da == 0 and tp_sm_db == 0
           assign tp_sm_exakt_url = tp_sm_url
         else
