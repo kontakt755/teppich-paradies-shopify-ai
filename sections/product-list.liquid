@@ -49,6 +49,9 @@
       assign tp_wk_typ = tp_wk_item.product.type | strip | downcase
       if tp_wk_teppich_typen contains tp_wk_typ
         assign tp_wk_teppich = true
+      elsif tp_wk_item.product.tags contains 'tp-festpreis' or tp_wk_item.product.tags contains 'tp-rollen-festpreis'
+        # Festpreis-Zeile (apps/tp-festpreis): verstecktes Hilfsprodukt ohne Produkttyp.
+        assign tp_wk_teppich = true
       elsif tp_wk_typ == 'teppichboden'
         assign tp_wk_teppichboden = true
       elsif tp_wk_boden_typen contains tp_wk_typ

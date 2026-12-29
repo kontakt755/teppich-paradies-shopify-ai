@@ -130,6 +130,20 @@ for (const [name, typ, executablePath] of BROWSER) {
       assert.deepEqual(s.adds, [[8001, 2100]]);
     });
 
+    // Kundentest 29.12.2026: Kauf ueber die klebende Leiste ohne Netz, die Meldung stand unter dem Bildrand.
+    await fall('Paketrechner: Netzfehler beim Einlegen holt die Meldung ins Bild', 'paket', async ({ page, ruhe, text }) => {
+      await page.route('**/cart/add.js', (route) => route.abort());
+      await page.locator('[data-sqm-input]').fill('12');
+      await page.evaluate(() => { document.querySelector('main').style.padding = '3000px 0'; window.scrollTo(0, 0); });
+      await page.evaluate(() => document.querySelector('[data-add-to-cart]').click());
+      await page.waitForFunction(() => document.querySelector('[data-cart-message]').textContent.includes('konnte nicht'));
+      await ruhe();
+      await ruhe();
+      assert.match(await text('[data-cart-message]'), /^Produkt konnte nicht hinzugefügt werden/);
+      assert.equal(await page.evaluate(() => { const r = document.querySelector('[data-cart-message]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), true, 'Meldung im Bild');
+      assert.equal(await page.locator('[data-add-to-cart]').isEnabled(), true);
+    });
+
     const farbeDannKauf = ({ page }, farbe, ms) => page.evaluate(([f, zeit]) => new Promise((fertig) => {
       document.querySelector(`[name="color-swatch-x"][value="${f}"]`).click();
       setTimeout(() => { document.querySelector('.tp-rwc-cta').click(); fertig(); }, zeit);

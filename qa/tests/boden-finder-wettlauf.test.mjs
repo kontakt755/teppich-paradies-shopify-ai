@@ -38,7 +38,7 @@ function knoten(tag, klasse, text) {
 
 function umgebung(holen) {
   const context = vm.createContext({ ...finder, holen, el: knoten, FARBFILTER: 'filter.v.t.shopify.color-pattern' });
-  for (const name of ['werteVon', 'enthaelt', 'umschalten', 'optikBild', 'dekorBild']) {
+  for (const name of ['werteVon', 'namenVon', 'oderListe', 'enthaelt', 'umschalten', 'optikBild', 'dekorBild']) {
     vm.runInContext(hilfsfunktion(name), context);
   }
   vm.runInContext('var DEKORE = {};', context);
@@ -152,4 +152,42 @@ test('zeige() macht offene Fragen-Antworten ungueltig (frageNr und zaehlNr)', ()
   const zeige = source.match(/Finder\.prototype\.zeige = function \(schritt, zurueck\) \{[\s\S]*?\n  \};/)[0];
   assert.match(zeige, /this\.frageNr = \(this\.frageNr \|\| 0\) \+ 1;/);
   assert.match(zeige, /this\.zaehlNr = \(this\.zaehlNr \|\| 0\) \+ 1;/);
+});
+
+// Kundentest 29.12.2026: Wer in Frage 3 nur den Raum waehlte, kam mit "Weiter" nicht weiter.
+test('zeigeOptik: nur ein Raum gewaehlt gibt "Weiter" frei, abgewaehlt sperrt wieder', async () => {
+  const { self, anfragen, q } = aufbau();
+  self.s.art.raum_filter = 'filter.raum';
+  const antwort = optikAntwort('Velours');
+  antwort.filter['filter.raum'] = { label: 'Raum', werte: [{ value: 'wohnen', label: 'Wohnzimmer', count: 2 }] };
+  const weiter = q('[data-bf-weiter="optik"]');
+  self.zeigeOptik();
+  anfragen[0].resolve(antwort);
+  await warten();
+  assert.equal(weiter.disabled, true);
+  const [chip] = q('[data-bf-zimmer]').kinder;
+  chip.onclick();
+  assert.equal(weiter.disabled, false);
+  chip.onclick();
+  assert.equal(weiter.disabled, true);
+  // Zurueck und wieder vor: Der gewaehlte Raum haelt den Knopf frei.
+  chip.onclick();
+  self.zeigeOptik();
+  anfragen[1].resolve(antwort);
+  await warten();
+  assert.equal(weiter.disabled, false);
+  // Velours an und wieder aus: Der Raum allein reicht weiter.
+  const optik = q('[data-bf-optiken]').kinder.at(-1);
+  optik.onclick();
+  optik.onclick();
+  assert.equal(weiter.disabled, false);
+});
+
+test('waText nennt den gewaehlten Raum', () => {
+  const s = { art: { titel: 'Teppichboden' }, farben: [], optiken: [], zimmer: [{ value: 'w', label: 'Wohnzimmer' }], zimmerName: 'Raum' };
+  const self = { s, raum: () => null, raumText: () => '', preisText: () => '' };
+  const waText = umgebung(() => {})('waText');
+  assert.match(waText.call(self), /^Hallo, ich suche Teppichboden, Raum: Wohnzimmer\. /);
+  s.zimmer = [];
+  assert.match(waText.call(self), /^Hallo, ich suche Teppichboden\. /);
 });
