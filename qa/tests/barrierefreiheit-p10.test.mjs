@@ -63,3 +63,17 @@ test('Ausverkaufte Groessen: lesbare Farbe statt Deckkraft, weiter unterscheidba
   assert.match(q, /\.tp-gf__karte--aus \{\s+border-style: dashed/);
   assert.match(q, /\.tp-gf__karte--aus :is\(\.tp-gf__masse, \.tp-gf__preis\) \{\s+font-weight: 400;\s+color: var\(--tp-muted, #595959\)/);
 });
+
+test('Produkttext mit pd-card: h3/h4 schliessen als Ebene 2/3 an die h1 an', async () => {
+  const q = lesen('snippets/text.liquid');
+  const code = q.match(/\{%- liquid\s+# TP: Produkttexte[\s\S]*?-%\}/)[0];
+  const lauf = (text) => new Liquid().parseAndRender(`${code}{{ tp_text }}`, { block_settings: { text }, plain_text: text });
+  assert.equal(await lauf('<div class="pd-card"><h3>A</h3><h4>B</h4></div>'), '<div class="pd-card"><h3 aria-level="2">A</h3><h4 aria-level="3">B</h4></div>');
+  for (const text of ['<h3>A</h3>', '<h2>X</h2><div class="pd-card"><h3>A</h3></div>']) assert.equal(await lauf(text), text);
+});
+
+test('Seitenblaettern: gesperrte Pfeile haben eine Rolle zum Namen', () => {
+  const pfeile = lesen('snippets/pagination-controls.liquid').match(/<span\s[^>]*aria-label=[^>]*>/g);
+  assert.equal(pfeile.length, 2);
+  for (const p of pfeile) assert.match(p, /role="link"[\s\S]*aria-disabled="true"/);
+});
