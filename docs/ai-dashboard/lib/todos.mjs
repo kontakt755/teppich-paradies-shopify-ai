@@ -1301,6 +1301,13 @@ function ausKiStand(quellen) {
     kontext: `${c.meldung || 'Codex-Kontingent'} · Kein Ausfall am Mac${c.art === 'nicht-lesbar'
       ? ': Codex lief zuletzt nicht oder schreibt sein Protokoll anders. Claude-Routinen laufen weiter.'
       : ': Codex-Automationen laufen bis zum Reset leer, Claude-Routinen laufen weiter.'}` });
+  // Befund eines Dienstes (dienst-status.mjs --befund, 23.12.2026): der Dienst laeuft, hat aber etwas gefunden
+  // (Weiterleitung fehlt, Bezugspreis zu hoch). Gelb statt "Mac-Dienst gestört". Eigene `art`, die buendleStoerungen
+  // nicht zusammenfasst: es ist keine Stoerung, und der Text steht sonst nirgends.
+  for (const b of routinen.filter(x => x.ok !== false && x.befund === true && x.hinweis)) {
+    aus.push({ id: `befund-${b.id}`, art: 'befund', bereich: 'website', ton: 'warn', alterTage: null,
+      titel: `${b.titel}: Befund`, kontext: `${b.hinweis} · Der Dienst läuft; das Gefundene muss jemand ansehen.` });
+  }
   return aus;
 }
 

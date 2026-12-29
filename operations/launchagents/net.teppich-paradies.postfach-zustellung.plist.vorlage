@@ -6,14 +6,17 @@
 
   <!-- Zustellungs-Waechter (operations/scripts/postfach-zustellung.mjs): prueft 8:10 und 17:10 nur lesend,
        ob jede Mail, die Gmail (kontakt@) laut Weiterleitungsfilter an verkauf@ schickt, in einem Ordner von
-       verkauf@ steht. Fehlt etwas, endet der Lauf mit Exit 1 und die Huelle dienst-status.mjs macht ihn rot
-       (Control Center: Mac-Dienst gestoert). Ohne KI-Kontingent. Laeuft aus dem Dienst-Checkout ~/tp-dashboard.
+       verkauf@ steht. Fehlt etwas, endet der Lauf mit Exit 10: ein Befund, kein Ausfall (seit 23.12.2026
+       -\-befund 10: gelbes To-do statt "Mac-Dienst gestoert"). Rot bei Exit 2 (Abruf nicht moeglich) und
+       Exit 1 (Absturz). Ohne KI-Kontingent. Laeuft aus dem Dienst-Checkout ~/tp-dashboard.
        Einrichten: bash operations/scripts/dienste-einrichten.sh -\-postfach-zustellung -->
   <key>ProgramArguments</key>
   <array>
     <string>__NODE_PFAD__</string>
     <string>__HOME__/tp-dashboard/operations/scripts/dienst-status.mjs</string>
     <string>dienst-postfach-zustellung</string>
+    <string>--befund</string>
+    <string>10</string>
     <string>--</string>
     <string>__NODE_PFAD__</string>
     <string>__HOME__/tp-dashboard/operations/scripts/postfach-zustellung.mjs</string>
