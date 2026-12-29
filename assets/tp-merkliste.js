@@ -106,6 +106,40 @@
     return pos === -1;
   }
 
+  // Der Kunde stellt auf der Produktseite etwas um, das Produkt ist schon gemerkt
+  // (hier oder vorher auf der Karte): die gemerkte Auswahl zieht mit. Verglichen
+  // wird mit der Adresse vor der ersten Bedienung. Wer eine Seite nur oeffnet,
+  // aendert nichts.
+  var letzteAuswahl = null;
+  ['pointerdown', 'keydown'].forEach(function (typ) {
+    document.addEventListener(typ, function () {
+      if (letzteAuswahl === null) letzteAuswahl = auswahlAus(window.location.search);
+    }, true);
+  });
+
+  function auswahlNachfuehren() {
+    var knopf = document.querySelector('button[data-tp-merken-auswahl]');
+    if (!knopf || letzteAuswahl === null) return;
+    var neu = auswahlAus(window.location.search);
+    if (neu === letzteAuswahl) return;
+    letzteAuswahl = neu;
+    var id = knopf.getAttribute('data-tp-merken');
+    if (!hat(id)) return;
+    var ziel = new URLSearchParams(neu);
+    // Gerade kein gueltiges Mass (Feld geleert, halb getippt): das gemerkte bleibt.
+    if (!ziel.has('breite')) {
+      ziel = new URLSearchParams(speicher.a[id] || '');
+      var variante = new URLSearchParams(neu).get('variant');
+      if (variante) ziel.set('variant', variante);
+    }
+    speicher.a[id] = ziel.toString();
+    sichern();
+  }
+  // Beide Ereignisse kommen, wenn die Adresse schon stimmt. tp-ek:mass steigt nicht
+  // auf, deshalb in der Fangphase.
+  document.addEventListener('variant:update', auswahlNachfuehren);
+  document.addEventListener('tp-ek:mass', auswahlNachfuehren, true);
+
   function entfernen(id, art) {
     var liste = art === 'm' ? speicher.m : speicher.p;
     var pos = liste.indexOf(String(id));
