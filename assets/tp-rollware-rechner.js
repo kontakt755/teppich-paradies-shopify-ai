@@ -224,6 +224,7 @@ window.tpRwcInit = function (tpRcCfg) {
   // zweites Mal bestellt werden darf (siehe liegtSchonImKorb).
   var doppeltFreigabe = '';
   var messRaum = root.querySelector('[data-mess-raum]');
+  var messLaenge = root.querySelector('[data-mess-laenge]');
   var cartLink = root.querySelector('[data-cart-link]');
   var musterLink = root.querySelector('[data-muster-link]');
   // K7: Farbname (alle Optionen ausser der Breite) in die Musterbeschriftung.
@@ -1334,6 +1335,7 @@ window.tpRwcInit = function (tpRcCfg) {
     // Die Zugabe greift nur im Raummass - bei Meterware bekommt der Kunde die
     // volle Rollenbreite, ein Zugabe-Satz waere dort schlicht falsch.
     if (messRaum) messRaum.hidden = !raum;
+    if (messLaenge) messLaenge.hidden = raum;
     var wErr = raum ? ART.pruefeBreite(w, WUNSCH_MIN_CM, maxRaumBreite()) : '';
     // Nicht lesbare Breite ("abc", "2,5,0", "-250"): ohne diese Pruefung
     // bliebe sie still "leer", ohne Meldung. Dieselbe Meldung wie bei der

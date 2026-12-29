@@ -33,6 +33,14 @@
     endif
   endfor
 
+  # Treppe belegen oder verlegen lassen (Kundentest 2026-12-29: "treppe verlegen"
+  # brachte nur Produkte). Beide Wortteile noetig, "treppenkante" bleibt Produktsuche.
+  if tp_sz_text contains 'trepp'
+    if tp_sz_text contains 'verleg' or tp_sz_text contains 'beleg'
+      assign tp_sz_handles = tp_sz_handles | append: 'treppenverlegung,'
+    endif
+  endif
+
   assign tp_sz_verlegung = 'verlegung,verlegen lassen,aufmass' | split: ','
   for tp_sz_wort in tp_sz_verlegung
     if tp_sz_text contains tp_sz_wort

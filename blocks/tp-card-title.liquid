@@ -138,12 +138,16 @@
       endif
     elsif tp_ct_typ contains 'vinyl' and tp_ct_woerter.size > 1
       assign tp_ct_linie = tp_ct_woerter | first
+      # Marke aus mehreren Woertern (Hersteller-Feld) nicht zerschneiden: Beginnt der
+      # Titel mit ihr, ist die ganze Marke die Linie.
+      assign tp_ct_markenwoerter = tp_ct_marke | split: ' '
+      assign tp_ct_marke_vorn = tp_ct_marke | append: ' '
+      assign tp_ct_titelanfang = tp_card_title_display | slice: 0, tp_ct_marke_vorn.size
+      if tp_ct_markenwoerter.size > 1 and tp_ct_titelanfang == tp_ct_marke_vorn
+        assign tp_ct_linie = tp_ct_marke
+      endif
       assign tp_ct_art = closest.product.type
-      assign tp_ct_dekor = ''
-      for tp_ct_w in tp_ct_woerter offset: 1
-        assign tp_ct_dekor = tp_ct_dekor | append: ' ' | append: tp_ct_w
-      endfor
-      assign tp_ct_dekor = tp_ct_dekor | strip
+      assign tp_ct_dekor = tp_card_title_display | remove_first: tp_ct_linie | strip
       if tp_ct_dekor != blank
         assign tp_card_title_display = tp_ct_dekor
       else

@@ -87,9 +87,19 @@
     <div class="tp-rm__ergebnis" data-rm-ergebnis aria-live="polite"></div>
   </div>
 </details>
+{%- if nur_finder -%}
+  {%- comment -%} Meterware ohne Raumhilfe: nur die Laenge braucht Zugabe, die Rolle kommt in voller Breite. Zeigt der Finder die Raumhilfe doch, entfaellt der Satz (CSS). {%- endcomment -%}
+  <p class="tp-rwc-note tp-rwc-note-mess tp-rm-laenge" data-mess-laenge>Zimmermaß gemessen? Zur Länge etwa 10&nbsp;cm zugeben.</p>
+{%- endif -%}
 {%- endif -%}
 
 {% stylesheet %}
+  .tp-rm-laenge {
+    padding-bottom: 14px;
+  }
+  .tp-rm:not([hidden]) ~ .tp-rm-laenge {
+    display: none;
+  }
   .tp-rm {
     margin: 0 0 14px;
     border: 1px solid rgb(var(--color-foreground-rgb, 34 34 34) / 0.18);

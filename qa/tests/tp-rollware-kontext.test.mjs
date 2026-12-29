@@ -63,7 +63,7 @@ function calculator({ art = 'meter', width = '250', length = '1120', rollWidth =
     einheitAktiv: 'cm', MAX_LENGTH_CM: 5000, MIN_BESTELL_CM: 0, WUNSCH_MIN_CM: 50,
     lengthInput: new Element(length), wunschInput: new Element(width),
     lengthEcho: new Element(), wunschEcho: new Element(), wunschError: new Element(),
-    errComma: new Element(), errMin: new Element(), errMax: new Element(), messRaum: new Element(), mindestHint: null,
+    errComma: new Element(), errMin: new Element(), errMax: new Element(), messRaum: new Element(), messLaenge: new Element(), mindestHint: null,
     bahnenHint: new Element(), syncArtUi() {},
     leisteBox: { querySelector: selector => leiste[selector] ?? null },
     haftBox: { querySelector: selector => haft[selector] ?? null }, holzBox: null, formulaExtras: null, zubehoerBox: null, angebotBox: null, ANGEBOT_AB_QM: 25,

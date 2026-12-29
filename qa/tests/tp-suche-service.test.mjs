@@ -42,6 +42,17 @@ test('Service-Woerter fuehren zu Kontakt und Verlegeservice', async () => {
   }
 });
 
+// Kundentest 29.12.2026: "treppe verlegen" zeigte nur Produkte.
+test('Treppe belegen oder verlegen fuehrt zuerst zur Treppenseite', async () => {
+  for (const b of ['treppe verlegen', 'Treppe belegen', 'treppen belegen lassen', 'treppenstufen verlegen']) {
+    assert.equal(await ziele(b), 'treppenverlegung,', b);
+  }
+  for (const b of ['Treppenverlegung', 'treppe verlegen lassen']) {
+    assert.equal(await ziele(b), 'treppenverlegung,liefer-verlegeservice,', b);
+  }
+  for (const b of ['treppenkante', 'treppenbelag', 'treppe', 'teppich verlegen']) assert.equal(await ziele(b), '', b);
+});
+
 // Runde 2, #82: Wer zurueckgeben oder reklamieren will, bekam nur Produkte.
 test('Widerruf und Ruecksendung fuehren zu Widerruf, Belehrung und Kontakt', async () => {
   const woerter = ['Rücksendung', 'retoure', 'Umtausch', 'zurückgeben', 'Rückgabe',
