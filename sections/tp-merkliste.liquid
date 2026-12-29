@@ -68,6 +68,12 @@
     padding-block: var(--padding-3xl, 40px);
   }
 
+  /* Das Menue (assets/tp-nav.css) nutzt ebenfalls .tp-ml und setzt einen Abstand von 24px.
+     Im Seitenraster schoebe er den Inhalt am Telefon ueber den Rand. */
+  .section.tp-ml {
+    gap: 0;
+  }
+
   .tp-ml__innen {
     box-sizing: border-box;
     width: 100%;
@@ -171,6 +177,13 @@
     .tp-ml__liste {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+  }
+
+  .tp-ml__mass {
+    margin: 0;
+    padding: 0 4px;
+    font-size: var(--tp-fs-sm);
+    font-weight: 500;
   }
 
   .tp-ml__weg {

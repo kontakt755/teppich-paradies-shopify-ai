@@ -370,13 +370,19 @@
       if page.handle == 'liefer-verlegeservice' and vg_lose > 0
         assign vg_preise = true
       endif
+      # Jede Verlegeseite meldet ihre eigene Leistung mit eigener Adresse.
+      assign vg_leistung = page.title
+      if page.handle == 'liefer-verlegeservice' or vg_leistung == blank
+        assign vg_leistung = 'Liefer- und Verlegeservice für Teppichboden und Vinyl von der Rolle'
+      endif
+      assign vg_adresse = page.url | default: '/pages/liefer-verlegeservice'
     -%}
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "Service",
-        "name": "Liefer- und Verlegeservice für Teppichboden und Vinyl von der Rolle",
-        "url": {{ request.origin | append: '/pages/liefer-verlegeservice' | json }},
+        "name": {{ vg_leistung | json }},
+        "url": {{ request.origin | append: vg_adresse | json }},
         "serviceType": "Bodenverlegung",
         "provider": { "@id": {{ request.origin | append: '/#organization' | json }} },
         {%- if vg_preise %}

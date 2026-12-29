@@ -30,6 +30,10 @@
   waere eine Zusage, die der Shop nicht halten kann (Fehlersuche 2026-10-28:
   Wohnteppiche mit allen Groessen ausverkauft zeigten "Lieferung
   voraussichtlich ...").
+  Nur die gewaehlte Variante ausverkauft (Kontext 'produkt', Fund 2026-12-29:
+  eine ausverkaufte Groesse zeigte einen Liefertermin): die Zeile steht in einer
+  Huelle mit der Produkt-ID und ist versteckt. assets/tp-lieferdatum.js zeigt
+  oder versteckt sie beim Variantenwechsel (Ereignis variant:update).
 
   Kein Datum, nur die Werktage-Angabe:
   - Angaben ohne "Werktage" (z. B. "ca. 14 Tage") oder mit einer zweiten
@@ -106,6 +110,13 @@
   if tp_lz_rest == blank
     assign tp_lz_zusatz = ' data-zusatz="0"'
   endif
+
+  # Huelle fuer den Variantenwechsel (siehe oben)
+  assign tp_lz_wahl = false
+  if tp_lz_kontext == 'produkt' and product.variants.size > 1
+    assign tp_lz_wahl = true
+    assign tp_lz_variante = product.selected_or_first_available_variant
+  endif
 -%}
 
 {%- if tp_lz_text != blank -%}
@@ -133,15 +144,27 @@
       <p class="tp-lieferzeit tp-lieferzeit--warenkorb"{{ tp_lz_attr }}>Lieferzeit: {{ tp_lz_text | escape }}</p>
       {%- comment -%} Pausenhinweis steht einmal ueber den Positionen (snippets/tp-cart-lieferpause) {%- endcomment -%}
     {%- else -%}
+      {%- if tp_lz_wahl %}<div class="tp-lieferzeit-wahl" data-tp-lieferzeit-wahl="{{ product.id }}"{% if tp_lz_variante.available == false %} hidden{% endif %}>{% endif -%}
       <p class="tp-lieferzeit tp-lieferzeit--produkt"{{ tp_lz_attr }} data-fett="1"><strong>Lieferzeit:</strong> {{ tp_lz_text | escape }}</p>
       {%- render 'tp-lieferpause', product: product, ausgabe: 'hinweis' -%}
+      {%- if tp_lz_wahl -%}</div>{%- endif -%}
   {%- endcase -%}
-  {%- if tp_lz_datum -%}
+  {%- if tp_lz_datum or tp_lz_wahl -%}
     <script src="{{ 'tp-lieferdatum.js' | asset_url }}" type="module"></script>
   {%- endif -%}
 {%- endif -%}
 
 {% stylesheet %}
+  .tp-lieferzeit-wahl > p {
+    margin: 0;
+  }
+
+  /* Gewaehlte Variante ausverkauft: auch das Haekchen der Liste entfaellt */
+  .tp-lieferzeit-wahl[hidden],
+  .tp-haken > li:has(> .tp-lieferzeit-wahl[hidden]) {
+    display: none;
+  }
+
   .tp-lieferzeit .tp-lieferdatum__zusatz {
     white-space: nowrap;
     opacity: 0.8;
