@@ -160,6 +160,8 @@ Sicherungen, Betriebsdaten, Tests und fremde Arbeit gelten nicht als temporär: 
 
 **Vor jeder Frage zu einem Vorgang (Mail, Rechnung, Bestellung, Angebot) prüfen, ob er schon erledigt ist (Benutzer 2026-12-23):** gesendete Mails in verkauf@ und kontakt@, Werkbank und `npm run -s auftrag -- liste`. Erledigt: abhaken statt fragen. Sonst in der Frage nennen, wo gesucht wurde. Grund: Vom 16. bis 22.12. lautete die Antwort 16-mal „schon erledigt“, „geklärt“ oder „macht ein anderer Chat“.
 
+**Vier Klassen (Benutzer 2026-12-29):** A selbst entscheidbar: machen. B Rückfrage sinnvoll: sammeln und am Ende gebündelt stellen. C ohne Antwort geht dieser Schritt nicht: gleich fragen, alles andere weiter erledigen. D akut (großer Geldschaden, Kunden- oder Terminproblem, Datenverlust, Ausfall): sofort per `PushNotification` melden; reine Technik-Störungen nur, wenn eines davon droht. Den ganzen Betrieb übernimmt eine Sitzung nur auf Zuruf: Skill `dirigent`, immer nur einer zur gleichen Zeit.
+
 Weiter fragen, aber gebündelt in **einer** Frage am Ende: Preise, Rabatte, Werbebudget · was Kunden sehen und Geschmackssache ist (Bildwahl, Wortlaut, Knopf-Beschriftung) · alles aus „NIEMALS ohne ausdrückliche Freigabe“.
 
 Keine Schlussfragen der Art „Soll ich …?“: Gehört der nächste Schritt zum Auftrag, wird er gemacht. Nennt der Auftrag eine Außenwirkung ausdrücklich (z. B. „Storniere Bestellung 1234 und erstatte 59,90 €“), ist das die Freigabe; nicht noch einmal fragen. Unklare Daten werden nicht erfragt, sondern als offener Fall dokumentiert (Abschnitt „Produktdaten“).
