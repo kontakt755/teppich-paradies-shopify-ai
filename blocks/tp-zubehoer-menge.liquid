@@ -413,10 +413,13 @@
           this.onMenge = (event) => {
             const feld = this.quantityInput();
             if (this.meldet || !feld || !event.target.contains(feld)) return;
-            if (feld.value === this.dataset.tpMenge) vonHand.delete(this.id);
+            if (feld.value === this.dataset.tpMenge && !this.imWechselGetippt) vonHand.delete(this.id);
             else vonHand.set(this.id, { menge: feld.value, variante: this.variantId() });
           };
           document.addEventListener('quantity-selector:update', this.onMenge);
+          // Noch einmal umgewaehlt: Die getippte Menge galt der vorigen Auswahl.
+          this.onWahl = () => { this.imWechselGetippt = false; };
+          document.addEventListener('variant:selected', this.onWahl);
 
           // Am window, damit weder Kaufformular noch Knopf-Animation den Klick vorher sehen.
           document.defaultView?.addEventListener('click', this.onKauf, true);
@@ -452,8 +455,14 @@
         // Nur echtes Tippen: setQuantity und das blosse Verlassen des Felds zaehlen nicht.
         // Eine neue Eingabe in der Hilfe hebt die eigene Wahl wieder auf.
         onMengeGetippt = (event) => {
-          if (event.target === this.input) this.mengeGewaehlt = false;
-          if (event.isTrusted && event.target === this.quantityInput()) this.mengeGewaehlt = true;
+          const feld = this.quantityInput();
+          if (event.target === this.input) this.mengeGewaehlt = this.imWechselGetippt = false;
+          if (!event.isTrusted || event.target !== feld) return;
+          this.mengeGewaehlt = true;
+          // Die neue Variante laedt noch: Die Menge gilt schon ihr (siehe mengeVonHand).
+          if (!feld.closest('product-form-component')?.wartetAufVariante) return;
+          this.imWechselGetippt = true;
+          vonHand.set(this.id, { menge: feld.value, variante: this.variantId() });
         };
 
         disconnectedCallback() {
@@ -462,6 +471,7 @@
           if (this.onChange) document.removeEventListener('change', this.onChange);
           if (this.onVariant) document.removeEventListener('variant:update', this.onVariant);
           if (this.onMenge) document.removeEventListener('quantity-selector:update', this.onMenge);
+          if (this.onWahl) document.removeEventListener('variant:selected', this.onWahl);
         }
 
         // Die aktuelle Variante steht im Kaufformular selbst - das Theme bleibt
@@ -499,10 +509,15 @@
         }
 
         // Selbst gewaehlte Menge nicht ueberschreiben. Eine andere Variante rechnet
-        // neu: 11 lfm bei 180 cm Bahn sind bei 80 cm Bahn zu wenig Ware.
+        // neu: 11 lfm bei 180 cm Bahn sind bei 80 cm Bahn zu wenig Ware. Ausnahme: Der
+        // Kunde hat die Menge getippt, waehrend diese Variante schon lud.
         mengeVonHand() {
           const hand = vonHand.get(this.id);
           const feld = this.quantityInput();
+          if (hand && this.imWechselGetippt && hand.variante !== this.variantId()) {
+            hand.variante = this.variantId();
+            this.imWechselGetippt = false;
+          }
           return !!hand && !!feld && feld.value === hand.menge && hand.variante === this.variantId();
         }
 

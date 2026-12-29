@@ -408,6 +408,61 @@ for (const [name, typ, executablePath] of BROWSER) {
       }
     }
 
+    // Pruefung Paket B, 29.12.2026: Die Mengenhilfe schrieb nach dem Laden ihre Menge darueber.
+    const tippe = async (s, text) => {
+      await s.page.locator('[name=quantity]').tap();
+      await s.page.keyboard.press('ControlOrMeta+A');
+      await s.page.keyboard.type(text);
+    };
+    await fall('Menge im Ladefenster getippt und gekauft: die getippte geht hinaus', {}, async (s) => {
+      await s.waehle(80);
+      await tippe(s, '15');
+      await s.kauf.tap();
+      s.antworten();
+      await s.bis(() => s.gesendet.length);
+      await s.ruhe();
+      assert.deepEqual(s.gesendet, ['80 x 15 N80 I80']);
+    });
+
+    for (const [text, titel] of [['15', 'eine andere Menge'], ['10', 'dieselbe Zahl wie der alte Vorschlag']]) {
+      for (const verlassen of [true, false]) {
+        await fall(`Im Ladefenster ${titel} getippt, Feld ${verlassen ? 'verlassen' : 'noch offen'}: sie bleibt nach dem Laden stehen`, {}, async (s) => {
+          await s.waehle(80);
+          await tippe(s, text);
+          if (verlassen) await s.page.keyboard.press('Tab');
+          s.antworten();
+          await s.fertig(80);
+          await s.ruhe();
+          assert.equal(await s.page.locator('[name=quantity]').inputValue(), text);
+          // Die naechste Variante rechnet wieder neu.
+          await s.waehle(100);
+          s.antworten();
+          await s.fertig(100);
+          await s.ruhe();
+          assert.equal(await s.page.locator('[name=quantity]').inputValue(), '18');
+        });
+      }
+    }
+
+    await fall('Im Ladefenster getippt, dann noch einmal umgewaehlt: die Hilfe rechnet neu', {}, async (s) => {
+      await s.waehle(80);
+      await tippe(s, '15');
+      await s.waehle(100);
+      s.antworten();
+      await s.fertig(100);
+      await s.ruhe();
+      assert.equal(await s.page.locator('[name=quantity]').inputValue(), '18');
+    });
+
+    await fall('Plus im Ladefenster ist kein Tippen: die Hilfe rechnet fuer die neue Bahn', {}, async (s) => {
+      await s.waehle(80);
+      await s.page.locator('[name=plus]').tap();
+      s.antworten();
+      await s.fertig(80);
+      await s.ruhe();
+      assert.equal(await s.page.locator('[name=quantity]').inputValue(), '22');
+    });
+
     await fall('ohne laufenden Wechsel bleibt alles wie bisher', {}, async (s) => {
       await s.kauf.tap();
       await s.bis(() => s.gesendet.length);
