@@ -547,6 +547,10 @@
     line-height: 1.25;
   }
 
+  /* Beispielmass unter dem Preis ("z. B. 60 x 90 cm, inkl. Zuschnitt und Pauschale") darf
+     umbrechen, sonst schneidet das Handy es rechts ab. Die Preiszeile bleibt zusammen. */
+  .tp-se__preis .tp-ab-preis__grund { white-space: normal; }
+
   .tp-se__preis .price__sale { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 8px; align-items: baseline; }
   .tp-se__preis .tp-rabatt-badge { display: none; }
   .tp-se__preis .compare-at-price { font-size: var(--tp-fs-xs); font-weight: 400; color: var(--tp-se-muted); }
