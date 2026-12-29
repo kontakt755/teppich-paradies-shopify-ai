@@ -30,7 +30,7 @@ const zeile = ({ key, menge }, i) => `
       <button type="button" name="plus" ref="plusButton" on:click="/increaseQuantity">+</button>
     </cart-quantity-selector-component>
     <button type="button" class="weg" on:click="/onLineItemRemove/${i + 1}">x</button>
-    <div class="hidden" ref="cartItemErrorContainer-${i + 1}"><small ref="cartItemError-${i + 1}"></small></div>
+    <div class="cart-items__error hidden" ref="cartItemErrorContainer-${i + 1}"><small class="cart-item__error-text" ref="cartItemError-${i + 1}"></small></div>
   </td></tr>`;
 const abschnitt = (korb) => `<div id="shopify-section-korb"><cart-items-component data-section-id="korb">
   <span ref="cartItemCount">${korb.length}</span>
