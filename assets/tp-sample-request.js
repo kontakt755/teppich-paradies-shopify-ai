@@ -286,6 +286,9 @@
       beratung: 'Beratungstermin',
       musteranfrage: 'Musteranfrage',
       maler: 'Maleranfrage',
+      // Knopf "Anfrage" der Kontaktleiste am Handy: Betreff setzen und zum
+      // Formular springen, die Nachricht schreibt der Kunde selbst.
+      anfrage: 'Allgemeine Anfrage',
       reklamation: 'Reklamation'
     };
     var thema = params.get('thema');
@@ -331,7 +334,7 @@
     var nachricht = root.querySelector('[data-message-field]');
     if (nachricht && !nachricht.value && thema === 'reklamation') {
       nachricht.value = ['Ich möchte eine Reklamation melden.', 'Was ist nicht in Ordnung: ', 'Betroffene Ware und Maße: '].join('\n');
-    } else if (nachricht && !nachricht.value) {
+    } else if (nachricht && !nachricht.value && thema !== 'anfrage') {
       var zeilen = [];
       if (thema === 'angebot') zeilen.push('Bitte senden Sie mir ein Angebot' + (produkt ? ' für ' + produkt : '') + '.');
       else if (thema === 'beratung') zeilen.push('Ich möchte einen Beratungstermin vereinbaren' + (produkt ? ' zu ' + produkt : '') + '.');

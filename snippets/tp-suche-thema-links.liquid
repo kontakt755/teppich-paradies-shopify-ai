@@ -18,6 +18,7 @@
   assign tp_stl_rein = begriff | replace: '-', ' ' | replace: 'ø', ' ø '
   assign tp_stl_neu = ''
   assign tp_stl_erlaubt = ''
+  assign tp_stl_massreste = ''
   if tp_stl_rein contains 'vorwerk'
     assign tp_stl_erlaubt = 'vorwerk,teppich,teppiche,teppichboden,nach,mass'
     assign tp_stl_neu = 'vorwerk-teppichboden,vorwerk-teppiche-nach-mass'
@@ -52,6 +53,8 @@
     # Die Matten heissen im Titel Sauberlauf- oder Kokosmatte, daher kam "Keine genauen Treffer".
     assign tp_stl_erlaubt = 'fussmatte,fussmatten,schmutzfangmatte,schmutzfangmatten,schmutzfang,matte,matten,turmatte,turmatten,nach,mass'
     assign tp_stl_neu = 'zubehoer-sauberlauf'
+    # Matten gibt es in festen Groessen und nach Mass: ein Mass darf dabeistehen ("fussmatte 60x90").
+    assign tp_stl_massreste = 'x,×,*,mal,cm,cmx,cm×,xcm,×cm,cmxcm,cm×cm,m,mx,m×,xm,×m,mxm,m×m,meter,metern' | split: ','
   elsif tp_stl_rein contains 'kinderteppich' or tp_stl_rein contains 'waschbar' or tp_stl_rein contains 'rund'
     assign tp_stl_erlaubt = 'kinderteppich,kinderteppiche,waschbar,waschbare,waschbarer,waschbaren,rund,runde,runder,runden,rundteppich,rundteppiche,teppich,teppiche,ø,cm,durchmesser'
     if tp_stl_rein contains 'rund'
@@ -75,6 +78,12 @@
       endif
       assign tp_stl_zahl = tp_stl_wort | remove: 'cm'
       assign tp_stl_ohne_ziffern = tp_stl_zahl | remove: '0' | remove: '1' | remove: '2' | remove: '3' | remove: '4' | remove: '5' | remove: '6' | remove: '7' | remove: '8' | remove: '9'
+      if tp_stl_massreste != ''
+        assign tp_stl_rest = tp_stl_wort | remove: '0' | remove: '1' | remove: '2' | remove: '3' | remove: '4' | remove: '5' | remove: '6' | remove: '7' | remove: '8' | remove: '9' | remove: ',' | remove: '.'
+        if tp_stl_rest == '' or tp_stl_massreste contains tp_stl_rest
+          continue
+        endif
+      endif
       if tp_stl_rein contains 'rund' and tp_stl_zahl != '' and tp_stl_ohne_ziffern == ''
         assign tp_stl_durchmesser = tp_stl_zahl
         assign tp_stl_zahlen = tp_stl_zahlen | plus: 1

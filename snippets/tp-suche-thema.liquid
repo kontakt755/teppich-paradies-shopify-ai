@@ -112,6 +112,8 @@
       assign tp_st_erlaubt = 'sisal,sisalteppich,sisalteppiche,sisalteppichboden,sisallaufer,kokos,kokosteppich,kokosteppiche,kokoslaufer,teppich,teppiche,teppichboden,auslegware,auslegeware,auslegteppich,laufer,treppenlaufer,nach,mass,aus,und' | split: ','
     endif
     assign tp_st_farben = 'grau,beige,braun,natur,sand,schwarz,weiss,creme,anthrazit,blau,grun,rot,gelb' | split: ','
+    # Was von einem Mass uebrig bleibt, wenn Ziffern und Komma weg sind (auch in tp-suche-thema-links)
+    assign tp_st_massreste = 'x,×,*,mal,cm,cmx,cm×,xcm,×cm,cmxcm,cm×cm,m,mx,m×,xm,×m,mxm,m×m,meter,metern' | split: ','
     assign tp_st_passt = true
     assign tp_st_mit_farbe = false
     assign tp_st_woerter = tp_st_rein | split: ' '
@@ -124,8 +126,8 @@
         continue
       endif
       if tp_st_mass_erlaubt
-        assign tp_st_ohne_ziffern = tp_st_wort | remove: '0' | remove: '1' | remove: '2' | remove: '3' | remove: '4' | remove: '5' | remove: '6' | remove: '7' | remove: '8' | remove: '9'
-        if tp_st_ohne_ziffern == '' or tp_st_ohne_ziffern == 'x' or tp_st_ohne_ziffern == '×' or tp_st_ohne_ziffern == 'xcm' or tp_st_ohne_ziffern == '×cm' or tp_st_ohne_ziffern == 'cm'
+        assign tp_st_ohne_ziffern = tp_st_wort | remove: '0' | remove: '1' | remove: '2' | remove: '3' | remove: '4' | remove: '5' | remove: '6' | remove: '7' | remove: '8' | remove: '9' | remove: ',' | remove: '.'
+        if tp_st_ohne_ziffern == '' or tp_st_massreste contains tp_st_ohne_ziffern
           continue
         endif
       endif
