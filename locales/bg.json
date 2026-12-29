@@ -9,7 +9,7 @@
  */
 {
   "tp_roll_context": {
-    "skirting_basis": "For a single piece, the suggestion is its perimeter. For multiple pieces, enter the room perimeter you need.",
+    "skirting_basis": "If you used the room helper, the suggestion is your room perimeter; otherwise it is an estimate from the perimeter of your piece. For multiple pieces, enter the room perimeter you need.",
     "length_label": "Length in metres",
     "room_perimeter_label": "Required room perimeter in metres",
     "room_perimeter_hint": "For multiple pieces, the order dimensions do not describe the room perimeter. Please enter the perimeter you need.",

@@ -84,11 +84,82 @@
     assign tp_st_kategorien = 'teppichboden-hochflor,hochflor-teppiche'
   endif
 
+  # Sisal, Kokos, Kunstrasen, Treppenlaeufer (Paket C, 2026-12-23). Die Themenprodukte
+  # ersetzen in der Schnellsuche Shopifys Treffer. Deshalb gilt das Thema nur, wenn
+  # JEDES Wort hier steht. Alles andere ("treppenlaeufer messing", "sisal fussleiste",
+  # "kokosteppich reste", "sisal fliesen", Produktnamen, Tippfehler) bleibt, wie es
+  # ohne diese Regel waere. Keine Woerter ergaenzen, zu denen es eigene Ware gibt.
+  # Mit einem Farbwort nur die Kategorien, damit passende Farben nicht verschwinden.
+  assign tp_st_ohne_produkte = false
+  if tp_st_kategorien == '' or tp_st_kategorien == 'teppichboden'
+    assign tp_st_rein = tp_st_text | replace: '-', ' ' | replace: 'treppen laufer', 'treppenlaufer' | replace: 'treppenteppiche', 'treppenlaufer' | replace: 'treppenteppich', 'treppenlaufer'
+    if tp_st_rein contains 'rasen'
+      assign tp_st_erlaubt = 'kunstrasen,kunstrasenteppich,kunstrasenteppiche,kunstrasenmatte,kunstrasenmatten,rasenteppich,rasenteppiche,teppich,balkon,terrasse,garten,fur,den,die' | split: ','
+    else
+      assign tp_st_erlaubt = 'sisal,sisalteppich,sisalteppiche,sisalteppichboden,sisallaufer,kokos,kokosteppich,kokosteppiche,kokoslaufer,teppich,teppiche,teppichboden,auslegware,auslegeware,auslegteppich,laufer,treppenlaufer,nach,mass,aus,und' | split: ','
+    endif
+    assign tp_st_farben = 'grau,beige,braun,natur,sand,schwarz,weiss,creme,anthrazit,blau,grun,rot,gelb' | split: ','
+    assign tp_st_passt = true
+    assign tp_st_mit_farbe = false
+    assign tp_st_woerter = tp_st_rein | split: ' '
+    for tp_st_wort in tp_st_woerter
+      if tp_st_wort == ''
+        continue
+      endif
+      if tp_st_farben contains tp_st_wort
+        assign tp_st_mit_farbe = true
+        continue
+      endif
+      unless tp_st_erlaubt contains tp_st_wort
+        assign tp_st_passt = false
+        break
+      endunless
+    endfor
+
+    assign tp_st_neu = ''
+    assign tp_st_neu_produkte = ''
+    if tp_st_passt
+      if tp_st_kategorien == 'teppichboden' or tp_st_rein contains 'teppichboden'
+        # Kokosboeden fehlen in teppichboden-sisal meist, dort bleibt alles wie ohne Regel.
+        if tp_st_rein contains 'sisal'
+          unless tp_st_rein contains 'kokos' or tp_st_rein contains 'laufer'
+            assign tp_st_neu = 'teppichboden-sisal,sisal-kokos-teppiche-nach-mass'
+          endunless
+        endif
+      elsif tp_st_rein contains 'laufer'
+        if tp_st_rein contains 'sisal' and tp_st_rein contains 'kokos'
+          assign tp_st_neu = 'laeufer-nach-mass,sisal-kokos-teppiche-nach-mass'
+        elsif tp_st_rein contains 'sisal'
+          assign tp_st_neu = 'sisallaeufer,laeufer-nach-mass'
+        elsif tp_st_rein contains 'kokos'
+          assign tp_st_neu = 'kokoslaeufer,laeufer-nach-mass'
+        elsif tp_st_rein contains 'treppenlaufer'
+          assign tp_st_neu = 'laeufer-nach-mass,teppich-nach-mass,laeuferstangen'
+        endif
+      elsif tp_st_rein contains 'sisal'
+        assign tp_st_neu = 'sisal-kokos-teppiche-nach-mass,teppichboden-sisal'
+      elsif tp_st_rein contains 'kokosteppich' or tp_st_rein contains 'kokos teppich'
+        # Die Kategorie beginnt mit Sisal, deshalb hier nur Kokosware.
+        assign tp_st_neu = 'sisal-kokos-teppiche-nach-mass'
+        assign tp_st_neu_produkte = 'cocora-kokosteppich-nach-mass,cocora-kokoslaeufer-fischgrat-nach-mass,cocora-kokoslaeufer-fischgrat-classic-nach-mass,cocora-kokoslaeufer-gemustert-nach-mass,cocora-kokoslaeufer-panama-nach-mass'
+      elsif tp_st_rein contains 'kunstrasen' or tp_st_rein contains 'rasenteppich'
+        assign tp_st_neu = 'kunstrasen'
+      endif
+    endif
+    if tp_st_neu != ''
+      assign tp_st_kategorien = tp_st_neu
+      if tp_st_mit_farbe
+        assign tp_st_ohne_produkte = true
+      else
+        assign tp_st_produkte = tp_st_neu_produkte
+      endif
+    endif
+  endif
+
   # Vinyl in Holzoptik ("vinyl eiche"): Shopifys Suche zeigt zuerst nur Ware von
   # der Rolle. Nur die Kategorien oben, die Treffer und ihre Reihenfolge bleiben
   # (tp_st_ohne_produkte). Wer Rolle, Klick oder Kleben nennt, hat schon gewaehlt;
   # "weiche" ist kein Holz.
-  assign tp_st_ohne_produkte = false
   assign tp_st_holz = tp_st_text | remove: 'weich'
   if tp_st_kategorien == '' and tp_st_text contains 'vinyl'
     unless tp_st_text contains 'rolle' or tp_st_text contains 'klick' or tp_st_text contains 'kleb'

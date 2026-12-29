@@ -396,6 +396,12 @@
       padding-inline-end: 40px;
     }
 
+    /* Teppich nach Mass: die Materialzeile steht im Preisblock direkt unter dem Titel
+       und lief bei einzeiligen Titeln unter das Herz (Issue 2999). */
+    .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content:has(> .tp-merken-karte) .tp-ab-preis__qualitaet {
+      padding-inline-end: 40px;
+    }
+
     /* Herz in die Ecke: mit 8 px Abstand lag es auf dem Ende der Eigenschaften-
        Zeile ("5 mm Flor"), sobald der Titel nur eine Zeile hat. */
     .tp-kartenraster.product-grid-mobile--large:not([product-grid-view='zoom-out']) .product-card__content > .tp-merken-karte {

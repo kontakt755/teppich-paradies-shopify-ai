@@ -75,7 +75,7 @@
 /* Seit 2026-12-07 (Inhaber: wie Teppichboden) steht das Raster mit allen Massteppichen
    immer da; die Gruppenreihen sind abgeschaltet. Nur ein eingegebenes Mass ersetzt es
    durch die sortierte Rechnerliste. */
-.tp-rechner-aktiv body:has([data-tp-rechner-root]) .product-grid-container .tp-raster-preisangabe { display: none !important; }
+.tp-rechner-aktiv body:has([data-tp-rechner-root]) .product-grid-container :is(.tp-raster-preisangabe, .tp-filterzeile-anzahl) { display: none !important; }
 body:has([data-tp-rechner-root]) .product-grid-container { --padding-block-start: 8px !important; }
 .tp-rechner-aktiv body:has([data-tp-rechner-root]) .product-grid-container { --padding-block-end: 0px !important; }
 /* Rechner springt zur Leiste: Platz fuer den festen Kopf lassen */
