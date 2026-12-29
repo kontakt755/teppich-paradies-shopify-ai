@@ -38,10 +38,12 @@ function warnungHtml(w) {
 
 /**
  * Bestell-Ampel (operations/lib/bestell-ampel.mjs, nur Inhaber): nur, was vom Normalfall abweicht - rot, gelb oder nicht
- * berechenbar. Eine unauffaellige Bestellung bekommt keine Zeile.
+ * berechenbar. Eine unauffaellige Bestellung bekommt keine Zeile, eine nicht gerechnete schon.
  */
-function gewinnHtml(g) {
-  if (!g || (!g.stufe && !g.unbekannt)) return '';
+function gewinnHtml(g, geladen) {
+  // Ohne Ergebnis (z. B. noch nicht bezahlt) nie wie "unauffaellig" aussehen lassen.
+  if (!g) return geladen ? '<p class="muted">Gewinn noch nicht geprüft</p>' : '';
+  if (!g.stufe && !g.unbekannt) return '';
   return g.stufe ? `<p>${ampelPlakette(g.stufe, g.wort)} <span class="muted">${esc(g.titel)}</span></p>` : `<p class="muted" title="${esc(g.titel)}">${esc(g.wort)}</p>`;
 }
 
@@ -74,7 +76,7 @@ export function warenbestellungenBlock({ daten, lesend = false, lieferantName, o
       : z.zahlungsstatus === 'AUTHORIZED' ? 'Zahlung autorisiert' : 'Zahlung prüfen';
     return `<div class="heute-bestellzeile"><div><strong>${esc(z.kundenname || 'Kunde nicht hinterlegt')} · ${esc(z.orderName || 'Bestellung')}</strong>
       <p>Bestellwert ${wert}${zahlung ? ` · <span class="wait-warn">${esc(zahlung)}</span>` : ''} · ${esc(alter)}${a.gemischt ? ' · mit Mustern' : ''}</p>
-      <p>${a.warnung ? `${warnungHtml(a.warnung)} ` : `${esc(a.stand)} · `}${esc(weiterText(a))}${wege(a)}</p>${gewinnHtml(ampel.get(z.orderId))}</div>
+      <p>${a.warnung ? `${warnungHtml(a.warnung)} ` : `${esc(a.stand)} · `}${esc(weiterText(a))}${wege(a)}</p>${gewinnHtml(ampel.get(z.orderId), Boolean(gewinn?.verfuegbar))}</div>
       <a class="btn btn-sm${!lesend && i === erste ? ' btn-primary' : ''}" href="${esc(ziel)}">${lesend || a.wartet ? 'Bestellung ansehen' : 'Bestellung bearbeiten'}</a></div>`;
   };
   return `<section class="heute-geschaeft" aria-labelledby="heuteWarenbestellungen"><div class="heute-geschaeft-kopf">

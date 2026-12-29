@@ -5173,7 +5173,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
 
     /**
      * Bestell-Ampel auf "Heute" (operations/lib/bestell-ampel.mjs): geschaetzter Deckungsbeitrag je Warenbestellung der
-     * letzten `tage` Tage. Dieselbe Rechnung und dieselbe Rollenregel wie die Ansicht "Onlineshop". Nur lesen.
+     * letzten `tage` Tage und jeder noch offenen. Dieselbe Rechnung und dieselbe Rollenregel wie die Ansicht "Onlineshop". Nur lesen.
      * probe: jede Bestellung wie am Tag ihres Eingangs - ohne eigenen Beleg, ohne Auftragsstand, Belegpreise nur aus
      * frueheren Bestellungen (npm run -s bestell-ampel -- --probe).
      */
@@ -5185,7 +5185,9 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const g = this._gewinnGrundlage();
       if (!g.k.modell) return { verfuegbar: false, hinweis: g.k.hinweis };
       const ab = g.jetzt.getTime() - tage * 86400000;
-      const { zeilen } = g.rechne({ nur: a => Date.parse(a.datum) >= ab, probe });
+      // Offene Bestellungen immer, auch aeltere: sie stehen weiter auf "Heute".
+      const offen = a => { const o = g.roh.get(a.id); return Boolean(o) && !o.cancelledAt && o.displayFulfillmentStatus !== 'FULFILLED'; };
+      const { zeilen } = g.rechne({ nur: a => Date.parse(a.datum) >= ab || offen(a), probe });
       const antwort = { verfuegbar: true, bestellungen: zeilen.map(ampelFuer) };
       ampelStand = { schluessel, am: now().getTime(), antwort };
       return antwort;

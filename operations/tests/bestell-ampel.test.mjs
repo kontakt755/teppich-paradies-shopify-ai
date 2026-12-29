@@ -65,14 +65,41 @@ test('Festpreis-Zeile: Menge 1 ist ein ganzer Teppich - Einkauf nach Mass, nicht
   assert.deepEqual([d.ekSumme, d.offen], [60, []]);
 });
 
-test('Mindestpreis: berechnete Menge ueber dem Mass ist rechenbar, Einkauf bleibt das Mass', () => {
-  const props = { 'Maße': '50 × 80 cm', Mindestpreis: 'angewendet' };
-  const mp = masspruefung({ props, quantity: 91, hundertstel: true });
-  assert.deepEqual([mp.status, mp.soll, mp.mindestpreis], ['ok', 40, true]);
-  const klein = { ausfuehrung: ['Fertigmaß: 50 × 80 cm (Rechteck)', 'Einfassung: Gekettelt, umlaufend 2,60 m, Garn Ton in Ton'], mengeBestellt: 91 };
-  assert.deepEqual(einkauf(teppich({ ...klein, masspruefung: mp })).offen, []);
-  assert.equal(einkauf(teppich({ ...klein, masspruefung: mp })).ekSumme, 4);
-  assert.match(einkauf(teppich({ ...klein, masspruefung: { ...mp, mindestpreis: undefined } })).offen[0], /passt nicht zum Fertigmaß/, 'ohne Kennzeichen weiter unbekannt');
+test('Belegpreis einer Festpreis-Zeile gilt je m² und haelt beide Verkaufsarten rechenbar', () => {
+  const alt = teppich({ mengeBestellt: 600, masspruefung: { status: 'ok', einheit: '× 0,01 m²' } });
+  const fest = teppich({ mengeBestellt: 1, masspruefung: { status: 'ok', soll: 1, einheit: '', ist: 1 } });
+  const auftraege = [auftrag('#1', '2099-01-01', [alt]), auftrag('#2', '2099-02-01', [fest])];
+  const z = ekAusBelegen({ auftraege, kaeufe: { '#1': beleg(80, { qm_berechnet: 8 }), '#2': beleg(96, { qm_berechnet: 8 }) } });
+  assert.deepEqual(z.map(x => [x.bezug, x.ek_bezug, x.quelle]), [['m²', 12, 'Beleg zu #2']]);
+  const ek = ekErgaenzen({ verfuegbar: true, zeilen: new Map(), handles: new Map() }, z);
+  for (const p of [alt, fest]) {
+    const d = bestellWarnung({ auftrag: auftrag('#9', '2099-03-01', [p]), kosten: KOSTEN, ek, tarif: null, jetzt: new Date('2099-03-02'), immer: true }).details;
+    assert.deepEqual([d.ekBekannt, d.ekSumme], [true, 72]);
+  }
+});
+
+test('Ein Stueckbeleg verdraengt nie einen Preis je m²', () => {
+  const stueck = pos({ mengeBestellt: 1, masspruefung: { status: '', einheit: '' } });
+  const z = ekAusBelegen({ auftraege: [auftrag('#1', '2099-01-01', [pos()]), auftrag('#2', '2099-02-01', [stueck])], kaeufe: { '#1': beleg(120), '#2': beleg(80) } });
+  assert.deepEqual(z.map(x => [x.bezug, x.ek_bezug]), [['m²', 10]]);
+});
+
+test('Belegpreis laesst den Ersatzpreis "alle Varianten gleich teuer" stehen', () => {
+  const l = (artikelnummer, ek_bezug) => ({ artikelnummer, handle: 'test', bezug: 'm²', vk_einheit: 'm²', ek_bezug, ek_vk_einheit: ek_bezug, sicherheit: ek_bezug ? 'belegt' : 'offen', variante: '' });
+  const liste = [l('ROT', 5), l('BLAU', 5), l('GRUEN', null)];
+  const ek = ekErgaenzen({ verfuegbar: true, zeilen: new Map(liste.map(z => [z.artikelnummer, [z]])), handles: new Map([['test', liste]]) }, [{ ...l('GRUEN', 6), sicherheit: 'abgeleitet' }]);
+  const summe = id => bestellWarnung({ auftrag: auftrag('#9', '2099-03-01', [pos({ grosshaendlerId: id, sku: id })]), kosten: KOSTEN, ek, tarif: null, jetzt: new Date('2099-03-02'), immer: true }).details.ekSumme;
+  assert.equal(summe('GRUEN'), 60, 'eigener Beleg');
+  assert.equal(summe('GELB'), 50, 'Farbe ohne Preis: Ersatzpreis der Liste');
+});
+
+test('Mindestpreis: rechenbar nur mit genau der Flaeche, die der Shop fuer einen Teppich berechnet', () => {
+  const props = { 'Maße': '50 × 80 cm', Mindestpreis: 'angewendet', 'Fläche (abgerechnet)': '0,91 m² (Mindestpreis, gewünscht 0,40 m²)' };
+  const klein = (menge, p = props) => einkauf(teppich({ ausfuehrung: ['Fertigmaß: 50 × 80 cm (Rechteck)', 'Einfassung: Gekettelt, umlaufend 2,60 m, Garn Ton in Ton'], mengeBestellt: menge, masspruefung: masspruefung({ props: p, quantity: menge, hundertstel: true }) }));
+  assert.deepEqual([klein(91).offen, klein(91).ekSumme], [[], 4]);
+  assert.match(klein(182).offen[0], /passt nicht zum Fertigmaß/, 'zwei Teppiche in einer Zeile');
+  assert.match(klein(91, { 'Maße': '50 × 80 cm' }).offen[0], /passt nicht zum Fertigmaß/, 'ohne Kennzeichen');
+  assert.match(klein(91, { ...props, 'Fläche (abgerechnet)': '' }).offen[0], /passt nicht zum Fertigmaß/, 'ohne abgerechnete Fläche');
 });
 
 test('gewinnJeKauf nennt den Teil, der nur aus einer Annahme stammt; ein Beleg hat keinen', () => {

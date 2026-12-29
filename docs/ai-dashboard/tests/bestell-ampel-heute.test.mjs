@@ -22,9 +22,29 @@ test('Heute: rot und offen stehen an der Bestellung, Unauffaelliges nicht, Verde
   for (const leer of [null, { verfuegbar: false, nurInhaber: true }]) assert.equal(warenbestellungenBlock({ daten, gewinn: leer }), ohne);
 });
 
+test('Heute: nicht gerechnete Bestellung (z. B. unbezahlt) steht als ungeprueft da, nicht still', () => {
+  const html = warenbestellungenBlock({ daten, gewinn: { verfuegbar: true, bestellungen: [g(1), g(2), g(3), g(4)] } });
+  assert.equal(html.match(/Gewinn noch nicht geprüft/g)?.length, 1, 'nur #T5 unter den fuenf sichtbaren');
+});
+
 test('API: ohne Recht keine Betraege, ohne Bestelldaten ein Hinweis', async () => {
   const { createApi } = await import('../../../scripts/dashboard-api.mjs');
   const api = createApi({ privatDirPath: PRIVAT_DIR });
   assert.equal(api.bestellAmpel({ rolle: 'mitarbeiter', name: 'Mona' }).nurInhaber, true);
   assert.equal(api.bestellAmpel(null).verfuegbar, false);
+});
+
+test('API: offene Bestellung bleibt nach 45 Tagen dabei, versendete faellt heraus, unbezahlte fehlt', async () => {
+  const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+  const { createApi } = await import('../../../scripts/dashboard-api.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-ampel-'));
+  const geld = x => ({ shopMoney: { amount: String(x), currencyCode: 'EUR' } });
+  const o = (n, versand, zahlung) => ({ id: `gid://shopify/Order/${n}`, name: `#T${n}`, createdAt: '2099-01-01T10:00:00Z', cancelledAt: null, test: false, tags: [], displayFinancialStatus: zahlung, displayFulfillmentStatus: versand,
+    totalPriceSet: geld(119), currentTotalPriceSet: geld(119), currentTotalTaxSet: geld(19), fulfillments: [],
+    lineItems: { nodes: [{ id: `gid://shopify/LineItem/${n}`, title: 'Testkleber', quantity: 1, currentQuantity: 1, sku: 'T-1', customAttributes: [], originalUnitPriceSet: geld(119), discountedUnitPriceSet: geld(119), product: { handle: 'testkleber', title: 'Testkleber', productType: 'Zubehör', tags: [] }, variant: { id: 'gid://shopify/ProductVariant/1', title: 'Default Title' } }] } });
+  fs.mkdirSync(path.join(dir, 'bestelluebersicht'));
+  fs.writeFileSync(path.join(dir, 'bestelluebersicht', 'orders.json'), JSON.stringify({ erstellt: '2099-06-01T10:00:00Z', orders: [o(1, 'UNFULFILLED', 'PAID'), o(2, 'FULFILLED', 'PAID'), o(3, 'UNFULFILLED', 'PENDING')] }));
+  const r = createApi({ privatDirPath: dir, now: () => new Date('2099-06-01T10:00:00Z') }).bestellAmpel(null);
+  assert.deepEqual(r.bestellungen.map(b => b.name), ['#T1']);
+  fs.rmSync(dir, { recursive: true, force: true });
 });

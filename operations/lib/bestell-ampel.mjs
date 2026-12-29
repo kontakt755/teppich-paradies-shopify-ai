@@ -8,6 +8,7 @@
  * Nur ein Hinweis: sperrt nichts, aendert keinen Preis, sendet nichts. Betraege sieht nur, wer den Onlineshop sehen darf
  * (darfOnlineshop). Reine Funktionen, keine Werte im Repository.
  */
+import { verkaufteFlaeche } from './bestellwarnung.mjs';
 
 /** Gelb unter 15 % oder unter 20 Euro, rot bei Verlust. Betriebliche Annahme, keine Vorgabe des Inhabers. */
 export const AMPEL_GRENZEN = Object.freeze({ quote: 0.15, euro: 20 });
@@ -15,7 +16,6 @@ export const AMPEL_GRENZEN = Object.freeze({ quote: 0.15, euro: 20 });
 const r2 = x => Math.round((x + Number.EPSILON) * 100) / 100;
 const istZahl = x => typeof x === 'number' && Number.isFinite(x);
 const summe = l => l.reduce((a, b) => a + b, 0);
-const FLAECHE = new Set(['m²', '× 0,01 m²']);
 const gueltig = id => typeof id === 'string' && id.trim() !== '' && id !== 'UNGEKLAERT';
 
 /**
@@ -34,8 +34,11 @@ export function ekAusBelegen({ auftraege = [], kaeufe = {}, ekAufschlag = {} }) 
     const ware = (a.positionen ?? []).filter(p => !p.istMuster && !p.eigenleistung && Number(p.mengeBestellt) > 0 && p.masspruefung?.status !== 'bestand');
     const p = ware[0];
     if (!p || !gueltig(p.grosshaendlerId) || new Set(ware.map(x => x.grosshaendlerId)).size !== 1) continue;
-    const flaeche = FLAECHE.has(p.masspruefung?.einheit);
-    if (ware.some(x => FLAECHE.has(x.masspruefung?.einheit) !== flaeche)) continue;
+    // Wie im Einkauf: auch eine Festpreis-Zeile (Menge 1 = ein Teppich mit Fertigmass) ist Flaechenware.
+    const flaeche = verkaufteFlaeche(p) !== null;
+    if (ware.some(x => (verkaufteFlaeche(x) !== null) !== flaeche)) continue;
+    // Ein Stueckpreis verdraengt nie einen Preis je m²: mit ihm waere derselbe Boden nicht mehr rechenbar.
+    if (!flaeche && je.get(p.grosshaendlerId)?.bezug === 'm²') continue;
     const menge = flaeche ? Number(b.qm_berechnet) : summe(ware.map(x => Number(x.mengeBestellt)));
     if (!(menge > 0)) continue;
     // Der Belegpreis enthaelt den Lieferantenaufschlag schon; mengeUndEinkauf() rechnet ihn wieder drauf.
@@ -54,12 +57,14 @@ export function ekErgaenzen(ek, belegZeilen = []) {
   const zeilen = new Map(ek.zeilen);
   const handles = new Map(ek.handles ?? []);
   const hatPreis = z => z.sicherheit !== 'offen' && (istZahl(z.ek_bezug) || istZahl(z.ek_vk_einheit));
+  const vergeben = new Set([...handles].filter(([, l]) => l.some(hatPreis)).map(([h]) => h));
   for (const z of belegZeilen) {
     const da = zeilen.get(z.artikelnummer) ?? [];
     if (da.some(hatPreis)) continue;
     zeilen.set(z.artikelnummer, [...da, z]);
-    // Andere Farbe desselben Bodens kostet je m² dasselbe; Stueckware (80 oder 120 cm breit) nicht.
-    if (z.handle && z.bezug === 'm²') handles.set(z.handle, [...(handles.get(z.handle) ?? []), z]);
+    // Andere Farbe desselben Bodens kostet je m² dasselbe; Stueckware (80 oder 120 cm breit) nicht. Nennt die Liste
+    // fuer das Produkt schon Preise, bleibt es dabei: ein abweichender Belegpreis naehme den uebrigen Farben den Ersatzpreis.
+    if (z.handle && z.bezug === 'm²' && !vergeben.has(z.handle)) handles.set(z.handle, [...(handles.get(z.handle) ?? []), z]);
   }
   return { ...ek, zeilen, handles };
 }

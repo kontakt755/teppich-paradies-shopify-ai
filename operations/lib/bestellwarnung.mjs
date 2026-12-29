@@ -113,7 +113,7 @@ export function leseLieferkosten(stammdatenDatei) {
 // ------------------------------------------------------------------ Einkauf und Menge je Position
 
 /** Verkaufte Flaeche in m², wenn die Position nach Flaeche verkauft wird; sonst null. */
-function verkaufteFlaeche(p) {
+export function verkaufteFlaeche(p) {
   const einheit = p.masspruefung?.einheit;
   if (einheit === 'm²') return Number(p.mengeBestellt);
   if (einheit === '× 0,01 m²') return Number(p.mengeBestellt) / 100;
@@ -182,8 +182,9 @@ function mengePasstZumMass(p, masse) {
   const flaeche = masse.breite * masse.laenge / 1e4;
   // Volle m² rundet der Shop auf; bei 0,01 m² kann eine Einheit im Zuschnitt stecken (resolve.mjs).
   const erwartet = p.masspruefung?.einheit === 'm²' ? Math.ceil(flaeche - 1e-9) : flaeche;
-  // Mindestpreis: mehr berechnet als gemessen ist Absicht, eingekauft wird das Mass.
-  if (p.masspruefung?.mindestpreis && verkauft >= erwartet) return true;
+  // Mindestpreis: mehr berechnet als gemessen ist Absicht, eingekauft wird das Mass - aber nur genau die Flaeche, die
+  // der Shop fuer EINEN Teppich berechnet hat. Die doppelte Menge koennten zwei Teppiche sein: dann keine Zahl.
+  if (istZahl(p.masspruefung?.mindestpreisM2)) return p.masspruefung.mindestpreisM2 >= flaeche - 0.02 && Math.abs(verkauft - p.masspruefung.mindestpreisM2) <= 0.02;
   return Math.abs(verkauft - erwartet) <= 0.02;
 }
 
