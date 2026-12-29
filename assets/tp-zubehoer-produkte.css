@@ -185,7 +185,7 @@
 
   /* Platz fuer das Herz rechts oben (44 px) */
   .tp-zubehoer-produkte--teppich-gruppe .product-card__content:has(> .tp-merken-karte) > :is(.tp-card-title__linie, a.contents),
-  .tp-zubehoer-produkte--teppich-gruppe .product-card__content:has(> .tp-merken-karte) > a.contents > * {
+  .tp-zubehoer-produkte--teppich-gruppe .product-card__content:has(> .tp-merken-karte) > a.contents > :where(.text-block) {
     padding-inline-end: 40px;
   }
 
