@@ -101,6 +101,8 @@ const seite = (weg, kurzeFrist) => `<!doctype html><html lang="de"><head><meta c
   <script>window.Theme={routes:{},translations:{}};window.Shopify={};window.ereignisse=[];
   const warte=window.setTimeout;window.setTimeout=(f,ms,...a)=>warte(f,ms>=2500?300:ms,...a);
   ${kurzeFrist ? 'const frist=AbortSignal.timeout;AbortSignal.timeout=()=>frist.call(AbortSignal,1000);' : ''}
+  // Knopf und Meldung wechseln nach 300 ms zurueck: mitschreiben statt im richtigen Augenblick hinsehen.
+  window.texte=[];new MutationObserver(()=>document.querySelectorAll('${WEGE[weg].knopf},${WEGE[weg].meldung ?? WEGE[weg].knopf}').forEach((n)=>window.texte.push(n.textContent))).observe(document,{subtree:true,childList:true,characterData:true});
   for(const e of ['cart:update','cart:error','tp:rechner-warenkorb'])document.addEventListener(e,()=>window.ereignisse.push(e));</script></head>
   <body><main><div class="shopify-section">${WEGE[weg].html()}</div></main></body></html>`;
 
@@ -108,12 +110,14 @@ const pfad = (typ) => { try { const p = typ.executablePath(); return fs.existsSy
 const BROWSER = [['Chromium', chromium, resolveBrowserExecutable({ playwrightChromium: chromium }).executablePath], ['WebKit', webkit, pfad(webkit)]];
 
 for (const [name, typ, executablePath] of BROWSER) {
-  test(`Einlegen ohne Doppelkauf (${name})`, { skip: executablePath ? false : 'Browser nicht vorhanden' }, async (t) => {
+  test(`Einlegen ohne Doppelkauf (${name})`, { skip: executablePath ? false : 'Browser nicht vorhanden', concurrency: 4 }, async (t) => {
     const browser = await typ.launch({ executablePath });
     t.after(() => browser.close());
 
+    // Vier Faelle zugleich: Die Safari-Pruefung auf GitHub endet nach 7 Minuten.
+    const faelle = [];
     // antworten je /cart/add.js: { art, gespeichert }. art: 502, netz, haengt, 422, sonst Erfolg.
-    const fall = (weg, titel, antworten, ablauf, vorher = []) => t.test(`${weg}: ${titel}`, async () => {
+    const fall = (weg, titel, antworten, ablauf, vorher = []) => faelle.push(t.test(`${weg}: ${titel}`, async () => {
       const W = WEGE[weg];
       const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
       page.setDefaultTimeout(6000);
@@ -153,13 +157,22 @@ for (const [name, typ, executablePath] of BROWSER) {
         return route.fulfill({ status: 404, body: '' });
       });
       const knopf = page.locator(W.knopf);
-      s.meldung = () => page.locator(W.meldung ?? W.knopf).textContent();
       s.hinweis = () => page.locator('[data-cta-hint]').textContent();
-      s.erfolg = async () => (W.wechselt ? page.waitForURL('**/cart') : assert.match(await knopf.textContent(), /^Im Warenkorb$|m² hinzugefügt$/));
+      // Text am Knopf oder in der Meldung seit dem letzten Klick
+      s.zeigt = async (text) => {
+        let texte = [];
+        for (let i = 0; i < 60; i++) {
+          texte = await page.evaluate(() => window.texte);
+          if (texte.some((x) => text.test(x))) return;
+          await page.waitForTimeout(50);
+        }
+        assert.fail(`${text} nicht gezeigt, sondern ${JSON.stringify([...new Set(texte)])}`);
+      };
+      s.erfolg = () => (W.wechselt ? page.waitForURL('**/cart') : s.zeigt(/^Im Warenkorb$|m² hinzugefügt$/));
       // Klick wie im Fenster des Kunden; danach warten, bis der Knopf nicht mehr laedt.
       s.klick = async () => {
         await page.waitForFunction((sel) => { const k = document.querySelector(sel); return k && !k.disabled && !k.tpGesperrt && k.getAttribute('aria-disabled') !== 'true'; }, W.knopf);
-        await knopf.evaluate((k) => k.click());
+        await knopf.evaluate((k) => { window.texte = []; k.click(); });
         await page.waitForFunction(([sel, meldung]) => {
           const k = document.querySelector(sel);
           return !k || (/Wird hinzugefügt/.test(k.textContent) === false && (!meldung || !k.disabled || /Im Warenkorb/.test(k.textContent) || document.querySelector(meldung).textContent !== ''));
@@ -173,12 +186,12 @@ for (const [name, typ, executablePath] of BROWSER) {
         await ablauf(s, W);
         assert.deepEqual(fehler, []);
       } finally { await page.close(); }
-    });
+    }));
 
     for (const [weg, W] of Object.entries(WEGE)) {
       const texte = W.texte ?? (W.meldung ? DARUNTER : AM_KNOPF);
       for (const art of ['502', 'netz', 'haengt']) {
-        await fall(weg, `${art}, aber gespeichert: liegt einmal im Warenkorb, nichts wird erneut gesendet`, [{ art, gespeichert: true }], async (s) => {
+        fall(weg, `${art}, aber gespeichert: liegt einmal im Warenkorb, nichts wird erneut gesendet`, [{ art, gespeichert: true }], async (s) => {
           await s.klick();
           assert.equal(s.gesendet, 1);
           assert.equal(s.menge(), 1);
@@ -186,15 +199,15 @@ for (const [name, typ, executablePath] of BROWSER) {
             await s.erfolg();
             if (!W.wechselt) assert.equal(await s.ereignisse('cart:update'), 1);
           } else {
-            assert.match(await s.meldung(), texte.pruefen);
+            await s.zeigt(texte.pruefen);
             assert.equal(await s.ereignisse('cart:error'), 1);
           }
         });
       }
 
-      await fall(weg, '502 und erst danach gespeichert: der zweite Klick sendet nicht', [{ art: '502' }], async (s) => {
+      fall(weg, '502 und erst danach gespeichert: der zweite Klick sendet nicht', [{ art: '502' }], async (s) => {
         await s.klick();
-        assert.match(await s.meldung(), texte.erneut);
+        await s.zeigt(texte.erneut);
         s.nachholen();
         await s.klick();
         assert.equal(s.menge(), 1);
@@ -203,7 +216,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       });
 
       // Pruefung PR 3684: Der bewusste Zweitkauf galt als der alte Versuch, "hinzugefuegt" ohne zu senden.
-      if (!W.einmalig) await fall(weg, '502, spaeter gespeichert und geklaert: der bewusste Zweitkauf wird gesendet', [{ art: '502' }], async (s) => {
+      if (!W.einmalig) fall(weg, '502, spaeter gespeichert und geklaert: der bewusste Zweitkauf wird gesendet', [{ art: '502' }], async (s) => {
         await s.klick();
         s.nachholen();
         await s.klick();
@@ -218,13 +231,13 @@ for (const [name, typ, executablePath] of BROWSER) {
       // Zurueck-Geste aus dem Warenkorb oder Warenkorb-Fenster geoeffnet: Der Kunde weiss, was darin liegt.
       if (!W.einmalig) for (const [wie, ansehen] of [['Zurueck aus dem Warenkorb', () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))],
         ['Warenkorb-Fenster geoeffnet', () => { const d = document.createElement('div'); d.innerHTML = '<cart-items-component></cart-items-component>'; document.body.append(d); d.dispatchEvent(new CustomEvent('dialog:open')); }]]) {
-        await fall(weg, `502, spaeter gespeichert, ${wie}: fragen statt bestaetigen, dann senden`, [{ art: '502' }], async (s) => {
+        fall(weg, `502, spaeter gespeichert, ${wie}: fragen statt bestaetigen, dann senden`, [{ art: '502' }], async (s) => {
           await s.klick();
           s.nachholen();
           await s.page.evaluate(ansehen);
           await s.klick();
           assert.equal(s.gesendet, 1);
-          assert.match(await s.meldung(), texte.pruefen);
+          await s.zeigt(texte.pruefen);
           await s.klick();
           if (W.fragtNach) await s.klick();
           assert.equal(s.gesendet, 2);
@@ -232,40 +245,40 @@ for (const [name, typ, executablePath] of BROWSER) {
         });
       }
 
-      if (W.einmalig) await fall(weg, '502 und erst danach gespeichert: die Karte ist danach gesperrt', [{ art: '502' }], async (s) => {
+      if (W.einmalig) fall(weg, '502 und erst danach gespeichert: die Karte ist danach gesperrt', [{ art: '502' }], async (s) => {
         await s.klick();
         s.nachholen();
         await s.klick();
-        assert.match(await s.meldung(), /liegt inzwischen schon im Warenkorb/);
+        await s.zeigt(/liegt inzwischen schon im Warenkorb/);
         assert.equal(await s.page.locator('[data-sample-color="Natur"] input').isDisabled(), true);
         assert.equal(s.gesendet, 1);
       });
 
-      await fall(weg, '502 und nicht gespeichert: der zweite Klick legt ein', [{ art: '502' }], async (s) => {
+      fall(weg, '502 und nicht gespeichert: der zweite Klick legt ein', [{ art: '502' }], async (s) => {
         await s.klick();
-        assert.match(await s.meldung(), texte.erneut);
+        await s.zeigt(texte.erneut);
         await s.klick();
         assert.equal(s.gesendet, 2);
         assert.equal(s.menge(), 1);
         await s.erfolg();
       });
 
-      await fall(weg, 'Warenkorb nicht lesbar: nichts senden, bis er es wieder ist', [{ art: '502', gespeichert: true }], async (s) => {
+      fall(weg, 'Warenkorb nicht lesbar: nichts senden, bis er es wieder ist', [{ art: '502', gespeichert: true }], async (s) => {
         s.korbZu = true;
         await s.klick();
         await s.klick();
         assert.equal(s.menge(), 1);
         assert.equal(s.gesendet, 1);
-        assert.match(await s.meldung(), texte.zu);
+        await s.zeigt(texte.zu);
         s.korbZu = false;
         await s.klick();
         assert.equal(s.gesendet, 1);
         assert.equal(s.menge(), 1);
       });
 
-      await fall(weg, '422: Grund zeigen, der naechste Klick sendet wieder', [{ art: '422' }], async (s) => {
+      fall(weg, '422: Grund zeigen, der naechste Klick sendet wieder', [{ art: '422' }], async (s) => {
         await s.klick();
-        assert.match(await s.meldung(), texte.abgelehnt);
+        await s.zeigt(texte.abgelehnt);
         await s.klick();
         assert.equal(s.gesendet, 2);
         assert.equal(s.menge(), 1);
@@ -273,7 +286,7 @@ for (const [name, typ, executablePath] of BROWSER) {
 
       if (W.einmalig) continue; // jedes Muster nur einmal, die Seite sperrt es selbst
 
-      await fall(weg, 'nach einem Erfolg geht dieselbe Bestellung bewusst noch einmal', [], async (s) => {
+      fall(weg, 'nach einem Erfolg geht dieselbe Bestellung bewusst noch einmal', [], async (s) => {
         await s.klick();
         if (W.wechselt) await s.auf();
         await s.klick();
@@ -282,7 +295,7 @@ for (const [name, typ, executablePath] of BROWSER) {
         assert.equal(s.menge(), 2);
       });
 
-      await fall(weg, 'nach geklaertem 502 geht dieselbe Bestellung bewusst noch einmal', [{ art: '502', gespeichert: true }], async (s) => {
+      fall(weg, 'nach geklaertem 502 geht dieselbe Bestellung bewusst noch einmal', [{ art: '502', gespeichert: true }], async (s) => {
         await s.klick();
         await s.klick();
         if (W.fragtNach) await s.klick();
@@ -291,12 +304,13 @@ for (const [name, typ, executablePath] of BROWSER) {
       });
     }
 
-    await fall('Unterlage', 'lag schon eine im Warenkorb, 502 und nicht gespeichert: keine Erfolgsmeldung', [{ art: '502' }], async (s) => {
+    fall('Unterlage', 'lag schon eine im Warenkorb, 502 und nicht gespeichert: keine Erfolgsmeldung', [{ art: '502' }], async (s) => {
       await s.klick();
-      assert.match(await s.meldung(), AM_KNOPF.pruefen);
+      await s.zeigt(AM_KNOPF.pruefen);
       await s.klick();
       assert.equal(s.gesendet, 2);
       assert.equal(s.menge(), 2);
     }, [{ variant_id: 1, quantity: 1, properties: null }]);
+    await Promise.all(faelle);
   });
 }
