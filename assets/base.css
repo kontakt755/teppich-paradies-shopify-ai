@@ -4337,3 +4337,46 @@ product-recommendations:has([data-has-recommendations='false']) {
     font-size: var(--tp-fs-xs);
   }
 }
+
+/* Drucken (Kontakt, Produktseite): Shopify bindet die gesammelten Styles aller
+   {% stylesheet %}-Bloecke (styles.css) mit media="screen" ein. Im Druck fehlen
+   sie, Symbole ohne feste Groesse fuellten ganze Seiten (Kontakt: 35 Seiten).
+   Deshalb hier: Rahmen der Seite ausblenden, Symbole und Bilder begrenzen. */
+@media print {
+  @page {
+    margin: 1.5cm;
+  }
+
+  #header-group,
+  footer,
+  .skip-to-content-link,
+  .tp-sticky,
+  .sticky-add-to-cart,
+  .tp-nach-oben,
+  .tp-karte,
+  slideshow-arrows,
+  slideshow-controls,
+  slideshow-slide[aria-hidden='true'],
+  product-recommendations,
+  .tp-za,
+  #shopify-pc__banner,
+  #shopify-pc__prefs,
+  #PBarNextFrameWrapper,
+  dialog,
+  iframe,
+  video {
+    display: none !important;
+  }
+
+  svg {
+    max-width: 24px;
+    max-height: 24px;
+  }
+
+  main img {
+    width: auto !important;
+    height: auto !important;
+    max-width: 7cm;
+    max-height: 7cm;
+  }
+}
