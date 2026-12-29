@@ -789,6 +789,16 @@
     margin-bottom: var(--margin-lg);
   }
 
+  /* Handy: die Mengenzeile darf unter dem Preis bis zum Rand laufen, sonst bricht "Zum Produkt" um (Issue 2996) */
+  @media screen and (max-width: 749px) {
+    .cart-items__table-row {
+      grid-template-areas:
+        'media details price'
+        'media quantity quantity'
+        'media error error';
+    }
+  }
+
   .cart-items__table-row:has(.tp-cart-menge[data-tp-service='1']) {
     margin-inline-start: 8px;
     padding-inline-start: 10px;
