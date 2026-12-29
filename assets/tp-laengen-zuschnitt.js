@@ -777,11 +777,16 @@
       cta.disabled = true;
       cta.textContent = 'Wird hinzugefügt …';
       warenkorb.hidden = true;
-      fetch('/cart/add.js', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(zeile)
-      })
+      var legen = function (signal) {
+        return fetch('/cart/add.js', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify(zeile),
+          signal: signal
+        });
+      };
+      // Ungewisse Antwort: erst im Warenkorb nachsehen (assets/tp-einlegen.js).
+      (window.TPEinlegen ? window.TPEinlegen(zeile, legen) : legen())
         .then(function (r) { if (!r.ok) return ablehnung(r); return r.json(); })
         .then(function (item) {
           // Messung (snippets/tp-funnel-events.liquid): nur dieser Zugang, egal wie spaet.
@@ -810,9 +815,10 @@
         .catch(function (err) {
           inFlight = false;
           var grund = err && err.grund;
-          cta.textContent = grund ? 'Nicht hinzugefügt' : 'Nicht hinzugefügt – erneut versuchen';
+          cta.textContent = grund ? err.knopf || 'Nicht hinzugefügt' : 'Nicht hinzugefügt – erneut versuchen';
           cta.classList.add('is-error');
           if (grund) { cta.disabled = false; grundZeigen(cta, grund); }
+          if (err && err.knopf) warenkorb.hidden = false;
           clearTimeout(resetTimer);
           resetTimer = setTimeout(function () { cta.classList.remove('is-error'); grundZeigen(cta, ''); zeigen(); }, grund ? 8000 : 3000);
         });

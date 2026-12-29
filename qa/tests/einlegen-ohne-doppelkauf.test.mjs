@@ -1,0 +1,233 @@
+// Eigene Rechner (Laeufer, Matte nach Mass, Rolle, Unterlage zum Mass): Antwortet der Shop
+// beim Einlegen mit 502, bricht das Netz ab oder kommt nichts, kann der Artikel trotzdem im
+// Warenkorb liegen. "Erneut versuchen" sendete bis 29.12.2026 blind noch einmal und legte ihn
+// doppelt ein (assets/tp-einlegen.js). Echte Bloecke und Skripte in Chromium und WebKit; der
+// Shop ist eine Attrappe, die gleiche Zeilen wie Shopify zusammenlegt.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import test from 'node:test';
+import { Liquid } from 'liquidjs';
+import { chromium, webkit } from 'playwright-core';
+import { resolveBrowserExecutable } from '../browser-resolver.mjs';
+
+const WURZEL = new URL('../../', import.meta.url);
+const lies = (datei) => fs.readFileSync(new URL(datei, WURZEL), 'utf8');
+const js = fs.readdirSync(new URL('assets/', WURZEL)).filter((f) => f.endsWith('.js'));
+const importmap = JSON.stringify({ imports: Object.fromEntries(js.map((f) => [`@theme/${f.slice(0, -3)}`, `/assets/${f}`])) });
+
+// Nur was liquidjs nicht kennt, kommt weg; ein paar Beigaben ohne Kaufwirkung bleiben leer.
+const putzen = (text) => ['doc', 'stylesheet', 'schema', 'javascript']
+  .reduce((t, tag) => t.replace(new RegExp(`{%-?\\s*${tag}\\s*-?%}[\\s\\S]*?{%-?\\s*end${tag}\\s*-?%}`, 'g'), ''), text)
+  .replace(/{%-?\s*style\s*-?%}/g, '<style>').replace(/{%-?\s*endstyle\s*-?%}/g, '</style>')
+  .replace(/{%-?\s*(content_for|sections?|layout)\b[\s\S]*?-?%}/g, '')
+  .replace(/{%-?\s*form\b[\s\S]*?-?%}/g, '<form>').replace(/{%-?\s*endform\s*-?%}/g, '</form>');
+const leer = new Set(['tp-mass-vertrauen', 'tp-angebot-kasten', 'tp-lieferdatum', 'tp-einfass-kanten', 'tp-raummass']);
+const engine = new Liquid({ templates: Object.fromEntries(fs.readdirSync(new URL('snippets/', WURZEL)).filter((f) => f.endsWith('.liquid'))
+  .map((f) => [f.slice(0, -7), leer.has(f.slice(0, -7)) ? '' : putzen(lies(`snippets/${f}`))])) });
+for (const [name, filter] of Object.entries({
+  asset_url: (v) => `/assets/${v}`, image_url: () => '', image_tag: () => '', stylesheet_tag: () => '', inline_asset_content: () => '',
+  t: String, json: (v) => JSON.stringify(v ?? null), money: (c) => `${(c / 100).toFixed(2).replace('.', ',')} €`,
+})) engine.registerFilter(name, filter);
+
+const felder = (gruppen = {}) => ({ service: {}, custom: {}, preis: {}, aktion: {}, lieferant: {}, ...Object.fromEntries(Object.entries(gruppen)
+  .map(([k, g]) => [k, Object.fromEntries(Object.entries(g).map(([n, value]) => [n, { value }]))])) });
+const produkt = (type, optionen, werte, gruppen, preis) => {
+  const variants = werte.map((options, i) => ({ id: 8001 + i, title: options.join(' / '), options, option1: options[0], option2: options[1] ?? null,
+    price: preis, available: true, compare_at_price: null, metafields: felder({ service: { einfassen: 'Verfügbar' } }) }));
+  return { id: 8, handle: 'x', title: 'Test', type, url: '/products/x', tags: [], available: true, options: optionen, variants, price: preis,
+    has_only_default_variant: false, selected_or_first_available_variant: variants[0], media: [], images: [], collections: [], metafields: felder(gruppen),
+    options_with_values: optionen.map((name, i) => ({ name, position: i + 1, values: [...new Set(werte.map((w) => w[i]))], selected_value: werte[0][i] })) };
+};
+// Gruen gibt es nur 500 cm breit.
+const rolle = produkt('Teppichboden', ['Farbe', 'Breite'], [
+  ['Natur', '400 cm'], ['Natur', '500 cm'], ['Natur', 'Wunschmaß'], ['Grau', '400 cm'], ['Grau', '500 cm'], ['Grau', 'Wunschmaß'], ['Grün', '500 cm'],
+], { service: { einfassen: 'Verfügbar' }, custom: { rollenbreite: 4 } }, 5000);
+const block = (name, product, settings) => engine.parseAndRenderSync(putzen(lies(`blocks/${name}.liquid`)), {
+  block: { id: 'b', settings, shopify_attributes: '' }, product, closest: { product }, settings: {}, section: { id: 'x', settings: {} },
+  routes: { cart_url: '/cart', root_url: '/' }, cart: { items: [], item_count: 0 }, pages: {}, collections: {}, all_products: {},
+  request: { design_mode: false, page_type: 'product' }, template: { name: 'product' }, shop: { metafields: felder(), address: {} } });
+
+
+// Laeufer mit Einfassung
+const dienst = (id, price, rest) => ({ selected_or_first_available_variant: { id, price, available: true }, variants: [], metafields: felder(), ...rest });
+const laeufer = produkt('Läufer nach Maß', ['Breite'], [['80 cm']], { service: { max_laenge_cm: 1000, min_seite_cm: 50 }, custom: { preis_pro_001_lfm: true } }, 25);
+const LAEUFER = { modus: 'laeufer', max_stueck: 20, titel_masse: 'M', label_laenge: 'L', pauschale_produkt: dienst(600, 1499),
+  einfass_produkt: dienst(501, 1053, { variants: [{ id: 501, price: 1053, available: true, option1: '80 cm', option2: 'Baumwollband' }],
+    metafields: felder({ service: { bandfarben: { Baumwollband: ['Mohn', 'Natur'] } } }) }) };
+// Konfigurator: Markup wie im Block, soweit das Skript es braucht. Skripte in der Reihenfolge des Blocks.
+const skripte = (name) => [...lies(`blocks/${name}.liquid`).matchAll(/<script src="{{ '([\w-]+\.js)' \| asset_url }}"/g)].map(([, f]) => `<script src="/assets/${f}" defer></script>`).join('');
+const EK = { art: 'fertig', rollenrichtung: '', max_breite_cm: 200, max_laenge_cm: 300, min_seite_cm: 30, wort: 'matte', mindestpreis_cent: 0, erster_schritt: 2, kettel: null, kettel_service_failed: false, kante_inklusive: false, pauschale: null, formzuschlag: null, formzuschlag_produkt: null, zuschnitt: null, rollen: [], formen: ['rechteck'], anfrage_formen: [], produkt: 'Test', handle: 'x', produkt_id: 4, produkt_url: '/products/x', selected_id: 4001, baender: [], band_fest: '',
+  varianten: [{ id: 4001, price: 85, available: true, max_breite_cm: 200, farbe: 'Natur', farbnummer: 'N1', optionen: ['Natur'] }] };
+const UNTERLAGE = { plaetze: [{ key: 'rolle', produkte: [{ key: 'rolle', art: 'rolle', varianten: [{ id: 1, title: '1 mm, 80 cm breit (je lfm)', price: 890, available: true }] }] }] };
+const konfigurator = () => `<div data-tp-ek id="ek"><div data-schritt="form"><label><input type="radio" name="tp-ek-form-x" value="rechteck" checked> Rechteck</label></div><div data-konfig><label><span data-label-breite>Breite</span><input type="number" data-breite></label><label data-feld-laenge>Länge<input type="number" data-laenge></label><p data-fehler hidden></p><p data-grenzen></p><details data-vorschau><svg viewBox="0 0 360 250" data-svg></svg><p data-legende></p></details><div data-rechnung hidden><strong data-summe>–</strong></div><button type="button" data-cta disabled>In den Warenkorb</button><a href="/cart" data-warenkorb hidden>Warenkorb</a></div><div data-anfrage hidden></div>
+  <div class="tp-ek__tipp"><div data-unterlage-vorschlag="rolle" hidden><span data-uv-text></span><span data-uv-preis></span><button type="button" data-uv-knopf>Mit in den Warenkorb</button></div></div>
+  <script type="application/json" data-tp-unterlage-daten>${JSON.stringify(UNTERLAGE)}</script><script type="application/json" data-tp-ek-daten>${JSON.stringify(EK)}</script></div>
+  <script>window.TPZuschnitt={abgleichen:()=>Promise.resolve()};</script>${skripte('tp-einfass-konfigurator')}`;
+
+const matteMass = async (page) => {
+  await page.locator('[data-breite]').fill('60');
+  await page.locator('[data-laenge]').fill('90');
+  await page.locator('[data-laenge]').blur();
+};
+// eindeutig: Der Versuch ist im Warenkorb an _Gruppe oder am vorher gelesenen Stand erkennbar.
+const WEGE = {
+  Läufer: { html: () => block('tp-laengen-zuschnitt', laeufer, LAEUFER), knopf: '[data-cta]', id: 8001, menge: 300, eindeutig: true, ausfuellen: async (page) => {
+    await page.locator('[data-laenge]').fill('300');
+    for (const s of ['[data-einfassung]', '[data-bandfarbe]']) await page.locator(s).evaluate((e) => { e.value = e.options[1].value; e.dispatchEvent(new Event('change', { bubbles: true })); });
+  } },
+  Matte: { html: konfigurator, knopf: '[data-cta]', id: 4001, menge: 54, eindeutig: true, ausfuellen: matteMass },
+  Rolle: { html: () => block('tp-rollware-rechner', rolle, { muster_anzeigen: false }), knopf: '.tp-rwc-cta', id: 8001, menge: 17, eindeutig: true, fragtNach: true,
+    ausfuellen: (page) => page.locator('[data-length-input]').fill('420') },
+  Unterlage: { html: konfigurator, knopf: '[data-uv-knopf]', id: 1, menge: 1, eindeutig: false, ausfuellen: matteMass },
+};
+// Wartezeiten der Knoepfe (3 und 8 s) verkuerzt; die Sendefrist nur, wo sie geprueft wird.
+const seite = (weg, kurzeFrist) => `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>[hidden],.hidden{display:none!important}</style><script type="importmap">${importmap}</script>
+  <script>window.Theme={routes:{},translations:{}};window.Shopify={};window.ereignisse=[];
+  const warte=window.setTimeout;window.setTimeout=(f,ms,...a)=>warte(f,ms>=2500?300:ms,...a);
+  ${kurzeFrist ? 'const frist=AbortSignal.timeout;AbortSignal.timeout=()=>frist.call(AbortSignal,1000);' : ''}
+  for(const e of ['cart:update','cart:error','tp:rechner-warenkorb'])document.addEventListener(e,()=>window.ereignisse.push(e));</script></head>
+  <body><main><div class="shopify-section">${WEGE[weg].html()}</div></main></body></html>`;
+
+const pfad = (typ) => { try { const p = typ.executablePath(); return fs.existsSync(p) ? p : ''; } catch { return ''; } };
+const BROWSER = [['Chromium', chromium, resolveBrowserExecutable({ playwrightChromium: chromium }).executablePath], ['WebKit', webkit, pfad(webkit)]];
+
+for (const [name, typ, executablePath] of BROWSER) {
+  test(`Einlegen ohne Doppelkauf (${name})`, { skip: executablePath ? false : 'Browser nicht vorhanden' }, async (t) => {
+    const browser = await typ.launch({ executablePath });
+    t.after(() => browser.close());
+
+    // antworten je /cart/add.js: { art, gespeichert }. art: 502, netz, haengt, 422, sonst Erfolg.
+    const fall = (weg, titel, antworten, ablauf, vorher = []) => t.test(`${weg}: ${titel}`, async () => {
+      const W = WEGE[weg];
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      page.setDefaultTimeout(6000);
+      const fehler = [];
+      const korb = [...vorher];
+      const s = { page, gesendet: 0, korbZu: false };
+      page.on('pageerror', (e) => fehler.push(e.message));
+      const speichern = (zeilen) => zeilen.forEach((z) => {
+        const p = JSON.stringify(z.properties ?? {});
+        const da = korb.find((k) => k.variant_id === z.id && JSON.stringify(k.properties ?? {}) === p);
+        if (da) da.quantity += z.quantity; else korb.push({ variant_id: z.id, quantity: z.quantity, properties: z.properties ?? null });
+      });
+      await page.route('**/*', async (route) => {
+        const { pathname } = new URL(route.request().url());
+        if (pathname === '/products/x') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: seite(weg, antworten.some((a) => a.art === 'haengt')) });
+        if (pathname.startsWith('/assets/') && fs.existsSync(new URL(pathname.slice(1), WURZEL))) {
+          return route.fulfill({ contentType: pathname.endsWith('.css') ? 'text/css' : 'text/javascript', body: lies(pathname.slice(1)) });
+        }
+        if (pathname === '/cart.js') return s.korbZu ? route.fulfill({ status: 503, body: '' }) : route.fulfill({ json: { items: korb } });
+        if (pathname === '/cart/add.js') {
+          const k = route.request().postDataJSON();
+          const zeilen = k.items ?? [k];
+          const { art, gespeichert } = antworten[s.gesendet++] ?? {};
+          s.nachholen = () => speichern(zeilen);
+          if (gespeichert || !art) speichern(zeilen);
+          if (art === 'netz') return route.abort().catch(() => {});
+          if (art === 'haengt') return undefined;
+          if (art === '502') return route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>502</h1>' });
+          if (art === '422') return route.fulfill({ status: 422, json: { status: 422, description: 'Nur 3 auf Lager.' } });
+          return route.fulfill({ json: { items: zeilen.map((z) => ({ variant_id: z.id })) } });
+        }
+        return route.fulfill({ status: 404, body: '' });
+      });
+      const knopf = page.locator(W.knopf);
+      s.text = () => knopf.textContent();
+      // Klick wie im Fenster des Kunden; danach warten, bis der Knopf nicht mehr laedt.
+      s.klick = async () => {
+        await page.waitForFunction((sel) => { const k = document.querySelector(sel); return k && !k.disabled && !k.tpGesperrt && k.getAttribute('aria-disabled') !== 'true'; }, W.knopf);
+        await knopf.evaluate((k) => k.click());
+        await page.waitForFunction((sel) => !/Wird hinzugefügt/.test(document.querySelector(sel).textContent), W.knopf);
+      };
+      s.menge = () => korb.filter((z) => z.variant_id === W.id).reduce((n, z) => n + z.quantity, 0) / W.menge;
+      s.ereignisse = (e) => page.evaluate((x) => window.ereignisse.filter((y) => y === x).length, e);
+      try {
+        await page.goto('http://tp.test/products/x');
+        await W.ausfuellen(page);
+        await ablauf(s, W);
+        assert.deepEqual(fehler, []);
+      } finally { await page.close(); }
+    });
+
+    for (const [weg, W] of Object.entries(WEGE)) {
+      for (const art of ['502', 'netz', 'haengt']) {
+        await fall(weg, `${art}, aber gespeichert: liegt einmal im Warenkorb, nichts wird erneut gesendet`, [{ art, gespeichert: true }], async (s) => {
+          await s.klick();
+          assert.equal(s.gesendet, 1);
+          assert.equal(s.menge(), 1);
+          if (W.eindeutig) {
+            assert.match(await s.text(), /^Im Warenkorb$|m² hinzugefügt$/);
+            assert.equal(await s.ereignisse('cart:update'), 1);
+          } else {
+            assert.equal(await s.text(), 'Bitte Warenkorb prüfen');
+            assert.equal(await s.ereignisse('cart:error'), 1);
+          }
+        });
+      }
+
+      await fall(weg, '502 und erst danach gespeichert: der zweite Klick sendet nicht', [{ art: '502' }], async (s) => {
+        await s.klick();
+        assert.match(await s.text(), /erneut versuchen$/);
+        assert.equal(await s.ereignisse('cart:error'), 1);
+        s.nachholen();
+        await s.klick();
+        assert.equal(s.gesendet, 1);
+        assert.equal(s.menge(), 1);
+      });
+
+      await fall(weg, '502 und nicht gespeichert: der zweite Klick legt ein', [{ art: '502' }], async (s) => {
+        await s.klick();
+        assert.match(await s.text(), /erneut versuchen$/);
+        await s.klick();
+        assert.equal(s.gesendet, 2);
+        assert.equal(s.menge(), 1);
+        assert.match(await s.text(), /^Im Warenkorb$|m² hinzugefügt$/);
+      });
+
+      await fall(weg, 'Warenkorb nicht lesbar: nichts senden, bis er es wieder ist', [{ art: '502', gespeichert: true }], async (s) => {
+        s.korbZu = true;
+        await s.klick();
+        assert.equal(await s.text(), 'Bitte erneut versuchen');
+        await s.klick();
+        assert.equal(s.gesendet, 1);
+        s.korbZu = false;
+        await s.klick();
+        assert.equal(s.gesendet, 1);
+        assert.equal(s.menge(), 1);
+      });
+
+      await fall(weg, '422: Grund zeigen, der naechste Klick sendet wieder', [{ art: '422' }], async (s) => {
+        await s.klick();
+        assert.equal(await s.text(), 'Nicht hinzugefügt');
+        await s.klick();
+        assert.equal(s.gesendet, 2);
+        assert.equal(s.menge(), 1);
+      });
+
+      await fall(weg, 'nach einem Erfolg geht dieselbe Bestellung bewusst noch einmal', [], async (s) => {
+        await s.klick();
+        await s.klick();
+        if (W.fragtNach) await s.klick(); // "liegt schon im Warenkorb", der naechste Klick bestellt
+        assert.equal(s.gesendet, 2);
+        assert.equal(s.menge(), 2);
+      });
+
+      await fall(weg, 'nach geklaertem 502 geht dieselbe Bestellung bewusst noch einmal', [{ art: '502', gespeichert: true }], async (s) => {
+        await s.klick();
+        await s.klick();
+        if (W.fragtNach) await s.klick();
+        assert.equal(s.gesendet, 2);
+        assert.equal(s.menge(), 2);
+      });
+    }
+
+    await fall('Unterlage', 'lag schon eine im Warenkorb, 502 und nicht gespeichert: keine Erfolgsmeldung', [{ art: '502' }], async (s) => {
+      await s.klick();
+      assert.equal(await s.text(), 'Bitte Warenkorb prüfen');
+      await s.klick();
+      assert.equal(s.gesendet, 2);
+      assert.equal(s.menge(), 2);
+    }, [{ variant_id: 1, quantity: 1, properties: null }]);
+  });
+}
