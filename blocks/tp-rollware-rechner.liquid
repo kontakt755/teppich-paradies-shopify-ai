@@ -1303,7 +1303,7 @@
       <li class="tp-rwc-verlegung">
         <span><b>Verlegung</b>{%- unless tp_rc_vs_aktion contains 'ja' %}: ab {{ settings.tp_vs_schwelle }}&nbsp;€ Warenwert Lieferung &amp; lose Verlegung bis {{ settings.tp_vs_radius_basis }}&nbsp;km kostenlos{% endunless %}</span>
         {%- render 'tp-verlege-schritte' -%}
-        <a class="tp-rwc-haken__link" href="/pages/kontakt?thema=verlegung&amp;produkt={{ product.title | url_encode }}&amp;handle={{ product.handle | url_encode }}" data-rwc-verlegung>Verlegung anfragen</a>
+        <a class="tp-rwc-haken__link" href="/pages/kontakt?thema=verlegung&amp;produkt={{ product.title | url_encode }}&amp;handle={{ product.handle | url_encode }}" data-rwc-verlegung data-tp-produktberatung="auswahl" data-tp-produkt-id="{{ product.id }}">Verlegung anfragen</a>
       </li>
     {%- endif -%}
   </ul>
@@ -1315,7 +1315,7 @@
     2026-09-16), sondern die Kontaktseite mit thema=angebot; Produkt und
     Masse gehen wie bei der Verlegung mit.
   {%- endcomment -%}
-  <a class="tp-rwc-angebot" href="/pages/kontakt?thema=angebot&amp;produkt={{ product.title | url_encode }}&amp;handle={{ product.handle | url_encode }}" data-rwc-angebot hidden>
+  <a class="tp-rwc-angebot" href="/pages/kontakt?thema=angebot&amp;produkt={{ product.title | url_encode }}&amp;handle={{ product.handle | url_encode }}" data-rwc-angebot data-tp-produktberatung="auswahl" data-tp-produkt-id="{{ product.id }}" hidden>
     <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V3l18 18H3Z"/><path d="M7 17v-4l4 4H7Z"/></svg>
     <span>
       <b class="tp-rwc-angebot__titel">Größeres Projekt?</b>

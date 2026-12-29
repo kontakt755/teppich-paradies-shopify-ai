@@ -448,6 +448,10 @@
               },
               "blocks": {}
             },
+            "tp_ratgeber_links": {
+              "type": "tp-ratgeber-links",
+              "settings": {}
+            },
             "tp_merken_produkt": {
               "type": "tp-merken",
               "settings": {
@@ -478,6 +482,7 @@
             "tp_mass_faq_1",
             "text_aEtTtq",
             "tp_farbseiten_links",
+            "tp_ratgeber_links",
             "tp_bildnachweis_desktop"
           ]
         }

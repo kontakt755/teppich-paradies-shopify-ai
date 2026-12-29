@@ -1711,10 +1711,14 @@ window.tpRwcInit = function (tpRcCfg) {
 
   // #3: Die Verlegeanfrage nimmt die schon eingegebenen Masse mit - die
   // Kontaktseite liest breite und laenge_cm (assets/tp-sample-request.js).
-  // Dasselbe fuer den Angebotskasten (ab 25 m2).
+  // Dasselbe fuer den Angebotskasten (ab 25 m2). Gleiche Ausloeser wie
+  // assets/tp-produktberatung.js (Farbe), auch "In neuem Tab oeffnen".
   [root.querySelector('[data-rwc-verlegung]'), angebotBox].forEach(function (link) {
-    if (link) link.addEventListener('click', function () {
+    if (link) ['click', 'auxclick', 'contextmenu'].forEach(function (ausloeser) { link.addEventListener(ausloeser, function () {
       var ziel = new URL(link.getAttribute('href'), window.location.origin);
+      // Masse eines frueheren Klicks zuerst weg, sonst gingen sie mit einer neuen Farbe mit.
+      ziel.searchParams.delete('breite');
+      ziel.searchParams.delete('laenge_cm');
       // Nur gueltige Masse - fehlendesFeld() prueft Breite und Laenge wie der Kaufknopf.
       // Ausnahme: laenger als erlaubt - genau dann zeigt der Angebotskasten sich (B3).
       var fehlt = fehlendesFeld();
@@ -1729,7 +1733,7 @@ window.tpRwcInit = function (tpRcCfg) {
         ziel.searchParams.set('laenge_cm', String(getEffectiveLengthCm()));
       }
       link.href = ziel.pathname + ziel.search;
-    });
+    }); });
   });
 
   cta.addEventListener('click', function () {

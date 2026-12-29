@@ -323,6 +323,10 @@
               },
               "blocks": {}
             },
+            "tp_ratgeber_links": {
+              "type": "tp-ratgeber-links",
+              "settings": {}
+            },
             "tp_merken_produkt": {
               "type": "tp-merken",
               "settings": {
@@ -345,6 +349,7 @@
             "tp_merken_produkt",
             "tp_vorteile_night1",
             "tp_bewertungsbeleg_fliese",
+            "tp_ratgeber_links",
             "text_aEtTtq"
           ]
         }
