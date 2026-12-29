@@ -1277,6 +1277,15 @@
     const INVALID_SQM_MESSAGE = 'Fläche konnte nicht gelesen werden. Bitte z. B. 12,5 eingeben.';
     const UNSAFE_SQM_MESSAGE = 'Diese Fläche ist zu groß für eine Berechnung. Bitte einen kleineren Wert eingeben.';
 
+    // Nur lesend, fuer den Zubehoerlink (blocks/tp-zubehoer-empfehlung): die
+    // eingegebene Flaeche nach derselben Pruefung wie beim Kauf, sonst 0. Beim
+    // Verlassen kuerzt das Feld auf zwei Stellen, desiredSqm bleibt genau.
+    component.tpPaketFlaeche = function () {
+      const feld = evaluateSqmInput(sqmInput ? sqmInput.value : '');
+      if (feld.state !== 'ok') return 0;
+      return desiredSqm.toFixed(2) === feld.value.toFixed(2) ? desiredSqm : feld.value;
+    };
+
     if (sqmInput) {
       sqmInput.addEventListener('input', function () {
         // Fehlermeldung sofort ausblenden, sobald der Kunde weitertippt - der
