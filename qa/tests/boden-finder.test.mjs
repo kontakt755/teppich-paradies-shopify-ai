@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 
 // Browser-Skripte (UMD an globalThis) - erst die Regeln des Rollenware-Rechners,
 // dann der Finder, der sie benutzt.
@@ -72,16 +73,14 @@ test('Preisstufen aus der Einstellung: sortiert, ohne Doppelte, Dezimalkomma', (
   assert.deepEqual(L.preisStufen(''), []);
 });
 
-test('ca.-Betrag am Preisrahmen: Rollenbreite eingerechnet, auf 10 EUR gerundet', () => {
+test('Flaeche am Preisrahmen: Rollenbreite und Zugabe eingerechnet, volle m²', () => {
   // 3,5 x 4,2 m: 4-m-Rolle quer zu 3,5 m -> 4,0 x (4,2 + 0,1 Zugabe) = 17,2 -> 18 m².
   assert.equal(L.rollenFlaeche(350, 420), 18);
   // 4,5 x 6 m: 5-m-Rolle quer zu 4,5 m -> 5 x 6,1 = 30,5 -> 31 m².
   assert.equal(L.rollenFlaeche(450, 600), 31);
   // Breiter als 5 m in beiden Richtungen: Raumflaeche samt Zugabe, 7 x 6,1 = 42,7.
   assert.equal(L.rollenFlaeche(600, 700), 43);
-  assert.equal(L.stufenBetrag(20, 16.8), 340);
-  assert.equal(L.stufenBetrag(30, 30), 900);
-  assert.equal(L.stufenBetrag(20, null), null);
+  assert.equal(L.rollenFlaeche(null, 420), null);
 });
 
 test('Raum 4 x 5 m aus 400er-Rolle: 4 x 5,1 m = 21 m² Meterware', () => {
@@ -421,7 +420,6 @@ test('ca.-Betrag der Preisstufe bei Paketware: teuerster Raumpreis der Stufe in 
   // der Klebevinyl-Vorschlag kostet 3 Pakete a 4,87 m² = 467,37 EUR.
   const qmRolle = L.rollenFlaeche(400, 300);
   assert.equal(qmRolle, 13);
-  assert.equal(L.stufenBetrag(35, 12 * L.PAKET_VERSCHNITT), 440);
   assert.equal(L.paketRechnung(4.87, 155.79, 12).betrag, 467.37);
   assert.equal(L.stufenMaximum(liste, 35, 12, qmRolle), 470);
   // Bis 25 EUR/m² nur Klickvinyl: 12,6 m² / 1,77 = 8 Pakete = 352,56 EUR.
@@ -450,10 +448,79 @@ test('ca.-Betrag der Preisstufe liegt nie unter einem Paketvorschlag der Stufe',
   });
 });
 
-test('Preisstufen im Finder: Paketware ueber stufenMaximum, Teppichboden wie bisher', () => {
+// Gegenpruefung 29.12.2026: 4,5 x 6 m nannte die Stufe bis 70 EUR/m² "bis ca. 2.170 €" (Stufe x
+// Flaeche), ein Vorschlag darin kostete ca. 2.586 €. Preise der Teppichboeden im Shop vom selben
+// Tag, je Rollenbreiten Cent je m²[/Wunschmass], ohne Doppelte.
+const TEPPICHBODEN = {
+  '200': '2890 2990 3990 4290 4390 5190 6190 7995 8995',
+  '200 400': '2290 2590 2790 3390 3799',
+  '400': '2290/3090 2890 3295/3795 3890/5190 3990/5390 4090 4095/5095 4190/5690 4390/5890 4399/5890 4549/6090 4590/6190 4849/6490 4890 4890/6590 4990/6690 5090/6790 5099/6890 5199/6990 5495/6595 5590 5590/7490 5649/7590 5690/7690 5790/7790 5849/7890 5890 5990 5990/8090 5995/7595 6090/8190 6099 6190 6195/7795 6290/8490 6549/8790 6590 6590/8890 6595/8195 6690/8990 6749/9090 6990 6990/9490 7090/9490 7095/8695 7099 7099/9590 7290/9790 7549/10190 7590/10190 7590/10290 7690/10390 7790/10490 7849/10590 7899 7990 7990/10790 8195/10395 8199 8390/11290 8490/11490 8590/11590 8595/10795 8599/11590 8695/10895 8699 8890 8899 8990 8990/12090 8999',
+  '400 500': '1649/2190 1990 2090 2590 2649/3590 2690 2790 2890/3890 2990 3090/4090 3099/4190 3190 3290 3295/3795 3390 3390/4490 3449/4590 3590/4790 3790/5090 3890 3890/5190 3990/5390 3999/5390 4090 4090/5490 4190 4395/5495 4490 4490/5990 4790/6390 5090/6790 5095/6395 5390/7290 5490/7390 5495/6595 5590/7490 5649/7590 5690/7590 5799 5995/7595 6090/8190 6290/8490 6490/8690 6495/8195 6590/8890 6690/8990 6749/9090 6890/9290 7099 7390/9890 7390/9990 7590/10190 7595/9295 7790/10490 7899 8199 8390/11290 8590/11590 8599 8695/10895 8790/11790 8899',
+  '500': '3890/5290 3990/5390 5299/7190 5399/7290 5490/7390 5790/7790 5990/8090 7390/9990 7490/10090 7990/10790 8990/12090',
+};
+const teppiche = Object.entries(TEPPICHBODEN).flatMap(([breiten, preise]) => preise.split(' ').map((p) => {
+  const [cent, wunsch] = p.split('/').map(Number);
+  const paare = breiten.split(' ').map((b) => [`${b} cm`, cent]).concat(wunsch ? [['Wunschmaß', wunsch]] : []);
+  return { cent, roh: ['t', cent, 0, cent, 0, paare, 0, 0, 0], karte: produkt(paare) };
+}));
+
+// Originale Methoden: Preisfrage oeffnen (die Antworten filtert wie bei Shopify der Preis) und Betraege lesen.
+async function preisfrage(art, antworten) {
   const js = lesen('assets/tp-boden-finder.js');
-  assert.match(js, /paket \? stufenMaximum\(liste, stufe, flaeche, qm, raum\) : stufenBetrag\(stufe, qm\)/);
-  assert.match(js, /var raum = this\.raum\(\);\s+this\.qa\('\.tp-bf-preis'\)/);
+  const knoten = (text = '') => ({
+    kinder: [], attr: {}, textContent: text,
+    appendChild(k) { this.kinder.push(k); }, setAttribute(k, v) { this.attr[k] = v; }, getAttribute(k) { return this.attr[k]; },
+    removeAttribute() {}, addEventListener() {}, querySelector() { return this.kinder[1]; }
+  });
+  const context = vm.createContext({ ...L, URLSearchParams, Promise, el: (tag, klasse, text) => knoten(text), stufeText: String,
+    holen: async (url) => antworten(new URL(url, 'https://shop.example').searchParams) });
+  const ziel = knoten();
+  const self = {
+    s: { art, preis: null }, preisNr: 0, preisDaten: null, q: () => ziel, qa: () => ziel.kinder, auswahl: () => ({}),
+    fehlerZeigen: () => assert.fail('Preisfrage gescheitert')
+  };
+  for (const name of ['rechnet', 'daten', 'preisListe', 'preisFlaeche', 'preiseZeigen', 'preiseBetraege']) {
+    self[name] = vm.runInContext(`(${js.match(new RegExp(`Finder\\.prototype\\.${name} = (function \\([^)]*\\) \\{[\\s\\S]*?\\n  \\});`))[1]})`, context);
+  }
+  let raum = null;
+  self.raum = () => raum;
+  self.flaeche = () => raum && raum.laenge * raum.breite / 10000;
+  self.preiseZeigen();
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  return (laenge, breite) => {
+    raum = { laenge, breite };
+    self.preiseBetraege();
+    return Object.fromEntries(ziel.kinder.map((k) => [k.attr['data-bf-stufe'], k.kinder[1].textContent]));
+  };
+}
+
+test('Preisstufen Teppichboden: kein Vorschlag liegt ueber dem Betrag seiner Stufe, bei keinem Raummass', async () => {
+  const betraege = await preisfrage({ url: '/collections/teppichboden', wort: 'Teppichböden' }, (p) => {
+    const bis = Number(p.get('filter.v.price.lte') || Infinity) * 100;
+    const drin = teppiche.filter((x) => x.cent <= bis);
+    const seite = Number(p.get('page') || 1);
+    return { anzahl: drin.length, pro_seite: 50, preise: drin.slice((seite - 1) * 50, seite * 50).map((x) => x.roh) };
+  });
+  assert.equal(betraege(450, 600)[70], 'Ihr Raum: bis ca. 2.590 €');
+  assert.equal(betraege(450, 600).egal, '');
+  for (let a = 100; a <= 1000; a += 45) for (let b = 100; b <= a; b += 35) {
+    const zeigt = betraege(a, b);
+    for (const stufe of [20, 30, 45, 70]) {
+      const teuer = Math.max(...teppiche.filter((x) => x.cent <= stufe * 100).map((x) => L.raumAngebot(x.karte, a, b).betrag));
+      const bis = Number(zeigt[stufe].replace(/\D/g, ''));
+      assert.ok(bis >= teuer, `${a} x ${b} cm, bis ${stufe} €/m²: "${zeigt[stufe]}", ein Vorschlag kostet ${teuer} €`);
+    }
+  }
+});
+
+test('Preisstufen Vinyl: Betrag weiter aus der einen Preisliste, Stufe im Browser gefiltert', async () => {
+  const abrufe = [];
+  const betraege = await preisfrage({ url: '/collections/vinyl', preis: 'rechnen', preis_stufen: '25, 35' }, (p) => {
+    abrufe.push(p.toString());
+    return { anzahl: 3, pro_seite: 250, preise: [['klick', 2490, 1.77, 4407, 0], ['klebe', 3199, 4.87, 15579, 0], ['teuer', 5299, 1.988, 10534, 0]] };
+  });
+  assert.deepEqual(abrufe, ['view=boden-finder-preise']);
+  assert.deepEqual([betraege(400, 300)[25], betraege(400, 300)[35]], ['Ihr Raum: bis ca. 360 €', 'Ihr Raum: bis ca. 470 €']);
 });
 
 // Rollenware wie aus ?view=boden-finder-preise: [..., [[Breite, Cent]], Mindestlaenge cm, je 0,01 m²].
