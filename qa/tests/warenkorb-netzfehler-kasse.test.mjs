@@ -15,6 +15,8 @@ const importmap = JSON.stringify({ imports: Object.fromEntries(fs.readdirSync(ne
   .filter((f) => f.endsWith('.js')).map((f) => [`@theme/${f.slice(0, -3)}`, `/assets/${f}`])) });
 const MELDUNG = JSON.parse(lies('locales/de.json').replace(/^\/\*[\s\S]*?\*\//, '')).tp_warenkorb.netzfehler_aendern;
 
+const BESTAND = 'Sie können nur 84 Stück in den Warenkorb legen.';
+
 const zeile = ({ key, menge }, i) => `<tr class="cart-items__table-row" ref="cartItemRows[]" data-key="${key}"><td>
   <cart-quantity-selector-component class="quantity-selector" data-variant-id="${i + 1}" ref="quantitySelectors[]">
     <button type="button" name="minus" ref="minusButton" on:click="/decreaseQuantity">-</button>
@@ -55,7 +57,8 @@ for (const [name, typ, executablePath] of BROWSER) {
     t.after(() => browser.close());
 
     // antworten: je Anfrage { art, ms }. art: netz (nicht gespeichert), verloren (gespeichert,
-    // Antwort kommt nie an), ohneAbschnitt (gespeichert, aber nichts zum Zeichnen), haengt (gespeichert, keine Antwort bis zur Frist), 500, sonst Erfolg.
+    // Antwort kommt nie an), ohneAbschnitt (gespeichert, aber nichts zum Zeichnen), haengt (gespeichert, keine Antwort bis zur Frist), 500,
+    // bestand (422, uebernommen wird die Hoechstmenge 84), sonst Erfolg.
     const fall = (titel, antworten, ablauf, { korb: start = [2, 1, 1], fenster = false } = {}) => t.test(titel, async () => {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
       try {
@@ -68,6 +71,7 @@ for (const [name, typ, executablePath] of BROWSER) {
           const url = new URL(request.url());
           if (url.searchParams.has('section_id')) {
             s.abrufe++;
+            if (s.abrufScheitert) return route.abort().catch(() => {});
             await new Promise((r) => setTimeout(r, s.abrufMs ?? 0));
             return route.fulfill({ contentType: 'text/html; charset=utf-8', body: abschnitt(korb, fenster) }).catch(() => {});
           }
@@ -80,6 +84,10 @@ for (const [name, typ, executablePath] of BROWSER) {
             if (art === 'netz') return route.abort().catch(() => {});
             if (art === '500') return route.fulfill({ status: 500, contentType: 'text/html', body: '<h1>500</h1>' }).catch(() => {});
             const i = korb.findIndex((z) => z.key === id);
+            if (art === 'bestand') {
+              korb[i].menge = 84;
+              return route.fulfill({ status: 422, json: { status: 422, errors: BESTAND } }).catch(() => {});
+            }
             if (quantity) korb[i].menge = quantity; else korb.splice(i, 1);
             if (art === 'verloren') return route.abort().catch(() => {});
             if (art === 'haengt') return undefined;
@@ -300,6 +308,35 @@ for (const [name, typ, executablePath] of BROWSER) {
         assert.equal(await s.sieht(), 'a=3! Summe 30');
       }, { korb: [2], fenster });
     }
+
+    // Live belegt am 29.12.2026: 250 getippt, Meldung nannte 84, Feld und Summe zeigten 1,
+    // und "Zur Kasse" schickte diese 1.
+    const viel = async (s) => {
+      await s.page.locator('[data-key^="a:"] input').fill('250');
+      await s.page.locator('[data-key^="a:"] input').blur();
+    };
+    const grund = (s) => s.page.evaluate(() => [...document.querySelectorAll('.cart-items__error:not(.hidden)')]
+      .map((e) => `${e.closest('[data-key]').dataset.key[0]}: ${e.textContent.trim()}`));
+    for (const fenster of [false, true]) {
+      await fall(`Menge ueber Bestand (${fenster ? 'Fenster' : 'Seite'}): Hoechstmenge in Feld und Summe, Grund steht da, zur Kasse geht das Gezeigte`, [{ art: 'bestand' }], async (s) => {
+        await viel(s);
+        await s.page.waitForFunction(() => document.querySelector('#summe').textContent === '850');
+        await s.page.waitForFunction(() => !document.querySelector('.cart-items-disabled'));
+        assert.equal(await s.sieht(), 'a=84 b=1 Summe 850');
+        assert.deepEqual(await grund(s), [`a: ${BESTAND}`]);
+        assert.equal(s.abrufe, 1);
+        await s.inKasse('a=84 b=1');
+      }, { korb: [1, 1], fenster });
+    }
+
+    await fall('Menge ueber Bestand, frischer Stand nicht zu bekommen: Grund steht da, nichts Altes zur Kasse', [{ art: 'bestand' }], async (s) => {
+      s.abrufScheitert = true;
+      await viel(s);
+      await s.page.waitForFunction(() => document.querySelector('.cart-items__error:not(.hidden)'));
+      assert.deepEqual(await grund(s), [`a: ${BESTAND}`]);
+      await s.erstZeigen('a=84 b=1 Summe 850');
+      await s.inKasse('a=84 b=1');
+    }, { korb: [1, 1] });
 
     await fall('"Zur Kasse" getippt, waehrend das Entfernen laeuft und scheitert: nicht von selbst weiter', [{ art: 'netz', ms: 700 }], async (s) => {
       await s.weg('a');

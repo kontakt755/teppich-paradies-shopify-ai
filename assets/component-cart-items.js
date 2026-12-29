@@ -312,6 +312,15 @@ class CartItemsComponent extends Component {
         if (parsedResponseText.errors) {
           this.#kasseAbbrechen(); // der Kunde soll die Meldung an der Zeile sehen
           if (config.rueckweg) return this.#nachFehlschlag(config, String(parsedResponseText.errors));
+          // Mehr als der Bestand: Shopify meldet einen Fehler (422) und uebernimmt trotzdem die
+          // Hoechstmenge. Die alte Menge zurueckzuschreiben, schickte sie mit zur Kasse und
+          // machte das rueckgaengig: Stand holen, danach den Grund an der Zeile zeigen.
+          if (key) {
+            this.#meldungen.set(key, { text: String(parsedResponseText.errors) });
+            this.#veraltet = true;
+            this.#standHolen();
+            return;
+          }
           this.#handleCartError(line, parsedResponseText);
           return;
         }
@@ -525,6 +534,7 @@ class CartItemsComponent extends Component {
         if (abruf.neu) return;
         this.#veraltet = false;
         this.#entfernenUngewiss = false;
+        this.#meldungenZeigen();
         // Getippt wurde auf den alten Inhalt: Der Kunde soll den neuen erst sehen.
         if (mengen() !== vorher) this.#kasseAbbrechen();
         this.#updateCartQuantitySelectorButtonStates();
@@ -534,11 +544,13 @@ class CartItemsComponent extends Component {
         if (abruf.neu) return;
         console.error(error);
         this.#kasseAbbrechen();
+        this.#meldungenZeigen();
       })
       .finally(() => {
         this.#abruf = null;
         this.#laufend--;
         if (abruf.neu && (!this.isDrawer || this.closest('dialog')?.open)) this.#standHolen();
+        if (!this.#laufend) this.#meldungen.clear();
         if (this.#laufend) this.#disableCartItems();
         else this.#enableCartItems();
         this.#kasseFortsetzen();
