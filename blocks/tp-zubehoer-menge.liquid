@@ -261,6 +261,53 @@
       // document ueberleben beide Faelle.
       if (customElements.get('tp-zubehoer-menge')) return;
 
+      // Zahlen lesen wie der Paketrechner: wortgleich aus blocks/paket-auswahl
+      // (der steht hier nicht auf der Seite). qa/tests/mengenhilfen-eingabe
+      // prueft, dass beide Fassungen gleich bleiben.
+      const SQM_NUMBER_PATTERN = /^-?\d{1,3}(\.\d{3})+(,\d+)?$|^-?\d+([.,]\d+)?$/;
+
+      function parseSqm(raw) {
+        const text = String(raw == null ? '' : raw).trim();
+        if (text === '' || !SQM_NUMBER_PATTERN.test(text)) return null;
+
+        // Stehen Punkt UND Komma zusammen in der Eingabe, ist der Punkt
+        // Tausendertrennzeichen (deutsches Format) - sonst ist das einzige
+        // vorhandene Trennzeichen (Punkt ODER Komma) das Dezimaltrennzeichen.
+        // Paket C: Auch mehrere Punkte ("1.234.567") sind Tausendertrennzeichen -
+        // das Muster laesst sie zu, die Umwandlung scheiterte bisher daran.
+        const punkte = (text.match(/\./g) || []).length;
+        const normalized =
+          punkte > 1 || (punkte === 1 && text.indexOf(',') !== -1)
+            ? text.replace(/\./g, '').replace(',', '.')
+            : text.replace(',', '.');
+
+        const parsed = Number(normalized);
+        return Number.isFinite(parsed) ? parsed : null;
+      }
+
+      // Einheit hinter der Zahl ("25 m²", "25 lfd. Meter"). Auch der Anfang einer
+      // Einheit zaehlt ("25 l" auf dem Weg zu "25 lfm"), sonst spraenge die
+      // Menge beim Tippen auf 1. Unbekanntes ("25 stk") lehnt parseSqm ab.
+      const FLAECHE = ['m²', 'm2', 'qm', 'quadratmeter'];
+      const LAENGE = ['m', 'meter', 'lm', 'lfm', 'lfdm', 'lfdmeter', 'laufendemeter'];
+
+      function leseMenge(raw) {
+        let zahl = String(raw).trim();
+        let laenge = false;
+        const teile = zahl.match(/^(.*?\d[.,]?)\s*([a-z][a-z²2.^\s]*)$/i);
+        if (teile) {
+          const einheit = teile[2].toLowerCase().replace(/[.^\s]/g, '');
+          const passt = (liste) => liste.some((name) => name.startsWith(einheit));
+          // Das Feld fragt nach m²: ein blosses "m" bleibt die Flaeche, sonst
+          // fehlte bei schmalen Bahnen Ware. Laenge nur, wenn es eindeutig ist.
+          laenge = passt(LAENGE) && !passt(FLAECHE);
+          if (laenge || passt(FLAECHE)) zahl = teile[1];
+        }
+        // Gerechnet wird bei jedem Tastendruck: "12," ist 12, "1.234," ist 1234.
+        zahl = zahl.replace(/^(\d{1,3}(?:\.\d{3})+),$/, '$1,0').replace(/[.,]$/, '').replace(/^[.,](?=\d)/, '0$&');
+        return { menge: parseSqm(zahl), laenge };
+      }
+
       const nf = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
 
       // Aufrunden mit kleiner Toleranz: 7,2 / 2,4 ist in Gleitkomma
@@ -270,6 +317,19 @@
       // Die Eingabe soll einen Re-Render ueberstehen, deshalb liegt sie
       // ausserhalb des Elements.
       const eingaben = new Map();
+
+      // Vom Kunden selbst gewaehlte Menge (Plus/Minus oder getippt), je Block.
+      // Sie bleibt stehen, bis er hier eine neue Flaeche eintippt oder die
+      // Variante wechselt.
+      const vonHand = new Map();
+
+      // Flaeche vom Boden (?flaeche=18,5, blocks/tp-zubehoer-empfehlung). Nur
+      // Zahlen bis 10.000; gilt, bis hier jemand selbst etwas eingibt.
+      const flaecheAusUrl = () => {
+        const roh = new URLSearchParams(window.location.search).get('flaeche') || '';
+        const wert = /^\d{1,5}([.,]\d{1,2})?$/.test(roh) ? Number(roh.replace(',', '.')) : 0;
+        return wert > 0 && wert <= 10000 ? roh.replace('.', ',') : '';
+      };
 
       // Sockelleiste, Profil und Klebeband rechnen gleich, heissen aber nicht
       // gleich.
@@ -301,6 +361,8 @@
         };
       };
 
+      const UNGUELTIG = 'Bitte eine Zahl größer als 0 eingeben.';
+
       class TpZubehoerMenge extends HTMLElement {
         connectedCallback() {
           try {
@@ -320,9 +382,18 @@
           this.schluessel = 'tpzm-' + (this.dataset.selected || '');
           const gemerkt = eingaben.get(this.schluessel);
           if (gemerkt) this.input.value = gemerkt;
+          // Leisten, Profile und Baender rechnen in Metern: dort nie.
+          else if (!eingaben.size && (this.map[this.variantId()] || {}).m !== 'stange') {
+            this.input.value = flaecheAusUrl();
+            // Beim Laden steht das Mengenfeld der Kaufbuttons evtl. noch nicht im DOM.
+            if (this.input.value && document.readyState === 'loading') {
+              document.addEventListener('DOMContentLoaded', () => this.compute(), { once: true });
+            }
+          }
 
           this.input.addEventListener('input', () => {
             eingaben.set(this.schluessel, this.input.value);
+            vonHand.delete(this.id);
             this.compute();
           });
 
@@ -339,13 +410,58 @@
           // mit diesem Ereignis im Kaufformular (sonst bliebe die alte Menge).
           this.onVariant = () => setTimeout(() => this.render(), 0);
           document.addEventListener('variant:update', this.onVariant);
+          this.onMenge = (event) => {
+            const feld = this.quantityInput();
+            if (this.meldet || !feld || !event.target.contains(feld)) return;
+            if (feld.value === this.dataset.tpMenge) vonHand.delete(this.id);
+            else vonHand.set(this.id, { menge: feld.value, variante: this.variantId() });
+          };
+          document.addEventListener('quantity-selector:update', this.onMenge);
+
+          // Am window, damit weder Kaufformular noch Knopf-Animation den Klick vorher sehen.
+          document.defaultView?.addEventListener('click', this.onKauf, true);
+          document.defaultView?.addEventListener('input', this.onMengeGetippt, true);
 
           this.render();
+          // Mengenwaehler und klebende Kaufleiste (snippets/tp-skript-spaet) laden
+          // evtl. erst nach der Vorbelegung.
+          if (this.input.value) {
+            for (const name of ['quantity-selector-component', 'sticky-add-to-cart']) {
+              customElements.whenDefined?.(name).then(() => this.mengeMelden());
+            }
+          }
         }
 
+        // Solange die Meldung steht, legt der Kaufknopf nichts ein (Issue 3617: "0" oder
+        // "abc" kaufte 1 Stueck), sondern fuehrt zum Feld. Gilt auch fuer die Kaufleiste,
+        // sie klickt denselben Knopf. Hat der Kunde die Menge selbst gewaehlt, gilt sie.
+        onKauf = (event) => {
+          const feld = this.quantityInput();
+          const knopf = event.target.closest?.('button');
+          if (!feld || !knopf) return;
+          if (event.isTrusted && knopf.closest('quantity-selector-component')?.contains(feld)) this.mengeGewaehlt = true;
+          if (this.box.hidden || this.result.textContent !== UNGUELTIG) return;
+          if (knopf.type !== 'submit' || !feld.form || knopf.form !== feld.form) return;
+          if (this.mengeGewaehlt || Number(feld.value) > (Number(feld.min) || 1)) return;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          this.input.scrollIntoView({ block: 'center' });
+          this.input.focus({ preventScroll: true });
+        };
+
+        // Nur echtes Tippen: setQuantity und das blosse Verlassen des Felds zaehlen nicht.
+        // Eine neue Eingabe in der Hilfe hebt die eigene Wahl wieder auf.
+        onMengeGetippt = (event) => {
+          if (event.target === this.input) this.mengeGewaehlt = false;
+          if (event.isTrusted && event.target === this.quantityInput()) this.mengeGewaehlt = true;
+        };
+
         disconnectedCallback() {
+          document.defaultView?.removeEventListener('click', this.onKauf, true);
+          document.defaultView?.removeEventListener('input', this.onMengeGetippt, true);
           if (this.onChange) document.removeEventListener('change', this.onChange);
           if (this.onVariant) document.removeEventListener('variant:update', this.onVariant);
+          if (this.onMenge) document.removeEventListener('quantity-selector:update', this.onMenge);
         }
 
         // Die aktuelle Variante steht im Kaufformular selbst - das Theme bleibt
@@ -367,13 +483,35 @@
           feld.value = String(value);
           feld.dispatchEvent(new Event('input', { bubbles: true }));
           feld.dispatchEvent(new Event('change', { bubbles: true }));
+          this.mengeMelden();
           return true;
+        }
+
+        // Ein geschriebener Wert allein aendert weder Plus/Minus noch die Stueckzahl
+        // in der klebenden Kaufleiste: beides ueber den Mengenwaehler des Themes.
+        mengeMelden() {
+          const waehler = this.quantityInput()?.closest?.('quantity-selector-component');
+          if (!waehler?.onQuantityChange) return;
+          this.meldet = true;
+          waehler.updateButtonStates();
+          waehler.onQuantityChange();
+          this.meldet = false;
+        }
+
+        // Selbst gewaehlte Menge nicht ueberschreiben. Eine andere Variante rechnet
+        // neu: 11 lfm bei 180 cm Bahn sind bei 80 cm Bahn zu wenig Ware.
+        mengeVonHand() {
+          const hand = vonHand.get(this.id);
+          const feld = this.quantityInput();
+          return !!hand && !!feld && feld.value === hand.menge && hand.variante === this.variantId();
         }
 
         render() {
           const info = this.map[this.variantId()];
           if (!info) {
             this.box.hidden = true;
+            // Nimmt die hier eingetragene Menge zurueck, eine von Hand gewaehlte bleibt.
+            this.compute();
             return;
           }
           this.box.hidden = false;
@@ -410,7 +548,7 @@
 
         compute() {
           const info = this.map[this.variantId()];
-          const menge = parseFloat(String(this.input.value).replace(',', '.'));
+          const { menge, laenge } = leseMenge(this.input.value);
           // Messung (snippets/tp-funnel-events.liquid): gilt nur fuer die hier eingetragene Menge.
           const vorher = this.dataset.tpMenge;
           delete this.dataset.tpMenge;
@@ -420,7 +558,7 @@
             const feld = this.quantityInput();
             if (vorher && feld && String(feld.value) === vorher) this.setQuantity(1);
             this.result.textContent = info && String(this.input.value).trim()
-              ? 'Bitte eine Zahl größer als 0 eingeben.' : '';
+              ? UNGUELTIG : '';
             return;
           }
 
@@ -437,7 +575,8 @@
           } else if (info.m === 'lfm') {
             const b = Number(info.w) || 0;
             if (!(b > 0)) return void (this.result.textContent = '');
-            need = aufrunden(menge, b / 100);
+            // "25 lfm" sind schon laufende Meter, keine m².
+            need = aufrunden(menge, laenge ? 1 : b / 100);
             text = need + ' lfd. Meter bestellen (deckt ' + nf.format(need * (b / 100)) + ' m²).';
           } else if (info.m === 'qm') {
             need = aufrunden(menge, 1);
@@ -452,7 +591,7 @@
               : need + ' Gebinde bestellen (deckt ' + nf.format(need * a) + ' m²).';
           }
 
-          const eingetragen = this.setQuantity(need);
+          const eingetragen = !this.mengeVonHand() && this.setQuantity(need);
           if (eingetragen) {
             this.dataset.tpMenge = String(need);
             this.dataset.tpVariante = this.variantId();

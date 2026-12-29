@@ -87,7 +87,7 @@ test('Treppenkante: vor dem Absenden zaehlt der echte Warenkorb, nicht der alte 
   const a = lz.indexOf('    function hinzufuegen() {');
   const fn = lz.slice(a, lz.indexOf('\n    function senden() {', a));
   let gelesen = 0, gesendet = 0;
-  const c = vm.createContext({ inFlight: false, sperrgut: { id: 9 }, sperrgutDa: true, cta: {}, zeigen() {}, senden() { gesendet++; },
+  const c = vm.createContext({ window: {}, inFlight: false, sperrgut: { id: 9 }, sperrgutDa: true, cta: {}, zeigen() {}, senden() { gesendet++; },
     stand: { erg: { sperrgut: true, sperrgutCent: 0 } }, fetch: () => { gelesen++; return new Promise(() => {}); } });
   vm.runInContext(fn + '\nhinzufuegen();', c);
   assert.equal(gelesen, 1);
