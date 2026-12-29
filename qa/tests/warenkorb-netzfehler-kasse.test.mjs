@@ -35,10 +35,10 @@ const inhalt = (korb, fenster) => `<cart-items-component data-section-id="korb" 
 const abschnitt = (korb, fenster) => `<div id="shopify-section-korb">${fenster
   ? `<dialog open><div data-hydration-key="cart-drawer-inner">${inhalt(korb, true)}</div></dialog>`
   : inhalt(korb)}</div>`;
-const seite = (korb, fenster) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+const seite = (korb, fenster, kurzeFrist) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <script type="importmap">${importmap}</script><script>
 window.Theme={routes:{cart_url:'/korb',cart_change_url:'/cart/change',cart_update_url:'/cart/update'},translations:{tp_warenkorb_netzfehler_aendern:${JSON.stringify(MELDUNG)}}};window.Shopify={};
-const frist=AbortSignal.timeout;AbortSignal.timeout=()=>frist.call(AbortSignal,1500); // statt 20 s
+${kurzeFrist ? 'const frist=AbortSignal.timeout;AbortSignal.timeout=()=>frist.call(AbortSignal,1500); // statt 20 s' : ''}
 </script><style>${css} :root{--animation-speed:.125s;--animation-easing:ease} .hidden{display:none}</style></head><body>${abschnitt(korb, fenster)}
 <template id="empty-cart-template"><p class="leer">Leer</p></template>
 <script type="module">import '@theme/component-cart-quantity-selector';import '@theme/component-cart-items';window.bereit=true;</script></body></html>`;
@@ -62,6 +62,8 @@ for (const [name, typ, executablePath] of BROWSER) {
         const page = await context.newPage();
         page.setDefaultTimeout(6000);
         const korb = start.map((menge, i) => ({ key: `${'abc'[i]}:${i + 1}`, menge }));
+        // Nur wo die Frist geprueft wird: Unter Last laufen sonst auch normale Antworten hinein.
+        const kurzeFrist = antworten.some(({ art }) => art === 'haengt');
         const s = { page, korb, anfragen: [], kasse: [], seiten: 0, abrufe: 0 };
         await context.route('**/*', async (route) => {
           const request = route.request();
@@ -71,7 +73,7 @@ for (const [name, typ, executablePath] of BROWSER) {
             await new Promise((r) => setTimeout(r, s.abrufMs ?? 0));
             return route.fulfill({ contentType: 'text/html; charset=utf-8', body: abschnitt(korb, fenster) }).catch(() => {});
           }
-          if (url.pathname === '/korb') { s.seiten++; return route.fulfill({ contentType: 'text/html; charset=utf-8', body: seite(korb, fenster) }); }
+          if (url.pathname === '/korb') { s.seiten++; return route.fulfill({ contentType: 'text/html; charset=utf-8', body: seite(korb, fenster, kurzeFrist) }); }
           if (url.pathname.startsWith('/assets/')) return route.fulfill({ contentType: 'text/javascript', body: lies(url.pathname.slice(1)) });
           if (url.pathname === '/cart/change') {
             const { id, quantity } = request.postDataJSON();
@@ -102,9 +104,9 @@ for (const [name, typ, executablePath] of BROWSER) {
           window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
           window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
         });
-        // Alle Antworten da, dazu die Animation (0,4 s) abwarten
+        // Alle Antworten da, dazu die Animation (0,4 s) abwarten. Nicht auf das Erscheinen der
+        // Sperre warten: Auf einem langsamen Rechner ist sie hier schon wieder weg.
         s.ruhe = async (n) => {
-          await page.waitForFunction(() => document.querySelector('.cart-items-disabled'));
           for (let i = 0; s.anfragen.length < n && i < 60; i++) await page.waitForTimeout(50);
           await page.waitForFunction(() => !document.querySelector('.cart-items-disabled'));
           await page.waitForTimeout(600);
@@ -250,9 +252,9 @@ for (const [name, typ, executablePath] of BROWSER) {
       await s.inKasse('b=1 c=1');
     });
 
-    await fall('Zwei schnelle Aenderungen, die erste scheitert: ihre Meldung uebersteht die zweite Antwort', [{ art: 'netz' }], async (s) => {
-      await s.plus('a');
-      await s.plus('b');
+    await fall('Zwei schnelle Aenderungen, die erste scheitert: ihre Meldung uebersteht die zweite Antwort', [{ art: 'netz', ms: 900 }], async (s) => {
+      // In einem Zug: Zwischen zwei Aufrufen kann auf einem langsamen Rechner die erste Antwort kommen.
+      await s.page.evaluate(() => { for (const key of 'ab') document.querySelector(`[data-key^="${key}:"] [name=plus]`).click(); });
       await s.ruhe(2);
       assert.equal(await s.sieht(), 'a=2! b=2 c=1 Summe 50');
       await s.inKasse('a=2 b=2 c=1');

@@ -9,7 +9,7 @@ Section `sections/tp-boden-rechner.liquid`, Rechenlogik
 
 ## 1. Was der Rechner ausrechnet
 
-Eingaben: Raumbreite und Raumlänge in cm (je die breiteste/längste Stelle
+Eingaben: Raumbreite und Raumlänge (Meter unter 30, sonst cm, oder mit Einheit; je die breiteste/längste Stelle
 des Raums), eine Zugabe von 10 oder 20 cm, und eine Liste verfügbarer
 Rollenbreiten (Section-Einstellung, Vorgabe 400 und 500 cm).
 

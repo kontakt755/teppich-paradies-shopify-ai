@@ -156,7 +156,7 @@ function seite({ gespeichert, suche = '', server = (ids) => Promise.resolve(such
   vm.runInContext(merklisteQuelle, fenster);
   if (mitSeite) vm.runInContext(seiteQuelle, fenster);
 
-  return {
+  const s = {
     fenster,
     el,
     abrufe,
@@ -164,10 +164,17 @@ function seite({ gespeichert, suche = '', server = (ids) => Promise.resolve(such
     gespeichert: () => JSON.parse(daten.get(KEY) ?? '{"p":[],"m":[]}'),
     ids: (liste) => liste.querySelectorAll('li[data-product-id]').map((li) => li.getAttribute('data-product-id')),
     location,
+    /** Kunde bedient die Produktseite, danach meldet Konfigurator oder Waehler die neue Adresse. */
+    bedienen: (search, typ = 'tp-ek:mass') => {
+      (dokHoerer.pointerdown ?? []).forEach((fn) => fn({}));
+      s.umstellen(search, typ);
+    },
+    umstellen: (search, typ = 'tp-ek:mass') => { location.search = search; (dokHoerer[typ] ?? []).forEach((fn) => fn({ type: typ })); },
     merken: (attrs) => (dokHoerer.click ?? []).forEach((fn) => fn({ target: new El('button', attrs), preventDefault() {}, stopPropagation() {} })),
     klick: (ziel) => (wurzel.hoerer.click ?? []).forEach((fn) => fn({ target: ziel })),
     andererTab: (neu) => { daten.set(KEY, JSON.stringify(neu)); (fensterHoerer.storage ?? []).forEach((fn) => fn({ key: KEY })); },
   };
+  return s;
 }
 
 const ruhe = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)); };
@@ -330,4 +337,41 @@ test('Alte Eintraege ohne Auswahl und kaputte Auswahl: Karte wie bisher', async 
   assert.equal(karte(alt, '1001').querySelector('a').getAttribute('href'), '/products/p1001');
   alt.api.umschalten('1005');
   assert.deepEqual(alt.gespeichert(), { p: ['1005', '1001'], m: ['1002'], a: {} });
+});
+
+// 29.12.2026: Gemerkt mit 180 x 260, danach auf 220 geaendert: die Liste oeffnete weiter 180.
+const produktseite = (suche, p = ['1001'], a = {}) => {
+  const s = seite({ mitSeite: false, suche, gespeichert: { p, m: [], a } });
+  s.el.meine.appendChild(new El('button', { 'data-tp-merken': '1001', 'data-tp-merken-auswahl': '' }));
+  return s;
+};
+
+test('Gemerktes Mass und gemerkte Variante ziehen mit, wenn der Kunde umstellt', () => {
+  const mass = (b) => `variant=55512345&breite=${b}&laenge=260&form=rechteck`;
+  const s = produktseite(`?${mass(180)}`, ['1001'], { 1001: mass(180) });
+  s.bedienen(`?${mass(220)}`);
+  assert.equal(s.gespeichert().a[1001], mass(220));
+  s.bedienen(`?${mass(180)}`);
+  assert.equal(s.gespeichert().a[1001], mass(180), 'zurueck auf das alte Mass');
+  s.bedienen('?variant=55512345');
+  assert.equal(s.gespeichert().a[1001], mass(180), 'Feld geleert: gemerktes Mass bleibt');
+  s.bedienen('?variant=55512399', 'variant:update');
+  assert.equal(s.gespeichert().a[1001], mass(180).replace('55512345', '55512399'), 'neue Farbe, Mass bleibt');
+});
+
+test('Erst auf der Karte gemerkt, dann Mass eingegeben: das Mass kommt dazu', () => {
+  const s = produktseite('');
+  s.bedienen('?variant=55512345&breite=200&laenge=300&form=rechteck');
+  assert.equal(s.gespeichert().a[1001], 'variant=55512345&breite=200&laenge=300&form=rechteck');
+});
+
+test('Nur geoeffnet oder nicht gemerkt: der Speicher bleibt, wie er ist', () => {
+  const alt = { 1001: 'breite=180&laenge=260' };
+  const s = produktseite('?breite=200&laenge=300', ['1001'], alt);
+  s.umstellen('?variant=55512345&breite=200&laenge=300&form=rechteck'); // Konfigurator ergaenzt die Adresse beim Laden
+  s.bedienen('?variant=55512345&breite=200&laenge=300&form=rechteck');
+  assert.deepEqual(s.gespeichert().a, alt);
+  const fremd = produktseite('', ['1002']);
+  fremd.bedienen('?breite=200&laenge=300');
+  assert.deepEqual(fremd.gespeichert(), { p: ['1002'], m: [], a: {} });
 });

@@ -258,7 +258,8 @@
   {%- else -%}
     {%- if tp_se_q_anzahl > 0 or tp_se_fest_anzahl > 0 or tp_se_thema_k.size > 0 or tp_se_masse_anzahl > 0 -%}
       <div class="tp-se__block tp-se__block--vorschlaege" role="group" aria-label="Suchvorschläge">
-        {%- if tp_se_masse_anzahl > 0 -%}{{ tp_se_masse }}{%- endif -%}
+        {%- comment -%} Bei Matten steht Sauberlauf vor den Teppichgroessen, sonst das Mass zuerst. {%- endcomment -%}
+        {%- if tp_se_thema_k[0] != 'zubehoer-sauberlauf' -%}{{ tp_se_masse }}{%- endif -%}
         {%- if tp_se_thema_k.size > 0 -%}
           <h3 class="tp-se__h">{% if tp_se_thema_k.size > 1 %}Passende Kategorien{% else %}Passende Kategorie{% endif %}</h3>
           {%- assign tp_se_thema_klasse = 'tp-se__liste tp-se__liste--chips predictive-search-results__list' -%}
@@ -271,14 +272,15 @@
                   assign tp_se_th_groesse = 'Ø ' | append: tp_se_thema[2] | append: ' cm'
                   assign tp_se_th_wert = tp_se_th_groesse | append: ' rund' | url_encode
                   assign tp_se_th_param = 'filter.v.option.größe' | url_encode
-                  assign tp_se_th_url = tp_se_th_url | append: '?' | append: tp_se_th_param | append: '=' | append: tp_se_th_wert
+                  assign tp_se_th_url = tp_se_th_url | append: '?' | append: tp_se_th_param | append: '=' | append: tp_se_th_wert | append: '&filter.v.availability=1'
                   assign tp_se_th_text = tp_se_th_text | append: ', ' | append: tp_se_th_groesse
                 endif
               -%}
-              <li ref="resultsItems[]" role="presentation" class="tp-se__item"><a role="option" class="tp-se__chip" data-tp-typ="thema" href="{{ tp_se_th_url }}">{{ tp_se_th_text | escape }}</a></li>
+              <li ref="resultsItems[]" role="presentation" class="tp-se__item"><a role="option" class="tp-se__chip" data-tp-typ="thema" href="{{ tp_se_th_url | escape }}">{{ tp_se_th_text | escape }}</a></li>
             {%- endfor -%}
           </ul>
         {%- endif -%}
+        {%- if tp_se_thema_k[0] == 'zubehoer-sauberlauf' -%}{{ tp_se_masse }}{%- endif -%}
         {%- if tp_se_fest_anzahl > 0 -%}
           <h3 class="tp-se__h">Service</h3>
           <ul class="tp-se__liste tp-se__liste--links predictive-search-results__list" role="presentation">
