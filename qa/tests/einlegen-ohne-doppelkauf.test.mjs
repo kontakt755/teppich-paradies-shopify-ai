@@ -154,6 +154,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       });
       const knopf = page.locator(W.knopf);
       s.meldung = () => page.locator(W.meldung ?? W.knopf).textContent();
+      s.hinweis = () => page.locator('[data-cta-hint]').textContent();
       s.erfolg = async () => (W.wechselt ? page.waitForURL('**/cart') : assert.match(await knopf.textContent(), /^Im Warenkorb$|m² hinzugefügt$/));
       // Klick wie im Fenster des Kunden; danach warten, bis der Knopf nicht mehr laedt.
       s.klick = async () => {
@@ -201,6 +202,45 @@ for (const [name, typ, executablePath] of BROWSER) {
         if (!W.wechselt) assert.equal(await s.ereignisse('cart:error'), 1);
       });
 
+      // Pruefung PR 3684: Der bewusste Zweitkauf galt als der alte Versuch, "hinzugefuegt" ohne zu senden.
+      if (!W.einmalig) await fall(weg, '502, spaeter gespeichert und geklaert: der bewusste Zweitkauf wird gesendet', [{ art: '502' }], async (s) => {
+        await s.klick();
+        s.nachholen();
+        await s.klick();
+        if (W.wechselt) await s.auf();
+        await s.klick();
+        if (W.fragtNach) { assert.match(await s.hinweis(), /liegt schon im Warenkorb/); assert.equal(s.gesendet, 1); await s.klick(); }
+        assert.equal(s.gesendet, 2);
+        assert.equal(s.menge(), 2);
+        await s.erfolg();
+      });
+
+      // Zurueck-Geste aus dem Warenkorb oder Warenkorb-Fenster geoeffnet: Der Kunde weiss, was darin liegt.
+      if (!W.einmalig) for (const [wie, ansehen] of [['Zurueck aus dem Warenkorb', () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))],
+        ['Warenkorb-Fenster geoeffnet', () => { const d = document.createElement('div'); d.innerHTML = '<cart-items-component></cart-items-component>'; document.body.append(d); d.dispatchEvent(new CustomEvent('dialog:open')); }]]) {
+        await fall(weg, `502, spaeter gespeichert, ${wie}: fragen statt bestaetigen, dann senden`, [{ art: '502' }], async (s) => {
+          await s.klick();
+          s.nachholen();
+          await s.page.evaluate(ansehen);
+          await s.klick();
+          assert.equal(s.gesendet, 1);
+          assert.match(await s.meldung(), texte.pruefen);
+          await s.klick();
+          if (W.fragtNach) await s.klick();
+          assert.equal(s.gesendet, 2);
+          assert.equal(s.menge(), 2);
+        });
+      }
+
+      if (W.einmalig) await fall(weg, '502 und erst danach gespeichert: die Karte ist danach gesperrt', [{ art: '502' }], async (s) => {
+        await s.klick();
+        s.nachholen();
+        await s.klick();
+        assert.match(await s.meldung(), /liegt inzwischen schon im Warenkorb/);
+        assert.equal(await s.page.locator('[data-sample-color="Natur"] input').isDisabled(), true);
+        assert.equal(s.gesendet, 1);
+      });
+
       await fall(weg, '502 und nicht gespeichert: der zweite Klick legt ein', [{ art: '502' }], async (s) => {
         await s.klick();
         assert.match(await s.meldung(), texte.erneut);
@@ -213,10 +253,10 @@ for (const [name, typ, executablePath] of BROWSER) {
       await fall(weg, 'Warenkorb nicht lesbar: nichts senden, bis er es wieder ist', [{ art: '502', gespeichert: true }], async (s) => {
         s.korbZu = true;
         await s.klick();
-        assert.match(await s.meldung(), texte.zu);
         await s.klick();
         assert.equal(s.menge(), 1);
         assert.equal(s.gesendet, 1);
+        assert.match(await s.meldung(), texte.zu);
         s.korbZu = false;
         await s.klick();
         assert.equal(s.gesendet, 1);

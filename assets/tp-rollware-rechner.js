@@ -1989,8 +1989,9 @@ window.tpRwcInit = function (tpRcCfg) {
     // Erster Klick auf ein Mass, das schon im Warenkorb liegt: nicht
     // hinzufuegen, sondern fragen. Erst der zweite Klick bestellt ein
     // weiteres Stueck (doppeltFreigabe, zurueckgesetzt in calculate).
+    // Ist ein Versuch noch ungeklaert, sieht senden() selbst nach (assets/tp-einlegen.js).
     var massSig = massSignatur(target.id, properties);
-    if (doppeltFreigabe !== massSig) {
+    if (doppeltFreigabe !== massSig && !(typeof TPEinlegen === 'function' && TPEinlegen.ungeklaert(payload))) {
       inFlight = true;
       sperren(true);
       cta.textContent = 'Wird hinzugefügt …';

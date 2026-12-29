@@ -14,6 +14,10 @@
  *   vorher   0, wenn vor dem Senden nichts davon im Warenkorb lag; sonst weglassen
  * Liegt es schon dort, kommt eine Erfolgsantwort zurueck, ohne dass gesendet wurde.
  * Sonst scheitert es wie bisher, oder mit err.knopf (Knopftext) und err.grund (Hinweis).
+ *
+ * TPEinlegen.ungeklaert(koerper): Ist ein Versuch mit diesen Zeilen noch offen? Dann klaert ihn
+ * der naechste Klick; eine eigene Rueckfrage des Rechners ("liegt schon im Warenkorb") kommt
+ * erst danach. Sonst gaelte die bewusste zweite Bestellung als der alte Versuch.
  */
 (function (global) {
   'use strict';
@@ -22,7 +26,7 @@
   var FRIST_MS = 20000; // wie assets/product-form.js
   var NACHSEHEN_MS = 8000;
 
-  /** Ungewisse Versuche dieser Seite, je Zeileninhalt: { gruppen, vorher } */
+  /** Ungewisse Versuche dieser Seite, je Zeileninhalt: { gruppen, vorher, gesehen } */
   var offen = {};
 
   function zeilen(koerper) { return koerper.items || [koerper]; }
@@ -75,14 +79,13 @@
             return gesendet.every(function (z, i) { return mengen[i] >= (vorher ? vorher[i] : 0) + z.quantity; });
           };
           if (!reicht()) { versuch.vorher = mengen; return null; }
-          if (!versuch.vorher) {
-            delete offen[key];
-            throw fehler('Bitte Warenkorb prüfen', 'Dieser Artikel liegt im Warenkorb. Bitte prüfen Sie dort die Menge. Brauchen Sie ihn noch einmal, tippen Sie erneut auf den Knopf.');
-          }
-          if (!reicht(versuch.vorher)) return null;
+          if (versuch.vorher && !reicht(versuch.vorher)) return null;
         }
         if (!da.length) return null;
         delete offen[key];
+        if (versuch.gesehen || !(versuch.gruppen.length || versuch.vorher)) {
+          throw fehler('Bitte Warenkorb prüfen', 'Dieser Artikel liegt im Warenkorb. Bitte prüfen Sie dort die Menge. Brauchen Sie ihn noch einmal, tippen Sie erneut auf den Knopf.');
+        }
         return da;
       });
   }
@@ -92,6 +95,14 @@
     document.dispatchEvent(new CustomEvent('cart:error', { bubbles: true, detail: { sourceId: 'tp-einlegen', data: {} } }));
     throw err;
   }
+
+  // Hat der Kunde den Warenkorb inzwischen angesehen, kann der naechste Klick eine bewusste
+  // zweite Bestellung sein: dann fragen statt bestaetigen.
+  function gesehen() { Object.keys(offen).forEach(function (key) { offen[key].gesehen = true; }); }
+  document.addEventListener('dialog:open', function (e) {
+    if (e.target && e.target.querySelector && e.target.querySelector('cart-items-component')) gesehen();
+  }, true);
+  global.addEventListener('pageshow', function (e) { if (e.persisted) gesehen(); });
 
   function erfolg(daten) { return { ok: true, status: 200, json: function () { return Promise.resolve(daten); } }; }
 
@@ -121,4 +132,5 @@
       });
     });
   };
+  global.TPEinlegen.ungeklaert = function (koerper) { return !!offen[schluessel(koerper)]; };
 })(window);
