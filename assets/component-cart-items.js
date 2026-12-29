@@ -70,6 +70,7 @@ class CartItemsComponent extends Component {
     document.addEventListener(ThemeEvents.discountUpdate, this.handleDiscountUpdate);
     document.addEventListener(ThemeEvents.quantitySelectorUpdate, this.#onQuantityChange);
     this.addEventListener('submit', this.#kasseWirdGeoeffnet);
+    this.addEventListener('keydown', this.#gehaltenesEnter);
     window.addEventListener('pageshow', this.#kasseZuruecksetzen);
     window.addEventListener('pageshow', this.#ausDemSpeicher);
     window.addEventListener('pagehide', this.#seiteVerlassen);
@@ -88,6 +89,7 @@ class CartItemsComponent extends Component {
     super.disconnectedCallback();
 
     this.removeEventListener('submit', this.#kasseWirdGeoeffnet);
+    this.removeEventListener('keydown', this.#gehaltenesEnter);
     window.removeEventListener('pageshow', this.#kasseZuruecksetzen);
     window.removeEventListener('pageshow', this.#ausDemSpeicher);
     window.removeEventListener('pagehide', this.#seiteVerlassen);
@@ -181,7 +183,7 @@ class CartItemsComponent extends Component {
     // Browser Leerlauf hat. Davor kennt refs noch die schon entfernte Zeile, und die Nummer im
     // Knopf traefe den Artikel davor.
     const angetippt = event?.target instanceof Element ? event.target.closest('[data-key]') : null;
-    const cartItemRowToRemove = this.refs.cartItemRows.find((row) => row === angetippt) ?? this.refs.cartItemRows[line - 1];
+    const cartItemRowToRemove = angetippt instanceof HTMLElement ? angetippt : this.refs.cartItemRows[line - 1];
 
     // Gruppen-Bindung: Zeilen mit derselben _Gruppe (Teppich + Kettelservice,
     // Teppichboden + Fussleiste/Haftunterlage) gehen gemeinsam - sonst bleibt
@@ -701,6 +703,17 @@ class CartItemsComponent extends Component {
       zuletzt = ziel;
     };
   }
+
+  /**
+   * Der Fokus steht nach dem Entfernen auf dem naechsten Entfernen-Knopf (#fokusZiel): Ein
+   * gehaltenes Enter klickte dort weiter und leerte den Warenkorb. Die Leertaste loest erst
+   * beim Loslassen aus.
+   * @param {KeyboardEvent} event
+   */
+  #gehaltenesEnter = (event) => {
+    if (!event.repeat || event.key !== 'Enter' || !(event.target instanceof Element)) return;
+    if (event.target.closest('.cart-items__remove')) event.preventDefault();
+  };
 
   #focusEmptyCartLink() {
     const section = document.getElementById(`shopify-section-${this.sectionId}`);

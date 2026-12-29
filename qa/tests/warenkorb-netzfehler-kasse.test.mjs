@@ -361,6 +361,26 @@ for (const [name, typ, executablePath] of BROWSER) {
       }
     }
 
+    // Pruefung PR 3673: Mit dem Fokus auf dem naechsten Knopf leerte gehaltenes Enter den Warenkorb.
+    for (const [taste, titel] of [['Enter', 'Enter'], ['Space', 'Leertaste']]) {
+      for (const ms of [60, 900]) {
+        await fall(`Fenster, ${titel} auf Entfernen gehalten (Antwort nach ${ms} ms): nur diese Zeile geht, bewusst noch einmal auch die naechste`, [{ ms }, { ms: 100 }], async (s) => {
+          await s.page.locator('[data-key^="a:"] .cart-items__remove').focus();
+          // Wiederholtes down ohne up meldet Playwright als event.repeat
+          for (let i = 0; i < 45; i++) { await s.page.keyboard.down(taste); await s.page.waitForTimeout(30); }
+          await s.page.keyboard.up(taste);
+          await s.ruhe(1);
+          assert.deepEqual(s.anfragen, ['a=0']);
+          assert.equal(await s.sieht(), 'b=1 c=1 Summe 20');
+          assert.equal(await fokus(s), 'Entfernen b');
+          await s.page.keyboard.press(taste);
+          await s.ruhe(2);
+          assert.deepEqual(s.anfragen, ['a=0', 'b=0']);
+          assert.equal(await s.sieht(), 'c=1 Summe 10');
+        }, { fenster: true });
+      }
+    }
+
     await fall('Fenster, Fokus inzwischen in einem Mengenfeld: er wird nicht weggeholt', [{ ms: 900 }], async (s) => {
       await perTaste(s, 'a');
       await s.page.locator('[data-key^="c:"] input').focus();
@@ -405,6 +425,16 @@ for (const [name, typ, executablePath] of BROWSER) {
       await s.erstZeigen('a=84 b=1 Summe 850');
       await s.inKasse('a=84 b=1');
     }, { korb: [1, 1] });
+
+    await fall('Seite noch beschaeftigt, a entfernt, dann kommt n dazu: Entfernen von c trifft c', [{ ms: 900 }, { ms: 100 }], async (s) => {
+      await s.weg('a');
+      await s.ruhe(1);
+      s.korb.unshift({ key: 'n:9', menge: 1 });
+      await s.page.evaluate((html) => document.dispatchEvent(new CustomEvent('cart:update', { bubbles: true, detail: { resource: {}, sourceId: 'x', data: { itemCount: 3, sections: { korb: html } } } })), abschnitt(s.korb));
+      await s.weg('c');
+      await s.ruhe(2);
+      assert.deepEqual(s.anfragen, ['a=0', 'c=0']);
+    }, { ohneLeerlauf: true });
 
     await fall('"Zur Kasse" getippt, waehrend das Entfernen laeuft und scheitert: nicht von selbst weiter', [{ art: 'netz', ms: 700 }], async (s) => {
       await s.weg('a');
