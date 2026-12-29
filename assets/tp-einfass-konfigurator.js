@@ -2016,23 +2016,28 @@
       warenkorb.hidden = true;
 
       cta.setAttribute('aria-busy', 'true');
-      var legen = function (fp, signal) {
-        return legenMitRueckfall(function (k) {
-          return fetch('/cart/add.js', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-            body: JSON.stringify(k),
-            signal: signal
-          });
-        }, fp, koerper).then(function (erg) {
-          if (erg.festpreis) gesamtMenge = 1;
-          return erg.antwort;
+      var frist;
+      var senden = function (k) {
+        return fetch('/cart/add.js', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify(k),
+          signal: frist
         });
       };
 
       festpreisZeile(zeilen, p)
-        // Ungewisse Antwort: erst im Warenkorb nachsehen (assets/tp-einlegen.js).
-        .then(function (fp) { return window.TPEinlegen ? window.TPEinlegen(koerper, function (s) { return legen(fp, s); }) : legen(fp); })
+        .then(function (fp) {
+          var legen = function (signal) {
+            frist = signal;
+            return legenMitRueckfall(senden, fp, koerper).then(function (erg) {
+              if (erg.festpreis) gesamtMenge = 1;
+              return erg.antwort;
+            });
+          };
+          // Ungewisse Antwort: erst im Warenkorb nachsehen (assets/tp-einlegen.js).
+          return typeof TPEinlegen === 'function' ? TPEinlegen(koerper, legen) : legen();
+        })
         .then(function (r) {
           if (!r.ok) return ablehnung(r);
           return r.json();

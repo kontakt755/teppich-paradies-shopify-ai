@@ -2046,7 +2046,7 @@ window.tpRwcInit = function (tpRcCfg) {
       });
     };
     // Ungewisse Antwort: erst im Warenkorb nachsehen (assets/tp-einlegen.js).
-    (window.TPEinlegen ? window.TPEinlegen(payload, legen, vorher) : legen())
+    (typeof TPEinlegen === 'function' ? TPEinlegen(payload, legen, vorher) : legen())
       .then(function (r) {
         // Shopify nennt bei 422 den Grund (z. B. Mengengrenze je Bestellung);
         // ohne ihn sah der Kunde nur "erneut versuchen" und kam nie weiter.

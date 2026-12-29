@@ -786,7 +786,7 @@
         });
       };
       // Ungewisse Antwort: erst im Warenkorb nachsehen (assets/tp-einlegen.js).
-      (window.TPEinlegen ? window.TPEinlegen(zeile, legen) : legen())
+      (typeof TPEinlegen === 'function' ? TPEinlegen(zeile, legen) : legen())
         .then(function (r) { if (!r.ok) return ablehnung(r); return r.json(); })
         .then(function (item) {
           // Messung (snippets/tp-funnel-events.liquid): nur dieser Zugang, egal wie spaet.

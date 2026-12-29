@@ -169,11 +169,11 @@ for (const [name, typ, executablePath] of BROWSER) {
       await fall(weg, '502 und erst danach gespeichert: der zweite Klick sendet nicht', [{ art: '502' }], async (s) => {
         await s.klick();
         assert.match(await s.text(), /erneut versuchen$/);
-        assert.equal(await s.ereignisse('cart:error'), 1);
         s.nachholen();
         await s.klick();
-        assert.equal(s.gesendet, 1);
         assert.equal(s.menge(), 1);
+        assert.equal(s.gesendet, 1);
+        assert.equal(await s.ereignisse('cart:error'), 1);
       });
 
       await fall(weg, '502 und nicht gespeichert: der zweite Klick legt ein', [{ art: '502' }], async (s) => {

@@ -200,7 +200,7 @@
         });
       };
       // Ungewisse Antwort: erst im Warenkorb nachsehen (assets/tp-einlegen.js).
-      (window.TPEinlegen ? window.TPEinlegen(koerper, legen) : legen())
+      (typeof TPEinlegen === 'function' ? TPEinlegen(koerper, legen) : legen())
         .then(function (r) { if (!r.ok) return ablehnung(r); return r.json(); })
         .then(function (erg) {
           if (nochGleich()) {
