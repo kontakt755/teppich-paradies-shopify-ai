@@ -31,6 +31,18 @@ export function kurzZeit(iso, jetzt = new Date()) {
 }
 
 /** Staende eines Vorgangs, in der Reihenfolge der Oberflaeche. */
+/** Anfangsbuchstaben fuer den Kreis neben dem Namen: "Karl Kettelkante" -> "KK", "info@…" -> "I". */
+export function initialen(name) {
+  const worte = String(name || '').replace(/@.*$/, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return ((worte[0]?.[0] || '') + (worte.length > 1 ? worte.at(-1)[0] : '')).toUpperCase() || '?';
+}
+/** Zwischenzeile der Mailliste: Heute, Gestern, Letzte 7 Tage, Älter. */
+export function tagGruppe(iso, jetzt = new Date()) {
+  if (Number.isNaN(Date.parse(iso || ''))) return '';
+  const tag = tagVon(iso);
+  return tag >= tagVon(jetzt) ? 'Heute' : tag === tagPlus(jetzt, -1) ? 'Gestern' : tag > tagPlus(jetzt, -7) ? 'Letzte 7 Tage' : 'Älter';
+}
+
 export const STAENDE = Object.freeze({ neu: 'Neu', wir: 'Wir sind dran', kunde: 'Warten auf Kunde', lieferant: 'Warten auf Lieferant', erledigt: 'Erledigt' });
 export const NACHFASSEN_TAGE = 7;
 /** Ohne einen Klick im Laden gilt eine Mail von uns nur so lange als "wartet" - die meisten brauchen gar keine Antwort. */

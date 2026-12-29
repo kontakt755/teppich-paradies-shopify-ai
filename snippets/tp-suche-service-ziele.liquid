@@ -16,10 +16,19 @@
   assign tp_sz_text = begriff | downcase | replace: 'ä', 'a' | replace: 'ö', 'o' | replace: 'ü', 'u' | replace: 'ß', 'ss'
   assign tp_sz_handles = ''
 
-  assign tp_sz_kontakt = 'offnungszeit,oeffnungszeit,geoffnet,geoeffnet,adresse,anschrift,anfahrt' | split: ','
+  assign tp_sz_kontakt = 'offnungszeit,oeffnungszeit,geoffnet,geoeffnet,adresse,anschrift,anfahrt,standort,filiale' | split: ','
   for tp_sz_wort in tp_sz_kontakt
     if tp_sz_text contains tp_sz_wort
       assign tp_sz_handles = tp_sz_handles | append: 'kontakt,'
+      break
+    endif
+  endfor
+
+  # Kosten des Versands (Fund 2026-12-29: "versandkosten" brachte nur Produkte)
+  assign tp_sz_versand = 'versandkosten,lieferkosten' | split: ','
+  for tp_sz_wort in tp_sz_versand
+    if tp_sz_text contains tp_sz_wort
+      assign tp_sz_handles = tp_sz_handles | append: 'versand-lieferung,'
       break
     endif
   endfor

@@ -15,7 +15,7 @@ Einmal am Tag zuerst: oben bei „Ich bin“ den eigenen Namen wählen.
 | **An Kollegen übergeben** | Mail öffnen, rechts „Übergeben an …“. | Kollegen wählen, kurze Notiz schreiben. | „An Mira übergeben“. Oben steht „Übergeben an Mira“. |
 | **Anruf eintragen** | Mail des Kunden öffnen. | Ins Notizfeld schreiben, was besprochen wurde. | Unter „Telefonat“ „Angerufen – erreicht“ oder „Nicht erreicht“. Oben steht „Anruf eingetragen bei …“. |
 | **Später wieder melden** | Mail öffnen. | Rechts bei „Wieder melden am“ den Tag wählen. | „Datum speichern“. Oben steht, an welchem Tag der Kunde unter „Heute fällig“ steht. |
-| **Erledigt** | Zeile suchen. | In der Zeile oder rechts „Erledigt“. | Falsch geklickt? Oben 10 Sekunden lang „Rückgängig“. |
+| **Erledigt** | Zeile suchen. | In der Zeile den runden Haken oder rechts „Erledigt“. | Falsch geklickt? Oben 10 Sekunden lang „Rückgängig“. |
 
 **Krank, Urlaub, freier Tag:** links unter „Nicht im Laden“ „Abwesenheit eintragen“, Name, von, bis, „Eintragen“.
 Deine offenen Kunden stehen dann bei allen oben unter „Ohne Vertretung – bitte übernehmen“.
@@ -53,7 +53,7 @@ des Inhabers (kontakt@) bleibt beim Inhaber. Von dort sieht man nur: „geantwor
 **Wieder melden** – rechts „Wieder melden am“ einen Tag wählen, „Datum speichern“. Am Tag steht der Kunde unter „Heute fällig“.
 
 **Fertig** – „Erledigt“. Falsch geklickt? 10 Sekunden lang oben „Rückgängig“. Schreibt der Kunde wieder, kommt er von selbst zurück.
-Eine Kundenmail „In den Papierkorb“ legen heißt ebenfalls „Erledigt“ – vorher muss bei „Ich bin“ ein Name stehen.
+Eine Kundenmail in den „Papierkorb“ legen heißt ebenfalls „Erledigt“ – vorher muss bei „Ich bin“ ein Name stehen.
 
 **Nicht da** – Krank, Urlaub, freier Tag: links „Nicht im Laden“, „Abwesenheit eintragen“. Wer morgens krank anruft,
 den trägt der Kollege ein. Nichts wird automatisch umverteilt, keine Mail geht raus.
@@ -107,6 +107,8 @@ Das Postfach des Inhabers (kontakt@) ist getrennt. Hat der Inhaber dem Kunden sc
 ### Mail beantworten
 
 1. Zeile anklicken. In der Mitte steht die Mail, rechts der Kunde (Bestellungen, Verlauf, Notizen der Kollegen).
+   Mit den Pfeiltasten ↑ ↓ geht es danach zur nächsten Mail. Unter „Mehr“ über der Mail: „In Ordner legen …“,
+   „Als ungelesen markieren“, „Drucken“.
 2. Rechts **„Ich übernehme“** klicken, bevor du anfängst. Dann steht bei allen „Anna kümmert sich“.
 3. **„Antworten“** (bei mehreren Empfängern auch „Allen antworten“). Felder: „An“, „Kopie“, „Betreff“, „Text“.
    - „Textbaustein einfügen …“ setzt eine gespeicherte Antwort ein. „Text als Baustein merken“ speichert den Text
@@ -168,13 +170,13 @@ Anrufer **ohne Mail** haben keinen Vorgang in der Ladenpost. Für sie gilt weite
 
 ### Erledigt und Rückgängig
 
-- **„Erledigt“** rechts oder direkt in der Zeile. Danach steht oben 10 Sekunden lang „Erledigt: Name. Rückgängig“.
+- **„Erledigt“** rechts oder der runde Haken direkt in der Zeile. Danach steht oben 10 Sekunden lang „Erledigt: Name. Rückgängig“.
 - Später: Kunde unter „Erledigt“ öffnen, rechts **„Wieder öffnen“**.
 - Schreibt der Kunde nach „Erledigt“ noch einmal, kommt er von selbst zurück.
-- **Papierkorb** („In den Papierkorb“) fragt nicht nach. Bei einer Kundenmail, auf die noch niemand geantwortet hat,
+- **„Papierkorb“** über der Mail fragt nicht nach. Bei einer Kundenmail, auf die noch niemand geantwortet hat,
   muss bei „Ich bin“ ein Name stehen; der Kunde gilt danach als „Erledigt“ (mit deinem Namen im Verlauf).
   So kann keine Kundenmail unbemerkt verschwinden. Zurückholen: Ordner „Papierkorb“, Mail öffnen,
-  „In Ordner legen …“ → Posteingang, dann rechts „Wieder öffnen“.
+  „Mehr“ → „In Ordner legen …“ → Posteingang, dann rechts „Wieder öffnen“.
 
 ### Nicht im Laden (krank, Urlaub, freier Tag)
 
@@ -204,8 +206,8 @@ Nichts wird automatisch umverteilt, es geht keine Mail raus. Die Abwesenheitsnot
 |---|---|
 | Kalender, Termine zusagen | Einladungen werden nur angezeigt. Kalender weiter wie bisher. |
 | Abwesenheitsnotiz | Nur im Webmail des Postfachs; dem Inhaber Bescheid geben. |
-| Spam aussortieren | Kein Spam-Knopf. „In den Papierkorb“. |
-| Kundenmail im Spam-Ordner | Mails im Ordner „Spam“ zeigt „Was ist zu tun“ nicht. Liegen dort ungelesene Mails, steht oben in der Übersicht ein Hinweis mit „Ansehen“. Kundenmails mit „In Ordner legen …“ → Posteingang holen. |
+| Spam aussortieren | Kein Spam-Knopf. „Papierkorb“. |
+| Kundenmail im Spam-Ordner | Mails im Ordner „Spam“ zeigt „Was ist zu tun“ nicht. Liegen dort ungelesene Mails, steht oben in der Übersicht ein Hinweis mit „Ansehen“. Kundenmails mit „Mehr“ → „In Ordner legen …“ → Posteingang holen. |
 | Blindkopie (BCC) | Gibt es nicht. |
 | Bilder in den Text, Schriftarten, Fett | Nur Text. Bilder als Anhang. |
 | Ordner anlegen oder umbenennen | Nur in Outlook oder Webmail. |

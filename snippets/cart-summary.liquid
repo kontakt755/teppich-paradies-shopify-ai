@@ -785,7 +785,7 @@
     }
 
     /* Alles ausser Summe und Knopf (z. B. eine Pflichtangabe) ueber die ganze Breite, davor */
-    :is(.tp-cart-kasse, .tp-drawer-kasse):not(:has(.cart-discounts)) > :not(.cart-totals, .cart__ctas) {
+    :is(.tp-cart-kasse, .tp-drawer-kasse):not(:has(.cart-discounts)) > .tp-beratung {
       grid-column: 1 / -1;
       order: -1;
     }

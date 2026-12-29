@@ -940,7 +940,8 @@ body:has(.header[transparent]) #header-group > .header-section {
 
 /* All other header group content should be beneath the floating header,
 but above the rest of the page content */
-body:has(.header[transparent]) #header-group > *:not(.header-section) {
+/* TP: Klasse statt *: ein :has() mit klassenlosem Ziel laesst jede Aenderung die ganze Seite neu berechnen (qa/has-ziel-guard.mjs) */
+body:has(.header[transparent]) #header-group > :where(.shopify-section):not(.header-section) {
   z-index: calc(var(--layer-sticky) - 1);
 }
 
@@ -3104,6 +3105,7 @@ label:has(input[type='checkbox']:disabled) {
 
 .product-details .quantity-selector,
 .quick-add-modal .quantity-selector {
+  border-color: var(--tp-linie-eingabe, #857d74); /* TP: Feldrahmen mind. 3:1 */
   border-radius: var(--style-border-radius-buttons-primary);
 }
 

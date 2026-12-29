@@ -84,6 +84,28 @@
     });
   }
 
+  // Gemerkte Variante und Mass: Die drei Produktlinks der Karte oeffnen genau
+  // diese Auswahl, darunter steht das Mass. Kein Preis: Den rechnet nur der
+  // Konfigurator, die Karte zeigt weiter ihren Ab-Preis.
+  function auswahlZeigen(li, id) {
+    var auswahl = new URLSearchParams(api.auswahl(id));
+    if (!auswahl.toString()) return;
+    li.querySelectorAll('a[href]').forEach(function (a) {
+      if (!/^(productCardLink|cardGalleryLink|productTitleLink)$/.test(a.getAttribute('ref') || '')) return;
+      var u = new URL(a.getAttribute('href'), window.location.origin);
+      auswahl.forEach(function (wert, name) { u.searchParams.set(name, wert); });
+      a.setAttribute('href', u.pathname + u.search + u.hash);
+    });
+    var breite = auswahl.get('breite');
+    var laenge = auswahl.get('laenge');
+    var rund = auswahl.get('form') === 'rund';
+    if (!breite || (!laenge && !rund)) return; // andere Formen mit einem Mass: nur der Link
+    var zeile = document.createElement('p');
+    zeile.className = 'tp-ml__mass';
+    zeile.textContent = 'Ihr Maß: ' + (rund ? 'Ø ' + breite : breite + ' × ' + laenge) + ' cm';
+    li.appendChild(zeile);
+  }
+
   // Laufnummer je Liste: Nur die Antwort auf den juengsten Abruf darf zeichnen
   // und loeschen, eine verspaetete aeltere wird verworfen.
   var laeufe = { p: 0, m: 0, g: 0 };
@@ -97,6 +119,7 @@
       var neu = lis.map(function (li) {
         saeubern(li);
         var id = li.getAttribute('data-product-id');
+        if (art === 'p') auswahlZeigen(li, id);
         var knopf = document.createElement('button');
         knopf.type = 'button';
         knopf.className = 'tp-ml__weg';

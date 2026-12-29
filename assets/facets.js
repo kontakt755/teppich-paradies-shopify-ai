@@ -52,6 +52,25 @@ function restoreFacetFocus(remembered) {
   if (target instanceof HTMLInputElement) target.focus({ preventScroll: true });
 }
 
+/**
+ * TP: Der Groessenfilter findet auch Teppiche, die in dieser Groesse ausverkauft
+ * sind (200 x 290: 309 Treffer, 221 lieferbar). Mit der ersten gewaehlten Groesse
+ * wird deshalb "Auf Lager" sichtbar mit angehakt. War schon eine Groesse gewaehlt,
+ * bleibt der Lagerfilter, wie er ist: Wer ihn abwaehlt, bekommt ihn nicht zurueck.
+ * Kategorien ohne Groessen- oder Verfuegbarkeitsfilter bleiben unberuehrt.
+ * @param {HTMLFormElement} form
+ * @param {string} search - Adresse vor der Auswahl (location.search)
+ */
+function tpLagerMitsetzen(form, search) {
+  const groessen = ['filter.v.option.größe', 'filter.v.m.custom.laeufermass'];
+  const vorher = new URLSearchParams(search);
+  if (groessen.some((name) => vorher.has(name))) return;
+  if (!groessen.some((name) => form.querySelector(`input[name="${name}"]:checked`))) return;
+  if (form.querySelector('input[name="filter.v.availability"]:checked')) return;
+  const lager = form.querySelector('input[name="filter.v.availability"][value="1"]:not(:disabled)');
+  if (lager) lager.checked = true;
+}
+
 function restoreFilterDialogFocus() {
   const dialog = document.querySelector('#filters-drawer dialog[open]');
   if (dialog && !dialog.contains(document.activeElement)) {
@@ -147,6 +166,7 @@ class FacetsFormComponent extends Component {
    * Updates filters and renders the section
    */
   updateFilters = () => {
+    tpLagerMitsetzen(this.refs.facetsForm, window.location.search);
     this.#updateURLHash();
     this.dispatchEvent(new FilterUpdateEvent(this.createURLParameters()));
     this.#updateSection();

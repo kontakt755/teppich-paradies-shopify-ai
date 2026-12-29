@@ -15,7 +15,7 @@
     font-size: max(16px, 1em);
     color: inherit;
     background: var(--color-input-background, #fff);
-    border: 1px solid rgb(var(--color-foreground-rgb, 0 0 0) / 0.35);
+    border: 1px solid var(--tp-linie-eingabe, #857d74);
     border-radius: 6px;
     box-sizing: border-box;
   }
