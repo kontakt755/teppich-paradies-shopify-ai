@@ -20,7 +20,7 @@ function start(query = '', session = {}, { todos = [], abgleich = null, bestellu
   const darfAnsicht = name => rolle === 'inhaber' || !['shopwache', 'arbeit', 'akquise', 'insights', 'ausschreibungen'].includes(name);
   const ensure = ['KundenBestellungen', 'EinkaufAuftragsstatus', 'EinkaufBestellungen', 'HeuteLieferanten',
     'MusterPacken', 'MusterAnrufe', 'Aktualisierung', 'HeuteMusterTexte', 'KundenRueckrufe', 'KundenFaelle', 'Serviceanfragen',
-    'HeuteAufgaben', 'LadenZahlen', 'ShopifyAbgleich', 'EinkaufKennzahlen', 'Shopwache', 'Akquise', 'Ausschreibungen', 'Belege', 'LexwareAngebote'];
+    'HeuteAufgaben', 'LadenZahlen', 'ShopifyAbgleich', 'EinkaufKennzahlen', 'Shopwache', 'Akquise', 'Ausschreibungen', 'Belege', 'LexwareAngebote', 'HeuteAmpel'];
   const kontext = Object.fromEntries(ensure.map(n => [`ensure${n}`, () => geladen.push(n)]));
   const state = { route: { view: 'heute', params: new URLSearchParams(query) }, session, tasks: [] };
   const block = name => () => { bloecke.push(name); return `<div>${name}</div>`; };

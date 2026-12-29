@@ -175,6 +175,8 @@ export function masspruefung({ props, quantity, hundertstel, laengenware = false
   const zu = leer(p['Zu Teppich']) ? p['Zu Teppichboden'] : p['Zu Teppich'];
 
   const ergebnis = { status: '', soll: 0, einheit: '', ist: qty };
+  // Mindestpreis hebt die berechnete Menge ueber das Fertigmass; die Kostenrechnung (bestellwarnung.mjs) darf dann ab dem Mass rechnen.
+  if (p['Mindestpreis'] === 'angewendet') ergebnis.mindestpreis = true;
   const bewerten = (soll, einheit, grenze = soll) => {
     ergebnis.soll = soll;
     ergebnis.einheit = einheit;

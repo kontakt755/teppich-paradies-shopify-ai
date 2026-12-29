@@ -94,6 +94,7 @@ import {
 } from '../operations/lib/benutzer.mjs';
 import { bestellliste } from '../operations/lib/bestellliste.mjs';
 import { warnungenAnhaengen, bestellWarnung, leseEkListe, leseLieferkosten } from '../operations/lib/bestellwarnung.mjs';
+import { ampelFuer, ekAusBelegen, ekErgaenzen } from '../operations/lib/bestell-ampel.mjs';
 import { kaufArt, gewinnJeKauf, monatsKopf, monatsVorschlaege, musterJeMonat, berlinTag, preisIndex, preisKontrolleKaeufe, preisKontrolleSortiment, KANTE_REFERENZ, fuerRolle as onlineshopFuerRolle, darfOnlineshop, ZIEL_ROHERTRAG } from '../operations/lib/onlineshop-gewinn.mjs';
 import { leseWartende, setzeWartend, hebeWartendAuf, markiereWartende, BestellWartenFehler, bestellWartenPfad } from '../operations/lib/bestell-warten.mjs';
 import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, kettlerBestellmass, bestellmassFuerAuswahl, zuschnittAusGruppenmass, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
@@ -1515,6 +1516,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
   let zuschnittBitteLauf = null; // Zuschnitt-Bitte an verkauf@: nie zwei Laeufe gleichzeitig
   let kundenFragenLaeuft = null; // Tagesmail "Kunden nach Produkt fragen": nie zwei Laeufe gleichzeitig
   let musterEntwurfLauf = null; // Muster-Absage: Buchung gesendeter Entwuerfe, nie zwei Laeufe gleichzeitig
+  let ampelStand = null; // Bestell-Ampel auf "Heute": letzte Antwort, hoechstens fuenf Minuten alt
   let versandVorbereitungLauf = null; // Versand vorbereiten: ein Lauf zur Zeit (Befehle, Schnappschuss, Entwuerfe)
   let abhakenLauf = null; // Abhaken per Telegram: ein Lauf zur Zeit
   let mailLauf = null; // Mails des Sekretaers: ein Sender zur Zeit
@@ -5128,12 +5130,74 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      */
     onlineshopGewinn(benutzer = null, musterDaten = null) {
       if (!darfOnlineshop(benutzer)) return onlineshopFuerRolle(null, benutzer);
+      const g = this._gewinnGrundlage(musterDaten);
+      if (!g.k.modell) return { verfuegbar: false, hinweis: g.k.hinweis };
+      const { k, roh, kosten, ek, ekAufschlag, belege, belegStand, werbung, gemeinkosten, hinweise, tarife: t, gebuehrTarif, jetzt } = g;
+      const { zeilen, ausgeschlossen } = g.rechne();
+      if (musterDaten) {
+        const a = gemeinkosten?.annahmen ?? {};
+        const kosten = stueck => {
+          if (![t?.stundensatz, a.minuten_muster, a.muster_porto, a.muster_umschlag,
+            a.muster_anteil_lieferant_a, a.muster_material_je_stueck].every(v => Number.isFinite(v) && v >= 0)
+            || a.muster_anteil_lieferant_a > 1) return null;
+          return a.minuten_muster / 60 * t.stundensatz + a.muster_porto + a.muster_umschlag
+            + stueck * a.muster_anteil_lieferant_a * a.muster_material_je_stueck;
+        };
+        const kaeufe = new Map();
+        for (const z of zeilen) kaeufe.set(z.orderId, kaeufe.has(z.orderId) ? null : z);
+        return { musterBasis: { kosten, kaeufe } };
+      }
+      zeilen.sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
+      const produkte = this._lexikonProdukte();
+      const preise = preisIndex(produkte);
+      const sortiment = preisKontrolleSortiment({
+        produkte, ekZeilen: ek.handles ? [...ek.handles.values()].flat() : [], ekAufschlag, kettler: kosten.kettler,
+        // Kettelservice des Shops: je 0,01 laufenden Meter verkauft, Preis je Meter = x 100.
+        kettelVkJeLfmBrutto: (() => { const v = produkte.find(p => p.handle === 'kettelservice')?.varianten?.[0]; return Number(v?.preis) > 0 ? v.preis * 100 : null; })(),
+        verkaufteHandles: new Set(zeilen.flatMap(z => z.positionen.map(p => p.handle)).filter(Boolean)),
+      });
+      // Vorschlaege fuer die Monatsrechnung (Modell, editierbar in der Ansicht); "heute" in Berlin.
+      const monateKopf = monatsKopf(zeilen);
+      const vorschlaege = monatsVorschlaege({ monate: monateKopf, zeilen, belege, werbung, gemeinkosten, musterMonate: musterJeMonat(k.modell.auftraege, roh), heute: berlinTag(jetzt) });
+      const monateMitVorschlag = monateKopf.map(m => ({ ...m, vorschlag: vorschlaege[m.monat] ?? null }));
+      if (!ek.verfuegbar) hinweise.push('EK-Liste fehlt: ohne sie gibt es weder Schätzung noch Sortimentsprüfung.');
+      if (!produkte.length) hinweise.push('Lexikon-Export fehlt: heutige Preise unbekannt.');
+      return onlineshopFuerRolle({
+        verfuegbar: true, ziel: ZIEL_ROHERTRAG, stand: { bestellungen: k.modell.erstellt ?? null, ekListe: ek.stand ?? null, belege: belegStand },
+        hinweise, ausgeschlossen, monate: monateMitVorschlag, kanteReferenz: KANTE_REFERENZ,
+        kaeufe: zeilen.map(({ positionen, orderId, ...z }) => ({ ...z, titel: [...new Set(positionen.map(p => p.titel))].join(', ') })),
+        kaeufeKontrolle: preisKontrolleKaeufe(zeilen, { preise, ekAufschlag, gebuehrTarif }),
+        sortiment,
+      }, benutzer);
+    },
+
+    /**
+     * Bestell-Ampel auf "Heute" (operations/lib/bestell-ampel.mjs): geschaetzter Deckungsbeitrag je Warenbestellung der
+     * letzten `tage` Tage. Dieselbe Rechnung und dieselbe Rollenregel wie die Ansicht "Onlineshop". Nur lesen.
+     * probe: jede Bestellung wie am Tag ihres Eingangs - ohne eigenen Beleg, ohne Auftragsstand, Belegpreise nur aus
+     * frueheren Bestellungen (npm run -s bestell-ampel -- --probe).
+     */
+    bestellAmpel(benutzer = null, { tage = 45, probe = false } = {}) {
+      if (!darfOnlineshop(benutzer)) return onlineshopFuerRolle(null, benutzer);
+      // "Heute" fragt alle 30 Sekunden, gerechnet wird hoechstens alle fuenf Minuten.
+      const schluessel = `${tage}|${probe}`;
+      if (ampelStand?.schluessel === schluessel && now().getTime() - ampelStand.am < 5 * 60000) return ampelStand.antwort;
+      const g = this._gewinnGrundlage();
+      if (!g.k.modell) return { verfuegbar: false, hinweis: g.k.hinweis };
+      const ab = g.jetzt.getTime() - tage * 86400000;
+      const { zeilen } = g.rechne({ nur: a => Date.parse(a.datum) >= ab, probe });
+      const antwort = { verfuegbar: true, bestellungen: zeilen.map(ampelFuer) };
+      ampelStand = { schluessel, am: now().getTime(), antwort };
+      return antwort;
+    },
+
+    /** Gemeinsame Grundlage fuer Gewinnansicht und Bestell-Ampel: Quellen lesen, `rechne()` liefert die Zeilen je Kauf. */
+    _gewinnGrundlage(musterDaten = null) {
       const dir = privatDirPath || privatDir();
       const k = this._lieferantenKontext(musterDaten);
-      if (!k.modell) return { verfuegbar: false, hinweis: k.hinweis };
+      if (!k.modell) return { k };
       const roh = new Map((exportOrders(musterDaten ?? readJsonIfExists(path.join(dir, 'bestelluebersicht', 'orders.json'))) || []).map(o => [o?.id, o]));
       const kosten = leseLieferkosten(stammdatenPfad(dir));
-      const ek = leseEkListe(dir);
       const tarif = kettelTarife(path.join(dir, 'versandkosten', 'tarife.json')).tarif ?? null;
       const absender = k.stammdaten?.absender ?? null;
       const lieferantName = id => k.stammdaten?.lieferanten?.[id]?.name ?? `Lieferant ${id}`;
@@ -5161,6 +5225,14 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       }
       const t = belege?.tarife ?? null;
       const gebuehrTarif = t && Number.isFinite(t.zahlung_prozent_brutto) ? { prozentBrutto: t.zahlung_prozent_brutto, fix: t.zahlung_fix ?? 0 } : null;
+      // Kettler: der Satz der Belegsammlung gilt fuer jede Gewinnrechnung (Inhaber 14.12.2026), nicht der aeltere
+      // Rechnungssatz aus den Stammdaten.
+      if (Number.isFinite(t?.kettler_bis6qm)) kosten.kettler = { bis6qmJeLfm: t.kettler_bis6qm, ab6qmJeLfm: t.kettler_ab6qm ?? t.kettler_bis6qm };
+      // Fehlt ein Einkaufspreis in der EK-Liste, hilft der Beleg einer frueheren Bestellung desselben Artikels.
+      const ekListe = leseEkListe(dir);
+      const ekAufschlag = Object.fromEntries(Object.entries(kosten.lieferanten).map(([id, x]) => [id, x.ekAufschlag ?? 0]));
+      const ekMitBelegen = auftraege => ekErgaenzen(ekListe, ekAusBelegen({ auftraege, kaeufe: belege?.kauefe, ekAufschlag }));
+      const ek = ekMitBelegen(k.modell.auftraege);
       const jetzt = now();
       // Standardweg: der Vermerk "bearbeitet" ohne Weg zaehlt dann nicht - die Zeile nennt die Annahme.
       const ohneStatus = auftrag => {
@@ -5171,55 +5243,25 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         }
         return kopie;
       };
-      const warnungFuer = (auftrag, { standardweg }) => {
-        try {
-          return bestellWarnung({ auftrag, kosten, ek, tarif, statusAlle: standardweg ? ohneStatus(auftrag) : k.statusAlle, absender, nahPlz: KETTLER_NAH_PLZ, ladenPlz: absender?.lieferanschrift?.plz || null, jetzt, lieferantName, immer: true });
-        } catch { return null; }
+      const rechne = ({ nur = () => true, probe = false } = {}) => {
+        const ausgeschlossen = {};
+        const zeilen = [];
+        for (const auftrag of k.modell.auftraege) {
+          if (!nur(auftrag)) continue;
+          const o = roh.get(auftrag.id);
+          const art = kaufArt(auftrag, o);
+          if (art !== 'ware') { ausgeschlossen[art] = (ausgeschlossen[art] || 0) + 1; continue; }
+          const ekJetzt = probe ? ekMitBelegen(k.modell.auftraege.filter(a => a.datum < auftrag.datum)) : ek;
+          const warnungFuer = (a, { standardweg }) => {
+            try {
+              return bestellWarnung({ auftrag: a, kosten, ek: ekJetzt, tarif, statusAlle: probe ? {} : standardweg ? ohneStatus(a) : k.statusAlle, absender, nahPlz: KETTLER_NAH_PLZ, ladenPlz: absender?.lieferanschrift?.plz || null, jetzt, lieferantName, immer: true });
+            } catch { return null; }
+          };
+          zeilen.push(gewinnJeKauf({ auftrag, roh: o, warnungFuer, beleg: probe ? null : belege?.kauefe?.[auftrag.name] ?? null, belegTarife: t ?? {}, gebuehr: probe ? null : gebuehren[auftrag.name] ?? null, gebuehrTarif }));
+        }
+        return { zeilen, ausgeschlossen };
       };
-      const ausgeschlossen = {};
-      const zeilen = [];
-      for (const auftrag of k.modell.auftraege) {
-        const o = roh.get(auftrag.id);
-        const art = kaufArt(auftrag, o);
-        if (art !== 'ware') { ausgeschlossen[art] = (ausgeschlossen[art] || 0) + 1; continue; }
-        zeilen.push(gewinnJeKauf({ auftrag, roh: o, warnungFuer, beleg: belege?.kauefe?.[auftrag.name] ?? null, belegTarife: t ?? {}, gebuehr: gebuehren[auftrag.name] ?? null, gebuehrTarif }));
-      }
-      if (musterDaten) {
-        const a = gemeinkosten?.annahmen ?? {};
-        const kosten = stueck => {
-          if (![t?.stundensatz, a.minuten_muster, a.muster_porto, a.muster_umschlag,
-            a.muster_anteil_lieferant_a, a.muster_material_je_stueck].every(v => Number.isFinite(v) && v >= 0)
-            || a.muster_anteil_lieferant_a > 1) return null;
-          return a.minuten_muster / 60 * t.stundensatz + a.muster_porto + a.muster_umschlag
-            + stueck * a.muster_anteil_lieferant_a * a.muster_material_je_stueck;
-        };
-        const kaeufe = new Map();
-        for (const z of zeilen) kaeufe.set(z.orderId, kaeufe.has(z.orderId) ? null : z);
-        return { musterBasis: { kosten, kaeufe } };
-      }
-      zeilen.sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
-      const produkte = this._lexikonProdukte();
-      const preise = preisIndex(produkte);
-      const ekAufschlag = Object.fromEntries(Object.entries(kosten.lieferanten).map(([id, x]) => [id, x.ekAufschlag ?? 0]));
-      const sortiment = preisKontrolleSortiment({
-        produkte, ekZeilen: ek.handles ? [...ek.handles.values()].flat() : [], ekAufschlag, kettler: kosten.kettler,
-        // Kettelservice des Shops: je 0,01 laufenden Meter verkauft, Preis je Meter = x 100.
-        kettelVkJeLfmBrutto: (() => { const v = produkte.find(p => p.handle === 'kettelservice')?.varianten?.[0]; return Number(v?.preis) > 0 ? v.preis * 100 : null; })(),
-        verkaufteHandles: new Set(zeilen.flatMap(z => z.positionen.map(p => p.handle)).filter(Boolean)),
-      });
-      // Vorschlaege fuer die Monatsrechnung (Modell, editierbar in der Ansicht); "heute" in Berlin.
-      const monateKopf = monatsKopf(zeilen);
-      const vorschlaege = monatsVorschlaege({ monate: monateKopf, zeilen, belege, werbung, gemeinkosten, musterMonate: musterJeMonat(k.modell.auftraege, roh), heute: berlinTag(jetzt) });
-      const monateMitVorschlag = monateKopf.map(m => ({ ...m, vorschlag: vorschlaege[m.monat] ?? null }));
-      if (!ek.verfuegbar) hinweise.push('EK-Liste fehlt: ohne sie gibt es weder Schätzung noch Sortimentsprüfung.');
-      if (!produkte.length) hinweise.push('Lexikon-Export fehlt: heutige Preise unbekannt.');
-      return onlineshopFuerRolle({
-        verfuegbar: true, ziel: ZIEL_ROHERTRAG, stand: { bestellungen: k.modell.erstellt ?? null, ekListe: ek.stand ?? null, belege: belegStand },
-        hinweise, ausgeschlossen, monate: monateMitVorschlag, kanteReferenz: KANTE_REFERENZ,
-        kaeufe: zeilen.map(({ positionen, orderId, ...z }) => ({ ...z, titel: [...new Set(positionen.map(p => p.titel))].join(', ') })),
-        kaeufeKontrolle: preisKontrolleKaeufe(zeilen, { preise, ekAufschlag, gebuehrTarif }),
-        sortiment,
-      }, benutzer);
+      return { k, roh, kosten, ek, ekAufschlag, belege, belegStand, werbung, gemeinkosten, hinweise, tarife: t, gebuehrTarif, jetzt, rechne };
     },
 
     einkaufKennzahlen() {

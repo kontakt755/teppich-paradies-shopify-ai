@@ -54,6 +54,7 @@ jedem Import) nennt `AGENTS.md` weiter selbst.
 | `npm run -s angebote:trockenlauf [-- --nur AG…,AG…]` | Abgleich „Angebote nachfassen“ nur rechnen: wie viele Angebote beantwortet, nicht prüfbar, ohne Antwort; liest Postfach und Kalender, schreibt nichts, gibt nur Zahlen aus; Exit 1 = Quelle gestört |
 | `npm run -s teppich:basis-daten` | **nach jedem Teppich-Import**: prueft `custom.teppich_basis_daten` (Gruppe, Qualitaetszeile, Breiten) gegen die Live-Regeln; `-- --pakete <ordner>` legt Schreibpakete + Rollback an → `docs/lessons/renderzeit-kollektionsseite.md` |
 | `npm run -s verschnitt [-- --alle] [-- --json <datei>]` | bestellte gegen verkaufte Flaeche je Bestellposition, Summen je Monat und Lieferant, rechnerische Reststuecke; liest nur |
+| `npm run -s bestell-ampel [-- --tage <n>] [-- --alle] [-- --probe <csv>]` | geschaetzter Deckungsbeitrag je neuer Warenbestellung mit Ampel (rot Verlust, gelb unter 15 % oder 20 €); `--probe` stellt die Schaetzung gegen eine gepruefte Auswertung; liest nur |
 | `npm run -s belege -- ab-abgleich [--tage 45] [--alle]` | gelesene Auftragsbestaetigungen gegen Menge, Mass, Farbe und Termin der Bestellung; liest nur, Exit 1 = Abweichung, 2 = nichts geprueft |
 | `npm run farbcode:guard` | Farbvarianten, deren Codes durchgezaehlt statt abgeschrieben wurden |
 | `npm run bewertung:guard` | Google-Bewertung, die wieder einzeln im Template steht, im Liquid am Monatsstand vorbeiliest oder ohne den Hinweis nach § 5b Abs. 3 UWG steht |

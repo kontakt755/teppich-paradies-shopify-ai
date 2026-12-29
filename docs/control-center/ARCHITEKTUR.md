@@ -4306,6 +4306,14 @@ Wer es sehen darf, entscheidet allein `darfOnlineshop()` in `operations/lib/onli
   nicht belegte Faelle „ohne Kante gerechnet“ (Zaehler in der Antwort).
 - `dashboard-pruefen.mjs` kennt zusaetzlich `--breiten 1280` (nicht im Standardlauf) fuer breite Tabellen.
 - Die Rechnungspruefung (w-414) ist keine Quelle: ihre Rechnungen sind keiner Kundenbestellung zugeordnet.
+- **Bestell-Ampel auf „Heute“** (30.12.2026, `operations/lib/bestell-ampel.mjs`, `GET /api/onlineshop/ampel`): dieselbe
+  Rechnung je Warenbestellung der letzten 45 Tage, ohne KI, hoechstens alle 5 Minuten neu. Rot = Verlust, gelb = unter
+  15 % oder 20 €, „Je nach Weg“ = nur wegen einer Annahme auffaellig (volle Rollenbreite, Weg ueber unser Lager),
+  „nicht berechenbar“ mit Grund. Unauffaelliges bekommt keine Zeile, es geht keine Benachrichtigung raus. Rollen wie oben.
+  Fehlt ein Preis in der EK-Liste, gilt der juengste Beleg desselben Artikels aus der Belegsammlung (`ekAusBelegen`);
+  Ketteln rechnet Ansicht und Ampel mit dem Satz der Belegsammlung (`tarife.kettler_bis6qm`), der Bestelldialog weiter mit den Stammdaten.
+  Probe: `npm run -s bestell-ampel -- --probe <csv>` schaetzt jede Bestellung wie am Eingangstag.
+- **Festpreis-Zeilen** (Menge 1 = ein Teppich) rechnen den Einkauf nach dem Fertigmass; bis 30.12.2026 waren es 0,01 m².
 
 ## Zentrale Suche: Rufnummern und Belegnummern (30.11.2026)
 
