@@ -119,4 +119,5 @@ test('Startnummer im Konfigurator passt zu Schritt 1 aus tp-step', async () => {
   }
   assert.equal(await nr(null), '1', 'ohne Farboption zeigt tp-step keinen Schritt 1');
   assert.equal(await nr('Ausführung', 2, 'matte-nach-mass'), '1');
+  assert.equal(await nr('Farbe', 6, 'matte-nach-mass'), '2', 'Farbkreise der Matte tragen schon die 1');
 });
