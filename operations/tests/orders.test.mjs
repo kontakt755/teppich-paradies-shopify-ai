@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GraphQLProxy } from '../../workflow/graphql-proxy.mjs';
 import {
-  fetchOrdersSince, fetchOrdersRelevant, baueRelevantQuery, wartenBeiThrottle,
+  fetchOrdersSince, fetchOrdersRelevant, baueRelevantQuery, wartenBeiThrottle, RESERVE_ANTEIL,
   writeOrderState, normalisiereLineItem, ORDERS_QUERY, ORDER_LINE_ITEMS_QUERY,
 } from '../sync/orders.mjs';
 import { resolveLineItem } from '../lib/resolve.mjs';
@@ -248,6 +248,48 @@ test('wartenBeiThrottle wartet, bis das Guthaben die verlangten Kosten der naech
   const proxy = new GraphQLProxy({ token: 'shpat_test', fetch: async () => ({ ok: true, status: 200, json: async () => ({ data: { x: 1 }, extensions: { cost: { requestedQueryCost: 959, actualQueryCost: 80, throttleStatus: { maximumAvailable: 2000, currentlyAvailable: 922, restoreRate: 100 } } } }) }) });
   await proxy.execute('query { x }');
   assert.equal(await wartenBeiThrottle(proxy, { warten: async () => {} }), 370);
+});
+
+test('Reserve nur auf Wunsch des Aufrufers (Sync): laesst anderen Diensten die Haelfte des Guthabens', async () => {
+  // Messung 23.12.: Bestellseite verlangt 696, kostet echt rund 58, Guthaben 2000, 100/s. Ohne Reserve lag das
+  // Guthaben waehrend des Laufs bei rund 700 und waehrend jeder laufenden Seite fast bei null
+  // (Preisfilter 23.12.2026 15:09Z "Throttled").
+  const mit = (verfuegbar, { maximum = 2000, rate = 100, reserveAnteil } = {}) => {
+    const p = { reserveAnteil, requestLog: [{ requestedCost: 696, throttleStatus: { maximumAvailable: maximum, currentlyAvailable: verfuegbar, restoreRate: rate } }] };
+    return wartenBeiThrottle(p, { warten: async () => {} });
+  };
+  assert.equal(await mit(702), 0, 'ohne Angabe keine Reserve (muster-kauf, bestand-abgleich ...)');
+  assert.equal(await mit(1696, { reserveAnteil: RESERVE_ANTEIL }), 0, 'Seite plus 1000 Reserve gedeckt: sofort weiter');
+  assert.equal(await mit(702, { reserveAnteil: RESERVE_ANTEIL }), 9940, 'wartet, bis 1696 frei sind');
+  // Kleines Guthaben (1000): Summe gedeckelt, sonst wartete die Seite ewig.
+  assert.equal(await mit(400, { reserveAnteil: RESERVE_ANTEIL, maximum: 1000, rate: 50 }), 12000);
+  assert.equal(await mit(1000, { reserveAnteil: RESERVE_ANTEIL, maximum: 1000, rate: 50 }), 0);
+});
+
+test('Reserve verlaengert einen Abruf um hoechstens Reserve / restoreRate, egal wie viele Seiten', async () => {
+  // Seitenkosten (verlangt/echt) gemessen am 23.12.2026: Bestellungen 696/58, Kunden 74/56, Bestand 48/48.
+  // Angenommen: 0,35 s je Seite, 400 Bestandsseiten.
+  const dauer = async ({ verlangt, echt, seiten }, reserveAnteil) => {
+    let zeit = 0;
+    let guthaben = 2000;
+    let tiefstand = guthaben;
+    const vergeht = (s) => { zeit += s; guthaben = Math.min(2000, guthaben + s * 100); };
+    const p = { reserveAnteil, requestLog: [] };
+    for (let i = 0; i < seiten; i += 1) {
+      if (i > 0) await wartenBeiThrottle(p, { warten: async (ms) => vergeht(ms / 1000) });
+      tiefstand = Math.min(tiefstand, guthaben - verlangt);
+      guthaben -= echt;
+      vergeht(0.35);
+      p.requestLog = [{ requestedCost: verlangt, throttleStatus: { maximumAvailable: 2000, currentlyAvailable: guthaben, restoreRate: 100 } }];
+    }
+    return { zeit, tiefstand };
+  };
+  for (const abruf of [{ verlangt: 696, echt: 58, seiten: 119 }, { verlangt: 74, echt: 56, seiten: 4 }, { verlangt: 48, echt: 48, seiten: 400 }]) {
+    const ohne = await dauer(abruf, 0);
+    const mit = await dauer(abruf, RESERVE_ANTEIL);
+    assert.ok(mit.zeit - ohne.zeit <= 10.5, `${JSON.stringify(abruf)}: ${(mit.zeit - ohne.zeit).toFixed(1)} s laenger`);
+    assert.ok(mit.tiefstand >= 999, `${JSON.stringify(abruf)}: nur ${mit.tiefstand} Punkte frei`);
+  }
 });
 
 test('Flor-Felder (#3050): konstruktion und florklasse werden gezielt abgerufen und landen in den Produkt-Metafeldern', () => {
