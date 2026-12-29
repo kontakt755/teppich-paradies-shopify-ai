@@ -264,6 +264,39 @@ for (const weg of ['Zurueck-Speicher', 'spaete Antwort von /cart.js']) {
   });
 }
 
+// Der Kunde hat das angezeigte Mass schon angetippt, der Kauf wartet noch auf die neue Variante
+// (assets/tp-kauf-warten.js setzt aria-busy="true"). Antwortete /cart.js erst jetzt, stand das
+// naechste Mass im Feld und wurde gekauft.
+test('Abgleich waehrend eines wartenden Kaufs: das angetippte Mass bleibt stehen', { skip }, async () => {
+  let freigeben;
+  await mitShop(async (s) => {
+    await s.laden(MASSE);
+    await s.page.evaluate(() => document.querySelector('[data-cta]').setAttribute('aria-busy', 'true'));
+    freigeben();
+    await s.bereit();
+    assert.equal(s.korbAbrufe(), 1);
+    assert.equal(await s.felder(), '200x300');
+    await s.page.evaluate(() => document.querySelector('[data-cta]').removeAttribute('aria-busy'));
+    assert.equal(await s.kaufen(), '200 × 300 cm');
+    assert.deepEqual(await s.fertig(), ['200x300']);
+    assert.equal(await s.felder(), '150x200', 'nach dem Kauf geht es wie sonst weiter');
+  }, { korbStart: [zeile('200 × 300 cm')], korbWarten: new Promise((r) => { freigeben = r; }) });
+});
+
+// Nach jedem Kauf steht aria-busy="false" am Knopf: Der Abgleich muss weiterlaufen.
+test('Nach einem Kauf gleicht der Zurueck-Speicher weiter ab', { skip }, async () => {
+  await mitShop(async (s) => {
+    await s.laden(DREI);
+    assert.equal(await s.kaufen(), '200 × 300 cm');
+    assert.equal(await s.page.evaluate(() => document.querySelector('[data-cta]').getAttribute('aria-busy')), 'false');
+    assert.equal(await s.felder(), '150x200');
+    s.korb.push(zeile('150 × 200 cm'));
+    await s.pageshow(true);
+    assert.deepEqual(await s.fertig(), ['200x300', '150x200']);
+    assert.equal(await s.felder(), '120x180');
+  });
+});
+
 const FESTPREIS_BEIGE = { id: 500, product_id: 501, quantity: 1, properties: { '_Maße': '200 × 300 cm', _Form: 'Rechteck', _Zuschnitt: 'Testteppich nach Maß · Beige · 200 × 300 cm · Gekettelt · 6,00 m²' } };
 for (const [name, korbStart] of [
   ['andere Farbe', [zeile('200 × 300 cm', { id: 2 })]],
