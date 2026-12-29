@@ -67,6 +67,11 @@
     endif
   endif
 
+  # TP: Titel ueber der Galerie am Telefon (CSS unten)
+  if product_details contains '<h1'
+    assign product_grid_class = product_grid_class | append: ' product-information__grid--titel-oben'
+  endif
+
   # Determine content width
   case settings.content_width
     when 'content-center-aligned'
@@ -456,7 +461,10 @@
        Detailspalte loesen sich dafuer auf (display: contents), ihre Kinder
        werden Rasterzeilen; order stellt die erste Gruppe (die mit dem h1)
        und den Aktionshinweis vor die Galerie. Kein zweiter Titel im DOM. */
-    .product-information__grid:has(.product-details .group-block h1) {
+    /* TP: Klasse aus Liquid statt :has(.product-details .group-block h1). Mit :has()
+       und dem Ziel "> *" unten rechnete jeder Tastendruck im Rechner die ganze Seite
+       neu (qa/has-ziel-guard.mjs). Klasse doppelt und div: gleiche Spezifitaet wie vorher. */
+    div.product-information__grid.product-information__grid--titel-oben.product-information__grid--titel-oben {
       row-gap: 0;
 
       .product-details,
