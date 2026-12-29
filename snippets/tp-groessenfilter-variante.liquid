@@ -1,0 +1,77 @@
+{%- doc -%}
+  Variante fuer den Kartenpreis bei aktivem Groessenfilter (Kundentest 2026-12-29):
+  Wer 160 x 230 cm filterte, sah weiter "ab" Preis der kleinsten Groesse, waehrend die
+  Karte die teurere Groesse verlinkt. Aufrufer: snippets/price.liquid.
+
+  Eine Groesse aktiv: die verlinkte Variante, wenn sie diese Groesse hat und lieferbar
+  ist, mit der Groesse als Vorsatz. Mehrere: die guenstigste lieferbare der gewaehlten
+  Groessen mit "ab", bei Suchfarbe nur in dieser Farbe. Sonst keine Ausgabe, dann
+  bleibt der Preis wie ohne Filter.
+
+  Ausgabe: "<Position in product.variants, ab 0>|<Vorsatz als HTML>" oder nichts.
+
+  @param {object} product - Produkt der Karte
+  @param {object} variant - Variante, die Bild und Links der Karte zeigen
+  @param {number} [farbindex] - Index der Farboption (tp-suchfarbe-variante)
+  @param {string} [farbwert] - Farbe der Suchfarbe
+{%- enddoc -%}
+{%- liquid
+  assign tp_gf_option = product.options_by_name['Größe']
+  if request.page_type == 'collection'
+    assign tp_gf_filterliste = collection.filters
+  elsif request.page_type == 'search'
+    assign tp_gf_filterliste = search.filters
+  endif
+
+  # Aktive Werte als "|160 × 230 cm|...|". Ein Teil der Werte traegt geschuetzte
+  # Leerzeichen (U+00A0, U+202F); beide Schreibweisen sind eine Groesse.
+  assign tp_gf_groessen = '|'
+  assign tp_gf_anzahl = 0
+  if tp_gf_option != blank
+    for tp_gf_filter in tp_gf_filterliste
+      if tp_gf_filter.param_name == 'filter.v.option.größe'
+        for tp_gf_wert in tp_gf_filter.active_values
+          assign tp_gf_mass = tp_gf_wert.label | replace: ' ', ' ' | replace: ' ', ' ' | strip | append: '|'
+          assign tp_gf_mass_n = tp_gf_mass | prepend: '|'
+          unless tp_gf_groessen contains tp_gf_mass_n
+            assign tp_gf_groessen = tp_gf_groessen | append: tp_gf_mass
+            assign tp_gf_anzahl = tp_gf_anzahl | plus: 1
+          endunless
+        endfor
+        break
+      endif
+    endfor
+  endif
+
+  if tp_gf_anzahl > 0
+    assign tp_gf_index = tp_gf_option.position | minus: 1
+    assign tp_gf_preis = nil
+    assign tp_gf_ausgabe = ''
+    for tp_gf_v in product.variants
+      if tp_gf_v.available == false
+        continue
+      endif
+      if tp_gf_anzahl == 1 and tp_gf_v.id != variant.id
+        continue
+      endif
+      if farbwert != nil and tp_gf_v.options[farbindex] != farbwert
+        continue
+      endif
+      assign tp_gf_mass = tp_gf_v.options[tp_gf_index] | replace: ' ', ' ' | replace: ' ', ' ' | strip
+      assign tp_gf_mass_n = tp_gf_mass | prepend: '|' | append: '|'
+      unless tp_gf_groessen contains tp_gf_mass_n
+        continue
+      endunless
+      if tp_gf_preis == nil or tp_gf_v.price < tp_gf_preis
+        assign tp_gf_preis = tp_gf_v.price
+        assign tp_gf_vorsatz = 'ab&nbsp;'
+        if tp_gf_anzahl == 1
+          # &#32; = Leerzeichen, an dem die Zeile umbrechen darf
+          assign tp_gf_vorsatz = tp_gf_mass | escape | replace: ' ', '&nbsp;' | append: ':&#32;'
+        endif
+        assign tp_gf_ausgabe = forloop.index0 | append: '|' | append: tp_gf_vorsatz
+      endif
+    endfor
+    echo tp_gf_ausgabe
+  endif
+-%}

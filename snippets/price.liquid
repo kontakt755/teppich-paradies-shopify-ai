@@ -252,7 +252,19 @@
   # (Inhaber 2026-10-02: Karten zu kahl). Quadratmeterware bleibt wie oben.
   if is_product_card and is_sqm_card == false and product_resource.price_varies and product.handle != product_resource.handle
     assign tp_pr_groesse = product_resource.options_by_name['Größe']
-    if tp_pr_groesse != blank and tp_pr_farbwert != nil
+    # Groessenfilter: Preis, Vergleichs- und Grundpreis der gefilterten Groesse
+    # (snippets/tp-groessenfilter-variante), sonst wie bisher.
+    capture tp_pr_filtergroesse
+      render 'tp-groessenfilter-variante', product: product_resource, variant: selected_variant, farbindex: tp_pr_farbindex, farbwert: tp_pr_farbwert
+    endcapture
+    assign tp_pr_filterteile = tp_pr_filtergroesse | strip | split: '|'
+    if tp_pr_filterteile.size == 2
+      assign tp_pr_filterpos = tp_pr_filterteile | first | plus: 0
+      assign selected_variant = product_resource.variants[tp_pr_filterpos]
+      assign price = selected_variant.price
+      assign compare_at_price = selected_variant.compare_at_price
+      assign tp_pr_vorsatz = tp_pr_filterteile | last
+    elsif tp_pr_groesse != blank and tp_pr_farbwert != nil
       # Suchfarbe: kleinster Preis nur ueber die Groessen der gewaehlten Farbe.
       assign tp_pr_farb_min = nil
       assign tp_pr_farb_max = nil
@@ -282,6 +294,9 @@
         endif
       endfor
     endif
+  endif
+  if show_from_price
+    assign tp_pr_vorsatz = 'ab&nbsp;'
   endif
 
   # Streichpreis/Sale nur bei aktiver Aktion (snippets/tp-aktion-aktiv) - ein stehen gebliebener compare_at_price allein zeigt nichts (S-20, 2026-09-20).
@@ -400,7 +415,7 @@
         {% if show_sale_price_first %}
           <span class="price-item__group">
             <span class="visually-hidden">{{ 'content.price_sale' | t }}&nbsp;</span>
-            <span class="price-item--sale price">{% if show_from_price %}<span class="price-card-from">ab&nbsp;</span>{% endif %}{{ price | default: '&nbsp;' }}{% if is_roll_card %}<span class="price-card-per-unit">&nbsp;€/m²</span>{% elsif is_sqm_card %}&nbsp;€/m²{% endif %}</span>
+            <span class="price-item--sale price">{% if tp_pr_vorsatz %}<span class="price-card-from">{{ tp_pr_vorsatz }}</span>{% endif %}{{ price | default: '&nbsp;' }}{% if is_roll_card %}<span class="price-card-per-unit">&nbsp;€/m²</span>{% elsif is_sqm_card %}&nbsp;€/m²{% endif %}</span>
           </span>
           <span class="price-item__group">
             <span class="visually-hidden">{{ 'content.price_regular' | t }}&nbsp;</span>
@@ -413,14 +428,14 @@
           </span>
           <span class="price-item__group">
             <span class="visually-hidden">{{ 'content.price_sale' | t }}&nbsp;</span>
-            <span class="price-item--sale price">{% if show_from_price %}<span class="price-card-from">ab&nbsp;</span>{% endif %}{{ price | default: '&nbsp;' }}{% if is_roll_card %}<span class="price-card-per-unit">&nbsp;€/m²</span>{% elsif is_sqm_card %}&nbsp;€/m²{% endif %}</span>
+            <span class="price-item--sale price">{% if tp_pr_vorsatz %}<span class="price-card-from">{{ tp_pr_vorsatz }}</span>{% endif %}{{ price | default: '&nbsp;' }}{% if is_roll_card %}<span class="price-card-per-unit">&nbsp;€/m²</span>{% elsif is_sqm_card %}&nbsp;€/m²{% endif %}</span>
           </span>
         {% endif %}
       </div>
     {% else %}
       <div class="price__regular">
         <span class="price">
-          {%- if show_from_price %}<span class="price-card-from">ab&nbsp;</span>{% endif -%}
+          {%- if tp_pr_vorsatz %}<span class="price-card-from">{{ tp_pr_vorsatz }}</span>{% endif -%}
           {{- price | default: '&nbsp;' -}}
         </span>
         {%- if is_sqm_card %}
