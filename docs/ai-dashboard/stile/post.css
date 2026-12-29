@@ -1,20 +1,55 @@
 /* Ansicht "Ladenpost" (ansichten/post.mjs, #/post). Nur Tokens aus app.css. Kiosk-Regeln: laden.css (body.nur-laden).
-   Breit: vier Spalten, jede rollt fuer sich. Schmal (Handy): entweder Ordner und Liste oder die offene Mail. */
+   Breit: vier Spalten, jede rollt fuer sich. Schmal (Handy): entweder Ordner und Liste oder die offene Mail.
+   Abgrenzung (Inhaber 29.12.2026, Vorbild Outlook und Missive): Flaechen wechseln sich ab - Ordner getoent, Liste hell,
+   Mail als helles Blatt auf getoentem Grund, Kunde hell -, dazwischen ein kraeftiger Strich und eine gemeinsame Kopflinie. */
 .post-seitenkopf { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
 .post-suche { display: flex; flex-wrap: wrap; flex: 1 1 280px; gap: 8px; max-width: 620px; }
-.post-suche input { flex: 1 1 180px; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
-.post-raster { display: grid; grid-template-columns: 210px minmax(250px, 330px) minmax(0, 1fr) 310px; height: calc(100vh - 130px - var(--hinweis-h, 0px)); min-height: 420px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
-.post-spalte { min-width: 0; overflow-y: auto; padding: 14px; overflow-wrap: anywhere; }
-.post-spalte + .post-spalte { border-left: 1px solid var(--line); }
-.post-ordner { background: var(--surface-2); }
-.post-spalte.post-ordner, .post-spalte.post-mails { padding: 8px; }
+.post-suche input { flex: 1 1 180px; min-width: 0; min-height: 40px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-knopf); background: var(--surface); color: var(--text); font: inherit; }
+/* Hinweise ueber den Spalten nehmen dem Raster Hoehe weg statt die Seite zu verlaengern. */
+@media (min-width: 861px) {
+  body.nur-laden .page:has(> .post-raster) { display: flex; flex-direction: column; height: calc(100vh - var(--post-oben, 0px) - var(--hinweis-h, 0px)); min-height: 560px; padding: 12px 16px 16px; }
+  body.nur-laden .page:has(> .post-raster)::after { display: none; }
+  body.nur-laden .page > .page-head.post-seitenkopf { flex: none; margin-bottom: 12px; }
+}
+.post-raster { display: grid; flex: 1 1 0; grid-template-columns: 236px minmax(280px, 350px) minmax(0, 1fr) 320px; grid-template-rows: minmax(0, 1fr); min-height: 420px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.post-spalte { min-width: 0; overflow-y: auto; overflow-wrap: anywhere; }
+.post-spalte + .post-spalte { border-left: 1px solid var(--line-strong); }
+.post-spalte.post-ordner { padding: 8px; background: var(--surface-2); }
+.post-spalte.post-mails { padding: 0 0 12px; }
+.post-spalte.post-lesen { container-type: inline-size; background: var(--bg); }
+.post-spalte.post-kunde { background: var(--surface); }
+/* Kopfzeile je Spalte: gleiche Hoehe, bleibt beim Rollen stehen. */
+.post-spaltenkopf { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 56px; padding: 8px 14px; border-bottom: 1px solid var(--line-strong); background: var(--surface); }
+.post-spaltenkopf .post-link { color: var(--text-2); font-size: var(--tp-fs-sm); text-align: right; }
+.post-mails .post-spaltenkopf h2 { flex: none; max-width: 100%; }
+.post-spaltenkopf h2 { min-width: 0; font-size: 1.05rem; line-height: 1.25; }
+.post-spalte.post-kunde .post-spaltenkopf { justify-content: flex-start; }
+/* Ohne offene Mail bleibt die Liste an ihrem Platz; der Lesebereich nimmt die Kundenspalte mit. */
+.post-ohne-kunde .post-spalte.post-kunde { display: none; }
+.post-raster.post-ohne-kunde { grid-template-columns: 236px minmax(280px, 350px) minmax(0, 1fr); }
+.post-leer { display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 100%; padding: 32px; color: var(--text-2); text-align: center; }
+.post-leer p { max-width: 42ch; }
+.post-leer .nav-ic { width: 44px; height: 44px; color: var(--text-3); stroke-width: 1.2; }
+/* Kreis mit Anfangsbuchstaben neben dem Namen. */
+.post-kreis { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: var(--surface-2); color: var(--text-2); font-size: .78rem; font-weight: 700; letter-spacing: 0; }
 .post-liste { list-style: none; margin: 0; padding: 0; }
-button.post-ordner, .post-zeile { width: 100%; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-button.post-ordner { display: flex; justify-content: space-between; gap: 8px; min-height: 40px; align-items: center; padding: 6px 10px; }
-.post-zeile { display: grid; gap: 2px; padding: 10px; }
-button.post-ordner:hover, .post-zeile:hover { background: var(--surface-2); }
-.post-spalte.post-ordner button.post-ordner:hover { background: var(--surface); }
-button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--accent-soft); }
+button.post-ordner, .post-zeile { width: 100%; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+button.post-ordner { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 5px 10px; border-radius: var(--r-knopf); font-size: .95rem; }
+button.post-ordner .nav-ic { width: 18px; height: 18px; color: var(--text-3); }
+button.post-ordner .post-zahl { margin-left: auto; }
+button.post-ordner:hover { background: var(--surface); }
+button.post-ordner[aria-current] { background: var(--surface); box-shadow: 0 0 0 1px var(--line); font-weight: 650; }
+button.post-ordner[aria-current] .nav-ic { color: var(--accent); }
+/* Eine Zeile der Liste: Kreis links, daneben Name und Zeit, Betreff, Stand. */
+.post-zeile { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 10px; row-gap: 2px; padding: 11px 12px; }
+.post-zeile > * { grid-column: 2; }
+.post-zeile > .post-kreis { grid-column: 1; grid-row: 1 / span 2; margin-top: 2px; }
+.post-mails .post-liste > li { border-bottom: 1px solid var(--line); }
+.post-mails .post-zeile:not([aria-current]):hover { background: var(--surface-2); }
+.post-mails .post-zeile:focus-visible { outline-offset: -2px; }
+.post-mails li:has(> .post-zeile[aria-current]) { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.post-mails .post-zeile[aria-current] .post-kreis { background: var(--surface); }
+.post-tag { padding: 6px 14px; background: var(--surface-2); color: var(--text-2); font-size: var(--tp-fs-sm); font-weight: 600; }
 /* Nur schmal zu sehen (Block bis 860 px): klappt Aufgaben, Ordner und "Nicht im Laden" auf. */
 .post-klappknopf { display: none; width: 100%; min-height: 44px; justify-content: flex-start; text-align: left; white-space: normal; }
 .post-klappknopf .small { font-weight: 400; }
@@ -22,24 +57,31 @@ button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--
 .post-klappknopf[aria-expanded="true"]::before { content: '▾'; }
 /* Unterordner ("06 Warten/Lieferung"): eingerueckt nur mit dem eigenen Namen. */
 .post-unter { padding-left: 14px; }
-/* Nicht im Laden: "Entfernen" als Knopf mit Klickflaeche statt 21 px hohem Textlink (CC-RUNDGANG A10). */
-.post-abwesend li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 2px 0; }
-.post-abwesend .btn { min-height: 40px; }
+/* Nicht im Laden: "Entfernen" sieht leise aus, hat aber die Klickflaeche eines Knopfs (CC-RUNDGANG A10). */
+.post-abwesend li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px; }
+.post-abwesend .btn { flex: none; min-height: 40px; padding: 0; border: 0; background: none; color: var(--text-2); font-size: var(--tp-fs-sm); font-weight: 400; text-decoration: underline; }
+.post-abwesend-knopf { min-height: 40px; color: var(--text-2); font-size: var(--tp-fs-sm); }
+.post-abwesend-knopf { padding: 0 10px; }
+.post-ordner-inhalt > .post-gruppe:not(:first-child) { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line-strong); }
 .post-zahl { flex: none; white-space: nowrap; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .post-zahl.post-neu { color: var(--text); font-weight: 700; }
 .post-kopf { display: flex; justify-content: space-between; gap: 8px; }
 .post-kopf time { flex: none; color: var(--text-2); font-size: var(--tp-fs-sm); }
+.post-name { font-weight: 600; }
 .post-name, .post-betreff { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .post-betreff, .post-marken { color: var(--text-2); }
 .post-marken { font-size: var(--tp-fs-sm); }
 .post-ungelesen .post-name, .post-ungelesen .post-betreff { color: var(--text); font-weight: 700; }
-.post-mehr { width: 100%; min-height: 44px; margin-top: 8px; }
-.post-hinweis { padding: 10px; color: var(--text-2); }
-.post-lesen { padding: 18px 22px; }
+.post-ungelesen .post-kreis { background: var(--accent-soft); color: var(--accent); }
+.post-mehr { width: calc(100% - 24px); min-height: 44px; margin: 10px 12px 0; }
+.post-hinweis { padding: 10px 14px; color: var(--text-2); }
+.post-blatt, .post-brief { margin: 16px; padding: 20px 22px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.post-lesen > .notice { margin: 16px 16px 0; }
 .post-titel { font-size: var(--tp-fs-lg); line-height: 1.3; }
 /* Fokus nach dem Sprung zur Mail (Handy): Ring nur bei Tastaturbedienung. */
 .post-titel[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
-.post-von { margin: 8px 0 14px; }
+.post-von { display: flex; align-items: flex-start; gap: 10px; margin: 12px 0 16px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.post-von > span:last-child { min-width: 0; }
 .post-dateien { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .post-text { max-width: 72ch; white-space: pre-wrap; line-height: 1.55; }
 .post-alt { margin-top: 18px; }
@@ -50,9 +92,14 @@ button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--
 .post-alt > summary::-webkit-details-marker { display: none; }
 .post-alt .post-text { color: var(--text-2); }
 .post-fuss { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--line); }
-.post-kunde h3 { margin: 18px 0 6px; font-size: 1rem; }
+/* Kundenspalte: ein Block je Thema, dazwischen ein durchgehender Strich. */
+.post-karte { padding: 14px; border-bottom: 1px solid var(--line-strong); }
+.post-spalte.post-kunde > .post-karte:last-child { border-bottom: 0; }
+.post-karte > p + p, .post-karte > p + .notice { margin-top: 8px; }
+.post-kunde .post-karte-titel { margin: 0 0 10px; color: var(--text); font-size: 1rem; }
 .post-tel { margin-top: 6px; font-weight: 650; }
 .post-bestellung { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--line); }
+.post-bestellung:first-child { padding-top: 0; border-top: 0; }
 .post-offen { color: var(--warn); font-weight: 600; }
 .post-verlauf { list-style: none; margin: 0; padding: 0; }
 .post-verlauf li { position: relative; margin-left: 5px; padding: 0 0 12px 16px; border-left: 2px solid var(--line); }
@@ -60,21 +107,18 @@ button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--
 .post-verlauf li::before { content: ""; position: absolute; left: -6px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--line-strong); }
 .post-verlauf .post-v-aus::before, .post-verlauf .post-v-haupt::before { background: var(--accent); }
 .post-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
-.post-zurueck { display: none; min-height: 44px; margin-bottom: 12px; }
+.post-zurueck { display: none; min-height: 44px; margin: 12px; }
 /* 861 bis 1250 px (Laden-PC: Aufloesung und Windows-Skalierung unbekannt, CC-RUNDGANG A1): die Spalten rollen einzeln
    wie breit. Ordner stehen ueber der Liste, damit Mail und Kunde nebeneinander Platz haben; die Knoepfe beim Kunden sind
    nach dem Klick ohne Rollen im Bild. Vorher lief die Kundenspalte unter der ganzen Liste (bei 1024 px ~5.000 px tief). */
 @media (min-width: 861px) and (max-width: 1250px) {
-  .post-raster { grid-template-columns: clamp(200px, 22vw, 260px) minmax(0, 1fr) clamp(250px, 26vw, 290px); grid-template-rows: auto minmax(0, 1fr); }
-  .post-spalte.post-ordner { grid-area: 1 / 1 / 2 / 2; max-height: 38vh; border-bottom: 1px solid var(--line); }
+  .post-raster { grid-template-columns: clamp(220px, 27vw, 310px) minmax(0, 1fr) clamp(250px, 26vw, 290px); grid-template-rows: auto minmax(0, 1fr); }
+  .post-spalte.post-ordner { grid-area: 1 / 1 / 2 / 2; max-height: 34vh; border-bottom: 1px solid var(--line-strong); }
   .post-spalte.post-mails { grid-area: 2 / 1 / 3 / 2; border-left: 0; }
   .post-spalte.post-lesen { grid-area: 1 / 2 / 3 / 3; }
   .post-spalte.post-kunde { grid-area: 1 / 3 / 3 / 4; }
-  /* Schmalere Kundenspalte: die Knoepfe bleiben zu zweit je Zeile. */
-  .post-kunde .post-stand .post-knoepfe:not(.post-datum) { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
-  /* Uebersicht ohne offene Mail (Spalten siehe unten, min-width 861px): Ordner und Liste nebeneinander. */
-  .post-raster.post-start:not(.post-offen-mail) .post-spalte.post-ordner { grid-area: 1 / 1 / 3 / 2; max-height: none; border-bottom: 0; }
-  .post-raster.post-start:not(.post-offen-mail) .post-spalte.post-mails { grid-area: 1 / 2 / 3 / 3; border-left: 1px solid var(--line); }
+  /* Ohne offene Mail: der Lesebereich nimmt die Kundenspalte mit. */
+  .post-raster.post-ohne-kunde { grid-template-columns: clamp(220px, 27vw, 310px) minmax(0, 1fr); }
 }
 /* Handy und schmale Fenster: untereinander, die Seite rollt; nach dem Klick springt die Ansicht an den Anfang der Mail. */
 @media (max-width: 860px) {
@@ -83,27 +127,43 @@ button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--
   body:has(.post-raster) { overflow-anchor: none; }
   .post-raster { display: block; height: auto; overflow: visible; }
   .post-spalte { overflow: visible; }
-  .post-spalte + .post-spalte { border-left: 0; border-top: 1px solid var(--line); }
+  .post-spalte + .post-spalte { border-left: 0; border-top: 1px solid var(--line-strong); }
+  .post-spaltenkopf { position: static; }
+  .post-spalte.post-lesen { display: flow-root; }
+  .post-blatt, .post-brief { margin: 12px; padding: 16px; }
+  button.post-ordner, .post-abwesend .btn, .post-abwesend-knopf { min-height: 44px; }
+  .post-haken { width: 44px; height: 44px; }
   .post-raster:not(.post-offen-mail) .post-lesen, .post-raster:not(.post-offen-mail) .post-kunde, .post-offen-mail .post-spalte.post-ordner, .post-offen-mail .post-mails { display: none; }
   .post-zurueck { display: inline-flex; align-items: center; }
   .post-klappknopf { display: flex; }
   .post-ordner-inhalt.post-zu { display: none; }
 }
 /* Stufe 2 und 3: Arbeitsliste, Stand beim Kunden, Schreibfenster. */
-.post-gruppe { margin: 10px 10px 4px; font-size: var(--tp-fs-sm); color: var(--text-2); }
+.post-gruppe { margin: 8px 10px 4px; font-size: var(--tp-fs-sm); color: var(--text-2); }
 .post-wer { display: inline-flex; align-items: center; gap: 8px; }
 .post-wer select, .post-leiste select, .post-brief select, .post-klappe select, .post-klappe input[type=date], .post-feld input, .post-feld textarea, .post-notiz textarea, .post-knoepfe input[type=date] { min-height: 40px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
 .post-leiste, .post-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.post-leiste { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
-.post-leiste select { max-width: 100%; }
-.post-angefangen { display: grid; gap: 8px; margin-bottom: 10px; overflow-wrap: anywhere; }
-.post-neuere { margin-bottom: 14px; }
-.post-stand { margin: 14px 0; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.post-standzeile { font-weight: 700; }
+.post-leiste { flex: 1; gap: 6px; }
+.post-leiste .btn { min-height: 40px; padding-inline: 11px; }
+.post-leiste .nav-ic { width: 18px; height: 18px; }
+.post-leiste select { width: 100%; }
+/* Schmaler Lesebereich: ohne Symbole passen die Knoepfe in eine Reihe. */
+@container (max-width: 520px) { .post-leiste .nav-ic { display: none; } .post-leiste .btn { padding-inline: 9px; } }
+/* "Mehr": klappt ueber der Mail auf, schliesst beim Klick daneben und mit Esc. */
+.post-menue { position: relative; margin-left: auto; }
+.post-menue > summary { list-style: none; }
+.post-menue > summary::-webkit-details-marker { display: none; }
+.post-menue > summary::after { content: '▾'; color: var(--text-2); }
+.post-menue-inhalt { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; display: grid; gap: 4px; width: 250px; padding: 8px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-hoch); }
+.post-menue-inhalt .btn { justify-content: flex-start; color: var(--text); }
+.post-angefangen, .post-warnung { flex: none; margin-bottom: 10px; overflow-wrap: anywhere; }
+.post-angefangen { display: grid; gap: 8px; }
+.post-standzeile { display: inline-block; padding: 3px 10px; border-radius: var(--r-knopf); background: var(--surface-2); font-weight: 650; }
+.post-standzeile.post-offen { background: var(--warn-soft); }
 .post-stand .post-knoepfe { margin-top: 8px; }
 .post-notiz { display: grid; gap: 4px; margin-top: 10px; }
 .post-notiz textarea { width: 100%; resize: vertical; }
-.post-brief { display: grid; gap: 12px; margin-bottom: 22px; padding-bottom: 18px; border-bottom: 1px solid var(--line-strong); }
+.post-brief { display: grid; gap: 12px; }
 .post-feld { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px; }
 .post-textfeld { align-items: start; }
 .post-feld textarea { width: 100%; min-height: 200px; line-height: 1.55; resize: vertical; }
@@ -121,49 +181,55 @@ button.post-ordner[aria-current], .post-zeile[aria-current] { background: var(--
 .post-brief select { max-width: 100%; }
 .post-bausteine > summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; color: var(--text-2); text-decoration: underline; }
 .post-bausteine[open] { display: flex; flex-wrap: wrap; gap: 8px; }
-.post-filter { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; }
+.post-filter { display: flex; align-items: center; gap: 8px; min-height: 40px; }
 .post-bilder { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
 .post-bilder img { display: block; max-width: min(100%, 360px); max-height: 300px; border: 1px solid var(--line); border-radius: 8px; }
 .post-klein { margin: 0 0 14px; }
-.post-ohne-mail { margin: 0 10px 10px; }
+.post-ohne-mail { margin: 0 12px 10px 56px; }
 .post-gruppen { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
 .post-gruppen [aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
-.post-vorgang { display: flex; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--line); }
+.post-vorgang { display: flex; flex-wrap: wrap; align-items: flex-start; }
 .post-vorgang .post-zeile { flex: 1 1 0; width: auto; min-width: 0; }
-.post-vorgang .post-haken { flex: none; min-height: 40px; margin-left: 4px; }
-.post-vorgang .post-ohne-mail { flex-basis: calc(100% - 20px); }
+/* "Erledigt" je Zeile: runder Haken statt eines breiten Knopfs, der lauter war als der Kunde daneben. */
+.post-haken { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 40px; height: 40px; margin: 7px 8px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: none; color: var(--text-2); cursor: pointer; }
+.post-haken:hover { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
+.post-vorgang .post-zeile { padding-right: 8px; }
+.post-vorgang .post-ohne-mail { flex-basis: calc(100% - 68px); }
 /* Drucken: nur die offene Mail mit Kopf, Anhangnamen und Text. */
 @media print {
   .toasts, .post-seitenkopf, .post-angefangen, .post-neuere, .post-leiste, .post-brief, .post-klein, .post-zurueck, .post-spalte.post-ordner, .post-spalte.post-mails, .post-spalte.post-kunde, .post-dateien button { display: none !important; }
   .post-raster { display: block; height: auto; min-height: 0; border: 0; overflow: visible; }
   .post-spalte.post-lesen { padding: 0; border: 0; overflow: visible; }
+  .post-spaltenkopf, .post-warnung { display: none; }
+  .post-blatt { margin: 0; padding: 0; border: 0; }
+  body.nur-laden .page:has(> .post-raster) { display: block; height: auto; }
   .post-text { max-width: none; }
 }
 /* Stufe 4: grosse Knoepfe beim Kunden, Klappen fuer Uebergeben und Rueckruf. */
 .post-stand .btn { min-height: 44px; padding-inline: 10px; white-space: normal; line-height: 1.2; text-align: center; justify-content: center; }
 /* Knoepfe als gleich breite Kacheln: zwei je Zeile in der schmalen Kundenspalte, nichts rutscht einzeln nach unten. */
-.post-stand .post-knoepfe:not(.post-datum) { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
-.post-stand h3 { margin: 16px 0 6px; font-size: var(--tp-fs-sm); color: var(--text-2); }
+.post-stand .post-knoepfe:not(.post-datum) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Der letzte Knopf einer ungeraden Reihe fuellt die Zeile: kein Loch rechts unten. */
+.post-stand .post-knoepfe:not(.post-datum) > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.post-stand .post-datum { align-items: flex-end; margin-top: 0; }
+.post-stand .post-datum label { display: grid; flex: 1 1 130px; gap: 4px; }
+.post-stand .post-datum input { width: 100%; }
+.post-stand .post-nur-notiz .btn { min-height: 40px; border-color: transparent; background: var(--surface-2); }
+.post-stand h3:not(.post-karte-titel) { margin: 14px 0 0; font-size: var(--tp-fs-sm); color: var(--text-2); }
 .post-klappe { display: grid; gap: 10px; margin-top: 10px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface-2); }
 .post-klappe .post-notiz { margin-top: 0; }
 .post-uebergabe { margin: 8px 0; }
 /* Startansicht "Was ist zu tun" und Statuszeile je Vorgang. */
 .post-status { color: var(--text-2); font-size: var(--tp-fs-sm); line-height: 1.45; }
 .post-wichtig { color: var(--warn); font-weight: 600; }
-.post-start-kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px 6px; }
-.post-start-kopf .post-hinweis { flex: 1 1 220px; padding: 6px 8px; }
-.post-start-kopf .btn { min-height: 44px; }
-.post-abschnitt { margin-bottom: 14px; }
-.post-abschnitt .post-gruppe { display: flex; gap: 8px; align-items: baseline; color: var(--text); font-size: 1rem; }
-.post-abschnitt > summary { padding: 0 10px; }
+.post-markenzeile { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.post-markenzeile .post-wichtig { padding: 1px 8px; border-radius: var(--r-knopf); background: var(--warn-soft); font-size: var(--tp-fs-sm); }
+/* Abschnitte der Uebersicht: getoente Zwischenzeile, wie die Tage im Posteingang. */
+.post-abschnitt .post-gruppe { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin: 0; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: .95rem; }
+.post-abschnitt.post-alt { margin-top: 0; }
+.post-abschnitt > summary { padding: 0 14px; background: var(--surface-2); }
 /* Rueckgaengig nach "Erledigt" und Treffer aus der Kundenakte in der Suche. */
-.post-rueck { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+.post-rueck { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
 .post-rueck .btn { min-height: 44px; }
 .post-akte { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .post-akte-zeile { display: grid; gap: 6px; padding: 8px 10px; }
-/* Uebersicht ohne offene Mail: die Liste nimmt die ganze Breite, die leeren Spalten Mail und Kunde fallen weg. */
-@media (min-width: 861px) {
-  .post-raster.post-start:not(.post-offen-mail) { grid-template-columns: 210px minmax(0, 1fr); }
-  .post-raster.post-start:not(.post-offen-mail) .post-lesen, .post-raster.post-start:not(.post-offen-mail) .post-kunde { display: none; }
-  .post-raster.post-start:not(.post-offen-mail) .post-mails > * { max-width: 980px; }
-}

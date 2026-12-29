@@ -4044,6 +4044,12 @@ der Abruf gültig (ohne Markierung). Die Absenderadresse verlässt den Server ni
 - `versand-angekommen` antwortet mit 409 und `rueckruf`, wenn ein Kollege für den Kunden einen Tag vorgemerkt hat
   (`fremderTermin`). Erst mit `bestaetigt` = dieser Kennung wird eingetragen; ändert sich der Tag, fragt der Server neu.
 
+**Ladenpost: Spalten und Flächen (29.12.2026, Vorbild Outlook und Missive).** Vier Flächen im Wechsel: Ordner getönt, Liste
+hell, Mail als helles Blatt auf getöntem Grund, Kunde hell. Liste, Mail und Kunde tragen je eine feste Kopfzeile
+(`spaltenKopf` in `ansichten/post.mjs`). Ab 861 px füllt die Seite genau das Fenster (`.page:has(> .post-raster)` in
+`stile/post.css`); Hinweise über den Spalten nehmen dem Raster Höhe weg. Ohne offene Mail bleibt die Liste an ihrem Platz
+(`post-ohne-kunde`), nichts springt beim Öffnen. In der Zeile stehen wichtige Statusteile als Marke, der Rest als ruhiger Text.
+
 **Vorführsystem der Ladenpost (`npm run -s ladenpost:vorfuehrung`, seit 23.12.2026).** Eigener kleiner Server
 (`scripts/ladenpost-vorfuehrung.mjs`, nur 127.0.0.1, Port 8095) für Schulung und Ausprobieren: liefert das Control Center
 aus `docs/ai-dashboard/` mit Banner „Vorführung – keine echten Mails“ und Knopf „Auf Anfang zurücksetzen“, springt immer
