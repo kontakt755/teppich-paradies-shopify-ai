@@ -103,7 +103,8 @@
           {%- elsif collection.handle == 'bodenleisten' -%}
             Preis je Leiste.
           {%- elsif collection.handle == 'zubehoer-sauberlauf' -%}
-            Matten je Stück, Meterware je m², Fliesen je Paket.
+            {%- comment -%} Kein "Matten je Stueck": Matten nach Mass filtern nach dem Preis je 0,01 m2. {%- endcomment -%}
+            Preis je nach Artikel, zum Beispiel je Stück, Paket oder m².
           {%- else -%}
             Bei Meterware je m², bei Paketware je Paket.
           {%- endif -%}
