@@ -80,6 +80,10 @@ test('Originalbild und Preis je Stück sind auf Standardgrößen begrenzt', asyn
   const price = readFileSync('snippets/price-filter.liquid', 'utf8').match(/<p class="price-facet__einheit">([\s\S]*?)<\/p>/)[1];
   assert.match(await engine.parseAndRender(price, { collection: { handle: 'teppiche-standardgroessen' } }), /Preis je Teppich bzw. je Dekofell/);
   assert.match(await engine.parseAndRender(price, { collection: { handle: 'teppichboden' } }), /Bei Meterware je m², bei Paketware je Paket/);
+  // Kundentest 29.12.2026: der Satz zur Meterware stand auch bei Teppichen und Matten.
+  assert.equal((await engine.parseAndRender(price, { collection: { handle: 'runde-teppiche', template_suffix: 'standardteppiche' } })).trim(), 'Preis je Teppich, abhängig von der gewählten Größe.');
+  assert.match(await engine.parseAndRender(price, { collection: { handle: 'premium-teppiche', template_suffix: 'standardteppiche' } }), /Bei Meterware je m²/);
+  assert.equal((await engine.parseAndRender(price, { collection: { handle: 'zubehoer-sauberlauf', template_suffix: 'zubehoer-unterkategorie' } })).trim(), 'Matten je Stück, Meterware je m², Fliesen je Paket.');
 });
 
 test('Native Filterwechsel und Zurücknavigation laden auch die serverseitigen Einstiege neu', async () => {
