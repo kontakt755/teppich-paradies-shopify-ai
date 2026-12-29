@@ -53,14 +53,16 @@ const BROWSER = [
 ];
 
 for (const [name, typ, executablePath] of BROWSER) {
-  test(`Warenkorb nach gescheiterter Aenderung (${name})`, { skip: executablePath ? false : 'Browser nicht vorhanden' }, async (t) => {
+  test(`Warenkorb nach gescheiterter Aenderung (${name})`, { skip: executablePath ? false : 'Browser nicht vorhanden', concurrency: 3 }, async (t) => {
     const browser = await typ.launch({ executablePath });
     t.after(() => browser.close());
 
+    // Drei Faelle zugleich: Sie warten fast nur, und die Safari-Pruefung auf GitHub endet nach 7 Minuten.
+    const faelle = [];
     // antworten: je Anfrage { art, ms }. art: netz (nicht gespeichert), verloren (gespeichert,
     // Antwort kommt nie an), ohneAbschnitt (gespeichert, aber nichts zum Zeichnen), haengt (gespeichert, keine Antwort bis zur Frist), 500,
     // bestand (422, uebernommen wird die Hoechstmenge 84), sonst Erfolg.
-    const fall = (titel, antworten, ablauf, { korb: start = [2, 1, 1], fenster = false, ohneLeerlauf = false } = {}) => t.test(titel, async () => {
+    const fall = (titel, antworten, ablauf, { korb: start = [2, 1, 1], fenster = false, ohneLeerlauf = false } = {}) => faelle.push(t.test(titel, async () => {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
       try {
         const page = await context.newPage();
@@ -146,17 +148,17 @@ for (const [name, typ, executablePath] of BROWSER) {
         };
         await ablauf(s);
       } finally { await context.close(); }
-    });
+    }));
 
     for (const art of ['netz', '500']) {
-      await fall(`Entfernen scheitert (${art}): Zeile und Meldung da, zur Kasse geht, was zu sehen ist`, [{ art }], async (s) => {
+      fall(`Entfernen scheitert (${art}): Zeile und Meldung da, zur Kasse geht, was zu sehen ist`, [{ art }], async (s) => {
         await s.weg('a');
         await s.ruhe(1);
         assert.equal(await s.sieht(), 'a=2! b=1 c=1 Summe 40');
         await s.erstZeigen('a=2 b=1 c=1 Summe 40');
         await s.inKasse('a=2 b=1 c=1');
       });
-      await fall(`Plus scheitert (${art}): alte Menge zur alten Summe, Meldung, genau die geht zur Kasse`, [{ art }], async (s) => {
+      fall(`Plus scheitert (${art}): alte Menge zur alten Summe, Meldung, genau die geht zur Kasse`, [{ art }], async (s) => {
         await s.plus('b');
         await s.ruhe(1);
         assert.equal(await s.sieht(), 'a=2 b=1! c=1 Summe 40');
@@ -165,14 +167,14 @@ for (const [name, typ, executablePath] of BROWSER) {
       });
     }
 
-    await fall('Antwort langsamer als die Animation: ausgeblendete Zeile kommt an ihren Platz zurueck', [{ art: 'netz', ms: 900 }], async (s) => {
+    fall('Antwort langsamer als die Animation: ausgeblendete Zeile kommt an ihren Platz zurueck', [{ art: 'netz', ms: 900 }], async (s) => {
       await s.weg('b');
       await s.page.waitForFunction(() => !document.querySelector('[data-key="b:2"]'));
       await s.ruhe(1);
       assert.equal(await s.sieht(), 'a=2 b=1! c=1 Summe 40');
     });
 
-    await fall('Entfernen gespeichert, Antwort verloren: die Kasse bekommt nie eine Zeile, die es nicht mehr gibt', [{ art: 'verloren' }], async (s) => {
+    fall('Entfernen gespeichert, Antwort verloren: die Kasse bekommt nie eine Zeile, die es nicht mehr gibt', [{ art: 'verloren' }], async (s) => {
       await s.weg('a');
       await s.ruhe(1);
       assert.equal(await s.sieht(), 'a=2! b=1 c=1 Summe 40');
@@ -180,14 +182,14 @@ for (const [name, typ, executablePath] of BROWSER) {
       await s.inKasse('b=1 c=1');
     });
 
-    await fall('Plus gespeichert, Antwort verloren: es gilt die angezeigte Menge', [{ art: 'verloren' }], async (s) => {
+    fall('Plus gespeichert, Antwort verloren: es gilt die angezeigte Menge', [{ art: 'verloren' }], async (s) => {
       await s.plus('a');
       await s.ruhe(1);
       assert.equal(await s.sieht(), 'a=2! b=1 c=1 Summe 40');
       await s.inKasse('a=2 b=1 c=1');
     });
 
-    await fall('Keine Antwort bis zur Frist: Stand zurueck, keine Behauptung, erst der echte Warenkorb', [{ art: 'haengt' }], async (s) => {
+    fall('Keine Antwort bis zur Frist: Stand zurueck, keine Behauptung, erst der echte Warenkorb', [{ art: 'haengt' }], async (s) => {
       await s.weg('a');
       await s.ruhe(1);
       assert.equal(await s.sieht(), 'a=2 b=1 c=1 Summe 40');
@@ -195,7 +197,7 @@ for (const [name, typ, executablePath] of BROWSER) {
     });
 
     for (const [art, soll] of [['netz', 'a=2 b=1 c=1'], ['verloren', 'b=1 c=1']]) {
-      await fall(`Entfernen scheitert (${art}) erst nach der Rueckkehr per Browser-Zurueck: ein Abruf, der frische Stand gilt`, [{ art, ms: 500 }], async (s) => {
+      fall(`Entfernen scheitert (${art}) erst nach der Rueckkehr per Browser-Zurueck: ein Abruf, der frische Stand gilt`, [{ art, ms: 500 }], async (s) => {
         await s.page.evaluate(() => {
           window.gemeldet = false;
           new MutationObserver(() => { window.gemeldet ||= !!document.querySelector('.cart-items__error:not(.hidden)'); })
@@ -214,7 +216,7 @@ for (const [name, typ, executablePath] of BROWSER) {
     }
 
     for (const ms of [60, 900]) {
-      await fall(`Entfernen gelingt nach ${ms} ms, aber die Antwort bringt den Abschnitt nicht mit: nichts Unsichtbares zur Kasse`, [{ art: 'ohneAbschnitt', ms }], async (s) => {
+      fall(`Entfernen gelingt nach ${ms} ms, aber die Antwort bringt den Abschnitt nicht mit: nichts Unsichtbares zur Kasse`, [{ art: 'ohneAbschnitt', ms }], async (s) => {
         await s.weg('a');
         await s.ruhe(1);
         assert.equal(await s.sieht(), 'b=1 c=1 Summe 40');
@@ -224,7 +226,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       });
     }
 
-    await fall('Etwas anderes zeichnet den Warenkorb neu, bevor das Entfernen scheitert: Zeile nicht doppelt', [{ art: 'netz', ms: 1200 }], async (s) => {
+    fall('Etwas anderes zeichnet den Warenkorb neu, bevor das Entfernen scheitert: Zeile nicht doppelt', [{ art: 'netz', ms: 1200 }], async (s) => {
       await s.weg('a');
       await s.page.waitForFunction(() => !document.querySelector('[data-key="a:1"]'));
       await s.page.evaluate((korb) => document.dispatchEvent(new CustomEvent('cart:update', { bubbles: true, detail: { resource: {}, sourceId: 'x', data: { itemCount: 3, sections: { korb } } } })), abschnitt(s.korb));
@@ -233,7 +235,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       assert.equal(await s.sieht(), 'a=2! b=1 c=1 Summe 40');
     });
 
-    await fall('Entfernen waehrend des Neu-Holens nach Browser-Zurueck, dann scheitert es: Zeile nicht doppelt', [{ art: 'netz', ms: 300 }], async (s) => {
+    fall('Entfernen waehrend des Neu-Holens nach Browser-Zurueck, dann scheitert es: Zeile nicht doppelt', [{ art: 'netz', ms: 300 }], async (s) => {
       s.abrufMs = 900;
       await s.zurueck();
       await s.weg('a');
@@ -245,7 +247,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       assert.equal(await s.sieht(), 'a=2! b=1 c=1 Summe 40');
     });
 
-    await fall('Plus gespeichert, Antwort verloren, die naechste Antwort zeigt die neue Menge: keine falsche Meldung', [{ art: 'verloren' }], async (s) => {
+    fall('Plus gespeichert, Antwort verloren, die naechste Antwort zeigt die neue Menge: keine falsche Meldung', [{ art: 'verloren' }], async (s) => {
       await s.plus('a');
       await s.plus('b');
       await s.ruhe(2);
@@ -253,7 +255,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       await s.inKasse('a=3 b=2 c=1');
     });
 
-    await fall('Zweiter Versuch gelingt: Meldung weg, ein Tipp genuegt bis zur Kasse', [{ art: 'netz' }], async (s) => {
+    fall('Zweiter Versuch gelingt: Meldung weg, ein Tipp genuegt bis zur Kasse', [{ art: 'netz' }], async (s) => {
       await s.weg('a');
       await s.ruhe(1);
       await s.weg('a');
@@ -262,7 +264,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       await s.inKasse('b=1 c=1');
     });
 
-    await fall('Zwei schnelle Aenderungen, die erste scheitert: ihre Meldung uebersteht die zweite Antwort', [{ art: 'netz', ms: 900 }], async (s) => {
+    fall('Zwei schnelle Aenderungen, die erste scheitert: ihre Meldung uebersteht die zweite Antwort', [{ art: 'netz', ms: 900 }], async (s) => {
       // In einem Zug: Zwischen zwei Aufrufen kann auf einem langsamen Rechner die erste Antwort kommen.
       await s.page.evaluate(() => { for (const key of 'ab') document.querySelector(`[data-key^="${key}:"] [name=plus]`).click(); });
       await s.ruhe(2);
@@ -270,7 +272,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       await s.inKasse('a=2 b=2 c=1');
     });
 
-    await fall('Antwort auf Plus kommt, waehrend eine andere Zeile verschwindet, deren Entfernen scheitert: keine fehlt, keine doppelt', [{ ms: 500 }, { art: 'netz', ms: 900 }], async (s) => {
+    fall('Antwort auf Plus kommt, waehrend eine andere Zeile verschwindet, deren Entfernen scheitert: keine fehlt, keine doppelt', [{ ms: 500 }, { art: 'netz', ms: 900 }], async (s) => {
       await s.plus('b');
       await s.unterwegs();
       await s.weg('a');
@@ -278,7 +280,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       assert.equal(await s.sieht(), 'a=2! b=2 c=1 Summe 50');
     });
 
-    await fall('dieselbe Lage, Zeile beim Eintreffen noch in der Animation', [{ ms: 200 }, { art: 'netz', ms: 900 }], async (s) => {
+    fall('dieselbe Lage, Zeile beim Eintreffen noch in der Animation', [{ ms: 200 }, { art: 'netz', ms: 900 }], async (s) => {
       await s.plus('b');
       await s.unterwegs();
       await s.weg('a');
@@ -286,7 +288,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       assert.equal(await s.sieht(), 'a=2! b=2 c=1 Summe 50');
     });
 
-    await fall('Entfernen gelingt schnell: Die naechste Zeile bleibt stehen', [{ ms: 60 }], async (s) => {
+    fall('Entfernen gelingt schnell: Die naechste Zeile bleibt stehen', [{ ms: 60 }], async (s) => {
       await s.weg('a');
       await s.ruhe(1);
       assert.equal(await s.sieht(), 'b=1 c=1 Summe 20');
@@ -297,7 +299,7 @@ for (const [name, typ, executablePath] of BROWSER) {
     // der verschwindenden Zeile die naechste, und die wurde dann geloescht.
     for (const fenster of [false, true]) {
       for (const ms of [0, 150, 250, 330]) {
-        await fall(`Entfernen gelingt nach ${ms} ms, mitten in der Animation (${fenster ? 'Fenster' : 'Seite'}): genau eine Zeile geht`, [{ ms }], async (s) => {
+        fall(`Entfernen gelingt nach ${ms} ms, mitten in der Animation (${fenster ? 'Fenster' : 'Seite'}): genau eine Zeile geht`, [{ ms }], async (s) => {
           await s.weg('a');
           await s.ruhe(1);
           assert.equal(await s.sieht(), 'b=1 c=1 Summe 20');
@@ -306,7 +308,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       }
     }
 
-    await fall('Zwei Zeilen kurz nacheinander entfernt, beide Antworten waehrend der Animation: die dritte bleibt', [{ ms: 100 }, { ms: 100 }], async (s) => {
+    fall('Zwei Zeilen kurz nacheinander entfernt, beide Antworten waehrend der Animation: die dritte bleibt', [{ ms: 100 }, { ms: 100 }], async (s) => {
       await s.weg('a');
       await s.weg('b');
       await s.ruhe(2);
@@ -314,7 +316,7 @@ for (const [name, typ, executablePath] of BROWSER) {
     });
 
     for (const fenster of [false, true]) {
-      await fall(`Seite noch beschaeftigt (kein Leerlauf), a entfernt, dann c (${fenster ? 'Fenster' : 'Seite'}): b bleibt`, [{ ms: 900 }, { ms: 100 }], async (s) => {
+      fall(`Seite noch beschaeftigt (kein Leerlauf), a entfernt, dann c (${fenster ? 'Fenster' : 'Seite'}): b bleibt`, [{ ms: 900 }, { ms: 100 }], async (s) => {
         await s.weg('a');
         await s.ruhe(1);
         await s.weg('c');
@@ -326,7 +328,7 @@ for (const [name, typ, executablePath] of BROWSER) {
 
     for (const fenster of [false, true]) {
       const wo = fenster ? 'Fenster' : 'Seite';
-      await fall(`Letzter Artikel, Entfernen scheitert (${wo}): kein leerer Warenkorb`, [{ art: 'netz', ms: 700 }], async (s) => {
+      fall(`Letzter Artikel, Entfernen scheitert (${wo}): kein leerer Warenkorb`, [{ art: 'netz', ms: 700 }], async (s) => {
         await s.weg('a');
         await s.page.waitForSelector('cart-items-component .leer');
         await s.ruhe(1);
@@ -335,7 +337,7 @@ for (const [name, typ, executablePath] of BROWSER) {
         await s.inKasse('a=2');
       }, { korb: [2], fenster });
 
-      await fall(`Letzter Artikel, vorher noch Plus unterwegs (${wo}): es gilt der gezeichnete Stand`, [{ ms: 500 }, { art: 'netz', ms: 700 }], async (s) => {
+      fall(`Letzter Artikel, vorher noch Plus unterwegs (${wo}): es gilt der gezeichnete Stand`, [{ ms: 500 }, { art: 'netz', ms: 700 }], async (s) => {
         await s.plus('a');
         await s.unterwegs();
         await s.weg('a');
@@ -355,7 +357,7 @@ for (const [name, typ, executablePath] of BROWSER) {
     };
     for (const [ms, wann] of [[60, 'waehrend der Animation'], [900, 'nach der Animation']]) {
       for (const [key, ziel] of [['a', 'Entfernen b'], ['b', 'Entfernen c'], ['c', 'Überschrift']]) {
-        await fall(`Fenster, ${key} per Taste entfernt, Antwort ${wann}: Fokus auf "${ziel}"`, [{ ms }], async (s) => {
+        fall(`Fenster, ${key} per Taste entfernt, Antwort ${wann}: Fokus auf "${ziel}"`, [{ ms }], async (s) => {
           await perTaste(s, key);
           await s.ruhe(1);
           assert.equal(await fokus(s), ziel);
@@ -366,7 +368,7 @@ for (const [name, typ, executablePath] of BROWSER) {
     // Pruefung PR 3673: Mit dem Fokus auf dem naechsten Knopf leerte gehaltenes Enter den Warenkorb.
     for (const [taste, titel] of [['Enter', 'Enter'], ['Space', 'Leertaste']]) {
       for (const ms of [60, 900]) {
-        await fall(`Fenster, ${titel} auf Entfernen gehalten (Antwort nach ${ms} ms): nur diese Zeile geht, bewusst noch einmal auch die naechste`, [{ ms }, { ms: 100 }], async (s) => {
+        fall(`Fenster, ${titel} auf Entfernen gehalten (Antwort nach ${ms} ms): nur diese Zeile geht, bewusst noch einmal auch die naechste`, [{ ms }, { ms: 100 }], async (s) => {
           await s.page.locator('[data-key^="a:"] .cart-items__remove').focus();
           // Wiederholtes down ohne up meldet Playwright als event.repeat
           for (let i = 0; i < 45; i++) { await s.page.keyboard.down(taste); await s.page.waitForTimeout(30); }
@@ -383,7 +385,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       }
     }
 
-    await fall('Fenster, Fokus inzwischen in einem Mengenfeld: er wird nicht weggeholt', [{ ms: 900 }], async (s) => {
+    fall('Fenster, Fokus inzwischen in einem Mengenfeld: er wird nicht weggeholt', [{ ms: 900 }], async (s) => {
       await perTaste(s, 'a');
       await s.page.locator('[data-key^="c:"] input').focus();
       await s.page.waitForFunction(() => !document.querySelector('[data-key^="a:"]'));
@@ -392,7 +394,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       assert.doesNotMatch(await fokus(s), /Entfernen|Überschrift/);
     }, { fenster: true });
 
-    await fall('Fenster, naechste Zeile ohne sichtbaren Entfernen-Knopf (Servicezeile): die uebernaechste', [{ ms: 900 }], async (s) => {
+    fall('Fenster, naechste Zeile ohne sichtbaren Entfernen-Knopf (Servicezeile): die uebernaechste', [{ ms: 900 }], async (s) => {
       await s.page.locator('[data-key^="b:"] .cart-items__remove').evaluate((b) => { b.hidden = true; });
       await perTaste(s, 'a');
       await s.page.waitForFunction(() => !document.querySelector('[data-key^="a:"]'));
@@ -408,7 +410,7 @@ for (const [name, typ, executablePath] of BROWSER) {
     const grund = (s) => s.page.evaluate(() => [...document.querySelectorAll('.cart-items__error:not(.hidden)')]
       .map((e) => `${e.closest('[data-key]').dataset.key[0]}: ${e.textContent.trim()}`));
     for (const fenster of [false, true]) {
-      await fall(`Menge ueber Bestand (${fenster ? 'Fenster' : 'Seite'}): Hoechstmenge in Feld und Summe, Grund steht da, zur Kasse geht das Gezeigte`, [{ art: 'bestand' }], async (s) => {
+      fall(`Menge ueber Bestand (${fenster ? 'Fenster' : 'Seite'}): Hoechstmenge in Feld und Summe, Grund steht da, zur Kasse geht das Gezeigte`, [{ art: 'bestand' }], async (s) => {
         await viel(s);
         await s.page.waitForFunction(() => document.querySelector('#summe').textContent === '850');
         await s.page.waitForFunction(() => !document.querySelector('.cart-items-disabled'));
@@ -419,7 +421,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       }, { korb: [1, 1], fenster });
     }
 
-    await fall('Menge ueber Bestand, frischer Stand nicht zu bekommen: Grund steht da, nichts Altes zur Kasse', [{ art: 'bestand' }], async (s) => {
+    fall('Menge ueber Bestand, frischer Stand nicht zu bekommen: Grund steht da, nichts Altes zur Kasse', [{ art: 'bestand' }], async (s) => {
       s.abrufScheitert = true;
       await viel(s);
       await s.page.waitForFunction(() => document.querySelector('.cart-items__error:not(.hidden)'));
@@ -428,7 +430,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       await s.inKasse('a=84 b=1');
     }, { korb: [1, 1] });
 
-    await fall('Seite noch beschaeftigt, a entfernt, dann kommt n dazu: Entfernen von c trifft c', [{ ms: 900 }, { ms: 100 }], async (s) => {
+    fall('Seite noch beschaeftigt, a entfernt, dann kommt n dazu: Entfernen von c trifft c', [{ ms: 900 }, { ms: 100 }], async (s) => {
       await s.weg('a');
       await s.ruhe(1);
       s.korb.unshift({ key: 'n:9', menge: 1 });
@@ -438,7 +440,7 @@ for (const [name, typ, executablePath] of BROWSER) {
       assert.deepEqual(s.anfragen, ['a=0', 'c=0']);
     }, { ohneLeerlauf: true });
 
-    await fall('"Zur Kasse" getippt, waehrend das Entfernen laeuft und scheitert: nicht von selbst weiter', [{ art: 'netz', ms: 700 }], async (s) => {
+    fall('"Zur Kasse" getippt, waehrend das Entfernen laeuft und scheitert: nicht von selbst weiter', [{ art: 'netz', ms: 700 }], async (s) => {
       await s.weg('a');
       await s.page.waitForTimeout(100);
       await s.zurKasse();
@@ -447,5 +449,6 @@ for (const [name, typ, executablePath] of BROWSER) {
       assert.deepEqual(s.kasse, []);
       assert.equal(await s.sieht(), 'a=2! b=1 c=1 Summe 40');
     });
+    await Promise.all(faelle);
   });
 }
