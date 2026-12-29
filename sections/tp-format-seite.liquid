@@ -7,6 +7,8 @@
   (assets/tp-teppich-rechner.js, lesenAusAdresse). Die Preisbeispiele fuer genau dieses
   Mass stehen schon im HTML: ausgewaehlte Qualitaeten (Einstellung "beispiele"), je
   guenstigste lieferbare Farbe, gerechnet in snippets/tp-mass-beispiel wie im Warenkorb.
+  Die Beispiele stehen nach Preis, guenstigstes zuerst wie im Rechner: je Mass aendert
+  sich die Reihenfolge der Qualitaeten, deshalb nicht die Reihenfolge der Einstellung.
   Bewusst keine Schleife ueber die Kollektion (Renderlimit der Teppich-Seite).
 {%- endcomment -%}
 {%- liquid
@@ -29,7 +31,7 @@
   <p class="tp-format__kicker">Zentimetergenau nach Ihrem Maß</p>
   <h1 id="tp-format-{{ section.id }}">{{ page.title | escape }}</h1>
   {%- if tp_fs_b > 0 and tp_fs_l > 0 -%}
-    <p class="tp-format__lead">Das Maß {{ tp_fs_titel }} ({{ tp_fs_qm }} m²) fertigen wir als Teppich nach Maß. Sie wählen Qualität und Farbe und sehen den Preis für genau dieses Maß, die günstigste Qualität zuerst.</p>
+    <p class="tp-format__lead">Das Maß {{ tp_fs_titel }} ({{ tp_fs_qm }} m²) fertigen wir als Teppich nach Maß. Sie wählen Qualität und Farbe und sehen den Preis für genau dieses Maß. Im Rechner steht die günstigste Qualität zuerst.</p>
     <a class="button tp-format__knopf" href="{{ collections['teppich-nach-mass'].url }}?{{ tp_fs_param }}">Qualitäten und Preise für {{ tp_fs_titel }}</a>
     {%- capture tp_fs_zeilen -%}
       {%- assign tp_fs_groesse = tp_fs_b | append: 'x' | append: tp_fs_l -%}
@@ -54,19 +56,20 @@
           {%- assign tp_fs_preis_teile = tp_fs_preis | split: '|' -%}
           {%- assign tp_fs_cent = tp_fs_preis_teile[2] | times: 1 -%}
           {%- assign tp_fs_lz = tp_fs_p.metafields.service.lieferzeit.value | strip -%}
-          <tr>
+          {{ tp_fs_cent | plus: 1000000000 }}@@<tr>
             <th scope="row">
               <a href="{{ tp_fs_p.url }}?variant={{ tp_fs_v.id }}&amp;{{ tp_fs_param | replace: '&', '&amp;' }}">{{ tp_fs_p.title | escape }}</a>, {{ tp_fs_kante[0] | escape }}
               {%- if tp_fs_lz != blank %}<span class="tp-format__lz">Lieferzeit {{ tp_fs_lz | escape }}</span>{%- endif -%}
             </th>
             <td data-tp-mass-cent="{{ tp_fs_cent }}">{% if tp_fs_p.price_min != tp_fs_p.price_max %}ab {% endif %}<strong>{{ tp_fs_cent | money_without_trailing_zeros }}</strong></td>
-          </tr>
+          </tr>##
         {%- endif -%}
       {%- endfor -%}
     {%- endcapture -%}
-    {%- if tp_fs_zeilen != blank -%}
+    {%- assign tp_fs_zeilen = tp_fs_zeilen | strip | split: '##' | sort -%}
+    {%- if tp_fs_zeilen.size > 0 -%}
       <h2>Preisbeispiele für {{ tp_fs_titel }}</h2>
-      <table class="tp-format__preise"><tbody>{{ tp_fs_zeilen }}</tbody></table>
+      <table class="tp-format__preise"><tbody>{% for tp_fs_zeile in tp_fs_zeilen %}{{ tp_fs_zeile | split: '@@' | last }}{% endfor %}</tbody></table>
       <p class="tp-format__hinweis">Endpreise für dieses Maß inkl. der genannten Kante und MwSt.{% if settings.tp_versand_frei_ab != blank %} Versand in Deutschland ab {{ settings.tp_versand_frei_ab }}&nbsp;€ Bestellwert kostenlos.{% endif %} Alle Qualitäten stehen im Rechner.</p>
     {%- endif -%}
     <ul class="tp-format__punkte" role="list">
