@@ -142,12 +142,6 @@
     return Math.ceil((best || (Math.max(aCm, bCm) * (Math.min(aCm, bCm) + z)) / 10000) - EPS);
   }
 
-  // ca.-Betrag fuer eine Preisstufe und eine Flaeche, auf 10 EUR gerundet.
-  function stufenBetrag(proQmEuro, qm) {
-    if (!(proQmEuro > 0) || !(qm > 0)) return null;
-    return Math.round((proQmEuro * qm) / 10) * 10;
-  }
-
   // Alle Wege, einen Raum aCm x bCm aus diesem Produkt zu decken - dieselben
   // Vorschlaege wie die Raumhilfe der Produktseite (TPRaummass.rolleVorschlag),
   // also mit deren Zugabe (ZUGABE_CM) und bei Dielenoptik (produkt.dielen) in
@@ -355,12 +349,12 @@
     return (liste || []).filter(function (e) { return e.qm > 0 && e.qm <= qmStufe + 0.005; });
   }
 
-  // ca.-Betrag einer Preisstufe bei Paketware: der teuerste Raumpreis unter
+  // ca.-Betrag einer Preisstufe: der teuerste Raumpreis unter
   // den Eintraegen der Stufe, damit kein Vorschlag darueber liegt. Pakete in
   // ganzen Paketen wie paketRechnung() fuer die Raumflaeche. Rollenware mit
   // Laenge und Breite (raum in cm) wie die Karte: guenstigster Weg aus
   // raumAngebot(), auch Bahnen mit Naht und Mindestlaenge; sonst Preis je m²
-  // x qmRolle (wie stufenBetrag). Auf volle 10 EUR aufgerundet, nie
+  // x qmRolle. Auf volle 10 EUR aufgerundet, nie
   // abgerundet; null ohne Raumgroesse oder ohne Treffer.
   function stufenMaximum(liste, qmStufe, flaeche, qmRolle, raum) {
     var max = 0;
@@ -481,7 +475,6 @@
     qmFlaeche: qmFlaeche,
     preisStufen: preisStufen,
     rollenFlaeche: rollenFlaeche,
-    stufenBetrag: stufenBetrag,
     betrag: betrag,
     raumAngebot: raumAngebot,
     raumWege: raumWege,
@@ -634,7 +627,8 @@
     this.frageNr = 0;
     // Zuletzt selbst ins Feld Raummasse eingesetzter Wert (zeigeAnfrage).
     this.masseAuto = '';
-    // Preisliste der Paketware aus preiseZeigen() fuer preiseBetraege().
+    // Preislisten aus preiseZeigen() fuer preiseBetraege(): je Stufe eine,
+    // bei Paketware ueberall dieselbe.
     this.preisDaten = null;
     if (cfg.vorwahl) this.s.art = this.artFuer(cfg.vorwahl);
     this.verbinden();
@@ -674,12 +668,13 @@
     return !!(this.s.art && this.s.art.preis === 'rechnen');
   };
 
-  // Preise je m² aller Produkte der Auswahl (Ansicht boden-finder-preise):
-  // erst Seite 1, dann die uebrigen Seiten gleichzeitig.
-  Finder.prototype.preisListe = function () {
+  // Preise je m² aller Produkte der Auswahl (Ansicht boden-finder-preise),
+  // mit preisBis nur die des Shopify-Preisfilters: erst Seite 1, dann die
+  // uebrigen Seiten gleichzeitig.
+  Finder.prototype.preisListe = function (preisBis) {
     var a = this.s.art;
     var auswahl = this.auswahl();
-    var url = function (seite) { return filterUrl(a.url, auswahl, { view: 'boden-finder-preise', seite: seite }); };
+    var url = function (seite) { return filterUrl(a.url, auswahl, { view: 'boden-finder-preise', preisBis: preisBis, seite: seite }); };
     return holen(url(1)).then(function (erste) {
       var proSeite = erste.pro_seite || 250;
       var seiten = Math.min(Math.ceil((erste.anzahl || 0) / proSeite), 20);
@@ -1014,7 +1009,8 @@
   // Preisrahmen: Stufen je m² mit Trefferzahl. Angeboten werden nur Stufen,
   // die etwas, aber nicht schon alles enthalten; dazu immer "Preis egal".
   // Gezaehlt wird mit dem Shopify-Preisfilter, bei Paketware aus der
-  // Preisliste (Preis je m² statt Paketpreis).
+  // Preisliste (Preis je m² statt Paketpreis). Je Stufe kommt die Preisliste
+  // genau der Produkte mit, die sie enthaelt.
   Finder.prototype.preiseZeigen = function () {
     var self = this;
     var art = this.s.art;
@@ -1027,11 +1023,14 @@
     this.preisDaten = null;
     var zaehlen = this.rechnet()
       ? this.preisListe().then(function (d) {
-        if (nr === self.preisNr) self.preisDaten = d.liste;
+        if (nr === self.preisNr) self.preisDaten = stufen.reduce(function (je, st) { je[st] = imBudget(d.liste, st); return je; }, {});
         return [d.anzahl].concat(stufen.map(function (st) { return imBudget(d.liste, st).length; }));
       })
-      : Promise.all([this.daten(auswahl)].concat(stufen.map(function (st) { return self.daten(auswahl, st); })))
-        .then(function (antworten) { return antworten.map(function (d) { return d.anzahl; }); });
+      : Promise.all([this.daten(auswahl)].concat(stufen.map(function (st) { return self.preisListe(st); })))
+        .then(function (antworten) {
+          if (nr === self.preisNr) self.preisDaten = stufen.reduce(function (je, st, i) { je[st] = antworten[i + 1].liste; return je; }, {});
+          return antworten.map(function (d) { return d.anzahl; });
+        });
     zaehlen.then(function (zahlen) {
       if (nr !== self.preisNr) return;
       ziel.removeAttribute('aria-busy');
@@ -1067,17 +1066,18 @@
   };
 
   // ca.-Betrag fuer den Raum je Preisstufe, sobald die Raumgroesse bekannt ist.
-  // Paketware: der teuerste Raumpreis der Stufe aus der Preisliste.
+  // Der teuerste Raumpreis unter den Produkten der Stufe, damit kein Vorschlag
+  // darueber liegt.
   Finder.prototype.preiseBetraege = function () {
     var qm = this.preisFlaeche();
-    var paket = this.rechnet();
-    var liste = this.preisDaten;
+    var listen = this.preisDaten || {};
     var flaeche = this.flaeche();
     var raum = this.raum();
     this.qa('.tp-bf-preis').forEach(function (k) {
       var stufe = Number(k.getAttribute('data-bf-stufe'));
       var b = null;
-      if (stufe > 0) b = paket ? stufenMaximum(liste, stufe, flaeche, qm, raum) : stufenBetrag(stufe, qm);
+      // Die Liste enthaelt schon nur die Produkte der Stufe.
+      if (stufe > 0) b = stufenMaximum(listen[stufe], Infinity, flaeche, qm, raum);
       var ziel = k.querySelector('.tp-bf-preis__raum');
       ziel.textContent = b ? 'Ihr Raum: bis ca. ' + euro(b) : '';
       ziel.hidden = !b;

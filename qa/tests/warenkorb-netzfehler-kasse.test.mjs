@@ -108,7 +108,13 @@ for (const [name, typ, executablePath] of BROWSER) {
         });
         await page.goto('http://korb.test/korb');
         await page.waitForFunction(() => window.bereit);
-        const knopf = (key, sel) => page.locator(`[data-key^="${key}:"] ${sel}`).evaluate((b) => b.click());
+        // Suchen und klicken in einem Zug: In zwei Schritten kann die Liste dazwischen neu
+        // gezeichnet werden, dann trifft der Klick die falsche Zeile.
+        const knopf = async (key, sel) => {
+          const auswahl = `[data-key^="${key}:"] ${sel}`;
+          await page.waitForFunction((q) => document.querySelector(q), auswahl);
+          await page.evaluate((q) => document.querySelector(q).click(), auswahl);
+        };
         s.plus = (key) => knopf(key, '[name=plus]');
         s.weg = (key) => knopf(key, '.weg');
         s.unterwegs = async () => { for (let i = 0; !s.anfragen.length && i < 200; i++) await page.waitForTimeout(10); };
