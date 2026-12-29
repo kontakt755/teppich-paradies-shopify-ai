@@ -84,6 +84,13 @@ test('Heftfolge: jeder Artikel genau einmal, Themen in fester Reihenfolge', asyn
   assert.equal(new Set(f.map(s => s[0])).size, 7);
 });
 
+test('Heftfolge: Teppich auf dem Balkon steht unter „Für welchen Raum?“, nicht bei Vinyl', async () => {
+  const f = await folge({ blogs: { ...blogs, 'ratgeber-weitere-boeden': { articles: [
+    artikel('ratgeber-weitere-boeden', 'teppich-auf-dem-balkon', 'Teppich auf dem Balkon', ['Auswahl & Kaufberatung']),
+  ] } } });
+  assert.equal(f.find(s => s[0].endsWith('/teppich-auf-dem-balkon'))[2], 'Für welchen Raum?');
+});
+
 test('Heftfolge: Bild = Titelbild, sonst freigegebenes Ersatzbild, sonst keins', async () => {
   const f = await folge({ ersatzbilder: 'teppichboden-flur, kork-ohne-tag' });
   const bild = Object.fromEntries(f.map(s => [s[0].split('/').pop(), s[3] || '']));
