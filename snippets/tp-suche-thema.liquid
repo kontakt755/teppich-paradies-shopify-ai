@@ -90,11 +90,21 @@
   # "kokosteppich reste", "sisal fliesen", Produktnamen, Tippfehler) bleibt, wie es
   # ohne diese Regel waere. Keine Woerter ergaenzen, zu denen es eigene Ware gibt.
   # Mit einem Farbwort nur die Kategorien, damit passende Farben nicht verschwinden.
+  # Wolle (2026-12-29): "wollteppich" traf keinen Titel und zeigte "Keine genauen
+  # Treffer". "wolle" allein bleibt bei Shopifys Suche. Beim Wollteppich darf ein
+  # Mass dabeistehen (gefertigt wird nach Mass), beim Teppichboden nicht: dort ist
+  # die Zahl die Rollenbreite.
   assign tp_st_ohne_produkte = false
   if tp_st_kategorien == '' or tp_st_kategorien == 'teppichboden'
     assign tp_st_rein = tp_st_text | replace: '-', ' ' | replace: 'treppen laufer', 'treppenlaufer' | replace: 'treppenteppiche', 'treppenlaufer' | replace: 'treppenteppich', 'treppenlaufer'
+    assign tp_st_mass_erlaubt = false
     if tp_st_rein contains 'rasen'
       assign tp_st_erlaubt = 'kunstrasen,kunstrasenteppich,kunstrasenteppiche,kunstrasenmatte,kunstrasenmatten,rasenteppich,rasenteppiche,teppich,balkon,terrasse,garten,fur,den,die' | split: ','
+    elsif tp_st_rein contains 'woll'
+      assign tp_st_erlaubt = 'wollteppich,wollteppiche,wollteppichboden,schurwollteppich,schurwollteppiche,schurwollteppichboden,woll,schurwoll,wolle,schurwolle,teppich,teppiche,teppichboden,auslegware,auslegeware,auslegteppich,nach,mass,aus,und' | split: ','
+      unless tp_st_kategorien == 'teppichboden' or tp_st_rein contains 'teppichboden'
+        assign tp_st_mass_erlaubt = true
+      endunless
     else
       assign tp_st_erlaubt = 'sisal,sisalteppich,sisalteppiche,sisalteppichboden,sisallaufer,kokos,kokosteppich,kokosteppiche,kokoslaufer,teppich,teppiche,teppichboden,auslegware,auslegeware,auslegteppich,laufer,treppenlaufer,nach,mass,aus,und' | split: ','
     endif
@@ -109,6 +119,12 @@
       if tp_st_farben contains tp_st_wort
         assign tp_st_mit_farbe = true
         continue
+      endif
+      if tp_st_mass_erlaubt
+        assign tp_st_ohne_ziffern = tp_st_wort | remove: '0' | remove: '1' | remove: '2' | remove: '3' | remove: '4' | remove: '5' | remove: '6' | remove: '7' | remove: '8' | remove: '9'
+        if tp_st_ohne_ziffern == '' or tp_st_ohne_ziffern == 'x' or tp_st_ohne_ziffern == '×' or tp_st_ohne_ziffern == 'xcm' or tp_st_ohne_ziffern == '×cm' or tp_st_ohne_ziffern == 'cm'
+          continue
+        endif
       endif
       unless tp_st_erlaubt contains tp_st_wort
         assign tp_st_passt = false
@@ -125,6 +141,8 @@
           unless tp_st_rein contains 'kokos' or tp_st_rein contains 'laufer'
             assign tp_st_neu = 'teppichboden-sisal,sisal-kokos-teppiche-nach-mass'
           endunless
+        elsif tp_st_rein contains 'woll'
+          assign tp_st_neu = 'teppichboden-wolle,wollteppich-nach-mass'
         endif
       elsif tp_st_rein contains 'laufer'
         if tp_st_rein contains 'sisal' and tp_st_rein contains 'kokos'
@@ -142,6 +160,8 @@
         # Die Kategorie beginnt mit Sisal, deshalb hier nur Kokosware.
         assign tp_st_neu = 'sisal-kokos-teppiche-nach-mass'
         assign tp_st_neu_produkte = 'cocora-kokosteppich-nach-mass,cocora-kokoslaeufer-fischgrat-nach-mass,cocora-kokoslaeufer-fischgrat-classic-nach-mass,cocora-kokoslaeufer-gemustert-nach-mass,cocora-kokoslaeufer-panama-nach-mass'
+      elsif tp_st_rein contains 'woll' and tp_st_rein contains 'teppich'
+        assign tp_st_neu = 'wollteppich-nach-mass,teppichboden-wolle'
       elsif tp_st_rein contains 'kunstrasen' or tp_st_rein contains 'rasenteppich'
         assign tp_st_neu = 'kunstrasen'
       endif

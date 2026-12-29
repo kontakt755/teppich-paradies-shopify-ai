@@ -43,6 +43,8 @@ const globals = {
     'teppichboden-buero-gewerbe': kategorie(['gew-a']),
     'sisal-kokos-teppiche-nach-mass': kategorie(['sisal-mass-a']),
     'teppichboden-sisal': kategorie(['sisal-boden-a']),
+    'wollteppich-nach-mass': kategorie(['woll-mass-a']),
+    'teppichboden-wolle': kategorie(['woll-boden-a']),
     kunstrasen: kategorie(['rasen-a']),
     sisallaeufer: kategorie(['sisal-lauf-a']),
     kokoslaeufer: kategorie(['kokos-lauf-a']),
@@ -116,6 +118,21 @@ test('sisal, kunstrasen, treppenlaeufer fuehren zur passenden Kategorie (Paket C
   }
   for (const b of ['treppenläufer', 'Treppenlaeufer', 'Treppenteppich', 'treppen läufer', 'Treppen-Läufer']) {
     assert.ok((await thema(b)).startsWith('laeufer-nach-mass,teppich-nach-mass,laeuferstangen,|'), b);
+  }
+});
+
+test('wollteppich fuehrt zu Wollteppich nach Mass, Wolle als Teppichboden zu Teppichboden Wolle (29.12.)', async () => {
+  for (const b of ['wollteppich', 'Wollteppiche', 'schurwollteppich', 'Woll-Teppich', 'Teppich aus Wolle', 'teppich schurwolle', 'wollteppich nach maß',
+    'wollteppich 200x300', 'Wollteppich 200 x 300 cm', 'wollteppich 200×300cm']) {
+    assert.equal(await thema(b), 'wollteppich-nach-mass,teppichboden-wolle,|woll-mass-a,', b);
+  }
+  for (const b of ['teppichboden wolle', 'Teppichböden aus Schurwolle', 'wollteppichboden', 'Auslegware Wolle']) {
+    assert.equal(await thema(b), 'teppichboden-wolle,wollteppich-nach-mass,|woll-boden-a,', b);
+  }
+  assert.equal(await thema('wollteppich grau'), 'wollteppich-nach-mass,teppichboden-wolle,|', 'Farbwort: Shopifys Treffer bleiben');
+  assert.equal(await thema('wollteppich reste'), 'restposten,reste-sonderposten,|rest-a,');
+  for (const b of ['wolle', 'schurwolle', 'baumwollteppich', 'wollteppich reinigen', 'wollteppich rund', 'wollteppich xyz', 'wollteppich 200x300 shampoo', 'teppichboden wolle 400 cm', 'wollsiegel', 'sisal wolle', 'sisalteppich 200x300']) {
+    assert.equal(await thema(b), '', b);
   }
 });
 
