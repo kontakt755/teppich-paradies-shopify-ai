@@ -8,20 +8,26 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '../..');
 const lies = (d) => fs.readFileSync(path.join(root, d), 'utf8');
 
-test('die flache Handy-Karte gilt auch fuer die Reihen auf Teppich nach Mass', () => {
-  const raster = lies('snippets/tp-kartenraster.liquid');
-  const flach = raster.slice(raster.indexOf('Flache Karte am Handy'));
-  const regeln = flach.match(/\.tp-kartenraster\.product-grid-mobile--large:not\(\[product-grid-view='zoom-out'\]\)/g).length;
-  const reihen = flach.match(/, \.tp-zubehoer-produkte--teppich-gruppe\)/g).length;
-  assert.ok(regeln >= 10);
-  assert.equal(reihen, regeln, 'jede Regel der flachen Karte gilt fuer Raster und Reihe');
-  assert.match(lies('assets/tp-zubehoer-produkte.css'), /grid-template-rows: repeat\(15, auto\) 1fr/);
+test('die flache Handy-Karte der Reihen steht nur in tp-zubehoer-produkte.css', () => {
+  const css = lies('assets/tp-zubehoer-produkte.css');
+  const start = css.indexOf('Flache Karte am Handy');
+  assert.ok(start > 0);
+  const flach = css.slice(start, css.indexOf('\n}\n', start));
+  assert.match(flach, /max-width: 749px/);
+  for (const teil of ['--tp-karte-bild: 132px', 'grid-template-rows: repeat(15, auto) 1fr', '.tp-ab-preis__qualitaet {', '.tp-rabatt-badge--karte {', '.tp-rabatt-badge__zusatz {']) {
+    assert.ok(flach.includes(teil), `${teil} fehlt`);
+  }
+  // Ein zweiter Regelsatz im Kartenraster wuerde diese Datei still ueberstimmen.
+  assert.doesNotMatch(lies('snippets/tp-kartenraster.liquid'), /teppich-gruppe/);
 });
 
 test('die Filterzeile am Handy nennt Sortierung und Anzahl, die Suche bleibt bei "Filtern"', () => {
   const f = lies('blocks/filters.liquid');
-  assert.match(f, /request\.page_type == 'collection' and block_settings\.enable_sorting %\}\s*Filtern und sortieren\s*\{% else %\}\s*\{\{ 'actions\.show_filters' \| t \}\}/);
-  assert.match(f, /class="tp-filterzeile-anzahl" role="status">\{\{ 'content\.item_count' \| t: count: products_count \}\}/);
+  assert.match(f, /\{% render 'tp-filterzeile', teil: 'knopf', sortierung: block_settings\.enable_sorting %\}/);
+  assert.match(f, /\{% render 'tp-filterzeile', teil: 'anzahl', anzahl: products_count %\}/);
+  const z = lies('snippets/tp-filterzeile.liquid');
+  assert.match(z, /request\.page_type == 'collection' and sortierung -%\}\s*Filtern und sortieren\s*\{%- else -%\}\s*\{\{- 'actions\.show_filters' \| t -\}\}/);
+  assert.match(z, /request\.page_type == 'collection' -%\}\s*<span class="tp-filterzeile-anzahl" role="status">\{\{ 'content\.item_count' \| t: count: anzahl \}\}/);
 });
 
 test('die Einleitung wird nur gekuerzt angezeigt, nie aus dem Dokument genommen', () => {

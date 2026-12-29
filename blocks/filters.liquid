@@ -424,15 +424,7 @@
             {{ 'icon-filter.svg' | inline_asset_content }}
           </span>
 
-          {%- comment -%}
-            Handy (Issue 2999): Die Sortierung steckt nur in diesem Fenster, der Knopf
-            hiess aber "Filtern". Am Desktop stehen Sortierung und Anzahl offen da.
-          {%- endcomment -%}
-          {% if request.page_type == 'collection' and block_settings.enable_sorting %}
-            Filtern und sortieren
-          {% else %}
-            {{ 'actions.show_filters' | t }}
-          {% endif %}
+          {% render 'tp-filterzeile', teil: 'knopf', sortierung: block_settings.enable_sorting %}
 
           {% if total_active_values > 0 %}
             <div
@@ -453,10 +445,8 @@
           {% endif %}
         </button>
       </div>
-    {% endif %}
 
-    {% if request.page_type == 'collection' and block_settings.enable_filtering %}
-      <span class="tp-filterzeile-anzahl" role="status">{{ 'content.item_count' | t: count: products_count }}</span>
+      {% render 'tp-filterzeile', teil: 'anzahl', anzahl: products_count %}
     {% endif %}
 
     {% liquid
