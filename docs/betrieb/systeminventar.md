@@ -28,7 +28,7 @@ Zuständig für alle: Technik (Claude-Sitzung „Betrieb“, Mitarbeiter Shop & 
 | `ausschreibungen` | Suche und Vorbereitungspaket für Ausschreibungen | montags 04:30 | Portale, Netz | Fristen werden nicht mehr als To-do geführt |
 | `aufgaben` | Aufgabenwächter; **seit 25.12.2026 abgeschaltet** (Inhaber), Plist bleibt | – (vorher täglich 09:30) | Privatordner | Prüfbare Aufgaben und fällige Wiederholungen laufen nicht mehr von selbst, nur noch über den Knopf „Jetzt prüfen“ (Inhaber). Am 25.12.2026 betraf das keine Aufgabe |
 | `nachfassen` | Muster-Nachfassmails | Mo–Sa 09:30 | Firmenpostfach (SMTP), Stoppliste | Keine Nachfass-Mails (sicherer Ausfall) |
-| `gel-diesel` | trägt den Dieselzuschlag eines Spediteurs nach | montags/dienstags 09:30 | Netz | Versandtarife veralten |
+| `gel-diesel` | trägt den Dieselzuschlag eines Spediteurs nach | Mo–Fr 09:30 | Netz | Versandtarife veralten |
 | `fahrten` | holt die GPS-Fahrten des Vortags (nur lesend; erst nach Information der Monteure einschalten) | täglich 09:20 | GPS-Portal, Schlüsselbund | Fahrten fehlen für die Kalkulation |
 | `google-antworten`, `google-bewertung` | Entwürfe und Monatsauswertung zu Google-Bewertungen | Mo–Sa 2× täglich / monatlich | Google-Zugang | Bewertungen bleiben unbeantwortet |
 | `postfach`, `fehler-vorpruefung` | Lieferbelege, Service-Anfragen, Fehlermeldungen aus dem Postfach | alle 2 h / alle 15 min | Claude-Abo, Postfach-Zugang | Belege und Anfragen werden nicht erfasst |

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Dieselzuschlag der Spedition (GEL) nachtragen - woechentlich, ohne KI (launchd-Dienst
- * net.teppich-paradies.gel-diesel, dienstags und montags vormittags):
+ * net.teppich-paradies.gel-diesel, werktags vormittags):
  *
  *   npm run -s gel-diesel:nachtragen              (schreibt)
  *   npm run -s gel-diesel:nachtragen -- --trocken  (zeigt nur, was geschrieben wuerde)
