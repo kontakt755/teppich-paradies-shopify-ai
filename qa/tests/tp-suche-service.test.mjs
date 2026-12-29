@@ -31,8 +31,11 @@ const ziele = async (begriff) =>
   (await engine.parseAndRender("{% render 'tp-suche-service-ziele', begriff: b %}", { b: begriff })).trim();
 
 test('Service-Woerter fuehren zu Kontakt und Verlegeservice', async () => {
-  for (const b of ['öffnungszeiten', 'Öffnungszeiten', 'oeffnungszeiten', 'wann geöffnet', 'adresse', 'Anfahrt', 'anschrift']) {
+  for (const b of ['öffnungszeiten', 'Öffnungszeiten', 'oeffnungszeiten', 'wann geöffnet', 'adresse', 'Anfahrt', 'anschrift', 'standort', 'Standorte', 'filiale', 'filialen']) {
     assert.equal(await ziele(b), 'kontakt,', b);
+  }
+  for (const b of ['versandkosten', 'Versandkosten Teppich', 'lieferkosten']) {
+    assert.equal(await ziele(b), 'versand-lieferung,', b);
   }
   for (const b of ['verlegung', 'Verlegung Teppichboden', 'teppich verlegen lassen', 'Aufmaß', 'aufmass']) {
     assert.equal(await ziele(b), 'liefer-verlegeservice,', b);
@@ -63,6 +66,7 @@ test('Produktsuchen bleiben ohne feste Seitentreffer', async () => {
 });
 
 const seiten = {
+  'versand-lieferung': { handle: 'versand-lieferung', url: '/pages/versand-lieferung', title: 'Versand & Lieferung' },
   kontakt: { handle: 'kontakt', url: '/pages/kontakt', title: 'Kontakt' },
   'liefer-verlegeservice': { handle: 'liefer-verlegeservice', url: '/pages/liefer-verlegeservice', title: 'Liefer- & Verlegeservice' },
   'vertrag-widerrufen': { handle: 'vertrag-widerrufen', url: '/pages/vertrag-widerrufen', title: 'Vertrag widerrufen' },
@@ -92,6 +96,10 @@ test('Schnellsuche: Service-Seite steht oben, auch ohne Shopify-Treffer', async 
   const leer = await schnellsuche('verlegung');
   assert.match(leer, /href="\/pages\/liefer-verlegeservice"/);
   assert.doesNotMatch(leer, /nichts Passendes gefunden/);
+});
+
+test('Schnellsuche: Versandkosten zeigt die Versandseite', async () => {
+  assert.match(await schnellsuche('versandkosten'), /href="\/pages\/versand-lieferung"/);
 });
 
 test('Schnellsuche: dieselbe Seite steht nicht doppelt da', async () => {

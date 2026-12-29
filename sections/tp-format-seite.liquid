@@ -89,7 +89,7 @@
     </ul>
     <h2>Lieber ein fertiges Format?</h2>
     {%- if tp_fs_b == 200 and tp_fs_l == 300 -%}
-      <p>Das nächste fertige Format ist <a href="{{ collections['teppiche-standardgroessen'].url }}?filter.v.option.größe={{ '200 × 290 cm' | url_encode }}">200 × 290 cm</a>.</p>
+      <p>Das nächste fertige Format ist <a href="{{ collections['teppiche-standardgroessen'].url }}?filter.v.option.größe={{ '200 × 290 cm' | url_encode }}&amp;filter.v.availability=1">200 × 290 cm</a>.</p>
     {%- else -%}
       <p>Fertige Formate finden Sie unter <a href="{{ collections['teppiche-standardgroessen'].url }}">Teppiche in Standardgrößen</a>.</p>
     {%- endif -%}
