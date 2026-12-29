@@ -73,6 +73,7 @@ class CartItemsComponent extends Component {
     window.addEventListener('pageshow', this.#kasseZuruecksetzen);
     window.addEventListener('pageshow', this.#ausDemSpeicher);
     window.addEventListener('pagehide', this.#seiteVerlassen);
+    document.addEventListener(ThemeEvents.cartError, this.#einlegenUngewiss);
     document.addEventListener(DialogOpenEvent.eventName, this.#fensterGeoeffnet, true);
     document.addEventListener('visibilitychange', this.#wiederSichtbar);
     // Natives close statt dialog:close: kommt auch, wenn der Browser das Fenster selbst
@@ -90,6 +91,7 @@ class CartItemsComponent extends Component {
     window.removeEventListener('pageshow', this.#kasseZuruecksetzen);
     window.removeEventListener('pageshow', this.#ausDemSpeicher);
     window.removeEventListener('pagehide', this.#seiteVerlassen);
+    document.removeEventListener(ThemeEvents.cartError, this.#einlegenUngewiss);
     document.removeEventListener(DialogOpenEvent.eventName, this.#fensterGeoeffnet, true);
     document.removeEventListener('visibilitychange', this.#wiederSichtbar);
     document.removeEventListener('close', this.#fensterGeschlossen, true);
@@ -450,11 +452,27 @@ class CartItemsComponent extends Component {
    * @param {PageTransitionEvent} event
    */
   #ausDemSpeicher = (event) => {
-    if (!event.persisted) return;
+    if (event.persisted) this.#standVerwerfen();
+  };
+
+  /** Gezeigter Stand gilt nicht mehr: sperren und frisch holen, im Fenster erst beim Oeffnen. */
+  #standVerwerfen() {
     this.#veraltet = true;
-    this.#neuHolen(); // ein laufender Abruf gehoert noch zur vorigen Rueckkehr
+    this.#neuHolen(); // ein laufender Abruf kann noch den vorigen Stand bringen
     this.#disableCartItems();
     if (!this.isDrawer || this.closest('dialog')?.open) this.#standHolen();
+  }
+
+  /**
+   * Einlegen ohne Antwort des Shops (product-form.js, #netzfehlerMelden): Der Artikel kann
+   * trotzdem im Warenkorb liegen. Die Meldung schickt den Kunden zum Nachsehen hierher; mit
+   * dem alten Stand saehe er ihn nicht und kaufte doppelt. Nennt der Shop einen Grund
+   * (errors oder description), folgt cart:update und zeichnet ohnehin neu.
+   * @param {CartErrorEvent} event
+   */
+  #einlegenUngewiss = (event) => {
+    const { errors, description } = event.detail?.data ?? {};
+    if (!errors && !description) this.#standVerwerfen();
   };
 
   /** @param {Event} event */
