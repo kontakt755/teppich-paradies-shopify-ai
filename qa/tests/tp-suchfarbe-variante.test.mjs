@@ -18,6 +18,7 @@ const ohneStylesheet = (code) => code.replace(/{%-?\s*stylesheet\s*-?%}[\s\S]*?{
 
 const engine = new Liquid({
   templates: {
+    'tp-groessenfilter-variante': ohneDoc('snippets/tp-groessenfilter-variante.liquid'),
     'tp-suchfarbe-variante': ohneDoc('snippets/tp-suchfarbe-variante.liquid'),
     'tp-suchfarbe-gruppen': ohneDoc('snippets/tp-suchfarbe-gruppen.liquid'),
     'tp-verkaufseinheit': ohneDoc('snippets/tp-verkaufseinheit.liquid'),
