@@ -79,6 +79,23 @@
   .tp-zubehoer-produkte--teppich-gruppe .tp-card-title__link [role='heading'] {
     min-height: 0;
   }
+
+  /* Flache Karte (Issue 2999): Aufteilung aus snippets/tp-kartenraster. Hier fehlt
+     das Subgrid, deshalb nimmt die letzte Zeile die Resthoehe neben dem Bild auf,
+     und Titel und Preis bekommen Groesse und Abstand wie im Raster darunter. */
+  .tp-zubehoer-produkte.tp-zubehoer-produkte--teppich-gruppe .product-card__content {
+    grid-template-rows: repeat(15, auto) 1fr;
+  }
+
+  .tp-zubehoer-produkte--teppich-gruppe .product-card__content > a.contents [role='heading'] {
+    font-size: var(--tp-fs-md);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .tp-zubehoer-produkte--teppich-gruppe .product-card__content > product-price {
+    margin-block-start: 6px;
+  }
 }
 
 /* Ruhige Karte (Shop Next Level, Paket 5), gleiche Optik wie das Kartenraster

@@ -206,6 +206,15 @@
         -webkit-line-clamp: 2;
         line-clamp: 2;
         overflow: hidden;
+        padding-inline-end: 56px;
+      }
+
+      /* "Mehr" rechts neben der zweiten Textzeile statt in eigener Zeile (44 px, Issue 2999). */
+      .hero-feature-split__kurz-{{ hero_id }} { position: relative; }
+
+      .hero-feature-split__schalter-{{ hero_id }}:not(:checked) ~ .hero-feature-split__mehr-{{ hero_id }} {
+        position: absolute;
+        inset: auto 0 -10px auto;
       }
 
       .hero-feature-split__mehr-{{ hero_id }} {
