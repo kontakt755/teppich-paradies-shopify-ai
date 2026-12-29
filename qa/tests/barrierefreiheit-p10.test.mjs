@@ -56,3 +56,10 @@ test('Fussbereich: ab 750 px feste offene Spalten, am Handy Aufklapper', () => {
   handy.matches = false; hoerer.change();
   assert.deepEqual([spalte.open, kopf.attr.tabindex], [true, '-1'], 'nach dem Drehen auf Querformat wieder offen');
 });
+
+test('Ausverkaufte Groessen: lesbare Farbe statt Deckkraft, weiter unterscheidbar', () => {
+  const q = lesen('blocks/tp-groessen-form.liquid');
+  assert.doesNotMatch(q.match(/\.tp-gf__karte--aus \{[^}]*\}/)[0], /opacity/);
+  assert.match(q, /\.tp-gf__karte--aus \{\s+border-style: dashed/);
+  assert.match(q, /\.tp-gf__karte--aus :is\(\.tp-gf__masse, \.tp-gf__preis\) \{\s+font-weight: 400;\s+color: var\(--tp-muted, #595959\)/);
+});
