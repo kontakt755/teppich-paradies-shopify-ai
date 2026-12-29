@@ -13,9 +13,14 @@
        Größenlinks setzen "Auf Lager" mit, sonst stehen dort auch Teppiche, die
        in dieser Größe ausverkauft sind (2026-12-29: 309 Treffer, 221 lieferbar).
     2. Sonst die nächste Standardgröße (je Seite höchstens 20 cm daneben).
-    3. Immer: Teppich nach Maß, dort ist jedes Maß möglich.
+    3. Zusätzlich die nächste gut bestückte Größe (je Seite höchstens 40 cm
+       daneben), wenn Weg 1 oder 2 nur in eine Größe mit wenigen Teppichen führt:
+       200 × 300 hat 3 lieferbare, 200 × 290 daneben 221 (Fund 2026-12-29).
+    4. Immer: Teppich nach Maß, dort ist jedes Maß möglich.
   Läuft die Filterliste nicht (Kategorie leer, Filter entfernt), bleibt der
-  Weg 3 und ein Link auf die Kategorie ohne Filter.
+  Weg 4 und ein Link auf die Kategorie ohne Filter.
+
+  Meter zählen auch ("2m x 3m", "1,60 x 2,30 m"), aber nur mit einem m am Maß.
 
   Nur Seite 1 der Ergebnisseite. Gedreht ("230x160") zählt wie "160x230",
   weil die Größen im Shop als "klein × groß" stehen. Runde und Fellformen
@@ -33,8 +38,26 @@
   assign tp_sm_nbsp = ' '
 
   # Suchbegriff: Mal-Zeichen vereinheitlichen, Leerzeichen um das x entfernen.
-  assign tp_sm_t = begriff | downcase | replace: tp_sm_nbsp, ' ' | replace: '×', 'x' | replace: '*', 'x' | replace: ' mal ', 'x' | replace: ',', ' ' | remove: 'cm'
+  assign tp_sm_t = begriff | downcase | replace: tp_sm_nbsp, ' ' | replace: '×', 'x' | replace: '*', 'x' | replace: ' mal ', 'x' | remove: 'cm'
   assign tp_sm_t = tp_sm_t | replace: ' x ', 'x' | replace: ' x', 'x' | replace: 'x ', 'x'
+  # Meterangabe: Ziffer, dann m, dann Wortende oder x ("2m x 3m", "2 x 3 meter").
+  assign tp_sm_t = tp_sm_t | replace: 'metern', 'm' | replace: 'meter', 'm' | append: ' '
+  assign tp_sm_meter = false
+  for tp_sm_z in (0..9)
+    assign tp_sm_z1 = tp_sm_z | append: 'm '
+    assign tp_sm_z2 = tp_sm_z | append: 'mx'
+    assign tp_sm_z3 = tp_sm_z | append: ' m '
+    assign tp_sm_z4 = tp_sm_z | append: ' mx'
+    assign tp_sm_t = tp_sm_t | replace: tp_sm_z3, tp_sm_z1 | replace: tp_sm_z4, tp_sm_z2
+    if tp_sm_t contains tp_sm_z1 or tp_sm_t contains tp_sm_z2
+      assign tp_sm_meter = true
+    endif
+  endfor
+  if tp_sm_meter
+    assign tp_sm_t = tp_sm_t | replace: ', ', ' ' | replace: ',', '.'
+  else
+    assign tp_sm_t = tp_sm_t | replace: ',', ' '
+  endif
   assign tp_sm_woerter = tp_sm_t | split: ' '
   assign tp_sm_a = 0
   assign tp_sm_b = 0
@@ -44,12 +67,26 @@
     if tp_sm_teile.size != 2
       continue
     endif
-    assign tp_sm_p1 = tp_sm_teile[0] | plus: 0
-    assign tp_sm_p2 = tp_sm_teile[1] | plus: 0
-    assign tp_sm_s1 = tp_sm_p1 | append: ''
-    assign tp_sm_s2 = tp_sm_p2 | append: ''
-    if tp_sm_s1 != tp_sm_teile[0] or tp_sm_s2 != tp_sm_teile[1]
-      continue
+    if tp_sm_meter and tp_sm_w contains 'm'
+      # Nur Ziffern, Punkt und das m; "mm" ist kein Meter.
+      assign tp_sm_rest = tp_sm_w | remove: '.'
+      for tp_sm_z in (0..9)
+        assign tp_sm_z1 = tp_sm_z | append: ''
+        assign tp_sm_rest = tp_sm_rest | remove: tp_sm_z1
+      endfor
+      if tp_sm_rest != 'mxm' and tp_sm_rest != 'xm' and tp_sm_rest != 'mx'
+        continue
+      endif
+      assign tp_sm_p1 = tp_sm_teile[0] | remove: 'm' | times: 100 | round
+      assign tp_sm_p2 = tp_sm_teile[1] | remove: 'm' | times: 100 | round
+    else
+      assign tp_sm_p1 = tp_sm_teile[0] | plus: 0
+      assign tp_sm_p2 = tp_sm_teile[1] | plus: 0
+      assign tp_sm_s1 = tp_sm_p1 | append: ''
+      assign tp_sm_s2 = tp_sm_p2 | append: ''
+      if tp_sm_s1 != tp_sm_teile[0] or tp_sm_s2 != tp_sm_teile[1]
+        continue
+      endif
     endif
     if tp_sm_p1 < 30 or tp_sm_p2 < 30 or tp_sm_p1 > 600 or tp_sm_p2 > 600
       continue
@@ -71,6 +108,9 @@
     assign tp_sm_naechst_url = ''
     assign tp_sm_naechst_label = ''
     assign tp_sm_naechst_abstand = 1000
+    assign tp_sm_gut_url = ''
+    assign tp_sm_gut_label = ''
+    assign tp_sm_gut_abstand = 1000
 
     if tp_sm_kat != blank
       # Reihenfolge klein x gross. Kein Zugriff auf collection.filters: ausserhalb
@@ -79,6 +119,10 @@
       # Leerzeichen; beide Schreibweisen werden angehaengt (ODER), ein Wert ohne
       # Produkte schadet nicht. Aenderungen am Groessenfilter: hier mitziehen.
       assign tp_sm_masse = '60x100,60x110,67x133,70x140,80x120,80x150,80x200,80x250,80x300,100x150,100x200,120x160,120x170,120x180,133x190,140x200,160x220,160x230,170x240,200x280,200x290,200x300,240x340,280x370,300x400' | split: ','
+      # Gut bestueckt = mindestens 100 lieferbare Teppiche (gezaehlt 2026-12-29:
+      # 80x150 276, 160x230 260, 120x170 239, 200x290 221, 140x200 221, 240x340 183,
+      # 80x250 163, 280x370 129; die naechste Groesse hat 39).
+      assign tp_sm_gut = '80x150,80x250,120x170,140x200,160x230,200x290,240x340,280x370' | split: ','
       assign tp_sm_param = 'filter.v.option.größe' | url_encode
       for tp_sm_eintrag in tp_sm_masse
         assign tp_sm_lt = tp_sm_eintrag | split: 'x'
@@ -86,7 +130,7 @@
         assign tp_sm_lb = tp_sm_lt[1] | plus: 0
         assign tp_sm_da = tp_sm_la | minus: tp_sm_a | abs
         assign tp_sm_db = tp_sm_lb | minus: tp_sm_b | abs
-        if tp_sm_da > 20 or tp_sm_db > 20
+        if tp_sm_da > 40 or tp_sm_db > 40
           continue
         endif
         assign tp_sm_wert1 = tp_sm_la | append: ' × ' | append: tp_sm_lb | append: ' cm'
@@ -94,10 +138,15 @@
         assign tp_sm_wert1_kodiert = tp_sm_wert1 | url_encode
         assign tp_sm_wert2_kodiert = tp_sm_wert2 | url_encode
         assign tp_sm_url = tp_sm_kat.url | append: '?' | append: tp_sm_param | append: '=' | append: tp_sm_wert1_kodiert | append: '&' | append: tp_sm_param | append: '=' | append: tp_sm_wert2_kodiert | append: '&filter.v.availability=1'
-        if tp_sm_da == 0 and tp_sm_db == 0
+        assign tp_sm_abstand = tp_sm_da | plus: tp_sm_db
+        if tp_sm_gut contains tp_sm_eintrag and tp_sm_abstand < tp_sm_gut_abstand
+          assign tp_sm_gut_abstand = tp_sm_abstand
+          assign tp_sm_gut_url = tp_sm_url
+          assign tp_sm_gut_label = tp_sm_la | append: ' × ' | append: tp_sm_lb | append: ' cm'
+        endif
+        if tp_sm_abstand == 0
           assign tp_sm_exakt_url = tp_sm_url
-        else
-          assign tp_sm_abstand = tp_sm_da | plus: tp_sm_db
+        elsif tp_sm_da <= 20 and tp_sm_db <= 20
           if tp_sm_abstand < tp_sm_naechst_abstand
             assign tp_sm_naechst_abstand = tp_sm_abstand
             assign tp_sm_naechst_url = tp_sm_url
@@ -122,12 +171,17 @@
     {%- assign tp_sm_l1_url = tp_sm_kat.url -%}
     {%- assign tp_sm_l1_text = tp_sm_kat.title -%}
   {%- endif -%}
+  {%- comment -%} Fuehrt der erste Weg schon in die gut bestueckte Groesse, entfaellt der zweite. {%- endcomment -%}
+  {%- if tp_sm_gut_url == tp_sm_l1_url -%}{%- assign tp_sm_gut_url = '' -%}{%- endif -%}
   {%- if schnell -%}
     <h3 class="tp-se__h">Größe {{ tp_sm_mass_text }}</h3>
     {%- comment -%} Klasse aus Horizon (Pfeiltasten im Suchfenster) per Variable, wie in tp-suche-ergebnisse. {%- endcomment -%}
     {%- assign tp_sm_klasse = 'tp-se__liste tp-se__liste--chips predictive-search-results__list' -%}
     <ul class="{{ tp_sm_klasse }}" role="presentation">
       <li ref="resultsItems[]" role="presentation" class="tp-se__item"><a role="option" class="tp-se__chip" data-tp-typ="masse" href="{{ tp_sm_l1_url | escape }}">{{ tp_sm_l1_text | escape }}</a></li>
+      {%- if tp_sm_gut_url != '' -%}
+        <li ref="resultsItems[]" role="presentation" class="tp-se__item"><a role="option" class="tp-se__chip" data-tp-typ="masse" href="{{ tp_sm_gut_url | escape }}">Größere Auswahl in {{ tp_sm_gut_label }}</a></li>
+      {%- endif -%}
       {%- if tp_sm_nach_mass != blank -%}
         <li ref="resultsItems[]" role="presentation" class="tp-se__item"><a role="option" class="tp-se__chip" data-tp-typ="masse" href="{{ tp_sm_nach_mass.url | escape }}">Teppich nach Maß, jedes Maß möglich</a></li>
       {%- endif -%}
@@ -137,6 +191,9 @@
       <h2 class="tp-sr-zeile__titel" id="tp-sr-masse-titel">Größe {{ tp_sm_mass_text }}</h2>
       <ul class="tp-sr-zeile__liste">
         <li><a href="{{ tp_sm_l1_url | escape }}">{{ tp_sm_l1_text | escape }}</a></li>
+        {%- if tp_sm_gut_url != '' -%}
+          <li><a href="{{ tp_sm_gut_url | escape }}">Größere Auswahl in {{ tp_sm_gut_label }}</a></li>
+        {%- endif -%}
         {%- if tp_sm_nach_mass != blank -%}
           <li><a href="{{ tp_sm_nach_mass.url | escape }}">Teppich nach Maß, jedes Maß möglich</a></li>
         {%- endif -%}
