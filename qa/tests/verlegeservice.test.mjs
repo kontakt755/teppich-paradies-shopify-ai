@@ -111,6 +111,15 @@ test('ausserhalb der kostenlosen Zone gilt die lose Verlegung auch ab der Schwel
   assert.match(karte, /Beides muss zusammentreffen/, 'Die Karte ab der Schwelle nennt die Und-Bedingung nicht.');
 });
 
+test('ein Begriff fuer die Schwelle: nirgends im Theme "ab 649 EUR Warenwert"', () => {
+  // Zur Schwelle zaehlt nur die Ware aus tp-vs-ware ohne Aktion (29.12.2026).
+  const funde = alleSaetze()
+    .filter(({ satz }) => /Warenwert/.test(satz) && /649|schwelle/i.test(satz))
+    .map(({ satz, herkunft }) => `${herkunft}: ${satz}`);
+  assert.deepEqual(funde, []);
+  assert.doesNotMatch(lesen('assets', 'tp-verlegegebiet.js'), /Warenwert/);
+});
+
 test('keine Datei des Service schreibt eine Zahl selbst hin', () => {
   // Sonst aendert jemand den Preis in den Einstellungen, und eine Kopie im
   // Code bleibt stehen - genau so sind die Widersprueche entstanden.

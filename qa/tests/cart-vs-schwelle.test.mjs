@@ -15,6 +15,7 @@ const templates = {
   'cart-summary': lies('snippets/cart-summary.liquid'),
   'tp-vs-berechtigt': lies('snippets/tp-vs-berechtigt.liquid'),
   'tp-aktion-aktiv': lies('snippets/tp-aktion-aktiv.liquid'),
+  'tp-vs-ware': lies('snippets/tp-vs-ware.liquid'),
 };
 // tp-cart-checkout-menge steht seit Shop Next Level, Paket 8 am Ende der Hinweise
 for (const name of ['tp-cart-checkout-menge', 'tp-cart-unterlage-hinweis', 'tp-cart-leisten-paket', 'tp-cart-versandhinweis', 'tp-cart-beratung', 'tp-muster-beratungsanfrage', 'accordion-custom-component', 'tax-info']) templates[name] = '';
@@ -54,6 +55,8 @@ async function vsZeile(items, einstellungen = {}) {
   const html = await engine().parseAndRender(`{% render 'cart-summary', teil: 'hinweise' %}`, daten, { globals: daten });
   return html.match(/<p class="tp-cart-shipping-note tp-cart-vs-note">([\s\S]*?)<\/p>/)?.[1].replace(/\s+/g, ' ').trim();
 }
+
+const rendern = (quelle, daten) => engine().parseAndRender(quelle, daten, { globals: daten });
 
 test('Restrolle 524,25 € plus Aktionsware 700,98 €: weiter "Noch 124,75 €"', async () => {
   const text = await vsZeile([zeile(52425), zeile(70098, { aktion: true })]);
@@ -112,9 +115,9 @@ test('Bezeichnung kommt aus den Theme-Einstellungen, leer greift der Rueckfall',
 
 test('Verlegegebiet nennt an der kostenlosen Zone dieselbe Ware', async () => {
   const quelle = lies('sections/tp-verlegegebiet.liquid');
-  const stueck = quelle.match(/{%- assign vg_ware = [^\n]*\n[\s\S]*?<\/li>/)[0];
+  const stueck = quelle.match(/<ul class="tp-vg__stufen tp-vg__stufen--zonen"[\s\S]*?<\/li>/)[0];
   for (const tp_vs_bezeichnung of [BEZEICHNUNG, '']) {
-    const html = await engine().parseAndRender(stueck, { settings: { tp_vs_schwelle: 649, tp_vs_bezeichnung }, section: { settings: {} } });
+    const html = await rendern(stueck, { settings: { tp_vs_schwelle: 649, tp_vs_bezeichnung }, section: { settings: {} } });
     assert.match(html, /Ab 649&nbsp;€ Teppichboden und Vinyl von der Rolle, ohne Aktionsware: Lieferung und lose Verlegung kostenlos\./);
   }
 });

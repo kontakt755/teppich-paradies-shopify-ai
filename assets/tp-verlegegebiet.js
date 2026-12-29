@@ -41,7 +41,7 @@
  * Grenze des Verlegegebiets.
  *
  * Auf Teppichboden-Seiten gibt die Sektion zusaetzlich die Zonen und Preise
- * des Rollenware-Service mit (data-basis, data-mitte, data-schwelle,
+ * des Rollenware-Service mit (data-basis, data-mitte, data-schwelle, data-ware,
  * data-preis-*, data-lose aus den Theme-Einstellungen). Dann nennt ein
  * Treffer im Gebiet, was dort gilt: in der ersten Zone ab der Schwelle
  * kostenlos, sonst die Pauschale der Zone. Auf Vinyl- und Treppenseiten
@@ -84,13 +84,13 @@
     // Unter der Schwelle kostet auch in der ersten Zone die lose Verlegung -
     // steht nur die Anfahrt da, liest man sie als inklusive.
     zoneNah: function (s) {
-      return 'Ab ' + s.schwelle + ' € Warenwert sind Lieferung und lose Verlegung hier kostenlos, darunter berechnen wir ' + s.preisNah + ' für Lieferung und Anfahrt und ' + losePreis(s) + ' für die lose Verlegung.';
+      return 'Ab ' + s.schwelle + ' €' + (s.ware ? ' ' + s.ware : '') + ', ohne Aktionsware, sind Lieferung und lose Verlegung hier kostenlos, darunter berechnen wir ' + s.preisNah + ' für Lieferung und Anfahrt und ' + losePreis(s) + ' für die lose Verlegung.';
     },
-    // Ausserhalb der kostenlosen Zone gilt beides unabhaengig vom Warenwert.
+    // Ausserhalb der kostenlosen Zone gilt beides auch ab der Schwelle.
     // Ohne den Nachsatz rechnet jemand mit "ueber der Schwelle, also frei".
     zone: function (preis, s) {
       return 'Lieferung und Anfahrt kosten hier ' + preis + ', die lose Verlegung ' + losePreis(s)
-        + ' – auch ab ' + s.schwelle + ' € Warenwert.';
+        + ' – auch ab ' + s.schwelle + ' €.';
     },
     zoneOffen: 'Was Lieferung und Verlegung kosten, hängt vom Ortsteil ab – mit Ihrer Postleitzahl sagen wir es genau.',
     zoneOffenPlz: 'Was Lieferung und Verlegung kosten, hängt hier von der genauen Adresse ab – fragen Sie uns kurz an, dann nennen wir Ihnen den Preis.',
@@ -248,6 +248,7 @@
       basis: basis,
       mitte: isFinite(mitte) ? mitte : radius,
       schwelle: d.schwelle || '',
+      ware: d.ware || '',
       preisNah: d.preisNah || '',
       preisMitte: d.preisMitte || '',
       preisFern: d.preisFern || '',
