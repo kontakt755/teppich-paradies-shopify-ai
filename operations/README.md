@@ -1270,6 +1270,9 @@ Betriebsstand lesen (`scripts/stand-datei.mjs`, Logik in `lib/stand-datei.mjs`, 
   spiegelt es mit `git push <remote> origin/main:refs/heads/main` dorthin (nur was schon bei origin liegt, nie
   force). Fehlt das Remote, wird still übersprungen; ein Fehler macht den Lauf nicht rot, steht aber als Hinweis
   „Zweitziel <name>: nicht aktualisiert“ im Status.
+  Hat dort jemand direkt in `eingang/` geschrieben, scheitert der einfache Push; dann führt `holeEingang` beide Stände
+  zusammen und pusht sie auf beide Seiten. Das gilt nur, wenn ausschließlich `eingang/` abweicht, sonst bleibt es beim
+  Hinweis (Grund: Der Spiegel stand vom 11. bis 29.12.2026 still, 11 Eingangsdateien kamen nie an).
 - **Schutz:** vor dem Schreiben prüft `pruefeSperre` den fertigen Text auf E-Mail-Adressen, IBAN,
   Telefonnummern, Beträge (`€`, `EUR`, Komma-Beträge) und token-ähnliche Zeichenfolgen (32 und mehr
   Base64-/Hex-Zeichen). Bei einem Treffer wird **nichts geschrieben**, der Lauf endet mit Exit 1, Status

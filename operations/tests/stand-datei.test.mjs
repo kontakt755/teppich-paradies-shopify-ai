@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import {
   sammle, baueAbschnitte, rendereInhalt, rendereDatei, inhaltAusDatei, inhaltsHash, pruefeSperre, sperreMeldung,
   leseVersion, naechsteVersion, schreibeVersion, versionPfad, ziele, zweitZiel, waehleVaultDatei, istEigeneDatei,
   vergleicheSkills, zeitText, kurzTitel, MARKE, MAX_TITEL, entprelleDienste,
 } from '../lib/stand-datei.mjs';
 import { fuehreZusammen as fuehreAusschreibungenZusammen } from '../../docs/ai-dashboard/lib/ausschreibungen.mjs';
-import { main } from '../scripts/stand-datei.mjs';
+import { main, holeEingang } from '../scripts/stand-datei.mjs';
 import { STATUS_DATEIEN, liesStatus } from '../lib/routinen.mjs';
 
 // Nur synthetische Daten. Donnerstag, 03.12.2026, 14:40 Uhr Berlin (UTC+1).
@@ -570,6 +571,60 @@ test('Zweitziel: Trockenlauf ruft kein Git', async () => {
   const r = await lauf(u, ['--trocken'], { git: g.git });
   assert.equal(r.code, 0);
   assert.deepEqual(g.aufrufe, []);
+});
+
+// --- Zweitziel auseinandergelaufen: echte Repositorys -------------------------------
+
+/** Zwei Bare-Repositorys (origin, firma) und die Arbeitskopie; `aendern` schreibt direkt nach firma. */
+function echteRepos() {
+  const w = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-zweitziel-'));
+  const git = (ordner, args) => execFileSync('git', ['-C', ordner, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  for (const n of ['origin', 'firma']) git(w, ['init', '-q', '--bare', '-b', 'main', `${n}.git`]);
+  const kopie = path.join(w, 'kopie');
+  git(w, ['init', '-q', '-b', 'main', 'kopie']);
+  for (const n of ['origin', 'firma']) git(kopie, ['remote', 'add', n, path.join(w, `${n}.git`)]);
+  const schreibe = (ordner, datei, text) => {
+    fs.mkdirSync(path.dirname(path.join(ordner, datei)), { recursive: true });
+    fs.writeFileSync(path.join(ordner, datei), text);
+    git(ordner, ['add', datei]);
+    git(ordner, ['commit', '-qm', datei]);
+  };
+  schreibe(kopie, 'STAND.md', 'alt');
+  for (const n of ['origin', 'firma']) git(kopie, ['push', '-q', n, 'main']);
+  const aendern = (datei, text) => {
+    const fremd = fs.mkdtempSync(path.join(w, 'fremd-'));
+    git(w, ['clone', '-q', path.join(w, 'firma.git'), fremd]);
+    schreibe(fremd, datei, text);
+    git(fremd, ['push', '-q', 'origin', 'main']);
+  };
+  schreibe(kopie, 'STAND.md', 'neu');
+  git(kopie, ['push', '-q', 'origin', 'main']);
+  git(kopie, ['fetch', '-q', 'origin', 'main']);
+  const kopf = n => git(path.join(w, `${n}.git`), ['rev-parse', 'main']).trim();
+  const zeige = (n, datei) => git(path.join(w, `${n}.git`), ['show', `main:${datei}`]);
+  return { git, kopie, aendern, kopf, zeige };
+}
+
+test('Zweitziel auseinandergelaufen: Eingang wird uebernommen, beide Seiten gleich, Arbeitsordner unberuehrt', () => {
+  const r = echteRepos();
+  r.aendern('eingang/2026-12-29-wunsch.md', 'Wunsch');
+  const vorher = r.git(r.kopie, ['rev-parse', 'HEAD']);
+  assert.throws(() => r.git(r.kopie, ['push', 'firma', 'origin/main:refs/heads/main']), 'Ausgangslage: der einfache Push scheitert');
+  assert.equal(holeEingang(r.git, r.kopie, 'firma'), 1);
+  assert.equal(r.kopf('origin'), r.kopf('firma'));
+  assert.equal(r.zeige('origin', 'eingang/2026-12-29-wunsch.md'), 'Wunsch');
+  assert.equal(r.zeige('firma', 'STAND.md'), 'neu');
+  assert.equal(r.git(r.kopie, ['rev-parse', 'HEAD']), vorher);
+  assert.equal(r.git(r.kopie, ['status', '--porcelain']), '');
+});
+
+test('Zweitziel auseinandergelaufen: Aenderung ausserhalb von eingang/ wird nie uebernommen', () => {
+  const r = echteRepos();
+  r.aendern('eingang/ok.md', 'ok');
+  r.aendern('scripts/fremd.mjs', 'x');
+  const vorher = [r.kopf('origin'), r.kopf('firma')];
+  assert.throws(() => holeEingang(r.git, r.kopie, 'firma'), /ausserhalb von eingang/);
+  assert.deepEqual([r.kopf('origin'), r.kopf('firma')], vorher);
 });
 
 test('Entprellung wie beim Sekretär: ein einzelner Fehllauf ist keine Störung, der zweite oder 3 Std. schon', () => {
