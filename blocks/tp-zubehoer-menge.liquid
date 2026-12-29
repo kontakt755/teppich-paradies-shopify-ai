@@ -487,12 +487,17 @@
     gap: 8px;
   }
 
+  /* Zwei Klassen: sonst gewinnt die Rahmenfarbe aus assets/base.css (input:not(...)) */
+  .tp-zm__box .tp-zm__input {
+    border-color: var(--tp-linie-eingabe, #857d74);
+  }
+
   .tp-zm__input {
     width: 7.5rem;
     max-width: 100%;
     padding: 8px 10px;
     font-size: var(--tp-fs-md);
-    border: 1px solid rgb(var(--color-foreground-rgb, 34 34 34) / 0.55);
+    border: 1px solid;
     border-radius: 6px;
     background: var(--color-background, #fff);
     color: var(--color-foreground, #222);

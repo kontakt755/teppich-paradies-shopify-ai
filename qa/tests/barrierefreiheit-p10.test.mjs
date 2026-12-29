@@ -23,3 +23,15 @@ test('Galerie: Bild per Tastatur vergroesserbar, Maus und Finger treffen weiter 
   assert.match(regel, /&:focus-visible \{\s+outline: 3px solid/);
   assert.match(lesen('assets/zoom-dialog.js'), /dialog\.close\(\);\s+this\.#fokusAufAktuelleFolie\(\);/);
 });
+
+test('Feldrahmen nutzen --tp-linie-eingabe und liegen ueber 3:1 auf Weiss', () => {
+  const farbe = lesen('snippets/tp-gestaltung.liquid').match(/--tp-linie-eingabe: #([0-9a-f]{6})/)[1];
+  const l = [0, 2, 4].map((i) => parseInt(farbe.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  assert.ok(1.05 / (0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2] + 0.05) >= 3);
+  for (const [datei, regel] of [
+    ['sections/contact-form.liquid', /\.kontakt-formular textarea \{[^}]*border: 1px solid var\(--tp-linie-eingabe/],
+    ['assets/tp-widerruf.css', /\.tp-wr__feld textarea \{[^}]*border: 1px solid var\(--tp-linie-eingabe/],
+    ['blocks/tp-zubehoer-menge.liquid', /\.tp-zm__box \.tp-zm__input \{\s+border-color: var\(--tp-linie-eingabe/],
+    ['assets/base.css', /\.product-details \.quantity-selector,\s+\.quick-add-modal \.quantity-selector \{\s+border-color: var\(--tp-linie-eingabe/],
+  ]) assert.match(lesen(datei), regel, datei);
+});
