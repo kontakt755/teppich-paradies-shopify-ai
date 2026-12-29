@@ -429,7 +429,7 @@
     gap: 2px;
   }
 
-  .tp-se__liste--chips { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+  ul.tp-se__liste--chips { flex-direction: row; flex-wrap: wrap; gap: 8px; }
 
   .tp-se__chip {
     display: inline-flex;
@@ -546,6 +546,10 @@
     white-space: nowrap;
     line-height: 1.25;
   }
+
+  /* Beispielmass unter dem Preis ("z. B. 60 x 90 cm, inkl. Zuschnitt und Pauschale") darf
+     umbrechen, sonst schneidet das Handy es rechts ab. Die Preiszeile bleibt zusammen. */
+  .tp-se__preis .tp-ab-preis__grund { white-space: normal; }
 
   .tp-se__preis .price__sale { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 8px; align-items: baseline; }
   .tp-se__preis .tp-rabatt-badge { display: none; }
