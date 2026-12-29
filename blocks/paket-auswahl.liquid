@@ -139,6 +139,18 @@
     -moz-appearance: textfield;
   }
 
+  /* "z. B. 18,00" muss als Beispiel erkennbar sein, nicht als eingetragene Flaeche:
+     heller und normal statt fett (Kontrast auf Weiss mindestens 4,5:1). */
+  .carpet-package__input-{{ package_selector_id }}::placeholder {
+    color: rgb(var(--color-foreground-rgb, 34 34 34) / 0.68);
+    font-weight: 400;
+  }
+
+  /* Fokusrahmen innen: aussen lief er durch die Einheit "m²". */
+  .carpet-package__input-{{ package_selector_id }}:focus-visible {
+    outline-offset: -3px;
+  }
+
   .carpet-package__input-{{ package_selector_id }}::-webkit-outer-spin-button,
   .carpet-package__input-{{ package_selector_id }}::-webkit-inner-spin-button {
     -webkit-appearance: none;
