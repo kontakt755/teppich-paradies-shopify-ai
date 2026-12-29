@@ -2016,19 +2016,29 @@
       warenkorb.hidden = true;
 
       cta.setAttribute('aria-busy', 'true');
+      var frist;
       var senden = function (k) {
         return fetch('/cart/add.js', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify(k)
+          body: JSON.stringify(k),
+          signal: frist
         });
       };
 
       festpreisZeile(zeilen, p)
-        .then(function (fp) { return legenMitRueckfall(senden, fp, koerper); })
-        .then(function (erg) {
-          if (erg.festpreis) gesamtMenge = 1;
-          var r = erg.antwort;
+        .then(function (fp) {
+          var legen = function (signal) {
+            frist = signal;
+            return legenMitRueckfall(senden, fp, koerper).then(function (erg) {
+              if (erg.festpreis) gesamtMenge = 1;
+              return erg.antwort;
+            });
+          };
+          // Ungewisse Antwort: erst im Warenkorb nachsehen (assets/tp-einlegen.js).
+          return typeof TPEinlegen === 'function' ? TPEinlegen(koerper, legen) : legen();
+        })
+        .then(function (r) {
           if (!r.ok) return ablehnung(r);
           return r.json();
         })
@@ -2091,9 +2101,10 @@
           inFlight = false;
           cta.setAttribute('aria-busy', 'false');
           var grund = err && err.grund;
-          cta.textContent = grund ? 'Nicht hinzugefügt' : 'Nicht hinzugefügt – erneut versuchen';
+          cta.textContent = grund ? err.knopf || 'Nicht hinzugefügt' : 'Nicht hinzugefügt – erneut versuchen';
           cta.classList.add('is-error');
           if (grund) { cta.disabled = false; grundZeigen(cta, grund); }
+          if (err && err.knopf) warenkorb.hidden = false;
           clearTimeout(resetTimer);
           resetTimer = setTimeout(function () { cta.classList.remove('is-error'); grundZeigen(cta, ''); rechnen(); }, grund ? 8000 : 3000);
         });

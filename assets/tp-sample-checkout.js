@@ -348,28 +348,35 @@
           return;
         }
       }
-      addSelection();
+      addSelection(cart ? 0 : undefined);
     });
   }
 
-  function addSelection() {
+  // vorher: 0, wenn der Warenkorb gelesen wurde und keines der Muster darin lag
+  function addSelection(vorher) {
     var chosenColors = colors.filter(function (color) {
       return selected.has(color.value) && core.isSelectable(color);
     });
 
-    fetch('/cart/add.js', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({
-        items: core.buildCartItems({
-          product: product,
-          colors: chosenColors,
-          optionName: optionName,
-          sampleVariantId: sampleVariantId,
-          origin: window.location.origin,
-        }),
+    var koerper = {
+      items: core.buildCartItems({
+        product: product,
+        colors: chosenColors,
+        optionName: optionName,
+        sampleVariantId: sampleVariantId,
+        origin: window.location.origin,
       }),
-    }).then(function (response) {
+    };
+    var legen = function (signal) {
+      return fetch('/cart/add.js', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(koerper),
+        signal: signal,
+      });
+    };
+    // Ungewisse Antwort: erst im Warenkorb nachsehen (assets/tp-einlegen.js).
+    (typeof TPEinlegen === 'function' ? TPEinlegen(koerper, legen, vorher) : legen()).then(function (response) {
       if (!response.ok) throw new Error('add-failed');
       // Messung (snippets/tp-funnel-events.liquid): nur nach Erfolg und vor dem Seitenwechsel.
       // Darf den Kauf nie stoeren - ein Fehler hier liefe sonst in die Fehlermeldung unten.
@@ -381,11 +388,11 @@
       // die Ueberschrift "2" (Durchsicht 2026-12-03).
       try { window.sessionStorage.removeItem('cart-count'); } catch (e) { /* gesperrter Speicher */ }
       window.location.href = window.TP_SAMPLE_CART_URL || '/cart';
-    }).catch(function () {
+    }).catch(function (err) {
       submitting = false;
       updateCount();
       melde('tp:muster-scheitert', { product_handle: product.handle, grund: 'fehler', stelle: 'absenden', anzahl_muster: chosenColors.length });
-      showError('Das Hinzufügen hat nicht funktioniert. Bitte versuchen Sie es erneut oder kontaktieren Sie uns.');
+      showError((err && err.grund) || 'Das Hinzufügen hat nicht funktioniert. Bitte versuchen Sie es erneut oder kontaktieren Sie uns.');
       fokusRetten();
     });
   }

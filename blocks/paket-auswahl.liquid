@@ -719,6 +719,7 @@
 
 <script src="{{ 'tp-kauf-warten.js' | asset_url }}" defer></script>
 <script src="{{ 'tp-warenkorb-abschnitte.js' | asset_url }}" defer></script>
+<script src="{{ 'tp-einlegen.js' | asset_url }}" defer></script>
 <script>
   (function () {
     const component = document.querySelector('carpet-package-selector-{{ package_selector_id }}');
@@ -1222,21 +1223,24 @@
         : floorItem;
 
       try {
-        const response = await fetch('/cart/add.js', {
+        const legen = (signal) => fetch('/cart/add.js', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Accept: 'application/json',
           },
           body: JSON.stringify(payload),
+          signal,
         });
+        // Ungewisse Antwort: erst im Warenkorb nachsehen (assets/tp-einlegen.js).
+        const response = await (typeof TPEinlegen === 'function' ? TPEinlegen(payload, legen) : legen());
 
         if (!response.ok) {
           const error = await response.json().catch(function () {
             return {};
           });
 
-          throw new Error(error.description || error.message || 'Produkt konnte nicht hinzugefügt werden.');
+          throw Object.assign(new Error('add'), { grund: error.description || error.message });
         }
 
         // Messung (snippets/tp-funnel-events.liquid): nur dieser Zugang, egal wie spaet.
@@ -1270,7 +1274,7 @@
           window.location.href = '/cart';
         }
       } catch (error) {
-        setMessage(error.message, true);
+        setMessage(error.grund || 'Produkt konnte nicht hinzugefügt werden.', true);
         addToCartButton.disabled = false;
         addToCartButton.textContent = 'In den Warenkorb';
       }
