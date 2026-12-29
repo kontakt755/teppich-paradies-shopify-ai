@@ -151,7 +151,7 @@
                   assign tp_sr_th_groesse = 'Ø ' | append: tp_sr_thema[2] | append: ' cm'
                   assign tp_sr_th_wert = tp_sr_th_groesse | append: ' rund' | url_encode
                   assign tp_sr_th_param = 'filter.v.option.größe' | url_encode
-                  assign tp_sr_th_url = tp_sr_th_url | append: '?' | append: tp_sr_th_param | append: '=' | append: tp_sr_th_wert
+                  assign tp_sr_th_url = tp_sr_th_url | append: '?' | append: tp_sr_th_param | append: '=' | append: tp_sr_th_wert | append: '&filter.v.availability=1'
                   assign tp_sr_th_text = tp_sr_th_text | append: ', ' | append: tp_sr_th_groesse
                 endif
               -%}

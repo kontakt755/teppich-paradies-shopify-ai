@@ -62,7 +62,7 @@ test('Größe mit wenigen Teppichen: nächste gut bestückte Größe steht zusä
     ['teppich 170x240', '170 × 240', '160 × 230'],
     ['teppich 120x180', '120 × 180', '120 × 170'],
     ['teppich 160x220', '160 × 220', '160 × 230'],
-    ['teppich 300x400', '300 × 400', '280 × 370'],
+    ['teppich 100x200', '100 × 200', '140 × 200'],
   ];
   for (const [b, eigene, gut] of f) {
     const l = links(await masse(b));
@@ -73,6 +73,15 @@ test('Größe mit wenigen Teppichen: nächste gut bestückte Größe steht zusä
   // Gut bestückte Größe selbst gesucht oder schon nächste Größe: kein doppelter Weg.
   for (const b of ['teppich 160x230', 'teppich 200x290', 'teppich 205x295', 'teppich 500x500']) assert.equal(links(await masse(b)).length, 2, b);
   assert.match(await schnell('teppich 200x300'), /class="tp-se__chip" data-tp-typ="masse" href="[^"]+">Größere Auswahl in 200 × 290 cm<\/a>/);
+});
+
+test('Größere Auswahl nur, wenn beide Seiten zusammen höchstens 40 cm abweichen', async () => {
+  // 200 × 200 zeigte 160 × 230 (70 cm daneben), 120 × 120 zeigte 80 × 150.
+  for (const b of ['200x200', '120x120', '300x400', '250x300']) {
+    for (const html of [await masse(b), await schnell(b)]) assert.ok(html && !html.includes('Größere Auswahl'), b);
+  }
+  // Je Seite unter 40 cm, zusammen genau 40: bleibt.
+  assert.ok((await masse('180x250')).includes('Größere Auswahl in 160 × 230 cm'));
 });
 
 test('Maß in Metern wird erkannt', async () => {
