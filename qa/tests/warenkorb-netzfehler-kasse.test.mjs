@@ -59,10 +59,11 @@ for (const [name, typ, executablePath] of BROWSER) {
     // antworten: je Anfrage { art, ms }. art: netz (nicht gespeichert), verloren (gespeichert,
     // Antwort kommt nie an), ohneAbschnitt (gespeichert, aber nichts zum Zeichnen), haengt (gespeichert, keine Antwort bis zur Frist), 500,
     // bestand (422, uebernommen wird die Hoechstmenge 84), sonst Erfolg.
-    const fall = (titel, antworten, ablauf, { korb: start = [2, 1, 1], fenster = false } = {}) => t.test(titel, async () => {
+    const fall = (titel, antworten, ablauf, { korb: start = [2, 1, 1], fenster = false, ohneLeerlauf = false } = {}) => t.test(titel, async () => {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
       try {
         const page = await context.newPage();
+        if (ohneLeerlauf) await page.addInitScript(() => { window.requestIdleCallback = () => 0; });
         page.setDefaultTimeout(6000);
         const korb = start.map((menge, i) => ({ key: `${'abc'[i]}:${i + 1}`, menge }));
         const s = { page, korb, anfragen: [], kasse: [], seiten: 0, abrufe: 0 };
@@ -288,6 +289,37 @@ for (const [name, typ, executablePath] of BROWSER) {
       assert.equal(await s.sieht(), 'b=1 c=1 Summe 20');
       await s.inKasse('b=1 c=1');
     });
+
+    // Issue 2996 (24.12.2026): Die Antwort kam waehrend der Animation, das Neuzeichnen machte aus
+    // der verschwindenden Zeile die naechste, und die wurde dann geloescht.
+    for (const fenster of [false, true]) {
+      for (const ms of [0, 150, 250, 330]) {
+        await fall(`Entfernen gelingt nach ${ms} ms, mitten in der Animation (${fenster ? 'Fenster' : 'Seite'}): genau eine Zeile geht`, [{ ms }], async (s) => {
+          await s.weg('a');
+          await s.ruhe(1);
+          assert.equal(await s.sieht(), 'b=1 c=1 Summe 20');
+          assert.equal(await s.page.locator('[data-key]').count(), 2);
+        }, { fenster });
+      }
+    }
+
+    await fall('Zwei Zeilen kurz nacheinander entfernt, beide Antworten waehrend der Animation: die dritte bleibt', [{ ms: 100 }, { ms: 100 }], async (s) => {
+      await s.weg('a');
+      await s.weg('b');
+      await s.ruhe(2);
+      assert.equal(await s.sieht(), 'c=1 Summe 10');
+    });
+
+    for (const fenster of [false, true]) {
+      await fall(`Seite noch beschaeftigt (kein Leerlauf), a entfernt, dann c (${fenster ? 'Fenster' : 'Seite'}): b bleibt`, [{ ms: 900 }, { ms: 100 }], async (s) => {
+        await s.weg('a');
+        await s.ruhe(1);
+        await s.weg('c');
+        await s.ruhe(2);
+        assert.deepEqual(s.anfragen, ['a=0', 'c=0']);
+        assert.equal(await s.sieht(), 'b=1 Summe 10');
+      }, { fenster, ohneLeerlauf: true });
+    }
 
     for (const fenster of [false, true]) {
       const wo = fenster ? 'Fenster' : 'Seite';

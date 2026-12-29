@@ -174,9 +174,14 @@ class CartItemsComponent extends Component {
   /**
    * Handles the line item removal.
    * @param {number} line - The line item index.
+   * @param {Event} [event]
    */
-  onLineItemRemove(line) {
-    const cartItemRowToRemove = this.refs.cartItemRows[line - 1];
+  onLineItemRemove(line, event) {
+    // Die Zeile am Knopf selbst bestimmen: component.js beobachtet Aenderungen erst, wenn der
+    // Browser Leerlauf hat. Davor kennt refs noch die schon entfernte Zeile, und die Nummer im
+    // Knopf traefe den Artikel davor.
+    const angetippt = event?.target instanceof Element ? event.target.closest('[data-key]') : null;
+    const cartItemRowToRemove = this.refs.cartItemRows.find((row) => row === angetippt) ?? this.refs.cartItemRows[line - 1];
 
     // Gruppen-Bindung: Zeilen mit derselben _Gruppe (Teppich + Kettelservice,
     // Teppichboden + Fussleiste/Haftunterlage) gehen gemeinsam - sonst bleibt
