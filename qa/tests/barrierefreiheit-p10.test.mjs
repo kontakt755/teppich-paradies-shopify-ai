@@ -35,3 +35,24 @@ test('Feldrahmen nutzen --tp-linie-eingabe und liegen ueber 3:1 auf Weiss', () =
     ['assets/base.css', /\.product-details \.quantity-selector,\s+\.quick-add-modal \.quantity-selector \{\s+border-color: var\(--tp-linie-eingabe/],
   ]) assert.match(lesen(datei), regel, datei);
 });
+
+test('Fussbereich: ab 750 px feste offene Spalten, am Handy Aufklapper', () => {
+  const q = lesen('blocks/tp-footer-links.liquid');
+  assert.doesNotMatch(q, /tp-fl-acc__summary \{ pointer-events: none/);
+  const ab = q.indexOf('  (function () {\n    if (!window.matchMedia) return;');
+  const code = q.slice(ab, q.indexOf('})();', ab) + 5);
+  const kopf = { attr: {}, setAttribute(n, w) { this.attr[n] = w; }, removeAttribute(n) { delete this.attr[n]; } };
+  const spalte = { open: true, querySelector: () => kopf };
+  const hoerer = {};
+  const handy = { matches: false, addEventListener: (n, f) => { hoerer.change = f; } };
+  vm.runInNewContext(code, {
+    window: { matchMedia: () => handy },
+    document: { querySelectorAll: () => [spalte], addEventListener: (n, f) => { hoerer[n] = f; } },
+  });
+  const klick = () => { let verhindert = false; hoerer.click({ target: { closest: () => kopf }, preventDefault: () => { verhindert = true; } }); return verhindert; };
+  assert.deepEqual([spalte.open, kopf.attr.tabindex, klick()], [true, '-1', true]);
+  handy.matches = true; hoerer.change();
+  assert.deepEqual([spalte.open, kopf.attr.tabindex, klick()], [false, undefined, false]);
+  handy.matches = false; hoerer.change();
+  assert.deepEqual([spalte.open, kopf.attr.tabindex], [true, '-1'], 'nach dem Drehen auf Querformat wieder offen');
+});
