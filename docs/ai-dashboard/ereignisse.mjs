@@ -57,7 +57,7 @@ import { sonderpostenKlick } from './ansichten/sonderposten.mjs';
 import { ladeAktivitaetsdaten } from './ansichten/aktivitaet.mjs';
 import { ladenKlick, ladenAbsenden, ladenRouteAbgleichen, ladenNeuLaden } from './ansichten/laden.mjs';
 import { uebergabeKlick, uebergabeAbsenden, uebergabeEingabe, uebergabeRouteAbgleichen } from './bausteine/uebergabe.mjs';
-import { abmeldenErlaubt, notizenVerwerfen, postKlick, postAbsenden, postEingabe, postRouteAbgleichen } from './ansichten/post.mjs';
+import { abmeldenErlaubt, notizenVerwerfen, postKlick, postAbsenden, postEingabe, postRouteAbgleichen, postTaste } from './ansichten/post.mjs';
 import { prozesseKlick, prozesseEingabe, prozesseAbsenden, verwerfeProzessKontext } from './ansichten/prozesse.mjs';
 
 export function bindEvents() {
@@ -210,8 +210,9 @@ export function bindEvents() {
   document.addEventListener('keydown', e => {
     const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#paletteRoot').children.length ? closePalette() : openPalette(); return; }
-    if (e.key === 'Escape') { if (mehrOffen()) schliesseMehr(); else if ($('#paletteRoot').children.length) closePalette(); else if ($('#dialogRoot').children.length) $('#dialogRoot').innerHTML = ''; else if (state.route.params.get('task')) closeTask(); else schliesseHinweis(); return; }
+    if (e.key === 'Escape') { postTaste(e); if (mehrOffen()) schliesseMehr(); else if ($('#paletteRoot').children.length) closePalette(); else if ($('#dialogRoot').children.length) $('#dialogRoot').innerHTML = ''; else if (state.route.params.get('task')) closeTask(); else schliesseHinweis(); return; }
     if (inField || $('#dialogRoot').children.length || $('#paletteRoot').children.length) return;
+    if (postTaste(e)) return;
     if (e.key === '/') { e.preventDefault(); openPalette(); return; }
     // "n" wie neu: Schnellerfassung von jeder Seite aus.
     if (e.key === 'n' && state.capabilities.mode === 'local') { e.preventDefault(); openOrgSchnell(); return; }
