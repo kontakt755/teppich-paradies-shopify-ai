@@ -153,6 +153,47 @@ test('Treppenkante: ein Kommawert bleibt gesperrt und wird nicht aufgerundet', {
   });
 });
 
+// Rundgang 29.12.2026: "Bitte Einfassung waehlen" war gesperrt, ein Tipp blieb ohne Wirkung.
+// Jetzt fuehrt der Knopf zur offenen Angabe - gekauft wird erst, wenn nichts mehr fehlt.
+for (const [name, typ, pfad] of [['Chromium', chromium, chromiumPfad], ['WebKit', webkit, webkitPfad]]) {
+  test(`Laeufer: Knopf fuehrt nacheinander zu Laenge, Einfassung und Bandfarbe, ohne zu kaufen (${name})`, { skip: pfad ? false : `kein ${name} vorhanden` }, async () => {
+    await mitSeite(typ, pfad, LAEUFER, async (s) => {
+      const stand = () => s.page.evaluate(() => {
+        const knopf = document.querySelector('[data-cta]');
+        const aktiv = document.activeElement;
+        const lage = (aktiv.closest('label') || aktiv).getBoundingClientRect();
+        const rot = (n) => document.querySelector(`[data-kacheln="${n}"]`).getAttribute('aria-invalid');
+        return { text: knopf.textContent, gesperrt: knopf.disabled, aria: knopf.getAttribute('aria-disabled'),
+          fokus: aktiv.closest('[data-kacheln]')?.dataset.kacheln || (aktiv.matches('[data-laenge]') ? 'laenge' : ''),
+          imBild: lage.top >= 0 && lage.bottom <= window.innerHeight, rot: [rot('einfassung'), rot('bandfarbe')] };
+      });
+      // Tipp auf den Knopf und gleich danach wie ueber die Kaufleiste (Klick per Skript).
+      const tippen = async () => {
+        await s.knopf.dispatchEvent('click');
+        await s.page.evaluate(() => document.querySelector('[data-cta]').click());
+        await s.page.waitForTimeout(700);
+      };
+      await tippen();
+      assert.deepEqual(await stand(), { text: 'Bitte Länge eingeben', gesperrt: false, aria: 'true', fokus: 'laenge', imBild: true, rot: [null, null] });
+      await s.tippen('[data-laenge]', '300');
+      await tippen();
+      assert.deepEqual(await stand(), { text: 'Bitte Einfassung wählen', gesperrt: false, aria: 'true', fokus: 'einfassung', imBild: true, rot: ['true', null] });
+      assert.equal(await s.page.locator('[data-kacheln] input:checked').count(), 0, 'der Sprung waehlt nichts aus');
+      await s.page.locator('[data-kacheln="einfassung"] label').first().click();
+      assert.deepEqual((await stand()).rot, [null, null], 'nach der Wahl nicht mehr rot');
+      await tippen();
+      assert.deepEqual(await stand(), { text: 'Bitte Bandfarbe wählen', gesperrt: false, aria: 'true', fokus: 'bandfarbe', imBild: true, rot: [null, 'true'] });
+      assert.equal(s.gesendet.length, 0, 'ohne vollstaendige Angaben nie ein Kauf');
+      await s.page.locator('[data-kacheln="bandfarbe"] label').first().click();
+      assert.equal((await stand()).aria, null);
+      await s.knopf.click();
+      await s.page.locator('[data-cta].is-done').waitFor();
+      assert.equal(s.gesendet.length, 1);
+      assert.equal(s.gesendet[0].items.find((z) => z.id === 21).properties.Bandfarbe, 'Mohn');
+    });
+  });
+}
+
 test('Gegenprobe: antwortet der Browser nie, endet der Test nach der Obergrenze rot', { skip: chromiumPfad ? false : 'kein Chromium vorhanden', timeout: 180_000 }, async () => {
   await assert.rejects(mitSeite(chromium, chromiumPfad, KANTE, () => new Promise(() => {}), { laufMs: 50 }), /nicht fertig/);
 });

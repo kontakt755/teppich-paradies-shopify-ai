@@ -586,6 +586,44 @@
       return ganz > 0 && ganz <= 99999 ? String(ganz) : inLaenge.value;
     }
 
+    // Was fuer den Kauf noch fehlt: laenge, anzahl, einfassung oder bandfarbe ('' = nichts).
+    // Der Knopf nennt es, bleibt antippbar und fuehrt dorthin; gekauft wird dabei nie.
+    // Er traegt aria-disabled statt disabled (wie der Rollware-Rechner), sonst bliebe der
+    // Tipp ohne Wirkung und die Kaufleiste gesperrt (Rundgang 29.12.2026).
+    var offen = '';
+    function knopfStand(fehlt, gesperrt, text) {
+      cta.disabled = gesperrt;
+      if (fehlt) {
+        cta.setAttribute('aria-disabled', 'true');
+        cta.setAttribute('data-lz-offen', fehlt);
+      } else {
+        cta.removeAttribute('aria-disabled');
+        cta.removeAttribute('data-lz-offen');
+      }
+      cta.textContent = text;
+    }
+
+    function kacheln(name) { return el.querySelector('[data-kacheln="' + name + '"]'); }
+
+    // Zur offenen Angabe fuehren und sie rot umranden. Fokus auf Feld oder erste
+    // Kachel: Vorlesegeraete nennen dann die Gruppe ("Bandfarbe").
+    function zurAngabe() {
+      var ziel;
+      if (offen === 'laenge' || offen === 'anzahl') {
+        ziel = offen === 'laenge' ? inLaenge : inAnzahl;
+        ziel.setAttribute('aria-invalid', 'true');
+      } else {
+        var box = kacheln(offen);
+        ziel = box && !box.hidden ? box.querySelector('input') : null;
+        if (ziel) box.setAttribute('aria-invalid', 'true');
+        else ziel = offen === 'einfassung' ? auswahl : farbAuswahl;
+      }
+      if (!ziel) return;
+      var ruhig = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      (ziel.closest('label') || ziel).scrollIntoView({ block: 'center', behavior: ruhig ? 'auto' : 'smooth' });
+      ziel.focus({ preventScroll: true });
+    }
+
     // Laenge und Anzahl, mit denen zuletzt gerechnet wurde.
     var gerechnet = '';
     function felderStand() { return laengeWert() + '|' + inAnzahl.value; }
@@ -668,8 +706,10 @@
         summeAlt.hidden = true;
         rechenzeile.textContent = '';
         rechnung.hidden = false;
-        cta.disabled = true;
-        if (!inFlight) cta.textContent = feldLaenge ? 'Bitte Länge prüfen' : feldAnzahl ? 'Bitte Anzahl prüfen' : erg.fehler ? 'In den Warenkorb' : 'Bitte Länge eingeben';
+        // Nicht bestellbar (fehler ohne Feld): nichts zu ergaenzen, der Knopf bleibt gesperrt.
+        offen = feldAnzahl ? 'anzahl' : feldLaenge || !erg.fehler ? 'laenge' : '';
+        if (inFlight) cta.disabled = true;
+        else knopfStand(offen, !offen, feldLaenge ? 'Bitte Länge prüfen' : feldAnzahl ? 'Bitte Anzahl prüfen' : erg.fehler ? 'In den Warenkorb' : 'Bitte Länge eingeben');
         return;
       }
       stand = { erg: erg, variante: v, einfassung: ef, bandfarbe: band, schraube: schraube ? sv : null, art: a, packung: packung };
@@ -694,10 +734,12 @@
       }
       zeilenSetzen(rechenzeile, zeilen);
       rechnung.hidden = false;
-      if (!inFlight) {
-        cta.disabled = laeufer && (ef === null || farbeFehlt);
-        cta.textContent = !cta.disabled ? 'In den Warenkorb' : (ef === null ? 'Bitte Einfassung wählen' : 'Bitte Bandfarbe wählen');
-      }
+      offen = !laeufer ? '' : ef === null ? 'einfassung' : farbeFehlt ? 'bandfarbe' : '';
+      ['einfassung', 'bandfarbe'].forEach(function (name) {
+        var box = laeufer && offen !== name ? kacheln(name) : null;
+        if (box) box.removeAttribute('aria-invalid');
+      });
+      if (!inFlight) knopfStand(offen, false, !offen ? 'In den Warenkorb' : offen === 'einfassung' ? 'Bitte Einfassung wählen' : 'Bitte Bandfarbe wählen');
     }
 
     // Zwei offene Tabs: vor dem Absenden noch einmal nachsehen, ob der
@@ -706,12 +748,17 @@
     // (nach "Zurueck" konnte der Stand sonst aelter sein als die Felder).
     function hinzufuegen() {
       if (inFlight) return;
+      if (offen) {
+        zeigen();
+        if (offen) { zurAngabe(); return; }
+      }
       // Eine andere Breite oder Farbe laedt noch: erst danach kaufen (assets/tp-kauf-warten.js).
       if (window.TPKaufWarten && window.TPKaufWarten.merken(d.produkt_id, {
         knopf: cta, rechnen: zeigen, kaufen: hinzufuegen, gescheitert: ladefehler,
         preis: function () { return summe.textContent; }
       })) return;
       zeigen();
+      if (offen) { zurAngabe(); return; }
       if (!stand) return;
       if (sperrgut && stand.erg.sperrgut && typeof fetch === 'function') {
         inFlight = true;
@@ -745,7 +792,7 @@
     }
 
     function senden() {
-      if (inFlight || !stand) return;
+      if (inFlight || !stand || offen) return;
       var gruppe = 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
       var zeile;
       if (laeufer) {

@@ -22,6 +22,9 @@ class El {
   }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return this.attrs[k] ?? null; }
+  removeAttribute(k) { delete this.attrs[k]; }
+  closest() { return null; }
+  querySelector() { return null; }
   // once und signal wie im Browser (assets/cart-drawer.js nutzt beides fuer popstate).
   addEventListener(t, f, o = {}) { (this.hoerer[t] ||= []).push(f); if (o?.once) f.einmal = true; o?.signal?.addEventListener('abort', () => this.removeEventListener(t, f)); }
   removeEventListener(t, f) { this.hoerer[t] = (this.hoerer[t] || []).filter((x) => x !== f); }
@@ -261,7 +264,9 @@ test('Laeufer: ohne gemerkte Bandfarbe verlangt der Knopf nur sie', async () => 
   s.f['[data-einfassung]'].value = '501';
   s.fenster.feuer('pageshow', { persisted: false });
   await s.takt();
-  assert.equal(s.cta.disabled, true);
+  // Antippbar (fuehrt zur Bandfarbe), aber als nicht kaufbereit gekennzeichnet.
+  assert.equal(s.cta.getAttribute('aria-disabled'), 'true');
+  assert.equal(s.cta.getAttribute('data-lz-offen'), 'bandfarbe');
   assert.equal(s.cta.textContent, 'Bitte Bandfarbe wählen');
   s.cta.feuer('click');
   await s.takt();

@@ -272,7 +272,7 @@
           <strong>Lieferung &amp; lose Verlegung bis {{ settings.tp_vs_radius_basis }}&nbsp;km kostenlos</strong> – durch unser Team rund um Oranienburg, nach Prüfung der Lieferadresse.
         {%- else -%}
           {%- assign tp_cart_vs_rest = tp_cart_vs_schwelle_cent | minus: tp_cart_vs_summe -%}
-          <strong>Noch {{ tp_cart_vs_rest | money }} bis zur kostenlosen Lieferung &amp; losen Verlegung</strong> bis {{ settings.tp_vs_radius_basis }}&nbsp;km um Oranienburg (ab {{ settings.tp_vs_schwelle }}&nbsp;€ Warenwert, nach Prüfung der Lieferadresse).
+          <strong>Noch {{ tp_cart_vs_rest | money }} bis zur kostenlosen Lieferung &amp; losen Verlegung</strong> bis {{ settings.tp_vs_radius_basis }}&nbsp;km um Oranienburg (ab {{ settings.tp_vs_schwelle }}&nbsp;€ Bodenbelag, ohne Zubehör, nach Prüfung der Lieferadresse).
         {%- endif %}
       </p>
     {%- endif -%}

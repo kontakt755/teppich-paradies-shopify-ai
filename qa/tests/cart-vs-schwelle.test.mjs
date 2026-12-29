@@ -77,3 +77,11 @@ test('nur Aktionsware oder nur Zubehoer: keine Zeile', async () => {
   assert.equal(await vsZeile([zeile(70098, { aktion: true })]), undefined);
   assert.equal(await vsZeile([zeile(90000, { template_suffix: 'planken', type: 'Klickvinyl' })]), undefined);
 });
+
+// Rundgang 29.12.2026: Boden 606,90 EUR plus Fussleiste 149,00 EUR = 755,90 EUR, der Hinweis
+// "ab 649 EUR Warenwert" sah dadurch falsch aus. Er sagt jetzt, was zaehlt.
+test('Der Hinweis nennt, dass nur der Bodenbelag zaehlt', async () => {
+  const text = await vsZeile([zeile(60690), zeile(14900, { type: 'Zubehoer' })]);
+  assert.match(text, /Noch 42,10 €/);
+  assert.match(text, /\(ab 649&nbsp;€ Bodenbelag, ohne Zubehör, nach Prüfung der Lieferadresse\)/);
+});

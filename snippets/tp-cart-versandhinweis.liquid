@@ -20,6 +20,7 @@
   {%- assign tp_cart_only_samples = true -%}
   {%- assign tp_cart_has_spedition_item = false -%}
   {%- assign tp_cart_has_sample = false -%}
+  {%- assign tp_cart_sperrgut = false -%}
   {%- for item in cart.items -%}
     {%- capture tp_cart_sample -%}{%- render 'tp-muster-position', line_item: item -%}{%- endcapture -%}
     {%- if tp_cart_sample contains 'ja' -%}
@@ -42,9 +43,23 @@
       -%}
     {%- endif -%}
   {%- endfor -%}
+  {%- comment -%}
+    Sperrgut-Zuschlag (Treppenkanten, blocks/tp-laengen-zuschnitt): Die Ware nennt in
+    _Sperrgut die Variante des Zuschlags. Steht er im Warenkorb, ist der Versand nicht kostenlos.
+  {%- endcomment -%}
+  {%- for item in cart.items -%}
+    {%- assign tp_cart_sg = item.properties._Sperrgut | append: '' | strip -%}
+    {%- if tp_cart_sg == '' -%}{%- continue -%}{%- endif -%}
+    {%- for tp_cart_sg_zeile in cart.items -%}
+      {%- assign tp_cart_sg_id = tp_cart_sg_zeile.variant_id | append: '' -%}
+      {%- if tp_cart_sg_id == tp_cart_sg -%}{%- assign tp_cart_sperrgut = true -%}{%- endif -%}
+    {%- endfor -%}
+  {%- endfor -%}
   {%- assign tp_cart_versandfrei_cent = settings.tp_versand_frei_ab | times: 100 -%}
   {%- if teil == 'kurz' -%}
-    {%- if tp_cart_only_samples or cart.total_price >= tp_cart_versandfrei_cent -%}
+    {%- if tp_cart_sperrgut and cart.total_price >= tp_cart_versandfrei_cent -%}
+      Sperrgut-Versand enthalten
+    {%- elsif tp_cart_only_samples or cart.total_price >= tp_cart_versandfrei_cent -%}
       Versandkostenfrei
     {%- elsif settings.tp_versand_preis != blank -%}
       zzgl. {{ settings.tp_versand_preis }} Versand
@@ -54,6 +69,8 @@
   <p class="tp-cart-shipping-note" role="status">
     {%- if tp_cart_only_samples -%}
       <strong>Kostenloser Musterversand innerhalb Deutschlands.</strong>
+    {%- elsif tp_cart_sperrgut and cart.total_price >= tp_cart_versandfrei_cent -%}
+      <strong>Sperrgut-Versand enthalten.</strong>
     {%- elsif cart.total_price >= tp_cart_versandfrei_cent -%}
       <strong>Versandkostenfrei in Deutschland.</strong>
       {%- comment -%} Schwelle mitnennen: Kopf und Fuss nennen sie auch (Paket 8, eine Quelle: "TP Versand") {%- endcomment -%}
