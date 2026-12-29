@@ -202,10 +202,26 @@
     if (window.location.hash === ANKER) oeffnen(20);
   })();
   /* Handy: Sortiment, Service und Ratgeber starten eingeklappt (Optik-Runde 2026-12-01).
-     Ohne Script bleiben sie offen. Rechtliches bleibt immer sichtbar. */
+     Ohne Script bleiben sie offen. Rechtliches bleibt immer sichtbar.
+     Ab 750 px sind es feste Spalten: immer offen, Ueberschrift weder per
+     Tastatur noch per Maus zuklappbar. */
   (function () {
-    if (!window.matchMedia || !window.matchMedia('(max-width: 749px)').matches) return;
-    document.querySelectorAll('.tp-fl-acc__details').forEach(function (d) { d.removeAttribute('open'); });
+    if (!window.matchMedia) return;
+    var handy = window.matchMedia('(max-width: 749px)');
+    function einstellen() {
+      document.querySelectorAll('.tp-fl-acc__details').forEach(function (d) {
+        var kopf = d.querySelector('.tp-fl-acc__summary');
+        d.open = !handy.matches;
+        if (!kopf) return;
+        if (handy.matches) kopf.removeAttribute('tabindex');
+        else kopf.setAttribute('tabindex', '-1');
+      });
+    }
+    einstellen();
+    if (handy.addEventListener) handy.addEventListener('change', einstellen);
+    document.addEventListener('click', function (event) {
+      if (!handy.matches && event.target.closest && event.target.closest('.tp-fl-acc__summary')) event.preventDefault();
+    });
   })();
 {% endjavascript %}
 
@@ -344,9 +360,6 @@
   .tp-fl-acc__summary { list-style: none; cursor: default; display: block; padding: 0; }
   .tp-fl-acc__summary::-webkit-details-marker { display: none; }
   .tp-fl-acc__summary .tp-footer-links__heading { margin: 0 0 10px; }
-  @media screen and (min-width: 750px) {
-    .tp-fl-acc__summary { pointer-events: none; }
-  }
   @media screen and (max-width: 749px) {
     .tp-footer-links { gap: 0; }
     .tp-fl-acc { border-bottom: 1px solid rgb(var(--color-foreground-rgb, 34 34 34) / 0.14); }

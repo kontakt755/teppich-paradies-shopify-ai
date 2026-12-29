@@ -290,6 +290,20 @@
     }
   }
 
+  // Variantenwechsel ohne Neuladen: ausverkaufte Variante = keine Lieferzeit.
+  // Die Huelle traegt die Produkt-ID, damit Karten anderer Produkte auf der
+  // Seite sie nicht umschalten.
+  function varianteGewechselt(ereignis) {
+    var d = ereignis && ereignis.detail;
+    if (!d || !d.data) return;
+    var id = String((d.data.newProduct && d.data.newProduct.id) || d.data.productId || '');
+    var huellen = document.querySelectorAll('[data-tp-lieferzeit-wahl]');
+    for (var n = 0; n < huellen.length; n++) {
+      if (huellen[n].getAttribute('data-tp-lieferzeit-wahl') !== id) continue;
+      huellen[n].hidden = !(d.resource && d.resource.available);
+    }
+  }
+
   var api = {
     ostersonntag: ostersonntag,
     feiertage: feiertage,
@@ -305,7 +319,8 @@
     lieferspanne: lieferspanne,
     formatiere: formatiere,
     lieferText: lieferText,
-    aufwerten: aufwerten
+    aufwerten: aufwerten,
+    varianteGewechselt: varianteGewechselt
   };
 
   if (root.TPLieferdatum && root.TPLieferdatum.gestartet) return;
@@ -316,6 +331,7 @@
 
   function start() {
     aufwerten(document);
+    document.addEventListener('variant:update', varianteGewechselt);
     if (typeof MutationObserver === 'undefined') return;
     var geplant = false;
     new MutationObserver(function () {

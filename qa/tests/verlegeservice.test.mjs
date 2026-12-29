@@ -425,3 +425,28 @@ test('w-528: ueber der ersten Zone kostet Fixierung ab der Schwelle nie mehr als
     assert.match(code, zelle, `${art}: Zone darueber ohne Komplettpreis`);
   }
 });
+
+// 29.12.2026: Vier Verlegeseiten meldeten Name und Adresse von liefer-verlegeservice.
+test('JSON-LD Service: jede Verlegeseite nennt sich selbst, Preise nur auf der Serviceseite', async () => {
+  const { Liquid } = await import('liquidjs');
+  const engine = new Liquid();
+  const quelle = readFileSync(path.join(WURZEL, 'sections/tp-verlegegebiet.liquid'), 'utf8');
+  const teil = quelle.match(/{%- liquid\s+assign vg_lose[\s\S]*?<\/script>/)[0];
+  const auszeichnung = async (handle, title) => {
+    const html = await engine.parseAndRender(teil, {
+      page: { handle, title, url: `/pages/${handle}` }, request: { origin: 'https://shop.example' },
+      settings: { tp_vs_lose: '5,00 €/m²', tp_vs_lose_mindest: '100 €' }, vg_lat: 52.7, vg_lon: 13.2, vg_radius: 30,
+    });
+    return JSON.parse(html.match(/<script[^>]*>([\s\S]*)<\/script>/)[1]);
+  };
+  const service = await auszeichnung('liefer-verlegeservice', 'Verlegeservice');
+  assert.equal(service.name, 'Liefer- und Verlegeservice für Teppichboden und Vinyl von der Rolle');
+  assert.equal(service.url, 'https://shop.example/pages/liefer-verlegeservice');
+  assert.equal(service.offers.length, 2);
+  for (const [handle, title] of [['treppenverlegung', 'Treppen "neu" belegen'], ['vinylboden-verlegen', 'Vinylboden verlegen'], ['teppichboden-verlegen-lassen', 'Teppichboden verlegen lassen'], ['verlegung-berlin-nord', 'Verlegung Berlin-Nord']]) {
+    const d = await auszeichnung(handle, title);
+    assert.equal(d.name, title);
+    assert.equal(d.url, `https://shop.example/pages/${handle}`);
+    assert.equal(d.offers, undefined, 'keine Preise ohne Preistabelle');
+  }
+});

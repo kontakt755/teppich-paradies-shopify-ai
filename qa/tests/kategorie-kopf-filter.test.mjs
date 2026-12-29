@@ -60,10 +60,10 @@ test('das Filterfenster am Handy beginnt auch in der Kategorie zugeklappt', () =
   assert.doesNotMatch(lf, /in_drawer and request\.page_type == 'search'/);
 });
 
-test('die Filter-Ueberschrift ist eine h3 im Aussehen einer h4, der Zaehler eine Status-Region', () => {
+test('die Filter-Ueberschrift ist eine h2 im Aussehen einer h4, der Zaehler eine Status-Region', () => {
   const f = lies('blocks/filters.liquid');
-  assert.match(f, /<h3 class="facets--filters-title h4">/);
-  assert.doesNotMatch(f, /<h4 class="facets--filters-title">/);
+  assert.match(f, /<h2 class="facets--filters-title h4">/);
+  assert.doesNotMatch(f, /<h[1345] class="facets--filters-title/);
   assert.match(f, /data-testid="products-count"\s*>\s*<span role="status">/);
 });
 

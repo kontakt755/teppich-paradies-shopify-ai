@@ -145,3 +145,7 @@ test('Ungueltige oder technische Variante hinterlaesst keine veraltete Musterfar
 test('Musterlink wird im bestehenden Rechen-/Farbwechselpfad vor dessen fruehen Abbruechen aktualisiert', () => {
   assert.match(js, /function rechnen\(\) \{\s*target = aktuelleVariante\(\);\s*musterFarbeAktualisieren\(d\.produkt_id, target\);/);
 });
+
+test('Merkliste-Seite hebt den Abstand der gleichnamigen Menueklasse .tp-ml im Seitenraster auf', () => {
+  assert.match(read('sections/tp-merkliste.liquid'), /\.section\.tp-ml\s*\{\s*gap:\s*0;\s*\}/);
+});

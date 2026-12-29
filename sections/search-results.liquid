@@ -144,7 +144,18 @@
           <h2 class="tp-sr-zeile__titel" id="tp-sr-thema-titel">{% if tp_sr_thema_k.size > 1 %}Passende Kategorien{% else %}Passende Kategorie{% endif %}</h2>
           <ul class="tp-sr-zeile__liste">
             {% for tp_sr_th in tp_sr_thema_k %}
-              <li><a href="{{ collections[tp_sr_th].url | escape }}">{{ collections[tp_sr_th].title | escape }}</a></li>
+              {%- liquid
+                assign tp_sr_th_url = collections[tp_sr_th].url
+                assign tp_sr_th_text = collections[tp_sr_th].title
+                if forloop.first and tp_sr_thema[2] != blank
+                  assign tp_sr_th_groesse = 'Ø ' | append: tp_sr_thema[2] | append: ' cm'
+                  assign tp_sr_th_wert = tp_sr_th_groesse | append: ' rund' | url_encode
+                  assign tp_sr_th_param = 'filter.v.option.größe' | url_encode
+                  assign tp_sr_th_url = tp_sr_th_url | append: '?' | append: tp_sr_th_param | append: '=' | append: tp_sr_th_wert
+                  assign tp_sr_th_text = tp_sr_th_text | append: ', ' | append: tp_sr_th_groesse
+                endif
+              -%}
+              <li><a href="{{ tp_sr_th_url | escape }}">{{ tp_sr_th_text | escape }}</a></li>
             {% endfor %}
           </ul>
         </section>

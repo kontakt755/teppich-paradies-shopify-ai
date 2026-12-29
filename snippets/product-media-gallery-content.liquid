@@ -487,6 +487,7 @@
             {%- render 'product-media', media: media, sizes: media_sizes, widths: tp_gallery_widths, loading: media_loading, fetchpriority: tp_media_prio, is_main_product_media: forloop.first -%}
           {% endif %}
           {% render 'tp-serena-galerie-label', product: selected_product, media: media, material_id: tp_serena_material_id %}
+          {% render 'tp-galerie-zoom-taste', media: media, index: forloop.index, zoom: block_settings.zoom %}
         {% endcapture %}
         {% capture class %}
           {{ product_media_container_class }} product-media-container--{{ media.media_type }}{% if block_settings.zoom %} product-media-container--zoomable{% endif %} {{ tp_bild_fuellt }}{% if forloop.index0 == lowest_aspect_ratio_index and block_settings.aspect_ratio == 'adapt' %} product-media-container--tallest{% endif %}
@@ -624,6 +625,7 @@
         <dialog
           class="dialog-zoomed-gallery__dialog"
           ref="dialog"
+          aria-label="Vergrößerte Produktbilder"
           on:keydown="/handleKeyDown"
           scroll-lock
         >

@@ -383,8 +383,15 @@
     outline-offset: 2px;
   }
 
+  /* Ausverkauft: gestrichelt, grau und normal statt fett. Keine Deckkraft,
+     damit fiel die Schrift unter 4,5:1. */
   .tp-gf__karte--aus {
-    opacity: 0.55;
+    border-style: dashed;
+  }
+
+  .tp-gf__karte--aus :is(.tp-gf__masse, .tp-gf__preis) {
+    font-weight: 400;
+    color: var(--tp-muted, #595959);
   }
 
   .tp-gf__feld {
