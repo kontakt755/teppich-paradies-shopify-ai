@@ -194,6 +194,27 @@ window.tpRwcInit = function (tpRcCfg) {
     el.textContent = ok ? wort + ' ' + ART.massGegenprobe(p.cm).replace(/ (cm|m)(?=\s|$)/g, '\u00a0$1') : '';
     el.hidden = !ok;
   }
+  // Knopf "4,50 m übernehmen" unter dem Massfeld (#3692). Der Fokus bleibt beim Tipp
+  // im Feld: Sonst schoebe die Meldung beim Verlassen den Knopf unter dem Finger weg.
+  function meterKnopf(knopf, input) {
+    if (!knopf || !input) return function () {};
+    var wert = 0;
+    knopf.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    knopf.addEventListener('click', function () {
+      if (!wert) return;
+      input.value = String(wert);
+      input.focus({ preventScroll: true });
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    return function (cm) {
+      wert = cm;
+      if (cm) knopf.textContent = ART.massAlsM(cm) + '\u00a0m übernehmen';
+      knopf.hidden = !cm;
+    };
+  }
+  var zeigeMeterLaenge = meterKnopf(root.querySelector('[data-length-meter]'), lengthInput);
+  var zeigeMeterBreite = meterKnopf(root.querySelector('[data-wunsch-meter]'), wunschInput);
   var errMin = root.querySelector('[data-error-min]');
   var errMax = root.querySelector('[data-error-max]');
   var errComma = root.querySelector('[data-error-comma]');
@@ -1349,6 +1370,7 @@ window.tpRwcInit = function (tpRcCfg) {
       ? ART.parseMass(wunschInput.value, 'm').cm : 0;
     var wMeter = wAlsM >= WUNSCH_MIN_CM && wAlsM <= maxRaumBreite() ? ART.meterHinweis(wunschInput.value, WUNSCH_MIN_CM) : '';
     if (wMeter) wErr += ' ' + wMeter;
+    zeigeMeterBreite(wMeter ? wAlsM : 0);
     if (raum && !wBad && wErr && wErr !== 'leer') {
       var tausch = ART.tauschHinweis(w, ART.parseMass(lengthInput.value, einheitAktiv).cm, WUNSCH_MIN_CM, maxRaumBreite(), 100, MAX_LENGTH_CM);
       if (tausch) wErr = 'Breiter als ' + maxRaumBreite() + ' cm geht nicht aus einem Stück. ' + tausch;
@@ -1386,6 +1408,7 @@ window.tpRwcInit = function (tpRcCfg) {
       lengthEcho.classList.toggle('tp-rwc-gegen--hinweis', !!kurzHinweis);
       if (kurzHinweis) { lengthEcho.textContent = kurzHinweis; lengthEcho.hidden = false; }
       else if (rohCm > 0 && rohCm < 100) lengthEcho.hidden = true;
+      zeigeMeterLaenge(ART.meterVorschlag(lengthInput.value, 100, MAX_LENGTH_CM));
     }
     if (mindestHint) {
       var eingabeKurz = laengeAngehoben();
@@ -1574,6 +1597,8 @@ window.tpRwcInit = function (tpRcCfg) {
     // ausdruecklich gewaehlte Zubehoer beim Absenden kommentarlos weg.
     var ctaReady = !!(valid && ok) && !(extras && (extras.leisteInvalid || extras.holzInvalid));
     if (!cta.tpGesperrt) {
+      // Der Kunde hat etwas geaendert: Die Meldung "Nicht hinzugefügt" ist erledigt.
+      cta.classList.remove('is-error');
       cta.setAttribute('aria-disabled', ctaReady ? 'false' : 'true');
       cta.classList.toggle('is-incomplete', !ctaReady);
     }
@@ -1827,6 +1852,7 @@ window.tpRwcInit = function (tpRcCfg) {
       cta.tpGesperrt = an;
       cta.classList.toggle('is-busy', an);
       if (an) cta.setAttribute('aria-disabled', 'true');
+      if (an) cta.classList.remove('is-error');
     }
 
     // Jeder Abbruchgrund bekommt eine sichtbare Antwort. Vorher kehrten alle
@@ -2150,25 +2176,18 @@ window.tpRwcInit = function (tpRcCfg) {
       .catch(function (err) {
         inFlight = false;
         var grund = err && err.grund;
-        var eingabeBeiFehler = lengthInput.value;
         var tel = ctaHint ? ctaHint.getAttribute('data-tel') : '';
-        function zeigeGrund() {
-          if (!grund || !ctaHint) return;
-          ctaHint.textContent = grund + (tel ? ' Wir helfen gern telefonisch: ' + tel + '.' : ' Schreiben Sie uns gern über das Kontaktformular.');
-          ctaHint.hidden = false;
-        }
+        // Knopf sofort wieder frei. Die Meldung bleibt, bis der Kunde etwas aendert oder
+        // erneut tippt (calculate, #3692) - vorher war sie nach 3 s weg.
+        sperren(false);
+        calculate();
         cta.textContent = grund ? err.knopf || 'Nicht hinzugefügt' : 'Nicht hinzugefügt – erneut versuchen';
         if (err && err.knopf) cartLink.hidden = false;
         cta.classList.add('is-error');
-        zeigeGrund();
-        setTimeout(function () {
-          cta.classList.remove('is-error');
-          sperren(false);
-          calculate();
-          // calculate() leert den Hinweis - der Grund soll stehen bleiben,
-          // solange der Kunde die Laenge nicht schon geaendert hat.
-          if (lengthInput.value === eingabeBeiFehler) zeigeGrund();
-        }, 3000);
+        if (grund && ctaHint) {
+          ctaHint.textContent = grund + (tel ? ' Wir helfen gern telefonisch: ' + tel + '.' : ' Schreiben Sie uns gern über das Kontaktformular.');
+          ctaHint.hidden = false;
+        }
       });
     }
   });

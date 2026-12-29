@@ -699,6 +699,10 @@
   /* Issue 3014: Hinweis statt Bestaetigung - nicht gruen. */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-gegen--hinweis { font-weight: 500; color: var(--tp-ink, #1f1f1f); }
 
+  /* Issue 3692: "4,50 m übernehmen" - die Zifferntastatur am Handy kennt kein "m". */
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-meter { display: block; min-height: 44px; margin: 6px 0 0; padding: 0 14px; border: 1px solid currentColor; border-radius: var(--style-border-radius-buttons-primary, 6px); background: transparent; color: var(--tp-ink, #1d1a17); font: inherit; font-size: var(--tp-fs-sm); font-weight: 600; cursor: pointer; }
+  .tp-rwc-{{ tp_rc_id }} .tp-rwc-meter[hidden] { display: none; }
+
   /* K5: Zusammenfassung als Zeilen, Gesamt darunter. */
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-summe { display: grid; gap: 4px; margin: 0 0 8px; font-size: var(--tp-fs-sm); font-variant-numeric: tabular-nums; }
   .tp-rwc-{{ tp_rc_id }} .tp-rwc-summe > div { display: flex; justify-content: space-between; gap: 12px; }
@@ -905,6 +909,7 @@
     <p class="tp-rwc-note" id="tp-rwc-wb-grenze-{{ tp_rc_id }}" data-wunsch-hint></p>
     <p class="tp-rwc-note tp-rwc-gegen" id="tp-rwc-wb-echo-{{ tp_rc_id }}" data-wunsch-echo hidden></p>
     <p class="tp-rwc-note tp-rwc-note-error" id="tp-rwc-wb-error-{{ tp_rc_id }}" data-wunsch-error hidden></p>
+    <button type="button" class="tp-rwc-meter" data-wunsch-meter hidden></button>
   </div>
 
   <div class="tp-rwc-mode-panel" data-mode-panel="length">
@@ -925,6 +930,7 @@
         <span class="tp-rwc-unit" data-mass-unit>cm</span>
       </div>
       <p class="tp-rwc-note tp-rwc-gegen" id="tp-rwc-len-echo-{{ tp_rc_id }}" data-length-echo hidden></p>
+      <button type="button" class="tp-rwc-meter" data-length-meter hidden></button>
       {%- comment -%}
         Shop Next Level, Paket 7: Klick auf den Kaufknopf ohne Laenge. Die
         Meldung steht am Feld selbst - am Handy liegt die Zeile unter dem
