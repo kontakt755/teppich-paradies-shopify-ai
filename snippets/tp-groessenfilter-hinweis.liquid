@@ -30,7 +30,7 @@
   endfor
 -%}
 {%- if tp_gh_zeigen and tp_gh_groesse != '' -%}
-  {%- capture tp_gh_link -%}{%- render 'tp-suche-masse', begriff: tp_gh_groesse, nur_auswahl: true -%}{%- endcapture -%}
+  {%- capture tp_gh_link -%}{%- render 'tp-suche-masse', begriff: tp_gh_groesse, nur_auswahl: true, sortierung: collection.sort_by -%}{%- endcapture -%}
   {%- if tp_gh_link contains 'href' -%}
     <p class="tp-groessen-hinweis">{{ tp_gh_link | strip }}</p>
   {%- endif -%}

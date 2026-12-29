@@ -103,8 +103,10 @@
   // Zum Hinweis der antippbare Vorschlag: dieselbe Zahl als Meter, in ganzen cm
   // ("4,5" -> 450). Die Zifferntastatur am Handy kennt kein "m" (#3692). 0 = kein
   // Vorschlag. Umgerechnet wird nie von selbst, erst der Tipp des Kunden uebernimmt.
+  // Nur mit Komma/Punkt oder unter 10: "45" sind kaum 45 m, da bleibt es beim Text.
   function meterVorschlag(text, minCm, maxCm) {
     if (!meterHinweis(text, minCm)) return 0;
+    if (!/[.,]/.test(text) && parseMass(text, 'cm').cm >= 10) return 0;
     var cm = parseMass(text, 'm').cm;
     return cm >= minCm && cm <= maxCm ? cm : 0;
   }

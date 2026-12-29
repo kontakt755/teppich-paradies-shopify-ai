@@ -85,9 +85,11 @@
 
   // Dieselbe Eingabe als Meter gelesen, in cm ("3,5" -> 350), fuer den antippbaren
   // Vorschlag: Die Zifferntastatur am Handy kennt kein "m" (#3692). 0 = keiner.
+  // Nur mit Komma/Punkt oder unter 10: "45" sind kaum 45 m.
   function meterVorschlag(text) {
     var r = leseCm(text);
     if (!r.bereich || !r.ohneEinheit || r.cm >= MIN_CM) return 0;
+    if (!/[.,]/.test(text) && r.cm >= 10) return 0;
     var alsMeter = leseCm(text + 'm');
     return alsMeter.fehler ? 0 : alsMeter.cm;
   }
@@ -521,6 +523,15 @@ if (typeof document !== 'undefined') (function () {
   function meterKnopf(knopf) {
     if (!knopf) return function () {};
     var offen = [];
+    var stand = [];
+    var frist;
+    function zeigen(felder) {
+      offen = felder;
+      if (offen.length) {
+        knopf.textContent = offen.map(function (f) { return RM.fmtZahl(RM.meterVorschlag(f.value) / 100, 2) + '\u00a0m'; }).join(' × ') + ' übernehmen';
+      }
+      knopf.hidden = !offen.length;
+    }
     knopf.addEventListener('mousedown', function (e) { e.preventDefault(); });
     knopf.addEventListener('click', function () {
       var felder = offen;
@@ -531,11 +542,13 @@ if (typeof document !== 'undefined') (function () {
       feuer(ziel, 'input');
     });
     return function (felder) {
-      offen = felder.filter(function (f) { return RM.meterVorschlag(f.value); });
-      knopf.hidden = !offen.length;
-      if (offen.length) {
-        knopf.textContent = offen.map(function (f) { return RM.fmtZahl(RM.meterVorschlag(f.value) / 100, 2) + '\u00a0m'; }).join(' × ') + ' übernehmen';
-      }
+      var alle = felder.filter(function (f) { return RM.meterVorschlag(f.value); });
+      if (alle.length === stand.length && alle.every(function (f, i) { return f === stand[i].feld && f.value === stand[i].wert; })) return;
+      stand = alle.map(function (f) { return { feld: f, wert: f.value }; });
+      clearTimeout(frist);
+      // "3" kann der Anfang von "350" sein: ohne Komma erst nach einer Tipppause.
+      zeigen(alle.filter(function (f) { return /[.,]/.test(f.value); }));
+      if (offen.length < alle.length) frist = setTimeout(function () { zeigen(alle); }, 700);
     };
   }
 

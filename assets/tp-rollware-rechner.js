@@ -199,6 +199,11 @@ window.tpRwcInit = function (tpRcCfg) {
   function meterKnopf(knopf, input) {
     if (!knopf || !input) return function () {};
     var wert = 0;
+    var frist;
+    function zeigen() {
+      knopf.textContent = ART.massAlsM(wert) + '\u00a0m übernehmen';
+      knopf.hidden = false;
+    }
     knopf.addEventListener('mousedown', function (e) { e.preventDefault(); });
     knopf.addEventListener('click', function () {
       if (!wert) return;
@@ -208,9 +213,14 @@ window.tpRwcInit = function (tpRcCfg) {
       input.dispatchEvent(new Event('change', { bubbles: true }));
     });
     return function (cm) {
+      if (cm === wert) return;
       wert = cm;
-      if (cm) knopf.textContent = ART.massAlsM(cm) + '\u00a0m übernehmen';
-      knopf.hidden = !cm;
+      clearTimeout(frist);
+      knopf.hidden = true;
+      if (!cm) return;
+      // "3" kann der Anfang von "350" sein: ohne Komma erst nach einer Tipppause.
+      if (/[.,]/.test(input.value)) zeigen();
+      else frist = setTimeout(zeigen, 700);
     };
   }
   var zeigeMeterLaenge = meterKnopf(root.querySelector('[data-length-meter]'), lengthInput);
@@ -1370,7 +1380,7 @@ window.tpRwcInit = function (tpRcCfg) {
       ? ART.parseMass(wunschInput.value, 'm').cm : 0;
     var wMeter = wAlsM >= WUNSCH_MIN_CM && wAlsM <= maxRaumBreite() ? ART.meterHinweis(wunschInput.value, WUNSCH_MIN_CM) : '';
     if (wMeter) wErr += ' ' + wMeter;
-    zeigeMeterBreite(wMeter ? wAlsM : 0);
+    zeigeMeterBreite(wMeter ? ART.meterVorschlag(wunschInput.value, WUNSCH_MIN_CM, maxRaumBreite()) : 0);
     if (raum && !wBad && wErr && wErr !== 'leer') {
       var tausch = ART.tauschHinweis(w, ART.parseMass(lengthInput.value, einheitAktiv).cm, WUNSCH_MIN_CM, maxRaumBreite(), 100, MAX_LENGTH_CM);
       if (tausch) wErr = 'Breiter als ' + maxRaumBreite() + ' cm geht nicht aus einem Stück. ' + tausch;
@@ -1601,6 +1611,7 @@ window.tpRwcInit = function (tpRcCfg) {
       cta.classList.remove('is-error');
       cta.setAttribute('aria-disabled', ctaReady ? 'false' : 'true');
       cta.classList.toggle('is-incomplete', !ctaReady);
+      cta.tpUnvollstaendig = !ctaReady;
     }
     // Sobald die Eingabe stimmt, verschwindet die rote Markierung von selbst -
     // der Kunde soll nicht erst erneut klicken muessen, um sie loszuwerden.
@@ -2181,8 +2192,10 @@ window.tpRwcInit = function (tpRcCfg) {
         // erneut tippt (calculate, #3692) - vorher war sie nach 3 s weg.
         sperren(false);
         calculate();
-        cta.textContent = grund ? err.knopf || 'Nicht hinzugefügt' : 'Nicht hinzugefügt – erneut versuchen';
         if (err && err.knopf) cartLink.hidden = false;
+        // Waehrend des Sendens geleert oder ungueltig geworden: Der naechste Schritt geht vor.
+        if (cta.tpUnvollstaendig) return;
+        cta.textContent = grund ? err.knopf || 'Nicht hinzugefügt' : 'Nicht hinzugefügt – erneut versuchen';
         cta.classList.add('is-error');
         if (grund && ctaHint) {
           ctaHint.textContent = grund + (tel ? ' Wir helfen gern telefonisch: ' + tel + '.' : ' Schreiben Sie uns gern über das Kontaktformular.');

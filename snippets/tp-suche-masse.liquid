@@ -35,6 +35,7 @@
   @param {string} begriff - Suchbegriff (search.terms bzw. predictive_search.terms, roh)
   @param {boolean} [schnell] - true = Markup der Schnellsuche (tp-se), sonst Zeile der Ergebnisseite
   @param {boolean} [nur_auswahl] - true = nur der Link in die gut bestueckte Groesse, ohne Liste
+  @param {string} [sortierung] - nur mit nur_auswahl: gewaehlte Sortierung (collection.sort_by), bleibt im Link erhalten
 {%- enddoc -%}
 {%- liquid
   assign tp_sm_ziel = 'teppiche-standardgroessen'
@@ -165,6 +166,10 @@
 -%}
 {%- if nur_auswahl -%}
   {%- if tp_sm_treffer == 1 and tp_sm_gut_url != '' and tp_sm_gut_abstand > 0 -%}
+    {%- if sortierung != blank -%}
+      {%- assign tp_sm_sort = sortierung | url_encode -%}
+      {%- assign tp_sm_gut_url = tp_sm_gut_url | append: '&sort_by=' | append: tp_sm_sort -%}
+    {%- endif -%}
     <a href="{{ tp_sm_gut_url | escape }}">Größere Auswahl in {{ tp_sm_gut_label }}</a>
   {%- endif -%}
 {%- elsif tp_sm_treffer == 1 and tp_sm_kat != blank -%}

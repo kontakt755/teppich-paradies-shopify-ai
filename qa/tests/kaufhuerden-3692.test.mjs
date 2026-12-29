@@ -65,20 +65,20 @@ laden('../../assets/tp-raummass.js');
 
 test('meterVorschlag: nur kleine Zahl ohne Einheit, nur in den Grenzen des Feldes', () => {
   const A = globalThis.TPRollwareArt;
-  for (const [text, cm] of [['4,5', 450], ['4.5', 450], ['4', 400], ['50', 5000], ['0,5', 0], ['60', 0], ['450', 0], ['4,5 m', 0], ['', 0], ['abc', 0], ['1.500', 0]]) {
+  for (const [text, cm] of [['4,5', 450], ['4.5', 450], ['4', 400], ['9', 900], ['10', 0], ['45', 0], ['50', 0], ['12,5', 1250], ['0,5', 0], ['60', 0], ['450', 0], ['4,5 m', 0], ['', 0], ['abc', 0], ['1.500', 0]]) {
     assert.equal(A.meterVorschlag(text, 100, 5000), cm, text);
   }
-  assert.equal(A.meterVorschlag('20', 100, 1200), 0, 'laenger als die Rolle');
+  assert.equal(A.meterVorschlag('9', 100, 800), 0, 'laenger als die Rolle');
   const R = globalThis.TPRaummass;
-  for (const [text, cm] of [['3,5', 350], ['20', 2000], ['0,5', 50], ['0,4', 0], ['0', 0], ['350', 0], ['3,5 m', 0], ['9999', 0], ['abc', 0], ['', 0]]) {
+  for (const [text, cm] of [['3,5', 350], ['4', 400], ['10', 0], ['20', 0], ['12,5', 1250], ['0,5', 50], ['0,4', 0], ['0', 0], ['350', 0], ['3,5 m', 0], ['9999', 0], ['abc', 0], ['', 0]]) {
     assert.equal(R.meterVorschlag(text), cm, text);
   }
 });
 
 const G = 'filter.v.option.größe';
 const wert = (label) => ({ label, value: label });
-const hinweis = (filters, handle = 'teppiche-standardgroessen') => engine.parseAndRender("{% render 'tp-groessenfilter-hinweis' %}", {}, {
-  globals: { collection: { handle, filters }, collections: { 'teppiche-standardgroessen': { url: '/collections/teppiche-standardgroessen', title: 'T' } } },
+const hinweis = (filters, sort_by = '', handle = 'teppiche-standardgroessen') => engine.parseAndRender("{% render 'tp-groessenfilter-hinweis' %}", {}, {
+  globals: { collection: { handle, filters, sort_by }, collections: { 'teppiche-standardgroessen': { url: '/collections/teppiche-standardgroessen', title: 'T' } } },
 });
 const groesse = (...labels) => ({ type: 'list', param_name: G, active_values: labels.map(wert) });
 const lager = { type: 'boolean', param_name: 'filter.v.availability', active_values: [wert('Auf Lager')] };
@@ -90,6 +90,12 @@ test('Groessenfilter mit wenigen Teppichen nennt die naechste gut bestueckte Gro
     assert.match(html, /<p class="tp-groessen-hinweis"><a href="\/collections\/teppiche-standardgroessen\?[^"]*200\+%C3%97\+290\+cm[^"]*filter\.v\.availability=1">Größere Auswahl in 200 × 290 cm<\/a><\/p>/);
     assert.equal(html.match(/<a /g).length, 1);
   }
+});
+
+test('Groessenfilter-Hinweis behaelt die gewaehlte Sortierung', async () => {
+  const f = [groesse('200 × 300 cm'), lager];
+  assert.match(await hinweis(f, 'price-ascending'), /filter\.v\.availability=1&(amp;)?sort_by=price-ascending">/);
+  assert.doesNotMatch(await hinweis(f), /sort_by/);
 });
 
 test('Groessenfilter: kein Hinweis bei guter Groesse, mehreren Groessen, weiterem Filter oder ohne Groesse', async () => {
@@ -127,11 +133,11 @@ for (const [name, typ, executablePath] of BROWSER) {
       const fehler = [];
       const s = { page, gesendet: 0, antwort };
       page.on('pageerror', (e) => fehler.push(e.message));
-      await page.route('**/*', (route) => {
+      await page.route('**/*', async (route) => {
         const { pathname } = new URL(route.request().url());
         if (pathname === '/products/x') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: seite(art) });
         if (pathname.startsWith('/assets/') && fs.existsSync(new URL(pathname.slice(1), WURZEL))) return route.fulfill({ contentType: pathname.endsWith('.css') ? 'text/css' : 'text/javascript', body: lies(pathname.slice(1)) });
-        if (pathname === '/cart/add.js') { s.gesendet += 1; return s.antwort ? route.fulfill(s.antwort) : route.fulfill({ json: { id: 1, items: [] } }); }
+        if (pathname === '/cart/add.js') { s.gesendet += 1; if (s.warten) await s.warten; return s.antwort ? route.fulfill(s.antwort) : route.fulfill({ json: { id: 1, items: [] } }); }
         if (pathname === '/cart.js') return route.fulfill({ json: { items: [], item_count: 0 } });
         return route.fulfill({ status: 404, body: '' });
       });
@@ -185,9 +191,11 @@ for (const [name, typ, executablePath] of BROWSER) {
         await page.locator('[data-rm-b]').nth(1).fill('2');
         await page.locator('[data-rm-l]').nth(1).fill('300');
         const knopf = page.locator('[data-rm-meter]');
+        await knopf.filter({ hasText: '4,00' }).waitFor();
         assert.match(await knopf.textContent(), /^3,50\sm × 4,00\sm übernehmen$/);
         await antippbar(knopf);
         await knopf.click();
+        await knopf.waitFor();
         assert.match(await knopf.textContent(), /^2,00\sm übernehmen$/);
         await knopf.click();
         assert.equal(await knopf.isVisible(), false);
@@ -207,12 +215,57 @@ for (const [name, typ, executablePath] of BROWSER) {
       assert.equal(await page.locator('[data-wunsch-error]').isVisible(), false);
     });
 
+    for (const [art, feld, knopf] of [['rolle', '[data-length-input]', '[data-length-meter]'], ['paket', '[data-rm-b]', '[data-rm-meter]']]) {
+      await fall(`${art}: 350 tippen ohne Aufblitzen, 45 ohne Knopf, 4 nach Pause; Knopf wird angesagt`, art, async ({ page }) => {
+        if (art === 'paket') await page.locator('.tp-rm > summary').click();
+        await page.evaluate((sel) => {
+          const k = document.querySelector(sel);
+          window.sichtbar = 0;
+          new MutationObserver(() => { if (!k.hidden) window.sichtbar += 1; }).observe(k, { attributes: true, childList: true });
+        }, knopf);
+        await page.locator(feld).pressSequentially('350', { delay: 60 });
+        await page.waitForTimeout(900);
+        await page.locator(feld).fill('45');
+        await page.waitForTimeout(900);
+        assert.equal(await page.evaluate(() => window.sichtbar), 0);
+        await page.locator(feld).fill('4');
+        await page.locator(knopf).waitFor();
+        assert.match(await page.locator(knopf).textContent(), /^4,00\sm übernehmen$/);
+        // Der Bereich steht schon vor dem Knopf im Baum, sonst sagt ihn niemand an.
+        assert.equal(await page.locator(knopf).evaluate((k) => k.parentElement.getAttribute('aria-live') === 'polite' && !k.parentElement.hidden), true);
+      });
+    }
+
     const WEGE = {
       rolle: { knopf: '.tp-rwc-cta', feld: '[data-length-input]', ausfuellen: (page) => page.locator('[data-length-input]').fill('420'), grund: '[data-cta-hint]' },
       matte: { knopf: '[data-cta]', feld: '[data-laenge]', grund: '[data-cta] + p', ausfuellen: async (page) => { await page.locator('[data-breite]').fill('60'); await page.locator('[data-laenge]').fill('90'); await page.locator('[data-laenge]').blur(); } },
     };
     const ANTWORTEN = { 429: [{ status: 429, json: {} }, 'Nicht hinzugefügt – erneut versuchen'], 422: [{ status: 422, json: { status: 422, description: 'Nur 3 auf Lager.' } }, 'Nicht hinzugefügt'] };
     for (const [art, W] of Object.entries(WEGE)) {
+      for (const eingabe of ['', '5']) {
+        await fall(`${art}: Feld waehrend des Sendens auf "${eingabe}" gesetzt, der Schritttext geht vor`, art, async (s) => {
+          const { page } = s;
+          let weiter;
+          s.warten = new Promise((r) => { weiter = r; });
+          await W.ausfuellen(page);
+          const unterwegs = page.waitForRequest('**/cart/add.js');
+          await page.locator(W.knopf).click();
+          await unterwegs;
+          await page.locator(W.feld).fill(eingabe);
+          await page.locator(W.feld).blur();
+          const antwort = page.waitForResponse('**/cart/add.js');
+          weiter();
+          await antwort;
+          await page.waitForFunction((sel) => document.querySelector(sel).textContent !== 'Wird hinzugefügt …' || document.querySelector(sel).hidden, W.knopf);
+          await page.waitForTimeout(400);
+          const text = await page.locator('main').innerText();
+          assert.doesNotMatch(text, /Nicht hinzugefügt|Nur 3 auf Lager/);
+          // Der Konfigurator verbirgt den Kaufknopf dann; seinen Hinweisknopf hat die Attrappe nicht.
+          if (art === 'matte') assert.equal(await page.locator(W.knopf).isVisible(), false);
+          else assert.match(text, eingabe ? /Bitte Länge prüfen/ : /Bitte Länge eingeben/);
+          assert.equal(await page.locator(W.knopf).evaluate((k) => k.classList.contains('is-error')), false);
+        }, { antwort: ANTWORTEN[422][0] });
+      }
       for (const [status, [antwort, text]] of Object.entries(ANTWORTEN)) {
         await fall(`${art}, ${status}: Meldung bleibt, Knopf ist frei, der naechste Tipp sendet`, art, async (s) => {
           const { page } = s;

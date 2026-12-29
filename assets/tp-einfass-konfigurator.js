@@ -2110,10 +2110,12 @@
           cta.setAttribute('aria-busy', 'false');
           var grund = err && err.grund;
           rechnen(); // Knopf wieder frei, mit dem Stand der Felder
+          if (err && err.knopf) warenkorb.hidden = false;
+          // Waehrend des Sendens geleert oder ungueltig geworden: Der naechste Schritt geht vor.
+          if (!stand || cta.disabled) return;
           cta.textContent = grund ? err.knopf || 'Nicht hinzugefügt' : 'Nicht hinzugefügt – erneut versuchen';
           cta.classList.add('is-error');
           if (grund) grundZeigen(cta, grund);
-          if (err && err.knopf) warenkorb.hidden = false;
           fehlerSteht = true;
         });
     }
