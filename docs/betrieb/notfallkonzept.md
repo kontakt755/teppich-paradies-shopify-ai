@@ -24,6 +24,7 @@ auf einem neuen Mac wieder anlaufen. Geheimnisse stehen nie hier.
 | Rolle | Aufgabe im Notfall |
 |---|---|
 | Inhaber | entscheidet, meldet an (Passwort/Code), holt den Schlüssel aus dem Tresor |
+| Vertretung: Mitarbeiter Technik | vertritt den Inhaber bei Urlaub oder Krankheit in allen drei Punkten: entscheiden, anmelden, Schlüssel aus dem Tresor holen (Entscheidung Inhaber 29.12.2026) |
 | Technik (Mitarbeiter Shop & Technik, Claude-Sitzung) | diagnostiziert, bereitet vor, stellt Dienste wieder her |
 
 ## Szenario 1: Der Mac fällt aus (Defekt, Diebstahl, Wasser, Totalverlust)
