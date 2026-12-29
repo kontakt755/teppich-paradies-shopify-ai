@@ -828,10 +828,15 @@ export function vorpruefung(abgleich, status = {}, jetzt = new Date(), opt = {})
  * ohne erfolgreichen Lauf gelten als Ausfall - auch fuer einen eingerichteten Dienst, der nie
  * gestartet ist, und fuer einen, der sich meldet, aber jedes Mal uebersprungen wird.
  */
-/** [Dienstname, Titel, stummNachMin] der Dienste, deren Plist ueber dienst-status.mjs startet. */
+/**
+ * [Dienstname, Titel, stummNachMin, Zusatz?] der Dienste, deren Plist ueber dienst-status.mjs startet. Zusatz
+ * `{ erstNachLauf: true }` fuer nachtraeglich gehuellte Dienste (23.12.2026): ihre alte Plist ohne Huelle liegt schon
+ * auf dem Mac, bis `dienste-einrichten.sh --erfolgsmeldung` laeuft - bis zum ersten Status nicht als stumm melden.
+ */
 export const DIENST_HUELLEN = Object.freeze([
   ['abwesenheit', 'Bestellungen bei Abwesenheit nachsenden (halbstündlich)', 180],
   ['angebote', 'Angebote-Abgleich (täglich)', 3_000],
+  ['betriebskennzahlen', 'Betriebskennzahlen (täglich)', 3_000, { erstNachLauf: true }],
   ['auslauf', 'Auslauf-Prüfung (montags)', 11_520],
   ['ausschreibungen', 'Ausschreibungen suchen (montags)', 11_520],
   ['belege-eingang', 'Belege-Eingang (Dropbox, halbstündlich)', 180],
@@ -844,6 +849,9 @@ export const DIENST_HUELLEN = Object.freeze([
   ['nachziehen', 'Dienst-Checkout nachziehen', 60],
   ['postfach-zustellung', 'Zustellung kontakt@ → verkauf@ (zweimal täglich)', 3_000],
   ['preisfilter', 'Preisfilter Teppichboden', 180],
+  // Beleg fuer den 30-Tage-Tiefstpreis (§ 11 PAngV): faellt er aus, bekommt der Beleg Luecken.
+  ['preisverlauf', 'Preisverlauf (30-Tage-Tiefstpreis, täglich)', 3_000, { erstNachLauf: true }],
+  ['shopwache', 'Shop-Wache (stündlich)', 180, { erstNachLauf: true }],
   // Taeglich auch am Wochenende, nach einem Neustart sofort (RunAtLoad): normal 24 Std. Abstand, bei der Zeitumstellung 25,
   // ausser Haus bis 24 Std. 45 Min. (Warten auf den Upload). 26 Std. ohne Erfolg = eine Nacht fehlt (NOTFALL R5, vorher 50 Std.).
   ['sicherung', 'Datensicherung (täglich)', 1_560],
@@ -887,9 +895,15 @@ export const STATUS_DATEIEN = Object.freeze([
   { id: 'fahrten', datei: 'fahrten/status.json', titel: 'GPS-Fahrten abrufen (täglich)', label: 'net.teppich-paradies.fahrten', fenster: null, stummNachMin: 3_000 },
   // Getaktete Dienste ohne eigenen Routinen-Status: die Huelle operations/scripts/dienst-status.mjs schreibt nach
   // jedem Lauf, ob er sauber endete. Stumm nach gut zwei Takten (Wochenende bei Mo-Sa-Diensten eingerechnet).
-  ...DIENST_HUELLEN.map(([name, titel, stummNachMin]) => ({
+  ...DIENST_HUELLEN.map(([name, titel, stummNachMin, zusatz = {}]) => ({
     id: `dienst-${name}`, datei: `dienste/${name}.json`, titel, label: `net.teppich-paradies.${name}`, fenster: null, stummNachMin,
+    ...(zusatz.erstNachLauf ? { erstNachLauf: true } : {}),
   })),
+  // Social-Zentrale (Vorlagen und Einrichten unter social/): Huelle wie oben, Plist aus social/launchagents.
+  { id: 'dienst-social-lauf', datei: 'dienste/social-lauf.json', titel: 'Social: Tageslauf (täglich)', label: 'net.teppich-paradies.social-lauf', fenster: null, stummNachMin: 3_000, erstNachLauf: true },
+  { id: 'dienst-social-takt', datei: 'dienste/social-takt.json', titel: 'Social: Takt (alle 15 Minuten)', label: 'net.teppich-paradies.social-takt', fenster: null, stummNachMin: 60, erstNachLauf: true },
+  // Dauerdienst ohne Takt: schreibt alle 10 Minuten ein Lebenszeichen (scripts/ki-bruecke.mjs).
+  { id: 'ki-bruecke', datei: 'ki-bruecke/status.json', titel: 'KI-Brücke Codex → Claude', label: 'net.teppich-paradies.ki-bruecke', fenster: null, stummNachMin: 60, erstNachLauf: true },
 ]);
 
 export function statusPfad(privat, id) {
@@ -930,6 +944,12 @@ export function schreibStatus(privat, id, neu, jetzt = new Date()) {
 }
 
 /**
+ * Exit-Code eines Dienstes fuer "Lauf sauber, aber etwas gefunden" (dienst-status.mjs --befund). Bewusst nicht 1:
+ * mit 1 endet Node auch bei jedem unbehandelten Fehler, und ein Absturz galt dann als erfolgreicher Lauf.
+ */
+export const EXIT_BEFUND = 10;
+
+/**
  * Fuer /api/shopwache/status: jede eingerichtete Routine mit ihrem letzten Stand. `stumm`:
  * seit `stummNachMin` Minuten im Zeitfenster kein erfolgreicher Lauf (gezaehlt ab dem letzten
  * Erfolg, frueher nicht als ab der Einrichtung) - deckt nie gestartete, haengende und dauernd
@@ -953,7 +973,7 @@ export function routinenStand(privat = privatDir(), { jetzt = new Date(), agents
     liste.push({
       id: def.id, titel: def.titel, ok: s.ok !== false, art: s.art || null,
       meldung: String(s.meldung || '').slice(0, 300), zeit: s.zeit || null, seit: s.seit || null,
-      letzterErfolg: erfolg ? erfolg.toISOString() : null, hinweis,
+      letzterErfolg: erfolg ? erfolg.toISOString() : null, hinweis, befund: s.befund === true,
       stumm, stummSeit: stumm ? bezug.toISOString() : null,
       stummText: stumm ? `${erfolg ? `seit ${stunden} Stunden kein erfolgreicher Lauf` : 'seit der Einrichtung noch kein erfolgreicher Lauf'}${hinweis ? ` (zuletzt: ${hinweis})` : ''}` : null,
     });

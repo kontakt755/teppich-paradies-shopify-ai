@@ -821,8 +821,9 @@ meldet sich nirgends neu an.
 
 `scripts/postfach-zustellung.mjs` vergleicht per Message-ID, was Gmail (kontakt@) laut Label der
 Weiterleitungsfilter („Laden-Test“) an verkauf@ geschickt hat, mit allen IONOS-Ordnern von verkauf@
-(letzte 3 Tage, nur lesend). Exit 0 = alles da, 1 = es fehlt etwas, 2 = Abruf nicht möglich.
-Bei Zeitlimit oder Verbindungsabbruch versucht er den Abruf einmal neu (nie bei abgelehnter Anmeldung); Exit 1 ist kein
+(letzte 3 Tage, nur lesend). Exit 0 = alles da, 10 = es fehlt etwas, 2 = Abruf nicht möglich,
+1 = Absturz.
+Bei Zeitlimit oder Verbindungsabbruch versucht er den Abruf einmal neu (nie bei abgelehnter Anmeldung); Exit 10 ist kein
 Defekt des Dienstes, sondern die Meldung selbst und bleibt, bis die Mail (oder ihre „Fwd:“-Kopie) in verkauf@ liegt,
 höchstens aber 14 Tage ab der ersten Meldung (`MERK_TAGE`); dann endet sie mit einer Zeile im Protokoll.
 
@@ -830,13 +831,13 @@ höchstens aber 14 Tage ab der ersten Meldung (`MERK_TAGE`); dann endet sie mit 
   wenn es aus dem 3-Tage-Fenster fällt. Fehlt die Datei oder ist sie kaputt, gilt nur das Fenster. Läufe mit `--tage` oder
   `--lieferanten` lassen sie unberührt. Scheitert der Abruf mit dem dafür erweiterten Suchfenster, nimmt der zweite Versuch
   nur die 3 Tage und lässt die Datei, wie sie ist.
-- Der Dienst kann deshalb bis zu 14 Tage rot bleiben. Wurde eine angekommene Mail in verkauf@ endgültig gelöscht, gilt sie
+- Der Befund kann deshalb bis zu 14 Tage stehen bleiben. Wurde eine angekommene Mail in verkauf@ endgültig gelöscht, gilt sie
   als fehlend; dann ihren Eintrag von Hand aus der Liste `offen` in dieser Datei nehmen (wirkt erst, wenn die Mail älter
   als 3 Tage ist, vorher wird sie neu eingetragen).
 - Dienst: Vorlage `launchagents/net.teppich-paradies.postfach-zustellung.plist.vorlage` (8:10 und 17:10),
   Einrichten mit `bash operations/scripts/dienste-einrichten.sh --postfach-zustellung`, läuft aus
   `~/tp-dashboard` über die Hülle `dienst-status.mjs`. Protokoll: `~/Library/Logs/teppich-paradies-postfach-zustellung.log`.
-- Meldung: Fehlt eine Mail, endet der Lauf rot; das Control Center zeigt „Mac-Dienst gestört“ mit der
+- Meldung: Fehlt eine Mail, zeigt das Control Center gelb „Zustellung …: Befund“ mit der
   Zeile „N Weiterleitung(en) fehlen bei verkauf@, z. B. …“. Den vollen Bericht gibt der Befehl selbst aus:
   `npm run -s postfach:zustellung`.
 - Nachgeleitete Kopien („Fwd:“ von kontakt@ mit gleichem Betreff und Belegnummer) zählen als angekommen und stehen im
@@ -1039,6 +1040,17 @@ bestellt nichts, ändert nichts in Shopify, Lexware oder Gmail.
   ein Anlass, sondern eine Zeile im Tagesbericht; gestört gilt ein Dienst erst nach zwei Fehlläufen
   (`sekretaer/dienst-zustand.json`). Steht der ganze Mac, meldet das der externe Herzschlag. Schlüssel sind stabil
   (`zuletzt.json`: `gesehen`, `zeilen`, `slots`, `bestellungenSeit`).
+- **Technik-Alarm (seit 23.12.2026, `lib/technik-alarm.mjs`):** eigener Weg neben dem Bericht, im selben stündlichen
+  Lauf. Bleibt ein wichtiger Dienst (`WICHTIGE_DIENSTE`: Sync, Sicherung, Sicherung außer Haus, Postfach-Dienste,
+  Nachsenden bei Abwesenheit, Preisverlauf, Musterautomatik „steht“, Sendungswächter) länger als 3 Stunden gestört
+  oder stumm, geht **eine** Meldung hinaus, beim Ende eine Entwarnung – nur, wenn der Dienst seitdem wirklich wieder
+  erfolgreich lief; fällt er aus der Liste (Plist gelöscht oder neu eingespielt), bleibt es still. Nur an Ladentagen
+  (`ladentage.mjs`) 8–19 Uhr, sonst gesammelt zum nächsten Morgen. **Voreinstellung
+  Mac-Mitteilung am Büro-Mac** (Inhaber 25.12.2026), ohne dass etwas eingestellt werden muss; scheitert sie, versucht es
+  der nächste Lauf. Ändern in `$TP_PRIVAT_DIR/sekretaer/technik-alarm.json` mit einem Wert: `{"empfaenger":"mac"}`,
+  `"inhaber"` (Telegram in den Chat des Inhabers), `"telegram"` mit `"chatId"` (anderer Chat über denselben Bot),
+  `"aus"`. Ist die Datei kaputt, gilt die Voreinstellung, und der Status des Sekretärs nennt den Fehler. Zustand:
+  `sekretaer/technik-alarm-zustand.json`. `--trocken` zeigt, was ginge.
 - **Ton oder leise (seit 16.12.2026):** `sendeTelegram({ …, leise: true })` stellt ohne Ton zu. Leise: Posteingang-Liste
   und -Quittung, Notizbuch-Liste, GEL-Meldungen, Sendungswächter, Neuerungen, Wochenende. Mit Ton: Bericht, SOFORT,
   WhatsApp-Hinweise, Zahlungsfreigabe, Erinnerungen, Antworten auf Fragen. Neue Absender: im Zweifel leise.
@@ -1188,7 +1200,7 @@ fest (Rechte 600, nur Änderungen, Einträge älter als 90 Tage fallen weg).
 
 - `-- --schreiben` trägt die Preise ein, ohne Schalter ist es ein Trockenlauf. `-- --pruefen` vergleicht bei jeder
   laufenden oder geplanten Aktion (Metaobjekt `tp_aktion` mit Kollektion) den Variantenpreis mit dem Tiefstpreis der
-  letzten 30 Tage. Exit 1 = Bezugspreis zu hoch, 2 = nicht lesbar.
+  letzten 30 Tage. Exit 10 = Bezugspreis zu hoch, 2 = nicht lesbar, 1 = Absturz.
 - **Belegt erst 30 Tage nach dem ersten Lauf** (erster Lauf 15.12.2026, belegt ab 14.01.2027): davor meldet die Prüfung
   „noch nicht belegbar“, nie „in Ordnung“. Ein Preis, der höher ist als der bisher bekannte Tiefstpreis, wird schon
   vorher als „zu hoch“ gemeldet. Neue Varianten sind sofort belegt.

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  pruefeAuftrag, argvFuer, warteschlange, warteschlangeSichern, durchlauf, rueckmelden, verwaisteAnnahmen, auftragAusArgumenten, MAX_BYTES,
+  pruefeAuftrag, argvFuer, warteschlange, warteschlangeSichern, durchlauf, rueckmelden, verwaisteAnnahmen, auftragAusArgumenten, MAX_BYTES, lebenszeichen,
 } from '../../scripts/ki-bruecke.mjs';
 import { schreiben, ergebnisPfad } from '../../scripts/ki-auftraege.mjs';
 
@@ -152,4 +152,14 @@ test('verwaisteAnnahmen: Dienst starb nach der Annahme - der Aufrufer bekommt ei
   verwaisteAnnahmen(dir, reg, Date.now() + 200000);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'job-z.zustand.json'), 'utf8')).auftrag, ID);
   assert.ok(!fs.existsSync(path.join(dir, 'job-z.antwort.json')), 'Auftrag laeuft, die Antwort kommt mit dem Ende');
+});
+
+test('Lebenszeichen: ok ohne Fehler, sonst rot mit fester Art; Status-id ist bekannt', async () => {
+  const { STATUS_DATEIEN } = await import('../../operations/lib/routinen.mjs');
+  assert.ok(STATUS_DATEIEN.some(s => s.id === 'ki-bruecke' && s.label === 'net.teppich-paradies.ki-bruecke'));
+  assert.deepEqual(lebenszeichen(null), { ok: true, art: null, meldung: 'bereit' });
+  const rot = lebenszeichen(new Error('EACCES /tmp/geheim'));
+  assert.equal(rot.ok, false);
+  assert.equal(rot.art, 'durchlauf');
+  assert.ok(!rot.meldung.includes('geheim'), 'kein freier Fehlertext im Status');
 });

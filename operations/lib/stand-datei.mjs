@@ -17,7 +17,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { berlinZeit, routinenStand } from './routinen.mjs';
-import { bewerteBestellungen, schreibeDatei } from './sekretaer.mjs';
+import { bewerteBestellungen, schreibeDatei, entprelle } from './sekretaer.mjs';
 import { leseBestellExportMitStand } from './einkauf-offen.mjs';
 import { fuehreZusammen as fuehreAusschreibungenZusammen } from '../../docs/ai-dashboard/lib/ausschreibungen.mjs';
 
@@ -164,13 +164,46 @@ export async function sammle({ privat, jetzt = new Date(), home, agentsDir }, de
 const abschnitt = (name, zeilen) => ({ name, zeilen });
 const nichtLesbar = name => abschnitt(name, ['Quelle nicht lesbar.']);
 
-function dienstAbschnitt(q, zeiten) {
+/**
+ * Entprellung wie beim Sekretaer (`entprelle` in sekretaer.mjs, 23.12.2026): ein einzelner Fehllauf ist noch keine
+ * Stoerung - der Preisfilter fiel z. B. um 16:09 einmal wegen Drosselung aus und lief 17:09 wieder, STAND.md meldete
+ * dazwischen "gestört". `vorher` = gemerkter Stand der Stand-Datei (eigene Datei, nicht die des Sekretaers).
+ * @returns {{ zustand, kurz: Set<string> }} kurz = ids mit ok:false, die noch keine Stoerung sind
+ */
+export const dienstZustandPfad = privat => path.join(privat, 'stand-datei', 'dienst-zustand.json');
+export function leseDienstZustand(privat) {
+  try {
+    const z = JSON.parse(fs.readFileSync(dienstZustandPfad(privat), 'utf8'));
+    return z && typeof z === 'object' && !Array.isArray(z) ? z : {};
+  } catch { return {}; }
+}
+
+export function entprelleDienste(dienste, vorher = {}, jetzt = new Date()) {
+  const zustand = {};
+  const kurz = new Set();
+  for (const r of Array.isArray(dienste) ? dienste : []) {
+    if (r?.ok !== false) continue;
+    // Ohne eigenen Merker zaehlt der Beginn laut Status (`seit` = Wechsel auf ok:false): eine alte Stoerung ist sofort eine.
+    const merker = vorher?.[r.id] || (r.seit && Number.isFinite(Date.parse(r.seit)) ? { seit: r.seit, laeufe: 0, zeit: null } : undefined);
+    const e = entprelle(r, merker, jetzt);
+    zustand[r.id] = e.eintrag;
+    if (!e.gestoert) kurz.add(r.id);
+  }
+  return { zustand, kurz };
+}
+
+function dienstAbschnitt(q, zeiten, kurz = new Set()) {
   const name = 'Quellen und Dienste';
   if (q.fehler) return nichtLesbar(name);
   const zeilen = [];
   for (const r of (Array.isArray(q.daten) ? q.daten : [])) {
     if (DIENSTE_UEBERSPRINGEN.has(r.id)) continue;
     const erfolg = zeitText(r.letzterErfolg);
+    if (r.ok === false && kurz.has(r.id)) {
+      // Kein Datum in der Werkbank-Fassung: ein Aussetzer soll keinen Commit ausloesen.
+      zeilen.push(`- ${String(r.titel ?? r.id).replace(/\s+/g, ' ').slice(0, 80)}: ok, ein Fehllauf (noch keine Störung)${zeiten ? `, letzter Erfolg: ${erfolg || 'unbekannt'}` : ''}`);
+      continue;
+    }
     const teile = [r.ok === false ? 'gestört' : 'ok'];
     if (r.ok === false) teile.push(`Art: ${ART.test(r.art || '') ? r.art : 'unbekannt'}`);
     if (r.stumm) teile.push('veraltet');
@@ -237,9 +270,9 @@ function skillAbschnitt(q) {
 /**
  * Alle Abschnitte ausser Kopf (Titel, Version, Zeit); `zeiten: false` ist die Werkbank-Fassung ohne Uhrzeiten bei gesunden Diensten.
  * Grundlage von Pruefung und Inhalts-Vergleich. */
-export function baueAbschnitte(sammlung, { jetzt = new Date(), zeiten = true } = {}) {
+export function baueAbschnitte(sammlung, { jetzt = new Date(), zeiten = true, kurz = new Set() } = {}) {
   return [
-    dienstAbschnitt(sammlung.dienste, zeiten),
+    dienstAbschnitt(sammlung.dienste, zeiten, kurz),
     bestellAbschnitt(sammlung.bestellungen, jetzt),
     ausschreibungAbschnitt(sammlung.ausschreibungen, jetzt),
     freigabeAbschnitt(sammlung.freigaben),
