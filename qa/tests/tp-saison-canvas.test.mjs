@@ -128,12 +128,12 @@ function takten({ hz = 60, sekunden = 2, verdeckt = false, ruhig = false, datei 
   const canvas = () => { const g = kontext(); return { getContext: () => g, style: {}, width: 0, height: 0 }; };
   const kasten = { left: 0, top: 0, width: 390, height: 50, right: 390, bottom: 50 };
   const knoten = { clientWidth: 390, clientHeight: 50, offsetHeight: 50, getBoundingClientRect: () => kasten, querySelector: () => ({ appendChild() {} }), querySelectorAll: () => [], appendChild() {}, insertBefore() {}, classList: { add() {}, contains: () => false } };
-  let rafs = [], zeit = 0, idle = [], ladenHoerer = [];
+  let rafs = [], rufNr = 0, zeit = 0, idle = [], ladenHoerer = [];
   const sichtHoerer = [];
   class Beobachter { constructor(f) { this.f = f; } observe() { sichtHoerer.push(this.f); } }
   const fenster = {
     matchMedia: (q) => ({ matches: ruhig && /reduced-motion/.test(q), addEventListener() {} }), devicePixelRatio: 2, performance,
-    requestAnimationFrame: (f) => { rafs.push(f); return rafs.length; }, cancelAnimationFrame() {},
+    requestAnimationFrame: (f) => { rafs.push({ nr: ++rufNr, f }); return rufNr; }, cancelAnimationFrame: (nr) => { rafs = rafs.filter((r) => r.nr !== nr); },
     requestIdleCallback: (f) => { idle.push(f); return 1; },
     addEventListener: (t, f) => { if (t === 'load') ladenHoerer.push(f); },
     ResizeObserver: Beobachter, IntersectionObserver: Beobachter, setTimeout,
@@ -161,7 +161,7 @@ function takten({ hz = 60, sekunden = 2, verdeckt = false, ruhig = false, datei 
   for (zeit = schritt; zeit <= sekunden * 1000; zeit += schritt) {
     const jetzt = rafs.splice(0);
     const vorher = e ? e.T : 0;
-    jetzt.forEach((f) => f(zeit));
+    jetzt.forEach((r) => r.f(zeit));
     if (e && e.T !== vorher) bilder += 1;
   }
   return { vorLaden, nachLadenVorLeerlauf, bilder: bilder / sekunden, vergangen: e ? e.T - t0 : 0, offen: rafs.length };
@@ -183,6 +183,24 @@ test('Saison-Leiste: kein Zeichnen im verdeckten Tab und bei "Bewegung reduziere
     assert.equal(r.bilder, 0, `${JSON.stringify(lage)}: ${r.bilder} Bilder je Sekunde`);
     assert.equal(r.offen, 0, `${JSON.stringify(lage)}: Bildanforderung offen`);
   }
+});
+
+// Inhaber 29.12.2026: Bewegung, die laenger als 5 Sekunden laeuft, braucht einen Stopp (WCAG 2.2.2).
+test('Saison-Leiste: nach 5 Sekunden steht das Bild, in jeder Saison', () => {
+  for (const szene of szenen) {
+    const r = takten({ sekunden: 12, szene });
+    assert.ok(r.vergangen > 4.8 && r.vergangen < 5.1, `${szene}: ${r.vergangen.toFixed(2)} s bewegt`);
+    assert.equal(r.offen, 0, `${szene}: es wird weiter gezeichnet`);
+  }
+});
+
+test('Saison-Hauch (Startseite): haelt nach derselben Zeit an und startet nicht neu', () => {
+  const dauer = (d) => Number(/DAUER_MS = (\d+)/.exec(lies(d))?.[1]);
+  assert.equal(dauer('assets/tp-saison.js'), 5000);
+  assert.equal(dauer('assets/tp-saison-hauch.js'), 5000);
+  const q = lies('assets/tp-saison-hauch.js');
+  assert.match(q, /if \(bewegt >= DAUER_MS\) takt\(\)/);
+  assert.match(q, /var an = los && [^;]*bewegt < DAUER_MS;/);
 });
 
 test('Saison-Hauch (Startseite): gleiche Bremse wie die Leiste', () => {

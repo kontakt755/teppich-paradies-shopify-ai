@@ -17,8 +17,8 @@
   Preise: Der Variantenpreis von Teppichboden ist der Preis je m² (bei
   custom.preis_pro_001_qm je 0,01 m²). Der Preisrahmen ist eine Stufe je m²
   (Shopify-Preisfilter, wie der Preis auf den Karten). Mit Raumgroesse rechnet
-  raumWege() beide Wege mit den Regeln des Rollenware-Rechners
-  (TPRollwareArt): von der Rolle (volle Rollenbreite, Rest schneidet der
+  raumWege() beide Wege wie die Raumhilfe der Produktseite (TPRaummass, mit
+  deren Zugabe) und den Regeln des Rollenware-Rechners (TPRollwareArt): von der Rolle (volle Rollenbreite, Rest schneidet der
   Kunde ab) und genau zugeschnitten (Raummass nur ueber eine erlaubte
   Wunschmass-Variante und nur bis Rolle minus Zugabe), Mindestlaenge,
   Abrechnung auf volle m². Das Ergebnis ist ausdruecklich ein ca.-Preis -
@@ -125,19 +125,21 @@
 
   // Ungefaehr abgerechnete Flaeche fuer einen Raum aCm x bCm von der Rolle:
   // die schmalste uebliche Rolle (4 oder 5 m), die quer passt, mal die andere
-  // Seite. Breiter als 5 m: die Raumflaeche (dann mit Naht). Nur fuer den
+  // Seite samt Zugabe, auf volle m² wie abgerechnet. Breiter als 5 m: die
+  // Raumflaeche samt Zugabe (dann mit Naht). Nur fuer den
   // ca.-Betrag am Preisrahmen; je Produkt rechnet raumWege() genau.
   function rollenFlaeche(aCm, bCm) {
     if (!(aCm > 0) || !(bCm > 0)) return null;
+    var z = root.TPRaummass.ZUGABE_CM;
     var best = 0;
     [[aCm, bCm], [bCm, aCm]].forEach(function (lage) {
       [400, 500].forEach(function (rolle) {
         if (rolle + EPS < lage[0]) return;
-        var qm = (rolle * lage[1]) / 10000;
+        var qm = (rolle * (lage[1] + z)) / 10000;
         if (!best || qm < best) best = qm;
       });
     });
-    return best || (aCm * bCm) / 10000;
+    return Math.ceil((best || (Math.max(aCm, bCm) * (Math.min(aCm, bCm) + z)) / 10000) - EPS);
   }
 
   // ca.-Betrag fuer eine Preisstufe und eine Flaeche, auf 10 EUR gerundet.
@@ -146,13 +148,18 @@
     return Math.round((proQmEuro * qm) / 10) * 10;
   }
 
-  // Alle Wege, einen Raum aCm x bCm aus diesem Produkt zu decken. Beide Lagen
-  // werden probiert (Raumbreite quer zur Rolle oder die Laenge). Je Weg:
-  // { art: 'meterware'|'raummass', rolle, quer, laenge, qm, betrag, naht,
-  // bahnen }, mit Naht zusaetzlich gesamt (bestellte Laenge aller Bahnen,
-  // laenge ist dann je Bahn). Leer, wenn das Produkt keine Rollenbreiten hat.
+  // Alle Wege, einen Raum aCm x bCm aus diesem Produkt zu decken - dieselben
+  // Vorschlaege wie die Raumhilfe der Produktseite (TPRaummass.rolleVorschlag),
+  // also mit deren Zugabe (ZUGABE_CM) und bei Dielenoptik (produkt.dielen) in
+  // derselben Laufrichtung. Je Weg: { art: 'meterware'|'raummass', rolle, quer,
+  // laenge (mit Zugabe), zugabe, qm, betrag, naht, bahnen }, mit Naht
+  // zusaetzlich gesamt (bestellte Laenge aller Bahnen, laenge ist dann je Bahn)
+  // und breiten (Rollenbreite je Bahn). Guenstigster zuerst; leer, wenn das
+  // Produkt keine Rollenbreiten hat.
   function raumKandidaten(produkt, aCm, bCm) {
     if (!produkt || !(aCm > 0) || !(bCm > 0)) return [];
+    var RM = root.TPRaummass;
+    var z = RM.ZUGABE_CM;
     var vars = (produkt.variants || []).filter(function (v) { return v && v.available === true; });
     var wIdx = ART.findWidthOption(produkt.options);
     if (wIdx < 0) return [];
@@ -166,6 +173,7 @@
       return cmExact ? Math.round(qm * 100 + EPS) / 100 : Math.ceil(qm - EPS);
     }
     var breiten = ART.numericWidths(vars, wIdx);
+    if (!breiten.length) return [];
     function rate(rolle) {
       var best = 0;
       vars.forEach(function (v) {
@@ -184,41 +192,63 @@
       var r = qmPreis(v);
       if (r > 0 && (!wunsch || r < wunsch)) wunsch = r;
     });
-    var lagen = [[aCm, bCm], [bCm, aCm]];
-    var kandidaten = [];
-    lagen.forEach(function (lage) {
-      var quer = lage[0];
-      var laenge = ART.mitMindestlaenge(lage[1], produkt.min_cm).cm;
-      breiten.forEach(function (rolle) {
-        if (rolle + EPS < quer) return;
-        var r = rate(rolle);
-        if (!(r > 0)) return;
-        var qm = abgerechnet((rolle * laenge) / 10000);
-        kandidaten.push({ art: 'meterware', rolle: rolle, quer: quer, laenge: laenge, qm: qm, betrag: qm * r, naht: false, bahnen: 1 });
-      });
-      if (wunsch > 0 && quer <= ART.maxRaumBreite(breiten) + EPS) {
-        var qmRaum = abgerechnet((quer * laenge) / 10000);
-        kandidaten.push({ art: 'raummass', rolle: ART.rolleFuer(quer, breiten), quer: quer, laenge: laenge, qm: qmRaum, betrag: qmRaum * wunsch, naht: false, bahnen: 1 });
-      }
-    });
-    // Breiter als jede Rolle: Bahnen nebeneinander, mit Naht - grobe Naeherung.
-    // Die Bahnen kommen am Stueck von der Rolle (eine Laenge im Rechner, vor
-    // Ort geteilt): Mindestlaenge und Rundung gelten fuer die Gesamtlaenge,
-    // nicht je Bahn - 2 x 4 m bei 8 m Mindestlaenge sind 8 m, nicht 2 x 8 m.
-    if (!kandidaten.length && breiten.length) {
-      var rmax = breiten[breiten.length - 1];
-      var rm = rate(rmax);
-      if (rm > 0) {
-        lagen.forEach(function (lage) {
-          var bahnen = Math.ceil(lage[0] / rmax - EPS);
-          var gesamt = ART.mitMindestlaenge(bahnen * lage[1], produkt.min_cm).cm;
-          var qm = abgerechnet((rmax * gesamt) / 10000);
-          kandidaten.push({ art: 'meterware', rolle: rmax, quer: lage[0], laenge: lage[1], gesamt: gesamt, qm: qm, betrag: qm * rm, naht: true, bahnen: bahnen });
-        });
-      }
+    function preis(art, breite, laenge) {
+      return abgerechnet((breite * laenge) / 10000) * (art === 'raum' ? wunsch : rate(breite));
     }
-    kandidaten.sort(function (x, y) { return x.betrag - y.betrag || x.qm - y.qm; });
-    return kandidaten;
+    function cent(n) { return Math.round(n * 100) / 100; }
+    function vorschlag(richtung) {
+      return RM.rolleVorschlag({
+        breite: bCm, laenge: aCm, rollen: breiten, raum: wunsch > 0, maxRaum: ART.maxRaumBreite(breiten),
+        // Laengengrenzen wie im Rechner (mindestens 1 m, hoechstens 50 m).
+        minLaenge: Math.max(Number(produkt.min_cm) || 0, 100), maxLaenge: 5000,
+        preis: preis, richtung: richtung
+      });
+    }
+    var v;
+    if (produkt.dielen) {
+      // Wie zeigeMuster() der Raumhilfe: Dielen entlang der laengeren Seite,
+      // quer dazu nur, wenn es laengs kein Stueck gibt.
+      var laengs = vorschlag(RM.autoRichtung(bCm, aCm));
+      var quer = vorschlag(RM.autoRichtung(bCm, aCm) === 'laenge' ? 'breite' : 'laenge');
+      v = laengs.empfohlen || (laengs.zwei && !quer.empfohlen) ? laengs : quer;
+    } else v = vorschlag();
+    var wege = [v.empfohlen, v.alternative].filter(Boolean).map(function (k) {
+      var raum = k.art === 'raum';
+      return {
+        art: raum ? 'raummass' : 'meterware', rolle: raum ? ART.rolleFuer(k.breite, breiten) : k.breite,
+        quer: raum ? k.breite : k.breite - k.reserveQuer, laenge: k.laenge,
+        zugabe: k.angehoben || k.gekuerzt ? 0 : z,
+        qm: abgerechnet((k.breite * k.laenge) / 10000), betrag: cent(k.preis), naht: false, bahnen: 1
+      };
+    });
+    if (wege.length) return wege;
+    // Breiter als jede Rolle: Bahnen nebeneinander, mit Naht. Zwei Stuecke wie
+    // in der Raumhilfe: gleiche Breiten sind eine Bestellzeile ueber die
+    // Gesamtlaenge, verschiedene zwei.
+    function bahnenWeg(rollen, laenge, gesamt) {
+      var gleich = rollen.every(function (w) { return w === rollen[0]; });
+      var stuecke = gleich ? [[rollen[0], gesamt]] : rollen.map(function (w) { return [w, laenge]; });
+      return {
+        art: 'meterware', rolle: rollen[0], breiten: rollen, laenge: laenge, gesamt: gesamt, zugabe: z,
+        qm: stuecke.reduce(function (s, st) { return s + abgerechnet((st[0] * st[1]) / 10000); }, 0),
+        betrag: cent(stuecke.reduce(function (s, st) { return s + preis('meter', st[0], st[1]); }, 0)),
+        naht: true, bahnen: rollen.length
+      };
+    }
+    if (v.zwei) {
+      var st = v.zwei.stuecke;
+      return [bahnenWeg([st[0].breite, st[1].breite], st[0].laenge, 2 * st[0].laenge)];
+    }
+    // Mehr als zwei Bahnen: die Raumhilfe verweist auf die Beratung, hier
+    // bleibt eine grobe Naeherung aus der breitesten Rolle.
+    var rmax = breiten[breiten.length - 1];
+    if (!(rate(rmax) > 0)) return [];
+    return [[aCm, bCm], [bCm, aCm]].map(function (lage) {
+      var n = Math.ceil(lage[0] / rmax - EPS);
+      var rollen = [];
+      while (rollen.length < n) rollen.push(rmax);
+      return bahnenWeg(rollen, lage[1] + z, ART.mitMindestlaenge(n * (lage[1] + z), produkt.min_cm).cm);
+    }).sort(function (x, y) { return x.betrag - y.betrag || x.qm - y.qm; });
   }
 
   // Guenstigster Weg oder null.
@@ -290,12 +320,13 @@
   // Treffer-Ansicht, nur mit lieferbaren Rollenbreiten. Wunschmass bleibt weg:
   // ohne ihn ist der guenstigste Weg hoechstens teurer, der Betrag der Stufe
   // also nie zu niedrig. null ohne Rollenbreiten.
-  function rollenProdukt(paare, minCm, cmExact) {
+  function rollenProdukt(paare, minCm, cmExact, dielen) {
     var vars = (paare || []).filter(function (p) { return Array.isArray(p) && ART.isBreite(p[0]) && Number(p[1]) > 0; })
       .map(function (p) { return { options: [p[0]], price: Number(p[1]), available: true }; });
     if (!vars.length) return null;
     return {
       cm_exact: cmExact === 1,
+      dielen: dielen === 1,
       min_cm: Number(minCm) > 0 ? Number(minCm) : 0,
       options: [{ name: 'Breite', values: vars.map(function (v) { return v.options[0]; }) }],
       variants: vars
@@ -303,7 +334,7 @@
   }
 
   // Ansicht boden-finder-preise: [Handle, Cent je m², m² je Paket, Cent,
-  // Auslauf, bei Rollenware Breiten, Mindestlaenge, je 0,01 m²] je Produkt ->
+  // Auslauf, bei Rollenware Breiten, Mindestlaenge, je 0,01 m², Dielen] je Produkt ->
   // Eintraege; pos = Stelle in der Kollektion.
   function preisEintraege(roh) {
     return (roh || []).filter(Array.isArray).map(function (e, i) {
@@ -313,7 +344,7 @@
         paket: Number(e[2]) > 0 ? Number(e[2]) : 0,
         preis: Number(e[3]) > 0 ? Number(e[3]) / 100 : null,
         auslauf: e[4] === 1,
-        rolle: Number(e[2]) > 0 ? null : rollenProdukt(e[5], e[6], e[7]),
+        rolle: Number(e[2]) > 0 ? null : rollenProdukt(e[5], e[6], e[7], e[8]),
         pos: i
       };
     });
@@ -1363,13 +1394,17 @@
       box.appendChild(el('p', 'tp-bf-raumpreis__kopf', 'Für Ihren Raum ' + meter(raum.laenge) + ' × ' + meter(raum.breite) + ' m'));
       liste.forEach(function (w, i) {
         var best = i === 0 && liste.length > 1;
+        var zugabe = w.zugabe ? 'inkl. ' + w.zugabe + ' cm Zugabe' : '';
         if (w.naht) {
-          zeile(w.bahnen + ' Bahnen mit Naht', 'je ' + rolleText(w.rolle) + ' m breit – bitte beraten lassen', 'ca. ' + euro(w.betrag), best);
+          var gemischt = w.breiten.some(function (b) { return b !== w.rolle; });
+          zeile(w.bahnen + ' Bahnen mit Naht', (gemischt ? w.breiten.map(rolleText).join(' m und ') : 'je ' + rolleText(w.rolle)) + ' m breit, ' +
+            meter(w.laenge) + ' m lang – bitte beraten lassen', 'ca. ' + euro(w.betrag), best);
         } else if (w.art === 'raummass') {
-          zeile('Genau zugeschnitten', meter(w.quer) + ' × ' + meter(w.laenge) + ' m', 'ca. ' + euro(w.betrag), best);
+          zeile('Genau zugeschnitten', meter(w.quer) + ' × ' + meter(w.laenge) + ' m' + (zugabe ? ' – ' + zugabe : ''), 'ca. ' + euro(w.betrag), best);
         } else {
           var rest = w.rolle - w.quer;
-          zeile('Von der Rolle', meter(w.rolle) + ' × ' + meter(w.laenge) + ' m' + (rest > 0 ? ' – ' + rest + ' cm Verschnitt' : ''), 'ca. ' + euro(w.betrag), best);
+          var zusatz = [zugabe, rest > 0 ? rest + ' cm Verschnitt' : ''].filter(Boolean).join(', ');
+          zeile('Von der Rolle', meter(w.rolle) + ' × ' + meter(w.laenge) + ' m' + (zusatz ? ' – ' + zusatz : ''), 'ca. ' + euro(w.betrag), best);
         }
       });
       return box;

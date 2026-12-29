@@ -368,6 +368,7 @@
       var dateien = {
         css: {{ 'tp-boden-finder.css' | asset_url | json }},
         art: {{ 'tp-rollware-art.js' | asset_url | json }},
+        raum: {{ 'tp-raummass.js' | asset_url | json }},
         js: {{ 'tp-boden-finder.js' | asset_url | json }}
       };
       function skript(src) {
@@ -384,7 +385,9 @@
           l.rel = 'stylesheet'; l.href = dateien.css; l.onload = ok; l.onerror = ok;
           document.head.appendChild(l);
         });
-        var js = (window.TPRollwareArt ? Promise.resolve() : skript(dateien.art)).then(function () { return skript(dateien.js); });
+        var js = (window.TPRollwareArt ? Promise.resolve() : skript(dateien.art))
+          .then(function () { return window.TPRaummass ? null : skript(dateien.raum); })
+          .then(function () { return skript(dateien.js); });
         window.tpBfLaden = Promise.all([css, js]);
         window.tpBfLaden.catch(function () { window.tpBfLaden = null; });
         return window.tpBfLaden;

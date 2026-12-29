@@ -5,12 +5,14 @@
      vorn(g, e)       einmal gemalt: Landschaft und grosse Motive
      oben(c, e, dt)   je Bild: Licht, Rauch, Schnee, Blaetter
    e: W, H, T (Sekunden), mob, zonen (frei von Text), ty0/ty1 (Textzeile oben/unten), z (fester Zufall).
+   Haelt nach 5 Sekunden Bewegung an, das Bild bleibt stehen (Inhaber 29.12.2026, WCAG 2.2.2).
    Steht still bei "Bewegung reduzieren", im Hintergrund-Tab und ausserhalb des Bildes.
    Bewegt sich erst nach dem Laden der Seite (im Leerlauf) und hoechstens mit 30 Bildern je Sekunde:
    mit 60 Bildern ab Seitenstart kostete die Leiste am Handy 2,3 bis 3,0 s Hauptthread (Lighthouse 23.12.). */
 (function () {
   var PI2 = Math.PI * 2, RM = matchMedia('(prefers-reduced-motion: reduce)');
   var BILD_MS = 30; /* Mindestabstand zweier Bilder: bei 60 und 120 Hz genau 30 Bilder je Sekunde */
+  var DAUER_MS = 5000; /* so lange bewegt sich ein Banner je Seitenaufruf; Pausen (verdeckt, weggescrollt) zaehlen nicht */
   /* erst nach "load" und im Leerlauf freigeben; bis dahin steht das erste Bild still */
   var geladen = false, wartend = [];
   function nachLaden(f) { if (geladen) f(); else wartend.push(f); }
@@ -103,7 +105,7 @@
     var host = bar.querySelector('.tp-tb__saison'); if (!host) return;
     var cv = document.createElement('canvas'), c = cv.getContext('2d'); if (!c) return;
     host.appendChild(cv);
-    var e = { W: 0, H: 0, T: 0, mob: false, zonen: [], ty0: 0, ty1: 0, D: 1 }, hi, vo, raf = 0, letzt = 0, sicht = true, text = [], stand = '';
+    var e = { W: 0, H: 0, T: 0, mob: false, zonen: [], ty0: 0, ty1: 0, D: 1 }, hi, vo, raf = 0, letzt = 0, bewegt = 0, sicht = true, text = [], stand = '';
     for (var k in HILFE) e[k] = HILFE[k];
 
     /* Hoehe der Schrift selbst, nicht des Kastens: am Handy haben Links groessere Tippflaechen.
@@ -159,10 +161,11 @@
     }
     function lauf(n) {
       raf = requestAnimationFrame(lauf); if (n - letzt < BILD_MS) return; /* hoechstens 30 Bilder je Sekunde */
-      var dt = letzt ? Math.min(.05, (n - letzt) / 1000) : 0; letzt = n; bild(dt);
+      var dt = letzt ? Math.min(.05, (n - letzt) / 1000) : 0; bewegt += letzt ? n - letzt : 0; letzt = n; bild(dt);
+      if (bewegt >= DAUER_MS) takt();
     }
     function takt() {
-      var an = geladen && sicht && !document.hidden && !RM.matches;
+      var an = geladen && sicht && !document.hidden && !RM.matches && bewegt < DAUER_MS;
       if (an && !raf) { letzt = 0; raf = requestAnimationFrame(lauf); } else if (!an && raf) { cancelAnimationFrame(raf); raf = 0; }
     }
     var ro = new ResizeObserver(bauen), liste = bar.querySelector('.tp-tb__list'); ro.observe(bar); if (liste) ro.observe(liste);
