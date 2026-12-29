@@ -454,6 +454,18 @@ for (const [name, typ, executablePath] of BROWSER) {
       assert.equal(await s.page.locator('[name=quantity]').inputValue(), '18');
     });
 
+    await fall('Im Ladefenster getippt, dann zurueck zur ersten Variante: die Hilfe rechnet neu', {}, async (s) => {
+      await s.waehle(80);
+      await tippe(s, '15');
+      await s.waehle(180);
+      s.antworten();
+      await s.fertig(180);
+      await s.ruhe();
+      await s.kauf.tap();
+      await s.bis(() => s.gesendet.length);
+      assert.deepEqual(s.gesendet, ['180 x 10 N180 I180']);
+    });
+
     await fall('Plus im Ladefenster ist kein Tippen: die Hilfe rechnet fuer die neue Bahn', {}, async (s) => {
       await s.waehle(80);
       await s.page.locator('[name=plus]').tap();

@@ -418,7 +418,12 @@
           };
           document.addEventListener('quantity-selector:update', this.onMenge);
           // Noch einmal umgewaehlt: Die getippte Menge galt der vorigen Auswahl.
-          this.onWahl = () => { this.imWechselGetippt = false; };
+          this.onWahl = () => {
+            // Auch loeschen: Sie ist unter der noch geladenen Variante gemerkt, zu der er
+            // vielleicht gerade zurueckgeht.
+            if (this.imWechselGetippt) vonHand.delete(this.id);
+            this.imWechselGetippt = false;
+          };
           document.addEventListener('variant:selected', this.onWahl);
 
           // Am window, damit weder Kaufformular noch Knopf-Animation den Klick vorher sehen.
