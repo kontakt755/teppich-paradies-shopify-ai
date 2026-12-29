@@ -264,7 +264,18 @@
           {%- assign tp_se_thema_klasse = 'tp-se__liste tp-se__liste--chips predictive-search-results__list' -%}
           <ul class="{{ tp_se_thema_klasse }}" role="presentation">
             {%- for tp_se_th in tp_se_thema_k -%}
-              <li ref="resultsItems[]" role="presentation" class="tp-se__item"><a role="option" class="tp-se__chip" data-tp-typ="thema" href="{{ collections[tp_se_th].url }}">{{ collections[tp_se_th].title | escape }}</a></li>
+              {%- liquid
+                assign tp_se_th_url = collections[tp_se_th].url
+                assign tp_se_th_text = collections[tp_se_th].title
+                if forloop.first and tp_se_thema[2] != blank
+                  assign tp_se_th_groesse = 'Ø ' | append: tp_se_thema[2] | append: ' cm'
+                  assign tp_se_th_wert = tp_se_th_groesse | append: ' rund' | url_encode
+                  assign tp_se_th_param = 'filter.v.option.größe' | url_encode
+                  assign tp_se_th_url = tp_se_th_url | append: '?' | append: tp_se_th_param | append: '=' | append: tp_se_th_wert
+                  assign tp_se_th_text = tp_se_th_text | append: ', ' | append: tp_se_th_groesse
+                endif
+              -%}
+              <li ref="resultsItems[]" role="presentation" class="tp-se__item"><a role="option" class="tp-se__chip" data-tp-typ="thema" href="{{ tp_se_th_url }}">{{ tp_se_th_text | escape }}</a></li>
             {%- endfor -%}
           </ul>
         {%- endif -%}

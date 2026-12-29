@@ -1,0 +1,92 @@
+{%- doc -%}
+  Reine Kategorie-Links der festen Suchthemen (2026-12-29): search.results
+  enthaelt keine Kollektionen, "vorwerk", "klickvinyl" oder "parkett" zeigten
+  deshalb nie ihre Kategorie. Die Produkttreffer bleiben, wie Shopify sie liefert.
+  Die Regel gilt nur, wenn jedes Wort bekannt ist: "parkett kleber" und
+  "vorwerk staubsauger" bleiben bei Shopifys Suche.
+
+  Ausgabe, wenn eine Regel greift, sonst nichts:
+    <Kategorie-Handles mit Komma>|<Durchmesser in cm oder leer>
+
+  Aufrufer: snippets/tp-suche-thema.liquid (prueft, ob es die Kategorien mit
+  Produkten gibt)
+
+  @param {string} begriff - Suchbegriff, klein und ohne Umlaute (tp_st_text)
+{%- enddoc -%}
+{%- liquid
+  assign tp_stl_durchmesser = ''
+  assign tp_stl_rein = begriff | replace: '-', ' ' | replace: 'ø', ' ø '
+  assign tp_stl_neu = ''
+  assign tp_stl_erlaubt = ''
+  if tp_stl_rein contains 'vorwerk'
+    assign tp_stl_erlaubt = 'vorwerk,teppich,teppiche,teppichboden,nach,mass'
+    assign tp_stl_neu = 'vorwerk-teppichboden,vorwerk-teppiche-nach-mass'
+    if tp_stl_rein contains 'teppich'
+      unless tp_stl_rein contains 'teppichboden'
+        assign tp_stl_neu = 'vorwerk-teppiche-nach-mass,vorwerk-teppichboden'
+      endunless
+    endif
+  elsif tp_stl_rein contains 'jab' or tp_stl_rein contains 'anstotz'
+    assign tp_stl_erlaubt = 'jab,anstotz,teppich,teppiche,teppichboden,nach,mass'
+    assign tp_stl_neu = 'jab-anstoetz-teppichboden,jab-anstoetz-teppiche-nach-mass'
+    if tp_stl_rein contains 'teppich'
+      unless tp_stl_rein contains 'teppichboden'
+        assign tp_stl_neu = 'jab-anstoetz-teppiche-nach-mass,jab-anstoetz-teppichboden'
+      endunless
+    endif
+  elsif tp_stl_rein contains 'klick'
+    if tp_stl_rein contains 'vinyl'
+      assign tp_stl_erlaubt = 'klickvinyl,klick,vinyl,vinylboden,klickvinylboden,boden'
+      assign tp_stl_neu = 'vinylboden-klickvinyl'
+    endif
+  elsif tp_stl_rein contains 'laminat' or tp_stl_rein contains 'parkett'
+    assign tp_stl_erlaubt = 'laminat,laminatboden,parkett,parkettboden,boden,und'
+    if tp_stl_rein contains 'laminat' and tp_stl_rein contains 'parkett'
+      assign tp_stl_neu = 'laminat-parkett'
+    elsif tp_stl_rein contains 'laminat'
+      assign tp_stl_neu = 'laminat'
+    else
+      assign tp_stl_neu = 'parkett'
+    endif
+  elsif tp_stl_rein contains 'kinderteppich' or tp_stl_rein contains 'waschbar' or tp_stl_rein contains 'rund'
+    assign tp_stl_erlaubt = 'kinderteppich,kinderteppiche,waschbar,waschbare,waschbarer,waschbaren,rund,runde,runder,runden,rundteppich,rundteppiche,teppich,teppiche,ø,cm,durchmesser'
+    if tp_stl_rein contains 'rund'
+      assign tp_stl_neu = tp_stl_neu | append: 'runde-teppiche,'
+    endif
+    if tp_stl_rein contains 'kinderteppich'
+      assign tp_stl_neu = tp_stl_neu | append: 'kinderteppiche,'
+    endif
+    if tp_stl_rein contains 'waschbar'
+      assign tp_stl_neu = tp_stl_neu | append: 'waschbare-teppiche,'
+    endif
+  endif
+  if tp_stl_neu != ''
+    assign tp_stl_erlaubt = tp_stl_erlaubt | split: ','
+    assign tp_stl_zahlen = 0
+    assign tp_stl_passt = true
+    assign tp_stl_woerter = tp_stl_rein | split: ' '
+    for tp_stl_wort in tp_stl_woerter
+      if tp_stl_wort == '' or tp_stl_erlaubt contains tp_stl_wort
+        continue
+      endif
+      assign tp_stl_zahl = tp_stl_wort | remove: 'cm'
+      assign tp_stl_ohne_ziffern = tp_stl_zahl | remove: '0' | remove: '1' | remove: '2' | remove: '3' | remove: '4' | remove: '5' | remove: '6' | remove: '7' | remove: '8' | remove: '9'
+      if tp_stl_rein contains 'rund' and tp_stl_zahl != '' and tp_stl_ohne_ziffern == ''
+        assign tp_stl_durchmesser = tp_stl_zahl
+        assign tp_stl_zahlen = tp_stl_zahlen | plus: 1
+      else
+        assign tp_stl_passt = false
+        break
+      endif
+    endfor
+    # Nur Groessen, deren Filteradresse belegt Treffer hat (gemessen 2026-12-29).
+    # Andere Zahlen fuehren zur Kategorie ohne Filter, zwei Zahlen gar nicht.
+    assign tp_stl_groessen = '80,100,120,160,200' | split: ','
+    unless tp_stl_groessen contains tp_stl_durchmesser
+      assign tp_stl_durchmesser = ''
+    endunless
+    if tp_stl_passt and tp_stl_zahlen < 2
+      echo tp_stl_neu | append: '|' | append: tp_stl_durchmesser
+    endif
+  endif
+-%}

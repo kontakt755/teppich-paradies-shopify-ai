@@ -7,7 +7,7 @@
   Synonyme gibt es in Search & Discovery nicht mehr (von Shopify eingestellt,
   dort stehen nur noch Produktboosts je Produkt), deshalb diese Tabelle.
 
-  Einzige Stelle fuer diese Regeln. Eine neue Regel braucht nur Woerter und Ziel;
+  Einzige Stelle fuer diese Regeln (reine Kategorie-Links: tp-suche-thema-links). Eine neue Regel braucht nur Woerter und Ziel;
   jedes Wort trifft als Teilwort, Grossschreibung und Umlaute sind egal.
   Keine Lieferantennamen und keine fachlich falschen Gleichsetzungen eintragen.
   Liste der Kategorien: erste Kategorie liefert die Produkte, wenn die Regel
@@ -21,6 +21,9 @@
   darin, hoechstens 8. Steht ein Farbwort im Begriff ("flurlaeufer grau"),
   kommen Produkte mit einer Variante in dieser Farbe zuerst
   (snippets/tp-suchfarbe-variante).
+  Nur bei runden Teppichen mit bekanntem Durchmesser folgt ein dritter Teil:
+    <Handles>||<Durchmesser in cm>
+  Die Aufrufer haengen dann den Groessenfilter an den Link der ersten Kategorie.
 
   Aufrufer: snippets/tp-suche-ergebnisse.liquid (Schnellsuche, Dropdown und
   Suchfenster) und sections/search-results.liquid (Ergebnisseite).
@@ -245,6 +248,21 @@
     endif
   endfor
 
+  # Marken, Klickvinyl, Laminat, Parkett, Kinder-, waschbare und runde Teppiche:
+  # nur Kategorie-Links, die Treffer bleiben (tp_st_ohne_produkte).
+  assign tp_st_durchmesser = ''
+  if tp_st_kategorien == ''
+    capture tp_st_links
+      render 'tp-suche-thema-links', begriff: tp_st_text
+    endcapture
+    assign tp_st_links = tp_st_links | strip | split: '|'
+    if tp_st_links.size > 0
+      assign tp_st_kategorien = tp_st_links[0]
+      assign tp_st_durchmesser = tp_st_links[1] | default: ''
+      assign tp_st_ohne_produkte = true
+    endif
+  endif
+
   if tp_st_kategorien != ''
     assign tp_st_k_liste = ''
     assign tp_st_erste = ''
@@ -297,6 +315,9 @@
     endfor
     if tp_st_k_liste != '' or tp_st_ausgabe != ''
       echo tp_st_k_liste | append: '|' | append: tp_st_ausgabe
+      if tp_st_durchmesser != '' and tp_st_erste == 'runde-teppiche'
+        echo '|' | append: tp_st_durchmesser
+      endif
     endif
   endif
 -%}
