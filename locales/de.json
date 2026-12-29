@@ -141,7 +141,7 @@
     "show_all_options": "Alle Optionen anzeigen",
     "open": "Öffnen",
     "back_to": "Zurück zu {{ title }}",
-    "zoom_media": "Medien {{ index }} zoomen"
+    "zoom_media": "Bild {{ index }} vergrößern"
   },
   "content": {
     "reviews": "Reviews",
