@@ -19,6 +19,9 @@ const block = ohneDoc(lies('blocks/tp-card-color-thumbs.liquid'))
 const engine = new Liquid({
   templates: {
     'tp-suchfarbe-variante': ohneDoc(lies('snippets/tp-suchfarbe-variante.liquid')),
+    'tp-groessenfilter-karte': ohneDoc(lies('snippets/tp-groessenfilter-karte.liquid')),
+    'tp-groessenfilter-werte': ohneDoc(lies('snippets/tp-groessenfilter-werte.liquid')),
+    'tp-groessenfilter-variante': ohneDoc(lies('snippets/tp-groessenfilter-variante.liquid')),
     'tp-suchfarbe-gruppen': ohneDoc(lies('snippets/tp-suchfarbe-gruppen.liquid')),
     'tp-farbe-daten': '#c9a227',
     'tp-farbfeld-flach': ohneDoc(lies('snippets/tp-farbfeld-flach.liquid')),
