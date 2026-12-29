@@ -13,8 +13,9 @@
        Größenlinks setzen "Auf Lager" mit, sonst stehen dort auch Teppiche, die
        in dieser Größe ausverkauft sind (2026-12-29: 309 Treffer, 221 lieferbar).
     2. Sonst die nächste Standardgröße (je Seite höchstens 20 cm daneben).
-    3. Zusätzlich die nächste gut bestückte Größe (je Seite höchstens 40 cm
-       daneben), wenn Weg 1 oder 2 nur in eine Größe mit wenigen Teppichen führt:
+    3. Zusätzlich die nächste gut bestückte Größe (beide Seiten zusammen
+       höchstens 50 cm daneben, sonst stünde bei 200 × 200 die 160 × 230),
+       wenn Weg 1 oder 2 nur in eine Größe mit wenigen Teppichen führt:
        200 × 300 hat 3 lieferbare, 200 × 290 daneben 221 (Fund 2026-12-29).
     4. Immer: Teppich nach Maß, dort ist jedes Maß möglich.
   Läuft die Filterliste nicht (Kategorie leer, Filter entfernt), bleibt der
@@ -139,7 +140,7 @@
         assign tp_sm_wert2_kodiert = tp_sm_wert2 | url_encode
         assign tp_sm_url = tp_sm_kat.url | append: '?' | append: tp_sm_param | append: '=' | append: tp_sm_wert1_kodiert | append: '&' | append: tp_sm_param | append: '=' | append: tp_sm_wert2_kodiert | append: '&filter.v.availability=1'
         assign tp_sm_abstand = tp_sm_da | plus: tp_sm_db
-        if tp_sm_gut contains tp_sm_eintrag and tp_sm_abstand < tp_sm_gut_abstand
+        if tp_sm_gut contains tp_sm_eintrag and tp_sm_abstand <= 50 and tp_sm_abstand < tp_sm_gut_abstand
           assign tp_sm_gut_abstand = tp_sm_abstand
           assign tp_sm_gut_url = tp_sm_url
           assign tp_sm_gut_label = tp_sm_la | append: ' × ' | append: tp_sm_lb | append: ' cm'

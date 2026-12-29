@@ -1729,6 +1729,11 @@ Styles `stile/serviceanfragen.css`.
   Produkt“ bleiben abgewiesen. Ein Test gleicht die Betreffe mit dem Theme-Skript und die Felder mit
   `sections/contact-form.liquid` ab. Vor dem 2026-11-28 geprüfte Mails stehen schon in
   `serviceanfragen-postfach.json` und werden nicht erneut gelesen (bei Bedarf von Hand einfügen).
+- **Kontaktseite ohne Thema (seit 2026-12-29):** Nachrichten mit `Id: ContactForm-sample`, aber ohne
+  Produkt und ohne Betreff (oder mit „Allgemeine Anfrage“) hießen vorher „Musteranfrage“. Sie lassen sich
+  jetzt von Hand einfügen (Herkunft „Kontaktseite“). Automatisch übernommen wird nur, was im Text eine
+  Leistung nennt (`leistungAusText()`: Verlegen, Treppe, Aufmaß, Maler); der Rest bleibt wie bisher
+  Sache des Postfachs. Schon geprüfte Mails werden nicht erneut gelesen.
 - **Maß-Konfigurator (seit 2026-11-28):** Anfrageformen („Schablone“, „Skizze“, „Organische Form“
   und jede Form, die ein Produkt nur auf Anfrage anbietet; `blocks/tp-einfass-konfigurator.liquid`)
   schicken keinen Betreff, sondern `Produkt:`, `Farbe:`, `Form:` (beginnt mit dem Namen der Form),
