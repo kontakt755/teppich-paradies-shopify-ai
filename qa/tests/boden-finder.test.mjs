@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 // dann der Finder, der sie benutzt.
 const require = createRequire(import.meta.url);
 require('../../assets/tp-rollware-art.js');
+require('../../assets/tp-raummass.js');
 require('../../assets/tp-boden-finder.js');
 const L = globalThis.TPBodenFinder.logik;
 
@@ -72,29 +73,80 @@ test('Preisstufen aus der Einstellung: sortiert, ohne Doppelte, Dezimalkomma', (
 });
 
 test('ca.-Betrag am Preisrahmen: Rollenbreite eingerechnet, auf 10 EUR gerundet', () => {
-  // 3,5 x 4,2 m: 4-m-Rolle quer zu 3,5 m -> 4,0 x 4,2 = 16,8 m².
-  assert.equal(L.rollenFlaeche(350, 420), 16.8);
-  // 4,5 x 6 m: 5-m-Rolle quer zu 4,5 m -> 5 x 6 = 30 m².
-  assert.equal(L.rollenFlaeche(450, 600), 30);
-  // Breiter als 5 m in beiden Richtungen: Raumflaeche.
-  assert.equal(L.rollenFlaeche(600, 700), 42);
+  // 3,5 x 4,2 m: 4-m-Rolle quer zu 3,5 m -> 4,0 x (4,2 + 0,1 Zugabe) = 17,2 -> 18 m².
+  assert.equal(L.rollenFlaeche(350, 420), 18);
+  // 4,5 x 6 m: 5-m-Rolle quer zu 4,5 m -> 5 x 6,1 = 30,5 -> 31 m².
+  assert.equal(L.rollenFlaeche(450, 600), 31);
+  // Breiter als 5 m in beiden Richtungen: Raumflaeche samt Zugabe, 7 x 6,1 = 42,7.
+  assert.equal(L.rollenFlaeche(600, 700), 43);
   assert.equal(L.stufenBetrag(20, 16.8), 340);
   assert.equal(L.stufenBetrag(30, 30), 900);
   assert.equal(L.stufenBetrag(20, null), null);
 });
 
-test('Raum 4 x 5 m aus 400er-Rolle: 20 m² Meterware', () => {
+test('Raum 4 x 5 m aus 400er-Rolle: 4 x 5,1 m = 21 m² Meterware', () => {
   const p = produkt([['400cm', 3300], ['500cm', 3300], ['Wunschmaß', 4490]]);
   const a = L.raumAngebot(p, 500, 400);
   assert.equal(a.art, 'meterware');
-  assert.equal(a.qm, 20);
-  assert.equal(a.betrag, 660);
+  assert.equal(a.laenge, 510);
+  assert.equal(a.qm, 21);
+  assert.equal(a.betrag, 693);
   assert.equal(a.naht, false);
 });
 
+// Inhaber 29.12.2026: Der Finder nannte fuer 4,5 x 3,8 m ca. 520 EUR (4,0 x 4,5 m),
+// die Produktseite empfahl 400 x 460 cm fuer 549,10 EUR.
+test('Zugabe der Produktseite ist eingerechnet: 4,5 x 3,8 m aus der 4-m-Rolle kostet 549,10 EUR', () => {
+  const p = produkt([['400 cm', 2890]]);
+  const w = L.raumWege(p, 450, 380).meterware;
+  assert.deepEqual([w.rolle, w.laenge, w.quer, w.zugabe, w.betrag], [400, 460, 380, globalThis.TPRaummass.ZUGABE_CM, 549.1]);
+  assert.doesNotMatch(lesen('assets/tp-boden-finder.js'), /ZUGABE_CM\s*=/, 'keine eigene Kopie der Zugabe');
+});
+
+test('Finder und Raumhilfe nennen fuer jeden Raum dasselbe Stueck, denselben Betrag', () => {
+  const RM = globalThis.TPRaummass;
+  const RA = globalThis.TPRollwareArt;
+  const p = produkt([['400cm', 3300], ['500cm', 3500], ['Wunschmaß', 4490]]);
+  const preis = (art, b, l) => Math.ceil(b * l / 10000 - 1e-9) * (art === 'raum' ? 44.9 : b === 400 ? 33 : 35);
+  for (let a = 100; a <= 900; a += 45) for (let b = 100; b <= 700; b += 35) {
+    const v = RM.rolleVorschlag({ breite: b, laenge: a, rollen: [400, 500], raum: true, maxRaum: RA.maxRaumBreite([400, 500]), minLaenge: 100, maxLaenge: 5000, preis });
+    const f = L.raumAngebot(p, a, b);
+    if (v.empfohlen) {
+      assert.equal(f.naht, false);
+      assert.equal(f.betrag, Math.round(v.empfohlen.preis * 100) / 100, `${a} x ${b}`);
+      assert.deepEqual([f.art === 'raummass' ? f.quer : f.rolle, f.laenge], [v.empfohlen.breite, v.empfohlen.laenge], `${a} x ${b}`);
+    } else assert.equal(f.naht, true, `${a} x ${b}`);
+  }
+});
+
+test('Dielenoptik: Laenge laeuft wie in der Raumhilfe entlang der laengeren Seite', () => {
+  const breiten = [['400 cm', 2000], ['500 cm', 2000]];
+  const frei = L.raumWege(produkt(breiten), 480, 290).meterware;
+  assert.deepEqual([frei.rolle, frei.laenge, frei.betrag], [500, 300, 300]);
+  const dielen = L.raumWege(produkt(breiten, { dielen: true }), 480, 290).meterware;
+  assert.deepEqual([dielen.rolle, dielen.laenge, dielen.betrag], [400, 490, 400]);
+  const liste = L.preisEintraege([['a', 2000, 0, 2000, 0, [['400 cm', 2000]], 0, 0, 1], ['b', 2000, 0, 2000, 0, [['400 cm', 2000]], 0, 0, 0]]);
+  assert.deepEqual(liste.map((e) => e.rolle.dielen), [true, false]);
+  // Beide Ansichten melden Dielenoptik nach derselben Regel wie der Rechner.
+  const daten = lesen('sections/tp-boden-finder-daten.liquid');
+  assert.equal(daten.match(/system\.handle == 'holzdekore'/g).length, 2);
+  assert.match(lesen('blocks/tp-rollware-rechner.liquid'), /tp_rc_optik\.system\.handle == 'holzdekore'/);
+});
+
+test('Zwei verschieden breite Bahnen: beide Breiten, je Stueck gerundet wie in der Raumhilfe', () => {
+  const a = L.raumAngebot(produkt([['400cm', 2000], ['200cm', 2000]]), 650, 600);
+  assert.deepEqual([a.breiten, a.laenge, a.qm, a.betrag], [[400, 200], 660, 41, 820]);
+});
+
+test('Der Lader holt die Raumhilfe vor dem Finder', () => {
+  const s = lesen('sections/tp-boden-finder.liquid');
+  assert.match(s, /raum: \{\{ 'tp-raummass\.js' \| asset_url \| json \}\}/);
+  assert.ok(s.indexOf('skript(dateien.raum)') > 0 && s.indexOf('skript(dateien.raum)') < s.indexOf('skript(dateien.js)'));
+});
+
 test('Raum 3,5 x 4,5 m: guenstigste Lage und Rolle, Verschnitt eingerechnet', () => {
-  // Meterware: 400er quer 3,5 m -> 4,0 x 4,5 = 18 m²; 500er quer 4,5 m -> 5,0 x 3,5 = 17,5 -> 18 m².
-  // Raummass: 3,5 x 4,5 = 15,75 -> 16 m² zu 44,90 = 718,40 - teurer als 18 x 33 = 594.
+  // Meterware: 400er quer 3,5 m -> 4,0 x 4,6 = 18,4 -> 19 m²; 500er quer 4,5 m -> 5,0 x 3,6 = 18 m².
+  // Raummass: 3,6 x 4,6 = 16,56 -> 17 m² zu 44,90 = 763,30 - teurer als 18 x 33 = 594.
   const p = produkt([['400cm', 3300], ['500cm', 3300], ['Wunschmaß', 4490]]);
   const a = L.raumAngebot(p, 350, 450);
   assert.equal(a.art, 'meterware');
@@ -103,24 +155,25 @@ test('Raum 3,5 x 4,5 m: guenstigste Lage und Rolle, Verschnitt eingerechnet', ()
 });
 
 test('Raummass gewinnt, wenn die Meterware viel Verschnitt haette', () => {
-  // 2,5 x 3 m bei nur 500er-Rolle: Meterware 5 x 2,5 = 12,5 -> 13 m² x 30 = 390;
-  // Raummass 2,5 x 3 = 7,5 -> 8 m² x 40 = 320.
+  // 2,5 x 3 m bei nur 500er-Rolle: Meterware 5 x 2,6 = 13 m² x 30 = 390;
+  // Raummass 2,6 x 3,1 = 8,06 -> 9 m² x 40 = 360.
   const p = produkt([['500cm', 3000], ['Wunschmaß', 4000]]);
   const a = L.raumAngebot(p, 250, 300);
   assert.equal(a.art, 'raummass');
-  assert.equal(a.qm, 8);
-  assert.equal(a.betrag, 320);
+  assert.equal(a.qm, 9);
+  assert.equal(a.betrag, 360);
 });
 
 test('Beide Zuschnittarten fuer die Anzeige: genau zugeschnitten und von der Rolle', () => {
-  // 3,5 x 4,5 m: von der Rolle 18 m² x 33 = 594; zugeschnitten 16 m² x 44,90 = 718,40.
+  // 3,5 x 4,5 m: von der Rolle 18 m² x 33 = 594; zugeschnitten 17 m² x 44,90 = 763,30.
   const p = produkt([['400cm', 3300], ['500cm', 3300], ['Wunschmaß', 4490]]);
   const w = L.raumWege(p, 350, 450);
   assert.equal(w.meterware.betrag, 594);
-  assert.equal(w.meterware.rolle, 400);
-  assert.equal(w.meterware.quer, 350);
-  assert.equal(w.raummass.qm, 16);
-  assert.equal(Math.round(w.raummass.betrag * 100) / 100, 718.4);
+  assert.equal(w.meterware.rolle, 500);
+  assert.equal(w.meterware.quer, 450);
+  assert.equal(w.meterware.laenge, 360);
+  assert.equal(w.raummass.qm, 17);
+  assert.equal(w.raummass.betrag, 763.3);
   // Ohne erlaubte Wunschmass-Variante gibt es nur die Rolle.
   const ohne = produkt([['400cm', 3300], ['Wunschmaß', 4490, { wunschmass: false }]]);
   assert.equal(L.raumWege(ohne, 350, 450).raummass, null);
@@ -128,14 +181,14 @@ test('Beide Zuschnittarten fuer die Anzeige: genau zugeschnitten und von der Rol
 });
 
 test('Meterware-Satz nur aus der Variante der Rollenbreite, nie aus Wunschmass', () => {
-  // 4,5 x 5 m: 500er quer zu 5 m, 4,5 m lang = 22,5 -> 23 m² x 49,00 = 1.127.
+  // 4,5 x 5 m: 500er quer zu 5 m, 4,6 m lang = 23 m² x 49,00 = 1.127.
   // Frueher zaehlte das guenstigere Wunschmass (44,90) als Rollensatz mit.
   const p = produkt([['400cm', 3300], ['500cm', 4900], ['Wunschmaß', 4490]]);
   const w = L.raumWege(p, 450, 500);
   assert.equal(w.meterware.betrag, 1127);
   assert.equal(w.meterware.rolle, 500);
   assert.equal(w.meterware.qm, 23);
-  assert.equal(Math.round(w.raummass.betrag * 100) / 100, 1032.7);
+  assert.equal(w.raummass.betrag, 1077.6); // 4,6 x 5,1 m -> 24 m²
   // Auch eine nicht erlaubte Wunschmass-Variante drueckt den Rollensatz nicht.
   const ohne = produkt([['400cm', 3300], ['500cm', 4900], ['Wunschmaß', 4490, { wunschmass: false }]]);
   const wo = L.raumWege(ohne, 450, 500);
@@ -162,9 +215,10 @@ test('Raum breiter als jede Rolle: Bahnen mit Naht', () => {
   const a = L.raumAngebot(p, 600, 700);
   assert.equal(a.naht, true);
   assert.equal(a.bahnen, 2);
-  // 2 Bahnen x 4 m x 6 m = 48 m² (guenstigere Lage: Bahnen quer zur 6-m-Seite)
-  assert.equal(a.qm, 48);
-  assert.equal(a.betrag, 960);
+  // 2 Bahnen x 4 m x 6,1 m = 48,8 -> 49 m² (guenstigere Lage: Bahnen quer zur 7-m-Seite)
+  assert.equal(a.laenge, 610);
+  assert.equal(a.qm, 49);
+  assert.equal(a.betrag, 980);
 });
 
 test('Mindestlaenge hebt die Laenge an wie im Rechner', () => {
@@ -188,17 +242,23 @@ test('Bahnen mit Naht: Mindestlaenge gilt fuer die Gesamtlaenge, nicht je Bahn',
   const b = L.raumAngebot(p, 300, 250);
   assert.equal(b.gesamt, 800);
   assert.equal(b.qm, 16);
-  // Gesamtlaenge darueber: nichts angehoben. 3 Bahnen x 3 m = 9 m = 18 m².
+  // Gesamtlaenge darueber: nichts angehoben. Wie die Raumhilfe 2 Stuecke
+  // nebeneinander (quer zu 3 m) x 5,1 m = 10,2 m = 20,4 -> 21 m².
   const c = L.raumAngebot(produkt([['200cm', 4750]], { min_cm: 500 }), 500, 300);
-  assert.equal(c.bahnen, 3);
-  assert.equal(c.laenge, 300);
-  assert.equal(c.gesamt, 900);
-  assert.equal(c.qm, 18);
+  assert.equal(c.bahnen, 2);
+  assert.equal(c.laenge, 510);
+  assert.equal(c.gesamt, 1020);
+  assert.equal(c.qm, 21);
+  // Erst ab drei Bahnen die Naeherung: 3 x 4,6 m = 13,8 m = 27,6 -> 28 m².
+  const d = L.raumAngebot(produkt([['200cm', 4750]], { min_cm: 500 }), 500, 450);
+  assert.equal(d.bahnen, 3);
+  assert.equal(d.gesamt, 1380);
+  assert.equal(d.qm, 28);
 });
 
 test('Bahnen mit Naht: auf volle m² gerundet wird die Gesamtlaenge wie eine Zeile im Rechner', () => {
   // 2 Bahnen x 3,25 m von der 2-m-Rolle = 13 m² (je Bahn gerundet waeren es 2 x 7).
-  const a = L.raumAngebot(produkt([['200cm', 2000]]), 330, 325);
+  const a = L.raumAngebot(produkt([['200cm', 2000]]), 315, 330);
   assert.equal(a.naht, true);
   assert.equal(a.gesamt, 650);
   assert.equal(a.qm, 13);
@@ -360,14 +420,14 @@ test('ca.-Betrag der Preisstufe bei Paketware: teuerster Raumpreis der Stufe in 
   // Live 16.10.: 4 x 3 m bis 35 EUR/m². Flaeche x 1,05 x Stufe waeren ca. 440 EUR,
   // der Klebevinyl-Vorschlag kostet 3 Pakete a 4,87 m² = 467,37 EUR.
   const qmRolle = L.rollenFlaeche(400, 300);
-  assert.equal(qmRolle, 12);
+  assert.equal(qmRolle, 13);
   assert.equal(L.stufenBetrag(35, 12 * L.PAKET_VERSCHNITT), 440);
   assert.equal(L.paketRechnung(4.87, 155.79, 12).betrag, 467.37);
   assert.equal(L.stufenMaximum(liste, 35, 12, qmRolle), 470);
   // Bis 25 EUR/m² nur Klickvinyl: 12,6 m² / 1,77 = 8 Pakete = 352,56 EUR.
   assert.equal(L.stufenMaximum(liste, 25, 12, qmRolle), 360);
-  // Rollenware: Preis je m² x Rollenflaeche, wie bisher am Preisrahmen.
-  assert.equal(L.stufenMaximum(liste.filter((e) => e.paket === 0), 35, 12, qmRolle), 360);
+  // Rollenware ohne Raumseiten: Preis je m² x Rollenflaeche.
+  assert.equal(L.stufenMaximum(liste.filter((e) => e.paket === 0), 35, 12, qmRolle), 390);
   // Glatte Betraege werden nicht um 10 EUR angehoben: 2 Pakete a 50 EUR.
   assert.equal(L.stufenMaximum(L.preisEintraege([['p', 2381, 2.1, 5000, 0]]), 25, 4, 4), 100);
   // Ohne Raumgroesse, ohne Liste oder ohne Treffer in der Stufe kein Betrag.
@@ -438,22 +498,22 @@ test('ca.-Betrag der Preisstufe bei Rollenware: guenstigster Weg je Rolle, auch 
   const liste = L.preisEintraege(rollen.map((r) => r.roh));
   const raum = { laenge: 400, breite: 300 };
   const qmRolle = L.rollenFlaeche(400, 300);
-  // Live 16.10., 4 x 3 m bis 60 EUR/m²: bisher Preis je m² x 12 m² = ca. 570 EUR,
-  // die 2-m-Rolle kostet aber 2 Bahnen mit Naht x 4 m = 8 m am Stueck (genau die
+  // Live 16.10., 4 x 3 m bis 60 EUR/m²: Preis je m² x 13 m² waeren ca. 620 EUR,
+  // die 2-m-Rolle kostet aber 2 Bahnen mit Naht x 3,1 m, angehoben auf 8 m am Stueck (die
   // Mindestlaenge) x 2 m = 16 m² = 759,84 EUR.
   const naht = L.raumAngebot(liste[0].rolle, 400, 300);
   assert.equal(naht.naht, true);
   assert.equal(naht.qm, 16);
-  assert.equal(L.stufenMaximum(liste, 60, 12, qmRolle), 570);
+  assert.equal(L.stufenMaximum(liste, 60, 12, qmRolle), 620);
   assert.equal(L.stufenMaximum(liste, 60, 12, qmRolle, raum), 760);
-  // Bis 35 EUR/m²: 4-m-Rolle zu 32,90 x 12 m² = 394,80 EUR.
-  assert.equal(L.stufenMaximum(liste, 35, 12, qmRolle, raum), 400);
-  // 3,5 x 4,5 m: rollenFlaeche rechnet mit der 5-m-Rolle (17,5 m²), die Rollen
-  // ohne 5 m brauchen 4 x 4,5 = 18 m².
-  assert.equal(L.rollenFlaeche(350, 450), 17.5);
-  assert.equal(L.stufenMaximum(liste, 20, 15.75, 17.5, { laenge: 350, breite: 450 }), 360);
+  // Bis 35 EUR/m²: 4-m-Rolle zu 32,90 x 4 x 3,1 m -> 13 m² = 427,70 EUR.
+  assert.equal(L.stufenMaximum(liste, 35, 12, qmRolle, raum), 430);
+  // 3,5 x 4,5 m: rollenFlaeche rechnet mit der 5-m-Rolle (5 x 3,6 = 18 m²), die
+  // Rollen ohne 5 m brauchen 4 x 4,6 = 18,4 -> 19 m².
+  assert.equal(L.rollenFlaeche(350, 450), 18);
+  assert.equal(L.stufenMaximum(liste, 20, 15.75, 18, { laenge: 350, breite: 450 }), 380);
   // 7 x 5 m: nur die 5-m-Rolle passt quer, und die kostet 22,99 statt 17,99.
-  assert.equal(L.stufenMaximum(liste.slice(2, 3), 20, 35, L.rollenFlaeche(700, 500), { laenge: 700, breite: 500 }), 810);
+  assert.equal(L.stufenMaximum(liste.slice(2, 3), 20, 35, L.rollenFlaeche(700, 500), { laenge: 700, breite: 500 }), 830);
   // Nur Flaeche ohne Laenge und Breite: Preis je m² x Flaeche wie unter der Karte.
   assert.equal(L.stufenMaximum(liste, 35, 12, 12, null), 400);
 });
