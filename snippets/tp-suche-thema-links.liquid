@@ -48,6 +48,10 @@
     else
       assign tp_stl_neu = 'parkett'
     endif
+  elsif tp_stl_rein contains 'fussmatte' or tp_stl_rein contains 'schmutzfang' or tp_stl_rein contains 'turmatte'
+    # Die Matten heissen im Titel Sauberlauf- oder Kokosmatte, daher kam "Keine genauen Treffer".
+    assign tp_stl_erlaubt = 'fussmatte,fussmatten,schmutzfangmatte,schmutzfangmatten,schmutzfang,matte,matten,turmatte,turmatten,nach,mass'
+    assign tp_stl_neu = 'zubehoer-sauberlauf'
   elsif tp_stl_rein contains 'kinderteppich' or tp_stl_rein contains 'waschbar' or tp_stl_rein contains 'rund'
     assign tp_stl_erlaubt = 'kinderteppich,kinderteppiche,waschbar,waschbare,waschbarer,waschbaren,rund,runde,runder,runden,rundteppich,rundteppiche,teppich,teppiche,ø,cm,durchmesser'
     if tp_stl_rein contains 'rund'

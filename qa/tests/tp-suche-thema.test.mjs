@@ -48,7 +48,7 @@ const globals = {
     'teppichboden-wolle': kategorie(['woll-boden-a']),
     kunstrasen: kategorie(['rasen-a']),
     ...Object.fromEntries(['vorwerk-teppichboden', 'vorwerk-teppiche-nach-mass', 'jab-anstoetz-teppichboden', 'jab-anstoetz-teppiche-nach-mass',
-      'laminat', 'parkett', 'laminat-parkett', 'kinderteppiche', 'waschbare-teppiche'].map((h) => [h, kategorie([`${h}-a`])])),
+      'laminat', 'parkett', 'laminat-parkett', 'kinderteppiche', 'waschbare-teppiche', 'zubehoer-sauberlauf'].map((h) => [h, kategorie([`${h}-a`])])),
     'runde-teppiche': { ...kategorie(['rund-a']), url: '/collections/runde-teppiche', title: 'Runde Teppiche' },
     sisallaeufer: kategorie(['sisal-lauf-a']),
     kokoslaeufer: kategorie(['kokos-lauf-a']),
@@ -152,11 +152,12 @@ test('Marke, Klickvinyl, Laminat, Parkett, Kinder, waschbar, rund: nur Kategorie
     [['laminat und parkett'], 'laminat-parkett,|'],
     [['kinderteppich', 'Kinderteppiche'], 'kinderteppiche,|'],
     [['waschbar', 'waschbarer Teppich', 'teppich waschbar'], 'waschbare-teppiche,|'],
+    [['fußmatte', 'fussmatte', 'Fußmatten', 'Schmutzfangmatte', 'schmutzfang-matten', 'Türmatte', 'Fußmatte nach Maß'], 'zubehoer-sauberlauf,|'],
     [['waschbarer Kinderteppich'], 'kinderteppiche,waschbare-teppiche,|'],
     [['rund', 'runder teppich', 'Teppich rund 240 cm', 'teppich rund 150'], 'runde-teppiche,|'],
     [['teppich rund 200cm', 'Runder Teppich 200', 'runder teppich ø200 cm', 'teppich rund Ø 200cm'], 'runde-teppiche,||200'],
   ]) for (const b of begriffe) assert.equal(await thema(b), ziel, b);
-  for (const b of ['vorwerk staubsauger', 'jab 123', 'jacke', 'parkett kleber', 'Parkettkleber', 'laminat gewerbe', 'klick', 'klickvinyl eiche', 'waschbarer teppichboden',
+  for (const b of ['vorwerk staubsauger', 'jab 123', 'jacke', 'parkett kleber', 'Parkettkleber', 'laminat gewerbe', 'klick', 'klickvinyl eiche', 'waschbarer teppichboden', 'fußmatte auto', 'fußmatte 60x90', 'stufenmatte', 'automatte',
     'grundierung', 'rundung', 'teppich rund 200 300', 'kinderteppich 120', 'parkett 200', 'rund um den garten']) {
     assert.equal(await thema(b), '', b);
   }
