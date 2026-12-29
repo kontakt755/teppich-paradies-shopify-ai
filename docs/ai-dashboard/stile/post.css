@@ -8,7 +8,8 @@
 /* Hinweise ueber den Spalten nehmen dem Raster Hoehe weg statt die Seite zu verlaengern. */
 @media (min-width: 861px) {
   body.nur-laden .page:has(> .post-raster) { display: flex; flex-direction: column; height: calc(100vh - var(--post-oben, 0px) - var(--hinweis-h, 0px)); min-height: 560px; padding: 12px 16px 16px; }
-  body.nur-laden .page:has(> .post-raster)::after { display: none; }
+  /* Den Platz unter einem stehenden Hinweis zieht schon die Hoehe ab: der Abstandhalter aus app.css zaehlte sonst doppelt. */
+  body.nur-laden #main:has(> .post-raster)::after { display: none; }
   body.nur-laden .page > .page-head.post-seitenkopf { flex: none; margin-bottom: 12px; }
 }
 .post-raster { display: grid; flex: 1 1 0; grid-template-columns: 236px minmax(280px, 350px) minmax(0, 1fr) 320px; grid-template-rows: minmax(0, 1fr); min-height: 420px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); overflow: hidden; }

@@ -11,7 +11,7 @@
     Heute, Gestern, Letzte 7 Tage und Älter unterteilt.
   - Pfeiltasten ↑ ↓ öffnen die nächste Mail. Das Notizfeld steht vor den Knöpfen, zu denen die Notiz gehört.
   - Warnungen („unklar, ob sie rausging“) stehen über allen Spalten statt in der Ordnerspalte, am Handy auch bei offener Mail.
-- **Getestet:** Ladenpost-Tests grün (zwei neue: Anfangsbuchstaben und Tagesgruppen, Pfeiltasten); Vorführsystem bei 1440,
+- **Getestet:** `npm run dashboard:test` grün (zwei neue Tests: Anfangsbuchstaben und Tagesgruppen, Pfeiltasten); Vorführsystem bei 1440,
   1024, 800, 390 und 360 px ohne JS-Fehler und ohne seitliches Rollen, hell und dunkel; Klickstrecke Pfeiltasten, „Mehr“
   (Esc, Klick daneben), „Erledigt“ 2 → 3 und „Rückgängig“ 3 → 2.
 - **Risiken/Annahmen:** Der Text „Erledigt“ steht in der Zeile nur noch als Hinweis am Haken (und für Bildschirmleser).
