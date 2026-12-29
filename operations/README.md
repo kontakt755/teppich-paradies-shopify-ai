@@ -793,8 +793,8 @@ die Überschrift „Abrechnung KW …“ nennt schon die Folgewoche und wird nic
   „unverändert“. Netzfehler und 5xx: genau ein Wiederholversuch nach 30 s (`workflow/retry.mjs`).
 - Dienst: Vorlage `launchagents/net.teppich-paradies.gel-diesel.plist.vorlage`, Einrichten mit
   `bash operations/scripts/dienste-einrichten.sh --gel-diesel` (aus jedem Checkout möglich, die
-  Plist zeigt auf `~/tp-dashboard`). Dienstags 9:30 (die Seite wird dienstags aktualisiert) und
-  montags 9:30 als Nachholer, ohne KI-Kontingent. Protokoll: `~/Library/Logs/teppich-paradies-gel-diesel.log`.
+  Plist zeigt auf `~/tp-dashboard`). Werktags 9:30, ohne KI-Kontingent: Die Seite wird dienstags
+  aktualisiert, in Feiertagswochen auch später; steht der Wert schon in der Datei, ändert der Lauf nichts. Protokoll: `~/Library/Logs/teppich-paradies-gel-diesel.log`.
 - Meldeweg: der Lauf schreibt `$TP_PRIVAT_DIR/routinen/gel-diesel/status.json` (`STATUS_DATEIEN` in
   `lib/routinen.mjs`). Ein Fehler erscheint im Systemzustand/Shop-Kontrolle und als rotes To-do
   „Mac-Dienst gestört“ (keine Mac-Mitteilung mehr, siehe „Meldewege“); acht Tage ohne Erfolg melden

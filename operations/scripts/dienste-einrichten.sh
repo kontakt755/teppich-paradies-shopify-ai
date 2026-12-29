@@ -100,7 +100,7 @@
 # (operations/scripts/mail-entwuerfe.mjs). Plist zeigt auf ~/tp-dashboard.
 #
 # --gel-diesel richtet net.teppich-paradies.gel-diesel ein: traegt den woechentlichen Dieselzuschlag
-# der Spedition (GEL) dienstags und montags 9:30 Uhr in die private Tarifdatei ein
+# der Spedition (GEL) werktags 9:30 Uhr in die private Tarifdatei ein
 # (operations/scripts/gel-diesel-nachtragen.mjs). Die Plist zeigt auf ~/tp-dashboard, deshalb
 # laesst sich der Schalter aus jedem Checkout setzen; ohne das Skript dort schlaegt der Lauf fehl.
 #
@@ -371,7 +371,7 @@ postfach_entwuerfe_einrichten() {
 gel_diesel_einrichten() {
   schritt "GEL-Dieselzuschlag woechentlich nachtragen (${GEL_DIESEL_LABEL})"
   vorlage_einrichten "${GEL_DIESEL_LABEL}" || return 1
-  ok "Eingerichtet: dienstags und montags 9:30 Uhr; ohne KI-Kontingent, nur lesender Abruf."
+  ok "Eingerichtet: werktags 9:30 Uhr; ohne KI-Kontingent, nur lesender Abruf."
   if [[ ! -f "${HOME}/tp-dashboard/operations/scripts/gel-diesel-nachtragen.mjs" ]]; then
     fehlt "Das Skript fehlt in ~/tp-dashboard noch - erst main nachziehen (npm run -s betrieb:nachziehen -- --status); bis dahin schlaegt der Lauf fehl."
   fi
