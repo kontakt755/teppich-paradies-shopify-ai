@@ -1,6 +1,6 @@
 /*
  * Einlegen ohne Doppelkauf fuer die Rechner mit eigenem /cart/add.js (Laengenzuschnitt,
- * Einfass-Konfigurator, Rollenware, Unterlage zum Mass).
+ * Einfass-Konfigurator, Rollenware, Unterlage zum Mass, Pakete, Wunschmass-Teppich, Muster).
  *
  * Bricht das Netz ab, laeuft die Frist ab oder meldet der Shop 5xx, kann der Artikel
  * trotzdem im Warenkorb liegen. Bis 29.12.2026 bot der Knopf dann "erneut versuchen" an
@@ -11,7 +11,7 @@
  * TPEinlegen(koerper, legen, vorher) -> Promise<Response>
  *   koerper  Inhalt von /cart/add.js, eine Zeile oder { items }
  *   legen    sendet und gibt die Antwort zurueck; bekommt das Signal mit der Frist
- *   vorher   Menge derselben Zeile im Warenkorb vor dem Senden, falls bekannt
+ *   vorher   0, wenn vor dem Senden nichts davon im Warenkorb lag; sonst weglassen
  * Liegt es schon dort, kommt eine Erfolgsantwort zurueck, ohne dass gesendet wurde.
  * Sonst scheitert es wie bisher, oder mit err.knopf (Knopftext) und err.grund (Hinweis).
  */
@@ -30,9 +30,10 @@
   function frist(ms) { return global.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined; }
 
   // Variante und Angaben einer Zeile. _Gruppe zaehlt nicht: Sie ist bei jedem Klick neu.
+  // Leere Angaben auch nicht, der Warenkorb muss sie nicht zurueckgeben.
   function inhalt(id, properties) {
     var p = properties || {};
-    return JSON.stringify([String(id)].concat(Object.keys(p).filter(function (k) { return k !== '_Gruppe'; }).sort()
+    return JSON.stringify([String(id)].concat(Object.keys(p).filter(function (k) { return k !== '_Gruppe' && p[k] !== '' && p[k] != null; }).sort()
       .map(function (k) { return [k, String(p[k])]; })));
   }
   function schluessel(koerper) {
@@ -62,19 +63,23 @@
         if (versuch.gruppen.length) {
           da = items.filter(function (it) { return versuch.gruppen.indexOf((it.properties || {})._Gruppe) !== -1; });
         } else {
-          var z = zeilen(koerper)[0];
-          var menge = 0;
+          // Shopify speichert alle Zeilen eines Aufrufs oder keine: Fehlt eine, fehlen alle.
+          var gesendet = zeilen(koerper);
+          var mengen = gesendet.map(function () { return 0; });
           da = items.filter(function (it) {
-            var gleich = inhalt(it.variant_id, it.properties) === inhalt(z.id, z.properties);
-            if (gleich) menge += it.quantity;
-            return gleich;
+            var i = gesendet.findIndex(function (z) { return inhalt(it.variant_id, it.properties) === inhalt(z.id, z.properties); });
+            if (i !== -1) mengen[i] += it.quantity;
+            return i !== -1;
           });
-          if (menge < z.quantity) { versuch.vorher = menge; return null; }
-          if (typeof versuch.vorher !== 'number') {
+          var reicht = function (vorher) {
+            return gesendet.every(function (z, i) { return mengen[i] >= (vorher ? vorher[i] : 0) + z.quantity; });
+          };
+          if (!reicht()) { versuch.vorher = mengen; return null; }
+          if (!versuch.vorher) {
             delete offen[key];
             throw fehler('Bitte Warenkorb prüfen', 'Dieser Artikel liegt im Warenkorb. Bitte prüfen Sie dort die Menge. Brauchen Sie ihn noch einmal, tippen Sie erneut auf den Knopf.');
           }
-          if (menge < versuch.vorher + z.quantity) return null;
+          if (!reicht(versuch.vorher)) return null;
         }
         if (!da.length) return null;
         delete offen[key];
@@ -94,7 +99,7 @@
     var key = schluessel(koerper);
 
     function ungewiss(weiter) {
-      var versuch = offen[key] = offen[key] || { gruppen: [], vorher: vorher };
+      var versuch = offen[key] = offen[key] || { gruppen: [], vorher: vorher === 0 && zeilen(koerper).map(function () { return 0; }) };
       if (gruppe(koerper)) versuch.gruppen.push(gruppe(koerper));
       return nachsehen(koerper, key).then(function (da) {
         if (da) return erfolg({ items: da });

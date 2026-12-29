@@ -1,4 +1,5 @@
-// Eigene Rechner (Laeufer, Matte nach Mass, Rolle, Unterlage zum Mass): Antwortet der Shop
+// Kaufwege mit eigenem /cart/add.js (Laeufer, Matte nach Mass, Rolle, Unterlage zum Mass,
+// Pakete, Wunschmass-Teppich, Musterseite): Antwortet der Shop
 // beim Einlegen mit 502, bricht das Netz ab oder kommt nichts, kann der Artikel trotzdem im
 // Warenkorb liegen. "Erneut versuchen" sendete bis 29.12.2026 blind noch einmal und legte ihn
 // doppelt ein (assets/tp-einlegen.js). Echte Bloecke und Skripte in Chromium und WebKit; der
@@ -42,6 +43,8 @@ const produkt = (type, optionen, werte, gruppen, preis) => {
 const rolle = produkt('Teppichboden', ['Farbe', 'Breite'], [
   ['Natur', '400 cm'], ['Natur', '500 cm'], ['Natur', 'Wunschmaß'], ['Grau', '400 cm'], ['Grau', '500 cm'], ['Grau', 'Wunschmaß'], ['Grün', '500 cm'],
 ], { service: { einfassen: 'Verfügbar' }, custom: { rollenbreite: 4 } }, 5000);
+const paket = produkt('Teppichfliesen', ['Farbe'], [['Blau']], { custom: { qm_pro_paket: 5 } }, 10000);
+const wunschmass = produkt('Teppich', ['Farbe'], [['Natur']], { custom: { wunschmass_mindestbreite_cm: 50, wunschmass_maximalbreite_cm: 400, wunschmass_mindestlaenge_cm: 50, wunschmass_maximallaenge_cm: 500 } }, 50);
 const block = (name, product, settings) => engine.parseAndRenderSync(putzen(lies(`blocks/${name}.liquid`)), {
   block: { id: 'b', settings, shopify_attributes: '' }, product, closest: { product }, settings: {}, section: { id: 'x', settings: {} },
   routes: { cart_url: '/cart', root_url: '/' }, cart: { items: [], item_count: 0 }, pages: {}, collections: {}, all_products: {},
@@ -69,6 +72,9 @@ const matteMass = async (page) => {
   await page.locator('[data-laenge]').fill('90');
   await page.locator('[data-laenge]').blur();
 };
+// Meldungen: erneut (Einlegen gescheitert), zu (Warenkorb nicht lesbar), pruefen, abgelehnt (422).
+const AM_KNOPF = { erneut: /^Nicht hinzugefügt – .*erneut versuchen$/, zu: /^Bitte erneut versuchen$/, pruefen: /^Bitte Warenkorb prüfen$/, abgelehnt: /^Nicht hinzugefügt$/ };
+const DARUNTER = { erneut: /^Produkt konnte nicht hinzugefügt werden\.$/, zu: /^Der Shop antwortet gerade nicht/, pruefen: /^Dieser Artikel liegt im Warenkorb/, abgelehnt: /^Nur 3 auf Lager\.$/ };
 // eindeutig: Der Versuch ist im Warenkorb an _Gruppe oder am vorher gelesenen Stand erkennbar.
 const WEGE = {
   Läufer: { html: () => block('tp-laengen-zuschnitt', laeufer, LAEUFER), knopf: '[data-cta]', id: 8001, menge: 300, eindeutig: true, ausfuellen: async (page) => {
@@ -79,6 +85,15 @@ const WEGE = {
   Rolle: { html: () => block('tp-rollware-rechner', rolle, { muster_anzeigen: false }), knopf: '.tp-rwc-cta', id: 8001, menge: 17, eindeutig: true, fragtNach: true,
     ausfuellen: (page) => page.locator('[data-length-input]').fill('420') },
   Unterlage: { html: konfigurator, knopf: '[data-uv-knopf]', id: 1, menge: 1, eindeutig: false, ausfuellen: matteMass },
+  Paket: { html: () => `${block('paket-auswahl', paket, { raummass_helfer: false })}<cart-drawer-component></cart-drawer-component><script>customElements.define('cart-drawer-component',class extends HTMLElement{open(){}})</script>`, knopf: '[data-add-to-cart]', meldung: '[data-cart-message]', id: 8001, menge: 3, eindeutig: false,
+    ausfuellen: (page) => page.locator('[data-sqm-input]').fill('12') },
+  // Die naechsten beiden wechseln nach dem Erfolg zum Warenkorb.
+  Wunschmaß: { html: () => block('tp-teppich-wunschmass', wunschmass, {}), knopf: '[data-add-to-cart]', meldung: '[data-cart-message]', id: 8001, menge: 600, eindeutig: false, wechselt: true,
+    ausfuellen: async (page) => { await page.locator('[data-input="width"]').fill('200'); await page.locator('[data-input="length"]').fill('300'); } },
+  Muster: { html: () => engine.parseAndRenderSync(putzen(lies('sections/tp-sample-checkout.liquid')), { section: { id: 'x', settings: {} }, routes: { cart_url: '/cart' }, collections: {}, shop: { metafields: felder() } }),
+    knopf: '[data-sample-submit]', meldung: '[data-sample-error]', id: 9001, menge: 1, eindeutig: true, wechselt: true, einmalig: true,
+    texte: { ...DARUNTER, erneut: /^Das Hinzufügen hat nicht funktioniert/, abgelehnt: /^Das Hinzufügen hat nicht funktioniert/ },
+    ausfuellen: (page) => page.locator('[data-sample-color="Natur"] input').check({ force: true }) },
 };
 // Wartezeiten der Knoepfe (3 und 8 s) verkuerzt; die Sendefrist nur, wo sie geprueft wird.
 const seite = (weg, kurzeFrist) => `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -108,15 +123,20 @@ for (const [name, typ, executablePath] of BROWSER) {
       page.on('pageerror', (e) => fehler.push(e.message));
       const speichern = (zeilen) => zeilen.forEach((z) => {
         const p = JSON.stringify(z.properties ?? {});
-        const da = korb.find((k) => k.variant_id === z.id && JSON.stringify(k.properties ?? {}) === p);
-        if (da) da.quantity += z.quantity; else korb.push({ variant_id: z.id, quantity: z.quantity, properties: z.properties ?? null });
+        const da = korb.find((k) => k.variant_id === Number(z.id) && JSON.stringify(k.properties ?? {}) === p);
+        if (da) da.quantity += z.quantity; else korb.push({ variant_id: Number(z.id), quantity: z.quantity, properties: z.properties ?? null });
       });
       await page.route('**/*', async (route) => {
-        const { pathname } = new URL(route.request().url());
-        if (pathname === '/products/x') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: seite(weg, antworten.some((a) => a.art === 'haengt')) });
+        const url = new URL(route.request().url());
+        const { pathname } = url;
+        if (pathname === '/products/x' && !url.searchParams.has('section_id')) return route.fulfill({ contentType: 'text/html; charset=utf-8', body: seite(weg, antworten.some((a) => a.art === 'haengt')) });
         if (pathname.startsWith('/assets/') && fs.existsSync(new URL(pathname.slice(1), WURZEL))) {
           return route.fulfill({ contentType: pathname.endsWith('.css') ? 'text/css' : 'text/javascript', body: lies(pathname.slice(1)) });
         }
+        if (pathname === '/cart') return route.fulfill({ contentType: 'text/html', body: '<h1>Warenkorb</h1>' });
+        if (pathname === '/products/x.js') return route.fulfill({ json: { id: 8, handle: 'x', title: 'Test', type: 'Teppichboden', tags: [], options: [{ name: 'Farbe', position: 1 }],
+          variants: ['Natur', 'Grau'].map((f, i) => ({ id: 8001 + i, title: f, option1: f, options: [f], available: true, featured_image: null })) } });
+        if (pathname === '/products/kostenloses-muster.js') return route.fulfill({ json: { variants: [{ id: 9001, available: true }] } });
         if (pathname === '/cart.js') return s.korbZu ? route.fulfill({ status: 503, body: '' }) : route.fulfill({ json: { items: korb } });
         if (pathname === '/cart/add.js') {
           const k = route.request().postDataJSON();
@@ -133,34 +153,39 @@ for (const [name, typ, executablePath] of BROWSER) {
         return route.fulfill({ status: 404, body: '' });
       });
       const knopf = page.locator(W.knopf);
-      s.text = () => knopf.textContent();
+      s.meldung = () => page.locator(W.meldung ?? W.knopf).textContent();
+      s.erfolg = async () => (W.wechselt ? page.waitForURL('**/cart') : assert.match(await knopf.textContent(), /^Im Warenkorb$|m² hinzugefügt$/));
       // Klick wie im Fenster des Kunden; danach warten, bis der Knopf nicht mehr laedt.
       s.klick = async () => {
         await page.waitForFunction((sel) => { const k = document.querySelector(sel); return k && !k.disabled && !k.tpGesperrt && k.getAttribute('aria-disabled') !== 'true'; }, W.knopf);
         await knopf.evaluate((k) => k.click());
-        await page.waitForFunction((sel) => !/Wird hinzugefügt/.test(document.querySelector(sel).textContent), W.knopf);
+        await page.waitForFunction(([sel, meldung]) => {
+          const k = document.querySelector(sel);
+          return !k || (/Wird hinzugefügt/.test(k.textContent) === false && (!meldung || !k.disabled || /Im Warenkorb/.test(k.textContent) || document.querySelector(meldung).textContent !== ''));
+        }, [W.knopf, W.meldung]);
       };
+      s.auf = async () => { await page.goto('http://tp.test/products/x?produkt=x'); await W.ausfuellen(page); };
       s.menge = () => korb.filter((z) => z.variant_id === W.id).reduce((n, z) => n + z.quantity, 0) / W.menge;
       s.ereignisse = (e) => page.evaluate((x) => window.ereignisse.filter((y) => y === x).length, e);
       try {
-        await page.goto('http://tp.test/products/x');
-        await W.ausfuellen(page);
+        await s.auf();
         await ablauf(s, W);
         assert.deepEqual(fehler, []);
       } finally { await page.close(); }
     });
 
     for (const [weg, W] of Object.entries(WEGE)) {
+      const texte = W.texte ?? (W.meldung ? DARUNTER : AM_KNOPF);
       for (const art of ['502', 'netz', 'haengt']) {
         await fall(weg, `${art}, aber gespeichert: liegt einmal im Warenkorb, nichts wird erneut gesendet`, [{ art, gespeichert: true }], async (s) => {
           await s.klick();
           assert.equal(s.gesendet, 1);
           assert.equal(s.menge(), 1);
           if (W.eindeutig) {
-            assert.match(await s.text(), /^Im Warenkorb$|m² hinzugefügt$/);
-            assert.equal(await s.ereignisse('cart:update'), 1);
+            await s.erfolg();
+            if (!W.wechselt) assert.equal(await s.ereignisse('cart:update'), 1);
           } else {
-            assert.equal(await s.text(), 'Bitte Warenkorb prüfen');
+            assert.match(await s.meldung(), texte.pruefen);
             assert.equal(await s.ereignisse('cart:error'), 1);
           }
         });
@@ -168,28 +193,29 @@ for (const [name, typ, executablePath] of BROWSER) {
 
       await fall(weg, '502 und erst danach gespeichert: der zweite Klick sendet nicht', [{ art: '502' }], async (s) => {
         await s.klick();
-        assert.match(await s.text(), /erneut versuchen$/);
+        assert.match(await s.meldung(), texte.erneut);
         s.nachholen();
         await s.klick();
         assert.equal(s.menge(), 1);
         assert.equal(s.gesendet, 1);
-        assert.equal(await s.ereignisse('cart:error'), 1);
+        if (!W.wechselt) assert.equal(await s.ereignisse('cart:error'), 1);
       });
 
       await fall(weg, '502 und nicht gespeichert: der zweite Klick legt ein', [{ art: '502' }], async (s) => {
         await s.klick();
-        assert.match(await s.text(), /erneut versuchen$/);
+        assert.match(await s.meldung(), texte.erneut);
         await s.klick();
         assert.equal(s.gesendet, 2);
         assert.equal(s.menge(), 1);
-        assert.match(await s.text(), /^Im Warenkorb$|m² hinzugefügt$/);
+        await s.erfolg();
       });
 
       await fall(weg, 'Warenkorb nicht lesbar: nichts senden, bis er es wieder ist', [{ art: '502', gespeichert: true }], async (s) => {
         s.korbZu = true;
         await s.klick();
-        assert.equal(await s.text(), 'Bitte erneut versuchen');
+        assert.match(await s.meldung(), texte.zu);
         await s.klick();
+        assert.equal(s.menge(), 1);
         assert.equal(s.gesendet, 1);
         s.korbZu = false;
         await s.klick();
@@ -199,14 +225,17 @@ for (const [name, typ, executablePath] of BROWSER) {
 
       await fall(weg, '422: Grund zeigen, der naechste Klick sendet wieder', [{ art: '422' }], async (s) => {
         await s.klick();
-        assert.equal(await s.text(), 'Nicht hinzugefügt');
+        assert.match(await s.meldung(), texte.abgelehnt);
         await s.klick();
         assert.equal(s.gesendet, 2);
         assert.equal(s.menge(), 1);
       });
 
+      if (W.einmalig) continue; // jedes Muster nur einmal, die Seite sperrt es selbst
+
       await fall(weg, 'nach einem Erfolg geht dieselbe Bestellung bewusst noch einmal', [], async (s) => {
         await s.klick();
+        if (W.wechselt) await s.auf();
         await s.klick();
         if (W.fragtNach) await s.klick(); // "liegt schon im Warenkorb", der naechste Klick bestellt
         assert.equal(s.gesendet, 2);
@@ -224,7 +253,7 @@ for (const [name, typ, executablePath] of BROWSER) {
 
     await fall('Unterlage', 'lag schon eine im Warenkorb, 502 und nicht gespeichert: keine Erfolgsmeldung', [{ art: '502' }], async (s) => {
       await s.klick();
-      assert.equal(await s.text(), 'Bitte Warenkorb prüfen');
+      assert.match(await s.meldung(), AM_KNOPF.pruefen);
       await s.klick();
       assert.equal(s.gesendet, 2);
       assert.equal(s.menge(), 2);
