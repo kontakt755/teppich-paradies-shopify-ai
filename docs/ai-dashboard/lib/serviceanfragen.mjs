@@ -277,7 +277,7 @@ export const ANLIEGEN_KEIN_SERVICE = Object.freeze(['Beratung zum Produkt', 'Mus
 export const BETREFF_MUSTERBERATUNG = 'RÜCKRUF – Musterberatung';
 /** Bekannte Betreffe ohne Service-Anfrage (Reinigung, Boden-Finder, Muster, Reklamation). */
 export const BETREFF_KEIN_SERVICE = Object.freeze(['Anfrage Teppichreinigung', 'Boden-Finder: persönliche Vorschläge', BETREFF_MUSTERBERATUNG,
-  'Musteranfrage', 'Kostenlose Musteranfrage', 'Reklamation', 'Anfrage zum Produkt']);
+  'Musteranfrage', 'Kostenlose Musteranfrage', 'Reklamation', 'Anfrage zum Produkt', 'Allgemeine Anfrage']);
 
 export const RUECKRUF_GRENZEN = Object.freeze({ muster: 30, musterZeile: 200, nachricht: 2000 });
 

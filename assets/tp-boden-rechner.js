@@ -169,7 +169,21 @@
     };
   }
 
+  /**
+   * Eingabe -> ganze cm, NaN bei leer oder unlesbar. Dieselbe Regel wie im
+   * Boden-Finder (raumMassInfo): mit Einheit gilt die Einheit, ohne Einheit
+   * sind Zahlen unter 30 Meter ("4,5"), ab 30 Zentimeter ("450").
+   * Braucht assets/tp-rollware-art.js; die Section laedt es davor.
+   */
+  function raumCm(text) {
+    var parse = root.TPRollwareArt.parseMass;
+    var r = parse(text, 'm');
+    if (!/[a-z]/i.test(text) && r.cm >= 3000) r = parse(text, 'cm');
+    return r.fehler ? NaN : r.cm;
+  }
+
   root.TPBodenRechner = {
+    raumCm: raumCm,
     MIN_CM: MIN_CM,
     MAX_CM: MAX_CM,
     rundeAufZehn: rundeAufZehn,
@@ -199,11 +213,6 @@ if (typeof document !== 'undefined') {
       }
     }
 
-    function parseCm(feld) {
-      var roh = (feld.value || '').trim().replace(',', '.');
-      if (roh === '') return NaN;
-      return Number(roh);
-    }
 
     function init(root) {
       if (root.getAttribute('data-tp-br-init') === '1') return;
@@ -293,9 +302,12 @@ if (typeof document !== 'undefined') {
         if (status) {
           status.hidden = false;
           status.textContent = 'Ergebnis für Raumbreite ' + fmt(ergebnis.raumBreiteCm, 0) + ' cm und Raumlänge '
-            + fmt(ergebnis.raumLaengeCm, 0) + ' cm, Raumfläche ' + fmt(ergebnis.raumflaecheM2) + ' m². '
-            + 'Zentimetergenau ohne Zugabe: Raummaß ' + fmt(ergebnis.raumBreiteCm, 0) + ' × '
-            + fmt(ergebnis.raumLaengeCm, 0) + ' cm – bei vielen Teppichböden im Produktrechner wählbar.';
+            + fmt(ergebnis.raumLaengeCm, 0) + ' cm, Raumfläche ' + fmt(ergebnis.raumflaecheM2) + ' m².';
+          // Raummass gibt es nur aus einer Bahn - passt keine, waere der Satz falsch.
+          if (ergebnis.empfehlungRollenbreiteCm !== null) {
+            status.textContent += ' Zentimetergenau ohne Zugabe: Raummaß ' + fmt(ergebnis.raumBreiteCm, 0) + ' × '
+              + fmt(ergebnis.raumLaengeCm, 0) + ' cm – bei vielen Teppichböden im Produktrechner wählbar.';
+          }
         }
       }
 
@@ -310,11 +322,13 @@ if (typeof document !== 'undefined') {
       }
 
       function berechnen() {
-        var breite = parseCm(breiteInput);
-        var laenge = parseCm(laengeInput);
+        var breite = TPBodenRechner.raumCm(breiteInput.value);
+        var laenge = TPBodenRechner.raumCm(laengeInput.value);
 
         if (!isFinite(breite) || !isFinite(laenge)) {
-          zeigeFehler('Bitte Raumbreite und Raumlänge eingeben.');
+          zeigeFehler(breiteInput.value.trim() && laengeInput.value.trim()
+            ? 'Bitte die Maße in Metern (z. B. 4,5) oder Zentimetern (z. B. 450) angeben.'
+            : 'Bitte Raumbreite und Raumlänge eingeben.');
           felderMarkieren(!isFinite(breite), !isFinite(laenge));
           return;
         }
