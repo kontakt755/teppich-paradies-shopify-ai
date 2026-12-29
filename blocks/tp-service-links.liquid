@@ -83,7 +83,7 @@
       <li><b>Versandkostenfrei ab {{ settings.tp_versand_frei_ab }}&nbsp;€</b> – Paket und Spedition deutschlandweit</li>
       <li>Rollen und große Pakete per Spedition frei Bordsteinkante, ohne Weitertransport in die Wohnung. Wir rufen vor der Lieferung an.</li>
       {%- if tp_sl_vs contains 'ja' and settings.tp_vs_schwelle != blank and settings.tp_vs_radius_basis != blank -%}
-        <li><b>Oder eigene Anlieferung</b> durch unser Team: bis {{ settings.tp_vs_radius_basis }}&nbsp;km ab {{ settings.tp_vs_schwelle }}&nbsp;€, ohne Aktionsware, kostenlos – ebenerdig bzw. in die Wohnung, obere Etagen gegen Aufpreis nach Absprache.</li>
+        <li><b>Oder eigene Anlieferung</b> durch unser Team: bis {{ settings.tp_vs_radius_basis }}&nbsp;km ab {{ settings.tp_vs_schwelle }}&nbsp;€ Einkaufswert, ohne Aktionsware, kostenlos – ebenerdig bzw. in die Wohnung, obere Etagen gegen Aufpreis nach Absprache.</li>
       {%- endif -%}
     {%- else -%}
       <li><b>Versand in Deutschland {{ settings.tp_versand_preis }}</b>, ab {{ settings.tp_versand_frei_ab }}&nbsp;€ Bestellwert kostenlos</li>

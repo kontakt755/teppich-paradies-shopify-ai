@@ -40,7 +40,7 @@
 <div class="tp-vs-stufen">
   <article class="tp-vs-stufe tp-vs-stufe--plus">
     <p class="tp-vs-stufe__abzeichen">Bester Service ab {{ vss_schwelle }}&nbsp;€</p>
-    <{{ vss_ebene }} class="tp-vs-stufe__titel">Ab {{ vss_schwelle }}&nbsp;€</{{ vss_ebene }}>
+    <{{ vss_ebene }} class="tp-vs-stufe__titel">Ab {{ vss_schwelle }}&nbsp;€ Einkaufswert</{{ vss_ebene }}>
 
     <div class="tp-vs-stufe__gratis">
       <span class="tp-vs-stufe__gratis-zeichen">{% render 'tp-vs-icon', name: 'check' %}</span>
@@ -82,7 +82,7 @@
   </article>
 
   <article class="tp-vs-stufe">
-    <{{ vss_ebene }} class="tp-vs-stufe__titel">Unter {{ vss_schwelle }}&nbsp;€</{{ vss_ebene }}>
+    <{{ vss_ebene }} class="tp-vs-stufe__titel">Unter {{ vss_schwelle }}&nbsp;€ Einkaufswert</{{ vss_ebene }}>
     {%- comment -%} Unter der Schwelle kosten beide Leistungen, auch in der
       ersten Zone - ausdruecklich, sonst liest der Nachbar "15 km" als frei. {%- endcomment -%}
     <p class="tp-vs-stufe__kern">Lieferung <strong>und</strong> lose Verlegung kosten – egal, wie nah Sie wohnen. Zu festen Preisen, vorab genannt.</p>

@@ -162,7 +162,7 @@
     <div class="tp-vs__kopf">
       <p class="tp-vs__eyebrow">Konditionen</p>
       <h2 class="tp-vs__h2">Ihre Konditionen auf einen Blick</h2>
-      <p class="tp-vs__intro">Für Rollenware, die Sie bei uns kaufen ({% render 'tp-vs-ware' %}). Entscheidend sind Betrag und Entfernung.</p>
+      <p class="tp-vs__intro">Für Rollenware, die Sie bei uns kaufen ({% render 'tp-vs-ware' %}). Entscheidend sind Einkaufswert und Entfernung.</p>
     </div>
     {%- render 'tp-verlegeservice-stufen', link: vs_produkte -%}
     <p class="tp-vs__mehr"><a href="#preise-{{ section.id }}">Alle Preise im Detail</a></p>
@@ -234,10 +234,10 @@
     <div class="tp-vs__kopf">
       <p class="tp-vs__eyebrow">Preise</p>
       <h2 class="tp-vs__h2">Alle Preise im Detail</h2>
-      <p class="tp-vs__intro">Unter und ab {{ vs_schwelle }}&nbsp;€ – mit kurzer Erklärung der Verlegearten.</p>
+      <p class="tp-vs__intro">Unter und ab {{ vs_schwelle }}&nbsp;€ Einkaufswert – mit kurzer Erklärung der Verlegearten.</p>
     </div>
     <table class="tp-vs-tabelle" role="table">
-      <caption class="visually-hidden">Preise für Lieferung und Verlegung unter und ab {{ vs_schwelle }} €</caption>
+      <caption class="visually-hidden">Preise für Lieferung und Verlegung unter und ab {{ vs_schwelle }} € Einkaufswert</caption>
       <thead role="rowgroup">
         <tr role="row">
           <th scope="col" role="columnheader">Leistung</th>
@@ -290,7 +290,7 @@
               <li><span>bis {{ vs_nah }}&nbsp;km</span><span class="tp-vs-preis tp-vs-gratis">kostenlos</span></li>
               <li><span>darüber</span>{% render 'tp-vs-preis', wert: settings.tp_vs_lose %}</li>
             </ul>
-            <span class="tp-vs-klein tp-vs-zonen__fussnote">auch ab {{ vs_schwelle }}&nbsp;€</span>
+            <span class="tp-vs-klein tp-vs-zonen__fussnote">auch ab {{ vs_schwelle }}&nbsp;€ Einkaufswert</span>
           </td>
         </tr>
         <tr role="row">
@@ -370,8 +370,8 @@
       <summary>Ein Beispiel mit Flüssigfixierung</summary>
       <p class="tp-vs-tabelle__beispiel-kopf">Ein Beispiel: Sie wohnen im Umkreis von {{ vs_nah }}&nbsp;km und möchten Ihren Boden mit Flüssigfixierung verlegen lassen.</p>
       <ul class="tp-vs-tabelle__beispiel-faelle" role="list">
-        <li><strong>Unter {{ vs_schwelle }}&nbsp;€:</strong> Die Verlegung kostet {% render 'tp-vs-preis', wert: settings.tp_vs_fluessig_basis %} inklusive Fixierung, dazu kommt die Lieferung mit {% render 'tp-vs-preis', wert: settings.tp_vs_anfahrt_nah %}.</li>
-        <li><strong>Ab {{ vs_schwelle }}&nbsp;€:</strong> Lieferung und lose Verlegung sind im Umkreis von {{ vs_nah }}&nbsp;km kostenlos. Es bleibt der Aufpreis für die Fixierung – {% render 'tp-vs-preis', wert: settings.tp_vs_fluessig_premium %}.</li>
+        <li><strong>Unter {{ vs_schwelle }}&nbsp;€ Einkaufswert:</strong> Die Verlegung kostet {% render 'tp-vs-preis', wert: settings.tp_vs_fluessig_basis %} inklusive Fixierung, dazu kommt die Lieferung mit {% render 'tp-vs-preis', wert: settings.tp_vs_anfahrt_nah %}.</li>
+        <li><strong>Ab {{ vs_schwelle }}&nbsp;€ Einkaufswert:</strong> Lieferung und lose Verlegung sind im Umkreis von {{ vs_nah }}&nbsp;km kostenlos. Es bleibt der Aufpreis für die Fixierung – {% render 'tp-vs-preis', wert: settings.tp_vs_fluessig_premium %}.</li>
       </ul>
     </details>
   </div>
@@ -390,7 +390,7 @@
       </li>
       <li>
         {%- render 'tp-vs-icon', name: 'info' -%}
-        <span><strong>Lose Verlegung beinhaltet keine Fixierung</strong> und keine vollflächige Verklebung – beides buchen Sie auf Wunsch dazu. Weiter als {{ vs_nah }}&nbsp;km zahlen Sie dafür auch ab {{ vs_schwelle }}&nbsp;€ denselben Komplettpreis wie darunter – nie mehr.</span>
+        <span><strong>Lose Verlegung beinhaltet keine Fixierung</strong> und keine vollflächige Verklebung – beides buchen Sie auf Wunsch dazu. Weiter als {{ vs_nah }}&nbsp;km zahlen Sie dafür auch ab {{ vs_schwelle }}&nbsp;€ Einkaufswert denselben Komplettpreis wie darunter – nie mehr.</span>
       </li>
       <li>
         {%- render 'tp-vs-icon', name: 'info' -%}

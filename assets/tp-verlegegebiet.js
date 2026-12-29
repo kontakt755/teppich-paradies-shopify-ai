@@ -90,7 +90,7 @@
     // Ohne den Nachsatz rechnet jemand mit "ueber der Schwelle, also frei".
     zone: function (preis, s) {
       return 'Lieferung und Anfahrt kosten hier ' + preis + ', die lose Verlegung ' + losePreis(s)
-        + ' – auch ab ' + s.schwelle + ' €.';
+        + ' – auch ab ' + s.schwelle + ' € Einkaufswert.';
     },
     zoneOffen: 'Was Lieferung und Verlegung kosten, hängt vom Ortsteil ab – mit Ihrer Postleitzahl sagen wir es genau.',
     zoneOffenPlz: 'Was Lieferung und Verlegung kosten, hängt hier von der genauen Adresse ab – fragen Sie uns kurz an, dann nennen wir Ihnen den Preis.',

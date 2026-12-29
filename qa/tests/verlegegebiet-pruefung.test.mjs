@@ -177,7 +177,7 @@ test('eine Postleitzahl im Gebiet fuehrt zu Zusage und Anfrage-Link', async () =
 test('ohne Stufen verspricht die Pruefung keinen Rollenware-Service', async () => {
   // Vinyl- und Treppenseiten: dort gilt die kostenlose lose Verlegung nicht.
   const { ausgabe } = await pruefen(aufbauen(), '16515');
-  assert.doesNotMatch(ausgabe.textContent, /Warenwert|lose Verlegung|kostenlos|€/);
+  assert.doesNotMatch(ausgabe.textContent, /Warenwert|Einkaufswert|lose Verlegung|kostenlos|€/);
 });
 
 test('mit Stufen, erste Zone: kostenlos erst ab der Schwelle, darunter die Pauschale', async () => {
@@ -201,7 +201,7 @@ test('mit Stufen, zweite Zone: nie kostenlos, Pauschale und lose Verlegung', asy
   // Der Kunde aus 29 km Entfernung darf "kostenlos" nicht lesen - auch nicht ab 649 EUR.
   const { ausgabe } = await pruefen(aufbauen({ stufen: true }), '14199');
   assert.equal(ausgabe.attribute['data-status'], 'innen');
-  assert.match(ausgabe.textContent, /Lieferung und Anfahrt kosten hier 49 €, die lose Verlegung 4,95 €\/m² \(mind\. 49 € je Auftrag\) – auch ab 649 €\./);
+  assert.match(ausgabe.textContent, /Lieferung und Anfahrt kosten hier 49 €, die lose Verlegung 4,95 €\/m² \(mind\. 49 € je Auftrag\) – auch ab 649 € Einkaufswert\./);
   assert.doesNotMatch(ausgabe.textContent, /kostenlos/);
 });
 
@@ -543,7 +543,7 @@ test('Rollenware-Konditionen nur auf Teppichboden-Seiten, nie auf Vinyl oder Tre
     const texte = Object.values(abschnitt.blocks || {})
       .map((block) => `${block.settings.label} ${block.settings.text}`)
       .join(' ');
-    assert.doesNotMatch(texte, /649|Warenwert|lose Verlegung/,
+    assert.doesNotMatch(texte, /649|Warenwert|Einkaufswert|lose Verlegung/,
       `${name}: nennt Rollenware-Konditionen, die dort nicht gelten.`);
   }
 });

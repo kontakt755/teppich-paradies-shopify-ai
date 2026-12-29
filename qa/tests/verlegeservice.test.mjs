@@ -120,6 +120,14 @@ test('ein Begriff fuer die Schwelle: nirgends im Theme "ab 649 EUR Warenwert"', 
   assert.doesNotMatch(lesen('assets', 'tp-verlegegebiet.js'), /Warenwert/);
 });
 
+test('die Kurzform sagt, dass die Schwelle der Einkaufswert ist, kein Preis der Verlegung', () => {
+  for (const [datei, form] of [
+    ['blocks/tp-rollware-rechner.liquid', /: ab \{\{ settings\.tp_vs_schwelle \}\}&nbsp;€ Einkaufswert Lieferung/],
+    ['blocks/tp-verlegeservice-hinweis.liquid', /<dt>Ab \{\{ vsh_schwelle \}\}&nbsp;€ Einkaufswert<\/dt>/],
+    ['snippets/tp-verlegeservice-stufen.liquid', /titel">Ab \{\{ vss_schwelle \}\}&nbsp;€ Einkaufswert</],
+  ]) assert.match(lesen(...datei.split('/')), form, datei);
+});
+
 test('keine Datei des Service schreibt eine Zahl selbst hin', () => {
   // Sonst aendert jemand den Preis in den Einstellungen, und eine Kopie im
   // Code bleibt stehen - genau so sind die Widersprueche entstanden.
