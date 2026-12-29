@@ -209,6 +209,7 @@ class CartItemsComponent extends Component {
     const isEmptyCart = rowsToRemove.length > 0 && rowsToRemove.length === this.refs.cartItemRows.length;
     const focusEmptyCart = isEmptyCart && this.contains(document.activeElement);
     const rueckweg = cartItemRowToRemove ? this.#rueckwegMerken(rowsToRemove, isEmptyCart) : undefined;
+    const fokus = isEmptyCart ? undefined : this.#fokusZiel(rowsToRemove);
 
     if (gruppenRows.length > 1) {
       this.updateQuantity({
@@ -218,6 +219,7 @@ class CartItemsComponent extends Component {
         action: 'clear',
         updates: Object.fromEntries(gruppenKeys.map((key) => [key, 0])),
         focusEmptyCart,
+        fokus,
         rueckweg,
       });
     } else {
@@ -227,6 +229,7 @@ class CartItemsComponent extends Component {
         quantity: 0,
         action: 'clear',
         focusEmptyCart,
+        fokus,
         rueckweg,
       });
     }
@@ -250,7 +253,9 @@ class CartItemsComponent extends Component {
     rowsToRemove.forEach((row) => {
       // Nach einem Fehlschlag oder Neuzeichnen steht in diesem Element ein Artikel, der bleibt.
       const remove = () => {
-        if (rueckweg?.gilt()) row.remove();
+        if (!rueckweg?.gilt()) return;
+        row.remove();
+        fokus?.();
       };
 
       if (prefersReducedMotion()) return remove();
@@ -271,6 +276,7 @@ class CartItemsComponent extends Component {
    * @param {number} config.quantity - The quantity.
    * @param {string} config.action - The action.
    * @param {boolean} [config.focusEmptyCart] - Restore keyboard focus after the last line is removed.
+   * @param {() => void} [config.fokus] - Setzt den Fokus nach dem Entfernen (#fokusZiel).
    * @param {Record<string, number>} [config.updates] - Mehrere Zeilen (Gruppe) auf einmal.
    * @param {Rueckweg} [config.rueckweg] - Holt schon ausgeblendete Zeilen zurueck.
    */
@@ -370,6 +376,7 @@ class CartItemsComponent extends Component {
         // The server-rendered empty state can replace the optimistic link.
         // Keep keyboard focus on its visible next action after the morph.
         if (config.focusEmptyCart && newCartItemCount === 0) this.#focusEmptyCartLink();
+        config.fokus?.();
 
         this.#updateCartQuantitySelectorButtonStates();
         this.#checkoutSperreAnwenden();
@@ -663,6 +670,36 @@ class CartItemsComponent extends Component {
   /** @param {string} key */
   #zeile(key) {
     return [...this.querySelectorAll('[data-key]')].find((row) => row.getAttribute('data-key') === key);
+  }
+
+  /**
+   * Warenkorb-Fenster: Mit der entfernten Zeile verschwindet auch der Knopf, auf dem der
+   * Fokus stand, und die Tastatur finge wieder oben auf der Seite an. Weiter geht es am
+   * Entfernen-Knopf der naechsten Zeile, nach der letzten an der Ueberschrift.
+   * Zweimal noetig: wenn die Zeile verschwindet und nach dem Neuzeichnen, das die Elemente
+   * nach Position zuordnet. Wer inzwischen woanders ist, bleibt dort.
+   * @param {HTMLElement[]} rows - Zeilen, die gleich verschwinden.
+   * @returns {(() => void) | undefined}
+   */
+  #fokusZiel(rows) {
+    let zuletzt = document.activeElement;
+    let woanders = false;
+    if (!this.isDrawer || !rows.some((row) => row.contains(zuletzt))) return;
+    const alle = this.refs.cartItemRows ?? [];
+    const danach = alle.slice(alle.indexOf(rows[0]) + 1).filter((row) => !rows.includes(row)).map((row) => row.dataset.key ?? '');
+
+    return () => {
+      const jetzt = document.activeElement;
+      if (jetzt !== zuletzt && jetzt !== document.body && !(jetzt instanceof HTMLDialogElement)) woanders = true;
+      if (woanders) return;
+      const knopf = danach
+        .map((key) => this.#zeile(key)?.querySelector('.cart-items__remove'))
+        .find((element) => element?.getClientRects().length);
+      const ziel = knopf ?? this.querySelector('.cart-drawer__heading');
+      if (!(ziel instanceof HTMLElement)) return;
+      ziel.focus();
+      zuletzt = ziel;
+    };
   }
 
   #focusEmptyCartLink() {

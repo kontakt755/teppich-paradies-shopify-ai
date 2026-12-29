@@ -23,10 +23,11 @@ const zeile = ({ key, menge }, i) => `<tr class="cart-items__table-row" ref="car
     <input type="number" name="updates[${key}]" value="${menge}" min="1" data-cart-line="${i + 1}" ref="quantityInput" on:blur="/setQuantity" on:focus="/selectInputValue">
     <button type="button" name="plus" ref="plusButton" on:click="/increaseQuantity">+</button>
   </cart-quantity-selector-component>
-  <button type="button" class="weg" on:click="/onLineItemRemove/${i + 1}">x</button></td>
+  <button type="button" class="weg cart-items__remove" on:click="/onLineItemRemove/${i + 1}">x</button></td>
   <td class="cart-items__error hidden" ref="cartItemErrorContainer-${i + 1}"><div class="cart-item__error" role="alert"><small class="cart-item__error-text" ref="cartItemError-${i + 1}"></small></div></td></tr>`;
 const summe = (korb) => korb.reduce((s, z) => s + z.menge * 10, 0);
 const inhalt = (korb, fenster) => `<cart-items-component data-section-id="korb" ${fenster ? 'data-drawer' : ''}>
+  ${fenster && korb.length ? '<h2 class="cart-drawer__heading" tabindex="-1">Warenkorb</h2>' : ''}
   <span ref="cartItemCount">${korb.length}</span>
   ${korb.length ? `<form action="/cart" id="cart-form" method="post"><table><tbody>
   ${korb.map(zeile).join('\n')}
@@ -340,6 +341,41 @@ for (const [name, typ, executablePath] of BROWSER) {
         assert.equal(await s.sieht(), 'a=3! Summe 30');
       }, { korb: [2], fenster });
     }
+
+    // Fokus nach "Entfernen" im Fenster: bisher fiel er auf die Seite dahinter.
+    const fokus = (s) => s.page.evaluate(() => {
+      const e = document.activeElement;
+      return e.matches('.cart-items__remove') ? `Entfernen ${e.closest('[data-key]').dataset.key[0]}` : e.matches('.cart-drawer__heading') ? 'Überschrift' : e.tagName;
+    });
+    const perTaste = async (s, key) => {
+      await s.page.locator(`[data-key^="${key}:"] .cart-items__remove`).focus();
+      await s.page.keyboard.press('Enter');
+    };
+    for (const [ms, wann] of [[60, 'waehrend der Animation'], [900, 'nach der Animation']]) {
+      for (const [key, ziel] of [['a', 'Entfernen b'], ['b', 'Entfernen c'], ['c', 'Überschrift']]) {
+        await fall(`Fenster, ${key} per Taste entfernt, Antwort ${wann}: Fokus auf "${ziel}"`, [{ ms }], async (s) => {
+          await perTaste(s, key);
+          await s.ruhe(1);
+          assert.equal(await fokus(s), ziel);
+        }, { fenster: true });
+      }
+    }
+
+    await fall('Fenster, Fokus inzwischen in einem Mengenfeld: er wird nicht weggeholt', [{ ms: 900 }], async (s) => {
+      await perTaste(s, 'a');
+      await s.page.locator('[data-key^="c:"] input').focus();
+      await s.page.waitForFunction(() => !document.querySelector('[data-key^="a:"]'));
+      assert.equal(await fokus(s), 'INPUT');
+      await s.ruhe(1);
+      assert.doesNotMatch(await fokus(s), /Entfernen|Überschrift/);
+    }, { fenster: true });
+
+    await fall('Fenster, naechste Zeile ohne sichtbaren Entfernen-Knopf (Servicezeile): die uebernaechste', [{ ms: 900 }], async (s) => {
+      await s.page.locator('[data-key^="b:"] .cart-items__remove').evaluate((b) => { b.hidden = true; });
+      await perTaste(s, 'a');
+      await s.page.waitForFunction(() => !document.querySelector('[data-key^="a:"]'));
+      assert.equal(await fokus(s), 'Entfernen c');
+    }, { fenster: true });
 
     // Live belegt am 29.12.2026: 250 getippt, Meldung nannte 84, Feld und Summe zeigten 1,
     // und "Zur Kasse" schickte diese 1.
