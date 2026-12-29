@@ -940,7 +940,8 @@ body:has(.header[transparent]) #header-group > .header-section {
 
 /* All other header group content should be beneath the floating header,
 but above the rest of the page content */
-body:has(.header[transparent]) #header-group > *:not(.header-section) {
+/* TP: Klasse statt *: ein :has() mit klassenlosem Ziel laesst jede Aenderung die ganze Seite neu berechnen (qa/has-ziel-guard.mjs) */
+body:has(.header[transparent]) #header-group > :where(.shopify-section):not(.header-section) {
   z-index: calc(var(--layer-sticky) - 1);
 }
 
