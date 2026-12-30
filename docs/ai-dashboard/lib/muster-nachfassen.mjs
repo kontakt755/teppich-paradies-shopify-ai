@@ -470,6 +470,8 @@ export const TEPPICH_VORLAGEN = Object.freeze({
 
 Ihre Muster sollten inzwischen bei Ihnen angekommen sein. Ein Tipp zum Vergleichen: Legen Sie sie dort aus, wo der Teppich später liegen soll, und schauen Sie sie bei Tageslicht und abends bei Lampenlicht an.
 
+Noch nichts angekommen, oder fehlt ein Muster? Antworten Sie kurz auf diese E-Mail, dann kümmern wir uns darum.
+
 Passt eine der Farben? Dann schicken Sie uns einfach Ihr Wunschmaß – oder ein Handyfoto vom Raum mit den ungefähren Maßen. Wir rechnen Ihnen den genauen Preis aus und sagen Ihnen, welche Größe, Form und Einfassung zu Ihrem Raum passt. Ganz unverbindlich.
 
 So erreichen Sie uns:
