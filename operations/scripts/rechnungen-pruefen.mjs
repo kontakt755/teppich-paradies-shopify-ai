@@ -232,7 +232,9 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
     }
   }
   if (!schreiben) return zahlen;
-  zahlen.belegpreise = belegpreiseFortschreiben({ privat });
+  // Ein Fehler hier darf das Speichern unten nicht verhindern: sonst fehlt der Vermerk der schon gesendeten Mails,
+  // und sie gehen beim naechsten Lauf noch einmal raus.
+  try { zahlen.belegpreise = belegpreiseFortschreiben({ privat }); } catch (err) { zahlen.belegpreiseFehler = String(err?.message || err); }
 
   const pfad = ergebnissePfad(privat);
   fs.mkdirSync(path.dirname(pfad), { recursive: true, mode: 0o700 });
@@ -256,11 +258,12 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
  */
 export function belegpreiseFortschreiben({ privat }) {
   const pfad = belegpreisePfad(privat);
-  const stand = jsonLesen(pfad, { version: 1, belege: {} });
+  const gelesen = jsonLesen(pfad, null);
+  const stand = gelesen?.belege ? gelesen : { version: 1, belege: {} };
   let neu = 0;
   const unter = (p, muster) => { try { return fs.readdirSync(p).filter(n => muster.test(n)).map(n => path.join(p, n)); } catch { return []; } };
   const monate = unter(belegeOrdner(privat), /^\d{4}$/).flatMap(j => unter(j, /^\d{2}$/));
-  for (const b of monate.flatMap(ordner => (jsonLesen(path.join(ordner, 'manifest.json'), {}).belege || []).map(x => ({ ...x, ordner })))) {
+  for (const b of monate.flatMap(ordner => (jsonLesen(path.join(ordner, 'manifest.json'), null)?.belege || []).map(x => ({ ...x, ordner })))) {
     if (b.rolle !== 'rechnung' || b.art !== 'rechnung' || !b.xmlDatei || b.dublette || stand.belege[b.sha256]) continue;
     let xml;
     try { xml = fs.readFileSync(path.join(b.ordner, b.xmlDatei), 'utf8'); } catch { continue; }
@@ -312,6 +315,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(2);
   }
   rechnungenPruefen({ monat, schreiben: args.includes('--schreiben') })
-    .then(e => { console.log(JSON.stringify(e)); if (e.mailFehler) process.exitCode = 1; })
+    .then(e => { console.log(JSON.stringify(e)); if (e.mailFehler || e.belegpreiseFehler) process.exitCode = 1; })
     .catch((e) => { console.error(String(e?.message || e)); process.exitCode = 1; });
 }
