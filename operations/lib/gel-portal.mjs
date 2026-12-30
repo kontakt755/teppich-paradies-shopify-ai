@@ -406,13 +406,29 @@ function telefonMail({ kandidat }) {
 }
 
 /**
+ * Im Portal angelegte Sendungen, deren Bestellung der Dienst nicht mehr als GEL-Fall rechnet. Kein Fall sind: schon
+ * (teilweise) verschickt, zu alt, Bestellung unbekannt oder in diesem Takt nicht berechenbar - dann ist nichts belegt.
+ */
+export function verwaisteSendungen({ journal, kandidaten = [], auftraege = [], statusAlle = {}, unberechnet = new Set(), jetzt = new Date() }) {
+  const dran = new Set(kandidaten.filter(Boolean).map(k => k.orderId));
+  return Object.entries(journal?.sendungen || {}).flatMap(([orderId, eintrag]) => {
+    if (eintrag?.status !== 'hochgeladen' || eintrag.geaendert || dran.has(orderId) || unberechnet.has(orderId)) return [];
+    const a = auftraege.find(x => x?.id === orderId);
+    if (!a || (a.datum && jetzt.getTime() - Date.parse(a.datum) > MAX_ALTER_TAGE * 86_400_000)) return [];
+    const ware = (a.positionen || []).filter(p => p?.lineItemId && !p.istMuster && !p.eigenleistung);
+    if (ware.some(p => RAUS.has(statusAlle[positionKey(orderId, p.lineItemId)]?.status))) return [];
+    return [{ orderId, eintrag, grund: a.storniert ? 'Bestellung storniert' : 'Bestellung nach dem Anlegen geändert' }];
+  });
+}
+
+/**
  * Minutentakt des Dashboard-Dienstes. Jede Bestellung genau einmal: hochgeladen wird nie ein zweites Mal,
  * auch wenn sich die Bestellung spaeter aendert (dann Vermerk "geaendert", der Mensch prueft im Portal).
  * Das Journal wird vor und nach jedem Upload geschrieben: bricht der Dienst dazwischen ab, bleibt "hochladen"
  * stehen und wird nie von selbst wiederholt (sonst zweite Sendung im Portal).
  * `meldungen`: was ein Mensch wissen muss (angelegt, Daten fehlen, geaendert) - je Stand genau einmal, fuer Telegram.
  */
-export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort, hochladen = gelHochladen, zugangLesen = null, ablegen = entwurfAblegen, jetzt = new Date() }) {
+export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort, hochladen = gelHochladen, zugangLesen = null, ablegen = entwurfAblegen, jetzt = new Date(), auftraege = [], statusAlle = {}, unberechnet = new Set() }) {
   const ergebnis = { neu: 0, hochgeladen: 0, entwuerfe: 0, fehler: [], meldungen: [] };
   let journal;
   try { journal = leseGelJournal(privat); } catch (e) {
@@ -547,6 +563,13 @@ export async function gelLauf({ privat, kandidaten, passwortLesen = gelPasswort,
       ergebnis.neu += 1;
     }
     sichern();
+  }
+  // Angelegt, aber kein GEL-Fall mehr (neue Masse, anderer Weg, storniert): ohne diese Meldung bliebe die alte Sendung
+  // mit falschen Massen freigebbar im Portal liegen (30.12.2026, Bestellung nach dem Anlegen umgestellt).
+  for (const { eintrag, grund } of verwaisteSendungen({ journal, kandidaten, auftraege, statusAlle, unberechnet, jetzt })) {
+    eintrag.geaendert = jetzt.toISOString(); ergebnis.neu += 1;
+    const nr = (eintrag.sendungsnummern || []).filter(Boolean).join(', ');
+    melde(`${eintrag.bestellung}: ${grund} – die Sendung im GEL-Portal${nr ? ` (${nr})` : ''} passt nicht mehr. Nicht freigeben, dort löschen oder berichtigen.`);
   }
   if (ergebnis.neu || ergebnis.hochgeladen) sichern();
   ergebnis.meldungen = [...journal.meldungenOffen];

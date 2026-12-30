@@ -1,7 +1,7 @@
 /** Kettlerfortschritt und gemessene Packstuecke, getrennt vom Kundenversand. */
 import fs from 'node:fs';
 import path from 'node:path';
-import { berechneVersand, GEL_AB_KURZE_SEITE_CM, ROLLEN_ZUGABE_CM } from '../../docs/ai-dashboard/lib/versandkosten.mjs';
+import { berechneVersand, dieselFortschreiben, GEL_AVIS, GEL_AB_KURZE_SEITE_CM, ROLLEN_ZUGABE_CM } from '../../docs/ai-dashboard/lib/versandkosten.mjs';
 import { ROUTE } from './route.mjs';
 export const kettelPosition = p => !p.istMuster && !p.eigenleistung && p.ausfuehrung?.some(x => /gekettelt/i.test(x));
 /** Nur der Vermerk "kunde" schliesst den Kettler aus. Ohne Vermerk ist der Weg nicht belegt, die Ware kann dort liegen. */
@@ -21,14 +21,18 @@ export function leseKettelversand(dir) {
 export function packVergleich(pack, tarif, { zielPlz, abholPlz } = {}) {
   if (!tarif) return { fehler: 'Private Versandtarife fehlen.', empfehlung: null };
   const eingabe = Object.fromEntries(tarif.felder.map(f => [f.zeile, f.wert ?? '']));
-  Object.assign(eingabe, {5:pack.laenge,6:pack.breite,7:pack.hoehe,8:pack.gewicht,9:1,10:zielPlz,11:abholPlz,12:'Ja',14:pack.warenwert,15:'Rolle',17:pack.datum});
-  const r = berechneVersand(eingabe, tarif);
+  Object.assign(eingabe, {5:pack.laenge,6:pack.breite,7:pack.hoehe,8:pack.gewicht,9:1,10:zielPlz,11:abholPlz,12:'Ja',14:pack.warenwert,15:'Rolle',17:pack.datum,22:GEL_AVIS});
+  // Abgelaufener Dieselwert: mit dem letzten weiterrechnen. Sonst waeren GLS und GEL "nicht freigegeben" und der Schein
+  // liesse sich nicht eintragen, sobald ein Wochen- oder Monatswert fehlt (KW 53/2026 stand nicht auf der GEL-Seite).
+  const { anpassung, veraltet } = dieselFortschreiben(tarif.saetze, {}, pack.datum);
+  const r = berechneVersand(eingabe, tarif, anpassung);
   const erlaubt = ['GLS','GEL'].filter(x => Number.isFinite(r[x.toLowerCase()]?.netto));
   // Regel des Inhabers (10.12.2026): unter 205 cm kurzer Seite GLS, ab da GEL - nicht mehr der billigere Dienst.
   // Die gemessene Rolle ist die kurze Seite plus Verpackung; nimmt GLS sie nicht (Tarifgrenzen), bleibt GEL.
   const lang = Number(pack.laenge) >= GEL_AB_KURZE_SEITE_CM + ROLLEN_ZUGABE_CM;
   const empfehlung = (lang ? ['GEL', 'GLS'] : ['GLS', 'GEL']).find(x => erlaubt.includes(x)) || null;
-  return {...r, empfehlung};
+  const hinweise = [...(r.hinweise || []), ...veraltet.map(v => `${v.name}: Dieselzuschlag galt nur bis ${v.bis.split('-').reverse().join('.')}, gerechnet mit dem letzten Wert.`)];
+  return {...r, empfehlung, hinweise};
 }
 const text = (x,n=500) => String(x||'').trim().slice(0,n);
 const leer = () => ({revision:0,positionen:{},pakete:[]});

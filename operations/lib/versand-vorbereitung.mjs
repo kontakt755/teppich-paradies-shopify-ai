@@ -32,14 +32,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { lieferwegVon } from '../../docs/ai-dashboard/lib/lieferweg.mjs';
-import { berechneVersand, dieselFortschreiben, GEL_AB_KURZE_SEITE_CM, ROLLEN_ZUGABE_CM, GLS_LAENGE_MAX_CM } from '../../docs/ai-dashboard/lib/versandkosten.mjs';
+import { berechneVersand, dieselFortschreiben, GEL_AVIS, LADEN_PLZ, GEL_AB_KURZE_SEITE_CM, ROLLEN_ZUGABE_CM, GLS_LAENGE_MAX_CM } from '../../docs/ai-dashboard/lib/versandkosten.mjs';
 import { baueNachricht } from './smtp.mjs';
 import { entwurfAblegen } from './mail-entwuerfe.mjs';
 import { positionKey } from './auftragsstatus.mjs';
 import { istLadenZu } from './ladentage.mjs';
 
 /** Oeffentliche Geschaeftsanschrift (Impressum) - Abholadresse fuer Speditionen. */
-export const LADEN = Object.freeze({ name: 'Teppich Paradies Oranienburg GmbH', strasse: 'Saarlandstraße 73-81', plz: '16515', ort: 'Oranienburg', land: 'Deutschland' });
+export const LADEN = Object.freeze({ name: 'Teppich Paradies Oranienburg GmbH', strasse: 'Saarlandstraße 73-81', plz: LADEN_PLZ, ort: 'Oranienburg', land: 'Deutschland' });
 export const ENTWUERFE_LINK = 'https://mail.google.com/mail/#drafts';
 /** Der Schnappschuss gilt so lange fuer den Bericht; danach laeuft der Dienst nicht mehr, und die Liste waere geraten. */
 export const SCHNAPPSCHUSS_MAX_MIN = 30;
@@ -243,7 +243,7 @@ export function glsStandAusShopify(sendungen = [], { ohne = [] } = {}) {
 function vergleiche(pack, tarif, { zielPlz, abholPlz, datum, warenwert }) {
   const eingabe = Object.fromEntries(tarif.felder.map(f => [f.zeile, f.wert ?? '']));
   const [l, b, h] = [pack.laengeCm, pack.breiteCm, pack.hoeheCm].sort((x, y) => y - x);
-  Object.assign(eingabe, { 5: l, 6: b, 7: h, 8: pack.gewichtKg, 9: 1, 10: zielPlz, 11: abholPlz, 12: 'Ja', 14: Math.max(1, Math.round(warenwert)), 15: 'Rolle', 17: datum });
+  Object.assign(eingabe, { 5: l, 6: b, 7: h, 8: pack.gewichtKg, 9: 1, 10: zielPlz, 11: abholPlz, 12: 'Ja', 14: Math.max(1, Math.round(warenwert)), 15: 'Rolle', 17: datum, 22: GEL_AVIS });
   return berechneVersand(eingabe, tarif, dieselFortschreiben(tarif.saetze, {}, datum).anpassung);
 }
 

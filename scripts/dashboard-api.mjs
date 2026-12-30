@@ -4173,7 +4173,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       const auftrag=k.modell?.auftraege.find(a=>a.id===orderId);
       if(!auftrag) throw new ApiError(404, 'Bestellung nicht gefunden.');
       const stand=leseKettelversand(dir).auftraege[orderId] || {revision:0,positionen:{},pakete:[]};
-      const abholPlz=k.stammdaten.absender?.kettelservice?.plz;
+      const abholPlz=VERSAND_LADEN.plz;
       const tarif=kettelTarife(path.join(dir,'versandkosten','tarife.json')).tarif;
       const rohAuftrag = exportOrders(readJsonGecacht(path.join(dir, 'bestelluebersicht', 'orders.json')))?.find(a => a.id === orderId);
       const rohPositionen = Array.isArray(rohAuftrag?.lineItems) ? rohAuftrag.lineItems
@@ -4390,8 +4390,11 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
         ergebnis.fehler.push(...vorb.fehler);
         // GEL sofort bei Bestelleingang im Portal vorbereiten (operations/lib/gel-portal.mjs): nur Import, nie freigeben.
         try {
+          const gelUnberechnet = new Set();
+          const gelKandidaten = this._gelKandidaten(dir, k, gelUnberechnet);
           const gel = await gelLauf({
-            privat: dir, ablegen, jetzt: now(), kandidaten: this._gelKandidaten(dir, k),
+            privat: dir, ablegen, jetzt: now(), kandidaten: gelKandidaten,
+            auftraege: k.modell?.auftraege || [], statusAlle: k.statusAlle || {}, unberechnet: gelUnberechnet,
             zugangLesen: () => { const pf = lesePostfach(postfachPfad(dir)); if (!pf.zugang) throw new Error(pf.hinweis || 'kein Postfach-Zugang'); return pf.zugang; },
           });
           ergebnis.gel = { neu: gel.neu, hochgeladen: gel.hochgeladen, entwuerfe: gel.entwuerfe };
@@ -4571,7 +4574,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       if (aktion === 'kettelversand') {
         const dir=privatDirPath || privatDir(), k=this._lieferantenKontext();
         try {
-          aendereKettelversand(dir,{...payload,aktion:payload.kettelAktion},{auftrag:k.modell?.auftraege.find(a=>a.id===orderId),statusAlle:k.statusAlle,actor,tarif:kettelTarife(path.join(dir,'versandkosten','tarife.json')).tarif,abholPlz:k.stammdaten.absender?.kettelservice?.plz,jetzt:now()});
+          aendereKettelversand(dir,{...payload,aktion:payload.kettelAktion},{auftrag:k.modell?.auftraege.find(a=>a.id===orderId),statusAlle:k.statusAlle,actor,tarif:kettelTarife(path.join(dir,'versandkosten','tarife.json')).tarif,abholPlz:VERSAND_LADEN.plz,jetzt:now()});
           merke(benutzer,actor,'Kettler / Packstück',payload.kettelAktion);
           return {ok:true,...this.einkaufKettelversand({orderId})};
         } catch(e) {throw new ApiError(409,e.message);}
