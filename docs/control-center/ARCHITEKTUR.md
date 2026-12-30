@@ -551,7 +551,10 @@ oder unlesbare Sperrliste filtert nichts.
 (`lieferantFehlt` an der Position, `ohneLieferantPositionen` und `ampelOhneLieferantGrund` am Auftrag). Der Grund gilt nur
 vor dem Bestellen: `lieferantNochOffen()` in `lib/einkauf-uebersicht.mjs` nimmt schon bestellte oder eingetroffene
 Positionen, gesperrte Muster, eigenen Bestand und Lagerware heraus. Restposten, Bestandsabgang und Route `NO_PROCUREMENT`
-markiert die Bestellübersicht gar nicht erst. Ist er der einzige rote Grund, laufen die übrigen Positionen der Bestellung
+markiert die Bestellübersicht gar nicht erst. Restposten-Ware (seit 2026-12-30) erkennt sie an Produktart oder Tag „sonderposten“ oder an
+der Artikelnummer (`RESTPOSTEN_SKU` in `lib/musterweg.mjs`; der Export liefert bei Ware keine Tags), setzt `restposten`
+an der Position und fragt dort weder nach Artikelnummer noch nach Einkaufsmenge. `lieferwegVon()` führt sie wie Lagerware
+(„aus Lager“): zuschneiden statt bestellen. Ist er der einzige rote Grund, laufen die übrigen Positionen der Bestellung
 in den To-dos weiter (`laeuftWeiter` am To-do): eine laufende Anfrage steht zusätzlich da, und der Block „Musterautomatik“
 lässt nur die Muster weg, denen selbst der Lieferant fehlt. Fehlt im Export die Lieferantenliste (Abfrage gescheitert), gilt ein gesetzter Verweis nicht als
 fehlend.
