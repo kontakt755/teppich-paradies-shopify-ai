@@ -921,6 +921,7 @@ test('Produktdaten-Pruefung: nur neue Befunde werden EIN Website-To-do mit Link 
   const preis = mit([b('bild', 'eins', 0), b('preis', 'drei', 0)]);
   assert.equal(preis[0].ton, 'crit');
   assert.equal(preis[0].knopf.href, '#/lexikon?handle=drei', 'ohne Preis geht vor');
+  assert.equal(mit([b('farbe-bild', 'vier', 0), b('nicht-im-shop', 'fuenf', 0)])[0].kontext, '1 aktiv, aber nicht im Shop sichtbar, 1 Farbe ohne Bild · Titel fuenf; Titel vier');
   assert.match(mit([b('bild', 'eins', 6)])[0].titel, /1 neuer Punkt zu prüfen/);
   assert.deepEqual(mit([b('bild', 'alt', 7)]), [], 'bekannter Stand wird nicht weiter gemeldet');
   assert.deepEqual(mit([]), []);

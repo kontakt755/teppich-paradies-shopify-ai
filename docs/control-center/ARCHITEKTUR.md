@@ -3604,9 +3604,13 @@ Tests: `datenstand-nacharbeit.test.mjs`, `musterkunden.test.mjs`.
 Geprüft wird nur aktive echte Ware (ohne Muster, Test, Sonderposten, Service, Gutschein): Preis
 fehlt/0, kein Bild, Teppichboden von der Rolle ohne Rollenbreite (ohne Fliesen und Paketware),
 doppelte SKU, Variante ohne Lieferant bzw. ohne Artikelnummer und Bezeichnung (ohne Wunschmaß und
-`NO_PROCUREMENT`), Option „Breite“ widerspricht der Rollenbreite. Jeder Befund behält sein `seit`;
-`/api/shopwache/status` liefert ihn als Feld `produktpruefung`. Ein Fehler der Prüfung steht nur im
-Protokoll des Dienstes, der Datenstand wird davon nicht rot. Tests: `produktdaten-pruefung.test.mjs`.
+`NO_PROCUREMENT`), Option „Breite“ widerspricht der Rollenbreite. Seit 30.12. außerdem: aktiv, aber
+ohne Shopseite; Paketware (Klick-/Klebevinyl, Laminat, Parkett, Kork) ohne m² je Paket oder ohne
+Stärke/Nutzungsklasse (Parkett ohne Klasse); Farbe ohne Bild, wenn andere Farben eins haben;
+Teppichboden und Teppich nach Maß ohne Musterprodukt (auch nicht über die Basis) und ohne Tag
+`ohne-muster`. Fehlende Einkaufspreise meldet sie nicht (kein Preisfeld im Lexikon-Export). Jeder
+Befund behält sein `seit`; `/api/shopwache/status` liefert ihn als Feld `produktpruefung`. Ein Fehler
+der Prüfung steht nur im Protokoll des Dienstes, der Datenstand wird davon nicht rot. Tests: `produktdaten-pruefung.test.mjs`.
 
 ## 29. Rundgang 26.10.2026 (Paket P5 Control Center)
 

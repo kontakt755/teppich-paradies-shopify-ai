@@ -1131,7 +1131,9 @@ function ausAuslauf(quellen, jetzt) {
 export const PRODUKTPRUEFUNG_NEU_TAGE = 7;
 /** Reihenfolge = Wichtigkeit: der erste Befund bekommt den Knopf ins Lexikon. */
 const PRODUKTPRUEFUNG_REGELN = [
-  ['preis', 'ohne Preis'], ['bild', 'ohne Bild'], ['rollenbreite', 'ohne Rollenbreite'],
+  ['preis', 'ohne Preis'], ['nicht-im-shop', 'aktiv, aber nicht im Shop sichtbar'], ['paket', 'ohne m² je Paket'],
+  ['bild', 'ohne Bild'], ['farbe-bild', 'Farbe ohne Bild'], ['muster', 'ohne Musterprodukt'], ['rollenbreite', 'ohne Rollenbreite'],
+  ['technik', 'ohne Stärke oder Nutzungsklasse'],
   ['einkauf', 'ohne Lieferant oder Artikelnummer'], ['sku-doppelt', 'doppelte SKU'], ['breite', 'Breite widersprüchlich'],
 ];
 
