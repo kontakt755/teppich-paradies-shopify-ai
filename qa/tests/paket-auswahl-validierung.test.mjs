@@ -184,7 +184,7 @@ test('Kundentest 30.12.2026: Flaeche mit Einheit wird gelesen, andere Zusaetze n
     assert.equal(r.requests.length, 1, raw);
     assert.deepEqual(r.requests[0].body, ohne.requests[0].body, raw);
   }
-  for (const raw of ['24 m', '24 stk', 'm²', '24 cm²', '-24 m²', '0 qm']) {
+  for (const raw of ['24 m', '24 stk', 'm²', '24 cm²', '-24 m²', '0 qm', '1.250 m²', '1.250qm']) {
     assert.equal((await packageCase(raw)).requests.length, 0, raw);
   }
 });
