@@ -27,6 +27,12 @@ test('Heute: nicht gerechnete Bestellung (z. B. unbezahlt) steht als ungeprueft 
   assert.equal(html.match(/Gewinn noch nicht geprüft/g)?.length, 1, 'nur #T5 unter den fuenf sichtbaren');
 });
 
+test('Heute: Einkauf nur aus dem Kostenfeld steht als "Vorläufig" da, ohne Farbe', () => {
+  const html = warenbestellungenBlock({ daten, gewinn: { verfuegbar: true, bestellungen: [g(1, { vorlaeufig: true, wort: 'Vorläufig: bleibt etwa 40 € (40 %)', titel: 'ohne Beleg' })] } });
+  assert.match(html, /class="muted" title="ohne Beleg">Vorläufig: bleibt etwa 40 €/);
+  assert.doesNotMatch(html, /ampel-/);
+});
+
 test('API: ohne Recht keine Betraege, ohne Bestelldaten ein Hinweis', async () => {
   const { createApi } = await import('../../../scripts/dashboard-api.mjs');
   const api = createApi({ privatDirPath: PRIVAT_DIR });
@@ -46,5 +52,13 @@ test('API: offene Bestellung bleibt nach 45 Tagen dabei, versendete faellt herau
   fs.writeFileSync(path.join(dir, 'bestelluebersicht', 'orders.json'), JSON.stringify({ erstellt: '2099-06-01T10:00:00Z', orders: [o(1, 'UNFULFILLED', 'PAID'), o(2, 'FULFILLED', 'PAID'), o(3, 'UNFULFILLED', 'PENDING')] }));
   const r = createApi({ privatDirPath: dir, now: () => new Date('2099-06-01T10:00:00Z') }).bestellAmpel(null);
   assert.deepEqual(r.bestellungen.map(b => b.name), ['#T1']);
+  assert.match(r.bestellungen[0].titel, /Einkaufspreis fehlt/);
+  fs.mkdirSync(path.join(dir, 'lexikon'));
+  fs.writeFileSync(path.join(dir, 'lexikon', 'einkaufskosten.json'), JSON.stringify({ kosten: { 'gid://shopify/ProductVariant/1': 10 } }));
+  const mit = createApi({ privatDirPath: dir, now: () => new Date('2099-06-01T10:00:00Z') });
+  assert.ok(!JSON.stringify(mit.bestellAmpel(null)).includes('"kosten"'), 'Kostenblatt nur fuer Skript und Probe');
+  const b = mit.bestellAmpel(null, { kosten: true }).bestellungen[0];
+  assert.doesNotMatch(b.titel, /Einkaufspreis fehlt/, 'Kostenfeld gefunden');
+  assert.equal(b.kosten.dbVorWerbung, null, 'andere Angaben fehlen: weiter keine Zahl');
   fs.rmSync(dir, { recursive: true, force: true });
 });

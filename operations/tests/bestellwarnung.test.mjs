@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { bestellWarnung, kettelwegVergleich, warnungenAnhaengen, warnungFuerMitarbeiter, leseEkListe, leseLieferkosten } from '../lib/bestellwarnung.mjs';
+import { bestellWarnung, kettelwegVergleich, warnungenAnhaengen, warnungFuerMitarbeiter, leseEkListe, leseLieferkosten, preisUnsicher } from '../lib/bestellwarnung.mjs';
 import { positionKey } from '../lib/auftragsstatus.mjs';
 import { basis as tarifBasis } from './kettelversand-tarif-fixture.mjs';
 
@@ -855,4 +855,33 @@ test('Kollektion ohne Raummass: volle Rollenbreite ist die Bestellung, kein Vers
   assert.ok(!w.rechnung.some(z => /voller Rollenbreite/.test(z.text)));
   // Eingekauft wird 100 × 400 cm = 4 m² zu 10 €/m².
   assert.equal(w.rechnung.find(z => z.text === 'Einkauf').betrag, -40);
+});
+
+test('Gleiche Artikelnummer an zwei Produkten: der Preis des eigenen Produkts zaehlt, nicht der der Rolle', () => {
+  const p = pos('l1', { handle: 'test-cover', nettoGesamt: 900 });
+  const rolle = eZeile('ART-1', 3), cover = eZeile(null, 20, { handle: 'test-cover' });
+  const ek = { ...EK([rolle]), handles: new Map([['test', [rolle]], ['test-cover', [cover]]]) };
+  assert.equal(warne(auftrag([p]), inMail([p]), { ek, immer: true }).details.ekSumme, 200);
+});
+
+test('Laeufer mit eigener Einfass-Position: Kante ist bezahlt und reist mit; ohne sie bleibt der Rohertrag unbekannt', () => {
+  const kante = 'Einfassung: Band, umlaufend 6,00 m';
+  const l = pos('l1', { nettoGesamt: 300, ausfuehrung: [kante] });
+  const e = pos('l2', { handle: 'einfassung-laeufer-schnittkanten', lieferant: 'T', grosshaendlerId: 'ART-2', sku: 'ART-2', mengeBestellt: 1, masspruefung: {}, bestellmenge: { menge: 1, einheit: 'stueck' }, nettoGesamt: 20, ausfuehrung: [kante] });
+  const ek = EK([eZeile('ART-1', 3), eZeile('ART-2', 5, { handle: 'einfassung-laeufer-schnittkanten', bezug: 'Stück', vk_einheit: 'Stück' })]);
+  const d = pp => warne(auftrag(pp), inMail(pp), { ek, immer: true }).details;
+  assert.deepEqual([d([l, e]).ekSumme, d([l, e]).offen], [35, []]);
+  assert.ok(d([l]).offen.some(x => /Einfassung, Kosten nicht hinterlegt/.test(x)));
+});
+
+test('EK-Liste: aus dem Shopify-Kostenfeld uebernommene Preise sind kein Beleg; Rundungsreste sind derselbe Preis', t2 => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-ek-'));
+  t2.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const ordner = path.join(dir, 'ek-liste', 'ableitung-2099-01-01');
+  fs.mkdirSync(ordner, { recursive: true });
+  fs.writeFileSync(path.join(ordner, 'ek-varianten.json'), JSON.stringify([eZeile('K-1', 5, { quelle: 'Shopify „Kosten pro Artikel“ (inventoryItem.unitCost)' }), eZeile('L-1', 5, { quelle: 'Preisliste' }), eZeile('R-1', 6.6304, { handle: 'rund' }), eZeile('R-2', 6.6306, { handle: 'rund' })]));
+  const ek = leseEkListe(dir);
+  assert.deepEqual(['K-1', 'L-1'].map(k => preisUnsicher(ek.zeilen.get(k)[0])), ['kostenfeld', null]);
+  const p = pos('l1', { handle: 'rund', grosshaendlerId: 'R-3', sku: 'R-3' });
+  assert.equal(warne(auftrag([p]), inMail([p]), { ek, immer: true }).details.ekSumme, 66.3);
 });

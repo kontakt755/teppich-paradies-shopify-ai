@@ -4317,7 +4317,27 @@ Wer es sehen darf, entscheidet allein `darfOnlineshop()` in `operations/lib/onli
   (z. B. unbezahlt) „Gewinn noch nicht geprüft“; es geht keine Benachrichtigung raus. Rollen wie oben.
   Fehlt ein Preis in der EK-Liste, gilt der juengste Beleg desselben Artikels aus der Belegsammlung (`ekAusBelegen`);
   Ketteln rechnet Ansicht und Ampel mit dem Satz der Belegsammlung (`tarife.kettler_bis6qm`), der Bestelldialog weiter mit den Stammdaten.
-  Probe: `npm run -s bestell-ampel -- --probe <csv>` schaetzt jede Bestellung wie am Eingangstag.
+  Probe: `npm run -s bestell-ampel -- --probe <csv>` schaetzt jede Bestellung wie am Eingangstag, mit `--heute` nach heutigem
+  Wissen ohne den eigenen Beleg.
+- **Preisquellen der Ampel, in dieser Reihenfolge** (30.12.2026): belegter Preis der EK-Liste · juengster eigener Beleg desselben
+  Artikels (Belegsammlung, dazu Rechnungen und Auftragsbestaetigungen ueber die Artikelnummer, `operations/lib/ek-rechnungen.mjs`;
+  geht einem nur abgeleiteten Listenpreis vor) · Preis derselben Kollektion oder derselbe Anteil am Listenpreis ("abgeleitet") ·
+  Kostenfeld der Variante in Shopify ("hinterlegt"). **„Vorläufig“** steht an der Bestellung, wenn der Einkauf nicht sicher belegt ist
+  (`preisUnsicher`): Kostenfeld (auch wenn die EK-Liste ihn von dort uebernommen hat), abgeleiteter Preis, Rollenpreis statt
+  Raummass-Preis, oder ein eigener Beleg weicht um mehr als 5 % von der Liste ab. Zuerst zaehlt immer das eigene Produkt, erst danach dieselbe Artikelnummer an einem anderen
+  (Rolle, Paspel und fertiger Teppich teilen sich Nummern); das gilt auch im Bestelldialog.
+  Ablagen, beide privat und von selbst fortgeschrieben: `rechnungspruefung/belegpreise.json` (Rechnungspruefung mit `--schreiben`, alle Monate des Archivs),
+  `lexikon/einkaufskosten.json` (Lexikon-Export; bewusst nicht im Lexikon, das alle sehen).
+- **Einheiten:** Ein Rechnungspreis zaehlt nur in der Einheit, in der der Shop verkauft (Grundpreis im Lexikon). Pakete werden ueber
+  m² je Paket umgerechnet; passt die Einheit nicht, gibt es keinen Preis.
+- **Rolle oder Raummass:** Manche Teppichboden-Linien haben zwei Einkaufspreise je m² unter derselben Artikelnummer. Belege tragen
+  deshalb `preisart` (berechnete gegen gebrauchte Flaeche); ein Raummass-Preis geht nie auf die Rolle ueber und umgekehrt. Wunschmass-
+  Varianten kauft der Shop immer im Raummass. Kettelteppiche: Linien aus `ware.ohneRaummass` immer in voller Rollenbreite, sonst der
+  guenstigere Weg (Raummass-Preis x Stueck gegen Rollenpreis x volle Breite). Fehlt der Raummass-Preis, rechnet die Ampel mit der
+  vollen Rollenbreite und zeigt „Vorläufig“.
+- **Kostenblatt** (`operations/lib/kostenblatt.mjs`, `npm run -s bestell-ampel -- --kosten`): je Posten tatsaechlich, geschaetzt oder
+  unbekannt; Rohertrag, Deckungsbeitrag vor und nach Werbung und Ergebnis nach allen Kosten getrennt. Ein unbekannter Posten macht
+  jedes Ergebnis, das ihn braucht, unbekannt. Verpackung braucht `annahmen.verpackung_je_sendung` in der privaten `gemeinkosten.json`.
 - **Festpreis-Zeilen** (Menge 1 = ein Teppich) rechnen den Einkauf nach dem Fertigmass; bis 30.12.2026 waren es 0,01 m².
 
 ## Zentrale Suche: Rufnummern und Belegnummern (30.11.2026)

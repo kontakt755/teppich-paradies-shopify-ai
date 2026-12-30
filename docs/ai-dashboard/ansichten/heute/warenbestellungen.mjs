@@ -43,7 +43,8 @@ function warnungHtml(w) {
 function gewinnHtml(g, geladen) {
   // Ohne Ergebnis (z. B. noch nicht bezahlt) nie wie "unauffaellig" aussehen lassen.
   if (!g) return geladen ? '<p class="muted">Gewinn noch nicht geprüft</p>' : '';
-  if (!g.stufe && !g.unbekannt) return '';
+  // Auch "vorlaeufig" (Einkaufspreis ohne sicheren Beleg) steht da: Stille hiesse "in Ordnung".
+  if (!g.stufe && !g.unbekannt && !g.vorlaeufig) return '';
   return g.stufe ? `<p>${ampelPlakette(g.stufe, g.wort)} <span class="muted">${esc(g.titel)}</span></p>` : `<p class="muted" title="${esc(g.titel)}">${esc(g.wort)}</p>`;
 }
 

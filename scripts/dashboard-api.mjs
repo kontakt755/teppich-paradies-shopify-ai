@@ -95,7 +95,10 @@ import {
 } from '../operations/lib/benutzer.mjs';
 import { bestellliste } from '../operations/lib/bestellliste.mjs';
 import { warnungenAnhaengen, bestellWarnung, leseEkListe, leseLieferkosten } from '../operations/lib/bestellwarnung.mjs';
-import { ampelFuer, ekAusBelegen, ekErgaenzen } from '../operations/lib/bestell-ampel.mjs';
+import { ampelFuer, ekAusBelegen, ekErgaenzen, kostenfeldZeile } from '../operations/lib/bestell-ampel.mjs';
+import { rechnungsIndex, ekAusRechnungen, rechnungsZeilen } from '../operations/lib/ek-rechnungen.mjs';
+import { belegpreisePfad } from '../operations/lib/rechnungspruefung.mjs';
+import { kostenblatt } from '../operations/lib/kostenblatt.mjs';
 import { kaufArt, gewinnJeKauf, monatsKopf, monatsVorschlaege, musterJeMonat, berlinTag, preisIndex, preisKontrolleKaeufe, preisKontrolleSortiment, KANTE_REFERENZ, fuerRolle as onlineshopFuerRolle, darfOnlineshop, ZIEL_ROHERTRAG } from '../operations/lib/onlineshop-gewinn.mjs';
 import { leseWartende, setzeWartend, hebeWartendAuf, markiereWartende, BestellWartenFehler, bestellWartenPfad } from '../operations/lib/bestell-warten.mjs';
 import { leseStammdaten, stammdatenPfad, stammdatenFuer, zuschnittFuer, kettlerBestellmass, bestellmassFuerAuswahl, zuschnittAusGruppenmass, markiereWegVorschlag, lieferantenUebersicht, lieferantDetail, bestellmail, LieferantenFehler, lexikonProduktMitSchnellzugriff, kennungAusLexikon, KETTLER_NAH_PLZ } from '../operations/lib/lieferanten.mjs';
@@ -5211,12 +5214,14 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
      * Bestell-Ampel auf "Heute" (operations/lib/bestell-ampel.mjs): geschaetzter Deckungsbeitrag je Warenbestellung der
      * letzten `tage` Tage und jeder noch offenen. Dieselbe Rechnung und dieselbe Rollenregel wie die Ansicht "Onlineshop". Nur lesen.
      * probe: jede Bestellung wie am Tag ihres Eingangs - ohne eigenen Beleg, ohne Auftragsstand, Belegpreise nur aus
-     * frueheren Bestellungen (npm run -s bestell-ampel -- --probe).
+     * frueheren Bestellungen (npm run -s bestell-ampel -- --probe). probe 'heute': mit dem Wissen von heute, aber ohne
+     * den eigenen Beleg und ohne Rechnungen der 45 Tage nach dem Kauf - so gut ist die Ampel fuer die naechste Bestellung.
+     * kosten: dazu das Kostenblatt je Bestellung (kostenblatt.mjs), nur fuer Skript und Probe.
      */
-    bestellAmpel(benutzer = null, { tage = 45, probe = false } = {}) {
+    bestellAmpel(benutzer = null, { tage = 45, probe = false, kosten = Boolean(probe) } = {}) {
       if (!darfOnlineshop(benutzer)) return onlineshopFuerRolle(null, benutzer);
       // "Heute" fragt alle 30 Sekunden, gerechnet wird hoechstens alle fuenf Minuten.
-      const schluessel = `${tage}|${probe}`;
+      const schluessel = `${tage}|${probe}|${kosten}`;
       if (ampelStand?.schluessel === schluessel && now().getTime() - ampelStand.am < 5 * 60000) return ampelStand.antwort;
       const g = this._gewinnGrundlage();
       if (!g.k.modell) return { verfuegbar: false, hinweis: g.k.hinweis };
@@ -5224,7 +5229,7 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Offene Bestellungen immer, auch aeltere: sie stehen weiter auf "Heute".
       const offen = a => { const o = g.roh.get(a.id); return Boolean(o) && !o.cancelledAt && o.displayFulfillmentStatus !== 'FULFILLED'; };
       const { zeilen } = g.rechne({ nur: a => Date.parse(a.datum) >= ab || offen(a), probe });
-      const antwort = { verfuegbar: true, bestellungen: zeilen.map(ampelFuer) };
+      const antwort = { verfuegbar: true, bestellungen: zeilen.map(z => (kosten ? { ...ampelFuer(z), kosten: kostenblatt(z, { annahmen: g.gemeinkosten?.annahmen }), gruende: z.gruende, hinweise: z.hinweise } : ampelFuer(z))) };
       ampelStand = { schluessel, am: now().getTime(), antwort };
       return antwort;
     },
@@ -5269,7 +5274,19 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
       // Fehlt ein Einkaufspreis in der EK-Liste, hilft der Beleg einer frueheren Bestellung desselben Artikels.
       const ekListe = leseEkListe(dir);
       const ekAufschlag = Object.fromEntries(Object.entries(kosten.lieferanten).map(([id, x]) => [id, x.ekAufschlag ?? 0]));
-      const ekMitBelegen = auftraege => ekErgaenzen(ekListe, ekAusBelegen({ auftraege, kaeufe: belege?.kauefe, ekAufschlag }));
+      // Dazu Rechnungen und AB mit Artikelnummer (ek-rechnungen.mjs) und zuletzt das Kostenfeld der Variante in Shopify.
+      const lesen = p => { try { return readJsonGecacht(p); } catch { return null; } };
+      const rechnungen = rechnungsZeilen({ belegpreise: lesen(belegpreisePfad(dir)), lieferbelege: lesen(lieferbelegePfad(dir)) });
+      let index = new Map();
+      try { index = rechnungsIndex(this._lexikonProdukte()); } catch { /* ohne Lexikon keine Zuordnung ueber die Artikelnummer */ }
+      const kostenfeld = lesen(path.join(dir, 'lexikon', 'einkaufskosten.json'))?.kosten ?? {};
+      const jePosition = new Map();
+      for (const o of roh.values()) for (const li of Array.isArray(o?.lineItems) ? o.lineItems : o?.lineItems?.nodes ?? []) {
+        const zeile = kostenfeldZeile(kostenfeld[li?.variant?.id]);
+        if (zeile) jePosition.set(li.id, zeile);
+      }
+      const ohneRaummass = Object.fromEntries(Object.entries(kosten.lieferanten).map(([id, x]) => [id, x.ohneRaummass ?? []]));
+      const ekMitBelegen = (auftraege, zaehlt = () => true) => ({ ...ekErgaenzen(ekListe, [...ekAusBelegen({ auftraege, kaeufe: belege?.kauefe, ekAufschlag, ohneRaummass, ek: ekListe }), ...ekAusRechnungen({ zeilen: rechnungen.filter(zaehlt), index, ekAufschlag, ohneRaummass })]), jePosition });
       const ek = ekMitBelegen(k.modell.auftraege);
       const jetzt = now();
       // Standardweg: der Vermerk "bearbeitet" ohne Weg zaehlt dann nicht - die Zeile nennt die Annahme.
@@ -5289,7 +5306,10 @@ export function createApi({ gh = defaultGh, repo = DEFAULT_REPO, root = process.
           const o = roh.get(auftrag.id);
           const art = kaufArt(auftrag, o);
           if (art !== 'ware') { ausgeschlossen[art] = (ausgeschlossen[art] || 0) + 1; continue; }
-          const ekJetzt = probe ? ekMitBelegen(k.modell.auftraege.filter(a => a.datum < auftrag.datum)) : ek;
+          const tag = Date.parse(auftrag.datum);
+          const ekJetzt = !probe ? ek
+            : probe === 'heute' ? ekMitBelegen(k.modell.auftraege.filter(a => a.id !== auftrag.id), z => Date.parse(z.datum) < tag || Date.parse(z.datum) > tag + 45 * 86400000)
+              : ekMitBelegen(k.modell.auftraege.filter(a => a.datum < auftrag.datum), z => Date.parse(z.datum) < tag);
           const warnungFuer = (a, { standardweg }) => {
             try {
               return bestellWarnung({ auftrag: a, kosten, ek: ekJetzt, tarif, statusAlle: probe ? {} : standardweg ? ohneStatus(a) : k.statusAlle, absender, nahPlz: KETTLER_NAH_PLZ, ladenPlz: absender?.lieferanschrift?.plz || null, jetzt, lieferantName, immer: true });

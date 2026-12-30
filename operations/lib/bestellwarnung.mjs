@@ -69,7 +69,9 @@ export function leseEkListe(privatDir) {
     if (ekCache.datei !== datei || ekCache.mtime !== mtime) {
       const zeilen = new Map();
       const handles = new Map();
-      for (const z of JSON.parse(fs.readFileSync(datei, 'utf8'))) {
+      for (const roh of JSON.parse(fs.readFileSync(datei, 'utf8'))) {
+        // Aus dem Kostenfeld von Shopify uebernommene Preise nennt die Liste "belegt" - ein Beleg sind sie nicht.
+        const z = roh.sicherheit === 'belegt' && /Kosten pro Artikel|unitCost/i.test(roh.quelle ?? '') ? { ...roh, sicherheit: 'abgeleitet', kostenfeld: true } : roh;
         if (z.handle) { if (!handles.has(z.handle)) handles.set(z.handle, []); handles.get(z.handle).push(z); }
         for (const schluessel of new Set([z.artikelnummer, z.sku].filter(Boolean))) {
           if (!zeilen.has(schluessel)) zeilen.set(schluessel, []);
@@ -124,6 +126,66 @@ export function verkaufteFlaeche(p) {
   return null;
 }
 
+/** Der Preis gilt fuer Ware von der Rolle, auch wenn die Zeile zu Wunschmass oder Kettelteppich gehoert. */
+export const istRollenpreis = z => z?.preisart === 'rolle' || /nur Material \(Rolle\)|EK der .*Rolle/i.test(z?.bemerkung ?? '');
+/** Wunschmass-Variante eines Teppichbodens: der Lieferant schneidet auf Mass und berechnet seinen Raummass-Preis. */
+export const istWunschmass = p => /wunschma/i.test(p.farbe ?? p.variante ?? '');
+
+/**
+ * Warum der Einkaufspreis einer Zeile kein sicherer Beleg ist: 'kostenfeld' (Shopify, von Hand gepflegt), 'raummass' (mit dem
+ * Rollenpreis gerechnet, obwohl es einen eigenen Raummass-Preis geben kann), 'widerspruch' (ein eigener Beleg weicht vom
+ * Listenpreis ab, ekErgaenzen in bestell-ampel.mjs), 'abgeleitet' (Listenpreis x Rabatt, Kollektion, Anteil) oder null.
+ */
+export function preisUnsicher(zeile) {
+  if (!zeile) return null;
+  if (zeile.sicherheit === 'hinterlegt' || zeile.kostenfeld) return 'kostenfeld';
+  if (zeile.raummassFehlt) return 'raummass';
+  if (zeile.widerspruch) return 'widerspruch';
+  return zeile.sicherheit === 'belegt' ? null : 'abgeleitet';
+}
+
+/**
+ * Ware auf Mass beim Lieferanten: Raummass oder volle Rollenbreite? Bestellt wird der guenstigere Weg (Hinweis im
+ * Bestelldialog; an den Rechnungen nachgerechnet 30.12.2026). Wunschmass-Varianten schneidet immer der Lieferant.
+ * ek.raummass: Raummass-Preis je Produkt aus eigenen Belegen (ekErgaenzen). Fehlt er, bleibt der Rollenpreis und die
+ * Zeile traegt `raummassFehlt`.
+ * @returns {zeile, raummass} raummass: true = nur die Flaeche des Stuecks, kein Verschnitt
+ */
+function rolleOderRaummass({ p, ek, zeile, stueck, flaeche, voll, moeglich }) {
+  const wunsch = istWunschmass(p);
+  if (!moeglich || (!wunsch && !stueck)) return { zeile, raummass: false };
+  // Auch die Meterware-Zeile desselben Bodens ist ein Rollenpreis, wenn sie nur aushilft.
+  const vonRolle = istRollenpreis(zeile) || (zeile?.produktart === 'Teppichboden' && !istWunschmass({ farbe: zeile.variante }));
+  const beleg = ek.raummass?.get(p.handle);
+  if (!beleg) return { zeile: vonRolle ? { ...zeile, raummassFehlt: true } : zeile, raummass: false };
+  const raum = beleg.variante === p.farbe || beleg.artikelnummer === p.grosshaendlerId ? beleg : { ...beleg, sicherheit: 'abgeleitet' };
+  const rolleGuenstiger = !wunsch && vonRolle && istZahl(zeile.ek_bezug) && voll !== null && flaeche !== null && zeile.ek_bezug * voll < raum.ek_bezug * flaeche;
+  // Ein Preis, der schon fuer Raummass gilt (eigene Spalte der Preisliste), bleibt.
+  if (rolleGuenstiger || (zeile && !vonRolle)) return { zeile, raummass: false };
+  return { zeile: raum, raummass: true };
+}
+
+/**
+ * Raummass oder Rolle bei einem Beleg ueber Flaechenware? Am Verhaeltnis der berechneten zur gebrauchten Flaeche:
+ * Raummass berechnet das Stueck, die Rolle die volle Breite. Liegt beides beieinander oder fehlt die Rollenbreite: 'unklar'.
+ */
+export function preisartAusBeleg(ware, berechnet, { ohneRaummassListe = [], ek = { zeilen: new Map() } } = {}) {
+  if (ware.some(istWunschmass)) return ware.every(istWunschmass) ? 'raummass' : 'unklar';
+  const masse = ware.map(fertigmass);
+  if (masse.every(m => m === null)) return 'rolle';
+  if (ware.every(p => ohneRaummass({ kollektion: p.einkauf?.lieferant_kollektion, grosshandelsname: p.einkauf?.lieferant_produktname }, ohneRaummassListe))) return 'rolle';
+  let genau = 0, voll = 0;
+  for (const [i, p] of ware.entries()) {
+    if (!masse[i] || masse[i].unlesbar) return 'unklar';
+    const z = (wirdGekettelt(p.ausfuehrung) && kettelZuschnitt(p.ausfuehrung)) || { breiteCm: masse[i].breite, laengeCm: masse[i].laenge };
+    const stueck = Math.max(1, Math.round(verkaufteFlaeche(p) / (masse[i].breite * masse[i].laenge / 1e4)));
+    genau += stueck * z.breiteCm * z.laengeCm / 1e4;
+    voll += stueck * (volleBreiteM2(z, rollenbreiteCm(p, ek)) ?? NaN);
+  }
+  if (berechnet > genau * 1.05) return 'rolle';
+  return voll > berechnet * 1.1 ? 'raummass' : 'unklar';
+}
+
 /** Zeile der EK-Liste: dasselbe Produkt zuerst, damit Maßware und Meterware nicht vertauscht werden. */
 const hatPreis = z => z.sicherheit !== 'offen' && (istZahl(z.ek_bezug) || istZahl(z.ek_vk_einheit));
 
@@ -134,11 +196,21 @@ function ekZeilen(p, ek) {
 function ekZeile(p, ek) {
   const treffer = ekZeilen(p, ek);
   const mitPreis = treffer.filter(hatPreis);
-  if (mitPreis.length) return mitPreis.find(z => z.handle === p.handle) ?? mitPreis[0];
+  const eigenes = mitPreis.find(z => z.handle === p.handle);
+  if (eigenes) return eigenes;
   // Keine Artikelnummer in der Liste (z. B. nur Grosshandelsname): dasselbe Produkt zaehlt nur,
   // wenn alle seine Varianten denselben Preis haben. Sonst bleibt der Einkauf unbekannt.
-  const gleichesProdukt = (ek.handles?.get(p.handle) ?? []).filter(hatPreis);
-  return gleichesProdukt.length && new Set(gleichesProdukt.map(z => `${z.bezug}|${z.ek_bezug}|${z.ek_vk_einheit}`)).size === 1 ? gleichesProdukt[0] : null;
+  // Eine Wunschmass-Variante hat keine eigene Nummer: ihre Zeilen gehen denen der Rolle vor.
+  const produkt = (ek.handles?.get(p.handle) ?? []).filter(hatPreis);
+  const wunsch = istWunschmass(p) ? produkt.filter(z => istWunschmass({ farbe: z.variante })) : [];
+  const gleichesProdukt = wunsch.length ? wunsch : produkt;
+  // Rundungsreste zweier Belege (vierte Nachkommastelle) sind derselbe Preis.
+  const gleich = f => { const w = gleichesProdukt.map(z => z[f] ?? 0); return Math.max(...w) - Math.min(...w) <= Math.max(...w) * 0.001; };
+  if (gleichesProdukt.length && new Set(gleichesProdukt.map(z => z.bezug)).size === 1 && gleich('ek_bezug') && gleich('ek_vk_einheit')) return gleichesProdukt.find(z => z.widerspruch) ?? gleichesProdukt[0];
+  // Erst danach die gleiche Nummer an einem anderen Produkt: Meterware, Paspel und Cover tragen dieselbe Nummer, kosten
+  // aber ein Mehrfaches (30.12.2026: Cover-Teppich mit dem Preis der Rolle gerechnet).
+  // Zuletzt das Kostenfeld der Variante in Shopify ("hinterlegt", kostenfeldZeile in bestell-ampel.mjs).
+  return mitPreis[0] ?? ek.jePosition?.get(p.lineItemId) ?? null;
 }
 
 /**
@@ -195,6 +267,7 @@ function mengePasstZumMass(p, masse) {
  * Eine Zeile "nur Material" (Rolle) ist nie ein Fertigpreis. Mindestflaeche nur, wenn die Zeile sie nennt
  * ("unter 3 m² werden 3 m² berechnet"). Fuer Fertigpreise wird nie zusaetzlich unser Kettler gerechnet.
  */
+const EINFASSUNG_HANDLE = 'einfassung-laeufer-schnittkanten';
 const MASSWARE = /^(Teppich|Läufer) nach Maß$/;
 export function fertigpreis(zeile) {
   if (!zeile || /nur Material/i.test(zeile.bemerkung ?? '')) return null;
@@ -209,7 +282,7 @@ export function fertigpreis(zeile) {
  * Was diese Position nicht sicher rechenbar macht. Jeder Grund fuehrt zu "Rohertrag unbekannt": Die
  * Warnung schaetzt nur, was belegt ist, und rechnet nichts aus einer Vermutung schoen.
  */
-function unsicherheiten({ p, ziel, wegBelegt, kettelpreis = null, fertig = null }) {
+function unsicherheiten({ p, ziel, wegBelegt, kettelpreis = null, fertig = null, einfassungBezahlt = false }) {
   const gruende = [];
   // Fertiger Teppich vom Hersteller: Kante und Einfassung stecken im Preis. Geht er trotzdem ueber
   // unseren Kettler, ist der Fertigpreis nicht der Materialeinkauf - dann keine Zahl.
@@ -228,7 +301,7 @@ function unsicherheiten({ p, ziel, wegBelegt, kettelpreis = null, fertig = null 
     if (masse?.rund || masse?.form === 'Rund' || masse?.form === 'Oval') gruende.push('Ketteln rund oder oval, Preis nicht belegt');
     else if (masse?.form && masse.form !== 'Rechteck') gruende.push(`Ketteln der Form „${masse.form}“, Preis nicht belegt`);
   }
-  if (!gekettelt && !fertig && (p.ausfuehrung ?? []).some(mussEingefasstWerden)) gruende.push('Einfassung, Kosten nicht hinterlegt');
+  if (!gekettelt && !fertig && !einfassungBezahlt && (p.ausfuehrung ?? []).some(mussEingefasstWerden)) gruende.push('Einfassung, Kosten nicht hinterlegt');
   if (!wegBelegt) gruende.push('Lieferweg schon bearbeiteter Ware, er ist nicht vermerkt');
   return gruende;
 }
@@ -259,7 +332,7 @@ function volleBreiteM2({ breiteCm, laengeCm }, rolle) {
 
 /** Was vom Lieferanten kommt und was das je Fall kostet. */
 function mengeUndEinkauf(p, ek, { ziel, ekAufschlag = 0, ohneRaummassListe = [] }) {
-  const zeile = ekZeile(p, ek);
+  let zeile = ekZeile(p, ek);
   const fertig = fertigpreis(zeile);
   // Paketware wird in Paketen verkauft und bezahlt, auch wenn der Preis je m² gilt.
   const verkauft = zeile?.vk_einheit === 'Paket' || p.bestellmenge?.einheit === 'paket' ? null : verkaufteFlaeche(p);
@@ -284,11 +357,19 @@ function mengeUndEinkauf(p, ek, { ziel, ekAufschlag = 0, ohneRaummassListe = [] 
   } else if (verkauft !== null && p.bestellmenge?.einheit === 'lfm' && rolle) {
     flaeche = Number(p.bestellmenge.menge) * rolle / 100;
   }
-  const je = !zeile ? null : verkauft !== null && zeile.bezug === 'm²' && istZahl(zeile.ek_bezug) ? zeile.ek_bezug * (1 + ekAufschlag) : null;
+  if (!fertig) {
+    const moeglich = !volleBreiteFest && !ohneRaummass({ kollektion: p.einkauf?.lieferant_kollektion, grosshandelsname: p.einkauf?.lieferant_produktname }, ohneRaummassListe);
+    const w = rolleOderRaummass({ p, ek, zeile, stueck, flaeche, voll: vollerollenbreite, moeglich });
+    zeile = w.zeile;
+    if (w.raummass) vollerollenbreite = null;
+  }
+  // Kostenfeld aus Shopify: gilt je Verkaufseinheit (0,01 m², m², Stueck) - ueber die verkaufte Menge auf m² gebracht.
+  const jeVerkauft = zeile?.sicherheit === 'hinterlegt' && verkauft > 0 ? zeile.ek_vk_einheit * Number(p.mengeBestellt) / verkauft : null;
+  const je = !zeile ? null : jeVerkauft !== null ? jeVerkauft : verkauft !== null && zeile.bezug === 'm²' && istZahl(zeile.ek_bezug) ? zeile.ek_bezug * (1 + ekAufschlag) : null;
   let ekSumme = null;
   if (zeile) {
     if (je !== null && flaeche !== null) ekSumme = je * flaeche;
-    else if (verkauft === null && istZahl(zeile.ek_vk_einheit)) ekSumme = zeile.ek_vk_einheit * (1 + ekAufschlag) * Number(p.mengeBestellt);
+    else if (verkauft === null && istZahl(zeile.ek_vk_einheit)) ekSumme = zeile.ek_vk_einheit * (zeile.sicherheit === 'hinterlegt' ? 1 : 1 + ekAufschlag) * Number(p.mengeBestellt);
   }
   // Mindestflaeche des Herstellers (z. B. unter 3 m² werden 3 m² berechnet) gilt nur fuer den Einkauf.
   if (fertig?.minM2 && je !== null && flaeche !== null && flaeche < fertig.minM2) ekSumme = je * fertig.minM2;
@@ -497,11 +578,18 @@ export function bestellWarnung({ auftrag, mailsMitPosition = [], kosten, ek, tar
     if (fertigpreis(ekZeile(p, ek))) return 'kunde';
     return wirdGekettelt(p.ausfuehrung) && masse && !masse.unlesbar && absender?.kettelservice ? 'kettler' : 'kunde';
   };
-  const eintraege = ware.map(p => {
+  // Laeufer nach Mass: das Einfassen ist eine eigene Position derselben Bestellung mit eigenem Einkaufspreis. Sie gehoert
+  // zur Lieferung des Laeufers, auch wenn ein anderer Lieferant hinterlegt ist.
+  const einfassen = ware.find(p => p.handle === EINFASSUNG_HANDLE);
+  const kante = p => (p.ausfuehrung ?? []).find(t => t.startsWith('Einfassung:'));
+  const laeufer = einfassen && ware.filter(p => p !== einfassen && kante(p) && kante(p) === kante(einfassen));
+  const einfassungZaehlt = laeufer?.length === 1;
+  const eintraege = ware.map(roh => {
+    const p = einfassungZaehlt && roh === einfassen ? { ...roh, lieferant: laeufer[0].lieferant } : roh;
     const { ziel, vermerkt, wegBelegt } = lieferweg({ mailZiel: zielVon.get(p.lineItemId)?.ziel, stand: stand(p), standard: standardziel(p) });
     const k = kosten.lieferanten[p.lieferant] ?? null;
     const m = mengeUndEinkauf(p, ek, { ziel, ekAufschlag: k?.ekAufschlag ?? 0, ohneRaummassListe: k?.ohneRaummass ?? [] });
-    return { p, ziel: ziel === 'baustelle' ? 'kunde' : ziel, vermerkt, wegBelegt, kettelpreis: k?.kettelnJeLfm ?? null, teiler: zielVon.get(p.lineItemId)?.teiler ?? 1, fertig: m.fertig, m };
+    return { p, ziel: ziel === 'baustelle' ? 'kunde' : ziel, vermerkt, wegBelegt, kettelpreis: k?.kettelnJeLfm ?? null, teiler: zielVon.get(p.lineItemId)?.teiler ?? 1, fertig: m.fertig, m, einfassungBezahlt: einfassungZaehlt && (roh === einfassen || roh === laeufer[0]) };
   });
 
   const zeilenNetto = (auftrag.positionen ?? []).map(p => p.nettoGesamt);
