@@ -999,6 +999,31 @@
       return Number.isSafeInteger(packages * packagePriceCents);
     }
 
+    // Issue 3617: Nach Zurueck oder Neuladen war das Feld leer und der Rechner
+    // bot wieder 1 Paket an. Die genannte Flaeche bleibt deshalb fuer diesen
+    // Tab und dieses Produkt gemerkt (sessionStorage, kein Cookie) - genau,
+    // nicht auf zwei Stellen gekuerzt, damit dieselbe Paketzahl herauskommt.
+    // Eine Handwahl der Paketzahl wird nicht gemerkt: es gilt die Empfehlung.
+    const MERK_SCHLUESSEL = 'tp-paket-flaeche:{{ product.id }}';
+    function flaecheMerken() {
+      try {
+        // Nur eine lesbare Eingabe merken, nie den letzten gueltigen Wert hinter "abc".
+        const lesbar = evaluateSqmInput(sqmInput ? sqmInput.value : '').state === 'ok';
+        if (lesbar && isSafeSqm(desiredSqm)) window.sessionStorage.setItem(MERK_SCHLUESSEL, String(desiredSqm));
+        else window.sessionStorage.removeItem(MERK_SCHLUESSEL);
+      } catch (e) { /* Speicher gesperrt: dann eben wie bisher */ }
+    }
+    function flaecheHolen() {
+      if (!sqmInput || sqmInput.value.trim() !== '') return;
+      let gemerkt = null;
+      try { gemerkt = window.sessionStorage.getItem(MERK_SCHLUESSEL); } catch (e) { return; }
+      if (gemerkt === null || !/^\d+(\.\d+)?$/.test(gemerkt)) return;
+      const wert = Number(gemerkt);
+      if (!isSafeSqm(wert)) return;
+      desiredSqm = wert;
+      syncInputValue();
+    }
+
     function setMessage(text, isError, inputError) {
       if (!cartMessage) return;
 
@@ -1089,6 +1114,7 @@
 
       renderDeviation(hatEingabe, packages);
       renderMengeHinweis(packages, actualSqm);
+      flaecheMerken();
 
       return packages;
     }
@@ -1489,7 +1515,9 @@
 
     // Kein syncInputValue() beim Start: das Feld bleibt leer, bis der Kunde
     // seine Flaeche nennt. desiredSqm traegt trotzdem den Wert fuer genau ein
-    // Paket, damit die Seite kaufbereit oeffnet.
+    // Paket, damit die Seite kaufbereit oeffnet. Ausnahme: eine in diesem
+    // Tab schon genannte Flaeche kommt zurueck (flaecheHolen).
+    flaecheHolen();
     renderResults();
   })();
 </script>
