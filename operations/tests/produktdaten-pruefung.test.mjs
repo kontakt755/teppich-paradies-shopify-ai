@@ -7,9 +7,10 @@ const variante = (extra = {}) => ({
   id: 'gid://shopify/ProductVariant/1', titel: 'Grau', sku: 'TEST-1', preis: 10, wunschmass: false,
   einkauf: { lieferant: 'A', artikelnummer: '4711', produktname: null, lieferweg: 'SUPPLIER_TO_TP' }, ...extra,
 });
+const PAKET = { qmProPaket: '2.5', gesamtstaerke: '5 mm', nutzungsklasse: 'Klasse 23' };
 const produkt = (extra = {}) => ({
   handle: 'beispielboden', titel: 'Beispielboden', adminUrl: 'https://admin.example/products/1', status: 'ACTIVE',
-  produktgruppe: 'Klickvinyl', bild: 'https://cdn.example/b.jpg', eigenschaften: {}, varianten: [variante()], ...extra,
+  produktgruppe: 'Klickvinyl', bild: 'https://cdn.example/b.jpg', eigenschaften: { ...PAKET }, varianten: [variante()], ...extra,
 });
 const regeln = (...produkte) => pruefeProdukte({ produkte }).befunde.map(b => b.regel);
 
@@ -40,7 +41,7 @@ test('Produkt ohne jedes Bild - ein Variantenbild oder ein Galeriebild reicht', 
 });
 
 test('Rollenbreite fehlt nur bei Teppichboden von der Rolle, nie bei Teppichfliesen oder Paketware', () => {
-  const tb = extra => produkt({ produktgruppe: 'Teppichboden', ...extra });
+  const tb = extra => produkt({ produktgruppe: 'Teppichboden', eigenschaften: {}, ...extra });
   assert.deepEqual(regeln(tb({})), ['rollenbreite']);
   assert.deepEqual(regeln(tb({ eigenschaften: { rollenbreite: '400 cm' } })), []);
   assert.deepEqual(regeln(tb({ varianten: [variante({ rollenbreiteM: 4 })] })), []);
@@ -50,6 +51,39 @@ test('Rollenbreite fehlt nur bei Teppichboden von der Rolle, nie bei Teppichflie
   assert.deepEqual(regeln(tb({ eigenschaften: { qmProPaket: '5' } })), []);
   assert.deepEqual(regeln(tb({ varianten: [variante({ einkauf: { lieferant: 'A', artikelnummer: '1', bestelleinheit: 'paket' } })] })), []);
   assert.deepEqual(regeln(produkt({ produktgruppe: 'Vinyl von der Rolle' })), []);
+});
+
+test('Aktiv, aber ohne Shopseite - ein Export ohne das Feld ergibt kein Urteil', () => {
+  assert.deepEqual(regeln(produkt({ onlineStoreUrl: null })), ['nicht-im-shop']);
+  assert.deepEqual(regeln(produkt({ onlineStoreUrl: 'https://shop.example/products/beispielboden' })), []);
+  assert.deepEqual(regeln(produkt()), []);
+});
+
+test('Paketware ohne m² je Paket, Staerke oder Nutzungsklasse; andere Warengruppen zaehlen nicht', () => {
+  const mit = (weg, produktgruppe = 'Klickvinyl') => regeln(produkt({ produktgruppe, eigenschaften: { ...PAKET, [weg]: undefined } }));
+  assert.deepEqual(mit('qmProPaket'), ['paket']);
+  assert.deepEqual(mit('gesamtstaerke'), ['technik']);
+  assert.deepEqual(mit('nutzungsklasse'), ['technik']);
+  assert.deepEqual(mit('nutzungsklasse', 'Parkett'), [], 'Parkett hat keine Nutzungsklasse');
+  assert.deepEqual(mit('qmProPaket', 'Vinyl von der Rolle'), []);
+});
+
+test('Muster fehlt nur bei Teppichboden und Teppich nach Mass ohne Tag und ohne Basis', () => {
+  const tb = extra => regeln(produkt({ produktgruppe: 'Teppichboden', eigenschaften: { rollenbreite: '400 cm' }, muster: { vorhanden: false, handle: null }, ...extra }));
+  assert.deepEqual(tb({}), ['muster']);
+  assert.deepEqual(tb({ muster: { vorhanden: true, handle: 'muster-beispielboden' } }), []);
+  assert.deepEqual(tb({ musterRegeln: { tags: ['Ohne-Muster'] } }), []);
+  assert.deepEqual(tb({ produktgruppe: 'Teppich nach Maß' }), ['muster']);
+  assert.deepEqual(tb({ produktgruppe: 'Teppich nach Maß', musterRegeln: { tags: [], basisHandle: 'beispielboden' } }), []);
+  assert.deepEqual(regeln(produkt({ muster: { vorhanden: false, handle: null } })), [], 'Vinyl fuehrt kein eigenes Musterprodukt');
+});
+
+test('Farbe ohne Bild: je Farbe einmal und nur, wenn andere Farben ein Bild haben', () => {
+  const v = (id, farbe, bild) => variante({ id, sku: `TEST-${id}`, farbe, ...(bild ? { bild: 'https://cdn.example/v.jpg' } : {}) });
+  const befunde = varianten => pruefeProdukte({ produkte: [produkt({ varianten })] }).befunde.map(b => [b.regel, b.sku]);
+  assert.deepEqual(befunde([v('1', 'Rot', true), v('2', 'Blau'), v('3', 'Blau')]), [['farbe-bild', 'TEST-2']]);
+  assert.deepEqual(befunde([v('1', 'Rot', true), v('2', 'Blau'), v('3', 'Blau', true)]), [], 'eine Breite mit Bild reicht');
+  assert.deepEqual(befunde([v('1', 'Rot'), v('2', 'Blau')]), [], 'ein Bild fuer alle Farben ist bei Profilen gewollt');
 });
 
 test('Doppelte SKU ueber zwei Produkte ist EIN Befund; Wunschmass zaehlt nicht', () => {

@@ -74,7 +74,7 @@ function umgebung({ imGesendet = false } = {}) {
 
 async function musterUnterwegs(u) {
   for (const n of [1, 2, 4]) { await u.schritt(ORDER(n), 'bestellt'); await u.schritt(ORDER(n), 'geliefert'); }
-  u.uhr.jetzt = new Date('2026-01-06T10:00:00Z');
+  u.uhr.jetzt = new Date('2026-01-05T10:00:00Z');
   for (const n of [1, 2, 4]) await u.schritt(ORDER(n), 'raus');
   u.uhr.jetzt = new Date('2026-01-11T09:30:00Z');
 }

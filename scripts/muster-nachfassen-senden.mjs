@@ -10,7 +10,7 @@
  * Standard aus; nach dem Einschalten zaehlen nur Muster, deren 5-Werktage-Frist danach ablaeuft.
  *
  * Wer dran ist, rechnet docs/ai-dashboard/lib/muster-nachfassen.mjs aus den Bestelldaten
- * (erste Nachfrage 4 Tage nach Versand, eine Erinnerung 10 Tage spaeter, Stopp nach 30 Tagen
+ * (erste Nachfrage 4 Werktage nach Versand, eine Erinnerung 10 Tage spaeter, Stopp nach 30 Tagen
  * oder nach Kauf). Den Lauf selbst macht scripts/dashboard-api.mjs (kundenNachfassenSenden):
  * Text aus $TP_PRIVAT_DIR/muster-nachfassen-texte.md, Versand ueber das Firmenpostfach aus
  * $TP_PRIVAT_DIR/nachfassen/postfach.json, danach der Zeitleisten-Schritt "nachgefasst"

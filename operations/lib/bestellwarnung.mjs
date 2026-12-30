@@ -20,7 +20,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { berechneVersand, ROLLEN_ZUGABE_CM } from '../../docs/ai-dashboard/lib/versandkosten.mjs';
+import { berechneVersand, GEL_AVIS, LADEN_PLZ, ROLLEN_ZUGABE_CM } from '../../docs/ai-dashboard/lib/versandkosten.mjs';
 import { positionKey, UEBER_WERTE } from './auftragsstatus.mjs';
 import { wirdGekettelt, kettelZuschnitt, KETTEL_PUFFER_CM, ohneRaummass } from './kettelpuffer.mjs';
 import { mussEingefasstWerden } from './lieferanten.mjs';
@@ -367,8 +367,7 @@ function versand(s, { zielPlz, abholPlz, warenwert, tarif, jetzt }) {
   const heute = versandTagBerlin(jetzt);
   const eingabe = Object.fromEntries(tarif.felder.map(f => [f.zeile, f.wert ?? '']));
   Object.assign(eingabe, { 5: packung.l, 6: packung.w, 7: packung.h, 8: packung.kg, 9: packung.anzahl, 10: zielPlz, 11: abholPlz || eingabe[11], 12: 'Ja', 14: Math.max(1, Math.round(warenwert)), 15: packung.art, 17: heute });
-  // Beide GEL-Rechnungen bisher (02.11. und 09.11.2026) berechnen das Depot-Avis, nicht das technische.
-  eingabe[22] = 'Depot';
+  eingabe[22] = GEL_AVIS;
   // Abholung und Ziel in einer Metropole: Ob der Zuschlag ein- oder zweimal faellt, ist bei der Spedition
   // nicht geklaert. Die Schaetzung nimmt den teureren Fall, statt gar keinen Preis zu nennen.
   if (eingabe[47] === 'Ungeklaert') eingabe[47] = 'Zweimal';
@@ -425,7 +424,7 @@ const m2 = x => `${x.toLocaleString('de-DE', { minimumFractionDigits: 2, maximum
 const tagKurz = iso => { const d = new Date(iso); return Number.isNaN(+d) ? '' : `${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}.`; };
 
 /** Weg einer Lieferung bis zum Kunden: Posten der Rechnung plus das, was nicht berechenbar war. */
-function wegEinerGruppe({ lieferant, ziel, eintraege, kosten, adresse, nah, kettlerAdresse, ladenPlz, netto, tarif, jetzt, teiler, lieferungen }) {
+function wegEinerGruppe({ lieferant, ziel, eintraege, kosten, adresse, nah, ladenPlz, netto, tarif, jetzt, teiler, lieferungen }) {
   const posten = [];
   const offen = [];
   const k = kosten.lieferanten[lieferant] ?? null;
@@ -465,7 +464,9 @@ function wegEinerGruppe({ lieferant, ziel, eintraege, kosten, adresse, nah, kett
   if (uebersLager || ziel === 'kettler') {
     if (nah) versandAngabe = { selbst: true };
     else {
-      const abholPlz = ziel === 'kettler' ? kettlerAdresse?.plz : ladenPlz;
+      // Abgeholt wird immer bei uns, auch Kettelware: die kommt vom Kettler zurueck. Mit der PLZ des Kettlers stand der
+      // Metropolenzuschlag der Spedition in der Schaetzung, der auf keiner Rechnung steht.
+      const abholPlz = ladenPlz || LADEN_PLZ;
       const v = versand(s, { zielPlz: adresse?.plz, abholPlz, warenwert: netto, tarif, jetzt });
       versandAngabe = v;
       if (v.netto === null) offen.push(v.grund);
@@ -554,7 +555,7 @@ export function bestellWarnung({ auftrag, mailsMitPosition = [], kosten, ek, tar
     // Eine Lieferung je Bestelltag; alles noch nicht Bestellte kommt zusammen.
     const lieferungen = [...new Set(liste.map(bestelltTag))].map(tag => ({ neu: tag === null, eintraege: liste.filter(e => bestelltTag(e) === tag) }));
     const anteilig = inDerMail ? Math.max(...liste.map(e => e.teiler)) : 1;
-    const ergebnis = wegEinerGruppe({ lieferant, ziel, eintraege: liste, kosten, adresse, nah, kettlerAdresse: absender?.kettelservice, ladenPlz, netto: netto ?? 0, tarif, jetzt, teiler: anteilig, lieferungen });
+    const ergebnis = wegEinerGruppe({ lieferant, ziel, eintraege: liste, kosten, adresse, nah, ladenPlz, netto: netto ?? 0, tarif, jetzt, teiler: anteilig, lieferungen });
     posten.push(...ergebnis.posten);
     offen.push(...ergebnis.offen);
     if (!inland && (ziel === 'kettler' || ergebnis.uebersLager)) offen.push(imAusland ? 'Versand ins Ausland nicht hinterlegt' : 'Lieferadresse fehlt');
@@ -794,7 +795,7 @@ export function kettelwegVergleich({ auftrag, lineItemIds = [], kosten, ek, tari
   const kostenVon = ziel => {
     const es = teppiche.map(p => { const m = mengeUndEinkauf(p, ek, { ziel, ekAufschlag: k.ekAufschlag ?? 0, ohneRaummassListe: k.ohneRaummass ?? [] }); return { p, ziel, vermerkt: false, wegBelegt: true, kettelpreis: k.kettelnJeLfm, fertig: m.fertig, m }; });
     if (es.flatMap(unsicherheiten).length) return null;
-    const gruppe = { lieferant, ziel, kosten, adresse, nah, kettlerAdresse: absender.kettelservice, ladenPlz, netto, tarif, jetzt, teiler: 1 };
+    const gruppe = { lieferant, ziel, kosten, adresse, nah, ladenPlz, netto, tarif, jetzt, teiler: 1 };
     const r = wegEinerGruppe({ ...gruppe, eintraege: es, lieferungen: [{ neu: true, eintraege: es }] });
     let offen = r.offen;
     let gesamt = summe(r.posten.map(x => x.betrag));
@@ -803,7 +804,7 @@ export function kettelwegVergleich({ auftrag, lineItemIds = [], kosten, ek, tari
     // Unser Versand: zusammen als eine Rolle, solange sie tragbar bleibt, sonst je Teppich. Die
     // gemeinsame Rolle darf dann auch unversendbar sein (privat ab 60 kg), es zaehlen die einzelnen.
     if (r.versand && !r.versand.selbst && es.length > 1 && r.s.kg > SCHWELLEN.rolleKg) {
-      const einzeln = es.map(e => versand(sendung([e]), { zielPlz: plz, abholPlz: ziel === 'kettler' ? absender.kettelservice.plz : ladenPlz, warenwert: netto, tarif, jetzt }).netto);
+      const einzeln = es.map(e => versand(sendung([e]), { zielPlz: plz, abholPlz: ladenPlz || LADEN_PLZ, warenwert: netto, tarif, jetzt }).netto);
       if (!einzeln.every(istZahl)) return null;
       offen = offen.filter(grund => grund !== r.versand.grund);
       gesamt += summe(einzeln) - (r.versand.netto ?? 0);

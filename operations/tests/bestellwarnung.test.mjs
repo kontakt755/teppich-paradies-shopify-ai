@@ -734,6 +734,16 @@ test('Versand in eine Metropole ab Metropole: Schaetzung mit doppeltem Zuschlag 
   assert.ok(v, 'Empfehlung auch zwischen zwei Metropolen');
 });
 
+test('Kettelware wird bei uns abgeholt: der Ort des Kettlers aendert die Versandkosten nicht', () => {
+  const { b, t } = tarifBasis();
+  for (const f of t.felder) f.wert = b[f.zeile];
+  t.saetze['GEL Metropole'] = 50;
+  const p = teppich('l1', { mengeBestellt: 750, ausfuehrung: ['Fertigmaß: 250 × 300 cm (Rechteck)', 'Einfassung: Gekettelt, umlaufend 11,00 m'] });
+  const je = plz => kettelwegVergleich({ ...basis, ek: EK([eZeile('ART-1', 1)]), kosten: mitKetteln(), absender: { kettelservice: { plz } }, auftrag: auftrag([p], '50000'), lineItemIds: ['l1'], tarif: t, jetzt: new Date('2026-10-22T10:00:00Z') });
+  assert.ok(je('10585'));
+  assert.deepEqual(je('10585'), je('17000'));
+});
+
 // ------------------------------------------------------------------ Weitere Formen des Konfigurators
 
 const formPos = (form, masse, mengeBestellt, einfassung = []) => pos('l1', {
