@@ -11,7 +11,7 @@ import path from 'node:path';
 import {
   ausFormularMail, leistungAus, pruefeFelder, auswertung, kalenderwoche, wochenStart, ServiceanfrageFehler,
   automatischUebernehmbar, istAnzeige, BETREFF_SERVICE, BETREFF_STARTSEITE, BETREFF_KEIN_SERVICE,
-  MAILFELDER, ANLIEGEN_SERVICE, ANLIEGEN_KEIN_SERVICE, rueckrufAusMail, BETREFF_PRODUKTSEITE,
+  MAILFELDER, ANLIEGEN_SERVICE, ANLIEGEN_KEIN_SERVICE, rueckrufAusMail, BETREFF_PRODUKTSEITE, leistungAusText,
 } from '../lib/serviceanfragen.mjs';
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..', '..');
@@ -329,6 +329,34 @@ test('Produktseite: Musteranfrage, Reklamation und Anfrage ohne Thema bleiben ab
   }
   // Der Betreff zaehlt, nicht der Kundentext.
   assert.equal(ausFormularMail(`${mitBetreff('Reklamation')}\nBetreff: Verlegeanfrage`).erkannt, false);
+});
+
+// Bis 2026-12-29 galt jede Nachricht der Kontaktseite ohne Betreff als "Musteranfrage".
+test('Kontaktseite ohne Thema: allgemeine Nachricht statt Musteranfrage, automatisch nur mit Leistung im Text', () => {
+  const allgemein = (nachricht, betreff = '') => ausFormularMail(mitBetreff(betreff)
+    .replace('Beispielvinyl Beton Mittelgrau –\nKlickvinyl 4,5mm', '').replace(/Ich interessiere mich[\s\S]*$/, nachricht));
+  for (const betreff of ['', 'Allgemeine Anfrage']) {
+    const frage = allgemein('Welcher Teppich passt in meine Wohnung?', betreff);
+    assert.equal(frage.erkannt, true, 'von Hand einfügbar');
+    assert.equal(frage.felder.leistung, 'sonstiges');
+    assert.equal(frage.felder.herkunft, betreff || 'Kontaktseite');
+    assert.equal(frage.felder.notiz, 'Welcher Teppich passt in meine Wohnung?');
+    const auto = automatischUebernehmbar(frage);
+    assert.equal(auto.ok, false);
+    assert.match(auto.grund, /Allgemeine Nachricht.*im Postfach beantworten/);
+    assert.doesNotMatch(auto.grund, /Muster/);
+
+    const verlegen = allgemein('Ich hätte Interesse an der Verlegung von 30 qm.', betreff);
+    assert.equal(verlegen.felder.leistung, 'verlegeservice');
+    assert.deepEqual(automatischUebernehmbar(verlegen), { ok: true });
+  }
+});
+
+test('Leistung aus dem Kundentext: "Termin verlegen" und "Wohnung" sind kein Verlegeservice', () => {
+  for (const [t, leistung] of [
+    ['Treppe mit 15 Stufen belegen', 'treppe'], ['Bitte um ein Aufmaß', 'aufmass'], ['Malerarbeiten im Flur', 'maler'],
+    ['Können wir den Termin am Dienstag verlegen?', 'sonstiges'], ['Teppich für die Wohnung', 'sonstiges'], ['', 'sonstiges'],
+  ]) assert.equal(leistungAusText(t), leistung, t);
 });
 
 test('Theme: jeder Betreff und jedes Feld des Kontaktformulars ist im Mail-Leser eingeordnet', () => {

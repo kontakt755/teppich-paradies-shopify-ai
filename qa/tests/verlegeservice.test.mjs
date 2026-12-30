@@ -111,6 +111,23 @@ test('ausserhalb der kostenlosen Zone gilt die lose Verlegung auch ab der Schwel
   assert.match(karte, /Beides muss zusammentreffen/, 'Die Karte ab der Schwelle nennt die Und-Bedingung nicht.');
 });
 
+test('ein Begriff fuer die Schwelle: nirgends im Theme "ab 649 EUR Warenwert"', () => {
+  // Zur Schwelle zaehlt nur die Ware aus tp-vs-ware ohne Aktion (29.12.2026).
+  const funde = alleSaetze()
+    .filter(({ satz }) => /Warenwert/.test(satz) && /649|schwelle/i.test(satz))
+    .map(({ satz, herkunft }) => `${herkunft}: ${satz}`);
+  assert.deepEqual(funde, []);
+  assert.doesNotMatch(lesen('assets', 'tp-verlegegebiet.js'), /Warenwert/);
+});
+
+test('die Kurzform sagt, dass die Schwelle der Einkaufswert ist, kein Preis der Verlegung', () => {
+  for (const [datei, form] of [
+    ['blocks/tp-rollware-rechner.liquid', /: ab \{\{ settings\.tp_vs_schwelle \}\}&nbsp;€ Einkaufswert Lieferung/],
+    ['blocks/tp-verlegeservice-hinweis.liquid', /<dt>Ab \{\{ vsh_schwelle \}\}&nbsp;€ Einkaufswert<\/dt>/],
+    ['snippets/tp-verlegeservice-stufen.liquid', /titel">Ab \{\{ vss_schwelle \}\}&nbsp;€ Einkaufswert</],
+  ]) assert.match(lesen(...datei.split('/')), form, datei);
+});
+
 test('keine Datei des Service schreibt eine Zahl selbst hin', () => {
   // Sonst aendert jemand den Preis in den Einstellungen, und eine Kopie im
   // Code bleibt stehen - genau so sind die Widersprueche entstanden.
@@ -423,5 +440,30 @@ test('w-528: ueber der ersten Zone kostet Fixierung ab der Schwelle nie mehr als
   for (const art of ['band', 'fluessig', 'kleber']) {
     const zelle = new RegExp(`bis \\{\\{ vs_nah \\}\\}&nbsp;km</span><span class="tp-vs-zonen__wert">\\{%- render 'tp-vs-preis', wert: settings\\.tp_vs_${art}_premium -%\\}[\\s\\S]*?<li><span>darüber</span><span class="tp-vs-zonen__wert">\\{%- render 'tp-vs-preis', wert: settings\\.tp_vs_${art}_basis -%\\}`);
     assert.match(code, zelle, `${art}: Zone darueber ohne Komplettpreis`);
+  }
+});
+
+// 29.12.2026: Vier Verlegeseiten meldeten Name und Adresse von liefer-verlegeservice.
+test('JSON-LD Service: jede Verlegeseite nennt sich selbst, Preise nur auf der Serviceseite', async () => {
+  const { Liquid } = await import('liquidjs');
+  const engine = new Liquid();
+  const quelle = readFileSync(path.join(WURZEL, 'sections/tp-verlegegebiet.liquid'), 'utf8');
+  const teil = quelle.match(/{%- liquid\s+assign vg_lose[\s\S]*?<\/script>/)[0];
+  const auszeichnung = async (handle, title) => {
+    const html = await engine.parseAndRender(teil, {
+      page: { handle, title, url: `/pages/${handle}` }, request: { origin: 'https://shop.example' },
+      settings: { tp_vs_lose: '5,00 €/m²', tp_vs_lose_mindest: '100 €' }, vg_lat: 52.7, vg_lon: 13.2, vg_radius: 30,
+    });
+    return JSON.parse(html.match(/<script[^>]*>([\s\S]*)<\/script>/)[1]);
+  };
+  const service = await auszeichnung('liefer-verlegeservice', 'Verlegeservice');
+  assert.equal(service.name, 'Liefer- und Verlegeservice für Teppichboden und Vinyl von der Rolle');
+  assert.equal(service.url, 'https://shop.example/pages/liefer-verlegeservice');
+  assert.equal(service.offers.length, 2);
+  for (const [handle, title] of [['treppenverlegung', 'Treppen "neu" belegen'], ['vinylboden-verlegen', 'Vinylboden verlegen'], ['teppichboden-verlegen-lassen', 'Teppichboden verlegen lassen'], ['verlegung-berlin-nord', 'Verlegung Berlin-Nord']]) {
+    const d = await auszeichnung(handle, title);
+    assert.equal(d.name, title);
+    assert.equal(d.url, `https://shop.example/pages/${handle}`);
+    assert.equal(d.offers, undefined, 'keine Preise ohne Preistabelle');
   }
 });

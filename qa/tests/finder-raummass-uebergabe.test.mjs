@@ -6,6 +6,7 @@ import vm from 'node:vm';
 
 const require = createRequire(import.meta.url);
 require('../../assets/tp-rollware-art.js');
+require('../../assets/tp-raummass.js');
 require('../../assets/tp-boden-finder.js');
 require('../../assets/tp-raummass.js');
 const finder = globalThis.TPBodenFinder.logik;

@@ -141,3 +141,34 @@ test('Sonderposten-Reihe: liest die kleine Kollektion statt der ganzen Seitenkol
   assert.match(quelle, /data-tp-reihe-nachladen="\{\{ tp_tg_nachladen_url \}\}\?view=teppiche-reihen"/);
   assert.doesNotMatch(quelle, /data-tp-reihe-nachladen="\{\{ source\.url \}\}/);
 });
+
+// 29.12.2026: Die Reihenfolge der Preisbeispiele kam aus der Einstellung. Bei 160 × 230 stand
+// Chalet (391,08 €) vor Sisano (368,27 €), obwohl darueber "guenstigste zuerst" stand.
+test('Format-Seite: Preisbeispiele nach Preis, "guenstigste zuerst" gilt dem Rechner', async () => {
+  const eigene = new Liquid({
+    templates: {
+      'tp-mass-beispiel': '160|230|{{ variant.cent }}|0|368',
+      'tp-mass-kante-wort': 'gekettelt',
+      'tp-format-links': '',
+    },
+  });
+  eigene.registerFilter('asset_url', (d) => d);
+  eigene.registerFilter('stylesheet_tag', () => '');
+  eigene.registerFilter('money_without_trailing_zeros', (c) => `${c / 100} €`);
+  const mitCent = (name, cent) => {
+    const t = teppich(name);
+    t.variants[0].cent = cent;
+    return t;
+  };
+  const quelle = ohneDoc(lies('sections/tp-format-seite.liquid')).replace(/{% schema %}[\s\S]*?{% endschema %}/, '');
+  const seite = (beispiele) => eigene.parseAndRender(quelle, {
+    page: { handle: 'teppich-160x230', title: 'Teppich 160 × 230 cm' }, settings: {}, collections: { 'teppich-nach-mass': { url: '/c' }, 'teppiche-standardgroessen': { url: '/s' } },
+    section: { id: 'x', settings: { beispiele } },
+  });
+  const html = await seite([mitCent('Solvana', 25124), mitCent('Chalet', 139108), mitCent('Sisano', 36827), mitCent('Klein', 9900)]);
+  assert.deepEqual([...html.matchAll(/data-tp-mass-cent="(\d+)"/g)].map((m) => m[1]), ['9900', '25124', '36827', '139108']);
+  assert.equal(html.match(/<tr>/g).length, 4);
+  assert.doesNotMatch(html, /@@|##|1000009900/, 'Sortierhilfe bleibt unsichtbar');
+  assert.match(html, /Im Rechner steht die günstigste Qualität zuerst\./);
+  assert.doesNotMatch(await seite([]), /Preisbeispiele/, 'ohne Beispiele keine leere Tabelle');
+});

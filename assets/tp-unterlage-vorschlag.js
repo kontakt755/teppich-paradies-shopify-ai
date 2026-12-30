@@ -145,7 +145,9 @@
         knopf.dataset.menge = String(k.menge);
         grundFeld(knopf);
         // Laeuft die Anfrage noch, bleibt "Wird hinzugefuegt" stehen.
-        if (!knopf.disabled && !knopf.classList.contains('is-done')) knopf.textContent = 'Mit in den Warenkorb';
+        // Gleiche Schrift nicht neu schreiben: Beim Tipp direkt aus dem Massfeld meldet
+        // Safari sonst keinen Klick (qa/tests/tp-laengen-erster-klick.test.mjs).
+        if (!knopf.disabled && !knopf.classList.contains('is-done') && knopf.textContent !== 'Mit in den Warenkorb') knopf.textContent = 'Mit in den Warenkorb';
       });
     }
 
@@ -188,11 +190,17 @@
       // Aendert sich das Mass waehrend der Anfrage, gilt das Ergebnis nicht fuer den neuen Vorschlag.
       var gesendet = knopf.dataset.id + '|' + knopf.dataset.menge;
       function nochGleich() { return knopf.dataset.id + '|' + knopf.dataset.menge === gesendet; }
-      fetch('/cart/add.js', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ items: [{ id: parseInt(knopf.dataset.id, 10), quantity: parseInt(knopf.dataset.menge, 10) }] })
-      })
+      var koerper = { items: [{ id: parseInt(knopf.dataset.id, 10), quantity: parseInt(knopf.dataset.menge, 10) }] };
+      var legen = function (signal) {
+        return fetch('/cart/add.js', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify(koerper),
+          signal: signal
+        });
+      };
+      // Ungewisse Antwort: erst im Warenkorb nachsehen (assets/tp-einlegen.js).
+      (typeof TPEinlegen === 'function' ? TPEinlegen(koerper, legen) : legen())
         .then(function (r) { if (!r.ok) return ablehnung(r); return r.json(); })
         .then(function (erg) {
           if (nochGleich()) {
@@ -211,7 +219,7 @@
           if (!nochGleich()) { knopf.textContent = 'Mit in den Warenkorb'; return; }
           var grund = err && err.grund;
           // Ohne Grund bleibt der Fehler stehen, bis erneut geklickt wird.
-          knopf.textContent = grund ? 'Nicht hinzugefügt' : 'Nicht hinzugefügt – bitte erneut versuchen';
+          knopf.textContent = grund ? err.knopf || 'Nicht hinzugefügt' : 'Nicht hinzugefügt – bitte erneut versuchen';
           grundZeigen(knopf, grund);
           if (grund) knopf.tpTimer = setTimeout(function () { grundZeigen(knopf, ''); knopf.textContent = 'Mit in den Warenkorb'; }, 8000);
         })

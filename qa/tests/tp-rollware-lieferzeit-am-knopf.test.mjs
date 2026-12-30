@@ -24,7 +24,7 @@ test('Rollenware: Gesamtpreis, Kaufknopf, Muster, dann Haekchen-Liste mit Liefer
 });
 
 test('Angebotskasten erst ab 25 m2, Link zur Kontaktseite mit thema=angebot', () => {
-  assert.match(rechner, /<a class="tp-rwc-angebot" href="\/pages\/kontakt\?thema=angebot&amp;produkt=[^"]*" data-rwc-angebot hidden>/);
+  assert.match(rechner, /<a class="tp-rwc-angebot" href="\/pages\/kontakt\?thema=angebot&amp;produkt=[^"]*" data-rwc-angebot data-tp-produktberatung="auswahl"[^>]* hidden>/);
   assert.match(rechner, /var ANGEBOT_AB_QM = 25;/);
   assert.match(rechner, /angebotBox\.hidden = !\(billedArea >= ANGEBOT_AB_QM\);/);
 });

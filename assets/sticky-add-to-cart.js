@@ -369,6 +369,7 @@ class StickyAddToCartComponent extends Component {
     const label = addToCartButton.querySelector('.add-to-cart-text__content > span');
     if (label) {
       const text = (target.textContent || '').trim();
+      let soll = target.closest('[data-tp-ek]') ? 'Maße eingeben' : 'Länge eingeben';
       if (unvollstaendig) {
         // Meterware: die Rollenbreite ist immer gewaehlt (data-tp-breite am
         // Kaufweg gesetzt), es fehlt nur die Laenge. Raummass ohne Breite und
@@ -378,12 +379,14 @@ class StickyAddToCartComponent extends Component {
         // zeigt schon "In den Warenkorb"): "Maße prüfen" statt "Maße eingeben",
         // damit Leiste und Knopf im Text sich nicht widersprechen.
         const vorbelegt = Boolean(target.closest('[data-tp-ek]')?.hasAttribute('data-tp-ek-vorbelegt'));
-        label.textContent = target.closest('[data-tp-lz]') ? 'Länge eingeben' : nurLaenge ? 'Länge eingeben' : vorbelegt ? 'Maße prüfen' : 'Maße eingeben';
+        const lzOffen = this.#lzOffen(target);
+        soll = lzOffen ? (lzOffen === 'laenge' ? 'Länge eingeben' : text) : nurLaenge ? 'Länge eingeben' : vorbelegt ? 'Maße prüfen' : 'Maße eingeben';
       } else if (usable && text) {
-        label.textContent = text;
-      } else {
-        label.textContent = target.closest('[data-tp-ek]') ? 'Maße eingeben' : 'Länge eingeben';
+        soll = text;
       }
+      // Gleiche Schrift nicht neu schreiben: Beim Tipp direkt aus dem Massfeld meldet
+      // Safari sonst keinen Klick.
+      if (label.textContent !== soll) label.textContent = soll;
     }
 
     // Der Variantenpreis passt auf Rechner-Seiten nicht zur Bestellung: im
@@ -522,7 +525,7 @@ class StickyAddToCartComponent extends Component {
     if (kaufweg.hasAttribute('data-tp-lz')) {
       // Laeufer-Zuschnitt: Preisblock steht nur bei gueltiger Eingabe (nicht verborgen).
       const rechnung = kaufweg.querySelector('[data-rechnung]');
-      if (target.disabled || !rechnung || rechnung.closest('[hidden]')) return '';
+      if (this.#targetBlocked(target) || !rechnung || rechnung.closest('[hidden]')) return '';
       feld = rechnung.querySelector('[data-summe]');
     } else if (kaufweg.hasAttribute('data-tp-ek')) {
       // Einfass-Konfigurator: Preisblock und Knopf sind nur bei gueltigem Mass da.
@@ -665,16 +668,18 @@ class StickyAddToCartComponent extends Component {
     const target = this.#targetAddToCartButton;
     // Konfigurator: sein verborgener Knopf darf keinen Klick bekommen
     // (hinzufuegen() setzt gueltige Masse voraus) - selbst zum Feld springen.
+    // Nur vorbelegtes Einstiegsmass ("Maße prüfen"): der Hauptknopf steht schon
+    // da. Die Seite rueckt ihn gut sichtbar unter den klebenden Kopf, gekauft
+    // wird nichts. Ohne sichtbaren Knopf gilt der Weg zum Massfeld unten.
+    const ekKnopf = this.#ekVorbelegtKnopf(target);
+    if (ekKnopf) {
+      this.#zumKnopfFuehren(ekKnopf);
+      return;
+    }
     const ekFeld = this.#ekMassFeld(target);
     if (ekFeld) {
       ekFeld.scrollIntoView({ block: 'center', behavior: 'smooth' });
       ekFeld.focus({ preventScroll: true });
-      return;
-    }
-    const lzFeld = this.#lzLaengenFeld(target);
-    if (lzFeld) {
-      lzFeld.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      lzFeld.focus({ preventScroll: true });
       return;
     }
     // Paketware ohne Flaecheneingabe: zum Feld fuehren, nichts in den Warenkorb legen.
@@ -732,7 +737,7 @@ class StickyAddToCartComponent extends Component {
    * @param {HTMLButtonElement | null} target
    */
   #targetIncomplete(target) {
-    if (this.#ekMassFeld(target) || this.#lzLaengenFeld(target)) return true;
+    if (this.#ekMassFeld(target) || this.#lzOffen(target)) return true;
     const kaufweg = target?.closest('.tp-kaufweg');
     return Boolean(
       target &&
@@ -746,17 +751,15 @@ class StickyAddToCartComponent extends Component {
   }
 
   /**
-   * Laeufer-Zuschnitt, dem die Laenge fehlt: sein Knopf ist gesperrt und
-   * nennt "Bitte Laenge eingeben/pruefen". Liefert dann das Laengenfeld, sonst
-   * null (auch waehrend des Warenkorb-Aufrufs und bei anderen Sperrgruenden
-   * wie fehlender Einfassung - dort zeigt die Leiste nur den Knopftext).
+   * Laeufer-Zuschnitt, dem noch eine Angabe fehlt (laenge, anzahl, einfassung,
+   * bandfarbe): sein Knopf ist antippbar und fuehrt selbst dorthin. '' = nichts
+   * offen, auch waehrend des Warenkorb-Aufrufs (dann ist er gesperrt).
    * @param {HTMLButtonElement | null} target
-   * @returns {HTMLInputElement | null}
+   * @returns {string}
    */
-  #lzLaengenFeld(target) {
-    const lz = target?.closest('[data-tp-lz]');
-    if (!lz || !target.disabled || !/^Bitte Länge/.test((target.textContent || '').trim())) return null;
-    return /** @type {HTMLInputElement | null} */ (lz.querySelector('[data-laenge]'));
+  #lzOffen(target) {
+    if (!target || target.disabled || !target.closest('[data-tp-lz]')) return '';
+    return target.getAttribute('data-lz-offen') || '';
   }
 
   /**
@@ -782,6 +785,50 @@ class StickyAddToCartComponent extends Component {
       felder.find((f) => !f.closest('[hidden]') && (f.value === '' || f.getAttribute('aria-invalid') === 'true')) ??
       null
     );
+  }
+
+  /**
+   * Einfass-Konfigurator mit nur vorbelegtem Einstiegsmass und sichtbarem
+   * Hauptknopf: liefert diesen Knopf, sonst null (dann fuehrt die Leiste wie
+   * bisher zum Massfeld).
+   * @param {HTMLButtonElement | null} target
+   * @returns {HTMLButtonElement | null}
+   */
+  #ekVorbelegtKnopf(target) {
+    const ek = target?.closest('[data-tp-ek]');
+    if (!target || !ek || !ek.hasAttribute('data-tp-ek-vorbelegt')) return null;
+    // Nur am Handy: am Desktop bleibt der Weg ins Massfeld wie bisher.
+    if (globalThis.matchMedia?.('(max-width: 749px)').matches !== true) return null;
+    if (ek.querySelector('[data-konfig]')?.hidden || target.hidden) return null;
+    const rect = target.getBoundingClientRect();
+    return rect.height > 0 ? target : null;
+  }
+
+  /**
+   * Scrollt den Knopf in die Mitte des freien Bildbereichs unter dem klebenden
+   * Kopf (nicht an den Rand). Der Fokus geht auf den Umschlag des Knopfes, nie
+   * auf den Knopf selbst: sonst loest gehaltenes Enter (Tastenwiederholung)
+   * sofort "In den Warenkorb" aus. Bei prefers-reduced-motion ohne weiches Scrollen.
+   * @param {HTMLButtonElement} knopf
+   */
+  #zumKnopfFuehren(knopf) {
+    let kopfUnten = 0;
+    for (const kopf of document.querySelectorAll('header, header-component, #header-group')) {
+      const stil = getComputedStyle(kopf);
+      if (stil.position !== 'sticky' && stil.position !== 'fixed') continue;
+      kopfUnten = Math.max(kopfUnten, kopf.getBoundingClientRect().bottom);
+    }
+    const rect = knopf.getBoundingClientRect();
+    const delta = rect.top + rect.height / 2 - (kopfUnten + window.innerHeight) / 2;
+    if (Math.abs(delta) > 2) {
+      const ruhig = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+      window.scrollBy({ top: delta, behavior: ruhig ? 'auto' : 'smooth' });
+    }
+    const umschlag = knopf.parentElement;
+    if (umschlag) {
+      if (!umschlag.hasAttribute('tabindex')) umschlag.setAttribute('tabindex', '-1');
+      umschlag.focus({ preventScroll: true });
+    }
   }
 
   /**
@@ -903,6 +950,10 @@ class StickyAddToCartComponent extends Component {
     // Update the dataset attributes with new variant info
     if (variant && variant.id) {
       this.dataset.currentVariantId = variant.id;
+      // Klick wartet noch (aria-busy, tp-kauf-warten.js): der Paketrechner kauft gleich diese
+      // Variante. Ist der Kauf schon unterwegs, bleibt es bei der gesendeten.
+      const wartend = this.#pendingCartAdd;
+      if (wartend?.packageVariantId && wartend.target.hasAttribute('aria-busy')) wartend.packageVariantId = String(variant.id);
     }
 
     // Re-cache the target add to cart button after morphing

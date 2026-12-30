@@ -121,6 +121,7 @@ export const BULK_QUERY = `
               id title sku availableForSale
               image { url }
               price compareAtPrice
+              inventoryItem { unitCost { amount } }
               selectedOptions { name value }
               einkauf: metafields(namespace: "einkauf", first: 15) {
                 edges { node { namespace key value type reference {
@@ -355,6 +356,21 @@ export async function ladeLive({ pollMs = 5000 } = {}) {
   return roh;
 }
 
+/**
+ * Kostenfeld "Kosten pro Artikel" je Variante, getrennt vom Lexikon abgelegt (einkaufskosten.json daneben): das Lexikon
+ * sehen alle, Einkaufspreise nicht. Gelesen wird die Datei nur von der Bestell-Ampel (dashboard-api.mjs).
+ * Fehlt das Feld in der Quelle ganz (alter Handexport), bleibt die vorhandene Datei stehen.
+ */
+export function schreibeEinkaufskosten(daten, lexikonZiel, jetzt = new Date()) {
+  const varianten = (daten.produkte ?? daten).flatMap(rohVariantenVon).filter(v => v && 'inventoryItem' in v);
+  if (!varianten.length) return null;
+  const kosten = Object.fromEntries(varianten.map(v => [v.id, Number(v.inventoryItem?.unitCost?.amount)]).filter(([, k]) => k > 0));
+  const datei = path.join(path.dirname(lexikonZiel), 'einkaufskosten.json');
+  fs.writeFileSync(`${datei}.tmp`, JSON.stringify({ erstellt: jetzt.toISOString(), kosten }), { mode: 0o600 });
+  fs.renameSync(`${datei}.tmp`, datei);
+  return Object.keys(kosten).length;
+}
+
 /** Standardort der GID->Name-Zuordnung: neben der Zieldatei. */
 export function standardMetaobjektDatei(ziel) {
   return path.join(path.dirname(ziel), 'metaobjekte.json');
@@ -412,6 +428,7 @@ async function main() {
   fs.mkdirSync(path.dirname(ziel), { recursive: true });
   const modell = mitVerlauf(aufbereiten(daten, { lieferantSuchen: ladeLieferantSuchen() }), ziel);
   fs.writeFileSync(ziel, JSON.stringify(modell, null, 2));
+  schreibeEinkaufskosten(daten, ziel);
 
   const alleVarianten = modell.produkte.flatMap(p => p.varianten);
   const musterVarianten = alleVarianten.filter(v => v.original);

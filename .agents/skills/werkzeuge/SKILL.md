@@ -11,7 +11,7 @@ jedem Import) nennt `AGENTS.md` weiter selbst.
 
 | Befehl | Zweck |
 |---|---|
-| `npm run -s pruefen` | **vor jedem Commit** und in der PR-Validierung derselbe Lauf: alle Testsuiten, die Guards darunter (ohne menu/unmerged/essential), Theme Check gegen die Baseline, Secret-Scan, Python-Bildtest; meldet alle Fehler auf einmal. Letzte Zeile `BROWSER-TESTS:` = wie viele Tests in Chromium und WebKit wirklich liefen und welche uebersprungen wurden (die CI hat kein WebKit); `N abgebrochen` = Browser endete mit Fehlercode; `nicht zuordenbar uebersprungen` = neue Datei, Browser nicht erkennbar: ansehen (nur geprueft Browserfreies in die Liste `KEIN_BROWSER_TEST` in `scripts/browser-zaehlung.mjs`); `Zaehlung unvollstaendig/nicht moeglich` = Zahl nicht verlaesslich (Zaehlen braucht Node ab 24.19 bzw. 26.1). Neue WebKit-Tests: Testname oder Skip-Grund muss den Browser nennen (`skip: 'kein WebKit vorhanden'`), sonst zaehlt ein uebersprungener Test bei Chromium, wenn die Datei nur `chromium` einbindet; nie per `return` ueberspringen; steht auch am Ende jedes `node scripts/test-temp.mjs --test <datei>`. `-- --nur a,b` / `-- --ohne themecheck` (ohne Shopify CLI) |
+| `npm run -s pruefen` | **vor jedem Commit** und in der PR-Validierung derselbe Lauf: alle Testsuiten, die Guards darunter (ohne menu/unmerged/essential), Theme Check gegen die Baseline, Secret-Scan, Python-Bildtest; meldet alle Fehler auf einmal. Letzte Zeile `BROWSER-TESTS:` = wie viele Tests in Chromium und WebKit wirklich liefen und welche uebersprungen wurden (die CI hat kein WebKit); Wie der Browser endete: `N per Signal beendet` = von aussen beendet (haengt der Browser unter Last beim Schliessen, tut das Playwright nach 30 s selbst; `davon N vor dem Schliessen oder unklar` ansehen), `N nach dem Schliessen abgebrochen` = Ueberlast, die Pruefungen waren fertig, `N abgebrochen` = Fehlercode ohne diesen Beleg, z. B. Browser startet nicht; keine davon macht den Lauf rot; `nicht zuordenbar uebersprungen` = neue Datei, Browser nicht erkennbar: ansehen (nur geprueft Browserfreies in die Liste `KEIN_BROWSER_TEST` in `scripts/browser-zaehlung.mjs`); `Zaehlung unvollstaendig/nicht moeglich` = Zahl nicht verlaesslich (Zaehlen braucht Node ab 24.19 bzw. 26.1). Neue WebKit-Tests: Testname oder Skip-Grund muss den Browser nennen (`skip: 'kein WebKit vorhanden'`), sonst zaehlt ein uebersprungener Test bei Chromium, wenn die Datei nur `chromium` einbindet; nie per `return` ueberspringen; steht auch am Ende jedes `node scripts/test-temp.mjs --test <datei>`. `-- --nur a,b` / `-- --ohne themecheck` (ohne Shopify CLI) |
 | `npm run workflow:doctor` | **vor jedem Deploy**: alle Voraussetzungen in einem Lauf |
 | `npm run -s deploy:frei` | **vor jedem Merge nach main**: läuft gerade ein Deploy (Preview bis Live)? Exit 1 = nicht mergen |
 | `npm run theme:block list\|add\|remove` | Bloecke in Templates setzen, statt im Editor zu klicken |
@@ -33,7 +33,7 @@ jedem Import) nennt `AGENTS.md` weiter selbst.
 | `npm run auslauf:pruefen` | **woechentlich automatisch**: gibt es jeden Artikel noch beim Lieferanten (A Schnellsuche, C/D/E Produktseite, I aus dem Verlauf des Bestandsabgleichs; B nur offline)? Schreibt `$TP_PRIVAT_DIR/auslauf/status.json`, Befunde als To-do; nur lesend |
 | `npm run verlegefotos:abgleich` | Baustellenfotos der Monteure (Social-Eingang, nur gepruefte Bilder) mit dem Shop abgleichen: zeigt je Baustelle „bereit zur Sichtung“, „Produkt zuordnen“ oder „nicht im Shop“; `-- --schreiben` legt die To-dos im Control Center an, `-- --boden <Nr> "Name Farbe"` traegt den verlegten Boden nach. Haengt nie ein Bild an ein Produkt (Sichtfreigabe) |
 | `npm run -s altexporte` | Alte Bestellexporte: Trockenlauf; `--verschieben`, `--zurueck`, `--endgueltig` nur nach Freigabe (`operations/README.md`) |
-| `npm run -s muster:nachfassen [-- --probe]` | **taeglich automatisch (Mo-Sa 9:30)**: faellige Muster-Nachfragen (Text 1 nach 4 Tagen, Erinnerung nach 10) vom Firmenpostfach verschicken, Zeitleiste „nachgefasst (automatisch)“; `--probe` listet nur. Braucht `$TP_PRIVAT_DIR/nachfassen/postfach.json` (600), sonst verschickt er nichts → `docs/control-center/ARCHITEKTUR.md` Abschnitt 23 |
+| `npm run -s muster:nachfassen [-- --probe]` | **taeglich automatisch (Mo-Sa 9:30)**: faellige Muster-Nachfragen (Text 1 nach 4 Tagen, Erinnerung nach 10) vom Firmenpostfach verschicken, Zeitleiste „nachgefasst (automatisch)“; `--probe` listet nur; `--direktmuster an|aus|stand` = Schalter fuer Muster, die der Hersteller direkt schickt (Standard aus, verschickt selbst nichts). Braucht `$TP_PRIVAT_DIR/nachfassen/postfach.json` (600), sonst verschickt er nichts → `docs/control-center/ARCHITEKTUR.md` Abschnitt 23 |
 | `npm run -s auslauf:sortieren [-- --schreiben]` | **nach jedem neuen Tag `auslauf` und jedem Import in Teppichboden/Teppiche**: Auslaufartikel ans Ende der manuell sortierten Kategorien (Shopify haengt Neues hinten an, also hinter sie); ohne `--schreiben` nur pruefen (Exit 1 = zu tun), mit Rollback-Datei und Gegenprobe |
 | `npm run -s ratgeber:abgleich [-- --schreiben --handle a,b \| --alle]` | **nach jeder Aenderung an einem veroeffentlichten Ratgeber-Artikel** in `content/ratgeber/`: Quelle gegen Shop (Text, Tags, `ratgeber.cta`, SEO-Titel/-Beschreibung); ohne `--schreiben` nur lesen (Exit 1 = weicht ab), mit Rollback-Datei und Gegenprobe; schreibt nie Entwuerfe/`weiterleiten`; „Aktualisiert“ aendert sich nur mit `--gross-ueberarbeitet a`; erst Richtung pruefen, Zugang und Export-Weg: `docs/bodenwissen/README.md` |
 | `npm run -s preisfilter:abgleich [-- --schreiben]` | **nach jedem Preislauf** (Rueckstellung, Angebotswelle, Einzelpreise) und stuendlich als Dienst: Produkt-Metafeld `custom.meterpreis_bereich` („Preis je m²“, Quelle des Search-&-Discovery-Filters bei Teppichboden) aus dem Meterpreis der Karte nachziehen; ohne `--schreiben` nur pruefen (Exit 1 = zu tun), mit Vorher-Stand, Rueckweg (`--zurueck`) und Gegenprobe → `operations/README.md` „Preisfilter Teppichboden“ |
@@ -54,10 +54,13 @@ jedem Import) nennt `AGENTS.md` weiter selbst.
 | `npm run -s angebote:trockenlauf [-- --nur AG…,AG…]` | Abgleich „Angebote nachfassen“ nur rechnen: wie viele Angebote beantwortet, nicht prüfbar, ohne Antwort; liest Postfach und Kalender, schreibt nichts, gibt nur Zahlen aus; Exit 1 = Quelle gestört |
 | `npm run -s teppich:basis-daten` | **nach jedem Teppich-Import**: prueft `custom.teppich_basis_daten` (Gruppe, Qualitaetszeile, Breiten) gegen die Live-Regeln; `-- --pakete <ordner>` legt Schreibpakete + Rollback an → `docs/lessons/renderzeit-kollektionsseite.md` |
 | `npm run -s verschnitt [-- --alle] [-- --json <datei>]` | bestellte gegen verkaufte Flaeche je Bestellposition, Summen je Monat und Lieferant, rechnerische Reststuecke; liest nur |
+| `npm run -s bestell-ampel [-- --tage <n>] [-- --alle] [-- --kosten] [-- --probe <csv> [--heute]]` | geschaetzter Deckungsbeitrag je neuer Warenbestellung mit Ampel (rot Verlust, gelb unter 15 % oder 20 €); `--kosten` nennt je Posten tatsaechlich/geschaetzt/unbekannt; `--probe` stellt die Schaetzung wie am Eingangstag gegen eine gepruefte Auswertung (`--heute`: mit heutigen Belegen, ohne den eigenen); liest nur |
 | `npm run -s belege -- ab-abgleich [--tage 45] [--alle]` | gelesene Auftragsbestaetigungen gegen Menge, Mass, Farbe und Termin der Bestellung; liest nur, Exit 1 = Abweichung, 2 = nichts geprueft |
 | `npm run farbcode:guard` | Farbvarianten, deren Codes durchgezaehlt statt abgeschrieben wurden |
 | `npm run bewertung:guard` | Google-Bewertung, die wieder einzeln im Template steht, im Liquid am Monatsstand vorbeiliest oder ohne den Hinweis nach § 5b Abs. 3 UWG steht |
 | `npm run -s google-bewertung [-- --schreiben]` | Note und Anzahl von Google ins Shop-Metafeld `custom.google_bewertung`; **monatlich per Dienst**, von Hand nur, wenn das Control Center einen Fehler meldet (`--trotzdem` übernimmt gemeldete Sprünge nach eigener Prüfung) |
+| `npm run -s ads:status [-- --datei <json>]` | Tagesergebnis der Google-Ads-Beobachtung für „Heute“ ablegen (Messung, je Kampagne Kosten und Käufe in 14 Tagen); ruft die geplante Aufgabe `shopping-teppichboden-beobachten` auf, ohne Angabe zeigt es den letzten Stand → `operations/README.md` |
+| `npm run -s webkit:tests [-- --liste]` | Safari-Tests: startet alle Testdateien, die `webkit` einbinden (Exit 0 gruen, 1 rot, 3 kein Urteil). In PRs mit Theme- oder Test-Aenderungen laeuft dasselbe als Check `WebKit (Safari)`: **rot = echter Testbefund**, vor dem Merge beheben; **grauer Check `WebKit ohne Urteil: …` = Lauf nicht beendet oder Test uebersprungen**, blockiert nicht, dann von Hand auf dem Mac nachpruefen (`gh pr checks` zeigt ihn als `skipping`). Abschalten: `gh workflow disable webkit-tests.yml` |
 | `npm run -s last:warten [-- --zeigen]` | **vor jedem eigenen Browser-Lauf** (Playwright, Aufnahmen, Messungen): wartet, bis die Rechnerlast unter 6 je Kern liegt (10 Kerne: 60), hoechstens 15 Minuten, dann laeuft es trotzdem und sagt das; `--zeigen` nur anzeigen (Exit 1 = ueberlastet). `pruefen` und `lighthouse:messen` rufen es selbst auf; in CI aus. Meldung `WARTET` heisst: nicht abbrechen, nichts parallel neu starten |
 | `npm run -s seo:monitor [-- --abrufen]` | **nach jedem neuen Search-Console-Export** (oder mit `--abrufen`, sobald der Zugang steht): Rankingchancen, Doppelungen, Gewinner/Verlierer für die Ansicht `#/seo`; ohne KI, Daten nur privat (`operations/README.md`, „SEO-Monitor“) |
 | `npm run lighthouse:messen` | **bevor jemand "schneller/langsamer" sagt**: Lighthouse gegen Live, 3 Seiten mit und ohne Cookie-Banner, 5 Runden reihum (rund 25 min); `-- --pruefen` nur Vorpruefung |
@@ -81,6 +84,23 @@ jedem Import) nennt `AGENTS.md` weiter selbst.
 
 Weitere Pruefungen (`qa`, `seo:check`, `compare:check`, `sales:check`,
 `secret:scan`) stehen im Skill `theme-regeln` unter „Tests“.
+
+## Warten auf CI, Laeufe und Dateien
+
+Immer als Hintergrundbefehl (`run_in_background`) oder Monitor; das Ende wird
+von selbst gemeldet, der Ausgabe eines Hintergrundbefehls nicht hinterherlesen.
+
+- CI: `gh pr checks <PR> --watch --fail-fast`
+- Rechnerlast: `npm run -s last:warten`; Deploy-Fenster: Skill `tp-ship`, Schritt 4
+- Datei oder Zustand: `for i in {1..120}; do <Pruefung> && break; sleep 5; done`,
+  immer mit Obergrenze. `sleep` ist nur im Vordergrund tabu.
+
+**Nie `read -t 5 < <(tail -f /dev/null)` als Ersatz fuer `sleep`.** In zsh (Shell
+auf dem Mac) endet das nie: Die Zeile wartet auf das Ende des `tail`, das Zeitlimit
+greift nicht (in bash schon). Am 24.12.2026 hingen so 18 Shells, und Agenten
+warteten auf eine Meldung, die nie kam. Haengt so eine Shell, den
+Hintergrundbefehl ueber seine ID stoppen, nicht das `tail` beenden: Sonst laufen
+die Befehle dahinter Stunden spaeter noch los.
 
 ## Abhaengigkeiten aktualisieren
 

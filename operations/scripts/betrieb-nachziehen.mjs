@@ -38,10 +38,11 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  BUENDELN, codexArbeitet, MODULE_NEU, moduleReste, moduleTauschen, nachziehenBuendeln, neustartNoetig, privatRuhe, probeTests, prZeilen,
+  BUENDELN, codexArbeitet, MODULE_NEU, moduleReste, moduleTauschen, nachpruefung, nachziehenBuendeln, neuPruefenAus, neustartNoetig, privatRuhe, probeTests, prZeilen,
   zustandLesen, zustandNach, zustandSchreiben,
 } from '../lib/betrieb-nachziehen.mjs';
 import { routineLaeuft } from '../lib/routinen.mjs';
+import { wartenBisRuhig } from '../../scripts/last-warten.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const STANDARD_PRIVAT_DIR = path.join(os.homedir(), 'teppich-paradies-analyse');
@@ -114,15 +115,18 @@ export function launchdSteuerung({ uid = process.getuid?.() } = {}) {
 
 // Probekopie als losgeloeste Arbeitskopie: einige Tests lesen den Dienststand aus git,
 // ein reines Archiv ohne .git reicht deshalb nicht.
-function probeKopie(repo, commit, { lockGeaendert, aufheben, suiten, log, zeitlimitMs }) {
+function probeKopie(repo, commit, { lockGeaendert, aufheben, suiten, log, zeitlimitMs, beginnt = () => {} }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-nachziehen-'));
   // Die Probe sieht nie die echten Betriebsdaten.
   const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-nachziehen-privat-'));
   try {
     git(repo, ['worktree', 'add', '--detach', '--quiet', dir, commit]);
     const module = path.join(repo, 'node_modules');
-    if (!lockGeaendert && fs.existsSync(module)) fs.symlinkSync(module, path.join(dir, 'node_modules'));
-    else if (fs.existsSync(path.join(dir, 'package-lock.json'))) {
+    const verknuepft = !lockGeaendert && fs.existsSync(module);
+    if (verknuepft) fs.symlinkSync(module, path.join(dir, 'node_modules'));
+    // Die Kopie steht, ab hier wird geprueft. Vor npm ci: scheitert das, ist es ein Ergebnis der Pruefung.
+    beginnt();
+    if (!verknuepft && fs.existsSync(path.join(dir, 'package-lock.json'))) {
       const ci = npm(dir, ['ci', '--no-audit', '--no-fund']);
       if (!ci.ok) return { ok: false, suite: 'npm ci', ende: ci.ende };
     }
@@ -206,18 +210,47 @@ export async function nachziehen({
   log = () => {},
   jetzt = () => new Date(),
   buendeln = null,
+  neuPruefen = null,
+  // Dieselbe Schwelle wie `pruefen` und `last:warten`, hier ohne zu warten.
+  lastRuhig = async () => (await wartenBisRuhig({ maxWarteMs: 0, melde: () => {} })).grund !== 'hoechstwartezeit',
 } = {}) {
   fs.mkdirSync(privatDir, { recursive: true });
   const sperre = path.join(privatDir, 'betrieb-nachziehen.lock');
   if (!sperreNehmen(sperre)) return { stand: 'laeuft-schon' };
   const alt = zustandLesen(privatDir);
+  let wiederholung = false;
+  let gruen = false;
+  let getestet;
+  // Gesperrter Stand erkannt, Wiederholung noch nicht verbraucht (das geschieht erst direkt vor der Probe).
+  let offen = false;
   // Eine Probe von Hand aendert nie den Zustand des Dienstes.
   const ende = ergebnis => {
+    // Vor der Probe ausgestiegen (eigene Aenderungen, git-Fehler ...): Sperre, Wiederholung und Verschiebung
+    // bleiben, wie sie in der Datei stehen, der naechste Lauf versucht es wieder. Nur ein Konflikt sperrt neu.
+    if (offen && !ergebnis.sperren) {
+      if (wiederholung) log(`Nachprüfung noch nicht begonnen, bleibt aufgehoben: ${ergebnis.grund}`);
+      return { ...ergebnis, stand: 'haengt', grund: alt.gesperrt.grund, still: true };
+    }
+    // Nachpruefung ohne Ergebnis (Zeitlimit, Fehler): der Stand haengt weiter wie zuvor. „wartet“ mit
+    // stehender Sperre waere ein stiller Dauerzustand, ohne Sperre begaenne eine Schleife.
+    if (wiederholung && !gruen && !ergebnis.sperren) {
+      log(`Nachprüfung ohne Ergebnis, Stand hängt weiter: ${ergebnis.grund}`);
+      // `main` ausdruecklich: der Fehlerweg kennt es nicht, und ohne `main` fiele die Sperre weg.
+      ergebnis = { ...ergebnis, stand: 'haengt', art: 'probe', main: alt.gesperrt.main, grund: alt.gesperrt.grund, sperren: true };
+    } else if (wiederholung && gruen) ergebnis = { getestet, ...ergebnis, entsperren: true }; // Fehler nach Gruen: nicht noch einmal testen
     if (!probe) zustandSchreiben(privatDir, zustandNach(alt, ergebnis, jetzt()));
     // Derselbe Stand wie beim letzten Lauf: das Protokoll muss ihn nicht alle 5 Minuten wiederholen.
     return { ...ergebnis, wiederholt: alt.stand === ergebnis.stand && alt.grund === (ergebnis.grund ?? null) };
   };
+  // Die eine Wiederholung ist vergeben: gespeichert, bevor die Probe beginnt.
+  const verbrauchen = main => {
+    const { nachpruefenAb, ...rest } = alt.gesperrt;
+    zustandSchreiben(privatDir, { ...alt, gesperrt: rest, nachgeprueft: main });
+    alt.gesperrt = rest; alt.nachgeprueft = main;
+    offen = false;
+  };
   let aufgehoben = false;
+  const spaeter = () => new Date(jetzt().getTime() + neuPruefen.minuten * 60000).toISOString();
   ruhe ||= () => {
     const codex = codexArbeitet({ automationsDir: path.join(os.homedir(), '.codex', 'automations'), sessionsDir: path.join(os.homedir(), '.codex', 'sessions'), checkout: repo, jetzt: jetzt() });
     if (codex.arbeitet) return { ruhig: false, grund: codex.grund };
@@ -262,7 +295,22 @@ export async function nachziehen({
     const rueckstand = Number(git(repo, ['rev-list', '--count', 'HEAD..origin/main']).out);
     const basis = { betrieb: kurz(head), main: kurz(main), rueckstand };
     if (rueckstand === 0) return ende({ stand: 'aktuell', ...basis });
-    if (alt.gesperrt?.main === kurz(main) && !probe) return { stand: 'haengt', grund: alt.gesperrt.grund, ...basis, still: true };
+    if (alt.gesperrt?.main === kurz(main) && !probe) {
+      offen = true;
+      // Eigene Aenderungen im Dienst-Ordner verhindern die Probe (unten): dann auch nicht nach der Last fragen,
+      // sonst waere die eine Verschiebung umsonst vergeben. Scheitert die Abfrage, gilt er als nicht sauber.
+      const sauber = () => { try { return !git(repo, ['status', '--porcelain', '--untracked-files=no']).out; } catch { return false; } };
+      const was = neuPruefen && sauber() ? await nachpruefung(alt.gesperrt, { jetztMs: jetzt().getTime(), lastRuhig }) : 'nein';
+      if (was === 'verschieben') {
+        zustandSchreiben(privatDir, { ...alt, gesperrt: { ...alt.gesperrt, nachpruefenAb: spaeter(), verschoben: true } });
+        log(`Nachprüfung von ${kurz(main)} einmal verschoben (Rechner ausgelastet)`);
+      } else if (was === 'entfaellt') {
+        verbrauchen(kurz(main));
+        log(`Nachprüfung von ${kurz(main)} entfällt (Rechner weiter ausgelastet)`);
+      }
+      if (was !== 'pruefen') return { stand: 'haengt', grund: alt.gesperrt.grund, ...basis, still: true };
+      wiederholung = true;
+    }
 
     const schmutzig = git(repo, ['status', '--porcelain', '--untracked-files=no']).out;
     if (schmutzig) {
@@ -298,7 +346,14 @@ export async function nachziehen({
       const suiten = probeTests(geaendert);
       log(`${rueckstand} neue Commit(s) auf main, teste ${suiten.join(', ')} in einer Probekopie`);
       aufgehoben = lockGeaendert && !probe;
-      const r = probeKopie(repo, commit, { lockGeaendert, aufheben: aufgehoben, suiten, log, zeitlimitMs: probeZeitlimitMs });
+      // Verbraucht, sobald die Probekopie steht und bevor darin etwas laeuft: auch nach einem Abbruch
+      // gibt es keine zweite Wiederholung.
+      const beginnt = () => {
+        if (!wiederholung) return;
+        verbrauchen(kurz(main));
+        log(`Nachprüfung (einmalig) von ${kurz(main)} nach roter Probe`);
+      };
+      const r = probeKopie(repo, commit, { lockGeaendert, aufheben: aufgehoben, suiten, log, zeitlimitMs: probeZeitlimitMs, beginnt });
       // Zeitlimit (ausgelasteter Rechner) ist kein Befund am Stand: nichts uebernehmen, nicht sperren,
       // der naechste Lauf prueft denselben Stand noch einmal ganz. Dauert es ueber eine Stunde,
       // meldet der Systemzustand das Warten (nachziehStand).
@@ -309,10 +364,13 @@ export async function nachziehen({
       }
       if (!r.ok) {
         log(`Probe rot (${r.suite}):\n${r.ende}`);
-        return ende({ stand: 'haengt', art: 'probe', grund: `Prüfung der neuen Version fehlgeschlagen (${r.suite})`, ...basis, getestet: null, sperren: true });
+        const nochmal = neuPruefen && alt.nachgeprueft !== kurz(main) ? { nachpruefenAb: spaeter() } : {};
+        return ende({ stand: 'haengt', art: 'probe', grund: `Prüfung der neuen Version fehlgeschlagen (${r.suite})`, ...basis, getestet: null, sperren: true, ...nochmal });
       }
     }
-    const getestet = { baum: tree, head: kurz(head), ok: true, am: jetzt().toISOString() };
+    gruen = true;
+    if (wiederholung) log(`Nachprüfung von ${kurz(main)} grün: der erste rote Lauf war nicht wiederholbar`);
+    getestet = { baum: tree, head: kurz(head), ok: true, am: jetzt().toISOString() };
     if (probe) return { stand: 'probe-gruen', ...basis, prs, geaendert: geaendert.length };
 
     const bis = Date.now() + warteMs;
@@ -382,7 +440,7 @@ function statusText(z) {
   ].join('\n');
 }
 
-async function cli(argv) {
+export async function cli(argv, { starte = nachziehen } = {}) {
   const unbekannt = argv.filter(a => !['--probe', '--status'].includes(a));
   if (unbekannt.length) { console.error(`Unbekanntes Argument: ${unbekannt.join(' ')}`); return 2; }
   const privatDir = process.env.TP_PRIVAT_DIR || STANDARD_PRIVAT_DIR;
@@ -391,7 +449,7 @@ async function cli(argv) {
   const log = text => console.log(`${stempel()}  ${text}`);
   // TP_NACHZIEHEN_ZWEIG nur fuer Tests: ein Zweig, den es nicht gibt, macht jeden Lauf harmlos.
   const buendeln = process.env.TP_NACHZIEHEN_DIENST === '1' ? BUENDELN : null;
-  const r = await nachziehen({ probe: argv.includes('--probe'), log, buendeln, zweig: process.env.TP_NACHZIEHEN_ZWEIG || 'dashboard-betrieb' });
+  const r = await starte({ probe: argv.includes('--probe'), log, buendeln, neuPruefen: neuPruefenAus(process.env), zweig: process.env.TP_NACHZIEHEN_ZWEIG || 'dashboard-betrieb' });
   if (r.stand === 'laeuft-schon') { log('Ein anderer Lauf ist noch aktiv.'); return 0; }
   // Im Dienst (die Vorlage setzt TP_NACHZIEHEN_DIENST) bleiben Leerlaeufe und Wiederholungen
   // still, sonst waechst das Protokoll alle fuenf Minuten. Von Hand gibt es immer eine Antwort.

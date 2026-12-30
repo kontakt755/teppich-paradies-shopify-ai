@@ -174,7 +174,7 @@
         {%- if tp_rw_count == 2 and forloop.index == 2 -%}
           &nbsp;&amp;&nbsp;
         {%- elsif tp_rw_count > 2 and forloop.index > 1 -%}
-          &nbsp;·&nbsp;
+          &nbsp;·{{ ' ' }}
         {%- endif -%}
         {{- tp_rw_value -}}
       {%- endfor -%}
@@ -212,10 +212,11 @@
   }
 
   /* Auf schmalen Karten rutscht die Wertezeile samt "cm" unter das Wort
-     "Rollenbreite" - vorher wurde "cm" abgeschnitten. */
+     "Rollenbreite" - vorher wurde "cm" abgeschnitten. Viele Breiten brechen
+     nach dem Punkt um; Zahl, Punkt und "cm" halten geschuetzte Leerzeichen. */
   .tp-card-roll-widths__values {
     display: inline-block;
-    white-space: nowrap;
+    max-width: 100%;
   }
 
   .tp-card-roll-widths__label {

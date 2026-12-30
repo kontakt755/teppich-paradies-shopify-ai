@@ -47,6 +47,10 @@ export function wegwerfOrdner(praefix) {
   return d;
 }
 
+/** Tests bekommen die Netzsperre (test-kein-netz.mjs) in jeden Prozess, auch in Kindprozesse. */
+const ohneNetz = argumente => (argumente.includes('--test')
+  ? { NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${new URL('./test-kein-netz.mjs', import.meta.url).href}`].filter(Boolean).join(' ') } : {});
+
 /** Jeder --test-Lauf zaehlt seine Browser-Tests mit (scripts/browser-zaehlung.mjs). */
 export function mitBrowserZaehlung(argumente) {
   if (!argumente.includes('--test') || argumente.some(a => a.startsWith('--test-reporter'))) return argumente;
@@ -68,7 +72,7 @@ function starter(argumente) {
   if (argumente.includes('--test')) fs.writeFileSync(protokoll, '');
   const kind = spawn(process.execPath, mitBrowserZaehlung(argumente), {
     stdio: 'inherit',
-    env: { ...process.env, TMPDIR: ordner, TMP: ordner, TEMP: ordner, TP_AUDIT_PATH: path.join(ordner, 'control-center-audit.jsonl'), TP_BROWSER_PROTOKOLL: protokoll },
+    env: { ...process.env, TMPDIR: ordner, TMP: ordner, TEMP: ordner, TP_AUDIT_PATH: path.join(ordner, 'control-center-audit.jsonl'), TP_BROWSER_PROTOKOLL: protokoll, ...ohneNetz(argumente) },
     // Eigene Gruppe: auch Enkelprozesse bekommen den Abbruch, ohne den Starter
     // oder andere parallel laufende Testsuiten zu treffen.
     detached: posix,

@@ -10,6 +10,7 @@ import { UNGEKLAERT, musterEigen } from './einkauf-lieferanten.mjs';
 import { warteAmpel, warteWort, dringendereAmpel } from './ampel.mjs';
 import { istLagerware, lieferwegVon, selbstStand } from './lieferweg.mjs';
 import { musterwegVon } from './musterweg.mjs';
+import { fristErreicht } from './muster-frist.mjs';
 
 export const SCHRITTE = [
   ['eingegangen', 'Bestellung eingegangen'],
@@ -172,9 +173,9 @@ function zaehleEingang(liste, istDa) {
  * davor ist der Lieferant im Plan, danach ist es sofort rot.
  * Rueckgabe: die Ampel ({ stufe, grund, tage, termin }) - oder null, wenn nichts zu tun ist.
  */
-export function verzugAmpel(eintrag, jetzt = new Date(), { lieferzeitWerktage = null, art = null } = {}) {
+export function verzugAmpel(eintrag, jetzt = new Date(), { lieferzeitWerktage = null, art = null, position = null } = {}) {
   if (eintrag?.status !== 'bestellt' || !eintrag.bestelltAm) return null;
-  const a = warteAmpel(eintrag, { jetzt, lieferzeitWerktage, art });
+  const a = warteAmpel(eintrag, { jetzt, lieferzeitWerktage, art, position });
   return a.stufe ? a : null;
 }
 
@@ -205,7 +206,7 @@ export function kundeInformiertAus(ereignisse = []) {
 export function einordnung(ab, informiert = null, jetzt = new Date(), { umschlag = null, lieferzeitFuer = null } = {}) {
   const gruende = [];
   // lieferzeitFuer: Lieferantenkennung -> uebliche Lieferzeit in Werktagen oder null (dann 7/14, lib/ampel.mjs).
-  const verzug = ab.unterwegs.filter(x => !x.eigen && !x.gesperrt).map(x => ({ ...x, ampel: verzugAmpel(x.eintrag, jetzt, { lieferzeitWerktage: lieferzeitFuer?.(x.lieferant) ?? null, art: x.art }) })).filter(x => x.ampel).map(x => ({ ...x, tage: x.ampel.tage }));
+  const verzug = ab.unterwegs.filter(x => !x.eigen && !x.gesperrt).map(x => ({ ...x, ampel: verzugAmpel(x.eintrag, jetzt, { lieferzeitWerktage: lieferzeitFuer?.(x.lieferant) ?? null, art: x.art, position: x.pos }) })).filter(x => x.ampel).map(x => ({ ...x, tage: x.ampel.tage }));
   if (ab.jetzt === 'vorbereiten') gruende.push(ab.lieferanten.length ? 'bestellen' : null, ab.ungeklaert.length ? 'ungeklaert' : null);
   // Lagerware geht als Paket von uns raus - dafuer gibt es keinen Termin abzustimmen.
   const wareDa = ab.beiUns.filter(x => x.art === 'ware' && x.weg !== 'lager');
@@ -234,7 +235,8 @@ export function einordnung(ab, informiert = null, jetzt = new Date(), { umschlag
   const g = gruende.filter(Boolean);
   // Angefangene Umschlaege warten auf ihre Muster - sie sind unterwegs, nie "beim Kunden". Nur was wirklich
   // noch kommt: ein Muster, das schon da ist, wartet nicht (vorher zaehlte jedes offene Muster).
-  const wartet = ab.unterwegs.length || offeneMuster.some(x => x.rang < 2 && !x.eigen) || umschlag === 'warten';
+  // Direktmuster nach der Frist (lib/muster-frist.mjs): vermutlich beim Kunden, nicht mehr unterwegs.
+  const wartet = ab.unterwegs.some(x => !fristErreicht(x.musterweg?.vermutlichAb, jetzt)) || offeneMuster.some(x => x.rang < 2 && !x.eigen) || umschlag === 'warten';
   const gruppe = g.length ? 'jetzt' : ['bestellt', 'lieferung'].includes(ab.jetzt) && wartet ? 'unterwegs' : 'beiKunde';
   return { gruppe, gruende: g, verzug, wareDa, teillieferung };
 }

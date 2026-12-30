@@ -185,7 +185,7 @@
 
   /* Platz fuer das Herz rechts oben (44 px) */
   .tp-zubehoer-produkte--teppich-gruppe .product-card__content:has(> .tp-merken-karte) > :is(.tp-card-title__linie, a.contents),
-  .tp-zubehoer-produkte--teppich-gruppe .product-card__content:has(> .tp-merken-karte) > a.contents > * {
+  .tp-zubehoer-produkte--teppich-gruppe .product-card__content:has(> .tp-merken-karte) > a.contents > :where(.text-block) {
     padding-inline-end: 40px;
   }
 
@@ -212,6 +212,38 @@
     padding-inline: 4px;
     border-width: 1px 0 0;
     border-radius: 0;
+  }
+
+  /* Issue 2999: Hier fehlt das Subgrid, deshalb nimmt die letzte Zeile die Resthoehe
+     neben dem Bild auf, und Titel und Preis bekommen Groesse und Abstand wie im
+     Raster darunter. */
+  .tp-zubehoer-produkte.tp-zubehoer-produkte--teppich-gruppe .product-card__content {
+    grid-template-rows: repeat(15, auto) 1fr;
+  }
+
+  .tp-zubehoer-produkte--teppich-gruppe .product-card__content > a.contents [role='heading'] {
+    font-size: var(--tp-fs-md);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .tp-zubehoer-produkte--teppich-gruppe .product-card__content > product-price {
+    margin-block-start: 6px;
+  }
+
+  /* Materialzeile im Preisblock nicht unter das Herz laufen lassen. */
+  .tp-zubehoer-produkte--teppich-gruppe .product-card__content:has(> .tp-merken-karte) .tp-ab-preis__qualitaet {
+    padding-inline-end: 40px;
+  }
+
+  /* "-40 % ggue. UVP" ist als Pille knapp breiter als das Bild: enger setzen. */
+  .tp-zubehoer-produkte--teppich-gruppe .card-gallery .tp-rabatt-badge--karte {
+    padding-inline: 6px;
+    letter-spacing: 0;
+  }
+
+  .tp-zubehoer-produkte--teppich-gruppe .card-gallery .tp-rabatt-badge__zusatz {
+    margin-inline-start: 3px;
   }
 }
 

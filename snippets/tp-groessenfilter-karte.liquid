@@ -1,0 +1,33 @@
+{%- doc -%}
+  Letzter Schritt von snippets/tp-suchfarbe-variante (einziger Aufrufer): legt die
+  Variante der Karte auf eine gefilterte Groesse fest (snippets/tp-groessenfilter-variante).
+
+  Ausgabe: "<Position in product.variants, ab 0>|<Index der Farboption>" oder nichts,
+  wenn keine Farbe gewaehlt ist und die Karte die passende Variante ohnehin zeigt.
+
+  @param {object} product - Produkt der Karte
+  @param {number} pos - Position der nach Farbe gewaehlten Variante, -1 = keine
+  @param {number} farbindex - Index der Farboption, -1 = keine
+{%- enddoc -%}
+{%- liquid
+  assign tp_gk_pos = pos
+  assign tp_gk_variante = product.selected_or_first_available_variant
+  assign tp_gk_farbwert = nil
+  if pos >= 0
+    assign tp_gk_variante = product.variants[pos]
+    assign tp_gk_farbwert = tp_gk_variante.options[farbindex]
+  endif
+  capture tp_gk_filter
+    render 'tp-groessenfilter-variante', product: product, variant: tp_gk_variante, farbindex: farbindex, farbwert: tp_gk_farbwert
+  endcapture
+  assign tp_gk_teile = tp_gk_filter | strip | split: '|'
+  if tp_gk_teile.size == 3
+    assign tp_gk_neu = tp_gk_teile | first | plus: 0
+    if product.variants[tp_gk_neu].id != tp_gk_variante.id
+      assign tp_gk_pos = tp_gk_neu
+    endif
+  endif
+  if tp_gk_pos >= 0
+    echo tp_gk_pos | append: '|' | append: farbindex
+  endif
+-%}

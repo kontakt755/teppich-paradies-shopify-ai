@@ -35,7 +35,7 @@ const NUR_INHABER_ERWARTET = [
 
 // Eigene Regel in darfPfad() (nicht die Rolle allein).
 const EIGENE_REGEL = [
-  'onlineshop/gewinn', // darfOnlineshop() in operations/lib/onlineshop-gewinn.mjs
+  'onlineshop/gewinn', 'onlineshop/ampel', // darfOnlineshop() in operations/lib/onlineshop-gewinn.mjs
 ];
 
 // Alle Angemeldeten (Rolle "lesen" nur lesend). Einkaufspreise fuer Mitarbeiter: Entscheidung 24.11.

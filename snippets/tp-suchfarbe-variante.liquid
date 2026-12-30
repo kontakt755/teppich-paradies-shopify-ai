@@ -69,6 +69,11 @@
   Aktive Variantenfilter haben Vorrang. Fehlt eine passende Groesse oder nennt
   die Suche mehrere passende Masse, bleibt die bisherige Auswahl erhalten.
 
+  Groessenfilter (Kundentest 2026-12-29): Sind Groessen gefiltert, muss die Variante
+  eine davon haben. Welche, entscheidet snippets/tp-groessenfilter-variante, auch ohne
+  Farbwahl und ohne Farboption (dann ist der Index -1). Zeigt die Karte sie ohnehin,
+  kommt ohne Farbwahl keine Ausgabe.
+
   Ausgabe: "<Position in product.variants, ab 0>|<Index der Farboption>" oder
   nichts. Aufrufer lesen die Variante direkt als product.variants[Position],
   ohne eigene Suchschleife.
@@ -199,7 +204,14 @@
   endif
 
   assign tp_sf_wahl = -1
+  capture tp_sf_filtergroessen
+    render 'tp-groessenfilter-werte', product: product
+  endcapture
+  assign tp_sf_filtergroessen = tp_sf_filtergroessen | strip
   if tp_sf_woerter != ''
+    assign tp_sf_andere_groesse = -1
+    assign tp_sf_groessenoption = product.options_by_name['Größe']
+    assign tp_sf_filterindex = tp_sf_groessenoption.position | default: 1 | minus: 1
     assign tp_sf_teppich = false
     if product.metafields.custom.preis_pro_001_qm.value == true and product.metafields.service.einfassung.value != blank
       assign tp_sf_teppich = true
@@ -263,6 +275,15 @@
         endif
       endif
 
+      # Passende Farbe in einer nicht gefilterten Groesse: nur merken, nicht waehlen.
+      if tp_sf_filtergroessen != ''
+        assign tp_sf_filtermass = tp_sf_v.options[tp_sf_filterindex] | replace: ' ', ' ' | replace: ' ', ' ' | strip | prepend: '|' | append: '|'
+        unless tp_sf_filtergroessen contains tp_sf_filtermass
+          assign tp_sf_andere_groesse = tp_sf_pos
+          continue
+        endunless
+      endif
+
       if tp_sf_ist_auswahl
         assign tp_sf_shopify = tp_sf_pos
         break
@@ -314,6 +335,9 @@
     endif
     if tp_sf_wahl < 0
       assign tp_sf_wahl = tp_sf_ersatz
+    endif
+    if tp_sf_wahl < 0
+      assign tp_sf_wahl = tp_sf_andere_groesse
     endif
   endif
 
@@ -407,7 +431,6 @@
       assign tp_sf_wahl = tp_sf_groessenwahl
     endif
   endif
-  if tp_sf_wahl >= 0
-    echo tp_sf_wahl | append: '|' | append: tp_sf_index
-  endif
+  # Groessenfilter zuletzt: innerhalb der gewaehlten Farbe die gefilterte Groesse.
+  render 'tp-groessenfilter-karte', product: product, pos: tp_sf_wahl, farbindex: tp_sf_index
 -%}

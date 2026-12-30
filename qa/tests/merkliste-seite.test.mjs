@@ -98,6 +98,7 @@ function seite({ gespeichert, suche = '', server = (ids) => Promise.resolve(such
     documentElement: html,
     body: html,
     activeElement: null,
+    getElementById: () => null,
     querySelector: (s) => html.querySelector(s),
     querySelectorAll: (s) => html.querySelectorAll(s),
     createElement: (t) => new El(t),
@@ -128,7 +129,7 @@ function seite({ gespeichert, suche = '', server = (ids) => Promise.resolve(such
           assert.equal(sel, '[data-tp-za-karten] > li[data-product-id]');
           return ids.map((id) => {
             const li = new El('li', { 'data-product-id': id });
-            li.appendChild(new El('a', { href: `/products/p${id}?_pos=1&_sid=x` }));
+            li.appendChild(new El('a', { ref: 'productCardLink', href: `/products/p${id}?_pos=1&_sid=x` }));
             return li;
           });
         },
@@ -155,16 +156,25 @@ function seite({ gespeichert, suche = '', server = (ids) => Promise.resolve(such
   vm.runInContext(merklisteQuelle, fenster);
   if (mitSeite) vm.runInContext(seiteQuelle, fenster);
 
-  return {
+  const s = {
     fenster,
     el,
     abrufe,
     api: fenster.TPMerkliste,
     gespeichert: () => JSON.parse(daten.get(KEY) ?? '{"p":[],"m":[]}'),
     ids: (liste) => liste.querySelectorAll('li[data-product-id]').map((li) => li.getAttribute('data-product-id')),
+    location,
+    /** Kunde bedient die Produktseite, danach meldet Konfigurator oder Waehler die neue Adresse. */
+    bedienen: (search, typ = 'tp-ek:mass') => {
+      (dokHoerer.pointerdown ?? []).forEach((fn) => fn({}));
+      s.umstellen(search, typ);
+    },
+    umstellen: (search, typ = 'tp-ek:mass') => { location.search = search; (dokHoerer[typ] ?? []).forEach((fn) => fn({ type: typ })); },
+    merken: (attrs) => (dokHoerer.click ?? []).forEach((fn) => fn({ target: new El('button', attrs), preventDefault() {}, stopPropagation() {} })),
     klick: (ziel) => (wurzel.hoerer.click ?? []).forEach((fn) => fn({ target: ziel })),
     andererTab: (neu) => { daten.set(KEY, JSON.stringify(neu)); (fensterHoerer.storage ?? []).forEach((fn) => fn({ key: KEY })); },
   };
+  return s;
 }
 
 const ruhe = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)); };
@@ -290,4 +300,78 @@ test('U19#3: Nach Erfolg gemerkt, bevor der Aufrufer weiterleitet; Promise unver
   const imThen = await antwort.then(() => [...s.api.muster()]);
   assert.deepEqual(imThen, ['5551']);
   assert.deepEqual(s.gespeichert().m, ['5551']);
+});
+
+// 29.12.2026: Die Merkliste vergass das eingegebene Mass (200 × 300 -> "z. B. 80 × 150 cm").
+const karte = (s, id) => s.el.meineListe.querySelector(`li[data-product-id="${id}"]`);
+const massZeile = (li) => li.querySelectorAll('p').map((p) => p.textContent);
+
+test('Merken auf der Produktseite behaelt Variante und Mass, Link und Zeile zeigen sie', async () => {
+  const s = seite({ mitSeite: false, suche: '?variant=55512345&breite=200&laenge=300&form=rechteck&utm_source=x&_pos=1' });
+  s.merken({ 'data-tp-merken': '1001', 'data-tp-merken-auswahl': '' });
+  s.merken({ 'data-tp-merken': '1002' }); // Karte eines anderen Produkts auf derselben Seite
+  const stand = s.gespeichert();
+  assert.deepEqual(stand, { p: ['1002', '1001'], m: [], a: { 1001: 'variant=55512345&breite=200&laenge=300&form=rechteck' } });
+
+  const liste = seite({ gespeichert: stand });
+  await ruhe();
+  const li = karte(liste, '1001');
+  assert.equal(li.querySelector('a').getAttribute('href'), '/products/p1001?variant=55512345&breite=200&laenge=300&form=rechteck');
+  assert.deepEqual(massZeile(li), ['Ihr Maß: 200 × 300 cm']);
+  assert.equal(karte(liste, '1002').querySelector('a').getAttribute('href'), '/products/p1002');
+  assert.deepEqual(massZeile(karte(liste, '1002')), []);
+  liste.api.entfernen('1001', 'p');
+  assert.deepEqual(liste.gespeichert(), { p: ['1002'], m: [], a: {} }, 'Entfernen nimmt die Auswahl mit');
+});
+
+test('Alte Eintraege ohne Auswahl und kaputte Auswahl: Karte wie bisher', async () => {
+  const s = seite({ gespeichert: { p: ['1001', '1002', '1003', '1004'], m: [], a: { 1001: 'breite=2&laenge=javascript', 1002: 7, 1003: 'variant=55512345&breite=150&form=rund', 9999: 'breite=200&laenge=300' } } });
+  await ruhe();
+  for (const id of ['1001', '1002', '1004']) {
+    assert.equal(karte(s, id).querySelector('a').getAttribute('href'), `/products/p${id}`);
+    assert.deepEqual(massZeile(karte(s, id)), []);
+  }
+  assert.deepEqual(massZeile(karte(s, '1003')), ['Ihr Maß: Ø 150 cm']);
+  const alt = seite({ gespeichert: { p: ['1001'], m: ['1002'] } });
+  await ruhe();
+  assert.equal(karte(alt, '1001').querySelector('a').getAttribute('href'), '/products/p1001');
+  alt.api.umschalten('1005');
+  assert.deepEqual(alt.gespeichert(), { p: ['1005', '1001'], m: ['1002'], a: {} });
+});
+
+// 29.12.2026: Gemerkt mit 180 x 260, danach auf 220 geaendert: die Liste oeffnete weiter 180.
+const produktseite = (suche, p = ['1001'], a = {}) => {
+  const s = seite({ mitSeite: false, suche, gespeichert: { p, m: [], a } });
+  s.el.meine.appendChild(new El('button', { 'data-tp-merken': '1001', 'data-tp-merken-auswahl': '' }));
+  return s;
+};
+
+test('Gemerktes Mass und gemerkte Variante ziehen mit, wenn der Kunde umstellt', () => {
+  const mass = (b) => `variant=55512345&breite=${b}&laenge=260&form=rechteck`;
+  const s = produktseite(`?${mass(180)}`, ['1001'], { 1001: mass(180) });
+  s.bedienen(`?${mass(220)}`);
+  assert.equal(s.gespeichert().a[1001], mass(220));
+  s.bedienen(`?${mass(180)}`);
+  assert.equal(s.gespeichert().a[1001], mass(180), 'zurueck auf das alte Mass');
+  s.bedienen('?variant=55512345');
+  assert.equal(s.gespeichert().a[1001], mass(180), 'Feld geleert: gemerktes Mass bleibt');
+  s.bedienen('?variant=55512399', 'variant:update');
+  assert.equal(s.gespeichert().a[1001], mass(180).replace('55512345', '55512399'), 'neue Farbe, Mass bleibt');
+});
+
+test('Erst auf der Karte gemerkt, dann Mass eingegeben: das Mass kommt dazu', () => {
+  const s = produktseite('');
+  s.bedienen('?variant=55512345&breite=200&laenge=300&form=rechteck');
+  assert.equal(s.gespeichert().a[1001], 'variant=55512345&breite=200&laenge=300&form=rechteck');
+});
+
+test('Nur geoeffnet oder nicht gemerkt: der Speicher bleibt, wie er ist', () => {
+  const alt = { 1001: 'breite=180&laenge=260' };
+  const s = produktseite('?breite=200&laenge=300', ['1001'], alt);
+  s.umstellen('?variant=55512345&breite=200&laenge=300&form=rechteck'); // Konfigurator ergaenzt die Adresse beim Laden
+  s.bedienen('?variant=55512345&breite=200&laenge=300&form=rechteck');
+  assert.deepEqual(s.gespeichert().a, alt);
+  const fremd = produktseite('', ['1002']);
+  fremd.bedienen('?breite=200&laenge=300');
+  assert.deepEqual(fremd.gespeichert(), { p: ['1002'], m: [], a: {} });
 });

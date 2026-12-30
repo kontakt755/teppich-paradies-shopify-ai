@@ -1,5 +1,6 @@
 /* Nur Startseite: die Saison klingt hinter Kopf und Suche aus - ein Hauch Farbe und wenige Teilchen, die aus dem
-   Banner herabfallen. Teilchen blenden vor Logo, Suche, Menue und Knoepfen weich aus (nie hart abgeschnitten). */
+   Banner herabfallen. Teilchen blenden vor Logo, Suche, Menue und Knoepfen weich aus (nie hart abgeschnitten).
+   Haelt wie das Banner nach 5 Sekunden an, die Teilchen bleiben stehen (assets/tp-saison.js, DAUER_MS). */
 (function () {
   var leiste = document.querySelector('.tp-tb[class*="tp-tb--"]'), kopf = document.getElementById('header-group');
   var inhalt = document.getElementById('MainContent') || document.querySelector('main');
@@ -26,7 +27,7 @@
   var c = document.createElement('canvas'), x = c.getContext('2d'), ruhig = matchMedia('(prefers-reduced-motion: reduce)');
   c.className = 'tp-hauch'; c.setAttribute('aria-hidden', 'true'); kopf.appendChild(c);
 
-  var W = 0, H = 0, D = 1, T = 0, P = [], frei = [], letzt = 0, raf = 0, sicht = true;
+  var W = 0, H = 0, D = 1, T = 0, P = [], frei = [], letzt = 0, bewegt = 0, raf = 0, sicht = true, DAUER_MS = 5000;
   function R(a, b) { return a + Math.random() * (b - a); }
   function lage() {
     var l = leiste.getBoundingClientRect(), h = Math.max(0, Math.round(inhalt.getBoundingClientRect().top - l.bottom));
@@ -60,8 +61,8 @@
       x.save(); x.globalAlpha = o; x.fillStyle = p.f; x.translate(p.x, p.y); FORM[p.art](p.r, a); x.restore();
     });
   }
-  function lauf(n) { raf = requestAnimationFrame(lauf); if (n - letzt < 30) return; /* hoechstens 30 Bilder je Sekunde */ var dt = letzt ? Math.min(.05, (n - letzt) / 1000) : 0; letzt = n; male(dt); }
-  function takt() { var an = los && sicht && !document.hidden && !ruhig.matches; if (an && !raf) { letzt = 0; raf = requestAnimationFrame(lauf); } else if (!an && raf) { cancelAnimationFrame(raf); raf = 0; } }
+  function lauf(n) { raf = requestAnimationFrame(lauf); if (n - letzt < 30) return; /* hoechstens 30 Bilder je Sekunde */ var dt = letzt ? Math.min(.05, (n - letzt) / 1000) : 0; bewegt += letzt ? n - letzt : 0; letzt = n; male(dt); if (bewegt >= DAUER_MS) takt(); }
+  function takt() { var an = los && sicht && !document.hidden && !ruhig.matches && bewegt < DAUER_MS; if (an && !raf) { letzt = 0; raf = requestAnimationFrame(lauf); } else if (!an && raf) { cancelAnimationFrame(raf); raf = 0; } }
   var ro = new ResizeObserver(lage); ro.observe(leiste); ro.observe(kopf);
   new IntersectionObserver(function (e) { sicht = e[e.length - 1].isIntersecting; takt(); }).observe(c);
   document.addEventListener('visibilitychange', takt); if (ruhig.addEventListener) ruhig.addEventListener('change', takt);

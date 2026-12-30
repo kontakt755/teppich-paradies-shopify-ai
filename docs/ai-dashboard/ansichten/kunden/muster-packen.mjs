@@ -54,6 +54,7 @@ import { packRotZaehlung } from '../../lib/ampel.mjs';
 import { ampelPlakette, ampelRand, ausgelaufenPlakette, lagerPlakette } from '../../bausteine/ampel.mjs';
 import { oeffneVersandDialog } from '../einkauf/versand.mjs';
 import { kunden } from './gemeinsam.mjs';
+import { packArbeit } from '../../lib/pack-arbeit.mjs';
 
 let packOffen = null;
 let packFehler = null;
@@ -171,10 +172,12 @@ export function ensureMusterPacken() {
   return packAbruf;
 }
 
-/** Zahl am Reiter: alle offenen Umschlaege (packbereit, zu klaeren, wartend), ohne Gepacktes. */
+/**
+ * Zahl am Menuepunkt "Packstation" und am Reiter: packbereite, selbst zu schneidende und solche mit Mustern im eigenen Lager (lib/pack-arbeit.mjs).
+ * Bis 23.12.2026 alle offenen - im Test stand 3 am Menue bei 0 packbereit (Welle 1 Befund 8, Paket ROLLEN R6).
+ */
 export function musterPackenOffen() {
-  const d = kunden.musterPacken;
-  return d?.verfuegbar ? (d.offen ?? 0) : 0;
+  return packArbeit(kunden.musterPacken)?.gesamt ?? 0;
 }
 
 const gesperrtText = m => GESPERRT_KURZ[m.gesperrt.imShop ? 'imShop' : 'gemeldet'];
@@ -186,7 +189,7 @@ const gesperrtText = m => GESPERRT_KURZ[m.gesperrt.imShop ? 'imShop' : 'gemeldet
 const datumKurz = iso => fmtDate(iso).slice(0, 6);
 /** Versandweg hinter "beim Lieferanten bestellt": belegt, ungeklaert - und "bestellt" getrennt von "vom Hersteller verschickt". */
 function wegSuffix(m) {
-  if (m.weg === 'hersteller_kunde') return ` · ${musterwegText({ weg: m.weg, wort: m.wegWort, versand: m.herstellerVersand, verschicktAm: m.herstellerVerschicktAm }, datumKurz)}`;
+  if (m.weg === 'hersteller_kunde') return ` · ${musterwegText({ weg: m.weg, wort: m.wegWort, versand: m.herstellerVersand, verschicktAm: m.herstellerVerschicktAm, vermutlichAb: m.vermutlichAb }, datumKurz)}`;
   if (m.weg === 'hersteller_uns') return ' · kommt zu uns – wir verschicken';
   if (m.weg === 'ungeklaert') return ' · Versandweg ungeklärt';
   return '';
@@ -508,7 +511,7 @@ function farbNrHtml(v) {
   return v.unklar ? '<span class="mp-achtung">Farbnummer unklar – prüfen</span>' : '<span class="small muted">keine Farbnummer hinterlegt</span>';
 }
 
-/** Kurzname fuer Listen: "Teppichboden Tempra 400cm Sprint 027" -> "Tempra Sprint 027" (Breite und Warengruppe sagen am Packtisch nichts). */
+/** Kurzname fuer Listen: "Teppichboden Testflor 400cm Testlinie 901" -> "Testflor Testlinie 901" (Breite und Warengruppe sagen am Packtisch nichts). */
 const kurzName = n => String(n ?? '').replace(/^Teppichboden\s+/i, '').replace(/\s*\b\d{3}\s?cm\b/gi, '').replace(/\s+/g, ' ').trim();
 
 function bildHtml(m, { gross = false } = {}) {

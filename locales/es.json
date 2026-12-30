@@ -9,7 +9,7 @@
  */
 {
   "tp_roll_context": {
-    "skirting_basis": "For a single piece, the suggestion is its perimeter. For multiple pieces, enter the room perimeter you need.",
+    "skirting_basis": "If you used the room helper, the suggestion is your room perimeter; otherwise it is an estimate from the perimeter of your piece. For multiple pieces, enter the room perimeter you need.",
     "length_label": "Length in metres",
     "room_perimeter_label": "Required room perimeter in metres",
     "room_perimeter_hint": "For multiple pieces, the order dimensions do not describe the room perimeter. Please enter the perimeter you need.",
@@ -390,5 +390,10 @@
     "measure_title": "Measure at home:",
     "measure_text": "Lay out the area you want with paper. Check walkways and doors. Then measure the area and enter the dimensions for your selected shape above.",
     "limits": "The shapes and size limits available for this product still apply. These examples do not change your selection."
+  },
+  "tp_warenkorb": {
+    "netzfehler_hinzufuegen": "The item could not be added to your cart because the connection to the shop failed. Please check your internet connection and try again.",
+    "zeitueberschreitung_hinzufuegen": "The shop is not responding right now. Please check your cart to see whether the item is there before you click again.",
+    "netzfehler_aendern": "Your change was not saved because the connection to the shop failed. Please check your internet connection and try again."
   }
 }

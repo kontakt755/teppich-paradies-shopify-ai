@@ -67,6 +67,11 @@
     endif
   endif
 
+  # TP: Titel ueber der Galerie am Telefon (CSS unten)
+  if product_details contains '<h1'
+    assign product_grid_class = product_grid_class | append: ' product-information__grid--titel-oben'
+  endif
+
   # Determine content width
   case settings.content_width
     when 'content-center-aligned'
@@ -110,6 +115,10 @@
       # Kinderzimmer", "... fuer Buero & Gewerbe"; im Titel steht " fuer" mit
       # Umlaut): keine Hierarchieebene, aber laenger als "Teppichboden
       # Hochflor" (Durchsicht 2026-11-25, w-450).
+      # Die Sammelseite "Laminat & Parkett" ist die Elternstufe von "Laminat"
+      # und "Parkett", ihr laengerer Titel gewann aber als Unterstufe: 280
+      # Produkte zeigten "Parkett > Laminat & Parkett" (SEO-Technik S1, 2026-12-24).
+      assign tp_crumb_sammel = null
       for tp_c in product.collections
         if tp_c.handle contains 'angebote-'
           continue
@@ -125,11 +134,19 @@
           continue
         endif
         if product.type != blank and tp_c.title contains product.type
+          if tp_c.handle == 'laminat-parkett'
+            assign tp_crumb_sammel = tp_c
+            continue
+          endif
           if tp_crumb_2 == null or tp_c.title.size > tp_crumb_2.title.size
             assign tp_crumb_2 = tp_c
           endif
         endif
       endfor
+      if tp_crumb_2 == null and tp_crumb_sammel
+        assign tp_crumb_2 = tp_crumb_sammel
+        assign tp_crumb_sammel = null
+      endif
 
       if tp_crumb_2
         for tp_c in product.collections
@@ -152,6 +169,9 @@
             endif
           endif
         endfor
+        if tp_crumb_sammel
+          assign tp_crumb_1 = tp_crumb_sammel
+        endif
       else
         # Fallback nur falls product.type keiner Collection zugeordnet werden
         # kann (z.B. leerer product.type): alte, weniger praezise Heuristik.
@@ -441,7 +461,10 @@
        Detailspalte loesen sich dafuer auf (display: contents), ihre Kinder
        werden Rasterzeilen; order stellt die erste Gruppe (die mit dem h1)
        und den Aktionshinweis vor die Galerie. Kein zweiter Titel im DOM. */
-    .product-information__grid:has(.product-details .group-block h1) {
+    /* TP: Klasse aus Liquid statt :has(.product-details .group-block h1). Mit :has()
+       und dem Ziel "> *" unten rechnete jeder Tastendruck im Rechner die ganze Seite
+       neu (qa/has-ziel-guard.mjs). Klasse doppelt und div: gleiche Spezifitaet wie vorher. */
+    div.product-information__grid.product-information__grid--titel-oben.product-information__grid--titel-oben {
       row-gap: 0;
 
       .product-details,

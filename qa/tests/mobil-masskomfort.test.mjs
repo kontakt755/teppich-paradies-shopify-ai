@@ -79,7 +79,7 @@ test('cm-Felder: decimal nur mit Aufrunden, Stueckzahl und Profile ganzzahlig', 
   assert.match(lz, /<input type="number" inputmode="numeric"[^\n]*data-anzahl>/);
   // Die Voraussetzung dafuer: beide Rechner runden auf ganze Zentimeter auf.
   assert.match(lies('assets/tp-einfass-konfigurator.js'), /Math\.ceil\(roh\)/);
-  assert.match(lies('assets/tp-laengen-zuschnitt.js'), /if \(!laeufer\) return;[\s\S]{0,200}Math\.ceil\(parseFloat\(roh\)\)/);
+  assert.match(lies('assets/tp-laengen-zuschnitt.js'), /if \(!laeufer \|\| [^\n]*return inLaenge\.value;\s*var ganz = Math\.ceil\(parseFloat\(roh\)\)/);
 });
 
 test('unter 360 px darf der Knopftext umbrechen statt abgeschnitten zu werden', () => {

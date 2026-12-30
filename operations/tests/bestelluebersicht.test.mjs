@@ -2,9 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
-import { ausfuehrungFuer, aufbereiten, renderHtml, kopierText, adminLink, istOffen, lieferantFuer, einkaufsmenge } from '../lib/bestelluebersicht.mjs';
+import { ausfuehrungFuer, aufbereiten, idZuKlaeren, mengeZuKlaeren, renderHtml, kopierText, adminLink, istOffen, lieferantFuer, einkaufsmenge } from '../lib/bestelluebersicht.mjs';
 import { argumente, pruefeAusgabe, ladeExport, STANDARD_AUSGABE } from '../scripts/bestelluebersicht.mjs';
 import { UNGEKLAERT } from '../lib/umrechnung.mjs';
+import { bestellmail, pruefeStammdaten } from '../lib/lieferanten.mjs';
+import { bestellliste } from '../lib/bestellliste.mjs';
+import { leiteTodosAb } from '../../docs/ai-dashboard/lib/todos.mjs';
+import { ohneGesperrteKlaerung } from '../../docs/ai-dashboard/lib/einkauf-uebersicht.mjs';
+import { rotMuster } from '../../docs/ai-dashboard/ansichten/heute/probleme.mjs';
+import { musterAutomatikBlock } from '../../docs/ai-dashboard/bausteine/muster-bestellanzeige.mjs';
+import { nachlaufEintraege } from '../lib/bestell-nachlauf.mjs';
+import { kandidatenAus } from '../../docs/ai-dashboard/lib/lieferbelege.mjs';
+import { planeDirektBuchungen, planeVermerke } from '../../docs/ai-dashboard/lib/belegvermerke.mjs';
 
 // Nur synthetische Testdaten: erfundene Artikel, keine Kunden, Lieferanten als A/B.
 const mf = (namespace, key, value) => ({ namespace, key, value });
@@ -80,8 +89,69 @@ test('Lieferant: einkauf.lieferant, sonst Quelle der ID, sonst UNGEKLAERT', () =
   assert.equal(pos('TEST-PAKET-1').lieferant, 'B');
   assert.equal(pos('TEST-ROLLE-1').lieferant, 'A');
   assert.equal(pos('TEST-FREI').lieferant, UNGEKLAERT);
-  assert.equal(lieferantFuer({ einkauf: {}, grosshaendlerIdQuelle: null }, { lieferant: { bevorzugt: 'c' } }), 'C');
   assert.equal(lieferantFuer({ einkauf: {}, grosshaendlerIdQuelle: null }, { lieferant: { bevorzugt: 'Klarname' } }), UNGEKLAERT);
+});
+
+// Aus den Altfeldern zaehlt nur a; jedes andere Altfeld ist ungeklaert statt geraten.
+const ANDERE = [...'bcdefghijklmnopqrstuvwxyz'];
+const lieferantAus = (quelle, bevorzugt) => lieferantFuer({ einkauf: {}, grosshaendlerIdQuelle: quelle }, { lieferant: { bevorzugt } });
+
+test('Altfelder ohne einkauf.lieferant: nur a ergibt einen Lieferanten, jedes andere Altfeld bleibt ungeklaert', () => {
+  for (const wert of ['a', 'A', ' a ']) assert.equal(lieferantAus(null, wert), 'A');
+  assert.equal(lieferantAus('lieferant.lieferant_a_artikelnummer', null), 'A');
+  assert.equal(lieferantAus(null, null), UNGEKLAERT);
+  for (const x of ANDERE) {
+    const quelle = `lieferant.lieferant_${x}_artikelnummer`;
+    assert.equal(lieferantAus(null, x), UNGEKLAERT, `bevorzugt ${x}`);
+    assert.equal(lieferantAus('grosshandel.sku', x), UNGEKLAERT, `bevorzugt ${x}, fremde Quelle`);
+    // Die Artikelnummer entscheidet vor bevorzugt.
+    assert.equal(lieferantAus(quelle, 'a'), UNGEKLAERT, `Quelle ${x}`);
+    assert.equal(lieferantAus('lieferant.lieferant_a_artikelnummer', x), 'A', `Quelle a, bevorzugt ${x}`);
+  }
+});
+
+test('einkauf.lieferant geht jedem Altfeld vor', () => {
+  for (const k of ['A', 'B', 'C', 'D', 'E']) for (const x of ['a', ...ANDERE]) {
+    const quelle = `lieferant.lieferant_${x}_artikelnummer`;
+    assert.equal(lieferantFuer({ einkauf: { lieferant: k }, grosshaendlerIdQuelle: quelle }, { lieferant: { bevorzugt: x } }), k);
+    assert.equal(lieferantFuer({ einkauf: {}, grosshaendlerIdQuelle: quelle }, { einkauf: { lieferant: k }, lieferant: { bevorzugt: x } }), k);
+  }
+});
+
+test('Altfelder in der ganzen Kette, mit und ohne Rollenwahl: Bestelluebersicht und Bestellmail', () => {
+  const rollen = [{ rolleCm: 400, einkauf: { artikelnummer: 'R-400' } }, { rolleCm: 500, einkauf: { artikelnummer: 'R-500' } }];
+  const stammdaten = pruefeStammdaten({ version: 1, absender: { firma: 'Testfirma' }, lieferanten: Object.fromEntries(['a', ...ANDERE].map(x => [x.toUpperCase(), { ware: { weg: 'mail', mail: `ware@lieferant-${x}.example` } }])) });
+  const jetzt = new Date('2026-01-07T00:00:00Z');
+  const kette = (felder, mitRollen) => {
+    const li = zeile({ id: 950, sku: 'TEST-ALTFELD', title: 'Testteppich nach Maß', variantTitle: 'Grau',
+      attrs: [{ key: 'Einfassung', value: 'Gekettelt' }, { key: 'Maße', value: '440 × 440 cm' }],
+      einkauf: [['bestelleinheit', 'lfm'], ['route', 'SUPPLIER_TO_TP']], lieferant: felder, gh: 'GH-TEXT-9' });
+    if (mitRollen) li.variant.product.basisRollen = rollen;
+    const modell = aufbereiten({ orders: [bestellung(950, [li])] }, { jetzt });
+    const [p] = modell.auftraege.flatMap(a => a.positionen);
+    assert.equal(p.grosshaendlerId === 'R-500', mitRollen, 'die 500er Rolle ist nur mit Basisrollen gewaehlt');
+    const mails = bestellmail({ modell, lieferant: p.lieferant, art: 'ware', stammdaten, jetzt }).mails;
+    assert.ok(mails.length, 'die Position bleibt sichtbar');
+    return { lieferant: p.lieferant, mails };
+  };
+  const nurA = [[['lieferant_a_artikelnummer', 'ALT-1']], [['bevorzugt', 'a']]];
+  const andere = [
+    ...ANDERE.map(x => [['bevorzugt', x]]),
+    [['lieferant_b_artikelnummer', 'ALT-1']], [['lieferant_b_artikelnummer', 'ALT-1'], ['bevorzugt', 'a']],
+  ];
+  for (const mitRollen of [false, true]) {
+    for (const felder of nurA) {
+      const r = kette(felder, mitRollen);
+      assert.equal(r.lieferant, 'A', `${JSON.stringify(felder)}, Rollenwahl ${mitRollen}`);
+      assert.ok(r.mails.every(m => m.an === 'ware@lieferant-a.example'));
+    }
+    for (const felder of andere) {
+      const r = kette(felder, mitRollen);
+      assert.equal(r.lieferant, UNGEKLAERT, `${JSON.stringify(felder)}, Rollenwahl ${mitRollen}`);
+      assert.ok(r.mails.every(m => !m.an), 'kein Empfaenger');
+      assert.match(JSON.stringify(r.mails), /Lieferant nicht zugeordnet/);
+    }
+  }
 });
 
 test('Einkaufsmenge ueber umrechnung.mjs, sonst UNGEKLAERT - nie geraten', () => {
@@ -528,4 +598,233 @@ test('Paketware: geaenderte Warenkorb-Menge gewinnt gegen den alten Rechner-Beda
   assert.equal(einkaufsmenge(paket(25), 13).menge, 13);
   // Ohne Rechner-Bedarf: Shopify-Menge, wie bisher.
   assert.equal(einkaufsmenge(paket(null), 3).menge, 3);
+});
+
+// Artikelnummer und Menge sind da, nur der Lieferant fehlt: bis 24.12.2026 blieb die Ampel dabei gruen.
+const nurLieferantFehlt = (extra = {}) => zeile({ id: 71, sku: 'TEST-OL-1', title: 'Testteppich ohne Lieferant', variantTitle: 'Grau', gh: 'GH-TEXT-7', einkauf: [['bestelleinheit', 'paket'], ['route', 'SUPPLIER_TO_TP']], custom: [['qm_pro_paket', '2,2']], ...extra });
+const ersterAuftrag = (zeilen, extra, quellvarianten = []) => aufbereiten({ orders: [bestellung(71, zeilen, extra)], quellvarianten }).auftraege[0];
+
+test('Ampel: offene Position mit Artikelnummer, aber ohne Lieferant ist rot und nennt den Grund', () => {
+  const a = ersterAuftrag([nurLieferantFehlt(), paket]);
+  assert.equal(a.positionen[0].lieferant, UNGEKLAERT);
+  assert.notEqual(a.positionen[0].grosshaendlerId, UNGEKLAERT);
+  assert.equal(a.positionen[0].lieferantFehlt, true);
+  assert.equal('lieferantFehlt' in a.positionen[1], false, 'zugeordnete Position unveraendert');
+  assert.equal(a.ampel, 'rot');
+  assert.deepEqual(a.ohneLieferantPositionen, [a.positionen[0].lineItemId]);
+  assert.deepEqual([a.ampelOhneIdGrund, a.ampelOhneLieferantGrund], ['gruen', 'gruen'], 'die uebrigen Gruende fuer die Bereinigung im Control Center');
+  assert.deepEqual(a.hinweise, ['1 Position(en): Lieferant nicht zugeordnet']);
+  assert.deepEqual(a.ohneIdPositionen, []);
+});
+
+test('Ampel: kein Alarm wegen Lieferant bei nichts Offenem, Eigenleistung, abgeschlossener oder zugeordneter Ware', () => {
+  const versendet = { ...nurLieferantFehlt(), unfulfilledQuantity: 0 };
+  const teil = ersterAuftrag([versendet, paket]);
+  assert.equal(teil.positionen[0].lieferantFehlt, undefined);
+  assert.ok(!teil.hinweise.some(h => /Lieferant/.test(h)));
+  assert.equal(ersterAuftrag([nurLieferantFehlt({ handle: 'kettelservice' }), paket]).positionen[0].lieferantFehlt, undefined);
+  const zu = ersterAuftrag([nurLieferantFehlt()], { cancelledAt: '2026-01-06T10:00:00Z' });
+  assert.equal(zu.ampel, 'grau');
+  assert.equal(zu.positionen[0].lieferantFehlt, undefined);
+  assert.equal(ersterAuftrag([paket]).ampel, 'gruen');
+  // Fehlt auch die Artikelnummer, bleibt es beim bisherigen Grund (kein zweiter Hinweis zur selben Position).
+  assert.deepEqual(ersterAuftrag([nichts]).hinweise.filter(h => /Lieferant/.test(h)), []);
+});
+
+test('Ampel: Muster ohne Lieferant ist rot, das Muster eines Restpostens nicht (liegt bei uns im Laden)', () => {
+  const qv = tags => ({ ...quellvariante, lieferant: { nodes: [] }, product: { ...quellvariante.product, tags, grosshandel: { nodes: [mf('grosshandel', 'sku', 'GH-TEXT-8')] } } });
+  const offen = ersterAuftrag([musterM], {}, [qv([])]);
+  assert.equal(offen.positionen[0].istMuster, true);
+  assert.equal(offen.positionen[0].lieferant, UNGEKLAERT);
+  assert.equal(offen.ampel, 'rot');
+  assert.equal(ersterAuftrag([musterM], {}, [qv(['sonderposten'])]).ampel, 'gruen');
+});
+
+test('Rote Ampel "Lieferant nicht zugeordnet" haelt das stille Abhaken nicht auf: Rechnung und Avisierung buchen ohne Belegzeile', () => {
+  // Entscheidung des Benutzers vom 04.12. und 22.12.2026: Belege haken still ab, auch ohne lesbare Belegzeilen.
+  const modell = aufbereiten({ orders: [bestellung(71, [nurLieferantFehlt()], { shippingAddress: { name: 'Erika Beispiel', address1: 'Beispielweg 7a', zip: '12345', city: 'Musterdorf' } })] });
+  const [a] = modell.auftraege;
+  assert.equal(a.ampel, 'rot');
+  const kandidaten = kandidatenAus(bestellliste(modell));
+  const stammdaten = { lieferanten: { D: { rechnungAmVersandtag: true }, A: { avisIstVersand: true } } };
+  const beleg = { id: 'b1', datum: '2026-01-08T10:00:00.000Z', refs: { belegnummer: 'V-1' }, zuordnung: { stufe: 'sicher', orderIds: [a.id] } };
+  const rechnung = { ...beleg, art: 'rechnung', lieferant: 'D', pdf: { am: 'x', v: 2, lieferPlz: ['12345'] } };
+  const avis = { ...beleg, art: 'avis', lieferant: 'A', betreff: 'Avisierung Vorgang: AB12 0007', auszug: 'Ihr bestellter Auftrag AB12 / 0007 wird Ihnen angeliefert! Adresse: Anlieferung Erika Beispiel Beispielweg 7a 12345 Musterdorf Siehe angehängtes PDF-Dokument. Anlieferung am 9.1.26 um ca. 10:56 Uhr' };
+  for (const b of [rechnung, avis]) {
+    const plan = planeVermerke({ belege: [b], kandidaten, stammdaten });
+    assert.deepEqual(planeDirektBuchungen({ belege: [b], kandidaten, stammdaten, plan }).map(x => x.lineItemId), [a.positionen[0].lineItemId], b.art);
+  }
+});
+
+// "Lieferant nicht zugeordnet" gilt nur, wo vor dem Bestellen noch jemand klaeren muss (Pruefung PR 3615).
+const HEUTE = new Date('2026-01-28T10:00:00Z');
+const mitStand = (zeilen, staende, { gesperrt = [], extra = {}, quellvarianten = [] } = {}) => {
+  const modell = aufbereiten({ orders: [bestellung(71, zeilen, { name: '#1071', ...extra })], quellvarianten });
+  const [a] = modell.auftraege;
+  const statusAlle = Object.fromEntries(Object.entries(staende).map(([i, e]) => [`${a.id}::${a.positionen[i].lineItemId}`, { orderId: a.id, lineItemId: a.positionen[i].lineItemId, ...e }]));
+  const bestellzeilen = bestellliste(modell, { statusAlle }).map(z => ({ ...z, gesperrteMuster: gesperrt.map(i => a.positionen[i].lineItemId) }));
+  return { a, statusAlle, bestellzeilen, arten: leiteTodosAb({ bestellzeilen, statusAlle }, { sicht: 'alles', alle: true, jetzt: HEUTE }).map(t => t.art).sort(),
+    nachlauf: nachlaufEintraege({ bestellzeilen, statusAlle, jetzt: HEUTE }).map(e => [e.art, e.nr, e.stufe]) };
+};
+const BESTELLT = { status: 'bestellt', bestelltAm: '2026-01-05T12:00:00Z' };
+const GELIEFERT = { status: 'geliefert', geliefertAm: '2026-01-26T12:00:00Z' };
+
+test('Lieferant fehlt: schon bestellte oder eingetroffene Ware behaelt Nachhaken, Rausgeben und die Ueberfaellig-Meldung', () => {
+  assert.deepEqual(mitStand([nurLieferantFehlt()], {}).arten, ['blockiert'], 'noch nicht bestellt: zuerst klaeren');
+  const bestellt = mitStand([nurLieferantFehlt()], { 0: BESTELLT });
+  assert.deepEqual(bestellt.arten, ['nachhaken']);
+  assert.deepEqual(bestellt.nachlauf, [['verzug', '1071', 'rot']]);
+  assert.deepEqual(mitStand([nurLieferantFehlt()], { 0: GELIEFERT }).arten, ['rausgeben']);
+});
+
+test('Lieferant fehlt an einer Position: die uebrigen Positionen derselben Bestellung laufen weiter', () => {
+  const r = mitStand([nurLieferantFehlt(), paket], { 1: BESTELLT });
+  assert.deepEqual(r.arten, ['blockiert', 'nachhaken']);
+  assert.deepEqual(r.nachlauf, [['verzug', '1071', 'rot']]);
+  assert.deepEqual(mitStand([nurLieferantFehlt(), paket], { 1: GELIEFERT }).arten, ['blockiert', 'rausgeben']);
+  // Ein zweiter roter Grund (Artikelnummer fehlt) haelt die Bestellung an wie bisher.
+  assert.deepEqual(mitStand([nurLieferantFehlt(), paket, nichts], { 1: BESTELLT }).arten, ['blockiert']);
+});
+
+const quelleOhneLieferant = (route = null) => ({ ...quellvariante, lieferant: { nodes: [] }, metafields: { nodes: route ? [mf('einkauf', 'route', route)] : [] },
+  product: { ...quellvariante.product, grosshandel: { nodes: [mf('grosshandel', 'sku', 'GH-TEXT-8')] } } });
+
+test('Lieferant fehlt: gesperrtes Muster und Muster aus eigenem Bestand halten die Bestellung nicht auf', () => {
+  const quellvarianten = [quelleOhneLieferant()];
+  assert.deepEqual(mitStand([musterM], {}, { quellvarianten }).arten, ['blockiert']);
+  const gesperrt = mitStand([musterM], {}, { quellvarianten, gesperrt: [0] });
+  assert.deepEqual(gesperrt.arten, ['muster_gesperrt'], 'wie bei der fehlenden Artikelnummer (#1996)');
+  const { a } = gesperrt;
+  const id = a.positionen[0].lineItemId;
+  const rein = ohneGesperrteKlaerung(a, new Set([id]));
+  assert.deepEqual([rein.ampel, rein.hinweise], ['gruen', []]);
+  assert.equal(ohneGesperrteKlaerung(a, new Set()), a, 'nichts herauszunehmen: unveraendert');
+  // Wahl "aus eigenem Bestand" kommt erst nach der Aufbereitung dazu.
+  const eigen = { ...a, positionen: a.positionen.map(p => ({ ...p, musterHerkunft: 'eigen_versand' })) };
+  assert.equal(ohneGesperrteKlaerung(eigen, new Set()).ampel, 'gruen');
+  // Musterlager und Zuschnitt laut Route am Muster selbst.
+  for (const route of ['SAMPLE_STOCK', 'SAMPLE_CUT']) {
+    const m = structuredClone(musterM); m.variant.metafields.nodes.push(mf('einkauf', 'route', route));
+    assert.equal(ersterAuftrag([m], {}, quellvarianten).ampel, 'gruen', route);
+  }
+});
+
+test('Lieferant fehlt: Restposten, Route ohne Einkauf und Bestandsabgang sind nichts zum Klaeren', () => {
+  const rest = nurLieferantFehlt(); rest.variant.product.tags = ['sonderposten'];
+  assert.equal(ersterAuftrag([rest]).ampel, 'gruen');
+  const ohneEinkauf = nurLieferantFehlt({ einkauf: [['bestelleinheit', 'paket'], ['route', 'NO_PROCUREMENT']] });
+  assert.equal(ersterAuftrag([ohneEinkauf]).ampel, 'gruen');
+  // Rollenware als Komponente unter "Zuschnitt von der Rolle": das Material liegt im Laden.
+  const komponente = { ...nurLieferantFehlt({ custom: [['qm_pro_paket', '2,2'], ['max_roll_laenge_cm', '2500']] }), lineItemGroup: { id: 'gid://shopify/LineItemGroup/1', title: 'Zuschnitt von der Rolle', quantity: 1, customAttributes: [] } };
+  const a = ersterAuftrag([komponente]);
+  assert.equal(a.positionen[0].lieferant, UNGEKLAERT);
+  assert.notEqual(a.positionen[0].grosshaendlerId, UNGEKLAERT);
+  assert.ok(!a.hinweise.some(h => /Lieferant/.test(h)));
+  assert.equal('ohneLieferantPositionen' in a, false);
+});
+
+test('Lieferant fehlt: eine laufende Anfrage bleibt neben "Zuerst klären" stehen', () => {
+  const ANGEFRAGT = { beschaffung: { anfrage: { am: '2026-01-20', lieferant: 'Lieferant A' } } };
+  const r = mitStand([nurLieferantFehlt()], { 0: ANGEFRAGT });
+  assert.deepEqual(r.arten, ['anfrage', 'blockiert']);
+  const t = leiteTodosAb({ bestellzeilen: r.bestellzeilen, statusAlle: r.statusAlle }, { sicht: 'alles', alle: true, jetzt: HEUTE }).find(x => x.art === 'anfrage');
+  assert.match(t.titel, /^Anfrage nachfassen: /);
+  // Anfragen gibt es nur an Ware: ein Muster ohne Lieferant bleibt allein unter "Zuerst klären".
+  assert.deepEqual(mitStand([musterM], { 0: ANGEFRAGT }, { quellvarianten: [quelleOhneLieferant()] }).arten, ['blockiert']);
+});
+
+test('Lieferant fehlt nur an der Ware: Musterfaelle derselben Bestellung bleiben im Block "Musterautomatik"', () => {
+  const block = (zeilen, musterIndex, quellvarianten) => {
+    const r = mitStand(zeilen, {}, { quellvarianten });
+    const id = r.a.positionen[musterIndex].lineItemId;
+    // Frischer Klaerfall: noch kein eigenes rotes To-do.
+    const bestellzeilen = r.bestellzeilen.map(z => ({ ...z, musterAutomatik: { klaeren: [{ lineItemIds: [id], grund: 'Farbnummer fehlt', seit: HEUTE.toISOString() }] } }));
+    const todos = leiteTodosAb({ bestellzeilen, statusAlle: {} }, { sicht: 'alles', alle: true, jetzt: HEUTE });
+    assert.ok(todos.some(t => t.art === 'blockiert'));
+    return musterAutomatikBlock({ musterAutomatik: { aktiv: true }, zeilen: bestellzeilen }, HEUTE.getTime(), { rot: rotMuster(todos) });
+  };
+  assert.match(block([nurLieferantFehlt(), musterM], 1, [quellvariante]), /Farbnummer fehlt/);
+  assert.equal(block([nurLieferantFehlt(), musterM], 1, [quelleOhneLieferant()]), '', 'dem Muster selbst fehlt der Lieferant: steht schon oben');
+  assert.equal(block([nurLieferantFehlt(), musterM, nichts], 1, [quellvariante]), '', 'zweiter roter Grund: ganze Bestellung angehalten, wie bisher');
+});
+
+test('Lieferant fehlt: Lagerware haelt die Bestellung nicht auf, bestellt wird sie ohnehin nicht', () => {
+  const { a } = mitStand([nurLieferantFehlt()], {});
+  assert.equal(ohneGesperrteKlaerung(a, new Set()).ampel, 'rot');
+  const lager = { ...a, positionen: a.positionen.map(p => ({ ...p, lagerware: true })) };
+  const rein = ohneGesperrteKlaerung(lager, new Set());
+  assert.deepEqual([rein.ampel, rein.hinweise], ['gruen', []]);
+});
+
+test('Lieferantenabfrage im Export ausgefallen: ein gesetzter, nicht lesbarer Verweis heisst nicht "Lieferant fehlt"', () => {
+  const NEU = 'gid://shopify/Metaobject/999';
+  const ware = nurLieferantFehlt({ einkauf: [['lieferant', NEU], ['bestelleinheit', 'paket'], ['route', 'SUPPLIER_TO_TP']] });
+  const quelle = quelleOhneLieferant(); quelle.metafields.nodes.push(mf('einkauf', 'lieferant', NEU));
+  const ampel = (lieferanten, zeilen = [ware, musterM]) => aufbereiten({ orders: [bestellung(71, zeilen)], quellvarianten: [quelle], lieferanten }).auftraege[0].ampel;
+  assert.equal(ampel([]), 'gruen', 'Abfrage gescheitert: Liste leer');
+  assert.equal(ampel(undefined), 'gruen');
+  assert.equal(ampel([{ id: NEU, kuerzel: 'X' }]), 'gruen', 'Liste da und lesbar');
+  assert.equal(ampel([{ id: 'gid://shopify/Metaobject/998', kuerzel: 'Y' }]), 'rot', 'Liste da, Verweis zeigt ins Leere: wirklich ungeklaert');
+  assert.equal(ampel([], [nurLieferantFehlt()]), 'rot', 'gar kein Lieferant gesetzt: auch ohne Liste ungeklaert');
+});
+
+// Teilversand: an der versendeten Position ist nichts mehr zu bestellen, ihre Einkaufsmenge heisst "keine offene Menge".
+const mengeUnklar = () => zeile({ id: 73, sku: 'TEST-MENGE-1', title: 'Testware ohne Mengenbasis', einkauf: [['lieferant', 'B'], ['bestelleinheit', 'paket'], ['route', 'SUPPLIER_TO_TP']], lieferant: [['lieferant_b_artikelnummer', 'B-4712']] });
+const teilAuftrag = (zeilen, extra) => aufbereiten({ orders: [bestellung(71, zeilen, extra)] }).auftraege[0];
+const versendetVon = z => ({ ...z, unfulfilledQuantity: 0 });
+
+test('Ampel: eine schon versendete Position ist keine ungeklaerte Einkaufsmenge', () => {
+  const zweites = { ...paket, id: 'gid://shopify/LineItem/72' };
+  const a = teilAuftrag([versendetVon(paket), zweites], { displayFulfillmentStatus: 'PARTIALLY_FULFILLED' });
+  assert.equal(a.offen, true);
+  assert.equal(a.ampel, 'gruen');
+  assert.deepEqual(a.hinweise, []);
+  // Der Bestellweg liest die Menge selbst: an der Position aendert sich nichts.
+  assert.equal(a.positionen[0].bestellmenge.menge, UNGEKLAERT);
+  assert.equal(a.positionen[0].bestellmenge.grund, 'keine offene Menge');
+});
+
+test('Ampel: beim Teilversand bleibt eine wirklich unklare offene Restposition gelb', () => {
+  const teil = { displayFulfillmentStatus: 'PARTIALLY_FULFILLED' };
+  // Paketware ohne Paketinhalt am Produkt: Menge laesst sich nicht berechnen. Einmal ganz offen, einmal zum Teil versendet.
+  for (const rest of [mengeUnklar(), { ...mengeUnklar(), quantity: 3, currentQuantity: 3, unfulfilledQuantity: 1 }]) {
+    const a = teilAuftrag([versendetVon(paket), rest], teil);
+    assert.equal(a.ampel, 'gelb');
+    assert.deepEqual(a.hinweise, ['1 Einkaufsmenge(n) UNGEKLAERT']);
+  }
+});
+
+test('Einkaufsmenge klaeren: fehlt die offene Menge ganz, gilt die Position als offen', () => {
+  const unklar = { istMuster: false, bestellmenge: { menge: UNGEKLAERT } };
+  assert.equal(mengeZuKlaeren(unklar), true);
+  assert.equal(mengeZuKlaeren({ ...unklar, menge: null }), true);
+  assert.equal(mengeZuKlaeren({ ...unklar, menge: 0 }), false);
+  assert.equal(mengeZuKlaeren({ ...unklar, istMuster: true }), false);
+});
+
+test('Ampel: eine schon versendete Position ohne Artikelnummer haelt die Bestellung nicht mehr an, die uebrigen laufen weiter', () => {
+  const teil = { displayFulfillmentStatus: 'PARTIALLY_FULFILLED' };
+  // Muster ohne Quellvariante (keine Artikelnummer) und Ware ohne Stammdaten: beide verschickt.
+  for (const weg of [musterFrei, nichts]) {
+    const modell = aufbereiten({ orders: [bestellung(71, [versendetVon(weg), paket], teil)] });
+    const [a] = modell.auftraege;
+    const [p, q] = a.positionen;
+    assert.equal(p.grosshaendlerId, UNGEKLAERT, 'an der Position aendert sich nichts');
+    assert.deepEqual([a.ampel, a.hinweise, a.ohneIdPositionen], ['gruen', [], []]);
+    const statusAlle = { [`${a.id}::${p.lineItemId}`]: { orderId: a.id, lineItemId: p.lineItemId, status: 'raus', rausAm: '2026-01-06T12:00:00Z' },
+      [`${a.id}::${q.lineItemId}`]: { orderId: a.id, lineItemId: q.lineItemId, status: 'bestellt', bestelltAm: '2026-01-05T12:00:00Z' } };
+    const bestellzeilen = bestellliste(modell, { statusAlle });
+    assert.deepEqual(leiteTodosAb({ bestellzeilen, statusAlle }, { sicht: 'alles', alle: true, jetzt: new Date('2026-01-28T10:00:00Z') }).map(t => t.art), ['nachhaken']);
+  }
+});
+
+test('Ampel: eine offene Position ohne Artikelnummer bleibt rot, auch bei Teilmenge oder fehlender Mengenangabe', () => {
+  const teil = { displayFulfillmentStatus: 'PARTIALLY_FULFILLED' };
+  for (const offen of [nichts, musterFrei, { ...nichts, quantity: 3, currentQuantity: 3, unfulfilledQuantity: 1 }]) {
+    const a = teilAuftrag([versendetVon(paket), offen], teil);
+    assert.equal(a.ampel, 'rot');
+    assert.deepEqual(a.ohneIdPositionen, [a.positionen[1].lineItemId]);
+  }
+  const faelle = [{}, { menge: null }, { menge: 1 }, { menge: 0 }, { menge: 1, eigenleistung: true }, { menge: 1, grosshaendlerId: 'X' }];
+  assert.deepEqual(faelle.map(x => idZuKlaeren({ grosshaendlerId: UNGEKLAERT, ...x })), [true, true, true, false, false, false]);
 });
