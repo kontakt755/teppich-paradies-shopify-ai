@@ -1044,6 +1044,8 @@ die Zahlen dazu (`kennzahlen`) rechnet der Server zur Laufzeit aus den Bestellze
 `operations/lib/kundenfaelle.mjs` nimmt dann dessen Text. Vorher entschied allein der Shopify-Versandstatus:
 17 Fälle hießen „Versenden – bezahlt, noch nicht raus“, obwohl 9 Muster längst beim Kunden und 8 beim
 Lieferanten bestellt waren.
+Als bezahlt zählt dabei wie in den To-dos auch „teilweise erstattet“ (seit 2026-12-30, Issue #3623): vorher fiel
+eine teilweise erstattete Bestellung mit offenem Rest hier auf „Nichts offen“ oder nannte nur, was fehlt.
 
 | Zeitleiste | Dringlichkeit in „Zu tun“ |
 |---|---|

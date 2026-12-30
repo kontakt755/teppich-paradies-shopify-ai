@@ -200,3 +200,26 @@ test('Fall rot nur aus Ampelgruenden: roter Zeitleistenschritt oder blockierte B
   const angebot = faelle({ angebote: [{ status: 'OPEN', kunde: 'Kunde 7', email: 'k7@example.org', nummer: 'A1', erstelltAm: vorTagen(20), positionen: [] }] }, { jetzt: JETZT }).faelle[0];
   assert.deepEqual([angebot.dringend, angebot.rot], [DRINGEND.SOFORT, false]);
 });
+
+test('teilweise erstattet gilt als bezahlt: der offene Rest steht weiter als Schritt da (Issue #3623)', () => {
+  // Ein Teil verschickt, ein Teil erstattet, der Rest noch offen: bis hierher stand unter Kunden "Nichts offen",
+  // waehrend die To-dos "Ware bestellen" zeigten.
+  const teil = { zahlungsstatus: 'PARTIALLY_REFUNDED', fulfillmentstatus: 'PARTIALLY_FULFILLED' };
+  const mitZeitleiste = bestellzeile({ ...teil, zeitleisteSchritt: zl('wir', 'faellig', 'Ware beim Lieferanten bestellen') });
+  const s = naechsterSchritt(mitZeitleiste, { jetzt: JETZT });
+  assert.equal(s.art, 'auftrag');
+  assert.match(s.text, /Ware beim Lieferanten bestellen/);
+  const liste = faelle({ bestellzeilen: [mitZeitleiste] }, { jetzt: JETZT });
+  assert.equal(liste.anzahl, 1);
+  assert.equal(liste.faelle[0].punkte[0].schritt.text, 'Ware beim Lieferanten bestellen');
+
+  // Ohne Zeitleiste gilt die alte Regel aus Zahlungs- und Versandstatus - ebenfalls fuer den offenen Rest.
+  assert.match(naechsterSchritt(bestellzeile(teil), { jetzt: JETZT }).text, /Beim Lieferanten bestellen/);
+
+  // Laut Zeitleiste abgeschlossen: weiter "Nichts offen", die Bestellung faellt aus der Liste.
+  assert.equal(naechsterSchritt(bestellzeile({ ...teil, zeitleisteSchritt: null }), { jetzt: JETZT }).art, 'fertig');
+  // Ganz erstattet oder noch nicht bezahlt bleibt wie bisher: kein Arbeitsschritt aus der Zeitleiste.
+  for (const zahlungsstatus of ['REFUNDED', 'PENDING', 'VOIDED']) {
+    assert.equal(naechsterSchritt(bestellzeile({ zahlungsstatus, zeitleisteSchritt: zl('wir', 'faellig', 'Ware beim Lieferanten bestellen') }), { jetzt: JETZT }).art, 'fertig', zahlungsstatus);
+  }
+});
