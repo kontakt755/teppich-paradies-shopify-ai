@@ -94,7 +94,7 @@ function umgebung({ weitere = [] } = {}) {
 /** Alle drei Musterbestellungen bis "raus" bringen, dann fuenf Tage weiterdrehen. */
 async function musterUnterwegs(u, nummern = [1, 2, 4]) {
   for (const n of nummern) { await u.schritt(ORDER(n), 'bestellt'); await u.schritt(ORDER(n), 'geliefert'); }
-  u.uhr.jetzt = new Date('2026-01-06T10:00:00Z');
+  u.uhr.jetzt = new Date('2026-01-05T10:00:00Z');
   for (const n of nummern) await u.schritt(ORDER(n), 'raus');
   u.uhr.jetzt = new Date('2026-01-11T09:30:00Z');
 }
@@ -621,7 +621,7 @@ test('Abgleich: ein voruebergehender Postfach-Fehler (Zeitlimit) wird genau einm
     Object.defineProperty(echt, 'fehler', { get() { return echt.aufrufe <= 1 ? new Error('IMAP: Zeitlimit (120 s)') : null; }, configurable: true });
     const r = await u.api.kundenNachfassenSenden();
     assert.equal(r.status, 'ok');
-    assert.equal(echt.aufrufe, 2);
+    assert.equal(echt.aufrufe, 3, 'Suche, ihre Wiederholung, dann die Suche nach Kundenpost');
     assert.ok(r.verschickt.length > 0, 'nach der Wiederholung wird verschickt');
   } finally { await s.schliessen(); }
 });

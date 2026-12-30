@@ -16,7 +16,7 @@ import { musterKaufLinks } from '../lib/muster-kauf-links.mjs';
 import { createApi } from '../../../scripts/dashboard-api.mjs';
 
 // Nur erfundene Daten: Testkunden mit example.invalid-Adressen, Produktnamen erfunden.
-const JETZT = new Date('2026-10-12T08:00:00.000Z');   // ein Montag
+const JETZT = new Date('2026-10-16T08:00:00.000Z');   // ein Freitag: vier Tage = vier Werktage
 const vorTagen = n => new Date(JETZT.getTime() - n * 86400000).toISOString();
 
 let lfd = 0;
@@ -93,7 +93,7 @@ test('nicht auf der Liste: Ware, Test, storniert, Ergebnis schon da, abgeschloss
     zeile({ art: 'ware' }), zeile({ test: true }), zeile({ storniert: true }),
     zeile({ ergebnis: true }), zeile({ abgeschlossen: true }),
   ], { jetzt: JETZT });
-  assert.deepEqual(r, { offen: [], erledigt: [], abgemeldet: [], gekauft: [] });
+  assert.deepEqual(r, { offen: [], pruefen: [], erledigt: [], abgemeldet: [], gekauft: [] });
 });
 
 test('Stoppliste: wer "Abmelden" geantwortet hat, steht unter abgemeldet statt offen - Adresse ohne Gross/Klein', () => {

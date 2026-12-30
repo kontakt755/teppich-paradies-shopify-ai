@@ -7,7 +7,7 @@
  * ist der vorhandene Zeitleisten-Schritt "nachgefasst" - er traegt wer und wann selbst.
  *
  * Ablauf nach dem Konzept des Inhabers (muster-nachfassen-texte.md im Privatordner):
- *   - erste Nachfrage per E-Mail 4-5 Tage nach Versand der Muster,
+ *   - erste Nachfrage per E-Mail 4 Werktage nach Versand der Muster (#3694: ueber Feiertage kam sie vor dem Brief an),
  *   - hoechstens eine kurze Erinnerung nach weiteren 10 Tagen, danach nicht mehr,
  *   - anrufen nur, wenn der Kunde einen Rueckruf gewuenscht hat (Paragraf 7 UWG).
  *
@@ -20,9 +20,10 @@
  */
 
 import { sichereMusterLinks } from './muster-kauf-links.mjs';
-import { kalendertage } from './kalendertage.mjs';
+import { kalendertag, kalendertage } from './kalendertage.mjs';
+import { werktageSeit } from './muster-frist.mjs';
 
-/** Erste Nachfrage ab so vielen Tagen nach Versand bzw. Uebergabe der Muster. */
+/** Erste Nachfrage ab so vielen Werktagen nach Versand bzw. Uebergabe der Muster (Direktmuster: Tage nach der Frist). */
 export const ERSTE_NACH_TAGEN = 4;
 /** Erinnerung ab so vielen Tagen nach der ersten Nachfrage - nur einmal. */
 export const ERINNERUNG_NACH_TAGEN = 10;
@@ -126,10 +127,14 @@ export function kontaktweg(z) {
  * @param {object} [opt]
  * @param {Date} [opt.jetzt]
  * @param {Map<string, {am?: string}>|Set<string>|string[]} [opt.abgemeldet]  Adressen der Stoppliste (Antwort "Abmelden")
- * @returns {{ offen: object[], erledigt: object[], abgemeldet: object[] }}
+ * @param {{orderId: string, grund: string}[]} [opt.gehalten]  vom letzten Lauf zurueckgehalten (versand.letzterLauf.gehalten)
+ * @returns {{ offen: object[], pruefen: object[], erledigt: object[], abgemeldet: object[] }}  `pruefen`: faellig, aber es
+ *   geht nichts von selbst raus (`grund`) - der Laden sieht nach und sendet selbst oder klickt "Nicht noetig" (#3694)
  */
-export function musterNachfassen(bestellzeilen = [], { jetzt = new Date(), abgemeldet = null } = {}) {
+export function musterNachfassen(bestellzeilen = [], { jetzt = new Date(), abgemeldet = null, gehalten = [] } = {}) {
   const offen = [];
+  const pruefen = [];
+  const haltGrund = new Map((gehalten || []).map(g => [String(g.orderId), g.grund]));
   const fertig = [];
   const stopp = [];
   const gekauft = [];
@@ -185,25 +190,33 @@ export function musterNachfassen(bestellzeilen = [], { jetzt = new Date(), abgem
       // Direktmuster (lib/muster-frist.mjs): "vermutlich beim Kunden" zaehlt nur, wenn der Server nachfassAb setzt -
       // das haengt am Schalter (operations/lib/direktmuster-schalter.mjs, Standard aus) und nie an Altfaellen.
       const vermutlich = belegt ? null : z.direktmuster?.nachfassAb || null;
-      const seit = belegt || vermutlich;
+      // Direkt vom Hersteller und schon als verschickt gebucht: nie vor der 5-Werktage-Frist zaehlen (zeitleiste nachfassAb).
+      const seit = belegt && z.nachfassAb && z.nachfassAb > kalendertag(belegt) ? z.nachfassAb : belegt || vermutlich;
       const tage = tageSeit(seit, jetzt);
-      if (tage === null || tage < ERSTE_NACH_TAGEN || tage > HOECHSTENS_TAGE) continue;
-      faellig = { ...basis, stufe: 'erste', seit, tage, ...(vermutlich ? { vermutlich: true } : {}) };
+      const gewartet = vermutlich ? tage : werktageSeit(seit, jetzt);
+      if (tage === null || gewartet < ERSTE_NACH_TAGEN || tage > HOECHSTENS_TAGE) continue;
+      // postSeit: ab wann eine Mail des Kunden zaehlt. Beim Direktversand ab der Bestellung, der Versandtag ist dort unsicher.
+      faellig = { ...basis, stufe: 'erste', seit, tage, postSeit: belegt && seit === belegt ? belegt : z.datum || seit, ...(vermutlich ? { vermutlich: true } : {}) };
     } else if ((nach.anzahl || 1) === 1) {
       const tage = tageSeit(nach.am, jetzt);
       if (tage === null || tage < ERINNERUNG_NACH_TAGEN || tage > HOECHSTENS_TAGE) continue;
-      faellig = { ...basis, stufe: 'erinnerung', seit: nach.am, tage, zuletzt: { am: nach.am, von: nach.von || null } };
+      faellig = { ...basis, stufe: 'erinnerung', seit: nach.am, tage, postSeit: nach.am, zuletzt: { am: nach.am, von: nach.von || null } };
     }
     if (!faellig) continue;
     const ab = abgemeldetEintrag(basis.kontakt.email || z.email);
     if (ab) stopp.push({ ...faellig, abgemeldetAm: ab.am || null, abgemeldetGrund: ab.grund || null });
-    else offen.push(faellig);
+    else {
+      const grund = z.nachfassHalten || haltGrund.get(String(z.orderId)) || null;
+      if (grund) pruefen.push({ ...faellig, grund });
+      else offen.push(faellig);
+    }
   }
   offen.sort((a, b) => b.tage - a.tage || String(a.datum).localeCompare(String(b.datum)));
+  pruefen.sort((a, b) => b.tage - a.tage || String(a.datum).localeCompare(String(b.datum)));
   stopp.sort((a, b) => b.tage - a.tage || String(a.datum).localeCompare(String(b.datum)));
   fertig.sort((a, b) => String(b.am).localeCompare(String(a.am)));
   gekauft.sort((a, b) => String(b.am).localeCompare(String(a.am)));
-  return { offen, erledigt: fertig, abgemeldet: stopp, gekauft };
+  return { offen, pruefen, erledigt: fertig, abgemeldet: stopp, gekauft };
 }
 
 /**

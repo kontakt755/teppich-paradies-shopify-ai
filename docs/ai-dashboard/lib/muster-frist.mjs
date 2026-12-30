@@ -52,6 +52,23 @@ export function werktagNach(von, n) {
   return tag;
 }
 
+/**
+ * Zustelltag fuer Musterbriefe an Kunden (#3694): Werktag ohne die Feiertage in Brandenburg (31.10.) und Berlin (08.03.).
+ * Samstag zaehlt bewusst nicht. Schliesstage des Ladens (operations/lib/ladentage.mjs LADEN_ZU) muessen hier ebenfalls
+ * frei sein - das prueft docs/ai-dashboard/tests/nachfassen-halten.test.mjs.
+ */
+export const istZustelltag = iso => istWerktag(iso) && !/-(?:03-08|10-31)$/.test(iso);
+
+/** Zustelltage nach dem Berliner Kalendertag von `von` bis einschliesslich `bis`; null ohne gueltiges Datum. */
+export function werktageSeit(von, bis = new Date()) {
+  const ende = kalendertag(bis);
+  let tag = kalendertag(von);
+  if (!tag || !ende) return null;
+  let n = 0;
+  while (tag < ende) { tag = plusTage(tag, 1); if (istZustelltag(tag)) n += 1; }
+  return n;
+}
+
 /** Wer nur per E-Mail bestellt: sein "bestellt" ist der Zeitpunkt der Mail (muster-bestellautomatik, bestell-assistent). */
 const MAIL_BESTELLER = Object.freeze(['Musterautomatik', 'Bestell-Assistent']);
 
