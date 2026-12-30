@@ -7,6 +7,8 @@
  *   npm run -s bestell-ampel -- --alle          # auch unauffaellige Bestellungen
  *   npm run -s bestell-ampel -- --probe <csv>   # alle Bestellungen wie am Eingangstag schaetzen und gegen eine gepruefte
  *                                                 Auswertung stellen (Spalten name;db, optional netto; Trennzeichen ;)
+ *   npm run -s bestell-ampel -- --probe <csv> --heute   # dasselbe mit dem Wissen von heute, ohne den eigenen Beleg
+ *   npm run -s bestell-ampel -- --kosten        # dazu je Bestellung die Kostenposten: tatsaechlich, geschaetzt, unbekannt
  *
  * Regeln: ../lib/bestell-ampel.mjs. Anzeige: Control Center, "Heute" > Warenbestellungen (nur Inhaber).
  */
@@ -39,19 +41,28 @@ export function probeText(v) {
   ].join('\n');
 }
 
+const betrag = x => (x === null ? 'unbekannt' : `${x.toFixed(2)} €`);
+export function kostenText(k) {
+  return [...k.posten.map(p => `    ${p.art}${p.enthaltenIn ? ` (in ${p.enthaltenIn})` : ''}: ${p.betrag === null ? 'unbekannt' : `${betrag(p.betrag)} ${p.stand}`}${p.grundlage ? ` · ${p.grundlage}` : ''}`),
+    `    Rohertrag ${betrag(k.rohertrag)} | Deckungsbeitrag vor Werbung ${betrag(k.dbVorWerbung)} | nach Werbung ${betrag(k.dbNachWerbung)} | nach allen Kosten ${betrag(k.vollkosten)}`].join('\n');
+}
+
 export async function main(argv = process.argv.slice(2), { privatDir = process.env.TP_PRIVAT_DIR || path.join(os.homedir(), 'teppich-paradies-analyse') } = {}) {
   const { createApi } = await import('../../scripts/dashboard-api.mjs');
   const api = createApi({ root: ROOT, privatDirPath: privatDir, gh: async () => '' });
   const probe = argv.includes('--probe');
   const csv = wert(argv, '--probe');
   const tage = Number(wert(argv, '--tage') ?? 14);
-  if (probe && !csv || !(tage > 0)) { console.error('Aufruf: npm run -s bestell-ampel -- [--tage <n>] [--alle] [--probe <csv>]'); return 2; }
-  const r = api.bestellAmpel(null, probe ? { tage: 36500, probe: true } : { tage });
+  if (probe && !csv || !(tage > 0)) { console.error('Aufruf: npm run -s bestell-ampel -- [--tage <n>] [--alle] [--kosten] [--probe <csv> [--heute]]'); return 2; }
+  const r = api.bestellAmpel(null, probe ? { tage: 36500, probe: argv.includes('--heute') ? 'heute' : true } : { tage, kosten: argv.includes('--kosten') });
   if (!r.verfuegbar) { console.error(r.hinweis); return 1; }
   if (probe) { console.log(probeText(vergleiche(r.bestellungen, leseGeprueft(fs.readFileSync(csv, 'utf8'))))); return 0; }
-  const liste = r.bestellungen.filter(b => argv.includes('--alle') || b.stufe || b.unbekannt);
+  const liste = r.bestellungen.filter(b => argv.includes('--alle') || b.stufe || b.unbekannt || b.vorlaeufig);
   console.log(`${r.bestellungen.length} Warenbestellungen in ${tage} Tagen, ${r.bestellungen.filter(b => b.stufe === 'rot').length} rot, ${r.bestellungen.filter(b => b.stufe === 'gelb').length} gelb, ${r.bestellungen.filter(b => b.unbekannt).length} nicht berechenbar.`);
-  for (const b of liste) console.log(`${b.name} ${b.stufe ?? (b.unbekannt ? 'offen' : 'ok')}: ${b.wort} · ${b.titel}`);
+  for (const b of liste) {
+    console.log(`${b.name} ${b.stufe ?? (b.unbekannt ? 'offen' : b.vorlaeufig ? 'vorläufig' : 'ok')}: ${b.wort} · ${b.titel}`);
+    if (b.kosten) console.log(kostenText(b.kosten));
+  }
   return 0;
 }
 

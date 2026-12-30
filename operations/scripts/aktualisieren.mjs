@@ -167,7 +167,7 @@ async function fuehreAus(name, fn) {
 }
 
 async function teilLexikon(dir) {
-  const { ladeLive, ladeLieferantSuchen } = await import('./lexikon-export.mjs');
+  const { ladeLive, ladeLieferantSuchen, schreibeEinkaufskosten } = await import('./lexikon-export.mjs');
   const { aufbereiten } = await import('../lib/lexikon.mjs');
   const { mitVerlauf } = await import('../lib/lexikon-verlauf.mjs');
   const daten = await ladeLive();
@@ -179,6 +179,7 @@ async function teilLexikon(dir) {
   // Geloeschte Farben und Produkte bleiben auffindbar (lexikon-verlauf.mjs).
   const modell = mitVerlauf(aufbereiten(daten, { lieferantSuchen: ladeLieferantSuchen() }), ziel);
   schreibeJson(ziel, modell);
+  schreibeEinkaufskosten(daten, ziel);
   return { anzahl: modell.anzahl };
 }
 

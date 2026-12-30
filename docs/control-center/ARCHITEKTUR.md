@@ -4313,7 +4313,19 @@ Wer es sehen darf, entscheidet allein `darfOnlineshop()` in `operations/lib/onli
   (z. B. unbezahlt) „Gewinn noch nicht geprüft“; es geht keine Benachrichtigung raus. Rollen wie oben.
   Fehlt ein Preis in der EK-Liste, gilt der juengste Beleg desselben Artikels aus der Belegsammlung (`ekAusBelegen`);
   Ketteln rechnet Ansicht und Ampel mit dem Satz der Belegsammlung (`tarife.kettler_bis6qm`), der Bestelldialog weiter mit den Stammdaten.
-  Probe: `npm run -s bestell-ampel -- --probe <csv>` schaetzt jede Bestellung wie am Eingangstag.
+  Probe: `npm run -s bestell-ampel -- --probe <csv>` schaetzt jede Bestellung wie am Eingangstag, mit `--heute` nach heutigem
+  Wissen ohne den eigenen Beleg.
+- **Preisquellen der Ampel, in dieser Reihenfolge** (30.12.2026): belegter Preis der EK-Liste · juengster eigener Beleg desselben
+  Artikels (Belegsammlung, dazu Rechnungen und Auftragsbestaetigungen ueber die Artikelnummer, `operations/lib/ek-rechnungen.mjs`;
+  geht einem nur abgeleiteten Listenpreis vor) · Preis derselben Kollektion oder derselbe Anteil am Listenpreis ("abgeleitet") ·
+  Kostenfeld der Variante in Shopify ("hinterlegt"). Das Kostenfeld ist kein Beleg: die Zeile heisst dann „Vorläufig“ und bleibt
+  sichtbar, auch wenn genug uebrig bliebe. Zuerst zaehlt immer das eigene Produkt, erst danach dieselbe Artikelnummer an einem anderen
+  (Rolle, Paspel und fertiger Teppich teilen sich Nummern); das gilt auch im Bestelldialog.
+  Ablagen, beide privat und von selbst fortgeschrieben: `rechnungspruefung/belegpreise.json` (Rechnungspruefung mit `--schreiben`),
+  `lexikon/einkaufskosten.json` (Lexikon-Export; bewusst nicht im Lexikon, das alle sehen).
+- **Kostenblatt** (`operations/lib/kostenblatt.mjs`, `npm run -s bestell-ampel -- --kosten`): je Posten tatsaechlich, geschaetzt oder
+  unbekannt; Rohertrag, Deckungsbeitrag vor und nach Werbung und Ergebnis nach allen Kosten getrennt. Ein unbekannter Posten macht
+  jedes Ergebnis, das ihn braucht, unbekannt. Verpackung braucht `annahmen.verpackung_je_sendung` in der privaten `gemeinkosten.json`.
 - **Festpreis-Zeilen** (Menge 1 = ein Teppich) rechnen den Einkauf nach dem Fertigmass; bis 30.12.2026 waren es 0,01 m².
 
 ## Zentrale Suche: Rufnummern und Belegnummern (30.11.2026)

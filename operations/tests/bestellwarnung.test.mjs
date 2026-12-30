@@ -846,3 +846,20 @@ test('Kollektion ohne Raummass: volle Rollenbreite ist die Bestellung, kein Vers
   // Eingekauft wird 100 × 400 cm = 4 m² zu 10 €/m².
   assert.equal(w.rechnung.find(z => z.text === 'Einkauf').betrag, -40);
 });
+
+test('Gleiche Artikelnummer an zwei Produkten: der Preis des eigenen Produkts zaehlt, nicht der der Rolle', () => {
+  const p = pos('l1', { handle: 'test-cover', nettoGesamt: 900 });
+  const rolle = eZeile('ART-1', 3), cover = eZeile(null, 20, { handle: 'test-cover' });
+  const ek = { ...EK([rolle]), handles: new Map([['test', [rolle]], ['test-cover', [cover]]]) };
+  assert.equal(warne(auftrag([p]), inMail([p]), { ek, immer: true }).details.ekSumme, 200);
+});
+
+test('Laeufer mit eigener Einfass-Position: Kante ist bezahlt und reist mit; ohne sie bleibt der Rohertrag unbekannt', () => {
+  const kante = 'Einfassung: Band, umlaufend 6,00 m';
+  const l = pos('l1', { nettoGesamt: 300, ausfuehrung: [kante] });
+  const e = pos('l2', { handle: 'einfassung-laeufer-schnittkanten', lieferant: 'T', grosshaendlerId: 'ART-2', sku: 'ART-2', mengeBestellt: 1, masspruefung: {}, bestellmenge: { menge: 1, einheit: 'stueck' }, nettoGesamt: 20, ausfuehrung: [kante] });
+  const ek = EK([eZeile('ART-1', 3), eZeile('ART-2', 5, { handle: 'einfassung-laeufer-schnittkanten', bezug: 'Stück', vk_einheit: 'Stück' })]);
+  const d = pp => warne(auftrag(pp), inMail(pp), { ek, immer: true }).details;
+  assert.deepEqual([d([l, e]).ekSumme, d([l, e]).offen], [35, []]);
+  assert.ok(d([l]).offen.some(x => /Einfassung, Kosten nicht hinterlegt/.test(x)));
+});

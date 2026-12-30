@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ampelFuer, ekAusBelegen, ekErgaenzen, vergleiche } from '../lib/bestell-ampel.mjs';
+import { ampelFuer, ekAusBelegen, ekErgaenzen, kostenfeldZeile, vergleiche } from '../lib/bestell-ampel.mjs';
 import { bestellWarnung } from '../lib/bestellwarnung.mjs';
 import { gewinnJeKauf } from '../lib/onlineshop-gewinn.mjs';
 import { masspruefung } from '../lib/resolve.mjs';
@@ -120,4 +120,36 @@ test('Probe: Treffer, Verpasstes, Fehlalarm und Unbekanntes getrennt', () => {
   assert.deepEqual([v.verpasst, v.falscherAlarm, v.wegOffen, v.unbekannt].map(l => l.map(p => p.name)), [['#2'], ['#3'], ['#5'], ['#4']]);
   assert.match(probeText(v), /Verpasst: #2/);
   assert.throws(() => leseGeprueft('a;b\n1;2'), /name und db/);
+});
+
+test('Kostenfeld aus Shopify: nur "vorlaeufig", auch wenn genug bleibt; Verlust bleibt rot', () => {
+  const a = ampelFuer(zeile({ einkaufUnsicher: true }));
+  assert.deepEqual([a.stufe, a.vorlaeufig, a.wort], [null, true, 'Vorläufig: bleibt etwa 40 € (40 %)']);
+  assert.match(a.titel, /nur aus dem Kostenfeld in Shopify, ohne Beleg/);
+  assert.deepEqual([ampelFuer(zeile({ rohertrag: -20, quote: -0.2, einkaufUnsicher: true })).stufe, ampelFuer(zeile()).vorlaeufig], ['rot', false]);
+  assert.deepEqual([kostenfeldZeile('0.0'), kostenfeldZeile(undefined), kostenfeldZeile('4.5').sicherheit], [null, null, 'hinterlegt']);
+});
+
+test('Kostenfeld gilt je Verkaufseinheit: 0,01 m², ganzer Teppich und m² ergeben denselben Einkauf; ein Listenpreis geht vor', () => {
+  const ohne = { verfuegbar: true, zeilen: new Map(), handles: new Map() };
+  const summe = (p, betrag, ek = ohne) => bestellWarnung({ auftrag: auftrag('#9', '2099-01-01', [p]), kosten: { ...KOSTEN, lieferanten: { A: { ...KOSTEN.lieferanten.A, ekAufschlag: 0.1 } } }, ek: { ...ek, jePosition: new Map([['l1', kostenfeldZeile(betrag)]]) }, tarif: null, jetzt: new Date('2099-01-02'), immer: true }).details.ekSumme;
+  assert.equal(summe(teppich({ mengeBestellt: 600, masspruefung: { status: 'ok', einheit: '× 0,01 m²' } }), 0.1), 60);
+  assert.equal(summe(teppich({ mengeBestellt: 1, masspruefung: { status: 'ok', soll: 1, einheit: '', ist: 1 } }), 60), 60);
+  assert.equal(summe(pos({ mengeBestellt: 6 }), 10), 60, 'kein Lieferantenaufschlag obendrauf');
+  assert.equal(Math.round(summe(pos({ mengeBestellt: 6 }), 99, EK)), 66, 'Liste vor Kostenfeld');
+});
+
+test('Eigener Beleg ersetzt nur einen abgeleiteten Listenpreis desselben Produkts, nie einen belegten', () => {
+  const l = (sicherheit, handle = 'test') => ({ artikelnummer: 'ART-1', handle, bezug: 'm²', vk_einheit: 'm²', ek_bezug: 9, ek_vk_einheit: 9, sicherheit, variante: '' });
+  const erster = (z, beleg = {}) => ekErgaenzen({ zeilen: new Map([['ART-1', [z]]]), handles: new Map() }, [{ ...l('abgeleitet'), ek_bezug: 7, quelle: 'Beleg zu #1', datum: '2099-01-01', ...beleg }]).zeilen.get('ART-1')[0].ek_bezug;
+  assert.deepEqual([erster(l('abgeleitet')), erster(l('belegt')), erster(l('abgeleitet', 'anderes'))], [7, 9, 9]);
+  assert.equal(erster(l('abgeleitet'), { quelle: 'm²-Preis der Kollektion, Rechnung 1' }), 9);
+});
+
+test('Stueckware desselben Produkts: derselbe Anteil am Listenpreis, ohne Listenpreis nichts', () => {
+  const l = (artikelnummer, uvp) => ({ artikelnummer, handle: 'test', bezug: 'lfm', vk_einheit: 'lfm', ek_bezug: null, ek_vk_einheit: null, uvp_netto_bezug: uvp, sicherheit: 'offen', variante: '' });
+  const liste = [l('SCHMAL', 10), l('BREIT', 20), l('OHNE', null)];
+  const ek = ekErgaenzen({ zeilen: new Map(liste.map(z => [z.artikelnummer, [z]])), handles: new Map([['test', liste]]) }, [{ ...l('SCHMAL', null), bezug: 'Stück', ek_bezug: 6, ek_vk_einheit: 6, sicherheit: 'belegt', quelle: 'Rechnung 1', datum: '2099-01-01' }]);
+  const preis = nr => ek.zeilen.get(nr).find(z => z.sicherheit !== 'offen')?.ek_vk_einheit ?? null;
+  assert.deepEqual([preis('SCHMAL'), preis('BREIT'), preis('OHNE')], [6, 12, null]);
 });

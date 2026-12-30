@@ -283,7 +283,7 @@ export function positionenAusXml(xml) {
     const kennungen = [wert(produkt, 'SellerAssignedID'), wert(produkt, 'BuyerAssignedID'), wert(produkt, 'GlobalID')]
       .filter(Boolean).map(k => k.toUpperCase().replace(/[-/.\s]/g, '').replace(/^0+(?=\d)/, '')).filter(k => /\d{3}/.test(k));
     return {
-      menge, preis: zahl(wert(netto, 'ChargeAmount')) / basis, betrag, art: zuschlagArt(name), text: kurzText(name),
+      menge, einheitCode: /BilledQuantity[^>]*unitCode="([A-Z0-9]+)"/.exec(l)?.[1] ?? null, preis: zahl(wert(netto, 'ChargeAmount')) / basis, betrag, art: zuschlagArt(name), text: kurzText(name),
       kennungen: { zeile: [...new Set([...kennungen, ...kennungenIn(name)])], danach: [], davor: [] },
     };
   });
@@ -937,6 +937,8 @@ export function pruefeSatz(text, { sollJeLfm, zeile }) {
 
 export const ordnerVon = privatDir => path.join(privatDir || process.env.TP_PRIVAT_DIR || path.join(os.homedir(), 'teppich-paradies-analyse'), 'rechnungspruefung');
 export const ergebnissePfad = privatDir => path.join(ordnerVon(privatDir), 'ergebnisse.json');
+/** Artikelpreise aus strukturierten Rechnungen fuer die Bestell-Ampel (ek-rechnungen.mjs). */
+export const belegpreisePfad = privatDir => path.join(ordnerVon(privatDir), 'belegpreise.json');
 export const einstellungenPfad = privatDir => path.join(ordnerVon(privatDir), 'einstellungen.json');
 
 /**

@@ -26,8 +26,9 @@ import { belegeOrdner, monatDavor, monatsGrenzen } from '../lib/belege.mjs';
 import { leseBelege, lieferbelegePfad } from '../lib/lieferbelege.mjs';
 import {
   PRUEFSTAND, TOLERANZ_EUR, pruefeRechnung, pruefeSatz, abNummern, nummerImText, vorgaengeIn, warenlieferant, vorgangDomains, vorgangHinweis, schonBerechnet, kettlerEinstellung, kettlerHinweis, rechnungenZurGutschrift,
-  leseErgebnisse, leseEinstellungen, ergebnissePfad, einstellungenPfad,
+  leseErgebnisse, leseEinstellungen, ergebnissePfad, einstellungenPfad, belegpreisePfad,
 } from '../lib/rechnungspruefung.mjs';
+import { belegpreiseAusXml } from '../lib/ek-rechnungen.mjs';
 import { lesePostfach, postfachPfad } from '../lib/nachfass-versand.mjs';
 import { sendeMail } from '../lib/smtp.mjs';
 import { pdfAnalyse } from './belege-monat.mjs';
@@ -231,6 +232,7 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
     }
   }
   if (!schreiben) return zahlen;
+  zahlen.belegpreise = belegpreiseFortschreiben({ privat, manifest, ordner, waren });
 
   const pfad = ergebnissePfad(privat);
   fs.mkdirSync(path.dirname(pfad), { recursive: true, mode: 0o700 });
@@ -242,6 +244,30 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
   fs.writeFileSync(temp, `${JSON.stringify(daten, null, 1)}\n`, { mode: 0o600 });
   fs.renameSync(temp, pfad);
   return { ...zahlen, gemeldet, ...(mailFehler ? { mailFehler } : {}) };
+}
+
+/**
+ * Artikelpreise der strukturierten Rechnungen dieses Monats ablegen (belegpreise.json): je Rechnung einmal, ohne Text und
+ * ohne Kundendaten. Die Bestell-Ampel nimmt sie als Einkaufspreis; eine neue Rechnung wirkt so ohne Handgriff.
+ * @returns Zahl neu gelesener Rechnungen
+ */
+export function belegpreiseFortschreiben({ privat, manifest, ordner, waren }) {
+  const pfad = belegpreisePfad(privat);
+  const stand = jsonLesen(pfad, { version: 1, belege: {} });
+  let neu = 0;
+  for (const b of manifest.belege || []) {
+    if (b.rolle !== 'rechnung' || b.art !== 'rechnung' || !b.xmlDatei || b.dublette || !waren.has(b.anbieterSchluessel) || stand.belege[b.sha256]) continue;
+    let xml;
+    try { xml = fs.readFileSync(path.join(ordner, b.xmlDatei), 'utf8'); } catch { continue; }
+    stand.belege[b.sha256] = { datum: b.rechnungsdatum || b.datum, nummer: b.rechnungsnummer ?? null, zeilen: belegpreiseAusXml(xml) };
+    neu += 1;
+  }
+  if (neu) {
+    fs.mkdirSync(path.dirname(pfad), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(`${pfad}.tmp`, `${JSON.stringify(stand)}\n`, { mode: 0o600 });
+    fs.renameSync(`${pfad}.tmp`, pfad);
+  }
+  return neu;
 }
 
 /**
