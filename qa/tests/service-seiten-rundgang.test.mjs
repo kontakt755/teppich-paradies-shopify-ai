@@ -51,7 +51,7 @@ test('Kontaktseite: Abstand unter der Ueberschrift, kein leerer Abschnitt', () =
     if (s.type === 'section') assert.ok(Object.keys(s.blocks || {}).length > 0, `leerer Abschnitt ${id}`);
   }
   // Kontaktwege stehen vor dem Bewertungsband (Service-Audit 06.12., Befund 3)
-  assert.deepEqual(t.order, ['main', 'contact_form_DKFg93', 'tp_bewertung']);
+  assert.deepEqual(t.order, ['main', 'contact_form_DKFg93', 'tp_kontakt_laden', 'tp_bewertung']);
   // tp-startseite.css (.tp-s-wrap) laedt spaeter und setzte den Innenabstand auf 0
   assert.match(read('assets/tp-start-trust.css'), /\.tp-trust \.tp-trust__wrap \{[^}]*padding-top: 18px; padding-bottom: 18px;/);
 });
