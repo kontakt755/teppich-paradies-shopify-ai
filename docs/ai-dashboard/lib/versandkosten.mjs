@@ -17,6 +17,14 @@ export const BETRAGSZEILEN = {
   45: 'Adress-/Datenkorrektur', 46: 'Wartezeit', 47: 'Leerfahrt', 48: 'Einlagerung',
   49: 'Abholstorno', 50: 'Retoure', 51: 'Bestätigte Extras', 53: 'Energie', 54: 'Diesel', 55: 'Finanzierung',
 };
+/**
+ * Avis der Spedition: jede bisherige Rechnung (02.11.-14.12.2026) nennt das Depot-Avis, und so legen wir die Sendungen
+ * im Portal an (Benutzer 09.12.2026). Jede Kostenvorschau setzt es deshalb fest; "Auto" im Tarifrechner waehlt fuer
+ * Privatkunden das guenstigere technische Avis und laege darunter.
+ */
+export const GEL_AVIS = 'Depot';
+/** Abholort fuer GLS und GEL: immer der Laden, auch bei Ware, die vorher beim Kettler war. */
+export const LADEN_PLZ = '16515';
 const rund = x => Math.round((x + Number.EPSILON) * 100) / 100;
 const sum = a => a.reduce((v, n) => v + n, 0);
 const istDatum=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
