@@ -171,6 +171,9 @@
       assign tp_gz_service = true
     endif
 
+    # Freiwilliger Zusatz (istAbwaehlbar in assets/tp-cart-gruppen.js): geht einzeln weg.
+    assign tp_gz_abwaehlbar = tp_gz_p['Zu Teppichboden'] | default: tp_gz_p['Zu Bodenbelag'] | default: tp_gz_p['Bohrungen']
+
     assign tp_gz_wunsch = false
     for tp_gz_opt in line_item.variant.options
       assign tp_gz_optv = tp_gz_opt | strip | downcase
@@ -294,6 +297,7 @@
     data-tp-gruppe="{{ tp_gz_gruppe | escape }}"
     data-tp-berechnet="1"
     {% if tp_gz_service %}data-tp-service="1"{% endif %}
+    {% if tp_gz_abwaehlbar != blank %}data-tp-abwaehlbar="1"{% endif %}
     {% if tp_gz_waise != blank %}data-tp-waise="1"{% endif %}
   >
     <span class="visually-hidden">Menge:</span>
@@ -318,7 +322,7 @@
   {%- if tp_gz_waise != blank -%}
     <p class="tp-cart-waise" role="alert" data-tp-waise="1">{{ tp_gz_waise }}</p>
   {%- elsif tp_gz_gruppe != blank and tp_gz_service and tp_gz_haupt_titel != blank -%}
-    <p class="tp-cart-gruppenhinweis">Gehört zu {{ tp_gz_haupt_titel | escape }}; wird gemeinsam entfernt</p>
+    <p class="tp-cart-gruppenhinweis">Gehört zu {{ tp_gz_haupt_titel | escape }}{% if tp_gz_abwaehlbar == blank %}; wird gemeinsam entfernt{% endif %}</p>
   {%- endif -%}
 {%- elsif teil == 'sperre' and tp_gz_gesperrt -%}
   {%- comment -%}

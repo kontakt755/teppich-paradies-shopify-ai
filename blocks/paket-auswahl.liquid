@@ -1310,7 +1310,8 @@
     // entweder eine vollständige sichere Zahl oder einen der bewussten bzw.
     // fehlerhaften Zustände.
     function evaluateSqmInput(raw) {
-      const text = String(raw == null ? '' : raw).trim();
+      // Einheit hinter der Zahl gilt wie in der Mengenhilfe beim Zubehoer ("24 m²", "18,5qm").
+      const text = String(raw == null ? '' : raw).trim().replace(/(\d)\s*(?:m²|m2|qm|quadratmeter)$/i, '$1');
       if (text === '') return { state: 'empty' };
 
       const parsed = parseSqm(text);

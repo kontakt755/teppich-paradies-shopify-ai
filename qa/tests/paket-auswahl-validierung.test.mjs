@@ -177,6 +177,18 @@ test('TP-001: "20abc" wird abgelehnt, kein Cart-Request, kein stiller Teilwert',
   assert.match(result.errorMessage, /nicht gelesen werden/);
 });
 
+test('Kundentest 30.12.2026: Flaeche mit Einheit wird gelesen, andere Zusaetze nicht', async () => {
+  const ohne = await packageCase('24');
+  for (const raw of ['24 m²', '24m2', '24 qm', '24,0 QM', '24 Quadratmeter']) {
+    const r = await packageCase(raw);
+    assert.equal(r.requests.length, 1, raw);
+    assert.deepEqual(r.requests[0].body, ohne.requests[0].body, raw);
+  }
+  for (const raw of ['24 m', '24 stk', 'm²', '24 cm²', '-24 m²', '0 qm']) {
+    assert.equal((await packageCase(raw)).requests.length, 0, raw);
+  }
+});
+
 test('TP-002: "Infinity" wird abgelehnt, kein Cart-Request', async () => {
   const result = await packageCase('Infinity');
   assert.equal(result.requests.length, 0);

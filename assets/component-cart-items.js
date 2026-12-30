@@ -188,7 +188,7 @@ class CartItemsComponent extends Component {
     // Gruppen-Bindung: Zeilen mit derselben _Gruppe (Teppich + Kettelservice,
     // Teppichboden + Fussleiste/Haftunterlage) gehen gemeinsam - sonst bleibt
     // ein Service ohne Artikel oder ein "gekettelter" Teppich ohne Kettelzeile
-    // bestellbar. Logik in assets/tp-cart-gruppen.js, Marke aus
+    // bestellbar. Ein freiwilliger Zusatz (Fussleiste ...) geht allein. Logik in assets/tp-cart-gruppen.js, Marke aus
     // snippets/tp-cart-gruppe.liquid.
     const gruppenKeys = cartItemRowToRemove ? this.#gruppenKeys(cartItemRowToRemove) : [];
     const gruppenRows = gruppenKeys.length > 1
@@ -591,7 +591,7 @@ class CartItemsComponent extends Component {
 
   /**
    * Keys aller Zeilen, die mit dieser Zeile eine _Gruppe bilden (inklusive
-   * der Zeile selbst). Ohne Gruppe nur die Zeile selbst.
+   * der Zeile selbst). Ohne Gruppe und bei freiwilligen Zusaetzen nur die Zeile selbst.
    * @param {HTMLElement} row
    * @returns {string[]}
    */
@@ -599,6 +599,7 @@ class CartItemsComponent extends Component {
     const zeilen = this.refs.cartItemRows.map((r) => ({
       key: r.dataset.key ?? '',
       properties: { _Gruppe: r.querySelector('[data-tp-gruppe]')?.getAttribute('data-tp-gruppe') ?? '' },
+      abwaehlbar: !!r.querySelector('[data-tp-abwaehlbar]'),
     }));
     const eigene = zeilen.find((z) => z.key === (row.dataset.key ?? ''));
     const G = /** @type {any} */ (window).TPCartGruppen;

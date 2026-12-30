@@ -80,3 +80,42 @@ test('Abgleich-Skript ist in Warenkorb und Konfigurator eingebunden', () => {
   assert.match(lies('snippets', 'cart-products.liquid'), /'tp-zuschnitt-abgleich\.js' \| asset_url/);
   assert.match(lies('blocks', 'tp-einfass-konfigurator.liquid'), /'tp-zuschnitt-abgleich\.js' \| asset_url/);
 });
+
+// Kundentest 30.12.2026: Wer gleich nach dem Einlegen auf den Warenkorb ging, sah
+// "Bestellung nicht möglich", obwohl der Abgleich der vorigen Seite schon
+// gespeichert war - ohne Aenderung wurde nie neu gezeichnet.
+async function seiteLaden({ attribute, sperre }) {
+  const ereignisse = [];
+  const posts = [];
+  const cart = { item_count: 1, items: [zeile('Ka', 'A')], attributes: attribute };
+  const document = {
+    readyState: 'complete',
+    addEventListener() {},
+    querySelector: (s) => (s === '[data-tp-zuschnitt-abgleich]' && sperre ? {} : null),
+    dispatchEvent: (e) => ereignisse.push(e),
+  };
+  const fetch = async (url, o = {}) => {
+    if (o.method === 'POST') {
+      posts.push(url);
+      cart.attributes = { ...cart.attributes, ...JSON.parse(o.body).attributes };
+    }
+    return { ok: true, json: async () => structuredClone(cart) };
+  };
+  class CustomEvent { constructor(type, init) { this.type = type; Object.assign(this, init); } }
+  new Function('window', 'document', 'fetch', 'CustomEvent', 'module', lies('assets', 'tp-zuschnitt-abgleich.js'))({}, document, fetch, CustomEvent, undefined);
+  await new Promise((r) => setTimeout(r, 20));
+  return { ereignisse, posts };
+}
+
+test('Laden: Sperre steht noch, Attribute stimmen schon - neu zeichnen ohne Schreiben', async () => {
+  const { ereignisse, posts } = await seiteLaden({ attribute: { 'Zuschnitt Ka': 'A' }, sperre: true });
+  assert.deepEqual(posts, []);
+  assert.deepEqual(ereignisse.map((e) => [e.type, e.detail.data.itemCount]), [['cart:update', 1]]);
+});
+
+test('Laden: ohne Sperre und ohne Aenderung passiert nichts, mit Aenderung genau einmal', async () => {
+  assert.equal((await seiteLaden({ attribute: { 'Zuschnitt Ka': 'A' }, sperre: false })).ereignisse.length, 0);
+  const { ereignisse, posts } = await seiteLaden({ attribute: {}, sperre: true });
+  assert.equal(posts.length, 1);
+  assert.equal(ereignisse.length, 1);
+});

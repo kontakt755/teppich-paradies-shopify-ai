@@ -77,9 +77,13 @@ test('die Sperre nennt den Grund im Text', () => {
 // "wird gemeinsam entfernt" steht nur da, solange component-cart-items.js die
 // Gruppe tatsaechlich ueber /cart/update.js loescht (cart-gruppen.test.mjs, J).
 test('der Gruppenhinweis verspricht gemeinsames Entfernen nur, wenn es umgesetzt ist', () => {
-  assert.match(snippet, /Gehört zu \{\{ tp_gz_haupt_titel \| escape \}\}; wird gemeinsam entfernt/);
+  assert.match(snippet, /Gehört zu \{\{ tp_gz_haupt_titel \| escape \}\}\{% if tp_gz_abwaehlbar == blank %\}; wird gemeinsam entfernt\{% endif %\}/);
+  // Freiwillige Zusaetze: dieselben Namen wie istAbwaehlbar() in tp-cart-gruppen.js
+  assert.match(snippet, /tp_gz_abwaehlbar = tp_gz_p\['Zu Teppichboden'\] \| default: tp_gz_p\['Zu Bodenbelag'\] \| default: tp_gz_p\['Bohrungen'\]/);
+  assert.match(snippet, /data-tp-abwaehlbar="1"/);
   const js = readFileSync(join(root, 'assets', 'component-cart-items.js'), 'utf8');
   assert.match(js, /TPCartGruppen/);
   assert.match(js, /zuEntfernen/);
+  assert.match(js, /abwaehlbar: !!r\.querySelector\('\[data-tp-abwaehlbar\]'\)/);
   assert.match(js, /Theme\.routes\.cart_update_url/);
 });
