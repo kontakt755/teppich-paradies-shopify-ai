@@ -10,7 +10,7 @@
  *   lager       "aus Lager"              wir schneiden aus eigener Lagerrolle und verschicken selbst
  *
  * Reihenfolge (Inhaber 06.11.2026, #1995): was beim Bestellen vermerkt wurde (eintrag.ueber) >
- * Lagerware nach der privaten Regeldatei (position.lagerware, vom Server gesetzt) > vor dem Bestellen
+ * Lagerware nach der privaten Regeldatei (position.lagerware, vom Server gesetzt) oder Restposten-Ware (position.restposten) > vor dem Bestellen
  * der Vorschlag der Bestellnachricht (position.wegVorschlag, 12.11.2026) > Stammroute (einkauf.route). `belegt` ist false, wenn der Weg nur aus der Stammroute abgeleitet ist: Ware mit
  * Route "an uns" geht nach der Regel vom 14.10. meist trotzdem direkt an den Kunden - die
  * Plakette sagt dann "nicht vermerkt".
@@ -85,7 +85,8 @@ export function lieferwegVon(p, eintrag = null, ctx = {}) {
   const vermerk = status ? VERMERK_WEG[eintrag.ueber] : null;
   // "Lieferant liefert direkt" auf eine Baustelle bleibt "Baustelle" - der Vermerk sagt nur "nicht zu uns".
   if (vermerk) return wegErgebnis(vermerk === 'hersteller' && p.route === 'SUPPLIER_TO_SITE' ? 'baustelle' : vermerk, true);
-  const regel = p.lagerware === true || (p.lagerware === undefined && Array.isArray(ctx.regeln) && Boolean(lagerRegelFuer(p.sku, ctx.regeln)));
+  // Restposten-Ware (position.restposten, operations/lib/bestelluebersicht.mjs) liegt wie Lagerware bei uns im Laden.
+  const regel = p.restposten === true || p.lagerware === true || (p.lagerware === undefined && Array.isArray(ctx.regeln) && Boolean(lagerRegelFuer(p.sku, ctx.regeln)));
   if (regel && !SCHON_DA.has(status)) return wegErgebnis('lager', true);
   // Noch kein Schritt: der Weg, den die Bestellnachricht ohne Wahl im Dialog nimmt (p.wegVorschlag, vom
   // Server gesetzt: Standardweg des Lieferanten, Kettler-Regel). Sonst zeigte die Plakette vor dem Bestellen

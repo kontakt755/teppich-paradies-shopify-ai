@@ -7,7 +7,7 @@ import { argumente, pruefeAusgabe, ladeExport, STANDARD_AUSGABE } from '../scrip
 import { UNGEKLAERT } from '../lib/umrechnung.mjs';
 import { bestellmail, pruefeStammdaten } from '../lib/lieferanten.mjs';
 import { bestellliste } from '../lib/bestellliste.mjs';
-import { leiteTodosAb } from '../../docs/ai-dashboard/lib/todos.mjs';
+import { leiteTodosAb, werWartet } from '../../docs/ai-dashboard/lib/todos.mjs';
 import { ohneGesperrteKlaerung } from '../../docs/ai-dashboard/lib/einkauf-uebersicht.mjs';
 import { rotMuster } from '../../docs/ai-dashboard/ansichten/heute/probleme.mjs';
 import { musterAutomatikBlock } from '../../docs/ai-dashboard/bausteine/muster-bestellanzeige.mjs';
@@ -827,4 +827,37 @@ test('Ampel: eine offene Position ohne Artikelnummer bleibt rot, auch bei Teilme
   }
   const faelle = [{}, { menge: null }, { menge: 1 }, { menge: 0 }, { menge: 1, eigenleistung: true }, { menge: 1, grosshaendlerId: 'X' }];
   assert.deepEqual(faelle.map(x => idZuKlaeren({ grosshaendlerId: UNGEKLAERT, ...x })), [true, true, true, false, false, false]);
+});
+
+// Issue #3623 (1) und Vorbestand: Der Bestellexport liefert bei Ware weder Tags noch die Produktart "Sonderposten" -
+// echte Restposten-Ware ist nur an der Artikelnummer zu erkennen (<Rolle>-VOR-ROLLE | -KETTEL | -RAUM | -ZS-<cm>, SP-…).
+const restrolle = (extra = {}) => zeile({ id: 72, sku: 'TEST-R1-VOR-ROLLE', title: 'Testteppich Restrolle', variantTitle: 'Grau', ...extra });
+
+test('Restposten-Ware (Artikelnummer): weder Artikelnummer noch Lieferant zu klaeren, kein "Ware bestellen", "Wer wartet" sagt zuschneiden', () => {
+  for (const sku of ['TEST-R1-VOR-ROLLE', 'TEST-R1-VOR-KETTEL', 'TEST-R1-VOR-RAUM', 'TEST-R1-VOR-ZS-200', 'SP-TEST-1']) {
+    const a = ersterAuftrag([restrolle({ sku })]);
+    assert.equal(a.positionen[0].restposten, true, sku);
+    assert.equal(a.positionen[0].grosshaendlerId, UNGEKLAERT, 'Vorbedingung: ohne Artikelnummer beim Lieferanten');
+    assert.deepEqual([a.ampel, a.ohneIdPositionen, a.hinweise.filter(h => /Großhändler|Lieferant|Einkaufsmenge/.test(h))], ['gruen', [], []], sku);
+  }
+  // Mit Artikelnummer, ohne Lieferant: bisher nur ueber Produktart/Tag ausgenommen - und dann als "Ware bestellen".
+  const mitNummer = mitStand([restrolle({ gh: 'GH-TEXT-9' })], {});
+  assert.equal('ohneLieferantPositionen' in mitNummer.a, false);
+  assert.deepEqual(mitNummer.arten, [], 'liegt im Laden: kein "Zuerst klären", kein "Ware bestellen"');
+  const { a, statusAlle, bestellzeilen, arten } = mitStand([restrolle()], {});
+  assert.deepEqual(arten, []);
+  const wartet = werWartet({ bestellzeilen, statusAlle }, { jetzt: HEUTE });
+  assert.deepEqual(wartet.wir.map(x => x.schritt), ['Aus eigenem Lager zuschneiden']);
+  assert.equal(idZuKlaeren(a.positionen[0]), false);
+  assert.equal(mengeZuKlaeren(a.positionen[0]), false);
+  // Gewoehnliche Ware ohne Artikelnummer bleibt streng, ein Muster traegt das Kennzeichen hier nicht.
+  assert.deepEqual(mitStand([zeile({ id: 73, sku: 'TEST-OHNE-ID', title: 'Testteppich' })], {}).arten, ['blockiert']);
+  assert.equal('restposten' in ersterAuftrag([musterM], {}, [quelleOhneLieferant()]).positionen[0], false);
+});
+
+test('Verkaufte Restrolle verdeckt die To-dos der uebrigen Positionen nicht mehr (Vorbestand aus #3623)', () => {
+  const gemischt = mitStand([restrolle(), paket], { 1: BESTELLT });
+  assert.equal(gemischt.a.ampel, 'gruen');
+  assert.deepEqual(gemischt.arten, ['nachhaken'], 'bestellte Ware derselben Bestellung bleibt sichtbar');
+  assert.deepEqual(mitStand([restrolle(), paket], {}).arten, ['bestellen'], 'nur die Lieferantenware ist zu bestellen');
 });

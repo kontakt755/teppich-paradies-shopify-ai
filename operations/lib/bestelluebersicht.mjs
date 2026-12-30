@@ -18,6 +18,7 @@ import { procurementReady, GRUPPE } from './ampel.mjs';
 import { normalisiereLineItem } from '../sync/orders.mjs';
 import { istMusterPosition as musterRegel, nurMusterversandErstattet } from './muster.mjs';
 import { istTestbestellung } from './testbestellung.mjs';
+import { RESTPOSTEN_SKU } from '../../docs/ai-dashboard/lib/musterweg.mjs';
 import { kettelZuschnitt, wirdGekettelt, florVerlaufErhalten } from './kettelpuffer.mjs';
 import { ROUTE } from './route.mjs';
 import { musterOhneLieferant } from './musterherkunft.mjs';
@@ -103,17 +104,24 @@ function bestellteMenge(li) {
 }
 
 /**
+ * Restposten-Ware (Restrolle, Kettelteppich, Raummass, Zuschnitt, Sonderposten) liegt bei uns im Laden und wird nie beim
+ * Lieferanten bestellt (Inhaber 2026-12-01): an ihr ist weder Artikelnummer noch Lieferant noch Einkaufsmenge zu klaeren.
+ * `restposten` setzt aufbereiten() an der Ware; Muster tragen es erst spaeter (musterherkunft.mjs) und bleiben hier streng.
+ */
+const restpostenWare = p => p.restposten === true && !p.istMuster;
+
+/**
  * Muss die Einkaufsmenge dieser aufbereiteten Position noch geklaert werden (Ampel, "Einkauf klaeren")? Nur solange etwas
  * offen ist: bei versendeter Ware heisst `bestellmenge` ebenfalls UNGEKLAERT ("keine offene Menge"), zu klaeren ist nichts.
  * Fehlt `menge`, gilt die Position wie ueberall als offen - lieber einmal zu viel melden als still weglassen.
  */
-export const mengeZuKlaeren = p => !p.istMuster && (p.menge ?? 1) > 0 && p.bestellmenge?.menge === UNGEKLAERT;
+export const mengeZuKlaeren = p => !p.istMuster && !p.restposten && (p.menge ?? 1) > 0 && p.bestellmenge?.menge === UNGEKLAERT;
 
 /**
  * Fehlt dieser aufbereiteten Position die Artikelnummer beim Lieferanten noch ("ohne Großhändler-ID")? Dieselbe Regel wie
  * mengeZuKlaeren, auch fuer Muster: an einer schon versendeten Position wird nichts mehr bestellt.
  */
-export const idZuKlaeren = p => !p.eigenleistung && (p.menge ?? 1) > 0 && p.grosshaendlerId === UNGEKLAERT;
+export const idZuKlaeren = p => !p.eigenleistung && !restpostenWare(p) && (p.menge ?? 1) > 0 && p.grosshaendlerId === UNGEKLAERT;
 
 function offeneMenge(li) {
   for (const k of ['unfulfilledQuantity', 'currentQuantity', 'quantity']) {
@@ -527,6 +535,9 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
       // Kettelservice derselben _Gruppe). Der Rollenrechner schreibt keine "Maße".
       const kettelDazu = leer(props._Gruppe) ? null : kettel.get(String(props._Gruppe).trim());
       const massanfertigung = !istM && !leer(props['Maße']) && (!leer(props.Einfassung) || !!kettelDazu);
+      // Restposten-Ware: Produktart oder Tag "sonderposten" - oder die Form der Artikelnummer. Der Bestellexport liefert
+      // bei Ware keine Tags, und echte Restrollen tragen die Produktart ihrer Ware: ohne die SKU griff die Regel nie (#3623).
+      const restWare = !istM && !eigen && (istSonderposten(li.variant?.product) || RESTPOSTEN_SKU.test(String(li.variant?.sku ?? li.sku ?? '').trim()));
       const pos = {
         orderId: order.id,
         orderName: order.name,
@@ -586,13 +597,15 @@ export function aufbereiten(daten, { jetzt = new Date() } = {}) {
         bestellmenge: eigen ? { menge: 0, einheit: 'eigenleistung', text: 'Eigenleistung – nichts zu bestellen', grund: null } : istM ? { menge, einheit: 'muster', text: `${menge} Muster`, grund: null } : (li.variant ? einkaufsmenge(item, menge, { massanfertigung }) : { menge: UNGEKLAERT, einheit: UNGEKLAERT, text: UNGEKLAERT, grund: "Variante in Shopify geloescht - Artikel von Hand klaeren" }),
         idGrund: ghId !== UNGEKLAERT ? null : !li.variant ? "Variante geloescht" : istM ? (mq?.quellvariante ? "Quellvariante ohne ID-Metafeld" : "Muster ohne _Quellvariante_ID - Produkt/Farbe siehe Titel") : "weder lieferant.* noch grosshandel.sku gesetzt",
       };
+      // Das Control Center fuehrt sie damit wie Lagerware: "aus Lager", zuschneiden statt bestellen (lib/lieferweg.mjs).
+      if (restWare) pos.restposten = true;
       // Fuer die Kopierliste im Browser: dasselbe Zuschnittmass wie in der Bestellmail.
       pos.kettelZusatz = kettelZusatz(pos);
       // Offene Ware mit Artikelnummer, aber ohne Lieferant: niemand weiss, wo sie bestellt wird - nie gruen. Nicht, wenn
       // beim Lieferanten nichts zu bestellen ist: Bestandsabgang, Restposten (Ware und Muster liegen bei uns, Inhaber
       // 2026-12-01), Route ohne Einkauf, Muster aus eigenem Bestand. Ohne Artikelnummer gilt nur "ohne Großhändler-ID".
       const nichtsZuBestellen = !!item.bundle?.bestandsabgang || pos.route === ROUTE.NO_PROCUREMENT
-        || (istM ? !!mq?.restposten || musterOhneLieferant(pos) : istSonderposten(li.variant?.product));
+        || (istM ? !!mq?.restposten || musterOhneLieferant(pos) : restWare);
       if (offen && menge > 0 && ghId !== UNGEKLAERT && (!lieferant || lieferant === UNGEKLAERT) && !nichtsZuBestellen
         && !(istM ? mq?.lieferantUnlesbar : verweisUnlesbar(item.einkauf?.lieferant) || verweisUnlesbar(vm?.einkauf?.lieferant))) pos.lieferantFehlt = true;
       // Rollenware als Komponente unter "Zuschnitt von der Rolle" ist ein

@@ -309,3 +309,15 @@ test('12.11.: vor dem Bestellen gilt der Vorschlag der Bestellnachricht, danach 
   assert.match(lieferwegPlakette(lieferwegVon(p)), /Vorschlag/);
   assert.doesNotMatch(lieferwegPlakette(lieferwegVon({ sku: 'X', route: 'WAREHOUSE' })), /Vorschlag/);
 });
+
+test('Restposten-Ware liegt im Laden: Weg "aus Lager" wie Lagerware, nie bestellen (Issue #3623)', () => {
+  const rest = { sku: 'TEST-R1-VOR-ROLLE', route: 'SUPPLIER_TO_TP', restposten: true };
+  assert.deepEqual(lieferwegVon(rest), { weg: 'lager', wort: 'aus Lager', belegt: true });
+  assert.equal(istLagerware(rest), true);
+  assert.equal(selbstStand(rest), 'zuschneiden');
+  // Wie bei der Regeldatei: was schon da oder raus ist, folgt der Stammroute; ein Vermerk beim Bestellen geht vor.
+  assert.equal(istLagerware(rest, { status: 'geliefert' }), false);
+  assert.equal(lieferwegVon(rest, { status: 'bestellt', ueber: 'kunde' }).weg, 'hersteller');
+  // Muster haben keinen Lieferweg - ihr Restposten-Kennzeichen laeuft ueber lib/musterweg.mjs.
+  assert.equal(lieferwegVon({ ...rest, istMuster: true }), null);
+});
