@@ -232,7 +232,7 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
     }
   }
   if (!schreiben) return zahlen;
-  zahlen.belegpreise = belegpreiseFortschreiben({ privat, waren });
+  zahlen.belegpreise = belegpreiseFortschreiben({ privat });
 
   const pfad = ergebnissePfad(privat);
   fs.mkdirSync(path.dirname(pfad), { recursive: true, mode: 0o700 });
@@ -250,17 +250,18 @@ export async function rechnungenPruefen({ privatDir, monat, schreiben = false, j
  * Artikelpreise der strukturierten Rechnungen ablegen (belegpreise.json): je Rechnung einmal, ohne Text und ohne
  * Kundendaten. Die Bestell-Ampel nimmt sie als Einkaufspreis; eine neue Rechnung wirkt so ohne Handgriff.
  * Gelesen werden alle Monate des Archivs: der erste Lauf holt die aelteren Rechnungen nach, eine verlorene Ablage baut sich
- * wieder auf. Geschrieben wird nur diese Datei - keine Pruefergebnisse, keine Mail.
+ * wieder auf. Ohne Absenderfilter: zugeordnet wird spaeter nur ueber unsere Artikelnummern, und nicht jeder Warenlieferant ist
+ * als solcher eingetragen. Zeilen ohne brauchbare Artikelnummer entfallen (belegpreiseAusXml). Geschrieben wird nur diese Datei - keine Pruefergebnisse, keine Mail.
  * @returns Zahl neu gelesener Rechnungen
  */
-export function belegpreiseFortschreiben({ privat, waren }) {
+export function belegpreiseFortschreiben({ privat }) {
   const pfad = belegpreisePfad(privat);
   const stand = jsonLesen(pfad, { version: 1, belege: {} });
   let neu = 0;
   const unter = (p, muster) => { try { return fs.readdirSync(p).filter(n => muster.test(n)).map(n => path.join(p, n)); } catch { return []; } };
   const monate = unter(belegeOrdner(privat), /^\d{4}$/).flatMap(j => unter(j, /^\d{2}$/));
   for (const b of monate.flatMap(ordner => (jsonLesen(path.join(ordner, 'manifest.json'), {}).belege || []).map(x => ({ ...x, ordner })))) {
-    if (b.rolle !== 'rechnung' || b.art !== 'rechnung' || !b.xmlDatei || b.dublette || !waren.has(b.anbieterSchluessel) || stand.belege[b.sha256]) continue;
+    if (b.rolle !== 'rechnung' || b.art !== 'rechnung' || !b.xmlDatei || b.dublette || stand.belege[b.sha256]) continue;
     let xml;
     try { xml = fs.readFileSync(path.join(b.ordner, b.xmlDatei), 'utf8'); } catch { continue; }
     stand.belege[b.sha256] = { datum: b.rechnungsdatum || b.datum, nummer: b.rechnungsnummer ?? null, zeilen: belegpreiseAusXml(xml) };

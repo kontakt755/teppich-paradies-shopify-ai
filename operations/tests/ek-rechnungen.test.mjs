@@ -65,7 +65,7 @@ test('Musterprodukte bekommen keinen Preis der Ware', () => {
   assert.equal(index([v('1', 'TEST10001', { original: 'x' })]).size, 0);
 });
 
-test('Belegpreise fortschreiben: je Rechnung einmal, nur Warenlieferanten, privat', t => {
+test('Belegpreise fortschreiben: je Rechnung einmal, jeder Absender, privat', t => {
   const privat = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-belegpreise-'));
   t.after(() => fs.rmSync(privat, { recursive: true, force: true }));
   const monat = (mm, belege) => {
@@ -75,10 +75,10 @@ test('Belegpreise fortschreiben: je Rechnung einmal, nur Warenlieferanten, priva
     fs.writeFileSync(path.join(ordner, 'manifest.json'), JSON.stringify({ belege }));
   };
   const b = (sha256, o = {}) => ({ sha256, rolle: 'rechnung', art: 'rechnung', xmlDatei: 'r.xml', anbieterSchluessel: 'ware', rechnungsdatum: '2099-01-01', rechnungsnummer: sha256, ...o });
-  const e = { privat, waren: new Set(['ware']) };
-  monat('02', [b('1'), b('2', { anbieterSchluessel: 'strom' }), b('3', { dublette: true }), b('4', { xmlDatei: 'fehlt.xml' })]);
+  const e = { privat };
+  monat('02', [b('1'), b('2', { anbieterSchluessel: 'nicht-eingetragen' }), b('3', { dublette: true }), b('4', { xmlDatei: 'fehlt.xml' })]);
   monat('01', [b('5')]);
-  assert.equal(belegpreiseFortschreiben(e), 2, 'auch aeltere Monate des Archivs');
+  assert.equal(belegpreiseFortschreiben(e), 3, 'auch aeltere Monate des Archivs');
   assert.deepEqual(fs.readdirSync(path.join(privat, 'rechnungspruefung')), ['belegpreise.json'], 'keine Pruefergebnisse');
   assert.equal(belegpreiseFortschreiben(e), 0, 'zweiter Lauf liest nichts neu');
   const stand = JSON.parse(fs.readFileSync(belegpreisePfad(privat), 'utf8'));
